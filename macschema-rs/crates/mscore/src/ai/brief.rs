@@ -103,6 +103,11 @@ impl Workspace {
         Some((self.agent_brief(i, page), self.page_state_line(page)))
     }
 
+    /// Der Blattaufbau des Projekts, wie ihn die Agenten bekommen (für Prüfungen von aussen, z. B. die Messlatte).
+    pub fn ai_sheet_layout(&mut self, near: i64) -> Aufbau {
+        self.sheet_layout(near)
+    }
+
     /// Stand von Blatt `page` in einer Zeile für den Kontext einer Nachricht: Titel, Schienen, freie Pfade, Leisten.
     pub(crate) fn page_state_line(&mut self, page: i64) -> String {
         let base = self.sheet_layout(page);
