@@ -78,7 +78,7 @@ pub fn sheet(doc: &Doc) -> Sheet {
             "Line" => {
                 let Some(v) = o.raw_nums("line").filter(|v| v.len() >= 4) else { continue };
                 if crate::session::nets::is_wire(o) {
-                    s.wires.push(Wire { obj: i, a: [v[0], v[1]], b: [v[2], v[3]] });
+                    s.wires.push(Wire { obj: i, a: [v[0], v[1]], b: [v[2], v[3]], width: o.style.lsize() });
                 } else {
                     s.shapes.push(Shape { obj: i, kind: ShapeKind::Line, bbox: o.bbox(), ends: Some(([v[0], v[1]], [v[2], v[3]])) });
                 }

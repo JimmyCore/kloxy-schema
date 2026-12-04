@@ -327,32 +327,11 @@ pub fn run_tool(ctx: &mut ToolCtx, name: &str, input: &Value) -> ToolResult {
             let tag = tag.map(|t| if t.starts_with(['-', '=', '+']) { t } else { s.tag_text(&t) });
             let range = s.place_symbol(page, &sym, [x, y], tag.as_deref()).ok_or("Symbol konnte nicht platziert werden")?;
             let doc = s.doc(page).ok_or("Blatt nicht gefunden")?;
-            let mut pins = Vec::new();
-            let mut ken = String::new();
-            let mut bb: Option<[f64; 4]> = None;
-            for i in range.clone() {
-                let o = &doc.objects[i];
-                match o.raw_kind().as_str() {
-                    "sAns" => {
-                        if let Some(p) = o.raw_nums("pt").filter(|v| v.len() >= 2) {
-                            pins.push(json!({"text": o.text().unwrap_or_default(), "x": r1(p[0]), "y": r1(p[1])}));
-                        }
-                    }
-                    "sKen" => ken = o.text().unwrap_or_default(),
-                    "SBeg" | "SEnd" => {}
-                    _ => {}
-                }
-                if !matches!(o.raw_kind().as_str(), "SBeg" | "SEnd") {
-                    if let Some(b) = o.bbox() {
-                        bb = Some(match bb {
-                            None => b,
-                            Some(a) => [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])],
-                        });
-                    }
-                }
-            }
+            let dev = msformat::model::sheet(doc).devices.into_iter().find(|d| d.first == range.start).ok_or("Symbol konnte nicht platziert werden")?;
+            let pins: Vec<Value> = dev.pins.iter().map(|p| json!({"text": p.name, "x": r1(p.at[0]), "y": r1(p.at[1])})).collect();
+            let (ken, bb) = (dev.tag(), dev.bbox);
             ctx.changed = true;
-            let line = format!("{} {} platziert ({}, {})", info.id, if ken.is_empty() { String::new() } else { ken.replace('\n', " ") }, x, y);
+            let line = format!("{} {} platziert ({}, {})", info.id, ken, x, y);
             let mut v = json!({"handle": range.start, "tag": ken, "bbox": bb.map(|b| b.map(r1)), "pins": pins});
             if let Some(m) = moved {
                 v["moved"] = json!(m);
@@ -419,8 +398,9 @@ pub fn run_tool(ctx: &mut ToolCtx, name: &str, input: &Value) -> ToolResult {
             let s = ctx.session.as_mut().ok_or("Kein Dokument geöffnet")?;
             let tag = if tag.starts_with(['-', '=', '+']) { tag } else { s.tag_text(&tag) };
             let doc = s.doc(page).ok_or("Blatt nicht gefunden")?;
-            let (a, b) = doc.group_of(handle).ok_or("Handle ist kein Gerät")?;
-            let idx = (a..=b).find(|i| doc.objects[*i].raw_kind() == "sKen").ok_or("Gerät hat kein Kennzeichenfeld")?;
+            let m = msformat::model::sheet(doc);
+            let dev = m.device_of(handle).ok_or("Handle ist kein Gerät")?;
+            let idx = dev.text(&kxmodel::Field::Tag).map(|t| t.obj).ok_or("Gerät hat kein Kennzeichenfeld")?;
             s.set_object_text(page, idx, &tag);
             ctx.changed = true;
             Ok((json!({"ok": true}), format!("Kennzeichen {tag}")))
@@ -552,7 +532,7 @@ pub fn run_tool(ctx: &mut ToolCtx, name: &str, input: &Value) -> ToolResult {
             let n = s.copy_pages(&map, &swaps).map_err(|e| e.to_string())?;
             let boxes: usize = map
                 .iter()
-                .map(|(_, p)| s.doc(*p).map(|d| d.objects.iter().filter(|o| o.raw_kind() == "Symb" && o.raw_get("kind").is_some_and(|k| k.trim().starts_with("LAbb_"))).count()).unwrap_or(0))
+                .map(|(_, p)| s.doc(*p).map(|d| msformat::model::sheet(d).devices.iter().filter(|x| x.code.role == kxmodel::Role::Linked && x.code.family == "Abb").count()).unwrap_or(0))
                 .sum();
             let first = map[0].1;
             if let Some(p) = ctx.proposal.as_mut() {
@@ -810,19 +790,28 @@ pub fn run_tool(ctx: &mut ToolCtx, name: &str, input: &Value) -> ToolResult {
             let s = ctx.session.as_mut().ok_or("Kein Dokument geöffnet")?;
             let doc = s.doc(page).ok_or("Blatt nicht gefunden")?;
             // Ziele: ein Text selbst, oder bei einem Gerät seine Texte (alle, oder nur die Art `kind`)
-            let has_text = |i: usize| doc.objects.get(i).is_some_and(|o| !o.is_locked() && o.text().is_some_and(|t| !t.trim().is_empty()));
+            let m = msformat::model::sheet(doc);
+            let face = |i: usize| doc.objects[i].style.tface();
+            let wanted = |field: &kxmodel::Field| kind.as_ref().is_none_or(|k| field.code().eq_ignore_ascii_case(k));
             let mut targets: Vec<(usize, i32)> = Vec::new();
+            let add = |i: usize, targets: &mut Vec<(usize, i32)>| {
+                if !targets.iter().any(|t| t.0 == i) {
+                    targets.push((i, face(i)));
+                }
+            };
             for h in handles {
-                let own = doc.objects[h].raw_kind();
-                let is_part = own.starts_with('s') && own != "sAns" || msformat::style::base_kind(&own) == "Text";
-                let range = match doc.group_of(h) {
-                    Some((a, b)) if !(is_part && has_text(h)) || kind.is_some() => a..=b,
-                    _ => h..=h,
-                };
-                for i in range {
-                    if has_text(i) && kind.as_ref().is_none_or(|k| doc.objects[i].raw_kind().eq_ignore_ascii_case(k)) && !targets.iter().any(|t| t.0 == i) {
-                        targets.push((i, doc.objects[i].style.tface()));
+                match m.device_of(h) {
+                    Some(d) => {
+                        // ein Text des Geräts selbst (nicht ein Anschluss), ohne Textart: nur er; sonst die Texte des Geräts
+                        let own = d.texts.iter().find(|t| t.obj == h && t.field != kxmodel::Field::Pin && !t.text.trim().is_empty());
+                        match own {
+                            Some(t) if kind.is_none() => add(t.obj, &mut targets),
+                            _ => d.texts.iter().filter(|t| !t.text.trim().is_empty() && wanted(&t.field)).for_each(|t| add(t.obj, &mut targets)),
+                        }
                     }
+                    // ein freier Text (eine Textart gilt nur für Gerätetexte)
+                    None if kind.is_none() && m.texts.iter().any(|t| t.obj == h && !t.text.trim().is_empty()) => add(h, &mut targets),
+                    None => {}
                 }
             }
             if targets.is_empty() {
@@ -852,14 +841,7 @@ pub fn run_tool(ctx: &mut ToolCtx, name: &str, input: &Value) -> ToolResult {
 
 /// Freie Texte eines Blatts (nicht gesperrt, nicht leer, nicht Teil eines Geräts): Handle, Ort, Grösse, Schnitt, Schriftart.
 fn free_texts_at(doc: &msformat::doc::Doc) -> Vec<(usize, [f64; 2], f64, i32, String)> {
-    doc.objects
-        .iter()
-        .enumerate()
-        .filter(|(_, o)| !o.is_locked() && msformat::style::base_kind(&o.raw_kind()) == "Text" && o.text().is_some_and(|t| !t.trim().is_empty()))
-        .filter_map(|(i, o)| {
-            o.raw_nums("rect").filter(|r| r.len() >= 2).map(|r| (i, [r[0], r[1]], o.style.tsize(), o.style.tface(), o.style.get(msformat::style::Attr::Tfont).unwrap_or("").trim().to_string()))
-        })
-        .collect()
+    msformat::model::sheet(doc).texts.into_iter().filter(|t| !t.text.trim().is_empty()).map(|t| (t.obj, t.at, t.size, doc.objects[t.obj].style.tface(), t.font)).collect()
 }
 
 fn free_texts(doc: &msformat::doc::Doc) -> Vec<([f64; 2], f64, i32, String)> {
@@ -872,27 +854,19 @@ fn style_summary(doc: &msformat::doc::Doc, page: i64) -> Value {
     use std::collections::BTreeMap;
     let mut texts: BTreeMap<String, BTreeMap<(i64, bool, String), usize>> = BTreeMap::new();
     let mut wires: BTreeMap<i64, usize> = BTreeMap::new();
-    for o in &doc.objects {
-        if o.is_locked() {
-            continue;
+    let m = msformat::model::sheet(doc);
+    let mut add = |key: String, size: f64, bold: bool, font: &str| *texts.entry(key).or_default().entry(((size * 100.0).round() as i64, bold, font.to_string())).or_default() += 1;
+    for t in m.devices.iter().flat_map(|d| d.texts.iter()).filter(|t| !t.text.trim().is_empty()) {
+        let code = t.field.code();
+        if crate::standard::TEXT_KINDS.iter().any(|k| k.0 == code) {
+            add(code, t.size, t.bold, &t.font);
         }
-        let kind = o.raw_kind();
-        if o.text().is_some_and(|t| !t.trim().is_empty()) {
-            let key = if crate::standard::TEXT_KINDS.iter().any(|k| k.0 == kind) {
-                kind.to_string()
-            } else if msformat::style::base_kind(&kind) == "Text" {
-                "Text".to_string()
-            } else {
-                continue;
-            };
-            *texts
-                .entry(key)
-                .or_default()
-                .entry(((o.style.tsize() * 100.0).round() as i64, o.style.tface() & 1 == 1, o.style.get(msformat::style::Attr::Tfont).unwrap_or("").trim().to_string()))
-                .or_default() += 1;
-        } else if msformat::session::nets::is_wire(o) {
-            *wires.entry((o.style.lsize() * 100.0).round() as i64).or_default() += 1;
-        }
+    }
+    for t in m.texts.iter().filter(|t| !t.text.trim().is_empty()) {
+        add("Text".into(), t.size, t.bold, &t.font);
+    }
+    for w in &m.wires {
+        *wires.entry((w.width * 100.0).round() as i64).or_default() += 1;
     }
     let rows: Vec<Value> = texts
         .into_iter()

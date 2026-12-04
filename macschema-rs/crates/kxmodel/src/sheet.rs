@@ -77,6 +77,8 @@ pub struct Wire {
     pub obj: usize,
     pub a: P,
     pub b: P,
+    /// Strichstärke in pt
+    pub width: f64,
 }
 
 impl Wire {
@@ -216,7 +218,7 @@ mod tests {
         assert_eq!(s.devices[0].tag(), "-X1");
         assert_eq!(s.field_devices().count(), 1);
         assert_eq!(s.devices[3].class, Class::Field(FieldKind::Motor));
-        let w = Wire { obj: 20, a: [100.0, 434.0], b: [100.0, 274.0] };
+        let w = Wire { obj: 20, a: [100.0, 434.0], b: [100.0, 274.0], width: 1.0 };
         assert!(w.vertical() && !w.horizontal() && w.ends_at([100.0, 274.0]));
     }
 }
