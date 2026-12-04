@@ -14,6 +14,14 @@ fn font(o: &Obj) -> String {
     o.style.get(Attr::Tfont).unwrap_or("").trim().to_string()
 }
 
+fn rect4(o: &Obj) -> Option<[f64; 4]> {
+    o.raw_nums("rect").filter(|v| v.len() >= 4).map(|v| [v[0], v[1], v[2], v[3]])
+}
+
+fn dev_text(o: &Obj, obj: usize, field: Field, text: String) -> DevText {
+    DevText { obj, field, text, size: o.style.tsize(), bold: o.style.tface() & 1 == 1, font: font(o), sym: o.raw_int("sym"), rect: rect4(o), just: o.raw_int("tjust") }
+}
+
 fn device(doc: &Doc, first: usize, last: usize) -> Option<Device> {
     let objs = &doc.objects[first..=last];
     let symbol = (first..=last).find(|i| doc.objects[*i].raw_kind() == "Symb")?;
@@ -47,9 +55,9 @@ fn device(doc: &Doc, first: usize, last: usize) -> Option<Device> {
                 pins.push(Pin { obj, name: text.trim().to_string(), at: p });
             }
         }
-        texts.push(DevText { obj, field, text, size: o.style.tsize(), bold: o.style.tface() & 1 == 1, font: font(o) });
+        texts.push(dev_text(o, obj, field, text));
     }
-    Some(Device { first, last, symbol, class: Class::of(&code), code, at, bound, bbox, sym: sy.raw_int("sym"), ext: sy.raw_int("ext"), pins, texts })
+    Some(Device { first, last, symbol, class: Class::of(&code), code, at, bound, rect: rect4(sy), bbox, sym: sy.raw_int("sym"), ext: sy.raw_int("ext"), pins, texts })
 }
 
 /// Das Modell eines Blatts. Geräte sind die offenen Symbolgruppen; gesperrte Gruppen und Objekte gehören zum Formular.
@@ -134,7 +142,22 @@ pub fn sheet(doc: &Doc) -> Sheet {
             "Text" => {
                 let (Some(t), Some(r)) = (o.text(), o.raw_nums("rect").filter(|v| v.len() >= 2)) else { continue };
                 s.what[i] = What::Text(s.texts.len());
-                s.texts.push(FreeText { obj: i, text: t, at: [r[0], r[1]], size: o.style.tsize(), bold: o.style.tface() & 1 == 1, font: font(o) });
+                s.texts.push(FreeText {
+                    obj: i,
+                    text: t,
+                    at: [r[0], r[1]],
+                    size: o.style.tsize(),
+                    bold: o.style.tface() & 1 == 1,
+                    font: font(o),
+                    sym: o.raw_int("sym").filter(|x| *x > 0),
+                    rect: rect4(o),
+                });
+            }
+            k if Field::of(k).is_some() => {
+                // ein Gerätetext ohne Gruppe
+                let field = Field::of(k).unwrap_or(Field::Other(k.to_string()));
+                s.what[i] = What::Loose(s.loose_texts.len());
+                s.loose_texts.push(dev_text(o, i, field, o.text().unwrap_or_default()));
             }
             k @ ("Rect" | "RRect" | "Oval" | "Poly" | "Arc") => {
                 let kind = match k {

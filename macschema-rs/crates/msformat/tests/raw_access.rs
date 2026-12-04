@@ -6,7 +6,7 @@
 use std::path::{Path, PathBuf};
 
 /// Höchstzahl der Rohzugriffe im Programmcode der Crates über `msformat` (ohne Tests und Proben).
-const LIMIT: usize = 209;
+const LIMIT: usize = 175;
 
 /// Crates und Ordner, in denen es gar keine Rohzugriffe geben darf.
 const NONE_IN: [&str; 3] = ["msplc/src", "mscatalog/src", "msai/src"];

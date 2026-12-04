@@ -124,13 +124,12 @@ pub fn elec_values(s: &Session, links: &[Link]) -> HashMap<String, HashMap<Strin
 /// Schriftgrösse: vier Fünftel des Kennzeichens (Höhe seines Rahmens), damit der Verweis auf Papier gut lesbar ist.
 fn place_for(s: &Session, page: i64, sym: i64) -> Option<([f64; 2], [i64; 2], f64)> {
     let (origin, rect) = symb_geometry(s, page, sym)?;
-    let doc = s.doc(page)?;
+    let m = s.model(page)?;
     // Rahmen, ob Kennzeichen, ob rechtsbündig (`tjust 2`)
-    let texts: Vec<([f64; 4], bool, bool)> = doc
-        .objects
-        .iter()
-        .filter(|o| o.raw_int("sym") == Some(sym) && o.raw_kind().starts_with('s') && o.raw_kind() != "sAns" && o.text().is_some_and(|t| !t.trim().is_empty()))
-        .filter_map(|o| o.raw_nums("rect").filter(|r| r.len() >= 4).map(|r| ([r[0], r[1], r[2], r[3]], o.raw_kind() == "sKen", o.raw_int("tjust") == Some(2))))
+    let texts: Vec<([f64; 4], bool, bool)> = m
+        .texts_of_sym(sym)
+        .filter(|t| t.field != kxmodel::Field::Pin && !matches!(&t.field, kxmodel::Field::Other(x) if x == "Text") && !t.text.trim().is_empty())
+        .filter_map(|t| t.rect.map(|r| (r, t.field == kxmodel::Field::Tag, t.just == Some(2))))
         .collect();
     let size = texts.iter().find(|t| t.1).map(|t| (t.0[3] * 0.8).round().clamp(SIZE, 18.0)).unwrap_or(SIZE);
     // eine Zeile tiefer: so viel, wie die Schrift hoch ist, mindestens die gewohnte Zeilenhöhe
@@ -186,13 +185,12 @@ pub fn sync_elec(s: &Session, links: &[Link], recs: &mut Vec<PrincipleLabel>) ->
 
 /// Liegt die Zeile eines Datensatzes an Objekt `idx` (freier Text, linke untere Ecke an der gemerkten Stelle)?
 fn line_at(s: &Session, l: &PrincipleLabel, idx: usize) -> bool {
-    let Some(o) = s.doc(l.page).and_then(|d| d.objects.get(idx)) else { return false };
-    if o.raw_kind() != "Text" {
-        return false;
-    }
-    let Some(r) = o.raw_nums("rect").filter(|r| r.len() >= 2) else { return false };
+    let Some(m) = s.model(l.page) else { return false };
+    let kxmodel::What::Text(k) = m.what(idx) else { return false };
+    let Some(t) = m.texts.get(*k) else { return false };
+    let r = t.at;
     let Some((origin, _)) = symb_geometry(s, l.page, l.sym) else { return false };
-    let text = o.text().unwrap_or_default();
+    let text = t.text.clone();
     l.lines.iter().filter(|x| !x.text.is_empty()).any(|x| {
         let p = [origin[0] + pt(x.rel[0]), origin[1] + pt(x.rel[1])];
         (r[0] - p[0]).abs() <= TOL && (r[1] - p[1]).abs() <= TOL && is_place_text(&text)
@@ -219,8 +217,8 @@ pub fn text_targets(s: &Session, chan: &ChanReport, labels: &[PrincipleLabel], e
 
 /// Alle Verweistexte eines Blatts mit Ziel (für die PDF-Links): Objekt und (Blatt, `Sym`) des ersten Ziels.
 pub fn page_texts(s: &Session, chan: &ChanReport, labels: &[PrincipleLabel], elec: &[PrincipleLabel], page: i64) -> Vec<(usize, (i64, i64))> {
-    let Some(doc) = s.doc(page) else { return vec![] };
-    let cand: Vec<usize> = (0..doc.objects.len()).filter(|i| doc.objects[*i].raw_kind() == "Text" && doc.objects[*i].text().is_some_and(|t| is_place_text(&t))).collect();
+    let Some(m) = s.model(page) else { return vec![] };
+    let cand: Vec<usize> = m.texts.iter().filter(|t| is_place_text(&t.text)).map(|t| t.obj).collect();
     let mut out = Vec::new();
     for i in cand {
         if let Some(t) = text_targets(s, chan, labels, elec, page, i).into_iter().next() {
@@ -274,10 +272,8 @@ pub struct XrefFinding {
 }
 
 fn text_at(s: &Session, page: i64, p: [f64; 2]) -> Option<usize> {
-    let doc = s.doc(page)?;
-    doc.objects.iter().position(|o| {
-        o.raw_kind() == "Text" && o.raw_int("sym").filter(|x| *x > 0).is_none() && o.raw_nums("rect").is_some_and(|r| r.len() >= 2 && (r[0] - p[0]).abs() <= TOL && (r[1] - p[1]).abs() <= TOL)
-    })
+    let m = s.model(page)?;
+    m.texts.iter().find(|t| t.sym.is_none() && (t.at[0] - p[0]).abs() <= TOL && (t.at[1] - p[1]).abs() <= TOL).map(|t| t.obj)
 }
 
 /// Verweistexte prüfen. `pvals`: Werte der Prinzip-Gruppen ([`crate::princlabel::collect_values`]).
@@ -357,19 +353,19 @@ pub fn findings(s: &Session, chan: &ChanReport, labels: &[PrincipleLabel], elec:
         if !s.is_principle_sheet(page) {
             continue;
         }
-        let Some(doc) = s.doc(page) else { continue };
-        for o in doc.objects.iter().filter(|o| o.raw_kind() == "Symb") {
-            let Some(sym) = o.raw_int("sym").filter(|x| *x > 0) else { continue };
+        let Some(m) = s.model(page) else { continue };
+        for d in &m.devices {
+            let Some(sym) = d.sym.filter(|x| *x > 0) else { continue };
             if labels.iter().any(|l| l.page == page && l.sym == sym) || s.master_sym(sym).is_some() {
                 continue;
             }
             let Some((origin, rect)) = symb_geometry(s, page, sym) else { continue };
             let c = [rect[0] + rect[2] / 2.0, rect[1] + rect[3] / 2.0];
-            let near = doc.objects.iter().filter(|t| t.raw_kind() == "Text").filter_map(|t| {
-                let r = t.raw_nums("rect").filter(|r| r.len() >= 4)?;
+            let near = m.texts.iter().filter_map(|t| {
+                let r = t.rect?;
                 let tc = [r[0] + r[2] / 2.0, r[1] + r[3] / 2.0];
                 let d = ((tc[0] - c[0]).powi(2) + (tc[1] - c[1]).powi(2)).sqrt();
-                (d <= 80.0).then(|| (d, t.text().unwrap_or_default()))
+                (d <= 80.0).then(|| (d, t.text.clone()))
             });
             let best = near
                 .filter_map(|(d, txt)| {

@@ -143,19 +143,17 @@ pub fn is_principle_symbol(sym: &msformat::library::SymbolFile) -> bool {
 
 /// The page position and frame of a placed symbol: (origin, `[x y w h]`).
 pub(crate) fn symb_geometry(s: &Session, page: i64, sym: i64) -> Option<([f64; 2], [f64; 4])> {
-    let doc = s.doc(page)?;
-    let o = doc.objects.iter().find(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(sym))?;
-    let p = o.raw_nums("pt").filter(|v| v.len() >= 2)?;
-    let r = o.raw_nums("rect").filter(|v| v.len() >= 4).map(|v| [v[0], v[1], v[2], v[3]]).unwrap_or([p[0] - 10.0, p[1] - 10.0, 20.0, 20.0]);
-    Some(([p[0], p[1]], r))
+    let m = s.model(page)?;
+    let d = m.device_by_sym(sym)?;
+    let p = d.at;
+    let r = d.rect.unwrap_or([p[0] - 10.0, p[1] - 10.0, 20.0, 20.0]);
+    Some((p, r))
 }
 
 /// A free text whose lower left corner is at `p`.
 fn find_text(s: &Session, page: i64, p: [f64; 2]) -> Option<usize> {
-    let doc = s.doc(page)?;
-    doc.objects.iter().position(|o| {
-        o.raw_kind() == "Text" && o.raw_int("sym").filter(|x| *x > 0).is_none() && o.raw_nums("rect").map(|r| r.len() >= 2 && (r[0] - p[0]).abs() <= TOL && (r[1] - p[1]).abs() <= TOL).unwrap_or(false)
-    })
+    let m = s.model(page)?;
+    m.texts.iter().find(|t| t.sym.is_none() && (t.at[0] - p[0]).abs() <= TOL && (t.at[1] - p[1]).abs() <= TOL).map(|t| t.obj)
 }
 
 fn text_of(s: &Session, page: i64, idx: usize) -> String {
@@ -175,9 +173,9 @@ fn split_level(l: &str) -> Option<(String, u64)> {
 /// Value of a text field (`sTyp` …) of the symbol `sym`.
 pub(crate) fn field_text(s: &Session, sym: i64, kind: &str) -> String {
     for (num, _) in s.page_list() {
-        if let Some(doc) = s.doc(num) {
-            if let Some(o) = doc.objects.iter().find(|o| o.raw_kind() == kind && o.raw_int("sym") == Some(sym)) {
-                return o.text().unwrap_or_default();
+        if let Some(m) = s.model(num) {
+            if let Some(t) = m.texts_of_sym(sym).find(|t| t.field.code() == kind) {
+                return t.text.clone();
             }
         }
     }
@@ -191,7 +189,7 @@ pub fn page_of_sym_pub(s: &Session, sym: i64) -> i64 {
 
 pub(crate) fn page_of_sym(s: &Session, sym: i64) -> i64 {
     for (num, _) in s.page_list() {
-        if s.doc(num).map(|d| d.objects.iter().any(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(sym))).unwrap_or(false) {
+        if s.model(num).is_some_and(|m| m.device_by_sym(sym).is_some()) {
             return num;
         }
     }
@@ -352,7 +350,7 @@ pub fn native_layout(s: &Session, page: i64, sym: i64, fields: &[(&'static str, 
     let has = |k: &str| fields.iter().any(|f| f.0 == k);
     let text = |k: &str| fields.iter().find(|f| f.0 == k).map(|f| f.1.clone()).unwrap_or_default();
     // ein Kennzeichen, das schon dasteht
-    let ken_rect = s.doc(page).and_then(|d| d.objects.iter().find(|o| o.raw_kind() == "sKen" && o.raw_int("sym") == Some(sym)).and_then(|o| o.raw_nums("rect")).filter(|r| r.len() >= 4));
+    let ken_rect = s.model(page).and_then(|m| m.texts_of_sym(sym).find(|t| t.field == kxmodel::Field::Tag).and_then(|t| t.rect));
     let mut out = Vec::new();
     let mut rows: Vec<Vec<&'static str>> = Vec::new();
     if has("sTx3") {
@@ -403,16 +401,16 @@ pub fn native_layout(s: &Session, page: i64, sym: i64, fields: &[(&'static str, 
 /// Kennzeichen (Kennzeichnung nach Pfad macht aus „-B1“ „-104B2“), rückt die Lage so nach, dass sie gleich dahinter steht,
 /// statt darüber zu liegen. Steht die Lage nicht in derselben Zeile rechts davon, bleibt sie. `true`, wenn verschoben.
 pub fn align_native_row(s: &mut Session, page: i64, sym: i64) -> bool {
-    let Some(doc) = s.doc(page) else { return false };
-    let find = |k: &str| doc.objects.iter().position(|o| o.raw_kind() == k && o.raw_int("sym") == Some(sym));
-    let (Some(ki), Some(li)) = (find("sKen"), find("sLge")) else { return false };
-    let (ken, lge) = (&doc.objects[ki], &doc.objects[li]);
-    let (Some(kr), Some(lr)) = (ken.raw_nums("rect").filter(|r| r.len() >= 2), lge.raw_nums("rect").filter(|r| r.len() >= 2)) else { return false };
+    let Some(m) = s.model(page) else { return false };
+    let find = |f: kxmodel::Field| m.texts_of_sym(sym).find(|t| t.field == f).cloned();
+    let (Some(ken), Some(lge)) = (find(kxmodel::Field::Tag), find(kxmodel::Field::Location)) else { return false };
+    let (Some(kr), Some(lr)) = (ken.rect, lge.rect) else { return false };
+    let li = lge.obj;
     if (kr[1] - lr[1]).abs() > 1.0 || lr[0] <= kr[0] {
         return false;
     }
-    let text = ken.text().unwrap_or_default().replace('\n', " ");
-    let want = kr[0] + text_width(text.trim(), ken.style.tsize()).ceil() + 4.0;
+    let text = ken.text.replace('\n', " ");
+    let want = kr[0] + text_width(text.trim(), ken.size).ceil() + 4.0;
     if (lr[0] - want).abs() < 0.5 {
         return false;
     }

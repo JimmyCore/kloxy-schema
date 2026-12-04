@@ -23,6 +23,12 @@ pub struct DevText {
     pub size: f64,
     pub bold: bool,
     pub font: String,
+    /// Verweis in die Projektdatenbank (derselbe wie beim Symbol des Geräts)
+    pub sym: Option<i64>,
+    /// Rahmen wie in der Datei: x, y, Breite, Höhe
+    pub rect: Option<[f64; 4]>,
+    /// Ausrichtung (`tjust`: 0 links, 1 Mitte, 2 rechts …), wenn angegeben
+    pub just: Option<i64>,
 }
 
 /// Ein Gerät auf dem Blatt (eine Symbolgruppe).
@@ -39,6 +45,8 @@ pub struct Device {
     pub at: P,
     /// Rahmen der Gruppe, wie er in der Datei steht (x0, y0, x1, y1)
     pub bound: Option<Rect>,
+    /// Rahmen des Symbols wie in der Datei: x, y, Breite, Höhe
+    pub rect: Option<[f64; 4]>,
     /// Umriss aus allen Teilen des Geräts (Symbol, Texte, Anschlüsse), x0, y0, x1, y1
     pub bbox: Option<Rect>,
     /// Verweis in die Projektdatenbank (Symboldatensatz)
@@ -115,6 +123,10 @@ pub struct FreeText {
     pub size: f64,
     pub bold: bool,
     pub font: String,
+    /// Verweis auf ein Gerät, wenn der Text zu einem gehört (Beschriftung im Prinzipschema)
+    pub sym: Option<i64>,
+    /// Rahmen wie in der Datei: x, y, Breite, Höhe
+    pub rect: Option<[f64; 4]>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -190,6 +202,8 @@ pub enum What {
     Junction(usize),
     /// freier Text: Platz in `texts`
     Text(usize),
+    /// Gerätetext ausserhalb einer Gruppe: Platz in `loose_texts`
+    Loose(usize),
     /// andere Grafik: Platz in `shapes`
     Shape(usize),
     /// Listen- oder Arbeitsfeld
@@ -214,6 +228,8 @@ pub struct Sheet {
     pub works: Vec<usize>,
     /// Formularteile mit ihrer Art (alle gesperrten Objekte, wie `form`)
     pub form_items: Vec<FormItem>,
+    /// Gerätetexte ausserhalb einer Gruppe (selten, z. B. ein Kennzeichen, das allein steht)
+    pub loose_texts: Vec<DevText>,
     /// Umrisse der Formularteile (je Objekt mit Umriss, in derselben Reihenfolge wie die Objekte)
     pub form_boxes: Vec<Rect>,
     /// Zahl der Objekte in der Datei (für „neu seit Objekt n“)
@@ -264,6 +280,7 @@ impl Sheet {
             What::Wire(_) | What::Line(_) => "Line".into(),
             What::Junction(_) => "Point".into(),
             What::Text(_) => "Text".into(),
+            What::Loose(i) => self.loose_texts.get(*i).map(|t| t.field.code()).unwrap_or_default(),
             What::Shape(i) => match self.shapes.get(*i).map(|s| &s.kind) {
                 Some(ShapeKind::Rect) => "Rect".into(),
                 Some(ShapeKind::Oval) => "Oval".into(),
@@ -275,6 +292,16 @@ impl Sheet {
             What::Table => "List".into(),
             What::Other => String::new(),
         }
+    }
+
+    /// Das Gerät mit diesem Verweis (sein Symbol trägt `sym`).
+    pub fn device_by_sym(&self, sym: i64) -> Option<&Device> {
+        self.devices.iter().find(|d| d.sym == Some(sym))
+    }
+
+    /// Alle Gerätetexte mit diesem Verweis: die des Geräts und lose, die ihn tragen.
+    pub fn texts_of_sym(&self, sym: i64) -> impl Iterator<Item = &DevText> {
+        self.devices.iter().flat_map(|d| d.texts.iter()).chain(self.loose_texts.iter()).filter(move |t| t.sym == Some(sym))
     }
 
     /// Ein Anschluss: der Pin selbst (Objekt eines `sAns`).
@@ -348,14 +375,14 @@ mod tests {
 
     fn dev(first: usize, kind: &str, at: P) -> Device {
         let code = KindCode::parse(kind);
-        Device { first, last: first + 2, symbol: first + 1, class: Class::of(&code), code, at, bound: None, bbox: None, sym: None, ext: None, pins: vec![], texts: vec![] }
+        Device { first, last: first + 2, symbol: first + 1, class: Class::of(&code), code, at, bound: None, rect: None, bbox: None, sym: None, ext: None, pins: vec![], texts: vec![] }
     }
 
     #[test]
     fn terminal_rows_and_queries() {
         let mut s =
             Sheet { devices: vec![dev(0, "MKle_X", [120.0, 434.0]), dev(3, "mKle_X", [100.0, 434.0]), dev(6, "mKle_X", [400.0, 830.0]), dev(9, "MGer_M", [100.0, 274.0])], ..Default::default() };
-        s.devices[0].texts.push(DevText { obj: 1, field: Field::Tag, text: " -X1\n".into(), size: 12.0, bold: false, font: String::new() });
+        s.devices[0].texts.push(DevText { obj: 1, field: Field::Tag, text: " -X1\n".into(), size: 12.0, bold: false, font: String::new(), sym: None, rect: None, just: None });
         assert_eq!(s.terminal_rows(), vec![(830.0, vec![400.0]), (434.0, vec![100.0, 120.0])]);
         assert_eq!(s.device_of(4).map(|d| d.first), Some(3));
         assert_eq!(s.devices[0].tag(), "-X1");
