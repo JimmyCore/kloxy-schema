@@ -39,6 +39,8 @@ pub struct Device {
     pub last: usize,
     /// das Objekt des Symbols selbst
     pub symbol: usize,
+    /// Name des Symbols in der Bibliothek (EWF `symbol`), leer wenn keiner steht
+    pub name: String,
     pub code: KindCode,
     pub class: Class,
     /// Einfügepunkt
@@ -216,6 +218,9 @@ pub enum What {
 pub struct Sheet {
     pub header: PageHeader,
     pub devices: Vec<Device>,
+    /// gesperrte Symbolgruppen: gehören zum Formular (`form`), lassen sich aber wie Geräte lesen, z. B. die Kanalzeilen
+    /// einer SPS-Karte, die mit der Karte gesperrt sind
+    pub locked_devices: Vec<Device>,
     pub wires: Vec<Wire>,
     pub junctions: Vec<Junction>,
     pub texts: Vec<FreeText>,
@@ -301,7 +306,43 @@ impl Sheet {
 
     /// Alle Gerätetexte mit diesem Verweis: die des Geräts und lose, die ihn tragen.
     pub fn texts_of_sym(&self, sym: i64) -> impl Iterator<Item = &DevText> {
-        self.devices.iter().flat_map(|d| d.texts.iter()).chain(self.loose_texts.iter()).filter(move |t| t.sym == Some(sym))
+        self.dev_texts().filter(move |t| t.sym == Some(sym))
+    }
+
+    /// Alle Gerätetexte des Blatts: die der Geräte, dann die losen.
+    pub fn dev_texts(&self) -> impl Iterator<Item = &DevText> {
+        self.devices.iter().flat_map(|d| d.texts.iter()).chain(self.loose_texts.iter())
+    }
+
+    /// Gerät oder gesperrte Symbolgruppe, zu der ein Objekt gehört.
+    pub fn group_of(&self, obj: usize) -> Option<&Device> {
+        self.device_of(obj).or_else(|| self.locked_devices.iter().find(|d| d.contains(obj)))
+    }
+
+    /// Gerät oder gesperrte Symbolgruppe mit diesem Verweis.
+    pub fn group_by_sym(&self, sym: i64) -> Option<&Device> {
+        self.device_by_sym(sym).or_else(|| self.locked_devices.iter().find(|d| d.sym == Some(sym)))
+    }
+
+    /// Verweis (`sym`) des ersten Geräts, zu dem eines der Objekte gehört.
+    pub fn sym_of(&self, objs: impl IntoIterator<Item = usize>) -> Option<i64> {
+        objs.into_iter().find_map(|i| self.device_of(i)).and_then(|d| d.sym)
+    }
+
+    /// Teile eines Verweises auf dem Blatt: das erste Objekt je Textart und die Anschlüsse in Reihenfolge.
+    pub fn parts_of_sym(&self, sym: i64) -> (std::collections::HashMap<Field, usize>, Vec<usize>) {
+        let mut f = std::collections::HashMap::new();
+        let mut pins = Vec::new();
+        let mut all: Vec<&DevText> = self.texts_of_sym(sym).collect();
+        all.sort_by_key(|t| t.obj);
+        for t in all {
+            if t.field == Field::Pin {
+                pins.push(t.obj);
+            } else {
+                f.entry(t.field.clone()).or_insert(t.obj);
+            }
+        }
+        (f, pins)
     }
 
     /// Ein Anschluss: der Pin selbst (Objekt eines `sAns`).
@@ -375,7 +416,22 @@ mod tests {
 
     fn dev(first: usize, kind: &str, at: P) -> Device {
         let code = KindCode::parse(kind);
-        Device { first, last: first + 2, symbol: first + 1, class: Class::of(&code), code, at, bound: None, rect: None, bbox: None, sym: None, ext: None, pins: vec![], texts: vec![] }
+        Device {
+            first,
+            last: first + 2,
+            symbol: first + 1,
+            name: String::new(),
+            class: Class::of(&code),
+            code,
+            at,
+            bound: None,
+            rect: None,
+            bbox: None,
+            sym: None,
+            ext: None,
+            pins: vec![],
+            texts: vec![],
+        }
     }
 
     #[test]
@@ -390,5 +446,29 @@ mod tests {
         assert_eq!(s.devices[3].class, Class::Field(FieldKind::Motor));
         let w = Wire { obj: 20, a: [100.0, 434.0], b: [100.0, 274.0], width: 1.0 };
         assert!(w.vertical() && !w.horizontal() && w.ends_at([100.0, 274.0]));
+    }
+
+    fn text(obj: usize, field: Field, sym: i64) -> DevText {
+        DevText { obj, field, text: String::new(), size: 10.0, bold: false, font: String::new(), sym: Some(sym), rect: None, just: None }
+    }
+
+    #[test]
+    fn locked_groups_and_parts_of_a_reference() {
+        let mut card = dev(0, "MMod_D", [100.0, 500.0]);
+        card.sym = Some(7);
+        card.texts = vec![text(2, Field::Text(4), 7), text(1, Field::Tag, 7), text(2, Field::Pin, 7)];
+        let mut row = dev(10, "lMod_E", [140.0, 480.0]);
+        row.sym = Some(8);
+        let s = Sheet { devices: vec![card], locked_devices: vec![row], loose_texts: vec![text(20, Field::Desc, 7), text(21, Field::Pin, 7)], ..Default::default() };
+        // gesperrte Gruppe: kein Gerät, aber als Gruppe lesbar
+        assert!(s.device_of(11).is_none() && s.device_by_sym(8).is_none());
+        assert_eq!(s.group_of(11).and_then(|d| d.sym), Some(8));
+        assert_eq!(s.group_by_sym(8).map(|d| d.first), Some(10));
+        assert_eq!(s.sym_of([5, 1]), Some(7));
+        let (f, pins) = s.parts_of_sym(7);
+        assert_eq!((f.get(&Field::Tag), f.get(&Field::Text(4)), f.get(&Field::Desc)), (Some(&1), Some(&2), Some(&20)));
+        assert_eq!(pins, vec![2, 21]);
+        assert_eq!(Field::of("sTx4"), Some(Field::Text(4)));
+        assert_eq!(Field::Text(4).code(), "sTx4");
     }
 }

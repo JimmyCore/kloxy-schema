@@ -163,7 +163,10 @@ impl Field {
             "sBem" => Field::Note,
             "sQue" => Field::Source,
             "sPnt" => Field::Point,
-            other => Field::Other(other.to_string()),
+            other => match other.strip_prefix("sTx").and_then(|n| n.parse::<u8>().ok()) {
+                Some(n) => Field::Text(n),
+                None => Field::Other(other.to_string()),
+            },
         })
     }
 

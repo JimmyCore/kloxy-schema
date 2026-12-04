@@ -92,21 +92,22 @@ pub fn role_of(id: &str) -> Option<PlcRole> {
 }
 
 /// Grey screen hint for an empty field of a PLC symbol (what belongs there).
-pub fn hint(role: PlcRole, field: &str) -> Option<&'static str> {
+pub fn hint(role: PlcRole, field: &kxmodel::Field) -> Option<&'static str> {
+    use kxmodel::Field as F;
     Some(match (role, field) {
-        (PlcRole::Channel, "sKen") => "BMK Karte",
-        (PlcRole::Channel, "sLge") => "/Karte",
-        (PlcRole::Channel, "sBez") => "Kanal",
-        (PlcRole::Channel, "sTx4") => "Adresse",
-        (PlcRole::Channel, "sTx3") => "Signal",
-        (PlcRole::Channel, "sTx1") => "Datenpunkt",
-        (PlcRole::Channel, "sTx2") => "Funktionstext",
-        (PlcRole::Card, "sKen") => "BMK Karte",
-        (PlcRole::Card, "sTx4") => "Steckplatz, Adressen",
-        (PlcRole::Card, "sLge") => "/Station",
-        (PlcRole::Station, "sKen") => "BMK Station",
-        (PlcRole::Station, "sBez") => "Bezeichnung",
-        (PlcRole::Station, "sTx4") => "Busadresse",
+        (PlcRole::Channel, F::Tag) => "BMK Karte",
+        (PlcRole::Channel, F::Location) => "/Karte",
+        (PlcRole::Channel, F::Desc) => "Kanal",
+        (PlcRole::Channel, F::Text(4)) => "Adresse",
+        (PlcRole::Channel, F::Text(3)) => "Signal",
+        (PlcRole::Channel, F::Text(1)) => "Datenpunkt",
+        (PlcRole::Channel, F::Text(2)) => "Funktionstext",
+        (PlcRole::Card, F::Tag) => "BMK Karte",
+        (PlcRole::Card, F::Text(4)) => "Steckplatz, Adressen",
+        (PlcRole::Card, F::Location) => "/Station",
+        (PlcRole::Station, F::Tag) => "BMK Station",
+        (PlcRole::Station, F::Desc) => "Bezeichnung",
+        (PlcRole::Station, F::Text(4)) => "Busadresse",
         _ => return None,
     })
 }
@@ -945,7 +946,8 @@ mod tests {
         assert_eq!(channel_slot(w340, "e7"), Some(7));
         assert_eq!(channel_slot(w340, "E9"), None);
         assert_eq!(role_of("SPK002"), Some(PlcRole::Channel));
-        assert_eq!(hint(PlcRole::Channel, "sTx2"), Some("Funktionstext"));
+        assert_eq!(hint(PlcRole::Channel, &kxmodel::Field::Text(2)), Some("Funktionstext"));
+        assert_eq!(hint(PlcRole::Channel, &kxmodel::Field::of("sTx4").unwrap()), Some("Adresse"));
     }
 
     #[test]

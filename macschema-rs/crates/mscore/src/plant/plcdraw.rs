@@ -22,6 +22,7 @@ use crate::commands::CommandOut;
 use crate::out::out;
 use crate::plant::plc::{plc_catalog, slot_arg, station_id};
 use crate::workspace::Workspace;
+use kxmodel::Field;
 use msformat::project::rec_index;
 use msformat::session::xref::que_slots;
 use msplc::layout::layout;
@@ -340,7 +341,7 @@ pub(crate) fn drawn_index(w: &Workspace) -> DrawnIndex {
                 x.cards.insert(d.txt, d.lage);
             }
             PlcRole::Channel => {
-                let ch = parts(w, d.page, d.sym).0.get("sBez").map(|i| text_of(w, d.page, *i)).unwrap_or_default();
+                let ch = parts(w, d.page, d.sym).0.get(&Field::Desc).map(|i| text_of(w, d.page, *i)).unwrap_or_default();
                 if !ch.trim().is_empty() {
                     x.channels.insert((d.txt, ch.trim().to_uppercase()), d.lage);
                 }
@@ -370,23 +371,8 @@ fn home(all: &[Drawn], st: &Station, slots: &[String]) -> Option<(String, String
 }
 
 /// Objekte eines gesetzten Symbols auf seinem Blatt: Index je Feldart, Anschlüsse in Reihenfolge.
-fn parts(w: &Workspace, page: i64, sym: i64) -> (HashMap<String, usize>, Vec<usize>) {
-    let mut f = HashMap::new();
-    let mut pins = Vec::new();
-    if let Some(d) = w.session.as_ref().and_then(|s| s.doc(page)) {
-        for (i, o) in d.objects.iter().enumerate() {
-            if o.raw_int("sym") != Some(sym) {
-                continue;
-            }
-            let k = o.raw_kind();
-            if k == "sAns" {
-                pins.push(i);
-            } else {
-                f.entry(k).or_insert(i);
-            }
-        }
-    }
-    (f, pins)
+fn parts(w: &Workspace, page: i64, sym: i64) -> (HashMap<Field, usize>, Vec<usize>) {
+    w.session.as_ref().and_then(|s| s.model(page)).map(|m| m.parts_of_sym(sym)).unwrap_or_default()
 }
 
 fn text_of(w: &Workspace, page: i64, i: usize) -> String {
@@ -423,7 +409,7 @@ fn already(w: &Workspace, st: &Station, b: &PlcBind, skip: Option<i64>) -> Optio
         .filter(|d| Some(d.sym) != skip && d.role == role && d.txt == txt)
         .find(|d| match &b.channel {
             None => true,
-            Some(c) => parts(w, d.page, d.sym).0.get("sBez").is_some_and(|i| text_of(w, d.page, *i).trim().eq_ignore_ascii_case(c)),
+            Some(c) => parts(w, d.page, d.sym).0.get(&Field::Desc).is_some_and(|i| text_of(w, d.page, *i).trim().eq_ignore_ascii_case(c)),
         })
         .map(|d| d.lage)
 }
@@ -720,8 +706,8 @@ fn boxes_follow_cards(w: &mut Workspace) -> usize {
     for (page, sym, tag, ch) in jobs {
         let _ = w.session.as_mut().map(|s| s.ensure_loaded(page));
         let (f, _) = parts(w, page, sym);
-        n += put(w, page, f.get("sBez").copied(), &ch) as usize;
-        n += put(w, page, f.get("sKen").copied(), &tag) as usize;
+        n += put(w, page, f.get(&Field::Desc).copied(), &ch) as usize;
+        n += put(w, page, f.get(&Field::Tag).copied(), &tag) as usize;
     }
     n
 }
@@ -770,7 +756,7 @@ pub fn sync(w: &mut Workspace) -> usize {
         };
         if (d.anl.clone(), d.ort.clone()) != want {
             let (f, _) = parts(w, d.page, d.sym);
-            if put(w, d.page, f.get("sKen").copied(), &full_tag(&want.0, &want.1, &d.txt)) {
+            if put(w, d.page, f.get(&Field::Tag).copied(), &full_tag(&want.0, &want.1, &d.txt)) {
                 n += 1;
             }
         }
@@ -785,11 +771,11 @@ pub fn sync(w: &mut Workspace) -> usize {
                 let st = proj.station(id).expect("card_of liefert Stationen des Projekts");
                 let l = layout(&cat, st);
                 let Some(m) = msplc::assign::module_type(&cat, st, &l, slot) else { continue };
-                let name = text_of(w, d.page, f.get("sBez").copied().unwrap_or(usize::MAX));
+                let name = text_of(w, d.page, f.get(&Field::Desc).copied().unwrap_or(usize::MAX));
                 let Some(ch) = m.channel(name.trim()) else { continue };
                 let [sig, addr, dp, txt] = channel_texts(&cat, st, slot, ch);
-                for (k, t) in [("sBez", ch.name.clone()), ("sTx4", addr), ("sTx3", sig), ("sTx1", dp), ("sTx2", txt)] {
-                    n += put(w, d.page, f.get(k).copied(), &t) as usize;
+                for (k, t) in [(Field::Desc, ch.name.clone()), (Field::Text(4), addr), (Field::Text(3), sig), (Field::Text(1), dp), (Field::Text(2), txt)] {
+                    n += put(w, d.page, f.get(&k).copied(), &t) as usize;
                 }
                 // in den Platz des Kanals auf der Kartenübersicht (bringt Klemmen und Verweis mit)
                 let card = all.iter().find(|c| c.role == PlcRole::Card && c.txt == d.txt && c.anl == d.anl && c.ort == d.ort);
@@ -817,15 +803,15 @@ pub fn sync(w: &mut Workspace) -> usize {
                 let Some(m) = msplc::assign::module_type(&cat, st, &l, slot) else { continue };
                 let (head, foot) = card_texts(&cat, st, slot, m);
                 let at = all.iter().find(|s| s.role == PlcRole::Station && s.txt == core(&st.tag)).map(|s| format!("Station /{}", s.lage)).unwrap_or_default();
-                for (k, t) in [("sTx4", head), ("sBem", foot), ("sLge", at)] {
-                    n += put(w, d.page, f.get(k).copied(), &t) as usize;
+                for (k, t) in [(Field::Text(4), head), (Field::Note, foot), (Field::Location, at)] {
+                    n += put(w, d.page, f.get(&k).copied(), &t) as usize;
                 }
             }
             PlcRole::Station => {
                 let Some(st) = proj.stations.iter().find(|s| core(&s.tag) == d.txt) else { continue };
                 let bus = st.bus_addr.map(|a| format!("Bus-Adr {a}")).unwrap_or_default();
-                n += put(w, d.page, f.get("sBez").copied(), &st.name) as usize;
-                n += put(w, d.page, f.get("sTx4").copied(), &bus) as usize;
+                n += put(w, d.page, f.get(&Field::Desc).copied(), &st.name) as usize;
+                n += put(w, d.page, f.get(&Field::Text(4)).copied(), &bus) as usize;
                 // Zeile k = Steckplatz k der CPU: zeigt auf die Übersicht der Karte dort
                 let rows = w.session.as_ref().and_then(|s| s.project()).and_then(|p| p.sym(d.sym)).map(|r| que_slots(r).len()).unwrap_or(0);
                 for k in 0..rows {
@@ -867,7 +853,7 @@ pub(crate) fn apply_bind(w: &mut Workspace, page: i64, range: std::ops::Range<us
     };
     let Some(st) = w.kp.as_ref().and_then(|k| k.plc.station(b.station)).cloned() else { return "Station gibt es nicht mehr.".into() };
     let l = layout(&cat, &st);
-    let Some(sym) = w.session.as_ref().and_then(|s| s.doc(page)).and_then(|d| range.clone().find(|i| d.objects[*i].raw_kind() == "Symb").and_then(|i| d.objects[i].raw_int("sym"))) else {
+    let Some(sym) = w.session.as_ref().and_then(|s| s.model(page)).and_then(|m| m.sym_of(range.clone())) else {
         return String::new();
     };
     let all = drawn(w);
@@ -887,9 +873,9 @@ pub(crate) fn apply_bind(w: &mut Workspace, page: i64, range: std::ops::Range<us
         Some((anl, ort)) => full_tag(&anl, &ort, &txt),
         None => format!("-{txt}"),
     };
-    put(w, page, f.get("sKen").copied(), &tag);
+    put(w, page, f.get(&Field::Tag).copied(), &tag);
     if let Some(ch) = &b.channel {
-        put(w, page, f.get("sBez").copied(), ch);
+        put(w, page, f.get(&Field::Desc).copied(), ch);
     }
     // Station und Karte an ihr Symbol binden (das Kennzeichen darf sich danach ändern, die Daten folgen)
     if b.channel.is_none() {
@@ -1021,7 +1007,7 @@ pub(crate) fn on_principle(w: &Workspace) -> Vec<i64> {
         .iter()
         .map(|p| p.0)
         .filter(|n| s.is_principle_sheet(*n))
-        .filter(|n| s.doc(*n).is_some_and(|d| d.objects.iter().any(|o| o.raw_kind() == "Symb" && o.raw_get("symbol").is_some_and(|x| ps::is_plc_symbol(x.trim())))))
+        .filter(|n| s.doc(*n).is_some() && s.model(*n).is_some_and(|m| m.devices.iter().any(|d| ps::is_plc_symbol(&d.name))))
         .collect()
 }
 
@@ -1078,7 +1064,7 @@ pub(crate) fn loose(w: &Workspace) -> Vec<LooseBox> {
             }
             // Kanal leer (nur auf geladenen Blättern zu sehen)
             let (f, _) = parts(w, d.page, d.sym);
-            f.get("sBez").is_some_and(|i| text_of(w, d.page, *i).trim().is_empty())
+            f.get(&Field::Desc).is_some_and(|i| text_of(w, d.page, *i).trim().is_empty())
         })
         .map(|d| LooseBox { sym: d.sym, page: d.page, lage: d.lage.clone(), card: false, tag: String::new(), typ: String::new(), why: String::new() });
     cards.chain(boxes).collect()
@@ -1090,10 +1076,14 @@ pub fn select(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let Some(sym) = get(&args, &["sym"]).and_then(|s| s.trim().parse::<i64>().ok()) else { return out(w, false, "sym fehlt.", vec![]) };
     let Some(d) = drawn(w).into_iter().find(|d| d.sym == sym) else { return out(w, false, "Symbol nicht gefunden.", vec![]) };
     let _ = w.session.as_mut().map(|s| s.ensure_loaded(d.page));
-    let range: Vec<usize> =
-        w.session.as_ref().and_then(|s| s.doc(d.page)).map(|doc| doc.objects.iter().enumerate().filter(|(_, o)| o.raw_int("sym") == Some(sym)).map(|(i, _)| i).collect()).unwrap_or_default();
-    let Some(&first) = range.first() else { return out(w, false, "Symbol nicht gefunden.", vec![]) };
-    let sel: Vec<usize> = w.session.as_ref().and_then(|s| s.doc(d.page)).and_then(|doc| doc.group_of(first)).map(|(a, b)| (a..=b).collect()).unwrap_or(range);
+    let Some(m) = w.session.as_ref().and_then(|s| s.model(d.page)) else { return out(w, false, "Symbol nicht gefunden.", vec![]) };
+    let sel: Vec<usize> = match m.device_by_sym(sym) {
+        Some(dev) => (dev.first..=dev.last).collect(),
+        None => m.texts_of_sym(sym).map(|t| t.obj).collect(),
+    };
+    if sel.is_empty() {
+        return out(w, false, "Symbol nicht gefunden.", vec![]);
+    }
     let items = w.page_items(d.page);
     let mut bb = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
     for it in items.iter().filter(|it| it.obj.is_some_and(|o| sel.contains(&o))) {
@@ -1231,7 +1221,7 @@ pub(crate) fn adopt(w: &mut Workspace) -> Vec<String> {
     for (page, sym, anl, ort, txt) in retag {
         let _ = w.session.as_mut().map(|s| s.ensure_loaded(page));
         let (f, _) = parts(w, page, sym);
-        put(w, page, f.get("sKen").copied(), &full_tag(&anl, &ort, &txt));
+        put(w, page, f.get(&Field::Tag).copied(), &full_tag(&anl, &ort, &txt));
     }
     took
 }
@@ -1360,7 +1350,7 @@ pub fn plug_selected(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let _ = crate::plant::io::save_kp(w);
     if d.txt.is_empty() {
         let (f, _) = parts(w, page, sym);
-        put(w, page, f.get("sKen").copied(), &full_tag(&d.anl, &d.ort, &core(&tag)));
+        put(w, page, f.get(&Field::Tag).copied(), &full_tag(&d.anl, &d.ort, &core(&tag)));
     }
     sync(w);
     crate::plant::io::invalidate(w);
@@ -1382,8 +1372,8 @@ pub fn unlink_selected(w: &mut Workspace, _arg: Option<&str>) -> CommandOut {
     w.checkpoint();
     let (f, _) = parts(w, page, sym);
     let mut n = 0;
-    for k in ["sBez", "sTx1", "sTx2", "sTx3", "sTx4", "sKen"] {
-        n += put(w, page, f.get(k).copied(), "") as usize;
+    for k in [Field::Desc, Field::Text(1), Field::Text(2), Field::Text(3), Field::Text(4), Field::Tag] {
+        n += put(w, page, f.get(&k).copied(), "") as usize;
     }
     if n == 0 {
         w.drop_checkpoint();
@@ -1475,10 +1465,8 @@ fn choices(w: &Workspace, cat: &Catalog, proj: &PlcProject, sign: &str, sym: i64
 }
 
 fn selected_sym(w: &Workspace) -> Option<(i64, i64)> {
-    let d = w.session.as_ref()?.doc(w.sel_page)?;
-    let i = *w.selection.first()?;
-    let (a, b) = d.group_of(i)?;
-    let sym = d.objects[a..=b].iter().find(|o| o.raw_kind() == "Symb")?.raw_int("sym")?;
+    let m = w.session.as_ref()?.model(w.sel_page)?;
+    let sym = m.device_of(*w.selection.first()?)?.sym?;
     Some((w.sel_page, sym))
 }
 
@@ -1488,7 +1476,7 @@ pub(crate) fn pick_box_at(w: &mut Workspace, ev: &crate::draw::tools::InputEv) -
     let items = w.page_items(ev.page);
     let found = {
         let Some(s) = w.session.as_ref() else { return false };
-        let Some(doc) = s.doc(ev.page) else { return false };
+        let Some(m) = s.model(ev.page) else { return false };
         // auf eine Linie oder einen Text der Box, sonst irgendwo in ihren Rahmen (man klickt in die Mitte)
         let inside = || {
             items.iter().find_map(|it| match (&it.prim, it.obj) {
@@ -1496,7 +1484,7 @@ pub(crate) fn pick_box_at(w: &mut Workspace, ev: &crate::draw::tools::InputEv) -
                     let (x0, x1) = pts.iter().fold((f64::MAX, f64::MIN), |a, p| (a.0.min(p[0]), a.1.max(p[0])));
                     let (y0, y1) = pts.iter().fold((f64::MAX, f64::MIN), |a, p| (a.0.min(p[1]), a.1.max(p[1])));
                     let on = (x0..=x1).contains(&ev.x) && (y0..=y1).contains(&ev.y);
-                    let plc = doc.objects.get(o).filter(|x| x.raw_kind() == "Symb").and_then(|x| x.raw_int("sym")).and_then(|sym| s.project()?.sym(sym)).is_some_and(|r| {
+                    let plc = m.device_of(o).filter(|d| d.symbol == o).and_then(|d| d.sym).and_then(|sym| s.project()?.sym(sym)).is_some_and(|r| {
                         let g = r.get_str("sign").unwrap_or_default();
                         (ps::role_of(g.trim()) == Some(PlcRole::Channel) && ps::is_plc_symbol(g.trim())) || r.get_str("kind").is_some_and(|k| k.trim().starts_with("LAbb_"))
                     });
@@ -1506,15 +1494,15 @@ pub(crate) fn pick_box_at(w: &mut Workspace, ev: &crate::draw::tools::InputEv) -
             })
         };
         let as_box = |o: usize| {
-            let (a, b) = doc.group_of(o)?;
-            let sym = doc.objects[a..=b].iter().find(|x| x.raw_kind() == "Symb").and_then(|x| x.raw_int("sym"))?;
+            let d = m.device_of(o)?;
+            let (a, b, sym) = (d.first, d.last, d.sym?);
             let rec = s.project().and_then(|p| p.sym(sym));
             let sign = rec.and_then(|r| r.get_str("sign")).unwrap_or_default();
             let sign = sign.trim();
             let native = rec.and_then(|r| r.get_str("kind")).is_some_and(|k| k.trim().starts_with("LAbb_"));
             ((ps::is_plc_symbol(sign) && ps::role_of(sign) == Some(PlcRole::Channel)) || native).then_some((a, b))
         };
-        crate::base::geometry::hit(&items, [ev.x, ev.y], ev.tol * 1.5, |o| doc.objects.get(o).is_some()).and_then(as_box).or_else(|| inside().and_then(as_box))
+        crate::base::geometry::hit(&items, [ev.x, ev.y], ev.tol * 1.5, |o| o < m.objects).and_then(as_box).or_else(|| inside().and_then(as_box))
     };
     match found {
         Some((a, b)) => {
@@ -1535,7 +1523,7 @@ pub fn selection(w: &Workspace) -> Option<PlcSelection> {
     let cat = plc_catalog();
     let proj = w.kp.as_ref().map(|k| k.plc.clone()).unwrap_or_default();
     let (f, _) = parts(w, page, sym);
-    let channel = f.get("sBez").map(|i| text_of(w, page, *i)).unwrap_or_default().trim().to_string();
+    let channel = f.get(&Field::Desc).map(|i| text_of(w, page, *i)).unwrap_or_default().trim().to_string();
     let sign = w.session.as_ref()?.project()?.sym(sym)?.get_str("sign").unwrap_or_default().trim().to_string();
     let (station, slot) = match d.role {
         PlcRole::Station => (proj.stations.iter().find(|s| core(&s.tag) == d.txt).map(|s| s.id), None),
@@ -1631,10 +1619,7 @@ pub fn link(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         w.rollback();
         return out(w, false, "Auswahl ist verloren gegangen.", vec![]);
     };
-    let range = w.session.as_ref().and_then(|s| s.doc(page)).and_then(|d| {
-        let i = d.objects.iter().position(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(sym))?;
-        d.group_of(i).map(|(a, b)| a..b + 1)
-    });
+    let range = w.session.as_ref().and_then(|s| s.model(page)).and_then(|m| m.device_by_sym(sym).map(|d| d.first..d.last + 1));
     let Some(range) = range else {
         w.rollback();
         return out(w, false, "Symbol nicht gefunden.", vec![]);
@@ -1783,23 +1768,19 @@ pub fn sheet(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
 /// Graue Hinweise in leeren Feldern der SPS-Symbole eines Blatts (nur Bildschirm).
 pub fn hints(w: &Workspace, page: i64) -> Vec<msformat::draw::Item> {
     let Some(s) = w.session.as_ref() else { return vec![] };
-    let (Some(d), Some(p)) = (s.doc(page), s.project()) else { return vec![] };
+    let (Some(d), Some(m), Some(p)) = (s.doc(page), s.model(page), s.project()) else { return vec![] };
     let roles: HashMap<i64, PlcRole> = p.symbols().filter_map(|r| Some((rec_index(r), ps::role_of(r.get_str("sign")?.trim())?))).collect();
     if roles.is_empty() {
         return vec![];
     }
     let mut out = Vec::new();
-    for (i, o) in d.objects.iter().enumerate() {
-        let Some(role) = o.raw_int("sym").and_then(|x| roles.get(&x)) else { continue };
-        let k = o.raw_kind();
-        if !o.text().unwrap_or_default().trim().is_empty() {
-            continue;
-        }
-        if let Some(label) = ps::hint(*role, &k) {
-            if let Some(prim) = msformat::draw::hint_prim(o, label) {
-                out.push(msformat::draw::Item { prim, obj: Some(i) });
-            }
+    for t in m.dev_texts().filter(|t| t.text.trim().is_empty()) {
+        let Some(role) = t.sym.and_then(|x| roles.get(&x)) else { continue };
+        let Some(label) = ps::hint(*role, &t.field) else { continue };
+        if let Some(prim) = d.objects.get(t.obj).and_then(|o| msformat::draw::hint_prim(o, label)) {
+            out.push(msformat::draw::Item { prim, obj: Some(t.obj) });
         }
     }
+    out.sort_by_key(|it| it.obj);
     out
 }

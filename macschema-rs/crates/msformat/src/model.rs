@@ -24,7 +24,7 @@ fn dev_text(o: &Obj, obj: usize, field: Field, text: String) -> DevText {
 
 fn device(doc: &Doc, first: usize, last: usize) -> Option<Device> {
     let objs = &doc.objects[first..=last];
-    let symbol = (first..=last).find(|i| doc.objects[*i].raw_kind() == "Symb")?;
+    let symbol = (first..=last).find(|i| style::base_kind(&doc.objects[*i].raw_kind()) == "Symb")?;
     let sy = &doc.objects[symbol];
     let code = KindCode::parse(&sy.raw_get("kind").unwrap_or_default());
     let at = pt(sy)?;
@@ -44,7 +44,7 @@ fn device(doc: &Doc, first: usize, last: usize) -> Option<Device> {
             }
         }
         // Gerätetexte (`sKen` …); ein gewöhnlicher Text im Symbol zählt als eigene Art
-        let field = match Field::of(&kind) {
+        let field = match Field::of(style::base_kind(&kind)) {
             Some(f) => f,
             None if style::base_kind(&kind) == "Text" => Field::Other("Text".into()),
             None => continue,
@@ -57,7 +57,8 @@ fn device(doc: &Doc, first: usize, last: usize) -> Option<Device> {
         }
         texts.push(dev_text(o, obj, field, text));
     }
-    Some(Device { first, last, symbol, class: Class::of(&code), code, at, bound, rect: rect4(sy), bbox, sym: sy.raw_int("sym"), ext: sy.raw_int("ext"), pins, texts })
+    let name = sy.raw_get("symbol").map(|s| s.trim().to_string()).unwrap_or_default();
+    Some(Device { first, last, symbol, name, class: Class::of(&code), code, at, bound, rect: rect4(sy), bbox, sym: sy.raw_int("sym"), ext: sy.raw_int("ext"), pins, texts })
 }
 
 /// Das Modell eines Blatts. Geräte sind die offenen Symbolgruppen; gesperrte Gruppen und Objekte gehören zum Formular.
@@ -69,6 +70,10 @@ pub fn sheet(doc: &Doc) -> Sheet {
             *g = true;
         }
         if doc.objects[a].is_locked() {
+            // gesperrte Symbolgruppe: Formular, aber als Gerät lesbar (z. B. Kanalzeilen einer SPS-Karte)
+            if let Some(d) = device(doc, a, b) {
+                s.locked_devices.push(d);
+            }
             continue;
         }
         if let Some(d) = device(doc, a, b) {
