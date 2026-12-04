@@ -214,6 +214,33 @@ Reihenfolge mit Grund:
 
 ---
 
+### Stand E0 (2026-12-04, fertig)
+
+- **git** im Projekt (`main`, lokal). Nicht im Repository: fremde Daten (`vendor/`, `Schema_A3`, `projekte/`), die
+  Verknüpfung `kloxy-rs`, `website/` (eigenes Repository), Archiv, Mediendateien. Clippy ohne Warnungen, einmal
+  `rustfmt` über alles (`rustfmt.toml`, Breite 200).
+- **`tools/check.ps1`**: Formatierung, Clippy `-D warnings`, alle Tests mit leerem Profil, TypeScript. Beim Testen
+  halbe Zahl gleichzeitiger Übersetzungen (sonst bricht rustc bei knapper Auslagerung ab).
+- **`CLAUDE.md`**: Regeln für alle Sitzungen. **`tools/worktree.ps1`**: Arbeitsbaum je Etappe mit eingehängten
+  Daten, die nicht im Repository sind.
+- **Messlatte**: 8 Aufträge am eigenen Beispielprojekt Mehrzweckhalle Nord (`examples/messlatte`), Selbsttest der
+  Prüfungen ohne Modell (`tests/messlatte.rs`, läuft in `check.ps1`), Lauf mit echtem Modell `tools/messlatte.ps1`,
+  Ergebnisse in `docs/messlatte/`.
+
+Ausgangswerte (`2026-12-04_1412_0b230c7`, Claude Opus 5.5, ein Lauf): **8 von 8 bestanden, 3.87 $, 549 s, 241
+Werkzeugaufrufe, 7 Werkzeugfehler, 1 Rückfrage.** Einfache Aufträge (Schrift, Klemmen, Befund, Fühler, Anlage
+kopieren) brauchen 2 bis 8 Aufrufe und 0.14 bis 0.26 $. Die zeichnenden Aufträge kosten am meisten:
+
+| Auftrag | Aufrufe | Kosten | Ursache |
+|---|---|---|---|
+| Anlage auf zwei Blättern | 105 → **9** | 1.26 → **0.23 $** | Mappe und Werkzeuge nannten verschiedene Höhen; behoben in `d835d08` (Nachmessung `2026-12-04_1438_d835d08`) |
+| Sicherheitskette | 72 | 1.07 $ | 17 Symbolsuchen, Einzelsymbole und Leitungen: Kandidat für die Fach-Schnittstelle (E3) |
+| Heizgruppe | 36 | 0.52 $ | kein Baustein für das Stellventil, darum 13 Einzelsymbole von Hand (E3) |
+
+Weitere Befunde: Eine frei schwebende Leitung erkennt das Prüf-Tor nicht (nur eine Leitung, die an etwas hängt).
+Ein Agent meldete einmal «10 Klemmen», es waren 12 (Bericht nicht aus dem Ergebnis abgeleitet). Ein einzelner Lauf
+streut; für Vergleiche zwischen Etappen den Lauf zweimal machen.
+
 ## 5. Warum das die Fehler der KI senkt
 
 | Fehler heute | Ursache | Im Zielbild |
