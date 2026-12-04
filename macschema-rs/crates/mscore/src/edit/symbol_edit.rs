@@ -466,7 +466,8 @@ fn write_symbol(w: &mut Workspace, root: &Path, group: &str, group_name: &str, i
     Ok(id)
 }
 
-/// Die Symbolsuche (Wähler, Index) sieht Änderungen an einer Bibliothek sofort.
+/// Die Symbolsuche (Wähler, Index) sieht Änderungen an einer Bibliothek sofort; die Oberfläche über den Zähler
+/// `symbols::rev` (Symbolbaum, Vorschaubilder).
 fn refresh_library(w: &mut Workspace, root: &Path) {
     let lib = Library::open(root);
     match w.book.libs.iter_mut().find(|l| same_path(&l.root, root)) {
@@ -475,6 +476,7 @@ fn refresh_library(w: &mut Workspace, root: &Path) {
     }
     w.book.index = None;
     w.book.cache.retain(|p, _| !p.starts_with(root));
+    crate::base::symbols::bump_rev();
 }
 
 fn valid_group(code: &str) -> bool {
@@ -669,8 +671,7 @@ fn remove_files(w: &mut Workspace, root: &Path, sector: &str, group: &str, item:
     let file = gd.join(format!("{item}.ews"));
     std::fs::remove_file(&file).map_err(|e| format!("Datei {} nicht löschbar: {e}", file.display()))?;
     let index = gd.join("_index.txt");
-    let items: Vec<String> =
-        std::fs::read_to_string(&index).map(|t| t.lines().filter_map(|l| l.trim().strip_prefix("item ").map(|s| s.trim().to_string())).filter(|i| i != item).collect()).unwrap_or_default();
+    let items: Vec<String> = msformat::symwrite::read_items(&gd).into_iter().filter(|i| i != item).collect();
     std::fs::write(&index, format!("SYMBOLS {}\n{}END\nEOF\n", items.len(), items.iter().map(|i| format!("item {i}\n")).collect::<String>()))
         .map_err(|e| format!("Verzeichnis {} nicht schreibbar: {e}", index.display()))?;
     refresh_library(w, root);

@@ -78,6 +78,8 @@ pub struct SymTree {
 pub struct SymLists {
     pub favs: Vec<String>,
     pub recent: Vec<String>,
+    /// Stand der Bibliotheken (`symbols::rev`): ändert er sich, holt die Oberfläche Baum und Vorschaubilder neu
+    pub rev: u64,
 }
 
 /// Kennbuchstabe und Art in Worten aus der Symbol-Art: `MGer_M` → („M“, „Gerät“), `mKon_K` → („K“, „Kontakt“).
@@ -191,7 +193,7 @@ pub fn lists(session: &[String]) -> SymLists {
         // ein Fehler beim Schreiben der Datei ist nicht schlimm: die Liste gilt für die Sitzung
         let _ = crate::settings::update(&serde_json::json!({ "symbols": { "recent": recent } }));
     }
-    SymLists { favs, recent }
+    SymLists { favs, recent, rev: super::symbols::rev() }
 }
 
 /// Favorit umschalten und speichern; liefert die neuen Listen.

@@ -121,16 +121,43 @@ pub fn library_paths() -> Vec<PathBuf> {
             }
         }
     }
-    // die eigene Elektro-Bibliothek («Firma Elektro»: Klemmen, Leiter, Verweise, Schutz- und Schaltgeräte, Motor …, beim
-    // Programmstart angelegt, `ensure_own_libraries`). Sie steht hinter den gewählten Bibliotheken, weil die erste
-    // Bibliothek Formular- und Artikelordner bestimmt; beim Nachschlagen geht sie trotzdem vor (`is_own_library`)
-    add(own_electro_library(&crate::base::settings::company_dir()));
+    // die Bibliotheken des Firmenordners (`company_libraries`): die eigene Elektro-Bibliothek («Firma Elektro», beim
+    // Programmstart angelegt, `ensure_own_libraries`), die des Symbol-Editors, die Kasten-Bibliothek, eingelesene … Sie
+    // stehen hinter den gewählten Bibliotheken, weil die erste Bibliothek Formular- und Artikelordner bestimmt; beim
+    // Nachschlagen gehen die eigenen trotzdem vor (`is_own_library`)
+    let company = crate::base::settings::company_dir();
+    let plc = msproject::plcsymbols::library_root(&company);
+    for p in company_libraries(&company) {
+        if !same_dir(&p, &plc) {
+            add(p);
+        }
+    }
     // die aus den Herstellerdaten erzeugten SPS-Symbole zuletzt (`plc.place` legt sie beim ersten Gebrauch an): die erste
     // Bibliothek bestimmt den Formularordner, das darf nicht die erzeugte sein
-    let plc = msproject::plcsymbols::library_root(&crate::base::settings::company_dir());
     if plc.join("_index.txt").exists() && !out.iter().any(|q| same_dir(q, &plc)) {
         out.push(plc);
     }
+    out
+}
+
+/// Alle Bibliotheken (`*.ewl` mit `_index.txt`) in `<Firma>/Symbole`: die eigene Elektro-Bibliothek zuerst, dann die
+/// übrigen nach Namen. So bleibt jede Bibliothek, die der Symbol-Editor oder ein Import dort anlegt, nach dem Neustart
+/// geladen, ohne dass sie in den Einstellungen stehen muss.
+pub fn company_libraries(company: &Path) -> Vec<PathBuf> {
+    let electro = own_electro_library(company);
+    let mut rest: Vec<PathBuf> = std::fs::read_dir(company.join("Symbole"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().map(|e| e.eq_ignore_ascii_case("ewl")).unwrap_or(false) && p.join("_index.txt").is_file() && *p != electro)
+        .collect();
+    rest.sort_by_key(|p| p.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default());
+    let mut out = Vec::new();
+    if electro.join("_index.txt").is_file() {
+        out.push(electro);
+    }
+    out.extend(rest);
     out
 }
 
@@ -159,8 +186,23 @@ fn same_dir(a: &Path, b: &Path) -> bool {
     }
 }
 
+/// Zähler der Änderungen an den Bibliotheken (neu geladen, Symbol gespeichert, geändert, gelöscht): die Oberfläche
+/// vergleicht ihn und verwirft dann Symbolbaum, Zeichenlisten und Vorschaubilder.
+static REV: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Stand der Bibliotheken (siehe `REV`).
+pub fn rev() -> u64 {
+    REV.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Die Bibliotheken haben sich geändert.
+pub fn bump_rev() {
+    REV.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+}
+
 impl SymbolBook {
     pub fn load(paths: &[PathBuf]) -> SymbolBook {
+        bump_rev();
         SymbolBook { libs: paths.iter().map(|p| Library::open(p)).collect(), ..Default::default() }
     }
 
@@ -308,8 +350,64 @@ impl SymbolBook {
     }
 }
 
-/// Prinzip-Symbol: HLK-Bibliothek, Firmenbibliothek „Firma HLK“ oder Symbol ohne Geräteart.
+/// Prinzip-Symbol: aus der HLK-Bibliothek oder der Firmenbibliothek „Firma HLK“ und ohne elektrische Anschlüsse.
+/// Elektro-Symbole der Firmenbibliotheken (Klemmen in „Firma Elektro“, Fühler und Antriebe in „Firma HLK“ mit
+/// Anschlüssen) sind keine Prinzip-Symbole, auch wenn „Firma“ im Namen steht.
 pub fn is_principle(s: &SymInfo) -> bool {
-    let g = s.group.to_lowercase();
-    g.contains("hlk") || g.contains("firma")
+    s.group.to_lowercase().contains("hlk") && s.pins.is_empty()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn info(group: &str, pins: usize) -> SymInfo {
+        SymInfo {
+            id: "X".into(),
+            name: "x".into(),
+            kind: String::new(),
+            device: pins > 0,
+            frame: [0.0; 4],
+            pins: (0..pins).map(|k| (k.to_string(), [20.0 * k as f64, 0.0])).collect(),
+            path: PathBuf::new(),
+            group: group.into(),
+        }
+    }
+
+    /// B6: „Firma“ im Namen macht kein Prinzip-Symbol; Elektro-Symbole mit Anschlüssen sind nie welche.
+    #[test]
+    fn principle_is_hlk_without_electric_pins() {
+        assert!(!is_principle(&info("Firma Elektro Klemmen", 2)));
+        assert!(!is_principle(&info("Firma Kasten Motoren", 4)));
+        assert!(!is_principle(&info("Firma HLK Fühler", 3)), "Fühler mit Klemmen gehört ins Elektroschema");
+        assert!(is_principle(&info("Firma HLK Prinzip HLK", 0)));
+        assert!(is_principle(&info("HLK-Technik Ventile", 0)));
+        assert!(!is_principle(&info("Elektrotechnik Motoren", 3)));
+    }
+
+    /// B1: jede Bibliothek im Firmenordner wird gefunden, die eigene Elektro-Bibliothek zuerst.
+    #[test]
+    fn company_libraries_finds_every_library() {
+        let dir = std::env::temp_dir().join(format!("mscore-firmenlibs-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let sym = dir.join("Symbole");
+        for name in ["Zeta.ewl", "Firma HLK.ewl", &format!("{}.ewl", msproject::elektrosymbols::LIB_NAME), "ohne Index.ewl", "Ordner"] {
+            std::fs::create_dir_all(sym.join(name)).unwrap();
+        }
+        for name in ["Zeta.ewl", "Firma HLK.ewl", &format!("{}.ewl", msproject::elektrosymbols::LIB_NAME), "Ordner"] {
+            std::fs::write(sym.join(name).join("_index.txt"), "SECTORS 0\nEND\nEOF\n").unwrap();
+        }
+        let names: Vec<String> = company_libraries(&dir).iter().map(|p| p.file_name().unwrap().to_string_lossy().to_string()).collect();
+        assert_eq!(names, ["Firma Elektro.ewl", "Firma HLK.ewl", "Zeta.ewl"]);
+        assert!(company_libraries(&dir.join("gibt-es-nicht")).is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// B3: jedes Laden der Bibliotheken ändert den Stand, den die Oberfläche vergleicht.
+    #[test]
+    fn loading_libraries_changes_the_rev() {
+        let before = rev();
+        let _ = SymbolBook::load(&[]);
+        assert!(rev() > before);
+    }
 }

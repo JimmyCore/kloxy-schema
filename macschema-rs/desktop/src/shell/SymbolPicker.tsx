@@ -7,8 +7,10 @@ import { execKernel } from "../commands/registry";
 import { core, type SymHit } from "../ipc";
 import { decodePage, drawItems, type PageData } from "../sheet";
 import { store, useUi, view } from "../state";
+import { onSymbolsChanged } from "./symbolCache";
 
 const cache = new Map<string, Promise<PageData | null>>();
+onSymbolsChanged(() => cache.clear());
 
 /** Zeichenliste eines Symbols (um den Einfügepunkt), einmal je Symbol geholt. */
 export function loadSymbol(id: string): Promise<PageData | null> {

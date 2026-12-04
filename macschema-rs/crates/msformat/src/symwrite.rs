@@ -276,14 +276,70 @@ pub struct GroupSpec {
     pub symbols: Vec<(String, SymbolSpec)>,
 }
 
-/// Writes a library folder `<dir>/<name>.ewl` with one sector. Existing symbol files of the same
-/// ids are replaced, other files in the folder are left alone. Returns the library folder.
+/// File in a library folder that remembers what [`write_library`] wrote: one line `<id> <hash>` per symbol, the hash
+/// over the file as written. A file whose hash no longer matches was changed by someone (symbol editor, by hand) and is
+/// never replaced again.
+pub const MANIFEST: &str = "_kloxy.txt";
+
+/// FNV-1a over the bytes (stable across program versions, unlike the std hasher).
+fn fnv(b: &[u8]) -> u64 {
+    b.iter().fold(0xcbf2_9ce4_8422_2325u64, |h, x| (h ^ *x as u64).wrapping_mul(0x0100_0000_01b3))
+}
+
+/// A symbol file without what changes on every write: the header (date) and the `secs` line.
+fn timeless(b: &[u8]) -> Vec<u8> {
+    let body = b.get(256..).unwrap_or(b);
+    body.split(|c| *c == b'\n').filter(|l| !l.starts_with(b"secs ")).flat_map(|l| l.iter().copied().chain(std::iter::once(b'\n'))).collect()
+}
+
+fn read_manifest(root: &Path) -> Vec<(String, u64)> {
+    read_text(&root.join(MANIFEST))
+        .map(|t| {
+            t.lines()
+                .filter_map(|l| {
+                    let (id, h) = l.trim().split_once(' ')?;
+                    Some((id.to_string(), u64::from_str_radix(h.trim(), 16).ok()?))
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn write_manifest(root: &Path, m: &[(String, u64)]) -> std::io::Result<()> {
+    let mut m = m.to_vec();
+    m.sort();
+    std::fs::write(root.join(MANIFEST), m.iter().map(|(id, h)| format!("{id} {h:016x}\n")).collect::<String>())
+}
+
+/// Text of an index file: UTF-8, else MacRoman (like [`crate::library::Library::open`]); `None` if it is missing.
+fn read_text(p: &Path) -> Option<String> {
+    std::fs::read(p).ok().map(|b| crate::text::decode(&b))
+}
+
+/// Writes a library folder `<dir>/<name>.ewl` with the sector `sector` (other sectors of the folder stay).
+/// The symbols of `groups` are written when they are missing or when the program brings a new version of them, but
+/// only as long as nobody changed the file since it was written (see [`MANIFEST`]): a symbol adapted in the symbol
+/// editor stays as it is. Other files in the folder are left alone. Returns the library folder.
 pub fn write_library(dir: &Path, name: &str, sector: (&str, &str), groups: &[GroupSpec]) -> std::io::Result<PathBuf> {
     let root = dir.join(format!("{name}.ewl"));
     let sec = root.join(sector.0);
     std::fs::create_dir_all(&sec)?;
     let index = |p: &Path, body: String| std::fs::write(p.join("_index.txt"), format!("{body}END\nEOF\n"));
-    index(&root, format!("SECTORS 1\nname {} {}\n", sector.0, sector.1))?;
+    // sectors someone added are kept
+    let mut sectors: Vec<(String, String)> = read_text(&root.join("_index.txt"))
+        .map(|t| {
+            t.lines()
+                .filter_map(|l| l.trim().strip_prefix("name "))
+                .map(|n| n.split_once(' ').map(|(c, n)| (c.to_string(), n.trim().to_string())).unwrap_or((n.to_string(), String::new())))
+                .filter(|(c, _)| !c.is_empty())
+                .collect()
+        })
+        .unwrap_or_default();
+    match sectors.iter_mut().find(|s| s.0 == sector.0) {
+        Some(s) => s.1 = sector.1.to_string(),
+        None => sectors.insert(0, (sector.0.to_string(), sector.1.to_string())),
+    }
+    index(&root, format!("SECTORS {}\n{}", sectors.len(), sectors.iter().map(|s| format!("name {} {}\n", s.0, s.1)).collect::<String>()))?;
     // groups someone added (symbol editor) are read before the index is written again
     let mut all = read_groups(&root, sector.0);
     for gr in groups {
@@ -291,11 +347,37 @@ pub fn write_library(dir: &Path, name: &str, sector: (&str, &str), groups: &[Gro
             all.push((gr.code.clone(), gr.name.clone()));
         }
     }
+    let mut manifest = read_manifest(&root);
     for gr in groups {
         let gd = sec.join(&gr.code);
         std::fs::create_dir_all(&gd)?;
         for (item, spec) in &gr.symbols {
-            write_symbol(&gd, item, spec)?;
+            let file = gd.join(format!("{item}.ews"));
+            let id = format!("{}{}{item}", sector.0, gr.code);
+            let known = manifest.iter().position(|(i, _)| *i == id);
+            let new = symbol_bytes(spec);
+            if let Ok(old) = std::fs::read(&file) {
+                match known {
+                    // changed since it was written: someone's symbol now
+                    Some(k) if manifest[k].1 != fnv(&old) => continue,
+                    // the same drawing, only the time differs: nothing to do
+                    _ if timeless(&old) == timeless(&new) => {
+                        if known.is_none() {
+                            manifest.push((id, fnv(&old)));
+                        }
+                        continue;
+                    }
+                    // written by an older version without a manifest, or unchanged since: replaced below
+                    _ => {}
+                }
+            }
+            let tmp = gd.join(format!("{item}.ews.tmp"));
+            std::fs::write(&tmp, &new)?;
+            std::fs::rename(&tmp, &file)?;
+            match known {
+                Some(k) => manifest[k].1 = fnv(&new),
+                None => manifest.push((id, fnv(&new))),
+            }
         }
         // keep symbols someone added to the group (symbol editor)
         let mut items = read_items(&gd);
@@ -308,6 +390,7 @@ pub fn write_library(dir: &Path, name: &str, sector: (&str, &str), groups: &[Gro
         index(&gd, format!("SYMBOLS {}\n{}", items.len(), items.iter().map(|i| format!("item {i}\n")).collect::<String>()))?;
     }
     index(&sec, format!("GROUPS {}\n{}", all.len(), all.iter().map(|g| format!("name {} {}\n", g.0, g.1)).collect::<String>()))?;
+    write_manifest(&root, &manifest)?;
     Ok(root)
 }
 
@@ -318,13 +401,13 @@ fn write_symbol(gd: &Path, item: &str, spec: &SymbolSpec) -> std::io::Result<()>
 }
 
 /// Item numbers listed in a group's `_index.txt`.
-fn read_items(gd: &Path) -> Vec<String> {
-    std::fs::read_to_string(gd.join("_index.txt")).map(|t| t.lines().filter_map(|l| l.trim().strip_prefix("item ").map(|s| s.trim().to_string())).collect()).unwrap_or_default()
+pub fn read_items(gd: &Path) -> Vec<String> {
+    read_text(&gd.join("_index.txt")).map(|t| t.lines().filter_map(|l| l.trim().strip_prefix("item ").map(|s| s.trim().to_string())).collect()).unwrap_or_default()
 }
 
 /// Groups (code, name) of a library's sector.
 pub fn read_groups(root: &Path, sector: &str) -> Vec<(String, String)> {
-    std::fs::read_to_string(root.join(sector).join("_index.txt"))
+    read_text(&root.join(sector).join("_index.txt"))
         .map(|t| {
             t.lines()
                 .filter_map(|l| l.trim().strip_prefix("name "))
@@ -508,6 +591,67 @@ mod edit_tests {
         // the library renewed by the built-in writer keeps the group and symbols saved here
         write_library(&dir, "Firma", ("FH", "Firma HLK"), &[GroupSpec { code: "B".into(), name: "Fühler".into(), symbols: vec![] }]).unwrap();
         assert!(Library::open(&root).find("FHE102").is_some());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    fn built_in(name: &str) -> Vec<GroupSpec> {
+        let spec = SymbolSpec { id: "FHB001".into(), name: name.into(), kind: "MGer_B".into(), frame: [-12.0, -12.0, 24.0, 24.0], stream: vec!["Line 0 0 0-10".into()], ..Default::default() };
+        vec![GroupSpec { code: "B".into(), name: "Fühler".into(), symbols: vec![("001".into(), spec)] }]
+    }
+
+    fn temp(tag: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("msformat-symlib-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        dir
+    }
+
+    /// B2: der Programmstart schreibt die mitgelieferten Symbole neu, aber nie eines, das jemand geändert hat.
+    #[test]
+    fn built_in_symbols_are_renewed_but_edited_ones_stay() {
+        let dir = temp("renew");
+        let root = write_library(&dir, "Firma", ("FH", "Firma HLK"), &built_in("Fühler")).unwrap();
+        let file = root.join("FH/B/001.ews");
+        let first = std::fs::read(&file).unwrap();
+        // gleiche Fassung: die Datei bleibt Byte für Byte, wie sie ist (kein neuer Zeitstempel)
+        write_library(&dir, "Firma", ("FH", "Firma HLK"), &built_in("Fühler")).unwrap();
+        assert_eq!(std::fs::read(&file).unwrap(), first);
+        // neue Fassung im Programm, Datei unverändert: wird ersetzt
+        write_library(&dir, "Firma", ("FH", "Firma HLK"), &built_in("Fühler neu")).unwrap();
+        assert_eq!(SymbolFile::load(&file).unwrap().name(), "Fühler neu");
+        // im Symbol-Editor geändert: bleibt bei jeder weiteren Fassung
+        let mut mine = spec_from_file(&SymbolFile::load(&file).unwrap());
+        mine.name = "Fühler der Firma".into();
+        save_symbol(&root, "FH", ("B", "Fühler"), Some("001"), &mine).unwrap();
+        write_library(&dir, "Firma", ("FH", "Firma HLK"), &built_in("Fühler noch neuer")).unwrap();
+        assert_eq!(SymbolFile::load(&file).unwrap().name(), "Fühler der Firma");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Eine Bibliothek einer älteren Fassung (ohne Liste der geschriebenen Symbole) wird wie bisher erneuert.
+    #[test]
+    fn library_without_manifest_is_renewed() {
+        let dir = temp("old");
+        let root = write_library(&dir, "Firma", ("FH", "Firma HLK"), &built_in("alt")).unwrap();
+        std::fs::remove_file(root.join(MANIFEST)).unwrap();
+        write_library(&dir, "Firma", ("FH", "Firma HLK"), &built_in("neu")).unwrap();
+        assert_eq!(SymbolFile::load(&root.join("FH/B/001.ews")).unwrap().name(), "neu");
+        assert!(read_manifest(&root).iter().any(|(id, _)| id == "FHB001"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// B15: ein zweiter Sektor der Bibliothek bleibt; B14: Indexdateien in MacRoman lesen sich.
+    #[test]
+    fn other_sectors_and_macroman_indexes_stay() {
+        let dir = temp("sectors");
+        let root = write_library(&dir, "Firma", ("FH", "Firma HLK"), &built_in("Fühler")).unwrap();
+        std::fs::write(root.join("_index.txt"), "SECTORS 2\nname FH Firma HLK\nname XY Eigenes\nEND\nEOF\n").unwrap();
+        std::fs::create_dir_all(root.join("XY")).unwrap();
+        // „Fühler“ in MacRoman (ü = 0x9F)
+        std::fs::write(root.join("FH/_index.txt"), b"GROUPS 2\nname B F\x9fhler\nname Q Schalter\nEND\nEOF\n").unwrap();
+        write_library(&dir, "Firma", ("FH", "Firma HLK"), &built_in("Fühler")).unwrap();
+        let sectors = std::fs::read_to_string(root.join("_index.txt")).unwrap();
+        assert!(sectors.starts_with("SECTORS 2\n") && sectors.contains("name XY Eigenes"), "{sectors}");
+        assert_eq!(read_groups(&root, "FH"), vec![("B".to_string(), "Fühler".to_string()), ("Q".to_string(), "Schalter".to_string())]);
         let _ = std::fs::remove_dir_all(dir);
     }
 }

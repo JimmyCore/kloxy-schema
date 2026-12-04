@@ -13,6 +13,7 @@ import { isFloat } from "../dock/model";
 import { store, useUi, view } from "../state";
 import { loadSymbol } from "./SymbolPicker";
 import { addToBar, disarmPart, dropIndexAt, overBar, setFavs } from "./parts";
+import { onSymbolsChanged } from "./symbolCache";
 import { blit, symbolBitmap, symbolBitmapNow } from "./symbolThumb";
 import "./symbolExplorer.css";
 
@@ -30,7 +31,7 @@ const OPEN_KEY = "sg.symbols.open";
 
 let treeCache: SymTree | null = null;
 let treeLoad: Promise<SymTree> | null = null;
-let listsCache: SymLists = { favs: [], recent: [] };
+let listsCache: SymLists = { favs: [], recent: [], rev: 0 };
 let lastQuery = "";
 let lastScroll = 0;
 let lastSel = "";
@@ -55,6 +56,12 @@ function writeOpen(s: Set<string>) {
 }
 
 let openSet: Set<string> | null = readOpen();
+
+// neuer Stand der Bibliotheken: der Baum wird beim nächsten Gebrauch neu geholt
+onSymbolsChanged(() => {
+  treeCache = null;
+  treeLoad = null;
+});
 
 function loadTree(): Promise<SymTree> {
   if (treeCache) return Promise.resolve(treeCache);
@@ -265,6 +272,20 @@ export function SymbolExplorer() {
       .catch((e) => alive && setError(String(e)));
     return () => {
       alive = false;
+    };
+  }, []);
+
+  // Bibliotheken geändert (Symbol-Editor, KI, SPS-Symbole): den Baum neu holen, Aufklappung und Suche bleiben
+  useEffect(() => {
+    let alive = true;
+    const off = onSymbolsChanged(() => {
+      void loadTree()
+        .then((t) => alive && setTree(t))
+        .catch((e) => alive && setError(String(e)));
+    });
+    return () => {
+      alive = false;
+      off();
     };
   }, []);
 
