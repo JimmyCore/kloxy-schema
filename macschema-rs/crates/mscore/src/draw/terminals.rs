@@ -109,14 +109,13 @@ impl Workspace {
         out
     }
 
-    /// Symbol der ersten Klemme einer Leiste (`MKle_X`) und der folgenden (`mKle_X`), möglichst aus derselben Gruppe.
-    fn terminal_infos(&mut self) -> Option<((String, std::path::PathBuf), (String, std::path::PathBuf))> {
-        let idx = self.book.index();
-        let company = |s: &&msproject::agent_tools::SymInfo| s.path.to_string_lossy().contains(&format!("{}.ewl", msproject::kastenlib::LIB_NAME));
-        let named = |s: &&msproject::agent_tools::SymInfo| s.kind.trim() == "MKle_X" && s.name.to_lowercase().contains("klemme");
-        let first = idx.iter().filter(company).find(named).or_else(|| idx.iter().find(named)).or_else(|| idx.iter().find(|s| s.kind.trim() == "MKle_X"))?;
-        let next = idx.iter().find(|s| s.kind.trim() == "mKle_X" && s.group == first.group).or_else(|| idx.iter().find(|s| s.kind.trim() == "mKle_X")).unwrap_or(first);
-        Some(((first.id.clone(), first.path.clone()), (next.id.clone(), next.path.clone())))
+    /// Symbol der ersten Klemme einer Leiste (`MKle_X`) und der folgenden (`mKle_X`): die Rollen `klemme.erste` und
+    /// `klemme.folgende` des Firmenstandards. Klemmen-Werkzeug, Netz, Pakete und Feldabgang setzen so dieselbe Familie.
+    /// Fehlt die folgende, gilt die erste.
+    pub(crate) fn terminal_infos(&mut self) -> Option<((String, std::path::PathBuf), (String, std::path::PathBuf))> {
+        let first = self.book.role("klemme.erste")?;
+        let next = self.book.role("klemme.folgende").unwrap_or_else(|| first.clone());
+        Some(((first.id, first.path), (next.id, next.path)))
     }
 
     fn page_has_strip(&self, page: i64) -> bool {

@@ -5,53 +5,9 @@ use msformat::draw::{symbol_prims, Item};
 use msformat::library::{Library, SymbolFile};
 use msproject::agent_tools::{sym_index, SymInfo};
 use serde::Serialize;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-
-/// Alltags-Symbole des Elektroschemas: (Beschriftung, Wörter im Symbolnamen).
-const QUICK: &[(&str, &[&str])] = &[
-    ("Klemme", &["klemme"]),
-    ("Motor 3~", &["drehstrommotor", "motor"]),
-    ("Schütz", &["schütz -11", "schütz"]),
-    ("Hilfsschütz", &["hilfsschütz"]),
-    ("Schliesser", &["schliesser"]),
-    ("Öffner", &["öffner"]),
-    ("Taster", &["taster"]),
-    ("Motorschutz", &["motorschutzschalter"]),
-    ("LS", &["ls 1l", "leitungsschutz"]),
-    ("Sicherung", &["sicherung"]),
-    ("Leuchte", &["glühlampe", "leuchtmelder", "lampe"]),
-    ("Thermorelais", &["thermorelais"]),
-];
-
-/// Alltags-Symbole des Prinzipschemas: (Bibliotheks-Ids, Wörter im Namen als Rückfall).
-const QUICK_PRINCIPLE: &[(&[&str], &[&str])] = &[
-    (&["FHP001", "KTM003"], &["pumpe"]),
-    (&["FHP002", "KTY001"], &["durchgangsventil", "absperr"]),
-    (&["FHP005"], &["regelventil 2-weg"]),
-    (&["FHP006", "KTY003"], &["dreiwegventil"]),
-    (&["FHP003"], &["rückschlag"]),
-    (&["FHP004"], &["strangregulier"]),
-    (&["FHP008", "KTZ001"], &["luftklappe"]),
-    (&["FHP031", "KTL001"], &["ventilator"]),
-    (&["FHP019", "KTD008"], &["wärmetauscher"]),
-    (&["FHP032", "KTE001"], &["lufterhitzer"]),
-    (&["FHP033", "KTE003"], &["luftkühler"]),
-    (&["FHP034", "KTE008"], &["luftfilter"]),
-    (&["FHP016", "KTD004"], &["heizkessel"]),
-    (&["FHP017", "KTD006"], &["speicher"]),
-    (&["FHP018"], &["pufferspeicher"]),
-    (&["FHP007"], &["ausdehnungsgefäss", "ausdehnung"]),
-    (&["FHP010"], &["sicherheitsventil"]),
-    (&["FHP011"], &["wärmepumpe"]),
-    (&["FHP020"], &["heizkörper"]),
-    (&["FHP022"], &["verteiler"]),
-    (&["FHP039", "KTB002"], &["temperaturfühler"]),
-    (&["FHP040", "KTB004"], &["feuchtefühler"]),
-    (&["FHP041", "KTB008"], &["drucksensor", "pressostat"]),
-    (&["FHP013"], &["wärmerückgewinnung"]),
-];
 
 /// Ein Treffer für den Wähler.
 #[derive(Serialize, Clone, Debug)]
@@ -73,6 +29,8 @@ pub struct SymbolBook {
     pub(crate) cache: HashMap<PathBuf, Option<Rc<SymbolFile>>>,
     /// zuletzt gesetzte Symbol-Ids, neueste zuerst
     recent: Vec<String>,
+    /// Wahl des Firmenstandards je Rolle (`Standard::symbol_roles`), beim ersten Gebrauch gelesen
+    roles: Option<BTreeMap<String, String>>,
 }
 
 /// Bibliothekspfade der bisherigen Einstellungen (nur lesen) und der Standardordner.
@@ -223,16 +181,24 @@ impl SymbolBook {
     }
 
     pub fn find(&mut self, id: &str) -> Option<SymInfo> {
-        self.index().iter().find(|s| s.id.eq_ignore_ascii_case(id)).map(|s| SymInfo {
-            id: s.id.clone(),
-            name: s.name.clone(),
-            kind: s.kind.clone(),
-            device: s.device,
-            frame: s.frame,
-            pins: s.pins.clone(),
-            path: s.path.clone(),
-            group: s.group.clone(),
-        })
+        self.index().iter().find(|s| s.id.eq_ignore_ascii_case(id)).cloned()
+    }
+
+    /// Wahl des Firmenstandards je Rolle (Rolle → Symbol-Id); beim ersten Gebrauch aus dem Firmenordner gelesen.
+    pub fn chosen_roles(&mut self) -> &BTreeMap<String, String> {
+        self.roles.get_or_insert_with(|| msproject::standard::Standard::load(&crate::docs::projdata::company_dir()).map(|s| s.symbol_roles).unwrap_or_default())
+    }
+
+    /// Wahl je Rolle setzen (nach dem Speichern des Firmenstandards, in Tests).
+    pub fn set_roles(&mut self, chosen: BTreeMap<String, String>) {
+        self.roles = Some(chosen);
+        bump_rev();
+    }
+
+    /// Das Symbol einer Rolle (`msproject::roles`): Wahl des Firmenstandards, sonst Vorgabe, sonst Art und Name.
+    pub fn role(&mut self, key: &str) -> Option<SymInfo> {
+        let chosen = self.chosen_roles().clone();
+        msproject::roles::resolve(&self.index(), &chosen, key).cloned()
     }
 
     /// Die in dieser Sitzung gesetzten Symbol-Ids, neueste zuerst (Symbol-Explorer, Knoten „Zuletzt verwendet“).
@@ -303,23 +269,12 @@ impl SymbolBook {
                 }
             }
         }
-        if principle {
-            for (ids, words) in QUICK_PRINCIPLE {
-                let by_id = ids.iter().find_map(|i| idx.iter().find(|s| s.id == *i));
-                let hit = by_id.or_else(|| words.iter().find_map(|w| idx.iter().find(|s| s.kind.trim().is_empty() && s.name.to_lowercase().contains(w))));
-                if let Some(s) = hit {
-                    if !out.iter().any(|h| h.id == s.id) {
-                        out.push(Self::hit(s, "Häufig"));
-                    }
-                }
-            }
-        } else {
-            for (label, words) in QUICK {
-                let hit = words.iter().find_map(|w| idx.iter().find(|s| s.name.to_lowercase().contains(w)));
-                if let Some(s) = hit {
-                    if !out.iter().any(|h| h.id == s.id) {
-                        out.push(Self::hit(s, label));
-                    }
+        // die Rollen der Blattart: dasselbe Symbol wie Klemmen-Werkzeug, Bauteile-Leiste und Feldabgang
+        let chosen = self.chosen_roles().clone();
+        for r in msproject::roles::ROLES.iter().filter(|r| r.principle == principle && !r.short.is_empty()) {
+            if let Some(s) = msproject::roles::resolve(&idx, &chosen, r.key) {
+                if !out.iter().any(|h| h.id == s.id) {
+                    out.push(Self::hit(s, if principle { "Häufig" } else { r.short }));
                 }
             }
         }

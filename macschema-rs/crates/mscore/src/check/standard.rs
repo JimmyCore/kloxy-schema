@@ -221,8 +221,11 @@ impl Workspace {
             m.from = m.from.trim().to_uppercase();
             m.to = m.to.trim().to_uppercase();
         }
+        // Rollen: nur bekannte, leere Wahl = Vorgabe
+        std.symbol_roles = std.symbol_roles.iter().filter(|(k, v)| msproject::roles::def(k).is_some() && !v.trim().is_empty()).map(|(k, v)| (k.clone(), v.trim().to_uppercase())).collect();
         let expected = std.version;
         std.save_new_version(&crate::docs::projdata::company_dir(), expected, note, &msformat::session::today()).map_err(|e| e.to_string())?;
+        self.book.set_roles(std.symbol_roles.clone());
         Ok(self.std_get())
     }
 

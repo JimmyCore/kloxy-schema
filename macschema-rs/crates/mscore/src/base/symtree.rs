@@ -203,10 +203,84 @@ pub fn set_fav(session: &[String], id: &str, on: bool) -> Result<SymLists, Strin
     Ok(lists(session))
 }
 
+/// Ein Symbol in der Rollentabelle.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct RoleSym {
+    pub id: String,
+    pub name: String,
+}
+
+/// Eine Rolle mit ihrem Symbol (Einstellungen › Firmenstandard › Symbole, Bauteile-Leiste).
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct RoleRow {
+    /// Schlüssel (`klemme.erste`)
+    pub key: String,
+    pub label: String,
+    pub principle: bool,
+    /// das Symbol, das heute gilt; `None`: keines in den Bibliotheken
+    pub current: Option<RoleSym>,
+    /// das Symbol ohne Wahl des Firmenstandards (Vorgabe)
+    pub default: Option<RoleSym>,
+    /// Symbole, die in Frage kommen (nur mit `choices`)
+    pub choices: Vec<RoleSym>,
+}
+
+fn role_sym(s: &SymInfo) -> RoleSym {
+    RoleSym { id: s.id.clone(), name: s.name.trim().to_string() }
+}
+
+/// Alle Rollen mit ihrem Symbol nach der Wahl des Firmenstandards; mit `choices` auch die Auswahl je Rolle.
+pub fn roles(book: &mut SymbolBook, choices: bool) -> Vec<RoleRow> {
+    use msproject::roles::{choices as candidates, resolve, ROLES};
+    let chosen = book.chosen_roles().clone();
+    let none = Default::default();
+    let idx = book.index();
+    ROLES
+        .iter()
+        .map(|r| RoleRow {
+            key: r.key.into(),
+            label: r.label.into(),
+            principle: r.principle,
+            current: resolve(&idx, &chosen, r.key).map(role_sym),
+            default: resolve(&idx, &none, r.key).map(role_sym),
+            choices: if choices { candidates(&idx, &chosen, r.key, 200).into_iter().map(role_sym).collect() } else { vec![] },
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use msformat::symwrite::{write_library, GroupSpec};
+
+    #[test]
+    fn roles_follow_the_standard_and_offer_terminals_of_the_same_kind() {
+        let dir = std::env::temp_dir().join(format!("kloxy-roles-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let lib = msproject::elektrosymbols::create_electro_library(&dir).unwrap();
+        let mut book = SymbolBook::load(&[lib]);
+        book.set_roles(Default::default());
+        let rows = roles(&mut book, true);
+        let row = |rows: &[RoleRow], k: &str| rows.iter().find(|r| r.key == k).cloned().unwrap();
+        let first = row(&rows, "klemme.erste");
+        assert_eq!(first.current.as_ref().unwrap().id, "FEX001");
+        assert_eq!(first.current, first.default);
+        assert_eq!(first.choices.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(), ["FEX001"], "nur erste Klemmen (MKle_X)");
+        let next = row(&rows, "klemme.folgende");
+        assert!(next.choices.iter().any(|c| c.id == "FEX003") && next.choices.iter().all(|c| c.id != "FEX001"));
+        // Wahl im Standard: folgende Klemme = Klemme N; ein Motor als Klemme gilt nicht
+        let mut chosen = std::collections::BTreeMap::new();
+        chosen.insert("klemme.folgende".to_string(), "FEX003".to_string());
+        chosen.insert("klemme.erste".to_string(), "FEM001".to_string());
+        book.set_roles(chosen);
+        let rows = roles(&mut book, false);
+        assert_eq!(row(&rows, "klemme.folgende").current.unwrap().id, "FEX003");
+        assert_eq!(row(&rows, "klemme.folgende").default.unwrap().id, "FEX002");
+        assert_eq!(row(&rows, "klemme.erste").current.unwrap().id, "FEX001");
+        assert!(row(&rows, "klemme.erste").choices.is_empty());
+        assert_eq!(book.role("klemme.folgende").unwrap().id, "FEX003");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn kind_parts_reads_letter_and_art() {

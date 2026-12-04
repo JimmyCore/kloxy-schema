@@ -10,10 +10,13 @@ import { execKernel } from "../../commands/registry";
 import { core } from "../../ipc";
 import { check, type DesigOut, type RevCompare, type RevMark, type SimDevice, type SimTimer, type Standard, type StdEdit } from "../../ipc_check";
 import { proj, type RevInfo, type RevRow } from "../../ipc_project";
+import { symbolsIpc, type RoleRow } from "../../ipc_symbols";
 import { checkUi, cloudPath, decodePage, LIGHT_LOOK, prepareImages, renderPage, REV_COLORS, useCheckUi, type PageData } from "../../sheet";
 import { store, useUi, view } from "../../state";
 import { ICONS } from "../icons";
 import { Row } from "../PageDialogs";
+import { Thumb } from "../Ribbon";
+import { symbolsChanged } from "../symbolCache";
 import { closePanel, openPanel } from "./index";
 import { Btn, Note, Section, useAction, Win } from "./projectUi";
 
@@ -144,6 +147,8 @@ interface RulesForm {
   device: string;
   folders: string;
   map: [string, string][];
+  /** Rolle → gewählte Symbol-Id; fehlt oder leer: Vorgabe */
+  roles: Record<string, string>;
   note: string;
 }
 
@@ -164,6 +169,7 @@ function toForm(e: StdEdit, note = ""): RulesForm {
     device: ntext(s.bands.device),
     folders: s.folders.join("\n"),
     map: s.symbol_map.map((m) => [m.from, m.to]),
+    roles: { ...(s.symbol_roles ?? {}) },
     note,
   };
 }
@@ -204,11 +210,53 @@ function build(f: RulesForm): Standard | string {
   if (s.bands.device <= s.bands.cable) return "Das Feldgerät muss unter dem Kabel liegen: Geräteabstand grösser als Kabelabstand.";
   s.folders = f.folders.split("\n").map((l) => l.trim()).filter(Boolean);
   s.symbol_map = f.map.filter(([a, b]) => a.trim() && b.trim()).map(([a, b]) => ({ from: a.trim().toUpperCase(), to: b.trim().toUpperCase() }));
+  // sortiert wie im Kern (BTreeMap), sonst gälte das Formular nach dem Laden als geändert
+  s.symbol_roles = Object.fromEntries(
+    Object.entries(f.roles)
+      .filter(([, v]) => v.trim())
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .map(([k, v]) => [k, v.trim().toUpperCase()]),
+  );
   return s;
+}
+
+/** Symbole je Rolle: welches Symbol Klemmen-Werkzeug, Feldabgang, Netz, Vorlagen und Bauteile-Leiste setzen. */
+function RoleTable({ rows, roles, onChange }: { rows: RoleRow[] | null; roles: Record<string, string>; onChange: (key: string, id: string) => void }) {
+  if (!rows) return <Note>Wird gelesen …</Note>;
+  const line: React.CSSProperties = { display: "grid", gridTemplateColumns: "28px 180px minmax(0, 1fr)", gap: 8, alignItems: "center", padding: "0 var(--form-pad)" };
+  const part = (principle: boolean) =>
+    rows
+      .filter((r) => r.principle === principle)
+      .map((r) => {
+        const pick = roles[r.key] ?? "";
+        const shown = pick || r.default?.id || "";
+        const label = (c: { id: string; name: string }) => `${c.name} (${c.id})`;
+        return (
+          <div key={r.key} style={line}>
+            {shown ? <Thumb id={shown} size={24} /> : <span />}
+            <span title={r.key}>{r.label}</span>
+            <select className="sg-input" value={pick} aria-label={r.label} onChange={(e) => onChange(r.key, e.target.value)}>
+              <option value="">{r.default ? `Vorgabe: ${label(r.default)}` : "Vorgabe: keines"}</option>
+              {pick && !r.choices.some((c) => c.id === pick) && <option value={pick}>{pick}</option>}
+              {r.choices.map((c) => (
+                <option key={c.id} value={c.id}>{label(c)}</option>
+              ))}
+            </select>
+          </div>
+        );
+      });
+  return (
+    <>
+      {part(false)}
+      <Section>Symbole Prinzip</Section>
+      {part(true)}
+    </>
+  );
 }
 
 export function StandardRulesPanel() {
   const [f, setF] = useState<RulesForm | null>(null);
+  const [roleRows, setRoleRows] = useState<RoleRow[] | null>(null);
   const [manager, setManager] = useState(isManager());
   const [msg, setMsg] = useState("");
   const { err, busy, run } = useAction();
@@ -219,6 +267,7 @@ export function StandardRulesPanel() {
     });
   useEffect(() => {
     void load();
+    symbolsIpc.roles(true).then(setRoleRows, () => setRoleRows([]));
   }, []);
   const setManagerFlag = (v: boolean) => {
     setManager(v);
@@ -247,6 +296,9 @@ export function StandardRulesPanel() {
       if (typeof built === "string") throw built;
       const e = await check.stdSave(built, f.note);
       setF(toForm(e));
+      // Bauteile-Leiste, Schnellauswahl und Vorschaubilder nehmen die neuen Rollen
+      symbolsChanged();
+      symbolsIpc.roles(true).then(setRoleRows, () => undefined);
       setMsg(`Gespeichert als Version ${e.standard.version}.`);
     });
   const s = f.e.standard;
@@ -329,6 +381,8 @@ export function StandardRulesPanel() {
           </div>
         ))}
         <div style={{ padding: "0 var(--form-pad)" }}><Btn onClick={() => upd({ map: [...f.map, ["", ""]] })}>Zuordnung hinzufügen</Btn></div>
+        <Section>Symbole Elektro</Section>
+        <RoleTable rows={roleRows} roles={f.roles} onChange={(key, id) => upd({ roles: { ...f.roles, [key]: id } })} />
         <Section>Ordnervorlage</Section>
         <Note>Ein Ordner je Zeile.</Note>
         <div style={{ padding: "0 var(--form-pad)" }}>

@@ -226,6 +226,13 @@ nennen (Feld `symbol` gibt es schon). «Gerät setzen aus Artikel»: Artikel suc
 | S6 Artikel | Katalog als Artikelstamm, Übernahme der Firmenliste, ein Leser, gemerkte Zuordnung, Export; B11–B13 | 3–4 Tage |
 | S7 Import/Export Symbole | `.kloxysym`, `.ewl`, DXF/SVG, Symbole aus Projekt holen | 2–3 Tage |
 
+**Stand 2026-12-04:** S1 und S2 gebaut (Zweig `s1-symbole`). S2 anders als oben skizziert: keine eigene
+`rollen.json`, die Wahl steht im Firmenstandard (`Standard::symbol_roles`, versioniert wie die übrigen Regeln); die
+Rollentabelle mit Vorgaben in `msproject/src/roles.rs`. Klemmen-Werkzeug, Netz und Pakete (N/PE-Klemmen),
+Unterbrechungsstellen, Feldabgang (auch KI-Werkzeug), Schnellauswahl, Bauteile-Leiste und der Vorlagen-Bauer fragen
+`SymbolBook::role`. Bestehende Vorlagen im Firmenordner ändern sich erst, wenn sie neu gebaut werden. Pakete
+(`kits`) suchen Schutz und Verbraucher noch nach Namen.
+
 Jede Etappe: `tools/check.ps1` grün, ein Commit je Schritt, KI-Werkzeuge (Klemmen setzen, Liste schreiben, Symbol
 suchen) zusätzlich am Beispielprojekt `Mehrzweckhalle_Nord.ewf` geprüft. Grössere Etappen (S3–S6) im eigenen
 Arbeitsbaum.

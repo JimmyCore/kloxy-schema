@@ -133,6 +133,7 @@ fn main() {
             cmds_symbols::symbols_tree,
             cmds_symbols::symbols_lists,
             cmds_symbols::symbols_fav,
+            cmds_symbols::symbols_roles,
             // cmds_chat: Chat-Anhänge, Sprache
             cmds_chat::chat_attach_paths,
             cmds_chat::chat_attach_bytes,

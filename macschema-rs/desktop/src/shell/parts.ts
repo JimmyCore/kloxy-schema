@@ -1,6 +1,7 @@
 // Bauteile im Menüband: ein Klick nimmt das Schaltzeichen an den Zeiger, der Pfeil wählt die Variante.
 // Der Knopf merkt sich die zuletzt gewählte Variante (wie die geteilten Knöpfe in AutoCAD) und zeigt deren Bild.
-// Ids aus den Grundsymbolen; fehlt ein Symbol in der Bibliothek, meldet das Setzen den Fehler.
+// Vorne stehen die Symbole der Rollen des Firmenstandards (`roles`, gleiche Klemme wie Klemmen-Werkzeug und Feldabgang),
+// dahinter Ids aus den Grundsymbolen; fehlt ein Symbol in der Bibliothek, meldet das Setzen den Fehler.
 
 import { useSyncExternalStore } from "react";
 import { core } from "../ipc";
@@ -8,44 +9,47 @@ import { execKernel } from "../commands/registry";
 import { store, view } from "../state";
 import { loadSymbol } from "./SymbolPicker";
 import { symbolsIpc } from "../ipc_symbols";
+import { onSymbolsChanged } from "./symbolCache";
 
 export interface Part {
   id: string;
   label: string;
-  /** Symbol-Ids, die erste ist die Vorgabe */
+  /** Symbol-Ids nach den Rollen */
   variants: string[];
+  /** Rollen des Firmenstandards (`msproject::roles`): ihre Symbole stehen vorne, das der ersten ist die Vorgabe */
+  roles?: string[];
   /** Sonderfall Klemmen: Hauptklick setzt Klemmen auf Leitungen (Leiste wie zuletzt) */
   terminal?: boolean;
 }
 
 const ELEKTRO: Part[] = [
-  { id: "sicherung", label: "Sicherung", variants: ["ETF001", "ETF002", "ETF003", "ETF004"] },
-  { id: "ls", label: "LS", variants: ["ETF005", "ETF006", "ETF007", "ETF008", "ETF009"] },
+  { id: "sicherung", label: "Sicherung", roles: ["sicherung"], variants: ["ETF001", "ETF002", "ETF003", "ETF004"] },
+  { id: "ls", label: "LS", roles: ["ls.1l", "ls.1ln", "ls.3l"], variants: ["ETF005", "ETF006", "ETF007", "ETF008", "ETF009"] },
   { id: "fi", label: "FI", variants: ["ETF012", "ETF013", "ETF010", "ETF011"] },
-  { id: "motorschutz", label: "Motorschutz", variants: ["ETQ007", "ETF033", "ETQ001", "ETQ002", "ETQ003"] },
-  { id: "schuetz", label: "Schütz", variants: ["ETK001", "ETK003", "ETK002", "ET1007"] },
+  { id: "motorschutz", label: "Motorschutz", roles: ["motorschutz", "trennschalter"], variants: ["ETQ007", "ETF033", "ETQ001", "ETQ002", "ETQ003"] },
+  { id: "schuetz", label: "Schütz", roles: ["schuetz", "hilfsschuetz"], variants: ["ETK001", "ETK003", "ETK002", "ET1007"] },
   { id: "relais", label: "Relais", variants: ["ETK004", "ETK005", "ETK006", "ETK009", "ETK012", "ETK010", "ETK011"] },
-  { id: "motor", label: "Motor", variants: ["ETM005", "ETM019", "ETM006", "ETM001", "ETM003", "ETM002"] },
-  { id: "klemme", label: "Klemme", variants: ["ETX001", "ETX003", "ETX004", "ETX064", "ETX024"], terminal: true },
-  { id: "kontakt", label: "Kontakt", variants: ["ET1001", "ET1002", "ET1003"] },
+  { id: "motor", label: "Motor", roles: ["motor.3ph"], variants: ["ETM005", "ETM019", "ETM006", "ETM001", "ETM003", "ETM002"] },
+  { id: "klemme", label: "Klemme", roles: ["klemme.erste", "klemme.folgende", "klemme.n", "klemme.pe"], variants: ["ETX001", "ETX003", "ETX004", "ETX064", "ETX024"], terminal: true },
+  { id: "kontakt", label: "Kontakt", roles: ["schliesser", "oeffner"], variants: ["ET1001", "ET1002", "ET1003"] },
   { id: "schalter", label: "Schalter", variants: ["ETS001", "ETS003", "ETS005", "ETS007", "ETS009"] },
-  { id: "lampe", label: "Lampe", variants: ["ETH001", "ETH002", "ETH009", "ETH014"] },
+  { id: "lampe", label: "Lampe", roles: ["leuchte"], variants: ["ETH001", "ETH002", "ETH009", "ETH014"] },
   { id: "netzgeraet", label: "Netzgerät", variants: ["ETT017", "ETT016", "ETT001", "ETT002"] },
 ];
 
 const PRINZIP: Part[] = [
-  { id: "ventilator", label: "Ventilator", variants: ["KTL001", "KTL002", "KTL003"] },
-  { id: "pumpe", label: "Pumpe", variants: ["KTM003", "KTM001"] },
-  { id: "klappe", label: "Klappe", variants: ["KTZ001", "KTZ002", "KTZ003", "KTZ004"] },
-  { id: "ventil", label: "Ventil", variants: ["KTY001", "KTY002", "KTY003", "KTY004", "KTY005", "KTY006", "KTY007"] },
+  { id: "ventilator", label: "Ventilator", roles: ["prinzip.ventilator"], variants: ["KTL001", "KTL002", "KTL003"] },
+  { id: "pumpe", label: "Pumpe", roles: ["prinzip.pumpe"], variants: ["KTM003", "KTM001"] },
+  { id: "klappe", label: "Klappe", roles: ["prinzip.luftklappe"], variants: ["KTZ001", "KTZ002", "KTZ003", "KTZ004"] },
+  { id: "ventil", label: "Ventil", roles: ["prinzip.absperr", "prinzip.regelventil2", "prinzip.dreiweg", "prinzip.rueckschlag", "prinzip.strangregulier"], variants: ["KTY001", "KTY002", "KTY003", "KTY004", "KTY005", "KTY006", "KTY007"] },
   { id: "antrieb", label: "Antrieb", variants: ["KTX001", "KTX003", "KTX005", "KTX007", "KTX009"] },
-  { id: "fuehler", label: "Fühler", variants: ["KTB002", "KTB001", "KTB004", "KTB003", "KTB006", "KTB007", "KTB008", "KTB009"] },
-  { id: "erhitzer", label: "Erhitzer", variants: ["KTE001", "KTE002"] },
-  { id: "kuehler", label: "Kühler", variants: ["KTE003"] },
-  { id: "filter", label: "Filter", variants: ["KTE008", "KTE009", "KTE010"] },
+  { id: "fuehler", label: "Fühler", roles: ["prinzip.temperatur", "prinzip.feuchte", "prinzip.druck"], variants: ["KTB002", "KTB001", "KTB004", "KTB003", "KTB006", "KTB007", "KTB008", "KTB009"] },
+  { id: "erhitzer", label: "Erhitzer", roles: ["prinzip.lufterhitzer"], variants: ["KTE001", "KTE002"] },
+  { id: "kuehler", label: "Kühler", roles: ["prinzip.luftkuehler"], variants: ["KTE003"] },
+  { id: "filter", label: "Filter", roles: ["prinzip.luftfilter"], variants: ["KTE008", "KTE009", "KTE010"] },
   { id: "befeuchter", label: "Befeuchter", variants: ["KTE004", "KTE005", "KTE006", "KTE007"] },
-  { id: "tauscher", label: "Tauscher", variants: ["KTD008", "KTD006", "KTD007"] },
-  { id: "kessel", label: "Kessel", variants: ["KTD003", "KTD004", "KTD005", "KTD001", "KTD002"] },
+  { id: "tauscher", label: "Tauscher", roles: ["prinzip.waermetauscher", "prinzip.wrg"], variants: ["KTD008", "KTD006", "KTD007"] },
+  { id: "kessel", label: "Kessel", roles: ["prinzip.heizkessel", "prinzip.speicher", "prinzip.pufferspeicher"], variants: ["KTD003", "KTD004", "KTD005", "KTD001", "KTD002"] },
 ];
 
 const SPS: Part[] = ELEKTRO.filter((p) => ["sicherung", "klemme", "relais", "kontakt", "lampe", "netzgeraet"].includes(p.id));
@@ -54,7 +58,8 @@ export const PART_SETS: Record<string, Part[]> = { elektro: ELEKTRO, prinzip: PR
 
 // ------------------------------------------------------------------ zuletzt gewählte Variante, gesetztes Bauteil
 
-const KEY = "kloxy.parts.v1";
+// v2: gemerkt wird nur, was von der Vorgabe (Symbol der Rolle) abweicht; v1 hielt auch die alten Vorgaben fest
+const KEY = "kloxy.parts.v2";
 let last: Record<string, string> = read();
 /** Bauteil, dessen Symbol gerade am Zeiger hängt (nur solange das Symbol-Werkzeug läuft) */
 let armed = "";
@@ -73,9 +78,22 @@ function read(): Record<string, string> {
   }
 }
 
+/** Symbol je Rolle nach dem Firmenstandard (Schlüssel → Id), vom Kern geholt; leer bis zum Laden. */
+let roleIds: Record<string, string> = {};
+
+/** Die Varianten eines Bauteils: zuerst die Symbole seiner Rollen, dann die übrigen, ohne doppelte. */
+export function variantsOf(p: Part): string[] {
+  const out: string[] = [];
+  for (const id of [...(p.roles ?? []).map((r) => roleIds[r]).filter(Boolean), ...p.variants]) {
+    if (!out.some((o) => o.toUpperCase() === id.toUpperCase())) out.push(id);
+  }
+  return out;
+}
+
 export function currentVariant(p: Part): string {
   const v = last[p.id];
-  return v && p.variants.includes(v) ? v : p.variants[0];
+  const vs = variantsOf(p);
+  return v && vs.includes(v) ? v : vs[0];
 }
 
 /** Neu zeichnen, wenn eine Variante gewählt oder ein Bauteil gesetzt wird. */
@@ -102,8 +120,11 @@ export function isArmed(p: Part): boolean {
 
 /** Symbol an den Zeiger (wie Klick im Symbol-Explorer). */
 export async function placePart(p: Part, symId = currentVariant(p)) {
-  if (symId !== last[p.id]) {
-    last = { ...last, [p.id]: symId };
+  const keep = symId === variantsOf(p)[0] ? undefined : symId;
+  if (keep !== last[p.id]) {
+    last = { ...last };
+    if (keep) last[p.id] = keep;
+    else delete last[p.id];
     try {
       localStorage.setItem(KEY, JSON.stringify(last));
     } catch {
@@ -146,9 +167,15 @@ export function symbolName(id: string): string {
 }
 export function loadSymbolNames(): Promise<void> {
   if (!namesLoad) {
-    namesLoad = symbolsIpc
-      .tree()
-      .then((t) => {
+    const roles = symbolsIpc
+      .roles()
+      .then((rows) => {
+        roleIds = Object.fromEntries(rows.filter((r) => r.current).map((r) => [r.key, r.current!.id]));
+      })
+      .catch(() => undefined);
+    namesLoad = Promise.all([symbolsIpc.tree(), roles])
+      .then(([t]) => {
+        syms.clear();
         for (const l of t.libs)
           for (const s of l.sectors)
             for (const g of s.groups)
@@ -164,6 +191,12 @@ export function loadSymbolNames(): Promise<void> {
   }
   return namesLoad;
 }
+
+// Bibliotheken oder Firmenstandard geändert: Namen und Rollen neu holen
+onSymbolsChanged(() => {
+  namesLoad = null;
+  void loadSymbolNames();
+});
 
 // ------------------------------------------------------------------ Favoriten (im Kern gespeichert, wie im Symbol-Explorer)
 
