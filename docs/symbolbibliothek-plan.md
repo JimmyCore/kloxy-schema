@@ -233,6 +233,18 @@ Unterbrechungsstellen, Feldabgang (auch KI-Werkzeug), Schnellauswahl, Bauteile-L
 `SymbolBook::role`. Bestehende Vorlagen im Firmenordner ändern sich erst, wenn sie neu gebaut werden. Pakete
 (`kits`) suchen Schutz und Verbraucher noch nach Namen.
 
+**Stand S3 (2026-12-04):** Firma Elektro hat jetzt 33 Symbole: Schütze -10/-11, Hilfsschütz -22E, Relais mit zwei
+Umschaltern (Spulen mit Kontaktspiegel), Schliesser, Öffner, Umschalter, Hauptkontakt, Überstrom-Hilfskontakt,
+Taster Schliesser/Öffner, Leuchtmelder, Netzgerät 24 V DC, Trenn- und Sicherungsklemme. Firmen-Spule und -Kontakte
+verknüpfen sich wie die Grundsymbole (Test am Beispielprojekt, auch nach dem Speichern). Die Rollen zeigen zuerst auf
+die eigenen Symbole; der Feldabgang der Vorlagen nutzt nur Rollen. Im Explorer steht Firma Elektro oben, die
+übrigen Bibliotheken zugeklappt unter «Weitere Bibliotheken»; der Trichter zeigt nur Symbole des Arbeitsbereichs
+(Prinzip oder Elektro). Rechtsklick auf ein Symbol: Setzen, Favorit, Bearbeiten (öffnet den Symbol-Editor mit dem
+Symbol), Kopie in Firmenbibliothek (gleiche Gruppe, Nummer ab 101, Befehl `sym.edit aktion=kopieren`). Firma Elektro
+ist im Symbol-Editor bearbeitbar. **Entscheid:** «Firma HLK» bleibt so heissen. Sie enthält auch elektrische
+Feldgeräte (Fühler, Antriebe), nicht nur Prinzipsymbole; ein neuer Name wäre irreführend, und die Kennungen (FH…)
+bleiben ohnehin. Offen aus S3: Fachgebiet im Manifest und «als Rolle verwenden» nach dem Ändern, «Im Projekt suchen».
+
 Jede Etappe: `tools/check.ps1` grün, ein Commit je Schritt, KI-Werkzeuge (Klemmen setzen, Liste schreiben, Symbol
 suchen) zusätzlich am Beispielprojekt `Mehrzweckhalle_Nord.ewf` geprüft. Grössere Etappen (S3–S6) im eigenen
 Arbeitsbaum.

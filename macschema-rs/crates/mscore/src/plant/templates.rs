@@ -122,8 +122,7 @@ mod tests {
 /// Firmenvorlagen Einspeisung, SPS-Station und Feldabgang bauen (von Hand gestartet, schreibt in den Firmenordner):
 /// `VORLAGEN_FIRMA=<Firmenordner> VORLAGEN_FORMULAR=<.ewp> VORLAGEN_PROJEKT=<Ordner für die Sichtprüfung>
 ///  [VORLAGEN_NUR=901,902] cargo test -p mscore --lib firm_templates -- --ignored --nocapture`
-/// Einspeisung und SPS-Station bestehen nur aus eigenen Symbolen (Firma Elektro, Firma SPS). Der Feldabgang braucht
-/// noch Schütz und Hilfskontakte aus einer weiteren Bibliothek.
+/// Alle drei bestehen nur aus eigenen Symbolen (Firma Elektro, Firma SPS), gewählt über die Rollen des Firmenstandards.
 #[cfg(test)]
 mod firm_templates {
     use crate::workspace::Workspace;
@@ -146,7 +145,7 @@ mod firm_templates {
         /// Bibliothekssymbol setzen, nach Id oder Rolle (`klemme.erste`); gibt die Anschlüsse im Blatt zurück (Text,
         /// Punkt, Objekt).
         fn sym(&mut self, id: &str, p: P, tag: Option<&str>) -> Pins {
-            let info = if id.contains('.') { self.w.book.role(id) } else { self.w.book.find(id) };
+            let info = if msproject::roles::def(id).is_some() { self.w.book.role(id) } else { self.w.book.find(id) };
             let path = info.unwrap_or_else(|| panic!("Symbol {id} fehlt")).path;
             let f = self.w.book.symbol(&path).unwrap();
             let s = self.w.session.as_mut().unwrap();
@@ -287,14 +286,16 @@ mod firm_templates {
         }
         b.rail("L+", 934.0, 640.0, 1560.0, true);
         b.rail("M", 914.0, 640.0, 1560.0, true);
+        // Spule zuerst: Hauptkontakt und Schliesser belegen ihre Plätze im Kontaktspiegel nur, wenn es sie schon gibt
+        let coil = b.sym("schuetz", [840.0, 780.0], Some("-K1"));
         // Leistung
-        let q = b.sym("ETQ007", [200.0, 890.0], Some("-Q1"));
+        let q = b.sym("motorschutz", [200.0, 890.0], Some("-Q1"));
         for (k, i) in ["1", "3", "5"].iter().enumerate() {
             let p = at(&q, i);
             b.wire(&[[p[0], 1054.0 - 20.0 * k as f64], p]);
         }
         // Hauptkontakt 3-polig (wie in den Leistungsblättern der Firma)
-        let km = b.sym("ET1007", [200.0, 790.0], Some("-K1"));
+        let km = b.sym("hauptkontakt", [200.0, 790.0], Some("-K1"));
         for (o, i) in [("2", "1"), ("4", "3"), ("6", "5")] {
             b.wire(&[at(&q, o), at(&km, i)]);
         }
@@ -308,20 +309,19 @@ mod firm_templates {
             b.wire(&[at(&km, o), xs[k]]);
         }
         b.wire(&[[240.0, 974.0], xs[3]]);
-        let m = b.sym("ETM005", [200.0, 620.0], Some("-M1"));
+        let m = b.sym("motor.3ph", [200.0, 620.0], Some("-M1"));
         for (k, n) in ["U1", "V1", "W1", "PE"].iter().enumerate() {
             b.wire(&[xs[k], at(&m, n)]);
         }
         // Steuerung: Freigabe über einen Relais-Ausgang der SPS (Box oben, 2 Klemmen) auf die Schützspule
         let r = b.box_with(msproject::plcsymbols::BOX_UP_TWO, [720.0, 880.0], "Freigabe");
         b.wire(&[[at(&r, "0")[0], 934.0], at(&r, "0")]);
-        let coil = b.sym("ETK001", [840.0, 780.0], Some("-K1"));
         let (no, a1) = (at(&r, "1"), at(&coil, "A1"));
         b.wire(&[no, [no[0], 904.0], [a1[0], 904.0], a1]);
         let a2 = at(&coil, "A2");
         b.wire(&[a2, [a2[0] + 50.0, a2[1]], [a2[0] + 50.0, 914.0]]);
         // Rückmeldungen: Betrieb (Schliesser -K1), Störung (Schliesser -Q1) auf je einen Eingang (Box oben)
-        for (x, id, tag, what) in [(1020.0, "ET1001", "-K1", "Betrieb"), (1220.0, "ET1017", "-Q1", "Störung")] {
+        for (x, id, tag, what) in [(1020.0, "schliesser", "-K1", "Betrieb"), (1220.0, "hilfskontakt.ueberstrom", "-Q1", "Störung")] {
             let c = b.sym(id, [x, 880.0], Some(tag));
             b.wire(&[[x, 934.0], c[0].1]);
             let di = b.box_with(msproject::plcsymbols::BOX_UP, [x, 800.0], what);

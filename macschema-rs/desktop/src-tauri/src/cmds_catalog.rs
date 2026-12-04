@@ -78,6 +78,12 @@ pub async fn sym_draw(core: State<'_, CoreHandle>, id: String, library: Option<S
     core.call_r(move |c| symbol_edit::symbol_draw(c, &id, library.as_deref())).await
 }
 
+/// Symbol in die Firmenbibliothek kopieren (Elektro oder Prinzip), danach frei änderbar.
+#[tauri::command]
+pub async fn sym_copy(core: State<'_, CoreHandle>, id: String) -> Result<SavedSymbol, String> {
+    core.call_r(move |c| symbol_edit::copy_symbol(c, &id, None)).await
+}
+
 #[tauri::command]
 pub async fn sym_delete(core: State<'_, CoreHandle>, id: String, library: Option<String>, force: bool) -> Result<String, String> {
     core.call_r(move |c| symbol_edit::delete_symbol(c, &id, library.as_deref().unwrap_or(""), force)).await

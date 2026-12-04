@@ -102,14 +102,16 @@ pub fn kind_parts(kind: &str) -> (String, String) {
     (letter, art.to_string())
 }
 
-/// Rang der Bibliothek im Baum: „Firma Kasten“ zuerst, dann andere Firmenbibliotheken, dann der Rest.
+/// Rang der Bibliothek im Baum: „Firma Elektro“ zuerst, dann „Firma Kasten“, andere Firmenbibliotheken, dann der Rest.
 fn rank(name: &str) -> u8 {
-    if name.eq_ignore_ascii_case(msproject::kastenlib::LIB_NAME) {
+    if name.eq_ignore_ascii_case(msproject::elektrosymbols::LIB_NAME) {
         0
-    } else if name.to_lowercase().starts_with("firma") {
+    } else if name.eq_ignore_ascii_case(msproject::kastenlib::LIB_NAME) {
         1
-    } else {
+    } else if name.to_lowercase().starts_with("firma") {
         2
+    } else {
+        3
     }
 }
 
@@ -152,7 +154,7 @@ pub fn tree(book: &mut SymbolBook) -> SymTree {
         }
         let count = sectors.iter().map(|s| s.count).sum();
         if count > 0 {
-            libs.push(TreeLib { name: lib.name.clone(), label: label_of(&lib.name), path: lib.root.to_string_lossy().to_string(), company: rank(&lib.name) < 2, sectors, count });
+            libs.push(TreeLib { name: lib.name.clone(), label: label_of(&lib.name), path: lib.root.to_string_lossy().to_string(), company: rank(&lib.name) < 3, sectors, count });
         }
     }
     // stabil: innerhalb eines Rangs bleibt die Reihenfolge der Einstellungen
@@ -319,11 +321,15 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let other = lib(&dir, "Andere", ("AN", "Andere Technik"));
         let kasten = lib(&dir, msproject::kastenlib::LIB_NAME, ("FK", "Firma Kasten"));
-        let mut book = SymbolBook::load(&[other, kasten]);
+        let mut book = SymbolBook::load(&[other.clone(), kasten.clone()]);
         let t = tree(&mut book);
         assert_eq!(t.libs.len(), 2);
         assert_eq!(t.libs[0].name, "Firma Kasten");
         assert!(t.libs[0].company && !t.libs[1].company);
+        // Firma Elektro steht vor allen anderen
+        let elektro = msproject::elektrosymbols::create_electro_library(&dir).unwrap();
+        let order: Vec<String> = tree(&mut SymbolBook::load(&[other, kasten, elektro])).libs.iter().map(|l| l.name.clone()).collect();
+        assert_eq!(order, ["Firma Elektro", "Firma Kasten", "Andere"]);
         // jede Ebene zählt ihre Symbole, alles zusammen = Index
         assert_eq!(t.total, book.index().len());
         for l in &t.libs {

@@ -319,4 +319,6 @@ export const sym = {
   /** Zeichnung, Anschlüsse und Felder eines Symbols für die Zeichenfläche (`library`: Bibliothek, in der gesucht wird) */
   draw: (id: string, library: string | null) => invoke<SymDraw>("sym_draw", { id, library }),
   remove: (id: string, library: string | null, force = false) => invoke<string>("sym_delete", { id, library, force }).then(changed),
+  /** Kopie in die Firmenbibliothek (Elektro oder Prinzip), Nummer ab 101 */
+  copy: (id: string) => invoke<SymSaved>("sym_copy", { id }).then(changed),
 };
