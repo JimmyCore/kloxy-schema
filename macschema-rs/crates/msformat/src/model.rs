@@ -127,8 +127,8 @@ mod tests {
         // nichts doppelt: jedes Objekt höchstens in einem Element
         let mut seen = vec![0u8; doc.objects.len()];
         for d in &m.devices {
-            for i in d.first..=d.last {
-                seen[i] += 1;
+            for n in seen.iter_mut().take(d.last + 1).skip(d.first) {
+                *n += 1;
             }
         }
         for i in m.wires.iter().map(|w| w.obj).chain(m.junctions.iter().map(|j| j.obj)).chain(m.texts.iter().map(|t| t.obj)).chain(m.shapes.iter().map(|s| s.obj)).chain(m.form.iter().copied()) {
