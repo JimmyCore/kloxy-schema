@@ -83,18 +83,18 @@ pub struct Rail {
 pub fn rails_of(doc: &msformat::doc::Doc) -> Vec<Rail> {
     let mut out: Vec<Rail> = Vec::new();
     let lines: Vec<[f64; 4]> =
-        doc.objects.iter().filter(|o| o.kind() == "Line").filter_map(|o| o.nums("line")).filter(|v| v.len() >= 4 && (v[1] - v[3]).abs() < 0.01).map(|v| [v[0], v[1], v[2], v[3]]).collect();
+        doc.objects.iter().filter(|o| o.raw_kind() == "Line").filter_map(|o| o.raw_nums("line")).filter(|v| v.len() >= 4 && (v[1] - v[3]).abs() < 0.01).map(|v| [v[0], v[1], v[2], v[3]]).collect();
     for (a, b) in doc.groups() {
-        let is_break = doc.objects[a..=b].iter().any(|o| o.kind() == "Symb" && o.get("kind").map(|k| k.contains("Abb")).unwrap_or(false));
+        let is_break = doc.objects[a..=b].iter().any(|o| o.raw_kind() == "Symb" && o.raw_get("kind").map(|k| k.contains("Abb")).unwrap_or(false));
         if !is_break {
             continue;
         }
         for o in &doc.objects[a..=b] {
-            if o.kind() != "sAns" {
+            if o.raw_kind() != "sAns" {
                 continue;
             }
             let name = o.text().unwrap_or_default().trim().to_string();
-            let Some(pt) = o.nums("pt").filter(|v| v.len() >= 2).map(|v| [v[0], v[1]]) else { continue };
+            let Some(pt) = o.raw_nums("pt").filter(|v| v.len() >= 2).map(|v| [v[0], v[1]]) else { continue };
             if name.is_empty() {
                 continue;
             }
@@ -228,8 +228,8 @@ pub fn busy_heights(doc: &Doc, x0: f64, x1: f64) -> Vec<f64> {
     let need = (x1 - x0).abs() * 0.25;
     doc.objects
         .iter()
-        .filter(|o| o.kind() == "Line")
-        .filter_map(|o| o.nums("line"))
+        .filter(|o| o.raw_kind() == "Line")
+        .filter_map(|o| o.raw_nums("line"))
         .filter(|v| v.len() >= 4 && (v[1] - v[3]).abs() < 0.01)
         .filter(|v| v[0].max(v[2]).min(x1) - v[0].min(v[2]).max(x0) > need)
         .map(|v| v[1])
@@ -253,17 +253,17 @@ pub fn crossed_by(doc: &Doc, rails: &[Rail]) -> usize {
             *g = true;
         }
         let objs = &doc.objects[a..=b];
-        if objs.iter().any(|o| o.kind() == "Symb" && o.get("kind").map(|k| k.contains("Abb")).unwrap_or(false)) {
+        if objs.iter().any(|o| o.raw_kind() == "Symb" && o.raw_get("kind").map(|k| k.contains("Abb")).unwrap_or(false)) {
             continue;
         }
-        let bb = objs.iter().filter(|o| o.kind() != "Line").filter_map(|o| o.bbox()).fold(None, union);
+        let bb = objs.iter().filter(|o| o.raw_kind() != "Line").filter_map(|o| o.bbox()).fold(None, union);
         if bb.map(hits).unwrap_or(false) {
             n += 1;
         }
     }
     for (i, o) in doc.objects.iter().enumerate() {
         // wires, dots and the locked objects of the form (frame, title block) do not count
-        let k = o.kind();
+        let k = o.raw_kind();
         if grouped[i] || matches!(k.as_str(), "Line" | "Dot") || k.starts_with("Feld") || k.ends_with("_lck") {
             continue;
         }
@@ -356,18 +356,18 @@ pub fn strip_context(d: &Doc, at: P) -> (bool, Option<String>) {
     let mut left = false;
     let mut tag = None;
     for (a, b) in d.groups() {
-        let Some(sy) = d.objects[a..=b].iter().find(|o| o.kind() == "Symb") else { continue };
-        let kind = sy.get("kind").unwrap_or_default();
+        let Some(sy) = d.objects[a..=b].iter().find(|o| o.raw_kind() == "Symb") else { continue };
+        let kind = sy.raw_get("kind").unwrap_or_default();
         if !kind.trim().ends_with("Kle_X") {
             continue;
         }
-        if let Some(pt) = sy.nums("pt").filter(|v| v.len() >= 2) {
+        if let Some(pt) = sy.raw_nums("pt").filter(|v| v.len() >= 2) {
             if (pt[1] - at[1]).abs() < 0.5 && pt[0] < at[0] {
                 left = true;
             }
         }
         if tag.is_none() && kind.trim().starts_with('M') {
-            tag = d.objects[a..=b].iter().find(|o| o.kind() == "sKen").and_then(|o| o.text()).map(|t| t.trim().to_string()).filter(|t| !t.is_empty());
+            tag = d.objects[a..=b].iter().find(|o| o.raw_kind() == "sKen").and_then(|o| o.text()).map(|t| t.trim().to_string()).filter(|t| !t.is_empty());
         }
     }
     (left, tag)
@@ -462,11 +462,11 @@ mod tests {
         assert!(rails.iter().all(|r| r.x0 <= r.x1 && !r.name.is_empty()));
         // a terminal to the left on the same height continues its strip
         for (a, b) in doc.groups() {
-            let Some(sy) = doc.objects[a..=b].iter().find(|o| o.kind() == "Symb") else { continue };
-            if !sy.get("kind").unwrap_or_default().trim().ends_with("Kle_X") {
+            let Some(sy) = doc.objects[a..=b].iter().find(|o| o.raw_kind() == "Symb") else { continue };
+            if !sy.raw_get("kind").unwrap_or_default().trim().ends_with("Kle_X") {
                 continue;
             }
-            let Some(pt) = sy.nums("pt").filter(|v| v.len() >= 2) else { continue };
+            let Some(pt) = sy.raw_nums("pt").filter(|v| v.len() >= 2) else { continue };
             let (left, _) = strip_context(doc, [pt[0] + 100.0, pt[1]]);
             assert!(left, "terminal at {pt:?} is left of a point 100 pt to its right");
             let (left, _) = strip_context(doc, [pt[0] + 100.0, pt[1] + 200.0]);

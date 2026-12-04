@@ -120,7 +120,11 @@ impl Workspace {
     }
 
     fn page_has_strip(&self, page: i64) -> bool {
-        self.session.as_ref().and_then(|s| s.doc(page)).map(|d| d.objects.iter().any(|o| o.kind() == "Symb" && o.get("kind").map(|k| k.trim().ends_with("Kle_X")).unwrap_or(false))).unwrap_or(false)
+        self.session
+            .as_ref()
+            .and_then(|s| s.doc(page))
+            .map(|d| d.objects.iter().any(|o| o.raw_kind() == "Symb" && o.raw_get("kind").map(|k| k.trim().ends_with("Kle_X")).unwrap_or(false)))
+            .unwrap_or(false)
     }
 
     /// Wohin die Klemme kommt: Symbol und Einfügepunkt, oder der Grund, warum es dort nicht geht.
@@ -180,7 +184,7 @@ impl Workspace {
                                 .session
                                 .as_ref()
                                 .and_then(|s| s.doc(ev.page))
-                                .and_then(|d| d.objects[range.clone()].iter().find(|o| o.kind() == "sKen").and_then(|o| o.text()))
+                                .and_then(|d| d.objects[range.clone()].iter().find(|o| o.raw_kind() == "sKen").and_then(|o| o.text()))
                                 .unwrap_or_default();
                             self.selection = range.collect();
                             self.sel_page = ev.page;

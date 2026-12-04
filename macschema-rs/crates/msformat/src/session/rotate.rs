@@ -182,11 +182,11 @@ fn units_of(doc: &Doc, idx: &[usize]) -> Vec<Unit> {
             continue;
         }
         if let Some(&(s, e)) = groups.iter().find(|(s, e)| *s <= i && i <= *e) {
-            let Some(symb) = doc.objects[s..=e].iter().find(|o| o.kind() == "Symb") else { continue };
-            let (Some(pt), Some(ext)) = (symb.nums("pt").filter(|v| v.len() >= 2), symb.int("ext")) else { continue };
+            let Some(symb) = doc.objects[s..=e].iter().find(|o| o.raw_kind() == "Symb") else { continue };
+            let (Some(pt), Some(ext)) = (symb.raw_nums("pt").filter(|v| v.len() >= 2), symb.raw_int("ext")) else { continue };
             out.push(Unit { objs: (s..=e).collect(), origin: [pt[0], pt[1]], ext, group: Some((s, e)) });
-        } else if let Some(o) = doc.objects.get(i).filter(|o| o.kind() == "Pict" && o.get("type").map(|t| t.trim() == "stm").unwrap_or(false)) {
-            let (Some(pt), Some(ext)) = (o.nums("pt").filter(|v| v.len() >= 2), o.int("ext")) else { continue };
+        } else if let Some(o) = doc.objects.get(i).filter(|o| o.raw_kind() == "Pict" && o.raw_get("type").map(|t| t.trim() == "stm").unwrap_or(false)) {
+            let (Some(pt), Some(ext)) = (o.raw_nums("pt").filter(|v| v.len() >= 2), o.raw_int("ext")) else { continue };
             out.push(Unit { objs: vec![i], origin: [pt[0], pt[1]], ext, group: None });
         }
     }
@@ -239,7 +239,7 @@ impl Session {
 
     /// Whether placing `sym` on page `num` cuts the wires under its terminals (devices of a project or of a page with devices).
     pub fn place_binds(&self, num: i64, sym: &crate::library::SymbolFile) -> bool {
-        let light = self.project().is_none() && self.doc(num).map(|d| d.objects.iter().all(|o| o.kind() != "Symb")).unwrap_or(true);
+        let light = self.project().is_none() && self.doc(num).map(|d| d.objects.iter().all(|o| o.raw_kind() != "Symb")).unwrap_or(true);
         self.auto_break && sym.is_device() && !light
     }
 
@@ -260,28 +260,28 @@ impl Session {
             if let Some(ext) = doc.exts.get((u.ext - 1) as usize).cloned() {
                 let new = doc.intern_ext(rotated_ext(&ext, &local, op));
                 for &i in &u.objs {
-                    let k = doc.objects[i].kind();
-                    if (k == "Symb" || k == "Pict") && doc.objects[i].int("ext") == Some(u.ext) {
+                    let k = doc.objects[i].raw_kind();
+                    if (k == "Symb" || k == "Pict") && doc.objects[i].raw_int("ext") == Some(u.ext) {
                         doc.objects[i].rec.set("ext", &new.to_string());
                     }
                 }
             }
             for &i in &u.objs {
                 let o: &mut Obj = &mut doc.objects[i];
-                let k = o.kind();
+                let k = o.raw_kind();
                 match k.as_str() {
                     "SBeg" | "SEnd" => continue,
                     "Symb" | "Pict" => o.map_points(&f),
                     _ => {
-                        if let Some(v) = o.nums("pt").filter(|v| v.len() >= 2) {
+                        if let Some(v) = o.raw_nums("pt").filter(|v| v.len() >= 2) {
                             let (a, b) = ([v[0], v[1]], f([v[0], v[1]]));
                             if k == "sAns" || k == "sPnt" {
                                 moved.push((a, b));
                             }
-                            o.set_nums("pt", &[b[0], b[1]]);
+                            o.raw_set_nums("pt", &[b[0], b[1]]);
                         }
-                        if let Some(v) = o.nums("rect").filter(|v| v.len() >= 4) {
-                            o.set_nums("rect", &map_box_centre(&f, &v));
+                        if let Some(v) = o.raw_nums("rect").filter(|v| v.len() >= 4) {
+                            o.raw_set_nums("rect", &map_box_centre(&f, &v));
                         }
                     }
                 }
@@ -290,12 +290,12 @@ impl Session {
             if let Some((s, e)) = u.group {
                 let mut bb = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
                 for o in &doc.objects[s + 1..e] {
-                    if let Some(r) = o.nums("rect").filter(|r| r.len() >= 4) {
+                    if let Some(r) = o.raw_nums("rect").filter(|r| r.len() >= 4) {
                         bb = [bb[0].min(r[0].min(r[0] + r[2])), bb[1].min(r[1].min(r[1] + r[3])), bb[2].max(r[0].max(r[0] + r[2])), bb[3].max(r[1].max(r[1] + r[3]))];
                     }
                 }
                 if bb[0] <= bb[2] {
-                    doc.objects[s].set_nums("bound", &[bb[0].floor(), bb[1].floor(), (bb[2] - bb[0]).ceil(), (bb[3] - bb[1]).ceil()]);
+                    doc.objects[s].raw_set_nums("bound", &[bb[0].floor(), bb[1].floor(), (bb[2] - bb[0]).ceil(), (bb[3] - bb[1]).ceil()]);
                 }
             }
         }
@@ -306,10 +306,10 @@ impl Session {
         let inside: Vec<usize> = units.iter().flat_map(|u| u.objs.iter().copied()).collect();
         let near = |a: P, b: P| (a[0] - b[0]).abs() < 0.5 && (a[1] - b[1]).abs() < 0.5;
         for (i, o) in doc.objects.iter_mut().enumerate() {
-            if o.kind() != "Line" || inside.contains(&i) {
+            if o.raw_kind() != "Line" || inside.contains(&i) {
                 continue;
             }
-            let Some(v) = o.nums("line").filter(|v| v.len() >= 4) else { continue };
+            let Some(v) = o.raw_nums("line").filter(|v| v.len() >= 4) else { continue };
             let (mut a, mut b) = ([v[0], v[1]], [v[2], v[3]]);
             let mut changed = false;
             // each end moves at most once, from where it started
@@ -323,7 +323,7 @@ impl Session {
                 changed = true;
             }
             if changed {
-                o.set_nums("line", &[a[0], a[1], b[0], b[1]]);
+                o.raw_set_nums("line", &[a[0], a[1], b[0], b[1]]);
             }
         }
         units.len()

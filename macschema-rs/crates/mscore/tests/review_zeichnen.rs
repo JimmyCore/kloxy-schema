@@ -34,11 +34,11 @@ fn count(w: &Workspace) -> usize {
 }
 fn lines(w: &Workspace) -> Vec<(usize, [f64; 4])> {
     let doc = w.session.as_ref().unwrap().doc(PAGE).unwrap();
-    (0..doc.objects.len()).filter(|i| doc.objects[*i].kind() == "Line").filter_map(|i| doc.objects[i].nums("line").filter(|v| v.len() >= 4).map(|v| (i, [v[0], v[1], v[2], v[3]]))).collect()
+    (0..doc.objects.len()).filter(|i| doc.objects[*i].raw_kind() == "Line").filter_map(|i| doc.objects[i].raw_nums("line").filter(|v| v.len() >= 4).map(|v| (i, [v[0], v[1], v[2], v[3]]))).collect()
 }
 fn pins_in(w: &Workspace, ids: &[usize]) -> Vec<P> {
     let doc = w.session.as_ref().unwrap().doc(PAGE).unwrap();
-    ids.iter().filter_map(|i| doc.objects.get(*i)).filter(|o| o.kind() == "sAns").filter_map(|o| o.nums("pt").map(|v| [v[0], v[1]])).collect()
+    ids.iter().filter_map(|i| doc.objects.get(*i)).filter(|o| o.raw_kind() == "sAns").filter_map(|o| o.raw_nums("pt").map(|v| [v[0], v[1]])).collect()
 }
 fn put_line(w: &mut Workspace, a: P, b: P) -> usize {
     let st = msformat::session::default_line_style();
@@ -62,7 +62,7 @@ fn on_seg(p: P, l: &[f64; 4]) -> bool {
     (-1e-9..=1.0 + 1e-9).contains(&t) && ((a[0] + t * dx - p[0]).powi(2) + (a[1] + t * dy - p[1]).powi(2)).sqrt() < 0.01
 }
 fn symb_count(w: &Workspace) -> usize {
-    w.session.as_ref().unwrap().doc(PAGE).unwrap().objects.iter().filter(|o| o.kind() == "Symb").count()
+    w.session.as_ref().unwrap().doc(PAGE).unwrap().objects.iter().filter(|o| o.raw_kind() == "Symb").count()
 }
 
 /// P1: Abzweig auf einem Stich: der Stich gleitet, der Abzweig bleibt am alten Ort hängen
@@ -185,15 +185,15 @@ fn p6_drag_on_junction_dot() {
     w.input(ev("cancel", 0.0, 0.0));
     exec(&mut w, "tool.select");
     let doc = w.session.as_ref().unwrap().doc(PAGE).unwrap();
-    let dots: Vec<P> = doc.objects.iter().filter(|o| o.kind() == "Point").filter_map(|o| o.nums("pt").map(|v| [v[0], v[1]])).filter(|p| p[0] > 5990.0).collect();
+    let dots: Vec<P> = doc.objects.iter().filter(|o| o.raw_kind() == "Point").filter_map(|o| o.raw_nums("pt").map(|v| [v[0], v[1]])).filter(|p| p[0] > 5990.0).collect();
     eprintln!("P6 Punkte {dots:?}");
     let hv = w.input(ev("move", 6100.0, y)).hover;
-    let kinds: Vec<String> = hv.iter().map(|i| w.session.as_ref().unwrap().doc(PAGE).unwrap().objects[*i].kind()).collect();
+    let kinds: Vec<String> = hv.iter().map(|i| w.session.as_ref().unwrap().doc(PAGE).unwrap().objects[*i].raw_kind()).collect();
     w.input(ev("down", 6100.0, y));
     w.input(ev("move", 6130.0, y + 30.0));
     w.input(ev("up", 6130.0, y + 30.0));
     let doc = w.session.as_ref().unwrap().doc(PAGE).unwrap();
-    let dots1: Vec<P> = doc.objects.iter().filter(|o| o.kind() == "Point").filter_map(|o| o.nums("pt").map(|v| [v[0], v[1]])).filter(|p| p[0] > 5990.0).collect();
+    let dots1: Vec<P> = doc.objects.iter().filter(|o| o.raw_kind() == "Point").filter_map(|o| o.raw_nums("pt").map(|v| [v[0], v[1]])).filter(|p| p[0] > 5990.0).collect();
     assert!(kinds.iter().all(|k| k == "Line"), "auf dem Abzweigpunkt zeigt der Hover die Leitung: {kinds:?}");
     eprintln!("P6 Hover {kinds:?} Punkte nachher {dots1:?} Leitungen {:?}", lines(&w).into_iter().filter(|(_, l)| l[0] > 5990.0).collect::<Vec<_>>());
 }
@@ -305,7 +305,7 @@ fn connect_all_proposes_a_branch_to_the_rail() {
     assert!(exec(&mut w, "auto.accept").ok);
     assert!(lines(&w).len() > before, "Leitung gezogen");
     let doc = w.session.as_ref().unwrap().doc(PAGE).unwrap();
-    assert!(doc.objects.iter().any(|o| o.kind() == "Point" && o.nums("pt").is_some_and(|v| (v[0] - top[0]).abs() < 0.01 && (v[1] - rail_y).abs() < 0.01)), "Verbindungspunkt auf der Schiene");
+    assert!(doc.objects.iter().any(|o| o.raw_kind() == "Point" && o.raw_nums("pt").is_some_and(|v| (v[0] - top[0]).abs() < 0.01 && (v[1] - rail_y).abs() < 0.01)), "Verbindungspunkt auf der Schiene");
 }
 
 /// Klemmen-Werkzeug auf einer Leitung: die Klemme (ein Anschluss in der Mitte, weiss gefüllter Kreis) sitzt auf der Leitung und
@@ -361,7 +361,7 @@ fn probe_term_plan() {
 fn title_block_fields_show_and_open_their_dialog() {
     let mut w = open("formfields");
     let doc = w.session.as_ref().unwrap().doc(PAGE).unwrap();
-    let find = |key: &str| doc.objects.iter().position(|o| o.kind().starts_with("Feld") && o.get("kind").is_some_and(|k| k.trim() == key)).expect(key);
+    let find = |key: &str| doc.objects.iter().position(|o| o.raw_kind().starts_with("Feld") && o.raw_get("kind").is_some_and(|k| k.trim() == key)).expect(key);
     let (pro, tit) = (find("Pro_1"), find("Pge_tit_0"));
     let items = w.page_items(PAGE);
     let center = |o: usize| {
@@ -393,8 +393,8 @@ fn title_block_date_and_free_field_can_be_changed() {
         let doc = w.session.as_ref().unwrap().doc(page).unwrap();
         doc.objects
             .iter()
-            .filter(|o| o.kind().starts_with("Feld") && o.get("kind").is_some_and(|k| k.trim() == key))
-            .map(|o| (o.nums("rect").unwrap(), o.text().unwrap_or_default()))
+            .filter(|o| o.raw_kind().starts_with("Feld") && o.raw_get("kind").is_some_and(|k| k.trim() == key))
+            .map(|o| (o.raw_nums("rect").unwrap(), o.text().unwrap_or_default()))
             .collect::<Vec<_>>()
     };
     // Datum: Klick auf das Feld meldet es als änderbar

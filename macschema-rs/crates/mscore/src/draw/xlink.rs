@@ -81,7 +81,7 @@ impl Workspace {
     fn here(&self, page: i64) -> NavPoint {
         let selection: Vec<usize> = if self.sel_page == page { self.selection.clone() } else { vec![] };
         let doc = self.session.as_ref().and_then(|s| s.doc(page));
-        let kinds = selection.iter().map(|i| doc.and_then(|d| d.objects.get(*i)).map(|o| o.kind().to_string()).unwrap_or_default()).collect();
+        let kinds = selection.iter().map(|i| doc.and_then(|d| d.objects.get(*i)).map(|o| o.raw_kind().to_string()).unwrap_or_default()).collect();
         NavPoint { page, selection, kinds }
     }
 
@@ -234,8 +234,13 @@ impl Workspace {
                 dropped = true;
                 continue;
             };
-            let sel: Vec<usize> =
-                p.selection.iter().enumerate().filter(|(k, i)| doc.objects.get(**i).map(|o| p.kinds.get(*k).map(|kd| *kd == o.kind()).unwrap_or(false)).unwrap_or(false)).map(|(_, i)| *i).collect();
+            let sel: Vec<usize> = p
+                .selection
+                .iter()
+                .enumerate()
+                .filter(|(k, i)| doc.objects.get(**i).map(|o| p.kinds.get(*k).map(|kd| *kd == o.raw_kind()).unwrap_or(false)).unwrap_or(false))
+                .map(|(_, i)| *i)
+                .collect();
             found = Some((p, sel));
             break;
         }

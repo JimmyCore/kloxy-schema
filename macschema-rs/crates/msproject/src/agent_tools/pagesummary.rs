@@ -59,13 +59,13 @@ pub fn page_view(session: Option<&mut Session>, page: i64, view: &View) -> Resul
         let mut pins = Vec::new();
         for i in a..=b {
             let o = &doc.objects[i];
-            let k = o.kind();
+            let k = o.raw_kind();
             match k.as_str() {
-                "Symb" => kind = o.get("kind").unwrap_or_default(),
+                "Symb" => kind = o.raw_get("kind").unwrap_or_default(),
                 "sKen" => tag = o.text().unwrap_or_default().replace('\n', " "),
                 "sBez" | "sTyp" if name.is_empty() => name = o.text().unwrap_or_default(),
                 "sAns" => {
-                    if let Some(p) = o.nums("pt").filter(|v| v.len() >= 2) {
+                    if let Some(p) = o.raw_nums("pt").filter(|v| v.len() >= 2) {
                         pins.push(json!({"text": o.text().unwrap_or_default(), "x": r1(p[0]), "y": r1(p[1])}));
                     }
                 }
@@ -103,20 +103,20 @@ pub fn page_view(session: Option<&mut Session>, page: i64, view: &View) -> Resul
         if in_group[i] {
             continue;
         }
-        let k = o.kind();
+        let k = o.raw_kind();
         match msformat::style::base_kind(&k) {
             "Line" => {
-                if let Some(v) = o.nums("line").filter(|v| v.len() >= 4 && view.hits([v[0].min(v[2]), v[1].min(v[3]), v[0].max(v[2]), v[1].max(v[3])])) {
+                if let Some(v) = o.raw_nums("line").filter(|v| v.len() >= 4 && view.hits([v[0].min(v[2]), v[1].min(v[3]), v[0].max(v[2]), v[1].max(v[3])])) {
                     wires.push(json!({"handle": i, "line": [r1(v[0]), r1(v[1]), r1(v[2]), r1(v[3])]}));
                 }
             }
             "Point" => {
-                if let Some(v) = o.nums("pt").filter(|v| v.len() >= 2 && view.hits([v[0], v[1], v[0], v[1]])) {
+                if let Some(v) = o.raw_nums("pt").filter(|v| v.len() >= 2 && view.hits([v[0], v[1], v[0], v[1]])) {
                     junctions.push(json!({"handle": i, "x": r1(v[0]), "y": r1(v[1])}));
                 }
             }
             "Text" => {
-                if let (Some(t), Some(r)) = (o.text(), o.nums("rect").filter(|v| v.len() >= 2 && view.hits([v[0], v[1], v[0], v[1]]))) {
+                if let (Some(t), Some(r)) = (o.text(), o.raw_nums("rect").filter(|v| v.len() >= 2 && view.hits([v[0], v[1], v[0], v[1]]))) {
                     texts.push(json!({"handle": i, "text": t.replace('\n', " "), "x": r1(r[0]), "y": r1(r[1]), "size": r1(o.style.tsize())}));
                 }
             }

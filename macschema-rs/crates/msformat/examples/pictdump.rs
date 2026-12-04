@@ -6,15 +6,15 @@ fn main() {
     let out = std::path::Path::new(&a[3]);
     let d = p.load_page(n).unwrap();
     for (i, o) in d.objects.iter().enumerate() {
-        let k = o.kind();
+        let k = o.raw_kind();
         if !(k.starts_with("Pict") || k.starts_with("Logo")) {
             continue;
         }
-        println!("#{i} {k} rect={:?} ext={:?} sign={:?}", o.nums("rect"), o.int("ext"), o.get("sign"));
+        println!("#{i} {k} rect={:?} ext={:?} sign={:?}", o.raw_nums("rect"), o.raw_int("ext"), o.raw_get("sign"));
         for l in o.rec.lines.iter() {
             println!("   {:?}", String::from_utf8_lossy(&l.text).chars().take(100).collect::<String>());
         }
-        if let Some(e) = o.int("ext").and_then(|x| d.ext(x)) {
+        if let Some(e) = o.raw_int("ext").and_then(|x| d.ext(x)) {
             for (j, l) in e.lines.iter().enumerate() {
                 let t = String::from_utf8_lossy(&l.text).chars().take(80).collect::<String>();
                 match &l.payload {

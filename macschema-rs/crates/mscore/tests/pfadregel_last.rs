@@ -38,7 +38,7 @@ fn ev(kind: &str, x: f64, y: f64) -> InputEv {
 }
 
 fn symbs(w: &Workspace) -> usize {
-    w.session.as_ref().unwrap().doc(PAGE).unwrap().objects.iter().filter(|o| o.kind() == "Symb").count()
+    w.session.as_ref().unwrap().doc(PAGE).unwrap().objects.iter().filter(|o| o.raw_kind() == "Symb").count()
 }
 
 /// Kennzeichen-Datensätze mit gleichem Text, Anlage und Ort wären für das Format dasselbe Gerät.

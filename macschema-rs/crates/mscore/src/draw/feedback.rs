@@ -243,15 +243,15 @@ impl Workspace {
                 continue;
             }
             // das Firmenlogo (Objekt `Logo`, gezeichnet als Bild oder als Symbol mit Text wie „Firma AG“)
-            let image = obj.kind().starts_with("Logo") || matches!(it.prim, msformat::draw::Prim::Image { .. });
-            let key = obj.get("kind").unwrap_or_default();
+            let image = obj.raw_kind().starts_with("Logo") || matches!(it.prim, msformat::draw::Prim::Image { .. });
+            let key = obj.raw_get("kind").unwrap_or_default();
             // Datenfelder mit Kennung, dazu freie Felder (Kennung 0, z.B. der Bearbeiter): sie stehen in den Projektdaten
-            let field = obj.kind().starts_with("Feld") && !key.trim().is_empty();
+            let field = obj.raw_kind().starts_with("Feld") && !key.trim().is_empty();
             if !(field || image) {
                 continue;
             }
             // das Logo als Ganzes (sein Rahmen), nicht jeder Strich darin
-            let r = match obj.nums("rect").filter(|v| v.len() >= 4 && obj.kind().starts_with("Logo")) {
+            let r = match obj.raw_nums("rect").filter(|v| v.len() >= 4 && obj.raw_kind().starts_with("Logo")) {
                 Some(v) => [v[0], v[1], v[0] + v[2], v[1] + v[3]],
                 None => msproject::geom::prim_bbox(&it.prim),
             };
@@ -264,7 +264,7 @@ impl Workspace {
             }
             let (label, cmd) = if image && !field { ("Logo".to_string(), "proj.company") } else { field_meaning(&key) };
             let value = if image && !field { String::new() } else { obj.text().unwrap_or_default().replace('\n', " ").trim().to_string() };
-            let obj_rect = obj.nums("rect").filter(|v| v.len() >= 4).map(|v| [v[0], v[1], v[2], v[3]]).unwrap_or(r);
+            let obj_rect = obj.raw_nums("rect").filter(|v| v.len() >= 4).map(|v| [v[0], v[1], v[2], v[3]]).unwrap_or(r);
             let editable = field && editable_key(&key);
             best = Some((area, FormField { rect: r, label, value, cmd, key: if field { key.trim().to_string() } else { String::new() }, obj_rect, editable }));
         }
@@ -306,8 +306,8 @@ impl Workspace {
         for (a, b) in groups {
             let pins: Vec<P> = (a..=b)
                 .filter_map(|i| doc.objects.get(i))
-                .filter(|o| o.kind() == "sAns")
-                .filter_map(|o| o.nums("pt").filter(|v| v.len() >= 2 && v[0].is_finite() && v[1].is_finite()).map(|v| [v[0], v[1]]))
+                .filter(|o| o.raw_kind() == "sAns")
+                .filter_map(|o| o.raw_nums("pt").filter(|v| v.len() >= 2 && v[0].is_finite() && v[1].is_finite()).map(|v| [v[0], v[1]]))
                 .collect();
             if pins.is_empty() {
                 continue;

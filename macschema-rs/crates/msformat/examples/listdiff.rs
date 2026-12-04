@@ -1,6 +1,6 @@
 //! Shows list rows that refresh_lists would change.
 fn rows(d: &msformat::doc::Doc) -> Vec<(String, Vec<String>)> {
-    d.objects.iter().filter(|o| o.kind() == "List").map(|o| (o.get("kind").unwrap_or_default(), o.rec.lines.iter().filter(|l| l.key() == b"row").map(|l| l.value_str()).collect())).collect()
+    d.objects.iter().filter(|o| o.raw_kind() == "List").map(|o| (o.raw_get("kind").unwrap_or_default(), o.rec.lines.iter().filter(|l| l.key() == b"row").map(|l| l.value_str()).collect())).collect()
 }
 fn main() {
     let dir = std::env::args().nth(1).unwrap();

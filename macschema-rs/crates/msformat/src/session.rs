@@ -348,7 +348,7 @@ impl Session {
 /// Fits the rect width of a text object to its text, keeping the
 /// justified edge (left / centre / right) in place.
 pub fn fit_rect(o: &mut Obj, text: &str) {
-    let Some(r) = o.nums("rect").filter(|r| r.len() >= 4) else { return };
+    let Some(r) = o.raw_nums("rect").filter(|r| r.len() >= 4) else { return };
     let size = o.style.tsize();
     let w = text.split('\n').map(|l| text_width(l, size)).fold(0.0, f64::max).ceil() + 1.0;
     let x = match o.style.tjust() {
@@ -356,7 +356,7 @@ pub fn fit_rect(o: &mut Obj, text: &str) {
         2 => r[0] + r[2] - w,
         _ => r[0],
     };
-    o.set_nums("rect", &[x, r[1], w, r[3]]);
+    o.raw_set_nums("rect", &[x, r[1], w, r[3]]);
 }
 
 fn format_date(iso: &str, fmt: &str) -> String {

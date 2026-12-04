@@ -186,11 +186,11 @@ pub struct Placed {
 }
 
 fn tag_in(doc: &Doc, r: &std::ops::Range<usize>) -> String {
-    r.clone().find_map(|i| (doc.objects[i].kind() == "sKen").then(|| doc.objects[i].text()).flatten()).map(|t| t.replace('\n', " ").trim().to_string()).unwrap_or_default()
+    r.clone().find_map(|i| (doc.objects[i].raw_kind() == "sKen").then(|| doc.objects[i].text()).flatten()).map(|t| t.replace('\n', " ").trim().to_string()).unwrap_or_default()
 }
 
 fn pin_in(doc: &Doc, r: &std::ops::Range<usize>) -> String {
-    r.clone().find_map(|i| (doc.objects[i].kind() == "sAns").then(|| doc.objects[i].text()).flatten()).map(|t| t.trim().to_string()).unwrap_or_default()
+    r.clone().find_map(|i| (doc.objects[i].raw_kind() == "sAns").then(|| doc.objects[i].text()).flatten()).map(|t| t.trim().to_string()).unwrap_or_default()
 }
 
 /// Zeichnet den Abgang nach `pl`: Leitungen, Gerät, Kabel (Adern 1…n nummeriert), zuletzt die Klemmen auf
@@ -216,7 +216,7 @@ pub fn place(s: &mut Session, page: i64, pl: &Plan, names: &[String], y: &FieldS
     }
     let ken = master.clone().and_then(|r| {
         let d = s.doc(page)?;
-        let sym_id = r.clone().find_map(|i| (d.objects[i].kind() == "Symb").then(|| d.objects[i].int("sym")).flatten())?;
+        let sym_id = r.clone().find_map(|i| (d.objects[i].raw_kind() == "Symb").then(|| d.objects[i].raw_int("sym")).flatten())?;
         s.project()?.sym(sym_id)?.get_str("ken")?.trim().parse::<i64>().ok()
     });
     if let Some(k) = ken {
@@ -263,11 +263,11 @@ pub fn place(s: &mut Session, page: i64, pl: &Plan, names: &[String], y: &FieldS
 pub fn terminal_rows(doc: &Doc) -> Vec<(f64, Vec<f64>)> {
     let mut rows: Vec<(f64, Vec<f64>)> = Vec::new();
     for (a, b) in doc.groups() {
-        let Some(sy) = (a..=b).map(|i| &doc.objects[i]).find(|o| o.kind() == "Symb") else { continue };
-        if !sy.get("kind").unwrap_or_default().trim().ends_with("Kle_X") {
+        let Some(sy) = (a..=b).map(|i| &doc.objects[i]).find(|o| o.raw_kind() == "Symb") else { continue };
+        if !sy.raw_get("kind").unwrap_or_default().trim().ends_with("Kle_X") {
             continue;
         }
-        let Some(p) = sy.nums("pt").filter(|v| v.len() >= 2) else { continue };
+        let Some(p) = sy.raw_nums("pt").filter(|v| v.len() >= 2) else { continue };
         match rows.iter_mut().find(|r| (r.0 - p[1]).abs() < 0.5) {
             Some(r) => r.1.push(p[0]),
             None => rows.push((p[1], vec![p[0]])),
@@ -288,9 +288,9 @@ pub fn layout_of(doc: &Doc) -> Option<(f64, Option<Bands>)> {
     // Einfügepunkte der Symbole: (Art, x, y)
     let mut pts: Vec<(String, f64, f64)> = Vec::new();
     for (a, b) in doc.groups() {
-        let Some(sy) = (a..=b).map(|i| &doc.objects[i]).find(|o| o.kind() == "Symb") else { continue };
-        let kind = sy.get("kind").unwrap_or_default().trim().to_string();
-        if let Some(p) = sy.nums("pt").filter(|v| v.len() >= 2) {
+        let Some(sy) = (a..=b).map(|i| &doc.objects[i]).find(|o| o.raw_kind() == "Symb") else { continue };
+        let kind = sy.raw_get("kind").unwrap_or_default().trim().to_string();
+        if let Some(p) = sy.raw_nums("pt").filter(|v| v.len() >= 2) {
             pts.push((kind, p[0], p[1]));
         }
     }
@@ -382,12 +382,12 @@ pub fn check_bands(doc: &Doc, b: &Bands) -> Vec<BandFinding> {
     // Kabelteile nach Höhe, dann nach x zu Gruppen zusammenhängender Teile
     let mut parts: Vec<(f64, f64, usize, usize)> = Vec::new();
     for (a, z) in doc.groups() {
-        let Some(si) = (a..=z).find(|i| doc.objects[*i].kind() == "Symb") else { continue };
+        let Some(si) = (a..=z).find(|i| doc.objects[*i].raw_kind() == "Symb") else { continue };
         let o = &doc.objects[si];
-        if !o.get("kind").unwrap_or_default().trim().ends_with("Kab_W") || o.is_locked() {
+        if !o.raw_get("kind").unwrap_or_default().trim().ends_with("Kab_W") || o.is_locked() {
             continue;
         }
-        if let Some(p) = o.nums("pt").filter(|v| v.len() >= 2) {
+        if let Some(p) = o.raw_nums("pt").filter(|v| v.len() >= 2) {
             parts.push((p[1], p[0], a, si));
         }
     }
@@ -425,7 +425,7 @@ pub fn check_bands(doc: &Doc, b: &Bands) -> Vec<BandFinding> {
                 v
             };
             let first = parts[0].1;
-            let at = doc.objects[first].nums("pt").map(|v| [v[0], v[1]]).unwrap_or([0.0, want]);
+            let at = doc.objects[first].raw_nums("pt").map(|v| [v[0], v[1]]).unwrap_or([0.0, want]);
             BandFinding {
                 objs: parts.iter().map(|p| p.1).collect(),
                 at,
@@ -492,7 +492,9 @@ mod tests {
                 .into_iter()
                 .filter(|(a, z)| {
                     (*a..=*z).any(|i| {
-                        d.objects[i].kind() == "Symb" && d.objects[i].get("kind").unwrap_or_default().trim().ends_with("Kab_W") && d.objects[i].nums("pt").map(|p| p[0] < 400.0).unwrap_or(false)
+                        d.objects[i].raw_kind() == "Symb"
+                            && d.objects[i].raw_get("kind").unwrap_or_default().trim().ends_with("Kab_W")
+                            && d.objects[i].raw_nums("pt").map(|p| p[0] < 400.0).unwrap_or(false)
                     })
                 })
                 .map(|g| g.0)

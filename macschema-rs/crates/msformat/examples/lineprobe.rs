@@ -10,11 +10,11 @@ fn main() {
     s.ensure_loaded(page).unwrap();
     let doc = s.doc(page).unwrap().clone();
     for o in &doc.objects {
-        let k = o.kind();
+        let k = o.raw_kind();
         if !(k == "Line" || k == "Poly" || k == "Point") {
             continue;
         }
-        let v = o.nums("line").or_else(|| o.nums("pt")).or_else(|| o.nums("rect")).unwrap_or_default();
+        let v = o.raw_nums("line").or_else(|| o.raw_nums("pt")).or_else(|| o.raw_nums("rect")).unwrap_or_default();
         if v.is_empty() {
             continue;
         }

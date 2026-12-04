@@ -182,7 +182,7 @@ impl Session {
         for pg in nums {
             self.ensure_loaded(pg)?;
             let Some(doc) = self.doc(pg) else { continue };
-            for o in doc.objects.iter().filter(|o| matches!(o.kind().as_str(), "Text" | "Text_lck")) {
+            for o in doc.objects.iter().filter(|o| matches!(o.raw_kind().as_str(), "Text" | "Text_lck")) {
                 let t = o.text().unwrap_or_default().replace('\n', " ");
                 let t = t.trim().to_string();
                 if !t.is_empty() && t.chars().any(|c| c.is_alphabetic()) && tr.get(&t).is_none() && !unknown.contains(&t) {
@@ -206,7 +206,7 @@ impl Session {
             let Some(doc) = self.doc(pg) else { continue };
             let mut todo: Vec<(usize, String)> = Vec::new();
             for (i, o) in doc.objects.iter().enumerate() {
-                if !matches!(o.kind().as_str(), "Text" | "Text_lck") {
+                if !matches!(o.raw_kind().as_str(), "Text" | "Text_lck") {
                     continue;
                 }
                 let Some(t) = o.text() else { continue };

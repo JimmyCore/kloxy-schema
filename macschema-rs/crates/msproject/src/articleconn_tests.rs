@@ -34,7 +34,7 @@ fn the_article_writes_its_type_and_terminal_labels_on_the_device() {
     let r = s.place_symbol(12, &sym, [500.0, 500.0], None).unwrap();
     let id = {
         let d = s.doc(12).unwrap();
-        r.clone().find_map(|i| (d.objects[i].kind() == "Symb").then(|| d.objects[i].int("sym")).flatten()).unwrap()
+        r.clone().find_map(|i| (d.objects[i].raw_kind() == "Symb").then(|| d.objects[i].raw_int("sym")).flatten()).unwrap()
     };
     let pins = pins_of(&s, 12, id);
     assert!(pins.len() >= 2, "{pins:?}");
@@ -48,7 +48,7 @@ fn the_article_writes_its_type_and_terminal_labels_on_the_device() {
     let d = s.doc(12).unwrap();
     assert_eq!(pins_of(&s, 12, id).iter().map(|i| d.objects[*i].text().unwrap_or_default()).collect::<Vec<_>>(), names);
     let (a0, b0) = device_group(&s, 12, id).unwrap();
-    assert!(d.objects[a0..=b0].iter().filter(|o| o.kind() == "sTyp").all(|o| o.text().unwrap_or_default() == "QAE2120"));
+    assert!(d.objects[a0..=b0].iter().filter(|o| o.raw_kind() == "sTyp").all(|o| o.text().unwrap_or_default() == "QAE2120"));
 
     // more terminals than pins: the first ones are written and the result says so
     let many: Vec<String> = (0..n + 2).map(|i| format!("M{i}")).collect();
@@ -148,7 +148,7 @@ fn swapping_the_article_can_swap_the_symbol_and_writes_the_new_labels() {
     let r = s.place_symbol(12, &first, [500.0, 500.0], None).unwrap();
     let id = {
         let d = s.doc(12).unwrap();
-        r.clone().find_map(|i| (d.objects[i].kind() == "Symb").then(|| d.objects[i].int("sym")).flatten()).unwrap()
+        r.clone().find_map(|i| (d.objects[i].raw_kind() == "Symb").then(|| d.objects[i].raw_int("sym")).flatten()).unwrap()
     };
     assert_eq!(sign_of(&s, id), first.id());
     let a = apply(&mut s, 12, id, &product("QAE2120", "1, 2"));
@@ -161,7 +161,7 @@ fn swapping_the_article_can_swap_the_symbol_and_writes_the_new_labels() {
     assert_eq!(sign_of(&s, id), other.id(), "the device now has the other symbol");
     let d = s.doc(12).unwrap();
     let (a0, b0) = device_group(&s, 12, id).unwrap();
-    assert!(d.objects[a0..=b0].iter().filter(|o| o.kind() == "sTyp").all(|o| o.text().unwrap_or_default() == "QAE9999"));
+    assert!(d.objects[a0..=b0].iter().filter(|o| o.raw_kind() == "sTyp").all(|o| o.text().unwrap_or_default() == "QAE9999"));
     let labels = pin_texts(&s, 12, id);
     assert!(!labels.is_empty() && labels.iter().enumerate().all(|(i, l)| *l == names[i]), "{labels:?} / {names:?}");
 }

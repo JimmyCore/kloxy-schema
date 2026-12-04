@@ -28,14 +28,14 @@ pub struct ChangeRow {
 }
 
 fn rect_of(o: &crate::doc::Obj) -> Option<[f64; 4]> {
-    let r = o.nums("rect").filter(|v| v.len() >= 4)?;
+    let r = o.raw_nums("rect").filter(|v| v.len() >= 4)?;
     Some([r[0], r[1], r[2], r[3]])
 }
 
 /// The rows of the change table of a page/form, top to bottom (empty if
 /// the form has no such table).
 pub fn change_row_cells(doc: &Doc) -> Vec<RowCells> {
-    let texts: Vec<([f64; 4], String)> = doc.objects.iter().filter(|o| o.kind() == "Text_lck").filter_map(|o| Some((rect_of(o)?, o.text()?.trim().to_string()))).collect();
+    let texts: Vec<([f64; 4], String)> = doc.objects.iter().filter(|o| o.raw_kind() == "Text_lck").filter_map(|o| Some((rect_of(o)?, o.text()?.trim().to_string()))).collect();
     let Some(head) = texts.iter().find(|(_, t)| t.starts_with("Änder") || t.starts_with("Aender")) else { return vec![] };
     let hy = head.0[1];
     let in_row = |t: &&([f64; 4], String)| (t.0[1] - hy).abs() < 4.0;
@@ -45,7 +45,7 @@ pub fn change_row_cells(doc: &Doc) -> Vec<RowCells> {
     let fields: Vec<[f64; 4]> = doc
         .objects
         .iter()
-        .filter(|o| o.kind().starts_with("Feld") && o.get("kind").map(|k| k.trim() == "0").unwrap_or(false))
+        .filter(|o| o.raw_kind().starts_with("Feld") && o.raw_get("kind").map(|k| k.trim() == "0").unwrap_or(false))
         .filter_map(rect_of)
         .filter(|r| r[1] > hy + 8.0 && r[1] < hy + 140.0)
         .collect();
@@ -99,7 +99,7 @@ impl Session {
             let idx = doc
                 .objects
                 .iter()
-                .position(|o| o.kind().starts_with("Feld") && o.get("kind").map(|k| k.trim() == "0").unwrap_or(false) && rect_of(o).map(|x| super::attrs::same_rect(&x, &r)).unwrap_or(false));
+                .position(|o| o.raw_kind().starts_with("Feld") && o.raw_get("kind").map(|k| k.trim() == "0").unwrap_or(false) && rect_of(o).map(|x| super::attrs::same_rect(&x, &r)).unwrap_or(false));
             if let Some(i) = idx {
                 if doc.objects[i].text().unwrap_or_default() != v {
                     doc.objects[i].set_text(&v, enc);

@@ -20,10 +20,10 @@ fn same(a: P, b: P) -> bool {
 
 fn line_of(doc: &Doc, i: usize) -> Option<[f64; 4]> {
     let o = doc.objects.get(i)?;
-    if o.kind() != "Line" {
+    if o.raw_kind() != "Line" {
         return None;
     }
-    let v = o.nums("line")?;
+    let v = o.raw_nums("line")?;
     (v.len() >= 4).then(|| [v[0], v[1], v[2], v[3]])
 }
 
@@ -46,11 +46,11 @@ fn ends_at(doc: &Doc, p: P, except: Option<usize>) -> Vec<(usize, usize)> {
 }
 
 fn on_pin(doc: &Doc, p: P) -> bool {
-    doc.objects.iter().any(|o| o.kind() == "sAns" && o.nums("pt").map(|v| v.len() >= 2 && same([v[0], v[1]], p)).unwrap_or(false))
+    doc.objects.iter().any(|o| o.raw_kind() == "sAns" && o.raw_nums("pt").map(|v| v.len() >= 2 && same([v[0], v[1]], p)).unwrap_or(false))
 }
 
 fn dots_at(doc: &Doc, p: P) -> Vec<usize> {
-    (0..doc.objects.len()).filter(|i| doc.objects[*i].kind() == "Point" && doc.objects[*i].nums("pt").map(|v| v.len() >= 2 && same([v[0], v[1]], p)).unwrap_or(false)).collect()
+    (0..doc.objects.len()).filter(|i| doc.objects[*i].raw_kind() == "Point" && doc.objects[*i].raw_nums("pt").map(|v| v.len() >= 2 && same([v[0], v[1]], p)).unwrap_or(false)).collect()
 }
 
 fn on_segment(p: P, a: P, b: P, tol: f64) -> bool {
@@ -407,10 +407,10 @@ impl Session {
         let fixed_lines: Vec<(usize, [f64; 4])> = lines.iter().filter(|(i, _)| !mset.contains(i)).copied().collect();
         let pin_of = |i: usize| -> Option<P> {
             let o = doc.objects.get(i)?;
-            if o.kind() != "sAns" {
+            if o.raw_kind() != "sAns" {
                 return None;
             }
-            o.nums("pt").filter(|v| v.len() >= 2).map(|v| [v[0], v[1]])
+            o.raw_nums("pt").filter(|v| v.len() >= 2).map(|v| [v[0], v[1]])
         };
         let moved_pins: Vec<P> = mset.iter().filter_map(|i| pin_of(*i)).collect();
         let fixed_pins: Vec<P> = (0..doc.objects.len()).filter(|i| !mset.contains(i)).filter_map(pin_of).collect();
@@ -433,14 +433,14 @@ impl Session {
                 // nur wenn auf dem Stich selbst nichts hängt (Leitungsende, Punkt, Anschluss: sie blieben sonst zurück) und die Schiene
                 // selbst sich nicht ändert (keines ihrer Enden geht mit)
                 let stub_clear = !lines.iter().any(|(k, o)| *k != *i && (interior([o[0], o[1]], l) || interior([o[2], o[3]], l)))
-                    && !doc.objects.iter().any(|o| (o.kind() == "Point" || o.kind() == "sAns") && o.nums("pt").filter(|v| v.len() >= 2).is_some_and(|v| interior([v[0], v[1]], l)));
+                    && !doc.objects.iter().any(|o| (o.raw_kind() == "Point" || o.raw_kind() == "sAns") && o.raw_nums("pt").filter(|v| v.len() >= 2).is_some_and(|v| interior([v[0], v[1]], l)));
                 let rails: Vec<(usize, [f64; 4])> = fixed_lines.iter().filter(|(_, r)| !moving([r[0], r[1]]) && !moving([r[2], r[3]])).copied().collect();
                 if let Some(nf) = stub_clear.then(|| slide_on_rail(&rails, *i, far, near, d, &interior)).flatten() {
                     if fixed_lines.iter().filter(|(_, f)| same([f[0], f[1]], far) || same([f[2], f[3]], far)).count() == 1 && !on_fixed_pin(far) {
                         let nn = shift(near);
                         e.change.push((*i, if am { [nn[0], nn[1], nf[0], nf[1]] } else { [nf[0], nf[1], nn[0], nn[1]] }));
                         for (k, o) in doc.objects.iter().enumerate() {
-                            if o.kind() == "Point" && !mset.contains(&k) && o.nums("pt").filter(|v| v.len() >= 2).is_some_and(|v| same([v[0], v[1]], far)) {
+                            if o.raw_kind() == "Point" && !mset.contains(&k) && o.raw_nums("pt").filter(|v| v.len() >= 2).is_some_and(|v| same([v[0], v[1]], far)) {
                                 e.dots.push((k, nf));
                             }
                         }
@@ -498,10 +498,10 @@ impl Session {
         }
         // 3. junction dots on moving points move along
         for (i, o) in doc.objects.iter().enumerate() {
-            if mset.contains(&i) || o.kind() != "Point" {
+            if mset.contains(&i) || o.raw_kind() != "Point" {
                 continue;
             }
-            if let Some(v) = o.nums("pt").filter(|v| v.len() >= 2) {
+            if let Some(v) = o.raw_nums("pt").filter(|v| v.len() >= 2) {
                 let p = [v[0], v[1]];
                 if moving(p) {
                     e.dots.push((i, shift(p)));

@@ -45,7 +45,7 @@ fn select(w: &mut Workspace, page: i64, objs: &[usize]) {
 /// Erstes Objekt auf `page` mit dem Text `text` und der Art `kind`.
 fn find_obj(w: &Workspace, page: i64, kind: &str, text: &str) -> usize {
     let d = w.session.as_ref().unwrap().doc(page).unwrap();
-    d.objects.iter().position(|o| o.kind() == kind && o.text().as_deref() == Some(text)).unwrap_or_else(|| panic!("{kind} {text:?} fehlt auf Blatt {page}"))
+    d.objects.iter().position(|o| o.raw_kind() == kind && o.text().as_deref() == Some(text)).unwrap_or_else(|| panic!("{kind} {text:?} fehlt auf Blatt {page}"))
 }
 
 #[test]
@@ -64,7 +64,7 @@ fn j_follows_an_interruption_point_to_its_counterpart_and_back_and_forward() {
     assert_eq!(w.nav_depth(), (1, 0));
     // das Ziel ist das Gerät mit der Gegenstelle ("Verweis >" auf Blatt 11, Lage /10.x)
     let doc = w.session.as_ref().unwrap().doc(11).unwrap();
-    assert!(g.selection.iter().any(|i| doc.objects[*i].kind() == "Symb"));
+    assert!(g.selection.iter().any(|i| doc.objects[*i].raw_kind() == "Symb"));
     // zurück: Blatt 10 mit der alten Auswahl
     let r = exec(&mut w, "nav.back");
     assert!(r.ok, "{}", r.message);
@@ -138,7 +138,7 @@ fn j_without_a_link_says_so_and_changes_nothing() {
     let mut w = Workspace::open(&work_copy("nolink"));
     assert!(!exec(&mut w, "xlink.follow").ok, "ohne Auswahl");
     // eine Leitung hat keinen Verweis
-    let line = w.session.as_ref().unwrap().doc(12).unwrap().objects.iter().position(|o| o.kind() == "Line").unwrap();
+    let line = w.session.as_ref().unwrap().doc(12).unwrap().objects.iter().position(|o| o.raw_kind() == "Line").unwrap();
     select(&mut w, 12, &[line]);
     let r = exec(&mut w, "xlink.follow");
     assert!(!r.ok && r.message.contains("keinen Verweis"), "{}", r.message);

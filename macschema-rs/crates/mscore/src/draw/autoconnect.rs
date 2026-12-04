@@ -169,8 +169,8 @@ impl Workspace {
         // Anschlüsse mit ihrem Gerät, Leitungen mit den Geräten an ihrem Netz
         let mut pin_dev: Vec<(P, usize)> = Vec::new();
         for (i, o) in doc.objects.iter().enumerate() {
-            if o.kind() == "sAns" {
-                if let (Some(v), Some(g)) = (o.nums("pt").filter(|v| v.len() >= 2), group_of(i)) {
+            if o.raw_kind() == "sAns" {
+                if let (Some(v), Some(g)) = (o.raw_nums("pt").filter(|v| v.len() >= 2), group_of(i)) {
                     pin_dev.push(([v[0], v[1]], g));
                 }
             }
@@ -182,7 +182,7 @@ impl Workspace {
             if !is_wire(o) {
                 continue;
             }
-            if let Some(v) = o.nums("line").filter(|v| v.len() >= 4) {
+            if let Some(v) = o.raw_nums("line").filter(|v| v.len() >= 4) {
                 let devs = graph.net_of_obj.get(&i).and_then(|k| net_devs.get(*k)).cloned().unwrap_or_default();
                 wire_segs.push(([v[0], v[1], v[2], v[3]], devs));
             }
@@ -227,7 +227,7 @@ impl Workspace {
         // freie Anschlüsse der gewählten Objekte; Ziele nicht an der Auswahl selbst
         let sel: HashSet<usize> = self.selection.iter().copied().collect();
         let own: Vec<P> =
-            doc.objects.iter().enumerate().filter(|(i, o)| sel.contains(i) && o.kind() == "sAns").filter_map(|(_, o)| o.nums("pt").filter(|v| v.len() >= 2).map(|v| [v[0], v[1]])).collect();
+            doc.objects.iter().enumerate().filter(|(i, o)| sel.contains(i) && o.raw_kind() == "sAns").filter_map(|(_, o)| o.raw_nums("pt").filter(|v| v.len() >= 2).map(|v| [v[0], v[1]])).collect();
         let sources: Vec<P> = pins.iter().filter(|m| !m.1 && own.iter().any(|q| same(*q, m.0))).map(|m| m.0).collect();
         let exclude = |p: P| own.iter().any(|q| same(*q, p));
         let links = self.plan_links(page, &sources, &exclude, None);

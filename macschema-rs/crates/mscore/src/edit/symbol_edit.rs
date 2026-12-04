@@ -231,7 +231,7 @@ fn list_library(root: &Path, query: &str) -> (Vec<SymbolRow>, usize) {
 fn selected_device(w: &Workspace) -> Option<String> {
     let s = w.session.as_ref()?;
     let doc = s.doc(w.sel_page)?;
-    let sym = w.selection.iter().filter_map(|i| doc.objects.get(*i)).find_map(|o| o.int("sym").filter(|x| *x > 0))?;
+    let sym = w.selection.iter().filter_map(|i| doc.objects.get(*i)).find_map(|o| o.raw_int("sym").filter(|x| *x > 0))?;
     s.project()?.sym(sym)?.get_str("sign").map(|v| v.trim().to_string()).filter(|v| !v.is_empty())
 }
 
@@ -246,7 +246,7 @@ fn selected_shapes(w: &Workspace) -> (Vec<Shape>, usize) {
             skipped += 1;
             continue;
         }
-        let kind = o.kind();
+        let kind = o.raw_kind();
         let base = base_kind(&kind);
         let st = &o.style;
         let pen = Pen {
@@ -255,10 +255,10 @@ fn selected_shapes(w: &Workspace) -> (Vec<Shape>, usize) {
             filled: st.get(Attr::Fkind).map(|v| v.trim() != "0" && !v.trim().is_empty()).unwrap_or(false),
         };
         let shape = match base {
-            "Line" => o.nums("line").filter(|n| n.len() >= 4).map(|n| Shape::line([n[0], n[1]], [n[2], n[3]], pen)),
-            "Rect" => o.nums("rect").filter(|n| n.len() >= 4).map(|n| Shape::rect([n[0], n[1]], [n[0] + n[2], n[1] + n[3]], pen)),
-            "Oval" => o.nums("rect").filter(|n| n.len() >= 4).map(|n| Shape::oval([n[0], n[1]], [n[0] + n[2], n[1] + n[3]], pen)),
-            "Text" => match (o.text(), o.nums("rect")) {
+            "Line" => o.raw_nums("line").filter(|n| n.len() >= 4).map(|n| Shape::line([n[0], n[1]], [n[2], n[3]], pen)),
+            "Rect" => o.raw_nums("rect").filter(|n| n.len() >= 4).map(|n| Shape::rect([n[0], n[1]], [n[0] + n[2], n[1] + n[3]], pen)),
+            "Oval" => o.raw_nums("rect").filter(|n| n.len() >= 4).map(|n| Shape::oval([n[0], n[1]], [n[0] + n[2], n[1] + n[3]], pen)),
+            "Text" => match (o.text(), o.raw_nums("rect")) {
                 (Some(t), Some(n)) if n.len() >= 2 && !t.trim().is_empty() => Some(Shape::text([n[0], n[1]], &t, st.num(Attr::Tsize).unwrap_or(12.0))),
                 _ => None,
             },

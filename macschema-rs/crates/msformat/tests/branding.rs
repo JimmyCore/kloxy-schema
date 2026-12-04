@@ -53,13 +53,13 @@ fn image_logo() {
     let first = s2.page_list()[0].0;
     s2.ensure_loaded(first).unwrap();
     let doc = s2.doc(first).unwrap();
-    let pict = doc.objects.iter().find(|o| o.kind() == "Pict_lck").expect("picture logo");
-    let e = pict.int("ext").unwrap();
+    let pict = doc.objects.iter().find(|o| o.raw_kind() == "Pict_lck").expect("picture logo");
+    let e = pict.raw_int("ext").unwrap();
     let pdf = doc.ext(e).unwrap().get("data").unwrap().payload.clone().unwrap();
     let r = msformat::image::pdf_raster(&pdf).expect("decodable");
     assert!(r.w > 0 && r.h > 0);
     assert!(msformat::image::pdf_subject(&pdf).unwrap().ends_with("EIA001"));
-    assert!(!doc.objects.iter().any(|o| o.kind() == "Logo_lck"));
+    assert!(!doc.objects.iter().any(|o| o.raw_kind() == "Logo_lck"));
     // back to the text logo
     assert_eq!(s2.remove_image_logo().unwrap(), n);
     s2.save().unwrap();

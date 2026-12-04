@@ -234,7 +234,7 @@ impl Workspace {
                 .map(|(num, title)| {
                     let doc = s.doc(num);
                     let paper = doc.map(|d| d.header().paper).unwrap_or([0.0, 0.0, 1680.0, 1188.0]);
-                    let list = doc.map(|d| d.objects.iter().any(|o| matches!(o.kind().as_str(), "List" | "Work"))).unwrap_or(false);
+                    let list = doc.map(|d| d.objects.iter().any(|o| matches!(o.raw_kind().as_str(), "List" | "Work"))).unwrap_or(false);
                     let kind = if s.is_principle_sheet(num) {
                         "prinzip"
                     } else if list {
@@ -273,7 +273,7 @@ impl Workspace {
         let built = match &self.session {
             Some(s) => match s.doc(num) {
                 Some(d) => {
-                    let lists = d.objects.iter().any(|o| matches!(o.kind().as_str(), "List" | "Work"));
+                    let lists = d.objects.iter().any(|o| matches!(o.raw_kind().as_str(), "List" | "Work"));
                     match s.project() {
                         Some(p) if lists => {
                             // Artikeldaten (Bilder und Masse der Schaltschrank-Ansicht) und Symbolbibliotheken (Gehäuse, Geräte)

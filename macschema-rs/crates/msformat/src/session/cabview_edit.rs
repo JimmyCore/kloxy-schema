@@ -61,12 +61,12 @@ impl Session {
     /// Positions of the devices and rails of the cabinet views of a page.
     pub fn cabinet_geometry(&self, page: i64) -> Vec<crate::cabview::CabGeometry> {
         let (Some(p), Some(doc)) = (self.project(), self.doc(page)) else { return vec![] };
-        if !doc.objects.iter().any(|o| o.kind() == "Work") {
+        if !doc.objects.iter().any(|o| o.raw_kind() == "Work") {
             return vec![];
         }
         let lookup = |id: &str| self.symbol_lookup.as_ref().and_then(|f| f(id));
         let lists = crate::lists::ProjectLists::new(p, &[]).with_symbols(&lookup);
-        doc.objects.iter().filter(|o| o.kind() == "Work").filter_map(|o| crate::cabview::work_layout(o, &lists)).map(|l| l.1).collect()
+        doc.objects.iter().filter(|o| o.raw_kind() == "Work").filter_map(|o| crate::cabview::work_layout(o, &lists)).map(|l| l.1).collect()
     }
 
     fn cab_state(&mut self, ort: &str) -> Result<State, String> {
@@ -76,13 +76,13 @@ impl Session {
             if self.ensure_loaded(n).is_err() {
                 continue;
             }
-            if let Some(i) = self.doc(n).and_then(|d| d.objects.iter().position(|o| o.kind() == "Work" && o.get("ort").map(|v| v.trim() == ort).unwrap_or(false))) {
+            if let Some(i) = self.doc(n).and_then(|d| d.objects.iter().position(|o| o.raw_kind() == "Work" && o.raw_get("ort").map(|v| v.trim() == ort).unwrap_or(false))) {
                 found = Some((n, i));
                 break;
             }
         }
         let (page, wi) = found.ok_or_else(|| format!("Kein Schaltschrank-Blatt für +{ort} gefunden."))?;
-        let scale = self.doc(page).and_then(|d| d.objects[wi].nums("scale")).and_then(|v| v.first().copied()).filter(|s| *s > 0.0).unwrap_or(0.8);
+        let scale = self.doc(page).and_then(|d| d.objects[wi].raw_nums("scale")).and_then(|v| v.first().copied()).filter(|s| *s > 0.0).unwrap_or(0.8);
         let p = self.project().ok_or("Das gibt es nur in Projekten.")?;
         let sec = p.main.section("CABINET").ok_or("Das Projekt hat keine Schaltschrank-Liste.")?;
         let bx = sec.records().find(|r| r.head_value().trim() == ort).ok_or_else(|| format!("Keine Schaltschrank-Liste für +{ort}."))?;

@@ -79,13 +79,13 @@ pub fn devices(w: &Workspace, page: i64) -> Vec<Dev> {
     let Some(doc) = w.session.as_ref().and_then(|s| s.doc(page)) else { return Vec::new() };
     let mut out = Vec::new();
     for (a, b) in doc.groups() {
-        let Some(sy) = (a..=b).map(|i| &doc.objects[i]).find(|o| o.kind() == "Symb") else { continue };
-        let kind = sy.get("kind").unwrap_or_default().trim().to_string();
+        let Some(sy) = (a..=b).map(|i| &doc.objects[i]).find(|o| o.raw_kind() == "Symb") else { continue };
+        let kind = sy.raw_get("kind").unwrap_or_default().trim().to_string();
         if kind.contains("Abb_") {
             continue;
         }
-        let Some(p) = sy.nums("pt").filter(|v| v.len() >= 2) else { continue };
-        let tag = (a..=b).map(|i| &doc.objects[i]).find(|o| o.kind() == "sKen").and_then(|o| o.text()).unwrap_or_default().trim().replace('\n', " ");
+        let Some(p) = sy.raw_nums("pt").filter(|v| v.len() >= 2) else { continue };
+        let tag = (a..=b).map(|i| &doc.objects[i]).find(|o| o.raw_kind() == "sKen").and_then(|o| o.text()).unwrap_or_default().trim().replace('\n', " ");
         out.push(Dev { kind, tag, x: p[0], y: p[1] });
     }
     out
@@ -110,12 +110,12 @@ pub fn terminals(w: &Workspace, page: i64) -> Vec<(f64, f64, String)> {
     let Some(doc) = w.session.as_ref().and_then(|s| s.doc(page)) else { return Vec::new() };
     let mut out = Vec::new();
     for (a, b) in doc.groups() {
-        let Some(sy) = (a..=b).map(|i| &doc.objects[i]).find(|o| o.kind() == "Symb") else { continue };
-        if !sy.get("kind").unwrap_or_default().trim().ends_with("Kle_X") {
+        let Some(sy) = (a..=b).map(|i| &doc.objects[i]).find(|o| o.raw_kind() == "Symb") else { continue };
+        if !sy.raw_get("kind").unwrap_or_default().trim().ends_with("Kle_X") {
             continue;
         }
-        let Some(p) = sy.nums("pt").filter(|v| v.len() >= 2) else { continue };
-        let n = (a..=b).map(|i| &doc.objects[i]).find(|o| o.kind() == "sAns").and_then(|o| o.text()).unwrap_or_default().trim().to_string();
+        let Some(p) = sy.raw_nums("pt").filter(|v| v.len() >= 2) else { continue };
+        let n = (a..=b).map(|i| &doc.objects[i]).find(|o| o.raw_kind() == "sAns").and_then(|o| o.text()).unwrap_or_default().trim().to_string();
         out.push((p[0], p[1], n));
     }
     out.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.total_cmp(&b.0)));
@@ -131,7 +131,7 @@ pub fn texts(w: &Workspace, page: i64) -> Vec<String> {
 /// Schriftgrössen der Texte einer Art (`sKen`, `sAns` …) auf einem Blatt.
 pub fn text_sizes(w: &Workspace, page: i64, kind: &str) -> Vec<f64> {
     let Some(doc) = w.session.as_ref().and_then(|s| s.doc(page)) else { return Vec::new() };
-    doc.objects.iter().filter(|o| !o.is_locked() && o.kind() == kind && o.text().is_some_and(|t| !t.trim().is_empty())).map(|o| (o.style.tsize() * 10.0).round() / 10.0).collect()
+    doc.objects.iter().filter(|o| !o.is_locked() && o.raw_kind() == kind && o.text().is_some_and(|t| !t.trim().is_empty())).map(|o| (o.style.tsize() * 10.0).round() / 10.0).collect()
 }
 
 fn usual(v: &[f64]) -> Option<f64> {
@@ -341,7 +341,7 @@ fn style_setup(w: &mut Workspace) -> Result<(), String> {
         .iter()
         .enumerate()
         .filter(|(_, o)| !o.is_locked() && o.text().is_some_and(|t| !t.trim().is_empty()))
-        .filter_map(|(i, o)| match o.kind().as_str() {
+        .filter_map(|(i, o)| match o.raw_kind().as_str() {
             "sKen" => Some((i, "18")),
             "sAns" => Some((i, "14")),
             _ => None,
@@ -386,11 +386,11 @@ fn terms_setup(w: &mut Workspace) -> Result<(), String> {
     // die Nummern der Leiste durcheinanderbringen (PE bleibt)
     let mut targets = Vec::new();
     for (a, b) in doc.groups() {
-        let Some(sy) = (a..=b).map(|i| &doc.objects[i]).find(|o| o.kind() == "Symb") else { continue };
-        if !sy.get("kind").unwrap_or_default().trim().ends_with("Kle_X") {
+        let Some(sy) = (a..=b).map(|i| &doc.objects[i]).find(|o| o.raw_kind() == "Symb") else { continue };
+        if !sy.raw_get("kind").unwrap_or_default().trim().ends_with("Kle_X") {
             continue;
         }
-        if let Some(i) = (a..=b).find(|i| doc.objects[*i].kind() == "sAns" && doc.objects[*i].text().is_some_and(|t| t.trim().parse::<i64>().is_ok())) {
+        if let Some(i) = (a..=b).find(|i| doc.objects[*i].raw_kind() == "sAns" && doc.objects[*i].text().is_some_and(|t| t.trim().parse::<i64>().is_ok())) {
             targets.push(i);
         }
     }
@@ -430,7 +430,11 @@ fn broken_setup(w: &mut Workspace) -> Result<(), String> {
 
 fn broken_ref(w: &mut Workspace, sid: u64) -> Result<(), String> {
     let doc = w.session.as_ref().and_then(|s| s.doc(101)).ok_or("Blatt 101 fehlt")?;
-    let h = doc.objects.iter().position(|o| o.kind() == "Line" && o.nums("line").is_some_and(|v| v.len() >= 4 && (0..4).all(|k| (v[k] - BROKEN[k]).abs() < 0.5))).ok_or("Leitung nicht gefunden")?;
+    let h = doc
+        .objects
+        .iter()
+        .position(|o| o.raw_kind() == "Line" && o.raw_nums("line").is_some_and(|v| v.len() >= 4 && (0..4).all(|k| (v[k] - BROKEN[k]).abs() < 0.5)))
+        .ok_or("Leitung nicht gefunden")?;
     tool(w, sid, "delete_objects", json!({"handles": [h]}))?;
     Ok(())
 }

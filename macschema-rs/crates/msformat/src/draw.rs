@@ -339,7 +339,7 @@ fn rotated_origin(x: f64, y: f64, w: f64, h: f64, deg: f64) -> P {
 /// Screen hint for an empty field (what belongs there): grey and italic at the field's place. Never part of
 /// [`doc_items`] (the hints are not printed and not exported).
 pub fn hint_prim(o: &Obj, label: &str) -> Option<Prim> {
-    let mut rect = o.nums("rect").filter(|r| r.len() >= 4)?;
+    let mut rect = o.raw_nums("rect").filter(|r| r.len() >= 4)?;
     // an empty field may have been shrunk to nothing: give the hint room (the justified edge stays)
     let need = label.chars().count() as f64 * o.style.tsize() * 0.55;
     if rect[2].abs() < need {
@@ -515,13 +515,13 @@ pub fn object_prims(doc: &Doc, o: &Obj, logos: &dyn LogoResolver, out: &mut Vec<
 
 /// Like [`object_prims`]; list objects get their cell texts from `lists`.
 pub fn object_prims_with(doc: &Doc, o: &Obj, logos: &dyn LogoResolver, lists: &dyn crate::lists::ListSource, out: &mut Vec<Prim>) {
-    let kind = o.kind();
+    let kind = o.raw_kind();
     let base = crate::style::base_kind(&kind).to_string();
     let st = &o.style;
-    let rect = o.nums("rect").unwrap_or_default();
+    let rect = o.raw_nums("rect").unwrap_or_default();
     match base.as_str() {
         "Line" => {
-            if let Some(v) = o.nums("line") {
+            if let Some(v) = o.raw_nums("line") {
                 if v.len() >= 4 {
                     out.push(Prim::Path { pts: vec![[v[0], v[1]], [v[2], v[3]]], closed: false, stroke: Some(stroke_of(st)), fill: None });
                     if kind.ends_with("_arr") {
@@ -534,13 +534,13 @@ pub fn object_prims_with(doc: &Doc, o: &Obj, logos: &dyn LogoResolver, lists: &d
             let pts = match base.as_str() {
                 "Rect" => rect_pts(rect[0], rect[1], rect[2], rect[3]),
                 "Oval" => ellipse_pts(rect[0], rect[1], rect[2], rect[3]),
-                _ => rrect_pts(rect[0], rect[1], rect[2], rect[3], o.nums("radius").and_then(|v| v.first().copied()).unwrap_or(0.0)),
+                _ => rrect_pts(rect[0], rect[1], rect[2], rect[3], o.raw_nums("radius").and_then(|v| v.first().copied()).unwrap_or(0.0)),
             };
             out.push(Prim::Path { pts, closed: true, stroke: stroke_shape(st), fill: fill_of(st) });
         }
         "Arc" if rect.len() >= 4 => {
-            let ang = o.nums("ang").and_then(|v| v.first().copied()).unwrap_or(0.0);
-            let arc = o.nums("arc").and_then(|v| v.first().copied()).unwrap_or(90.0);
+            let ang = o.raw_nums("ang").and_then(|v| v.first().copied()).unwrap_or(0.0);
+            let arc = o.raw_nums("arc").and_then(|v| v.first().copied()).unwrap_or(90.0);
             out.push(Prim::Path { pts: arc_pts(rect[0], rect[1], rect[2], rect[3], ang, arc), closed: false, stroke: stroke_shape(st), fill: None });
         }
         "Poly" => {
@@ -550,7 +550,7 @@ pub fn object_prims_with(doc: &Doc, o: &Obj, logos: &dyn LogoResolver, lists: &d
             out.push(Prim::Path { closed: closed || fill.is_some(), pts, stroke: stroke_shape(st), fill });
         }
         "Point" => {
-            if let Some(v) = o.nums("pt") {
+            if let Some(v) = o.raw_nums("pt") {
                 if v.len() >= 2 {
                     let r = point_radius(st);
                     out.push(Prim::Path { pts: ellipse_pts(v[0] - r, v[1] - r, 2.0 * r, 2.0 * r), closed: true, stroke: None, fill: Some(Fill::Solid(Color::BLACK)) });
@@ -558,8 +558,8 @@ pub fn object_prims_with(doc: &Doc, o: &Obj, logos: &dyn LogoResolver, lists: &d
             }
         }
         "Symb" | "Pict" => {
-            let ext = o.int("ext").and_then(|n| doc.ext(n));
-            let pt = o.nums("pt").filter(|v| v.len() >= 2).map(|v| [v[0], v[1]]);
+            let ext = o.raw_int("ext").and_then(|n| doc.ext(n));
+            let pt = o.raw_nums("pt").filter(|v| v.len() >= 2).map(|v| [v[0], v[1]]);
             match (ext, pt) {
                 (Some(e), Some(pt)) if e.get("image").is_none() => stream_prims(&e.lines, pt, out),
                 (Some(e), _) if e.get("image").is_some() && rect.len() >= 4 => {
@@ -580,7 +580,7 @@ pub fn object_prims_with(doc: &Doc, o: &Obj, logos: &dyn LogoResolver, lists: &d
             }
         }
         "Logo" if rect.len() >= 4 => {
-            let sign = o.get("sign").unwrap_or_default();
+            let sign = o.raw_get("sign").unwrap_or_default();
             if let Some(e) = logos.logo(sign.trim()) {
                 if let Some(f) = frame_of(e) {
                     let cx = rect[0] + rect[2] / 2.0 - (f[0] + f[2] / 2.0);
@@ -704,9 +704,9 @@ pub fn doc_items_with(doc: &Doc, logos: &dyn LogoResolver, lists: &dyn crate::li
 /// `lists`. Rotated lists (`rotate 90`) turn counter clockwise around the
 /// upper left corner of their rect (measured on EWF's PDF output).
 fn list_prims(o: &Obj, lists: &dyn crate::lists::ListSource, out: &mut Vec<Prim>) {
-    let num = |k: &str| o.nums(k).and_then(|v| v.first().copied());
-    let Some(r) = o.nums("rect").filter(|v| v.len() >= 4) else { return };
-    let kind = o.get("kind").unwrap_or_default().trim().to_string();
+    let num = |k: &str| o.raw_nums(k).and_then(|v| v.first().copied());
+    let Some(r) = o.raw_nums("rect").filter(|v| v.len() >= 4) else { return };
+    let kind = o.raw_get("kind").unwrap_or_default().trim().to_string();
     let header = num("header").unwrap_or(40.0);
     let height = num("height").unwrap_or(16.0);
     let count = num("count").unwrap_or(0.0).max(0.0) as usize;

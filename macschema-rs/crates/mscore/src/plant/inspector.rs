@@ -257,7 +257,7 @@ pub(crate) fn detail(w: &mut Workspace) -> Option<InspectDetail> {
     let (mut stroke, mut fill): (Vec<usize>, Vec<usize>) = (vec![], vec![]);
     for &i in &singles {
         let o = &doc.objects[i];
-        let k = o.kind();
+        let k = o.raw_kind();
         let base = base_kind(&k).to_string();
         match base.as_str() {
             "Line" if !k.ends_with("_arr") => d.n_line += 1,
@@ -284,13 +284,13 @@ pub(crate) fn detail(w: &mut Workspace) -> Option<InspectDetail> {
     if seen_groups.is_empty() && !singles.is_empty() && d.n_line == singles.len() - d.n_point {
         let mut runs: Vec<Vec<usize>> = Vec::new();
         for &i in &singles {
-            if doc.objects[i].kind() != "Line" || runs.iter().any(|r| r.contains(&i)) {
+            if doc.objects[i].raw_kind() != "Line" || runs.iter().any(|r| r.contains(&i)) {
                 continue;
             }
             runs.push(sess.wire_chain(page, i));
         }
         wire_runs = runs.len();
-        let length: f64 = singles.iter().filter_map(|i| doc.objects[*i].nums("line")).filter(|v| v.len() >= 4).map(|v| ((v[2] - v[0]).powi(2) + (v[3] - v[1]).powi(2)).sqrt()).sum();
+        let length: f64 = singles.iter().filter_map(|i| doc.objects[*i].raw_nums("line")).filter(|v| v.len() >= 4).map(|v| ((v[2] - v[0]).powi(2) + (v[3] - v[1]).powi(2)).sqrt()).sum();
         d.wire = Some(WireDetail { runs: wire_runs, segments: d.n_line, length });
     }
     if !stroke.is_empty() && stroke.len() == d.units {
@@ -310,7 +310,7 @@ pub(crate) fn detail(w: &mut Workspace) -> Option<InspectDetail> {
         let mut dev = DevDetail { first: a, project: sess.project().is_some(), ..Default::default() };
         for i in a..=b {
             let o = &doc.objects[i];
-            let label = match o.kind().as_str() {
+            let label = match o.raw_kind().as_str() {
                 "sKen" => "Kennzeichen",
                 "sBez" => "Bezeichnung",
                 "sOrt" => "Ort",
@@ -331,11 +331,11 @@ pub(crate) fn detail(w: &mut Workspace) -> Option<InspectDetail> {
             }
             dev.fields.push(FieldRow { obj: i, label, text: t });
         }
-        if let Some(sy) = doc.objects[a..=b].iter().find(|o| o.kind() == "Symb") {
-            let kind = sy.get("kind").unwrap_or_default().to_string();
+        if let Some(sy) = doc.objects[a..=b].iter().find(|o| o.raw_kind() == "Symb") {
+            let kind = sy.raw_get("kind").unwrap_or_default().to_string();
             dev.sub = kind.clone();
-            dev.typ = sy.get("typ").unwrap_or_default().trim().to_string();
-            if let (Some(id), Some(p)) = (sy.int("sym"), sess.project()) {
+            dev.typ = sy.raw_get("typ").unwrap_or_default().trim().to_string();
+            if let (Some(id), Some(p)) = (sy.raw_int("sym"), sess.project()) {
                 if let Some(r) = p.sym(id) {
                     let sign = r.get_str("sign").unwrap_or_default();
                     dev.name = r.get_str("name").unwrap_or_default().trim().to_string();
@@ -362,10 +362,10 @@ pub(crate) fn detail(w: &mut Workspace) -> Option<InspectDetail> {
     if seen_groups.is_empty() && singles.len() == 1 {
         let i = singles[0];
         let o = &doc.objects[i];
-        let k = o.kind();
+        let k = o.raw_kind();
         let mut line_sub = None;
         if k == "Line" {
-            if let Some(v) = o.nums("line").filter(|v| v.len() >= 4) {
+            if let Some(v) = o.raw_nums("line").filter(|v| v.len() >= 4) {
                 let (len, ang) = msproject::linemode::length_angle([v[0], v[1]], [v[2], v[3]]);
                 d.line = Some(LineDetail { obj: i, line: [v[0], v[1], v[2], v[3]], free: [sess.wire_end_free(page, i, 0), sess.wire_end_free(page, i, 1)], length: len, angle: ang });
                 line_sub = Some(format!("{} pt, {}°", (len * 10.0).round() / 10.0, (ang * 10.0).round() / 10.0));
@@ -380,7 +380,7 @@ pub(crate) fn detail(w: &mut Workspace) -> Option<InspectDetail> {
             d.rect = sess.obj_rect(page, i).map(|r| (i, r));
         }
         if base_kind(&k) == "Point" {
-            d.point = o.nums("pt").filter(|v| v.len() >= 2).map(|v| [v[0], v[1]]);
+            d.point = o.raw_nums("pt").filter(|v| v.len() >= 2).map(|v| [v[0], v[1]]);
         }
         let (kind, name) = match base_kind(&k) {
             "Line" if k.ends_with("_arr") => ("shape", "Pfeillinie"),
@@ -479,7 +479,7 @@ pub fn obj_text(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let text = text.trim_end_matches(['\r', '\n']).replace("\r\n", "\n");
     let (kind, old) = {
         let Some(o) = w.session.as_ref().and_then(|s| s.doc(page)).and_then(|d| d.objects.get(obj)) else { return out(w, false, "Objekt gibt es nicht.", vec![]) };
-        (o.kind(), o.text().unwrap_or_default())
+        (o.raw_kind(), o.text().unwrap_or_default())
     };
     let editable = matches!(kind.as_str(), "sKen" | "sBez" | "sOrt" | "sTx1" | "sTx2" | "sTx3" | "sTx4" | "sLge" | "sAns") || kind == "Text";
     if !editable {
@@ -519,7 +519,7 @@ fn style_targets(w: &Workspace, attr: Attr) -> Vec<usize> {
         .copied()
         .filter(|i| *i < doc.objects.len() && ok(*i) && !groups.iter().any(|(a, b)| *a <= *i && *i <= *b))
         .filter(|i| {
-            let k = doc.objects[*i].kind();
+            let k = doc.objects[*i].raw_kind();
             let base = base_kind(&k);
             match attr {
                 Attr::Lsize | Attr::Lkind | Attr::Lcolor => matches!(base, "Line" | "Rect" | "RRect" | "Oval" | "Arc" | "Poly"),

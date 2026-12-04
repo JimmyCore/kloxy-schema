@@ -14,10 +14,10 @@ impl Session {
     /// Frame (x, y, w, h) of a rectangle, oval, arc or text.
     pub fn obj_rect(&self, num: i64, idx: usize) -> Option<[f64; 4]> {
         let o = self.doc(num)?.objects.get(idx)?;
-        if !has_rect(&o.kind()) {
+        if !has_rect(&o.raw_kind()) {
             return None;
         }
-        let v = o.nums("rect")?;
+        let v = o.raw_nums("rect")?;
         (v.len() >= 4).then(|| [v[0], v[1], v[2], v[3]])
     }
 

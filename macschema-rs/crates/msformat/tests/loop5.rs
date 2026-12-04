@@ -27,7 +27,7 @@ fn new_type_and_terminal_appear_in_lists() {
         let d = p.load_page(num).unwrap();
         d.objects
             .iter()
-            .filter(|o| o.kind() == "List" && o.get("kind").map(|k| k.starts_with(fam)).unwrap_or(false))
+            .filter(|o| o.raw_kind() == "List" && o.raw_get("kind").map(|k| k.starts_with(fam)).unwrap_or(false))
             .flat_map(|o| o.rec.lines.iter().filter(|l| l.key() == b"row").map(|l| l.value_str().trim().parse::<i64>().unwrap()).collect::<Vec<_>>())
             .collect()
     };

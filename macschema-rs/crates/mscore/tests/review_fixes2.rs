@@ -351,7 +351,7 @@ fn the_simulation_view_lists_short_circuits_of_the_schema_with_wires_and_a_messa
     for p in [10i64, 11, 12, 13, 15] {
         let doc = w.session.as_ref().unwrap().doc(p).unwrap();
         for (a, b) in doc.groups() {
-            if let Some(id) = doc.objects[a..=b].iter().find(|o| o.kind() == "Symb").and_then(|o| o.int("sym")) {
+            if let Some(id) = doc.objects[a..=b].iter().find(|o| o.raw_kind() == "Symb").and_then(|o| o.raw_int("sym")) {
                 syms.push((p, id));
             }
         }
@@ -405,7 +405,7 @@ fn held_arrow_keys_are_one_undo_step_only_within_the_time_window() {
 fn history_entries_are_checked_before_they_are_taken_and_stale_selections_drop() {
     let mut w = Workspace::open(&work_copy("nav"));
     let d = w.session.as_ref().unwrap().doc(10).unwrap();
-    let obj = d.objects.iter().position(|o| o.kind() == "sLge" && o.text().as_deref() == Some("/11.1")).expect("Verweis auf Blatt 10");
+    let obj = d.objects.iter().position(|o| o.raw_kind() == "sLge" && o.text().as_deref() == Some("/11.1")).expect("Verweis auf Blatt 10");
     w.sel_page = 10;
     w.selection = vec![obj];
     assert!(exec(&mut w, "xlink.follow").ok);
@@ -432,7 +432,7 @@ fn history_entries_are_checked_before_they_are_taken_and_stale_selections_drop()
     assert!(exec(&mut w, "nav.back").ok);
     assert_eq!(w.sel_page, 10);
     let doc = w.session.as_ref().unwrap().doc(10).unwrap();
-    assert!(w.selection.iter().all(|i| doc.objects.get(*i).map(|o| o.kind() == "sLge").unwrap_or(false)), "Auswahl {:?}", w.selection);
+    assert!(w.selection.iter().all(|i| doc.objects.get(*i).map(|o| o.raw_kind() == "sLge").unwrap_or(false)), "Auswahl {:?}", w.selection);
 }
 
 // ================================================================== 7. Speichern unter

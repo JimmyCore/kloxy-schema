@@ -23,7 +23,7 @@ fn attributes_into_fields_and_header() {
     assert_eq!(p.header("tx1").as_deref(), Some("Querschlepper Neu"));
     for pg in &p.pages {
         let d = p.load_page(pg.num).unwrap();
-        let pro1 = d.objects.iter().find(|o| o.kind().starts_with("Feld") && o.get("kind").map(|k| k.trim() == "Pro_1").unwrap_or(false)).and_then(|o| o.text());
+        let pro1 = d.objects.iter().find(|o| o.raw_kind().starts_with("Feld") && o.raw_get("kind").map(|k| k.trim() == "Pro_1").unwrap_or(false)).and_then(|o| o.text());
         assert_eq!(pro1.as_deref(), Some("Querschlepper Neu"), "page {}", pg.num);
         assert!(d.objects.iter().any(|o| o.text().as_deref() == Some("A. Witschi")), "page {}", pg.num);
     }

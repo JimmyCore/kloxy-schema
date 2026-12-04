@@ -18,11 +18,11 @@ fn main() {
     let doc = s.doc(page).unwrap();
     let mut rows = Vec::new();
     for (g0, g1) in doc.groups() {
-        let Some(si) = (g0..=g1).find(|i| doc.objects[*i].kind() == "Symb") else { continue };
+        let Some(si) = (g0..=g1).find(|i| doc.objects[*i].raw_kind() == "Symb") else { continue };
         let o = &doc.objects[si];
-        let kind = o.get("kind").unwrap_or_default().trim().to_string();
-        let tag = (g0..=g1).map(|i| &doc.objects[i]).find(|x| x.kind() == "sKen").and_then(|x| x.text()).unwrap_or_default();
-        let pt = o.nums("pt").unwrap_or_default();
+        let kind = o.raw_get("kind").unwrap_or_default().trim().to_string();
+        let tag = (g0..=g1).map(|i| &doc.objects[i]).find(|x| x.raw_kind() == "sKen").and_then(|x| x.text()).unwrap_or_default();
+        let pt = o.raw_nums("pt").unwrap_or_default();
         rows.push((pt[1], pt[0], kind, tag));
     }
     rows.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.total_cmp(&b.1)));
@@ -35,7 +35,7 @@ fn main() {
     }
     println!("{:?} Regel nach Pfad: {} (eingefroren {})", w.accept_proposal_with(false), w.tag_rule_on(), w.tags_frozen());
     let doc = w.session.as_ref().unwrap().doc(page).unwrap();
-    let ids: Vec<i64> = doc.objects.iter().filter(|o| o.kind() == "Symb").filter_map(|o| o.int("sym")).collect();
+    let ids: Vec<i64> = doc.objects.iter().filter(|o| o.raw_kind() == "Symb").filter_map(|o| o.raw_int("sym")).collect();
     let pr = w.session.as_ref().unwrap().project().unwrap();
     for id in ids {
         if let Some(r) = pr.sym(id) {
@@ -44,5 +44,5 @@ fn main() {
     }
     println!("fixed {:?}", w.kp.as_ref().map(|k| k.fixed_tags.len()));
     let doc = w.session.as_ref().unwrap().doc(page).unwrap();
-    println!("Kennzeichen: {:?}", doc.objects.iter().filter(|o| o.kind() == "sKen").filter_map(|o| o.text()).collect::<Vec<_>>());
+    println!("Kennzeichen: {:?}", doc.objects.iter().filter(|o| o.raw_kind() == "sKen").filter_map(|o| o.text()).collect::<Vec<_>>());
 }

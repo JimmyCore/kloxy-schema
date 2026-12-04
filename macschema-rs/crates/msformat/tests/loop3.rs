@@ -14,11 +14,11 @@ fn tag_mismatches(s: &mut Session) -> Vec<String> {
         s.ensure_loaded(n).unwrap();
         let p = s.project().unwrap();
         for o in &s.doc(n).unwrap().objects {
-            if o.kind() != "sKen" {
+            if o.raw_kind() != "sKen" {
                 continue;
             }
             let Some(t) = o.text().filter(|t| !t.trim().is_empty()) else { continue };
-            let Some(k) = o.int("sym").and_then(|id| p.sym(id)).and_then(|r| r.get_str("ken")).and_then(|v| v.trim().parse::<i64>().ok()) else { continue };
+            let Some(k) = o.raw_int("sym").and_then(|id| p.sym(id)).and_then(|r| r.get_str("ken")).and_then(|v| v.trim().parse::<i64>().ok()) else { continue };
             let Some(kr) = p.ken(k) else {
                 out.push(format!("Blatt {n}: {t:?} -> Ken {k} fehlt"));
                 continue;
@@ -78,14 +78,14 @@ fn tag_operations() {
     // article type: Symb typ == Sym typ == sTyp text
     s.ensure_loaded(11).unwrap();
     let doc = s.doc(11).unwrap();
-    let (gs, ge) = doc.groups().into_iter().find(|(a, b)| doc.objects[*a..=*b].iter().any(|o| o.kind() == "sTyp")).unwrap();
+    let (gs, ge) = doc.groups().into_iter().find(|(a, b)| doc.objects[*a..=*b].iter().any(|o| o.raw_kind() == "sTyp")).unwrap();
     s.set_device_type(11, gs + 1, "3RT20 15-1AP01");
     let doc = s.doc(11).unwrap();
     let g = &doc.objects[gs..=ge];
-    let symb = g.iter().find(|o| o.kind() == "Symb").unwrap();
-    assert_eq!(symb.get("typ").as_deref(), Some("3RT20 15-1AP01"));
-    assert_eq!(g.iter().find(|o| o.kind() == "sTyp").unwrap().text().as_deref(), Some("3RT20 15-1AP01"));
-    let id = symb.int("sym").unwrap();
+    let symb = g.iter().find(|o| o.raw_kind() == "Symb").unwrap();
+    assert_eq!(symb.raw_get("typ").as_deref(), Some("3RT20 15-1AP01"));
+    assert_eq!(g.iter().find(|o| o.raw_kind() == "sTyp").unwrap().text().as_deref(), Some("3RT20 15-1AP01"));
+    let id = symb.raw_int("sym").unwrap();
     assert_eq!(s.project().unwrap().sym(id).unwrap().get_str("typ").as_deref(), Some("3RT20 15-1AP01"));
 
     // terminals of strip X1 numbered 1..n (N/PE kept)
@@ -110,8 +110,8 @@ fn tag_operations() {
         let d = p.load_page(pg.num).unwrap();
         let mut first_ans: HashMap<i64, String> = HashMap::new();
         for o in &d.objects {
-            if o.kind() == "sAns" {
-                if let Some(id) = o.int("sym") {
+            if o.raw_kind() == "sAns" {
+                if let Some(id) = o.raw_int("sym") {
                     first_ans.entry(id).or_insert(o.text().unwrap_or_default());
                 }
             }

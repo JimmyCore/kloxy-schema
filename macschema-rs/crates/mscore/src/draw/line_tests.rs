@@ -51,7 +51,7 @@ fn count(w: &Workspace) -> usize {
 /// Verbindungspunkte (`Point`) ab Objekt `from`.
 fn dots_since(w: &Workspace, from: usize) -> Vec<P> {
     let doc = w.session.as_ref().unwrap().doc(PAGE).unwrap();
-    let mut v: Vec<P> = doc.objects[from..].iter().filter(|o| o.kind() == "Point").filter_map(|o| o.nums("pt")).map(|p| [p[0], p[1]]).collect();
+    let mut v: Vec<P> = doc.objects[from..].iter().filter(|o| o.raw_kind() == "Point").filter_map(|o| o.raw_nums("pt")).map(|p| [p[0], p[1]]).collect();
     v.sort_by(|a, b| a.partial_cmp(b).unwrap());
     v
 }
@@ -269,7 +269,7 @@ fn continuing_a_wire_takes_its_style() {
     assert!(down(&mut w, 6150.0, 7050.0).committed.is_some());
     let doc = w.session.as_ref().unwrap().doc(PAGE).unwrap();
     for i in n..doc.objects.len() {
-        if doc.objects[i].kind() == "Line" {
+        if doc.objects[i].raw_kind() == "Line" {
             assert!((doc.objects[i].style.lsize() - 2.0).abs() < 1e-9, "Stück {i} hat den Stil der Leitung");
         }
     }
@@ -286,7 +286,7 @@ fn continuing_a_wire_takes_its_style() {
     down(&mut w, 6050.0, 7000.0);
     assert!(down(&mut w, 6050.0, 7080.0).committed.is_some());
     let doc = w.session.as_ref().unwrap().doc(PAGE).unwrap();
-    let branch = (n..doc.objects.len()).find(|i| doc.objects[*i].kind() == "Line").unwrap();
+    let branch = (n..doc.objects.len()).find(|i| doc.objects[*i].raw_kind() == "Line").unwrap();
     assert!((doc.objects[branch].style.lsize() - 2.0).abs() < 1e-9);
 }
 
@@ -326,12 +326,12 @@ fn hover_on_a_device_marks_its_pins() {
     let pin_marks = w.pin_marks(PAGE);
     let mut checked = 0;
     for (i, o) in doc.objects.iter().enumerate() {
-        if o.kind() != "sAns" || o.int("sym").is_none_or(|v| v <= 0) {
+        if o.raw_kind() != "sAns" || o.raw_int("sym").is_none_or(|v| v <= 0) {
             continue;
         }
         let ids = s.expand_groups(PAGE, &[i]);
         let (marks, text) = w.hover_info(PAGE, &ids);
-        let n_pins = ids.iter().filter(|j| doc.objects[**j].kind() == "sAns").count();
+        let n_pins = ids.iter().filter(|j| doc.objects[**j].raw_kind() == "sAns").count();
         assert_eq!(marks.len(), n_pins);
         let text = text.expect("Auskunft");
         assert!(text.contains(&format!("von {n_pins} Anschlüssen belegt")), "{text}");
@@ -421,8 +421,8 @@ fn hover_on_several_devices_counts_them() {
     let mut ids: Vec<usize> = Vec::new();
     let mut seen = std::collections::BTreeSet::new();
     for (i, o) in doc.objects.iter().enumerate() {
-        if o.kind() == "sAns" {
-            if let Some(sym) = o.int("sym").filter(|v| *v > 0) {
+        if o.raw_kind() == "sAns" {
+            if let Some(sym) = o.raw_int("sym").filter(|v| *v > 0) {
                 if seen.insert(sym) {
                     ids.extend(s.expand_groups(PAGE, &[i]));
                 }

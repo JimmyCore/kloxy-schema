@@ -79,8 +79,8 @@ pub fn pipe_ports(w: &Workspace, page: i64) -> Vec<PipePort> {
 /// Rahmen `[x0 y0 x1 y1]` des Symbols `sym` auf dem Blatt.
 fn sym_frame(s: &Session, page: i64, sym: i64) -> Option<[f64; 4]> {
     let doc = s.doc(page)?;
-    let o = doc.objects.iter().find(|o| o.kind() == "Symb" && o.int("sym") == Some(sym))?;
-    let r = o.nums("rect").filter(|v| v.len() >= 4)?;
+    let o = doc.objects.iter().find(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(sym))?;
+    let r = o.raw_nums("rect").filter(|v| v.len() >= 4)?;
     Some([r[0], r[1], r[0] + r[2], r[1] + r[3]])
 }
 

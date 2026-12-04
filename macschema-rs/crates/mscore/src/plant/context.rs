@@ -398,7 +398,7 @@ impl Workspace {
     }
 
     fn selection_has_kind(&self, kind: &str) -> bool {
-        self.session.as_ref().and_then(|s| s.doc(self.sel_page)).is_some_and(|d| self.selection.iter().any(|i| d.objects.get(*i).is_some_and(|o| o.kind() == kind)))
+        self.session.as_ref().and_then(|s| s.doc(self.sel_page)).is_some_and(|d| self.selection.iter().any(|i| d.objects.get(*i).is_some_and(|o| o.raw_kind() == kind)))
     }
 
     /// Einträge für ein Prinzip-Symbol: Aggregat zuweisen oder ändern.
@@ -523,8 +523,8 @@ impl Workspace {
         let one = if self.selection.len() == 1 { self.selection.first().copied() } else { None };
         let line = one.and_then(|o| {
             let ob = self.session.as_ref()?.doc(page)?.objects.get(o)?;
-            let v = ob.nums("line").filter(|v| v.len() >= 4)?;
-            (ob.kind() == "Line").then(|| (o, [v[0], v[1]], [v[2], v[3]], ob.style.clone()))
+            let v = ob.raw_nums("line").filter(|v| v.len() >= 4)?;
+            (ob.raw_kind() == "Line").then(|| (o, [v[0], v[1]], [v[2], v[3]], ob.style.clone()))
         });
         if principle {
             let table = MediaTable::load(&crate::base::settings::media_dir());
@@ -769,7 +769,7 @@ fn assign_native(w: &mut Workspace, page: i64, sym: i64, master: i64, aks: Strin
             return Ok((format!("AKS {aks} steht schon da."), Touch::Nothing));
         }
         // ein Symbol ohne Feld für die AKS bekommt eines
-        let has = s.doc(page).is_some_and(|d| d.objects.iter().any(|o| o.kind() == "sTx3" && o.int("sym") == Some(sym)));
+        let has = s.doc(page).is_some_and(|d| d.objects.iter().any(|o| o.raw_kind() == "sTx3" && o.raw_int("sym") == Some(sym)));
         if !has {
             let fields = vec![("sTx3", aks.clone())];
             let at = princlabel::native_layout(s, page, sym, &fields);
@@ -787,7 +787,7 @@ fn assign(w: &mut Workspace, args: &[(String, String)]) -> CommandOut {
             return out(w, false, "Keine AKS angegeben.", vec![]);
         }
         let page = w.sel_page;
-        let at = w.session.as_ref().and_then(|s| s.doc(page)).and_then(|d| w.selection.iter().copied().find(|i| d.objects.get(*i).is_some_and(|o| o.kind() == "sTx1")));
+        let at = w.session.as_ref().and_then(|s| s.doc(page)).and_then(|d| w.selection.iter().copied().find(|i| d.objects.get(*i).is_some_and(|o| o.raw_kind() == "sTx1")));
         let Some(idx) = at else { return out(w, false, "Dieses Symbol hat kein Textfeld für die AKS (Text 1).", vec![]) };
         w.checkpoint();
         w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").set_object_text(page, idx, &aks);
@@ -871,9 +871,9 @@ fn set_medium(w: &mut Workspace, args: &[(String, String)]) -> CommandOut {
         let Some(d) = s.doc(page) else { return out(w, false, "Kein Blatt gewählt.", vec![]) };
         let mut v: Vec<usize> = Vec::new();
         for &i in &w.selection {
-            if d.objects.get(i).is_some_and(|o| o.kind() == "Line") {
+            if d.objects.get(i).is_some_and(|o| o.raw_kind() == "Line") {
                 for c in s.wire_chain(page, i) {
-                    if d.objects.get(c).is_some_and(|o| o.kind() == "Line") && !v.contains(&c) {
+                    if d.objects.get(c).is_some_and(|o| o.raw_kind() == "Line") && !v.contains(&c) {
                         v.push(c);
                     }
                 }
@@ -906,7 +906,7 @@ fn decor(w: &mut Workspace, args: &[(String, String)], arrow: bool) -> CommandOu
     let along = get(args, &["weg"]).map(|v| v.trim() != "0").unwrap_or(true);
     let table = MediaTable::load(&crate::base::settings::media_dir());
     let found = w.session.as_ref().and_then(|s| s.doc(page)).and_then(|d| d.objects.get(o)).and_then(|ob| {
-        let v = ob.nums("line").filter(|v| v.len() >= 4)?;
+        let v = ob.raw_nums("line").filter(|v| v.len() >= 4)?;
         Some(([v[0], v[1]], [v[2], v[3]], table.medium_of(&ob.style).cloned()?))
     });
     let Some((a, b, medium)) = found else { return out(w, false, "Diese Leitung hat kein Medium (erst „Als Medium zeichnen“).", vec![]) };

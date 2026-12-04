@@ -16,7 +16,7 @@ fn open(name: &str) -> Option<(std::path::PathBuf, Session)> {
 
 fn lines(s: &Session, page: i64) -> Vec<[f64; 4]> {
     let d = s.doc(page).unwrap();
-    d.objects.iter().filter(|o| o.kind() == "Line").filter_map(|o| o.nums("line")).filter(|v| v.len() >= 4).map(|v| [v[0], v[1], v[2], v[3]]).collect()
+    d.objects.iter().filter(|o| o.raw_kind() == "Line").filter_map(|o| o.raw_nums("line")).filter(|v| v.len() >= 4).map(|v| [v[0], v[1], v[2], v[3]]).collect()
 }
 
 fn free(a: [f64; 2], c: [f64; 2]) -> Vec<[f64; 2]> {
@@ -120,7 +120,7 @@ fn ends_on_device_connections_are_fixed() {
     // some wire end of the sample lies on a connection; it must not be draggable
     let mut found_fixed = false;
     for (i, o) in d.objects.iter().enumerate() {
-        if o.kind() != "Line" {
+        if o.raw_kind() != "Line" {
             continue;
         }
         for end in 0..2 {
@@ -182,7 +182,7 @@ fn moving_perpendicular_keeps_right_angles() {
     let start = l.iter().position(|x| x[0] == 1000.0 && x[1] == 720.0 || x[2] == 1000.0 && x[3] == 720.0).expect("branch slid to (1000, 720)");
     let mut idx = None;
     for (i, o) in s.doc(11).unwrap().objects.iter().enumerate() {
-        if o.kind() == "Line" && o.nums("line").map(|v| v[..4] == l[start][..]).unwrap_or(false) {
+        if o.raw_kind() == "Line" && o.raw_nums("line").map(|v| v[..4] == l[start][..]).unwrap_or(false) {
             idx = Some(i);
         }
     }

@@ -152,7 +152,7 @@ impl Workspace {
             }
             let g = groups.iter().find(|(s, e)| *s <= o && o <= *e).copied();
             // bei Geräten zählt nur das Symbol selbst, nicht seine Texte und Querverweise
-            if g.is_some() && doc.objects.get(o).map(|x| x.kind() != "Symb").unwrap_or(true) {
+            if g.is_some() && doc.objects.get(o).map(|x| x.raw_kind() != "Symb").unwrap_or(true) {
                 continue;
             }
             // Einzelobjekte (ohne Gruppe) behalten je ihren eigenen Rahmen

@@ -182,7 +182,7 @@ impl Session {
                     let d = self.doc(page_of(r))?;
                     d.objects
                         .iter()
-                        .find(|o| o.kind() == "Symb" && o.int("sym") == Some(id))
+                        .find(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(id))
                         .and_then(|o| o.rec.get_str("typ"))
                         .map(|t| t.trim().to_string())
                         .filter(|t| !t.is_empty() && !t.starts_with('<'))
@@ -234,7 +234,7 @@ impl Session {
     pub fn sym_objects(&mut self, sym: i64) -> Option<(i64, Vec<usize>)> {
         let (pg, _) = self.locate_sym(sym)?;
         let doc = self.doc(pg)?;
-        Some((pg, doc.objects.iter().enumerate().filter(|(_, o)| o.int("sym") == Some(sym)).map(|(i, _)| i).collect()))
+        Some((pg, doc.objects.iter().enumerate().filter(|(_, o)| o.raw_int("sym") == Some(sym)).map(|(i, _)| i).collect()))
     }
 
     /// Je Symbol die Kanaltexte, die auf dem Blatt anders stehen als im `Sym`-Satz; dazu die Blatttexte der Felder, die
@@ -247,8 +247,8 @@ impl Session {
         for pg in p.pages.iter().map(|x| x.num) {
             let Some(doc) = self.doc(pg) else { continue };
             for o in &doc.objects {
-                let Some(key) = text_key(&o.kind()) else { continue };
-                let Some(s) = o.int("sym").filter(|s| wanted.contains(s)) else { continue };
+                let Some(key) = text_key(&o.raw_kind()) else { continue };
+                let Some(s) = o.raw_int("sym").filter(|s| wanted.contains(s)) else { continue };
                 let shown = o.text().unwrap_or_default().trim().to_string();
                 match p.sym(s).and_then(|r| r.get_str(key)) {
                     None => {
@@ -270,10 +270,10 @@ impl Session {
         let todo: Vec<(usize, String)> = match self.doc(pg) {
             Some(d) => objs
                 .into_iter()
-                .filter(|i| d.objects[*i].int("sym") == Some(sym))
+                .filter(|i| d.objects[*i].raw_int("sym") == Some(sym))
                 .filter_map(|i| {
                     // ein Feld, das der `Sym`-Satz nicht führt, bleibt, wie es ist
-                    let want = r.get_str(text_key(&d.objects[i].kind())?)?.trim().to_string();
+                    let want = r.get_str(text_key(&d.objects[i].raw_kind())?)?.trim().to_string();
                     (d.objects[i].text().unwrap_or_default().trim() != want).then_some((i, want))
                 })
                 .collect(),
@@ -310,7 +310,7 @@ impl Session {
         let todo: Vec<usize> = match self.doc(pg) {
             Some(d) => objs
                 .into_iter()
-                .filter(|i| d.objects[*i].kind() == field_kind && d.objects[*i].int("sym") == Some(q) && d.objects[*i].text().map(|t| t.trim().to_string()).as_deref() != Some(text.trim()))
+                .filter(|i| d.objects[*i].raw_kind() == field_kind && d.objects[*i].raw_int("sym") == Some(q) && d.objects[*i].text().map(|t| t.trim().to_string()).as_deref() != Some(text.trim()))
                 .collect(),
             None => return 0,
         };
@@ -406,7 +406,7 @@ impl Session {
                 let enc = doc.enc;
                 for i in objs {
                     let o = &mut doc.objects[i];
-                    if o.kind() == fk && o.int("sym") == Some(sym) && o.text().unwrap_or_default().trim() != text.trim() {
+                    if o.raw_kind() == fk && o.raw_int("sym") == Some(sym) && o.text().unwrap_or_default().trim() != text.trim() {
                         if text.trim().is_empty() {
                             o.rec.remove("text");
                         } else {
@@ -431,7 +431,7 @@ impl Session {
         let Some((pg, objs)) = self.sym_objects(card) else { return };
         let Some(doc) = self.doc_mut(pg) else { return };
         for i in objs {
-            if doc.objects[i].kind() == "Symb" {
+            if doc.objects[i].raw_kind() == "Symb" {
                 doc.objects[i].rec.set("typ", typ);
             }
         }
@@ -456,7 +456,7 @@ impl Session {
         }
         let Some((pg, _)) = self.sym_objects(row) else { return };
         if let Some(doc) = self.doc_mut(pg) {
-            for o in doc.objects.iter_mut().filter(|o| o.kind() == "Symb" && o.int("sym") == Some(row)) {
+            for o in doc.objects.iter_mut().filter(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(row)) {
                 o.rec.set("kind", &kind);
             }
         }
@@ -512,7 +512,7 @@ impl Session {
         let mut pin = 0usize;
         for i in objs {
             let o = &mut doc.objects[i];
-            let kind = o.kind();
+            let kind = o.raw_kind();
             let want: Option<String> = match kind.as_str() {
                 "Symb" => {
                     o.rec.set("ref", &partner.unwrap_or(0).to_string());

@@ -500,7 +500,7 @@ fn feeder_preview_is_where_the_click_places() {
     let out = w.input(ev("down", 12, x, y));
     assert!(out.committed.is_some(), "{}", out.message);
     let doc = w.session.as_ref().unwrap().doc(12).unwrap();
-    let pts: Vec<[f64; 2]> = w.selection.iter().filter_map(|i| doc.objects.get(*i)).filter(|o| o.kind() == "Symb").filter_map(|o| o.nums("pt")).map(|v| [v[0], v[1]]).collect();
+    let pts: Vec<[f64; 2]> = w.selection.iter().filter_map(|i| doc.objects.get(*i)).filter(|o| o.raw_kind() == "Symb").filter_map(|o| o.raw_nums("pt")).map(|v| [v[0], v[1]]).collect();
     assert!(pts.iter().any(|p| (p[0] - fp.device[0]).abs() < 1e-6 && (p[1] - fp.device[1]).abs() < 1e-6), "Gerät gesetzt bei {pts:?}, Vorschau {:?}", fp.device);
     for t in &fp.terms {
         assert!(pts.iter().any(|p| (p[0] - t[0]).abs() < 1e-6 && (p[1] - t[1]).abs() < 1e-6), "Klemme {t:?} fehlt in {pts:?}");
@@ -736,8 +736,8 @@ fn wire_handles_select_the_run_and_drag_ends_and_segments_with_undo() {
         doc.objects
             .iter()
             .enumerate()
-            .filter(|(_, o)| o.kind() == "Line")
-            .filter_map(|(i, o)| o.nums("line").filter(|v| v.len() >= 4).map(|v| (i, [v[0], v[1], v[2], v[3]])))
+            .filter(|(_, o)| o.raw_kind() == "Line")
+            .filter_map(|(i, o)| o.raw_nums("line").filter(|v| v.len() >= 4).map(|v| (i, [v[0], v[1], v[2], v[3]])))
             .find(|(i, l)| (l[1] - l[3]).abs() > 60.0 && (l[0] - l[2]).abs() < 0.01 && (sess.wire_end_free(12, *i, 0) || sess.wire_end_free(12, *i, 1)))
             .expect("keine Leitung mit freiem Ende")
     };
@@ -1268,7 +1268,7 @@ fn a_rotated_device_bound_into_a_wire_survives_save_and_reopen() {
     w.input(ev("cancel", 12, 0.0, 0.0));
     let doc_pins = |w: &Workspace| -> Vec<[f64; 2]> {
         let doc = w.session.as_ref().unwrap().doc(12).unwrap();
-        doc.objects[n0..].iter().filter(|o| o.kind() == "sAns").filter_map(|o| o.nums("pt").map(|v| [v[0], v[1]])).collect()
+        doc.objects[n0..].iter().filter(|o| o.raw_kind() == "sAns").filter_map(|o| o.raw_nums("pt").map(|v| [v[0], v[1]])).collect()
     };
     let pins = doc_pins(&w);
     assert_eq!(pins.len(), plan.pins.len());
@@ -1282,7 +1282,7 @@ fn a_rotated_device_bound_into_a_wire_survives_save_and_reopen() {
     assert_eq!(doc_pins(&w2), pins, "Anschlüsse des gedrehten Geräts bleiben");
     let lines = |w: &Workspace| -> Vec<[f64; 4]> {
         let doc = w.session.as_ref().unwrap().doc(12).unwrap();
-        doc.objects.iter().filter(|o| o.kind() == "Line").filter_map(|o| o.nums("line").map(|v| [v[0], v[1], v[2], v[3]])).collect()
+        doc.objects.iter().filter(|o| o.raw_kind() == "Line").filter_map(|o| o.raw_nums("line").map(|v| [v[0], v[1], v[2], v[3]])).collect()
     };
     assert_eq!(lines(&w2), lines(&w), "die aufgetrennte Leitung bleibt");
 }

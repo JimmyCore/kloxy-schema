@@ -16,13 +16,13 @@ impl Session {
         let mut syms = HashMap::new();
         for &i in &all {
             let o = doc.objects.get(i)?;
-            if let Some(e) = o.int("ext") {
+            if let Some(e) = o.raw_int("ext") {
                 if let Some(r) = doc.ext(e) {
                     exts.insert(e, r.clone());
                 }
             }
-            if o.kind() == "Symb" {
-                if let (Some(id), Some(p)) = (o.int("sym").filter(|s| *s > 0), self.project()) {
+            if o.raw_kind() == "Symb" {
+                if let (Some(id), Some(p)) = (o.raw_int("sym").filter(|s| *s > 0), self.project()) {
                     if let Some(r) = p.sym(id) {
                         syms.insert(id, r.clone());
                     }
@@ -36,7 +36,7 @@ impl Session {
 
     /// Device tag text (sKen) of a pasted group, by its new Sym id.
     pub(super) fn pasted_tag(&self, num: i64, range: &std::ops::Range<usize>, sym: i64) -> Option<String> {
-        self.doc(num)?.objects[range.clone()].iter().find(|o| o.kind() == "sKen" && o.int("sym") == Some(sym)).and_then(|o| o.text()).filter(|t| !t.trim().is_empty())
+        self.doc(num)?.objects[range.clone()].iter().find(|o| o.raw_kind() == "sKen" && o.raw_int("sym") == Some(sym)).and_then(|o| o.text()).filter(|t| !t.trim().is_empty())
     }
 
     /// Inserts clipboard content shifted by (dx, dy). Devices get new Sym
@@ -48,11 +48,11 @@ impl Session {
         // get one built from their objects
         let mut synth = clip.clone();
         if is_project {
-            let ids: BTreeSet<i64> = clip.objs.iter().filter(|o| o.kind() == "Symb").filter_map(|o| o.int("sym")).filter(|s| *s > 0).collect();
+            let ids: BTreeSet<i64> = clip.objs.iter().filter(|o| o.raw_kind() == "Symb").filter_map(|o| o.raw_int("sym")).filter(|s| *s > 0).collect();
             for id in ids {
                 synth.syms.entry(id).or_insert_with(|| {
-                    let objs: Vec<Obj> = clip.objs.iter().filter(|o| o.int("sym") == Some(id)).cloned().collect();
-                    let ext = objs.iter().find(|o| o.kind() == "Symb").and_then(|o| o.int("ext")).and_then(|e| clip.exts.get(&e));
+                    let objs: Vec<Obj> = clip.objs.iter().filter(|o| o.raw_int("sym") == Some(id)).cloned().collect();
+                    let ext = objs.iter().find(|o| o.raw_kind() == "Symb").and_then(|o| o.raw_int("ext")).and_then(|e| clip.exts.get(&e));
                     Session::synth_sym(&objs, ext)
                 });
             }
@@ -81,16 +81,16 @@ impl Session {
         for o in &clip.objs {
             let mut o = o.clone();
             o.translate(dx, dy);
-            if let Some(e) = o.int("ext") {
+            if let Some(e) = o.raw_int("ext") {
                 if let Some(n) = ext_map.get(&e) {
                     o.rec.set("ext", &n.to_string());
                 }
             }
-            if let Some(s) = o.int("sym").filter(|s| *s > 0) {
+            if let Some(s) = o.raw_int("sym").filter(|s| *s > 0) {
                 let n = if is_project { map.get(&s).copied().unwrap_or(0) } else { s };
                 o.rec.set("sym", &n.to_string());
             }
-            if o.kind() == "Symb" && o.rec.get("ref").is_some() {
+            if o.raw_kind() == "Symb" && o.rec.get("ref").is_some() {
                 o.rec.set("ref", "0");
             }
             doc.objects.push(o);
@@ -99,8 +99,8 @@ impl Session {
         if is_project && !map.is_empty() {
             let pts: Vec<(i64, [f64; 2])> = self.pages[&num].doc.objects[start..end]
                 .iter()
-                .filter(|o| o.kind() == "Symb")
-                .filter_map(|o| Some((o.int("sym")?, o.nums("pt").filter(|v| v.len() >= 2).map(|v| [v[0], v[1]])?)))
+                .filter(|o| o.raw_kind() == "Symb")
+                .filter_map(|o| Some((o.raw_int("sym")?, o.raw_nums("pt").filter(|v| v.len() >= 2).map(|v| [v[0], v[1]])?)))
                 .collect();
             let doc = &self.pages[&num].doc;
             let ph = Project::paper_height(doc);

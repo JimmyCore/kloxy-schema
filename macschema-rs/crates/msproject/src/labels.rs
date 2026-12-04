@@ -170,10 +170,10 @@ pub fn label_report_with(s: &Session, pot: &Potentials, chan: &ChanReport, templ
     for (num, _) in s.page_list() {
         let Some(doc) = s.doc(num) else { continue };
         for (i, o) in doc.objects.iter().enumerate() {
-            let Some(sym) = o.int("sym").filter(|x| *x > 0) else { continue };
-            let k = o.kind();
+            let Some(sym) = o.raw_int("sym").filter(|x| *x > 0) else { continue };
+            let k = o.raw_kind();
             if k == "Symb" {
-                let at = o.nums("pt").filter(|v| v.len() >= 2).map(|v| [v[0], v[1]]);
+                let at = o.raw_nums("pt").filter(|v| v.len() >= 2).map(|v| [v[0], v[1]]);
                 symb.entry(sym).or_insert((num, i, at));
             } else if k.starts_with('s') {
                 fields.entry(sym).or_default().push((k, num, i, o.text().unwrap_or_default()));

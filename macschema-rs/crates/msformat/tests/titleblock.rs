@@ -43,15 +43,15 @@ fn rows_are_written_and_kept_in_the_file() {
     let s = Session::open(&dir).unwrap();
     let mut s = s;
     s.ensure_loaded(12).unwrap();
-    let t12: Vec<String> = s.doc(12).unwrap().objects.iter().filter(|o| o.kind().starts_with("Feld")).filter_map(|o| o.text()).collect();
+    let t12: Vec<String> = s.doc(12).unwrap().objects.iter().filter(|o| o.raw_kind().starts_with("Feld")).filter_map(|o| o.text()).collect();
     assert!(t12.iter().any(|t| t == "A – Klemmen ergänzt"), "{t12:?}");
     assert!(t12.iter().any(|t| t.starts_with("B – Steuerung")), "long text is clipped but present");
     assert!(!t12.iter().any(|t| t.contains("nicht in das Feld passt")), "clipped");
     s.ensure_loaded(11).unwrap();
-    let t11: Vec<String> = s.doc(11).unwrap().objects.iter().filter(|o| o.kind().starts_with("Feld")).filter_map(|o| o.text()).collect();
+    let t11: Vec<String> = s.doc(11).unwrap().objects.iter().filter(|o| o.raw_kind().starts_with("Feld")).filter_map(|o| o.text()).collect();
     assert!(t11.iter().any(|t| t == "Änderung 4") && t11.iter().any(|t| t == "Änderung 2") && !t11.iter().any(|t| t == "Änderung 1"));
     // a second run with fewer rows empties the unused ones
     assert_eq!(s.write_change_rows(11, &many[..1]).unwrap(), 1);
-    let t11: Vec<String> = s.doc(11).unwrap().objects.iter().filter(|o| o.kind().starts_with("Feld")).filter_map(|o| o.text()).collect();
+    let t11: Vec<String> = s.doc(11).unwrap().objects.iter().filter(|o| o.raw_kind().starts_with("Feld")).filter_map(|o| o.text()).collect();
     assert!(t11.iter().any(|t| t == "Änderung 0") && !t11.iter().any(|t| t == "Änderung 4"));
 }

@@ -11,7 +11,7 @@ fn main() {
     for n in &pages {
         let d = s.doc(*n).unwrap().clone();
         for (i, o) in d.objects.iter().enumerate() {
-            let k = o.kind();
+            let k = o.raw_kind();
             if k != "sQue" && k != "sLge" {
                 continue;
             }

@@ -16,15 +16,15 @@ fn same(a: [f64; 2], b: [f64; 2]) -> bool {
 
 /// Terminal points of the device objects `idx`.
 pub fn pins(doc: &Doc, idx: &[usize]) -> Vec<[f64; 2]> {
-    idx.iter().filter_map(|i| doc.objects.get(*i)).filter(|o| o.kind() == "sAns").filter_map(|o| o.nums("pt").filter(|v| v.len() >= 2).map(|v| [v[0], v[1]])).collect()
+    idx.iter().filter_map(|i| doc.objects.get(*i)).filter(|o| o.raw_kind() == "sAns").filter_map(|o| o.raw_nums("pt").filter(|v| v.len() >= 2).map(|v| [v[0], v[1]])).collect()
 }
 
 fn line_of(doc: &Doc, i: usize) -> Option<[f64; 4]> {
     let o = doc.objects.get(i)?;
-    if o.kind() != "Line" {
+    if o.raw_kind() != "Line" {
         return None;
     }
-    let v = o.nums("line")?;
+    let v = o.raw_nums("line")?;
     (v.len() >= 4).then(|| [v[0], v[1], v[2], v[3]])
 }
 

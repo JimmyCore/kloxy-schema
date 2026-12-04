@@ -75,7 +75,7 @@ fn a_symbol_of_the_tree_is_found_on_its_sheet_and_nowhere_else() {
         checked += 1;
         let doc = w.session.as_ref().unwrap().doc(page).unwrap();
         assert!(ids.windows(2).all(|p| p[1] == p[0] + 1), "eine Gruppe liegt am Stück");
-        assert!(ids.iter().any(|i| doc.objects[*i].kind() == "Symb" && doc.objects[*i].int("sym") == Some(r.sym)));
+        assert!(ids.iter().any(|i| doc.objects[*i].raw_kind() == "Symb" && doc.objects[*i].raw_int("sym") == Some(r.sym)));
         // auf einem anderen Blatt gibt es dieses Symbol nicht
         let other = w.session.as_ref().unwrap().page_list().iter().map(|p| p.0).find(|n| *n != page).unwrap();
         assert!(w.locate_symbol(other, r.sym).is_empty());

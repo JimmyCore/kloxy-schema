@@ -489,7 +489,7 @@ fn assign_native(w: &mut Workspace, d: &super::plcnative::Derived, args: &[(Stri
     let found = w.session.as_mut().and_then(|s| {
         let (pg, objs) = s.sym_objects(row)?;
         let doc = s.doc(pg)?;
-        let i = objs.into_iter().find(|i| doc.objects[*i].kind() == field && doc.objects[*i].int("sym") == Some(row))?;
+        let i = objs.into_iter().find(|i| doc.objects[*i].raw_kind() == field && doc.objects[*i].raw_int("sym") == Some(row))?;
         Some((pg, i))
     });
     let Some((pg, i)) = found else { return out(w, false, "Die Kanalzeile hat dieses Feld nicht.", vec![]) };

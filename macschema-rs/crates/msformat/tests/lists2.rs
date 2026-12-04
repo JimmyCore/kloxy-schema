@@ -82,7 +82,7 @@ fn table_sheets_and_translation() {
     let pages = s.write_table_pages(100, &[], &spec, &form).unwrap();
     println!("{pages:?}");
     assert!(pages.len() >= 3, "200 rows need several sheets: {pages:?}");
-    let count_texts = |s: &Session, n: i64| s.doc(n).unwrap().objects.iter().filter(|o| o.kind() == "Text").count();
+    let count_texts = |s: &Session, n: i64| s.doc(n).unwrap().objects.iter().filter(|o| o.raw_kind() == "Text").count();
     assert!(count_texts(&s, pages[0]) > 60);
     // regenerate with fewer rows: pages reused, surplus removed, no duplicate texts
     let mut spec2 = spec.clone();
@@ -103,7 +103,7 @@ fn table_sheets_and_translation() {
     println!("{n} translated, {} unknown", unknown.len());
     assert!(n > 80, "form labels on every sheet: {n}");
     s2.ensure_loaded(12).unwrap();
-    let texts: Vec<String> = s2.doc(12).unwrap().objects.iter().filter(|o| o.kind() == "Text_lck").filter_map(|o| o.text()).collect();
+    let texts: Vec<String> = s2.doc(12).unwrap().objects.iter().filter(|o| o.raw_kind() == "Text_lck").filter_map(|o| o.text()).collect();
     assert!(texts.iter().any(|t| t == "Date") && texts.iter().any(|t| t == "Page"), "{texts:?}");
     // and back
     let (m, _) = s2.translate_texts(&tr.reversed()).unwrap();

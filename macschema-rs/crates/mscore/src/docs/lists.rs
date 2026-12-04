@@ -286,17 +286,17 @@ impl Workspace {
         for (num, title) in s.page_list() {
             let Some(doc) = s.doc(num) else { continue };
             let mut lists: Vec<ListObj> = Vec::new();
-            for (i, o) in doc.objects.iter().enumerate().filter(|(_, o)| o.kind() == "List") {
+            for (i, o) in doc.objects.iter().enumerate().filter(|(_, o)| o.raw_kind() == "List") {
                 let rows: Vec<i64> = o.rec.lines.iter().filter(|l| l.key() == b"row").map(|l| l.value_str().trim().parse().unwrap_or(0)).collect();
                 lists.push(ListObj {
                     obj: i,
-                    kind: o.get("kind").unwrap_or_default().trim().to_string(),
-                    first: o.int("first").unwrap_or(1).max(1) as usize,
+                    kind: o.raw_get("kind").unwrap_or_default().trim().to_string(),
+                    first: o.raw_int("first").unwrap_or(1).max(1) as usize,
                     rows: rows.len(),
                     filled: rows.iter().filter(|r| **r != 0).count(),
                 });
             }
-            let has_work = doc.objects.iter().any(|o| o.kind() == "Work");
+            let has_work = doc.objects.iter().any(|o| o.raw_kind() == "Work");
             if lists.is_empty() && !has_work {
                 continue;
             }
@@ -572,7 +572,7 @@ impl Workspace {
                 s.ensure_loaded(num).map_err(|e| e.to_string())?;
                 let doc = s.doc_mut(num).ok_or("Blatt nicht geladen")?;
                 let mut next = taken + 1;
-                for o in doc.objects.iter_mut().filter(|o| o.kind() == "List" && family_of(&o.get("kind").unwrap_or_default()) == family) {
+                for o in doc.objects.iter_mut().filter(|o| o.raw_kind() == "List" && family_of(&o.raw_get("kind").unwrap_or_default()) == family) {
                     let rows = o.rec.lines.iter().filter(|l| l.key() == b"row").count();
                     o.rec.set("first", &next.to_string());
                     next += rows;
@@ -630,7 +630,7 @@ fn template_page(project: &Path, family: &str) -> Option<(i64, String)> {
     let p = Project::open(project).ok()?;
     for info in &p.pages {
         let Ok(doc) = p.load_page(info.num) else { continue };
-        if doc.objects.iter().any(|o| o.kind() == "List" && family_of(&o.get("kind").unwrap_or_default()) == family) {
+        if doc.objects.iter().any(|o| o.raw_kind() == "List" && family_of(&o.raw_get("kind").unwrap_or_default()) == family) {
             return Some((info.num, info.txt.trim().to_string()));
         }
     }

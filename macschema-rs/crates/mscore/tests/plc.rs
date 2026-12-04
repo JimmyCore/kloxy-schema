@@ -141,13 +141,13 @@ fn card_sheet_draws_real_connection_points_and_texts() {
     }
     assert!(texts.iter().any(|t| t.starts_with("Pt1000") && t.contains("Brücke T")), "{texts:?}");
     // the box of E3 has its connection points named like the terminals of the card
-    let pins: Vec<String> = doc.objects.iter().filter(|o| o.kind() == "sAns").filter_map(|o| o.text()).map(|t| t.to_string()).collect();
+    let pins: Vec<String> = doc.objects.iter().filter(|o| o.raw_kind() == "sAns").filter_map(|o| o.text()).map(|t| t.to_string()).collect();
     assert!(pins.windows(2).any(|p| p[0] == "3" && p[1] == "8"), "{pins:?}");
     // all symbols carry the card designation
-    let kens = doc.objects.iter().filter(|o| o.kind() == "sKen").filter_map(|o| o.text()).filter(|t| t.contains("A1.2")).count();
+    let kens = doc.objects.iter().filter(|o| o.raw_kind() == "sKen").filter_map(|o| o.text()).filter(|t| t.contains("A1.2")).count();
     assert_eq!(kens, 9);
     // the overview lists where every channel is drawn (native contact slots)
-    let xrefs = doc.objects.iter().filter(|o| o.kind() == "sQue").filter_map(|o| o.text()).filter(|t| t.starts_with("/990.")).count();
+    let xrefs = doc.objects.iter().filter(|o| o.raw_kind() == "sQue").filter_map(|o| o.text()).filter(|t| t.starts_with("/990.")).count();
     assert_eq!(xrefs, 8, "{texts:?}");
 
     // a change of the data shows on the sheet at once
@@ -165,7 +165,7 @@ fn card_sheet_draws_real_connection_points_and_texts() {
     assert!(r.ok, "{}", r.message);
     assert!(r.message.contains("2 SPS-Symbolen") && r.message.contains("1 Symbol war schon"), "{}", r.message);
     let doc = w.session.as_ref().unwrap().doc(991).unwrap();
-    let rows: Vec<String> = doc.objects.iter().filter(|o| o.kind() == "sQue").filter_map(|o| o.text()).collect();
+    let rows: Vec<String> = doc.objects.iter().filter(|o| o.raw_kind() == "sQue").filter_map(|o| o.text()).collect();
     assert!(rows.iter().any(|t| t.starts_with("-A1.2 PCD3.W340") && t.ends_with("/990.1")), "{rows:?}");
     assert!(rows.iter().any(|t| t.starts_with("-A1.3 PCD3.A400") && t.contains("/991.")), "{rows:?}");
 
@@ -184,7 +184,7 @@ fn card_sheet_draws_real_connection_points_and_texts() {
     assert!(has(&w, 990, "Adr 49"));
     // the A400 overview now lists the place of A1
     let doc = w.session.as_ref().unwrap().doc(991).unwrap();
-    assert!(doc.objects.iter().filter(|o| o.kind() == "sQue").filter_map(|o| o.text()).any(|t| t.starts_with("/990.")));
+    assert!(doc.objects.iter().filter(|o| o.raw_kind() == "sQue").filter_map(|o| o.text()).any(|t| t.starts_with("/990.")));
     // one undo step takes the link back
     assert!(exec_arg(&mut w, "edit.undo", None).ok);
     assert!(!has(&w, 990, "Adr 49"), "undo leaves the box unlinked");
@@ -401,7 +401,7 @@ fn drafter_flow_from_the_schema() {
         items
             .iter()
             .find_map(|it| match (&it.prim, it.obj) {
-                (msformat::draw::Prim::Path { pts, .. }, Some(o)) if doc.objects[o].int("sym") == Some(sym) => Some(pts[0]),
+                (msformat::draw::Prim::Path { pts, .. }, Some(o)) if doc.objects[o].raw_int("sym") == Some(sym) => Some(pts[0]),
                 _ => None,
             })
             .unwrap()
@@ -455,7 +455,7 @@ fn drafter_flow_from_the_schema() {
     // die Kontaktplätze der Übersicht (ohne Symbolnummer im Blatt): der Platz E7 zeigt danach die Lage der Box
     let sque = |w: &Workspace| {
         let doc = w.session.as_ref().unwrap().doc(PG).unwrap();
-        doc.objects.iter().filter(|o| o.kind() == "sQue").filter_map(|o| o.text()).filter(|t| t.starts_with("/12.")).count()
+        doc.objects.iter().filter(|o| o.raw_kind() == "sQue").filter_map(|o| o.text()).filter(|t| t.starts_with("/12.")).count()
     };
     let base = sque(&w);
     let r = exec_arg(&mut w, "plc.link", Some(&e7));
@@ -866,12 +866,12 @@ fn native_fixture(w: &mut Workspace) -> (i64, i64, i64, i64) {
         let enc = doc.enc;
         // Kanalzeilen stehen im echten Schema in gesperrten Gruppen
         let mut b = Obj::new(if kind.starts_with("lMod") { "SBeg_lck" } else { "SBeg" }, Style::initial());
-        b.set_nums("bound", &[at[0], at[1], 136.0, 100.0]);
+        b.raw_set_nums("bound", &[at[0], at[1], 136.0, 100.0]);
         doc.objects.push(b);
         let mut y = Obj::new("Symb", Style::initial());
-        y.set_nums("pt", &at);
+        y.raw_set_nums("pt", &at);
         y.rec.set("kind", kind);
-        y.set_nums("rect", &[at[0], at[1], 136.0, 100.0]);
+        y.raw_set_nums("rect", &[at[0], at[1], 136.0, 100.0]);
         y.rec.set("sym", &id.to_string());
         y.rec.set("ref", &partner.to_string());
         doc.objects.push(y);
@@ -881,7 +881,7 @@ fn native_fixture(w: &mut Workspace) -> (i64, i64, i64, i64) {
         {
             let mut o = Obj::new(k, Style::initial());
             o.rec.set("sym", &id.to_string());
-            o.set_nums("rect", &[at[0], at[1] + 20.0 * n as f64, 136.0, 9.0]);
+            o.raw_set_nums("rect", &[at[0], at[1] + 20.0 * n as f64, 136.0, 9.0]);
             o.set_text(&t, enc);
             doc.objects.push(o);
         }
@@ -895,7 +895,7 @@ fn native_fixture(w: &mut Workspace) -> (i64, i64, i64, i64) {
 /// Text eines Feldes (`sTx1` …) des Symbols `sym` auf Blatt `pg`.
 fn field_text(w: &Workspace, pg: i64, sym: i64, kind: &str) -> String {
     let d = w.session.as_ref().unwrap().doc(pg).unwrap();
-    d.objects.iter().find(|o| o.kind() == kind && o.int("sym") == Some(sym)).and_then(|o| o.text()).unwrap_or_default()
+    d.objects.iter().find(|o| o.raw_kind() == kind && o.raw_int("sym") == Some(sym)).and_then(|o| o.text()).unwrap_or_default()
 }
 
 fn sym_field(w: &Workspace, sym: i64, key: &str) -> String {
@@ -925,7 +925,7 @@ fn native_texts_stay_equal_on_box_and_row() {
     let (mut w, _) = open_copy("native-texts");
     let (row, bx, cp, bp) = native_fixture(&mut w);
     // an der Box getippt: die Kanalzeile zieht mit, beide Sym-Sätze auch
-    let i = w.session.as_ref().unwrap().doc(bp).unwrap().objects.iter().position(|o| o.kind() == "sTx1" && o.int("sym") == Some(bx)).unwrap();
+    let i = w.session.as_ref().unwrap().doc(bp).unwrap().objects.iter().position(|o| o.raw_kind() == "sTx1" && o.raw_int("sym") == Some(bx)).unwrap();
     w.checkpoint();
     w.session.as_mut().unwrap().set_object_text(bp, i, "L01.VE21.SM02");
     assert_eq!(field_text(&w, cp, row, "sTx1"), "L01.VE21.SM02");
@@ -950,7 +950,7 @@ fn native_stale_page_texts_are_reported_and_refresh_shows_the_sym_text() {
     let set_page = |w: &mut Workspace, pg: i64, sym: i64, kind: &str, t: &str| {
         let doc = w.session.as_mut().unwrap().doc_mut(pg).unwrap();
         let enc = doc.enc;
-        doc.objects.iter_mut().find(|o| o.kind() == kind && o.int("sym") == Some(sym)).unwrap().set_text(t, enc);
+        doc.objects.iter_mut().find(|o| o.raw_kind() == kind && o.raw_int("sym") == Some(sym)).unwrap().set_text(t, enc);
     };
     // Box zeigt eine alte Adresse, das Kartenblatt einen alten Datenpunkt (am Mechanismus vorbei gesetzt)
     set_page(&mut w, bp, bx, "sBez", "AS2.Slot08.DI00");
@@ -1025,7 +1025,7 @@ fn native_card_sheet_and_box_link() {
     let bx = put_lib(&mut w, msproject::plcsymbols::BOX_DOWN, 400.0, 300.0);
     let sel = |w: &mut Workspace, sym: i64| {
         let d = w.session.as_ref().unwrap().doc(12).unwrap();
-        let i = d.objects.iter().position(|o| o.kind() == "Symb" && o.int("sym") == Some(sym)).unwrap();
+        let i = d.objects.iter().position(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(sym)).unwrap();
         let (a, b) = d.group_of(i).unwrap();
         w.sel_page = 12;
         w.selection = (a..=b).collect();
@@ -1110,7 +1110,7 @@ fn native_commands_write_into_the_drawing() {
     // Box verknüpfen, dann umstecken: Adresse an Zeile und Box
     let bx = put_lib(&mut w, msproject::plcsymbols::BOX_DOWN, 400.0, 300.0);
     let d = w.session.as_ref().unwrap().doc(12).unwrap();
-    let i = d.objects.iter().position(|o| o.kind() == "Symb" && o.int("sym") == Some(bx)).unwrap();
+    let i = d.objects.iter().position(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(bx)).unwrap();
     let (a, b) = d.group_of(i).unwrap();
     w.sel_page = 12;
     w.selection = (a..=b).collect();
@@ -1150,10 +1150,10 @@ fn native_box_text_fills_an_empty_channel() {
     assert!(exec_arg(&mut w, "plc.sheet", Some(&format!("typ=PCD2.E110;steckplatz=0;blatt=990;formular={}", form.display()))).ok);
     let row = w.session.as_ref().unwrap().native_plc().cards[0].channels[0].row;
     let bx = put_lib(&mut w, msproject::plcsymbols::BOX_UP_TWO, 400.0, 500.0);
-    let i = w.session.as_ref().unwrap().doc(12).unwrap().objects.iter().position(|o| o.kind() == "sTx3" && o.int("sym") == Some(bx)).expect("Feld Beschreibung");
+    let i = w.session.as_ref().unwrap().doc(12).unwrap().objects.iter().position(|o| o.raw_kind() == "sTx3" && o.raw_int("sym") == Some(bx)).expect("Feld Beschreibung");
     w.session.as_mut().unwrap().set_object_text(12, i, "Betrieb");
     let d = w.session.as_ref().unwrap().doc(12).unwrap();
-    let k = d.objects.iter().position(|o| o.kind() == "Symb" && o.int("sym") == Some(bx)).unwrap();
+    let k = d.objects.iter().position(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(bx)).unwrap();
     let (a, b) = d.group_of(k).unwrap();
     w.sel_page = 12;
     w.selection = (a..=b).collect();
@@ -1192,7 +1192,7 @@ fn native_cpu_alone_is_a_station() {
 
 fn sym_pt(w: &Workspace, pg: i64, sym: i64) -> [f64; 2] {
     let d = w.session.as_ref().unwrap().doc(pg).unwrap();
-    let v = d.objects.iter().find(|o| o.kind() == "Symb" && o.int("sym") == Some(sym)).and_then(|o| o.nums("pt")).unwrap();
+    let v = d.objects.iter().find(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(sym)).and_then(|o| o.raw_nums("pt")).unwrap();
     [v[0], v[1]]
 }
 
@@ -1232,12 +1232,12 @@ fn native_slot_refs_supply_and_rows_move_with_the_card() {
     assert_eq!(field_text(&w, 12, refs[0].0, "sTyp"), "PCD2.E110");
     // Speisung: Schienen L+ und M mit Unterbrechungsstellen, „−“ (Klemme 9) hinunter, „L“ (8) dazu
     let d = w.session.as_ref().unwrap().doc(990).unwrap();
-    let names: Vec<String> = d.objects.iter().filter(|o| o.kind() == "sAns").filter_map(|o| o.text()).map(|t| t.trim().to_string()).collect();
+    let names: Vec<String> = d.objects.iter().filter(|o| o.raw_kind() == "sAns").filter_map(|o| o.text()).map(|t| t.trim().to_string()).collect();
     assert_eq!(names.iter().filter(|n| *n == "L+").count(), 2, "{names:?}");
     assert_eq!(names.iter().filter(|n| *n == "M").count(), 2, "{names:?}");
-    let pin9 = d.objects.iter().find(|o| o.kind() == "sAns" && o.int("sym") == Some(card) && o.text().is_some_and(|t| t.trim() == "9")).and_then(|o| o.nums("pt")).unwrap();
+    let pin9 = d.objects.iter().find(|o| o.raw_kind() == "sAns" && o.raw_int("sym") == Some(card) && o.text().is_some_and(|t| t.trim() == "9")).and_then(|o| o.raw_nums("pt")).unwrap();
     assert!(
-        d.objects.iter().any(|o| o.kind() == "Line" && o.nums("line").is_some_and(|l| (l[0] - pin9[0]).abs() < 0.01 && (l[1] - pin9[1]).abs() < 0.01 && (l[2] - pin9[0]).abs() < 0.01)),
+        d.objects.iter().any(|o| o.raw_kind() == "Line" && o.raw_nums("line").is_some_and(|l| (l[0] - pin9[0]).abs() < 0.01 && (l[1] - pin9[1]).abs() < 0.01 && (l[2] - pin9[0]).abs() < 0.01)),
         "Leitung von Klemme 9 senkrecht hinunter"
     );
     // umstecken: der Verweis wandert in Steckplatz 3
@@ -1254,12 +1254,12 @@ fn native_slot_refs_supply_and_rows_move_with_the_card() {
         w.input(mscore::InputEv { kind: k.into(), page: 990, x: cp[0], y: cp[1] - 30.0, tol: 3.0, shift: false, alt: false, ctrl: false });
     }
     let d = w.session.as_ref().unwrap().doc(990).unwrap();
-    let row_i = d.objects.iter().position(|o| o.kind() == "Symb" && o.int("sym") == Some(row)).unwrap();
+    let row_i = d.objects.iter().position(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(row)).unwrap();
     assert!(
         w.selection.contains(&row_i),
         "Zeile in der Auswahl: {:?} {:?}",
         w.sel_page,
-        w.selection.iter().map(|i| (d.objects[*i].kind(), d.objects[*i].get("kind"), d.objects[*i].int("sym"))).collect::<Vec<_>>()
+        w.selection.iter().map(|i| (d.objects[*i].raw_kind(), d.objects[*i].raw_get("kind"), d.objects[*i].raw_int("sym"))).collect::<Vec<_>>()
     );
     assert!(exec_arg(&mut w, "edit.nudge", Some("dx=2;dy=0")).ok);
     let (cp2, rp2) = (sym_pt(&w, 990, card), sym_pt(&w, 990, row));
@@ -1274,7 +1274,7 @@ fn native_slot_refs_supply_and_rows_move_with_the_card() {
         "{} {refs:?} Karte noch da: {:?} Verweis auf Blatt: {:?}",
         r.message,
         w.session.as_ref().unwrap().project().unwrap().sym(card).is_some(),
-        w.session.as_ref().unwrap().doc(12).unwrap().objects.iter().filter(|o| o.kind() == "Symb" && o.int("sym") == Some(refs[0].0)).count()
+        w.session.as_ref().unwrap().doc(12).unwrap().objects.iter().filter(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(refs[0].0)).count()
     );
 }
 

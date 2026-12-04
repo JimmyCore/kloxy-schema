@@ -50,8 +50,8 @@ fn mid_translation(l: [f64; 4], start: P, to: P) -> P {
 impl Workspace {
     pub(crate) fn line_geom(&self, page: i64, i: usize) -> Option<[f64; 4]> {
         let o = self.session.as_ref()?.doc(page)?.objects.get(i)?;
-        let v = o.nums("line")?;
-        (o.kind() == "Line" && v.len() >= 4).then(|| [v[0], v[1], v[2], v[3]])
+        let v = o.raw_nums("line")?;
+        (o.raw_kind() == "Line" && v.len() >= 4).then(|| [v[0], v[1], v[2], v[3]])
     }
 
     /// Gewählte Leitungsstücke, wenn die Auswahl nur aus Leitungen (und Punkten) besteht.
@@ -63,9 +63,9 @@ impl Workspace {
         let mut out = Vec::new();
         for &i in &self.selection {
             let Some(o) = doc.objects.get(i) else { return vec![] };
-            match o.kind().as_str() {
+            match o.raw_kind().as_str() {
                 "Line" => {
-                    if let Some(v) = o.nums("line").filter(|v| v.len() >= 4) {
+                    if let Some(v) = o.raw_nums("line").filter(|v| v.len() >= 4) {
                         out.push((i, [v[0], v[1], v[2], v[3]]));
                     }
                 }
@@ -131,7 +131,7 @@ impl Workspace {
         let items = self.page_items(page);
         let doc = self.session.as_ref()?.doc(page)?;
         let locked = self.locked_set(page);
-        let ok = |o: usize| doc.objects.get(o).map(|x| x.kind() == "Line" && !x.is_locked() && !locked.contains(&o)).unwrap_or(false);
+        let ok = |o: usize| doc.objects.get(o).map(|x| x.raw_kind() == "Line" && !x.is_locked() && !locked.contains(&o)).unwrap_or(false);
         hit(&items, p, tol * 1.5, ok)
     }
 
@@ -237,9 +237,9 @@ impl Workspace {
                                 doc.objects
                                     .iter()
                                     .enumerate()
-                                    .filter(|(_, o)| match o.kind().as_str() {
-                                        "Line" => o.nums("line").filter(|v| v.len() >= 4).is_some_and(|v| at([v[0], v[1]]) || at([v[2], v[3]])),
-                                        "Point" => o.nums("pt").filter(|v| v.len() >= 2).is_some_and(|v| at([v[0], v[1]])),
+                                    .filter(|(_, o)| match o.raw_kind().as_str() {
+                                        "Line" => o.raw_nums("line").filter(|v| v.len() >= 4).is_some_and(|v| at([v[0], v[1]]) || at([v[2], v[3]])),
+                                        "Point" => o.raw_nums("pt").filter(|v| v.len() >= 2).is_some_and(|v| at([v[0], v[1]])),
                                         _ => false,
                                     })
                                     .map(|(i, _)| i as u32)

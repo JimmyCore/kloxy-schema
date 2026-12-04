@@ -82,9 +82,9 @@ impl Session {
     /// mirror slot, place text "/12.3", interruption point)?
     pub fn is_link_object(&self, num: i64, idx: usize) -> bool {
         let Some(o) = self.doc(num).and_then(|d| d.objects.get(idx)) else { return false };
-        match o.kind().as_str() {
+        match o.raw_kind().as_str() {
             "sQue" | "sLge" => true,
-            "Symb" => o.get("kind").map(|k| is_reference_kind(&k)).unwrap_or(false),
+            "Symb" => o.raw_get("kind").map(|k| is_reference_kind(&k)).unwrap_or(false),
             _ => false,
         }
     }
@@ -102,11 +102,11 @@ impl Session {
     pub fn place_text_of(&self, num: i64, idx: usize) -> Option<String> {
         let doc = self.doc(num)?;
         let o = doc.objects.get(idx)?;
-        if matches!(o.kind().as_str(), "sLge" | "sQue") {
+        if matches!(o.raw_kind().as_str(), "sLge" | "sQue") {
             return o.text().filter(|t| t.trim().starts_with('/'));
         }
         let (s, e) = doc.groups().into_iter().find(|(s, e)| *s <= idx && idx <= *e)?;
-        doc.objects[s..=e].iter().filter(|x| x.kind() == "sLge").find_map(|x| x.text().filter(|t| t.trim().starts_with('/')))
+        doc.objects[s..=e].iter().filter(|x| x.raw_kind() == "sLge").find_map(|x| x.text().filter(|t| t.trim().starts_with('/')))
     }
 
     /// Web address of object `idx` (a text with a link like "https://…").
@@ -138,7 +138,7 @@ impl Session {
             return Vec::new();
         }
         let idxs: Vec<usize> = match self.doc(num) {
-            Some(d) => (0..d.objects.len()).filter(|i| matches!(d.objects[*i].kind().as_str(), "sQue" | "sLge")).collect(),
+            Some(d) => (0..d.objects.len()).filter(|i| matches!(d.objects[*i].raw_kind().as_str(), "sQue" | "sLge")).collect(),
             None => return Vec::new(),
         };
         let mut out = Vec::new();
@@ -174,11 +174,11 @@ impl Session {
     /// `Sym` index of the device group that contains object `idx`.
     pub fn sym_of_object(&self, num: i64, idx: usize) -> Option<i64> {
         let doc = self.doc(num)?;
-        if let Some(s) = doc.objects.get(idx)?.int("sym").filter(|s| *s > 0) {
+        if let Some(s) = doc.objects.get(idx)?.raw_int("sym").filter(|s| *s > 0) {
             return Some(s);
         }
         let (s, e) = doc.groups().into_iter().find(|(s, e)| *s <= idx && idx <= *e)?;
-        doc.objects[s..=e].iter().find(|o| o.kind() == "Symb").and_then(|o| o.int("sym")).filter(|s| *s > 0)
+        doc.objects[s..=e].iter().find(|o| o.raw_kind() == "Symb").and_then(|o| o.raw_int("sym")).filter(|s| *s > 0)
     }
 
     pub(crate) fn target_of(&self, sym: i64) -> Option<LinkTarget> {
@@ -228,13 +228,13 @@ impl Session {
         let Some(r) = p.sym(sym) else { return vec![] };
         let slots = que_slots(r);
         let obj = &doc.objects[idx];
-        if obj.kind() == "sQue" && !slots.is_empty() {
-            let kind = obj.get("kind").unwrap_or_default();
+        if obj.raw_kind() == "sQue" && !slots.is_empty() {
+            let kind = obj.raw_get("kind").unwrap_or_default();
             let kind = kind.trim();
             let hit = slots.iter().find(|(k, _)| k == kind).map(|(_, c)| *c).or_else(|| {
                 // positional: n-th sQue of the group = n-th slot
                 let (s, _) = doc.groups().into_iter().find(|(s, e)| *s <= idx && idx <= *e)?;
-                let n = (s..idx).filter(|i| doc.objects[*i].kind() == "sQue").count();
+                let n = (s..idx).filter(|i| doc.objects[*i].raw_kind() == "sQue").count();
                 slots.get(n).map(|(_, c)| *c)
             });
             return hit.flatten().and_then(|c| self.target_of(c)).into_iter().collect();
@@ -264,7 +264,7 @@ impl Session {
         let t = self.target_of(sym)?;
         self.ensure_loaded(t.page).ok()?;
         let doc = self.doc(t.page)?;
-        let i = doc.objects.iter().position(|o| o.kind() == "Symb" && o.int("sym") == Some(sym))?;
+        let i = doc.objects.iter().position(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(sym))?;
         Some((t.page, self.expand_groups(t.page, &[i])))
     }
 }

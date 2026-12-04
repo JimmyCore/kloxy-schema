@@ -575,7 +575,9 @@ impl Workspace {
                     let s = self.session.as_ref();
                     map.iter()
                         .map(|(_, p)| {
-                            s.and_then(|s| s.doc(*p)).map(|d| d.objects.iter().filter(|o| o.kind() == "Symb" && o.get("kind").is_some_and(|k| k.trim().starts_with("LAbb_"))).count()).unwrap_or(0)
+                            s.and_then(|s| s.doc(*p))
+                                .map(|d| d.objects.iter().filter(|o| o.raw_kind() == "Symb" && o.raw_get("kind").is_some_and(|k| k.trim().starts_with("LAbb_"))).count())
+                                .unwrap_or(0)
                         })
                         .sum()
                 };
@@ -731,7 +733,7 @@ impl Workspace {
         let doc = s.doc(page)?;
         (0..doc.objects.len()).find(|&i| {
             let o = &doc.objects[i];
-            o.kind() == "Symb" && o.int("sym").filter(|x| *x > 0).is_some_and(|sym| s.tag_of_sym(sym, page).trim().trim_start_matches(['-', '=', '+']).to_lowercase() == want)
+            o.raw_kind() == "Symb" && o.raw_int("sym").filter(|x| *x > 0).is_some_and(|sym| s.tag_of_sym(sym, page).trim().trim_start_matches(['-', '=', '+']).to_lowercase() == want)
         })
     }
 

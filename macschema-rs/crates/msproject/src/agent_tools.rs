@@ -332,9 +332,9 @@ pub fn run_tool(ctx: &mut ToolCtx, name: &str, input: &Value) -> ToolResult {
             let mut bb: Option<[f64; 4]> = None;
             for i in range.clone() {
                 let o = &doc.objects[i];
-                match o.kind().as_str() {
+                match o.raw_kind().as_str() {
                     "sAns" => {
-                        if let Some(p) = o.nums("pt").filter(|v| v.len() >= 2) {
+                        if let Some(p) = o.raw_nums("pt").filter(|v| v.len() >= 2) {
                             pins.push(json!({"text": o.text().unwrap_or_default(), "x": r1(p[0]), "y": r1(p[1])}));
                         }
                     }
@@ -342,7 +342,7 @@ pub fn run_tool(ctx: &mut ToolCtx, name: &str, input: &Value) -> ToolResult {
                     "SBeg" | "SEnd" => {}
                     _ => {}
                 }
-                if !matches!(o.kind().as_str(), "SBeg" | "SEnd") {
+                if !matches!(o.raw_kind().as_str(), "SBeg" | "SEnd") {
                     if let Some(b) = o.bbox() {
                         bb = Some(match bb {
                             None => b,
@@ -420,7 +420,7 @@ pub fn run_tool(ctx: &mut ToolCtx, name: &str, input: &Value) -> ToolResult {
             let tag = if tag.starts_with(['-', '=', '+']) { tag } else { s.tag_text(&tag) };
             let doc = s.doc(page).ok_or("Blatt nicht gefunden")?;
             let (a, b) = doc.group_of(handle).ok_or("Handle ist kein Gerät")?;
-            let idx = (a..=b).find(|i| doc.objects[*i].kind() == "sKen").ok_or("Gerät hat kein Kennzeichenfeld")?;
+            let idx = (a..=b).find(|i| doc.objects[*i].raw_kind() == "sKen").ok_or("Gerät hat kein Kennzeichenfeld")?;
             s.set_object_text(page, idx, &tag);
             ctx.changed = true;
             Ok((json!({"ok": true}), format!("Kennzeichen {tag}")))
@@ -550,8 +550,10 @@ pub fn run_tool(ctx: &mut ToolCtx, name: &str, input: &Value) -> ToolResult {
             let have: Vec<i64> = list.iter().map(|p| p.0).collect();
             let map = msformat::session::pages::copy_targets(&have, &src, input.get("start").and_then(|v| v.as_i64()))?;
             let n = s.copy_pages(&map, &swaps).map_err(|e| e.to_string())?;
-            let boxes: usize =
-                map.iter().map(|(_, p)| s.doc(*p).map(|d| d.objects.iter().filter(|o| o.kind() == "Symb" && o.get("kind").is_some_and(|k| k.trim().starts_with("LAbb_"))).count()).unwrap_or(0)).sum();
+            let boxes: usize = map
+                .iter()
+                .map(|(_, p)| s.doc(*p).map(|d| d.objects.iter().filter(|o| o.raw_kind() == "Symb" && o.raw_get("kind").is_some_and(|k| k.trim().starts_with("LAbb_"))).count()).unwrap_or(0))
+                .sum();
             let first = map[0].1;
             if let Some(p) = ctx.proposal.as_mut() {
                 p.copied.extend(map.iter().copied());
@@ -811,14 +813,14 @@ pub fn run_tool(ctx: &mut ToolCtx, name: &str, input: &Value) -> ToolResult {
             let has_text = |i: usize| doc.objects.get(i).is_some_and(|o| !o.is_locked() && o.text().is_some_and(|t| !t.trim().is_empty()));
             let mut targets: Vec<(usize, i32)> = Vec::new();
             for h in handles {
-                let own = doc.objects[h].kind();
+                let own = doc.objects[h].raw_kind();
                 let is_part = own.starts_with('s') && own != "sAns" || msformat::style::base_kind(&own) == "Text";
                 let range = match doc.group_of(h) {
                     Some((a, b)) if !(is_part && has_text(h)) || kind.is_some() => a..=b,
                     _ => h..=h,
                 };
                 for i in range {
-                    if has_text(i) && kind.as_ref().is_none_or(|k| doc.objects[i].kind().eq_ignore_ascii_case(k)) && !targets.iter().any(|t| t.0 == i) {
+                    if has_text(i) && kind.as_ref().is_none_or(|k| doc.objects[i].raw_kind().eq_ignore_ascii_case(k)) && !targets.iter().any(|t| t.0 == i) {
                         targets.push((i, doc.objects[i].style.tface()));
                     }
                 }
@@ -853,9 +855,9 @@ fn free_texts_at(doc: &msformat::doc::Doc) -> Vec<(usize, [f64; 2], f64, i32, St
     doc.objects
         .iter()
         .enumerate()
-        .filter(|(_, o)| !o.is_locked() && msformat::style::base_kind(&o.kind()) == "Text" && o.text().is_some_and(|t| !t.trim().is_empty()))
+        .filter(|(_, o)| !o.is_locked() && msformat::style::base_kind(&o.raw_kind()) == "Text" && o.text().is_some_and(|t| !t.trim().is_empty()))
         .filter_map(|(i, o)| {
-            o.nums("rect").filter(|r| r.len() >= 2).map(|r| (i, [r[0], r[1]], o.style.tsize(), o.style.tface(), o.style.get(msformat::style::Attr::Tfont).unwrap_or("").trim().to_string()))
+            o.raw_nums("rect").filter(|r| r.len() >= 2).map(|r| (i, [r[0], r[1]], o.style.tsize(), o.style.tface(), o.style.get(msformat::style::Attr::Tfont).unwrap_or("").trim().to_string()))
         })
         .collect()
 }
@@ -874,7 +876,7 @@ fn style_summary(doc: &msformat::doc::Doc, page: i64) -> Value {
         if o.is_locked() {
             continue;
         }
-        let kind = o.kind();
+        let kind = o.raw_kind();
         if o.text().is_some_and(|t| !t.trim().is_empty()) {
             let key = if crate::standard::TEXT_KINDS.iter().any(|k| k.0 == kind) {
                 kind.to_string()

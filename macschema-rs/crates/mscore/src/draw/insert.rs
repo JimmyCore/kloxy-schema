@@ -115,7 +115,7 @@ impl Workspace {
     /// Netz und Pakete machen auf einem Schaltschrank-Blatt keinen Sinn (sie liefen durch das Bild).
     fn rails_allowed(&self, page: i64) -> Result<(), String> {
         let doc = self.session.as_ref().and_then(|s| s.doc(page)).ok_or("Kein Blatt gewählt.")?;
-        if doc.objects.iter().any(|o| o.kind() == "Work") {
+        if doc.objects.iter().any(|o| o.raw_kind() == "Work") {
             return Err("Auf einem Schaltschrank-Blatt gibt es keine Netzschienen und Pakete – bitte ein Schema-Blatt wählen.".into());
         }
         if self.session.as_ref().map(|s| s.is_principle_sheet(page)).unwrap_or(false) {
@@ -144,7 +144,7 @@ impl Workspace {
                 // das Kennzeichen des Gegenstücks auf dem Nachbarblatt, damit die Stellen sich paaren
                 let tag = s.break_tag_for(page, &r.name, next);
                 if let Some(range) = s.place_symbol(page, sym, [x, r.y], tag.as_deref()) {
-                    let pin = s.doc(page).and_then(|d| range.clone().find(|i| d.objects[*i].kind() == "sAns" || d.objects[*i].kind() == "Text"));
+                    let pin = s.doc(page).and_then(|d| range.clone().find(|i| d.objects[*i].raw_kind() == "sAns" || d.objects[*i].raw_kind() == "Text"));
                     if let Some(i) = pin {
                         s.set_object_text(page, i, &r.name);
                     }
@@ -414,7 +414,7 @@ fn kit_already_there(w: &Workspace, page: i64, plan: &KitPlan) -> bool {
         return false;
     }
     let Some(doc) = w.session.as_ref().and_then(|s| s.doc(page)) else { return false };
-    let lines: Vec<[f64; 4]> = doc.objects.iter().filter(|o| o.kind() == "Line").filter_map(|o| o.nums("line").filter(|v| v.len() >= 4).map(|v| [v[0], v[1], v[2], v[3]])).collect();
+    let lines: Vec<[f64; 4]> = doc.objects.iter().filter(|o| o.raw_kind() == "Line").filter_map(|o| o.raw_nums("line").filter(|v| v.len() >= 4).map(|v| [v[0], v[1], v[2], v[3]])).collect();
     let near = |a: P, b: P| (a[0] - b[0]).abs() < 0.01 && (a[1] - b[1]).abs() < 0.01;
     plan.wires.iter().all(|(a, b)| lines.iter().any(|l| (near(*a, [l[0], l[1]]) && near(*b, [l[2], l[3]])) || (near(*a, [l[2], l[3]]) && near(*b, [l[0], l[1]]))))
 }
@@ -605,10 +605,10 @@ fn selected_device(w: &Workspace) -> Result<(i64, usize, String, String, String)
     if w.selection.iter().any(|i| *i < a || *i > b) {
         return Err("Symbol tauschen: genau ein Gerät auswählen.".into());
     }
-    let symb = doc.objects[a..=b].iter().find(|o| o.kind() == "Symb").ok_or("Das ist kein Gerät.")?;
-    let kind = symb.get("kind").ok_or("Gerät ohne Art.")?;
-    let tag = doc.objects[a..=b].iter().find(|o| o.kind() == "sKen").and_then(|o| o.text()).unwrap_or_default();
-    let name = symb.int("sym").and_then(|id| s.project()?.sym(id)?.get_str("name")).unwrap_or_default();
+    let symb = doc.objects[a..=b].iter().find(|o| o.raw_kind() == "Symb").ok_or("Das ist kein Gerät.")?;
+    let kind = symb.raw_get("kind").ok_or("Gerät ohne Art.")?;
+    let tag = doc.objects[a..=b].iter().find(|o| o.raw_kind() == "sKen").and_then(|o| o.text()).unwrap_or_default();
+    let name = symb.raw_int("sym").and_then(|id| s.project()?.sym(id)?.get_str("name")).unwrap_or_default();
     Ok((page, a, kind, name, tag))
 }
 

@@ -332,9 +332,9 @@ impl Workspace {
             let mut found = None;
             for i in sel {
                 let Some((a, b)) = doc.group_of(i) else { continue };
-                let Some(si) = (a..=b).find(|j| doc.objects[*j].kind() == "Symb") else { continue };
-                let Some(sym) = doc.objects[si].int("sym").filter(|x| *x > 0) else { continue };
-                let id = doc.objects[si].int("ext").and_then(|e| doc.ext(e)).and_then(|x| x.get_str("symbol")).map(|x| x.trim().to_string());
+                let Some(si) = (a..=b).find(|j| doc.objects[*j].raw_kind() == "Symb") else { continue };
+                let Some(sym) = doc.objects[si].raw_int("sym").filter(|x| *x > 0) else { continue };
+                let id = doc.objects[si].raw_int("ext").and_then(|e| doc.ext(e)).and_then(|x| x.get_str("symbol")).map(|x| x.trim().to_string());
                 found = Some((sym, si, id));
                 break;
             }

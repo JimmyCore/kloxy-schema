@@ -7,7 +7,7 @@ use crate::style::{self, Attr};
 use kxmodel::{Class, DevText, Device, Field, FreeText, Junction, KindCode, Pin, Shape, ShapeKind, Sheet, Wire};
 
 fn pt(o: &Obj) -> Option<[f64; 2]> {
-    o.nums("pt").filter(|v| v.len() >= 2).map(|v| [v[0], v[1]])
+    o.raw_nums("pt").filter(|v| v.len() >= 2).map(|v| [v[0], v[1]])
 }
 
 fn font(o: &Obj) -> String {
@@ -16,16 +16,16 @@ fn font(o: &Obj) -> String {
 
 fn device(doc: &Doc, first: usize, last: usize) -> Option<Device> {
     let objs = &doc.objects[first..=last];
-    let symbol = (first..=last).find(|i| doc.objects[*i].kind() == "Symb")?;
+    let symbol = (first..=last).find(|i| doc.objects[*i].raw_kind() == "Symb")?;
     let sy = &doc.objects[symbol];
-    let code = KindCode::parse(&sy.get("kind").unwrap_or_default());
+    let code = KindCode::parse(&sy.raw_get("kind").unwrap_or_default());
     let at = pt(sy)?;
-    let bound = objs[0].nums("bound").filter(|v| v.len() >= 4).map(|v| [v[0], v[1], v[0] + v[2], v[1] + v[3]]);
+    let bound = objs[0].raw_nums("bound").filter(|v| v.len() >= 4).map(|v| [v[0], v[1], v[0] + v[2], v[1] + v[3]]);
     let mut pins = Vec::new();
     let mut texts = Vec::new();
     for (k, o) in objs.iter().enumerate() {
         let obj = first + k;
-        let kind = o.kind();
+        let kind = o.raw_kind();
         let Some(field) = Field::of(&kind) else { continue };
         let text = o.text().unwrap_or_default();
         if field == Field::Pin {
@@ -35,7 +35,7 @@ fn device(doc: &Doc, first: usize, last: usize) -> Option<Device> {
         }
         texts.push(DevText { obj, field, text, size: o.style.tsize(), bold: o.style.tface() & 1 == 1, font: font(o) });
     }
-    Some(Device { first, last, symbol, class: Class::of(&code), code, at, bound, sym: sy.int("sym"), ext: sy.int("ext"), pins, texts })
+    Some(Device { first, last, symbol, class: Class::of(&code), code, at, bound, sym: sy.raw_int("sym"), ext: sy.raw_int("ext"), pins, texts })
 }
 
 /// Das Modell eines Blatts. Geräte sind die offenen Symbolgruppen; gesperrte Gruppen und Objekte gehören zum Formular.
@@ -61,10 +61,10 @@ pub fn sheet(doc: &Doc) -> Sheet {
         if in_group[i] {
             continue;
         }
-        let kind = o.kind();
+        let kind = o.raw_kind();
         match style::base_kind(&kind) {
             "Line" => {
-                let Some(v) = o.nums("line").filter(|v| v.len() >= 4) else { continue };
+                let Some(v) = o.raw_nums("line").filter(|v| v.len() >= 4) else { continue };
                 if crate::session::nets::is_wire(o) {
                     s.wires.push(Wire { obj: i, a: [v[0], v[1]], b: [v[2], v[3]] });
                 } else {
@@ -77,7 +77,7 @@ pub fn sheet(doc: &Doc) -> Sheet {
                 }
             }
             "Text" => {
-                let (Some(t), Some(r)) = (o.text(), o.nums("rect").filter(|v| v.len() >= 2)) else { continue };
+                let (Some(t), Some(r)) = (o.text(), o.raw_nums("rect").filter(|v| v.len() >= 2)) else { continue };
                 s.texts.push(FreeText { obj: i, text: t, at: [r[0], r[1]], size: o.style.tsize(), bold: o.style.tface() & 1 == 1, font: font(o) });
             }
             k @ ("Rect" | "RRect" | "Oval" | "Poly" | "Arc") => {

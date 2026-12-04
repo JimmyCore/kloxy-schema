@@ -218,14 +218,14 @@ impl Session {
             let mut refs: Vec<usize> = Vec::new();
             let mut texts: Vec<(usize, String)> = Vec::new();
             for (i, o) in doc.objects.iter().enumerate() {
-                let Some(sid) = o.int("sym") else { continue };
+                let Some(sid) = o.raw_int("sym") else { continue };
                 if !affected.contains(&sid) {
                     continue;
                 }
-                if o.kind() == "Symb" && sid == sub {
+                if o.raw_kind() == "Symb" && sid == sub {
                     refs.push(i);
                 }
-                if o.kind() == "sKen" {
+                if o.raw_kind() == "sKen" {
                     if let Some(k) = &ken_rec {
                         texts.push((i, self.display_tag(k, n)));
                     }

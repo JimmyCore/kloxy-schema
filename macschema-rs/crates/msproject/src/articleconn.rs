@@ -53,13 +53,13 @@ impl Applied {
 /// The group (object range) of the device with this symbol number on a page.
 fn device_group(s: &Session, page: i64, sym: i64) -> Option<(usize, usize)> {
     let doc = s.doc(page)?;
-    doc.groups().into_iter().find(|(a, b)| doc.objects[*a..=*b].iter().any(|o| o.kind() == "Symb" && o.int("sym") == Some(sym)))
+    doc.groups().into_iter().find(|(a, b)| doc.objects[*a..=*b].iter().any(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(sym)))
 }
 
 /// Object indices of the pins (`sAns`) of a device, in the order of the symbol.
 pub fn pins_of(s: &Session, page: i64, sym: i64) -> Vec<usize> {
     let (Some(doc), Some((a, b))) = (s.doc(page), device_group(s, page, sym)) else { return vec![] };
-    (a..=b).filter(|i| doc.objects[*i].kind() == "sAns").collect()
+    (a..=b).filter(|i| doc.objects[*i].raw_kind() == "sAns").collect()
 }
 
 /// Sets the article type of a device and writes the terminal labels of the article on its pins.
@@ -67,7 +67,7 @@ pub fn pins_of(s: &Session, page: i64, sym: i64) -> Vec<usize> {
 pub fn apply(s: &mut Session, page: i64, sym: i64, product: &Product) -> Applied {
     let mut out = Applied::default();
     let Some((a, b)) = device_group(s, page, sym) else { return out };
-    let Some(symb) = s.doc(page).and_then(|d| (a..=b).find(|i| d.objects[*i].kind() == "Symb")) else { return out };
+    let Some(symb) = s.doc(page).and_then(|d| (a..=b).find(|i| d.objects[*i].raw_kind() == "Symb")) else { return out };
     out.found = true;
     s.set_device_type(page, symb, product.typ.trim());
     let pins = pins_of(s, page, sym);
@@ -258,7 +258,7 @@ pub fn pin_texts(s: &Session, page: i64, sym: i64) -> Vec<String> {
 /// The article type of a device (`typ` of its symbol), empty if it has none.
 pub fn typ_of(s: &Session, page: i64, sym: i64) -> String {
     let (Some(doc), Some((a, b))) = (s.doc(page), device_group(s, page, sym)) else { return String::new() };
-    doc.objects[a..=b].iter().find(|o| o.kind() == "Symb").and_then(|o| o.get("typ")).map(|t| t.trim().to_string()).unwrap_or_default()
+    doc.objects[a..=b].iter().find(|o| o.raw_kind() == "Symb").and_then(|o| o.raw_get("typ")).map(|t| t.trim().to_string()).unwrap_or_default()
 }
 
 /// The library symbol id of a device (`ETR016`).
@@ -273,9 +273,9 @@ pub fn swap(s: &mut Session, page: i64, sym: i64, new: &Product, new_symbol: Opt
     let mut sym = sym;
     if let Some(f) = new_symbol {
         let (a, b) = device_group(s, page, sym).ok_or("Gerät nicht gefunden.")?;
-        let idx = s.doc(page).and_then(|d| (a..=b).find(|i| d.objects[*i].kind() == "Symb")).ok_or("Gerät ohne Symbol.")?;
+        let idx = s.doc(page).and_then(|d| (a..=b).find(|i| d.objects[*i].raw_kind() == "Symb")).ok_or("Gerät ohne Symbol.")?;
         let r = s.swap_symbol(page, idx, f)?;
-        sym = s.doc(page).and_then(|d| r.clone().find_map(|i| (d.objects[i].kind() == "Symb").then(|| d.objects[i].int("sym")).flatten())).unwrap_or(sym);
+        sym = s.doc(page).and_then(|d| r.clone().find_map(|i| (d.objects[i].raw_kind() == "Symb").then(|| d.objects[i].raw_int("sym")).flatten())).unwrap_or(sym);
     }
     Ok(apply(s, page, sym, new))
 }

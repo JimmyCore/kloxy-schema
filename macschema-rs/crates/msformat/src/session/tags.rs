@@ -43,9 +43,9 @@ impl Session {
         let typ = typ.trim().to_string();
         let Some(doc) = self.doc(num) else { return };
         let Some((s, e)) = doc.group_of(idx) else { return };
-        let Some(si) = (s..=e).find(|i| doc.objects[*i].kind() == "Symb") else { return };
-        let sym = doc.objects[si].int("sym").filter(|x| *x > 0);
-        let styp: Vec<usize> = (s..=e).filter(|i| doc.objects[*i].kind() == "sTyp").collect();
+        let Some(si) = (s..=e).find(|i| doc.objects[*i].raw_kind() == "Symb") else { return };
+        let sym = doc.objects[si].raw_int("sym").filter(|x| *x > 0);
+        let styp: Vec<usize> = (s..=e).filter(|i| doc.objects[*i].raw_kind() == "sTyp").collect();
         let doc = self.doc_mut(num).unwrap();
         let enc = doc.enc;
         {
@@ -221,9 +221,9 @@ impl Session {
                 .objects
                 .iter()
                 .enumerate()
-                .filter(|(_, o)| o.kind() == "sKen" && o.text().map(|t| !t.trim().is_empty()).unwrap_or(false))
+                .filter(|(_, o)| o.raw_kind() == "sKen" && o.text().map(|t| !t.trim().is_empty()).unwrap_or(false))
                 .filter_map(|(i, o)| {
-                    let k = sym_ken.get(&o.int("sym")?)?;
+                    let k = sym_ken.get(&o.raw_int("sym")?)?;
                     map.get(k)?;
                     Some((i, self.display_tag(p.ken(*k)?, n)))
                 })
@@ -344,8 +344,8 @@ impl Session {
         let end = range.end.min(doc.objects.len());
         let pasted: Vec<(i64, f64, f64)> = doc.objects[range.start.min(end)..end]
             .iter()
-            .filter(|o| o.kind() == "Symb")
-            .filter_map(|o| Some((o.int("sym").filter(|s| *s > 0)?, o.nums("pt").filter(|v| v.len() >= 2)?)))
+            .filter(|o| o.raw_kind() == "Symb")
+            .filter_map(|o| Some((o.raw_int("sym").filter(|s| *s > 0)?, o.raw_nums("pt").filter(|v| v.len() >= 2)?)))
             .map(|(s, pt)| (s, pt[0], pt[1]))
             .collect();
         let Some(p) = self.project() else { return 0 };
@@ -412,9 +412,9 @@ impl Session {
                 doc.objects
                     .iter()
                     .enumerate()
-                    .filter(|(_, o)| o.kind() == "sAns")
+                    .filter(|(_, o)| o.raw_kind() == "sAns")
                     .filter_map(|(i, o)| {
-                        let s = o.int("sym")?;
+                        let s = o.raw_int("sym")?;
                         let t = map.get(&s)?;
                         seen.insert(s).then(|| (i, t.clone()))
                     })

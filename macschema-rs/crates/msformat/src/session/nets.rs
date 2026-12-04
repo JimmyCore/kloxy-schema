@@ -143,7 +143,7 @@ impl PageGraph {
 /// Checked on the sample: every line that touches a connection is ≥ 1 pt and
 /// not `5_3`.
 pub fn is_wire(o: &crate::doc::Obj) -> bool {
-    o.kind() == "Line" && o.style.lsize() >= 0.99 && o.style.lkind().trim() != "5_3"
+    o.raw_kind() == "Line" && o.style.lsize() >= 0.99 && o.style.lkind().trim() != "5_3"
 }
 
 /// Builds the nets of a page.
@@ -158,20 +158,20 @@ pub fn page_graph(doc: &Doc) -> PageGraph {
 fn collect(doc: &Doc, g: &mut PageGraph) {
     let mut pnt = false;
     for (i, o) in doc.objects.iter().enumerate() {
-        match o.kind().as_str() {
+        match o.raw_kind().as_str() {
             "sPnt" => pnt = true,
             "sAns" => {
-                let (Some(s), Some(p)) = (o.int("sym").filter(|s| *s > 0), o.nums("pt").filter(|v| v.len() >= 2)) else { continue };
+                let (Some(s), Some(p)) = (o.raw_int("sym").filter(|s| *s > 0), o.raw_nums("pt").filter(|v| v.len() >= 2)) else { continue };
                 let pt = [p[0], p[1]];
                 g.pins.entry(key(pt)).or_default().push(PinRef { obj: i, sym: s, name: o.text().unwrap_or_default().trim().to_string(), pt });
             }
             "Line" if is_wire(o) => {
-                if let Some(v) = o.nums("line").filter(|v| v.len() >= 4) {
+                if let Some(v) = o.raw_nums("line").filter(|v| v.len() >= 4) {
                     g.segs.push((i, key([v[0], v[1]]), key([v[2], v[3]])));
                 }
             }
             "Point" => {
-                if let Some(v) = o.nums("pt").filter(|v| v.len() >= 2) {
+                if let Some(v) = o.raw_nums("pt").filter(|v| v.len() >= 2) {
                     g.dots.insert(key([v[0], v[1]]), i);
                 }
             }
@@ -188,12 +188,12 @@ fn collect(doc: &Doc, g: &mut PageGraph) {
     for (s, e) in doc.all_groups() {
         let objs = &doc.objects[s..=e];
         let pnts: Vec<(usize, [f64; 2])> =
-            objs.iter().enumerate().filter(|(_, o)| o.kind() == "sPnt").filter_map(|(i, o)| o.nums("pt").filter(|v| v.len() >= 2).map(|p| (s + i, [p[0], p[1]]))).collect();
+            objs.iter().enumerate().filter(|(_, o)| o.raw_kind() == "sPnt").filter_map(|(i, o)| o.raw_nums("pt").filter(|v| v.len() >= 2).map(|p| (s + i, [p[0], p[1]]))).collect();
         if pnts.is_empty() {
             continue;
         }
-        let terminal = objs.iter().any(|o| o.kind() == "Symb" && o.get("kind").is_some_and(|k| k.contains("Kle")));
-        let mut ans = objs.iter().filter(|o| o.kind() == "sAns").filter_map(|o| Some((o.int("sym").filter(|s| *s > 0)?, o.text().unwrap_or_default().trim().to_string())));
+        let terminal = objs.iter().any(|o| o.raw_kind() == "Symb" && o.raw_get("kind").is_some_and(|k| k.contains("Kle")));
+        let mut ans = objs.iter().filter(|o| o.raw_kind() == "sAns").filter_map(|o| Some((o.raw_int("sym").filter(|s| *s > 0)?, o.text().unwrap_or_default().trim().to_string())));
         if let (true, Some((sym, name)), None) = (terminal, ans.next(), ans.next()) {
             for (i, pt) in pnts {
                 g.pins.entry(key(pt)).or_default().push(PinRef { obj: i, sym, name: name.clone(), pt });
@@ -382,8 +382,8 @@ impl Session {
         }
         let Some(doc) = self.doc(num) else { return false };
         let (mut princ, mut dev) = (0, 0);
-        for o in doc.objects.iter().filter(|o| o.kind() == "Symb") {
-            if o.get("kind").map(|k| k.trim().is_empty()).unwrap_or(true) {
+        for o in doc.objects.iter().filter(|o| o.raw_kind() == "Symb") {
+            if o.raw_get("kind").map(|k| k.trim().is_empty()).unwrap_or(true) {
                 princ += 1;
             } else {
                 dev += 1;
@@ -488,8 +488,8 @@ impl Session {
             let marks: Vec<(Pt, Pt)> = doc
                 .objects
                 .iter()
-                .filter(|o| o.kind() == "Line")
-                .filter_map(|o| o.nums("line").filter(|v| v.len() >= 4).map(|v| (key([v[0], v[1]]), key([v[2], v[3]]))))
+                .filter(|o| o.raw_kind() == "Line")
+                .filter_map(|o| o.raw_nums("line").filter(|v| v.len() >= 4).map(|v| (key([v[0], v[1]]), key([v[2], v[3]]))))
                 .filter(|(a, b)| a.0 != b.0 && a.1 != b.1)
                 .collect();
             let on_mark = |p: Pt| marks.iter().any(|(a, b)| near_segment(p, *a, *b, 10.0));
@@ -574,7 +574,7 @@ impl Session {
                 }
                 let p = &net.pins[0];
                 // die zweite Seite einer Klemme (`sPnt`) darf frei bleiben
-                if doc.objects.get(p.obj).is_some_and(|o| o.kind() == "sPnt") {
+                if doc.objects.get(p.obj).is_some_and(|o| o.raw_kind() == "sPnt") {
                     continue;
                 }
                 let kind = kinds.get(&p.sym).map(|k| k.as_str()).unwrap_or("");
@@ -818,9 +818,9 @@ impl Session {
         doc.objects
             .iter()
             .enumerate()
-            .filter(|(_, o)| o.kind() == "sPnt")
+            .filter(|(_, o)| o.raw_kind() == "sPnt")
             .filter_map(|(i, o)| {
-                let p = o.nums("pt").filter(|v| v.len() >= 2)?;
+                let p = o.raw_nums("pt").filter(|v| v.len() >= 2)?;
                 Some(([p[0], p[1]], self.sym_of_object(num, i).unwrap_or(0)))
             })
             .collect()
@@ -829,7 +829,7 @@ impl Session {
     /// Wire segments of a page (x0, y0, x1, y1), for snapping onto wires.
     pub fn wire_segments(&self, num: i64) -> Vec<[f64; 4]> {
         let Some(doc) = self.doc(num) else { return vec![] };
-        doc.objects.iter().filter(|o| is_wire(o)).filter_map(|o| o.nums("line").filter(|v| v.len() >= 4).map(|v| [v[0], v[1], v[2], v[3]])).collect()
+        doc.objects.iter().filter(|o| is_wire(o)).filter_map(|o| o.raw_nums("line").filter(|v| v.len() >= 4).map(|v| [v[0], v[1], v[2], v[3]])).collect()
     }
 }
 

@@ -17,7 +17,7 @@ impl Session {
                 .objects
                 .iter()
                 .enumerate()
-                .filter(|(_, o)| !o.kind().starts_with("Feld"))
+                .filter(|(_, o)| !o.raw_kind().starts_with("Feld"))
                 .filter_map(|(i, o)| {
                     let t = o.text()?;
                     let nt = if whole {

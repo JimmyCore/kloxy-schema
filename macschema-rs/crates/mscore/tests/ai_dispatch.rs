@@ -201,7 +201,7 @@ fn the_dispatcher_copies_and_deletes_whole_sheets_in_one_step() {
     let count = |w: &mut Workspace, n: i64| {
         let s = w.session.as_mut().unwrap();
         s.ensure_loaded(n).unwrap();
-        s.doc(n).unwrap().objects.iter().filter(|o| o.kind() == "Symb").count()
+        s.doc(n).unwrap().objects.iter().filter(|o| o.raw_kind() == "Symb").count()
     };
     assert_eq!(count(&mut w, p0), count(&mut w, to));
     let snap = w.ai_snapshot();

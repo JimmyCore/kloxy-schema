@@ -169,7 +169,7 @@ impl Workspace {
     pub fn locate_symbol(&self, page: i64, sym: i64) -> Vec<usize> {
         let Some(d) = self.session.as_ref().and_then(|s| s.doc(page)) else { return vec![] };
         for (a, b) in d.groups() {
-            if d.objects[a..=b].iter().any(|o| o.kind() == "Symb" && o.int("sym") == Some(sym)) {
+            if d.objects[a..=b].iter().any(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(sym)) {
                 return (a..=b).collect();
             }
         }
@@ -191,11 +191,11 @@ impl Workspace {
         // Geräte: jede Gruppe mit Kennzeichen oder Symbol
         for (a, b) in &groups {
             let objs = &doc.objects[*a..=*b];
-            let Some(symb) = objs.iter().find(|o| o.kind() == "Symb") else { continue };
-            let tag = objs.iter().find(|o| o.kind() == "sKen").and_then(|o| o.text()).unwrap_or_default().replace('\n', " ").trim().to_string();
-            let sym = symb.int("sym").and_then(|id| s.project().and_then(|p| p.sym(id)));
+            let Some(symb) = objs.iter().find(|o| o.raw_kind() == "Symb") else { continue };
+            let tag = objs.iter().find(|o| o.raw_kind() == "sKen").and_then(|o| o.text()).unwrap_or_default().replace('\n', " ").trim().to_string();
+            let sym = symb.raw_int("sym").and_then(|id| s.project().and_then(|p| p.sym(id)));
             let name = sym.and_then(|r| r.get_str("name")).unwrap_or_default().trim().to_string();
-            let kind = symb.get("kind").unwrap_or_default().trim().to_string();
+            let kind = symb.raw_get("kind").unwrap_or_default().trim().to_string();
             let bb = objs.iter().filter_map(|o| o.bbox()).fold(None, union);
             dev.total += 1;
             if dev.rows.len() < ROWS_MAX {
@@ -213,7 +213,7 @@ impl Workspace {
             if in_group(i) || seen.contains(&i) || o.is_locked() {
                 continue;
             }
-            let k = o.kind();
+            let k = o.raw_kind();
             let base = base_kind(&k);
             match base {
                 "Line" if !k.ends_with("_arr") => {
@@ -230,7 +230,7 @@ impl Workspace {
                     if wire.rows.len() < ROWS_MAX {
                         let (mut len, mut bb) = (0.0, None);
                         for &j in &chain {
-                            if let Some(v) = doc.objects.get(j).and_then(|x| x.nums("line")).filter(|v| v.len() >= 4) {
+                            if let Some(v) = doc.objects.get(j).and_then(|x| x.raw_nums("line")).filter(|v| v.len() >= 4) {
                                 len += ((v[2] - v[0]).powi(2) + (v[3] - v[1]).powi(2)).sqrt();
                                 bb = union(bb, [v[0].min(v[2]), v[1].min(v[3]), v[0].max(v[2]), v[1].max(v[3])]);
                             }
@@ -257,7 +257,7 @@ impl Workspace {
                 "Point" => {
                     point.total += 1;
                     if point.rows.len() < ROWS_MAX {
-                        let at = o.nums("pt").filter(|v| v.len() >= 2).map(|v| [v[0], v[1]]).unwrap_or([0.0, 0.0]);
+                        let at = o.raw_nums("pt").filter(|v| v.len() >= 2).map(|v| [v[0], v[1]]).unwrap_or([0.0, 0.0]);
                         point.rows.push(ObjRow { ids: vec![i], label: "Punkt".into(), sub: format!("{} / {}", at[0].round(), at[1].round()), at });
                     }
                 }

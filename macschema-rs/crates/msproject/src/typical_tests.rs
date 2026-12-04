@@ -39,7 +39,7 @@ fn the_heating_group_is_placed_and_the_network_makes_sense() {
     let mut s = Session::open(&dir).unwrap();
     s.ensure_loaded(12).unwrap();
     let mut doc = s.doc(12).unwrap().clone();
-    doc.objects.retain(|o| o.kind().ends_with("_lck"));
+    doc.objects.retain(|o| o.raw_kind().ends_with("_lck"));
     s.add_page_doc(90, doc, "Prinzip Heizgruppe").unwrap();
     let mut plant = PlantModel::default();
     let table = MediaTable::default();
@@ -98,7 +98,7 @@ fn every_typical_makes_a_clean_network() {
         let mut s = Session::open(&dir).unwrap();
         s.ensure_loaded(12).unwrap();
         let mut doc = s.doc(12).unwrap().clone();
-        doc.objects.retain(|o| o.kind().ends_with("_lck"));
+        doc.objects.retain(|o| o.raw_kind().ends_with("_lck"));
         let page = 91 + k as i64;
         s.add_page_doc(page, doc, &format!("Prinzip {}", t.name)).unwrap();
         let mut plant = PlantModel::default();

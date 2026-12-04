@@ -209,14 +209,14 @@ mod tests {
         let mut s = Session::open(&dir).unwrap();
         s.ensure_loaded(12).unwrap();
         let mut doc = s.doc(12).unwrap().clone();
-        doc.objects.retain(|o| o.kind().ends_with("_lck"));
+        doc.objects.retain(|o| o.raw_kind().ends_with("_lck"));
         s.add_page_doc(50, doc, "Prinzip").unwrap();
         let kw = MEDIA.iter().find(|m| m.short == "KW").unwrap();
         let new = route_pipe(&mut s, 50, [100.0, 100.0], [300.0, 200.0], &crate::media::style(kw), crate::linemode::LineMode::Ortho, &[], 10.0);
         assert_eq!(new.len(), 2, "one corner");
         let d = s.doc(50).unwrap();
         for i in &new {
-            let v = d.objects[*i].nums("line").unwrap();
+            let v = d.objects[*i].raw_nums("line").unwrap();
             assert!(v[0] == v[2] || v[1] == v[3], "right angles: {v:?}");
             assert!(crate::media::medium_of(&d.objects[*i].style).is_some_and(|m| m.short == "KW"));
         }
@@ -265,7 +265,7 @@ mod tests {
         let mut s = Session::open(&dir).unwrap();
         s.ensure_loaded(12).unwrap();
         let mut doc = s.doc(12).unwrap().clone();
-        doc.objects.retain(|o| o.kind().ends_with("_lck"));
+        doc.objects.retain(|o| o.raw_kind().ends_with("_lck"));
         s.add_page_doc(50, doc, "Prinzip").unwrap();
         let sym = SymbolFile::load(&hlk.find("KTY003").unwrap()).unwrap();
         let at = [300.0, 600.0];
@@ -287,7 +287,7 @@ mod tests {
         want.sort_by(|a, b| a[0].total_cmp(&b[0]).then(a[1].total_cmp(&b[1])));
         assert_eq!(after, want, "ports turned 90° left about the insertion point");
         // the wire end went with its port
-        let l = s.doc(50).unwrap().objects[w].nums("line").unwrap();
+        let l = s.doc(50).unwrap().objects[w].raw_nums("line").unwrap();
         assert_eq!([l[0], l[1]], rot(before[0]), "wire follows");
         // the picture turned with it: what is drawn spans the turned frame of the original
         let extent = |s: &Session| {
@@ -337,15 +337,15 @@ mod tests {
         let mut s = Session::open(&dir).unwrap();
         s.ensure_loaded(12).unwrap();
         let mut doc = s.doc(12).unwrap().clone();
-        doc.objects.retain(|o| o.kind().ends_with("_lck"));
+        doc.objects.retain(|o| o.raw_kind().ends_with("_lck"));
         s.add_page_doc(50, doc, "Prinzip").unwrap();
         let hv = MEDIA.iter().find(|m| m.short == "HV").unwrap();
         let i = s.add_line(50, [100.0, 100.0], [300.0, 100.0], &crate::media::style(hv)).unwrap();
-        let line = s.doc(50).unwrap().objects[i].nums("line").unwrap();
+        let line = s.doc(50).unwrap().objects[i].raw_nums("line").unwrap();
         let (a, b) = ([line[0], line[1]], [line[2], line[3]]);
         let arrow = place_arrow(&mut s, 50, hv, a, b, [180.0, 104.0], true).unwrap();
         let o = &s.doc(50).unwrap().objects[arrow];
-        assert_eq!(o.kind(), "Poly");
+        assert_eq!(o.raw_kind(), "Poly");
         let text = place_label(&mut s, 50, hv, a, b, [180.0, 104.0]).unwrap();
         assert_eq!(s.doc(50).unwrap().objects[text].text().as_deref(), Some("HV"));
         // the arrow is no wire: the line net stays one line

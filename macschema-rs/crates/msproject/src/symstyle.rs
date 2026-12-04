@@ -65,7 +65,7 @@ pub struct Hit {
 
 /// Symbol-Id eines platzierten Geräts (aus der eingebetteten Grafik).
 pub fn placed_id(doc: &Doc, symb: usize) -> Option<String> {
-    let n = doc.objects.get(symb)?.int("ext").filter(|n| *n > 0)? as usize;
+    let n = doc.objects.get(symb)?.raw_int("ext").filter(|n| *n > 0)? as usize;
     doc.exts.get(n - 1)?.get_str("symbol").map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
 }
 
@@ -73,8 +73,8 @@ pub fn placed_id(doc: &Doc, symb: usize) -> Option<String> {
 fn placed_pins(doc: &Doc, a: usize, b: usize, at: [f64; 2]) -> Vec<(String, [f64; 2])> {
     (a..=b)
         .map(|i| &doc.objects[i])
-        .filter(|o| o.kind() == "sAns")
-        .filter_map(|o| o.nums("pt").filter(|v| v.len() >= 2).map(|v| (o.text().unwrap_or_default().trim().to_string(), [v[0] - at[0], v[1] - at[1]])))
+        .filter(|o| o.raw_kind() == "sAns")
+        .filter_map(|o| o.raw_nums("pt").filter(|v| v.len() >= 2).map(|v| (o.text().unwrap_or_default().trim().to_string(), [v[0] - at[0], v[1] - at[1]])))
         .collect()
 }
 
@@ -103,20 +103,20 @@ pub fn scan_page(doc: &Doc, page: i64, map: &[StyleMap], find: &dyn Fn(&str) -> 
         return out;
     }
     for (a, b) in doc.groups() {
-        let Some(si) = (a..=b).find(|i| doc.objects[*i].kind() == "Symb") else { continue };
+        let Some(si) = (a..=b).find(|i| doc.objects[*i].raw_kind() == "Symb") else { continue };
         let o = &doc.objects[si];
         if o.is_locked() {
             continue;
         }
         let Some(id) = placed_id(doc, si) else { continue };
         let Some(m) = map.iter().find(|m| m.from.trim().eq_ignore_ascii_case(&id) && !m.to.trim().is_empty()) else { continue };
-        let Some(at) = o.nums("pt").filter(|v| v.len() >= 2).map(|v| [v[0], v[1]]) else { continue };
-        let tag = (a..=b).map(|i| &doc.objects[i]).find(|x| x.kind() == "sKen").and_then(|x| x.text()).map(|t| t.trim().to_string()).unwrap_or_default();
+        let Some(at) = o.raw_nums("pt").filter(|v| v.len() >= 2).map(|v| [v[0], v[1]]) else { continue };
+        let tag = (a..=b).map(|i| &doc.objects[i]).find(|x| x.raw_kind() == "sKen").and_then(|x| x.text()).map(|t| t.trim().to_string()).unwrap_or_default();
         let skip = match find(m.to.trim()) {
-            _ if o.int("ref").is_some_and(|r| r > 0) => Some(Skip::Part),
+            _ if o.raw_int("ref").is_some_and(|r| r > 0) => Some(Skip::Part),
             None => Some(Skip::Missing),
             Some(new) => {
-                let old_kind = o.get("kind").unwrap_or_default().trim().to_string();
+                let old_kind = o.raw_get("kind").unwrap_or_default().trim().to_string();
                 if !compatible(&old_kind, &new.kind()) {
                     Some(Skip::Incompatible { old: old_kind, new: new.kind().trim().to_string() })
                 } else {
@@ -202,8 +202,9 @@ mod tests {
             .groups()
             .iter()
             .filter_map(|(a, b)| {
-                let si = (*a..=*b).find(|i| doc.objects[*i].kind() == "Symb")?;
-                (placed_id(doc, si).as_deref() == Some("FAM101")).then(|| (*a..=*b).map(|i| &doc.objects[i]).find(|x| x.kind() == "sKen").and_then(|x| x.text()).unwrap_or_default().trim().to_string())
+                let si = (*a..=*b).find(|i| doc.objects[*i].raw_kind() == "Symb")?;
+                (placed_id(doc, si).as_deref() == Some("FAM101"))
+                    .then(|| (*a..=*b).map(|i| &doc.objects[i]).find(|x| x.raw_kind() == "sKen").and_then(|x| x.text()).unwrap_or_default().trim().to_string())
             })
             .collect();
         assert_eq!(now.len(), tags.len());

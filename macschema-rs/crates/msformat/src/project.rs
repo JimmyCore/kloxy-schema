@@ -331,11 +331,11 @@ impl Project {
             };
             let ph = Project::paper_height(&doc);
             for o in &doc.objects {
-                if o.kind() != "Symb" {
+                if o.raw_kind() != "Symb" {
                     continue;
                 }
                 // sym 0: unregistered blocks (cross reference blocks), as EWF writes them
-                let Some(id) = o.int("sym").filter(|s| *s > 0) else { continue };
+                let Some(id) = o.raw_int("sym").filter(|s| *s > 0) else { continue };
                 let Some(s) = syms.get(&id).copied() else {
                     out.push(format!("Blatt {}: Symb sym {} fehlt in main.ewm", pg.num, id));
                     continue;
@@ -344,7 +344,7 @@ impl Project {
                 if spge != Some(pg.index) {
                     out.push(format!("Blatt {}: Sym {} pge {:?} != {}", pg.num, id, spge, pg.index));
                 }
-                if let (Some(a), Some(b)) = (o.nums("pt"), s.get("pt").map(|l| parse_nums(l.value()))) {
+                if let (Some(a), Some(b)) = (o.raw_nums("pt"), s.get("pt").map(|l| parse_nums(l.value()))) {
                     if a.len() >= 2 && b.len() >= 2 && ((a[0] - b[0]).abs() > 0.01 || (ph - a[1] - b[1]).abs() > 0.01) {
                         out.push(format!("Blatt {}: Sym {} pt Seite {} / main {}", pg.num, id, fmt_nums(&a), fmt_nums(&b)));
                     }

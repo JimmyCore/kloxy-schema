@@ -44,8 +44,8 @@ impl Session {
         let Some(o) = doc.objects.get_mut(idx) else { return };
         o.set_text(text, enc);
         fit_rect(o, text);
-        let kind = o.kind();
-        let sym_ref = o.int("sym").filter(|s| *s > 0);
+        let kind = o.raw_kind();
+        let sym_ref = o.raw_int("sym").filter(|s| *s > 0);
         if kind == "sKen" {
             if let Some(sym) = sym_ref {
                 let is_contact = self.project().and_then(|p| p.sym(sym)).and_then(|r| r.get_str("kind")).map(|k| k.starts_with('L') && k.contains("Kon")).unwrap_or(false);
@@ -87,7 +87,11 @@ impl Session {
     /// without it the place among the `sAns` of the same Sym counts.
     pub(super) fn set_sym_ans(&mut self, num: i64, idx: usize, sym: i64, text: &str) {
         let Some(doc) = self.doc(num) else { return };
-        let k = doc.objects[idx].int("kind").filter(|k| *k >= 0).map(|k| k as usize).unwrap_or_else(|| doc.objects[..idx].iter().filter(|o| o.kind() == "sAns" && o.int("sym") == Some(sym)).count());
+        let k = doc.objects[idx]
+            .raw_int("kind")
+            .filter(|k| *k >= 0)
+            .map(|k| k as usize)
+            .unwrap_or_else(|| doc.objects[..idx].iter().filter(|o| o.raw_kind() == "sAns" && o.raw_int("sym") == Some(sym)).count());
         let Some(p) = self.project_mut() else { return };
         let Some(r) = p.main.section_mut("SYMBOLS").and_then(|s| s.records_mut().find(|r| rec_index(r) == sym)) else { return };
         let line = crate::raw::Line::new(format!("ans {}", text.trim()));
@@ -118,8 +122,8 @@ impl Session {
         for &i in idx {
             if let Some(o) = doc.objects.get_mut(i) {
                 o.translate(dx, dy);
-                if o.kind() == "Symb" {
-                    if let (Some(s), Some(pt)) = (o.int("sym"), o.nums("pt")) {
+                if o.raw_kind() == "Symb" {
+                    if let (Some(s), Some(pt)) = (o.raw_int("sym"), o.raw_nums("pt")) {
                         if s > 0 {
                             moved_syms.push((s, pt));
                         }
@@ -165,8 +169,8 @@ impl Session {
         for &i in all.iter().rev() {
             if i < doc.objects.len() {
                 let o = doc.objects.remove(i);
-                if o.kind() == "Symb" {
-                    if let Some(s) = o.int("sym").filter(|s| *s > 0) {
+                if o.raw_kind() == "Symb" {
+                    if let Some(s) = o.raw_int("sym").filter(|s| *s > 0) {
                         syms.push(s);
                     }
                 }
@@ -221,14 +225,14 @@ impl Session {
                 continue;
             }
             if let Some((s, e)) = groups.iter().find(|(s, e)| *s <= i && i <= *e) {
-                let pt = doc.objects[*s..=*e].iter().find(|o| o.kind() == "Symb").and_then(|o| o.nums("pt")).unwrap_or_default();
+                let pt = doc.objects[*s..=*e].iter().find(|o| o.raw_kind() == "Symb").and_then(|o| o.raw_nums("pt")).unwrap_or_default();
                 if pt.len() >= 2 {
                     units.push(((*s..=*e).collect(), [pt[0], pt[1]]));
                 }
                 done.extend(*s..=*e);
             } else {
                 let o = &doc.objects[i];
-                let p = o.nums("pt").or_else(|| o.nums("line")).or_else(|| o.nums("rect")).unwrap_or_default();
+                let p = o.raw_nums("pt").or_else(|| o.raw_nums("line")).or_else(|| o.raw_nums("rect")).unwrap_or_default();
                 if p.len() >= 2 {
                     units.push((vec![i], [p[0], p[1]]));
                 }
@@ -249,7 +253,7 @@ impl Session {
         let Some(doc) = self.doc_mut(num) else { return };
         for &i in idx {
             let Some(o) = doc.objects.get_mut(i) else { continue };
-            let k = o.kind();
+            let k = o.raw_kind();
             let base = style::base_kind(&k).to_string();
             // only kinds whose `_lck` variant exists in EWF files
             if !matches!(base.as_str(), "Line" | "Text" | "Rect" | "Oval" | "Poly" | "Feld" | "Pict" | "Logo") || k.ends_with("_arr") {
@@ -344,11 +348,11 @@ impl Session {
         let Some(doc) = self.doc_mut(num) else { return skipped };
         for i in free {
             let o = &mut doc.objects[i];
-            let k = o.kind();
+            let k = o.raw_kind();
             let base = style::base_kind(&k).to_string();
             if base == "Arc" {
-                let ang = o.nums("ang").and_then(|v| v.first().copied()).unwrap_or(0.0);
-                let arc = o.nums("arc").and_then(|v| v.first().copied()).unwrap_or(90.0);
+                let ang = o.raw_nums("ang").and_then(|v| v.first().copied()).unwrap_or(0.0);
+                let arc = o.raw_nums("arc").and_then(|v| v.first().copied()).unwrap_or(90.0);
                 // QuickDraw angles: clockwise from 12 o'clock
                 let nang = match op {
                     Transform::Rot90 => ang - 90.0,
@@ -362,7 +366,7 @@ impl Session {
             let is_text = o.text().is_some() && base != "Line";
             if is_text {
                 // texts keep reading direction for mirroring; rotate the box
-                let r = o.nums("rect").unwrap_or_default();
+                let r = o.raw_nums("rect").unwrap_or_default();
                 if r.len() >= 4 {
                     let rot = match op {
                         Transform::Rot90 => 90.0,
@@ -371,7 +375,7 @@ impl Session {
                         _ => 0.0,
                     };
                     let mid = f([r[0] + r[2] / 2.0, r[1] + r[3] / 2.0]);
-                    o.set_nums("rect", &[mid[0] - r[2] / 2.0, mid[1] - r[3] / 2.0, r[2], r[3]]);
+                    o.raw_set_nums("rect", &[mid[0] - r[2] / 2.0, mid[1] - r[3] / 2.0, r[2], r[3]]);
                     if rot != 0.0 {
                         let cur = o.style.rotate();
                         let nr = (cur + rot).rem_euclid(360.0);

@@ -24,10 +24,10 @@ fn same(a: P, b: P) -> bool {
 
 fn line_of(doc: &Doc, i: usize) -> Option<[f64; 4]> {
     let o = doc.objects.get(i)?;
-    if o.kind() != "Line" {
+    if o.raw_kind() != "Line" {
         return None;
     }
-    let v = o.nums("line")?;
+    let v = o.raw_nums("line")?;
     (v.len() >= 4).then(|| [v[0], v[1], v[2], v[3]])
 }
 
@@ -50,7 +50,7 @@ fn interior(p: P, l: &[f64; 4]) -> bool {
 }
 
 fn pins(doc: &Doc) -> Vec<P> {
-    doc.objects.iter().filter(|o| o.kind() == "sAns").filter_map(|o| o.nums("pt")).filter(|v| v.len() >= 2).map(|v| [v[0], v[1]]).collect()
+    doc.objects.iter().filter(|o| o.raw_kind() == "sAns").filter_map(|o| o.raw_nums("pt")).filter(|v| v.len() >= 2).map(|v| [v[0], v[1]]).collect()
 }
 
 /// What "Leitungen ordnen" changed.
@@ -185,9 +185,9 @@ impl Session {
             let Some((from, to)) = plan else { break };
             let d = self.doc_mut(num).unwrap();
             for o in d.objects.iter_mut() {
-                match o.kind().as_str() {
+                match o.raw_kind().as_str() {
                     "Line" => {
-                        if let Some(v) = o.nums("line").filter(|v| v.len() >= 4) {
+                        if let Some(v) = o.raw_nums("line").filter(|v| v.len() >= 4) {
                             let mut w = [v[0], v[1], v[2], v[3]];
                             let mut hit = false;
                             for k in [0, 2] {
@@ -203,7 +203,7 @@ impl Session {
                         }
                     }
                     "Point" => {
-                        if let Some(v) = o.nums("pt").filter(|v| v.len() >= 2) {
+                        if let Some(v) = o.raw_nums("pt").filter(|v| v.len() >= 2) {
                             if same([v[0], v[1]], from) {
                                 o.rec.set("pt", &fmt_nums(&to));
                             }
@@ -258,10 +258,10 @@ impl Session {
             let mut drop = Vec::new();
             let mut seen: Vec<P> = Vec::new();
             for (i, o) in doc.objects.iter().enumerate() {
-                if o.kind() != "Point" || doc.group_of(i).is_some() {
+                if o.raw_kind() != "Point" || doc.group_of(i).is_some() {
                     continue;
                 }
-                let Some(v) = o.nums("pt").filter(|v| v.len() >= 2) else { continue };
+                let Some(v) = o.raw_nums("pt").filter(|v| v.len() >= 2) else { continue };
                 let p = [v[0], v[1]];
                 if let Some(sp) = &scope_pts {
                     if !sp.iter().any(|q| same(*q, p)) && !lines.iter().any(|(_, l)| in_scope(l, &scope_pts) && (interior(p, l) || same(p, [l[0], l[1]]) || same(p, [l[2], l[3]]))) {

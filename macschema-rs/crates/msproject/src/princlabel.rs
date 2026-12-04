@@ -144,9 +144,9 @@ pub fn is_principle_symbol(sym: &msformat::library::SymbolFile) -> bool {
 /// The page position and frame of a placed symbol: (origin, `[x y w h]`).
 pub(crate) fn symb_geometry(s: &Session, page: i64, sym: i64) -> Option<([f64; 2], [f64; 4])> {
     let doc = s.doc(page)?;
-    let o = doc.objects.iter().find(|o| o.kind() == "Symb" && o.int("sym") == Some(sym))?;
-    let p = o.nums("pt").filter(|v| v.len() >= 2)?;
-    let r = o.nums("rect").filter(|v| v.len() >= 4).map(|v| [v[0], v[1], v[2], v[3]]).unwrap_or([p[0] - 10.0, p[1] - 10.0, 20.0, 20.0]);
+    let o = doc.objects.iter().find(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(sym))?;
+    let p = o.raw_nums("pt").filter(|v| v.len() >= 2)?;
+    let r = o.raw_nums("rect").filter(|v| v.len() >= 4).map(|v| [v[0], v[1], v[2], v[3]]).unwrap_or([p[0] - 10.0, p[1] - 10.0, 20.0, 20.0]);
     Some(([p[0], p[1]], r))
 }
 
@@ -154,7 +154,7 @@ pub(crate) fn symb_geometry(s: &Session, page: i64, sym: i64) -> Option<([f64; 2
 fn find_text(s: &Session, page: i64, p: [f64; 2]) -> Option<usize> {
     let doc = s.doc(page)?;
     doc.objects.iter().position(|o| {
-        o.kind() == "Text" && o.int("sym").filter(|x| *x > 0).is_none() && o.nums("rect").map(|r| r.len() >= 2 && (r[0] - p[0]).abs() <= TOL && (r[1] - p[1]).abs() <= TOL).unwrap_or(false)
+        o.raw_kind() == "Text" && o.raw_int("sym").filter(|x| *x > 0).is_none() && o.raw_nums("rect").map(|r| r.len() >= 2 && (r[0] - p[0]).abs() <= TOL && (r[1] - p[1]).abs() <= TOL).unwrap_or(false)
     })
 }
 
@@ -176,7 +176,7 @@ fn split_level(l: &str) -> Option<(String, u64)> {
 pub(crate) fn field_text(s: &Session, sym: i64, kind: &str) -> String {
     for (num, _) in s.page_list() {
         if let Some(doc) = s.doc(num) {
-            if let Some(o) = doc.objects.iter().find(|o| o.kind() == kind && o.int("sym") == Some(sym)) {
+            if let Some(o) = doc.objects.iter().find(|o| o.raw_kind() == kind && o.raw_int("sym") == Some(sym)) {
                 return o.text().unwrap_or_default();
             }
         }
@@ -191,7 +191,7 @@ pub fn page_of_sym_pub(s: &Session, sym: i64) -> i64 {
 
 pub(crate) fn page_of_sym(s: &Session, sym: i64) -> i64 {
     for (num, _) in s.page_list() {
-        if s.doc(num).map(|d| d.objects.iter().any(|o| o.kind() == "Symb" && o.int("sym") == Some(sym))).unwrap_or(false) {
+        if s.doc(num).map(|d| d.objects.iter().any(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(sym))).unwrap_or(false) {
             return num;
         }
     }
@@ -352,7 +352,7 @@ pub fn native_layout(s: &Session, page: i64, sym: i64, fields: &[(&'static str, 
     let has = |k: &str| fields.iter().any(|f| f.0 == k);
     let text = |k: &str| fields.iter().find(|f| f.0 == k).map(|f| f.1.clone()).unwrap_or_default();
     // ein Kennzeichen, das schon dasteht
-    let ken_rect = s.doc(page).and_then(|d| d.objects.iter().find(|o| o.kind() == "sKen" && o.int("sym") == Some(sym)).and_then(|o| o.nums("rect")).filter(|r| r.len() >= 4));
+    let ken_rect = s.doc(page).and_then(|d| d.objects.iter().find(|o| o.raw_kind() == "sKen" && o.raw_int("sym") == Some(sym)).and_then(|o| o.raw_nums("rect")).filter(|r| r.len() >= 4));
     let mut out = Vec::new();
     let mut rows: Vec<Vec<&'static str>> = Vec::new();
     if has("sTx3") {
@@ -404,10 +404,10 @@ pub fn native_layout(s: &Session, page: i64, sym: i64, fields: &[(&'static str, 
 /// statt darüber zu liegen. Steht die Lage nicht in derselben Zeile rechts davon, bleibt sie. `true`, wenn verschoben.
 pub fn align_native_row(s: &mut Session, page: i64, sym: i64) -> bool {
     let Some(doc) = s.doc(page) else { return false };
-    let find = |k: &str| doc.objects.iter().position(|o| o.kind() == k && o.int("sym") == Some(sym));
+    let find = |k: &str| doc.objects.iter().position(|o| o.raw_kind() == k && o.raw_int("sym") == Some(sym));
     let (Some(ki), Some(li)) = (find("sKen"), find("sLge")) else { return false };
     let (ken, lge) = (&doc.objects[ki], &doc.objects[li]);
-    let (Some(kr), Some(lr)) = (ken.nums("rect").filter(|r| r.len() >= 2), lge.nums("rect").filter(|r| r.len() >= 2)) else { return false };
+    let (Some(kr), Some(lr)) = (ken.raw_nums("rect").filter(|r| r.len() >= 2), lge.raw_nums("rect").filter(|r| r.len() >= 2)) else { return false };
     if (kr[1] - lr[1]).abs() > 1.0 || lr[0] <= kr[0] {
         return false;
     }

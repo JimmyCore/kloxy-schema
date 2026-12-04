@@ -23,16 +23,16 @@ fn main() {
         let doc = p.load_page(pg.num).unwrap();
         for (s, e) in doc.groups() {
             for o in &doc.objects[s..=e] {
-                if o.int("sym").is_some() {
-                    *kinds_with_sym.entry(o.kind()).or_default() += 1;
+                if o.raw_int("sym").is_some() {
+                    *kinds_with_sym.entry(o.raw_kind()).or_default() += 1;
                 } else {
-                    *in_group_without_sym.entry(o.kind()).or_default() += 1;
+                    *in_group_without_sym.entry(o.raw_kind()).or_default() += 1;
                 }
             }
         }
         for o in &doc.objects {
-            if o.kind() == "Symb" {
-                if let Some(i) = o.int("sym") {
+            if o.raw_kind() == "Symb" {
+                if let Some(i) = o.raw_int("sym") {
                     on_pages.insert(i);
                 }
             }

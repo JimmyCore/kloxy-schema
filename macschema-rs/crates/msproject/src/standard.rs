@@ -245,16 +245,16 @@ fn num(v: f64) -> String {
 }
 
 fn first_text(doc: &Doc, a: usize, b: usize, kind: &str) -> Option<String> {
-    (a..=b).map(|i| &doc.objects[i]).find(|o| o.kind() == kind).and_then(|o| o.text()).map(|t| t.trim().to_string()).filter(|t| !t.is_empty())
+    (a..=b).map(|i| &doc.objects[i]).find(|o| o.raw_kind() == kind).and_then(|o| o.text()).map(|t| t.trim().to_string()).filter(|t| !t.is_empty())
 }
 
 /// Bezugspunkt eines Geräts: erster Anschluss, sonst Einfügepunkt.
 fn ref_point(doc: &Doc, a: usize, b: usize) -> Option<[f64; 2]> {
-    (a..=b).map(|i| &doc.objects[i]).find(|o| o.kind() == "sAns").and_then(|o| o.nums("pt")).filter(|v| v.len() >= 2).map(|v| [v[0], v[1]])
+    (a..=b).map(|i| &doc.objects[i]).find(|o| o.raw_kind() == "sAns").and_then(|o| o.raw_nums("pt")).filter(|v| v.len() >= 2).map(|v| [v[0], v[1]])
 }
 
 fn sym_kind(doc: &Doc, a: usize, b: usize) -> Option<(usize, String)> {
-    (a..=b).find(|i| doc.objects[*i].kind() == "Symb").map(|i| (i, doc.objects[i].get("kind").unwrap_or_default().trim().to_string()))
+    (a..=b).find(|i| doc.objects[*i].raw_kind() == "Symb").map(|i| (i, doc.objects[i].raw_get("kind").unwrap_or_default().trim().to_string()))
 }
 
 /// Prüft ein Blatt gegen den Standard (ohne Kennzeichnung, die gilt fürs Projekt).
@@ -267,7 +267,7 @@ pub fn check_page(std: &Standard, page: i64, doc: &Doc, strip_of: &dyn Fn(i64) -
         type TextGroup = (Vec<usize>, Vec<(usize, Attr, String)>, BTreeMap<String, usize>);
         let mut by_kind: BTreeMap<&str, TextGroup> = BTreeMap::new();
         for (i, o) in doc.objects.iter().enumerate() {
-            let kind = o.kind();
+            let kind = o.raw_kind();
             let Some(want) = std.text(kind.as_str()) else { continue };
             if o.is_locked() || o.text().map(|t| t.trim().is_empty()).unwrap_or(true) {
                 continue;
@@ -370,7 +370,7 @@ pub fn check_page(std: &Standard, page: i64, doc: &Doc, strip_of: &dyn Fn(i64) -
             if !kind.contains("Kle") || doc.objects[si].is_locked() {
                 continue;
             }
-            let sym = doc.objects[si].int("sym").unwrap_or(0);
+            let sym = doc.objects[si].raw_int("sym").unwrap_or(0);
             let strip = strip_of(sym).unwrap_or(-sym);
             strip_sym.entry(strip).or_insert(sym);
             if let Some(p) = ref_point(doc, *a, *b) {
@@ -526,7 +526,7 @@ pub fn learn_pages(base: &Standard, s: &Session, pages: Option<&[i64]>) -> Stand
         let Some(doc) = s.doc(n) else { continue };
         let principle = s.is_principle_sheet(n);
         for o in &doc.objects {
-            let kind = o.kind();
+            let kind = o.raw_kind();
             if o.is_locked() {
                 continue;
             }

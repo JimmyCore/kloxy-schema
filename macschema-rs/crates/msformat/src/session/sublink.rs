@@ -96,11 +96,11 @@ impl Session {
         let (page, objs) = self.locate_sym(sub).ok_or("Das Symbol steht auf keinem Blatt.")?;
         let have: Vec<String> = {
             let d = self.doc(page).ok_or("Blatt nicht geladen")?;
-            objs.iter().map(|i| d.objects[*i].kind()).collect()
+            objs.iter().map(|i| d.objects[*i].raw_kind()).collect()
         };
         {
             let d = self.doc_mut(page).ok_or("Blatt nicht geladen")?;
-            if let Some(i) = objs.iter().copied().find(|i| d.objects[*i].kind() == "Symb" && d.objects[*i].int("sym") == Some(sub)) {
+            if let Some(i) = objs.iter().copied().find(|i| d.objects[*i].raw_kind() == "Symb" && d.objects[*i].raw_int("sym") == Some(sub)) {
                 if sk.is_empty() {
                     d.objects[i].rec.set_ordered("kind", SUB_KIND, SYMB_ORDER);
                 }
@@ -110,7 +110,7 @@ impl Session {
         if master_changed {
             // das Feld AKS am Gerät
             if let Some((mp, mo)) = self.locate_sym(master) {
-                let hit = self.doc(mp).and_then(|d| mo.iter().copied().find(|i| d.objects[*i].kind() == "sTx3" && d.objects[*i].int("sym") == Some(master)));
+                let hit = self.doc(mp).and_then(|d| mo.iter().copied().find(|i| d.objects[*i].raw_kind() == "sTx3" && d.objects[*i].raw_int("sym") == Some(master)));
                 if let (Some(i), Some(a)) = (hit, aks) {
                     let d = self.doc_mut(mp).ok_or("Blatt nicht geladen")?;
                     let enc = d.enc;
@@ -148,12 +148,12 @@ impl Session {
         let mut upd: Vec<(usize, String)> = Vec::new();
         for i in objs {
             let o = &d.objects[i];
-            let k = o.kind();
-            if o.int("sym") != Some(sub) || !matches!(k.as_str(), "sKen" | "sLge" | "sTyp" | "sTx1" | "sTx2" | "sTx3") {
+            let k = o.raw_kind();
+            if o.raw_int("sym") != Some(sub) || !matches!(k.as_str(), "sKen" | "sLge" | "sTyp" | "sTx1" | "sTx2" | "sTx3") {
                 continue;
             }
             // nur das Typ-Feld, nicht Hersteller, Spannung …
-            if k == "sTyp" && o.get("kind").is_some_and(|v| v.trim() != "typ") {
+            if k == "sTyp" && o.raw_get("kind").is_some_and(|v| v.trim() != "typ") {
                 continue;
             }
             let want = self.sub_field_text(sub, &k);
@@ -185,10 +185,10 @@ impl Session {
         let texts: Vec<String> = fields.iter().map(|f| self.sub_field_text(sub, f.0)).collect();
         let Some(d) = self.doc_mut(page) else { return 0 };
         let enc = d.enc;
-        let Some(si) = d.objects.iter().position(|o| o.kind() == "Symb" && o.int("sym") == Some(sub)) else { return 0 };
+        let Some(si) = d.objects.iter().position(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(sub)) else { return 0 };
         let Some((beg, end)) = d.all_groups().into_iter().find(|(s, e)| *s <= si && si <= *e) else { return 0 };
         let mut n = 0;
-        let mut bb: Option<[f64; 4]> = d.objects[beg].nums("bound").filter(|v| v.len() >= 4).map(|v| [v[0], v[1], v[0] + v[2], v[1] + v[3]]);
+        let mut bb: Option<[f64; 4]> = d.objects[beg].raw_nums("bound").filter(|v| v.len() >= 4).map(|v| [v[0], v[1], v[0] + v[2], v[1] + v[3]]);
         for ((kind, at, size), text) in fields.iter().zip(texts) {
             let mut o = Obj::new(kind, default_text_style(*size));
             if *kind == "sTyp" {
@@ -202,7 +202,7 @@ impl Session {
                 o.set_text(&text, enc);
                 fit_rect(&mut o, &text);
             }
-            if let Some(r) = o.nums("rect").filter(|v| v.len() >= 4) {
+            if let Some(r) = o.raw_nums("rect").filter(|v| v.len() >= 4) {
                 let b = bb.get_or_insert([r[0], r[1], r[0] + r[2], r[1] + r[3]]);
                 *b = [b[0].min(r[0]), b[1].min(r[1]), b[2].max(r[0] + r[2]), b[3].max(r[1] + r[3])];
             }
@@ -210,8 +210,8 @@ impl Session {
             d.objects.insert(end + n, o);
             n += 1;
         }
-        if let (Some(b), true) = (bb, d.objects[beg].kind() == "SBeg") {
-            d.objects[beg].set_nums("bound", &[b[0].floor(), b[1].floor(), (b[2] - b[0]).ceil(), (b[3] - b[1]).ceil()]);
+        if let (Some(b), true) = (bb, d.objects[beg].raw_kind() == "SBeg") {
+            d.objects[beg].raw_set_nums("bound", &[b[0].floor(), b[1].floor(), (b[2] - b[0]).ceil(), (b[3] - b[1]).ceil()]);
         }
         n
     }
@@ -238,7 +238,7 @@ impl Session {
                 let enc = d.enc;
                 for i in objs {
                     let o = &mut d.objects[i];
-                    if o.kind() == field && o.int("sym") == Some(sym) {
+                    if o.raw_kind() == field && o.raw_int("sym") == Some(sym) {
                         if value.is_empty() {
                             o.rec.remove("text");
                         } else {
@@ -277,12 +277,12 @@ impl Session {
             if let Some(d) = self.doc_mut(page) {
                 for i in objs {
                     let o = &mut d.objects[i];
-                    if o.int("sym") != Some(sub) {
+                    if o.raw_int("sym") != Some(sub) {
                         continue;
                     }
-                    if o.kind() == "Symb" {
+                    if o.raw_kind() == "Symb" {
                         o.rec.remove("ref");
-                    } else if matches!(o.kind().as_str(), "sKen" | "sLge" | "sTyp" | "sTx1" | "sTx2" | "sTx3") {
+                    } else if matches!(o.raw_kind().as_str(), "sKen" | "sLge" | "sTyp" | "sTx1" | "sTx2" | "sTx3") {
                         o.rec.remove("text");
                     }
                 }
@@ -348,16 +348,17 @@ mod tests {
         assert!(missing.contains(&"sLge") && missing.contains(&"sTx3"), "{missing:?}");
         let (page, objs) = s.locate_sym(sub).unwrap();
         let d = s.doc(page).unwrap();
-        let symb = objs.iter().map(|i| &d.objects[*i]).find(|o| o.kind() == "Symb").unwrap();
-        assert_eq!(symb.int("ref"), Some(master));
-        assert_eq!(symb.get("kind").unwrap().trim(), SUB_KIND);
+        let symb = objs.iter().map(|i| &d.objects[*i]).find(|o| o.raw_kind() == "Symb").unwrap();
+        assert_eq!(symb.raw_int("ref"), Some(master));
+        assert_eq!(symb.raw_get("kind").unwrap().trim(), SUB_KIND);
         // fehlende Felder setzen: sie zeigen Lage und AKS
-        let at = symb.nums("pt").unwrap();
+        let at = symb.raw_nums("pt").unwrap();
         let add: Vec<(&str, [f64; 2], f64)> = missing.iter().enumerate().map(|(i, k)| (*k, [at[0] + 20.0, at[1] - 12.0 * i as f64], 9.0)).collect();
         assert_eq!(s.add_sub_fields(sub, &add), add.len());
         let (page, objs) = s.locate_sym(sub).unwrap();
         let d = s.doc(page).unwrap();
-        let shown: Vec<(String, String)> = objs.iter().map(|i| &d.objects[*i]).filter(|o| o.int("sym") == Some(sub) && o.kind() != "Symb").map(|o| (o.kind(), o.text().unwrap_or_default())).collect();
+        let shown: Vec<(String, String)> =
+            objs.iter().map(|i| &d.objects[*i]).filter(|o| o.raw_int("sym") == Some(sub) && o.raw_kind() != "Symb").map(|o| (o.raw_kind(), o.text().unwrap_or_default())).collect();
         assert!(shown.contains(&("sLge".into(), format!("/{lage}"))), "{shown:?}");
         assert!(shown.contains(&("sTx3".into(), "L01.TF11".into())), "{shown:?}");
         // lösen
@@ -366,8 +367,8 @@ mod tests {
         assert_eq!(s.project().unwrap().ken(ken).and_then(|k| num(k, "used")), Some(used));
         let (page, objs) = s.locate_sym(sub).unwrap();
         let d = s.doc(page).unwrap();
-        assert!(objs.iter().map(|i| &d.objects[*i]).filter(|o| o.int("sym") == Some(sub) && o.kind() == "sLge").all(|o| o.text().is_none()));
-        assert!(objs.iter().map(|i| &d.objects[*i]).find(|o| o.kind() == "Symb").unwrap().int("ref").is_none());
+        assert!(objs.iter().map(|i| &d.objects[*i]).filter(|o| o.raw_int("sym") == Some(sub) && o.raw_kind() == "sLge").all(|o| o.text().is_none()));
+        assert!(objs.iter().map(|i| &d.objects[*i]).find(|o| o.raw_kind() == "Symb").unwrap().raw_int("ref").is_none());
         // ein Hauptsymbol lässt sich nicht unterordnen
         assert!(s.link_sub(master, master, None).is_err());
     }

@@ -12,7 +12,7 @@ fn main() {
     for pg in &p.pages {
         let doc = p.load_page(pg.num).unwrap();
         for o in &doc.objects {
-            if let Some(i) = o.int("sym") {
+            if let Some(i) = o.raw_int("sym") {
                 *used.entry(i).or_default() += 1;
             }
         }

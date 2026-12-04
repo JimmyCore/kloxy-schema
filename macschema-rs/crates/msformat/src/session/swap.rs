@@ -32,18 +32,18 @@ impl Session {
         self.ensure_loaded(num).map_err(|e| e.to_string())?;
         let doc = self.doc(num).ok_or("Blatt nicht geladen")?;
         let (gs, ge) = doc.group_of(idx).ok_or("Das ist kein Gerät.")?;
-        let symb = doc.objects[gs..=ge].iter().find(|o| o.kind() == "Symb").ok_or("Gerät ohne Symbol.")?;
-        let old_id = symb.int("sym").filter(|s| *s > 0).ok_or("Gerät ohne Eintrag im Projekt.")?;
-        let old_kind = symb.get("kind").unwrap_or_default();
-        let at = symb.nums("pt").filter(|p| p.len() >= 2).map(|p| [p[0], p[1]]).ok_or("Gerät ohne Position.")?;
-        let typ_old = symb.get("typ").unwrap_or_default();
+        let symb = doc.objects[gs..=ge].iter().find(|o| o.raw_kind() == "Symb").ok_or("Gerät ohne Symbol.")?;
+        let old_id = symb.raw_int("sym").filter(|s| *s > 0).ok_or("Gerät ohne Eintrag im Projekt.")?;
+        let old_kind = symb.raw_get("kind").unwrap_or_default();
+        let at = symb.raw_nums("pt").filter(|p| p.len() >= 2).map(|p| [p[0], p[1]]).ok_or("Gerät ohne Position.")?;
+        let typ_old = symb.raw_get("typ").unwrap_or_default();
         if !compatible(&old_kind, &new.kind()) {
             return Err(format!("{} kann nicht durch {} ersetzt werden (andere Gruppe). Gewählt: {}.", old_kind.trim(), new.kind().trim(), new.name()));
         }
         // texts of the old device
         let mut texts: Vec<(String, String)> = Vec::new();
         for o in &doc.objects[gs..=ge] {
-            let k = o.kind();
+            let k = o.raw_kind();
             if TEXT_KINDS.contains(&k.as_str()) {
                 texts.push((k, o.text().unwrap_or_default()));
             }
@@ -104,7 +104,7 @@ impl Session {
             let mut seen: BTreeMap<String, usize> = BTreeMap::new();
             let mut v = Vec::new();
             for i in r.clone() {
-                let k = doc.objects[i].kind();
+                let k = doc.objects[i].raw_kind();
                 if let Some(list) = by_kind.get(&k) {
                     let n = seen.entry(k.clone()).or_default();
                     if let Some(t) = list.get(*n) {
@@ -123,7 +123,7 @@ impl Session {
         // article type
         if !typ_old.trim().is_empty() {
             let doc = self.doc(num).ok_or("Blatt nicht geladen")?;
-            if let Some(si) = r.clone().find(|i| doc.objects[*i].kind() == "Symb") {
+            if let Some(si) = r.clone().find(|i| doc.objects[*i].raw_kind() == "Symb") {
                 self.set_device_type(num, si, typ_old.trim());
             }
         }
@@ -142,7 +142,7 @@ impl Session {
     /// Returns the number of new tags.
     pub fn retag_pasted(&mut self, num: i64, range: Range<usize>) -> usize {
         let Some(doc) = self.doc(num) else { return 0 };
-        let pasted: BTreeSet<i64> = doc.objects[range.clone()].iter().filter(|o| o.kind() == "Symb").filter_map(|o| o.int("sym")).filter(|s| *s > 0).collect();
+        let pasted: BTreeSet<i64> = doc.objects[range.clone()].iter().filter(|o| o.raw_kind() == "Symb").filter_map(|o| o.raw_int("sym")).filter(|s| *s > 0).collect();
         let Some(p) = self.project() else { return 0 };
         // old Ken -> pasted symbols
         let mut by_ken: BTreeMap<i64, Vec<i64>> = BTreeMap::new();
@@ -224,10 +224,10 @@ impl Session {
             let mut v = Vec::new();
             for i in range {
                 let o = &doc.objects[i];
-                if o.kind() != "sKen" {
+                if o.raw_kind() != "sKen" {
                     continue;
                 }
-                let Some(s) = o.int("sym") else { continue };
+                let Some(s) = o.raw_int("sym") else { continue };
                 if let Some((_, nk)) = news.iter().find(|(syms, _)| syms.contains(&s)) {
                     if let Some(kr) = p.ken(*nk) {
                         v.push((i, self.display_tag(kr, num)));

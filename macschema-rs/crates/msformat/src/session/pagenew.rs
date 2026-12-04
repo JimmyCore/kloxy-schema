@@ -57,7 +57,7 @@ impl Session {
         if let Some(doc) = self.doc_mut(num) {
             let enc = doc.enc;
             for o in doc.objects.iter_mut() {
-                if o.kind().starts_with("Feld") && o.get("kind").map(|k| k.trim() == "Pge_tit_0").unwrap_or(false) {
+                if o.raw_kind().starts_with("Feld") && o.raw_get("kind").map(|k| k.trim() == "Pge_tit_0").unwrap_or(false) {
                     o.set_text(title, enc);
                 }
             }

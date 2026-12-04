@@ -375,10 +375,10 @@ fn parts(w: &Workspace, page: i64, sym: i64) -> (HashMap<String, usize>, Vec<usi
     let mut pins = Vec::new();
     if let Some(d) = w.session.as_ref().and_then(|s| s.doc(page)) {
         for (i, o) in d.objects.iter().enumerate() {
-            if o.int("sym") != Some(sym) {
+            if o.raw_int("sym") != Some(sym) {
                 continue;
             }
-            let k = o.kind();
+            let k = o.raw_kind();
             if k == "sAns" {
                 pins.push(i);
             } else {
@@ -867,7 +867,7 @@ pub(crate) fn apply_bind(w: &mut Workspace, page: i64, range: std::ops::Range<us
     };
     let Some(st) = w.kp.as_ref().and_then(|k| k.plc.station(b.station)).cloned() else { return "Station gibt es nicht mehr.".into() };
     let l = layout(&cat, &st);
-    let Some(sym) = w.session.as_ref().and_then(|s| s.doc(page)).and_then(|d| range.clone().find(|i| d.objects[*i].kind() == "Symb").and_then(|i| d.objects[i].int("sym"))) else {
+    let Some(sym) = w.session.as_ref().and_then(|s| s.doc(page)).and_then(|d| range.clone().find(|i| d.objects[*i].raw_kind() == "Symb").and_then(|i| d.objects[i].raw_int("sym"))) else {
         return String::new();
     };
     let all = drawn(w);
@@ -1021,7 +1021,7 @@ pub(crate) fn on_principle(w: &Workspace) -> Vec<i64> {
         .iter()
         .map(|p| p.0)
         .filter(|n| s.is_principle_sheet(*n))
-        .filter(|n| s.doc(*n).is_some_and(|d| d.objects.iter().any(|o| o.kind() == "Symb" && o.get("symbol").is_some_and(|x| ps::is_plc_symbol(x.trim())))))
+        .filter(|n| s.doc(*n).is_some_and(|d| d.objects.iter().any(|o| o.raw_kind() == "Symb" && o.raw_get("symbol").is_some_and(|x| ps::is_plc_symbol(x.trim())))))
         .collect()
 }
 
@@ -1091,7 +1091,7 @@ pub fn select(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let Some(d) = drawn(w).into_iter().find(|d| d.sym == sym) else { return out(w, false, "Symbol nicht gefunden.", vec![]) };
     let _ = w.session.as_mut().map(|s| s.ensure_loaded(d.page));
     let range: Vec<usize> =
-        w.session.as_ref().and_then(|s| s.doc(d.page)).map(|doc| doc.objects.iter().enumerate().filter(|(_, o)| o.int("sym") == Some(sym)).map(|(i, _)| i).collect()).unwrap_or_default();
+        w.session.as_ref().and_then(|s| s.doc(d.page)).map(|doc| doc.objects.iter().enumerate().filter(|(_, o)| o.raw_int("sym") == Some(sym)).map(|(i, _)| i).collect()).unwrap_or_default();
     let Some(&first) = range.first() else { return out(w, false, "Symbol nicht gefunden.", vec![]) };
     let sel: Vec<usize> = w.session.as_ref().and_then(|s| s.doc(d.page)).and_then(|doc| doc.group_of(first)).map(|(a, b)| (a..=b).collect()).unwrap_or(range);
     let items = w.page_items(d.page);
@@ -1478,7 +1478,7 @@ fn selected_sym(w: &Workspace) -> Option<(i64, i64)> {
     let d = w.session.as_ref()?.doc(w.sel_page)?;
     let i = *w.selection.first()?;
     let (a, b) = d.group_of(i)?;
-    let sym = d.objects[a..=b].iter().find(|o| o.kind() == "Symb")?.int("sym")?;
+    let sym = d.objects[a..=b].iter().find(|o| o.raw_kind() == "Symb")?.raw_int("sym")?;
     Some((w.sel_page, sym))
 }
 
@@ -1496,7 +1496,7 @@ pub(crate) fn pick_box_at(w: &mut Workspace, ev: &crate::draw::tools::InputEv) -
                     let (x0, x1) = pts.iter().fold((f64::MAX, f64::MIN), |a, p| (a.0.min(p[0]), a.1.max(p[0])));
                     let (y0, y1) = pts.iter().fold((f64::MAX, f64::MIN), |a, p| (a.0.min(p[1]), a.1.max(p[1])));
                     let on = (x0..=x1).contains(&ev.x) && (y0..=y1).contains(&ev.y);
-                    let plc = doc.objects.get(o).filter(|x| x.kind() == "Symb").and_then(|x| x.int("sym")).and_then(|sym| s.project()?.sym(sym)).is_some_and(|r| {
+                    let plc = doc.objects.get(o).filter(|x| x.raw_kind() == "Symb").and_then(|x| x.raw_int("sym")).and_then(|sym| s.project()?.sym(sym)).is_some_and(|r| {
                         let g = r.get_str("sign").unwrap_or_default();
                         (ps::role_of(g.trim()) == Some(PlcRole::Channel) && ps::is_plc_symbol(g.trim())) || r.get_str("kind").is_some_and(|k| k.trim().starts_with("LAbb_"))
                     });
@@ -1507,7 +1507,7 @@ pub(crate) fn pick_box_at(w: &mut Workspace, ev: &crate::draw::tools::InputEv) -
         };
         let as_box = |o: usize| {
             let (a, b) = doc.group_of(o)?;
-            let sym = doc.objects[a..=b].iter().find(|x| x.kind() == "Symb").and_then(|x| x.int("sym"))?;
+            let sym = doc.objects[a..=b].iter().find(|x| x.raw_kind() == "Symb").and_then(|x| x.raw_int("sym"))?;
             let rec = s.project().and_then(|p| p.sym(sym));
             let sign = rec.and_then(|r| r.get_str("sign")).unwrap_or_default();
             let sign = sign.trim();
@@ -1632,7 +1632,7 @@ pub fn link(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         return out(w, false, "Auswahl ist verloren gegangen.", vec![]);
     };
     let range = w.session.as_ref().and_then(|s| s.doc(page)).and_then(|d| {
-        let i = d.objects.iter().position(|o| o.kind() == "Symb" && o.int("sym") == Some(sym))?;
+        let i = d.objects.iter().position(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(sym))?;
         d.group_of(i).map(|(a, b)| a..b + 1)
     });
     let Some(range) = range else {
@@ -1790,8 +1790,8 @@ pub fn hints(w: &Workspace, page: i64) -> Vec<msformat::draw::Item> {
     }
     let mut out = Vec::new();
     for (i, o) in d.objects.iter().enumerate() {
-        let Some(role) = o.int("sym").and_then(|x| roles.get(&x)) else { continue };
-        let k = o.kind();
+        let Some(role) = o.raw_int("sym").and_then(|x| roles.get(&x)) else { continue };
+        let k = o.raw_kind();
         if !o.text().unwrap_or_default().trim().is_empty() {
             continue;
         }

@@ -17,7 +17,7 @@ fn main() {
         s.ensure_loaded(*n).unwrap();
         let doc = s.doc(*n).unwrap();
         let title = s.page_list().into_iter().find(|p| p.0 == *n).unwrap().1;
-        let tags: Vec<String> = doc.objects.iter().filter(|o| o.kind() == "sKen").filter_map(|o| o.text()).collect();
+        let tags: Vec<String> = doc.objects.iter().filter(|o| o.raw_kind() == "sKen").filter_map(|o| o.text()).collect();
         let left: Vec<String> = doc.objects.iter().filter_map(|o| o.text()).filter(|t| t.contains(&from)).collect();
         println!("Blatt {n} „{title}“: Kennzeichen {tags:?}; noch {from}: {left:?}");
     }

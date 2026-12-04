@@ -13,13 +13,13 @@ fn potentials_and_check() {
     // the L1 interruption point on page 10 and its counterpart on page 11 share one potential
     s.ensure_loaded(10).unwrap();
     let doc = s.doc(10).unwrap();
-    let ans = doc.objects.iter().position(|o| o.kind() == "sAns" && o.int("sym") == Some(7)).unwrap();
+    let ans = doc.objects.iter().position(|o| o.raw_kind() == "sAns" && o.raw_int("sym") == Some(7)).unwrap();
     let p = pot.of_object(10, ans).expect("pin in a net");
     let pages = pot.pages_of(p);
     assert!(pages.contains(&10) && pages.contains(&11), "{pages:?}");
     assert!(pot.name(p).contains("L1"), "{}", pot.name(p));
     // N and L1 are different potentials
-    let n_ans = doc.objects.iter().position(|o| o.kind() == "sAns" && o.int("sym") == Some(10)).unwrap();
+    let n_ans = doc.objects.iter().position(|o| o.raw_kind() == "sAns" && o.raw_int("sym") == Some(10)).unwrap();
     assert_ne!(pot.of_object(10, n_ans), Some(p));
     let f = s.check_connections().unwrap();
     for x in &f {
@@ -39,7 +39,7 @@ fn potentials_and_check() {
     assert!(!f.iter().any(|x| x.page == 12 && x.at == Some([700.0, 400.0])));
     // connect the branch to a device connection of page 12
     let doc = s.doc(12).unwrap();
-    let pin = doc.objects.iter().filter(|o| o.kind() == "sAns").filter_map(|o| o.nums("pt")).next().unwrap();
+    let pin = doc.objects.iter().filter(|o| o.raw_kind() == "sAns").filter_map(|o| o.raw_nums("pt")).next().unwrap();
     s.add_line(12, [700.0, 300.0], [pin[0], 300.0], &style).unwrap();
     s.add_line(12, [pin[0], 300.0], [pin[0], pin[1]], &style).unwrap();
     let f = s.check_connections().unwrap();
@@ -55,7 +55,7 @@ fn auto_junctions() {
     let mut s = Session::open(&dir).unwrap();
     s.ensure_loaded(12).unwrap();
     let st = msformat::session::default_line_style();
-    let dots = |s: &Session| s.doc(12).unwrap().objects.iter().filter(|o| o.kind() == "Point").count();
+    let dots = |s: &Session| s.doc(12).unwrap().objects.iter().filter(|o| o.raw_kind() == "Point").count();
     let d0 = dots(&s);
     // rail, then a branch ending on its middle -> one dot
     assert_eq!(s.add_wire(12, [600.0, 400.0], [800.0, 400.0], &st).unwrap().1, 0);
@@ -170,8 +170,8 @@ fn terminal_on_wire() {
     // the terminal's connection lies on the wire: same potential as the wire
     let pot = s.potentials().unwrap();
     let doc = s.doc(12).unwrap();
-    let ans = r.clone().find(|i| doc.objects[*i].kind() == "sAns").expect("connection");
-    let wire = doc.objects.iter().position(|o| o.kind() == "Line" && o.nums("line").map(|v| v[0] == w[0] && v[1].min(v[3]) <= y && v[1].max(v[3]) >= y).unwrap_or(false)).expect("wire");
+    let ans = r.clone().find(|i| doc.objects[*i].raw_kind() == "sAns").expect("connection");
+    let wire = doc.objects.iter().position(|o| o.raw_kind() == "Line" && o.raw_nums("line").map(|v| v[0] == w[0] && v[1].min(v[3]) <= y && v[1].max(v[3]) >= y).unwrap_or(false)).expect("wire");
     assert_eq!(pot.of_object(12, ans), pot.of_object(12, wire));
     // the terminal is connected on both sides
     let f = s.check_connections().unwrap();
@@ -248,12 +248,12 @@ fn plan_wires_equals_add_wire() {
         }
         let plan = s.plan_wires(12, &path, true);
         let n0 = s.doc(12).unwrap().objects.len();
-        let dots0: Vec<[f64; 2]> = s.doc(12).unwrap().objects.iter().filter(|o| o.kind() == "Point").filter_map(|o| o.nums("pt")).map(|v| [v[0], v[1]]).collect();
+        let dots0: Vec<[f64; 2]> = s.doc(12).unwrap().objects.iter().filter(|o| o.raw_kind() == "Point").filter_map(|o| o.raw_nums("pt")).map(|v| [v[0], v[1]]).collect();
         for seg in &path {
             s.add_wire(12, [seg[0], seg[1]], [seg[2], seg[3]], &st).unwrap();
         }
         let doc = s.doc(12).unwrap();
-        let added: Vec<[f64; 2]> = doc.objects[n0..].iter().filter(|o| o.kind() == "Point").filter_map(|o| o.nums("pt")).map(|v| [v[0], v[1]]).collect();
+        let added: Vec<[f64; 2]> = doc.objects[n0..].iter().filter(|o| o.raw_kind() == "Point").filter_map(|o| o.raw_nums("pt")).map(|v| [v[0], v[1]]).collect();
         let mut want = plan.dots.clone();
         want.sort_by(|a, b| a.partial_cmp(b).unwrap());
         let mut got = added.clone();
@@ -266,7 +266,7 @@ fn plan_wires_equals_add_wire() {
         let g = msformat::session::nets::page_graph(doc);
         for c in &plan.crossings {
             assert!(
-                !doc.objects.iter().any(|o| o.kind() == "Point" && o.nums("pt").is_some_and(|v| (v[0] - c[0]).abs() < 0.05 && (v[1] - c[1]).abs() < 0.05)),
+                !doc.objects.iter().any(|o| o.raw_kind() == "Point" && o.raw_nums("pt").is_some_and(|v| (v[0] - c[0]).abs() < 0.05 && (v[1] - c[1]).abs() < 0.05)),
                 "Kreuzung {c:?} hat einen Punkt, Weg {path:?}, neue Punkte {added:?}, Plan {plan:?}"
             );
             with_cross += 1;

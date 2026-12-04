@@ -322,9 +322,9 @@ fn sample(doc: &Doc, h: &PageHeader) -> Vec<(Band, f64)> {
     let mut out = Vec::new();
     let base = h.frame[1];
     for (a, b) in doc.groups() {
-        let Some(sy) = (a..=b).map(|i| &doc.objects[i]).find(|o| o.kind() == "Symb") else { continue };
-        let Some(band) = Band::of_kind(&sy.get("kind").unwrap_or_default()) else { continue };
-        let Some(p) = sy.nums("pt").filter(|v| v.len() >= 2) else { continue };
+        let Some(sy) = (a..=b).map(|i| &doc.objects[i]).find(|o| o.raw_kind() == "Symb") else { continue };
+        let Some(band) = Band::of_kind(&sy.raw_get("kind").unwrap_or_default()) else { continue };
+        let Some(p) = sy.raw_nums("pt").filter(|v| v.len() >= 2) else { continue };
         // nur was im Zeichenrahmen liegt (Legenden und Abgelegtes daneben zählen nicht)
         if p[1] < base - 0.5 || p[1] > base + h.frame[3] + 0.5 {
             continue;
@@ -481,23 +481,23 @@ pub fn page_state(doc: &Doc) -> String {
     let mut devices = 0;
     let mut strips: Vec<String> = Vec::new();
     for (a, b) in doc.groups() {
-        let Some(sy) = (a..=b).map(|i| &doc.objects[i]).find(|o| o.kind() == "Symb") else { continue };
+        let Some(sy) = (a..=b).map(|i| &doc.objects[i]).find(|o| o.raw_kind() == "Symb") else { continue };
         if sy.is_locked() {
             continue;
         }
-        let kind = sy.get("kind").unwrap_or_default();
+        let kind = sy.raw_get("kind").unwrap_or_default();
         // Verweise der Schienen am Rand belegen keinen Pfad
         if kind.contains("Abb_prv") || kind.contains("Abb_nxt") {
             continue;
         }
-        let Some(p) = sy.nums("pt").filter(|v| v.len() >= 2) else { continue };
+        let Some(p) = sy.raw_nums("pt").filter(|v| v.len() >= 2) else { continue };
         let i = ((p[0] - h.zero[0]) / pw).floor() as i64;
         if i >= 0 && i < count {
             used[i as usize] = true;
         }
         devices += 1;
         if kind.trim() == "MKle_X" {
-            if let Some(t) = (a..=b).map(|i| &doc.objects[i]).find(|o| o.kind() == "sKen").and_then(|o| o.text()) {
+            if let Some(t) = (a..=b).map(|i| &doc.objects[i]).find(|o| o.raw_kind() == "sKen").and_then(|o| o.text()) {
                 let t = t.trim().replace('\n', " ");
                 if !t.is_empty() && !strips.contains(&t) {
                     strips.push(t);
@@ -551,18 +551,18 @@ pub fn check(aufbau: &Aufbau, doc: &Doc, from: usize) -> Vec<(usize, String)> {
         if a < from {
             continue;
         }
-        let Some(sy) = (a..=b).map(|i| &doc.objects[i]).find(|o| o.kind() == "Symb") else { continue };
-        let Some(band) = Band::of_kind(&sy.get("kind").unwrap_or_default()) else { continue };
+        let Some(sy) = (a..=b).map(|i| &doc.objects[i]).find(|o| o.raw_kind() == "Symb") else { continue };
+        let Some(band) = Band::of_kind(&sy.raw_get("kind").unwrap_or_default()) else { continue };
         if band == Band::Rails {
             continue;
         }
-        let Some(p) = sy.nums("pt").filter(|v| v.len() >= 2) else { continue };
+        let Some(p) = sy.raw_nums("pt").filter(|v| v.len() >= 2) else { continue };
         let want = page.y(&h, band);
         let ok = (p[1] - want).abs() < 0.5 || (band == Band::Terminals && rows.iter().any(|r| (r - p[1]).abs() < 0.5));
         if !ok {
             let tag = (a..=b)
                 .map(|i| &doc.objects[i])
-                .find(|o| o.kind() == "sKen")
+                .find(|o| o.raw_kind() == "sKen")
                 .and_then(|o| o.text())
                 .map(|t| t.trim().replace('\n', " "))
                 .filter(|t| !t.is_empty())
@@ -584,9 +584,9 @@ pub fn deviations(aufbau: &Aufbau, doc: &Doc) -> Option<String> {
     let page = aufbau.for_page(doc);
     let mut by: BTreeMap<Band, Vec<f64>> = BTreeMap::new();
     for (a, b) in doc.groups() {
-        let Some(sy) = (a..=b).map(|i| &doc.objects[i]).find(|o| o.kind() == "Symb") else { continue };
-        let Some(band) = Band::of_kind(&sy.get("kind").unwrap_or_default()) else { continue };
-        let Some(p) = sy.nums("pt").filter(|v| v.len() >= 2) else { continue };
+        let Some(sy) = (a..=b).map(|i| &doc.objects[i]).find(|o| o.raw_kind() == "Symb") else { continue };
+        let Some(band) = Band::of_kind(&sy.raw_get("kind").unwrap_or_default()) else { continue };
+        let Some(p) = sy.raw_nums("pt").filter(|v| v.len() >= 2) else { continue };
         if p[1] < h.frame[1] || p[1] > h.frame[1] + h.frame[3] {
             continue;
         }

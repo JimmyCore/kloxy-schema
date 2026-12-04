@@ -20,13 +20,13 @@ use std::path::Path;
 fn logo_targets(doc: &Doc) -> Vec<(usize, [f64; 4], Option<i64>)> {
     let mut v = Vec::new();
     for (i, o) in doc.objects.iter().enumerate() {
-        let k = o.kind();
+        let k = o.raw_kind();
         if k == "Logo_lck" {
-            if let Some(r) = o.nums("rect").filter(|r| r.len() >= 4) {
+            if let Some(r) = o.raw_nums("rect").filter(|r| r.len() >= 4) {
                 v.push((i, [r[0], r[1], r[2], r[3]], None));
             }
         } else if k == "Pict_lck" {
-            let Some(e) = o.int("ext") else { continue };
+            let Some(e) = o.raw_int("ext") else { continue };
             let subj = doc.ext(e).and_then(|r| r.get("data")).and_then(|l| l.payload.as_ref()).and_then(|p| crate::image::pdf_subject(p));
             if let Some(s) = subj.filter(|s| s.starts_with("schemagpt-logo ") || s.starts_with("kloxy-logo ")) {
                 let n: Vec<f64> = s.split_whitespace().skip(1).take(4).filter_map(|x| x.parse().ok()).collect();
@@ -53,7 +53,7 @@ impl Session {
         if let Some(l) = self.project().and_then(|p| p.header("logo")).filter(|s| !s.trim().is_empty()) {
             return Some(l.trim().to_string());
         }
-        self.pages.values().flat_map(|st| st.doc.objects.iter()).find(|o| o.kind().starts_with("Logo")).and_then(|o| o.get("sign")).map(|s| s.trim().to_string())
+        self.pages.values().flat_map(|st| st.doc.objects.iter()).find(|o| o.raw_kind().starts_with("Logo")).and_then(|o| o.raw_get("sign")).map(|s| s.trim().to_string())
     }
 
     /// Replaces the logo drawing of the project (all pages) with a text logo.
@@ -143,7 +143,7 @@ impl Session {
                 let pdf = crate::image::raster_to_pdf(&raster, w, h, &subject);
                 let doc = &self.pages[&n].doc;
                 let same = ext.and_then(|e| doc.ext(e)).and_then(|r| r.get("data")).and_then(|l| l.payload.as_ref()).map(|p| *p == pdf).unwrap_or(false)
-                    && doc.objects[i].nums("rect").map(|r| r.iter().zip(rect.iter()).all(|(a, b)| (a - b).abs() < 0.01)).unwrap_or(false);
+                    && doc.objects[i].raw_nums("rect").map(|r| r.iter().zip(rect.iter()).all(|(a, b)| (a - b).abs() < 0.01)).unwrap_or(false);
                 if same {
                     continue;
                 }
@@ -187,7 +187,7 @@ impl Session {
             self.ensure_loaded(n)?;
             let found: Vec<(usize, [f64; 4], String)> = logo_targets(&self.pages[&n].doc)
                 .into_iter()
-                .filter(|(i, _, _)| self.pages[&n].doc.objects[*i].kind() == "Pict_lck")
+                .filter(|(i, _, _)| self.pages[&n].doc.objects[*i].raw_kind() == "Pict_lck")
                 .filter_map(|(i, area, ext)| {
                     let subj = ext.and_then(|e| self.pages[&n].doc.ext(e)).and_then(|r| r.get("data")).and_then(|l| l.payload.as_ref()).and_then(|p| crate::image::pdf_subject(p))?;
                     Some((i, area, subj.split_whitespace().nth(5).unwrap_or("KLX001").to_string()))
@@ -243,7 +243,7 @@ impl Session {
             .iter()
             .map(|o| {
                 let mut o = o.clone();
-                if let Some(e) = o.int("ext") {
+                if let Some(e) = o.raw_int("ext") {
                     if let Some(n) = map.get(&e) {
                         o.rec.set("ext", &n.to_string());
                     }

@@ -34,7 +34,7 @@ fn count(w: &Workspace) -> usize {
 }
 fn pins_in(w: &Workspace, ids: &[usize]) -> Vec<P> {
     let doc = w.session.as_ref().unwrap().doc(PAGE).unwrap();
-    ids.iter().filter_map(|i| doc.objects.get(*i)).filter(|o| o.kind() == "sAns").filter_map(|o| o.nums("pt").map(|v| [v[0], v[1]])).collect()
+    ids.iter().filter_map(|i| doc.objects.get(*i)).filter(|o| o.raw_kind() == "sAns").filter_map(|o| o.raw_nums("pt").map(|v| [v[0], v[1]])).collect()
 }
 fn put_line(w: &mut Workspace, a: P, b: P) -> usize {
     let st = msformat::session::default_line_style();
@@ -138,11 +138,11 @@ fn connect_all_through_wire_joint() {
     let through = mine.iter().any(|l| (l[0] - top[0]).abs() < 0.01 && (l[2] - top[0]).abs() < 0.01 && l[1].min(l[3]) < jy && l[1].max(l[3]) > jy);
     eprintln!("Vorschlag läuft durch die Fuge: {through}");
     if through {
-        let dots0 = w.session.as_ref().unwrap().doc(PAGE).unwrap().objects.iter().filter(|o| o.kind() == "Point").count();
+        let dots0 = w.session.as_ref().unwrap().doc(PAGE).unwrap().objects.iter().filter(|o| o.raw_kind() == "Point").count();
         assert!(exec(&mut w, "auto.accept").ok);
         let doc = w.session.as_ref().unwrap().doc(PAGE).unwrap();
-        let dot_at_joint = doc.objects.iter().any(|o| o.kind() == "Point" && o.nums("pt").is_some_and(|v| (v[0] - top[0]).abs() < 0.01 && (v[1] - jy).abs() < 0.01));
-        let dots1 = doc.objects.iter().filter(|o| o.kind() == "Point").count();
+        let dot_at_joint = doc.objects.iter().any(|o| o.raw_kind() == "Point" && o.raw_nums("pt").is_some_and(|v| (v[0] - top[0]).abs() < 0.01 && (v[1] - jy).abs() < 0.01));
+        let dots1 = doc.objects.iter().filter(|o| o.raw_kind() == "Point").count();
         eprintln!("Punkte vorher {dots0} nachher {dots1}; Verbindungspunkt an der Fuge: {dot_at_joint}");
     }
 }
@@ -260,7 +260,7 @@ fn cursor_near_end_of_unselected_wire() {
     let u = w.input(ev("up", 6003.0, 6040.0));
     eprintln!("Up: cursor {:?} committed {:?}", u.cursor, u.committed);
     let doc = w.session.as_ref().unwrap().doc(PAGE).unwrap();
-    let ls: Vec<_> = doc.objects.iter().filter(|o| o.kind() == "Line").filter_map(|o| o.nums("line")).filter(|v| v[0] > 5900.0 && v[1] > 5900.0).collect();
+    let ls: Vec<_> = doc.objects.iter().filter(|o| o.raw_kind() == "Line").filter_map(|o| o.raw_nums("line")).filter(|v| v[0] > 5900.0 && v[1] > 5900.0).collect();
     eprintln!("Leitungen danach {ls:?} (vorher Stück {l})");
 }
 

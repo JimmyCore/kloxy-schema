@@ -16,7 +16,7 @@ fn sheet(name: &str) -> Option<(std::path::PathBuf, Session, Library)> {
     let mut s = Session::open(&dir).unwrap();
     s.ensure_loaded(12).unwrap();
     let mut doc = s.doc(12).unwrap().clone();
-    doc.objects.retain(|o| o.kind().ends_with("_lck"));
+    doc.objects.retain(|o| o.raw_kind().ends_with("_lck"));
     s.add_page_doc(50, doc, "Kanäle").unwrap();
     Some((base, s, Library::open(&lib)))
 }
@@ -26,9 +26,9 @@ fn place(s: &mut Session, lib: &Library, id: &str, at: [f64; 2]) -> (Vec<[f64; 2
     let sym = SymbolFile::load(&lib.find(id).unwrap()).unwrap();
     let r = s.place_symbol(50, &sym, at, None).unwrap();
     let doc = s.doc(50).unwrap();
-    let pins = r.clone().filter(|i| doc.objects[*i].kind() == "sAns").filter_map(|i| doc.objects[i].nums("pt")).map(|v| [v[0], v[1]]).collect();
-    let tx1 = r.clone().find(|i| doc.objects[*i].kind() == "sTx1");
-    let bez = r.clone().find(|i| doc.objects[*i].kind() == "sBez");
+    let pins = r.clone().filter(|i| doc.objects[*i].raw_kind() == "sAns").filter_map(|i| doc.objects[i].raw_nums("pt")).map(|v| [v[0], v[1]]).collect();
+    let tx1 = r.clone().find(|i| doc.objects[*i].raw_kind() == "sTx1");
+    let bez = r.clone().find(|i| doc.objects[*i].raw_kind() == "sBez");
     (pins, tx1, bez)
 }
 

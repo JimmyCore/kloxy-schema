@@ -142,7 +142,7 @@ impl Workspace {
                             let t = o.text()?;
                             let (start, len) = locate(&t, q)?;
                             let at = o.bbox().map(|b| [(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0]);
-                            Some((i, o.kind(), t, start, len, at))
+                            Some((i, o.raw_kind(), t, start, len, at))
                         })
                         .collect()
                 })
@@ -181,10 +181,10 @@ impl Workspace {
         let mut text = None;
         for &i in &self.selection {
             let Some(o) = doc.objects.get(i) else { continue };
-            if o.kind() == "sKen" {
+            if o.raw_kind() == "sKen" {
                 return Some(RenameTarget { kind: "tag", idx: i, text: o.text().unwrap_or_default().replace('\n', " ") });
             }
-            if text.is_none() && o.kind() == "Text" && !o.is_locked() && !self.locked_set(self.sel_page).contains(&i) {
+            if text.is_none() && o.raw_kind() == "Text" && !o.is_locked() && !self.locked_set(self.sel_page).contains(&i) {
                 text = o.text().map(|t| RenameTarget { kind: "text", idx: i, text: t });
             }
         }
@@ -192,7 +192,7 @@ impl Workspace {
         if text.is_none() {
             for &i in &self.selection {
                 if let Some((a, b)) = doc.group_of(i) {
-                    if let Some(k) = (a..=b).find(|j| doc.objects[*j].kind() == "sKen") {
+                    if let Some(k) = (a..=b).find(|j| doc.objects[*j].raw_kind() == "sKen") {
                         return Some(RenameTarget { kind: "tag", idx: k, text: doc.objects[k].text().unwrap_or_default().replace('\n', " ") });
                     }
                 }
@@ -284,7 +284,7 @@ pub fn replace(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let mut last = None;
     for (p, o) in targets {
         let Some(obj) = w.session.as_ref().and_then(|s| s.doc(p)).and_then(|d| d.objects.get(o)) else { continue };
-        let kind = obj.kind();
+        let kind = obj.raw_kind();
         // der Text kann sich durch ein früheres Ersetzen schon geändert haben (Kennzeichen erscheinen mehrfach)
         let Some(cur) = obj.text() else { continue };
         if !w.text_replaceable(p, o, &kind) {

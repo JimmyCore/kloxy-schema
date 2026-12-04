@@ -118,8 +118,8 @@ impl Workspace {
             let Some(doc) = self.session.as_ref().and_then(|s| s.doc(page)) else { return (vec![], None) };
             ids.iter()
                 .filter_map(|i| doc.objects.get(*i))
-                .filter(|o| o.kind() == "sAns")
-                .filter_map(|o| o.nums("pt").filter(|v| v.len() >= 2 && v[0].is_finite() && v[1].is_finite()).map(|v| [v[0], v[1]]))
+                .filter(|o| o.raw_kind() == "sAns")
+                .filter_map(|o| o.raw_nums("pt").filter(|v| v.len() >= 2 && v[0].is_finite() && v[1].is_finite()).map(|v| [v[0], v[1]]))
                 .collect()
         };
         if pins.is_empty() {

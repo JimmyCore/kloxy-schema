@@ -31,20 +31,20 @@ fn count(w: &Workspace) -> usize {
 }
 
 fn line(w: &Workspace, i: usize) -> [f64; 4] {
-    let v = w.session.as_ref().unwrap().doc(PAGE).unwrap().objects[i].nums("line").expect("line");
+    let v = w.session.as_ref().unwrap().doc(PAGE).unwrap().objects[i].raw_nums("line").expect("line");
     [v[0], v[1], v[2], v[3]]
 }
 
 /// Alle Leitungen des Blatts als Liste (Objektnummer, Stück).
 fn lines(w: &Workspace) -> Vec<(usize, [f64; 4])> {
     let doc = w.session.as_ref().unwrap().doc(PAGE).unwrap();
-    (0..doc.objects.len()).filter(|i| doc.objects[*i].kind() == "Line").map(|i| (i, line(w, i))).collect()
+    (0..doc.objects.len()).filter(|i| doc.objects[*i].raw_kind() == "Line").map(|i| (i, line(w, i))).collect()
 }
 
 /// Anschlüsse der Objekte ab `from` (das gesetzte Gerät).
 fn placed_pins(w: &Workspace, from: usize) -> Vec<P> {
     let doc = w.session.as_ref().unwrap().doc(PAGE).unwrap();
-    doc.objects[from..].iter().filter(|o| o.kind() == "sAns").filter_map(|o| o.nums("pt").map(|v| [v[0], v[1]])).collect()
+    doc.objects[from..].iter().filter(|o| o.raw_kind() == "sAns").filter_map(|o| o.raw_nums("pt").map(|v| [v[0], v[1]])).collect()
 }
 
 fn start(w: &mut Workspace, name: &str) -> String {
@@ -463,7 +463,7 @@ fn click_on_a_bound_device_near_its_pin_selects_the_device() {
     let (a, b) = (pins[0], pins[1]);
     let len = ((b[0] - a[0]).powi(2) + (b[1] - a[1]).powi(2)).sqrt();
     let p = [a[0] + (b[0] - a[0]) / len * 2.0, a[1] + (b[1] - a[1]) / len * 2.0];
-    let doc_kind = |w: &Workspace, i: usize| w.session.as_ref().unwrap().doc(PAGE).unwrap().objects[i].kind();
+    let doc_kind = |w: &Workspace, i: usize| w.session.as_ref().unwrap().doc(PAGE).unwrap().objects[i].raw_kind();
     let hit_dev = {
         let items = w.page_items(PAGE);
         items.iter().any(|it| it.obj.is_some_and(|o| o >= n0) && matches!(it.prim, msformat::draw::Prim::Path { .. }) && crate::base::geometry::prim_dist(&it.prim, p) <= 2.0 + 1e-9)

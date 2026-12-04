@@ -52,14 +52,14 @@ impl Session {
             self.ensure_loaded(n)?;
             let mut upd: Vec<(usize, Vec<i64>)> = Vec::new();
             for (i, o) in self.pages[&n].doc.objects.iter().enumerate() {
-                if o.kind() != "List" {
+                if o.raw_kind() != "List" {
                     continue;
                 }
-                let kind = o.get("kind").unwrap_or_default();
+                let kind = o.raw_get("kind").unwrap_or_default();
                 let family = kind.trim().split('_').next().unwrap_or("").to_string();
                 let Some(entries) = self.list_entries(&family) else { continue };
                 let rows: Vec<i64> = o.rec.lines.iter().filter(|l| l.key() == b"row").map(|l| l.value_str().trim().parse().unwrap_or(0)).collect();
-                let first = o.int("first").unwrap_or(1).max(1) as usize;
+                let first = o.raw_int("first").unwrap_or(1).max(1) as usize;
                 let want: Vec<i64> = (0..rows.len()).map(|k| entries.get(first - 1 + k).copied().unwrap_or(0)).collect();
                 if want != rows {
                     upd.push((i, want));

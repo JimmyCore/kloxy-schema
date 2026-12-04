@@ -47,8 +47,8 @@ pub fn verify(dir: &Path, max_findings: usize) -> Project {
         let doc = Doc::parse(&d).unwrap();
         assert_eq!(doc.to_bytes(), d, "round trip page {}", pg.num);
         for o in &doc.objects {
-            if o.kind() == "Symb" {
-                if let Some(s) = o.int("sym").filter(|s| *s > 0) {
+            if o.raw_kind() == "Symb" {
+                if let Some(s) = o.raw_int("sym").filter(|s| *s > 0) {
                     *seen.entry(s).or_insert(0) += 1;
                 }
             }
@@ -56,7 +56,7 @@ pub fn verify(dir: &Path, max_findings: usize) -> Project {
         // ext cnt == usage
         for (i, e) in doc.exts.iter().enumerate() {
             let cnt: usize = e.get_str("cnt").and_then(|v| v.trim().parse().ok()).unwrap_or(0);
-            let used = doc.objects.iter().filter(|o| o.int("ext") == Some(i as i64 + 1)).count();
+            let used = doc.objects.iter().filter(|o| o.raw_int("ext") == Some(i as i64 + 1)).count();
             assert_eq!(cnt, used, "page {} Ext {} cnt", pg.num, i + 1);
         }
     }
@@ -71,9 +71,9 @@ pub fn verify(dir: &Path, max_findings: usize) -> Project {
     for pg in &p.pages {
         let doc = Doc::parse(&std::fs::read(p.page_path(pg.num)).unwrap()).unwrap();
         for o in &doc.objects {
-            if o.kind() == "sQue" {
-                if let Some(q) = o.int("que").filter(|q| *q > 0) {
-                    let k = o.get("kind").unwrap_or_default();
+            if o.raw_kind() == "sQue" {
+                if let Some(q) = o.raw_int("que").filter(|q| *q > 0) {
+                    let k = o.raw_get("kind").unwrap_or_default();
                     assert_eq!(blocks.get(q as usize - 1).map(|s| s.as_str()), Some(k.trim()), "page {} sQue que {q}", pg.num);
                 }
             }

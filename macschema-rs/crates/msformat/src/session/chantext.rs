@@ -226,10 +226,10 @@ impl Session {
         for (num, _) in self.page_list() {
             let Some(doc) = self.doc(num) else { continue };
             for (i, o) in doc.objects.iter().enumerate() {
-                let Some(s) = o.int("sym").filter(|s| *s > 0) else { continue };
-                let k = o.kind();
+                let Some(s) = o.raw_int("sym").filter(|s| *s > 0) else { continue };
+                let k = o.raw_kind();
                 if k == "Symb" {
-                    let at = o.nums("pt").filter(|v| v.len() >= 2).map(|v| [v[0], v[1]]);
+                    let at = o.raw_nums("pt").filter(|v| v.len() >= 2).map(|v| [v[0], v[1]]);
                     symb.entry(s).or_insert((num, i, at));
                 } else if FIELDS.contains(&k.as_str()) {
                     fields.entry(s).or_default().push(Field { page: num, obj: i, kind: k, text: o.text().unwrap_or_default() });
@@ -472,7 +472,7 @@ impl Session {
         for (num, _) in self.page_list() {
             let Some(doc) = self.doc(num) else { continue };
             for (i, obj) in doc.objects.iter().enumerate() {
-                if obj.kind() != "Text" || obj.int("sym").is_some_and(|s| s > 0) {
+                if obj.raw_kind() != "Text" || obj.raw_int("sym").is_some_and(|s| s > 0) {
                     continue;
                 }
                 let Some(text) = obj.text() else { continue };

@@ -341,7 +341,7 @@ impl Session {
             let Some(p) = self.project() else { break };
             let Some(kr) = p.ken(nk).cloned() else { continue };
             for n in &nums {
-                let hits: Vec<usize> = self.pages[n].doc.objects.iter().enumerate().filter(|(_, o)| o.kind() == "sKen" && o.int("sym") == Some(master)).map(|(i, _)| i).collect();
+                let hits: Vec<usize> = self.pages[n].doc.objects.iter().enumerate().filter(|(_, o)| o.raw_kind() == "sKen" && o.raw_int("sym") == Some(master)).map(|(i, _)| i).collect();
                 if hits.is_empty() {
                     continue;
                 }
@@ -446,16 +446,16 @@ impl Session {
         let Some((pm, om)) = self.locate_sym(like) else { return false };
         let Some((ps, os)) = self.locate_sym(sub) else { return false };
         let Some(dm) = self.doc(pm) else { return false };
-        let Some(sm) = om.iter().copied().find(|i| dm.objects[*i].kind() == "Symb") else { return false };
-        let pt_m = dm.objects[sm].nums("pt").unwrap_or_default();
+        let Some(sm) = om.iter().copied().find(|i| dm.objects[*i].raw_kind() == "Symb") else { return false };
+        let pt_m = dm.objects[sm].raw_nums("pt").unwrap_or_default();
         let kind_m = dm.objects[sm].rec.get_str("kind").unwrap_or_default();
-        let ext_m = dm.objects[sm].int("ext").and_then(|e| dm.ext(e)).cloned();
-        let texts: Vec<crate::doc::Obj> = om.iter().map(|i| &dm.objects[*i]).filter(|o| o.kind() == "sKen" || o.kind() == "sTyp").cloned().collect();
+        let ext_m = dm.objects[sm].raw_int("ext").and_then(|e| dm.ext(e)).cloned();
+        let texts: Vec<crate::doc::Obj> = om.iter().map(|i| &dm.objects[*i]).filter(|o| o.raw_kind() == "sKen" || o.raw_kind() == "sTyp").cloned().collect();
         let Some(ds) = self.doc(ps) else { return false };
-        let Some(ss) = os.iter().copied().find(|i| ds.objects[*i].kind() == "Symb") else { return false };
-        let Some(end) = os.iter().copied().filter(|i| ds.objects[*i].kind() == "SEnd").max() else { return false };
-        let beg = os.iter().copied().filter(|i| ds.objects[*i].kind() == "SBeg").min();
-        let pt_s = ds.objects[ss].nums("pt").unwrap_or_default();
+        let Some(ss) = os.iter().copied().find(|i| ds.objects[*i].raw_kind() == "Symb") else { return false };
+        let Some(end) = os.iter().copied().filter(|i| ds.objects[*i].raw_kind() == "SEnd").max() else { return false };
+        let beg = os.iter().copied().filter(|i| ds.objects[*i].raw_kind() == "SBeg").min();
+        let pt_s = ds.objects[ss].raw_nums("pt").unwrap_or_default();
         if pt_m.len() < 2 || pt_s.len() < 2 {
             return false;
         }
@@ -481,18 +481,18 @@ impl Session {
             let n = d.intern_ext(e);
             d.objects[ss].rec.set("ext", &n.to_string());
         }
-        let mut bb: Option<[f64; 4]> = beg.and_then(|b| d.objects[b].nums("bound")).filter(|v| v.len() >= 4).map(|v| [v[0], v[1], v[0] + v[2], v[1] + v[3]]);
+        let mut bb: Option<[f64; 4]> = beg.and_then(|b| d.objects[b].raw_nums("bound")).filter(|v| v.len() >= 4).map(|v| [v[0], v[1], v[0] + v[2], v[1] + v[3]]);
         for (k, mut o) in texts.into_iter().enumerate() {
             o.translate(dx, dy);
             o.rec.set("sym", &sub.to_string());
-            if let Some(r) = o.nums("rect").filter(|v| v.len() >= 4) {
+            if let Some(r) = o.raw_nums("rect").filter(|v| v.len() >= 4) {
                 let b = bb.get_or_insert([r[0], r[1], r[0] + r[2], r[1] + r[3]]);
                 *b = [b[0].min(r[0]), b[1].min(r[1]), b[2].max(r[0] + r[2]), b[3].max(r[1] + r[3])];
             }
             d.objects.insert(end + k, o);
         }
         if let (Some(b), Some(bb)) = (beg, bb) {
-            d.objects[b].set_nums("bound", &[bb[0].floor(), bb[1].floor(), (bb[2] - bb[0]).ceil(), (bb[3] - bb[1]).ceil()]);
+            d.objects[b].raw_set_nums("bound", &[bb[0].floor(), bb[1].floor(), (bb[2] - bb[0]).ceil(), (bb[3] - bb[1]).ceil()]);
         }
         true
     }
@@ -630,7 +630,7 @@ mod tests {
             assert_eq!(v.iter().filter(|x| x.2.starts_with('M')).count(), 1, "{strip}: genau eine Hauptklemme {v:?}");
             assert!(v[0].2.starts_with('M'), "{strip}: die erste Klemme ist die Hauptklemme {v:?}");
         }
-        let on_sheet: Vec<String> = s.doc(101).unwrap().objects.iter().filter(|o| o.kind() == "sKen").filter_map(|o| o.text()).map(|x| x.trim().to_string()).collect();
+        let on_sheet: Vec<String> = s.doc(101).unwrap().objects.iter().filter(|o| o.raw_kind() == "sKen").filter_map(|o| o.text()).map(|x| x.trim().to_string()).collect();
         assert!(on_sheet.iter().any(|x| x == "-101X5"), "Name der neuen Leiste auf dem Blatt: {on_sheet:?}");
         assert!(s.apply_path_tags(&HashSet::new(), &old_style()).unwrap().renamed.is_empty(), "zweiter Lauf ändert nichts");
         // gespeichert und neu geöffnet: dasselbe

@@ -32,19 +32,19 @@ impl Session {
         let labels: Vec<([f64; 4], String)> = d
             .objects
             .iter()
-            .filter(|o| o.kind() == "Text_lck")
+            .filter(|o| o.raw_kind() == "Text_lck")
             .filter_map(|o| {
-                let r = o.nums("rect").filter(|v| v.len() >= 4)?;
+                let r = o.raw_nums("rect").filter(|v| v.len() >= 4)?;
                 let t = o.text()?.trim().to_string();
                 (t.chars().count() > 1).then_some(([r[0], r[1], r[2], r[3]], t))
             })
             .collect();
         let mut out = Vec::new();
         for o in &d.objects {
-            if !o.kind().starts_with("Feld") || o.get("kind").map(|k| k.trim() != "0").unwrap_or(true) {
+            if !o.raw_kind().starts_with("Feld") || o.raw_get("kind").map(|k| k.trim() != "0").unwrap_or(true) {
                 continue;
             }
-            let Some(r) = o.nums("rect").filter(|v| v.len() >= 4) else { continue };
+            let Some(r) = o.raw_nums("rect").filter(|v| v.len() >= 4) else { continue };
             let r = [r[0], r[1], r[2], r[3]];
             let cy = r[1] + r[3] / 2.0;
             let same_row = labels
@@ -73,9 +73,9 @@ impl Session {
                 .objects
                 .iter()
                 .enumerate()
-                .filter(|(_, o)| o.kind().starts_with("Feld") && o.get("kind").map(|k| k.trim() == "0").unwrap_or(false))
+                .filter(|(_, o)| o.raw_kind().starts_with("Feld") && o.raw_get("kind").map(|k| k.trim() == "0").unwrap_or(false))
                 .filter_map(|(i, o)| {
-                    let r = o.nums("rect").filter(|v| v.len() >= 4)?;
+                    let r = o.raw_nums("rect").filter(|v| v.len() >= 4)?;
                     let r = [r[0], r[1], r[2], r[3]];
                     let (_, v) = values.iter().find(|(vr, _)| same_rect(vr, &r))?;
                     (o.text().unwrap_or_default() != *v).then(|| (i, v.clone()))

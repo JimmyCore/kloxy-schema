@@ -23,7 +23,7 @@ fn clipboard_and_arrange() {
     assert_eq!(r.len(), ge - gs + 1);
     // duplicate a terminal strip part on page 11 (sub terminal with master)
     let doc = s.doc(11).unwrap();
-    let term = doc.groups().into_iter().find(|(a, _)| doc.objects[a + 1].get("kind").map(|k| k.trim() == "mKle_X").unwrap_or(false)).unwrap();
+    let term = doc.groups().into_iter().find(|(a, _)| doc.objects[a + 1].raw_get("kind").map(|k| k.trim() == "mKle_X").unwrap_or(false)).unwrap();
     let clip2 = s.copy(11, &[term.0]).unwrap();
     s.paste(11, &clip2, 400.0, 0.0).unwrap();
 
@@ -37,7 +37,7 @@ fn clipboard_and_arrange() {
     s.add_shape(12, "Line_arr", &[[600.0, 100.0], [660.0, 100.0]], &st).unwrap();
     let txt = s.add_text(12, [700.0, 100.0], "Hallo", 12.0).unwrap();
     s.set_protected(12, &[rect], true);
-    assert_eq!(s.doc(12).unwrap().objects[rect].kind(), "Rect_lck");
+    assert_eq!(s.doc(12).unwrap().objects[rect].raw_kind(), "Rect_lck");
     s.set_protected(12, &[rect], false);
     assert_eq!(s.transform_graphics(12, &[poly, txt], Transform::Rot90), 0);
     s.transform_graphics(12, &[poly], Transform::FlipH);

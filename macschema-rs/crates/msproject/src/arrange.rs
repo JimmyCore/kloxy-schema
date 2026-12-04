@@ -67,7 +67,7 @@ pub struct Unit {
 pub fn arrange_units(doc: &Doc, items: &[Item], selection: &BTreeSet<usize>) -> Vec<Unit> {
     let groups = doc.groups();
     let sel = selection;
-    let only_wires = sel.iter().all(|i| matches!(doc.objects.get(*i).map(|o| o.kind()).as_deref(), Some("Line") | Some("Point")));
+    let only_wires = sel.iter().all(|i| matches!(doc.objects.get(*i).map(|o| o.raw_kind()).as_deref(), Some("Line") | Some("Point")));
     // unit key: group start, or the object itself
     let mut boxes: BTreeMap<usize, (Vec<usize>, [f64; 4])> = BTreeMap::new();
     for it in items.iter() {
@@ -75,7 +75,7 @@ pub fn arrange_units(doc: &Doc, items: &[Item], selection: &BTreeSet<usize>) -> 
         if !sel.contains(&o) {
             continue;
         }
-        let kind = doc.objects[o].kind();
+        let kind = doc.objects[o].raw_kind();
         if !only_wires && matches!(kind.as_str(), "Line" | "Point") && doc.group_of(o).is_none() {
             continue;
         }
@@ -151,7 +151,7 @@ mod tests {
         let items = msformat::draw::doc_items(doc, &s.logos());
         let groups = doc.groups();
         let Some(&(a, b)) = groups.first() else { return };
-        let lines: Vec<usize> = doc.objects.iter().enumerate().filter(|(i, o)| o.kind() == "Line" && doc.group_of(*i).is_none()).map(|(i, _)| i).take(2).collect();
+        let lines: Vec<usize> = doc.objects.iter().enumerate().filter(|(i, o)| o.raw_kind() == "Line" && doc.group_of(*i).is_none()).map(|(i, _)| i).take(2).collect();
         // device selected: one unit with the whole group, loose wires are not units
         let mut sel: BTreeSet<usize> = (a..=b).collect();
         sel.extend(lines.iter().copied());

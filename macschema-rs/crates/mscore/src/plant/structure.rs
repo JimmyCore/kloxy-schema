@@ -424,7 +424,7 @@ impl Workspace {
         let st = s.page_settings(num).unwrap_or_default();
         let title = s.page_list().into_iter().find(|p| p.0 == num).map(|p| p.1).unwrap_or_default();
         let choice = self.kp.as_ref().map(|k| sheetkind::choice(k, num)).unwrap_or_default();
-        let list = doc.objects.iter().any(|o| matches!(o.kind().as_str(), "List" | "Work"));
+        let list = doc.objects.iter().any(|o| matches!(o.raw_kind().as_str(), "List" | "Work"));
         let shown = if s.is_principle_sheet(num) {
             "prinzip"
         } else if list {

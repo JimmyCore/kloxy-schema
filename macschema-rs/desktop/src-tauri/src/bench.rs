@@ -16,7 +16,7 @@ pub async fn bench_target(core: State<'_, CoreHandle>, page: i64) -> Result<Opti
         let s = c.session.as_ref()?;
         let doc = s.doc(page)?;
         for (a, b) in doc.groups() {
-            if !(a..=b).any(|i| doc.objects.get(i).map(|o| o.kind() == "sAns").unwrap_or(false)) {
+            if !(a..=b).any(|i| doc.objects.get(i).map(|o| o.raw_kind() == "sAns").unwrap_or(false)) {
                 continue;
             }
             for it in items.iter() {

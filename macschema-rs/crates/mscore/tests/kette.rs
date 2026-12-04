@@ -40,10 +40,10 @@ fn rig(tag: &str) -> Option<(Workspace, i64)> {
         let s = w.session.as_mut().unwrap();
         s.ensure_loaded(12).unwrap();
         let mut doc = s.doc(12).unwrap().clone();
-        doc.objects.retain(|o| o.kind().ends_with("_lck"));
+        doc.objects.retain(|o| o.raw_kind().ends_with("_lck"));
         s.add_page_doc(50, doc, "Prinzip Lüftung").unwrap();
         let r = s.place_symbol(50, &file, [300.0, 800.0], None).unwrap();
-        s.doc(50).unwrap().objects[r].iter().find(|o| o.kind() == "Symb").and_then(|o| o.int("sym")).unwrap()
+        s.doc(50).unwrap().objects[r].iter().find(|o| o.raw_kind() == "Symb").and_then(|o| o.raw_int("sym")).unwrap()
     };
     w.touch(50);
     w.follow_after();
@@ -57,7 +57,7 @@ fn rig(tag: &str) -> Option<(Workspace, i64)> {
 
 fn field(w: &Workspace, page: i64, sym: i64, kind: &str) -> Option<String> {
     let d = w.session.as_ref().unwrap().doc(page).unwrap();
-    d.objects.iter().find(|o| o.kind() == kind && o.int("sym") == Some(sym)).map(|o| o.text().unwrap_or_default())
+    d.objects.iter().find(|o| o.raw_kind() == kind && o.raw_int("sym") == Some(sym)).map(|o| o.text().unwrap_or_default())
 }
 
 fn count(w: &Workspace, page: i64) -> usize {
@@ -97,7 +97,7 @@ fn chain_from_principle_symbol_in_one_step() {
     assert!(field(&w, 50, sensor, "sLge").is_some_and(|l| l.starts_with("/12.")), "{:?}", field(&w, 50, sensor, "sLge"));
     assert_eq!(field(&w, 50, sensor, "sTx3").as_deref(), Some("L01.TF11"));
     // die Textgruppe der AKS ist den Feldern gewichen
-    let free: Vec<String> = w.session.as_ref().unwrap().doc(50).unwrap().objects.iter().filter(|o| o.kind() == "Text").filter_map(|o| o.text()).collect();
+    let free: Vec<String> = w.session.as_ref().unwrap().doc(50).unwrap().objects.iter().filter(|o| o.raw_kind() == "Text").filter_map(|o| o.text()).collect();
     assert!(!free.iter().any(|t| t == "L01.TF11"), "{free:?}");
     assert_eq!(w.tool(), Tool::Select);
     // ein Rückgängig-Schritt nimmt alles zurück
@@ -150,7 +150,7 @@ fn with_plc(w: &mut Workspace, tag: &str) -> Vec<msformat::session::plcnative::N
     {
         let s = w.session.as_mut().unwrap();
         let mut doc = s.doc(12).unwrap().clone();
-        doc.objects.retain(|o| o.kind().ends_with("_lck"));
+        doc.objects.retain(|o| o.raw_kind().ends_with("_lck"));
         s.add_page_doc(60, doc, "Feldgeräte Lüftung").unwrap();
     }
     w.touch(60);
@@ -186,8 +186,8 @@ fn chain_sets_plc_box_on_free_channel() {
     // Box über den Klemmen, die Signalader reicht bis an ihre Klemme 0
     let (bpt, lines) = {
         let d = w.session.as_ref().unwrap().doc(60).unwrap();
-        let b = d.objects.iter().find(|o| o.kind() == "Symb" && o.int("sym") == Some(bx)).unwrap().nums("pt").unwrap();
-        let lines: Vec<Vec<f64>> = d.objects.iter().filter(|o| o.kind() == "Line").filter_map(|o| o.nums("line")).collect();
+        let b = d.objects.iter().find(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(bx)).unwrap().raw_nums("pt").unwrap();
+        let lines: Vec<Vec<f64>> = d.objects.iter().filter(|o| o.raw_kind() == "Line").filter_map(|o| o.raw_nums("line")).collect();
         (b, lines)
     };
     let pin0 = if chans[0].terminals.len() >= 2 { bpt[0] - 10.0 } else { bpt[0] };

@@ -32,7 +32,7 @@ fn open(tag: &str) -> Option<Workspace> {
 /// Texte der Art `kind` des Symbols `sym` auf Blatt `page`.
 fn texts(w: &Workspace, page: i64, sym: i64, kind: &str) -> Vec<String> {
     let d = w.session.as_ref().unwrap().doc(page).unwrap();
-    d.objects.iter().filter(|o| o.kind() == kind && o.int("sym") == Some(sym)).filter_map(|o| o.text()).map(|t| t.trim().to_string()).collect()
+    d.objects.iter().filter(|o| o.raw_kind() == kind && o.raw_int("sym") == Some(sym)).filter_map(|o| o.text()).map(|t| t.trim().to_string()).collect()
 }
 
 fn ken_txt(w: &Workspace, sym: i64) -> String {
@@ -208,7 +208,7 @@ fn labels(items: &[mscore::context::MenuItem]) -> Vec<String> {
 
 fn group_len(w: &Workspace, page: i64, sym: i64) -> usize {
     let d = w.session.as_ref().unwrap().doc(page).unwrap();
-    d.objects.iter().filter(|o| o.int("sym") == Some(sym)).count()
+    d.objects.iter().filter(|o| o.raw_int("sym") == Some(sym)).count()
 }
 
 /// P1: Prinzip-Symbole sind Teilsymbole des Geräts wie in EWF. Ein schon verknüpftes zeigt das im Menü; ein
@@ -244,7 +244,7 @@ fn principle_symbol_links_natively() {
     assert_eq!(texts(&w, 40, 1975, "sTyp"), ["SF24A-MOD"]);
     assert_eq!(texts(&w, 40, 1975, "sTx3"), ["L01.KL11"]);
     assert_eq!(group_len(&w, 40, 1975), before, "die Felder des Symbols reichen, nichts Neues");
-    let on_dev = |w: &Workspace| w.session.as_ref().unwrap().doc(220).unwrap().objects.iter().filter(|o| o.kind() == "Text" && o.text().is_some_and(|t| t.trim() == "/40.3")).count();
+    let on_dev = |w: &Workspace| w.session.as_ref().unwrap().doc(220).unwrap().objects.iter().filter(|o| o.raw_kind() == "Text" && o.text().is_some_and(|t| t.trim() == "/40.3")).count();
     assert_eq!(on_dev(&w), 1, "Verweis am Gerät ins Prinzip");
 
     // Rückgängig: wie vorher
@@ -295,8 +295,8 @@ fn chain_into_reference_sheet_follows_path_rule() {
         let s = w.session.as_ref().unwrap();
         let p = s.project().unwrap();
         let mut terms: Vec<(String, String)> = Vec::new();
-        for o in s.doc(260).unwrap().objects.iter().filter(|o| o.kind() == "Symb" && o.nums("pt").is_some_and(|v| v[0] >= 1150.0 && v[0] < 1500.0)) {
-            let y = o.int("sym").unwrap();
+        for o in s.doc(260).unwrap().objects.iter().filter(|o| o.raw_kind() == "Symb" && o.raw_nums("pt").is_some_and(|v| v[0] >= 1150.0 && v[0] < 1500.0)) {
+            let y = o.raw_int("sym").unwrap();
             let r = p.sym(y).unwrap();
             if r.get_str("kind").unwrap_or_default().trim().ends_with("Kle_X") {
                 terms.push((ken_txt(&w, y), r.get_str("ans").unwrap_or_default().trim().to_string()));
@@ -316,12 +316,12 @@ fn chain_into_reference_sheet_follows_path_rule() {
             .objects
             .iter()
             .find(|o| {
-                o.kind() == "Symb"
-                    && o.nums("pt").is_some_and(|v| v[0] >= 1150.0 && v[0] < 1500.0)
-                    && o.int("sym").and_then(|y| p.sym(y)).is_some_and(|r| r.get_str("kind").unwrap_or_default().trim().starts_with("LAbb_"))
+                o.raw_kind() == "Symb"
+                    && o.raw_nums("pt").is_some_and(|v| v[0] >= 1150.0 && v[0] < 1500.0)
+                    && o.raw_int("sym").and_then(|y| p.sym(y)).is_some_and(|r| r.get_str("kind").unwrap_or_default().trim().starts_with("LAbb_"))
             })
             .expect("SPS-Box über dem Abgang");
-        (o.int("sym").unwrap(), o.nums("pt").unwrap())
+        (o.raw_int("sym").unwrap(), o.raw_nums("pt").unwrap())
     };
     assert_eq!(bpt[1], 814.0, "Höhe wie die Boxen daneben");
     let addr = texts(&w, 260, bx, "sBez");
@@ -338,8 +338,8 @@ fn chain_into_reference_sheet_follows_path_rule() {
         .unwrap()
         .objects
         .iter()
-        .filter(|o| o.kind() == "Line")
-        .filter_map(|o| o.nums("line"))
+        .filter(|o| o.raw_kind() == "Line")
+        .filter_map(|o| o.raw_nums("line"))
         .any(|l| (l[0] - pin0).abs() < 0.01 && (l[2] - pin0).abs() < 0.01 && (l[1].max(l[3]) - 814.0).abs() < 0.01);
     assert!(up, "Signalader bis an die Box");
     eprintln!("SPS-Box: {} {addr:?}", texts(&w, 260, bx, "sKen")[0]);
@@ -382,12 +382,12 @@ fn chain_feeds_active_sensor_from_the_rails() {
         let ups: Vec<(f64, f64)> = d
             .objects
             .iter()
-            .filter(|o| o.kind() == "Line")
-            .filter_map(|o| o.nums("line"))
+            .filter(|o| o.raw_kind() == "Line")
+            .filter_map(|o| o.raw_nums("line"))
             .filter(|l| l[0] == l[2] && l[0] >= 1150.0 && l[0] < 1500.0 && l[1].min(l[3]) == 454.0)
             .map(|l| (l[0], l[1].max(l[3])))
             .collect();
-        let dots: Vec<(f64, f64)> = d.objects.iter().filter(|o| o.kind() == "Point").filter_map(|o| o.nums("pt")).map(|p| (p[0], p[1])).collect();
+        let dots: Vec<(f64, f64)> = d.objects.iter().filter(|o| o.raw_kind() == "Point").filter_map(|o| o.raw_nums("pt")).map(|p| (p[0], p[1])).collect();
         (ups, dots)
     };
     let mut tops: Vec<f64> = ups.iter().map(|u| u.1).collect();

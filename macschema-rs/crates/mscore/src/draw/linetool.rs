@@ -91,10 +91,10 @@ impl Workspace {
         }
         let doc = self.session.as_ref().and_then(|s| s.doc(page))?;
         for o in &doc.objects {
-            if o.kind() != "Line" || !is_wire(o) {
+            if o.raw_kind() != "Line" || !is_wire(o) {
                 continue;
             }
-            let Some(v) = o.nums("line").filter(|v| v.len() >= 4) else { continue };
+            let Some(v) = o.raw_nums("line").filter(|v| v.len() >= 4) else { continue };
             let (a, b) = ([v[0], v[1]], [v[2], v[3]]);
             let hit = match kind {
                 SnapKind::End => same(a, p) || same(b, p),
@@ -197,8 +197,8 @@ impl Workspace {
         let segs: Vec<[f64; 4]> = ids
             .iter()
             .filter_map(|i| doc.objects.get(*i))
-            .filter(|o| o.kind() == "Line" && is_wire(o))
-            .filter_map(|o| o.nums("line").filter(|v| v.len() >= 4).map(|v| [v[0], v[1], v[2], v[3]]))
+            .filter(|o| o.raw_kind() == "Line" && is_wire(o))
+            .filter_map(|o| o.raw_nums("line").filter(|v| v.len() >= 4).map(|v| [v[0], v[1], v[2], v[3]]))
             .collect();
         if !segs.is_empty() && segs.len() == ids.len() {
             let mut open = 0;
@@ -224,13 +224,13 @@ impl Workspace {
         let mut syms: std::collections::BTreeSet<i64> = Default::default();
         for id in ids {
             let Some(o) = doc.objects.get(*id) else { continue };
-            match o.kind().as_str() {
+            match o.raw_kind().as_str() {
                 "sAns" => {
-                    let Some(v) = o.nums("pt").filter(|v| v.len() >= 2) else { continue };
+                    let Some(v) = o.raw_nums("pt").filter(|v| v.len() >= 2) else { continue };
                     let p = [v[0], v[1]];
                     // der Anschluss selbst steht im Graphen, wenn er zu einem Symbol gehört
-                    let own = o.int("sym").is_some_and(|s| s > 0) as usize;
-                    syms.extend(o.int("sym").filter(|s| *s > 0));
+                    let own = o.raw_int("sym").is_some_and(|s| s > 0) as usize;
+                    syms.extend(o.raw_int("sym").filter(|s| *s > 0));
                     let conn = g.wire_ends_at(p) + g.wires_through(p) > 0 || g.pins_at(p) > own;
                     pins += 1;
                     joined += conn as usize;
@@ -273,7 +273,7 @@ impl Workspace {
             }
             // Leitungen und Verbindungspunkte zählen nicht: auf einem Abzweig gilt die Leitung (ein Punkt allein liesse sich
             // sonst von ihr wegziehen)
-            if ok(o) && doc.objects.get(o).is_some_and(|x| !matches!(x.kind().as_str(), "Line" | "Point")) {
+            if ok(o) && doc.objects.get(o).is_some_and(|x| !matches!(x.raw_kind().as_str(), "Line" | "Point")) {
                 best = Some((o, d));
             }
         }

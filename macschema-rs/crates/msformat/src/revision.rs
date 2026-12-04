@@ -252,7 +252,7 @@ fn boxes_of(doc: &Doc, logos: &[Record]) -> HashMap<usize, [f64; 4]> {
 /// not changes made by the user.
 /// Revision clouds drawn by kloxy.ai are no changes of the schema.
 fn is_cloud(o: &crate::doc::Obj) -> bool {
-    o.kind() == "Poly" && o.style.get(crate::style::Attr::Lcolor).map(|c| c.eq_ignore_ascii_case(crate::cloud::CLOUD_COLOR)).unwrap_or(false)
+    o.raw_kind() == "Poly" && o.style.get(crate::style::Attr::Lcolor).map(|c| c.eq_ignore_ascii_case(crate::cloud::CLOUD_COLOR)).unwrap_or(false)
 }
 
 fn ignored(kind: &str) -> bool {
@@ -268,7 +268,7 @@ fn ignored(kind: &str) -> bool {
 /// `ken`, `ref`, `que`), sticky style lines (compared by effective value,
 /// only the attributes the kind uses).
 fn fp(o: &crate::doc::Obj) -> String {
-    let kind = o.kind();
+    let kind = o.raw_kind();
     let mut s = kind.clone();
     for l in &o.rec.lines {
         let k = l.key();
@@ -294,7 +294,7 @@ fn fp(o: &crate::doc::Obj) -> String {
 fn group_texts(doc: &Doc, s: usize, e: usize) -> BTreeMap<String, String> {
     let mut m: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for o in &doc.objects[s..=e] {
-        let k = o.kind();
+        let k = o.raw_kind();
         if k.starts_with('s') && k != "sLge" && k != "sQue" {
             if let Some(t) = o.text() {
                 m.entry(k).or_default().push(t.replace('\n', " ").trim().to_string());
@@ -305,7 +305,7 @@ fn group_texts(doc: &Doc, s: usize, e: usize) -> BTreeMap<String, String> {
 }
 
 fn symb(doc: &Doc, s: usize, e: usize) -> Option<&crate::doc::Obj> {
-    doc.objects[s..=e].iter().find(|o| o.kind() == "Symb")
+    doc.objects[s..=e].iter().find(|o| o.raw_kind() == "Symb")
 }
 
 fn tag_of(texts: &BTreeMap<String, String>) -> String {
@@ -374,7 +374,7 @@ fn cluster_label(doc: &Doc, v: &[(usize, [f64; 4])], kind: ChangeKind) -> String
     let (mut wires, mut texts, mut shapes) = (0, 0, 0);
     let mut sample = String::new();
     for (i, _) in v {
-        match doc.objects[*i].kind().as_str() {
+        match doc.objects[*i].raw_kind().as_str() {
             "Line" | "Point" | "Line_arr" => wires += 1,
             "Text" => {
                 texts += 1;
@@ -415,12 +415,12 @@ fn devices(doc: &Doc) -> Vec<Dev> {
     let mut v = Vec::new();
     for g in doc.groups() {
         let Some(sy) = symb(doc, g.0, g.1) else { continue };
-        if sy.int("sym").unwrap_or(0) <= 0 {
+        if sy.raw_int("sym").unwrap_or(0) <= 0 {
             continue;
         }
         let t = group_texts(doc, g.0, g.1);
-        let pt = sy.nums("pt").filter(|p| p.len() >= 2).map(|p| [p[0], p[1]]).unwrap_or([0.0, 0.0]);
-        let kind = sy.get("kind").unwrap_or_default();
+        let pt = sy.raw_nums("pt").filter(|p| p.len() >= 2).map(|p| [p[0], p[1]]).unwrap_or([0.0, 0.0]);
+        let kind = sy.raw_get("kind").unwrap_or_default();
         let sig = format!("{}|{}|{}", kind.trim(), t.get("sKen").cloned().unwrap_or_default().replace(' ', ""), t.get("sAns").cloned().unwrap_or_default());
         v.push(Dev { g, kind, sig, pt });
     }
@@ -466,7 +466,7 @@ fn match_devices(old: &[Dev], new: &[Dev], old_doc: &Doc, new_doc: &Doc) -> Vec<
         }
     }
     // 3. same kind and same Sym (tag and place both changed)
-    let sym = |d: &Doc, g: (usize, usize)| symb(d, g.0, g.1).and_then(|o| o.int("sym")).unwrap_or(-1);
+    let sym = |d: &Doc, g: (usize, usize)| symb(d, g.0, g.1).and_then(|o| o.raw_int("sym")).unwrap_or(-1);
     for ni in 0..new.len() {
         if used_n[ni] {
             continue;
@@ -485,7 +485,7 @@ fn match_devices(old: &[Dev], new: &[Dev], old_doc: &Doc, new_doc: &Doc) -> Vec<
 pub fn diff_docs(old: &Doc, old_logos: &[Record], new: &Doc, new_logos: &[Record], page: i64) -> Vec<Change> {
     // quick exit: same objects (by what the user sees) = no change, no drawing needed
     let all_fp = |d: &Doc| {
-        let mut v: Vec<String> = d.objects.iter().filter(|o| !o.is_locked() && !ignored(&o.kind()) && !is_cloud(o)).map(fp).collect();
+        let mut v: Vec<String> = d.objects.iter().filter(|o| !o.is_locked() && !ignored(&o.raw_kind()) && !is_cloud(o)).map(fp).collect();
         v.sort();
         v
     };
@@ -519,7 +519,7 @@ pub fn diff_docs(old: &Doc, old_logos: &[Record], new: &Doc, new_logos: &[Record
         let (o, n) = (&od[*oi], &nd[*ni]);
         let (so, sn) = (symb(old, o.g.0, o.g.1), symb(new, n.g.0, n.g.1));
         let (to, tn) = (group_texts(old, o.g.0, o.g.1), group_texts(new, n.g.0, n.g.1));
-        let (typ_o, typ_n) = (so.and_then(|x| x.get("typ")).unwrap_or_default(), sn.and_then(|x| x.get("typ")).unwrap_or_default());
+        let (typ_o, typ_n) = (so.and_then(|x| x.raw_get("typ")).unwrap_or_default(), sn.and_then(|x| x.raw_get("typ")).unwrap_or_default());
         let mut diffs: Vec<String> = Vec::new();
         for (tk, label) in TEXT_LABELS {
             let (a, b) = (to.get(*tk).cloned().unwrap_or_default(), tn.get(*tk).cloned().unwrap_or_default());
@@ -551,7 +551,7 @@ pub fn diff_docs(old: &Doc, old_logos: &[Record], new: &Doc, new_logos: &[Record
         out.push(Change {
             page,
             kind: ChangeKind::New,
-            what: format!("{} neu", device_label(&n.kind, &tn, &sn.and_then(|x| x.get("typ")).unwrap_or_default())),
+            what: format!("{} neu", device_label(&n.kind, &tn, &sn.and_then(|x| x.raw_get("typ")).unwrap_or_default())),
             key: format!("{page}|dev|{}|new", n.sig),
             new_box: gbox(&nb, n.g),
             old_box: None,
@@ -568,7 +568,7 @@ pub fn diff_docs(old: &Doc, old_logos: &[Record], new: &Doc, new_logos: &[Record
         out.push(Change {
             page,
             kind: ChangeKind::Removed,
-            what: format!("{} entfallen", device_label(&o.kind, &to, &so.and_then(|x| x.get("typ")).unwrap_or_default())),
+            what: format!("{} entfallen", device_label(&o.kind, &to, &so.and_then(|x| x.raw_get("typ")).unwrap_or_default())),
             key: format!("{page}|dev|{}|del", o.sig),
             new_box: None,
             old_box: gbox(&ob, o.g),
@@ -579,7 +579,7 @@ pub fn diff_docs(old: &Doc, old_logos: &[Record], new: &Doc, new_logos: &[Record
 
     // loose objects (and small symbols without Sym): multiset of fingerprints
     let loose = |d: &Doc, groups: &[(usize, usize)]| -> Vec<usize> {
-        d.objects.iter().enumerate().filter(|(i, o)| !groups.iter().any(|(s, e)| s <= i && i <= e) && !ignored(&o.kind()) && !is_cloud(o) && !o.is_locked()).map(|(i, _)| i).collect()
+        d.objects.iter().enumerate().filter(|(i, o)| !groups.iter().any(|(s, e)| s <= i && i <= e) && !ignored(&o.raw_kind()) && !is_cloud(o) && !o.is_locked()).map(|(i, _)| i).collect()
     };
     let (lo, ln) = (loose(old, &in_group_old), loose(new, &in_group_new));
     let mut pool: HashMap<String, Vec<usize>> = HashMap::new();
@@ -598,14 +598,14 @@ pub fn diff_docs(old: &Doc, old_logos: &[Record], new: &Doc, new_logos: &[Record
     // a removed and an added text at the same place = changed text
     let mut changed_text: Vec<(usize, usize)> = Vec::new();
     for &r in &removed {
-        if old.objects[r].kind() != "Text" {
+        if old.objects[r].raw_kind() != "Text" {
             continue;
         }
-        let rb = old.objects[r].nums("rect").unwrap_or_default();
+        let rb = old.objects[r].raw_nums("rect").unwrap_or_default();
         if let Some(&a) = added.iter().find(|&&a| {
-            new.objects[a].kind() == "Text"
+            new.objects[a].raw_kind() == "Text"
                 && !changed_text.iter().any(|c| c.1 == a)
-                && new.objects[a].nums("rect").map(|nb| rb.len() >= 2 && nb.len() >= 2 && (nb[0] - rb[0]).abs() < 30.0 && (nb[1] - rb[1]).abs() < 12.0).unwrap_or(false)
+                && new.objects[a].raw_nums("rect").map(|nb| rb.len() >= 2 && nb.len() >= 2 && (nb[0] - rb[0]).abs() < 30.0 && (nb[1] - rb[1]).abs() < 12.0).unwrap_or(false)
         }) {
             changed_text.push((r, a));
         }
@@ -619,7 +619,7 @@ pub fn diff_docs(old: &Doc, old_logos: &[Record], new: &Doc, new_logos: &[Record
             page,
             kind: ChangeKind::Changed,
             what: format!("Text „{}“ → „{}“", t0.trim(), t1.trim()),
-            key: format!("{page}|txt|{}", new.objects[*a].nums("rect").map(|v| format!("{:.0},{:.0}", v[0], v[1])).unwrap_or_default()),
+            key: format!("{page}|txt|{}", new.objects[*a].raw_nums("rect").map(|v| format!("{:.0},{:.0}", v[0], v[1])).unwrap_or_default()),
             new_box: nb.get(a).copied(),
             old_box: ob.get(r).copied(),
             new_objs: vec![*a],

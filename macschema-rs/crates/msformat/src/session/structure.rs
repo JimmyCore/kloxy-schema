@@ -56,9 +56,9 @@ impl Session {
             .objects
             .iter()
             .enumerate()
-            .filter(|(_, o)| o.kind() == "Text")
+            .filter(|(_, o)| o.raw_kind() == "Text")
             .filter_map(|(i, o)| {
-                let r = o.nums("rect").filter(|r| r.len() >= 4)?;
+                let r = o.raw_nums("rect").filter(|r| r.len() >= 4)?;
                 if r[1] + r[3] < top - TITLE_BAND || r[1] > top {
                     return None;
                 }
@@ -137,7 +137,7 @@ impl Session {
         self.set_obj_style(num, i, Attr::Tface, "2");
         self.set_obj_style(num, i, Attr::Tjust, "1");
         let doc = self.doc_mut(num)?;
-        doc.objects[i].set_nums("rect", &[x, top - 66.0, dx - 40.0, 12.0]);
+        doc.objects[i].raw_set_nums("rect", &[x, top - 66.0, dx - 40.0, 12.0]);
         Some(i)
     }
 }

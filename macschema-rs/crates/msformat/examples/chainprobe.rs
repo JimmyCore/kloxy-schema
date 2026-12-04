@@ -13,10 +13,10 @@ fn main() {
     let doc = s.doc(page).unwrap().clone();
     let p = s.project().unwrap();
     let mut rows = Vec::new();
-    for o in doc.objects.iter().filter(|o| o.kind() == "Symb") {
-        let Some(sym) = o.int("sym").filter(|x| *x > 0) else { continue };
+    for o in doc.objects.iter().filter(|o| o.raw_kind() == "Symb") {
+        let Some(sym) = o.raw_int("sym").filter(|x| *x > 0) else { continue };
         let Some(r) = p.sym(sym) else { continue };
-        let pt = o.nums("pt").unwrap_or_default();
+        let pt = o.raw_nums("pt").unwrap_or_default();
         if pt.is_empty() || pt[0] < xmin || pt[0] > xmax {
             continue;
         }
@@ -24,8 +24,12 @@ fn main() {
         let tag = r.get_str("ken").and_then(|k| k.trim().parse::<i64>().ok()).and_then(|k| p.ken(k)).and_then(|k| k.get_str("txt")).unwrap_or_default();
         let master = msformat::session::xref::master_of(r);
         let ans: Vec<String> = r.lines.iter().filter(|l| l.key() == b"ans").map(|l| l.value_str().trim().to_string()).collect();
-        let fields: Vec<String> =
-            doc.objects.iter().filter(|x| x.int("sym") == Some(sym) && x.kind() != "Symb" && x.kind() != "sAns").filter_map(|x| x.text().map(|t| format!("{}={}", x.kind(), t.trim()))).collect();
+        let fields: Vec<String> = doc
+            .objects
+            .iter()
+            .filter(|x| x.raw_int("sym") == Some(sym) && x.raw_kind() != "Symb" && x.raw_kind() != "sAns")
+            .filter_map(|x| x.text().map(|t| format!("{}={}", x.raw_kind(), t.trim())))
+            .collect();
         rows.push((
             -(pt[1] as i64),
             pt[0] as i64,
@@ -53,6 +57,6 @@ fn main() {
         println!("{}", r.2);
     }
     // Leitungen (Anzahl) und Kopf
-    let lines = doc.objects.iter().filter(|o| o.kind() == "Line").count();
+    let lines = doc.objects.iter().filter(|o| o.raw_kind() == "Line").count();
     println!("Leitungen: {lines}");
 }

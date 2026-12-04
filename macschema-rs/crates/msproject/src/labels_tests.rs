@@ -19,7 +19,7 @@ fn templates_fill_follow_and_respect_typing() {
     let mut s = Session::open(&dir).unwrap();
     s.ensure_loaded(12).unwrap();
     let mut doc = s.doc(12).unwrap().clone();
-    doc.objects.retain(|o| o.kind().ends_with("_lck"));
+    doc.objects.retain(|o| o.raw_kind().ends_with("_lck"));
     s.add_page_doc(50, doc, "Beschriftung").unwrap();
     let templates = vec![
         LabelTemplate { name: "Netzteil".into(), applies: vec!["=D".into()], fields: vec![LabelField { field: "sBez".into(), text: "{bmk} {anlage}".into() }] },
@@ -29,7 +29,7 @@ fn templates_fill_follow_and_respect_typing() {
         let sym = SymbolFile::load(&l.find(id).unwrap()).unwrap();
         let r = s.place_symbol(50, &sym, at, None).unwrap();
         let d = s.doc(50).unwrap();
-        r.clone().find(|i| d.objects[*i].kind() == "sBez")
+        r.clone().find(|i| d.objects[*i].raw_kind() == "sBez")
     };
     let baseline = LabelBaseline::new(&report(&mut s, &templates));
 

@@ -323,7 +323,7 @@ impl Session {
                 .objects
                 .iter()
                 .enumerate()
-                .filter(|(i, o)| o.kind() == "Text" && o.style.get(Attr::Tcolor) == Some(WIRE_NO_COLOR) && (o.style.tsize() - WIRE_NO_SIZE).abs() < 0.01 && doc.group_of(*i).is_none())
+                .filter(|(i, o)| o.raw_kind() == "Text" && o.style.get(Attr::Tcolor) == Some(WIRE_NO_COLOR) && (o.style.tsize() - WIRE_NO_SIZE).abs() < 0.01 && doc.group_of(*i).is_none())
                 .map(|(i, _)| i)
                 .collect();
             if !ids.is_empty() {

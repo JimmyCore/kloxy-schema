@@ -13,10 +13,10 @@ fn find_terminal(s: &mut Session) -> Option<(i64, usize, i64)> {
         let doc = s.doc(n)?;
         let p = s.project()?;
         for (i, o) in doc.objects.iter().enumerate() {
-            if o.kind() != "Symb" {
+            if o.raw_kind() != "Symb" {
                 continue;
             }
-            let Some(id) = o.int("sym").filter(|x| *x > 0) else { continue };
+            let Some(id) = o.raw_int("sym").filter(|x| *x > 0) else { continue };
             let Some(r) = p.sym(id) else { continue };
             let numbered = r.get_all("ans").next().map(|l| l.value_str().trim().parse::<i64>().is_ok()).unwrap_or(false);
             if r.get_str("kind").unwrap_or_default().ends_with("Kle_X") && numbered && r.get_str("ken").is_some() {
@@ -51,8 +51,8 @@ fn pasted_terminals_count_on() {
         let r = s.paste(page, &clip, 0.0, -40.0 * k as f64).unwrap();
         assert_eq!(s.number_pasted_terminals(page, r.clone()), 1);
         let doc = s.doc(page).unwrap();
-        let new_id = doc.objects[r.clone()].iter().find(|o| o.kind() == "Symb").and_then(|o| o.int("sym")).unwrap();
-        let on_page = doc.objects[r].iter().find(|o| o.kind() == "sAns").and_then(|o| o.text()).unwrap();
+        let new_id = doc.objects[r.clone()].iter().find(|o| o.raw_kind() == "Symb").and_then(|o| o.raw_int("sym")).unwrap();
+        let on_page = doc.objects[r].iter().find(|o| o.raw_kind() == "sAns").and_then(|o| o.text()).unwrap();
         let in_main = s.project().unwrap().symbols().find(|r| rec_index(r) == new_id).and_then(|r| r.get_all("ans").next().map(|l| l.value_str().trim().to_string())).unwrap();
         assert_eq!(on_page.trim(), in_main, "page and main.ewm agree");
         names.push(in_main);

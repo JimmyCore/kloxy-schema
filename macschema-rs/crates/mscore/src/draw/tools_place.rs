@@ -265,7 +265,7 @@ impl Workspace {
             let doc = self.session.as_ref().and_then(|s| s.doc(ev.page));
             let Some(doc) = doc else { return false };
             let locked = self.locked_set(ev.page);
-            let ok = |o: usize| doc.objects.get(o).map(|x| x.kind() == "Text" && !x.is_locked() && !locked.contains(&o) && x.text().is_some()).unwrap_or(false);
+            let ok = |o: usize| doc.objects.get(o).map(|x| x.raw_kind() == "Text" && !x.is_locked() && !locked.contains(&o) && x.text().is_some()).unwrap_or(false);
             hit(&items, [ev.x, ev.y], ev.tol * 1.5, ok).and_then(|o| doc.objects[o].text().map(|t| (o, t)))
         };
         let Some((o, text)) = found else { return false };
@@ -285,7 +285,7 @@ impl Workspace {
         }
         let old = {
             let doc = self.session.as_ref().and_then(|s| s.doc(page)).ok_or("Kein Blatt gewählt.")?;
-            let o = doc.objects.get(idx).filter(|o| o.kind() == "Text" && !o.is_locked() && !self.locked_set(page).contains(&idx)).ok_or("Dieses Objekt ist kein änderbarer Text.")?;
+            let o = doc.objects.get(idx).filter(|o| o.raw_kind() == "Text" && !o.is_locked() && !self.locked_set(page).contains(&idx)).ok_or("Dieses Objekt ist kein änderbarer Text.")?;
             o.text().unwrap_or_default()
         };
         if old == text.trim_end() {

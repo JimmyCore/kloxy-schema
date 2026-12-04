@@ -30,12 +30,12 @@ fn snapshot_and_changes() {
     s.ensure_loaded(12).unwrap();
     s.add_text(12, [300.0, 300.0], "Neuer Hinweis", 12.0).unwrap();
     let doc = s.doc(12).unwrap();
-    let (gs, ge) = doc.groups().into_iter().find(|(a, b)| doc.objects[*a..=*b].iter().any(|o| o.kind() == "sKen" && o.text().as_deref() == Some("-K11"))).unwrap();
+    let (gs, ge) = doc.groups().into_iter().find(|(a, b)| doc.objects[*a..=*b].iter().any(|o| o.raw_kind() == "sKen" && o.text().as_deref() == Some("-K11"))).unwrap();
     let ids: Vec<usize> = (gs..=ge).collect();
     s.move_objects(12, &ids, 40.0, 0.0);
     s.ensure_loaded(11).unwrap();
     let wires = s.wire_segments(11);
-    let victim = s.doc(11).unwrap().objects.iter().position(|o| o.kind() == "Line" && o.nums("line").map(|v| v[..4] == wires[0][..]).unwrap_or(false)).unwrap();
+    let victim = s.doc(11).unwrap().objects.iter().position(|o| o.raw_kind() == "Line" && o.raw_nums("line").map(|v| v[..4] == wires[0][..]).unwrap_or(false)).unwrap();
     s.delete_objects(11, &[victim]);
     let form = vendor().join("MacSchema_Data/Formulare/A3-Formular_1.ewp");
     s.add_page(30, &form, "Zusatz").unwrap();
@@ -121,7 +121,7 @@ fn restore_brings_back_the_old_state() {
 
 fn group_of_tag(s: &Session, page: i64, tag: &str) -> Vec<usize> {
     let doc = s.doc(page).unwrap();
-    let (a, b) = doc.groups().into_iter().find(|(a, b)| doc.objects[*a..=*b].iter().any(|o| o.kind() == "sKen" && o.text().as_deref() == Some(tag))).unwrap();
+    let (a, b) = doc.groups().into_iter().find(|(a, b)| doc.objects[*a..=*b].iter().any(|o| o.raw_kind() == "sKen" && o.text().as_deref() == Some(tag))).unwrap();
     (a..=b).collect()
 }
 
@@ -203,7 +203,7 @@ fn new_device_and_tag_change() {
     }
     s.place_symbol(13, &lamp.unwrap(), [1000.0, 300.0], None).unwrap();
     let k = group_of_tag(&s, 13, "-H1");
-    let sk = k.iter().copied().find(|i| s.doc(13).unwrap().objects[*i].kind() == "sKen").unwrap();
+    let sk = k.iter().copied().find(|i| s.doc(13).unwrap().objects[*i].raw_kind() == "sKen").unwrap();
     s.set_object_text(13, sk, "-H99");
     let before = describe(&s.diff_against(&old, &[]).unwrap());
     println!("{before:#?}");
@@ -232,7 +232,7 @@ fn cloud_outline_and_sheet_object() {
     s.ensure_loaded(12).unwrap();
     let before = s.doc(12).unwrap().objects.len();
     let i = s.add_revision_cloud(12, [300.0, 300.0, 420.0, 380.0]).unwrap();
-    assert_eq!(s.doc(12).unwrap().objects[i].kind(), "Poly");
+    assert_eq!(s.doc(12).unwrap().objects[i].raw_kind(), "Poly");
     s.save().unwrap();
     verify(&dir, 0);
     // survives saving; EWF's own object type; found and removed again

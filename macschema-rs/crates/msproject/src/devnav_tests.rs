@@ -23,21 +23,21 @@ fn rows_show_where_a_device_is_represented_and_what_is_missing() {
     let mut s = Session::open(&dir).unwrap();
     s.ensure_loaded(12).unwrap();
     let mut doc = s.doc(12).unwrap().clone();
-    doc.objects.retain(|o| o.kind().ends_with("_lck"));
+    doc.objects.retain(|o| o.raw_kind().ends_with("_lck"));
     s.add_page_doc(50, doc, "Navigator").unwrap();
     // the electrical sensor L01.TF21 with an article, wired to an I/O box with a data point text
     let r = s.place_symbol(50, &load(&elk, "ETR016"), [400.0, 400.0], None).unwrap();
     let (sp, st, sty) = {
         let d = s.doc(50).unwrap();
-        let pins: Vec<[f64; 2]> = r.clone().filter(|i| d.objects[*i].kind() == "sAns").filter_map(|i| d.objects[i].nums("pt")).map(|v| [v[0], v[1]]).collect();
-        (pins, r.clone().find(|i| d.objects[*i].kind() == "sTx1").unwrap(), r.clone().find(|i| d.objects[*i].kind() == "sTyp").unwrap())
+        let pins: Vec<[f64; 2]> = r.clone().filter(|i| d.objects[*i].raw_kind() == "sAns").filter_map(|i| d.objects[i].raw_nums("pt")).map(|v| [v[0], v[1]]).collect();
+        (pins, r.clone().find(|i| d.objects[*i].raw_kind() == "sTx1").unwrap(), r.clone().find(|i| d.objects[*i].raw_kind() == "sTyp").unwrap())
     };
     s.set_object_text(50, st, "L01.TF21");
     s.set_object_text(50, sty, "NTC10");
     let rb = s.place_symbol(50, &load(&elk, "ETD013"), [400.0, 800.0], None).unwrap();
     let (bp, btx) = {
         let d = s.doc(50).unwrap();
-        (d.objects[rb.clone().find(|i| d.objects[*i].kind() == "sAns").unwrap()].nums("pt").unwrap(), rb.clone().find(|i| d.objects[*i].kind() == "sTx1").unwrap())
+        (d.objects[rb.clone().find(|i| d.objects[*i].raw_kind() == "sAns").unwrap()].raw_nums("pt").unwrap(), rb.clone().find(|i| d.objects[*i].raw_kind() == "sTx1").unwrap())
     };
     s.set_object_text(50, btx, "L01.TF21.MW01");
     let top = sp.iter().copied().fold(sp[0], |a, b| if b[1] > a[1] { b } else { a });
@@ -49,7 +49,7 @@ fn rows_show_where_a_device_is_represented_and_what_is_missing() {
     let rp = s.place_symbol(50, &load(&hlk, "KTM003"), [200.0, 600.0], None).unwrap();
     let pump = {
         let d = s.doc(50).unwrap();
-        rp.filter_map(|i| (d.objects[i].kind() == "Symb").then(|| d.objects[i].int("sym")).flatten()).next().unwrap()
+        rp.filter_map(|i| (d.objects[i].raw_kind() == "Symb").then(|| d.objects[i].raw_int("sym")).flatten()).next().unwrap()
     };
     let mut plant = PlantModel::default();
     plant.add_numbered("L01", "PU", "001", "Heizgruppenpumpe", "", 0, Map::new()).unwrap();
@@ -122,7 +122,7 @@ fn rows_show_where_a_device_is_represented_and_what_is_missing() {
     assert!(after.iter().any(|r| r.title.starts_with("TF021") && r.suggest.ends_with("TF021")), "{after:#?}");
     assert!(after.iter().any(|r| r.title.starts_with("PU001")), "{after:#?}");
     // the pump symbol of the diagram itself is still on the sheet
-    assert!(s.doc(50).unwrap().objects.iter().any(|o| o.kind() == "Symb" && o.int("sym") == Some(pump)));
+    assert!(s.doc(50).unwrap().objects.iter().any(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(pump)));
 }
 
 #[test]

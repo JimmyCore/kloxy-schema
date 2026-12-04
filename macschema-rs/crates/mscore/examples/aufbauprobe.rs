@@ -8,13 +8,13 @@ fn rows(w: &mscore::Workspace, page: i64) -> Vec<(f64, f64, String, String)> {
     let doc = w.session.as_ref().unwrap().doc(page).unwrap();
     let mut rows = Vec::new();
     for (g0, g1) in doc.groups() {
-        let Some(o) = (g0..=g1).map(|i| &doc.objects[i]).find(|o| o.kind() == "Symb") else { continue };
-        let kind = o.get("kind").unwrap_or_default().trim().to_string();
+        let Some(o) = (g0..=g1).map(|i| &doc.objects[i]).find(|o| o.raw_kind() == "Symb") else { continue };
+        let kind = o.raw_get("kind").unwrap_or_default().trim().to_string();
         if kind.contains("Abb_") {
             continue;
         }
-        let tag = (g0..=g1).map(|i| &doc.objects[i]).find(|x| x.kind() == "sKen").and_then(|x| x.text()).unwrap_or_default().trim().replace('\n', " ");
-        let pt = o.nums("pt").unwrap_or_default();
+        let tag = (g0..=g1).map(|i| &doc.objects[i]).find(|x| x.raw_kind() == "sKen").and_then(|x| x.text()).unwrap_or_default().trim().replace('\n', " ");
+        let pt = o.raw_nums("pt").unwrap_or_default();
         rows.push((pt[1], pt[0], kind, tag));
     }
     rows.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.total_cmp(&b.1)));

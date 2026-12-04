@@ -263,12 +263,12 @@ fn translate_lists_tables_and_replaces_texts() {
 
     let r = check_undo_step(&mut w, |w| projdata::proj_translate(w, Some("sprache=en")));
     assert!(r.message.contains("übersetzt") && r.message.contains("Englisch"), "{}", r.message);
-    let texts: Vec<String> = w.session.as_ref().unwrap().doc(12).unwrap().objects.iter().filter(|o| o.kind() == "Text_lck").filter_map(|o| o.text()).collect();
+    let texts: Vec<String> = w.session.as_ref().unwrap().doc(12).unwrap().objects.iter().filter(|o| o.raw_kind() == "Text_lck").filter_map(|o| o.text()).collect();
     assert!(texts.iter().any(|t| t == "Date") && texts.iter().any(|t| t == "Page"), "{texts:?}");
     // zurück mit der umgekehrten Tabelle
     let r = projdata::proj_translate(&mut w, Some("sprache=Englisch;richtung=zurück"));
     assert!(r.ok && r.message.contains("zurückübersetzt"), "{}", r.message);
-    let texts: Vec<String> = w.session.as_ref().unwrap().doc(12).unwrap().objects.iter().filter(|o| o.kind() == "Text_lck").filter_map(|o| o.text()).collect();
+    let texts: Vec<String> = w.session.as_ref().unwrap().doc(12).unwrap().objects.iter().filter(|o| o.raw_kind() == "Text_lck").filter_map(|o| o.text()).collect();
     assert!(texts.iter().any(|t| t == "Datum"), "{texts:?}");
     // unbekannte Sprache: Fehler mit den vorhandenen
     let r = projdata::proj_translate(&mut w, Some("sprache=Klingonisch"));

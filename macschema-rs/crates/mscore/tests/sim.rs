@@ -195,7 +195,7 @@ fn pointer_click_operates_a_device_or_shows_the_potential_over_all_sheets() {
     let doc_obj = {
         let doc = w.session.as_ref().unwrap().doc(f2.page).unwrap();
         doc.groups().into_iter().find_map(|(s, e)| {
-            let id = doc.objects[s..=e].iter().find(|o| o.kind() == "Symb").and_then(|o| o.int("sym"))?;
+            let id = doc.objects[s..=e].iter().find(|o| o.raw_kind() == "Symb").and_then(|o| o.raw_int("sym"))?;
             (id == f2.sym).then_some((s, e))
         })
     };

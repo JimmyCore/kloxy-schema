@@ -19,9 +19,9 @@ fn main() {
         *frames.entry(format!("Papier {:?} Rahmen {:?} Null {:?} Pfadbreite {:.1} erster Pfad {}", h.paper, h.frame, h.zero, h.path_width(), h.first_path())).or_default() += 1;
         let mut kinds: BTreeMap<String, Vec<(f64, f64)>> = BTreeMap::new();
         for (g0, g1) in doc.groups() {
-            let Some(o) = (g0..=g1).map(|i| &doc.objects[i]).find(|o| o.kind() == "Symb") else { continue };
-            let kind = o.get("kind").unwrap_or_default().trim().to_string();
-            let Some(p) = o.nums("pt").filter(|v| v.len() >= 2) else { continue };
+            let Some(o) = (g0..=g1).map(|i| &doc.objects[i]).find(|o| o.raw_kind() == "Symb") else { continue };
+            let kind = o.raw_get("kind").unwrap_or_default().trim().to_string();
+            let Some(p) = o.raw_nums("pt").filter(|v| v.len() >= 2) else { continue };
             kinds.entry(kind.clone()).or_default().push((p[0], p[1]));
             *hist.entry(kind).or_default().entry(((p[1] - h.frame[1]) / 10.0).round() as i64 * 10).or_default() += 1;
         }

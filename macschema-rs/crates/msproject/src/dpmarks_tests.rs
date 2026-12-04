@@ -23,12 +23,12 @@ fn marks_follow_the_symbol_and_the_data_points_of_the_aggregate() {
     let mut s = Session::open(&dir).unwrap();
     s.ensure_loaded(12).unwrap();
     let mut doc = s.doc(12).unwrap().clone();
-    doc.objects.retain(|o| o.kind().ends_with("_lck"));
+    doc.objects.retain(|o| o.raw_kind().ends_with("_lck"));
     s.add_page_doc(80, doc, "Prinzip Datenpunkte").unwrap();
     let r = s.place_symbol(80, &pump, [400.0, 500.0], None).unwrap();
     let sym = {
         let d = s.doc(80).unwrap();
-        r.clone().find_map(|i| (d.objects[i].kind() == "Symb").then(|| d.objects[i].int("sym")).flatten()).unwrap()
+        r.clone().find_map(|i| (d.objects[i].raw_kind() == "Symb").then(|| d.objects[i].raw_int("sym")).flatten()).unwrap()
     };
     let mut plant = PlantModel::default();
     let id = plant.add_numbered("L01", "PU", "001", "Heizgruppenpumpe", &ty.meta.id, ty.meta.version, BTreeMap::new()).unwrap();
@@ -43,7 +43,7 @@ fn marks_follow_the_symbol_and_the_data_points_of_the_aggregate() {
     let before = s.doc(80).unwrap().objects.len();
     let marks = create(&mut s, 80, sym, "L01.PU01", &want).unwrap();
     assert_eq!(s.doc(80).unwrap().objects.len(), before + 2 * want.len());
-    let ovals = s.doc(80).unwrap().objects.iter().filter(|o| o.kind() == "Oval").count();
+    let ovals = s.doc(80).unwrap().objects.iter().filter(|o| o.raw_kind() == "Oval").count();
     assert_eq!(ovals, want.len());
     assert!(create(&mut s, 80, sym, "L01.PU01", &[]).is_err());
 
@@ -57,14 +57,14 @@ fn marks_follow_the_symbol_and_the_data_points_of_the_aggregate() {
     // the symbol moves: the marks move with it
     let group: Vec<usize> = {
         let d = s.doc(80).unwrap();
-        let (a, b) = d.group_of(d.objects.iter().position(|o| o.kind() == "Symb").unwrap()).unwrap();
+        let (a, b) = d.group_of(d.objects.iter().position(|o| o.raw_kind() == "Symb").unwrap()).unwrap();
         (a..=b).collect()
     };
-    let oval_before = s.doc(80).unwrap().objects.iter().find(|o| o.kind() == "Oval").unwrap().nums("rect").unwrap();
+    let oval_before = s.doc(80).unwrap().objects.iter().find(|o| o.raw_kind() == "Oval").unwrap().raw_nums("rect").unwrap();
     s.move_objects(80, &group, 50.0, -30.0);
     let rep = follow(&mut s, &mut list, &by);
     assert_eq!(rep.changed, 1, "{rep:?}");
-    let oval_after = s.doc(80).unwrap().objects.iter().find(|o| o.kind() == "Oval").unwrap().nums("rect").unwrap();
+    let oval_after = s.doc(80).unwrap().objects.iter().find(|o| o.raw_kind() == "Oval").unwrap().raw_nums("rect").unwrap();
     assert!((oval_after[0] - oval_before[0] - 50.0).abs() < 0.2 && (oval_after[1] - oval_before[1] + 30.0).abs() < 0.2, "{oval_before:?} → {oval_after:?}");
     assert_eq!(follow(&mut s, &mut list, &by), FollowReport::default(), "second run: nothing");
 
@@ -77,10 +77,10 @@ fn marks_follow_the_symbol_and_the_data_points_of_the_aggregate() {
     let rep = follow(&mut s, &mut list, &by);
     assert_eq!(rep.changed, 1);
     assert_eq!(list[0].codes.len(), want.len() + 1);
-    assert_eq!(s.doc(80).unwrap().objects.iter().filter(|o| o.kind() == "Oval").count(), want.len() + 1, "made again, not added to the old ones");
+    assert_eq!(s.doc(80).unwrap().objects.iter().filter(|o| o.raw_kind() == "Oval").count(), want.len() + 1, "made again, not added to the old ones");
 
     // a turned symbol has another frame: the marks are made again around it, not given up
-    let sym_idx = s.doc(80).unwrap().objects.iter().position(|o| o.kind() == "Symb").unwrap();
+    let sym_idx = s.doc(80).unwrap().objects.iter().position(|o| o.raw_kind() == "Symb").unwrap();
     let turned = s.rotate_symbols(80, &[sym_idx], msformat::session::Transform::Rot90);
     assert!(turned > 0, "the pump could be turned");
     {
@@ -88,7 +88,7 @@ fn marks_follow_the_symbol_and_the_data_points_of_the_aggregate() {
         let rep = follow(&mut s, &mut list, &by);
         assert!(rep.notes.is_empty(), "no note: {rep:?}");
         assert_eq!(list.len(), 1, "still followed");
-        let oval = s.doc(80).unwrap().objects.iter().find(|o| o.kind() == "Oval").unwrap().nums("rect").unwrap();
+        let oval = s.doc(80).unwrap().objects.iter().find(|o| o.raw_kind() == "Oval").unwrap().raw_nums("rect").unwrap();
         assert!(oval[1] < frame_now[1], "the marks stand below the turned frame: {oval:?} / {frame_now:?}");
         assert_eq!(follow(&mut s, &mut list, &by), FollowReport::default(), "and stay there");
     }
@@ -96,11 +96,11 @@ fn marks_follow_the_symbol_and_the_data_points_of_the_aggregate() {
     // hidden: all objects of the group go
     let n = remove(&mut s, &list[0]);
     assert_eq!(n, 2 * (want.len() + 1));
-    assert_eq!(s.doc(80).unwrap().objects.iter().filter(|o| o.kind() == "Oval").count(), 0);
+    assert_eq!(s.doc(80).unwrap().objects.iter().filter(|o| o.raw_kind() == "Oval").count(), 0);
 
     // a mark deleted by hand stops the following, with a note
     let marks2 = create(&mut s, 80, sym, "L01.PU01", &want).unwrap();
-    let first = s.doc(80).unwrap().objects.iter().position(|o| o.kind() == "Oval").unwrap();
+    let first = s.doc(80).unwrap().objects.iter().position(|o| o.raw_kind() == "Oval").unwrap();
     s.delete_objects(80, &[first]);
     let mut list2 = vec![marks2];
     let rep = follow(&mut s, &mut list2, &by);

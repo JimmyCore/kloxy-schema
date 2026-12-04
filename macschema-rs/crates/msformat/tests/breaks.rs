@@ -16,11 +16,11 @@ fn editing_a_connection_name_also_changes_main() {
     let mut s = Session::open(&dir).unwrap();
     s.ensure_loaded(11).unwrap();
     // Sym 18 is `Verweis >` L1 on sheet 11
-    let idx = s.doc(11).unwrap().objects.iter().position(|o| o.kind() == "sAns" && o.int("sym") == Some(18)).unwrap();
+    let idx = s.doc(11).unwrap().objects.iter().position(|o| o.raw_kind() == "sAns" && o.raw_int("sym") == Some(18)).unwrap();
     s.set_object_text(11, idx, "L9");
     assert_eq!(sym_ans(&s, 18), ["L9"]);
     // a device with several connections: the `kind` of the sAns says which line
-    let (i, sym) = s.doc(11).unwrap().objects.iter().enumerate().find(|(_, o)| o.kind() == "sAns" && o.int("kind") == Some(2)).map(|(i, o)| (i, o.int("sym").unwrap())).unwrap();
+    let (i, sym) = s.doc(11).unwrap().objects.iter().enumerate().find(|(_, o)| o.raw_kind() == "sAns" && o.raw_int("kind") == Some(2)).map(|(i, o)| (i, o.raw_int("sym").unwrap())).unwrap();
     let before = sym_ans(&s, sym);
     s.set_object_text(11, i, "X3");
     let after = sym_ans(&s, sym);
@@ -52,8 +52,8 @@ fn a_new_point_takes_the_tag_of_its_counterpart_and_pairs() {
     let tag = s.break_tag_for(12, "L2", false);
     let range = s.place_symbol(12, &prv, [120.0, 1014.0], tag.as_deref()).unwrap();
     let doc = s.doc(12).unwrap();
-    let ai = range.clone().find(|i| doc.objects[*i].kind() == "sAns").unwrap();
-    let id = doc.objects[range.clone().find(|i| doc.objects[*i].kind() == "Symb").unwrap()].int("sym").unwrap();
+    let ai = range.clone().find(|i| doc.objects[*i].raw_kind() == "sAns").unwrap();
+    let id = doc.objects[range.clone().find(|i| doc.objects[*i].raw_kind() == "Symb").unwrap()].raw_int("sym").unwrap();
     s.set_object_text(12, ai, "L2");
     s.reassign_breaks().unwrap();
     // Sym 19 is `Verweis >` L2 on sheet 11: now linked with the new point
@@ -111,8 +111,8 @@ fn an_own_net_layout_pairs_with_the_sheet_before() {
     let d = s.doc(14).unwrap();
     for (a, b) in d.groups().into_iter().filter(|(a, _)| r.contains(a)) {
         let objs = &d.objects[a..=b];
-        if objs.iter().any(|o| o.kind() == "Symb" && o.int("ref").unwrap_or(0) <= 0 && o.get("kind").map(|k| k.trim().eq_ignore_ascii_case("lAbb_nxt")).unwrap_or(false)) {
-            for o in objs.iter().filter(|o| o.kind() == "sLge") {
+        if objs.iter().any(|o| o.raw_kind() == "Symb" && o.raw_int("ref").unwrap_or(0) <= 0 && o.raw_get("kind").map(|k| k.trim().eq_ignore_ascii_case("lAbb_nxt")).unwrap_or(false)) {
+            for o in objs.iter().filter(|o| o.raw_kind() == "sLge") {
                 assert_eq!(o.text().unwrap_or_default().trim(), "");
             }
         }
@@ -132,7 +132,7 @@ fn references_are_links_also_in_the_pdf() {
     }
     // EWF writes the interruption points of sheets 12/13 as `LAbb_*`: links too
     let d13 = s.doc(13).unwrap();
-    let big = (0..d13.objects.len()).find(|i| d13.objects[*i].kind() == "Symb" && d13.objects[*i].get("kind").map(|k| k.trim().starts_with("LAbb")).unwrap_or(false)).unwrap();
+    let big = (0..d13.objects.len()).find(|i| d13.objects[*i].raw_kind() == "Symb" && d13.objects[*i].raw_get("kind").map(|k| k.trim().starts_with("LAbb")).unwrap_or(false)).unwrap();
     assert!(s.is_link_object(13, big));
     // every place text of the project leads to the page it shows (the three
     // points of sheet 11 without counterpart by their text)
@@ -145,7 +145,7 @@ fn references_are_links_also_in_the_pdf() {
     assert!(all.len() >= 100, "{}", all.len());
     for n in &pages {
         let d = s.doc(*n).unwrap().clone();
-        for o in d.objects.iter().filter(|o| matches!(o.kind().as_str(), "sQue" | "sLge")) {
+        for o in d.objects.iter().filter(|o| matches!(o.raw_kind().as_str(), "sQue" | "sLge")) {
             let t = o.text().unwrap_or_default();
             let Some((want, _)) = s.place_of_text(&t) else { continue };
             let bb = o.bbox().unwrap();

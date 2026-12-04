@@ -26,7 +26,7 @@ impl Session {
         let is_project = self.project().is_some();
         let kind = sym.kind();
         let device = sym.is_device();
-        let light = !is_project && self.doc(num)?.objects.iter().all(|o| o.kind() != "Symb");
+        let light = !is_project && self.doc(num)?.objects.iter().all(|o| o.raw_kind() != "Symb");
 
         // tag
         let tag = match bmk {
@@ -133,12 +133,12 @@ impl Session {
         doc.objects.push(Obj::new("SEnd", Style::initial()));
         let mut bb = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
         for o in &doc.objects[start + 1..doc.objects.len() - 1] {
-            if let Some(r) = o.nums("rect").filter(|r| r.len() >= 4) {
+            if let Some(r) = o.raw_nums("rect").filter(|r| r.len() >= 4) {
                 bb = [bb[0].min(r[0].min(r[0] + r[2])), bb[1].min(r[1].min(r[1] + r[3])), bb[2].max(r[0].max(r[0] + r[2])), bb[3].max(r[1].max(r[1] + r[3]))];
             }
         }
         if bb[0] <= bb[2] {
-            doc.objects[start].set_nums("bound", &[bb[0].floor(), bb[1].floor(), (bb[2] - bb[0]).ceil(), (bb[3] - bb[1]).ceil()]);
+            doc.objects[start].raw_set_nums("bound", &[bb[0].floor(), bb[1].floor(), (bb[2] - bb[0]).ceil(), (bb[3] - bb[1]).ceil()]);
         }
         let end = doc.objects.len();
         if self.auto_break {
@@ -283,7 +283,7 @@ impl Session {
             None => {
                 if let Some(d) = self.doc(num) {
                     for o in &d.objects {
-                        if o.kind() == "sKen" || o.kind() == "Text" {
+                        if o.raw_kind() == "sKen" || o.raw_kind() == "Text" {
                             let (pre, n) = split_tag(&o.text().unwrap_or_default());
                             if pre == letter {
                                 max = max.max(n.unwrap_or(0));
@@ -299,7 +299,7 @@ impl Session {
     pub(super) fn last_tag_for_letter(&self, num: i64, letter: Option<char>) -> Option<String> {
         let letter = letter?;
         let d = self.doc(num)?;
-        d.objects.iter().rev().filter(|o| o.kind() == "sKen").filter_map(|o| o.text()).find(|t| split_tag(t).0.ends_with(letter))
+        d.objects.iter().rev().filter(|o| o.raw_kind() == "sKen").filter_map(|o| o.text()).find(|t| split_tag(t).0.ends_with(letter))
     }
 
     /// Changes the device tag of a placed symbol (updates Ken assignment).

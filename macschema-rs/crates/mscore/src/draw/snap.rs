@@ -103,20 +103,20 @@ impl SnapIndex {
     pub fn build(doc: &msformat::doc::Doc) -> SnapIndex {
         let mut ix = SnapIndex::default();
         for (oi, o) in doc.objects.iter().enumerate() {
-            let k = o.kind();
+            let k = o.raw_kind();
             let pin = k == "sAns";
             if !(pin || k == "Line" || k == "Point") {
                 continue;
             }
             if k == "Line" {
-                if let Some(v) = o.nums("line").filter(|v| v.len() >= 4) {
+                if let Some(v) = o.raw_nums("line").filter(|v| v.len() >= 4) {
                     ix.pts.push(SnapPt { p: [v[0], v[1]], pin: false });
                     ix.pts.push(SnapPt { p: [v[2], v[3]], pin: false });
                     ix.pt_obj.extend([oi as u32, oi as u32]);
                     ix.segs.push([v[0], v[1], v[2], v[3]]);
                     ix.seg_obj.push(oi as u32);
                 }
-            } else if let Some(v) = o.nums("pt").filter(|v| v.len() >= 2) {
+            } else if let Some(v) = o.raw_nums("pt").filter(|v| v.len() >= 2) {
                 ix.pts.push(SnapPt { p: [v[0], v[1]], pin });
                 ix.pt_obj.push(oi as u32);
             }
@@ -579,15 +579,15 @@ mod tests {
         let reach = tol * 2.0;
         let mut best: Option<(f64, P, bool)> = None;
         for o in &doc.objects {
-            let k = o.kind();
+            let k = o.raw_kind();
             let is_pin = k == "sAns";
             if !(is_pin || k == "Line" || k == "Point") || (is_pin && !pin_snap) {
                 continue;
             }
             let pts: Vec<P> = if k == "Line" {
-                o.nums("line").filter(|v| v.len() >= 4).map(|v| vec![[v[0], v[1]], [v[2], v[3]]]).unwrap_or_default()
+                o.raw_nums("line").filter(|v| v.len() >= 4).map(|v| vec![[v[0], v[1]], [v[2], v[3]]]).unwrap_or_default()
             } else {
-                o.nums("pt").filter(|v| v.len() >= 2).map(|v| vec![[v[0], v[1]]]).unwrap_or_default()
+                o.raw_nums("pt").filter(|v| v.len() >= 2).map(|v| vec![[v[0], v[1]]]).unwrap_or_default()
             };
             for p in pts {
                 let d = ((p[0] - raw[0]).powi(2) + (p[1] - raw[1]).powi(2)).sqrt();
@@ -605,14 +605,14 @@ mod tests {
         let d2 = |a: P, b: P| ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2)).sqrt();
         let mut on_point = from.map(|f| d2(f, raw) <= reach).unwrap_or(false);
         for o in &doc.objects {
-            match o.kind().as_str() {
+            match o.raw_kind().as_str() {
                 "sAns" | "Point" => {
-                    if let Some(v) = o.nums("pt").filter(|v| v.len() >= 2) {
+                    if let Some(v) = o.raw_nums("pt").filter(|v| v.len() >= 2) {
                         on_point |= d2([v[0], v[1]], raw) <= reach;
                     }
                 }
                 "Line" => {
-                    if let Some(v) = o.nums("line").filter(|v| v.len() >= 4) {
+                    if let Some(v) = o.raw_nums("line").filter(|v| v.len() >= 4) {
                         on_point |= d2([v[0], v[1]], raw) <= reach || d2([v[2], v[3]], raw) <= reach;
                     }
                 }

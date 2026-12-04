@@ -25,7 +25,7 @@ fn lib_symbols(kind: &str) -> Vec<SymbolFile> {
 
 fn tag_group(s: &Session, page: i64, tag: &str) -> usize {
     let doc = s.doc(page).unwrap();
-    let (a, b) = doc.groups().into_iter().find(|(a, b)| doc.objects[*a..=*b].iter().any(|o| o.kind() == "sKen" && o.text().as_deref() == Some(tag))).unwrap();
+    let (a, b) = doc.groups().into_iter().find(|(a, b)| doc.objects[*a..=*b].iter().any(|o| o.raw_kind() == "sKen" && o.text().as_deref() == Some(tag))).unwrap();
     (a + b) / 2
 }
 
@@ -38,8 +38,8 @@ fn swap_motor_keeps_tag_and_wires() {
     let cur_sign = {
         let doc = s.doc(11).unwrap();
         let i = tag_group(&s, 11, "-M1");
-        let sym = doc.objects.iter().find(|o| o.kind() == "Symb" && doc.group_of(i).map(|(a, b)| doc.objects[a..=b].iter().any(|x| std::ptr::eq(x, *o))).unwrap_or(false)).unwrap();
-        sym.int("sym").unwrap()
+        let sym = doc.objects.iter().find(|o| o.raw_kind() == "Symb" && doc.group_of(i).map(|(a, b)| doc.objects[a..=b].iter().any(|x| std::ptr::eq(x, *o))).unwrap_or(false)).unwrap();
+        sym.raw_int("sym").unwrap()
     };
     let _ = cur_sign;
     let other = motors.iter().find(|m| m.id() != "ETM017").expect("another motor symbol");
@@ -48,7 +48,7 @@ fn swap_motor_keeps_tag_and_wires() {
     let i = tag_group(&s, 11, "-M1");
     let r = s.swap_symbol(11, i, other).unwrap();
     let doc = s.doc(11).unwrap();
-    let tags: Vec<String> = doc.objects[r.clone()].iter().filter(|o| o.kind() == "sKen").filter_map(|o| o.text()).collect();
+    let tags: Vec<String> = doc.objects[r.clone()].iter().filter(|o| o.raw_kind() == "sKen").filter_map(|o| o.text()).collect();
     assert_eq!(tags, vec!["-M1".to_string()], "tag kept");
     s.save().unwrap();
     verify(&dir, 0);
@@ -79,8 +79,8 @@ fn swap_contactor_coil_keeps_contacts() {
         .unwrap()
         .objects
         .iter()
-        .find(|o| o.kind() == "Symb" && s.doc(12).unwrap().group_of(i).map(|(a, b)| s.doc(12).unwrap().objects[a..=b].iter().any(|x| std::ptr::eq(x, *o))).unwrap_or(false))
-        .map(|o| o.get("kind").unwrap_or_default())
+        .find(|o| o.raw_kind() == "Symb" && s.doc(12).unwrap().group_of(i).map(|(a, b)| s.doc(12).unwrap().objects[a..=b].iter().any(|x| std::ptr::eq(x, *o))).unwrap_or(false))
+        .map(|o| o.raw_get("kind").unwrap_or_default())
         .unwrap();
     println!("coil kind {sign}");
     let slots = |s: &Session| {
@@ -123,14 +123,14 @@ fn paste_gets_new_tags() {
     let clip = s.copy(11, &[i]).unwrap();
     let r = s.paste(11, &clip, 0.0, -150.0).unwrap();
     // plain paste keeps the tag (EWF behaviour)
-    let t0: Vec<String> = s.doc(11).unwrap().objects[r.clone()].iter().filter(|o| o.kind() == "sKen").filter_map(|o| o.text()).collect();
+    let t0: Vec<String> = s.doc(11).unwrap().objects[r.clone()].iter().filter(|o| o.raw_kind() == "sKen").filter_map(|o| o.text()).collect();
     assert_eq!(t0, vec!["-M1".to_string()]);
     let n = s.retag_pasted(11, r.clone());
     assert_eq!(n, 1);
-    let t1: Vec<String> = s.doc(11).unwrap().objects[r.clone()].iter().filter(|o| o.kind() == "sKen").filter_map(|o| o.text()).collect();
+    let t1: Vec<String> = s.doc(11).unwrap().objects[r.clone()].iter().filter(|o| o.raw_kind() == "sKen").filter_map(|o| o.text()).collect();
     assert_eq!(t1, vec!["-M3".to_string()], "next free number of the letter (-M2 exists): {t1:?}");
     // the original keeps its tag
-    assert!(s.doc(11).unwrap().objects.iter().any(|o| o.kind() == "sKen" && o.text().as_deref() == Some("-M1")));
+    assert!(s.doc(11).unwrap().objects.iter().any(|o| o.raw_kind() == "sKen" && o.text().as_deref() == Some("-M1")));
     s.save().unwrap();
     verify(&dir, 0);
 }
@@ -144,7 +144,7 @@ fn other_kind_gets_its_own_tag() {
     let motor = lib_symbols("MGer_M").remove(0);
     let i = tag_group(&s, 13, "-H1");
     let r = s.swap_symbol(13, i, &motor).unwrap();
-    let t: Vec<String> = s.doc(13).unwrap().objects[r].iter().filter(|o| o.kind() == "sKen").filter_map(|o| o.text()).collect();
+    let t: Vec<String> = s.doc(13).unwrap().objects[r].iter().filter(|o| o.raw_kind() == "sKen").filter_map(|o| o.text()).collect();
     assert_eq!(t.len(), 1);
     assert!(t[0].starts_with("-M"), "{t:?}");
     s.save().unwrap();
@@ -160,7 +160,7 @@ fn new_devices_follow_the_tag_profile() {
     let lamp = lib_symbols("MGer_H").remove(0);
     // DIN: letter H
     let r = s.place_symbol(13, &lamp, [1000.0, 300.0], None).unwrap();
-    let t = |s: &Session, r: std::ops::Range<usize>| s.doc(13).unwrap().objects[r].iter().find(|o| o.kind() == "sKen").and_then(|o| o.text()).unwrap();
+    let t = |s: &Session, r: std::ops::Range<usize>| s.doc(13).unwrap().objects[r].iter().find(|o| o.raw_kind() == "sKen").and_then(|o| o.text()).unwrap();
     assert!(t(&s, r).starts_with("-H"));
     // IEC 81346-2: PF, numbered per code
     s.tag_profile = Profile::Iec81346_2009;

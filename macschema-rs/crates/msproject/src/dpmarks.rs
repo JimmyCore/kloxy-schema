@@ -85,13 +85,13 @@ pub fn wanted(plant: &PlantModel, cat: &Catalog, aks: &str) -> Vec<(String, Stri
 fn find_oval(s: &Session, page: i64, p: [f64; 2]) -> Option<usize> {
     let doc = s.doc(page)?;
     doc.objects.iter().position(|o| {
-        o.kind() == "Oval" && o.nums("rect").is_some_and(|r| r.len() >= 4 && (r[0] - p[0]).abs() <= TOL && (r[1] - p[1]).abs() <= TOL && (r[2] - W).abs() <= TOL && (r[3] - H).abs() <= TOL)
+        o.raw_kind() == "Oval" && o.raw_nums("rect").is_some_and(|r| r.len() >= 4 && (r[0] - p[0]).abs() <= TOL && (r[1] - p[1]).abs() <= TOL && (r[2] - W).abs() <= TOL && (r[3] - H).abs() <= TOL)
     })
 }
 
 fn find_text(s: &Session, page: i64, p: [f64; 2]) -> Option<usize> {
     let doc = s.doc(page)?;
-    doc.objects.iter().position(|o| o.kind() == "Text" && o.nums("rect").is_some_and(|r| r.len() >= 2 && (r[0] - p[0]).abs() <= TOL && (r[1] - p[1]).abs() <= TOL))
+    doc.objects.iter().position(|o| o.raw_kind() == "Text" && o.raw_nums("rect").is_some_and(|r| r.len() >= 2 && (r[0] - p[0]).abs() <= TOL && (r[1] - p[1]).abs() <= TOL))
 }
 
 /// Where the text of the mark at `slot` stands: centred in the oval.

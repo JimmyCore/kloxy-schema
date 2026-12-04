@@ -167,11 +167,11 @@ pub fn work_prims(o: &Obj, lists: &dyn ListSource) -> Option<Vec<Prim>> {
 
 /// Primitives and positions of a `Work` object.
 pub fn work_layout(o: &Obj, lists: &dyn ListSource) -> Option<(Vec<Prim>, CabGeometry)> {
-    let pt = o.nums("pt").filter(|v| v.len() >= 2).map(|v| [v[0], v[1]])?;
-    let rect = o.nums("rect").filter(|v| v.len() >= 4)?;
-    let scale = o.nums("scale").and_then(|v| v.first().copied()).filter(|s| *s > 0.0).unwrap_or(0.8);
-    let ort = o.get("ort").unwrap_or_default().trim().to_string();
-    let sign = lists.sign_of_sym(o.int("sym")?)?;
+    let pt = o.raw_nums("pt").filter(|v| v.len() >= 2).map(|v| [v[0], v[1]])?;
+    let rect = o.raw_nums("rect").filter(|v| v.len() >= 4)?;
+    let scale = o.raw_nums("scale").and_then(|v| v.first().copied()).filter(|s| *s > 0.0).unwrap_or(0.8);
+    let ort = o.raw_get("ort").unwrap_or_default().trim().to_string();
+    let sign = lists.sign_of_sym(o.raw_int("sym")?)?;
     let house = lists.symbol_by_sign(&sign)?;
     let frame = frame_of_graphic(&house.graphic)?;
     let k = if frame[2] > 0.0 { rect[2] / frame[2] } else { 2.0 };

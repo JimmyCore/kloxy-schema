@@ -39,14 +39,17 @@ fn bytes(w: &mut Workspace, page: i64) -> Vec<u8> {
 /// Gerät mit Kennzeichen `tag` auf Blatt `page`: alle Objekte der Gruppe.
 fn select_device(w: &mut Workspace, page: i64, tag: &str) {
     let doc = w.session.as_ref().unwrap().doc(page).unwrap();
-    let (a, b) =
-        doc.groups().into_iter().find(|(a, b)| doc.objects[*a..=*b].iter().any(|o| o.kind() == "sKen" && o.text().as_deref() == Some(tag))).unwrap_or_else(|| panic!("{tag} nicht auf Blatt {page}"));
+    let (a, b) = doc
+        .groups()
+        .into_iter()
+        .find(|(a, b)| doc.objects[*a..=*b].iter().any(|o| o.raw_kind() == "sKen" && o.text().as_deref() == Some(tag)))
+        .unwrap_or_else(|| panic!("{tag} nicht auf Blatt {page}"));
     w.selection = (a..=b).collect();
     w.sel_page = page;
 }
 
 fn tags(w: &Workspace, page: i64) -> Vec<String> {
-    w.session.as_ref().unwrap().doc(page).unwrap().objects.iter().filter(|o| o.kind() == "sKen").filter_map(|o| o.text()).collect()
+    w.session.as_ref().unwrap().doc(page).unwrap().objects.iter().filter(|o| o.raw_kind() == "sKen").filter_map(|o| o.text()).collect()
 }
 
 /// Linke untere Ecke der Auswahl.

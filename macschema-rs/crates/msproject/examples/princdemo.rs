@@ -16,7 +16,7 @@ fn main() {
     let first = s.page_list().iter().map(|p| p.0).find(|n| *n > 1).unwrap();
     s.ensure_loaded(first).unwrap();
     let mut doc = s.doc(first).unwrap().clone();
-    doc.objects.retain(|o| o.kind().ends_with("_lck"));
+    doc.objects.retain(|o| o.raw_kind().ends_with("_lck"));
     s.add_page_doc(52, doc, "Prinzip-Symbole").unwrap();
     let mut style = msformat::session::default_line_style();
     style.set(msformat::style::Attr::Lsize, "2");

@@ -102,7 +102,7 @@ impl Session {
                 continue;
             }
             if let Some(doc) = self.doc(n) {
-                if let Some(i) = doc.objects.iter().position(|o| o.kind() == "Work" && o.get("ort").map(|v| v.trim() == ort).unwrap_or(false)) {
+                if let Some(i) = doc.objects.iter().position(|o| o.raw_kind() == "Work" && o.raw_get("ort").map(|v| v.trim() == ort).unwrap_or(false)) {
                     return Some((n, i));
                 }
             }
@@ -119,8 +119,8 @@ impl Session {
                 continue;
             }
             if let Some(doc) = self.doc(n) {
-                for o in doc.objects.iter().filter(|o| o.kind() == "Work") {
-                    if let Some(ort) = o.get("ort").map(|v| v.trim().to_string()).filter(|v| !v.is_empty()) {
+                for o in doc.objects.iter().filter(|o| o.raw_kind() == "Work") {
+                    if let Some(ort) = o.raw_get("ort").map(|v| v.trim().to_string()).filter(|v| !v.is_empty()) {
                         if !out.contains(&ort) {
                             out.push(ort);
                         }
@@ -136,7 +136,7 @@ impl Session {
     pub fn update_cabinet(&mut self, ort: &str) -> Result<CabinetUpdate, String> {
         let (page, wi) = self.cabinet_page(ort).ok_or_else(|| format!("Kein Schaltschrank-Blatt für +{ort} gefunden."))?;
         let p = self.project().ok_or("Das gibt es nur in Projekten.")?;
-        let scale = self.doc(page).and_then(|d| d.objects[wi].nums("scale")).and_then(|v| v.first().copied()).filter(|s| *s > 0.0).unwrap_or(0.8);
+        let scale = self.doc(page).and_then(|d| d.objects[wi].raw_nums("scale")).and_then(|v| v.first().copied()).filter(|s| *s > 0.0).unwrap_or(0.8);
         let mut rails = read_rails(&self.doc(page).ok_or("Blatt nicht geladen")?.objects[wi], scale);
         if rails.is_empty() {
             return Err("Die Schaltschrank-Ansicht hat keine Hutschiene.".into());

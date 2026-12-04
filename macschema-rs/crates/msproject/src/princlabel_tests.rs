@@ -18,7 +18,7 @@ struct Rig {
 
 fn texts(s: &Session) -> Vec<(String, [f64; 2])> {
     let d = s.doc(50).unwrap();
-    d.objects.iter().filter(|o| o.kind() == "Text" && o.int("sym").is_none()).filter_map(|o| Some((o.text()?, [o.nums("rect")?[0], o.nums("rect")?[1]]))).collect()
+    d.objects.iter().filter(|o| o.raw_kind() == "Text" && o.raw_int("sym").is_none()).filter_map(|o| Some((o.text()?, [o.raw_nums("rect")?[0], o.raw_nums("rect")?[1]]))).collect()
 }
 
 fn text_at(s: &Session, label: &str) -> Option<[f64; 2]> {
@@ -27,7 +27,7 @@ fn text_at(s: &Session, label: &str) -> Option<[f64; 2]> {
 
 fn sym_of(s: &Session, range: std::ops::Range<usize>) -> i64 {
     let d = s.doc(50).unwrap();
-    range.filter_map(|i| (d.objects[i].kind() == "Symb").then(|| d.objects[i].int("sym")).flatten()).next().unwrap()
+    range.filter_map(|i| (d.objects[i].raw_kind() == "Symb").then(|| d.objects[i].raw_int("sym")).flatten()).next().unwrap()
 }
 
 fn rig(name: &str) -> Option<Rig> {
@@ -37,7 +37,7 @@ fn rig(name: &str) -> Option<Rig> {
     let mut s = Session::open(&dir).unwrap();
     s.ensure_loaded(12).unwrap();
     let mut doc = s.doc(12).unwrap().clone();
-    doc.objects.retain(|o| o.kind().ends_with("_lck"));
+    doc.objects.retain(|o| o.raw_kind().ends_with("_lck"));
     s.add_page_doc(50, doc, "Prinzip").unwrap();
     let load = |l: &Library, id: &str| SymbolFile::load(&l.find(id).unwrap()).unwrap();
     let r = s.place_symbol(50, &load(&hlk, "KTM003"), [300.0, 600.0], None).unwrap();
@@ -73,7 +73,7 @@ fn follow_now(r: &mut Rig, labels: &mut [PrincipleLabel], renames: &[(String, St
 
 /// Sets a field of the electrical sensor (`sTx1` = AKS, `sTyp` = article).
 fn set_field(r: &mut Rig, kind: &str, text: &str) {
-    let idx = r.dev.clone().find(|i| r.s.doc(50).unwrap().objects[*i].kind() == kind).unwrap();
+    let idx = r.dev.clone().find(|i| r.s.doc(50).unwrap().objects[*i].raw_kind() == kind).unwrap();
     r.s.set_object_text(50, idx, text);
 }
 
@@ -117,7 +117,7 @@ fn the_group_moves_with_the_symbol_and_lines_that_were_moved_away_are_let_go() {
     let mut labels = vec![make(&mut r, true, "L01.PU01")];
     let before = text_at(&r.s, "L01.PU01").unwrap();
     // move the symbol (with its group of objects)
-    let idx = r.s.doc(50).unwrap().objects.iter().position(|o| o.kind() == "Symb" && o.int("sym") == Some(r.pump)).unwrap();
+    let idx = r.s.doc(50).unwrap().objects.iter().position(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(r.pump)).unwrap();
     let all = r.s.expand_groups(50, &[idx]);
     r.s.move_objects(50, &all, 50.0, -20.0);
     let rep = follow_now(&mut r, &mut labels, &[]);
@@ -126,7 +126,7 @@ fn the_group_moves_with_the_symbol_and_lines_that_were_moved_away_are_let_go() {
     assert_eq!([after[0] - before[0], after[1] - before[1]], [50.0, -20.0]);
     assert_eq!(follow_now(&mut r, &mut labels, &[]), FollowReport::default(), "second run: nothing");
     // undo of the move: symbol and texts are back, the record still says "moved"
-    let idx = r.s.doc(50).unwrap().objects.iter().position(|o| o.kind() == "Symb" && o.int("sym") == Some(r.pump)).unwrap();
+    let idx = r.s.doc(50).unwrap().objects.iter().position(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(r.pump)).unwrap();
     let all = r.s.expand_groups(50, &[idx]);
     r.s.move_objects(50, &all, -50.0, 20.0);
     let t = r.s.doc(50).unwrap().objects.iter().position(|o| o.text().as_deref() == Some("L01.PU01")).unwrap();
@@ -194,7 +194,7 @@ fn removing_and_a_missing_symbol() {
     assert_eq!(texts(&r.s).len(), n - 2);
     // a group whose symbol was deleted is reported, nothing else happens
     let mut labels2 = vec![make(&mut r, true, "L01.PU01")];
-    let idx = r.s.doc(50).unwrap().objects.iter().position(|o| o.kind() == "Symb" && o.int("sym") == Some(r.pump)).unwrap();
+    let idx = r.s.doc(50).unwrap().objects.iter().position(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(r.pump)).unwrap();
     r.s.delete_objects(50, &[idx]);
     let rep = follow_now(&mut r, &mut labels2, &[]);
     assert_eq!((rep.changed, rep.notes.len()), (0, 1), "{rep:?}");
@@ -309,7 +309,7 @@ fn a_symbol_without_aggregate_gets_a_placeholder_group_that_the_real_one_replace
     let before = text_at(&r.s, "AKS?").unwrap();
     let group: Vec<usize> = {
         let d = r.s.doc(50).unwrap();
-        let (a, b) = d.group_of(d.objects.iter().position(|o| o.kind() == "Symb" && o.int("sym") == Some(r.pump)).unwrap()).unwrap();
+        let (a, b) = d.group_of(d.objects.iter().position(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(r.pump)).unwrap()).unwrap();
         (a..=b).collect()
     };
     r.s.move_objects(50, &group, 40.0, 25.0);

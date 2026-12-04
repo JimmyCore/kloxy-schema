@@ -19,7 +19,7 @@ fn pipes_between_ports_make_nets_with_media_and_findings() {
     let mut s = Session::open(&dir).unwrap();
     s.ensure_loaded(12).unwrap();
     let mut doc = s.doc(12).unwrap().clone();
-    doc.objects.retain(|o| o.kind().ends_with("_lck"));
+    doc.objects.retain(|o| o.raw_kind().ends_with("_lck"));
     s.add_page_doc(70, doc, "Prinzip Test").unwrap();
     for x in [300.0, 600.0] {
         s.place_symbol(70, &pump, [x, 500.0], None).unwrap();
@@ -76,7 +76,7 @@ fn a_port_called_vorlauf_on_a_return_pipe_is_a_finding() {
     let mut s = Session::open(&dir).unwrap();
     s.ensure_loaded(12).unwrap();
     let mut doc = s.doc(12).unwrap().clone();
-    doc.objects.retain(|o| o.kind().ends_with("_lck"));
+    doc.objects.retain(|o| o.raw_kind().ends_with("_lck"));
     s.add_page_doc(71, doc, "Prinzip Rolle").unwrap();
     s.place_symbol(71, &pump, [300.0, 500.0], None).unwrap();
     let a = s.port_points(71)[0].0;
@@ -104,7 +104,7 @@ fn pump_sheet(dir: &std::path::Path, num: i64) -> Option<(Session, Vec<[f64; 2]>
     let mut s = Session::open(dir).ok()?;
     s.ensure_loaded(12).ok()?;
     let mut doc = s.doc(12)?.clone();
-    doc.objects.retain(|o| o.kind().ends_with("_lck"));
+    doc.objects.retain(|o| o.raw_kind().ends_with("_lck"));
     s.add_page_doc(num, doc, "Prinzip Pfeile").ok()?;
     s.place_symbol(num, &pump, [300.0, 500.0], None)?;
     let pts = s.port_points(num).into_iter().map(|p| p.0).collect();
@@ -213,7 +213,7 @@ fn a_pump_with_different_media_on_its_sides_and_an_aggregate_without_pipe_are_fi
     let mut s = Session::open(&dir).unwrap();
     s.ensure_loaded(12).unwrap();
     let mut doc = s.doc(12).unwrap().clone();
-    doc.objects.retain(|o| o.kind().ends_with("_lck"));
+    doc.objects.retain(|o| o.raw_kind().ends_with("_lck"));
     s.add_page_doc(74, doc, "Prinzip Modell").unwrap();
     s.place_symbol(74, &two, [300.0, 500.0], None).unwrap();
     let ports: Vec<([f64; 2], i64)> = s.port_points(74);
@@ -241,7 +241,7 @@ fn a_pump_with_different_media_on_its_sides_and_an_aggregate_without_pipe_are_fi
     // flow and return of one circuit are fine
     let rl = MEDIA.iter().find(|m| m.name == "Heizung Rücklauf").unwrap();
     let mut s2 = s;
-    let idx = s2.doc(74).unwrap().objects.iter().rposition(|o| o.kind() == "Line").unwrap();
+    let idx = s2.doc(74).unwrap().objects.iter().rposition(|o| o.raw_kind() == "Line").unwrap();
     s2.delete_objects(74, &[idx]);
     s2.add_line(74, b, [b[0] + 80.0, b[1]], &style(rl)).unwrap();
     let g = build(&s2, 74, &table, &PortTable::default(), &none);

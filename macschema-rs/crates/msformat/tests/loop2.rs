@@ -72,7 +72,7 @@ fn page_operations() {
 
     // fields on page 41 show the settings, last page number on all pages
     let d41 = p.load_page(41).unwrap();
-    let field = |d: &msformat::doc::Doc, k: &str| d.objects.iter().find(|o| o.kind().starts_with("Feld") && o.get("kind").map(|x| x.trim() == k).unwrap_or(false)).and_then(|o| o.text());
+    let field = |d: &msformat::doc::Doc, k: &str| d.objects.iter().find(|o| o.raw_kind().starts_with("Feld") && o.raw_get("kind").map(|x| x.trim() == k).unwrap_or(false)).and_then(|o| o.text());
     assert_eq!(field(&d41, "Pge_tit_0").as_deref(), Some("Neuer Titel"));
     assert_eq!(field(&d41, "Pge_anl").as_deref(), Some("=A9"));
     assert_eq!(field(&d41, "Pge_num").as_deref(), Some("41"));
@@ -106,13 +106,13 @@ fn deleting_a_list_keeps_next_list_style() {
     let Some((_b, dir)) = setup("loop2c") else { return };
     let path = dir.join("0002.ewd");
     let mut d = Doc::load(&path).unwrap();
-    let lists: Vec<usize> = d.objects.iter().enumerate().filter(|(_, o)| o.kind() == "List").map(|(i, _)| i).collect();
+    let lists: Vec<usize> = d.objects.iter().enumerate().filter(|(_, o)| o.raw_kind() == "List").map(|(i, _)| i).collect();
     assert_eq!(lists.len(), 2);
     let before = d.objects[lists[1]].style.get(Attr::Tsize).map(|s| s.to_string());
     assert_eq!(before.as_deref(), Some("12"));
     d.objects.remove(lists[0]);
     d.touch();
     let re = Doc::parse(&d.to_bytes()).unwrap();
-    let l2 = re.objects.iter().find(|o| o.kind() == "List").unwrap();
+    let l2 = re.objects.iter().find(|o| o.raw_kind() == "List").unwrap();
     assert_eq!(l2.style.get(Attr::Tsize), Some("12"), "second list keeps 12 pt");
 }

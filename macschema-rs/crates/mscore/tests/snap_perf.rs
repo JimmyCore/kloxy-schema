@@ -107,8 +107,8 @@ fn core_cost_per_move_with_3000_objects() {
                 .unwrap()
                 .objects
                 .iter()
-                .filter(|o| o.kind() == "Line")
-                .filter_map(|o| o.nums("line"))
+                .filter(|o| o.raw_kind() == "Line")
+                .filter_map(|o| o.raw_nums("line"))
                 .map(|v| ((v[0] + v[2]) / 2.0, (v[1] + v[3]) / 2.0))
                 .collect();
             let mut h = Vec::new();

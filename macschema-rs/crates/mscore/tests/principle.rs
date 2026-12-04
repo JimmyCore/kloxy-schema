@@ -285,7 +285,7 @@ fn datapoint_command_shows_hides_and_toggles_marks_at_a_symbol() {
     let again = principle::datapoint(&mut w, Some(&format!("zeigen;blatt=24;symbol={sym};{ca}")));
     assert!(again.ok && again.message.contains("schon") && again.changed.is_empty(), "{}", again.message);
     // umschalten blendet aus; die Auswahl liefert das Symbol
-    let idx = w.session.as_ref().unwrap().doc(24).unwrap().objects.iter().position(|o| o.kind() == "Symb" && o.int("sym") == Some(sym)).unwrap();
+    let idx = w.session.as_ref().unwrap().doc(24).unwrap().objects.iter().position(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(sym)).unwrap();
     w.selection = vec![idx];
     w.sel_page = 24;
     let r = principle::datapoint(&mut w, Some(&ca));
@@ -318,7 +318,7 @@ fn pipe_draws_a_medium_line_between_ports_as_one_undo_step() {
     for x in [300.0, 600.0] {
         let range = w.session.as_mut().unwrap().place_symbol(24, &pump, [x, 300.0], None).unwrap();
         let doc = w.session.as_ref().unwrap().doc(24).unwrap();
-        syms.push(range.clone().find_map(|i| doc.objects[i].int("sym").filter(|_| doc.objects[i].kind() == "Symb")).unwrap());
+        syms.push(range.clone().find_map(|i| doc.objects[i].raw_int("sym").filter(|_| doc.objects[i].raw_kind() == "Symb")).unwrap());
     }
     w.touch(24);
     // das Prinzip-Blatt hat schon eigene Symbole; zählen sollen nur unsere beiden Pumpen
@@ -348,9 +348,9 @@ fn pipe_draws_a_medium_line_between_ports_as_one_undo_step() {
     {
         let doc = w.session.as_ref().unwrap().doc(24).unwrap();
         assert!(doc.objects.len() >= n0 + 3, "Linie, Pfeil, Text");
-        let line = doc.objects.iter().skip(n0).find(|o| o.kind() == "Line").expect("neue Linie");
+        let line = doc.objects.iter().skip(n0).find(|o| o.raw_kind() == "Line").expect("neue Linie");
         assert_eq!(msproject::media::medium_of(&line.style).map(|m| m.name.as_ref()), Some("Heizung Vorlauf"), "die Linie trägt den Stil des Mediums");
-        assert!(doc.objects.iter().skip(n0).any(|o| o.kind() == "Poly"), "Fliesspfeil");
+        assert!(doc.objects.iter().skip(n0).any(|o| o.raw_kind() == "Poly"), "Fliesspfeil");
         assert!(doc.objects.iter().skip(n0).any(|o| o.text().as_deref() == Some("HV")), "Kürzel");
     }
     assert!(w.flags().can_undo);
@@ -561,7 +561,7 @@ fn aggregate_puts_a_company_macro_under_the_title() {
     // Makro aus einem Gerät des Beispiels (-M1 auf Blatt 11)
     let (a, b) = {
         let doc = w.session.as_ref().unwrap().doc(11).unwrap();
-        let g = doc.groups().into_iter().find(|(s, e)| doc.objects[*s..=*e].iter().any(|o| o.kind() == "sKen" && o.text().as_deref() == Some("-M1"))).expect("Gerät -M1");
+        let g = doc.groups().into_iter().find(|(s, e)| doc.objects[*s..=*e].iter().any(|o| o.raw_kind() == "sKen" && o.text().as_deref() == Some("-M1"))).expect("Gerät -M1");
         g
     };
     w.selection = (a..=b).collect();
@@ -577,7 +577,7 @@ fn aggregate_puts_a_company_macro_under_the_title() {
     assert!(r.ok && r.changed == vec![11] && r.message.contains("Makro eingesetzt"), "{}", r.message);
     assert!(w.session.as_ref().unwrap().doc(11).unwrap().objects.len() > n0 + 1, "Titel und Makro");
     assert!(titles(&w, 11).iter().any(|t| t.1 == "PU001 Pumpe"), "{:?}", titles(&w, 11));
-    let tags: Vec<String> = w.session.as_ref().unwrap().doc(11).unwrap().objects.iter().filter(|o| o.kind() == "sKen").filter_map(|o| o.text()).collect();
+    let tags: Vec<String> = w.session.as_ref().unwrap().doc(11).unwrap().objects.iter().filter(|o| o.raw_kind() == "sKen").filter_map(|o| o.text()).collect();
     assert_eq!(tags.iter().filter(|t| t.as_str() == "-M1").count(), 1, "die Kopie bekommt ein neues Kennzeichen: {tags:?}");
     // Titel und Makro sind ein Schritt
     assert!(w.undo());
@@ -603,7 +603,7 @@ fn pipe_tool_previews_sets_the_start_and_draws_with_the_second_click_as_one_step
     for x in [300.0, 600.0] {
         let range = w.session.as_mut().unwrap().place_symbol(24, &pump, [x, 300.0], None).unwrap();
         let doc = w.session.as_ref().unwrap().doc(24).unwrap();
-        syms.push(range.clone().find_map(|i| doc.objects[i].int("sym").filter(|_| doc.objects[i].kind() == "Symb")).unwrap());
+        syms.push(range.clone().find_map(|i| doc.objects[i].raw_int("sym").filter(|_| doc.objects[i].raw_kind() == "Symb")).unwrap());
     }
     w.touch(24);
     w.save().unwrap();
@@ -646,7 +646,7 @@ fn pipe_tool_previews_sets_the_start_and_draws_with_the_second_click_as_one_step
     assert!(o.message.contains("Fliesspfeil") && o.message.contains("Kürzel"), "{}", o.message);
     {
         let doc = w.session.as_ref().unwrap().doc(24).unwrap();
-        let line = doc.objects.iter().skip(n0).find(|o| o.kind() == "Line").expect("neue Linie");
+        let line = doc.objects.iter().skip(n0).find(|o| o.raw_kind() == "Line").expect("neue Linie");
         assert_eq!(msproject::media::medium_of(&line.style).map(|m| m.name.as_ref()), Some("Heizung Vorlauf"));
         assert!(doc.objects.iter().skip(n0).any(|o| o.text().as_deref() == Some("HV")));
     }

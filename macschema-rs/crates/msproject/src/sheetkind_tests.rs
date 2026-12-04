@@ -10,7 +10,7 @@ fn principle_sheet(s: &mut Session, num: i64, title: &str, n: usize) {
     let pump = SymbolFile::load(&hlk.find("KTM003").unwrap()).unwrap();
     s.ensure_loaded(12).unwrap();
     let mut doc = s.doc(12).unwrap().clone();
-    doc.objects.retain(|o| o.kind().ends_with("_lck"));
+    doc.objects.retain(|o| o.raw_kind().ends_with("_lck"));
     s.add_page_doc(num, doc, title).unwrap();
     for i in 0..n {
         s.place_symbol(num, &pump, [300.0 + 200.0 * i as f64, 500.0], None).unwrap();

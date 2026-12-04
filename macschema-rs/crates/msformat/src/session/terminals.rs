@@ -56,19 +56,24 @@ fn build(doc: &Doc, kinds: &HashMap<i64, String>) -> Graph {
     let mut pins: HashMap<Pt, Vec<Pin>> = HashMap::new();
     let mut count: HashMap<i64, usize> = HashMap::new();
     for o in &doc.objects {
-        if o.kind() != "sAns" {
+        if o.raw_kind() != "sAns" {
             continue;
         }
-        let (Some(s), Some(p)) = (o.int("sym").filter(|s| *s > 0), o.nums("pt").filter(|v| v.len() >= 2)) else { continue };
+        let (Some(s), Some(p)) = (o.raw_int("sym").filter(|s| *s > 0), o.raw_nums("pt").filter(|v| v.len() >= 2)) else { continue };
         let i = count.entry(s).or_default();
         pins.entry(key([p[0], p[1]])).or_default().push(Pin { sym: s, idx: *i, kind: kinds.get(&s).cloned().unwrap_or_default() });
         *i += 1;
     }
-    let segs: Vec<(Pt, Pt)> =
-        doc.objects.iter().filter(|o| o.kind() == "Line").filter_map(|o| o.nums("line").filter(|v| v.len() >= 4).map(|v| (key([v[0], v[1]]), key([v[2], v[3]])))).filter(|(a, b)| a != b).collect();
+    let segs: Vec<(Pt, Pt)> = doc
+        .objects
+        .iter()
+        .filter(|o| o.raw_kind() == "Line")
+        .filter_map(|o| o.raw_nums("line").filter(|v| v.len() >= 4).map(|v| (key([v[0], v[1]]), key([v[2], v[3]]))))
+        .filter(|(a, b)| a != b)
+        .collect();
     // A wire end on the middle of another wire connects only where a
     // junction dot (`Point`) is drawn; device connections always split.
-    let dots: HashSet<Pt> = doc.objects.iter().filter(|o| o.kind() == "Point").filter_map(|o| o.nums("pt").filter(|v| v.len() >= 2).map(|v| key([v[0], v[1]]))).collect();
+    let dots: HashSet<Pt> = doc.objects.iter().filter(|o| o.raw_kind() == "Point").filter_map(|o| o.raw_nums("pt").filter(|v| v.len() >= 2).map(|v| key([v[0], v[1]]))).collect();
     let mut cut_set: HashSet<Pt> = pins.keys().copied().collect();
     cut_set.extend(dots.iter().copied());
     let mut adj: HashMap<Pt, Vec<Pt>> = HashMap::new();
@@ -155,7 +160,7 @@ impl Session {
         for (sym, num) in terms {
             self.ensure_loaded(num)?;
             let g = graphs.entry(num).or_insert_with(|| build(&self.pages[&num].doc, &kinds));
-            let Some(pt) = self.pages[&num].doc.objects.iter().find(|o| o.kind() == "sAns" && o.int("sym") == Some(sym)).and_then(|o| o.nums("pt")) else { continue };
+            let Some(pt) = self.pages[&num].doc.objects.iter().find(|o| o.raw_kind() == "sAns" && o.raw_int("sym") == Some(sym)).and_then(|o| o.raw_nums("pt")) else { continue };
             let start = key([pt[0], pt[1]]);
             let up = trace(g, start, true, sym);
             let down = trace(g, start, false, sym);

@@ -48,17 +48,17 @@ fn count(w: &Workspace) -> usize {
 }
 
 fn kind(w: &Workspace, i: usize) -> String {
-    w.session.as_ref().unwrap().doc(PAGE).unwrap().objects[i].kind()
+    w.session.as_ref().unwrap().doc(PAGE).unwrap().objects[i].raw_kind()
 }
 
 fn lines(w: &Workspace) -> Vec<(usize, [f64; 4])> {
     let doc = w.session.as_ref().unwrap().doc(PAGE).unwrap();
-    (0..doc.objects.len()).filter(|i| doc.objects[*i].kind() == "Line").filter_map(|i| doc.objects[i].nums("line").filter(|v| v.len() >= 4).map(|v| (i, [v[0], v[1], v[2], v[3]]))).collect()
+    (0..doc.objects.len()).filter(|i| doc.objects[*i].raw_kind() == "Line").filter_map(|i| doc.objects[i].raw_nums("line").filter(|v| v.len() >= 4).map(|v| (i, [v[0], v[1], v[2], v[3]]))).collect()
 }
 
 fn pins_in(w: &Workspace, ids: &[usize]) -> Vec<P> {
     let doc = w.session.as_ref().unwrap().doc(PAGE).unwrap();
-    ids.iter().filter_map(|i| doc.objects.get(*i)).filter(|o| o.kind() == "sAns").filter_map(|o| o.nums("pt").map(|v| [v[0], v[1]])).collect()
+    ids.iter().filter_map(|i| doc.objects.get(*i)).filter(|o| o.raw_kind() == "sAns").filter_map(|o| o.raw_nums("pt").map(|v| [v[0], v[1]])).collect()
 }
 
 fn all_pins(w: &Workspace) -> Vec<P> {
@@ -112,7 +112,7 @@ fn info_page12() {
 }
 
 fn symb_count(w: &Workspace) -> usize {
-    w.session.as_ref().unwrap().doc(PAGE).unwrap().objects.iter().filter(|o| o.kind() == "Symb").count()
+    w.session.as_ref().unwrap().doc(PAGE).unwrap().objects.iter().filter(|o| o.raw_kind() == "Symb").count()
 }
 
 fn groups(w: &Workspace) -> Vec<(usize, usize)> {
@@ -565,8 +565,8 @@ fn b12_line_preview_equals_click_on_page12() {
             }
             checked += 1;
             let doc = w.session.as_ref().unwrap().doc(PAGE).unwrap();
-            let mut new_l: Vec<[i64; 4]> = doc.objects[n0..].iter().filter(|o| o.kind() == "Line").filter_map(|o| o.nums("line").map(|v| rnd(&[v[0], v[1], v[2], v[3]]))).collect();
-            let mut new_d: Vec<[i64; 4]> = doc.objects[n0..].iter().filter(|o| o.kind() == "Point").filter_map(|o| o.nums("pt").map(|v| rnd(&[v[0], v[1], v[0], v[1]]))).collect();
+            let mut new_l: Vec<[i64; 4]> = doc.objects[n0..].iter().filter(|o| o.raw_kind() == "Line").filter_map(|o| o.raw_nums("line").map(|v| rnd(&[v[0], v[1], v[2], v[3]]))).collect();
+            let mut new_d: Vec<[i64; 4]> = doc.objects[n0..].iter().filter(|o| o.raw_kind() == "Point").filter_map(|o| o.raw_nums("pt").map(|v| rnd(&[v[0], v[1], v[0], v[1]]))).collect();
             let mut want_l: Vec<[i64; 4]> = preview.iter().map(rnd).collect();
             let mut want_d: Vec<[i64; 4]> = dots.iter().map(|p| rnd(&[p[0], p[1], p[0], p[1]])).collect();
             new_l.sort();

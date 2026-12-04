@@ -58,8 +58,11 @@ fn page_for_rails(w: &mut Workspace) -> i64 {
 /// Gerät mit Kennzeichen `tag` auf Blatt `page`: alle Objekte der Gruppe.
 fn select_device(w: &mut Workspace, page: i64, tag: &str) {
     let doc = w.session.as_ref().unwrap().doc(page).unwrap();
-    let (a, b) =
-        doc.groups().into_iter().find(|(a, b)| doc.objects[*a..=*b].iter().any(|o| o.kind() == "sKen" && o.text().as_deref() == Some(tag))).unwrap_or_else(|| panic!("{tag} nicht auf Blatt {page}"));
+    let (a, b) = doc
+        .groups()
+        .into_iter()
+        .find(|(a, b)| doc.objects[*a..=*b].iter().any(|o| o.raw_kind() == "sKen" && o.text().as_deref() == Some(tag)))
+        .unwrap_or_else(|| panic!("{tag} nicht auf Blatt {page}"));
     w.selection = (a..=b).collect();
     w.sel_page = page;
 }
@@ -139,7 +142,7 @@ fn kit_plan_then_apply_sets_wires_devices_terminals_as_one_step() {
     let n1 = count(&w, page);
     assert!(n1 > n0 + 10, "{n0} -> {n1}");
     assert!(!w.selection.is_empty());
-    assert!(w.session.as_ref().unwrap().doc(page).unwrap().objects.iter().any(|o| o.kind() == "Symb"));
+    assert!(w.session.as_ref().unwrap().doc(page).unwrap().objects.iter().any(|o| o.raw_kind() == "Symb"));
     // ein Rückgängig-Schritt für alles, auch die neuen Schienen
     assert!(exec(&mut w, "edit.undo").ok);
     assert_eq!(bytes(&mut w, page), b0);
@@ -205,7 +208,7 @@ fn macro_save_and_insert_gives_new_tags_with_one_undo_step() {
     assert!(r.ok, "{}", r.message);
     assert!(count(&w, 11) > n0);
     let doc = w.session.as_ref().unwrap().doc(11).unwrap();
-    let tags: Vec<String> = doc.objects.iter().filter(|o| o.kind() == "sKen").filter_map(|o| o.text()).collect();
+    let tags: Vec<String> = doc.objects.iter().filter(|o| o.raw_kind() == "sKen").filter_map(|o| o.text()).collect();
     let m1 = tags.iter().filter(|t| t.as_str() == "-M1").count();
     assert_eq!(m1, 1, "das Original behält sein Kennzeichen, die Kopie bekommt ein neues: {tags:?}");
     assert!(exec(&mut w, "edit.undo").ok);
@@ -223,13 +226,13 @@ fn swap_replaces_the_device_keeping_tag_with_one_undo_step() {
     assert!(cands.len() >= 2, "{cands:?}");
     let old = {
         let doc = w.session.as_ref().unwrap().doc(11).unwrap();
-        doc.objects[w.selection[0]..=*w.selection.last().unwrap()].iter().find(|o| o.kind() == "Symb").and_then(|o| o.get("sign")).unwrap_or_default().trim().to_string()
+        doc.objects[w.selection[0]..=*w.selection.last().unwrap()].iter().find(|o| o.raw_kind() == "Symb").and_then(|o| o.raw_get("sign")).unwrap_or_default().trim().to_string()
     };
     let other = cands.iter().find(|c| c.id != "ETM017" && c.id != old).unwrap();
     let r = insert::swap(&mut w, Some(&other.id));
     assert!(r.ok, "{}", r.message);
     let doc = w.session.as_ref().unwrap().doc(11).unwrap();
-    let tags: Vec<String> = w.selection.iter().filter(|i| doc.objects[**i].kind() == "sKen").filter_map(|i| doc.objects[*i].text()).collect();
+    let tags: Vec<String> = w.selection.iter().filter(|i| doc.objects[**i].raw_kind() == "sKen").filter_map(|i| doc.objects[*i].text()).collect();
     assert_eq!(tags, vec!["-M1".to_string()]);
     assert_ne!(bytes(&mut w, 11), b0);
     let _ = n0;

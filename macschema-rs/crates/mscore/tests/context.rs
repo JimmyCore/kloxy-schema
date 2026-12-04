@@ -64,7 +64,7 @@ fn points_of(w: &mut Workspace, page: i64, kind: &str, single: bool) -> Vec<([f6
     for it in items.iter() {
         let Some(o) = it.obj else { continue };
         let doc = w.session.as_ref().unwrap().doc(page).unwrap();
-        if !ok(o) || doc.objects[o].kind() != kind || (single && doc.group_of(o).is_some()) {
+        if !ok(o) || doc.objects[o].raw_kind() != kind || (single && doc.group_of(o).is_some()) {
             continue;
         }
         let p = match &it.prim {

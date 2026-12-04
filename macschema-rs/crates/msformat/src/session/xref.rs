@@ -152,11 +152,11 @@ impl Session {
             let doc = &self.pages[&pn].doc;
             let mut upd: Vec<(usize, i64)> = Vec::new();
             for (s, e) in doc.groups() {
-                let Some(id) = doc.objects[s..=e].iter().find(|o| o.kind() == "Symb").and_then(|o| o.int("sym")).filter(|x| *x > 0) else { continue };
+                let Some(id) = doc.objects[s..=e].iter().find(|o| o.raw_kind() == "Symb").and_then(|o| o.raw_int("sym")).filter(|x| *x > 0) else { continue };
                 let Some(list) = numbers.get(&id) else { continue };
-                let ques: Vec<usize> = (s..=e).filter(|i| doc.objects[*i].kind() == "sQue").collect();
+                let ques: Vec<usize> = (s..=e).filter(|i| doc.objects[*i].raw_kind() == "sQue").collect();
                 for (i, (q, _)) in ques.into_iter().zip(list.iter()) {
-                    if doc.objects[i].int("que") != Some(*q) {
+                    if doc.objects[i].raw_int("que") != Some(*q) {
                         upd.push((i, *q));
                     }
                 }
@@ -194,9 +194,9 @@ impl Session {
             let doc = &self.pages[&pn].doc;
             let mut upd: Vec<(usize, String)> = Vec::new();
             for (s, e) in doc.groups() {
-                let Some(id) = doc.objects[s..=e].iter().find(|o| o.kind() == "Symb").and_then(|o| o.int("sym")).filter(|x| *x > 0) else { continue };
+                let Some(id) = doc.objects[s..=e].iter().find(|o| o.raw_kind() == "Symb").and_then(|o| o.raw_int("sym")).filter(|x| *x > 0) else { continue };
                 let Some(list) = slots.get(&id) else { continue };
-                let ques: Vec<usize> = (s..=e).filter(|i| doc.objects[*i].kind() == "sQue").collect();
+                let ques: Vec<usize> = (s..=e).filter(|i| doc.objects[*i].raw_kind() == "sQue").collect();
                 for (i, (k, c)) in ques.into_iter().zip(list.iter()) {
                     let at = c.and_then(|c| lage.get(&c)).map(|l| format!("/{l}"));
                     let want = match (at, slot_type(k) == CARD_SLOT) {
@@ -368,8 +368,8 @@ impl Session {
                 let doc = self.doc_mut(pn)?;
                 let enc = doc.enc;
                 let mut ai = 0;
-                for o in doc.objects.iter_mut().filter(|o| o.int("sym") == Some(sym)) {
-                    match o.kind().as_str() {
+                for o in doc.objects.iter_mut().filter(|o| o.raw_int("sym") == Some(sym)) {
+                    match o.raw_kind().as_str() {
                         "Symb" => o.rec.set_ordered("ref", &coil_id.to_string(), &["pt", "kind", "rect", "sym", "ref", "ext", "typ"]),
                         "sAns" => {
                             if let Some(pn) = pins.get(ai) {
@@ -475,10 +475,10 @@ impl Session {
         let mut pts: Vec<(i64, bool, String, Option<usize>)> = Vec::new();
         for i in range.clone() {
             let Some(o) = doc.objects.get(i) else { break };
-            if o.kind() != "Symb" {
+            if o.raw_kind() != "Symb" {
                 continue;
             }
-            let Some(id) = o.int("sym").filter(|v| *v > 0) else { continue };
+            let Some(id) = o.raw_int("sym").filter(|v| *v > 0) else { continue };
             let Some(r) = p.sym(id) else { continue };
             let next = match r.get_str("kind").unwrap_or_default().trim().to_ascii_lowercase().as_str() {
                 "labb_nxt" => true,
@@ -489,7 +489,7 @@ impl Session {
             if ans.is_empty() {
                 continue;
             }
-            let ken = range.clone().find(|j| doc.objects.get(*j).map(|x| x.kind() == "sKen" && x.int("sym") == Some(id)).unwrap_or(false));
+            let ken = range.clone().find(|j| doc.objects.get(*j).map(|x| x.raw_kind() == "sKen" && x.raw_int("sym") == Some(id)).unwrap_or(false));
             pts.push((id, next, ans, ken));
         }
         let mut changed = 0;
@@ -524,10 +524,12 @@ impl Session {
                 .filter(|(a, _)| range.contains(a))
                 .filter(|(a, b)| {
                     d.objects[*a..=*b].iter().any(|o| {
-                        o.kind() == "Symb" && o.get("kind").map(|k| matches!(k.trim().to_ascii_lowercase().as_str(), "labb_nxt" | "labb_prv")).unwrap_or(false) && o.int("ref").unwrap_or(0) <= 0
+                        o.raw_kind() == "Symb"
+                            && o.raw_get("kind").map(|k| matches!(k.trim().to_ascii_lowercase().as_str(), "labb_nxt" | "labb_prv")).unwrap_or(false)
+                            && o.raw_int("ref").unwrap_or(0) <= 0
                     })
                 })
-                .flat_map(|(a, b)| (a..=b).filter(|i| d.objects[*i].kind() == "sLge" && !d.objects[*i].text().unwrap_or_default().trim().is_empty()).collect::<Vec<_>>())
+                .flat_map(|(a, b)| (a..=b).filter(|i| d.objects[*i].raw_kind() == "sLge" && !d.objects[*i].text().unwrap_or_default().trim().is_empty()).collect::<Vec<_>>())
                 .collect(),
             None => Vec::new(),
         };
@@ -603,14 +605,14 @@ impl Session {
                 .objects
                 .iter()
                 .enumerate()
-                .filter(|(_, o)| o.kind() == "Symb")
+                .filter(|(_, o)| o.raw_kind() == "Symb")
                 .filter_map(|(i, o)| {
-                    let s = o.int("sym")?;
+                    let s = o.raw_int("sym")?;
                     if !ids.contains(&s) {
                         return None;
                     }
                     let want = partner.get(&s).copied().unwrap_or(0);
-                    (o.int("ref").unwrap_or(0) != want).then_some((i, want))
+                    (o.raw_int("ref").unwrap_or(0) != want).then_some((i, want))
                 })
                 .collect();
             if !upd.is_empty() {

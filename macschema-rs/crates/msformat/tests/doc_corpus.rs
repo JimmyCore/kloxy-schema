@@ -51,7 +51,7 @@ fn ext_cnt_matches_usage() {
         let doc = Doc::parse(&d).unwrap();
         for (i, e) in doc.exts.iter().enumerate() {
             let cnt: usize = e.get_str("cnt").and_then(|s| s.trim().parse().ok()).unwrap_or(0);
-            let used = doc.objects.iter().filter(|o| o.int("ext") == Some(i as i64 + 1)).count();
+            let used = doc.objects.iter().filter(|o| o.raw_int("ext") == Some(i as i64 + 1)).count();
             if cnt == used {
                 same += 1
             } else {
@@ -78,7 +78,7 @@ fn deleting_objects_keeps_styles() {
         let re = Doc::parse(&bytes).unwrap();
         assert_eq!(re.objects.len(), before.len(), "{}", p.display());
         for (a, b) in before.iter().zip(re.objects.iter()) {
-            let kind = a.kind();
+            let kind = a.raw_kind();
             for &attr in style::relevant(&kind) {
                 assert_eq!(a.style.get(attr), b.style.get(attr), "{}: {:?} {:?} lost {:?}", p.display(), kind, a.rec.lines.first(), attr);
             }
@@ -96,7 +96,7 @@ fn reordering_objects_keeps_styles() {
         doc.touch();
         let re = Doc::parse(&doc.to_bytes()).unwrap();
         for (a, b) in before.iter().zip(re.objects.iter()) {
-            for &attr in style::relevant(&a.kind()) {
+            for &attr in style::relevant(&a.raw_kind()) {
                 assert_eq!(a.style.get(attr), b.style.get(attr), "{} {:?}", p.display(), attr);
             }
         }

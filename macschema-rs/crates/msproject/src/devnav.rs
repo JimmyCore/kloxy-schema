@@ -176,7 +176,7 @@ pub fn cabinet_of(s: &Session, sym: i64) -> Option<CabRef> {
     let ort = in_list.or_else(own)?;
     let view = s.page_list().into_iter().find_map(|(n, _)| {
         let d = s.doc(n)?;
-        d.objects.iter().position(|o| o.kind() == "Work" && o.get("ort").is_some_and(|v| v.trim() == ort)).map(|i| (n, i))
+        d.objects.iter().position(|o| o.raw_kind() == "Work" && o.raw_get("ort").is_some_and(|v| v.trim() == ort)).map(|i| (n, i))
     });
     Some(CabRef { sym, ort, view, listed })
 }
@@ -275,9 +275,9 @@ pub fn delete_representations(s: &mut Session, plant: &mut PlantModel, electrica
     let mut out = Deleted::default();
     for d in electrical {
         // the group is looked up again each time: earlier deletions move the indices
-        let idx = s
-            .doc(d.page)
-            .and_then(|doc| doc.groups().into_iter().find(|(a, b)| doc.objects[*a..=*b].iter().any(|o| o.kind() == "Symb" && o.int("sym") == Some(d.sym))).map(|(a, b)| (a..=b).collect::<Vec<_>>()));
+        let idx = s.doc(d.page).and_then(|doc| {
+            doc.groups().into_iter().find(|(a, b)| doc.objects[*a..=*b].iter().any(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(d.sym))).map(|(a, b)| (a..=b).collect::<Vec<_>>())
+        });
         if let Some(idx) = idx {
             s.delete_objects(d.page, &idx);
             out.symbols += 1;

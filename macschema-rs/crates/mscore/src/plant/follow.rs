@@ -291,7 +291,7 @@ impl Workspace {
     pub(crate) fn xref_text_targets(&mut self, page: i64, idx: usize) -> Vec<(i64, i64)> {
         let has = self.kp.as_ref().is_some_and(|k| !k.plant.princ_labels.is_empty());
         let is_text =
-            self.session.as_ref().and_then(|s| s.doc(page)).and_then(|d| d.objects.get(idx)).is_some_and(|o| o.kind() == "Text" && o.text().is_some_and(|t| msproject::xrefs::is_place_text(&t)));
+            self.session.as_ref().and_then(|s| s.doc(page)).and_then(|d| d.objects.get(idx)).is_some_and(|o| o.raw_kind() == "Text" && o.text().is_some_and(|t| msproject::xrefs::is_place_text(&t)));
         if !has || !is_text {
             return vec![];
         }
@@ -453,13 +453,13 @@ mod tests {
     /// Texte auf einem Blatt, die mit `prefix` beginnen.
     fn texts(w: &Workspace, page: i64, prefix: &str) -> Vec<(usize, String)> {
         let d = w.session.as_ref().unwrap().doc(page).unwrap();
-        d.objects.iter().enumerate().filter(|(_, o)| o.kind() == "Text").filter_map(|(i, o)| o.text().filter(|t| t.starts_with(prefix)).map(|t| (i, t))).collect()
+        d.objects.iter().enumerate().filter(|(_, o)| o.raw_kind() == "Text").filter_map(|(i, o)| o.text().filter(|t| t.starts_with(prefix)).map(|t| (i, t))).collect()
     }
 
     /// Text des Felds `kind` (`sKen`, `sLge` …) eines Symbols und seine Objektnummer.
     fn field(w: &Workspace, page: i64, sym: i64, kind: &str) -> Option<(usize, String)> {
         let d = w.session.as_ref().unwrap().doc(page).unwrap();
-        d.objects.iter().enumerate().find(|(_, o)| o.kind() == kind && o.int("sym") == Some(sym)).map(|(i, o)| (i, o.text().unwrap_or_default()))
+        d.objects.iter().enumerate().find(|(_, o)| o.raw_kind() == kind && o.raw_int("sym") == Some(sym)).map(|(i, o)| (i, o.text().unwrap_or_default()))
     }
 
     /// T1–T3: Prinzip-Symbol mit -M1 (ohne AKS) verknüpfen, nativ wie EWF: es wird Teilsymbol von -M1 und zeigt
@@ -478,10 +478,10 @@ mod tests {
             let s = w.session.as_mut().unwrap();
             s.ensure_loaded(12).unwrap();
             let mut doc = s.doc(12).unwrap().clone();
-            doc.objects.retain(|o| o.kind().ends_with("_lck"));
+            doc.objects.retain(|o| o.raw_kind().ends_with("_lck"));
             s.add_page_doc(50, doc, "Prinzip").unwrap();
             let r = s.place_symbol(50, &sensor_file, [300.0, 800.0], None).unwrap();
-            let sym = s.doc(50).unwrap().objects[r.clone()].iter().find(|o| o.kind() == "Symb").and_then(|o| o.int("sym")).unwrap();
+            let sym = s.doc(50).unwrap().objects[r.clone()].iter().find(|o| o.raw_kind() == "Symb").and_then(|o| o.raw_int("sym")).unwrap();
             w.selection = s.expand_groups(50, &[r.start]);
             sym
         };
@@ -535,7 +535,7 @@ mod tests {
         // lösen: Felder leer, kein Verweis am Gerät, Symbol bleibt LGer ohne Gerät
         {
             let s = w.session.as_ref().unwrap();
-            let i = s.doc(50).unwrap().objects.iter().position(|o| o.kind() == "Symb" && o.int("sym") == Some(sensor)).unwrap();
+            let i = s.doc(50).unwrap().objects.iter().position(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(sensor)).unwrap();
             w.selection = s.expand_groups(50, &[i]);
             w.sel_page = 50;
         }
@@ -565,7 +565,7 @@ mod tests {
             let s = w.session.as_mut().unwrap();
             s.ensure_loaded(12).unwrap();
             let mut doc = s.doc(12).unwrap().clone();
-            doc.objects.retain(|o| o.kind().ends_with("_lck"));
+            doc.objects.retain(|o| o.raw_kind().ends_with("_lck"));
             s.add_page_doc(50, doc, "Prinzip").unwrap();
             s.place_symbol(50, &f, [300.0, 800.0], None).unwrap();
             s.add_text(50, [330.0, 800.0], "-M1", 9.0).unwrap();
@@ -661,7 +661,7 @@ mod tests {
             let s = w.session.as_mut().unwrap();
             let (num, objs) = s.locate_sym(coil).unwrap();
             let d = s.doc(num).unwrap();
-            objs.iter().filter(|i| d.objects[**i].kind() == "sQue").filter_map(|i| d.objects[*i].text()).collect()
+            objs.iter().filter(|i| d.objects[**i].raw_kind() == "sQue").filter_map(|i| d.objects[*i].text()).collect()
         };
         let before = mirror(&mut w);
         let (_, objs) = w.session.as_mut().unwrap().locate_sym(sym).unwrap();

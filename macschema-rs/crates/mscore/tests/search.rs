@@ -41,7 +41,7 @@ fn text_of(w: &Workspace, page: i64, obj: usize) -> String {
 }
 
 fn tags(w: &Workspace, page: i64) -> Vec<String> {
-    w.session.as_ref().unwrap().doc(page).unwrap().objects.iter().filter(|o| o.kind() == "sKen").filter_map(|o| o.text()).collect()
+    w.session.as_ref().unwrap().doc(page).unwrap().objects.iter().filter(|o| o.raw_kind() == "sKen").filter_map(|o| o.text()).collect()
 }
 
 #[test]
@@ -152,7 +152,7 @@ fn form_fields_and_locked_objects_are_found_but_not_replaced() {
             .iter()
             .find_map(|(n, _)| {
                 let d = s.doc(*n)?;
-                d.objects.iter().enumerate().find_map(|(i, o)| (o.kind().starts_with("Feld") && o.text().map(|t| t.trim().len() >= 3).unwrap_or(false)).then(|| (*n, i, o.text().unwrap())))
+                d.objects.iter().enumerate().find_map(|(i, o)| (o.raw_kind().starts_with("Feld") && o.text().map(|t| t.trim().len() >= 3).unwrap_or(false)).then(|| (*n, i, o.text().unwrap())))
             })
             .expect("Formularfeld mit Text")
     };
@@ -195,7 +195,7 @@ fn rename_target_is_the_tag_of_a_device_or_a_free_text() {
     // Gerät: das Kennzeichen, auch wenn nur ein Teil gewählt ist
     let (a, b) = {
         let doc = w.session.as_ref().unwrap().doc(11).unwrap();
-        doc.groups().into_iter().find(|(a, b)| doc.objects[*a..=*b].iter().any(|o| o.kind() == "sKen" && o.text().as_deref() == Some("-M1"))).unwrap()
+        doc.groups().into_iter().find(|(a, b)| doc.objects[*a..=*b].iter().any(|o| o.raw_kind() == "sKen" && o.text().as_deref() == Some("-M1"))).unwrap()
     };
     w.sel_page = 11;
     w.selection = (a..=b).collect();

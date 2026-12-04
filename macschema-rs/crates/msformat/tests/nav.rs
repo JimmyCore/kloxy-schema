@@ -11,7 +11,7 @@ fn follow_links() {
     s.ensure_loaded(10).unwrap();
     // interruption point "Verweis >" (Sym 7) on page 10 leads to its counterpart on page 11
     let doc = s.doc(10).unwrap();
-    let i = doc.objects.iter().position(|o| o.kind() == "Symb" && o.int("sym") == Some(7)).unwrap();
+    let i = doc.objects.iter().position(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(7)).unwrap();
     let t = s.link_targets(10, i);
     assert_eq!(t.len(), 1, "{t:?}");
     assert_eq!(t[0].page, 11);
@@ -27,7 +27,7 @@ fn follow_links() {
         s.ensure_loaded(n).unwrap();
         let doc = s.doc(n).unwrap();
         for (k, o) in doc.objects.iter().enumerate() {
-            if o.kind() != "sQue" {
+            if o.raw_kind() != "sQue" {
                 continue;
             }
             let txt = o.text().unwrap_or_default();

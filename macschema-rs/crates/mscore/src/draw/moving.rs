@@ -22,21 +22,21 @@ impl Workspace {
         };
         for &i in &ids {
             let Some(o) = doc.objects.get(i) else { continue };
-            if o.kind() == "sAns" {
-                if let Some(v) = o.nums("pt").filter(|v| v.len() >= 2 && v[0].is_finite() && v[1].is_finite()) {
+            if o.raw_kind() == "sAns" {
+                if let Some(v) = o.raw_nums("pt").filter(|v| v.len() >= 2 && v[0].is_finite() && v[1].is_finite()) {
                     return Some([v[0], v[1]]);
                 }
             }
         }
         for &i in &ids {
             let Some(o) = doc.objects.get(i) else { continue };
-            if let Some(v) = o.nums("line").filter(|v| v.len() >= 4) {
+            if let Some(v) = o.raw_nums("line").filter(|v| v.len() >= 4) {
                 grow(v[0], v[1]);
                 grow(v[2], v[3]);
-            } else if let Some(v) = o.nums("rect").filter(|v| v.len() >= 4) {
+            } else if let Some(v) = o.raw_nums("rect").filter(|v| v.len() >= 4) {
                 grow(v[0], v[1]);
                 grow(v[0] + v[2], v[1] + v[3]);
-            } else if let Some(v) = o.nums("pt").filter(|v| v.len() >= 2) {
+            } else if let Some(v) = o.raw_nums("pt").filter(|v| v.len() >= 2) {
                 grow(v[0], v[1]);
             }
         }

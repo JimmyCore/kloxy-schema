@@ -24,24 +24,27 @@ impl Obj {
         Obj { rec: Record::new(format!("Obj {kind}")), style }
     }
 
-    pub fn kind(&self) -> String {
+    /// Objektart, wie sie in der Datei steht (`Symb`, `Line` …). Nur fürs Format: Fachlogik fragt `crate::model`.
+    pub fn raw_kind(&self) -> String {
         self.rec.head_value()
     }
 
-    pub fn nums(&self, key: &str) -> Option<Vec<f64>> {
+    /// Zahlen eines Schlüssels (`pt`, `line` …). Nur fürs Format: Fachlogik fragt `crate::model`.
+    pub fn raw_nums(&self, key: &str) -> Option<Vec<f64>> {
         self.rec.get(key).map(|l| parse_nums(l.value()))
     }
 
-    pub fn set_nums(&mut self, key: &str, v: &[f64]) {
+    pub fn raw_set_nums(&mut self, key: &str, v: &[f64]) {
         self.rec.set(key, &fmt_nums(v));
     }
 
-    pub fn get(&self, key: &str) -> Option<String> {
+    /// Wert eines Schlüssels als Text. Nur fürs Format: Fachlogik fragt `crate::model`.
+    pub fn raw_get(&self, key: &str) -> Option<String> {
         self.rec.get_str(key)
     }
 
-    pub fn int(&self, key: &str) -> Option<i64> {
-        self.get(key).and_then(|s| s.trim().parse().ok())
+    pub fn raw_int(&self, key: &str) -> Option<i64> {
+        self.raw_get(key).and_then(|s| s.trim().parse().ok())
     }
 
     /// Text payload (`text N`), lines separated by '\n' for display.
@@ -144,7 +147,7 @@ impl Obj {
     }
 
     pub fn is_locked(&self) -> bool {
-        self.kind().ends_with("_lck")
+        self.raw_kind().ends_with("_lck")
     }
 }
 
@@ -324,7 +327,7 @@ impl Doc {
         let mut entries = Vec::with_capacity(self.objects.len());
         for o in &self.objects {
             let mut rec = o.rec.clone();
-            let kind = o.kind();
+            let kind = o.raw_kind();
             style::fix_up(&mut rec, &kind, &o.style, &mut running);
             entries.push(Entry::Record(rec));
         }
@@ -340,7 +343,7 @@ impl Doc {
         // EXTENSION with usage counts
         let mut counts = vec![0usize; self.exts.len()];
         for o in &self.objects {
-            if let Some(n) = o.int("ext") {
+            if let Some(n) = o.raw_int("ext") {
                 if n >= 1 && (n as usize) <= counts.len() {
                     counts[n as usize - 1] += 1;
                 }
@@ -405,12 +408,13 @@ pub fn write_atomic(path: &std::path::Path, data: &[u8]) -> std::io::Result<()> 
     let tmp = std::path::PathBuf::from(tmp);
     std::fs::write(&tmp, data)?;
     // Windows: ein Virenscanner oder der Indexdienst hält eine frisch geschriebene Datei oft kurz offen (Fehler 32,
-    // „von einem anderen Prozess verwendet“). Dann kurz warten und noch einmal, höchstens etwa eine Sekunde.
+    // „von einem anderen Prozess verwendet“). Dann kurz warten und noch einmal, höchstens etwa drei Sekunden (unter
+    // Last, z. B. beim vollen Testlauf, reichte eine Sekunde nicht).
     let mut tries = 0;
     loop {
         match std::fs::rename(&tmp, path) {
             Ok(()) => return Ok(()),
-            Err(e) if tries < 20 && (e.raw_os_error() == Some(32) || e.raw_os_error() == Some(5)) => {
+            Err(e) if tries < 60 && (e.raw_os_error() == Some(32) || e.raw_os_error() == Some(5)) => {
                 tries += 1;
                 std::thread::sleep(std::time::Duration::from_millis(50));
             }

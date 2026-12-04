@@ -10,8 +10,8 @@ fn main() {
         let r = p.main.section("PAGES").unwrap().records().find(|r| msformat::project::rec_index(r) == pg.index).unwrap();
         println!("--- Blatt {} Pge: {:?}", pg.num, r.lines.iter().map(|l| l.value_str()).collect::<Vec<_>>());
         for o in &d.objects {
-            if o.kind().starts_with("Feld") {
-                let k = o.get("kind").unwrap_or_default();
+            if o.raw_kind().starts_with("Feld") {
+                let k = o.raw_get("kind").unwrap_or_default();
                 if k.trim() != "0" {
                     print!("  {}={:?}", k.trim(), o.text().unwrap_or_default());
                 }

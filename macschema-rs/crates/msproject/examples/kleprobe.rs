@@ -11,13 +11,13 @@ fn main() {
         let Some(doc) = s.doc(n) else { continue };
         let mut rows: BTreeMap<i64, Vec<f64>> = BTreeMap::new();
         for (g0, g1) in doc.groups() {
-            let Some(si) = (g0..=g1).find(|i| doc.objects[*i].kind() == "Symb") else { continue };
-            let kind = doc.objects[si].get("kind").unwrap_or_default();
+            let Some(si) = (g0..=g1).find(|i| doc.objects[*i].raw_kind() == "Symb") else { continue };
+            let kind = doc.objects[si].raw_get("kind").unwrap_or_default();
             if !kind.contains("Kle") {
                 continue;
             }
-            let id = (g0..=g1).filter(|&i| doc.objects[i].kind() == "Symb").filter_map(|i| doc.objects[i].int("ext")).next();
-            if let Some(p) = doc.objects[si].nums("pt").filter(|v| v.len() >= 2) {
+            let id = (g0..=g1).filter(|&i| doc.objects[i].raw_kind() == "Symb").filter_map(|i| doc.objects[i].raw_int("ext")).next();
+            if let Some(p) = doc.objects[si].raw_nums("pt").filter(|v| v.len() >= 2) {
                 rows.entry((p[1] * 10.0).round() as i64).or_default().push(p[0]);
             }
             let _ = id;

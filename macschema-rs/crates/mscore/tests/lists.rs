@@ -327,7 +327,7 @@ fn table_sheet_is_written_replaced_and_undone() {
     let ov = w.list_overview();
     assert!(ov.sheets.iter().any(|s| s.how == "tabelle" && s.kind == "geraete" && s.page == o.pages[0]));
     // der Inhalt: erste Zeile ist der Kopf, ein Gerät kommt vor
-    let texts: Vec<String> = w.session.as_ref().unwrap().doc(o.pages[0]).unwrap().objects.iter().filter(|x| x.kind() == "Text").filter_map(|x| x.text()).collect();
+    let texts: Vec<String> = w.session.as_ref().unwrap().doc(o.pages[0]).unwrap().objects.iter().filter(|x| x.raw_kind() == "Text").filter_map(|x| x.text()).collect();
     assert!(texts.iter().any(|t| t == "Kennzeichen") && texts.iter().any(|t| t.starts_with("=LC31.D2+3E2-")), "{:?}", &texts[..10.min(texts.len())]);
     // erneut: dieselben Blätter werden ersetzt, nichts verdoppelt
     let o2 = w.list_write("Geräteliste").unwrap();

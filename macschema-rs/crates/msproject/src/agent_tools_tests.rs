@@ -223,10 +223,10 @@ fn existing_objects_move_snapped_and_delete_with_counts() {
     let (v, _) = fx.ok("get_page", json!({}));
     let wire = |i: usize| v["wires"][i]["handle"].as_u64().unwrap();
     let (w0, w1) = (wire(0), wire(1));
-    let before_line = fx.session.as_ref().unwrap().doc(10).unwrap().objects[w0 as usize].nums("line").unwrap();
+    let before_line = fx.session.as_ref().unwrap().doc(10).unwrap().objects[w0 as usize].raw_nums("line").unwrap();
     let (v, line) = fx.ok("move_objects", json!({"handles": [w0], "dx": 13, "dy": -7}));
     assert_eq!((v, line.as_str()), (json!({"ok": true, "dx": 10.0, "dy": -10.0}), "1 verschoben (10, -10)"));
-    let after_line = fx.session.as_ref().unwrap().doc(10).unwrap().objects[w0 as usize].nums("line").unwrap();
+    let after_line = fx.session.as_ref().unwrap().doc(10).unwrap().objects[w0 as usize].raw_nums("line").unwrap();
     assert_eq!((after_line[0], after_line[1]), (before_line[0] + 10.0, before_line[1] - 10.0));
     assert_eq!(fx.proposal.as_ref().unwrap().modified, 1);
     assert!(fx.changed && !fx.cleared);
@@ -520,9 +520,9 @@ fn with_a_sheet_layout_the_feeder_needs_no_height() {
             .groups()
             .into_iter()
             .filter(|(a, _)| *a >= fx.proposal.as_ref().unwrap().base_len)
-            .filter_map(|(a, b)| (a..=b).map(|i| &doc.objects[i]).find(|o| o.kind() == "Symb"))
-            .filter(|o| o.get("kind").unwrap_or_default().contains(want))
-            .filter_map(|o| o.nums("pt").map(|p| p[1]))
+            .filter_map(|(a, b)| (a..=b).map(|i| &doc.objects[i]).find(|o| o.raw_kind() == "Symb"))
+            .filter(|o| o.raw_get("kind").unwrap_or_default().contains(want))
+            .filter_map(|o| o.raw_nums("pt").map(|p| p[1]))
             .collect();
         v.sort_by(f64::total_cmp);
         v.dedup();

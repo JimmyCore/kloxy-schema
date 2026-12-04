@@ -64,7 +64,7 @@ impl Session {
         // the Sym of the housing
         let sym_id = {
             let doc = self.doc(num).ok_or("Blatt nicht geladen")?;
-            doc.objects[range.clone()].iter().filter_map(|o| o.int("sym")).find(|s| *s > 0).ok_or("Das Gehäuse hat keine Gerätenummer bekommen.")?
+            doc.objects[range.clone()].iter().filter_map(|o| o.raw_int("sym")).find(|s| *s > 0).ok_or("Das Gehäuse hat keine Gerätenummer bekommen.")?
         };
         // box number = position of the new box in the CABINET section
         let box_no = {
@@ -93,7 +93,7 @@ impl Session {
         };
         let wi = {
             let doc = self.doc(num).ok_or("Blatt nicht geladen")?;
-            range.clone().find(|i| doc.objects[*i].kind() == "Work").ok_or("Das Gehäuse hat kein Work-Objekt.")?
+            range.clone().find(|i| doc.objects[*i].raw_kind() == "Work").ok_or("Das Gehäuse hat kein Work-Objekt.")?
         };
         let frame = housing.frame();
         let sym_scale: f64 = housing.graphic.iter().find(|l| l.key() == b"scale").and_then(|l| l.value_str().trim().parse().ok()).filter(|s: &f64| *s > 0.0).unwrap_or(0.1);

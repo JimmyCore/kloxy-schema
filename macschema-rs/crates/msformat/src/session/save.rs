@@ -277,17 +277,17 @@ impl Session {
         for st in self.pages.values_mut() {
             // erst lesend prüfen: ein unverändertes Blatt bleibt geteilt (Rückgängig-Schnappschüsse)
             let touches = st.doc.objects.iter().any(|o| {
-                let keys: &[&str] = if o.kind() == "Symb" { &["sym", "ref"] } else { &["sym"] };
-                keys.iter().any(|key| o.int(key).is_some_and(|v| v > 0 && map.get(&v).copied().unwrap_or(0) != v))
+                let keys: &[&str] = if o.raw_kind() == "Symb" { &["sym", "ref"] } else { &["sym"] };
+                keys.iter().any(|key| o.raw_int(key).is_some_and(|v| v > 0 && map.get(&v).copied().unwrap_or(0) != v))
             });
             if !touches {
                 continue;
             }
             let mut changed = false;
             for o in std::sync::Arc::make_mut(&mut st.doc).objects.iter_mut() {
-                let keys: &[&str] = if o.kind() == "Symb" { &["sym", "ref"] } else { &["sym"] };
+                let keys: &[&str] = if o.raw_kind() == "Symb" { &["sym", "ref"] } else { &["sym"] };
                 for key in keys {
-                    if let Some(v) = o.int(key) {
+                    if let Some(v) = o.raw_int(key) {
                         if v <= 0 {
                             continue;
                         }

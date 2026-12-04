@@ -14,12 +14,12 @@ fn open(name: &str) -> Option<(std::path::PathBuf, Session)> {
 
 fn lines(s: &Session, page: i64) -> Vec<[f64; 4]> {
     let d = s.doc(page).unwrap();
-    d.objects.iter().filter(|o| o.kind() == "Line").filter_map(|o| o.nums("line")).filter(|v| v.len() >= 4).map(|v| [v[0], v[1], v[2], v[3]]).collect()
+    d.objects.iter().filter(|o| o.raw_kind() == "Line").filter_map(|o| o.raw_nums("line")).filter(|v| v.len() >= 4).map(|v| [v[0], v[1], v[2], v[3]]).collect()
 }
 
 fn dots(s: &Session, page: i64) -> Vec<[f64; 2]> {
     let d = s.doc(page).unwrap();
-    d.objects.iter().filter(|o| o.kind() == "Point").filter_map(|o| o.nums("pt")).map(|v| [v[0], v[1]]).collect()
+    d.objects.iter().filter(|o| o.raw_kind() == "Point").filter_map(|o| o.raw_nums("pt")).map(|v| [v[0], v[1]]).collect()
 }
 
 #[test]

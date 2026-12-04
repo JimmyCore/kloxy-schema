@@ -100,7 +100,7 @@ fn update_puts_a_missing_device_on_the_matching_rail() {
     s.ensure_loaded(18).unwrap();
     {
         let doc = s.doc_mut(18).unwrap();
-        let o = doc.objects.iter_mut().find(|o| o.kind() == "Work").unwrap();
+        let o = doc.objects.iter_mut().find(|o| o.raw_kind() == "Work").unwrap();
         let mut rail = 0;
         for l in o.rec.lines.iter_mut() {
             if l.key() == b"comp" {
@@ -118,7 +118,7 @@ fn update_puts_a_missing_device_on_the_matching_rail() {
     assert_eq!(r.added, vec![("K3".to_string(), "LC1D12P7".to_string(), 2)], "{r:?}");
     assert!(r.too_wide.is_empty());
     // the ranges are back and the device is in the list again
-    let o = s.doc(18).unwrap().objects.iter().find(|o| o.kind() == "Work").unwrap().clone();
+    let o = s.doc(18).unwrap().objects.iter().find(|o| o.raw_kind() == "Work").unwrap().clone();
     let get = |rail: usize, key: &[u8]| -> String {
         let mut n = 0;
         for l in &o.rec.lines {
@@ -172,7 +172,7 @@ fn devices_move_on_and_between_rails() {
     assert_eq!(after[1], vec!["K5", "K1", "K2", "K3", "K4", "Q3"]);
     // list and ranges stay consistent: contiguous, same total
     s.ensure_loaded(18).unwrap();
-    let o = s.doc(18).unwrap().objects.iter().find(|o| o.kind() == "Work").unwrap().clone();
+    let o = s.doc(18).unwrap().objects.iter().find(|o| o.raw_kind() == "Work").unwrap().clone();
     let (mut firsts, mut counts) = (vec![], vec![]);
     let mut in_rail = false;
     for l in &o.rec.lines {
@@ -236,7 +236,7 @@ fn new_cabinet_view_in_a_project_without_one() {
     // the Work object looks like EWF's: same components as the sample, shifted by the position
     let mut s2 = Session::open(&dir).unwrap();
     s2.ensure_loaded(30).unwrap();
-    let work = s2.doc(30).unwrap().objects.iter().find(|o| o.kind() == "Work").unwrap().clone();
+    let work = s2.doc(30).unwrap().objects.iter().find(|o| o.raw_kind() == "Work").unwrap().clone();
     let text: Vec<String> = work.rec.lines.iter().map(|l| String::from_utf8_lossy(&l.text).to_string()).collect();
     assert!(text.contains(&"rect 76 1026 352 28".to_string()), "{text:?}");
     assert!(text.contains(&"rect 68 1120 368 32".to_string()));
@@ -263,7 +263,7 @@ fn rebuilt_view_places_all_devices_sensibly() {
     let housing = libs.iter().find_map(|l| l.find("ESA003")).and_then(|f| SymbolFile::load(&f).ok()).unwrap();
     // remove the existing view: Work object of page 18 and the box of +3E2
     s.ensure_loaded(18).unwrap();
-    let wi = s.doc(18).unwrap().objects.iter().position(|o| o.kind() == "Work").unwrap();
+    let wi = s.doc(18).unwrap().objects.iter().position(|o| o.raw_kind() == "Work").unwrap();
     s.delete_objects(18, &[wi]);
     {
         let p = s.project_mut().unwrap();

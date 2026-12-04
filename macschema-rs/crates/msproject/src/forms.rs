@@ -103,7 +103,7 @@ impl Pen {
         let mut st = Style::initial();
         st.set(Attr::Lsize, &fmt(w));
         let mut o = Obj::new("Line_lck", st);
-        o.set_nums("line", &[x1, y1, x2, y2]);
+        o.raw_set_nums("line", &[x1, y1, x2, y2]);
         self.objs.push(o);
     }
 
@@ -111,7 +111,7 @@ impl Pen {
         let mut st = Style::initial();
         st.set(Attr::Lsize, &fmt(w));
         let mut o = Obj::new("Rect_lck", st);
-        o.set_nums("rect", &[x1, y1, x2 - x1, y2 - y1]);
+        o.raw_set_nums("rect", &[x1, y1, x2 - x1, y2 - y1]);
         self.objs.push(o);
     }
 
@@ -131,7 +131,7 @@ impl Pen {
     /// Fester Text: `x`/`y` linke untere Ecke des Rahmens, `w` Breite, `just` 0 links, 1 Mitte, 2 rechts.
     fn text(&mut self, x: f64, y: f64, w: f64, text: &str, size: f64, just: u8, bold: bool, grey: bool) {
         let mut o = Obj::new("Text_lck", Self::style(size, just, bold, grey));
-        o.set_nums("rect", &[x, y, w, size.ceil()]);
+        o.raw_set_nums("rect", &[x, y, w, size.ceil()]);
         o.set_text(text, Encoding::Utf8);
         self.objs.push(o);
     }
@@ -145,13 +145,13 @@ impl Pen {
     fn field(&mut self, kind: &str, x: f64, y: f64, w: f64, size: f64, just: u8, bold: bool) {
         let mut o = Obj::new("Feld_lck", Self::style(size, just, bold, false));
         o.rec.set("kind", kind);
-        o.set_nums("rect", &[x, y, w, size.ceil()]);
+        o.raw_set_nums("rect", &[x, y, w, size.ceil()]);
         self.objs.push(o);
     }
 
     fn logo(&mut self, x: f64, y: f64, w: f64, h: f64) {
         let mut o = Obj::new("Logo_lck", Style::initial());
-        o.set_nums("rect", &[x, y, w, h]);
+        o.raw_set_nums("rect", &[x, y, w, h]);
         o.rec.set("sign", "0");
         o.rec.set("align", "85");
         o.rec.set("logo", "1");
@@ -395,12 +395,12 @@ mod tests {
                 let h = d.header();
                 assert_eq!(h.paper, PAPER);
                 assert_eq!(h.first_path(), division.grid().2, "{spec:?}");
-                let kinds: Vec<String> = d.objects.iter().filter(|o| o.kind() == "Feld_lck").filter_map(|o| o.get("kind")).map(|k| k.trim().to_string()).collect();
+                let kinds: Vec<String> = d.objects.iter().filter(|o| o.raw_kind() == "Feld_lck").filter_map(|o| o.raw_get("kind")).map(|k| k.trim().to_string()).collect();
                 for k in ["Pro_0", "Pge_tit_0", "Pge_anl", "Pge_ort", "Pge_num", "Pge_idx", "Pge_path"] {
                     assert!(kinds.iter().any(|x| x == k), "{spec:?} ohne {k}");
                 }
                 assert_eq!(kinds.iter().filter(|k| *k == "Pge_path").count() as i64, division.grid().3);
-                assert!(d.objects.iter().all(|o| o.kind().ends_with("_lck")));
+                assert!(d.objects.iter().all(|o| o.raw_kind().ends_with("_lck")));
                 // nichts aus fremden Formularen: kein Herstellername im Kopf oder Inhalt
                 let s = String::from_utf8_lossy(&b).to_lowercase();
                 assert!(!s.contains("straumann") && !s.contains("macschema"), "{spec:?}");

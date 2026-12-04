@@ -239,7 +239,7 @@ mod tests {
         let mut s = msformat::session::Session::open(&dir).unwrap();
         s.ensure_loaded(12).unwrap();
         let mut doc = s.doc(12).unwrap().clone();
-        doc.objects.retain(|o| o.kind().ends_with("_lck"));
+        doc.objects.retain(|o| o.raw_kind().ends_with("_lck"));
         s.add_page_doc(50, doc, "Prinzip").unwrap();
         let load = |id: &str| SymbolFile::load(&hlk.find(id).unwrap()).unwrap();
         s.place_symbol(50, &load("KTM003"), [300.0, 600.0], None).unwrap();
@@ -257,7 +257,7 @@ mod tests {
         let i = s.add_line(50, pump_out, valve_in, &style(hv)).unwrap();
         let o = &s.doc(50).unwrap().objects[i];
         assert_eq!(medium_of(&o.style).map(|m| m.short.as_ref()), Some("HV"));
-        assert_eq!(o.nums("line").unwrap(), vec![pump_out[0], pump_out[1], valve_in[0], valve_in[1]]);
+        assert_eq!(o.raw_nums("line").unwrap(), vec![pump_out[0], pump_out[1], valve_in[0], valve_in[1]]);
     }
 
     #[test]

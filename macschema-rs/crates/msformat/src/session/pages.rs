@@ -170,12 +170,12 @@ impl Session {
                 .objects
                 .iter()
                 .enumerate()
-                .filter(|(_, o)| o.kind().starts_with("Feld"))
+                .filter(|(_, o)| o.raw_kind().starts_with("Feld"))
                 .filter_map(|(i, o)| {
-                    let k = o.get("kind")?;
+                    let k = o.raw_get("kind")?;
                     // Pfadnummer über dem Pfad: „Blatt.Pfad“ aus der Mitte des Felds (folgt Blattnummer und Einteilung)
                     let v = if k.trim() == "Pge_path" {
-                        let r = o.nums("rect").filter(|r| r.len() >= 4)?;
+                        let r = o.raw_nums("rect").filter(|r| r.len() >= 4)?;
                         format!("{n}.{}", self.pages[&n].doc.header().path_at(r[0] + r[2] / 2.0))
                     } else {
                         self.field_value(n, k.trim())?
@@ -213,12 +213,12 @@ impl Session {
             for (s, e) in doc.all_groups() {
                 // (points without counterpart keep their text, as EWF does;
                 // `fit_breaks` empties it for points set in by the user)
-                let Some(r) = doc.objects[s..=e].iter().find(|o| o.kind() == "Symb").and_then(|o| o.int("ref")).filter(|r| *r > 0) else { continue };
+                let Some(r) = doc.objects[s..=e].iter().find(|o| o.raw_kind() == "Symb").and_then(|o| o.raw_int("ref")).filter(|r| *r > 0) else { continue };
                 let Some(lage) = lages.get(&r) else { continue };
                 let want = format!("/{lage}");
                 for i in s..=e {
                     let o = &doc.objects[i];
-                    if o.kind() == "sLge" && o.text().as_deref() != Some(want.as_str()) {
+                    if o.raw_kind() == "sLge" && o.text().as_deref() != Some(want.as_str()) {
                         updates.push((n, i, want.clone()));
                     }
                 }
@@ -241,23 +241,23 @@ impl Session {
             self.ensure_loaded(*n)?;
         }
         let idx = self.project().unwrap().page_by_num(num).unwrap().index;
-        let mut ids: BTreeSet<i64> = self.pages[&num].doc.objects.iter().filter(|o| o.kind() == "Symb").filter_map(|o| o.int("sym")).filter(|s| *s > 0).collect();
+        let mut ids: BTreeSet<i64> = self.pages[&num].doc.objects.iter().filter(|o| o.raw_kind() == "Symb").filter_map(|o| o.raw_int("sym")).filter(|s| *s > 0).collect();
         ids.extend(self.project().unwrap().symbols().filter(|r| r.get_str("pge").and_then(|v| v.trim().parse::<i64>().ok()) == Some(idx)).map(rec_index));
         // partners on other pages: clear ref and cross reference text
         for n in nums.iter().filter(|n| **n != num) {
             let doc = &self.pages[n].doc;
             let mut hits = Vec::new();
             for (s, e) in doc.groups() {
-                if let Some(si) = (s..=e).find(|i| doc.objects[*i].kind() == "Symb" && doc.objects[*i].int("ref").map(|r| ids.contains(&r)).unwrap_or(false)) {
+                if let Some(si) = (s..=e).find(|i| doc.objects[*i].raw_kind() == "Symb" && doc.objects[*i].raw_int("ref").map(|r| ids.contains(&r)).unwrap_or(false)) {
                     hits.push(si);
-                    hits.extend((s..=e).filter(|i| doc.objects[*i].kind() == "sLge"));
+                    hits.extend((s..=e).filter(|i| doc.objects[*i].raw_kind() == "sLge"));
                 }
             }
             if !hits.is_empty() {
                 let doc = self.doc_mut(*n).unwrap();
                 for i in hits {
                     let o = &mut doc.objects[i];
-                    if o.kind() == "Symb" {
+                    if o.raw_kind() == "Symb" {
                         o.rec.set("ref", "0");
                     } else {
                         o.rec.remove("text");
@@ -390,7 +390,7 @@ impl Session {
         for o in doc.objects.iter_mut() {
             let Some(t) = o.text() else { continue };
             let mut v = swap_words(&t, swaps);
-            if o.kind() == "sKen" {
+            if o.raw_kind() == "sKen" {
                 for (a, b) in &pmap {
                     let w = swap_page_prefix(&v, a, b);
                     if w != v {
@@ -406,7 +406,7 @@ impl Session {
         }
         // texts of the devices (AKS, function, remark): ASCII words only, the records keep their encoding
         let ascii: Vec<(String, String)> = swaps.iter().filter(|(a, b)| a.is_ascii() && b.is_ascii()).cloned().collect();
-        let ids: BTreeSet<i64> = doc.objects.iter().filter(|o| o.kind() == "Symb").filter_map(|o| o.int("sym")).filter(|s| *s > 0).collect();
+        let ids: BTreeSet<i64> = doc.objects.iter().filter(|o| o.raw_kind() == "Symb").filter_map(|o| o.raw_int("sym")).filter(|s| *s > 0).collect();
         for id in ids {
             let Some(r) = syms.get_mut(&id) else { continue };
             for l in r.lines.iter_mut() {
@@ -440,22 +440,22 @@ impl Session {
     /// Main.ewm registration for a pasted device without source record.
     pub(super) fn synth_sym(objs: &[crate::doc::Obj], ext: Option<&Record>) -> Record {
         let mut r = Record::new("Sym 0");
-        let symb = objs.iter().find(|o| o.kind() == "Symb");
+        let symb = objs.iter().find(|o| o.raw_kind() == "Symb");
         let sign = ext.and_then(|e| e.get_str("symbol")).unwrap_or_default();
-        let kind = symb.and_then(|o| o.get("kind")).unwrap_or_default();
+        let kind = symb.and_then(|o| o.raw_get("kind")).unwrap_or_default();
         r.lines.push(Line::new(format!("sign {}", sign.trim())));
         r.lines.push(Line::new(format!("kind {}", kind.trim())));
         r.lines.push(Line::new("lage 0.0"));
         r.lines.push(Line::new("pt 0 0"));
         r.lines.push(Line::new("pge 0"));
-        let typ = symb.and_then(|o| o.get("typ")).or_else(|| objs.iter().find(|o| o.kind() == "sTyp").and_then(|o| o.text()));
+        let typ = symb.and_then(|o| o.raw_get("typ")).or_else(|| objs.iter().find(|o| o.raw_kind() == "sTyp").and_then(|o| o.text()));
         if let Some(t) = typ.filter(|t| !t.trim().is_empty()) {
             r.lines.push(Line::new(format!("typ {}", t.trim())));
         }
         if let Some(n) = ext.and_then(|e| e.get_str("name")) {
             r.lines.push(Line::new(format!("name {n}")));
         }
-        for o in objs.iter().filter(|o| o.kind() == "sAns") {
+        for o in objs.iter().filter(|o| o.raw_kind() == "sAns") {
             r.lines.push(Line::new(format!("ans {}", o.text().unwrap_or_default())));
         }
         r
@@ -584,13 +584,13 @@ pub(super) fn clip_from(doc: &Doc, idxs: &[usize], syms: &HashMap<i64, Record>) 
     let mut s = HashMap::new();
     for &i in idxs {
         let o = &doc.objects[i];
-        if let Some(e) = o.int("ext") {
+        if let Some(e) = o.raw_int("ext") {
             if let Some(r) = doc.ext(e) {
                 exts.insert(e, r.clone());
             }
         }
-        if o.kind() == "Symb" {
-            if let Some(id) = o.int("sym").filter(|x| *x > 0) {
+        if o.raw_kind() == "Symb" {
+            if let Some(id) = o.raw_int("sym").filter(|x| *x > 0) {
                 if let Some(r) = syms.get(&id) {
                     s.insert(id, r.clone());
                 }

@@ -22,7 +22,7 @@ fn main() {
     let first = s.page_list().iter().map(|p| p.0).find(|n| *n > 1).unwrap();
     s.ensure_loaded(first).unwrap();
     let mut doc = s.doc(first).unwrap().clone();
-    doc.objects.retain(|o| o.kind().ends_with("_lck"));
+    doc.objects.retain(|o| o.raw_kind().ends_with("_lck"));
     s.add_page_doc(51, doc, "Firmensymbole").unwrap();
     // column titles, so {aggregat.name} has something to show
     for (x, t) in [(180.0, "TF21 Vorlauffühler"), (380.0, "RV21 Mischventil"), (580.0, "DW21 Druckwächter")] {
@@ -45,7 +45,7 @@ fn main() {
         let r = s.place_symbol(51, &sym, at, None).unwrap();
         let d = s.doc(51).unwrap();
         let pins = sym.pins().into_iter().map(|(n, p)| (n, [at[0] + p[0], at[1] + p[1]])).collect();
-        (pins, r.clone().find(|i| d.objects[*i].kind() == "sTx1"), r.clone().find(|i| d.objects[*i].kind() == "sBez"))
+        (pins, r.clone().find(|i| d.objects[*i].raw_kind() == "sTx1"), r.clone().find(|i| d.objects[*i].raw_kind() == "sBez"))
     };
     let pin = |p: &[(String, [f64; 2])], n: &str| p.iter().find(|x| x.0 == n).unwrap().1;
     // sensor TF21 (active), its signal U to an I/O box; actuator RV21 control 3 to a second box; switch

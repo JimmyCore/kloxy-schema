@@ -11,7 +11,7 @@ fn main() {
     let mut m: BTreeMap<String, usize> = BTreeMap::new();
     for (i, o) in d.objects.iter().enumerate() {
         let g = groups.iter().any(|(a, b)| *a <= i && i <= *b);
-        *m.entry(format!("{}{}", o.kind(), if g { " (Gerät)" } else { "" })).or_default() += 1;
+        *m.entry(format!("{}{}", o.raw_kind(), if g { " (Gerät)" } else { "" })).or_default() += 1;
     }
     for (k, v) in m {
         println!("{k:20} {v}");

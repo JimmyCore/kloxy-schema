@@ -22,7 +22,7 @@ pub const FORM_KEYS: [&str; 4] = ["format", "paper", "frame", "paths"];
 
 /// Ist das ein Formularobjekt?
 pub fn is_form_object(o: &Obj) -> bool {
-    o.kind().ends_with("_lck")
+    o.raw_kind().ends_with("_lck")
 }
 
 impl Session {

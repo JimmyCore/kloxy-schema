@@ -145,7 +145,7 @@ fn alt_gives_the_free_pointer() {
     assert!(out.committed.is_some());
     let doc = w.session.as_ref().unwrap().doc(PAGE).unwrap();
     assert_eq!(doc.objects.len(), n + 1);
-    let pt = doc.objects.last().unwrap().nums("pt").unwrap();
+    let pt = doc.objects.last().unwrap().raw_nums("pt").unwrap();
     assert_eq!([pt[0], pt[1]], raw);
 }
 
@@ -215,23 +215,23 @@ fn acquiring_is_limited_and_needs_a_point() {
 fn first_device(w: &Workspace) -> Vec<usize> {
     let s = w.session.as_ref().unwrap();
     let doc = s.doc(PAGE).unwrap();
-    let pin = doc.objects.iter().position(|o| o.kind() == "sAns").expect("Anschluss");
+    let pin = doc.objects.iter().position(|o| o.raw_kind() == "sAns").expect("Anschluss");
     s.expand_groups(PAGE, &[pin])
 }
 
 fn pins_of(w: &Workspace, ids: &[usize]) -> Vec<P> {
     let doc = w.session.as_ref().unwrap().doc(PAGE).unwrap();
-    ids.iter().filter(|i| doc.objects[**i].kind() == "sAns").filter_map(|i| doc.objects[*i].nums("pt")).map(|v| [v[0], v[1]]).collect()
+    ids.iter().filter(|i| doc.objects[**i].raw_kind() == "sAns").filter_map(|i| doc.objects[*i].raw_nums("pt")).map(|v| [v[0], v[1]]).collect()
 }
 
 fn line_ends(w: &Workspace) -> Vec<P> {
     let doc = w.session.as_ref().unwrap().doc(PAGE).unwrap();
-    doc.objects.iter().filter(|o| o.kind() == "Line").filter_map(|o| o.nums("line")).flat_map(|v| [[v[0], v[1]], [v[2], v[3]]]).collect()
+    doc.objects.iter().filter(|o| o.raw_kind() == "Line").filter_map(|o| o.raw_nums("line")).flat_map(|v| [[v[0], v[1]], [v[2], v[3]]]).collect()
 }
 
 fn slanted_lines(w: &Workspace) -> usize {
     let doc = w.session.as_ref().unwrap().doc(PAGE).unwrap();
-    doc.objects.iter().filter(|o| o.kind() == "Line").filter_map(|o| o.nums("line")).filter(|v| (v[0] - v[2]).abs() > 0.01 && (v[1] - v[3]).abs() > 0.01).count()
+    doc.objects.iter().filter(|o| o.raw_kind() == "Line").filter_map(|o| o.raw_nums("line")).filter(|v| (v[0] - v[2]).abs() > 0.01 && (v[1] - v[3]).abs() > 0.01).count()
 }
 
 /// Ziehen rastet absolut: ein schief liegendes Gerät kommt mit seinem ersten Anschluss aufs Raster, die Leitungen am Gerät
@@ -302,7 +302,7 @@ fn dragging_snaps_the_anchor_absolutely_and_keeps_wires_attached() {
 
 fn last_line(w: &Workspace) -> [f64; 4] {
     let doc = w.session.as_ref().unwrap().doc(PAGE).unwrap();
-    let v = doc.objects.iter().rev().find(|o| o.kind() == "Line").and_then(|o| o.nums("line")).expect("Leitung");
+    let v = doc.objects.iter().rev().find(|o| o.raw_kind() == "Line").and_then(|o| o.raw_nums("line")).expect("Leitung");
     [v[0], v[1], v[2], v[3]]
 }
 
@@ -333,8 +333,8 @@ fn move_tool_uses_the_snapped_points_exactly() {
         .unwrap()
         .objects
         .iter()
-        .filter(|o| o.kind() == "Line")
-        .filter_map(|o| o.nums("line"))
+        .filter(|o| o.raw_kind() == "Line")
+        .filter_map(|o| o.raw_nums("line"))
         .any(|v| (v[0] - 9507.0).abs() < 1e-6 && (v[1] - 9309.0).abs() < 1e-6 && (v[2] - 9607.0).abs() < 1e-6);
     assert!(l, "die Leitung liegt mit ihrem Ende genau auf dem Zielpunkt");
     let _ = last_line(&w);
@@ -419,7 +419,7 @@ fn dragging_with_absurd_pointer_values_keeps_the_document_finite() {
         w.input(ev("move", 1.7e308, -1.7e308, false));
         let out = w.input(ev("up", 1.7e308, -1.7e308, false));
         let doc = w.session.as_ref().unwrap().doc(PAGE).unwrap();
-        let bad = doc.objects.iter().any(|o| ["line", "pt", "rect"].iter().any(|k| o.nums(k).is_some_and(|v| v.iter().any(|x| !x.is_finite()))));
+        let bad = doc.objects.iter().any(|o| ["line", "pt", "rect"].iter().any(|k| o.raw_nums(k).is_some_and(|v| v.iter().any(|x| !x.is_finite()))));
         assert!(!bad, "nicht endliche Koordinaten im Dokument (Fang {snap}, committed {:?})", out.committed);
     }
 }

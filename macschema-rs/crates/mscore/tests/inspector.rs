@@ -218,7 +218,7 @@ fn wires_show_geometry_and_take_line_style_for_the_whole_selection() {
     let mut w = Workspace::open(&work_copy("insp-wire"));
     let line = {
         let doc = w.session.as_ref().unwrap().doc(12).unwrap();
-        doc.objects.iter().position(|o| o.kind() == "Line").expect("eine Leitung auf Blatt 12")
+        doc.objects.iter().position(|o| o.raw_kind() == "Line").expect("eine Leitung auf Blatt 12")
     };
     let run = w.session.as_ref().unwrap().wire_chain(12, line);
     w.selection = run.clone();

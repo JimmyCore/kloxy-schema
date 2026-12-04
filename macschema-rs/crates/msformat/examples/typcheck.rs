@@ -8,12 +8,12 @@ fn main() {
         let d = p.load_page(pg.num).unwrap();
         for (s, e) in d.groups() {
             let g = &d.objects[s..=e];
-            let symb = g.iter().find(|o| o.kind() == "Symb");
-            let styp = g.iter().find(|o| o.kind() == "sTyp").and_then(|o| o.text());
-            let btyp = symb.and_then(|o| o.get("typ"));
-            let id = symb.and_then(|o| o.int("sym")).unwrap_or(0);
+            let symb = g.iter().find(|o| o.raw_kind() == "Symb");
+            let styp = g.iter().find(|o| o.raw_kind() == "sTyp").and_then(|o| o.text());
+            let btyp = symb.and_then(|o| o.raw_get("typ"));
+            let id = symb.and_then(|o| o.raw_int("sym")).unwrap_or(0);
             let mtyp = p.sym(id).and_then(|r| r.get_str("typ"));
-            let has_styp_obj = g.iter().any(|o| o.kind() == "sTyp");
+            let has_styp_obj = g.iter().any(|o| o.raw_kind() == "sTyp");
             let key =
                 format!("sTypObj={} sTypText={} SymbTyp={} SymTyp={} equal(symb,sym)={} equal(stext,sym)={}", has_styp_obj, styp.is_some(), btyp.is_some(), mtyp.is_some(), btyp == mtyp, styp == mtyp);
             *stats.entry(key).or_default() += 1;

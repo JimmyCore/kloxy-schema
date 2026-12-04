@@ -52,8 +52,8 @@ fn free_pin(w: &mut Workspace, page: i64, tag: &str, pin: &str) {
         let doc = s.doc(page).unwrap();
         let mut pt = None;
         for o in &doc.objects {
-            if o.kind() == "sAns" && o.text().unwrap_or_default().trim().eq_ignore_ascii_case(pin) {
-                if let (Some(sym), Some(p)) = (o.int("sym").filter(|x| *x > 0), o.nums("pt")) {
+            if o.raw_kind() == "sAns" && o.text().unwrap_or_default().trim().eq_ignore_ascii_case(pin) {
+                if let (Some(sym), Some(p)) = (o.raw_int("sym").filter(|x| *x > 0), o.raw_nums("pt")) {
                     if s.tag_of_sym(sym, page).trim_start_matches('-').to_lowercase() == want {
                         pt = Some([p[0], p[1]]);
                     }
@@ -65,9 +65,9 @@ fn free_pin(w: &mut Workspace, page: i64, tag: &str, pin: &str) {
             .objects
             .iter()
             .enumerate()
-            .filter(|(_, o)| o.kind() == "Line")
+            .filter(|(_, o)| o.raw_kind() == "Line")
             .filter(|(_, o)| {
-                o.nums("line").map(|v| v.len() >= 4 && (((v[0] - pt[0]).abs() < 0.2 && (v[1] - pt[1]).abs() < 0.2) || ((v[2] - pt[0]).abs() < 0.2 && (v[3] - pt[1]).abs() < 0.2))).unwrap_or(false)
+                o.raw_nums("line").map(|v| v.len() >= 4 && (((v[0] - pt[0]).abs() < 0.2 && (v[1] - pt[1]).abs() < 0.2) || ((v[2] - pt[0]).abs() < 0.2 && (v[3] - pt[1]).abs() < 0.2))).unwrap_or(false)
             })
             .map(|(i, _)| i)
             .collect();

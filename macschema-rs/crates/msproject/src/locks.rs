@@ -39,14 +39,14 @@ fn r(v: f64) -> String {
 pub fn key(doc: &Doc, idx: usize, groups: &[(usize, usize)]) -> Option<String> {
     let o = doc.objects.get(idx)?;
     if let Some((a, b)) = groups.iter().find(|(a, b)| (*a..=*b).contains(&idx)) {
-        let s = doc.objects[*a..=*b].iter().find(|x| x.kind() == "Symb")?;
-        let pt = s.nums("pt").filter(|v| v.len() >= 2)?;
-        let kind = s.get("kind").unwrap_or_default().trim().to_string();
+        let s = doc.objects[*a..=*b].iter().find(|x| x.raw_kind() == "Symb")?;
+        let pt = s.raw_nums("pt").filter(|v| v.len() >= 2)?;
+        let kind = s.raw_get("kind").unwrap_or_default().trim().to_string();
         return Some(format!("dev|{kind}|{}|{}", r(pt[0]), r(pt[1])));
     }
     let bb = o.bbox()?;
     let text = o.text().unwrap_or_default().trim().to_string();
-    Some(format!("obj|{}|{}|{}|{}|{}|{text}", o.kind(), r(bb[0]), r(bb[1]), r(bb[2]), r(bb[3])))
+    Some(format!("obj|{}|{}|{}|{}|{}|{text}", o.raw_kind(), r(bb[0]), r(bb[1]), r(bb[2]), r(bb[3])))
 }
 
 impl Locks {
@@ -123,7 +123,7 @@ mod tests {
         let doc = s.doc(11).unwrap().clone();
         let groups = doc.groups();
         let (a, b) = groups[0];
-        let wire = (0..doc.objects.len()).find(|i| doc.objects[*i].kind() == "Line" && !groups.iter().any(|(a, b)| (*a..=*b).contains(i))).unwrap();
+        let wire = (0..doc.objects.len()).find(|i| doc.objects[*i].raw_kind() == "Line" && !groups.iter().any(|(a, b)| (*a..=*b).contains(i))).unwrap();
         let mut l = Locks::default();
         // one part of a device locks the whole device
         assert!(l.set(11, &doc, &[a + 1, wire], true) > 0);
