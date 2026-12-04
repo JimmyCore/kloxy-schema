@@ -573,13 +573,7 @@ impl Workspace {
                 let (out, map) = self.pages_copy(&src, start, &swaps)?;
                 let boxes: usize = {
                     let s = self.session.as_ref();
-                    map.iter()
-                        .map(|(_, p)| {
-                            s.and_then(|s| s.doc(*p))
-                                .map(|d| d.objects.iter().filter(|o| o.raw_kind() == "Symb" && o.raw_get("kind").is_some_and(|k| k.trim().starts_with("LAbb_"))).count())
-                                .unwrap_or(0)
-                        })
-                        .sum()
+                    map.iter().map(|(_, p)| s.and_then(|s| s.model(*p)).map(|m| m.devices.iter().filter(|d| d.code.role == kxmodel::Role::Linked && d.code.family == "Abb").count()).unwrap_or(0)).sum()
                 };
                 for (_, n) in &map {
                     self.ai.changed_pages.insert(*n);
@@ -730,11 +724,8 @@ impl Workspace {
         let want = tag.trim().trim_start_matches(['-', '=', '+']).to_lowercase();
         let s = self.session.as_mut()?;
         s.ensure_loaded(page).ok()?;
-        let doc = s.doc(page)?;
-        (0..doc.objects.len()).find(|&i| {
-            let o = &doc.objects[i];
-            o.raw_kind() == "Symb" && o.raw_int("sym").filter(|x| *x > 0).is_some_and(|sym| s.tag_of_sym(sym, page).trim().trim_start_matches(['-', '=', '+']).to_lowercase() == want)
-        })
+        let m = s.model(page)?;
+        m.devices.iter().find(|d| d.sym.filter(|x| *x > 0).is_some_and(|sym| s.tag_of_sym(sym, page).trim().trim_start_matches(['-', '=', '+']).to_lowercase() == want)).map(|d| d.symbol)
     }
 
     /// Aufträge der Zentrale beobachten: Fertig, Halt oder „braucht dich“ geht einmal als Meldung an die Zentrale (Text-

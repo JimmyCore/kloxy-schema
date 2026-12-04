@@ -2572,6 +2572,7 @@ dependencies = [
 name = "mscore"
 version = "0.1.0"
 dependencies = [
+ "kxmodel",
  "miniz_oxide 0.8.9",
  "msai",
  "mscatalog",

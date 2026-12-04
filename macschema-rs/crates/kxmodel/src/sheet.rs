@@ -149,6 +149,8 @@ pub struct Sheet {
     pub shapes: Vec<Shape>,
     /// Objekte des Formulars (Rahmen, Schriftfeld): gesperrt, nie Teil eines Vorschlags
     pub form: Vec<usize>,
+    /// Listen- und Arbeitsfelder (Klemmenplan, Stückliste …): das Blatt ist ein Listenblatt
+    pub tables: Vec<usize>,
     /// Umrisse der Formularteile (je Objekt mit Umriss, in derselben Reihenfolge wie die Objekte)
     pub form_boxes: Vec<Rect>,
     /// Zahl der Objekte in der Datei (für „neu seit Objekt n“)

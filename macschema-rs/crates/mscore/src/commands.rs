@@ -729,11 +729,11 @@ pub struct DeviceInfo {
 /// Erstes gewähltes Gerät (Gruppe mit Kennzeichenfeld) und sein Kennzeichen.
 fn selected_device(w: &Workspace) -> Option<(i64, usize, usize, usize, String)> {
     let page = w.sel_page;
-    let doc = w.session.as_ref()?.doc(page)?;
+    let m = w.session.as_ref()?.model(page)?;
     for &i in &w.selection {
-        if let Some((a, b)) = doc.group_of(i) {
-            if let Some(k) = (a..=b).find(|j| doc.objects[*j].raw_kind() == "sKen") {
-                return Some((page, a, b, k, doc.objects[k].text().unwrap_or_default().replace('\n', " ")));
+        if let Some(d) = m.device_of(i) {
+            if let Some(t) = d.text(&kxmodel::Field::Tag) {
+                return Some((page, d.first, d.last, t.obj, t.text.replace('\n', " ")));
             }
         }
     }
@@ -928,7 +928,7 @@ fn set_tag(w: &mut Workspace, tag: &str) -> CommandOut {
     let Some((page, _, _, k, _)) = selected_device(w) else { return failed(w, "Kein Gerät gewählt.") };
     // mit der Pfadregel: ein von Hand gesetztes Kennzeichen bleibt (fixiert); „auto“ gibt es der Regel zurück
     if w.tag_rule_on() {
-        let sym = w.session.as_ref().and_then(|s| s.doc(page)).and_then(|d| d.objects.get(k)).and_then(|o| o.raw_int("sym"));
+        let sym = w.session.as_ref().and_then(|s| s.model(page)).and_then(|m| m.device_of(k).and_then(|d| d.sym));
         let ken = sym.and_then(|s| msproject::xrefs::ken_of_sym(w.session.as_ref()?, s));
         if tag.eq_ignore_ascii_case("auto") {
             let Some(ken) = ken else { return failed(w, "Das Gerät hat kein Kennzeichen.") };

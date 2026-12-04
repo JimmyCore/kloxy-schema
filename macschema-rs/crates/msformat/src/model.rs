@@ -83,6 +83,7 @@ pub fn sheet(doc: &Doc) -> Sheet {
                     s.shapes.push(Shape { obj: i, kind: ShapeKind::Line, bbox: o.bbox(), ends: Some(([v[0], v[1]], [v[2], v[3]])) });
                 }
             }
+            "List" | "Work" => s.tables.push(i),
             "Point" => {
                 if let Some(p) = pt(o) {
                     s.junctions.push(Junction { obj: i, at: p });
