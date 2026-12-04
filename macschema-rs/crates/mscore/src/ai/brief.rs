@@ -77,10 +77,11 @@ impl Workspace {
         let base = self.sheet_layout(page);
         let mut out = String::new();
         if let Some(s) = self.session.as_mut() {
-            // Höhen für das Formular eines Stromlaufblatts (nicht des Deckblatts, auf dem der Nutzer vielleicht steht)
+            // Höhen des Projekts (nicht die eines einzelnen Blatts): genau die setzen die Werkzeuge auf einem neuen Blatt. Das
+            // Vorbild-Blatt liefert nur das Formular (Rahmen, Nullpunkt), nicht das Deckblatt, auf dem der Nutzer vielleicht steht.
             let model = msproject::aufbau::model_sheet(s, page);
             if let Some(doc) = s.doc(model) {
-                out.push_str(&base.for_page(doc).brief(&doc.header()));
+                out.push_str(&base.brief(&doc.header()));
             }
         }
         let typicals = super::typicals::all_in(&super::typicals::company_typicals_dir());
@@ -118,6 +119,18 @@ impl Workspace {
         }
         let Some(doc) = s.doc(page) else { return String::new() };
         let mut line = format!(" Blatt {page} „{}“: {}", title.trim(), msproject::aufbau::page_state(doc));
+        // eigene Höhen des Blatts, wo die Werkzeuge ihnen folgen (gleiche Quelle wie `for_page` in den Werkzeugen)
+        let h = doc.header();
+        let own = base.for_page(doc);
+        use msproject::aufbau::Band;
+        let differ: Vec<String> = [Band::Protect, Band::Switch, Band::Terminals, Band::Cable, Band::Field]
+            .into_iter()
+            .filter(|b| (own.y(&h, *b) - base.y(&h, *b)).abs() > 0.5)
+            .map(|b| format!("{} y {:.0}", b.name(), own.y(&h, b)))
+            .collect();
+        if !differ.is_empty() {
+            line.push_str(&format!(" Auf diesem Blatt setzen die Werkzeuge Neues auf seine eigenen Höhen: {}.", differ.join(", ")));
+        }
         // was dem Agenten auffallen soll, ohne dass er danach sucht
         if let Some(d) = msproject::aufbau::deviations(&base, doc) {
             line.push_str(&format!(" Auffällig, neben dem Blattaufbau: {d}."));

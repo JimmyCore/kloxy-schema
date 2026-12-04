@@ -269,8 +269,14 @@ impl Aufbau {
         let f = h.frame;
         let (pw, first) = (h.path_width(), h.first_path());
         let last = first + (((f[0] + f[2] - h.zero[0]) / pw).floor() as i64 - 1).max(0);
+        // einheitlich abgelesen: gilt überall; Vorgabe: gilt für neue Blätter, bestehende behalten ihre Reihen
+        let scope = if self.is_learned(Band::Terminals) {
+            "Er gilt für jedes Stromlaufblatt und ist verbindlich."
+        } else {
+            "Er gilt für neue Blätter. Auf bestehenden Blättern setzen die Werkzeuge Neues auf die Höhen, die das Blatt schon hat; der Stand des Blatts im [Kontext] nennt sie. Das ist kein Widerspruch."
+        };
         format!(
-            "Blattaufbau ({src}). Er gilt für jedes Stromlaufblatt und ist verbindlich. Jede Geräteart hat ihre feste Höhe (y des Einfügepunkts), von oben nach unten:\n\
+            "Blattaufbau ({src}). {scope} Jede Geräteart hat ihre feste Höhe (y des Einfügepunkts), von oben nach unten:\n\
 - Schienen (L1 L2 L3 N PE): die oberste auf y {rails}, jede weitere 20 tiefer\n\
 - Schutz (Sicherung, Leitungsschutz, Motorschutz): y {protect}\n\
 - SPS-Kanäle (Ein- und Ausgänge): y {plc}\n\

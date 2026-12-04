@@ -240,3 +240,51 @@ fn the_dispatcher_hands_everything_to_one_main_agent_in_one_running_conversation
     let sys = mscore::ai::dispatch::system_prompt("kloxy", "Projekt", page, "- Leiter (Hauptagent, bekommt alle Aufträge; zeichnet): …", "(keine)", true);
     assert!(sys.contains("Ohr und Stimme") && sys.contains("wörtlich") && !sys.contains("gehen an den Zeichner"), "{sys}");
 }
+
+/// Beispielprojekt Mehrzweckhalle Nord (eigenes Projekt, uneinheitlich aufgebaut: jedes Blatt hat seine Klemmenreihe).
+fn mehrzweckhalle(tag: &str) -> Workspace {
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../marketing/demo-aufnahmen/projekt/stand-3");
+    let dir = std::env::temp_dir().join(format!("mscore-aufbau-mzh-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    copy_dir(&src.join("Mehrzweckhalle_Nord.ewf"), &dir.join("Mehrzweckhalle_Nord.ewf"));
+    std::fs::copy(src.join("Mehrzweckhalle_Nord.schemagpt.json"), dir.join("Mehrzweckhalle_Nord.schemagpt.json")).unwrap();
+    let mut w = Workspace::open(&dir.join("Mehrzweckhalle_Nord.ewf"));
+    assert!(w.is_open(), "{:?}", w.error);
+    w.ai.agents = Store::default();
+    w.ai.store_path = None;
+    w.ai.tasks_dir = None;
+    w
+}
+
+/// Die Zahl nach `key` (z. B. „Klemmen: y “) im Text.
+fn height_in(text: &str, key: &str) -> f64 {
+    let at = text.find(key).unwrap_or_else(|| panic!("„{key}“ fehlt in:\n{text}")) + key.len();
+    text[at..].chars().take_while(|c| c.is_ascii_digit() || *c == '.').collect::<String>().parse().unwrap()
+}
+
+#[test]
+fn what_the_brief_says_is_what_the_tools_draw_on_a_new_sheet() {
+    // Messlatte 4.12.: die Mappe nannte Klemmen auf 734 (vom Blatt 102), build_typicals setzte sie auf 454; der Agent
+    // sah den Widerspruch und brauchte 105 Werkzeugaufrufe. Beide Zahlen müssen aus derselben Quelle kommen.
+    let mut w = mehrzweckhalle("quelle");
+    let z = w.ai_new_task(1).unwrap();
+    w.ai.sessions.iter_mut().find(|s| s.id == z).unwrap().ctx_page = 102;
+    let (brief, state) = w.ai_brief(z, 102).unwrap();
+    let said = height_in(&brief, "Klemmen: y ");
+    // ein uneinheitliches Projekt: die Mappe sagt, dass bestehende Blätter ihre eigenen Höhen behalten, und das Blatt
+    // nennt sie
+    assert!(brief.contains("Er gilt für neue Blätter"), "{brief}");
+    assert!(state.contains("eigenen Höhen") && state.contains("Klemmen y 734"), "{state}");
+    // auf einem neuen Blatt setzt das Werkzeug die Klemmen genau dorthin, wo die Mappe es sagt
+    let (v, _) = w.ai_tool(z, "build_typicals", &json!({"new_page": "L02 Probe", "items": [{"typical": "Fühler PT100"}]})).unwrap();
+    let page = v["page"].as_i64().unwrap();
+    let rows = msproject::feldabgang::terminal_rows(w.session.as_ref().unwrap().doc(page).unwrap());
+    assert_eq!(rows.iter().map(|r| r.0).collect::<Vec<_>>(), vec![said], "Mappe: Klemmen auf {said}");
+    // auf einem bestehenden Blatt die Höhe, die der Kontext nennt
+    w.discard_proposal();
+    w.ai.sessions.iter_mut().find(|s| s.id == z).unwrap().ctx_page = 104;
+    let (_, state) = w.ai_brief(z, 104).unwrap();
+    let (v, _) = w.ai_tool(z, "place_field_feeder", &json!({"device": "Fühler PT100", "x": 1160})).unwrap();
+    assert_eq!(v["terminal_line_y"].as_f64(), Some(height_in(&state, "Klemmen y ")), "{state}");
+    w.discard_proposal();
+}
