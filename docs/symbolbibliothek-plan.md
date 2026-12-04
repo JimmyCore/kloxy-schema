@@ -1,0 +1,242 @@
+# kloxy.ai: Symbolbibliothek, Symbol-Editor, Listen, Artikel (Befund und Plan)
+
+Stand 04.12.2026. Baut auf `firmenstandard-builder-plan.md` (Symbolstil, Kasten), `cad-kern-plan.md` (C6 Symbol-Editor),
+`katalog-prinzipschema-plan.md` (Katalog) und `eigenstaendig-durchgaengig-plan.md` (eigene Symbole) auf.
+
+Blick: der Zeichner, der täglich Klemmen, Geräte und Listen braucht. Er will ein Symbol an einem Ort finden, es in
+zwei Klicks ändern oder neu anlegen, und Listen, die von selbst stimmen.
+
+## 1. Befund in Kürze
+
+1. **Es gibt keine «eine» Bibliothek.** Geladen werden die Grundsymbole (EWF, `vendor/…/Symbols.ewl`), «Firma Elektro»
+   (FE, beim Start neu geschrieben), «Firma SPS» (erzeugt). Der Symbol-Editor schreibt in eine vierte, «Firma HLK» (FH),
+   die beim nächsten Start **nicht geladen** wird. «Firma Kasten» (FK) wird bevorzugt, existiert aber nicht.
+2. **Klemmen kommen aus drei Quellen**, je nach Weg: Bauteile-Leiste ETX (Grundsymbole), Klemmen-Werkzeug FK sonst ETX,
+   Vorlage «Einspeisung» FEX, Vorlage «Leistung» ETX, Feldabgang «erste Firmenbibliothek». Ein Projekt bekommt so
+   gemischte Klemmen (Aussehen, Artikelgruppe, Klemmenplan).
+3. **Neue Symbole lassen sich kaum anlegen:** kein Knopf «Neu», nur vier Arten (Gerät B, Gerät M, SPS-Kasten, Grafik),
+   also keine Klemme, kein Kontakt, keine Spule, kein Kabel, kein Verweis. Felder und Artikelgruppe lassen sich nicht
+   setzen. Was gespeichert wird, verschwindet nach dem Neustart (Punkt 1) und erscheint vorher nicht im Explorer.
+4. **Listen:** Listenblätter entstehen nur aus einer fremden Vorlage (Schema_A3 im vendor-Ordner); Tabellenblätter
+   scheitern, wenn der Formularordner fehlt (bei dir: er zeigt auf `vendor/macschema/…`, den es nicht mehr gibt).
+   Eine Liste lässt sich im Programm weder öffnen noch bearbeiten, nur als CSV ausgeben.
+5. **Artikel:** drei getrennte Welten (EWF-Artikeldaten `*.txt`, Firmenliste `schemagpt-preise.csv`, Katalog) mit zwei
+   verschiedenen CSV-Lesern; der der Firmenliste erkennt Spalten falsch und bricht Zeilen mit Umbruch. Symbol-Import und
+   -Export gibt es gar nicht.
+
+## 2. Bugs
+
+Schwere: **A** = Funktion geht nicht / Daten gehen verloren, **B** = falsches Ergebnis, **C** = Ärgernis.
+
+| # | S | Wo | Fehler | Wirkung | Behebung |
+|---|---|---|---|---|---|
+| B1 | A | `mscore/src/base/symbols.rs` `library_paths` | «Firma HLK» (Ziel des Symbol-Editors) und «Firma Kasten» stehen nicht in den geladenen Bibliotheken; `refresh_library` hängt sie nur bis zum Neustart an | Selbst gezeichnete Symbole sind nach dem Neustart weg aus Explorer, Wähler, Suche; gesetzte Geräte finden ihr Symbol nicht mehr | Alle `<Firma>/Symbole/*.ewl` immer laden (Ordner durchsuchen), nicht nur zwei feste Namen |
+| B2 | A | `msproject/src/elektrosymbols.rs` `create_electro_library`, aufgerufen bei jedem Start (`startup.rs:60`) | Schreibt FEX001 … jedes Mal neu | Änderungen am Firmensymbol (z.B. Klemme umgezeichnet) sind beim nächsten Start überschrieben | Mitgelieferte Symbole nur schreiben, wenn sie fehlen oder eine neuere Fassung haben **und** unverändert sind (Prüfsumme in `_kloxy.json` der Bibliothek) |
+| B3 | A | `desktop/src/shell/SymbolExplorer.tsx` `treeCache`, `SymbolPicker.tsx` `cache`, `symbolThumb.ts` `bitmaps` | Baum, Zeichenliste und Vorschaubild werden einmal geholt und nie verworfen | Neues oder geändertes Symbol fehlt im Explorer bzw. zeigt das alte Bild und Schattenbild bis zum Neustart | Ereignis «Symbole geändert» (Kern meldet nach `save/edit/delete/import`), das alle drei Caches leert |
+| B4 | A | `mscore/src/docs/lists.rs` `list_templates` | Listenblatt (Stückliste, Klemmenplan, Kabelliste, Inhalt) nur aus einem Projekt mit so einem Blatt, sonst aus `MacSchema_Package/…/Schema_A3.ewf` | Im installierten Programm (ohne vendor) «Keine Vorlage gefunden»; sonst wird ein fremdes Blatt ins Kundenprojekt kopiert | Eigene Listenformulare im Firmenordner (`Vorlagen/Listen/*.ewf`), mitgeliefert und beim Start angelegt wie die Elektro-Bibliothek |
+| B5 | A | `mscore/src/base/settings.rs` `forms_dir`, `articles_dir`; `plant/pages.rs` `forms` | Gewählter Ordner gilt, auch wenn es ihn nicht gibt; kein Rückfall | Bei dir: `forms_dir` = `vendor/macschema/…/Formulare` (umbenannt) → «Tabellenblatt schreiben» und Änderungsblatt: «Kein Formular gefunden» | Fehlende Ordner wie leer behandeln (Rückfall) und in den Einstellungen rot zeigen; sofort: Feld in den Einstellungen leeren |
+| B6 | B | `mscore/src/base/symbols.rs` `is_principle` | Gilt für jede Gruppe mit «firma» im Namen, also auch «Firma Elektro Klemmen» | Firmen-Elektrosymbole gelten als Prinzip-Symbole, rutschen im Wähler (`search` −6) und im Schnelleinfügen (`QuickInsert.tsx` `rank` +4) nach hinten | Prinzip = Sektor HLK/FT/VT oder Bibliothek mit Fachgebiet «Prinzip» (Manifest), nie über den Namen |
+| B7 | B | `draw/terminals.rs` `terminal_infos`, `shell/parts.ts` (ETX…), `plant/templates.rs` (FEX und ETX), `msproject/feldabgang.rs` | Jede Stelle sucht ihre Klemme selbst | Gemischte Klemmen in einem Projekt (siehe 1.2) | Eine Funktion `SymbolBook::role("klemme.erste")` über eine Rollentabelle des Firmenstandards (Abschnitt 3.2) |
+| B8 | B | `mscore/src/base/symbols.rs` `QUICK` | Schnellauswahl nimmt das erste Symbol, dessen Name «klemme» enthält, in Reihenfolge der Einstellungen | Schnellauswahl zeigt Grundsymbole statt Firmensymbole | Über Rollen (wie B7) |
+| B9 | B | `mscore/src/edit/symbol_edit.rs` `KINDS` | Nur `MGer_B`, `MGer_M`, `lMod_000`, Grafik | Keine Klemme, kein Kontakt, keine Spule, kein Kabel, kein Verweis, kein Gerät mit anderem Kennbuchstaben | Arten aus einer Tabelle (Abschnitt 4.2) |
+| B10 | B | `symbol_edit.rs` `EditInput`/`SaveInput` | Artikelgruppe (`typ <…>`) und Textfelder nicht setzbar; nur «Felder links anfügen» bei neuen Formen | Neues Symbol hat keine Verbindung zu Artikeln, Felder liegen fest | Artikelgruppe und Felder im Editor (4.3) |
+| B11 | B | `msformat/src/pricelist.rs` `parse` | Spalte über «enthält» und erste Fundstelle: `Artikelnummer` wird Typ, `Herstellername` wird Bezeichnung, `Preiseinheit` vor `Preis` wird Preis | Falsch eingelesene Preislisten | Wie `mscatalog::import`: Titel normalisieren, genaue Treffer vor Teiltreffern, Vorschau mit Spaltenwahl |
+| B12 | B | `pricelist.rs` `parse` (`text.lines()`), `decode` (Latin-1) | Zeilenumbruch in einer Zelle zerreisst die Zeile; `€`, `–` aus Excel (Windows-1252) werden Steuerzeichen | Kaputte Zeilen, unlesbare Preise | Den Leser des Katalogs nehmen (`mscatalog::import::parse_rows`, `decode_text` mit cp1252) |
+| B13 | C | `ArticlePanels.tsx` `importIt`/`exportIt` | Speichert ungespeicherte Änderungen vor dem Import ohne Rückfrage; nur CSV, kein Excel | Überraschung; Excel-Preislisten gehen nicht | Excel über `mscatalog::xlsx`; Rückfrage oder Import in die offene Tabelle |
+| B14 | C | `msformat/src/symwrite.rs` `read_groups`, `read_items`, `remove_files` | `read_to_string`: eine nicht-UTF-8-Indexdatei liest sich als leer, danach wird der Index mit einer Gruppe neu geschrieben | Bei fremden Bibliotheken Verlust des Gruppenindex | `text::decode` wie `Library::open`; nie in Bibliotheken ohne Manifest schreiben |
+| B15 | C | `msformat/src/symwrite.rs` `write_library` | Schreibt `SECTORS 1` immer neu | Ein zweiter Sektor in einer Firmenbibliothek geht verloren | Sektoren lesen und ergänzen wie die Gruppen |
+| B16 | C | `msformat/src/session/listrows.rs` `Kle` | Klemmenplan in der Reihenfolge des Einfügens (KLEMMEN), nicht nach Leiste und Nummer | Klemmenplan ungeordnet, X1:3 vor X1:1 | Sortierung nach Leiste, dann natürlich nach Nummer (Option, EWF-Reihenfolge bleibt wählbar) |
+| B17 | C | `CatalogPanels.tsx` `SymbolEditPanel` `goTab` | Leere Zeichnung nur, wenn keine Zeile gewählt ist | «Neues Symbol» kaum auffindbar | Knopf «Neu» (4.1) |
+| B18 | C | `RevListPanels.tsx` `ListsPanel` | Zeile «Zum Blatt springen» hat `cursor: default`; Fenster voller Erklärtext | Klick nicht erkennbar; widerspricht «CAD ohne Text» | Listen-Reiter neu (5.2) |
+
+Sofort ohne Code: Einstellungen › Ordner › Formulare leeren (dann gilt `Formulare` neben den Grundsymbolen) und den
+Bibliothekspfad `vendor/macschema/…` auf `vendor/ewf/…` stellen.
+
+## 3. Aufbau der Bibliothek (Zielbild)
+
+### 3.1 Bibliotheken und Ordner
+
+```
+<Firma>/Symbole/
+  Firma Elektro.ewl      FE  Klemmen X, Kontakte 1, Spulen K, Schutz F, Schalter Q/S, Motoren M, Fühler B/R,
+                             Melder H, Netzgeräte T, Leiter/Kabel W, Verweise V, Abgänge L, Eigene E
+  Firma Prinzip.ewl      FH  Rohrnetz P, Luft L, Fühler B, Antriebe Y, Eigene E   (heute «Firma HLK»)
+  Firma SPS.ewl          SP  erzeugt aus Herstellerdaten, nur lesbar
+  <weitere>.ewl              eingelesen (Abschnitt 7), z.B. von einem Kunden
+  _kloxy.json             je Bibliothek: Fachgebiet (elektro|prinzip|sps), mitgeliefert ja/nein, Prüfsummen
+  rollen.json             Rolle → Symbol (3.2)
+  ports.json              Namen der Rohranschlüsse (wie heute)
+Grundsymbole (EWF)        nur lesbar, im Explorer unter «Weitere Bibliotheken», nicht im Schnellzugriff
+```
+
+- **Ein Ort je Sache:** alle Klemmen in `FE/X`, alle Kontakte in `FE/1`. Gruppen folgen den Kennbuchstaben nach
+  IEC 81346-2, wie die Grundsymbole (der Zeichner kennt sie).
+- **Mitgeliefert vs. eigen:** mitgelieferte Symbole sind schreibgeschützt (Schloss im Explorer). «Ändern» legt eine
+  eigene Fassung an (Gruppe gleich, Nummer ab 101) und trägt sie in die Rolle ein. So überschreibt ein Update nie
+  eine Firmenanpassung (B2).
+- Alle `.ewl` im Firmenordner werden geladen (B1), die Grundsymbole bleiben als Rückfall.
+
+### 3.2 Rollen statt fester Kennungen
+
+Eine Tabelle im Firmenstandard sagt, welches Symbol für eine Aufgabe gilt:
+
+| Rolle | Vorgabe |
+|---|---|
+| `klemme.erste`, `klemme.folgende`, `klemme.n`, `klemme.pe` | FEX001 … FEX004 |
+| `klemme.sicherung`, `klemme.trenn`, `klemme.doppelstock` | neu in FE/X |
+| `kontakt.schliesser`, `kontakt.oeffner`, `kontakt.wechsler` | neu in FE/1 |
+| `spule`, `schuetz.haupt3`, `motor.3ph`, `ls.1l`, `ls.3l`, `motorschutz` … | FE … |
+| `prinzip.pumpe`, `prinzip.ventil2`, … | FH … (heute `QUICK_PRINCIPLE`) |
+
+Benutzt von: Klemmen-Werkzeug, Bauteile-Leiste (`parts.ts` liest die Rollen statt ETX-Listen), Schnellauswahl,
+Vorlagen (`templates.rs`), Feldabgang, Typicals, KI-Werkzeuge. Einstellungen › Firmenstandard › Symbole zeigt die
+Tabelle mit Vorschau; ein Klick auf die Zeile wählt ein anderes Symbol. Damit ist B7/B8 an einer Stelle gelöst
+(Regel «eine Logik je Funktion»).
+
+### 3.3 Symbol-Explorer
+
+- **Oben fix:** Favoriten, Zuletzt, dann die Firmenbibliotheken; «Weitere Bibliotheken» zugeklappt.
+- **Filter nach Blattart** (Elektro/Prinzip/SPS) über das Fachgebiet der Bibliothek, nicht über den Namen (B6).
+- **Kontextmenü am Symbol:** Setzen, Favorit, Bearbeiten, Kopie in Firmenbibliothek, Im Projekt suchen (zeigt die Geräte),
+  Im Projekt ersetzen, Exportieren. Am Gruppen-/Bibliotheksknoten: Neues Symbol hier, Gruppe anlegen/umbenennen,
+  Exportieren.
+- **Doppelklick** öffnet den Editor, Ziehen setzt wie heute.
+- Bleibt live: jede Änderung leert die Caches (B3).
+
+## 4. Symbol-Editor
+
+Ziel: ein neues Symbol in unter einer Minute, ohne den Umweg über das Blatt.
+
+### 4.1 Aufbau
+
+Eigener Reiter (wie ein Blatt), nicht ein Dialog: links Zeichenfläche mit Raster 20 pt und Einfügepunkt, rechts Eigenschaften.
+
+```
+┌ Werkzeuge ─ Auswahl Linie Rechteck Kreis Bogen Vieleck Text │ Anschluss Feld │ Spiegeln Drehen │ Raster 20/10/5 ┐
+│                                                                                    │ Name       Klemme Sicherung
+│              ┌───┐   Zeichenfläche                                                 │ Art        Klemme, erste
+│              │   │   Einfügepunkt ┼, Anschlüsse ●1 ●2                              │ Buchstabe  X
+│              └───┘   Felder als Kästen: -X1  Typ  Text                             │ Artikelgr. <XS>
+│                                                                                    │ Gruppe     FE/X Klemmen
+│                                                                                    │ Anschlüsse 1 (0/0) 2 (0/-40)
+│                                                                                    │ Prüfung    ✓ Raster ✓ Namen
+└ Neu  Öffnen  Speichern  Als neues Symbol  Im Projekt ersetzen ─────────────────────┴───────────────────────────┘
+```
+
+- **Neu** mit Vorlage nach Art: «Klemme», «Kontakt», «Gerät 2 Anschlüsse» … bringt Rahmen, Anschlüsse und Felder
+  an den Stellen, die Werkzeuge und Listen erwarten. Der Zeichner zeichnet nur noch die Grafik.
+- **Aus Auswahl** (heute Reiter «Auswahl speichern») wird ein Befehl im Kontextmenü des Blatts: «Als Symbol speichern …»
+  öffnet den Editor mit der Auswahl.
+- **Gerät im Blatt → Symbol bearbeiten** (Kontextmenü), danach «Im Projekt ersetzen» tauscht alle Geräte mit dieser
+  Kennung (`mod.swap`, ein Rückgängig-Schritt).
+
+### 4.2 Arten
+
+Tabelle statt `KINDS` (B9), je Art: Kennbuchstabe wählbar, Pflichtfelder, Anschlussregeln.
+
+| Art | `kind` | Pflicht |
+|---|---|---|
+| Gerät | `MGer_<Buchstabe>` | Kennzeichenfeld |
+| Spule / Hauptelement | `MGer_K` | Kennzeichen, Kontaktspiegel-Platz |
+| Kontakt (Schliesser, Öffner, Wechsler) | `mKon_NO`/`NC`/`CO` | 2 bzw. 3 Anschlüsse |
+| Klemme erste / folgende | `MKle_X` / `mKle_X` | Anschlüsse oben und unten, Klemmennummer-Feld |
+| Kabel / Ader | `MKab_W` / `mKab_W` | |
+| Verweis, Abgang, Gehäuse | `LGer`, `MAbb`, `MCom` | |
+| Grafik | leer | |
+
+### 4.3 Eigenschaften und Prüfung
+
+- Artikelgruppe (`typ <…>`) mit Auswahl aus den vorhandenen Gruppen der Artikeldaten und des Katalogs (B10).
+- Felder (`sKen`, `sTyp`, `sBez`, `sTx1…`) mit der Maus setzen und verschieben, Grösse nach Firmenstandard.
+- Prüfung beim Speichern: Anschlüsse im Raster, keine doppelten Namen, Pflichtfelder der Art, Rahmen umfasst alles,
+  Textgrössen nach Standard. Fehler verhindern nichts, stehen aber rot neben «Speichern».
+- Zeichnen: Kreis, Bogen, Vieleck, Spiegeln, Drehen, Kopieren/Einfügen, Fang auf Raster und Endpunkte (wie im Blatt,
+  ohne Gleiten).
+
+## 5. Listen
+
+### 5.1 Grundsatz
+
+Eine Liste ist eine **Sicht auf das Projekt**, kein eigener Datenbestand. Jede Änderung in der Liste ruft dieselbe
+Kernfunktion wie das Blatt (Kennzeichen, Typ, Klemmennummer, Kabeltyp). Die Listenblätter im Schema folgen von selbst
+(Nachlauf nach jedem Schritt, wie Querverweise).
+
+### 5.2 Reiter «Listen»
+
+```
+┌ Stückliste │ Geräte │ Klemmen │ Kabel │ E/A │ Bauteile │ Blätter ──────────────────── Suche ▢  CSV  Excel ┐
+│ Leiste ▾ -X1                                                                                              │
+│ Nr  Klemme  Typ        Ziel innen      Ziel aussen   Kabel   Ader  Blatt                                 │
+│ 1   -X1:1   PT 2,5     -Q1:2           -M1:U1        -W1     1     12.4   (Doppelklick = zum Gerät)        │
+│ …                                                                                                         │
+└ Listenblätter: Klemmenplan Blatt 90–91 (48/60 Zeilen)  [Blätter ergänzen]  [Blatt anlegen]  ─────────────┘
+```
+
+- Spalten sortieren und filtern, Zellen bearbeiten (Typ mit Artikelsuche, Klemmennummer, Bezeichnung), Mehrfachauswahl
+  + Wert für alle.
+- Klemmenplan nach Leiste und Nummer (B16), Leistenwahl oben; «Leiste neu nummerieren» direkt hier (`term.number`).
+- «Es fehlen 12 Zeilen» wird zu einem Knopf **Blätter ergänzen**: hängt Listenblätter derselben Art an.
+- **Blatt anlegen** aus den eigenen Listenformularen (B4); Tabellenblätter wie heute, mit Formular-Rückfall (B5).
+- Ausgabe CSV und Excel (`.xlsx` schreiben: kleiner Schreiber neben `mscatalog::xlsx`).
+
+## 6. Artikel
+
+### 6.1 Ein Artikelstamm
+
+Heute: EWF-Artikeldaten (`*.txt`, nur lesbar), Firmenliste (`schemagpt-preise.csv`), Katalog (Produkte mit ETIM,
+Anschlussbild). Ziel: **der Katalog ist der Artikelstamm der Firma.** Preis, Lieferant, Bemerkung werden Felder des
+Katalogprodukts; die Firmenliste wird beim ersten Start einmal in den Katalog übernommen (Sicherung bleibt).
+EWF-Artikeldaten bleiben eine nur lesbare Quelle, die in der Artikelsuche mit Herkunft erscheint.
+
+Ein Reiter «Artikel» mit Tabelle (Hersteller, Typ, Artikelnr., Bezeichnung, Artikelgruppe, Preis, Lieferant, ETIM,
+Status), Filter nach Herkunft, Bearbeiten in der Zelle.
+
+### 6.2 Import und Export
+
+- **Ein Leser** für alles: CSV/TSV (Trennzeichen, Anführungszeichen, Umbrüche, UTF-8/UTF-16/cp1252), Excel, BMEcat
+  (B11, B12, B13). Der heutige Assistent des Katalogs ist die Grundlage.
+- Spaltenzuordnung mit Vorschau, **gemerkt je Lieferant** (gleiche Kopfzeile → gleiche Zuordnung, ein Klick).
+- Abgleich: neu, geändert, unverändert, mit Häkchen je Zeile; Preise mit Datum der Preisliste.
+- Export: CSV, Excel, BMEcat (für den Grosshändler), Stückliste des Projekts mit Artikelnummern.
+
+### 6.3 Symbol ↔ Artikel
+
+Die Artikelgruppe des Symbols (`<XL>`) filtert die Artikelauswahl; umgekehrt kann ein Katalogprodukt ein Symbol
+nennen (Feld `symbol` gibt es schon). «Gerät setzen aus Artikel»: Artikel suchen, Symbol kommt mit Typ und Anschlussnamen.
+
+## 7. Symbol-Import und -Export
+
+- **Export** (Explorer-Kontextmenü): Symbol, Gruppe oder Bibliothek als `.kloxysym` (Zip: `.ewl`-Ordner mit `_index.txt`,
+  `ports.json`-Auszug, `_kloxy.json` mit Herkunft und Prüfsummen). Ein `.ewl`-Ordner allein geht auch (EWF-tauglich).
+- **Import:** `.kloxysym`, `.ewl`-Ordner (EWF-Bibliothek eines Kunden), einzelne `.ews`. Vorschau mit Konflikten
+  (gleiche Kennung: als neue Nummer, ersetzen, überspringen), Ziel: neue Bibliothek oder Gruppe einer Firmenbibliothek.
+- **Zeichnung einlesen:** DXF (es gibt `msformat::dxf` für die Ausgabe) und SVG als Formen in den Editor.
+- Im Projekt eingebettete Symbole (`Ext`) lassen sich **aus dem Projekt in die Bibliothek** holen: für Kundenschemata,
+  deren Bibliothek fehlt.
+
+## 8. Etappen
+
+| Etappe | Inhalt | Grösse |
+|---|---|---|
+| S1 Fehler | B1, B2, B3, B5, B6, B14, B15; Tests je Fehler (Bibliothek bleibt nach «Neustart» = neues `SymbolBook`; Firmensymbol bleibt nach erneutem `ensure_own_libraries`; fehlender Formularordner fällt zurück) | 1–2 Tage |
+| S2 Rollen | `rollen.json`, `SymbolBook::role`, Klemmen-Werkzeug, Bauteile-Leiste, Vorlagen, Feldabgang, Schnellauswahl darauf; B7, B8. Test: Einspeisung und Leistung setzen dieselbe Klemmenfamilie | 2 Tage |
+| S3 Bibliotheksaufbau | Firma Elektro ergänzen (Kontakte, Spule, Sicherungs-/Trennklemme, Melder, Netzgerät …), «Firma HLK» → «Firma Prinzip», Manifest, Explorer-Kontextmenü, Filter nach Blattart | 3 Tage |
+| S4 Symbol-Editor | Reiter, Neu nach Art, Arten-Tabelle, Felder, Artikelgruppe, Prüfung, Bogen/Kreis/Vieleck, Im Projekt ersetzen; B9, B10, B17 | 4–5 Tage |
+| S5 Listen | Reiter «Listen» mit Tabellen und Bearbeiten, Klemmenplan sortiert, eigene Listenformulare, Blätter ergänzen, Excel-Ausgabe; B4, B16, B18 | 4 Tage |
+| S6 Artikel | Katalog als Artikelstamm, Übernahme der Firmenliste, ein Leser, gemerkte Zuordnung, Export; B11–B13 | 3–4 Tage |
+| S7 Import/Export Symbole | `.kloxysym`, `.ewl`, DXF/SVG, Symbole aus Projekt holen | 2–3 Tage |
+
+Jede Etappe: `tools/check.ps1` grün, ein Commit je Schritt, KI-Werkzeuge (Klemmen setzen, Liste schreiben, Symbol
+suchen) zusätzlich am Beispielprojekt `Mehrzweckhalle_Nord.ewf` geprüft. Grössere Etappen (S3–S6) im eigenen
+Arbeitsbaum.
+
+## 9. Offene Entscheide
+
+1. **Grundsymbole (EWF) im Explorer:** zugeklappt unter «Weitere Bibliotheken» lassen, oder ganz ausblenden und nur
+   die Firmenbibliotheken zeigen (im Sinn von «eigene Symbole»)?
+2. **Bestehende Projekte mit ETX-Klemmen:** so lassen, oder einen Befehl «Klemmen auf Firmenstandard umstellen»
+   (Grafik an Ort und Stelle tauschen, siehe Grenze in `firmenstandard-builder-plan.md`)?
+3. **Artikelstamm:** Katalog als einzige Firmenquelle (Vorschlag) oder Firmenliste CSV als eigene Datei behalten?
+4. **Listen im Programm bearbeiten:** auch Werte, die im Blatt stehen (Kennzeichen, Klemmennummer), oder nur
+   Artikeldaten (Typ, Preis), damit das Blatt die einzige Quelle für Kennzeichen bleibt?
+5. **Reihenfolge:** S1 zuerst ist klar; danach S2+S4 (Klemmen und Editor) oder S5 (Listen)?
