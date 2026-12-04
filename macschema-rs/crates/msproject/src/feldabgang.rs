@@ -14,6 +14,7 @@
 //! ([`Bands`], im Firmenstandard einstellbar).
 
 use crate::geom::P;
+use kxmodel::Role;
 use msformat::doc::Doc;
 use msformat::library::SymbolFile;
 use msformat::session::Session;
@@ -185,12 +186,17 @@ pub struct Placed {
     pub terminals: Vec<String>,
 }
 
+/// Das Gerät, das an Objekt `start` beginnt (eben gesetzt), aus dem Modell des Blatts.
+fn placed(doc: &Doc, r: &std::ops::Range<usize>) -> Option<kxmodel::Device> {
+    msformat::model::sheet(doc).devices.into_iter().find(|d| d.first == r.start)
+}
+
 fn tag_in(doc: &Doc, r: &std::ops::Range<usize>) -> String {
-    r.clone().find_map(|i| (doc.objects[i].raw_kind() == "sKen").then(|| doc.objects[i].text()).flatten()).map(|t| t.replace('\n', " ").trim().to_string()).unwrap_or_default()
+    placed(doc, r).map(|d| d.tag()).unwrap_or_default()
 }
 
 fn pin_in(doc: &Doc, r: &std::ops::Range<usize>) -> String {
-    r.clone().find_map(|i| (doc.objects[i].raw_kind() == "sAns").then(|| doc.objects[i].text()).flatten()).map(|t| t.trim().to_string()).unwrap_or_default()
+    placed(doc, r).and_then(|d| d.pins.first().map(|p| p.name.clone())).unwrap_or_default()
 }
 
 /// Zeichnet den Abgang nach `pl`: Leitungen, Gerät, Kabel (Adern 1…n nummeriert), zuletzt die Klemmen auf
@@ -216,7 +222,7 @@ pub fn place(s: &mut Session, page: i64, pl: &Plan, names: &[String], y: &FieldS
     }
     let ken = master.clone().and_then(|r| {
         let d = s.doc(page)?;
-        let sym_id = r.clone().find_map(|i| (d.objects[i].raw_kind() == "Symb").then(|| d.objects[i].raw_int("sym")).flatten())?;
+        let sym_id = placed(d, &r)?.sym?;
         s.project()?.sym(sym_id)?.get_str("ken")?.trim().parse::<i64>().ok()
     });
     if let Some(k) = ken {
@@ -261,23 +267,7 @@ pub fn place(s: &mut Session, page: i64, pl: &Plan, names: &[String], y: &FieldS
 
 /// Klemmenreihen eines Blatts: Höhe und x-Lagen der Klemmen (Symbolart `…Kle_X`), von oben nach unten.
 pub fn terminal_rows(doc: &Doc) -> Vec<(f64, Vec<f64>)> {
-    let mut rows: Vec<(f64, Vec<f64>)> = Vec::new();
-    for (a, b) in doc.groups() {
-        let Some(sy) = (a..=b).map(|i| &doc.objects[i]).find(|o| o.raw_kind() == "Symb") else { continue };
-        if !sy.raw_get("kind").unwrap_or_default().trim().ends_with("Kle_X") {
-            continue;
-        }
-        let Some(p) = sy.raw_nums("pt").filter(|v| v.len() >= 2) else { continue };
-        match rows.iter_mut().find(|r| (r.0 - p[1]).abs() < 0.5) {
-            Some(r) => r.1.push(p[0]),
-            None => rows.push((p[1], vec![p[0]])),
-        }
-    }
-    rows.sort_by(|a, b| b.0.total_cmp(&a.0));
-    for r in rows.iter_mut() {
-        r.1.sort_by(f64::total_cmp);
-    }
-    rows
+    msformat::model::sheet(doc).terminal_rows()
 }
 
 /// Klemmenlinie und Bänder eines Blatts, wie sie gezeichnet sind: die Klemmenreihe mit den meisten Klemmen; darunter je
@@ -285,21 +275,17 @@ pub fn terminal_rows(doc: &Doc) -> Vec<(f64, Vec<f64>)> {
 pub fn layout_of(doc: &Doc) -> Option<(f64, Option<Bands>)> {
     let rows = terminal_rows(doc);
     let (k, xs) = rows.iter().max_by(|a, b| a.1.len().cmp(&b.1.len()).then(b.0.total_cmp(&a.0)))?.clone();
-    // Einfügepunkte der Symbole: (Art, x, y)
-    let mut pts: Vec<(String, f64, f64)> = Vec::new();
-    for (a, b) in doc.groups() {
-        let Some(sy) = (a..=b).map(|i| &doc.objects[i]).find(|o| o.raw_kind() == "Symb") else { continue };
-        let kind = sy.raw_get("kind").unwrap_or_default().trim().to_string();
-        if let Some(p) = sy.raw_nums("pt").filter(|v| v.len() >= 2) {
-            pts.push((kind, p[0], p[1]));
-        }
-    }
+    // Einfügepunkte der Geräte
+    let m = msformat::model::sheet(doc);
     let mut cab: Vec<f64> = Vec::new();
     let mut dev: Vec<f64> = Vec::new();
     for x in &xs {
-        let below = |want: &dyn Fn(&str) -> bool| pts.iter().filter(|(kd, px, py)| want(kd) && (px - x).abs() < 0.5 && *py < k - 0.5 && *py > k - 400.0).map(|p| k - p.2).fold(f64::MAX, f64::min);
-        let c = below(&|kd| kd.contains("Kab_W"));
-        let d = below(&|kd| kd.starts_with("MGer") && !kd.ends_with("_F") || kd.starts_with("MKon") || kd.starts_with("LGer"));
+        let below = |want: &dyn Fn(&kxmodel::KindCode) -> bool| {
+            m.devices.iter().filter(|d| want(&d.code) && (d.at[0] - x).abs() < 0.5 && d.at[1] < k - 0.5 && d.at[1] > k - 400.0).map(|d| k - d.at[1]).fold(f64::MAX, f64::min)
+        };
+        let c = below(&|c| c.family == "Kab" && c.letter == "W");
+        // Feldgerät: Gerät (ausser Schutz) oder Schaltgerät als Hauptsymbol, oder ein Kasten als Darstellung
+        let d = below(&|c| (c.role == Role::Main && ((c.family == "Ger" && c.letter != "F") || c.family == "Kon")) || (c.role == Role::Linked && c.family == "Ger"));
         if c < f64::MAX {
             cab.push(c);
         }
@@ -380,17 +366,8 @@ pub struct BandFinding {
 pub fn check_bands(doc: &Doc, b: &Bands) -> Vec<BandFinding> {
     let rows = terminal_rows(doc);
     // Kabelteile nach Höhe, dann nach x zu Gruppen zusammenhängender Teile
-    let mut parts: Vec<(f64, f64, usize, usize)> = Vec::new();
-    for (a, z) in doc.groups() {
-        let Some(si) = (a..=z).find(|i| doc.objects[*i].raw_kind() == "Symb") else { continue };
-        let o = &doc.objects[si];
-        if !o.raw_get("kind").unwrap_or_default().trim().ends_with("Kab_W") || o.is_locked() {
-            continue;
-        }
-        if let Some(p) = o.raw_nums("pt").filter(|v| v.len() >= 2) {
-            parts.push((p[1], p[0], a, si));
-        }
-    }
+    let m = msformat::model::sheet(doc);
+    let mut parts: Vec<(f64, f64, usize, usize)> = m.devices.iter().filter(|d| d.code.family == "Kab" && d.code.letter == "W").map(|d| (d.at[1], d.at[0], d.first, d.symbol)).collect();
     parts.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.total_cmp(&b.1)));
     let mut clusters: Vec<Vec<(f64, f64, usize, usize)>> = Vec::new();
     for p in parts {
@@ -425,7 +402,7 @@ pub fn check_bands(doc: &Doc, b: &Bands) -> Vec<BandFinding> {
                 v
             };
             let first = parts[0].1;
-            let at = doc.objects[first].raw_nums("pt").map(|v| [v[0], v[1]]).unwrap_or([0.0, want]);
+            let at = m.devices.iter().find(|d| d.symbol == first).map(|d| d.at).unwrap_or([0.0, want]);
             BandFinding {
                 objs: parts.iter().map(|p| p.1).collect(),
                 at,
@@ -486,20 +463,7 @@ mod tests {
         let mut s = Session::open(&dir).unwrap();
         s.ensure_loaded(11).unwrap();
         // das Kabel -W2 (Teile bei x 320 … 380, y 414) um 10 pt nach unten schieben
-        let ids: Vec<usize> = {
-            let d = s.doc(11).unwrap();
-            d.groups()
-                .into_iter()
-                .filter(|(a, z)| {
-                    (*a..=*z).any(|i| {
-                        d.objects[i].raw_kind() == "Symb"
-                            && d.objects[i].raw_get("kind").unwrap_or_default().trim().ends_with("Kab_W")
-                            && d.objects[i].raw_nums("pt").map(|p| p[0] < 400.0).unwrap_or(false)
-                    })
-                })
-                .map(|g| g.0)
-                .collect()
-        };
+        let ids: Vec<usize> = msformat::model::sheet(s.doc(11).unwrap()).of_class(kxmodel::Class::Cable).filter(|d| d.at[0] < 400.0).map(|d| d.first).collect();
         assert_eq!(ids.len(), 4, "Kabel und drei Adern");
         for a in ids {
             let (a, z) = s.doc(11).unwrap().group_of(a).unwrap();

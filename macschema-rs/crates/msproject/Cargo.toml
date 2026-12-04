@@ -9,6 +9,7 @@ publish.workspace = true
 # The editor (msedit) turns the plans computed here into clicks, status texts and undo steps.
 
 [dependencies]
+kxmodel = { path = "../kxmodel" }
 msformat = { path = "../msformat" }
 mscatalog = { path = "../mscatalog" }
 msplc = { path = "../msplc" }

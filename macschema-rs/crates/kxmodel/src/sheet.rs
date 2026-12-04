@@ -37,8 +37,10 @@ pub struct Device {
     pub class: Class,
     /// Einfügepunkt
     pub at: P,
-    /// Rahmen der Gruppe (x0, y0, x1, y1)
+    /// Rahmen der Gruppe, wie er in der Datei steht (x0, y0, x1, y1)
     pub bound: Option<Rect>,
+    /// Umriss aus allen Teilen des Geräts (Symbol, Texte, Anschlüsse), x0, y0, x1, y1
+    pub bbox: Option<Rect>,
     /// Verweis in die Projektdatenbank (Symboldatensatz)
     pub sym: Option<i64>,
     /// Verweis auf die Zeichnung im Blatt (`Ext n`)
@@ -130,6 +132,8 @@ pub struct Shape {
     pub obj: usize,
     pub kind: ShapeKind,
     pub bbox: Option<Rect>,
+    /// Anfang und Ende, bei einer Linie
+    pub ends: Option<(P, P)>,
 }
 
 /// Ein Blatt.
@@ -143,6 +147,8 @@ pub struct Sheet {
     pub shapes: Vec<Shape>,
     /// Objekte des Formulars (Rahmen, Schriftfeld): gesperrt, nie Teil eines Vorschlags
     pub form: Vec<usize>,
+    /// Umrisse der Formularteile (je Objekt mit Umriss, in derselben Reihenfolge wie die Objekte)
+    pub form_boxes: Vec<Rect>,
     /// Zahl der Objekte in der Datei (für „neu seit Objekt n“)
     pub objects: usize,
 }
@@ -197,7 +203,7 @@ mod tests {
 
     fn dev(first: usize, kind: &str, at: P) -> Device {
         let code = KindCode::parse(kind);
-        Device { first, last: first + 2, symbol: first + 1, class: Class::of(&code), code, at, bound: None, sym: None, ext: None, pins: vec![], texts: vec![] }
+        Device { first, last: first + 2, symbol: first + 1, class: Class::of(&code), code, at, bound: None, bbox: None, sym: None, ext: None, pins: vec![], texts: vec![] }
     }
 
     #[test]

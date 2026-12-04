@@ -23,9 +23,18 @@ fn device(doc: &Doc, first: usize, last: usize) -> Option<Device> {
     let bound = objs[0].raw_nums("bound").filter(|v| v.len() >= 4).map(|v| [v[0], v[1], v[0] + v[2], v[1] + v[3]]);
     let mut pins = Vec::new();
     let mut texts = Vec::new();
+    let mut bbox: Option<kxmodel::Rect> = None;
     for (k, o) in objs.iter().enumerate() {
         let obj = first + k;
         let kind = o.raw_kind();
+        if !matches!(style::base_kind(&kind), "SBeg" | "SEnd") {
+            if let Some(b) = o.bbox() {
+                bbox = Some(match bbox {
+                    None => b,
+                    Some(a) => [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])],
+                });
+            }
+        }
         let Some(field) = Field::of(&kind) else { continue };
         let text = o.text().unwrap_or_default();
         if field == Field::Pin {
@@ -35,7 +44,7 @@ fn device(doc: &Doc, first: usize, last: usize) -> Option<Device> {
         }
         texts.push(DevText { obj, field, text, size: o.style.tsize(), bold: o.style.tface() & 1 == 1, font: font(o) });
     }
-    Some(Device { first, last, symbol, class: Class::of(&code), code, at, bound, sym: sy.raw_int("sym"), ext: sy.raw_int("ext"), pins, texts })
+    Some(Device { first, last, symbol, class: Class::of(&code), code, at, bound, bbox, sym: sy.raw_int("sym"), ext: sy.raw_int("ext"), pins, texts })
 }
 
 /// Das Modell eines Blatts. Geräte sind die offenen Symbolgruppen; gesperrte Gruppen und Objekte gehören zum Formular.
@@ -56,6 +65,9 @@ pub fn sheet(doc: &Doc) -> Sheet {
     for (i, o) in doc.objects.iter().enumerate() {
         if o.is_locked() {
             s.form.push(i);
+            if let Some(b) = o.bbox() {
+                s.form_boxes.push(b);
+            }
             continue;
         }
         if in_group[i] {
@@ -68,7 +80,7 @@ pub fn sheet(doc: &Doc) -> Sheet {
                 if crate::session::nets::is_wire(o) {
                     s.wires.push(Wire { obj: i, a: [v[0], v[1]], b: [v[2], v[3]] });
                 } else {
-                    s.shapes.push(Shape { obj: i, kind: ShapeKind::Line, bbox: o.bbox() });
+                    s.shapes.push(Shape { obj: i, kind: ShapeKind::Line, bbox: o.bbox(), ends: Some(([v[0], v[1]], [v[2], v[3]])) });
                 }
             }
             "Point" => {
@@ -87,7 +99,7 @@ pub fn sheet(doc: &Doc) -> Sheet {
                     "Poly" => ShapeKind::Poly,
                     _ => ShapeKind::Arc,
                 };
-                s.shapes.push(Shape { obj: i, kind, bbox: o.bbox() });
+                s.shapes.push(Shape { obj: i, kind, bbox: o.bbox(), ends: None });
             }
             _ => {}
         }

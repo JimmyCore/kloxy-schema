@@ -80,21 +80,21 @@ pub struct Rail {
 
 /// Rails of a page: interruption points with a named connection and the
 /// horizontal wire that ends there.
+/// Waagrechte Linien eines Blatts (Leitungen und dünne Linien) als x0, y0, x1, y1.
+fn horizontal_lines(m: &kxmodel::Sheet) -> Vec<[f64; 4]> {
+    let wires = m.wires.iter().map(|w| (w.a, w.b));
+    let thin = m.shapes.iter().filter(|s| s.kind == kxmodel::ShapeKind::Line).filter_map(|s| s.ends);
+    wires.chain(thin).filter(|(a, b)| (a[1] - b[1]).abs() < 0.01).map(|(a, b)| [a[0], a[1], b[0], b[1]]).collect()
+}
+
 pub fn rails_of(doc: &msformat::doc::Doc) -> Vec<Rail> {
     let mut out: Vec<Rail> = Vec::new();
-    let lines: Vec<[f64; 4]> =
-        doc.objects.iter().filter(|o| o.raw_kind() == "Line").filter_map(|o| o.raw_nums("line")).filter(|v| v.len() >= 4 && (v[1] - v[3]).abs() < 0.01).map(|v| [v[0], v[1], v[2], v[3]]).collect();
-    for (a, b) in doc.groups() {
-        let is_break = doc.objects[a..=b].iter().any(|o| o.raw_kind() == "Symb" && o.raw_get("kind").map(|k| k.contains("Abb")).unwrap_or(false));
-        if !is_break {
-            continue;
-        }
-        for o in &doc.objects[a..=b] {
-            if o.raw_kind() != "sAns" {
-                continue;
-            }
-            let name = o.text().unwrap_or_default().trim().to_string();
-            let Some(pt) = o.raw_nums("pt").filter(|v| v.len() >= 2).map(|v| [v[0], v[1]]) else { continue };
+    let m = msformat::model::sheet(doc);
+    let lines = horizontal_lines(&m);
+    // Unterbrechungsstellen (und SPS-Kanäle, die ebenso Verweise sind) mit benanntem Anschluss
+    for d in m.devices.iter().filter(|d| d.code.family == "Abb") {
+        for p in &d.pins {
+            let (name, pt) = (p.name.clone(), p.at);
             if name.is_empty() {
                 continue;
             }
@@ -226,14 +226,7 @@ pub fn plan_missing(set: usize, have: &[Rail], geometry: (f64, f64, f64), busy: 
 /// Heights of horizontal wires that run along a stretch of `[x0, x1]` (more than a quarter of it).
 pub fn busy_heights(doc: &Doc, x0: f64, x1: f64) -> Vec<f64> {
     let need = (x1 - x0).abs() * 0.25;
-    doc.objects
-        .iter()
-        .filter(|o| o.raw_kind() == "Line")
-        .filter_map(|o| o.raw_nums("line"))
-        .filter(|v| v.len() >= 4 && (v[1] - v[3]).abs() < 0.01)
-        .filter(|v| v[0].max(v[2]).min(x1) - v[0].min(v[2]).max(x0) > need)
-        .map(|v| v[1])
-        .collect()
+    horizontal_lines(&msformat::model::sheet(doc)).into_iter().filter(|v| v[0].max(v[2]).min(x1) - v[0].min(v[2]).max(x0) > need).map(|v| v[1]).collect()
 }
 
 /// Devices, texts and shapes that the rails run through (wires and the
@@ -246,31 +239,19 @@ pub fn crossed_by(doc: &Doc, rails: &[Rail]) -> usize {
             Some(a) => [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])],
         })
     };
+    let m = msformat::model::sheet(doc);
     let mut n = 0;
-    let mut grouped = vec![false; doc.objects.len()];
-    for (a, b) in doc.groups() {
-        for g in grouped.iter_mut().take(b + 1).skip(a) {
-            *g = true;
-        }
-        let objs = &doc.objects[a..=b];
-        if objs.iter().any(|o| o.raw_kind() == "Symb" && o.raw_get("kind").map(|k| k.contains("Abb")).unwrap_or(false)) {
-            continue;
-        }
-        let bb = objs.iter().filter(|o| o.raw_kind() != "Line").filter_map(|o| o.bbox()).fold(None, union);
+    // Geräte (ohne die Verweise der Schienen selbst): ihr Umriss samt Gruppenrahmen
+    for d in m.devices.iter().filter(|d| d.code.family != "Abb") {
+        let bb = [d.bbox, d.bound].into_iter().flatten().fold(None, union);
         if bb.map(hits).unwrap_or(false) {
             n += 1;
         }
     }
-    for (i, o) in doc.objects.iter().enumerate() {
-        // wires, dots and the locked objects of the form (frame, title block) do not count
-        let k = o.raw_kind();
-        if grouped[i] || matches!(k.as_str(), "Line" | "Dot") || k.starts_with("Feld") || k.ends_with("_lck") {
-            continue;
-        }
-        if o.bbox().map(hits).unwrap_or(false) {
-            n += 1;
-        }
-    }
+    // freie Texte und Grafik; Leitungen, Linien, Verbindungspunkte und das Formular zählen nicht
+    let texts = m.texts.iter().map(|t| [t.at[0], t.at[1], t.at[0], t.at[1]]);
+    let shapes = m.shapes.iter().filter(|s| s.kind != kxmodel::ShapeKind::Line).filter_map(|s| s.bbox);
+    n += texts.chain(shapes).filter(|b| hits(*b)).count();
     n
 }
 
@@ -355,19 +336,12 @@ pub fn kit_geometry_at(k: usize, rails: &[Rail], x0: f64, line: Option<(f64, f64
 pub fn strip_context(d: &Doc, at: P) -> (bool, Option<String>) {
     let mut left = false;
     let mut tag = None;
-    for (a, b) in d.groups() {
-        let Some(sy) = d.objects[a..=b].iter().find(|o| o.raw_kind() == "Symb") else { continue };
-        let kind = sy.raw_get("kind").unwrap_or_default();
-        if !kind.trim().ends_with("Kle_X") {
-            continue;
+    for t in msformat::model::sheet(d).of_class(kxmodel::Class::Terminal) {
+        if (t.at[1] - at[1]).abs() < 0.5 && t.at[0] < at[0] {
+            left = true;
         }
-        if let Some(pt) = sy.raw_nums("pt").filter(|v| v.len() >= 2) {
-            if (pt[1] - at[1]).abs() < 0.5 && pt[0] < at[0] {
-                left = true;
-            }
-        }
-        if tag.is_none() && kind.trim().starts_with('M') {
-            tag = d.objects[a..=b].iter().find(|o| o.raw_kind() == "sKen").and_then(|o| o.text()).map(|t| t.trim().to_string()).filter(|t| !t.is_empty());
+        if tag.is_none() && t.code.role == kxmodel::Role::Main {
+            tag = Some(t.tag()).filter(|x| !x.is_empty());
         }
     }
     (left, tag)
@@ -461,17 +435,12 @@ mod tests {
         assert!(rails.windows(2).all(|w| w[0].y >= w[1].y));
         assert!(rails.iter().all(|r| r.x0 <= r.x1 && !r.name.is_empty()));
         // a terminal to the left on the same height continues its strip
-        for (a, b) in doc.groups() {
-            let Some(sy) = doc.objects[a..=b].iter().find(|o| o.raw_kind() == "Symb") else { continue };
-            if !sy.raw_get("kind").unwrap_or_default().trim().ends_with("Kle_X") {
-                continue;
-            }
-            let Some(pt) = sy.raw_nums("pt").filter(|v| v.len() >= 2) else { continue };
+        if let Some(t) = msformat::model::sheet(doc).of_class(kxmodel::Class::Terminal).next() {
+            let pt = t.at;
             let (left, _) = strip_context(doc, [pt[0] + 100.0, pt[1]]);
             assert!(left, "terminal at {pt:?} is left of a point 100 pt to its right");
             let (left, _) = strip_context(doc, [pt[0] + 100.0, pt[1] + 200.0]);
             let _ = left; // other heights depend on the sheet
-            return;
         }
     }
 

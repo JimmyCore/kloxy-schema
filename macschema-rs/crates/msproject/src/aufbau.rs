@@ -12,7 +12,9 @@
 //! Höhen sind Abstände vom unteren Rand des Zeichenrahmens (Einfügepunkt der Symbole), damit sie für jedes Blatt mit
 //! demselben Formular gelten.
 
+use kxmodel::{Class, KindCode, Role};
 use msformat::doc::{Doc, PageHeader};
+use msformat::model;
 use msformat::session::Session;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -61,22 +63,26 @@ impl Band {
     /// Band einer Symbolart (`kind` des Symbols, z. B. `MGer_M`); `None`: die Art hat keine feste Höhe (Kontakte,
     /// Kästen, Verweise).
     pub fn of_kind(kind: &str) -> Option<Band> {
-        let k = kind.trim();
-        if k.ends_with("Kle_X") {
-            return Some(Band::Terminals);
+        Band::of_code(&KindCode::parse(kind))
+    }
+
+    /// Band eines Geräts nach seiner Symbolart: Klemmen und Kabel in jeder Rolle, SPS-Kanäle als Darstellung (`LAbb_inp`,
+    /// `LAbb_out`), Schutz, Schütze und Feldgeräte nur als Haupt- oder Teilsymbol (nicht ihre Darstellungen anderswo).
+    pub fn of_code(c: &KindCode) -> Option<Band> {
+        let (f, l) = (c.family.as_str(), c.letter.as_str());
+        match (f, l) {
+            ("Kle", "X") => return Some(Band::Terminals),
+            ("Kab", "W") => return Some(Band::Cable),
+            ("Abb", "inp") | ("Abb", "out") if c.role == Role::Linked => return Some(Band::Plc),
+            _ => {}
         }
-        if k.contains("Kab_W") {
-            return Some(Band::Cable);
+        if !matches!(c.role, Role::Main | Role::Part) {
+            return None;
         }
-        if k.starts_with("LAbb_inp") || k.starts_with("LAbb_out") {
-            return Some(Band::Plc);
-        }
-        // Hauptsymbol `M…`, Teilsymbol `m…`
-        let rest = k.strip_prefix('M').or_else(|| k.strip_prefix('m'))?;
-        match rest {
-            "Ger_F" | "Kon_Q" | "Kon_F" => Some(Band::Protect),
-            "Kon_K" => Some(Band::Switch),
-            "Ger_M" | "Ger_B" | "Ger_Y" | "Ger_E" | "Ger_R" => Some(Band::Field),
+        match (f, l) {
+            ("Ger", "F") | ("Kon", "Q") | ("Kon", "F") => Some(Band::Protect),
+            ("Kon", "K") => Some(Band::Switch),
+            ("Ger", "M" | "B" | "Y" | "E" | "R") => Some(Band::Field),
             _ => None,
         }
     }
@@ -321,10 +327,9 @@ fn mode(vals: impl Iterator<Item = f64>) -> Option<(f64, usize)> {
 fn sample(doc: &Doc, h: &PageHeader) -> Vec<(Band, f64)> {
     let mut out = Vec::new();
     let base = h.frame[1];
-    for (a, b) in doc.groups() {
-        let Some(sy) = (a..=b).map(|i| &doc.objects[i]).find(|o| o.raw_kind() == "Symb") else { continue };
-        let Some(band) = Band::of_kind(&sy.raw_get("kind").unwrap_or_default()) else { continue };
-        let Some(p) = sy.raw_nums("pt").filter(|v| v.len() >= 2) else { continue };
+    for d in &model::sheet(doc).devices {
+        let Some(band) = Band::of_code(&d.code) else { continue };
+        let p = d.at;
         // nur was im Zeichenrahmen liegt (Legenden und Abgelegtes daneben zählen nicht)
         if p[1] < base - 0.5 || p[1] > base + h.frame[3] + 0.5 {
             continue;
@@ -480,28 +485,20 @@ pub fn page_state(doc: &Doc) -> String {
     let mut used = vec![false; count as usize];
     let mut devices = 0;
     let mut strips: Vec<String> = Vec::new();
-    for (a, b) in doc.groups() {
-        let Some(sy) = (a..=b).map(|i| &doc.objects[i]).find(|o| o.raw_kind() == "Symb") else { continue };
-        if sy.is_locked() {
-            continue;
-        }
-        let kind = sy.raw_get("kind").unwrap_or_default();
+    for d in &model::sheet(doc).devices {
         // Verweise der Schienen am Rand belegen keinen Pfad
-        if kind.contains("Abb_prv") || kind.contains("Abb_nxt") {
+        if d.code.family == "Abb" && matches!(d.code.letter.as_str(), "prv" | "nxt") {
             continue;
         }
-        let Some(p) = sy.raw_nums("pt").filter(|v| v.len() >= 2) else { continue };
-        let i = ((p[0] - h.zero[0]) / pw).floor() as i64;
+        let i = ((d.at[0] - h.zero[0]) / pw).floor() as i64;
         if i >= 0 && i < count {
             used[i as usize] = true;
         }
         devices += 1;
-        if kind.trim() == "MKle_X" {
-            if let Some(t) = (a..=b).map(|i| &doc.objects[i]).find(|o| o.raw_kind() == "sKen").and_then(|o| o.text()) {
-                let t = t.trim().replace('\n', " ");
-                if !t.is_empty() && !strips.contains(&t) {
-                    strips.push(t);
-                }
+        if d.class == Class::Terminal && d.code.role == Role::Main {
+            let t = d.tag();
+            if !t.is_empty() && !strips.contains(&t) {
+                strips.push(t);
             }
         }
     }
@@ -547,27 +544,17 @@ pub fn check(aufbau: &Aufbau, doc: &Doc, from: usize) -> Vec<(usize, String)> {
     let rows: Vec<f64> = crate::feldabgang::terminal_rows(doc).into_iter().filter(|r| r.1.len() >= 2).map(|r| r.0).collect();
     let page = aufbau.for_page(doc);
     let mut out = Vec::new();
-    for (a, b) in doc.groups() {
-        if a < from {
-            continue;
-        }
-        let Some(sy) = (a..=b).map(|i| &doc.objects[i]).find(|o| o.raw_kind() == "Symb") else { continue };
-        let Some(band) = Band::of_kind(&sy.raw_get("kind").unwrap_or_default()) else { continue };
+    for d in model::sheet(doc).devices.iter().filter(|d| d.first >= from) {
+        let Some(band) = Band::of_code(&d.code) else { continue };
         if band == Band::Rails {
             continue;
         }
-        let Some(p) = sy.raw_nums("pt").filter(|v| v.len() >= 2) else { continue };
+        let p = d.at;
         let want = page.y(&h, band);
         let ok = (p[1] - want).abs() < 0.5 || (band == Band::Terminals && rows.iter().any(|r| (r - p[1]).abs() < 0.5));
         if !ok {
-            let tag = (a..=b)
-                .map(|i| &doc.objects[i])
-                .find(|o| o.raw_kind() == "sKen")
-                .and_then(|o| o.text())
-                .map(|t| t.trim().replace('\n', " "))
-                .filter(|t| !t.is_empty())
-                .unwrap_or_else(|| "ohne Kennzeichen".into());
-            out.push((a, format!("Blattaufbau, {}: {tag} liegt auf y {:.0}, richtig ist y {:.0}", band.name(), p[1], want)));
+            let tag = Some(d.tag()).filter(|t| !t.is_empty()).unwrap_or_else(|| "ohne Kennzeichen".into());
+            out.push((d.first, format!("Blattaufbau, {}: {tag} liegt auf y {:.0}, richtig ist y {:.0}", band.name(), p[1], want)));
         }
     }
     out
@@ -583,10 +570,9 @@ pub fn deviations(aufbau: &Aufbau, doc: &Doc) -> Option<String> {
     }
     let page = aufbau.for_page(doc);
     let mut by: BTreeMap<Band, Vec<f64>> = BTreeMap::new();
-    for (a, b) in doc.groups() {
-        let Some(sy) = (a..=b).map(|i| &doc.objects[i]).find(|o| o.raw_kind() == "Symb") else { continue };
-        let Some(band) = Band::of_kind(&sy.raw_get("kind").unwrap_or_default()) else { continue };
-        let Some(p) = sy.raw_nums("pt").filter(|v| v.len() >= 2) else { continue };
+    for d in &model::sheet(doc).devices {
+        let Some(band) = Band::of_code(&d.code) else { continue };
+        let p = d.at;
         if p[1] < h.frame[1] || p[1] > h.frame[1] + h.frame[3] {
             continue;
         }
