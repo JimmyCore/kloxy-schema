@@ -4,7 +4,7 @@
 
 import { Database, PencilRuler } from "@phosphor-icons/react";
 import { open, save } from "@tauri-apps/plugin-dialog";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   cat, emptyImport, emptyProduct, productInput, STATUS_LABEL, sym,
   type CatList, type CatType, type ImportPreview, type ImportRequest, type Pin, type ProductInput, type Status,
@@ -12,7 +12,7 @@ import {
 } from "../../ipc_catalog";
 import { Row } from "../PageDialogs";
 import { ICONS } from "../icons";
-import { closePanel } from "./index";
+import { closePanel, openPanel } from "./index";
 import { SymbolCanvas, useSymbolDoc } from "./SymbolCanvas";
 import { Btn, Note, Section, useAction, Win } from "./projectUi";
 
@@ -526,6 +526,16 @@ interface SaveState {
   fields: boolean;
 }
 
+/** Symbol, das der Symbol-Editor beim Öffnen wählen soll (Explorer › Bearbeiten). */
+let editWanted: { id: string; library: string } | null = null;
+
+/** Den Symbol-Editor mit diesem Symbol öffnen (Bibliothek gewählt, Symbol in der Liste gewählt). */
+export function editSymbolInEditor(id: string, library: string) {
+  editWanted = { id, library };
+  window.dispatchEvent(new Event("kloxy:symedit"));
+  openPanel("sym.edit");
+}
+
 export function SymbolEditPanel() {
   const [ov, setOv] = useState<SymOverview | null>(null);
   const [lib, setLib] = useState("");
@@ -543,6 +553,9 @@ export function SymbolEditPanel() {
   const [copyName, setCopyName] = useState("");
   const [discard, setDiscard] = useState(false);
   const drawDirty = model.shapesDirty || model.pinsDirty;
+  // Wunsch aus dem Explorer: dieses Symbol wählen, sobald die Liste da ist
+  const want = useRef("");
+  const [ask, setAsk] = useState(0);
 
   const load = (keepTab = true) =>
     sym
@@ -550,12 +563,32 @@ export function SymbolEditPanel() {
       .then((o) => {
         setOv(o);
         if (!keepTab && o.selection.kind !== "nichts") setTab("auswahl");
+        const w = want.current && o.symbols.find((s) => s.id.toUpperCase() === want.current);
+        if (w) {
+          want.current = "";
+          choose(w);
+        }
       })
       .catch((e) => setErr(String(e)));
   useEffect(() => {
     const t = setTimeout(() => void load(ov !== null), 120);
     return () => clearTimeout(t);
-  }, [lib, q]);
+  }, [lib, q, ask]);
+  useEffect(() => {
+    const take = () => {
+      if (!editWanted) return;
+      const w = editWanted;
+      editWanted = null;
+      want.current = w.id.toUpperCase();
+      setTab("bibliothek");
+      setLib(w.library);
+      setQ(w.id);
+      setAsk((n) => n + 1);
+    };
+    take();
+    window.addEventListener("kloxy:symedit", take);
+    return () => window.removeEventListener("kloxy:symedit", take);
+  }, []);
 
   const choose = (s: SymRow) => {
     setSel(s);

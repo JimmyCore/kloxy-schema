@@ -441,3 +441,36 @@ fn the_ai_may_not_use_libraries_outside_the_allowed_folders() {
     let r = exec_arg(&mut w, "sym.edit", Some(&format!("aktion=liste;bibliothek={lib_s}")));
     assert!(r.ok, "{}", r.message);
 }
+
+#[test]
+fn a_symbol_is_copied_into_its_group_and_survives_the_refresh() {
+    let company = std::env::temp_dir().join(format!("mscore-se-firma-kopie-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&company);
+    let elektro = msproject::elektrosymbols::create_electro_library(&company).unwrap();
+    let hlk = msproject::fieldsymbols::create_company_library(&company).unwrap();
+    let mut w = open("kopie", &hlk);
+    let mut paths = library_paths();
+    paths.extend([elektro.clone(), hlk.clone()]);
+    w.book = SymbolBook::load(&paths);
+
+    // Schütz der Firma Elektro: Kopie in derselben Gruppe, Nummer ab 101, Name mit „(Kopie)“
+    let s = se::copy_symbol(&mut w, "FEK001", Some(elektro.to_str().unwrap())).unwrap();
+    assert_eq!(s.id, "FEK101");
+    let (orig, copy) = (spec_from_file(&load(&elektro, "FEK001")), spec_from_file(&load(&elektro, "FEK101")));
+    assert!(copy.name.ends_with("(Kopie)"), "{}", copy.name);
+    assert_eq!((copy.kind.as_str(), copy.pins.len()), (orig.kind.as_str(), orig.pins.len()));
+    let groups = read_groups(&elektro, "FE");
+    assert_eq!(groups.iter().filter(|g| g.0 == "K").count(), 1, "{groups:?}");
+    // das Symbolbuch kennt die Kopie sofort
+    assert!(w.book.find("FEK101").is_some());
+
+    // der Programmstart erneuert die mitgelieferten Symbole, die Kopie bleibt
+    msproject::elektrosymbols::create_electro_library(&company).unwrap();
+    assert!(Library::open(&elektro).find("FEK101").is_some(), "Kopie überlebt das Erneuern");
+
+    // über den Befehl, in die HLK-Bibliothek
+    let r = exec_arg(&mut w, "sym.edit", Some(&format!("aktion=kopieren;id=FHB002;bibliothek={}", hlk.display())));
+    assert!(r.ok, "{}", r.message);
+    assert!(Library::open(&hlk).find("FHB101").is_some(), "{}", r.message);
+    assert!(se::copy_symbol(&mut w, "ZZZ999", Some(elektro.to_str().unwrap())).unwrap_err().contains("in keiner Bibliothek"));
+}

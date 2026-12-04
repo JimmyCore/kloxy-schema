@@ -314,16 +314,22 @@ fn selection_info(w: &Workspace) -> SelectionInfo {
 /// Daten des Fensters: Bibliotheken, die Symbole der gewählten (`library` leer = Firmenbibliothek), die Gruppen der
 /// Firmenbibliothek und was im Blatt gewählt ist. `query`: Wörter in Kennung, Name und Gruppe. `named_editable`: eine
 /// ausdrücklich genannte Bibliothek gilt als bearbeitbar (Befehl `bibliothek=`); das Fenster setzt es nicht, dort ist nur
-/// die Firmenbibliothek bearbeitbar.
+/// die Firmenbibliotheken (Firma HLK, Firma Elektro) bearbeitbar; geänderte mitgelieferte Symbole bleiben beim Erneuern stehen.
 pub fn overview(w: &Workspace, library: Option<&str>, query: &str, named_editable: bool) -> SymbolOverview {
     let company = company_library();
+    let electro = crate::base::symbols::own_electro_library(&company_dir());
     let chosen = target_library(library);
     let libraries: Vec<LibraryRow> = library_roots(w)
         .into_iter()
         .map(|p| {
             let l = Library::open(&p);
             let n = l.sectors.iter().flat_map(|s| &s.groups).map(|g| g.items.len()).sum();
-            LibraryRow { name: l.name.clone(), editable: same_path(&p, &company) || (named_editable && library.is_some() && same_path(&p, &chosen)), symbols: n, path: p.display().to_string() }
+            LibraryRow {
+                name: l.name.clone(),
+                editable: same_path(&p, &company) || same_path(&p, &electro) || (named_editable && library.is_some() && same_path(&p, &chosen)),
+                symbols: n,
+                path: p.display().to_string(),
+            }
         })
         .collect();
     let editable = libraries.iter().any(|l| l.editable && same_path(Path::new(&l.path), &chosen));
@@ -569,6 +575,45 @@ pub fn save_selection(w: &mut Workspace, input: &SaveInput) -> Result<SavedSymbo
     Ok(SavedSymbol { id, name: spec.name, library: root.display().to_string(), message })
 }
 
+/// Gruppe (Code, Name) eines Symbols in den bekannten Bibliotheken.
+fn group_of(w: &Workspace, id: &str) -> Option<(String, String)> {
+    let libs: Vec<Library> = if w.book.libs.is_empty() { library_roots(w).iter().map(|r| Library::open(r)).collect() } else { w.book.libs.clone() };
+    libs.iter().find_map(|l| {
+        l.sectors.iter().find_map(|s| {
+            let rest = id.strip_prefix(&s.code)?;
+            s.groups.iter().find(|g| rest.strip_prefix(&g.code).is_some_and(|i| g.items.iter().any(|x| x == i))).map(|g| (g.code.clone(), g.name.clone()))
+        })
+    })
+}
+
+/// Kopiert ein Symbol (auch eines der Grundbibliotheken) in die Firmenbibliothek: Elektro-Symbole nach „Firma Elektro“,
+/// Prinzip-Symbole nach „Firma HLK“, `library` überstimmt. Die Kopie kommt in die gleiche Gruppe (Code und Name wie die
+/// Quelle) und bekommt die nächste freie Nummer ab 101; danach lässt sie sich frei ändern.
+pub fn copy_symbol(w: &mut Workspace, id: &str, library: Option<&str>) -> Result<SavedSymbol, String> {
+    let id = id.trim();
+    if let Some(l) = library {
+        guard_library(w, l)?;
+    }
+    let principle = w.book.find(id).map(|s| crate::base::symbols::is_principle(&s)).unwrap_or(false);
+    let root = match library.map(str::trim).filter(|l| !l.is_empty()) {
+        Some(l) => PathBuf::from(l),
+        None if principle => company_library(),
+        None => crate::base::symbols::own_electro_library(&company_dir()),
+    };
+    if !root.join("_index.txt").is_file() && same_path(&root, &crate::base::symbols::own_electro_library(&company_dir())) {
+        msproject::elektrosymbols::create_electro_library(&company_dir()).map_err(|e| format!("Firmenbibliothek konnte nicht angelegt werden: {e}"))?;
+    }
+    ensure_library(&root)?;
+    let mut spec = spec_of_source(w, id)?;
+    spec.name = format!("{} (Kopie)", spec.name.trim());
+    let (group, group_name) = group_of(w, id).filter(|(g, _)| valid_group(g)).unwrap_or_else(|| ("E".into(), "Eigene Symbole".into()));
+    let (sector, _) = sector_of(&root)?;
+    let group_name = read_groups(&root, &sector).into_iter().find(|g| g.0 == group).map(|g| g.1).unwrap_or(group_name);
+    let new_id = write_symbol(w, &root, &group, &group_name, None, &spec)?;
+    let lib_name = root.file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    Ok(SavedSymbol { message: format!("Symbol {id} ist als {new_id} „{}“ in {lib_name} kopiert.", spec.name), id: new_id, name: spec.name, library: root.display().to_string() })
+}
+
 // ------------------------------------------------------------------ Ändern und Löschen
 
 /// Eingabe „Symbol ändern“: nur was gesetzt ist, ändert sich.
@@ -736,6 +781,7 @@ fn parse_pins(s: &str) -> Result<Vec<PinInput>, String> {
 ///   `felder=ja` (Textfelder anfügen), `bibliothek`
 /// * `aendern`: `id`, dazu was sich ändert: `name`, `gruppe`, `art`, `anschluesse`
 /// * `loeschen`: `id`, `trotzdem=ja` (auch wenn das Schema es benutzt)
+/// * `kopieren`: `id`, Kopie in die Firmenbibliothek (Elektro oder Prinzip, `bibliothek` überstimmt)
 pub fn command(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let args = parse_args(arg);
     let act = get(&args, &["aktion", "action"]).unwrap_or("liste").to_lowercase();
@@ -786,8 +832,9 @@ pub fn command(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
                 };
                 edit_symbol(w, &input).map(|s| s.message)
             }
+            "kopieren" => copy_symbol(w, get(&args, &["id", "kennung"]).unwrap_or(""), Some(&lib).filter(|l| !l.is_empty()).map(String::as_str)).map(|s| s.message),
             "loeschen" | "löschen" => delete_symbol(w, get(&args, &["id", "kennung"]).unwrap_or(""), &lib, get(&args, &["trotzdem", "force"]).map(yes).unwrap_or(false)),
-            o => Err(format!("Unbekannte Aktion „{o}“ (liste, speichern, aendern, loeschen).")),
+            o => Err(format!("Unbekannte Aktion „{o}“ (liste, speichern, aendern, kopieren, loeschen).")),
         }
     })();
     match r {
