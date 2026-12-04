@@ -91,7 +91,8 @@ Getippt, ohne Wissen über Dateien. Die wichtigsten Entscheide:
 | **Verbindung ist Wissen** | Eine Leitung kennt ihre Enden: Anschluss eines Geräts, Verbindungspunkt oder frei. Der Linienzug ist nur ihr Verlauf | «fast verbunden» gibt es nicht mehr; Geräte verschieben zieht Leitungen sicher mit; Netze müssen nicht erraten werden |
 | **Gerät ist mehr als ein Symbol** | Ein Gerät (Kennzeichen, Artikel) hat eine oder mehrere Darstellungen auf Blättern (Spule, Kontakte, Kasten im Prinzipschema) | Querverweise und «Prinzip ↔ Elektro» folgen aus dem Modell statt aus Textvergleich (siehe `cad-kern-plan.md`) |
 | **Zahlen statt Text** | Koordinaten, Grössen, Stile als Werte, einmal gelesen | Befund B5; Fang, Treffer und Nachlauf parsen nichts mehr |
-| **Unbekanntes bleibt erhalten** | Jedes Element aus EWF behält seine Originalzeilen als Anhang; unverändert Gelesenes wird Byte für Byte gleich geschrieben | EWF-Kompatibilität wie heute, Korpus-Tests bleiben gültig |
+| **Unbekanntes bleibt erhalten** | Der EWF-Adapter führt eine Seitentabelle `ElementId → Originalzeilen`; unverändert Gelesenes wird Byte für Byte gleich geschrieben. Die Zeilen hängen nicht am Element im Modell (siehe 3.6) | EWF-Kompatibilität wie heute, Korpus-Tests bleiben gültig |
+| **Das Modell ist die Obermenge** | Das Modell kann alles, was kloxy kann (Leiter mit Farbe, Querschnitt, Ader, Enden, Netz). EWF ist eine Abbildung davon, die etwas verlieren darf, nicht umgekehrt | Neue Fähigkeiten brauchen keinen zweiten Code je Format (siehe 3.6) |
 
 ### 3.2 Operationen statt direkter Änderung
 
@@ -134,6 +135,11 @@ vergleichbar; die Sicherheit holen wir über atomares Schreiben, wie es der Kata
 Begleitdatei. Wo auch das nicht geht, sagt `Capabilities` es, und die Oberfläche zeigt die Funktion grau mit dem
 Grund. Umwandeln geht in beide Richtungen (EWF → kloxy immer; kloxy → EWF mit Meldung, was dabei verloren geht).
 
+**`Capabilities` fragt nur der Rand ab:** die Oberfläche (Funktion grau mit Grund) und das Speichern («geht beim
+Speichern als EWF verloren»). Fachlogik, Operationen und `kxsdk` fragen nie nach dem Format; ein `if ewf { … } else
+{ … }` in einer Funktion ist ein Fehler im Schnitt. Was EWF nicht speichern kann, bildet der EWF-Adapter so gut wie
+möglich ab (ein farbiger Leiter als Linie mit Stiftfarbe, Querschnitt und Ader in der Begleitdatei).
+
 ### 3.4 Fach-Schnittstelle (`kxsdk`)
 
 Die Sprache der Schnittstelle ist die des Elektroplaners, nicht die der Geometrie:
@@ -172,6 +178,66 @@ Ein Agent schreibt ein kurzes TypeScript-Skript gegen die Schnittstelle; der Ker
 TypeScript, weil die Modelle darin am sichersten sind und die erzeugte Typdatei zugleich die Beschreibung im Prompt
 ist. Welche eingebettete Laufzeit (zum Beispiel QuickJS), entscheidet ein kurzer Versuch in Etappe E4.
 
+### 3.6 Modell und Format sauber trennen (Prüfung 2026-12-04)
+
+Ziel: Ein Leitungsschutzschalter, ein Leiter, ein Feldabgang gibt es **einmal** im Code, ob das Projekt EWF oder kloxy
+ist. In kloxy kann er mehr (Leiter als Leiter mit Farbe und Ader), aber über denselben Code.
+
+**Befund am Stand E1.** `kxmodel` ist heute eine getippte Sicht auf EWF, noch kein Modell ohne Format:
+
+| Stelle | Was EWF ist |
+|---|---|
+| [`sheet.rs`](../macschema-rs/crates/kxmodel/src/sheet.rs) `obj: usize`, `first..=last`, `symbol` | Listenplätze in der EWF-Datei und `SBeg`/`SEnd`-Gruppen |
+| [`kind.rs`](../macschema-rs/crates/kxmodel/src/kind.rs) `KindCode` (`MKle_X`, `raw`, `family`, `letter`) | Klasse wird aus dem EWF-Code gelesen, der Code bleibt im Modell |
+| `Field::code()` (`sTx4`), `kind_name()` (`Symb`, `SBeg`, `sAns`) | EWF-Objektarten als Text |
+| `Device.ext`, `sym`, `rect` «wie in der Datei», `bound` | Verweise und Rahmen der EWF-Datei |
+| `Device` | Symbolgruppe auf einem Blatt, kein Gerät des Projekts |
+| `Wire` | gerades Stück a → b, ohne Enden, Farbe, Querschnitt, Ader |
+
+Die Folge zeigt schon die Fachlogik: In [`feldabgang.rs`](../macschema-rs/crates/msproject/src/feldabgang.rs) steht
+`family == "Kab" && letter == "W"`; die Rohzugriffe sind weg, aber der EWF-Text ist ins Modell gewandert. Ein
+kloxy-Leser müsste Listenplätze und EWF-Codes nachbauen, also genau das, was Abschnitt 2 vermeiden will. Und die rund
+460 Stellen, die E1 umstellt, hängen an `obj: usize`; E2 müsste sie ein zweites Mal anfassen.
+
+**Regeln für das Modell:**
+
+| # | Regel | Inhalt |
+|---|---|---|
+| M1 | Feste Kennung als Typ, jetzt | `ElementId` (und `DeviceId`) statt `usize` in allen öffentlichen Typen von `kxmodel`. In E1 darf sie intern noch auf dem Listenplatz beruhen; die Aufrufer sehen nur die Kennung. E2 ändert dann nur `msformat`, nicht die Fachlogik |
+| M2 | Keine EWF-Begriffe in `kxmodel` | `KindCode`, `raw`, `ext`, `sym`, `Field::code()`, `kind_name()`, Rahmen «wie in der Datei» gehören in den EWF-Adapter (`msformat::model`) als Seitentabelle `ElementId → EWF-Daten`. Das Modell kennt `Class`, `Role`, Kennungen, Geometrie in Zahlen. Fachlogik vergleicht `d.class == Class::Cable`, nie Codes |
+| M3 | Gerät und Darstellung getrennt | `Device` (Projekt: Kennzeichen, Artikel, Funktion, Anschlüsse) und `Placement` (Blatt: Symbol, Lage, Drehung, gezeigte Anschlüsse). Spule, Kontakte und Kasten im Prinzipschema sind Darstellungen desselben Geräts; Querverweise folgen daraus |
+| M4 | Leiter ist ein Element | `Conductor` mit zwei Enden (`Pin`, `Junction` oder frei), Verlauf, Netz, Farbe, Querschnitt, Ader. EWF liest die Enden aus der Geometrie und schreibt den Verlauf als Linien |
+| M5 | Format nur am Rand | siehe 3.3: `Capabilities` nur in Oberfläche und Speichern. Ein Test zählt Zugriffe auf `Capabilities` und EWF-Typen ausserhalb von `msformat`, `kxstore` und Oberfläche (Sperrklinke wie `raw_access.rs`) |
+| M6 | Symbole ebenso | Eine Symboldefinition (Grafik, Anschlüsse mit Rolle, Textfelder) ist ein Typ in `kxmodel`; `.ewl`/`.ews` ist ein Import- und Ablageformat davon (betrifft `symbolbibliothek-plan.md`, S3 ff.) |
+
+M1 und M2 gehören noch in E1, solange die Umstellung der Fachlogik läuft; jeder spätere Zeitpunkt kostet eine
+zweite Umstellung. M3 und M4 sind Teil von E2.
+
+### 3.7 Flüssig zeichnen, auch bei grossen Schemata (Prüfung 2026-12-04)
+
+Beim Zeichnen stockt es heute, Symbole verspringen und bleiben hängen. Gemessen ist die Ursache noch nicht; Befund
+aus dem Code:
+
+| Beobachtung im Code | Mögliche Wirkung |
+|---|---|
+| Jede Mausbewegung beim Ziehen geht als Auftrag über die Tauri-Brücke in den Kern ([`controller.ts`](../macschema-rs/desktop/src/sheet/controller.ts) `send`/`pump`); dort Fang, Hilfslinien und `plan_move_attached` (Leitungen neu verlegen) je Bewegung ([`tools.rs`](../macschema-rs/crates/mscore/src/draw/tools.rs), Werkzeug Auswahl, `"move"`) | Ein Kern-Thread besitzt das Dokument: rechnet er gerade anderes (Nachlauf, KI, Speichern), bleibt das Symbol stehen |
+| Nach dem Loslassen: Übernehmen, `propose_autoconnect`, Nachlauf, Blatt neu laden; Auswahl über eine Platz-Umrechnung (`map`) | Vermutung: kurz der alte Stand sichtbar oder Auswahl auf falschem Objekt, das Symbol springt |
+| `Session::model` baut das Modell eines Blatts nach jeder Änderung ganz neu; Abfragen wie `device_by_sym`, `group_of` suchen linear | Fang und Treffer wachsen mit der Blattgrösse |
+| Eingaben als Text (`ev.kind == "move"`) | kein Tempo-Problem, aber gegen die Regel «Typen statt Text» |
+
+**Massnahmen (gelten für beide Formate, weil es derselbe Code ist):**
+
+| # | Massnahme | Inhalt |
+|---|---|---|
+| F1 | Vorschau in der Oberfläche | Beim Drücken schickt der Kern einmal ein Zugpaket: Fangpunkte in der Nähe, Enden der angehängten Leiter, Hilfslinien-Kandidaten. Die Oberfläche verschiebt selbst (Transform, Gummiband der Leiter). Der Kern rechnet beim Loslassen, für das genaue Verlegen höchstens alle ~50 ms und ohne die Bewegung aufzuhalten |
+| F2 | Nachführen statt neu bauen | Mit Operationen (E2) wendet das Modell eine Änderung an, statt das Blatt neu zu bauen. Räumlicher Index (R-Baum) je Blatt für Fang und Treffer; Netze, Querverweise und Prüfungen nur für die betroffenen Elemente neu |
+| F3 | Eingabe wartet nie | Lesen auf unveränderlichen Ständen (`Arc`, angelegt), Nachlauf und KI auf eigenen Threads; der Eingabeweg hat Vorrang und nur kurze Sperren |
+| F4 | Kein Zwischenzustand sichtbar | Nach dem Loslassen zeigt die Oberfläche die Vorschau, bis der neue Stand da ist; Auswahl über feste Kennungen (M1), nicht über umgerechnete Plätze |
+| F5 | Budgets als Tests | Fang < 2 ms, Zug-Antwort < 8 ms, Übernehmen < 30 ms, gemessen am grössten Blatt des Korpus und an einem Projekt mit 165 Blättern; wird etwas langsamer, schlägt `check.ps1` an |
+
+F1, F3 und F4 hängen nicht an der Engine und bringen sofort am meisten; sie laufen als eigene Etappe T1 neben E1/E2
+(siehe 4). Zuerst messen (Zeiger → Overlay, die Messung ist eingebaut), dann umbauen.
+
 ---
 
 ## 4. Wie wir ohne Stillstand dorthin kommen
@@ -182,8 +248,9 @@ gleich, gemessen). Die Etappen A0 bis A7 des Architektur-Plans sind eingeordnet.
 | # | Etappe | Inhalt | Fertig, wenn | Schätzung |
 |---|---|---|---|---|
 | **E0** | Grundlage (= A0) | `git` im Projekt, Prüfskript (fmt, clippy, Tests, `tsc`, Korpus), `CLAUDE.md` mit den Regeln aus Abschnitt 6, **Messlatte**: 8 feste Aufträge mit echtem Modell, gemessen in Runden, Kosten, Prüfbefunden | jede weitere Etappe ist ein Zweig mit Rückweg; es gibt Ausgangswerte | 1 Tag |
-| **E1** | Modell lesen (= A3) | `kxmodel` mit den getippten Typen; aus jedem Blatt einmal gebaut (Blatt-Index). Die rund 460 Rohzugriffe in `msproject` und `mscore` auf getippte Abfragen umstellen, Bereich für Bereich | ein Test zählt Rohzugriffe ausserhalb `msformat`: 0 | 4–6 Tage |
-| **E2** | Operationen und Kennungen | `Op`, Transaktion, feste Kennungen; die Schreibwege der `Session` (setzen, Leitung, verschieben, Stil, löschen) laufen als Operationen. Verbindungen als Wissen im Modell, bei EWF aus der Geometrie abgelesen. Vorschlag der KI = offene Transaktion | Rückgängig, Vorschlag und Versionen laufen über Operationen; Handles der KI sind Kennungen | 5–8 Tage |
+| **E1** | Modell lesen (= A3) | `kxmodel` mit den getippten Typen; aus jedem Blatt einmal gebaut (Blatt-Index). Die rund 460 Rohzugriffe in `msproject` und `mscore` auf getippte Abfragen umstellen, Bereich für Bereich. Dazu M1 (`ElementId` statt `usize`) und M2 (EWF-Begriffe aus `kxmodel` in den Adapter) aus 3.6 | ein Test zählt Rohzugriffe ausserhalb `msformat`: 0; `kxmodel` enthält keine EWF-Codes, Fachlogik vergleicht keine `family`/`letter` | 4–6 Tage, mit M1/M2 +2 |
+| **T1** | Flüssig ziehen (neben E1/E2) | 3.7: messen, dann F1 (Vorschau in der Oberfläche), F3 (Eingabe wartet nie), F4 (kein Zwischenzustand), F5 (Budgets) | Ziehen am grössten Blatt ohne Stocken und Springen; Budgets in `check.ps1` | 3–5 Tage |
+| **E2** | Operationen und Kennungen | `Op`, Transaktion, feste Kennungen; die Schreibwege der `Session` (setzen, Leitung, verschieben, Stil, löschen) laufen als Operationen. Verbindungen als Wissen im Modell, bei EWF aus der Geometrie abgelesen. Vorschlag der KI = offene Transaktion. Dazu M3 (Gerät und Darstellung), M4 (Leiter als Element), F2 (nachführen statt neu bauen, R-Baum) | Rückgängig, Vorschlag und Versionen laufen über Operationen; Handles der KI sind Kennungen | 5–8 Tage |
 | **E3** | Fach-Schnittstelle (= A2) | `kxsdk` mit rund 15 Funktionen (Blatt, Pfad, Typical, Feldabgang, verbinden, Stil, nummerieren, Abfragen); Befehlsregister; Werkzeuge der Agenten daraus erzeugt, die alten 35 Einzelwerkzeuge fallen weg | Messlatte besser als E0 bei Runden und Befunden; eine Logik je Funktion | 4–6 Tage |
 | **E4** | Skripte | TypeScript-Laufzeit im Kern, erzeugte Typdatei, Werkzeug «Skript ausführen», Grenzen, Fehlermeldung mit Zeile | Messlatte: mehrteilige Aufträge in einer Runde | 3–4 Tage |
 | **E5** | Eigenes Format | `kxstore` mit EWF und kloxy; Wahl beim Anlegen; Umwandeln in beide Richtungen; Gleichlauf-Tests | dieselbe Folge von Operationen ergibt in beiden Formaten dasselbe Modell und dasselbe Bild | 6–10 Tage |
@@ -288,6 +355,8 @@ Der Code wird fast ganz von KI-Sitzungen geschrieben, oft parallel. Dafür gilt:
 | Verbindungen aus EWF-Geometrie falsch abgelesen | dieselbe Netzlogik wie heute; während E2 beide Ergebnisse vergleichen (Prüfschalter), erst dann die alte löschen |
 | Schnittstelle zu klein oder zu geometrisch | zuerst an den 8 Messlatten-Aufträgen entwerfen, dann bauen; jede Koordinate in einem Agenten-Skript ist ein Befund |
 | Zwei Formate laufen auseinander | es gibt nur einen Code für die Funktionen; Gleichlauf-Tests |
+| Das Modell bleibt eine EWF-Sicht (3.6) | M1/M2 noch in E1; Sperrklinke zählt EWF-Begriffe und `Capabilities` ausserhalb des Rands |
+| Zeichnen bleibt zäh, bis E6 kommt | T1 neben E1/E2, Budgets als Tests (F5) |
 | Skript-Laufzeit als neue Abhängigkeit | abgeschottet hinter `kxscript`; die Agenten können auch ohne sie über die erzeugten Werkzeuge arbeiten |
 | Zu viel auf einmal | jede Etappe allein lieferbar; nach jeder Etappe Messung und kurzer Bericht hier |
 
@@ -304,3 +373,6 @@ Der Code wird fast ganz von KI-Sitzungen geschrieben, oft parallel. Dafür gilt:
 6. **Messlatte:** Welche 8 Aufträge sind typisch? Vorschlag: Heizgruppe auf neuem Blatt, «H13 wie H12», Fühler
    ergänzen, Schrift wie Blatt X, Klemmenleiste nummerieren, Produkt zuweisen, Blatt prüfen und Befund beheben,
    Lüftungsanlage mit fünf Blättern.
+7. **M1/M2 noch in E1** (Kennung als Typ, EWF-Begriffe aus `kxmodel`), statt die Fachlogik in E2 ein zweites Mal
+   umzustellen? Empfehlung: ja.
+8. **T1 jetzt**, parallel zu E1/E2, statt Tempo erst in E6? Empfehlung: ja, zuerst messen.
