@@ -41,6 +41,8 @@ pub struct Device {
     pub symbol: usize,
     /// Name des Symbols in der Bibliothek (EWF `symbol`), leer wenn keiner steht
     pub name: String,
+    /// Typ / Artikel am Symbol (EWF `typ`), leer wenn keiner steht
+    pub typ: String,
     pub code: KindCode,
     pub class: Class,
     /// Einfügepunkt
@@ -55,6 +57,8 @@ pub struct Device {
     pub sym: Option<i64>,
     /// Verweis auf die Zeichnung im Blatt (`Ext n`)
     pub ext: Option<i64>,
+    /// Teilsymbol: Verweis auf das Hauptsymbol (EWF `ref` > 0), z. B. ein Kontakt auf seine Spule
+    pub master: Option<i64>,
     pub pins: Vec<Pin>,
     pub texts: Vec<DevText>,
 }
@@ -138,6 +142,8 @@ pub enum ShapeKind {
     /// Pfeil (`Line_arr`): Grafik, keine Leitung, nicht zum Anschliessen
     Arrow,
     Rect,
+    /// Rechteck mit runden Ecken (`RRect`)
+    RoundRect,
     Oval,
     Poly,
     Arc,
@@ -288,6 +294,7 @@ impl Sheet {
             What::Loose(i) => self.loose_texts.get(*i).map(|t| t.field.code()).unwrap_or_default(),
             What::Shape(i) => match self.shapes.get(*i).map(|s| &s.kind) {
                 Some(ShapeKind::Rect) => "Rect".into(),
+                Some(ShapeKind::RoundRect) => "RRect".into(),
                 Some(ShapeKind::Oval) => "Oval".into(),
                 Some(ShapeKind::Poly) => "Poly".into(),
                 Some(ShapeKind::Arc) => "Arc".into(),
@@ -312,6 +319,15 @@ impl Sheet {
     /// Alle Gerätetexte des Blatts: die der Geräte, dann die losen.
     pub fn dev_texts(&self) -> impl Iterator<Item = &DevText> {
         self.devices.iter().flat_map(|d| d.texts.iter()).chain(self.loose_texts.iter())
+    }
+
+    /// Textart eines Gerätetexts (im Gerät oder lose); `None` für alles andere.
+    pub fn field_of(&self, obj: usize) -> Option<&Field> {
+        match self.what(obj) {
+            What::Device { part: DevPart::Text(f), .. } => Some(f),
+            What::Loose(i) => self.loose_texts.get(*i).map(|t| &t.field),
+            _ => None,
+        }
     }
 
     /// Gerät oder gesperrte Symbolgruppe, zu der ein Objekt gehört.
@@ -421,6 +437,7 @@ mod tests {
             last: first + 2,
             symbol: first + 1,
             name: String::new(),
+            typ: String::new(),
             class: Class::of(&code),
             code,
             at,
@@ -429,6 +446,7 @@ mod tests {
             bbox: None,
             sym: None,
             ext: None,
+            master: None,
             pins: vec![],
             texts: vec![],
         }

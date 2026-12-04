@@ -367,12 +367,12 @@ impl Workspace {
         let (_, placed) = self.place_feeder(page, &src.device, at, false)?;
         let s = self.session.as_mut().ok_or("Kein Schema geöffnet.")?;
         let dev = {
-            let d = s.doc(page).ok_or("Blatt nicht geladen.")?;
+            let d = s.model(page).ok_or("Blatt nicht geladen.")?;
             let p = s.project().ok_or("Kein Projekt.")?;
-            placed
-                .range
-                .clone()
-                .filter_map(|i| d.objects.get(i).filter(|o| o.raw_kind() == "Symb").and_then(|o| o.raw_int("sym")))
+            d.devices
+                .iter()
+                .filter(|g| placed.range.contains(&g.symbol))
+                .filter_map(|g| g.sym)
                 .find(|y| p.sym(*y).is_some_and(|r| trimmed(r, "kind").starts_with("MGer")))
                 .ok_or("Das Feldgerät fehlt im Abgang.")?
         };
@@ -405,19 +405,19 @@ impl Workspace {
     fn chain_supply(&mut self, page: i64, k: f64, cores: &[(f64, String)]) -> String {
         use msproject::feldabgang::STUB;
         let Some(s) = self.session.as_mut() else { return String::new() };
-        let Some(d) = s.doc(page) else { return String::new() };
+        let (Some(d), Some(m)) = (s.doc(page), s.model(page)) else { return String::new() };
         let Some(p) = s.project() else { return String::new() };
         let g = msformat::session::nets::page_graph(d);
         // Schienen: (y, x von, x bis, Potential)
         let mut rails: Vec<(f64, f64, f64, Option<Supply>)> = Vec::new();
-        for (i, o) in d.objects.iter().enumerate() {
-            if !msformat::session::nets::is_wire(o) {
+        for w in &m.wires {
+            let v = [w.a[0], w.a[1], w.b[0], w.b[1]];
+            if !((v[1] - v[3]).abs() < 0.01 && v[1] > k + STUB + 0.5) {
                 continue;
             }
-            let Some(v) = o.raw_nums("line").filter(|v| v.len() >= 4 && (v[1] - v[3]).abs() < 0.01 && v[1] > k + STUB + 0.5) else { continue };
             let pot = g
                 .net_of_obj
-                .get(&i)
+                .get(&w.obj)
                 .and_then(|n| g.nets.get(*n))
                 .and_then(|net| net.pins.iter().filter(|pin| p.sym(pin.sym).is_some_and(|r| trimmed(r, "kind").starts_with("lAbb"))).find_map(|pin| supply_of(&pin.name)));
             rails.push((v[1], v[0].min(v[2]), v[0].max(v[2]), pot));
@@ -478,13 +478,12 @@ impl Workspace {
         let Some(&sx) = up.first() else { return Ok("; das Gerät hat keine Signalader für die SPS (Motor über Schütz), Box nicht gesetzt".into()) };
         // Höhe: über der obersten Speiseschiene, die die Signalader kreuzt, sonst über der Klemmenlinie
         let s = self.session.as_ref().ok_or("Kein Schema geöffnet.")?;
-        let d = s.doc(page).ok_or("Blatt nicht geladen.")?;
-        let paper = d.header().paper;
+        let d = s.model(page).ok_or("Blatt nicht geladen.")?;
+        let paper = d.header.paper;
         let rail = d
-            .objects
-            .iter()
-            .filter(|o| o.raw_kind() == "Line")
-            .filter_map(|o| o.raw_nums("line").filter(|v| v.len() >= 4))
+            .lines()
+            .into_iter()
+            .map(|(_, a, b)| [a[0], a[1], b[0], b[1]])
             .filter(|v| (v[1] - v[3]).abs() < 0.01 && v[1] > k + STUB + 0.5 && v[0].min(v[2]) <= sx && v[0].max(v[2]) >= sx)
             .map(|v| v[1])
             .fold(f64::NEG_INFINITY, f64::max);
@@ -496,7 +495,7 @@ impl Workspace {
             return Ok("; kein Platz für die SPS-Box über dem Abgang (Blatt zu niedrig)".into());
         }
         let hit = |r: &[f64]| r.len() >= 4 && r[0] < rect[0] + rect[2] && rect[0] < r[0] + r[2] && r[1] < rect[1] + rect[3] && rect[1] < r[1] + r[3];
-        if d.objects.iter().any(|o| o.raw_kind() == "Symb" && o.raw_nums("rect").is_some_and(|r| hit(&r))) {
+        if d.devices.iter().any(|g| g.rect.is_some_and(|r| hit(&r))) {
             return Ok("; über dem Abgang ist kein Platz für die SPS-Box".into());
         }
         // Kanalzeile: Anlage und Beschreibung vom Gerät, wenn sie keine hat (die Box übernimmt sie beim Verknüpfen)
@@ -509,8 +508,8 @@ impl Workspace {
         }
         let r = s.place_symbol(page, &file, at, None).ok_or("SPS-Box konnte nicht gesetzt werden.")?;
         let bx = {
-            let d = s.doc(page).ok_or("Blatt nicht geladen.")?;
-            r.clone().find_map(|i| (d.objects[i].raw_kind() == "Symb").then(|| d.objects[i].raw_int("sym")).flatten()).ok_or("SPS-Box ohne Symbolnummer.")?
+            let d = s.model(page).ok_or("Blatt nicht geladen.")?;
+            d.sym_of(r.clone()).ok_or("SPS-Box ohne Symbolnummer.")?
         };
         s.plc_link(bx, ch.row)?;
         // Signalader(n) von über den Klemmen bis an die Box-Klemmen
@@ -535,15 +534,18 @@ impl Workspace {
 /// Neue Textfelder des Geräts für Anlage, Funktion und AKS, die es nicht hat (nur mit Text): untereinander unter dem
 /// untersten vorhandenen Text, bündig mit dem Kennzeichen, Schrift wie das vorhandene Textfeld.
 fn device_text_fields(s: &msformat::session::Session, page: i64, dev: i64, src: &ChainSrc) -> Vec<(&'static str, [f64; 2], f64)> {
-    let Some(d) = s.doc(page) else { return vec![] };
-    let own: Vec<&msformat::doc::Obj> = d.objects.iter().filter(|o| o.raw_int("sym") == Some(dev) && o.raw_kind().starts_with('s') && o.raw_kind() != "sAns").collect();
-    let missing: Vec<&'static str> = ["sTx1", "sTx2", "sTx3"].into_iter().enumerate().filter(|(i, k)| !src.texts[*i].is_empty() && !own.iter().any(|o| o.raw_kind() == *k)).map(|(_, k)| k).collect();
+    use kxmodel::Field;
+    let Some(d) = s.model(page) else { return vec![] };
+    let mut own: Vec<&kxmodel::DevText> = d.texts_of_sym(dev).filter(|t| t.field != Field::Pin && t.field != Field::Other("Text".into())).collect();
+    own.sort_by_key(|t| t.obj);
+    let missing: Vec<&'static str> =
+        ["sTx1", "sTx2", "sTx3"].into_iter().enumerate().filter(|(i, _)| !src.texts[*i].is_empty() && !own.iter().any(|t| t.field == Field::Text(*i as u8 + 1))).map(|(_, k)| k).collect();
     if missing.is_empty() {
         return vec![];
     }
-    let rects: Vec<(String, Vec<f64>)> = own.iter().filter_map(|o| o.raw_nums("rect").filter(|r| r.len() >= 4).map(|r| (o.raw_kind(), r))).collect();
-    let size = own.iter().find(|o| o.raw_kind().starts_with("sTx")).map(|o| o.style.tsize()).filter(|v| *v > 0.0).unwrap_or(9.0);
-    let x = rects.iter().find(|r| r.0 == "sKen").or(rects.first()).map(|r| r.1[0]);
+    let rects: Vec<(&Field, [f64; 4])> = own.iter().filter_map(|t| t.rect.map(|r| (&t.field, r))).collect();
+    let size = own.iter().find(|t| matches!(t.field, Field::Text(_))).map(|t| t.size).filter(|v| *v > 0.0).unwrap_or(9.0);
+    let x = rects.iter().find(|r| *r.0 == Field::Tag).or(rects.first()).map(|r| r.1[0]);
     let low = rects.iter().map(|r| r.1[1]).fold(f64::INFINITY, f64::min);
     let (x, low) = match (x, low.is_finite()) {
         (Some(x), true) => (x, low),
@@ -557,11 +559,9 @@ fn device_text_fields(s: &msformat::session::Session, page: i64, dev: i64, src: 
 }
 
 fn princlabel_geometry(s: &msformat::session::Session, page: i64, sym: i64) -> Option<([f64; 2], [f64; 4])> {
-    let doc = s.doc(page)?;
-    let o = doc.objects.iter().find(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(sym))?;
-    let p = o.raw_nums("pt").filter(|v| v.len() >= 2)?;
-    let r = o.raw_nums("rect").filter(|v| v.len() >= 4)?;
-    Some(([p[0], p[1]], [r[0], r[1], r[2], r[3]]))
+    let m = s.model(page)?;
+    let d = m.device_by_sym(sym)?;
+    Some((d.at, d.rect?))
 }
 
 /// `pr.chain`: Kette vorbereiten (Werkzeug mit Schattenbild) oder mit `blatt=;x=;y=` gleich setzen.

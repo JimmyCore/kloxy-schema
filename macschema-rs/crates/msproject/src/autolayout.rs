@@ -33,24 +33,23 @@ pub struct End {
 /// The things in the selection that can be connected: device groups and wire runs.
 /// `connected` tells whether a connection point already has a wire.
 pub fn connect_units(s: &Session, page: i64, selection: &BTreeSet<usize>, connected: &dyn Fn(P) -> bool) -> Vec<ConnUnit> {
-    let Some(doc) = s.doc(page) else { return vec![] };
-    let groups = doc.groups();
+    let Some(m) = s.model(page) else { return vec![] };
     let sel = selection;
     let mut units = Vec::new();
     let mut done_groups = BTreeSet::new();
     let mut done_lines = BTreeSet::new();
     let all_segs: Vec<[f64; 4]> = s.wire_segments(page);
-    let all_pins: Vec<P> = doc.objects.iter().filter(|o| o.raw_kind() == "sAns").filter_map(|o| o.raw_nums("pt")).filter(|v| v.len() >= 2).map(|v| [v[0], v[1]]).collect();
+    let all_pins: Vec<P> = m.devices.iter().chain(&m.locked_devices).flat_map(|d| d.pins.iter().map(|p| p.at)).collect();
     for &i in sel {
-        if let Some((a, b)) = groups.iter().copied().find(|(a, b)| *a <= i && i <= *b) {
-            if !done_groups.insert(a) {
+        if let Some(d) = m.device_of(i) {
+            if !done_groups.insert(d.first) {
                 continue;
             }
-            let pins: Vec<P> = (a..=b).filter(|k| doc.objects[*k].raw_kind() == "sAns").filter_map(|k| doc.objects[k].raw_nums("pt")).filter(|v| v.len() >= 2).map(|v| [v[0], v[1]]).collect();
+            let pins: Vec<P> = d.pins.iter().map(|p| p.at).collect();
             if pins.is_empty() {
                 continue;
             }
-            let frame = doc.objects[a].raw_nums("bound").filter(|v| v.len() >= 4).map(|v| [v[0], v[1], v[0] + v[2], v[1] + v[3]]).unwrap_or_else(|| {
+            let frame = d.bound.unwrap_or_else(|| {
                 let xs = pins.iter().map(|p| p[0]);
                 let ys = pins.iter().map(|p| p[1]);
                 [xs.clone().fold(f64::MAX, f64::min), ys.clone().fold(f64::MAX, f64::min), xs.fold(f64::MIN, f64::max), ys.fold(f64::MIN, f64::max)]
@@ -59,13 +58,12 @@ pub fn connect_units(s: &Session, page: i64, selection: &BTreeSet<usize>, connec
             units.push(ConnUnit::Device { pins, free, frame });
             continue;
         }
-        let Some(o) = doc.objects.get(i) else { continue };
-        if o.raw_kind() != "Line" || done_lines.contains(&i) {
+        if !m.is_line(i) || done_lines.contains(&i) {
             continue;
         }
         let chain = s.wire_chain(page, i);
         done_lines.extend(chain.iter().copied());
-        let segs: Vec<[f64; 4]> = chain.iter().filter_map(|k| doc.objects.get(*k)).filter_map(|o| o.raw_nums("line")).filter(|v| v.len() >= 4).map(|v| [v[0], v[1], v[2], v[3]]).collect();
+        let segs: Vec<[f64; 4]> = chain.iter().filter_map(|k| m.line_ends(*k)).map(|(a, b)| [a[0], a[1], b[0], b[1]]).collect();
         // open ends: one line end only, no connection point, not branching off another wire
         let mut ends = Vec::new();
         for l in &segs {
@@ -211,7 +209,8 @@ pub fn plan_arrange_devices(doc: &Doc, selection: &BTreeSet<usize>) -> Option<De
     // library symbols have their connections on a 10 pt raster, counted
     // from the zero point of the sheet
     let g = 10.0;
-    let zero = doc.header().zero;
+    let m = msformat::model::sheet(doc);
+    let zero = m.header.zero;
     let sel = selection;
     struct U {
         start: usize,
@@ -220,16 +219,14 @@ pub fn plan_arrange_devices(doc: &Doc, selection: &BTreeSet<usize>) -> Option<De
         frame: [f64; 4],
     }
     let mut units: Vec<U> = Vec::new();
-    for (a, b) in doc.groups() {
-        let Some(sy) = (a..=b).map(|i| &doc.objects[i]).find(|o| o.raw_kind() == "Symb") else { continue };
-        let kind = sy.raw_get("kind").unwrap_or_default();
-        if kind.contains("Kle") || kind.contains("Abb") || sy.is_locked() {
+    for d in &m.devices {
+        // Klemmen und Abbildungen (SPS-Boxen) stehen fest in ihrer Reihe
+        if d.code.raw.contains("Kle") || d.code.raw.contains("Abb") {
             continue;
         }
-        let pin = (a..=b).map(|i| &doc.objects[i]).find(|o| o.raw_kind() == "sAns").and_then(|o| o.raw_nums("pt"));
-        let Some(pt) = pin.or_else(|| sy.raw_nums("pt")).filter(|v| v.len() >= 2) else { continue };
-        let frame = doc.objects[a].raw_nums("bound").filter(|v| v.len() >= 4).map(|v| [v[0], v[1], v[0] + v[2], v[1] + v[3]]).unwrap_or([pt[0], pt[1], pt[0], pt[1]]);
-        units.push(U { start: a, pt: [pt[0], pt[1]], frame });
+        let pt = d.pins.first().map(|p| p.at).unwrap_or(d.at);
+        let frame = d.bound.unwrap_or([pt[0], pt[1], pt[0], pt[1]]);
+        units.push(U { start: d.first, pt, frame });
     }
     let picked: Vec<&U> = units.iter().filter(|u| (u.start..=u.start + 1).any(|i| sel.contains(&i))).collect();
     let use_sel = picked.len() >= 2;

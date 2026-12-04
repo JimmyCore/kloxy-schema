@@ -167,20 +167,15 @@ impl Workspace {
 
     /// Das Gerät zum Symbol `sym` auf Blatt `page`: alle Objektnummern der Gruppe (leer, wenn es nicht dort steht).
     pub fn locate_symbol(&self, page: i64, sym: i64) -> Vec<usize> {
-        let Some(d) = self.session.as_ref().and_then(|s| s.doc(page)) else { return vec![] };
-        for (a, b) in d.groups() {
-            if d.objects[a..=b].iter().any(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(sym)) {
-                return (a..=b).collect();
-            }
-        }
-        vec![]
+        let Some(m) = self.session.as_ref().and_then(|s| s.model(page)) else { return vec![] };
+        m.device_by_sym(sym).map(|d| (d.first..=d.last).collect()).unwrap_or_default()
     }
 
     /// Objekte des Blatts nach Typ. Formularteile (gesperrte Rahmen, Schriftfeld) fehlen.
     pub fn page_objects(&self, page: i64) -> PageObjects {
         let mut res = PageObjects { page, groups: vec![] };
         let Some(s) = self.session.as_ref() else { return res };
-        let Some(doc) = s.doc(page) else { return res };
+        let (Some(doc), Some(m)) = (s.doc(page), s.model(page)) else { return res };
         let groups = doc.groups();
         let in_group = |i: usize| groups.iter().any(|(a, b)| *a <= i && i <= *b);
         let mut dev = ObjGroup { kind: "device", title: "Geräte", total: 0, rows: vec![] };
@@ -190,13 +185,12 @@ impl Workspace {
         let mut point = ObjGroup { kind: "point", title: "Verbindungspunkte", total: 0, rows: vec![] };
         // Geräte: jede Gruppe mit Kennzeichen oder Symbol
         for (a, b) in &groups {
-            let objs = &doc.objects[*a..=*b];
-            let Some(symb) = objs.iter().find(|o| o.raw_kind() == "Symb") else { continue };
-            let tag = objs.iter().find(|o| o.raw_kind() == "sKen").and_then(|o| o.text()).unwrap_or_default().replace('\n', " ").trim().to_string();
-            let sym = symb.raw_int("sym").and_then(|id| s.project().and_then(|p| p.sym(id)));
+            let Some(dv) = m.device_of(*a) else { continue };
+            let tag = dv.tag();
+            let sym = dv.sym.and_then(|id| s.project().and_then(|p| p.sym(id)));
             let name = sym.and_then(|r| r.get_str("name")).unwrap_or_default().trim().to_string();
-            let kind = symb.raw_get("kind").unwrap_or_default().trim().to_string();
-            let bb = objs.iter().filter_map(|o| o.bbox()).fold(None, union);
+            let kind = dv.code.raw.clone();
+            let bb = dv.bbox;
             dev.total += 1;
             if dev.rows.len() < ROWS_MAX {
                 dev.rows.push(ObjRow {
@@ -213,7 +207,7 @@ impl Workspace {
             if in_group(i) || seen.contains(&i) || o.is_locked() {
                 continue;
             }
-            let k = o.raw_kind();
+            let k = m.kind_name(i);
             let base = base_kind(&k);
             match base {
                 "Line" if !k.ends_with("_arr") => {
@@ -230,7 +224,8 @@ impl Workspace {
                     if wire.rows.len() < ROWS_MAX {
                         let (mut len, mut bb) = (0.0, None);
                         for &j in &chain {
-                            if let Some(v) = doc.objects.get(j).and_then(|x| x.raw_nums("line")).filter(|v| v.len() >= 4) {
+                            if let Some((p, q)) = m.line_ends(j) {
+                                let v = [p[0], p[1], q[0], q[1]];
                                 len += ((v[2] - v[0]).powi(2) + (v[3] - v[1]).powi(2)).sqrt();
                                 bb = union(bb, [v[0].min(v[2]), v[1].min(v[3]), v[0].max(v[2]), v[1].max(v[3])]);
                             }
@@ -257,7 +252,7 @@ impl Workspace {
                 "Point" => {
                     point.total += 1;
                     if point.rows.len() < ROWS_MAX {
-                        let at = o.raw_nums("pt").filter(|v| v.len() >= 2).map(|v| [v[0], v[1]]).unwrap_or([0.0, 0.0]);
+                        let at = m.junctions.iter().find(|j| j.obj == i).map(|j| j.at).unwrap_or([0.0, 0.0]);
                         point.rows.push(ObjRow { ids: vec![i], label: "Punkt".into(), sub: format!("{} / {}", at[0].round(), at[1].round()), at });
                     }
                 }

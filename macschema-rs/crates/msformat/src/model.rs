@@ -58,7 +58,25 @@ fn device(doc: &Doc, first: usize, last: usize) -> Option<Device> {
         texts.push(dev_text(o, obj, field, text));
     }
     let name = sy.raw_get("symbol").map(|s| s.trim().to_string()).unwrap_or_default();
-    Some(Device { first, last, symbol, name, class: Class::of(&code), code, at, bound, rect: rect4(sy), bbox, sym: sy.raw_int("sym"), ext: sy.raw_int("ext"), pins, texts })
+    let typ = sy.raw_get("typ").map(|s| s.trim().to_string()).unwrap_or_default();
+    Some(Device {
+        first,
+        last,
+        symbol,
+        name,
+        typ,
+        class: Class::of(&code),
+        code,
+        at,
+        bound,
+        rect: rect4(sy),
+        bbox,
+        sym: sy.raw_int("sym"),
+        ext: sy.raw_int("ext"),
+        master: sy.raw_int("ref").filter(|r| *r > 0),
+        pins,
+        texts,
+    })
 }
 
 /// Das Modell eines Blatts. Geräte sind die offenen Symbolgruppen; gesperrte Gruppen und Objekte gehören zum Formular.
@@ -166,7 +184,8 @@ pub fn sheet(doc: &Doc) -> Sheet {
             }
             k @ ("Rect" | "RRect" | "Oval" | "Poly" | "Arc") => {
                 let kind = match k {
-                    "Rect" | "RRect" => ShapeKind::Rect,
+                    "Rect" => ShapeKind::Rect,
+                    "RRect" => ShapeKind::RoundRect,
                     "Oval" => ShapeKind::Oval,
                     "Poly" => ShapeKind::Poly,
                     _ => ShapeKind::Arc,
