@@ -121,6 +121,8 @@ pub struct FreeText {
 pub enum ShapeKind {
     /// Linie, die keine Leitung ist (dünn oder gestrichelt)
     Line,
+    /// Pfeil (`Line_arr`): Grafik, keine Leitung, nicht zum Anschliessen
+    Arrow,
     Rect,
     Oval,
     Poly,
@@ -136,6 +138,43 @@ pub struct Shape {
     pub bbox: Option<Rect>,
     /// Anfang und Ende, bei einer Linie
     pub ends: Option<(P, P)>,
+}
+
+/// Welcher Teil eines Geräts ein Objekt ist.
+#[derive(Clone, Debug, PartialEq)]
+pub enum DevPart {
+    /// Anfang oder Ende der Gruppe
+    Frame,
+    /// das Symbol selbst
+    Symbol,
+    /// ein Text des Geräts (auch ein Anschluss: `Field::Pin`)
+    Text(Field),
+    Other,
+}
+
+/// Was ein Objekt der Datei im Modell ist (`Sheet::what`).
+#[derive(Clone, Debug, PartialEq)]
+pub enum What {
+    /// Teil des Formulars (gesperrt)
+    Form,
+    /// Teil eines Geräts: Platz in `devices` und welcher Teil
+    Device {
+        dev: usize,
+        part: DevPart,
+    },
+    /// Leitung: Platz in `wires`
+    Wire(usize),
+    /// dünne Linie: Platz in `shapes`
+    Line(usize),
+    /// Verbindungspunkt: Platz in `junctions`
+    Junction(usize),
+    /// freier Text: Platz in `texts`
+    Text(usize),
+    /// andere Grafik: Platz in `shapes`
+    Shape(usize),
+    /// Listen- oder Arbeitsfeld
+    Table,
+    Other,
 }
 
 /// Ein Blatt.
@@ -155,12 +194,49 @@ pub struct Sheet {
     pub form_boxes: Vec<Rect>,
     /// Zahl der Objekte in der Datei (für „neu seit Objekt n“)
     pub objects: usize,
+    /// je Objekt der Datei, was es im Modell ist
+    pub what: Vec<What>,
 }
 
 impl Sheet {
+    /// Was Objekt `obj` ist; `What::Other` für eine Nummer, die es nicht gibt.
+    pub fn what(&self, obj: usize) -> &What {
+        self.what.get(obj).unwrap_or(&What::Other)
+    }
+
     /// Das Gerät, zu dem ein Objekt gehört.
     pub fn device_of(&self, obj: usize) -> Option<&Device> {
-        self.devices.iter().find(|d| d.contains(obj))
+        match self.what(obj) {
+            What::Device { dev, .. } => self.devices.get(*dev),
+            _ => None,
+        }
+    }
+
+    /// Ist das Objekt eine Leitung oder eine dünne Linie (nicht Formular, nicht in einem Gerät)?
+    pub fn is_line(&self, obj: usize) -> bool {
+        matches!(self.what(obj), What::Wire(_) | What::Line(_))
+    }
+
+    /// Ist das Objekt ein freier Text (nicht Formular, nicht in einem Gerät)?
+    pub fn is_free_text(&self, obj: usize) -> bool {
+        matches!(self.what(obj), What::Text(_))
+    }
+
+    /// Anfang und Ende einer Leitung oder dünnen Linie.
+    pub fn line_ends(&self, obj: usize) -> Option<(P, P)> {
+        match self.what(obj) {
+            What::Wire(i) => self.wires.get(*i).map(|w| (w.a, w.b)),
+            What::Line(i) => self.shapes.get(*i).and_then(|s| s.ends),
+            _ => None,
+        }
+    }
+
+    /// Alle Linien (Leitungen und dünne Linien) mit Objekt und Enden, in der Reihenfolge der Datei.
+    pub fn lines(&self) -> Vec<(usize, P, P)> {
+        let mut v: Vec<(usize, P, P)> = self.wires.iter().map(|w| (w.obj, w.a, w.b)).collect();
+        v.extend(self.shapes.iter().filter(|s| s.kind == ShapeKind::Line).filter_map(|s| s.ends.map(|(a, b)| (s.obj, a, b))));
+        v.sort_by_key(|l| l.0);
+        v
     }
 
     /// Geräte einer Klasse.

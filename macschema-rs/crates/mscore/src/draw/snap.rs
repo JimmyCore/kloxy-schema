@@ -101,24 +101,34 @@ pub(crate) struct SnapIndex {
 impl SnapIndex {
     /// Baut den Index aus den Objekten des Blatts (dieselben Arten und Werte wie die frühere Suche).
     pub fn build(doc: &msformat::doc::Doc) -> SnapIndex {
+        SnapIndex::build_from(&msformat::model::sheet(doc))
+    }
+
+    /// Der Index aus dem Modell eines Blatts: Anschlüsse der Geräte, Enden und Stücke der Linien, Verbindungspunkte, in
+    /// der Reihenfolge der Objekte (bei gleichem Abstand gewinnt wie früher das frühere).
+    pub fn build_from(m: &kxmodel::Sheet) -> SnapIndex {
+        enum Src {
+            Pt(P, bool),
+            Seg(P, P),
+        }
+        let mut src: Vec<(usize, Src)> = m.pins().map(|(_, p)| (p.obj, Src::Pt(p.at, true))).collect();
+        src.extend(m.lines().into_iter().map(|(o, a, b)| (o, Src::Seg(a, b))));
+        src.extend(m.junctions.iter().map(|j| (j.obj, Src::Pt(j.at, false))));
+        src.sort_by_key(|s| s.0);
         let mut ix = SnapIndex::default();
-        for (oi, o) in doc.objects.iter().enumerate() {
-            let k = o.raw_kind();
-            let pin = k == "sAns";
-            if !(pin || k == "Line" || k == "Point") {
-                continue;
-            }
-            if k == "Line" {
-                if let Some(v) = o.raw_nums("line").filter(|v| v.len() >= 4) {
-                    ix.pts.push(SnapPt { p: [v[0], v[1]], pin: false });
-                    ix.pts.push(SnapPt { p: [v[2], v[3]], pin: false });
+        for (oi, s) in src {
+            match s {
+                Src::Seg(a, b) => {
+                    ix.pts.push(SnapPt { p: a, pin: false });
+                    ix.pts.push(SnapPt { p: b, pin: false });
                     ix.pt_obj.extend([oi as u32, oi as u32]);
-                    ix.segs.push([v[0], v[1], v[2], v[3]]);
+                    ix.segs.push([a[0], a[1], b[0], b[1]]);
                     ix.seg_obj.push(oi as u32);
                 }
-            } else if let Some(v) = o.raw_nums("pt").filter(|v| v.len() >= 2) {
-                ix.pts.push(SnapPt { p: [v[0], v[1]], pin });
-                ix.pt_obj.push(oi as u32);
+                Src::Pt(p, pin) => {
+                    ix.pts.push(SnapPt { p, pin });
+                    ix.pt_obj.push(oi as u32);
+                }
             }
         }
         for (i, c) in ix.pts.iter().enumerate() {

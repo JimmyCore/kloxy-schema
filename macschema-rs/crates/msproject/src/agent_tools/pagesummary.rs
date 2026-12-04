@@ -63,9 +63,9 @@ pub fn page_view(session: Option<&mut Session>, page: i64, view: &View) -> Resul
             devices.push(json!({"handle": d.first, "kind": d.code.raw, "tag": d.tag(), "name": name, "bbox": bbox, "pins": pins}));
         }
     }
-    // Leitungen und dünne Linien, in der Reihenfolge des Blatts (beides lässt sich löschen und verschieben)
-    let mut lines: Vec<(usize, [f64; 2], [f64; 2])> = m.wires.iter().map(|w| (w.obj, w.a, w.b)).collect();
-    lines.extend(m.shapes.iter().filter(|s| s.kind == ShapeKind::Line).filter_map(|s| s.ends.map(|(a, b)| (s.obj, a, b))));
+    // Leitungen, dünne Linien und Pfeile, in der Reihenfolge des Blatts (alles lässt sich löschen und verschieben)
+    let mut lines = m.lines();
+    lines.extend(m.shapes.iter().filter(|s| s.kind == ShapeKind::Arrow).filter_map(|s| s.ends.map(|(a, b)| (s.obj, a, b))));
     lines.sort_by_key(|l| l.0);
     let mut wires: Vec<Value> = lines
         .iter()

@@ -4,7 +4,7 @@
 
 use crate::doc::{Doc, Obj};
 use crate::style::{self, Attr};
-use kxmodel::{Class, DevText, Device, Field, FreeText, Junction, KindCode, Pin, Shape, ShapeKind, Sheet, Wire};
+use kxmodel::{Class, DevPart, DevText, Device, Field, FreeText, Junction, KindCode, Pin, Shape, ShapeKind, Sheet, What, Wire};
 
 fn pt(o: &Obj) -> Option<[f64; 2]> {
     o.raw_nums("pt").filter(|v| v.len() >= 2).map(|v| [v[0], v[1]])
@@ -49,7 +49,7 @@ fn device(doc: &Doc, first: usize, last: usize) -> Option<Device> {
 
 /// Das Modell eines Blatts. Geräte sind die offenen Symbolgruppen; gesperrte Gruppen und Objekte gehören zum Formular.
 pub fn sheet(doc: &Doc) -> Sheet {
-    let mut s = Sheet { header: doc.header(), objects: doc.objects.len(), ..Default::default() };
+    let mut s = Sheet { header: doc.header(), objects: doc.objects.len(), what: vec![What::Other; doc.objects.len()], ..Default::default() };
     let mut in_group = vec![false; doc.objects.len()];
     for (a, b) in doc.all_groups() {
         for g in in_group.iter_mut().take(b + 1).skip(a) {
@@ -59,11 +59,25 @@ pub fn sheet(doc: &Doc) -> Sheet {
             continue;
         }
         if let Some(d) = device(doc, a, b) {
+            let dev = s.devices.len();
+            for i in a..=b {
+                let part = if i == d.symbol {
+                    DevPart::Symbol
+                } else if let Some(t) = d.texts.iter().find(|t| t.obj == i) {
+                    DevPart::Text(t.field.clone())
+                } else if i == a || i == b {
+                    DevPart::Frame
+                } else {
+                    DevPart::Other
+                };
+                s.what[i] = What::Device { dev, part };
+            }
             s.devices.push(d);
         }
     }
     for (i, o) in doc.objects.iter().enumerate() {
         if o.is_locked() {
+            s.what[i] = What::Form;
             s.form.push(i);
             if let Some(b) = o.bbox() {
                 s.form_boxes.push(b);
@@ -77,20 +91,31 @@ pub fn sheet(doc: &Doc) -> Sheet {
         match style::base_kind(&kind) {
             "Line" => {
                 let Some(v) = o.raw_nums("line").filter(|v| v.len() >= 4) else { continue };
-                if crate::session::nets::is_wire(o) {
+                if kind.ends_with("_arr") {
+                    // Pfeil (Grafik, z. B. Richtung im Prinzipschema): weder Leitung noch Linie zum Anschliessen
+                    s.what[i] = What::Shape(s.shapes.len());
+                    s.shapes.push(Shape { obj: i, kind: ShapeKind::Arrow, bbox: o.bbox(), ends: Some(([v[0], v[1]], [v[2], v[3]])) });
+                } else if crate::session::nets::is_wire(o) {
+                    s.what[i] = What::Wire(s.wires.len());
                     s.wires.push(Wire { obj: i, a: [v[0], v[1]], b: [v[2], v[3]], width: o.style.lsize() });
                 } else {
+                    s.what[i] = What::Line(s.shapes.len());
                     s.shapes.push(Shape { obj: i, kind: ShapeKind::Line, bbox: o.bbox(), ends: Some(([v[0], v[1]], [v[2], v[3]])) });
                 }
             }
-            "List" | "Work" => s.tables.push(i),
+            "List" | "Work" => {
+                s.what[i] = What::Table;
+                s.tables.push(i);
+            }
             "Point" => {
                 if let Some(p) = pt(o) {
+                    s.what[i] = What::Junction(s.junctions.len());
                     s.junctions.push(Junction { obj: i, at: p });
                 }
             }
             "Text" => {
                 let (Some(t), Some(r)) = (o.text(), o.raw_nums("rect").filter(|v| v.len() >= 2)) else { continue };
+                s.what[i] = What::Text(s.texts.len());
                 s.texts.push(FreeText { obj: i, text: t, at: [r[0], r[1]], size: o.style.tsize(), bold: o.style.tface() & 1 == 1, font: font(o) });
             }
             k @ ("Rect" | "RRect" | "Oval" | "Poly" | "Arc") => {
@@ -100,6 +125,7 @@ pub fn sheet(doc: &Doc) -> Sheet {
                     "Poly" => ShapeKind::Poly,
                     _ => ShapeKind::Arc,
                 };
+                s.what[i] = What::Shape(s.shapes.len());
                 s.shapes.push(Shape { obj: i, kind, bbox: o.bbox(), ends: None });
             }
             _ => {}
@@ -148,6 +174,17 @@ mod tests {
             seen[i] += 1;
         }
         assert!(seen.iter().all(|n| *n <= 1));
+        // je Objekt, was es ist, passend zu den Listen
+        assert_eq!(m.what.len(), doc.objects.len());
+        for w in &m.wires {
+            assert_eq!(m.what(w.obj), &What::Wire(m.wires.iter().position(|x| x.obj == w.obj).unwrap()));
+        }
+        for (k, d) in m.devices.iter().enumerate() {
+            assert!(matches!(m.what(d.symbol), What::Device { dev, part: DevPart::Symbol } if *dev == k));
+            assert_eq!(m.device_of(d.first).map(|x| x.first), Some(d.first));
+        }
+        assert!(m.form.iter().all(|i| m.what(*i) == &What::Form));
+        assert_eq!(m.lines().len(), m.wires.len() + m.shapes.iter().filter(|s| s.kind == ShapeKind::Line).count());
     }
 
     #[test]
