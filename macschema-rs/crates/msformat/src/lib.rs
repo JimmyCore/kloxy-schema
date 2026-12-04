@@ -12,6 +12,7 @@ pub mod dxf;
 pub mod image;
 pub mod library;
 pub mod lists;
+pub mod model;
 pub mod num;
 pub mod pdf;
 pub mod pricelist;

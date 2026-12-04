@@ -1,0 +1,152 @@
+//! Vom EWF-Blatt zum Modell (`kxmodel::Sheet`). Die einzige Stelle, an der die Fachlogik ihre Sicht auf ein Blatt aus
+//! den Rohzeilen bekommt: Objektarten (`Symb`, `sAns`, `Line` …), Schlüssel (`pt`, `line`, `rect`, `kind`, `sym`) und
+//! Gruppen (`SBeg` … `SEnd`) werden hier gelesen, darüber nur noch das Modell.
+
+use crate::doc::{Doc, Obj};
+use crate::style::{self, Attr};
+use kxmodel::{Class, DevText, Device, Field, FreeText, Junction, KindCode, Pin, Shape, ShapeKind, Sheet, Wire};
+
+fn pt(o: &Obj) -> Option<[f64; 2]> {
+    o.nums("pt").filter(|v| v.len() >= 2).map(|v| [v[0], v[1]])
+}
+
+fn font(o: &Obj) -> String {
+    o.style.get(Attr::Tfont).unwrap_or("").trim().to_string()
+}
+
+fn device(doc: &Doc, first: usize, last: usize) -> Option<Device> {
+    let objs = &doc.objects[first..=last];
+    let symbol = (first..=last).find(|i| doc.objects[*i].kind() == "Symb")?;
+    let sy = &doc.objects[symbol];
+    let code = KindCode::parse(&sy.get("kind").unwrap_or_default());
+    let at = pt(sy)?;
+    let bound = objs[0].nums("bound").filter(|v| v.len() >= 4).map(|v| [v[0], v[1], v[0] + v[2], v[1] + v[3]]);
+    let mut pins = Vec::new();
+    let mut texts = Vec::new();
+    for (k, o) in objs.iter().enumerate() {
+        let obj = first + k;
+        let kind = o.kind();
+        let Some(field) = Field::of(&kind) else { continue };
+        let text = o.text().unwrap_or_default();
+        if field == Field::Pin {
+            if let Some(p) = pt(o) {
+                pins.push(Pin { obj, name: text.trim().to_string(), at: p });
+            }
+        }
+        texts.push(DevText { obj, field, text, size: o.style.tsize(), bold: o.style.tface() & 1 == 1, font: font(o) });
+    }
+    Some(Device { first, last, symbol, class: Class::of(&code), code, at, bound, sym: sy.int("sym"), ext: sy.int("ext"), pins, texts })
+}
+
+/// Das Modell eines Blatts. Geräte sind die offenen Symbolgruppen; gesperrte Gruppen und Objekte gehören zum Formular.
+pub fn sheet(doc: &Doc) -> Sheet {
+    let mut s = Sheet { header: doc.header(), objects: doc.objects.len(), ..Default::default() };
+    let mut in_group = vec![false; doc.objects.len()];
+    for (a, b) in doc.all_groups() {
+        for g in in_group.iter_mut().take(b + 1).skip(a) {
+            *g = true;
+        }
+        if doc.objects[a].is_locked() {
+            continue;
+        }
+        if let Some(d) = device(doc, a, b) {
+            s.devices.push(d);
+        }
+    }
+    for (i, o) in doc.objects.iter().enumerate() {
+        if o.is_locked() {
+            s.form.push(i);
+            continue;
+        }
+        if in_group[i] {
+            continue;
+        }
+        let kind = o.kind();
+        match style::base_kind(&kind) {
+            "Line" => {
+                let Some(v) = o.nums("line").filter(|v| v.len() >= 4) else { continue };
+                if crate::session::nets::is_wire(o) {
+                    s.wires.push(Wire { obj: i, a: [v[0], v[1]], b: [v[2], v[3]] });
+                } else {
+                    s.shapes.push(Shape { obj: i, kind: ShapeKind::Line, bbox: o.bbox() });
+                }
+            }
+            "Point" => {
+                if let Some(p) = pt(o) {
+                    s.junctions.push(Junction { obj: i, at: p });
+                }
+            }
+            "Text" => {
+                let (Some(t), Some(r)) = (o.text(), o.nums("rect").filter(|v| v.len() >= 2)) else { continue };
+                s.texts.push(FreeText { obj: i, text: t, at: [r[0], r[1]], size: o.style.tsize(), bold: o.style.tface() & 1 == 1, font: font(o) });
+            }
+            k @ ("Rect" | "RRect" | "Oval" | "Poly" | "Arc") => {
+                let kind = match k {
+                    "Rect" | "RRect" => ShapeKind::Rect,
+                    "Oval" => ShapeKind::Oval,
+                    "Poly" => ShapeKind::Poly,
+                    _ => ShapeKind::Arc,
+                };
+                s.shapes.push(Shape { obj: i, kind, bbox: o.bbox() });
+            }
+            _ => {}
+        }
+    }
+    s
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use kxmodel::FieldKind;
+
+    fn sample(page: i64) -> Option<Doc> {
+        let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../marketing/demo-aufnahmen/projekt/stand-3/Mehrzweckhalle_Nord.ewf");
+        let mut s = crate::session::Session::open(&p).ok()?;
+        s.ensure_loaded(page).ok()?;
+        s.doc(page).cloned()
+    }
+
+    #[test]
+    fn the_model_of_a_sheet_matches_its_raw_lines() {
+        let doc = sample(102).expect("Beispielprojekt Mehrzweckhalle Nord, Blatt 102");
+        let m = sheet(&doc);
+        // jede offene Symbolgruppe ist ein Gerät
+        assert_eq!(m.devices.len(), doc.groups().len());
+        // Leistungsteil: drei Motoren, drei Motorschutzschalter, eine Klemmenreihe mit zwölf Klemmen
+        assert_eq!(m.field_devices().filter(|d| d.class == Class::Field(FieldKind::Motor)).count(), 3);
+        assert_eq!(m.of_class(Class::Protection).count(), 3);
+        assert_eq!(m.terminal_rows(), vec![(730.0, vec![380.0, 400.0, 420.0, 440.0, 780.0, 800.0, 820.0, 840.0, 1180.0, 1200.0, 1220.0, 1240.0])]);
+        let q = m.devices.iter().find(|d| d.tag() == "-102Q2").expect("Motorschutz -102Q2");
+        assert_eq!((q.at, q.code.raw.as_str()), ([400.0, 860.0], "MKon_Q"));
+        assert!(q.pins.len() >= 6 && q.sym.is_some(), "{q:?}");
+        // die Schienen sind Leitungen, Formular und Leitungen getrennt
+        assert!(m.wires.iter().filter(|w| w.horizontal() && (w.a[1] - 1000.0).abs() < 0.5).count() >= 1);
+        assert!(!m.form.is_empty() && m.form.iter().all(|i| doc.objects[*i].is_locked()));
+        assert_eq!(m.objects, doc.objects.len());
+        // nichts doppelt: jedes Objekt höchstens in einem Element
+        let mut seen = vec![0u8; doc.objects.len()];
+        for d in &m.devices {
+            for i in d.first..=d.last {
+                seen[i] += 1;
+            }
+        }
+        for i in m.wires.iter().map(|w| w.obj).chain(m.junctions.iter().map(|j| j.obj)).chain(m.texts.iter().map(|t| t.obj)).chain(m.shapes.iter().map(|s| s.obj)).chain(m.form.iter().copied()) {
+            seen[i] += 1;
+        }
+        assert!(seen.iter().all(|n| *n <= 1));
+    }
+
+    #[test]
+    fn pins_and_texts_keep_names_and_fonts() {
+        let doc = sample(104).expect("Beispielprojekt Mehrzweckhalle Nord, Blatt 104");
+        let m = sheet(&doc);
+        let sensors: Vec<&Device> = m.field_devices().filter(|d| d.class == Class::Field(FieldKind::Sensor)).collect();
+        assert_eq!(sensors.len(), 2);
+        assert!(sensors.iter().all(|d| d.at[1] == 704.0 && d.pins.len() >= 2));
+        // die Klemmen tragen ihre Nummer als Anschluss
+        let numbers: Vec<String> = m.of_class(Class::Terminal).filter_map(|d| d.pins.first().map(|p| p.name.clone())).collect();
+        assert!(numbers.iter().all(|n| !n.is_empty()), "{numbers:?}");
+        assert!(m.devices.iter().flat_map(|d| d.texts.iter()).all(|t| t.size > 0.0));
+    }
+}

@@ -1,0 +1,216 @@
+//! Ein Blatt als Modell: Geräte, Leitungen, Verbindungspunkte, freie Texte, Grafik, Formular.
+//!
+//! Jedes Element nennt die Objekte, aus denen es in der Datei besteht (`obj`, `first..=last`). Das sind heute noch
+//! Listenplätze (die „Handles“ der Werkzeuge); feste Kennungen kommen mit Etappe E2.
+
+use crate::{Class, Field, KindCode, PageHeader, Rect, P};
+
+/// Anschluss eines Geräts.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Pin {
+    pub obj: usize,
+    /// Anschlussbezeichnung (`13`, `L1`, `PE`; bei Klemmen die Klemmennummer)
+    pub name: String,
+    pub at: P,
+}
+
+/// Text eines Geräts (Kennzeichen, Typ, Anschluss …) mit seiner Schrift.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DevText {
+    pub obj: usize,
+    pub field: Field,
+    pub text: String,
+    pub size: f64,
+    pub bold: bool,
+    pub font: String,
+}
+
+/// Ein Gerät auf dem Blatt (eine Symbolgruppe).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Device {
+    /// erstes und letztes Objekt der Gruppe; `first` ist das Handle des Geräts
+    pub first: usize,
+    pub last: usize,
+    /// das Objekt des Symbols selbst
+    pub symbol: usize,
+    pub code: KindCode,
+    pub class: Class,
+    /// Einfügepunkt
+    pub at: P,
+    /// Rahmen der Gruppe (x0, y0, x1, y1)
+    pub bound: Option<Rect>,
+    /// Verweis in die Projektdatenbank (Symboldatensatz)
+    pub sym: Option<i64>,
+    /// Verweis auf die Zeichnung im Blatt (`Ext n`)
+    pub ext: Option<i64>,
+    pub pins: Vec<Pin>,
+    pub texts: Vec<DevText>,
+}
+
+impl Device {
+    /// Text einer Art (der erste, wenn es mehrere gibt).
+    pub fn text(&self, field: &Field) -> Option<&DevText> {
+        self.texts.iter().find(|t| &t.field == field)
+    }
+
+    /// Kennzeichen, eine Zeile, ohne Rand; leer, wenn das Gerät keines zeigt (Teilsymbole).
+    pub fn tag(&self) -> String {
+        self.text(&Field::Tag).map(|t| t.text.trim().replace('\n', " ")).unwrap_or_default()
+    }
+
+    /// Gehört das Objekt zu diesem Gerät?
+    pub fn contains(&self, obj: usize) -> bool {
+        (self.first..=self.last).contains(&obj)
+    }
+
+    /// Anschluss nach Namen.
+    pub fn pin(&self, name: &str) -> Option<&Pin> {
+        self.pins.iter().find(|p| p.name.trim() == name)
+    }
+}
+
+/// Elektrische Leitung (ein gerades Stück).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Wire {
+    pub obj: usize,
+    pub a: P,
+    pub b: P,
+}
+
+impl Wire {
+    pub fn horizontal(&self) -> bool {
+        (self.a[1] - self.b[1]).abs() < 0.01
+    }
+    pub fn vertical(&self) -> bool {
+        (self.a[0] - self.b[0]).abs() < 0.01
+    }
+    /// Endet die Leitung in `p`?
+    pub fn ends_at(&self, p: P) -> bool {
+        crate::same(self.a, p) || crate::same(self.b, p)
+    }
+    /// Kleinstes und grösstes x.
+    pub fn x_span(&self) -> (f64, f64) {
+        (self.a[0].min(self.b[0]), self.a[0].max(self.b[0]))
+    }
+}
+
+/// Verbindungspunkt (Abzweig).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Junction {
+    pub obj: usize,
+    pub at: P,
+}
+
+/// Freier Text (nicht Teil eines Geräts, nicht Formular).
+#[derive(Clone, Debug, PartialEq)]
+pub struct FreeText {
+    pub obj: usize,
+    pub text: String,
+    /// Ecke des Textrahmens
+    pub at: P,
+    pub size: f64,
+    pub bold: bool,
+    pub font: String,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum ShapeKind {
+    /// Linie, die keine Leitung ist (dünn oder gestrichelt)
+    Line,
+    Rect,
+    Oval,
+    Poly,
+    Arc,
+    Other(String),
+}
+
+/// Grafik ohne elektrische Bedeutung.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Shape {
+    pub obj: usize,
+    pub kind: ShapeKind,
+    pub bbox: Option<Rect>,
+}
+
+/// Ein Blatt.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Sheet {
+    pub header: PageHeader,
+    pub devices: Vec<Device>,
+    pub wires: Vec<Wire>,
+    pub junctions: Vec<Junction>,
+    pub texts: Vec<FreeText>,
+    pub shapes: Vec<Shape>,
+    /// Objekte des Formulars (Rahmen, Schriftfeld): gesperrt, nie Teil eines Vorschlags
+    pub form: Vec<usize>,
+    /// Zahl der Objekte in der Datei (für „neu seit Objekt n“)
+    pub objects: usize,
+}
+
+impl Sheet {
+    /// Das Gerät, zu dem ein Objekt gehört.
+    pub fn device_of(&self, obj: usize) -> Option<&Device> {
+        self.devices.iter().find(|d| d.contains(obj))
+    }
+
+    /// Geräte einer Klasse.
+    pub fn of_class(&self, class: Class) -> impl Iterator<Item = &Device> {
+        self.devices.iter().filter(move |d| d.class == class)
+    }
+
+    /// Feldgeräte.
+    pub fn field_devices(&self) -> impl Iterator<Item = &Device> {
+        self.devices.iter().filter(|d| d.class.is_field())
+    }
+
+    /// Klemmenreihen: Höhe und x-Lagen der Klemmen (Einfügepunkte), von oben nach unten, je Reihe von links nach rechts.
+    pub fn terminal_rows(&self) -> Vec<(f64, Vec<f64>)> {
+        let mut rows: Vec<(f64, Vec<f64>)> = Vec::new();
+        for d in self.of_class(Class::Terminal) {
+            match rows.iter_mut().find(|r| (r.0 - d.at[1]).abs() < 0.5) {
+                Some(r) => r.1.push(d.at[0]),
+                None => rows.push((d.at[1], vec![d.at[0]])),
+            }
+        }
+        rows.sort_by(|a, b| b.0.total_cmp(&a.0));
+        for r in rows.iter_mut() {
+            r.1.sort_by(f64::total_cmp);
+        }
+        rows
+    }
+
+    /// Alle Anschlüsse mit ihrem Gerät.
+    pub fn pins(&self) -> impl Iterator<Item = (&Device, &Pin)> {
+        self.devices.iter().flat_map(|d| d.pins.iter().map(move |p| (d, p)))
+    }
+
+    /// Ist `obj` ein Teil des Formulars?
+    pub fn is_form(&self, obj: usize) -> bool {
+        self.form.binary_search(&obj).is_ok()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::FieldKind;
+
+    fn dev(first: usize, kind: &str, at: P) -> Device {
+        let code = KindCode::parse(kind);
+        Device { first, last: first + 2, symbol: first + 1, class: Class::of(&code), code, at, bound: None, sym: None, ext: None, pins: vec![], texts: vec![] }
+    }
+
+    #[test]
+    fn terminal_rows_and_queries() {
+        let mut s =
+            Sheet { devices: vec![dev(0, "MKle_X", [120.0, 434.0]), dev(3, "mKle_X", [100.0, 434.0]), dev(6, "mKle_X", [400.0, 830.0]), dev(9, "MGer_M", [100.0, 274.0])], ..Default::default() };
+        s.devices[0].texts.push(DevText { obj: 1, field: Field::Tag, text: " -X1\n".into(), size: 12.0, bold: false, font: String::new() });
+        assert_eq!(s.terminal_rows(), vec![(830.0, vec![400.0]), (434.0, vec![100.0, 120.0])]);
+        assert_eq!(s.device_of(4).map(|d| d.first), Some(3));
+        assert_eq!(s.devices[0].tag(), "-X1");
+        assert_eq!(s.field_devices().count(), 1);
+        assert_eq!(s.devices[3].class, Class::Field(FieldKind::Motor));
+        let w = Wire { obj: 20, a: [100.0, 434.0], b: [100.0, 274.0] };
+        assert!(w.vertical() && !w.horizontal() && w.ends_at([100.0, 274.0]));
+    }
+}

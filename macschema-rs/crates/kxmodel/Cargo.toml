@@ -1,0 +1,8 @@
+[package]
+name = "kxmodel"
+description = "kloxy-Engine: getipptes Modell eines Schemas (Blatt, Gerät, Anschluss, Leitung, Text), ohne Wissen über Dateiformate"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
