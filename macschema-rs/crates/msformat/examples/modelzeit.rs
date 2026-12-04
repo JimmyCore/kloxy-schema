@@ -21,5 +21,14 @@ fn main() {
             worst = (d, *p, doc.objects.len());
         }
     }
-    println!("{} Blätter, {} Objekte: Modell aller Blätter {:?}, im Mittel {:?} je Blatt, am längsten Blatt {} ({} Objekte) {:?}", pages.len(), objs, total, total / pages.len().max(1) as u32, worst.1, worst.2, worst.0);
+    println!(
+        "{} Blätter, {} Objekte: Modell aller Blätter {:?}, im Mittel {:?} je Blatt, am längsten Blatt {} ({} Objekte) {:?}",
+        pages.len(),
+        objs,
+        total,
+        total / pages.len().max(1) as u32,
+        worst.1,
+        worst.2,
+        worst.0
+    );
 }

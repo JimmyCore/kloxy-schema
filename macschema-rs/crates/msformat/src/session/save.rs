@@ -116,12 +116,12 @@ impl Session {
                     for st in self.pages.values_mut().filter(|st| st.dirty) {
                         let h = st.doc.header();
                         let items = crate::draw::doc_items_with(&st.doc, &logos, &lists);
-                        std::sync::Arc::make_mut(&mut st.doc).set_preview_pdf(crate::pdf::to_pdf(&[crate::pdf::PdfPage { width: h.paper[2], height: h.paper[3], items }]));
+                        crate::doc::edit_doc(&mut st.doc).set_preview_pdf(crate::pdf::to_pdf(&[crate::pdf::PdfPage { width: h.paper[2], height: h.paper[3], items }]));
                     }
                 }
                 for (num, st) in self.pages.iter_mut() {
                     if st.dirty {
-                        std::sync::Arc::make_mut(&mut st.doc).set_header("modify", &today());
+                        crate::doc::edit_doc(&mut st.doc).set_header("modify", &today());
                         write_atomic(&p.dir.join(page_file_name(*num)), &st.doc.to_bytes())?;
                         st.dirty = false;
                         // update page modification date in main.ewm
@@ -174,7 +174,7 @@ impl Session {
             Container::Single(f) => {
                 if let Some(st) = self.pages.get_mut(&0) {
                     if st.dirty {
-                        std::sync::Arc::make_mut(&mut st.doc).set_header("modify", &today());
+                        crate::doc::edit_doc(&mut st.doc).set_header("modify", &today());
                         write_atomic(f, &st.doc.to_bytes())?;
                         st.dirty = false;
                     }
@@ -284,7 +284,7 @@ impl Session {
                 continue;
             }
             let mut changed = false;
-            for o in std::sync::Arc::make_mut(&mut st.doc).objects.iter_mut() {
+            for o in crate::doc::edit_doc(&mut st.doc).objects.iter_mut() {
                 let keys: &[&str] = if o.raw_kind() == "Symb" { &["sym", "ref"] } else { &["sym"] };
                 for key in keys {
                     if let Some(v) = o.raw_int(key) {
@@ -301,7 +301,7 @@ impl Session {
             }
             if changed {
                 st.dirty = true;
-                std::sync::Arc::make_mut(&mut st.doc).touch();
+                crate::doc::edit_doc(&mut st.doc).touch();
             }
         }
         self.removed_syms.clear();

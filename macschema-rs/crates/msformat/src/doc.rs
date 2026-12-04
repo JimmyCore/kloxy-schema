@@ -164,6 +164,22 @@ pub struct Doc {
     /// Original object/ext snapshot to detect changes.
     orig_bytes_len: usize,
     modified: bool,
+    /// Stand des Inhalts: bei jeder Änderung ein neuer, nie wiederkehrender Wert (Schlüssel für das Modell im
+    /// Zwischenspeicher der Sitzung). Eine Kopie behält ihn, bis sie selbst geändert wird.
+    gen: u64,
+}
+
+/// Nächster Stand für [`Doc::gen`], über alle Blätter eindeutig.
+fn next_gen() -> u64 {
+    static GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    GEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Ein geteiltes Blatt zum Ändern holen (Copy-on-Write) und seinen Stand weiterzählen.
+pub fn edit_doc(doc: &mut std::sync::Arc<Doc>) -> &mut Doc {
+    let d = std::sync::Arc::make_mut(doc);
+    d.gen = next_gen();
+    d
 }
 
 impl Doc {
@@ -193,7 +209,7 @@ impl Doc {
             }
         }
         let exts = raw.section("EXTENSION").map(|s| s.records().cloned().collect()).unwrap_or_default();
-        Ok(Doc { raw, objects, exts, enc, orig_bytes_len: data.len(), modified: false })
+        Ok(Doc { raw, objects, exts, enc, orig_bytes_len: data.len(), modified: false, gen: next_gen() })
     }
 
     pub fn load(path: &std::path::Path) -> std::io::Result<Doc> {
@@ -204,6 +220,12 @@ impl Doc {
     /// Marks the document as changed (header modify date, preview, tail).
     pub fn touch(&mut self) {
         self.modified = true;
+        self.gen = next_gen();
+    }
+
+    /// Stand des Inhalts (siehe Feld `gen`).
+    pub fn gen(&self) -> u64 {
+        self.gen
     }
 
     /// Replaces the embedded preview (`PREVIEW pdf` / `data N` / bytes), as

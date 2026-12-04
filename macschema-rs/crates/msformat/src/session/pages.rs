@@ -298,7 +298,7 @@ impl Session {
         }
         self.ensure_loaded(old)?;
         let mut st = self.pages.remove(&old).unwrap();
-        std::sync::Arc::make_mut(&mut st.doc).set_header("number", &new.to_string());
+        crate::doc::edit_doc(&mut st.doc).set_header("number", &new.to_string());
         st.dirty = true;
         self.pages.insert(new, st);
         self.delete_files.insert(old);
