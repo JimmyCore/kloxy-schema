@@ -206,13 +206,25 @@ impl Aufbau {
             }
             out.frame_height = h.frame[3];
         }
-        // eine eigene Höhe des Blatts gilt nur als Spielart (bis 60 pt daneben); ein Blatt, das ganz anders gezeichnet
-        // ist, wird nicht zum Vorbild für Neues
+        // Eigene Höhen des Blatts: Ist eine Höhe im Projekt einheitlich (abgelesen), gilt die des Blatts nur als Spielart
+        // (bis 60 pt daneben), damit ein verzeichnetes Blatt nicht zum Vorbild für Neues wird. Ist sie es nicht (Vorgabe,
+        // uneinheitliches Projekt), gilt die Reihe des Blatts selbst: Neues reiht sich neben das Vorhandene.
         let own = sample(doc, &h);
+        let mut from_sheet: Vec<Band> = Vec::new();
         for b in Band::ALL {
             if let Some((v, n)) = mode(own.iter().filter(|s| s.0 == b).map(|s| s.1)) {
-                if (n >= 2 || b == Band::Rails) && (v - out.get(b)).abs() <= 60.0 {
+                let take = if self.is_learned(b) { (n >= 2 || b == Band::Rails) && (v - out.get(b)).abs() <= 60.0 } else { true };
+                if take {
                     out.set(b, v);
+                    from_sheet.push(b);
+                }
+            }
+        }
+        // Kabel und Feldgeräte hängen an der Klemmenlinie: kommt sie vom Blatt, folgen sie ihr in den Abständen des Aufbaus
+        if from_sheet.contains(&Band::Terminals) {
+            for b in [Band::Cable, Band::Field] {
+                if !from_sheet.contains(&b) {
+                    out.set(b, out.terminals - (self.terminals - self.get(b)));
                 }
             }
         }

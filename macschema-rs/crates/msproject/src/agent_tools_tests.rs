@@ -476,12 +476,13 @@ fn with_a_sheet_layout_a_motor_never_lands_in_the_middle_of_the_sheet() {
     fx.layout = Some(test_layout());
     let frame = fx.session.as_ref().unwrap().doc(11).unwrap().header().frame;
     assert_eq!((frame[1], frame[3]), (40.0, 1108.0), "die Höhen unten gelten für dieses Formular");
-    // der Motor: das Modell nennt eine Höhe mitten im Blatt, er landet unten im Feld
+    // der Motor: das Modell nennt eine Höhe mitten im Blatt, er landet unten im Feld. Das Blatt hat seine Klemmenreihe
+    // auf 454 (eine Spielart des Aufbaus, 434): die Feldgeräte folgen ihr im Abstand des Aufbaus (160), also 294
     let idx = fx.ok("search_symbols", json!({"query": "MGer_M"})).0;
     let motor = idx.as_array().unwrap().iter().find(|s| s["kind"].as_str().is_some_and(|k| k.trim() == "MGer_M")).expect("ein Motor in der Bibliothek")["id"].as_str().unwrap().to_string();
     let (v, line) = fx.ok("place_symbol", json!({"symbol_id": motor, "x": 1400, "y": 700}));
-    assert!(line.ends_with("(1400, 274)"), "{line}");
-    assert!(v["moved"].as_str().unwrap().contains("Feldgeräte") && v["moved"].as_str().unwrap().contains("274"), "{v}");
+    assert!(line.ends_with("(1400, 294)"), "{line}");
+    assert!(v["moved"].as_str().unwrap().contains("Feldgeräte") && v["moved"].as_str().unwrap().contains("294"), "{v}");
     // eine Klemme ebenso: auf die Klemmenlinie. Dieses Blatt hat schon eine Reihe auf 454, nahe am Aufbau (434):
     // Neues reiht sich dort ein
     let term = fx.ok("search_symbols", json!({"query": "Kle_X"})).0[0]["id"].as_str().unwrap().to_string();
@@ -494,7 +495,7 @@ fn with_a_sheet_layout_a_motor_never_lands_in_the_middle_of_the_sheet() {
     let (v, line) = fx.ok("check_consistency", json!({}));
     let f = v["layout_findings"].as_array().expect("Befund zum Blattaufbau");
     assert_eq!(f.len(), 1, "{v}");
-    assert!(f[0]["text"].as_str().unwrap().contains("richtig ist y 274") && line.contains("neben dem Blattaufbau"), "{v} {line}");
+    assert!(f[0]["text"].as_str().unwrap().contains("richtig ist y 294") && line.contains("neben dem Blattaufbau"), "{v} {line}");
     let _ = std::fs::remove_dir_all(&tmp);
 }
 
@@ -527,9 +528,10 @@ fn with_a_sheet_layout_the_feeder_needs_no_height() {
         v.dedup();
         v
     };
-    // die Kabel des Blatts liegen auf 414 (nahe am Aufbau: gilt), die Feldgeräte nach dem Aufbau auf 274
+    // die Kabel des Blatts liegen auf 414 (nahe am Aufbau: gilt), die Feldgeräte folgen der Klemmenreihe 454 im Abstand
+    // des Aufbaus (160) auf 294
     assert!(ys("Kab_W").contains(&414.0), "Kabel: {:?}", ys("Kab_W"));
-    assert!(ys("Ger_M").contains(&274.0), "Feldgeräte: {:?}", ys("Ger_M"));
+    assert!(ys("Ger_M").contains(&294.0), "Feldgeräte: {:?}", ys("Ger_M"));
     // ohne Aufbau braucht es die Höhe wie bisher
     fx.layout = None;
     assert!(fx.err("place_field_feeder", json!({"device": "Pumpe 1~", "x": 700})).contains("'y' fehlt"));
