@@ -17,6 +17,7 @@ use crate::geom::P;
 use kxmodel::Role;
 use msformat::doc::Doc;
 use msformat::library::SymbolFile;
+use msformat::model::{Slot, Sym};
 use msformat::session::Session;
 use serde::{Deserialize, Serialize};
 
@@ -178,7 +179,7 @@ pub struct Placed {
 
 /// Das Gerät, das an Objekt `start` beginnt (eben gesetzt), aus dem Modell des Blatts.
 fn placed(doc: &Doc, r: &std::ops::Range<usize>) -> Option<kxmodel::Device> {
-    msformat::model::sheet(doc).devices.into_iter().find(|d| d.first == r.start)
+    msformat::model::sheet(doc).devices.into_iter().find(|d| d.id == r.start.eid())
 }
 
 fn tag_in(doc: &Doc, r: &std::ops::Range<usize>) -> String {
@@ -212,7 +213,7 @@ pub fn place(s: &mut Session, page: i64, pl: &Plan, names: &[String], y: &FieldS
     }
     let ken = master.clone().and_then(|r| {
         let d = s.doc(page)?;
-        let sym_id = placed(d, &r)?.sym?;
+        let sym_id = placed(d, &r)?.device?.sym();
         s.project()?.sym(sym_id)?.get_str("ken")?.trim().parse::<i64>().ok()
     });
     if let Some(k) = ken {
@@ -357,7 +358,7 @@ pub fn check_bands(doc: &Doc, b: &Bands) -> Vec<BandFinding> {
     let rows = terminal_rows(doc);
     // Kabelteile nach Höhe, dann nach x zu Gruppen zusammenhängender Teile
     let m = msformat::model::sheet(doc);
-    let mut parts: Vec<(f64, f64, usize, usize)> = m.devices.iter().filter(|d| d.code.family == "Kab" && d.code.letter == "W").map(|d| (d.at[1], d.at[0], d.first, d.symbol)).collect();
+    let mut parts: Vec<(f64, f64, usize, usize)> = m.devices.iter().filter(|d| d.code.family == "Kab" && d.code.letter == "W").map(|d| (d.at[1], d.at[0], d.id.slot(), d.symbol.slot())).collect();
     parts.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.total_cmp(&b.1)));
     let mut clusters: Vec<Vec<(f64, f64, usize, usize)>> = Vec::new();
     for p in parts {
@@ -392,7 +393,7 @@ pub fn check_bands(doc: &Doc, b: &Bands) -> Vec<BandFinding> {
                 v
             };
             let first = parts[0].1;
-            let at = m.devices.iter().find(|d| d.symbol == first).map(|d| d.at).unwrap_or([0.0, want]);
+            let at = m.devices.iter().find(|d| d.symbol.slot() == first).map(|d| d.at).unwrap_or([0.0, want]);
             BandFinding {
                 objs: parts.iter().map(|p| p.1).collect(),
                 at,
@@ -453,7 +454,7 @@ mod tests {
         let mut s = Session::open(&dir).unwrap();
         s.ensure_loaded(11).unwrap();
         // das Kabel -W2 (Teile bei x 320 … 380, y 414) um 10 pt nach unten schieben
-        let ids: Vec<usize> = msformat::model::sheet(s.doc(11).unwrap()).of_class(kxmodel::Class::Cable).filter(|d| d.at[0] < 400.0).map(|d| d.first).collect();
+        let ids: Vec<usize> = msformat::model::sheet(s.doc(11).unwrap()).of_class(kxmodel::Class::Cable).filter(|d| d.at[0] < 400.0).map(|d| d.id.slot()).collect();
         assert_eq!(ids.len(), 4, "Kabel und drei Adern");
         for a in ids {
             let (a, z) = s.doc(11).unwrap().group_of(a).unwrap();

@@ -4,6 +4,7 @@
 use crate::base::geometry::{hit, in_rect, snap_grid};
 use crate::workspace::Workspace;
 use msformat::draw::P;
+use msformat::model::Slot;
 use msformat::session::default_line_style;
 use msproject::geom::device_frames;
 use msproject::linemode::{self, LineMode};
@@ -581,7 +582,7 @@ impl Workspace {
                 let items = self.page_items(ev.page);
                 // dieselbe Wahl wie der Hover und der Leitungsgriff (`pick`)
                 let found = self.pick(ev.page, p, ev.tol).map(|x| x.0);
-                let is_line = |w: &Self, o: usize| w.session.as_ref().and_then(|s| s.model(ev.page)).is_some_and(|m| m.is_line(o));
+                let is_line = |w: &Self, o: usize| w.session.as_ref().and_then(|s| s.model(ev.page)).is_some_and(|m| m.is_line(o.eid()));
                 match found {
                     Some(o) => {
                         // eine Leitung: der ganze Zug wie beim gewöhnlichen Klick (`wire_grab`), auch mit Umschalt

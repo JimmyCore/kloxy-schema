@@ -15,6 +15,7 @@
 use kxmodel::{Class, KindCode, Role};
 use msformat::doc::{Doc, PageHeader};
 use msformat::model;
+use msformat::model::Slot;
 use msformat::session::Session;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -544,7 +545,7 @@ pub fn check(aufbau: &Aufbau, doc: &Doc, from: usize) -> Vec<(usize, String)> {
     let rows: Vec<f64> = crate::feldabgang::terminal_rows(doc).into_iter().filter(|r| r.1.len() >= 2).map(|r| r.0).collect();
     let page = aufbau.for_page(doc);
     let mut out = Vec::new();
-    for d in model::sheet(doc).devices.iter().filter(|d| d.first >= from) {
+    for d in model::sheet(doc).devices.iter().filter(|d| d.id >= from.eid()) {
         let Some(band) = Band::of_code(&d.code) else { continue };
         if band == Band::Rails {
             continue;
@@ -554,7 +555,7 @@ pub fn check(aufbau: &Aufbau, doc: &Doc, from: usize) -> Vec<(usize, String)> {
         let ok = (p[1] - want).abs() < 0.5 || (band == Band::Terminals && rows.iter().any(|r| (r - p[1]).abs() < 0.5));
         if !ok {
             let tag = Some(d.tag()).filter(|t| !t.is_empty()).unwrap_or_else(|| "ohne Kennzeichen".into());
-            out.push((d.first, format!("Blattaufbau, {}: {tag} liegt auf y {:.0}, richtig ist y {:.0}", band.name(), p[1], want)));
+            out.push((d.id.slot(), format!("Blattaufbau, {}: {tag} liegt auf y {:.0}, richtig ist y {:.0}", band.name(), p[1], want)));
         }
     }
     out

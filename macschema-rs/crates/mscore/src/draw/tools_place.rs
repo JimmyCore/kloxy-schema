@@ -5,6 +5,7 @@ use crate::base::geometry::hit;
 use crate::draw::tools::*;
 use crate::workspace::Workspace;
 use msformat::draw::P;
+use msformat::model::Slot;
 use msformat::session::default_line_style;
 use msproject::linemode::LineMode;
 
@@ -266,7 +267,7 @@ impl Workspace {
         let found = {
             let Some(m) = self.session.as_ref().and_then(|s| s.model(ev.page)) else { return false };
             let locked = self.locked_set(ev.page);
-            let text_of = |o: usize| match m.what(o) {
+            let text_of = |o: usize| match m.what(o.eid()) {
                 kxmodel::What::Text(k) => m.texts.get(*k).map(|t| t.text.clone()),
                 _ => None,
             };
@@ -290,7 +291,7 @@ impl Workspace {
         }
         let old = {
             let m = self.session.as_ref().and_then(|s| s.model(page)).ok_or("Kein Blatt gewählt.")?;
-            let t = match m.what(idx) {
+            let t = match m.what(idx.eid()) {
                 kxmodel::What::Text(k) if !self.locked_set(page).contains(&idx) => m.texts.get(*k),
                 _ => None,
             };

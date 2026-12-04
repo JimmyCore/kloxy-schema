@@ -15,6 +15,7 @@
 //! Herkunft: `App::chan_follow` des alten Editors (`archiv/msedit-2026-11-26/src/panels/chantextui.rs`).
 
 use crate::workspace::Workspace;
+use msformat::model::Slot;
 use msformat::session::chantext::{AksRule, ChanBaseline, ChanReport, TextFix};
 use msformat::session::nets::Potentials;
 use msproject::labels::{LabelBaseline, LabelReport, LabelTemplate};
@@ -290,7 +291,7 @@ impl Workspace {
     /// Wohin ein Verweistext Prinzip ↔ Elektro zeigt (Blatt, `Sym`). Leer, wenn das Objekt keiner ist.
     pub(crate) fn xref_text_targets(&mut self, page: i64, idx: usize) -> Vec<(i64, i64)> {
         let has = self.kp.as_ref().is_some_and(|k| !k.plant.princ_labels.is_empty());
-        let is_text = self.session.as_ref().and_then(|s| s.model(page)).is_some_and(|m| m.texts.iter().any(|t| t.obj == idx && msproject::xrefs::is_place_text(&t.text)));
+        let is_text = self.session.as_ref().and_then(|s| s.model(page)).is_some_and(|m| m.texts.iter().any(|t| t.id == idx.eid() && msproject::xrefs::is_place_text(&t.text)));
         if !has || !is_text {
             return vec![];
         }

@@ -12,6 +12,7 @@ use crate::draw::snap::SnapKind;
 use crate::draw::tools::InputOut;
 use crate::workspace::Workspace;
 use msformat::draw::P;
+use msformat::model::{Slot, Sym};
 use msformat::session::nets::{plan_wires_on, wire_geometry, PageGraph};
 use msformat::style::Style;
 use serde::Serialize;
@@ -98,7 +99,7 @@ impl Workspace {
                 _ => on_inside(a, b, p),
             };
             if hit {
-                return Some(doc.objects[w.obj].style.clone());
+                return Some(doc.objects[w.id.slot()].style.clone());
             }
         }
         None
@@ -193,7 +194,7 @@ impl Workspace {
         // (ein weiteres Leitungsende, ein Punkt oder ein Anschluss darauf), und die Länge
         let segs: Vec<[f64; 4]> = ids
             .iter()
-            .filter_map(|i| match m.what(*i) {
+            .filter_map(|i| match m.what(i.eid()) {
                 kxmodel::What::Wire(k) => m.wires.get(*k).map(|w| [w.a[0], w.a[1], w.b[0], w.b[1]]),
                 _ => None,
             })
@@ -221,13 +222,13 @@ impl Workspace {
         let (mut pins, mut joined, mut tag) = (0usize, 0usize, String::new());
         let mut syms: std::collections::BTreeSet<i64> = Default::default();
         for id in ids {
-            let Some(d) = m.device_of(*id) else { continue };
-            match m.what(*id) {
+            let Some(d) = m.device_of(id.eid()) else { continue };
+            match m.what(id.eid()) {
                 kxmodel::What::Device { part: kxmodel::DevPart::Text(kxmodel::Field::Pin), .. } => {
-                    let Some(pin) = d.pins.iter().find(|p| p.obj == *id) else { continue };
+                    let Some(pin) = d.pins.iter().find(|p| p.id == id.eid()) else { continue };
                     let p = pin.at;
                     // der Anschluss selbst steht im Graphen, wenn er zu einem Symbol gehört (er trägt den Verweis seines Geräts)
-                    let sym = d.sym.filter(|s| *s > 0);
+                    let sym = d.device.map(|x| x.sym()).filter(|s| *s > 0);
                     let own = sym.is_some() as usize;
                     syms.extend(sym);
                     let conn = g.wire_ends_at(p) + g.wires_through(p) > 0 || g.pins_at(p) > own;
@@ -272,7 +273,7 @@ impl Workspace {
             }
             // Leitungen und Verbindungspunkte zählen nicht: auf einem Abzweig gilt die Leitung (ein Punkt allein liesse sich
             // sonst von ihr wegziehen)
-            if ok(o) && o < m.objects && !m.is_line(o) && !matches!(m.what(o), kxmodel::What::Junction(_)) {
+            if ok(o) && o < m.objects && !m.is_line(o.eid()) && !matches!(m.what(o.eid()), kxmodel::What::Junction(_)) {
                 best = Some((o, d));
             }
         }

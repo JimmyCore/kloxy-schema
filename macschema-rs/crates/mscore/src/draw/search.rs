@@ -13,6 +13,7 @@
 use crate::commands::CommandOut;
 use crate::out::out;
 use crate::workspace::Workspace;
+use msformat::model::Slot;
 use serde::{Deserialize, Serialize};
 
 /// Obergrenze der Trefferliste (die Oberfläche zeigt sie in einer festen Liste).
@@ -142,7 +143,7 @@ impl Workspace {
                             let t = o.text()?;
                             let (start, len) = locate(&t, q)?;
                             let at = o.bbox().map(|b| [(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0]);
-                            Some((i, m.kind_name(i), t, start, len, at))
+                            Some((i, m.kind_name(i.eid()), t, start, len, at))
                         })
                         .collect()
                 })
@@ -180,9 +181,9 @@ impl Workspace {
         let m = self.session.as_ref()?.model(self.sel_page)?;
         let mut text = None;
         for &i in &self.selection {
-            match m.what(i) {
+            match m.what(i.eid()) {
                 kxmodel::What::Device { dev, part: kxmodel::DevPart::Text(kxmodel::Field::Tag) } => {
-                    let t = m.devices[*dev].texts.iter().find(|t| t.obj == i).map(|t| t.text.replace('\n', " ")).unwrap_or_default();
+                    let t = m.devices[*dev].texts.iter().find(|t| t.id == i.eid()).map(|t| t.text.replace('\n', " ")).unwrap_or_default();
                     return Some(RenameTarget { kind: "tag", idx: i, text: t });
                 }
                 kxmodel::What::Text(k) if text.is_none() && !self.locked_set(self.sel_page).contains(&i) => {
@@ -194,8 +195,8 @@ impl Workspace {
         // ein Gerät ohne gewähltes Kennzeichenfeld: das Feld seiner Gruppe
         if text.is_none() {
             for &i in &self.selection {
-                if let Some(t) = m.device_of(i).and_then(|d| d.text(&kxmodel::Field::Tag)) {
-                    return Some(RenameTarget { kind: "tag", idx: t.obj, text: t.text.replace('\n', " ") });
+                if let Some(t) = m.device_of(i.eid()).and_then(|d| d.text(&kxmodel::Field::Tag)) {
+                    return Some(RenameTarget { kind: "tag", idx: t.id.slot(), text: t.text.replace('\n', " ") });
                 }
             }
         }
@@ -285,7 +286,7 @@ pub fn replace(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let mut last = None;
     for (p, o) in targets {
         let Some(obj) = w.session.as_ref().and_then(|s| s.doc(p)).and_then(|d| d.objects.get(o)) else { continue };
-        let kind = w.session.as_ref().and_then(|s| s.model(p)).map(|m| m.kind_name(o)).unwrap_or_default();
+        let kind = w.session.as_ref().and_then(|s| s.model(p)).map(|m| m.kind_name(o.eid())).unwrap_or_default();
         // der Text kann sich durch ein früheres Ersetzen schon geändert haben (Kennzeichen erscheinen mehrfach)
         let Some(cur) = obj.text() else { continue };
         if !w.text_replaceable(p, o, &kind) {

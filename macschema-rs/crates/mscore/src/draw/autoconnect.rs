@@ -6,6 +6,7 @@ use crate::commands::CommandOut;
 use crate::out::{no, out};
 use crate::workspace::Workspace;
 use msformat::draw::Prim;
+use msformat::model::Slot;
 use msformat::session::default_line_style;
 use msformat::session::nets::page_graph;
 use msproject::autoconnect::propose_links_with;
@@ -153,7 +154,7 @@ impl Workspace {
         let Some(doc) = self.session.as_ref().and_then(|s| s.doc(page)) else { return vec![] };
         let Some(m) = self.session.as_ref().and_then(|s| s.model(page)) else { return vec![] };
         // Gruppe = Platz des Geräts im Modell (gleiche Reihenfolge wie die Gruppen des Blatts)
-        let group_of = |o: usize| match m.what(o) {
+        let group_of = |o: usize| match m.what(o.eid()) {
             kxmodel::What::Device { dev, .. } => Some(*dev),
             _ => None,
         };
@@ -176,7 +177,7 @@ impl Workspace {
         let net_devs: Vec<HashSet<usize>> = graph.nets.iter().map(|n| n.pins.iter().filter_map(|p| group_of(p.obj)).collect()).collect();
         let mut wire_segs: Vec<([f64; 4], HashSet<usize>)> = Vec::new();
         for w in &m.wires {
-            let devs = graph.net_of_obj.get(&w.obj).and_then(|k| net_devs.get(*k)).cloned().unwrap_or_default();
+            let devs = graph.net_of_obj.get(&w.id.slot()).and_then(|k| net_devs.get(*k)).cloned().unwrap_or_default();
             wire_segs.push(([w.a[0], w.a[1], w.b[0], w.b[1]], devs));
         }
         let mut all_pins: Vec<P> = pins.iter().map(|m| m.0).collect();
@@ -218,7 +219,7 @@ impl Workspace {
         let Some(m) = self.session.as_ref().and_then(|s| s.model(page)) else { return };
         // freie Anschlüsse der gewählten Objekte; Ziele nicht an der Auswahl selbst
         let sel: HashSet<usize> = self.selection.iter().copied().collect();
-        let own: Vec<P> = m.pins().filter(|(_, p)| sel.contains(&p.obj)).map(|(_, p)| p.at).collect();
+        let own: Vec<P> = m.pins().filter(|(_, p)| sel.contains(&p.id.slot())).map(|(_, p)| p.at).collect();
         let sources: Vec<P> = pins.iter().filter(|m| !m.1 && own.iter().any(|q| same(*q, m.0))).map(|m| m.0).collect();
         let exclude = |p: P| own.iter().any(|q| same(*q, p));
         let links = self.plan_links(page, &sources, &exclude, None);

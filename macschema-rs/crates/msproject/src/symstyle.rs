@@ -14,6 +14,7 @@
 use kxmodel::Device;
 use msformat::doc::Doc;
 use msformat::library::SymbolFile;
+use msformat::model::Slot;
 use msformat::session::swap::compatible;
 use msformat::session::Session;
 use serde::{Deserialize, Serialize};
@@ -103,7 +104,7 @@ pub fn scan_page(doc: &Doc, page: i64, map: &[StyleMap], find: &dyn Fn(&str) -> 
     for d in &sheet.devices {
         let Some(id) = placed_id(doc, d.ext) else { continue };
         let Some(m) = map.iter().find(|m| m.from.trim().eq_ignore_ascii_case(&id) && !m.to.trim().is_empty()) else { continue };
-        let (si, at) = (d.symbol, d.at);
+        let (si, at) = (d.symbol.slot(), d.at);
         let tag = d.tag();
         let skip = match find(m.to.trim()) {
             _ if d.master.is_some() => Some(Skip::Part),

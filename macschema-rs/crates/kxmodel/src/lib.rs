@@ -9,10 +9,12 @@
 //! `nums("pt")`, `kind() == "Symb"`). Ein Test in `msformat` zählt die verbleibenden Rohzugriffe.
 
 mod header;
+mod id;
 mod kind;
 mod sheet;
 
 pub use header::PageHeader;
+pub use id::{DeviceId, ElementId};
 pub use kind::{Class, Field, FieldKind, KindCode, Role};
 pub use sheet::{DevPart, DevText, Device, FormItem, FormKind, FreeText, Junction, Pin, Shape, ShapeKind, Sheet, What, Wire};
 

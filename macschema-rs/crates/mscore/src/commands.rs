@@ -5,6 +5,7 @@ use crate::draw::tools::{follow_route, Tool};
 pub use crate::out::CommandOut;
 use crate::out::{no as failed, ok as done};
 use crate::workspace::Workspace;
+use msformat::model::{Slot, Sym};
 use msformat::session::Transform;
 use msproject::arrange::{align_plan, arrange_units, distribute_plan, Align};
 use msproject::linemode::LineMode;
@@ -731,9 +732,9 @@ fn selected_device(w: &Workspace) -> Option<(i64, usize, usize, usize, String)> 
     let page = w.sel_page;
     let m = w.session.as_ref()?.model(page)?;
     for &i in &w.selection {
-        if let Some(d) = m.device_of(i) {
+        if let Some(d) = m.device_of(i.eid()) {
             if let Some(t) = d.text(&kxmodel::Field::Tag) {
-                return Some((page, d.first, d.last, t.obj, t.text.replace('\n', " ")));
+                return Some((page, d.id.slot(), d.last().slot(), t.id.slot(), t.text.replace('\n', " ")));
             }
         }
     }
@@ -928,7 +929,7 @@ fn set_tag(w: &mut Workspace, tag: &str) -> CommandOut {
     let Some((page, _, _, k, _)) = selected_device(w) else { return failed(w, "Kein Gerät gewählt.") };
     // mit der Pfadregel: ein von Hand gesetztes Kennzeichen bleibt (fixiert); „auto“ gibt es der Regel zurück
     if w.tag_rule_on() {
-        let sym = w.session.as_ref().and_then(|s| s.model(page)).and_then(|m| m.device_of(k).and_then(|d| d.sym));
+        let sym = w.session.as_ref().and_then(|s| s.model(page)).and_then(|m| m.device_of(k.eid()).and_then(|d| d.device.map(|x| x.sym())));
         let ken = sym.and_then(|s| msproject::xrefs::ken_of_sym(w.session.as_ref()?, s));
         if tag.eq_ignore_ascii_case("auto") {
             let Some(ken) = ken else { return failed(w, "Das Gerät hat kein Kennzeichen.") };

@@ -13,6 +13,7 @@ use crate::commands::CommandOut;
 use crate::draw::tools::InputEv;
 use crate::out::{no, out_plain};
 use crate::workspace::Workspace;
+use msformat::model::Slot;
 use msformat::session::nav::{column_x, LinkTarget};
 use serde::Serialize;
 
@@ -81,7 +82,7 @@ impl Workspace {
     fn here(&self, page: i64) -> NavPoint {
         let selection: Vec<usize> = if self.sel_page == page { self.selection.clone() } else { vec![] };
         let m = self.session.as_ref().and_then(|s| s.model(page));
-        let kinds = selection.iter().map(|i| m.as_ref().map(|m| m.kind_name(*i)).unwrap_or_default()).collect();
+        let kinds = selection.iter().map(|i| m.as_ref().map(|m| m.kind_name(i.eid())).unwrap_or_default()).collect();
         NavPoint { page, selection, kinds }
     }
 
@@ -234,7 +235,7 @@ impl Workspace {
                 dropped = true;
                 continue;
             };
-            let sel: Vec<usize> = p.selection.iter().enumerate().filter(|(k, i)| **i < m.objects && p.kinds.get(*k).is_some_and(|kd| *kd == m.kind_name(**i))).map(|(_, i)| *i).collect();
+            let sel: Vec<usize> = p.selection.iter().enumerate().filter(|(k, i)| **i < m.objects && p.kinds.get(*k).is_some_and(|kd| *kd == m.kind_name(i.eid()))).map(|(_, i)| *i).collect();
             found = Some((p, sel));
             break;
         }

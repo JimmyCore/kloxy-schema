@@ -2,6 +2,7 @@
 
 use super::r1;
 use kxmodel::{Field, ShapeKind};
+use msformat::model::Slot;
 use msformat::session::Session;
 use serde_json::{json, Value};
 
@@ -57,27 +58,27 @@ pub fn page_view(session: Option<&mut Session>, page: i64, view: &View) -> Resul
         let name = d.texts.iter().find(|t| matches!(t.field, Field::Desc | Field::Type)).map(|t| t.text.clone()).unwrap_or_default();
         let bbox = d.bbox.map(|b| b.map(r1));
         if view.overview {
-            devices.push(json!({"handle": d.first, "kind": d.code.raw, "tag": d.tag(), "name": name, "bbox": bbox, "pins": d.pins.len()}));
+            devices.push(json!({"handle": d.id.slot(), "kind": d.code.raw, "tag": d.tag(), "name": name, "bbox": bbox, "pins": d.pins.len()}));
         } else {
             let pins: Vec<Value> = d.pins.iter().map(|p| json!({"text": p.name, "x": r1(p.at[0]), "y": r1(p.at[1])})).collect();
-            devices.push(json!({"handle": d.first, "kind": d.code.raw, "tag": d.tag(), "name": name, "bbox": bbox, "pins": pins}));
+            devices.push(json!({"handle": d.id.slot(), "kind": d.code.raw, "tag": d.tag(), "name": name, "bbox": bbox, "pins": pins}));
         }
     }
     // Leitungen, dünne Linien und Pfeile, in der Reihenfolge des Blatts (alles lässt sich löschen und verschieben)
     let mut lines = m.lines();
-    lines.extend(m.shapes.iter().filter(|s| s.kind == ShapeKind::Arrow).filter_map(|s| s.ends.map(|(a, b)| (s.obj, a, b))));
+    lines.extend(m.shapes.iter().filter(|s| s.kind == ShapeKind::Arrow).filter_map(|s| s.ends.map(|(a, b)| (s.id, a, b))));
     lines.sort_by_key(|l| l.0);
     let mut wires: Vec<Value> = lines
         .iter()
         .filter(|(_, a, b)| view.hits([a[0].min(b[0]), a[1].min(b[1]), a[0].max(b[0]), a[1].max(b[1])]))
-        .map(|(i, a, b)| json!({"handle": i, "line": [r1(a[0]), r1(a[1]), r1(b[0]), r1(b[1])]}))
+        .map(|(i, a, b)| json!({"handle": (*i).slot(), "line": [r1(a[0]), r1(a[1]), r1(b[0]), r1(b[1])]}))
         .collect();
-    let junctions: Vec<Value> = m.junctions.iter().filter(|j| view.hits([j.at[0], j.at[1], j.at[0], j.at[1]])).map(|j| json!({"handle": j.obj, "x": r1(j.at[0]), "y": r1(j.at[1])})).collect();
+    let junctions: Vec<Value> = m.junctions.iter().filter(|j| view.hits([j.at[0], j.at[1], j.at[0], j.at[1]])).map(|j| json!({"handle": j.id.slot(), "x": r1(j.at[0]), "y": r1(j.at[1])})).collect();
     let mut texts: Vec<Value> = m
         .texts
         .iter()
         .filter(|t| view.hits([t.at[0], t.at[1], t.at[0], t.at[1]]))
-        .map(|t| json!({"handle": t.obj, "text": t.text.replace('\n', " "), "x": r1(t.at[0]), "y": r1(t.at[1]), "size": r1(t.size)}))
+        .map(|t| json!({"handle": t.id.slot(), "text": t.text.replace('\n', " "), "x": r1(t.at[0]), "y": r1(t.at[1]), "size": r1(t.size)}))
         .collect();
     let mut locked: Vec<([f64; 4], f64)> = m.form_boxes.iter().map(|b| (*b, (b[2] - b[0]) * (b[3] - b[1]))).collect();
     locked.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));

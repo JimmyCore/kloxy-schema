@@ -15,6 +15,7 @@ use crate::plant::plcdraw::{ChannelChoice, PlcSelection};
 use crate::plant::plcnative::{derive, Derived};
 use crate::workspace::Workspace;
 use kxmodel::Field;
+use msformat::model::{Slot, Sym};
 use msplc::layout::layout;
 use msplc::{Catalog, Channel, ModuleKind, ModuleType};
 use msproject::plcsymbols as ps;
@@ -52,7 +53,7 @@ pub fn is_box(w: &Workspace, sym: i64) -> bool {
 /// Gewählte Box oder Kanalzeile: (Blatt, Symbol). Auch Kanalzeilen in gesperrten Gruppen.
 fn selected(w: &Workspace) -> Option<(i64, i64)> {
     let m = w.session.as_ref()?.model(w.sel_page)?;
-    let sym = m.group_of(*w.selection.first()?)?.sym?;
+    let sym = m.group_of(w.selection.first()?.eid())?.device?.sym();
     let k = sym_kind(w, sym);
     (k.starts_with("LAbb_") || k.starts_with("lMod_")).then_some((w.sel_page, sym))
 }
@@ -137,7 +138,7 @@ pub fn card_sheet(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     }
     let Some(file) = load(w, &card_id) else { return out(w, false, format!("Symbol {card_id} nicht gefunden."), vec![num]) };
     let Some(range) = w.session.as_mut().and_then(|s| s.place_symbol(num, &file, at, None)) else { return out(w, false, "Karte konnte nicht gesetzt werden.", vec![num]) };
-    let card = w.session.as_ref().and_then(|s| s.model(num)).and_then(|d| d.sym_of(range));
+    let card = w.session.as_ref().and_then(|s| s.model(num)).and_then(|d| d.device_id_of(range.map(|i| i.eid())).map(|x| x.sym()));
     let Some(card) = card else { return out(w, false, "Karte ohne Symbolnummer (kein Projekt?).", vec![num]) };
     let tag = w
         .session
@@ -162,7 +163,7 @@ pub fn card_sheet(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         let pt = [at[0] + 40.0, at[1] - ps::ROW_H * k as f64];
         let bmk = (!tag.is_empty()).then_some(tag.as_str());
         let Some(r) = w.session.as_mut().and_then(|s| s.place_symbol(num, &file, pt, bmk)) else { continue };
-        let row = w.session.as_ref().and_then(|s| s.model(num)).and_then(|d| d.sym_of(r));
+        let row = w.session.as_ref().and_then(|s| s.model(num)).and_then(|d| d.device_id_of(r.map(|i| i.eid())).map(|x| x.sym()));
         if let (Some(row), Some(s)) = (row, w.session.as_mut()) {
             s.plc_setup_row(row, card, k as u16, &address(station, slot, &m, c), &ans);
             rows += 1;
@@ -477,15 +478,15 @@ pub fn apply(w: &mut Workspace, cat: &Catalog, d: &Derived, after: &msplc::PlcPr
 pub fn with_rows(w: &Workspace, page: i64, mut sel: Vec<usize>) -> Vec<usize> {
     let Some(s) = w.session.as_ref() else { return sel };
     let (Some(d), Some(p)) = (s.model(page), s.project()) else { return sel };
-    let cards: Vec<i64> = d.devices.iter().filter(|g| g.code.raw == "MMod_D" && sel.contains(&g.symbol)).filter_map(|g| g.sym).collect();
+    let cards: Vec<i64> = d.devices.iter().filter(|g| g.code.raw == "MMod_D" && sel.contains(&g.symbol.slot())).filter_map(|g| g.device.map(|x| x.sym())).collect();
     if cards.is_empty() {
         return sel;
     }
-    let rows: Vec<&kxmodel::Device> = d.devices.iter().filter(|g| g.code.raw.starts_with("lMod_") && !sel.contains(&g.symbol)).collect();
+    let rows: Vec<&kxmodel::Device> = d.devices.iter().filter(|g| g.code.raw.starts_with("lMod_") && !sel.contains(&g.symbol.slot())).collect();
     for g in rows {
-        let card = g.sym.and_then(|r| p.sym(r)).and_then(|r| r.get_str("mod")).and_then(|m| m.trim().parse::<i64>().ok());
+        let card = g.device.and_then(|r| p.sym(r.sym())).and_then(|r| r.get_str("mod")).and_then(|m| m.trim().parse::<i64>().ok());
         if card.is_some_and(|c| cards.contains(&c)) {
-            sel.extend(g.first..=g.last);
+            sel.extend(g.members.iter().map(|i| i.slot()));
         }
     }
     sel.sort_unstable();
@@ -497,14 +498,14 @@ pub fn with_rows(w: &Workspace, page: i64, mut sel: Vec<usize>) -> Vec<usize> {
 fn sym_group(s: &mut msformat::session::Session, sym: i64) -> Option<(i64, Vec<usize>)> {
     let (pg, _) = s.sym_objects(sym)?;
     let d = s.model(pg)?;
-    let g = d.group_by_sym(sym)?;
-    Some((pg, (g.first..=g.last).collect()))
+    let g = d.group_by_device(sym.dev())?;
+    Some((pg, g.members.iter().map(|i| i.slot()).collect()))
 }
 
 /// Einfügepunkt des Symbols `sym` auf seinem Blatt.
 fn sym_pt(s: &mut msformat::session::Session, sym: i64) -> Option<(i64, [f64; 2])> {
     let (pg, _) = s.sym_objects(sym)?;
-    s.model(pg)?.group_by_sym(sym).map(|g| (pg, g.at))
+    s.model(pg)?.group_by_device(sym.dev()).map(|g| (pg, g.at))
 }
 
 /// Kartenverweise (`SPV001`, Teilsymbol der Karte) in die Steckplätze der gezeichneten CPUs der neuen Bibliothek setzen:
@@ -585,7 +586,7 @@ pub fn sync_slot_refs(w: &mut Workspace) -> usize {
             continue;
         }
         let Some(range) = s.place_symbol(pg, &file, at, None) else { continue };
-        let Some(rf) = s.model(pg).and_then(|d| d.sym_of(range)) else { continue };
+        let Some(rf) = s.model(pg).and_then(|d| d.device_id_of(range.map(|i| i.eid())).map(|x| x.sym())) else { continue };
         if s.link_sub(rf, card, None).is_ok() {
             n += 1;
         }
@@ -602,7 +603,7 @@ fn supply(w: &mut Workspace, page: i64, card: i64, m: &ModuleType, frame: [f64; 
         let Some(s) = w.session.as_mut() else { return 0 };
         let Some((pg, _)) = s.sym_objects(card) else { return 0 };
         let Some(d) = s.model(pg) else { return 0 };
-        let Some(g) = d.group_by_sym(card) else { return 0 };
+        let Some(g) = d.group_by_device(card.dev()) else { return 0 };
         g.pins.iter().map(|p| (label(&p.name), p.at)).collect()
     };
     let of = |want: &[&str]| -> Vec<[f64; 2]> {
@@ -626,9 +627,9 @@ fn supply(w: &mut Workspace, page: i64, card: i64, m: &ModuleType, frame: [f64; 
             for (sym, x, next) in [(sn, x1, true), (sp, x0, false)] {
                 let tag = s.break_tag_for(page, name, next);
                 if let Some(range) = s.place_symbol(page, sym, [x, y], tag.as_deref()) {
-                    let pin = s
-                        .model(page)
-                        .and_then(|d| d.device_of(range.start).and_then(|g| g.texts.iter().find(|t| matches!(&t.field, Field::Pin) || t.field == Field::Other("Text".into())).map(|t| t.obj)));
+                    let pin = s.model(page).and_then(|d| {
+                        d.device_of(range.start.eid()).and_then(|g| g.texts.iter().find(|t| matches!(&t.field, Field::Pin) || t.field == Field::Other("Text".into())).map(|t| t.id.slot()))
+                    });
                     if let Some(i) = pin {
                         s.set_object_text(page, i, name);
                     }

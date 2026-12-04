@@ -6,6 +6,7 @@ use crate::base::geometry::GroupBox;
 use crate::commands::CommandOut;
 use crate::out::out;
 use crate::workspace::Workspace;
+use msformat::model::Slot;
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -139,7 +140,7 @@ impl Workspace {
         }
         let items = self.page_items(page);
         let Some(model) = self.session.as_ref().and_then(|s| s.model(page)) else { return vec![] };
-        let groups: Vec<(usize, usize)> = model.devices.iter().map(|d| (d.first, d.last)).collect();
+        let groups: Vec<(usize, usize)> = model.devices.iter().map(|d| (d.id.slot(), d.last().slot())).collect();
         let mut boxes: Vec<GroupBox> = Vec::new();
         for it in items.iter() {
             let Some(o) = it.obj else { continue };
@@ -152,7 +153,7 @@ impl Workspace {
             }
             let g = groups.iter().find(|(s, e)| *s <= o && o <= *e).copied();
             // bei Geräten zählt nur das Symbol selbst, nicht seine Texte und Querverweise
-            if g.is_some() && !matches!(model.what(o), kxmodel::What::Device { part: kxmodel::DevPart::Symbol, .. }) {
+            if g.is_some() && !matches!(model.what(o.eid()), kxmodel::What::Device { part: kxmodel::DevPart::Symbol, .. }) {
                 continue;
             }
             // Einzelobjekte (ohne Gruppe) behalten je ihren eigenen Rahmen

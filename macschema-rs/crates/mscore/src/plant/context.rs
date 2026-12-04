@@ -22,6 +22,7 @@ use crate::out::out;
 use crate::plant::inspector::detail;
 use crate::plant::principle::{dirty, pick_medium, plant_edit, Touch};
 use crate::workspace::Workspace;
+use msformat::model::{Slot, Sym};
 use msformat::session::chantext::{parse_aks, AksRule};
 use msformat::style::Attr;
 use msproject::media::{self, MediaTable};
@@ -398,7 +399,7 @@ impl Workspace {
     }
 
     fn selection_has_field(&self, field: &kxmodel::Field) -> bool {
-        self.session.as_ref().and_then(|s| s.model(self.sel_page)).is_some_and(|m| self.selection.iter().any(|i| m.field_of(*i) == Some(field)))
+        self.session.as_ref().and_then(|s| s.model(self.sel_page)).is_some_and(|m| self.selection.iter().any(|i| m.field_of(i.eid()) == Some(field)))
     }
 
     /// Einträge für ein Prinzip-Symbol: Aggregat zuweisen oder ändern.
@@ -524,7 +525,7 @@ impl Workspace {
         let line = one.and_then(|o| {
             let s = self.session.as_ref()?;
             let ob = s.doc(page)?.objects.get(o)?;
-            let (a, b) = s.model(page)?.line_ends(o)?;
+            let (a, b) = s.model(page)?.line_ends(o.eid())?;
             Some((o, a, b, ob.style.clone()))
         });
         if principle {
@@ -770,7 +771,7 @@ fn assign_native(w: &mut Workspace, page: i64, sym: i64, master: i64, aks: Strin
             return Ok((format!("AKS {aks} steht schon da."), Touch::Nothing));
         }
         // ein Symbol ohne Feld für die AKS bekommt eines
-        let has = s.model(page).is_some_and(|m| m.texts_of_sym(sym).any(|t| t.field == kxmodel::Field::Text(3)));
+        let has = s.model(page).is_some_and(|m| m.texts_of_device(sym.dev()).any(|t| t.field == kxmodel::Field::Text(3)));
         if !has {
             let fields = vec![("sTx3", aks.clone())];
             let at = princlabel::native_layout(s, page, sym, &fields);
@@ -788,7 +789,7 @@ fn assign(w: &mut Workspace, args: &[(String, String)]) -> CommandOut {
             return out(w, false, "Keine AKS angegeben.", vec![]);
         }
         let page = w.sel_page;
-        let at = w.session.as_ref().and_then(|s| s.model(page)).and_then(|m| w.selection.iter().copied().find(|i| m.field_of(*i) == Some(&kxmodel::Field::Text(1))));
+        let at = w.session.as_ref().and_then(|s| s.model(page)).and_then(|m| w.selection.iter().copied().find(|i| m.field_of(i.eid()) == Some(&kxmodel::Field::Text(1))));
         let Some(idx) = at else { return out(w, false, "Dieses Symbol hat kein Textfeld für die AKS (Text 1).", vec![]) };
         w.checkpoint();
         w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").set_object_text(page, idx, &aks);
@@ -872,9 +873,9 @@ fn set_medium(w: &mut Workspace, args: &[(String, String)]) -> CommandOut {
         let Some(d) = s.model(page) else { return out(w, false, "Kein Blatt gewählt.", vec![]) };
         let mut v: Vec<usize> = Vec::new();
         for &i in &w.selection {
-            if d.is_line(i) {
+            if d.is_line(i.eid()) {
                 for c in s.wire_chain(page, i) {
-                    if d.is_line(c) && !v.contains(&c) {
+                    if d.is_line(c.eid()) && !v.contains(&c) {
                         v.push(c);
                     }
                 }
@@ -907,7 +908,7 @@ fn decor(w: &mut Workspace, args: &[(String, String)], arrow: bool) -> CommandOu
     let along = get(args, &["weg"]).map(|v| v.trim() != "0").unwrap_or(true);
     let table = MediaTable::load(&crate::base::settings::media_dir());
     let found = w.session.as_ref().and_then(|s| Some((s.doc(page)?.objects.get(o)?, s.model(page)?))).and_then(|(ob, m)| {
-        let (a, b) = m.line_ends(o)?;
+        let (a, b) = m.line_ends(o.eid())?;
         Some((a, b, table.medium_of(&ob.style).cloned()?))
     });
     let Some((a, b, medium)) = found else { return out(w, false, "Diese Leitung hat kein Medium (erst „Als Medium zeichnen“).", vec![]) };

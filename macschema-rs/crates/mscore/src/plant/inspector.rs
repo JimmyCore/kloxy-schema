@@ -21,6 +21,7 @@ use crate::commands::{CommandOut, Inspect};
 use crate::draw::tools::{follow_route, Tool};
 use crate::out::out;
 use crate::workspace::Workspace;
+use msformat::model::{Slot, Sym};
 use msformat::session::nav::LinkTarget;
 use msformat::session::objgeom::has_rect;
 use msformat::style::{base_kind, Attr};
@@ -258,7 +259,7 @@ pub(crate) fn detail(w: &mut Workspace) -> Option<InspectDetail> {
     let (mut stroke, mut fill): (Vec<usize>, Vec<usize>) = (vec![], vec![]);
     for &i in &singles {
         let o = &doc.objects[i];
-        let k = m.kind_name(i);
+        let k = m.kind_name(i.eid());
         let base = base_kind(&k).to_string();
         match base.as_str() {
             "Line" if !k.ends_with("_arr") => d.n_line += 1,
@@ -285,13 +286,13 @@ pub(crate) fn detail(w: &mut Workspace) -> Option<InspectDetail> {
     if seen_groups.is_empty() && !singles.is_empty() && d.n_line == singles.len() - d.n_point {
         let mut runs: Vec<Vec<usize>> = Vec::new();
         for &i in &singles {
-            if !m.is_line(i) || runs.iter().any(|r| r.contains(&i)) {
+            if !m.is_line(i.eid()) || runs.iter().any(|r| r.contains(&i)) {
                 continue;
             }
             runs.push(sess.wire_chain(page, i));
         }
         wire_runs = runs.len();
-        let length: f64 = singles.iter().filter_map(|i| m.line_ends(*i)).map(|(a, b)| ((b[0] - a[0]).powi(2) + (b[1] - a[1]).powi(2)).sqrt()).sum();
+        let length: f64 = singles.iter().filter_map(|i| m.line_ends(i.eid())).map(|(a, b)| ((b[0] - a[0]).powi(2) + (b[1] - a[1]).powi(2)).sqrt()).sum();
         d.wire = Some(WireDetail { runs: wire_runs, segments: d.n_line, length });
     }
     if !stroke.is_empty() && stroke.len() == d.units {
@@ -311,7 +312,7 @@ pub(crate) fn detail(w: &mut Workspace) -> Option<InspectDetail> {
         let mut dev = DevDetail { first: a, project: sess.project().is_some(), ..Default::default() };
         for i in a..=b {
             let o = &doc.objects[i];
-            let label = match m.kind_name(i).as_str() {
+            let label = match m.kind_name(i.eid()).as_str() {
                 "sKen" => "Kennzeichen",
                 "sBez" => "Bezeichnung",
                 "sOrt" => "Ort",
@@ -332,11 +333,11 @@ pub(crate) fn detail(w: &mut Workspace) -> Option<InspectDetail> {
             }
             dev.fields.push(FieldRow { obj: i, label, text: t });
         }
-        if let Some(sy) = m.device_of(a) {
+        if let Some(sy) = m.device_of(a.eid()) {
             let kind = sy.code.raw.clone();
             dev.sub = kind.clone();
             dev.typ = sy.typ.clone();
-            if let (Some(id), Some(p)) = (sy.sym, sess.project()) {
+            if let (Some(id), Some(p)) = (sy.device.map(|x| x.sym()), sess.project()) {
                 if let Some(r) = p.sym(id) {
                     let sign = r.get_str("sign").unwrap_or_default();
                     dev.name = r.get_str("name").unwrap_or_default().trim().to_string();
@@ -363,10 +364,10 @@ pub(crate) fn detail(w: &mut Workspace) -> Option<InspectDetail> {
     if seen_groups.is_empty() && singles.len() == 1 {
         let i = singles[0];
         let o = &doc.objects[i];
-        let k = m.kind_name(i);
+        let k = m.kind_name(i.eid());
         let mut line_sub = None;
         if k == "Line" {
-            if let Some((a, b)) = m.line_ends(i) {
+            if let Some((a, b)) = m.line_ends(i.eid()) {
                 let (len, ang) = msproject::linemode::length_angle(a, b);
                 d.line = Some(LineDetail { obj: i, line: [a[0], a[1], b[0], b[1]], free: [sess.wire_end_free(page, i, 0), sess.wire_end_free(page, i, 1)], length: len, angle: ang });
                 line_sub = Some(format!("{} pt, {}°", (len * 10.0).round() / 10.0, (ang * 10.0).round() / 10.0));
@@ -381,7 +382,7 @@ pub(crate) fn detail(w: &mut Workspace) -> Option<InspectDetail> {
             d.rect = sess.obj_rect(page, i).map(|r| (i, r));
         }
         if base_kind(&k) == "Point" {
-            d.point = m.junctions.iter().find(|j| j.obj == i).map(|j| j.at);
+            d.point = m.junctions.iter().find(|j| j.id == i.eid()).map(|j| j.at);
         }
         let (kind, name) = match base_kind(&k) {
             "Line" if k.ends_with("_arr") => ("shape", "Pfeillinie"),
@@ -481,7 +482,7 @@ pub fn obj_text(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let (kind, old) = {
         let Some(o) = w.session.as_ref().and_then(|s| s.doc(page)).and_then(|d| d.objects.get(obj)) else { return out(w, false, "Objekt gibt es nicht.", vec![]) };
         let Some(m) = w.session.as_ref().and_then(|s| s.model(page)) else { return out(w, false, "Objekt gibt es nicht.", vec![]) };
-        (m.kind_name(obj), o.text().unwrap_or_default())
+        (m.kind_name(obj.eid()), o.text().unwrap_or_default())
     };
     let editable = matches!(kind.as_str(), "sKen" | "sBez" | "sOrt" | "sTx1" | "sTx2" | "sTx3" | "sTx4" | "sLge" | "sAns") || kind == "Text";
     if !editable {
@@ -521,7 +522,7 @@ fn style_targets(w: &Workspace, attr: Attr) -> Vec<usize> {
         .copied()
         .filter(|i| *i < doc.objects.len() && ok(*i) && !groups.iter().any(|(a, b)| *a <= *i && *i <= *b))
         .filter(|i| {
-            let k = m.kind_name(*i);
+            let k = m.kind_name(i.eid());
             let base = base_kind(&k);
             match attr {
                 Attr::Lsize | Attr::Lkind | Attr::Lcolor => matches!(base, "Line" | "Rect" | "RRect" | "Oval" | "Arc" | "Poly"),

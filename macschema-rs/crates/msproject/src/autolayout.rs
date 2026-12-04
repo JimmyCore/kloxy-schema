@@ -12,6 +12,7 @@
 use crate::geom::{dist, foot, same, P};
 use crate::linemode::{self, LineMode};
 use msformat::doc::Doc;
+use msformat::model::Slot;
 use msformat::session::Session;
 use std::collections::BTreeSet;
 
@@ -41,8 +42,8 @@ pub fn connect_units(s: &Session, page: i64, selection: &BTreeSet<usize>, connec
     let all_segs: Vec<[f64; 4]> = s.wire_segments(page);
     let all_pins: Vec<P> = m.devices.iter().chain(&m.locked_devices).flat_map(|d| d.pins.iter().map(|p| p.at)).collect();
     for &i in sel {
-        if let Some(d) = m.device_of(i) {
-            if !done_groups.insert(d.first) {
+        if let Some(d) = m.device_of(i.eid()) {
+            if !done_groups.insert(d.id) {
                 continue;
             }
             let pins: Vec<P> = d.pins.iter().map(|p| p.at).collect();
@@ -58,12 +59,12 @@ pub fn connect_units(s: &Session, page: i64, selection: &BTreeSet<usize>, connec
             units.push(ConnUnit::Device { pins, free, frame });
             continue;
         }
-        if !m.is_line(i) || done_lines.contains(&i) {
+        if !m.is_line(i.eid()) || done_lines.contains(&i) {
             continue;
         }
         let chain = s.wire_chain(page, i);
         done_lines.extend(chain.iter().copied());
-        let segs: Vec<[f64; 4]> = chain.iter().filter_map(|k| m.line_ends(*k)).map(|(a, b)| [a[0], a[1], b[0], b[1]]).collect();
+        let segs: Vec<[f64; 4]> = chain.iter().filter_map(|k| m.line_ends((*k).eid())).map(|(a, b)| [a[0], a[1], b[0], b[1]]).collect();
         // open ends: one line end only, no connection point, not branching off another wire
         let mut ends = Vec::new();
         for l in &segs {
@@ -213,7 +214,8 @@ pub fn plan_arrange_devices(doc: &Doc, selection: &BTreeSet<usize>) -> Option<De
     let zero = m.header.zero;
     let sel = selection;
     struct U {
-        start: usize,
+        /// Symbolgruppe und Symbol (eines davon ausgewÃ¤hlt)
+        ids: [usize; 2],
         /// reference: the first connection point (else the insertion point)
         pt: P,
         frame: [f64; 4],
@@ -226,9 +228,9 @@ pub fn plan_arrange_devices(doc: &Doc, selection: &BTreeSet<usize>) -> Option<De
         }
         let pt = d.pins.first().map(|p| p.at).unwrap_or(d.at);
         let frame = d.bound.unwrap_or([pt[0], pt[1], pt[0], pt[1]]);
-        units.push(U { start: d.first, pt, frame });
+        units.push(U { ids: [d.id.slot(), d.symbol.slot()], pt, frame });
     }
-    let picked: Vec<&U> = units.iter().filter(|u| (u.start..=u.start + 1).any(|i| sel.contains(&i))).collect();
+    let picked: Vec<&U> = units.iter().filter(|u| u.ids.iter().any(|i| sel.contains(i))).collect();
     let use_sel = picked.len() >= 2;
     let units: Vec<&U> = if use_sel { picked } else { units.iter().collect() };
     if units.is_empty() {
@@ -288,10 +290,10 @@ pub fn plan_arrange_devices(doc: &Doc, selection: &BTreeSet<usize>) -> Option<De
             target[k] = [snap_x(units[k].pt[0]), snap_y(units[k].pt[1])];
         }
     }
-    let moves: Vec<(usize, P)> = units.iter().zip(&target).map(|(u, t)| (u.start, [t[0] - u.pt[0], t[1] - u.pt[1]])).filter(|(_, d)| d[0].abs() > 0.01 || d[1].abs() > 0.01).collect();
+    let moves: Vec<(usize, P)> = units.iter().zip(&target).map(|(u, t)| (u.ids[0], [t[0] - u.pt[0], t[1] - u.pt[1]])).filter(|(_, d)| d[0].abs() > 0.01 || d[1].abs() > 0.01).collect();
     if std::env::var("MSEDIT_DEBUG").is_ok() {
         for (st, d) in &moves {
-            let u = units.iter().find(|u| u.start == *st).unwrap();
+            let u = units.iter().find(|u| u.ids[0] == *st).unwrap();
             eprintln!("move group {st} pt {:?} by {:?}", u.pt, d);
         }
     }

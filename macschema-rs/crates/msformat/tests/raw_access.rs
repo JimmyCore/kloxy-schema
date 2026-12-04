@@ -2,11 +2,18 @@
 //! `kxmodel`), nicht die Rohzeilen eines EWF-Blatts. Rohzugriffe heissen darum `raw_get`, `raw_nums`, `raw_int`,
 //! `raw_kind`, `raw_set_nums`, und dieser Test zählt sie ausserhalb von `msformat`. Die Zahl darf nur sinken: wer eine
 //! Stelle auf das Modell umstellt, senkt `LIMIT` hier mit. Ziel der Etappe: 0.
+//!
+//! Zweite Sperrklinke (Regel M1, Abschnitt 3.6): Wo ein Werkzeug zwischen Handle (Listenplatz) und Kennung umrechnet
+//! (`h.eid()`, `id.slot()`) oder zwischen Symboldatensatz und Gerät (`sym.dev()`, `device.sym()`), ist eine Stelle, die
+//! E2 anfasst. Auch diese Zahl darf nur sinken.
 
 use std::path::{Path, PathBuf};
 
 /// Höchstzahl der Rohzugriffe im Programmcode der Crates über `msformat` (ohne Tests und Proben).
 const LIMIT: usize = 84;
+
+/// Höchstzahl der Umrechnungen Handle/Kennung und Datensatz/Gerät ausserhalb von `msformat` (ohne Tests und Proben).
+const BRIDGE_LIMIT: usize = 167;
 
 /// Crates und Ordner, in denen es gar keine Rohzugriffe geben darf.
 const NONE_IN: [&str; 3] = ["msplc/src", "mscatalog/src", "msai/src"];
@@ -26,11 +33,24 @@ fn rs_files(dir: &Path, out: &mut Vec<PathBuf>) {
 /// Rohzugriffe im Programmcode einer Datei: ohne Testteile (ab `#[cfg(test)]`), die oft absichtlich die alte Logik
 /// nachbilden, um die neue damit zu vergleichen.
 fn count(text: &str) -> usize {
+    count_of(text, &["raw_get(", "raw_nums(", "raw_int(", "raw_kind(", "raw_set_nums("])
+}
+
+/// Umrechnungen am Rand zum Format (`msformat::model::Slot`, `Sym`).
+fn count_bridges(text: &str) -> usize {
+    count_of(text, &["eid()", "slot()", "sym()", "dev()"])
+}
+
+fn count_of(text: &str, keys: &[&str]) -> usize {
     let code = text.split("#[cfg(test)]").next().unwrap_or("");
-    ["raw_get(", "raw_nums(", "raw_int(", "raw_kind(", "raw_set_nums("].iter().map(|k| code.matches(&format!(".{k}")).count()).sum()
+    keys.iter().map(|k| code.matches(&format!(".{k}")).count()).sum()
 }
 
 fn tally(dirs: &[&str]) -> Vec<(String, usize)> {
+    tally_by(dirs, count)
+}
+
+fn tally_by(dirs: &[&str], count: fn(&str) -> usize) -> Vec<(String, usize)> {
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let mut out = Vec::new();
     for d in dirs {
@@ -61,7 +81,28 @@ fn raw_access_outside_the_format_only_goes_down() {
 }
 
 #[test]
+fn bridges_between_handles_and_ids_only_go_down() {
+    let files = tally_by(&["msproject/src", "mscore/src", "../desktop/src-tauri/src"], count_bridges);
+    let total: usize = files.iter().map(|f| f.1).sum();
+    let top: Vec<String> = files.iter().take(15).map(|(f, n)| format!("{n:4}  {f}")).collect();
+    assert!(
+        total <= BRIDGE_LIMIT,
+        "{total} Umrechnungen Handle/Kennung ausserhalb von msformat, erlaubt sind {BRIDGE_LIMIT}. Neue Fachlogik arbeitet mit ElementId und DeviceId. Die meisten:
+{}",
+        top.join(
+            "
+"
+        )
+    );
+    if total < BRIDGE_LIMIT {
+        eprintln!("Umrechnungen: {total} (BRIDGE_LIMIT in msformat/tests/raw_access.rs auf {total} senken)");
+    }
+}
+
+#[test]
 fn no_raw_access_in_crates_without_format_knowledge() {
     let files = tally(&NONE_IN);
     assert!(files.is_empty(), "Rohzugriffe, wo es keine geben darf: {files:?}");
+    let files = tally_by(&NONE_IN, count_bridges);
+    assert!(files.is_empty(), "Umrechnungen Handle/Kennung, wo es keine geben darf: {files:?}");
 }

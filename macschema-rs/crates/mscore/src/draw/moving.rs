@@ -6,6 +6,7 @@ use crate::draw::tools::{Drag, InputEv, InputOut, Tool};
 use crate::out::{no, out};
 use crate::workspace::Workspace;
 use msformat::draw::P;
+use msformat::model::Slot;
 
 impl Workspace {
     /// Bezugspunkt einer Auswahl beim Ziehen mit der Maus: der erste Anschluss (so wie die Geräte im Raster sitzen), sonst die
@@ -23,13 +24,13 @@ impl Workspace {
         };
         // der erste Anschluss der Auswahl landet auf dem Raster
         for &i in &ids {
-            if let Some(p) = m.pin_at_obj(i).map(|p| p.at).filter(|p| p[0].is_finite() && p[1].is_finite()) {
+            if let Some(p) = m.pin_at(i.eid()).map(|p| p.at).filter(|p| p[0].is_finite() && p[1].is_finite()) {
                 return Some(p);
             }
         }
         // sonst die linke untere Ecke: Linien mit ihren Enden, alles andere mit seinem Umriss
         for &i in &ids {
-            if let Some((a, b)) = m.line_ends(i) {
+            if let Some((a, b)) = m.line_ends(i.eid()) {
                 grow(a[0], a[1]);
                 grow(b[0], b[1]);
             } else if let Some(b) = doc.objects.get(i).and_then(|o| o.bbox()) {

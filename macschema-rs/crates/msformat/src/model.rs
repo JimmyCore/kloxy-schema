@@ -4,7 +4,84 @@
 
 use crate::doc::{Doc, Obj};
 use crate::style::{self, Attr};
-use kxmodel::{Class, DevPart, DevText, Device, Field, FormItem, FormKind, FreeText, Junction, KindCode, Pin, Shape, ShapeKind, Sheet, What, Wire};
+use kxmodel::{Class, DevPart, DevText, Device, DeviceId, ElementId, Field, FormItem, FormKind, FreeText, Junction, KindCode, Pin, Shape, ShapeKind, Sheet, What, Wire};
+
+/// Kennung des Objekts an Platz `pos` der Objektliste. In E1 ist die Kennung der Platz; Etappe E2 gibt jedem Objekt eine
+/// feste Kennung, dann ändert sich nur dies hier. Wer zwischen Kennung und Platz umrechnet, ist eine Stelle für E2:
+/// `tests/raw_access.rs` zählt sie.
+pub fn id(pos: usize) -> ElementId {
+    ElementId::from_u32(pos as u32)
+}
+
+/// Platz eines Elements in der Objektliste des Blatts (Gegenstück zu `id`).
+pub fn pos(id: ElementId) -> usize {
+    id.as_u32() as usize
+}
+
+/// Umrechnung zwischen Handle (Listenplatz, wie ihn Werkzeuge, Auswahl und Oberfläche führen) und Kennung: `h.eid()`,
+/// `id.slot()`. Nur in E1, solange die Werkzeuge Listenplätze führen; jede Stelle ist eine für E2 (`tests/raw_access.rs`
+/// zählt sie).
+pub trait Slot: Copy {
+    /// Kennung des Elements
+    fn eid(self) -> ElementId;
+    /// Platz in der Objektliste des Blatts
+    fn slot(self) -> usize;
+}
+
+impl Slot for usize {
+    fn eid(self) -> ElementId {
+        id(self)
+    }
+    fn slot(self) -> usize {
+        self
+    }
+}
+
+impl Slot for ElementId {
+    fn eid(self) -> ElementId {
+        self
+    }
+    fn slot(self) -> usize {
+        pos(self)
+    }
+}
+
+/// Umrechnung zwischen Symboldatensatz der Projektdatenbank und Gerät: `sym.dev()`, `device.sym()`. Wie `Slot` eine
+/// Stelle am Rand zum Format, gezählt in `tests/raw_access.rs`.
+pub trait Sym: Copy {
+    /// Gerät
+    fn dev(self) -> DeviceId;
+    /// Symboldatensatz
+    fn sym(self) -> i64;
+}
+
+impl Sym for i64 {
+    fn dev(self) -> DeviceId {
+        device_id(self)
+    }
+    fn sym(self) -> i64 {
+        self
+    }
+}
+
+impl Sym for DeviceId {
+    fn dev(self) -> DeviceId {
+        self
+    }
+    fn sym(self) -> i64 {
+        sym(self)
+    }
+}
+
+/// Gerät zum Symboldatensatz `sym` der Projektdatenbank.
+pub fn device_id(sym: i64) -> DeviceId {
+    DeviceId::from_i64(sym)
+}
+
+/// Symboldatensatz eines Geräts (Gegenstück zu `device_id`).
+pub fn sym(device: DeviceId) -> i64 {
+    device.as_i64()
+}
 
 fn pt(o: &Obj) -> Option<[f64; 2]> {
     o.raw_nums("pt").filter(|v| v.len() >= 2).map(|v| [v[0], v[1]])
@@ -19,7 +96,7 @@ fn rect4(o: &Obj) -> Option<[f64; 4]> {
 }
 
 fn dev_text(o: &Obj, obj: usize, field: Field, text: String) -> DevText {
-    DevText { obj, field, text, size: o.style.tsize(), bold: o.style.tface() & 1 == 1, font: font(o), sym: o.raw_int("sym"), rect: rect4(o), just: o.raw_int("tjust") }
+    DevText { id: id(obj), field, text, size: o.style.tsize(), bold: o.style.tface() & 1 == 1, font: font(o), device: o.raw_int("sym").map(device_id), rect: rect4(o), just: o.raw_int("tjust") }
 }
 
 fn device(doc: &Doc, first: usize, last: usize) -> Option<Device> {
@@ -52,7 +129,7 @@ fn device(doc: &Doc, first: usize, last: usize) -> Option<Device> {
         let text = o.text().unwrap_or_default();
         if field == Field::Pin {
             if let Some(p) = pt(o) {
-                pins.push(Pin { obj, name: text.trim().to_string(), at: p });
+                pins.push(Pin { id: id(obj), name: text.trim().to_string(), at: p });
             }
         }
         texts.push(dev_text(o, obj, field, text));
@@ -60,9 +137,9 @@ fn device(doc: &Doc, first: usize, last: usize) -> Option<Device> {
     let name = sy.raw_get("symbol").map(|s| s.trim().to_string()).unwrap_or_default();
     let typ = sy.raw_get("typ").map(|s| s.trim().to_string()).unwrap_or_default();
     Some(Device {
-        first,
-        last,
-        symbol,
+        id: id(first),
+        members: (first..=last).map(id).collect(),
+        symbol: id(symbol),
         name,
         typ,
         class: Class::of(&code),
@@ -71,9 +148,9 @@ fn device(doc: &Doc, first: usize, last: usize) -> Option<Device> {
         bound,
         rect: rect4(sy),
         bbox,
-        sym: sy.raw_int("sym"),
+        device: sy.raw_int("sym").map(device_id),
         ext: sy.raw_int("ext"),
-        master: sy.raw_int("ref").filter(|r| *r > 0),
+        master: sy.raw_int("ref").filter(|r| *r > 0).map(device_id),
         pins,
         texts,
     })
@@ -97,9 +174,9 @@ pub fn sheet(doc: &Doc) -> Sheet {
         if let Some(d) = device(doc, a, b) {
             let dev = s.devices.len();
             for i in a..=b {
-                let part = if i == d.symbol {
+                let part = if id(i) == d.symbol {
                     DevPart::Symbol
-                } else if let Some(t) = d.texts.iter().find(|t| t.obj == i) {
+                } else if let Some(t) = d.texts.iter().find(|t| t.id == id(i)) {
                     DevPart::Text(t.field.clone())
                 } else if i == a || i == b {
                     DevPart::Frame
@@ -114,7 +191,7 @@ pub fn sheet(doc: &Doc) -> Sheet {
     for (i, o) in doc.objects.iter().enumerate() {
         if o.is_locked() {
             s.what[i] = What::Form;
-            s.form.push(i);
+            s.form.push(id(i));
             if let Some(b) = o.bbox() {
                 s.form_boxes.push(b);
             }
@@ -127,7 +204,7 @@ pub fn sheet(doc: &Doc) -> Sheet {
                 FormKind::Other
             };
             let rect = o.raw_nums("rect").filter(|v| v.len() >= 4).map(|v| [v[0], v[1], v[2], v[3]]);
-            s.form_items.push(FormItem { obj: i, kind: fk, rect, text: o.text() });
+            s.form_items.push(FormItem { id: id(i), kind: fk, rect, text: o.text() });
             continue;
         }
         if in_group[i] {
@@ -140,39 +217,39 @@ pub fn sheet(doc: &Doc) -> Sheet {
                 if kind.ends_with("_arr") {
                     // Pfeil (Grafik, z. B. Richtung im Prinzipschema): weder Leitung noch Linie zum Anschliessen
                     s.what[i] = What::Shape(s.shapes.len());
-                    s.shapes.push(Shape { obj: i, kind: ShapeKind::Arrow, bbox: o.bbox(), ends: Some(([v[0], v[1]], [v[2], v[3]])) });
+                    s.shapes.push(Shape { id: id(i), kind: ShapeKind::Arrow, bbox: o.bbox(), ends: Some(([v[0], v[1]], [v[2], v[3]])) });
                 } else if crate::session::nets::is_wire(o) {
                     s.what[i] = What::Wire(s.wires.len());
-                    s.wires.push(Wire { obj: i, a: [v[0], v[1]], b: [v[2], v[3]], width: o.style.lsize() });
+                    s.wires.push(Wire { id: id(i), a: [v[0], v[1]], b: [v[2], v[3]], width: o.style.lsize() });
                 } else {
                     s.what[i] = What::Line(s.shapes.len());
-                    s.shapes.push(Shape { obj: i, kind: ShapeKind::Line, bbox: o.bbox(), ends: Some(([v[0], v[1]], [v[2], v[3]])) });
+                    s.shapes.push(Shape { id: id(i), kind: ShapeKind::Line, bbox: o.bbox(), ends: Some(([v[0], v[1]], [v[2], v[3]])) });
                 }
             }
             t @ ("List" | "Work") => {
                 s.what[i] = What::Table;
-                s.tables.push(i);
+                s.tables.push(id(i));
                 if t == "Work" {
-                    s.works.push(i);
+                    s.works.push(id(i));
                 }
             }
             "Point" => {
                 if let Some(p) = pt(o) {
                     s.what[i] = What::Junction(s.junctions.len());
-                    s.junctions.push(Junction { obj: i, at: p });
+                    s.junctions.push(Junction { id: id(i), at: p });
                 }
             }
             "Text" => {
                 let (Some(t), Some(r)) = (o.text(), o.raw_nums("rect").filter(|v| v.len() >= 2)) else { continue };
                 s.what[i] = What::Text(s.texts.len());
                 s.texts.push(FreeText {
-                    obj: i,
+                    id: id(i),
                     text: t,
                     at: [r[0], r[1]],
                     size: o.style.tsize(),
                     bold: o.style.tface() & 1 == 1,
                     font: font(o),
-                    sym: o.raw_int("sym").filter(|x| *x > 0),
+                    device: o.raw_int("sym").filter(|x| *x > 0).map(device_id),
                     rect: rect4(o),
                 });
             }
@@ -191,7 +268,7 @@ pub fn sheet(doc: &Doc) -> Sheet {
                     _ => ShapeKind::Arc,
                 };
                 s.what[i] = What::Shape(s.shapes.len());
-                s.shapes.push(Shape { obj: i, kind, bbox: o.bbox(), ends: None });
+                s.shapes.push(Shape { id: id(i), kind, bbox: o.bbox(), ends: None });
             }
             _ => {}
         }
@@ -223,30 +300,28 @@ mod tests {
         assert_eq!(m.terminal_rows(), vec![(730.0, vec![380.0, 400.0, 420.0, 440.0, 780.0, 800.0, 820.0, 840.0, 1180.0, 1200.0, 1220.0, 1240.0])]);
         let q = m.devices.iter().find(|d| d.tag() == "-102Q2").expect("Motorschutz -102Q2");
         assert_eq!((q.at, q.code.raw.as_str()), ([400.0, 860.0], "MKon_Q"));
-        assert!(q.pins.len() >= 6 && q.sym.is_some(), "{q:?}");
+        assert!(q.pins.len() >= 6 && q.device.is_some(), "{q:?}");
         // die Schienen sind Leitungen, Formular und Leitungen getrennt
         assert!(m.wires.iter().filter(|w| w.horizontal() && (w.a[1] - 1000.0).abs() < 0.5).count() >= 1);
-        assert!(!m.form.is_empty() && m.form.iter().all(|i| doc.objects[*i].is_locked()));
+        assert!(!m.form.is_empty() && m.form.iter().all(|i| doc.objects[pos(*i)].is_locked()));
         assert_eq!(m.objects, doc.objects.len());
         // nichts doppelt: jedes Objekt höchstens in einem Element
         let mut seen = vec![0u8; doc.objects.len()];
-        for d in &m.devices {
-            for n in seen.iter_mut().take(d.last + 1).skip(d.first) {
-                *n += 1;
-            }
+        for i in m.devices.iter().flat_map(|d| d.members.iter().copied()) {
+            seen[pos(i)] += 1;
         }
-        for i in m.wires.iter().map(|w| w.obj).chain(m.junctions.iter().map(|j| j.obj)).chain(m.texts.iter().map(|t| t.obj)).chain(m.shapes.iter().map(|s| s.obj)).chain(m.form.iter().copied()) {
-            seen[i] += 1;
+        for i in m.wires.iter().map(|w| w.id).chain(m.junctions.iter().map(|j| j.id)).chain(m.texts.iter().map(|t| t.id)).chain(m.shapes.iter().map(|s| s.id)).chain(m.form.iter().copied()) {
+            seen[pos(i)] += 1;
         }
         assert!(seen.iter().all(|n| *n <= 1));
         // je Objekt, was es ist, passend zu den Listen
         assert_eq!(m.what.len(), doc.objects.len());
         for w in &m.wires {
-            assert_eq!(m.what(w.obj), &What::Wire(m.wires.iter().position(|x| x.obj == w.obj).unwrap()));
+            assert_eq!(m.what(w.id), &What::Wire(m.wires.iter().position(|x| x.id == w.id).unwrap()));
         }
         for (k, d) in m.devices.iter().enumerate() {
             assert!(matches!(m.what(d.symbol), What::Device { dev, part: DevPart::Symbol } if *dev == k));
-            assert_eq!(m.device_of(d.first).map(|x| x.first), Some(d.first));
+            assert_eq!(m.device_of(d.id).map(|x| x.id), Some(d.id));
         }
         assert!(m.form.iter().all(|i| m.what(*i) == &What::Form));
         assert_eq!(m.lines().len(), m.wires.len() + m.shapes.iter().filter(|s| s.kind == ShapeKind::Line).count());

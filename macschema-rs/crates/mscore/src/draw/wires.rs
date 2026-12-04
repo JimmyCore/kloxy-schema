@@ -9,6 +9,7 @@ use crate::base::geometry::hit;
 use crate::draw::tools::{DragOut, InputEv, InputOut};
 use crate::workspace::Workspace;
 use msformat::draw::P;
+use msformat::model::Slot;
 use msformat::session::wireedit::WireEdit;
 use msproject::linemode::{self, LineMode};
 
@@ -49,7 +50,7 @@ fn mid_translation(l: [f64; 4], start: P, to: P) -> P {
 
 impl Workspace {
     pub(crate) fn line_geom(&self, page: i64, i: usize) -> Option<[f64; 4]> {
-        let (a, b) = self.session.as_ref()?.model(page)?.line_ends(i)?;
+        let (a, b) = self.session.as_ref()?.model(page)?.line_ends(i.eid())?;
         Some([a[0], a[1], b[0], b[1]])
     }
 
@@ -64,9 +65,9 @@ impl Workspace {
             if i >= m.objects {
                 return vec![];
             }
-            match m.what(i) {
+            match m.what(i.eid()) {
                 kxmodel::What::Wire(_) | kxmodel::What::Line(_) => {
-                    if let Some((a, b)) = m.line_ends(i) {
+                    if let Some((a, b)) = m.line_ends(i.eid()) {
                         out.push((i, [a[0], a[1], b[0], b[1]]));
                     }
                 }
@@ -132,7 +133,7 @@ impl Workspace {
         let items = self.page_items(page);
         let m = self.session.as_ref()?.model(page)?;
         let locked = self.locked_set(page);
-        let ok = |o: usize| m.is_line(o) && !locked.contains(&o);
+        let ok = |o: usize| m.is_line(o.eid()) && !locked.contains(&o);
         hit(&items, p, tol * 1.5, ok)
     }
 
@@ -235,8 +236,8 @@ impl Workspace {
                         let model = self.session.as_ref().and_then(|s| s.model(d.page));
                         let mut v: Vec<u32> = model
                             .map(|m| {
-                                let lines = m.lines().into_iter().filter(|(_, a, b)| at(*a) || at(*b)).map(|l| l.0);
-                                let dots = m.junctions.iter().filter(|j| at(j.at)).map(|j| j.obj);
+                                let lines = m.lines().into_iter().filter(|(_, a, b)| at(*a) || at(*b)).map(|l| l.0.slot());
+                                let dots = m.junctions.iter().filter(|j| at(j.at)).map(|j| j.id.slot());
                                 let mut v: Vec<u32> = lines.chain(dots).map(|i| i as u32).collect();
                                 v.sort_unstable();
                                 v

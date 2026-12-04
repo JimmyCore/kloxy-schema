@@ -13,6 +13,7 @@
 //! do not change them casually.
 
 use msformat::library::{Library, SymbolFile};
+use msformat::model::Slot;
 use msformat::session::{default_line_style, Session};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
@@ -328,7 +329,7 @@ pub fn run_tool(ctx: &mut ToolCtx, name: &str, input: &Value) -> ToolResult {
             let tag = tag.map(|t| if t.starts_with(['-', '=', '+']) { t } else { s.tag_text(&t) });
             let range = s.place_symbol(page, &sym, [x, y], tag.as_deref()).ok_or("Symbol konnte nicht platziert werden")?;
             let doc = s.doc(page).ok_or("Blatt nicht gefunden")?;
-            let dev = msformat::model::sheet(doc).devices.into_iter().find(|d| d.first == range.start).ok_or("Symbol konnte nicht platziert werden")?;
+            let dev = msformat::model::sheet(doc).devices.into_iter().find(|d| d.id == range.start.eid()).ok_or("Symbol konnte nicht platziert werden")?;
             let pins: Vec<Value> = dev.pins.iter().map(|p| json!({"text": p.name, "x": r1(p.at[0]), "y": r1(p.at[1])})).collect();
             let (ken, bb) = (dev.tag(), dev.bbox);
             ctx.changed = true;
@@ -400,8 +401,8 @@ pub fn run_tool(ctx: &mut ToolCtx, name: &str, input: &Value) -> ToolResult {
             let tag = if tag.starts_with(['-', '=', '+']) { tag } else { s.tag_text(&tag) };
             let doc = s.doc(page).ok_or("Blatt nicht gefunden")?;
             let m = msformat::model::sheet(doc);
-            let dev = m.device_of(handle).ok_or("Handle ist kein Gerät")?;
-            let idx = dev.text(&kxmodel::Field::Tag).map(|t| t.obj).ok_or("Gerät hat kein Kennzeichenfeld")?;
+            let dev = m.device_of(handle.eid()).ok_or("Handle ist kein Gerät")?;
+            let idx = dev.text(&kxmodel::Field::Tag).map(|t| t.id.slot()).ok_or("Gerät hat kein Kennzeichenfeld")?;
             s.set_object_text(page, idx, &tag);
             ctx.changed = true;
             Ok((json!({"ok": true}), format!("Kennzeichen {tag}")))
@@ -801,17 +802,17 @@ pub fn run_tool(ctx: &mut ToolCtx, name: &str, input: &Value) -> ToolResult {
                 }
             };
             for h in handles {
-                match m.device_of(h) {
+                match m.device_of(h.eid()) {
                     Some(d) => {
                         // ein Text des Geräts selbst (nicht ein Anschluss), ohne Textart: nur er; sonst die Texte des Geräts
-                        let own = d.texts.iter().find(|t| t.obj == h && t.field != kxmodel::Field::Pin && !t.text.trim().is_empty());
+                        let own = d.texts.iter().find(|t| t.id == h.eid() && t.field != kxmodel::Field::Pin && !t.text.trim().is_empty());
                         match own {
-                            Some(t) if kind.is_none() => add(t.obj, &mut targets),
-                            _ => d.texts.iter().filter(|t| !t.text.trim().is_empty() && wanted(&t.field)).for_each(|t| add(t.obj, &mut targets)),
+                            Some(t) if kind.is_none() => add(t.id.slot(), &mut targets),
+                            _ => d.texts.iter().filter(|t| !t.text.trim().is_empty() && wanted(&t.field)).for_each(|t| add(t.id.slot(), &mut targets)),
                         }
                     }
                     // ein freier Text (eine Textart gilt nur für Gerätetexte)
-                    None if kind.is_none() && m.texts.iter().any(|t| t.obj == h && !t.text.trim().is_empty()) => add(h, &mut targets),
+                    None if kind.is_none() && m.texts.iter().any(|t| t.id == h.eid() && !t.text.trim().is_empty()) => add(h, &mut targets),
                     None => {}
                 }
             }
@@ -842,7 +843,7 @@ pub fn run_tool(ctx: &mut ToolCtx, name: &str, input: &Value) -> ToolResult {
 
 /// Freie Texte eines Blatts (nicht gesperrt, nicht leer, nicht Teil eines Geräts): Handle, Ort, Grösse, Schnitt, Schriftart.
 fn free_texts_at(doc: &msformat::doc::Doc) -> Vec<(usize, [f64; 2], f64, i32, String)> {
-    msformat::model::sheet(doc).texts.into_iter().filter(|t| !t.text.trim().is_empty()).map(|t| (t.obj, t.at, t.size, doc.objects[t.obj].style.tface(), t.font)).collect()
+    msformat::model::sheet(doc).texts.into_iter().filter(|t| !t.text.trim().is_empty()).map(|t| (t.id.slot(), t.at, t.size, doc.objects[t.id.slot()].style.tface(), t.font)).collect()
 }
 
 fn free_texts(doc: &msformat::doc::Doc) -> Vec<([f64; 2], f64, i32, String)> {
