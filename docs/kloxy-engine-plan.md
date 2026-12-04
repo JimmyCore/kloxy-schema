@@ -308,6 +308,19 @@ Weitere Befunde: Eine frei schwebende Leitung erkennt das Prüf-Tor nicht (nur e
 Ein Agent meldete einmal «10 Klemmen», es waren 12 (Bericht nicht aus dem Ergebnis abgeleitet). Ein einzelner Lauf
 streut; für Vergleiche zwischen Etappen den Lauf zweimal machen.
 
+### Stand E1 (2026-12-04, läuft im Arbeitsbaum `e1-modell`)
+
+- **M1 fertig** (`e671a12`): `ElementId` und `DeviceId` (`kxmodel/src/id.rs`) in allen öffentlichen Typen von
+  `kxmodel`. Intern ist eine `ElementId` noch der Listenplatz; umgerechnet wird nur über `msformat::model::Slot`
+  (`h.eid()`, `id.slot()`) und `Sym` (`sym.dev()`, `device.sym()`).
+- **M2 fertig** (`e41edf2`): `kxmodel` ohne EWF-Begriffe. `Class` (mit `Equipment`, `is_reference`), `Role`,
+  `Field::Label`, `Align`. Symbolart, Erweiterung, Bindung und Rechtecke «wie in der Datei» stehen in der
+  Seitentabelle `msformat::model::Ewf` (`read(doc)`, `Session::ewf(page)`, gleicher Zwischenspeicher wie `model`).
+- **Drei Sperrklinken** in `msformat/tests/raw_access.rs`, alle dürfen nur sinken: Rohzugriffe 84, Umrechnungen
+  Handle/Kennung 171, EWF-Begriffe ausserhalb `msformat` 28 (Anzeige der Objektart, Rechtecke für Beschriftungen,
+  Werkzeuge der KI).
+- **Offen in E1**: die 84 Rohzugriffe auf das Modell umstellen; die Umrechnungen fallen mit E2 weg.
+
 ## 5. Warum das die Fehler der KI senkt
 
 | Fehler heute | Ursache | Im Zielbild |
