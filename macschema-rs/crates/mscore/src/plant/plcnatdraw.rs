@@ -18,6 +18,9 @@ use msplc::layout::layout;
 use msplc::{Catalog, Channel, ModuleKind, ModuleType};
 use msproject::plcsymbols as ps;
 
+/// Eine Einheit einer Station, wie sie gezeichnet wird: Typ, Symbol, Einfügepunkt, Steckplatz.
+type PlacedUnit<'a> = (&'a ModuleType, i64, [f64; 2], u16);
+
 /// Adresse eines Kanals: `AS1.Slot05.AI00` (Nummer innerhalb der Klasse des Kanals auf der Karte).
 pub fn address(station: u32, slot: u16, m: &ModuleType, c: &Channel) -> String {
     let class = c.kind.main_class();
@@ -518,7 +521,7 @@ pub fn sync_slot_refs(w: &mut Workspace) -> usize {
         // Einheiten mit Steckplätzen: CPU, dann die Träger; Feld je Steckplatz im Bild der Einheit
         let l = layout(&cat, st);
         let syms: Vec<Option<i64>> = std::iter::once(st.sym).chain(d.holder_syms.get(&st.id).into_iter().flatten().map(|h| Some(*h))).collect();
-        let mut units: Vec<Option<(&ModuleType, i64, [f64; 2], u16)>> = Vec::new();
+        let mut units: Vec<Option<PlacedUnit>> = Vec::new();
         for (u, unit) in l.units.iter().enumerate() {
             let place = syms.get(u).copied().flatten().and_then(|sym| {
                 let native = s.project().and_then(|p| p.sym(sym)).and_then(|r| r.get_str("sign")).is_some_and(|g| g.trim().starts_with("SPR"));

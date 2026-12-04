@@ -640,7 +640,7 @@ impl Workspace {
         if differs || rule_differs {
             self.checkpoint();
         }
-        if (differs || rule_differs) && (rule_differs || header.iter().any(|(k, _)| *k == "bmk")) {
+        if rule_differs || (differs && header.iter().any(|(k, _)| *k == "bmk")) {
             // Pfadregel-Teile im Sidecar gehören zum selben Schritt
             ensure_kp(self);
             self.mark_side();

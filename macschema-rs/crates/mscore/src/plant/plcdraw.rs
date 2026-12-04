@@ -794,18 +794,15 @@ pub fn sync(w: &mut Workspace) -> usize {
                 // in den Platz des Kanals auf der Kartenübersicht (bringt Klemmen und Verweis mit)
                 let card = all.iter().find(|c| c.role == PlcRole::Card && c.txt == d.txt && c.anl == d.anl && c.ort == d.ort);
                 let want = ps::channel_slot(m, &ch.name);
-                match (card, want) {
-                    (Some(c), Some(i)) => {
-                        let here = w.session.as_ref().and_then(|s| s.project()).and_then(|p| p.sym(c.sym)).map(|r| que_slots(r).get(i).map(|x| x.1) == Some(Some(d.sym))).unwrap_or(false);
-                        if !here {
-                            let s = w.session.as_mut().expect("Schema offen");
-                            if s.assign_contact_at(d.sym, i).is_some() {
-                                n += 1;
-                            }
-                            w.touch_all();
+                if let (Some(c), Some(i)) = (card, want) {
+                    let here = w.session.as_ref().and_then(|s| s.project()).and_then(|p| p.sym(c.sym)).map(|r| que_slots(r).get(i).map(|x| x.1) == Some(Some(d.sym))).unwrap_or(false);
+                    if !here {
+                        let s = w.session.as_mut().expect("Schema offen");
+                        if s.assign_contact_at(d.sym, i).is_some() {
+                            n += 1;
                         }
+                        w.touch_all();
                     }
-                    _ => {}
                 }
                 // Klemmennummern aus den Daten (dieselben wie im Platz der Übersicht; auch ohne Übersicht)
                 let (_, terms) = ps::tile_for(m, ch);
@@ -1582,10 +1579,7 @@ pub fn link(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         Ok(b) => b,
         Err(e) => return out(w, false, e, vec![]),
     };
-    let want = match (sel.role.as_str(), &b.slot, &b.channel) {
-        ("kanal", Some(_), Some(_)) | ("karte", Some(_), None) | ("station", None, None) => true,
-        _ => false,
-    };
+    let want = matches!((sel.role.as_str(), &b.slot, &b.channel), ("kanal", Some(_), Some(_)) | ("karte", Some(_), None) | ("station", None, None));
     if !want {
         return out(w, false, match sel.role.as_str() {
             "kanal" => "Eine Kanal-Box braucht Steckplatz und Kanal.",

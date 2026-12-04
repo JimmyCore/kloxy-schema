@@ -364,16 +364,17 @@ pub fn learn_docs(docs: &[&Doc], frame_height: Option<f64>, max_sheets: usize) -
         }
     }
     // Vorgaben, die nicht zwischen ihre abgelesenen Nachbarn passen, in die Mitte legen
-    if !out.is_learned(Band::Cable) && !(out.cable < out.terminals && out.cable > out.field) {
+    let between = |v: f64, lo: f64, hi: f64| v > lo && v < hi;
+    if !out.is_learned(Band::Cable) && !between(out.cable, out.field, out.terminals) {
         out.cable = if out.is_learned(Band::Field) && out.field < out.terminals { r10((out.terminals + out.field) / 2.0) } else { out.terminals - crate::feldabgang::CABLE_DY };
     }
     if !out.is_learned(Band::Field) && out.field >= out.cable {
         out.field = out.cable - (crate::feldabgang::DEVICE_DY - crate::feldabgang::CABLE_DY);
     }
-    if !out.is_learned(Band::Switch) && !(out.switch > out.terminals && out.switch < out.protect) {
+    if !out.is_learned(Band::Switch) && !between(out.switch, out.terminals, out.protect) {
         out.switch = r10(out.terminals + (out.protect - out.terminals) / 3.0);
     }
-    if !out.is_learned(Band::Plc) && !(out.plc > out.switch && out.plc < out.protect) {
+    if !out.is_learned(Band::Plc) && !between(out.plc, out.switch, out.protect) {
         out.plc = r10((out.switch + out.protect) / 2.0);
     }
     out

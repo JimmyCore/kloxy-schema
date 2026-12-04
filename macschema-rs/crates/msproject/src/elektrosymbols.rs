@@ -56,6 +56,7 @@ fn pin_r(name: &str, x: f64, y: f64, dy: f64) -> PinSpec {
     pin(name, [x, y], [x + 3.0, y + dy, 15.0, 12.0])
 }
 
+#[allow(clippy::too_many_arguments)]
 fn spec(id: &str, name: &str, kind: &str, typ: &str, stream: Vec<String>, texts: Vec<DrawText>, fields: Vec<FieldSpec>, pins: Vec<PinSpec>, drawing: [f64; 4]) -> SymbolSpec {
     let mut s = SymbolSpec { id: id.into(), name: name.into(), kind: kind.into(), typ: typ.into(), stream, texts, fields, pins, ..Default::default() };
     s.fit_frame(drawing);

@@ -418,9 +418,7 @@ impl Workspace {
 
     /// Nach einem Ereignis (KI, Freigabe) still festhalten; ein Fehler wird zur Meldung, nie zum Abbruch.
     pub(crate) fn ver_note(&mut self, kind: VerKind, message: &str, author: &str, ai: bool, tag: Option<String>, move_head: bool) -> Option<String> {
-        if self.ver_dir().is_none() {
-            return None;
-        }
+        self.ver_dir()?;
         match self.ver_commit(kind, message, author, ai, tag, move_head) {
             Ok(_) => None,
             Err(e) => Some(format!("Version nicht festgehalten: {e}")),
@@ -518,6 +516,7 @@ pub fn headline(text: &str) -> String {
     format!("{cut} …")
 }
 
+#[allow(clippy::too_many_arguments)]
 fn new_version(st: &VerStore, kind: VerKind, message: &str, author: &str, ai: bool, tag: Option<String>, files: BTreeMap<String, String>, time: u64) -> Version {
     let parent = st.head.clone();
     let old = parent.as_ref().and_then(|p| st.versions.iter().find(|v| &v.id == p)).map(|v| &v.files);
@@ -608,7 +607,7 @@ mod tests {
         b.remove("0101.ewd");
         assert_eq!(changes(Some(&a), &b), (vec![101, 102, 105], false));
         b.insert(SIDECAR.into(), "7".into());
-        assert_eq!(changes(Some(&a), &b).1, true);
+        assert!(changes(Some(&a), &b).1);
     }
 
     #[test]

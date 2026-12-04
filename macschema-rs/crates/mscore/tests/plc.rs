@@ -901,7 +901,7 @@ fn native_card_is_read_from_the_drawing() {
     let m = st.slots.iter().find(|s| s.slot == 11).and_then(|s| s.module.as_ref()).expect("Karte in Steckplatz 11");
     assert_eq!(m.info.typ, "PCD2.E165");
     assert_eq!(m.drawn, format!("{cp}.3"));
-    let e0 = m.channels.iter().find(|c| c.uses.first().is_some()).expect("belegter Kanal");
+    let e0 = m.channels.iter().find(|c| !c.uses.is_empty()).expect("belegter Kanal");
     assert_eq!((e0.uses[0].dp.as_str(), e0.uses[0].text.as_str()), ("L01.VE21.SM01", "Störung"));
     assert_eq!(e0.drawn, format!("{bp}.2"));
     assert!(!o.findings.iter().any(|f| f.code == "PLC030"), "Box und Zeile gleich");

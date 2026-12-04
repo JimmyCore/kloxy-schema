@@ -209,7 +209,7 @@ impl Workspace {
         }
         if let Some(u) = patch.base_url {
             let u = u.trim();
-            if !u.is_empty() && !(u.starts_with("http://") || u.starts_with("https://")) {
+            if !u.is_empty() && !u.starts_with("http://") && !u.starts_with("https://") {
                 return Err("Die Adresse beginnt mit https:// (oder http:// für einen Server im eigenen Netz).".into());
             }
             p.base_url = u.trim_end_matches('/').to_string();

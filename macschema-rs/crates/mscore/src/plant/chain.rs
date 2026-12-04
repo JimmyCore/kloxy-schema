@@ -58,6 +58,7 @@ pub fn channel_kind(letter: char) -> &'static str {
 }
 
 /// Speiseanschluss eines Feldgeräts (UB+, 24V, GND, 0V, PE, N, L …), kein Signal.
+#[cfg(test)]
 pub fn is_supply(pin: &str) -> bool {
     supply_of(pin).is_some()
 }

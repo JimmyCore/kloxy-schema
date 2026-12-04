@@ -184,8 +184,8 @@ fn shrink(r: Raster, w: u32, h: u32) -> Raster {
             for sy in y0..y1.min(r.h) {
                 for sx in x0..x1.min(r.w) {
                     let i = ((sy * r.w + sx) * 4) as usize;
-                    for c in 0..4 {
-                        acc[c] += r.rgba[i + c] as u32;
+                    for (c, a) in acc.iter_mut().enumerate() {
+                        *a += r.rgba[i + c] as u32;
                     }
                     n += 1;
                 }
@@ -208,7 +208,8 @@ fn pixels_for(w: f64, h: f64) -> (u32, u32) {
 }
 
 /// Bereits gelesene Bilder: dasselbe Logo steht auf jedem Blatt und wird nur einmal entpackt.
-static PICTURES: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<(u64, u32, u32), Option<SharedRaster>>>> = std::sync::OnceLock::new();
+type PictureCache = std::collections::HashMap<(u64, u32, u32), Option<SharedRaster>>;
+static PICTURES: std::sync::OnceLock<std::sync::Mutex<PictureCache>> = std::sync::OnceLock::new();
 
 /// Bild eines Symbols oder Bild-Objekts (`type png|jpg|pdf …` und die Daten), für eine Fläche von `w × h`
 /// Blatteinheiten. `None`: Art unbekannt oder Daten nicht lesbar (dann zeigt der Zeichner einen Rahmen).

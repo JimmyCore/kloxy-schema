@@ -670,8 +670,11 @@ pub fn native_station(id: &str, m: &ModuleType) -> SymbolSpec {
     }
 }
 
+/// Symbole einer Gruppe: (Pfad in der Bibliothek, Symbol).
+pub type SymbolSet = Vec<(String, SymbolSpec)>;
+
 /// Die festen neuen Symbole (Boxen, Kanalzeilen, Kartenverweis).
-pub fn native_fixed() -> (Vec<(String, SymbolSpec)>, Vec<(String, SymbolSpec)>, Vec<(String, SymbolSpec)>) {
+pub fn native_fixed() -> (SymbolSet, SymbolSet, SymbolSet) {
     (
         vec![
             ("001".into(), native_box(BOX_DOWN, "SPS unten", false, false)),
@@ -692,8 +695,8 @@ fn native_ids(root: &Path, mods: &[&ModuleType]) -> BTreeMap<String, String> {
         let mut next = ids.values().filter_map(|v| v.strip_prefix(pre).and_then(|x| x.parse::<u32>().ok())).max().unwrap_or(0) + 1;
         for m in mods.iter().filter(|m| (prefix_of(m) == "SPC") == station) {
             let key = format!("{pre}:{}", m.typ);
-            if !ids.contains_key(&key) {
-                ids.insert(key, format!("{pre}{next:03}"));
+            if let std::collections::btree_map::Entry::Vacant(e) = ids.entry(key) {
+                e.insert(format!("{pre}{next:03}"));
                 next += 1;
             }
         }
