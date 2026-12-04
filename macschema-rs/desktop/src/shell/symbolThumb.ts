@@ -3,9 +3,14 @@
 
 import { drawItems, type Item, type PageData } from "../sheet";
 import { loadSymbol } from "./SymbolPicker";
+import { onSymbolsChanged } from "./symbolCache";
 
 const bitmaps = new Map<string, HTMLCanvasElement | null>();
 const pending = new Map<string, Promise<HTMLCanvasElement | null>>();
+onSymbolsChanged(() => {
+  bitmaps.clear();
+  pending.clear();
+});
 /** Höchstens so viele Bilder im Speicher (älteste fallen heraus); grosse Vorschauen nur wenige. */
 const MAX_SMALL = 800;
 const MAX_LARGE = 24;

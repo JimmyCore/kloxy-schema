@@ -5,7 +5,7 @@
 
 import { open } from "@tauri-apps/plugin-dialog";
 import { FolderSimple, GearSix, Keyboard, PencilSimpleLine, Stack } from "@phosphor-icons/react";
-import { useEffect, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { setPaperChoice } from "../../commands/settings";
 import { chooseScheme, SCHEMES, type SchemeId } from "../../commands/scheme";
 import { COMMANDS, execKernel } from "../../commands/registry";
@@ -121,7 +121,11 @@ const CATS: { id: Cat; label: string }[] = [
 ];
 
 
+/** Gewählte Ordner, die es nicht gibt (`Resolved.missing`): die Zeile zeigt sie rot, es gilt die Vorgabe. */
+const MissingDirs = createContext<string[]>([]);
+
 function PathRow({ label, value, shown, onPick, onReset, hint }: { label: string; value: string; shown: string; onPick: (dir: string) => void; onReset: () => void; hint?: string }) {
+  const gone = useContext(MissingDirs).includes(value) && !!value;
   const pick = async () => {
     const dir = await open({ directory: true, multiple: false, title: label, defaultPath: value || shown || undefined });
     if (dir && !Array.isArray(dir)) onPick(dir);
@@ -130,8 +134,8 @@ function PathRow({ label, value, shown, onPick, onReset, hint }: { label: string
     <RowAuto label={label}>
       <div style={{ display: "grid", gap: 4, minWidth: 0 }}>
         <div style={{ display: "flex", gap: 6, alignItems: "center", minWidth: 0 }}>
-          <div className="sg-input is-readonly sg-mono" title={value || shown} style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", display: "block", lineHeight: "24px", color: value ? "var(--ink)" : "var(--ink-muted)" }}>
-            {value || (shown ? `Vorgabe: ${shown}` : "Vorgabe")}
+          <div className="sg-input is-readonly sg-mono" title={gone ? `Ordner fehlt, es gilt die Vorgabe: ${value}` : value || shown} style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", display: "block", lineHeight: "24px", color: gone ? "var(--danger)" : value ? "var(--ink)" : "var(--ink-muted)" }}>
+            {gone ? `fehlt: ${value}` : value || (shown ? `Vorgabe: ${shown}` : "Vorgabe")}
           </div>
           <Btn onClick={() => void pick()}>Ändern …</Btn>
           <Btn disabled={!value} onClick={onReset} title="Wieder die Vorgabe nehmen">Vorgabe</Btn>
@@ -243,7 +247,7 @@ export function SettingsPanel() {
           </>
         )}
         {cat === "folders" && (
-          <>
+          <MissingDirs.Provider value={res?.missing ?? []}>
             <Section>Symbolbibliotheken</Section>
             {s.paths.libraries.length === 0 && <PathRow label="Standard" value="" shown={res?.libraries[0] ?? ""} onPick={(d) => change({ paths: { libraries: [d] } })} onReset={() => undefined} />}
             {s.paths.libraries.map((l, i) => (
@@ -263,7 +267,7 @@ export function SettingsPanel() {
             <Check checked={s.paths.catalog_manager} onChange={(v) => change({ paths: { catalog_manager: v } })}>Ich pflege den Firmenkatalog</Check>
             <Check checked={s.paths.standard_manager} onChange={(v) => change({ paths: { standard_manager: v } })}>Ich pflege den Firmenstandard</Check>
             <Note check>Wer in den Ordner schreiben darf, regeln die Rechte des Laufwerks.</Note>
-          </>
+          </MissingDirs.Provider>
         )}
         {cat === "keys" && <KeysList height={440} />}
       </div>

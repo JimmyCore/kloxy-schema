@@ -206,6 +206,10 @@ impl Sheet {
 
     /// Das Gerät, zu dem ein Objekt gehört.
     pub fn device_of(&self, obj: usize) -> Option<&Device> {
+        // ein von Hand gebautes Blatt (Tests) hat keine Zuordnung je Objekt: dann über die Bereiche der Geräte
+        if self.what.is_empty() {
+            return self.devices.iter().find(|d| d.contains(obj));
+        }
         match self.what(obj) {
             What::Device { dev, .. } => self.devices.get(*dev),
             _ => None,

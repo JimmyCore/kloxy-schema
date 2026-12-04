@@ -69,14 +69,20 @@ impl Workspace {
         idx.iter().filter(company).find(exact).or_else(|| idx.iter().find(exact)).or_else(|| idx.iter().find(|s| s.name.trim() == name)).map(|s| (s.id.clone(), s.path.clone()))
     }
 
-    fn lib_symbol(&mut self, name: &str, kind: &str) -> Option<(String, Rc<SymbolFile>)> {
-        let (id, path) = self.lib_info(name, kind)?;
-        let sym = self.book.symbol(&path)?;
-        Some((id, sym))
+    /// Symbol einer Rolle (`msproject::roles`) samt Datei.
+    pub(crate) fn role_symbol(&mut self, key: &str) -> Option<Rc<SymbolFile>> {
+        let info = self.book.role(key)?;
+        self.book.symbol(&info.path)
     }
 
-    /// Unterbrechungsstellen „Verweis <“ und „Verweis >“.
+    /// Unterbrechungsstellen „Verweis <“ und „Verweis >“: die Rollen, sonst die erste passende Art (eigene zuerst).
     pub(crate) fn break_symbols(&mut self) -> Option<(Rc<SymbolFile>, Rc<SymbolFile>)> {
+        let by_role = (self.book.role("verweis.zurueck"), self.book.role("verweis.vor"));
+        if let (Some(a), Some(b)) = by_role {
+            if a.pins.len() == 1 && b.pins.len() == 1 {
+                return Some((self.book.symbol(&a.path)?, self.book.symbol(&b.path)?));
+            }
+        }
         let idx = self.book.index();
         let pick = |k: &str| {
             let mut c: Vec<_> = idx.iter().filter(|s| s.kind.trim() == k && s.pins.len() == 1).collect();
@@ -88,24 +94,21 @@ impl Workspace {
         Some((self.book.symbol(&a)?, self.book.symbol(&b)?))
     }
 
-    /// Erste Klemme einer Leiste (`MKle_X`) und folgende (`mKle_X`), Firmenbibliothek zuerst.
+    /// Erste Klemme einer Leiste (`MKle_X`) und folgende (`mKle_X`): die Rollen `klemme.erste` und `klemme.folgende`.
     fn terminal_syms(&mut self) -> Option<(Rc<SymbolFile>, Rc<SymbolFile>)> {
-        let idx = self.book.index();
-        let company = |s: &&msproject::agent_tools::SymInfo| s.path.to_string_lossy().contains(&format!("{}.ewl", msproject::kastenlib::LIB_NAME));
-        let named = |s: &&msproject::agent_tools::SymInfo| s.kind.trim() == "MKle_X" && s.name.to_lowercase().contains("klemme");
-        let first = idx.iter().filter(company).find(named).or_else(|| idx.iter().find(named)).or_else(|| idx.iter().find(|s| s.kind.trim() == "MKle_X"))?;
-        let next = idx.iter().find(|s| s.kind.trim() == "mKle_X" && s.group == first.group).or_else(|| idx.iter().find(|s| s.kind.trim() == "mKle_X")).unwrap_or(first);
-        let (fp, np) = (first.path.clone(), next.path.clone());
-        Some((self.book.symbol(&fp)?, self.book.symbol(&np)?))
+        let (first, next) = self.terminal_infos()?;
+        Some((self.book.symbol(&first.1)?, self.book.symbol(&next.1)?))
     }
 
-    /// Klemmensymbol für einen Leiter: N und PE haben eigene Klemmen, sonst die gewöhnliche.
+    /// Klemmensymbol für einen Leiter: N und PE haben eigene Klemmen (Rollen `klemme.n`, `klemme.pe`), sonst die
+    /// gewöhnliche.
     fn terminal_for(&mut self, conductor: &str, strip: bool) -> Option<Rc<SymbolFile>> {
-        match conductor {
-            "N" if strip => self.lib_symbol("Klemme N", "mKle_X").map(|x| x.1),
-            "PE" if strip => self.lib_symbol("Klemme PE", "mKle_X").map(|x| x.1),
-            _ => self.terminal_syms().map(|(first, next)| if strip { next } else { first }),
-        }
+        let own = match conductor {
+            "N" if strip => self.role_symbol("klemme.n"),
+            "PE" if strip => self.role_symbol("klemme.pe"),
+            _ => None,
+        };
+        own.or_else(|| self.terminal_syms().map(|(first, next)| if strip { next } else { first }))
     }
 
     fn page_rails(&self, page: i64) -> Vec<Rail> {

@@ -10,6 +10,7 @@ import { symbolsIpc, type SymLists } from "../ipc_symbols";
 import { store, view } from "../state";
 import { openTypical } from "./panels/SettingsPanels";
 import { Thumb } from "./Ribbon";
+import { onSymbolsChanged } from "./symbolCache";
 import { armSymbol, Marked, openSymbolExplorer, symbolIndex, words, type SymEntry } from "./SymbolExplorer";
 
 // ---------------------------------------------------------------- Zustand
@@ -70,6 +71,8 @@ const loadIndex = () => {
   }
   return index;
 };
+
+onSymbolsChanged(() => (index = null));
 
 const MAX = 60;
 

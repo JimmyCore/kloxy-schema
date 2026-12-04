@@ -29,6 +29,7 @@
 //! - [`kastenlib`]  Firmenbibliothek im Kasten-Stil, aus den Grundsymbolen mit gleichen Anschlüssen
 //! - [`symstyle`]   Symbolstil: alte Symbole gegen Firmensymbole tauschen, nur bei gleichen Anschlüssen
 //! - [`folders`]    Ordner des Zeichners über den Blättern (Sidecar `ordner.json`)
+//! - [`roles`]      Rollen der Symbole (Klemme, Leiter, Verweis, Motor …): welches Symbol der Firmenstandard dafür nimmt
 
 pub mod agent_tools;
 pub mod arrange;
@@ -63,6 +64,7 @@ pub mod principle_more;
 pub mod princlabel;
 pub mod reconcile;
 pub mod rename;
+pub mod roles;
 pub mod sheetkind;
 pub mod standard;
 pub mod symstyle;

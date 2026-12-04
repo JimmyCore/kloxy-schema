@@ -122,8 +122,10 @@ pub struct FieldPaths {
     pub cab_next: std::path::PathBuf,
 }
 
-/// Sucht Gerät, Klemmen und Kabel in den Bibliotheken (Firmenbibliothek zuerst).
-pub fn resolve(index: &[crate::agent_tools::SymInfo], device: &str) -> Result<FieldPaths, String> {
+/// Sucht Gerät, Klemmen und Kabel in den Bibliotheken. Das Gerät nach Namen (Firmenbibliothek zuerst); Klemmen und
+/// Kabeladern nach den Rollen des Firmenstandards (`chosen`, [`crate::roles`]), also dieselben wie beim
+/// Klemmen-Werkzeug, auf Netzschienen und in Vorlagen.
+pub fn resolve(index: &[crate::agent_tools::SymInfo], chosen: &std::collections::BTreeMap<String, String>, device: &str) -> Result<FieldPaths, String> {
     let mut devs = field_devices(index);
     // eigene Geräte zuerst (gleicher Name in mehreren Bibliotheken)
     devs.sort_by_key(|s| !is_company(&s.path));
@@ -133,31 +135,19 @@ pub fn resolve(index: &[crate::agent_tools::SymInfo], device: &str) -> Result<Fi
         .find(|s| s.name.trim().to_lowercase() == want)
         .or_else(|| devs.iter().find(|s| s.name.to_lowercase().contains(&want)))
         .ok_or_else(|| format!("Feldgerät '{device}' gibt es nicht. Verfügbar: {}", devs.iter().map(|s| s.name.trim()).collect::<Vec<_>>().join(", ")))?;
-    fn first_company(it: Vec<&crate::agent_tools::SymInfo>) -> Option<&crate::agent_tools::SymInfo> {
-        it.iter().copied().find(|s| is_company(&s.path)).or(it.first().copied())
-    }
-    let firsts: Vec<_> = index.iter().filter(|s| s.kind.trim() == "MKle_X" && s.name.to_lowercase().contains("klemme")).collect();
-    let tf = first_company(firsts).or_else(|| index.iter().find(|s| s.kind.trim() == "MKle_X")).ok_or("Kein Klemmensymbol (MKle_X) in der Bibliothek.")?;
-    let nexts: Vec<_> = index.iter().filter(|s| s.kind.trim() == "mKle_X" && s.group == tf.group).collect();
-    let tn = first_company(nexts).or_else(|| index.iter().find(|s| s.kind.trim() == "mKle_X")).unwrap_or(tf);
-    let named = |n: &str| first_company(index.iter().filter(|s| s.kind.trim() == "mKle_X" && s.name.trim() == n).collect()).map(|s| s.path.clone());
-    // Kabel: „Leiter L“ mit und ohne Kennzeichen, das der Firmenbibliothek (Standard-Textgrössen) zuerst
-    let norm = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase();
-    let cable = |kind: &str, name: &str, id: &str| {
-        first_company(index.iter().filter(|s| s.kind.trim() == kind && norm(&s.name) == norm(name)).collect())
-            .or_else(|| index.iter().find(|s| s.id == id && s.kind.trim() == kind))
-            .or_else(|| index.iter().find(|s| s.kind.trim() == kind))
-    };
-    let cf = cable("MKab_W", "Leiter L (mit Kennz.)", "ETW001").ok_or("Kein Kabelsymbol (MKab_W) in der Bibliothek.")?;
-    let cn = cable("mKab_W", "Leiter L (ohne Kennz.)", "ETW002").ok_or("Kein Kabelsymbol (mKab_W) in der Bibliothek.")?;
+    let role = |key: &str| crate::roles::resolve(index, chosen, key);
+    let tf = role("klemme.erste").ok_or("Kein Klemmensymbol (MKle_X) in der Bibliothek.")?;
+    let tn = role("klemme.folgende").unwrap_or(tf);
+    let cf = role("leiter.erste").ok_or("Kein Kabelsymbol (MKab_W) in der Bibliothek.")?;
+    let cn = role("leiter.folgende").ok_or("Kein Kabelsymbol (mKab_W) in der Bibliothek.")?;
     Ok(FieldPaths {
         device: d.path.clone(),
         name: d.name.trim().to_string(),
         pins: d.pins.clone(),
         term_first: tf.path.clone(),
         term_next: tn.path.clone(),
-        term_pe: named("Klemme PE"),
-        term_n: named("Klemme N"),
+        term_pe: role("klemme.pe").map(|s| s.path.clone()),
+        term_n: role("klemme.n").map(|s| s.path.clone()),
         cab_first: cf.path.clone(),
         cab_next: cn.path.clone(),
     })

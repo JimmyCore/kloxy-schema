@@ -78,6 +78,8 @@ pub struct Standard {
     /// Symbolstil: alte Symbole gegen Firmensymbole tauschen (nur bei gleichen Anschlüssen)
     pub check_symbols: bool,
     pub symbol_map: Vec<crate::symstyle::StyleMap>,
+    /// Rolle → Symbol-Id, wo der Firmenstandard von der Vorgabe abweicht ([`crate::roles`])
+    pub symbol_roles: std::collections::BTreeMap<String, String>,
     /// Ordnervorlage für neue Projekte (Reiter Blätter › Ordner)
     pub folders: Vec<String>,
     pub log: Vec<LogEntry>,
@@ -105,6 +107,7 @@ impl Default for Standard {
             tag_profile: Profile::Din40719.id().into(),
             check_symbols: true,
             symbol_map: Vec::new(),
+            symbol_roles: Default::default(),
             folders: crate::folders::DEFAULT_TREE.iter().map(|s| s.to_string()).collect(),
             log: Vec::new(),
             layout: None,

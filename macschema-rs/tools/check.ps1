@@ -45,7 +45,7 @@ try {
             # halbe Zahl gleichzeitiger Übersetzungen: die grossen Testdateien brauchen viel Speicher (sonst bricht rustc
             # mit 'memory allocation failed' ab, wenn die Auslagerung knapp wird)
             $jobs = [math]::Max(2, [int]([Environment]::ProcessorCount / 2))
-            Invoke-Step 'Tests (alle Crates)' { cargo test --workspace --quiet --jobs $jobs }
+            Invoke-Step 'Tests (alle Crates)' { cargo test --workspace --quiet --no-fail-fast --jobs $jobs }
         } finally {
             $env:APPDATA = $oldAppData
             Remove-Item -Recurse -Force $tmpProfile -ErrorAction SilentlyContinue

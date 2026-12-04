@@ -9,7 +9,7 @@ import { store, useUi } from "../state";
 import { CmdIcon } from "./icons";
 import { HScroll } from "./HScroll";
 import { MENUS, tabsFor, WORKSPACES, type RibbonGroup, type RibbonItem } from "./ribbonLayout";
-import { barKeys, currentVariant, dropIndexAt, isArmed, isFav, isFavArmed, loadFavs, loadSymbolNames, moveKey, overBar, partById, placeFav, placePart, placeTerminals, removeKey, resetBar, setFav, showsStd, symbolName, toggleStd, usePartsRev, type BarKey, type Part } from "./parts";
+import { barKeys, currentVariant, dropIndexAt, isArmed, isFav, isFavArmed, loadFavs, loadSymbolNames, moveKey, overBar, partById, placeFav, placePart, placeTerminals, removeKey, resetBar, setFav, showsStd, symbolName, toggleStd, usePartsRev, variantsOf, type BarKey, type Part } from "./parts";
 import { blit, symbolBitmap, symbolBitmapNow } from "./symbolThumb";
 import { PartIcon } from "./partIcons";
 import "./ribbon.css";
@@ -242,7 +242,7 @@ function PartMenu({ p, at, onClose }: { p: Part; at: DOMRect; onClose: () => voi
           <div role="separator" className="sg-msep" />
         </>
       )}
-      {p.variants.map((v) => (
+      {variantsOf(p).map((v) => (
         <div key={v} role="menuitemradio" aria-checked={!p.terminal && v === cur} className={`sg-mi${!p.terminal && v === cur ? " is-checked" : ""}`} style={{ cursor: "pointer" }} title={v} onClick={() => { onClose(); void placePart(p, v); }}>
           <Thumb id={v} size={24} />
           <span>{symbolName(v)}</span>
@@ -261,7 +261,7 @@ function PartTile({ p }: { p: Part }) {
   const on = isArmed(p) || (p.terminal && store.get().tool === "terminal");
   const name = p.terminal ? "Klemmen auf Leitungen" : symbolName(sym);
   // gewählte Variante als Kürzel am Bild (3P, 3LN, -22E …), nur wenn sie von der Vorgabe abweicht
-  const tag = !p.terminal && sym !== p.variants[0] ? shortName(symbolName(sym)) : "";
+  const tag = !p.terminal && sym !== variantsOf(p)[0] ? shortName(symbolName(sym)) : "";
   return (
     <div data-ribbon-split className={`sg-rpart${on ? " is-active" : ""}`}>
       <button type="button" className="pic" aria-label={p.label} title={`${p.label}: ${name}\nPfeil: Varianten`} onClick={() => void (p.terminal ? placeTerminals() : placePart(p))}>

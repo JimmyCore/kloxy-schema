@@ -87,6 +87,8 @@ export interface Standard {
   tag_profile: string;
   check_symbols: boolean;
   symbol_map: { from: string; to: string }[];
+  /** Rolle → Symbol-Id, wo der Firmenstandard von der Vorgabe abweicht */
+  symbol_roles: Record<string, string>;
   folders: string[];
   log: { version: number; date: string; note: string }[];
 }

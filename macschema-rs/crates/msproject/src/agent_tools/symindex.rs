@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 /// One symbol of the libraries as the agents (and the symbol palettes) see it.
+#[derive(Clone, Debug)]
 pub struct SymInfo {
     pub id: String,
     pub name: String,

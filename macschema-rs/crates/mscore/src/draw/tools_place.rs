@@ -52,8 +52,9 @@ impl Workspace {
 
     /// Feldabgang-Werkzeug mit diesem Gerät einschalten. Liefert Meldung und Symbol-Id des Geräts (Schattenbild).
     pub fn start_feeder(&mut self, device: &str) -> Result<(String, String), String> {
+        let roles = self.book.chosen_roles().clone();
         let idx = self.book.index();
-        let fp = msproject::feldabgang::resolve(&idx, device)?;
+        let fp = msproject::feldabgang::resolve(&idx, &roles, device)?;
         let ghost = idx.iter().find(|s| s.path == fp.device).map(|s| s.id.clone()).unwrap_or_default();
         self.tool.cancel();
         self.tool.tool = Tool::Feeder;
@@ -122,7 +123,8 @@ impl Workspace {
         let fp = match &self.tool.feeder_paths {
             Some((n, fp)) if n == device => fp.clone(),
             _ => {
-                let fp = std::rc::Rc::new(fd::resolve(&self.book.index(), device)?);
+                let roles = self.book.chosen_roles().clone();
+                let fp = std::rc::Rc::new(fd::resolve(&self.book.index(), &roles, device)?);
                 self.tool.feeder_paths = Some((device.to_string(), fp.clone()));
                 fp
             }

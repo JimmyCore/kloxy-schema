@@ -143,9 +143,11 @@ mod firm_templates {
     }
 
     impl Sheet<'_> {
-        /// Bibliothekssymbol setzen; gibt die Anschlüsse im Blatt zurück (Text, Punkt, Objekt).
+        /// Bibliothekssymbol setzen, nach Id oder Rolle (`klemme.erste`); gibt die Anschlüsse im Blatt zurück (Text,
+        /// Punkt, Objekt).
         fn sym(&mut self, id: &str, p: P, tag: Option<&str>) -> Pins {
-            let path = self.w.book.find(id).unwrap_or_else(|| panic!("Symbol {id} fehlt")).path.clone();
+            let info = if id.contains('.') { self.w.book.role(id) } else { self.w.book.find(id) };
+            let path = info.unwrap_or_else(|| panic!("Symbol {id} fehlt")).path;
             let f = self.w.book.symbol(&path).unwrap();
             let s = self.w.session.as_mut().unwrap();
             let r = s.place_symbol(self.page, &f, p, tag).unwrap_or_else(|| panic!("{id} nicht gesetzt"));
@@ -217,11 +219,11 @@ mod firm_templates {
         b.text([220.0, 1104.0], "Netz 3x400/230 V, 50 Hz", 10.0);
         // eigene Symbole (Firma Elektro): Klemmen, Trennschalter, LS 1LN
         let x = [
-            b.terminal("FEX001", [100.0, 1110.0], "-X0", "L1"),
-            b.terminal("FEX002", [120.0, 1110.0], "-X0", "L2"),
-            b.terminal("FEX002", [140.0, 1110.0], "-X0", "L3"),
-            b.terminal("FEX003", [160.0, 1110.0], "-X0", "N"),
-            b.terminal("FEX004", [180.0, 1110.0], "-X0", "PE"),
+            b.terminal("klemme.erste", [100.0, 1110.0], "-X0", "L1"),
+            b.terminal("klemme.folgende", [120.0, 1110.0], "-X0", "L2"),
+            b.terminal("klemme.folgende", [140.0, 1110.0], "-X0", "L3"),
+            b.terminal("klemme.n", [160.0, 1110.0], "-X0", "N"),
+            b.terminal("klemme.pe", [180.0, 1110.0], "-X0", "PE"),
         ];
         let q = b.sym("FEQ002", [120.0, 1080.0], Some("-Q1"));
         for (k, (i, o)) in [("1", "2"), ("3", "4"), ("5", "6")].iter().enumerate() {
@@ -297,10 +299,10 @@ mod firm_templates {
             b.wire(&[at(&q, o), at(&km, i)]);
         }
         let xs = [
-            b.terminal("ETX001", [180.0, 700.0], "-X1", "1"),
-            b.terminal("ETX002", [200.0, 700.0], "-X1", "2"),
-            b.terminal("ETX002", [220.0, 700.0], "-X1", "3"),
-            b.terminal("ETX004", [240.0, 700.0], "-X1", "PE"),
+            b.terminal("klemme.erste", [180.0, 700.0], "-X1", "1"),
+            b.terminal("klemme.folgende", [200.0, 700.0], "-X1", "2"),
+            b.terminal("klemme.folgende", [220.0, 700.0], "-X1", "3"),
+            b.terminal("klemme.pe", [240.0, 700.0], "-X1", "PE"),
         ];
         for (k, o) in ["2", "4", "6"].iter().enumerate() {
             b.wire(&[at(&km, o), xs[k]]);

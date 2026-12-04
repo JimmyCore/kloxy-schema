@@ -4,6 +4,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import type { ParamDef } from "./ipc_plant";
+import { symbolsIpc } from "./ipc_symbols";
 
 // ---------------------------------------------------------------- Katalog pflegen
 
@@ -305,11 +306,17 @@ export interface SymSaved {
   message: string;
 }
 
+/** Nach einer Änderung an der Bibliothek den neuen Stand holen: Symbol-Explorer und Vorschaubilder folgen sofort. */
+function changed<T>(r: T): T {
+  void symbolsIpc.lists().catch(() => undefined);
+  return r;
+}
+
 export const sym = {
   overview: (library: string | null, query: string) => invoke<SymOverview>("sym_overview", { library, query }),
-  save: (input: SymSaveInput) => invoke<SymSaved>("sym_save", { input }),
-  edit: (input: SymEditInput) => invoke<SymSaved>("sym_edit", { input }),
+  save: (input: SymSaveInput) => invoke<SymSaved>("sym_save", { input }).then(changed),
+  edit: (input: SymEditInput) => invoke<SymSaved>("sym_edit", { input }).then(changed),
   /** Zeichnung, Anschlüsse und Felder eines Symbols für die Zeichenfläche (`library`: Bibliothek, in der gesucht wird) */
   draw: (id: string, library: string | null) => invoke<SymDraw>("sym_draw", { id, library }),
-  remove: (id: string, library: string | null, force = false) => invoke<string>("sym_delete", { id, library, force }),
+  remove: (id: string, library: string | null, force = false) => invoke<string>("sym_delete", { id, library, force }).then(changed),
 };

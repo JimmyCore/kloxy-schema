@@ -190,7 +190,8 @@ pub fn run_tool(ctx: &mut ToolCtx, name: &str, input: &Value) -> ToolResult {
             let y_in = input.get("y").and_then(|v| v.as_f64());
             let free = input.get("free").and_then(|v| v.as_bool()).unwrap_or(false);
             let idx = ctx.index();
-            let fp = crate::feldabgang::resolve(&idx, &device)?;
+            let roles = ctx.standard.as_ref().map(|s| s.symbol_roles.clone()).unwrap_or_default();
+            let fp = crate::feldabgang::resolve(&idx, &roles, &device)?;
             let loaded = |ctx: &mut ToolCtx, p: &Path| cached_symbol(ctx.symbols, p).ok_or_else(|| format!("Symbol {} ist defekt", p.display()));
             let sym_device = loaded(ctx, &fp.device)?;
             let (sf, sn, cf, cn) = (loaded(ctx, &fp.term_first)?, loaded(ctx, &fp.term_next)?, loaded(ctx, &fp.cab_first)?, loaded(ctx, &fp.cab_next)?);

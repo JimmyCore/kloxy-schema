@@ -624,14 +624,27 @@ pub fn media_dir() -> PathBuf {
     with(|s| dir_of(&s.paths.media_dir)).unwrap_or_else(company_dir)
 }
 
-/// Gewählter Formularordner (sonst: `Formulare` neben der Symbolbibliothek).
-pub fn forms_dir() -> Option<PathBuf> {
-    with(|s| dir_of(&s.paths.forms_dir))
+/// Gewählter Ordner, nur wenn es ihn gibt: ein umbenannter oder nicht verbundener Ordner gilt wie leer (dann die
+/// Vorgabe), statt dass Formulare oder Artikeldaten ohne Meldung fehlen.
+fn existing_dir_of(v: &str) -> Option<PathBuf> {
+    dir_of(v).filter(|p| p.is_dir())
 }
 
-/// Gewählter Ordner der Artikeldaten.
+/// Gewählter Formularordner, wenn es ihn gibt (sonst: `Formulare` neben der Symbolbibliothek).
+pub fn forms_dir() -> Option<PathBuf> {
+    with(|s| existing_dir_of(&s.paths.forms_dir))
+}
+
+/// Gewählter Ordner der Artikeldaten, wenn es ihn gibt.
 pub fn articles_dir() -> Option<PathBuf> {
-    with(|s| dir_of(&s.paths.articles_dir))
+    with(|s| existing_dir_of(&s.paths.articles_dir))
+}
+
+/// Gewählte Ordner, die es nicht gibt (so, wie sie in den Einstellungen stehen): das Einstellungsfenster zeigt sie rot.
+pub fn missing_dirs(p: &PathSettings) -> Vec<String> {
+    let mut v: Vec<&String> = p.libraries.iter().collect();
+    v.extend([&p.forms_dir, &p.articles_dir, &p.template_project, &p.catalog_dir, &p.media_dir, &p.company_dir]);
+    v.into_iter().filter(|d| dir_of(d).map(|p| !p.is_dir()).unwrap_or(false)).cloned().collect()
 }
 
 /// Gewählte Symbolbibliotheken (nur Ordner, die es gibt).
@@ -651,6 +664,8 @@ pub struct Resolved {
     pub articles: String,
     /// Symbolbibliotheken, die der Kern wirklich benutzt (Einstellungen, dann Fund)
     pub libraries: Vec<String>,
+    /// gewählte Ordner, die es nicht gibt (`missing_dirs`)
+    pub missing: Vec<String>,
 }
 
 pub fn resolved() -> Resolved {
@@ -665,6 +680,7 @@ pub fn resolved() -> Resolved {
         forms,
         articles,
         libraries: libs.iter().map(|l| l.display().to_string()).collect(),
+        missing: with(|s| missing_dirs(&s.paths)),
     }
 }
 
@@ -850,5 +866,21 @@ pub fn command(w: &crate::workspace::Workspace, arg: Option<&str>) -> CommandOut
     match args_to_patch(&args).and_then(|p| update(&p)) {
         Ok(s) => mk(true, summary(&s)),
         Err(e) => mk(false, e),
+    }
+}
+
+#[cfg(test)]
+mod dir_tests {
+    use super::*;
+
+    #[test]
+    fn missing_folders_are_reported_and_ignored() {
+        let here = std::env::temp_dir().display().to_string();
+        let gone = std::env::temp_dir().join("kloxy-gibt-es-nicht-4711").display().to_string();
+        assert_eq!(existing_dir_of(&here), Some(PathBuf::from(&here)));
+        assert_eq!(existing_dir_of(&gone), None);
+        assert_eq!(existing_dir_of("  "), None);
+        let p = PathSettings { libraries: vec![here.clone(), gone.clone()], forms_dir: gone.clone(), articles_dir: here.clone(), ..Default::default() };
+        assert_eq!(missing_dirs(&p), vec![gone.clone(), gone]);
     }
 }

@@ -86,6 +86,8 @@ export interface Resolved {
   forms: string;
   articles: string;
   libraries: string[];
+  /** gewählte Ordner, die es nicht gibt (es gilt die Vorgabe) */
+  missing: string[];
 }
 
 /** Ein Teilobjekt in der Form von `Settings`. */
