@@ -27,8 +27,13 @@ der Engine in `docs/kloxy-engine-plan.md`. Mit dem Nutzer Deutsch (Schweiz, ohne
 ## Code
 
 - Abhängigkeiten zeigen nur nach unten (`ARCHITEKTUR.md`). `msformat` bleibt byte-genau kompatibel mit EWF.
-- Keine neuen Zugriffe auf EWF-Rohzeilen ausserhalb von `msformat` (`get("…")`, `nums("…")`, `kind() == "…"`); die
-  rund 460 bestehenden löst Etappe E1 ab. Neue Fachlogik über getippte Abfragen, sobald es sie gibt.
+- **Fachlogik liest das Modell, nicht die Rohzeilen** (Etappe E1): `session.model(page)` (zwischengespeichert) oder
+  `msformat::model::sheet(doc)` liefert ein `kxmodel::Sheet` mit Geräten (Klasse, Anschlüsse, Texte), Leitungen,
+  Verbindungspunkten, freien Texten, Formular und `what(obj)` je Objekt. Die Rohzugriffe auf ein EWF-Objekt heissen
+  `raw_get`, `raw_nums`, `raw_int`, `raw_kind`, `raw_set_nums` und gehören nach `msformat`. Ausserhalb zählt sie
+  `msformat/tests/raw_access.rs` (Sperrklinke): Die Zahl darf nur sinken, keine neuen. Fehlt dem Modell etwas, das
+  Modell ergänzen (`kxmodel`, `msformat/src/model.rs`).
+- Ein Blatt nur über `doc_mut` oder `msformat::doc::edit_doc` ändern (zählt den Stand für den Zwischenspeicher weiter).
 - Typen statt Text: keine neuen Argumente als `schlüssel=wert`, keine Objektart als Zeichenkette.
 - Eine Logik je Funktion: Menübefehl, Agenten-Werkzeug und Typical rufen denselben Code.
 - Jede neue Funktion hat einen Test; Werkzeuge der KI zusätzlich einen am Beispielprojekt
