@@ -80,8 +80,8 @@ impl Workspace {
     /// Die Stelle, von der aus gesprungen wird (Blatt und Auswahl dort).
     fn here(&self, page: i64) -> NavPoint {
         let selection: Vec<usize> = if self.sel_page == page { self.selection.clone() } else { vec![] };
-        let doc = self.session.as_ref().and_then(|s| s.doc(page));
-        let kinds = selection.iter().map(|i| doc.and_then(|d| d.objects.get(*i)).map(|o| o.raw_kind().to_string()).unwrap_or_default()).collect();
+        let m = self.session.as_ref().and_then(|s| s.model(page));
+        let kinds = selection.iter().map(|i| m.as_ref().map(|m| m.kind_name(*i)).unwrap_or_default()).collect();
         NavPoint { page, selection, kinds }
     }
 
@@ -230,17 +230,11 @@ impl Workspace {
         let mut found: Option<(NavPoint, Vec<usize>)> = None;
         let mut dropped = false;
         while let Some(p) = if back { self.xnav.back.pop() } else { self.xnav.fwd.pop() } {
-            let Some(doc) = self.session.as_ref().and_then(|s| s.doc(p.page)) else {
+            let Some(m) = self.session.as_ref().and_then(|s| s.model(p.page)) else {
                 dropped = true;
                 continue;
             };
-            let sel: Vec<usize> = p
-                .selection
-                .iter()
-                .enumerate()
-                .filter(|(k, i)| doc.objects.get(**i).map(|o| p.kinds.get(*k).map(|kd| *kd == o.raw_kind()).unwrap_or(false)).unwrap_or(false))
-                .map(|(_, i)| *i)
-                .collect();
+            let sel: Vec<usize> = p.selection.iter().enumerate().filter(|(k, i)| **i < m.objects && p.kinds.get(*k).is_some_and(|kd| *kd == m.kind_name(**i))).map(|(_, i)| *i).collect();
             found = Some((p, sel));
             break;
         }

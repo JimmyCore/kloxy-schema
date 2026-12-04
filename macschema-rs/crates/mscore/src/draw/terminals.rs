@@ -119,11 +119,7 @@ impl Workspace {
     }
 
     fn page_has_strip(&self, page: i64) -> bool {
-        self.session
-            .as_ref()
-            .and_then(|s| s.doc(page))
-            .map(|d| d.objects.iter().any(|o| o.raw_kind() == "Symb" && o.raw_get("kind").map(|k| k.trim().ends_with("Kle_X")).unwrap_or(false)))
-            .unwrap_or(false)
+        self.session.as_ref().and_then(|s| s.model(page)).is_some_and(|m| m.devices.iter().any(|d| d.code.family == "Kle" && d.code.letter == "X"))
     }
 
     /// Wohin die Klemme kommt: Symbol und Einfügepunkt, oder der Grund, warum es dort nicht geht.
@@ -182,8 +178,8 @@ impl Workspace {
                             let tag = self
                                 .session
                                 .as_ref()
-                                .and_then(|s| s.doc(ev.page))
-                                .and_then(|d| d.objects[range.clone()].iter().find(|o| o.raw_kind() == "sKen").and_then(|o| o.text()))
+                                .and_then(|s| s.model(ev.page))
+                                .and_then(|m| m.device_of(range.start).and_then(|d| d.text(&kxmodel::Field::Tag).map(|t| t.text.clone())))
                                 .unwrap_or_default();
                             self.selection = range.collect();
                             self.sel_page = ev.page;

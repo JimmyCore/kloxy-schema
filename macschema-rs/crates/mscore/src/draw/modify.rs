@@ -152,8 +152,8 @@ pub fn tidy_wires(w: &mut Workspace) -> CommandOut {
     let page = w.sel_page;
     let locked = w.locked_set(page);
     let mut lines: Vec<usize> = {
-        let doc = w.session.as_ref().and_then(|s| s.doc(page));
-        doc.map(|d| w.selection.iter().copied().filter(|i| d.objects.get(*i).map(|o| o.raw_kind() == "Line").unwrap_or(false)).collect()).unwrap_or_default()
+        let m = w.session.as_ref().and_then(|s| s.model(page));
+        m.map(|m| w.selection.iter().copied().filter(|i| m.is_line(*i)).collect()).unwrap_or_default()
     };
     // gesperrte Leitungen bleiben, wie sie sind; ohne Auswahl gelten nur die echten Leitungen des Blatts
     if lines.is_empty() && !locked.is_empty() {

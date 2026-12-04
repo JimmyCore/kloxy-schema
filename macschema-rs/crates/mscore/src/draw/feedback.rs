@@ -234,24 +234,26 @@ impl Workspace {
     /// kleinste, das den Punkt enthält.
     pub(crate) fn form_field_at(&mut self, page: i64, p: P, tol: f64) -> Option<FormField> {
         let items = self.page_items(page);
-        let doc = self.session.as_ref().and_then(|s| s.doc(page))?;
+        let m = self.session.as_ref().and_then(|s| s.model(page))?;
+        let forms: std::collections::HashMap<usize, &kxmodel::FormItem> = m.form_items.iter().map(|f| (f.obj, f)).collect();
         let mut best: Option<(f64, FormField)> = None;
         for it in items.iter() {
             let Some(o) = it.obj else { continue };
-            let Some(obj) = doc.objects.get(o) else { continue };
-            if !obj.is_locked() {
-                continue;
-            }
+            let Some(obj) = forms.get(&o) else { continue };
             // das Firmenlogo (Objekt `Logo`, gezeichnet als Bild oder als Symbol mit Text wie „Firma AG“)
-            let image = obj.raw_kind().starts_with("Logo") || matches!(it.prim, msformat::draw::Prim::Image { .. });
-            let key = obj.raw_get("kind").unwrap_or_default();
+            let logo = obj.kind == kxmodel::FormKind::Logo;
+            let image = logo || matches!(it.prim, msformat::draw::Prim::Image { .. });
+            let key = match &obj.kind {
+                kxmodel::FormKind::Field(k) => k.clone(),
+                _ => String::new(),
+            };
             // Datenfelder mit Kennung, dazu freie Felder (Kennung 0, z.B. der Bearbeiter): sie stehen in den Projektdaten
-            let field = obj.raw_kind().starts_with("Feld") && !key.trim().is_empty();
+            let field = matches!(obj.kind, kxmodel::FormKind::Field(_)) && !key.is_empty();
             if !(field || image) {
                 continue;
             }
             // das Logo als Ganzes (sein Rahmen), nicht jeder Strich darin
-            let r = match obj.raw_nums("rect").filter(|v| v.len() >= 4 && obj.raw_kind().starts_with("Logo")) {
+            let r = match obj.rect.filter(|_| logo) {
                 Some(v) => [v[0], v[1], v[0] + v[2], v[1] + v[3]],
                 None => msproject::geom::prim_bbox(&it.prim),
             };
@@ -263,8 +265,8 @@ impl Workspace {
                 continue;
             }
             let (label, cmd) = if image && !field { ("Logo".to_string(), "proj.company") } else { field_meaning(&key) };
-            let value = if image && !field { String::new() } else { obj.text().unwrap_or_default().replace('\n', " ").trim().to_string() };
-            let obj_rect = obj.raw_nums("rect").filter(|v| v.len() >= 4).map(|v| [v[0], v[1], v[2], v[3]]).unwrap_or(r);
+            let value = if image && !field { String::new() } else { obj.text.clone().unwrap_or_default().replace('\n', " ").trim().to_string() };
+            let obj_rect = obj.rect.unwrap_or(r);
             let editable = field && editable_key(&key);
             best = Some((area, FormField { rect: r, label, value, cmd, key: if field { key.trim().to_string() } else { String::new() }, obj_rect, editable }));
         }
@@ -299,16 +301,12 @@ impl Workspace {
 
     fn grips_compute(&mut self, page: i64) -> Vec<(P, u8)> {
         let items = self.page_items(page);
-        let Some(doc) = self.session.as_ref().and_then(|s| s.doc(page)) else { return vec![] };
+        let Some(m) = self.session.as_ref().and_then(|s| s.model(page)) else { return vec![] };
         let sel: std::collections::HashSet<usize> = self.selection.iter().copied().collect();
-        let groups: Vec<(usize, usize)> = doc.groups().into_iter().filter(|(a, b)| (*a..=*b).any(|i| sel.contains(&i))).take(MAX_GROUPS).collect();
+        let groups: Vec<(usize, usize)> = m.devices.iter().filter(|d| (d.first..=d.last).any(|i| sel.contains(&i))).map(|d| (d.first, d.last)).take(MAX_GROUPS).collect();
         let mut out: Vec<(P, u8)> = Vec::new();
         for (a, b) in groups {
-            let pins: Vec<P> = (a..=b)
-                .filter_map(|i| doc.objects.get(i))
-                .filter(|o| o.raw_kind() == "sAns")
-                .filter_map(|o| o.raw_nums("pt").filter(|v| v.len() >= 2 && v[0].is_finite() && v[1].is_finite()).map(|v| [v[0], v[1]]))
-                .collect();
+            let pins: Vec<P> = m.device_of(a).map(|d| d.pins.iter().map(|p| p.at).filter(|p| p[0].is_finite() && p[1].is_finite()).collect()).unwrap_or_default();
             if pins.is_empty() {
                 continue;
             }

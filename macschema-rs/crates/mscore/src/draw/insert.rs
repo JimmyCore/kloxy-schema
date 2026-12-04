@@ -118,7 +118,7 @@ impl Workspace {
     /// Netz und Pakete machen auf einem Schaltschrank-Blatt keinen Sinn (sie liefen durch das Bild).
     fn rails_allowed(&self, page: i64) -> Result<(), String> {
         let doc = self.session.as_ref().and_then(|s| s.doc(page)).ok_or("Kein Blatt gewählt.")?;
-        if doc.objects.iter().any(|o| o.raw_kind() == "Work") {
+        if !msformat::model::sheet(doc).works.is_empty() {
             return Err("Auf einem Schaltschrank-Blatt gibt es keine Netzschienen und Pakete – bitte ein Schema-Blatt wählen.".into());
         }
         if self.session.as_ref().map(|s| s.is_principle_sheet(page)).unwrap_or(false) {
@@ -147,7 +147,9 @@ impl Workspace {
                 // das Kennzeichen des Gegenstücks auf dem Nachbarblatt, damit die Stellen sich paaren
                 let tag = s.break_tag_for(page, &r.name, next);
                 if let Some(range) = s.place_symbol(page, sym, [x, r.y], tag.as_deref()) {
-                    let pin = s.doc(page).and_then(|d| range.clone().find(|i| d.objects[*i].raw_kind() == "sAns" || d.objects[*i].raw_kind() == "Text"));
+                    // der Name der Unterbrechungsstelle steht in ihrem Anschluss (oder einem Text im Symbol)
+                    let pin =
+                        s.model(page).and_then(|m| m.device_of(range.start)?.texts.iter().find(|t| t.field == kxmodel::Field::Pin || t.field == kxmodel::Field::Other("Text".into())).map(|t| t.obj));
                     if let Some(i) = pin {
                         s.set_object_text(page, i, &r.name);
                     }
@@ -416,8 +418,8 @@ fn kit_already_there(w: &Workspace, page: i64, plan: &KitPlan) -> bool {
     if plan.wires.is_empty() {
         return false;
     }
-    let Some(doc) = w.session.as_ref().and_then(|s| s.doc(page)) else { return false };
-    let lines: Vec<[f64; 4]> = doc.objects.iter().filter(|o| o.raw_kind() == "Line").filter_map(|o| o.raw_nums("line").filter(|v| v.len() >= 4).map(|v| [v[0], v[1], v[2], v[3]])).collect();
+    let Some(m) = w.session.as_ref().and_then(|s| s.model(page)) else { return false };
+    let lines: Vec<[f64; 4]> = m.lines().into_iter().map(|(_, a, b)| [a[0], a[1], b[0], b[1]]).collect();
     let near = |a: P, b: P| (a[0] - b[0]).abs() < 0.01 && (a[1] - b[1]).abs() < 0.01;
     plan.wires.iter().all(|(a, b)| lines.iter().any(|l| (near(*a, [l[0], l[1]]) && near(*b, [l[2], l[3]])) || (near(*a, [l[2], l[3]]) && near(*b, [l[0], l[1]]))))
 }
@@ -602,17 +604,18 @@ fn selected_device(w: &Workspace) -> Result<(i64, usize, String, String, String)
     if s.project().is_none() {
         return Err("Symbol tauschen gibt es nur in Projekten.".into());
     }
-    let doc = s.doc(page).ok_or("Kein Blatt gewählt.")?;
+    let m = s.model(page).ok_or("Kein Blatt gewählt.")?;
     let first = *w.selection.first().ok_or("Symbol tauschen: genau ein Gerät auswählen.")?;
-    let (a, b) = doc.group_of(first).ok_or("Symbol tauschen: genau ein Gerät auswählen.")?;
-    if w.selection.iter().any(|i| *i < a || *i > b) {
+    let d = m.device_of(first).ok_or("Symbol tauschen: genau ein Gerät auswählen.")?;
+    if w.selection.iter().any(|i| !d.contains(*i)) {
         return Err("Symbol tauschen: genau ein Gerät auswählen.".into());
     }
-    let symb = doc.objects[a..=b].iter().find(|o| o.raw_kind() == "Symb").ok_or("Das ist kein Gerät.")?;
-    let kind = symb.raw_get("kind").ok_or("Gerät ohne Art.")?;
-    let tag = doc.objects[a..=b].iter().find(|o| o.raw_kind() == "sKen").and_then(|o| o.text()).unwrap_or_default();
-    let name = symb.raw_int("sym").and_then(|id| s.project()?.sym(id)?.get_str("name")).unwrap_or_default();
-    Ok((page, a, kind, name, tag))
+    if d.code.raw.is_empty() {
+        return Err("Gerät ohne Art.".into());
+    }
+    let tag = d.text(&kxmodel::Field::Tag).map(|t| t.text.clone()).unwrap_or_default();
+    let name = d.sym.and_then(|id| s.project()?.sym(id)?.get_str("name")).unwrap_or_default();
+    Ok((page, d.first, d.code.raw.clone(), name, tag))
 }
 
 /// Symbole, die das gewählte Gerät ersetzen können: dieselbe Gruppe; `wide` = auch andere Geräteart derselben Gruppe

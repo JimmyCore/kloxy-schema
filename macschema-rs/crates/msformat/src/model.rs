@@ -4,7 +4,7 @@
 
 use crate::doc::{Doc, Obj};
 use crate::style::{self, Attr};
-use kxmodel::{Class, DevPart, DevText, Device, Field, FreeText, Junction, KindCode, Pin, Shape, ShapeKind, Sheet, What, Wire};
+use kxmodel::{Class, DevPart, DevText, Device, Field, FormItem, FormKind, FreeText, Junction, KindCode, Pin, Shape, ShapeKind, Sheet, What, Wire};
 
 fn pt(o: &Obj) -> Option<[f64; 2]> {
     o.raw_nums("pt").filter(|v| v.len() >= 2).map(|v| [v[0], v[1]])
@@ -35,7 +35,12 @@ fn device(doc: &Doc, first: usize, last: usize) -> Option<Device> {
                 });
             }
         }
-        let Some(field) = Field::of(&kind) else { continue };
+        // Gerätetexte (`sKen` …); ein gewöhnlicher Text im Symbol zählt als eigene Art
+        let field = match Field::of(&kind) {
+            Some(f) => f,
+            None if style::base_kind(&kind) == "Text" => Field::Other("Text".into()),
+            None => continue,
+        };
         let text = o.text().unwrap_or_default();
         if field == Field::Pin {
             if let Some(p) = pt(o) {
@@ -82,6 +87,16 @@ pub fn sheet(doc: &Doc) -> Sheet {
             if let Some(b) = o.bbox() {
                 s.form_boxes.push(b);
             }
+            let kind = o.raw_kind();
+            let fk = if kind.starts_with("Feld") {
+                FormKind::Field(o.raw_get("kind").unwrap_or_default().trim().to_string())
+            } else if kind.starts_with("Logo") {
+                FormKind::Logo
+            } else {
+                FormKind::Other
+            };
+            let rect = o.raw_nums("rect").filter(|v| v.len() >= 4).map(|v| [v[0], v[1], v[2], v[3]]);
+            s.form_items.push(FormItem { obj: i, kind: fk, rect, text: o.text() });
             continue;
         }
         if in_group[i] {
@@ -103,9 +118,12 @@ pub fn sheet(doc: &Doc) -> Sheet {
                     s.shapes.push(Shape { obj: i, kind: ShapeKind::Line, bbox: o.bbox(), ends: Some(([v[0], v[1]], [v[2], v[3]])) });
                 }
             }
-            "List" | "Work" => {
+            t @ ("List" | "Work") => {
                 s.what[i] = What::Table;
                 s.tables.push(i);
+                if t == "Work" {
+                    s.works.push(i);
+                }
             }
             "Point" => {
                 if let Some(p) = pt(o) {

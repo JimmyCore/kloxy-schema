@@ -133,8 +133,8 @@ impl Workspace {
             let found: Vec<FoundText> = self
                 .session
                 .as_ref()
-                .and_then(|s| s.doc(n))
-                .map(|d| {
+                .and_then(|s| Some((s.doc(n)?, s.model(n)?)))
+                .map(|(d, m)| {
                     d.objects
                         .iter()
                         .enumerate()
@@ -142,7 +142,7 @@ impl Workspace {
                             let t = o.text()?;
                             let (start, len) = locate(&t, q)?;
                             let at = o.bbox().map(|b| [(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0]);
-                            Some((i, o.raw_kind(), t, start, len, at))
+                            Some((i, m.kind_name(i), t, start, len, at))
                         })
                         .collect()
                 })
@@ -177,24 +177,25 @@ impl Workspace {
 
     /// Was F2 ändert: das Kennzeichen des ersten gewählten Geräts, sonst der erste gewählte freie Text.
     pub fn rename_target(&self) -> Option<RenameTarget> {
-        let doc = self.session.as_ref()?.doc(self.sel_page)?;
+        let m = self.session.as_ref()?.model(self.sel_page)?;
         let mut text = None;
         for &i in &self.selection {
-            let Some(o) = doc.objects.get(i) else { continue };
-            if o.raw_kind() == "sKen" {
-                return Some(RenameTarget { kind: "tag", idx: i, text: o.text().unwrap_or_default().replace('\n', " ") });
-            }
-            if text.is_none() && o.raw_kind() == "Text" && !o.is_locked() && !self.locked_set(self.sel_page).contains(&i) {
-                text = o.text().map(|t| RenameTarget { kind: "text", idx: i, text: t });
+            match m.what(i) {
+                kxmodel::What::Device { dev, part: kxmodel::DevPart::Text(kxmodel::Field::Tag) } => {
+                    let t = m.devices[*dev].texts.iter().find(|t| t.obj == i).map(|t| t.text.replace('\n', " ")).unwrap_or_default();
+                    return Some(RenameTarget { kind: "tag", idx: i, text: t });
+                }
+                kxmodel::What::Text(k) if text.is_none() && !self.locked_set(self.sel_page).contains(&i) => {
+                    text = m.texts.get(*k).map(|t| RenameTarget { kind: "text", idx: i, text: t.text.clone() });
+                }
+                _ => {}
             }
         }
         // ein Gerät ohne gewähltes Kennzeichenfeld: das Feld seiner Gruppe
         if text.is_none() {
             for &i in &self.selection {
-                if let Some((a, b)) = doc.group_of(i) {
-                    if let Some(k) = (a..=b).find(|j| doc.objects[*j].raw_kind() == "sKen") {
-                        return Some(RenameTarget { kind: "tag", idx: k, text: doc.objects[k].text().unwrap_or_default().replace('\n', " ") });
-                    }
+                if let Some(t) = m.device_of(i).and_then(|d| d.text(&kxmodel::Field::Tag)) {
+                    return Some(RenameTarget { kind: "tag", idx: t.obj, text: t.text.replace('\n', " ") });
                 }
             }
         }
@@ -284,7 +285,7 @@ pub fn replace(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let mut last = None;
     for (p, o) in targets {
         let Some(obj) = w.session.as_ref().and_then(|s| s.doc(p)).and_then(|d| d.objects.get(o)) else { continue };
-        let kind = obj.raw_kind();
+        let kind = w.session.as_ref().and_then(|s| s.model(p)).map(|m| m.kind_name(o)).unwrap_or_default();
         // der Text kann sich durch ein früheres Ersetzen schon geändert haben (Kennzeichen erscheinen mehrfach)
         let Some(cur) = obj.text() else { continue };
         if !w.text_replaceable(p, o, &kind) {

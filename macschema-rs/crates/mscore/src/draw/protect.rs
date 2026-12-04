@@ -138,8 +138,8 @@ impl Workspace {
             return vec![];
         }
         let items = self.page_items(page);
-        let Some(doc) = self.session.as_ref().and_then(|s| s.doc(page)) else { return vec![] };
-        let groups = doc.groups();
+        let Some(model) = self.session.as_ref().and_then(|s| s.model(page)) else { return vec![] };
+        let groups: Vec<(usize, usize)> = model.devices.iter().map(|d| (d.first, d.last)).collect();
         let mut boxes: Vec<GroupBox> = Vec::new();
         for it in items.iter() {
             let Some(o) = it.obj else { continue };
@@ -152,7 +152,7 @@ impl Workspace {
             }
             let g = groups.iter().find(|(s, e)| *s <= o && o <= *e).copied();
             // bei Geräten zählt nur das Symbol selbst, nicht seine Texte und Querverweise
-            if g.is_some() && doc.objects.get(o).map(|x| x.raw_kind() != "Symb").unwrap_or(true) {
+            if g.is_some() && !matches!(model.what(o), kxmodel::What::Device { part: kxmodel::DevPart::Symbol, .. }) {
                 continue;
             }
             // Einzelobjekte (ohne Gruppe) behalten je ihren eigenen Rahmen

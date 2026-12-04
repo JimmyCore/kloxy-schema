@@ -12,7 +12,7 @@ use crate::draw::snap::SnapKind;
 use crate::draw::tools::InputOut;
 use crate::workspace::Workspace;
 use msformat::draw::P;
-use msformat::session::nets::{is_wire, plan_wires_on, wire_geometry, PageGraph};
+use msformat::session::nets::{plan_wires_on, wire_geometry, PageGraph};
 use msformat::style::Style;
 use serde::Serialize;
 use std::cell::RefCell;
@@ -89,19 +89,16 @@ impl Workspace {
         if !matches!(kind, SnapKind::End | SnapKind::OnLine) {
             return None;
         }
-        let doc = self.session.as_ref().and_then(|s| s.doc(page))?;
-        for o in &doc.objects {
-            if o.raw_kind() != "Line" || !is_wire(o) {
-                continue;
-            }
-            let Some(v) = o.raw_nums("line").filter(|v| v.len() >= 4) else { continue };
-            let (a, b) = ([v[0], v[1]], [v[2], v[3]]);
+        let s = self.session.as_ref()?;
+        let (doc, m) = (s.doc(page)?, s.model(page)?);
+        for w in &m.wires {
+            let (a, b) = (w.a, w.b);
             let hit = match kind {
                 SnapKind::End => same(a, p) || same(b, p),
                 _ => on_inside(a, b, p),
             };
             if hit {
-                return Some(o.style.clone());
+                return Some(doc.objects[w.obj].style.clone());
             }
         }
         None
@@ -190,15 +187,16 @@ impl Workspace {
     }
 
     fn hover_compute(&self, page: i64, ids: &[usize]) -> (Vec<LineMark>, Option<String>) {
-        let (Some(doc), Some(g)) = (self.session.as_ref().and_then(|s| s.doc(page)), self.wire_geom(page)) else { return (vec![], None) };
+        let (Some(m), Some(g)) = (self.session.as_ref().and_then(|s| s.model(page)), self.wire_geom(page)) else { return (vec![], None) };
         let mut marks = Vec::new();
         // eine Leitung oder ein Leitungszug: die Enden des Zugs (Punkte, die nur ein Stück des Zugs berühren), offen oder verbunden
         // (ein weiteres Leitungsende, ein Punkt oder ein Anschluss darauf), und die Länge
         let segs: Vec<[f64; 4]> = ids
             .iter()
-            .filter_map(|i| doc.objects.get(*i))
-            .filter(|o| o.raw_kind() == "Line" && is_wire(o))
-            .filter_map(|o| o.raw_nums("line").filter(|v| v.len() >= 4).map(|v| [v[0], v[1], v[2], v[3]]))
+            .filter_map(|i| match m.what(*i) {
+                kxmodel::What::Wire(k) => m.wires.get(*k).map(|w| [w.a[0], w.a[1], w.b[0], w.b[1]]),
+                _ => None,
+            })
             .collect();
         if !segs.is_empty() && segs.len() == ids.len() {
             let mut open = 0;
@@ -223,20 +221,21 @@ impl Workspace {
         let (mut pins, mut joined, mut tag) = (0usize, 0usize, String::new());
         let mut syms: std::collections::BTreeSet<i64> = Default::default();
         for id in ids {
-            let Some(o) = doc.objects.get(*id) else { continue };
-            match o.raw_kind().as_str() {
-                "sAns" => {
-                    let Some(v) = o.raw_nums("pt").filter(|v| v.len() >= 2) else { continue };
-                    let p = [v[0], v[1]];
-                    // der Anschluss selbst steht im Graphen, wenn er zu einem Symbol gehört
-                    let own = o.raw_int("sym").is_some_and(|s| s > 0) as usize;
-                    syms.extend(o.raw_int("sym").filter(|s| *s > 0));
+            let Some(d) = m.device_of(*id) else { continue };
+            match m.what(*id) {
+                kxmodel::What::Device { part: kxmodel::DevPart::Text(kxmodel::Field::Pin), .. } => {
+                    let Some(pin) = d.pins.iter().find(|p| p.obj == *id) else { continue };
+                    let p = pin.at;
+                    // der Anschluss selbst steht im Graphen, wenn er zu einem Symbol gehört (er trägt den Verweis seines Geräts)
+                    let sym = d.sym.filter(|s| *s > 0);
+                    let own = sym.is_some() as usize;
+                    syms.extend(sym);
                     let conn = g.wire_ends_at(p) + g.wires_through(p) > 0 || g.pins_at(p) > own;
                     pins += 1;
                     joined += conn as usize;
                     marks.push(LineMark { p, kind: if conn { "pin_joined" } else { "pin_open" } });
                 }
-                "sKen" if tag.is_empty() => tag = o.text().unwrap_or_default().trim().to_string(),
+                kxmodel::What::Device { part: kxmodel::DevPart::Text(kxmodel::Field::Tag), .. } if tag.is_empty() => tag = d.tag(),
                 _ => {}
             }
         }
@@ -259,7 +258,7 @@ impl Workspace {
     /// Leitungswerkzeug). Erst der Abstand, dann die Art: die teure Prüfung nur für Kandidaten in Reichweite.
     pub(crate) fn device_near(&mut self, page: i64, p: P, reach: f64, texts: bool) -> Option<(usize, f64)> {
         let items = self.page_items(page);
-        let doc = self.session.as_ref().and_then(|s| s.doc(page))?;
+        let m = self.session.as_ref().and_then(|s| s.model(page))?;
         let ok = self.selectable(page);
         let mut best: Option<(usize, f64)> = None;
         for it in items.iter() {
@@ -273,7 +272,7 @@ impl Workspace {
             }
             // Leitungen und Verbindungspunkte zählen nicht: auf einem Abzweig gilt die Leitung (ein Punkt allein liesse sich
             // sonst von ihr wegziehen)
-            if ok(o) && doc.objects.get(o).is_some_and(|x| !matches!(x.raw_kind().as_str(), "Line" | "Point")) {
+            if ok(o) && o < m.objects && !m.is_line(o) && !matches!(m.what(o), kxmodel::What::Junction(_)) {
                 best = Some((o, d));
             }
         }

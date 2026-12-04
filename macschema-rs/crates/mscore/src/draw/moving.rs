@@ -12,6 +12,7 @@ impl Workspace {
     /// linke untere Ecke der Umrisse; `None`, wenn die Objekte keine Geometrie haben. Dieser Punkt landet beim Ziehen auf dem Raster.
     pub(crate) fn drag_anchor(&self, page: i64, ids: &[usize]) -> Option<P> {
         let doc = self.session.as_ref()?.doc(page)?;
+        let m = self.session.as_ref()?.model(page)?;
         let mut ids = ids.to_vec();
         ids.sort_unstable();
         let mut lo: Option<P> = None;
@@ -20,24 +21,20 @@ impl Workspace {
                 lo = Some(lo.map_or([x, y], |l| [l[0].min(x), l[1].min(y)]));
             }
         };
+        // der erste Anschluss der Auswahl landet auf dem Raster
         for &i in &ids {
-            let Some(o) = doc.objects.get(i) else { continue };
-            if o.raw_kind() == "sAns" {
-                if let Some(v) = o.raw_nums("pt").filter(|v| v.len() >= 2 && v[0].is_finite() && v[1].is_finite()) {
-                    return Some([v[0], v[1]]);
-                }
+            if let Some(p) = m.pin_at_obj(i).map(|p| p.at).filter(|p| p[0].is_finite() && p[1].is_finite()) {
+                return Some(p);
             }
         }
+        // sonst die linke untere Ecke: Linien mit ihren Enden, alles andere mit seinem Umriss
         for &i in &ids {
-            let Some(o) = doc.objects.get(i) else { continue };
-            if let Some(v) = o.raw_nums("line").filter(|v| v.len() >= 4) {
-                grow(v[0], v[1]);
-                grow(v[2], v[3]);
-            } else if let Some(v) = o.raw_nums("rect").filter(|v| v.len() >= 4) {
-                grow(v[0], v[1]);
-                grow(v[0] + v[2], v[1] + v[3]);
-            } else if let Some(v) = o.raw_nums("pt").filter(|v| v.len() >= 2) {
-                grow(v[0], v[1]);
+            if let Some((a, b)) = m.line_ends(i) {
+                grow(a[0], a[1]);
+                grow(b[0], b[1]);
+            } else if let Some(b) = doc.objects.get(i).and_then(|o| o.bbox()) {
+                grow(b[0], b[1]);
+                grow(b[2], b[3]);
             }
         }
         lo

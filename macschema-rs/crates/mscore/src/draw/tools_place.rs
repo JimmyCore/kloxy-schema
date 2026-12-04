@@ -264,11 +264,14 @@ impl Workspace {
         }
         let items = self.page_items(ev.page);
         let found = {
-            let doc = self.session.as_ref().and_then(|s| s.doc(ev.page));
-            let Some(doc) = doc else { return false };
+            let Some(m) = self.session.as_ref().and_then(|s| s.model(ev.page)) else { return false };
             let locked = self.locked_set(ev.page);
-            let ok = |o: usize| doc.objects.get(o).map(|x| x.raw_kind() == "Text" && !x.is_locked() && !locked.contains(&o) && x.text().is_some()).unwrap_or(false);
-            hit(&items, [ev.x, ev.y], ev.tol * 1.5, ok).and_then(|o| doc.objects[o].text().map(|t| (o, t)))
+            let text_of = |o: usize| match m.what(o) {
+                kxmodel::What::Text(k) => m.texts.get(*k).map(|t| t.text.clone()),
+                _ => None,
+            };
+            let ok = |o: usize| !locked.contains(&o) && text_of(o).is_some();
+            hit(&items, [ev.x, ev.y], ev.tol * 1.5, ok).and_then(|o| text_of(o).map(|t| (o, t)))
         };
         let Some((o, text)) = found else { return false };
         self.selection = vec![o];
@@ -286,9 +289,12 @@ impl Workspace {
             return Err("Der Text ist leer. Zum Entfernen den Text löschen (Entf).".into());
         }
         let old = {
-            let doc = self.session.as_ref().and_then(|s| s.doc(page)).ok_or("Kein Blatt gewählt.")?;
-            let o = doc.objects.get(idx).filter(|o| o.raw_kind() == "Text" && !o.is_locked() && !self.locked_set(page).contains(&idx)).ok_or("Dieses Objekt ist kein änderbarer Text.")?;
-            o.text().unwrap_or_default()
+            let m = self.session.as_ref().and_then(|s| s.model(page)).ok_or("Kein Blatt gewählt.")?;
+            let t = match m.what(idx) {
+                kxmodel::What::Text(k) if !self.locked_set(page).contains(&idx) => m.texts.get(*k),
+                _ => None,
+            };
+            t.ok_or("Dieses Objekt ist kein änderbarer Text.")?.text.clone()
         };
         if old == text.trim_end() {
             return Err("Der Text ist unverändert.".into());

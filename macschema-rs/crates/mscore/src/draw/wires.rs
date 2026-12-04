@@ -49,9 +49,8 @@ fn mid_translation(l: [f64; 4], start: P, to: P) -> P {
 
 impl Workspace {
     pub(crate) fn line_geom(&self, page: i64, i: usize) -> Option<[f64; 4]> {
-        let o = self.session.as_ref()?.doc(page)?.objects.get(i)?;
-        let v = o.raw_nums("line")?;
-        (o.raw_kind() == "Line" && v.len() >= 4).then(|| [v[0], v[1], v[2], v[3]])
+        let (a, b) = self.session.as_ref()?.model(page)?.line_ends(i)?;
+        Some([a[0], a[1], b[0], b[1]])
     }
 
     /// Gewählte Leitungsstücke, wenn die Auswahl nur aus Leitungen (und Punkten) besteht.
@@ -59,17 +58,19 @@ impl Workspace {
         if self.selection.is_empty() || self.proposal_open() {
             return vec![];
         }
-        let Some(doc) = self.session.as_ref().and_then(|s| s.doc(self.sel_page)) else { return vec![] };
+        let Some(m) = self.session.as_ref().and_then(|s| s.model(self.sel_page)) else { return vec![] };
         let mut out = Vec::new();
         for &i in &self.selection {
-            let Some(o) = doc.objects.get(i) else { return vec![] };
-            match o.raw_kind().as_str() {
-                "Line" => {
-                    if let Some(v) = o.raw_nums("line").filter(|v| v.len() >= 4) {
-                        out.push((i, [v[0], v[1], v[2], v[3]]));
+            if i >= m.objects {
+                return vec![];
+            }
+            match m.what(i) {
+                kxmodel::What::Wire(_) | kxmodel::What::Line(_) => {
+                    if let Some((a, b)) = m.line_ends(i) {
+                        out.push((i, [a[0], a[1], b[0], b[1]]));
                     }
                 }
-                "Point" => {}
+                kxmodel::What::Junction(_) => {}
                 _ => return vec![],
             }
         }
@@ -129,9 +130,9 @@ impl Workspace {
     /// Leitungsstück unter dem Zeiger (weiterer Fang als bei anderen Objekten).
     fn line_at(&mut self, page: i64, p: P, tol: f64) -> Option<usize> {
         let items = self.page_items(page);
-        let doc = self.session.as_ref()?.doc(page)?;
+        let m = self.session.as_ref()?.model(page)?;
         let locked = self.locked_set(page);
-        let ok = |o: usize| doc.objects.get(o).map(|x| x.raw_kind() == "Line" && !x.is_locked() && !locked.contains(&o)).unwrap_or(false);
+        let ok = |o: usize| m.is_line(o) && !locked.contains(&o);
         hit(&items, p, tol * 1.5, ok)
     }
 
@@ -231,19 +232,14 @@ impl Workspace {
                     Some(l) => {
                         let p = if end == 0 { [l[0], l[1]] } else { [l[2], l[3]] };
                         let at = |q: P| (q[0] - p[0]).abs() < 1e-6 && (q[1] - p[1]).abs() < 1e-6;
-                        let doc = self.session.as_ref().and_then(|s| s.doc(d.page));
-                        let mut v: Vec<u32> = doc
-                            .map(|doc| {
-                                doc.objects
-                                    .iter()
-                                    .enumerate()
-                                    .filter(|(_, o)| match o.raw_kind().as_str() {
-                                        "Line" => o.raw_nums("line").filter(|v| v.len() >= 4).is_some_and(|v| at([v[0], v[1]]) || at([v[2], v[3]])),
-                                        "Point" => o.raw_nums("pt").filter(|v| v.len() >= 2).is_some_and(|v| at([v[0], v[1]])),
-                                        _ => false,
-                                    })
-                                    .map(|(i, _)| i as u32)
-                                    .collect()
+                        let model = self.session.as_ref().and_then(|s| s.model(d.page));
+                        let mut v: Vec<u32> = model
+                            .map(|m| {
+                                let lines = m.lines().into_iter().filter(|(_, a, b)| at(*a) || at(*b)).map(|l| l.0);
+                                let dots = m.junctions.iter().filter(|j| at(j.at)).map(|j| j.obj);
+                                let mut v: Vec<u32> = lines.chain(dots).map(|i| i as u32).collect();
+                                v.sort_unstable();
+                                v
                             })
                             .unwrap_or_default();
                         v.push(d.idx as u32);

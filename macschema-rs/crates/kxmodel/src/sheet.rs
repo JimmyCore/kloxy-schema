@@ -140,6 +140,26 @@ pub struct Shape {
     pub ends: Option<(P, P)>,
 }
 
+/// Art eines Formularteils.
+#[derive(Clone, Debug, PartialEq)]
+pub enum FormKind {
+    /// Datenfeld mit seiner Kennung (Projektname, Blattnummer …); leer bei freien Feldern
+    Field(String),
+    /// Firmenlogo
+    Logo,
+    Other,
+}
+
+/// Ein Teil des Formulars (Rahmen, Schriftfeld), gesperrt.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FormItem {
+    pub obj: usize,
+    pub kind: FormKind,
+    /// Rahmen wie in der Datei: x, y, Breite, Höhe
+    pub rect: Option<[f64; 4]>,
+    pub text: Option<String>,
+}
+
 /// Welcher Teil eines Geräts ein Objekt ist.
 #[derive(Clone, Debug, PartialEq)]
 pub enum DevPart {
@@ -190,6 +210,10 @@ pub struct Sheet {
     pub form: Vec<usize>,
     /// Listen- und Arbeitsfelder (Klemmenplan, Stückliste …): das Blatt ist ein Listenblatt
     pub tables: Vec<usize>,
+    /// davon die Arbeitsfelder (Schaltschrank-Ansicht)
+    pub works: Vec<usize>,
+    /// Formularteile mit ihrer Art (alle gesperrten Objekte, wie `form`)
+    pub form_items: Vec<FormItem>,
     /// Umrisse der Formularteile (je Objekt mit Umriss, in derselben Reihenfolge wie die Objekte)
     pub form_boxes: Vec<Rect>,
     /// Zahl der Objekte in der Datei (für „neu seit Objekt n“)
@@ -219,6 +243,43 @@ impl Sheet {
     /// Ist das Objekt eine Leitung oder eine dünne Linie (nicht Formular, nicht in einem Gerät)?
     pub fn is_line(&self, obj: usize) -> bool {
         matches!(self.what(obj), What::Wire(_) | What::Line(_))
+    }
+
+    /// Name der Objektart, gleich bleibend über Lesen und Schreiben (für Trefferlisten und Sprungmarken):
+    /// `Symb`, `SBeg`, `SEnd`, die Textart eines Geräts (`sKen` …), `Line`, `Point`, `Text`, `Feld`, `Logo`, `Form` …
+    pub fn kind_name(&self, obj: usize) -> String {
+        match self.what(obj) {
+            What::Form => match self.form_items.iter().find(|f| f.obj == obj).map(|f| &f.kind) {
+                Some(FormKind::Field(_)) => "Feld".into(),
+                Some(FormKind::Logo) => "Logo".into(),
+                _ => "Form".into(),
+            },
+            What::Device { dev, part } => match part {
+                DevPart::Symbol => "Symb".into(),
+                DevPart::Text(f) => f.code(),
+                DevPart::Frame if self.devices.get(*dev).is_some_and(|d| d.last == obj) => "SEnd".into(),
+                DevPart::Frame => "SBeg".into(),
+                DevPart::Other => "Teil".into(),
+            },
+            What::Wire(_) | What::Line(_) => "Line".into(),
+            What::Junction(_) => "Point".into(),
+            What::Text(_) => "Text".into(),
+            What::Shape(i) => match self.shapes.get(*i).map(|s| &s.kind) {
+                Some(ShapeKind::Rect) => "Rect".into(),
+                Some(ShapeKind::Oval) => "Oval".into(),
+                Some(ShapeKind::Poly) => "Poly".into(),
+                Some(ShapeKind::Arc) => "Arc".into(),
+                Some(ShapeKind::Arrow) => "Line_arr".into(),
+                _ => "Shape".into(),
+            },
+            What::Table => "List".into(),
+            What::Other => String::new(),
+        }
+    }
+
+    /// Ein Anschluss: der Pin selbst (Objekt eines `sAns`).
+    pub fn pin_at_obj(&self, obj: usize) -> Option<&Pin> {
+        self.device_of(obj).and_then(|d| d.pins.iter().find(|p| p.obj == obj))
     }
 
     /// Ist das Objekt ein freier Text (nicht Formular, nicht in einem Gerät)?
