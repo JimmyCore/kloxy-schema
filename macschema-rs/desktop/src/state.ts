@@ -1,0 +1,209 @@
+// Zustand der Oberfläche (nicht des Dokuments: das besitzt der Kern). Ein kleiner Speicher mit Selektoren,
+// damit nur die Teile neu zeichnen, deren Werte sich ändern.
+
+import { useSyncExternalStore } from "react";
+import type { AiSnapshot, FieldDevice, Flags, IoRow, NavInfo, PageInfo, Problem, ToolId } from "./ipc";
+import type { SheetController } from "./sheet";
+import { readLayoutObject, writeLayoutObject } from "./dock/store";
+
+export type Workspace = "prinzip" | "elektro" | "sps";
+export type LineMode = Flags["line_mode"];
+
+export interface FormField {
+  key: string;
+  label: string;
+  kind: "text" | "number" | "check" | "select";
+  value: string;
+  /** Auswahl: feste Werte oder eine Liste vom Kern (`choices`-Art) */
+  options?: string[];
+  choices?: string;
+  /** Wert steht ohne `schlüssel=` im Argument (etwa `entfernen`) */
+  bare?: boolean;
+}
+export interface FormSpec {
+  title: string;
+  cmd: string;
+  hint?: string;
+  action: string;
+  fields: FormField[];
+}
+
+export interface UiState {
+  /** Dateiname ohne Endung, "" = nichts geöffnet */
+  docName: string;
+  pages: PageInfo[];
+  /** Blatt in der Mitte der Ansicht */
+  page: number;
+  workspace: Workspace;
+  /** Arbeitsbereich folgt der Blattart */
+  autoWorkspace: boolean;
+  ribbonOpen: boolean;
+  /** linke Spalte, rechte Spalte und unterer Bereich sichtbar (welche Reiter dort stehen, sagt das Dock-Layout); die Befehlszeile bleibt */
+  leftOpen: boolean;
+  rightOpen: boolean;
+  bottomOpen: boolean;
+  ribbonTab: string;
+  /** Blatt dunkel (Leitwarte) oder weiss */
+  paperDark: boolean;
+  /** Kern hat gemeldet, welche Befehle er kann */
+  ready: boolean;
+  /** Symbol-Wähler offen */
+  picker: boolean;
+  /** offener Dialog: "" = keiner */
+  dialog: "" | "access" | "template-save" | "page-new" | "page-move" | "page-remove" | "page-insert" | "project-new" | "text-new" | "text-edit" | "unsaved" | "choose" | "form";
+  /** Text, der gerade geändert wird (Objektnummer und alter Text) */
+  editText: { idx: number; text: string } | null;
+  /** Blatt, auf das sich der Dialog bezieht */
+  dialogPage: number;
+  /** Auswahldialog (Paket, Netz, Makro, Tauschen) */
+  choice: { title: string; cmd: string; kind: string; search?: boolean } | null;
+  /** Formular für Befehle mit Angaben (Argument `schlüssel=wert;…`) */
+  form: FormSpec | null;
+  /** Eigenes Fenster (Name in `shell/panels/index.ts`), `null` = keins */
+  panel: string | null;
+  /** Zustandsbild der KI aus dem Kern */
+  ai: AiSnapshot | null;
+  /** Agent, dessen Auftrag die Spalte zeigt (Agentenwahl oben) */
+  agent: number;
+  /** Auftrag, den die KI-Spalte zeigt; `null` = der letzte des gewählten Agenten */
+  aiTask: number | null;
+  /** KI-Spalte zeigt die Liste der Aufträge statt des Auftrags */
+  aiList: boolean;
+  lineMode: LineMode;
+  tool: ToolId;
+  gridSnap: boolean;
+  track: boolean;
+  showGrid: boolean;
+  dirty: boolean;
+  canUndo: boolean;
+  canRedo: boolean;
+  zoom: number;
+  pointer: { page: number; x: number; y: number } | null;
+  selection: number;
+  /** Auswahl in Einheiten (ein Gerät zählt einmal) */
+  selectionUnits: number;
+  /** Kennzeichnung nach Blatt und Pfad (Kern-Schalter) */
+  tagRule: boolean;
+  tagPattern: string;
+  selectionPage: number;
+  /** letzte Meldung in der Befehlszeile */
+  message: string;
+  lastCommand: string | null;
+  /** Projektsicht aus dem Kern: Navigatorzeilen, Befunde, Feldgeräte */
+  nav: NavInfo[];
+  problems: Problem[];
+  fieldDevices: FieldDevice[];
+  io: IoRow[];
+  /** Steuergerät, auf das die E/A-Tabelle filtert ("" = alle) */
+  ioController: string;
+}
+
+type Panels = Pick<UiState, "leftOpen" | "rightOpen" | "bottomOpen">;
+
+/** Welche Seitenspalten offen sind, aus dem Browserspeicher (`sg.layout`; ohne Speicher: offen). Der untere Bereich startet
+ *  immer eingeklappt (mehr Zeichenfläche); der Zähler der Befunde in der Statusleiste öffnet ihn. */
+function readPanels(): Panels {
+  const o = readLayoutObject();
+  return { leftOpen: o.leftOpen !== false, rightOpen: o.rightOpen !== false, bottomOpen: false };
+}
+
+const initial: UiState = {
+  docName: "",
+  pages: [],
+  page: 0,
+  workspace: "elektro",
+  autoWorkspace: true,
+  ribbonOpen: true,
+  ...readPanels(),
+  ribbonTab: "start",
+  paperDark: true,
+  ready: false,
+  picker: false,
+  dialog: "",
+  dialogPage: 0,
+  choice: null,
+  form: null,
+  panel: null,
+  editText: null,
+  ai: null,
+  agent: 1,
+  aiTask: null,
+  aiList: false,
+  lineMode: "90",
+  tool: "select",
+  gridSnap: true,
+  track: true,
+  showGrid: false,
+  dirty: false,
+  canUndo: false,
+  canRedo: false,
+  zoom: 1,
+  pointer: null,
+  selection: 0,
+  selectionUnits: 0,
+  tagRule: false,
+  tagPattern: "{blatt}{bk}{pfad}",
+  selectionPage: -1,
+  message: "",
+  lastCommand: null,
+  nav: [],
+  problems: [],
+  fieldDevices: [],
+  io: [],
+  ioController: "",
+};
+
+type Listener = () => void;
+
+class Store {
+  private state: UiState = initial;
+  private listeners = new Set<Listener>();
+  get = () => this.state;
+  set = (patch: Partial<UiState>) => {
+    let changed = false;
+    for (const k of Object.keys(patch) as (keyof UiState)[]) {
+      if (this.state[k] !== patch[k]) {
+        changed = true;
+        break;
+      }
+    }
+    if (!changed) return;
+    this.state = { ...this.state, ...patch };
+    for (const l of this.listeners) l();
+  };
+  subscribe = (l: Listener) => {
+    this.listeners.add(l);
+    return () => this.listeners.delete(l);
+  };
+}
+
+export const store = new Store();
+
+/** Bereiche ein- oder ausklappen und die Wahl merken (gilt beim nächsten Start wieder). */
+export function setPanels(patch: Partial<Panels>) {
+  store.set(patch);
+  const s = store.get();
+  // ein gelöstes Fenster schreibt nicht: das Hauptfenster bekommt die Wahl über die Brücke und merkt sie selbst
+  writeLayoutObject({ leftOpen: s.leftOpen, rightOpen: s.rightOpen, bottomOpen: s.bottomOpen });
+}
+
+export function useUi<T>(select: (s: UiState) => T): T {
+  return useSyncExternalStore(store.subscribe, () => select(store.get()));
+}
+
+/** Zustand aus dem Kern übernehmen (nach jeder Eingabe und jedem Befehl). */
+export function applyFlags(f: Flags | null | undefined) {
+  if (!f) return;
+  view.sheet?.setShowGrid(f.show_grid);
+  store.set({ dirty: f.dirty, canUndo: f.can_undo, canRedo: f.can_redo, gridSnap: f.grid_snap, track: f.track, showGrid: f.show_grid, lineMode: f.line_mode, tool: f.tool, selectionUnits: f.sel_units, tagRule: f.tag_rule, tagPattern: f.tag_pattern });
+}
+
+/** Die Blattansicht (eine je Fenster), gesetzt sobald sie existiert. */
+export const view: { sheet: SheetController | null } = { sheet: null };
+
+/** Arbeitsbereich zu einer Blattart. */
+export function workspaceOf(kind: string): Workspace | null {
+  if (kind === "prinzip") return "prinzip";
+  if (kind === "elektro") return "elektro";
+  return null;
+}

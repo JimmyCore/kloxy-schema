@@ -1,0 +1,9 @@
+//! Grundlagen ohne Befehle: Zahlen, Geometrie, Befehlsargumente, Einstellungen und Symbolbibliothek.
+//! Hierher gehört, was von allen Bereichen gebraucht wird und selbst keinen Befehl ausführt.
+
+pub(crate) mod args;
+pub mod num;
+pub mod geometry;
+pub mod settings;
+pub mod symbols;
+pub mod symtree;

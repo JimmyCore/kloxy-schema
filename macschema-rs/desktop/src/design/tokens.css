@@ -1,0 +1,185 @@
+/* kloxy.ai Designsystem: Farbschemas der Oberfläche (Einstellung «Farbschema», `ui.scheme` im Kern), je hell und dunkel.
+     standard  Graphit, Akzent Orange, KI grün, Auswahl blau (Vorgabe)
+     feldbus   wie die Webseite: Tannenschwarz, Grün, Lindgrün für die KI, Blau; Schrift Geist.
+               Grundwerte (--fb-*) in feldbus.css, generiert aus design/feldbus.css im Projektordner (node design/sync.mjs)
+     dracula   die Farben des Dracula-Themas, immer dunkel
+   Rollen: --accent Hauptaktion (Primärknopf), --ai alles, was die KI vorschlägt, --select Auswahl und Verweise,
+   --warn Achtung (nur als Zustand), --danger Fehler, --on-bg/--on-line eingeschaltet, gedrückt, aktives Werkzeug (Fläche
+   statt Unterstrich). Ecken bleiben kantig (CAD). */
+
+/* ---------- Standard ---------- */
+:root, :root[data-theme="dark"] {
+  --surface-0: #0e1012;
+  --surface-1: #171a1d;
+  --surface-2: #21252a;
+  --surface-raised: #1c2024;
+  --paper: #1a1d21;
+  --paper-ink: #cfd4da;
+  --line: #2a2e34;
+  --line-strong: #6b737d;
+  --ink: #e7e9ec;
+  --ink-muted: #9aa1ab;
+  --ink-disabled: #545b64;
+  --accent: #ec5b13;
+  --on-accent: #0e1012;
+  --select: #5aa0ff;
+  --select-soft: #1b3050;
+  --on-select: #0b1220;
+  --ai: #3fcf8e;
+  --ai-soft: #11301f;
+  --on-ai: #06140c;
+  --warn: #f0b429;
+  --danger: #ff6b5e;
+  --ink-inverse: #0e1012;
+  --on-bg: #2d333a;
+  --on-line: #4d5560;
+  --shadow-pop: 0 6px 24px rgba(0, 0, 0, 0.55);
+}
+:root[data-theme="light"] {
+  --surface-0: #eceef0;
+  --surface-1: #ffffff;
+  --surface-2: #f1f2f4;
+  --surface-raised: #ffffff;
+  --paper: #ffffff;
+  --paper-ink: #1b1e23;
+  --line: #e2e4e7;
+  --line-strong: #8a9099;
+  --ink: #0d0e10;
+  --ink-muted: #5a606a;
+  --ink-disabled: #a8adb4;
+  --accent: #ec5b13;
+  --on-accent: #0e1012;
+  --select: #0b62d6;
+  --select-soft: #e2ecfb;
+  --on-select: #ffffff;
+  --ai: #1e7f4e;
+  --ai-soft: #e5f3eb;
+  --on-ai: #ffffff;
+  --warn: #8a5a00;
+  --danger: #c4291c;
+  --ink-inverse: #ffffff;
+  --on-bg: #e2e5e9;
+  --on-line: #b4bac2;
+  --shadow-pop: 0 6px 20px rgba(16, 20, 26, 0.18);
+}
+
+/* ---------- Feldbus ---------- */
+:root[data-scheme="feldbus"], :root[data-scheme="feldbus"][data-theme="dark"] {
+  --surface-0: var(--fb-nacht-1);
+  --surface-1: var(--fb-nacht-2);
+  --surface-2: var(--fb-nacht-3);
+  --surface-raised: #152520;
+  --paper: #141d19;
+  --paper-ink: #d3ddd7;
+  --line: var(--fb-nacht-linie);
+  --line-strong: #63766c;
+  --ink: var(--fb-nacht-tinte);
+  --ink-muted: var(--fb-nacht-tinte-2);
+  --ink-disabled: var(--fb-nacht-aus);
+  --accent: var(--fb-gruen);
+  --on-accent: var(--fb-auf-akzent);
+  --select: var(--fb-blau);
+  --select-soft: var(--fb-blau-nacht);
+  --on-select: var(--fb-auf-akzent);
+  --ai: var(--fb-lind);
+  --ai-soft: var(--fb-lind-nacht);
+  --on-ai: var(--fb-auf-akzent);
+  --warn: var(--fb-achtung);
+  --danger: var(--fb-fehler);
+  --ink-inverse: var(--fb-nacht);
+  --on-bg: #20332b;
+  --on-line: #40564b;
+  --shadow-pop: 0 6px 24px rgba(0, 0, 0, 0.55);
+  --font-ui: var(--fb-sans);
+  --font-mono: var(--fb-mono);
+}
+:root[data-scheme="feldbus"][data-theme="light"] {
+  --surface-0: var(--fb-hell-2);
+  --surface-1: var(--fb-weiss);
+  --surface-2: var(--fb-hell);
+  --surface-raised: var(--fb-weiss);
+  --paper: var(--fb-weiss);
+  --paper-ink: #1b1e23;
+  --line: var(--fb-linie);
+  --line-strong: #8a96a3;
+  --ink: var(--fb-tinte);
+  --ink-muted: var(--fb-tinte-3);
+  --ink-disabled: #a8b0b8;
+  --accent: var(--fb-gruen-mittel);
+  --on-accent: var(--fb-auf-akzent);
+  --select: var(--fb-blau-tief);
+  --select-soft: var(--fb-blau-zart);
+  --on-select: #ffffff;
+  --ai: var(--fb-lind-tief);
+  --ai-soft: var(--fb-lind-zart);
+  --on-ai: #ffffff;
+  --warn: var(--fb-achtung-tief);
+  --danger: var(--fb-fehler-tief);
+  --ink-inverse: #ffffff;
+  --on-bg: #e2e9e5;
+  --on-line: #b2beb8;
+  --shadow-pop: 0 6px 20px rgba(14, 20, 27, 0.18);
+}
+
+/* ---------- Dracula (immer dunkel) ---------- */
+:root[data-scheme="dracula"] {
+  --surface-0: #191a21;
+  --surface-1: #21222c;
+  --surface-2: #2b2d3a;
+  --surface-raised: #282a36;
+  --paper: #282a36;
+  --paper-ink: #f8f8f2;
+  --line: #343746;
+  --line-strong: #6272a4;
+  --ink: #f8f8f2;
+  --ink-muted: #b4b9d1;
+  --ink-disabled: #5b6078;
+  --accent: #bd93f9;
+  --on-accent: #191a21;
+  --select: #8be9fd;
+  --select-soft: #44475a;
+  --on-select: #191a21;
+  --ai: #50fa7b;
+  --ai-soft: #23392b;
+  --on-ai: #191a21;
+  --warn: #ffb86c;
+  --danger: #ff5555;
+  --ink-inverse: #191a21;
+  --on-bg: #3b3e50;
+  --on-line: #6272a4;
+  --shadow-pop: 0 6px 24px rgba(0, 0, 0, 0.6);
+}
+
+/* ---------- Masse und Schrift (alle Schemas) ---------- */
+:root {
+  --space-1: 2px;
+  --space-2: 4px;
+  --space-3: 8px;
+  --space-4: 12px;
+  --space-5: 16px;
+  --space-6: 24px;
+  --radius-0: 0px;
+  --radius-1: 2px;
+  --h-title: 32px;
+  --h-rtabs: 26px;
+  --h-ribbon: 86px;
+  --h-tabbar: 34px;
+  --h-row: 26px;
+  --h-control: 24px;
+  --h-command: 28px;
+  --h-status: 26px;
+  --w-left: 280px;
+  --w-rail: 40px;
+  --w-ki: 320px;
+  --h-bottom: 160px;
+  --h-bottom-io: 330px;
+  --font-ui: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono: "Cascadia Mono", Consolas, "SF Mono", Menlo, monospace;
+}
+.caption { font-family: var(--font-ui); font-size: 11px; line-height: 14px; font-weight: 400; }
+.body { font-family: var(--font-ui); font-size: 12px; line-height: 16px; font-weight: 400; }
+.body-strong { font-family: var(--font-ui); font-size: 12px; line-height: 16px; font-weight: 600; }
+.title { font-family: var(--font-ui); font-size: 13px; line-height: 18px; font-weight: 600; }
+.dialog { font-family: var(--font-ui); font-size: 15px; line-height: 20px; font-weight: 600; }
+.code { font-family: var(--font-mono); font-size: 12px; line-height: 16px; font-weight: 400; }
+.code-sm { font-family: var(--font-mono); font-size: 11px; line-height: 14px; font-weight: 400; }

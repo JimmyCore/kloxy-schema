@@ -1,0 +1,1258 @@
+{
+ "hersteller": "Saia-Burgess Controls (Honeywell)",
+ "quellen": {
+  "27-600": {
+   "doc": "27-600",
+   "rev": "ENG10",
+   "datum": "2021-07-29",
+   "titel": "Manual I/O-modules for PCD1 | PCD2 series and PCD3",
+   "url": "https://prod-edam.honeywell.com/content/dam/honeywell-edam/hbt/en-us/documents/manuals-and-guides/user-manuals/sbc/27-600_ENG_Manual_IO-modules.pdf"
+  },
+  "31-637": {
+   "doc": "31-637",
+   "rev": "ENG06",
+   "datum": "",
+   "titel": "Data Sheet PCD3.W340",
+   "url": "https://prod-edam.honeywell.com/content/dam/honeywell-edam/hbt/en-us/documents/literature-and-specs/datasheets/hbt-bms-31-637-ENG-DataSheet-PCD3W340.pdf"
+  },
+  "31-614": {
+   "doc": "31-614",
+   "rev": "ENG03",
+   "datum": "2020-06-04",
+   "titel": "Data Sheet PCD3.E110",
+   "url": ""
+  }
+ },
+ "module": [
+  {
+   "typ": "PCD3.E110",
+   "familie": "saia.pcd3",
+   "art": "ea",
+   "titel": "8 DI 24 VDC, 8 ms, Plus- oder Minusschaltung",
+   "quelle": "27-600",
+   "seite": "6-11, 6-12",
+   "stecker": "10-polig Federzug Typ A (4 405 4954 0) oder Schraub (4 405 4955 0)",
+   "klemmen": "0:E0 1:E1 2:E2 3:E3 4:E4 5:E5 6:E6 7:E7 8:L 9:-",
+   "kanaele": [
+    {
+     "art": "DI",
+     "namen": "E0-E7",
+     "signale": [
+      "DI24"
+     ],
+     "bezug": "L"
+    }
+   ],
+   "bus5": 24,
+   "busv": 0,
+   "hinweise": [
+    "Plusschaltend: L an 0 V; minusschaltend: L an +24 V (Datenblatt 31-614 ENG03)."
+   ]
+  },
+  {
+   "typ": "PCD3.E111",
+   "familie": "saia.pcd3",
+   "art": "ea",
+   "titel": "8 DI 24 VDC, 0,2 ms, Plus- oder Minusschaltung",
+   "quelle": "27-600",
+   "seite": "6-11, 6-12",
+   "stecker": "10-polig Federzug Typ A (4 405 4954 0) oder Schraub (4 405 4955 0)",
+   "klemmen": "0:E0 1:E1 2:E2 3:E3 4:E4 5:E5 6:E6 7:E7 8:L 9:-",
+   "kanaele": [
+    {
+     "art": "DI",
+     "namen": "E0-E7",
+     "signale": [
+      "DI24"
+     ],
+     "bezug": "L"
+    }
+   ],
+   "bus5": 24,
+   "busv": 0
+  },
+  {
+   "typ": "PCD3.E112",
+   "familie": "saia.pcd3",
+   "art": "ea",
+   "titel": "8 DI 12 VDC, 9 ms",
+   "quelle": "27-600",
+   "seite": "6-11, 6-12",
+   "status": "abgekuendigt 2021-12-31",
+   "stecker": "10-polig Typ A",
+   "klemmen": "0:E0 1:E1 2:E2 3:E3 4:E4 5:E5 6:E6 7:E7 8:L 9:-",
+   "kanaele": [
+    {
+     "art": "DI",
+     "namen": "E0-E7",
+     "signale": [
+      "DI12"
+     ],
+     "bezug": "L"
+    }
+   ],
+   "bus5": 24,
+   "busv": 0
+  },
+  {
+   "typ": "PCD3.E116",
+   "familie": "saia.pcd3",
+   "art": "ea",
+   "titel": "8 DI 5 VDC, 0,2 ms",
+   "quelle": "27-600",
+   "seite": "6-11, 6-12",
+   "status": "abgekuendigt 2021-12-31",
+   "stecker": "10-polig Typ A",
+   "klemmen": "0:E0 1:E1 2:E2 3:E3 4:E4 5:E5 6:E6 7:E7 8:L 9:-",
+   "kanaele": [
+    {
+     "art": "DI",
+     "namen": "E0-E7",
+     "signale": [
+      "DI5"
+     ],
+     "bezug": "L"
+    }
+   ],
+   "bus5": 24,
+   "busv": 0
+  },
+  {
+   "typ": "PCD3.E160",
+   "familie": "saia.pcd3",
+   "art": "ea",
+   "titel": "16 DI 24 VDC, 8 ms, Flachbandstecker 34-polig",
+   "quelle": "27-600",
+   "seite": "6-14, 6-15",
+   "stecker": "Flachbandstecker 34-polig (Pin 33, 34 ohne Beschriftung); Anschluss über Systemkabel und Klemmenadapter",
+   "kanaele": [
+    {
+     "art": "DI",
+     "namen": "E0-E15",
+     "signale": [
+      "DI24"
+     ],
+     "bezug": "L"
+    }
+   ],
+   "bus5": 10,
+   "busv": 0,
+   "watchdog": "adresse255",
+   "klemmen": "1:- 2:E15 3:- 4:E14 5:- 6:E13 7:- 8:E12 9:L 10:E11 11:L 12:E10 13:L 14:E9 15:L 16:E8 17:- 18:E7 19:- 20:E6 21:- 22:E5 23:- 24:E4 25:L 26:E3 27:L 28:E2 29:L 30:E1 31:L 32:E0 33:nc 34:nc"
+  },
+  {
+   "typ": "PCD3.E161",
+   "familie": "saia.pcd3",
+   "art": "ea",
+   "titel": "16 DI 24 VDC, 0,2 ms, Flachbandstecker 34-polig",
+   "quelle": "27-600",
+   "seite": "6-14, 6-15",
+   "stecker": "Flachbandstecker 34-polig (Pin 33, 34 ohne Beschriftung); Anschluss über Systemkabel und Klemmenadapter",
+   "kanaele": [
+    {
+     "art": "DI",
+     "namen": "E0-E15",
+     "signale": [
+      "DI24"
+     ],
+     "bezug": "L"
+    }
+   ],
+   "bus5": 10,
+   "busv": 0,
+   "watchdog": "adresse255",
+   "klemmen": "1:- 2:E15 3:- 4:E14 5:- 6:E13 7:- 8:E12 9:L 10:E11 11:L 12:E10 13:L 14:E9 15:L 16:E8 17:- 18:E7 19:- 20:E6 21:- 22:E5 23:- 24:E4 25:L 26:E3 27:L 28:E2 29:L 30:E1 31:L 32:E0 33:nc 34:nc"
+  },
+  {
+   "typ": "PCD3.E165",
+   "familie": "saia.pcd3",
+   "art": "ea",
+   "titel": "16 DI 24 VDC, 8 ms, Federzug 24-polig",
+   "quelle": "27-600",
+   "seite": "6-16, 6-17",
+   "stecker": "24-polig Federzug (4 405 4956 0)",
+   "kanaele": [
+    {
+     "art": "DI",
+     "namen": "E0-E15",
+     "signale": [
+      "DI24"
+     ],
+     "bezug": "L"
+    }
+   ],
+   "bus5": 10,
+   "busv": 0,
+   "watchdog": "adresse255",
+   "klemmen": "0:E0 1:E1 2:E2 3:E3 4:E4 5:E5 6:E6 7:E7 8:E8 9:E9 10:E10 11:E11 12:E12 13:E13 14:E14 15:E15 16:L 17:- 18:L 19:- 20:L 21:- 22:L 23:-"
+  },
+  {
+   "typ": "PCD3.E166",
+   "familie": "saia.pcd3",
+   "art": "ea",
+   "titel": "16 DI 24 VDC, 0,2 ms, Federzug 24-polig",
+   "quelle": "27-600",
+   "seite": "6-16, 6-17",
+   "stecker": "24-polig Federzug (4 405 4956 0)",
+   "kanaele": [
+    {
+     "art": "DI",
+     "namen": "E0-E15",
+     "signale": [
+      "DI24"
+     ],
+     "bezug": "L"
+    }
+   ],
+   "bus5": 10,
+   "busv": 0,
+   "watchdog": "adresse255",
+   "klemmen": "0:E0 1:E1 2:E2 3:E3 4:E4 5:E5 6:E6 7:E7 8:E8 9:E9 10:E10 11:E11 12:E12 13:E13 14:E14 15:E15 16:L 17:- 18:L 19:- 20:L 21:- 22:L 23:-"
+  },
+  {
+   "typ": "PCD3.E500",
+   "familie": "saia.pcd3",
+   "art": "ea",
+   "titel": "6 DI 115/230 VAC, galvanisch getrennt",
+   "quelle": "27-600",
+   "seite": "6-18, 6-19",
+   "stecker": "10-polig Federzug Typ A (4 405 4954 0) oder Schraub (4 405 4955 0)",
+   "klemmen": "0:E0 1:E1 2:E2 3:E3 4:E4 5:E5 6:nc 7:nc 8:COM 9:COM",
+   "kanaele": [
+    {
+     "art": "DI",
+     "namen": "E0-E5",
+     "signale": [
+      "DI230AC"
+     ],
+     "bezug": "COM"
+    }
+   ],
+   "bus5": 1,
+   "busv": 0,
+   "hinweise": [
+    "Alle Eingänge an derselben Phase, Plusschaltung."
+   ]
+  },
+  {
+   "typ": "PCD3.E610",
+   "familie": "saia.pcd3",
+   "art": "ea",
+   "titel": "8 DI 24 VDC, galvanisch getrennt",
+   "quelle": "27-600",
+   "seite": "6-20, 6-21",
+   "stecker": "10-polig Federzug Typ A (4 405 4954 0) oder Schraub (4 405 4955 0)",
+   "klemmen": "0:E0 1:E1 2:E2 3:E3 4:E4 5:E5 6:E6 7:E7 8:L 9:-",
+   "kanaele": [
+    {
+     "art": "DI",
+     "namen": "E0-E7",
+     "signale": [
+      "DI24"
+     ],
+     "bezug": "L"
+    }
+   ],
+   "bus5": 24,
+   "busv": 0
+  },
+  {
+   "typ": "PCD3.E613",
+   "familie": "saia.pcd3",
+   "art": "ea",
+   "titel": "8 DI 48 VDC, galvanisch getrennt",
+   "quelle": "27-600",
+   "seite": "6-20, 6-21",
+   "stecker": "10-polig Federzug Typ A (4 405 4954 0) oder Schraub (4 405 4955 0)",
+   "klemmen": "0:E0 1:E1 2:E2 3:E3 4:E4 5:E5 6:E6 7:E7 8:L 9:-",
+   "kanaele": [
+    {
+     "art": "DI",
+     "namen": "E0-E7",
+     "signale": [
+      "DI48"
+     ],
+     "bezug": "L"
+    }
+   ],
+   "bus5": 24,
+   "busv": 0
+  },
+  {
+   "typ": "PCD3.A300",
+   "familie": "saia.pcd3",
+   "art": "ea",
+   "titel": "6 DO 24 VDC, 2 A",
+   "quelle": "27-600",
+   "seite": "6-23, 6-24",
+   "stecker": "10-polig Federzug Typ A (4 405 4954 0) oder Schraub (4 405 4955 0)",
+   "klemmen": "0:A0 1:A1 2:A2 3:A3 4:A4 5:A5 6:nc 7:+ 8:+ 9:-",
+   "kanaele": [
+    {
+     "art": "DO",
+     "namen": "A0-A5",
+     "signale": [
+      "DO24"
+     ],
+     "bezug": "-"
+    }
+   ],
+   "bus5": 20,
+   "busv": 0,
+   "hinweise": [
+    "Absicherung je Modul flink max. 12,5 A empfohlen."
+   ]
+  },
+  {
+   "typ": "PCD3.A400",
+   "familie": "saia.pcd3",
+   "art": "ea",
+   "titel": "8 DO 24 VDC, 0,5 A",
+   "quelle": "27-600",
+   "seite": "6-25, 6-26",
+   "stecker": "10-polig Federzug Typ A (4 405 4954 0) oder Schraub (4 405 4955 0)",
+   "klemmen": "0:A0 1:A1 2:A2 3:A3 4:A4 5:A5 6:A6 7:A7 8:+ 9:-",
+   "kanaele": [
+    {
+     "art": "DO",
+     "namen": "A0-A7",
+     "signale": [
+      "DO24"
+     ],
+     "bezug": "-"
+    }
+   ],
+   "bus5": 25,
+   "busv": 0
+  },
+  {
+   "typ": "PCD3.A410",
+   "familie": "saia.pcd3",
+   "art": "ea",
+   "titel": "8 DO 24 VDC, 0,5 A, galvanisch getrennt",
+   "quelle": "27-600",
+   "seite": "6-41, 6-42",
+   "stecker": "10-polig Federzug Typ A (4 405 4954 0) oder Schraub (4 405 4955 0)",
+   "klemmen": "0:A0 1:A1 2:A2 3:A3 4:A4 5:A5 6:A6 7:A7 8:+ 9:-",
+   "kanaele": [
+    {
+     "art": "DO",
+     "namen": "A0-A7",
+     "signale": [
+      "DO24"
+     ],
+     "bezug": "-"
+    }
+   ],
+   "bus5": 24,
+   "busv": 0
+  },
+  {
+   "typ": "PCD3.A460",
+   "familie": "saia.pcd3",
+   "art": "ea",
+   "titel": "16 DO 24 VDC, 0,5 A, Flachbandstecker 34-polig",
+   "quelle": "27-600",
+   "seite": "6-27, 6-28",
+   "stecker": "Flachbandstecker 34-polig (Pin 33, 34 ohne Beschriftung); Anschluss über Systemkabel und Klemmenadapter",
+   "kanaele": [
+    {
+     "art": "DO",
+     "namen": "A0-A15",
+     "signale": [
+      "DO24"
+     ],
+     "bezug": "-"
+    }
+   ],
+   "bus5": 10,
+   "busv": 0,
+   "watchdog": "adresse255",
+   "klemmen": "1:- 2:A15 3:- 4:A14 5:- 6:A13 7:- 8:A12 9:+ 10:A11 11:+ 12:A10 13:+ 14:A9 15:+ 16:A8 17:- 18:A7 19:- 20:A6 21:- 22:A5 23:- 24:A4 25:+ 26:A3 27:+ 28:A2 29:+ 30:A1 31:+ 32:A0 33:nc 34:nc"
+  },
+  {
+   "typ": "PCD3.A465",
+   "familie": "saia.pcd3",
+   "art": "ea",
+   "titel": "16 DO 24 VDC, 0,5 A",
+   "quelle": "27-600",
+   "seite": "6-29, 6-30",
+   "kanaele": [
+    {
+     "art": "DO",
+     "namen": "A0-A15",
+     "signale": [
+      "DO24"
+     ],
+     "bezug": "-"
+    }
+   ],
+   "bus5": 10,
+   "busv": 0,
+   "watchdog": "adresse255",
+   "klemmen": "0:A0 1:A1 2:A2 3:A3 4:A4 5:A5 6:A6 7:A7 8:A8 9:A9 10:A10 11:A11 12:A12 13:A13 14:A14 15:A15 16:+ 17:- 18:+ 19:- 20:+ 21:- 22:+ 23:-",
+   "stecker": "24-polig Federzug"
+  },
+  {
+   "typ": "PCD3.A200",
+   "familie": "saia.pcd3",
+   "art": "ea",
+   "titel": "4 Relais Schliesser 2 A 250 VAC, mit Kontaktschutz",
+   "quelle": "27-600",
+   "seite": "6-33, 6-34",
+   "stecker": "10-polig Federzug Typ A (4 405 4954 0) oder Schraub (4 405 4955 0)",
+   "klemmen": "0:A0 1:A0 2:A1 3:A1 4:A2 5:A2 6:A3 7:A3 8:+ 9:-",
+   "kanaele": [
+    {
+     "art": "REL",
+     "namen": "A0-A3",
+     "signale": [
+      "REL"
+     ]
+    }
+   ],
+   "bus5": 15,
+   "busv": 0,
+   "hinweise": [
+    "Spulenspeisung 24 VDC an + (8) und - (9), max. 32 mA."
+   ]
+  },
+  {
+   "typ": "PCD3.A210",
+   "familie": "saia.pcd3",
+   "art": "ea",
+   "titel": "4 Relais Öffner 2 A 250 VAC, mit Kontaktschutz",
+   "quelle": "27-600",
+   "seite": "6-35, 6-36",
+   "stecker": "10-polig Federzug Typ A (4 405 4954 0) oder Schraub (4 405 4955 0)",
+   "klemmen": "0:A0 1:A0 2:A1 3:A1 4:A2 5:A2 6:A3 7:A3 8:+ 9:-",
+   "kanaele": [
+    {
+     "art": "REL",
+     "namen": "A0-A3",
+     "signale": [
+      "REL"
+     ]
+    }
+   ],
+   "bus5": 15,
+   "busv": 0,
+   "hinweise": [
+    "Öffnerkontakte. Spulenspeisung 24 VDC an + (8) und - (9)."
+   ]
+  },
+  {
+   "typ": "PCD3.A220",
+   "familie": "saia.pcd3",
+   "art": "ea",
+   "titel": "6 Relais Schliesser 2 A 250 VAC, ohne Kontaktschutz",
+   "quelle": "27-600",
+   "seite": "6-37, 6-38",
+   "stecker": "10-polig Federzug Typ A (4 405 4954 0) oder Schraub (4 405 4955 0)",
+   "klemmen": "0:A0 1:A1 2:A2 3:C0-2 4:C3-5 5:A3 6:A4 7:A5 8:+ 9:-",
+   "kanaele": [
+    {
+     "art": "REL",
+     "namen": "A0-A2",
+     "signale": [
+      "REL"
+     ],
+     "bezug": "C0-2"
+    },
+    {
+     "art": "REL",
+     "namen": "A3-A5",
+     "signale": [
+      "REL"
+     ],
+     "bezug": "C3-5"
+    }
+   ],
+   "bus5": 20,
+   "busv": 0,
+   "hinweise": [
+    "Gemeinsamer Kontakt je Dreiergruppe (Klemme 3 für A0–A2, 4 für A3–A5)."
+   ]
+  },
+  {
+   "typ": "PCD3.A251",
+   "familie": "saia.pcd3",
+   "art": "ea",
+   "titel": "8 Relais: 6 Wechsler, 2 Schliesser, 2 A 250 VAC",
+   "quelle": "27-600",
+   "seite": "6-39, 6-40",
+   "stecker": "24-polig",
+   "klemmen": "0:A0.co 1:A0.no 2:A0.nc 3:A1.nc 4:A1.no 5:A1.co 6:A2.co 7:A2.no 8:A2.nc 9:A3.nc 10:A3.no 11:A3.co 12:A4.co 13:A4.no 14:A4.nc 15:A5.nc 16:A5.no 17:A5.co 18:A6.no 19:A6.co 20:A7.no 21:A7.co 22:+ 23:-",
+   "kanaele": [
+    {
+     "art": "REL",
+     "namen": "A0-A7",
+     "signale": [
+      "REL"
+     ]
+    }
+   ],
+   "bus5": 25,
+   "busv": 0,
+   "hinweise": [
+    "Spulenspeisung 24 VDC an + (22) und - (23)."
+   ]
+  },
+  {
+   "typ": "PCD3.A810",
+   "familie": "saia.pcd3",
+   "art": "ea",
+   "titel": "4 Relais mit Handbedienung: 2 Wechsler, 2 Schliesser, 5/6 A 250 VAC",
+   "quelle": "27-600",
+   "seite": "6-44, 6-45",
+   "stecker": "12-polig (Pin 12 vorne)",
+   "klemmen": "1:A3.no 2:A3.co 3:A2.no 4:A2.co 5:A1.no 6:A1.co 7:A1.nc 8:A0.no 9:A0.co 10:A0.nc 11:GND 12:24V",
+   "kanaele": [
+    {
+     "art": "REL",
+     "namen": "A0-A3",
+     "signale": [
+      "REL"
+     ],
+     "hand": true
+    }
+   ],
+   "bus5": 55,
+   "busv": 0,
+   "hinweise": [
+    "Schalter je Kanal MAN 1 / AUTO / MAN 0. Kein Notbetrieb bei ausgeschalteter Steuerung.",
+    "Status in 27-600 Kap. 3 nicht aufgeführt."
+   ]
+  },
+  {
+   "typ": "PCD3.A860",
+   "familie": "saia.pcd3",
+   "art": "ea",
+   "titel": "Licht- und Storenmodul: 2 DI, 2 Schliesser 12 A 250 VAC, Handtaster",
+   "quelle": "27-600",
+   "seite": "6-48, 6-49",
+   "kanaele": [
+    {
+     "art": "DI",
+     "namen": "I0-I1",
+     "signale": [
+      "DI24"
+     ],
+     "bezug": "GND",
+     "hand": true
+    },
+    {
+     "art": "REL",
+     "namen": "O0-O1",
+     "signale": [
+      "REL"
+     ],
+     "hand": true
+    }
+   ],
+   "bus5": 18,
+   "busv": 0,
+   "hinweise": [
+    "Eingänge minusschaltend gegen GND (Pin 2/4/6), Uext +24 VDC an Pin 1.",
+    "Kontakte 12 A 250 VAC: O0 an 4pol.3/4, O1 an 4pol.1/2.",
+    "Steckerbezeichnungen 6pol/4pol sind nicht aufgedruckt.",
+    "Status in 27-600 Kap. 3 nicht aufgeführt."
+   ],
+   "klemmen": "6pol.1:Uext 6pol.2:GND 6pol.3:I1 6pol.4:GND 6pol.5:I0 6pol.6:GND 4pol.1:O1 4pol.2:O1 4pol.3:O0 4pol.4:O0",
+   "stecker": "6-polig (Eingänge, Speisung) und 4-polig (Kontakte), Pin 1 vorne"
+  },
+  {
+   "typ": "PCD3.B100",
+   "familie": "saia.pcd3",
+   "art": "ea",
+   "titel": "2 DI + 4 DI/DO wählbar + 2 DO, 24 VDC",
+   "quelle": "27-600",
+   "seite": "6-55, 6-56",
+   "stecker": "10-polig Federzug Typ A (4 405 4954 0) oder Schraub (4 405 4955 0)",
+   "klemmen": "0:E0 1:E1 2:E/A2 3:E/A3 4:E/A4 5:E/A5 6:A6 7:A7 8:+ 9:-",
+   "kanaele": [
+    {
+     "art": "DI",
+     "namen": "E0-E1",
+     "signale": [
+      "DI24"
+     ],
+     "bezug": "-"
+    },
+    {
+     "art": "UIO",
+     "namen": "E/A2-E/A5",
+     "signale": [
+      "DI24",
+      "DO24"
+     ],
+     "bezug": "-"
+    },
+    {
+     "art": "DO",
+     "namen": "A6-A7",
+     "signale": [
+      "DO24"
+     ],
+     "bezug": "-"
+    }
+   ],
+   "bus5": 25,
+   "busv": 0
+  },
+  {
+   "typ": "PCD3.B160",
+   "familie": "saia.pcd3",
+   "art": "ea",
+   "titel": "16 DI/DO wählbar 24 VDC, 2 Stecker Typ K",
+   "quelle": "27-600",
+   "seite": "7-3, 7-4",
+   "stecker": "2 × 10-polig Typ K (4 405 5048 0)",
+   "klemmen": "X0.0:I/O_0 X0.1:I/O_1 X0.2:I/O_2 X0.3:I/O_3 X0.4:I/O_4 X0.5:I/O_5 X0.6:I/O_6 X0.7:I/O_7 X0.8:GND X0.9:24V X1.0:I/O_8 X1.1:I/O_9 X1.2:I/O_10 X1.3:I/O_11 X1.4:I/O_12 X1.5:I/O_13 X1.6:I/O_14 X1.7:I/O_15 X1.8:GND X1.9:24V",
+   "kanaele": [
+    {
+     "art": "UIO",
+     "namen": "I/O_0-I/O_15",
+     "signale": [
+      "DI24",
+      "DO24"
+     ],
+     "bezug": "GND",
+     "konfig": "software",
+     "optionen": {
+      "Eingang": [
+       "DI24"
+      ],
+      "Ausgang": [
+       "DO24"
+      ]
+     }
+    }
+   ],
+   "bus5": 120,
+   "busv": 4,
+   "hinweise": [
+    "Beide Speiseklemmen (8 GND, 9 24V) je Stecker müssen gespeist sein.",
+    "Eingänge in Vierergruppen, Plusschaltung, Filter 8 ms oder 0,2 ms."
+   ]
+  },
+  {
+   "typ": "PCD3.W200",
+   "familie": "saia.pcd3",
+   "art": "ea",
+   "titel": "8 AI 0–10 V, 10 bit",
+   "quelle": "27-600",
+   "seite": "6-59, 6-60",
+   "stecker": "10-polig Federzug Typ A",
+   "klemmen": "0:E0 1:E1 2:E2 3:E3 4:E4 5:E5 6:E6 7:E7 8:nc 9:-",
+   "kanaele": [
+    {
+     "art": "AI",
+     "namen": "E0-E7",
+     "signale": [
+      "0-10V"
+     ],
+     "bezug": "-"
+    }
+   ],
+   "bus5": 8,
+   "busv": 5,
+   "watchdog": "nicht240"
+  },
+  {
+   "typ": "PCD3.W210",
+   "familie": "saia.pcd3",
+   "art": "ea",
+   "titel": "8 AI 0–20 mA, 10 bit",
+   "quelle": "27-600",
+   "seite": "6-59, 6-60",
+   "stecker": "10-polig Federzug Typ A",
+   "klemmen": "0:E0 1:E1 2:E2 3:E3 4:E4 5:E5 6:E6 7:E7 8:nc 9:-",
+   "kanaele": [
+    {
+     "art": "AI",
+     "namen": "E0-E7",
+     "signale": [
+      "0-20mA"
+     ],
+     "bezug": "-"
+    }
+   ],
+   "bus5": 8,
+   "busv": 5,
+   "watchdog": "nicht240"
+  },
+  {
+   "typ": "PCD3.W220",
+   "familie": "saia.pcd3",
+   "art": "ea",
+   "titel": "8 AI Pt1000/Ni1000, 10 bit",
+   "quelle": "27-600",
+   "seite": "6-59, 6-60",
+   "stecker": "10-polig Federzug Typ A",
+   "klemmen": "0:E0 1:E1 2:E2 3:E3 4:E4 5:E5 6:E6 7:E7 8:nc 9:-",
+   "kanaele": [
+    {
+     "art": "AI",
+     "namen": "E0-E7",
+     "signale": [
+      "Pt1000",
+      "Ni1000"
+     ],
+     "bezug": "-"
+    }
+   ],
+   "bus5": 8,
+   "busv": 16,
+   "watchdog": "nicht240"
+  },
+  {
+   "typ": "PCD3.W300",
+   "familie": "saia.pcd3",
+   "art": "ea",
+   "titel": "8 AI 0–10 V, 12 bit",
+   "quelle": "27-600",
+   "seite": "6-65, 6-66",
+   "stecker": "10-polig Federzug Typ A",
+   "klemmen": "0:E0 1:E1 2:E2 3:E3 4:E4 5:E5 6:E6 7:E7 8:COM 9:-",
+   "kanaele": [
+    {
+     "art": "AI",
+     "namen": "E0-E7",
+     "signale": [
+      "0-10V"
+     ],
+     "bezug": "COM"
+    }
+   ],
+   "bus5": 8,
+   "busv": 5,
+   "watchdog": "nicht240"
+  },
+  {
+   "typ": "PCD3.W310",
+   "familie": "saia.pcd3",
+   "art": "ea",
+   "titel": "8 AI 0–20 mA, 12 bit",
+   "quelle": "27-600",
+   "seite": "6-65, 6-66",
+   "stecker": "10-polig Federzug Typ A",
+   "klemmen": "0:E0 1:E1 2:E2 3:E3 4:E4 5:E5 6:E6 7:E7 8:COM 9:-",
+   "kanaele": [
+    {
+     "art": "AI",
+     "namen": "E0-E7",
+     "signale": [
+      "0-20mA"
+     ],
+     "bezug": "COM"
+    }
+   ],
+   "bus5": 8,
+   "busv": 5,
+   "watchdog": "nicht240"
+  },
+  {
+   "typ": "PCD3.W340",
+   "familie": "saia.pcd3",
+   "art": "ea",
+   "titel": "8 AI 12 bit universal: 0–10 V, 0–2,5 V, 0–20 mA, Pt/Ni1000 (Brücke je Kanal)",
+   "quelle": "31-637",
+   "seite": "1–4",
+   "stecker": "10-polig Federzug Typ A (4 405 4954 0)",
+   "klemmen": "0:E0 1:E1 2:E2 3:E3 4:E4 5:E5 6:E6 7:E7 8:COM 9:-",
+   "kanaele": [
+    {
+     "art": "AI",
+     "namen": "E0-E7",
+     "bezug": "COM",
+     "konfig": "bruecke",
+     "optionen": {
+      "T": [
+       "Pt1000",
+       "Ni1000"
+      ],
+      "V/4": [
+       "0-2.5V"
+      ],
+      "V": [
+       "0-10V"
+      ],
+      "C": [
+       "0-20mA",
+       "4-20mA"
+      ]
+     },
+     "stellungen": {
+      "T": "Brücke des Kanals auf T (Werkseinstellung)",
+      "V/4": "Brücke auf V/4",
+      "V": "Brücke auf V",
+      "C": "Brücke auf C, 4–20 mA in der Software"
+     }
+    }
+   ],
+   "bus5": 8,
+   "busv": 20,
+   "watchdog": "nicht240",
+   "regeln": [
+    {
+     "beschaltet": {
+      "option": "T"
+     }
+    },
+    {
+     "unbenutzt": {
+      "options": [
+       "C",
+       "V"
+      ]
+     }
+    }
+   ],
+   "hinweise": [
+    "Brücke T ist Werkseinstellung.",
+    "4–20 mA wird in der Software eingestellt (Brücke C).",
+    "Keine negativen Spannungen anlegen."
+   ]
+  },
+  {
+   "typ": "PCD3.W350",
+   "familie": "saia.pcd3",
+   "art": "ea",
+   "titel": "8 AI Pt100/Ni100, 12 bit",
+   "quelle": "27-600",
+   "seite": "6-65, 6-66",
+   "stecker": "10-polig Federzug Typ A",
+   "klemmen": "0:E0 1:E1 2:E2 3:E3 4:E4 5:E5 6:E6 7:E7 8:COM 9:-",
+   "kanaele": [
+    {
+     "art": "AI",
+     "namen": "E0-E7",
+     "signale": [
+      "Pt100",
+      "Ni100"
+     ],
+     "bezug": "COM"
+    }
+   ],
+   "bus5": 8,
+   "busv": 30,
+   "watchdog": "nicht240"
+  },
+  {
+   "typ": "PCD3.W360",
+   "familie": "saia.pcd3",
+   "art": "ea",
+   "titel": "8 AI Pt1000, 12 bit, hohe Auflösung",
+   "quelle": "27-600",
+   "seite": "6-65, 6-66",
+   "stecker": "10-polig Federzug Typ A",
+   "klemmen": "0:E0 1:E1 2:E2 3:E3 4:E4 5:E5 6:E6 7:E7 8:COM 9:-",
+   "kanaele": [
+    {
+     "art": "AI",
+     "namen": "E0-E7",
+     "signale": [
+      "Pt1000"
+     ],
+     "bezug": "COM"
+    }
+   ],
+   "bus5": 8,
+   "busv": 20,
+   "watchdog": "nicht240"
+  },
+  {
+   "typ": "PCD3.W305",
+   "familie": "saia.pcd3",
+   "art": "ea",
+   "titel": "7 AI 0–10 V, 12 bit, galvanisch getrennt",
+   "quelle": "27-600",
+   "seite": "6-74, 6-75",
+   "stecker": "14-polig",
+   "klemmen": "0:E0 1:GND 2:E1 3:GND 4:E2 5:GND 6:E3 7:GND 8:E4 9:GND 10:E5 11:GND 12:E6 13:GND",
+   "kanaele": [
+    {
+     "art": "AI",
+     "namen": "E0-E6",
+     "signale": [
+      "0-10V"
+     ],
+     "bezug": "GND"
+    }
+   ],
+   "bus5": 60,
+   "busv": 0,
+   "watchdog": "nicht240"
+  },
+  {
+   "typ": "PCD3.W315",
+   "familie": "saia.pcd3",
+   "art": "ea",
+   "titel": "7 AI 0–20 mA, 12 bit, galvanisch getrennt",
+   "quelle": "27-600",
+   "seite": "6-74, 6-75",
+   "stecker": "14-polig",
+   "klemmen": "0:E0 1:GND 2:E1 3:GND 4:E2 5:GND 6:E3 7:GND 8:E4 9:GND 10:E5 11:GND 12:E6 13:GND",
+   "kanaele": [
+    {
+     "art": "AI",
+     "namen": "E0-E6",
+     "signale": [
+      "0-20mA"
+     ],
+     "bezug": "GND"
+    }
+   ],
+   "bus5": 60,
+   "busv": 0,
+   "watchdog": "nicht240"
+  },
+  {
+   "typ": "PCD3.W325",
+   "familie": "saia.pcd3",
+   "art": "ea",
+   "titel": "7 AI ±10 V, 12 bit, galvanisch getrennt",
+   "quelle": "27-600",
+   "seite": "6-74, 6-75",
+   "stecker": "14-polig",
+   "klemmen": "0:E0 1:GND 2:E1 3:GND 4:E2 5:GND 6:E3 7:GND 8:E4 9:GND 10:E5 11:GND 12:E6 13:GND",
+   "kanaele": [
+    {
+     "art": "AI",
+     "namen": "E0-E6",
+     "signale": [
+      "+-10V"
+     ],
+     "bezug": "GND"
+    }
+   ],
+   "bus5": 60,
+   "busv": 0,
+   "watchdog": "nicht240"
+  },
+  {
+   "typ": "PCD3.W380",
+   "familie": "saia.pcd3",
+   "art": "ea",
+   "titel": "8 AI universal (Spannung, Strom, Widerstand, Pt/Ni1000, NTC), Software",
+   "quelle": "27-600",
+   "seite": "8-2, 8-3",
+   "stecker": "2 × 10-polig (X0, X1)",
+   "klemmen": "X0.0:CH0 X0.1:GND X0.2:CH1 X0.3:GND X0.4:CH2 X0.5:GND X0.6:CH3 X0.7:GND X0.8:GND X0.9:GND X1.0:CH4 X1.1:GND X1.2:CH5 X1.3:GND X1.4:CH6 X1.5:GND X1.6:CH7 X1.7:GND X1.8:GND X1.9:GND",
+   "kanaele": [
+    {
+     "art": "AI",
+     "namen": "CH0-CH7",
+     "bezug": "GND",
+     "konfig": "software",
+     "signale": [
+      "+-10V",
+      "0-10V",
+      "0-20mA",
+      "4-20mA",
+      "Pt1000",
+      "Ni1000",
+      "Ni1000LS",
+      "NTC10k",
+      "NTC20k",
+      "R300k"
+     ]
+    }
+   ],
+   "bus5": 25,
+   "busv": 25,
+   "watchdog": "nicht240",
+   "hinweise": [
+    "Alle GND-Klemmen sind intern verbunden.",
+    "NTC über Modus Widerstand 0–300 kΩ."
+   ]
+  },
+  {
+   "typ": "PCD3.W400",
+   "familie": "saia.pcd3",
+   "art": "ea",
+   "titel": "4 AO 0–10 V, 8 bit",
+   "quelle": "27-600",
+   "seite": "6-79, 6-80",
+   "stecker": "10-polig Federzug Typ A",
+   "klemmen": "0:A0 1:- 2:A1 3:- 4:A2 5:- 6:A3 7:- 8:+ 9:-",
+   "kanaele": [
+    {
+     "art": "AO",
+     "namen": "A0-A3",
+     "signale": [
+      "0-10V"
+     ],
+     "bezug": "-"
+    }
+   ],
+   "bus5": 1,
+   "busv": 30,
+   "watchdog": "nicht240"
+  },
+  {
+   "typ": "PCD3.W410",
+   "familie": "saia.pcd3",
+   "art": "ea",
+   "titel": "4 AO 8 bit: 0–10 V, 0–20 mA, 4–20 mA (Brücke)",
+   "quelle": "27-600",
+   "seite": "6-79, 6-80",
+   "stecker": "10-polig Federzug Typ A",
+   "klemmen": "0:A0 1:- 2:A1 3:- 4:A2 5:- 6:A3 7:- 8:+ 9:-",
+   "kanaele": [
+    {
+     "art": "AO",
+     "namen": "A0-A3",
+     "bezug": "-",
+     "konfig": "bruecke",
+     "optionen": {
+      "0-10V": [
+       "0-10V"
+      ],
+      "0-20mA": [
+       "0-20mA"
+      ],
+      "4-20mA": [
+       "4-20mA"
+      ]
+     }
+    }
+   ],
+   "bus5": 1,
+   "busv": 30,
+   "watchdog": "nicht240",
+   "hinweise": [
+    "Externe Speisung 24 VDC an + (8) und - (9), max. 100 mA.",
+    "Brückenstellungen nach Signal benannt; Lage der Brücken siehe Handbuch."
+   ]
+  },
+  {
+   "typ": "PCD3.W600",
+   "familie": "saia.pcd3",
+   "art": "ea",
+   "titel": "4 AO 0–10 V, 12 bit",
+   "quelle": "27-600",
+   "seite": "6-83, 6-84",
+   "stecker": "10-polig Federzug Typ A",
+   "klemmen": "0:A0 1:- 2:A1 3:- 4:A2 5:- 6:A3 7:- 8:+ 9:-",
+   "kanaele": [
+    {
+     "art": "AO",
+     "namen": "A0-A3",
+     "signale": [
+      "0-10V"
+     ],
+     "bezug": "-"
+    }
+   ],
+   "bus5": 4,
+   "busv": 20,
+   "watchdog": "nicht240"
+  },
+  {
+   "typ": "PCD3.W610",
+   "familie": "saia.pcd3",
+   "art": "ea",
+   "titel": "4 AO 12 bit: 0–10 V, ±10 V, 0–20 mA (Brücke)",
+   "quelle": "27-600",
+   "seite": "6-83, 6-84",
+   "stecker": "10-polig Federzug Typ A",
+   "klemmen": "0:A0 1:- 2:A1 3:- 4:A2 5:- 6:A3 7:- 8:+ 9:-",
+   "kanaele": [
+    {
+     "art": "AO",
+     "namen": "A0-A3",
+     "bezug": "-",
+     "konfig": "bruecke",
+     "optionen": {
+      "0-10V": [
+       "0-10V"
+      ],
+      "+-10V": [
+       "+-10V"
+      ],
+      "0-20mA": [
+       "0-20mA"
+      ]
+     }
+    }
+   ],
+   "bus5": 110,
+   "busv": 0,
+   "watchdog": "nicht240",
+   "hinweise": [
+    "Externe Speisung 24 VDC an + (8) und - (9), max. 100 mA.",
+    "Brückenstellungen nach Signal benannt; Lage der Brücken siehe Handbuch."
+   ]
+  },
+  {
+   "typ": "PCD3.W605",
+   "familie": "saia.pcd3",
+   "art": "ea",
+   "titel": "6 AO 0–10 V, 10 bit, galvanisch getrennt",
+   "quelle": "27-600",
+   "seite": "6-89, 6-90",
+   "stecker": "14-polig",
+   "klemmen": "0:A0 1:- 2:A1 3:- 4:A2 5:- 6:A3 7:- 8:A4 9:- 10:A5 11:- 12:nc 13:nc",
+   "kanaele": [
+    {
+     "art": "AO",
+     "namen": "A0-A5",
+     "signale": [
+      "0-10V"
+     ],
+     "bezug": "-"
+    }
+   ],
+   "bus5": 110,
+   "busv": 0,
+   "watchdog": "nicht240"
+  },
+  {
+   "typ": "PCD3.W615",
+   "familie": "saia.pcd3",
+   "art": "ea",
+   "titel": "4 AO 0–20 mA, 10 bit, galvanisch getrennt",
+   "quelle": "27-600",
+   "seite": "6-89, 6-90",
+   "stecker": "14-polig",
+   "klemmen": "0:A0 1:- 2:A1 3:- 4:A2 5:- 6:A3 7:- 8:nc 9:nc 10:nc 11:nc 12:+ 13:-",
+   "kanaele": [
+    {
+     "art": "AO",
+     "namen": "A0-A3",
+     "signale": [
+      "0-20mA"
+     ],
+     "bezug": "-"
+    }
+   ],
+   "bus5": 55,
+   "busv": 90,
+   "watchdog": "nicht240",
+   "hinweise": [
+    "Externe Speisung 24 VDC an + (12) und - (13), max. 90 mA."
+   ]
+  },
+  {
+   "typ": "PCD3.W625",
+   "familie": "saia.pcd3",
+   "art": "ea",
+   "titel": "6 AO ±10 V, 10 bit, galvanisch getrennt",
+   "quelle": "27-600",
+   "seite": "6-89, 6-90",
+   "stecker": "14-polig",
+   "klemmen": "0:A0 1:- 2:A1 3:- 4:A2 5:- 6:A3 7:- 8:A4 9:- 10:A5 11:- 12:nc 13:nc",
+   "kanaele": [
+    {
+     "art": "AO",
+     "namen": "A0-A5",
+     "signale": [
+      "+-10V"
+     ],
+     "bezug": "-"
+    }
+   ],
+   "bus5": 110,
+   "busv": 0,
+   "watchdog": "nicht240"
+  },
+  {
+   "typ": "PCD3.W525",
+   "familie": "saia.pcd3",
+   "art": "ea",
+   "titel": "4 AI (DIP: Spannung, Strom, Pt/Ni1000, Pt500, Widerstand) + 2 AO, galvanisch getrennt",
+   "quelle": "27-600",
+   "seite": "6-99 bis 6-103",
+   "stecker": "14-polig",
+   "klemmen": "0:E0.+ 1:E0.- 2:E1.+ 3:E1.- 4:E2.+ 5:E2.- 6:E3.+ 7:E3.- 8:A0.+ 9:A0.- 10:A1.+ 11:A1.- 12:Uext.+ 13:Uext.-",
+   "kanaele": [
+    {
+     "art": "AI",
+     "namen": "E0-E3",
+     "konfig": "dip",
+     "optionen": {
+      "Spannung": [
+       "0-10V"
+      ],
+      "Strom": [
+       "0-20mA",
+       "4-20mA"
+      ],
+      "Temperatur/Widerstand": [
+       "Pt1000",
+       "Pt500",
+       "Ni1000",
+       "R2500"
+      ]
+     },
+     "stellungen": {
+      "Spannung": "DIP 1 aus, 2 aus, 3 aus, 4 ein",
+      "Strom": "DIP 1 aus, 2 ein, 3 aus, 4 aus",
+      "Temperatur/Widerstand": "DIP 1 ein, 2 aus, 3 ein, 4 aus"
+     }
+    },
+    {
+     "art": "AO",
+     "namen": "A0-A1",
+     "konfig": "software",
+     "optionen": {
+      "0-10V": [
+       "0-10V"
+      ],
+      "0-20mA": [
+       "0-20mA"
+      ],
+      "4-20mA": [
+       "4-20mA"
+      ]
+     }
+    }
+   ],
+   "bus5": 40,
+   "busv": 0,
+   "watchdog": "nicht240",
+   "hinweise": [
+    "Externe Speisung 24 VDC an Uext (12 +, 13 -) erforderlich.",
+    "Eingänge differenziell, zwei Leiter je Kanal."
+   ]
+  },
+  {
+   "typ": "PCD3.W800",
+   "familie": "saia.pcd3",
+   "art": "ea",
+   "titel": "4 AO 0–10 V mit Handbedienung (A0–A2), 10 bit",
+   "quelle": "27-600",
+   "seite": "6-105, 6-106",
+   "stecker": "8-polig (Pin 8 vorne)",
+   "klemmen": "1:GND 2:A3 3:GND 4:A2 5:GND 6:A1 7:GND 8:A0",
+   "kanaele": [
+    {
+     "art": "AO",
+     "namen": "A0-A2",
+     "signale": [
+      "0-10V"
+     ],
+     "bezug": "GND",
+     "hand": true
+    },
+    {
+     "art": "AO",
+     "namen": "A3",
+     "signale": [
+      "0-10V"
+     ],
+     "bezug": "GND"
+    }
+   ],
+   "bus5": 55,
+   "busv": 35,
+   "watchdog": "nicht240",
+   "hinweise": [
+    "Schalter Hand/Automatik und Potentiometer je Kanal A0–A2.",
+    "Status in 27-600 Kap. 3 nicht aufgeführt."
+   ]
+  }
+ ]
+}

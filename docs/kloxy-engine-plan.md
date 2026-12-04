@@ -1,0 +1,279 @@
+# kloxy-Engine: eigener CAD-Kern, zwei Formate, eine Fach-Schnittstelle für die KI
+
+Stand 2026-12-04. Gilt für alle, die am Code arbeiten (auch parallele Claude-Sitzungen). Baut auf
+[`architektur-plan.md`](architektur-plan.md) (Etappen A0–A7) auf und ersetzt ihn nicht: Was dort entschieden ist,
+bleibt. Dieser Plan sagt, wie aus dem heutigen Kern eine eigene Engine wird, die EWF-Projekte weiter öffnet, und wie
+die KI darauf mit möglichst wenig Fehlern zeichnet.
+
+Leitsatz: **Eine Engine, zwei Formate, eine Fach-Schnittstelle. Alles, was zeichnet (Mensch, KI, Import), geht durch
+dieselben Operationen.**
+
+---
+
+## 1. Die drei Antworten vorweg
+
+| Frage | Antwort | Grund |
+|---|---|---|
+| Welche Sprache für die Engine? | **Rust**, nicht Python | Der Kern ist schon Rust (rund 80 000 Zeilen, 975 Tests). Rust prüft beim Übersetzen, was in Python erst beim Kunden auffällt, und genau das fängt Fehler ab, die eine KI beim Programmieren macht. Dazu kommen Tempo (Fang und Nachlauf auf 165 Blättern) und eine einzige Programmdatei ohne Python-Laufzeit. |
+| Zwei Engines (MacSchema und kloxy)? | **Nein: eine Engine, zwei Speicherformate** | Zwei Engines mit «gleichen Funktionen» heisst jede Funktion zweimal bauen und zweimal testen, und sie laufen auseinander. Sauber ist: ein Modell und eine Logik, darunter zwei Ablagen (EWF und kloxy). Beim Anlegen wählt man das Format; die Funktionen sind dieselben, weil es derselbe Code ist. |
+| Womit zeichnet die KI? | **Mit einer Fach-Schnittstelle (SDK) und kurzen Skripten in TypeScript** | Modelle programmieren gegen eine getippte Schnittstelle deutlich sicherer, als sie 35 Einzelwerkzeuge mit Koordinaten bedienen. Beleg aus den Aufträgen vom 3.12.: Heizgruppe mit Einzelwerkzeugen 74 Aufrufe und falsche Höhen, mit Baustein ein Aufruf und richtige Höhen. |
+
+Python hat darin keinen Platz. Wer Skripte lieber in Python schriebe: Die Skriptsprache ist austauschbar, die Engine
+nicht.
+
+---
+
+## 2. Befund am heutigen Code
+
+Gemessen am 2026-12-04.
+
+| Teil | Zeilen | Aufgabe heute |
+|---|---|---|
+| `msformat` | 19 000 | EWF lesen und schreiben, `Session` (Bearbeiten, Rückgängig), Netze, Querverweise, Listen, PDF/DXF/SVG |
+| `msproject` | 16 900 | Fachlogik ohne Fenster: Feldabgang, Pakete, Blattaufbau, Standard, Agenten-Werkzeuge |
+| `mscore` | 38 300 (+16 200 Tests) | Kern: Workspace, Werkzeuge, 201 Befehle, KI-Agenten |
+| `desktop` | 29 500 (TypeScript) | Oberfläche |
+
+**Das Datenmodell ist das Dateiformat** (Befund B5 im Architektur-Plan). Ein Objekt (`Obj`) ist ein Satz Textzeilen
+im EWF-Aufbau. Wer wissen will, wo ein Gerät steht, fragt `o.nums("pt")`, und ob etwas ein Gerät ist, `o.kind() ==
+"Symb"`. Das steht nicht nur in `msformat`, sondern überall darüber:
+
+| Zugriff auf EWF-Rohdaten ausserhalb `msformat` | `msproject` | `mscore` |
+|---|---|---|
+| Schlüssel als Text (`get("kind")`, `nums("pt")`, `int("sym")` …) | 127 | 144 |
+| Objektart als Text (`kind() == "Symb"`, `"sAns"`, `"Line"` …) | 97 | 96 |
+
+Rund 460 Stellen in der Fachlogik sprechen also EWF. Daraus folgen die Fehler, die wir sehen:
+
+- **Verbindungen sind Geometrie, kein Wissen.** Zwei Dinge sind verbunden, wenn ein Linienende exakt auf einem
+  Anschlusspunkt liegt. Vier Punkt daneben (Raster ab Blattecke statt ab Nullpunkt, behoben am 3.12.) ist nichts mehr
+  verbunden, und niemand merkt es beim Zeichnen.
+- **Handles sind Listenplätze.** Nach jedem Löschen verschieben sie sich; die KI muss das Blatt neu lesen oder trifft
+  das falsche Objekt.
+- **Dieselbe Logik liegt an drei Orten**: als Befehl, als Agenten-Werkzeug und als Typical.
+- **Eine zweite Ablage ist so nicht möglich.** Ein eigenes Format müsste EWF-Zeilen nachahmen.
+
+Was gut ist und bleibt: Schichten mit Abhängigkeit nur nach unten, verlustfreies EWF mit Korpus-Tests, Blätter mit
+Copy-on-Write, ein Kern-Thread, der das Dokument besitzt, die Tests.
+
+---
+
+## 3. Zielbild
+
+```
+ Oberfläche (desktop/, React)        KI-Agenten            Skripte (TypeScript)       Tests
+        │                                │                        │                     │
+        └──────────────┬─────────────────┴────────────────────────┴─────────────────────┘
+                       ▼
+ kxsdk      Fach-Schnittstelle: Projekt, Anlage, Blatt, Pfad, Stromkreis, Gerät, Anschluss, Klemme, Kabel
+            Bausteine (Typical, Feldabgang, Paket), Abfragen, Stil, Nummerieren. Ein Befehlsregister.
+                       │  erzeugt nur
+                       ▼
+ kxmodel    Operationen (Op) auf dem Modell: setzen, verbinden, verschieben, ändern, löschen …
+            Transaktion, Rückgängig, Vorschlag, feste Kennungen, Regeln (Invarianten)
+            Modell: Projekt → Blätter → Elemente (Gerät, Leitung, Punkt, Text, Grafik), typisiert
+                       │                                     │
+                       ▼                                     ▼
+ kxderive   Ableitungen: Netze, Querverweise,          kxstore   Ablage hinter einer Schnittstelle
+            Listen, Prüfungen, Blatt-Index                ├─ EWF   (msformat: verlustfrei, wie heute)
+                       │                                  └─ kloxy (eigenes Format)
+                       ▼
+ msrender   Zeichenliste, PDF, SVG, DXF
+```
+
+### 3.1 Das Modell (`kxmodel`)
+
+Getippt, ohne Wissen über Dateien. Die wichtigsten Entscheide:
+
+| Entscheid | Inhalt | Was es behebt |
+|---|---|---|
+| **Feste Kennungen** | Jedes Element hat eine Kennung, die sich nie verschiebt (nicht der Platz in der Liste) | KI und Oberfläche verweisen sicher auf Objekte, auch nach Löschen; Unteraufträge mehrerer Agenten lassen sich zusammenführen |
+| **Verbindung ist Wissen** | Eine Leitung kennt ihre Enden: Anschluss eines Geräts, Verbindungspunkt oder frei. Der Linienzug ist nur ihr Verlauf | «fast verbunden» gibt es nicht mehr; Geräte verschieben zieht Leitungen sicher mit; Netze müssen nicht erraten werden |
+| **Gerät ist mehr als ein Symbol** | Ein Gerät (Kennzeichen, Artikel) hat eine oder mehrere Darstellungen auf Blättern (Spule, Kontakte, Kasten im Prinzipschema) | Querverweise und «Prinzip ↔ Elektro» folgen aus dem Modell statt aus Textvergleich (siehe `cad-kern-plan.md`) |
+| **Zahlen statt Text** | Koordinaten, Grössen, Stile als Werte, einmal gelesen | Befund B5; Fang, Treffer und Nachlauf parsen nichts mehr |
+| **Unbekanntes bleibt erhalten** | Jedes Element aus EWF behält seine Originalzeilen als Anhang; unverändert Gelesenes wird Byte für Byte gleich geschrieben | EWF-Kompatibilität wie heute, Korpus-Tests bleiben gültig |
+
+### 3.2 Operationen statt direkter Änderung
+
+Niemand ändert das Modell direkt. Jede Änderung ist eine **Operation** als Datensatz (`PlaceDevice`, `AddWire`,
+`Move`, `SetText`, `SetStyle`, `Delete` …), die das Modell anwendet und zu der es die Umkehrung kennt.
+
+Daraus entstehen ohne Zusatzcode:
+
+- **Rückgängig** (Umkehrung), **Transaktion** (alles oder nichts), **Vorschlag der KI** (eine noch nicht übernommene
+  Transaktion statt Schnappschuss des ganzen Projekts), **Versionen** (Folge von Operationen).
+- **Regeln an einer Stelle.** Eine Operation, die eine Regel verletzt (Gerät ausserhalb des Rahmens, Feldgerät über
+  der Klemmenlinie, Leitung ohne Ende), wird mit einer Fachmeldung abgelehnt. Das gilt für die Maus genauso wie für
+  die KI.
+- **Protokoll.** Was ein Agent getan hat, ist eine lesbare Liste von Operationen.
+
+### 3.3 Ablage hinter einer Schnittstelle (`kxstore`)
+
+```rust
+pub trait ProjectStore {
+    fn open(path: &Path) -> Result<Project, StoreError>;
+    fn save(project: &Project, changed: &ChangeSet) -> Result<(), StoreError>;
+    fn capabilities() -> Capabilities;   // was dieses Format selbst speichern kann
+}
+```
+
+| | EWF (Kompatibilität) | kloxy (eigen) |
+|---|---|---|
+| Wozu | bestehende MacSchema-Projekte öffnen, bearbeiten, zurückgeben | neue Projekte, die niemand mehr in MacSchema öffnen muss |
+| Verbindungen | beim Öffnen aus der Geometrie abgelesen, beim Speichern als Geometrie geschrieben | als Wissen gespeichert |
+| Feste Kennungen | je Sitzung vergeben | gespeichert |
+| Zusatzdaten (Anlagenmodell, SPS, Regeln) | Begleitdatei wie heute | im Projekt selbst |
+| Aufbau | wie heute: Ordner mit `.ewd` je Blatt | Ordner mit einer Textdatei je Blatt, feste Reihenfolge, zeilenweise vergleichbar |
+
+Das kloxy-Format ist bewusst **Text, eine Datei je Blatt**: Es lässt sich vergleichen und versionieren (der Reiter
+«Versionen» rechnet schon mit Prüfsummen je Datei), parallele Sitzungen stossen nur zusammen, wenn sie dasselbe
+Blatt ändern, und eine KI kann es lesen. Eine Datenbankdatei (SQLite) wäre absturzsicherer, aber nicht
+vergleichbar; die Sicherheit holen wir über atomares Schreiben, wie es der Katalog schon macht.
+
+**Gleiche Funktionen in beiden Formaten** heisst: derselbe Code. Wo EWF etwas nicht speichern kann, geht es in die
+Begleitdatei. Wo auch das nicht geht, sagt `Capabilities` es, und die Oberfläche zeigt die Funktion grau mit dem
+Grund. Umwandeln geht in beide Richtungen (EWF → kloxy immer; kloxy → EWF mit Meldung, was dabei verloren geht).
+
+### 3.4 Fach-Schnittstelle (`kxsdk`)
+
+Die Sprache der Schnittstelle ist die des Elektroplaners, nicht die der Geometrie:
+
+```ts
+const blatt = projekt.neuesBlatt("H14 Heizgruppe Pumpe / Ventil");
+const pumpe = blatt.pfad(1).typical("Pumpe 3~", { name: "Umwälzpumpe" });
+blatt.pfad(3).typical("Fühler PT100", { name: "Vorlauf" });
+blatt.verbinde(pumpe.schutz.anschluss("13"), blatt.sps.eingang("Störung Pumpe"));
+for (const b of projekt.anlage("H13").blaetter()) b.stilWie(projekt.blatt(132));
+```
+
+Regeln für die Schnittstelle:
+
+1. **Keine Koordinaten im Normalfall.** Man nennt Blatt, Pfad und Gerät; Höhe, Raster, Klemmennummer und Schrift
+   ergeben sich aus Blattaufbau und Firmenstandard. Koordinaten gibt es nur als ausdrückliche Ausnahme.
+2. **Verbinden nach Namen**, nie über Punkte. Den Weg der Leitung legt die Engine.
+3. **Lesen ist so stark wie Schreiben.** `blatt.geraete()`, `geraet.anschluesse()`, `blatt.stil()`,
+   `projekt.suche(…)`. Sonst rät die KI.
+4. **Fehler in Fachsprache**, mit dem, was stattdessen geht («Pfad 3 ist belegt, frei sind 4 bis 9»).
+5. **Eine Quelle.** Menübefehl, Agenten-Werkzeug und Skript rufen dieselbe Funktion. Das ist das Befehlsregister aus
+   dem Architektur-Plan (A2); die Werkzeugbeschreibung für die KI und die Typen für TypeScript werden aus den
+   Rust-Typen erzeugt, nicht abgeschrieben.
+
+### 3.5 Skripte (`kxscript`)
+
+Ein Agent schreibt ein kurzes TypeScript-Skript gegen die Schnittstelle; der Kern führt es aus.
+
+- **Eine Runde statt zwanzig.** Schleifen über Blätter, Bedingungen und Zwischenergebnisse laufen im Skript, nicht
+  über das Modell.
+- **Abgeschottet.** Das Skript sieht nur die Schnittstelle: keine Dateien, kein Netz, Zeit- und Mengengrenze.
+- **Alles oder nichts.** Ein Skript ist eine Transaktion und ergibt einen Vorschlag; bricht es ab, ist nichts
+  geändert, und die Meldung nennt Zeile und Grund.
+- **Wiederverwendbar.** Ein gutes Skript wird ein Firmen-Typical. Auch Anwender können Skripte schreiben.
+
+TypeScript, weil die Modelle darin am sichersten sind und die erzeugte Typdatei zugleich die Beschreibung im Prompt
+ist. Welche eingebettete Laufzeit (zum Beispiel QuickJS), entscheidet ein kurzer Versuch in Etappe E4.
+
+---
+
+## 4. Wie wir ohne Stillstand dorthin kommen
+
+Kein Neuschreiben. Das Alte wird Stück für Stück ersetzt, jede Etappe ist für sich fertig (Tests grün, Verhalten
+gleich, gemessen). Die Etappen A0 bis A7 des Architektur-Plans sind eingeordnet.
+
+| # | Etappe | Inhalt | Fertig, wenn | Schätzung |
+|---|---|---|---|---|
+| **E0** | Grundlage (= A0) | `git` im Projekt, Prüfskript (fmt, clippy, Tests, `tsc`, Korpus), `CLAUDE.md` mit den Regeln aus Abschnitt 6, **Messlatte**: 8 feste Aufträge mit echtem Modell, gemessen in Runden, Kosten, Prüfbefunden | jede weitere Etappe ist ein Zweig mit Rückweg; es gibt Ausgangswerte | 1 Tag |
+| **E1** | Modell lesen (= A3) | `kxmodel` mit den getippten Typen; aus jedem Blatt einmal gebaut (Blatt-Index). Die rund 460 Rohzugriffe in `msproject` und `mscore` auf getippte Abfragen umstellen, Bereich für Bereich | ein Test zählt Rohzugriffe ausserhalb `msformat`: 0 | 4–6 Tage |
+| **E2** | Operationen und Kennungen | `Op`, Transaktion, feste Kennungen; die Schreibwege der `Session` (setzen, Leitung, verschieben, Stil, löschen) laufen als Operationen. Verbindungen als Wissen im Modell, bei EWF aus der Geometrie abgelesen. Vorschlag der KI = offene Transaktion | Rückgängig, Vorschlag und Versionen laufen über Operationen; Handles der KI sind Kennungen | 5–8 Tage |
+| **E3** | Fach-Schnittstelle (= A2) | `kxsdk` mit rund 15 Funktionen (Blatt, Pfad, Typical, Feldabgang, verbinden, Stil, nummerieren, Abfragen); Befehlsregister; Werkzeuge der Agenten daraus erzeugt, die alten 35 Einzelwerkzeuge fallen weg | Messlatte besser als E0 bei Runden und Befunden; eine Logik je Funktion | 4–6 Tage |
+| **E4** | Skripte | TypeScript-Laufzeit im Kern, erzeugte Typdatei, Werkzeug «Skript ausführen», Grenzen, Fehlermeldung mit Zeile | Messlatte: mehrteilige Aufträge in einer Runde | 3–4 Tage |
+| **E5** | Eigenes Format | `kxstore` mit EWF und kloxy; Wahl beim Anlegen; Umwandeln in beide Richtungen; Gleichlauf-Tests | dieselbe Folge von Operationen ergibt in beiden Formaten dasselbe Modell und dasselbe Bild | 6–10 Tage |
+| **E6** | Tempo und Schnitt (= A4–A7) | Ableitungen schrittweise, Leser parallel, `msrender` herauslösen, Schnittstelle zur Oberfläche erzeugt | Budgets des Architektur-Plans | wie dort |
+
+Die Schätzungen sind grobe Annahmen (Arbeitstage mit KI-Sitzungen), keine Messungen.
+
+Reihenfolge mit Grund:
+
+- **E0 zuerst.** Ohne Versionsverwaltung ist jeder Umbau blind, und ohne Messlatte wissen wir nach keinem Schritt,
+  ob die KI besser zeichnet.
+- **E1 vor E2**, weil Operationen ein Modell brauchen, auf dem sie arbeiten.
+- **E3 und E4 vor E5.** Den Nutzen für die KI bringen Schnittstelle und Skripte, und die brauchen das eigene Format
+  nicht. Das eigene Format bringt Unabhängigkeit und gespeichertes Wissen (Verbindungen, Kennungen), aber keine
+  einzige Zeichnung wird dadurch schneller richtig.
+- **Wenn das eigene Format wichtiger ist** (zum Beispiel für einen Kunden ohne MacSchema): E5 lässt sich direkt nach
+  E2 ziehen. Dann kommt die KI-Verbesserung zwei Wochen später.
+
+### Gleichlauf-Tests (das Sicherheitsnetz für «gleiche Funktionen»)
+
+| Test | Aussage |
+|---|---|
+| Korpus (gibt es) | EWF lesen und unverändert schreiben ergibt dieselben Bytes |
+| Hin und zurück | EWF → kloxy → EWF ergibt dasselbe Modell |
+| Gleichlauf | dieselbe Folge von Operationen auf einem EWF- und einem kloxy-Projekt ergibt dasselbe Modell und dieselbe Zeichenliste |
+| Regeln | jede Operation hält die Invarianten; zufällige Folgen von Operationen (Eigenschaftstest) dürfen kein ungültiges Modell erzeugen |
+| Bild | Zeichenliste ausgewählter Blätter gegen gespeicherte Vorlage |
+
+---
+
+## 5. Warum das die Fehler der KI senkt
+
+| Fehler heute | Ursache | Im Zielbild |
+|---|---|---|
+| Motor in der Blattmitte | KI nennt Koordinaten | Schnittstelle kennt keine Höhe; Operation lehnt ab, was neben dem Blattaufbau liegt |
+| Leitung endet neben dem Anschluss | Verbindung ist Geometrie | `verbinde(a, b)` nach Namen; Verbindung ist Wissen |
+| falsches Objekt geändert | Handles verschieben sich | feste Kennungen |
+| 58 Klemmen im ganzen Projekt umnummeriert | Befehl mit gefährlicher Vorgabe | Funktionen wirken auf das, was man ihnen gibt (`leiste.nummeriere()`), nie stillschweigend auf alles |
+| Schrift nicht anpassbar | Fähigkeit fehlte ganz | Lesen und Schreiben aller Eigenschaften über das Modell, nicht je Wunsch ein Werkzeug |
+| 74 Runden für ein Blatt | viele kleine Aufrufe | ein Skript |
+| niemand weiss, ob es besser wurde | keine Messung | Messlatte in jedem Prüflauf |
+
+Was es nicht löst: falsch verstandene Sprache, und Fachwissen, welche Schaltung zu welchem Gerät gehört. Das bleibt
+Sache von Typicals und Firmenstandard.
+
+---
+
+## 6. Regeln, damit auch das Programmieren mit KI wenig Fehler macht
+
+Der Code wird fast ganz von KI-Sitzungen geschrieben, oft parallel. Dafür gilt:
+
+1. **`git`, ein Zweig je Etappe und Sitzung.** Heute teilen sich alle Sitzungen einen Ordner ohne Rückweg; am 3.12.
+   haben zwei Sitzungen dieselben Dateien im Minutenabstand geändert.
+2. **Ein Prüfskript entscheidet, nicht die Sitzung.** `tools/check.ps1` (fmt, clippy ohne Warnungen, alle Tests,
+   `tsc`, Korpus, Messlatte ohne Modell). Nichts gilt als fertig, bevor es durchläuft.
+3. **Grenzen, die der Compiler prüft.** `kxmodel` kennt weder Dateien noch Oberfläche; `kxsdk` ändert nur über
+   Operationen; ein Test zählt verbotene Abhängigkeiten und Rohzugriffe.
+4. **Typen statt Text.** Keine Argumente als `schlüssel=wert`, keine Objektart als Zeichenkette ausserhalb der
+   Formatschicht.
+5. **Kleine Crates mit klarer Aufgabe.** Eine Sitzung muss einen Teil ganz lesen können; `mscore` mit 38 000 Zeilen
+   ist dafür zu gross.
+6. **Jede Funktion der Schnittstelle hat einen Test am Beispielprojekt** und eine Zeile in der Messlatte.
+7. **Erzeugen statt abschreiben:** TypeScript-Typen, Werkzeugbeschreibungen der KI und die Typdatei der Skripte
+   kommen aus den Rust-Typen.
+8. **Budget in Tests.** Fang, Verschieben und Öffnen haben Grenzwerte; wird etwas langsamer, schlägt ein Test an.
+
+---
+
+## 7. Risiken
+
+| Risiko | Gegenmittel |
+|---|---|
+| Umbau bricht die EWF-Kompatibilität | Originalzeilen bleiben am Element; Korpus-Tests in jedem Prüflauf |
+| Umstellen der 460 Rohzugriffe zieht sich | Bereich für Bereich, Zähler als Test; alte und neue Abfrage dürfen nebeneinander leben |
+| Verbindungen aus EWF-Geometrie falsch abgelesen | dieselbe Netzlogik wie heute; während E2 beide Ergebnisse vergleichen (Prüfschalter), erst dann die alte löschen |
+| Schnittstelle zu klein oder zu geometrisch | zuerst an den 8 Messlatten-Aufträgen entwerfen, dann bauen; jede Koordinate in einem Agenten-Skript ist ein Befund |
+| Zwei Formate laufen auseinander | es gibt nur einen Code für die Funktionen; Gleichlauf-Tests |
+| Skript-Laufzeit als neue Abhängigkeit | abgeschottet hinter `kxscript`; die Agenten können auch ohne sie über die erzeugten Werkzeuge arbeiten |
+| Zu viel auf einmal | jede Etappe allein lieferbar; nach jeder Etappe Messung und kurzer Bericht hier |
+
+---
+
+## 8. Offene Entscheide
+
+1. **Eine Engine mit zwei Formaten** statt zwei Engines? Empfehlung: ja.
+2. **`git` jetzt einführen** (lokal, ohne Server)? Empfehlung: ja, als Erstes. Steht seit dem 2.12. offen.
+3. **Reihenfolge:** KI-Schnittstelle vor eigenem Format (E3, E4, dann E5), oder eigenes Format zuerst? Empfehlung:
+   Schnittstelle zuerst.
+4. **kloxy-Format als Ordner mit Textdateien** statt einer Datenbankdatei? Empfehlung: Textdateien.
+5. **Skripte in TypeScript?** Empfehlung: ja.
+6. **Messlatte:** Welche 8 Aufträge sind typisch? Vorschlag: Heizgruppe auf neuem Blatt, «H13 wie H12», Fühler
+   ergänzen, Schrift wie Blatt X, Klemmenleiste nummerieren, Produkt zuweisen, Blatt prüfen und Befund beheben,
+   Lüftungsanlage mit fünf Blättern.

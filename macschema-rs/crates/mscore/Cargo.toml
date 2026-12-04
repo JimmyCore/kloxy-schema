@@ -1,0 +1,17 @@
+[package]
+name = "mscore"
+description = "Editor-Kern ohne Oberfläche: Dokument, Rückgängig, Werkzeuge, Befehle (ARCHITEKTUR: Schicht zwischen msproject und den Oberflächen)"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[dependencies]
+msformat = { path = "../msformat" }
+msproject = { path = "../msproject" }
+mscatalog = { path = "../mscatalog" }
+msplc = { path = "../msplc" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+msai = { path = "../msai" }
+ron = "0.8"
+miniz_oxide = "0.8"

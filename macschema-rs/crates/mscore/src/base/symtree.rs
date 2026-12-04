@@ -1,0 +1,281 @@
+//! Baum der Symbolbibliotheken für den Symbol-Explorer (linke Spalte, Reiter „Symbole“):
+//! Bibliothek › Gruppe (Sektor der Bibliothek) › Untergruppe › Symbol, mit Anzahl je Knoten.
+//! Die Firmenbibliothek „Firma Kasten“ steht zuerst, dann andere Firmenbibliotheken, dann die übrigen in der Reihenfolge
+//! der Einstellungen. Favoriten und Zuletzt verwendet liefert [`lists`] (aus den Einstellungen `symbols.favs/recent`
+//! und den in dieser Sitzung gesetzten Symbolen).
+
+use super::symbols::{is_principle, SymbolBook};
+use msproject::agent_tools::SymInfo;
+use serde::Serialize;
+use std::collections::HashMap;
+use std::path::Path;
+
+/// So viele zuletzt verwendete Symbole hält der Explorer (wie `settings::sanitize`).
+pub const RECENT_MAX: usize = 24;
+
+/// Ein Symbol im Baum.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct TreeSym {
+    /// Bibliotheks-Id, z. B. `ETM019`
+    pub id: String,
+    pub name: String,
+    /// Art des Symbols (`MGer_M`), leer bei reiner Grafik
+    pub kind: String,
+    /// Kennbuchstabe aus der Art (`M`), leer, wenn die Art keinen nennt
+    pub letter: String,
+    /// Art in Worten (Gerät, Kontakt, Klemme …), leer, wenn unbekannt
+    pub art: String,
+    pub device: bool,
+    /// Zahl der Anschlüsse
+    pub pins: usize,
+    /// Prinzip-Symbol (HLK) statt Elektro-Symbol
+    pub principle: bool,
+}
+
+/// Untergruppe einer Bibliothek (`_index.txt` im Sektor).
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct TreeGroup {
+    pub code: String,
+    /// Name, sonst der Code
+    pub name: String,
+    pub syms: Vec<TreeSym>,
+}
+
+/// Gruppe einer Bibliothek (Sektor, z. B. „Elektrotechnik“).
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct TreeSector {
+    pub code: String,
+    pub name: String,
+    pub groups: Vec<TreeGroup>,
+    /// Zahl der Symbole darin
+    pub count: usize,
+}
+
+/// Eine Bibliothek.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct TreeLib {
+    /// Name der Bibliothek (Ordnername ohne `.ewl`)
+    pub name: String,
+    /// Beschriftung im Baum
+    pub label: String,
+    pub path: String,
+    /// Firmenbibliothek („Firma …“)
+    pub company: bool,
+    pub sectors: Vec<TreeSector>,
+    pub count: usize,
+}
+
+/// Der ganze Baum.
+#[derive(Serialize, Clone, Debug, PartialEq, Default)]
+pub struct SymTree {
+    pub libs: Vec<TreeLib>,
+    /// Zahl aller Symbole
+    pub total: usize,
+}
+
+/// Favoriten und zuletzt verwendete Symbole (Ids, neueste zuerst).
+#[derive(Serialize, Clone, Debug, PartialEq, Default)]
+pub struct SymLists {
+    pub favs: Vec<String>,
+    pub recent: Vec<String>,
+}
+
+/// Kennbuchstabe und Art in Worten aus der Symbol-Art: `MGer_M` → („M“, „Gerät“), `mKon_K` → („K“, „Kontakt“).
+/// Arten ohne Unterstrich (Grafik, Zahlen) geben zwei leere Texte.
+pub fn kind_parts(kind: &str) -> (String, String) {
+    let k = kind.trim();
+    let Some((head, tail)) = k.split_once('_') else { return (String::new(), String::new()) };
+    // Kennbuchstabe nach Norm: ein Buchstabe (`MGer_M`); Kontakt-Arten wie `mKon_NC` nennen keinen
+    let letter = if tail.len() == 1 && tail.chars().all(|c| c.is_ascii_alphabetic()) { tail.to_ascii_uppercase() } else { String::new() };
+    let art = match head.get(1..) {
+        Some("Ger") => "Gerät",
+        Some("Kon") => "Kontakt",
+        Some("Kle") => "Klemme",
+        Some("Kab") => "Kabel",
+        Some("Abb") => "Abgang",
+        Some("Com") => "Gehäuse",
+        Some("Mod") => "Modul",
+        _ => "",
+    };
+    (letter, art.to_string())
+}
+
+/// Rang der Bibliothek im Baum: „Firma Kasten“ zuerst, dann andere Firmenbibliotheken, dann der Rest.
+fn rank(name: &str) -> u8 {
+    if name.eq_ignore_ascii_case(msproject::kastenlib::LIB_NAME) {
+        0
+    } else if name.to_lowercase().starts_with("firma") {
+        1
+    } else {
+        2
+    }
+}
+
+fn label_of(name: &str) -> String {
+    // die mitgelieferte Bibliothek heisst nur „Symbols“
+    if name.eq_ignore_ascii_case("symbols") {
+        "Grundsymbole".into()
+    } else {
+        name.to_string()
+    }
+}
+
+fn tree_sym(s: &SymInfo) -> TreeSym {
+    let (letter, art) = kind_parts(&s.kind);
+    TreeSym { id: s.id.clone(), name: s.name.trim().to_string(), kind: s.kind.trim().to_string(), letter, art, device: s.device, pins: s.pins.len(), principle: is_principle(s) }
+}
+
+/// Baum aller Bibliotheken des Symbolbuchs. Symbole, deren Datei sich nicht lesen lässt, fehlen (wie im Index);
+/// leere Untergruppen und Gruppen fallen weg.
+pub fn tree(book: &mut SymbolBook) -> SymTree {
+    let idx = book.index();
+    let by_path: HashMap<&Path, &SymInfo> = idx.iter().map(|s| (s.path.as_path(), s)).collect();
+    let mut libs: Vec<TreeLib> = Vec::new();
+    for lib in book.libraries() {
+        let mut sectors = Vec::new();
+        for sec in &lib.sectors {
+            let mut groups = Vec::new();
+            for g in &sec.groups {
+                let syms: Vec<TreeSym> = g.items.iter().filter_map(|item| by_path.get(lib.path_of(&sec.code, &g.code, item).as_path()).map(|s| tree_sym(s))).collect();
+                if !syms.is_empty() {
+                    let name = if g.name.trim().is_empty() { g.code.clone() } else { g.name.trim().to_string() };
+                    groups.push(TreeGroup { code: g.code.clone(), name, syms });
+                }
+            }
+            let count = groups.iter().map(|g| g.syms.len()).sum();
+            if count > 0 {
+                let name = if sec.name.trim().is_empty() { sec.code.clone() } else { sec.name.trim().to_string() };
+                sectors.push(TreeSector { code: sec.code.clone(), name, groups, count });
+            }
+        }
+        let count = sectors.iter().map(|s| s.count).sum();
+        if count > 0 {
+            libs.push(TreeLib { name: lib.name.clone(), label: label_of(&lib.name), path: lib.root.to_string_lossy().to_string(), company: rank(&lib.name) < 2, sectors, count });
+        }
+    }
+    // stabil: innerhalb eines Rangs bleibt die Reihenfolge der Einstellungen
+    libs.sort_by_key(|l| rank(&l.name));
+    let total = libs.iter().map(|l| l.count).sum();
+    SymTree { libs, total }
+}
+
+/// Zuletzt verwendet: die Symbole dieser Sitzung (neueste zuerst) vor den gespeicherten, ohne Doppelte, höchstens `max`.
+pub fn merge_recent(session: &[String], saved: &[String], max: usize) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for id in session.iter().chain(saved) {
+        let id = id.trim();
+        if !id.is_empty() && !out.iter().any(|o| o.eq_ignore_ascii_case(id)) {
+            out.push(id.to_string());
+        }
+    }
+    out.truncate(max);
+    out
+}
+
+/// Favorit setzen (`on`) oder entfernen; neue Favoriten kommen ans Ende.
+pub fn toggle_fav(favs: &[String], id: &str, on: bool) -> Vec<String> {
+    let id = id.trim();
+    let mut out: Vec<String> = favs.iter().filter(|f| !f.eq_ignore_ascii_case(id)).cloned().collect();
+    if on && !id.is_empty() {
+        out.push(id.to_string());
+    }
+    out
+}
+
+/// Favoriten und Zuletzt für den Explorer. `session`: die in dieser Sitzung gesetzten Symbole (`SymbolBook::recent`).
+/// Weicht die zusammengeführte Liste von der gespeicherten ab, kommt sie in die Einstellungen (bleibt über den Neustart).
+pub fn lists(session: &[String]) -> SymLists {
+    let (favs, saved) = crate::settings::with(|s| (s.symbols.favs.clone(), s.symbols.recent.clone()));
+    let recent = merge_recent(session, &saved, RECENT_MAX);
+    if recent != saved {
+        // ein Fehler beim Schreiben der Datei ist nicht schlimm: die Liste gilt für die Sitzung
+        let _ = crate::settings::update(&serde_json::json!({ "symbols": { "recent": recent } }));
+    }
+    SymLists { favs, recent }
+}
+
+/// Favorit umschalten und speichern; liefert die neuen Listen.
+pub fn set_fav(session: &[String], id: &str, on: bool) -> Result<SymLists, String> {
+    let favs = crate::settings::with(|s| toggle_fav(&s.symbols.favs, id, on));
+    crate::settings::update(&serde_json::json!({ "symbols": { "favs": favs } }))?;
+    Ok(lists(session))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use msformat::symwrite::{write_library, GroupSpec};
+
+    #[test]
+    fn kind_parts_reads_letter_and_art() {
+        assert_eq!(kind_parts("MGer_M"), ("M".into(), "Gerät".into()));
+        assert_eq!(kind_parts("mKon_K"), ("K".into(), "Kontakt".into()));
+        assert_eq!(kind_parts("mKle_X"), ("X".into(), "Klemme".into()));
+        assert_eq!(kind_parts("MCom_A"), ("A".into(), "Gehäuse".into()));
+        assert_eq!(kind_parts("lMod_000"), ("".into(), "Modul".into()));
+        assert_eq!(kind_parts("mKon_NC"), ("".into(), "Kontakt".into()));
+        assert_eq!(kind_parts("5_3"), ("".into(), "".into()));
+        assert_eq!(kind_parts(""), ("".into(), "".into()));
+        assert_eq!(kind_parts("typ"), ("".into(), "".into()));
+    }
+
+    #[test]
+    fn recent_merges_session_first_without_duplicates() {
+        let s = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        assert_eq!(merge_recent(&s(&["B", "A"]), &s(&["A", "C", "b"]), 10), s(&["B", "A", "C"]));
+        assert_eq!(merge_recent(&s(&[]), &s(&["A", " ", "C"]), 1), s(&["A"]));
+        assert_eq!(toggle_fav(&s(&["A", "B"]), "a", false), s(&["B"]));
+        assert_eq!(toggle_fav(&s(&["A", "B"]), "C", true), s(&["A", "B", "C"]));
+        assert_eq!(toggle_fav(&s(&["A", "B"]), "A", true), s(&["B", "A"]));
+    }
+
+    fn lib(dir: &Path, name: &str, sector: (&str, &str)) -> std::path::PathBuf {
+        let syms = msproject::principle::symbols().into_iter().map(|(i, s)| (i.to_string(), s)).collect::<Vec<_>>();
+        let (a, b) = syms.split_at(3);
+        let groups = [GroupSpec { code: "A".into(), name: "Armaturen".into(), symbols: a.to_vec() }, GroupSpec { code: "B".into(), name: "".into(), symbols: b.to_vec() }];
+        write_library(dir, name, sector, &groups).unwrap()
+    }
+
+    #[test]
+    fn tree_puts_company_kasten_first_and_counts_every_node() {
+        let dir = std::env::temp_dir().join(format!("mscore-symtree-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let other = lib(&dir, "Andere", ("AN", "Andere Technik"));
+        let kasten = lib(&dir, msproject::kastenlib::LIB_NAME, ("FK", "Firma Kasten"));
+        let mut book = SymbolBook::load(&[other, kasten]);
+        let t = tree(&mut book);
+        assert_eq!(t.libs.len(), 2);
+        assert_eq!(t.libs[0].name, "Firma Kasten");
+        assert!(t.libs[0].company && !t.libs[1].company);
+        // jede Ebene zählt ihre Symbole, alles zusammen = Index
+        assert_eq!(t.total, book.index().len());
+        for l in &t.libs {
+            assert_eq!(l.count, l.sectors.iter().map(|s| s.count).sum::<usize>());
+            for s in &l.sectors {
+                assert_eq!(s.count, s.groups.iter().map(|g| g.syms.len()).sum::<usize>());
+            }
+        }
+        let g = &t.libs[0].sectors[0].groups;
+        assert_eq!((g[0].name.as_str(), g[0].syms.len()), ("Armaturen", 3));
+        // Untergruppe ohne Namen: der Code
+        assert_eq!(g[1].name, "B");
+        let first = &g[0].syms[0];
+        assert!(first.id.starts_with("FKA") && !first.name.is_empty());
+        // jede Id findet das Symbolbuch wieder (Klick und Ziehen setzen über die Id)
+        for s in t.libs.iter().flat_map(|l| &l.sectors).flat_map(|s| &s.groups).flat_map(|g| &g.syms) {
+            assert!(book.find(&s.id).is_some(), "{}", s.id);
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn tree_of_the_shipped_library_matches_its_index() {
+        let Some(p) = super::super::symbols::library_paths().into_iter().find(|p| p.to_string_lossy().ends_with("Symbols.ewl")) else { return };
+        let mut book = SymbolBook::load(&[p]);
+        let t = tree(&mut book);
+        assert_eq!(t.total, book.index().len());
+        assert_eq!(t.libs[0].label, "Grundsymbole");
+        assert!(t.libs[0].sectors.iter().any(|s| s.name == "Elektrotechnik"));
+    }
+}

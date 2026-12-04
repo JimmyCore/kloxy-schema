@@ -1,0 +1,15 @@
+# Dateien so speichern, wie sie sind (keine Umwandlung der Zeilenenden).
+* -text
+
+# EWF-Projekte, Symbole und Bibliotheken sind Binärdaten (Kopf mit Nullbytes, eingebettete PDF/Bilder).
+*.ewd binary
+*.ewf binary
+*.ewl binary
+*.ews binary
+*.ewp binary
+*.ewm binary
+*.pdf binary
+*.png binary
+*.jpg binary
+*.woff2 binary
+*.ico binary

@@ -1,0 +1,1140 @@
+{
+ "hersteller": "Saia-Burgess Controls (Honeywell)",
+ "quellen": {
+  "27-600": {
+   "doc": "27-600",
+   "rev": "ENG10",
+   "datum": "2021-07-29",
+   "titel": "Manual I/O-modules for PCD1 | PCD2 series and PCD3",
+   "url": "https://prod-edam.honeywell.com/content/dam/honeywell-edam/hbt/en-us/documents/manuals-and-guides/user-manuals/sbc/27-600_ENG_Manual_IO-modules.pdf"
+  }
+ },
+ "module": [
+  {
+   "typ": "PCD2.E110",
+   "familie": "saia.pcd2",
+   "art": "ea",
+   "titel": "8 DI 24 VDC, 8 ms, Plus- oder Minusschaltung",
+   "quelle": "27-600",
+   "seite": "5-10, 5-11",
+   "stecker": "10-polig Schraub (4 405 4847 0)",
+   "klemmen": "0:E0 1:E1 2:E2 3:E3 4:E4 5:E5 6:E6 7:E7 8:L 9:-",
+   "kanaele": [
+    {
+     "art": "DI",
+     "namen": "E0-E7",
+     "signale": [
+      "DI24"
+     ],
+     "bezug": "L"
+    }
+   ],
+   "bus5": 24,
+   "busv": 0
+  },
+  {
+   "typ": "PCD2.E111",
+   "familie": "saia.pcd2",
+   "art": "ea",
+   "titel": "8 DI 24 VDC, 0,2 ms, Plus- oder Minusschaltung",
+   "quelle": "27-600",
+   "seite": "5-10, 5-11",
+   "stecker": "10-polig Schraub (4 405 4847 0)",
+   "klemmen": "0:E0 1:E1 2:E2 3:E3 4:E4 5:E5 6:E6 7:E7 8:L 9:-",
+   "kanaele": [
+    {
+     "art": "DI",
+     "namen": "E0-E7",
+     "signale": [
+      "DI24"
+     ],
+     "bezug": "L"
+    }
+   ],
+   "bus5": 24,
+   "busv": 0
+  },
+  {
+   "typ": "PCD2.E112",
+   "familie": "saia.pcd2",
+   "art": "ea",
+   "titel": "8 DI 12 VDC, 9 ms",
+   "quelle": "27-600",
+   "seite": "5-10, 5-11",
+   "status": "abgekuendigt 2021-12-31",
+   "stecker": "10-polig Schraub (4 405 4847 0)",
+   "klemmen": "0:E0 1:E1 2:E2 3:E3 4:E4 5:E5 6:E6 7:E7 8:L 9:-",
+   "kanaele": [
+    {
+     "art": "DI",
+     "namen": "E0-E7",
+     "signale": [
+      "DI12"
+     ],
+     "bezug": "L"
+    }
+   ],
+   "bus5": 24,
+   "busv": 0
+  },
+  {
+   "typ": "PCD2.E116",
+   "familie": "saia.pcd2",
+   "art": "ea",
+   "titel": "8 DI 5 VDC, 0,2 ms",
+   "quelle": "27-600",
+   "seite": "5-10, 5-11",
+   "status": "abgekuendigt 2021-12-31",
+   "stecker": "10-polig Schraub (4 405 4847 0)",
+   "klemmen": "0:E0 1:E1 2:E2 3:E3 4:E4 5:E5 6:E6 7:E7 8:L 9:-",
+   "kanaele": [
+    {
+     "art": "DI",
+     "namen": "E0-E7",
+     "signale": [
+      "DI5"
+     ],
+     "bezug": "L"
+    }
+   ],
+   "bus5": 24,
+   "busv": 0
+  },
+  {
+   "typ": "PCD2.E160",
+   "familie": "saia.pcd2",
+   "art": "ea",
+   "titel": "16 DI 24 VDC, 8 ms, Flachbandstecker 34-polig",
+   "quelle": "27-600",
+   "seite": "5-13",
+   "stecker": "Flachbandstecker 34-polig (Pin 33, 34 ohne Beschriftung); Anschluss über Systemkabel und Klemmenadapter",
+   "kanaele": [
+    {
+     "art": "DI",
+     "namen": "E0-E15",
+     "signale": [
+      "DI24"
+     ],
+     "bezug": "L"
+    }
+   ],
+   "bus5": 72,
+   "busv": 0,
+   "watchdog": "adresse255",
+   "klemmen": "1:- 2:E15 3:- 4:E14 5:- 6:E13 7:- 8:E12 9:L 10:E11 11:L 12:E10 13:L 14:E9 15:L 16:E8 17:- 18:E7 19:- 20:E6 21:- 22:E5 23:- 24:E4 25:L 26:E3 27:L 28:E2 29:L 30:E1 31:L 32:E0 33:nc 34:nc",
+   "hinweise": [
+    "Pinbelegung wie PCD3.E160 (gleiche Flachbandbelegung laut 27-600)."
+   ]
+  },
+  {
+   "typ": "PCD2.E161",
+   "familie": "saia.pcd2",
+   "art": "ea",
+   "titel": "16 DI 24 VDC, 0,2 ms, Flachbandstecker 34-polig",
+   "quelle": "27-600",
+   "seite": "5-13",
+   "stecker": "Flachbandstecker 34-polig (Pin 33, 34 ohne Beschriftung); Anschluss über Systemkabel und Klemmenadapter",
+   "kanaele": [
+    {
+     "art": "DI",
+     "namen": "E0-E15",
+     "signale": [
+      "DI24"
+     ],
+     "bezug": "L"
+    }
+   ],
+   "bus5": 72,
+   "busv": 0,
+   "watchdog": "adresse255",
+   "klemmen": "1:- 2:E15 3:- 4:E14 5:- 6:E13 7:- 8:E12 9:L 10:E11 11:L 12:E10 13:L 14:E9 15:L 16:E8 17:- 18:E7 19:- 20:E6 21:- 22:E5 23:- 24:E4 25:L 26:E3 27:L 28:E2 29:L 30:E1 31:L 32:E0 33:nc 34:nc",
+   "hinweise": [
+    "Pinbelegung wie PCD3.E160."
+   ]
+  },
+  {
+   "typ": "PCD2.E165",
+   "familie": "saia.pcd2",
+   "art": "ea",
+   "titel": "16 DI 24 VDC, 8 ms, Federzug",
+   "quelle": "27-600",
+   "seite": "5-16, 5-17",
+   "kanaele": [
+    {
+     "art": "DI",
+     "namen": "E0-E15",
+     "signale": [
+      "DI24"
+     ],
+     "bezug": "L"
+    }
+   ],
+   "bus5": 72,
+   "busv": 0,
+   "watchdog": "adresse255",
+   "klemmen": "0:E0 1:E1 2:E2 3:E3 4:E4 5:E5 6:E6 7:E7 8:E8 9:E9 10:E10 11:E11 12:E12 13:E13 14:E14 15:E15 16:L 17:L 18:- 19:-",
+   "stecker": "20-polig Federzug"
+  },
+  {
+   "typ": "PCD2.E166",
+   "familie": "saia.pcd2",
+   "art": "ea",
+   "titel": "16 DI 24 VDC, 0,2 ms, Federzug",
+   "quelle": "27-600",
+   "seite": "5-16, 5-17",
+   "kanaele": [
+    {
+     "art": "DI",
+     "namen": "E0-E15",
+     "signale": [
+      "DI24"
+     ],
+     "bezug": "L"
+    }
+   ],
+   "bus5": 72,
+   "busv": 0,
+   "watchdog": "adresse255",
+   "klemmen": "0:E0 1:E1 2:E2 3:E3 4:E4 5:E5 6:E6 7:E7 8:E8 9:E9 10:E10 11:E11 12:E12 13:E13 14:E14 15:E15 16:L 17:L 18:- 19:-",
+   "stecker": "20-polig Federzug"
+  },
+  {
+   "typ": "PCD2.E500",
+   "familie": "saia.pcd2",
+   "art": "ea",
+   "titel": "6 DI 115/230 VAC, galvanisch getrennt",
+   "quelle": "27-600",
+   "seite": "5-19, 5-20",
+   "stecker": "10-polig Schraub",
+   "klemmen": "0:E0 1:E1 2:E2 3:E3 4:E4 5:E5 6:nc 7:nc 8:COM 9:COM",
+   "kanaele": [
+    {
+     "art": "DI",
+     "namen": "E0-E5",
+     "signale": [
+      "DI230AC"
+     ],
+     "bezug": "COM"
+    }
+   ],
+   "bus5": 1,
+   "busv": 0
+  },
+  {
+   "typ": "PCD2.E610",
+   "familie": "saia.pcd2",
+   "art": "ea",
+   "titel": "8 DI 24 VDC, galvanisch getrennt",
+   "quelle": "27-600",
+   "seite": "5-21, 5-22",
+   "stecker": "10-polig Schraub",
+   "klemmen": "0:E0 1:E1 2:E2 3:E3 4:E4 5:E5 6:E6 7:E7 8:L 9:-",
+   "kanaele": [
+    {
+     "art": "DI",
+     "namen": "E0-E7",
+     "signale": [
+      "DI24"
+     ],
+     "bezug": "L"
+    }
+   ],
+   "bus5": 24,
+   "busv": 0
+  },
+  {
+   "typ": "PCD2.E613",
+   "familie": "saia.pcd2",
+   "art": "ea",
+   "titel": "8 DI 48 VDC, galvanisch getrennt",
+   "quelle": "27-600",
+   "seite": "5-21, 5-22",
+   "stecker": "10-polig Schraub",
+   "klemmen": "0:E0 1:E1 2:E2 3:E3 4:E4 5:E5 6:E6 7:E7 8:L 9:-",
+   "kanaele": [
+    {
+     "art": "DI",
+     "namen": "E0-E7",
+     "signale": [
+      "DI48"
+     ],
+     "bezug": "L"
+    }
+   ],
+   "bus5": 24,
+   "busv": 0
+  },
+  {
+   "typ": "PCD2.A300",
+   "familie": "saia.pcd2",
+   "art": "ea",
+   "titel": "6 DO 24 VDC, 2 A",
+   "quelle": "27-600",
+   "seite": "5-24",
+   "status": "auslaufend 2026-12-30",
+   "nachfolger": "PCD3.A300",
+   "stecker": "10-polig Schraub",
+   "klemmen": "0:A0 1:A1 2:A2 3:A3 4:A4 5:A5 6:nc 7:+ 8:+ 9:-",
+   "kanaele": [
+    {
+     "art": "DO",
+     "namen": "A0-A5",
+     "signale": [
+      "DO24"
+     ],
+     "bezug": "-"
+    }
+   ],
+   "bus5": 20,
+   "busv": 0
+  },
+  {
+   "typ": "PCD2.A400",
+   "familie": "saia.pcd2",
+   "art": "ea",
+   "titel": "8 DO 24 VDC, 0,5 A",
+   "quelle": "27-600",
+   "seite": "5-26, 5-27",
+   "stecker": "10-polig Schraub",
+   "klemmen": "0:A0 1:A1 2:A2 3:A3 4:A4 5:A5 6:A6 7:A7 8:+ 9:-",
+   "kanaele": [
+    {
+     "art": "DO",
+     "namen": "A0-A7",
+     "signale": [
+      "DO24"
+     ],
+     "bezug": "-"
+    }
+   ],
+   "bus5": 25,
+   "busv": 0
+  },
+  {
+   "typ": "PCD2.A410",
+   "familie": "saia.pcd2",
+   "art": "ea",
+   "titel": "8 DO 24 VDC, 0,5 A, galvanisch getrennt",
+   "quelle": "27-600",
+   "seite": "5-42, 5-43",
+   "stecker": "10-polig Schraub",
+   "klemmen": "0:A0 1:A1 2:A2 3:A3 4:A4 5:A5 6:A6 7:A7 8:+ 9:-",
+   "kanaele": [
+    {
+     "art": "DO",
+     "namen": "A0-A7",
+     "signale": [
+      "DO24"
+     ],
+     "bezug": "-"
+    }
+   ],
+   "bus5": 24,
+   "busv": 0
+  },
+  {
+   "typ": "PCD2.A460",
+   "familie": "saia.pcd2",
+   "art": "ea",
+   "titel": "16 DO 24 VDC, 0,5 A, Flachbandstecker 34-polig",
+   "quelle": "27-600",
+   "seite": "5-28",
+   "stecker": "Flachbandstecker 34-polig (Pin 33, 34 ohne Beschriftung); Anschluss über Systemkabel und Klemmenadapter",
+   "kanaele": [
+    {
+     "art": "DO",
+     "namen": "A0-A15",
+     "signale": [
+      "DO24"
+     ],
+     "bezug": "-"
+    }
+   ],
+   "bus5": 74,
+   "busv": 0,
+   "watchdog": "adresse255",
+   "klemmen": "1:- 2:A15 3:- 4:A14 5:- 6:A13 7:- 8:A12 9:+ 10:A11 11:+ 12:A10 13:+ 14:A9 15:+ 16:A8 17:- 18:A7 19:- 20:A6 21:- 22:A5 23:- 24:A4 25:+ 26:A3 27:+ 28:A2 29:+ 30:A1 31:+ 32:A0 33:nc 34:nc",
+   "hinweise": [
+    "Pinbelegung wie PCD3.A460."
+   ]
+  },
+  {
+   "typ": "PCD2.A465",
+   "familie": "saia.pcd2",
+   "art": "ea",
+   "titel": "16 DO 24 VDC, 0,5 A",
+   "quelle": "27-600",
+   "seite": "5-31, 5-32",
+   "kanaele": [
+    {
+     "art": "DO",
+     "namen": "A0-A15",
+     "signale": [
+      "DO24"
+     ],
+     "bezug": "-"
+    }
+   ],
+   "bus5": 74,
+   "busv": 0,
+   "watchdog": "adresse255",
+   "klemmen": "0:A0 1:A1 2:A2 3:A3 4:A4 5:A5 6:A6 7:A7 8:A8 9:A9 10:A10 11:A11 12:A12 13:A13 14:A14 15:A15 16:+ 17:+ 18:- 19:-",
+   "stecker": "20-polig Federzug"
+  },
+  {
+   "typ": "PCD2.A200",
+   "familie": "saia.pcd2",
+   "art": "ea",
+   "titel": "4 Relais Schliesser 2 A 250 VAC, mit Kontaktschutz",
+   "quelle": "27-600",
+   "seite": "5-34, 5-35",
+   "stecker": "10-polig Schraub",
+   "klemmen": "0:A0 1:A0 2:A1 3:A1 4:A2 5:A2 6:A3 7:A3 8:+ 9:-",
+   "kanaele": [
+    {
+     "art": "REL",
+     "namen": "A0-A3",
+     "signale": [
+      "REL"
+     ]
+    }
+   ],
+   "bus5": 15,
+   "busv": 0,
+   "hinweise": [
+    "Spulenspeisung 24 VDC an + (8) und - (9)."
+   ]
+  },
+  {
+   "typ": "PCD2.A210",
+   "familie": "saia.pcd2",
+   "art": "ea",
+   "titel": "4 Relais Öffner 2 A 250 VAC, mit Kontaktschutz",
+   "quelle": "27-600",
+   "seite": "5-36, 5-37",
+   "stecker": "10-polig Schraub",
+   "klemmen": "0:A0 1:A0 2:A1 3:A1 4:A2 5:A2 6:A3 7:A3 8:+ 9:-",
+   "kanaele": [
+    {
+     "art": "REL",
+     "namen": "A0-A3",
+     "signale": [
+      "REL"
+     ]
+    }
+   ],
+   "hinweise": [
+    "Öffnerkontakte. Spulenspeisung 24 VDC an + (8) und - (9).",
+    "Busstrom in der Tabelle 5.1.2 nicht aufgeführt."
+   ]
+  },
+  {
+   "typ": "PCD2.A220",
+   "familie": "saia.pcd2",
+   "art": "ea",
+   "titel": "6 Relais Schliesser 2 A 250 VAC, ohne Kontaktschutz",
+   "quelle": "27-600",
+   "seite": "5-38, 5-39",
+   "stecker": "10-polig Schraub",
+   "klemmen": "0:A0 1:A1 2:A2 3:C0-2 4:C3-5 5:A3 6:A4 7:A5 8:+ 9:-",
+   "kanaele": [
+    {
+     "art": "REL",
+     "namen": "A0-A2",
+     "signale": [
+      "REL"
+     ],
+     "bezug": "C0-2"
+    },
+    {
+     "art": "REL",
+     "namen": "A3-A5",
+     "signale": [
+      "REL"
+     ],
+     "bezug": "C3-5"
+    }
+   ],
+   "bus5": 20,
+   "busv": 0
+  },
+  {
+   "typ": "PCD2.A250",
+   "familie": "saia.pcd2",
+   "art": "ea",
+   "titel": "8 Relais Schliesser, ohne Kontaktschutz",
+   "quelle": "27-600",
+   "seite": "5-40, 5-41",
+   "stecker": "14-polig Schraub",
+   "klemmen": "0:A0 1:A1 2:A2 3:A3 4:A4 5:A5 6:A6 7:A7 8:C0-3 9:C0-3 10:C4-7 11:C4-7 12:+ 13:-",
+   "kanaele": [
+    {
+     "art": "REL",
+     "namen": "A0-A3",
+     "signale": [
+      "REL"
+     ],
+     "bezug": "C0-3"
+    },
+    {
+     "art": "REL",
+     "namen": "A4-A7",
+     "signale": [
+      "REL"
+     ],
+     "bezug": "C4-7"
+    }
+   ],
+   "hinweise": [
+    "Busstrom in der Tabelle 5.1.2 nicht aufgeführt.",
+    "Schaltleistung siehe Abschnitt 5.5.4."
+   ]
+  },
+  {
+   "typ": "PCD2.B100",
+   "familie": "saia.pcd2",
+   "art": "ea",
+   "titel": "2 DI + 4 DI/DO wählbar + 2 DO, 24 VDC",
+   "quelle": "27-600",
+   "seite": "5-47",
+   "stecker": "10-polig Schraub (4 405 4847 0)",
+   "kanaele": [
+    {
+     "art": "DI",
+     "namen": "E0-E1",
+     "signale": [
+      "DI24"
+     ],
+     "bezug": "-"
+    },
+    {
+     "art": "UIO",
+     "namen": "E/A2-E/A5",
+     "signale": [
+      "DI24",
+      "DO24"
+     ],
+     "bezug": "-"
+    },
+    {
+     "art": "DO",
+     "namen": "A6-A7",
+     "signale": [
+      "DO24"
+     ],
+     "bezug": "-"
+    }
+   ],
+   "bus5": 25,
+   "busv": 0,
+   "klemmen": "0:E0 1:E1 2:E/A2 3:E/A3 4:E/A4 5:E/A5 6:A6 7:A7 8:+ 9:-"
+  },
+  {
+   "typ": "PCD2.B160",
+   "familie": "saia.pcd2",
+   "art": "ea",
+   "titel": "16 DI/DO wählbar 24 VDC, 2 Stecker Typ K",
+   "quelle": "27-600",
+   "seite": "7-3, 7-4",
+   "stecker": "2 × 10-polig Typ K (4 405 5048 0)",
+   "klemmen": "X0.0:I/O_0 X0.1:I/O_1 X0.2:I/O_2 X0.3:I/O_3 X0.4:I/O_4 X0.5:I/O_5 X0.6:I/O_6 X0.7:I/O_7 X0.8:GND X0.9:24V X1.0:I/O_8 X1.1:I/O_9 X1.2:I/O_10 X1.3:I/O_11 X1.4:I/O_12 X1.5:I/O_13 X1.6:I/O_14 X1.7:I/O_15 X1.8:GND X1.9:24V",
+   "kanaele": [
+    {
+     "art": "UIO",
+     "namen": "I/O_0-I/O_15",
+     "signale": [
+      "DI24",
+      "DO24"
+     ],
+     "bezug": "GND",
+     "konfig": "software",
+     "optionen": {
+      "Eingang": [
+       "DI24"
+      ],
+      "Ausgang": [
+       "DO24"
+      ]
+     }
+    }
+   ],
+   "bus5": 120,
+   "busv": 4,
+   "hinweise": [
+    "Beide Speiseklemmen (8 GND, 9 24V) je Stecker müssen gespeist sein."
+   ]
+  },
+  {
+   "typ": "PCD2.W200",
+   "familie": "saia.pcd2",
+   "art": "ea",
+   "titel": "8 AI 0–10 V, 10 bit",
+   "quelle": "27-600",
+   "seite": "5-61, 5-62",
+   "stecker": "10-polig Schraub",
+   "klemmen": "0:E0 1:E1 2:E2 3:E3 4:E4 5:E5 6:E6 7:E7 8:nc 9:-",
+   "kanaele": [
+    {
+     "art": "AI",
+     "namen": "E0-E7",
+     "signale": [
+      "0-10V"
+     ],
+     "bezug": "-"
+    }
+   ],
+   "bus5": 8,
+   "busv": 5,
+   "watchdog": "nicht240"
+  },
+  {
+   "typ": "PCD2.W210",
+   "familie": "saia.pcd2",
+   "art": "ea",
+   "titel": "8 AI 0–20 mA, 10 bit",
+   "quelle": "27-600",
+   "seite": "5-61, 5-62",
+   "stecker": "10-polig Schraub",
+   "klemmen": "0:E0 1:E1 2:E2 3:E3 4:E4 5:E5 6:E6 7:E7 8:nc 9:-",
+   "kanaele": [
+    {
+     "art": "AI",
+     "namen": "E0-E7",
+     "signale": [
+      "0-20mA"
+     ],
+     "bezug": "-"
+    }
+   ],
+   "bus5": 8,
+   "busv": 5,
+   "watchdog": "nicht240"
+  },
+  {
+   "typ": "PCD2.W220",
+   "familie": "saia.pcd2",
+   "art": "ea",
+   "titel": "8 AI Pt1000/Ni1000, 10 bit",
+   "quelle": "27-600",
+   "seite": "5-61, 5-62",
+   "stecker": "10-polig Schraub",
+   "klemmen": "0:E0 1:E1 2:E2 3:E3 4:E4 5:E5 6:E6 7:E7 8:nc 9:-",
+   "kanaele": [
+    {
+     "art": "AI",
+     "namen": "E0-E7",
+     "signale": [
+      "Pt1000",
+      "Ni1000"
+     ],
+     "bezug": "-"
+    }
+   ],
+   "bus5": 8,
+   "busv": 16,
+   "watchdog": "nicht240"
+  },
+  {
+   "typ": "PCD2.W300",
+   "familie": "saia.pcd2",
+   "art": "ea",
+   "titel": "8 AI 0–10 V, 12 bit",
+   "quelle": "27-600",
+   "seite": "5-67 bis 5-70",
+   "stecker": "10-polig Schraub",
+   "klemmen": "0:E0 1:E1 2:E2 3:E3 4:E4 5:E5 6:E6 7:E7 8:COM 9:-",
+   "kanaele": [
+    {
+     "art": "AI",
+     "namen": "E0-E7",
+     "signale": [
+      "0-10V"
+     ],
+     "bezug": "COM"
+    }
+   ],
+   "bus5": 8,
+   "busv": 5,
+   "watchdog": "nicht240"
+  },
+  {
+   "typ": "PCD2.W310",
+   "familie": "saia.pcd2",
+   "art": "ea",
+   "titel": "8 AI 0–20 mA, 12 bit",
+   "quelle": "27-600",
+   "seite": "5-67 bis 5-70",
+   "stecker": "10-polig Schraub",
+   "klemmen": "0:E0 1:E1 2:E2 3:E3 4:E4 5:E5 6:E6 7:E7 8:COM 9:-",
+   "kanaele": [
+    {
+     "art": "AI",
+     "namen": "E0-E7",
+     "signale": [
+      "0-20mA"
+     ],
+     "bezug": "COM"
+    }
+   ],
+   "bus5": 8,
+   "busv": 5,
+   "watchdog": "nicht240"
+  },
+  {
+   "typ": "PCD2.W340",
+   "familie": "saia.pcd2",
+   "art": "ea",
+   "titel": "8 AI 12 bit universal: 0–10 V, 0–2,5 V, 0–20 mA, Pt/Ni1000 (Brücke je Kanal)",
+   "quelle": "27-600",
+   "seite": "5-67 bis 5-70",
+   "stecker": "10-polig Schraub",
+   "klemmen": "0:E0 1:E1 2:E2 3:E3 4:E4 5:E5 6:E6 7:E7 8:COM 9:-",
+   "kanaele": [
+    {
+     "art": "AI",
+     "namen": "E0-E7",
+     "bezug": "COM",
+     "konfig": "bruecke",
+     "optionen": {
+      "T": [
+       "Pt1000",
+       "Ni1000"
+      ],
+      "V/4": [
+       "0-2.5V"
+      ],
+      "V": [
+       "0-10V"
+      ],
+      "C": [
+       "0-20mA",
+       "4-20mA"
+      ]
+     },
+     "stellungen": {
+      "T": "Brücke des Kanals auf T (Werkseinstellung)",
+      "V/4": "Brücke auf V/4",
+      "V": "Brücke auf V",
+      "C": "Brücke auf C, 4–20 mA in der Software"
+     }
+    }
+   ],
+   "bus5": 8,
+   "busv": 20,
+   "watchdog": "nicht240",
+   "regeln": [
+    {
+     "beschaltet": {
+      "option": "T"
+     }
+    },
+    {
+     "unbenutzt": {
+      "options": [
+       "C",
+       "V"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "typ": "PCD2.W350",
+   "familie": "saia.pcd2",
+   "art": "ea",
+   "titel": "8 AI Pt100/Ni100, 12 bit",
+   "quelle": "27-600",
+   "seite": "5-67 bis 5-70",
+   "stecker": "10-polig Schraub",
+   "klemmen": "0:E0 1:E1 2:E2 3:E3 4:E4 5:E5 6:E6 7:E7 8:COM 9:-",
+   "kanaele": [
+    {
+     "art": "AI",
+     "namen": "E0-E7",
+     "signale": [
+      "Pt100",
+      "Ni100"
+     ],
+     "bezug": "COM"
+    }
+   ],
+   "bus5": 8,
+   "busv": 30,
+   "watchdog": "nicht240"
+  },
+  {
+   "typ": "PCD2.W360",
+   "familie": "saia.pcd2",
+   "art": "ea",
+   "titel": "8 AI Pt1000, 12 bit, hohe Auflösung",
+   "quelle": "27-600",
+   "seite": "5-67 bis 5-70",
+   "stecker": "10-polig Schraub",
+   "klemmen": "0:E0 1:E1 2:E2 3:E3 4:E4 5:E5 6:E6 7:E7 8:COM 9:-",
+   "kanaele": [
+    {
+     "art": "AI",
+     "namen": "E0-E7",
+     "signale": [
+      "Pt1000"
+     ],
+     "bezug": "COM"
+    }
+   ],
+   "bus5": 8,
+   "busv": 20,
+   "watchdog": "nicht240"
+  },
+  {
+   "typ": "PCD2.W305",
+   "familie": "saia.pcd2",
+   "art": "ea",
+   "titel": "7 AI 0–10 V, 12 bit, galvanisch getrennt",
+   "quelle": "27-600",
+   "seite": "5-74 bis 5-76",
+   "status": "auslaufend 2026-12-30",
+   "nachfolger": "PCD3.W305",
+   "stecker": "14-polig",
+   "klemmen": "0:E0 1:COM 2:E1 3:COM 4:E2 5:COM 6:E3 7:COM 8:E4 9:COM 10:E5 11:COM 12:E6 13:COM",
+   "kanaele": [
+    {
+     "art": "AI",
+     "namen": "E0-E6",
+     "signale": [
+      "0-10V"
+     ],
+     "bezug": "COM"
+    }
+   ],
+   "bus5": 60,
+   "busv": 0,
+   "watchdog": "nicht240"
+  },
+  {
+   "typ": "PCD2.W315",
+   "familie": "saia.pcd2",
+   "art": "ea",
+   "titel": "7 AI 0–20 mA, 12 bit, galvanisch getrennt",
+   "quelle": "27-600",
+   "seite": "5-74 bis 5-76",
+   "stecker": "14-polig",
+   "klemmen": "0:E0 1:COM 2:E1 3:COM 4:E2 5:COM 6:E3 7:COM 8:E4 9:COM 10:E5 11:COM 12:E6 13:COM",
+   "kanaele": [
+    {
+     "art": "AI",
+     "namen": "E0-E6",
+     "signale": [
+      "0-20mA"
+     ],
+     "bezug": "COM"
+    }
+   ],
+   "bus5": 60,
+   "busv": 0,
+   "watchdog": "nicht240"
+  },
+  {
+   "typ": "PCD2.W325",
+   "familie": "saia.pcd2",
+   "art": "ea",
+   "titel": "7 AI ±10 V, 12 bit, galvanisch getrennt",
+   "quelle": "27-600",
+   "seite": "5-74 bis 5-76",
+   "status": "auslaufend 2026-12-30",
+   "nachfolger": "PCD3.W325",
+   "stecker": "14-polig",
+   "klemmen": "0:E0 1:COM 2:E1 3:COM 4:E2 5:COM 6:E3 7:COM 8:E4 9:COM 10:E5 11:COM 12:E6 13:COM",
+   "kanaele": [
+    {
+     "art": "AI",
+     "namen": "E0-E6",
+     "signale": [
+      "+-10V"
+     ],
+     "bezug": "COM"
+    }
+   ],
+   "bus5": 60,
+   "busv": 0,
+   "watchdog": "nicht240"
+  },
+  {
+   "typ": "PCD2.W380",
+   "familie": "saia.pcd2",
+   "art": "ea",
+   "titel": "8 AI universal (Spannung, Strom, Widerstand, Pt/Ni1000, NTC), Software",
+   "quelle": "27-600",
+   "seite": "8-2, 8-3",
+   "stecker": "2 × 10-polig (X0, X1)",
+   "klemmen": "X0.0:CH0 X0.1:GND X0.2:CH1 X0.3:GND X0.4:CH2 X0.5:GND X0.6:CH3 X0.7:GND X0.8:GND X0.9:GND X1.0:CH4 X1.1:GND X1.2:CH5 X1.3:GND X1.4:CH6 X1.5:GND X1.6:CH7 X1.7:GND X1.8:GND X1.9:GND",
+   "kanaele": [
+    {
+     "art": "AI",
+     "namen": "CH0-CH7",
+     "bezug": "GND",
+     "konfig": "software",
+     "signale": [
+      "+-10V",
+      "0-10V",
+      "0-20mA",
+      "4-20mA",
+      "Pt1000",
+      "Ni1000",
+      "Ni1000LS",
+      "NTC10k",
+      "NTC20k",
+      "R300k"
+     ]
+    }
+   ],
+   "bus5": 25,
+   "busv": 25,
+   "watchdog": "nicht240"
+  },
+  {
+   "typ": "PCD2.W400",
+   "familie": "saia.pcd2",
+   "art": "ea",
+   "titel": "4 AO 0–10 V, 8 bit",
+   "quelle": "27-600",
+   "seite": "5-79, 5-80",
+   "stecker": "10-polig Schraub",
+   "klemmen": "0:A0 1:- 2:A1 3:- 4:A2 5:- 6:A3 7:- 8:+ 9:-",
+   "kanaele": [
+    {
+     "art": "AO",
+     "namen": "A0-A3",
+     "signale": [
+      "0-10V"
+     ],
+     "bezug": "-"
+    }
+   ],
+   "bus5": 1,
+   "busv": 30,
+   "watchdog": "nicht240"
+  },
+  {
+   "typ": "PCD2.W410",
+   "familie": "saia.pcd2",
+   "art": "ea",
+   "titel": "4 AO 8 bit: 0–10 V, 0–20 mA, 4–20 mA (Brücke)",
+   "quelle": "27-600",
+   "seite": "5-79 bis 5-82",
+   "stecker": "10-polig Schraub",
+   "klemmen": "0:A0 1:- 2:A1 3:- 4:A2 5:- 6:A3 7:- 8:+ 9:-",
+   "kanaele": [
+    {
+     "art": "AO",
+     "namen": "A0-A3",
+     "bezug": "-",
+     "konfig": "bruecke",
+     "optionen": {
+      "0-10V": [
+       "0-10V"
+      ],
+      "0-20mA": [
+       "0-20mA"
+      ],
+      "4-20mA": [
+       "4-20mA"
+      ]
+     }
+    }
+   ],
+   "bus5": 1,
+   "busv": 30,
+   "watchdog": "nicht240",
+   "hinweise": [
+    "Externe Speisung 24 VDC an + (8) und - (9), max. 100 mA."
+   ]
+  },
+  {
+   "typ": "PCD2.W600",
+   "familie": "saia.pcd2",
+   "art": "ea",
+   "titel": "4 AO 0–10 V, 12 bit",
+   "quelle": "27-600",
+   "seite": "5-83, 5-84",
+   "stecker": "10-polig Schraub",
+   "klemmen": "0:A0 1:- 2:A1 3:- 4:A2 5:- 6:A3 7:- 8:+ 9:-",
+   "kanaele": [
+    {
+     "art": "AO",
+     "namen": "A0-A3",
+     "signale": [
+      "0-10V"
+     ],
+     "bezug": "-"
+    }
+   ],
+   "bus5": 4,
+   "busv": 20,
+   "watchdog": "nicht240",
+   "hinweise": [
+    "Uext an + (8) und - (9)."
+   ]
+  },
+  {
+   "typ": "PCD2.W610",
+   "familie": "saia.pcd2",
+   "art": "ea",
+   "titel": "4 AO 12 bit: 0–10 V, ±10 V, 0–20 mA (Brücke)",
+   "quelle": "27-600",
+   "seite": "5-83, 5-84",
+   "stecker": "10-polig Schraub",
+   "klemmen": "0:A0 1:- 2:A1 3:- 4:A2 5:- 6:A3 7:- 8:+ 9:-",
+   "kanaele": [
+    {
+     "art": "AO",
+     "namen": "A0-A3",
+     "bezug": "-",
+     "konfig": "bruecke",
+     "optionen": {
+      "0-10V": [
+       "0-10V"
+      ],
+      "+-10V": [
+       "+-10V"
+      ],
+      "0-20mA": [
+       "0-20mA"
+      ]
+     }
+    }
+   ],
+   "bus5": 110,
+   "busv": 0,
+   "watchdog": "nicht240",
+   "hinweise": [
+    "Uext an + (8) und - (9), max. 100 mA."
+   ]
+  },
+  {
+   "typ": "PCD2.W605",
+   "familie": "saia.pcd2",
+   "art": "ea",
+   "titel": "6 AO 0–10 V, 10 bit, galvanisch getrennt",
+   "quelle": "27-600",
+   "seite": "5-88, 5-89",
+   "kanaele": [
+    {
+     "art": "AO",
+     "namen": "A0-A5",
+     "signale": [
+      "0-10V"
+     ],
+     "bezug": "-"
+    }
+   ],
+   "bus5": 110,
+   "busv": 0,
+   "watchdog": "nicht240",
+   "klemmen": "0:A0 1:- 2:A1 3:- 4:A2 5:- 6:A3 7:- 8:A4 9:- 10:A5 11:- 12:Uin.+ 13:Uin.-",
+   "stecker": "14-polig Federzug (4 405 4998 0)"
+  },
+  {
+   "typ": "PCD2.W615",
+   "familie": "saia.pcd2",
+   "art": "ea",
+   "titel": "4 AO 0–20 mA, 10 bit, galvanisch getrennt",
+   "quelle": "27-600",
+   "seite": "5-88, 5-89",
+   "kanaele": [
+    {
+     "art": "AO",
+     "namen": "A0-A3",
+     "signale": [
+      "0-20mA"
+     ],
+     "bezug": "-"
+    }
+   ],
+   "bus5": 55,
+   "busv": 0,
+   "watchdog": "nicht240",
+   "klemmen": "0:A0 1:- 2:A1 3:- 4:A2 5:- 6:A3 7:- 8:nc 9:nc 10:nc 11:nc 12:Uin.+ 13:Uin.-",
+   "stecker": "14-polig Federzug (4 405 4998 0)"
+  },
+  {
+   "typ": "PCD2.W625",
+   "familie": "saia.pcd2",
+   "art": "ea",
+   "titel": "6 AO ±10 V, 10 bit, galvanisch getrennt",
+   "quelle": "27-600",
+   "seite": "5-88, 5-89",
+   "status": "auslaufend 2026-12-30",
+   "nachfolger": "PCD3.W625",
+   "kanaele": [
+    {
+     "art": "AO",
+     "namen": "A0-A5",
+     "signale": [
+      "+-10V"
+     ],
+     "bezug": "-"
+    }
+   ],
+   "bus5": 110,
+   "busv": 0,
+   "watchdog": "nicht240",
+   "klemmen": "0:A0 1:- 2:A1 3:- 4:A2 5:- 6:A3 7:- 8:A4 9:- 10:A5 11:- 12:Uin.+ 13:Uin.-",
+   "stecker": "14-polig Federzug (4 405 4998 0)"
+  },
+  {
+   "typ": "PCD2.W525",
+   "familie": "saia.pcd2",
+   "art": "ea",
+   "titel": "4 AI (DIP) + 2 AO, galvanisch getrennt",
+   "quelle": "27-600",
+   "seite": "5-98, 5-99",
+   "kanaele": [
+    {
+     "art": "AI",
+     "namen": "E0-E3",
+     "konfig": "dip",
+     "optionen": {
+      "Spannung": [
+       "0-10V"
+      ],
+      "Strom": [
+       "0-20mA",
+       "4-20mA"
+      ],
+      "Temperatur/Widerstand": [
+       "Pt1000",
+       "Pt500",
+       "Ni1000",
+       "R2500"
+      ]
+     },
+     "stellungen": {
+      "Spannung": "DIP 1 aus, 2 aus, 3 aus, 4 ein",
+      "Strom": "DIP 1 aus, 2 ein, 3 aus, 4 aus",
+      "Temperatur/Widerstand": "DIP 1 ein, 2 aus, 3 ein, 4 aus"
+     }
+    },
+    {
+     "art": "AO",
+     "namen": "A0-A1",
+     "konfig": "software",
+     "optionen": {
+      "0-10V": [
+       "0-10V"
+      ],
+      "0-20mA": [
+       "0-20mA"
+      ],
+      "4-20mA": [
+       "4-20mA"
+      ]
+     }
+    }
+   ],
+   "bus5": 40,
+   "busv": 0,
+   "watchdog": "nicht240",
+   "klemmen": "0:E0.+ 1:E0.- 2:E1.+ 3:E1.- 4:E2.+ 5:E2.- 6:E3.+ 7:E3.- 8:A0.+ 9:A0.- 10:A1.+ 11:A1.- 12:Uext.+ 13:Uext.-"
+  }
+ ]
+}

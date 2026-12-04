@@ -1,0 +1,548 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>kloxy Schema: Startvideo</title>
+<!--
+  Startvideo der Webseite (Motion, ~36 s, 1920×1080). Alles ist selbst gezeichnet (keine Bildschirmaufnahme, keine fremde
+  Symbolbibliothek): ein Eingabefeld, ein Auftrag, das Feld öffnet sich zum Programm, die Bausteine werden der Reihe nach
+  vorgestellt. Jede Eigenschaft hängt nur von der Zeit t ab (window.__render(t)); render.mjs nimmt Bild für Bild auf.
+  Regeln: Design «Feldbus» (Grün = Aktion, Lindgrün = KI-Vorschlag, Blau = Verweis/Auswahl, kein Orange), Schrift Geist,
+  kein Neon, kein Halo, nichts übereinander, kein «·», Titel gross genug für die halbe Breite auf der Webseite.
+-->
+<style>
+@font-face { font-family: Geist; src: url(fonts/geist.woff2) format('woff2'); font-weight: 100 900; }
+@font-face { font-family: GeistMono; src: url(fonts/geist-mono.woff2) format('woff2'); font-weight: 100 900; }
+:root {
+  --bg: #08130f; --n1: #0c1914; --n2: #12211b; --n3: #182a22; --li: #20332b; --li2: #3b5045;
+  --ink: #eef4f0; --ink2: #a9b8b0; --ink3: #7d8d85;
+  --g: #1fb46a; --lind: #b4df4c; --blau: #4b8dfa; --rot: #ff6b5e; --auf: #07120d;
+  --paper: #0d1813;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); overflow: hidden; }
+#stage { position: relative; width: 1920px; height: 1080px; overflow: hidden; background: var(--bg); color: var(--ink);
+  font-family: Geist, sans-serif; -webkit-font-smoothing: antialiased; }
+.abs { position: absolute; }
+.mono { font-family: GeistMono, monospace; }
+
+/* Eingabefeld (Start und Schluss) */
+#field { left: 410px; top: 474px; width: 1100px; height: 132px; border-radius: 22px; background: var(--n2);
+  box-shadow: inset 0 0 0 1.5px var(--li2); display: flex; align-items: center; padding: 0 36px 0 44px; gap: 24px; }
+#ftext { flex: 1; font-size: 34px; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; }
+#ftext .ph { color: var(--ink3); }
+#caret { display: inline-block; width: 2.5px; height: 40px; background: var(--g); vertical-align: -8px; margin-left: 2px; }
+#send { width: 64px; height: 64px; border-radius: 14px; background: var(--n3); display: grid; place-items: center; flex: none; }
+#send svg { width: 28px; height: 28px; }
+
+/* Programmfenster */
+#win { left: 600px; top: 120px; width: 1260px; height: 800px; border-radius: 16px; background: var(--n1); overflow: hidden;
+  box-shadow: inset 0 0 0 1.5px var(--li); transform-origin: 50% 50%; }
+#win .ui { position: absolute; inset: 0; }
+.tb { position: absolute; left: 0; top: 0; right: 0; height: 46px; border-bottom: 1px solid var(--li); display: flex; align-items: center;
+  padding: 0 18px; gap: 12px; font-size: 18px; color: var(--ink2); }
+.tb b { color: var(--ink); font-weight: 500; }
+.tb svg { width: 22px; height: 22px; }
+.rb { position: absolute; left: 0; top: 46px; right: 0; height: 66px; border-bottom: 1px solid var(--li); display: flex; align-items: center;
+  padding: 0 18px; gap: 10px; }
+.rb span { height: 42px; padding: 0 16px; border-radius: 8px; display: flex; align-items: center; font-size: 17px; color: var(--ink2); background: var(--n2); }
+.rb span.an { color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--g); }
+.lp { position: absolute; left: 0; top: 112px; bottom: 0; width: 220px; border-right: 1px solid var(--li); padding: 18px 0; font-size: 17px; }
+.lp .h { padding: 8px 18px; color: var(--ink3); font-size: 15px; letter-spacing: .02em; }
+.lp .r { position: relative; padding: 8px 18px 8px 22px; color: var(--ink2); display: flex; gap: 12px; }
+.lp .r i { font-style: normal; color: var(--ink3); width: 34px; }
+.lp .sel { position: absolute; left: 0; width: 220px; height: 38px; background: var(--n3); box-shadow: inset 3px 0 0 var(--g); }
+.cv { position: absolute; left: 220px; top: 112px; width: 700px; bottom: 0; overflow: hidden; background: #0a1611; }
+.cv svg { position: absolute; left: 0; top: 0; width: 700px; height: 688px; }
+.kp { position: absolute; right: 0; top: 112px; bottom: 0; width: 340px; border-left: 1px solid var(--li); overflow: hidden; background: var(--n1); }
+.kp .kt { height: 48px; border-bottom: 1px solid var(--li); display: flex; align-items: center; padding: 0 20px; font-size: 17px; gap: 10px; color: var(--ink); }
+.kp .kt em { font-style: normal; font-size: 14px; padding: 3px 8px; border-radius: 5px; background: var(--n3); color: var(--lind); font-family: GeistMono; }
+.kp .liste { position: absolute; left: 0; right: 0; top: 48px; bottom: 92px; overflow: hidden; }
+.kp .inner { position: absolute; left: 0; right: 0; top: 0; padding: 18px 20px; }
+.kp .du { background: var(--n3); border-radius: 12px; padding: 14px 16px; font-size: 19px; line-height: 1.4; color: var(--ink); margin-bottom: 18px; }
+.kp .wer { font-size: 15px; color: var(--ink3); margin: 10px 0 6px; }
+.kp .st { display: flex; gap: 10px; align-items: baseline; font-size: 18.5px; line-height: 1.35; color: var(--ink2); padding: 4px 0; }
+.kp .st svg { width: 16px; height: 16px; flex: none; transform: translateY(2px); }
+.kp .karte { margin-top: 14px; border-radius: 12px; padding: 16px; background: #16230f; box-shadow: inset 0 0 0 1.5px #4f6a1c; }
+.kp .karte b { display: block; font-size: 19px; font-weight: 500; color: var(--lind); margin-bottom: 8px; }
+.kp .karte p { margin: 0; font-size: 17px; line-height: 1.45; color: var(--ink2); }
+.kp .knoepfe { display: flex; gap: 10px; margin-top: 14px; }
+.kp .knoepfe span { height: 40px; padding: 0 14px; border-radius: 8px; display: flex; align-items: center; font-size: 17px; }
+.kp .ja { background: var(--g); color: var(--auf); font-weight: 500; }
+.kp .nein { background: var(--n3); color: var(--ink2); }
+.kp .ein { position: absolute; left: 16px; right: 16px; bottom: 18px; height: 58px; border-radius: 12px; background: var(--n2);
+  box-shadow: inset 0 0 0 1.5px var(--li2); display: flex; align-items: center; padding: 0 16px; font-size: 17px; color: var(--ink3); }
+.bp { position: absolute; left: 220px; width: 700px; bottom: 0; height: 0; background: var(--n1); border-top: 1px solid var(--li); overflow: hidden; }
+.bp .kt { height: 44px; display: flex; align-items: center; padding: 0 18px; gap: 22px; font-size: 16px; color: var(--ink3); border-bottom: 1px solid var(--li); }
+.bp .kt b { color: var(--ink); font-weight: 500; box-shadow: inset 0 -2px 0 var(--g); padding: 12px 0; }
+.bp .rows { position: absolute; left: 0; right: 0; top: 44px; }
+.bp .row { position: absolute; left: 0; right: 0; height: 38px; display: flex; align-items: center; font-size: 16.5px; color: var(--ink2); }
+.bp .row .gr { width: 56px; height: 38px; flex: none; }
+.bp .row .tx { flex: 1; display: flex; align-items: center; gap: 10px; white-space: nowrap; overflow: hidden; }
+.bp .row .von { width: 150px; display: flex; gap: 8px; align-items: center; }
+.bp .tag { font-size: 13.5px; padding: 2px 7px; border-radius: 4px; background: var(--ink); color: var(--auf); font-weight: 500; }
+.bp .ki { font-size: 12.5px; padding: 2px 6px; border-radius: 4px; background: #1f2a0e; color: var(--lind); font-family: GeistMono; }
+
+/* Titel links (wie die Überschriften der Webseite: Kennzeile, zwei Zeilen, die zweite grau) */
+.cap { left: 92px; top: 0; width: 470px; }
+.cap .k { font: 500 22px/1 GeistMono, monospace; color: var(--g); letter-spacing: .02em; margin-bottom: 26px; }
+.cap .z { overflow: hidden; padding: .06em 0 .12em; margin: -.06em 0 -.12em; }
+.cap .z span { display: block; font-size: 52px; line-height: 1.08; letter-spacing: -.03em; }
+.cap .z.g span { color: var(--ink3); }
+
+/* Schluss */
+#outro { left: 0; top: 0; width: 1920px; height: 1080px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+#outro .m { display: flex; align-items: center; gap: 18px; font: 500 46px/1 Geist; letter-spacing: -.03em; }
+#outro .m small { font: 300 40px/1 Geist; color: var(--ink3); }
+#outro .m svg { width: 44px; height: 44px; }
+#outro h1 { margin: 54px 0 0; font-weight: 400; font-size: 96px; line-height: 1.04; letter-spacing: -.035em; text-align: center; }
+#outro h1 span { display: block; }
+#outro h1 .g { color: var(--ink3); }
+#outro .u { margin-top: 50px; font: 500 28px/1 GeistMono, monospace; color: var(--g); letter-spacing: .03em; }
+
+#cursor { left: 0; top: 0; width: 34px; height: 34px; pointer-events: none; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="field" class="abs"><span id="ftext"></span><div id="send"><svg viewBox="0 0 24 24"><path id="sendp" d="M12 19V5M5.5 11.5 12 5l6.5 6.5" fill="none" stroke-width="2.4" stroke-linecap="square"/></svg></div></div>
+
+  <div id="win" class="abs">
+    <div class="ui" id="ui">
+      <div class="tb"><svg viewBox="0 0 22 22"><rect x="1" y="1" width="20" height="20" fill="none" stroke="#1fb46a" stroke-width="2"/><path d="M6 16 16 6" stroke="#eef4f0" stroke-width="2"/></svg><b>Mehrzweckhalle Nord</b><span id="tbBlatt">/ 100 Prinzipschema</span></div>
+      <div class="rb"><span>Auswahl</span><span id="rbTyp">Typical</span><span id="rbPak">Paket</span><span id="rbSim">Einschalten</span><span>Prüfen</span><span>Versionen</span></div>
+      <div class="lp">
+        <div class="sel" id="lpSel"></div>
+        <div class="h">PRINZIPSCHEMA</div>
+        <div class="r"><i>100</i>Lüftung</div>
+        <div class="h">STROMLAUFPLAN</div>
+        <div class="r"><i>101</i>Einspeisung</div>
+        <div class="r"><i>102</i>Leistungsteil</div>
+        <div class="r"><i>103</i>SPS-Station</div>
+        <div class="r"><i>104</i>Feldgeräte</div>
+      </div>
+      <div class="cv"><svg id="sheet" viewBox="0 0 700 688"></svg></div>
+      <div class="kp">
+        <div class="kt">KI <em>Zeichner</em></div>
+        <div class="liste"><div class="inner" id="kpInner"></div></div>
+        <div class="ein">Auftrag an die KI …</div>
+      </div>
+      <div class="bp" id="bp">
+        <div class="kt"><span>Prüfen</span><span>Texte</span><b>Versionen</b></div>
+        <div class="rows" id="bpRows"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="caps"></div>
+  <div id="outro" class="abs">
+    <div class="m"><svg viewBox="0 0 22 22"><rect x="1" y="1" width="20" height="20" fill="none" stroke="#1fb46a" stroke-width="2"/><path d="M6 16 16 6" stroke="#eef4f0" stroke-width="2"/></svg>kloxy<small>Schema</small></div>
+    <h1><span id="o1">Weniger zeichnen.</span><span class="g" id="o2">Mehr planen.</span></h1>
+    <div class="u" id="o3">kloxy.ai</div>
+  </div>
+  <svg id="cursor" class="abs" viewBox="0 0 34 34"><path d="M7 4 L7 27 L13 21.5 L17.5 31 L21.5 29.2 L17.2 20 L25 20 Z" fill="#eef4f0" stroke="#08130f" stroke-width="1.6" stroke-linejoin="round"/></svg>
+</div>
+<script>
+// ---------------------------------------------------------------- Werkzeuge
+const $ = (id) => document.getElementById(id);
+const cl = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const k = (t, a, b) => cl((t - a) / (b - a));                    // 0..1 zwischen a und b
+const eo = (x) => 1 - Math.pow(1 - x, 3);                         // weich auslaufen
+const eio = (x) => (x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+const lerp = (a, b, x) => a + (b - a) * x;
+const SVG = 'http://www.w3.org/2000/svg';
+const el = (tag, attrs = {}, parent) => { const e = document.createElementNS(SVG, tag); for (const [a, v] of Object.entries(attrs)) e.setAttribute(a, v); if (parent) parent.appendChild(e); return e; };
+const DUR = 36;
+const CUES = [];
+
+// ---------------------------------------------------------------- Zeitplan
+const T = {
+  feldEin: 0.5, tippA: 1.5, tippB: 3.9, senden: 4.55,
+  morphA: 5.0, morphB: 6.4,
+  anlage: 6.5, abgang: 12.2, verweis: 17.4, sprung: 19.7, version: 22.4, ueber: 24.6, sim: 27.9, aus: 29.9,
+  schlussA: 31.0, schlussB: 32.2, ende: 35.3,
+};
+const PROMPT = 'Lüftungsgerät mit WRG, drei Motorabgänge und Fühler.';
+
+// ---------------------------------------------------------------- Titel links
+const CAPS = [
+  { a: T.anlage + .2, b: T.abgang - .2, k: 'Anlage', z: ['Ein Satz.', 'Eine ganze Anlage.'] },
+  { a: T.abgang + .1, b: T.verweis - .2, k: 'Motorabgang', z: ['Drei Abgänge.', 'Fertig verdrahtet.'] },
+  { a: T.verweis + .1, b: T.version - .2, k: 'Verweise', z: ['Ein Projekt.', 'Alle Pläne.'] },
+  { a: T.version + .1, b: T.sim - .2, k: 'Versionen', z: ['Sie entscheiden.', 'Jeder Stand bleibt.'] },
+  { a: T.sim + .1, b: T.schlussA - .1, k: 'Simulation', z: ['Einschalten.', 'Fehler finden.'] },
+];
+const capEls = CAPS.map((c) => {
+  const d = document.createElement('div'); d.className = 'abs cap';
+  d.innerHTML = `<div class="k">${c.k}</div><div class="z"><span>${c.z[0]}</span></div><div class="z g"><span>${c.z[1]}</span></div>`;
+  $('caps').appendChild(d); return d;
+});
+
+// ---------------------------------------------------------------- Blätter (selbst gezeichnet)
+// Drei Blätter nebeneinander auf einem Streifen: 100 Prinzip (x 0), 102 Leistungsteil (x 760), 104 Feldgeräte (x 1520).
+// Die Kamera verschiebt die viewBox. Ein Blatt ist 660 × 466 (A3 quer), Rand 20.
+const sheet = $('sheet');
+const defs = el('defs', {}, sheet);
+const pat = el('pattern', { id: 'raster', width: 20, height: 20, patternUnits: 'userSpaceOnUse' }, defs);
+el('circle', { cx: 10, cy: 10, r: 1.1, fill: '#21342b' }, pat);
+const world = el('g', {}, sheet);
+const BLATT = { 100: 0, 102: 760, 104: 1520 };
+const PW = 660, PH = 466, PY = 40;
+const LINE = '#dbe5df';
+const papiere = {};
+for (const [n, x0] of Object.entries(BLATT)) {
+  const g = el('g', { transform: `translate(${x0},${PY})` }, world);
+  el('rect', { x: 0, y: 0, width: PW, height: PH, fill: 'var(--paper)', stroke: '#2a3d33', 'stroke-width': 1.2 }, g);
+  el('rect', { x: 14, y: 14, width: PW - 28, height: PH - 28, fill: 'url(#raster)', stroke: '#2f4439', 'stroke-width': 1 }, g);
+  // Schriftfeld
+  const sf = el('g', { transform: `translate(${PW - 254},${PH - 66})` }, g);
+  el('rect', { x: 0, y: 0, width: 240, height: 52, fill: 'var(--paper)', stroke: '#2f4439' }, sf);
+  el('line', { x1: 168, y1: 0, x2: 168, y2: 52, stroke: '#2f4439' }, sf);
+  const tt = { 100: 'Prinzipschema', 102: 'Leistungsteil', 104: 'Feldgeräte' }[n];
+  el('text', { x: 10, y: 22, fill: '#a9b8b0', 'font-size': 13, 'font-family': 'Geist' }, sf).textContent = 'Mehrzweckhalle Nord';
+  el('text', { x: 10, y: 42, fill: '#eef4f0', 'font-size': 15, 'font-family': 'Geist', 'font-weight': 500 }, sf).textContent = tt;
+  el('text', { x: 204, y: 34, fill: '#eef4f0', 'font-size': 18, 'font-family': 'GeistMono', 'text-anchor': 'middle' }, sf).textContent = n;
+  papiere[n] = g;
+}
+const draw = (g, d, col = LINE, w = 2) => { const p = el('path', { d, fill: 'none', stroke: col, 'stroke-width': w, pathLength: 1, 'stroke-dasharray': 1, 'stroke-dashoffset': 1, 'stroke-linecap': 'square' }, g); return p; };
+const txt = (g, x, y, s, o = {}) => { const e = el('text', { x, y, fill: o.fill || '#a9b8b0', 'font-size': o.size || 14, 'font-family': o.mono ? 'GeistMono' : 'Geist', 'text-anchor': o.anchor || 'start', 'font-weight': o.w || 400 }, g); e.textContent = s; return e; };
+const pop = (g, cx, cy) => { const w = el('g', { transform: `translate(${cx},${cy})` }, g); const i = el('g', {}, w); return { w, i, cx, cy }; };
+
+// ---- 100 Prinzipschema: Lüftungsgerät mit Wärmerückgewinnung
+const P = papiere[100];
+const zu = 150, ab = 300;
+const ductZu = draw(P, `M40 ${zu} H600 M592 ${zu - 7} L602 ${zu} L592 ${zu + 7}`, '#1fb46a', 3);
+const ductAb = draw(P, `M600 ${ab} H40 M48 ${ab - 7} L38 ${ab} L48 ${ab + 7}`, '#4b8dfa', 3);
+const pName = [txt(P, 40, zu - 18, 'Aussenluft', { size: 15 }), txt(P, 600, zu - 18, 'Zuluft', { size: 15, anchor: 'end' }),
+  txt(P, 600, ab + 32, 'Abluft', { size: 15, anchor: 'end' }), txt(P, 40, ab + 32, 'Fortluft', { size: 15 })];
+const BOX = { fill: 'var(--paper)', stroke: LINE, 'stroke-width': 2 };
+const comps = [];
+const comp = (cx, cy, build, tag) => { const c = pop(P, cx, cy); build(c.i); if (tag) txt(c.i, 0, -30, tag, { size: 12.5, mono: true, anchor: 'middle', fill: '#7d8d85' }); comps.push(c); return c; };
+const klappe = (g) => { el('rect', { x: -13, y: -13, width: 26, height: 26, ...BOX }, g); el('line', { x1: -13, y1: 13, x2: 13, y2: -13, stroke: LINE, 'stroke-width': 2 }, g); };
+const filter = (g) => { el('rect', { x: -13, y: -13, width: 26, height: 26, ...BOX }, g); el('path', { d: 'M-13 -13 L0 13 L13 -13', fill: 'none', stroke: LINE, 'stroke-width': 2 }, g); };
+const register = (g) => { el('rect', { x: -13, y: -13, width: 26, height: 26, ...BOX }, g); el('path', { d: 'M-8 6 L-3 -6 L2 6 L7 -6', fill: 'none', stroke: LINE, 'stroke-width': 2 }, g); };
+const ventR = (g) => { el('circle', { r: 17, ...BOX }, g); el('path', { d: 'M-9 -9 L11 0 L-9 9 Z', fill: 'none', stroke: LINE, 'stroke-width': 2 }, g); };
+const ventL = (g) => { el('circle', { r: 17, ...BOX }, g); el('path', { d: 'M9 -9 L-11 0 L9 9 Z', fill: 'none', stroke: LINE, 'stroke-width': 2 }, g); };
+const fuehler = (dy) => (g) => { el('line', { x1: 0, y1: 0, x2: 0, y2: dy, stroke: LINE, 'stroke-width': 2 }, g); el('circle', { cx: 0, cy: dy, r: 12, ...BOX }, g); txt(g, 0, dy + 5, 'T', { size: 14, anchor: 'middle', fill: '#eef4f0' }); };
+comp(90, zu, klappe, 'KL01'); comp(160, zu, filter);
+const wrg = pop(P, 265, (zu + ab) / 2); el('rect', { x: -34, y: -105, width: 68, height: 210, ...BOX }, wrg.i);
+el('path', { d: 'M-34 -105 L34 105 M34 -105 L-34 105', stroke: LINE, 'stroke-width': 2, fill: 'none' }, wrg.i);
+txt(wrg.i, 0, -116, 'WRG01', { size: 12.5, mono: true, anchor: 'middle', fill: '#7d8d85' }); comps.push(wrg);
+comp(380, zu, register, 'RE01'); comp(470, zu, ventR, 'VE01');
+const tf01 = comp(545, zu, fuehler(-52)); txt(tf01.i, 18, -56, 'TF01', { size: 12.5, mono: true, fill: '#7d8d85' });
+comp(470, ab, ventL, 'VE02'); comp(160, ab, filter); comp(90, ab, klappe, 'KL02');
+const tf02 = comp(545, ab, fuehler(52)); txt(tf02.i, 18, 62, 'TF02', { size: 12.5, mono: true, fill: '#7d8d85' });
+// Auswahl beim Sprung (blau, kantig) und Verweis
+const tfSel = el('rect', { x: 545 - 22, y: zu - 52 - 22, width: 44, height: 44, fill: 'none', stroke: '#4b8dfa', 'stroke-width': 2, opacity: 0 }, P);
+const tfRef = txt(P, 545 - 52, zu - 86, '/104.2', { size: 14, mono: true, fill: '#4b8dfa' }); tfRef.setAttribute('opacity', 0);
+
+// ---- 102 Leistungsteil: drei Motorabgänge
+const L = papiere[102];
+const BUS = [70, 88, 106, 124];
+const busPfade = BUS.map((y, i) => draw(L, `M60 ${y} H610`, i === 3 ? '#7d8d85' : LINE, 1.8));
+const busTxt = ['L1', 'L2', 'L3', 'PE'].map((s, i) => txt(L, 30, BUS[i] + 5, s, { size: 13, mono: true }));
+const ABG = [170, 330, 490];
+const abgaenge = ABG.map((x, n) => {
+  const g = el('g', {}, L);
+  const ph = [-14, 0, 14];
+  const oben = ph.map((dx, i) => draw(g, `M${x + dx} ${BUS[i]} V178`, LINE, 1.8));
+  const q = pop(g, x, 200); el('rect', { x: -30, y: -22, width: 60, height: 44, ...BOX }, q.i);
+  const hebel = el('line', { x1: -16, y1: 10, x2: 16, y2: -10, stroke: LINE, 'stroke-width': 2 }, q.i);
+  txt(q.i, 40, 5, `-102Q${2 * n + 2}`, { size: 13, mono: true, fill: '#a9b8b0' });
+  const unten = ph.map((dx) => draw(g, `M${x + dx} 222 V262`, LINE, 1.8));
+  const kl = pop(g, x, 268); ph.concat([28]).forEach((dx) => el('rect', { x: dx - 5, y: -6, width: 10, height: 12, fill: 'var(--paper)', stroke: LINE, 'stroke-width': 1.6 }, kl.i));
+  const klNr = ph.concat([28]).map((dx, i) => txt(kl.i, dx, -12, String(4 * n + i + 1), { size: 11, mono: true, anchor: 'middle', fill: '#b4df4c' }));
+  const pe = draw(g, `M${x + 28} ${BUS[3]} V262`, '#7d8d85', 1.6);
+  const mot = ph.map((dx) => draw(g, `M${x + dx} 274 V316`, LINE, 1.8));
+  const ader = ph.map((dx, i) => txt(g, x + dx - 3, 298, String(i + 1), { size: 10.5, mono: true, anchor: 'end', fill: '#b4df4c' }));
+  const m = pop(g, x, 348); el('circle', { r: 34, ...BOX }, m.i); txt(m.i, 0, -2, 'M', { size: 20, anchor: 'middle', fill: '#eef4f0' }); txt(m.i, 0, 18, '3~', { size: 13, anchor: 'middle', fill: '#a9b8b0' });
+  txt(m.i, 44, 5, `-102M${2 * n + 2}`, { size: 13, mono: true });
+  // Spannung (Simulation): rote Kopien der Leiter
+  const rotO = ph.map((dx, i) => draw(g, `M${x + dx} ${BUS[i]} V178`, '#ff6b5e', 2.4));
+  const rotU = ph.map((dx) => draw(g, `M${x + dx} 222 V316`, '#ff6b5e', 2.4));
+  return { g, oben, q, hebel, unten, kl, klNr, pe, mot, ader, m, rotO, rotU };
+});
+const busRot = BUS.slice(0, 3).map((y) => draw(L, `M60 ${y} H610`, '#ff6b5e', 2.4));
+
+// ---- 104 Feldgeräte: SPS-Karte, Klemmen, Kabel, zwei Fühler mit Verweis ins Prinzip
+const F = papiere[104];
+const karte = pop(F, 330, 96); el('rect', { x: -230, y: -34, width: 460, height: 68, ...BOX }, karte.i);
+txt(karte.i, -214, -8, '-103A2  Analog-Eingang', { size: 14, mono: true, fill: '#a9b8b0' });
+[-150, -60, 30, 120].forEach((dx, i) => { el('rect', { x: dx - 26, y: 6, width: 52, height: 20, fill: 'none', stroke: '#2f4439' }, karte.i); txt(karte.i, dx, 21, `AI${i}`, { size: 12, mono: true, anchor: 'middle', fill: '#7d8d85' }); });
+const FG = [{ x: 180, ch: -150, tag: '-104B2', ref: '/100.4' }, { x: 420, ch: -60, tag: '-104B4', ref: '/100.4' }];
+const feld = FG.map((f, n) => {
+  const g = el('g', {}, F);
+  const leit = draw(g, `M${330 + f.ch - 8} 130 V170 H${f.x - 8} V236 M${330 + f.ch + 8} 130 V160 H${f.x + 8} V236`, LINE, 1.8);
+  const kl = pop(g, f.x, 242); [-8, 8].forEach((dx) => el('rect', { x: dx - 5, y: -6, width: 10, height: 12, fill: 'var(--paper)', stroke: LINE, 'stroke-width': 1.6 }, kl.i));
+  txt(kl.i, 22, 5, `X2:${2 * n + 1}`, { size: 12, mono: true });
+  const kab = draw(g, `M${f.x - 8} 248 V302 M${f.x + 8} 248 V302`, LINE, 1.8);
+  const kt = txt(g, f.x + 18, 282, `-W${5 + n}  2×0,75`, { size: 12, mono: true, fill: '#7d8d85' });
+  const s = pop(g, f.x, 318); el('circle', { r: 16, ...BOX }, s.i); txt(s.i, 0, 5, 'T', { size: 15, anchor: 'middle', fill: '#eef4f0' });
+  txt(s.i, 24, 5, f.tag, { size: 13, mono: true, fill: '#a9b8b0' });
+  const ref = txt(g, f.x - 22, 362, n === 0 ? 'TF02  /100.6' : 'TF01  /100.6', { size: 13.5, mono: true, fill: '#4b8dfa' });
+  return { g, leit, kl, kab, kt, s, ref };
+});
+// der Verweis, auf den geklickt wird: TF01 im Prinzip
+feld[1].ref.textContent = 'TF01  /100.6';
+feld[0].ref.textContent = 'TF02  /100.7';
+
+// ---------------------------------------------------------------- KI-Spalte
+const STEPS = [
+  { t: T.anlage + .1, s: 'Typical «Lüftungsgerät WRG» gewählt' },
+  { t: T.anlage + 1.0, s: '11 Komponenten gesetzt' },
+  { t: T.anlage + 2.6, s: 'Kanäle verbunden und beschriftet' },
+  { t: T.abgang + .4, s: '3 Motorabgänge an L1 bis L3' },
+  { t: T.abgang + 2.6, s: 'Kennzeichen nach Pfad vergeben' },
+  { t: T.verweis + .3, s: '2 Fühler mit Klemmen und Kabel' },
+  { t: T.verweis + 1.4, s: 'Kanäle der SPS belegt, Verweise gesetzt' },
+];
+const CHECK = '<svg viewBox="0 0 16 16"><path d="M2.5 8.5 6.5 12.5 13.5 4" fill="none" stroke="#1fb46a" stroke-width="2.2" stroke-linecap="square"/></svg>';
+const kpInner = $('kpInner');
+kpInner.innerHTML = `<div class="du" id="kDu">${PROMPT}</div><div class="wer" id="kWer">Zeichner</div>` +
+  STEPS.map((s, i) => `<div class="st" id="kS${i}">${CHECK}<span>${s.s}</span></div>`).join('') +
+  `<div class="karte" id="kKarte"><b id="kKb">Vorschlag für Blatt 102</b><p id="kKp">Klemmen nummeriert, 24 Leiternummern. Prüfung ohne Befund.</p><div class="knoepfe" id="kKn"><span class="ja" id="kJa">Übernehmen</span><span class="nein">Verwerfen</span></div></div>`;
+
+// ---------------------------------------------------------------- Versionen (unten)
+const VROWS = [
+  { m: 'Klemmen und Leiternummern', von: 'Zeichner', ki: true, neu: true },
+  { m: 'Fühler und SPS-Kanäle', von: 'Zeichner', ki: true },
+  { m: 'Motorabgänge Ventilatoren', von: 'Zeichner', ki: true },
+  { m: 'Lüftungsgerät mit WRG', von: 'Zeichner', ki: true },
+  { m: 'Formular und Einspeisung', von: 'Du' },
+];
+const bpRows = $('bpRows');
+const vEls = VROWS.map((r, i) => {
+  const d = document.createElement('div'); d.className = 'row';
+  d.innerHTML = `<svg class="gr" viewBox="0 0 56 38"><line x1="22" y1="${i === 0 ? 19 : 0}" x2="22" y2="${i === VROWS.length - 1 ? 19 : 38}" stroke="#3b5045" stroke-width="2"/>` +
+    `<rect class="ring" x="15.5" y="12.5" width="13" height="13" fill="none" stroke="#eef4f0" stroke-width="1.6" opacity="0"/>` +
+    `<rect x="18.5" y="15.5" width="7" height="7" fill="${r.ki ? '#b4df4c' : '#a9b8b0'}"/></svg>` +
+    `<div class="tx"><span class="tag" style="display:none">aktuell</span><span>${r.m}</span></div>` +
+    `<div class="von">${r.ki ? '<span class="ki">KI</span>' : ''}${r.von}</div>`;
+  bpRows.appendChild(d); return d;
+});
+
+// ---------------------------------------------------------------- Zeiger
+// [Zeit, x, y] auf der Bühne; Klicks bei KLICK
+const CUR = [
+  [3.7, 1560, 700], [4.45, 1460, 548], [4.9, 1470, 560],
+  [18.5, 1500, 760], [19.35, 0, 0, 'ref'], [20.6, 0, 0, 'ref2'],
+  [23.4, 1640, 820], [24.35, 0, 0, 'ja'], [25.4, 0, 0, 'ja2'],
+  [29.0, 1200, 760], [29.75, 0, 0, 'q'], [30.6, 0, 0, 'q2'],
+];
+const KLICK = [T.senden, 19.45, 24.45, 29.85];
+const ZEIGT = [[3.6, 5.1], [18.4, 21.0], [23.3, 25.8], [28.9, 30.8]];
+
+// ---------------------------------------------------------------- Kamera auf dem Blattstreifen
+// [Zeit, Blatt-x, y, Zoom]; dazwischen weich
+const VB = { w: 700, h: 688 };
+const CAM = [
+  [0, -20, 0, 1], [T.abgang - .3, -20, 0, 1], [T.abgang + .5, 740, 0, 1], [T.verweis - .3, 740, 0, 1], [T.verweis + .4, 1500, 0, 1],
+  [T.sprung, 1500, 0, 1], [T.sprung + 1.1, -20, 0, 1], [T.version - .2, -20, 0, 1], [T.version + .6, 740, 0, 1],
+  [T.ueber + .4, 740, 0, 1], [T.ueber + 1.0, 740, 70, 1], [T.sim - .3, 740, 70, 1], [T.sim + .3, 740, 0, 1],
+];
+function kamera(t) {
+  let i = 0; while (i < CAM.length - 1 && CAM[i + 1][0] <= t) i++;
+  const a = CAM[i], b = CAM[Math.min(i + 1, CAM.length - 1)];
+  const x = b[0] > a[0] ? eio(k(t, a[0], b[0])) : 0;
+  const cx = lerp(a[1], b[1], x), cy = lerp(a[2], b[2], x), z = lerp(a[3], b[3], x);
+  sheet.setAttribute('viewBox', `${cx} ${cy} ${VB.w / z} ${VB.h / z}`);
+}
+
+// ---------------------------------------------------------------- Bild zur Zeit t
+const ON = (e, v) => e.setAttribute('stroke-dashoffset', (1 - v).toFixed(4));
+const OP = (e, v) => { if (e.style) e.style.opacity = v; else e.setAttribute('opacity', v); };
+const POP = (c, v) => { const s = lerp(.82, 1, eo(v)); c.i.setAttribute('transform', `scale(${s.toFixed(4)})`); c.w.setAttribute('opacity', cl(v * 1.6).toFixed(3)); };
+const rect = (r) => r; // Lesbarkeit
+
+function render(t) {
+  // ---- Eingabefeld und Übergang: der Kasten des Feldes wächst zum Fenster, am Schluss schrumpft das Fenster zurück
+  const fIn = eo(k(t, T.feldEin, T.feldEin + .9));
+  const mo = eio(k(t, T.morphA, T.morphB));                  // 0 = Feld, 1 = Fenster
+  const mz = eio(k(t, T.schlussA + .35, T.schlussA + 1.25));  // 1 = wieder Feld
+  const m = t < T.schlussA ? mo : 1 - mz;
+  const field = $('field');
+  const FR = [410, 474, 1100, 132, 22], WR = [600, 120, 1260, 800, 16];
+  const r = FR.map((v, i) => lerp(v, WR[i], m));
+  field.style.left = `${r[0].toFixed(2)}px`; field.style.top = `${r[1].toFixed(2)}px`;
+  field.style.width = `${r[2].toFixed(2)}px`; field.style.height = `${r[3].toFixed(2)}px`; field.style.borderRadius = `${r[4].toFixed(2)}px`;
+  const mix = (a, b, x) => { const p = (h) => [1, 3, 5].map((j) => parseInt(h.slice(j, j + 2), 16)); const A = p(a), B = p(b); return `rgb(${A.map((v, j) => Math.round(lerp(v, B[j], x))).join(',')})`; };
+  field.style.background = mix('#12211b', '#0c1914', m);
+  field.style.boxShadow = `inset 0 0 0 1.5px ${mix('#3b5045', '#20332b', m)}`;
+  const aus = 1 - k(t, T.schlussB - .2, T.schlussB + .3);     // Kasten verschwindet, wenn der Schluss erscheint
+  field.style.opacity = (fIn * aus).toFixed(3);
+  field.style.transform = m > 0 ? 'none' : `translateY(${lerp(14, 0, fIn).toFixed(2)}px) scale(${lerp(.97, 1, fIn).toFixed(4)})`;
+  const inhalt = (1 - k(m, 0, .18)) * (t < T.schlussA ? 1 : 0);
+  $('ftext').style.opacity = inhalt; $('send').style.opacity = inhalt;
+  const n = Math.round(PROMPT.length * k(t, T.tippA, T.tippB));
+  const caretAn = t < T.senden && (Math.floor(t * 1.9) % 2 === 0 || (t > T.tippA && t < T.tippB));
+  $('ftext').innerHTML = n === 0 ? (caretAn ? '<i id="caret"></i>' : '') + `<span class="ph">Was soll ich zeichnen?</span>` : PROMPT.slice(0, n) + (caretAn ? '<i id="caret"></i>' : '');
+  const voll = t > T.tippB;
+  $('send').style.background = voll ? '#1fb46a' : '#182a22';
+  $('sendp').setAttribute('stroke', voll ? '#07120d' : '#7d8d85');
+  const druck = k(t, T.senden - .05, T.senden + .05) * (1 - k(t, T.senden + .08, T.senden + .25));
+  $('send').style.transform = `scale(${(1 - .08 * druck).toFixed(4)})`;
+
+  // ---- Fenster: erscheint, wenn der Kasten seine Grösse erreicht hat, und geht vor dem Schrumpfen
+  const win = $('win');
+  const winSicht = t < T.schlussA ? k(mo, .82, 1) : 1 - k(t, T.schlussA, T.schlussA + .35);
+  win.style.opacity = winSicht.toFixed(3);
+  win.style.clipPath = 'none';
+  const push = lerp(1, 1.012, k(t, T.morphB, T.schlussA));
+  win.style.transform = `scale(${push.toFixed(4)})`;
+  $('ui').style.opacity = 1;
+
+  // ---- Titelleiste, Menüband, Baum
+  const blatt = t < T.abgang ? 100 : t < T.verweis ? 102 : t < T.sprung + .5 ? 104 : t < T.version ? 100 : 102;
+  $('tbBlatt').textContent = '/ ' + { 100: '100 Prinzipschema', 102: '102 Leistungsteil', 104: '104 Feldgeräte' }[blatt];
+  const selY = { 100: 18 + 36 + 0, 102: 18 + 36 + 38 + 36 + 38, 104: 18 + 36 + 38 + 36 + 38 * 3 }[blatt];
+  $('lpSel').style.top = `${selY}px`;
+  $('rbTyp').className = t > T.anlage && t < T.abgang ? 'an' : '';
+  $('rbPak').className = t > T.abgang && t < T.verweis ? 'an' : '';
+  $('rbSim').className = t > T.sim && t < T.schlussA ? 'an' : '';
+
+  // ---- Prinzipschema
+  ON(ductZu, eio(k(t, T.anlage + .9, T.anlage + 2.4)));
+  ON(ductAb, eio(k(t, T.anlage + 1.3, T.anlage + 2.8)));
+  pName.forEach((e, i) => OP(e, k(t, T.anlage + 2.2 + i * .1, T.anlage + 2.7 + i * .1)));
+  comps.forEach((c, i) => POP(c, k(t, T.anlage + .7 + i * .18, T.anlage + 1.2 + i * .18)));
+  const sprungZ = k(t, T.sprung + .9, T.sprung + 1.2) * (1 - k(t, T.version - .4, T.version - .1));
+  tfSel.setAttribute('opacity', sprungZ); tfRef.setAttribute('opacity', sprungZ);
+
+  // ---- Leistungsteil
+  busPfade.forEach((p, i) => ON(p, eio(k(t, T.abgang + .2 + i * .08, T.abgang + 1.0 + i * .08))));
+  busTxt.forEach((e) => OP(e, k(t, T.abgang + .3, T.abgang + .8)));
+  abgaenge.forEach((a, n) => {
+    const s = T.abgang + .8 + n * .6;
+    a.oben.forEach((p) => ON(p, eio(k(t, s, s + .5))));
+    POP(a.q, k(t, s + .35, s + .75));
+    a.unten.forEach((p) => ON(p, eio(k(t, s + .6, s + .9))));
+    POP(a.kl, k(t, s + .8, s + 1.1));
+    ON(a.pe, eio(k(t, s + .5, s + 1.0)));
+    a.mot.forEach((p) => ON(p, eio(k(t, s + 1.0, s + 1.3))));
+    POP(a.m, k(t, s + 1.15, s + 1.6));
+    // KI-Vorschlag: Klemmen- und Leiternummern erst lindgrün, nach «Übernehmen» normal
+    const vor = k(t, T.version + .5 + n * .15, T.version + .9 + n * .15);
+    const nachUeber = k(t, T.ueber, T.ueber + .3);
+    const farbe = nachUeber > .5 ? '#a9b8b0' : '#b4df4c';
+    a.klNr.concat(a.ader).forEach((e) => { e.setAttribute('opacity', vor); e.setAttribute('fill', farbe); });
+    // Simulation: Spannung von oben nach unten; Abgang 2 fällt nach dem Klick auf den Schutzschalter
+    const ein = k(t, T.sim + .5 + n * .12, T.sim + 1.0 + n * .12);
+    a.rotO.forEach((p) => ON(p, eio(ein)));
+    const aus = n === 1 ? k(t, T.aus, T.aus + .25) : 0;
+    const ende = k(t, T.schlussA - .3, T.schlussA);
+    a.rotU.forEach((p) => { ON(p, eio(k(t, T.sim + 1.0 + n * .12, T.sim + 1.5 + n * .12))); p.setAttribute('opacity', (1 - aus) * (1 - ende)); });
+    a.rotO.forEach((p) => p.setAttribute('opacity', 1 - ende));
+    a.hebel.setAttribute('transform', n === 1 ? `rotate(${(aus * 34).toFixed(2)})` : '');
+  });
+  busRot.forEach((p) => { ON(p, eio(k(t, T.sim + .2, T.sim + .7))); p.setAttribute('opacity', 1 - k(t, T.schlussA - .3, T.schlussA)); });
+
+  // ---- Feldgeräte
+  POP(karte, k(t, T.verweis + .4, T.verweis + .8));
+  feld.forEach((f, n) => {
+    const s = T.verweis + .5 + n * .3;
+    ON(f.leit, eio(k(t, s, s + .5)));
+    POP(f.kl, k(t, s + .3, s + .55));
+    ON(f.kab, eio(k(t, s + .45, s + .7)));
+    OP(f.kt, k(t, s + .6, s + .85));
+    POP(f.s, k(t, s + .6, s + .95));
+    OP(f.ref, k(t, s + .8, s + 1.05));
+  });
+  const refHi = k(t, 19.3, 19.45);
+  feld[1].ref.setAttribute('text-decoration', refHi > .5 && t < T.sprung + .6 ? 'underline' : 'none');
+
+  // ---- KI-Spalte: Schritte, Vorschlag, Übernehmen
+  OP($('kDu'), k(t, T.morphB - .3, T.morphB + .1));
+  OP($('kWer'), k(t, T.anlage, T.anlage + .3));
+  STEPS.forEach((s, i) => { const e = $('kS' + i); const v = k(t, s.t, s.t + .35); e.style.opacity = v; e.style.transform = `translateY(${lerp(8, 0, eo(v)).toFixed(2)}px)`; });
+  const kv = k(t, T.version + .2, T.version + .6);
+  $('kKarte').style.opacity = kv; $('kKarte').style.transform = `translateY(${lerp(10, 0, eo(kv)).toFixed(2)}px)`;
+  const ueber = t > T.ueber;
+  $('kKb').textContent = ueber ? 'Übernommen' : 'Vorschlag für Blatt 102';
+  $('kKb').style.color = ueber ? '#eef4f0' : '#b4df4c';
+  $('kKarte').style.background = ueber ? '#12211b' : '#16230f';
+  $('kKarte').style.boxShadow = ueber ? 'inset 0 0 0 1.5px #20332b' : 'inset 0 0 0 1.5px #4f6a1c';
+  $('kKn').style.display = ueber ? 'none' : 'flex';
+  $('kKp').textContent = ueber ? 'Als Version festgehalten.' : 'Klemmen nummeriert, 24 Leiternummern. Prüfung ohne Befund.';
+  const dJa = k(t, 24.4, 24.48) * (1 - k(t, 24.5, 24.62));
+  $('kJa').style.transform = `scale(${(1 - .06 * dJa).toFixed(4)})`;
+  // Liste rollt, sobald sie länger ist als der Platz
+  const innerH = kpInner.scrollHeight, platz = kpInner.parentElement.clientHeight;
+  const ziel = Math.max(0, innerH - platz + 8);
+  const roll = t < T.version ? Math.min(ziel, Math.max(0, (k(t, T.verweis + 1.2, T.verweis + 1.8)) * ziel * .6)) : ziel * eio(k(t, T.version, T.version + .6));
+  kpInner.style.transform = `translateY(${(-roll).toFixed(2)}px)`;
+
+  // ---- Versionen unten
+  const bpH = 214 * eio(k(t, T.ueber + .3, T.ueber + .9)) * (1 - eio(k(t, T.sim - .4, T.sim + .1)));
+  $('bp').style.height = `${bpH.toFixed(2)}px`;
+  const neuIn = eo(k(t, T.ueber + .9, T.ueber + 1.4));
+  vEls.forEach((d, i) => {
+    const y = i === 0 ? 0 : (i - 1 + neuIn) * 38;
+    d.style.top = `${y}px`;
+    if (i === 0) { d.style.opacity = neuIn; d.style.transform = `translateX(${lerp(-16, 0, neuIn).toFixed(2)}px)`; }
+    const kopf = (i === 0 && neuIn > .5) || (i === 1 && neuIn <= .5);
+    d.querySelector('.tag').style.display = kopf ? 'inline-block' : 'none';
+    d.querySelector('.ring').setAttribute('opacity', kopf ? 1 : 0);
+    d.style.color = kopf ? '#eef4f0' : '#a9b8b0';
+  });
+
+  // ---- Titel links
+  CAPS.forEach((c, i) => {
+    const d = capEls[i];
+    const ein = eo(k(t, c.a, c.a + .8)), aus = k(t, c.b - .35, c.b);
+    d.style.opacity = (1 - aus).toFixed(3);
+    d.style.top = `${430}px`;
+    d.querySelector('.k').style.opacity = ein;
+    d.querySelectorAll('.z span').forEach((s, j) => { const v = eo(k(t, c.a + .1 + j * .12, c.a + .9 + j * .12)); s.style.transform = `translateY(${lerp(108, 0, v).toFixed(2)}%)`; });
+    d.style.display = t > c.a - .1 && t < c.b + .05 ? 'block' : 'none';
+  });
+
+  // ---- Schluss
+  const o = $('outro');
+  const oIn = k(t, T.schlussB, T.schlussB + 1.0);
+  o.style.opacity = t < T.schlussB ? 0 : (1 - k(t, T.ende, DUR)).toFixed(3);
+  [['o1', 0], ['o2', .15], ['o3', .4]].forEach(([id, d]) => { const v = eo(k(t, T.schlussB + d, T.schlussB + d + .9)); $(id).style.opacity = v; $(id).style.transform = `translateY(${lerp(22, 0, v).toFixed(2)}px)`; });
+  o.querySelector('.m').style.opacity = eo(k(t, T.schlussB - .1, T.schlussB + .6));
+
+  // ---- Kamera und Zeiger
+  kamera(t);
+  zeiger(t);
+}
+
+// Zeiger: fährt zu den Zielen; Ziele im Fenster werden zur Laufzeit gemessen
+function ziel(name) {
+  const r = (e) => { const b = e.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; };
+  if (name === 'ref' || name === 'ref2') { const [x, y] = r(feld[1].ref); return name === 'ref' ? [x - 10, y + 2] : [x + 30, y + 60]; }
+  if (name === 'ja' || name === 'ja2') { const [x, y] = r($('kJa')); return name === 'ja' ? [x - 6, y + 4] : [x + 40, y + 90]; }
+  if (name === 'q' || name === 'q2') { const [x, y] = r(abgaenge[1].q.w); return name === 'q' ? [x - 4, y + 2] : [x + 60, y + 80]; }
+  return null;
+}
+let lastCur = null;
+function zeiger(t) {
+  const c = $('cursor');
+  const sicht = ZEIGT.reduce((v, [a, b]) => Math.max(v, k(t, a, a + .25) * (1 - k(t, b - .25, b))), 0);
+  c.style.opacity = sicht.toFixed(3);
+  if (sicht <= 0) return;
+  const P = CUR.map(([tt, x, y, nm]) => { if (nm) { const z = ziel(nm); return [tt, z[0], z[1]]; } return [tt, x, y]; });
+  let i = 0; while (i < P.length - 1 && P[i + 1][0] <= t) i++;
+  const a = P[i], b = P[Math.min(i + 1, P.length - 1)];
+  const x = b[0] > a[0] && t > a[0] ? eio(k(t, a[0], b[0])) : 0;
+  const px = lerp(a[1], b[1], x), py = lerp(a[2], b[2], x);
+  const druck = KLICK.reduce((v, kt) => Math.max(v, k(t, kt - .06, kt) * (1 - k(t, kt + .04, kt + .18))), 0);
+  c.style.transform = `translate(${(px - 7).toFixed(2)}px, ${(py - 4).toFixed(2)}px) scale(${(1 - .12 * druck).toFixed(4)})`;
+}
+
+// ---------------------------------------------------------------- Schnittstelle zu render.mjs
+window.__duration = DUR;
+window.__cues = CUES;
+window.__render = render;
+window.__ready = document.fonts.ready.then(() => { render(0); return true; });
+if (!location.search.includes('render')) {
+  // Vorschau im Browser: in Echtzeit abspielen, Leertaste = Pause
+  let t0 = performance.now(), pause = false, tp = 0;
+  addEventListener('keydown', (e) => { if (e.code === 'Space') { pause = !pause; if (!pause) t0 = performance.now() - tp * 1000; } });
+  const lauf = () => { if (!pause) { tp = ((performance.now() - t0) / 1000) % DUR; render(tp); } requestAnimationFrame(lauf); };
+  document.fonts.ready.then(lauf);
+}
+</script>
+</body>
+</html>

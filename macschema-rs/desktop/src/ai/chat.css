@@ -1,0 +1,175 @@
+/* Chat: Anhänge als Chips, Statuszeile mit fester Höhe, Quellen, Optionen-Menü. Nur Werte aus den Tokens. */
+.ch-files { display: flex; flex-wrap: wrap; gap: 4px; align-self: stretch; }
+.ch-chip { display: inline-flex; align-items: center; gap: 4px; height: 20px; max-width: 100%; padding: 0 4px 0 6px; border-radius: var(--radius-1); background: var(--surface-2); color: var(--ink); font-size: 11px; }
+.ch-chip .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 150px; }
+.ch-chip .size { color: var(--ink-muted); white-space: nowrap; }
+.ch-chip button { all: unset; display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: var(--radius-1); color: var(--ink-muted); cursor: default; }
+.ch-chip button:hover { background: var(--line); color: var(--ink); }
+.ch-chip.is-sent { background: transparent; padding: 0; height: auto; color: var(--ink-muted); }
+
+/* Eine Zeile unter der Liste, immer gleich hoch: Modell und Kosten, Aufnahme, Hinweis. */
+.ch-strip { height: 18px; flex: none; margin: 0 var(--space-4); display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--ink-muted); white-space: nowrap; overflow: hidden; }
+.ch-strip .txt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ch-strip .txt.is-now { color: var(--ink); }
+.ch-meter { flex: none; width: 56px; height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.ch-meter > i { display: block; height: 100%; background: var(--ink-muted); }
+
+/* KI-Zugang (Dialog und Einstellungen): je Anbieter ein Block, Zustand als Zeichen + Wort. */
+.pv { display: grid; }
+.pv-empty { padding: 10px var(--form-pad, 12px) 4px; }
+.pv-row { display: grid; gap: 6px; padding: 10px var(--form-pad, 12px); border-bottom: 1px solid var(--line); }
+.pv-head { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.pv-name { white-space: nowrap; }
+.pv-kind { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
+.pv-state { display: inline-flex; align-items: center; gap: 4px; flex: none; white-space: nowrap; font-size: 12px; color: var(--ink-muted); align-self: center; }
+.pv-state.is-ok { color: var(--ai); }
+.pv-state.is-warn { color: var(--warn); }
+.pv-state.is-bad { color: var(--danger); }
+.pv-line { display: flex; gap: 8px; }
+.pv-line .sg-input { flex: 1; min-width: 0; }
+.pv-why { font-size: 12px; line-height: 16px; color: var(--danger); padding: 0 var(--form-pad, 12px); }
+.pv-row .pv-why { padding: 0; }
+.pv-ok { font-size: 11px; }
+.pv-acts { display: flex; align-items: center; gap: 12px; }
+.pv-add { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px var(--form-pad, 12px); }
+.pv-add .sg-btn { gap: 4px; }
+
+/* Sprachmodus: Wolke an Stelle des Verlaufs, gleiche Fläche. Zustand und Gehörtes mit fester Höhe. */
+.vv { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: stretch; padding: 16px 12px 8px; overflow: hidden; }
+.vv-main { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; }
+.vv-said { height: 36px; flex: none; max-width: 100%; font-size: 12px; line-height: 18px; color: var(--ink); text-align: center; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.vv-acts { flex: none; display: grid; gap: 4px; }
+.vv-act { display: flex; align-items: center; gap: 4px; height: 28px; padding: 0 4px 0 8px; border: 1px solid var(--line); background: var(--surface-2, transparent); }
+.vv-act .t { flex: 1; min-width: 0; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vv-act .sg-btn { height: 22px; padding: 0 8px; font-size: 12px; }
+.vv-close { position: absolute; top: 4px; right: 4px; }
+.vv-orb { all: unset; display: block; border-radius: 50%; cursor: pointer; }
+.vv-orb:disabled { cursor: default; }
+.vv-orb:focus-visible { outline: 1px solid var(--line-strong); outline-offset: 6px; }
+.vo { position: relative; flex: none; }
+.vo-canvas { display: block; width: 100%; height: 100%; }
+.vo-fallback { position: absolute; inset: 19%; border-radius: 50%; border: 1px solid var(--ink-muted); }
+.vv-word { height: 20px; flex: none; font-size: 13px; color: var(--ink); }
+.vv-heard { height: 36px; flex: none; max-width: 100%; font-size: 12px; line-height: 18px; color: var(--ink-muted); text-align: center; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+
+.ch-src { display: grid; gap: 1px; margin-top: 2px; }
+.ch-src .head { font-size: 11px; color: var(--ink-muted); }
+.ch-src button { all: unset; display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; line-height: 15px; color: var(--ink); text-decoration: underline; text-decoration-color: var(--line-strong); cursor: default; }
+.ch-src button:hover { text-decoration-color: var(--ink); }
+.ch-src .n { color: var(--ink-muted); }
+
+.ch-menu { position: absolute; left: 0; bottom: calc(100% + 6px); width: 296px; max-height: 380px; overflow-y: auto; z-index: 20; }
+.ch-menu .sec { padding: 6px var(--space-4) 2px; font-size: 11px; color: var(--ink-muted); }
+.ch-menu .sep { height: 1px; margin: 4px 0; background: var(--line); }
+.ch-menu .sg-mi[aria-disabled="true"] { color: var(--ink-disabled); }
+.ch-menu .sg-mi[aria-disabled="true"] small { color: var(--ink-disabled); }
+.ch-efforts { display: flex; flex-wrap: wrap; gap: 2px; padding: 2px var(--space-4) 4px; }
+.ch-efforts .sg-toggle { height: 22px; }
+.ch-efforts .sg-toggle[aria-disabled="true"] { color: var(--ink-disabled); }
+.ch-footer { display: flex; align-items: center; gap: 2px; align-self: stretch; }
+.ch-model { flex: 1; min-width: 0; justify-content: flex-start; color: var(--ink-muted); }
+.ch-model span.t { overflow: hidden; text-overflow: ellipsis; }
+.sg-btn.is-on { color: var(--ink); background: var(--on-bg); box-shadow: inset 0 0 0 1px var(--on-line); }
+.sg-btn.is-hot { background: var(--on-bg); color: var(--danger); box-shadow: inset 0 0 0 1px var(--danger); }
+
+/* Liste „Aufträge“ (K1): Kopf 30 wie der Kopf des Auftrags, damit beim Wechsel nichts springt. */
+.tl { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.tl-head { height: 30px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 4px 0 var(--space-4); border-bottom: 1px solid var(--line); }
+.tl-title { font-weight: 600; flex: none; }
+.tl-search { flex: 1; min-width: 0; height: 22px; }
+.tl-filter { height: 26px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 var(--space-4); border-bottom: 1px solid var(--line); font-size: 11px; white-space: nowrap; overflow: hidden; }
+.tl-select { font: inherit; font-size: 11px; color: var(--ink); background: transparent; border: 0; padding: 0; cursor: default; }
+.tl-body { flex: 1; min-height: 0; overflow-y: auto; }
+.tl-empty { padding: 12px; line-height: 18px; }
+.tl-grp { height: 24px; display: flex; align-items: center; justify-content: space-between; padding: 0 var(--space-4); font-size: 11px; font-weight: 600; color: var(--ink-muted); border-bottom: 1px solid var(--line); }
+.tl-row { height: 40px; display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; column-gap: 6px; align-items: center; padding: 0 var(--space-4); cursor: default; }
+.tl-row:hover { background: var(--surface-2); }
+.tl-row.is-current { background: var(--surface-2); box-shadow: inset 2px 0 0 var(--ink-muted); }
+.tl-st { width: 16px; height: 16px; border: 1px solid var(--line-strong); border-radius: var(--radius-1); display: inline-grid; place-items: center; font-size: 10px; color: var(--ink); }
+.tl-text { min-width: 0; display: flex; flex-direction: column; }
+.tl-t, .tl-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tl-t.is-b { font-weight: 600; }
+.tl-sub { font-size: 11px; line-height: 15px; color: var(--ink-muted); }
+.tl-rename { height: 20px; font-size: 12px; }
+.tl-when { font-size: 11px; color: var(--ink-muted); }
+.tl-foot { height: 22px; flex: none; display: flex; align-items: center; padding: 0 var(--space-4); border-top: 1px solid var(--line); font-size: 11px; white-space: nowrap; overflow: hidden; }
+.tl-menu { position: absolute; width: 210px; z-index: 20; }
+.tl-menu .sep { height: 1px; margin: 4px 0; background: var(--line); }
+
+/* Kopf des Auftrags: zur Liste · Agent · Titel · neuer Auftrag. */
+.ch-head { height: 30px; flex: none; display: flex; align-items: center; gap: 2px; padding: 0 4px; border-bottom: 1px solid var(--line); }
+.ch-head .ttl { flex: 1; min-width: 0; padding: 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ch-head .ttl-in { flex: 1; min-width: 0; height: 22px; }
+.ch-resume { margin: 4px var(--space-4) 8px; display: flex; align-items: center; gap: 8px; }
+
+/* K2: angehefteter Plan (zugeklappt 24 px), Schritte, Karten, Modus, Warteschlange, Vorschläge. */
+.ch-plan { flex: none; border-bottom: 1px solid var(--line); }
+.ch-plan-head { all: unset; box-sizing: border-box; width: 100%; height: 24px; display: flex; align-items: center; gap: 8px; padding: 0 var(--space-4); font-size: 11px; cursor: default; }
+.ch-plan-head:hover { background: var(--surface-2); }
+.ch-plan-head .b { font-weight: 600; color: var(--ink); }
+.ch-plan .ch-steps { max-height: 160px; overflow-y: auto; padding: 0 var(--space-4) 6px; }
+.ch-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; font-size: 11px; line-height: 15px; }
+.ch-steps li { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; column-gap: 6px; align-items: start; }
+.ch-steps .box { width: 12px; height: 12px; margin-top: 1px; border: 1px solid var(--line-strong); border-radius: var(--radius-1); display: inline-grid; place-items: center; font-size: 9px; }
+.ch-steps li.is-done .t { color: var(--ink-muted); }
+.ch-steps .pg { color: var(--ink-muted); white-space: nowrap; }
+
+.ch-items { display: grid; gap: 2px; margin-top: 2px; }
+.ch-fold { all: unset; display: flex; align-items: center; gap: 4px; font-size: 11px; line-height: 15px; color: var(--ink-muted); cursor: default; max-width: 100%; }
+.ch-fold .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ch-fold:hover { color: var(--ink); }
+.ch-item { display: flex; gap: 6px; align-items: flex-start; font-size: 11px; line-height: 15px; color: var(--ink-muted); }
+.ch-item svg { flex: none; margin-top: 2px; }
+.ch-item.is-warn { color: var(--ink); }
+.ch-item span { user-select: text; }
+
+.sg-card-ask { margin: 8px var(--space-4); border: 1px solid var(--line-strong); border-radius: var(--radius-1); background: var(--surface-1); padding: 8px 10px; display: grid; gap: 6px; }
+.sg-card-ask .head { font-size: 11px; font-weight: 600; color: var(--ink); }
+.sg-card-ask .q { line-height: 18px; white-space: pre-wrap; user-select: text; }
+.sg-card-ask .acts { display: flex; flex-wrap: wrap; gap: 6px; }
+.sg-card-ask .acts .sg-btn { border: 1px solid var(--line-strong); height: 24px; }
+
+.ch-mode { flex: none; }
+/* Fusszeile der Eingabe: Modus und Modell eng, damit beide ganz lesbar bleiben (280 px Spalte) */
+.ch-footer .sg-btn:not(.sg-btn--icon) { padding: 0 5px; gap: 3px; }
+.ch-limit { display: flex; align-items: center; gap: 8px; padding: 2px var(--space-4) 4px; font-size: 11px; }
+.ch-limit .sg-input { width: 80px; height: 22px; }
+.ch-suggest { max-height: 220px; }
+
+.ch-chip.is-queue { background: transparent; border: 1px dashed var(--line-strong); }
+.ch-chip.is-queue .name { max-width: 200px; cursor: default; }
+
+/* K3: Unteraufträge im Verlauf des Auftraggebers, Hinweis im Unterauftrag. */
+.ch-subs { margin: 4px var(--space-4); display: grid; gap: 2px; padding-left: 8px; border-left: 1px solid var(--line-strong); }
+.ch-sub { all: unset; box-sizing: border-box; height: 24px; display: grid; grid-template-columns: 20px auto minmax(0, 1fr) 12px; column-gap: 6px; align-items: center; font-size: 11px; cursor: default; }
+.ch-sub:hover { background: var(--surface-2); }
+.ch-sub .a { font-weight: 600; color: var(--ink); }
+.ch-sub .s { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ch-parent { all: unset; box-sizing: border-box; height: 24px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 var(--space-4); font-size: 11px; color: var(--ink-muted); border-bottom: 1px solid var(--line); cursor: default; white-space: nowrap; overflow: hidden; }
+.ch-parent:hover { color: var(--ink); }
+.tl-row.is-child { padding-left: 28px; }
+
+/* ---------------------------------------------------------------- K4: Titelleiste „n warten“, Leitstand */
+.sg-waiting { margin-left: auto; height: var(--h-control); display: inline-flex; align-items: center; padding: 0 var(--space-3); border: 1px solid var(--line-strong); border-radius: var(--radius-1); color: var(--ink); font-size: 13px; cursor: default; white-space: nowrap; }
+.sg-waiting:hover { background: var(--surface-2); }
+.sg-waiting + .sg-cmdsearch { margin-left: var(--space-3); }
+
+.ls { height: 100%; display: flex; flex-direction: column; min-height: 0; }
+.ls-bar { flex: none; height: 34px; display: flex; align-items: center; gap: 6px; padding: 0 var(--space-3); border-bottom: 1px solid var(--line); }
+.ls-sep { width: 1px; height: 18px; background: var(--line); margin: 0 4px; }
+.ls-search { width: 200px; margin-left: var(--space-3); }
+.ls-err { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--danger); }
+.ls-body { flex: 1; min-height: 0; overflow: auto; }
+.ls-table { table-layout: fixed; }
+.ls-table thead th { position: sticky; top: 0; background: var(--surface-1); z-index: 1; }
+.ls-table tr { cursor: default; }
+.ls-table tr.is-current td:first-child { box-shadow: inset 2px 0 0 var(--ink-muted); }
+.ls-table td { overflow: hidden; text-overflow: ellipsis; }
+.ls-name { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.ls-name > span:last-child, .ls-name > span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; }
+.ls-twisty { flex: none; width: 16px; text-align: center; color: var(--ink-muted); }
+.ls-branch { margin-left: 12px; }
+.ls-state { display: inline-flex; align-items: center; gap: 6px; }
+.ls-day { flex: none; white-space: nowrap; }
+.ls-day b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.ls-name .is-b { font-weight: 600; }

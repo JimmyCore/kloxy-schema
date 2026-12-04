@@ -1,0 +1,664 @@
+// Symbol-Explorer: linke Spalte, Reiter „Symbole“. Baum Bibliothek › Gruppe › Untergruppe › Symbol (Daten aus dem Kern,
+// `mscore::symtree`), oben Favoriten und Zuletzt verwendet. Suchfeld filtert live (Name, Id, Gruppe, Art), Treffer aufgeklappt.
+// Klick oder Enter stellt das Symbol-Werkzeug scharf (wie der Symbol-Wähler), Ziehen aufs Blatt setzt das Symbol dort: dabei
+// gilt der Plan des Symbol-Werkzeugs (`tool.place`, `place_plan`), die Vorschau unter dem Zeiger ist also das, was gesetzt wird.
+// Die Liste ist virtuell (feste Zeilenhöhe), Vorschaubilder entstehen nur für sichtbare Zeilen und bleiben im Zwischenspeicher.
+
+import { ArrowsInLineVertical, CaretDown, CaretRight, MagnifyingGlass, Star, X } from "@phosphor-icons/react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { execKernel, runCommand } from "../commands/registry";
+import { symbolsIpc, type SymLists, type SymTree, type TreeSym } from "../ipc_symbols";
+import { showTab } from "../dock/actions";
+import { isFloat } from "../dock/model";
+import { store, useUi, view } from "../state";
+import { loadSymbol } from "./SymbolPicker";
+import { addToBar, disarmPart, dropIndexAt, overBar, setFavs } from "./parts";
+import { blit, symbolBitmap, symbolBitmapNow } from "./symbolThumb";
+import "./symbolExplorer.css";
+
+/** Zeilenhöhe (px), für alle Zeilen gleich: die Liste springt nie */
+const ROW = 32;
+/** Kantenlänge des Vorschaubilds in der Zeile */
+const THUMB = 28;
+/** Kantenlänge der grossen Vorschau beim Verweilen */
+const PREVIEW = 176;
+/** ab so vielen Pixeln Bewegung wird aus dem Klick ein Ziehen */
+const DRAG_PX = 6;
+const OPEN_KEY = "sg.symbols.open";
+
+// ------------------------------------------------------------------ Zustand über das Umschalten der Reiter hinaus
+
+let treeCache: SymTree | null = null;
+let treeLoad: Promise<SymTree> | null = null;
+let listsCache: SymLists = { favs: [], recent: [] };
+let lastQuery = "";
+let lastScroll = 0;
+let lastSel = "";
+let focusWanted = false;
+const focusHooks = new Set<() => void>();
+
+function readOpen(): Set<string> | null {
+  try {
+    const raw = localStorage.getItem(OPEN_KEY);
+    return raw ? new Set(JSON.parse(raw) as string[]) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeOpen(s: Set<string>) {
+  try {
+    localStorage.setItem(OPEN_KEY, JSON.stringify([...s]));
+  } catch {
+    // ohne Browserspeicher gilt die Aufklappung nur für diese Sitzung
+  }
+}
+
+let openSet: Set<string> | null = readOpen();
+
+function loadTree(): Promise<SymTree> {
+  if (treeCache) return Promise.resolve(treeCache);
+  if (!treeLoad) {
+    treeLoad = symbolsIpc.tree().then((t) => {
+      treeCache = t;
+      return t;
+    });
+    treeLoad.catch(() => (treeLoad = null));
+  }
+  return treeLoad;
+}
+
+/** Den Explorer zeigen (Reiter „Symbole“, wo immer er steht, auch gelöst) und das Suchfeld fokussieren: Befehl `tool.symbol` (Einfg, Band „Symbol“). */
+export function openSymbolExplorer() {
+  store.set({ message: "SYMBOL" });
+  const z = showTab("symbole", { focus: true });
+  // gelöst: das Fenster des Explorers fokussiert sein Suchfeld selbst (Bitte über die Brücke)
+  if (!z || !isFloat(z)) focusSymbolSearch();
+}
+
+/** Suchfeld des Explorers in diesem Fenster fokussieren (sofort oder sobald der Explorer erscheint). */
+export function focusSymbolSearch() {
+  focusWanted = true;
+  focusHooks.forEach((f) => f());
+}
+
+/** Symbol-Werkzeug mit dem Symbol scharf stellen; das Schattenbild erscheint sofort, der Plan des Kerns folgt. */
+async function arm(id: string) {
+  disarmPart();
+  await execKernel("tool.place", id);
+  // Schattenbild nur, solange das Symbol-Werkzeug noch läuft (Ziehen in die Bauteil-Leiste bricht es ab)
+  void loadSymbol(id).then((d) => store.get().tool === "place" && view.sheet?.seedGhost(id, d?.items ?? null));
+}
+
+/** Fokus aus dem Explorer nehmen: R (drehen), Esc und die Blatt-Tasten gelten dann wieder. */
+function releaseFocus() {
+  const a = document.activeElement as HTMLElement | null;
+  if (a && a !== document.body) a.blur();
+}
+
+// ------------------------------------------------------------------ Zeilen
+
+export interface SymEntry {
+  sym: TreeSym;
+  /** Bibliothek › Gruppe › Untergruppe */
+  where: string;
+  /** Suchtext (klein) */
+  hay: string;
+}
+
+interface Section {
+  key: string;
+  label: string;
+  depth: number;
+  lib?: boolean;
+  children: Section[];
+  syms: SymEntry[];
+}
+
+type Row =
+  | { t: "node"; key: string; parent: string; depth: number; label: string; count: number; open: boolean; lib: boolean }
+  | { t: "sym"; key: string; parent: string; depth: number; e: SymEntry }
+  | { t: "info"; key: string; parent: string; depth: number; text: string };
+
+/** Baum in Abschnitte; eine Gruppe mit nur einer Untergruppe zeigt ihre Symbole direkt. */
+function sections(tree: SymTree): { roots: Section[]; byId: Map<string, SymEntry> } {
+  const byId = new Map<string, SymEntry>();
+  const roots: Section[] = tree.libs.map((lib) => {
+    const lk = `L:${lib.path}`;
+    const secs: Section[] = lib.sectors.map((sec) => {
+      const sk = `${lk}/${sec.code}`;
+      const entries = (gname: string, syms: TreeSym[]) =>
+        syms.map((sym) => {
+          const where = gname ? `${lib.label} › ${sec.name} › ${gname}` : `${lib.label} › ${sec.name}`;
+          const e: SymEntry = { sym, where, hay: `${sym.name} ${sym.id} ${sym.kind} ${sym.art} ${sec.name} ${gname} ${lib.label}`.toLowerCase() };
+          if (!byId.has(sym.id.toUpperCase())) byId.set(sym.id.toUpperCase(), e);
+          return e;
+        });
+      if (sec.groups.length === 1) return { key: sk, label: sec.name, depth: 1, children: [], syms: entries(sec.groups[0].name === sec.groups[0].code ? "" : sec.groups[0].name, sec.groups[0].syms) };
+      return { key: sk, label: sec.name, depth: 1, children: sec.groups.map((g) => ({ key: `${sk}/${g.code}`, label: g.name, depth: 2, children: [], syms: entries(g.name, g.syms) })), syms: [] };
+    });
+    return { key: lk, label: lib.label, depth: 0, lib: true, children: secs, syms: [] };
+  });
+  return { roots, byId };
+}
+
+/** Alle Symbole mit Fundort und Suchtext (für das Schnelleinfügen am Zeiger). */
+export async function symbolIndex(): Promise<{ all: SymEntry[]; byId: Map<string, SymEntry> }> {
+  const { byId } = sections(await loadTree());
+  return { all: [...byId.values()], byId };
+}
+
+/** Symbol scharf stellen (Vorschau am Zeiger), wie ein Klick im Explorer. */
+export const armSymbol = (id: string) => arm(id);
+
+export function words(q: string): string[] {
+  return q.toLowerCase().split(/\s+/).filter(Boolean);
+}
+
+function buildRows(roots: Section[], byId: Map<string, SymEntry>, lists: SymLists, q: string, open: Set<string>, closedInSearch: Set<string>): Row[] {
+  const rows: Row[] = [];
+  const ws = words(q);
+  const hit = (e: SymEntry) => ws.every((w) => e.hay.includes(w));
+  if (ws.length === 0) {
+    const special = (key: string, label: string, ids: string[], empty: string) => {
+      const es = ids.map((id) => byId.get(id.toUpperCase())).filter((e): e is SymEntry => !!e);
+      if (es.length === 0 && !empty) return;
+      const isOpen = open.has(key);
+      rows.push({ t: "node", key, parent: "", depth: 0, label, count: es.length, open: isOpen, lib: true });
+      if (!isOpen) return;
+      if (es.length === 0) rows.push({ t: "info", key: `${key}|leer`, parent: key, depth: 1, text: empty });
+      for (const e of es) rows.push({ t: "sym", key: `${key}|${e.sym.id}`, parent: key, depth: 1, e });
+    };
+    special("fav", "Favoriten", lists.favs, "");
+    special("recent", "Zuletzt verwendet", lists.recent, "");
+  }
+  const walk = (s: Section, parent: string): void => {
+    const own = ws.length ? s.syms.filter(hit) : s.syms;
+    // Zahl der (passenden) Symbole im Abschnitt
+    const countOf = (x: Section): number => (ws.length ? x.syms.filter(hit).length : x.syms.length) + x.children.reduce((n, c) => n + countOf(c), 0);
+    const count = countOf(s);
+    if (ws.length && count === 0) return;
+    const isOpen = ws.length ? !closedInSearch.has(s.key) : open.has(s.key);
+    rows.push({ t: "node", key: s.key, parent, depth: s.depth, label: s.label, count, open: isOpen, lib: !!s.lib });
+    if (!isOpen) return;
+    for (const c of s.children) walk(c, s.key);
+    for (const e of own) rows.push({ t: "sym", key: `${s.key}|${e.sym.id}`, parent: s.key, depth: s.depth + 1, e });
+  };
+  for (const r of roots) walk(r, "");
+  return rows;
+}
+
+/** Name mit hervorgehobenen Suchwörtern. */
+export function Marked({ text, q }: { text: string; q: string }) {
+  const ws = words(q);
+  if (!ws.length) return <>{text}</>;
+  const low = text.toLowerCase();
+  const mark = new Array<boolean>(text.length).fill(false);
+  for (const w of ws) {
+    for (let i = low.indexOf(w); i >= 0; i = low.indexOf(w, i + 1)) for (let k = i; k < i + w.length; k++) mark[k] = true;
+  }
+  const out: React.ReactNode[] = [];
+  let i = 0;
+  while (i < text.length) {
+    let j = i;
+    while (j < text.length && mark[j] === mark[i]) j++;
+    out.push(mark[i] ? <mark key={i} className="se-hit">{text.slice(i, j)}</mark> : text.slice(i, j));
+    i = j;
+  }
+  return <>{out}</>;
+}
+
+function Thumb({ id, size }: { id: string; size: number }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    let alive = true;
+    const cv = ref.current;
+    if (!cv) return;
+    const now = symbolBitmapNow(id, size, size >= 64);
+    if (now !== undefined) {
+      if (now) blit(cv, now);
+      return;
+    }
+    cv.getContext("2d")?.clearRect(0, 0, cv.width, cv.height);
+    void symbolBitmap(id, size, size >= 64).then((b) => {
+      if (alive && b && ref.current) blit(ref.current, b);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [id, size]);
+  return <canvas ref={ref} className={size >= 64 ? "se-preview-img" : "se-thumb"} style={{ width: size, height: size }} aria-hidden="true" />;
+}
+
+// ------------------------------------------------------------------ Explorer
+
+export function SymbolExplorer() {
+  const nav = useUi((s) => s.nav);
+  const tool = useUi((s) => s.tool);
+  const [tree, setTree] = useState<SymTree | null>(treeCache);
+  const [error, setError] = useState("");
+  const [lists, setLists] = useState<SymLists>(listsCache);
+  const [q, setQ] = useState(lastQuery);
+  const [open, setOpen] = useState<Set<string>>(() => openSet ?? new Set());
+  const [closedInSearch, setClosedInSearch] = useState<Set<string>>(new Set());
+  const [sel, setSel] = useState(lastSel);
+  const [scroll, setScroll] = useState(lastScroll);
+  const [height, setHeight] = useState(480);
+  const [hover, setHover] = useState<{ e: SymEntry; top: number; left: number } | null>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const hoverTimer = useRef(0);
+  const dragging = useRef(false);
+
+  useEffect(() => {
+    let alive = true;
+    loadTree()
+      .then((t) => {
+        if (!alive) return;
+        setTree(t);
+        // erstes Öffnen: Favoriten, Zuletzt und die Bibliotheken aufgeklappt
+        if (!openSet) {
+          openSet = new Set(["fav", "recent", ...t.libs.map((l) => `L:${l.path}`)]);
+          setOpen(openSet);
+        }
+      })
+      .catch((e) => alive && setError(String(e)));
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  // Stern im Menüband (Variantenmenü, Leiste): Favoriten hier übernehmen
+  useEffect(() => {
+    const f = (e: Event) => {
+      const l = (e as CustomEvent<SymLists>).detail;
+      listsCache = l;
+      setLists(l);
+    };
+    window.addEventListener("kloxy:symlists", f);
+    return () => window.removeEventListener("kloxy:symlists", f);
+  }, []);
+
+  // Zuletzt verwendet folgt jedem gesetzten Symbol (das Projekt ändert sich, das Werkzeug wechselt)
+  useEffect(() => {
+    let alive = true;
+    void symbolsIpc
+      .lists()
+      .then((l) => {
+        listsCache = l;
+        if (alive) setLists(l);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [nav, tool]);
+
+  // Fokuswunsch von `tool.symbol`
+  useEffect(() => {
+    const go = () => {
+      if (!focusWanted) return;
+      focusWanted = false;
+      requestAnimationFrame(() => {
+        input.current?.focus();
+        input.current?.select();
+      });
+    };
+    focusHooks.add(go);
+    go();
+    return () => {
+      focusHooks.delete(go);
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    const el = list.current;
+    if (!el) return;
+    el.scrollTop = lastScroll;
+    const ro = new ResizeObserver(() => setHeight(el.clientHeight));
+    ro.observe(el);
+    setHeight(el.clientHeight);
+    return () => ro.disconnect();
+  }, [tree]);
+
+  useEffect(() => () => window.clearTimeout(hoverTimer.current), []);
+
+  const model = useMemo(() => (tree ? sections(tree) : null), [tree]);
+  const rows = useMemo(() => (model ? buildRows(model.roots, model.byId, lists, q, open, closedInSearch) : []), [model, lists, q, open, closedInSearch]);
+  const hits = useMemo(() => {
+    if (!model || !words(q).length) return -1;
+    let n = 0;
+    const ws = words(q);
+    for (const e of model.byId.values()) if (ws.every((w) => e.hay.includes(w))) n++;
+    return n;
+  }, [model, q]);
+  const selIdx = rows.findIndex((r) => r.key === sel);
+
+  lastQuery = q;
+  lastSel = sel;
+
+  const scrollTo = (i: number) => {
+    const el = list.current;
+    if (!el || i < 0) return;
+    if (i * ROW < el.scrollTop) el.scrollTop = i * ROW;
+    else if ((i + 1) * ROW > el.scrollTop + el.clientHeight) el.scrollTop = (i + 1) * ROW - el.clientHeight;
+  };
+  const select = (i: number) => {
+    const r = rows[Math.max(0, Math.min(rows.length - 1, i))];
+    if (!r) return;
+    setSel(r.key);
+    scrollTo(rows.indexOf(r));
+  };
+
+  const changeQuery = (v: string) => {
+    setQ(v);
+    setClosedInSearch(new Set());
+    if (list.current) list.current.scrollTop = 0;
+    // der erste Treffer ist gewählt: Enter nimmt ihn
+    if (model) {
+      const first = buildRows(model.roots, model.byId, lists, v, open, new Set()).find((r) => r.t === "sym");
+      setSel(words(v).length && first ? first.key : "");
+    }
+  };
+
+  const setNode = (key: string, to: boolean) => {
+    if (words(q).length) {
+      const n = new Set(closedInSearch);
+      if (to) n.delete(key);
+      else n.add(key);
+      setClosedInSearch(n);
+      return;
+    }
+    const n = new Set(open);
+    if (to) n.add(key);
+    else n.delete(key);
+    openSet = n;
+    writeOpen(n);
+    setOpen(n);
+  };
+
+  const collapseAll = () => {
+    if (words(q).length) {
+      setClosedInSearch(new Set(rows.filter((r) => r.t === "node" && r.depth > 0).map((r) => r.key)));
+      return;
+    }
+    // Bibliotheken bleiben offen, damit man ihre Gruppen sieht
+    const n = new Set([...open].filter((k) => k === "fav" || k === "recent" || k.startsWith("L:") && !k.includes("/")));
+    openSet = n;
+    writeOpen(n);
+    setOpen(n);
+    if (list.current) list.current.scrollTop = 0;
+  };
+
+  const toggleFav = (id: string) => {
+    const on = !lists.favs.some((f) => f.toUpperCase() === id.toUpperCase());
+    void symbolsIpc
+      .fav(id, on)
+      .then((l) => {
+        listsCache = l;
+        setLists(l);
+        setFavs(l.favs);
+        store.set({ message: on ? `Favorit (auch in der Bauteil-Leiste): ${id}` : `Kein Favorit mehr: ${id}` });
+      })
+      .catch((e) => store.set({ message: String(e) }));
+  };
+
+  const pick = (e: SymEntry) => {
+    hideHover();
+    releaseFocus();
+    void arm(e.sym.id);
+  };
+
+  // ---------------- Zeiger: Klick stellt scharf, Ziehen aufs Blatt setzt dort
+
+  const hideHover = () => {
+    window.clearTimeout(hoverTimer.current);
+    setHover(null);
+  };
+  const enterRow = (e: SymEntry, el: HTMLElement) => {
+    if (dragging.current) return;
+    window.clearTimeout(hoverTimer.current);
+    hoverTimer.current = window.setTimeout(() => {
+      const r = el.getBoundingClientRect();
+      const host = list.current?.getBoundingClientRect();
+      const top = Math.max(8, Math.min(r.top - 8, window.innerHeight - PREVIEW - 120));
+      setHover({ e, top, left: (host?.right ?? r.right) + 6 });
+    }, 320);
+  };
+
+  const downOnSym = (ev: React.PointerEvent, r: Extract<Row, { t: "sym" }>) => {
+    if (ev.button !== 0) return;
+    // kein Textmarkieren, kein Fokuswechsel; der Explorer bleibt, wie er ist
+    ev.preventDefault();
+    setSel(r.key);
+    const [x0, y0] = [ev.clientX, ev.clientY];
+    let armed: Promise<void> | null = null;
+    const root = document.documentElement;
+    const onMove = (m: PointerEvent) => {
+      if (!armed && Math.hypot(m.clientX - x0, m.clientY - y0) > DRAG_PX) {
+        dragging.current = true;
+        hideHover();
+        root.classList.add("se-grabbing");
+        releaseFocus();
+        armed = arm(r.e.sym.id);
+      }
+    };
+    const end = (u: PointerEvent) => {
+      window.removeEventListener("pointermove", onMove, true);
+      window.removeEventListener("pointerup", end, true);
+      window.removeEventListener("pointercancel", end, true);
+      root.classList.remove("se-grabbing");
+      dragging.current = false;
+      if (!armed) {
+        // ohne Bewegung: ein Klick
+        if (u.type === "pointerup") pick(r.e);
+        return;
+      }
+      if (u.type !== "pointerup") return;
+      // losgelassen über der Bauteil-Leiste im Menüband: als Favorit an diese Stelle, nichts aufs Blatt
+      if (overBar(u.clientX, u.clientY)) {
+        const at = dropIndexAt(u.clientX);
+        void armed.then(() => {
+          if (store.get().tool === "place") runCommand("tool.select");
+          void addToBar(store.get().workspace, r.e.sym.id, at);
+        });
+        return;
+      }
+      const c = view.sheet;
+      // erst klicken, wenn das Werkzeug scharf ist. Esc oder Rechtsklick während des Ziehens haben es beendet: dann nichts setzen.
+      // Losgelassen neben dem Blatt (über dem Explorer, einer Leiste): das Werkzeug bleibt scharf, ein Klick ins Blatt setzt.
+      void armed.then(() => {
+        if (store.get().tool === "place") c?.clickAtClient(u.clientX, u.clientY, u.altKey);
+      });
+    };
+    window.addEventListener("pointermove", onMove, true);
+    window.addEventListener("pointerup", end, true);
+    window.addEventListener("pointercancel", end, true);
+  };
+
+  // ---------------- Tastatur (im Suchfeld und in der Liste)
+
+  const onKey = (e: React.KeyboardEvent) => {
+    const inInput = e.target === input.current;
+    const r = rows[selIdx];
+    const page = Math.max(1, Math.floor(height / ROW) - 1);
+    const lr = !inInput || !q;
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      select(selIdx < 0 ? 0 : selIdx + 1);
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      select(selIdx < 0 ? 0 : selIdx - 1);
+    } else if (e.key === "PageDown") {
+      e.preventDefault();
+      select(Math.max(0, selIdx) + page);
+    } else if (e.key === "PageUp") {
+      e.preventDefault();
+      select(Math.max(0, selIdx) - page);
+    } else if ((e.key === "Home" || e.key === "End") && !inInput) {
+      e.preventDefault();
+      select(e.key === "Home" ? 0 : rows.length - 1);
+    } else if (e.key === "ArrowRight" && lr && r) {
+      if (r.t !== "node") return;
+      e.preventDefault();
+      if (!r.open) setNode(r.key, true);
+      else select(selIdx + 1);
+    } else if (e.key === "ArrowLeft" && lr && r) {
+      e.preventDefault();
+      if (r.t === "node" && r.open) setNode(r.key, false);
+      else if (r.parent) select(rows.findIndex((x) => x.key === r.parent));
+    } else if (e.key === "Enter" && r) {
+      e.preventDefault();
+      if (r.t === "sym") pick(r.e);
+      else if (r.t === "node") setNode(r.key, !r.open);
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      if (q) changeQuery("");
+      else releaseFocus();
+    } else if (!inInput && e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      // in der Liste tippen: weiter im Suchfeld
+      input.current?.focus();
+    }
+  };
+
+  // ---------------- Darstellung
+
+  const start = Math.max(0, Math.floor(scroll / ROW) - 4);
+  const end = Math.min(rows.length, Math.ceil((scroll + height) / ROW) + 4);
+  const favSet = useMemo(() => new Set(lists.favs.map((f) => f.toUpperCase())), [lists]);
+  const libs = tree?.libs.length ?? 0;
+  const info = !tree ? "" : hits >= 0 ? (hits === 0 ? "Kein Symbol passt" : `${hits} Treffer`) : `${tree.total} Symbole, ${libs} ${libs === 1 ? "Bibliothek" : "Bibliotheken"}`;
+
+  return (
+    <div className="se" onKeyDown={onKey}>
+      <div className="se-search">
+        <div className="sg-input se-field">
+          <MagnifyingGlass size={16} aria-hidden="true" />
+          <input ref={input} value={q} onChange={(e) => changeQuery(e.target.value)} placeholder="Symbol suchen" aria-label="Symbole suchen" aria-controls="se-tree" spellCheck={false} />
+          {q && (
+            <button type="button" className="se-clear" aria-label="Suche leeren (Esc)" title="Suche leeren (Esc)" onClick={() => changeQuery("")}>
+              <X size={14} />
+            </button>
+          )}
+        </div>
+      </div>
+      <div className="se-info">
+        <span>{info}</span>
+        <button type="button" className="sg-btn sg-btn--icon" aria-label="Gruppen zuklappen" title="Gruppen zuklappen" onClick={collapseAll}>
+          <ArrowsInLineVertical size={14} />
+        </button>
+      </div>
+      {error ? (
+        <div className="sg-muted se-empty">Die Symbolbibliotheken lassen sich nicht lesen: {error}</div>
+      ) : !tree ? (
+        <div className="sg-muted se-empty">Symbole werden gelesen …</div>
+      ) : tree.total === 0 ? (
+        <div className="sg-muted se-empty">Keine Symbolbibliothek gefunden. Einstellungen › Ordner › Symbolbibliotheken.</div>
+      ) : (
+        <div
+          ref={list}
+          id="se-tree"
+          className="se-list"
+          role="tree"
+          aria-label="Symbole"
+          aria-activedescendant={selIdx >= 0 ? `se-r${selIdx}` : undefined}
+          tabIndex={0}
+          onScroll={(e) => {
+            lastScroll = e.currentTarget.scrollTop;
+            setScroll(lastScroll);
+            if (hover) hideHover();
+          }}
+          onPointerLeave={() => window.clearTimeout(hoverTimer.current)}
+        >
+          <div style={{ height: rows.length * ROW, position: "relative" }}>
+            {rows.slice(start, end).map((r, k) => {
+              const i = start + k;
+              const cls = `se-row se-${r.t}${i === selIdx ? " is-selected" : ""}${r.t === "node" && r.lib ? " is-lib" : ""}`;
+              const style = { top: i * ROW, paddingLeft: 6 + r.depth * 14 };
+              if (r.t === "info") {
+                return (
+                  <div key={r.key} id={`se-r${i}`} className={cls} style={style} role="treeitem" aria-level={r.depth + 1} onPointerDown={() => setSel(r.key)}>
+                    <span className="se-chev" />
+                    <span className="se-note">{r.text}</span>
+                  </div>
+                );
+              }
+              if (r.t === "node") {
+                return (
+                  <div
+                    key={r.key}
+                    id={`se-r${i}`}
+                    className={cls}
+                    style={style}
+                    role="treeitem"
+                    aria-level={r.depth + 1}
+                    aria-expanded={r.open}
+                    aria-selected={i === selIdx}
+                    onPointerDown={(e) => {
+                      if (e.button !== 0) return;
+                      setSel(r.key);
+                      setNode(r.key, !r.open);
+                    }}
+                  >
+                    {r.open ? <CaretDown size={12} className="se-chev" /> : <CaretRight size={12} className="se-chev" />}
+                    <span className="se-label">{r.label}</span>
+                    <span className="se-count">{r.count}</span>
+                  </div>
+                );
+              }
+              const s = r.e.sym;
+              const fav = favSet.has(s.id.toUpperCase());
+              return (
+                <div
+                  key={r.key}
+                  id={`se-r${i}`}
+                  className={cls}
+                  style={style}
+                  role="treeitem"
+                  aria-level={r.depth + 1}
+                  aria-selected={i === selIdx}
+                  aria-label={`${s.name}, ${s.id}`}
+                  onPointerDown={(e) => downOnSym(e, r)}
+                  onPointerEnter={(e) => enterRow(r.e, e.currentTarget)}
+                  onPointerLeave={hideHover}
+                >
+                  <span className="se-chev" />
+                  <Thumb id={s.id} size={THUMB} />
+                  <span className="se-name">
+                    <Marked text={s.name || s.id} q={q} />
+                  </span>
+                  {s.letter ? <span className="se-letter" title={s.art ? `${s.art}, Kennbuchstabe ${s.letter}` : `Kennbuchstabe ${s.letter}`}>{s.letter}</span> : s.art ? <span className="se-art">{s.art}</span> : null}
+                  <button
+                    type="button"
+                    className={`se-star${fav ? " is-on" : ""}`}
+                    aria-label={fav ? "Aus den Favoriten" : "Zu den Favoriten"}
+                    title={fav ? "Aus den Favoriten" : "Zu den Favoriten"}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      toggleFav(s.id);
+                    }}
+                  >
+                    <Star size={14} weight={fav ? "fill" : "regular"} />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+      {hover && (
+        <div className="se-preview" style={{ top: hover.top, left: hover.left }} role="tooltip">
+          <Thumb id={hover.e.sym.id} size={PREVIEW} />
+          <div className="se-pv-name">{hover.e.sym.name || hover.e.sym.id}</div>
+          <div className="se-pv-line">
+            <span className="sg-mono">{hover.e.sym.id}</span>
+            {hover.e.sym.art && <span>{hover.e.sym.art}{hover.e.sym.letter ? ` ${hover.e.sym.letter}` : ""}</span>}
+            <span>{hover.e.sym.pins === 1 ? "1 Anschluss" : `${hover.e.sym.pins} Anschlüsse`}</span>
+          </div>
+          <div className="se-pv-where">{hover.e.where}</div>
+        </div>
+      )}
+    </div>
+  );
+}

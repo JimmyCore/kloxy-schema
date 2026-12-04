@@ -1,0 +1,50 @@
+// Eigene Fenster für Befehle mit mehr als einem Formular. Ein Eintrag je Fenster; geöffnet wird mit
+// `openPanel("name")`. Jedes Fenster ist eine React-Komponente ohne Eigenschaften, schliesst sich mit `closePanel()`
+// und ruft Befehle über `execKernel` oder Tauri-Befehle aus `ipc.ts` auf.
+
+import type { ComponentType } from "react";
+import { AGENT_PANELS } from "./AgentPanels";
+import { ARTICLE_PANELS } from "./ArticlePanels";
+import { CABINET_PANELS } from "./CabinetPanels";
+import { CATALOG_PANELS } from "./CatalogPanels";
+import { CHECK_PANELS } from "./CheckPanels";
+import { IO_PRINCIPLE_PANELS } from "./IoPrinciplePanels";
+import { store } from "../../state";
+import { CompanyPanel, ProjectDataPanel, SettingsPanel, TranslatePanel } from "./ProjectPanels";
+import { ListsPanel, RevisionsPanel } from "./RevListPanels";
+import { STRUCTURE_PANELS } from "./StructurePanels";
+import { SEARCH_PANELS } from "./SearchPanels";
+import { SETTINGS_PANELS } from "./SettingsPanels";
+
+export const PANELS: Record<string, ComponentType> = {};
+
+// Projekt-Gruppe (ProjectPanels.tsx, RevListPanels.tsx)
+Object.assign(PANELS, { "proj.data": ProjectDataPanel, "proj.company": CompanyPanel, "proj.translate": TranslatePanel, "proj.settings": SettingsPanel, "proj.revisions": RevisionsPanel, "lists.manage": ListsPanel });
+
+// SPS-E/A und Prinzip (IoPrinciplePanels.tsx)
+Object.assign(PANELS, IO_PRINCIPLE_PANELS);
+
+// Katalog pflegen und Symbol-Editor (CatalogPanels.tsx)
+Object.assign(PANELS, CATALOG_PANELS);
+
+// Suchen/Ersetzen und Wahl eines Verweisziels (SearchPanels.tsx)
+Object.assign(PANELS, SEARCH_PANELS);
+
+// Agentenverwaltung (AgentPanels.tsx)
+Object.assign(PANELS, AGENT_PANELS);
+
+// Schaltschrank, Auswertungen, Makros (CabinetPanels.tsx) und Artikel (ArticlePanels.tsx)
+Object.assign(PANELS, CABINET_PANELS);
+Object.assign(PANELS, ARTICLE_PANELS);
+
+// Anlage, Blatt-Eigenschaften, Ebenen, zuletzt geöffnet (StructurePanels.tsx)
+Object.assign(PANELS, STRUCTURE_PANELS);
+
+// Einstellungen, Tastenübersicht, Typical, Aggregat umbenennen, Ordner der Blätter (SettingsPanels.tsx)
+Object.assign(PANELS, SETTINGS_PANELS);
+
+// Prüfen und Simulation: Kennbuchstaben, Firmenstandard, Schema einschalten, Revisionen im Blatt (CheckPanels.tsx)
+Object.assign(PANELS, CHECK_PANELS);
+
+export const openPanel =(name: string) => store.set({ panel: name });
+export const closePanel = () => store.set({ panel: null });

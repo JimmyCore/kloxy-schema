@@ -1,0 +1,753 @@
+{
+ "hersteller": "Saia-Burgess Controls (Honeywell)",
+ "quellen": {
+  "26-857": {
+   "doc": "26-857",
+   "rev": "GER07",
+   "datum": "2018-02-21",
+   "titel": "Handbuch Serielle Schnittstellenmodule PCD3.F1xx und PCD3.F2xx",
+   "url": "https://www.all4sps.com/mediafiles/Sonstiges/PCD3.F221.pdf"
+  },
+  "r562": {
+   "doc": "Produktseite PCD3.R562",
+   "titel": "Flash-Speichermodul für BACnet-Firmware",
+   "url": "https://shop.contact-evolution.ch/en/programmable-controllers/25708-pcd3r562.html"
+  },
+  "pics": {
+   "doc": "26-848",
+   "rev": "EN08",
+   "titel": "PICS for BACnet PCD7.R56x / PCD3.R56x",
+   "url": "https://www.bacnetinternational.net/catalog/manu/saia-burgess%20controls%20ag/26-848_EN08_PICS-for-BACnet_V0122301_PCD7R56x.pdf"
+  },
+  "r600": {
+   "doc": "Produktseite PCD3.R600",
+   "titel": "Basismodul für SD-Flash-Karte",
+   "url": "https://buildings.honeywell.com/gb/en/products/by-category/control-panels/system-modules/memory-modules/pcd7-memory-modules"
+  }
+ },
+ "module": [
+  {
+   "typ": "PCD3.F110",
+   "familie": "saia.pcd3",
+   "art": "komm",
+   "titel": "RS-422/485 (PCD7.F110S eingebaut), Port 1",
+   "quelle": "26-857",
+   "seite": "2-4, 2-5",
+   "stecker": "10-polig Federzug Typ A (4 405 4954 0)",
+   "klemmen": "0:PGND 1:Tx 2:/Tx 3:Rx 4:/Rx 5:PGND 6:RTS 7:/RTS 8:CTS 9:/CTS",
+   "ports": [
+    {
+     "name": "Port 1",
+     "protokoll": "RS-422 / RS-485",
+     "klemmen": "0 1 2 3 4 5 6 7 8 9",
+     "wahl": "betriebsart",
+     "varianten": [
+      {
+       "wert": "RS-422",
+       "protokoll": "RS-422",
+       "klemmen": "0:PGND 1:Tx 2:/Tx 3:Rx 4:/Rx 5:PGND 6:RTS 7:/RTS 8:CTS 9:/CTS"
+      },
+      {
+       "wert": "RS-485",
+       "protokoll": "RS-485",
+       "klemmen": "0:PGND 1:Rx-Tx 2:/Rx-/Tx 3:nc 4:nc 5:PGND 6:nc 7:nc 8:(SGND) 9:nc"
+      }
+     ]
+    }
+   ],
+   "einstellungen": [
+    {
+     "name": "betriebsart",
+     "text": "Betriebsart",
+     "art": "software",
+     "werte": [
+      "RS-422",
+      "RS-485"
+     ],
+     "pflicht": true
+    },
+    {
+     "name": "abschluss_1",
+     "text": "Abschlusswiderstand Port 1",
+     "art": "schalter",
+     "werte": [
+      "offen",
+      "geschlossen"
+     ],
+     "pflicht": true,
+     "hinweis": "Am Anfang und am Ende des Busses geschlossen, sonst offen."
+    }
+   ],
+   "steckplatz": "0",
+   "hinweise": [
+    "Nur auf Steckplatz 0 der CPU, ein Modul PCD3.F1xx pro Steuerung."
+   ],
+   "bus5": 40,
+   "einmal": true
+  },
+  {
+   "typ": "PCD3.F121",
+   "familie": "saia.pcd3",
+   "art": "komm",
+   "titel": "RS-232 für Modem (PCD7.F121S eingebaut), Port 1",
+   "quelle": "26-857",
+   "seite": "2-6",
+   "stecker": "10-polig Federzug Typ A (4 405 4954 0)",
+   "klemmen": "0:PGND 1:TxD 2:RxD 3:RTS 4:CTS 5:PGND 6:DTR 7:DSR 8:COM 9:DCD",
+   "ports": [
+    {
+     "name": "Port 1",
+     "protokoll": "RS-232",
+     "klemmen": "0 1 2 3 4 5 6 7 8 9"
+    }
+   ],
+   "einstellungen": [],
+   "steckplatz": "0",
+   "hinweise": [
+    "Nur auf Steckplatz 0 der CPU, ein Modul PCD3.F1xx pro Steuerung."
+   ],
+   "bus5": 15,
+   "einmal": true
+  },
+  {
+   "typ": "PCD3.F150",
+   "familie": "saia.pcd3",
+   "art": "komm",
+   "titel": "RS-485 galvanisch getrennt (PCD7.F150S eingebaut), Port 1",
+   "quelle": "26-857",
+   "seite": "2-9, 2-10",
+   "stecker": "10-polig Federzug Typ A (4 405 4954 0)",
+   "klemmen": "0:PGND 1:Rx-Tx 2:/Rx-/Tx 3:nc 4:nc 5:PGND 6:nc 7:nc 8:(SGND) 9:nc",
+   "ports": [
+    {
+     "name": "Port 1",
+     "protokoll": "RS-485",
+     "klemmen": "0 1 2 3 4 5 6 7 8 9"
+    }
+   ],
+   "einstellungen": [
+    {
+     "name": "abschluss_1",
+     "text": "Abschlusswiderstand Port 1",
+     "art": "schalter",
+     "werte": [
+      "offen",
+      "geschlossen"
+     ],
+     "pflicht": true,
+     "hinweis": "Am Anfang und am Ende des Busses geschlossen, sonst offen."
+    }
+   ],
+   "steckplatz": "0",
+   "hinweise": [
+    "Nur auf Steckplatz 0 der CPU, ein Modul PCD3.F1xx pro Steuerung."
+   ],
+   "bus5": 130,
+   "einmal": true
+  },
+  {
+   "typ": "PCD3.F180",
+   "familie": "saia.pcd3",
+   "art": "komm",
+   "titel": "Belimo MP-Bus (PCD7.F180S eingebaut), max. 8 Teilnehmer",
+   "quelle": "26-857",
+   "seite": "2-11, 2-12",
+   "stecker": "10-polig Federzug Typ A (4 405 4954 0)",
+   "klemmen": "0:PGND 1:MP 2:MFT 3:IN 4:nc 5:PGND 6:nc 7:nc 8:nc 9:nc",
+   "ports": [
+    {
+     "name": "Port 1",
+     "protokoll": "Belimo MP-Bus",
+     "klemmen": "0 1 2 3 4 5 6 7 8 9"
+    }
+   ],
+   "einstellungen": [],
+   "steckplatz": "0",
+   "hinweise": [
+    "Nur auf Steckplatz 0 der CPU, ein Modul PCD3.F1xx pro Steuerung.",
+    "Speisung der CPU dann 24 VDC ±5 %."
+   ],
+   "bus5": 50,
+   "einmal": true
+  },
+  {
+   "typ": "PCD3.F210",
+   "familie": "saia.pcd3",
+   "art": "komm",
+   "titel": "RS-422/485 auf Port x.0, Steckplatz für PCD7.F1xxS auf Port x.1",
+   "quelle": "26-857",
+   "seite": "3-7, 3-8",
+   "stecker": "2 × 10-polig Federzug Typ K (4 405 5048 0)",
+   "klemmen": "X0.0:PGND X0.1:Tx X0.2:/Tx X0.3:Rx X0.4:/Rx X0.5:PGND X0.6:RTS X0.7:/RTS X0.8:CTS X0.9:/CTS X1.0:nc X1.1:nc X1.2:nc X1.3:nc X1.4:nc X1.5:nc X1.6:nc X1.7:nc X1.8:nc X1.9:nc",
+   "ports": [
+    {
+     "name": "x.0",
+     "protokoll": "RS-422 / RS-485",
+     "klemmen": "X0.0 X0.1 X0.2 X0.3 X0.4 X0.5 X0.6 X0.7 X0.8 X0.9",
+     "wahl": "betriebsart",
+     "varianten": [
+      {
+       "wert": "RS-422",
+       "protokoll": "RS-422",
+       "klemmen": "X0.0:PGND X0.1:Tx X0.2:/Tx X0.3:Rx X0.4:/Rx X0.5:PGND X0.6:RTS X0.7:/RTS X0.8:CTS X0.9:/CTS"
+      },
+      {
+       "wert": "RS-485",
+       "protokoll": "RS-485",
+       "klemmen": "X0.0:PGND X0.1:Rx-Tx X0.2:/Rx-/Tx X0.3:nc X0.4:nc X0.5:PGND X0.6:nc X0.7:nc X0.8:(SGND) X0.9:nc"
+      }
+     ]
+    },
+    {
+     "name": "x.1",
+     "protokoll": "PCD7.F1xxS",
+     "klemmen": "X1.0 X1.1 X1.2 X1.3 X1.4 X1.5 X1.6 X1.7 X1.8 X1.9",
+     "wahl": "port_x1",
+     "varianten": [
+      {
+       "wert": "PCD7.F110S RS-422",
+       "protokoll": "RS-422",
+       "klemmen": "X1.0:PGND X1.1:Tx X1.2:/Tx X1.3:Rx X1.4:/Rx X1.5:PGND X1.6:RTS X1.7:/RTS X1.8:CTS X1.9:/CTS"
+      },
+      {
+       "wert": "PCD7.F110S RS-485",
+       "protokoll": "RS-485",
+       "klemmen": "X1.0:PGND X1.1:Rx-Tx X1.2:/Rx-/Tx X1.3:nc X1.4:nc X1.5:PGND X1.6:nc X1.7:nc X1.8:(SGND) X1.9:nc"
+      },
+      {
+       "wert": "PCD7.F121S RS-232",
+       "protokoll": "RS-232",
+       "klemmen": "X1.0:PGND X1.1:TxD X1.2:RxD X1.3:RTS X1.4:CTS X1.5:PGND X1.6:DTR X1.7:DSR X1.8:COM X1.9:DCD"
+      },
+      {
+       "wert": "PCD7.F150S RS-485",
+       "protokoll": "RS-485 galvanisch getrennt",
+       "klemmen": "X1.0:PGND X1.1:Rx-Tx X1.2:/Rx-/Tx X1.3:nc X1.4:nc X1.5:PGND X1.6:nc X1.7:nc X1.8:(SGND) X1.9:nc"
+      },
+      {
+       "wert": "PCD7.F180S MP-Bus",
+       "protokoll": "Belimo MP-Bus",
+       "klemmen": "X1.0:PGND X1.1:MP X1.2:MST X1.3:IN X1.4:nc X1.5:PGND X1.6:nc X1.7:nc X1.8:nc X1.9:nc"
+      }
+     ]
+    }
+   ],
+   "einstellungen": [
+    {
+     "name": "betriebsart",
+     "text": "Betriebsart Port x.0",
+     "art": "software",
+     "werte": [
+      "RS-422",
+      "RS-485"
+     ],
+     "pflicht": true
+    },
+    {
+     "name": "abschluss_x.0",
+     "text": "Abschlusswiderstand Port x.0",
+     "art": "schalter",
+     "werte": [
+      "offen",
+      "geschlossen"
+     ],
+     "pflicht": true,
+     "hinweis": "Am Anfang und am Ende des Busses geschlossen, sonst offen."
+    },
+    {
+     "name": "port_x1",
+     "text": "Port x.1: Zusatzmodul",
+     "art": "schalter",
+     "werte": [
+      "leer",
+      "PCD7.F110S RS-422",
+      "PCD7.F110S RS-485",
+      "PCD7.F121S RS-232",
+      "PCD7.F150S RS-485",
+      "PCD7.F180S MP-Bus"
+     ],
+     "vorgabe": "leer",
+     "hinweis": "Steckplatz für ein PCD7.F1xxS-Modul; bestimmt die Klemmen von Port x.1."
+    }
+   ],
+   "steckplatz": "0-3",
+   "hinweise": [
+    "Busstrom mit PCD7.F150S auf x.1: 240 mA an +5 V.",
+    "Logische Ports: Steckplatz n ergibt Port 1n0 (x.0) und 1n1 (x.1)."
+   ],
+   "bus5": 110,
+   "busv": 0
+  },
+  {
+   "typ": "PCD3.F215",
+   "familie": "saia.pcd3",
+   "art": "komm",
+   "titel": "BACnet MS/TP auf Port x.0 (RS-485), Steckplatz für PCD7.F1xxS auf Port x.1",
+   "quelle": "26-857",
+   "seite": "4-2",
+   "stecker": "2 × 10-polig Federzug Typ K (4 405 5048 0)",
+   "klemmen": "X0.0:PGND X0.1:Rx-Tx X0.2:/Rx-/Tx X0.3:nc X0.4:nc X0.5:PGND X0.6:nc X0.7:nc X0.8:(SGND) X0.9:nc X1.0:nc X1.1:nc X1.2:nc X1.3:nc X1.4:nc X1.5:nc X1.6:nc X1.7:nc X1.8:nc X1.9:nc",
+   "ports": [
+    {
+     "name": "x.0",
+     "protokoll": "BACnet MS/TP (RS-485)",
+     "klemmen": "X0.0 X0.1 X0.2 X0.3 X0.4 X0.5 X0.6 X0.7 X0.8 X0.9"
+    },
+    {
+     "name": "x.1",
+     "protokoll": "PCD7.F1xxS",
+     "klemmen": "X1.0 X1.1 X1.2 X1.3 X1.4 X1.5 X1.6 X1.7 X1.8 X1.9",
+     "wahl": "port_x1",
+     "varianten": [
+      {
+       "wert": "PCD7.F110S RS-422",
+       "protokoll": "RS-422",
+       "klemmen": "X1.0:PGND X1.1:Tx X1.2:/Tx X1.3:Rx X1.4:/Rx X1.5:PGND X1.6:RTS X1.7:/RTS X1.8:CTS X1.9:/CTS"
+      },
+      {
+       "wert": "PCD7.F110S RS-485",
+       "protokoll": "RS-485",
+       "klemmen": "X1.0:PGND X1.1:Rx-Tx X1.2:/Rx-/Tx X1.3:nc X1.4:nc X1.5:PGND X1.6:nc X1.7:nc X1.8:(SGND) X1.9:nc"
+      },
+      {
+       "wert": "PCD7.F121S RS-232",
+       "protokoll": "RS-232",
+       "klemmen": "X1.0:PGND X1.1:TxD X1.2:RxD X1.3:RTS X1.4:CTS X1.5:PGND X1.6:DTR X1.7:DSR X1.8:COM X1.9:DCD"
+      },
+      {
+       "wert": "PCD7.F150S RS-485",
+       "protokoll": "RS-485 galvanisch getrennt",
+       "klemmen": "X1.0:PGND X1.1:Rx-Tx X1.2:/Rx-/Tx X1.3:nc X1.4:nc X1.5:PGND X1.6:nc X1.7:nc X1.8:(SGND) X1.9:nc"
+      },
+      {
+       "wert": "PCD7.F180S MP-Bus",
+       "protokoll": "Belimo MP-Bus",
+       "klemmen": "X1.0:PGND X1.1:MP X1.2:MST X1.3:IN X1.4:nc X1.5:PGND X1.6:nc X1.7:nc X1.8:nc X1.9:nc"
+      }
+     ]
+    }
+   ],
+   "einstellungen": [
+    {
+     "name": "abschluss_x.0",
+     "text": "Abschlusswiderstand Port x.0",
+     "art": "schalter",
+     "werte": [
+      "offen",
+      "geschlossen"
+     ],
+     "pflicht": true,
+     "hinweis": "Am Anfang und am Ende des Busses geschlossen, sonst offen."
+    },
+    {
+     "name": "port_x1",
+     "text": "Port x.1: Zusatzmodul",
+     "art": "schalter",
+     "werte": [
+      "leer",
+      "PCD7.F110S RS-422",
+      "PCD7.F110S RS-485",
+      "PCD7.F121S RS-232",
+      "PCD7.F150S RS-485",
+      "PCD7.F180S MP-Bus"
+     ],
+     "vorgabe": "leer",
+     "hinweis": "Steckplatz für ein PCD7.F1xxS-Modul; bestimmt die Klemmen von Port x.1."
+    }
+   ],
+   "steckplatz": "0-3",
+   "hinweise": [
+    "Basis PCD3.F210 mit BACnet-Firmware; im Handbuch nicht im Detail dokumentiert.",
+    "Logische Ports: Steckplatz n ergibt Port 1n0 (x.0) und 1n1 (x.1)."
+   ]
+  },
+  {
+   "typ": "PCD3.F221",
+   "familie": "saia.pcd3",
+   "art": "komm",
+   "titel": "RS-232 für Modem auf Port x.0, Steckplatz für PCD7.F1xxS auf Port x.1",
+   "quelle": "26-857",
+   "seite": "3-8",
+   "stecker": "2 × 10-polig Federzug Typ K (4 405 5048 0)",
+   "klemmen": "X0.0:PGND X0.1:TxD X0.2:RxD X0.3:RTS X0.4:CTS X0.5:PGND X0.6:DTR X0.7:DSR X0.8:COM X0.9:DCD X1.0:nc X1.1:nc X1.2:nc X1.3:nc X1.4:nc X1.5:nc X1.6:nc X1.7:nc X1.8:nc X1.9:nc",
+   "ports": [
+    {
+     "name": "x.0",
+     "protokoll": "RS-232",
+     "klemmen": "X0.0 X0.1 X0.2 X0.3 X0.4 X0.5 X0.6 X0.7 X0.8 X0.9"
+    },
+    {
+     "name": "x.1",
+     "protokoll": "PCD7.F1xxS",
+     "klemmen": "X1.0 X1.1 X1.2 X1.3 X1.4 X1.5 X1.6 X1.7 X1.8 X1.9",
+     "wahl": "port_x1",
+     "varianten": [
+      {
+       "wert": "PCD7.F110S RS-422",
+       "protokoll": "RS-422",
+       "klemmen": "X1.0:PGND X1.1:Tx X1.2:/Tx X1.3:Rx X1.4:/Rx X1.5:PGND X1.6:RTS X1.7:/RTS X1.8:CTS X1.9:/CTS"
+      },
+      {
+       "wert": "PCD7.F110S RS-485",
+       "protokoll": "RS-485",
+       "klemmen": "X1.0:PGND X1.1:Rx-Tx X1.2:/Rx-/Tx X1.3:nc X1.4:nc X1.5:PGND X1.6:nc X1.7:nc X1.8:(SGND) X1.9:nc"
+      },
+      {
+       "wert": "PCD7.F121S RS-232",
+       "protokoll": "RS-232",
+       "klemmen": "X1.0:PGND X1.1:TxD X1.2:RxD X1.3:RTS X1.4:CTS X1.5:PGND X1.6:DTR X1.7:DSR X1.8:COM X1.9:DCD"
+      },
+      {
+       "wert": "PCD7.F150S RS-485",
+       "protokoll": "RS-485 galvanisch getrennt",
+       "klemmen": "X1.0:PGND X1.1:Rx-Tx X1.2:/Rx-/Tx X1.3:nc X1.4:nc X1.5:PGND X1.6:nc X1.7:nc X1.8:(SGND) X1.9:nc"
+      },
+      {
+       "wert": "PCD7.F180S MP-Bus",
+       "protokoll": "Belimo MP-Bus",
+       "klemmen": "X1.0:PGND X1.1:MP X1.2:MST X1.3:IN X1.4:nc X1.5:PGND X1.6:nc X1.7:nc X1.8:nc X1.9:nc"
+      }
+     ]
+    }
+   ],
+   "einstellungen": [
+    {
+     "name": "port_x1",
+     "text": "Port x.1: Zusatzmodul",
+     "art": "schalter",
+     "werte": [
+      "leer",
+      "PCD7.F110S RS-422",
+      "PCD7.F110S RS-485",
+      "PCD7.F121S RS-232",
+      "PCD7.F150S RS-485",
+      "PCD7.F180S MP-Bus"
+     ],
+     "vorgabe": "leer",
+     "hinweis": "Steckplatz für ein PCD7.F1xxS-Modul; bestimmt die Klemmen von Port x.1."
+    }
+   ],
+   "steckplatz": "0-3",
+   "hinweise": [
+    "Logische Ports: Steckplatz n ergibt Port 1n0 (x.0) und 1n1 (x.1)."
+   ],
+   "bus5": 90,
+   "busv": 0
+  },
+  {
+   "typ": "PCD3.F281",
+   "familie": "saia.pcd3",
+   "art": "komm",
+   "titel": "Belimo MP-Bus auf Port x.0, Steckplatz für PCD7.F1xxS auf Port x.1",
+   "quelle": "26-857",
+   "seite": "3-9",
+   "stecker": "2 × 10-polig Federzug Typ K (4 405 5048 0)",
+   "klemmen": "X0.0:PGND X0.1:MP X0.2:MST X0.3:IN X0.4:nc X0.5:PGND X0.6:nc X0.7:nc X0.8:nc X0.9:nc X1.0:nc X1.1:nc X1.2:nc X1.3:nc X1.4:nc X1.5:nc X1.6:nc X1.7:nc X1.8:nc X1.9:nc",
+   "ports": [
+    {
+     "name": "x.0",
+     "protokoll": "Belimo MP-Bus",
+     "klemmen": "X0.0 X0.1 X0.2 X0.3 X0.4 X0.5 X0.6 X0.7 X0.8 X0.9"
+    },
+    {
+     "name": "x.1",
+     "protokoll": "PCD7.F1xxS",
+     "klemmen": "X1.0 X1.1 X1.2 X1.3 X1.4 X1.5 X1.6 X1.7 X1.8 X1.9",
+     "wahl": "port_x1",
+     "varianten": [
+      {
+       "wert": "PCD7.F110S RS-422",
+       "protokoll": "RS-422",
+       "klemmen": "X1.0:PGND X1.1:Tx X1.2:/Tx X1.3:Rx X1.4:/Rx X1.5:PGND X1.6:RTS X1.7:/RTS X1.8:CTS X1.9:/CTS"
+      },
+      {
+       "wert": "PCD7.F110S RS-485",
+       "protokoll": "RS-485",
+       "klemmen": "X1.0:PGND X1.1:Rx-Tx X1.2:/Rx-/Tx X1.3:nc X1.4:nc X1.5:PGND X1.6:nc X1.7:nc X1.8:(SGND) X1.9:nc"
+      },
+      {
+       "wert": "PCD7.F121S RS-232",
+       "protokoll": "RS-232",
+       "klemmen": "X1.0:PGND X1.1:TxD X1.2:RxD X1.3:RTS X1.4:CTS X1.5:PGND X1.6:DTR X1.7:DSR X1.8:COM X1.9:DCD"
+      },
+      {
+       "wert": "PCD7.F150S RS-485",
+       "protokoll": "RS-485 galvanisch getrennt",
+       "klemmen": "X1.0:PGND X1.1:Rx-Tx X1.2:/Rx-/Tx X1.3:nc X1.4:nc X1.5:PGND X1.6:nc X1.7:nc X1.8:(SGND) X1.9:nc"
+      },
+      {
+       "wert": "PCD7.F180S MP-Bus",
+       "protokoll": "Belimo MP-Bus",
+       "klemmen": "X1.0:PGND X1.1:MP X1.2:MST X1.3:IN X1.4:nc X1.5:PGND X1.6:nc X1.7:nc X1.8:nc X1.9:nc"
+      }
+     ]
+    }
+   ],
+   "einstellungen": [
+    {
+     "name": "port_x1",
+     "text": "Port x.1: Zusatzmodul",
+     "art": "schalter",
+     "werte": [
+      "leer",
+      "PCD7.F110S RS-422",
+      "PCD7.F110S RS-485",
+      "PCD7.F121S RS-232",
+      "PCD7.F150S RS-485",
+      "PCD7.F180S MP-Bus"
+     ],
+     "vorgabe": "leer",
+     "hinweis": "Steckplatz für ein PCD7.F1xxS-Modul; bestimmt die Klemmen von Port x.1."
+    }
+   ],
+   "steckplatz": "0-3",
+   "hinweise": [
+    "Logische Ports: Steckplatz n ergibt Port 1n0 (x.0) und 1n1 (x.1)."
+   ],
+   "bus5": 90,
+   "busv": 15
+  },
+  {
+   "typ": "PCD3.F240",
+   "familie": "saia.pcd3",
+   "art": "komm",
+   "titel": "LonWorks (TP/FT-10) auf Port x.0, Steckplatz für PCD7.F1xxS auf Port x.1",
+   "quelle": "26-857",
+   "seite": "4-3",
+   "stecker": "9-polig Federzug Typ A9 (4 405 5113 0)",
+   "klemmen": "0:LON_A 1:LON_B 2:PGND 3:PGND 4:nc 5:nc 6:nc 7:nc 8:nc",
+   "ports": [
+    {
+     "name": "x.0",
+     "protokoll": "LonWorks",
+     "klemmen": "0 1 2 3"
+    },
+    {
+     "name": "x.1",
+     "protokoll": "PCD7.F1xxS",
+     "klemmen": "4 5 6 7 8",
+     "wahl": "port_x1",
+     "varianten": [
+      {
+       "wert": "PCD7.F110S RS-422",
+       "protokoll": "RS-422",
+       "klemmen": "4:PGND 5:Tx 6:/Tx 7:Rx 8:/Rx"
+      },
+      {
+       "wert": "PCD7.F110S RS-485",
+       "protokoll": "RS-485",
+       "klemmen": "4:PGND 5:Rx-Tx 6:/Rx-/Tx 8:(SGND)"
+      },
+      {
+       "wert": "PCD7.F121S RS-232",
+       "protokoll": "RS-232",
+       "klemmen": "4:PGND 5:TxD 6:RxD 7:RTS 8:CTS"
+      },
+      {
+       "wert": "PCD7.F150S RS-485",
+       "protokoll": "RS-485 galvanisch getrennt",
+       "klemmen": "4:PGND 5:Rx-Tx 6:/Rx-/Tx"
+      },
+      {
+       "wert": "PCD7.F180S MP-Bus",
+       "protokoll": "Belimo MP-Bus",
+       "klemmen": "4:PGND 5:MP 6:MST 7:IN"
+      }
+     ]
+    }
+   ],
+   "einstellungen": [
+    {
+     "name": "port_x1",
+     "text": "Port x.1: Zusatzmodul",
+     "art": "schalter",
+     "werte": [
+      "leer",
+      "PCD7.F110S RS-422",
+      "PCD7.F110S RS-485",
+      "PCD7.F121S RS-232",
+      "PCD7.F150S RS-485",
+      "PCD7.F180S MP-Bus"
+     ],
+     "vorgabe": "leer",
+     "hinweis": "Steckplatz für ein PCD7.F1xxS-Modul; bestimmt die Klemmen von Port x.1."
+    }
+   ],
+   "steckplatz": "0-3",
+   "hinweise": [
+    "Nur für PCD3.M5xx0 und PCD3.M6xx0.",
+    "Details im Handbuch 26-636."
+   ]
+  },
+  {
+   "typ": "PCD3.F261",
+   "familie": "saia.pcd3",
+   "art": "komm",
+   "titel": "DALI-Master mit Busspeisung (max. 64 Teilnehmer)",
+   "quelle": "26-857",
+   "seite": "4-4",
+   "stecker": "10-polig Federzug Typ A (4 405 4954 0)",
+   "klemmen": "0:+DA 1:+DA 2:-DA 3:-DA 4:nc 5:nc 6:nc 7:nc 8:+24V 9:GND",
+   "ports": [
+    {
+     "name": "DALI",
+     "protokoll": "DALI",
+     "klemmen": "0 1 2 3"
+    }
+   ],
+   "einstellungen": [],
+   "steckplatz": "0-3",
+   "hinweise": [
+    "Details im Handbuch 27-606."
+   ]
+  },
+  {
+   "typ": "PCD3.F270",
+   "familie": "saia.pcd3",
+   "art": "komm",
+   "titel": "M-Bus-Master, 2 Ports, max. 240 Teilnehmer",
+   "quelle": "26-857",
+   "seite": "4-5",
+   "stecker": "10-polig Federzug Typ A (4 405 4954 0)",
+   "klemmen": "0:M-Bus0 1:M-Bus0 2:nc 3:nc 4:M-Bus1 5:M-Bus1 6:nc 7:nc 8:24V 9:GND",
+   "ports": [
+    {
+     "name": "Port 0",
+     "protokoll": "M-Bus",
+     "klemmen": "0 1"
+    },
+    {
+     "name": "Port 1",
+     "protokoll": "M-Bus",
+     "klemmen": "4 5"
+    }
+   ],
+   "einstellungen": [],
+   "steckplatz": "0-3",
+   "hinweise": [
+    "Speisung 24 V an 8, GND an 9.",
+    "Details im Handbuch 27-603."
+   ]
+  },
+  {
+   "typ": "PCD3.F271",
+   "familie": "saia.pcd3",
+   "art": "komm",
+   "titel": "M-Bus-Master, 2 Ports, max. 20 Teilnehmer",
+   "quelle": "26-857",
+   "seite": "4-5",
+   "stecker": "10-polig Federzug Typ A (4 405 4954 0)",
+   "klemmen": "0:M-Bus0 1:M-Bus0 2:nc 3:nc 4:M-Bus1 5:M-Bus1 6:nc 7:nc 8:24V 9:GND",
+   "ports": [
+    {
+     "name": "Port 0",
+     "protokoll": "M-Bus",
+     "klemmen": "0 1"
+    },
+    {
+     "name": "Port 1",
+     "protokoll": "M-Bus",
+     "klemmen": "4 5"
+    }
+   ],
+   "einstellungen": [],
+   "steckplatz": "0-3",
+   "hinweise": [
+    "Speisung 24 V an 8, GND an 9.",
+    "Details im Handbuch 27-603."
+   ]
+  },
+  {
+   "typ": "PCD3.F272",
+   "familie": "saia.pcd3",
+   "art": "komm",
+   "titel": "M-Bus-Master, 2 Ports, max. 60 Teilnehmer",
+   "quelle": "26-857",
+   "seite": "4-5",
+   "stecker": "10-polig Federzug Typ A (4 405 4954 0)",
+   "klemmen": "0:M-Bus0 1:M-Bus0 2:nc 3:nc 4:M-Bus1 5:M-Bus1 6:nc 7:nc 8:24V 9:GND",
+   "ports": [
+    {
+     "name": "Port 0",
+     "protokoll": "M-Bus",
+     "klemmen": "0 1"
+    },
+    {
+     "name": "Port 1",
+     "protokoll": "M-Bus",
+     "klemmen": "4 5"
+    }
+   ],
+   "einstellungen": [],
+   "steckplatz": "0-3",
+   "hinweise": [
+    "Speisung 24 V an 8, GND an 9.",
+    "Details im Handbuch 27-603."
+   ]
+  },
+  {
+   "typ": "PCD3.F273",
+   "familie": "saia.pcd3",
+   "art": "komm",
+   "titel": "M-Bus-Master, 2 Ports, max. 120 Teilnehmer",
+   "quelle": "26-857",
+   "seite": "4-5",
+   "stecker": "10-polig Federzug Typ A (4 405 4954 0)",
+   "klemmen": "0:M-Bus0 1:M-Bus0 2:nc 3:nc 4:M-Bus1 5:M-Bus1 6:nc 7:nc 8:24V 9:GND",
+   "ports": [
+    {
+     "name": "Port 0",
+     "protokoll": "M-Bus",
+     "klemmen": "0 1"
+    },
+    {
+     "name": "Port 1",
+     "protokoll": "M-Bus",
+     "klemmen": "4 5"
+    }
+   ],
+   "einstellungen": [],
+   "steckplatz": "0-3",
+   "hinweise": [
+    "Speisung 24 V an 8, GND an 9.",
+    "Details im Handbuch 27-603."
+   ]
+  },
+  {
+   "typ": "PCD3.R562",
+   "familie": "saia.pcd3",
+   "art": "speicher",
+   "titel": "Flash-Speichermodul mit BACnet-Firmware, 128 MB Dateisystem",
+   "quelle": "r562",
+   "seite": "Produktseite",
+   "steckplatz": "0-3",
+   "hinweise": [
+    "Für PCD3.Mxxx0 mit Ethernet TCP/IP; Steckplatz 0 bis 3 der CPU."
+   ]
+  },
+  {
+   "typ": "PCD3.R560",
+   "familie": "saia.pcd3",
+   "art": "speicher",
+   "titel": "Flash-Speichermodul mit BACnet-Firmware",
+   "quelle": "pics",
+   "seite": "Modellliste",
+   "steckplatz": "0-3",
+   "hinweise": [
+    "Steckplatz wie PCD3.R562 angenommen, nicht in einem Datenblatt bestätigt."
+   ]
+  },
+  {
+   "typ": "PCD3.R600",
+   "familie": "saia.pcd3",
+   "art": "speicher",
+   "titel": "Basismodul für SD-Flash-Karte",
+   "quelle": "r600",
+   "seite": "Produktseite",
+   "steckplatz": "0-3",
+   "hinweise": [
+    "Steckplatz 0 bis 3 der CPU."
+   ]
+  }
+ ]
+}

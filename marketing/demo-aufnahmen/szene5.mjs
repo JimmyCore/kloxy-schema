@@ -1,0 +1,34 @@
+// Szene 5 «Das Schema unter Spannung»: Blatt 102 einschalten, Motorschutzschalter -102Q4 aus und wieder ein (Stand 3).
+import { vorbereiten, blattPt, ansicht } from './vorbereiten.mjs';
+import { STAND } from './staende.mjs';
+import { regie } from './lib.mjs';
+import { knopf, aria, zeile } from './hilfe.mjs';
+import { rmSync } from 'node:fs';
+const OUT = process.argv[2] || 's5';
+rmSync(OUT, { recursive: true, force: true });
+const c = await vorbereiten(102, 'elektro', { links: false, rechts: false }, STAND(3));
+await ansicht(c, 102, 0.72, 800, 520);
+const tab = await knopf(c, 'Blatt', 70);
+const q4 = await blattPt(c, 102, 761, 396), m4 = await blattPt(c, 102, 800, 610), leer = await blattPt(c, 102, 600, 680);
+const r = regie(c, OUT);
+await r.start();
+r.kamera(tab[0] + 170, 220, 1.4, 0);
+r.setze(tab[0] + 120, 340); await r.fahre(tab[0] + 115, 335, 0.05); await r.warte(400);
+await r.fahre(tab[0], tab[1], 0.7); await r.warte(120); await r.klick(); await r.warte(350);
+const ein = await aria(c, 'Schema einschalten');
+await r.fahre(ein[0], ein[1], 0.6); await r.warte(150); await r.klick(); await r.warte(500);
+console.log('ein:', await c.ev(`window.__sg.store.get().message`));
+r.kamera(560, 470, 1.05, 1.1);
+await r.fahre(q4[0] + 80, q4[1] - 50, 1.0); await r.warte(700);
+// Motorschutz -102Q4 in der Geräteliste des Fensters aus: der Abgang wird spannungslos, der Motor steht
+const zeileQ = await zeile(c, '-102Q4');
+r.kamera((q4[0] + zeileQ[0]) / 2, (q4[1] + m4[1]) / 2 - 20, 1.3, 1.0);
+await r.fahre(zeileQ[0], zeileQ[1], 0.9); await r.warte(250); await r.klick(); await r.warte(1400);
+console.log('aus:', await c.ev(`window.__sg.store.get().message`));
+await r.klick(); await r.warte(1100);
+console.log('ein:', await c.ev(`window.__sg.store.get().message`));
+r.kamera(640, 400, 1, 1.2);
+await r.fahre(leer[0], leer[1], 1.0); await r.warte(1400);
+await r.stopp();
+console.log('Szene 5', r.log.bilder.length, 'Bilder', r.log.dauer.toFixed(1), 's');
+c.schliessen(); process.exit(0);

@@ -1,0 +1,57 @@
+/* Dock: Seitenspalten, unterer Bereich, Reiterleisten, Griffe und die Markierung beim Ziehen. Werte aus tokens.css.
+   Kantig, wenig Rahmen, keine Schatten, keine Übergänge an Markierungen und Griffen (nichts gleitet nach). */
+
+.dk-side { position: relative; background: var(--surface-1); min-height: 0; min-width: 0; display: flex; flex-direction: column; overflow: hidden; border: 0 solid var(--line); }
+.dk-side--left { border-right-width: 1px; }
+.dk-side--right { border-left-width: 1px; }
+.dk-bottom { position: relative; grid-column: 1 / span 2; background: var(--surface-1); border-top: 1px solid var(--line); min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+
+.dk-group { display: flex; flex-direction: column; min-height: 0; min-width: 0; overflow: hidden; }
+.dk-group + .dk-group, .dk-split + .dk-group { border-top: 1px solid var(--line); }
+
+/* Reiterleiste: eine Zeile (30 px), nie gekürzte Beschriftungen. Was nicht passt, schiebt (HScroll: Pfeile, Rad). */
+.dk-strip { flex: none; display: flex; align-items: flex-start; height: 31px; padding: 0 2px 0 4px; border-bottom: 1px solid var(--line); }
+.dk-tabs-wrap { flex: 1; min-width: 0; height: 30px; }
+.dk-tabs { column-gap: 2px; }
+.dk-tabs-wrap .hs-arrow { height: 30px; }
+.dk-tab { flex: none; height: 30px; display: inline-flex; align-items: center; gap: 6px; padding: 0 8px; font-size: 13px; line-height: 18px; white-space: nowrap; color: var(--ink-muted); border-bottom: 2px solid transparent; }
+.dk-tab:hover { color: var(--ink); background: var(--surface-2); }
+.dk-tab.is-active { color: var(--ink); border-bottom-color: var(--ink); }
+.dk-tab .count { font-family: var(--font-mono); font-size: 12px; color: var(--ink-muted); font-variant-numeric: tabular-nums; }
+.dk-tools { flex: none; height: 30px; display: flex; align-items: center; gap: 2px; }
+.dk-tools .sg-btn--icon { color: var(--ink-muted); }
+.dk-tools .sg-btn--icon:hover { color: var(--ink); }
+
+.dk-body { position: relative; min-height: 0; min-width: 0; }
+.dk-body--scroll { flex: 1 1 0; overflow-y: auto; }
+.dk-body--fill { flex: 1 1 0; overflow: hidden; display: flex; flex-direction: column; }
+.dk-body--auto { flex: 0 1 auto; overflow-y: auto; }
+
+/* Griffe: unsichtbare Fläche am Rand, beim Zeigen ein 2-px-Strich in der Auswahlfarbe. */
+.dk-resize-x { position: absolute; top: 0; bottom: 0; width: 6px; z-index: 8; cursor: col-resize; touch-action: none; }
+.dk-side--left > .dk-resize-x { right: 0; }
+.dk-side--right > .dk-resize-x { left: 0; }
+.dk-side--left > .dk-resize-x:hover, .dk-side--left > .dk-resize-x.is-active { box-shadow: inset -2px 0 0 var(--select); }
+.dk-side--right > .dk-resize-x:hover, .dk-side--right > .dk-resize-x.is-active { box-shadow: inset 2px 0 0 var(--select); }
+.dk-resize-y { position: absolute; left: 0; right: 0; top: 0; height: 5px; z-index: 8; cursor: row-resize; touch-action: none; }
+.dk-resize-y:hover, .dk-resize-y.is-active { box-shadow: inset 0 2px 0 var(--select); }
+.dk-split { flex: none; position: relative; z-index: 8; height: 6px; margin: -3px 0; cursor: row-resize; touch-action: none; }
+.dk-split:hover, .dk-split.is-active { background: linear-gradient(var(--select), var(--select)) center / 100% 2px no-repeat; }
+
+/* Ziehen: Zielrahmen, Einfügestrich, Begleiter am Zeiger. */
+.dk-drop { position: fixed; z-index: 60; pointer-events: none; border: 2px solid var(--select); background: color-mix(in srgb, var(--select) 12%, transparent); }
+.dk-bar { position: fixed; z-index: 61; pointer-events: none; width: 2px; background: var(--select); }
+.dk-ghost { position: fixed; z-index: 62; pointer-events: none; display: flex; flex-direction: column; gap: 1px; padding: 4px 8px; background: var(--surface-raised); border: 1px solid var(--line-strong); color: var(--ink); font-size: 13px; line-height: 18px; white-space: nowrap; }
+.dk-ghost small { font-size: 12px; line-height: 16px; color: var(--ink-muted); }
+body.dk-dragging, body.dk-dragging * { cursor: grabbing !important; }
+
+.dk-menu { width: 268px; max-height: calc(100vh - 8px); overflow-y: auto; animation: none; }
+.dk-menu .sg-mi { padding: 5px 12px; font-size: 13px; line-height: 18px; }
+.dk-menu .sg-mi small { font-size: 12px; line-height: 16px; }
+
+/* Gelöstes Fenster: nur die Gruppe, über die ganze Fläche. */
+.dk-float { height: 100%; display: flex; flex-direction: column; background: var(--surface-1); color: var(--ink); overflow: hidden; }
+.dk-float .dk-tools .sg-btn:not(.sg-btn--icon) { font-size: 13px; }
+
+/* Eigenschaften in einer Gruppe: die Gruppe trennt schon mit ihrer Linie */
+.dk-body--auto > div { border-bottom: 0 !important; }

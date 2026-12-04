@@ -1,0 +1,26 @@
+//! Reader/writer for EWF text files.
+//!
+//! * [`raw`]   – lossless file structure (byte-identical round trip)
+//! * [`num`]   – number list format
+//! * [`text`]  – UTF-8 / MacRoman handling
+
+pub mod cabview;
+pub mod cloud;
+pub mod doc;
+pub mod draw;
+pub mod image;
+pub mod dxf;
+pub mod library;
+pub mod lists;
+pub mod num;
+pub mod pdf;
+pub mod pricelist;
+pub mod project;
+pub mod raw;
+pub mod revision;
+pub mod session;
+pub mod style;
+pub mod svg;
+pub mod symdraw;
+pub mod symwrite;
+pub mod text;

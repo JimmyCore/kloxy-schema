@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>kloxy Schema: Startvideo</title>
+<!--
+  Startvideo der Webseite (Motion, ~51 s, 1920×1080). Ein Eingabefeld, ein Auftrag wird getippt; das Feld öffnet sich zum
+  Programmfenster, darin laufen echte Aufnahmen aus dem Programm (clips/, aus den Szenen des Drehbuchs, nur eigene Symbole).
+  Der getippte Auftrag ist genau der, den die KI in der ersten Aufnahme abarbeitet. Links stehen die Titel der Kapitel.
+  Jede Eigenschaft hängt nur von der Zeit t ab; window.__render(t) sucht in den Videos das passende Bild (render.mjs wartet).
+  Regeln: Design «Feldbus», Schrift Geist, kein Neon, kein Halo, nichts übereinander, kein «·».
+  Die frühere, nachgezeichnete Fassung liegt in video-skizze.html (nicht verwenden: sie zeigt nicht das echte Programm).
+-->
+<style>
+@font-face { font-family: Geist; src: url(fonts/geist.woff2) format('woff2'); font-weight: 100 900; }
+@font-face { font-family: GeistMono; src: url(fonts/geist-mono.woff2) format('woff2'); font-weight: 100 900; }
+:root { --bg: #08130f; --n1: #0c1914; --n2: #12211b; --n3: #182a22; --li: #20332b; --li2: #3b5045; --ink: #eef4f0; --ink2: #a9b8b0; --ink3: #7d8d85; --g: #1fb46a; --auf: #07120d; }
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); overflow: hidden; }
+#stage { position: relative; width: 1920px; height: 1080px; overflow: hidden; background: var(--bg); color: var(--ink); font-family: Geist, sans-serif; -webkit-font-smoothing: antialiased; }
+.abs { position: absolute; }
+
+/* Eingabefeld (Start); sein Kasten wächst zum Fenster */
+#field { left: 410px; top: 474px; width: 1100px; height: 132px; border-radius: 22px; background: var(--n2); box-shadow: inset 0 0 0 1.5px var(--li2);
+  display: flex; align-items: center; padding: 0 36px 0 44px; gap: 24px; }
+#ftext { flex: 1; font-size: 31px; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; }
+#ftext .ph { color: var(--ink3); }
+#caret { display: inline-block; width: 2.5px; height: 38px; background: var(--g); vertical-align: -8px; margin-left: 2px; }
+#send { width: 64px; height: 64px; border-radius: 14px; background: var(--n3); display: grid; place-items: center; flex: none; }
+#send svg { width: 28px; height: 28px; }
+
+/* Programmfenster mit den echten Aufnahmen */
+#win { left: 596px; top: 145px; width: 1264px; height: 790px; border-radius: 14px; overflow: hidden; background: #17191d;
+  box-shadow: 0 0 0 1.5px var(--li), 0 30px 80px rgba(0, 0, 0, .45); }
+#win video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; }
+
+/* Titel links (wie die Überschriften der Webseite) */
+.cap { left: 92px; width: 470px; }
+.cap .k { font: 500 22px/1 GeistMono, monospace; color: var(--g); letter-spacing: .02em; margin-bottom: 26px; }
+.cap .z { overflow: hidden; padding: .06em 0 .12em; margin: -.06em 0 -.12em; }
+.cap .z span { display: block; font-size: 52px; line-height: 1.08; letter-spacing: -.03em; }
+.cap .z.g span { color: var(--ink3); }
+
+/* Schluss */
+#outro { left: 0; top: 0; width: 1920px; height: 1080px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+#outro .m { display: flex; align-items: center; gap: 18px; font: 500 46px/1 Geist; letter-spacing: -.03em; }
+#outro .m small { font: 300 40px/1 Geist; color: var(--ink3); }
+#outro .m svg { width: 44px; height: 44px; }
+#outro h1 { margin: 54px 0 0; font-weight: 400; font-size: 96px; line-height: 1.04; letter-spacing: -.035em; text-align: center; }
+#outro h1 span { display: block; }
+#outro h1 .g { color: var(--ink3); }
+#outro .u { margin-top: 50px; font: 500 28px/1 GeistMono, monospace; color: var(--g); letter-spacing: .03em; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="field" class="abs"><span id="ftext"></span><div id="send"><svg viewBox="0 0 24 24"><path id="sendp" d="M12 19V5M5.5 11.5 12 5l6.5 6.5" fill="none" stroke-width="2.4" stroke-linecap="square"/></svg></div></div>
+  <div id="win" class="abs"></div>
+  <div id="caps"></div>
+  <div id="outro" class="abs">
+    <div class="m"><svg viewBox="0 0 22 22"><rect x="1" y="1" width="20" height="20" fill="none" stroke="#1fb46a" stroke-width="2"/><path d="M6 16 16 6" stroke="#eef4f0" stroke-width="2"/></svg>kloxy<small>Schema</small></div>
+    <h1><span id="o1">Weniger zeichnen.</span><span class="g" id="o2">Mehr planen.</span></h1>
+    <div class="u" id="o3">kloxy.ai</div>
+  </div>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const cl = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const k = (t, a, b) => cl((t - a) / (b - a));
+const eo = (x) => 1 - Math.pow(1 - x, 3);
+const eio = (x) => (x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+const lerp = (a, b, x) => a + (b - a) * x;
+
+// ---------------------------------------------------------------- Zeitplan und Kapitel
+// Der Auftrag ist wörtlich der aus der Aufnahme clips/ki.mp4 (Drehbuch, Szene 10).
+const PROMPT = 'Setze auf Blatt 102 einen vierten Motorabgang für die Umwälzpumpe. Ohne Rückfragen.';
+const T = { feldEin: .5, tippA: 1.4, tippB: 4.2, senden: 4.7, morphA: 5.0, morphB: 6.2 };
+// Kapitel: Aufnahme (Datei, ab Sekunde, Tempo), Titel links; a/b = Zeit im Video. Werte nach dem Drehen anpassen.
+const KAP = [
+  { src: 'clips/ki.mp4', von: 0.3, tempo: 1.4, a: 5.6, b: 17.0, k: 'KI-Agent', z: ['Sie beschreiben.', 'Die KI zeichnet.'] },
+  { src: 'clips/anlage.mp4', von: 1.0, tempo: 1.6, a: 17.0, b: 24.4, k: 'Typicals', z: ['Ganze Anlagen.', 'Mit einem Klick.'] },
+  { src: 'clips/pakete.mp4', von: 0.8, tempo: 1.6, a: 24.4, b: 31.6, k: 'Pakete', z: ['Stromkreise.', 'Fertig verdrahtet.'] },
+  { src: 'clips/verweis.mp4', von: 0.6, tempo: 1.6, a: 31.6, b: 39.8, k: 'Verweise', z: ['Ein Projekt.', 'Alle Pläne.'] },
+  { src: 'clips/sim.mp4', von: 1.0, tempo: 1.5, a: 39.8, b: 46.3, k: 'Simulation', z: ['Einschalten.', 'Fehler finden.'] },
+];
+const SCHLUSS = { a: 46.3, b: 47.5, ende: 50.6 };
+const DUR = 51.3;
+const BLENDE = .35;
+
+const vids = KAP.map((c) => { const v = document.createElement('video'); v.src = c.src; v.muted = true; v.preload = 'auto'; v.playsInline = true; $('win').appendChild(v); return v; });
+const capEls = KAP.map((c) => {
+  const d = document.createElement('div'); d.className = 'abs cap';
+  d.innerHTML = `<div class="k">${c.k}</div><div class="z"><span>${c.z[0]}</span></div><div class="z g"><span>${c.z[1]}</span></div>`;
+  $('caps').appendChild(d); return d;
+});
+
+// Video auf eine Zeit setzen und warten, bis das Bild da ist
+function suche(v, zeit) {
+  const z = cl(zeit, 0, Math.max(0, (v.duration || 0) - 0.04));
+  if (Math.abs(v.currentTime - z) < 0.004) return Promise.resolve();
+  return new Promise((res) => { const f = () => { v.removeEventListener('seeked', f); res(); }; v.addEventListener('seeked', f); v.currentTime = z; setTimeout(res, 1500); });
+}
+
+const mix = (a, b, x) => { const p = (h) => [1, 3, 5].map((j) => parseInt(h.slice(j, j + 2), 16)); const A = p(a), B = p(b); return `rgb(${A.map((v, j) => Math.round(lerp(v, B[j], x))).join(',')})`; };
+
+async function render(t) {
+  // ---- Eingabefeld und Übergang (der Kasten wächst zum Fenster, am Schluss zurück)
+  const fIn = eo(k(t, T.feldEin, T.feldEin + .9));
+  const mo = eio(k(t, T.morphA, T.morphB));
+  const mz = eio(k(t, SCHLUSS.a + .3, SCHLUSS.a + 1.2));
+  const m = t < SCHLUSS.a ? mo : 1 - mz;
+  const FR = [410, 474, 1100, 132, 22], WR = [596, 145, 1264, 790, 14];
+  const r = FR.map((v, i) => lerp(v, WR[i], m));
+  const field = $('field');
+  Object.assign(field.style, { left: `${r[0]}px`, top: `${r[1]}px`, width: `${r[2]}px`, height: `${r[3]}px`, borderRadius: `${r[4]}px` });
+  field.style.background = mix('#12211b', '#17191d', m);
+  field.style.boxShadow = `inset 0 0 0 1.5px ${mix('#3b5045', '#20332b', m)}`;
+  const aus = 1 - k(t, SCHLUSS.b - .2, SCHLUSS.b + .3);
+  field.style.opacity = (fIn * aus).toFixed(3);
+  field.style.transform = m > 0 ? 'none' : `translateY(${lerp(14, 0, fIn).toFixed(2)}px) scale(${lerp(.97, 1, fIn).toFixed(4)})`;
+  const inhalt = (1 - k(m, 0, .18)) * (t < SCHLUSS.a ? 1 : 0);
+  $('ftext').style.opacity = inhalt; $('send').style.opacity = inhalt;
+  const n = Math.round(PROMPT.length * k(t, T.tippA, T.tippB));
+  const caretAn = t < T.senden && (Math.floor(t * 1.9) % 2 === 0 || (t > T.tippA && t < T.tippB));
+  // längere Aufträge laufen im Feld nach links weg (das Ende bleibt sichtbar)
+  $('ftext').innerHTML = n === 0 ? (caretAn ? '<i id="caret"></i>' : '') + '<span class="ph">Was soll ich zeichnen?</span>' : PROMPT.slice(Math.max(0, n - 56), n) + (caretAn ? '<i id="caret"></i>' : '');
+  const voll = t > T.tippB;
+  $('send').style.background = voll ? '#1fb46a' : '#182a22';
+  $('sendp').setAttribute('stroke', voll ? '#07120d' : '#7d8d85');
+  const druck = k(t, T.senden - .05, T.senden + .05) * (1 - k(t, T.senden + .08, T.senden + .25));
+  $('send').style.transform = `scale(${(1 - .08 * druck).toFixed(4)})`;
+
+  // ---- Fenster mit den Aufnahmen: blendet ein, wenn der Kasten seine Grösse hat
+  const win = $('win');
+  const sicht = t < SCHLUSS.a ? k(t, T.morphB - .25, T.morphB + .15) : 1 - k(t, SCHLUSS.a, SCHLUSS.a + .3);
+  win.style.opacity = sicht.toFixed(3);
+  const warten = [];
+  KAP.forEach((c, i) => {
+    const v = vids[i];
+    const ein = i === 0 ? 1 : k(t, c.a - BLENDE, c.a);       // das nächste Video blendet über das alte
+    const op = t < c.a - BLENDE || t > c.b ? 0 : ein;
+    v.style.opacity = op.toFixed(3);
+    v.style.zIndex = String(i);
+    if (op > 0 && sicht > 0) warten.push(suche(v, c.von + Math.max(0, t - c.a) * c.tempo));
+  });
+
+  // ---- Titel links
+  KAP.forEach((c, i) => {
+    const d = capEls[i];
+    const ein = c.a + (i === 0 ? .6 : .15);
+    d.style.display = t > ein - .1 && t < c.b + .05 ? 'block' : 'none';
+    d.style.opacity = (1 - k(t, c.b - .35, c.b)).toFixed(3);
+    d.style.top = '430px';
+    d.querySelector('.k').style.opacity = eo(k(t, ein, ein + .6));
+    d.querySelectorAll('.z span').forEach((s, j) => { const v = eo(k(t, ein + .1 + j * .12, ein + .9 + j * .12)); s.style.transform = `translateY(${lerp(108, 0, v).toFixed(2)}%)`; });
+  });
+
+  // ---- Schluss
+  const o = $('outro');
+  o.style.opacity = t < SCHLUSS.b ? 0 : (1 - k(t, SCHLUSS.ende, DUR)).toFixed(3);
+  [['o1', 0], ['o2', .15], ['o3', .4]].forEach(([id, d]) => { const v = eo(k(t, SCHLUSS.b + d, SCHLUSS.b + d + .9)); $(id).style.opacity = v; $(id).style.transform = `translateY(${lerp(22, 0, v).toFixed(2)}px)`; });
+  o.querySelector('.m').style.opacity = eo(k(t, SCHLUSS.b - .1, SCHLUSS.b + .6));
+
+  await Promise.all(warten);
+}
+
+window.__duration = DUR;
+window.__cues = [];
+window.__render = render;
+const geladen = Promise.all(vids.map((v) => (v.readyState >= 1 ? Promise.resolve() : new Promise((r) => { v.addEventListener('loadedmetadata', r, { once: true }); v.addEventListener('error', r, { once: true }); }))));
+window.__ready = Promise.all([document.fonts.ready, geladen]).then(() => render(0)).then(() => true);
+if (!location.search.includes('render')) {
+  const t0 = performance.now();
+  const lauf = async () => { await render(((performance.now() - t0) / 1000) % DUR); requestAnimationFrame(lauf); };
+  window.__ready.then(lauf);
+}
+</script>
+</body>
+</html>

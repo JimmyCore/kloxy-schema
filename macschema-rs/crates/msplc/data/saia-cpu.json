@@ -1,0 +1,43 @@
+{
+  "hersteller": "Saia-Burgess Controls (Honeywell)",
+  "quellen": {
+    "27-600": { "doc": "27-600", "rev": "ENG10", "datum": "2021-07-29", "titel": "Manual I/O-modules for PCD1 | PCD2 series and PCD3, Kap. 5.1.3 und A.4", "url": "https://prod-edam.honeywell.com/content/dam/honeywell-edam/hbt/en-us/documents/manuals-and-guides/user-manuals/sbc/27-600_ENG_Manual_IO-modules.pdf" },
+    "pcd3-traeger": { "doc": "Produktseite PCD3.Cxxx", "titel": "PCD3.Cxxx Modules Holder", "url": "https://buildings.honeywell.com/gb/en/products/by-category/control-panels/building-controls/expansion-modules/pcd3-cxxx-modules-holder" },
+    "pcd3-cpu": { "doc": "Produktunterlagen PCD3", "titel": "Handbuch 26-789 (nicht gelesen)", "url": "https://sbc-support.com/uploads/tx_srcproducts/26-789_ENG_Manual_PCD3.pdf" },
+    "qronox": { "doc": "Pressemitteilung", "datum": "2020-06", "titel": "Saia PCD QronoX, IEC-Steuerung PCD3.M6893", "url": "https://buildings.honeywell.com/gb/en/brands/our-brands/sbc/qronox" },
+    "31-100": { "doc": "31-100", "rev": "ENG", "titel": "Data Sheet PCD1.M2220-C15", "url": "https://mc10313malthewinjeab.blob.core.windows.net/mc10313no-malthewinje-public/mc10313nomalthewinje/3202/document/8c160065-b7bf-49ff-a353-db3b8157ed65/31-100_eng_ds_pcd1m2220-c15.pdf" },
+    "pcd1-cpu": { "doc": "Produktunterlagen PCD1.M2", "titel": "Handbuch 27-640 / 26-875 (nicht gelesen)", "url": "" },
+    "anwenderschema": { "doc": "Anwenderschema", "datum": "2026-12-01", "titel": "CPU-Zeichnung in einem Anwenderschema (E/A-Steckplätze 0–3, Erweiterung über PCD2.K010 auf PCD2.C2000/C1000), nicht aus dem Herstellerhandbuch", "url": "" }
+  },
+  "module": [
+    { "typ": "PCD3.M5540", "familie": "saia.pcd3", "art": "cpu", "titel": "PCD3 CPU, 4 E/A-Steckplätze, erweiterbar mit PCD3.C100/C110/C200", "quelle": "pcd3-cpu", "steckplaetze": 4,
+      "hinweise": ["Steckplatzzahl aus Produktunterlagen; Busstrom-Budget nicht erfasst (Handbuch 26-789)."] },
+    { "typ": "PCD3.M5560", "familie": "saia.pcd3", "art": "cpu", "titel": "PCD3 CPU, 4 E/A-Steckplätze, erweiterbar mit PCD3.C100/C110/C200", "quelle": "pcd3-cpu", "steckplaetze": 4,
+      "hinweise": ["Steckplatzzahl aus Produktunterlagen; Busstrom-Budget nicht erfasst (Handbuch 26-789)."] },
+    { "typ": "PCD3.M6880", "familie": "saia.pcd3", "art": "cpu", "titel": "PCD3 Power-CPU, 4 E/A-Steckplätze, erweiterbar mit PCD3.C100/C110/C200", "quelle": "pcd3-cpu", "steckplaetze": 4,
+      "hinweise": ["Steckplatzzahl aus Produktunterlagen; Busstrom-Budget nicht erfasst (Handbuch 26-789)."] },
+    { "typ": "PCD3.M6893", "familie": "saia.pcd3", "art": "cpu", "titel": "PCD3 QronoX IEC-Steuerung (IEC 61131-3), 4 E/A-Steckplätze, bestehende PCD3-E/A-Module", "quelle": "qronox", "steckplaetze": 4,
+      "hinweise": ["Programmierung mit Engineering and Commissioning Suite (ECS).", "Steckplatzzahl aus Produktunterlagen; Busstrom-Budget nicht erfasst."] },
+    { "typ": "PCD3.C100", "familie": "saia.pcd3", "art": "traeger", "titel": "Modulträger, 4 E/A-Steckplätze", "quelle": "pcd3-traeger", "steckplaetze": 4,
+      "hinweise": ["Nach 5 × PCD3.C100 in einer Reihe muss ein PCD3.C200 folgen (Busverstärker), ausser die Reihe endet dort.", "Bis 15 Modulträger an einer PCD3-CPU."] },
+    { "typ": "PCD3.C110", "familie": "saia.pcd3", "art": "traeger", "titel": "Modulträger, 2 E/A-Steckplätze", "quelle": "pcd3-traeger", "steckplaetze": 2 },
+    { "typ": "PCD3.C200", "familie": "saia.pcd3", "art": "traeger", "titel": "Modulträger, 4 E/A-Steckplätze, mit Speisung 24 VDC (Busverstärker)", "quelle": "pcd3-traeger", "steckplaetze": 4, "verstaerker": true },
+    { "typ": "PCD2.M5540", "familie": "saia.pcd2", "art": "cpu", "titel": "PCD2 CPU, E/A-Steckplätze, erweiterbar mit PCD2.C1000/C2000", "quelle": "27-600", "seite": "5-8", "steckplaetze": 4, "budget5": 1400, "budgetv": 800,
+      "hinweise": ["Busstrom-Budget aus 27-600 Tabelle 5.1.3 (PCD2.M5xx0).", "Steckplatzzahl nicht aus dem Handbuch 26-856 gelesen: prüfen."] },
+    { "typ": "PCD2.M5560", "familie": "saia.pcd2", "art": "cpu", "titel": "PCD2 CPU, E/A-Steckplätze, erweiterbar mit PCD2.C1000/C2000", "quelle": "27-600", "seite": "5-8", "steckplaetze": 4, "budget5": 1400, "budgetv": 800,
+      "hinweise": ["Busstrom-Budget aus 27-600 Tabelle 5.1.3 (PCD2.M5xx0).", "Steckplatzzahl nicht aus dem Handbuch 26-856 gelesen: prüfen."] },
+    { "typ": "PCD2.M4560", "familie": "saia.pcd2", "art": "cpu", "titel": "PCD2 CPU, 4 E/A-Steckplätze, erweiterbar mit PCD2.C1000/C2000", "quelle": "anwenderschema", "steckplaetze": 4,
+      "klemmen": "20:D 21:/D 7:- 6:WD 5:WD 4:- 3:- 2:+ 1:+ 0:+",
+      "hinweise": ["Steckplatzzahl und Klemmenblock X4 aus einer Anwenderzeichnung (E/A-Steckplätze 0–3, Steckplatz A für PCD7.R610, Speisung + 0–2 / − 3, 4, 7, Watchdog 5/6, S-Bus 20/21), Busstrom-Budget fehlt: Handbuch prüfen."] },
+    { "typ": "PCD2.C1000", "familie": "saia.pcd2", "art": "traeger", "titel": "Modulträger PCD2", "quelle": "27-600", "seite": "5-8", "steckplaetze": 4, "budget5": 1400, "budgetv": 800,
+      "hinweise": ["Busstrom-Budget aus 27-600 Tabelle 5.1.3.", "Steckplatzzahl nicht aus dem Handbuch 26-856 gelesen: prüfen."] },
+    { "typ": "PCD2.C2000", "familie": "saia.pcd2", "art": "traeger", "titel": "Modulträger PCD2", "quelle": "27-600", "seite": "5-8", "steckplaetze": 8, "budget5": 1400, "budgetv": 800,
+      "hinweise": ["Busstrom-Budget aus 27-600 Tabelle 5.1.3.", "Steckplatzzahl nicht aus dem Handbuch 26-856 gelesen: prüfen."] },
+    { "typ": "PCD1.M2120", "familie": "saia.pcd1", "art": "cpu", "titel": "PCD1 CPU, 2 Steckplätze für PCD2-E/A-Module", "quelle": "pcd1-cpu", "steckplaetze": 2,
+      "hinweise": ["Onboard-E/A nicht erfasst; Adressen der Steckplätze prüfen."] },
+    { "typ": "PCD1.M2160", "familie": "saia.pcd1", "art": "cpu", "titel": "PCD1 CPU, 2 Steckplätze für PCD2-E/A-Module", "quelle": "pcd1-cpu", "steckplaetze": 2,
+      "hinweise": ["Onboard-E/A nicht erfasst; Adressen der Steckplätze prüfen."] },
+    { "typ": "PCD1.M2220-C15", "familie": "saia.pcd1", "art": "cpu", "titel": "PCD1 E-Line CPU, 2 freie Steckplätze für E/A- oder Kommunikationsmodule", "quelle": "31-100", "steckplaetze": 2,
+      "hinweise": ["Onboard-E/A nicht erfasst; Adressen der Steckplätze prüfen."] }
+  ]
+}

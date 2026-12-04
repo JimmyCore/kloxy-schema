@@ -1,0 +1,29 @@
+//! `mscore`: der Editor-Kern ohne Oberfläche (docs/tauri-umbau-plan.md, T1/T2).
+//!
+//! Ein Kern besitzt Dokument, Auswahl, Rückgängig und Werkzeug-Zustand. Oberflächen (Tauri, Tests, später
+//! die KI) schicken Eingaben und Befehle und bekommen Zeichenlisten, Überlagerungen und Meldungen zurück.
+//! Kein egui, kein Tauri, kein Fenster.
+
+pub mod ai;
+mod base;
+mod check;
+pub mod commands;
+mod docs;
+mod draw;
+mod edit;
+pub(crate) mod out;
+mod plant;
+pub mod workspace;
+
+// Öffentliche Pfade bleiben flach (`mscore::lists`, `mscore::io` …), auch wenn die Module in Bereichsordnern liegen.
+pub use base::{geometry, num, settings, symbols, symtree};
+pub use check::{checks, sim, standard};
+pub use docs::{articles, cabinet, evaluations, lists, macros, output, projdata, revisions, revview, terms, versions};
+pub use draw::{array, autoconnect, clipboard, insert, modify, moving, protect, search, shapes, snap, terminals, tools, wire, wires, xlink};
+pub use edit::{catalog_edit, symbol_edit};
+pub use plant::follow::FollowOut;
+pub use plant::{context, devtree, inspector, io, pages, plantcmd, plc, principle, templates, project, structure};
+
+pub use commands::{exec, exec_arg, inspect, CommandOut, Inspect};
+pub use tools::{InputEv, InputOut, Tool};
+pub use workspace::{Flags, PageInfo, Workspace, WorkspaceInfo};

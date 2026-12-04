@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "schema": "Mehrzweckhalle_Nord.ewf",
+  "attributes": [
+    {
+      "label": "Projektnummer",
+      "value": "E-2026-07",
+      "target": {
+        "Header": 0
+      }
+    },
+    {
+      "label": "Projektname",
+      "value": "Mehrzweckhalle Nord",
+      "target": {
+        "Header": 1
+      }
+    },
+    {
+      "label": "Zusatz / Web",
+      "value": "kloxy.ai",
+      "target": {
+        "Header": 2
+      }
+    },
+    {
+      "label": "Kunde",
+      "value": "",
+      "target": "None"
+    },
+    {
+      "label": "Bearbeiter",
+      "value": "",
+      "target": "None"
+    },
+    {
+      "label": "Geprüft",
+      "value": "",
+      "target": "None"
+    },
+    {
+      "label": "Norm",
+      "value": "",
+      "target": "None"
+    }
+  ],
+  "anlagen": {
+    "L01": "Lüftung Halle"
+  },
+  "controllers": [],
+  "tag_profile": "",
+  "core_colors": {},
+  "numbering": {
+    "prefix": "",
+    "start": 0,
+    "no_names": false
+  },
+  "functions": {},
+  "locations": {},
+  "table_pages": {},
+  "plant": {
+    "next_id": 0,
+    "aggregates": [],
+    "retired": []
+  },
+  "tag_rule": "pfad"
+}

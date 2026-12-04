@@ -1,0 +1,45 @@
+# kloxy.ai: was NICHT ins Repository gehört. Das Repository ist lokal (kein Server).
+
+# --- Erzeugtes
+target/
+node_modules/
+dist/
+.astro/
+*.tsbuildinfo
+
+# --- Doppelt: kloxy-rs ist eine Verknüpfung (Junction) auf macschema-rs
+kloxy-rs
+
+# --- Eigenes Repository
+website/
+
+# --- Fremde Daten (Straumann/MacSchema): bleiben lokal, werden nie weitergegeben
+vendor/
+macschema-rs/testdata/Schema_A3.ewf/
+projekte/
+*.backup-*
+
+# --- Sicherungen und alte Stände (dafür gibt es jetzt git)
+archiv/
+
+# --- Grosse Mediendateien (werden aus den Quellen in marketing/ erzeugt)
+*.mp4
+*.mov
+*.wav
+*.mp3
+marketing/**/build/
+marketing/**/clips/
+marketing/**/frames/
+
+# --- Lokale Einstellungen und Geheimnisse
+.env
+.env.*
+.dev.vars*
+.claude/settings.local.json
+*.pem
+
+# --- Editor und System
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini

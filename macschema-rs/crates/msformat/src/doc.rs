@@ -1,0 +1,469 @@
+//! Drawing documents: project pages (`0011.ewd`), standalone documents
+//! (`.ewd` from EWF Light/Plan) and forms (`.ewp`). All use `xDocv100`.
+//!
+//! Sections: `PREVIEW`, `HEADER`, `LAYERS`, `EXTENSION`, `OBJECTS`.
+//! `EXTENSION` holds the drawing streams of all symbols used on the page
+//! (`Ext n`), objects reference them with `ext n`. Coordinates are points,
+//! origin bottom left, y up.
+
+use crate::num::{fmt_nums, key_nums, parse_nums};
+use crate::raw::{Entry, Line, ParseError, RawFile, Record, Section};
+use crate::style::{self, Style};
+use crate::text::{self, Encoding};
+
+/// One object of the OBJECTS section with its effective style.
+#[derive(Clone, Debug)]
+pub struct Obj {
+    pub rec: Record,
+    /// Style in effect for this object (after its own style lines).
+    pub style: Style,
+}
+
+impl Obj {
+    pub fn new(kind: &str, style: Style) -> Obj {
+        Obj { rec: Record::new(format!("Obj {kind}")), style }
+    }
+
+    pub fn kind(&self) -> String {
+        self.rec.head_value()
+    }
+
+    pub fn nums(&self, key: &str) -> Option<Vec<f64>> {
+        self.rec.get(key).map(|l| parse_nums(l.value()))
+    }
+
+    pub fn set_nums(&mut self, key: &str, v: &[f64]) {
+        self.rec.set(key, &fmt_nums(v));
+    }
+
+    pub fn get(&self, key: &str) -> Option<String> {
+        self.rec.get_str(key)
+    }
+
+    pub fn int(&self, key: &str) -> Option<i64> {
+        self.get(key).and_then(|s| s.trim().parse().ok())
+    }
+
+    /// Text payload (`text N`), lines separated by '\n' for display.
+    pub fn text(&self) -> Option<String> {
+        let l = self.rec.get("text")?;
+        let p = l.payload.as_ref()?;
+        Some(text::payload_to_display(&text::decode(p)))
+    }
+
+    pub fn set_text(&mut self, s: &str, enc: Encoding) {
+        if s.is_empty() {
+            self.rec.remove("text");
+            return;
+        }
+        let payload = enc.encode(&text::display_to_payload(s));
+        // keep position of existing text line, otherwise append
+        self.rec.set_payload("text", payload);
+    }
+
+    /// Moves all coordinates by (dx, dy).
+    pub fn translate(&mut self, dx: f64, dy: f64) {
+        for l in self.rec.lines.iter_mut() {
+            let k = l.key_str().to_string();
+            let shift: &[bool] = match k.as_str() {
+                "pt" => &[true, true],
+                "rect" | "bound" => &[true, true, false, false],
+                "line" => &[true, true, true, true],
+                _ => continue,
+            };
+            let mut v = parse_nums(l.value());
+            if v.len() < shift.len() {
+                continue;
+            }
+            for (i, s) in shift.iter().enumerate() {
+                if *s {
+                    v[i] += if i % 2 == 0 { dx } else { dy };
+                }
+            }
+            l.text = key_nums(&k, &v).into_bytes();
+        }
+    }
+
+    /// Applies a point transform to all coordinates (pt, line, rect, bound).
+    /// Rects become the bounding box of their transformed corners.
+    pub fn map_points(&mut self, f: &dyn Fn([f64; 2]) -> [f64; 2]) {
+        for l in self.rec.lines.iter_mut() {
+            let k = l.key_str().to_string();
+            let v = parse_nums(l.value());
+            let nv: Vec<f64> = match k.as_str() {
+                "pt" if v.len() >= 2 => {
+                    let p = f([v[0], v[1]]);
+                    vec![p[0], p[1]]
+                }
+                "line" if v.len() >= 4 => {
+                    let (a, b) = (f([v[0], v[1]]), f([v[2], v[3]]));
+                    vec![a[0], a[1], b[0], b[1]]
+                }
+                "rect" | "bound" if v.len() >= 4 => {
+                    let cs = [f([v[0], v[1]]), f([v[0] + v[2], v[1]]), f([v[0], v[1] + v[3]]), f([v[0] + v[2], v[1] + v[3]])];
+                    let x0 = cs.iter().map(|p| p[0]).fold(f64::MAX, f64::min);
+                    let y0 = cs.iter().map(|p| p[1]).fold(f64::MAX, f64::min);
+                    let x1 = cs.iter().map(|p| p[0]).fold(f64::MIN, f64::max);
+                    let y1 = cs.iter().map(|p| p[1]).fold(f64::MIN, f64::max);
+                    vec![x0, y0, x1 - x0, y1 - y0]
+                }
+                _ => continue,
+            };
+            let t = key_nums(&k, &nv).into_bytes();
+            if l.text != t {
+                l.text = t;
+            }
+        }
+    }
+
+    /// Bounding box (x0, y0, x1, y1).
+    pub fn bbox(&self) -> Option<[f64; 4]> {
+        let mut bb: Option<[f64; 4]> = None;
+        let mut add = |x: f64, y: f64| {
+            bb = Some(match bb {
+                None => [x, y, x, y],
+                Some(b) => [b[0].min(x), b[1].min(y), b[2].max(x), b[3].max(y)],
+            })
+        };
+        for l in &self.rec.lines {
+            let v = parse_nums(l.value());
+            match l.key() {
+                b"pt" if v.len() >= 2 => add(v[0], v[1]),
+                b"rect" | b"bound" if v.len() >= 4 => {
+                    add(v[0], v[1]);
+                    add(v[0] + v[2], v[1] + v[3]);
+                }
+                b"line" if v.len() >= 4 => {
+                    add(v[0], v[1]);
+                    add(v[2], v[3]);
+                }
+                _ => {}
+            }
+        }
+        bb
+    }
+
+    pub fn is_locked(&self) -> bool {
+        self.kind().ends_with("_lck")
+    }
+}
+
+/// Parsed HEADER values used for drawing.
+#[derive(Clone, Debug, Default)]
+pub struct PageHeader {
+    pub number: String,
+    pub format: String,
+    pub paper: [f64; 4],
+    pub frame: [f64; 4],
+    /// x0, y0 (top of first path row), dx, dy of the column grid
+    pub paths: [f64; 4],
+    pub zero: [f64; 2],
+    pub grid: f64,
+}
+
+impl PageHeader {
+    /// Breite eines Pfads (Spalte); ohne Angabe 200.
+    pub fn path_width(&self) -> f64 {
+        if self.paths[2] > 0.0 { self.paths[2] } else { 200.0 }
+    }
+
+    /// Nummer des ersten Pfads (am Nullpunkt `zero`): `paths` beginnt beim Pfad 0, also ist sie 1, wenn `paths` eine
+    /// Breite vor dem Nullpunkt anfängt („paths -160 … 200“, Pfade 1–8), und 0, wenn beide gleich sind („paths 40 …
+    /// 160“, Pfade 0–9). Ohne `paths` 1.
+    pub fn first_path(&self) -> i64 {
+        if self.paths[2] <= 0.0 {
+            return 1;
+        }
+        ((self.zero[0] - self.paths[0]) / self.paths[2]).round() as i64
+    }
+
+    /// Pfadnummer an der Stelle `x`.
+    pub fn path_at(&self, x: f64) -> i64 {
+        let first = self.first_path();
+        (((x - self.zero[0]) / self.path_width()).floor() as i64 + first).max(first)
+    }
+
+    /// x der Mitte des Pfads `col`.
+    pub fn path_mid(&self, col: i64) -> f64 {
+        let first = self.first_path();
+        self.zero[0] + ((col.max(first) - first) as f64 + 0.5) * self.path_width()
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Doc {
+    pub raw: RawFile,
+    pub objects: Vec<Obj>,
+    /// `Ext n` records, index n-1.
+    pub exts: Vec<Record>,
+    pub enc: Encoding,
+    /// Original object/ext snapshot to detect changes.
+    orig_bytes_len: usize,
+    modified: bool,
+}
+
+impl Doc {
+    pub fn parse(data: &[u8]) -> Result<Doc, ParseError> {
+        let raw = RawFile::parse(data)?;
+        let enc = match raw.section("HEADER").and_then(|h| h.get_str("coding")) {
+            Some(c) if c.trim().eq_ignore_ascii_case("UTF8") => Encoding::Utf8,
+            Some(_) => Encoding::MacRoman,
+            // Files without coding line: UTF-8 if their text is valid UTF-8
+            None => {
+                if std::str::from_utf8(data).is_ok() {
+                    Encoding::Utf8
+                } else {
+                    Encoding::MacRoman
+                }
+            }
+        };
+        let mut objects = Vec::new();
+        if let Some(sec) = raw.section("OBJECTS") {
+            let mut st = Style::initial();
+            for r in sec.records() {
+                let kind = r.head_value();
+                style::apply(r, &kind, &mut st);
+                objects.push(Obj { rec: r.clone(), style: st.clone() });
+                // styles set inside tables carry on to later objects
+                style::apply_inner(r, &kind, &mut st);
+            }
+        }
+        let exts = raw.section("EXTENSION").map(|s| s.records().cloned().collect()).unwrap_or_default();
+        Ok(Doc { raw, objects, exts, enc, orig_bytes_len: data.len(), modified: false })
+    }
+
+    pub fn load(path: &std::path::Path) -> std::io::Result<Doc> {
+        let data = std::fs::read(path)?;
+        Doc::parse(&data).map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))
+    }
+
+    /// Marks the document as changed (header modify date, preview, tail).
+    pub fn touch(&mut self) {
+        self.modified = true;
+    }
+
+    /// Replaces the embedded preview (`PREVIEW pdf` / `data N` / bytes), as
+    /// EWF stores it for Finder/QuickLook and its page overview.
+    pub fn set_preview_pdf(&mut self, pdf: Vec<u8>) {
+        let sec = self.raw.section_or_insert("PREVIEW", Some("HEADER"));
+        sec.head = Line::new("PREVIEW pdf");
+        sec.entries.retain(|e| !matches!(e, Entry::Line(l) if l.key() == b"data"));
+        sec.entries.insert(0, Entry::Line(Line::with_payload("data", pdf)));
+        self.modified = true;
+    }
+
+    pub fn is_modified(&self) -> bool {
+        self.modified
+    }
+
+    pub fn header(&self) -> PageHeader {
+        let mut h = PageHeader { grid: 10.0, ..Default::default() };
+        let Some(s) = self.raw.section("HEADER") else { return h };
+        let arr4 = |k: &str| -> [f64; 4] {
+            let v = s.get(k).map(|l| parse_nums(l.value())).unwrap_or_default();
+            [v.first().copied().unwrap_or(0.0), v.get(1).copied().unwrap_or(0.0), v.get(2).copied().unwrap_or(0.0), v.get(3).copied().unwrap_or(0.0)]
+        };
+        h.number = s.get_str("number").unwrap_or_default();
+        h.format = s.get_str("format").unwrap_or_default();
+        h.paper = arr4("paper");
+        h.frame = arr4("frame");
+        h.paths = arr4("paths");
+        let z = arr4("zero");
+        h.zero = [z[0], z[1]];
+        if let Some(g) = s.get("grid") {
+            if let Some(v) = parse_nums(g.value()).first() {
+                h.grid = *v;
+            }
+        }
+        if h.paper[2] <= 0.0 {
+            h.paper = [0.0, 0.0, 1680.0, 1188.0];
+        }
+        h
+    }
+
+    pub fn set_header(&mut self, key: &str, value: &str) {
+        if let Some(s) = self.raw.section_mut("HEADER") {
+            s.set(key, value);
+        }
+        self.modified = true;
+    }
+
+    pub fn ext(&self, n: i64) -> Option<&Record> {
+        if n < 1 {
+            return None;
+        }
+        self.exts.get((n - 1) as usize)
+    }
+
+    /// Finds an Ext by symbol name and frame, or adds `rec` and returns its number.
+    pub fn intern_ext(&mut self, rec: Record) -> i64 {
+        let sym = rec.get_str("symbol");
+        let frame = rec.get_str("frame");
+        let stream_of = |r: &Record| -> Vec<Vec<u8>> {
+            r.lines.iter().filter(|l| l.key() != b"cnt" && l.key() != b"secs").map(|l| l.text.clone()).collect()
+        };
+        let want = stream_of(&rec);
+        for (i, e) in self.exts.iter().enumerate() {
+            if sym.is_some() && e.get_str("symbol") == sym && e.get_str("frame") == frame && stream_of(e) == want {
+                return i as i64 + 1;
+            }
+        }
+        let mut rec = rec;
+        rec.head = Line::new(format!("Ext {}", self.exts.len() + 1));
+        self.exts.push(rec);
+        self.exts.len() as i64
+    }
+
+    /// Indices of device groups: (SBeg index, SEnd index).
+    pub fn groups(&self) -> Vec<(usize, usize)> {
+        let mut out = Vec::new();
+        let mut start = None;
+        for (i, o) in self.objects.iter().enumerate() {
+            match o.rec.head.value() {
+                b"SBeg" => start = Some(i),
+                b"SEnd" => {
+                    if let Some(s) = start.take() {
+                        out.push((s, i));
+                    }
+                }
+                _ => {}
+            }
+        }
+        out
+    }
+
+    /// Wie [`Doc::groups`], dazu die gesperrten Gruppen (`SBeg_lck` … `SEnd`). Für Auswertungen, die auch gesperrte
+    /// Geräte betreffen (Verweise, Netze), nie zum Bearbeiten.
+    pub fn all_groups(&self) -> Vec<(usize, usize)> {
+        let mut out = Vec::new();
+        let mut start = None;
+        for (i, o) in self.objects.iter().enumerate() {
+            match o.rec.head.value() {
+                b"SBeg" | b"SBeg_lck" => start = Some(i),
+                b"SEnd" | b"SEnd_lck" => {
+                    if let Some(s) = start.take() {
+                        out.push((s, i));
+                    }
+                }
+                _ => {}
+            }
+        }
+        out
+    }
+
+    /// Group containing object `i`, if any.
+    pub fn group_of(&self, i: usize) -> Option<(usize, usize)> {
+        self.groups().into_iter().find(|(s, e)| *s <= i && i <= *e)
+    }
+
+    /// Serialises the document. Untouched documents are byte identical
+    /// to the input.
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let mut raw = self.raw.clone();
+        // OBJECTS with style fix-ups
+        let mut running = Style::initial();
+        let mut entries = Vec::with_capacity(self.objects.len());
+        for o in &self.objects {
+            let mut rec = o.rec.clone();
+            let kind = o.kind();
+            style::fix_up(&mut rec, &kind, &o.style, &mut running);
+            entries.push(Entry::Record(rec));
+        }
+        let n_obj = entries.len();
+        {
+            let sec = raw.section_or_insert("OBJECTS", None);
+            // keep non-record lines (none in practice) after the records
+            let extra: Vec<Entry> = sec.entries.iter().filter(|e| matches!(e, Entry::Line(_))).cloned().collect();
+            sec.entries = entries;
+            sec.entries.extend(extra);
+            sec.set_count(n_obj);
+        }
+        // EXTENSION with usage counts
+        let mut counts = vec![0usize; self.exts.len()];
+        for o in &self.objects {
+            if let Some(n) = o.int("ext") {
+                if n >= 1 && (n as usize) <= counts.len() {
+                    counts[n as usize - 1] += 1;
+                }
+            }
+        }
+        if !self.exts.is_empty() || raw.section("EXTENSION").is_some() {
+            let sec = raw.section_or_insert("EXTENSION", Some("OBJECTS"));
+            let mut ents = Vec::new();
+            for (i, e) in self.exts.iter().enumerate() {
+                let mut e = e.clone();
+                // Only touch cnt of streams whose usage changed, so that
+                // unchanged files keep their original value.
+                if self.orig_usage(i + 1).unwrap_or(0) != counts[i] {
+                    e.set("cnt", &counts[i].to_string());
+                }
+                ents.push(Entry::Record(e));
+            }
+            sec.entries = ents;
+            sec.set_count(self.exts.len());
+        }
+        // single layer: `used` counts its objects. Some files carry a stale
+        // value, so only shift it by the change in object count.
+        let orig_n = self.raw.section("OBJECTS").map(|s| s.records().count()).unwrap_or(0);
+        if n_obj != orig_n {
+            if let Some(l) = raw.section_mut("LAYERS") {
+                if l.records().count() == 1 {
+                    if let Some(r) = l.records_mut().next() {
+                        if let Some(u) = r.get_str("used").and_then(|s| s.trim().parse::<i64>().ok()) {
+                            let nu = (u + n_obj as i64 - orig_n as i64).max(0);
+                            r.set("used", &nu.to_string());
+                        }
+                    }
+                }
+            }
+        }
+        if self.modified {
+            raw.clear_tail();
+        }
+        raw.to_bytes()
+    }
+
+    /// How often ext `n` was referenced in the file as read.
+    fn orig_usage(&self, n: usize) -> Option<usize> {
+        let sec = self.raw.section("OBJECTS")?;
+        Some(sec.records().filter(|r| r.get_str("ext").and_then(|s| s.trim().parse::<usize>().ok()) == Some(n)).count())
+    }
+
+    pub fn save(&self, path: &std::path::Path) -> std::io::Result<()> {
+        write_atomic(path, &self.to_bytes())
+    }
+
+    pub fn orig_len(&self) -> usize {
+        self.orig_bytes_len
+    }
+}
+
+/// Writes via temp file + rename, so a crash never leaves a half file.
+/// Backups are the caller's job (they must not land inside a `.ewf`).
+pub fn write_atomic(path: &std::path::Path, data: &[u8]) -> std::io::Result<()> {
+    let mut tmp = path.as_os_str().to_owned();
+    tmp.push(".tmp~");
+    let tmp = std::path::PathBuf::from(tmp);
+    std::fs::write(&tmp, data)?;
+    // Windows: ein Virenscanner oder der Indexdienst hält eine frisch geschriebene Datei oft kurz offen (Fehler 32,
+    // „von einem anderen Prozess verwendet“). Dann kurz warten und noch einmal, höchstens etwa eine Sekunde.
+    let mut tries = 0;
+    loop {
+        match std::fs::rename(&tmp, path) {
+            Ok(()) => return Ok(()),
+            Err(e) if tries < 20 && (e.raw_os_error() == Some(32) || e.raw_os_error() == Some(5)) => {
+                tries += 1;
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            Err(e) => {
+                let _ = std::fs::remove_file(&tmp);
+                return Err(e);
+            }
+        }
+    }
+}
+
+/// Builds an empty section helper for new documents.
+pub fn empty_section(name: &str) -> Section {
+    Section::new(name)
+}

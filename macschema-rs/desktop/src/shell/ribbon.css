@@ -1,0 +1,94 @@
+/* Kopfbereich wie ein CAD-Programm (Vorbild AutoCAD): Reiterzeile schmal, gewählter Reiter = Fläche in der Farbe des Bands,
+   Band dicht mit Gruppentiteln auf einem Streifen unten. Bauteile zeigen das echte Schaltzeichen. */
+
+.sg-titlebar, .sg-rtabs, .sg-ribbon {
+  --rb-bg: var(--surface-2);
+  --rb-band: color-mix(in srgb, var(--surface-2) 62%, var(--surface-0));
+  --rb-hover: color-mix(in srgb, var(--surface-2) 88%, var(--ink));
+  --rb-press: color-mix(in srgb, var(--surface-2) 80%, var(--ink));
+}
+
+/* Reiterzeile (h-rtabs) */
+.sg-rtabs { height: var(--h-rtabs); display: flex; align-items: stretch; padding: 0 0 0 var(--space-2); background: var(--surface-1); }
+.sg-rtabs-scroll { flex: 1 1 auto; min-width: 0; }
+.sg-rtabs-track { gap: 1px; align-items: stretch; }
+.sg-rtabs-scroll .hs-arrow { width: 16px; }
+.sg-rtab { display: flex; align-items: center; padding: 0 12px; color: var(--ink-muted); white-space: nowrap; cursor: default; }
+.sg-rtab:hover { color: var(--ink); background: var(--surface-2); }
+.sg-rtab.is-active { color: var(--ink); background: var(--rb-bg); font-weight: 600; }
+.sg-ctx { display: flex; align-items: stretch; gap: 1px; margin-left: 8px; padding-left: 8px; border-left: 1px solid var(--line); }
+.sg-ctx .cap { display: flex; align-items: center; padding-right: 4px; color: var(--ink-muted); font-size: 11px; white-space: nowrap; }
+.sg-ctx .sg-rtab { color: var(--ink); box-shadow: inset 0 2px 0 var(--select); }
+.sg-rcollapse { margin-left: auto; align-self: center; margin-right: 4px; }
+
+/* Arbeitsbereich in der Titelleiste (wie die Arbeitsbereich-Wahl im Schnellzugriff von AutoCAD) */
+.sg-ws { font: inherit; color: var(--ink); height: 24px; align-self: center; display: flex; align-items: center; gap: 6px; padding: 0 6px 0 8px; margin: 0 6px 0 4px; border: 1px solid var(--line); border-radius: var(--radius-1); background: transparent; white-space: nowrap; }
+.sg-ws:hover { background: var(--surface-2); }
+.sg-ws svg { flex: none; }
+
+/* Band (h-ribbon) */
+.sg-ribbon { height: var(--h-ribbon); background: var(--rb-bg); border-bottom: 1px solid var(--line); overflow: hidden; }
+.sg-ribbon-track { padding: 0; align-items: stretch; height: 100%; }
+.sg-rgroup { display: flex; flex-direction: column; }
+.sg-rgroup-body { flex: 1; display: flex; align-items: flex-start; gap: 2px; padding: 3px 4px 0; }
+.sg-rgroup-label { height: 17px; display: flex; align-items: center; justify-content: center; padding: 0 6px; background: var(--rb-band); color: var(--ink-muted); font-size: 11px; line-height: 14px; white-space: nowrap; }
+.sg-rsep { width: 1px; background: var(--line); flex: none; }
+
+.sg-ribbon button { font: inherit; color: inherit; }
+.sg-rbig, .sg-rsmall, .sg-ricon, .sg-rpart > button { border: 0; border-radius: var(--radius-1); background: transparent; color: var(--ink); }
+.sg-rbig:hover, .sg-rsmall:hover, .sg-ricon:hover, .sg-rpart > button:hover, .sg-rbig.is-hover, .sg-rsmall.is-hover { background: var(--rb-hover); }
+.sg-rbig:active, .sg-rsmall:active, .sg-ricon:active, .sg-rpart > button:active { background: var(--rb-press); }
+.sg-rbig.is-active, .sg-rsmall.is-active, .sg-ricon.is-active, .sg-rpart.is-active { background: var(--on-bg); box-shadow: inset 0 0 0 1px var(--on-line); }
+.sg-rbig.is-disabled { color: var(--ink-disabled); }
+
+/* grosser Knopf: Bild oben, Name unten (eine Zeile) */
+.sg-rbig { min-width: 44px; height: 64px; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 4px 0; font-size: 11px; line-height: 13px; text-align: center; white-space: nowrap; }
+.sg-rbig.is-split { padding: 0; gap: 0; }
+.sg-rbig.is-split > button { border: 0; background: transparent; color: inherit; display: flex; flex-direction: column; align-items: center; width: 100%; padding: 0 4px; cursor: pointer; border-radius: var(--radius-1); }
+.sg-rbig.is-split > button:first-child { flex: 1; justify-content: center; padding-top: 4px; }
+.sg-rbig.is-split > button:last-child { height: 26px; flex-direction: row; justify-content: center; gap: 2px; }
+.sg-rbig.is-split > button:hover { background: var(--rb-hover); }
+
+/* Dreierstapel: kleine Knöpfe mit Namen */
+.sg-rstack { display: flex; flex-direction: column; gap: 1px; }
+.sg-rsmall { height: 21px; display: flex; align-items: center; gap: 5px; padding: 0 5px; white-space: nowrap; }
+.sg-rsplit { display: flex; }
+.sg-rsplit > .sg-rsmall:first-child { flex: 1; }
+.sg-rsplit > .sg-rsmall:last-child { padding: 0 3px; }
+
+/* Symbolraster: kleine Knöpfe ohne Namen, drei Zeilen (Ändern, Ausrichten) */
+.sg-rgrid { display: grid; grid-auto-flow: column; grid-template-rows: repeat(3, 21px); gap: 1px; }
+.sg-ricon { width: 24px; height: 21px; display: grid; place-items: center; padding: 0; }
+.sg-ricon.is-disabled { color: var(--ink-disabled); }
+
+/* Bauteil: Schaltzeichen oben (ein Klick setzt), Name mit Pfeil unten (Varianten) */
+.sg-rpart { min-width: 46px; height: 64px; display: flex; flex-direction: column; border-radius: var(--radius-1); }
+.sg-rpart > button { display: flex; align-items: center; justify-content: center; padding: 0 3px; cursor: pointer; }
+.sg-rpart > .pic { flex: 1; padding-top: 4px; position: relative; }
+.sg-rpart > .pic svg { display: block; }
+.sg-rpart > .pic .tag { position: absolute; right: 1px; bottom: 0; padding: 0 2px; font-family: var(--font-mono); font-size: 9.5px; line-height: 11px; color: var(--ink); background: var(--rb-bg); border-radius: 2px; }
+.sg-rpart > .name { height: 24px; gap: 2px; font-size: 11px; line-height: 13px; white-space: nowrap; }
+.sg-rpart.is-active > button:hover { background: transparent; }
+
+/* Menü der Varianten: Schaltzeichen links */
+.sg-pmenu .sg-mi { grid-template-columns: 28px 1fr auto; }
+.sg-pmenu canvas { width: 24px; height: 24px; display: block; }
+.sg-pmenu .sg-mi.is-checked { background: var(--on-bg); }
+
+/* Bauteil-Leiste: zusammenstellbar (Favoriten, Reihenfolge per Ziehen) */
+.sg-rparts { display: flex; align-items: flex-start; gap: 2px; min-width: 46px; height: 64px; border-radius: var(--radius-1); }
+.sg-rslot { position: relative; display: flex; }
+.sg-rslot.is-dragged { opacity: 0.4; }
+.sg-rslot.drop-before::before, .sg-rslot.drop-after::after { content: ""; position: absolute; top: 2px; bottom: 2px; width: 2px; background: var(--select); }
+.sg-rslot.drop-before::before { left: -2px; }
+.sg-rslot.drop-after::after { right: -2px; }
+.sg-bardrag, .sg-bardrag * { cursor: grabbing !important; }
+/* Symbol aus dem Explorer über die Leiste ziehen: Ziel zeigen */
+.se-grabbing .sg-rparts:hover { box-shadow: inset 0 0 0 1px var(--select); background: var(--rb-hover); }
+.sg-rpart.is-fav > .pic canvas { width: 34px; height: 34px; display: block; }
+.sg-rpart.is-fav > .name span { max-width: 64px; overflow: hidden; text-overflow: ellipsis; }
+
+/* Stern im Variantenmenü */
+.sg-star { display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: var(--radius-1); background: transparent; color: var(--ink-muted); cursor: pointer; }
+.sg-star:hover { background: var(--surface-2); color: var(--ink); }
+.sg-star.is-on { color: var(--ink); }

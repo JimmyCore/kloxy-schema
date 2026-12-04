@@ -1,0 +1,23 @@
+[package]
+name = "msdesk"
+description = "kloxy.ai Desktop: Tauri-Hülle um den Kern"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-notification = "2"
+tokio = { version = "1", features = ["sync"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+msformat = { path = "../../crates/msformat" }
+msproject = { path = "../../crates/msproject" }
+mscore = { path = "../../crates/mscore" }
+msplc = { path = "../../crates/msplc" }
+cpal = "0.18.2"
+webbrowser = "1"

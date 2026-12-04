@@ -1,0 +1,469 @@
+{
+ "hersteller": "Saia-Burgess Controls (Honeywell)",
+ "quellen": {
+  "31-149": {
+   "doc": "31-149",
+   "rev": "ENG08",
+   "datum": "2019-02",
+   "titel": "Data sheet PCD1.E1000-A10 E-Line S-Serie RIO 12DI",
+   "url": "https://mc10313malthewinjeab.blob.core.windows.net/mc10313no-malthewinje-public/mc10313nomalthewinje/1624/document/dd5cda01-4b8b-4ba9-b34d-12069e172e8a/pcd1.e1000-a10.pdf"
+  },
+  "31-146": {
+   "doc": "31-146",
+   "rev": "ENG11",
+   "datum": "2020-12",
+   "titel": "Data sheet PCD1.A1000-A20 E-Line S-Serie RIO 10DO",
+   "url": "https://mc10313malthewinjeab.blob.core.windows.net/mc10313no-malthewinje-public/mc10313nomalthewinje/1627/document/540fd4ca-5989-490b-ae70-4a7c35dc9660/pcd1.a1000-a20.pdf"
+  },
+  "31-147": {
+   "doc": "31-147",
+   "rev": "ENG13",
+   "datum": "2019-05",
+   "titel": "Data sheet PCD1.A2000-A20 E-Line S-Serie RIO 6Rel 16A",
+   "url": "https://mc10313malthewinjeab.blob.core.windows.net/mc10313no-malthewinje-public/mc10313nomalthewinje/1626/document/e9256dba-a2e1-4a62-b6b0-65810511f7f2/pcd1.a2000-a20.pdf"
+  },
+  "31-143": {
+   "doc": "31-143",
+   "rev": "ENG09",
+   "datum": "2020-12",
+   "titel": "Data sheet PCD1.B1000-A20 E-Line RIO 4DI, 10Rel",
+   "url": "https://mc10313malthewinjeab.blob.core.windows.net/mc10313no-malthewinje-public/mc10313nomalthewinje/1633/document/6b1cdbd9-678d-4850-bc6f-024038ec053d/pcd1.b1000-a20.pdf"
+  },
+  "31-144": {
+   "doc": "31-144",
+   "rev": "ENG12",
+   "datum": "2020-12",
+   "titel": "Data sheet PCD1.B1010-A20 E-Line RIO 24DI, 10Rel",
+   "url": "https://mc10313malthewinjeab.blob.core.windows.net/mc10313no-malthewinje-public/mc10313nomalthewinje/1632/document/5b9b61a5-c9ee-40f4-9dd1-7a0d840c0315/pcd1.b1010-a20.pdf"
+  },
+  "31-150": {
+   "doc": "31-150",
+   "rev": "ENG13",
+   "datum": "2019-10",
+   "titel": "Data sheet PCD1.G2000-A20 E-Line S-Serie RIO 6UI, 2AO, 2TR",
+   "url": "https://mc10313malthewinjeab.blob.core.windows.net/mc10313no-malthewinje-public/mc10313nomalthewinje/1623/document/7a1da755-9c33-48b8-b4f8-5b4b077afeac/pcd1.g2000-a20.pdf"
+  },
+  "31-142": {
+   "doc": "31-142",
+   "rev": "ENG11",
+   "datum": "2020-12",
+   "titel": "Data sheet PCD1.G5020-A20 E-Line RIO 8DI, 4Rel, 16AI, 4AO",
+   "url": "https://mc10313malthewinjeab.blob.core.windows.net/mc10313no-malthewinje-public/mc10313nomalthewinje/1628/document/d9468d85-a847-4025-b244-240cd233f758/pcd1.g5020-a20.pdf"
+  },
+  "31-152": {
+   "doc": "31-152",
+   "rev": "ENG07",
+   "datum": "2019-03",
+   "titel": "Data sheet PCD1.W5200-A20 E-Line S-Serie RIO 8AO",
+   "url": "https://mc10313malthewinjeab.blob.core.windows.net/mc10313no-malthewinje-public/mc10313nomalthewinje/1621/document/cc0a9870-efdd-48ab-b2fe-30ee83be83a1/pcd1.w5200-a20.pdf"
+  }
+ },
+ "module": [
+  {
+   "typ": "PCD1.E1000-A10",
+   "familie": "saia.eline",
+   "art": "rio",
+   "titel": "E-Line RIO 12 DI 24 VDC",
+   "quelle": "31-149",
+   "seite": "3",
+   "stecker": "X0, X4, X8 je 6-polig Push-in; Speise-/Busklemme 4-polig beidseitig",
+   "klemmen": "X0.0:DI0 X0.1:GND X0.2:DI1 X0.3:DI2 X0.4:GND X0.5:DI3 X4.0:DI4 X4.1:GND X4.2:DI5 X4.3:DI6 X4.4:GND X4.5:DI7 X8.0:DI8 X8.1:GND X8.2:DI9 X8.3:DI10 X8.4:GND X8.5:DI11 V.1:/DA+ V.2:DB- V.3:GND V.4:+24V",
+   "kanaele": [
+    {
+     "art": "DI",
+     "namen": "DI0-DI11",
+     "signale": [
+      "DI24"
+     ],
+     "bezug": "GND"
+    }
+   ],
+   "hinweise": [
+    "Plusschaltend.",
+    "Speise-/Busklemme ist beidseitig durchgeschleift; Nummern V.1–V.4 sind nicht aufgedruckt.",
+    "Busadresse mit zwei Drehschaltern (Zehner, Einer); im Programm unter Station, Busadresse."
+   ],
+   "einstellungen": [
+    {
+     "name": "protokoll",
+     "text": "Protokoll",
+     "art": "software",
+     "werte": [
+      "S-Bus",
+      "Modbus"
+     ],
+     "vorgabe": "S-Bus"
+    }
+   ]
+  },
+  {
+   "typ": "PCD1.A1000-A20",
+   "familie": "saia.eline",
+   "art": "rio",
+   "titel": "E-Line RIO 10 DO 24 VDC 0,5 A, Handbedienung",
+   "quelle": "31-146",
+   "seite": "3",
+   "stecker": "X0, X4, X8 je 6-polig Push-in; Speise-/Busklemme 4-polig beidseitig",
+   "klemmen": "X0.0:+ X0.1:- X0.2:GND X0.3:DO0 X0.4:GND X0.5:DO1 X4.0:DO2 X4.1:GND X4.2:DO3 X4.3:DO4 X4.4:GND X4.5:DO5 X8.0:DO6 X8.1:GND X8.2:DO7 X8.3:DO8 X8.4:GND X8.5:DO9 V.1:/DA+ V.2:DB- V.3:GND V.4:+24V",
+   "kanaele": [
+    {
+     "art": "DO",
+     "namen": "DO0-DO9",
+     "signale": [
+      "DO24"
+     ],
+     "bezug": "GND",
+     "hand": true
+    }
+   ],
+   "hinweise": [
+    "Speisung der Ausgänge an X0.0 (+) und X0.1 (-).",
+    "Handbedienung je Ausgang.",
+    "Nummern V.1–V.4 der Speise-/Busklemme sind nicht aufgedruckt.",
+    "Busadresse mit zwei Drehschaltern (Zehner, Einer); im Programm unter Station, Busadresse."
+   ],
+   "einstellungen": [
+    {
+     "name": "protokoll",
+     "text": "Protokoll",
+     "art": "software",
+     "werte": [
+      "S-Bus",
+      "Modbus"
+     ],
+     "vorgabe": "S-Bus"
+    }
+   ]
+  },
+  {
+   "typ": "PCD1.A2000-A20",
+   "familie": "saia.eline",
+   "art": "rio",
+   "titel": "E-Line RIO 6 Relais Schliesser 16 A, Handbedienung",
+   "quelle": "31-147",
+   "seite": "3",
+   "stecker": "X0, X4, X8 je 4-polig; Speise-/Busklemme 4-polig beidseitig",
+   "klemmen": "X0.0:DO0.co X0.1:DO0.no X0.2:DO1.co X0.3:DO1.no X4.0:DO2.co X4.1:DO2.no X4.2:DO3.co X4.3:DO3.no X8.0:DO4.co X8.1:DO4.no X8.2:DO5.co X8.3:DO5.no V.1:/DA+ V.2:DB- V.3:GND V.4:+24V",
+   "kanaele": [
+    {
+     "art": "REL",
+     "namen": "DO0-DO5",
+     "signale": [
+      "REL"
+     ],
+     "hand": true
+    }
+   ],
+   "hinweise": [
+    "250 VAC / 30 VDC, Einschaltspitze 165 A / 20 ms.",
+    "Nummern V.1–V.4 der Speise-/Busklemme sind nicht aufgedruckt.",
+    "Busadresse mit zwei Drehschaltern (Zehner, Einer); im Programm unter Station, Busadresse."
+   ],
+   "einstellungen": [
+    {
+     "name": "protokoll",
+     "text": "Protokoll",
+     "art": "software",
+     "werte": [
+      "S-Bus",
+      "Modbus"
+     ],
+     "vorgabe": "S-Bus"
+    }
+   ]
+  },
+  {
+   "typ": "PCD1.B1000-A20",
+   "familie": "saia.eline",
+   "art": "rio",
+   "titel": "E-Line RIO 4 DI + 10 Relais (4 Wechsler, 6 Schliesser), Handbedienung",
+   "quelle": "31-143",
+   "seite": "2",
+   "stecker": "X0–X11 je 6-polig Push-in",
+   "klemmen": "X0.0:GND X0.1:GND X0.2:DI0 X0.3:DI1 X0.4:DI2 X0.5:DI3 X4.0:RL4.co X4.1:RL4.no X4.2:RL5.co X4.3:RL5.no X4.4:RL6.co X4.5:RL6.no X8.0:RL7.co X8.1:RL7.no X8.2:RL8.co X8.3:RL8.no X8.4:RL9.co X8.5:RL9.no X1.0:DB- X1.1:/DA+ X1.2:GND-S X1.3:TB- X1.4:TA+ X1.5:GND X3.0:PE X3.1:24V X3.2:24V X3.3:GND X3.4:GND X3.5:GND X7.0:RL0.co X7.1:RL0.no X7.2:RL0.nc X7.3:RL1.co X7.4:RL1.no X7.5:RL1.nc X11.0:RL2.co X11.1:RL2.no X11.2:RL2.nc X11.3:RL3.co X11.4:RL3.no X11.5:RL3.nc",
+   "kanaele": [
+    {
+     "art": "DI",
+     "namen": "DI0-DI3",
+     "signale": [
+      "DI24"
+     ],
+     "bezug": "GND"
+    },
+    {
+     "art": "REL",
+     "namen": "RL0-RL9",
+     "signale": [
+      "REL"
+     ],
+     "hand": true
+    }
+   ],
+   "hinweise": [
+    "Bezeichnung der unteren Steckerreihe (X3, X7, X11) wie PCD1.G5020-A20; im Bild des Datenblatts abgeschnitten.",
+    "Busadresse mit zwei Drehschaltern (Zehner, Einer); im Programm unter Station, Busadresse."
+   ],
+   "einstellungen": [
+    {
+     "name": "protokoll",
+     "text": "Protokoll",
+     "art": "software",
+     "werte": [
+      "S-Bus",
+      "Modbus"
+     ],
+     "vorgabe": "S-Bus"
+    },
+    {
+     "name": "abschluss",
+     "text": "Busabschluss",
+     "art": "bruecke",
+     "werte": [
+      "ohne",
+      "mit Brücken DB- auf TB-, /DA+ auf TA+"
+     ],
+     "pflicht": true,
+     "hinweis": "Abschluss mit internen Widerständen über Drahtbrücken an X1."
+    }
+   ]
+  },
+  {
+   "typ": "PCD1.B1010-A20",
+   "familie": "saia.eline",
+   "art": "rio",
+   "titel": "E-Line RIO 24 DI + 10 Relais (4 Wechsler, 6 Schliesser), Handbedienung",
+   "quelle": "31-144",
+   "seite": "2",
+   "stecker": "X1–X11 je 6-polig Push-in",
+   "klemmen": "X4.0:RL4.co X4.1:RL4.no X4.2:RL5.co X4.3:RL5.no X4.4:RL6.co X4.5:RL6.no X8.0:RL7.co X8.1:RL7.no X8.2:RL8.co X8.3:RL8.no X8.4:RL9.co X8.5:RL9.no X1.0:DB- X1.1:/DA+ X1.2:GND-S X1.3:TB- X1.4:TA+ X1.5:GND X5.0:DI0 X5.1:DI1 X5.2:DI2 X5.3:DI3 X5.4:DI4 X5.5:DI5 X9.0:DI6 X9.1:DI7 X9.2:DI8 X9.3:DI9 X9.4:DI10 X9.5:DI11 X2.0:DI12 X2.1:DI13 X2.2:DI14 X2.3:DI15 X2.4:DI16 X2.5:DI17 X6.0:DI18 X6.1:DI19 X6.2:DI20 X6.3:DI21 X6.4:DI22 X6.5:DI23 X10.0:GND X10.1:GND X10.2:GND X3.0:PE X3.1:24V X3.2:24V X3.3:GND X3.4:GND X3.5:GND X7.0:RL0.co X7.1:RL0.no X7.2:RL0.nc X7.3:RL1.co X7.4:RL1.no X7.5:RL1.nc X11.0:RL2.co X11.1:RL2.no X11.2:RL2.nc X11.3:RL3.co X11.4:RL3.no X11.5:RL3.nc",
+   "kanaele": [
+    {
+     "art": "DI",
+     "namen": "DI0-DI23",
+     "signale": [
+      "DI24"
+     ],
+     "bezug": "GND"
+    },
+    {
+     "art": "REL",
+     "namen": "RL0-RL9",
+     "signale": [
+      "REL"
+     ],
+     "hand": true
+    }
+   ],
+   "hinweise": [
+    "Bezeichnung der unteren Steckerreihe (X3, X7, X11) wie PCD1.G5020-A20; im Bild des Datenblatts abgeschnitten.",
+    "Busadresse mit zwei Drehschaltern (Zehner, Einer); im Programm unter Station, Busadresse."
+   ],
+   "einstellungen": [
+    {
+     "name": "protokoll",
+     "text": "Protokoll",
+     "art": "software",
+     "werte": [
+      "S-Bus",
+      "Modbus"
+     ],
+     "vorgabe": "S-Bus"
+    },
+    {
+     "name": "abschluss",
+     "text": "Busabschluss",
+     "art": "bruecke",
+     "werte": [
+      "ohne",
+      "mit Brücken DB- auf TB-, /DA+ auf TA+"
+     ],
+     "pflicht": true,
+     "hinweis": "Abschluss mit internen Widerständen über Drahtbrücken an X1."
+    }
+   ]
+  },
+  {
+   "typ": "PCD1.G2000-A20",
+   "familie": "saia.eline",
+   "art": "rio",
+   "titel": "E-Line RIO 6 UI, 2 AO 0–10 V, 2 Triac 24/230 VAC, Handbedienung",
+   "quelle": "31-150",
+   "seite": "5",
+   "stecker": "X0, X4, X8 je 6-polig Push-in; Speise-/Busklemme 4-polig beidseitig",
+   "klemmen": "X0.0:UI0 X0.1:GND X0.2:UI1 X0.3:UI2 X0.4:GND X0.5:UI3 X4.0:UI4 X4.1:GND X4.2:UI5 X4.3:AO0 X4.4:GND X4.5:AO1 X8.0:L X8.1:N X8.2:TR0 X8.3:N X8.4:TR1 X8.5:N V.1:/DA+ V.2:DB- V.3:GND V.4:+24V",
+   "kanaele": [
+    {
+     "art": "UI",
+     "namen": "UI0-UI5",
+     "bezug": "GND",
+     "konfig": "software",
+     "signale": [
+      "0-10V",
+      "R2500",
+      "R300k",
+      "Pt1000",
+      "Ni1000",
+      "Ni1000LS",
+      "NTC10k",
+      "NTC20k",
+      "KONTAKT"
+     ]
+    },
+    {
+     "art": "AO",
+     "namen": "AO0-AO1",
+     "signale": [
+      "0-10V"
+     ],
+     "bezug": "GND",
+     "hand": true
+    },
+    {
+     "art": "TRIAC",
+     "namen": "TR0-TR1",
+     "signale": [
+      "TRIAC"
+     ],
+     "bezug": "N",
+     "hand": true
+    }
+   ],
+   "hinweise": [
+    "Triac 24 VAC oder 230 VAC, 1 A (AC1) je Ausgang, Summe 1 A.",
+    "Nummern V.1–V.4 der Speise-/Busklemme sind nicht aufgedruckt.",
+    "Busadresse mit zwei Drehschaltern (Zehner, Einer); im Programm unter Station, Busadresse."
+   ],
+   "einstellungen": [
+    {
+     "name": "protokoll",
+     "text": "Protokoll",
+     "art": "software",
+     "werte": [
+      "S-Bus",
+      "Modbus"
+     ],
+     "vorgabe": "S-Bus"
+    }
+   ]
+  },
+  {
+   "typ": "PCD1.G5020-A20",
+   "familie": "saia.eline",
+   "art": "rio",
+   "titel": "E-Line RIO 8 DI, 4 Relais Wechsler, 16 AI, 4 AO, Handbedienung",
+   "quelle": "31-142",
+   "seite": "4",
+   "stecker": "X0–X11 je 6-polig Push-in",
+   "klemmen": "X0.0:GND X0.1:GND X0.2:DI0 X0.3:DI1 X0.4:DI2 X0.5:DI3 X4.0:DI4 X4.1:DI5 X4.2:DI6 X4.3:DI7 X1.0:DB- X1.1:/DA+ X1.2:GND-S X1.3:TB- X1.4:TA+ X1.5:GND X5.0:AI0 X5.1:GND X5.2:AI1 X5.3:AI2 X5.4:GND X5.5:AI3 X9.0:AI4 X9.1:GND X9.2:AI5 X9.3:AI6 X9.4:GND X9.5:AI7 X2.0:AI8 X2.1:GND X2.2:AI9 X2.3:AI10 X2.4:GND X2.5:AI11 X6.0:AI12 X6.1:GND X6.2:AI13 X6.3:AI14 X6.4:GND X6.5:AI15 X10.0:AO0 X10.1:GND X10.2:AO1 X10.3:AO2 X10.4:GND X10.5:AO3 X3.0:PE X3.1:24V X3.2:24V X3.3:GND X3.4:GND X3.5:GND X7.0:RL0.co X7.1:RL0.no X7.2:RL0.nc X7.3:RL1.co X7.4:RL1.no X7.5:RL1.nc X11.0:RL2.co X11.1:RL2.no X11.2:RL2.nc X11.3:RL3.co X11.4:RL3.no X11.5:RL3.nc",
+   "kanaele": [
+    {
+     "art": "DI",
+     "namen": "DI0-DI7",
+     "signale": [
+      "DI24"
+     ],
+     "bezug": "GND"
+    },
+    {
+     "art": "AI",
+     "namen": "AI0-AI15",
+     "bezug": "GND",
+     "konfig": "software",
+     "signale": [
+      "0-10V",
+      "R2500",
+      "R300k",
+      "Pt1000",
+      "Ni1000",
+      "Ni1000LS",
+      "NTC10k",
+      "NTC20k"
+     ]
+    },
+    {
+     "art": "AO",
+     "namen": "AO0-AO3",
+     "signale": [
+      "0-10V"
+     ],
+     "bezug": "GND",
+     "hand": true
+    },
+    {
+     "art": "REL",
+     "namen": "RL0-RL3",
+     "signale": [
+      "REL"
+     ],
+     "hand": true
+    }
+   ],
+   "hinweise": [
+    "Relais 250 VAC / 30 VDC, 4 A.",
+    "AO 0–10 V, max. 10 mA.",
+    "Busadresse mit zwei Drehschaltern (Zehner, Einer); im Programm unter Station, Busadresse."
+   ],
+   "einstellungen": [
+    {
+     "name": "protokoll",
+     "text": "Protokoll",
+     "art": "software",
+     "werte": [
+      "S-Bus",
+      "Modbus"
+     ],
+     "vorgabe": "S-Bus"
+    },
+    {
+     "name": "abschluss",
+     "text": "Busabschluss",
+     "art": "bruecke",
+     "werte": [
+      "ohne",
+      "mit Brücken DB- auf TB-, /DA+ auf TA+"
+     ],
+     "pflicht": true,
+     "hinweis": "Abschluss mit internen Widerständen über Drahtbrücken an X1."
+    }
+   ]
+  },
+  {
+   "typ": "PCD1.W5200-A20",
+   "familie": "saia.eline",
+   "art": "rio",
+   "titel": "E-Line RIO 8 AO 0–10 V, Handbedienung",
+   "quelle": "31-152",
+   "seite": "3",
+   "stecker": "X0, X4, X8 je 6-polig Push-in; Speise-/Busklemme 4-polig beidseitig",
+   "klemmen": "X0.0:AO0 X0.1:GND X0.2:AO1 X0.3:GND X0.4:AO2 X0.5:GND X4.0:AO3 X4.1:GND X4.2:AO4 X4.3:GND X4.4:AO5 X4.5:GND X8.0:AO6 X8.1:AO7 X8.2:GND X8.3:GND X8.4:GND X8.5:GND V.1:/DA+ V.2:DB- V.3:GND V.4:+24V",
+   "kanaele": [
+    {
+     "art": "AO",
+     "namen": "AO0-AO7",
+     "signale": [
+      "0-10V"
+     ],
+     "bezug": "GND",
+     "hand": true
+    }
+   ],
+   "hinweise": [
+    "AO 0–10 V, Last min. 1 kΩ (10 mA bei 10 V).",
+    "Nummern V.1–V.4 der Speise-/Busklemme sind nicht aufgedruckt.",
+    "Busadresse mit zwei Drehschaltern (Zehner, Einer); im Programm unter Station, Busadresse."
+   ],
+   "einstellungen": [
+    {
+     "name": "protokoll",
+     "text": "Protokoll",
+     "art": "software",
+     "werte": [
+      "S-Bus",
+      "Modbus"
+     ],
+     "vorgabe": "S-Bus"
+    }
+   ]
+  }
+ ]
+}

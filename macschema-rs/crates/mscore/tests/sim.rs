@@ -1,0 +1,270 @@
+//! Tests von „Schema einschalten“ und „Bereich prüfen“ (Modul `sim`). Arbeitet nur mit einer Kopie des Beispielprojekts.
+
+use mscore::{exec, exec_arg, Workspace};
+use std::path::{Path, PathBuf};
+
+fn copy_dir(src: &Path, dst: &Path) {
+    std::fs::create_dir_all(dst).unwrap();
+    for e in std::fs::read_dir(src).unwrap() {
+        let e = e.unwrap();
+        let to = dst.join(e.file_name());
+        if e.file_type().unwrap().is_dir() {
+            copy_dir(&e.path(), &to);
+        } else {
+            std::fs::copy(e.path(), to).unwrap();
+        }
+    }
+}
+
+/// Arbeitskopie von Schema_A3.ewf in einem frischen Ordner.
+fn work_copy(tag: &str) -> PathBuf {
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/Schema_A3.ewf");
+    assert!(src.is_dir(), "Beispielprojekt fehlt: {}", src.display());
+    let dir = std::env::temp_dir().join(format!("mscore-sim-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let dst = dir.join("Schema_A3.ewf");
+    copy_dir(&src, &dst);
+    dst
+}
+
+fn open(tag: &str) -> Workspace {
+    let w = Workspace::open(&work_copy(tag));
+    assert!(w.is_open(), "{:?}", w.error);
+    w
+}
+
+const ELEKTRO: [i64; 5] = [10, 11, 12, 13, 15];
+
+fn live_groups(v: &mscore::sim::SimView) -> usize {
+    v.pages.iter().flat_map(|p| p.wires.iter()).filter(|g| !g.live.is_empty()).count()
+}
+
+fn devices(w: &mut Workspace) -> Vec<mscore::sim::SimDevice> {
+    let mut v = Vec::new();
+    for p in ELEKTRO {
+        v.extend(w.sim_devices(p, None).unwrap());
+    }
+    v
+}
+
+#[test]
+fn switching_on_colours_wires_by_potential() {
+    let mut w = open("colour");
+    // aus: nichts zu färben
+    let v = w.sim_view().unwrap();
+    assert!(!v.on && v.pages.is_empty());
+    assert!(!w.sim_on());
+    w.sim_set(true).unwrap();
+    assert!(w.sim_on());
+    let v = w.sim_view().unwrap();
+    assert!(v.on && v.stable && v.gen == w.gen);
+    assert!(v.pages.len() >= ELEKTRO.len(), "{} Blätter", v.pages.len());
+    let live = live_groups(&v);
+    assert!(live > 0, "die Steuerspannung erreicht Leitungen");
+    // jede Gruppe hat eine Farbe und Objekte; tote Leitungen sind grau
+    for g in v.pages.iter().flat_map(|p| p.wires.iter()) {
+        assert!(g.color.starts_with('#') && g.color.len() == 7 && !g.objs.is_empty(), "{g:?}");
+        if g.live.is_empty() {
+            assert!(g.color == "#bebebe" || g.name.to_ascii_uppercase().contains("PE"), "{g:?}");
+        }
+    }
+    assert!(v.pages.iter().flat_map(|p| p.wires.iter()).any(|g| g.live.iter().any(|l| l == "L1")), "L1 speist Leitungen");
+    // Färben ändert nichts am Schema
+    assert!(!w.info().dirty && !w.info().can_undo);
+    // ausschalten
+    w.sim_set(false).unwrap();
+    assert!(!w.sim_view().unwrap().on);
+}
+
+#[test]
+fn operating_devices_changes_the_potentials_and_reset_restores_them() {
+    let mut w = open("operate");
+    w.sim_set(true).unwrap();
+    let idle = w.sim_view().unwrap();
+    let devs = devices(&mut w);
+    println!("{} Geräte:", devs.len());
+    for d in &devs {
+        println!("  {} {} {} {}", d.page, d.tag, d.kind, d.state);
+    }
+    // die Steuersicherung -F2 auslösen: weniger Leitungen unter Spannung, Spulen fallen ab
+    let f2 = devs.iter().find(|d| d.kind == "schutz" && d.tag.ends_with("F2")).expect("-F2");
+    assert_eq!(f2.state, "ein");
+    let r = w.sim_operate(f2.sym, f2.page, false).unwrap();
+    assert!(r.handled && r.message.contains("ausgeschaltet"), "{}", r.message);
+    let off = w.sim_view().unwrap();
+    assert!(live_groups(&off) < live_groups(&idle), "{} → {}", live_groups(&idle), live_groups(&off));
+    let after = devices(&mut w);
+    assert_eq!(after.iter().find(|d| d.sym == f2.sym).unwrap().state, "aus / ausgelöst");
+    assert!(after.iter().filter(|d| d.kind == "last" && d.active).count() <= devs.iter().filter(|d| d.kind == "last" && d.active).count());
+    // die Geräte tragen die Farbe des Zustands (ausgelöst = Markierung am Gerät)
+    assert!(off.pages.iter().flat_map(|p| p.devices.iter()).any(|m| m.color == "#d63031" && !m.objs.is_empty()), "ausgelöstes Gerät ist markiert");
+    // wieder einschalten (zweiter Klick)
+    let r = w.sim_operate(f2.sym, f2.page, false).unwrap();
+    assert!(r.message.contains("eingeschaltet"), "{}", r.message);
+    assert_eq!(live_groups(&w.sim_view().unwrap()), live_groups(&idle));
+    // Ausgangszustand
+    w.sim_operate(f2.sym, f2.page, false).unwrap();
+    assert!(live_groups(&w.sim_view().unwrap()) < live_groups(&idle));
+    let r = exec(&mut w, "sim.reset");
+    assert!(r.ok);
+    assert_eq!(live_groups(&w.sim_view().unwrap()), live_groups(&idle));
+    assert!(!w.info().dirty && !w.info().can_undo, "Schalten ändert das Schema nicht");
+}
+
+#[test]
+fn forced_contacts_and_selector_switch_and_coils() {
+    let mut w = open("force");
+    w.sim_set(true).unwrap();
+    // Kontakt von Hand umschalten (Alt+Klick) und zurück
+    let r = w.sim_operate(80, 12, true).unwrap();
+    assert!(r.handled && r.message.contains("von Hand umgeschaltet"), "{}", r.message);
+    assert!(w.sim_view().unwrap().stable);
+    let r = w.sim_operate(80, 12, true).unwrap();
+    assert!(r.message.contains("wieder normal"), "{}", r.message);
+    // Wahlschalter S1 (Sym 77): 0 → 1 → 2 → 0
+    for want in [1, 2, 0] {
+        let r = w.sim_operate(77, 12, false).unwrap();
+        assert!(r.handled && r.message.contains(&format!("Stellung {want}")), "{}", r.message);
+    }
+    // eine Spule bedient man nicht: sie folgt dem Stromkreis
+    let devs = devices(&mut w);
+    let coil = devs.iter().find(|d| d.kind == "spule").expect("eine Spule");
+    let r = w.sim_operate(coil.sym, coil.page, false).unwrap();
+    assert!(r.handled && r.message.contains("folgen dem Stromkreis"), "{}", r.message);
+}
+
+#[test]
+fn pointer_click_operates_a_device_or_shows_the_potential_over_all_sheets() {
+    let mut w = open("pointer");
+    // ausgeschaltet: ein Klick tut nichts
+    let r = w.sim_pointer(12, 100.0, 100.0, 5.0, false).unwrap();
+    assert!(!r.handled);
+    w.sim_set(true).unwrap();
+    // eine Leitung, die über mehrere Blätter geht (die Netzschiene)
+    let v = w.sim_view().unwrap();
+    let rail = v.pages.iter().flat_map(|p| p.wires.iter()).filter(|g| g.live.iter().any(|l| l == "L1")).max_by_key(|g| g.objs.len()).expect("Potential L1").clone();
+    let (page, obj) = v.pages.iter().find_map(|p| p.wires.iter().find(|g| g.pot == rail.pot).map(|g| (p.page, g.objs[0]))).unwrap();
+    // ein Punkt auf der Leitung
+    let items = w.page_items(page);
+    let pt = items.iter().find_map(|it| match (&it.prim, it.obj) {
+        (msformat::draw::Prim::Path { pts, .. }, Some(o)) if o == obj && pts.len() >= 2 => Some([(pts[0][0] + pts[1][0]) / 2.0, (pts[0][1] + pts[1][1]) / 2.0]),
+        _ => None,
+    });
+    let pt = pt.expect("Punkt auf der Leitung");
+    let r = w.sim_pointer(page, pt[0], pt[1], 2.0, false).unwrap();
+    assert!(r.handled && r.message.starts_with("Potential"), "{}", r.message);
+    let v2 = w.sim_view().unwrap();
+    let f = v2.focus.expect("gewähltes Potential");
+    assert_eq!(f.pot, rail.pot);
+    assert!(f.live.iter().any(|l| l == "L1"));
+    assert!(v2.pages.iter().flat_map(|p| p.wires.iter()).any(|g| g.focus && g.pot == f.pot));
+    let n_pages = v2.pages.iter().filter(|p| p.wires.iter().any(|g| g.focus)).count();
+    assert_eq!(n_pages, f.pages.len(), "das Potential wird auf allen Blättern hervorgehoben");
+    println!("L1 liegt auf Blättern {:?}", f.pages);
+    // irgendein Potential, das über mehrere Blätter läuft (Abbruchstellen): alle Blätter werden hervorgehoben
+    let mut multi = None;
+    for pg in &v.pages {
+        for g in &pg.wires {
+            if let Some(f) = w.sim_focus(pg.page, g.objs[0]).unwrap() {
+                if f.pages.len() > 1 {
+                    multi = Some((pg.page, g.objs[0], f));
+                }
+            }
+        }
+    }
+    if let Some((pg, o, f)) = multi {
+        w.sim_focus(pg, o).unwrap();
+        let hl = w.sim_view().unwrap();
+        let pages: Vec<i64> = hl.pages.iter().filter(|p| p.wires.iter().any(|g| g.focus && g.pot == f.pot)).map(|p| p.page).collect();
+        assert_eq!(pages, f.pages, "Potential von Blatt {pg} Objekt {o}");
+        println!("Potential {:?} läuft über Blätter {:?}", f.name, f.pages);
+    } else {
+        println!("kein Potential über mehrere Blätter im Beispiel");
+    }
+    w.sim_focus(page, obj).unwrap();
+    // Potential an einem Punkt (ohne Wahl)
+    let at = w.sim_potential_at(page, pt[0], pt[1], 2.0).unwrap().expect("Potential");
+    assert_eq!(at.pot, f.pot);
+    // ein Klick ins Leere hebt die Wahl auf
+    let r = w.sim_pointer(page, -500.0, -500.0, 1.0, false).unwrap();
+    assert!(!r.handled);
+    assert!(w.sim_view().unwrap().focus.is_none());
+    // ein Klick auf ein Schutzgerät schaltet es: Punkt auf einem Teil von -F2
+    let devs = devices(&mut w);
+    let f2 = devs.iter().find(|d| d.kind == "schutz" && d.tag.ends_with("F2")).unwrap().clone();
+    let doc_obj = {
+        let doc = w.session.as_ref().unwrap().doc(f2.page).unwrap();
+        doc.groups().into_iter().find_map(|(s, e)| {
+            let id = doc.objects[s..=e].iter().find(|o| o.kind() == "Symb").and_then(|o| o.int("sym"))?;
+            (id == f2.sym).then_some((s, e))
+        })
+    };
+    let (s, e) = doc_obj.expect("Gruppe von -F2");
+    let items = w.page_items(f2.page);
+    let p = items.iter().find_map(|it| match (&it.prim, it.obj) {
+        (msformat::draw::Prim::Path { pts, closed: true, .. }, Some(o)) if o >= s && o <= e && pts.len() >= 3 => Some(pts[0]),
+        _ => None,
+    });
+    if let Some(p) = p {
+        let r = w.sim_pointer(f2.page, p[0], p[1], 0.5, false).unwrap();
+        println!("Klick auf -F2: {}", r.message);
+        assert!(r.handled);
+    }
+}
+
+#[test]
+fn area_of_the_selection_lists_the_devices_inside() {
+    let mut w = open("area");
+    // ohne Auswahl kein Bereich
+    assert!(w.sim_area_of_selection().is_none());
+    w.sim_set(true).unwrap();
+    let all = w.sim_devices(12, None).unwrap();
+    assert!(!all.is_empty());
+    // alles wählen: der Bereich deckt das Blatt ab
+    w.set_view_page(12);
+    assert!(exec(&mut w, "edit.selectall").ok);
+    let (page, b) = w.sim_area_of_selection().expect("Bereich");
+    assert_eq!(page, 12);
+    assert!(b[0] < b[2] && b[1] < b[3]);
+    let inside = w.sim_devices(12, Some(b)).unwrap();
+    assert_eq!(inside.len(), all.len());
+    // ein winziger Bereich ohne Geräte
+    assert!(w.sim_devices(12, Some([-100.0, -100.0, -90.0, -90.0])).unwrap().is_empty());
+    // Zeitrelais (falls vorhanden) lassen sich ablaufen lassen
+    let timers = w.sim_timers().unwrap();
+    for t in &timers {
+        w.sim_timer_elapsed(t.sym).unwrap();
+    }
+}
+
+#[test]
+fn commands_toggle_the_simulation_and_the_view_follows_edits() {
+    let mut w = open("cmds");
+    let r = exec(&mut w, "sim.toggle");
+    assert!(r.ok && w.sim_on(), "{}", r.message);
+    let r = exec_arg(&mut w, "sim.toggle", Some("ein"));
+    assert!(r.ok && w.sim_on(), "ein bleibt ein");
+    let r = exec_arg(&mut w, "sim.toggle", Some("aus"));
+    assert!(r.ok && !w.sim_on() && r.message.contains("ausgeschaltet"));
+    exec(&mut w, "sim.toggle");
+    // eine Änderung am Schema (Leitung gelöscht): die Färbung folgt dem neuen Stand
+    let v0 = w.sim_view().unwrap();
+    let wire = v0.pages.iter().find(|p| p.page == 12).and_then(|p| p.wires.iter().find(|g| !g.live.is_empty())).and_then(|g| g.objs.first().copied()).unwrap();
+    w.selection = vec![wire];
+    w.sel_page = 12;
+    assert!(exec(&mut w, "mod.delete").ok);
+    let v1 = w.sim_view().unwrap();
+    assert_eq!(v1.gen, w.gen);
+    assert!(v1.gen > v0.gen);
+    assert_ne!(
+        v0.pages.iter().find(|p| p.page == 12).map(|p| p.wires.iter().map(|g| g.objs.len()).sum::<usize>()),
+        v1.pages.iter().find(|p| p.page == 12).map(|p| p.wires.iter().map(|g| g.objs.len()).sum::<usize>())
+    );
+    // rückgängig: wie vorher
+    assert!(exec(&mut w, "edit.undo").ok);
+    let v2 = w.sim_view().unwrap();
+    assert_eq!(live_groups(&v2), live_groups(&v0));
+    // ohne Schema nichts zu schalten
+    let mut empty = Workspace::default();
+    assert!(!exec(&mut empty, "sim.toggle").ok);
+}

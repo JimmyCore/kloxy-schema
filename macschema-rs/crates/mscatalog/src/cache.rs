@@ -1,0 +1,86 @@
+//! Local read copy of the catalog, for work without the network drive.
+//!
+//! Projects link directly to the catalog (no copy in the project). So that a project can still be
+//! opened on a train or at the customer's, `Catalog::open_cached` keeps a copy of the last readable
+//! state on the local disk:
+//!
+//! * folder reachable → read it (live), refresh the copy when something changed;
+//! * folder not reachable (drive not connected) and a copy exists → show the copy, **read-only**
+//!   (`offline_since()` tells since when; saving is refused with a clear message);
+//! * neither → empty catalog (fresh start).
+//!
+//! The copy is one file per catalog folder: `<cache dir>/katalog-<hash of the folder path>.json`.
+//! It never replaces a non-empty copy with an empty catalog (a mounted but empty folder is more
+//! likely a wrong mount than a deleted catalog).
+
+use crate::model::{AggregateType, Product};
+use crate::store::{now_iso, Catalog};
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+
+#[derive(Serialize, Deserialize)]
+struct Snapshot {
+    root: String,
+    saved_at: String,
+    types: Vec<AggregateType>,
+    products: Vec<Product>,
+}
+
+/// FNV-1a over the folder path: stable name without a hash crate.
+fn name_hash(s: &str) -> String {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in s.to_lowercase().replace('\\', "/").trim_end_matches('/').bytes() {
+        h ^= b as u64;
+        h = h.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    format!("{h:016x}")
+}
+
+fn cache_file(root: &Path, cache_dir: &Path) -> PathBuf {
+    cache_dir.join(format!("katalog-{}.json", name_hash(&root.to_string_lossy())))
+}
+
+fn read_snapshot(path: &Path) -> Option<Snapshot> {
+    serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()
+}
+
+impl Catalog {
+    /// Opens the catalog at `root`, with a local copy in `cache_dir` (see module docs).
+    pub fn open_cached(root: &Path, cache_dir: &Path) -> Catalog {
+        let file = cache_file(root, cache_dir);
+        let mut c = Catalog::open(root);
+        c.cache_dir = Some(cache_dir.to_path_buf());
+
+        if root.is_dir() {
+            refresh_copy(&c, &file);
+            return c;
+        }
+        if let Some(s) = read_snapshot(&file) {
+            c.types = s.types;
+            c.products = s.products;
+            c.offline = Some(s.saved_at);
+        }
+        c
+    }
+}
+
+fn refresh_copy(c: &Catalog, file: &Path) {
+    let old = read_snapshot(file);
+    if c.types.is_empty() && c.products.is_empty() && old.as_ref().is_some_and(|o| !o.types.is_empty() || !o.products.is_empty()) {
+        return;
+    }
+    let same = |a: &Snapshot| serde_json::to_value((&a.types, &a.products)).ok() == serde_json::to_value((&c.types, &c.products)).ok();
+    if old.as_ref().is_some_and(same) {
+        return;
+    }
+    let snap = Snapshot { root: c.root().to_string_lossy().to_string(), saved_at: now_iso(), types: c.types.clone(), products: c.products.clone() };
+    let Ok(text) = serde_json::to_string(&snap) else { return };
+    // a copy that cannot be written is not worth an error: it only means no offline reading later
+    if let Some(dir) = file.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    let tmp = file.with_extension("json.tmp~");
+    if std::fs::write(&tmp, text).is_ok() {
+        let _ = std::fs::rename(&tmp, file);
+    }
+}

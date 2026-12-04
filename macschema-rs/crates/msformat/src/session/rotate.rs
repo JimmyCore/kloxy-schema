@@ -1,0 +1,322 @@
+//! Rotating and mirroring placed symbols (devices, principle symbols, plain stamps) around their
+//! insertion point. A placed symbol is a group (`SBeg` … `SEnd`: `Symb`, text fields, pins `sAns`,
+//! pipe connections `sPnt`) or a `Pict` stamp, and it draws its picture from an `Ext` record (the
+//! drawing stream of the library symbol). Nothing new is stored: the group gets a rotated copy of
+//! its `Ext` record (`Doc::intern_ext`, equal copies are shared again), its points and boxes move
+//! around the insertion point, texts keep reading direction. EWF reads all of it as before.
+//!
+//! The insertion point stays where it is, so connection points that lay on a 10 pt grid relative to
+//! it stay on the grid. Wires that ended on a pin or port follow it (their end moves with it).
+
+use super::{Session, Transform};
+use crate::doc::{Doc, Obj};
+use crate::num::{key_nums, parse_nums};
+use crate::raw::{Line, Record};
+
+type P = [f64; 2];
+
+fn map_about(op: Transform, o: P) -> impl Fn(P) -> P {
+    move |p: P| {
+        let (x, y) = (p[0] - o[0], p[1] - o[1]);
+        match op {
+            Transform::Rot90 => [o[0] - y, o[1] + x],
+            Transform::Rot180 => [o[0] - x, o[1] - y],
+            Transform::Rot270 => [o[0] + y, o[1] - x],
+            Transform::FlipH => [o[0] - x, o[1] + y],
+            Transform::FlipV => [o[0] + x, o[1] - y],
+        }
+    }
+}
+
+/// `p` moved by `op` around `o` (the same mapping that [`Session::rotate_symbols`] uses for pins and boxes).
+pub fn transform_point(op: Transform, o: P, p: P) -> P {
+    map_about(op, o)(p)
+}
+
+/// The steps that turn a symbol `quarters` times by 90° (0 to 3) after an optional mirror (left/right).
+pub fn ops_of(quarters: u8, mirror: bool) -> Vec<Transform> {
+    let mut v = Vec::new();
+    if mirror {
+        v.push(Transform::FlipH);
+    }
+    for _ in 0..(quarters % 4) {
+        v.push(Transform::Rot90);
+    }
+    v
+}
+
+/// A rect `[x y w h]` of a symbol box moved by `ops` around the insertion point (0, 0), keeping its size (a text stays readable).
+pub fn box_centre_ops(ops: &[Transform], v: &[f64]) -> [f64; 4] {
+    let mut r = [v[0], v[1], v[2], v[3]];
+    for op in ops {
+        let f = map_about(*op, [0.0, 0.0]);
+        r = map_box_centre(&f, &r);
+    }
+    r
+}
+
+/// The drawing stream of a library symbol (`graphic` lines) moved by `ops` around (0, 0).
+pub fn graphic_ops(lines: &[Line], ops: &[Transform]) -> Vec<Line> {
+    let mut g = lines.to_vec();
+    for op in ops {
+        let f = map_about(*op, [0.0, 0.0]);
+        rotate_stream(&mut g, &f, *op);
+    }
+    g
+}
+
+/// Bounding rect `[x y w h]` of a rect whose corners are moved.
+fn map_rect(f: &dyn Fn(P) -> P, v: &[f64]) -> [f64; 4] {
+    let cs = [f([v[0], v[1]]), f([v[0] + v[2], v[1]]), f([v[0], v[1] + v[3]]), f([v[0] + v[2], v[1] + v[3]])];
+    let x0 = cs.iter().map(|p| p[0]).fold(f64::MAX, f64::min);
+    let y0 = cs.iter().map(|p| p[1]).fold(f64::MAX, f64::min);
+    let x1 = cs.iter().map(|p| p[0]).fold(f64::MIN, f64::max);
+    let y1 = cs.iter().map(|p| p[1]).fold(f64::MIN, f64::max);
+    [x0, y0, x1 - x0, y1 - y0]
+}
+
+/// A rect of the same size around the moved centre (texts keep their box, so they stay readable).
+fn map_box_centre(f: &dyn Fn(P) -> P, v: &[f64]) -> [f64; 4] {
+    let c = f([v[0] + v[2] / 2.0, v[1] + v[3] / 2.0]);
+    [c[0] - v[2] / 2.0, c[1] - v[3] / 2.0, v[2], v[3]]
+}
+
+/// QuickDraw arc angle (clockwise from 12 o'clock) of a rotated or mirrored arc.
+fn arc_angle(op: Transform, ang: f64, arc: f64) -> f64 {
+    let a = match op {
+        Transform::Rot90 => ang - 90.0,
+        Transform::Rot180 => ang + 180.0,
+        Transform::Rot270 => ang + 90.0,
+        Transform::FlipH => -ang - arc,
+        Transform::FlipV => 180.0 - ang - arc,
+    };
+    a.rem_euclid(360.0)
+}
+
+/// Moves the drawing commands of an `Ext` stream: `Line`, `Rect`, `RRect`, `Oval`, `Arc`, `Point`,
+/// `Poly`/`CPath`/`QPath` with their `pt` lines, `Text` and `Comp` with the `rect` line before them.
+pub fn rotate_stream(lines: &mut [Line], f: &dyn Fn(P) -> P, op: Transform) {
+    let mut started = false;
+    let mut rect_at: Option<usize> = None;
+    for i in 0..lines.len() {
+        let key = lines[i].key().to_vec();
+        if key == b"stream" {
+            started = true;
+            continue;
+        }
+        if !started {
+            continue;
+        }
+        let v = parse_nums(lines[i].value());
+        let name = String::from_utf8_lossy(&key).to_string();
+        match key.as_slice() {
+            b"rect" => rect_at = Some(i),
+            b"Line" if v.len() >= 4 => {
+                let (a, b) = (f([v[0], v[1]]), f([v[2], v[3]]));
+                lines[i].text = key_nums(&name, &[a[0], a[1], b[0], b[1]]).into_bytes();
+            }
+            b"Rect" | b"RRect" | b"Oval" if v.len() >= 4 => {
+                let r = map_rect(f, &v);
+                lines[i].text = key_nums(&name, &r).into_bytes();
+            }
+            b"Arc" if v.len() >= 6 => {
+                let r = map_rect(f, &v);
+                lines[i].text = key_nums(&name, &[r[0], r[1], r[2], r[3], arc_angle(op, v[4], v[5]), v[5]]).into_bytes();
+            }
+            b"Point" if v.len() >= 2 => {
+                let p = f([v[0], v[1]]);
+                lines[i].text = key_nums(&name, &[p[0], p[1]]).into_bytes();
+            }
+            b"pt" if v.len() >= 2 => {
+                let p = f([v[0], v[1]]);
+                lines[i].text = key_nums("pt", &[p[0], p[1]]).into_bytes();
+            }
+            b"Text" => {
+                if let Some(r) = rect_at {
+                    let rv = parse_nums(lines[r].value());
+                    if rv.len() >= 4 {
+                        lines[r].text = key_nums("rect", &map_box_centre(f, &rv)).into_bytes();
+                    }
+                }
+            }
+            b"Comp" => {
+                if let Some(r) = rect_at {
+                    let rv = parse_nums(lines[r].value());
+                    if rv.len() >= 4 {
+                        lines[r].text = key_nums("rect", &map_rect(f, &rv)).into_bytes();
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// The rotated copy of an `Ext` record: stream and `frame`.
+fn rotated_ext(ext: &Record, f: &dyn Fn(P) -> P, op: Transform) -> Record {
+    let mut r = ext.clone();
+    rotate_stream(&mut r.lines, f, op);
+    if let Some(l) = r.lines.iter_mut().find(|l| l.key() == b"frame") {
+        let v = parse_nums(l.value());
+        if v.len() >= 4 {
+            l.text = key_nums("frame", &map_rect(f, &v)).into_bytes();
+        }
+    }
+    r
+}
+
+/// One placed symbol: the objects that belong to it and its insertion point.
+struct Unit {
+    objs: Vec<usize>,
+    origin: P,
+    ext: i64,
+    /// first and last index of a device group
+    group: Option<(usize, usize)>,
+}
+
+fn units_of(doc: &Doc, idx: &[usize]) -> Vec<Unit> {
+    let groups = doc.groups();
+    let mut out: Vec<Unit> = Vec::new();
+    for &i in idx {
+        if out.iter().any(|u| u.objs.contains(&i)) {
+            continue;
+        }
+        if let Some(&(s, e)) = groups.iter().find(|(s, e)| *s <= i && i <= *e) {
+            let Some(symb) = doc.objects[s..=e].iter().find(|o| o.kind() == "Symb") else { continue };
+            let (Some(pt), Some(ext)) = (symb.nums("pt").filter(|v| v.len() >= 2), symb.int("ext")) else { continue };
+            out.push(Unit { objs: (s..=e).collect(), origin: [pt[0], pt[1]], ext, group: Some((s, e)) });
+        } else if let Some(o) = doc.objects.get(i).filter(|o| o.kind() == "Pict" && o.get("type").map(|t| t.trim() == "stm").unwrap_or(false)) {
+            let (Some(pt), Some(ext)) = (o.nums("pt").filter(|v| v.len() >= 2), o.int("ext")) else { continue };
+            out.push(Unit { objs: vec![i], origin: [pt[0], pt[1]], ext, group: None });
+        }
+    }
+    out
+}
+
+impl Session {
+    /// The objects of the placed symbols that `idx` touches (whole groups, stamps). They are rotated
+    /// by [`Session::rotate_symbols`] and must not go through `transform_graphics` as well.
+    pub fn symbol_objects(&self, num: i64, idx: &[usize]) -> Vec<usize> {
+        self.doc(num).map(|d| units_of(d, idx).into_iter().flat_map(|u| u.objs).collect()).unwrap_or_default()
+    }
+
+    /// Rotates (multiples of 90°) or mirrors the placed symbols among `idx` around their insertion
+    /// point. Wires that ended on a pin or pipe connection follow it. Returns how many symbols were
+    /// changed; objects that are no placed symbol are not touched.
+    pub fn rotate_symbols(&mut self, num: i64, idx: &[usize], op: Transform) -> usize {
+        self.rotate_units(num, idx, op, true)
+    }
+
+    /// Places a library symbol like [`Session::place_symbol`], then turns and mirrors it by `ops` (see [`ops_of`]) and, when
+    /// `bind` is set (and the session binds devices into wires, see [`Session::place_binds`]), cuts the wires its terminals
+    /// lie on ([`super::plan_break_wires`]). The wires that end on the terminals before the turn do not follow it: a new
+    /// device is not connected to anything yet. The wires in `skip` (object indices; locked wires) are never cut.
+    #[allow(clippy::too_many_arguments)]
+    pub fn place_symbol_ops(&mut self, num: i64, sym: &crate::library::SymbolFile, at: P, bmk: Option<&str>, ops: &[Transform], bind: bool, skip: &std::collections::HashSet<usize>) -> Option<std::ops::Range<usize>> {
+        let old = self.auto_break;
+        self.auto_break = false;
+        let placed = self.place_symbol(num, sym, at, bmk);
+        self.auto_break = old;
+        let range = placed?;
+        let idx: Vec<usize> = range.clone().collect();
+        for op in ops {
+            self.rotate_units(num, &idx, *op, false);
+        }
+        if bind && old {
+            self.break_wires_except(num, &idx, skip);
+        }
+        Some(range)
+    }
+
+    /// Whether placing `sym` on page `num` cuts the wires under its terminals (devices of a project or of a page with devices).
+    pub fn place_binds(&self, num: i64, sym: &crate::library::SymbolFile) -> bool {
+        let light = self.project().is_none() && self.doc(num).map(|d| d.objects.iter().all(|o| o.kind() != "Symb")).unwrap_or(true);
+        self.auto_break && sym.is_device() && !light
+    }
+
+    fn rotate_units(&mut self, num: i64, idx: &[usize], op: Transform, follow: bool) -> usize {
+        let Some(doc) = self.doc(num) else { return 0 };
+        let units = units_of(doc, idx);
+        if units.is_empty() {
+            return 0;
+        }
+        // old and new places of pins and ports, for the wires that end on them
+        let mut moved: Vec<(P, P)> = Vec::new();
+        let Some(doc) = self.doc_mut(num) else { return 0 };
+        for u in &units {
+            let f = map_about(op, u.origin);
+            // the picture
+            // the stream is drawn relative to the insertion point: turn it around (0, 0)
+            let local = map_about(op, [0.0, 0.0]);
+            if let Some(ext) = doc.exts.get((u.ext - 1) as usize).cloned() {
+                let new = doc.intern_ext(rotated_ext(&ext, &local, op));
+                for &i in &u.objs {
+                    let k = doc.objects[i].kind();
+                    if (k == "Symb" || k == "Pict") && doc.objects[i].int("ext") == Some(u.ext) {
+                        doc.objects[i].rec.set("ext", &new.to_string());
+                    }
+                }
+            }
+            for &i in &u.objs {
+                let o: &mut Obj = &mut doc.objects[i];
+                let k = o.kind();
+                match k.as_str() {
+                    "SBeg" | "SEnd" => continue,
+                    "Symb" | "Pict" => o.map_points(&f),
+                    _ => {
+                        if let Some(v) = o.nums("pt").filter(|v| v.len() >= 2) {
+                            let (a, b) = ([v[0], v[1]], f([v[0], v[1]]));
+                            if k == "sAns" || k == "sPnt" {
+                                moved.push((a, b));
+                            }
+                            o.set_nums("pt", &[b[0], b[1]]);
+                        }
+                        if let Some(v) = o.nums("rect").filter(|v| v.len() >= 4) {
+                            o.set_nums("rect", &map_box_centre(&f, &v));
+                        }
+                    }
+                }
+            }
+            // the group's bound, like at placing
+            if let Some((s, e)) = u.group {
+                let mut bb = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
+                for o in &doc.objects[s + 1..e] {
+                    if let Some(r) = o.nums("rect").filter(|r| r.len() >= 4) {
+                        bb = [bb[0].min(r[0].min(r[0] + r[2])), bb[1].min(r[1].min(r[1] + r[3])), bb[2].max(r[0].max(r[0] + r[2])), bb[3].max(r[1].max(r[1] + r[3]))];
+                    }
+                }
+                if bb[0] <= bb[2] {
+                    doc.objects[s].set_nums("bound", &[bb[0].floor(), bb[1].floor(), (bb[2] - bb[0]).ceil(), (bb[3] - bb[1]).ceil()]);
+                }
+            }
+        }
+        if !follow {
+            return units.len();
+        }
+        // wires that ended on a moved pin or port: the end goes with it
+        let inside: Vec<usize> = units.iter().flat_map(|u| u.objs.iter().copied()).collect();
+        let near = |a: P, b: P| (a[0] - b[0]).abs() < 0.5 && (a[1] - b[1]).abs() < 0.5;
+        for (i, o) in doc.objects.iter_mut().enumerate() {
+            if o.kind() != "Line" || inside.contains(&i) {
+                continue;
+            }
+            let Some(v) = o.nums("line").filter(|v| v.len() >= 4) else { continue };
+            let (mut a, mut b) = ([v[0], v[1]], [v[2], v[3]]);
+            let mut changed = false;
+            // each end moves at most once, from where it started
+            let (a0, b0) = (a, b);
+            if let Some((_, to)) = moved.iter().find(|(from, _)| near(a0, *from)) {
+                a = *to;
+                changed = true;
+            }
+            if let Some((_, to)) = moved.iter().find(|(from, _)| near(b0, *from)) {
+                b = *to;
+                changed = true;
+            }
+            if changed {
+                o.set_nums("line", &[a[0], a[1], b[0], b[1]]);
+            }
+        }
+        units.len()
+    }
+}

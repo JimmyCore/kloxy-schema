@@ -1,0 +1,37 @@
+//! PLC hardware (layer L1, no UI, no `msformat`). Plan: `docs/sps-plan.md`.
+//!
+//! One data record per manufacturer model is the single source for terminals, channels, signals,
+//! configuration, bus current, addressing and manufacturer rules. Everything else (symbols, lists,
+//! checks) is derived from it. Every record names its source (document, release, page) and has a
+//! review state: data read by software stays a draft until a person has checked it.
+//!
+//! - [`signal`]   signal kinds (0–10 V, Pt1000, 24 VDC …), I/O classes, loose parsing of article texts
+//! - [`model`]    module types as used by the program (expanded, indexed)
+//! - [`data`]     file format of the bundled records and its expansion into [`model`]
+//! - [`catalog`]  all module types, lookup and search
+//! - [`selftest`] consistency of the records (terminal ↔ channel ↔ configuration)
+//! - [`project`]  stations of a project: CPU, module holders, modules in slots, channel uses
+//! - [`layout`]   slots, base addresses and supply units per family
+//! - [`check`]    findings: double use, class/signal mismatch, configuration, watchdog, bus current …
+//! - [`assign`]   assigning data points to channels (with refusal of wrong ones) and automatic assignment
+
+pub mod assign;
+pub mod catalog;
+pub mod check;
+pub mod data;
+pub mod layout;
+pub mod model;
+pub mod project;
+pub mod selftest;
+pub mod signal;
+
+#[cfg(test)]
+mod tests;
+
+pub use assign::{auto_assign, check_use, AutoOptions, Demand, Proposal};
+pub use catalog::Catalog;
+pub use check::{check, CheckContext, Finding, Severity, Wired};
+pub use layout::{Layout, SlotInfo};
+pub use model::{Channel, ConfigKind, Kind, Lifecycle, ModuleKind, ModuleType, Review, Role, Source, Terminal, Watchdog};
+pub use project::{ChannelUse, Placed, PlcProject, Station};
+pub use signal::{IoClass, Signal};

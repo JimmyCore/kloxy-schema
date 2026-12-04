@@ -1,0 +1,16 @@
+[package]
+name = "msproject"
+description = "Application logic of the schematic editor without UI: arranging, auto layout, wire routing, project sidecar, company profile, kits"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+# Layer rule (L2): builds on msformat only. No UI (egui), no KI transport (msai).
+# The editor (msedit) turns the plans computed here into clicks, status texts and undo steps.
+
+[dependencies]
+msformat = { path = "../msformat" }
+mscatalog = { path = "../mscatalog" }
+msplc = { path = "../msplc" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

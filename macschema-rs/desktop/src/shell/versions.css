@@ -1,0 +1,17 @@
+/* Reiter „Versionen“ (Versions.tsx): Baum wie git log --graph, kantig, ohne Halo. KI-Versionen in der KI-Farbe. */
+.vt-text { width: 260px; }
+.vt-dirty { flex: none; font-size: 11px; color: var(--ink); background: var(--surface-2); padding: 2px 6px; }
+.vt-table td { height: 26px; }
+.vt-table td.vt-g { padding: 0 0 0 4px; vertical-align: top; }
+.vt-graph { display: block; }
+.vt-graph line, .vt-graph path { stroke: var(--line-strong); stroke-width: 1.5; fill: none; }
+.vt-graph .is-gone { stroke-dasharray: 2 2; }
+.vt-node { fill: var(--ink-muted); }
+.vt-node.is-ai { fill: var(--ai); }
+.vt-node.is-gone { fill: var(--surface-1); stroke: var(--ai); stroke-width: 1.5; }
+.vt-head { fill: none; stroke: var(--ink); stroke-width: 1.5; }
+.vt-msg { overflow: hidden; text-overflow: ellipsis; }
+.vt-tag { display: inline-block; font-size: 11px; line-height: 16px; padding: 0 5px; margin-right: 6px; border: 1px solid var(--line-strong); color: var(--ink); }
+.vt-tag.is-head { background: var(--ink); color: var(--surface-1); border-color: var(--ink); }
+.vt-ki { display: inline-block; font-size: 10px; font-weight: 600; line-height: 14px; padding: 0 4px; background: var(--ai-soft); color: var(--ai); }
+.vt-table tr.is-gone td.vt-msg > span:not(.vt-tag) { color: var(--ink-muted); }

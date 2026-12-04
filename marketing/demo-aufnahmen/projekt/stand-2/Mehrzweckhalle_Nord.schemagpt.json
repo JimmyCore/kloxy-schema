@@ -1,0 +1,418 @@
+{
+  "version": 1,
+  "schema": "Mehrzweckhalle_Nord.ewf",
+  "attributes": [
+    {
+      "label": "Projektnummer",
+      "value": "E-2026-07",
+      "target": {
+        "Header": 0
+      }
+    },
+    {
+      "label": "Projektname",
+      "value": "Mehrzweckhalle Nord",
+      "target": {
+        "Header": 1
+      }
+    },
+    {
+      "label": "Zusatz / Web",
+      "value": "kloxy.ai",
+      "target": {
+        "Header": 2
+      }
+    },
+    {
+      "label": "Kunde",
+      "value": "",
+      "target": "None"
+    },
+    {
+      "label": "Bearbeiter",
+      "value": "",
+      "target": "None"
+    },
+    {
+      "label": "Geprüft",
+      "value": "",
+      "target": "None"
+    },
+    {
+      "label": "Norm",
+      "value": "",
+      "target": "None"
+    }
+  ],
+  "anlagen": {
+    "L01": "Lüftung Halle"
+  },
+  "controllers": [],
+  "tag_profile": "",
+  "core_colors": {},
+  "numbering": {
+    "prefix": "",
+    "start": 0,
+    "no_names": false
+  },
+  "functions": {},
+  "locations": {},
+  "table_pages": {},
+  "plant": {
+    "next_id": 6,
+    "aggregates": [
+      {
+        "id": 1,
+        "anl": "L01",
+        "code": "KL",
+        "num": "001",
+        "name": "Aussenluftklappe",
+        "type_id": "",
+        "type_seen": 0,
+        "params": {}
+      },
+      {
+        "id": 2,
+        "anl": "L01",
+        "code": "KL",
+        "num": "002",
+        "name": "Fortluftklappe",
+        "type_id": "",
+        "type_seen": 0,
+        "params": {}
+      },
+      {
+        "id": 3,
+        "anl": "L01",
+        "code": "VE",
+        "num": "001",
+        "name": "Zuluftventilator",
+        "type_id": "",
+        "type_seen": 0,
+        "params": {}
+      },
+      {
+        "id": 4,
+        "anl": "L01",
+        "code": "VE",
+        "num": "002",
+        "name": "Abluftventilator",
+        "type_id": "",
+        "type_seen": 0,
+        "params": {}
+      },
+      {
+        "id": 5,
+        "anl": "L01",
+        "code": "TF",
+        "num": "001",
+        "name": "Zulufttemperatur",
+        "type_id": "",
+        "type_seen": 0,
+        "params": {}
+      },
+      {
+        "id": 6,
+        "anl": "L01",
+        "code": "TF",
+        "num": "002",
+        "name": "Aussenlufttemperatur",
+        "type_id": "",
+        "type_seen": 0,
+        "params": {}
+      }
+    ],
+    "retired": [],
+    "princ_labels": [
+      {
+        "page": 100,
+        "sym": 21,
+        "aks": "L01.KL01",
+        "template": "Prinzip-Symbol",
+        "at": [
+          5600,
+          6540
+        ],
+        "lines": [
+          {
+            "text": "L01.KL01",
+            "prev": "",
+            "rel": [
+              -210,
+              450
+            ],
+            "size": 100
+          },
+          {
+            "text": "Aussenluftklappe",
+            "prev": "",
+            "rel": [
+              -210,
+              570
+            ],
+            "size": 100
+          },
+          {
+            "text": "",
+            "prev": "",
+            "rel": [
+              -210,
+              690
+            ],
+            "size": 100
+          },
+          {
+            "text": "",
+            "prev": "",
+            "rel": [
+              -210,
+              810
+            ],
+            "size": 100
+          }
+        ]
+      },
+      {
+        "page": 100,
+        "sym": 22,
+        "aks": "L01.KL02",
+        "template": "Prinzip-Symbol",
+        "at": [
+          7000,
+          5140
+        ],
+        "lines": [
+          {
+            "text": "L01.KL02",
+            "prev": "",
+            "rel": [
+              -210,
+              450
+            ],
+            "size": 100
+          },
+          {
+            "text": "Fortluftklappe",
+            "prev": "",
+            "rel": [
+              -210,
+              570
+            ],
+            "size": 100
+          },
+          {
+            "text": "",
+            "prev": "",
+            "rel": [
+              -210,
+              690
+            ],
+            "size": 100
+          },
+          {
+            "text": "",
+            "prev": "",
+            "rel": [
+              -210,
+              810
+            ],
+            "size": 100
+          }
+        ]
+      },
+      {
+        "page": 100,
+        "sym": 23,
+        "aks": "L01.VE01",
+        "template": "Prinzip-Symbol",
+        "at": [
+          9900,
+          6540
+        ],
+        "lines": [
+          {
+            "text": "L01.VE01",
+            "prev": "",
+            "rel": [
+              -210,
+              210
+            ],
+            "size": 100
+          },
+          {
+            "text": "Zuluftventilator",
+            "prev": "",
+            "rel": [
+              -210,
+              330
+            ],
+            "size": 100
+          },
+          {
+            "text": "",
+            "prev": "",
+            "rel": [
+              -210,
+              450
+            ],
+            "size": 100
+          },
+          {
+            "text": "",
+            "prev": "",
+            "rel": [
+              -210,
+              570
+            ],
+            "size": 100
+          }
+        ]
+      },
+      {
+        "page": 100,
+        "sym": 24,
+        "aks": "L01.VE02",
+        "template": "Prinzip-Symbol",
+        "at": [
+          9900,
+          5140
+        ],
+        "lines": [
+          {
+            "text": "L01.VE02",
+            "prev": "",
+            "rel": [
+              -210,
+              210
+            ],
+            "size": 100
+          },
+          {
+            "text": "Abluftventilator",
+            "prev": "",
+            "rel": [
+              -210,
+              330
+            ],
+            "size": 100
+          },
+          {
+            "text": "",
+            "prev": "",
+            "rel": [
+              -210,
+              450
+            ],
+            "size": 100
+          },
+          {
+            "text": "",
+            "prev": "",
+            "rel": [
+              -210,
+              570
+            ],
+            "size": 100
+          }
+        ]
+      },
+      {
+        "page": 100,
+        "sym": 25,
+        "aks": "L01.TF01",
+        "template": "Prinzip-Symbol",
+        "at": [
+          11000,
+          6540
+        ],
+        "lines": [
+          {
+            "text": "L01.TF01",
+            "prev": "",
+            "rel": [
+              -120,
+              370
+            ],
+            "size": 100
+          },
+          {
+            "text": "Zulufttemperatur",
+            "prev": "",
+            "rel": [
+              -120,
+              490
+            ],
+            "size": 100
+          },
+          {
+            "text": "",
+            "prev": "",
+            "rel": [
+              -120,
+              610
+            ],
+            "size": 100
+          },
+          {
+            "text": "",
+            "prev": "",
+            "rel": [
+              -120,
+              730
+            ],
+            "size": 100
+          }
+        ]
+      },
+      {
+        "page": 100,
+        "sym": 26,
+        "aks": "L01.TF02",
+        "template": "Prinzip-Symbol",
+        "at": [
+          7000,
+          6540
+        ],
+        "lines": [
+          {
+            "text": "L01.TF02",
+            "prev": "",
+            "rel": [
+              -120,
+              370
+            ],
+            "size": 100
+          },
+          {
+            "text": "Aussenlufttemperatur",
+            "prev": "",
+            "rel": [
+              -120,
+              490
+            ],
+            "size": 100
+          },
+          {
+            "text": "",
+            "prev": "",
+            "rel": [
+              -120,
+              610
+            ],
+            "size": 100
+          },
+          {
+            "text": "",
+            "prev": "",
+            "rel": [
+              -120,
+              730
+            ],
+            "size": 100
+          }
+        ]
+      }
+    ]
+  },
+  "tag_rule": "pfad"
+}

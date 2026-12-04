@@ -1,0 +1,282 @@
+//! Tests von Einfügen und Tauschen: Netz, Paket, Makro, Datum, Symbol tauschen. Arbeitet mit einer Kopie des Beispielprojekts.
+
+use mscore::insert;
+use mscore::{exec, Tool, Workspace};
+use std::path::{Path, PathBuf};
+
+fn copy_dir(src: &Path, dst: &Path) {
+    std::fs::create_dir_all(dst).unwrap();
+    for e in std::fs::read_dir(src).unwrap() {
+        let e = e.unwrap();
+        let to = dst.join(e.file_name());
+        if e.file_type().unwrap().is_dir() {
+            copy_dir(&e.path(), &to);
+        } else {
+            std::fs::copy(e.path(), to).unwrap();
+        }
+    }
+}
+
+/// Arbeitskopie von Schema_A3.ewf in einem frischen Ordner.
+fn work_copy(tag: &str) -> PathBuf {
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/Schema_A3.ewf");
+    assert!(src.is_dir(), "Beispielprojekt fehlt: {}", src.display());
+    let dir = std::env::temp_dir().join(format!("mscore-insert-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let dst = dir.join("Schema_A3.ewf");
+    copy_dir(&src, &dst);
+    dst
+}
+
+fn count(w: &Workspace, page: i64) -> usize {
+    w.session.as_ref().unwrap().doc(page).unwrap().objects.len()
+}
+
+fn bytes(w: &mut Workspace, page: i64) -> Vec<u8> {
+    w.page_bytes(page).0
+}
+
+fn elektro_pages(w: &Workspace) -> Vec<i64> {
+    w.info().pages.iter().filter(|p| p.kind == "elektro").map(|p| p.num).collect()
+}
+
+fn has_rails(w: &Workspace, page: i64) -> bool {
+    w.session.as_ref().unwrap().doc(page).map(|d| !msproject::kits::rails_of(d).is_empty()).unwrap_or(false)
+}
+
+/// Blatt ohne Schienen, auf dem ein Netz geht.
+fn page_for_rails(w: &mut Workspace) -> i64 {
+    for p in elektro_pages(w) {
+        if !has_rails(w, p) {
+            w.sel_page = p;
+            return p;
+        }
+    }
+    panic!("kein Blatt ohne Schienen");
+}
+
+/// Gerät mit Kennzeichen `tag` auf Blatt `page`: alle Objekte der Gruppe.
+fn select_device(w: &mut Workspace, page: i64, tag: &str) {
+    let doc = w.session.as_ref().unwrap().doc(page).unwrap();
+    let (a, b) = doc.groups().into_iter().find(|(a, b)| doc.objects[*a..=*b].iter().any(|o| o.kind() == "sKen" && o.text().as_deref() == Some(tag))).unwrap_or_else(|| panic!("{tag} nicht auf Blatt {page}"));
+    w.selection = (a..=b).collect();
+    w.sel_page = page;
+}
+
+#[test]
+fn net_inserts_rails_with_one_undo_step_and_refuses_a_second_time() {
+    let mut w = Workspace::open(&work_copy("net"));
+    let page = page_for_rails(&mut w);
+    let (n0, b0) = (count(&w, page), bytes(&mut w, page));
+    let r = insert::insert_net(&mut w, Some("3L + N + PE"));
+    assert!(r.ok, "{}", r.message);
+    assert!(r.changed.contains(&page), "das Blatt und die Nachbarblaetter melden sich: {:?}", r.changed);
+    assert!(count(&w, page) > n0);
+    let rails = msproject::kits::rails_of(w.session.as_ref().unwrap().doc(page).unwrap());
+    let names: Vec<&str> = rails.iter().map(|r| r.name.as_str()).collect();
+    for n in ["L1", "L2", "L3", "N", "PE"] {
+        assert!(names.contains(&n), "{n} fehlt: {names:?}");
+    }
+    // zweites Mal: nichts zu tun, kein zusätzlicher Rückgängig-Schritt
+    let n1 = count(&w, page);
+    let r2 = insert::insert_net(&mut w, Some("0"));
+    assert!(!r2.ok);
+    assert_eq!(count(&w, page), n1);
+    // ein Schritt zurück stellt das Blatt her
+    assert!(exec(&mut w, "edit.undo").ok);
+    assert_eq!(bytes(&mut w, page), b0);
+    // unbekannt
+    assert!(!insert::insert_net(&mut w, Some("9 V")).ok);
+}
+
+#[test]
+fn own_net_roundtrip_saves_the_page_and_inserts_it_elsewhere() {
+    let mut w = Workspace::open(&work_copy("ownnet"));
+    let page = page_for_rails(&mut w);
+    assert!(insert::insert_net(&mut w, Some("3L + PE")).ok);
+    // Auswahl leer: ganzes Blatt ohne Formular speichern
+    w.selection.clear();
+    let dir = std::env::temp_dir().join(format!("mscore-insert-netdir-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let r = insert::save_objects(&mut w, &dir, "Testnetz", true);
+    assert!(r.ok, "{}", r.message);
+    let file = dir.join("Testnetz.ewd");
+    assert!(file.is_file());
+    // dasselbe Blatt hat die Schienen schon: abgelehnt
+    let r = insert::insert_net(&mut w, Some(&format!("own:{}", file.display())));
+    assert!(!r.ok, "{}", r.message);
+    assert!(r.message.contains("schon"), "{}", r.message);
+    // ein Blatt ohne Schienen nimmt das Netz
+    let other = elektro_pages(&w).into_iter().find(|p| *p != page && !has_rails(&w, *p)).expect("zweites Blatt ohne Schienen");
+    w.sel_page = other;
+    let n0 = count(&w, other);
+    let r = insert::insert_net(&mut w, Some(&format!("own:{}", file.display())));
+    assert!(r.ok, "{}", r.message);
+    assert!(count(&w, other) > n0);
+    assert!(exec(&mut w, "edit.undo").ok);
+    assert_eq!(count(&w, other), n0);
+}
+
+#[test]
+fn kit_plan_then_apply_sets_wires_devices_terminals_as_one_step() {
+    let mut w = Workspace::open(&work_copy("kit"));
+    let page = page_for_rails(&mut w);
+    let (n0, b0) = (count(&w, page), bytes(&mut w, page));
+    // Wahl prüft nur
+    let r = insert::insert_kit(&mut w, Some("Abgang 1~"));
+    assert!(r.ok, "{}", r.message);
+    assert_eq!(count(&w, page), n0);
+    assert!(!insert::insert_kit(&mut w, Some("Gibtsnicht")).ok);
+    // Plan ohne Schienen: sie kommen mit
+    let plan = insert::kit_plan(&mut w, page, 0, 305.0).unwrap();
+    assert!(plan.new_rails.is_some() && !plan.rails_preview.is_empty());
+    assert_eq!(plan.syms.len(), 2);
+    assert_eq!(plan.terms.len(), 3);
+    assert_eq!(count(&w, page), n0);
+    let r = insert::apply_kit_at(&mut w, page, [305.0, 0.0], 0);
+    assert!(r.ok, "{}", r.message);
+    let n1 = count(&w, page);
+    assert!(n1 > n0 + 10, "{n0} -> {n1}");
+    assert!(!w.selection.is_empty());
+    assert!(w.session.as_ref().unwrap().doc(page).unwrap().objects.iter().any(|o| o.kind() == "Symb"));
+    // ein Rückgängig-Schritt für alles, auch die neuen Schienen
+    assert!(exec(&mut w, "edit.undo").ok);
+    assert_eq!(bytes(&mut w, page), b0);
+    // sofort setzen mit Name@x, Motorabgang 3~ (3 Leiter + PE)
+    let r = insert::insert_kit(&mut w, Some("Motorabgang 3~@400"));
+    assert!(r.ok, "{}", r.message);
+    assert!(count(&w, page) > n0);
+    // ausserhalb der Schiene: Fehler, nichts geändert
+    let n2 = count(&w, page);
+    let r = insert::apply_kit_at(&mut w, page, [5000.0, 0.0], 1);
+    assert!(!r.ok);
+    assert_eq!(count(&w, page), n2);
+}
+
+#[test]
+fn kit_is_refused_on_principle_sheets() {
+    let mut w = Workspace::open(&work_copy("kitno"));
+    let p = w.info().pages.iter().find(|p| p.kind == "prinzip").map(|p| p.num).unwrap();
+    w.sel_page = p;
+    assert!(!insert::insert_kit(&mut w, Some("Abgang 1~")).ok);
+    assert!(!insert::insert_net(&mut w, None).ok);
+}
+
+#[test]
+fn date_text_opens_text_tool_or_inserts_at_a_point() {
+    let mut w = Workspace::open(&work_copy("date"));
+    let page = elektro_pages(&w)[0];
+    w.sel_page = page;
+    let d = insert::date_text(&w, page);
+    assert!(!d.is_empty() && d.contains('.'), "{d}");
+    let r = insert::insert_date(&mut w, None);
+    assert!(r.ok && r.message.contains(&d), "{}", r.message);
+    assert_eq!(w.tool(), Tool::Text);
+    exec(&mut w, "tool.select");
+    let (n0, b0) = (count(&w, page), bytes(&mut w, page));
+    let r = insert::insert_date(&mut w, Some("200,300"));
+    assert!(r.ok, "{}", r.message);
+    assert_eq!(count(&w, page), n0 + 1);
+    let doc = w.session.as_ref().unwrap().doc(page).unwrap();
+    assert_eq!(doc.objects[w.selection[0]].text().as_deref(), Some(d.as_str()));
+    assert!(exec(&mut w, "edit.undo").ok);
+    assert_eq!(bytes(&mut w, page), b0);
+    assert!(!insert::insert_date(&mut w, Some("abc")).ok);
+}
+
+#[test]
+fn macro_save_and_insert_gives_new_tags_with_one_undo_step() {
+    let mut w = Workspace::open(&work_copy("macro"));
+    select_device(&mut w, 11, "-M1");
+    let dir = std::env::temp_dir().join(format!("mscore-insert-macros-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let r = insert::save_objects(&mut w, &dir, "Motor", false);
+    assert!(r.ok, "{}", r.message);
+    let file = dir.join("Motor.ewd");
+    assert!(file.is_file());
+    assert_eq!(insert::ewd_files(&dir), vec![file.clone()]);
+    // ohne Auswahl wird nichts gespeichert
+    w.selection.clear();
+    assert!(!insert::save_objects(&mut w, &dir, "Leer", false).ok);
+    let (n0, b0) = (count(&w, 11), bytes(&mut w, 11));
+    w.sel_page = 11;
+    let r = insert::insert_macro(&mut w, Some(&format!("{}@600,200", file.display())));
+    assert!(r.ok, "{}", r.message);
+    assert!(count(&w, 11) > n0);
+    let doc = w.session.as_ref().unwrap().doc(11).unwrap();
+    let tags: Vec<String> = doc.objects.iter().filter(|o| o.kind() == "sKen").filter_map(|o| o.text()).collect();
+    let m1 = tags.iter().filter(|t| t.as_str() == "-M1").count();
+    assert_eq!(m1, 1, "das Original behält sein Kennzeichen, die Kopie bekommt ein neues: {tags:?}");
+    assert!(exec(&mut w, "edit.undo").ok);
+    assert_eq!(bytes(&mut w, 11), b0);
+    assert!(!insert::insert_macro(&mut w, Some("GibtEsNicht")).ok);
+    assert!(!insert::insert_macro(&mut w, None).ok);
+}
+
+#[test]
+fn swap_replaces_the_device_keeping_tag_with_one_undo_step() {
+    let mut w = Workspace::open(&work_copy("swap"));
+    select_device(&mut w, 11, "-M1");
+    let (n0, b0) = (count(&w, 11), bytes(&mut w, 11));
+    let cands = insert::swap_candidates(&mut w, "", false, 80);
+    assert!(cands.len() >= 2, "{cands:?}");
+    let old = {
+        let doc = w.session.as_ref().unwrap().doc(11).unwrap();
+        doc.objects[w.selection[0]..=*w.selection.last().unwrap()].iter().find(|o| o.kind() == "Symb").and_then(|o| o.get("sign")).unwrap_or_default().trim().to_string()
+    };
+    let other = cands.iter().find(|c| c.id != "ETM017" && c.id != old).unwrap();
+    let r = insert::swap(&mut w, Some(&other.id));
+    assert!(r.ok, "{}", r.message);
+    let doc = w.session.as_ref().unwrap().doc(11).unwrap();
+    let tags: Vec<String> = w.selection.iter().filter(|i| doc.objects[**i].kind() == "sKen").filter_map(|i| doc.objects[*i].text()).collect();
+    assert_eq!(tags, vec!["-M1".to_string()]);
+    assert_ne!(bytes(&mut w, 11), b0);
+    let _ = n0;
+    assert!(exec(&mut w, "edit.undo").ok);
+    assert_eq!(bytes(&mut w, 11), b0);
+}
+
+#[test]
+fn swap_reports_problems_without_changing_anything() {
+    let mut w = Workspace::open(&work_copy("swapno"));
+    // nichts gewählt
+    assert!(!insert::swap(&mut w, Some("ETM017")).ok);
+    select_device(&mut w, 11, "-M1");
+    let b0 = bytes(&mut w, 11);
+    assert!(!insert::swap(&mut w, None).ok);
+    assert!(!insert::swap(&mut w, Some("GIBTSNICHT")).ok);
+    // andere Gruppe (Schütz statt Motor): abgelehnt, Zustand und Rückgängig unverändert
+    let contactor = w.book.search("schütz -11", false, 3).first().expect("Schütz").id.clone();
+    let can_undo_before = w.flags().can_undo;
+    let r = insert::swap(&mut w, Some(&contactor));
+    assert!(!r.ok, "{}", r.message);
+    assert_eq!(bytes(&mut w, 11), b0);
+    assert_eq!(w.flags().can_undo, can_undo_before);
+    // mehrere Geräte gewählt
+    let doc = w.session.as_ref().unwrap().doc(11).unwrap();
+    w.selection = (0..doc.objects.len()).filter(|i| !doc.objects[*i].is_locked()).collect();
+    assert!(!insert::swap(&mut w, Some(&contactor)).ok);
+}
+
+#[test]
+fn kit_tool_previews_under_the_pointer_places_on_click_and_esc_ends_it() {
+    use mscore::{InputEv, Tool};
+    let mut w = Workspace::open(&work_copy("kittool"));
+    let page = page_for_rails(&mut w);
+    w.sel_page = page;
+    let (n0, b0) = (count(&w, page), bytes(&mut w, page));
+    let r = mscore::exec_arg(&mut w, "insert.kit", Some("Abgang 1~"));
+    assert!(r.ok, "{}", r.message);
+    assert_eq!(w.tool(), Tool::Kit);
+    let ev = |kind: &str, x: f64| InputEv { kind: kind.into(), page, x, y: 300.0, tol: 3.0, shift: false, alt: false, ctrl: false };
+    let out = w.input(ev("move", 305.0));
+    assert!(!out.preview.is_empty() || out.hint.is_some(), "Vorschau oder Grund fehlt");
+    let out = w.input(ev("down", 305.0));
+    assert!(out.committed.is_some(), "{}", out.message);
+    assert!(count(&w, page) > n0);
+    assert_eq!(w.tool(), Tool::Kit, "Werkzeug bleibt aktiv");
+    w.input(ev("cancel", 0.0));
+    assert_eq!(w.tool(), Tool::Select);
+    assert!(mscore::exec(&mut w, "edit.undo").ok);
+    assert_eq!(bytes(&mut w, page), b0);
+}

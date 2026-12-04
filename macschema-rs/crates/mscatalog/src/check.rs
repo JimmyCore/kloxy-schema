@@ -1,0 +1,166 @@
+//! Consistency check of the whole catalog.
+
+use crate::model::*;
+use crate::store::Catalog;
+use std::collections::HashSet;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Severity {
+    /// the entry cannot work as written
+    Error,
+    /// works, but something is missing or odd
+    Warning,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Issue {
+    pub severity: Severity,
+    /// entry id (empty for the catalog as a whole)
+    pub id: String,
+    pub text: String,
+}
+
+impl Catalog {
+    /// Checks all entries. Unreadable files (`problems`) are reported as errors too.
+    pub fn check(&self) -> Vec<Issue> {
+        let mut out = Vec::new();
+        let mut add = |sev: Severity, id: &str, text: String| out.push(Issue { severity: sev, id: id.into(), text });
+        for p in &self.problems {
+            add(Severity::Error, "", p.clone());
+        }
+        for t in &self.types {
+            out.extend(self.check_type(t));
+        }
+        for p in &self.products {
+            out.extend(self.check_product(p));
+        }
+        out
+    }
+
+    /// Checks one aggregate type (also one that is being edited and not saved yet).
+    pub fn check_type(&self, t: &AggregateType) -> Vec<Issue> {
+        let mut out = Vec::new();
+        let mut add = |sev: Severity, id: &str, text: String| out.push(Issue { severity: sev, id: id.into(), text });
+        {
+            let id = t.meta.id.as_str();
+            if !valid_id(id) {
+                add(Severity::Error, id, format!("Kennung „{id}“: nur a–z, 0–9, Punkt, Strich, Unterstrich"));
+            }
+            if let Some(other) = self.types.iter().find(|o| o.meta.id != t.meta.id && o.code == t.code && o.meta.status == Status::Released && t.meta.status == Status::Released) {
+                add(Severity::Warning, id, format!("Code {} ist auch bei „{}“ freigegeben: beim Einlesen aus Spaltentiteln wird der erste genommen", t.code, other.meta.id));
+            }
+            let code_ok = t.code.len() == 2 && t.code.chars().all(|c| c.is_ascii_uppercase());
+            if !code_ok {
+                add(Severity::Error, id, format!("AKS-Code „{}“: zwei Grossbuchstaben erwartet", t.code));
+            }
+            if t.name.trim().is_empty() {
+                add(Severity::Error, id, "Bezeichnung fehlt".into());
+            }
+            let mut keys = HashSet::new();
+            for p in &t.params {
+                if p.key.is_empty() || !keys.insert(p.key.as_str()) {
+                    add(Severity::Error, id, format!("Parameter „{}“: Schlüssel leer oder doppelt", p.key));
+                }
+                if let Some(d) = &p.default {
+                    if !p.choices.is_empty() && !p.choices.contains(d) {
+                        add(Severity::Error, id, format!("Parameter „{}“: Vorgabe „{d}“ steht nicht in der Auswahl", p.key));
+                    }
+                }
+            }
+            for d in &t.datapoints {
+                if d.text.trim().is_empty() {
+                    add(Severity::Error, id, format!("Datenpunkt {}: Text fehlt", d.function.letter()));
+                }
+                let ok = match d.function {
+                    Function::S => matches!(d.channel, Channel::Do | Channel::Bus),
+                    Function::R => matches!(d.channel, Channel::Di | Channel::Bus),
+                    Function::Y => matches!(d.channel, Channel::Ao | Channel::Bus),
+                    Function::X => matches!(d.channel, Channel::Ai | Channel::Di | Channel::Bus),
+                    Function::A | Function::B => matches!(d.channel, Channel::Di | Channel::Bus),
+                };
+                if !ok {
+                    add(Severity::Warning, id, format!("Datenpunkt „{}“: Funktion {} und Kanal {} passen nicht zusammen", d.text, d.function.letter(), d.channel.code()));
+                }
+                if let Some(c) = &d.when {
+                    match t.params.iter().find(|p| p.key == c.param) {
+                        None => add(Severity::Error, id, format!("Datenpunkt „{}“: Bedingung nennt unbekannten Parameter „{}“", d.text, c.param)),
+                        Some(p) => {
+                            for v in &c.equals {
+                                if !p.choices.is_empty() && !p.choices.contains(v) {
+                                    add(Severity::Error, id, format!("Datenpunkt „{}“: „{v}“ ist keine Auswahl von „{}“", d.text, c.param));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if t.meta.status == Status::Released {
+                if t.datapoints.is_empty() {
+                    add(Severity::Warning, id, "freigegeben, aber ohne Datenpunkte".into());
+                }
+                if !t.datapoints.iter().any(|d| d.required) && !t.datapoints.is_empty() {
+                    add(Severity::Warning, id, "kein Datenpunkt als Pflicht markiert".into());
+                }
+            }
+            if let Some(s) = &t.meta.successor {
+                match self.aggregate_type(s) {
+                    None => add(Severity::Error, id, format!("Nachfolger „{s}“ gibt es nicht")),
+                    Some(n) if n.meta.status == Status::Deprecated => add(Severity::Warning, id, format!("Nachfolger „{s}“ ist selbst abgekündigt")),
+                    Some(_) => {}
+                }
+            }
+            if t.meta.status == Status::Deprecated && t.meta.successor.is_none() {
+                add(Severity::Warning, id, "abgekündigt ohne Nachfolger".into());
+            }
+            if t.symbol.is_none() {
+                add(Severity::Warning, id, "kein Symbol für das Prinzipschema zugeordnet".into());
+            }
+        }
+        out
+    }
+
+    /// Checks one product (also one that is being edited and not saved yet).
+    pub fn check_product(&self, p: &Product) -> Vec<Issue> {
+        let mut out = Vec::new();
+        let mut add = |sev: Severity, id: &str, text: String| out.push(Issue { severity: sev, id: id.into(), text });
+        {
+            let id = p.meta.id.as_str();
+            if !valid_id(id) {
+                add(Severity::Error, id, format!("Kennung „{id}“: nur a–z, 0–9, Punkt, Strich, Unterstrich"));
+            }
+            match self.aggregate_type(&p.aggregate_type) {
+                None => add(Severity::Error, id, format!("Aggregattyp „{}“ gibt es nicht", p.aggregate_type)),
+                Some(t) => {
+                    if p.meta.status == Status::Released && t.meta.status != Status::Released {
+                        add(Severity::Warning, id, format!("freigegeben, aber Aggregattyp „{}“ ist {}", t.meta.id, t.meta.status.label()));
+                    }
+                    for k in p.data.keys() {
+                        if !t.params.iter().any(|d| d.key == *k) {
+                            add(Severity::Warning, id, format!("Datum „{k}“ ist kein Parameter von „{}“", t.meta.id));
+                        }
+                    }
+                }
+            }
+            if p.maker.trim().is_empty() || p.typ.trim().is_empty() {
+                add(Severity::Error, id, "Hersteller oder Typ fehlt".into());
+            }
+            if let Some(c) = &p.connection {
+                let mut seen: Vec<&str> = Vec::new();
+                for t in &c.terminals {
+                    let n = t.name.trim();
+                    if n.is_empty() {
+                        add(Severity::Warning, id, "Anschluss ohne Bezeichnung".into());
+                    } else if seen.contains(&n) {
+                        add(Severity::Warning, id, format!("Anschluss „{n}“ kommt doppelt vor"));
+                    } else {
+                        seen.push(n);
+                    }
+                }
+                if c.va.is_some_and(|v| v < 0.0) {
+                    add(Severity::Warning, id, "Leistung in VA ist negativ".into());
+                }
+            }
+        }
+        out
+    }
+}

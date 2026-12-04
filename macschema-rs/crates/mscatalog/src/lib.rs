@@ -1,0 +1,32 @@
+//! Company catalog (layer L1, no UI, no `msformat`).
+//!
+//! What exists in the company: aggregate types with their target data points (AKS), products,
+//! later typicals. The files live in the company folder (`Katalog/`, a network drive is fine).
+//! Projects link to entries by id; see `docs/katalog-prinzipschema-plan.md`.
+//!
+//! - [`model`] entries, parameters, data point templates
+//! - [`store`] folder, atomic saving, change log (no delete, only deprecate)
+//! - [`check`] consistency check of the whole catalog
+//! - [`import`] product lists (Excel or CSV): plan first, then apply
+//! - [`xlsx`]   cell values of an Excel workbook
+//! - [`search`] words in any order, umlauts and case ignored, best first
+//! - [`cache`]  local read copy for work without the network drive (read-only while offline)
+//! - [`seed`]  starting content (the 18 AKS codes as drafts)
+
+pub mod cache;
+pub mod check;
+pub mod etim;
+pub mod import;
+pub mod model;
+pub mod search;
+pub mod seed;
+pub mod store;
+pub mod xlsx;
+
+pub use check::{Issue, Severity};
+pub use search::{Hit, HitKind, SearchOptions};
+pub use model::{AggregateType, Channel, Condition, Connection, DatapointTemplate, Entry, ExpectedPoint, Function, Meta, ParamDef, Product, Status, Terminal, SIGNALS, EtimFeature};
+pub use store::{Author, Catalog, Change, SaveError};
+
+#[cfg(test)]
+mod tests;

@@ -1,0 +1,423 @@
+// Befehlsregister (Entscheid E5): Menüband, Befehlszeile, Tasten und später die KI rufen dieselben Befehle.
+// Das Register liegt im Frontend; Befehle, die der Kern ausführt, laufen über `core.exec` (gleiche Ids).
+
+import { core, type CommandOut } from "../ipc";
+import { applyFlags, setPanels, store, view, type Workspace } from "../state";
+import { applyPages, openDocument } from "./open";
+import { saveAs } from "./saveas";
+import { focusChat } from "../shell/Chat";
+import { syncAi } from "../ai/sync";
+import { exportDxf, exportPdf, printPdf } from "./output";
+import { refreshProject } from "../project/sync";
+import { loadSymbol } from "../shell/SymbolPicker";
+import { quickInsertOrExplorer } from "../shell/QuickInsert";
+import { openPanel } from "../shell/panels/index";
+import { openCurrentPageProps, savePageTemplate } from "../shell/panels/StructurePanels";
+import { firstLastPage, pasteAtPointer, renameSelection, takeGoto } from "./edit";
+import { areaCheck, exportRevPdf, exportSvg, runPipes, runStd, runTexts, simReset, toggleRevMarks, toggleSim } from "./check";
+import { checkUi, effectiveTheme, getSheetPref, SHEET_THEMES } from "../sheet";
+import { getSettings, togglePaper, togglePaths } from "./settings";
+import { remote } from "../dock/bridge";
+import { IS_PANEL } from "../dock/win";
+import { resetLayout, showTab, toggleChatFloat } from "../dock/actions";
+import { isFloat, zoneOfTab } from "../dock/model";
+import { dock } from "../dock/store";
+import { chooseSheetTheme, currentSheetThemeId, cycleSheetTheme } from "./sheetTheme";
+import { chooseScheme, currentScheme, cycleScheme, SCHEMES } from "./scheme";
+import { openTypical } from "../shell/panels/SettingsPanels";
+
+export interface Command {
+  id: string;
+  /** Name im Menüband und in Tooltips */
+  label: string;
+  /** Name in der Befehlszeile (AutoCAD-Schreibweise) */
+  cmd: string;
+  /** Kurzbefehl für die Befehlszeile */
+  alias?: string;
+  /** Tastenkürzel zur Anzeige */
+  keys?: string;
+  desc?: string;
+  /** noch nicht im neuen Kern: Etappe, in der der Befehl kommt */
+  stage?: string;
+  run?: () => void;
+  /** Umschalter: an oder aus */
+  on?: () => boolean;
+  /** läuft im Kern und meldet sein Ergebnis selbst */
+  kernel?: boolean;
+  /** setzt seine Meldung selbst */
+  own?: boolean;
+}
+
+const T2 = "T2 (Werkzeuge im Kern)";
+const T4 = "T4 (Zeichnen)";
+const T6 = "T6 (Prinzip → Elektro)";
+
+const setWs = (w: Workspace) => () => store.set({ workspace: w, autoWorkspace: false, ribbonTab: "start" });
+const sheet = () => view.sheet;
+
+/** Symbol-Werkzeug: drehen oder spiegeln im Kern, danach die Zeigerstelle neu melden (Plan und Schattenbild folgen sofort). */
+async function turnPlace(id: string) {
+  await execKernel(id);
+  view.sheet?.resendPointer();
+}
+
+/** „Nur Blatt“: ist noch etwas offen, alles zu (auch das Menüband); sonst alles wieder auf. */
+function focusSheetOnly() {
+  const s = store.get();
+  const open = !(s.leftOpen || s.rightOpen || s.bottomOpen || s.ribbonOpen);
+  setPanels({ leftOpen: open, rightOpen: open, bottomOpen: open });
+  store.set({ ribbonOpen: open });
+}
+
+export const COMMANDS: Command[] = [
+  // Datei
+  { id: "file.new", label: "Neu", cmd: "NEU", keys: "Strg+N", desc: "Neues Projekt aus einer Vorlage", own: true, run: () => store.set({ dialog: "project-new" }) },
+  { id: "file.open", label: "Öffnen", cmd: "ÖFFNEN", keys: "Strg+O", desc: "Schema öffnen (Ordner .ewf)", own: true, run: () => void openDocument() },
+  { id: "file.save", label: "Speichern", cmd: "SPEICHERN", keys: "Strg+S", stage: T4 },
+  { id: "file.saveas", label: "Speichern unter", cmd: "SPEICHERNUNTER", keys: "Strg+Umschalt+S", desc: "Kopie des Schemas unter neuem Namen speichern; die Kopie wird das offene Schema", own: true, run: () => void saveAs() },
+  { id: "file.print", label: "Drucken", cmd: "DRUCKEN", keys: "Strg+P", desc: "Alle Blätter: PDF im Standardprogramm öffnen", own: true, run: () => void printPdf(true) },
+  { id: "file.pdf", label: "PDF", cmd: "PDF", keys: "Strg+E", desc: "Alle Blätter als PDF", own: true, run: () => void exportPdf(true) },
+  { id: "file.pdf1", label: "Blatt als PDF", cmd: "PDFBLATT", desc: "Das Blatt in der Mitte der Ansicht als PDF", own: true, run: () => void exportPdf(false) },
+  { id: "file.dxf", label: "DXF", cmd: "DXF", desc: "Blatt als DXF (R12, mm)", own: true, run: () => void exportDxf() },
+  { id: "edit.undo", label: "Rückgängig", cmd: "ZURÜCK", alias: "Z", keys: "Strg+Z", stage: T4 },
+  { id: "edit.redo", label: "Wiederholen", cmd: "WIEDERHOLEN", keys: "Strg+Y", stage: T4 },
+  // Zeichnen
+  { id: "tool.select", label: "Auswahl", cmd: "AUSWAHL", keys: "Esc", desc: "Wählen und ziehen; Leitungen folgen", run: () => store.set({ message: "Auswahl" }), on: () => true },
+  { id: "tool.line", label: "Leitung", cmd: "LEITUNG", alias: "L", desc: "Leitung zeichnen (Modus in der Statusleiste)", stage: T2 },
+  { id: "tool.symbol", label: "Symbol", cmd: "SYMBOL", alias: "S", keys: "Einfg", desc: "Über dem Blatt: Suchfenster am Zeiger, sonst Symbol-Explorer; Enter oder Klick wählt, der nächste Klick setzt", own: true, run: () => quickInsertOrExplorer(), on: () => store.get().tool === "place" },
+  { id: "tool.symbol.cursor", label: "Symbol am Cursor", cmd: "SYMBOLCURSOR", alias: "SC", desc: "Kleiner Symbol-Wähler am Zeiger (ohne linke Spalte)", own: true, run: () => store.set({ picker: true, message: "SYMBOL Symbol wählen: tippen, Pfeiltasten, Enter" }) },
+  { id: "tool.place", label: "Symbol setzen", cmd: "SYMBOLSETZEN", stage: T4 },
+  { id: "tool.place.rotate", label: "Symbol drehen", cmd: "SYMBOLDREHEN", keys: "R", desc: "Das schwebende Symbol vor dem Setzen um 90° drehen", own: true, run: () => void turnPlace("tool.place.rotate") },
+  { id: "tool.place.mirror", label: "Symbol spiegeln", cmd: "SYMBOLSPIEGELN", keys: "Umschalt+R", desc: "Das schwebende Symbol vor dem Setzen links/rechts spiegeln", own: true, run: () => void turnPlace("tool.place.mirror") },
+  { id: "tool.feeder", label: "Feldabgang", cmd: "FELDABGANG", alias: "FA", desc: "Klemmen, Kabel und Feldgerät setzen (Gerät in „Zu platzieren“ wählen)", stage: T6, on: () => store.get().tool === "feeder" },
+  { id: "dev.tag", label: "Kennzeichen ändern", cmd: "KENNZEICHEN", stage: T4 },
+  { id: "auto.page", label: "Alles anschliessen", cmd: "ALLESANSCHLIESSEN", keys: "Strg+Umschalt+W", desc: "Gerade Verbindungen für alle freien Anschlüsse des Blatts vorschlagen (auch als Abzweig auf eine Schiene); Enter zieht sie, Esc verwirft" },
+  { id: "auto.accept", label: "Verbindungen ziehen", cmd: "AUTOVERBINDEN", desc: "Die vorgeschlagenen Leitungen nach Verschieben oder Setzen ziehen (Enter)" },
+  { id: "tool.point", label: "Punkt", cmd: "PUNKT", alias: "P", desc: "Verbindungspunkt", stage: T2 },
+  { id: "tool.text", label: "Text", cmd: "TEXT", alias: "T", desc: "Stelle klicken, Text eingeben", stage: T2 },
+  { id: "tool.shapes", label: "Formen", cmd: "FORMEN", alias: "R", desc: "Rechteck zeichnen; weitere Formen über die Befehlszeile (OVAL, BOGEN, VIELECK, KURVE, PFEIL, RUNDECK)", stage: T2 },
+  { id: "tool.rect", label: "Rechteck", cmd: "RECHTECK", stage: T2 },
+  { id: "tool.rrect", label: "Rundeck", cmd: "RUNDECK", stage: T2 },
+  { id: "tool.oval", label: "Oval", cmd: "OVAL", stage: T2 },
+  { id: "tool.arc", label: "Bogen", cmd: "BOGEN", desc: "Viertelkreis von Punkt zu Punkt", stage: T2 },
+  { id: "tool.poly", label: "Vieleck", cmd: "VIELECK", desc: "Punkte klicken; Doppelklick, Enter oder Rechtsklick beendet", stage: T2 },
+  { id: "tool.curve", label: "Kurve", cmd: "KURVE", desc: "Glatte Kurve durch die Punkte", stage: T2 },
+  { id: "tool.arrow", label: "Pfeillinie", cmd: "PFEIL", stage: T2 },
+  { id: "tool.terminal", label: "Klemmen", cmd: "KLEMME", alias: "X", desc: "Leiste wählen (Enter: die zuletzt gewählte), dann Klemmen auf Leitungen setzen; Umschalt+Klick beginnt eine neue Leiste", own: true, run: () => store.set({ dialog: "choose", choice: { title: "Klemmenleiste", cmd: "tool.terminal", kind: "termstrip", search: true } }) },
+  { id: "tool.multi", label: "Mehrfachleitung", cmd: "MEHRFACH", alias: "MF", desc: "Anschlüsse mit einem Rahmen markieren, dann laufen alle Leitungen parallel zum Ziel", stage: T2 },
+  // Einfügen
+  { id: "insert.net", label: "Netz", cmd: "NETZ", desc: "Netzschienen L1–PE", own: true, run: () => store.set({ dialog: "choose", choice: { title: "Netz setzen", cmd: "insert.net", kind: "net" } }) },
+  { id: "insert.kit", label: "Paket", cmd: "PAKET", desc: "Motorabgang, Abgang 1~/3~, Heizung", own: true, run: () => store.set({ dialog: "choose", choice: { title: "Paket setzen", cmd: "insert.kit", kind: "kit" } }) },
+  { id: "insert.feeder", label: "Feldabgang", cmd: "FELDABGANG", desc: "Feldabgang aus dem Prinzipschema: Feldgerät in „Zu platzieren“ wählen", own: true, run: () => { showTab("platz"); store.set({ message: "Feldabgang: das Feldgerät in „Zu platzieren“ wählen." }); } },
+  { id: "insert.macro", label: "Makro", cmd: "MAKRO", own: true, run: () => store.set({ dialog: "choose", choice: { title: "Makro einfügen", cmd: "insert.macro", kind: "macro" } }) },
+  { id: "insert.date", label: "Datum", cmd: "DATUM", stage: T4 },
+  // Ändern
+  { id: "mod.move", label: "Verschieben", cmd: "SCHIEBEN", alias: "M", desc: "Basispunkt und Ziel (Ziehen mit der Maus geht schon)", stage: T2 },
+  { id: "mod.copy", label: "Kopieren", cmd: "KOPIEREN", alias: "K", keys: "Strg+D", stage: T2 },
+  { id: "mod.rotate", label: "Drehen", cmd: "DREHEN", keys: "Strg+R", desc: "Auswahl um 90° nach rechts drehen", stage: T2 },
+  { id: "mod.mirror", label: "Spiegeln", cmd: "SPIEGELN", desc: "Auswahl waagrecht spiegeln", stage: T2 },
+  { id: "mod.array", label: "Reihe", cmd: "REIHE", keys: "Strg+Umschalt+D", desc: "Auswahl mehrfach im gleichen Abstand einfügen: Zeiger wegziehen, Zahl tippen, Klick", stage: T2 },
+  { id: "mod.swap", label: "Tauschen", cmd: "TAUSCHEN", alias: "W", desc: "Symbol tauschen, Kennzeichen bleibt", own: true, run: () => store.set({ dialog: "choose", choice: { title: "Gerät tauschen", cmd: "mod.swap", kind: "swap", search: true } }) },
+  { id: "mod.delete", label: "Löschen", cmd: "LÖSCHEN", keys: "Entf", stage: T4 },
+  // Ordnen
+  { id: "arr.connect", label: "Verbinden", cmd: "VERBINDEN", alias: "C", desc: "Zwei gewählte Dinge verbinden (Leitung und Klemme, zwei Geräte …); sonst Verbindungen in gerader Flucht vorschlagen – Enter zieht sie, Esc verwirft", stage: T2 },
+  { id: "arr.wires", label: "Leitungen ordnen", cmd: "LEITUNGENORDNEN", stage: T2 },
+  { id: "mod.protect", label: "Sperren", cmd: "SPERREN", keys: "Strg+Umschalt+L", desc: "Auswahl sperren (nicht mehr wählbar, verschiebbar, löschbar); ohne Auswahl das zuletzt angeklickte gesperrte Objekt freigeben" },
+  { id: "mod.lock", label: "Sperren", cmd: "SPERRE" },
+  { id: "mod.unlock", label: "Entsperren", cmd: "ENTSPERREN", desc: "Zuletzt angeklicktes gesperrtes Objekt (oder die Auswahl) freigeben" },
+  { id: "mod.unlock.page", label: "Alle frei", cmd: "ALLEENTSPERREN", desc: "Alle Sperren dieses Blatts aufheben" },
+  { id: "arr.devices", label: "Geräte ordnen", cmd: "GERÄTEORDNEN", stage: T2 },
+  { id: "arr.grid", label: "Am Raster", cmd: "AMRASTER", stage: T2 },
+  { id: "align.left", label: "Linke Kanten bündig", cmd: "AUSRICHTENLINKS", stage: T2 },
+  { id: "align.hcenter", label: "Mittig senkrecht", cmd: "AUSRICHTENMITTE", stage: T2 },
+  { id: "align.right", label: "Rechte Kanten bündig", cmd: "AUSRICHTENRECHTS", stage: T2 },
+  { id: "align.hdist", label: "Waagrecht verteilen", cmd: "VERTEILENX", stage: T2 },
+  { id: "align.top", label: "Oberkanten bündig", cmd: "AUSRICHTENOBEN", stage: T2 },
+  { id: "align.vcenter", label: "Mittig waagrecht", cmd: "AUSRICHTENMITTEV", stage: T2 },
+  { id: "align.bottom", label: "Unterkanten bündig", cmd: "AUSRICHTENUNTEN", stage: T2 },
+  { id: "align.vdist", label: "Senkrecht verteilen", cmd: "VERTEILENY", stage: T2 },
+  // Klemmen und Kabel (Elektro)
+  { id: "term.number", label: "Leiste nummerieren", cmd: "KLEMMENNUMMERIEREN", own: true, run: () => store.set({ dialog: "form", form: { title: "Leiste nummerieren", cmd: "term.number", action: "Nummerieren", hint: "Klemmen von oben nach unten und links nach rechts durchzählen.", fields: [{ key: "leiste", label: "Leiste", kind: "select", value: "", choices: "strip" }, { key: "start", label: "Erste Nummer", kind: "number", value: "1" }, { key: "nur", label: "Nur Nummern", kind: "check", value: "" }, { key: "reserve", label: "Reservesymbol", kind: "text", value: "" }] } }) },
+  { id: "term.plan", label: "Klemmenplan aufbauen", cmd: "KLEMMENPLAN", stage: T4 },
+  { id: "term.breaks", label: "Abbruchstellen", cmd: "ABBRUCHSTELLEN", stage: T4 },
+  { id: "cable.cable", label: "Kabel", cmd: "KABEL", stage: T4 },
+  { id: "cable.number", label: "Kabel nummerieren", cmd: "KABELNUMMERIEREN", own: true, run: () => store.set({ dialog: "form", form: { title: "Kabel nummerieren", cmd: "cable.number", action: "Nummerieren", hint: "Adern der Kabel durchzählen.", fields: [{ key: "kabel", label: "Kabel", kind: "select", value: "", choices: "cable" }, { key: "start", label: "Erste Nummer", kind: "number", value: "1" }, { key: "nur", label: "Nur Nummern", kind: "check", value: "" }, { key: "reserve", label: "Reservesymbol", kind: "text", value: "" }] } }) },
+  { id: "cable.wirenums", label: "Leiternummern", cmd: "LEITERNUMMERN", own: true, run: () => store.set({ dialog: "form", form: { title: "Leiternummern", cmd: "cable.wirenums", action: "Ausführen", hint: "Nummern als Texte neben die Leitungen schreiben; alte Nummern werden ersetzt.", fields: [{ key: "aktion", label: "Aktion", kind: "select", value: "setzen", options: ["setzen", "entfernen"], bare: true }, { key: "vorsatz", label: "Vorsatz", kind: "text", value: "" }, { key: "start", label: "Erste Nummer", kind: "number", value: "1" }, { key: "namen", label: "Benannte Potentiale behalten ihren Namen", kind: "check", value: "ja" }] } }) },
+  // Prinzip
+  { id: "pr.aggregate", label: "Aggregat", cmd: "AGGREGAT", desc: "Aggregat aus dem Katalog", own: true, run: () => openPanel("pr.aggregate") },
+  { id: "pr.pipe", label: "Rohr", cmd: "ROHR", desc: "Rohr im Stil eines Mediums zeichnen: Anfang und Ende klicken", own: true, run: () => openPanel("pr.pipe"), on: () => store.get().tool === "pipe" },
+  { id: "pr.datapoint", label: "Datenpunkt", cmd: "DATENPUNKT", desc: "Datenpunkte am gewählten Prinzip-Symbol zeigen oder ausblenden", own: true, run: () => openPanel("pr.datapoint") },
+  { id: "pr.catalog", label: "Katalog", cmd: "KATALOG", desc: "Aggregattypen und Produkte ansehen und suchen", own: true, run: () => openPanel("pr.catalog") },
+  { id: "pr.reconcile", label: "Abgleich", cmd: "ABGLEICH", desc: "Prinzip ↔ Stromlauf", own: true, run: () => openPanel("pr.reconcile") },
+  // SPS-E/A
+  { id: "io.module", label: "Modul", cmd: "MODUL", desc: "Steuergeräte (E/A-Module) festlegen und ihre Kanäle ansehen", own: true, run: () => openPanel("io.module") },
+  { id: "io.assign", label: "Kanal zuweisen", cmd: "KANAL", own: true, run: () => openPanel("io.assign") },
+  { id: "io.sheets", label: "E/A-Blätter", cmd: "EABLAETTER", desc: "E/A-Liste als Listenblätter schreiben", own: true, run: () => openPanel("io.sheets") },
+  { id: "io.excel", label: "Excel", cmd: "EAEXCEL", desc: "E/A-Liste als Excel", own: true, run: () => openPanel("io.excel") },
+  { id: "plc.cardsearch", label: "Karte", cmd: "SPSKARTE", desc: "SPS-Karte aus dem Katalog suchen und ins Blatt setzen (Reiter „SPS“); die Station entsteht von selbst", own: true, run: () => { showTab("steuerung", { focus: true }); setTimeout(() => document.querySelector<HTMLInputElement>(".sps-search input")?.focus(), 60); } },
+  { id: "plc.pick", label: "Kanal wählen", cmd: "SPSKANAL", desc: "Kanal für die gewählte SPS-Kanal-Box aus allen Karten wählen (auch Doppelklick auf die Box)", own: true, run: () => void import("../plc/PlcPick").then((m) => m.openPick()) },
+  { id: "plc.refresh", label: "Nachführen", cmd: "SPSNACHFUEHREN", desc: "Alle SPS-Symbole im Schema nach den Daten nachführen (Texte, Klemmen, Verweise)" },
+  // Blatt
+  { id: "sheet.new", label: "Neues Blatt", cmd: "BLATTNEU", own: true, run: () => store.set({ dialog: "page-new" }) },
+  { id: "sheet.insert", label: "Einsetzen", cmd: "BLATTEINSETZEN", desc: "Blatt aus einem anderen Schema", own: true, run: () => store.set({ dialog: "page-insert" }) },
+  { id: "sheet.renumber", label: "Verschieben", cmd: "BLATTVERSCHIEBEN", desc: "Blatt bekommt eine neue Nummer", own: true, run: () => store.set({ dialog: "page-move", dialogPage: store.get().page }) },
+  { id: "sheet.remove", label: "Entfernen", cmd: "BLATTENTFERNEN", own: true, run: () => store.set({ dialog: "page-remove", dialogPage: store.get().page }) },
+  { id: "sheet.next", label: "Nächstes Blatt", cmd: "BLATTWEITER", keys: "Bild ab", run: () => sheet()?.stepPage(1) },
+  { id: "sheet.prev", label: "Vorheriges Blatt", cmd: "BLATTZURÜCK", keys: "Bild auf", run: () => sheet()?.stepPage(-1) },
+  { id: "sheet.refresh", label: "Aktualisieren", cmd: "AKTUALISIEREN", desc: "Querverweise und Kontaktspiegel", stage: T4 },
+  { id: "check.connections", label: "Verbindungen prüfen", cmd: "PRÜFEN", keys: "Strg+Umschalt+P", stage: T6 },
+  // Projekt
+  { id: "proj.data", label: "Projektdaten", cmd: "PROJEKTDATEN", desc: "Projektnummer, Kunde, Bearbeiter … und ihr Ziel im Schriftfeld", own: true, run: () => openPanel("proj.data") },
+  { id: "proj.company", label: "Firmenprofil", cmd: "FIRMENPROFIL", desc: "Firmentexte, Logo und Standardformular im Firmenordner", own: true, run: () => openPanel("proj.company") },
+  { id: "proj.number", label: "Nummerieren", cmd: "NUMMERIEREN", stage: T4 },
+  { id: "proj.tagrule", label: "Nach Pfad", cmd: "KENNZEICHENPFAD", desc: "Kennzeichen aus Blatt, Kennbuchstabe und Pfad (Motor auf Blatt 101, Pfad 2: -101M2; mehrere im Pfad -101X2.1, .2), auch Klemmenleisten; folgt beim Verschieben und Löschen. Muster in den Projekt-Einstellungen. Von Hand gesetzte bleiben, „auto“ im Kennzeichen gibt sie zurück.", own: true, on: () => store.get().tagRule, run: () => void execKernel("proj.tagrule", store.get().tagRule ? "nummer" : "pfad") },
+  { id: "proj.translate", label: "Übersetzen", cmd: "ÜBERSETZEN", desc: "Feste Texte mit einer Tabelle Texte_xx.txt ersetzen, zurückübersetzen, fehlende Wörter als CSV, PDF", own: true, run: () => openPanel("proj.translate") },
+  { id: "proj.settings", label: "Einstellungen", cmd: "PROJEKTEINSTELLUNGEN", desc: "Norm, Kennzeichenformat, Blattzahl, Optionen und Kennzeichen-Buchstaben des Projekts", own: true, run: () => openPanel("proj.settings") },
+  { id: "proj.versions", label: "Versionen", cmd: "VERSIONEN", desc: "Revisionsbaum wie bei Git: Stände festhalten, Vorschläge der KI, Zweige, zurückholen", own: true, run: () => void showTab("versionen") },
+  { id: "ver.save", label: "Version festhalten", cmd: "FESTHALTEN", desc: "Den Stand als Version festhalten (speichert das Schema)" },
+  { id: "proj.revisions", label: "Revisionen", cmd: "REVISIONEN", desc: "Änderungsstand: neue Revision, Änderungen erfassen, freigeben, Schriftfeld schreiben", own: true, run: () => openPanel("proj.revisions") },
+  { id: "lists.manage", label: "Listen", cmd: "LISTEN", desc: "Listenblätter, Zeilen neu aufbauen, Blatt anlegen, Tabellenblatt schreiben, CSV-Export", own: true, run: () => openPanel("lists.manage") },
+  { id: "proj.plant.new", label: "Neue Anlage", cmd: "ANLAGENEU", desc: "Die Blätter einer neuen Anlage (=H12) nach Gewerk anlegen, mit Ort und Bezeichnung", own: true, run: () => openPanel("proj.plant.new") },
+  { id: "proj.plant.change", label: "Anlage/Ort ändern", cmd: "ANLAGEÄNDERN", desc: "=Anlage und +Ort für mehrere Blätter ändern; die Kennzeichen der Geräte folgen", own: true, run: () => openPanel("proj.plant.change") },
+  { id: "proj.levels", label: "Ebenen", cmd: "EBENEN", desc: "Übergeordnete Funktion (==) je Anlage und Ort (++) je Ort nach IEC 81346", own: true, run: () => openPanel("proj.levels") },
+  { id: "sheet.props", label: "Blatt-Eigenschaften", cmd: "BLATTEIGENSCHAFTEN", alias: "BE", desc: "Titel, =Anlage, +Ort, Index und Blattart des Blatts", own: true, run: () => openCurrentPageProps() },
+  { id: "sheet.kind", label: "Blattart", cmd: "BLATTART", desc: "Blattart wählen: Automatisch, Elektro oder Prinzip (im Fenster Blatt-Eigenschaften)", own: true, run: () => openCurrentPageProps() },
+  { id: "sheet.template", label: "Als Vorlage sichern", cmd: "BLATTVORLAGE", desc: "Das Blatt als Dokument (.ewd) sichern, z. B. als Vorlage für neue Blätter", own: true, run: () => void savePageTemplate(store.get().page || store.get().pages[0]?.num || 0) },
+  { id: "file.recent", label: "Zuletzt geöffnet", cmd: "ZULETZT", desc: "Die zuletzt geöffneten Projekte", own: true, run: () => openPanel("file.recent") },
+  { id: "cab.view", label: "Schaltschrank", cmd: "SCHALTSCHRANK", desc: "Schaltschrank-Ansicht anlegen, Geräte auf den Hutschienen verschieben, aktualisieren", own: true, run: () => openPanel("cab.view") },
+  { id: "cab.update", label: "Schaltschrank aktualisieren", cmd: "SCHRANKAKTUALISIEREN", desc: "Geräte des Schranks, die noch auf keiner Schiene stehen, auf die Schienen setzen", stage: T4 },
+  { id: "eval.lists", label: "Auswertungen", cmd: "AUSWERTUNGEN", desc: "Geräteliste, Stückliste, Klemmen, Kabel, Verbindungen, Datenpunkte und Bauteilliste mit Preisen ansehen und als CSV ausgeben", own: true, run: () => openPanel("eval.lists") },
+  { id: "art.list", label: "Artikelliste", cmd: "ARTIKELLISTE", desc: "Artikelliste der Firma (Preise, Lieferanten, ETIM) bearbeiten und eine Preisliste einlesen", own: true, run: () => openPanel("art.list") },
+  { id: "dev.type", label: "Artikeltyp", cmd: "ARTIKELTYP", desc: "Artikeltyp des gewählten Geräts aus Artikeldaten, Firmenliste und Katalog wählen", own: true, run: () => openPanel("dev.type") },
+  { id: "dev.article", label: "Artikel zuweisen", cmd: "ARTIKELZUWEISEN", desc: "Produkt des Katalogs dem gewählten Gerät zuweisen: Typ und Anschlussbezeichnungen", own: true, run: () => openPanel("dev.article") },
+  { id: "dev.aux", label: "Hilfskontakt", cmd: "HILFSKONTAKT", desc: "Gewählten Hilfskontaktblock einem anderen Hauptgerät zuordnen", own: true, run: () => openPanel("dev.aux") },
+  { id: "insert.macro.save", label: "Makro speichern", cmd: "MAKROSPEICHERN", desc: "Auswahl als Makro oder Netz der Firma speichern; vorhandene Makros löschen", own: true, run: () => openPanel("insert.macro.save") },
+  { id: "cat.edit", label: "Katalog pflegen", cmd: "KATALOGPFLEGE", desc: "Produkte anlegen, ändern, abkündigen; Produktliste (Excel, CSV) und Herstellerdaten (BMEcat) einlesen; Katalog als CSV ausgeben", own: true, run: () => openPanel("cat.edit") },
+  { id: "sym.edit", label: "Symbol-Editor", cmd: "SYMBOLEDITOR", desc: "Auswahl als Symbol der Firmenbibliothek speichern, Name, Gruppe, Art und Anschlüsse ändern, Symbole löschen", own: true, run: () => openPanel("sym.edit") },
+  // Ansicht
+  { id: "view.zoomin", label: "Vergrössern", cmd: "ZOOMPLUS", keys: "Strg++", run: () => sheet()?.zoomBy(1.25) },
+  { id: "view.zoomout", label: "Verkleinern", cmd: "ZOOMMINUS", keys: "Strg+-", run: () => sheet()?.zoomBy(1 / 1.25) },
+  { id: "view.fit", label: "Blattbreite", cmd: "ZOOMBREITE", alias: "ZB", keys: "Strg+0", run: () => sheet()?.fitWidth(true) },
+  { id: "dev.perf", label: "Leistungsanzeige", cmd: "LEISTUNG", keys: "Strg+Umschalt+F9", desc: "Entwickler-Anzeige unten links: Bildzeit, Zeiger bis Overlay, Aufträge an den Kern, Bilder im Zwischenspeicher", own: true, run: () => sheet()?.togglePerf() },
+  { id: "view.paper", label: "Blatt weiss", cmd: "BLATTWEISS", desc: "Blatt weiss statt dunkel (Druck ist immer weiss)", run: () => togglePaper(), on: () => !effectiveTheme(getSheetPref(), store.get().paperDark).dark },
+  { id: "view.scheme", label: "Farbschema", cmd: "FARBSCHEMA", desc: "Farbschema der Oberfläche wählen: Standard, Feldbus, Dracula (der Knopf schaltet weiter, der Pfeil zeigt die Liste)", own: true, run: () => cycleScheme() },
+  ...SCHEMES.map((s): Command => ({ id: `scheme.${s.id}`, label: s.name, cmd: `FARBSCHEMA${s.name.toUpperCase()}`, desc: s.note, own: true, run: () => void chooseScheme(s.id), on: () => currentScheme() === s.id })),
+  { id: "view.theme", label: "Blatt-Vorlage", cmd: "BLATTDESIGN", desc: "Aussehen des Blatts wählen: Leitwarte, Blaupause, Phosphor, Papier, Graphit, Feldbus, Dracula (der Knopf schaltet weiter, der Pfeil zeigt die Liste)", own: true, run: () => { cycleSheetTheme(); store.set({ message: `Blatt-Vorlage: ${SHEET_THEMES.find((t) => t.id === currentSheetThemeId())?.name ?? ""}` }); } },
+  ...SHEET_THEMES.map((t): Command => ({ id: `theme.${t.id}`, label: t.name, cmd: `BLATT${t.name.toUpperCase()}`, desc: t.note, own: true, run: () => { chooseSheetTheme(t.id); store.set({ message: `Blatt-Vorlage: ${t.name}` }); }, on: () => currentSheetThemeId() === t.id })),
+  { id: "view.theme.more", label: "Blatt-Vorlagen mit Vorschau …", cmd: "BLATTVORLAGEN", desc: "Einstellungen öffnen: Vorlagen mit Vorschau, Hauptraster und Schein", own: true, run: () => openPanel("app.settings") },
+  { id: "view.ribbon", label: "Menüband ein/aus", cmd: "MENÜBAND", keys: "Strg+F1", run: () => store.set({ ribbonOpen: !store.get().ribbonOpen }) },
+  { id: "view.left", label: "Linke Spalte ein/aus", cmd: "SPALTELINKS", keys: "Strg+B", desc: "Blätter, Geräte und Aggregate ein- oder ausblenden", own: true, run: () => setPanels({ leftOpen: !store.get().leftOpen }), on: () => store.get().leftOpen },
+  { id: "view.right", label: "Rechte Spalte ein/aus", cmd: "SPALTERECHTS", keys: "Strg+Umschalt+B", desc: "Eigenschaften und KI ein- oder ausblenden", own: true, run: () => setPanels({ rightOpen: !store.get().rightOpen }), on: () => store.get().rightOpen },
+  { id: "view.bottom", label: "Unteren Bereich ein/aus", cmd: "BEREICHUNTEN", keys: "Strg+Umschalt+J", desc: "Prüfen, E/A-Tabelle und Datenpunkte ein- oder ausblenden; die Befehlszeile bleibt", own: true, run: () => setPanels({ bottomOpen: !store.get().bottomOpen }), on: () => store.get().bottomOpen },
+  { id: "view.layout.reset", label: "Layout zurücksetzen", cmd: "LAYOUTZURÜCK", desc: "Alle Reiter an ihren Platz im Grundlayout, gelöste Fenster andocken, Breiten wie am Anfang", own: true, run: () => resetLayout() },
+  { id: "view.chat.float", label: "KI lösen", cmd: "KILÖSEN", desc: "Die KI als eigenes Fenster lösen (etwa auf einen zweiten Bildschirm) oder wieder andocken. Jeder Reiter lässt sich auch ziehen oder per Rechtsklick lösen.", own: true, run: () => toggleChatFloat(), on: () => isFloat(zoneOfTab(dock.get(), "chat") ?? "") },
+  { id: "view.focus", label: "Nur Blatt", cmd: "NURBLATT", keys: "F12", desc: "Alle Spalten, den unteren Bereich und das Menüband ausblenden; nochmal zeigt alles wieder", own: true, run: () => focusSheetOnly() },
+  { id: "view.paths", label: "Pfadeinteilung", cmd: "PFADE", desc: "Spalten des Formulars als gestrichelte senkrechte Hilfslinien im Blatt zeigen oder verbergen", own: true, run: () => togglePaths(), on: () => getSettings()?.sheet.show_paths ?? false },
+  { id: "view.grid", label: "Raster", cmd: "RASTER", keys: "F7", stage: T2 },
+  { id: "view.snap", label: "Fangen", cmd: "FANG", keys: "F9", stage: T2 },
+  { id: "view.track", label: "Fang-Spur", cmd: "SPUR", keys: "F11" },
+  // Arbeitsbereich
+  { id: "ws.prinzip", label: "Arbeitsbereich Prinzip", cmd: "PRINZIP", keys: "Strg+1", run: setWs("prinzip"), on: () => store.get().workspace === "prinzip" },
+  { id: "ws.elektro", label: "Arbeitsbereich Elektro", cmd: "ELEKTRO", keys: "Strg+2", run: setWs("elektro"), on: () => store.get().workspace === "elektro" },
+  { id: "ws.sps", label: "Arbeitsbereich SPS-E/A", cmd: "SPS", keys: "Strg+3", run: () => { setWs("sps")(); showTab("steuerung"); showTab("sps-belegung"); }, on: () => store.get().workspace === "sps" },
+  { id: "ws.auto", label: "Arbeitsbereich folgt der Blattart", cmd: "ARBEITSBEREICHAUTO", run: () => store.set({ autoWorkspace: !store.get().autoWorkspace }), on: () => store.get().autoWorkspace },
+  // KI
+  { id: "ai.session", label: "Neue Sitzung", cmd: "KISITZUNG", keys: "Strg+L", desc: "Eingabe der KI", own: true, run: () => focusChat() },
+  { id: "ai.check", label: "Projekt prüfen", cmd: "KIPRÜFEN", desc: "Der Prüfer prüft das ganze Projekt", own: true, run: () => void checkProject() },
+  { id: "ai.agents", label: "Agenten", cmd: "AGENTEN", desc: "Agenten anlegen, ändern, duplizieren, löschen und ordnen", own: true, run: () => openPanel("ai.agents") },
+  { id: "ai.access", label: "KI-Zugang", cmd: "KIZUGANG", desc: "Anbieter und API-Schlüssel", own: true, run: () => store.set({ dialog: "access" }) },
+];
+
+// Befehle, die nur der Kern kennt (Statusleiste, Tasten)
+COMMANDS.push(
+  { id: "linemode.90", label: "Linienmodus 90°", cmd: "MODUS90", on: () => store.get().lineMode === "90" },
+  { id: "linemode.auto", label: "Linienmodus Auto", cmd: "MODUSAUTO", on: () => store.get().lineMode === "auto" },
+  { id: "linemode.45", label: "Linienmodus 45°", cmd: "MODUS45", on: () => store.get().lineMode === "45" },
+  { id: "linemode.frei", label: "Linienmodus Frei", cmd: "MODUSFREI", on: () => store.get().lineMode === "frei" },
+  { id: "edit.selectall", label: "Alles wählen", cmd: "ALLES", alias: "AL", keys: "Strg+A" },
+  { id: "mod.rotate.left", label: "90° links drehen", cmd: "DREHENLINKS", desc: "Auswahl um 90° nach links drehen" },
+  { id: "mod.rotate.180", label: "180° drehen", cmd: "DREHEN180" },
+  { id: "mod.flip", label: "Senkrecht spiegeln", cmd: "SPIEGELNSENKRECHT" },
+  { id: "mod.front", label: "Nach vorne", cmd: "NACHVORNE", desc: "Auswahl in der Zeichenreihenfolge nach vorne" },
+  { id: "mod.back", label: "Nach hinten", cmd: "NACHHINTEN", desc: "Auswahl in der Zeichenreihenfolge nach hinten" },
+);
+
+// Bearbeiten und Navigation: Zwischenablage, Suchen, Verweise, Verlauf (Kern: clipboard, search, xlink)
+COMMANDS.push(
+  { id: "edit.copy", label: "In die Ablage kopieren", cmd: "ABLAGEKOPIE", keys: "Strg+C", desc: "Auswahl in die Zwischenablage (Geräte vollständig)" },
+  { id: "edit.cut", label: "Ausschneiden", cmd: "AUSSCHNEIDEN", keys: "Strg+X", desc: "Auswahl in die Zwischenablage und vom Blatt nehmen" },
+  { id: "edit.paste", label: "Einfügen", cmd: "EINFÜGEN", keys: "Strg+V", desc: "Zwischenablage an der Zeigerstelle einfügen; neue Geräte bekommen neue Kennzeichen", own: true, run: () => void pasteAtPointer(false) },
+  { id: "edit.paste.orig", label: "An Originalposition einfügen", cmd: "EINFÜGENORIGINAL", keys: "Strg+Umschalt+V", desc: "Zwischenablage an denselben Koordinaten auf dem gezeigten Blatt einfügen", own: true, run: () => void pasteAtPointer(true) },
+  { id: "edit.find", label: "Suchen", cmd: "SUCHEN", keys: "Strg+F", desc: "Texte auf allen Blättern suchen; Klick auf einen Treffer springt hin", own: true, run: () => openPanel("edit.find") },
+  { id: "edit.replace", label: "Ersetzen", cmd: "ERSETZEN", desc: "Texte auf allen Blättern ersetzen (ein Treffer oder alle)", own: true, run: () => openPanel("edit.find") },
+  { id: "edit.rename", label: "Text ändern", cmd: "TEXTÄNDERN", keys: "F2", desc: "Text oder Kennzeichen der Auswahl ändern", own: true, run: () => void renameSelection() },
+  { id: "xlink.follow", label: "Verweis folgen", cmd: "VERWEIS", alias: "J", keys: "Strg+J", desc: "Zum Gegenstück des gewählten Kontakts, Verweises oder der Abbruchstelle springen (auch Doppelklick, Strg+Klick)" },
+  { id: "nav.back", label: "Zurück im Verlauf", cmd: "VERLAUFZURÜCK", keys: "Alt+←", desc: "Zur vorherigen besuchten Stelle" },
+  { id: "nav.forward", label: "Vor im Verlauf", cmd: "VERLAUFVOR", keys: "Alt+→", desc: "Zur nächsten besuchten Stelle" },
+  { id: "sheet.first", label: "Erstes Blatt", cmd: "ERSTESBLATT", keys: "Pos1", run: () => firstLastPage(false) },
+  { id: "sheet.last", label: "Letztes Blatt", cmd: "LETZTESBLATT", keys: "Ende", run: () => firstLastPage(true) },
+);
+
+// Prüfen und Simulation (Kern: checks, standard, sim, revview; Fenster in shell/panels/CheckPanels.tsx)
+COMMANDS.push(
+  { id: "check.designations", label: "Kennbuchstaben", cmd: "KENNBUCHSTABEN", desc: "Kennzeichen prüfen, die vom Profil (DIN 40719, IEC 81346) abweichen, und umstellen", own: true, run: () => openPanel("check.designations") },
+  { id: "proj.designations.apply", label: "Kennbuchstaben umstellen", cmd: "KENNBUCHSTABENUMSTELLEN", desc: "Alle Kennzeichen auf das gewählte Profil umstellen und neu nummerieren", own: true, run: () => openPanel("check.designations") },
+  { id: "check.standard", label: "Standard prüfen", cmd: "STANDARDPRÜFEN", desc: "Schema gegen den Firmenstandard prüfen: Befunde je Blatt, einzeln oder alle korrigieren", own: true, run: () => void runStd() },
+  { id: "check.standard.rules", label: "Firmenstandard", cmd: "FIRMENSTANDARD", desc: "Regeln des Firmenstandards ansehen und bearbeiten", own: true, run: () => openPanel("check.standard.rules") },
+  { id: "check.texts", label: "Texte prüfen", cmd: "TEXTEPRÜFEN", desc: "Kanaltexte der E/A-Boxen gegen das angeschlossene Gerät prüfen und nachführen", own: true, run: () => void runTexts() },
+  { id: "check.pipes", label: "Rohrnetz prüfen", cmd: "ROHRNETZ", desc: "Rohre der Prinzipblätter prüfen: offene Anschlüsse, Medien, Abgleich mit dem Anlagenmodell", own: true, run: () => void runPipes() },
+  { id: "sim.toggle", label: "Schema einschalten", cmd: "EINSCHALTEN", alias: "E", desc: "Leitungen nach Spannung färben; Klick auf Taster, Schalter und Sicherungen schaltet; Klick auf eine Leitung zeigt ihr Potential über alle Blätter", own: true, run: () => void toggleSim(), on: () => checkUi.get().simOn },
+  { id: "sim.area", label: "Bereich prüfen", cmd: "BEREICHPRÜFEN", alias: "B", desc: "Den markierten Bereich (z. B. eine Spulenschaltung) schalten: Geräte und Ablauf im Fenster", own: true, run: () => void areaCheck() },
+  { id: "sim.reset", label: "Ausgangszustand", cmd: "AUSGANGSZUSTAND", desc: "Alle Taster los, Sicherungen ein, keine erzwungenen Kontakte", own: true, run: () => void simReset() },
+  { id: "rev.view", label: "Revisionen im Blatt", cmd: "REVISIONENBLATT", desc: "Änderungen im Blatt markieren und mit einem früheren Index vergleichen", own: true, run: () => openPanel("rev.view") },
+  { id: "rev.marks", label: "Änderungen markieren", cmd: "ÄNDERUNGENMARKIEREN", desc: "Änderungen der Revision als Farbmarken im Blatt zeigen oder verbergen", own: true, run: () => void toggleRevMarks(), on: () => checkUi.get().revMarksOn },
+  { id: "rev.compare", label: "Revisionsvergleich", cmd: "REVISIONSVERGLEICH", desc: "Ein Blatt im früheren Stand und heute nebeneinander", own: true, run: () => openPanel("rev.view") },
+  { id: "out.svg", label: "SVG", cmd: "SVG", desc: "Blatt als SVG", own: true, run: () => void exportSvg() },
+  { id: "out.revpdf", label: "Revisions-PDF", cmd: "REVISIONSPDF", desc: "Änderungsliste und die geänderten Blätter mit Wolken als PDF", own: true, run: () => void exportRevPdf() },
+);
+
+// Einstellungen, Tastenübersicht, Typical, Aggregat umbenennen, Ordner der Blätter (Kern: settings, plantcmd; Fenster in shell/panels/SettingsPanels.tsx)
+COMMANDS.push(
+  { id: "app.settings", label: "Einstellungen", cmd: "EINSTELLUNGEN", keys: "Strg+,", desc: "Darstellung, Raster und Fang, Ordner und Tastenkürzel; Änderungen gelten sofort", own: true, run: () => openPanel("app.settings") },
+  { id: "app.keys", label: "Tastenkürzel", cmd: "TASTEN", keys: "F1", desc: "Alle Tastenkürzel und Mausaktionen", own: true, run: () => openPanel("app.keys") },
+  { id: "pr.typical", label: "Typical", cmd: "TYPICAL", desc: "Fertige Prinzipgruppe (Heizgruppe, Lüftung, Kessel mit Pufferspeicher) aufs Blatt setzen; die Aggregate entstehen im Anlagenmodell", own: true, run: () => openTypical() },
+  { id: "pr.rename", label: "Aggregat umbenennen", cmd: "AGGREGATUMBENENNEN", desc: "Nummer und Bezeichnung eines Aggregats im Modell und in allen Spaltentiteln ändern", own: true, run: () => openPanel("pr.rename") },
+  { id: "proj.folders", label: "Blattordner", cmd: "BLATTORDNER", desc: "Eigener Ordnerbaum über den Blättern, auch mit intelligenten Ordnern (Regel statt Blätter)", own: true, run: () => openPanel("proj.folders") },
+);
+
+const byId = new Map(COMMANDS.map((c) => [c.id, c]));
+
+/** Der Kern meldet, welche Befehle er ausführt: sie verlieren den Etappen-Hinweis und laufen über `core.exec`. */
+export function bindKernel(ids: string[]) {
+  for (const id of ids) {
+    const c = byId.get(id);
+    if (!c) continue;
+    c.stage = undefined;
+    c.kernel = true;
+    if (!c.own) c.run = () => void execKernel(id);
+    if (id === "tool.select" || id === "tool.line" || id === "tool.point" || id === "tool.place" || id === "tool.text" || id === "tool.terminal" || id === "tool.multi")
+      c.on = () => store.get().tool === id.slice(5);
+    if (id === "mod.array") c.on = () => store.get().tool === "array";
+    if (id === "mod.move") c.on = () => store.get().tool === "move";
+    if (/^tool\.(shapes|rect|rrect|oval|arc|poly|curve|arrow)$/.test(id)) c.on = () => store.get().tool === "shape";
+    if (id === "view.snap") c.on = () => store.get().gridSnap;
+    if (id === "view.track") c.on = () => store.get().track;
+    if (id === "view.grid") c.on = () => store.get().showGrid;
+  }
+}
+
+/** Befehl im Kern ausführen und das Ergebnis in die Oberfläche übernehmen. */
+const inflight = new Map<string, Promise<CommandOut>>();
+
+/**
+ * Bearbeitungsbefehle zählen jeden Aufruf: zwei schnelle Rückgängig, Löschen, Einfügen, Schieben, Blattwechsel sind zwei
+ * Schritte und teilen keine Promise. Alles andere (Dialoge, Dateien, Auswahl, Verweise) fasst gleiche Aufrufe zusammen.
+ */
+const NO_COALESCE = /^(edit\.|mod\.|nav\.|align\.|view\.|sheet\.(next|prev|first|last)$|tool\.(?!text\.commit$))/;
+
+/** Gleicher Befehl mit gleichem Argument, solange er läuft: dasselbe Ergebnis (Doppelklick, Klick plus Enter). */
+export function execKernel(id: string, arg?: string): Promise<CommandOut> {
+  // im gelösten Fenster führt das Hauptfenster aus: nur dort gibt es die Blattansicht, die das Ergebnis braucht
+  if (IS_PANEL) return remote ? remote.call<CommandOut>("exec", id, arg ?? null) : Promise.reject(new Error("Noch nicht mit dem Hauptfenster verbunden."));
+  if (NO_COALESCE.test(id)) return execKernelNow(id, arg);
+  const key = `${id}|${arg ?? ""}`;
+  const running = inflight.get(key);
+  if (running) return running;
+  const p = execKernelNow(id, arg).finally(() => inflight.delete(key));
+  inflight.set(key, p);
+  return p;
+}
+
+async function execKernelNow(id: string, arg?: string): Promise<CommandOut> {
+  const pg = store.get().page || store.get().pages[0]?.num || 0;
+  if (pg) await core.setPage(pg);
+  const r = arg === undefined ? await core.exec(id) : await core.execArg(id, arg);
+  applyFlags(r.flags);
+  // Werkzeugwechsel aus Menüband oder Befehlszeile: die Blattansicht räumt Schattenbild, Spur und Fangmarke des alten
+  // Werkzeugs gleich weg (sonst erst bei der nächsten Mausbewegung über dem Blatt)
+  if (view.sheet && r.flags && view.sheet.tool !== r.flags.tool) view.sheet.onKernel("", r.flags);
+  // Dateidialoge, Sperren und Vorschläge ziehen werden nicht mit Enter oder Leertaste wiederholt
+  // Rückgängig, Wiederholen, Löschen, Ausschneiden und Einfügen ebenso nicht: ein versehentliches Enter darf sie nicht noch einmal auslösen
+  const repeatable = !/^(file\.|mod\.(un)?lock|mod\.protect|mod\.delete|auto\.accept|check\.|sheet\.refresh|proj\.number|edit\.(nudge|find|replace|undo|redo|cut|paste)|xlink\.|nav\.)/.test(id);
+  store.set({ message: r.message, ...(repeatable ? { lastCommand: id } : {}) });
+  // offene Autoconnect-Vorschläge gelten nach einem Befehl nicht mehr (der Kern verwirft sie mit jeder Änderung)
+  if (view.sheet && id !== "auto.accept") view.sheet.autoLinks = [];
+  // neue Vorschläge des Befehls (Alles anschliessen) gleich zeigen
+  if (view.sheet && r.auto_links && r.auto_links[1].length) {
+    view.sheet.autoPage = r.auto_links[0];
+    view.sheet.autoLinks = r.auto_links[1];
+    view.sheet.overDirty = true;
+    view.sheet.kick();
+  }
+  if (r.changed.length) {
+    view.sheet?.refresh(r.changed, r.gen);
+    refreshProject();
+  }
+  if (id === "edit.undo" || id === "edit.redo" || /^(proj\.plant\.|sheet\.(props|kind))/.test(id)) void syncPages();
+  if (r.ghost) void loadSymbol(r.ghost).then((d) => view.sheet?.setGhost(d?.items ?? null));
+  view.sheet?.setSelection(r.selection, store.get().selectionPage);
+  store.set({ selection: r.selection.length });
+  // Einfügen, Suchen, Verweise folgen: der Kern bittet die Ansicht um einen Sprung (Blatt der Auswahl, Scrollen, Wahl)
+  if (/^(edit\.(paste|find|replace)|xlink\.|nav\.)/.test(id)) await takeGoto();
+  return r;
+}
+
+/** Nach Rückgängig/Wiederholen kann sich die Blattliste geändert haben (Blatt neu, entfernt, verschoben). */
+export async function syncPages() {
+  const w = await core.workspace();
+  const have = store.get().pages;
+  const same = w.pages.length === have.length && w.pages.every((p, i) => p.num === have[i].num && p.title === have[i].title);
+  if (!same) applyPages(w, store.get().page);
+}
+
+export function command(id: string): Command {
+  const c = byId.get(id);
+  if (!c) throw new Error("Unbekannter Befehl: " + id);
+  return c;
+}
+
+export function runCommand(id: string) {
+  if (IS_PANEL) {
+    void remote?.call("run", id).catch((e) => store.set({ message: String(e) }));
+    return;
+  }
+  const c = command(id);
+  if (c.stage || !c.run) {
+    store.set({ message: `${c.label}: kommt mit ${c.stage ?? "einer späteren Etappe"}` });
+    return;
+  }
+  c.run();
+  // Kern-Befehle melden ihr Ergebnis selbst; Befehle der Oberfläche setzen hier die Meldung
+  if (!c.kernel && !c.own) store.set({ lastCommand: id, message: c.on ? `${c.label}: ${c.on() ? "an" : "aus"}` : c.label });
+}
+
+/** Treffer für die Befehlszeile: zuerst Kurzbefehl, dann Anfang des Befehlsnamens, dann Teil des Namens. */
+export function findCommands(query: string, max = 8): Command[] {
+  const q = query.trim().toUpperCase();
+  if (!q) return [];
+  const score = (c: Command): number => {
+    if (c.alias === q) return 0;
+    if (c.cmd === q) return 1;
+    if (c.cmd.startsWith(q)) return 2;
+    if (c.label.toUpperCase().startsWith(q)) return 3;
+    if (c.cmd.includes(q) || c.label.toUpperCase().includes(q)) return 4;
+    return 99;
+  };
+  return COMMANDS.map((c) => [score(c), c] as const)
+    .filter(([s]) => s < 99)
+    .sort((a, b) => a[0] - b[0] || Number(!!a[1].stage) - Number(!!b[1].stage))
+    .slice(0, max)
+    .map(([, c]) => c);
+}
+
+
+/** Der Prüfer-Agent (läuft ohne Modell) prüft das Projekt; die Spalte zeigt sein Ergebnis. */
+async function checkProject() {
+  const ai = store.get().ai;
+  const agent = ai?.agents.find((a) => a.name === "Prüfer");
+  if (!agent) return;
+  store.set({ agent: agent.id, message: "Prüfer: Projekt wird geprüft …" });
+  const id = await core.aiSession(agent.id);
+  await core.aiSend(id, "Prüfe das Projekt", store.get().page);
+  await syncAi();
+}

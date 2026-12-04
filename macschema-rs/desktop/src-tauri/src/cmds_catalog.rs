@@ -1,0 +1,84 @@
+//! Tauri-Befehle der Fenster „Katalog pflegen“ und „Symbol-Editor“. Dünne Hülle um `mscore::catalog_edit` und
+//! `mscore::symbol_edit`; die Fachlogik steht im Kern. Der Katalog braucht das offene Schema nicht, der Symbol-Editor
+//! liest dessen Auswahl (darum läuft er auf dem Kern-Thread). Keiner der Befehle ändert das Schema.
+
+use crate::kern::CoreHandle;
+use mscore::catalog_edit::{self, CatalogList, ImportDone, ImportPreview, ImportRequest, ProductInput, SaveOut};
+use mscore::symbol_edit::{self, EditInput, SaveInput, SavedSymbol, SymbolDraw, SymbolOverview};
+use std::path::PathBuf;
+use tauri::State;
+
+fn dir_of(dir: &Option<String>) -> Option<PathBuf> {
+    dir.as_ref().map(|d| d.trim()).filter(|d| !d.is_empty()).map(PathBuf::from)
+}
+
+// ---------------------------------------------------------------- Katalog pflegen
+
+/// Typen und Produkte, die auf die Suche passen (`dir` leer = Katalog der Firma).
+#[tauri::command]
+pub async fn cat_list(dir: Option<String>, query: String, type_id: Option<String>, include_deprecated: bool) -> Result<CatalogList, String> {
+    Ok(catalog_edit::list(dir_of(&dir).as_deref(), &query, type_id.as_deref(), include_deprecated))
+}
+
+#[tauri::command]
+pub async fn cat_product_save(dir: Option<String>, input: ProductInput) -> Result<SaveOut, String> {
+    catalog_edit::save_product(dir_of(&dir).as_deref(), &input)
+}
+
+/// `kind`: `produkt` oder `typ`; `status`: `entwurf`, `freigegeben` oder `abgekuendigt`.
+#[tauri::command]
+pub async fn cat_status(dir: Option<String>, kind: String, id: String, status: String, successor: Option<String>) -> Result<u32, String> {
+    catalog_edit::set_status_text(dir_of(&dir).as_deref(), &kind, &id, &status, successor.as_deref())
+}
+
+/// „Löschen“: abkündigen; `hard` entfernt einen Entwurf endgültig.
+#[tauri::command]
+pub async fn cat_delete(dir: Option<String>, id: String, hard: bool, successor: Option<String>) -> Result<String, String> {
+    catalog_edit::delete_product(dir_of(&dir).as_deref(), &id, hard, successor.as_deref())
+}
+
+#[tauri::command]
+pub async fn cat_import_preview(dir: Option<String>, req: ImportRequest) -> Result<ImportPreview, String> {
+    catalog_edit::import_preview(dir_of(&dir).as_deref(), &req)
+}
+
+#[tauri::command]
+pub async fn cat_import_apply(dir: Option<String>, req: ImportRequest) -> Result<ImportDone, String> {
+    catalog_edit::import_apply(dir_of(&dir).as_deref(), &req)
+}
+
+/// Schreibt die Produkte als CSV für Excel; Rückgabe: Anzahl Zeilen.
+#[tauri::command]
+pub async fn cat_export(dir: Option<String>, file: String, query: String, type_id: Option<String>, include_deprecated: bool) -> Result<usize, String> {
+    catalog_edit::export_csv(dir_of(&dir).as_deref(), std::path::Path::new(&file), &query, type_id.as_deref(), include_deprecated)
+}
+
+// ---------------------------------------------------------------- Symbol-Editor
+
+/// Bibliotheken, Symbole der gewählten (`library` leer = Firmenbibliothek), Gruppen und die Auswahl im Blatt.
+#[tauri::command]
+pub async fn sym_overview(core: State<'_, CoreHandle>, library: Option<String>, query: String) -> Result<SymbolOverview, String> {
+    core.call(move |c| symbol_edit::overview(c, library.as_deref().map(str::trim).filter(|l| !l.is_empty()), &query, false)).await
+}
+
+/// Auswahl (oder Vorlage) als neues Symbol der Firmenbibliothek speichern.
+#[tauri::command]
+pub async fn sym_save(core: State<'_, CoreHandle>, input: SaveInput) -> Result<SavedSymbol, String> {
+    core.call_r(move |c| symbol_edit::save_selection(c, &input)).await
+}
+
+#[tauri::command]
+pub async fn sym_edit(core: State<'_, CoreHandle>, input: EditInput) -> Result<SavedSymbol, String> {
+    core.call_r(move |c| symbol_edit::edit_symbol(c, &input)).await
+}
+
+/// Zeichnung, Anschlüsse und Felder eines Symbols für die Zeichenfläche; `library` leer: in allen Bibliotheken suchen.
+#[tauri::command]
+pub async fn sym_draw(core: State<'_, CoreHandle>, id: String, library: Option<String>) -> Result<SymbolDraw, String> {
+    core.call_r(move |c| symbol_edit::symbol_draw(c, &id, library.as_deref())).await
+}
+
+#[tauri::command]
+pub async fn sym_delete(core: State<'_, CoreHandle>, id: String, library: Option<String>, force: bool) -> Result<String, String> {
+    core.call_r(move |c| symbol_edit::delete_symbol(c, &id, library.as_deref().unwrap_or(""), force)).await
+}
