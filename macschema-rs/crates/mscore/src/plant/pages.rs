@@ -28,7 +28,13 @@ impl Workspace {
         let dir = crate::base::settings::forms_dir().or_else(|| library_paths().first().and_then(|l| l.parent().map(|p| p.join("Formulare"))));
         let mut v: Vec<FormInfo> = dir
             .and_then(|d| std::fs::read_dir(d).ok())
-            .map(|r| r.flatten().map(|e| e.path()).filter(|p| matches!(p.extension().and_then(|e| e.to_str()), Some("ewp" | "ewd"))).map(|p| FormInfo { name: p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(), path: p.display().to_string() }).collect())
+            .map(|r| {
+                r.flatten()
+                    .map(|e| e.path())
+                    .filter(|p| matches!(p.extension().and_then(|e| e.to_str()), Some("ewp" | "ewd")))
+                    .map(|p| FormInfo { name: p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(), path: p.display().to_string() })
+                    .collect()
+            })
             .unwrap_or_default();
         v.sort_by(|a, b| a.name.cmp(&b.name));
         v
@@ -131,7 +137,11 @@ impl Workspace {
         let (m2, sw) = (map.clone(), swaps.to_vec());
         let olds: Vec<i64> = map.iter().map(|m| m.0).collect();
         let news: Vec<i64> = map.iter().map(|m| m.1).collect();
-        let msg = if map.len() == 1 { format!("Blatt {} kopiert als Blatt {}.", map[0].0, map[0].1) } else { format!("{} Blätter kopiert: {} → {}.", map.len(), compact_pages(&olds), compact_pages(&news)) };
+        let msg = if map.len() == 1 {
+            format!("Blatt {} kopiert als Blatt {}.", map[0].0, map[0].1)
+        } else {
+            format!("{} Blätter kopiert: {} → {}.", map.len(), compact_pages(&olds), compact_pages(&news))
+        };
         let r = self.page_op(msg, move |s| s.copy_pages(&m2, &sw).map(|_| ()))?;
         // Kennzeichen nach Pfad (wenn eingeschaltet): die Kopien bekommen ihre eigenen
         if self.apply_tag_rule().is_some() {

@@ -39,7 +39,13 @@ impl Applied {
         if self.fits() {
             format!("Artikel {typ} gesetzt, {} Anschlüsse beschriftet.", self.written)
         } else {
-            format!("Artikel {typ} gesetzt, {} von {} Anschlüssen beschriftet: das Symbol hat {} Pins, der Artikel {} Anschlüsse.", self.written, self.pins.max(self.terminals), self.pins, self.terminals)
+            format!(
+                "Artikel {typ} gesetzt, {} von {} Anschlüssen beschriftet: das Symbol hat {} Pins, der Artikel {} Anschlüsse.",
+                self.written,
+                self.pins.max(self.terminals),
+                self.pins,
+                self.terminals
+            )
         }
     }
 }
@@ -97,10 +103,16 @@ pub fn find_product<'a>(cat: &'a Catalog, typ: &str) -> Option<&'a Product> {
 pub fn products_for<'a>(cat: &'a Catalog, aggregate_type: Option<&str>, search: &str) -> Vec<&'a Product> {
     let words: Vec<String> = search.split_whitespace().map(|w| w.to_lowercase()).collect();
     let of_type = |p: &&Product| aggregate_type.is_none_or(|t| p.aggregate_type == t);
-    let mut v: Vec<&Product> = cat.products.iter().filter(|p| p.meta.status != Status::Deprecated).filter(of_type).filter(|p| {
-        let hay = format!("{} {} {}", p.maker, p.typ, p.article_no).to_lowercase();
-        words.iter().all(|w| hay.contains(w))
-    }).collect();
+    let mut v: Vec<&Product> = cat
+        .products
+        .iter()
+        .filter(|p| p.meta.status != Status::Deprecated)
+        .filter(of_type)
+        .filter(|p| {
+            let hay = format!("{} {} {}", p.maker, p.typ, p.article_no).to_lowercase();
+            words.iter().all(|w| hay.contains(w))
+        })
+        .collect();
     // an aggregate type without products: show all, so that the person can still choose
     if v.is_empty() && aggregate_type.is_some() && words.is_empty() {
         v = cat.products.iter().filter(|p| p.meta.status != Status::Deprecated).collect();
@@ -200,7 +212,14 @@ pub fn plan(old: Option<&Product>, old_typ: &str, new: &Product, pins_now: &[Str
         }
     };
     let name = |p: &Product| format!("{} {}", p.maker, p.typ).trim().to_string();
-    row("Artikel", match old { Some(p) => name(p), None => dash(old_typ) }, name(new));
+    row(
+        "Artikel",
+        match old {
+            Some(p) => name(p),
+            None => dash(old_typ),
+        },
+        name(new),
+    );
     row("Signal", dash(oc.map_or("", |c| c.signal.as_str())), dash(nc.map_or("", |c| c.signal.as_str())));
     row("Speisung", dash(oc.map_or("", |c| c.supply.as_str())), dash(nc.map_or("", |c| c.supply.as_str())));
     row("Leistung", oc.and_then(|c| c.va).map_or("–".into(), |v| format!("{v} VA")), nc.and_then(|c| c.va).map_or("–".into(), |v| format!("{v} VA")));

@@ -45,7 +45,15 @@ fn provider(kind: ProviderKind, base: &str) -> ProviderConfig {
 }
 
 fn req() -> ChatRequest {
-    ChatRequest { model: "m1".into(), effort: String::new(), system: "sys".into(), tools: vec![ToolSpec::new("get_page", "d", json!({}), &[])], messages: vec![Message::user_text("Hallo")], max_tokens: 100, web: Default::default() }
+    ChatRequest {
+        model: "m1".into(),
+        effort: String::new(),
+        system: "sys".into(),
+        tools: vec![ToolSpec::new("get_page", "d", json!({}), &[])],
+        messages: vec![Message::user_text("Hallo")],
+        max_tokens: 100,
+        web: Default::default(),
+    }
 }
 
 #[test]
@@ -323,7 +331,10 @@ fn server_without_streaming_answers_plain_json() {
 fn spawn_stream_delivers_deltas_before_the_result() {
     let (_sig_tx, sig_rx) = channel();
     let (base, _rx) = serve_stream(
-        vec![sse(200, vec![ev(json!({"choices": [{"delta": {"content": "A"}}]})), ev(json!({"choices": [{"delta": {"content": "B"}, "finish_reason": "stop"}]})), Step::Send("data: [DONE]\n\n".into())])],
+        vec![sse(
+            200,
+            vec![ev(json!({"choices": [{"delta": {"content": "A"}}]})), ev(json!({"choices": [{"delta": {"content": "B"}, "finish_reason": "stop"}]})), Step::Send("data: [DONE]\n\n".into())],
+        )],
         sig_rx,
     );
     let (note_tx, note_rx) = channel();

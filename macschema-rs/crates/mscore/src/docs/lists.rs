@@ -6,11 +6,11 @@
 //! Klemmenplan, Kabelliste, Schaltschrank; die Zeilen folgen dem Projekt, `refresh_lists`) und *Tabellenblätter* aus
 //! Text und Linien (Geräteliste, E/A-Liste, Bauteilliste; `write_table_pages`, werden beim Wiederholen ersetzt).
 
-pub use crate::docs::revisions::{revision, ChangeRec, RevEdit, RevInfo, RevOut, RevRow, RevSettings, Revision, Store};
-use crate::docs::projdata::sidecar_save;
-use crate::out::{all_pages, out};
 use crate::base::args::{get, parse_args};
 use crate::commands::CommandOut;
+use crate::docs::projdata::sidecar_save;
+pub use crate::docs::revisions::{revision, ChangeRec, RevEdit, RevInfo, RevOut, RevRow, RevSettings, Revision, Store};
+use crate::out::{all_pages, out};
 use crate::workspace::Workspace;
 use msformat::project::Project;
 use msformat::session::tables::TableSpec;
@@ -187,7 +187,12 @@ fn project_list_rows(p: &Project, kind: &str) -> Vec<Vec<String>> {
     for k in p.kens() {
         tags.insert(
             msformat::project::rec_index(k),
-            Tag { txt: k.get_str("txt").unwrap_or_default().trim().to_string(), kind: k.get_str("kind").unwrap_or_default(), anl: k.get_str("anl").unwrap_or_default().trim().to_string(), ort: k.get_str("ort").unwrap_or_default().trim().to_string() },
+            Tag {
+                txt: k.get_str("txt").unwrap_or_default().trim().to_string(),
+                kind: k.get_str("kind").unwrap_or_default(),
+                anl: k.get_str("anl").unwrap_or_default().trim().to_string(),
+                ort: k.get_str("ort").unwrap_or_default().trim().to_string(),
+            },
         );
     }
     let syms: Vec<Sym> = p
@@ -283,7 +288,13 @@ impl Workspace {
             let mut lists: Vec<ListObj> = Vec::new();
             for (i, o) in doc.objects.iter().enumerate().filter(|(_, o)| o.kind() == "List") {
                 let rows: Vec<i64> = o.rec.lines.iter().filter(|l| l.key() == b"row").map(|l| l.value_str().trim().parse().unwrap_or(0)).collect();
-                lists.push(ListObj { obj: i, kind: o.get("kind").unwrap_or_default().trim().to_string(), first: o.int("first").unwrap_or(1).max(1) as usize, rows: rows.len(), filled: rows.iter().filter(|r| **r != 0).count() });
+                lists.push(ListObj {
+                    obj: i,
+                    kind: o.get("kind").unwrap_or_default().trim().to_string(),
+                    first: o.int("first").unwrap_or(1).max(1) as usize,
+                    rows: rows.len(),
+                    filled: rows.iter().filter(|r| **r != 0).count(),
+                });
             }
             let has_work = doc.objects.iter().any(|o| o.kind() == "Work");
             if lists.is_empty() && !has_work {
@@ -354,7 +365,21 @@ impl Workspace {
                 Ok(data(rows, vec![1.0; 7]))
             }
             "eingabe" => {
-                let rows: Vec<Vec<String>> = self.io_rows().into_iter().map(|p| vec![p.anl.clone(), p.aggregate.clone(), p.code.clone(), p.function.to_string(), self.designation(&p.anl, "", &p.device), format!("{} {}", p.channel, p.controller), p.page.to_string()]).collect();
+                let rows: Vec<Vec<String>> = self
+                    .io_rows()
+                    .into_iter()
+                    .map(|p| {
+                        vec![
+                            p.anl.clone(),
+                            p.aggregate.clone(),
+                            p.code.clone(),
+                            p.function.to_string(),
+                            self.designation(&p.anl, "", &p.device),
+                            format!("{} {}", p.channel, p.controller),
+                            p.page.to_string(),
+                        ]
+                    })
+                    .collect();
                 let mut all = vec![["Anlage", "Aggregat", "Datenpunkt", "Funktion", "Gerät", "Kanal", "Blatt"].iter().map(|s| s.to_string()).collect()];
                 all.extend(rows);
                 Ok(data(all, vec![1.5, 3.0, 1.5, 2.0, 3.0, 3.0, 1.0]))

@@ -12,9 +12,9 @@
 //! Der Katalog liegt im Firmenordner (`<Firma>/Katalog`, `msproject::firma::default_dir`); `katalog=<Ordner>` im `arg`
 //! überschreibt das, ebenso `firma=<Ordner>` für die Medientabelle.
 
-use crate::out::{all_pages, out};
-use crate::commands::CommandOut;
 use crate::base::args::{bare, get, parse_args};
+use crate::commands::CommandOut;
+use crate::out::{all_pages, out};
 use crate::plant::io::{ensure_kp, invalidate, save_kp};
 use crate::workspace::Workspace;
 use mscatalog::{AggregateType, Author, Catalog, ParamDef, Product};
@@ -59,7 +59,14 @@ pub struct CatalogOverview {
 /// Liest den Katalog (`None` = Katalogordner der Firma).
 pub fn catalog_overview(dir: Option<&Path>) -> CatalogOverview {
     let (d, cat) = open_catalog(dir.map(|p| p.to_str().unwrap_or("")));
-    CatalogOverview { exists: d.is_dir(), dir: d.display().to_string(), offline: cat.offline_since().map(str::to_string), types: cat.types.clone(), products: cat.products.clone(), problems: cat.problems.clone() }
+    CatalogOverview {
+        exists: d.is_dir(),
+        dir: d.display().to_string(),
+        offline: cat.offline_since().map(str::to_string),
+        types: cat.types.clone(),
+        products: cat.products.clone(),
+        problems: cat.problems.clone(),
+    }
 }
 
 /// Ein Aggregattyp, den der Dialog „Aggregat“ anbietet: aus dem Katalog, sonst aus der eingebauten Liste (ohne Typbindung).
@@ -87,7 +94,11 @@ pub fn aggregate_choices(dir: Option<&Path>) -> (Vec<AggregateChoice>, bool) {
 }
 
 fn choices_of(cat: &Catalog) -> (Vec<AggregateChoice>, bool) {
-    let mut v: Vec<AggregateChoice> = cat.offered_types().into_iter().map(|t| AggregateChoice { code: t.code.clone(), name: t.name.clone(), type_id: Some(t.meta.id.clone()), version: t.meta.version, params: t.params.clone(), symbol: t.symbol.clone() }).collect();
+    let mut v: Vec<AggregateChoice> = cat
+        .offered_types()
+        .into_iter()
+        .map(|t| AggregateChoice { code: t.code.clone(), name: t.name.clone(), type_id: Some(t.meta.id.clone()), version: t.meta.version, params: t.params.clone(), symbol: t.symbol.clone() })
+        .collect();
     v.sort_by(|a, b| (rank(&a.code), a.code.as_str(), a.name.as_str()).cmp(&(rank(&b.code), b.code.as_str(), b.name.as_str())));
     if v.is_empty() {
         let b = mscatalog::seed::default_types().into_iter().map(|t| AggregateChoice { code: t.code, name: t.name, type_id: None, version: 0, params: Vec::new(), symbol: None }).collect();
@@ -461,7 +472,8 @@ pub fn aggregate(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
             }
             if let Some((file, at, sname)) = &sym {
                 let range = s.place_symbol(pg, file, *at, None).ok_or_else(|| d("Das Symbol liess sich nicht setzen.".into()))?;
-                let sn = s.doc(pg).and_then(|dc| range.clone().find(|i| dc.objects[*i].kind() == "Symb").and_then(|i| dc.objects[i].int("sym"))).ok_or_else(|| d("Das Symbol hat keine Nummer.".into()))?;
+                let sn =
+                    s.doc(pg).and_then(|dc| range.clone().find(|i| dc.objects[*i].kind() == "Symb").and_then(|i| dc.objects[i].int("sym"))).ok_or_else(|| d("Das Symbol hat keine Nummer.".into()))?;
                 let aks = aks_arg.clone().unwrap_or_else(|| format!("{anl}.{tag}"));
                 let chan = {
                     let pot = s.potentials().map_err(|e| d(e.to_string()))?;
@@ -539,7 +551,11 @@ pub fn datapoint(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     }
     let plant = &w.kp.as_ref().expect("Anlagenmodell vorhanden: ensure_kp weiter oben").plant;
     let shown = plant.dp_marks.iter().any(|d| d.page == page && d.sym == sym);
-    let aks = get(&args, &["aks"]).map(str::trim).filter(|a| !a.is_empty()).map(str::to_string).or_else(|| plant.princ_labels.iter().find(|l| l.page == page && l.sym == sym).map(|l| l.aks.clone()).filter(|a| !a.is_empty()));
+    let aks = get(&args, &["aks"])
+        .map(str::trim)
+        .filter(|a| !a.is_empty())
+        .map(str::to_string)
+        .or_else(|| plant.princ_labels.iter().find(|l| l.page == page && l.sym == sym).map(|l| l.aks.clone()).filter(|a| !a.is_empty()));
     let hide = act == "ausblenden" || (act == "umschalten" && shown);
     if hide {
         if !shown {

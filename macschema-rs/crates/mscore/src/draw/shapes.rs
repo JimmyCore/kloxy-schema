@@ -35,10 +35,12 @@ pub fn outline(kind: &str, a: P, b: P) -> Vec<[f64; 4]> {
         "Line_arr" => vec![[a[0], a[1], b[0], b[1]]],
         "Oval" => {
             let (c, rx, ry) = ([(x0 + x1) / 2.0, (y0 + y1) / 2.0], (x1 - x0) / 2.0, (y1 - y0) / 2.0);
-            let pts: Vec<P> = (0..=48).map(|k| {
-                let t = k as f64 / 48.0 * std::f64::consts::TAU;
-                [c[0] + rx * t.cos(), c[1] + ry * t.sin()]
-            }).collect();
+            let pts: Vec<P> = (0..=48)
+                .map(|k| {
+                    let t = k as f64 / 48.0 * std::f64::consts::TAU;
+                    [c[0] + rx * t.cos(), c[1] + ry * t.sin()]
+                })
+                .collect();
             segs(&pts, false)
         }
         "Arc" => {
@@ -46,10 +48,12 @@ pub fn outline(kind: &str, a: P, b: P) -> Vec<[f64; 4]> {
             let (rx, ry) = ((b[0] - a[0]).abs(), (b[1] - a[1]).abs());
             let c = [a[0], b[1]];
             let (sy, sx) = ((a[1] - b[1]).signum(), (b[0] - a[0]).signum());
-            let pts: Vec<P> = (0..=16).map(|k| {
-                let f = k as f64 / 16.0 * std::f64::consts::FRAC_PI_2;
-                [c[0] + rx * sx * f.sin(), c[1] + ry * sy * f.cos()]
-            }).collect();
+            let pts: Vec<P> = (0..=16)
+                .map(|k| {
+                    let f = k as f64 / 16.0 * std::f64::consts::FRAC_PI_2;
+                    [c[0] + rx * sx * f.sin(), c[1] + ry * sy * f.cos()]
+                })
+                .collect();
             segs(&pts, false)
         }
         _ => segs(&[[x0, y0], [x1, y0], [x1, y1], [x0, y1]], true),

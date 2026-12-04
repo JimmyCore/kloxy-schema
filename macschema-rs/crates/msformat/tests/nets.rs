@@ -265,7 +265,10 @@ fn plan_wires_equals_add_wire() {
         // Kreuzungen: dort liegt nach dem Zeichnen kein Punkt, die Leitungen sind nicht verbunden
         let g = msformat::session::nets::page_graph(doc);
         for c in &plan.crossings {
-            assert!(!doc.objects.iter().any(|o| o.kind() == "Point" && o.nums("pt").is_some_and(|v| (v[0] - c[0]).abs() < 0.05 && (v[1] - c[1]).abs() < 0.05)), "Kreuzung {c:?} hat einen Punkt, Weg {path:?}, neue Punkte {added:?}, Plan {plan:?}");
+            assert!(
+                !doc.objects.iter().any(|o| o.kind() == "Point" && o.nums("pt").is_some_and(|v| (v[0] - c[0]).abs() < 0.05 && (v[1] - c[1]).abs() < 0.05)),
+                "Kreuzung {c:?} hat einen Punkt, Weg {path:?}, neue Punkte {added:?}, Plan {plan:?}"
+            );
             with_cross += 1;
         }
         let _ = g;

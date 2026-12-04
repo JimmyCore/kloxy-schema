@@ -228,7 +228,10 @@ impl EtimMap {
     /// The rule for a feature of a class: the one of the class before the general one.
     pub fn rule_for(&self, class: &str, feature: &str) -> Option<&Rule> {
         let f = feature.trim();
-        self.rules.iter().find(|r| r.feature.trim() == f && !r.class.trim().is_empty() && r.class.trim() == class.trim()).or_else(|| self.rules.iter().find(|r| r.feature.trim() == f && r.class.trim().is_empty()))
+        self.rules
+            .iter()
+            .find(|r| r.feature.trim() == f && !r.class.trim().is_empty() && r.class.trim() == class.trim())
+            .or_else(|| self.rules.iter().find(|r| r.feature.trim() == f && r.class.trim().is_empty()))
     }
 
     /// The connection picture and parameters that the features of an article give.
@@ -411,7 +414,20 @@ mod tests {
     #[test]
     fn a_product_takes_only_what_is_still_empty_and_the_map_is_saved() {
         let a = &parse_bmecat(BME2005).unwrap()[0];
-        let mut p = Product { meta: Meta::new("prod.siemens-qae2120"), maker: "Siemens".into(), typ: "QAE2120.010".into(), aggregate_type: "aggr.tf".into(), article_no: String::new(), supplier: String::new(), price: None, etim: a.class.clone(), datasheet: String::new(), data: BTreeMap::new(), connection: Some(Connection { supply: "230 V".into(), ..Default::default() }), features: a.features.clone() };
+        let mut p = Product {
+            meta: Meta::new("prod.siemens-qae2120"),
+            maker: "Siemens".into(),
+            typ: "QAE2120.010".into(),
+            aggregate_type: "aggr.tf".into(),
+            article_no: String::new(),
+            supplier: String::new(),
+            price: None,
+            etim: a.class.clone(),
+            datasheet: String::new(),
+            data: BTreeMap::new(),
+            connection: Some(Connection { supply: "230 V".into(), ..Default::default() }),
+            features: a.features.clone(),
+        };
         assert_eq!(p.fill_from_etim(&map()), 2, "signal and range; the supply is typed and stays");
         let c = p.connection.clone().unwrap();
         assert_eq!((c.supply.as_str(), c.signal.as_str()), ("230 V", "Pt1000"));

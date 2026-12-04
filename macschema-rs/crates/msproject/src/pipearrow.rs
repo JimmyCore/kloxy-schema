@@ -153,7 +153,11 @@ pub fn facing_of(b: [f64; 4], pt: P, reach: f64) -> Option<P> {
 pub fn way_names(a: P, b: P) -> (&'static str, &'static str) {
     let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
     if dx.abs() >= dy.abs() {
-        if dx >= 0.0 { ("nach rechts", "nach links") } else { ("nach links", "nach rechts") }
+        if dx >= 0.0 {
+            ("nach rechts", "nach links")
+        } else {
+            ("nach links", "nach rechts")
+        }
     } else if dy >= 0.0 {
         // page coordinates run upwards
         ("nach oben", "nach unten")

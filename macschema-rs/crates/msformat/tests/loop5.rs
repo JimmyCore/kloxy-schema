@@ -25,7 +25,11 @@ fn new_type_and_terminal_appear_in_lists() {
     let p = verify(&dir, 0);
     let rows = |num: i64, fam: &str| -> Vec<i64> {
         let d = p.load_page(num).unwrap();
-        d.objects.iter().filter(|o| o.kind() == "List" && o.get("kind").map(|k| k.starts_with(fam)).unwrap_or(false)).flat_map(|o| o.rec.lines.iter().filter(|l| l.key() == b"row").map(|l| l.value_str().trim().parse::<i64>().unwrap()).collect::<Vec<_>>()).collect()
+        d.objects
+            .iter()
+            .filter(|o| o.kind() == "List" && o.get("kind").map(|k| k.starts_with(fam)).unwrap_or(false))
+            .flat_map(|o| o.rec.lines.iter().filter(|l| l.key() == b"row").map(|l| l.value_str().trim().parse::<i64>().unwrap()).collect::<Vec<_>>())
+            .collect()
     };
     assert!(rows(22, "Stk").contains(&19), "new type 19 in BOM");
     assert!(rows(20, "Kle").contains(&32), "new terminal 32 in terminal plan");

@@ -47,7 +47,12 @@ pub enum Fill {
 
 #[derive(Clone, Debug)]
 pub enum Prim {
-    Path { pts: Vec<P>, closed: bool, stroke: Option<Stroke>, fill: Option<Fill> },
+    Path {
+        pts: Vec<P>,
+        closed: bool,
+        stroke: Option<Stroke>,
+        fill: Option<Fill>,
+    },
     Text {
         /// bottom left of the text box (before rotation)
         origin: P,
@@ -67,9 +72,15 @@ pub enum Prim {
         kern: f64,
     },
     /// Unsupported content (embedded PDF images, lists): outline + label
-    Placeholder { rect: [f64; 4], label: String },
+    Placeholder {
+        rect: [f64; 4],
+        label: String,
+    },
     /// Raster picture (decoded from a kloxy.ai picture PDF) filling `rect`
-    Image { rect: [f64; 4], raster: crate::image::SharedRaster },
+    Image {
+        rect: [f64; 4],
+        raster: crate::image::SharedRaster,
+    },
 }
 
 #[derive(Clone, Debug)]
@@ -93,11 +104,7 @@ fn dash_of(lkind: &str) -> Vec<f64> {
 
 fn stroke_of(st: &Style) -> Stroke {
     let w = st.lsize();
-    Stroke {
-        width: if w <= 0.0 { 0.25 } else { w },
-        color: st.get(Attr::Lcolor).map(Color::parse).unwrap_or(Color::BLACK),
-        dash: dash_of(st.lkind()),
-    }
+    Stroke { width: if w <= 0.0 { 0.25 } else { w }, color: st.get(Attr::Lcolor).map(Color::parse).unwrap_or(Color::BLACK), dash: dash_of(st.lkind()) }
 }
 
 /// Umriss einer Fläche (Rechteck, Oval, Bogen, Vieleck): `lsize 0` heisst in EWF „ohne Linie“.
@@ -259,7 +266,13 @@ fn helv_em(c: char, bold: bool) -> f64 {
         '²' | '³' => 333,
         '…' | '—' => 1000,
         '€' => 556,
-        '„' | '“' | '”' => if bold { 500 } else { 333 },
+        '„' | '“' | '”' => {
+            if bold {
+                500
+            } else {
+                333
+            }
+        }
         c if (' '..='~').contains(&c) => (if bold { HELV_BOLD } else { HELV })[c as usize - 32],
         _ => 556,
     };
@@ -416,44 +429,16 @@ pub fn stream_prims(rec_lines: &[Line], at: P, out: &mut Vec<Prim>) {
                     None => out.push(Prim::Placeholder { rect: r, label: "Bild".into() }),
                 }
             }
-            b"Line" if v.len() >= 4 => out.push(Prim::Path {
-                pts: vec![off([v[0], v[1]]), off([v[2], v[3]])],
-                closed: false,
-                stroke: Some(stroke_of(&st)),
-                fill: None,
-            }),
-            b"Rect" if v.len() >= 4 => out.push(Prim::Path {
-                pts: rect_pts(v[0], v[1], v[2], v[3]).into_iter().map(off).collect(),
-                closed: true,
-                stroke: stroke_shape(&st),
-                fill: fill_of(&st),
-            }),
-            b"RRect" if v.len() >= 4 => out.push(Prim::Path {
-                pts: rrect_pts(v[0], v[1], v[2], v[3], radius).into_iter().map(off).collect(),
-                closed: true,
-                stroke: stroke_shape(&st),
-                fill: fill_of(&st),
-            }),
-            b"Oval" if v.len() >= 4 => out.push(Prim::Path {
-                pts: ellipse_pts(v[0], v[1], v[2], v[3]).into_iter().map(off).collect(),
-                closed: true,
-                stroke: stroke_shape(&st),
-                fill: fill_of(&st),
-            }),
-            b"Arc" if v.len() >= 6 => out.push(Prim::Path {
-                pts: arc_pts(v[0], v[1], v[2], v[3], v[4], v[5]).into_iter().map(off).collect(),
-                closed: false,
-                stroke: stroke_shape(&st),
-                fill: None,
-            }),
+            b"Line" if v.len() >= 4 => out.push(Prim::Path { pts: vec![off([v[0], v[1]]), off([v[2], v[3]])], closed: false, stroke: Some(stroke_of(&st)), fill: None }),
+            b"Rect" if v.len() >= 4 => out.push(Prim::Path { pts: rect_pts(v[0], v[1], v[2], v[3]).into_iter().map(off).collect(), closed: true, stroke: stroke_shape(&st), fill: fill_of(&st) }),
+            b"RRect" if v.len() >= 4 => {
+                out.push(Prim::Path { pts: rrect_pts(v[0], v[1], v[2], v[3], radius).into_iter().map(off).collect(), closed: true, stroke: stroke_shape(&st), fill: fill_of(&st) })
+            }
+            b"Oval" if v.len() >= 4 => out.push(Prim::Path { pts: ellipse_pts(v[0], v[1], v[2], v[3]).into_iter().map(off).collect(), closed: true, stroke: stroke_shape(&st), fill: fill_of(&st) }),
+            b"Arc" if v.len() >= 6 => out.push(Prim::Path { pts: arc_pts(v[0], v[1], v[2], v[3], v[4], v[5]).into_iter().map(off).collect(), closed: false, stroke: stroke_shape(&st), fill: None }),
             b"Point" if v.len() >= 2 => {
                 let r = point_radius(&st);
-                out.push(Prim::Path {
-                    pts: ellipse_pts(v[0] - r, v[1] - r, 2.0 * r, 2.0 * r).into_iter().map(off).collect(),
-                    closed: true,
-                    stroke: None,
-                    fill: Some(Fill::Solid(Color::BLACK)),
-                })
+                out.push(Prim::Path { pts: ellipse_pts(v[0] - r, v[1] - r, 2.0 * r, 2.0 * r).into_iter().map(off).collect(), closed: true, stroke: None, fill: Some(Fill::Solid(Color::BLACK)) })
             }
             b"Poly" | b"CPath" | b"QPath" => {
                 let mut pts = Vec::new();
@@ -474,12 +459,7 @@ pub fn stream_prims(rec_lines: &[Line], at: P, out: &mut Vec<Prim>) {
                     _ => pts,
                 };
                 let fill = fill_of(&st);
-                out.push(Prim::Path {
-                    pts: pts.into_iter().map(off).collect(),
-                    closed: closed_flag || k == b"QPath" || fill.is_some(),
-                    stroke: stroke_shape(&st),
-                    fill,
-                });
+                out.push(Prim::Path { pts: pts.into_iter().map(off).collect(), closed: closed_flag || k == b"QPath" || fill.is_some(), stroke: stroke_shape(&st), fill });
             }
             b"Text" => {
                 let s = payload_text(l);
@@ -610,12 +590,10 @@ pub fn object_prims_with(doc: &Doc, o: &Obj, logos: &dyn LogoResolver, lists: &d
             }
         }
         "List" if rect.len() >= 4 => list_prims(o, lists, out),
-        "Work" if rect.len() >= 4 => {
-            match crate::cabview::work_prims(o, lists) {
-                Some(v) => out.extend(v),
-                None => out.push(Prim::Placeholder { rect: [rect[0], rect[1], rect[2], rect[3]], label: "Schaltschrank-Ansicht".into() }),
-            }
-        }
+        "Work" if rect.len() >= 4 => match crate::cabview::work_prims(o, lists) {
+            Some(v) => out.extend(v),
+            None => out.push(Prim::Placeholder { rect: [rect[0], rect[1], rect[2], rect[3]], label: "Schaltschrank-Ansicht".into() }),
+        },
         _ => {
             // all text-like objects: Text, Feld, sKen, sAns, ...
             if rect.len() >= 4 {

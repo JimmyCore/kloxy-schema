@@ -342,7 +342,11 @@ pub fn overview(w: &Workspace) -> PlcOverview {
                             name: c.name.clone(),
                             kind: c.kind.code().into(),
                             address: msplc::layout::address(&l, s.slot, c.index),
-                            terminals: c.terminals.iter().map(|t| TermView { id: t.terminal.clone(), label: m.terminal(&t.terminal).map(|x| x.label.clone()).unwrap_or_default(), role: t.role.code().into() }).collect(),
+                            terminals: c
+                                .terminals
+                                .iter()
+                                .map(|t| TermView { id: t.terminal.clone(), label: m.terminal(&t.terminal).map(|x| x.label.clone()).unwrap_or_default(), role: t.role.code().into() })
+                                .collect(),
                             reference: c.reference.clone(),
                             signals: c.signals.iter().map(|x| (x.code().to_string(), x.label().to_string())).collect(),
                             config: serde_json::to_value(c.config).ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default(),
@@ -387,10 +391,21 @@ pub fn overview(w: &Workspace) -> PlcOverview {
                         PortView { name: port.name.clone(), protocol, logical, terminals }
                     })
                     .collect();
-                ModuleView { info: summary(m), tag: st.module_tag(s.slot), channels, bus_5v: m.bus_5v, bus_vplus: m.bus_vplus, notes: m.notes.clone(), connector: m.connector.clone(), settings, ports, drawn: match &native {
-                    Some(d) => d.cards.get(&(st.id, s.slot)).cloned().unwrap_or_default(),
-                    None => idx.bound(if l.rio { st.sym } else { st.module_at(s.slot).and_then(|p| p.sym) }, &st.module_tag(s.slot), true),
-                } }
+                ModuleView {
+                    info: summary(m),
+                    tag: st.module_tag(s.slot),
+                    channels,
+                    bus_5v: m.bus_5v,
+                    bus_vplus: m.bus_vplus,
+                    notes: m.notes.clone(),
+                    connector: m.connector.clone(),
+                    settings,
+                    ports,
+                    drawn: match &native {
+                        Some(d) => d.cards.get(&(st.id, s.slot)).cloned().unwrap_or_default(),
+                        None => idx.bound(if l.rio { st.sym } else { st.module_at(s.slot).and_then(|p| p.sym) }, &st.module_tag(s.slot), true),
+                    },
+                }
             });
             let unit = l.units.get(s.unit).map(|u| u.typ.clone()).unwrap_or_default();
             slots.push(SlotView { slot: s.slot, base: s.base, unit, module, state: worst(findings.iter().filter(of_station).filter(|f| f.slot == Some(s.slot))) });
@@ -432,7 +447,19 @@ pub fn overview(w: &Workspace) -> PlcOverview {
         .collect();
     let errors = findings.iter().filter(|f| f.severity == Severity::Error).count();
     let warnings = findings.iter().filter(|f| f.severity == Severity::Warning).count();
-    PlcOverview { stations, findings, demands, families: FAMILIES.iter().map(|f| (f.id.to_string(), f.name.to_string())).collect(), errors, warnings, selected: selection(w), orphans: super::plcdraw::orphans(w), on_principle: super::plcdraw::on_principle(w), loose: super::plcdraw::loose(w), native: native.is_some() }
+    PlcOverview {
+        stations,
+        findings,
+        demands,
+        families: FAMILIES.iter().map(|f| (f.id.to_string(), f.name.to_string())).collect(),
+        errors,
+        warnings,
+        selected: selection(w),
+        orphans: super::plcdraw::orphans(w),
+        on_principle: super::plcdraw::on_principle(w),
+        loose: super::plcdraw::loose(w),
+        native: native.is_some(),
+    }
 }
 
 // ------------------------------------------------------------------ Änderungen
@@ -595,7 +622,16 @@ pub fn station(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
                 None => None,
             };
             let id = proj.next_id();
-            proj.stations.push(Station { id, tag: tag.clone(), name: get(&args, &["name", "bezeichnung"]).unwrap_or("").to_string(), family: fam, head: head.typ.clone(), holders, bus_addr, ..Default::default() });
+            proj.stations.push(Station {
+                id,
+                tag: tag.clone(),
+                name: get(&args, &["name", "bezeichnung"]).unwrap_or("").to_string(),
+                family: fam,
+                head: head.typ.clone(),
+                holders,
+                bus_addr,
+                ..Default::default()
+            });
             let errs = station_errors(cat, proj, id, &["PLC001", "PLC004", "PLC005", "PLC022", "PLC023"]);
             if !errs.is_empty() && !forced(&args) {
                 return Err(format!("Station nicht angelegt: {}", errs.join(" ")));
@@ -657,9 +693,7 @@ pub(crate) fn plug(cat: &Catalog, proj: &mut PlcProject, id: u32, typ: &str, slo
             .iter()
             .map(|s| s.slot)
             .find(|s| {
-                st.module_at(*s).is_none()
-                    && m.allowed_slots.is_none_or(|(a, b)| (a..=b).contains(s))
-                    && !(m.is_analogue() && l.slot(*s).and_then(|x| x.base) == Some(msplc::layout::WATCHDOG_BASE))
+                st.module_at(*s).is_none() && m.allowed_slots.is_none_or(|(a, b)| (a..=b).contains(s)) && !(m.is_analogue() && l.slot(*s).and_then(|x| x.base) == Some(msplc::layout::WATCHDOG_BASE))
             })
             .ok_or_else(|| format!("{}: kein passender freier Steckplatz in {}. Modulträger ergänzen oder einen Steckplatz freimachen.", m.typ, st.tag))?,
     };
@@ -814,7 +848,8 @@ pub fn assign(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
                 let m = msplc::assign::module_type(cat, proj.station(id).expect("station_id prüft"), &l, slot).ok_or_else(|| format!("In Steckplatz {slot} steckt kein Modul."))?;
                 let ch = m.channel(&channel).ok_or_else(|| format!("{} hat keinen Kanal {channel}.", m.typ))?.name.clone();
                 // belegt? anderswo?
-                let elsewhere: Vec<(u32, u16, String)> = proj.find_dp(&dp).into_iter().map(|(a, b, c)| (a, b, c.to_string())).filter(|(a, b, c)| !(*a == id && *b == slot && c.eq_ignore_ascii_case(&ch))).collect();
+                let elsewhere: Vec<(u32, u16, String)> =
+                    proj.find_dp(&dp).into_iter().map(|(a, b, c)| (a, b, c.to_string())).filter(|(a, b, c)| !(*a == id && *b == slot && c.eq_ignore_ascii_case(&ch))).collect();
                 if !elsewhere.is_empty() && !get(&args, &["verschieben"]).is_some_and(yes) {
                     let (a, b, c) = &elsewhere[0];
                     let st = proj.station(*a).expect("find_dp liefert bestehende Stationen");
@@ -888,7 +923,12 @@ pub fn assign(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
                 match feld.as_str() {
                     "dp" | "datenpunkt" => {
                         // liegt der Datenpunkt anderswo, kommt er hierher (der Nutzer hat ihn hier eingetippt), mit Gerät und Text
-                        let moved = proj.stations.iter().flat_map(|s| s.uses.iter().map(move |x| (s.id, x))).find(|(sid, x)| x.dp == wert && !(*sid == id && x.slot == slot && x.channel.eq_ignore_ascii_case(&ch))).map(|(_, x)| x.clone());
+                        let moved = proj
+                            .stations
+                            .iter()
+                            .flat_map(|s| s.uses.iter().map(move |x| (s.id, x)))
+                            .find(|(sid, x)| x.dp == wert && !(*sid == id && x.slot == slot && x.channel.eq_ignore_ascii_case(&ch)))
+                            .map(|(_, x)| x.clone());
                         if let (None, Some(x)) = (&cur, &moved) {
                             u.device = x.device.clone();
                             u.class = x.class;
@@ -912,7 +952,11 @@ pub fn assign(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
                     "text" | "funktion" => u.text = wert.clone(),
                     "signal" => {
                         u.signal = if wert.is_empty() { None } else { Some(Signal::from_code(&wert).or_else(|| Signal::parse_loose(&wert)).ok_or_else(|| format!("Signal „{wert}“ unbekannt."))?) };
-                        let errors: Vec<String> = check_use(cat, proj.station(id).expect("station_id prüft"), slot, &ch, u.class, u.signal).into_iter().filter(|f| f.severity == Severity::Error).map(|f| f.message).collect();
+                        let errors: Vec<String> = check_use(cat, proj.station(id).expect("station_id prüft"), slot, &ch, u.class, u.signal)
+                            .into_iter()
+                            .filter(|f| f.severity == Severity::Error)
+                            .map(|f| f.message)
+                            .collect();
                         if !errors.is_empty() && !forced(&args) {
                             return Err(format!("Nicht geändert: {}", errors.join(" ")));
                         }
@@ -923,7 +967,15 @@ pub fn assign(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
                 stm.uses.retain(|x| !(x.slot == slot && x.channel.eq_ignore_ascii_case(&ch)));
                 stm.uses.push(u);
                 stm.uses.sort_by(|a, b| (a.slot, &a.channel).cmp(&(b.slot, &b.channel)));
-                Ok(format!("{tag} {ch}: {} geändert.", match feld.as_str() { "dp" | "datenpunkt" => "Datenpunkt", "text" | "funktion" => "Funktionstext", "signal" => "Signal", _ => "Gerät" }))
+                Ok(format!(
+                    "{tag} {ch}: {} geändert.",
+                    match feld.as_str() {
+                        "dp" | "datenpunkt" => "Datenpunkt",
+                        "text" | "funktion" => "Funktionstext",
+                        "signal" => "Signal",
+                        _ => "Gerät",
+                    }
+                ))
             }
             other => Err(format!("Aktion „{other}“ unbekannt (zuweisen, loesen, aendern).")),
         }
@@ -1065,5 +1117,5 @@ pub fn setting(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
 
 // ------------------------------------------------------------------ Zeichnen
 
-pub use super::plcdraw::{card, ensure_symbols_now, link, on_open, plug_selected, unlink_selected, load_principle, place, refresh, selection, sheet, sync, ChannelChoice, PlcBind, PlcSelection};
 pub(crate) use super::plcdraw::apply_bind;
+pub use super::plcdraw::{card, ensure_symbols_now, link, load_principle, on_open, place, plug_selected, refresh, selection, sheet, sync, unlink_selected, ChannelChoice, PlcBind, PlcSelection};

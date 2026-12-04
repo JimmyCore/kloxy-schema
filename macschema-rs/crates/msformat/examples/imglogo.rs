@@ -10,7 +10,13 @@ fn main() {
                 for x in 0..w {
                     let ring = ((x as i32 - 40).pow(2) + (y as i32 - 40).pow(2)) < 1300;
                     let bar = x > 90 && (y % 26) < 16;
-                    let c = if ring { [0, 90, 170, 255] } else if bar { [220, 60, 30, 255] } else { [0, 0, 0, 0] };
+                    let c = if ring {
+                        [0, 90, 170, 255]
+                    } else if bar {
+                        [220, 60, 30, 255]
+                    } else {
+                        [0, 0, 0, 0]
+                    };
                     rgba.extend_from_slice(&c);
                 }
             }

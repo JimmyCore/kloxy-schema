@@ -119,7 +119,6 @@ pub async fn print_pdf(core: State<'_, CoreHandle>, page: i64) -> Result<String,
     core.call_r(move |c| c.print_pdf(if page > 0 { Some(page) } else { None }).map(|p| p.display().to_string())).await
 }
 
-
 // ---------------------------------------------------------------- Blattverwaltung
 
 /// Formulare und Blattvorlagen, nächste freie Nummer.
@@ -194,16 +193,15 @@ pub async fn field_devices(core: State<'_, CoreHandle>) -> Result<Vec<mscore::pr
 /// Symbole suchen (Blattart bestimmt, welche Art zuerst kommt); ohne Suchtext die Alltags-Symbole.
 #[tauri::command]
 pub async fn symbols(core: State<'_, CoreHandle>, query: String, page: i64) -> Result<Vec<SymHit>, String> {
-    core
-        .call(move |c| {
-            let principle = c.session.as_ref().map(|s| s.is_principle_sheet(page)).unwrap_or(false);
-            if query.trim().is_empty() {
-                c.book.quick(principle)
-            } else {
-                c.book.search(&query, principle, 40)
-            }
-        })
-        .await
+    core.call(move |c| {
+        let principle = c.session.as_ref().map(|s| s.is_principle_sheet(page)).unwrap_or(false);
+        if query.trim().is_empty() {
+            c.book.quick(principle)
+        } else {
+            c.book.search(&query, principle, 40)
+        }
+    })
+    .await
 }
 
 /// Zeichenliste eines Symbols um den Einfügepunkt (Vorschau, Schattenbild).
@@ -254,7 +252,6 @@ pub async fn open_project(core: State<'_, CoreHandle>, path: String, discard: Op
     })
     .await
 }
-
 
 /// Ids der Befehle, die der Kern ausführen kann.
 #[tauri::command]

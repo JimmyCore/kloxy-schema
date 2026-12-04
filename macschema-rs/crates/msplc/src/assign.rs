@@ -89,9 +89,15 @@ pub(crate) fn check_use_in(cat: &Catalog, st: &Station, l: &Layout, slot: u16, c
             match st.config_of(slot, &ch.name, l.rio) {
                 None => {
                     let keys: Vec<&str> = fitting.iter().map(|o| o.key.as_str()).collect();
-                    let mut f = at("PLC015", Severity::Error, format!("{tag} {}: {} nicht eingestellt, {} braucht {} {}.", ch.name, ch.config.label(), s.label(), ch.config.label(), keys.join(" oder "))).src(m);
+                    let mut f =
+                        at("PLC015", Severity::Error, format!("{tag} {}: {} nicht eingestellt, {} braucht {} {}.", ch.name, ch.config.label(), s.label(), ch.config.label(), keys.join(" oder ")))
+                            .src(m);
                     if let Some(o) = fitting.first() {
-                        f.fix = Some(Fix { label: format!("{} {} auf {}", ch.config.label(), ch.name, o.key), command: "plc.config".into(), arg: format!("station={};steckplatz={slot};kanal={};stellung={}", st.id, ch.name, o.key) });
+                        f.fix = Some(Fix {
+                            label: format!("{} {} auf {}", ch.config.label(), ch.name, o.key),
+                            command: "plc.config".into(),
+                            arg: format!("station={};steckplatz={slot};kanal={};stellung={}", st.id, ch.name, o.key),
+                        });
                     }
                     out.push(f);
                 }
@@ -101,7 +107,11 @@ pub(crate) fn check_use_in(cat: &Catalog, st: &Station, l: &Layout, slot: u16, c
                         let keys: Vec<&str> = fitting.iter().map(|o| o.key.as_str()).collect();
                         let mut f = at("PLC015", Severity::Error, format!("{tag} {}: {} steht auf {k}, {} braucht {}.", ch.name, ch.config.label(), s.label(), keys.join(" oder "))).src(m);
                         if let Some(o) = fitting.first() {
-                            f.fix = Some(Fix { label: format!("{} {} auf {}", ch.config.label(), ch.name, o.key), command: "plc.config".into(), arg: format!("station={};steckplatz={slot};kanal={};stellung={}", st.id, ch.name, o.key) });
+                            f.fix = Some(Fix {
+                                label: format!("{} {} auf {}", ch.config.label(), ch.name, o.key),
+                                command: "plc.config".into(),
+                                arg: format!("station={};steckplatz={slot};kanal={};stellung={}", st.id, ch.name, o.key),
+                            });
                         }
                         out.push(f);
                     }

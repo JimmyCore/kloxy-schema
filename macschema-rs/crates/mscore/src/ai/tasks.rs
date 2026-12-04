@@ -53,7 +53,23 @@ pub struct TaskSummary {
 
 impl Default for TaskSummary {
     fn default() -> Self {
-        TaskSummary { id: 0, agent: 0, title: String::new(), status: "bereit".into(), pinned: false, created: 0, updated: 0, cost: 0.0, last: String::new(), need: String::new(), parent: None, mode: "freigabe".into(), steps: (0, 0), pages: String::new(), loaded: false }
+        TaskSummary {
+            id: 0,
+            agent: 0,
+            title: String::new(),
+            status: "bereit".into(),
+            pinned: false,
+            created: 0,
+            updated: 0,
+            cost: 0.0,
+            last: String::new(),
+            need: String::new(),
+            parent: None,
+            mode: "freigabe".into(),
+            steps: (0, 0),
+            pages: String::new(),
+            loaded: false,
+        }
     }
 }
 
@@ -253,7 +269,14 @@ fn to_file(s: &ChatSession) -> TaskFile {
         msgs: s
             .msgs
             .iter()
-            .map(|m| MsgRec { who: who_key(m.who).into(), text: m.text.clone(), items: m.items.iter().map(|i| (i.warn, i.text.clone())).collect(), at_ms: m.at.as_millis() as u64, files: m.files.clone(), sources: m.sources.clone() })
+            .map(|m| MsgRec {
+                who: who_key(m.who).into(),
+                text: m.text.clone(),
+                items: m.items.iter().map(|i| (i.warn, i.text.clone())).collect(),
+                at_ms: m.at.as_millis() as u64,
+                files: m.files.clone(),
+                sources: m.sources.clone(),
+            })
             .collect(),
         conversation: s.conversation.clone(),
         plan: s.plan.clone(),
@@ -290,12 +313,8 @@ impl Workspace {
     fn task_index(&mut self, key: Option<&str>) -> &mut Vec<TaskSummary> {
         let folder = project_folder(key);
         if !self.ai.task_index.contains_key(&folder) {
-            let list = self
-                .task_dir(key)
-                .and_then(|d| std::fs::read_to_string(d.join("index.json")).ok())
-                .and_then(|t| serde_json::from_str::<IndexFile>(&t).ok())
-                .map(|f| f.tasks)
-                .unwrap_or_default();
+            let list =
+                self.task_dir(key).and_then(|d| std::fs::read_to_string(d.join("index.json")).ok()).and_then(|t| serde_json::from_str::<IndexFile>(&t).ok()).map(|f| f.tasks).unwrap_or_default();
             self.ai.task_index.insert(folder.clone(), list);
         }
         self.ai.task_index.get_mut(&folder).expect("eben eingefügt")
@@ -395,7 +414,14 @@ impl Workspace {
             st => st,
         };
         if s.status == Status::Interrupted && !s.msgs.last().is_some_and(|m| m.who == Who::System && m.text.starts_with("Unterbrochen")) {
-            s.msgs.push(Msg { who: Who::System, text: "Unterbrochen: kloxy.ai wurde geschlossen, während der Auftrag lief. Ein Vorschlag von damals ist nicht mehr im Blatt. „Fortsetzen“ arbeitet weiter.".into(), items: vec![], at: Duration::ZERO, files: vec![], sources: vec![] });
+            s.msgs.push(Msg {
+                who: Who::System,
+                text: "Unterbrochen: kloxy.ai wurde geschlossen, während der Auftrag lief. Ein Vorschlag von damals ist nicht mehr im Blatt. „Fortsetzen“ arbeitet weiter.".into(),
+                items: vec![],
+                at: Duration::ZERO,
+                files: vec![],
+                sources: vec![],
+            });
         }
         if f.web {
             s.web = self.ai_access(&agent).ok().map(|a| self.ai.config.web.tools(a.provider.kind.has_web()));
@@ -428,7 +454,12 @@ impl Workspace {
     pub fn ai_new_task(&mut self, agent_id: u64) -> Option<u64> {
         let agent = self.ai.agents.get(agent_id)?.clone();
         let key = self.task_key();
-        if let Some(s) = self.ai.sessions.iter().find(|s| s.agent == agent_id && s.project == key && s.worker.is_none() && s.parent.is_none() && s.msgs.is_empty() && s.conversation.is_empty() && s.pending.is_none()) {
+        if let Some(s) = self
+            .ai
+            .sessions
+            .iter()
+            .find(|s| s.agent == agent_id && s.project == key && s.worker.is_none() && s.parent.is_none() && s.msgs.is_empty() && s.conversation.is_empty() && s.pending.is_none())
+        {
             return Some(s.id);
         }
         let id = self.new_task_id();

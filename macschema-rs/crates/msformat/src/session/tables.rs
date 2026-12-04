@@ -62,7 +62,8 @@ impl Session {
         let pages_needed = spec.rows.len().div_ceil(per_page).max(1);
         // page numbers: reuse, then new ones after `first`
         // only overwrite a page that still is the table page (title starts the same): pages may have been removed or re-created since
-        let mut nums: Vec<i64> = existing.iter().copied().filter(|n| self.project().and_then(|p| p.page_by_num(*n)).map(|pg| pg.txt.starts_with(spec.title.as_str())).unwrap_or(false)).take(pages_needed).collect();
+        let mut nums: Vec<i64> =
+            existing.iter().copied().filter(|n| self.project().and_then(|p| p.page_by_num(*n)).map(|pg| pg.txt.starts_with(spec.title.as_str())).unwrap_or(false)).take(pages_needed).collect();
         let used: Vec<i64> = self.page_list().iter().map(|p| p.0).collect();
         let mut cand = first;
         while nums.len() < pages_needed {

@@ -1,7 +1,7 @@
 //! Vorschau der eigenen Blattformulare (Etappe 4): setzt jede Variante auf eine Kopie des Lüftungs-Demos und schreibt
 //! je Variante ein PDF der Blätter 100 und 101, dazu die Formulare selbst als `.ewp`.
 //! `cargo run -p mscore --example formvorschau -- <Ausgabeordner>`
-use msproject::forms::{bytes, build, Division, FormSpec, TitleStyle};
+use msproject::forms::{build, bytes, Division, FormSpec, TitleStyle};
 use std::path::{Path, PathBuf};
 
 fn copy_demo(dst: &Path) {

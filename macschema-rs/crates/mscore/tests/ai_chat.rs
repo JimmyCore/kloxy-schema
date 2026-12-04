@@ -127,8 +127,19 @@ fn attachment_limits_per_message_are_enforced() {
     // zusammen höchstens 30 MB: drei Textdateien zu je 11 MB
     let big = |n: usize| "a".repeat(n * 1024 * 1024).into_bytes();
     w.ai_attach_bytes(sid, "a.txt", &big(11)).unwrap();
-    w.ai_attach_bytes(sid, "b.txt", &{ let mut b = big(11); b[0] = b'b'; b }).unwrap();
-    let e = w.ai_attach_bytes(sid, "c.txt", &{ let mut b = big(11); b[0] = b'c'; b }).unwrap_err();
+    w.ai_attach_bytes(sid, "b.txt", &{
+        let mut b = big(11);
+        b[0] = b'b';
+        b
+    })
+    .unwrap();
+    let e = w
+        .ai_attach_bytes(sid, "c.txt", &{
+            let mut b = big(11);
+            b[0] = b'c';
+            b
+        })
+        .unwrap_err();
     assert!(e.contains("höchstens 30 MB"), "{e}");
 }
 
@@ -303,8 +314,14 @@ fn sources_come_from_the_citations_without_duplicates() {
         role: msai::Role::Assistant,
         parts: vec![
             Part::Opaque { provider: ProviderKind::Anthropic, data: json!({"type": "server_tool_use", "name": "web_search", "input": {"query": "x"}}) },
-            Part::Opaque { provider: ProviderKind::Anthropic, data: json!({"type": "text", "text": "Laut Datenblatt", "citations": [cited("https://www.belimo.com/nv24a", Some("NV24A-MP Datenblatt")), cited("https://www.belimo.com/nv24a", None)]}) },
-            Part::Opaque { provider: ProviderKind::Anthropic, data: json!({"type": "text", "text": " und weiter", "citations": [cited("https://siemens.com/x?a=1", None), cited("javascript:alert(1)", Some("böse")), cited("file:///C:/geheim.txt", None)]}) },
+            Part::Opaque {
+                provider: ProviderKind::Anthropic,
+                data: json!({"type": "text", "text": "Laut Datenblatt", "citations": [cited("https://www.belimo.com/nv24a", Some("NV24A-MP Datenblatt")), cited("https://www.belimo.com/nv24a", None)]}),
+            },
+            Part::Opaque {
+                provider: ProviderKind::Anthropic,
+                data: json!({"type": "text", "text": " und weiter", "citations": [cited("https://siemens.com/x?a=1", None), cited("javascript:alert(1)", Some("böse")), cited("file:///C:/geheim.txt", None)]}),
+            },
             Part::Text("ohne Quelle".into()),
         ],
     };
@@ -348,11 +365,14 @@ fn recordings_without_speech_are_not_sent() {
     assert!(kv::recording_problem(&Audio { sample_rate: 16_000, samples: vec![0.0; 32_000] }).unwrap().contains("kein Ton"));
     // nur Rauschen knapp über der Schwelle, aber ohne lautere Stellen: keine Sprache
     assert!(kv::recording_problem(&Audio { sample_rate: 16_000, samples: vec![0.0005; 32_000] }).is_some());
-    assert_eq!(kv::recording_problem(&{
-        let mut s = vec![0.0f32; 16_000];
-        s.extend(sine(16_000, 220.0, 1.0));
-        Audio { sample_rate: 16_000, samples: s }
-    }), None);
+    assert_eq!(
+        kv::recording_problem(&{
+            let mut s = vec![0.0f32; 16_000];
+            s.extend(sine(16_000, 220.0, 1.0));
+            Audio { sample_rate: 16_000, samples: s }
+        }),
+        None
+    );
 }
 
 #[test]

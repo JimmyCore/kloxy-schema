@@ -188,7 +188,19 @@ impl Session {
                     None => ("schwarz, nummeriert".to_string(), true),
                 },
             };
-            out.push(CableCore { cable, typ, section, core: name.trim().to_string(), color, color_auto: auto, from: above.map(|a| a.1).unwrap_or_default(), to: below.map(|b| b.1).unwrap_or_default(), potential, page, sym: id });
+            out.push(CableCore {
+                cable,
+                typ,
+                section,
+                core: name.trim().to_string(),
+                color,
+                color_auto: auto,
+                from: above.map(|a| a.1).unwrap_or_default(),
+                to: below.map(|b| b.1).unwrap_or_default(),
+                potential,
+                page,
+                sym: id,
+            });
         }
         out.sort_by(|a, b| natural(&a.cable).cmp(&natural(&b.cable)).then(natural(&a.core).cmp(&natural(&b.core))));
         out

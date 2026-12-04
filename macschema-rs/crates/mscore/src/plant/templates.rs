@@ -214,7 +214,13 @@ mod firm_templates {
     fn einspeisung(b: &mut Sheet) {
         b.text([220.0, 1104.0], "Netz 3x400/230 V, 50 Hz", 10.0);
         // eigene Symbole (Firma Elektro): Klemmen, Trennschalter, LS 1LN
-        let x = [b.terminal("FEX001", [100.0, 1110.0], "-X0", "L1"), b.terminal("FEX002", [120.0, 1110.0], "-X0", "L2"), b.terminal("FEX002", [140.0, 1110.0], "-X0", "L3"), b.terminal("FEX003", [160.0, 1110.0], "-X0", "N"), b.terminal("FEX004", [180.0, 1110.0], "-X0", "PE")];
+        let x = [
+            b.terminal("FEX001", [100.0, 1110.0], "-X0", "L1"),
+            b.terminal("FEX002", [120.0, 1110.0], "-X0", "L2"),
+            b.terminal("FEX002", [140.0, 1110.0], "-X0", "L3"),
+            b.terminal("FEX003", [160.0, 1110.0], "-X0", "N"),
+            b.terminal("FEX004", [180.0, 1110.0], "-X0", "PE"),
+        ];
         let q = b.sym("FEQ002", [120.0, 1080.0], Some("-Q1"));
         for (k, (i, o)) in [("1", "2"), ("3", "4"), ("5", "6")].iter().enumerate() {
             b.wire(&[x[k], at(&q, i)]);
@@ -288,7 +294,12 @@ mod firm_templates {
         for (o, i) in [("2", "1"), ("4", "3"), ("6", "5")] {
             b.wire(&[at(&q, o), at(&km, i)]);
         }
-        let xs = [b.terminal("ETX001", [180.0, 700.0], "-X1", "1"), b.terminal("ETX002", [200.0, 700.0], "-X1", "2"), b.terminal("ETX002", [220.0, 700.0], "-X1", "3"), b.terminal("ETX004", [240.0, 700.0], "-X1", "PE")];
+        let xs = [
+            b.terminal("ETX001", [180.0, 700.0], "-X1", "1"),
+            b.terminal("ETX002", [200.0, 700.0], "-X1", "2"),
+            b.terminal("ETX002", [220.0, 700.0], "-X1", "3"),
+            b.terminal("ETX004", [240.0, 700.0], "-X1", "PE"),
+        ];
         for (k, o) in ["2", "4", "6"].iter().enumerate() {
             b.wire(&[at(&km, o), xs[k]]);
         }
@@ -407,7 +418,13 @@ mod firm_templates {
         }
         let ov = crate::plant::plc::overview(&w);
         for st in &ov.stations {
-            println!("SPS {} {} /{} Karten {:?}", st.tag, st.head.typ, st.drawn, st.slots.iter().filter_map(|s| s.module.as_ref()).map(|m| format!("{} {} /{}", m.tag, m.info.typ, m.drawn)).collect::<Vec<_>>());
+            println!(
+                "SPS {} {} /{} Karten {:?}",
+                st.tag,
+                st.head.typ,
+                st.drawn,
+                st.slots.iter().filter_map(|s| s.module.as_ref()).map(|m| format!("{} {} /{}", m.tag, m.info.typ, m.drawn)).collect::<Vec<_>>()
+            );
         }
         println!("ohne Kanal {:?}", ov.loose.iter().map(|b| format!("/{}", b.lage)).collect::<Vec<_>>());
     }

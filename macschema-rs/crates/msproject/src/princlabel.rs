@@ -18,8 +18,8 @@
 //! AKS (its tag and its article).
 
 use crate::labels::render;
-use msformat::draw::text_width;
 use crate::plant::PlantModel;
+use msformat::draw::text_width;
 use msformat::library::Article;
 use msformat::session::chantext::{parse_aks, AksRule, ChanReport};
 use msformat::session::Session;
@@ -115,7 +115,13 @@ impl PrincipleTemplate {
 }
 
 pub fn starter_template() -> PrincipleTemplate {
-    PrincipleTemplate { name: "Prinzip-Symbol".into(), applies: vec![], lines: vec!["{aks}".into(), "{aggregat.name}".into(), "{bmk} {verweis.elektro}".into(), "{artikel.bezeichnung}".into()], size: 10.0, side: Side::Right }
+    PrincipleTemplate {
+        name: "Prinzip-Symbol".into(),
+        applies: vec![],
+        lines: vec!["{aks}".into(), "{aggregat.name}".into(), "{bmk} {verweis.elektro}".into(), "{artikel.bezeichnung}".into()],
+        size: 10.0,
+        side: Side::Right,
+    }
 }
 
 /// The templates a company starts with.
@@ -198,7 +204,10 @@ pub fn aggregate_for<'a>(plant: &'a PlantModel, aks: &str) -> Option<&'a crate::
     let parsed = parse_aks(aks, &AksRule::default())?;
     let (code, num) = parsed.levels.last().and_then(|l| split_level(l))?;
     let anl = parsed.levels.len().checked_sub(2).map(|i| parsed.levels[i].to_ascii_uppercase());
-    plant.aggregates.iter().find(|a| a.code.eq_ignore_ascii_case(&code) && a.num.trim().parse::<u64>().ok() == Some(num) && anl.as_ref().map(|x| a.anl.trim_matches('-').eq_ignore_ascii_case(x)).unwrap_or(true))
+    plant
+        .aggregates
+        .iter()
+        .find(|a| a.code.eq_ignore_ascii_case(&code) && a.num.trim().parse::<u64>().ok() == Some(num) && anl.as_ref().map(|x| a.anl.trim_matches('-').eq_ignore_ascii_case(x)).unwrap_or(true))
 }
 
 /// The article values of the patterns: name, maker and every column (`artikel.<column>`).
@@ -225,7 +234,12 @@ pub fn values_for(s: &Session, plant: &PlantModel, chan: &ChanReport, articles: 
         }
     }
     // where the electrical devices with this AKS stand: "→ 12.3" (sheet.column of the device)
-    let mut places: Vec<String> = chan.devices.iter().filter(|(_, a)| a.eq_ignore_ascii_case(aks)).filter_map(|(d, _)| s.project().and_then(|p| p.sym(*d)).and_then(|r| r.get_str("lage")).map(|l| l.trim().to_string()).filter(|l| !l.is_empty())).collect();
+    let mut places: Vec<String> = chan
+        .devices
+        .iter()
+        .filter(|(_, a)| a.eq_ignore_ascii_case(aks))
+        .filter_map(|(d, _)| s.project().and_then(|p| p.sym(*d)).and_then(|r| r.get_str("lage")).map(|l| l.trim().to_string()).filter(|l| !l.is_empty()))
+        .collect();
     places.sort();
     places.dedup();
     if !places.is_empty() {

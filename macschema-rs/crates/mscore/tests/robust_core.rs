@@ -534,7 +534,6 @@ fn listenblatt_ohne_anlagenmodell_leert_beim_rueckgaengig_die_vorgaben_nicht() {
     assert!(w.kp.as_ref().unwrap().table_pages.contains_key("parts"));
 }
 
-
 #[test]
 fn listenblaetter_folgen_einem_verschobenen_oder_entfernten_blatt() {
     let mut w = open("tables-follow-move");

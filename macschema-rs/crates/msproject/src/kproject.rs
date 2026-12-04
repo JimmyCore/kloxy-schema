@@ -192,7 +192,28 @@ impl KProject {
                 }
             }
         }
-        KProject { version: 1, anlagen: Default::default(), controllers: Vec::new(), tag_profile: String::new(), core_colors: Default::default(), numbering: Default::default(), functions: Default::default(), locations: Default::default(), table_pages: Default::default(), plant: Default::default(), sheet_kinds: Default::default(), tag_rule: String::new(), fixed_tags: Vec::new(), tag_pattern: String::new(), tag_reorder: false, tag_split_strips: false, tag_cables_serial: false, plc: Default::default(), schema: schema_path(s).and_then(|p| p.file_name().map(|n| n.to_string_lossy().to_string())).unwrap_or_default(), attributes }
+        KProject {
+            version: 1,
+            anlagen: Default::default(),
+            controllers: Vec::new(),
+            tag_profile: String::new(),
+            core_colors: Default::default(),
+            numbering: Default::default(),
+            functions: Default::default(),
+            locations: Default::default(),
+            table_pages: Default::default(),
+            plant: Default::default(),
+            sheet_kinds: Default::default(),
+            tag_rule: String::new(),
+            fixed_tags: Vec::new(),
+            tag_pattern: String::new(),
+            tag_reorder: false,
+            tag_split_strips: false,
+            tag_cables_serial: false,
+            plc: Default::default(),
+            schema: schema_path(s).and_then(|p| p.file_name().map(|n| n.to_string_lossy().to_string())).unwrap_or_default(),
+            attributes,
+        }
     }
 
     /// Writes all attributes into the schema. Returns changed texts.

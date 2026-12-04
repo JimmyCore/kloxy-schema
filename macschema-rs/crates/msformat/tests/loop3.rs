@@ -19,7 +19,10 @@ fn tag_mismatches(s: &mut Session) -> Vec<String> {
             }
             let Some(t) = o.text().filter(|t| !t.trim().is_empty()) else { continue };
             let Some(k) = o.int("sym").and_then(|id| p.sym(id)).and_then(|r| r.get_str("ken")).and_then(|v| v.trim().parse::<i64>().ok()) else { continue };
-            let Some(kr) = p.ken(k) else { out.push(format!("Blatt {n}: {t:?} -> Ken {k} fehlt")); continue };
+            let Some(kr) = p.ken(k) else {
+                out.push(format!("Blatt {n}: {t:?} -> Ken {k} fehlt"));
+                continue;
+            };
             let want = s.display_tag(kr, n);
             if t != want {
                 out.push(format!("Blatt {n}: {t:?} != {want:?}"));
@@ -88,7 +91,8 @@ fn tag_operations() {
     // terminals of strip X1 numbered 1..n (N/PE kept)
     let x1 = s.strips("Kle_X").into_iter().find(|(_, t)| t == "X1").unwrap().0;
     s.number_terminals("Kle_X", Some(x1), 1, true, "").unwrap();
-    let names: Vec<String> = s.project().unwrap().symbols().filter(|r| r.get_str("ken").as_deref() == Some(&x1.to_string())).map(|r| r.get_all("ans").next().map(|l| l.value_str()).unwrap_or_default()).collect();
+    let names: Vec<String> =
+        s.project().unwrap().symbols().filter(|r| r.get_str("ken").as_deref() == Some(&x1.to_string())).map(|r| r.get_all("ans").next().map(|l| l.value_str()).unwrap_or_default()).collect();
     let numeric: Vec<i64> = names.iter().filter_map(|n| n.parse().ok()).collect();
     let mut sorted = numeric.clone();
     sorted.sort();

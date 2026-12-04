@@ -2,8 +2,8 @@
 //! Die Sperren liegen in `<Name>.schemagpt/sperren.json` neben dem Schema (Plan: `msproject::locks`), das Schema
 //! selbst bleibt unverändert. Sperren gehören nicht zum Rückgängig-Verlauf; Formularteile (`_lck`) bleiben wie sie sind.
 
-use crate::commands::CommandOut;
 use crate::base::geometry::GroupBox;
+use crate::commands::CommandOut;
 use crate::out::out;
 use crate::workspace::Workspace;
 use std::collections::HashSet;

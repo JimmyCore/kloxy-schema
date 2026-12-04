@@ -60,7 +60,9 @@ fn cabinet_view_matches_the_preview() {
     let right = items
         .iter()
         .filter_map(|i| match &i.prim {
-            Prim::Path { pts, fill: Some(_), .. } if pts.iter().all(|q| q[1] > 430.0 && q[1] < 480.0 && q[0] > 300.0 && q[0] < 420.0) => pts.iter().map(|q| q[0]).fold(None, |m: Option<f64>, x| Some(m.map_or(x, |m| m.max(x)))),
+            Prim::Path { pts, fill: Some(_), .. } if pts.iter().all(|q| q[1] > 430.0 && q[1] < 480.0 && q[0] > 300.0 && q[0] < 420.0) => {
+                pts.iter().map(|q| q[0]).fold(None, |m: Option<f64>, x| Some(m.map_or(x, |m| m.max(x))))
+            }
             _ => None,
         })
         .fold(0.0_f64, f64::max);
@@ -200,7 +202,15 @@ fn devices_move_on_and_between_rails() {
     let lookup = move |id: &str| libs.iter().find_map(|l| l.find(id)).and_then(|f| SymbolFile::load(&f).ok());
     let lists = ProjectLists::new(&p, &arts).with_symbols(&lookup);
     let items = doc_items_with(&p.load_page(18).unwrap(), &(), &lists);
-    let y = |t: &str| items.iter().find_map(|i| match &i.prim { Prim::Text { text, origin, .. } if text == t => Some(origin[1]), _ => None }).unwrap();
+    let y = |t: &str| {
+        items
+            .iter()
+            .find_map(|i| match &i.prim {
+                Prim::Text { text, origin, .. } if text == t => Some(origin[1]),
+                _ => None,
+            })
+            .unwrap()
+    };
     assert!((y("-Q3") - y("-K5")).abs() < 30.0 && y("-F1") > y("-Q3") + 100.0, "Q3 {} K5 {} F1 {}", y("-Q3"), y("-K5"), y("-F1"));
 }
 

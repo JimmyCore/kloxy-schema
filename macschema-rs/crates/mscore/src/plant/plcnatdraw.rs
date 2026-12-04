@@ -140,7 +140,16 @@ pub fn card_sheet(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let Some(range) = w.session.as_mut().and_then(|s| s.place_symbol(num, &file, at, None)) else { return out(w, false, "Karte konnte nicht gesetzt werden.", vec![num]) };
     let card = w.session.as_ref().and_then(|s| s.doc(num)).and_then(|d| d.objects[range].iter().find(|o| o.kind() == "Symb").and_then(|o| o.int("sym")));
     let Some(card) = card else { return out(w, false, "Karte ohne Symbolnummer (kein Projekt?).", vec![num]) };
-    let tag = w.session.as_ref().and_then(|s| s.project()).and_then(|p| p.sym(card)).and_then(|r| r.get_str("ken")).and_then(|k| k.trim().parse::<i64>().ok()).and_then(|k| w.session.as_ref()?.project()?.ken(k)?.get_str("txt")).map(|t| t.trim().to_string()).unwrap_or_default();
+    let tag = w
+        .session
+        .as_ref()
+        .and_then(|s| s.project())
+        .and_then(|p| p.sym(card))
+        .and_then(|r| r.get_str("ken"))
+        .and_then(|k| k.trim().parse::<i64>().ok())
+        .and_then(|k| w.session.as_ref()?.project()?.ken(k)?.get_str("txt"))
+        .map(|t| t.trim().to_string())
+        .unwrap_or_default();
     if let Some(s) = w.session.as_mut() {
         s.plc_setup_card(card, &m.typ);
     }
@@ -288,7 +297,13 @@ pub fn link(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         _ => None,
     };
     // eigene Texte der Box (z.B. „Betrieb“ aus einer Vorlage) überstehen den Tausch
-    let own: Vec<(&str, String)> = w.session.as_ref().and_then(|s| s.project()).and_then(|p| p.sym(bx)).map(|r| ["tx1", "tx2", "tx3"].into_iter().filter_map(|k| r.get_str(k).map(|v| (k, v.trim().to_string())).filter(|(_, v)| !v.is_empty())).collect()).unwrap_or_default();
+    let own: Vec<(&str, String)> = w
+        .session
+        .as_ref()
+        .and_then(|s| s.project())
+        .and_then(|p| p.sym(bx))
+        .map(|r| ["tx1", "tx2", "tx3"].into_iter().filter_map(|k| r.get_str(k).map(|v| (k, v.trim().to_string())).filter(|(_, v)| !v.is_empty())).collect())
+        .unwrap_or_default();
     w.checkpoint();
     w.mark_side();
     let mut bx = bx;
@@ -544,7 +559,11 @@ pub fn sync_slot_refs(w: &mut Workspace) -> usize {
     }
     // vorhanden: Verweis → Karte
     let have: Vec<(i64, Option<i64>)> = match s.project() {
-        Some(p) => p.symbols().filter(|r| r.get_str("sign").is_some_and(|g| g.trim() == ps::SLOT_REF)).map(|r| (msformat::project::rec_index(r), r.get_str("sym").and_then(|v| v.trim().parse::<i64>().ok()).filter(|v| *v > 0))).collect(),
+        Some(p) => p
+            .symbols()
+            .filter(|r| r.get_str("sign").is_some_and(|g| g.trim() == ps::SLOT_REF))
+            .map(|r| (msformat::project::rec_index(r), r.get_str("sym").and_then(|v| v.trim().parse::<i64>().ok()).filter(|v| *v > 0)))
+            .collect(),
         None => return 0,
     };
     let mut n = 0;
@@ -648,4 +667,3 @@ fn supply(w: &mut Workspace, page: i64, card: i64, m: &ModuleType, frame: [f64; 
     let _ = s.refresh_cross_refs();
     n
 }
-

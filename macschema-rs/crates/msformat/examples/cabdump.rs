@@ -19,13 +19,26 @@ fn main() {
                 println!("{n:3} {v}");
                 continue;
             };
-            let Some(s) = p.sym(id) else { println!("{n:3} {id} ?"); continue };
+            let Some(s) = p.sym(id) else {
+                println!("{n:3} {id} ?");
+                continue;
+            };
             let ken = s.get_str("ken").and_then(|k| k.trim().parse().ok()).and_then(|k| p.ken(k));
             let tag = ken.and_then(|k| k.get_str("txt")).unwrap_or_default();
             let typ = s.get_str("typ").unwrap_or_default();
             let art = arts.iter().find(|x| x.typ.trim() == typ.trim());
             let f = |c: &str| art.and_then(|x| x.fields.iter().find(|(k, _)| k == c).map(|(_, v)| v.clone())).unwrap_or_default();
-            println!("{n:3} {id:4} kind {:8} tag {:6} typ {:12} B {:>5} H {:>5} T {:>5} sym {:?} rec {}", s.get_str("kind").unwrap_or_default(), tag, typ, f("B [mm]"), f("H [mm]"), f("T [mm]"), s.get_str("sym"), rec_index(s));
+            println!(
+                "{n:3} {id:4} kind {:8} tag {:6} typ {:12} B {:>5} H {:>5} T {:>5} sym {:?} rec {}",
+                s.get_str("kind").unwrap_or_default(),
+                tag,
+                typ,
+                f("B [mm]"),
+                f("H [mm]"),
+                f("T [mm]"),
+                s.get_str("sym"),
+                rec_index(s)
+            );
         }
     }
 }

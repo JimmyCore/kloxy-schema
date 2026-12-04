@@ -209,7 +209,16 @@ pub fn expand_module(maker: &str, src: RawSource, m: RawModule) -> Result<Module
             .into_iter()
             .map(|r| {
                 let range = parse_range(&r.bereich).map_err(|e| format!("{typ} {}: Bereich {e}", r.name))?;
-                Ok(Setting { label: if r.text.is_empty() { r.name.clone() } else { r.text }, key: r.name, kind: r.art, values: r.werte, range, default: r.vorgabe, required: r.pflicht, note: r.hinweis })
+                Ok(Setting {
+                    label: if r.text.is_empty() { r.name.clone() } else { r.text },
+                    key: r.name,
+                    kind: r.art,
+                    values: r.werte,
+                    range,
+                    default: r.vorgabe,
+                    required: r.pflicht,
+                    note: r.hinweis,
+                })
             })
             .collect::<Result<Vec<_>, String>>()?,
         ports: m
@@ -274,17 +283,7 @@ fn build_channel(typ: &str, name: &str, g: &RawChannels, terminals: &[Terminal])
             other => return Err(format!("{typ} {name}: Kanal {} ohne Signalarten", other.code())),
         };
     }
-    Ok(Channel {
-        name: name.to_string(),
-        kind: g.art,
-        index: trailing_number(name).unwrap_or(0),
-        terminals: own,
-        reference,
-        signals,
-        config: g.konfig,
-        options,
-        manual: g.hand,
-    })
+    Ok(Channel { name: name.to_string(), kind: g.art, index: trailing_number(name).unwrap_or(0), terminals: own, reference, signals, config: g.konfig, options, manual: g.hand })
 }
 
 /// `A0.co` → (`A0`, co); `E3` → (`E3`, signal); `E0.+` → (`E0`, plus).

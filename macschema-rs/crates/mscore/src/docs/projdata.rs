@@ -15,9 +15,9 @@
 //! Sidecar (`<Name>.schemagpt.json`) und Firmenordner werden sofort gespeichert, ohne Schnappschuss. Parameter
 //! kommen als Text in `arg`: `schlüssel=wert` getrennt durch `;`.
 
-use crate::out::{all_pages, out};
 use crate::base::args::{get, parse_args, yes};
 use crate::commands::CommandOut;
+use crate::out::{all_pages, out};
 use crate::plant::pages::FormInfo;
 use crate::workspace::Workspace;
 use msproject::firma::{self, CompanyProfile};
@@ -116,7 +116,17 @@ impl Workspace {
     /// Projektdaten für den Dialog: Attribute aus dem Sidecar (oder die Vorgaben, gefüllt aus dem Schema).
     pub fn project_data(&self) -> ProjectData {
         let Some(s) = self.session.as_ref() else {
-            return ProjectData { is_project: false, sidecar: None, saved: false, header: Default::default(), header_names: HEADER_NAMES.iter().map(|s| s.to_string()).collect(), attributes: vec![], target_texts: vec![], fields: vec![], warnings: vec![] };
+            return ProjectData {
+                is_project: false,
+                sidecar: None,
+                saved: false,
+                header: Default::default(),
+                header_names: HEADER_NAMES.iter().map(|s| s.to_string()).collect(),
+                attributes: vec![],
+                target_texts: vec![],
+                fields: vec![],
+                warnings: vec![],
+            };
         };
         let sidecar = self.path.as_ref().map(|p| sidecar_path(p));
         let attributes = match &self.kp {
@@ -223,7 +233,12 @@ pub fn proj_data(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
                 return out(w, false, format!("„{label}“ gibt es schon oder hat keinen Namen."), vec![]);
             }
             // Groß-/Kleinschreibung der Eingabe bleibt: der Schlüssel ist klein geschrieben, das Original steht in `arg`
-            let orig = arg.unwrap_or("").split(';').map(str::trim).find_map(|t| t.split_once('=').filter(|(kk, _)| kk.trim().to_lowercase() == *k).map(|(kk, _)| kk.trim().trim_start_matches('+').to_string())).unwrap_or_else(|| label.to_string());
+            let orig = arg
+                .unwrap_or("")
+                .split(';')
+                .map(str::trim)
+                .find_map(|t| t.split_once('=').filter(|(kk, _)| kk.trim().to_lowercase() == *k).map(|(kk, _)| kk.trim().trim_start_matches('+').to_string()))
+                .unwrap_or_else(|| label.to_string());
             attrs.push(Attribute { label: orig.clone(), value: v.clone(), target: Target::None });
             added.push(orig);
             continue;
@@ -397,7 +412,10 @@ pub fn proj_company(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
                 } else {
                     // Bild in den Firmenordner kopieren; das Profil wird unten mit allem anderen gespeichert
                     let png = PathBuf::from(v);
-                    let data = match std::fs::read(&png).map_err(|e| format!("{}: {e}", png.display())).and_then(|d| msformat::image::decode_png(&d).map(|_| d).map_err(|e| format!("Bild kann nicht gelesen werden: {e}"))) {
+                    let data = match std::fs::read(&png)
+                        .map_err(|e| format!("{}: {e}", png.display()))
+                        .and_then(|d| msformat::image::decode_png(&d).map(|_| d).map_err(|e| format!("Bild kann nicht gelesen werden: {e}")))
+                    {
                         Ok(d) => d,
                         Err(e) => return out(w, false, e, vec![]),
                     };
@@ -411,7 +429,12 @@ pub fn proj_company(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
             "auto" | "automatisch" => cp.auto_apply = yes(v),
             other => {
                 if let Some(name) = other.strip_prefix('+') {
-                    let orig = arg.unwrap_or("").split(';').map(str::trim).find_map(|t| t.split_once('=').filter(|(kk, _)| kk.trim().to_lowercase() == other).map(|(kk, _)| kk.trim().trim_start_matches('+').to_string())).unwrap_or_else(|| name.to_string());
+                    let orig = arg
+                        .unwrap_or("")
+                        .split(';')
+                        .map(str::trim)
+                        .find_map(|t| t.split_once('=').filter(|(kk, _)| kk.trim().to_lowercase() == other).map(|(kk, _)| kk.trim().trim_start_matches('+').to_string()))
+                        .unwrap_or_else(|| name.to_string());
                     if orig.is_empty() || cp.attributes.iter().any(|a| a.label.trim().eq_ignore_ascii_case(&orig)) {
                         return out(w, false, format!("„{orig}“ gibt es schon oder hat keinen Namen."), vec![]);
                     }
@@ -422,7 +445,15 @@ pub fn proj_company(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
                         Some(i) => cp.attributes[i].value = v.clone(),
                         None => {
                             let names: Vec<&str> = cp.attributes.iter().map(|a| a.label.trim()).collect();
-                            return out(w, false, format!("„{other}“ ist kein Firmentext. Vorhanden: {}; dazu logo, logogroesse, logofett, logobild, formular, auto, anwenden. Neuer Text: „+{other}=Wert“.", names.join(", ")), vec![]);
+                            return out(
+                                w,
+                                false,
+                                format!(
+                                    "„{other}“ ist kein Firmentext. Vorhanden: {}; dazu logo, logogroesse, logofett, logobild, formular, auto, anwenden. Neuer Text: „+{other}=Wert“.",
+                                    names.join(", ")
+                                ),
+                                vec![],
+                            );
                         }
                     }
                 }
@@ -518,7 +549,29 @@ impl Workspace {
     pub fn project_settings(&self) -> ProjectSettings {
         let profiles = msformat::session::designation::Profile::ALL.iter().map(|p| (p.id().to_string(), p.name().to_string())).collect();
         let Some(s) = self.session.as_ref() else {
-            return ProjectSettings { is_project: false, created: String::new(), modified: String::new(), header: Default::default(), norm: String::new(), tag_format: String::new(), tag_mode: String::new(), tag_prefix: false, tag_upper: false, tag_per_anl: false, max_pages: 0, options: vec![], option_words: OPTION_WORDS.to_vec(), hide: String::new(), logo: String::new(), tag_profile: String::new(), tag_profiles: profiles, tag_pattern: String::new(), tag_reorder: false, tag_split_strips: false, tag_cables_serial: false };
+            return ProjectSettings {
+                is_project: false,
+                created: String::new(),
+                modified: String::new(),
+                header: Default::default(),
+                norm: String::new(),
+                tag_format: String::new(),
+                tag_mode: String::new(),
+                tag_prefix: false,
+                tag_upper: false,
+                tag_per_anl: false,
+                max_pages: 0,
+                options: vec![],
+                option_words: OPTION_WORDS.to_vec(),
+                hide: String::new(),
+                logo: String::new(),
+                tag_profile: String::new(),
+                tag_profiles: profiles,
+                tag_pattern: String::new(),
+                tag_reorder: false,
+                tag_split_strips: false,
+                tag_cables_serial: false,
+            };
         };
         let p = s.project();
         let h = |k: &str| p.and_then(|p| p.header(k)).unwrap_or_default().trim().to_string();
@@ -573,7 +626,12 @@ impl Workspace {
                         return out(self, false, format!("Kennzeichen-Format „{v}“: Teile mit „_“ verbunden, ohne Leerzeichen (z. B. knn_pre_upr_din)."), vec![]);
                     }
                     if !matches!(v.split('_').next(), Some("man" | "knn" | "nrm" | "bks" | "kbs")) {
-                        return out(self, false, format!("Kennzeichen-Format „{v}“ muss mit man, knn, nrm, bks oder kbs beginnen (von Hand, fortlaufend, je Anlage, nach Blatt und Pfad 101M2, nach Pfad M1012)."), vec![]);
+                        return out(
+                            self,
+                            false,
+                            format!("Kennzeichen-Format „{v}“ muss mit man, knn, nrm, bks oder kbs beginnen (von Hand, fortlaufend, je Anlage, nach Blatt und Pfad 101M2, nach Pfad M1012)."),
+                            vec![],
+                        );
                     }
                     header.push(("bmk", v.to_string()));
                 }
@@ -618,10 +676,19 @@ impl Workspace {
                     let id = msformat::session::designation::Profile::ALL.iter().find(|p| p.id() == v || p.name().eq_ignore_ascii_case(v)).map(|p| p.id());
                     match id {
                         Some(id) => profile = Some(id.to_string()),
-                        None => return out(self, false, format!("Profil „{v}“ gibt es nicht. Möglich: {}.", msformat::session::designation::Profile::ALL.iter().map(|p| p.id()).collect::<Vec<_>>().join(", ")), vec![]),
+                        None => {
+                            return out(
+                                self,
+                                false,
+                                format!("Profil „{v}“ gibt es nicht. Möglich: {}.", msformat::session::designation::Profile::ALL.iter().map(|p| p.id()).collect::<Vec<_>>().join(", ")),
+                                vec![],
+                            )
+                        }
                     }
                 }
-                other => return out(self, false, format!("Einstellung „{other}“ gibt es nicht. Möglich: norm, kennzeichen, blattzahl, optionen, hide, profil, muster, index, leisten, kabel."), vec![]),
+                other => {
+                    return out(self, false, format!("Einstellung „{other}“ gibt es nicht. Möglich: norm, kennzeichen, blattzahl, optionen, hide, profil, muster, index, leisten, kabel."), vec![])
+                }
             }
         }
         // ändert sich im Kopf etwas?
@@ -629,7 +696,10 @@ impl Workspace {
             let p = self.session.as_ref().and_then(|s| s.project()).expect("Projekt offen: weiter oben in dieser Funktion geprüft");
             header.iter().any(|(k, v)| p.header(k).unwrap_or_default().trim() != v.trim())
         };
-        let profile_differs = profile.as_ref().map(|id| self.session.as_ref().map(|s| s.tag_profile.id() != id.as_str()).unwrap_or(false) || self.kp.as_ref().map(|k| k.tag_profile != *id).unwrap_or(true)).unwrap_or(false);
+        let profile_differs = profile
+            .as_ref()
+            .map(|id| self.session.as_ref().map(|s| s.tag_profile.id() != id.as_str()).unwrap_or(false) || self.kp.as_ref().map(|k| k.tag_profile != *id).unwrap_or(true))
+            .unwrap_or(false);
         let kp_flags = |k: &msproject::kproject::KProject| [k.tag_reorder, k.tag_split_strips, k.tag_cables_serial];
         let rule_differs = pattern.as_ref().is_some_and(|p| self.kp.as_ref().map(|k| k.tag_pattern != *p).unwrap_or(!p.is_empty()))
             || opts.iter().any(|(f, on)| self.kp.as_ref().map(|k| kp_flags(k)[*f as usize]).unwrap_or(false) != *on);
@@ -730,7 +800,19 @@ pub fn proj_settings(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
             "bks" | "kbs" => "nach Blatt und Pfad",
             _ => "von Hand",
         };
-        return out(w, true, format!("Einstellungen: Norm {}, Kennzeichen {} ({tag}), höchstes Blatt {}, Optionen {}, Buchstaben {}", if s.norm.is_empty() { "–" } else { &s.norm }, s.tag_format, s.max_pages, s.options.join(" "), s.tag_profile), vec![]);
+        return out(
+            w,
+            true,
+            format!(
+                "Einstellungen: Norm {}, Kennzeichen {} ({tag}), höchstes Blatt {}, Optionen {}, Buchstaben {}",
+                if s.norm.is_empty() { "–" } else { &s.norm },
+                s.tag_format,
+                s.max_pages,
+                s.options.join(" "),
+                s.tag_profile
+            ),
+            vec![],
+        );
     }
     if let Some((k, _)) = args.iter().find(|(k, _)| k.is_empty()) {
         let _ = k;

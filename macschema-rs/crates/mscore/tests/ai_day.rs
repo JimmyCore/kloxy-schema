@@ -120,7 +120,6 @@ fn copy_dir(src: &Path, dst: &Path) {
     }
 }
 
-
 #[test]
 fn plan_pages_are_written_short() {
     assert_eq!(pages_text(&[]), "");

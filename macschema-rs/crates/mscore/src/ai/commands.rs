@@ -133,7 +133,9 @@ impl Workspace {
                     // der eben angelegte Vorschlag ist noch leer
                     self.ai.proposal = None;
                 }
-                return Err(format!("„{id}“ ohne Ziel nummeriert das ganze Projekt neu. Nenne das Ziel ('{target}…', Kennzeichen aus get_page) oder schreib 'alle=ja', wenn der Auftrag wirklich alle verlangt."));
+                return Err(format!(
+                    "„{id}“ ohne Ziel nummeriert das ganze Projekt neu. Nenne das Ziel ('{target}…', Kennzeichen aus get_page) oder schreib 'alle=ja', wenn der Auftrag wirklich alle verlangt."
+                ));
             }
             let rest: Vec<String> = parts.into_iter().filter(|p| !p.eq_ignore_ascii_case("alle=ja")).collect();
             arg = if rest.is_empty() { None } else { Some(rest.join(";")) };

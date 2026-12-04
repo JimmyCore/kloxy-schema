@@ -311,12 +311,20 @@ mod tests {
         }
         let p = s.project().unwrap();
         // ein Hauptsymbol mit Kennzeichen und Lage
-        let master = p.symbols().find(|r| r.get_str("kind").is_some_and(|k| k.trim().starts_with("MGer")) && r.get_str("ken").is_some() && r.get_str("lage").is_some()).map(crate::project::rec_index).expect("Gerät");
+        let master = p
+            .symbols()
+            .find(|r| r.get_str("kind").is_some_and(|k| k.trim().starts_with("MGer")) && r.get_str("ken").is_some() && r.get_str("lage").is_some())
+            .map(crate::project::rec_index)
+            .expect("Gerät");
         let lage = p.sym(master).unwrap().get_str("lage").unwrap().trim().to_string();
         let ken = num(p.sym(master).unwrap(), "ken").unwrap();
         let used = p.ken(ken).and_then(|k| num(k, "used")).unwrap_or(0);
         // ein zweites Hauptsymbol wird hier zum Symbol ohne Art umgebaut (wie ein HLK-Prinzip-Symbol)
-        let sub = p.symbols().map(crate::project::rec_index).find(|i| *i != master && p.sym(*i).is_some_and(|r| r.get_str("kind").is_some_and(|k| k.trim().starts_with("MGer")) && r.get_str("ken").is_some())).unwrap();
+        let sub = p
+            .symbols()
+            .map(crate::project::rec_index)
+            .find(|i| *i != master && p.sym(*i).is_some_and(|r| r.get_str("kind").is_some_and(|k| k.trim().starts_with("MGer")) && r.get_str("ken").is_some()))
+            .unwrap();
         {
             let other = num(s.project().unwrap().sym(sub).unwrap(), "ken");
             let pm = s.project_mut().unwrap();

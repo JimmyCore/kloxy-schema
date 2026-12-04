@@ -10,7 +10,14 @@ fn show(v: &Value) -> String {
             a.iter()
                 .map(|t| {
                     let others: Vec<String> = t["others"].as_array().map(|o| o.iter().map(|x| format!("{} pt × {}", x["size"], x["count"])).collect()).unwrap_or_default();
-                    format!("  {:<20} {:>3} Texte, üblich {} pt{}{}", t["name"].as_str().unwrap_or(""), t["count"], t["usual"]["size"], if t["usual"]["bold"] == true { " fett" } else { "" }, if others.is_empty() { String::new() } else { format!(", daneben {}", others.join(", ")) })
+                    format!(
+                        "  {:<20} {:>3} Texte, üblich {} pt{}{}",
+                        t["name"].as_str().unwrap_or(""),
+                        t["count"],
+                        t["usual"]["size"],
+                        if t["usual"]["bold"] == true { " fett" } else { "" },
+                        if others.is_empty() { String::new() } else { format!(", daneben {}", others.join(", ")) }
+                    )
                 })
                 .collect()
         })

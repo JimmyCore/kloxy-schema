@@ -25,7 +25,10 @@ pub enum SaveError {
     /// id empty or with characters that do not belong in a file name
     BadId(String),
     /// the file on disk has another version than the one the editor started from
-    Conflict { on_disk: u32, expected: Option<u32> },
+    Conflict {
+        on_disk: u32,
+        expected: Option<u32>,
+    },
     Io(String),
 }
 
@@ -89,7 +92,9 @@ impl Catalog {
 
     fn writable(&self) -> Result<(), SaveError> {
         match &self.offline {
-            Some(t) => Err(SaveError::Io(format!("Der Katalog ist gerade nicht erreichbar, angezeigt wird die lokale Kopie vom {t}. Speichern ist erst wieder möglich, wenn der Katalogordner erreichbar ist."))),
+            Some(t) => Err(SaveError::Io(format!(
+                "Der Katalog ist gerade nicht erreichbar, angezeigt wird die lokale Kopie vom {t}. Speichern ist erst wieder möglich, wenn der Katalogordner erreichbar ist."
+            ))),
             None => Ok(()),
         }
     }
@@ -254,7 +259,8 @@ fn save_entry<T: Entry>(root: &Path, e: &mut T, expected: Option<u32>, who: &Aut
     let dir = root.join(T::DIR);
     let path = dir.join(format!("{id}.json"));
     // version on disk right now (not the one loaded earlier: another person may have saved)
-    let on_disk: Option<u32> = std::fs::read_to_string(&path).ok().and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok()).and_then(|v| v.get("version").and_then(|x| x.as_u64())).map(|v| v as u32);
+    let on_disk: Option<u32> =
+        std::fs::read_to_string(&path).ok().and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok()).and_then(|v| v.get("version").and_then(|x| x.as_u64())).map(|v| v as u32);
     if on_disk != expected {
         return Err(SaveError::Conflict { on_disk: on_disk.unwrap_or(0), expected });
     }
@@ -284,7 +290,16 @@ fn parse_log_line(l: &str) -> Option<Change> {
         return None;
     }
     let (a, b) = p[4].strip_prefix('v')?.split_once("->v")?;
-    Some(Change { when: p[0].into(), who: p[1].into(), kind: p[2].into(), id: p[3].into(), from: a.parse().ok()?, to: b.parse().ok()?, status: p[5].into(), note: p.get(6).copied().unwrap_or("").into() })
+    Some(Change {
+        when: p[0].into(),
+        who: p[1].into(),
+        kind: p[2].into(),
+        id: p[3].into(),
+        from: a.parse().ok()?,
+        to: b.parse().ok()?,
+        status: p[5].into(),
+        note: p.get(6).copied().unwrap_or("").into(),
+    })
 }
 
 /// Current time, UTC, `2026-11-17T09:30:00Z` (no date crate needed).

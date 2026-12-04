@@ -186,13 +186,8 @@ fn web_tools(w: &WebTools, basic: bool) -> Vec<Value> {
 
 pub(crate) fn body(req: &ChatRequest, v: Variant) -> Value {
     let fallbacks = v.fallbacks;
-    let messages: Vec<Value> = req
-        .messages
-        .iter()
-        .map(|m| (m, content_of(m)))
-        .filter(|(_, c)| !c.is_empty())
-        .map(|(m, c)| json!({"role": if m.role == Role::User { "user" } else { "assistant" }, "content": c}))
-        .collect();
+    let messages: Vec<Value> =
+        req.messages.iter().map(|m| (m, content_of(m))).filter(|(_, c)| !c.is_empty()).map(|(m, c)| json!({"role": if m.role == Role::User { "user" } else { "assistant" }, "content": c})).collect();
     let mut b = json!({
         "model": req.model,
         "max_tokens": req.max_tokens,
@@ -301,7 +296,8 @@ impl Stream {
 
 impl Accumulate for Stream {
     fn feed(&mut self, ev: &Event, on_delta: &mut dyn FnMut(Delta)) -> Result<bool, LlmError> {
-        let v: Value = serde_json::from_str(&ev.data).map_err(|_| LlmError::new(super::ErrorKind::Parse, 0, format!("Unlesbares Ereignis im Antwortstrom: {}", ev.data.chars().take(200).collect::<String>())))?;
+        let v: Value =
+            serde_json::from_str(&ev.data).map_err(|_| LlmError::new(super::ErrorKind::Parse, 0, format!("Unlesbares Ereignis im Antwortstrom: {}", ev.data.chars().take(200).collect::<String>())))?;
         let kind = v["type"].as_str().unwrap_or(&ev.name);
         let index = v["index"].as_u64().unwrap_or(0);
         match kind {
@@ -401,7 +397,15 @@ mod tests {
     use crate::chat::ToolSpec;
 
     fn req(messages: Vec<Message>) -> ChatRequest {
-        ChatRequest { model: "claude-opus-5-5".into(), effort: String::new(), system: "sys".into(), tools: vec![ToolSpec::new("get_page", "d", json!({}), &[])], messages, max_tokens: 1000, web: Default::default() }
+        ChatRequest {
+            model: "claude-opus-5-5".into(),
+            effort: String::new(),
+            system: "sys".into(),
+            tools: vec![ToolSpec::new("get_page", "d", json!({}), &[])],
+            messages,
+            max_tokens: 1000,
+            web: Default::default(),
+        }
     }
 
     #[test]

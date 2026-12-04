@@ -284,7 +284,12 @@ pub fn build(s: &Session, page: i64, media: &MediaTable, ports: &PortTable, find
         }
         if !net.ports.is_empty() && net.unstyled > 0 {
             let labels: BTreeSet<String> = net.ports.iter().map(|p| format!("{} {}", p.label, p.name)).collect();
-            g.findings.push(PFinding { severity: Severity::Warning, objs: net.lines.clone(), at: mid(&net.lines), text: format!("Rohr ohne Medium an {}", labels.into_iter().take(3).collect::<Vec<_>>().join(", ")) });
+            g.findings.push(PFinding {
+                severity: Severity::Warning,
+                objs: net.lines.clone(),
+                at: mid(&net.lines),
+                text: format!("Rohr ohne Medium an {}", labels.into_iter().take(3).collect::<Vec<_>>().join(", ")),
+            });
         }
         // a port that says Vorlauf / Zuluft on a pipe of the other kind
         for p in &net.ports {
@@ -292,7 +297,12 @@ pub fn build(s: &Session, page: i64, media: &MediaTable, ports: &PortTable, find
             for m in &net.media {
                 if let Some(have) = role(m) {
                     if have != want && !(want.contains("wasser") && have.contains("wasser")) {
-                        g.findings.push(PFinding { severity: Severity::Warning, objs: vec![p.obj], at: Some(p.at), text: format!("{} {}: Anschluss „{}“ an einem Rohr „{}“", p.label, p.name, p.name, m) });
+                        g.findings.push(PFinding {
+                            severity: Severity::Warning,
+                            objs: vec![p.obj],
+                            at: Some(p.at),
+                            text: format!("{} {}: Anschluss „{}“ an einem Rohr „{}“", p.label, p.name, p.name, m),
+                        });
                     }
                 }
             }
@@ -312,10 +322,15 @@ pub fn build(s: &Session, page: i64, media: &MediaTable, ports: &PortTable, find
 
 /// The points of a `Poly` object, in order.
 fn poly_points(o: &msformat::doc::Obj) -> Vec<[f64; 2]> {
-    o.rec.lines.iter().filter(|l| l.key() == b"pt").filter_map(|l| {
-        let v: Vec<f64> = l.value_str().split_whitespace().filter_map(|x| x.parse().ok()).collect();
-        (v.len() >= 2).then(|| [v[0], v[1]])
-    }).collect()
+    o.rec
+        .lines
+        .iter()
+        .filter(|l| l.key() == b"pt")
+        .filter_map(|l| {
+            let v: Vec<f64> = l.value_str().split_whitespace().filter_map(|x| x.parse().ok()).collect();
+            (v.len() >= 2).then(|| [v[0], v[1]])
+        })
+        .collect()
 }
 
 /// Words of a port name that say the fluid comes in, or goes out.
@@ -338,7 +353,13 @@ fn arrow_findings(g: &mut PGraph, lines: &[(usize, [f64; 2], [f64; 2])]) {
                 continue;
             }
             for l in lines.iter().filter(|l| net.lines.contains(&l.0)) {
-                let (near, far) = if (l.1[0] - p.at[0]).abs() < TOL && (l.1[1] - p.at[1]).abs() < TOL { (l.1, l.2) } else if (l.2[0] - p.at[0]).abs() < TOL && (l.2[1] - p.at[1]).abs() < TOL { (l.2, l.1) } else { continue };
+                let (near, far) = if (l.1[0] - p.at[0]).abs() < TOL && (l.1[1] - p.at[1]).abs() < TOL {
+                    (l.1, l.2)
+                } else if (l.2[0] - p.at[0]).abs() < TOL && (l.2[1] - p.at[1]).abs() < TOL {
+                    (l.2, l.1)
+                } else {
+                    continue;
+                };
                 let (vx, vy) = (near[0] - far[0], near[1] - far[1]);
                 for a in g.arrows.iter().filter(|a| a.line == Some(l.0)) {
                     let toward = a.dir[0] * vx + a.dir[1] * vy > 0.0;
@@ -448,7 +469,12 @@ pub fn check_model(g: &PGraph, plant: &PlantModel) -> Vec<PFinding> {
             let kinds: std::collections::BTreeSet<&str> = distinct.iter().map(|m| m.split_whitespace().next().unwrap_or("")).collect();
             if kinds.len() > 1 {
                 let objs: Vec<usize> = nets.iter().flat_map(|i| g.nets[*i].ports.iter().filter(|p| p.sym == l.sym).map(|p| p.obj)).collect();
-                out.push(PFinding { severity: Severity::Warning, objs, at: None, text: format!("Pumpe {}: verschiedene Medien an den Anschlüssen ({})", l.aks, distinct.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", ")) });
+                out.push(PFinding {
+                    severity: Severity::Warning,
+                    objs,
+                    at: None,
+                    text: format!("Pumpe {}: verschiedene Medien an den Anschlüssen ({})", l.aks, distinct.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", ")),
+                });
             }
         }
     }

@@ -109,13 +109,8 @@ fn open_stream(shared: &Arc<Shared>, max_seconds: f32) -> Result<(cpal::Stream, 
 impl Recorder {
     /// Öffnet das Standard-Mikrofon und beginnt mit der Aufnahme. Fehler sind fertige deutsche Sätze.
     pub fn start(max_seconds: f32) -> Result<Recorder, String> {
-        let shared = Arc::new(Shared {
-            samples: Mutex::new(Vec::with_capacity(48_000 * 4)),
-            level: AtomicU32::new(0),
-            stop: AtomicBool::new(false),
-            full: AtomicBool::new(false),
-            error: Mutex::new(None),
-        });
+        let shared =
+            Arc::new(Shared { samples: Mutex::new(Vec::with_capacity(48_000 * 4)), level: AtomicU32::new(0), stop: AtomicBool::new(false), full: AtomicBool::new(false), error: Mutex::new(None) });
         let (tx, rx) = mpsc::channel::<Result<u32, String>>();
         let sh = shared.clone();
         let handle = std::thread::Builder::new()

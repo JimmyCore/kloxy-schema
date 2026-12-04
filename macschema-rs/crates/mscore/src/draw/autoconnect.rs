@@ -109,9 +109,7 @@ impl Rules {
     /// verbände eine unbeteiligte Leitung. Kreuzen ohne Ende dort ist erlaubt (kein Punkt).
     fn ends_inside(&self, s: P, t: P) -> bool {
         let seg = [s[0], s[1], t[0], t[1]];
-        self.segs.iter().any(|(w, _)| {
-            [[w[0], w[1]], [w[2], w[3]]].into_iter().any(|e| !same(e, s) && !same(e, t) && dist(foot(e, &seg), e) < 0.01)
-        })
+        self.segs.iter().any(|(w, _)| [[w[0], w[1]], [w[2], w[3]]].into_iter().any(|e| !same(e, s) && !same(e, t) && dist(foot(e, &seg), e) < 0.01))
     }
 }
 
@@ -228,7 +226,8 @@ impl Workspace {
         let Some(doc) = self.session.as_ref().and_then(|s| s.doc(page)) else { return };
         // freie Anschlüsse der gewählten Objekte; Ziele nicht an der Auswahl selbst
         let sel: HashSet<usize> = self.selection.iter().copied().collect();
-        let own: Vec<P> = doc.objects.iter().enumerate().filter(|(i, o)| sel.contains(i) && o.kind() == "sAns").filter_map(|(_, o)| o.nums("pt").filter(|v| v.len() >= 2).map(|v| [v[0], v[1]])).collect();
+        let own: Vec<P> =
+            doc.objects.iter().enumerate().filter(|(i, o)| sel.contains(i) && o.kind() == "sAns").filter_map(|(_, o)| o.nums("pt").filter(|v| v.len() >= 2).map(|v| [v[0], v[1]])).collect();
         let sources: Vec<P> = pins.iter().filter(|m| !m.1 && own.iter().any(|q| same(*q, m.0))).map(|m| m.0).collect();
         let exclude = |p: P| own.iter().any(|q| same(*q, p));
         let links = self.plan_links(page, &sources, &exclude, None);

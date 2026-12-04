@@ -23,7 +23,11 @@ fn main() {
         ..Default::default()
     };
     let b = msai::connect(&cfg, Some(key));
-    let r = b.stream(&req, &mut |d| if let msai::Delta::Activity(x) = d { println!("AKTIVITÄT {x}") });
+    let r = b.stream(&req, &mut |d| {
+        if let msai::Delta::Activity(x) = d {
+            println!("AKTIVITÄT {x}")
+        }
+    });
     match r {
         Ok(r) => {
             for p in &r.message.parts {
@@ -34,9 +38,12 @@ fn main() {
                 }
             }
             println!("STOP {:?} USAGE {:?}", r.stop, r.usage);
-            println!("--- ANZEIGE ---
+            println!(
+                "--- ANZEIGE ---
 {}
----", r.message.text());
+---",
+                r.message.text()
+            );
             // zweite Runde im selben Gespräch: die Antwort (mit Quellen, Denken, Suche) geht unverändert zurück
             let mut req2 = req.clone();
             req2.messages.push(r.message.clone());

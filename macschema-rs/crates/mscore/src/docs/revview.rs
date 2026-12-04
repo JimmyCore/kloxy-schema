@@ -6,9 +6,9 @@
 //! Nichts hier ändert das Schema oder den Rückgängig-Verlauf. Das Revisions-PDF erneuert wie im alten Programm die
 //! Änderungsliste der offenen Revision in `revisions.json`.
 
-use crate::out::{out};
 use crate::base::args::{get, parse_args};
 use crate::docs::revisions::{open_index, ChangeRec, Revision};
+use crate::out::out;
 use crate::workspace::Workspace;
 use msformat::draw::{doc_items, Color, Item, Prim};
 use msformat::project::Project;
@@ -180,7 +180,19 @@ impl Workspace {
         let old_changes = &st.revisions[i].changes;
         let mut merged: Vec<ChangeRec> = Vec::new();
         for c in fresh {
-            let rec = ChangeRec { page: c.page, kind: c.kind.label().into(), what: c.what.clone(), key: c.key.clone(), new_box: c.new_box, old_box: c.old_box, manual: false, excluded: false, edited: false, new_objs: c.new_objs.clone(), old_objs: c.old_objs.clone() };
+            let rec = ChangeRec {
+                page: c.page,
+                kind: c.kind.label().into(),
+                what: c.what.clone(),
+                key: c.key.clone(),
+                new_box: c.new_box,
+                old_box: c.old_box,
+                manual: false,
+                excluded: false,
+                edited: false,
+                new_objs: c.new_objs.clone(),
+                old_objs: c.old_objs.clone(),
+            };
             match old_changes.iter().find(|o| !o.manual && o.key == c.key) {
                 Some(o) => merged.push(ChangeRec { what: if o.edited { o.what.clone() } else { rec.what.clone() }, excluded: o.excluded, edited: o.edited, ..rec }),
                 None => merged.push(rec),
@@ -324,7 +336,15 @@ impl Workspace {
                 });
                 // Dreieck mit dem Index an der oberen rechten Ecke der Wolke
                 let (tx, ty, ts) = (r[2] + 4.0, r[3] + 4.0, 16.0);
-                items.push(Item { obj: None, prim: Prim::Path { pts: vec![[tx, ty], [tx + ts, ty], [tx + ts / 2.0, ty + ts * 0.87]], closed: true, stroke: Some(msformat::draw::Stroke { width: 0.8, color: col, dash: vec![] }), fill: None } });
+                items.push(Item {
+                    obj: None,
+                    prim: Prim::Path {
+                        pts: vec![[tx, ty], [tx + ts, ty], [tx + ts / 2.0, ty + ts * 0.87]],
+                        closed: true,
+                        stroke: Some(msformat::draw::Stroke { width: 0.8, color: col, dash: vec![] }),
+                        fill: None,
+                    },
+                });
                 items.push(pdf_text(tx + ts / 2.0 - msformat::draw::text_width(&rev.index, 8.0) / 2.0, ty + 1.5, 8.0, &rev.index, true));
             }
             sheets.push(PdfPage { width: h.paper[2], height: h.paper[3], items });
@@ -381,7 +401,21 @@ impl Workspace {
 fn pdf_text(x: f64, y: f64, size: f64, text: &str, bold: bool) -> Item {
     Item {
         obj: None,
-        prim: Prim::Text { origin: [x, y], w: msformat::draw::text_width(text, size) + 2.0, h: size * 1.2, text: text.to_string(), size, just: 0, bold, italic: false, line: 1.0, rotate: 0.0, color: Color::BLACK, font: "Helvetica".into(), kern: 0.0 },
+        prim: Prim::Text {
+            origin: [x, y],
+            w: msformat::draw::text_width(text, size) + 2.0,
+            h: size * 1.2,
+            text: text.to_string(),
+            size,
+            just: 0,
+            bold,
+            italic: false,
+            line: 1.0,
+            rotate: 0.0,
+            color: Color::BLACK,
+            font: "Helvetica".into(),
+            kern: 0.0,
+        },
     }
 }
 
@@ -458,7 +492,13 @@ pub fn out_svg_cmd(w: &mut Workspace, arg: Option<&str>) -> crate::commands::Com
             Ok(n) => n,
             Err(_) => return out(w, false, format!("Blatt „{p}“ ist keine Zahl."), vec![]),
         },
-        None => if w.view_page != 0 { w.view_page } else { w.session.as_ref().and_then(|s| s.page_list().first().map(|p| p.0)).unwrap_or(0) },
+        None => {
+            if w.view_page != 0 {
+                w.view_page
+            } else {
+                w.session.as_ref().and_then(|s| s.page_list().first().map(|p| p.0)).unwrap_or(0)
+            }
+        }
     };
     match w.export_svg(Path::new(file), page) {
         Ok(()) => out(w, true, format!("SVG gespeichert (Blatt {page}): {file}"), vec![]),

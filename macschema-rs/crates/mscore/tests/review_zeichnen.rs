@@ -11,7 +11,11 @@ fn copy_dir(src: &Path, dst: &Path) {
     for e in std::fs::read_dir(src).unwrap() {
         let e = e.unwrap();
         let to = dst.join(e.file_name());
-        if e.file_type().unwrap().is_dir() { copy_dir(&e.path(), &to); } else { std::fs::copy(e.path(), to).unwrap(); }
+        if e.file_type().unwrap().is_dir() {
+            copy_dir(&e.path(), &to);
+        } else {
+            std::fs::copy(e.path(), to).unwrap();
+        }
     }
 }
 fn open(tag: &str) -> Workspace {
@@ -22,8 +26,12 @@ fn open(tag: &str) -> Workspace {
     copy_dir(&src, &dst);
     Workspace::open(&dst)
 }
-fn ev(kind: &str, x: f64, y: f64) -> InputEv { InputEv { kind: kind.into(), page: PAGE, x, y, tol: 3.0, shift: false, alt: false, ctrl: false } }
-fn count(w: &Workspace) -> usize { w.session.as_ref().unwrap().doc(PAGE).unwrap().objects.len() }
+fn ev(kind: &str, x: f64, y: f64) -> InputEv {
+    InputEv { kind: kind.into(), page: PAGE, x, y, tol: 3.0, shift: false, alt: false, ctrl: false }
+}
+fn count(w: &Workspace) -> usize {
+    w.session.as_ref().unwrap().doc(PAGE).unwrap().objects.len()
+}
 fn lines(w: &Workspace) -> Vec<(usize, [f64; 4])> {
     let doc = w.session.as_ref().unwrap().doc(PAGE).unwrap();
     (0..doc.objects.len()).filter(|i| doc.objects[*i].kind() == "Line").filter_map(|i| doc.objects[i].nums("line").filter(|v| v.len() >= 4).map(|v| (i, [v[0], v[1], v[2], v[3]]))).collect()
@@ -43,7 +51,9 @@ fn start_place(w: &mut Workspace, name: &str) -> String {
     assert!(exec_arg(w, "tool.place", Some(&id)).ok);
     id
 }
-fn near(a: P, b: P, e: f64) -> bool { (a[0] - b[0]).abs() < e && (a[1] - b[1]).abs() < e }
+fn near(a: P, b: P, e: f64) -> bool {
+    (a[0] - b[0]).abs() < e && (a[1] - b[1]).abs() < e
+}
 fn on_seg(p: P, l: &[f64; 4]) -> bool {
     let (a, b) = ([l[0], l[1]], [l[2], l[3]]);
     let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
@@ -51,7 +61,9 @@ fn on_seg(p: P, l: &[f64; 4]) -> bool {
     let t = ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2;
     (-1e-9..=1.0 + 1e-9).contains(&t) && ((a[0] + t * dx - p[0]).powi(2) + (a[1] + t * dy - p[1]).powi(2)).sqrt() < 0.01
 }
-fn symb_count(w: &Workspace) -> usize { w.session.as_ref().unwrap().doc(PAGE).unwrap().objects.iter().filter(|o| o.kind() == "Symb").count() }
+fn symb_count(w: &Workspace) -> usize {
+    w.session.as_ref().unwrap().doc(PAGE).unwrap().objects.iter().filter(|o| o.kind() == "Symb").count()
+}
 
 /// P1: Abzweig auf einem Stich: der Stich gleitet, der Abzweig bleibt am alten Ort hängen
 #[test]
@@ -66,7 +78,12 @@ fn p1_branch_on_slid_stub() {
     let ls = lines(&w);
     let mine: Vec<_> = ls.iter().filter(|(_, l)| l[0] >= 5999.0 && l[1] >= 6000.0).collect();
     eprintln!("P1 Leitungen: {mine:?}");
-    let held = ls.iter().filter(|(_, l)| !(near([l[0], l[1]], [6200.0, 6104.0], 0.01) && near([l[2], l[3]], [6300.0, 6104.0], 0.01) || near([l[2], l[3]], [6200.0, 6104.0], 0.01) && near([l[0], l[1]], [6300.0, 6104.0], 0.01))).any(|(_, l)| on_seg([6200.0, 6104.0], l));
+    let held = ls
+        .iter()
+        .filter(|(_, l)| {
+            !(near([l[0], l[1]], [6200.0, 6104.0], 0.01) && near([l[2], l[3]], [6300.0, 6104.0], 0.01) || near([l[2], l[3]], [6200.0, 6104.0], 0.01) && near([l[0], l[1]], [6300.0, 6104.0], 0.01))
+        })
+        .any(|(_, l)| on_seg([6200.0, 6104.0], l));
     assert!(held, "Abzweig (6200, 6104) hängt nach dem Gleiten frei");
 }
 
@@ -157,9 +174,15 @@ fn p6_drag_on_junction_dot() {
     exec(&mut w, "tool.line");
     // waagrechte Leitung, dann eine senkrechte, die mitten darauf beginnt (Punkt kommt)
     let y = 6004.0;
-    w.input(ev("down", 6000.0, y)); w.input(ev("move", 6200.0, y)); w.input(ev("down", 6200.0, y)); w.input(ev("cancel", 0.0, 0.0));
+    w.input(ev("down", 6000.0, y));
+    w.input(ev("move", 6200.0, y));
+    w.input(ev("down", 6200.0, y));
+    w.input(ev("cancel", 0.0, 0.0));
     exec(&mut w, "tool.line");
-    w.input(ev("down", 6100.0, y)); w.input(ev("move", 6100.0, y + 100.0)); w.input(ev("down", 6100.0, y + 100.0)); w.input(ev("cancel", 0.0, 0.0));
+    w.input(ev("down", 6100.0, y));
+    w.input(ev("move", 6100.0, y + 100.0));
+    w.input(ev("down", 6100.0, y + 100.0));
+    w.input(ev("cancel", 0.0, 0.0));
     exec(&mut w, "tool.select");
     let doc = w.session.as_ref().unwrap().doc(PAGE).unwrap();
     let dots: Vec<P> = doc.objects.iter().filter(|o| o.kind() == "Point").filter_map(|o| o.nums("pt").map(|v| [v[0], v[1]])).filter(|p| p[0] > 5990.0).collect();
@@ -273,7 +296,11 @@ fn connect_all_proposes_a_branch_to_the_rail() {
     let r = exec(&mut w, "auto.page");
     assert!(r.ok, "{}", r.message);
     let links = r.auto_links.clone().expect("Vorschläge").1;
-    assert!(links.iter().any(|l| (l[0] - top[0]).abs() < 0.01 && (l[1] - top[1]).abs() < 0.01 && (l[3] - rail_y).abs() < 0.01 || (l[2] - top[0]).abs() < 0.01 && (l[3] - top[1]).abs() < 0.01 && (l[1] - rail_y).abs() < 0.01), "Abzweig vom oberen Anschluss auf die Schiene: {links:?}");
+    assert!(
+        links.iter().any(|l| (l[0] - top[0]).abs() < 0.01 && (l[1] - top[1]).abs() < 0.01 && (l[3] - rail_y).abs() < 0.01
+            || (l[2] - top[0]).abs() < 0.01 && (l[3] - top[1]).abs() < 0.01 && (l[1] - rail_y).abs() < 0.01),
+        "Abzweig vom oberen Anschluss auf die Schiene: {links:?}"
+    );
     let before = lines(&w).len();
     assert!(exec(&mut w, "auto.accept").ok);
     assert!(lines(&w).len() > before, "Leitung gezogen");
@@ -364,7 +391,11 @@ fn title_block_date_and_free_field_can_be_changed() {
     let mut w = open("formedit");
     let field = |w: &Workspace, page: i64, key: &str| {
         let doc = w.session.as_ref().unwrap().doc(page).unwrap();
-        doc.objects.iter().filter(|o| o.kind().starts_with("Feld") && o.get("kind").is_some_and(|k| k.trim() == key)).map(|o| (o.nums("rect").unwrap(), o.text().unwrap_or_default())).collect::<Vec<_>>()
+        doc.objects
+            .iter()
+            .filter(|o| o.kind().starts_with("Feld") && o.get("kind").is_some_and(|k| k.trim() == key))
+            .map(|o| (o.nums("rect").unwrap(), o.text().unwrap_or_default()))
+            .collect::<Vec<_>>()
     };
     // Datum: Klick auf das Feld meldet es als änderbar
     let (r, _) = field(&w, PAGE, "Pge_cre_dd.MM.yy")[0].clone();

@@ -174,11 +174,36 @@ fn check_finds_what_cannot_work() {
     t.code = "pu1".into();
     t.params.push(ParamDef { key: "drive".into(), label: "doppelt".into(), unit: String::new(), default: None, choices: vec![] });
     t.datapoints.push(DatapointTemplate { function: Function::Y, channel: Channel::Di, text: "falscher Kanal".into(), required: false, when: None });
-    t.datapoints.push(DatapointTemplate { function: Function::X, channel: Channel::Ai, text: "ohne Parameter".into(), required: false, when: Some(Condition { param: "gibtsnicht".into(), equals: vec!["x".into()] }) });
-    t.datapoints.push(DatapointTemplate { function: Function::X, channel: Channel::Ai, text: "falsche Auswahl".into(), required: false, when: Some(Condition { param: "drive".into(), equals: vec!["turbo".into()] }) });
+    t.datapoints.push(DatapointTemplate {
+        function: Function::X,
+        channel: Channel::Ai,
+        text: "ohne Parameter".into(),
+        required: false,
+        when: Some(Condition { param: "gibtsnicht".into(), equals: vec!["x".into()] }),
+    });
+    t.datapoints.push(DatapointTemplate {
+        function: Function::X,
+        channel: Channel::Ai,
+        text: "falsche Auswahl".into(),
+        required: false,
+        when: Some(Condition { param: "drive".into(), equals: vec!["turbo".into()] }),
+    });
     t.meta.successor = Some("gibts.nicht".into());
     c.save_type(t, None, &who(), "").unwrap();
-    let p = Product { meta: Meta::new("prod.x"), maker: String::new(), typ: "T".into(), aggregate_type: "weg".into(), article_no: String::new(), supplier: String::new(), price: None, etim: String::new(), datasheet: String::new(), data: BTreeMap::new(), connection: None, features: Vec::new() };
+    let p = Product {
+        meta: Meta::new("prod.x"),
+        maker: String::new(),
+        typ: "T".into(),
+        aggregate_type: "weg".into(),
+        article_no: String::new(),
+        supplier: String::new(),
+        price: None,
+        etim: String::new(),
+        datasheet: String::new(),
+        data: BTreeMap::new(),
+        connection: None,
+        features: Vec::new(),
+    };
     c.save_product(p, None, &who(), "").unwrap();
     let texts: Vec<String> = c.check().into_iter().filter(|i| i.severity == Severity::Error).map(|i| i.text).collect();
     for want in ["AKS-Code", "Schlüssel leer oder doppelt", "unbekannten Parameter", "keine Auswahl", "Nachfolger „gibts.nicht“", "Aggregattyp „weg“", "Hersteller oder Typ"] {
@@ -253,7 +278,19 @@ Belimo;LF24-SR;KL;;212.–;Belimo AG;;;\r\n";
 
     #[test]
     fn numbers_in_swiss_german_and_english_forms() {
-        for (s, v) in [("1'250.50", 1250.5), ("1’250.50", 1250.5), ("1.250,50", 1250.5), ("1,250.50", 1250.5), ("12,5", 12.5), ("CHF 389.–", 389.0), ("212.-", 212.0), ("1 250,00", 1250.0), ("1.234.567", 1234567.0), ("-3,5", -3.5), ("7", 7.0)] {
+        for (s, v) in [
+            ("1'250.50", 1250.5),
+            ("1’250.50", 1250.5),
+            ("1.250,50", 1250.5),
+            ("1,250.50", 1250.5),
+            ("12,5", 12.5),
+            ("CHF 389.–", 389.0),
+            ("212.-", 212.0),
+            ("1 250,00", 1250.0),
+            ("1.234.567", 1234567.0),
+            ("-3,5", -3.5),
+            ("7", 7.0),
+        ] {
             assert_eq!(parse_number(s), Some(v), "{s:?}");
         }
         for s in ["", "auf Anfrage", "–", "."] {
@@ -295,7 +332,10 @@ Belimo;LF24-SR;KL;;212.–;Belimo AG;;;\r\n";
         let t = parse_table(LIST);
         let m = auto_mapping(&t.headers);
         let f = |i: usize| m.fields.get(&i).copied();
-        assert_eq!((f(0), f(1), f(2), f(3), f(4), f(5), f(8)), (Some(Field::Maker), Some(Field::Typ), Some(Field::AggregateCode), Some(Field::ArticleNo), Some(Field::Price), Some(Field::Supplier), Some(Field::Etim)));
+        assert_eq!(
+            (f(0), f(1), f(2), f(3), f(4), f(5), f(8)),
+            (Some(Field::Maker), Some(Field::Typ), Some(Field::AggregateCode), Some(Field::ArticleNo), Some(Field::Price), Some(Field::Supplier), Some(Field::Etim))
+        );
         // parameter columns are not mapped (they are matched per aggregate type)
         assert_eq!((f(6), f(7)), (None, None));
         // the first column of a kind wins
@@ -363,16 +403,26 @@ Belimo;LF24-SR;KL;;212.–;Belimo AG;;;\r\n";
     #[test]
     fn bad_rows_are_skipped_with_a_reason_and_do_not_stop_the_others() {
         let (d, c) = cat("skip");
-        let t = parse_table("Hersteller;Typ;Aggregat;Preis;Antrieb\n\
+        let t = parse_table(
+            "Hersteller;Typ;Aggregat;Preis;Antrieb\n\
 ;Ohne Hersteller;PU;1;\n\
 A;Unbekannter Typ;ZZ;1;\n\
 B;Ohne Code;;1;\n\
 C;Preis kaputt;PU;auf Anfrage;\n\
 D;Falsche Auswahl;PU;5;turbo\n\
 E;Gut;PU;7;fu\n\
-E;Gut;PU;7;fu\n");
+E;Gut;PU;7;fu\n",
+        );
         let p = plan(&c, &t, &opts(&t));
-        let reasons: Vec<String> = p.outcomes.iter().map(|o| match o { RowOutcome::Skipped { reason, row } => format!("{row}: {reason}"), RowOutcome::New { row, .. } => format!("{row}: neu"), _ => "?".into() }).collect();
+        let reasons: Vec<String> = p
+            .outcomes
+            .iter()
+            .map(|o| match o {
+                RowOutcome::Skipped { reason, row } => format!("{row}: {reason}"),
+                RowOutcome::New { row, .. } => format!("{row}: neu"),
+                _ => "?".into(),
+            })
+            .collect();
         assert!(reasons[0].contains("Hersteller oder Typ"), "{reasons:?}");
         assert!(reasons[1].contains("„ZZ“ gibt es im Katalog nicht"), "{reasons:?}");
         assert!(reasons[2].contains("kein Aggregattyp"), "{reasons:?}");
@@ -453,20 +503,27 @@ E;Gut;PU;7;fu\n");
         assert!(read_sheets("x.xlsx", b"nonsense").is_err());
         assert!(read_sheets("x.xls", b"").unwrap_err().contains(".xlsx"));
         // CSV: one sheet named after the file, all rows kept for the header choice
-        let csv = read_sheets("Preise Wilo.csv", "Liste
+        let csv = read_sheets(
+            "Preise Wilo.csv",
+            "Liste
 
 Hersteller;Typ
 Wilo;Stratos
-".as_bytes()).unwrap();
+"
+            .as_bytes(),
+        )
+        .unwrap();
         assert_eq!((csv[0].name.as_str(), csv[0].rows.len(), guess_header(&csv[0].rows)), ("Preise Wilo", 4, 2));
     }
 
     #[test]
     fn a_column_chosen_for_a_parameter_fills_it_and_a_skipped_one_does_not() {
         let (d, c) = cat("params");
-        let t = parse_table("Hersteller;Typ;Aggregat;P2 [kW];Antrieb
+        let t = parse_table(
+            "Hersteller;Typ;Aggregat;P2 [kW];Antrieb
 Grundfos;TP 40;PU;0,75;fu
-");
+",
+        );
         let mut m = auto_mapping(&t.headers);
         // "P2" is not a parameter name: nothing without a choice
         let o = ImportOptions { mapping: m.clone(), default_code: None };
@@ -684,7 +741,20 @@ mod editor_tests {
         let d = temp("edit_prod");
         Catalog::init_with_seed(&d, &who()).unwrap();
         let c = Catalog::open(&d);
-        let p = Product { meta: Meta::new("prod.x-y"), maker: "X".into(), typ: "".into(), aggregate_type: "aggr.zz".into(), article_no: String::new(), supplier: String::new(), price: None, etim: String::new(), datasheet: String::new(), data: params(&[("foo", "1")]), connection: None, features: Vec::new() };
+        let p = Product {
+            meta: Meta::new("prod.x-y"),
+            maker: "X".into(),
+            typ: "".into(),
+            aggregate_type: "aggr.zz".into(),
+            article_no: String::new(),
+            supplier: String::new(),
+            price: None,
+            etim: String::new(),
+            datasheet: String::new(),
+            data: params(&[("foo", "1")]),
+            connection: None,
+            features: Vec::new(),
+        };
         let errs: Vec<String> = c.check_product(&p).into_iter().map(|i| i.text).collect();
         assert!(errs.iter().any(|e| e.contains("aggr.zz")) && errs.iter().any(|e| e.contains("Typ fehlt")), "{errs:?}");
         let _ = std::fs::remove_dir_all(&d);
@@ -696,8 +766,28 @@ mod editor_tests {
         Catalog::init_with_seed(&d, &who()).unwrap();
         let cat = Catalog::open(&d);
         let ty = cat.types.first().map(|t| t.meta.id.clone()).unwrap();
-        let mut p = Product { meta: Meta::new("prod.siemens-qae2120"), maker: "Siemens".into(), typ: "QAE2120.010".into(), aggregate_type: ty, article_no: String::new(), supplier: String::new(), price: None, etim: String::new(), datasheet: String::new(), data: BTreeMap::new(), connection: None, features: Vec::new() };
-        let c = Connection { signal: "Pt1000".into(), supply: String::new(), va: None, range: "-50…150 °C".into(), symbol: "ETR016".into(), terminals: Connection::parse_terminals("1:Messung, 2:Messung") };
+        let mut p = Product {
+            meta: Meta::new("prod.siemens-qae2120"),
+            maker: "Siemens".into(),
+            typ: "QAE2120.010".into(),
+            aggregate_type: ty,
+            article_no: String::new(),
+            supplier: String::new(),
+            price: None,
+            etim: String::new(),
+            datasheet: String::new(),
+            data: BTreeMap::new(),
+            connection: None,
+            features: Vec::new(),
+        };
+        let c = Connection {
+            signal: "Pt1000".into(),
+            supply: String::new(),
+            va: None,
+            range: "-50…150 °C".into(),
+            symbol: "ETR016".into(),
+            terminals: Connection::parse_terminals("1:Messung, 2:Messung"),
+        };
         assert_eq!(c.terminals.len(), 2);
         assert_eq!(c.terminals_text(), "1:Messung, 2:Messung");
         assert_eq!(Connection::parse_terminals(" 1 ; 2:Y,, ").iter().map(|t| (t.name.as_str(), t.function.as_str())).collect::<Vec<_>>(), [("1", ""), ("2", "Y")]);

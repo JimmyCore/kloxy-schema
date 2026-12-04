@@ -206,7 +206,10 @@ fn a_pump_with_different_media_on_its_sides_and_an_aggregate_without_pipe_are_fi
     let Some((_scratch, dir)) = setup("pgraph_model") else { return };
     let hlk = Library::open(&vendor().join("MacSchema_Data/Bibliotheken/HLK-Technik.ewl"));
     // a library symbol with two connection points
-    let Some(two) = (1..40).map(|i| format!("KTM{i:03}")).filter_map(|id| hlk.find(&id).and_then(|p| SymbolFile::load(&p).ok())).find(|f| msformat::symwrite::spec_from_file(f).ports.len() >= 2) else { return };
+    let Some(two) = (1..40).map(|i| format!("KTM{i:03}")).filter_map(|id| hlk.find(&id).and_then(|p| SymbolFile::load(&p).ok())).find(|f| msformat::symwrite::spec_from_file(f).ports.len() >= 2)
+    else {
+        return;
+    };
     let mut s = Session::open(&dir).unwrap();
     s.ensure_loaded(12).unwrap();
     let mut doc = s.doc(12).unwrap().clone();

@@ -63,7 +63,16 @@ fn assert_no_formula(csv: &str, what: &str) {
 fn catalog_export_protects_formula_cells_and_reads_back_unchanged() {
     let dir = temp("cat-csv").join("Katalog");
     Catalog::init_with_seed(&dir, &Author("Test".into())).unwrap();
-    let input = ProductInput { maker: "=Cmd|calc".into(), typ: "-K1 Pumpe".into(), aggregate_type: "aggr.pu".into(), article_no: "@SUM(A1)".into(), supplier: "+41 79".into(), price: Some(-12.5), data: BTreeMap::from([("power_kw".to_string(), "0,25".to_string())]), ..Default::default() };
+    let input = ProductInput {
+        maker: "=Cmd|calc".into(),
+        typ: "-K1 Pumpe".into(),
+        aggregate_type: "aggr.pu".into(),
+        article_no: "@SUM(A1)".into(),
+        supplier: "+41 79".into(),
+        price: Some(-12.5),
+        data: BTreeMap::from([("power_kw".to_string(), "0,25".to_string())]),
+        ..Default::default()
+    };
     ce::save_product(Some(&dir), &input).unwrap();
     let file = temp("cat-csv-out").join("katalog.csv");
     assert_eq!(ce::export_csv(Some(&dir), &file, "", None, false).unwrap(), 1);
@@ -79,7 +88,11 @@ fn catalog_export_protects_formula_cells_and_reads_back_unchanged() {
     assert_eq!((p.counts.new, p.counts.changed, p.counts.unchanged, p.counts.skipped), (0, 0, 1, 0), "{:?}", p.rows);
     ce::import_apply(Some(&dir), &ImportRequest { file: file.display().to_string(), ..Default::default() }).unwrap();
     let cat = Catalog::open(&dir);
-    assert!(cat.products.iter().all(|p| !p.maker.starts_with('\'') && !p.typ.starts_with('\'') && !p.article_no.starts_with('\'') && !p.supplier.starts_with('\'')), "{:?}", cat.products.iter().map(|p| (&p.maker, &p.typ)).collect::<Vec<_>>());
+    assert!(
+        cat.products.iter().all(|p| !p.maker.starts_with('\'') && !p.typ.starts_with('\'') && !p.article_no.starts_with('\'') && !p.supplier.starts_with('\'')),
+        "{:?}",
+        cat.products.iter().map(|p| (&p.maker, &p.typ)).collect::<Vec<_>>()
+    );
     assert_eq!(cat.products.len(), 1);
 }
 

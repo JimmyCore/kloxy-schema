@@ -71,14 +71,7 @@ pub fn plan(pins: &[(String, P)], at_x: f64, k: f64, b: &Bands) -> Result<Plan, 
     xs.dedup_by(|a, b| (*a - *b).abs() < 0.01);
     let device = [at_x, k - b.device - y0];
     let ytop = k + STUB;
-    Ok(Plan {
-        k,
-        terms: xs.iter().map(|x| [*x, k]).collect(),
-        cores: xs.iter().map(|x| [*x, k - b.cable]).collect(),
-        wires: xs.iter().map(|x| ([*x, ytop], [*x, k - b.device])).collect(),
-        device,
-        xs,
-    })
+    Ok(Plan { k, terms: xs.iter().map(|x| [*x, k]).collect(), cores: xs.iter().map(|x| [*x, k - b.cable]).collect(), wires: xs.iter().map(|x| ([*x, ytop], [*x, k - b.device])).collect(), device, xs })
 }
 
 // ------------------------------------------------------------------------------ Symbole und Setzen
@@ -150,7 +143,9 @@ pub fn resolve(index: &[crate::agent_tools::SymInfo], device: &str) -> Result<Fi
     // Kabel: „Leiter L“ mit und ohne Kennzeichen, das der Firmenbibliothek (Standard-Textgrössen) zuerst
     let norm = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase();
     let cable = |kind: &str, name: &str, id: &str| {
-        first_company(index.iter().filter(|s| s.kind.trim() == kind && norm(&s.name) == norm(name)).collect()).or_else(|| index.iter().find(|s| s.id == id && s.kind.trim() == kind)).or_else(|| index.iter().find(|s| s.kind.trim() == kind))
+        first_company(index.iter().filter(|s| s.kind.trim() == kind && norm(&s.name) == norm(name)).collect())
+            .or_else(|| index.iter().find(|s| s.id == id && s.kind.trim() == kind))
+            .or_else(|| index.iter().find(|s| s.kind.trim() == kind))
     };
     let cf = cable("MKab_W", "Leiter L (mit Kennz.)", "ETW001").ok_or("Kein Kabelsymbol (MKab_W) in der Bibliothek.")?;
     let cn = cable("mKab_W", "Leiter L (ohne Kennz.)", "ETW002").ok_or("Kein Kabelsymbol (mKab_W) in der Bibliothek.")?;
@@ -493,7 +488,15 @@ mod tests {
         // das Kabel -W2 (Teile bei x 320 … 380, y 414) um 10 pt nach unten schieben
         let ids: Vec<usize> = {
             let d = s.doc(11).unwrap();
-            d.groups().into_iter().filter(|(a, z)| (*a..=*z).any(|i| d.objects[i].kind() == "Symb" && d.objects[i].get("kind").unwrap_or_default().trim().ends_with("Kab_W") && d.objects[i].nums("pt").map(|p| p[0] < 400.0).unwrap_or(false))).map(|g| g.0).collect()
+            d.groups()
+                .into_iter()
+                .filter(|(a, z)| {
+                    (*a..=*z).any(|i| {
+                        d.objects[i].kind() == "Symb" && d.objects[i].get("kind").unwrap_or_default().trim().ends_with("Kab_W") && d.objects[i].nums("pt").map(|p| p[0] < 400.0).unwrap_or(false)
+                    })
+                })
+                .map(|g| g.0)
+                .collect()
         };
         assert_eq!(ids.len(), 4, "Kabel und drei Adern");
         for a in ids {

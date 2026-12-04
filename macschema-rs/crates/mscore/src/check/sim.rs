@@ -5,8 +5,8 @@
 //! Der Zustand liegt im Kern (`CheckRt::sim`), gehört nicht zum Schema und nicht zum Rückgängig-Verlauf: Schalten ändert
 //! nichts am Schema. Potentiale und Ergebnis sind nach Stand des Schemas (`gen`) und des Schaltzustands zwischengespeichert.
 
-use crate::out::out;
 use crate::commands::CommandOut;
+use crate::out::out;
 use crate::workspace::Workspace;
 use msformat::session::nets::Potentials;
 use msformat::session::sim::{self, simulate, Operator, Phase, SimResult, SimState, TimerKind};
@@ -523,7 +523,9 @@ impl Workspace {
                     let off = state.tripped.contains(&root);
                     (if off { "aus / ausgelöst" } else { "ein" }.into(), "schutz", off, if off { TRIPPED } else { FINE })
                 }
-                _ if kind.contains("Ger_H") || kind.contains("Ger_M") || kind.contains("Ger_E") || kind.contains("Ger_Y") => (if energized { "an" } else { "aus" }.into(), "last", energized, if energized { ENERGIZED } else { OFF }),
+                _ if kind.contains("Ger_H") || kind.contains("Ger_M") || kind.contains("Ger_E") || kind.contains("Ger_Y") => {
+                    (if energized { "an" } else { "aus" }.into(), "last", energized, if energized { ENERGIZED } else { OFF })
+                }
                 _ => continue,
             };
             v.push(SimDevice { sym: id, page, tag: self.tag(root, page), state: state_txt, kind: kind_id, active, color: color.to_string() });

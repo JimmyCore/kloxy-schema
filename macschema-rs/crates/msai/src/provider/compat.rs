@@ -89,7 +89,9 @@ fn messages(req: &ChatRequest) -> Vec<Value> {
                     match a.kind() {
                         AttachKind::Text => text.push_str(&format!("[Datei {}]\n{}\n\n", a.name, a.text().unwrap_or_default())),
                         AttachKind::Image => images.push(json!({"type": "image_url", "image_url": {"url": a.data_url()}})),
-                        AttachKind::Pdf => text.push_str(&format!("[Angehängtes PDF „{}“: dieser Anbieter kann PDFs nicht lesen. Bitte den Nutzer, die Angaben als Text oder Bild zu geben.]\n\n", a.name)),
+                        AttachKind::Pdf => {
+                            text.push_str(&format!("[Angehängtes PDF „{}“: dieser Anbieter kann PDFs nicht lesen. Bitte den Nutzer, die Angaben als Text oder Bild zu geben.]\n\n", a.name))
+                        }
                     }
                 }
                 text.push_str(&m.text());
@@ -103,11 +105,7 @@ fn messages(req: &ChatRequest) -> Vec<Value> {
             }
             Role::Assistant => {
                 let text = m.text();
-                let calls: Vec<Value> = m
-                    .tool_calls()
-                    .into_iter()
-                    .map(|(id, name, input)| json!({"id": id, "type": "function", "function": {"name": name, "arguments": input.to_string()}}))
-                    .collect();
+                let calls: Vec<Value> = m.tool_calls().into_iter().map(|(id, name, input)| json!({"id": id, "type": "function", "function": {"name": name, "arguments": input.to_string()}})).collect();
                 let mut a = json!({"role": "assistant", "content": if text.is_empty() { Value::Null } else { json!(text) }});
                 if !calls.is_empty() {
                     a["tool_calls"] = Value::Array(calls);
@@ -199,7 +197,8 @@ impl Accumulate for Stream {
             self.done = true;
             return Ok(false);
         }
-        let v: Value = serde_json::from_str(&ev.data).map_err(|_| LlmError::new(ErrorKind::Parse, 0, format!("Unlesbares Ereignis im Antwortstrom: {}", ev.data.chars().take(200).collect::<String>())))?;
+        let v: Value =
+            serde_json::from_str(&ev.data).map_err(|_| LlmError::new(ErrorKind::Parse, 0, format!("Unlesbares Ereignis im Antwortstrom: {}", ev.data.chars().take(200).collect::<String>())))?;
         if v["error"].is_object() || v["error"].is_string() {
             let e = &v["error"];
             let msg = e["message"].as_str().or_else(|| e.as_str()).unwrap_or("Fehler im Antwortstrom");
@@ -274,7 +273,15 @@ mod tests {
         assert_eq!(calls[0].0, "call_0");
         assert_eq!(calls[0].2["x"], 100);
         let results = Message { role: Role::User, parts: vec![Part::ToolResult { id: "call_0".into(), content: "{\"ok\":true}".into(), is_error: false }, Part::Text("[System] weiter".into())] };
-        let req = ChatRequest { model: "qwen".into(), effort: "low".into(), system: "sys".into(), tools: vec![ToolSpec::new("place_symbol", "d", json!({}), &[])], messages: vec![Message::user_text("Motor"), reply.message, results], max_tokens: 100, web: Default::default() };
+        let req = ChatRequest {
+            model: "qwen".into(),
+            effort: "low".into(),
+            system: "sys".into(),
+            tools: vec![ToolSpec::new("place_symbol", "d", json!({}), &[])],
+            messages: vec![Message::user_text("Motor"), reply.message, results],
+            max_tokens: 100,
+            web: Default::default(),
+        };
         let b = body(&req);
         let m = b["messages"].as_array().unwrap();
         assert_eq!(m[0]["role"], "system");

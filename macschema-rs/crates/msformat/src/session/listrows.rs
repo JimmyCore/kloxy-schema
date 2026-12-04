@@ -22,13 +22,7 @@ impl Session {
             "Stk" => p
                 .main
                 .section("TYPES")
-                .map(|s| {
-                    s.records()
-                        .enumerate()
-                        .filter(|(_, r)| r.get_str("cnt").and_then(|v| v.trim().parse::<i64>().ok()).unwrap_or(0) > 0)
-                        .map(|(i, _)| i as i64 + 1)
-                        .collect()
-                })
+                .map(|s| s.records().enumerate().filter(|(_, r)| r.get_str("cnt").and_then(|v| v.trim().parse::<i64>().ok()).unwrap_or(0) > 0).map(|(i, _)| i as i64 + 1).collect())
                 .unwrap_or_default(),
             "Kle" => p.main.section("KLEMMEN").map(|s| s.records().map(rec_index).collect()).unwrap_or_default(),
             "Kab" => {

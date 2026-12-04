@@ -137,7 +137,11 @@ fn swapping_the_article_can_swap_the_symbol_and_writes_the_new_labels() {
     let elk = Library::open(&vendor().join("MacSchema_Data/Bibliotheken/Elektrotechnik.ewl"));
     let first = SymbolFile::load(&elk.find("ETR016").unwrap()).unwrap();
     // another symbol of the same group with other pins, if the library has one
-    let other = (1..60).map(|i| format!("ETR{i:03}")).filter(|id| id != "ETR016").filter_map(|id| elk.find(&id).and_then(|p| SymbolFile::load(&p).ok())).find(|f| msformat::session::swap::compatible(&first.kind(), &f.kind()) && f.id() != first.id());
+    let other = (1..60)
+        .map(|i| format!("ETR{i:03}"))
+        .filter(|id| id != "ETR016")
+        .filter_map(|id| elk.find(&id).and_then(|p| SymbolFile::load(&p).ok()))
+        .find(|f| msformat::session::swap::compatible(&first.kind(), &f.kind()) && f.id() != first.id());
     let Some(other) = other else { return };
     let mut s = Session::open(&dir).unwrap();
     s.ensure_loaded(12).unwrap();

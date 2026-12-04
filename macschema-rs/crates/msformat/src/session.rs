@@ -76,56 +76,57 @@ pub struct Session {
     /// application fills it from the project's sidecar file; it is not part of the .ewf.
     pub sheet_kind_override: BTreeMap<i64, bool>,
     /// letters new device tags start with (DIN 40719 like EWF, IEC 81346-2)
-    pub tag_profile: designation::Profile,    /// Renumbering of Sym records by the last save (old → new); the application takes it to follow its own
+    pub tag_profile: designation::Profile,
+    /// Renumbering of Sym records by the last save (old → new); the application takes it to follow its own
     /// references (sidecar data that names symbols).
     pub sym_renumbered: Option<std::collections::HashMap<i64, i64>>,
 }
 
-pub mod pages;
-mod objects;
-mod symbols;
-mod pagenew;
 mod clipboard;
+mod objects;
+mod pagenew;
+pub mod pages;
+pub(crate) mod rotate;
+mod save;
+mod symbols;
 mod textsearch;
 mod undo;
-mod save;
-pub(crate) mod rotate;
 pub use rotate::{box_centre_ops, graphic_ops, ops_of, transform_point};
-mod tags;
 pub mod pathtags;
+mod tags;
 mod wires;
 pub use wires::{plan_break_wires, WireSplit};
 mod attrs;
-mod listrows;
-mod terminals;
 mod branding;
-pub mod nav;
-pub mod nets;
-pub mod sim;
-pub mod structure;
-pub mod datapoints;
-pub mod plcnative;
-pub mod chantext;
-pub mod designation;
-pub mod swap;
-pub mod tables;
-pub mod titleblock;
-pub mod formswap;
-mod cabview_update;
 mod cabview_edit;
 mod cabview_new;
+mod cabview_update;
+pub mod chantext;
+pub mod datapoints;
+pub mod designation;
+pub mod formswap;
+mod listrows;
+pub mod nav;
+pub mod nets;
+pub mod plcnative;
+pub mod sim;
+pub mod structure;
+pub mod swap;
+pub mod tables;
+mod terminals;
+pub mod titleblock;
 pub use cabview_edit::{CabGroup, CabMove, CabRail};
 pub use cabview_update::CabinetUpdate;
 pub mod cabinet;
-pub mod wirelist;
-pub mod wireedit;
 pub mod objgeom;
 pub mod tidy;
+pub mod wireedit;
+pub mod wirelist;
+pub use attrs::{same_rect, FreeField};
 pub use branding::TextLogo;
 pub use terminals::TerminalLinks;
-pub use attrs::{same_rect, FreeField};
-pub mod xref;
 pub mod sublink;
+pub mod xref;
 pub use pages::PageSettings;
 pub use save::copy_dir;
 pub use tags::TagFormat;
@@ -191,12 +192,38 @@ impl Session {
             None
         };
         let mut s = match dir {
-            Some(d) => Session { container: Container::Project(Project::open(&d)?), pages: BTreeMap::new(), removed_syms: BTreeSet::new(), delete_files: BTreeSet::new(), backup_done: false, symbol_lookup: None, follow_wires: true, auto_break: true, sheet_kind_override: BTreeMap::new(), update_previews: true, tag_profile: Default::default(), sym_renumbered: None },
+            Some(d) => Session {
+                container: Container::Project(Project::open(&d)?),
+                pages: BTreeMap::new(),
+                removed_syms: BTreeSet::new(),
+                delete_files: BTreeSet::new(),
+                backup_done: false,
+                symbol_lookup: None,
+                follow_wires: true,
+                auto_break: true,
+                sheet_kind_override: BTreeMap::new(),
+                update_previews: true,
+                tag_profile: Default::default(),
+                sym_renumbered: None,
+            },
             None => {
                 let doc = Doc::load(path)?;
                 let mut pages = BTreeMap::new();
                 pages.insert(0, PageState { doc: std::sync::Arc::new(doc), dirty: false });
-                Session { container: Container::Single(path.to_path_buf()), pages, removed_syms: BTreeSet::new(), delete_files: BTreeSet::new(), backup_done: false, symbol_lookup: None, follow_wires: true, auto_break: true, sheet_kind_override: BTreeMap::new(), update_previews: true, tag_profile: Default::default(), sym_renumbered: None }
+                Session {
+                    container: Container::Single(path.to_path_buf()),
+                    pages,
+                    removed_syms: BTreeSet::new(),
+                    delete_files: BTreeSet::new(),
+                    backup_done: false,
+                    symbol_lookup: None,
+                    follow_wires: true,
+                    auto_break: true,
+                    sheet_kind_override: BTreeMap::new(),
+                    update_previews: true,
+                    tag_profile: Default::default(),
+                    sym_renumbered: None,
+                }
             }
         };
         if let Some(first) = s.page_list().first().map(|p| p.0) {
@@ -307,10 +334,7 @@ impl Session {
 
     /// Logo streams of the project (for drawing).
     pub fn logos(&self) -> Vec<Record> {
-        self.project()
-            .and_then(|p| p.main.section("EXTENSION"))
-            .map(|s| s.records().cloned().collect())
-            .unwrap_or_default()
+        self.project().and_then(|p| p.main.section("EXTENSION")).map(|s| s.records().cloned().collect()).unwrap_or_default()
     }
 
     fn pge_of(&self, num: i64) -> Option<(i64, String, String)> {
@@ -343,12 +367,7 @@ fn format_date(iso: &str, fmt: &str) -> String {
     let (y, m, d) = (p[0], p[1], p[2]);
     let mi: u32 = m.parse().unwrap_or(1);
     let di: u32 = d.parse().unwrap_or(1);
-    fmt.replace("yyyy", y)
-        .replace("yy", y.get(2..).unwrap_or(y))
-        .replace("dd", &format!("{di:02}"))
-        .replace("MM", &format!("{mi:02}"))
-        .replace('d', &di.to_string())
-        .replace('M', &mi.to_string())
+    fmt.replace("yyyy", y).replace("yy", y.get(2..).unwrap_or(y)).replace("dd", &format!("{di:02}")).replace("MM", &format!("{mi:02}")).replace('d', &di.to_string()).replace('M', &mi.to_string())
 }
 
 #[cfg(test)]

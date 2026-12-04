@@ -65,7 +65,9 @@ impl Mode {
     pub(crate) fn context(self) -> &'static str {
         match self {
             Mode::Ask => "[Modus] Fragen: nur lesen und antworten. Ändere nichts am Schema; zeichnende Werkzeuge sind gesperrt.",
-            Mode::Plan => "[Modus] Planen: lies, frage bei Bedarf mit ask_user nach und schreibe den Plan mit make_plan (je Schritt das Blatt). Zeichne nicht: der Plan geht erst zur Freigabe an den Nutzer.",
+            Mode::Plan => {
+                "[Modus] Planen: lies, frage bei Bedarf mit ask_user nach und schreibe den Plan mit make_plan (je Schritt das Blatt). Zeichne nicht: der Plan geht erst zur Freigabe an den Nutzer."
+            }
             Mode::Approve => "[Modus] Mit Freigabe: zeichne als Vorschlag, der Nutzer übernimmt ihn.",
             Mode::Auto => "[Modus] Automatisch: zeichne als Vorschlag; besteht er das Prüf-Tor, wird er ohne Rückfrage übernommen. Prüfe darum sorgfältig.",
         }
@@ -108,7 +110,21 @@ impl Card {
 }
 
 /// Werkzeuge, die nur lesen oder den Ablauf steuern; alle anderen ändern das Schema.
-pub(crate) const READ_TOOLS: [&str; 13] = ["page_styles", "list_pages", "get_page", "search_symbols", "get_symbol", "check_consistency", "check_standard", "list_field_devices", "make_plan", "plan_step", "ask_user", "list_typicals", "list_plants"];
+pub(crate) const READ_TOOLS: [&str; 13] = [
+    "page_styles",
+    "list_pages",
+    "get_page",
+    "search_symbols",
+    "get_symbol",
+    "check_consistency",
+    "check_standard",
+    "list_field_devices",
+    "make_plan",
+    "plan_step",
+    "ask_user",
+    "list_typicals",
+    "list_plants",
+];
 
 /// Rückfrage aus der Eingabe von `ask_user`.
 pub(crate) fn parse_question(id: &str, input: &Value) -> Result<Card, String> {

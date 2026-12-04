@@ -212,7 +212,16 @@ impl Session {
     /// lie on ([`super::plan_break_wires`]). The wires that end on the terminals before the turn do not follow it: a new
     /// device is not connected to anything yet. The wires in `skip` (object indices; locked wires) are never cut.
     #[allow(clippy::too_many_arguments)]
-    pub fn place_symbol_ops(&mut self, num: i64, sym: &crate::library::SymbolFile, at: P, bmk: Option<&str>, ops: &[Transform], bind: bool, skip: &std::collections::HashSet<usize>) -> Option<std::ops::Range<usize>> {
+    pub fn place_symbol_ops(
+        &mut self,
+        num: i64,
+        sym: &crate::library::SymbolFile,
+        at: P,
+        bmk: Option<&str>,
+        ops: &[Transform],
+        bind: bool,
+        skip: &std::collections::HashSet<usize>,
+    ) -> Option<std::ops::Range<usize>> {
         let old = self.auto_break;
         self.auto_break = false;
         let placed = self.place_symbol(num, sym, at, bmk);

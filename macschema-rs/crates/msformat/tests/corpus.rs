@@ -5,9 +5,7 @@ use msformat::raw::{magic, Magic, RawFile};
 use std::path::{Path, PathBuf};
 
 pub fn corpus_root() -> Option<PathBuf> {
-    let p = std::env::var_os("MSCORPUS")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../vendor/ewf/referenz"));
+    let p = std::env::var_os("MSCORPUS").map(PathBuf::from).unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../vendor/ewf/referenz"));
     p.exists().then_some(p)
 }
 

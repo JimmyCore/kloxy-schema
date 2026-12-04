@@ -340,8 +340,12 @@ mod tests {
     fn commit_text_without_schema_is_an_error() {
         let mut w = Workspace::default();
         w.tool.text_at = Some((1, [0.0, 0.0]));
-        let e = w.commit_text("12
-Hallo").unwrap_err();
+        let e = w
+            .commit_text(
+                "12
+Hallo",
+            )
+            .unwrap_err();
         assert!(e.contains("Kein Schema"), "{e}");
     }
 }

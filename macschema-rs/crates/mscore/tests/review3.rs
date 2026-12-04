@@ -11,7 +11,11 @@ fn copy_dir(src: &Path, dst: &Path) {
     for e in std::fs::read_dir(src).unwrap() {
         let e = e.unwrap();
         let to = dst.join(e.file_name());
-        if e.file_type().unwrap().is_dir() { copy_dir(&e.path(), &to); } else { std::fs::copy(e.path(), to).unwrap(); }
+        if e.file_type().unwrap().is_dir() {
+            copy_dir(&e.path(), &to);
+        } else {
+            std::fs::copy(e.path(), to).unwrap();
+        }
     }
 }
 fn open(tag: &str) -> Workspace {
@@ -22,8 +26,12 @@ fn open(tag: &str) -> Workspace {
     copy_dir(&src, &dst);
     Workspace::open(&dst)
 }
-fn ev(kind: &str, x: f64, y: f64) -> InputEv { InputEv { kind: kind.into(), page: PAGE, x, y, tol: 3.0, shift: false, alt: false, ctrl: false } }
-fn count(w: &Workspace) -> usize { w.session.as_ref().unwrap().doc(PAGE).unwrap().objects.len() }
+fn ev(kind: &str, x: f64, y: f64) -> InputEv {
+    InputEv { kind: kind.into(), page: PAGE, x, y, tol: 3.0, shift: false, alt: false, ctrl: false }
+}
+fn count(w: &Workspace) -> usize {
+    w.session.as_ref().unwrap().doc(PAGE).unwrap().objects.len()
+}
 fn pins_in(w: &Workspace, ids: &[usize]) -> Vec<P> {
     let doc = w.session.as_ref().unwrap().doc(PAGE).unwrap();
     ids.iter().filter_map(|i| doc.objects.get(*i)).filter(|o| o.kind() == "sAns").filter_map(|o| o.nums("pt").map(|v| [v[0], v[1]])).collect()
@@ -50,7 +58,10 @@ fn place_at(w: &mut Workspace, at: P) -> Vec<usize> {
 #[test]
 fn etx001_items() {
     let mut w = open("etx");
-    let Some(info) = w.book.find("ETX001") else { eprintln!("ETX001 fehlt"); return };
+    let Some(info) = w.book.find("ETX001") else {
+        eprintln!("ETX001 fehlt");
+        return;
+    };
     eprintln!("ETX001 = {} kind {}", info.name, info.kind);
     let (items, frame) = w.book.items("ETX001").unwrap();
     eprintln!("Rahmen {frame:?}");
@@ -58,7 +69,12 @@ fn etx001_items() {
         match &it.prim {
             msformat::draw::Prim::Path { pts, closed, stroke, fill } => {
                 let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
-                for p in pts { x0 = x0.min(p[0]); y0 = y0.min(p[1]); x1 = x1.max(p[0]); y1 = y1.max(p[1]); }
+                for p in pts {
+                    x0 = x0.min(p[0]);
+                    y0 = y0.min(p[1]);
+                    x1 = x1.max(p[0]);
+                    y1 = y1.max(p[1]);
+                }
                 eprintln!("Path n={} closed={closed} bbox=[{x0:.2},{y0:.2},{x1:.2},{y1:.2}] stroke={stroke:?} fill={fill:?}", pts.len());
             }
             msformat::draw::Prim::Text { text, origin, size, .. } => eprintln!("Text {text:?} at {origin:?} size {size}"),
@@ -85,7 +101,11 @@ fn connect_all_bridges_neighbours() {
     let links = r.auto_links.clone().map(|x| x.1).unwrap_or_default();
     let mine: Vec<_> = links.iter().filter(|l| l[0] > 5900.0 && l[1] > 5900.0).collect();
     eprintln!("Vorschläge am Probe-Ort: {mine:?}");
-    let bridge = mine.iter().any(|l| (l[1] - l[3]).abs() < 0.01 && pa.iter().any(|p| (p[0] - l[0]).abs() < 0.01 && (p[1] - l[1]).abs() < 0.01 || (p[0] - l[2]).abs() < 0.01 && (p[1] - l[3]).abs() < 0.01) && pb.iter().any(|p| (p[0] - l[0]).abs() < 0.01 && (p[1] - l[1]).abs() < 0.01 || (p[0] - l[2]).abs() < 0.01 && (p[1] - l[3]).abs() < 0.01));
+    let bridge = mine.iter().any(|l| {
+        (l[1] - l[3]).abs() < 0.01
+            && pa.iter().any(|p| (p[0] - l[0]).abs() < 0.01 && (p[1] - l[1]).abs() < 0.01 || (p[0] - l[2]).abs() < 0.01 && (p[1] - l[3]).abs() < 0.01)
+            && pb.iter().any(|p| (p[0] - l[0]).abs() < 0.01 && (p[1] - l[1]).abs() < 0.01 || (p[0] - l[2]).abs() < 0.01 && (p[1] - l[3]).abs() < 0.01)
+    });
     eprintln!("BRÜCKE zwischen Nachbarn vorgeschlagen: {bridge}");
     assert!(!bridge, "kein Kurzschluss zwischen Nachbarn: {mine:?}");
 }
@@ -147,7 +167,9 @@ fn connect_all_branch_on_own_wire() {
     let links = r.auto_links.clone().map(|x| x.1).unwrap_or_default();
     let mine: Vec<_> = links.iter().filter(|l| l[0] > 5900.0 && l[1] > 5900.0).cloned().collect();
     eprintln!("top {top:?} low {low:?} Vorschläge: {mine:?}");
-    let bypass = mine.iter().any(|l| ((l[0] - top[0]).abs() < 0.01 && (l[1] - top[1]).abs() < 0.01 && (l[2] - x).abs() < 0.01) || ((l[2] - top[0]).abs() < 0.01 && (l[3] - top[1]).abs() < 0.01 && (l[0] - x).abs() < 0.01));
+    let bypass = mine.iter().any(|l| {
+        ((l[0] - top[0]).abs() < 0.01 && (l[1] - top[1]).abs() < 0.01 && (l[2] - x).abs() < 0.01) || ((l[2] - top[0]).abs() < 0.01 && (l[3] - top[1]).abs() < 0.01 && (l[0] - x).abs() < 0.01)
+    });
     eprintln!("Abzweig vom oberen Anschluss auf die eigene Leitung (überbrückt den Kontakt): {bypass}");
     assert!(!bypass, "kein Überbrücken des eigenen Kontakts: {mine:?}");
 }
@@ -212,7 +234,11 @@ fn schliesser_items_bbox() {
     let items = w.page_items(PAGE);
     for it in items.iter().filter(|it| it.obj.is_some_and(|o| a.contains(&o))) {
         let b = msproject::geom::prim_bbox(&it.prim);
-        let k = match &it.prim { msformat::draw::Prim::Path { .. } => "Path".to_string(), msformat::draw::Prim::Text { text, .. } => format!("Text {text:?}"), _ => "?".into() };
+        let k = match &it.prim {
+            msformat::draw::Prim::Path { .. } => "Path".to_string(),
+            msformat::draw::Prim::Text { text, .. } => format!("Text {text:?}"),
+            _ => "?".into(),
+        };
         eprintln!("{k} {b:?}");
     }
 }

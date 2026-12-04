@@ -219,9 +219,7 @@ impl Session {
         let n0 = doc.objects.len();
         let mut map: Vec<Option<usize>> = (0..n0).map(Some).collect();
         let fallback = e.style_from.and_then(|i| doc.objects.get(i)).map(|o| o.style.clone()).unwrap_or_else(super::default_line_style);
-        let styles: Vec<crate::style::Style> = (0..e.add.len())
-            .map(|k| e.add_from.get(k).and_then(|i| doc.objects.get(*i)).map(|o| o.style.clone()).unwrap_or_else(|| fallback.clone()))
-            .collect();
+        let styles: Vec<crate::style::Style> = (0..e.add.len()).map(|k| e.add_from.get(k).and_then(|i| doc.objects.get(*i)).map(|o| o.style.clone()).unwrap_or_else(|| fallback.clone())).collect();
         let touched = e.touched(doc);
         let Some(doc) = self.doc_mut(num) else { return (map, vec![]) };
         for (i, v) in &e.change {

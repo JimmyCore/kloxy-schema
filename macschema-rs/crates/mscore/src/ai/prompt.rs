@@ -169,12 +169,7 @@ fn base_tool_specs(p: &Perms) -> Vec<ToolSpec> {
             json!({ "query": { "type": "string" } }),
             &["query"],
         ));
-        v.push(tool(
-            "get_symbol",
-            "Liefert Details eines Symbols: Name, Art, Rahmen und Anschlusspunkte relativ zum Einfügepunkt.",
-            json!({ "symbol_id": { "type": "string" } }),
-            &["symbol_id"],
-        ));
+        v.push(tool("get_symbol", "Liefert Details eines Symbols: Name, Art, Rahmen und Anschlusspunkte relativ zum Einfügepunkt.", json!({ "symbol_id": { "type": "string" } }), &["symbol_id"]));
         v.push(tool(
             "check_consistency",
             "Prüft, ob dein Vorschlag übernommen werden darf: Konsistenz (Geräte gegen die Projektdatenbank), Verbindungen und Firmenstandard, einschliesslich deiner ungespeicherten Änderungen. Liefert die neuen Befunde seit Beginn des Vorschlags. Übernehmen ist nur ohne neue Befunde möglich.",
@@ -219,12 +214,7 @@ fn base_tool_specs(p: &Perms) -> Vec<ToolSpec> {
             json!({ "points": { "type": "array", "minItems": 2, "items": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number" } } } }),
             &["points"],
         ));
-        v.push(tool(
-            "add_junction",
-            "Setzt einen Verbindungspunkt (Abzweig) auf eine Leitung.",
-            json!({ "x": { "type": "number" }, "y": { "type": "number" } }),
-            &["x", "y"],
-        ));
+        v.push(tool("add_junction", "Setzt einen Verbindungspunkt (Abzweig) auf eine Leitung.", json!({ "x": { "type": "number" }, "y": { "type": "number" } }), &["x", "y"]));
         v.push(tool(
             "add_text",
             "Setzt einen freien Text.",
@@ -287,15 +277,20 @@ fn base_tool_specs(p: &Perms) -> Vec<ToolSpec> {
             }),
             &["handles"],
         ));
-        v.push(tool(
-            "set_text",
-            "Ändert einen freien Text (Handle aus get_page 'texts').",
-            json!({ "handle": { "type": "integer" }, "text": { "type": "string" } }),
-            &["handle", "text"],
-        ));
+        v.push(tool("set_text", "Ändert einen freien Text (Handle aus get_page 'texts').", json!({ "handle": { "type": "integer" }, "text": { "type": "string" } }), &["handle", "text"]));
     }
-    v.push(tool("list_plants", "Listet die Anlagen des Projekts nach den Blatttiteln (z. B. H12 Gruppe FBH: Blätter 130, 131, 132). Eine Anlage umfasst alle Blätter, deren Titel mit ihrem Kürzel beginnt.", json!({}), &[]));
-    v.push(tool("list_typicals", "Listet die Typicals (fertige Abgänge wie Pumpe 3~, Heizung 3~, Abgang 1~, und alle Feldgeräte wie Fühler PT100 oder Stellantriebe), die build_typicals setzen kann.", json!({}), &[]));
+    v.push(tool(
+        "list_plants",
+        "Listet die Anlagen des Projekts nach den Blatttiteln (z. B. H12 Gruppe FBH: Blätter 130, 131, 132). Eine Anlage umfasst alle Blätter, deren Titel mit ihrem Kürzel beginnt.",
+        json!({}),
+        &[],
+    ));
+    v.push(tool(
+        "list_typicals",
+        "Listet die Typicals (fertige Abgänge wie Pumpe 3~, Heizung 3~, Abgang 1~, und alle Feldgeräte wie Fühler PT100 oder Stellantriebe), die build_typicals setzen kann.",
+        json!({}),
+        &[],
+    ));
     if p.draw {
         v.push(tool(
             "build_typicals",

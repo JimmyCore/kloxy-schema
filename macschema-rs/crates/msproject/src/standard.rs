@@ -29,15 +29,8 @@ pub const DIR: &str = "Standard";
 pub const FILE: &str = "standard.json";
 
 /// Textarten der Geräte, die der Standard kennt: (Objektart, Anzeigename).
-pub const TEXT_KINDS: [(&str, &str); 7] = [
-    ("sKen", "Kennzeichen (BMK)"),
-    ("sTyp", "Typ"),
-    ("sBez", "Bezeichnung"),
-    ("sTx1", "Text 1 / AKS"),
-    ("sOrt", "Ort"),
-    ("sLge", "Lage / Verweis"),
-    ("sAns", "Anschlüsse"),
-];
+pub const TEXT_KINDS: [(&str, &str); 7] =
+    [("sKen", "Kennzeichen (BMK)"), ("sTyp", "Typ"), ("sBez", "Bezeichnung"), ("sTx1", "Text 1 / AKS"), ("sOrt", "Ort"), ("sLge", "Lage / Verweis"), ("sAns", "Anschlüsse")];
 
 pub fn text_kind_name(kind: &str) -> &'static str {
     TEXT_KINDS.iter().find(|k| k.0 == kind).map(|k| k.1).unwrap_or("Text")
@@ -313,14 +306,7 @@ pub fn check_page(std: &Standard, page: i64, doc: &Doc, strip_of: &dyn Fn(i64) -
             let detail = why.iter().take(2).map(|w| w.0.clone()).collect::<Vec<_>>().join(", ");
             let n = objs.len();
             let at = doc.objects[objs[0]].bbox().map(|b| [(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0]);
-            out.push(StdFinding {
-                rule: StdRule::Text,
-                page,
-                objs,
-                at,
-                text: format!("{n} × {}: {detail}", text_kind_name(kind)),
-                fix: Some(StdFix::Styles { page, changes }),
-            });
+            out.push(StdFinding { rule: StdRule::Text, page, objs, at, text: format!("{n} × {}: {detail}", text_kind_name(kind)), fix: Some(StdFix::Styles { page, changes }) });
         }
     }
     // ---- Leitungen
@@ -337,7 +323,14 @@ pub fn check_page(std: &Standard, page: i64, doc: &Doc, strip_of: &dyn Fn(i64) -
             let at = doc.objects[objs[0]].bbox().map(|b| [(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0]);
             let widths = seen.keys().map(|w| format!("{w} pt")).collect::<Vec<_>>().join(", ");
             let changes = objs.iter().map(|i| (*i, Attr::Lsize, num(std.wire_width))).collect();
-            out.push(StdFinding { rule: StdRule::Wire, page, text: format!("{} Leitungen in {widths} statt {} pt", objs.len(), num(std.wire_width)), objs, at, fix: Some(StdFix::Styles { page, changes }) });
+            out.push(StdFinding {
+                rule: StdRule::Wire,
+                page,
+                text: format!("{} Leitungen in {widths} statt {} pt", objs.len(), num(std.wire_width)),
+                objs,
+                at,
+                fix: Some(StdFix::Styles { page, changes }),
+            });
         }
     }
     let zero = doc.header().zero;
@@ -567,7 +560,13 @@ pub fn apply_fixes(s: &mut Session, fixes: &[StdFix], route: &dyn Fn([f64; 2], [
 
 /// Wie [`apply_fixes`], tauscht zusätzlich Symbole (nach den Verschiebungen, vor den
 /// Kennbuchstaben). Gibt (Änderungen, Meldungen abgelehnter Täusche) zurück.
-pub fn apply_fixes_with(s: &mut Session, fixes: &[StdFix], route: &dyn Fn([f64; 2], [f64; 2], bool) -> Vec<[f64; 2]>, auto_dots: bool, find: &dyn Fn(&str) -> Option<SymbolFile>) -> std::io::Result<(usize, Vec<String>)> {
+pub fn apply_fixes_with(
+    s: &mut Session,
+    fixes: &[StdFix],
+    route: &dyn Fn([f64; 2], [f64; 2], bool) -> Vec<[f64; 2]>,
+    auto_dots: bool,
+    find: &dyn Fn(&str) -> Option<SymbolFile>,
+) -> std::io::Result<(usize, Vec<String>)> {
     let mut n = apply_geometry(s, fixes, route, auto_dots);
     let mut errors = Vec::new();
     for f in fixes {
@@ -664,7 +663,11 @@ mod tests {
         assert!(check(&std, &s).iter().all(|x| x.rule != StdRule::Grid), "Original liegt im Raster");
         // ein Gerät auf Blatt 12 um 3 pt nach rechts schieben
         let doc = s.doc(12).unwrap();
-        let (a, b) = doc.groups().into_iter().find(|(a, b)| sym_kind(doc, *a, *b).map(|k| k.1.starts_with('M') && !k.1.contains("Kle") && !k.1.contains("Abb")).unwrap_or(false) && ref_point(doc, *a, *b).is_some()).unwrap();
+        let (a, b) = doc
+            .groups()
+            .into_iter()
+            .find(|(a, b)| sym_kind(doc, *a, *b).map(|k| k.1.starts_with('M') && !k.1.contains("Kle") && !k.1.contains("Abb")).unwrap_or(false) && ref_point(doc, *a, *b).is_some())
+            .unwrap();
         let ids: Vec<usize> = (a..=b).collect();
         s.move_with_wires(12, &ids, [3.0, 0.0], &straight, false);
         let f = check(&std, &s);

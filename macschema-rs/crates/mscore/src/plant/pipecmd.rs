@@ -31,7 +31,20 @@ pub struct MediumInfo {
 /// Die Medien für die Auswahl am Rohr-Werkzeug. `firma`: Firmenordner mit `Medien.json` (`None` = Standardordner).
 pub fn media(firma: Option<&Path>) -> Vec<MediumInfo> {
     let dir = firma.map(Path::to_path_buf).unwrap_or_else(crate::base::settings::media_dir);
-    MediaTable::load(&dir).media.iter().enumerate().map(|(i, m)| MediumInfo { index: i + 1, name: m.name.to_string(), short: m.short.to_string(), group: m.group.to_string(), color: format!("#{:06X}", m.rgb), size: m.size, dash: m.dash.to_string() }).collect()
+    MediaTable::load(&dir)
+        .media
+        .iter()
+        .enumerate()
+        .map(|(i, m)| MediumInfo {
+            index: i + 1,
+            name: m.name.to_string(),
+            short: m.short.to_string(),
+            group: m.group.to_string(),
+            color: format!("#{:06X}", m.rgb),
+            size: m.size,
+            dash: m.dash.to_string(),
+        })
+        .collect()
 }
 
 pub(crate) fn pick_medium(table: &MediaTable, key: &str) -> Result<Option<Medium>, String> {
@@ -39,7 +52,12 @@ pub(crate) fn pick_medium(table: &MediaTable, key: &str) -> Result<Option<Medium
     if k.is_empty() || matches!(k.to_lowercase().as_str(), "leitung" | "elektro" | "0") {
         return Ok(None);
     }
-    let found = table.media.iter().find(|m| m.name.eq_ignore_ascii_case(k)).or_else(|| table.media.iter().find(|m| m.short.eq_ignore_ascii_case(k))).or_else(|| k.parse::<usize>().ok().and_then(|i| i.checked_sub(1)).and_then(|i| table.media.get(i)));
+    let found = table
+        .media
+        .iter()
+        .find(|m| m.name.eq_ignore_ascii_case(k))
+        .or_else(|| table.media.iter().find(|m| m.short.eq_ignore_ascii_case(k)))
+        .or_else(|| k.parse::<usize>().ok().and_then(|i| i.checked_sub(1)).and_then(|i| table.media.get(i)));
     match found {
         Some(m) => Ok(Some(m.clone())),
         None => Err(format!("Medium „{k}“ gibt es nicht. Vorhanden: {}.", table.media.iter().map(|m| m.name.as_ref()).collect::<Vec<_>>().join(", "))),
@@ -255,7 +273,8 @@ impl Workspace {
     /// Zeiger auf einen Rohranschluss in Reichweite (`tol` × 2), sonst Fang und Raster des Blatts.
     fn pipe_point(&self, page: i64, raw: P, tol: f64) -> P {
         let reach = tol * 2.0;
-        let near = self.session.as_ref().map(|s| s.port_points(page)).unwrap_or_default().into_iter().map(|(q, _)| (len2(q, raw), q)).filter(|(d, _)| *d <= reach * reach).min_by(|a, b| a.0.total_cmp(&b.0));
+        let near =
+            self.session.as_ref().map(|s| s.port_points(page)).unwrap_or_default().into_iter().map(|(q, _)| (len2(q, raw), q)).filter(|(d, _)| *d <= reach * reach).min_by(|a, b| a.0.total_cmp(&b.0));
         match near {
             Some((_, q)) => q,
             None => self.snap_point(page, raw, tol).0,

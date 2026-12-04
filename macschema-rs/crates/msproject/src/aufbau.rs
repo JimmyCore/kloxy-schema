@@ -314,11 +314,7 @@ fn sample(doc: &Doc, h: &PageHeader) -> Vec<(Band, f64)> {
         out.push((band, p[1] - base));
     }
     let wide = h.frame[2] * 0.4;
-    let top = crate::kits::rails_of(doc)
-        .into_iter()
-        .filter(|r| r.x1 - r.x0 >= wide && matches!(r.name.as_str(), "L1" | "L2" | "L3" | "L" | "N" | "PE"))
-        .map(|r| r.y)
-        .fold(f64::MIN, f64::max);
+    let top = crate::kits::rails_of(doc).into_iter().filter(|r| r.x1 - r.x0 >= wide && matches!(r.name.as_str(), "L1" | "L2" | "L3" | "L" | "N" | "PE")).map(|r| r.y).fold(f64::MIN, f64::max);
     if top > f64::MIN {
         out.push((Band::Rails, top - base));
     }
@@ -507,7 +503,11 @@ pub fn page_state(doc: &Doc) -> String {
             out.push(if a == i { format!("{}", a as i64 + first) } else { format!("{}–{}", a as i64 + first, i as i64 + first) });
             i += 1;
         }
-        if out.is_empty() { "keine".into() } else { out.join(", ") }
+        if out.is_empty() {
+            "keine".into()
+        } else {
+            out.join(", ")
+        }
     };
     if devices == 0 && rails.is_empty() {
         return "leer (nur Formular)".into();
@@ -542,7 +542,13 @@ pub fn check(aufbau: &Aufbau, doc: &Doc, from: usize) -> Vec<(usize, String)> {
         let want = page.y(&h, band);
         let ok = (p[1] - want).abs() < 0.5 || (band == Band::Terminals && rows.iter().any(|r| (r - p[1]).abs() < 0.5));
         if !ok {
-            let tag = (a..=b).map(|i| &doc.objects[i]).find(|o| o.kind() == "sKen").and_then(|o| o.text()).map(|t| t.trim().replace('\n', " ")).filter(|t| !t.is_empty()).unwrap_or_else(|| "ohne Kennzeichen".into());
+            let tag = (a..=b)
+                .map(|i| &doc.objects[i])
+                .find(|o| o.kind() == "sKen")
+                .and_then(|o| o.text())
+                .map(|t| t.trim().replace('\n', " "))
+                .filter(|t| !t.is_empty())
+                .unwrap_or_else(|| "ohne Kennzeichen".into());
             out.push((a, format!("Blattaufbau, {}: {tag} liegt auf y {:.0}, richtig ist y {:.0}", band.name(), p[1], want)));
         }
     }
@@ -630,7 +636,15 @@ mod tests {
     #[test]
     fn a_new_sheet_goes_where_its_plant_is() {
         let p = |n: i64, t: &str| (n, t.to_string());
-        let pages = vec![p(1, "Deckblatt"), p(2, "Adressen"), p(100, "H01 Fernwärme / Anlagedeckblatt"), p(101, "H01 Fernwärme Pumpe"), p(130, "H12 Gruppe FBH / Anlagedeckblatt"), p(131, "H12 Gruppe FBH Pumpe"), p(200, "L01 Lüftung")];
+        let pages = vec![
+            p(1, "Deckblatt"),
+            p(2, "Adressen"),
+            p(100, "H01 Fernwärme / Anlagedeckblatt"),
+            p(101, "H01 Fernwärme Pumpe"),
+            p(130, "H12 Gruppe FBH / Anlagedeckblatt"),
+            p(131, "H12 Gruppe FBH Pumpe"),
+            p(200, "L01 Lüftung"),
+        ];
         // bestehende Anlage: hinter ihre Blätter
         assert_eq!(new_page_number(&pages, "H12 Gruppe FBH Ventil", 1), Some(132));
         // neue Anlage: nächster freier Zehnerblock nach der Anlage davor, nicht Blatt 3

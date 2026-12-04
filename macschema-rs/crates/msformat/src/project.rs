@@ -159,11 +159,8 @@ impl Project {
             return;
         }
         // usage counts of the removed symbols
-        let removed: Vec<(Option<i64>, Option<String>)> = self
-            .symbols()
-            .filter(|r| ids.contains(&rec_index(r)))
-            .map(|r| (r.get_str("ken").and_then(|v| v.trim().parse().ok()), r.get_str("typ")))
-            .collect();
+        let removed: Vec<(Option<i64>, Option<String>)> =
+            self.symbols().filter(|r| ids.contains(&rec_index(r))).map(|r| (r.get_str("ken").and_then(|v| v.trim().parse().ok()), r.get_str("typ"))).collect();
         for (ken, typ) in removed {
             if let Some(k) = ken {
                 self.ken_used_delta(k, -1);
@@ -184,9 +181,7 @@ impl Project {
         if let Some(sec) = self.main.section_mut("CABINET") {
             for r in sec.records_mut() {
                 let before = r.lines.len();
-                r.lines.retain(|l| {
-                    !(l.key() == b"sym" && l.value_str().trim().parse::<i64>().map(|v| ids.contains(&v)).unwrap_or(false))
-                });
+                r.lines.retain(|l| !(l.key() == b"sym" && l.value_str().trim().parse::<i64>().map(|v| ids.contains(&v)).unwrap_or(false)));
                 let removed = before - r.lines.len();
                 if removed > 0 {
                     if let Some(c) = r.get_str("cnt").and_then(|s| s.trim().parse::<i64>().ok()) {
@@ -280,7 +275,8 @@ impl Project {
     pub fn add_page(&mut self, num: i64, fmt: &str, txt: &str, anl: &str, ort: &str, today: &str) -> i64 {
         let idx = self.pages.iter().map(|p| p.index).max().unwrap_or(0) + 1;
         let mut r = Record::new(format!("Pge {idx}"));
-        for (k, v) in [("num", num.to_string()), ("idx", "-".into()), ("fmt", fmt.into()), ("cre", today.into()), ("mod", today.into()), ("anl", anl.into()), ("ort", ort.into()), ("txt", txt.into())] {
+        for (k, v) in [("num", num.to_string()), ("idx", "-".into()), ("fmt", fmt.into()), ("cre", today.into()), ("mod", today.into()), ("anl", anl.into()), ("ort", ort.into()), ("txt", txt.into())]
+        {
             if !v.is_empty() {
                 r.lines.push(Line::new(format!("{k} {v}")));
             }

@@ -233,10 +233,7 @@ pub fn boiler_with_buffer() -> Typical {
             pipe(at([480.0, 45.0]), port("s4", 1), rl, true, false),
             pipe(port("s4", 0), port("b", 3), rl, false, false),
         ],
-        notes: vec![
-            Note { at: [440.0, 93.0], text: "Vorlauf Verbraucher" },
-            Note { at: [440.0, 25.0], text: "Rücklauf Verbraucher" },
-        ],
+        notes: vec![Note { at: [440.0, 93.0], text: "Vorlauf Verbraucher" }, Note { at: [440.0, 25.0], text: "Rücklauf Verbraucher" }],
     }
 }
 
@@ -320,7 +317,17 @@ fn ports_of(id: &str) -> Vec<[f64; 2]> {
 /// drawn until then (the caller takes the undo point before and takes it back on an error).
 // Mehrere Argumente: öffentliche Schnittstelle (mscore ruft sie so auf); jedes ist ein eigener Kontext (Blatt, Anlage, Katalog ...).
 #[allow(clippy::too_many_arguments)]
-pub fn place(s: &mut Session, page: i64, origin: [f64; 2], t: &Typical, anlage: &str, plant: &mut PlantModel, cat: &Catalog, media_table: &MediaTable, tpl: &PrincipleTemplate) -> Result<Placed, String> {
+pub fn place(
+    s: &mut Session,
+    page: i64,
+    origin: [f64; 2],
+    t: &Typical,
+    anlage: &str,
+    plant: &mut PlantModel,
+    cat: &Catalog,
+    media_table: &MediaTable,
+    tpl: &PrincipleTemplate,
+) -> Result<Placed, String> {
     if anlage.trim().is_empty() {
         return Err("Ohne Anlage lassen sich die Aggregate nicht anlegen.".into());
     }

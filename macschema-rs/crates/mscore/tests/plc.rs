@@ -351,7 +351,9 @@ fn assignment_table_edits_single_fields() {
     let (mut w, _) = open_copy("table");
     assert!(exec_arg(&mut w, "plc.station", Some("aktion=neu;kopf=PCD3.M5540;kennzeichen=-A1")).ok);
     assert!(exec_arg(&mut w, "plc.module", Some("station=-A1;steckplatz=0;typ=PCD3.E110")).ok);
-    let ch = |w: &Workspace, c: &str| plc::overview(w).stations[0].slots[0].module.as_ref().unwrap().channels.iter().find(|x| x.name == c).unwrap().uses.first().map(|u| (u.dp.clone(), u.text.clone(), u.device.clone()));
+    let ch = |w: &Workspace, c: &str| {
+        plc::overview(w).stations[0].slots[0].module.as_ref().unwrap().channels.iter().find(|x| x.name == c).unwrap().uses.first().map(|u| (u.dp.clone(), u.text.clone(), u.device.clone()))
+    };
     let r = exec_arg(&mut w, "plc.assign", Some("aktion=aendern;station=-A1;steckplatz=0;kanal=E2;feld=text;wert=Störung Pumpe"));
     assert!(r.ok, "{}", r.message);
     assert_eq!(ch(&w, "E2"), Some(("A1.0-E2".into(), "Störung Pumpe".into(), String::new())));
@@ -844,7 +846,15 @@ fn native_fixture(w: &mut Workspace) -> (i64, i64, i64, i64) {
     p.put_sym(sym(holder, &[("kind", "MGer_K".into()), ("lage", format!("{cp}.2")), ("pge", ci.to_string()), ("typ", "PCD2.C2000".into())]));
     p.put_sym(sym(card, &[("kind", "MMod_D".into()), ("lage", format!("{cp}.3")), ("pge", ci.to_string()), ("typ", "PCD2.E165".into()), ("name", "SPS MODUL 16/08".into())]));
     let texts = |a: &str| vec![("txt", "AS1.Slot11.DI00".to_string()), ("tx1", a.to_string()), ("tx2", "Lüftung Sporthalle".into()), ("tx3", "Störung".into())];
-    let mut rl = vec![("kind", "lMod_000".to_string()), ("lage", format!("{cp}.3")), ("pge", ci.to_string()), ("sym", bx.to_string()), ("mod", card.to_string()), ("name", "SPS DP".into()), ("ans", "0".into())];
+    let mut rl = vec![
+        ("kind", "lMod_000".to_string()),
+        ("lage", format!("{cp}.3")),
+        ("pge", ci.to_string()),
+        ("sym", bx.to_string()),
+        ("mod", card.to_string()),
+        ("name", "SPS DP".into()),
+        ("ans", "0".into()),
+    ];
     rl.extend(texts("L01.VE21.SM01"));
     p.put_sym(sym(row, &rl));
     let mut bl = vec![("kind", "LAbb_inp".to_string()), ("lage", format!("{bp}.2")), ("pge", bi.to_string()), ("sym", row.to_string()), ("name", "SPS unten".into()), ("ans", "0".into())];
@@ -865,7 +875,10 @@ fn native_fixture(w: &mut Workspace) -> (i64, i64, i64, i64) {
         y.rec.set("sym", &id.to_string());
         y.rec.set("ref", &partner.to_string());
         doc.objects.push(y);
-        for (n, (k, t)) in [("sLge", format!("/{lage}")), ("sBez", "AS1.Slot11.DI00".into()), ("sTx1", "L01.VE21.SM01".into()), ("sTx2", "Lüftung Sporthalle".into()), ("sTx3", "Störung".into())].into_iter().enumerate() {
+        for (n, (k, t)) in [("sLge", format!("/{lage}")), ("sBez", "AS1.Slot11.DI00".into()), ("sTx1", "L01.VE21.SM01".into()), ("sTx2", "Lüftung Sporthalle".into()), ("sTx3", "Störung".into())]
+            .into_iter()
+            .enumerate()
+        {
             let mut o = Obj::new(k, Style::initial());
             o.rec.set("sym", &id.to_string());
             o.set_nums("rect", &[at[0], at[1] + 20.0 * n as f64, 136.0, 9.0]);
@@ -1185,7 +1198,10 @@ fn sym_pt(w: &Workspace, pg: i64, sym: i64) -> [f64; 2] {
 
 fn slot_refs(w: &Workspace) -> Vec<(i64, String)> {
     let p = w.session.as_ref().unwrap().project().unwrap();
-    p.symbols().filter(|r| r.get_str("sign").is_some_and(|g| g.trim() == msproject::plcsymbols::SLOT_REF)).map(|r| (msformat::project::rec_index(r), r.get_str("sym").unwrap_or_default().trim().to_string())).collect()
+    p.symbols()
+        .filter(|r| r.get_str("sign").is_some_and(|g| g.trim() == msproject::plcsymbols::SLOT_REF))
+        .map(|r| (msformat::project::rec_index(r), r.get_str("sym").unwrap_or_default().trim().to_string()))
+        .collect()
 }
 
 /// Offene Punkte aus Etappe 4: Kartenverweis im Steckplatz der CPU (folgt beim Umstecken, fällt beim Entfernen weg),
@@ -1220,7 +1236,10 @@ fn native_slot_refs_supply_and_rows_move_with_the_card() {
     assert_eq!(names.iter().filter(|n| *n == "L+").count(), 2, "{names:?}");
     assert_eq!(names.iter().filter(|n| *n == "M").count(), 2, "{names:?}");
     let pin9 = d.objects.iter().find(|o| o.kind() == "sAns" && o.int("sym") == Some(card) && o.text().is_some_and(|t| t.trim() == "9")).and_then(|o| o.nums("pt")).unwrap();
-    assert!(d.objects.iter().any(|o| o.kind() == "Line" && o.nums("line").is_some_and(|l| (l[0] - pin9[0]).abs() < 0.01 && (l[1] - pin9[1]).abs() < 0.01 && (l[2] - pin9[0]).abs() < 0.01)), "Leitung von Klemme 9 senkrecht hinunter");
+    assert!(
+        d.objects.iter().any(|o| o.kind() == "Line" && o.nums("line").is_some_and(|l| (l[0] - pin9[0]).abs() < 0.01 && (l[1] - pin9[1]).abs() < 0.01 && (l[2] - pin9[0]).abs() < 0.01)),
+        "Leitung von Klemme 9 senkrecht hinunter"
+    );
     // umstecken: der Verweis wandert in Steckplatz 3
     let r = exec_arg(&mut w, "plc.module", Some("aktion=umstecken;station=1;steckplatz=1;nach=3"));
     assert!(r.ok, "{}", r.message);
@@ -1236,7 +1255,12 @@ fn native_slot_refs_supply_and_rows_move_with_the_card() {
     }
     let d = w.session.as_ref().unwrap().doc(990).unwrap();
     let row_i = d.objects.iter().position(|o| o.kind() == "Symb" && o.int("sym") == Some(row)).unwrap();
-    assert!(w.selection.contains(&row_i), "Zeile in der Auswahl: {:?} {:?}", w.sel_page, w.selection.iter().map(|i| (d.objects[*i].kind(), d.objects[*i].get("kind"), d.objects[*i].int("sym"))).collect::<Vec<_>>());
+    assert!(
+        w.selection.contains(&row_i),
+        "Zeile in der Auswahl: {:?} {:?}",
+        w.sel_page,
+        w.selection.iter().map(|i| (d.objects[*i].kind(), d.objects[*i].get("kind"), d.objects[*i].int("sym"))).collect::<Vec<_>>()
+    );
     assert!(exec_arg(&mut w, "edit.nudge", Some("dx=2;dy=0")).ok);
     let (cp2, rp2) = (sym_pt(&w, 990, card), sym_pt(&w, 990, row));
     assert!(cp2[0] > cp[0]);
@@ -1245,7 +1269,13 @@ fn native_slot_refs_supply_and_rows_move_with_the_card() {
     let r = exec_arg(&mut w, "plc.module", Some("aktion=entfernen;station=1;steckplatz=3"));
     assert!(r.ok, "{}", r.message);
     let refs = slot_refs(&w);
-    assert!(refs.is_empty(), "{} {refs:?} Karte noch da: {:?} Verweis auf Blatt: {:?}", r.message, w.session.as_ref().unwrap().project().unwrap().sym(card).is_some(), w.session.as_ref().unwrap().doc(12).unwrap().objects.iter().filter(|o| o.kind() == "Symb" && o.int("sym") == Some(refs[0].0)).count());
+    assert!(
+        refs.is_empty(),
+        "{} {refs:?} Karte noch da: {:?} Verweis auf Blatt: {:?}",
+        r.message,
+        w.session.as_ref().unwrap().project().unwrap().sym(card).is_some(),
+        w.session.as_ref().unwrap().doc(12).unwrap().objects.iter().filter(|o| o.kind() == "Symb" && o.int("sym") == Some(refs[0].0)).count()
+    );
 }
 
 /// Kartenverweis auch im Modulträger: Steckplatz 4 ist der erste des Trägers nach der CPU mit 4 Plätzen.

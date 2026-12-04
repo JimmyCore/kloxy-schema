@@ -128,7 +128,8 @@ impl Session {
                 match groups.iter_mut().find(|g| g.sym == m) {
                     Some(g) => g.width_mm += it.w,
                     None => {
-                        let (tag, typ) = if m == *e { (it.tag.clone(), it.typ.clone()) } else { self.project().and_then(|p| cab_item(p, m)).map(|x| (x.tag, x.typ)).unwrap_or((it.tag.clone(), it.typ.clone())) };
+                        let (tag, typ) =
+                            if m == *e { (it.tag.clone(), it.typ.clone()) } else { self.project().and_then(|p| cab_item(p, m)).map(|x| (x.tag, x.typ)).unwrap_or((it.tag.clone(), it.typ.clone())) };
                         groups.push(CabGroup { sym: m, tag, typ, width_mm: it.w });
                     }
                 }

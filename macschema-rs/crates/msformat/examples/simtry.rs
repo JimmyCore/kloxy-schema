@@ -20,6 +20,12 @@ fn main() {
         t.coils_on = r1.coils_on.clone();
         let r2 = simulate(&pot, &t);
         let pins: Vec<String> = pot.sym_pins.get(&m).map(|v| v.iter().map(|p| p.2.clone()).collect()).unwrap_or_default();
-        println!("press {} pins {:?}: on {:?} -> after release {:?}", name(&s, m), pins, r1.energized.iter().map(|x| name(&s, *x)).collect::<Vec<_>>(), r2.energized.iter().map(|x| name(&s, *x)).collect::<Vec<_>>());
+        println!(
+            "press {} pins {:?}: on {:?} -> after release {:?}",
+            name(&s, m),
+            pins,
+            r1.energized.iter().map(|x| name(&s, *x)).collect::<Vec<_>>(),
+            r2.energized.iter().map(|x| name(&s, *x)).collect::<Vec<_>>()
+        );
     }
 }

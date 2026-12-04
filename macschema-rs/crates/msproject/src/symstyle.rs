@@ -198,10 +198,14 @@ mod tests {
         // nichts mehr im alten Stil, Kennzeichen und Verbindungen wie vorher
         let doc = s.doc(11).unwrap();
         assert!(scan_page(doc, 11, &map, &find).is_empty());
-        let now: Vec<String> = doc.groups().iter().filter_map(|(a, b)| {
-            let si = (*a..=*b).find(|i| doc.objects[*i].kind() == "Symb")?;
-            (placed_id(doc, si).as_deref() == Some("FAM101")).then(|| (*a..=*b).map(|i| &doc.objects[i]).find(|x| x.kind() == "sKen").and_then(|x| x.text()).unwrap_or_default().trim().to_string())
-        }).collect();
+        let now: Vec<String> = doc
+            .groups()
+            .iter()
+            .filter_map(|(a, b)| {
+                let si = (*a..=*b).find(|i| doc.objects[*i].kind() == "Symb")?;
+                (placed_id(doc, si).as_deref() == Some("FAM101")).then(|| (*a..=*b).map(|i| &doc.objects[i]).find(|x| x.kind() == "sKen").and_then(|x| x.text()).unwrap_or_default().trim().to_string())
+            })
+            .collect();
         assert_eq!(now.len(), tags.len());
         for t in &tags {
             assert!(now.contains(t), "Kennzeichen {t} fehlt nach dem Tausch: {now:?}");
@@ -229,7 +233,7 @@ mod tests {
 
     #[test]
     fn standard_reports_and_fixes_the_old_style() {
-        use crate::standard::{apply_fixes_with, check_with, StdFix, StdRule, Standard};
+        use crate::standard::{apply_fixes_with, check_with, Standard, StdFix, StdRule};
         let (Some((_b, dir)), Some(lib)) = (testutil::setup("symstyle-std"), testutil::library()) else { return };
         let mut s = Session::open(&dir).unwrap();
         for (n, _) in s.page_list() {

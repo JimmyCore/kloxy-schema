@@ -74,10 +74,12 @@ fn principle_places(w: &Workspace) -> HashMap<String, String> {
             }
         }
     }
-    out.into_iter().map(|(k, mut v)| {
-        v.sort();
-        (k, msproject::labels::place_refs(&v))
-    }).collect()
+    out.into_iter()
+        .map(|(k, mut v)| {
+            v.sort();
+            (k, msproject::labels::place_refs(&v))
+        })
+        .collect()
 }
 
 impl Workspace {
@@ -288,7 +290,8 @@ impl Workspace {
     /// Wohin ein Verweistext Prinzip ↔ Elektro zeigt (Blatt, `Sym`). Leer, wenn das Objekt keiner ist.
     pub(crate) fn xref_text_targets(&mut self, page: i64, idx: usize) -> Vec<(i64, i64)> {
         let has = self.kp.as_ref().is_some_and(|k| !k.plant.princ_labels.is_empty());
-        let is_text = self.session.as_ref().and_then(|s| s.doc(page)).and_then(|d| d.objects.get(idx)).is_some_and(|o| o.kind() == "Text" && o.text().is_some_and(|t| msproject::xrefs::is_place_text(&t)));
+        let is_text =
+            self.session.as_ref().and_then(|s| s.doc(page)).and_then(|d| d.objects.get(idx)).is_some_and(|o| o.kind() == "Text" && o.text().is_some_and(|t| msproject::xrefs::is_place_text(&t)));
         if !has || !is_text {
             return vec![];
         }
@@ -489,7 +492,13 @@ mod tests {
         let r = crate::commands::exec_arg(&mut w, "pr.link", Some("bmk=-M1"));
         assert!(r.ok, "{}", r.message);
         // M1 steht auf Blatt 11, Spalte 4; das Prinzip-Symbol auf Blatt 50
-        let (m1, m1_lage) = { let s = w.session.as_ref().unwrap(); let p = s.project().unwrap(); let k = crate::plant::context::ken_for_tag(s, "-M1").unwrap(); let d = msproject::xrefs::syms_of_ken(s, k)[0]; (d, p.sym(d).unwrap().get_str("lage").unwrap().trim().to_string()) };
+        let (m1, m1_lage) = {
+            let s = w.session.as_ref().unwrap();
+            let p = s.project().unwrap();
+            let k = crate::plant::context::ken_for_tag(s, "-M1").unwrap();
+            let d = msproject::xrefs::syms_of_ken(s, k)[0];
+            (d, p.sym(d).unwrap().get_str("lage").unwrap().trim().to_string())
+        };
         // nativ: Teilsymbol von -M1 (Art LGer, sym, ken), Felder Kennzeichen und Lage, keine freien Texte
         {
             let s = w.session.as_ref().unwrap();
@@ -509,7 +518,10 @@ mod tests {
         let pdf = w.xref_pdf_links(&[11, 50]);
         assert!(pdf.get(&11).is_some_and(|v| !v.is_empty()), "{pdf:?}");
         // -M1 eine Spalte nach rechts: im Prinzip steht die neue Lage
-        let (pg, objs) = { let s = w.session.as_mut().unwrap(); s.locate_sym(m1).unwrap() };
+        let (pg, objs) = {
+            let s = w.session.as_mut().unwrap();
+            s.locate_sym(m1).unwrap()
+        };
         w.checkpoint();
         w.session.as_mut().unwrap().move_objects(pg, &objs, 200.0, 0.0);
         w.touch(pg);

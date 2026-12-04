@@ -160,7 +160,9 @@ fn references_are_links_also_in_the_pdf() {
         let d = s.doc(*n).unwrap();
         let h = d.header();
         pp.push(msformat::pdf::PdfPage { width: h.paper[2], height: h.paper[3], items: msformat::draw::doc_items(d, &()) });
-        links.push(all.iter().filter(|(m, _)| m == n).map(|(_, l)| msformat::pdf::PdfLink { rect: l.rect, page: pages.iter().position(|p| *p == l.page).unwrap(), at: l.at, uri: None }).collect::<Vec<_>>());
+        links.push(
+            all.iter().filter(|(m, _)| m == n).map(|(_, l)| msformat::pdf::PdfLink { rect: l.rect, page: pages.iter().position(|p| *p == l.page).unwrap(), at: l.at, uri: None }).collect::<Vec<_>>(),
+        );
     }
     let pdf = msformat::pdf::to_pdf_linked(&pp, &links);
     let text = String::from_utf8_lossy(&pdf);

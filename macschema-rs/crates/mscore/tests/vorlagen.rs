@@ -31,7 +31,10 @@ fn pins_dump() {
     copy_dir(&src, &dir.join("S.ewf"));
     let mut w = Workspace::open(&dir.join("S.ewf"));
     mscore::plc::ensure_symbols_now(&mut w);
-    for id in ["ET1008", "ET1009", "ET1010", "ET1017", "ETQ002", "ETF005", "ETF008", "ETF007", "ETT017", "ETX001", "ETX002", "ETX003", "ETX004", "ETQ007", "ETK001", "ET1007", "ET1001", "ETM005", "ETS007", "SPK001", "SPK005", "SPK003"] {
+    for id in [
+        "ET1008", "ET1009", "ET1010", "ET1017", "ETQ002", "ETF005", "ETF008", "ETF007", "ETT017", "ETX001", "ETX002", "ETX003", "ETX004", "ETQ007", "ETK001", "ET1007", "ET1001", "ETM005", "ETS007",
+        "SPK001", "SPK005", "SPK003",
+    ] {
         match w.book.find(id) {
             Some(e) => {
                 let f = w.book.symbol(&e.path).unwrap();

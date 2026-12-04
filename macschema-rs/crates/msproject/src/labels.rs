@@ -13,8 +13,8 @@
 //! Stored in the company profile (`CompanyProfile::labels`), the same for the whole team.
 
 use msformat::library::Article;
-use msformat::session::chantext::{is_channel_kind, ChanReport};
 use msformat::session::chantext::TextFix;
+use msformat::session::chantext::{is_channel_kind, ChanReport};
 use msformat::session::nets::Potentials;
 use msformat::session::Session;
 use serde::{Deserialize, Serialize};
@@ -182,7 +182,8 @@ pub fn label_report_with(s: &Session, pot: &Potentials, chan: &ChanReport, templ
     }
     // je Blatt einmal: Einstellungen (Anlage, Ort) und Funktionstitel; pro Symbol wäre das quadratisch
     let page_nums: std::collections::BTreeSet<i64> = symb.values().map(|x| x.0).collect();
-    let page_info: HashMap<i64, (msformat::session::PageSettings, Vec<msformat::session::structure::PageFunction>)> = page_nums.into_iter().map(|n| (n, (s.page_settings(n).unwrap_or_default(), s.page_functions(n)))).collect();
+    let page_info: HashMap<i64, (msformat::session::PageSettings, Vec<msformat::session::structure::PageFunction>)> =
+        page_nums.into_iter().map(|n| (n, (s.page_settings(n).unwrap_or_default(), s.page_functions(n)))).collect();
     let field_text = |sym: i64, kind: &str| fields.get(&sym).and_then(|v| v.iter().find(|f| f.0 == kind)).map(|f| f.3.clone()).unwrap_or_default();
     let by_typ: HashMap<String, &Article> = articles.iter().map(|a| (a.typ.trim().to_lowercase(), a)).collect();
     let values_of = |sym: i64| -> HashMap<String, String> {
@@ -274,7 +275,16 @@ pub fn label_report_with(s: &Session, pot: &Potentials, chan: &ChanReport, templ
     for ((tname, lib, field), (n, page, objs, at, symbol)) in nofield {
         let fname = FIELDS.iter().find(|f| f.0 == field).map(|f| f.1).unwrap_or(&field);
         let times = if n > 1 { format!(" ({n}×)") } else { String::new() };
-        report.findings.push(LabelFinding { kind: LabelKind::NoField, page, objs, at, text: format!("Symbol „{lib}“ hat kein Feld {fname} für Vorlage „{tname}“{times}"), fix: None, current: String::new(), symbol });
+        report.findings.push(LabelFinding {
+            kind: LabelKind::NoField,
+            page,
+            objs,
+            at,
+            text: format!("Symbol „{lib}“ hat kein Feld {fname} für Vorlage „{tname}“{times}"),
+            fix: None,
+            current: String::new(),
+            symbol,
+        });
     }
     report
 }

@@ -205,12 +205,7 @@ impl Session {
                 role = n.trim().to_string();
             }
         }
-        let tag = r
-            .get_str("ken")
-            .and_then(|k| k.trim().parse::<i64>().ok())
-            .and_then(|k| self.project()?.ken(k).cloned())
-            .map(|k| self.display_tag(&k, page).replace('\n', ""))
-            .unwrap_or_default();
+        let tag = r.get_str("ken").and_then(|k| k.trim().parse::<i64>().ok()).and_then(|k| self.project()?.ken(k).cloned()).map(|k| self.display_tag(&k, page).replace('\n', "")).unwrap_or_default();
         let mut s = role;
         if !tag.is_empty() {
             s.push(' ');

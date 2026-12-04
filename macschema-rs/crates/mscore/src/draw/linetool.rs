@@ -244,7 +244,13 @@ impl Workspace {
             return (vec![], None);
         }
         // eine Gruppe mehrerer Geräte trägt kein einzelnes Kennzeichen
-        let name = if syms.len() > 1 { format!("{} Geräte", syms.len()) } else if tag.is_empty() { "Gerät".to_string() } else { tag };
+        let name = if syms.len() > 1 {
+            format!("{} Geräte", syms.len())
+        } else if tag.is_empty() {
+            "Gerät".to_string()
+        } else {
+            tag
+        };
         (marks, Some(format!("{name}, {joined} von {pins} Anschlüssen belegt")))
     }
 

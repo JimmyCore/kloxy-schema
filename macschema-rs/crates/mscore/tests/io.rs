@@ -66,7 +66,9 @@ fn free_pin(w: &mut Workspace, page: i64, tag: &str, pin: &str) {
             .iter()
             .enumerate()
             .filter(|(_, o)| o.kind() == "Line")
-            .filter(|(_, o)| o.nums("line").map(|v| v.len() >= 4 && (((v[0] - pt[0]).abs() < 0.2 && (v[1] - pt[1]).abs() < 0.2) || ((v[2] - pt[0]).abs() < 0.2 && (v[3] - pt[1]).abs() < 0.2))).unwrap_or(false))
+            .filter(|(_, o)| {
+                o.nums("line").map(|v| v.len() >= 4 && (((v[0] - pt[0]).abs() < 0.2 && (v[1] - pt[1]).abs() < 0.2) || ((v[2] - pt[0]).abs() < 0.2 && (v[3] - pt[1]).abs() < 0.2))).unwrap_or(false)
+            })
             .map(|(i, _)| i)
             .collect();
         (pt, wires)

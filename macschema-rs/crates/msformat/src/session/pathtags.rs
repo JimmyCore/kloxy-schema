@@ -104,7 +104,11 @@ fn fits_base(cur: &str, base: &str) -> bool {
     if cur.eq_ignore_ascii_case(base) {
         return true;
     }
-    cur.len() > base.len() + 1 && cur[..base.len()].eq_ignore_ascii_case(base) && cur.as_bytes()[base.len()] == b'.' && cur[base.len() + 1..].bytes().all(|b| b.is_ascii_digit()) && !cur[base.len() + 1..].starts_with('0')
+    cur.len() > base.len() + 1
+        && cur[..base.len()].eq_ignore_ascii_case(base)
+        && cur.as_bytes()[base.len()] == b'.'
+        && cur[base.len() + 1..].bytes().all(|b| b.is_ascii_digit())
+        && !cur[base.len() + 1..].starts_with('0')
 }
 
 /// Ist das ein brauchbares Muster? Kennbuchstabe und Pfad müssen darin vorkommen, sonst wären die Kennzeichen nicht
@@ -185,12 +189,25 @@ impl Session {
                 continue;
             }
             let master = rec_index(s);
-            units.push(Unit { master, subs: subs.get(&master).cloned().unwrap_or_default(), ken, letter, anl: kr.get_str("anl").unwrap_or_default(), ort: kr.get_str("ort").unwrap_or_default(), kind, key });
+            units.push(Unit {
+                master,
+                subs: subs.get(&master).cloned().unwrap_or_default(),
+                ken,
+                letter,
+                anl: kr.get_str("anl").unwrap_or_default(),
+                ort: kr.get_str("ort").unwrap_or_default(),
+                kind,
+                key,
+            });
         }
         // belegte Kennzeichen der Geräte, die nicht mitmachen (Kabel, fixierte …)
         let taking: HashSet<i64> = units.iter().map(|u| u.ken).collect();
         // (Abbruchstellen tragen das Kennzeichen ihres Herkunftsgeräts mit und belegen nichts)
-        let reserved: HashSet<(String, String, String)> = p.kens().filter(|r| !taking.contains(&rec_index(r)) && !r.get_str("kind").is_some_and(|k| k.contains("Abb") && !k.trim().starts_with('M'))).map(|r| (r.get_str("txt").unwrap_or_default().trim().to_ascii_uppercase(), r.get_str("anl").unwrap_or_default(), r.get_str("ort").unwrap_or_default())).collect();
+        let reserved: HashSet<(String, String, String)> = p
+            .kens()
+            .filter(|r| !taking.contains(&rec_index(r)) && !r.get_str("kind").is_some_and(|k| k.contains("Abb") && !k.trim().starts_with('M')))
+            .map(|r| (r.get_str("txt").unwrap_or_default().trim().to_ascii_uppercase(), r.get_str("anl").unwrap_or_default(), r.get_str("ort").unwrap_or_default()))
+            .collect();
         // je Kennzeichen-Datensatz: die erste Einheit behält ihn, weitere (aufgeteilte Leisten) bekommen einen neuen
         let mut first_of: HashMap<i64, usize> = HashMap::new();
         for (i, u) in units.iter().enumerate() {
@@ -529,11 +546,15 @@ mod tests {
         assert!(!rep.renamed.is_empty());
         // keine doppelten Kennzeichen je Anlage und Ort
         let p = s.project().unwrap();
-        let mut keys: Vec<(String, String, String)> = p.kens().map(|r| (r.get_str("txt").unwrap_or_default(), r.get_str("anl").unwrap_or_default(), r.get_str("ort").unwrap_or_default())).filter(|k| !k.0.is_empty()).collect();
+        let mut keys: Vec<(String, String, String)> =
+            p.kens().map(|r| (r.get_str("txt").unwrap_or_default(), r.get_str("anl").unwrap_or_default(), r.get_str("ort").unwrap_or_default())).filter(|k| !k.0.is_empty()).collect();
         let n = keys.len();
         keys.sort();
         keys.dedup();
-        let all: Vec<(String, String, String, i64, String)> = p.kens().map(|r| (r.get_str("txt").unwrap_or_default(), r.get_str("anl").unwrap_or_default(), r.get_str("ort").unwrap_or_default(), rec_index(r), r.get_str("kind").unwrap_or_default())).collect();
+        let all: Vec<(String, String, String, i64, String)> = p
+            .kens()
+            .map(|r| (r.get_str("txt").unwrap_or_default(), r.get_str("anl").unwrap_or_default(), r.get_str("ort").unwrap_or_default(), rec_index(r), r.get_str("kind").unwrap_or_default()))
+            .collect();
         // Abbruchstellen zeigen das Kennzeichen ihres Herkunftsgeräts: F2 wurde 12F1
         assert!(all.iter().filter(|a| a.4 == "lAbb").all(|a| a.0 == "12F1"), "{all:?}");
         let all: Vec<_> = all.into_iter().filter(|a| !a.4.contains("Abb")).collect();

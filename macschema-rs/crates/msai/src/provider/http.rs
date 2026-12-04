@@ -84,7 +84,10 @@ pub(crate) fn post_stream(url: &str, headers: &[(&str, &str)], body: &Value, on_
     let raw = ctype.is_empty() || ctype.starts_with("audio/pcm") || ctype.starts_with("audio/l16") || ctype.starts_with("audio/raw") || ctype.starts_with("application/octet-stream");
     if !raw {
         let text = resp.body_mut().read_to_string().unwrap_or_default();
-        let detail = serde_json::from_str::<Value>(&text).ok().and_then(|v| v["error"]["message"].as_str().or_else(|| v["error"].as_str()).or_else(|| v["detail"].as_str()).map(String::from)).unwrap_or_else(|| text.chars().take(200).collect());
+        let detail = serde_json::from_str::<Value>(&text)
+            .ok()
+            .and_then(|v| v["error"]["message"].as_str().or_else(|| v["error"].as_str()).or_else(|| v["detail"].as_str()).map(String::from))
+            .unwrap_or_else(|| text.chars().take(200).collect());
         return Err(LlmError::new(ErrorKind::Parse, 200, format!("Der Dienst liefert kein rohes Audio ({ctype}). {detail}").trim().to_string()));
     }
     let mut rd = resp.body_mut().as_reader();

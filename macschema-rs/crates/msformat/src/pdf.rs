@@ -13,15 +13,8 @@ pub struct PdfPage {
     pub items: Vec<Item>,
 }
 
-const FONTS: [(&[u8], &str); 7] = [
-    (b"F1", "Helvetica"),
-    (b"F2", "Helvetica-Bold"),
-    (b"F3", "Helvetica-Oblique"),
-    (b"F4", "Helvetica-BoldOblique"),
-    (b"F5", "Times-Roman"),
-    (b"F6", "Courier"),
-    (b"F7", "Symbol"),
-];
+const FONTS: [(&[u8], &str); 7] =
+    [(b"F1", "Helvetica"), (b"F2", "Helvetica-Bold"), (b"F3", "Helvetica-Oblique"), (b"F4", "Helvetica-BoldOblique"), (b"F5", "Times-Roman"), (b"F6", "Courier"), (b"F7", "Symbol")];
 
 fn font_for(font: &str, bold: bool, italic: bool) -> (&'static [u8], f32) {
     let l = font.to_ascii_lowercase();

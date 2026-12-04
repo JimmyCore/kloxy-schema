@@ -112,16 +112,16 @@ pub fn to_dxf(width: f64, height: f64, items: &[Item]) -> Vec<u8> {
                     if *c == crate::draw::Color::WHITE {
                         // fall through to the outline
                     } else {
-                    // triangle fan as SOLIDs (R12 has no hatch)
-                    for i in 1..pts.len() - 1 {
-                        let (a, b, c) = (pts[0], pts[i], pts[i + 1]);
-                        pair(&mut o, 0, "SOLID");
-                        pair(&mut o, 8, "0");
-                        for (k, p) in [a, b, c, c].iter().enumerate() {
-                            pair(&mut o, 10 + k as i32, &n(p[0]));
-                            pair(&mut o, 20 + k as i32, &n(p[1]));
+                        // triangle fan as SOLIDs (R12 has no hatch)
+                        for i in 1..pts.len() - 1 {
+                            let (a, b, c) = (pts[0], pts[i], pts[i + 1]);
+                            pair(&mut o, 0, "SOLID");
+                            pair(&mut o, 8, "0");
+                            for (k, p) in [a, b, c, c].iter().enumerate() {
+                                pair(&mut o, 10 + k as i32, &n(p[0]));
+                                pair(&mut o, 20 + k as i32, &n(p[1]));
+                            }
                         }
-                    }
                     }
                 }
                 let Some(st) = stroke else { continue };

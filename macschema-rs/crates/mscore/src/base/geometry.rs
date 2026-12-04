@@ -80,11 +80,7 @@ pub fn in_rect(items: &[Item], r: [f64; 4], inside: bool, allowed: impl Fn(usize
         *e = [e[0].min(b[0]), e[1].min(b[1]), e[2].max(b[2]), e[3].max(b[3])];
     }
     let (x0, y0, x1, y1) = (r[0].min(r[2]), r[1].min(r[3]), r[0].max(r[2]), r[1].max(r[3]));
-    hit_box
-        .into_iter()
-        .filter(|(_, b)| if inside { b[0] >= x0 && b[2] <= x1 && b[1] >= y0 && b[3] <= y1 } else { b[2] >= x0 && b[0] <= x1 && b[3] >= y0 && b[1] <= y1 })
-        .map(|(o, _)| o)
-        .collect()
+    hit_box.into_iter().filter(|(_, b)| if inside { b[0] >= x0 && b[2] <= x1 && b[1] >= y0 && b[3] <= y1 } else { b[2] >= x0 && b[0] <= x1 && b[3] >= y0 && b[1] <= y1 }).map(|(o, _)| o).collect()
 }
 
 /// Punkt aufs Raster (relativ zum Nullpunkt des Blatts, wie EWF).

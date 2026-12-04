@@ -12,11 +12,11 @@
 //! Bezeichnungen der Anlagen liegen im Anlagenmodell (`<Name>.schemagpt.json`) und gehören nicht zum Verlauf.
 //! Argumente der Befehle sind Text: `schlüssel=wert` getrennt durch `;`, Listen innerhalb eines Werts mit `|`.
 
-use crate::out::{all_pages, current_page, out};
 use crate::base::args::{get, parse_args};
 use crate::commands::CommandOut;
-use crate::plant::pages::FormInfo;
 use crate::docs::projdata::{company_dir, ensure_kp, sidecar_save};
+use crate::out::{all_pages, current_page, out};
+use crate::plant::pages::FormInfo;
 use crate::workspace::{Workspace, WorkspaceInfo};
 use msformat::session::PageSettings;
 use msproject::firma::CompanyProfile;
@@ -206,7 +206,17 @@ impl Workspace {
 
     pub fn structure_info(&self) -> StructureInfo {
         let Some(s) = self.session.as_ref() else {
-            return StructureInfo { is_project: false, groups: vec![], trades: trades(), forms: vec![], default_form: String::new(), suggest_anl: "H01".into(), suggest_first: 100, first_page: 0, last_page: 0 };
+            return StructureInfo {
+                is_project: false,
+                groups: vec![],
+                trades: trades(),
+                forms: vec![],
+                default_form: String::new(),
+                suggest_anl: "H01".into(),
+                suggest_first: 100,
+                first_page: 0,
+                last_page: 0,
+            };
         };
         let names = self.kp.as_ref().map(|k| k.anlagen.clone()).unwrap_or_default();
         let groups: Vec<GroupInfo> = s
@@ -678,9 +688,18 @@ pub fn levels_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let info = w.levels();
     let a = parse_args(arg);
     if a.is_empty() {
-        let p: Vec<String> = info.plants.iter().map(|p| format!("={} {}{}", p.anl, if p.name.is_empty() { "–" } else { &p.name }, if p.function.is_empty() { String::new() } else { format!(" (=={})", p.function) })).collect();
+        let p: Vec<String> = info
+            .plants
+            .iter()
+            .map(|p| format!("={} {}{}", p.anl, if p.name.is_empty() { "–" } else { &p.name }, if p.function.is_empty() { String::new() } else { format!(" (=={})", p.function) }))
+            .collect();
         let o: Vec<String> = info.places.iter().map(|o| format!("+{}{}", o.ort, if o.parent.is_empty() { String::new() } else { format!(" (++{})", o.parent) })).collect();
-        return out(w, true, format!("Ebenen: Anlagen {}, Orte {}. Beispiel: {}", if p.is_empty() { "–".into() } else { p.join(", ") }, if o.is_empty() { "–".into() } else { o.join(", ") }, info.example), vec![]);
+        return out(
+            w,
+            true,
+            format!("Ebenen: Anlagen {}, Orte {}. Beispiel: {}", if p.is_empty() { "–".into() } else { p.join(", ") }, if o.is_empty() { "–".into() } else { o.join(", ") }, info.example),
+            vec![],
+        );
     }
     let (mut plants, mut places) = (info.plants, info.places);
     for (k, v) in &a {
@@ -721,7 +740,12 @@ pub fn sheet_props_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         },
         None => current_page(w),
     };
-    let patch = PagePatch { title: get(&a, &["titel", "title"]).map(str::to_string), anl: get(&a, &["anl", "anlage"]).map(str::to_string), ort: get(&a, &["ort"]).map(str::to_string), idx: get(&a, &["index", "idx"]).map(str::to_string) };
+    let patch = PagePatch {
+        title: get(&a, &["titel", "title"]).map(str::to_string),
+        anl: get(&a, &["anl", "anlage"]).map(str::to_string),
+        ort: get(&a, &["ort"]).map(str::to_string),
+        idx: get(&a, &["index", "idx"]).map(str::to_string),
+    };
     if patch.title.is_none() && patch.anl.is_none() && patch.ort.is_none() && patch.idx.is_none() {
         return match w.page_props(num) {
             Some(p) => out(w, true, format!("Blatt {}: „{}“, ={}, +{}, Index {}, {}", p.num, p.title, p.anl, p.ort, if p.idx.is_empty() { "–" } else { &p.idx }, p.shown), vec![]),

@@ -35,12 +35,7 @@ impl Session {
     pub fn tag_format(&self) -> TagFormat {
         let s = self.project().and_then(|p| p.header("bmk")).unwrap_or_else(|| "knn_pre_upr_din".into());
         let parts: Vec<&str> = s.trim().split('_').collect();
-        TagFormat {
-            mode: parts.first().copied().unwrap_or("man").to_string(),
-            prefix: parts.contains(&"pre"),
-            upper: parts.contains(&"upr"),
-            per_anl: parts.first() == Some(&"nrm"),
-        }
+        TagFormat { mode: parts.first().copied().unwrap_or("man").to_string(), prefix: parts.contains(&"pre"), upper: parts.contains(&"upr"), per_anl: parts.first() == Some(&"nrm") }
     }
 
     /// Sets the article type of the device containing object `idx`.
@@ -85,7 +80,11 @@ impl Session {
     /// Display text of a tag in the project format ("-K1" / "K1").
     /// The stored case is kept ("upper case" only applies to input).
     pub fn tag_text(&self, letter_and_num: &str) -> String {
-        if self.tag_format().prefix { format!("-{letter_and_num}") } else { letter_and_num.to_string() }
+        if self.tag_format().prefix {
+            format!("-{letter_and_num}")
+        } else {
+            letter_and_num.to_string()
+        }
     }
 
     /// sKen text of a tag on page `num`, as EWF shows it:
@@ -263,11 +262,7 @@ impl Session {
                 }
             }
             // tags of devices on these pages follow the page
-            let kens: Vec<i64> = p
-                .symbols()
-                .filter(|s| s.get_str("pge").and_then(|v| v.trim().parse::<i64>().ok()) == Some(idx))
-                .filter_map(|s| s.get_str("ken")?.trim().parse().ok())
-                .collect();
+            let kens: Vec<i64> = p.symbols().filter(|s| s.get_str("pge").and_then(|v| v.trim().parse::<i64>().ok()) == Some(idx)).filter_map(|s| s.get_str("ken")?.trim().parse().ok()).collect();
             if let Some(sec) = p.main.section_mut("KENNZEICHEN") {
                 for r in sec.records_mut() {
                     if kens.contains(&rec_index(r)) {
@@ -441,11 +436,7 @@ impl Session {
     /// Tags (Ken) of terminal strips / cables: (ken index, text).
     pub fn strips(&self, family: &str) -> Vec<(i64, String)> {
         let Some(p) = self.project() else { return vec![] };
-        let mut v: Vec<(i64, String)> = p
-            .kens()
-            .filter(|r| r.get_str("kind").map(|k| k.ends_with(family)).unwrap_or(false))
-            .map(|r| (rec_index(r), r.get_str("txt").unwrap_or_default()))
-            .collect();
+        let mut v: Vec<(i64, String)> = p.kens().filter(|r| r.get_str("kind").map(|k| k.ends_with(family)).unwrap_or(false)).map(|r| (rec_index(r), r.get_str("txt").unwrap_or_default())).collect();
         v.sort_by(|a, b| a.1.cmp(&b.1));
         v
     }

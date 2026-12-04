@@ -124,9 +124,37 @@ pub trait TextToSpeech {
 /// Fachwörter für den Erkennungshinweis (Whisper `prompt`): verbessert
 /// Schreibweise und Erkennung von Elektro-Begriffen deutlich.
 pub const DOMAIN_VOCABULARY: &[&str] = &[
-    "Schütz", "Hilfsschütz", "Motorschutzschalter", "Leitungsschutzschalter", "FI-Schutzschalter", "Klemmleiste", "Klemme", "Kennzeichen",
-    "Querverweis", "Stromlaufplan", "Schaltschrank", "Klemmenplan", "Betriebsmittel", "Spule", "Schliesser", "Öffner", "Wechsler", "PE", "N", "L1", "L2",
-    "L3", "-K1", "-Q1", "-F1", "-X1", "-M1", "SPS", "Frequenzumrichter", "Zeitrelais", "Blatt",
+    "Schütz",
+    "Hilfsschütz",
+    "Motorschutzschalter",
+    "Leitungsschutzschalter",
+    "FI-Schutzschalter",
+    "Klemmleiste",
+    "Klemme",
+    "Kennzeichen",
+    "Querverweis",
+    "Stromlaufplan",
+    "Schaltschrank",
+    "Klemmenplan",
+    "Betriebsmittel",
+    "Spule",
+    "Schliesser",
+    "Öffner",
+    "Wechsler",
+    "PE",
+    "N",
+    "L1",
+    "L2",
+    "L3",
+    "-K1",
+    "-Q1",
+    "-F1",
+    "-X1",
+    "-M1",
+    "SPS",
+    "Frequenzumrichter",
+    "Zeitrelais",
+    "Blatt",
 ];
 
 /// Wörter eines Textes für den Vergleich: klein, ohne Satzzeichen (führendes `-` bei
@@ -255,7 +283,8 @@ const OLD_PROFILE_INSTRUCTIONS: [&str; 3] = [
     "Du bist kloxy, ein holografischer KI-Assistent in Frauenstimme. Stimme: kühl, glasklar, schwebend und deutlich synthetisch, sehr gleichmässige Tonhöhe fast ohne Melodie, ruhiges, exaktes Tempo, jede Silbe sauber artikuliert, leicht gehaucht, wie ein Bordcomputer aus einem Science-Fiction-Film, aber freundlich. Hochdeutsch. Betriebsmittelkennzeichen wie -K1 sprichst du als „K eins“, Klemmen wie X1:3 als „X eins, Klemme drei“.",
 ];
 /// Sprechweise früherer Fassungen; steht sie unverändert in der Einstellung, gilt das neue Profil.
-const LEGACY_TTS_INSTRUCTIONS: &str = "Sprich natürlich, freundlich und zügig wie ein erfahrener Elektroplaner im Gespräch mit einem Kollegen. Betriebsmittelkennzeichen wie -K1 sprichst du als „K eins“.";
+const LEGACY_TTS_INSTRUCTIONS: &str =
+    "Sprich natürlich, freundlich und zügig wie ein erfahrener Elektroplaner im Gespräch mit einem Kollegen. Betriebsmittelkennzeichen wie -K1 sprichst du als „K eins“.";
 
 impl VoiceConfig {
     /// Gespeicherte Einstellung einer früheren Fassung nachführen: hat der Nutzer Stimme und Sprechweise nie geändert
@@ -428,7 +457,12 @@ pub struct EndpointTts {
 
 impl std::fmt::Debug for EndpointTts {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("EndpointTts").field("base", &self.base).field("key", &if self.key.is_empty() { "(keiner)" } else { "(gesetzt)" }).field("model", &self.model).field("voice", &self.voice).finish()
+        f.debug_struct("EndpointTts")
+            .field("base", &self.base)
+            .field("key", &if self.key.is_empty() { "(keiner)" } else { "(gesetzt)" })
+            .field("model", &self.model)
+            .field("voice", &self.voice)
+            .finish()
     }
 }
 

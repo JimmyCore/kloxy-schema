@@ -27,7 +27,9 @@ fn main() {
     let dark = a.get(3).map(|s| s == "dunkel").unwrap_or(false);
     let (paper, ink, mute) = if dark { ("#1A1D21", "#E4E7EA", "#9AA1A8") } else { ("#FFFFFF", "#111315", "#6A6F73") };
     let lib = Library::open(std::path::Path::new(&a[1]));
-    let mut out = format!("<!doctype html><meta charset=utf-8><body style='margin:0;background:{paper};color:{ink};font-family:Helvetica,Arial,sans-serif'><div style='display:flex;flex-wrap:wrap;gap:6px;padding:8px'>");
+    let mut out = format!(
+        "<!doctype html><meta charset=utf-8><body style='margin:0;background:{paper};color:{ink};font-family:Helvetica,Arial,sans-serif'><div style='display:flex;flex-wrap:wrap;gap:6px;padding:8px'>"
+    );
     for sec in &lib.sectors {
         for g in &sec.groups {
             for item in &g.items {
@@ -57,7 +59,8 @@ fn main() {
                 for p in symbol_prims(&sym, [0.0, 0.0]) {
                     match p {
                         Prim::Path { pts, closed, stroke, fill } => {
-                            let d: String = pts.iter().enumerate().map(|(i, p)| format!("{}{},{}", if i == 0 { "M" } else { "L" }, p[0], -p[1])).collect::<Vec<_>>().join(" ") + if closed { " Z" } else { "" };
+                            let d: String =
+                                pts.iter().enumerate().map(|(i, p)| format!("{}{},{}", if i == 0 { "M" } else { "L" }, p[0], -p[1])).collect::<Vec<_>>().join(" ") + if closed { " Z" } else { "" };
                             let fl = match fill {
                                 Some(Fill::Solid(c)) if c.0 == 255 && c.1 == 255 && c.2 == 255 => paper.to_string(),
                                 Some(Fill::Solid(c)) if c.0 == 0 && c.1 == 0 && c.2 == 0 => ink.to_string(),

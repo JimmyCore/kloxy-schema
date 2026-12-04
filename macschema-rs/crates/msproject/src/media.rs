@@ -131,7 +131,14 @@ impl MediaTable {
             .into_iter()
             .filter_map(|f| {
                 let rgb = u32::from_str_radix(f.color.trim().trim_start_matches('#'), 16).ok()?;
-                (!f.name.trim().is_empty()).then(|| Medium { name: Cow::Owned(f.name.trim().to_string()), short: Cow::Owned(f.short.trim().to_string()), group: Cow::Owned(if f.group.trim().is_empty() { "Weitere".into() } else { f.group.trim().to_string() }), rgb, size: f.size, dash: Cow::Owned(f.dash.trim().to_string()) })
+                (!f.name.trim().is_empty()).then(|| Medium {
+                    name: Cow::Owned(f.name.trim().to_string()),
+                    short: Cow::Owned(f.short.trim().to_string()),
+                    group: Cow::Owned(if f.group.trim().is_empty() { "Weitere".into() } else { f.group.trim().to_string() }),
+                    rgb,
+                    size: f.size,
+                    dash: Cow::Owned(f.dash.trim().to_string()),
+                })
             })
             .collect();
         if media.is_empty() {
@@ -143,7 +150,13 @@ impl MediaTable {
     /// Saves through a temporary file.
     pub fn save(&self, company: &Path) -> Result<(), String> {
         std::fs::create_dir_all(company).map_err(|e| format!("Ordner {} nicht anlegbar: {e}", company.display()))?;
-        let t = FileTable { media: self.media.iter().map(|m| FileMedium { name: m.name.to_string(), short: m.short.to_string(), group: m.group.to_string(), color: format!("#{:06X}", m.rgb), size: m.size, dash: m.dash.to_string() }).collect() };
+        let t = FileTable {
+            media: self
+                .media
+                .iter()
+                .map(|m| FileMedium { name: m.name.to_string(), short: m.short.to_string(), group: m.group.to_string(), color: format!("#{:06X}", m.rgb), size: m.size, dash: m.dash.to_string() })
+                .collect(),
+        };
         let json = serde_json::to_string_pretty(&t).map_err(|e| e.to_string())?;
         let path = table_path(company);
         let tmp = path.with_extension("json.tmp~");
@@ -274,7 +287,20 @@ mod tests {
         mine.save(&d).unwrap();
         let back = MediaTable::load(&d);
         assert!(back.custom);
-        assert_eq!(back.media, mine.media.iter().map(|m| Medium { name: Cow::Owned(m.name.to_string()), short: Cow::Owned(m.short.to_string()), group: Cow::Owned(m.group.to_string()), rgb: m.rgb, size: m.size, dash: Cow::Owned(m.dash.to_string()) }).collect::<Vec<_>>());
+        assert_eq!(
+            back.media,
+            mine.media
+                .iter()
+                .map(|m| Medium {
+                    name: Cow::Owned(m.name.to_string()),
+                    short: Cow::Owned(m.short.to_string()),
+                    group: Cow::Owned(m.group.to_string()),
+                    rgb: m.rgb,
+                    size: m.size,
+                    dash: Cow::Owned(m.dash.to_string())
+                })
+                .collect::<Vec<_>>()
+        );
         // a line of the new medium reads back, the dropped medium does not
         let sole = back.media.iter().find(|m| m.name == "Sole Vorlauf").unwrap();
         assert_eq!(back.medium_of(&style(sole)).map(|m| m.name.to_string()), Some("Sole Vorlauf".to_string()));

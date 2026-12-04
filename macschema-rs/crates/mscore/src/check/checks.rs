@@ -4,8 +4,8 @@
 //! das Korrigieren sind je ein Rückgängig-Schritt. Korrigiert wird nach Nummer der Prüfung (`gen` muss noch stimmen:
 //! hat sich das Schema inzwischen geändert, bleibt alles stehen und die Oberfläche prüft erneut).
 
-use crate::out::{all_pages, out};
 use crate::commands::CommandOut;
+use crate::out::{all_pages, out};
 use crate::workspace::Workspace;
 use msformat::library::SymbolFile;
 use msformat::session::chantext::{AksRule, ChanKind};
@@ -127,7 +127,11 @@ impl Workspace {
                 self.touch_all();
                 let note = {
                     let r = self.project_settings_set(&[("profil".to_string(), prof.id().to_string())]);
-                    if r.ok { String::new() } else { format!(" Profil im Projekt nicht gemerkt: {}", r.message) }
+                    if r.ok {
+                        String::new()
+                    } else {
+                        format!(" Profil im Projekt nicht gemerkt: {}", r.message)
+                    }
                 };
                 let ch = all_pages(self);
                 out(self, true, format!("{n} Kennzeichen auf {} umgestellt. Mit Speichern ins Schema schreiben.{note}", prof.name()), ch)
@@ -209,7 +213,16 @@ impl Workspace {
             .findings
             .iter()
             .enumerate()
-            .map(|(i, f)| Finding { idx: i, rule: chan_label(&f.kind).to_string(), severity: sev(f.severity), page: f.page, objs: f.objs.clone(), at: f.at, text: f.text.clone(), fix: f.fix.as_ref().map(|x| x.0.clone()) })
+            .map(|(i, f)| Finding {
+                idx: i,
+                rule: chan_label(&f.kind).to_string(),
+                severity: sev(f.severity),
+                page: f.page,
+                objs: f.objs.clone(),
+                at: f.at,
+                text: f.text.clone(),
+                fix: f.fix.as_ref().map(|x| x.0.clone()),
+            })
             .collect::<Vec<_>>();
         let base = items.len();
         for (i, f) in self.xref_findings(&r).into_iter().enumerate() {

@@ -68,14 +68,24 @@ impl Session {
                     Some(i) => {
                         free.remove(i);
                     }
-                    None => return Err(format!("Das neue Symbol ({}) hat zu wenige Kontakte: für {} fehlt ein Kontakt vom Typ {t}. Tausch abgebrochen, damit keine Zuordnung verloren geht.", new.name(), rec.get_str("name").unwrap_or_default())),
+                    None => {
+                        return Err(format!(
+                            "Das neue Symbol ({}) hat zu wenige Kontakte: für {} fehlt ein Kontakt vom Typ {t}. Tausch abgebrochen, damit keine Zuordnung verloren geht.",
+                            new.name(),
+                            rec.get_str("name").unwrap_or_default()
+                        ))
+                    }
                 }
             }
         }
         let master_kind = old_kind.trim().starts_with('M');
         // the tag stays only for the same kind of device; another kind (lamp instead of motor) gets its own letter
         let tag = if master_kind && old_kind.trim() == new.kind().trim() {
-            rec.get_str("ken").and_then(|k| k.trim().parse::<i64>().ok()).and_then(|k| p.ken(k)).map(|k| self.tag_text(k.get_str("txt").unwrap_or_default().trim())).filter(|t| !t.trim_start_matches('-').is_empty())
+            rec.get_str("ken")
+                .and_then(|k| k.trim().parse::<i64>().ok())
+                .and_then(|k| p.ken(k))
+                .map(|k| self.tag_text(k.get_str("txt").unwrap_or_default().trim()))
+                .filter(|t| !t.trim_start_matches('-').is_empty())
         } else {
             None
         };
@@ -152,23 +162,31 @@ impl Session {
         let mut plans: Vec<Plan> = Vec::new();
         for (k, syms) in &by_ken {
             let has_master = syms.iter().any(|s| {
-                p.sym(*s).and_then(|r| r.get_str("kind")).map(|kd| {
-                    let kd = kd.trim().to_string();
-                    kd.starts_with('M') && !kd.contains("Kle") && !kd.contains("Kab") && !kd.contains("Abb") && !kd.contains("Com")
-                }).unwrap_or(false)
+                p.sym(*s)
+                    .and_then(|r| r.get_str("kind"))
+                    .map(|kd| {
+                        let kd = kd.trim().to_string();
+                        kd.starts_with('M') && !kd.contains("Kle") && !kd.contains("Kab") && !kd.contains("Abb") && !kd.contains("Com")
+                    })
+                    .unwrap_or(false)
             });
             if !has_master {
                 continue;
             }
-            let elsewhere = p.symbols().any(|s| {
-                !pasted.contains(&rec_index(s)) && s.get_str("ken").and_then(|v| v.trim().parse::<i64>().ok()) == Some(*k)
-            });
+            let elsewhere = p.symbols().any(|s| !pasted.contains(&rec_index(s)) && s.get_str("ken").and_then(|v| v.trim().parse::<i64>().ok()) == Some(*k));
             if !elsewhere {
                 continue;
             }
             let Some(kr) = p.ken(*k) else { continue };
             let master_kind = syms.iter().filter_map(|s| p.sym(*s).and_then(|r| r.get_str("kind"))).find(|kd| kd.trim().starts_with('M')).unwrap_or_default();
-            plans.push(Plan { old: *k, syms: syms.clone(), kind: master_kind, txt: kr.get_str("txt").unwrap_or_default(), anl: kr.get_str("anl").unwrap_or_default(), ort: kr.get_str("ort").unwrap_or_default() });
+            plans.push(Plan {
+                old: *k,
+                syms: syms.clone(),
+                kind: master_kind,
+                txt: kr.get_str("txt").unwrap_or_default(),
+                anl: kr.get_str("anl").unwrap_or_default(),
+                ort: kr.get_str("ort").unwrap_or_default(),
+            });
         }
         if plans.is_empty() {
             return 0;
@@ -178,10 +196,14 @@ impl Session {
         let Some(p) = self.project_mut() else { return 0 };
         for pl in &plans {
             let (letters, _) = split_tag(&pl.txt);
-            let max = p.kens().filter_map(|r| {
-                let (l, n) = split_tag(&r.get_str("txt").unwrap_or_default());
-                (l == letters).then(|| n.unwrap_or(0))
-            }).max().unwrap_or(0);
+            let max = p
+                .kens()
+                .filter_map(|r| {
+                    let (l, n) = split_tag(&r.get_str("txt").unwrap_or_default());
+                    (l == letters).then(|| n.unwrap_or(0))
+                })
+                .max()
+                .unwrap_or(0);
             let txt = format!("{letters}{}", max + 1);
             let nk = p.intern_ken(&txt, &pl.kind, pl.anl.trim(), pl.ort.trim());
             for s in &pl.syms {

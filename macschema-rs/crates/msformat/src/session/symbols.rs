@@ -312,11 +312,7 @@ impl Session {
         let mut r = p.sym(sym).cloned()?;
         let kind = r.get_str("kind").unwrap_or_default();
         let old = r.get_str("ken").and_then(|v| v.trim().parse::<i64>().ok());
-        let new = if txt.is_empty() && ort.is_none() {
-            None
-        } else {
-            Some(p.intern_ken(&txt, &kind, anl.as_deref().unwrap_or(&page_anl), ort.as_deref().unwrap_or(&page_ort)))
-        };
+        let new = if txt.is_empty() && ort.is_none() { None } else { Some(p.intern_ken(&txt, &kind, anl.as_deref().unwrap_or(&page_anl), ort.as_deref().unwrap_or(&page_ort))) };
         if old != new {
             match new {
                 None => r.remove("ken"),

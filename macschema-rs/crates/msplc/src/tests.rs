@@ -203,7 +203,14 @@ fn modules_must_fit_the_family_and_the_slots() {
         assert!(c.contains(&code), "{code} fehlt in {c:?}");
     }
     // PCD1 takes PCD2 modules
-    let st = Station { id: 2, tag: "-A2".into(), family: "saia.pcd1".into(), head: "PCD1.M2160".into(), modules: vec![Placed { slot: 0, typ: "PCD2.W340".into(), ..Default::default() }], ..Default::default() };
+    let st = Station {
+        id: 2,
+        tag: "-A2".into(),
+        family: "saia.pcd1".into(),
+        head: "PCD1.M2160".into(),
+        modules: vec![Placed { slot: 0, typ: "PCD2.W340".into(), ..Default::default() }],
+        ..Default::default()
+    };
     let p = PlcProject { stations: vec![st] };
     assert!(!codes(&p, &CheckContext::default()).contains(&"PLC004"));
 }
@@ -296,8 +303,16 @@ fn wiring_against_assignment() {
 #[test]
 fn article_texts_become_signals() {
     for (t, s) in [
-        ("0…10 V", Signal::V0to10), ("0-10V", Signal::V0to10), ("2–10 V", Signal::V0to10), ("4 - 20 mA", Signal::Ma4to20), ("Pt 1000", Signal::Pt1000),
-        ("Ni1000 L&S", Signal::Ni1000Ls), ("NTC 10k", Signal::Ntc10k), ("potentialfrei", Signal::Contact), ("24 VDC", Signal::Di24), ("230 VAC", Signal::Di230Ac),
+        ("0…10 V", Signal::V0to10),
+        ("0-10V", Signal::V0to10),
+        ("2–10 V", Signal::V0to10),
+        ("4 - 20 mA", Signal::Ma4to20),
+        ("Pt 1000", Signal::Pt1000),
+        ("Ni1000 L&S", Signal::Ni1000Ls),
+        ("NTC 10k", Signal::Ntc10k),
+        ("potentialfrei", Signal::Contact),
+        ("24 VDC", Signal::Di24),
+        ("230 VAC", Signal::Di230Ac),
         ("±10 V", Signal::Vpm10),
     ] {
         assert_eq!(Signal::parse_loose(t), Some(s), "{t}");

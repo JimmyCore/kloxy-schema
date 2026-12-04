@@ -226,7 +226,10 @@ pub fn symbols() -> Vec<(&'static str, SymbolSpec)> {
     // chiller: evaporator left, condenser right
     let mut s = pipes(&[([-20.0, 10.0], [-30.0, 10.0]), ([-20.0, -10.0], [-30.0, -10.0]), ([20.0, 10.0], [30.0, 10.0]), ([20.0, -10.0], [30.0, -10.0])]);
     s.push(rect(-20.0, -20.0, 40.0, 40.0));
-    v.push(("038", symbol("FHP038", "Kältemaschine", s, vec![text([-9.0, -6.0, 18.0, 12.0], 12.0, "KM")], [-31.0, -21.0, 62.0, 42.0], vec![[-30.0, 10.0], [-30.0, -10.0], [30.0, 10.0], [30.0, -10.0]])));
+    v.push((
+        "038",
+        symbol("FHP038", "Kältemaschine", s, vec![text([-9.0, -6.0, 18.0, 12.0], 12.0, "KM")], [-31.0, -21.0, 62.0, 42.0], vec![[-30.0, 10.0], [-30.0, -10.0], [30.0, 10.0], [30.0, -10.0]]),
+    ));
 
     // sensors: temperature, humidity, pressure, differential pressure; a frost switch
     v.push(("039", gauge("FHP039", "Temperaturfühler", "T", 11.0)));

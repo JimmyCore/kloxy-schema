@@ -325,7 +325,17 @@ fn move_tool_uses_the_snapped_points_exactly() {
     assert_eq!(out.drag.as_ref().map(|d| d.d), Some([504.0, 305.0]), "Vorschau: Abstand der gefangenen Punkte");
     let out = w.input(ev("down", 9507.3, 9309.2, false));
     assert!(out.committed.is_some());
-    let l = w.session.as_ref().unwrap().doc(PAGE).unwrap().objects.iter().filter(|o| o.kind() == "Line").filter_map(|o| o.nums("line")).any(|v| (v[0] - 9507.0).abs() < 1e-6 && (v[1] - 9309.0).abs() < 1e-6 && (v[2] - 9607.0).abs() < 1e-6);
+    let l = w
+        .session
+        .as_ref()
+        .unwrap()
+        .doc(PAGE)
+        .unwrap()
+        .objects
+        .iter()
+        .filter(|o| o.kind() == "Line")
+        .filter_map(|o| o.nums("line"))
+        .any(|v| (v[0] - 9507.0).abs() < 1e-6 && (v[1] - 9309.0).abs() < 1e-6 && (v[2] - 9607.0).abs() < 1e-6);
     assert!(l, "die Leitung liegt mit ihrem Ende genau auf dem Zielpunkt");
     let _ = last_line(&w);
 }

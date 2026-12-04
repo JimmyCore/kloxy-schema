@@ -125,9 +125,15 @@ fn old_app_ron_is_imported_once_and_the_key_stays_out() {
     settings::set_legacy_file(Some(ron.clone()));
     let s = settings::init();
     assert_eq!((s.ui.theme_mode, s.ui.paper, s.ui.scroll.as_str()), (1, 1, "seite"));
-    assert_eq!((s.sheet.grid, s.sheet.grid_style.as_str(), s.sheet.pin_snap, s.sheet.auto_dots, s.sheet.show_paths, s.sheet.pins_always, s.sheet.retag), (5.0, "linien", false, false, true, true, false));
+    assert_eq!(
+        (s.sheet.grid, s.sheet.grid_style.as_str(), s.sheet.pin_snap, s.sheet.auto_dots, s.sheet.show_paths, s.sheet.pins_always, s.sheet.retag),
+        (5.0, "linien", false, false, true, true, false)
+    );
     assert_eq!(s.paths.libraries, vec!["C:/Bib/Symbols.ewl".to_string(), "D:/Zweit/Symbols.ewl".to_string()]);
-    assert_eq!((s.paths.forms_dir.as_str(), s.paths.company_dir.as_str(), s.paths.articles_dir.as_str(), s.paths.template_project.as_str()), ("C:/Bib/Formulare", "C:/Firma", "C:/Bib/Artikel", "C:/Vorlagen/V.ewf"));
+    assert_eq!(
+        (s.paths.forms_dir.as_str(), s.paths.company_dir.as_str(), s.paths.articles_dir.as_str(), s.paths.template_project.as_str()),
+        ("C:/Bib/Formulare", "C:/Firma", "C:/Bib/Artikel", "C:/Vorlagen/V.ewf")
+    );
     assert!(s.paths.catalog_manager && s.paths.standard_manager);
     assert_eq!(s.symbols.favs, vec!["ETM019".to_string(), "ETM020".to_string()]);
     // der Firmenordner gilt gleich im Kern
@@ -226,7 +232,8 @@ fn snapping_to_device_pins_can_be_switched_off() {
     let mut w = Workspace::open(&work_copy("settings-pins"));
     assert!(exec(&mut w, "tool.line").ok);
     assert!(exec(&mut w, "view.track").ok);
-    let pins: Vec<[f64; 2]> = w.session.as_ref().unwrap().doc(12).unwrap().objects.iter().filter(|o| o.kind() == "sAns").filter_map(|o| o.nums("pt").filter(|v| v.len() >= 2).map(|v| [v[0], v[1]])).collect();
+    let pins: Vec<[f64; 2]> =
+        w.session.as_ref().unwrap().doc(12).unwrap().objects.iter().filter(|o| o.kind() == "sAns").filter_map(|o| o.nums("pt").filter(|v| v.len() >= 2).map(|v| [v[0], v[1]])).collect();
     assert!(!pins.is_empty());
     // ein Raster, das nicht auf den Anschlüssen liegt (7 pt), damit „aus“ etwas anderes ergibt als der Anschluss
     settings::update(&serde_json::json!({ "sheet": { "grid": 7.0 } })).unwrap();

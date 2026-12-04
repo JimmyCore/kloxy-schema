@@ -20,7 +20,17 @@ impl Session {
                 .filter(|(_, o)| !o.kind().starts_with("Feld"))
                 .filter_map(|(i, o)| {
                     let t = o.text()?;
-                    let nt = if whole { if t == find { repl.to_string() } else { return None } } else if t.contains(find) { t.replace(find, repl) } else { return None };
+                    let nt = if whole {
+                        if t == find {
+                            repl.to_string()
+                        } else {
+                            return None;
+                        }
+                    } else if t.contains(find) {
+                        t.replace(find, repl)
+                    } else {
+                        return None;
+                    };
                     Some((i, nt))
                 })
                 .collect();

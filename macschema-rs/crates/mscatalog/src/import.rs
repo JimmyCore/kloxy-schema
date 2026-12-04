@@ -68,12 +68,14 @@ pub fn parse_rows(text: &str) -> Vec<Vec<String>> {
         top.iter()
             .map(|line| {
                 let mut inq = false;
-                line.chars().filter(|&c| {
-                    if c == '"' {
-                        inq = !inq;
-                    }
-                    c == d && !inq
-                }).count()
+                line.chars()
+                    .filter(|&c| {
+                        if c == '"' {
+                            inq = !inq;
+                        }
+                        c == d && !inq
+                    })
+                    .count()
             })
             .max()
             .unwrap_or(0)
@@ -143,7 +145,12 @@ pub fn guess_header(rows: &[Vec<String>]) -> usize {
         let m = auto_mapping(r);
         m.fields.values().any(|f| *f == Field::Maker) && m.fields.values().any(|f| *f == Field::Typ)
     };
-    top.clone().find(|(_, r)| both(r)).or_else(|| top.clone().find(|(_, r)| auto_mapping(r).fields.len() >= 2)).or_else(|| top.clone().find(|(_, r)| r.iter().any(|c| !c.is_empty()))).map(|(i, _)| i).unwrap_or(0)
+    top.clone()
+        .find(|(_, r)| both(r))
+        .or_else(|| top.clone().find(|(_, r)| auto_mapping(r).fields.len() >= 2))
+        .or_else(|| top.clone().find(|(_, r)| r.iter().any(|c| !c.is_empty())))
+        .map(|(i, _)| i)
+        .unwrap_or(0)
 }
 
 /// One sheet of a file to import from (a CSV file has one, named after the file).
@@ -176,7 +183,11 @@ pub fn parse_number(s: &str) -> Option<f64> {
         let (dec, group) = if t.rfind('.') > t.rfind(',') { ('.', ',') } else { (',', '.') };
         t.replace(group, "").replace(dec, ".")
     } else if commas > 0 {
-        if commas == 1 { t.replace(',', ".") } else { t.replace(',', "") }
+        if commas == 1 {
+            t.replace(',', ".")
+        } else {
+            t.replace(',', "")
+        }
     } else if dots > 1 {
         t.replace('.', "")
     } else {
@@ -243,14 +254,16 @@ impl Mapping {
 /// Header text for comparison: lower case, umlauts spelled out, units in brackets and everything but letters/digits removed.
 fn norm(h: &str) -> String {
     let h = h.split(['(', '[']).next().unwrap_or(h).to_lowercase();
-    h.chars().flat_map(|c| match c {
-        'ä' => "ae".chars().collect::<Vec<_>>(),
-        'ö' => "oe".chars().collect(),
-        'ü' => "ue".chars().collect(),
-        'ß' => "ss".chars().collect(),
-        c if c.is_alphanumeric() => vec![c],
-        _ => vec![],
-    }).collect()
+    h.chars()
+        .flat_map(|c| match c {
+            'ä' => "ae".chars().collect::<Vec<_>>(),
+            'ö' => "oe".chars().collect(),
+            'ü' => "ue".chars().collect(),
+            'ß' => "ss".chars().collect(),
+            c if c.is_alphanumeric() => vec![c],
+            _ => vec![],
+        })
+        .collect()
 }
 
 /// Finds the columns by their names.
@@ -295,11 +308,24 @@ pub struct ImportOptions {
 /// What would happen to one row.
 #[derive(Clone, Debug, PartialEq)]
 pub enum RowOutcome {
-    New { row: usize, product: Product },
+    New {
+        row: usize,
+        product: Product,
+    },
     /// existing product, these fields change (`Preis`, `Lieferant` …)
-    Changed { row: usize, product: Product, fields: Vec<String> },
-    Unchanged { row: usize, id: String },
-    Skipped { row: usize, reason: String },
+    Changed {
+        row: usize,
+        product: Product,
+        fields: Vec<String>,
+    },
+    Unchanged {
+        row: usize,
+        id: String,
+    },
+    Skipped {
+        row: usize,
+        reason: String,
+    },
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -417,7 +443,10 @@ pub fn plan(cat: &Catalog, table: &Table, opt: &ImportOptions) -> ImportPlan {
             None => {
                 let mut meta = Meta::new(&id);
                 meta.status = Status::Draft;
-                out.outcomes.push(RowOutcome::New { row, product: Product { meta, maker, typ, aggregate_type: ty.meta.id.clone(), article_no, supplier, price, etim, datasheet, data, connection: None, features: Vec::new() } });
+                out.outcomes.push(RowOutcome::New {
+                    row,
+                    product: Product { meta, maker, typ, aggregate_type: ty.meta.id.clone(), article_no, supplier, price, etim, datasheet, data, connection: None, features: Vec::new() },
+                });
             }
             Some(old) => {
                 if old.maker.to_lowercase() != maker.to_lowercase() || old.typ.to_lowercase() != typ.to_lowercase() {
@@ -436,7 +465,9 @@ pub fn plan(cat: &Catalog, table: &Table, opt: &ImportOptions) -> ImportPlan {
                     set("Aggregattyp", true);
                     p.aggregate_type = ty.meta.id.clone();
                 }
-                for (name, new, cur) in [("Artikelnummer", &article_no, &mut p.article_no), ("Lieferant", &supplier, &mut p.supplier), ("ETIM", &etim, &mut p.etim), ("Datenblatt", &datasheet, &mut p.datasheet)] {
+                for (name, new, cur) in
+                    [("Artikelnummer", &article_no, &mut p.article_no), ("Lieferant", &supplier, &mut p.supplier), ("ETIM", &etim, &mut p.etim), ("Datenblatt", &datasheet, &mut p.datasheet)]
+                {
                     if !new.is_empty() && new != cur {
                         *cur = new.clone();
                         set(name, true);

@@ -41,7 +41,14 @@ impl Session {
             // the sheet has about 1560 x 1080 pt of drawing area at A3; the title block takes the lower 100
             let (w_have, h_have) = (h.frame[2] - 100.0, h.frame[3] - 180.0);
             if w_need > w_have || h_need > h_have {
-                return Err(format!("Das Gehäuse „{}“ ist mit {:.0} × {:.0} pt zu gross für dieses Blatt ({:.0} × {:.0} pt frei). Dafür braucht es ein grösseres Formular.", housing.name(), w_need, h_need, w_have, h_have));
+                return Err(format!(
+                    "Das Gehäuse „{}“ ist mit {:.0} × {:.0} pt zu gross für dieses Blatt ({:.0} × {:.0} pt frei). Dafür braucht es ein grösseres Formular.",
+                    housing.name(),
+                    w_need,
+                    h_need,
+                    w_have,
+                    h_have
+                ));
             }
         }
         self.add_page(num, form, title).map_err(|e| e.to_string())?;

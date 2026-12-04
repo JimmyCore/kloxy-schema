@@ -22,7 +22,7 @@ pub use docs::{articles, cabinet, evaluations, lists, macros, output, projdata, 
 pub use draw::{array, autoconnect, clipboard, insert, modify, moving, protect, search, shapes, snap, terminals, tools, wire, wires, xlink};
 pub use edit::{catalog_edit, symbol_edit};
 pub use plant::follow::FollowOut;
-pub use plant::{context, devtree, inspector, io, pages, plantcmd, plc, principle, templates, project, structure};
+pub use plant::{context, devtree, inspector, io, pages, plantcmd, plc, principle, project, structure, templates};
 
 pub use commands::{exec, exec_arg, inspect, CommandOut, Inspect};
 pub use tools::{InputEv, InputOut, Tool};

@@ -150,7 +150,14 @@ pub fn signal_cores(names: &[String], xs: &[f64], box_pins: usize) -> Vec<f64> {
 /// Freie Kanalzeile für die Box: zuerst eine mit dem Datenpunkt der AKS (`L01.TF11.…`), dann die erste freie ohne
 /// Belegung der passenden Art, dabei Karten und Stationen zuerst, die schon Boxen auf diesem Blatt oder für diese
 /// Anlage haben (`page`, `plant`). `want`: Adresse eines bestimmten Kanals.
-pub fn pick_channel(nat: &msformat::session::plcnative::NativePlc, kind: &str, aks: &str, page: i64, plant: &str, want: Option<&str>) -> Result<Option<msformat::session::plcnative::NatChannel>, String> {
+pub fn pick_channel(
+    nat: &msformat::session::plcnative::NativePlc,
+    kind: &str,
+    aks: &str,
+    page: i64,
+    plant: &str,
+    want: Option<&str>,
+) -> Result<Option<msformat::session::plcnative::NatChannel>, String> {
     use msformat::session::plcnative::parse_address;
     let station = |a: &str| parse_address(a).map(|x| x.0);
     let near = |c: &msformat::session::plcnative::NatChannel| c.boxed.as_ref().is_some_and(|b| b.page == page) || (!plant.trim().is_empty() && c.plant.trim().eq_ignore_ascii_case(plant.trim()));
@@ -165,7 +172,8 @@ pub fn pick_channel(nat: &msformat::session::plcnative::NativePlc, kind: &str, a
             2
         }
     };
-    let mut ordered: Vec<(usize, &msformat::session::plcnative::NatChannel)> = nat.cards.iter().flat_map(|c| c.channels.iter().map(move |x| (c.sym, x))).map(|(card, x)| (rank(card, &x.address), x)).collect();
+    let mut ordered: Vec<(usize, &msformat::session::plcnative::NatChannel)> =
+        nat.cards.iter().flat_map(|c| c.channels.iter().map(move |x| (c.sym, x))).map(|(card, x)| (rank(card, &x.address), x)).collect();
     ordered.sort_by_key(|x| x.0);
     let chans = || ordered.iter().map(|x| x.1);
     if let Some(w) = want.map(str::trim).filter(|w| !w.is_empty()) {
@@ -260,14 +268,20 @@ impl Workspace {
         }
         let plant = self.kp.as_ref().map(|k| k.plant.clone()).unwrap_or_default();
         let label = plant.princ_labels.iter().find(|l| l.page == page && l.sym == sym && !l.native);
-        let aks = get(&args, &["aks"]).map(|a| a.trim().to_string()).filter(|a| !a.is_empty()).or_else(|| label.map(|l| l.aks.trim().to_string()).filter(|a| !a.is_empty())).unwrap_or_else(|| trimmed(r, "tx3"));
+        let aks = get(&args, &["aks"])
+            .map(|a| a.trim().to_string())
+            .filter(|a| !a.is_empty())
+            .or_else(|| label.map(|l| l.aks.trim().to_string()).filter(|a| !a.is_empty()))
+            .unwrap_or_else(|| trimmed(r, "tx3"));
         // Anlage: vom Symbol, sonst von einem Gerät derselben Anlage (gleicher AKS-Anfang), sonst der Name der Anlage im
         // Projekt („Neue Anlage“: L01 = Lüftung Halle), sonst der Titel des Prinzipblatts
         let anl = aks.split('.').next().unwrap_or("").to_string();
         let tx1 = Some(trimmed(r, "tx1"))
             .filter(|t| !t.is_empty())
             .or_else(|| {
-                (!anl.is_empty()).then(|| p.symbols().filter(|x| trimmed(x, "tx3").to_uppercase().starts_with(&format!("{}.", anl.to_uppercase()))).map(|x| trimmed(x, "tx1")).find(|t| !t.is_empty())).flatten()
+                (!anl.is_empty())
+                    .then(|| p.symbols().filter(|x| trimmed(x, "tx3").to_uppercase().starts_with(&format!("{}.", anl.to_uppercase()))).map(|x| trimmed(x, "tx1")).find(|t| !t.is_empty()))
+                    .flatten()
             })
             .or_else(|| {
                 let k = self.kp.as_ref()?;
@@ -347,7 +361,8 @@ impl Workspace {
     fn chain_steps(&mut self, page: i64, at: P, src: &ChainSrc) -> Result<String, String> {
         // Adern des Abgangs mit ihren Anschlussnamen (dieselbe Lage wie `place_feeder`)
         let lay = self.feeder_layout(page, &src.device, at)?;
-        let cores: Vec<(f64, String)> = lay.plan.xs.iter().map(|px| (*px, lay.paths.pins.iter().find(|q| ((lay.plan.device[0] + q.1[0]) - px).abs() < 0.01).map(|q| q.0.trim().to_string()).unwrap_or_default())).collect();
+        let cores: Vec<(f64, String)> =
+            lay.plan.xs.iter().map(|px| (*px, lay.paths.pins.iter().find(|q| ((lay.plan.device[0] + q.1[0]) - px).abs() < 0.01).map(|q| q.0.trim().to_string()).unwrap_or_default())).collect();
         let k = lay.plan.k;
         let (_, placed) = self.place_feeder(page, &src.device, at, false)?;
         let s = self.session.as_mut().ok_or("Kein Schema geöffnet.")?;
@@ -374,7 +389,14 @@ impl Workspace {
         let what = if src.aks.is_empty() { String::new() } else { format!("{} ", src.aks) };
         let supply = self.chain_supply(page, k, &cores);
         let plc = if src.plc { self.chain_box(page, k, &cores, dev, src)? } else { String::new() };
-        Ok(format!("Kette {what}gesetzt: Gerät {}, Kabel {}, Klemmen {} {}; mit dem Prinzip-Symbol (Blatt {}) verknüpft{supply}{plc}", placed.device_tag, placed.cable_tag, placed.strip_tag, placed.terminals.join(" "), src.page))
+        Ok(format!(
+            "Kette {what}gesetzt: Gerät {}, Kabel {}, Klemmen {} {}; mit dem Prinzip-Symbol (Blatt {}) verknüpft{supply}{plc}",
+            placed.device_tag,
+            placed.cable_tag,
+            placed.strip_tag,
+            placed.terminals.join(" "),
+            src.page
+        ))
     }
 
     /// Speiseadern (UB+, GND, L, N, PE) von über den Klemmen hoch an die Schiene ihres Potentials, mit Verbindungspunkt.
@@ -393,9 +415,11 @@ impl Workspace {
                 continue;
             }
             let Some(v) = o.nums("line").filter(|v| v.len() >= 4 && (v[1] - v[3]).abs() < 0.01 && v[1] > k + STUB + 0.5) else { continue };
-            let pot = g.net_of_obj.get(&i).and_then(|n| g.nets.get(*n)).and_then(|net| {
-                net.pins.iter().filter(|pin| p.sym(pin.sym).is_some_and(|r| trimmed(r, "kind").starts_with("lAbb"))).find_map(|pin| supply_of(&pin.name))
-            });
+            let pot = g
+                .net_of_obj
+                .get(&i)
+                .and_then(|n| g.nets.get(*n))
+                .and_then(|net| net.pins.iter().filter(|pin| p.sym(pin.sym).is_some_and(|r| trimmed(r, "kind").starts_with("lAbb"))).find_map(|pin| supply_of(&pin.name)));
             rails.push((v[1], v[0].min(v[2]), v[0].max(v[2]), pot));
         }
         let mut new = Vec::new();

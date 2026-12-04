@@ -177,12 +177,7 @@ impl Session {
                     let kind = pot.kinds.get(&d).map(|k| k.as_str()).unwrap_or("");
                     let (code, function) = function_of(ch, kind);
                     let ps = self.page_settings(dpage).unwrap_or_default();
-                    let column = self
-                        .project()
-                        .and_then(|pr| pr.sym(d))
-                        .and_then(|r| r.get_str("lage"))
-                        .and_then(|l| l.trim().rsplit('.').next().and_then(|c| c.parse::<i64>().ok()))
-                        .unwrap_or(0);
+                    let column = self.project().and_then(|pr| pr.sym(d)).and_then(|r| r.get_str("lage")).and_then(|l| l.trim().rsplit('.').next().and_then(|c| c.parse::<i64>().ok())).unwrap_or(0);
                     let fns = self.page_functions(dpage);
                     let aggregate = fns
                         .iter()
@@ -228,9 +223,22 @@ fn natural(s: &str) -> (String, u32) {
 
 /// CSV rows (header first).
 pub fn rows_for_csv(points: &[DataPoint]) -> Vec<Vec<String>> {
-    let mut rows = vec![["Anlage", "Ort", "Aggregat", "Datenpunkt", "Funktion", "Gerät", "Benennung", "Blatt", "Kanal", "Steuergerät:Anschluss", "Klemmen"].iter().map(|s| s.to_string()).collect::<Vec<_>>()];
+    let mut rows =
+        vec![["Anlage", "Ort", "Aggregat", "Datenpunkt", "Funktion", "Gerät", "Benennung", "Blatt", "Kanal", "Steuergerät:Anschluss", "Klemmen"].iter().map(|s| s.to_string()).collect::<Vec<_>>()];
     for p in points {
-        rows.push(vec![p.anl.clone(), p.ort.clone(), p.aggregate.clone(), p.code.clone(), p.function.to_string(), p.device.clone(), p.device_name.clone(), p.page.to_string(), p.channel.code().to_string(), p.controller.clone(), p.terminals.join(", ")]);
+        rows.push(vec![
+            p.anl.clone(),
+            p.ort.clone(),
+            p.aggregate.clone(),
+            p.code.clone(),
+            p.function.to_string(),
+            p.device.clone(),
+            p.device_name.clone(),
+            p.page.to_string(),
+            p.channel.code().to_string(),
+            p.controller.clone(),
+            p.terminals.join(", "),
+        ]);
     }
     rows
 }

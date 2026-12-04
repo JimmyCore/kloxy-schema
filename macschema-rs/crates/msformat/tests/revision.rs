@@ -53,7 +53,13 @@ fn snapshot_and_changes() {
 
     // change sheet
     let revs = vec![
-        SheetRevision { index: "B".into(), date: "2026-11-20".into(), author: "AW".into(), title: "Steuerung erweitert".into(), lines: ch.iter().map(|c| format!("Blatt {}: {}", c.page, c.what)).collect() },
+        SheetRevision {
+            index: "B".into(),
+            date: "2026-11-20".into(),
+            author: "AW".into(),
+            title: "Steuerung erweitert".into(),
+            lines: ch.iter().map(|c| format!("Blatt {}: {}", c.page, c.what)).collect(),
+        },
         SheetRevision { index: "A".into(), date: "2026-10-01".into(), author: "AW".into(), title: "Erste Freigabe".into(), lines: vec![] },
     ];
     let hidden = s.write_revision_sheet(3, "Änderungen", &revs, &form).unwrap();
@@ -257,7 +263,24 @@ fn clouds_are_no_changes() {
 fn german_quotes_survive_in_pdf() {
     use msformat::draw::{Color, Item, Prim};
     use msformat::pdf::{to_pdf, PdfPage};
-    let it = Item { obj: None, prim: Prim::Text { origin: [10.0, 10.0], w: 100.0, h: 12.0, text: "„Hinweis“ ‚a‘ †".into(), size: 10.0, just: 0, bold: false, italic: false, line: 1.0, rotate: 0.0, color: Color::BLACK, font: "Helvetica".into(), kern: 0.0 } };
+    let it = Item {
+        obj: None,
+        prim: Prim::Text {
+            origin: [10.0, 10.0],
+            w: 100.0,
+            h: 12.0,
+            text: "„Hinweis“ ‚a‘ †".into(),
+            size: 10.0,
+            just: 0,
+            bold: false,
+            italic: false,
+            line: 1.0,
+            rotate: 0.0,
+            color: Color::BLACK,
+            font: "Helvetica".into(),
+            kern: 0.0,
+        },
+    };
     let bytes = to_pdf(&[PdfPage { width: 100.0, height: 100.0, items: vec![it] }]);
     assert!(!bytes.is_empty());
     // the mapping itself

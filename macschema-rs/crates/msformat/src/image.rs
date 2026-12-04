@@ -148,11 +148,7 @@ pub fn pdf_raster(pdf: &[u8]) -> Option<Raster> {
     if rgb.len() < (w * h * 3) as usize {
         return None;
     }
-    let alpha = streams
-        .iter()
-        .find(|(d, _)| find(d, b"/DeviceGray").is_some())
-        .and_then(|(_, d)| miniz_oxide::inflate::decompress_to_vec_zlib(d).ok())
-        .filter(|a| a.len() >= (w * h) as usize);
+    let alpha = streams.iter().find(|(d, _)| find(d, b"/DeviceGray").is_some()).and_then(|(_, d)| miniz_oxide::inflate::decompress_to_vec_zlib(d).ok()).filter(|a| a.len() >= (w * h) as usize);
     let rgba = (0..(w * h) as usize).flat_map(|i| [rgb[i * 3], rgb[i * 3 + 1], rgb[i * 3 + 2], alpha.as_ref().map(|a| a[i]).unwrap_or(255)]).collect();
     Some(Raster { w, h, rgba })
 }

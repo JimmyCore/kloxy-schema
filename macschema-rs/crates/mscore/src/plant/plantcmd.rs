@@ -9,9 +9,9 @@
 //! * `proj.folders`: Ordner der Blätter (`<Name>.schemagpt/ordner.json`, nicht im Schema, nicht im Rückgängig-Verlauf),
 //!   `aktion=neu|intelligent|umbenennen|loeschen|verschieben|blatt_dazu|blatt_weg|blatt_umlegen|regel|standard|abgleich`.
 
-use crate::out::{current_page, out};
-use crate::commands::CommandOut;
 use crate::base::args::{get, parse_args, yes};
+use crate::commands::CommandOut;
+use crate::out::{current_page, out};
 use crate::plant::principle::{plant_edit, Touch};
 use crate::workspace::Workspace;
 use mscatalog::Catalog;
@@ -296,7 +296,16 @@ pub struct RenamePreview {
 }
 
 pub fn rename_preview(w: &Workspace, id: u32, num: Option<String>, name: Option<String>) -> RenamePreview {
-    let blank = |msg: String| RenamePreview { ok: false, message: msg, old_tag: String::new(), old_name: String::new(), new_tag: String::new(), new_name: String::new(), edits: vec![], summary: String::new() };
+    let blank = |msg: String| RenamePreview {
+        ok: false,
+        message: msg,
+        old_tag: String::new(),
+        old_name: String::new(),
+        new_tag: String::new(),
+        new_name: String::new(),
+        edits: vec![],
+        summary: String::new(),
+    };
     let (Some(s), Some(kp)) = (w.session.as_ref(), w.kp.as_ref()) else { return blank("Umbenennen geht nur in einem Projekt.".into()) };
     let Some(a) = kp.plant.get(id) else { return blank("Das Aggregat gibt es nicht (mehr).".into()) };
     // ein Name zählt nur, wenn er sich unterscheidet: sonst behalten die Titel ihre Namen
@@ -442,7 +451,13 @@ fn rule_of(args: &[(String, String)]) -> Result<Rule, String> {
             Some(v) => v.parse::<i64>().map(Some).map_err(|_| format!("„{v}“ ist keine Blattnummer.")),
         }
     };
-    Ok(Rule { anl: get(args, &["anl", "anlage"]).unwrap_or("").trim().to_string(), ort: get(args, &["ort"]).unwrap_or("").trim().to_string(), from: num(&["von", "from"])?, to: num(&["bis", "to"])?, text: get(args, &["text", "wort"]).unwrap_or("").trim().to_string() })
+    Ok(Rule {
+        anl: get(args, &["anl", "anlage"]).unwrap_or("").trim().to_string(),
+        ort: get(args, &["ort"]).unwrap_or("").trim().to_string(),
+        from: num(&["von", "from"])?,
+        to: num(&["bis", "to"])?,
+        text: get(args, &["text", "wort"]).unwrap_or("").trim().to_string(),
+    })
 }
 
 /// `proj.folders`: Ordner der Blätter pflegen (siehe Modulkopf). Wirkt nur auf die Datei neben dem Schema.
@@ -459,97 +474,99 @@ pub fn folders_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let title_of = |n: i64| pages.iter().find(|p| p.num == n).map(|p| p.title.clone());
     let mut f = Folders::load(&file);
     f.reconcile(&pairs);
-    let msg: Result<String, String> = (|| -> Result<String, String> { match action.as_str() {
-        "neu" => {
-            let n = f.add(&name, parent, None);
-            Ok(format!("Ordner „{}“ angelegt.", f.get(n).map(|x| x.name.clone()).unwrap_or_default()))
-        }
-        "intelligent" => {
-            let rule = rule_of(&args)?;
-            if rule.is_empty() {
-                Err("Eine Regel braucht mindestens ein Merkmal (Anlage, Ort, Nummernbereich oder Wort).".to_string())
-            } else {
-                let label = rule.describe();
-                let n = f.add(if name.trim().is_empty() { &label } else { &name }, parent, Some(rule));
-                Ok(format!("Intelligenter Ordner „{}“ angelegt.", f.get(n).map(|x| x.name.clone()).unwrap_or_default()))
+    let msg: Result<String, String> = (|| -> Result<String, String> {
+        match action.as_str() {
+            "neu" => {
+                let n = f.add(&name, parent, None);
+                Ok(format!("Ordner „{}“ angelegt.", f.get(n).map(|x| x.name.clone()).unwrap_or_default()))
             }
-        }
-        "umbenennen" => match id {
-            Some(i) if f.rename(i, &name) => Ok(format!("Ordner umbenannt in „{}“.", name.trim())),
-            Some(_) => Err("Der Name ist leer, unverändert oder der Ordner fehlt.".to_string()),
-            None => Err("Kein Ordner angegeben (id=…).".to_string()),
-        },
-        "loeschen" | "löschen" | "entfernen" => match id {
-            Some(i) => match f.remove(i) {
-                0 => Err("Den Ordner gibt es nicht.".to_string()),
-                n => Ok(format!("{n} Ordner entfernt (die Blätter bleiben im Schema).")),
-            },
-            None => Err("Kein Ordner angegeben (id=…).".to_string()),
-        },
-        "verschieben" => {
-            let before = get(&args, &["vor", "before"]).and_then(|v| v.trim().parse::<u64>().ok());
-            match id {
-                Some(i) if f.move_folder(i, parent, before) => Ok("Ordner verschoben.".to_string()),
-                Some(_) => Err("So lässt sich der Ordner nicht verschieben (nicht in sich selbst).".to_string()),
-                None => Err("Kein Ordner angegeben (id=…).".to_string()),
-            }
-        }
-        "blatt_dazu" => match (id, page) {
-            (Some(i), Some(n)) => match title_of(n) {
-                None => Err(format!("Blatt {n} gibt es nicht.")),
-                Some(t) => {
-                    if f.add_page(i, n, &t, None) {
-                        Ok(format!("Blatt {n} im Ordner abgelegt."))
-                    } else {
-                        Err("In einen intelligenten Ordner lassen sich keine Blätter legen.".to_string())
-                    }
-                }
-            },
-            _ => Err("Ordner und Blatt angeben (id=…;blatt=…).".to_string()),
-        },
-        "blatt_weg" => match (id, page) {
-            (Some(i), Some(n)) if f.remove_page(i, n) => Ok(format!("Blatt {n} aus dem Ordner genommen.")),
-            (Some(_), Some(_)) => Err("Das Blatt liegt nicht in diesem Ordner.".to_string()),
-            _ => Err("Ordner und Blatt angeben (id=…;blatt=…).".to_string()),
-        },
-        "blatt_umlegen" => {
-            let from = get(&args, &["von_ordner", "aus"]).and_then(|v| v.trim().parse::<u64>().ok());
-            match (from, id, page) {
-                (Some(a), Some(b), Some(n)) if f.move_page(a, b, n, None) => Ok(format!("Blatt {n} umgelegt.")),
-                (Some(_), Some(_), Some(_)) => Err("Das Blatt liess sich nicht umlegen.".to_string()),
-                _ => Err("Quelle, Ziel und Blatt angeben (von_ordner=…;id=…;blatt=…).".to_string()),
-            }
-        }
-        "regel" => match id {
-            Some(i) => {
+            "intelligent" => {
                 let rule = rule_of(&args)?;
                 if rule.is_empty() {
-                    Err("Eine Regel braucht mindestens ein Merkmal.".to_string())
-                } else if f.set_rule(i, rule) {
-                    Ok("Regel geändert.".to_string())
+                    Err("Eine Regel braucht mindestens ein Merkmal (Anlage, Ort, Nummernbereich oder Wort).".to_string())
                 } else {
-                    Err("Die Regel ist unverändert oder der Ordner fehlt.".to_string())
+                    let label = rule.describe();
+                    let n = f.add(if name.trim().is_empty() { &label } else { &name }, parent, Some(rule));
+                    Ok(format!("Intelligenter Ordner „{}“ angelegt.", f.get(n).map(|x| x.name.clone()).unwrap_or_default()))
                 }
             }
-            None => Err("Kein Ordner angegeben (id=…).".to_string()),
-        },
-        "standard" => {
-            if !f.folders.is_empty() {
-                Err("Es gibt schon Ordner. Der Standardbaum wird nur in eine leere Liste gelegt.".to_string())
-            } else {
-                for n in DEFAULT_TREE {
-                    f.add(n, None, None);
+            "umbenennen" => match id {
+                Some(i) if f.rename(i, &name) => Ok(format!("Ordner umbenannt in „{}“.", name.trim())),
+                Some(_) => Err("Der Name ist leer, unverändert oder der Ordner fehlt.".to_string()),
+                None => Err("Kein Ordner angegeben (id=…).".to_string()),
+            },
+            "loeschen" | "löschen" | "entfernen" => match id {
+                Some(i) => match f.remove(i) {
+                    0 => Err("Den Ordner gibt es nicht.".to_string()),
+                    n => Ok(format!("{n} Ordner entfernt (die Blätter bleiben im Schema).")),
+                },
+                None => Err("Kein Ordner angegeben (id=…).".to_string()),
+            },
+            "verschieben" => {
+                let before = get(&args, &["vor", "before"]).and_then(|v| v.trim().parse::<u64>().ok());
+                match id {
+                    Some(i) if f.move_folder(i, parent, before) => Ok("Ordner verschoben.".to_string()),
+                    Some(_) => Err("So lässt sich der Ordner nicht verschieben (nicht in sich selbst).".to_string()),
+                    None => Err("Kein Ordner angegeben (id=…).".to_string()),
                 }
-                Ok(format!("{} Ordner angelegt.", DEFAULT_TREE.len()))
             }
+            "blatt_dazu" => match (id, page) {
+                (Some(i), Some(n)) => match title_of(n) {
+                    None => Err(format!("Blatt {n} gibt es nicht.")),
+                    Some(t) => {
+                        if f.add_page(i, n, &t, None) {
+                            Ok(format!("Blatt {n} im Ordner abgelegt."))
+                        } else {
+                            Err("In einen intelligenten Ordner lassen sich keine Blätter legen.".to_string())
+                        }
+                    }
+                },
+                _ => Err("Ordner und Blatt angeben (id=…;blatt=…).".to_string()),
+            },
+            "blatt_weg" => match (id, page) {
+                (Some(i), Some(n)) if f.remove_page(i, n) => Ok(format!("Blatt {n} aus dem Ordner genommen.")),
+                (Some(_), Some(_)) => Err("Das Blatt liegt nicht in diesem Ordner.".to_string()),
+                _ => Err("Ordner und Blatt angeben (id=…;blatt=…).".to_string()),
+            },
+            "blatt_umlegen" => {
+                let from = get(&args, &["von_ordner", "aus"]).and_then(|v| v.trim().parse::<u64>().ok());
+                match (from, id, page) {
+                    (Some(a), Some(b), Some(n)) if f.move_page(a, b, n, None) => Ok(format!("Blatt {n} umgelegt.")),
+                    (Some(_), Some(_), Some(_)) => Err("Das Blatt liess sich nicht umlegen.".to_string()),
+                    _ => Err("Quelle, Ziel und Blatt angeben (von_ordner=…;id=…;blatt=…).".to_string()),
+                }
+            }
+            "regel" => match id {
+                Some(i) => {
+                    let rule = rule_of(&args)?;
+                    if rule.is_empty() {
+                        Err("Eine Regel braucht mindestens ein Merkmal.".to_string())
+                    } else if f.set_rule(i, rule) {
+                        Ok("Regel geändert.".to_string())
+                    } else {
+                        Err("Die Regel ist unverändert oder der Ordner fehlt.".to_string())
+                    }
+                }
+                None => Err("Kein Ordner angegeben (id=…).".to_string()),
+            },
+            "standard" => {
+                if !f.folders.is_empty() {
+                    Err("Es gibt schon Ordner. Der Standardbaum wird nur in eine leere Liste gelegt.".to_string())
+                } else {
+                    for n in DEFAULT_TREE {
+                        f.add(n, None, None);
+                    }
+                    Ok(format!("{} Ordner angelegt.", DEFAULT_TREE.len()))
+                }
+            }
+            "abgleich" => {
+                let n = if get(&args, &["fehlende"]).map(yes).unwrap_or(false) { f.drop_missing(&pairs) } else { 0 };
+                Ok(if n > 0 { format!("{n} Einträge ohne Blatt entfernt.") } else { "Ordner stimmen mit den Blättern überein.".to_string() })
+            }
+            "" => Err("Keine Aktion angegeben (neu, intelligent, umbenennen, loeschen, verschieben, blatt_dazu, blatt_weg, blatt_umlegen, regel, standard, abgleich).".to_string()),
+            other => Err(format!("Unbekannte Aktion „{other}“.")),
         }
-        "abgleich" => {
-            let n = if get(&args, &["fehlende"]).map(yes).unwrap_or(false) { f.drop_missing(&pairs) } else { 0 };
-            Ok(if n > 0 { format!("{n} Einträge ohne Blatt entfernt.") } else { "Ordner stimmen mit den Blättern überein.".to_string() })
-        }
-        "" => Err("Keine Aktion angegeben (neu, intelligent, umbenennen, loeschen, verschieben, blatt_dazu, blatt_weg, blatt_umlegen, regel, standard, abgleich).".to_string()),
-        other => Err(format!("Unbekannte Aktion „{other}“.")),
-    } })();
+    })();
     match msg {
         Ok(m) => match f.save(&file) {
             Ok(()) => out(w, true, m, vec![]),

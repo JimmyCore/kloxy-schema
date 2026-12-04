@@ -42,7 +42,12 @@ fn t(name: &str, desc: &str, alias: &[&str], kit: &str) -> Typical {
 /// Mitgelieferte Typicals.
 pub fn builtin() -> Vec<Typical> {
     vec![
-        t("Pumpe 3~", "Motorschutzschalter, Klemmen U V W PE, Drehstrommotor", &["Motor 3~", "Ventilator 3~", "Umwälzpumpe 3~", "Drehstrompumpe", "Pumpe Drehstrom", "Ventilator Drehstrom"], "Motorabgang 3~"),
+        t(
+            "Pumpe 3~",
+            "Motorschutzschalter, Klemmen U V W PE, Drehstrommotor",
+            &["Motor 3~", "Ventilator 3~", "Umwälzpumpe 3~", "Drehstrompumpe", "Pumpe Drehstrom", "Ventilator Drehstrom"],
+            "Motorabgang 3~",
+        ),
         t("Heizung 3~", "Leitungsschutz 3-polig, Klemmen, Heizung 3PE", &["Elektroheizung", "Heizregister 3~"], "Heizung 3~"),
         t("Abgang 3~", "Leitungsschutz 3-polig, Klemmen L1 L2 L3 N PE, Abgang", &["Verbraucher 3~"], "Abgang 3~"),
         t("Abgang 1~", "Leitungsschutz 1-polig, Klemmen L N PE, Abgang", &["Pumpe 1~", "Motor 1~", "Ventilator 1~", "Verbraucher 1~", "Steckdose"], "Abgang 1~"),
@@ -101,12 +106,7 @@ pub fn best_device<'a>(devices: &'a [String], want: &str) -> Option<&'a String> 
         return Some(d);
     }
     let words: Vec<&str> = w.split(' ').filter(|x| x.chars().count() >= 3).collect();
-    devices
-        .iter()
-        .map(|d| (words.iter().filter(|x| norm(d).contains(**x)).count(), d))
-        .filter(|(n, _)| *n > 0)
-        .max_by_key(|(n, _)| *n)
-        .map(|(_, d)| d)
+    devices.iter().map(|d| (words.iter().filter(|x| norm(d).contains(**x)).count(), d)).filter(|(n, _)| *n > 0).max_by_key(|(n, _)| *n).map(|(_, d)| d)
 }
 
 /// Breite eines Pakets: seine Adern im Schienenraster und Luft bis zum nächsten.
@@ -147,7 +147,10 @@ impl Workspace {
         let devices = self.field_device_names(si);
         let v: Vec<Value> = list.iter().map(|t| json!({ "name": t.name, "description": t.beschreibung, "alias": t.alias })).collect();
         let n = v.len() + devices.len();
-        Ok((json!({ "typicals": v, "field_devices": devices, "note": "Jedes Feldgerät ist auch ein Typical (Feldabgang: Klemmen, Kabel, Gerät). build_typicals setzt eine ganze Liste in einem Aufruf." }), format!("Typicals gelesen ({n})")))
+        Ok((
+            json!({ "typicals": v, "field_devices": devices, "note": "Jedes Feldgerät ist auch ein Typical (Feldabgang: Klemmen, Kabel, Gerät). build_typicals setzt eine ganze Liste in einem Aufruf." }),
+            format!("Typicals gelesen ({n})"),
+        ))
     }
 
     /// `build_typicals {items: [{typical, label?}], new_page?, page?}`: siehe Modulkopf.
@@ -192,7 +195,12 @@ impl Workspace {
             }
         }
         if !unknown.is_empty() {
-            return Err(format!("Typical „{}“ gibt es nicht. Typicals: {}. Feldgeräte: {}.", unknown.join("“, „"), list.iter().map(|t| t.name.as_str()).collect::<Vec<_>>().join(", "), devices.join(", ")));
+            return Err(format!(
+                "Typical „{}“ gibt es nicht. Typicals: {}. Feldgeräte: {}.",
+                unknown.join("“, „"),
+                list.iter().map(|t| t.name.as_str()).collect::<Vec<_>>().join(", "),
+                devices.join(", ")
+            ));
         }
         // neues Blatt (Formular wie das Blatt des Auftrags)
         let mut lines: Vec<String> = Vec::new();
@@ -239,10 +247,13 @@ impl Workspace {
         let mut errors: Vec<String> = Vec::new();
         let mut left_over: Vec<String> = Vec::new();
         for (name, steps) in plan {
-            let need: f64 = steps.iter().map(|s| match s {
-                Step::Kit(k) => kit_width(*k),
-                Step::Feeder(_) => FEEDER_WIDTH,
-            }).sum();
+            let need: f64 = steps
+                .iter()
+                .map(|s| match s {
+                    Step::Kit(k) => kit_width(*k),
+                    Step::Feeder(_) => FEEDER_WIDTH,
+                })
+                .sum();
             if x + need > right {
                 left_over.push(name);
                 continue;

@@ -160,7 +160,9 @@ pub fn cabinet_of(s: &Session, sym: i64) -> Option<CabRef> {
     let rec = p.sym(sym)?;
     let master = master_of(rec).unwrap_or(sym);
     let in_list = p.main.section("CABINET").and_then(|sec| {
-        sec.records().find(|bx| bx.lines.iter().filter(|l| l.key() == b"sym").filter_map(|l| l.value_str().trim().parse::<i64>().ok()).any(|id| id == sym || id == master)).map(|bx| bx.head_value().trim().to_string())
+        sec.records()
+            .find(|bx| bx.lines.iter().filter(|l| l.key() == b"sym").filter_map(|l| l.value_str().trim().parse::<i64>().ok()).any(|id| id == sym || id == master))
+            .map(|bx| bx.head_value().trim().to_string())
     });
     let clean = |o: String| o.trim().trim_matches('-').to_string();
     let own = || {
@@ -225,7 +227,18 @@ pub fn build(s: &Session, plant: &PlantModel, chan: &ChanReport, articles: &[Art
     let mut out: Vec<NavRow> = rows.into_values().collect();
     out.sort_by_key(|r| natural_key(&r.aks));
     // aggregates nothing refers to yet
-    let mut free: Vec<NavRow> = plant.aggregates.iter().filter(|a| !out.iter().any(|r| r.aggregate == Some(a.id))).map(|a| NavRow { title: a.title(), aggregate: Some(a.id), product: a.product_id.clone(), suggest: if a.anl.is_empty() { a.tag() } else { format!("{}.{}", a.anl, a.tag()) }, ..Default::default() }).collect();
+    let mut free: Vec<NavRow> = plant
+        .aggregates
+        .iter()
+        .filter(|a| !out.iter().any(|r| r.aggregate == Some(a.id)))
+        .map(|a| NavRow {
+            title: a.title(),
+            aggregate: Some(a.id),
+            product: a.product_id.clone(),
+            suggest: if a.anl.is_empty() { a.tag() } else { format!("{}.{}", a.anl, a.tag()) },
+            ..Default::default()
+        })
+        .collect();
     free.sort_by_key(|r| natural_key(&r.title));
     out.extend(free);
     out
@@ -262,9 +275,9 @@ pub fn delete_representations(s: &mut Session, plant: &mut PlantModel, electrica
     let mut out = Deleted::default();
     for d in electrical {
         // the group is looked up again each time: earlier deletions move the indices
-        let idx = s.doc(d.page).and_then(|doc| {
-            doc.groups().into_iter().find(|(a, b)| doc.objects[*a..=*b].iter().any(|o| o.kind() == "Symb" && o.int("sym") == Some(d.sym))).map(|(a, b)| (a..=b).collect::<Vec<_>>())
-        });
+        let idx = s
+            .doc(d.page)
+            .and_then(|doc| doc.groups().into_iter().find(|(a, b)| doc.objects[*a..=*b].iter().any(|o| o.kind() == "Symb" && o.int("sym") == Some(d.sym))).map(|(a, b)| (a..=b).collect::<Vec<_>>()));
         if let Some(idx) = idx {
             s.delete_objects(d.page, &idx);
             out.symbols += 1;

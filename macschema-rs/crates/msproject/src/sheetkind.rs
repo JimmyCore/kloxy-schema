@@ -49,11 +49,15 @@ pub fn choice(kp: &KProject, page: i64) -> SheetKind {
 
 /// Copies the choices of the sidecar file into the session (done with every `KProject::apply`).
 pub fn apply(kp: &KProject, s: &mut Session) {
-    s.sheet_kind_override = kp.sheet_kinds.iter().filter_map(|(p, k)| match k {
-        SheetKind::Auto => None,
-        SheetKind::Electrical => Some((*p, false)),
-        SheetKind::Principle => Some((*p, true)),
-    }).collect();
+    s.sheet_kind_override = kp
+        .sheet_kinds
+        .iter()
+        .filter_map(|(p, k)| match k {
+            SheetKind::Auto => None,
+            SheetKind::Electrical => Some((*p, false)),
+            SheetKind::Principle => Some((*p, true)),
+        })
+        .collect();
 }
 
 /// Sets the choice for a page, in the sidecar file and in the session. `Auto` removes it.

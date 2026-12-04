@@ -351,7 +351,8 @@ impl Session {
             let with_aks: Vec<(i64, Aks)> = i.devices.iter().filter_map(|d| device_aks(*d).map(|a| (*d, a))).collect();
             let token = i.point.as_ref().map(|p| p.2.clone());
             let device = with_aks.first().map(|(_, a)| a.prefix(sep));
-            let mk = |severity, kind, text: String, fix| ChanFinding { severity, kind, page: i.page, objs: objs.clone(), at: i.at, text, fix, sym: i.sym, token: token.clone(), device: device.clone() };
+            let mk =
+                |severity, kind, text: String, fix| ChanFinding { severity, kind, page: i.page, objs: objs.clone(), at: i.at, text, fix, sym: i.sym, token: token.clone(), device: device.clone() };
             match &i.point {
                 Some((f, a, token)) => {
                     let (code, num) = a.point.clone().unwrap();

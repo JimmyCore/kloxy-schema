@@ -128,9 +128,30 @@ pub enum Signal {
 
 impl Signal {
     pub const ALL: [Signal; 24] = [
-        Signal::Di24, Signal::Di12, Signal::Di5, Signal::Di48, Signal::Di230Ac, Signal::Contact, Signal::Do24, Signal::Relay, Signal::Triac,
-        Signal::V0to10, Signal::V0to2p5, Signal::Vpm10, Signal::Ma0to20, Signal::Ma4to20, Signal::Pt1000, Signal::Pt500, Signal::Pt100,
-        Signal::Ni1000, Signal::Ni1000Ls, Signal::Ni100, Signal::Ntc10k, Signal::Ntc20k, Signal::R2500, Signal::R300k,
+        Signal::Di24,
+        Signal::Di12,
+        Signal::Di5,
+        Signal::Di48,
+        Signal::Di230Ac,
+        Signal::Contact,
+        Signal::Do24,
+        Signal::Relay,
+        Signal::Triac,
+        Signal::V0to10,
+        Signal::V0to2p5,
+        Signal::Vpm10,
+        Signal::Ma0to20,
+        Signal::Ma4to20,
+        Signal::Pt1000,
+        Signal::Pt500,
+        Signal::Pt100,
+        Signal::Ni1000,
+        Signal::Ni1000Ls,
+        Signal::Ni100,
+        Signal::Ntc10k,
+        Signal::Ntc20k,
+        Signal::R2500,
+        Signal::R300k,
     ];
 
     /// Stable code as stored in files.
@@ -234,14 +255,7 @@ impl Signal {
     /// Reads the free signal text of an article (`0…10 V`, `4-20mA`, `Pt 1000`, `24 VDC`, `potentialfrei` …).
     /// Returns `None` when the text names no known signal.
     pub fn parse_loose(text: &str) -> Option<Signal> {
-        let t: String = text
-            .to_lowercase()
-            .replace(['…', '–', '—'], "-")
-            .replace("...", "-")
-            .replace(',', ".")
-            .chars()
-            .filter(|c| !c.is_whitespace())
-            .collect();
+        let t: String = text.to_lowercase().replace(['…', '–', '—'], "-").replace("...", "-").replace(',', ".").chars().filter(|c| !c.is_whitespace()).collect();
         if t.is_empty() {
             return None;
         }
@@ -252,10 +266,9 @@ impl Signal {
         if has("ni1000l") {
             return Some(Signal::Ni1000Ls);
         }
-        for (p, s) in [
-            ("pt1000", Signal::Pt1000), ("pt500", Signal::Pt500), ("pt100", Signal::Pt100), ("ni1000", Signal::Ni1000), ("ni100", Signal::Ni100),
-            ("ntc10", Signal::Ntc10k), ("ntc20", Signal::Ntc20k),
-        ] {
+        for (p, s) in
+            [("pt1000", Signal::Pt1000), ("pt500", Signal::Pt500), ("pt100", Signal::Pt100), ("ni1000", Signal::Ni1000), ("ni100", Signal::Ni100), ("ntc10", Signal::Ntc10k), ("ntc20", Signal::Ntc20k)]
+        {
             if has(p) {
                 return Some(s);
             }

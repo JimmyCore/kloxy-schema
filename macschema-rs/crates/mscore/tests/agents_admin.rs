@@ -1,10 +1,10 @@
 //! Tests der Agentenverwaltung und des Agenten-Zeigers ohne Fenster und ohne Netzwerk.
 //! Die Agenten liegen in einer Wegwerf-Datei, nie in den echten Einstellungen des Nutzers.
 
+use msai::{AiConfig, ProviderKind, Tier};
 use mscore::ai::agents::{Agent, Memory, Perms, Scope, Status, Store};
 use mscore::ai::{load_agents_file, save_agents_file};
 use mscore::Workspace;
-use msai::{AiConfig, ProviderKind, Tier};
 use serde_json::json;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -62,7 +62,15 @@ fn create_update_duplicate_delete_and_order_are_saved() {
     let (mut w, file) = fresh("crud");
     assert!(!file.exists(), "ohne Änderung keine Datei");
     let id = w
-        .agent_create(Agent { name: "  Klemmenprüfer ".into(), desc: "Klemmen".into(), prompt: " Prüfe alle Klemmen. ".into(), perms: Perms { read: true, draw: true, tag: false, save: false, web: false, delegate: false, dispatch: false }, tier: Some(Tier::Fast), effort: "LOW".into(), ..Agent::default() })
+        .agent_create(Agent {
+            name: "  Klemmenprüfer ".into(),
+            desc: "Klemmen".into(),
+            prompt: " Prüfe alle Klemmen. ".into(),
+            perms: Perms { read: true, draw: true, tag: false, save: false, web: false, delegate: false, dispatch: false },
+            tier: Some(Tier::Fast),
+            effort: "LOW".into(),
+            ..Agent::default()
+        })
         .unwrap();
     assert!(id >= 8, "neue ids kommen nach den mitgelieferten: {id}");
     let a = w.ai.agents.get(id).unwrap().clone();
@@ -74,7 +82,14 @@ fn create_update_duplicate_delete_and_order_are_saved() {
     assert_eq!(back.agents.len(), 9);
 
     // ändern
-    w.agent_update(Agent { name: "Klemmen 2".into(), desc: "neu".into(), tier: Some(Tier::Balanced), perms: Perms { read: false, draw: true, tag: true, save: false, web: false, delegate: false, dispatch: false }, ..a.clone() }).unwrap();
+    w.agent_update(Agent {
+        name: "Klemmen 2".into(),
+        desc: "neu".into(),
+        tier: Some(Tier::Balanced),
+        perms: Perms { read: false, draw: true, tag: true, save: false, web: false, delegate: false, dispatch: false },
+        ..a.clone()
+    })
+    .unwrap();
     let b = w.ai.agents.get(id).unwrap();
     assert_eq!((b.name.as_str(), b.desc.as_str(), b.tier), ("Klemmen 2", "neu", Some(Tier::Balanced)));
     assert!(b.perms.read, "Zeichnen setzt Lesen voraus");

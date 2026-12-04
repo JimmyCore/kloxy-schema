@@ -379,11 +379,7 @@ fn is_record_head(section: &[u8], text: &[u8]) -> bool {
         None => return false,
     };
     let key = &text[..sp];
-    matches!(
-        key,
-        b"Obj" | b"Ext" | b"Pge" | b"Typ" | b"Ken" | b"Sym" | b"Kle" | b"Box" | b"Layer" | b"Con" | b"Kab"
-            | b"Art" | b"Lst" | b"Grp"
-    )
+    matches!(key, b"Obj" | b"Ext" | b"Pge" | b"Typ" | b"Ken" | b"Sym" | b"Kle" | b"Box" | b"Layer" | b"Con" | b"Kab" | b"Art" | b"Lst" | b"Grp")
 }
 
 /// Keys that announce a length prefixed payload.
@@ -555,9 +551,7 @@ impl RawFile {
     /// Returns the section, creating it before `before` (or at the end).
     pub fn section_or_insert(&mut self, name: &str, before: Option<&str>) -> &mut Section {
         if self.section(name).is_none() {
-            let pos = before
-                .and_then(|b| self.items.iter().position(|i| matches!(i, Item::Section(s) if s.name() == b)))
-                .unwrap_or(self.items.len());
+            let pos = before.and_then(|b| self.items.iter().position(|i| matches!(i, Item::Section(s) if s.name() == b))).unwrap_or(self.items.len());
             self.items.insert(pos, Item::Section(Section::new(name)));
         }
         self.section_mut(name).unwrap()

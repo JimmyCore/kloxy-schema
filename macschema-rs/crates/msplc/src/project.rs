@@ -42,7 +42,8 @@ pub struct Station {
     pub head_config: BTreeMap<String, String>,
     /// settings of the head itself (RIO: protocol, termination)
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub head_settings: BTreeMap<String, String>,    /// symbol in the schematic that is this station (Sym record; RIO: the module's overview). The drawing is the
+    pub head_settings: BTreeMap<String, String>,
+    /// symbol in the schematic that is this station (Sym record; RIO: the module's overview). The drawing is the
     /// truth for the designation: the tag follows the symbol.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sym: Option<i64>,
@@ -61,7 +62,8 @@ pub struct Placed {
     pub config: BTreeMap<String, String>,
     /// settings of the module (termination switch, option module on a port …): key → value
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub settings: BTreeMap<String, String>,    /// card overview in the schematic that is this module (Sym record); its designation is the module's tag
+    pub settings: BTreeMap<String, String>,
+    /// card overview in the schematic that is this module (Sym record); its designation is the module's tag
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sym: Option<i64>,
 }

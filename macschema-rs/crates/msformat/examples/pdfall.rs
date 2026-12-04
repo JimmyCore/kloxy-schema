@@ -8,11 +8,15 @@ fn main() {
     let arts = a.get(3).map(|d| msformat::library::load_articles(std::path::Path::new(d))).unwrap_or_default();
     let lists = ProjectLists::new(&p, &arts);
     let logos: Vec<msformat::raw::Record> = p.main.section("EXTENSION").map(|s| s.records().cloned().collect()).unwrap_or_default();
-    let pages: Vec<PdfPage> = p.pages.iter().map(|pg| {
-        let d = p.load_page(pg.num).unwrap();
-        let h = d.header();
-        PdfPage { width: h.paper[2], height: h.paper[3], items: doc_items_with(&d, &logos, &lists) }
-    }).collect();
+    let pages: Vec<PdfPage> = p
+        .pages
+        .iter()
+        .map(|pg| {
+            let d = p.load_page(pg.num).unwrap();
+            let h = d.header();
+            PdfPage { width: h.paper[2], height: h.paper[3], items: doc_items_with(&d, &logos, &lists) }
+        })
+        .collect();
     std::fs::write(&a[2], to_pdf(&pages)).unwrap();
     println!("{} Seiten", pages.len());
 }

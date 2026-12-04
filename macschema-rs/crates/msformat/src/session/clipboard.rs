@@ -1,7 +1,7 @@
 //! Zwischenablage: Objekte kopieren und einfügen (Geräte mit Sym-Einträgen).
 
-use super::*;
 use super::symbols::add_klemme;
+use super::*;
 
 impl Session {
     // ------------------------------------------------------------ clipboard

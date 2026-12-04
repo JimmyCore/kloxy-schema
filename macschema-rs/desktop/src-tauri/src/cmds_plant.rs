@@ -22,13 +22,12 @@ pub struct IoOverview {
 
 #[tauri::command]
 pub async fn io_overview(core: State<'_, CoreHandle>) -> Result<IoOverview, String> {
-    core
-        .call(|c| {
-            let own = c.kp.as_ref().map(|k| k.controllers.clone()).unwrap_or_default();
-            let patterns = io::patterns(c);
-            IoOverview { controllers: io::controllers(c), patterns, own }
-        })
-        .await
+    core.call(|c| {
+        let own = c.kp.as_ref().map(|k| k.controllers.clone()).unwrap_or_default();
+        let patterns = io::patterns(c);
+        IoOverview { controllers: io::controllers(c), patterns, own }
+    })
+    .await
 }
 
 fn dir(d: Option<String>) -> Option<PathBuf> {
@@ -90,16 +89,17 @@ pub struct DpInfo {
 
 #[tauri::command]
 pub async fn pr_datapoint_info(core: State<'_, CoreHandle>) -> Result<DpInfo, String> {
-    core
-        .call(|c| {
-            let page = c.sel_page;
-            let sym = c.selection.iter().find_map(|i| c.session.as_ref().and_then(|s| s.sym_of_object(page, *i)));
-            let (aks, shown) = match (sym, c.kp.as_ref()) {
-                (Some(sy), Some(kp)) => (kp.plant.princ_labels.iter().find(|l| l.page == page && l.sym == sy).map(|l| l.aks.clone()).filter(|a| !a.is_empty()), kp.plant.dp_marks.iter().any(|d| d.page == page && d.sym == sy)),
-                _ => (None, false),
-            };
-            let targets = aks.as_deref().map(|a| principle::datapoint_targets(c, a, None)).unwrap_or_default();
-            DpInfo { symbol: sym, page, aks, shown, targets }
-        })
-        .await
+    core.call(|c| {
+        let page = c.sel_page;
+        let sym = c.selection.iter().find_map(|i| c.session.as_ref().and_then(|s| s.sym_of_object(page, *i)));
+        let (aks, shown) = match (sym, c.kp.as_ref()) {
+            (Some(sy), Some(kp)) => {
+                (kp.plant.princ_labels.iter().find(|l| l.page == page && l.sym == sy).map(|l| l.aks.clone()).filter(|a| !a.is_empty()), kp.plant.dp_marks.iter().any(|d| d.page == page && d.sym == sy))
+            }
+            _ => (None, false),
+        };
+        let targets = aks.as_deref().map(|a| principle::datapoint_targets(c, a, None)).unwrap_or_default();
+        DpInfo { symbol: sym, page, aks, shown, targets }
+    })
+    .await
 }

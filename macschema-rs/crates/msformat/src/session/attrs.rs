@@ -51,12 +51,7 @@ impl Session {
                 .iter()
                 .filter(|(l, _)| (l[1] + l[3] / 2.0 - cy).abs() <= r[3].max(8.0) && l[0] + l[2] <= r[0] + 2.0 && r[0] - (l[0] + l[2]) < 120.0)
                 .min_by(|a, b| (r[0] - a.0[0]).partial_cmp(&(r[0] - b.0[0])).unwrap());
-            let above = || {
-                labels
-                    .iter()
-                    .filter(|(l, _)| l[1] >= r[1] && l[1] - r[1] < 40.0 && (l[0] - r[0]).abs() < 60.0)
-                    .min_by(|a, b| (a.0[1] - r[1]).partial_cmp(&(b.0[1] - r[1])).unwrap())
-            };
+            let above = || labels.iter().filter(|(l, _)| l[1] >= r[1] && l[1] - r[1] < 40.0 && (l[0] - r[0]).abs() < 60.0).min_by(|a, b| (a.0[1] - r[1]).partial_cmp(&(b.0[1] - r[1])).unwrap());
             let label = same_row.or_else(above).map(|(_, t)| t.clone()).unwrap_or_default();
             out.push(FreeField { rect: r, label, text: o.text().unwrap_or_default() });
         }

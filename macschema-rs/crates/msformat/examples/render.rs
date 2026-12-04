@@ -17,7 +17,11 @@ fn main() {
     // optional 5th argument: library folder (cabinet pictures)
     let libs: Vec<msformat::library::Library> = a
         .get(5)
-        .map(|d| std::fs::read_dir(d).map(|rd| rd.flatten().map(|e| e.path()).filter(|p| p.extension().map(|e| e == "ewl").unwrap_or(false)).map(|p| msformat::library::Library::open(&p)).collect()).unwrap_or_default())
+        .map(|d| {
+            std::fs::read_dir(d)
+                .map(|rd| rd.flatten().map(|e| e.path()).filter(|p| p.extension().map(|e| e == "ewl").unwrap_or(false)).map(|p| msformat::library::Library::open(&p)).collect())
+                .unwrap_or_default()
+        })
         .unwrap_or_default();
     let lookup = move |id: &str| libs.iter().find_map(|l| l.find(id)).and_then(|p| msformat::library::SymbolFile::load(&p).ok());
     let svg = match &project {

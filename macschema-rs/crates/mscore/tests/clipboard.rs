@@ -39,7 +39,8 @@ fn bytes(w: &mut Workspace, page: i64) -> Vec<u8> {
 /// Gerät mit Kennzeichen `tag` auf Blatt `page`: alle Objekte der Gruppe.
 fn select_device(w: &mut Workspace, page: i64, tag: &str) {
     let doc = w.session.as_ref().unwrap().doc(page).unwrap();
-    let (a, b) = doc.groups().into_iter().find(|(a, b)| doc.objects[*a..=*b].iter().any(|o| o.kind() == "sKen" && o.text().as_deref() == Some(tag))).unwrap_or_else(|| panic!("{tag} nicht auf Blatt {page}"));
+    let (a, b) =
+        doc.groups().into_iter().find(|(a, b)| doc.objects[*a..=*b].iter().any(|o| o.kind() == "sKen" && o.text().as_deref() == Some(tag))).unwrap_or_else(|| panic!("{tag} nicht auf Blatt {page}"));
     w.selection = (a..=b).collect();
     w.sel_page = page;
 }

@@ -14,9 +14,9 @@
 //!
 //! Alles, was das Schema ändert, ist ein Rückgängig-Schritt; bewirkt eine Änderung nichts, bleibt kein Schritt.
 
-use crate::out::{all_pages, out};
 use crate::base::args::{get, parse_args};
 use crate::commands::CommandOut;
+use crate::out::{all_pages, out};
 use crate::workspace::Workspace;
 use msformat::session::CabMove;
 use serde::{Deserialize, Serialize};
@@ -337,7 +337,11 @@ impl Workspace {
             Ok(u) => {
                 self.touch_all();
                 self.selection.clear();
-                let msg = format!("Schaltschrank-Ansicht für +{ort} als Blatt {num} angelegt, {} Geräte auf den Schienen{}.", u.added.len(), if u.too_wide.is_empty() { String::new() } else { format!(" (zu breit für die Schiene: {})", u.too_wide.join(", ")) });
+                let msg = format!(
+                    "Schaltschrank-Ansicht für +{ort} als Blatt {num} angelegt, {} Geräte auf den Schienen{}.",
+                    u.added.len(),
+                    if u.too_wide.is_empty() { String::new() } else { format!(" (zu breit für die Schiene: {})", u.too_wide.join(", ")) }
+                );
                 let ch = all_pages(self);
                 Ok(self.cab_out(msg, ch, Some(num)))
             }
@@ -550,7 +554,11 @@ pub fn cab_move(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         Ok(n) => n,
         Err(_) => {
             let want = dev.trim().trim_start_matches(['-', '=', '+']).to_lowercase();
-            let hit = w.session.as_mut().and_then(|s| s.cabinet_layout(&ort).ok()).and_then(|rails| rails.into_iter().flat_map(|r| r.groups).find(|g| g.tag.trim_start_matches(['-', '=', '+']).to_lowercase() == want));
+            let hit = w
+                .session
+                .as_mut()
+                .and_then(|s| s.cabinet_layout(&ort).ok())
+                .and_then(|rails| rails.into_iter().flat_map(|r| r.groups).find(|g| g.tag.trim_start_matches(['-', '=', '+']).to_lowercase() == want));
             match hit {
                 Some(g) => g.sym,
                 None => return out(w, false, format!("Gerät „{dev}“ steht nicht auf den Schienen von +{ort}."), vec![]),

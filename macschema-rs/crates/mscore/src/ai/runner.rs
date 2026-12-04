@@ -133,13 +133,13 @@ impl Workspace {
         let resumed = self.ai.sessions[i].status == Status::Interrupted;
         let page = self.ai.sessions[i].ctx_page;
         // Handles gewählter Geräte helfen dem Agenten, sie zu nennen
-        let handles: Vec<usize> = self
-            .session
-            .as_ref()
-            .and_then(|s| s.doc(page))
-            .map(|d| d.groups().into_iter().filter(|(a, _)| self.selection.contains(a)).map(|(a, _)| a).collect())
-            .unwrap_or_default();
-        let mut ctx = if resumed { "[System] kloxy.ai wurde neu gestartet. Ein Vorschlag von vorher ist nicht mehr im Blatt; lies das Blatt neu, bevor du weiterarbeitest.\n".to_string() } else { String::new() };
+        let handles: Vec<usize> =
+            self.session.as_ref().and_then(|s| s.doc(page)).map(|d| d.groups().into_iter().filter(|(a, _)| self.selection.contains(a)).map(|(a, _)| a).collect()).unwrap_or_default();
+        let mut ctx = if resumed {
+            "[System] kloxy.ai wurde neu gestartet. Ein Vorschlag von vorher ist nicht mehr im Blatt; lies das Blatt neu, bevor du weiterarbeitest.\n".to_string()
+        } else {
+            String::new()
+        };
         // die Zentrale arbeitet ohne Modus (sie zeichnet nie selbst)
         if !agent.perms.dispatch {
             ctx.push_str(self.ai.sessions[i].mode.context());
@@ -226,15 +226,7 @@ impl Workspace {
             (super::prompt::system_prompt(&agent.prompt, &title, s.sys_page, abilities, role, &s.brief), super::prompt::tool_specs(&agent.perms, role))
         };
         let s = &self.ai.sessions[i];
-        let req = msai::ChatRequest {
-            model: access.model.clone(),
-            effort: agent.effort.clone(),
-            system,
-            tools,
-            messages: s.conversation.clone(),
-            max_tokens: 16000,
-            web,
-        };
+        let req = msai::ChatRequest { model: access.model.clone(), effort: agent.effort.clone(), system, tools, messages: s.conversation.clone(), max_tokens: 16000, web };
         let backend = msai::connect(&access.provider, access.key);
         let s = &mut self.ai.sessions[i];
         s.clear_live();
@@ -404,7 +396,11 @@ impl Workspace {
                     continue;
                 }
                 if name == "ask_user" && is_child {
-                    results.push(Part::ToolResult { id, content: "Als Unterauftrag kannst du nicht nachfragen: entscheide selbst oder nenne die offene Frage in deinem Bericht.".into(), is_error: true });
+                    results.push(Part::ToolResult {
+                        id,
+                        content: "Als Unterauftrag kannst du nicht nachfragen: entscheide selbst oder nenne die offene Frage in deinem Bericht.".into(),
+                        is_error: true,
+                    });
                     continue;
                 }
                 // ein fremder Vorschlag ist offen: warten statt Fehler (die übrigen Aufrufe laufen danach)
@@ -713,7 +709,11 @@ impl Workspace {
             Err(new) => {
                 let shown: Vec<String> = new.iter().take(4).cloned().collect();
                 let more = if new.len() > shown.len() { format!(" … und {} weitere", new.len() - shown.len()) } else { String::new() };
-                format!("Prüf-Tor: Übernehmen gesperrt, {} neue Befunde:\n• {}{more}\nDer Agent kann sie beheben (Nachricht an ihn) oder du verwirfst den Vorschlag.{plan_line}", new.len(), shown.join("\n• "))
+                format!(
+                    "Prüf-Tor: Übernehmen gesperrt, {} neue Befunde:\n• {}{more}\nDer Agent kann sie beheben (Nachricht an ihn) oder du verwirfst den Vorschlag.{plan_line}",
+                    new.len(),
+                    shown.join("\n• ")
+                )
             }
         }
     }

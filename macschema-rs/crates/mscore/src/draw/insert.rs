@@ -6,9 +6,9 @@
 //! Platzieren per Zeiger (Paket, Makro): der Kern liefert Plan (`kit_plan`) und Anwendung (`apply_kit_at`,
 //! `apply_macro_at`); das Werkzeug in `tools.rs` ruft sie bei „move“ und „down“ auf.
 
-use crate::out::{all_pages, no, ok};
 use crate::commands::CommandOut;
 use crate::draw::tools::Tool;
+use crate::out::{all_pages, no, ok};
 use crate::workspace::Workspace;
 use msformat::library::SymbolFile;
 use msformat::session::swap::compatible;
@@ -34,7 +34,8 @@ pub fn net_dir() -> PathBuf {
 
 /// Alle `.ewd`-Dateien eines Ordners, nach Namen sortiert.
 pub fn ewd_files(dir: &Path) -> Vec<PathBuf> {
-    let mut v: Vec<PathBuf> = std::fs::read_dir(dir).map(|r| r.flatten().map(|e| e.path()).filter(|p| p.extension().map(|e| e.eq_ignore_ascii_case("ewd")).unwrap_or(false)).collect()).unwrap_or_default();
+    let mut v: Vec<PathBuf> =
+        std::fs::read_dir(dir).map(|r| r.flatten().map(|e| e.path()).filter(|p| p.extension().map(|e| e.eq_ignore_ascii_case("ewd")).unwrap_or(false)).collect()).unwrap_or_default();
     v.sort();
     v
 }
@@ -486,7 +487,10 @@ pub fn insert_macro(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         return no(w, "Kein Makro angegeben.");
     }
     let (name, at) = match a.rsplit_once('@') {
-        Some((n, xy)) => match xy.split_once(',').map(|(x, y)| (crate::base::num::parse_f64(x), crate::base::num::parse_f64(y), crate::base::num::is_nonfinite_number(x) || crate::base::num::is_nonfinite_number(y))) {
+        Some((n, xy)) => match xy
+            .split_once(',')
+            .map(|(x, y)| (crate::base::num::parse_f64(x), crate::base::num::parse_f64(y), crate::base::num::is_nonfinite_number(x) || crate::base::num::is_nonfinite_number(y)))
+        {
             Some((Some(x), Some(y), _)) => (n.trim(), Some([x, y])),
             Some((_, _, true)) => return no(w, format!("Stelle „{}“ ist keine endliche Zahl.", xy.trim())),
             _ => (a, None),

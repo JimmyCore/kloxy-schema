@@ -33,12 +33,42 @@ const MIN_W: f64 = 60.0;
 
 /// Vorhandene Symbole, die in den Kasten-Stil übernommen werden (Id, Gruppe der neuen Bibliothek).
 const DERIVED: &[(&str, &str)] = &[
-    ("ETM001", "M"), ("ETM002", "M"), ("ETM003", "M"), ("ETM004", "M"), ("ETM005", "M"), ("ETM006", "M"), ("ETM017", "M"), ("ETM018", "M"), ("ETM019", "M"),
-    ("ETN002", "B"), ("ETN003", "B"), ("ETR016", "B"), ("ETR018", "B"), ("ETB017", "B"), ("ETB018", "B"), ("ETB021", "B"),
+    ("ETM001", "M"),
+    ("ETM002", "M"),
+    ("ETM003", "M"),
+    ("ETM004", "M"),
+    ("ETM005", "M"),
+    ("ETM006", "M"),
+    ("ETM017", "M"),
+    ("ETM018", "M"),
+    ("ETM019", "M"),
+    ("ETN002", "B"),
+    ("ETN003", "B"),
+    ("ETR016", "B"),
+    ("ETR018", "B"),
+    ("ETB017", "B"),
+    ("ETB018", "B"),
+    ("ETB021", "B"),
     ("ETY005", "Y"),
-    ("ETX001", "X"), ("ETX002", "X"), ("ETX003", "X"), ("ETX004", "X"), ("ETX009", "X"), ("ETX010", "X"), ("ETX011", "X"), ("ETX012", "X"),
-    ("ETX064", "X"), ("ETX065", "X"), ("ETX066", "X"), ("ETX067", "X"),
-    ("ETW001", "W"), ("ETW002", "W"), ("ETW003", "W"), ("ETW004", "W"), ("ETW005", "W"), ("ETW006", "W"), ("ETW007", "W"),
+    ("ETX001", "X"),
+    ("ETX002", "X"),
+    ("ETX003", "X"),
+    ("ETX004", "X"),
+    ("ETX009", "X"),
+    ("ETX010", "X"),
+    ("ETX011", "X"),
+    ("ETX012", "X"),
+    ("ETX064", "X"),
+    ("ETX065", "X"),
+    ("ETX066", "X"),
+    ("ETX067", "X"),
+    ("ETW001", "W"),
+    ("ETW002", "W"),
+    ("ETW003", "W"),
+    ("ETW004", "W"),
+    ("ETW005", "W"),
+    ("ETW006", "W"),
+    ("ETW007", "W"),
 ];
 
 const GROUPS: &[(&str, &str)] = &[("M", "Motoren, Pumpen, Ventilatoren"), ("B", "Fühler und Thermostate"), ("Y", "Antriebe"), ("X", "Klemmen"), ("W", "Kabel und Leiter")];
@@ -288,7 +318,13 @@ fn new_devices(old: &Library) -> Vec<(&'static str, SymbolSpec)> {
 /// Funktionszeichen eines alten Symbols nach seinem Namen.
 fn glyph_for(name: &str, kind: &str) -> (&'static str, &'static str) {
     let n = name.to_lowercase();
-    let sub = if n.contains("3~") { "3~" } else if n.contains("1~") || n.contains("1ph") { "1~" } else { "" };
+    let sub = if n.contains("3~") {
+        "3~"
+    } else if n.contains("1~") || n.contains("1ph") {
+        "1~"
+    } else {
+        ""
+    };
     if kind.contains("_M") {
         ("M", sub)
     } else if kind.contains("_Y") {

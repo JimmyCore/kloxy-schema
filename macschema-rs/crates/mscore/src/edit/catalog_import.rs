@@ -189,7 +189,12 @@ fn read_file(file: &str) -> Result<(String, Vec<u8>), String> {
 
 fn outcome_row(o: &RowOutcome) -> PreviewRow {
     match o {
-        RowOutcome::New { row, product } => PreviewRow { row: *row, outcome: "neu".into(), title: format!("{} {}", product.maker, product.typ), detail: format!("{}{}", product.aggregate_type, product.price.map(|p| format!(", {p:.2}")).unwrap_or_default()) },
+        RowOutcome::New { row, product } => PreviewRow {
+            row: *row,
+            outcome: "neu".into(),
+            title: format!("{} {}", product.maker, product.typ),
+            detail: format!("{}{}", product.aggregate_type, product.price.map(|p| format!(", {p:.2}")).unwrap_or_default()),
+        },
         RowOutcome::Changed { row, product, fields } => PreviewRow { row: *row, outcome: "geändert".into(), title: format!("{} {}", product.maker, product.typ), detail: fields.join(", ") },
         RowOutcome::Unchanged { row, id } => PreviewRow { row: *row, outcome: "unverändert".into(), title: id.clone(), detail: String::new() },
         RowOutcome::Skipped { row, reason } => PreviewRow { row: *row, outcome: "übersprungen".into(), title: format!("Zeile {row}"), detail: reason.clone() },
@@ -259,7 +264,23 @@ fn bme_items(cat: &Catalog, articles: &[EtimArticle], type_id: &str, map: &EtimM
                 if release {
                     meta.status = Status::Released;
                 }
-                (Product { meta, maker: a.maker.clone(), typ: a.typ.clone(), aggregate_type: type_id.to_string(), article_no: a.pid.clone(), supplier: String::new(), price: None, etim: String::new(), datasheet: String::new(), data: BTreeMap::new(), connection: None, features: Vec::new() }, None)
+                (
+                    Product {
+                        meta,
+                        maker: a.maker.clone(),
+                        typ: a.typ.clone(),
+                        aggregate_type: type_id.to_string(),
+                        article_no: a.pid.clone(),
+                        supplier: String::new(),
+                        price: None,
+                        etim: String::new(),
+                        datasheet: String::new(),
+                        data: BTreeMap::new(),
+                        connection: None,
+                        features: Vec::new(),
+                    },
+                    None,
+                )
             }
         };
         let before = p.clone();
@@ -322,11 +343,32 @@ pub fn import_preview(dir: Option<&Path>, req: &ImportRequest) -> Result<ImportP
                         "unverändert"
                     }
                 };
-                PreviewRow { row: n + 1, outcome: outcome.into(), title: format!("{} {}", a.maker, a.typ), detail: format!("{}, {} Merkmale", if a.class.is_empty() { "ohne ETIM-Klasse" } else { &a.class }, a.features.len()) }
+                PreviewRow {
+                    row: n + 1,
+                    outcome: outcome.into(),
+                    title: format!("{} {}", a.maker, a.typ),
+                    detail: format!("{}, {} Merkmale", if a.class.is_empty() { "ohne ETIM-Klasse" } else { &a.class }, a.features.len()),
+                }
             })
             .collect();
         let more = rows.len().saturating_sub(MAX_ROWS);
-        return Ok(ImportPreview { kind: "bmecat".into(), file: name, sheets: vec![], sheet: 0, header: 0, headers: vec![], sample: vec![], columns: vec![], meanings, types, default_code: String::new(), counts, rows: rows.into_iter().take(MAX_ROWS).collect(), rows_more: more, articles: articles.len() });
+        return Ok(ImportPreview {
+            kind: "bmecat".into(),
+            file: name,
+            sheets: vec![],
+            sheet: 0,
+            header: 0,
+            headers: vec![],
+            sample: vec![],
+            columns: vec![],
+            meanings,
+            types,
+            default_code: String::new(),
+            counts,
+            rows: rows.into_iter().take(MAX_ROWS).collect(),
+            rows_more: more,
+            articles: articles.len(),
+        });
     }
     let p = prepare_table(&cat, &name, &bytes, req)?;
     let rows: Vec<PreviewRow> = p.plan.outcomes.iter().map(outcome_row).collect();
@@ -376,7 +418,13 @@ pub fn import_apply(dir: Option<&Path>, req: &ImportRequest) -> Result<ImportDon
                 Err(e) => done.failed.push((id, e.to_string())),
             }
         }
-        done.message = format!("BMEcat {name}: {} neue Produkte, {} ergänzt, {} unverändert{}.", done.added, done.updated, done.unchanged, if done.failed.is_empty() { String::new() } else { format!(", {} nicht gespeichert", done.failed.len()) });
+        done.message = format!(
+            "BMEcat {name}: {} neue Produkte, {} ergänzt, {} unverändert{}.",
+            done.added,
+            done.updated,
+            done.unchanged,
+            if done.failed.is_empty() { String::new() } else { format!(", {} nicht gespeichert", done.failed.len()) }
+        );
         return Ok(done);
     }
     let p = prepare_table(&cat, &name, &bytes, req)?;
@@ -387,6 +435,13 @@ pub fn import_apply(dir: Option<&Path>, req: &ImportRequest) -> Result<ImportDon
     done.failed = r.failed;
     done.unchanged = c.unchanged;
     done.skipped = c.skipped;
-    done.message = format!("{name}: {} neue Produkte, {} geändert, {} unverändert, {} übersprungen{}.", done.added, done.updated, done.unchanged, done.skipped, if done.failed.is_empty() { String::new() } else { format!(", {} nicht gespeichert", done.failed.len()) });
+    done.message = format!(
+        "{name}: {} neue Produkte, {} geändert, {} unverändert, {} übersprungen{}.",
+        done.added,
+        done.updated,
+        done.unchanged,
+        done.skipped,
+        if done.failed.is_empty() { String::new() } else { format!(", {} nicht gespeichert", done.failed.len()) }
+    );
     Ok(done)
 }

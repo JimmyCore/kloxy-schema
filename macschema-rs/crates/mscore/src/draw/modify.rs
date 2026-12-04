@@ -1,8 +1,8 @@
 //! Ändern und Ordnen als Befehle: Drehen, Spiegeln, Vorne/Hinten, Verbinden, Leitungen ordnen, Geräte ordnen.
 //! Jeder Befehl ist ein Rückgängig-Schritt. Bewirkt er nichts, wird der Schritt wieder weggenommen.
 
-use crate::out::{no, out};
 use crate::commands::CommandOut;
+use crate::out::{no, out};
 use crate::workspace::Workspace;
 use msformat::session::{default_line_style, Transform};
 use msproject::autolayout::{connect_path, connect_units, plan_arrange_devices, plan_connections, ConnectIssue};
@@ -111,10 +111,13 @@ pub fn connect(w: &mut Workspace) -> CommandOut {
             if n > 0 {
                 return crate::out::out(w, true, format!("Verbinden: {n} Verbindung(en) {wo} vorgeschlagen – Enter zieht sie, Esc verwirft."), vec![]);
             }
-            return no(w, match issue {
-                ConnectIssue::Selection => "Verbinden: keine Verbindung in gerader Flucht gefunden. Für eine bestimmte Verbindung zwei Dinge wählen, etwa Leitung und Klemme oder zwei Geräte.",
-                ConnectIssue::NoFreePins => "Verbinden: keine freien Anschlüsse gefunden.",
-            });
+            return no(
+                w,
+                match issue {
+                    ConnectIssue::Selection => "Verbinden: keine Verbindung in gerader Flucht gefunden. Für eine bestimmte Verbindung zwei Dinge wählen, etwa Leitung und Klemme oder zwei Geräte.",
+                    ConnectIssue::NoFreePins => "Verbinden: keine freien Anschlüsse gefunden.",
+                },
+            );
         }
     };
     let mode = w.line_mode();
@@ -154,7 +157,12 @@ pub fn tidy_wires(w: &mut Workspace) -> CommandOut {
     };
     // gesperrte Leitungen bleiben, wie sie sind; ohne Auswahl gelten nur die echten Leitungen des Blatts
     if lines.is_empty() && !locked.is_empty() {
-        lines = w.session.as_ref().and_then(|s| s.doc(page)).map(|d| msformat::session::nets::page_graph(d).nets.iter().filter(|n| !n.pins.is_empty()).flat_map(|n| n.wires.iter().copied()).collect()).unwrap_or_default();
+        lines = w
+            .session
+            .as_ref()
+            .and_then(|s| s.doc(page))
+            .map(|d| msformat::session::nets::page_graph(d).nets.iter().filter(|n| !n.pins.is_empty()).flat_map(|n| n.wires.iter().copied()).collect())
+            .unwrap_or_default();
     }
     lines.retain(|i| !locked.contains(i));
     let scope = if lines.is_empty() && locked.is_empty() { None } else { Some(lines.as_slice()) };

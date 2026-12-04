@@ -48,7 +48,15 @@ fn catalog(tag: &str) -> PathBuf {
 }
 
 fn pump(maker: &str, typ: &str) -> ProductInput {
-    ProductInput { maker: maker.into(), typ: typ.into(), aggregate_type: "aggr.pu".into(), article_no: "A-1".into(), price: Some(1234.5), data: BTreeMap::from([("power_kw".to_string(), "0,25".to_string())]), ..Default::default() }
+    ProductInput {
+        maker: maker.into(),
+        typ: typ.into(),
+        aggregate_type: "aggr.pu".into(),
+        article_no: "A-1".into(),
+        price: Some(1234.5),
+        data: BTreeMap::from([("power_kw".to_string(), "0,25".to_string())]),
+        ..Default::default()
+    }
 }
 
 #[test]
@@ -353,7 +361,9 @@ fn reads_the_json_the_window_sends() {
     let req: ImportRequest = serde_json::from_value(serde_json::json!({"file": "x.csv", "sheet": 0, "header": null, "columns": {"0": "hersteller", "3": "param:power_kw"}, "default_code": "PU", "type_id": "", "release": false, "apply_map": true})).unwrap();
     let c = req.columns.unwrap();
     assert_eq!((c[&0].as_str(), c[&3].as_str(), req.header), ("hersteller", "param:power_kw", None));
-    let p: ProductInput = serde_json::from_value(serde_json::json!({"id": "", "version": null, "maker": "A", "typ": "B", "aggregate_type": "aggr.pu", "price": null, "data": {"power_kw": "1"}, "status": "released"})).unwrap();
+    let p: ProductInput =
+        serde_json::from_value(serde_json::json!({"id": "", "version": null, "maker": "A", "typ": "B", "aggregate_type": "aggr.pu", "price": null, "data": {"power_kw": "1"}, "status": "released"}))
+            .unwrap();
     assert_eq!((p.version, p.status, p.price), (None, Some(Status::Released), None));
     // die Antwort an das Fenster
     let dir = catalog("json");

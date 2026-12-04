@@ -350,7 +350,9 @@ fn add_page_and_link_check_their_input() {
     assert_eq!(fx.err("add_page", json!({"title": "X", "number": 10})), "Blatt 10 gibt es schon. Eine freie Nummer wählen oder 'number' weglassen.");
     assert_eq!(fx.err("add_page", json!({})), "Parameter 'title' fehlt oder ist leer");
     assert_eq!(fx.err("add_link", json!({"x": 300, "y": 300, "url": "www.belimo.com"})), "'url' muss eine vollständige Adresse mit https:// sein");
-    assert!(fx.err("add_link", json!({"x": 1500, "y": 300, "url": "https://www.belimo.com/mam/general-documents/datasheets/de-ch/belimo_NV24A-MP-TPC_datasheet_de-ch.pdf"})).contains("ragt bei x=1500 über den Zeichenrahmen"));
+    assert!(fx
+        .err("add_link", json!({"x": 1500, "y": 300, "url": "https://www.belimo.com/mam/general-documents/datasheets/de-ch/belimo_NV24A-MP-TPC_datasheet_de-ch.pdf"}))
+        .contains("ragt bei x=1500 über den Zeichenrahmen"));
     let (v, line) = fx.ok("add_link", json!({"x": 300, "y": 300, "url": "https://belimo.com/a"}));
     assert_eq!((v["text"].as_str(), line.as_str()), (Some("https://belimo.com/a"), "Link https://belimo.com/a"));
     assert_eq!(fx.page, 10);
@@ -457,7 +459,15 @@ fn the_font_size_of_a_sheet_can_be_made_like_another_sheet() {
 
 /// Blattaufbau für die Tests: Klemmenlinie 434, Kabel 354, Feldgeräte 274, Schutz 914 (Blatt mit Rahmen ab y 40).
 fn test_layout() -> crate::aufbau::Aufbau {
-    crate::aufbau::Aufbau { terminals: 394.0, cable: 314.0, field: 234.0, protect: 874.0, sheets: 12, learned: vec!["terminals".into(), "cable".into(), "field".into(), "protect".into()], ..crate::aufbau::Aufbau::default_for(1108.0) }
+    crate::aufbau::Aufbau {
+        terminals: 394.0,
+        cable: 314.0,
+        field: 234.0,
+        protect: 874.0,
+        sheets: 12,
+        learned: vec!["terminals".into(), "cable".into(), "field".into(), "protect".into()],
+        ..crate::aufbau::Aufbau::default_for(1108.0)
+    }
 }
 
 #[test]
@@ -505,7 +515,14 @@ fn with_a_sheet_layout_the_feeder_needs_no_height() {
     let s = fx.session.as_ref().unwrap();
     let doc = s.doc(11).unwrap();
     let ys = |want: &str| -> Vec<f64> {
-        let mut v: Vec<f64> = doc.groups().into_iter().filter(|(a, _)| *a >= fx.proposal.as_ref().unwrap().base_len).filter_map(|(a, b)| (a..=b).map(|i| &doc.objects[i]).find(|o| o.kind() == "Symb")).filter(|o| o.get("kind").unwrap_or_default().contains(want)).filter_map(|o| o.nums("pt").map(|p| p[1])).collect();
+        let mut v: Vec<f64> = doc
+            .groups()
+            .into_iter()
+            .filter(|(a, _)| *a >= fx.proposal.as_ref().unwrap().base_len)
+            .filter_map(|(a, b)| (a..=b).map(|i| &doc.objects[i]).find(|o| o.kind() == "Symb"))
+            .filter(|o| o.get("kind").unwrap_or_default().contains(want))
+            .filter_map(|o| o.nums("pt").map(|p| p[1]))
+            .collect();
         v.sort_by(f64::total_cmp);
         v.dedup();
         v

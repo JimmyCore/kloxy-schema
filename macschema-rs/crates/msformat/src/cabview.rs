@@ -109,13 +109,12 @@ fn place(prims: Vec<Prim>, k: f64, at: P) -> Vec<Prim> {
     prims
         .into_iter()
         .map(|p| match p {
-            Prim::Path { pts, closed, stroke, fill } => Prim::Path {
-                pts: pts.into_iter().map(tp).collect(),
-                closed,
-                stroke: stroke.map(|s| Stroke { width: s.width * k, dash: s.dash.iter().map(|d| d * k).collect(), ..s }),
-                fill,
-            },
-            Prim::Text { origin, w, h, text, size, just, bold, italic, line, rotate, color, font, kern } => Prim::Text { origin: tp(origin), w: w * k, h: h * k, text, size: size * k, just, bold, italic, line: line * k, rotate, color, font, kern },
+            Prim::Path { pts, closed, stroke, fill } => {
+                Prim::Path { pts: pts.into_iter().map(tp).collect(), closed, stroke: stroke.map(|s| Stroke { width: s.width * k, dash: s.dash.iter().map(|d| d * k).collect(), ..s }), fill }
+            }
+            Prim::Text { origin, w, h, text, size, just, bold, italic, line, rotate, color, font, kern } => {
+                Prim::Text { origin: tp(origin), w: w * k, h: h * k, text, size: size * k, just, bold, italic, line: line * k, rotate, color, font, kern }
+            }
             Prim::Placeholder { rect, label } => Prim::Placeholder { rect: [at[0] + rect[0] * k, at[1] + rect[1] * k, rect[2] * k, rect[3] * k], label },
             other => other,
         })
@@ -230,7 +229,21 @@ pub fn work_layout(o: &Obj, lists: &dyn ListSource) -> Option<(Vec<Prim>, CabGeo
                 let label = format!("-{}", it.tag);
                 let size = 10.0;
                 let tw = text_width(&label, size);
-                out.push(Prim::Text { origin: [x + size + 0.5, bottom - 3.5 - tw], w: tw, h: size, text: label, size, just: 0, bold: false, italic: false, line: 1.0, rotate: 90.0, color: Color(0, 0, 255), font: "Helvetica".into(), kern: 0.0 });
+                out.push(Prim::Text {
+                    origin: [x + size + 0.5, bottom - 3.5 - tw],
+                    w: tw,
+                    h: size,
+                    text: label,
+                    size,
+                    just: 0,
+                    bold: false,
+                    italic: false,
+                    line: 1.0,
+                    rotate: 90.0,
+                    color: Color(0, 0, 255),
+                    font: "Helvetica".into(),
+                    kern: 0.0,
+                });
             }
             geo.devices.push(DevBox { sym: it.sym, master: it.master_sym, tag: it.tag.clone(), rail: rail_no, rect: [x, cy - h / 2.0, x + w, cy + h / 2.0] });
             last_tag = it.tag.clone();

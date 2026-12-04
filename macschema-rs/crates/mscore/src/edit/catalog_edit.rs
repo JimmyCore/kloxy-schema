@@ -13,9 +13,9 @@
 //!
 //! Befehl `cat.edit`, Parameter `schlüssel=wert` getrennt durch `;` (Schlüssel siehe `command`). Ändert das Schema nicht.
 
-use crate::out::out_plain as out;
-use crate::commands::CommandOut;
 use crate::base::args::{get, parse_args, yes};
+use crate::commands::CommandOut;
+use crate::out::out_plain as out;
 use crate::plant::principle::catalog_dir;
 use crate::workspace::Workspace;
 use mscatalog::import;
@@ -144,7 +144,15 @@ pub fn list(dir: Option<&Path>, query: &str, type_id: Option<&str>, include_depr
         .iter()
         .filter(|h| h.kind == HitKind::Type)
         .filter_map(|h| cat.aggregate_type(&h.id))
-        .map(|t| TypeRow { id: t.meta.id.clone(), code: t.code.clone(), name: t.name.clone(), status: t.meta.status, version: t.meta.version, products: cat.products.iter().filter(|p| p.aggregate_type == t.meta.id).count(), params: t.params.clone() })
+        .map(|t| TypeRow {
+            id: t.meta.id.clone(),
+            code: t.code.clone(),
+            name: t.name.clone(),
+            status: t.meta.status,
+            version: t.meta.version,
+            products: cat.products.iter().filter(|p| p.aggregate_type == t.meta.id).count(),
+            params: t.params.clone(),
+        })
         .collect();
     types.sort_by(|a, b| (a.code.as_str(), a.id.as_str()).cmp(&(b.code.as_str(), b.id.as_str())));
     let mut products: Vec<ProductRow> = hits
@@ -238,18 +246,45 @@ pub fn save_product(dir: Option<&Path>, input: &ProductInput) -> Result<SaveOut,
     let wanted = input.aggregate_type.trim();
     let type_id = match cat.aggregate_type(wanted) {
         Some(t) => t.meta.id.clone(),
-        None => cat.type_for_code(&wanted.to_uppercase()).map(|t| t.meta.id.clone()).ok_or_else(|| if wanted.is_empty() { "Aggregattyp wählen.".to_string() } else { format!("Aggregattyp „{wanted}“ gibt es im Katalog nicht.") })?,
+        None => cat.type_for_code(&wanted.to_uppercase()).map(|t| t.meta.id.clone()).ok_or_else(|| {
+            if wanted.is_empty() {
+                "Aggregattyp wählen.".to_string()
+            } else {
+                format!("Aggregattyp „{wanted}“ gibt es im Katalog nicht.")
+            }
+        })?,
     };
     let existing = if input.id.trim().is_empty() { None } else { cat.product(input.id.trim()).cloned() };
     if !input.id.trim().is_empty() && existing.is_none() && input.version.is_some() {
         return Err(format!("Produkt „{}“ gibt es nicht mehr. Bitte neu laden.", input.id.trim()));
     }
     let created = existing.is_none();
-    let id = if created { if input.id.trim().is_empty() { import::product_id(&maker, &typ) } else { input.id.trim().to_string() } } else { input.id.trim().to_string() };
+    let id = if created {
+        if input.id.trim().is_empty() {
+            import::product_id(&maker, &typ)
+        } else {
+            input.id.trim().to_string()
+        }
+    } else {
+        input.id.trim().to_string()
+    };
     if !valid_id(&id) || id == "prod.-" {
         return Err(format!("Aus „{maker} {typ}“ lässt sich keine Kennung bilden."));
     }
-    let mut p = existing.clone().unwrap_or_else(|| Product { meta: Meta::new(&id), maker: String::new(), typ: String::new(), aggregate_type: String::new(), article_no: String::new(), supplier: String::new(), price: None, etim: String::new(), datasheet: String::new(), data: BTreeMap::new(), connection: None, features: Vec::new() });
+    let mut p = existing.clone().unwrap_or_else(|| Product {
+        meta: Meta::new(&id),
+        maker: String::new(),
+        typ: String::new(),
+        aggregate_type: String::new(),
+        article_no: String::new(),
+        supplier: String::new(),
+        price: None,
+        etim: String::new(),
+        datasheet: String::new(),
+        data: BTreeMap::new(),
+        connection: None,
+        features: Vec::new(),
+    });
     p.maker = maker;
     p.typ = typ;
     p.aggregate_type = type_id;
@@ -328,7 +363,16 @@ pub fn delete_product(dir: Option<&Path>, id: &str, hard: bool, successor: Optio
     let file = root.join(Product::DIR).join(format!("{id}.json"));
     std::fs::remove_file(&file).map_err(|e| format!("Datei nicht löschbar: {e}"))?;
     // Protokollzeile wie die des Katalogs (`v<alt>->v0`: endgültig entfernt)
-    let line = format!("{}\t{}\t{}\t{}\tv{}->v0\t{:?}\t{}\n", now_iso(), author().0.replace(['\t', '\r', '\n'], " "), Product::KIND, id, p.meta.version, Status::Draft, "endgültig gelöscht (Katalog pflegen)");
+    let line = format!(
+        "{}\t{}\t{}\t{}\tv{}->v0\t{:?}\t{}\n",
+        now_iso(),
+        author().0.replace(['\t', '\r', '\n'], " "),
+        Product::KIND,
+        id,
+        p.meta.version,
+        Status::Draft,
+        "endgültig gelöscht (Katalog pflegen)"
+    );
     if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(root.join("aenderungen.log")) {
         use std::io::Write;
         let _ = f.write_all(line.as_bytes());
@@ -363,7 +407,18 @@ pub fn export_csv(dir: Option<&Path>, file: &Path, query: &str, type_id: Option<
     text.push('\n');
     for p in &l.products {
         let code = cat.aggregate_type(&p.aggregate_type).map(|t| t.code.clone()).unwrap_or_default();
-        let mut cells = vec![p.maker.clone(), p.typ.clone(), code, p.article_no.clone(), p.supplier.clone(), p.price.map(|v| format!("{v:.2}")).unwrap_or_default(), p.etim.clone(), p.datasheet.clone(), p.status.label().to_string(), p.version.to_string()];
+        let mut cells = vec![
+            p.maker.clone(),
+            p.typ.clone(),
+            code,
+            p.article_no.clone(),
+            p.supplier.clone(),
+            p.price.map(|v| format!("{v:.2}")).unwrap_or_default(),
+            p.etim.clone(),
+            p.datasheet.clone(),
+            p.status.label().to_string(),
+            p.version.to_string(),
+        ];
         cells.extend(params.iter().map(|(k, _)| p.data.get(k).cloned().unwrap_or_default()));
         text.push_str(&cells.iter().map(|c| msformat::pricelist::csv_field(c)).collect::<Vec<_>>().join(";"));
         text.push('\n');
@@ -482,7 +537,15 @@ pub fn command(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
             let l = list(dir.as_deref(), q, get(&args, &["typ", "typid"]), get(&args, &["abgekuendigt"]).map(yes).unwrap_or(false));
             let names: Vec<String> = l.products.iter().take(6).map(|p| format!("{} {}", p.maker, p.typ)).collect();
             let more = if l.products.len() > 6 { format!(" … und {} weitere", l.products.len() - 6) } else { String::new() };
-            Ok(format!("Katalog {}: {} Aggregattypen, {} von {} Produkten{}{}.", l.dir, l.types.len(), l.products.len(), l.total_products, if names.is_empty() { String::new() } else { format!(": {}", names.join("; ")) }, more))
+            Ok(format!(
+                "Katalog {}: {} Aggregattypen, {} von {} Produkten{}{}.",
+                l.dir,
+                l.types.len(),
+                l.products.len(),
+                l.total_products,
+                if names.is_empty() { String::new() } else { format!(": {}", names.join("; ")) },
+                more
+            ))
         }
         "anlegen" => {
             let input = input_from_args(&args, ProductInput::default())?;

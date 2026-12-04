@@ -312,8 +312,10 @@ fn context_commands_wait_for_an_open_ai_proposal() {
     let mut w = open("proposal");
     // ohne Vorschlag laufen sie; mit offenem Vorschlag stehen sie in der Sperrliste von `exec_arg`
     let src = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("src/commands.rs")).unwrap();
+    // die Liste von `const BLOCKED` bis zur schliessenden Klammer (über mehrere Zeilen, wie rustfmt sie umbricht)
+    let start = src.find("const BLOCKED").expect("const BLOCKED");
+    let blocked = &src[start..start + src[start..].find("];").expect("Ende von BLOCKED")];
     for id in ["pr.typical", "pr.rename", "pr.assign", "pr.medium", "pr.arrow", "pr.label"] {
-        let blocked = src.lines().find(|l| l.contains("const BLOCKED")).unwrap();
         assert!(blocked.contains(&format!("\"{id}\"")), "{id} fehlt in BLOCKED");
         assert!(mscore::commands::implemented().contains(&id), "{id} fehlt in IMPLEMENTED");
     }

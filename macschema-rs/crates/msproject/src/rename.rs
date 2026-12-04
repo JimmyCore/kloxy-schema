@@ -28,7 +28,10 @@ pub enum RenameError {
     /// not 1 to 4 digits
     BadNumber(String),
     /// the new tag belongs to another aggregate or stands in the schema already
-    Taken { tag: String, by_model: bool },
+    Taken {
+        tag: String,
+        by_model: bool,
+    },
     /// the number was handed out before (and the aggregate removed since)
     Retired(String),
     NothingToDo,
@@ -83,7 +86,11 @@ impl RenamePlan {
             p.dedup();
             p
         };
-        let on = if self.edits.is_empty() { "im Schema steht es nirgends".to_string() } else { format!("{} Spaltentitel auf Blatt {}", self.edits.len(), pages.iter().map(|p| p.to_string()).collect::<Vec<_>>().join(", ")) };
+        let on = if self.edits.is_empty() {
+            "im Schema steht es nirgends".to_string()
+        } else {
+            format!("{} Spaltentitel auf Blatt {}", self.edits.len(), pages.iter().map(|p| p.to_string()).collect::<Vec<_>>().join(", "))
+        };
         format!("{} {} → {} {} ({on})", self.old_tag(), self.old_name, self.new_tag(), self.new_name).replace("  ", " ")
     }
 }

@@ -77,7 +77,11 @@ fn klemme(id: &str, name: &str, kind: &str, typ: &str, pname: &str, mit_kennz: b
 fn leiter(id: &str, name: &str, kind: &str, mit_kennz: bool) -> SymbolSpec {
     let stream = vec!["lcaps 1".into(), "lsize 0.75".into(), line([1.0, -5.0], [7.0, 5.0]), "lsize 1".into()];
     let fields = if mit_kennz {
-        vec![feld("sKen", [-55.0, -4.0, 50.0, 18.0], 18.0, 2), feld("sTyp", [-53.0, -28.0, 48.0, 12.0], 12.0, 2), FieldSpec { sample: "mm²".into(), ..feld("sTx1", [-50.0, -16.0, 45.0, 12.0], 12.0, 2) }]
+        vec![
+            feld("sKen", [-55.0, -4.0, 50.0, 18.0], 18.0, 2),
+            feld("sTyp", [-53.0, -28.0, 48.0, 12.0], 12.0, 2),
+            FieldSpec { sample: "mm²".into(), ..feld("sTx1", [-50.0, -16.0, 45.0, 12.0], 12.0, 2) },
+        ]
     } else {
         vec![]
     };
@@ -143,7 +147,11 @@ fn motorschutz() -> SymbolSpec {
     s.extend(handantrieb(-40.0, -22.0));
     s.extend([STRICH.into(), line([-34.0, -51.0], [-28.0, -51.0]), line([-34.0, -51.0], [-34.0, -22.0]), DURCH.into()]);
     let texts = vec![DrawText { rect: [-26.0, -57.0, 52.0, 12.0], size: 9.0, text: "I>   ϑ".into() }];
-    let fields = vec![feld("sKen", [-105.0, -32.0, 50.0, 18.0], 18.0, 2), feld("sTyp", [-100.0, -59.0, 55.0, 12.0], 12.0, 2), FieldSpec { sample: "A".into(), ..feld("sTx1", [-100.0, -47.0, 45.0, 15.0], 15.0, 2) }];
+    let fields = vec![
+        feld("sKen", [-105.0, -32.0, 50.0, 18.0], 18.0, 2),
+        feld("sTyp", [-100.0, -59.0, 55.0, 12.0], 12.0, 2),
+        FieldSpec { sample: "A".into(), ..feld("sTx1", [-100.0, -47.0, 45.0, 15.0], 15.0, 2) },
+    ];
     let mut pins = Vec::new();
     for (k, x) in xs.iter().enumerate() {
         pins.push(pin_r(&format!("{}", 2 * k + 1), *x, 0.0, -12.0));
@@ -201,7 +209,12 @@ fn ls(id: &str, name: &str, typ: &str, xs: &[f64], n_bei: Option<f64>, fields: V
 // ---------------------------------------------------------------- Verbraucher und Fühler
 
 fn geraet_felder(x: f64) -> Vec<FieldSpec> {
-    vec![feld("sKen", [x - 25.0, -98.0, 50.0, 18.0], 18.0, 1), feld("sOrt", [x - 22.5, -113.0, 45.0, 15.0], 15.0, 1), feld("sTyp", [x - 35.0, -125.0, 70.0, 12.0], 12.0, 1), feld("sTx1", [x - 50.0, -153.0, 100.0, 18.0], 18.0, 1)]
+    vec![
+        feld("sKen", [x - 25.0, -98.0, 50.0, 18.0], 18.0, 1),
+        feld("sOrt", [x - 22.5, -113.0, 45.0, 15.0], 15.0, 1),
+        feld("sTyp", [x - 35.0, -125.0, 70.0, 12.0], 12.0, 1),
+        feld("sTx1", [x - 50.0, -153.0, 100.0, 18.0], 18.0, 1),
+    ]
 }
 
 /// Drehstrommotor: Kreis mit «M» und «3~», Zuleitungen U1 V1 W1, Schutzleiter an das Gehäuse.
@@ -211,7 +224,12 @@ fn motor() -> SymbolSpec {
     s.extend([line([40.0, 0.0], [40.0, -45.0]), line([40.0, -45.0], [25.0, -45.0])]);
     s.extend([WEISS.to_string(), oval(-25.0, -70.0, 50.0, 50.0), LEER.into()]);
     let texts = vec![DrawText { rect: [-12.0, -46.0, 24.0, 18.0], size: 18.0, text: "M".into() }, DrawText { rect: [-12.0, -60.0, 24.0, 12.0], size: 12.0, text: "3~".into() }];
-    let pins = vec![pin_r("U1", -20.0, 0.0, -15.0), pin_r("V1", 0.0, 0.0, -15.0), PinSpec { rect: [23.0, -15.0, 17.0, 12.0], ..pin_r("W1", 20.0, 0.0, -15.0) }, PinSpec { rect: [43.0, -15.0, 16.0, 12.0], ..pin_r("PE", 40.0, 0.0, -15.0) }];
+    let pins = vec![
+        pin_r("U1", -20.0, 0.0, -15.0),
+        pin_r("V1", 0.0, 0.0, -15.0),
+        PinSpec { rect: [23.0, -15.0, 17.0, 12.0], ..pin_r("W1", 20.0, 0.0, -15.0) },
+        PinSpec { rect: [43.0, -15.0, 16.0, 12.0], ..pin_r("PE", 40.0, 0.0, -15.0) },
+    ];
     spec("FEM001", "Drehstrom-Motor 3~", "MGer_M", "<M3L>", s, texts, geraet_felder(0.0), pins, [-25.0, -70.0, 66.0, 70.0])
 }
 
@@ -243,7 +261,12 @@ fn fuehler_pt100() -> SymbolSpec {
     // nichtlineare Veränderbarkeit: Schrägstrich mit kurzem waagrechtem Ende
     s.extend([line([8.0, -38.0], [32.0, -18.0]), line([32.0, -18.0], [37.0, -18.0])]);
     let texts = vec![DrawText { rect: [27.0, -40.0, 12.0, 12.0], size: 11.0, text: "ϑ".into() }];
-    let fields = vec![feld("sKen", [-5.0, -78.0, 50.0, 18.0], 18.0, 1), feld("sOrt", [-2.0, -93.0, 45.0, 15.0], 15.0, 1), feld("sTyp", [-10.0, -105.0, 60.0, 12.0], 12.0, 1), feld("sTx1", [-30.0, -133.0, 100.0, 18.0], 18.0, 1)];
+    let fields = vec![
+        feld("sKen", [-5.0, -78.0, 50.0, 18.0], 18.0, 1),
+        feld("sOrt", [-2.0, -93.0, 45.0, 15.0], 15.0, 1),
+        feld("sTyp", [-10.0, -105.0, 60.0, 12.0], 12.0, 1),
+        feld("sTx1", [-30.0, -133.0, 100.0, 18.0], 18.0, 1),
+    ];
     let pins = vec![pin_r("", 0.0, 0.0, -15.0), pin_r("", 20.0, 0.0, -15.0), pin_r("", 40.0, 0.0, -15.0)];
     spec("FER001", "Fühler PT100", "MGer_R", "<RPT100>", s, texts, fields, pins, [-2.0, -48.0, 44.0, 48.0])
 }
@@ -268,36 +291,80 @@ fn abgang(id: &str, n: usize, fields: Vec<FieldSpec>) -> SymbolSpec {
 /// Alle Gruppen der Bibliothek.
 pub fn groups() -> Vec<GroupSpec> {
     let g = |code: &str, name: &str, list: Vec<(&str, SymbolSpec)>| GroupSpec { code: code.into(), name: name.into(), symbols: list.into_iter().map(|(i, s)| (i.to_string(), s)).collect() };
-    let ls_felder = |x: f64| vec![feld("sKen", [x - 75.0, -32.0, 50.0, 18.0], 18.0, 2), feld("sTyp", [x - 65.0, -59.0, 55.0, 12.0], 12.0, 2), FieldSpec { sample: "A".into(), ..feld("sTx1", [x - 70.0, -47.0, 45.0, 15.0], 15.0, 2) }];
+    let ls_felder = |x: f64| {
+        vec![
+            feld("sKen", [x - 75.0, -32.0, 50.0, 18.0], 18.0, 2),
+            feld("sTyp", [x - 65.0, -59.0, 55.0, 12.0], 12.0, 2),
+            FieldSpec { sample: "A".into(), ..feld("sTx1", [x - 70.0, -47.0, 45.0, 15.0], 15.0, 2) },
+        ]
+    };
     vec![
-        g("X", "Klemmen", vec![
-            ("001", klemme("FEX001", "Klemme ST (Kennz.)", "MKle_X", "<XL>", "00", true)),
-            ("002", klemme("FEX002", "Klemme ST (ohne)", "mKle_X", "<XL>", "00", false)),
-            ("003", klemme("FEX003", "Klemme N", "mKle_X", "", "N", false)),
-            ("004", klemme("FEX004", "Klemme PE", "mKle_X", "", "PE", false)),
-        ]),
-        g("W", "Leiter und Kabel", vec![
-            ("001", leiter("FEW001", "Leiter L (mit Kennz.)", "MKab_W", true)),
-            ("002", leiter("FEW002", "Leiter L (ohne Kennz.)", "mKab_W", false)),
-        ]),
+        g(
+            "X",
+            "Klemmen",
+            vec![
+                ("001", klemme("FEX001", "Klemme ST (Kennz.)", "MKle_X", "<XL>", "00", true)),
+                ("002", klemme("FEX002", "Klemme ST (ohne)", "mKle_X", "<XL>", "00", false)),
+                ("003", klemme("FEX003", "Klemme N", "mKle_X", "", "N", false)),
+                ("004", klemme("FEX004", "Klemme PE", "mKle_X", "", "PE", false)),
+            ],
+        ),
+        g("W", "Leiter und Kabel", vec![("001", leiter("FEW001", "Leiter L (mit Kennz.)", "MKab_W", true)), ("002", leiter("FEW002", "Leiter L (ohne Kennz.)", "mKab_W", false))]),
         g("V", "Verweise", vec![("001", verweis("FEV001", true)), ("002", verweis("FEV002", false))]),
         g("Q", "Schaltgeräte", vec![("001", motorschutz()), ("002", trennschalter())]),
-        g("F", "Leitungsschutz", vec![
-            ("001", ls("FEF001", "LS 1L", "<FLS1L>", &[0.0], None, ls_felder(0.0))),
-            ("002", ls("FEF002", "LS 3L", "<FLS3L>", &[-20.0, 0.0, 20.0], None, ls_felder(-20.0))),
-            ("003", ls("FEF003", "LS 1LN", "<FLS1LN>", &[0.0], Some(20.0), {
-                let mut f = ls_felder(0.0);
-                f[1] = feld("sTyp", [-70.0, -59.0, 60.0, 12.0], 12.0, 2);
-                f
-            })),
-        ]),
+        g(
+            "F",
+            "Leitungsschutz",
+            vec![
+                ("001", ls("FEF001", "LS 1L", "<FLS1L>", &[0.0], None, ls_felder(0.0))),
+                ("002", ls("FEF002", "LS 3L", "<FLS3L>", &[-20.0, 0.0, 20.0], None, ls_felder(-20.0))),
+                (
+                    "003",
+                    ls("FEF003", "LS 1LN", "<FLS1LN>", &[0.0], Some(20.0), {
+                        let mut f = ls_felder(0.0);
+                        f[1] = feld("sTyp", [-70.0, -59.0, 60.0, 12.0], 12.0, 2);
+                        f
+                    }),
+                ),
+            ],
+        ),
         g("M", "Motoren", vec![("001", motor())]),
         g("E", "Heizungen", vec![("001", heizung())]),
         g("R", "Fühler", vec![("001", fuehler_pt100())]),
-        g("L", "Abgänge", vec![
-            ("003", abgang("FEL003", 3, vec![feld("sKen", [-5.0, -78.0, 50.0, 18.0], 18.0, 1), feld("sOrt", [-2.0, -93.0, 45.0, 15.0], 15.0, 1), feld("sTyp", [-10.0, -105.0, 60.0, 12.0], 12.0, 1), feld("sTx1", [-30.0, -133.0, 100.0, 18.0], 18.0, 1), feld("sBem", [-10.0, -37.0, 60.0, 12.0], 12.0, 1)])),
-            ("005", abgang("FEL005", 5, vec![feld("sKen", [15.0, -78.0, 50.0, 18.0], 18.0, 1), feld("sOrt", [18.0, -93.0, 45.0, 15.0], 15.0, 1), feld("sTyp", [5.0, -108.0, 70.0, 15.0], 15.0, 1), feld("sTx1", [-15.0, -133.0, 110.0, 18.0], 18.0, 1), feld("sBem", [-10.0, -37.0, 100.0, 12.0], 12.0, 1)])),
-        ]),
+        g(
+            "L",
+            "Abgänge",
+            vec![
+                (
+                    "003",
+                    abgang(
+                        "FEL003",
+                        3,
+                        vec![
+                            feld("sKen", [-5.0, -78.0, 50.0, 18.0], 18.0, 1),
+                            feld("sOrt", [-2.0, -93.0, 45.0, 15.0], 15.0, 1),
+                            feld("sTyp", [-10.0, -105.0, 60.0, 12.0], 12.0, 1),
+                            feld("sTx1", [-30.0, -133.0, 100.0, 18.0], 18.0, 1),
+                            feld("sBem", [-10.0, -37.0, 60.0, 12.0], 12.0, 1),
+                        ],
+                    ),
+                ),
+                (
+                    "005",
+                    abgang(
+                        "FEL005",
+                        5,
+                        vec![
+                            feld("sKen", [15.0, -78.0, 50.0, 18.0], 18.0, 1),
+                            feld("sOrt", [18.0, -93.0, 45.0, 15.0], 15.0, 1),
+                            feld("sTyp", [5.0, -108.0, 70.0, 15.0], 15.0, 1),
+                            feld("sTx1", [-15.0, -133.0, 110.0, 18.0], 18.0, 1),
+                            feld("sBem", [-10.0, -37.0, 100.0, 12.0], 12.0, 1),
+                        ],
+                    ),
+                ),
+            ],
+        ),
     ]
 }
 
@@ -339,7 +406,10 @@ mod tests {
     fn anschluesse_wie_erwartet() {
         let all: Vec<SymbolSpec> = groups().into_iter().flat_map(|g| g.symbols.into_iter().map(|(_, s)| s)).collect();
         let pins = |id: &str| all.iter().find(|s| s.id == id).unwrap().pins();
-        assert_eq!(pins("FEQ001").iter().map(|p| (p.0.as_str(), p.1)).collect::<Vec<_>>(), vec![("1", [-20.0, 0.0]), ("2", [-20.0, -70.0]), ("3", [0.0, 0.0]), ("4", [0.0, -70.0]), ("5", [20.0, 0.0]), ("6", [20.0, -70.0])]);
+        assert_eq!(
+            pins("FEQ001").iter().map(|p| (p.0.as_str(), p.1)).collect::<Vec<_>>(),
+            vec![("1", [-20.0, 0.0]), ("2", [-20.0, -70.0]), ("3", [0.0, 0.0]), ("4", [0.0, -70.0]), ("5", [20.0, 0.0]), ("6", [20.0, -70.0])]
+        );
         assert_eq!(pins("FEM001").iter().map(|p| p.0.as_str()).collect::<Vec<_>>(), vec!["U1", "V1", "W1", "PE"]);
         assert_eq!(pins("FEF003").iter().map(|p| (p.0.as_str(), p.1)).collect::<Vec<_>>(), vec![("1", [0.0, 0.0]), ("2", [0.0, -40.0]), ("3", [20.0, 0.0]), ("4", [20.0, -40.0])]);
         assert_eq!(pins("FER001").len(), 3);

@@ -4,8 +4,8 @@
 
 use crate::kern::CoreHandle;
 use mscore::lists::{ChangeRec, ListKindInfo, ListOverview, RevEdit, RevInfo, RevOut, RevSettings, SheetOut, TableOut};
-use mscore::versions::{VerInfo, VerOut};
 use mscore::projdata::{CompanyInfo, ProjectData, ProjectSettings, TransTable};
+use mscore::versions::{VerInfo, VerOut};
 use mscore::{CommandOut, Flags, Workspace};
 use msproject::firma::CompanyProfile;
 use msproject::kproject::Attribute;
@@ -103,7 +103,18 @@ pub struct TransOut {
 pub async fn translate_run(core: State<'_, CoreHandle>, which: String, action: String, target: Option<String>) -> Result<TransOut, String> {
     core.call_r(move |c| -> Result<TransOut, String> {
         let (info, table) = c.translation_find(&which)?;
-        let mut o = TransOut { message: String::new(), language: info.language.clone(), replaced: 0, unknown: 0, unknown_sample: vec![], missing: vec![], file: None, changed: vec![], gen: 0, flags: c.flags() };
+        let mut o = TransOut {
+            message: String::new(),
+            language: info.language.clone(),
+            replaced: 0,
+            unknown: 0,
+            unknown_sample: vec![],
+            missing: vec![],
+            file: None,
+            changed: vec![],
+            gen: 0,
+            flags: c.flags(),
+        };
         match action.as_str() {
             "ersetzen" | "zurueck" => {
                 let back = action == "zurueck";
@@ -287,12 +298,11 @@ pub async fn list_templates(core: State<'_, CoreHandle>, family: String) -> Resu
 
 #[tauri::command]
 pub async fn list_add_sheet(core: State<'_, CoreHandle>, kind: String, num: Option<i64>, title: Option<String>, template: Option<String>) -> Result<Out<SheetOut>, String> {
-    core
-        .call_r(move |c| -> Result<Out<SheetOut>, String> {
-            let r = c.list_add_sheet(&kind, num, title.as_deref(), dir_of(&template).as_deref())?;
-            Ok(stamp(c, r))
-        })
-        .await
+    core.call_r(move |c| -> Result<Out<SheetOut>, String> {
+        let r = c.list_add_sheet(&kind, num, title.as_deref(), dir_of(&template).as_deref())?;
+        Ok(stamp(c, r))
+    })
+    .await
 }
 
 #[tauri::command]
@@ -302,10 +312,9 @@ pub async fn list_export_csv(core: State<'_, CoreHandle>, kind: String, path: St
 
 #[tauri::command]
 pub async fn list_write(core: State<'_, CoreHandle>, kind: String) -> Result<Out<TableOut>, String> {
-    core
-        .call_r(move |c| -> Result<Out<TableOut>, String> {
-            let r = c.list_write(&kind)?;
-            Ok(stamp(c, r))
-        })
-        .await
+    core.call_r(move |c| -> Result<Out<TableOut>, String> {
+        let r = c.list_write(&kind)?;
+        Ok(stamp(c, r))
+    })
+    .await
 }

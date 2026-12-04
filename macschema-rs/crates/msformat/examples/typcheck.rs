@@ -14,10 +14,12 @@ fn main() {
             let id = symb.and_then(|o| o.int("sym")).unwrap_or(0);
             let mtyp = p.sym(id).and_then(|r| r.get_str("typ"));
             let has_styp_obj = g.iter().any(|o| o.kind() == "sTyp");
-            let key = format!("sTypObj={} sTypText={} SymbTyp={} SymTyp={} equal(symb,sym)={} equal(stext,sym)={}",
-                has_styp_obj, styp.is_some(), btyp.is_some(), mtyp.is_some(), btyp == mtyp, styp == mtyp);
+            let key =
+                format!("sTypObj={} sTypText={} SymbTyp={} SymTyp={} equal(symb,sym)={} equal(stext,sym)={}", has_styp_obj, styp.is_some(), btyp.is_some(), mtyp.is_some(), btyp == mtyp, styp == mtyp);
             *stats.entry(key).or_default() += 1;
         }
     }
-    for (k, v) in stats { println!("{v:4}  {k}"); }
+    for (k, v) in stats {
+        println!("{v:4}  {k}");
+    }
 }

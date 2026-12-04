@@ -11,11 +11,21 @@ fn main() {
     let doc = s.doc(page).unwrap().clone();
     for o in &doc.objects {
         let k = o.kind();
-        if !(k == "Line" || k == "Poly" || k == "Point") { continue; }
+        if !(k == "Line" || k == "Poly" || k == "Point") {
+            continue;
+        }
         let v = o.nums("line").or_else(|| o.nums("pt")).or_else(|| o.nums("rect")).unwrap_or_default();
-        if v.is_empty() { continue; }
+        if v.is_empty() {
+            continue;
+        }
         let xs: Vec<f64> = v.iter().step_by(2).copied().collect();
-        if xs.iter().all(|x| *x < xmin || *x > xmax) { continue; }
-        println!("{k} {:?} {}", v, o.rec.lines.iter().map(|l| format!("{} {}", l.key_str(), l.value_str().trim())).filter(|l| !l.starts_with("line") && !l.starts_with("kind")).collect::<Vec<_>>().join(" | "));
+        if xs.iter().all(|x| *x < xmin || *x > xmax) {
+            continue;
+        }
+        println!(
+            "{k} {:?} {}",
+            v,
+            o.rec.lines.iter().map(|l| format!("{} {}", l.key_str(), l.value_str().trim())).filter(|l| !l.starts_with("line") && !l.starts_with("kind")).collect::<Vec<_>>().join(" | ")
+        );
     }
 }

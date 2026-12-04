@@ -37,10 +37,7 @@ pub fn to_svg_with(doc: &Doc, logos: &dyn LogoResolver, lists: &dyn crate::lists
     let (pw, ph) = (h.paper[2], h.paper[3]);
     let y = |v: f64| ph - v;
     let mut s = String::new();
-    let _ = writeln!(
-        s,
-        r#"<svg xmlns="http://www.w3.org/2000/svg" width="{pw}" height="{ph}" viewBox="0 0 {pw} {ph}"><rect width="100%" height="100%" fill="white"/>"#
-    );
+    let _ = writeln!(s, r#"<svg xmlns="http://www.w3.org/2000/svg" width="{pw}" height="{ph}" viewBox="0 0 {pw} {ph}"><rect width="100%" height="100%" fill="white"/>"#);
     for it in doc_items_with(doc, logos, lists) {
         match it.prim {
             Prim::Path { pts, closed, stroke, fill } => {
@@ -62,11 +59,7 @@ pub fn to_svg_with(doc: &Doc, logos: &dyn LogoResolver, lists: &dyn crate::lists
                 let stroke_s = match &stroke {
                     None => r#"stroke="none""#.to_string(),
                     Some(st) => {
-                        let dash = if st.dash.is_empty() {
-                            String::new()
-                        } else {
-                            format!(r#" stroke-dasharray="{}""#, st.dash.iter().map(|v| v.to_string()).collect::<Vec<_>>().join(" "))
-                        };
+                        let dash = if st.dash.is_empty() { String::new() } else { format!(r#" stroke-dasharray="{}""#, st.dash.iter().map(|v| v.to_string()).collect::<Vec<_>>().join(" ")) };
                         format!(r#"stroke="{}" stroke-width="{}"{} stroke-linecap="round""#, col(st.color), st.width, dash)
                     }
                 };
@@ -106,15 +99,8 @@ pub fn to_svg_with(doc: &Doc, logos: &dyn LogoResolver, lists: &dyn crate::lists
             }
             Prim::Image { rect, raster } => {
                 let b64 = base64(&crate::image::encode_png(&raster));
-                let _ = writeln!(
-                    s,
-                    r#"<image x="{}" y="{}" width="{}" height="{}" preserveAspectRatio="none" href="data:image/png;base64,{}"/>"#,
-                    rect[0],
-                    y(rect[1] + rect[3]),
-                    rect[2],
-                    rect[3],
-                    b64
-                );
+                let _ =
+                    writeln!(s, r#"<image x="{}" y="{}" width="{}" height="{}" preserveAspectRatio="none" href="data:image/png;base64,{}"/>"#, rect[0], y(rect[1] + rect[3]), rect[2], rect[3], b64);
             }
             Prim::Placeholder { rect, label } => {
                 let _ = writeln!(

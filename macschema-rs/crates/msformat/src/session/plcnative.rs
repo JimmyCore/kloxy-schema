@@ -180,7 +180,12 @@ impl Session {
                 // Typ im `Sym`-Satz, sonst am Symbol auf dem Blatt (aus der Bibliothek gesetzt)
                 let typ = Some(field(r, "typ")).filter(|t| !t.is_empty()).or_else(|| {
                     let d = self.doc(page_of(r))?;
-                    d.objects.iter().find(|o| o.kind() == "Symb" && o.int("sym") == Some(id)).and_then(|o| o.rec.get_str("typ")).map(|t| t.trim().to_string()).filter(|t| !t.is_empty() && !t.starts_with('<'))
+                    d.objects
+                        .iter()
+                        .find(|o| o.kind() == "Symb" && o.int("sym") == Some(id))
+                        .and_then(|o| o.rec.get_str("typ"))
+                        .map(|t| t.trim().to_string())
+                        .filter(|t| !t.is_empty() && !t.starts_with('<'))
                 });
                 if let Some(typ) = typ {
                     devices.push(NatDevice { sym: id, kind, tag: tag_of(p, r), typ, page: page_of(r), lage: field(r, "lage") });
@@ -303,7 +308,10 @@ impl Session {
         let Some((pg, objs)) = self.sym_objects(q) else { return 0 };
         // nur Felder, die abweichen: unverändert bleibt die Seite unberührt (kein Speichern nötig)
         let todo: Vec<usize> = match self.doc(pg) {
-            Some(d) => objs.into_iter().filter(|i| d.objects[*i].kind() == field_kind && d.objects[*i].int("sym") == Some(q) && d.objects[*i].text().map(|t| t.trim().to_string()).as_deref() != Some(text.trim())).collect(),
+            Some(d) => objs
+                .into_iter()
+                .filter(|i| d.objects[*i].kind() == field_kind && d.objects[*i].int("sym") == Some(q) && d.objects[*i].text().map(|t| t.trim().to_string()).as_deref() != Some(text.trim()))
+                .collect(),
             None => return 0,
         };
         if todo.is_empty() {

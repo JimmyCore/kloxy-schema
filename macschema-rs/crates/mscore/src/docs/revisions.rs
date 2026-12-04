@@ -7,9 +7,9 @@
 //! „Änderung / Datum / Visum“ im Schriftfeld und auf Wunsch Revisionswolken. Der Revisionsspeicher wird sofort
 //! gespeichert (kein Schnappschuss); alles im Schema ist ein Rückgängig-Schritt.
 
-use crate::out::{all_pages, out};
 use crate::base::args::{get, parse_args};
 use crate::commands::CommandOut;
+use crate::out::{all_pages, out};
 use crate::workspace::Workspace;
 use msformat::project::Project;
 use msformat::revision::{extract_snapshot, write_snapshot, ChangeKind, IndexScheme, SheetRevision};
@@ -240,7 +240,18 @@ pub(crate) fn open_index(st: &Store) -> Option<usize> {
 
 fn info_of(st: Option<&Store>, available: bool, dir: Option<&Path>) -> RevInfo {
     let Some(st) = st else {
-        return RevInfo { tracking: false, available, dir: dir.map(|d| d.display().to_string()), settings: RevSettings::default(), revisions: vec![], open: None, next_index: RevSettings::default().scheme().next("-"), current_index: String::new(), sheet_page: None, interrupted: false };
+        return RevInfo {
+            tracking: false,
+            available,
+            dir: dir.map(|d| d.display().to_string()),
+            settings: RevSettings::default(),
+            revisions: vec![],
+            open: None,
+            next_index: RevSettings::default().scheme().next("-"),
+            current_index: String::new(),
+            sheet_page: None,
+            interrupted: false,
+        };
     };
     let rows: Vec<RevRow> = st
         .revisions
@@ -249,7 +260,17 @@ fn info_of(st: Option<&Store>, available: bool, dir: Option<&Path>) -> RevInfo {
             let mut pages: Vec<i64> = r.changes.iter().filter(|c| !c.excluded && c.page > 0).map(|c| c.page).collect();
             pages.sort();
             pages.dedup();
-            RevRow { id: r.id.clone(), index: r.index.clone(), date: r.date.clone(), author: r.author.clone(), title: r.title.clone(), status: r.status.clone(), frozen: r.frozen, changes: r.changes.iter().filter(|c| !c.excluded).count(), pages }
+            RevRow {
+                id: r.id.clone(),
+                index: r.index.clone(),
+                date: r.date.clone(),
+                author: r.author.clone(),
+                title: r.title.clone(),
+                status: r.status.clone(),
+                frozen: r.frozen,
+                changes: r.changes.iter().filter(|c| !c.excluded).count(),
+                pages,
+            }
         })
         .collect();
     let open = open_index(st).map(|i| st.revisions[i].id.clone());
@@ -259,7 +280,18 @@ fn info_of(st: Option<&Store>, available: bool, dir: Option<&Path>) -> RevInfo {
         None => st.settings.scheme().next(&last),
     };
     let current_index = st.revisions.iter().rev().find(|r| r.frozen).map(|r| r.index.clone()).unwrap_or_default();
-    RevInfo { tracking: true, available, dir: dir.map(|d| d.display().to_string()), settings: st.settings.clone(), revisions: rows, open, next_index, current_index, sheet_page: st.settings.sheet_page, interrupted: dir.map(|d| !rev_interrupted(d, Some(st)).is_empty()).unwrap_or(false) }
+    RevInfo {
+        tracking: true,
+        available,
+        dir: dir.map(|d| d.display().to_string()),
+        settings: st.settings.clone(),
+        revisions: rows,
+        open,
+        next_index,
+        current_index,
+        sheet_page: st.settings.sheet_page,
+        interrupted: dir.map(|d| !rev_interrupted(d, Some(st)).is_empty()).unwrap_or(false),
+    }
 }
 
 /// Kennzeichen im Sicherungsordner `<id>.vor~`: der Plattenstand ist vollständig gesichert (`alt=ja`/`alt=nein`: gab es
@@ -405,7 +437,16 @@ impl Workspace {
         let dir = self.rev_dir().expect("Projekt offen: rev_guard weiter oben");
         let mut st = Store { version: 1, ..Default::default() };
         let id = "r001".to_string();
-        st.revisions.push(Revision { id: id.clone(), index: st.settings.base_index.clone(), date: msformat::session::today(), author: st.settings.author.clone(), title: "Ausgangsstand".into(), status: st.settings.statuses.last().cloned().unwrap_or_default(), frozen: true, changes: vec![] });
+        st.revisions.push(Revision {
+            id: id.clone(),
+            index: st.settings.base_index.clone(),
+            date: msformat::session::today(),
+            author: st.settings.author.clone(),
+            title: "Ausgangsstand".into(),
+            status: st.settings.statuses.last().cloned().unwrap_or_default(),
+            frozen: true,
+            changes: vec![],
+        });
         let proj_dir = self.session.as_ref().and_then(|s| s.project()).map(|p| p.dir.clone()).ok_or("Revisionen gibt es nur in Projekten (.ewf).")?;
         write_snapshot(&proj_dir, &dir.join("snapshots").join(&id)).map_err(|e| format!("Ausgangsstand konnte nicht gesichert werden: {e}"))?;
         self.rev_write(&st)?;
@@ -484,7 +525,19 @@ impl Workspace {
         let old_changes = std::mem::take(&mut st.revisions[i].changes);
         let mut merged: Vec<ChangeRec> = Vec::new();
         for c in fresh {
-            let rec = ChangeRec { page: c.page, kind: c.kind.label().into(), what: c.what.clone(), key: c.key.clone(), new_box: c.new_box, old_box: c.old_box, manual: false, excluded: false, edited: false, new_objs: c.new_objs.clone(), old_objs: c.old_objs.clone() };
+            let rec = ChangeRec {
+                page: c.page,
+                kind: c.kind.label().into(),
+                what: c.what.clone(),
+                key: c.key.clone(),
+                new_box: c.new_box,
+                old_box: c.old_box,
+                manual: false,
+                excluded: false,
+                edited: false,
+                new_objs: c.new_objs.clone(),
+                old_objs: c.old_objs.clone(),
+            };
             match old_changes.iter().find(|o| !o.manual && o.key == c.key) {
                 Some(o) => merged.push(ChangeRec { what: if o.edited { o.what.clone() } else { rec.what.clone() }, excluded: o.excluded, edited: o.edited, ..rec }),
                 None => merged.push(rec),
@@ -519,7 +572,19 @@ impl Workspace {
             return Err(format!("Blatt {page} gibt es nicht."));
         }
         let n = st.revisions[i].changes.iter().filter(|c| c.manual).count();
-        st.revisions[i].changes.push(ChangeRec { page, kind: "geändert".into(), what: text.to_string(), key: format!("{page}|manual|{n}"), new_box: bbox, old_box: None, manual: true, excluded: false, edited: true, new_objs: vec![], old_objs: vec![] });
+        st.revisions[i].changes.push(ChangeRec {
+            page,
+            kind: "geändert".into(),
+            what: text.to_string(),
+            key: format!("{page}|manual|{n}"),
+            new_box: bbox,
+            old_box: None,
+            manual: true,
+            excluded: false,
+            edited: true,
+            new_objs: vec![],
+            old_objs: vec![],
+        });
         self.rev_write(&st)?;
         Ok(self.rev_out(format!("Änderung eingetragen{}.", if page > 0 { format!(" (Blatt {page})") } else { String::new() }), vec![]))
     }
@@ -655,7 +720,11 @@ impl Workspace {
         }
         list.reverse();
         let title = st.settings.sheet_title.clone();
-        self.session.as_mut().expect("Schema offen: rev_guard in jedem Revisionsbefehl").write_revision_sheet(num, &title, &list, &form).map_err(|e| format!("Änderungsblatt konnte nicht erzeugt werden: {e}"))?;
+        self.session
+            .as_mut()
+            .expect("Schema offen: rev_guard in jedem Revisionsbefehl")
+            .write_revision_sheet(num, &title, &list, &form)
+            .map_err(|e| format!("Änderungsblatt konnte nicht erzeugt werden: {e}"))?;
         st.settings.sheet_page = Some(num);
         Ok(Some(num))
     }
@@ -688,7 +757,22 @@ pub fn revision(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
             if !i.tracking {
                 return out(w, true, "Revisionsverwaltung läuft noch nicht (Aktion „start“ oder „neu“).", vec![]);
             }
-            let list: Vec<String> = i.revisions.iter().rev().take(6).map(|r| format!("{} {} {}{}{}", r.index, r.date, r.author, if r.title.is_empty() { String::new() } else { format!(" „{}“", r.title) }, if r.frozen { String::new() } else { format!(" [{}, {} Änderungen]", r.status, r.changes) })).collect();
+            let list: Vec<String> = i
+                .revisions
+                .iter()
+                .rev()
+                .take(6)
+                .map(|r| {
+                    format!(
+                        "{} {} {}{}{}",
+                        r.index,
+                        r.date,
+                        r.author,
+                        if r.title.is_empty() { String::new() } else { format!(" „{}“", r.title) },
+                        if r.frozen { String::new() } else { format!(" [{}, {} Änderungen]", r.status, r.changes) }
+                    )
+                })
+                .collect();
             let hint = if i.interrupted { ". ACHTUNG: eine Freigabe wurde unterbrochen, Stand wiederherstellen mit „revision aktion=wiederherstellen“" } else { "" };
             out(w, true, format!("Revisionen (Stand {}): {}{hint}", if i.current_index.is_empty() { "-" } else { &i.current_index }, list.join("; ")), vec![])
         }

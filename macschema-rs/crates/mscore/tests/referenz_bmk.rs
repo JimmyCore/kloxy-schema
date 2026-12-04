@@ -154,7 +154,13 @@ fn every_linked_symbol_follows() {
     for (page, old, new) in [(280, "280K2", "280K3"), (210, "210K6", "210K7.1"), (250, "250B3", "250B4")] {
         let master = {
             let p = w.session.as_ref().unwrap().project().unwrap();
-            p.symbols().find(|r| r.get_str("kind").is_some_and(|k| k.trim().starts_with('M')) && r.get_str("ken").and_then(|k| p.ken(k.trim().parse().unwrap())).and_then(|k| k.get_str("txt")).is_some_and(|t| t.trim() == old)).map(msformat::project::rec_index).unwrap()
+            p.symbols()
+                .find(|r| {
+                    r.get_str("kind").is_some_and(|k| k.trim().starts_with('M'))
+                        && r.get_str("ken").and_then(|k| p.ken(k.trim().parse().unwrap())).and_then(|k| k.get_str("txt")).is_some_and(|t| t.trim() == old)
+                })
+                .map(msformat::project::rec_index)
+                .unwrap()
         };
         let subs = linked(&w, master);
         assert!(subs.iter().any(|(p, _)| *p != page), "{old}: verlinkt auf anderen Blättern {subs:?}");
@@ -304,7 +310,17 @@ fn chain_into_reference_sheet_follows_path_rule() {
     let (bx, bpt) = {
         let s = w.session.as_ref().unwrap();
         let p = s.project().unwrap();
-        let o = s.doc(260).unwrap().objects.iter().find(|o| o.kind() == "Symb" && o.nums("pt").is_some_and(|v| v[0] >= 1150.0 && v[0] < 1500.0) && o.int("sym").and_then(|y| p.sym(y)).is_some_and(|r| r.get_str("kind").unwrap_or_default().trim().starts_with("LAbb_"))).expect("SPS-Box über dem Abgang");
+        let o = s
+            .doc(260)
+            .unwrap()
+            .objects
+            .iter()
+            .find(|o| {
+                o.kind() == "Symb"
+                    && o.nums("pt").is_some_and(|v| v[0] >= 1150.0 && v[0] < 1500.0)
+                    && o.int("sym").and_then(|y| p.sym(y)).is_some_and(|r| r.get_str("kind").unwrap_or_default().trim().starts_with("LAbb_"))
+            })
+            .expect("SPS-Box über dem Abgang");
         (o.int("sym").unwrap(), o.nums("pt").unwrap())
     };
     assert_eq!(bpt[1], 814.0, "Höhe wie die Boxen daneben");
@@ -314,7 +330,17 @@ fn chain_into_reference_sheet_follows_path_rule() {
     assert_eq!(texts(&w, 260, bx, "sTx2"), ["Lüftung Sporthalle"]);
     let row: i64 = w.session.as_ref().unwrap().project().unwrap().sym(bx).unwrap().get_str("sym").unwrap().trim().parse().unwrap();
     let pin0 = bpt[0] - 10.0;
-    let up = w.session.as_ref().unwrap().doc(260).unwrap().objects.iter().filter(|o| o.kind() == "Line").filter_map(|o| o.nums("line")).any(|l| (l[0] - pin0).abs() < 0.01 && (l[2] - pin0).abs() < 0.01 && (l[1].max(l[3]) - 814.0).abs() < 0.01);
+    let up = w
+        .session
+        .as_ref()
+        .unwrap()
+        .doc(260)
+        .unwrap()
+        .objects
+        .iter()
+        .filter(|o| o.kind() == "Line")
+        .filter_map(|o| o.nums("line"))
+        .any(|l| (l[0] - pin0).abs() < 0.01 && (l[2] - pin0).abs() < 0.01 && (l[1].max(l[3]) - 814.0).abs() < 0.01);
     assert!(up, "Signalader bis an die Box");
     eprintln!("SPS-Box: {} {addr:?}", texts(&w, 260, bx, "sKen")[0]);
     assert!(w.undo());
@@ -353,7 +379,14 @@ fn chain_feeds_active_sensor_from_the_rails() {
     assert!(r.message.contains("2 Speiseadern"), "{}", r.message);
     let (ups, dots) = {
         let d = w.session.as_ref().unwrap().doc(260).unwrap();
-        let ups: Vec<(f64, f64)> = d.objects.iter().filter(|o| o.kind() == "Line").filter_map(|o| o.nums("line")).filter(|l| l[0] == l[2] && l[0] >= 1150.0 && l[0] < 1500.0 && l[1].min(l[3]) == 454.0).map(|l| (l[0], l[1].max(l[3]))).collect();
+        let ups: Vec<(f64, f64)> = d
+            .objects
+            .iter()
+            .filter(|o| o.kind() == "Line")
+            .filter_map(|o| o.nums("line"))
+            .filter(|l| l[0] == l[2] && l[0] >= 1150.0 && l[0] < 1500.0 && l[1].min(l[3]) == 454.0)
+            .map(|l| (l[0], l[1].max(l[3])))
+            .collect();
         let dots: Vec<(f64, f64)> = d.objects.iter().filter(|o| o.kind() == "Point").filter_map(|o| o.nums("pt")).map(|p| (p[0], p[1])).collect();
         (ups, dots)
     };

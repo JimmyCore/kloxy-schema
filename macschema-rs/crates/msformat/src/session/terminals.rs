@@ -64,13 +64,8 @@ fn build(doc: &Doc, kinds: &HashMap<i64, String>) -> Graph {
         pins.entry(key([p[0], p[1]])).or_default().push(Pin { sym: s, idx: *i, kind: kinds.get(&s).cloned().unwrap_or_default() });
         *i += 1;
     }
-    let segs: Vec<(Pt, Pt)> = doc
-        .objects
-        .iter()
-        .filter(|o| o.kind() == "Line")
-        .filter_map(|o| o.nums("line").filter(|v| v.len() >= 4).map(|v| (key([v[0], v[1]]), key([v[2], v[3]]))))
-        .filter(|(a, b)| a != b)
-        .collect();
+    let segs: Vec<(Pt, Pt)> =
+        doc.objects.iter().filter(|o| o.kind() == "Line").filter_map(|o| o.nums("line").filter(|v| v.len() >= 4).map(|v| (key([v[0], v[1]]), key([v[2], v[3]])))).filter(|(a, b)| a != b).collect();
     // A wire end on the middle of another wire connects only where a
     // junction dot (`Point`) is drawn; device connections always split.
     let dots: HashSet<Pt> = doc.objects.iter().filter(|o| o.kind() == "Point").filter_map(|o| o.nums("pt").filter(|v| v.len() >= 2).map(|v| key([v[0], v[1]]))).collect();
@@ -166,14 +161,7 @@ impl Session {
             let down = trace(g, start, false, sym);
             // the field side is the one with the cable (default: below)
             let (ext, int) = if up.0.is_empty() || !down.0.is_empty() { (down, up) } else { (up, down) };
-            out.insert(
-                sym,
-                TerminalLinks {
-                    kab: ext.0.first().map(|c| (c.sym, c.idx)),
-                    ext: ext.1.map(|d| (d.sym, d.idx)),
-                    int: int.1.map(|d| (d.sym, d.idx)),
-                },
-            );
+            out.insert(sym, TerminalLinks { kab: ext.0.first().map(|c| (c.sym, c.idx)), ext: ext.1.map(|d| (d.sym, d.idx)), int: int.1.map(|d| (d.sym, d.idx)) });
         }
         Ok(out)
     }

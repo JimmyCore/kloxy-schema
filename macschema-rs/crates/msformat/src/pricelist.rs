@@ -31,7 +31,13 @@ impl Row {
     }
 
     pub fn to_entry(&self) -> PriceEntry {
-        PriceEntry { price: self.price_value(), supplier: self.supplier.trim().to_string(), etim: self.etim.trim().to_string(), name: self.name.trim().to_string(), maker: self.maker.trim().to_string() }
+        PriceEntry {
+            price: self.price_value(),
+            supplier: self.supplier.trim().to_string(),
+            etim: self.etim.trim().to_string(),
+            name: self.name.trim().to_string(),
+            maker: self.maker.trim().to_string(),
+        }
     }
 
     /// Fills the empty cells from another row (never replaces something).

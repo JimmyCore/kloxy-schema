@@ -16,11 +16,7 @@ fn same(a: [f64; 2], b: [f64; 2]) -> bool {
 
 /// Terminal points of the device objects `idx`.
 pub fn pins(doc: &Doc, idx: &[usize]) -> Vec<[f64; 2]> {
-    idx.iter()
-        .filter_map(|i| doc.objects.get(*i))
-        .filter(|o| o.kind() == "sAns")
-        .filter_map(|o| o.nums("pt").filter(|v| v.len() >= 2).map(|v| [v[0], v[1]]))
-        .collect()
+    idx.iter().filter_map(|i| doc.objects.get(*i)).filter(|o| o.kind() == "sAns").filter_map(|o| o.nums("pt").filter(|v| v.len() >= 2).map(|v| [v[0], v[1]])).collect()
 }
 
 fn line_of(doc: &Doc, i: usize) -> Option<[f64; 4]> {

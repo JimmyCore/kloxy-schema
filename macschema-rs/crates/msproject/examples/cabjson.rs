@@ -18,7 +18,18 @@ fn main() {
     let types: Vec<TypeRow> = p
         .main
         .section("TYPES")
-        .map(|sec| sec.records().map(|r| (r.get_str("typ").unwrap_or_default().trim().to_string(), r.get_str("wid").and_then(|v| v.trim().parse().ok()), r.get_str("hig").and_then(|v| v.trim().parse().ok()), r.get_str("dep").and_then(|v| v.trim().parse().ok()))).collect())
+        .map(|sec| {
+            sec.records()
+                .map(|r| {
+                    (
+                        r.get_str("typ").unwrap_or_default().trim().to_string(),
+                        r.get_str("wid").and_then(|v| v.trim().parse().ok()),
+                        r.get_str("hig").and_then(|v| v.trim().parse().ok()),
+                        r.get_str("dep").and_then(|v| v.trim().parse().ok()),
+                    )
+                })
+                .collect()
+        })
         .unwrap_or_default();
     let mut out = Vec::new();
     for n in &pages {

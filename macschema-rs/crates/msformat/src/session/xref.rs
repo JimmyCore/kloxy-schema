@@ -457,13 +457,9 @@ impl Session {
             })
             .collect();
         let ans = ans.trim();
-        let pick = if next {
-            pts.iter().filter(|x| !x.0 && x.2 == ans && x.1 > num).min_by_key(|x| x.1)
-        } else {
-            pts.iter().filter(|x| x.0 && x.2 == ans && x.1 < num).max_by_key(|x| x.1)
-        }
-        .or_else(|| pts.iter().filter(|x| x.2 == ans).min_by_key(|x| (x.1 - num).abs()))
-        .or_else(|| pts.iter().find(|x| x.1 == num))?;
+        let pick = if next { pts.iter().filter(|x| !x.0 && x.2 == ans && x.1 > num).min_by_key(|x| x.1) } else { pts.iter().filter(|x| x.0 && x.2 == ans && x.1 < num).max_by_key(|x| x.1) }
+            .or_else(|| pts.iter().filter(|x| x.2 == ans).min_by_key(|x| (x.1 - num).abs()))
+            .or_else(|| pts.iter().find(|x| x.1 == num))?;
         let txt = p.ken(pick.3)?.get_str("txt")?.trim().to_string();
         (!txt.is_empty()).then_some(txt)
     }
@@ -499,7 +495,14 @@ impl Session {
         let mut changed = 0;
         for (id, next, ans, ken) in pts {
             let Some(tag) = self.break_tag_for(num, &ans, next) else { continue };
-            let now = self.project().and_then(|p| p.sym(id)).and_then(|r| r.get_str("ken")).and_then(|v| v.trim().parse::<i64>().ok()).and_then(|k| self.project().and_then(|p| p.ken(k))).and_then(|k| k.get_str("txt")).map(|t| t.trim().to_string());
+            let now = self
+                .project()
+                .and_then(|p| p.sym(id))
+                .and_then(|r| r.get_str("ken"))
+                .and_then(|v| v.trim().parse::<i64>().ok())
+                .and_then(|k| self.project().and_then(|p| p.ken(k)))
+                .and_then(|k| k.get_str("txt"))
+                .map(|t| t.trim().to_string());
             if now.as_deref() == Some(tag.as_str()) {
                 continue;
             }
@@ -519,7 +522,11 @@ impl Session {
                 .groups()
                 .into_iter()
                 .filter(|(a, _)| range.contains(a))
-                .filter(|(a, b)| d.objects[*a..=*b].iter().any(|o| o.kind() == "Symb" && o.get("kind").map(|k| matches!(k.trim().to_ascii_lowercase().as_str(), "labb_nxt" | "labb_prv")).unwrap_or(false) && o.int("ref").unwrap_or(0) <= 0))
+                .filter(|(a, b)| {
+                    d.objects[*a..=*b].iter().any(|o| {
+                        o.kind() == "Symb" && o.get("kind").map(|k| matches!(k.trim().to_ascii_lowercase().as_str(), "labb_nxt" | "labb_prv")).unwrap_or(false) && o.int("ref").unwrap_or(0) <= 0
+                    })
+                })
                 .flat_map(|(a, b)| (a..=b).filter(|i| d.objects[*i].kind() == "sLge" && !d.objects[*i].text().unwrap_or_default().trim().is_empty()).collect::<Vec<_>>())
                 .collect(),
             None => Vec::new(),

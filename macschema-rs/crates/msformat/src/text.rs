@@ -18,15 +18,7 @@ pub fn decode_mac_roman(b: &[u8]) -> String {
 }
 
 pub fn encode_mac_roman(s: &str) -> Vec<u8> {
-    s.chars()
-        .map(|c| {
-            if (c as u32) < 0x80 {
-                c as u8
-            } else {
-                MAC_ROMAN_HIGH.iter().position(|&m| m == c).map(|i| 0x80 + i as u8).unwrap_or(b'?')
-            }
-        })
-        .collect()
+    s.chars().map(|c| if (c as u32) < 0x80 { c as u8 } else { MAC_ROMAN_HIGH.iter().position(|&m| m == c).map(|i| 0x80 + i as u8).unwrap_or(b'?') }).collect()
 }
 
 /// Decode bytes: UTF-8 if valid, MacRoman otherwise.

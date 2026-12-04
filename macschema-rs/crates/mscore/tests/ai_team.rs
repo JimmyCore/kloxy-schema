@@ -157,7 +157,9 @@ fn sub_tasks_are_checked_before_they_start() {
     assert!(parse(&mut w, json!({"tasks": [{"agent": "Niemand", "task": "x"}]})).unwrap_err().contains("gibt es nicht"));
     assert!(parse(&mut w, json!({"tasks": [{"agent": "Leiter", "task": "x"}]})).unwrap_err().contains("selbst"));
     assert!(parse(&mut w, json!({"tasks": [{"agent": "Zeichner", "task": "a"}, {"agent": "Standard", "task": "b"}]})).unwrap_err().contains("eigene Pfade"));
-    assert!(parse(&mut w, json!({"tasks": [{"agent": "Zeichner", "task": "a", "area": [100, 100, 400, 400]}, {"agent": "Standard", "task": "b", "area": [300, 300, 600, 600]}]})).unwrap_err().contains("überschneiden"));
+    assert!(parse(&mut w, json!({"tasks": [{"agent": "Zeichner", "task": "a", "area": [100, 100, 400, 400]}, {"agent": "Standard", "task": "b", "area": [300, 300, 600, 600]}]}))
+        .unwrap_err()
+        .contains("überschneiden"));
     assert!(parse(&mut w, json!({"tasks": [{"agent": "Zeichner", "task": "a", "area": [100, 100, 400, 400]}, {"agent": "Zeichner", "task": "b", "area": [400, 100, 700, 400]}]})).is_ok());
     assert!(parse(&mut w, json!({"tasks": [{"agent": "zeichner", "task": "a"}, {"agent": "Prüfer", "task": "b"}]})).is_ok(), "ein Schreibender ohne Bereich geht");
 }

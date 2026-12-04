@@ -170,4 +170,3 @@ mod tests {
         assert!(arrange_units(doc, &items, &BTreeSet::new()).is_empty());
     }
 }
-

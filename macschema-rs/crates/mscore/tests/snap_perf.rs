@@ -89,10 +89,28 @@ fn core_cost_per_move_with_3000_objects() {
             wall.push(t.elapsed().as_micros() as u64);
             us.push(out.core_us);
         }
-        println!("{tool}: core_us p50 {} p95 {} max {} | Wanduhr p50 {} p95 {}", pct(&mut us.clone(), 0.5), pct(&mut us.clone(), 0.95), us.iter().max().unwrap(), pct(&mut wall.clone(), 0.5), pct(&mut wall, 0.95));
+        println!(
+            "{tool}: core_us p50 {} p95 {} max {} | Wanduhr p50 {} p95 {}",
+            pct(&mut us.clone(), 0.5),
+            pct(&mut us.clone(), 0.95),
+            us.iter().max().unwrap(),
+            pct(&mut wall.clone(), 0.5),
+            pct(&mut wall, 0.95)
+        );
         // Auswahl: Hover auf Leitungen (Mitten der Leitungsstücke): Treffer, Marken der Enden, Auskunft
         if tool == "tool.select" {
-            let mids: Vec<(f64, f64)> = w.session.as_ref().unwrap().doc(page).unwrap().objects.iter().filter(|o| o.kind() == "Line").filter_map(|o| o.nums("line")).map(|v| ((v[0] + v[2]) / 2.0, (v[1] + v[3]) / 2.0)).collect();
+            let mids: Vec<(f64, f64)> = w
+                .session
+                .as_ref()
+                .unwrap()
+                .doc(page)
+                .unwrap()
+                .objects
+                .iter()
+                .filter(|o| o.kind() == "Line")
+                .filter_map(|o| o.nums("line"))
+                .map(|v| ((v[0] + v[2]) / 2.0, (v[1] + v[3]) / 2.0))
+                .collect();
             let mut h = Vec::new();
             let mut hits = 0;
             for k in 0..400 {

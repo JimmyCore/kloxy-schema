@@ -216,7 +216,8 @@ impl Accumulate for Stream {
         if ev.data.trim() == "[DONE]" {
             return Ok(false);
         }
-        let v: Value = serde_json::from_str(&ev.data).map_err(|_| LlmError::new(ErrorKind::Parse, 0, format!("Unlesbares Ereignis im Antwortstrom: {}", ev.data.chars().take(200).collect::<String>())))?;
+        let v: Value =
+            serde_json::from_str(&ev.data).map_err(|_| LlmError::new(ErrorKind::Parse, 0, format!("Unlesbares Ereignis im Antwortstrom: {}", ev.data.chars().take(200).collect::<String>())))?;
         let kind = v["type"].as_str().unwrap_or(&ev.name);
         match kind {
             "response.output_text.delta" | "response.refusal.delta" => {
@@ -370,7 +371,10 @@ data: {"type":"response.completed","response":{"id":"resp_1","status":"completed
     fn stream_failed_incomplete_and_cut_off() {
         let (r, _) = crate::provider::replay(Stream::default(), "data: {\"type\":\"response.failed\",\"response\":{\"error\":{\"code\":\"rate_limit_exceeded\",\"message\":\"zu schnell\"}}}\n\n");
         assert_eq!(r.unwrap_err().kind, ErrorKind::RateLimit);
-        let (r, _) = crate::provider::replay(Stream::default(), "data: {\"type\":\"response.incomplete\",\"response\":{\"status\":\"incomplete\",\"incomplete_details\":{\"reason\":\"max_output_tokens\"},\"output\":[]}}\n\n");
+        let (r, _) = crate::provider::replay(
+            Stream::default(),
+            "data: {\"type\":\"response.incomplete\",\"response\":{\"status\":\"incomplete\",\"incomplete_details\":{\"reason\":\"max_output_tokens\"},\"output\":[]}}\n\n",
+        );
         assert_eq!(r.unwrap().stop, Stop::MaxTokens);
         let (r, _) = crate::provider::replay(Stream::default(), "data: {\"type\":\"response.output_text.delta\",\"delta\":\"x\"}\n\n");
         assert_eq!(r.unwrap_err().kind, ErrorKind::Network);

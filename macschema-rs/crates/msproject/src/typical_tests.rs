@@ -71,10 +71,14 @@ fn the_heating_group_is_placed_and_the_network_makes_sense() {
     assert!(!flow.is_empty() && !back.is_empty(), "{:?}", g.nets.iter().map(|n| &n.media).collect::<Vec<_>>());
     assert!(g.nets.iter().all(|n| n.media.len() == 1), "no mixed media in a section: {:?}", g.nets.iter().map(|n| &n.media).collect::<Vec<_>>());
     assert!(g.free_ports.is_empty(), "every connection has a pipe: {:?}", g.free_ports);
-    assert!(g.nets.iter().all(|n| n.open_ends.iter().all(|e| {
-        // the free ends of the typical are its connections to the rest of the plant
-        e[0] < 130.0 || e[0] > 540.0
-    })), "{:?}", g.nets.iter().map(|n| &n.open_ends).collect::<Vec<_>>());
+    assert!(
+        g.nets.iter().all(|n| n.open_ends.iter().all(|e| {
+            // the free ends of the typical are its connections to the rest of the plant
+            e[0] < 130.0 || e[0] > 540.0
+        })),
+        "{:?}",
+        g.nets.iter().map(|n| &n.open_ends).collect::<Vec<_>>()
+    );
     assert!(!g.findings.iter().any(|f| f.severity == msformat::session::nets::Severity::Error), "{:?}", g.findings);
     assert!(!g.findings.iter().any(|f| f.text.contains("gegeneinander") || f.text.contains("Fliesspfeil")), "{:?}", g.findings);
     assert!(!g.arrows.is_empty());

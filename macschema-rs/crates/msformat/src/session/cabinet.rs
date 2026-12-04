@@ -114,7 +114,12 @@ impl Session {
                 continue;
             }
             let ken = s.get_str("ken").and_then(|k| k.trim().parse::<i64>().ok()).and_then(|k| p.ken(k));
-            let ort = ken.and_then(|k| k.get_str("ort")).map(|o| o.trim().trim_matches('-').to_string()).filter(|o| !o.is_empty()).or_else(|| s.get_str("pge").and_then(|g| g.trim().parse::<i64>().ok()).and_then(|g| page_ort.get(&g).cloned())).unwrap_or_default();
+            let ort = ken
+                .and_then(|k| k.get_str("ort"))
+                .map(|o| o.trim().trim_matches('-').to_string())
+                .filter(|o| !o.is_empty())
+                .or_else(|| s.get_str("pge").and_then(|g| g.trim().parse::<i64>().ok()).and_then(|g| page_ort.get(&g).cloned()))
+                .unwrap_or_default();
             let typ = s.get_str("typ").unwrap_or_default().trim().to_string();
             let name = s.get_str("name").unwrap_or_default().trim().to_string();
             let key = if typ.is_empty() { format!("({name})") } else { typ.clone() };

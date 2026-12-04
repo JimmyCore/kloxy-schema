@@ -256,7 +256,11 @@ fn is_cloud(o: &crate::doc::Obj) -> bool {
 }
 
 fn ignored(kind: &str) -> bool {
-    kind.starts_with("Feld") || kind.starts_with("List") || kind.starts_with("Logo") || kind.starts_with("Pict") && kind.ends_with("_lck") || matches!(kind, "sLge" | "sQue" | "qPin" | "SBeg" | "SEnd" | "Ext")
+    kind.starts_with("Feld")
+        || kind.starts_with("List")
+        || kind.starts_with("Logo")
+        || kind.starts_with("Pict") && kind.ends_with("_lck")
+        || matches!(kind, "sLge" | "sQue" | "qPin" | "SBeg" | "SEnd" | "Ext")
 }
 
 /// Fingerprint of an object that ignores what EWF renumbers or
@@ -321,7 +325,8 @@ fn device_label(kind: &str, texts: &BTreeMap<String, String>, typ: &str) -> Stri
     s
 }
 
-const TEXT_LABELS: &[(&str, &str)] = &[("sKen", "Kennzeichen"), ("sBez", "Bezeichnung"), ("sTyp", "Artikeltyp"), ("sAns", "Anschluss"), ("sTx1", "Text"), ("sTx2", "Text"), ("sTx3", "Text"), ("sTx4", "Text"), ("sOrt", "Ort")];
+const TEXT_LABELS: &[(&str, &str)] =
+    &[("sKen", "Kennzeichen"), ("sBez", "Bezeichnung"), ("sTyp", "Artikeltyp"), ("sAns", "Anschluss"), ("sTx1", "Text"), ("sTx2", "Text"), ("sTx3", "Text"), ("sTx4", "Text"), ("sOrt", "Ort")];
 
 /// Clusters boxes closer than `gap`.
 type BoxItem = (usize, [f64; 4]);
@@ -597,7 +602,11 @@ pub fn diff_docs(old: &Doc, old_logos: &[Record], new: &Doc, new_logos: &[Record
             continue;
         }
         let rb = old.objects[r].nums("rect").unwrap_or_default();
-        if let Some(&a) = added.iter().find(|&&a| new.objects[a].kind() == "Text" && !changed_text.iter().any(|c| c.1 == a) && new.objects[a].nums("rect").map(|nb| rb.len() >= 2 && nb.len() >= 2 && (nb[0] - rb[0]).abs() < 30.0 && (nb[1] - rb[1]).abs() < 12.0).unwrap_or(false)) {
+        if let Some(&a) = added.iter().find(|&&a| {
+            new.objects[a].kind() == "Text"
+                && !changed_text.iter().any(|c| c.1 == a)
+                && new.objects[a].nums("rect").map(|nb| rb.len() >= 2 && nb.len() >= 2 && (nb[0] - rb[0]).abs() < 30.0 && (nb[1] - rb[1]).abs() < 12.0).unwrap_or(false)
+        }) {
             changed_text.push((r, a));
         }
     }
@@ -701,10 +710,28 @@ impl Session {
             }
             let title = self.page_list().into_iter().find(|p| p.0 == *n).map(|p| p.1).unwrap_or_default();
             match old.page_by_num(*n) {
-                None => out.push(Change { page: *n, kind: ChangeKind::PageNew, what: format!("Blatt {n} „{title}“ neu"), key: format!("{n}|page|new"), new_box: None, old_box: None, new_objs: vec![], old_objs: vec![] }),
+                None => out.push(Change {
+                    page: *n,
+                    kind: ChangeKind::PageNew,
+                    what: format!("Blatt {n} „{title}“ neu"),
+                    key: format!("{n}|page|new"),
+                    new_box: None,
+                    old_box: None,
+                    new_objs: vec![],
+                    old_objs: vec![],
+                }),
                 Some(info) => {
                     if info.txt.trim() != title.trim() {
-                        out.push(Change { page: *n, kind: ChangeKind::Changed, what: format!("Blatttitel „{}“ → „{}“", info.txt.trim(), title.trim()), key: format!("{n}|page|title"), new_box: None, old_box: None, new_objs: vec![], old_objs: vec![] });
+                        out.push(Change {
+                            page: *n,
+                            kind: ChangeKind::Changed,
+                            what: format!("Blatttitel „{}“ → „{}“", info.txt.trim(), title.trim()),
+                            key: format!("{n}|page|title"),
+                            new_box: None,
+                            old_box: None,
+                            new_objs: vec![],
+                            old_objs: vec![],
+                        });
                     }
                     if !cache.contains_key(n) {
                         let Ok(d) = old.load_page(*n) else { continue };
@@ -717,7 +744,16 @@ impl Session {
         }
         for info in &old.pages {
             if !nums.contains(&info.num) && !skip.contains(&info.num) {
-                out.push(Change { page: info.num, kind: ChangeKind::PageRemoved, what: format!("Blatt {} „{}“ entfallen", info.num, info.txt.trim()), key: format!("{}|page|del", info.num), new_box: None, old_box: None, new_objs: vec![], old_objs: vec![] });
+                out.push(Change {
+                    page: info.num,
+                    kind: ChangeKind::PageRemoved,
+                    what: format!("Blatt {} „{}“ entfallen", info.num, info.txt.trim()),
+                    key: format!("{}|page|del", info.num),
+                    new_box: None,
+                    old_box: None,
+                    new_objs: vec![],
+                    old_objs: vec![],
+                });
             }
         }
         Ok(out)

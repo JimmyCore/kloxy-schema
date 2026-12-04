@@ -77,10 +77,7 @@ impl Library {
                 let mut items: Vec<String> = read_index(&gdir.join("_index.txt")).into_iter().map(|(c, _)| c).collect();
                 if items.is_empty() {
                     if let Ok(rd) = std::fs::read_dir(&gdir) {
-                        let mut v: Vec<String> = rd
-                            .flatten()
-                            .filter_map(|e| e.file_name().to_str().and_then(|n| n.strip_suffix(".ews")).map(String::from))
-                            .collect();
+                        let mut v: Vec<String> = rd.flatten().filter_map(|e| e.file_name().to_str().and_then(|n| n.strip_suffix(".ews")).map(String::from)).collect();
                         v.sort();
                         items = v;
                     }
@@ -158,9 +155,7 @@ impl SymbolFile {
 
     /// Symbol kind (`MGer_M`), empty for plain graphics.
     pub fn kind(&self) -> String {
-        self.g("kind")
-            .or_else(|| self.objects.iter().find(|r| r.head_value() == "Symb").and_then(|r| r.get_str("kind")))
-            .unwrap_or_default()
+        self.g("kind").or_else(|| self.objects.iter().find(|r| r.head_value() == "Symb").and_then(|r| r.get_str("kind"))).unwrap_or_default()
     }
 
     pub fn frame(&self) -> [f64; 4] {
@@ -236,13 +231,7 @@ pub fn load_articles(dir: &Path) -> Vec<Article> {
             if typ.is_empty() {
                 continue;
             }
-            out.push(Article {
-                group: get(gi),
-                typ,
-                name: get(ni),
-                maker: get(mi),
-                fields: cols.iter().cloned().zip(v.iter().map(|s| s.trim().to_string())).filter(|(_, x)| !x.is_empty()).collect(),
-            });
+            out.push(Article { group: get(gi), typ, name: get(ni), maker: get(mi), fields: cols.iter().cloned().zip(v.iter().map(|s| s.trim().to_string())).filter(|(_, x)| !x.is_empty()).collect() });
         }
     }
     out

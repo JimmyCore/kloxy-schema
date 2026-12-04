@@ -93,8 +93,14 @@ impl Aggregate {
 pub enum Link<'a> {
     Ok(&'a AggregateType),
     /// the catalog entry was changed since the project last saw it (`cat.changes(id, seen)` tells what)
-    Newer { ty: &'a AggregateType, seen: u32 },
-    Deprecated { ty: &'a AggregateType, successor: Option<&'a AggregateType> },
+    Newer {
+        ty: &'a AggregateType,
+        seen: u32,
+    },
+    Deprecated {
+        ty: &'a AggregateType,
+        successor: Option<&'a AggregateType>,
+    },
     /// type id set, but not in the catalog (catalog offline or entry gone)
     Missing,
     /// no catalog type (taken over from a schema)

@@ -77,7 +77,21 @@ pub struct SheetSettings {
 
 impl Default for SheetSettings {
     fn default() -> Self {
-        SheetSettings { grid: 0.0, grid_style: "punkte".into(), crosshair: "klein".into(), snap_radius_px: SNAP_RADIUS_PX, local_grid: true, pin_snap: true, auto_dots: true, track: true, show_paths: false, pins_always: false, retag: true, crossing_select: false, align_guides: true }
+        SheetSettings {
+            grid: 0.0,
+            grid_style: "punkte".into(),
+            crosshair: "klein".into(),
+            snap_radius_px: SNAP_RADIUS_PX,
+            local_grid: true,
+            pin_snap: true,
+            auto_dots: true,
+            track: true,
+            show_paths: false,
+            pins_always: false,
+            retag: true,
+            crossing_select: false,
+            align_guides: true,
+        }
     }
 }
 
@@ -339,8 +353,27 @@ impl From<OldFlat> for OldV2 {
     fn from(o: OldFlat) -> Self {
         OldV2 {
             ui: OldUi { theme_mode: o.theme_mode },
-            sheet: OldSheet { scroll_mode: o.scroll_mode, grid: o.grid, grid_hidden: o.grid_hidden, grid_style: o.grid_style, pin_snap_off: o.pin_snap_off, auto_dot_off: o.auto_dot_off, show_paths: o.show_paths, no_retag: o.no_retag, pins_always: o.pins_always, paper: 0 },
-            paths: OldPaths { libraries: o.libraries, forms_dir: o.forms_dir, template_project: o.template_project, articles_dir: o.articles_dir, company_dir: o.company_dir, catalog_manager: false, standard_manager: false },
+            sheet: OldSheet {
+                scroll_mode: o.scroll_mode,
+                grid: o.grid,
+                grid_hidden: o.grid_hidden,
+                grid_style: o.grid_style,
+                pin_snap_off: o.pin_snap_off,
+                auto_dot_off: o.auto_dot_off,
+                show_paths: o.show_paths,
+                no_retag: o.no_retag,
+                pins_always: o.pins_always,
+                paper: 0,
+            },
+            paths: OldPaths {
+                libraries: o.libraries,
+                forms_dir: o.forms_dir,
+                template_project: o.template_project,
+                articles_dir: o.articles_dir,
+                company_dir: o.company_dir,
+                catalog_manager: false,
+                standard_manager: false,
+            },
             symbols: OldSymbols { favs: o.sym_favs, recent: o.sym_recent },
         }
     }
@@ -785,7 +818,13 @@ pub fn args_to_patch(args: &[(String, String)]) -> Result<Value, String> {
 pub fn summary(s: &Settings) -> String {
     let theme = ["System", "hell", "dunkel"][s.ui.theme_mode.min(2) as usize];
     let grid = if s.sheet.grid > 0.0 { format!("{} pt", msformat::num::fmt_num(s.sheet.grid)) } else { "wie das Blatt".into() };
-    format!("Einstellungen: Theme {theme}, Scrollen {}, Raster {grid} ({}), Anschlüsse fangen {}, Verbindungspunkte automatisch {}.", s.ui.scroll, s.sheet.grid_style, if s.sheet.pin_snap { "ja" } else { "nein" }, if s.sheet.auto_dots { "ja" } else { "nein" })
+    format!(
+        "Einstellungen: Theme {theme}, Scrollen {}, Raster {grid} ({}), Anschlüsse fangen {}, Verbindungspunkte automatisch {}.",
+        s.ui.scroll,
+        s.sheet.grid_style,
+        if s.sheet.pin_snap { "ja" } else { "nein" },
+        if s.sheet.auto_dots { "ja" } else { "nein" }
+    )
 }
 
 /// Schlüssel von `app.settings`, deren Wert ein Pfad ist.

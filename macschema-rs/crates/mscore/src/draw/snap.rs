@@ -262,7 +262,13 @@ impl SnapIndex {
 
     /// Schnittpunkt zweier Leitungen in `reach` um `raw` (der nächste; bei Gleichstand der mit den früheren Leitungen).
     pub fn cross_near(&self, raw: P, reach: f64, skip_obj: &[u32]) -> Option<P> {
-        let ids: Vec<u32> = self.segs_near(raw, reach).into_iter().filter(|i| !skip_obj.contains(&self.seg_obj[*i as usize])).filter(|i| ((closest_on(self.segs[*i as usize], raw)[0] - raw[0]).powi(2) + (closest_on(self.segs[*i as usize], raw)[1] - raw[1]).powi(2)).sqrt() <= reach).take(MAX_CROSS_SEGS).collect();
+        let ids: Vec<u32> = self
+            .segs_near(raw, reach)
+            .into_iter()
+            .filter(|i| !skip_obj.contains(&self.seg_obj[*i as usize]))
+            .filter(|i| ((closest_on(self.segs[*i as usize], raw)[0] - raw[0]).powi(2) + (closest_on(self.segs[*i as usize], raw)[1] - raw[1]).powi(2)).sqrt() <= reach)
+            .take(MAX_CROSS_SEGS)
+            .collect();
         let mut best: Option<(f64, P)> = None;
         for (k, &i) in ids.iter().enumerate() {
             for &j in &ids[k + 1..] {
@@ -466,7 +472,10 @@ impl Workspace {
         let d = |p: P| ((p[0] - raw[0]).powi(2) + (p[1] - raw[1]).powi(2)).sqrt();
         // ein gehaltener Anschluss gilt nicht mehr, wenn der Fang an Anschlüssen ausgeschaltet wurde
         let pins_on = crate::base::settings::pin_snap();
-        let held = self.tool.snap_hold.get().filter(|h| h.page == page && h.gen == gen && (h.tol - tol).abs() <= 1e-9 * tol.abs().max(1.0) && d(h.p) <= HOLD * reach && (pins_on || !h.pin) && !skip.is_some_and(|s| same_pt(s, h.p)));
+        let held =
+            self.tool.snap_hold.get().filter(|h| {
+                h.page == page && h.gen == gen && (h.tol - tol).abs() <= 1e-9 * tol.abs().max(1.0) && d(h.p) <= HOLD * reach && (pins_on || !h.pin) && !skip.is_some_and(|s| same_pt(s, h.p))
+            });
         let out = match (held, best) {
             (Some(h), Some(b)) if b.0 != h.p && ((b.1 && !h.pin) || d(b.0) + SWITCH * reach < d(h.p)) => Some(b),
             (Some(h), _) => Some((h.p, h.pin, h.kind)),
@@ -575,7 +584,11 @@ mod tests {
             if !(is_pin || k == "Line" || k == "Point") || (is_pin && !pin_snap) {
                 continue;
             }
-            let pts: Vec<P> = if k == "Line" { o.nums("line").filter(|v| v.len() >= 4).map(|v| vec![[v[0], v[1]], [v[2], v[3]]]).unwrap_or_default() } else { o.nums("pt").filter(|v| v.len() >= 2).map(|v| vec![[v[0], v[1]]]).unwrap_or_default() };
+            let pts: Vec<P> = if k == "Line" {
+                o.nums("line").filter(|v| v.len() >= 4).map(|v| vec![[v[0], v[1]], [v[2], v[3]]]).unwrap_or_default()
+            } else {
+                o.nums("pt").filter(|v| v.len() >= 2).map(|v| vec![[v[0], v[1]]]).unwrap_or_default()
+            };
             for p in pts {
                 let d = ((p[0] - raw[0]).powi(2) + (p[1] - raw[1]).powi(2)).sqrt();
                 if d <= reach && best.map(|b| d < b.0 || (is_pin && !b.2 && d <= b.0 + 1e-9)).unwrap_or(true) {
@@ -703,7 +716,13 @@ mod tests {
                     [b[0] + (r.next() - 0.5) * 80.0, b[1] + (r.next() - 0.5) * 80.0]
                 };
                 let tol = [2.0, 3.0, 6.0][(r.next() * 3.0) as usize % 3];
-                let from = if k % 3 == 0 { Some([paper[0] + r.next() * paper[2], paper[1] + r.next() * paper[3]]) } else if k % 3 == 1 && !pts.is_empty() { Some(pts[(r.next() * pts.len() as f64) as usize % pts.len()]) } else { None };
+                let from = if k % 3 == 0 {
+                    Some([paper[0] + r.next() * paper[2], paper[1] + r.next() * paper[3]])
+                } else if k % 3 == 1 && !pts.is_empty() {
+                    Some(pts[(r.next() * pts.len() as f64) as usize % pts.len()])
+                } else {
+                    None
+                };
                 // erworbene Punkte: ein paar Punkte des Blatts, bei jedem Zeiger anders
                 let acquired: Vec<P> = if pts.is_empty() { vec![] } else { (0..(k % 4)).map(|_| pts[(r.next() * pts.len() as f64) as usize % pts.len()]).collect() };
                 w.tool.acquired = acquired.iter().map(|p| (page, *p)).collect();
@@ -802,7 +821,11 @@ mod tests {
     /// Absurde Koordinaten (aus einer beschädigten Datei) dürfen weder überlaufen noch hängen.
     #[test]
     fn absurd_coordinates_do_not_overflow_or_hang() {
-        let mut ix = SnapIndex { segs: vec![[-1e300, -1e300, 1e300, 1e300], [f64::MAX, 0.0, f64::MIN, 0.0]], pts: vec![SnapPt { p: [1e300, -1e300], pin: false }, SnapPt { p: [1.0, 1.0], pin: true }], ..Default::default() };
+        let mut ix = SnapIndex {
+            segs: vec![[-1e300, -1e300, 1e300, 1e300], [f64::MAX, 0.0, f64::MIN, 0.0]],
+            pts: vec![SnapPt { p: [1e300, -1e300], pin: false }, SnapPt { p: [1.0, 1.0], pin: true }],
+            ..Default::default()
+        };
         for (i, c) in ix.pts.iter().enumerate() {
             ix.cells.entry((cell_of(c.p[0]), cell_of(c.p[1]))).or_default().push(i as u32);
         }

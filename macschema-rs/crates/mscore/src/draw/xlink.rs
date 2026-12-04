@@ -8,10 +8,10 @@
 //!
 //! Befehle: `xlink.follow` (J), `xlink.goto` (Argument `sym=12`, Wahl aus mehreren Zielen), `nav.back`, `nav.forward`.
 
-use crate::out::{no, out_plain};
-use crate::commands::CommandOut;
 use crate::base::geometry::hit;
+use crate::commands::CommandOut;
 use crate::draw::tools::InputEv;
+use crate::out::{no, out_plain};
 use crate::workspace::Workspace;
 use msformat::session::nav::{column_x, LinkTarget};
 use serde::Serialize;
@@ -234,13 +234,8 @@ impl Workspace {
                 dropped = true;
                 continue;
             };
-            let sel: Vec<usize> = p
-                .selection
-                .iter()
-                .enumerate()
-                .filter(|(k, i)| doc.objects.get(**i).map(|o| p.kinds.get(*k).map(|kd| *kd == o.kind()).unwrap_or(false)).unwrap_or(false))
-                .map(|(_, i)| *i)
-                .collect();
+            let sel: Vec<usize> =
+                p.selection.iter().enumerate().filter(|(k, i)| doc.objects.get(**i).map(|o| p.kinds.get(*k).map(|kd| *kd == o.kind()).unwrap_or(false)).unwrap_or(false)).map(|(_, i)| *i).collect();
             found = Some((p, sel));
             break;
         }
@@ -293,7 +288,13 @@ pub fn goto_sym(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         .unwrap_or_else(|| format!("Symbol {sym}"))
     };
     // das Blatt der Wahl gilt nur, solange die Ansicht noch dort ist (sonst wurde die Wahl abgebrochen)
-    let from = if w.xfrom > 0 && (w.view_page == 0 || w.view_page == w.xfrom) { w.xfrom } else if w.view_page > 0 { w.view_page } else { w.sel_page };
+    let from = if w.xfrom > 0 && (w.view_page == 0 || w.view_page == w.xfrom) {
+        w.xfrom
+    } else if w.view_page > 0 {
+        w.view_page
+    } else {
+        w.sel_page
+    };
     w.xfrom = 0;
     if w.jump_to_sym(from, sym, &label) {
         let m = w.take_message();

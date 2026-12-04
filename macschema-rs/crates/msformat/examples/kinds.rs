@@ -13,5 +13,7 @@ fn main() {
         let g = groups.iter().any(|(a, b)| *a <= i && i <= *b);
         *m.entry(format!("{}{}", o.kind(), if g { " (Gerät)" } else { "" })).or_default() += 1;
     }
-    for (k, v) in m { println!("{k:20} {v}"); }
+    for (k, v) in m {
+        println!("{k:20} {v}");
+    }
 }

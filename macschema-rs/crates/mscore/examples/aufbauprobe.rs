@@ -38,7 +38,13 @@ fn main() {
 
     // 1. die Gruppe in einem Aufruf, auf einem neuen Blatt
     let t = std::time::Instant::now();
-    let (v, line) = w.ai_tool(z, "build_typicals", &json!({ "new_page": title, "items": [{"typical": "Pumpe 3~", "label": "Umwälzpumpe"}, {"typical": "Fühler PT100", "label": "Vorlauf"}, {"typical": "Abgang 1~"}] })).unwrap();
+    let (v, line) = w
+        .ai_tool(
+            z,
+            "build_typicals",
+            &json!({ "new_page": title, "items": [{"typical": "Pumpe 3~", "label": "Umwälzpumpe"}, {"typical": "Fühler PT100", "label": "Vorlauf"}, {"typical": "Abgang 1~"}] }),
+        )
+        .unwrap();
     let page = v["page"].as_i64().unwrap();
     // die Schrift des Neuen: wie im Projekt, nicht wie in der Bibliothek
     let (st, _) = w.ai_tool(z, "page_styles", &json!({})).unwrap();

@@ -87,7 +87,11 @@ impl Workspace {
         let devices = self.field_device_names(si);
         if !typicals.is_empty() || !devices.is_empty() {
             let names: Vec<String> = typicals.iter().map(|t| if t.beschreibung.trim().is_empty() { t.name.clone() } else { format!("{} ({})", t.name, t.beschreibung.trim()) }).collect();
-            out.push_str(&format!("\nBausteine für build_typicals (du musst sie nicht erst auflisten). Typicals: {}. Feldgeräte, jedes ist auch ein Typical (Klemmen, Kabel, Gerät): {}.", names.join("; "), devices.join(", ")));
+            out.push_str(&format!(
+                "\nBausteine für build_typicals (du musst sie nicht erst auflisten). Typicals: {}. Feldgeräte, jedes ist auch ein Typical (Klemmen, Kabel, Gerät): {}.",
+                names.join("; "),
+                devices.join(", ")
+            ));
         }
         out
     }

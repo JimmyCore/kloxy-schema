@@ -11,26 +11,25 @@ pub struct Bench(pub Option<PathBuf>);
 /// Punkt auf einem Gerät mit Anschlüssen (nur für den Messlauf).
 #[tauri::command]
 pub async fn bench_target(core: State<'_, CoreHandle>, page: i64) -> Result<Option<[f64; 2]>, String> {
-    core
-        .call(move |c| {
-            let items = c.page_items(page);
-            let s = c.session.as_ref()?;
-            let doc = s.doc(page)?;
-            for (a, b) in doc.groups() {
-                if !(a..=b).any(|i| doc.objects.get(i).map(|o| o.kind() == "sAns").unwrap_or(false)) {
-                    continue;
-                }
-                for it in items.iter() {
-                    if let (Some(o), msformat::draw::Prim::Path { pts, .. }) = (it.obj, &it.prim) {
-                        if o >= a && o <= b && pts.len() >= 2 {
-                            return Some(pts[0]);
-                        }
+    core.call(move |c| {
+        let items = c.page_items(page);
+        let s = c.session.as_ref()?;
+        let doc = s.doc(page)?;
+        for (a, b) in doc.groups() {
+            if !(a..=b).any(|i| doc.objects.get(i).map(|o| o.kind() == "sAns").unwrap_or(false)) {
+                continue;
+            }
+            for it in items.iter() {
+                if let (Some(o), msformat::draw::Prim::Path { pts, .. }) = (it.obj, &it.prim) {
+                    if o >= a && o <= b && pts.len() >= 2 {
+                        return Some(pts[0]);
                     }
                 }
             }
-            None
-        })
-        .await
+        }
+        None
+    })
+    .await
 }
 
 #[tauri::command]

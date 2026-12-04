@@ -169,7 +169,16 @@ pub fn sync_elec(s: &Session, links: &[Link], recs: &mut Vec<PrincipleLabel>) ->
             continue;
         }
         let Some((origin, rel, size)) = place_for(s, page, d) else { continue };
-        recs.push(PrincipleLabel { page, sym: d, aks: key_of(d), ken: None, native: false, template: ELEC_TEMPLATE.into(), at: [dp(origin[0]), dp(origin[1])], lines: vec![LineRec { text: String::new(), prev: String::new(), rel, size: dp(size) }] });
+        recs.push(PrincipleLabel {
+            page,
+            sym: d,
+            aks: key_of(d),
+            ken: None,
+            native: false,
+            template: ELEC_TEMPLATE.into(),
+            at: [dp(origin[0]), dp(origin[1])],
+            lines: vec![LineRec { text: String::new(), prev: String::new(), rel, size: dp(size) }],
+        });
         n += 1;
     }
     n
@@ -237,10 +246,21 @@ pub enum XrefKind {
 /// Korrektur eines Befunds.
 #[derive(Clone, Debug, PartialEq)]
 pub enum XrefFix {
-    SetText { page: i64, obj: usize, text: String },
-    Delete { page: i64, obj: usize },
+    SetText {
+        page: i64,
+        obj: usize,
+        text: String,
+    },
+    Delete {
+        page: i64,
+        obj: usize,
+    },
     /// Prinzip-Symbol (`page`, `sym`) mit dem Gerät `ken` verknüpfen
-    Link { page: i64, sym: i64, ken: i64 },
+    Link {
+        page: i64,
+        sym: i64,
+        ken: i64,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -255,7 +275,9 @@ pub struct XrefFinding {
 
 fn text_at(s: &Session, page: i64, p: [f64; 2]) -> Option<usize> {
     let doc = s.doc(page)?;
-    doc.objects.iter().position(|o| o.kind() == "Text" && o.int("sym").filter(|x| *x > 0).is_none() && o.nums("rect").is_some_and(|r| r.len() >= 2 && (r[0] - p[0]).abs() <= TOL && (r[1] - p[1]).abs() <= TOL))
+    doc.objects
+        .iter()
+        .position(|o| o.kind() == "Text" && o.int("sym").filter(|x| *x > 0).is_none() && o.nums("rect").is_some_and(|r| r.len() >= 2 && (r[0] - p[0]).abs() <= TOL && (r[1] - p[1]).abs() <= TOL))
 }
 
 /// Verweistexte prüfen. `pvals`: Werte der Prinzip-Gruppen ([`crate::princlabel::collect_values`]).
@@ -277,9 +299,23 @@ pub fn findings(s: &Session, chan: &ChanReport, labels: &[PrincipleLabel], elec:
             let cur = s.doc(l.page).and_then(|d| d.objects.get(obj)).and_then(|o| o.text()).unwrap_or_default();
             let wanted = vals.map(|v| crate::labels::render(pattern, v)).unwrap_or_default();
             if orphan && is_place_text(&cur) {
-                out.push(XrefFinding { kind: XrefKind::Orphan, page: l.page, objs: vec![obj], at: Some(p), text: format!("Verweis „{cur}“ ohne Gegenstück im Prinzipschema"), fix: Some(XrefFix::Delete { page: l.page, obj }) });
+                out.push(XrefFinding {
+                    kind: XrefKind::Orphan,
+                    page: l.page,
+                    objs: vec![obj],
+                    at: Some(p),
+                    text: format!("Verweis „{cur}“ ohne Gegenstück im Prinzipschema"),
+                    fix: Some(XrefFix::Delete { page: l.page, obj }),
+                });
             } else if !wanted.is_empty() && cur != wanted && cur != rec.text && cur != rec.prev {
-                out.push(XrefFinding { kind: XrefKind::TypedOver, page: l.page, objs: vec![obj], at: Some(p), text: format!("Verweis von Hand geändert: „{cur}“, richtig wäre „{wanted}“"), fix: Some(XrefFix::SetText { page: l.page, obj, text: wanted }) });
+                out.push(XrefFinding {
+                    kind: XrefKind::TypedOver,
+                    page: l.page,
+                    objs: vec![obj],
+                    at: Some(p),
+                    text: format!("Verweis von Hand geändert: „{cur}“, richtig wäre „{wanted}“"),
+                    fix: Some(XrefFix::SetText { page: l.page, obj, text: wanted }),
+                });
             }
         }
     };
@@ -296,7 +332,14 @@ pub fn findings(s: &Session, chan: &ChanReport, labels: &[PrincipleLabel], elec:
         {
             if gone {
                 let at = symb_geometry(s, l.page, l.sym).map(|g| g.0);
-                out.push(XrefFinding { kind: XrefKind::DeviceGone, page: l.page, objs: vec![], at, text: "Das verknüpfte Elektro-Gerät gibt es nicht mehr (gelöscht?): neu verknüpfen oder Verknüpfung lösen".into(), fix: None });
+                out.push(XrefFinding {
+                    kind: XrefKind::DeviceGone,
+                    page: l.page,
+                    objs: vec![],
+                    at,
+                    text: "Das verknüpfte Elektro-Gerät gibt es nicht mehr (gelöscht?): neu verknüpfen oder Verknüpfung lösen".into(),
+                    fix: None,
+                });
             }
         }
     }
@@ -336,7 +379,14 @@ pub fn findings(s: &Session, chan: &ChanReport, labels: &[PrincipleLabel], elec:
                 })
                 .min_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
             if let Some((_, txt, ken)) = best {
-                out.push(XrefFinding { kind: XrefKind::Suggest, page, objs: vec![], at: Some(origin), text: format!("Prinzip-Symbol mit „{txt}“ daneben: wahrscheinlich das Gerät {txt} im Stromlaufplan, verknüpfen?"), fix: Some(XrefFix::Link { page, sym, ken }) });
+                out.push(XrefFinding {
+                    kind: XrefKind::Suggest,
+                    page,
+                    objs: vec![],
+                    at: Some(origin),
+                    text: format!("Prinzip-Symbol mit „{txt}“ daneben: wahrscheinlich das Gerät {txt} im Stromlaufplan, verknüpfen?"),
+                    fix: Some(XrefFix::Link { page, sym, ken }),
+                });
             }
         }
     }

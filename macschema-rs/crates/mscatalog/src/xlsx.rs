@@ -73,7 +73,9 @@ impl<'a> Zip<'a> {
         let bytes = match method {
             0 if data.len() > MAX_PART => return Err(format!("{name} ist zu gross (höchstens {} MB je Teil)", MAX_PART / 1048576)),
             0 => data.to_vec(),
-            8 => miniz_oxide::inflate::decompress_to_vec_with_limit(data, MAX_PART).map_err(|_| format!("{name} lässt sich nicht entpacken oder ist entpackt grösser als {} MB", MAX_PART / 1048576))?,
+            8 => {
+                miniz_oxide::inflate::decompress_to_vec_with_limit(data, MAX_PART).map_err(|_| format!("{name} lässt sich nicht entpacken oder ist entpackt grösser als {} MB", MAX_PART / 1048576))?
+            }
             m => return Err(format!("{name}: Packverfahren {m} wird nicht unterstützt")),
         };
         Ok(Some(String::from_utf8_lossy(&bytes).into_owned()))
@@ -103,7 +105,11 @@ fn number_text(v: &str) -> String {
     match v.trim().parse::<f64>() {
         Ok(f) if f.is_finite() => {
             let r = (f * 1e9).round() / 1e9;
-            if r == r.trunc() && r.abs() < 1e15 { format!("{}", r as i64) } else { format!("{r}") }
+            if r == r.trunc() && r.abs() < 1e15 {
+                format!("{}", r as i64)
+            } else {
+                format!("{r}")
+            }
         }
         _ => v.trim().to_string(),
     }
@@ -195,7 +201,13 @@ pub fn read(bytes: &[u8]) -> Result<Vec<Sheet>, String> {
                     Some("s") => v.trim().parse::<usize>().ok().and_then(|i| shared.get(i).cloned()).unwrap_or_default(),
                     Some("inlineStr") => c.children().find(|n| n.tag_name().name() == "is").map(item_text).unwrap_or_default(),
                     Some("str") => v.to_string(),
-                    Some("b") => if v.trim() == "1" { "WAHR".into() } else { "FALSCH".into() },
+                    Some("b") => {
+                        if v.trim() == "1" {
+                            "WAHR".into()
+                        } else {
+                            "FALSCH".into()
+                        }
+                    }
                     Some("e") => String::new(),
                     _ if v.is_empty() => String::new(),
                     _ => number_text(v),

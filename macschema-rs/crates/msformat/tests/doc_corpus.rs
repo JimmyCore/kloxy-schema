@@ -6,9 +6,7 @@ use msformat::style;
 use std::path::{Path, PathBuf};
 
 fn corpus_root() -> Option<PathBuf> {
-    let p = std::env::var_os("MSCORPUS")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../vendor/ewf/referenz"));
+    let p = std::env::var_os("MSCORPUS").map(PathBuf::from).unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../vendor/ewf/referenz"));
     p.exists().then_some(p)
 }
 
@@ -82,15 +80,7 @@ fn deleting_objects_keeps_styles() {
         for (a, b) in before.iter().zip(re.objects.iter()) {
             let kind = a.kind();
             for &attr in style::relevant(&kind) {
-                assert_eq!(
-                    a.style.get(attr),
-                    b.style.get(attr),
-                    "{}: {:?} {:?} lost {:?}",
-                    p.display(),
-                    kind,
-                    a.rec.lines.first(),
-                    attr
-                );
+                assert_eq!(a.style.get(attr), b.style.get(attr), "{}: {:?} {:?} lost {:?}", p.display(), kind, a.rec.lines.first(), attr);
             }
         }
     }

@@ -272,7 +272,8 @@ impl Store {
 }
 
 /// Anweisung der Zentrale (der Rahmen steht in `dispatch::system_prompt`).
-pub(crate) const DISPATCH_PROMPT: &str = "Du bist kloxy, die Assistentin in kloxy.ai. Der Nutzer redet mit dir wie mit einer Kollegin. Arbeit am Schema gibst du an die passenden Agenten weiter und behältst den Überblick.";
+pub(crate) const DISPATCH_PROMPT: &str =
+    "Du bist kloxy, die Assistentin in kloxy.ai. Der Nutzer redet mit dir wie mit einer Kollegin. Arbeit am Schema gibst du an die passenden Agenten weiter und behältst den Überblick.";
 
 /// Die Zentrale „kloxy“: nimmt Aufträge im Gespräch an und verteilt sie (schnelle Modellklasse, kurze Antworten).
 pub fn dispatch_agent(id: u64) -> Agent {
@@ -312,7 +313,18 @@ const LEAD_PROMPT: &str = "Du bist der leitende Ingenieur in kloxy.ai: ein erfah
 
 fn lead_agent() -> Agent {
     let (tier, effort) = default_tier_for(7);
-    Agent { id: 7, name: "Leiter".into(), desc: "Auftrag planen, verteilen und berichten".into(), when: default_when(7).into(), prompt: LEAD_PROMPT.into(), perms: Perms { read: true, draw: true, tag: true, save: false, web: true, delegate: true, dispatch: false }, builtin: None, tier, effort: effort.into(), ..Agent::default() }
+    Agent {
+        id: 7,
+        name: "Leiter".into(),
+        desc: "Auftrag planen, verteilen und berichten".into(),
+        when: default_when(7).into(),
+        prompt: LEAD_PROMPT.into(),
+        perms: Perms { read: true, draw: true, tag: true, save: false, web: true, delegate: true, dispatch: false },
+        builtin: None,
+        tier,
+        effort: effort.into(),
+        ..Agent::default()
+    }
 }
 
 /// Anweisung des Zeichners bis Version 3 (zum Erkennen unveränderter Speicherstände).
@@ -330,7 +342,18 @@ const PRUEFER_PROMPT: &str = "Prüfe das Schema auf fehlende Kennzeichen, Kontak
 
 fn standard_agent() -> Agent {
     let (tier, effort) = default_tier_for(6);
-    Agent { id: 6, name: "Standard".into(), desc: "Blatt nach Firmenstandard korrigieren".into(), when: default_when(6).into(), prompt: STANDARD_PROMPT.into(), perms: Perms { read: true, draw: true, tag: false, save: false, web: true, delegate: false, dispatch: false }, builtin: None, tier, effort: effort.into(), ..Agent::default() }
+    Agent {
+        id: 6,
+        name: "Standard".into(),
+        desc: "Blatt nach Firmenstandard korrigieren".into(),
+        when: default_when(6).into(),
+        prompt: STANDARD_PROMPT.into(),
+        perms: Perms { read: true, draw: true, tag: false, save: false, web: true, delegate: false, dispatch: false },
+        builtin: None,
+        tier,
+        effort: effort.into(),
+        ..Agent::default()
+    }
 }
 
 impl Default for Store {
@@ -350,30 +373,9 @@ impl Default for Store {
         let p = |read, draw, tag, save| Perms { read, draw, tag, save, web: true, delegate: false, dispatch: false };
         let mut st = Store {
             agents: vec![
-                mk(
-                    1,
-                    "Zeichner",
-                    "Stromkreise aus Beschreibung",
-                    ZEICHNER_PROMPT,
-                    p(true, true, false, false),
-                    None,
-                ),
-                mk(
-                    2,
-                    "Prüfer",
-                    "Projekt auf Konsistenz prüfen",
-                    PRUEFER_PROMPT,
-                    p(true, false, false, false),
-                    Some("check"),
-                ),
-                mk(
-                    3,
-                    "Kennzeichner",
-                    "Geräte, Klemmen, Kabel nummerieren",
-                    KENNZEICHNER_PROMPT,
-                    p(true, false, true, false),
-                    None,
-                ),
+                mk(1, "Zeichner", "Stromkreise aus Beschreibung", ZEICHNER_PROMPT, p(true, true, false, false), None),
+                mk(2, "Prüfer", "Projekt auf Konsistenz prüfen", PRUEFER_PROMPT, p(true, false, false, false), Some("check")),
+                mk(3, "Kennzeichner", "Geräte, Klemmen, Kabel nummerieren", KENNZEICHNER_PROMPT, p(true, false, true, false), None),
                 mk(
                     4,
                     "Artikel",
@@ -382,14 +384,7 @@ impl Default for Store {
                     p(true, false, true, false),
                     None,
                 ),
-                mk(
-                    5,
-                    "Listen",
-                    "Klemmenplan, Stückliste aufbauen",
-                    "Baue Klemmenplan, Stückliste und Blattverzeichnis aus dem Projekt auf.",
-                    p(true, false, false, false),
-                    None,
-                ),
+                mk(5, "Listen", "Klemmenplan, Stückliste aufbauen", "Baue Klemmenplan, Stückliste und Blattverzeichnis aus dem Projekt auf.", p(true, false, false, false), None),
                 standard_agent(),
                 lead_agent(),
             ],
@@ -876,7 +871,13 @@ impl Workspace {
         let providers = cfg
             .providers
             .iter()
-            .map(|p| ProviderChoice { id: p.id.clone(), name: p.name.clone(), enabled: p.enabled, models: p.model_choices(), tiers: [p.models.fast.clone(), p.models.balanced.clone(), p.models.strong.clone()] })
+            .map(|p| ProviderChoice {
+                id: p.id.clone(),
+                name: p.name.clone(),
+                enabled: p.enabled,
+                models: p.model_choices(),
+                tiers: [p.models.fast.clone(), p.models.balanced.clone(), p.models.strong.clone()],
+            })
             .collect();
         AgentsOverview {
             agents: rows,

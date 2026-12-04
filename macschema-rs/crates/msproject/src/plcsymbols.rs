@@ -292,7 +292,14 @@ fn clip(s: &str, max: usize) -> String {
 /// Header of a main representation: frame, tag, type, column titles. Returns the spec and the y of the first row.
 fn main_base(id: &str, m: &ModuleType, rows: usize, cols: &[(f64, &str)], width: f64, foot: bool) -> SymbolSpec {
     let h = HEAD + ROW * rows.max(1) as f64 + if foot { 18.0 } else { 0.0 };
-    let mut stream = vec!["lsize 1".into(), format!("Rect 0-{} {} {}", n(h), n(width), n(h)), "lsize 0.5".into(), format!("Line 0-42 {}-42", n(width)), "lsize 0.25".into(), format!("Line 0-{} {}-{}", n(HEAD), n(width), n(HEAD))];
+    let mut stream = vec![
+        "lsize 1".into(),
+        format!("Rect 0-{} {} {}", n(h), n(width), n(h)),
+        "lsize 0.5".into(),
+        format!("Line 0-42 {}-42", n(width)),
+        "lsize 0.25".into(),
+        format!("Line 0-{} {}-{}", n(HEAD), n(width), n(HEAD)),
+    ];
     for k in 1..rows {
         let y = HEAD + ROW * k as f64;
         stream.push(format!("Line 0-{} {}-{}", n(y), n(width), n(y)));
@@ -327,10 +334,15 @@ pub fn overview(id: &str, m: &ModuleType) -> SymbolSpec {
     let mut s = main_base(id, m, rows, &[(6.0, "Kl."), (44.0, "Kanal"), (96.0, "Signal"), (300.0, "Bezug, weitere Kl."), (392.0, "Verweis")], OW, true);
     s.fields.push(field("sLge", [OW - 154.0, -36.0, 148.0, 10.0], 9.0, 2));
     s.fields.push(field("sBem", [6.0, -HEAD - ROW * rows.max(1) as f64 - 14.0, OW - 12.0, 10.0], 9.0, 0));
-    let shown: Vec<(usize, &'static str, Vec<String>)> = m.channels.iter().enumerate().map(|(i, ch)| {
-        let (tile, terms) = tile_for(m, ch);
-        (i, tile, terms)
-    }).collect();
+    let shown: Vec<(usize, &'static str, Vec<String>)> = m
+        .channels
+        .iter()
+        .enumerate()
+        .map(|(i, ch)| {
+            let (tile, terms) = tile_for(m, ch);
+            (i, tile, terms)
+        })
+        .collect();
     let row_of = |id: &str| m.terminals.iter().position(|t| t.id == id);
     let mut extra: Vec<(usize, Vec<Record>)> = Vec::new();
     for (i, tile, terms) in &shown {
@@ -430,7 +442,11 @@ fn hpin(name: &str, pt: [f64; 2], label: [f64; 4], size: f64) -> PinSpec {
 
 /// Feld `sTyp` mit anderer Unterart (`her` Hersteller, `bem` Bemerkung) als freies Objekt mit festem Text.
 fn typ_field(sub: &str, rect: [f64; 4], size: f64, just: i32, text: &str) -> Record {
-    obj("sTyp", &["tfont Helvetica".into(), format!("tsize {}", n(size)), format!("tjust {just}"), "tface 2".into(), format!("kind {sub}"), format!("rect {}", msformat::num::fmt_nums(&rect))], (!text.is_empty()).then_some(text))
+    obj(
+        "sTyp",
+        &["tfont Helvetica".into(), format!("tsize {}", n(size)), format!("tjust {just}"), "tface 2".into(), format!("kind {sub}"), format!("rect {}", msformat::num::fmt_nums(&rect))],
+        (!text.is_empty()).then_some(text),
+    )
 }
 
 /// Box im Feldschema (`LAbb_inp`, auch für Ausgänge). `up`: Klemmen oben (Leitungen nach oben), sonst unten;
@@ -484,7 +500,13 @@ pub fn native_row(id: &str, name: &str, two: bool) -> SymbolSpec {
     for x in [40.0, 120.0, 300.0, 320.0] {
         stream.push(format!("Line {} 0 {}-{}", n(x), n(x), n(ROW_H)));
     }
-    stream.extend(["Line 0 0 320 0".into(), format!("Line 0-{} 320-{}", n(ROW_H), n(ROW_H)), "lsize 0.0625".into(), format!("Line 320 0 {} 0", n(ROW_W)), format!("Line 320-{} {}-{}", n(ROW_H), n(ROW_W), n(ROW_H))]);
+    stream.extend([
+        "Line 0 0 320 0".into(),
+        format!("Line 0-{} 320-{}", n(ROW_H), n(ROW_H)),
+        "lsize 0.0625".into(),
+        format!("Line 320 0 {} 0", n(ROW_W)),
+        format!("Line 320-{} {}-{}", n(ROW_H), n(ROW_W), n(ROW_H)),
+    ]);
     let pins = if two {
         vec![hpin("0", [300.0, -6.0], [302.0, -10.0, 17.0, 8.0], 7.0), hpin("1", [300.0, -15.0], [302.0, -19.0, 17.0, 8.0], 7.0)]
     } else {
@@ -510,10 +532,13 @@ pub fn native_row(id: &str, name: &str, two: bool) -> SymbolSpec {
 
 /// „Modul (16DI)“, „Modul (04AI/02AO)“: Kanäle je Klasse, wie im Anwenderschema angeschrieben.
 fn module_label(m: &ModuleType) -> String {
-    let parts: Vec<String> = msplc::IoClass::ALL.iter().filter_map(|c| match m.capacity(*c) {
-        0 => None,
-        k => Some(format!("{k:02}{}", serde_json::to_value(c).ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default())),
-    }).collect();
+    let parts: Vec<String> = msplc::IoClass::ALL
+        .iter()
+        .filter_map(|c| match m.capacity(*c) {
+            0 => None,
+            k => Some(format!("{k:02}{}", serde_json::to_value(c).ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default())),
+        })
+        .collect();
     format!("Modul ({})", parts.join("/"))
 }
 
@@ -738,11 +763,8 @@ fn prefix_of(m: &ModuleType) -> &'static str {
 /// Modules that get a symbol: everything with terminals that sits in a slot or is a RIO module (overview), every CPU
 /// and module holder with slots (station symbol).
 fn drawn(cat: &msplc::Catalog) -> Vec<&ModuleType> {
-    let mut v: Vec<&ModuleType> = cat
-        .all()
-        .iter()
-        .filter(|m| ((m.kind.slotted() || m.kind == ModuleKind::Rio) && !m.terminals.is_empty()) || (matches!(m.kind, ModuleKind::Cpu | ModuleKind::Holder) && m.slots > 0))
-        .collect();
+    let mut v: Vec<&ModuleType> =
+        cat.all().iter().filter(|m| ((m.kind.slotted() || m.kind == ModuleKind::Rio) && !m.terminals.is_empty()) || (matches!(m.kind, ModuleKind::Cpu | ModuleKind::Holder) && m.slots > 0)).collect();
     v.sort_by(|a, b| a.typ.cmp(&b.typ));
     v
 }

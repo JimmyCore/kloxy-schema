@@ -207,7 +207,13 @@ pub struct AiConfig {
 
 impl Default for AiConfig {
     fn default() -> Self {
-        AiConfig { providers: vec![ProviderConfig::new(ProviderKind::Anthropic, "anthropic")], default_provider: "anthropic".into(), voice: Default::default(), web: WebConfig::default(), attachments: true }
+        AiConfig {
+            providers: vec![ProviderConfig::new(ProviderKind::Anthropic, "anthropic")],
+            default_provider: "anthropic".into(),
+            voice: Default::default(),
+            web: WebConfig::default(),
+            attachments: true,
+        }
     }
 }
 

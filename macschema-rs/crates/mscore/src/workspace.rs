@@ -624,7 +624,8 @@ impl Workspace {
     /// existieren); danach ist die Kopie das offene Schema, das Original bleibt unverändert.
     pub fn save_as(&mut self, target: &Path) -> Result<PathBuf, String> {
         let mut target = target.to_path_buf();
-        if self.session.as_ref().map(|s| matches!(s.container, msformat::session::Container::Project(_))).unwrap_or(false) && target.extension().map(|e| !e.eq_ignore_ascii_case("ewf")).unwrap_or(true) {
+        if self.session.as_ref().map(|s| matches!(s.container, msformat::session::Container::Project(_))).unwrap_or(false) && target.extension().map(|e| !e.eq_ignore_ascii_case("ewf")).unwrap_or(true)
+        {
             let mut n = target.as_os_str().to_owned();
             n.push(".ewf");
             target = PathBuf::from(n);

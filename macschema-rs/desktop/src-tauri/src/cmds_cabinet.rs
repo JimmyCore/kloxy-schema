@@ -59,32 +59,29 @@ pub async fn cabinet_housings(core: State<'_, CoreHandle>) -> Result<Vec<Housing
 
 #[tauri::command]
 pub async fn cabinet_add(core: State<'_, CoreHandle>, ort: String, housing: String, num: Option<i64>, title: Option<String>) -> Result<Out<CabinetOut>, String> {
-    core
-        .call_r(move |c| -> Result<Out<CabinetOut>, String> {
-            let r = c.cabinet_add(&ort, &housing, num, title.as_deref())?;
-            Ok(stamp(c, r))
-        })
-        .await
+    core.call_r(move |c| -> Result<Out<CabinetOut>, String> {
+        let r = c.cabinet_add(&ort, &housing, num, title.as_deref())?;
+        Ok(stamp(c, r))
+    })
+    .await
 }
 
 #[tauri::command]
 pub async fn cabinet_update(core: State<'_, CoreHandle>, ort: Option<String>) -> Result<Out<CabinetOut>, String> {
-    core
-        .call_r(move |c| -> Result<Out<CabinetOut>, String> {
-            let r = c.cabinet_update(ort.as_deref())?;
-            Ok(stamp(c, r))
-        })
-        .await
+    core.call_r(move |c| -> Result<Out<CabinetOut>, String> {
+        let r = c.cabinet_update(ort.as_deref())?;
+        Ok(stamp(c, r))
+    })
+    .await
 }
 
 #[tauri::command]
 pub async fn cabinet_move(core: State<'_, CoreHandle>, req: MoveReq) -> Result<Out<CabinetOut>, String> {
-    core
-        .call_r(move |c| -> Result<Out<CabinetOut>, String> {
-            let r = c.cabinet_move(&req)?;
-            Ok(stamp(c, r))
-        })
-        .await
+    core.call_r(move |c| -> Result<Out<CabinetOut>, String> {
+        let r = c.cabinet_move(&req)?;
+        Ok(stamp(c, r))
+    })
+    .await
 }
 
 #[tauri::command]
@@ -162,13 +159,12 @@ fn still_selected(c: &mut mscore::Workspace, at: &Option<(i64, usize)>) -> Resul
 
 #[tauri::command]
 pub async fn device_set_type(core: State<'_, CoreHandle>, typ: String, at: Option<(i64, usize)>) -> Result<CommandOut, String> {
-    core
-        .call_r(move |c| -> Result<CommandOut, String> {
-            still_selected(c, &at)?;
-            let r = c.device_set_type(&typ, &ArtSources::default());
-            device_out(c, r)
-        })
-        .await
+    core.call_r(move |c| -> Result<CommandOut, String> {
+        still_selected(c, &at)?;
+        let r = c.device_set_type(&typ, &ArtSources::default());
+        device_out(c, r)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -183,13 +179,12 @@ pub async fn article_plan(core: State<'_, CoreHandle>, product: String) -> Resul
 
 #[tauri::command]
 pub async fn device_assign_article(core: State<'_, CoreHandle>, product: String, at: Option<(i64, usize)>) -> Result<CommandOut, String> {
-    core
-        .call_r(move |c| -> Result<CommandOut, String> {
-            still_selected(c, &at)?;
-            let r = c.device_assign_article(&product, &ArtSources::default());
-            device_out(c, r)
-        })
-        .await
+    core.call_r(move |c| -> Result<CommandOut, String> {
+        still_selected(c, &at)?;
+        let r = c.device_assign_article(&product, &ArtSources::default());
+        device_out(c, r)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -199,13 +194,12 @@ pub async fn aux_candidates(core: State<'_, CoreHandle>) -> Result<Vec<MasterCan
 
 #[tauri::command]
 pub async fn device_assign_master(core: State<'_, CoreHandle>, master: String, at: Option<(i64, usize)>) -> Result<CommandOut, String> {
-    core
-        .call_r(move |c| -> Result<CommandOut, String> {
-            still_selected(c, &at)?;
-            let r = c.device_assign_master(&master);
-            device_out(c, r)
-        })
-        .await
+    core.call_r(move |c| -> Result<CommandOut, String> {
+        still_selected(c, &at)?;
+        let r = c.device_assign_master(&master);
+        device_out(c, r)
+    })
+    .await
 }
 
 // ---------------------------------------------------------------- Auswertungen
@@ -232,12 +226,11 @@ pub async fn parts_overview(core: State<'_, CoreHandle>) -> Result<PartsOverview
 
 #[tauri::command]
 pub async fn parts_write_sheet(core: State<'_, CoreHandle>) -> Result<Out<TableOut>, String> {
-    core
-        .call_r(|c| -> Result<Out<TableOut>, String> {
-            let r = c.parts_write_sheet(&ArtSources::default())?;
-            Ok(stamp(c, r))
-        })
-        .await
+    core.call_r(|c| -> Result<Out<TableOut>, String> {
+        let r = c.parts_write_sheet(&ArtSources::default())?;
+        Ok(stamp(c, r))
+    })
+    .await
 }
 
 // ---------------------------------------------------------------- Makros und Netze

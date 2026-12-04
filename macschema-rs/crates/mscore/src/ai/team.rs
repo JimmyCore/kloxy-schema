@@ -42,7 +42,9 @@ pub(crate) fn check_area_call(area: [f64; 4], name: &str, input: &Value) -> Resu
         return Err("Mit eigenem Bereich darfst du nur lesen und hinzufügen. Löschen, Verschieben, Befehle und neue Blätter macht der Auftraggeber; schreib es in deinen Bericht.".into());
     }
     let inside = |x: f64, y: f64| x >= area[0] - 0.5 && x <= area[2] + 0.5 && y >= area[1] - 0.5 && y <= area[3] + 0.5;
-    let outside = |x: f64, y: f64| format!("({x}, {y}) liegt ausserhalb deines Bereichs x {}…{}, y {}…{}. Dort arbeiten andere; schreib Verbindungen über die Grenze in deinen Bericht.", area[0], area[2], area[1], area[3]);
+    let outside = |x: f64, y: f64| {
+        format!("({x}, {y}) liegt ausserhalb deines Bereichs x {}…{}, y {}…{}. Dort arbeiten andere; schreib Verbindungen über die Grenze in deinen Bericht.", area[0], area[2], area[1], area[3])
+    };
     if let (Some(x), Some(y)) = (input.get("x").and_then(|v| v.as_f64()), input.get("y").and_then(|v| v.as_f64())) {
         if !inside(x, y) {
             return Err(outside(x, y));
@@ -50,7 +52,15 @@ pub(crate) fn check_area_call(area: [f64; 4], name: &str, input: &Value) -> Resu
         if name == "place_field_feeder" {
             let [l, d, r, u] = FEEDER_SPACE;
             if !inside(x - l, y - d) || !inside(x + r, y + u) {
-                return Err(format!("Der Abgang braucht etwa {:.0} pt Breite und {:.0} pt Höhe um ({x}, {y}) und passt nicht in deinen Bereich x {}…{}, y {}…{}. Weiter innen setzen oder im Bericht melden.", l + r, d + u, area[0], area[2], area[1], area[3]));
+                return Err(format!(
+                    "Der Abgang braucht etwa {:.0} pt Breite und {:.0} pt Höhe um ({x}, {y}) und passt nicht in deinen Bereich x {}…{}, y {}…{}. Weiter innen setzen oder im Bericht melden.",
+                    l + r,
+                    d + u,
+                    area[0],
+                    area[2],
+                    area[1],
+                    area[3]
+                ));
             }
         }
     }
@@ -94,7 +104,15 @@ impl Workspace {
             .into_iter()
             .filter(|a| a.id != lead_agent && !a.perms.dispatch)
             .map(|a| {
-                let can = if a.builtin.is_some() { "ohne KI, nur prüfen" } else if a.perms.draw { "zeichnet" } else if a.perms.tag { "ändert Kennzeichen" } else { "liest nur" };
+                let can = if a.builtin.is_some() {
+                    "ohne KI, nur prüfen"
+                } else if a.perms.draw {
+                    "zeichnet"
+                } else if a.perms.tag {
+                    "ändert Kennzeichen"
+                } else {
+                    "liest nur"
+                };
                 format!("- {} ({can}): {}", a.name, if a.when.trim().is_empty() { a.desc.as_str() } else { a.when.as_str() })
             })
             .collect::<Vec<_>>()
@@ -114,7 +132,14 @@ impl Workspace {
         let mut subs: Vec<Sub> = Vec::new();
         for (n, t) in arr.iter().enumerate() {
             let name = t.get("agent").and_then(|v| v.as_str()).map(str::trim).unwrap_or("");
-            let agent = self.ai.agents.visible(key.as_deref()).into_iter().find(|a| !a.perms.dispatch && a.name.eq_ignore_ascii_case(name)).cloned().ok_or_else(|| format!("Unterauftrag {}: Agent „{name}“ gibt es nicht. Wähle einen aus der Liste im Systemprompt.", n + 1))?;
+            let agent = self
+                .ai
+                .agents
+                .visible(key.as_deref())
+                .into_iter()
+                .find(|a| !a.perms.dispatch && a.name.eq_ignore_ascii_case(name))
+                .cloned()
+                .ok_or_else(|| format!("Unterauftrag {}: Agent „{name}“ gibt es nicht. Wähle einen aus der Liste im Systemprompt.", n + 1))?;
             if agent.id == lead_agent {
                 return Err(format!("Unterauftrag {}: du kannst dich nicht selbst beauftragen; zeichne das selbst.", n + 1));
             }
@@ -164,7 +189,8 @@ impl Workspace {
                     Some(area)
                 }
             };
-            let overlap = area.and_then(|a| subs.iter().find(|o| o.area.is_some_and(|b| o.page.unwrap_or(lead_page) == page.unwrap_or(lead_page) && a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3])));
+            let overlap =
+                area.and_then(|a| subs.iter().find(|o| o.area.is_some_and(|b| o.page.unwrap_or(lead_page) == page.unwrap_or(lead_page) && a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3])));
             if let Some(o) = overlap {
                 let other = self.ai.agents.get(o.agent).map(|x| x.name.clone()).unwrap_or_default();
                 return Err(format!("Die Pfade von {other} und {} überschneiden sich. Jeder zeichnende Unterauftrag braucht eigene Pfade.", agent.name));
@@ -177,7 +203,9 @@ impl Workspace {
             let pg = w.page.unwrap_or(lead_page);
             let shared = writers.iter().filter(|o| o.page.unwrap_or(lead_page) == pg).count() > 1;
             if shared && w.area.is_none() {
-                return Err(format!("Mehrere Unteraufträge zeichnen zugleich auf Blatt {pg}: gib jedem eigene Pfade ('paths': [von, bis]), verteile sie auf verschiedene Blätter oder vergib sie nacheinander."));
+                return Err(format!(
+                    "Mehrere Unteraufträge zeichnen zugleich auf Blatt {pg}: gib jedem eigene Pfade ('paths': [von, bis]), verteile sie auf verschiedene Blätter oder vergib sie nacheinander."
+                ));
             }
         }
         Ok(subs)
@@ -225,7 +253,9 @@ impl Workspace {
     pub(crate) fn check_children(&mut self) {
         loop {
             let ready = self.ai.sessions.iter().position(|s| match &s.card {
-                Some(Card::Children { children, .. }) => children.iter().all(|c| self.ai.sessions.iter().find(|x| x.id == *c).is_none_or(|x| x.pending.is_none() && x.status != Status::Running && x.card.is_none())),
+                Some(Card::Children { children, .. }) => {
+                    children.iter().all(|c| self.ai.sessions.iter().find(|x| x.id == *c).is_none_or(|x| x.pending.is_none() && x.status != Status::Running && x.card.is_none()))
+                }
                 _ => false,
             });
             let Some(i) = ready else { return };
@@ -236,7 +266,14 @@ impl Workspace {
                 .map(|c| {
                     let agent = self.ai.agents.get(c.agent).map(|a| a.name.clone()).unwrap_or_default();
                     let report: String = c.msgs.iter().rev().find(|m| matches!(m.who, Who::Agent) && !m.text.trim().is_empty()).map(|m| m.text.chars().take(1500).collect()).unwrap_or_default();
-                    let problems: Vec<String> = c.msgs.iter().filter(|m| m.who == Who::System).map(|m| m.text.clone()).chain(c.msgs.iter().flat_map(|m| m.items.iter().filter(|it| it.warn).map(|it| it.text.clone()))).take(6).collect();
+                    let problems: Vec<String> = c
+                        .msgs
+                        .iter()
+                        .filter(|m| m.who == Who::System)
+                        .map(|m| m.text.clone())
+                        .chain(c.msgs.iter().flat_map(|m| m.items.iter().filter(|it| it.warn).map(|it| it.text.clone())))
+                        .take(6)
+                        .collect();
                     json!({ "agent": agent, "title": c.title, "status": c.status.label_key(), "report": report, "problems": problems, "area": c.area })
                 })
                 .collect();

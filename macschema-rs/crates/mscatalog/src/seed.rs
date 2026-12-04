@@ -156,15 +156,7 @@ pub fn default_types() -> Vec<AggregateType> {
     v.push(make("FS", "Frostschutz", &["L"], "Wächter", None, vec![], vec![dp(A, Di, "Frostgefahr", true)]));
     v.push(make("FI", "Filterüberwachung", &["L"], "Wächter", None, vec![], vec![dp(A, Di, "Filter verschmutzt", true)]));
     v.push(make("VR", "Volumenstromregler", &["L"], "Antriebe", None, vec![], vec![dp(Y, Ao, "Volumenstrom Soll", true), dp(X, Ai, "Volumenstrom Ist", true)]));
-    v.push(make(
-        "RW",
-        "Rotations-WRG",
-        &["L"],
-        "Antriebe",
-        None,
-        vec![],
-        vec![dp(S, Do, "Ein/Aus", true), dp(Y, Ao, "Drehzahl", true), dp(A, Di, "Störung", true), dp(B, Di, "Betrieb", false)],
-    ));
+    v.push(make("RW", "Rotations-WRG", &["L"], "Antriebe", None, vec![], vec![dp(S, Do, "Ein/Aus", true), dp(Y, Ao, "Drehzahl", true), dp(A, Di, "Störung", true), dp(B, Di, "Betrieb", false)]));
     v.push(make(
         "WZ",
         "Wärmezähler",

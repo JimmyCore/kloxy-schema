@@ -24,8 +24,29 @@ fn main() {
         let tag = r.get_str("ken").and_then(|k| k.trim().parse::<i64>().ok()).and_then(|k| p.ken(k)).and_then(|k| k.get_str("txt")).unwrap_or_default();
         let master = msformat::session::xref::master_of(r);
         let ans: Vec<String> = r.lines.iter().filter(|l| l.key() == b"ans").map(|l| l.value_str().trim().to_string()).collect();
-        let fields: Vec<String> = doc.objects.iter().filter(|x| x.int("sym") == Some(sym) && x.kind() != "Symb" && x.kind() != "sAns").filter_map(|x| x.text().map(|t| format!("{}={}", x.kind(), t.trim()))).collect();
-        rows.push((-(pt[1] as i64), pt[0] as i64, format!("({:>4},{:>4}) {:<10} sym {:<5} {:<8} m={:<6} name='{}' txt='{}' tx1='{}' tx2='{}' tx3='{}' typ='{}' ans={:?} {:?}", pt[0], pt[1], g("kind"), sym, tag.trim(), master.map(|m| m.to_string()).unwrap_or_default(), g("name"), g("txt"), g("tx1"), g("tx2"), g("tx3"), g("typ"), ans, fields)));
+        let fields: Vec<String> =
+            doc.objects.iter().filter(|x| x.int("sym") == Some(sym) && x.kind() != "Symb" && x.kind() != "sAns").filter_map(|x| x.text().map(|t| format!("{}={}", x.kind(), t.trim()))).collect();
+        rows.push((
+            -(pt[1] as i64),
+            pt[0] as i64,
+            format!(
+                "({:>4},{:>4}) {:<10} sym {:<5} {:<8} m={:<6} name='{}' txt='{}' tx1='{}' tx2='{}' tx3='{}' typ='{}' ans={:?} {:?}",
+                pt[0],
+                pt[1],
+                g("kind"),
+                sym,
+                tag.trim(),
+                master.map(|m| m.to_string()).unwrap_or_default(),
+                g("name"),
+                g("txt"),
+                g("tx1"),
+                g("tx2"),
+                g("tx3"),
+                g("typ"),
+                ans,
+                fields
+            ),
+        ));
     }
     rows.sort();
     for r in rows {

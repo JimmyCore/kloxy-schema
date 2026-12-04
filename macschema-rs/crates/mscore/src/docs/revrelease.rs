@@ -2,8 +2,8 @@
 //! (Speicher, Einstellungen, übrige Befehle); die Freigabe steht getrennt, weil sie als einziger Schritt Schema und
 //! Revisionsspeicher gemeinsam auf der Platte tauscht.
 
-use crate::out::all_pages;
 use crate::docs::revisions::{open_index, rev_clean_done, rev_interrupted, ChangeRec, RevOut, Store, REL_MARK};
+use crate::out::all_pages;
 use crate::workspace::Workspace;
 use msformat::revision::{restore_snapshot, write_snapshot};
 
@@ -89,7 +89,14 @@ impl Workspace {
                 let (pages, tb, clouds) = prepared;
                 let index = st2.revisions[i].index.clone();
                 let note = self.ver_note(crate::docs::versions::VerKind::Freigabe, &format!("Revision {index} freigegeben"), "Du", false, Some(index.clone()), true);
-                let msg = format!("Revision {} freigegeben: {} Blätter mit neuem Index, {} Schriftfelder ergänzt{}, Stand gesichert.{}", index, pages, tb, if clouds > 0 { format!(", {clouds} Wolken") } else { String::new() }, note.map(|n| format!(" {n}")).unwrap_or_default());
+                let msg = format!(
+                    "Revision {} freigegeben: {} Blätter mit neuem Index, {} Schriftfelder ergänzt{}, Stand gesichert.{}",
+                    index,
+                    pages,
+                    tb,
+                    if clouds > 0 { format!(", {clouds} Wolken") } else { String::new() },
+                    note.map(|n| format!(" {n}")).unwrap_or_default()
+                );
                 Ok(self.rev_out(msg, ch))
             }
             Err(e) => {
@@ -146,7 +153,8 @@ impl Workspace {
                     }
                 }
                 Ok(mark) => {
-                    files += restore_snapshot(&backup, &proj_dir).map_err(|e| format!("Der Stand vor der Freigabe {id} konnte nicht zurückgespielt werden: {e}. Die Reste in snapshots/{id}.vor~ bleiben erhalten."))?;
+                    files += restore_snapshot(&backup, &proj_dir)
+                        .map_err(|e| format!("Der Stand vor der Freigabe {id} konnte nicht zurückgespielt werden: {e}. Die Reste in snapshots/{id}.vor~ bleiben erhalten."))?;
                     if keep.is_dir() {
                         // der neue Stand war schon eingesetzt, der alte ausgelagert: zurücktauschen
                         let _ = std::fs::remove_dir_all(&fin);

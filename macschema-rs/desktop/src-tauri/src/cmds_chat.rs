@@ -24,18 +24,17 @@ pub struct AttachResult {
 /// Dateien von der Platte anhängen (Dateidialog, Ziehen ins Fenster). Jede Datei einzeln: eine schlechte stoppt die anderen nicht.
 #[tauri::command]
 pub async fn chat_attach_paths(core: State<'_, CoreHandle>, session: u64, paths: Vec<String>) -> Result<AttachResult, String> {
-    core
-        .call(move |c| {
-            let mut out = AttachResult { files: Vec::new(), errors: Vec::new() };
-            for p in paths {
-                match c.ai_attach_path(session, &PathBuf::from(p)) {
-                    Ok(f) => out.files.push(f),
-                    Err(e) => out.errors.push(e),
-                }
+    core.call(move |c| {
+        let mut out = AttachResult { files: Vec::new(), errors: Vec::new() };
+        for p in paths {
+            match c.ai_attach_path(session, &PathBuf::from(p)) {
+                Ok(f) => out.files.push(f),
+                Err(e) => out.errors.push(e),
             }
-            out
-        })
-        .await
+        }
+        out
+    })
+    .await
 }
 
 /// Rohe Bytes anhängen (Einfügen aus der Zwischenablage): Rumpf = Datei, Kopf `x-session` = Sitzung, `x-name` = Name (URL-codiert).
@@ -176,15 +175,14 @@ pub struct SpeakPlan {
 
 #[tauri::command]
 pub async fn voice_plan(core: State<'_, CoreHandle>, text: String) -> Result<SpeakPlan, String> {
-    core
-        .call(move |c| {
-            let (ai, problem) = match c.voice_tts_job() {
-                Ok(j) => (j.is_some(), String::new()),
-                Err(e) => (false, e),
-            };
-            SpeakPlan { chunks: kvoice::voice_chunks(&text), ai_voice: ai, language: c.ai.config.voice.language.clone(), problem, fx: c.ai.config.voice.tts_fx.clone() }
-        })
-        .await
+    core.call(move |c| {
+        let (ai, problem) = match c.voice_tts_job() {
+            Ok(j) => (j.is_some(), String::new()),
+            Err(e) => (false, e),
+        };
+        SpeakPlan { chunks: kvoice::voice_chunks(&text), ai_voice: ai, language: c.ai.config.voice.language.clone(), problem, fx: c.ai.config.voice.tts_fx.clone() }
+    })
+    .await
 }
 
 /// Ein Abschnitt mit der KI-Stimme als WAV; mit `config` (Probehören) nach dem Entwurf des Dialogs statt der gespeicherten Einstellung.

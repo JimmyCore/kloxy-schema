@@ -164,8 +164,7 @@ pub fn base_kind(kind: &str) -> &str {
 }
 
 const LINE: &[Attr] = &[Attr::Lkind, Attr::Lcaps, Attr::Ljoin, Attr::Lsize, Attr::Lcolor];
-const SHAPE: &[Attr] =
-    &[Attr::Lkind, Attr::Lcaps, Attr::Ljoin, Attr::Lsize, Attr::Lcolor, Attr::Fkind, Attr::Fcolor, Attr::Rotate];
+const SHAPE: &[Attr] = &[Attr::Lkind, Attr::Lcaps, Attr::Ljoin, Attr::Lsize, Attr::Lcolor, Attr::Fkind, Attr::Fcolor, Attr::Rotate];
 const TEXT: &[Attr] = &[Attr::Tfont, Attr::Tface, Attr::Tsize, Attr::Tjust, Attr::Tline, Attr::Tcolor, Attr::Rotate, Attr::Tkern];
 
 /// Attributes an object of this kind depends on.

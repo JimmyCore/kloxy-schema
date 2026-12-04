@@ -19,7 +19,24 @@ use serde_json::{json, Value};
 
 /// Werkzeuge der Zentrale. Sie zeichnet nicht selbst; ganze Blätter kopiert und löscht sie direkt (je ein Rückgängig-Schritt),
 /// dazu Übernehmen/Verwerfen und Artikel auf Wunsch des Nutzers.
-pub(crate) const DISPATCH_TOOLS: [&str; 16] = ["typicals", "start_task", "list_tasks", "task_detail", "answer_task", "decide_proposal", "show_page", "project_pages", "plants", "copy_plant", "copy_sheets", "delete_sheets", "page_devices", "search_articles", "set_article", "report_problem"];
+pub(crate) const DISPATCH_TOOLS: [&str; 16] = [
+    "typicals",
+    "start_task",
+    "list_tasks",
+    "task_detail",
+    "answer_task",
+    "decide_proposal",
+    "show_page",
+    "project_pages",
+    "plants",
+    "copy_plant",
+    "copy_sheets",
+    "delete_sheets",
+    "page_devices",
+    "search_articles",
+    "set_article",
+    "report_problem",
+];
 
 /// Werkzeugliste der Zentrale.
 pub fn tool_specs() -> Vec<ToolSpec> {
@@ -194,7 +211,15 @@ impl Workspace {
         list.sort_by_key(|a| Some(a.id) != main);
         list.into_iter()
             .map(|a| {
-                let can = if a.builtin.is_some() { "ohne KI, prüft nur" } else if a.perms.draw { "zeichnet" } else if a.perms.tag { "ändert Kennzeichen" } else { "liest nur" };
+                let can = if a.builtin.is_some() {
+                    "ohne KI, prüft nur"
+                } else if a.perms.draw {
+                    "zeichnet"
+                } else if a.perms.tag {
+                    "ändert Kennzeichen"
+                } else {
+                    "liest nur"
+                };
                 let ready = if a.builtin.is_none() && self.ai_access(a).is_err() { ", nicht eingerichtet" } else { "" };
                 let role = if Some(a.id) == main { "Hauptagent, bekommt alle Aufträge; " } else { "nur auf Wunsch des Nutzers; " };
                 format!("- {} ({role}{can}{ready}): {}", a.name, if a.when.trim().is_empty() { a.desc.as_str() } else { a.when.as_str() })
@@ -393,12 +418,18 @@ impl Workspace {
                             }
                         }
                         if self.ai_send(open, &task, page).is_ok() {
-                            let t = self.session_index(open).map(|i| {
-                                // die nächste Meldung dieses Auftrags gilt wieder
-                                self.ai.sessions[i].told.clear();
-                                self.ai.sessions[i].title.clone()
-                            }).unwrap_or_default();
-                            return Ok((json!({ "ok": true, "task_id": open, "agent": agent.name, "title": t, "page": page, "continued": true, "next": "Sag dem Nutzer in einem Satz, dass es läuft. Du bekommst eine [Meldung], wenn der Auftrag fertig ist oder ihn braucht." }), format!("Weiter an {}: {}", agent.name, super::tasks::title_from(&task))));
+                            let t = self
+                                .session_index(open)
+                                .map(|i| {
+                                    // die nächste Meldung dieses Auftrags gilt wieder
+                                    self.ai.sessions[i].told.clear();
+                                    self.ai.sessions[i].title.clone()
+                                })
+                                .unwrap_or_default();
+                            return Ok((
+                                json!({ "ok": true, "task_id": open, "agent": agent.name, "title": t, "page": page, "continued": true, "next": "Sag dem Nutzer in einem Satz, dass es läuft. Du bekommst eine [Meldung], wenn der Auftrag fertig ist oder ihn braucht." }),
+                                format!("Weiter an {}: {}", agent.name, super::tasks::title_from(&task)),
+                            ));
                         }
                     }
                 }
@@ -419,7 +450,10 @@ impl Workspace {
                     return Err(format!("Nicht gestartet: {e}"));
                 }
                 let t = self.session_index(id).map(|i| self.ai.sessions[i].title.clone()).unwrap_or_default();
-                Ok((json!({ "ok": true, "task_id": id, "agent": agent.name, "title": t, "page": page, "next": "Sag dem Nutzer in einem Satz, wer daran arbeitet. Du bekommst eine [Meldung], wenn der Auftrag fertig ist oder ihn braucht." }), format!("Auftrag an {}: {t}", agent.name)))
+                Ok((
+                    json!({ "ok": true, "task_id": id, "agent": agent.name, "title": t, "page": page, "next": "Sag dem Nutzer in einem Satz, wer daran arbeitet. Du bekommst eine [Meldung], wenn der Auftrag fertig ist oder ihn braucht." }),
+                    format!("Auftrag an {}: {t}", agent.name),
+                ))
             }
             "list_tasks" => {
                 let t = self.dispatch_tasks(12);
@@ -438,7 +472,8 @@ impl Workspace {
                 let report: String = s.msgs.iter().rev().find(|m| m.who == Who::Agent && !m.text.trim().is_empty()).map(|m| m.text.chars().take(1500).collect()).unwrap_or_default();
                 let notes: Vec<String> = s.msgs.iter().rev().filter(|m| m.who == Who::System).take(3).map(|m| m.text.chars().take(300).collect()).collect();
                 // fehlgeschlagene Schritte mit der Meldung des Programms (die genaue Ursache für den Nutzer)
-                let errors: Vec<String> = s.msgs.iter().flat_map(|m| m.items.iter()).filter(|it| it.warn).map(|it| it.text.chars().take(200).collect()).collect::<Vec<_>>().into_iter().rev().take(8).collect();
+                let errors: Vec<String> =
+                    s.msgs.iter().flat_map(|m| m.items.iter()).filter(|it| it.warn).map(|it| it.text.chars().take(200).collect()).collect::<Vec<_>>().into_iter().rev().take(8).collect();
                 let card = match &s.card {
                     Some(Card::Question { question, options, .. }) => json!({ "kind": "Rückfrage", "question": question, "options": options }),
                     Some(Card::Plan { .. }) => json!({ "kind": "Plan zur Freigabe", "steps": s.plan.iter().map(|p| p.0.clone()).collect::<Vec<_>>() }),
@@ -480,7 +515,10 @@ impl Workspace {
                 if accept && !force {
                     if let Err(found) = self.gate_state() {
                         let shown: Vec<String> = found.iter().take(6).cloned().collect();
-                        return Ok((json!({ "ok": false, "blocked": true, "findings": shown, "count": found.len(), "next": "Erklär dem Nutzer kurz, was die Prüfung bemängelt, und frag: soll der Agent es beheben (answer_task), oder trotzdem übernehmen (force)?" }), format!("Übernehmen gesperrt: {} Befunde", found.len())));
+                        return Ok((
+                            json!({ "ok": false, "blocked": true, "findings": shown, "count": found.len(), "next": "Erklär dem Nutzer kurz, was die Prüfung bemängelt, und frag: soll der Agent es beheben (answer_task), oder trotzdem übernehmen (force)?" }),
+                            format!("Übernehmen gesperrt: {} Befunde", found.len()),
+                        ));
                     }
                 }
                 let msg = if accept { self.accept_proposal_with(force)? } else { self.discard_proposal().ok_or("Kein Vorschlag offen.")? };
@@ -516,7 +554,10 @@ impl Workspace {
                     let from = input.get("from").and_then(|v| v.as_str()).map(|v| v.trim().trim_start_matches('=').to_string()).filter(|v| !v.is_empty()).ok_or("Parameter 'from' fehlt")?;
                     let to = input.get("to").and_then(|v| v.as_str()).map(|v| v.trim().trim_start_matches('=').to_string()).filter(|v| !v.is_empty()).ok_or("Parameter 'to' fehlt")?;
                     if !self.plant_page_list(&to).is_empty() {
-                        return Err(format!("Die Anlage {to} gibt es schon (Blätter {}). Erst löschen oder ein anderes Kürzel nehmen.", msformat::session::pages::compact_pages(&self.plant_page_list(&to))));
+                        return Err(format!(
+                            "Die Anlage {to} gibt es schon (Blätter {}). Erst löschen oder ein anderes Kürzel nehmen.",
+                            msformat::session::pages::compact_pages(&self.plant_page_list(&to))
+                        ));
                     }
                     let src = self.plant_page_list(&from);
                     if src.is_empty() {
@@ -532,7 +573,11 @@ impl Workspace {
                 let (out, map) = self.pages_copy(&src, start, &swaps)?;
                 let boxes: usize = {
                     let s = self.session.as_ref();
-                    map.iter().map(|(_, p)| s.and_then(|s| s.doc(*p)).map(|d| d.objects.iter().filter(|o| o.kind() == "Symb" && o.get("kind").is_some_and(|k| k.trim().starts_with("LAbb_"))).count()).unwrap_or(0)).sum()
+                    map.iter()
+                        .map(|(_, p)| {
+                            s.and_then(|s| s.doc(*p)).map(|d| d.objects.iter().filter(|o| o.kind() == "Symb" && o.get("kind").is_some_and(|k| k.trim().starts_with("LAbb_"))).count()).unwrap_or(0)
+                        })
+                        .sum()
                 };
                 for (_, n) in &map {
                     self.ai.changed_pages.insert(*n);
@@ -582,7 +627,11 @@ impl Workspace {
             "search_articles" => {
                 let q = input.get("query").and_then(|v| v.as_str()).map(str::trim).filter(|q| !q.is_empty()).ok_or("Parameter 'query' fehlt")?;
                 let src = crate::docs::articles::ArtSources::default();
-                let catalog: Vec<Value> = self.article_products(q, 8, &src).into_iter().map(|p| json!({ "id": p.id, "maker": p.maker, "type": p.typ, "article_no": p.article_no, "released": p.released, "connection": p.summary })).collect();
+                let catalog: Vec<Value> = self
+                    .article_products(q, 8, &src)
+                    .into_iter()
+                    .map(|p| json!({ "id": p.id, "maker": p.maker, "type": p.typ, "article_no": p.article_no, "released": p.released, "connection": p.summary }))
+                    .collect();
                 let words: Vec<String> = q.to_lowercase().split_whitespace().map(String::from).collect();
                 let data = crate::docs::articles::articles_data(&src);
                 let makers: Vec<Value> = data
@@ -595,7 +644,10 @@ impl Workspace {
                     .map(|a| json!(format!("{a:?}").chars().take(240).collect::<String>()))
                     .collect();
                 let n = catalog.len() + makers.len();
-                Ok((json!({ "catalog": catalog, "maker_data": makers, "hint": if n == 0 { "Nichts gefunden: frag nach dem genauen Typ oder nimm den Typ, den der Nutzer nennt." } else { "" } }), format!("Artikel gesucht: „{q}“ ({n})")))
+                Ok((
+                    json!({ "catalog": catalog, "maker_data": makers, "hint": if n == 0 { "Nichts gefunden: frag nach dem genauen Typ oder nimm den Typ, den der Nutzer nennt." } else { "" } }),
+                    format!("Artikel gesucht: „{q}“ ({n})"),
+                ))
             }
             "report_problem" => {
                 let text = input.get("text").and_then(|v| v.as_str()).map(str::trim).filter(|t| !t.is_empty()).ok_or("Parameter 'text' fehlt")?.to_string();
@@ -603,7 +655,14 @@ impl Workspace {
                 let (title, errors) = match task.and_then(|t| self.session_index(t)) {
                     Some(i) => {
                         let s = &self.ai.sessions[i];
-                        let e: Vec<String> = s.msgs.iter().flat_map(|m| m.items.iter()).filter(|it| it.warn).map(|it| it.text.clone()).chain(s.msgs.iter().filter(|m| m.who == Who::System).map(|m| m.text.clone())).collect();
+                        let e: Vec<String> = s
+                            .msgs
+                            .iter()
+                            .flat_map(|m| m.items.iter())
+                            .filter(|it| it.warn)
+                            .map(|it| it.text.clone())
+                            .chain(s.msgs.iter().filter(|m| m.who == Who::System).map(|m| m.text.clone()))
+                            .collect();
                         let n = e.len();
                         (s.title.clone(), e.into_iter().skip(n.saturating_sub(12)).collect::<Vec<_>>())
                     }
@@ -624,7 +683,10 @@ impl Workspace {
                 }
                 let mut f = std::fs::OpenOptions::new().create(true).append(true).open(&path).map_err(|e| format!("Fehlerbericht nicht beschreibbar: {e}"))?;
                 f.write_all(entry.as_bytes()).map_err(|e| e.to_string())?;
-                Ok((json!({ "ok": true, "file": path.to_string_lossy(), "next": "Sag dem Nutzer, dass der Fehler im Fehlerbericht steht und er die Datei den Entwicklern schicken kann." }), "Fehler im Fehlerbericht festgehalten".into()))
+                Ok((
+                    json!({ "ok": true, "file": path.to_string_lossy(), "next": "Sag dem Nutzer, dass der Fehler im Fehlerbericht steht und er die Datei den Entwicklern schicken kann." }),
+                    "Fehler im Fehlerbericht festgehalten".into(),
+                ))
             }
             "set_article" => {
                 let p = input.get("page").and_then(|v| v.as_i64()).ok_or("Parameter 'page' fehlt")?;

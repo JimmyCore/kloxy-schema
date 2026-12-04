@@ -79,7 +79,18 @@ pub(super) fn cab_item(p: &crate::project::Project, id: i64) -> Option<CabItem> 
     let rec = p.main.section("TYPES").and_then(|t| t.records().find(|r| r.get_str("typ").map(|x| x.trim() == typ).unwrap_or(false)))?;
     let num = |k: &str| rec.get_str(k).unwrap_or_default().trim().replace(',', ".").parse::<f64>().unwrap_or(0.0);
     let tag = s.get_str("ken").and_then(|k| k.trim().parse::<i64>().ok()).and_then(|k| p.ken(k)).and_then(|k| k.get_str("txt")).unwrap_or_default().trim().to_string();
-    Some(CabItem { brk: false, master: s.get_str("kind").map(|k| k.trim().starts_with('M')).unwrap_or(false), tag, typ, w: num("wid"), h: num("hig"), montage: rec.get_str("mon").unwrap_or_default().trim().to_string(), picture: None, sym: id, master_sym: id })
+    Some(CabItem {
+        brk: false,
+        master: s.get_str("kind").map(|k| k.trim().starts_with('M')).unwrap_or(false),
+        tag,
+        typ,
+        w: num("wid"),
+        h: num("hig"),
+        montage: rec.get_str("mon").unwrap_or_default().trim().to_string(),
+        picture: None,
+        sym: id,
+        master_sym: id,
+    })
 }
 
 impl Session {
@@ -154,7 +165,11 @@ impl Session {
                 continue;
             }
             let ken = s.get_str("ken").and_then(|k| k.trim().parse::<i64>().ok()).and_then(|k| p.ken(k));
-            let dort = ken.and_then(|k| k.get_str("ort")).map(|o| o.trim().trim_matches('-').to_string()).filter(|o| !o.is_empty()).unwrap_or_else(|| page_ort(s.get_str("pge").and_then(|g| g.trim().parse().ok())));
+            let dort = ken
+                .and_then(|k| k.get_str("ort"))
+                .map(|o| o.trim().trim_matches('-').to_string())
+                .filter(|o| !o.is_empty())
+                .unwrap_or_else(|| page_ort(s.get_str("pge").and_then(|g| g.trim().parse().ok())));
             if dort != ort {
                 continue;
             }
@@ -168,7 +183,14 @@ impl Session {
         missing.sort_by_key(|m| (!m.2.starts_with('M'), m.0));
         let kinds_in_list: Vec<String> = {
             let sec = p.main.section("CABINET").and_then(|s| s.records().find(|r| r.head_value().trim() == ort));
-            sec.map(|bx| bx.lines.iter().filter(|l| l.key() == b"sym").map(|l| l.value_str().trim().parse::<i64>().ok().and_then(|id| p.sym(id)).and_then(|s| s.get_str("kind")).map(|k| k.trim().get(1..).unwrap_or("").to_string()).unwrap_or_default()).collect()).unwrap_or_default()
+            sec.map(|bx| {
+                bx.lines
+                    .iter()
+                    .filter(|l| l.key() == b"sym")
+                    .map(|l| l.value_str().trim().parse::<i64>().ok().and_then(|id| p.sym(id)).and_then(|s| s.get_str("kind")).map(|k| k.trim().get(1..).unwrap_or("").to_string()).unwrap_or_default())
+                    .collect()
+            })
+            .unwrap_or_default()
         };
         if missing.is_empty() {
             return Ok(CabinetUpdate::default());

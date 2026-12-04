@@ -2,8 +2,8 @@
 //! das Mitziehen der Leitungen sind dieselben wie beim Ziehen mit der Maus (`input_select`); der zweite Klick wirkt
 //! wie das Loslassen. Danach ist wieder das Auswahlwerkzeug aktiv.
 
-use crate::out::{no, out};
 use crate::draw::tools::{Drag, InputEv, InputOut, Tool};
+use crate::out::{no, out};
 use crate::workspace::Workspace;
 use msformat::draw::P;
 

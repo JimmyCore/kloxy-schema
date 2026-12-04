@@ -20,11 +20,22 @@ pub enum Role {
 pub enum Part {
     Text(String),
     /// Werkzeugaufruf des Modells; `input` ist immer ein JSON-Objekt
-    ToolCall { id: String, name: String, input: Value },
+    ToolCall {
+        id: String,
+        name: String,
+        input: Value,
+    },
     /// Ergebnis eines Werkzeugs, Antwort auf `ToolCall` mit derselben `id`
-    ToolResult { id: String, content: String, is_error: bool },
+    ToolResult {
+        id: String,
+        content: String,
+        is_error: bool,
+    },
     /// anbieterspezifischer Block, der nur an denselben Anbieter zurückgeht
-    Opaque { provider: ProviderKind, data: Value },
+    Opaque {
+        provider: ProviderKind,
+        data: Value,
+    },
     /// Datei des Nutzers (Bild, PDF, Text); nur in Nutzer-Nachrichten
     Attachment(Attachment),
 }

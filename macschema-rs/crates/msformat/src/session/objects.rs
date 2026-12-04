@@ -280,7 +280,17 @@ impl Session {
                 let (rx, ry) = ((b[0] - a[0]).abs(), (b[1] - a[1]).abs());
                 let c = [a[0], b[1]];
                 o.rec.lines.push(Line::new(key_nums("rect", &[c[0] - rx, c[1] - ry, 2.0 * rx, 2.0 * ry])));
-                let start = if b[0] >= a[0] { if b[1] <= a[1] { 0 } else { 90 } } else if b[1] <= a[1] { 270 } else { 180 };
+                let start = if b[0] >= a[0] {
+                    if b[1] <= a[1] {
+                        0
+                    } else {
+                        90
+                    }
+                } else if b[1] <= a[1] {
+                    270
+                } else {
+                    180
+                };
                 o.rec.lines.push(Line::new(format!("ang {start}")));
                 o.rec.lines.push(Line::new("arc 90"));
             }

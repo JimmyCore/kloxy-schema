@@ -96,7 +96,10 @@ impl Session {
         let doc = self.doc_mut(num).ok_or_else(|| std::io::Error::other("Blatt nicht geladen"))?;
         let enc = doc.enc;
         for (r, v) in todo {
-            let idx = doc.objects.iter().position(|o| o.kind().starts_with("Feld") && o.get("kind").map(|k| k.trim() == "0").unwrap_or(false) && rect_of(o).map(|x| super::attrs::same_rect(&x, &r)).unwrap_or(false));
+            let idx = doc
+                .objects
+                .iter()
+                .position(|o| o.kind().starts_with("Feld") && o.get("kind").map(|k| k.trim() == "0").unwrap_or(false) && rect_of(o).map(|x| super::attrs::same_rect(&x, &r)).unwrap_or(false));
             if let Some(i) = idx {
                 if doc.objects[i].text().unwrap_or_default() != v {
                     doc.objects[i].set_text(&v, enc);

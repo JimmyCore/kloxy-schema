@@ -159,9 +159,7 @@ fn locks_sheet_kinds_and_plant_names_follow_undo_and_redo() {
     assert!(!w.kp.as_ref().unwrap().sheet_kinds.contains_key(&91));
     // Anlagenbezeichnung einer neuen Anlage: Rückgängig nimmt sie mit weg
     let form = w.forms().first().expect("ein Formular").path.clone();
-    let r = w
-        .plant_new(mscore::structure::PlantNew { anl: "ZZ9".into(), ort: String::new(), name: "Testanlage".into(), first: 700, titles: vec!["Blatt A".into()], form })
-        .unwrap();
+    let r = w.plant_new(mscore::structure::PlantNew { anl: "ZZ9".into(), ort: String::new(), name: "Testanlage".into(), first: 700, titles: vec!["Blatt A".into()], form }).unwrap();
     assert!(!r.pages.is_empty());
     assert_eq!(w.kp.as_ref().unwrap().anlagen.get("ZZ9").map(String::as_str), Some("Testanlage"));
     assert!(exec(&mut w, "edit.undo").ok);

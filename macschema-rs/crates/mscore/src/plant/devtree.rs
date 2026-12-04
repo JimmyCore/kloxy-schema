@@ -144,7 +144,14 @@ impl Workspace {
             let Some(&(cat, ti)) = by_ken.get(&ken) else { continue };
             let lage = s.get_str("lage").unwrap_or_default().trim().to_string();
             let page = lage.split('.').next().and_then(|n| n.trim().parse::<i64>().ok()).filter(|n| *n > 0);
-            groups[cat].tags[ti].rows.push(DevRow { sym: rec_index(s), name: s.get_str("name").unwrap_or_default().trim().to_string(), sign: s.get_str("sign").unwrap_or_default().trim().to_string(), typ: s.get_str("typ").unwrap_or_default().trim().to_string(), lage, page });
+            groups[cat].tags[ti].rows.push(DevRow {
+                sym: rec_index(s),
+                name: s.get_str("name").unwrap_or_default().trim().to_string(),
+                sign: s.get_str("sign").unwrap_or_default().trim().to_string(),
+                typ: s.get_str("typ").unwrap_or_default().trim().to_string(),
+                lage,
+                page,
+            });
         }
         for g in &mut groups {
             g.tags.retain(|t| !t.rows.is_empty());
@@ -192,7 +199,12 @@ impl Workspace {
             let bb = objs.iter().filter_map(|o| o.bbox()).fold(None, union);
             dev.total += 1;
             if dev.rows.len() < ROWS_MAX {
-                dev.rows.push(ObjRow { ids: (*a..=*b).collect(), label: if tag.is_empty() { "(ohne Kennzeichen)".into() } else { tag }, sub: if name.is_empty() { kind } else { name }, at: bb.map(centre).unwrap_or([0.0, 0.0]) });
+                dev.rows.push(ObjRow {
+                    ids: (*a..=*b).collect(),
+                    label: if tag.is_empty() { "(ohne Kennzeichen)".into() } else { tag },
+                    sub: if name.is_empty() { kind } else { name },
+                    at: bb.map(centre).unwrap_or([0.0, 0.0]),
+                });
             }
         }
         // einzelne Objekte ausserhalb der Gruppen
@@ -207,7 +219,11 @@ impl Workspace {
                 "Line" if !k.ends_with("_arr") => {
                     let chain = {
                         let c = s.wire_chain(page, i);
-                        if c.is_empty() { vec![i] } else { c }
+                        if c.is_empty() {
+                            vec![i]
+                        } else {
+                            c
+                        }
                     };
                     seen.extend(chain.iter().copied());
                     wire.total += 1;
@@ -219,7 +235,12 @@ impl Workspace {
                                 bb = union(bb, [v[0].min(v[2]), v[1].min(v[3]), v[0].max(v[2]), v[1].max(v[3])]);
                             }
                         }
-                        wire.rows.push(ObjRow { ids: chain.clone(), label: "Leitung".into(), sub: format!("{} Stück{}, {} pt", chain.len(), if chain.len() == 1 { "" } else { "e" }, len.round()), at: bb.map(centre).unwrap_or([0.0, 0.0]) });
+                        wire.rows.push(ObjRow {
+                            ids: chain.clone(),
+                            label: "Leitung".into(),
+                            sub: format!("{} Stück{}, {} pt", chain.len(), if chain.len() == 1 { "" } else { "e" }, len.round()),
+                            at: bb.map(centre).unwrap_or([0.0, 0.0]),
+                        });
                     }
                 }
                 "Text" => {

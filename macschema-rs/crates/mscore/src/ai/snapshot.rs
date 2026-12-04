@@ -195,7 +195,9 @@ impl Workspace {
             })
             .collect();
         let proposal = match (&self.ai.proposal, &self.session) {
-            (Some(p), Some(sess)) => Some(ProposalInfo { session: p.session_id, agent: p.agent.clone(), page: p.page, new_objects: p.new_objects(sess), removed: p.removed, modified: p.modified, new_from: p.base_len }),
+            (Some(p), Some(sess)) => {
+                Some(ProposalInfo { session: p.session_id, agent: p.agent.clone(), page: p.page, new_objects: p.new_objects(sess), removed: p.removed, modified: p.modified, new_from: p.base_len })
+            }
             _ => None,
         };
         let pointers = self
@@ -219,6 +221,21 @@ impl Workspace {
         let changed: Vec<i64> = std::mem::take(&mut self.ai.changed_pages).into_iter().collect();
         let tasks = self.ai_tasks();
         let day = self.ai_day();
-        AiSnapshot { rev: self.ai.rev, agents, sessions, tasks, day, notify: crate::base::settings::with(|x| x.tasks.notify), proposal, changed, pointers, gen: self.gen, flags: self.flags(), voice_notes: std::mem::take(&mut self.ai.voice_notes), goto: self.ai.goto.take(), pages: std::mem::take(&mut self.ai.pages_dirty) }
+        AiSnapshot {
+            rev: self.ai.rev,
+            agents,
+            sessions,
+            tasks,
+            day,
+            notify: crate::base::settings::with(|x| x.tasks.notify),
+            proposal,
+            changed,
+            pointers,
+            gen: self.gen,
+            flags: self.flags(),
+            voice_notes: std::mem::take(&mut self.ai.voice_notes),
+            goto: self.ai.goto.take(),
+            pages: std::mem::take(&mut self.ai.pages_dirty),
+        }
     }
 }

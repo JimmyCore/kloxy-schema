@@ -110,10 +110,7 @@ pub fn derive(w: &Workspace, cat: &Catalog) -> Option<Derived> {
     }
     for card in &nat.cards {
         let Some((st, slot, _, _)) = card.channels.iter().find_map(|c| parse_address(&c.address)) else { continue };
-        stations.entry(st).or_insert_with(|| {
-            
-            new_station(st, &mut d)
-        });
+        stations.entry(st).or_insert_with(|| new_station(st, &mut d));
         let station = stations.get_mut(&st).unwrap();
         if station.family.is_empty() {
             station.family = cat.get(&card.typ).map(|m| m.family.clone()).unwrap_or_default();

@@ -69,7 +69,18 @@ pub struct IoRow {
 
 impl From<&DataPoint> for IoRow {
     fn from(p: &DataPoint) -> Self {
-        IoRow { anl: p.anl.clone(), aggregate: p.aggregate.clone(), code: p.code.clone(), function: p.function, device: p.device.clone(), name: p.device_name.clone(), page: p.page, channel: p.channel.code(), controller: p.controller.clone(), terminals: p.terminals.join(", ") }
+        IoRow {
+            anl: p.anl.clone(),
+            aggregate: p.aggregate.clone(),
+            code: p.code.clone(),
+            function: p.function,
+            device: p.device.clone(),
+            name: p.device_name.clone(),
+            page: p.page,
+            channel: p.channel.code(),
+            controller: p.controller.clone(),
+            terminals: p.terminals.join(", "),
+        }
     }
 }
 
@@ -103,7 +114,11 @@ impl Workspace {
         // Kennzeichen wie `-K1` liest Excel sonst als Formel
         let esc = |s: &str| {
             let s = msformat::pricelist::guard_cell(s);
-            if s.contains([';', '"', '\n']) { format!("\"{}\"", s.replace('"', "\"\"")) } else { s }
+            if s.contains([';', '"', '\n']) {
+                format!("\"{}\"", s.replace('"', "\"\""))
+            } else {
+                s
+            }
         };
         let mut out = String::from("\u{feff}");
         for r in &rows {
@@ -157,7 +172,17 @@ impl Workspace {
                 pp.dedup();
                 let mut ep: Vec<i64> = r.electrical.iter().map(|d| d.page).collect();
                 ep.dedup();
-                NavInfo { key: r.label(), aks: r.aks.clone(), title: r.title.clone(), state, principle_pages: pp, electrical_pages: ep, channels: r.channels.len(), suggest: r.suggest.clone(), anlage: r.anlage() }
+                NavInfo {
+                    key: r.label(),
+                    aks: r.aks.clone(),
+                    title: r.title.clone(),
+                    state,
+                    principle_pages: pp,
+                    electrical_pages: ep,
+                    channels: r.channels.len(),
+                    suggest: r.suggest.clone(),
+                    anlage: r.anlage(),
+                }
             })
             .collect();
         self.nav_cache = Some((self.gen, out.clone()));

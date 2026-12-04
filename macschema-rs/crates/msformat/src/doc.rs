@@ -164,7 +164,11 @@ pub struct PageHeader {
 impl PageHeader {
     /// Breite eines Pfads (Spalte); ohne Angabe 200.
     pub fn path_width(&self) -> f64 {
-        if self.paths[2] > 0.0 { self.paths[2] } else { 200.0 }
+        if self.paths[2] > 0.0 {
+            self.paths[2]
+        } else {
+            200.0
+        }
     }
 
     /// Nummer des ersten Pfads (am Nullpunkt `zero`): `paths` beginnt beim Pfad 0, also ist sie 1, wenn `paths` eine
@@ -299,9 +303,7 @@ impl Doc {
     pub fn intern_ext(&mut self, rec: Record) -> i64 {
         let sym = rec.get_str("symbol");
         let frame = rec.get_str("frame");
-        let stream_of = |r: &Record| -> Vec<Vec<u8>> {
-            r.lines.iter().filter(|l| l.key() != b"cnt" && l.key() != b"secs").map(|l| l.text.clone()).collect()
-        };
+        let stream_of = |r: &Record| -> Vec<Vec<u8>> { r.lines.iter().filter(|l| l.key() != b"cnt" && l.key() != b"secs").map(|l| l.text.clone()).collect() };
         let want = stream_of(&rec);
         for (i, e) in self.exts.iter().enumerate() {
             if sym.is_some() && e.get_str("symbol") == sym && e.get_str("frame") == frame && stream_of(e) == want {

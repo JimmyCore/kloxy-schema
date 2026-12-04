@@ -28,7 +28,20 @@ pub mod voice;
 
 pub(crate) mod parallel {
     /// Was ein Helfer darf: lesen und hinzufügen (nur der Systemprompt-Teil „Helfer“ nutzt das).
-    pub(crate) const HELPER_TOOLS: [&str; 12] = ["get_page", "search_symbols", "get_symbol", "place_symbol", "draw_wire", "add_junction", "add_text", "add_link", "set_device_tag", "list_field_devices", "place_field_feeder", "check_standard"];
+    pub(crate) const HELPER_TOOLS: [&str; 12] = [
+        "get_page",
+        "search_symbols",
+        "get_symbol",
+        "place_symbol",
+        "draw_wire",
+        "add_junction",
+        "add_text",
+        "add_link",
+        "set_device_tag",
+        "list_field_devices",
+        "place_field_feeder",
+        "check_standard",
+    ];
 }
 
 use agents::{ChatSession, Store};

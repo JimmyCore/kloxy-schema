@@ -53,10 +53,7 @@ fn kind(w: &Workspace, i: usize) -> String {
 
 fn lines(w: &Workspace) -> Vec<(usize, [f64; 4])> {
     let doc = w.session.as_ref().unwrap().doc(PAGE).unwrap();
-    (0..doc.objects.len())
-        .filter(|i| doc.objects[*i].kind() == "Line")
-        .filter_map(|i| doc.objects[i].nums("line").filter(|v| v.len() >= 4).map(|v| (i, [v[0], v[1], v[2], v[3]])))
-        .collect()
+    (0..doc.objects.len()).filter(|i| doc.objects[*i].kind() == "Line").filter_map(|i| doc.objects[i].nums("line").filter(|v| v.len() >= 4).map(|v| (i, [v[0], v[1], v[2], v[3]]))).collect()
 }
 
 fn pins_in(w: &Workspace, ids: &[usize]) -> Vec<P> {
@@ -125,7 +122,11 @@ fn groups(w: &Workspace) -> Vec<(usize, usize)> {
 fn rnd(s: &[f64; 4]) -> [i64; 4] {
     let r = |v: f64| (v * 100.0).round() as i64;
     let (a, b) = ([r(s[0]), r(s[1])], [r(s[2]), r(s[3])]);
-    if a <= b { [a[0], a[1], b[0], b[1]] } else { [b[0], b[1], a[0], a[1]] }
+    if a <= b {
+        [a[0], a[1], b[0], b[1]]
+    } else {
+        [b[0], b[1], a[0], a[1]]
+    }
 }
 
 /// B1: ein Doppelklick (zwei "down" an derselben Stelle) mit dem Symbol-Werkzeug setzt zwei Geräte genau übereinander.
@@ -205,7 +206,10 @@ fn b4_place_preview_equals_click_on_page12() {
     let mut checked = 0;
     for name in ["schliesser", "schütz", "motor", "leistungsschalter"] {
         let hits = w.book.search(name, false, 3);
-        let Some(h) = hits.first() else { eprintln!("kein Symbol {name}"); continue };
+        let Some(h) = hits.first() else {
+            eprintln!("kein Symbol {name}");
+            continue;
+        };
         let id = h.id.clone();
         eprintln!("Symbol {name}: {} ({})", h.name, id);
         for rot in 0..2 {
@@ -219,7 +223,10 @@ fn b4_place_preview_equals_click_on_page12() {
                 let n0 = count(&w);
                 let lines0 = lines(&w);
                 let mv = w.input(ev("move", p[0], p[1]));
-                let Some(plan) = mv.place_plan.clone() else { fails.push(format!("{name} kein Plan bei {p:?}")); continue };
+                let Some(plan) = mv.place_plan.clone() else {
+                    fails.push(format!("{name} kein Plan bei {p:?}"));
+                    continue;
+                };
                 let out = w.input(ev("down", p[0], p[1]));
                 if out.committed.is_none() {
                     // gewollt: ein Abzweig zwischen den Anschlüssen, die Vorschau hat es gesagt (Vorschau == Klick)
@@ -635,7 +642,8 @@ fn b13_direct_pin_to_pin_link_is_torn_off_by_dragging() {
     assert!(out.committed.is_some());
     let pb = pins_in(&w, &w.selection.clone());
     let b_top = *pb.iter().max_by(|a, b| a[1].partial_cmp(&b[1]).unwrap()).unwrap();
-    let linked = lines(&w).iter().any(|(_, l)| near([l[0], l[1]], low, 0.01) || near([l[2], l[3]], low, 0.01)) && lines(&w).iter().any(|(_, l)| near([l[0], l[1]], b_top, 0.01) || near([l[2], l[3]], b_top, 0.01));
+    let linked = lines(&w).iter().any(|(_, l)| near([l[0], l[1]], low, 0.01) || near([l[2], l[3]], low, 0.01))
+        && lines(&w).iter().any(|(_, l)| near([l[0], l[1]], b_top, 0.01) || near([l[2], l[3]], b_top, 0.01));
     assert!(linked, "die direkte Verbindung {low:?} ist nach dem Verschieben ohne Leitung weg (oberer Anschluss jetzt {b_top:?})");
 }
 
@@ -811,7 +819,11 @@ fn b18_hover_equals_click() {
                 "anders"
             };
             if examples.iter().filter(|e| e.starts_with(cat)).count() < 3 {
-                examples.push(format!("{cat}: bei {p:?} Hover {:?} Klick {:?}", h.iter().take(3).map(|i| kind(&w, *i)).collect::<Vec<_>>(), sel.iter().take(3).map(|i| kind(&w, *i)).collect::<Vec<_>>()));
+                examples.push(format!(
+                    "{cat}: bei {p:?} Hover {:?} Klick {:?}",
+                    h.iter().take(3).map(|i| kind(&w, *i)).collect::<Vec<_>>(),
+                    sel.iter().take(3).map(|i| kind(&w, *i)).collect::<Vec<_>>()
+                ));
             }
             // Auswahl leeren
             w.input(ev("down", -3000.0, -3000.0));
@@ -962,7 +974,7 @@ fn b21_binding_cuts_off_a_branch_inside_the_device() {
     let ls = lines(&w);
     let carried = ls.iter().filter(|(_, l)| !(l[1] == mid[1] && l[3] == mid[1])).any(|(_, l)| {
         let (a, b) = ([l[0], l[1]], [l[2], l[3]]);
-        
+
         (a[0] - mid[0]).abs() < 0.01 && (b[0] - mid[0]).abs() < 0.01 && mid[1] >= a[1].min(b[1]) - 0.01 && mid[1] <= a[1].max(b[1]) + 0.01
     });
     eprintln!("Abzweig bei {mid:?} hängt noch an einer Leitung: {carried}");

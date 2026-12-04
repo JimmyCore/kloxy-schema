@@ -366,10 +366,7 @@ fn full_tag(anl: &str, ort: &str, txt: &str) -> String {
 /// Wo die Station zu Hause ist (Anlage, Ort): wo ihr Stationssymbol oder eine ihrer Kartenübersichten gezeichnet ist.
 fn home(all: &[Drawn], st: &Station, slots: &[String]) -> Option<(String, String)> {
     let t = core(&st.tag);
-    all.iter()
-        .find(|d| d.role == PlcRole::Station && d.txt == t)
-        .or_else(|| all.iter().find(|d| d.role == PlcRole::Card && slots.contains(&d.txt)))
-        .map(|d| (d.anl.clone(), d.ort.clone()))
+    all.iter().find(|d| d.role == PlcRole::Station && d.txt == t).or_else(|| all.iter().find(|d| d.role == PlcRole::Card && slots.contains(&d.txt))).map(|d| (d.anl.clone(), d.ort.clone()))
 }
 
 /// Objekte eines gesetzten Symbols auf seinem Blatt: Index je Feldart, Anschlüsse in Reihenfolge.
@@ -628,7 +625,13 @@ fn bind_identity(w: &mut Workspace) -> usize {
                 bound.insert(d.sym);
             }
         }
-        let tags: Vec<(usize, Vec<String>)> = st.modules.iter().enumerate().filter(|(_, p)| p.sym.is_none()).map(|(i, p)| (i, [Some(core(&st.module_tag(p.slot))), old.map(|o| core(&o.module_tag(p.slot)))].into_iter().flatten().collect())).collect();
+        let tags: Vec<(usize, Vec<String>)> = st
+            .modules
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| p.sym.is_none())
+            .map(|(i, p)| (i, [Some(core(&st.module_tag(p.slot))), old.map(|o| core(&o.module_tag(p.slot)))].into_iter().flatten().collect()))
+            .collect();
         for (i, names) in tags {
             let typ = st.modules[i].typ.clone();
             if let Some(d) = all.iter().find(|d| d.role == PlcRole::Card && !bound.contains(&d.sym) && names.contains(&d.txt) && same_typ(d, &typ)) {
@@ -643,10 +646,7 @@ fn bind_identity(w: &mut Workspace) -> usize {
     // 3. Kennzeichen, die frühere Fassungen fest gemacht haben (-A1, -A1.2): wieder frei für die Pfadregel
     let plc_kens: Vec<i64> = {
         let s = w.session.as_ref();
-        all.iter()
-            .filter(|d| d.role != PlcRole::Channel && auto_tag(&d.txt))
-            .filter_map(|d| s.and_then(|s| msproject::xrefs::ken_of_sym(s, d.sym)))
-            .collect()
+        all.iter().filter(|d| d.role != PlcRole::Channel && auto_tag(&d.txt)).filter_map(|d| s.and_then(|s| msproject::xrefs::ken_of_sym(s, d.sym))).collect()
     };
     let unfix = w.kp.as_ref().is_some_and(|k| k.fixed_tags.iter().any(|f| plc_kens.contains(f)));
     if proj == before && !unfix {
@@ -867,15 +867,20 @@ pub(crate) fn apply_bind(w: &mut Workspace, page: i64, range: std::ops::Range<us
     };
     let Some(st) = w.kp.as_ref().and_then(|k| k.plc.station(b.station)).cloned() else { return "Station gibt es nicht mehr.".into() };
     let l = layout(&cat, &st);
-    let Some(sym) = w.session.as_ref().and_then(|s| s.doc(page)).and_then(|d| range.clone().find(|i| d.objects[*i].kind() == "Symb").and_then(|i| d.objects[i].int("sym"))) else { return String::new() };
+    let Some(sym) = w.session.as_ref().and_then(|s| s.doc(page)).and_then(|d| range.clone().find(|i| d.objects[*i].kind() == "Symb").and_then(|i| d.objects[i].int("sym"))) else {
+        return String::new();
+    };
     let all = drawn(w);
     let slots: Vec<String> = l.slots.iter().map(|s| core(&st.module_tag(s.slot))).collect();
     let (txt, what) = match b.slot {
         None => (core(&st.tag), format!("Station {}", st.tag)),
-        Some(s) => (core(&st.module_tag(s)), match &b.channel {
-            Some(c) => format!("{} {c}", st.module_tag(s)),
-            None => format!("Kartenübersicht {}", st.module_tag(s)),
-        }),
+        Some(s) => (
+            core(&st.module_tag(s)),
+            match &b.channel {
+                Some(c) => format!("{} {c}", st.module_tag(s)),
+                None => format!("Kartenübersicht {}", st.module_tag(s)),
+            },
+        ),
     };
     let (f, _) = parts(w, page, sym);
     let tag = match home(&all.iter().filter(|d| d.sym != sym).cloned().collect::<Vec<_>>(), &st, &slots) {
@@ -948,7 +953,8 @@ pub fn refresh(w: &mut Workspace, _arg: Option<&str>) -> CommandOut {
     let mut took = adopt(w);
     // SPS ohne Symbol, ohne Karten und ohne Belegung: nichts geht verloren, sie verwirrt nur
     if let Some(kp) = w.kp.as_mut() {
-        let empty: Vec<String> = kp.plc.stations.iter().filter(|s| s.sym.is_none() && s.modules.is_empty() && s.uses.is_empty() && s.holders.is_empty()).map(|s| format!("{} {} entfernt", s.tag, s.head)).collect();
+        let empty: Vec<String> =
+            kp.plc.stations.iter().filter(|s| s.sym.is_none() && s.modules.is_empty() && s.uses.is_empty() && s.holders.is_empty()).map(|s| format!("{} {} entfernt", s.tag, s.head)).collect();
         if !empty.is_empty() {
             kp.plc.stations.retain(|s| !(s.sym.is_none() && s.modules.is_empty() && s.uses.is_empty() && s.holders.is_empty()));
             let _ = crate::plant::io::save_kp(w);
@@ -974,14 +980,10 @@ pub fn refresh(w: &mut Workspace, _arg: Option<&str>) -> CommandOut {
 pub(crate) fn orphans(w: &Workspace) -> usize {
     let cat = plc_catalog();
     let proj = w.kp.as_ref().map(|k| k.plc.clone()).unwrap_or_default();
-    drawn(w)
-        .iter()
-        .filter(|d| d.role == PlcRole::Station && !is_bound(&proj, d.sym) && !proj.stations.iter().any(|s| s.sym.is_none() && core(&s.tag) == d.txt))
-        .count()
-        + {
-            let types = symbol_types();
-            drawn(w).iter().filter(|d| d.role == PlcRole::Card && !is_bound(&proj, d.sym) && card_of(&cat, &proj, &d.txt).is_none() && rio_symbol(&types, d)).count()
-        }
+    drawn(w).iter().filter(|d| d.role == PlcRole::Station && !is_bound(&proj, d.sym) && !proj.stations.iter().any(|s| s.sym.is_none() && core(&s.tag) == d.txt)).count() + {
+        let types = symbol_types();
+        drawn(w).iter().filter(|d| d.role == PlcRole::Card && !is_bound(&proj, d.sym) && card_of(&cat, &proj, &d.txt).is_none() && rio_symbol(&types, d)).count()
+    }
 }
 
 fn is_bound(proj: &PlcProject, sym: i64) -> bool {
@@ -1088,7 +1090,8 @@ pub fn select(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let Some(sym) = get(&args, &["sym"]).and_then(|s| s.trim().parse::<i64>().ok()) else { return out(w, false, "sym fehlt.", vec![]) };
     let Some(d) = drawn(w).into_iter().find(|d| d.sym == sym) else { return out(w, false, "Symbol nicht gefunden.", vec![]) };
     let _ = w.session.as_mut().map(|s| s.ensure_loaded(d.page));
-    let range: Vec<usize> = w.session.as_ref().and_then(|s| s.doc(d.page)).map(|doc| doc.objects.iter().enumerate().filter(|(_, o)| o.int("sym") == Some(sym)).map(|(i, _)| i).collect()).unwrap_or_default();
+    let range: Vec<usize> =
+        w.session.as_ref().and_then(|s| s.doc(d.page)).map(|doc| doc.objects.iter().enumerate().filter(|(_, o)| o.int("sym") == Some(sym)).map(|(i, _)| i).collect()).unwrap_or_default();
     let Some(&first) = range.first() else { return out(w, false, "Symbol nicht gefunden.", vec![]) };
     let sel: Vec<usize> = w.session.as_ref().and_then(|s| s.doc(d.page)).and_then(|doc| doc.group_of(first)).map(|(a, b)| (a..=b).collect()).unwrap_or(range);
     let items = w.page_items(d.page);
@@ -1540,12 +1543,13 @@ pub fn selection(w: &Workspace) -> Option<PlcSelection> {
         _ => proj
             .stations
             .iter()
-            .find_map(|st| st.modules.iter().find(|p| p.sym == Some(sym)).map(|p| (Some(st.id), Some(p.slot))).or_else(|| (st.sym == Some(sym) && d.role == PlcRole::Card).then_some((Some(st.id), Some(0)))))
+            .find_map(|st| {
+                st.modules.iter().find(|p| p.sym == Some(sym)).map(|p| (Some(st.id), Some(p.slot))).or_else(|| (st.sym == Some(sym) && d.role == PlcRole::Card).then_some((Some(st.id), Some(0))))
+            })
             .or_else(|| card_of(&cat, &proj, &d.txt).map(|(a, b)| (Some(a), Some(b))))
             .unwrap_or((None, None)),
     };
-    let linked = d.role == PlcRole::Channel
-        && w.session.as_ref().and_then(|s| s.project()).and_then(|p| p.sym(sym)).and_then(msformat::session::xref::master_of).is_some();
+    let linked = d.role == PlcRole::Channel && w.session.as_ref().and_then(|s| s.project()).and_then(|p| p.sym(sym)).and_then(msformat::session::xref::master_of).is_some();
     let role = match d.role {
         PlcRole::Station => "station",
         PlcRole::Card => "karte",
@@ -1581,11 +1585,16 @@ pub fn link(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     };
     let want = matches!((sel.role.as_str(), &b.slot, &b.channel), ("kanal", Some(_), Some(_)) | ("karte", Some(_), None) | ("station", None, None));
     if !want {
-        return out(w, false, match sel.role.as_str() {
-            "kanal" => "Eine Kanal-Box braucht Steckplatz und Kanal.",
-            "karte" => "Eine Kartenübersicht braucht den Steckplatz (ohne Kanal).",
-            _ => "Ein Stationssymbol braucht nur die Station.",
-        }, vec![]);
+        return out(
+            w,
+            false,
+            match sel.role.as_str() {
+                "kanal" => "Eine Kanal-Box braucht Steckplatz und Kanal.",
+                "karte" => "Eine Kartenübersicht braucht den Steckplatz (ohne Kanal).",
+                _ => "Ein Stationssymbol braucht nur die Station.",
+            },
+            vec![],
+        );
     }
     let st = proj.station(b.station).expect("bind_args prüft").clone();
     if let Some(l) = already(w, &st, &b, selected_sym(w).map(|x| x.1)) {

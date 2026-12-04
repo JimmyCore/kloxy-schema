@@ -28,7 +28,13 @@ fn find_terminal(s: &mut Session) -> Option<(i64, usize, i64)> {
 }
 
 fn strip_max(s: &Session, ken: i64) -> i64 {
-    s.project().unwrap().symbols().filter(|r| r.get_str("ken").and_then(|v| v.trim().parse::<i64>().ok()) == Some(ken)).flat_map(|r| r.get_all("ans").map(|l| l.value_str().trim().parse::<i64>().unwrap_or(0)).collect::<Vec<_>>()).max().unwrap_or(0)
+    s.project()
+        .unwrap()
+        .symbols()
+        .filter(|r| r.get_str("ken").and_then(|v| v.trim().parse::<i64>().ok()) == Some(ken))
+        .flat_map(|r| r.get_all("ans").map(|l| l.value_str().trim().parse::<i64>().unwrap_or(0)).collect::<Vec<_>>())
+        .max()
+        .unwrap_or(0)
 }
 
 #[test]

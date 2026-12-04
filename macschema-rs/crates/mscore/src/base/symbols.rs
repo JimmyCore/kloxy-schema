@@ -181,7 +181,16 @@ impl SymbolBook {
     }
 
     pub fn find(&mut self, id: &str) -> Option<SymInfo> {
-        self.index().iter().find(|s| s.id.eq_ignore_ascii_case(id)).map(|s| SymInfo { id: s.id.clone(), name: s.name.clone(), kind: s.kind.clone(), device: s.device, frame: s.frame, pins: s.pins.clone(), path: s.path.clone(), group: s.group.clone() })
+        self.index().iter().find(|s| s.id.eq_ignore_ascii_case(id)).map(|s| SymInfo {
+            id: s.id.clone(),
+            name: s.name.clone(),
+            kind: s.kind.clone(),
+            device: s.device,
+            frame: s.frame,
+            pins: s.pins.clone(),
+            path: s.path.clone(),
+            group: s.group.clone(),
+        })
     }
 
     /// Die in dieser Sitzung gesetzten Symbol-Ids, neueste zuerst (Symbol-Explorer, Knoten „Zuletzt verwendet“).

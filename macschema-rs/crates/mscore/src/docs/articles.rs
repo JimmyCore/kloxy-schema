@@ -11,9 +11,9 @@
 //!   Katalogs zuweisen: Typ und Anschlussbezeichnungen) und `dev.aux` (Hilfskontaktblock einem anderen Schütz zuordnen).
 //!   Jeder Befehl ist ein Rückgängig-Schritt und wirkt auf das gewählte Gerät.
 
-use crate::out::{out};
 use crate::base::args::{bare, get, parse_args};
 use crate::commands::CommandOut;
+use crate::out::out;
 use crate::workspace::Workspace;
 use mscatalog::{Catalog, Product, Status};
 use msformat::library::{load_articles, symbol_article_group, Article};
@@ -201,7 +201,11 @@ pub struct ArtSources {
 
 impl ArtSources {
     fn articles(&self) -> Option<PathBuf> {
-        self.articles_dir.clone().or_else(crate::base::settings::articles_dir).or_else(|| crate::base::symbols::library_paths().first().and_then(|l| l.parent()).map(|p| p.join("Artikeldaten"))).filter(|p| p.is_dir())
+        self.articles_dir
+            .clone()
+            .or_else(crate::base::settings::articles_dir)
+            .or_else(|| crate::base::symbols::library_paths().first().and_then(|l| l.parent()).map(|p| p.join("Artikeldaten")))
+            .filter(|p| p.is_dir())
     }
 
     fn catalog(&self) -> PathBuf {
@@ -360,7 +364,14 @@ impl Workspace {
             if only_group.map(|g| a.group != g).unwrap_or(false) || !hit(&a.typ, &a.name, &a.maker, &a.group) {
                 continue;
             }
-            v.push(TypeCand { typ: a.typ.clone(), name: a.name.clone(), maker: a.maker.clone(), group: a.group.clone(), source: "artikeldaten", price: prices.get(a.typ.trim()).and_then(|p| p.price) });
+            v.push(TypeCand {
+                typ: a.typ.clone(),
+                name: a.name.clone(),
+                maker: a.maker.clone(),
+                group: a.group.clone(),
+                source: "artikeldaten",
+                price: prices.get(a.typ.trim()).and_then(|p| p.price),
+            });
         }
         if only_group.is_none() {
             for (typ, e) in &prices {
@@ -417,7 +428,15 @@ impl Workspace {
         articleconn::products_for(&cat, None, query)
             .into_iter()
             .take(limit.max(1))
-            .map(|p| ProductChoice { id: p.meta.id.clone(), maker: p.maker.clone(), typ: p.typ.clone(), article_no: p.article_no.clone(), price: p.price, released: p.meta.status == Status::Released, summary: p.connection.as_ref().map(articleconn::summary).unwrap_or_default() })
+            .map(|p| ProductChoice {
+                id: p.meta.id.clone(),
+                maker: p.maker.clone(),
+                typ: p.typ.clone(),
+                article_no: p.article_no.clone(),
+                price: p.price,
+                released: p.meta.status == Status::Released,
+                summary: p.connection.as_ref().map(articleconn::summary).unwrap_or_default(),
+            })
             .collect()
     }
 
@@ -455,7 +474,6 @@ impl Workspace {
         self.touch_all();
         Ok(a.text(p.typ.trim()))
     }
-
 }
 
 /// Typen, die im Projekt vorkommen und noch nicht in `rows` stehen, mit dem, was die Artikeldaten (Preis, Lieferant,
@@ -469,7 +487,15 @@ pub fn article_project_types(w: &Workspace, rows: &[ArtRow], src: &ArtSources) -
             if typ.is_empty() || rows.iter().chain(add.iter()).any(|r| r.typ.trim() == typ) {
                 continue;
             }
-            add.push(ArtRow { typ: typ.to_string(), price: p.price.map(|v| format!("{v:.2}")).unwrap_or_default(), supplier: p.supplier, etim: p.etim, name: p.name, maker: p.maker, note: String::new() });
+            add.push(ArtRow {
+                typ: typ.to_string(),
+                price: p.price.map(|v| format!("{v:.2}")).unwrap_or_default(),
+                supplier: p.supplier,
+                etim: p.etim,
+                name: p.name,
+                maker: p.maker,
+                note: String::new(),
+            });
         }
     }
     Ok(add)
@@ -554,7 +580,9 @@ pub fn dev_article(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     if let Some(r) = crate::plant::inspector::stale(w, &args, true) {
         return r;
     }
-    let Some(p) = get(&args, &["produkt", "product", "artikel", "typ"]).or_else(|| bare(&args)).filter(|p| !p.is_empty()) else { return out(w, false, "Welches Produkt? (produkt=<Kennung oder Typ>)", vec![]) };
+    let Some(p) = get(&args, &["produkt", "product", "artikel", "typ"]).or_else(|| bare(&args)).filter(|p| !p.is_empty()) else {
+        return out(w, false, "Welches Produkt? (produkt=<Kennung oder Typ>)", vec![]);
+    };
     let p = p.to_string();
     let r = w.device_assign_article(&p, &src_of(&args));
     result(w, r)

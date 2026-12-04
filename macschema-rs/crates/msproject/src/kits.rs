@@ -15,12 +15,8 @@ use msformat::doc::Doc;
 use msformat::session::Session;
 
 /// Rail sets: name, potentials from top to bottom.
-pub const RAIL_SETS: &[(&str, &[&str])] = &[
-    ("3L + N + PE", &["L1", "L2", "L3", "N", "PE"]),
-    ("3L + PE", &["L1", "L2", "L3", "PE"]),
-    ("L + N + PE", &["L", "N", "PE"]),
-    ("24 V DC (L+ / M)", &["L+", "M"]),
-];
+pub const RAIL_SETS: &[(&str, &[&str])] =
+    &[("3L + N + PE", &["L1", "L2", "L3", "N", "PE"]), ("3L + PE", &["L1", "L2", "L3", "PE"]), ("L + N + PE", &["L", "N", "PE"]), ("24 V DC (L+ / M)", &["L+", "M"])];
 
 pub const RAIL_STEP: f64 = 20.0;
 
@@ -39,10 +35,38 @@ pub struct Kit {
 }
 
 pub const KITS: &[Kit] = &[
-    Kit { name: "Abgang 1~", tip: "Leitungsschutz 1-polig, Klemmen L / N / PE, Abgang", phases: &["L1"], protect: ("LS 1L", "MGer_F", 0.0, 40.0), extras: &["N", "PE"], load: ("Abgang (3 Anschlüsse)", "LGer", 0.0) },
-    Kit { name: "Abgang 3~", tip: "Leitungsschutz 3-polig, Klemmen L1 L2 L3 N PE, Abgang", phases: &["L1", "L2", "L3"], protect: ("LS 3L", "MGer_F", 20.0, 40.0), extras: &["N", "PE"], load: ("Abgang (5 Anschlüsse)", "LGer", 0.0) },
-    Kit { name: "Motorabgang 3~", tip: "Motorschutzschalter, Klemmen U V W PE, Drehstrommotor", phases: &["L1", "L2", "L3"], protect: ("Motorschutzschalter", "MKon_Q", 20.0, 70.0), extras: &["PE"], load: ("Drehstrom-Motor 3~", "MGer_M", 20.0) },
-    Kit { name: "Heizung 3~", tip: "Leitungsschutz 3-polig, Klemmen, Heizung 3PE", phases: &["L1", "L2", "L3"], protect: ("LS 3L", "MGer_F", 20.0, 40.0), extras: &["PE"], load: ("Heizung 3PE", "MGer_E", 20.0) },
+    Kit {
+        name: "Abgang 1~",
+        tip: "Leitungsschutz 1-polig, Klemmen L / N / PE, Abgang",
+        phases: &["L1"],
+        protect: ("LS 1L", "MGer_F", 0.0, 40.0),
+        extras: &["N", "PE"],
+        load: ("Abgang (3 Anschlüsse)", "LGer", 0.0),
+    },
+    Kit {
+        name: "Abgang 3~",
+        tip: "Leitungsschutz 3-polig, Klemmen L1 L2 L3 N PE, Abgang",
+        phases: &["L1", "L2", "L3"],
+        protect: ("LS 3L", "MGer_F", 20.0, 40.0),
+        extras: &["N", "PE"],
+        load: ("Abgang (5 Anschlüsse)", "LGer", 0.0),
+    },
+    Kit {
+        name: "Motorabgang 3~",
+        tip: "Motorschutzschalter, Klemmen U V W PE, Drehstrommotor",
+        phases: &["L1", "L2", "L3"],
+        protect: ("Motorschutzschalter", "MKon_Q", 20.0, 70.0),
+        extras: &["PE"],
+        load: ("Drehstrom-Motor 3~", "MGer_M", 20.0),
+    },
+    Kit {
+        name: "Heizung 3~",
+        tip: "Leitungsschutz 3-polig, Klemmen, Heizung 3PE",
+        phases: &["L1", "L2", "L3"],
+        protect: ("LS 3L", "MGer_F", 20.0, 40.0),
+        extras: &["PE"],
+        load: ("Heizung 3PE", "MGer_E", 20.0),
+    },
 ];
 
 /// A rail on a sheet: potential, height, left and right end.
@@ -58,7 +82,8 @@ pub struct Rail {
 /// horizontal wire that ends there.
 pub fn rails_of(doc: &msformat::doc::Doc) -> Vec<Rail> {
     let mut out: Vec<Rail> = Vec::new();
-    let lines: Vec<[f64; 4]> = doc.objects.iter().filter(|o| o.kind() == "Line").filter_map(|o| o.nums("line")).filter(|v| v.len() >= 4 && (v[1] - v[3]).abs() < 0.01).map(|v| [v[0], v[1], v[2], v[3]]).collect();
+    let lines: Vec<[f64; 4]> =
+        doc.objects.iter().filter(|o| o.kind() == "Line").filter_map(|o| o.nums("line")).filter(|v| v.len() >= 4 && (v[1] - v[3]).abs() < 0.01).map(|v| [v[0], v[1], v[2], v[3]]).collect();
     for (a, b) in doc.groups() {
         let is_break = doc.objects[a..=b].iter().any(|o| o.kind() == "Symb" && o.get("kind").map(|k| k.contains("Abb")).unwrap_or(false));
         if !is_break {
@@ -104,7 +129,6 @@ pub fn rails_of(doc: &msformat::doc::Doc) -> Vec<Rail> {
     out.sort_by(|a, b| b.y.total_cmp(&a.y));
     out
 }
-
 
 /// Where new rails go: like on the nearest sheet before that has rails,
 /// else below the top edge of the drawing frame. Returns (x0, x1, y of the first rail).
@@ -216,10 +240,12 @@ pub fn busy_heights(doc: &Doc, x0: f64, x1: f64) -> Vec<f64> {
 /// interruption points of the rails themselves do not count).
 pub fn crossed_by(doc: &Doc, rails: &[Rail]) -> usize {
     let hits = |b: [f64; 4]| rails.iter().any(|r| b[1] - 2.0 < r.y && b[3] + 2.0 > r.y && b[0] < r.x1 && b[2] > r.x0);
-    let union = |a: Option<[f64; 4]>, b: [f64; 4]| Some(match a {
-        None => b,
-        Some(a) => [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])],
-    });
+    let union = |a: Option<[f64; 4]>, b: [f64; 4]| {
+        Some(match a {
+            None => b,
+            Some(a) => [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])],
+        })
+    };
     let mut n = 0;
     let mut grouped = vec![false; doc.objects.len()];
     for (a, b) in doc.groups() {

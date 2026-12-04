@@ -341,7 +341,11 @@ fn resting_pointer_previews_the_links_the_click_will_propose() {
     // nach dem Klick kommen dieselben Verbindungen vom Autoconnect
     let out = w.input(ev("down", at[0], at[1], false));
     assert!(out.committed.is_some());
-    let round = |l: &[[f64; 4]]| -> Vec<[i64; 4]> { let mut v: Vec<[i64; 4]> = l.iter().map(|s| [0, 1, 2, 3].map(|k| (s[k] * 100.0).round() as i64)).collect(); v.sort(); v };
+    let round = |l: &[[f64; 4]]| -> Vec<[i64; 4]> {
+        let mut v: Vec<[i64; 4]> = l.iter().map(|s| [0, 1, 2, 3].map(|k| (s[k] * 100.0).round() as i64)).collect();
+        v.sort();
+        v
+    };
     assert_eq!(round(&out.auto_links), round(&rested.auto), "Vorschau == Vorschläge nach dem Setzen");
 }
 

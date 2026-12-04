@@ -137,7 +137,9 @@ pub fn reconcile(s: &Session, model: &PlantModel, cat: Option<&Catalog>, wired: 
             match a.link(cat) {
                 Link::Ok(_) => {}
                 Link::Unlinked => out.push(mk(Severity::Info, Kind::Unlinked, format!("{tag} ist keinem Katalogtyp zugeordnet (aus dem Schema übernommen)."))),
-                Link::Missing => out.push(mk(Severity::Warning, Kind::CatalogMissing, format!("{tag}: Der Katalogeintrag „{}“ wurde nicht gefunden (Katalog nicht erreichbar oder Eintrag entfernt).", a.type_id))),
+                Link::Missing => {
+                    out.push(mk(Severity::Warning, Kind::CatalogMissing, format!("{tag}: Der Katalogeintrag „{}“ wurde nicht gefunden (Katalog nicht erreichbar oder Eintrag entfernt).", a.type_id)))
+                }
                 Link::Deprecated { ty, successor } => {
                     let succ = successor.map(|t| t.meta.id.clone()).or_else(|| ty.meta.successor.clone());
                     let hint = match &succ {
@@ -147,7 +149,8 @@ pub fn reconcile(s: &Session, model: &PlantModel, cat: Option<&Catalog>, wired: 
                     out.push(mk(Severity::Warning, Kind::CatalogDeprecated { successor: succ }, format!("{tag}: Der Typ „{}“ ist abgekündigt.{hint}", ty.name)));
                 }
                 Link::Newer { ty, seen } => {
-                    let changes: Vec<String> = cat.changes(&ty.meta.id, seen).iter().map(|c| format!("v{}→v{} {} ({}): {}", c.from, c.to, c.who, c.when.get(..10).unwrap_or(&c.when), c.note)).collect();
+                    let changes: Vec<String> =
+                        cat.changes(&ty.meta.id, seen).iter().map(|c| format!("v{}→v{} {} ({}): {}", c.from, c.to, c.who, c.when.get(..10).unwrap_or(&c.when), c.note)).collect();
                     out.push(mk(
                         Severity::Warning,
                         Kind::CatalogNewer { seen, now: ty.meta.version, changes },
@@ -162,7 +165,11 @@ pub fn reconcile(s: &Session, model: &PlantModel, cat: Option<&Catalog>, wired: 
                         continue;
                     };
                     if !def.choices.is_empty() && !def.choices.contains(v) {
-                        out.push(mk(Severity::Warning, Kind::ParamInvalid { key: k.clone(), value: v.clone() }, format!("{tag}: „{v}“ ist bei „{}“ nicht mehr erlaubt (erlaubt: {}).", def.label, def.choices.join(", "))));
+                        out.push(mk(
+                            Severity::Warning,
+                            Kind::ParamInvalid { key: k.clone(), value: v.clone() },
+                            format!("{tag}: „{v}“ ist bei „{}“ nicht mehr erlaubt (erlaubt: {}).", def.label, def.choices.join(", ")),
+                        ));
                     }
                 }
             }
@@ -241,7 +248,11 @@ fn compare_points(a: &Aggregate, cat: &Catalog, wired: &[&WiredPoint], out: &mut
     }
     for (j, w) in wired.iter().enumerate() {
         if !used[j] {
-            out.push(mk(Severity::Info, Kind::PointExtra { code: w.code.clone(), function: w.function, channel: w.channel }, format!("{tag}: Verdrahteter Datenpunkt {} ({}) hat keine Vorlage im Katalog.", w.code, w.channel.code())));
+            out.push(mk(
+                Severity::Info,
+                Kind::PointExtra { code: w.code.clone(), function: w.function, channel: w.channel },
+                format!("{tag}: Verdrahteter Datenpunkt {} ({}) hat keine Vorlage im Katalog.", w.code, w.channel.code()),
+            ));
         }
     }
 }

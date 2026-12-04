@@ -91,11 +91,7 @@ fn date(iso: &str) -> String {
 
 impl<'a> ProjectLists<'a> {
     pub fn new(p: &'a Project, articles: &'a [Article]) -> ProjectLists<'a> {
-        let pages = p
-            .main
-            .section("PAGES")
-            .map(|s| s.records().filter_map(|r| Some((r.get_str("num")?.trim().parse().ok()?, r.clone()))).collect())
-            .unwrap_or_default();
+        let pages = p.main.section("PAGES").map(|s| s.records().filter_map(|r| Some((r.get_str("num")?.trim().parse().ok()?, r.clone()))).collect()).unwrap_or_default();
         let types = p
             .main
             .section("TYPES")

@@ -96,4 +96,3 @@ pub fn verify(dir: &Path, max_findings: usize) -> Project {
     }
     p
 }
-

@@ -2,14 +2,14 @@
 //! Symbol löschen, Liste. Die Bibliothek liegt immer in einem Temp-Ordner und wird mit `bibliothek=` genannt (nie die
 //! echte Firmenbibliothek); die Befehle laufen auf einer Kopie des Beispielprojekts.
 
+use mscore::symbol_edit::{self as se, DrawShape, EditInput, PinInput, SaveInput};
+use mscore::symbols::{library_paths, SymbolBook};
+use mscore::{exec_arg, InputEv, Workspace};
 use msformat::draw::Prim;
 use msformat::library::{Library, SymbolFile};
 use msformat::session::default_line_style;
 use msformat::symdraw::parse_shapes;
 use msformat::symwrite::{read_groups, spec_from_file};
-use mscore::symbol_edit::{self as se, DrawShape, EditInput, PinInput, SaveInput};
-use mscore::symbols::{library_paths, SymbolBook};
-use mscore::{exec_arg, InputEv, Workspace};
 use std::path::{Path, PathBuf};
 
 fn copy_dir(src: &Path, dst: &Path) {
@@ -118,7 +118,9 @@ fn saves_the_selected_shapes_as_a_company_symbol() {
     assert!(se::save_selection(&mut w, &SaveInput { library: lib.display().to_string(), ..input("") }).unwrap_err().contains("Namen"));
 
     let pins = vec![PinInput { name: "1".into(), x: 0.0, y: 0.0, src: None }, PinInput { name: "2".into(), x: 20.0, y: 0.0, src: None }];
-    let saved = se::save_selection(&mut w, &SaveInput { library: lib.display().to_string(), group: "E".into(), group_name: "Eigene Symbole".into(), pins: Some(pins), fields: true, ..input("Mein Fühler") }).unwrap();
+    let saved =
+        se::save_selection(&mut w, &SaveInput { library: lib.display().to_string(), group: "E".into(), group_name: "Eigene Symbole".into(), pins: Some(pins), fields: true, ..input("Mein Fühler") })
+            .unwrap();
     assert_eq!(saved.id, "FHE101");
     let sym = load(&lib, "FHE101");
     assert_eq!((sym.name().as_str(), sym.kind().as_str()), ("Mein Fühler", "MGer_B"), "mit Anschlüssen ein Gerät");
@@ -147,7 +149,8 @@ fn saves_the_selected_shapes_as_a_company_symbol() {
     let g = load(&lib, "FHE102");
     assert_eq!(g.kind(), "");
     assert!(g.pins().is_empty());
-    let b2 = parse_shapes(&spec_from_file(&g).raw_stream).iter().map(|s| s.bbox()).fold([f64::MAX, f64::MAX, f64::MIN, f64::MIN], |b, c| [b[0].min(c[0]), b[1].min(c[1]), b[2].max(c[2]), b[3].max(c[3])]);
+    let b2 =
+        parse_shapes(&spec_from_file(&g).raw_stream).iter().map(|s| s.bbox()).fold([f64::MAX, f64::MAX, f64::MIN, f64::MIN], |b, c| [b[0].min(c[0]), b[1].min(c[1]), b[2].max(c[2]), b[3].max(c[3])]);
     assert!(((b2[1] + b2[3]) / 2.0).abs() <= 0.5, "Mitte bei y = 0: {b2:?}");
     // schlechte Gruppe
     select_shapes(&mut w, 12);
@@ -206,7 +209,12 @@ fn edits_name_kind_pins_and_group_and_deletes() {
 
     // Name, Art und Anschlüsse eines Firmensymbols; die Zeichnung bleibt
     let drawing = parse_shapes(&spec_from_file(&load(&lib, "FHB002")).raw_stream).len();
-    let pins = vec![PinInput { name: "+".into(), x: 0.0, y: 0.0, src: None }, PinInput { name: "-".into(), x: 20.0, y: 0.0, src: None }, PinInput { name: "Y".into(), x: 40.0, y: 0.0, src: None }, PinInput { name: "X".into(), x: 60.0, y: 0.0, src: None }];
+    let pins = vec![
+        PinInput { name: "+".into(), x: 0.0, y: 0.0, src: None },
+        PinInput { name: "-".into(), x: 20.0, y: 0.0, src: None },
+        PinInput { name: "Y".into(), x: 40.0, y: 0.0, src: None },
+        PinInput { name: "X".into(), x: 60.0, y: 0.0, src: None },
+    ];
     let r = se::edit_symbol(&mut w, &EditInput { id: "FHB002".into(), name: Some("Fühler neu".into()), kind: Some("MGer_M".into()), pins: Some(pins), ..base.clone() }).unwrap();
     assert_eq!(r.id, "FHB002");
     let s = load(&lib, "FHB002");
@@ -346,7 +354,8 @@ fn the_drawing_is_read_edited_and_saved_from_the_canvas() {
         DrawShape { kind: "oval".into(), nums: vec![-5.0, -15.0, 10.0, 10.0], width: 0.5, filled: true, ..Default::default() },
     ];
     let pins = vec![PinInput { name: "1".into(), x: 0.0, y: 0.0, src: None }, PinInput { name: "2".into(), x: 0.0, y: -20.0, src: None }];
-    let r = se::save_selection(&mut w, &SaveInput { library: lib_s.clone(), draw: Some(blank), pins: Some(pins), group: "E".into(), group_name: "Eigene Symbole".into(), ..input("Neu gezeichnet") }).unwrap();
+    let r = se::save_selection(&mut w, &SaveInput { library: lib_s.clone(), draw: Some(blank), pins: Some(pins), group: "E".into(), group_name: "Eigene Symbole".into(), ..input("Neu gezeichnet") })
+        .unwrap();
     let spec = spec_from_file(&load(&lib, &r.id));
     assert_eq!((spec.name.as_str(), spec.pins.len(), spec.kind.as_str()), ("Neu gezeichnet", 2, "MGer_B"));
     let sh = parse_shapes(&spec.raw_stream);

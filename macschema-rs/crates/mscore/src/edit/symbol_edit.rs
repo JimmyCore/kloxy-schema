@@ -15,11 +15,11 @@
 //!
 //! Befehl `sym.edit`, Parameter `schlüssel=wert` getrennt durch `;` (siehe [`command`]). Ändert das Schema nicht.
 
-use crate::out::out_plain as out;
-use crate::commands::CommandOut;
 use crate::base::args::{get, parse_args, yes};
-use crate::docs::projdata::company_dir;
 use crate::base::symbols::library_paths;
+use crate::commands::CommandOut;
+use crate::docs::projdata::company_dir;
+use crate::out::out_plain as out;
 use crate::workspace::Workspace;
 use msformat::library::{Library, SymbolFile};
 use msformat::num::key_nums;
@@ -249,7 +249,11 @@ fn selected_shapes(w: &Workspace) -> (Vec<Shape>, usize) {
         let kind = o.kind();
         let base = base_kind(&kind);
         let st = &o.style;
-        let pen = Pen { width: st.num(Attr::Lsize).unwrap_or(1.0), dashed: st.get(Attr::Lkind).map(|v| v.trim() != "0" && !v.trim().is_empty()).unwrap_or(false), filled: st.get(Attr::Fkind).map(|v| v.trim() != "0" && !v.trim().is_empty()).unwrap_or(false) };
+        let pen = Pen {
+            width: st.num(Attr::Lsize).unwrap_or(1.0),
+            dashed: st.get(Attr::Lkind).map(|v| v.trim() != "0" && !v.trim().is_empty()).unwrap_or(false),
+            filled: st.get(Attr::Fkind).map(|v| v.trim() != "0" && !v.trim().is_empty()).unwrap_or(false),
+        };
         let shape = match base {
             "Line" => o.nums("line").filter(|n| n.len() >= 4).map(|n| Shape::line([n[0], n[1]], [n[2], n[3]], pen)),
             "Rect" => o.nums("rect").filter(|n| n.len() >= 4).map(|n| Shape::rect([n[0], n[1]], [n[0] + n[2], n[1] + n[3]], pen)),
@@ -282,14 +286,26 @@ fn selected_shapes(w: &Workspace) -> (Vec<Shape>, usize) {
 
 fn selection_info(w: &Workspace) -> SelectionInfo {
     if w.selection.is_empty() {
-        return SelectionInfo { kind: "nichts".into(), symbol_id: None, shapes: 0, skipped: 0, text: "Im Blatt ist nichts gewählt. Ein Gerät oder Formen wählen, dann „Auswahl als Symbol speichern“.".into() };
+        return SelectionInfo {
+            kind: "nichts".into(),
+            symbol_id: None,
+            shapes: 0,
+            skipped: 0,
+            text: "Im Blatt ist nichts gewählt. Ein Gerät oder Formen wählen, dann „Auswahl als Symbol speichern“.".into(),
+        };
     }
     if let Some(id) = selected_device(w) {
         return SelectionInfo { kind: "geraet".into(), text: format!("Gerät mit Symbol {id} gewählt: gespeichert wird eine Kopie als Firmensymbol."), symbol_id: Some(id), shapes: 0, skipped: 0 };
     }
     let (shapes, skipped) = selected_shapes(w);
     if shapes.is_empty() {
-        return SelectionInfo { kind: "nichts".into(), symbol_id: None, shapes: 0, skipped, text: "Die Auswahl enthält keine Formen, die sich als Symbol speichern lassen (Linie, Rechteck, Oval, Vieleck, Text).".into() };
+        return SelectionInfo {
+            kind: "nichts".into(),
+            symbol_id: None,
+            shapes: 0,
+            skipped,
+            text: "Die Auswahl enthält keine Formen, die sich als Symbol speichern lassen (Linie, Rechteck, Oval, Vieleck, Text).".into(),
+        };
     }
     let more = if skipped > 0 { format!(" ({skipped} nicht übernehmbar)") } else { String::new() };
     SelectionInfo { kind: "formen".into(), symbol_id: None, shapes: shapes.len(), skipped, text: format!("{} Formen gewählt{more}: gespeichert wird ein neues Symbol.", shapes.len()) }
@@ -546,7 +562,8 @@ pub fn save_selection(w: &mut Workspace, input: &SaveInput) -> Result<SavedSymbo
         known.unwrap_or_else(|| if input.group_name.trim().is_empty() { "Eigene Symbole".to_string() } else { input.group_name.trim().to_string() })
     };
     let id = write_symbol(w, &root, &group, &group_name, None, &spec)?;
-    let message = format!("Symbol {id} „{}“ in {} gespeichert. Gesetzte Geräte bekommen es über „Symbol tauschen“.", spec.name, root.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default());
+    let message =
+        format!("Symbol {id} „{}“ in {} gespeichert. Gesetzte Geräte bekommen es über „Symbol tauschen“.", spec.name, root.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default());
     Ok(SavedSymbol { id, name: spec.name, library: root.display().to_string(), message })
 }
 
@@ -582,7 +599,9 @@ pub fn edit_symbol(w: &mut Workspace, input: &EditInput) -> Result<SavedSymbol, 
     guard_library(w, &input.library)?;
     let (root, sector) = library_of_edit(&input.library)?;
     let id = input.id.trim();
-    let (group, item) = split_id(&sector, id).ok_or_else(|| format!("Symbol „{id}“ gehört nicht zum Sektor {sector} der Bibliothek: nur diese Symbole lassen sich ändern. Eine Kopie legt „Auswahl als Symbol speichern“ mit der Kennung als Vorlage an."))?;
+    let (group, item) = split_id(&sector, id).ok_or_else(|| {
+        format!("Symbol „{id}“ gehört nicht zum Sektor {sector} der Bibliothek: nur diese Symbole lassen sich ändern. Eine Kopie legt „Auswahl als Symbol speichern“ mit der Kennung als Vorlage an.")
+    })?;
     let lib = Library::open(&root);
     let path = lib.find(id).ok_or_else(|| format!("Symbol {id} gibt es nicht in {}.", root.display()))?;
     let sym = SymbolFile::load(&path).map_err(|e| format!("Symbol {id} nicht lesbar: {e}"))?;
@@ -605,7 +624,15 @@ pub fn edit_symbol(w: &mut Workspace, input: &EditInput) -> Result<SavedSymbol, 
         spec.fit_frame(frame);
     }
     let new_group = input.group.as_deref().map(|g| g.trim().to_uppercase()).filter(|g| !g.is_empty() && *g != group);
-    let gname = |code: &str| read_groups(&root, &sector).into_iter().find(|g| g.0 == code).map(|g| g.1).unwrap_or_else(|| if input.group_name.trim().is_empty() { "Eigene Symbole".to_string() } else { input.group_name.trim().to_string() });
+    let gname = |code: &str| {
+        read_groups(&root, &sector).into_iter().find(|g| g.0 == code).map(|g| g.1).unwrap_or_else(|| {
+            if input.group_name.trim().is_empty() {
+                "Eigene Symbole".to_string()
+            } else {
+                input.group_name.trim().to_string()
+            }
+        })
+    };
     match new_group {
         None => {
             let n = gname(&group);
@@ -627,7 +654,12 @@ pub fn edit_symbol(w: &mut Workspace, input: &EditInput) -> Result<SavedSymbol, 
                     let _ = t.save(dir);
                 }
             }
-            Ok(SavedSymbol { message: format!("Symbol {id} ist jetzt {id2} „{}“ (Gruppe {g}). Geräte mit der alten Kennung bitte tauschen.", spec.name), id: id2, name: spec.name, library: root.display().to_string() })
+            Ok(SavedSymbol {
+                message: format!("Symbol {id} ist jetzt {id2} „{}“ (Gruppe {g}). Geräte mit der alten Kennung bitte tauschen.", spec.name),
+                id: id2,
+                name: spec.name,
+                library: root.display().to_string(),
+            })
         }
     }
 }
@@ -637,8 +669,10 @@ fn remove_files(w: &mut Workspace, root: &Path, sector: &str, group: &str, item:
     let file = gd.join(format!("{item}.ews"));
     std::fs::remove_file(&file).map_err(|e| format!("Datei {} nicht löschbar: {e}", file.display()))?;
     let index = gd.join("_index.txt");
-    let items: Vec<String> = std::fs::read_to_string(&index).map(|t| t.lines().filter_map(|l| l.trim().strip_prefix("item ").map(|s| s.trim().to_string())).filter(|i| i != item).collect()).unwrap_or_default();
-    std::fs::write(&index, format!("SYMBOLS {}\n{}END\nEOF\n", items.len(), items.iter().map(|i| format!("item {i}\n")).collect::<String>())).map_err(|e| format!("Verzeichnis {} nicht schreibbar: {e}", index.display()))?;
+    let items: Vec<String> =
+        std::fs::read_to_string(&index).map(|t| t.lines().filter_map(|l| l.trim().strip_prefix("item ").map(|s| s.trim().to_string())).filter(|i| i != item).collect()).unwrap_or_default();
+    std::fs::write(&index, format!("SYMBOLS {}\n{}END\nEOF\n", items.len(), items.iter().map(|i| format!("item {i}\n")).collect::<String>()))
+        .map_err(|e| format!("Verzeichnis {} nicht schreibbar: {e}", index.display()))?;
     refresh_library(w, root);
     Ok(())
 }
@@ -682,7 +716,13 @@ fn parse_pins(s: &str) -> Result<Vec<PinInput>, String> {
         .filter(|p| !p.is_empty())
         .map(|p| {
             let v: Vec<&str> = p.split(':').collect();
-            let num = |i: usize| v.get(i).map(|t| t.trim().replace(',', ".")).filter(|t| !t.is_empty()).map(|t| crate::base::num::parse_f64(&t).ok_or_else(|| format!("Anschluss „{p}“: „{t}“ ist keine endliche Zahl."))).unwrap_or(Ok(0.0));
+            let num = |i: usize| {
+                v.get(i)
+                    .map(|t| t.trim().replace(',', "."))
+                    .filter(|t| !t.is_empty())
+                    .map(|t| crate::base::num::parse_f64(&t).ok_or_else(|| format!("Anschluss „{p}“: „{t}“ ist keine endliche Zahl.")))
+                    .unwrap_or(Ok(0.0))
+            };
             Ok(PinInput { name: v[0].trim().to_string(), x: num(1)?, y: num(2)?, src: None })
         })
         .collect()
@@ -703,34 +743,50 @@ pub fn command(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let r: Result<String, String> = (|| {
         guard_library(w, &lib)?;
         match act.as_str() {
-        "liste" | "suche" => {
-            let o = overview(w, Some(&lib).filter(|l| !l.is_empty()).map(String::as_str), get(&args, &["suche", "q"]).unwrap_or(""), true);
-            let names: Vec<String> = o.symbols.iter().take(6).map(|s| format!("{} {}", s.id, s.name)).collect();
-            Ok(format!("Bibliothek {}: {} Symbole{}{}. {}", o.library, o.total, if names.is_empty() { String::new() } else { format!(": {}", names.join("; ")) }, if o.total > 6 { " …" } else { "" }, o.selection.text))
-        }
-        "speichern" | "neu" => {
-            let pins = text(&["anschluesse", "pins"]).map(|p| parse_pins(&p)).transpose()?;
-            let input = SaveInput {
-                name: text(&["name"]).unwrap_or_default(),
-                group: text(&["gruppe", "group"]).unwrap_or_default(),
-                group_name: text(&["gruppenname"]).unwrap_or_default(),
-                kind: text(&["art", "kind"]),
-                pins,
-                source: text(&["quelle", "source"]).unwrap_or_default(),
-                anchor: text(&["anker", "anchor"]).unwrap_or_default(),
-                fields: get(&args, &["felder", "fields"]).map(yes).unwrap_or(false),
-                library: lib.clone(),
-                draw: None,
-            };
-            save_selection(w, &input).map(|s| s.message)
-        }
-        "aendern" => {
-            let pins = text(&["anschluesse", "pins"]).map(|p| parse_pins(&p)).transpose()?;
-            let input = EditInput { id: text(&["id", "kennung"]).unwrap_or_default(), name: text(&["name"]), group: text(&["gruppe", "group"]), group_name: text(&["gruppenname"]).unwrap_or_default(), kind: text(&["art", "kind"]), pins, library: lib.clone(), draw: None };
-            edit_symbol(w, &input).map(|s| s.message)
-        }
-        "loeschen" | "löschen" => delete_symbol(w, get(&args, &["id", "kennung"]).unwrap_or(""), &lib, get(&args, &["trotzdem", "force"]).map(yes).unwrap_or(false)),
-        o => Err(format!("Unbekannte Aktion „{o}“ (liste, speichern, aendern, loeschen).")),
+            "liste" | "suche" => {
+                let o = overview(w, Some(&lib).filter(|l| !l.is_empty()).map(String::as_str), get(&args, &["suche", "q"]).unwrap_or(""), true);
+                let names: Vec<String> = o.symbols.iter().take(6).map(|s| format!("{} {}", s.id, s.name)).collect();
+                Ok(format!(
+                    "Bibliothek {}: {} Symbole{}{}. {}",
+                    o.library,
+                    o.total,
+                    if names.is_empty() { String::new() } else { format!(": {}", names.join("; ")) },
+                    if o.total > 6 { " …" } else { "" },
+                    o.selection.text
+                ))
+            }
+            "speichern" | "neu" => {
+                let pins = text(&["anschluesse", "pins"]).map(|p| parse_pins(&p)).transpose()?;
+                let input = SaveInput {
+                    name: text(&["name"]).unwrap_or_default(),
+                    group: text(&["gruppe", "group"]).unwrap_or_default(),
+                    group_name: text(&["gruppenname"]).unwrap_or_default(),
+                    kind: text(&["art", "kind"]),
+                    pins,
+                    source: text(&["quelle", "source"]).unwrap_or_default(),
+                    anchor: text(&["anker", "anchor"]).unwrap_or_default(),
+                    fields: get(&args, &["felder", "fields"]).map(yes).unwrap_or(false),
+                    library: lib.clone(),
+                    draw: None,
+                };
+                save_selection(w, &input).map(|s| s.message)
+            }
+            "aendern" => {
+                let pins = text(&["anschluesse", "pins"]).map(|p| parse_pins(&p)).transpose()?;
+                let input = EditInput {
+                    id: text(&["id", "kennung"]).unwrap_or_default(),
+                    name: text(&["name"]),
+                    group: text(&["gruppe", "group"]),
+                    group_name: text(&["gruppenname"]).unwrap_or_default(),
+                    kind: text(&["art", "kind"]),
+                    pins,
+                    library: lib.clone(),
+                    draw: None,
+                };
+                edit_symbol(w, &input).map(|s| s.message)
+            }
+            "loeschen" | "löschen" => delete_symbol(w, get(&args, &["id", "kennung"]).unwrap_or(""), &lib, get(&args, &["trotzdem", "force"]).map(yes).unwrap_or(false)),
+            o => Err(format!("Unbekannte Aktion „{o}“ (liste, speichern, aendern, loeschen).")),
         }
     })();
     match r {

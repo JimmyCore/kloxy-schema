@@ -30,7 +30,15 @@ fn main() {
         for p in table.ports_of(&sym) {
             // a short pipe beyond every port and its name
             let (x, y) = (at[0] + p.pt[0], at[1] + p.pt[1]);
-            let out = if p.pt[0] < -1.0 { [-25.0, 0.0] } else if p.pt[0] > 1.0 { [25.0, 0.0] } else if p.pt[1] < 0.0 { [0.0, -25.0] } else { [0.0, 25.0] };
+            let out = if p.pt[0] < -1.0 {
+                [-25.0, 0.0]
+            } else if p.pt[0] > 1.0 {
+                [25.0, 0.0]
+            } else if p.pt[1] < 0.0 {
+                [0.0, -25.0]
+            } else {
+                [0.0, 25.0]
+            };
             let out = if p.pt[0].abs() > 1.0 { [out[0], 0.0] } else { out };
             s.add_line(52, [x, y], [x + out[0], y + out[1]], &style).unwrap();
             s.add_text(52, [x + out[0] * 0.5 - 8.0, y + out[1] * 0.5 + if out[1] == 0.0 { 6.0 } else { 0.0 }], &p.name, 9.0);

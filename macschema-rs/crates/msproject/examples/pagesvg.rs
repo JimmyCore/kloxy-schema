@@ -35,7 +35,12 @@ fn main() {
             }
             Prim::Text { origin, h, text, size, .. } => {
                 for (i, l) in text.split('\n').enumerate() {
-                    svg += &format!("<text x='{}' y='{}' font-size='{size}' fill='{ink}' font-family='Helvetica,Arial,sans-serif'>{}</text>", origin[0], -(origin[1] + h) + size * (0.85 + 1.15 * i as f64), esc(l));
+                    svg += &format!(
+                        "<text x='{}' y='{}' font-size='{size}' fill='{ink}' font-family='Helvetica,Arial,sans-serif'>{}</text>",
+                        origin[0],
+                        -(origin[1] + h) + size * (0.85 + 1.15 * i as f64),
+                        esc(l)
+                    );
                 }
             }
             _ => {}

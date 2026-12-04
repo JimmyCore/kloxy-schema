@@ -140,7 +140,16 @@ fn types_of_the_project_come_into_the_list_once() {
 fn catalog_with_product(tag: &str, terminals: &str) -> (PathBuf, String) {
     let dir = temp(tag).join("Katalog");
     assert_eq!(mscatalog::Catalog::init_with_seed(&dir, &mscatalog::Author("Test".into())).unwrap(), 18);
-    let input = ProductInput { maker: "Schneider".into(), typ: "GV2-TEST9".into(), aggregate_type: "aggr.pu".into(), article_no: "A-1".into(), price: Some(99.0), signal: "Kontakt".into(), terminals: terminals.into(), ..Default::default() };
+    let input = ProductInput {
+        maker: "Schneider".into(),
+        typ: "GV2-TEST9".into(),
+        aggregate_type: "aggr.pu".into(),
+        article_no: "A-1".into(),
+        price: Some(99.0),
+        signal: "Kontakt".into(),
+        terminals: terminals.into(),
+        ..Default::default()
+    };
     let s = ce::save_product(Some(&dir), &input).unwrap();
     (dir, s.id)
 }

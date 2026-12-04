@@ -6,9 +6,9 @@
 //! sonst um zwei Rasterschritte versetzt), `edit.paste.orig` (gleiche Koordinaten auf dem gezeigten Blatt).
 //! Jede Änderung ist ein Rückgängig-Schritt, bei offenem KI-Vorschlag ist sie gesperrt (`BLOCKED`).
 
-use crate::out::{no, ok};
-use crate::commands::CommandOut;
 use crate::base::geometry::snap_grid;
+use crate::commands::CommandOut;
+use crate::out::{no, ok};
 use crate::workspace::Workspace;
 use msformat::session::Clipboard;
 

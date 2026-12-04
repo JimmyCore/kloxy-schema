@@ -4,9 +4,9 @@
 
 use mscatalog::{Author, Catalog};
 use mscore::principle;
-use mscore::{InputEv, Tool};
 use mscore::symbols::SymbolBook;
 use mscore::Workspace;
+use mscore::{InputEv, Tool};
 use std::path::{Path, PathBuf};
 
 fn copy_dir(src: &Path, dst: &Path) {

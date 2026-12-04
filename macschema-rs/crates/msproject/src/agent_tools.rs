@@ -74,11 +74,7 @@ impl ToolCtx<'_> {
     /// Legt den Vorschlag dieser Sitzung an (Schnappschuss, Ausgangsbefunde des Tors), falls es noch keinen gibt.
     pub fn ensure_proposal(&mut self) -> Result<(), String> {
         if let Some(p) = &*self.proposal {
-            return if p.session_id == self.session_id {
-                Ok(())
-            } else {
-                Err(format!("Ein anderer Vorschlag ({}) ist offen. Der Nutzer muss ihn zuerst übernehmen oder verwerfen.", p.agent))
-            };
+            return if p.session_id == self.session_id { Ok(()) } else { Err(format!("Ein anderer Vorschlag ({}) ist offen. Der Nutzer muss ihn zuerst übernehmen oder verwerfen.", p.agent)) };
         }
         let page = self.page;
         let s = self.session.as_mut().ok_or("Kein Dokument geöffnet")?;
@@ -87,7 +83,8 @@ impl ToolCtx<'_> {
         let base = s.snapshot();
         let (base_findings, base_standard) = gate_snapshot(s, self.standard.as_ref(), self.libs);
         let base_pages = s.page_list().into_iter().map(|p| p.0).collect();
-        *self.proposal = Some(Proposal { session_id: self.session_id, agent: self.agent.clone(), page, base, base_len, base_findings, base_standard, base_pages, copied: Vec::new(), removed: 0, modified: 0 });
+        *self.proposal =
+            Some(Proposal { session_id: self.session_id, agent: self.agent.clone(), page, base, base_len, base_findings, base_standard, base_pages, copied: Vec::new(), removed: 0, modified: 0 });
         Ok(())
     }
 
@@ -156,7 +153,8 @@ pub fn run_tool(ctx: &mut ToolCtx, name: &str, input: &Value) -> ToolResult {
                 (Some(l), Some(p)) => s.doc(p.page).map(|d| crate::aufbau::check(l, d, p.base_len)).unwrap_or_default().into_iter().take(12).map(|(h, t)| json!({"handle": h, "text": t})).collect(),
                 _ => Vec::new(),
             };
-            let mut line = if new.is_empty() { "Konsistenz geprüft: ok".to_string() } else { format!("Konsistenz geprüft: {} {}", new.len(), if new.len() == 1 { "neuer Befund" } else { "neue Befunde" }) };
+            let mut line =
+                if new.is_empty() { "Konsistenz geprüft: ok".to_string() } else { format!("Konsistenz geprüft: {} {}", new.len(), if new.len() == 1 { "neuer Befund" } else { "neue Befunde" }) };
             let mut v = json!({"total_findings": set.len(), "new_findings": new});
             if !layout.is_empty() {
                 line.push_str(&format!(", {} neben dem Blattaufbau", layout.len()));
@@ -180,7 +178,10 @@ pub fn run_tool(ctx: &mut ToolCtx, name: &str, input: &Value) -> ToolResult {
                 })
                 .collect();
             let n = v.len();
-            Ok((json!({"devices": v, "bands": {"cable_below_terminals": b.cable, "device_below_terminals": b.device}, "note": "dx = Abstand der Ader von der linken Ader (place_field_feeder 'x' ist die x-Lage der linken Ader)."}), format!("Feldgeräte gelesen ({n})")))
+            Ok((
+                json!({"devices": v, "bands": {"cable_below_terminals": b.cable, "device_below_terminals": b.device}, "note": "dx = Abstand der Ader von der linken Ader (place_field_feeder 'x' ist die x-Lage der linken Ader)."}),
+                format!("Feldgeräte gelesen ({n})"),
+            ))
         }
         "place_field_feeder" => {
             ctx.ensure_proposal()?;
@@ -240,7 +241,8 @@ pub fn run_tool(ctx: &mut ToolCtx, name: &str, input: &Value) -> ToolResult {
             let placed = crate::feldabgang::place(s, page, &pl, &names, &syms, true, false);
             ctx.changed = true;
             let conductors: Vec<Value> = pl.xs.iter().zip(&names).map(|(px, n)| json!({"name": n, "x": r1(*px), "stub_top_y": r1(k + crate::feldabgang::STUB)})).collect();
-            let line = format!("Feldabgang {} gesetzt (Klemmenlinie y {}): {} {}, Kabel {}, Gerät {}", fp.name, r1(k), placed.strip_tag, placed.terminals.join(" "), placed.cable_tag, placed.device_tag);
+            let line =
+                format!("Feldabgang {} gesetzt (Klemmenlinie y {}): {} {}, Kabel {}, Gerät {}", fp.name, r1(k), placed.strip_tag, placed.terminals.join(" "), placed.cable_tag, placed.device_tag);
             Ok((
                 json!({
                     "handle": placed.range.start, "end": placed.range.end,
@@ -263,7 +265,10 @@ pub fn run_tool(ctx: &mut ToolCtx, name: &str, input: &Value) -> ToolResult {
                 .map(|f| json!({"rule": f.rule.name(), "text": f.text, "fixable": matches!(f.fix, Some(crate::standard::StdFix::Styles { .. }) | Some(crate::standard::StdFix::Moves { .. }) | Some(crate::standard::StdFix::SymbolStyle { .. })), "handles": f.objs}))
                 .collect();
             let n = f.len();
-            Ok((json!({"page": p, "standard": format!("{} Version {}", std.name, std.version), "findings": f}), if n == 0 { format!("Firmenstandard geprüft, Blatt {p}: ok") } else { format!("Firmenstandard geprüft, Blatt {p}: {n} {}", if n == 1 { "Abweichung" } else { "Abweichungen" }) }))
+            Ok((
+                json!({"page": p, "standard": format!("{} Version {}", std.name, std.version), "findings": f}),
+                if n == 0 { format!("Firmenstandard geprüft, Blatt {p}: ok") } else { format!("Firmenstandard geprüft, Blatt {p}: {n} {}", if n == 1 { "Abweichung" } else { "Abweichungen" }) },
+            ))
         }
         "fix_standard" => {
             ctx.ensure_proposal()?;
@@ -517,7 +522,10 @@ pub fn run_tool(ctx: &mut ToolCtx, name: &str, input: &Value) -> ToolResult {
             let s = ctx.session.as_ref().ok_or("Kein Dokument geöffnet")?;
             let v: Vec<Value> = msformat::session::pages::plants_of(&s.page_list()).into_iter().map(|(code, name, pages)| json!({"plant": code, "name": name, "pages": pages})).collect();
             let n = v.len();
-            Ok((json!({"plants": v, "note": "Eine Anlage = alle Blätter, deren Titel mit ihrem Kürzel beginnt (Deckblatt und Stromlaufblätter). 'Wie H12' heisst: alle diese Blätter."}), format!("Anlagen gelesen ({n})")))
+            Ok((
+                json!({"plants": v, "note": "Eine Anlage = alle Blätter, deren Titel mit ihrem Kürzel beginnt (Deckblatt und Stromlaufblätter). 'Wie H12' heisst: alle diese Blätter."}),
+                format!("Anlagen gelesen ({n})"),
+            ))
         }
         "copy_pages" => {
             ctx.ensure_proposal()?;
@@ -542,7 +550,8 @@ pub fn run_tool(ctx: &mut ToolCtx, name: &str, input: &Value) -> ToolResult {
             let have: Vec<i64> = list.iter().map(|p| p.0).collect();
             let map = msformat::session::pages::copy_targets(&have, &src, input.get("start").and_then(|v| v.as_i64()))?;
             let n = s.copy_pages(&map, &swaps).map_err(|e| e.to_string())?;
-            let boxes: usize = map.iter().map(|(_, p)| s.doc(*p).map(|d| d.objects.iter().filter(|o| o.kind() == "Symb" && o.get("kind").is_some_and(|k| k.trim().starts_with("LAbb_"))).count()).unwrap_or(0)).sum();
+            let boxes: usize =
+                map.iter().map(|(_, p)| s.doc(*p).map(|d| d.objects.iter().filter(|o| o.kind() == "Symb" && o.get("kind").is_some_and(|k| k.trim().starts_with("LAbb_"))).count()).unwrap_or(0)).sum();
             let first = map[0].1;
             if let Some(p) = ctx.proposal.as_mut() {
                 p.copied.extend(map.iter().copied());
@@ -613,7 +622,12 @@ pub fn run_tool(ctx: &mut ToolCtx, name: &str, input: &Value) -> ToolResult {
             let right = x + chars * size * 0.55;
             let frame = ctx.session.as_ref().and_then(|s| s.doc(page)).map(|d| d.header().frame).ok_or("Blatt nicht gefunden")?;
             if right > frame[0] + frame[2] {
-                return Err(format!("Der Link ist etwa {} breit und ragt bei x={x} über den Zeichenrahmen (rechts bis {}). Weiter links setzen (x ≤ {}) oder kleinere Schrift.", r1(right - x), r1(frame[0] + frame[2]), r1((frame[0] + frame[2] - (right - x)).max(frame[0]))));
+                return Err(format!(
+                    "Der Link ist etwa {} breit und ragt bei x={x} über den Zeichenrahmen (rechts bis {}). Weiter links setzen (x ≤ {}) oder kleinere Schrift.",
+                    r1(right - x),
+                    r1(frame[0] + frame[2]),
+                    r1((frame[0] + frame[2] - (right - x)).max(frame[0]))
+                ));
             }
             let s = ctx.session.as_mut().ok_or("Kein Dokument geöffnet")?;
             let handle = s.add_text(page, [x, y], &text, size).ok_or("Text konnte nicht gesetzt werden")?;
@@ -659,7 +673,16 @@ pub fn run_tool(ctx: &mut ToolCtx, name: &str, input: &Value) -> ToolResult {
             let like_doc = s.doc(like).ok_or("Blatt nicht gefunden")?;
             let has_wires = likes.iter().filter_map(|l| s.doc(*l)).any(|d| d.objects.iter().any(|o| !o.is_locked() && msformat::session::nets::is_wire(o)));
             let free_model = free_texts(like_doc);
-            let base = crate::standard::Standard { check_texts: texts, check_wires: wires && has_wires, check_grid: false, check_terminals: false, check_bands: false, check_tags: false, check_symbols: false, ..Default::default() };
+            let base = crate::standard::Standard {
+                check_texts: texts,
+                check_wires: wires && has_wires,
+                check_grid: false,
+                check_terminals: false,
+                check_bands: false,
+                check_tags: false,
+                check_symbols: false,
+                ..Default::default()
+            };
             let std = crate::standard::learn_pages(&base, s, Some(&likes));
             let mut model: Vec<String> = std
                 .texts
@@ -703,7 +726,12 @@ pub fn run_tool(ctx: &mut ToolCtx, name: &str, input: &Value) -> ToolResult {
                     let (mut n, mut left) = (0, 0);
                     for (i, pos, sz, face, font) in free_texts_at(doc) {
                         // Gegenstück: der nächste freie Text des Vorbilds, höchstens 60 pt entfernt
-                        let twin = free_model.iter().map(|m| (((m.0[0] - pos[0]).powi(2) + (m.0[1] - pos[1]).powi(2)).sqrt(), m)).filter(|x| x.0 <= 60.0).min_by(|a, b| a.0.total_cmp(&b.0)).map(|x| (x.1 .1, x.1 .2 & 1, x.1 .3.clone()));
+                        let twin = free_model
+                            .iter()
+                            .map(|m| (((m.0[0] - pos[0]).powi(2) + (m.0[1] - pos[1]).powi(2)).sqrt(), m))
+                            .filter(|x| x.0 <= 60.0)
+                            .min_by(|a, b| a.0.total_cmp(&b.0))
+                            .map(|x| (x.1 .1, x.1 .2 & 1, x.1 .3.clone()));
                         let Some((wsz, wbold, wfont)) = twin.or_else(|| usual_free.clone()) else {
                             left += 1;
                             continue;
@@ -745,8 +773,13 @@ pub fn run_tool(ctx: &mut ToolCtx, name: &str, input: &Value) -> ToolResult {
                 }
             }
             if fixes.is_empty() {
-                let empty: Vec<i64> = targets.iter().copied().filter(|t| s.doc(*t).is_some_and(|d| !d.objects.iter().any(|o| !o.is_locked() && o.text().is_some_and(|x| !x.trim().is_empty())))).collect();
-                let note = if empty.is_empty() { format!("Nichts zu ändern: Was sich von Blatt {like} ablesen lässt, ist auf den Zielblättern schon gleich.") } else { format!("Nichts zu ändern: Blatt {} hat keine eigenen Texte (nur das Formular).", msformat::session::pages::compact_pages(&empty)) };
+                let empty: Vec<i64> =
+                    targets.iter().copied().filter(|t| s.doc(*t).is_some_and(|d| !d.objects.iter().any(|o| !o.is_locked() && o.text().is_some_and(|x| !x.trim().is_empty())))).collect();
+                let note = if empty.is_empty() {
+                    format!("Nichts zu ändern: Was sich von Blatt {like} ablesen lässt, ist auf den Zielblättern schon gleich.")
+                } else {
+                    format!("Nichts zu ändern: Blatt {} hat keine eigenen Texte (nur das Formular).", msformat::session::pages::compact_pages(&empty))
+                };
                 return Ok((json!({"applied": 0, "model": model, "left": changed, "note": note}), format!("Stil wie Blatt {like}: nichts zu ändern")));
             }
             let n = crate::standard::apply_fixes(s, &fixes, &crate::standard::follow_route, true).map_err(|e| e.to_string())?;
@@ -821,7 +854,9 @@ fn free_texts_at(doc: &msformat::doc::Doc) -> Vec<(usize, [f64; 2], f64, i32, St
         .iter()
         .enumerate()
         .filter(|(_, o)| !o.is_locked() && msformat::style::base_kind(&o.kind()) == "Text" && o.text().is_some_and(|t| !t.trim().is_empty()))
-        .filter_map(|(i, o)| o.nums("rect").filter(|r| r.len() >= 2).map(|r| (i, [r[0], r[1]], o.style.tsize(), o.style.tface(), o.style.get(msformat::style::Attr::Tfont).unwrap_or("").trim().to_string())))
+        .filter_map(|(i, o)| {
+            o.nums("rect").filter(|r| r.len() >= 2).map(|r| (i, [r[0], r[1]], o.style.tsize(), o.style.tface(), o.style.get(msformat::style::Attr::Tfont).unwrap_or("").trim().to_string()))
+        })
         .collect()
 }
 
@@ -848,7 +883,11 @@ fn style_summary(doc: &msformat::doc::Doc, page: i64) -> Value {
             } else {
                 continue;
             };
-            *texts.entry(key).or_default().entry(((o.style.tsize() * 100.0).round() as i64, o.style.tface() & 1 == 1, o.style.get(msformat::style::Attr::Tfont).unwrap_or("").trim().to_string())).or_default() += 1;
+            *texts
+                .entry(key)
+                .or_default()
+                .entry(((o.style.tsize() * 100.0).round() as i64, o.style.tface() & 1 == 1, o.style.get(msformat::style::Attr::Tfont).unwrap_or("").trim().to_string()))
+                .or_default() += 1;
         } else if msformat::session::nets::is_wire(o) {
             *wires.entry((o.style.lsize() * 100.0).round() as i64).or_default() += 1;
         }

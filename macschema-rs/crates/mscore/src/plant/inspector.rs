@@ -16,10 +16,10 @@
 //! „Auswahl hat sich geändert“. Ohne Signatur (Befehlszeile) wirkt der Befehl auf die aktuelle Auswahl.
 //! * `dev.type` (Artikeltyp) gehört zu `articles.rs`; der Inspektor ruft ihn auf
 
-use crate::out::{out};
 use crate::base::args::{get, parse_args};
 use crate::commands::{CommandOut, Inspect};
 use crate::draw::tools::{follow_route, Tool};
+use crate::out::out;
 use crate::workspace::Workspace;
 use msformat::session::nav::LinkTarget;
 use msformat::session::objgeom::has_rect;
@@ -294,7 +294,14 @@ pub(crate) fn detail(w: &mut Workspace) -> Option<InspectDetail> {
         d.wire = Some(WireDetail { runs: wire_runs, segments: d.n_line, length });
     }
     if !stroke.is_empty() && stroke.len() == d.units {
-        d.stroke = Some(StrokeDetail { lsize: same(&lsizes).map(|v| v as f64 / 100.0), lkind: same(&lkinds), lcolor: same(&lcolors), fill: !fill.is_empty() && fill.len() == d.units, fkind: same(&fkinds), fcolor: same(&fcolors) });
+        d.stroke = Some(StrokeDetail {
+            lsize: same(&lsizes).map(|v| v as f64 / 100.0),
+            lkind: same(&lkinds),
+            lcolor: same(&lcolors),
+            fill: !fill.is_empty() && fill.len() == d.units,
+            fkind: same(&fkinds),
+            fcolor: same(&fcolors),
+        });
     }
 
     // ein einzelnes Gerät
@@ -405,7 +412,9 @@ pub(crate) fn detail(w: &mut Workspace) -> Option<InspectDetail> {
         return Some(d);
     }
     let mut parts = Vec::new();
-    for (n, one, many) in [(d.n_dev, "Gerät", "Geräte"), (d.n_line, "Leitung", "Leitungen"), (d.n_text, "Text", "Texte"), (d.n_shape, "Form", "Formen"), (d.n_point, "Punkt", "Punkte"), (d.n_other, "Objekt", "Objekte")] {
+    for (n, one, many) in
+        [(d.n_dev, "Gerät", "Geräte"), (d.n_line, "Leitung", "Leitungen"), (d.n_text, "Text", "Texte"), (d.n_shape, "Form", "Formen"), (d.n_point, "Punkt", "Punkte"), (d.n_other, "Objekt", "Objekte")]
+    {
         if n > 0 {
             parts.push(format!("{n} {}", if n == 1 { one } else { many }));
         }

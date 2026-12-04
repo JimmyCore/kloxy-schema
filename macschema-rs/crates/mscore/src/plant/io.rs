@@ -12,9 +12,9 @@
 //! Änderungen am Schema sind ein Rückgängig-Schritt (bei Fehler zurückgerollt, bei 0 Änderungen weggenommen). Änderungen
 //! nur an der Projektdatei (Sidecar `<Name>.schemagpt.json`) sind kein Schritt, werden aber sofort gespeichert.
 
-use crate::out::{all_pages, out};
 use crate::base::args::{bare, get, norm_tag, parse_args};
 use crate::commands::CommandOut;
+use crate::out::{all_pages, out};
 use crate::workspace::Workspace;
 use msformat::session::datapoints::{channel_of, default_patterns, Channel, DataPoint};
 use msformat::session::nets::page_graph;
@@ -169,7 +169,11 @@ pub fn controllers(w: &mut Workspace) -> Vec<ControllerInfo> {
             }
             channels.push(ChannelInfo { pin: pin.trim().to_string(), kind: ch.code(), used, device: devices.join(", ") });
         }
-        let counts = ["DI", "DO", "AI", "AO"].iter().map(|k| KindCount { kind: k, used: channels.iter().filter(|c| c.kind == *k && c.used).count(), total: channels.iter().filter(|c| c.kind == *k).count() }).filter(|c| c.total > 0).collect();
+        let counts = ["DI", "DO", "AI", "AO"]
+            .iter()
+            .map(|k| KindCount { kind: k, used: channels.iter().filter(|c| c.kind == *k && c.used).count(), total: channels.iter().filter(|c| c.kind == *k).count() })
+            .filter(|c| c.total > 0)
+            .collect();
         let matched = pattern_matches(&name, &tag, &pats);
         res.push(ControllerInfo { tag, name, page, matched, counts, channels });
     }
@@ -195,14 +199,25 @@ pub fn io_module(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
     let args = parse_args(arg);
-    let name = get(&args, &["name", "muster", "geraet", "gerät", "steuergeraet", "steuergerät"]).or_else(|| bare(&args).filter(|b| !matches!(b.to_lowercase().as_str(), "anlegen" | "aendern" | "ändern" | "entfernen" | "liste"))).unwrap_or("").trim().to_string();
-    let act = get(&args, &["aktion", "action"]).map(str::to_lowercase).or_else(|| bare(&args).map(str::to_lowercase).filter(|b| matches!(b.as_str(), "anlegen" | "aendern" | "ändern" | "entfernen" | "liste"))).unwrap_or_else(|| if name.is_empty() { "liste".into() } else { "anlegen".into() });
+    let name = get(&args, &["name", "muster", "geraet", "gerät", "steuergeraet", "steuergerät"])
+        .or_else(|| bare(&args).filter(|b| !matches!(b.to_lowercase().as_str(), "anlegen" | "aendern" | "ändern" | "entfernen" | "liste")))
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    let act = get(&args, &["aktion", "action"])
+        .map(str::to_lowercase)
+        .or_else(|| bare(&args).map(str::to_lowercase).filter(|b| matches!(b.as_str(), "anlegen" | "aendern" | "ändern" | "entfernen" | "liste")))
+        .unwrap_or_else(|| if name.is_empty() { "liste".into() } else { "anlegen".into() });
     let eq = |a: &str, b: &str| a.trim().eq_ignore_ascii_case(b.trim());
     match act.as_str() {
         "liste" => {
             let list = controllers(w);
             let own = w.kp.as_ref().map(|k| k.controllers.clone()).unwrap_or_default();
-            let head = if own.is_empty() { format!("Keine eigenen Steuergeräte festgelegt, es gelten die Vorgaben ({}).", default_patterns().join(", ")) } else { format!("Steuergeräte: {}.", own.join(", ")) };
+            let head = if own.is_empty() {
+                format!("Keine eigenen Steuergeräte festgelegt, es gelten die Vorgaben ({}).", default_patterns().join(", "))
+            } else {
+                format!("Steuergeräte: {}.", own.join(", "))
+            };
             let found: Vec<String> = list.iter().filter(|c| c.matched).map(|c| format!("{} (Blatt {}: {})", c.tag, c.page, counts_text(c))).collect();
             let tail = if found.is_empty() { " Kein Gerät mit Kanälen passt dazu.".to_string() } else { format!(" Gefunden: {}.", found.join("; ")) };
             out(w, true, format!("{head}{tail}"), vec![])
@@ -225,9 +240,14 @@ pub fn io_module(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
                 return out(w, false, e, vec![]);
             }
             invalidate(w);
-            let hit: Vec<String> = controllers(w).into_iter().filter(|c| pattern_matches(&c.name, &c.tag, std::slice::from_ref(&name))).map(|c| format!("{} auf Blatt {} ({})", c.tag, c.page, counts_text(&c))).collect();
+            let hit: Vec<String> =
+                controllers(w).into_iter().filter(|c| pattern_matches(&c.name, &c.tag, std::slice::from_ref(&name))).map(|c| format!("{} auf Blatt {} ({})", c.tag, c.page, counts_text(&c))).collect();
             let note = if first_own { " Ab jetzt gelten nur noch die eigenen Muster." } else { "" };
-            let msg = if hit.is_empty() { format!("„{name}“ als Steuergerät festgelegt, aber noch kein Gerät mit Kanal-Anschlüssen (DI1, AO2 …) passt dazu.{note}") } else { format!("Steuergerät „{name}“ festgelegt: {}.{note}", hit.join("; ")) };
+            let msg = if hit.is_empty() {
+                format!("„{name}“ als Steuergerät festgelegt, aber noch kein Gerät mit Kanal-Anschlüssen (DI1, AO2 …) passt dazu.{note}")
+            } else {
+                format!("Steuergerät „{name}“ festgelegt: {}.{note}", hit.join("; "))
+            };
             out(w, true, msg, vec![])
         }
         "aendern" | "ändern" => {
@@ -236,7 +256,12 @@ pub fn io_module(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
                 return out(w, false, "Zum Ändern gehören das bisherige Muster (name=…) und das neue (neu=…).", vec![]);
             }
             let Some(i) = w.kp.as_ref().and_then(|k| k.controllers.iter().position(|c| eq(c, &name))) else {
-                return out(w, false, format!("„{name}“ ist kein festgelegtes Steuergerät. Festgelegt: {}.", w.kp.as_ref().map(|k| k.controllers.join(", ")).filter(|s| !s.is_empty()).unwrap_or_else(|| "keine".into())), vec![]);
+                return out(
+                    w,
+                    false,
+                    format!("„{name}“ ist kein festgelegtes Steuergerät. Festgelegt: {}.", w.kp.as_ref().map(|k| k.controllers.join(", ")).filter(|s| !s.is_empty()).unwrap_or_else(|| "keine".into())),
+                    vec![],
+                );
             };
             if w.kp.as_ref().expect("Anlagenmodell vorhanden: kp.position weiter oben hat ein Gerät gefunden").controllers.iter().enumerate().any(|(j, c)| j != i && eq(c, &new)) {
                 return out(w, false, format!("„{new}“ ist schon festgelegt."), vec![]);
@@ -356,7 +381,12 @@ pub fn io_assign(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
             return out(w, false, "Das Steuergerät lässt sich nicht mit sich selbst verbinden.", vec![]);
         }
         let other: Vec<String> = cands.iter().map(|c| c.1.to_string()).collect();
-        return out(w, false, format!("{dev} steht auf Blatt {}, das Steuergerät {ctrl} auf Blatt {cpage}. Die Leitung braucht Abbruchstellen (Verweise) oder beide Geräte auf einem Blatt.", other.join(", ")), vec![]);
+        return out(
+            w,
+            false,
+            format!("{dev} steht auf Blatt {}, das Steuergerät {ctrl} auf Blatt {cpage}. Die Leitung braucht Abbruchstellen (Verweise) oder beide Geräte auf einem Blatt.", other.join(", ")),
+            vec![],
+        );
     };
     // Anschlusspunkte auf dem Blatt
     let (a, b, df) = {
@@ -386,7 +416,9 @@ pub fn io_assign(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         } else {
             dev_pins.iter().find(|p| p.0.eq_ignore_ascii_case(&dpin)).cloned()
         };
-        let Some((name, b, free)) = pick else { return out(w, false, format!("{dev} hat keinen Anschluss „{dpin}“. Vorhanden: {}.", dev_pins.iter().map(|p| p.0.clone()).collect::<Vec<_>>().join(", ")), vec![]) };
+        let Some((name, b, free)) = pick else {
+            return out(w, false, format!("{dev} hat keinen Anschluss „{dpin}“. Vorhanden: {}.", dev_pins.iter().map(|p| p.0.clone()).collect::<Vec<_>>().join(", ")), vec![]);
+        };
         if !free {
             return out(w, false, format!("Anschluss {name} von {dev} ist schon belegt."), vec![]);
         }
@@ -490,8 +522,26 @@ pub fn io_sheets(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         return out(w, false, "Das braucht ein geöffnetes Schema.", vec![]);
     }
     let kp = w.kp.as_ref().expect("Anlagenmodell vorhanden: ensure_kp weiter oben");
-    let rows: Vec<Vec<String>> = pts.iter().map(|p| vec![p.anl.clone(), p.aggregate.clone(), p.code.clone(), p.function.to_string(), kp.full_designation(&p.anl, &p.ort, &p.device), format!("{} {}", p.channel.code(), p.controller), p.page.to_string()]).collect();
-    let spec = TableSpec { title: "E/A-Liste".into(), headers: ["Anlage", "Aggregat", "Datenpunkt", "Funktion", "Gerät", "Kanal", "Blatt"].iter().map(|s| s.to_string()).collect(), widths: vec![1.5, 3.0, 1.5, 2.0, 3.0, 3.0, 1.0], rows };
+    let rows: Vec<Vec<String>> = pts
+        .iter()
+        .map(|p| {
+            vec![
+                p.anl.clone(),
+                p.aggregate.clone(),
+                p.code.clone(),
+                p.function.to_string(),
+                kp.full_designation(&p.anl, &p.ort, &p.device),
+                format!("{} {}", p.channel.code(), p.controller),
+                p.page.to_string(),
+            ]
+        })
+        .collect();
+    let spec = TableSpec {
+        title: "E/A-Liste".into(),
+        headers: ["Anlage", "Aggregat", "Datenpunkt", "Funktion", "Gerät", "Kanal", "Blatt"].iter().map(|s| s.to_string()).collect(),
+        widths: vec![1.5, 3.0, 1.5, 2.0, 3.0, 3.0, 1.0],
+        rows,
+    };
     let existing = kp.table_pages.get("io").cloned().unwrap_or_default();
     w.checkpoint();
     w.mark_side();

@@ -74,16 +74,30 @@ fn swap_contactor_coil_keeps_contacts() {
     let coils = lib_symbols("MKon_K");
     // -K12: auxiliary relay with contacts on several pages, no sub symbols
     let i = tag_group(&s, 12, "-K12");
-    let sign = s.doc(12).unwrap().objects.iter().find(|o| o.kind() == "Symb" && s.doc(12).unwrap().group_of(i).map(|(a, b)| s.doc(12).unwrap().objects[a..=b].iter().any(|x| std::ptr::eq(x, *o))).unwrap_or(false)).map(|o| o.get("kind").unwrap_or_default()).unwrap();
+    let sign = s
+        .doc(12)
+        .unwrap()
+        .objects
+        .iter()
+        .find(|o| o.kind() == "Symb" && s.doc(12).unwrap().group_of(i).map(|(a, b)| s.doc(12).unwrap().objects[a..=b].iter().any(|x| std::ptr::eq(x, *o))).unwrap_or(false))
+        .map(|o| o.get("kind").unwrap_or_default())
+        .unwrap();
     println!("coil kind {sign}");
     let slots = |s: &Session| {
         let p = s.project().unwrap();
         p.symbols().filter(|r| r.get_str("kind").map(|k| k.starts_with('L') && k.contains("Kon")).unwrap_or(false) && msformat::session::xref::master_of(r).is_some()).count()
     };
     let linked_before = slots(&s);
-    let old_sign = s.project().unwrap().symbols().find(|r| {
-        r.get_str("kind").map(|k| k.trim() == "MKon_K").unwrap_or(false) && r.get_str("ken").and_then(|k| s.project().unwrap().ken(k.trim().parse().ok()?).and_then(|kr| kr.get_str("txt"))).as_deref() == Some("K12")
-    }).and_then(|r| r.get_str("sign")).unwrap();
+    let old_sign = s
+        .project()
+        .unwrap()
+        .symbols()
+        .find(|r| {
+            r.get_str("kind").map(|k| k.trim() == "MKon_K").unwrap_or(false)
+                && r.get_str("ken").and_then(|k| s.project().unwrap().ken(k.trim().parse().ok()?).and_then(|kr| kr.get_str("txt"))).as_deref() == Some("K12")
+        })
+        .and_then(|r| r.get_str("sign"))
+        .unwrap();
     // a coil with fewer contacts than are assigned is refused, nothing changes
     let fewer = coils.iter().find(|c| c.id() != old_sign.trim() && msformat::session::xref::library_slots(c).len() < 4).unwrap();
     let n0 = s.doc(12).unwrap().objects.len();

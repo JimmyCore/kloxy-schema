@@ -187,7 +187,8 @@ fn collect(doc: &Doc, g: &mut PageGraph) {
     }
     for (s, e) in doc.all_groups() {
         let objs = &doc.objects[s..=e];
-        let pnts: Vec<(usize, [f64; 2])> = objs.iter().enumerate().filter(|(_, o)| o.kind() == "sPnt").filter_map(|(i, o)| o.nums("pt").filter(|v| v.len() >= 2).map(|p| (s + i, [p[0], p[1]]))).collect();
+        let pnts: Vec<(usize, [f64; 2])> =
+            objs.iter().enumerate().filter(|(_, o)| o.kind() == "sPnt").filter_map(|(i, o)| o.nums("pt").filter(|v| v.len() >= 2).map(|p| (s + i, [p[0], p[1]]))).collect();
         if pnts.is_empty() {
             continue;
         }
@@ -593,11 +594,18 @@ impl Session {
                 if !seen.insert(id) {
                     continue;
                 }
-                let names: Vec<&String> = pot.names.get(&id).map(|s| s.iter().filter(|x| super::sim::source_side(x).is_some() || x.trim().to_ascii_uppercase().starts_with("PE")).collect()).unwrap_or_default();
+                let names: Vec<&String> =
+                    pot.names.get(&id).map(|s| s.iter().filter(|x| super::sim::source_side(x).is_some() || x.trim().to_ascii_uppercase().starts_with("PE")).collect()).unwrap_or_default();
                 if names.len() >= 2 {
                     let page = pot.pages_of(id).iter().next().copied().unwrap_or(*n);
                     let objs = pot.objects_on(id, page);
-                    out.push(Finding { severity: Severity::Error, page, objs, at: None, text: format!("Verschiedene Potentiale verbunden: {}", names.iter().map(|x| x.as_str()).collect::<Vec<_>>().join(" und ")) });
+                    out.push(Finding {
+                        severity: Severity::Error,
+                        page,
+                        objs,
+                        at: None,
+                        text: format!("Verschiedene Potentiale verbunden: {}", names.iter().map(|x| x.as_str()).collect::<Vec<_>>().join(" und ")),
+                    });
                 }
             }
         }
@@ -821,11 +829,7 @@ impl Session {
     /// Wire segments of a page (x0, y0, x1, y1), for snapping onto wires.
     pub fn wire_segments(&self, num: i64) -> Vec<[f64; 4]> {
         let Some(doc) = self.doc(num) else { return vec![] };
-        doc.objects
-            .iter()
-            .filter(|o| is_wire(o))
-            .filter_map(|o| o.nums("line").filter(|v| v.len() >= 4).map(|v| [v[0], v[1], v[2], v[3]]))
-            .collect()
+        doc.objects.iter().filter(|o| is_wire(o)).filter_map(|o| o.nums("line").filter(|v| v.len() >= 4).map(|v| [v[0], v[1], v[2], v[3]])).collect()
     }
 }
 

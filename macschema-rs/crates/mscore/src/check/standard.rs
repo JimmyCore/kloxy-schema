@@ -5,11 +5,11 @@
 //! Rückgängig-Schritt, Befunde werden nach Nummer der Prüfung angesprochen (`gen` muss noch stimmen).
 
 use crate::check::checks::{find_symbol, Finding};
-use crate::out::{all_pages, out};
 use crate::commands::CommandOut;
+use crate::out::{all_pages, out};
 use crate::workspace::Workspace;
 use msformat::library::SymbolFile;
-use msproject::standard::{self, ProjectStamp, StdFinding, StdFix, StdRule, Standard, TEXT_KINDS};
+use msproject::standard::{self, ProjectStamp, Standard, StdFinding, StdFix, StdRule, TEXT_KINDS};
 use serde::Serialize;
 use std::collections::HashMap;
 
@@ -164,7 +164,9 @@ impl Workspace {
         }
         let syms = self.std_symbols(&std);
         self.checkpoint();
-        let r = standard::apply_fixes_with(self.session.as_mut().expect("Schema offen: weiter oben in dieser Funktion geprüft"), &fixes, &standard::follow_route, true, &|id| syms.get(id.trim()).cloned());
+        let r = standard::apply_fixes_with(self.session.as_mut().expect("Schema offen: weiter oben in dieser Funktion geprüft"), &fixes, &standard::follow_route, true, &|id| {
+            syms.get(id.trim()).cloned()
+        });
         match r {
             Ok((0, errors)) => {
                 self.drop_checkpoint();

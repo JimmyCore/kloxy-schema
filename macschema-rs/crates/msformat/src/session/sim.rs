@@ -384,7 +384,8 @@ pub fn simulate(pot: &Potentials, state: &SimState) -> SimResult {
     let sources: Vec<(String, usize)> = by_name.into_iter().filter_map(|(n, (_, p))| Some((n, *idx.get(&p)?))).collect();
     let mut coils_on = state.coils_on.clone();
     // time relays: coils whose library name says so
-    let timer_kinds: HashMap<i64, TimerKind> = syms.iter().filter(|s| is_coil(pot.kinds.get(s).map(|k| k.as_str()).unwrap_or(""))).filter_map(|s| Some((*s, timer_kind(pot.sym_names.get(s)?)?))).collect();
+    let timer_kinds: HashMap<i64, TimerKind> =
+        syms.iter().filter(|s| is_coil(pot.kinds.get(s).map(|k| k.as_str()).unwrap_or(""))).filter_map(|s| Some((*s, timer_kind(pot.sym_names.get(s)?)?))).collect();
     let mut phases: HashMap<i64, Phase> = timer_kinds.keys().map(|c| (*c, state.timers.get(c).copied().unwrap_or(Phase::Idle))).collect();
     let mut out = SimResult::default();
     let mut stable = false;
@@ -460,9 +461,7 @@ pub fn simulate(pot: &Potentials, state: &SimState) -> SimResult {
                     sides.push((root, ph, ret));
                 }
             }
-            let on = sides.iter().enumerate().any(|(a, x)| {
-                sides.iter().enumerate().any(|(b, y)| a != b && ((!x.1.is_empty() && y.2) || x.1.iter().any(|p| y.1.iter().any(|q| p != q))))
-            });
+            let on = sides.iter().enumerate().any(|(a, x)| sides.iter().enumerate().any(|(b, y)| a != b && ((!x.1.is_empty() && y.2) || x.1.iter().any(|p| y.1.iter().any(|q| p != q)))));
             if on {
                 energized.insert(s);
             }
@@ -474,10 +473,22 @@ pub fn simulate(pot: &Potentials, state: &SimState) -> SimResult {
             let on = new_coils.contains(c);
             let cur = phases.get(c).copied().unwrap_or(Phase::Idle);
             let next = match (kind, on) {
-                (TimerKind::On, true) => if cur == Phase::Idle { Phase::Running } else { cur },
+                (TimerKind::On, true) => {
+                    if cur == Phase::Idle {
+                        Phase::Running
+                    } else {
+                        cur
+                    }
+                }
                 (TimerKind::On, false) => Phase::Idle,
                 (TimerKind::Off, true) => Phase::Active,
-                (TimerKind::Off, false) => if cur == Phase::Active { Phase::Releasing } else { cur },
+                (TimerKind::Off, false) => {
+                    if cur == Phase::Active {
+                        Phase::Releasing
+                    } else {
+                        cur
+                    }
+                }
             };
             new_phases.insert(*c, next);
         }

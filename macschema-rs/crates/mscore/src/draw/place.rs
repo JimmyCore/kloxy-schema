@@ -143,7 +143,11 @@ fn eval(ix: &SnapIndex, pins: &[P], bind: bool, locked: &HashSet<usize>) -> Eval
     let single = pins.len() == 1;
     let conn: Vec<bool> = pins
         .iter()
-        .map(|p| splits.iter().any(|s| same(*p, [s.first[2], s.first[3]]) || same(*p, [s.second[0], s.second[1]])) || ix.within(*p, 0.02).iter().any(|i| same(ix.pts[*i as usize].p, *p)) || (single && ix.lines_at(*p) > 0))
+        .map(|p| {
+            splits.iter().any(|s| same(*p, [s.first[2], s.first[3]]) || same(*p, [s.second[0], s.second[1]]))
+                || ix.within(*p, 0.02).iter().any(|i| same(ix.pts[*i as usize].p, *p))
+                || (single && ix.lines_at(*p) > 0)
+        })
         .collect();
     let score = conn.iter().filter(|c| **c).count();
     Eval { splits, conn, score, keep }
@@ -295,7 +299,11 @@ impl Workspace {
         let tag = self.place_tag_preview(page, &g);
         let hint = if !ev.splits.is_empty() {
             let n = ev.splits.len();
-            if n == 1 { "Klick bindet in die Leitung ein, Alt: nur ablegen".to_string() } else { format!("Klick bindet in {n} Leitungen ein, Alt: nur ablegen") }
+            if n == 1 {
+                "Klick bindet in die Leitung ein, Alt: nur ablegen".to_string()
+            } else {
+                format!("Klick bindet in {n} Leitungen ein, Alt: nur ablegen")
+            }
         } else if !ev.keep.is_empty() {
             "Abzweig zwischen den Anschlüssen: hier nicht setzbar, Alt: nur ablegen".to_string()
         } else if turn {
@@ -391,7 +399,10 @@ impl Workspace {
                 }
                 // SPS-Symbole sind Geräte: auf einem Prinzipblatt wären sie nur Bild (kein Kennzeichen, kein Verweis, keine Karte)
                 if msproject::plcsymbols::is_plc_symbol(&id) && self.session.as_ref().is_some_and(|s| s.is_principle_sheet(ev.page)) {
-                    self.set_message(format!("Nicht gesetzt: Blatt {} ist ein Prinzipschema. SPS-Karten und Kanal-Boxen gehören auf ein Elektroblatt (dort werden sie Geräte mit Kennzeichen und Verweis).", ev.page));
+                    self.set_message(format!(
+                        "Nicht gesetzt: Blatt {} ist ein Prinzipschema. SPS-Karten und Kanal-Boxen gehören auf ein Elektroblatt (dort werden sie Geräte mit Kennzeichen und Verweis).",
+                        ev.page
+                    ));
                     out.guides = plan.guides.clone();
                     out.place_plan = Some(plan);
                     return;
@@ -428,7 +439,9 @@ impl Workspace {
                                 self.tool.place = None;
                                 self.tool.tool = Tool::Select;
                             }
-                            None => self.set_message(format!("{} gesetzt{}{}{}", g.name, if tags > 0 { ", Kennzeichen vergeben" } else { "" }, if terms > 0 { ", Klemme nummeriert" } else { "" }, bound)),
+                            None => {
+                                self.set_message(format!("{} gesetzt{}{}{}", g.name, if tags > 0 { ", Kennzeichen vergeben" } else { "" }, if terms > 0 { ", Klemme nummeriert" } else { "" }, bound))
+                            }
                         }
                         // der Plan für den nächsten Klick an derselben Stelle (Kennzeichen, Anschlüsse am neuen Gerät)
                         if let Some((mut next, _)) = self.plan_place(ev.page, raw, ev.tol, ev.alt) {

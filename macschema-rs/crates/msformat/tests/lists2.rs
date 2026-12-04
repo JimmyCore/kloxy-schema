@@ -31,7 +31,19 @@ fn cabinet_parts_list() {
     assert_eq!(contactor.total(), Some(100.0 * contactor.qty as f64));
     // every master device is counted once
     let n: usize = cabs.iter().flat_map(|c| &c.parts).map(|p| p.qty).sum();
-    let masters = s.project().unwrap().symbols().filter(|r| r.get_str("kind").map(|k| { let k = k.trim().to_string(); k.starts_with('M') && !k.contains("Kab") && !k.contains("Abb") }).unwrap_or(false)).count();
+    let masters = s
+        .project()
+        .unwrap()
+        .symbols()
+        .filter(|r| {
+            r.get_str("kind")
+                .map(|k| {
+                    let k = k.trim().to_string();
+                    k.starts_with('M') && !k.contains("Kab") && !k.contains("Abb")
+                })
+                .unwrap_or(false)
+        })
+        .count();
     assert_eq!(n, masters);
 }
 

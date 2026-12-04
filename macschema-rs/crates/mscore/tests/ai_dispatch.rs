@@ -77,7 +77,27 @@ fn spoken_words_go_into_the_conversation_and_the_realtime_session_has_the_tools(
     assert!(inst.contains("kloxy") && inst.contains("Leiter") && inst.contains("Prinzipschemas"));
     assert_eq!(rt["audio"]["output"]["voice"], "marin");
     let names: Vec<&str> = rt["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
-    assert_eq!(names, ["start_task", "list_tasks", "task_detail", "answer_task", "decide_proposal", "show_page", "typicals", "project_pages", "plants", "copy_plant", "copy_sheets", "delete_sheets", "page_devices", "search_articles", "set_article", "report_problem"]);
+    assert_eq!(
+        names,
+        [
+            "start_task",
+            "list_tasks",
+            "task_detail",
+            "answer_task",
+            "decide_proposal",
+            "show_page",
+            "typicals",
+            "project_pages",
+            "plants",
+            "copy_plant",
+            "copy_sheets",
+            "delete_sheets",
+            "page_devices",
+            "search_articles",
+            "set_article",
+            "report_problem"
+        ]
+    );
     // ohne Schema: Blatt zeigen und Artikel setzen melden es
     assert!(w.ai_dispatch_call("show_page", &json!({ "page": 3 })).unwrap_err().contains("gibt es nicht"));
     assert!(w.ai_dispatch_call("set_article", &json!({ "page": 3, "tag": "-M1", "article": "Biral A 401" })).is_err());

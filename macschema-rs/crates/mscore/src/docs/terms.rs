@@ -3,9 +3,9 @@
 //! ein Befehl nichts, wird der Schritt wieder weggenommen. Parameter kommen als Text in `arg`:
 //! `schlüssel=wert` getrennt durch `;` (Schlüssel siehe je Funktion), Vorgaben wie im alten Dialog.
 
-use crate::out::{all_pages, out};
 use crate::base::args::{get, norm_tag, parse_args, yes};
 use crate::commands::CommandOut;
+use crate::out::{all_pages, out};
 use crate::workspace::Workspace;
 use msformat::session::nets::Severity;
 use msformat::session::wirelist::{CableCore, Numbering};
@@ -168,7 +168,7 @@ pub fn cable_cable(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         })
         .collect();
     let more = if cables.len() > 8 { format!(" … und {} weitere", cables.len() - 8) } else { String::new() };
-    let tail = if open > 0 { format!(" {open} Kabel mit Adern ohne beide Enden." ) } else { String::new() };
+    let tail = if open > 0 { format!(" {open} Kabel mit Adern ohne beide Enden.") } else { String::new() };
     out(w, true, format!("{} Kabel, {} Adern: {}{more}{tail}", cables.len(), cores.len(), list.join("; ")), vec![])
 }
 
@@ -183,7 +183,8 @@ fn sidecar_save(w: &mut Workspace) {
 /// (Sidecar), sonst Vorsatz leer, Start 1. Die gewählten Einstellungen werden im Sidecar gemerkt.
 pub fn cable_wirenums(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let args = parse_args(arg);
-    let remove = args.iter().any(|(k, v)| k.is_empty() && matches!(v.to_lowercase().as_str(), "entfernen" | "löschen" | "loeschen" | "remove")) || get(&args, &["aktion"]).map(|v| v.to_lowercase().starts_with("entf")).unwrap_or(false);
+    let remove = args.iter().any(|(k, v)| k.is_empty() && matches!(v.to_lowercase().as_str(), "entfernen" | "löschen" | "loeschen" | "remove"))
+        || get(&args, &["aktion"]).map(|v| v.to_lowercase().starts_with("entf")).unwrap_or(false);
     let base = match w.kp.as_ref().map(|k| &k.numbering) {
         Some(n) if n.start > 0 => Numbering { prefix: n.prefix.clone(), start: n.start, keep_names: !n.no_names },
         _ => Numbering::default(),

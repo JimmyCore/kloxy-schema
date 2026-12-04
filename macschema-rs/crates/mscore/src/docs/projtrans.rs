@@ -3,8 +3,8 @@
 
 use crate::base::args::{get, parse_args};
 use crate::commands::CommandOut;
-use crate::out::{all_pages, out};
 use crate::docs::projdata::{ai_origin, company_dir, path_allowed, path_guard};
+use crate::out::{all_pages, out};
 use crate::workspace::Workspace;
 use msformat::session::tables::Translation;
 use serde::Serialize;
@@ -73,7 +73,9 @@ impl Workspace {
         } else {
             let tables = self.translation_tables();
             let ql = q.to_lowercase();
-            let hit = tables.iter().find(|t| t.id.to_lowercase() == ql || t.language.to_lowercase() == ql || Path::new(&t.path).file_name().map(|n| n.to_string_lossy().to_lowercase() == ql).unwrap_or(false));
+            let hit = tables
+                .iter()
+                .find(|t| t.id.to_lowercase() == ql || t.language.to_lowercase() == ql || Path::new(&t.path).file_name().map(|n| n.to_string_lossy().to_lowercase() == ql).unwrap_or(false));
             match hit {
                 Some(t) => PathBuf::from(&t.path),
                 None => {
@@ -156,7 +158,9 @@ pub fn proj_translate(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
     let args = parse_args(arg);
-    let which = get(&args, &["sprache", "tabelle", "datei", "language"]).map(str::to_string).or_else(|| args.iter().find(|(k, v)| k.is_empty() && !["zurück", "zurueck", "fehlend", "pdf", "ersetzen"].contains(&v.to_lowercase().as_str())).map(|(_, v)| v.clone()));
+    let which = get(&args, &["sprache", "tabelle", "datei", "language"])
+        .map(str::to_string)
+        .or_else(|| args.iter().find(|(k, v)| k.is_empty() && !["zurück", "zurueck", "fehlend", "pdf", "ersetzen"].contains(&v.to_lowercase().as_str())).map(|(_, v)| v.clone()));
     let Some(which) = which else {
         let t = w.translation_tables();
         return if t.is_empty() {
@@ -216,7 +220,17 @@ pub fn proj_translate(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
                     }
                     out(w, true, format!("{} fehlende Texte → {}", list.len(), f.display()), vec![])
                 } else {
-                    out(w, true, format!("{} Texte kennt die Tabelle {} nicht{}", list.len(), info.language, if list.is_empty() { ".".to_string() } else { format!(": {}", list.iter().take(8).cloned().collect::<Vec<_>>().join(", ")) }), vec![])
+                    out(
+                        w,
+                        true,
+                        format!(
+                            "{} Texte kennt die Tabelle {} nicht{}",
+                            list.len(),
+                            info.language,
+                            if list.is_empty() { ".".to_string() } else { format!(": {}", list.iter().take(8).cloned().collect::<Vec<_>>().join(", ")) }
+                        ),
+                        vec![],
+                    )
                 }
             }
             Err(e) => out(w, false, e, vec![]),

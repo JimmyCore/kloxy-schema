@@ -304,7 +304,11 @@ impl Workspace {
         let groups: Vec<(usize, usize)> = doc.groups().into_iter().filter(|(a, b)| (*a..=*b).any(|i| sel.contains(&i))).take(MAX_GROUPS).collect();
         let mut out: Vec<(P, u8)> = Vec::new();
         for (a, b) in groups {
-            let pins: Vec<P> = (a..=b).filter_map(|i| doc.objects.get(i)).filter(|o| o.kind() == "sAns").filter_map(|o| o.nums("pt").filter(|v| v.len() >= 2 && v[0].is_finite() && v[1].is_finite()).map(|v| [v[0], v[1]])).collect();
+            let pins: Vec<P> = (a..=b)
+                .filter_map(|i| doc.objects.get(i))
+                .filter(|o| o.kind() == "sAns")
+                .filter_map(|o| o.nums("pt").filter(|v| v.len() >= 2 && v[0].is_finite() && v[1].is_finite()).map(|v| [v[0], v[1]]))
+                .collect();
             if pins.is_empty() {
                 continue;
             }

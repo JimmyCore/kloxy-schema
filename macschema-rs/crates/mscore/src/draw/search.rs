@@ -10,8 +10,8 @@
 //! Ersetzt wird nicht in Formularfeldern (Schriftfeld: kommt aus den Projektdaten), nicht in gesperrten Objekten.
 //! Ein Ersetzen ist ein Rückgängig-Schritt; ohne Wirkung wird er zurückgenommen.
 
-use crate::out::{out};
 use crate::commands::CommandOut;
+use crate::out::out;
 use crate::workspace::Workspace;
 use serde::{Deserialize, Serialize};
 

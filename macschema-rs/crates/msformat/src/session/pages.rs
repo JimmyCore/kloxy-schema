@@ -6,7 +6,7 @@
 //! * `lage` of a symbol is "<page num>.<column>".
 //! * Form fields (`Feld_lck kind Pge_*`, `Pro_*`) show the page/project data.
 
-use super::{Session, Clipboard};
+use super::{Clipboard, Session};
 use crate::doc::{write_atomic, Doc};
 use crate::project::{rec_index, Project};
 use crate::raw::{Entry, Line, Record};
@@ -133,11 +133,19 @@ impl Session {
             "Pge_tit_0" => g("txt"),
             "Pge_anl" => {
                 let a = g("anl");
-                if a.is_empty() { String::new() } else { format!("={a}") }
+                if a.is_empty() {
+                    String::new()
+                } else {
+                    format!("={a}")
+                }
             }
             "Pge_ort" => {
                 let o = g("ort");
-                if o.is_empty() { String::new() } else { format!("+{o}") }
+                if o.is_empty() {
+                    String::new()
+                } else {
+                    format!("+{o}")
+                }
             }
             "Pge_idx" => g("idx"),
             "Pro_0" => p.header("txt").unwrap_or_default(),
@@ -612,7 +620,8 @@ mod copy_tests {
         assert_eq!(copy_targets(&have, &[132], Some(133)).unwrap(), vec![(132, 133)]);
         assert!(copy_targets(&have, &[130, 131], Some(140)).is_err());
         assert!(copy_targets(&have, &[7], None).unwrap_err().contains("7"));
-        let pages: Vec<(i64, String)> = [(1, "Deckblatt"), (130, "H12 Gruppe FBH / Anlagedeckblatt"), (131, "H12 Gruppe FBH Pumpe"), (140, "h12 Nachtrag"), (150, "S01 BWW")].iter().map(|(n, t)| (*n, t.to_string())).collect();
+        let pages: Vec<(i64, String)> =
+            [(1, "Deckblatt"), (130, "H12 Gruppe FBH / Anlagedeckblatt"), (131, "H12 Gruppe FBH Pumpe"), (140, "h12 Nachtrag"), (150, "S01 BWW")].iter().map(|(n, t)| (*n, t.to_string())).collect();
         let pl = plants_of(&pages);
         assert_eq!(pl[0], ("H12".to_string(), "Gruppe FBH".to_string(), vec![130, 131, 140]));
         assert_eq!(plant_pages_of(&pages, "=h12"), vec![130, 131, 140]);

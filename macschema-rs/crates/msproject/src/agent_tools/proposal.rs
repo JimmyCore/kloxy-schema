@@ -75,7 +75,8 @@ impl Proposal {
         // eine Kopie bringt die Befunde ihres Originals mit; ihre Verweise (SPS-Kanäle, Signale) werden erst neu zugeordnet
         let from_copy = |f: &str| {
             self.copied.iter().any(|(o, n)| {
-                f.strip_prefix(&format!("Verbindung Blatt {n}: ")).is_some_and(|rest| self.base_findings.contains(&format!("Verbindung Blatt {o}: {rest}")) || (rest.starts_with("Unterbrechungsstelle ") && rest.ends_with(" ohne Gegenstück")))
+                f.strip_prefix(&format!("Verbindung Blatt {n}: "))
+                    .is_some_and(|rest| self.base_findings.contains(&format!("Verbindung Blatt {o}: {rest}")) || (rest.starts_with("Unterbrechungsstelle ") && rest.ends_with(" ohne Gegenstück")))
             })
         };
         let mut out: Vec<String> = set.into_iter().filter(|f| !self.base_findings.contains(f) && !rail_on_new_page(f) && !from_copy(f)).collect();

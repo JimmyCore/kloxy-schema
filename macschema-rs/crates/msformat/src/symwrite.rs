@@ -307,7 +307,7 @@ pub fn write_library(dir: &Path, name: &str, sector: (&str, &str), groups: &[Gro
         items.sort();
         index(&gd, format!("SYMBOLS {}\n{}", items.len(), items.iter().map(|i| format!("item {i}\n")).collect::<String>()))?;
     }
-    index(&sec,format!("GROUPS {}\n{}", all.len(), all.iter().map(|g| format!("name {} {}\n", g.0, g.1)).collect::<String>()))?;
+    index(&sec, format!("GROUPS {}\n{}", all.len(), all.iter().map(|g| format!("name {} {}\n", g.0, g.1)).collect::<String>()))?;
     Ok(root)
 }
 
@@ -450,7 +450,10 @@ mod tests {
                 FieldSpec { kind: "sTx1".into(), rect: [-120.0, -33.0, 108.0, 15.0], size: 15.0, just: 2, ..Default::default() },
                 FieldSpec { kind: "sBez".into(), rect: [-120.0, -48.0, 108.0, 15.0], size: 15.0, just: 2, ..Default::default() },
             ],
-            pins: vec![PinSpec { name: "1".into(), pt: [0.0, 0.0], rect: [3.0, -12.0, 15.0, 12.0], ..Default::default() }, PinSpec { name: "2".into(), pt: [20.0, 0.0], rect: [23.0, -12.0, 15.0, 12.0], ..Default::default() }],
+            pins: vec![
+                PinSpec { name: "1".into(), pt: [0.0, 0.0], rect: [3.0, -12.0, 15.0, 12.0], ..Default::default() },
+                PinSpec { name: "2".into(), pt: [20.0, 0.0], rect: [23.0, -12.0, 15.0, 12.0], ..Default::default() },
+            ],
             ..Default::default()
         };
         let b = symbol_bytes(&spec);
@@ -581,9 +584,16 @@ mod shape_tests {
             if a.len() != b.len() || first.is_some() {
                 let short = |v: Option<&crate::draw::Prim>| v.map(|p| format!("{p:?}").chars().take(260).collect::<String>()).unwrap_or_default();
                 let i = first.unwrap_or(a.len().min(b.len()));
-                panic!("{}: {} vs {} prims, first difference at {i}:
+                panic!(
+                    "{}: {} vs {} prims, first difference at {i}:
   orig {}
-  new  {}", f.display(), a.len(), b.len(), short(a.get(i)), short(b.get(i)));
+  new  {}",
+                    f.display(),
+                    a.len(),
+                    b.len(),
+                    short(a.get(i)),
+                    short(b.get(i))
+                );
             }
             // and without editing the drawing is written as it was
             spec.shapes = None;

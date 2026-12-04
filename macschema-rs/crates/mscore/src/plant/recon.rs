@@ -3,8 +3,8 @@
 
 use crate::base::args::{bare, get, parse_args};
 use crate::commands::CommandOut;
-use crate::plant::io::patterns;
 use crate::out::out;
+use crate::plant::io::patterns;
 use crate::plant::principle::*;
 use crate::workspace::Workspace;
 use mscatalog::Catalog;
@@ -77,7 +77,8 @@ fn recon_finding(f: &Finding, all: &[Finding], plant: &PlantModel, props: &[plan
     let agg = f.aggregate.and_then(|id| plant.get(id));
     let code = f.tag.get(..2).unwrap_or("");
     let mut actions: Vec<ReconAction> = Vec::new();
-    let follow = |a: &msproject::plant::Aggregate, p: &plant::Proposal| format!("aktion=nachfuehren;id={};nummer={};name={}", a.id, p.num, if p.name.is_empty() { a.name.clone() } else { p.name.clone() });
+    let follow =
+        |a: &msproject::plant::Aggregate, p: &plant::Proposal| format!("aktion=nachfuehren;id={};nummer={};name={}", a.id, p.num, if p.name.is_empty() { a.name.clone() } else { p.name.clone() });
     match &f.kind {
         Kind::ViewMissing => {
             if let Some(a) = agg {
@@ -144,7 +145,17 @@ pub fn reconcile_findings(w: &mut Workspace, katalog: Option<&Path>) -> Vec<Reco
 /// ohne verdrahtete Datenpunkte; diese Liste ersetzt dort den Teil „Abgleich“).
 pub fn reconcile_problems(w: &mut Workspace, katalog: Option<&Path>) -> Vec<crate::plant::project::Problem> {
     let Some(run) = run_reconcile(w, katalog.map(|p| p.to_str().unwrap_or(""))) else { return vec![] };
-    run.findings.iter().map(|f| crate::plant::project::Problem { source: "Abgleich", severity: if f.severity == Severity::Warning { "warnung" } else { "hinweis" }, page: 0, objs: vec![], at: None, text: f.text.clone() }).collect()
+    run.findings
+        .iter()
+        .map(|f| crate::plant::project::Problem {
+            source: "Abgleich",
+            severity: if f.severity == Severity::Warning { "warnung" } else { "hinweis" },
+            page: 0,
+            objs: vec![],
+            at: None,
+            text: f.text.clone(),
+        })
+        .collect()
 }
 
 fn id_arg(args: &[(String, String)]) -> Result<u32, String> {
@@ -188,7 +199,9 @@ pub fn reconcile(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
             let (_, cat) = open_catalog(katalog.as_deref());
             plant_edit(w, move |s, m| {
                 let cat = (!cat.types.is_empty()).then_some(&cat);
-                let Some(p) = plant::scan(s, m, cat).into_iter().find(|p| p.anl == anl && format!("{}{}", p.code, p.num) == tag) else { return Err(format!("{tag} steht in keinem Spaltentitel der Anlage ={anl} (oder ist schon im Modell).").into()) };
+                let Some(p) = plant::scan(s, m, cat).into_iter().find(|p| p.anl == anl && format!("{}{}", p.code, p.num) == tag) else {
+                    return Err(format!("{tag} steht in keinem Spaltentitel der Anlage ={anl} (oder ist schon im Modell).").into());
+                };
                 if plant::adopt(m, cat, std::slice::from_ref(&p)) == 1 {
                     Ok((format!("{tag} {} ins Anlagenmodell übernommen.", p.name), Touch::Nothing))
                 } else {
@@ -290,6 +303,8 @@ pub fn reconcile(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
                 Ok((format!("{}: Parameter „{key}“ entfernt.", a.tag()), Touch::Nothing))
             })
         }
-        other => out(w, false, format!("Unbekannte Aktion „{other}“ (pruefen, uebernehmen, alle_uebernehmen, nachfuehren, zuruecksetzen, entfernen, gesehen, verknuepfen, parameter_entfernen)."), vec![]),
+        other => {
+            out(w, false, format!("Unbekannte Aktion „{other}“ (pruefen, uebernehmen, alle_uebernehmen, nachfuehren, zuruecksetzen, entfernen, gesehen, verknuepfen, parameter_entfernen)."), vec![])
+        }
     }
 }

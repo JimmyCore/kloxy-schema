@@ -81,7 +81,11 @@ impl Workspace {
     pub fn terminal_strip_choices(&self, query: &str) -> Vec<(String, String, String)> {
         let norm = |s: &str| {
             let s = s.trim();
-            if s.starts_with(['-', '=', '+']) { s.to_string() } else { format!("-{s}") }
+            if s.starts_with(['-', '=', '+']) {
+                s.to_string()
+            } else {
+                format!("-{s}")
+            }
         };
         let strips: Vec<String> = self.session.as_ref().map(|s| s.strips("Kle_X")).unwrap_or_default().into_iter().map(|(_, t)| norm(&t)).filter(|t| t.len() > 1).collect();
         let q = query.trim().to_lowercase();
@@ -98,11 +102,7 @@ impl Workspace {
             out.push((s.clone(), s.clone(), "vorhandene Leiste".into()));
         }
         // neue Leiste: der getippte Name, sonst die nächste freie Nummer (-X1, -X2 …)
-        let new = if q.is_empty() {
-            (1..1000).map(|n| format!("-X{n}")).find(|t| !strips.contains(t)).unwrap_or_else(|| "-X1".into())
-        } else {
-            norm(query)
-        };
+        let new = if q.is_empty() { (1..1000).map(|n| format!("-X{n}")).find(|t| !strips.contains(t)).unwrap_or_else(|| "-X1".into()) } else { norm(query) };
         if !out.iter().any(|o| o.0 == new) {
             out.push((new.clone(), new, "neue Leiste".into()));
         }
@@ -176,7 +176,12 @@ impl Workspace {
                     self.checkpoint();
                     match self.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug").place_symbol(ev.page, &sym, at, bmk.as_deref()) {
                         Some(range) => {
-                            let tag = self.session.as_ref().and_then(|s| s.doc(ev.page)).and_then(|d| d.objects[range.clone()].iter().find(|o| o.kind() == "sKen").and_then(|o| o.text())).unwrap_or_default();
+                            let tag = self
+                                .session
+                                .as_ref()
+                                .and_then(|s| s.doc(ev.page))
+                                .and_then(|d| d.objects[range.clone()].iter().find(|o| o.kind() == "sKen").and_then(|o| o.text()))
+                                .unwrap_or_default();
                             self.selection = range.collect();
                             self.sel_page = ev.page;
                             self.touch(ev.page);
@@ -266,7 +271,12 @@ impl Workspace {
                 }
                 if ev.shift {
                     // einzelnen Anschluss hinzunehmen oder wieder wegnehmen
-                    let near = self.pin_marks(ev.page).iter().map(|m| m.0).chain(self.tool.multi.iter().copied()).min_by(|a, b| (a[0] - raw[0]).hypot(a[1] - raw[1]).total_cmp(&(b[0] - raw[0]).hypot(b[1] - raw[1])));
+                    let near = self
+                        .pin_marks(ev.page)
+                        .iter()
+                        .map(|m| m.0)
+                        .chain(self.tool.multi.iter().copied())
+                        .min_by(|a, b| (a[0] - raw[0]).hypot(a[1] - raw[1]).total_cmp(&(b[0] - raw[0]).hypot(b[1] - raw[1])));
                     if let Some(q) = near.filter(|q| (q[0] - raw[0]).hypot(q[1] - raw[1]) <= ev.tol * 3.0) {
                         match self.tool.multi.iter().position(|x| same(*x, q)) {
                             Some(i) => {

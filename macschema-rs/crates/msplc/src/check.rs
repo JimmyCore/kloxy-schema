@@ -160,7 +160,11 @@ pub fn check(cat: &Catalog, proj: &PlcProject, ctx: &CheckContext) -> Vec<Findin
                     continue;
                 }
                 if plain >= 5 {
-                    out.push(Finding::new("PLC005", Severity::Error, format!("{}: Modulträger {} ({h}) folgt auf 5 × PCD3.C100 ohne Busverstärker PCD3.C200.", st.tag, i + 1)).at(st.id, None, None).cite("Produktseite PCD3.Cxxx"));
+                    out.push(
+                        Finding::new("PLC005", Severity::Error, format!("{}: Modulträger {} ({h}) folgt auf 5 × PCD3.C100 ohne Busverstärker PCD3.C200.", st.tag, i + 1))
+                            .at(st.id, None, None)
+                            .cite("Produktseite PCD3.Cxxx"),
+                    );
                 }
                 if h.eq_ignore_ascii_case("PCD3.C100") {
                     plain += 1;
@@ -184,13 +188,25 @@ pub fn check(cat: &Catalog, proj: &PlcProject, ctx: &CheckContext) -> Vec<Findin
             if !m.kind.slotted() {
                 out.push(Finding::new("PLC004", Severity::Error, format!("{} Steckplatz {}: {} gehört in keinen Steckplatz.", st.tag, p.slot, m.typ)).at(st.id, Some(p.slot), None));
             } else if !fam.io_from.contains(&m.family.as_str()) {
-                out.push(Finding::new("PLC004", Severity::Error, format!("{} Steckplatz {}: {} passt nicht in eine {} ({}).", st.tag, p.slot, m.typ, fam.name, fam.io_from.join(", "))).at(st.id, Some(p.slot), None));
+                out.push(Finding::new("PLC004", Severity::Error, format!("{} Steckplatz {}: {} passt nicht in eine {} ({}).", st.tag, p.slot, m.typ, fam.name, fam.io_from.join(", "))).at(
+                    st.id,
+                    Some(p.slot),
+                    None,
+                ));
             }
             match l.slot(p.slot) {
                 None => out.push(Finding::new("PLC002", Severity::Error, format!("{}: Steckplatz {} gibt es nicht ({} Steckplätze).", st.tag, p.slot, l.slot_count())).at(st.id, Some(p.slot), None)),
                 Some(s) => {
                     if s.base == Some(WATCHDOG_BASE) && (m.watchdog == Watchdog::Not240 || m.is_analogue()) {
-                        out.push(Finding::new("PLC006", Severity::Error, format!("{} Steckplatz {} (Basisadresse 240): {} stört dort den Hardware-Watchdog. Anderen Steckplatz wählen.", st.tag, p.slot, m.typ)).at(st.id, Some(p.slot), None).cite("27-600 ENG10, A.4"));
+                        out.push(
+                            Finding::new(
+                                "PLC006",
+                                Severity::Error,
+                                format!("{} Steckplatz {} (Basisadresse 240): {} stört dort den Hardware-Watchdog. Anderen Steckplatz wählen.", st.tag, p.slot, m.typ),
+                            )
+                            .at(st.id, Some(p.slot), None)
+                            .cite("27-600 ENG10, A.4"),
+                        );
                     }
                 }
             }
@@ -201,7 +217,15 @@ pub fn check(cat: &Catalog, proj: &PlcProject, ctx: &CheckContext) -> Vec<Findin
             let Some(m) = cat.get(&p.typ) else { continue };
             if let Some((a, b)) = m.allowed_slots {
                 if p.slot < a || p.slot > b {
-                    out.push(Finding::new("PLC025", Severity::Error, format!("{} Steckplatz {}: {} gehört auf Steckplatz {}.", st.tag, p.slot, m.typ, if a == b { a.to_string() } else { format!("{a} bis {b}") })).at(st.id, Some(p.slot), None).src(m));
+                    out.push(
+                        Finding::new(
+                            "PLC025",
+                            Severity::Error,
+                            format!("{} Steckplatz {}: {} gehört auf Steckplatz {}.", st.tag, p.slot, m.typ, if a == b { a.to_string() } else { format!("{a} bis {b}") }),
+                        )
+                        .at(st.id, Some(p.slot), None)
+                        .src(m),
+                    );
                 }
             }
             if m.one_per_station {
@@ -236,8 +260,14 @@ pub fn check(cat: &Catalog, proj: &PlcProject, ctx: &CheckContext) -> Vec<Findin
                     ("V+", u.budget_vplus, mods.iter().filter_map(|m| m.bus_vplus).sum::<u32>(), mods.iter().filter(|m| m.bus_vplus.is_none()).count()),
                 ] {
                     match budget {
-                        Some(b) if sum > b => out.push(Finding::new("PLC008", Severity::Error, format!("{} {}: Busstrom {name} {sum} mA, verfügbar {b} mA.", st.tag, u.typ)).at(st.id, None, None).cite("27-600 ENG10, 5.1.2/5.1.3/6.1.2")),
-                        Some(_) if missing > 0 => out.push(Finding::new("PLC009", Severity::Info, format!("{} {}: Busstrom {name} von {missing} Modul(en) unbekannt, Summe unvollständig.", st.tag, u.typ)).at(st.id, None, None)),
+                        Some(b) if sum > b => out.push(
+                            Finding::new("PLC008", Severity::Error, format!("{} {}: Busstrom {name} {sum} mA, verfügbar {b} mA.", st.tag, u.typ))
+                                .at(st.id, None, None)
+                                .cite("27-600 ENG10, 5.1.2/5.1.3/6.1.2"),
+                        ),
+                        Some(_) if missing > 0 => out.push(
+                            Finding::new("PLC009", Severity::Info, format!("{} {}: Busstrom {name} von {missing} Modul(en) unbekannt, Summe unvollständig.", st.tag, u.typ)).at(st.id, None, None),
+                        ),
                         Some(_) => {}
                         None => unknown_budget = true,
                     }
@@ -268,7 +298,8 @@ pub fn check(cat: &Catalog, proj: &PlcProject, ctx: &CheckContext) -> Vec<Findin
             let mut unset: Vec<&str> = Vec::new();
             let mut wanted: Option<&Vec<String>> = None;
             for ch in &m.channels {
-                let used = per_channel.contains_key(&(s.slot, ch.name.to_ascii_uppercase())) || ctx.wired.iter().any(|w| w.station == st.id && w.slot == s.slot && w.channel.eq_ignore_ascii_case(&ch.name));
+                let used =
+                    per_channel.contains_key(&(s.slot, ch.name.to_ascii_uppercase())) || ctx.wired.iter().any(|w| w.station == st.id && w.slot == s.slot && w.channel.eq_ignore_ascii_case(&ch.name));
                 if used {
                     continue;
                 }
@@ -278,7 +309,11 @@ pub fn check(cat: &Catalog, proj: &PlcProject, ctx: &CheckContext) -> Vec<Findin
                     _ => None,
                 });
                 if let Some(option) = hard {
-                    out.push(Finding::new("PLC016", Severity::Error, format!("{} {}: Stellung {option} verlangt einen angeschlossenen Fühler; Kanal ist frei.", st.module_tag(s.slot), ch.name)).at(st.id, Some(s.slot), Some(&ch.name)).src(m));
+                    out.push(
+                        Finding::new("PLC016", Severity::Error, format!("{} {}: Stellung {option} verlangt einen angeschlossenen Fühler; Kanal ist frei.", st.module_tag(s.slot), ch.name))
+                            .at(st.id, Some(s.slot), Some(&ch.name))
+                            .src(m),
+                    );
                     continue;
                 }
                 for r in &m.rules {
@@ -292,9 +327,15 @@ pub fn check(cat: &Catalog, proj: &PlcProject, ctx: &CheckContext) -> Vec<Findin
             }
             if let (Some(options), false) = (wanted, unset.is_empty()) {
                 let what = m.channels.iter().find(|c| c.name == unset[0]).map(|c| c.config.label()).unwrap_or("Stellung");
-                let mut f = Finding::new("PLC016", Severity::Warning, format!("{} {}: unbenutzte Kanäle müssen auf {} stehen.", st.module_tag(s.slot), unset.join(", "), options.join(" oder "))).at(st.id, Some(s.slot), None).src(m);
+                let mut f = Finding::new("PLC016", Severity::Warning, format!("{} {}: unbenutzte Kanäle müssen auf {} stehen.", st.module_tag(s.slot), unset.join(", "), options.join(" oder ")))
+                    .at(st.id, Some(s.slot), None)
+                    .src(m);
                 if let Some(o) = options.first() {
-                    f.fix = Some(Fix { label: format!("{what} {} auf {o}", if unset.len() == 1 { unset[0].to_string() } else { format!("{} Kanäle", unset.len()) }), command: "plc.config".into(), arg: format!("station={};steckplatz={};kanal={};stellung={o}", st.id, s.slot, unset.join(",")) });
+                    f.fix = Some(Fix {
+                        label: format!("{what} {} auf {o}", if unset.len() == 1 { unset[0].to_string() } else { format!("{} Kanäle", unset.len()) }),
+                        command: "plc.config".into(),
+                        arg: format!("station={};steckplatz={};kanal={};stellung={o}", st.id, s.slot, unset.join(",")),
+                    });
                 }
                 out.push(f);
             }
@@ -330,9 +371,17 @@ pub fn check(cat: &Catalog, proj: &PlcProject, ctx: &CheckContext) -> Vec<Findin
             }
             let uses = st.uses_of(*slot, ch);
             match uses.first() {
-                None => out.push(Finding::new("PLC024", Severity::Info, format!("{} {ch}: im Schema verdrahtet ({}), aber keinem Datenpunkt zugeordnet.", st.module_tag(*slot), devs.join(", "))).at(st.id, Some(*slot), Some(ch))),
+                None => out.push(Finding::new("PLC024", Severity::Info, format!("{} {ch}: im Schema verdrahtet ({}), aber keinem Datenpunkt zugeordnet.", st.module_tag(*slot), devs.join(", "))).at(
+                    st.id,
+                    Some(*slot),
+                    Some(ch),
+                )),
                 Some(u) if !u.device.is_empty() && !devs.iter().any(|d| d.eq_ignore_ascii_case(&u.device)) => {
-                    out.push(Finding::new("PLC024", Severity::Warning, format!("{} {ch}: zugeordnet ist {}, verdrahtet ist {}.", st.module_tag(*slot), u.device, devs.join(", "))).at(st.id, Some(*slot), Some(ch)).dp(&u.dp));
+                    out.push(
+                        Finding::new("PLC024", Severity::Warning, format!("{} {ch}: zugeordnet ist {}, verdrahtet ist {}.", st.module_tag(*slot), u.device, devs.join(", ")))
+                            .at(st.id, Some(*slot), Some(ch))
+                            .dp(&u.dp),
+                    );
                 }
                 _ => {}
             }

@@ -118,7 +118,21 @@ fn cabinets_of(list: Vec<CabinetParts>) -> Vec<PartsCabinet> {
             parts: c
                 .parts
                 .iter()
-                .map(|p| PartInfo { typ: p.typ.clone(), name: p.name.clone(), maker: p.maker.clone(), supplier: p.supplier.clone(), etim: p.etim.clone(), qty: p.qty, price: p.price, total: p.total(), width: p.width, mass: p.mass, mount: p.mount.clone(), tags: p.tags.clone(), unknown: p.unknown })
+                .map(|p| PartInfo {
+                    typ: p.typ.clone(),
+                    name: p.name.clone(),
+                    maker: p.maker.clone(),
+                    supplier: p.supplier.clone(),
+                    etim: p.etim.clone(),
+                    qty: p.qty,
+                    price: p.price,
+                    total: p.total(),
+                    width: p.width,
+                    mass: p.mass,
+                    mount: p.mount.clone(),
+                    tags: p.tags.clone(),
+                    unknown: p.unknown,
+                })
                 .collect(),
             cabinet: c.cabinet,
         })
@@ -189,8 +203,14 @@ impl Workspace {
         if ov.cabinets.is_empty() {
             return Err("Keine Geräte im Projekt.".into());
         }
-        let rows: Vec<Vec<String>> = parts_rows(&ov.cabinets).into_iter().map(|r| vec![r[0].clone(), r[1].clone(), r[2].clone(), r[3].clone(), r[5].clone(), r[6].clone(), r[7].clone(), r[10].clone()]).collect();
-        Ok(TableSpec { title: "Bauteilliste".into(), headers: ["Schrank", "Anz.", "Typ", "Bezeichnung", "Lieferant", "Preis", "Gesamt", "Kennzeichen"].iter().map(|s| s.to_string()).collect(), widths: vec![1.3, 0.8, 2.5, 3.5, 2.0, 1.2, 1.2, 4.0], rows })
+        let rows: Vec<Vec<String>> =
+            parts_rows(&ov.cabinets).into_iter().map(|r| vec![r[0].clone(), r[1].clone(), r[2].clone(), r[3].clone(), r[5].clone(), r[6].clone(), r[7].clone(), r[10].clone()]).collect();
+        Ok(TableSpec {
+            title: "Bauteilliste".into(),
+            headers: ["Schrank", "Anz.", "Typ", "Bezeichnung", "Lieferant", "Preis", "Gesamt", "Kennzeichen"].iter().map(|s| s.to_string()).collect(),
+            widths: vec![1.3, 0.8, 2.5, 3.5, 2.0, 1.2, 1.2, 4.0],
+            rows,
+        })
     }
 
     /// Bauteilliste als Tabellenblatt ins Schema schreiben (ersetzt das Blatt der letzten Ausführung). Ein Rückgängig-Schritt.
@@ -208,7 +228,10 @@ impl Workspace {
             "geraete" | "stueck" | "klemmen" | "kabel" | "anlagen" => self.list_data(id),
             "adern" => {
                 let cores = crate::docs::terms::cable_cores(self);
-                let rows = cores.iter().map(|c| vec![c.cable.clone(), c.typ.clone(), c.section.clone(), c.core.clone(), c.color.clone(), c.from.clone(), c.to.clone(), c.potential.clone(), c.page.to_string()]).collect();
+                let rows = cores
+                    .iter()
+                    .map(|c| vec![c.cable.clone(), c.typ.clone(), c.section.clone(), c.core.clone(), c.color.clone(), c.from.clone(), c.to.clone(), c.potential.clone(), c.page.to_string()])
+                    .collect();
                 Ok(data(id, "Kabelliste (Adern)", &["Kabel", "Typ", "Querschnitt", "Ader", "Farbe", "Von", "Nach", "Potential", "Blatt"], rows))
             }
             "verbindungen" => {

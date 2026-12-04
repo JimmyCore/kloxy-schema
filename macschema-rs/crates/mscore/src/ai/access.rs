@@ -108,7 +108,9 @@ impl TestJob {
     /// Fragt die Modellliste ab; das ist die billigste Anfrage, die Adresse und Schlüssel prüft (kostet nichts).
     pub fn run(self) -> (ProviderTest, Vec<String>) {
         match self.backend.list_models() {
-            Ok(models) => (ProviderTest { ok: true, message: format!("Verbunden mit {}{}.", self.name, if models.is_empty() { String::new() } else { format!(", {} Modelle", models.len()) }) }, models),
+            Ok(models) => {
+                (ProviderTest { ok: true, message: format!("Verbunden mit {}{}.", self.name, if models.is_empty() { String::new() } else { format!(", {} Modelle", models.len()) }) }, models)
+            }
             Err(e) => {
                 let why = match e.kind {
                     msai::ErrorKind::Auth => "Der Schlüssel wird nicht angenommen. Neu einfügen (ohne Leerzeichen) oder beim Anbieter prüfen.".to_string(),

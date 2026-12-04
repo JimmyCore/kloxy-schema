@@ -15,11 +15,11 @@
 //! * `pr.link`: `bmk=-B7` verknüpft das gewählte Prinzip-Symbol mit dem Elektro-Gerät (auch ohne AKS); im Prinzip steht dann
 //!   „-B7“ und „/12.3“, am Gerät „/3.4“ (`msproject::xrefs`). `aktion=entfernen` löst die Verknüpfung.
 
-use crate::out::{out};
-use crate::commands::CommandOut;
-use crate::base::geometry::hit;
-use crate::plant::inspector::detail;
 use crate::base::args::{get, parse_args};
+use crate::base::geometry::hit;
+use crate::commands::CommandOut;
+use crate::out::out;
+use crate::plant::inspector::detail;
 use crate::plant::principle::{dirty, pick_medium, plant_edit, Touch};
 use crate::workspace::Workspace;
 use msformat::session::chantext::{parse_aks, AksRule};
@@ -145,7 +145,11 @@ impl Workspace {
                 if touched.is_some() {
                     m.target = "locked";
                     m.title = "Gesperrt".into();
-                    m.items = vec![MenuItem::note("Dieses Objekt ist gesperrt"), MenuItem::item("Entsperren", "mod.unlock", "Strg+Umschalt+L"), MenuItem::item("Alle Sperren des Blatts aufheben", "mod.unlock.page", "")];
+                    m.items = vec![
+                        MenuItem::note("Dieses Objekt ist gesperrt"),
+                        MenuItem::item("Entsperren", "mod.unlock", "Strg+Umschalt+L"),
+                        MenuItem::item("Alle Sperren des Blatts aufheben", "mod.unlock.page", ""),
+                    ];
                     m.selection = self.selection.clone();
                     return m;
                 }
@@ -161,7 +165,8 @@ impl Workspace {
         match d.kind {
             "device" => {
                 let dv = self.device_detail();
-                let principle = dv.as_ref().map(|x| x.kind.trim().is_empty() || x.kind.trim() == msformat::session::sublink::SUB_KIND).unwrap_or(false) && self.session.as_ref().map(|s| s.is_principle_sheet(page)).unwrap_or(false);
+                let principle = dv.as_ref().map(|x| x.kind.trim().is_empty() || x.kind.trim() == msformat::session::sublink::SUB_KIND).unwrap_or(false)
+                    && self.session.as_ref().map(|s| s.is_principle_sheet(page)).unwrap_or(false);
                 m.target = if principle { "principle" } else { "device" };
                 m.items = self.device_menu(page, principle, d.device.as_ref().map(|x| !x.links.is_empty()).unwrap_or(false));
             }
@@ -178,7 +183,13 @@ impl Workspace {
                 m.items = many_menu();
             }
             other => {
-                m.target = if other == "shape" { "shape" } else if other == "point" { "point" } else { "many" };
+                m.target = if other == "shape" {
+                    "shape"
+                } else if other == "point" {
+                    "point"
+                } else {
+                    "many"
+                };
                 m.items = common_edit(true);
             }
         }
@@ -266,7 +277,11 @@ impl Workspace {
                         },
                         Some(_) | None => {
                             // ohne AKS: aus den Aggregaten ohne Stromlaufgerät eine übernehmen
-                            let list: Vec<MenuItem> = rows.iter().filter(|r| r.target_aks().is_some() && !r.has_electrical()).map(|r| MenuItem::with_arg(aks_label(r), "pr.assign", format!("ziel=text1;aks={}", r.target_aks().unwrap_or_default()))).collect();
+                            let list: Vec<MenuItem> = rows
+                                .iter()
+                                .filter(|r| r.target_aks().is_some() && !r.has_electrical())
+                                .map(|r| MenuItem::with_arg(aks_label(r), "pr.assign", format!("ziel=text1;aks={}", r.target_aks().unwrap_or_default())))
+                                .collect();
                             if !list.is_empty() && self.selection_has_kind("sTx1") {
                                 v.push(MenuItem::sub("AKS vom Aggregat übernehmen", list));
                             }
@@ -294,7 +309,13 @@ impl Workspace {
             "kanal" => {
                 let fit: Vec<&crate::plant::plcdraw::ChannelChoice> = sel.choices.iter().filter(|c| c.fits || c.current).collect();
                 let item = |c: &crate::plant::plcdraw::ChannelChoice| {
-                    let what = if c.current { "diese Box".to_string() } else if !c.drawn.is_empty() { format!("/{}", c.drawn) } else { c.dp.clone() };
+                    let what = if c.current {
+                        "diese Box".to_string()
+                    } else if !c.drawn.is_empty() {
+                        format!("/{}", c.drawn)
+                    } else {
+                        c.dp.clone()
+                    };
                     let label = format!("{}{}   Kl {}   {what}", if c.current { "✓ " } else { "" }, c.channel, c.terminals);
                     MenuItem::with_arg(label.trim_end(), "plc.link", format!("station={};steckplatz={};kanal={}", c.station, c.slot, c.channel)).off_if(c.current || !c.drawn.is_empty())
                 };
@@ -334,7 +355,10 @@ impl Workspace {
                     v.push(MenuItem::note(format!("{} in {stag}, Steckplatz {slot}", sel.tag)));
                     let free = crate::plant::plcdraw::free_slots(self, st, slot);
                     if !free.is_empty() {
-                        v.push(MenuItem::sub("Umstecken", free.into_iter().map(|s| MenuItem::with_arg(format!("Steckplatz {s}"), "plc.module", format!("aktion=umstecken;station={st};steckplatz={slot};nach={s}"))).collect()));
+                        v.push(MenuItem::sub(
+                            "Umstecken",
+                            free.into_iter().map(|s| MenuItem::with_arg(format!("Steckplatz {s}"), "plc.module", format!("aktion=umstecken;station={st};steckplatz={slot};nach={s}"))).collect(),
+                        ));
                     }
                     // in eine andere passende SPS (die Belegung zieht mit); herausnehmen heisst: Symbol löschen
                     let other: Vec<MenuItem> = sym
@@ -356,7 +380,11 @@ impl Workspace {
                         let list = targets
                             .into_iter()
                             .map(|t| match t.slot {
-                                Some(s) => MenuItem::with_arg(format!("{}   Steckplatz {s}{}", t.label, t.holder.map(|h| format!(" (+ {h})")).unwrap_or_default()), "plc.plug", format!("station={}", t.station)),
+                                Some(s) => MenuItem::with_arg(
+                                    format!("{}   Steckplatz {s}{}", t.label, t.holder.map(|h| format!(" (+ {h})")).unwrap_or_default()),
+                                    "plc.plug",
+                                    format!("station={}", t.station),
+                                ),
                                 None => MenuItem::with_arg(format!("{}   {}", t.label, t.why), "plc.plug", format!("station={}", t.station)).off(),
                             })
                             .collect();
@@ -420,7 +448,11 @@ impl Workspace {
         if linked.is_none() {
             let devs = msproject::feldabgang::field_devices(&self.book.index()).into_iter().map(|d| (d.name.trim().to_string(), d.kind.trim().to_string())).collect::<Vec<_>>();
             if !devs.is_empty() {
-                let (sign, name) = self.session.as_ref().and_then(|s| s.project()?.sym(sym).map(|r| (r.get_str("sign").unwrap_or_default().trim().to_string(), r.get_str("name").unwrap_or_default().trim().to_string()))).unwrap_or_default();
+                let (sign, name) = self
+                    .session
+                    .as_ref()
+                    .and_then(|s| s.project()?.sym(sym).map(|r| (r.get_str("sign").unwrap_or_default().trim().to_string(), r.get_str("name").unwrap_or_default().trim().to_string())))
+                    .unwrap_or_default();
                 let letter = crate::plant::chain::device_letter(&sign, &name);
                 let fits = |k: &str| letter.is_some_and(|c| k.ends_with(&format!("_{c}")));
                 let mut list: Vec<MenuItem> = Vec::new();
@@ -803,8 +835,13 @@ fn assign(w: &mut Workspace, args: &[(String, String)]) -> CommandOut {
             Some(k) => princlabel::values_for_ken(s, m, &chan, &[], &aks, k),
             None => princlabel::values_for(s, m, &chan, &[], &aks),
         };
-        let (sign, name) = s.project().and_then(|p| p.sym(sym)).map(|r| (r.get_str("sign").unwrap_or_default().trim().to_string(), r.get_str("name").unwrap_or_default().trim().to_string())).unwrap_or_default();
-        let tpl = old.as_ref().and_then(|l| tpls.iter().find(|t| t.name == l.template).cloned()).or_else(|| princlabel::pick_template(&tpls, &sign, &name).cloned()).unwrap_or_else(princlabel::starter_template);
+        let (sign, name) =
+            s.project().and_then(|p| p.sym(sym)).map(|r| (r.get_str("sign").unwrap_or_default().trim().to_string(), r.get_str("name").unwrap_or_default().trim().to_string())).unwrap_or_default();
+        let tpl = old
+            .as_ref()
+            .and_then(|l| tpls.iter().find(|t| t.name == l.template).cloned())
+            .or_else(|| princlabel::pick_template(&tpls, &sign, &name).cloned())
+            .unwrap_or_else(princlabel::starter_template);
         let tpl = princlabel::clear_of_pipes(s, page, sym, &tpl);
         let label = match ken {
             Some(k) => princlabel::create_linked(s, page, sym, &aks, k, &tpl, &vals).map_err(dirty)?,

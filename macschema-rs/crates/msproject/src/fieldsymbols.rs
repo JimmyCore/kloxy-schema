@@ -84,7 +84,10 @@ fn switch(id: &str, name: &str, typ: &str, label: &str) -> SymbolSpec {
         texts: vec![DrawText { rect: [-29.0, -27.0, 14.0, 13.0], size: 11.0, text: label.into() }],
         typ: typ.into(),
         fields: side_fields(-34.0),
-        pins: vec![PinSpec { name: "1".into(), pt: [0.0, 0.0], rect: [3.0, -12.0, 15.0, 12.0], ..Default::default() }, PinSpec { name: "2".into(), pt: [0.0, -40.0], rect: [3.0, -43.0, 15.0, 12.0], ..Default::default() }],
+        pins: vec![
+            PinSpec { name: "1".into(), pt: [0.0, 0.0], rect: [3.0, -12.0, 15.0, 12.0], ..Default::default() },
+            PinSpec { name: "2".into(), pt: [0.0, -40.0], rect: [3.0, -43.0, 15.0, 12.0], ..Default::default() },
+        ],
         ..Default::default()
     }
 }
@@ -98,10 +101,24 @@ fn io_box() -> SymbolSpec {
         name: "I/O-Kasten mit 2 Textzeilen".into(),
         kind: "lMod_000".into(),
         frame: [-2.0, -62.0, 164.0, 64.0],
-        stream: vec!["lsize 0.25".into(), "Line 110 0 110-20".into(), "lsize 1".into(), "Rect 0-60 160 60".into(), "lsize 0.25".into(), "Line 0-20 160-20".into(), "Line 0-40 160-40".into(), "lsize 1".into()],
+        stream: vec![
+            "lsize 0.25".into(),
+            "Line 110 0 110-20".into(),
+            "lsize 1".into(),
+            "Rect 0-60 160 60".into(),
+            "lsize 0.25".into(),
+            "Line 0-20 160-20".into(),
+            "Line 0-40 160-40".into(),
+            "lsize 1".into(),
+        ],
         texts: vec![],
         typ: String::new(),
-        fields: vec![f("sLge", [113.0, -20.0, 45.0, 15.0], 15.0, 0), f("sBez", [40.0, -21.0, 65.0, 18.0], 18.0, 0), f("sTx1", [5.0, -41.0, 150.0, 18.0], 15.0, 0), f("sTx2", [5.0, -61.0, 150.0, 18.0], 15.0, 0)],
+        fields: vec![
+            f("sLge", [113.0, -20.0, 45.0, 15.0], 15.0, 0),
+            f("sBez", [40.0, -21.0, 65.0, 18.0], 18.0, 0),
+            f("sTx1", [5.0, -41.0, 150.0, 18.0], 15.0, 0),
+            f("sTx2", [5.0, -61.0, 150.0, 18.0], 15.0, 0),
+        ],
         pins: vec![PinSpec { name: "-".into(), pt: [0.0, -10.0], rect: [5.0, -17.0, 15.0, 12.0], ..Default::default() }],
         ..Default::default()
     }

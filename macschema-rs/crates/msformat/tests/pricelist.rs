@@ -22,7 +22,15 @@ fn etim_format() {
 #[test]
 fn csv_round_trip_keeps_quotes_and_semicolons() {
     let rows = vec![
-        Row { typ: "LC1D32P7".into(), price: "1'250.5".into(), supplier: "Muster; AG".into(), etim: "EC000066".into(), name: "Schütz \"AC-3\" 32 A".into(), maker: "Schneider".into(), note: String::new() },
+        Row {
+            typ: "LC1D32P7".into(),
+            price: "1'250.5".into(),
+            supplier: "Muster; AG".into(),
+            etim: "EC000066".into(),
+            name: "Schütz \"AC-3\" 32 A".into(),
+            maker: "Schneider".into(),
+            note: String::new(),
+        },
         row("A9F74210", "12,50", ""),
     ];
     let text = to_csv(&rows);
