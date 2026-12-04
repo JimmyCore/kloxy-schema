@@ -62,7 +62,7 @@ impl Workspace {
         let Some(m) = self.session.as_ref().and_then(|s| s.model(self.sel_page)) else { return vec![] };
         let mut out = Vec::new();
         for &i in &self.selection {
-            if i >= m.objects {
+            if !m.has(i.eid()) {
                 return vec![];
             }
             match m.what(i.eid()) {

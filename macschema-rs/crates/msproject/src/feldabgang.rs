@@ -271,12 +271,15 @@ pub fn layout_of(doc: &Doc) -> Option<(f64, Option<Bands>)> {
     let mut cab: Vec<f64> = Vec::new();
     let mut dev: Vec<f64> = Vec::new();
     for x in &xs {
-        let below = |want: &dyn Fn(&kxmodel::KindCode) -> bool| {
-            m.devices.iter().filter(|d| want(&d.code) && (d.at[0] - x).abs() < 0.5 && d.at[1] < k - 0.5 && d.at[1] > k - 400.0).map(|d| k - d.at[1]).fold(f64::MAX, f64::min)
+        let below = |want: &dyn Fn(&kxmodel::Device) -> bool| {
+            m.devices.iter().filter(|d| want(d) && (d.at[0] - x).abs() < 0.5 && d.at[1] < k - 0.5 && d.at[1] > k - 400.0).map(|d| k - d.at[1]).fold(f64::MAX, f64::min)
         };
-        let c = below(&|c| c.family == "Kab" && c.letter == "W");
+        let c = below(&|d| d.class == kxmodel::Class::Cable);
         // Feldgerät: Gerät (ausser Schutz) oder Schaltgerät als Hauptsymbol, oder ein Kasten als Darstellung
-        let d = below(&|c| (c.role == Role::Main && ((c.family == "Ger" && c.letter != "F") || c.family == "Kon")) || (c.role == Role::Linked && c.family == "Ger"));
+        let d = below(&|d| {
+            use kxmodel::Class;
+            (d.role == Role::Main && matches!(d.class, Class::Field(_) | Class::Equipment | Class::Coil | Class::Switch)) || (d.role == Role::Linked && d.class == Class::Equipment)
+        });
         if c < f64::MAX {
             cab.push(c);
         }
@@ -358,7 +361,7 @@ pub fn check_bands(doc: &Doc, b: &Bands) -> Vec<BandFinding> {
     let rows = terminal_rows(doc);
     // Kabelteile nach Höhe, dann nach x zu Gruppen zusammenhängender Teile
     let m = msformat::model::sheet(doc);
-    let mut parts: Vec<(f64, f64, usize, usize)> = m.devices.iter().filter(|d| d.code.family == "Kab" && d.code.letter == "W").map(|d| (d.at[1], d.at[0], d.id.slot(), d.symbol.slot())).collect();
+    let mut parts: Vec<(f64, f64, usize, usize)> = m.devices.iter().filter(|d| d.class == kxmodel::Class::Cable).map(|d| (d.at[1], d.at[0], d.id.slot(), d.symbol.slot())).collect();
     parts.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.total_cmp(&b.1)));
     let mut clusters: Vec<Vec<(f64, f64, usize, usize)>> = Vec::new();
     for p in parts {

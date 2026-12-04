@@ -1015,7 +1015,7 @@ pub(crate) fn on_principle(w: &Workspace) -> Vec<i64> {
         .iter()
         .map(|p| p.0)
         .filter(|n| s.is_principle_sheet(*n))
-        .filter(|n| s.doc(*n).is_some() && s.model(*n).is_some_and(|m| m.devices.iter().any(|d| ps::is_plc_symbol(&d.name))))
+        .filter(|n| s.doc(*n).is_some() && s.model(*n).is_some_and(|m| m.devices.iter().any(|d| ps::is_plc_symbol(&d.symbol_name))))
         .collect()
 }
 
@@ -1510,7 +1510,7 @@ pub(crate) fn pick_box_at(w: &mut Workspace, ev: &crate::draw::tools::InputEv) -
             let native = rec.and_then(|r| r.get_str("kind")).is_some_and(|k| k.trim().starts_with("LAbb_"));
             ((ps::is_plc_symbol(sign) && ps::role_of(sign) == Some(PlcRole::Channel)) || native).then_some((a, b))
         };
-        crate::base::geometry::hit(&items, [ev.x, ev.y], ev.tol * 1.5, |o| o < m.objects).and_then(as_box).or_else(|| inside().and_then(as_box))
+        crate::base::geometry::hit(&items, [ev.x, ev.y], ev.tol * 1.5, |o| m.has(o.eid())).and_then(as_box).or_else(|| inside().and_then(as_box))
     };
     match found {
         Some((a, b)) => {

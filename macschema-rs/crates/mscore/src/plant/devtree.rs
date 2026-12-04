@@ -176,7 +176,7 @@ impl Workspace {
     pub fn page_objects(&self, page: i64) -> PageObjects {
         let mut res = PageObjects { page, groups: vec![] };
         let Some(s) = self.session.as_ref() else { return res };
-        let (Some(doc), Some(m)) = (s.doc(page), s.model(page)) else { return res };
+        let (Some(doc), Some(m), Some(x)) = (s.doc(page), s.model(page), s.ewf(page)) else { return res };
         let groups = doc.groups();
         let in_group = |i: usize| groups.iter().any(|(a, b)| *a <= i && i <= *b);
         let mut dev = ObjGroup { kind: "device", title: "Geräte", total: 0, rows: vec![] };
@@ -190,7 +190,7 @@ impl Workspace {
             let tag = dv.tag();
             let sym = dv.device.and_then(|id| s.project().and_then(|p| p.sym(id.sym())));
             let name = sym.and_then(|r| r.get_str("name")).unwrap_or_default().trim().to_string();
-            let kind = dv.code.raw.clone();
+            let kind = x.kind(dv.id).to_string();
             let bb = dv.bbox;
             dev.total += 1;
             if dev.rows.len() < ROWS_MAX {
@@ -208,7 +208,7 @@ impl Workspace {
             if in_group(i) || seen.contains(&i) || o.is_locked() {
                 continue;
             }
-            let k = m.kind_name(i.eid());
+            let k = msformat::model::kind_name(&m, i.eid());
             let base = base_kind(&k);
             match base {
                 "Line" if !k.ends_with("_arr") => {

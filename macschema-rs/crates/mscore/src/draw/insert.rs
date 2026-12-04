@@ -149,9 +149,8 @@ impl Workspace {
                 let tag = s.break_tag_for(page, &r.name, next);
                 if let Some(range) = s.place_symbol(page, sym, [x, r.y], tag.as_deref()) {
                     // der Name der Unterbrechungsstelle steht in ihrem Anschluss (oder einem Text im Symbol)
-                    let pin = s
-                        .model(page)
-                        .and_then(|m| m.device_of(range.start.eid())?.texts.iter().find(|t| t.field == kxmodel::Field::Pin || t.field == kxmodel::Field::Other("Text".into())).map(|t| t.id.slot()));
+                    let pin =
+                        s.model(page).and_then(|m| m.device_of(range.start.eid())?.texts.iter().find(|t| t.field == kxmodel::Field::Pin || t.field == kxmodel::Field::Label).map(|t| t.id.slot()));
                     if let Some(i) = pin {
                         s.set_object_text(page, i, &r.name);
                     }
@@ -606,18 +605,18 @@ fn selected_device(w: &Workspace) -> Result<(i64, usize, String, String, String)
     if s.project().is_none() {
         return Err("Symbol tauschen gibt es nur in Projekten.".into());
     }
-    let m = s.model(page).ok_or("Kein Blatt gewählt.")?;
+    let (m, x) = s.model(page).zip(s.ewf(page)).ok_or("Kein Blatt gewählt.")?;
     let first = *w.selection.first().ok_or("Symbol tauschen: genau ein Gerät auswählen.")?;
     let d = m.device_of(first.eid()).ok_or("Symbol tauschen: genau ein Gerät auswählen.")?;
     if w.selection.iter().any(|i| !d.contains(i.eid())) {
         return Err("Symbol tauschen: genau ein Gerät auswählen.".into());
     }
-    if d.code.raw.is_empty() {
+    if x.kind(d.id).is_empty() {
         return Err("Gerät ohne Art.".into());
     }
     let tag = d.text(&kxmodel::Field::Tag).map(|t| t.text.clone()).unwrap_or_default();
     let name = d.device.and_then(|id| s.project()?.sym(id.sym())?.get_str("name")).unwrap_or_default();
-    Ok((page, d.id.slot(), d.code.raw.clone(), name, tag))
+    Ok((page, d.id.slot(), x.kind(d.id).to_string(), name, tag))
 }
 
 /// Symbole, die das gewählte Gerät ersetzen können: dieselbe Gruppe; `wide` = auch andere Geräteart derselben Gruppe

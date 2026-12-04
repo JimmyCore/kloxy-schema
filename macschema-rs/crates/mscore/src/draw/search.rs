@@ -143,7 +143,7 @@ impl Workspace {
                             let t = o.text()?;
                             let (start, len) = locate(&t, q)?;
                             let at = o.bbox().map(|b| [(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0]);
-                            Some((i, m.kind_name(i.eid()), t, start, len, at))
+                            Some((i, msformat::model::kind_name(&m, i.eid()), t, start, len, at))
                         })
                         .collect()
                 })
@@ -286,7 +286,7 @@ pub fn replace(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let mut last = None;
     for (p, o) in targets {
         let Some(obj) = w.session.as_ref().and_then(|s| s.doc(p)).and_then(|d| d.objects.get(o)) else { continue };
-        let kind = w.session.as_ref().and_then(|s| s.model(p)).map(|m| m.kind_name(o.eid())).unwrap_or_default();
+        let kind = w.session.as_ref().and_then(|s| s.model(p)).map(|m| msformat::model::kind_name(&m, o.eid())).unwrap_or_default();
         // der Text kann sich durch ein früheres Ersetzen schon geändert haben (Kennzeichen erscheinen mehrfach)
         let Some(cur) = obj.text() else { continue };
         if !w.text_replaceable(p, o, &kind) {

@@ -223,7 +223,7 @@ pub(crate) fn detail(w: &mut Workspace) -> Option<InspectDetail> {
     let items = w.page_items(page);
     let sess = w.session.as_ref()?;
     let doc = sess.doc(page)?;
-    let m = sess.model(page)?;
+    let (m, x) = (sess.model(page)?, sess.ewf(page)?);
     let sel: Vec<usize> = w.selection.iter().copied().filter(|i| *i < doc.objects.len()).collect();
     if sel.is_empty() {
         return None;
@@ -259,7 +259,7 @@ pub(crate) fn detail(w: &mut Workspace) -> Option<InspectDetail> {
     let (mut stroke, mut fill): (Vec<usize>, Vec<usize>) = (vec![], vec![]);
     for &i in &singles {
         let o = &doc.objects[i];
-        let k = m.kind_name(i.eid());
+        let k = msformat::model::kind_name(&m, i.eid());
         let base = base_kind(&k).to_string();
         match base.as_str() {
             "Line" if !k.ends_with("_arr") => d.n_line += 1,
@@ -312,7 +312,7 @@ pub(crate) fn detail(w: &mut Workspace) -> Option<InspectDetail> {
         let mut dev = DevDetail { first: a, project: sess.project().is_some(), ..Default::default() };
         for i in a..=b {
             let o = &doc.objects[i];
-            let label = match m.kind_name(i.eid()).as_str() {
+            let label = match msformat::model::kind_name(&m, i.eid()).as_str() {
                 "sKen" => "Kennzeichen",
                 "sBez" => "Bezeichnung",
                 "sOrt" => "Ort",
@@ -334,9 +334,9 @@ pub(crate) fn detail(w: &mut Workspace) -> Option<InspectDetail> {
             dev.fields.push(FieldRow { obj: i, label, text: t });
         }
         if let Some(sy) = m.device_of(a.eid()) {
-            let kind = sy.code.raw.clone();
+            let kind = x.kind(sy.id).to_string();
             dev.sub = kind.clone();
-            dev.typ = sy.typ.clone();
+            dev.typ = sy.article.clone();
             if let (Some(id), Some(p)) = (sy.device.map(|x| x.sym()), sess.project()) {
                 if let Some(r) = p.sym(id) {
                     let sign = r.get_str("sign").unwrap_or_default();
@@ -364,7 +364,7 @@ pub(crate) fn detail(w: &mut Workspace) -> Option<InspectDetail> {
     if seen_groups.is_empty() && singles.len() == 1 {
         let i = singles[0];
         let o = &doc.objects[i];
-        let k = m.kind_name(i.eid());
+        let k = msformat::model::kind_name(&m, i.eid());
         let mut line_sub = None;
         if k == "Line" {
             if let Some((a, b)) = m.line_ends(i.eid()) {
@@ -482,7 +482,7 @@ pub fn obj_text(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let (kind, old) = {
         let Some(o) = w.session.as_ref().and_then(|s| s.doc(page)).and_then(|d| d.objects.get(obj)) else { return out(w, false, "Objekt gibt es nicht.", vec![]) };
         let Some(m) = w.session.as_ref().and_then(|s| s.model(page)) else { return out(w, false, "Objekt gibt es nicht.", vec![]) };
-        (m.kind_name(obj.eid()), o.text().unwrap_or_default())
+        (msformat::model::kind_name(&m, obj.eid()), o.text().unwrap_or_default())
     };
     let editable = matches!(kind.as_str(), "sKen" | "sBez" | "sOrt" | "sTx1" | "sTx2" | "sTx3" | "sTx4" | "sLge" | "sAns") || kind == "Text";
     if !editable {
@@ -522,7 +522,7 @@ fn style_targets(w: &Workspace, attr: Attr) -> Vec<usize> {
         .copied()
         .filter(|i| *i < doc.objects.len() && ok(*i) && !groups.iter().any(|(a, b)| *a <= *i && *i <= *b))
         .filter(|i| {
-            let k = m.kind_name(i.eid());
+            let k = msformat::model::kind_name(&m, i.eid());
             let base = base_kind(&k);
             match attr {
                 Attr::Lsize | Attr::Lkind | Attr::Lcolor => matches!(base, "Line" | "Rect" | "RRect" | "Oval" | "Arc" | "Poly"),

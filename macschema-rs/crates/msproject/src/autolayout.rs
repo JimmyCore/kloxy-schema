@@ -34,7 +34,7 @@ pub struct End {
 /// The things in the selection that can be connected: device groups and wire runs.
 /// `connected` tells whether a connection point already has a wire.
 pub fn connect_units(s: &Session, page: i64, selection: &BTreeSet<usize>, connected: &dyn Fn(P) -> bool) -> Vec<ConnUnit> {
-    let Some(m) = s.model(page) else { return vec![] };
+    let (Some(m), Some(x)) = (s.model(page), s.ewf(page)) else { return vec![] };
     let sel = selection;
     let mut units = Vec::new();
     let mut done_groups = BTreeSet::new();
@@ -50,7 +50,7 @@ pub fn connect_units(s: &Session, page: i64, selection: &BTreeSet<usize>, connec
             if pins.is_empty() {
                 continue;
             }
-            let frame = d.bound.unwrap_or_else(|| {
+            let frame = x.device(d.id).and_then(|e| e.bound).unwrap_or_else(|| {
                 let xs = pins.iter().map(|p| p[0]);
                 let ys = pins.iter().map(|p| p[1]);
                 [xs.clone().fold(f64::MAX, f64::min), ys.clone().fold(f64::MAX, f64::min), xs.fold(f64::MIN, f64::max), ys.fold(f64::MIN, f64::max)]
@@ -210,7 +210,7 @@ pub fn plan_arrange_devices(doc: &Doc, selection: &BTreeSet<usize>) -> Option<De
     // library symbols have their connections on a 10 pt raster, counted
     // from the zero point of the sheet
     let g = 10.0;
-    let m = msformat::model::sheet(doc);
+    let (m, x) = msformat::model::read(doc);
     let zero = m.header.zero;
     let sel = selection;
     struct U {
@@ -223,11 +223,11 @@ pub fn plan_arrange_devices(doc: &Doc, selection: &BTreeSet<usize>) -> Option<De
     let mut units: Vec<U> = Vec::new();
     for d in &m.devices {
         // Klemmen und Abbildungen (SPS-Boxen) stehen fest in ihrer Reihe
-        if d.code.raw.contains("Kle") || d.code.raw.contains("Abb") {
+        if d.class == kxmodel::Class::Terminal || d.class.is_reference() {
             continue;
         }
         let pt = d.pins.first().map(|p| p.at).unwrap_or(d.at);
-        let frame = d.bound.unwrap_or([pt[0], pt[1], pt[0], pt[1]]);
+        let frame = x.device(d.id).and_then(|e| e.bound).unwrap_or([pt[0], pt[1], pt[0], pt[1]]);
         units.push(U { ids: [d.id.slot(), d.symbol.slot()], pt, frame });
     }
     let picked: Vec<&U> = units.iter().filter(|u| u.ids.iter().any(|i| sel.contains(i))).collect();

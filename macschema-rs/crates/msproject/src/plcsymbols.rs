@@ -947,7 +947,7 @@ mod tests {
         assert_eq!(channel_slot(w340, "E9"), None);
         assert_eq!(role_of("SPK002"), Some(PlcRole::Channel));
         assert_eq!(hint(PlcRole::Channel, &kxmodel::Field::Text(2)), Some("Funktionstext"));
-        assert_eq!(hint(PlcRole::Channel, &kxmodel::Field::of("sTx4").unwrap()), Some("Adresse"));
+        assert_eq!(hint(PlcRole::Channel, &msformat::model::field_from_kind("sTx4").unwrap()), Some("Adresse"));
     }
 
     #[test]

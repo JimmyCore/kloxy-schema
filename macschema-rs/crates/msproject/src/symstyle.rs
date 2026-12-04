@@ -100,9 +100,9 @@ pub fn scan_page(doc: &Doc, page: i64, map: &[StyleMap], find: &dyn Fn(&str) -> 
     if map.is_empty() {
         return out;
     }
-    let sheet = msformat::model::sheet(doc);
+    let (sheet, x) = msformat::model::read(doc);
     for d in &sheet.devices {
-        let Some(id) = placed_id(doc, d.ext) else { continue };
+        let Some(id) = placed_id(doc, x.device(d.id).and_then(|e| e.ext)) else { continue };
         let Some(m) = map.iter().find(|m| m.from.trim().eq_ignore_ascii_case(&id) && !m.to.trim().is_empty()) else { continue };
         let (si, at) = (d.symbol.slot(), d.at);
         let tag = d.tag();
@@ -110,7 +110,7 @@ pub fn scan_page(doc: &Doc, page: i64, map: &[StyleMap], find: &dyn Fn(&str) -> 
             _ if d.master.is_some() => Some(Skip::Part),
             None => Some(Skip::Missing),
             Some(new) => {
-                let old_kind = d.code.raw.clone();
+                let old_kind = x.kind(d.id).to_string();
                 if !compatible(&old_kind, &new.kind()) {
                     Some(Skip::Incompatible { old: old_kind, new: new.kind().trim().to_string() })
                 } else {
@@ -192,7 +192,10 @@ mod tests {
         // nichts mehr im alten Stil, Kennzeichen und Verbindungen wie vorher
         let doc = s.doc(11).unwrap();
         assert!(scan_page(doc, 11, &map, &find).is_empty());
-        let now: Vec<String> = msformat::model::sheet(doc).devices.iter().filter(|d| placed_id(doc, d.ext).as_deref() == Some("FAM101")).map(|d| d.tag()).collect();
+        let now: Vec<String> = {
+            let (m, x) = msformat::model::read(doc);
+            m.devices.iter().filter(|d| placed_id(doc, x.device(d.id).and_then(|e| e.ext)).as_deref() == Some("FAM101")).map(|d| d.tag()).collect()
+        };
         assert_eq!(now.len(), tags.len());
         for t in &tags {
             assert!(now.contains(t), "Kennzeichen {t} fehlt nach dem Tausch: {now:?}");

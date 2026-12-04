@@ -532,10 +532,8 @@ pub fn run_tool(ctx: &mut ToolCtx, name: &str, input: &Value) -> ToolResult {
             let have: Vec<i64> = list.iter().map(|p| p.0).collect();
             let map = msformat::session::pages::copy_targets(&have, &src, input.get("start").and_then(|v| v.as_i64()))?;
             let n = s.copy_pages(&map, &swaps).map_err(|e| e.to_string())?;
-            let boxes: usize = map
-                .iter()
-                .map(|(_, p)| s.doc(*p).map(|d| msformat::model::sheet(d).devices.iter().filter(|x| x.code.role == kxmodel::Role::Linked && x.code.family == "Abb").count()).unwrap_or(0))
-                .sum();
+            let boxes: usize =
+                map.iter().map(|(_, p)| s.doc(*p).map(|d| msformat::model::sheet(d).devices.iter().filter(|x| x.role == kxmodel::Role::Linked && x.class.is_reference()).count()).unwrap_or(0)).sum();
             let first = map[0].1;
             if let Some(p) = ctx.proposal.as_mut() {
                 p.copied.extend(map.iter().copied());
@@ -794,7 +792,7 @@ pub fn run_tool(ctx: &mut ToolCtx, name: &str, input: &Value) -> ToolResult {
             // Ziele: ein Text selbst, oder bei einem Gerät seine Texte (alle, oder nur die Art `kind`)
             let m = msformat::model::sheet(doc);
             let face = |i: usize| doc.objects[i].style.tface();
-            let wanted = |field: &kxmodel::Field| kind.as_ref().is_none_or(|k| field.code().eq_ignore_ascii_case(k));
+            let wanted = |field: &kxmodel::Field| kind.as_ref().is_none_or(|k| msformat::model::field_kind(field).eq_ignore_ascii_case(k));
             let mut targets: Vec<(usize, i32)> = Vec::new();
             let add = |i: usize, targets: &mut Vec<(usize, i32)>| {
                 if !targets.iter().any(|t| t.0 == i) {
@@ -859,7 +857,7 @@ fn style_summary(doc: &msformat::doc::Doc, page: i64) -> Value {
     let m = msformat::model::sheet(doc);
     let mut add = |key: String, size: f64, bold: bool, font: &str| *texts.entry(key).or_default().entry(((size * 100.0).round() as i64, bold, font.to_string())).or_default() += 1;
     for t in m.devices.iter().flat_map(|d| d.texts.iter()).filter(|t| !t.text.trim().is_empty()) {
-        let code = t.field.code();
+        let code = msformat::model::field_kind(&t.field);
         if crate::standard::TEXT_KINDS.iter().any(|k| k.0 == code) {
             add(code, t.size, t.bold, &t.font);
         }

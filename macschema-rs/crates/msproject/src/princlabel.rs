@@ -147,7 +147,7 @@ pub(crate) fn symb_geometry(s: &Session, page: i64, sym: i64) -> Option<([f64; 2
     let m = s.model(page)?;
     let d = m.device_by_id(sym.dev())?;
     let p = d.at;
-    let r = d.rect.unwrap_or([p[0] - 10.0, p[1] - 10.0, 20.0, 20.0]);
+    let r = s.ewf(page)?.rect(d.symbol).unwrap_or([p[0] - 10.0, p[1] - 10.0, 20.0, 20.0]);
     Some((p, r))
 }
 
@@ -175,7 +175,7 @@ fn split_level(l: &str) -> Option<(String, u64)> {
 pub(crate) fn field_text(s: &Session, sym: i64, kind: &str) -> String {
     for (num, _) in s.page_list() {
         if let Some(m) = s.model(num) {
-            if let Some(t) = m.texts_of_device(sym.dev()).find(|t| t.field.code() == kind) {
+            if let Some(t) = m.texts_of_device(sym.dev()).find(|t| msformat::model::field_kind(&t.field) == kind) {
                 return t.text.clone();
             }
         }
@@ -351,7 +351,7 @@ pub fn native_layout(s: &Session, page: i64, sym: i64, fields: &[(&'static str, 
     let has = |k: &str| fields.iter().any(|f| f.0 == k);
     let text = |k: &str| fields.iter().find(|f| f.0 == k).map(|f| f.1.clone()).unwrap_or_default();
     // ein Kennzeichen, das schon dasteht
-    let ken_rect = s.model(page).and_then(|m| m.texts_of_device(sym.dev()).find(|t| t.field == kxmodel::Field::Tag).and_then(|t| t.rect));
+    let ken_rect = s.model(page).and_then(|m| m.texts_of_device(sym.dev()).find(|t| t.field == kxmodel::Field::Tag).and_then(|t| s.ewf(page)?.rect(t.id)));
     let mut out = Vec::new();
     let mut rows: Vec<Vec<&'static str>> = Vec::new();
     if has("sTx3") {
@@ -405,7 +405,7 @@ pub fn align_native_row(s: &mut Session, page: i64, sym: i64) -> bool {
     let Some(m) = s.model(page) else { return false };
     let find = |f: kxmodel::Field| m.texts_of_device(sym.dev()).find(|t| t.field == f).cloned();
     let (Some(ken), Some(lge)) = (find(kxmodel::Field::Tag), find(kxmodel::Field::Location)) else { return false };
-    let (Some(kr), Some(lr)) = (ken.rect, lge.rect) else { return false };
+    let (Some(kr), Some(lr)) = s.ewf(page).map(|x| (x.rect(ken.id), x.rect(lge.id))).unwrap_or_default() else { return false };
     let li = lge.id.slot();
     if (kr[1] - lr[1]).abs() > 1.0 || lr[0] <= kr[0] {
         return false;

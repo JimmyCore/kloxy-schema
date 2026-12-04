@@ -120,7 +120,7 @@ impl Workspace {
     }
 
     fn page_has_strip(&self, page: i64) -> bool {
-        self.session.as_ref().and_then(|s| s.model(page)).is_some_and(|m| m.devices.iter().any(|d| d.code.family == "Kle" && d.code.letter == "X"))
+        self.session.as_ref().and_then(|s| s.model(page)).is_some_and(|m| m.devices.iter().any(|d| d.class == kxmodel::Class::Terminal))
     }
 
     /// Wohin die Klemme kommt: Symbol und Einfügepunkt, oder der Grund, warum es dort nicht geht.

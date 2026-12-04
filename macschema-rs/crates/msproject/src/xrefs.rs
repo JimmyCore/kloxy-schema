@@ -125,12 +125,12 @@ pub fn elec_values(s: &Session, links: &[Link]) -> HashMap<String, HashMap<Strin
 /// Schriftgrösse: vier Fünftel des Kennzeichens (Höhe seines Rahmens), damit der Verweis auf Papier gut lesbar ist.
 fn place_for(s: &Session, page: i64, sym: i64) -> Option<([f64; 2], [i64; 2], f64)> {
     let (origin, rect) = symb_geometry(s, page, sym)?;
-    let m = s.model(page)?;
+    let (m, x) = (s.model(page)?, s.ewf(page)?);
     // Rahmen, ob Kennzeichen, ob rechtsbündig (`tjust 2`)
     let texts: Vec<([f64; 4], bool, bool)> = m
         .texts_of_device(sym.dev())
-        .filter(|t| t.field != kxmodel::Field::Pin && !matches!(&t.field, kxmodel::Field::Other(x) if x == "Text") && !t.text.trim().is_empty())
-        .filter_map(|t| t.rect.map(|r| (r, t.field == kxmodel::Field::Tag, t.just == Some(2))))
+        .filter(|t| t.field != kxmodel::Field::Pin && t.field != kxmodel::Field::Label && !t.text.trim().is_empty())
+        .filter_map(|t| x.rect(t.id).map(|r| (r, t.field == kxmodel::Field::Tag, t.align == Some(kxmodel::Align::Right))))
         .collect();
     let size = texts.iter().find(|t| t.1).map(|t| (t.0[3] * 0.8).round().clamp(SIZE, 18.0)).unwrap_or(SIZE);
     // eine Zeile tiefer: so viel, wie die Schrift hoch ist, mindestens die gewohnte Zeilenhöhe
@@ -354,7 +354,7 @@ pub fn findings(s: &Session, chan: &ChanReport, labels: &[PrincipleLabel], elec:
         if !s.is_principle_sheet(page) {
             continue;
         }
-        let Some(m) = s.model(page) else { continue };
+        let (Some(m), Some(x)) = (s.model(page), s.ewf(page)) else { continue };
         for d in &m.devices {
             let Some(sym) = d.device.map(|x| x.sym()).filter(|x| *x > 0) else { continue };
             if labels.iter().any(|l| l.page == page && l.sym == sym) || s.master_sym(sym).is_some() {
@@ -363,7 +363,7 @@ pub fn findings(s: &Session, chan: &ChanReport, labels: &[PrincipleLabel], elec:
             let Some((origin, rect)) = symb_geometry(s, page, sym) else { continue };
             let c = [rect[0] + rect[2] / 2.0, rect[1] + rect[3] / 2.0];
             let near = m.texts.iter().filter_map(|t| {
-                let r = t.rect?;
+                let r = x.rect(t.id)?;
                 let tc = [r[0] + r[2] / 2.0, r[1] + r[3] / 2.0];
                 let d = ((tc[0] - c[0]).powi(2) + (tc[1] - c[1]).powi(2)).sqrt();
                 (d <= 80.0).then(|| (d, t.text.clone()))

@@ -48,7 +48,7 @@ pub fn page_view(session: Option<&mut Session>, page: i64, view: &View) -> Resul
     let s = session.ok_or("Kein Dokument geöffnet")?;
     s.ensure_loaded(page).map_err(|e| e.to_string())?;
     let doc = s.doc(page).ok_or("Blatt nicht gefunden")?;
-    let m = msformat::model::sheet(doc);
+    let (m, x) = msformat::model::read(doc);
     let h = &m.header;
     let mut devices = Vec::new();
     for d in &m.devices {
@@ -58,10 +58,10 @@ pub fn page_view(session: Option<&mut Session>, page: i64, view: &View) -> Resul
         let name = d.texts.iter().find(|t| matches!(t.field, Field::Desc | Field::Type)).map(|t| t.text.clone()).unwrap_or_default();
         let bbox = d.bbox.map(|b| b.map(r1));
         if view.overview {
-            devices.push(json!({"handle": d.id.slot(), "kind": d.code.raw, "tag": d.tag(), "name": name, "bbox": bbox, "pins": d.pins.len()}));
+            devices.push(json!({"handle": d.id.slot(), "kind": x.kind(d.id), "tag": d.tag(), "name": name, "bbox": bbox, "pins": d.pins.len()}));
         } else {
             let pins: Vec<Value> = d.pins.iter().map(|p| json!({"text": p.name, "x": r1(p.at[0]), "y": r1(p.at[1])})).collect();
-            devices.push(json!({"handle": d.id.slot(), "kind": d.code.raw, "tag": d.tag(), "name": name, "bbox": bbox, "pins": pins}));
+            devices.push(json!({"handle": d.id.slot(), "kind": x.kind(d.id), "tag": d.tag(), "name": name, "bbox": bbox, "pins": pins}));
         }
     }
     // Leitungen, dünne Linien und Pfeile, in der Reihenfolge des Blatts (alles lässt sich löschen und verschieben)

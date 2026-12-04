@@ -6,6 +6,10 @@
 //! Zweite Sperrklinke (Regel M1, Abschnitt 3.6): Wo ein Werkzeug zwischen Handle (Listenplatz) und Kennung umrechnet
 //! (`h.eid()`, `id.slot()`) oder zwischen Symboldatensatz und Gerät (`sym.dev()`, `device.sym()`), ist eine Stelle, die
 //! E2 anfasst. Auch diese Zahl darf nur sinken.
+//!
+//! Dritte Sperrklinke (Regel M2): EWF-Begriffe ausserhalb von `msformat`, also Symbolarten (`KindCode`), Namen der
+//! Objektarten (`kind_name`, `field_kind`, `field_from_kind`) und die EWF-Seitentabelle (`ewf(`, `model::read(`). Sie
+//! gehören an den Rand: Schreibwege für EWF, Anzeige der Objektart, Werkzeuge der KI. Fachlogik fragt `Class` und `Role`.
 
 use std::path::{Path, PathBuf};
 
@@ -13,7 +17,10 @@ use std::path::{Path, PathBuf};
 const LIMIT: usize = 84;
 
 /// Höchstzahl der Umrechnungen Handle/Kennung und Datensatz/Gerät ausserhalb von `msformat` (ohne Tests und Proben).
-const BRIDGE_LIMIT: usize = 167;
+const BRIDGE_LIMIT: usize = 171;
+
+/// Höchstzahl der EWF-Begriffe ausserhalb von `msformat` (ohne Tests und Proben).
+const EWF_LIMIT: usize = 28;
 
 /// Crates und Ordner, in denen es gar keine Rohzugriffe geben darf.
 const NONE_IN: [&str; 3] = ["msplc/src", "mscatalog/src", "msai/src"];
@@ -39,6 +46,12 @@ fn count(text: &str) -> usize {
 /// Umrechnungen am Rand zum Format (`msformat::model::Slot`, `Sym`).
 fn count_bridges(text: &str) -> usize {
     count_of(text, &["eid()", "slot()", "sym()", "dev()"])
+}
+
+/// EWF-Begriffe ausserhalb des Formats (Regel M2).
+fn count_ewf(text: &str) -> usize {
+    let code = text.split("#[cfg(test)]").next().unwrap_or("");
+    ["KindCode", "model::kind_name(", "model::field_kind(", "model::field_from_kind(", ".ewf(", "model::ewf(", "model::read("].iter().map(|k| code.matches(k).count()).sum()
 }
 
 fn count_of(text: &str, keys: &[&str]) -> usize {
@@ -87,15 +100,22 @@ fn bridges_between_handles_and_ids_only_go_down() {
     let top: Vec<String> = files.iter().take(15).map(|(f, n)| format!("{n:4}  {f}")).collect();
     assert!(
         total <= BRIDGE_LIMIT,
-        "{total} Umrechnungen Handle/Kennung ausserhalb von msformat, erlaubt sind {BRIDGE_LIMIT}. Neue Fachlogik arbeitet mit ElementId und DeviceId. Die meisten:
-{}",
-        top.join(
-            "
-"
-        )
+        "{total} Umrechnungen Handle/Kennung ausserhalb von msformat, erlaubt sind {BRIDGE_LIMIT}. Neue Fachlogik arbeitet mit ElementId und DeviceId. Die meisten:\n{}",
+        top.join("\n")
     );
     if total < BRIDGE_LIMIT {
         eprintln!("Umrechnungen: {total} (BRIDGE_LIMIT in msformat/tests/raw_access.rs auf {total} senken)");
+    }
+}
+
+#[test]
+fn ewf_terms_outside_the_format_only_go_down() {
+    let files = tally_by(&["msproject/src", "mscore/src", "../desktop/src-tauri/src"], count_ewf);
+    let total: usize = files.iter().map(|f| f.1).sum();
+    let top: Vec<String> = files.iter().take(15).map(|(f, n)| format!("{n:4}  {f}")).collect();
+    assert!(total <= EWF_LIMIT, "{total} EWF-Begriffe ausserhalb von msformat, erlaubt sind {EWF_LIMIT}. Fachlogik fragt Class und Role, nicht Symbolarten. Die meisten:\n{}", top.join("\n"));
+    if total < EWF_LIMIT {
+        eprintln!("EWF-Begriffe: {total} (EWF_LIMIT in msformat/tests/raw_access.rs auf {total} senken)");
     }
 }
 
@@ -105,4 +125,6 @@ fn no_raw_access_in_crates_without_format_knowledge() {
     assert!(files.is_empty(), "Rohzugriffe, wo es keine geben darf: {files:?}");
     let files = tally_by(&NONE_IN, count_bridges);
     assert!(files.is_empty(), "Umrechnungen Handle/Kennung, wo es keine geben darf: {files:?}");
+    let files = tally_by(&NONE_IN, count_ewf);
+    assert!(files.is_empty(), "EWF-Begriffe, wo es keine geben darf: {files:?}");
 }

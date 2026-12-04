@@ -478,11 +478,12 @@ pub fn apply(w: &mut Workspace, cat: &Catalog, d: &Derived, after: &msplc::PlcPr
 pub fn with_rows(w: &Workspace, page: i64, mut sel: Vec<usize>) -> Vec<usize> {
     let Some(s) = w.session.as_ref() else { return sel };
     let (Some(d), Some(p)) = (s.model(page), s.project()) else { return sel };
-    let cards: Vec<i64> = d.devices.iter().filter(|g| g.code.raw == "MMod_D" && sel.contains(&g.symbol.slot())).filter_map(|g| g.device.map(|x| x.sym())).collect();
+    let cards: Vec<i64> =
+        d.devices.iter().filter(|g| g.class == kxmodel::Class::PlcModule && g.role == kxmodel::Role::Main && sel.contains(&g.symbol.slot())).filter_map(|g| g.device.map(|x| x.sym())).collect();
     if cards.is_empty() {
         return sel;
     }
-    let rows: Vec<&kxmodel::Device> = d.devices.iter().filter(|g| g.code.raw.starts_with("lMod_") && !sel.contains(&g.symbol.slot())).collect();
+    let rows: Vec<&kxmodel::Device> = d.devices.iter().filter(|g| g.class == kxmodel::Class::PlcModule && g.role == kxmodel::Role::LinkedPart && !sel.contains(&g.symbol.slot())).collect();
     for g in rows {
         let card = g.device.and_then(|r| p.sym(r.sym())).and_then(|r| r.get_str("mod")).and_then(|m| m.trim().parse::<i64>().ok());
         if card.is_some_and(|c| cards.contains(&c)) {
@@ -627,9 +628,9 @@ fn supply(w: &mut Workspace, page: i64, card: i64, m: &ModuleType, frame: [f64; 
             for (sym, x, next) in [(sn, x1, true), (sp, x0, false)] {
                 let tag = s.break_tag_for(page, name, next);
                 if let Some(range) = s.place_symbol(page, sym, [x, y], tag.as_deref()) {
-                    let pin = s.model(page).and_then(|d| {
-                        d.device_of(range.start.eid()).and_then(|g| g.texts.iter().find(|t| matches!(&t.field, Field::Pin) || t.field == Field::Other("Text".into())).map(|t| t.id.slot()))
-                    });
+                    let pin = s
+                        .model(page)
+                        .and_then(|d| d.device_of(range.start.eid()).and_then(|g| g.texts.iter().find(|t| matches!(&t.field, Field::Pin) || t.field == Field::Label).map(|t| t.id.slot())));
                     if let Some(i) = pin {
                         s.set_object_text(page, i, name);
                     }

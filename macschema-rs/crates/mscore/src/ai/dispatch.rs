@@ -574,7 +574,7 @@ impl Workspace {
                 let (out, map) = self.pages_copy(&src, start, &swaps)?;
                 let boxes: usize = {
                     let s = self.session.as_ref();
-                    map.iter().map(|(_, p)| s.and_then(|s| s.model(*p)).map(|m| m.devices.iter().filter(|d| d.code.role == kxmodel::Role::Linked && d.code.family == "Abb").count()).unwrap_or(0)).sum()
+                    map.iter().map(|(_, p)| s.and_then(|s| s.model(*p)).map(|m| m.devices.iter().filter(|d| d.role == kxmodel::Role::Linked && d.class.is_reference()).count()).unwrap_or(0)).sum()
                 };
                 for (_, n) in &map {
                     self.ai.changed_pages.insert(*n);

@@ -54,6 +54,9 @@ pub struct PageState {
 /// Sucht ein Bibliothekssymbol nach seiner Kennung (`ETK003`).
 pub type SymbolLookupFn = Box<dyn Fn(&str) -> Option<SymbolFile>>;
 
+/// Stand des Blatts, Modell und EWF-Seitentabelle, aus diesem Stand gebaut.
+type CachedModel = (u64, std::sync::Arc<kxmodel::Sheet>, std::sync::Arc<crate::model::Ewf>);
+
 pub struct Session {
     pub container: Container,
     pub pages: BTreeMap<i64, PageState>,
@@ -65,7 +68,7 @@ pub struct Session {
     /// Finds a library symbol by its id (`ETK003`), set by the application.
     pub symbol_lookup: Option<SymbolLookupFn>,
     /// Modell je Blatt mit dem Stand des Blatts, aus dem es gebaut ist (`Session::model`)
-    model_cache: std::sync::Mutex<std::collections::HashMap<i64, (u64, std::sync::Arc<kxmodel::Sheet>)>>,
+    model_cache: std::sync::Mutex<std::collections::HashMap<i64, CachedModel>>,
     /// "Verbindungen nachziehen": wires follow moved devices.
     pub follow_wires: bool,
     /// Renew the embedded page previews (and QuickLook/Preview.pdf) on save.
@@ -326,16 +329,26 @@ impl Session {
     /// Das Modell eines geladenen Blatts (`crate::model`), aus dem Zwischenspeicher, solange sich das Blatt nicht
     /// geändert hat. Für Fang, Vorschau und alles, was oft nach demselben Blatt fragt.
     pub fn model(&self, num: i64) -> Option<std::sync::Arc<kxmodel::Sheet>> {
+        self.cached_model(num).map(|m| m.0)
+    }
+
+    /// Die EWF-Seitentabelle eines geladenen Blatts (`crate::model::Ewf`), aus demselben Zwischenspeicher wie `model`.
+    pub fn ewf(&self, num: i64) -> Option<std::sync::Arc<crate::model::Ewf>> {
+        self.cached_model(num).map(|m| m.1)
+    }
+
+    fn cached_model(&self, num: i64) -> Option<(std::sync::Arc<kxmodel::Sheet>, std::sync::Arc<crate::model::Ewf>)> {
         let doc = self.doc(num)?;
         let mut cache = self.model_cache.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some((gen, m)) = cache.get(&num) {
+        if let Some((gen, m, e)) = cache.get(&num) {
             if *gen == doc.gen() {
-                return Some(m.clone());
+                return Some((m.clone(), e.clone()));
             }
         }
-        let m = std::sync::Arc::new(crate::model::sheet(doc));
-        cache.insert(num, (doc.gen(), m.clone()));
-        Some(m)
+        let (m, e) = crate::model::read(doc);
+        let (m, e) = (std::sync::Arc::new(m), std::sync::Arc::new(e));
+        cache.insert(num, (doc.gen(), m.clone(), e.clone()));
+        Some((m, e))
     }
 
     /// Consistency findings of the project including unsaved pages

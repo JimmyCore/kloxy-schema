@@ -3,7 +3,7 @@
 //! Jedes Element trägt seine feste Kennung (`ElementId`); ein Gerät dazu die Kennungen seiner Teile (`members`).
 //! Texte und Darstellungen desselben Geräts tragen seine `DeviceId`.
 
-use crate::{Class, DeviceId, ElementId, Field, KindCode, PageHeader, Rect, P};
+use crate::{Align, Class, DeviceId, ElementId, Field, PageHeader, Rect, Role, P};
 
 /// Anschluss eines Geräts.
 #[derive(Clone, Debug, PartialEq)]
@@ -25,10 +25,8 @@ pub struct DevText {
     pub font: String,
     /// Gerät, zu dem der Text gehört (dasselbe wie beim Symbol des Geräts)
     pub device: Option<DeviceId>,
-    /// Rahmen wie in der Datei: x, y, Breite, Höhe
-    pub rect: Option<[f64; 4]>,
-    /// Ausrichtung (`tjust`: 0 links, 1 Mitte, 2 rechts …), wenn angegeben
-    pub just: Option<i64>,
+    /// Ausrichtung, wenn angegeben
+    pub align: Option<Align>,
 }
 
 /// Ein Gerät auf dem Blatt (eine Symbolgruppe).
@@ -40,24 +38,19 @@ pub struct Device {
     pub members: Vec<ElementId>,
     /// das Symbol selbst
     pub symbol: ElementId,
-    /// Name des Symbols in der Bibliothek (EWF `symbol`), leer wenn keiner steht
-    pub name: String,
-    /// Typ / Artikel am Symbol (EWF `typ`), leer wenn keiner steht
-    pub typ: String,
-    pub code: KindCode,
+    /// Name des Symbols in der Bibliothek, leer wenn keiner steht
+    pub symbol_name: String,
+    /// Artikel (Typ) am Symbol, leer wenn keiner steht
+    pub article: String,
     pub class: Class,
+    /// Rolle dieser Darstellung im Gerät (Haupt-, Teilsymbol, Darstellung anderswo)
+    pub role: Role,
     /// Einfügepunkt
     pub at: P,
-    /// Rahmen der Gruppe, wie er in der Datei steht (x0, y0, x1, y1)
-    pub bound: Option<Rect>,
-    /// Rahmen des Symbols wie in der Datei: x, y, Breite, Höhe
-    pub rect: Option<[f64; 4]>,
     /// Umriss aus allen Teilen des Geräts (Symbol, Texte, Anschlüsse), x0, y0, x1, y1
     pub bbox: Option<Rect>,
     /// Gerät im Projekt (gleich auf allen Blättern)
     pub device: Option<DeviceId>,
-    /// Verweis auf die Zeichnung im Blatt (`Ext n`)
-    pub ext: Option<i64>,
     /// Teilsymbol: das Gerät des Hauptsymbols, z. B. ein Kontakt auf seine Spule
     pub master: Option<DeviceId>,
     pub pins: Vec<Pin>,
@@ -137,23 +130,20 @@ pub struct FreeText {
     pub font: String,
     /// Gerät, zu dem der Text gehört (Beschriftung im Prinzipschema)
     pub device: Option<DeviceId>,
-    /// Rahmen wie in der Datei: x, y, Breite, Höhe
-    pub rect: Option<[f64; 4]>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum ShapeKind {
     /// Linie, die keine Leitung ist (dünn oder gestrichelt)
     Line,
-    /// Pfeil (`Line_arr`): Grafik, keine Leitung, nicht zum Anschliessen
+    /// Pfeil: Grafik, keine Leitung, nicht zum Anschliessen
     Arrow,
     Rect,
-    /// Rechteck mit runden Ecken (`RRect`)
+    /// Rechteck mit runden Ecken
     RoundRect,
     Oval,
     Poly,
     Arc,
-    Other(String),
 }
 
 /// Grafik ohne elektrische Bedeutung.
@@ -181,8 +171,6 @@ pub enum FormKind {
 pub struct FormItem {
     pub id: ElementId,
     pub kind: FormKind,
-    /// Rahmen wie in der Datei: x, y, Breite, Höhe
-    pub rect: Option<[f64; 4]>,
     pub text: Option<String>,
 }
 
@@ -249,13 +237,16 @@ pub struct Sheet {
     pub loose_texts: Vec<DevText>,
     /// Umrisse der Formularteile (je Objekt mit Umriss, in derselben Reihenfolge wie die Objekte)
     pub form_boxes: Vec<Rect>,
-    /// Zahl der Objekte in der Datei (für „neu seit Objekt n“)
-    pub objects: usize,
     /// je Element, was es im Modell ist (Platz = Kennung; in E1 dicht, siehe `ElementId`)
     pub what: Vec<What>,
 }
 
 impl Sheet {
+    /// Gibt es das Element auf dem Blatt?
+    pub fn has(&self, id: ElementId) -> bool {
+        (id.as_u32() as usize) < self.what.len()
+    }
+
     /// Was Element `id` ist; `What::Other` für eine Kennung, die es nicht gibt.
     pub fn what(&self, id: ElementId) -> &What {
         self.what.get(id.as_u32() as usize).unwrap_or(&What::Other)
@@ -276,40 +267,6 @@ impl Sheet {
     /// Ist das Element eine Leitung oder eine dünne Linie (nicht Formular, nicht in einem Gerät)?
     pub fn is_line(&self, id: ElementId) -> bool {
         matches!(self.what(id), What::Wire(_) | What::Line(_))
-    }
-
-    /// Name der Objektart, gleich bleibend über Lesen und Schreiben (für Trefferlisten und Sprungmarken):
-    /// `Symb`, `SBeg`, `SEnd`, die Textart eines Geräts (`sKen` …), `Line`, `Point`, `Text`, `Feld`, `Logo`, `Form` …
-    pub fn kind_name(&self, id: ElementId) -> String {
-        match self.what(id) {
-            What::Form => match self.form_items.iter().find(|f| f.id == id).map(|f| &f.kind) {
-                Some(FormKind::Field(_)) => "Feld".into(),
-                Some(FormKind::Logo) => "Logo".into(),
-                _ => "Form".into(),
-            },
-            What::Device { dev, part } => match part {
-                DevPart::Symbol => "Symb".into(),
-                DevPart::Text(f) => f.code(),
-                DevPart::Frame if self.devices.get(*dev).is_some_and(|d| d.last() == id) => "SEnd".into(),
-                DevPart::Frame => "SBeg".into(),
-                DevPart::Other => "Teil".into(),
-            },
-            What::Wire(_) | What::Line(_) => "Line".into(),
-            What::Junction(_) => "Point".into(),
-            What::Text(_) => "Text".into(),
-            What::Loose(i) => self.loose_texts.get(*i).map(|t| t.field.code()).unwrap_or_default(),
-            What::Shape(i) => match self.shapes.get(*i).map(|s| &s.kind) {
-                Some(ShapeKind::Rect) => "Rect".into(),
-                Some(ShapeKind::RoundRect) => "RRect".into(),
-                Some(ShapeKind::Oval) => "Oval".into(),
-                Some(ShapeKind::Poly) => "Poly".into(),
-                Some(ShapeKind::Arc) => "Arc".into(),
-                Some(ShapeKind::Arrow) => "Line_arr".into(),
-                _ => "Shape".into(),
-            },
-            What::Table => "List".into(),
-            What::Other => String::new(),
-        }
     }
 
     /// Das Gerät auf diesem Blatt.
@@ -440,22 +397,18 @@ mod tests {
         ElementId::from_u32(n)
     }
 
-    fn dev(first: u32, kind: &str, at: P) -> Device {
-        let code = KindCode::parse(kind);
+    fn dev(first: u32, class: Class, role: Role, at: P) -> Device {
         Device {
             id: e(first),
             members: (first..=first + 2).map(e).collect(),
             symbol: e(first + 1),
-            name: String::new(),
-            typ: String::new(),
-            class: Class::of(&code),
-            code,
+            symbol_name: String::new(),
+            article: String::new(),
+            class,
+            role,
             at,
-            bound: None,
-            rect: None,
             bbox: None,
             device: None,
-            ext: None,
             master: None,
             pins: vec![],
             texts: vec![],
@@ -464,8 +417,16 @@ mod tests {
 
     #[test]
     fn terminal_rows_and_queries() {
-        let mut s =
-            Sheet { devices: vec![dev(0, "MKle_X", [120.0, 434.0]), dev(3, "mKle_X", [100.0, 434.0]), dev(6, "mKle_X", [400.0, 830.0]), dev(9, "MGer_M", [100.0, 274.0])], ..Default::default() };
+        let motor = Class::Field(FieldKind::Motor);
+        let mut s = Sheet {
+            devices: vec![
+                dev(0, Class::Terminal, Role::Main, [120.0, 434.0]),
+                dev(3, Class::Terminal, Role::Part, [100.0, 434.0]),
+                dev(6, Class::Terminal, Role::Part, [400.0, 830.0]),
+                dev(9, motor, Role::Main, [100.0, 274.0]),
+            ],
+            ..Default::default()
+        };
         s.devices[0].texts.push(DevText {
             id: e(1),
             field: Field::Tag,
@@ -476,30 +437,30 @@ mod tests {
             bold: false,
             font: String::new(),
             device: None,
-            rect: None,
-            just: None,
+            align: None,
         });
         assert_eq!(s.terminal_rows(), vec![(830.0, vec![400.0]), (434.0, vec![100.0, 120.0])]);
         assert_eq!(s.device_of(e(4)).map(|d| d.id), Some(e(3)));
         assert_eq!(s.devices[1].last(), e(5));
         assert_eq!(s.devices[0].tag(), "-X1");
         assert_eq!(s.field_devices().count(), 1);
-        assert_eq!(s.devices[3].class, Class::Field(FieldKind::Motor));
+        assert!(s.devices[1].role.is_part() && !s.devices[0].role.is_part());
         let w = Wire { id: e(20), a: [100.0, 434.0], b: [100.0, 274.0], width: 1.0 };
         assert!(w.vertical() && !w.horizontal() && w.ends_at([100.0, 274.0]));
+        assert!(Class::Break.is_reference() && Class::PlcChannel.is_reference() && !Class::Equipment.is_reference());
     }
 
     fn text(id: u32, field: Field, device: i64) -> DevText {
-        DevText { id: e(id), field, text: String::new(), size: 10.0, bold: false, font: String::new(), device: Some(DeviceId::from_i64(device)), rect: None, just: None }
+        DevText { id: e(id), field, text: String::new(), size: 10.0, bold: false, font: String::new(), device: Some(DeviceId::from_i64(device)), align: None }
     }
 
     #[test]
     fn locked_groups_and_parts_of_a_device() {
         let d = DeviceId::from_i64;
-        let mut card = dev(0, "MMod_D", [100.0, 500.0]);
+        let mut card = dev(0, Class::PlcModule, Role::Main, [100.0, 500.0]);
         card.device = Some(d(7));
         card.texts = vec![text(2, Field::Text(4), 7), text(1, Field::Tag, 7), text(2, Field::Pin, 7)];
-        let mut row = dev(10, "lMod_E", [140.0, 480.0]);
+        let mut row = dev(10, Class::PlcModule, Role::LinkedPart, [140.0, 480.0]);
         row.device = Some(d(8));
         let s = Sheet { devices: vec![card], locked_devices: vec![row], loose_texts: vec![text(20, Field::Desc, 7), text(21, Field::Pin, 7)], ..Default::default() };
         // gesperrte Gruppe: kein Gerät, aber als Gruppe lesbar
@@ -510,7 +471,6 @@ mod tests {
         let (f, pins) = s.parts_of_device(d(7));
         assert_eq!((f.get(&Field::Tag), f.get(&Field::Text(4)), f.get(&Field::Desc)), (Some(&e(1)), Some(&e(2)), Some(&e(20))));
         assert_eq!(pins, vec![e(2), e(21)]);
-        assert_eq!(Field::of("sTx4"), Some(Field::Text(4)));
-        assert_eq!(Field::Text(4).code(), "sTx4");
+        assert!(!s.has(e(0)), "ein von Hand gebautes Blatt hat keine Zuordnung je Element");
     }
 }

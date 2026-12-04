@@ -235,7 +235,7 @@ impl Workspace {
     /// kleinste, das den Punkt enthält.
     pub(crate) fn form_field_at(&mut self, page: i64, p: P, tol: f64) -> Option<FormField> {
         let items = self.page_items(page);
-        let m = self.session.as_ref().and_then(|s| s.model(page))?;
+        let (m, x) = self.session.as_ref().and_then(|s| Some((s.model(page)?, s.ewf(page)?)))?;
         let forms: std::collections::HashMap<usize, &kxmodel::FormItem> = m.form_items.iter().map(|f| (f.id.slot(), f)).collect();
         let mut best: Option<(f64, FormField)> = None;
         for it in items.iter() {
@@ -254,7 +254,7 @@ impl Workspace {
                 continue;
             }
             // das Logo als Ganzes (sein Rahmen), nicht jeder Strich darin
-            let r = match obj.rect.filter(|_| logo) {
+            let r = match x.rect(obj.id).filter(|_| logo) {
                 Some(v) => [v[0], v[1], v[0] + v[2], v[1] + v[3]],
                 None => msproject::geom::prim_bbox(&it.prim),
             };
@@ -267,7 +267,7 @@ impl Workspace {
             }
             let (label, cmd) = if image && !field { ("Logo".to_string(), "proj.company") } else { field_meaning(&key) };
             let value = if image && !field { String::new() } else { obj.text.clone().unwrap_or_default().replace('\n', " ").trim().to_string() };
-            let obj_rect = obj.rect.unwrap_or(r);
+            let obj_rect = x.rect(obj.id).unwrap_or(r);
             let editable = field && editable_key(&key);
             best = Some((area, FormField { rect: r, label, value, cmd, key: if field { key.trim().to_string() } else { String::new() }, obj_rect, editable }));
         }

@@ -273,7 +273,7 @@ impl Workspace {
             }
             // Leitungen und Verbindungspunkte zählen nicht: auf einem Abzweig gilt die Leitung (ein Punkt allein liesse sich
             // sonst von ihr wegziehen)
-            if ok(o) && o < m.objects && !m.is_line(o.eid()) && !matches!(m.what(o.eid()), kxmodel::What::Junction(_)) {
+            if ok(o) && m.has(o.eid()) && !m.is_line(o.eid()) && !matches!(m.what(o.eid()), kxmodel::What::Junction(_)) {
                 best = Some((o, d));
             }
         }

@@ -479,7 +479,7 @@ impl Workspace {
         let Some(&sx) = up.first() else { return Ok("; das Gerät hat keine Signalader für die SPS (Motor über Schütz), Box nicht gesetzt".into()) };
         // Höhe: über der obersten Speiseschiene, die die Signalader kreuzt, sonst über der Klemmenlinie
         let s = self.session.as_ref().ok_or("Kein Schema geöffnet.")?;
-        let d = s.model(page).ok_or("Blatt nicht geladen.")?;
+        let (d, x) = s.model(page).zip(s.ewf(page)).ok_or("Blatt nicht geladen.")?;
         let paper = d.header.paper;
         let rail = d
             .lines()
@@ -496,7 +496,7 @@ impl Workspace {
             return Ok("; kein Platz für die SPS-Box über dem Abgang (Blatt zu niedrig)".into());
         }
         let hit = |r: &[f64]| r.len() >= 4 && r[0] < rect[0] + rect[2] && rect[0] < r[0] + r[2] && r[1] < rect[1] + rect[3] && rect[1] < r[1] + r[3];
-        if d.devices.iter().any(|g| g.rect.is_some_and(|r| hit(&r))) {
+        if d.devices.iter().any(|g| x.rect(g.symbol).is_some_and(|r| hit(&r))) {
             return Ok("; über dem Abgang ist kein Platz für die SPS-Box".into());
         }
         // Kanalzeile: Anlage und Beschreibung vom Gerät, wenn sie keine hat (die Box übernimmt sie beim Verknüpfen)
@@ -536,15 +536,15 @@ impl Workspace {
 /// untersten vorhandenen Text, bündig mit dem Kennzeichen, Schrift wie das vorhandene Textfeld.
 fn device_text_fields(s: &msformat::session::Session, page: i64, dev: i64, src: &ChainSrc) -> Vec<(&'static str, [f64; 2], f64)> {
     use kxmodel::Field;
-    let Some(d) = s.model(page) else { return vec![] };
-    let mut own: Vec<&kxmodel::DevText> = d.texts_of_device(dev.dev()).filter(|t| t.field != Field::Pin && t.field != Field::Other("Text".into())).collect();
+    let (Some(d), Some(x)) = (s.model(page), s.ewf(page)) else { return vec![] };
+    let mut own: Vec<&kxmodel::DevText> = d.texts_of_device(dev.dev()).filter(|t| t.field != Field::Pin && t.field != Field::Label).collect();
     own.sort_by_key(|t| t.id);
     let missing: Vec<&'static str> =
         ["sTx1", "sTx2", "sTx3"].into_iter().enumerate().filter(|(i, _)| !src.texts[*i].is_empty() && !own.iter().any(|t| t.field == Field::Text(*i as u8 + 1))).map(|(_, k)| k).collect();
     if missing.is_empty() {
         return vec![];
     }
-    let rects: Vec<(&Field, [f64; 4])> = own.iter().filter_map(|t| t.rect.map(|r| (&t.field, r))).collect();
+    let rects: Vec<(&Field, [f64; 4])> = own.iter().filter_map(|t| x.rect(t.id).map(|r| (&t.field, r))).collect();
     let size = own.iter().find(|t| matches!(t.field, Field::Text(_))).map(|t| t.size).filter(|v| *v > 0.0).unwrap_or(9.0);
     let x = rects.iter().find(|r| *r.0 == Field::Tag).or(rects.first()).map(|r| r.1[0]);
     let low = rects.iter().map(|r| r.1[1]).fold(f64::INFINITY, f64::min);
@@ -562,7 +562,7 @@ fn device_text_fields(s: &msformat::session::Session, page: i64, dev: i64, src: 
 fn princlabel_geometry(s: &msformat::session::Session, page: i64, sym: i64) -> Option<([f64; 2], [f64; 4])> {
     let m = s.model(page)?;
     let d = m.device_by_id(sym.dev())?;
-    Some((d.at, d.rect?))
+    Some((d.at, s.ewf(page)?.rect(d.symbol)?))
 }
 
 /// `pr.chain`: Kette vorbereiten (Werkzeug mit Schattenbild) oder mit `blatt=;x=;y=` gleich setzen.
