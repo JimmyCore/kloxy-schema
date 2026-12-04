@@ -28,13 +28,13 @@ const ELEKTRO: Part[] = [
   { id: "fi", label: "FI", variants: ["ETF012", "ETF013", "ETF010", "ETF011"] },
   { id: "motorschutz", label: "Motorschutz", roles: ["motorschutz", "trennschalter"], variants: ["ETQ007", "ETF033", "ETQ001", "ETQ002", "ETQ003"] },
   { id: "schuetz", label: "Schütz", roles: ["schuetz", "hilfsschuetz"], variants: ["ETK001", "ETK003", "ETK002", "ET1007"] },
-  { id: "relais", label: "Relais", variants: ["ETK004", "ETK005", "ETK006", "ETK009", "ETK012", "ETK010", "ETK011"] },
+  { id: "relais", label: "Relais", roles: ["relais"], variants: ["ETK004", "ETK005", "ETK006", "ETK009", "ETK012", "ETK010", "ETK011"] },
   { id: "motor", label: "Motor", roles: ["motor.3ph"], variants: ["ETM005", "ETM019", "ETM006", "ETM001", "ETM003", "ETM002"] },
-  { id: "klemme", label: "Klemme", roles: ["klemme.erste", "klemme.folgende", "klemme.n", "klemme.pe"], variants: ["ETX001", "ETX003", "ETX004", "ETX064", "ETX024"], terminal: true },
-  { id: "kontakt", label: "Kontakt", roles: ["schliesser", "oeffner"], variants: ["ET1001", "ET1002", "ET1003"] },
-  { id: "schalter", label: "Schalter", variants: ["ETS001", "ETS003", "ETS005", "ETS007", "ETS009"] },
+  { id: "klemme", label: "Klemme", roles: ["klemme.erste", "klemme.folgende", "klemme.n", "klemme.pe", "klemme.trenn", "klemme.sicherung"], variants: ["ETX001", "ETX003", "ETX004", "ETX064", "ETX024"], terminal: true },
+  { id: "kontakt", label: "Kontakt", roles: ["schliesser", "oeffner", "umschalter", "hauptkontakt", "hilfskontakt.ueberstrom"], variants: ["ET1001", "ET1002", "ET1003"] },
+  { id: "schalter", label: "Schalter", roles: ["taster", "taster.oeffner"], variants: ["ETS001", "ETS003", "ETS005", "ETS007", "ETS009"] },
   { id: "lampe", label: "Lampe", roles: ["leuchte"], variants: ["ETH001", "ETH002", "ETH009", "ETH014"] },
-  { id: "netzgeraet", label: "Netzgerät", variants: ["ETT017", "ETT016", "ETT001", "ETT002"] },
+  { id: "netzgeraet", label: "Netzgerät", roles: ["netzgeraet"], variants: ["ETT017", "ETT016", "ETT001", "ETT002"] },
 ];
 
 const PRINZIP: Part[] = [
