@@ -86,11 +86,17 @@ impl Workspace {
             return Err(format!("Dieser Agent darf nur Nummern ändern: {}.", NUMBERING.join(", ")));
         }
         let arg = input.get("arg").and_then(|v| v.as_str()).map(str::trim).filter(|a| !a.is_empty()).map(String::from);
-        let handles: Vec<usize> = input.get("handles").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|h| h.as_u64()).map(|h| h as usize).collect()).unwrap_or_default();
+        let handles: Vec<u64> = input.get("handles").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|h| h.as_u64()).collect()).unwrap_or_default();
         let (session_id, page) = (self.owner_of(si), self.ai.sessions[si].ctx_page);
-        if self.session.is_none() {
-            return Err("Kein Schema geöffnet.".into());
-        }
+        let Some(s) = self.session.as_mut() else { return Err("Kein Schema geöffnet.".into()) };
+        // Handles sind feste Kennungen (get_page); die Auswahl führt Plätze
+        let handles: Vec<usize> = if handles.is_empty() {
+            Vec::new()
+        } else {
+            s.ensure_loaded(page).map_err(|e| e.to_string())?;
+            let doc = s.doc(page).ok_or("Blatt nicht gefunden")?;
+            handles.iter().map(|h| msformat::model::slot_of_handle(doc, *h).ok_or_else(|| format!("Handle {h} gibt es auf Blatt {page} nicht"))).collect::<Result<_, _>>()?
+        };
         // der Vorschlag des Auftrags (anlegen, falls es keinen gibt)
         let fresh = match &self.ai.proposal {
             Some(p) if p.session_id != session_id => return Err(format!("Ein anderer Vorschlag ({}) ist offen. Der Nutzer muss ihn zuerst übernehmen oder verwerfen.", p.agent)),
@@ -178,7 +184,7 @@ impl Workspace {
         // die Meldung des Befehls sagt selbst, was geschah (erster Satz; Bedienhinweise wie „Weiter klicken …“ fallen weg)
         let first = out.message.trim().split(". ").next().unwrap_or("").trim().trim_end_matches('.').to_string();
         let line = if first.is_empty() { label.to_string() } else { first };
-        Ok((json!({ "ok": true, "command": id, "message": out.message, "next": "Lies das Blatt bei Bedarf neu (Handles können sich verschoben haben)." }), line))
+        Ok((json!({ "ok": true, "command": id, "message": out.message, "next": "Lies das Blatt bei Bedarf neu (neue oder ersetzte Objekte haben neue Handles, die übrigen bleiben gültig)." }), line))
     }
 }
 

@@ -729,7 +729,7 @@ impl Workspace {
         m.devices
             .iter()
             .find(|d| d.device.map(|x| x.sym()).filter(|x| *x > 0).is_some_and(|sym| s.tag_of_sym(sym, page).trim().trim_start_matches(['-', '=', '+']).to_lowercase() == want))
-            .map(|d| d.symbol.slot())
+            .map(|d| d.symbol.slot_in(&m))
     }
 
     /// Aufträge der Zentrale beobachten: Fertig, Halt oder „braucht dich“ geht einmal als Meldung an die Zentrale (Text-

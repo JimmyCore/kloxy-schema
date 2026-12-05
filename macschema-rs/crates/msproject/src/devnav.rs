@@ -177,7 +177,7 @@ pub fn cabinet_of(s: &Session, sym: i64) -> Option<CabRef> {
     let ort = in_list.or_else(own)?;
     let view = s.page_list().into_iter().find_map(|(n, _)| {
         let m = s.model(n)?;
-        let view = m.works().find(|t| t.place == ort).map(|t| (n, t.id.slot()));
+        let view = m.works().find(|t| t.place == ort).map(|t| (n, t.id.slot_in(&m)));
         view
     });
     Some(CabRef { sym, ort, view, listed })

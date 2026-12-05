@@ -117,7 +117,7 @@ impl Workspace {
         let set: std::collections::HashSet<usize> = ids.iter().copied().collect();
         let pins: Vec<P> = {
             let Some(m) = self.session.as_ref().and_then(|s| s.model(page)) else { return (vec![], None) };
-            ids.iter().filter_map(|i| m.pin_at(i.eid())).map(|p| p.at).filter(|p| p[0].is_finite() && p[1].is_finite()).collect()
+            ids.iter().filter_map(|i| m.pin_at(i.eid(&m))).map(|p| p.at).filter(|p| p[0].is_finite() && p[1].is_finite()).collect()
         };
         if pins.is_empty() {
             return (vec![], None);

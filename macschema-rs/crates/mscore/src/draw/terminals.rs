@@ -180,7 +180,7 @@ impl Workspace {
                                 .session
                                 .as_ref()
                                 .and_then(|s| s.model(ev.page))
-                                .and_then(|m| m.device_of(range.start.eid()).and_then(|d| d.text(&kxmodel::Field::Tag).map(|t| t.text.clone())))
+                                .and_then(|m| m.device_of(range.start.eid(&m)).and_then(|d| d.text(&kxmodel::Field::Tag).map(|t| t.text.clone())))
                                 .unwrap_or_default();
                             self.selection = range.collect();
                             self.sel_page = ev.page;

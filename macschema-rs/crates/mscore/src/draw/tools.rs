@@ -582,7 +582,7 @@ impl Workspace {
                 let items = self.page_items(ev.page);
                 // dieselbe Wahl wie der Hover und der Leitungsgriff (`pick`)
                 let found = self.pick(ev.page, p, ev.tol).map(|x| x.0);
-                let is_line = |w: &Self, o: usize| w.session.as_ref().and_then(|s| s.model(ev.page)).is_some_and(|m| m.is_line(o.eid()));
+                let is_line = |w: &Self, o: usize| w.session.as_ref().and_then(|s| s.model(ev.page)).is_some_and(|m| m.is_line(o.eid(&m)));
                 match found {
                     Some(o) => {
                         // eine Leitung: der ganze Zug wie beim gewöhnlichen Klick (`wire_grab`), auch mit Umschalt

@@ -331,9 +331,9 @@ impl Workspace {
             let s = self.session.as_ref()?;
             let m = s.model(page)?;
             let found = sel.iter().find_map(|i| {
-                let d = m.device_of(i.eid())?;
+                let d = m.device_of(i.eid(&m))?;
                 let sym = d.device.map(|x| x.sym()).filter(|x| *x > 0)?;
-                Some((sym, d.symbol.slot(), Some(d.symbol_name.clone()).filter(|n| !n.is_empty())))
+                Some((sym, d.symbol.slot_in(&m), Some(d.symbol_name.clone()).filter(|n| !n.is_empty())))
             });
             found?
         };

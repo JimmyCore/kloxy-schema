@@ -132,10 +132,10 @@ pub fn renumber_lists(doc: &mut Doc, of: ListOf, first: usize) {
     }
 }
 
-fn table(o: &Obj, i: usize, work: bool) -> Table {
+fn table(o: &Obj, id: ElementId, work: bool) -> Table {
     let rows: Vec<i64> = o.rec.lines.iter().filter(|l| l.key() == b"row").map(|l| l.value_str().trim().parse().unwrap_or(0)).collect();
     Table {
-        id: id(i),
+        id,
         kind: if work { TableKind::Work } else { TableKind::List(list_of(&o.raw_get("kind").unwrap_or_default())) },
         first: o.raw_int("first").unwrap_or(1).max(1) as usize,
         rows: rows.len(),
@@ -179,43 +179,61 @@ impl Ewf {
     }
 }
 
-/// Kennung des Objekts an Platz `pos` der Objektliste. In E1 ist die Kennung der Platz; Etappe E2 gibt jedem Objekt eine
-/// feste Kennung, dann ändert sich nur dies hier. Wer zwischen Kennung und Platz umrechnet, ist eine Stelle für E2:
-/// `tests/raw_access.rs` zählt sie.
-pub fn id(pos: usize) -> ElementId {
-    ElementId::from_u32(pos as u32)
+/// Kennung eines Objekts der Datei: in EWF eine Zahl je Objekt, vergeben beim Laden und beim Einfügen (`Obj::id`).
+pub fn element_id(o: &Obj) -> ElementId {
+    ElementId::from_u32(o.id)
 }
 
-/// Platz eines Elements in der Objektliste des Blatts (Gegenstück zu `id`).
-pub fn pos(id: ElementId) -> usize {
-    id.as_u32() as usize
+/// Platz des Elements `id` in der Objektliste des Blatts.
+pub fn slot_of(doc: &Doc, id: ElementId) -> Option<usize> {
+    doc.slot_of(id.as_u32())
 }
 
-/// Umrechnung zwischen Handle (Listenplatz, wie ihn Werkzeuge, Auswahl und Oberfläche führen) und Kennung: `h.eid()`,
-/// `id.slot()`. Nur in E1, solange die Werkzeuge Listenplätze führen; jede Stelle ist eine für E2 (`tests/raw_access.rs`
-/// zählt sie).
+/// Kennung, die die KI und die Oberfläche als Handle eines Elements sehen (eine Zahl).
+pub fn handle(id: ElementId) -> u64 {
+    id.as_u32() as u64
+}
+
+/// Element zu einem Handle der KI oder der Oberfläche (Gegenstück zu `handle`).
+pub fn from_handle(h: u64) -> Option<ElementId> {
+    u32::try_from(h).ok().filter(|h| *h != 0).map(ElementId::from_u32)
+}
+
+/// Platz in der Objektliste zu einem Handle; `None`, wenn es das Element (nicht mehr) gibt.
+pub fn slot_of_handle(doc: &Doc, h: u64) -> Option<usize> {
+    from_handle(h).and_then(|id| slot_of(doc, id))
+}
+
+/// Handle des Objekts an Platz `slot` der Objektliste.
+pub fn handle_at(doc: &Doc, slot: usize) -> Option<u64> {
+    doc.ids().get(slot).map(|i| *i as u64)
+}
+
+/// Umrechnung zwischen Handle (Listenplatz, wie ihn Werkzeuge, Auswahl und Oberfläche führen) und Kennung am Modell
+/// des Blatts: `h.eid(&m)`, `id.slot_in(&m)`. Nur, solange Werkzeuge Listenplätze führen; jede Stelle ist eine, die auf
+/// Kennungen umzustellen ist (`tests/raw_access.rs` zählt sie).
 pub trait Slot: Copy {
-    /// Kennung des Elements
-    fn eid(self) -> ElementId;
-    /// Platz in der Objektliste des Blatts
-    fn slot(self) -> usize;
+    /// Kennung des Elements (eine, die es nicht gibt, wenn der Platz leer ist)
+    fn eid(self, m: &Sheet) -> ElementId;
+    /// Platz in der Objektliste des Blatts (`usize::MAX`, wenn es das Element nicht gibt)
+    fn slot_in(self, m: &Sheet) -> usize;
 }
 
 impl Slot for usize {
-    fn eid(self) -> ElementId {
-        id(self)
+    fn eid(self, m: &Sheet) -> ElementId {
+        m.at_pos(self).unwrap_or_default()
     }
-    fn slot(self) -> usize {
+    fn slot_in(self, _: &Sheet) -> usize {
         self
     }
 }
 
 impl Slot for ElementId {
-    fn eid(self) -> ElementId {
+    fn eid(self, _: &Sheet) -> ElementId {
         self
     }
-    fn slot(self) -> usize {
-        pos(self)
+    fn slot_in(self, m: &Sheet) -> usize {
+        m.pos_of(self).unwrap_or(usize::MAX)
     }
 }
 
@@ -277,9 +295,9 @@ fn align(o: &Obj) -> Option<Align> {
     }
 }
 
-fn dev_text(o: &Obj, obj: usize, field: Field, text: String) -> DevText {
+fn dev_text(o: &Obj, id: ElementId, field: Field, text: String) -> DevText {
     let at = pt(o).or_else(|| o.raw_nums("rect").filter(|v| v.len() >= 2).map(|v| [v[0], v[1]]));
-    DevText { id: id(obj), field, text, size: o.style.tsize(), bold: o.style.tface() & 1 == 1, font: font(o), device: o.raw_int("sym").map(device_id), align: align(o), at }
+    DevText { id, field, text, size: o.style.tsize(), bold: o.style.tface() & 1 == 1, font: font(o), device: o.raw_int("sym").map(device_id), align: align(o), at }
 }
 
 /// Ecken eines Vielecks (`pt` je Ecke).
@@ -292,7 +310,8 @@ fn filled(o: &Obj) -> bool {
     o.style.get(Attr::Fkind).is_some_and(|v| !(v.trim() == "0" || v.trim().is_empty()))
 }
 
-fn device(doc: &Doc, first: usize, last: usize, ewf: &mut Ewf) -> Option<Device> {
+fn device(doc: &Doc, ids: &[ElementId], first: usize, last: usize, ewf: &mut Ewf) -> Option<Device> {
+    let id = |i: usize| ids[i];
     let objs = &doc.objects[first..=last];
     let symbol = (first..=last).find(|i| style::base_kind(&doc.objects[*i].raw_kind()) == "Symb")?;
     let sy = &doc.objects[symbol];
@@ -321,7 +340,7 @@ fn device(doc: &Doc, first: usize, last: usize, ewf: &mut Ewf) -> Option<Device>
                 pins.push(Pin { id: id(obj), name: text.trim().to_string(), at: p });
             }
         }
-        texts.push(dev_text(o, obj, field, text));
+        texts.push(dev_text(o, id(obj), field, text));
     }
     // die Id des Bibliothekssymbols steht im Verweis auf die Zeichnung (`Ext n` mit `symbol FHP008`)
     let symbol_name = sy.raw_int("ext").and_then(|e| doc.ext(e)).and_then(|x| x.get_str("symbol")).or_else(|| sy.raw_get("symbol")).map(|s| s.trim().to_string()).unwrap_or_default();
@@ -358,6 +377,8 @@ pub fn ewf(doc: &Doc) -> Ewf {
 
 /// Modell und EWF-Seitentabelle eines Blatts in einem Durchgang.
 pub fn read(doc: &Doc) -> (Sheet, Ewf) {
+    let ids: Vec<ElementId> = doc.ids().into_iter().map(ElementId::from_u32).collect();
+    let id = |i: usize| ids[i];
     let mut ewf = Ewf::default();
     for (i, o) in doc.objects.iter().enumerate() {
         if let Some(r) = rect4(o) {
@@ -365,6 +386,7 @@ pub fn read(doc: &Doc) -> (Sheet, Ewf) {
         }
     }
     let mut s = Sheet { header: doc.header(), what: vec![What::Other; doc.objects.len()], ..Default::default() };
+    s.set_order(ids.clone());
     let mut in_group = vec![false; doc.objects.len()];
     for (a, b) in doc.all_groups() {
         for g in in_group.iter_mut().take(b + 1).skip(a) {
@@ -372,12 +394,12 @@ pub fn read(doc: &Doc) -> (Sheet, Ewf) {
         }
         if doc.objects[a].is_locked() {
             // gesperrte Symbolgruppe: Formular, aber als Gerät lesbar (z. B. Kanalzeilen einer SPS-Karte)
-            if let Some(d) = device(doc, a, b, &mut ewf) {
+            if let Some(d) = device(doc, &ids, a, b, &mut ewf) {
                 s.locked_devices.push(d);
             }
             continue;
         }
-        if let Some(d) = device(doc, a, b, &mut ewf) {
+        if let Some(d) = device(doc, &ids, a, b, &mut ewf) {
             let dev = s.devices.len();
             for i in a..=b {
                 let part = if id(i) == d.symbol {
@@ -398,7 +420,7 @@ pub fn read(doc: &Doc) -> (Sheet, Ewf) {
         // Listen- und Arbeitsfelder (wie EWF sie schreibt, ohne Sperrvermerk): das Blatt ist ein Listenblatt
         let kind = o.raw_kind();
         if kind == "List" || kind == "Work" {
-            s.tables.push(table(o, i, kind == "Work"));
+            s.tables.push(table(o, id(i), kind == "Work"));
         }
         if o.is_locked() {
             s.what[i] = What::Form;
@@ -458,7 +480,7 @@ pub fn read(doc: &Doc) -> (Sheet, Ewf) {
                 // ein Gerätetext ohne Gruppe
                 let field = field_from_kind(k).unwrap_or(Field::Other(k.to_string()));
                 s.what[i] = What::Loose(s.loose_texts.len());
-                s.loose_texts.push(dev_text(o, i, field, o.text().unwrap_or_default()));
+                s.loose_texts.push(dev_text(o, id(i), field, o.text().unwrap_or_default()));
             }
             k @ ("Rect" | "RRect" | "Oval" | "Poly" | "Arc") => {
                 let kind = match k {
@@ -475,6 +497,7 @@ pub fn read(doc: &Doc) -> (Sheet, Ewf) {
             _ => {}
         }
     }
+    s.form.sort();
     (s, ewf)
 }
 
@@ -538,19 +561,19 @@ mod tests {
         let q = m.devices.iter().find(|d| d.tag() == "-102Q2").expect("Motorschutz -102Q2");
         let x = ewf(&doc);
         assert_eq!((q.at, x.kind(q.id), q.role), ([400.0, 860.0], "MKon_Q", Role::Main));
-        assert_eq!(x.rect(q.symbol), rect4(&doc.objects[pos(q.symbol)]));
+        assert_eq!(x.rect(q.symbol), rect4(&doc.objects[m.pos_of(q.symbol).unwrap()]));
         assert!(q.pins.len() >= 6 && q.device.is_some(), "{q:?}");
         // die Schienen sind Leitungen, Formular und Leitungen getrennt
         assert!(m.wires.iter().filter(|w| w.horizontal() && (w.a[1] - 1000.0).abs() < 0.5).count() >= 1);
-        assert!(!m.form.is_empty() && m.form.iter().all(|i| doc.objects[pos(*i)].is_locked()));
-        assert!(m.has(id(doc.objects.len() - 1)) && !m.has(id(doc.objects.len())));
+        assert!(!m.form.is_empty() && m.form.iter().all(|i| doc.objects[m.pos_of(*i).unwrap()].is_locked()));
+        assert!(m.has(element_id(&doc.objects[doc.objects.len() - 1])) && m.order.len() == doc.objects.len());
         // nichts doppelt: jedes Objekt höchstens in einem Element
         let mut seen = vec![0u8; doc.objects.len()];
         for i in m.devices.iter().flat_map(|d| d.members.iter().copied()) {
-            seen[pos(i)] += 1;
+            seen[m.pos_of(i).unwrap()] += 1;
         }
         for i in m.wires.iter().map(|w| w.id).chain(m.junctions.iter().map(|j| j.id)).chain(m.texts.iter().map(|t| t.id)).chain(m.shapes.iter().map(|s| s.id)).chain(m.form.iter().copied()) {
-            seen[pos(i)] += 1;
+            seen[m.pos_of(i).unwrap()] += 1;
         }
         assert!(seen.iter().all(|n| *n <= 1));
         // je Objekt, was es ist, passend zu den Listen
@@ -564,6 +587,42 @@ mod tests {
         }
         assert!(m.form.iter().all(|i| m.what(*i) == &What::Form));
         assert_eq!(m.lines().len(), m.wires.len() + m.shapes.iter().filter(|s| s.kind == ShapeKind::Line).count());
+    }
+
+    #[test]
+    fn ids_stay_with_their_objects_when_others_are_removed_or_copied() {
+        let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../marketing/demo-aufnahmen/projekt/stand-3/Mehrzweckhalle_Nord.ewf");
+        let mut s = crate::session::Session::open(&p).expect("Beispielprojekt");
+        s.ensure_loaded(102).unwrap();
+        let m = s.model(102).unwrap();
+        let q = m.devices.iter().find(|d| d.tag() == "-102Q2").expect("-102Q2").clone();
+        let first = m.devices.iter().find(|d| d.id != q.id && m.pos_of(d.id) < m.pos_of(q.id)).expect("ein Gerät davor").clone();
+        let before = m.pos_of(q.id).unwrap();
+        // ein Gerät davor löschen: -102Q2 rückt nach vorn, behält aber seine Kennung
+        let (a, b) = (m.pos_of(first.id).unwrap(), m.pos_of(first.last()).unwrap());
+        s.doc_mut(102).unwrap().objects.drain(a..=b);
+        let m = s.model(102).unwrap();
+        let q2 = m.devices.iter().find(|d| d.tag() == "-102Q2").unwrap();
+        assert_eq!((q2.id, q2.symbol), (q.id, q.symbol));
+        assert_eq!(m.pos_of(q.id), Some(before - (b - a + 1)));
+        assert!(!m.has(first.id), "die Kennung des gelöschten Geräts gibt es nicht mehr");
+        assert_eq!(slot_of(s.doc(102).unwrap(), q.symbol), m.pos_of(q.symbol));
+        // eine Kopie bekommt eine neue Kennung, schon bevor das Blatt das nächste Mal geändert wird
+        let copy = s.doc(102).unwrap().objects[m.pos_of(q.symbol).unwrap()].clone();
+        s.doc_mut(102).unwrap().objects.push(copy);
+        let doc = s.doc(102).unwrap();
+        let ids = doc.ids();
+        let mut seen = ids.clone();
+        seen.sort_unstable();
+        seen.dedup();
+        assert_eq!(seen.len(), ids.len(), "jede Kennung einmal");
+        let new = ElementId::from_u32(*ids.last().unwrap());
+        assert!(new != q.symbol && slot_of(doc, new) == Some(doc.objects.len() - 1));
+        assert_eq!(handle_at(doc, doc.objects.len() - 1), Some(handle(new)));
+        assert_eq!(slot_of_handle(doc, handle(q.symbol)), slot_of(doc, q.symbol));
+        // die nächste Änderung schreibt die Kennungen fest, dieselben
+        s.doc_mut(102).unwrap();
+        assert_eq!(s.doc(102).unwrap().objects.iter().map(|o| o.id).collect::<Vec<_>>(), ids);
     }
 
     #[test]
@@ -586,7 +645,7 @@ mod tests {
         // die Id des Bibliothekssymbols steht im Verweis auf die Zeichnung (`Ext n`), nicht am Symbol
         assert!(m.devices.iter().all(|d| !d.symbol_name.is_empty()), "{:?}", m.devices.iter().map(|d| &d.symbol_name).collect::<Vec<_>>());
         for d in &m.devices {
-            let r = rect4(&doc.objects[pos(d.symbol)]).expect("Symbol mit Rahmen");
+            let r = rect4(&doc.objects[m.pos_of(d.symbol).unwrap()]).expect("Symbol mit Rahmen");
             assert_eq!(d.frame, Some([r[0], r[1], r[0] + r[2], r[1] + r[3]]));
             // ein Anschluss steht an seinem Punkt
             for p in &d.pins {
@@ -602,7 +661,7 @@ mod tests {
         let polys: Vec<&Shape> = m.shapes.iter().filter(|x| x.kind == ShapeKind::Poly).collect();
         assert!(!polys.is_empty());
         for p in polys {
-            let n = doc.objects[pos(p.id)].rec.lines.iter().filter(|l| l.key() == b"pt").count();
+            let n = doc.objects[m.pos_of(p.id).unwrap()].rec.lines.iter().filter(|l| l.key() == b"pt").count();
             assert_eq!(p.points.len(), n);
         }
     }

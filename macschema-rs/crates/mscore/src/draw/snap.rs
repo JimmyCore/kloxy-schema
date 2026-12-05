@@ -112,9 +112,9 @@ impl SnapIndex {
             Pt(P, bool),
             Seg(P, P),
         }
-        let mut src: Vec<(usize, Src)> = m.pins().map(|(_, p)| (p.id.slot(), Src::Pt(p.at, true))).collect();
-        src.extend(m.lines().into_iter().map(|(o, a, b)| (o.slot(), Src::Seg(a, b))));
-        src.extend(m.junctions.iter().map(|j| (j.id.slot(), Src::Pt(j.at, false))));
+        let mut src: Vec<(usize, Src)> = m.pins().map(|(_, p)| (p.id.slot_in(m), Src::Pt(p.at, true))).collect();
+        src.extend(m.lines().into_iter().map(|(o, a, b)| (o.slot_in(m), Src::Seg(a, b))));
+        src.extend(m.junctions.iter().map(|j| (j.id.slot_in(m), Src::Pt(j.at, false))));
         src.sort_by_key(|s| s.0);
         let mut ix = SnapIndex::default();
         for (oi, s) in src {

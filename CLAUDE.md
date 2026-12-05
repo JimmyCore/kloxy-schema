@@ -35,8 +35,13 @@ der Engine in `docs/kloxy-engine-plan.md`. Mit dem Nutzer Deutsch (Schweiz, ohne
   Verbindungspunkten, freien Texten, Listen, Formular und `what(obj)` je Objekt. Die Rohzugriffe auf ein EWF-Objekt
   heissen `raw_get`, `raw_nums`, `raw_int`, `raw_kind`, `raw_set_nums` und gehören nach `msformat`; ausserhalb sind
   sie verboten (`msformat/tests/raw_access.rs`). Fehlt dem Modell etwas, das Modell ergänzen (`kxmodel`,
-  `msformat/src/model.rs`). Ebendort zwei Zahlen, die nur sinken dürfen: Umrechnungen Listenplatz/Kennung (`eid()`,
-  `slot()`, `sym()`, `dev()`) und EWF-Begriffe ausserhalb `msformat` (`KindCode`, `kind_name`, `field_kind` …).
+  `msformat/src/model.rs`). Ebendort zwei Zahlen, die nur sinken dürfen: Umrechnungen Listenplatz/Kennung (`eid(m)`,
+  `slot_in(m)`, `sym()`, `dev()`, `slot_of_handle`, `handle_at`) und EWF-Begriffe ausserhalb `msformat` (`KindCode`,
+  `kind_name`, `field_kind` …).
+- **Kennungen sind fest, Plätze nicht** (Etappe E2): Eine `ElementId` bleibt dem Element, solange das Blatt offen ist,
+  auch wenn davor gelöscht oder eingefügt wird; der Platz in der Objektliste verschiebt sich. Neue Werkzeuge führen
+  Kennungen, Handles der KI sind Kennungen (`msformat::model::handle`, `from_handle`). Zeichenreihenfolge über
+  `Sheet::pos_of`, nie über die Ordnung der Kennungen.
 - Ein Blatt nur über `doc_mut` oder `msformat::doc::edit_doc` ändern (zählt den Stand für den Zwischenspeicher weiter).
 - Typen statt Text: keine neuen Argumente als `schlüssel=wert`, keine Objektart als Zeichenkette.
 - Eine Logik je Funktion: Menübefehl, Agenten-Werkzeug und Typical rufen denselben Code.

@@ -169,7 +169,7 @@ impl Workspace {
     /// Das Gerät zum Symbol `sym` auf Blatt `page`: alle Objektnummern der Gruppe (leer, wenn es nicht dort steht).
     pub fn locate_symbol(&self, page: i64, sym: i64) -> Vec<usize> {
         let Some(m) = self.session.as_ref().and_then(|s| s.model(page)) else { return vec![] };
-        m.device_by_id(sym.dev()).map(|d| d.members.iter().map(|i| i.slot()).collect()).unwrap_or_default()
+        m.device_by_id(sym.dev()).map(|d| d.members.iter().map(|i| i.slot_in(&m)).collect()).unwrap_or_default()
     }
 
     /// Objekte des Blatts nach Typ. Formularteile (gesperrte Rahmen, Schriftfeld) fehlen.
@@ -186,7 +186,7 @@ impl Workspace {
         let mut point = ObjGroup { kind: "point", title: "Verbindungspunkte", total: 0, rows: vec![] };
         // Geräte: jede Gruppe mit Kennzeichen oder Symbol
         for (a, b) in &groups {
-            let Some(dv) = m.device_of(a.eid()) else { continue };
+            let Some(dv) = m.device_of(a.eid(&m)) else { continue };
             let tag = dv.tag();
             let sym = dv.device.and_then(|id| s.project().and_then(|p| p.sym(id.sym())));
             let name = sym.and_then(|r| r.get_str("name")).unwrap_or_default().trim().to_string();
@@ -208,7 +208,7 @@ impl Workspace {
             if in_group(i) || seen.contains(&i) || o.is_locked() {
                 continue;
             }
-            let k = msformat::model::kind_name(&m, i.eid());
+            let k = msformat::model::kind_name(&m, i.eid(&m));
             let base = base_kind(&k);
             match base {
                 "Line" if !k.ends_with("_arr") => {
@@ -225,7 +225,7 @@ impl Workspace {
                     if wire.rows.len() < ROWS_MAX {
                         let (mut len, mut bb) = (0.0, None);
                         for &j in &chain {
-                            if let Some((p, q)) = m.line_ends(j.eid()) {
+                            if let Some((p, q)) = m.line_ends(j.eid(&m)) {
                                 let v = [p[0], p[1], q[0], q[1]];
                                 len += ((v[2] - v[0]).powi(2) + (v[3] - v[1]).powi(2)).sqrt();
                                 bb = union(bb, [v[0].min(v[2]), v[1].min(v[3]), v[0].max(v[2]), v[1].max(v[3])]);
@@ -253,7 +253,7 @@ impl Workspace {
                 "Point" => {
                     point.total += 1;
                     if point.rows.len() < ROWS_MAX {
-                        let at = m.junctions.iter().find(|j| j.id == i.eid()).map(|j| j.at).unwrap_or([0.0, 0.0]);
+                        let at = m.junctions.iter().find(|j| j.id == i.eid(&m)).map(|j| j.at).unwrap_or([0.0, 0.0]);
                         point.rows.push(ObjRow { ids: vec![i], label: "Punkt".into(), sub: format!("{} / {}", at[0].round(), at[1].round()), at });
                     }
                 }

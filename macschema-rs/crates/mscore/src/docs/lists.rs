@@ -289,7 +289,7 @@ impl Workspace {
         for (num, title) in s.page_list() {
             let Some(m) = s.model(num) else { continue };
             let lists: Vec<ListObj> =
-                m.lists().map(|(t, of)| ListObj { obj: t.id.slot(), kind: kind_of(&kinds, of).map(|k| k.id).unwrap_or("").to_string(), first: t.first, rows: t.rows, filled: t.filled }).collect();
+                m.lists().map(|(t, of)| ListObj { obj: t.id.slot_in(&m), kind: kind_of(&kinds, of).map(|k| k.id).unwrap_or("").to_string(), first: t.first, rows: t.rows, filled: t.filled }).collect();
             if lists.is_empty() && m.works().next().is_none() {
                 continue;
             }

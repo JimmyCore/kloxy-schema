@@ -399,7 +399,7 @@ impl Workspace {
     }
 
     fn selection_has_field(&self, field: &kxmodel::Field) -> bool {
-        self.session.as_ref().and_then(|s| s.model(self.sel_page)).is_some_and(|m| self.selection.iter().any(|i| m.field_of(i.eid()) == Some(field)))
+        self.session.as_ref().and_then(|s| s.model(self.sel_page)).is_some_and(|m| self.selection.iter().any(|i| m.field_of(i.eid(&m)) == Some(field)))
     }
 
     /// Einträge für ein Prinzip-Symbol: Aggregat zuweisen oder ändern.
@@ -525,7 +525,10 @@ impl Workspace {
         let line = one.and_then(|o| {
             let s = self.session.as_ref()?;
             let ob = s.doc(page)?.objects.get(o)?;
-            let (a, b) = s.model(page)?.line_ends(o.eid())?;
+            let (a, b) = {
+                let m = s.model(page)?;
+                m.line_ends(o.eid(&m))?
+            };
             Some((o, a, b, ob.style.clone()))
         });
         if principle {
@@ -789,7 +792,7 @@ fn assign(w: &mut Workspace, args: &[(String, String)]) -> CommandOut {
             return out(w, false, "Keine AKS angegeben.", vec![]);
         }
         let page = w.sel_page;
-        let at = w.session.as_ref().and_then(|s| s.model(page)).and_then(|m| w.selection.iter().copied().find(|i| m.field_of(i.eid()) == Some(&kxmodel::Field::Text(1))));
+        let at = w.session.as_ref().and_then(|s| s.model(page)).and_then(|m| w.selection.iter().copied().find(|i| m.field_of(i.eid(&m)) == Some(&kxmodel::Field::Text(1))));
         let Some(idx) = at else { return out(w, false, "Dieses Symbol hat kein Textfeld für die AKS (Text 1).", vec![]) };
         w.checkpoint();
         w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").set_object_text(page, idx, &aks);
@@ -873,9 +876,9 @@ fn set_medium(w: &mut Workspace, args: &[(String, String)]) -> CommandOut {
         let Some(d) = s.model(page) else { return out(w, false, "Kein Blatt gewählt.", vec![]) };
         let mut v: Vec<usize> = Vec::new();
         for &i in &w.selection {
-            if d.is_line(i.eid()) {
+            if d.is_line(i.eid(&d)) {
                 for c in s.wire_chain(page, i) {
-                    if d.is_line(c.eid()) && !v.contains(&c) {
+                    if d.is_line(c.eid(&d)) && !v.contains(&c) {
                         v.push(c);
                     }
                 }
@@ -908,7 +911,7 @@ fn decor(w: &mut Workspace, args: &[(String, String)], arrow: bool) -> CommandOu
     let along = get(args, &["weg"]).map(|v| v.trim() != "0").unwrap_or(true);
     let table = MediaTable::load(&crate::base::settings::media_dir());
     let found = w.session.as_ref().and_then(|s| Some((s.doc(page)?.objects.get(o)?, s.model(page)?))).and_then(|(ob, m)| {
-        let (a, b) = m.line_ends(o.eid())?;
+        let (a, b) = m.line_ends(o.eid(&m))?;
         Some((a, b, table.medium_of(&ob.style).cloned()?))
     });
     let Some((a, b, medium)) = found else { return out(w, false, "Diese Leitung hat kein Medium (erst „Als Medium zeichnen“).", vec![]) };

@@ -283,19 +283,44 @@ pub struct Sheet {
     pub loose_texts: Vec<DevText>,
     /// Umrisse der Formularteile (je Objekt mit Umriss, in derselben Reihenfolge wie die Objekte)
     pub form_boxes: Vec<Rect>,
-    /// je Element, was es im Modell ist (Platz = Kennung; in E1 dicht, siehe `ElementId`)
+    /// alle Elemente in Zeichenreihenfolge (das erste liegt zuunterst)
+    pub order: Vec<ElementId>,
+    /// je Element, was es im Modell ist, in derselben Reihenfolge wie `order`
     pub what: Vec<What>,
+    /// Platz jeder Kennung in `order` (`set_order` baut es)
+    pub index: std::collections::HashMap<ElementId, usize>,
 }
 
 impl Sheet {
+    /// Zeichenreihenfolge setzen und den Platz je Kennung merken.
+    pub fn set_order(&mut self, order: Vec<ElementId>) {
+        self.index = order.iter().enumerate().map(|(i, id)| (*id, i)).collect();
+        self.order = order;
+    }
+
     /// Gibt es das Element auf dem Blatt?
     pub fn has(&self, id: ElementId) -> bool {
-        (id.as_u32() as usize) < self.what.len()
+        self.index.contains_key(&id)
+    }
+
+    /// Platz des Elements in der Zeichenreihenfolge.
+    pub fn pos_of(&self, id: ElementId) -> Option<usize> {
+        self.index.get(&id).copied()
+    }
+
+    /// Das Element an Platz `pos` der Zeichenreihenfolge.
+    pub fn at_pos(&self, pos: usize) -> Option<ElementId> {
+        self.order.get(pos).copied()
     }
 
     /// Was Element `id` ist; `What::Other` für eine Kennung, die es nicht gibt.
     pub fn what(&self, id: ElementId) -> &What {
-        self.what.get(id.as_u32() as usize).unwrap_or(&What::Other)
+        self.pos_of(id).and_then(|p| self.what.get(p)).unwrap_or(&What::Other)
+    }
+
+    /// Kennungen in Zeichenreihenfolge sortieren (unbekannte zuerst, nach Kennung).
+    pub fn sort_by_order(&self, ids: &mut [ElementId]) {
+        ids.sort_by_key(|i| (self.pos_of(*i), *i));
     }
 
     /// Das Gerät, zu dem ein Element gehört.
@@ -359,7 +384,7 @@ impl Sheet {
         let mut f = std::collections::HashMap::new();
         let mut pins = Vec::new();
         let mut all: Vec<&DevText> = self.texts_of_device(device).collect();
-        all.sort_by_key(|t| t.id);
+        all.sort_by_key(|t| (self.pos_of(t.id), t.id));
         for t in all {
             if t.field == Field::Pin {
                 pins.push(t.id);
@@ -393,7 +418,7 @@ impl Sheet {
     pub fn lines(&self) -> Vec<(ElementId, P, P)> {
         let mut v: Vec<(ElementId, P, P)> = self.wires.iter().map(|w| (w.id, w.a, w.b)).collect();
         v.extend(self.shapes.iter().filter(|s| s.kind == ShapeKind::Line).filter_map(|s| s.ends.map(|(a, b)| (s.id, a, b))));
-        v.sort_by_key(|l| l.0);
+        v.sort_by_key(|l| (self.pos_of(l.0), l.0));
         v
     }
 
@@ -521,5 +546,17 @@ mod tests {
         assert_eq!((f.get(&Field::Tag), f.get(&Field::Text(4)), f.get(&Field::Desc)), (Some(&e(1)), Some(&e(2)), Some(&e(20))));
         assert_eq!(pins, vec![e(2), e(21)]);
         assert!(!s.has(e(0)), "ein von Hand gebautes Blatt hat keine Zuordnung je Element");
+    }
+
+    #[test]
+    fn ids_are_not_places_in_the_drawing_order() {
+        let mut s = Sheet::default();
+        s.set_order(vec![e(5), e(2), e(9)]);
+        s.what = vec![What::Other, What::Junction(0), What::Other];
+        assert_eq!((s.pos_of(e(2)), s.at_pos(2), s.pos_of(e(1))), (Some(1), Some(e(9)), None));
+        assert!(matches!(s.what(e(2)), What::Junction(0)) && s.has(e(9)) && !s.has(e(1)));
+        let mut ids = vec![e(9), e(5), e(2)];
+        s.sort_by_order(&mut ids);
+        assert_eq!(ids, vec![e(5), e(2), e(9)]);
     }
 }

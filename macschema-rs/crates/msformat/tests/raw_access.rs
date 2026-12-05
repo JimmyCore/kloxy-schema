@@ -3,9 +3,10 @@
 //! `raw_kind`, `raw_set_nums`, und dieser Test zählt sie ausserhalb von `msformat`. Seit Dezember 2026 ist die Zahl 0
 //! und bleibt es: Fehlt dem Modell etwas, das Modell ergänzen.
 //!
-//! Zweite Sperrklinke (Regel M1, Abschnitt 3.6): Wo ein Werkzeug zwischen Handle (Listenplatz) und Kennung umrechnet
-//! (`h.eid()`, `id.slot()`) oder zwischen Symboldatensatz und Gerät (`sym.dev()`, `device.sym()`), ist eine Stelle, die
-//! E2 anfasst. Auch diese Zahl darf nur sinken.
+//! Zweite Sperrklinke (Regel M1, Abschnitt 3.6): Wo ein Werkzeug zwischen Listenplatz und fester Kennung umrechnet
+//! (`h.eid(&m)`, `id.slot_in(&m)`, `slot_of_handle`, `handle_at`) oder zwischen Symboldatensatz und Gerät (`sym.dev()`,
+//! `device.sym()`), führt es noch Listenplätze. Seit E2 sind Kennungen fest, Plätze nicht; auch diese Zahl darf nur
+//! sinken.
 //!
 //! Dritte Sperrklinke (Regel M2): EWF-Begriffe ausserhalb von `msformat`, also Symbolarten (`KindCode`), Namen der
 //! Objektarten (`kind_name`, `field_kind`, `field_from_kind`), Listenfamilien (`list_of`) und die EWF-Seitentabelle
@@ -41,9 +42,10 @@ fn count(text: &str) -> usize {
     count_of(text, &["raw_get(", "raw_nums(", "raw_int(", "raw_kind(", "raw_set_nums("])
 }
 
-/// Umrechnungen am Rand zum Format (`msformat::model::Slot`, `Sym`).
+/// Umrechnungen am Rand zum Format (`msformat::model::Slot`, `Sym`, Handle und Platz).
 fn count_bridges(text: &str) -> usize {
-    count_of(text, &["eid()", "slot()", "sym()", "dev()"])
+    let code = text.split("#[cfg(test)]").next().unwrap_or("");
+    count_of(text, &["eid(", "slot_in(", "sym()", "dev()"]) + ["model::slot_of_handle(", "model::handle_at(", "model::slot_of("].iter().map(|k| code.matches(k).count()).sum::<usize>()
 }
 
 /// EWF-Begriffe ausserhalb des Formats (Regel M2).

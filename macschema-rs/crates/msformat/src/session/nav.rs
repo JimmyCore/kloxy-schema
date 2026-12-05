@@ -173,17 +173,19 @@ impl Session {
 
     /// Objekte (ganze Gruppe) des Geräts mit Datensatz `sym` auf Blatt `num`; `None`, wenn es dort nicht steht.
     pub fn device_objects(&self, num: i64, sym: i64) -> Option<Vec<usize>> {
-        Some(self.model(num)?.device_by_id(crate::model::device_id(sym))?.members.iter().map(|i| crate::model::pos(*i)).collect())
+        let m = self.model(num)?;
+        Some(m.device_by_id(crate::model::device_id(sym))?.members.iter().filter_map(|i| m.pos_of(*i)).collect())
     }
 
     /// Objekt des Symbols des Geräts mit Datensatz `sym` auf Blatt `num`.
     pub fn device_symbol(&self, num: i64, sym: i64) -> Option<usize> {
-        self.model(num)?.device_by_id(crate::model::device_id(sym)).map(|d| crate::model::pos(d.symbol))
+        let m = self.model(num)?;
+        m.device_by_id(crate::model::device_id(sym)).and_then(|d| m.pos_of(d.symbol))
     }
 
     /// Anschlüsse (`sAns`) des Geräts mit Datensatz `sym` auf Blatt `num`, in der Reihenfolge des Symbols.
     pub fn device_pins(&self, num: i64, sym: i64) -> Vec<usize> {
-        self.model(num).and_then(|m| m.device_by_id(crate::model::device_id(sym)).map(|d| d.pins.iter().map(|p| crate::model::pos(p.id)).collect())).unwrap_or_default()
+        self.model(num).and_then(|m| m.device_by_id(crate::model::device_id(sym)).map(|d| d.pins.iter().filter_map(|p| m.pos_of(p.id)).collect())).unwrap_or_default()
     }
 
     /// `Sym` index of the device group that contains object `idx`.

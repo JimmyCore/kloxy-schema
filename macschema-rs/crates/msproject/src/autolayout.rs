@@ -42,7 +42,7 @@ pub fn connect_units(s: &Session, page: i64, selection: &BTreeSet<usize>, connec
     let all_segs: Vec<[f64; 4]> = s.wire_segments(page);
     let all_pins: Vec<P> = m.devices.iter().chain(&m.locked_devices).flat_map(|d| d.pins.iter().map(|p| p.at)).collect();
     for &i in sel {
-        if let Some(d) = m.device_of(i.eid()) {
+        if let Some(d) = m.device_of(i.eid(&m)) {
             if !done_groups.insert(d.id) {
                 continue;
             }
@@ -59,12 +59,12 @@ pub fn connect_units(s: &Session, page: i64, selection: &BTreeSet<usize>, connec
             units.push(ConnUnit::Device { pins, free, frame });
             continue;
         }
-        if !m.is_line(i.eid()) || done_lines.contains(&i) {
+        if !m.is_line(i.eid(&m)) || done_lines.contains(&i) {
             continue;
         }
         let chain = s.wire_chain(page, i);
         done_lines.extend(chain.iter().copied());
-        let segs: Vec<[f64; 4]> = chain.iter().filter_map(|k| m.line_ends((*k).eid())).map(|(a, b)| [a[0], a[1], b[0], b[1]]).collect();
+        let segs: Vec<[f64; 4]> = chain.iter().filter_map(|k| m.line_ends((*k).eid(&m))).map(|(a, b)| [a[0], a[1], b[0], b[1]]).collect();
         // open ends: one line end only, no connection point, not branching off another wire
         let mut ends = Vec::new();
         for l in &segs {
@@ -228,7 +228,7 @@ pub fn plan_arrange_devices(doc: &Doc, selection: &BTreeSet<usize>) -> Option<De
         }
         let pt = d.pins.first().map(|p| p.at).unwrap_or(d.at);
         let frame = x.device(d.id).and_then(|e| e.bound).unwrap_or([pt[0], pt[1], pt[0], pt[1]]);
-        units.push(U { ids: [d.id.slot(), d.symbol.slot()], pt, frame });
+        units.push(U { ids: [d.id.slot_in(&m), d.symbol.slot_in(&m)], pt, frame });
     }
     let picked: Vec<&U> = units.iter().filter(|u| u.ids.iter().any(|i| sel.contains(i))).collect();
     let use_sel = picked.len() >= 2;

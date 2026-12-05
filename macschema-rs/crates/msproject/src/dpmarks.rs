@@ -90,12 +90,12 @@ fn near(a: f64, b: f64) -> bool {
 fn find_oval(s: &Session, page: i64, p: [f64; 2]) -> Option<usize> {
     let m = s.model(page)?;
     let fits = |b: [f64; 4]| near(b[0], p[0]) && near(b[1], p[1]) && near(b[2] - b[0], W) && near(b[3] - b[1], H);
-    m.shapes.iter().find(|x| x.kind == kxmodel::ShapeKind::Oval && x.bbox.is_some_and(fits)).map(|x| x.id.slot())
+    m.shapes.iter().find(|x| x.kind == kxmodel::ShapeKind::Oval && x.bbox.is_some_and(fits)).map(|x| x.id.slot_in(&m))
 }
 
 fn find_text(s: &Session, page: i64, p: [f64; 2]) -> Option<usize> {
     let m = s.model(page)?;
-    m.texts.iter().find(|t| near(t.at[0], p[0]) && near(t.at[1], p[1])).map(|t| t.id.slot())
+    m.texts.iter().find(|t| near(t.at[0], p[0]) && near(t.at[1], p[1])).map(|t| t.id.slot_in(&m))
 }
 
 /// Where the text of the mark at `slot` stands: centred in the oval.

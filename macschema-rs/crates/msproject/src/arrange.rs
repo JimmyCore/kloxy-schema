@@ -70,7 +70,7 @@ pub fn arrange_units(doc: &Doc, m: &Sheet, items: &[Item], selection: &BTreeSet<
     let groups = doc.groups();
     let sel = selection;
     // freie Leitung, Linie oder Verbindungspunkt (nicht Teil eines Geräts)
-    let loose = |i: usize| m.is_line(i.eid()) || matches!(m.what(i.eid()), What::Junction(_));
+    let loose = |i: usize| m.is_line(i.eid(m)) || matches!(m.what(i.eid(m)), What::Junction(_));
     let only_wires = sel.iter().all(|i| loose(*i));
     // unit key: group start, or the object itself
     let mut boxes: BTreeMap<usize, (Vec<usize>, [f64; 4])> = BTreeMap::new();

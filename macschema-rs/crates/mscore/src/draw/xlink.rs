@@ -82,7 +82,7 @@ impl Workspace {
     fn here(&self, page: i64) -> NavPoint {
         let selection: Vec<usize> = if self.sel_page == page { self.selection.clone() } else { vec![] };
         let m = self.session.as_ref().and_then(|s| s.model(page));
-        let kinds = selection.iter().map(|i| m.as_ref().map(|m| msformat::model::kind_name(m, i.eid())).unwrap_or_default()).collect();
+        let kinds = selection.iter().map(|i| m.as_ref().map(|m| msformat::model::kind_name(m, i.eid(m))).unwrap_or_default()).collect();
         NavPoint { page, selection, kinds }
     }
 
@@ -236,7 +236,7 @@ impl Workspace {
                 continue;
             };
             let sel: Vec<usize> =
-                p.selection.iter().enumerate().filter(|(k, i)| m.has(i.eid()) && p.kinds.get(*k).is_some_and(|kd| *kd == msformat::model::kind_name(&m, i.eid()))).map(|(_, i)| *i).collect();
+                p.selection.iter().enumerate().filter(|(k, i)| m.has(i.eid(&m)) && p.kinds.get(*k).is_some_and(|kd| *kd == msformat::model::kind_name(&m, i.eid(&m)))).map(|(_, i)| *i).collect();
             found = Some((p, sel));
             break;
         }

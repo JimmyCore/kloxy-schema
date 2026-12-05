@@ -24,13 +24,13 @@ impl Workspace {
         };
         // der erste Anschluss der Auswahl landet auf dem Raster
         for &i in &ids {
-            if let Some(p) = m.pin_at(i.eid()).map(|p| p.at).filter(|p| p[0].is_finite() && p[1].is_finite()) {
+            if let Some(p) = m.pin_at(i.eid(&m)).map(|p| p.at).filter(|p| p[0].is_finite() && p[1].is_finite()) {
                 return Some(p);
             }
         }
         // sonst die linke untere Ecke: Linien mit ihren Enden, alles andere mit seinem Umriss
         for &i in &ids {
-            if let Some((a, b)) = m.line_ends(i.eid()) {
+            if let Some((a, b)) = m.line_ends(i.eid(&m)) {
                 grow(a[0], a[1]);
                 grow(b[0], b[1]);
             } else if let Some(b) = doc.objects.get(i).and_then(|o| o.bbox()) {

@@ -372,7 +372,7 @@ impl Workspace {
             let p = s.project().ok_or("Kein Projekt.")?;
             d.devices
                 .iter()
-                .filter(|g| placed.range.contains(&g.symbol.slot()))
+                .filter(|g| placed.range.contains(&g.symbol.slot_in(&d)))
                 .filter_map(|g| g.device.map(|x| x.sym()))
                 .find(|y| p.sym(*y).is_some_and(|r| trimmed(r, "kind").starts_with("MGer")))
                 .ok_or("Das Feldgerät fehlt im Abgang.")?
@@ -418,7 +418,7 @@ impl Workspace {
             }
             let pot = g
                 .net_of_obj
-                .get(&w.id.slot())
+                .get(&w.id.slot_in(&m))
                 .and_then(|n| g.nets.get(*n))
                 .and_then(|net| net.pins.iter().filter(|pin| p.sym(pin.sym).is_some_and(|r| trimmed(r, "kind").starts_with("lAbb"))).find_map(|pin| supply_of(&pin.name)));
             rails.push((v[1], v[0].min(v[2]), v[0].max(v[2]), pot));
@@ -510,7 +510,7 @@ impl Workspace {
         let r = s.place_symbol(page, &file, at, None).ok_or("SPS-Box konnte nicht gesetzt werden.")?;
         let bx = {
             let d = s.model(page).ok_or("Blatt nicht geladen.")?;
-            d.device_id_of(r.clone().map(|i| i.eid())).map(|x| x.sym()).ok_or("SPS-Box ohne Symbolnummer.")?
+            d.device_id_of(r.clone().map(|i| i.eid(&d))).map(|x| x.sym()).ok_or("SPS-Box ohne Symbolnummer.")?
         };
         s.plc_link(bx, ch.row)?;
         // Signalader(n) von über den Klemmen bis an die Box-Klemmen
@@ -538,7 +538,7 @@ fn device_text_fields(s: &msformat::session::Session, page: i64, dev: i64, src: 
     use kxmodel::Field;
     let (Some(d), Some(x)) = (s.model(page), s.ewf(page)) else { return vec![] };
     let mut own: Vec<&kxmodel::DevText> = d.texts_of_device(dev.dev()).filter(|t| t.field != Field::Pin && t.field != Field::Label).collect();
-    own.sort_by_key(|t| t.id);
+    own.sort_by_key(|t| (d.pos_of(t.id), t.id));
     let missing: Vec<&'static str> =
         ["sTx1", "sTx2", "sTx3"].into_iter().enumerate().filter(|(i, _)| !src.texts[*i].is_empty() && !own.iter().any(|t| t.field == Field::Text(*i as u8 + 1))).map(|(_, k)| k).collect();
     if missing.is_empty() {

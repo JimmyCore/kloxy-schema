@@ -439,7 +439,7 @@ impl Workspace {
                         None
                     };
                     if let Some(c) = c {
-                        marks.entry(c).or_default().extend(d.members.iter().map(|i| i.slot()));
+                        marks.entry(c).or_default().extend(d.members.iter().map(|i| i.slot_in(&m)));
                     }
                 }
             }

@@ -379,7 +379,7 @@ pub fn place(
         out.pipes += 1;
         // the longest leg carries the arrow and the short code
         let sheet = s.model(page);
-        let leg = new.iter().filter_map(|i| sheet.as_ref()?.line_ends(i.eid())).max_by(|x, y| len(x).total_cmp(&len(y)));
+        let leg = new.iter().filter_map(|i| sheet.as_ref().and_then(|m| m.line_ends(i.eid(m)))).max_by(|x, y| len(x).total_cmp(&len(y)));
         if let Some((p, q)) = leg {
             let mid = [(p[0] + q[0]) / 2.0, (p[1] + q[1]) / 2.0];
             if pipe.arrow {

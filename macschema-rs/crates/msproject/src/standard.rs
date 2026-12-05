@@ -275,7 +275,7 @@ pub fn check_page(std: &Standard, page: i64, doc: &Doc, m: &Sheet, strip_of: &dy
         type TextGroup = (Vec<usize>, Vec<(usize, Attr, String)>, BTreeMap<String, usize>);
         let mut by_kind: BTreeMap<&str, TextGroup> = BTreeMap::new();
         for (t, kind) in texts_by_kind(m) {
-            let i = t.id.slot();
+            let i = t.id.slot_in(m);
             let o = &doc.objects[i];
             let Some(want) = std.text(kind.as_str()) else { continue };
             if o.is_locked() || o.text().map(|t| t.trim().is_empty()).unwrap_or(true) {
@@ -352,14 +352,14 @@ pub fn check_page(std: &Standard, page: i64, doc: &Doc, m: &Sheet, strip_of: &dy
         let mut moved: Vec<&Device> = Vec::new();
         for dev in &m.devices {
             // Klemmen richtet die Klemmenprüfung aus, Verweise stehen am Rand
-            if dev.class == Class::Terminal || dev.class.is_reference() || doc.objects[dev.symbol.slot()].is_locked() {
+            if dev.class == Class::Terminal || dev.class.is_reference() || doc.objects[dev.symbol.slot_in(m)].is_locked() {
                 continue;
             }
             let Some(p) = ref_point(dev) else { continue };
             let d = [snap(p[0], zero[0]) - p[0], snap(p[1], zero[1]) - p[1]];
             if d[0].abs() > 0.05 || d[1].abs() > 0.05 {
-                moves.push((dev.id.slot(), d));
-                objs.push(dev.symbol.slot());
+                moves.push((dev.id.slot_in(m), d));
+                objs.push(dev.symbol.slot_in(m));
                 moved.push(dev);
             }
         }
@@ -377,7 +377,7 @@ pub fn check_page(std: &Standard, page: i64, doc: &Doc, m: &Sheet, strip_of: &dy
         let mut strips: BTreeMap<i64, Vec<(usize, usize, [f64; 2])>> = BTreeMap::new();
         let mut strip_sym: BTreeMap<i64, i64> = BTreeMap::new();
         for d in m.of_class(Class::Terminal) {
-            let si = d.symbol.slot();
+            let si = d.symbol.slot_in(m);
             if doc.objects[si].is_locked() {
                 continue;
             }
@@ -385,7 +385,7 @@ pub fn check_page(std: &Standard, page: i64, doc: &Doc, m: &Sheet, strip_of: &dy
             let strip = strip_of(sym).unwrap_or(-sym);
             strip_sym.entry(strip).or_insert(sym);
             if let Some(p) = ref_point(d) {
-                strips.entry(strip).or_default().push((d.id.slot(), si, p));
+                strips.entry(strip).or_default().push((d.id.slot_in(m), si, p));
             }
         }
         for (strip, list) in strips.into_iter().filter(|s| s.1.len() >= 3) {
@@ -538,7 +538,7 @@ pub fn learn_pages(base: &Standard, s: &Session, pages: Option<&[i64]>) -> Stand
         let (Some(doc), Some(m)) = (s.doc(n), s.model(n)) else { continue };
         let principle = s.is_principle_sheet(n);
         for (t, kind) in texts_by_kind(&m) {
-            let o = &doc.objects[t.id.slot()];
+            let o = &doc.objects[t.id.slot_in(&m)];
             if !o.is_locked() && TEXT_KINDS.iter().any(|k| k.0 == kind) && !t.text.trim().is_empty() {
                 let key = ((o.style.tsize() * 100.0).round() as i64, o.style.get(Attr::Tfont).unwrap_or("").trim().to_string(), o.style.tface() & 1 == 1);
                 *texts.entry(kind).or_default().entry(key).or_default() += 1;
@@ -674,7 +674,7 @@ mod tests {
         // ein Gerät auf Blatt 12 um 3 pt nach rechts schieben
         let m = s.model(12).unwrap();
         let d = m.devices.iter().find(|d| d.role == kxmodel::Role::Main && d.class != Class::Terminal && !d.class.is_reference() && ref_point(d).is_some()).unwrap();
-        let ids: Vec<usize> = d.members.iter().map(|i| i.slot()).collect();
+        let ids: Vec<usize> = d.members.iter().map(|i| i.slot_in(&m)).collect();
         s.move_with_wires(12, &ids, [3.0, 0.0], &straight, false);
         let f = check(&std, &s);
         let g: Vec<&StdFinding> = f.iter().filter(|x| x.rule == StdRule::Grid).collect();

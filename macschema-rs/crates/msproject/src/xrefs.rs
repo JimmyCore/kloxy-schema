@@ -187,7 +187,7 @@ pub fn sync_elec(s: &Session, links: &[Link], recs: &mut Vec<PrincipleLabel>) ->
 /// Liegt die Zeile eines Datensatzes an Objekt `idx` (freier Text, linke untere Ecke an der gemerkten Stelle)?
 fn line_at(s: &Session, l: &PrincipleLabel, idx: usize) -> bool {
     let Some(m) = s.model(l.page) else { return false };
-    let kxmodel::What::Text(k) = m.what(idx.eid()) else { return false };
+    let kxmodel::What::Text(k) = m.what(idx.eid(&m)) else { return false };
     let Some(t) = m.texts.get(*k) else { return false };
     let r = t.at;
     let Some((origin, _)) = symb_geometry(s, l.page, l.sym) else { return false };
@@ -219,7 +219,7 @@ pub fn text_targets(s: &Session, chan: &ChanReport, labels: &[PrincipleLabel], e
 /// Alle Verweistexte eines Blatts mit Ziel (für die PDF-Links): Objekt und (Blatt, `Sym`) des ersten Ziels.
 pub fn page_texts(s: &Session, chan: &ChanReport, labels: &[PrincipleLabel], elec: &[PrincipleLabel], page: i64) -> Vec<(usize, (i64, i64))> {
     let Some(m) = s.model(page) else { return vec![] };
-    let cand: Vec<usize> = m.texts.iter().filter(|t| is_place_text(&t.text)).map(|t| t.id.slot()).collect();
+    let cand: Vec<usize> = m.texts.iter().filter(|t| is_place_text(&t.text)).map(|t| t.id.slot_in(&m)).collect();
     let mut out = Vec::new();
     for i in cand {
         if let Some(t) = text_targets(s, chan, labels, elec, page, i).into_iter().next() {
@@ -274,7 +274,7 @@ pub struct XrefFinding {
 
 fn text_at(s: &Session, page: i64, p: [f64; 2]) -> Option<usize> {
     let m = s.model(page)?;
-    m.texts.iter().find(|t| t.device.is_none() && (t.at[0] - p[0]).abs() <= TOL && (t.at[1] - p[1]).abs() <= TOL).map(|t| t.id.slot())
+    m.texts.iter().find(|t| t.device.is_none() && (t.at[0] - p[0]).abs() <= TOL && (t.at[1] - p[1]).abs() <= TOL).map(|t| t.id.slot_in(&m))
 }
 
 /// Verweistexte prüfen. `pvals`: Werte der Prinzip-Gruppen ([`crate::princlabel::collect_values`]).

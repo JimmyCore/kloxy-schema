@@ -624,7 +624,7 @@ impl Workspace {
         };
         let aim = {
             let doc = ctx.session.as_ref().and_then(|s| s.doc(page));
-            super::pointer::target(|h| doc.and_then(|d| d.objects.get(h)).and_then(|o| o.bbox()), name, input)
+            super::pointer::target(|h| doc.and_then(|d| d.objects.get(msformat::model::slot_of_handle(d, h as u64)?)).and_then(|o| o.bbox()), name, input)
         };
         let r = tools::run_tool(&mut ctx, name, input);
         let (changed, clear, switched) = (ctx.changed, ctx.clear_selection, ctx.switched_page);

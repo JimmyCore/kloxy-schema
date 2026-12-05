@@ -110,7 +110,7 @@ impl Session {
                     rec.lines.insert(pos, Line::new(format!("sym {sym_id}")));
                 }
             }
-            let mut o = Obj { rec, style: st.clone() };
+            let mut o = Obj::from_record(rec, st.clone());
             if k == "sKen" {
                 if let Some(t) = &tag {
                     o.set_text(t, enc);

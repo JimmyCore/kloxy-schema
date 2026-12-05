@@ -99,7 +99,7 @@ impl Workspace {
                 _ => on_inside(a, b, p),
             };
             if hit {
-                return Some(doc.objects[w.id.slot()].style.clone());
+                return Some(doc.objects[w.id.slot_in(&m)].style.clone());
             }
         }
         None
@@ -194,7 +194,7 @@ impl Workspace {
         // (ein weiteres Leitungsende, ein Punkt oder ein Anschluss darauf), und die Länge
         let segs: Vec<[f64; 4]> = ids
             .iter()
-            .filter_map(|i| match m.what(i.eid()) {
+            .filter_map(|i| match m.what(i.eid(&m)) {
                 kxmodel::What::Wire(k) => m.wires.get(*k).map(|w| [w.a[0], w.a[1], w.b[0], w.b[1]]),
                 _ => None,
             })
@@ -222,10 +222,10 @@ impl Workspace {
         let (mut pins, mut joined, mut tag) = (0usize, 0usize, String::new());
         let mut syms: std::collections::BTreeSet<i64> = Default::default();
         for id in ids {
-            let Some(d) = m.device_of(id.eid()) else { continue };
-            match m.what(id.eid()) {
+            let Some(d) = m.device_of(id.eid(&m)) else { continue };
+            match m.what(id.eid(&m)) {
                 kxmodel::What::Device { part: kxmodel::DevPart::Text(kxmodel::Field::Pin), .. } => {
-                    let Some(pin) = d.pins.iter().find(|p| p.id == id.eid()) else { continue };
+                    let Some(pin) = d.pins.iter().find(|p| p.id == id.eid(&m)) else { continue };
                     let p = pin.at;
                     // der Anschluss selbst steht im Graphen, wenn er zu einem Symbol gehört (er trägt den Verweis seines Geräts)
                     let sym = d.device.map(|x| x.sym()).filter(|s| *s > 0);
@@ -273,7 +273,7 @@ impl Workspace {
             }
             // Leitungen und Verbindungspunkte zählen nicht: auf einem Abzweig gilt die Leitung (ein Punkt allein liesse sich
             // sonst von ihr wegziehen)
-            if ok(o) && m.has(o.eid()) && !m.is_line(o.eid()) && !matches!(m.what(o.eid()), kxmodel::What::Junction(_)) {
+            if ok(o) && m.has(o.eid(&m)) && !m.is_line(o.eid(&m)) && !matches!(m.what(o.eid(&m)), kxmodel::What::Junction(_)) {
                 best = Some((o, d));
             }
         }

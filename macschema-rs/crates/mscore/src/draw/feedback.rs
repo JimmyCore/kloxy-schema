@@ -236,7 +236,7 @@ impl Workspace {
     pub(crate) fn form_field_at(&mut self, page: i64, p: P, tol: f64) -> Option<FormField> {
         let items = self.page_items(page);
         let (m, x) = self.session.as_ref().and_then(|s| Some((s.model(page)?, s.ewf(page)?)))?;
-        let forms: std::collections::HashMap<usize, &kxmodel::FormItem> = m.form_items.iter().map(|f| (f.id.slot(), f)).collect();
+        let forms: std::collections::HashMap<usize, &kxmodel::FormItem> = m.form_items.iter().map(|f| (f.id.slot_in(&m), f)).collect();
         let mut best: Option<(f64, FormField)> = None;
         for it in items.iter() {
             let Some(o) = it.obj else { continue };
@@ -304,10 +304,11 @@ impl Workspace {
         let items = self.page_items(page);
         let Some(m) = self.session.as_ref().and_then(|s| s.model(page)) else { return vec![] };
         let sel: std::collections::HashSet<usize> = self.selection.iter().copied().collect();
-        let groups: Vec<(usize, usize)> = m.devices.iter().filter(|d| d.members.iter().any(|i| sel.contains(&i.slot()))).map(|d| (d.id.slot(), d.last().slot())).take(MAX_GROUPS).collect();
+        let groups: Vec<(usize, usize)> =
+            m.devices.iter().filter(|d| d.members.iter().any(|i| sel.contains(&i.slot_in(&m)))).map(|d| (d.id.slot_in(&m), d.last().slot_in(&m))).take(MAX_GROUPS).collect();
         let mut out: Vec<(P, u8)> = Vec::new();
         for (a, b) in groups {
-            let pins: Vec<P> = m.device_of(a.eid()).map(|d| d.pins.iter().map(|p| p.at).filter(|p| p[0].is_finite() && p[1].is_finite()).collect()).unwrap_or_default();
+            let pins: Vec<P> = m.device_of(a.eid(&m)).map(|d| d.pins.iter().map(|p| p.at).filter(|p| p[0].is_finite() && p[1].is_finite()).collect()).unwrap_or_default();
             if pins.is_empty() {
                 continue;
             }

@@ -154,7 +154,7 @@ pub(crate) fn symb_geometry(s: &Session, page: i64, sym: i64) -> Option<([f64; 2
 /// A free text whose lower left corner is at `p`.
 fn find_text(s: &Session, page: i64, p: [f64; 2]) -> Option<usize> {
     let m = s.model(page)?;
-    m.texts.iter().find(|t| t.device.is_none() && (t.at[0] - p[0]).abs() <= TOL && (t.at[1] - p[1]).abs() <= TOL).map(|t| t.id.slot())
+    m.texts.iter().find(|t| t.device.is_none() && (t.at[0] - p[0]).abs() <= TOL && (t.at[1] - p[1]).abs() <= TOL).map(|t| t.id.slot_in(&m))
 }
 
 fn text_of(s: &Session, page: i64, idx: usize) -> String {
@@ -406,7 +406,7 @@ pub fn align_native_row(s: &mut Session, page: i64, sym: i64) -> bool {
     let find = |f: kxmodel::Field| m.texts_of_device(sym.dev()).find(|t| t.field == f).cloned();
     let (Some(ken), Some(lge)) = (find(kxmodel::Field::Tag), find(kxmodel::Field::Location)) else { return false };
     let (Some(kr), Some(lr)) = s.ewf(page).map(|x| (x.rect(ken.id), x.rect(lge.id))).unwrap_or_default() else { return false };
-    let li = lge.id.slot();
+    let li = lge.id.slot_in(&m);
     if (kr[1] - lr[1]).abs() > 1.0 || lr[0] <= kr[0] {
         return false;
     }

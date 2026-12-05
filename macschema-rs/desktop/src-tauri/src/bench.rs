@@ -19,7 +19,7 @@ pub async fn bench_target(core: State<'_, CoreHandle>, page: i64) -> Result<Opti
         for d in m.devices.iter().filter(|d| !d.pins.is_empty()) {
             for it in items.iter() {
                 if let (Some(o), msformat::draw::Prim::Path { pts, .. }) = (it.obj, &it.prim) {
-                    if d.contains(o.eid()) && pts.len() >= 2 {
+                    if d.contains(o.eid(&m)) && pts.len() >= 2 {
                         return Some(pts[0]);
                     }
                 }

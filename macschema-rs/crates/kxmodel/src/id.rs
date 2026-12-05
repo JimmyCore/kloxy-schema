@@ -1,12 +1,12 @@
 //! Feste Kennungen (Regel M1 in `docs/kloxy-engine-plan.md`, Abschnitt 3.6).
 //!
 //! Die Fachlogik vergleicht, speichert und sortiert Kennungen, rechnet aber nie mit ihnen. Was die Zahl bedeutet, weiss
-//! nur der Adapter eines Formats: In EWF ist eine `ElementId` heute noch der Platz in der Objektliste des Blatts
-//! (`msformat::model::pos`), eine `DeviceId` der Symboldatensatz. Ändert sich das (Etappe E2), ändert sich der Adapter,
-//! nicht die Fachlogik.
+//! nur der Adapter eines Formats. Eine `ElementId` bleibt dem Element, solange das Blatt offen ist, auch wenn davor
+//! Elemente gelöscht oder eingefügt werden (Etappe E2); den Platz in der Zeichenreihenfolge nennt `Sheet::pos_of`.
+//! Eine `DeviceId` ist in EWF der Symboldatensatz.
 
-/// Kennung eines Elements auf einem Blatt (Gerät, Text, Leitung, Verbindungspunkt …). Die Ordnung ist die
-/// Zeichenreihenfolge auf dem Blatt.
+/// Kennung eines Elements auf einem Blatt (Gerät, Text, Leitung, Verbindungspunkt …). Die Ordnung ist die Reihenfolge, in
+/// der die Elemente entstanden sind, nicht die Zeichenreihenfolge (die nennt `Sheet::pos_of`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ElementId(u32);
 

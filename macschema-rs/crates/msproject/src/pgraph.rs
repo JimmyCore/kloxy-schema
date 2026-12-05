@@ -150,19 +150,19 @@ pub fn build(s: &Session, page: i64, media: &MediaTable, ports: &PortTable, find
     let (Some(doc), Some(m)) = (s.doc(page), s.model(page)) else { return g };
 
     // pipes and dots
-    let lines: Vec<(usize, [f64; 2], [f64; 2])> = m.wires.iter().map(|w| (w.id.slot(), w.a, w.b)).collect();
+    let lines: Vec<(usize, [f64; 2], [f64; 2])> = m.wires.iter().map(|w| (w.id.slot_in(&m), w.a, w.b)).collect();
     let dots: Vec<[f64; 2]> = m.junctions.iter().map(|j| j.at).collect();
 
     // connection points with their names: the k-th `sPnt` of a device is the k-th point of its library symbol
     let mut by_sym: BTreeMap<i64, Vec<usize>> = BTreeMap::new();
     let mut port_objs: Vec<(usize, [f64; 2], i64)> = Vec::new();
     let mut points: Vec<&kxmodel::DevText> = m.dev_texts().filter(|t| t.field == Field::Point).collect();
-    points.sort_by_key(|t| t.id);
+    points.sort_by_key(|t| (m.pos_of(t.id), t.id));
     for t in points {
         let Some(p) = t.at else { continue };
         let sym = t.device.or_else(|| m.device_of(t.id).and_then(|d| d.device)).map(|d| d.sym()).unwrap_or(0);
         by_sym.entry(sym).or_default().push(port_objs.len());
-        port_objs.push((t.id.slot(), p, sym));
+        port_objs.push((t.id.slot_in(&m), p, sym));
     }
     let mut named: Vec<PortRef> = Vec::new();
     for (k, (obj, at, sym)) in port_objs.iter().enumerate() {
@@ -225,7 +225,7 @@ pub fn build(s: &Session, page: i64, media: &MediaTable, ports: &PortTable, find
     }
     // flow arrows: a closed filled triangle of at most 25 pt; its middle lies on a pipe
     for sh in m.shapes.iter().filter(|x| x.kind == ShapeKind::Poly && x.filled) {
-        let i = sh.id.slot();
+        let i = sh.id.slot_in(&m);
         let pts = &sh.points;
         if pts.len() != 4 || pts.first() != pts.last() {
             continue;
