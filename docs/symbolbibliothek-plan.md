@@ -245,6 +245,20 @@ ist im Symbol-Editor bearbeitbar. **Entscheid:** «Firma HLK» bleibt so heissen
 Feldgeräte (Fühler, Antriebe), nicht nur Prinzipsymbole; ein neuer Name wäre irreführend, und die Kennungen (FH…)
 bleiben ohnehin. Offen aus S3: Fachgebiet im Manifest und «als Rolle verwenden» nach dem Ändern, «Im Projekt suchen».
 
+**Stand S4 (2026-12-05):** Die Arten stehen in einer Tabelle (`msproject::symkinds`: Objektart, Kennbuchstabe,
+Pflichtfelder, Zahl der Anschlüsse; B9). «Neu …» legt ein Symbol aus der Vorlage einer Art an (Gerät, Hauptelement
+mit Kontaktspiegel, Kontakte, Klemmen, Kabel, Verweise, SPS-Box, Grafik; B17). Die Zeichenfläche setzt und
+verschiebt Textfelder (B10), zeichnet Kreis, Bogen und Vieleck, spiegelt und dreht (eine Form um ihre Mitte, ohne
+Auswahl alles um den Einfügepunkt). Art mit Kennbuchstabe und Artikelgruppe (Vorschläge aus Artikeldaten und
+Bibliotheken) stehen rechts neben der Zeichnung. Beim Speichern prüft der Kern Anschlüsse (Zahl je Art, Raster
+2,5 pt, doppelte Namen), Pflichtfelder, Schriftgrössen gegen den Firmenstandard und ob die Zeichnung im Rahmen liegt:
+Fehler rot, Hinweise grau, gespeichert wird trotzdem. «Im Projekt ersetzen» stellt alle Geräte mit einem Symbol in
+einem Rückgängig-Schritt um (Befehl `sym.edit aktion=ersetzen`, auch für die KI); mit derselben Kennung übernehmen
+die gesetzten Geräte eine geänderte Zeichnung. Verknüpfte Prinzipsymbole (`LGer`) bleiben dabei mit ihrem Gerät
+verknüpft. Rechtsklick im Blatt: «Symbol … bearbeiten» auf Geräten, «Als Symbol speichern …» auf Geräten und Formen.
+**Abweichung:** Der Editor bleibt ein Fenster und wird kein eigener Reiter wie ein Blatt; das kommt mit dem
+Dock-Umbau, wenn Fenster als Reiter angedockt werden können.
+
 Jede Etappe: `tools/check.ps1` grün, ein Commit je Schritt, KI-Werkzeuge (Klemmen setzen, Liste schreiben, Symbol
 suchen) zusätzlich am Beispielprojekt `Mehrzweckhalle_Nord.ewf` geprüft. Grössere Etappen (S3–S6) im eigenen
 Arbeitsbaum.

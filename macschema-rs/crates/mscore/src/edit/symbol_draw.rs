@@ -43,14 +43,17 @@ pub struct DrawShape {
     pub dy: f64,
 }
 
-/// Ein Textfeld des Symbols (Kennzeichen, Typ …): die Zeichenfläche zeigt es als Kasten.
-#[derive(Serialize, Clone, Debug)]
+/// Ein Textfeld des Symbols (Kennzeichen, Typ …): die Zeichenfläche zeigt es als Kasten, setzt und verschiebt es.
+/// `src`: Nummer des Felds im geladenen Symbol (sein Stil bleibt); `None`: neu.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
 pub struct DrawField {
     pub kind: String,
     pub rect: [f64; 4],
     pub size: f64,
     pub just: i32,
     pub sample: String,
+    pub src: Option<usize>,
 }
 
 /// Die Zeichnung eines Symbols für die Zeichenfläche.
@@ -59,6 +62,8 @@ pub struct SymbolDraw {
     pub id: String,
     pub name: String,
     pub kind: String,
+    /// Artikelgruppe (`<K3L-10>`)
+    pub typ: String,
     pub frame: [f64; 4],
     pub shapes: Vec<DrawShape>,
     pub pins: Vec<PinInput>,
@@ -89,6 +94,22 @@ fn draw_of(k: usize, s: &Shape) -> DrawShape {
                 d.size = s.style.num(Attr::Tsize).unwrap_or(12.0);
                 d.filled = false;
             }
+        }
+        ShapeKind::Other(_) if s.is_poly() => {
+            d.kind = "poly".into();
+            let mut pts = s.points();
+            d.closed = pts.len() > 2 && pts.first() == pts.last();
+            if d.closed {
+                pts.pop();
+            }
+            d.pts = pts;
+            let b = s.bbox();
+            d.nums = vec![b[0], b[1], b[2] - b[0], b[3] - b[1]];
+        }
+        ShapeKind::Other(_) if s.is_arc() && s.nums().len() >= 6 => {
+            d.kind = "arc".into();
+            d.nums = s.nums()[..6].to_vec();
+            d.filled = false;
         }
         ShapeKind::Other(name) => {
             d.kind = "other".into();
@@ -124,17 +145,28 @@ pub fn symbol_draw(w: &mut Workspace, id: &str, library: Option<&str>) -> Result
     guard_library(w, library.unwrap_or(""))?;
     let id = id.trim();
     let spec = load_spec(w, id, library)?;
+    Ok(draw_of_spec(id, &spec))
+}
+
+/// Vorlage einer Art für die Zeichenfläche (Menü «Neu»): Zeichnung, Anschlüsse und Felder, ohne Kennung.
+pub fn template_draw(key: &str, letter: &str) -> Result<SymbolDraw, String> {
+    let spec = msproject::symkinds::template(key, letter).ok_or_else(|| format!("Unbekannte Vorlage „{key}“."))?;
+    Ok(draw_of_spec("", &spec))
+}
+
+fn draw_of_spec(id: &str, spec: &SymbolSpec) -> SymbolDraw {
     let shapes = spec.shapes.clone().unwrap_or_else(|| parse_shapes(&spec.raw_stream));
-    Ok(SymbolDraw {
+    SymbolDraw {
         id: if spec.id.is_empty() { id.to_string() } else { spec.id.clone() },
         name: spec.name.clone(),
         kind: spec.kind.clone(),
+        typ: spec.typ.clone(),
         frame: spec.frame,
         shapes: shapes.iter().enumerate().map(|(k, s)| draw_of(k, s)).collect(),
         pins: spec.pins.iter().enumerate().map(|(k, p)| PinInput { name: p.name.clone(), x: p.pt[0], y: p.pt[1], src: Some(k) }).collect(),
-        fields: spec.fields.iter().map(|f| DrawField { kind: f.kind.clone(), rect: f.rect, size: f.size, just: f.just, sample: f.sample.clone() }).collect(),
+        fields: spec.fields.iter().enumerate().map(|(k, f)| DrawField { kind: f.kind.clone(), rect: f.rect, size: f.size, just: f.just, sample: f.sample.clone(), src: Some(k) }).collect(),
         ports: spec.ports.clone(),
-    })
+    }
 }
 
 fn same_pen(a: Pen, b: Pen) -> bool {
@@ -199,15 +231,49 @@ fn build_shape(d: &DrawShape, old: &[Shape]) -> Result<Shape, String> {
                 None => Ok(Shape::text([n[0], n[1]], &d.text, size)),
             }
         }
+        "poly" => {
+            if d.pts.len() < 2 || d.pts.iter().flatten().any(|v| !v.is_finite()) {
+                return Err("Ein Vieleck braucht mindestens zwei gültige Punkte.".into());
+            }
+            match base.filter(|b| b.is_poly()) {
+                Some(b) => {
+                    let mut s = b.clone();
+                    s.set_points(&d.pts, d.closed);
+                    if !same_pen(pen, b.pen()) {
+                        s.set_pen(pen);
+                    }
+                    Ok(s)
+                }
+                None => Ok(Shape::poly(&d.pts, d.closed, pen)),
+            }
+        }
+        "arc" => {
+            need(6)?;
+            if n[2] <= 0.0 || n[3] <= 0.0 {
+                return Err("Ein Bogen braucht Breite und Höhe.".into());
+            }
+            let p = Pen { filled: false, ..pen };
+            match base.filter(|b| b.is_arc()) {
+                Some(b) => {
+                    let mut s = b.clone();
+                    s.set_nums(&n[..6]);
+                    if !same_pen(p, b.pen()) {
+                        s.set_pen(p);
+                    }
+                    Ok(s)
+                }
+                None => Ok(Shape::arc([n[0], n[1], n[2], n[3]], n[4], n[5], p)),
+            }
+        }
         "other" => {
-            let b = base.ok_or_else(|| "Bögen, Vielecke und Kurven lassen sich in der Zeichenfläche nicht neu anlegen.".to_string())?;
+            let b = base.ok_or_else(|| "Kurven und abgerundete Rechtecke lassen sich in der Zeichenfläche nicht neu anlegen.".to_string())?;
             let mut s = b.clone();
             if d.dx != 0.0 || d.dy != 0.0 {
                 s.translate(d.dx, d.dy);
             }
             Ok(s)
         }
-        k => Err(format!("Unbekannte Form „{k}“ (line, rect, oval, text, other).")),
+        k => Err(format!("Unbekannte Form „{k}“ (line, rect, oval, text, poly, arc, other).")),
     }
 }
 

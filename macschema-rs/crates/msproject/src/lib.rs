@@ -67,6 +67,7 @@ pub mod rename;
 pub mod roles;
 pub mod sheetkind;
 pub mod standard;
+pub mod symkinds;
 pub mod symstyle;
 pub mod track;
 pub mod typical;
