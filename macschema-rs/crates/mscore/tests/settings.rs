@@ -391,7 +391,7 @@ fn rubber_band_around_a_dot_leaves_the_wire_alone() {
         w.input(ev("down", page, p[0] + from, p[1] - 8.0));
         w.input(ev("move", page, p[0] + to, p[1] + 8.0));
         w.input(ev("up", page, p[0] + to, p[1] + 8.0));
-        w.selection.clone()
+        w.sel()
     };
     for (from, to) in [(-8.0, 8.0), (8.0, -8.0)] {
         let sel = band(&mut w, from, to);

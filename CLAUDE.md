@@ -41,7 +41,8 @@ der Engine in `docs/kloxy-engine-plan.md`. Mit dem Nutzer Deutsch (Schweiz, ohne
 - **Kennungen sind fest, Plätze nicht** (Etappe E2): Eine `ElementId` bleibt dem Element, solange das Blatt offen ist,
   auch wenn davor gelöscht oder eingefügt wird; der Platz in der Objektliste verschiebt sich. Neue Werkzeuge führen
   Kennungen, Handles der KI sind Kennungen (`msformat::model::handle`, `from_handle`). Zeichenreihenfolge über
-  `Sheet::pos_of`, nie über die Ordnung der Kennungen.
+  `Sheet::pos_of`, nie über die Ordnung der Kennungen. Die Auswahl (`Workspace::selection`) hält Kennungen: setzen mit
+  `select(page, plätze)`/`set_sel`, lesen mit `sel()`; nie `selection` mit Plätzen füllen.
 - Ein Blatt nur über `doc_mut` oder `msformat::doc::edit_doc` ändern (zählt den Stand für den Zwischenspeicher weiter).
 - Typen statt Text: keine neuen Argumente als `schlüssel=wert`, keine Objektart als Zeichenkette.
 - Eine Logik je Funktion: Menübefehl, Agenten-Werkzeug und Typical rufen denselben Code.

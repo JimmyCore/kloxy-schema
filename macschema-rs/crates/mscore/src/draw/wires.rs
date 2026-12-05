@@ -64,7 +64,7 @@ impl Workspace {
         }
         let Some(m) = self.session.as_ref().and_then(|s| s.model(self.sel_page)) else { return vec![] };
         let mut out = Vec::new();
-        for &i in &self.selection {
+        for &i in &self.sel() {
             if !m.has(i.eid(&m)) {
                 return vec![];
             }
@@ -197,13 +197,12 @@ impl Workspace {
         // sitzt, endet die Leitung an seinem Rand, und ein Klick auf das Gerät griffe sonst die Leitung (siehe `pick`)
         let Some((o, true)) = self.pick(page, start, ev.tol) else { return false };
         // eine Auswahl aus Geräten und Leitungen wird als Ganzes verschoben, nicht bearbeitet
-        if self.selection.contains(&o) && self.sel_page == page && self.selected_lines().is_empty() {
+        if self.sel().contains(&o) && self.sel_page == page && self.selected_lines().is_empty() {
             return false;
         }
         let grab = self.grab_on_line(page, o, start, ev.tol);
-        if !(self.selection.contains(&o) && self.sel_page == page) {
-            self.selection = self.session.as_ref().map(|s| s.wire_chain(page, o)).unwrap_or_else(|| vec![o]);
-            self.sel_page = page;
+        if !(self.sel().contains(&o) && self.sel_page == page) {
+            self.select(page, self.session.as_ref().map(|s| s.wire_chain(page, o)).unwrap_or_else(|| vec![o]));
         }
         self.tool.wdrag = Some(WireDrag { page, idx: o, grab, start, to: start, plan: None });
         true
@@ -301,8 +300,7 @@ impl Workspace {
     fn reselect_run(&mut self, page: i64, pick: P) {
         let s = self.session.as_ref().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug");
         let first = s.lines_through(page, pick).into_iter().next();
-        self.selection = first.map(|i| s.wire_chain(page, i)).unwrap_or_default();
-        self.sel_page = page;
+        self.select(page, first.map(|i| s.wire_chain(page, i)).unwrap_or_default());
     }
 
     /// Doppelklick: Knick umlegen oder Knick einfügen.
@@ -341,8 +339,7 @@ impl Workspace {
         }
         self.checkpoint();
         if self.session.as_mut().and_then(|s| s.split_wire(page, idx, q)).is_some() {
-            self.selection = self.session.as_ref().map(|s| s.wire_chain(page, idx)).unwrap_or_default();
-            self.sel_page = page;
+            self.select(page, self.session.as_ref().map(|s| s.wire_chain(page, idx)).unwrap_or_default());
             self.touch(page);
             out.committed = Some(self.gen);
             self.set_message("Knick eingefügt, am Griff ziehen.");

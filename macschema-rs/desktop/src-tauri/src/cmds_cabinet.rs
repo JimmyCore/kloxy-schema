@@ -42,7 +42,7 @@ fn all_pages(w: &Workspace) -> Vec<i64> {
 fn device_out(w: &mut Workspace, r: Result<String, String>) -> Result<CommandOut, String> {
     let message = r?;
     let changed = all_pages(w);
-    Ok(CommandOut { ok: true, message, gen: w.gen, changed, selection: w.selection.clone(), flags: Some(w.flags()), ghost: None, auto_links: None })
+    Ok(CommandOut { ok: true, message, gen: w.gen, changed, selection: w.sel(), flags: Some(w.flags()), ghost: None, auto_links: None })
 }
 
 // ---------------------------------------------------------------- Schaltschrank

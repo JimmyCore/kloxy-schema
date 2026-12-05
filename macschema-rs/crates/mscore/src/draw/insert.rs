@@ -256,8 +256,7 @@ fn insert_own_net(w: &mut Workspace, page: i64, name_or_path: &str) -> CommandOu
     let tags = s.retag_pasted(page, r.clone());
     s.number_pasted_terminals(page, r.clone());
     let fitted = s.fit_breaks(page, r.clone());
-    w.selection = r.collect();
-    w.sel_page = page;
+    w.select(page, r.collect::<Vec<usize>>());
     w.touch_all();
     let mut m = format!("Netz „{name}“ eingesetzt");
     if tags > 0 {
@@ -295,7 +294,7 @@ pub fn save_objects_with(w: &mut Workspace, dir: &Path, name: &str, whole_page_i
         return no(w, format!("Der Name „{}“ ist als Dateiname nicht möglich (Windows-Gerätename, Punkt oder Leerzeichen am Ende, Steuerzeichen oder zu lang).", safe_name(name)));
     }
     let objs: Vec<usize> = if !w.selection.is_empty() {
-        w.selection.clone()
+        w.sel()
     } else if whole_page_if_empty {
         w.session.as_ref().and_then(|s| s.doc(page)).map(|d| (0..d.objects.len()).filter(|i| !d.objects[*i].is_locked()).collect()).unwrap_or_default()
     } else {
@@ -474,8 +473,7 @@ pub fn apply_kit_at(w: &mut Workspace, page: i64, pt: P, k: usize) -> CommandOut
         w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").place_symbol(page, &sym, *at, bmk.as_deref());
     }
     let end = w.session.as_ref().and_then(|s| s.doc(page)).map(|d| d.objects.len()).unwrap_or(start);
-    w.selection = (start..end).collect();
-    w.sel_page = page;
+    w.select(page, (start..end).collect::<Vec<usize>>());
     w.touch_all();
     ok(w, format!("{} gesetzt. Weiter klicken setzt den nächsten, Esc beendet.", KITS[k].name), all_pages(w))
 }
@@ -534,8 +532,7 @@ pub fn apply_macro_at(w: &mut Workspace, page: i64, path: &Path, at: Option<P>) 
     let s = w.session.as_mut().expect("Schema offen: der Plan weiter oben kam aus derselben Sitzung");
     let tags = s.retag_pasted(page, r.clone());
     let terms = s.number_pasted_terminals(page, r.clone());
-    w.selection = r.collect();
-    w.sel_page = page;
+    w.select(page, r.collect::<Vec<usize>>());
     w.touch_all();
     let mut m = format!("Makro {name} eingesetzt");
     if tags > 0 {
@@ -582,8 +579,7 @@ pub fn insert_date(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         w.drop_checkpoint();
         return no(w, "Datum einfügen nicht möglich.");
     };
-    w.selection = vec![i];
-    w.sel_page = page;
+    w.select(page, vec![i]);
     w.touch(page);
     ok(w, format!("Datum {d} eingefügt."), vec![page])
 }
@@ -608,8 +604,8 @@ fn selected_device(w: &Workspace) -> Result<(i64, usize, String, String, String)
     }
     let (m, x) = s.model(page).zip(s.ewf(page)).ok_or("Kein Blatt gewählt.")?;
     let first = *w.selection.first().ok_or("Symbol tauschen: genau ein Gerät auswählen.")?;
-    let d = m.device_of(first.eid(&m)).ok_or("Symbol tauschen: genau ein Gerät auswählen.")?;
-    if w.selection.iter().any(|i| !d.contains(i.eid(&m))) {
+    let d = m.device_of(first).ok_or("Symbol tauschen: genau ein Gerät auswählen.")?;
+    if w.selection.iter().any(|i| !d.contains(*i)) {
         return Err("Symbol tauschen: genau ein Gerät auswählen.".into());
     }
     if x.kind(d.id).is_empty() {
@@ -659,7 +655,7 @@ pub fn swap(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let r = w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").swap_symbol(page, idx, &sym);
     match r {
         Ok(range) => {
-            w.selection = range.collect();
+            w.select(page, range.collect::<Vec<usize>>());
             w.touch(page);
             w.book.remember(&info.id);
             ok(w, format!("{} ersetzt durch {}.", tag.trim(), sym.name()), vec![page])

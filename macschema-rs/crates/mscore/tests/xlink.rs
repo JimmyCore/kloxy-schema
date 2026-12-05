@@ -39,7 +39,7 @@ fn center(w: &Workspace, page: i64, obj: usize) -> [f64; 2] {
 
 fn select(w: &mut Workspace, page: i64, objs: &[usize]) {
     w.sel_page = page;
-    w.selection = objs.to_vec();
+    w.set_sel(objs.to_vec());
 }
 
 /// Erstes Objekt auf `page` mit dem Text `text` und der Art `kind`.
@@ -60,7 +60,7 @@ fn j_follows_an_interruption_point_to_its_counterpart_and_back_and_forward() {
     let g = w.take_goto().expect("Sprungbitte");
     assert_eq!(g.page, 11);
     assert!(!g.selection.is_empty() && g.focus.is_some() && g.flash.is_some() && g.scroll);
-    assert_eq!((w.sel_page, w.selection.clone()), (11, g.selection.clone()));
+    assert_eq!((w.sel_page, w.sel()), (11, g.selection.clone()));
     assert_eq!(w.nav_depth(), (1, 0));
     // das Ziel ist das Gerät mit der Gegenstelle ("Verweis >" auf Blatt 11, Lage /10.x)
     let doc = w.session.as_ref().unwrap().doc(11).unwrap();
@@ -68,7 +68,7 @@ fn j_follows_an_interruption_point_to_its_counterpart_and_back_and_forward() {
     // zurück: Blatt 10 mit der alten Auswahl
     let r = exec(&mut w, "nav.back");
     assert!(r.ok, "{}", r.message);
-    assert_eq!((w.sel_page, w.selection.clone()), (10, vec![obj]));
+    assert_eq!((w.sel_page, w.sel()), (10, vec![obj]));
     let g = w.take_goto().unwrap();
     assert_eq!(g.page, 10);
     assert_eq!(w.nav_depth(), (0, 1));

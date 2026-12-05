@@ -53,7 +53,7 @@ fn row(typ: &str, price: &str) -> ArtRow {
 /// Wählt das Objekt (Symbol des Geräts) auf dem Blatt.
 fn select(w: &mut Workspace, page: i64, obj: usize) {
     w.sel_page = page;
-    w.selection = vec![obj];
+    w.set_sel(vec![obj]);
 }
 
 fn sym_typ(w: &Workspace, sym: i64) -> String {

@@ -174,7 +174,7 @@ fn card_sheet_draws_real_connection_points_and_texts() {
     let file = w.book.symbol(&tile.path).unwrap();
     let range = w.session.as_mut().unwrap().place_symbol(990, &file, [200.0, 300.0], None).unwrap();
     w.sel_page = 990;
-    w.selection = range.collect();
+    w.set_sel(range.collect::<Vec<usize>>());
     let sel = plc::selection(&w).unwrap();
     assert_eq!((sel.role.as_str(), sel.linked, sel.station), ("kanal", false, None));
     let r = exec_arg(&mut w, "plc.link", Some("station=-A1;steckplatz=3;kanal=A1"));
@@ -246,7 +246,7 @@ fn card_is_a_device_and_boxes_pick_their_channel() {
     let file = w.book.symbol(&tile.path).unwrap();
     let range = w.session.as_mut().unwrap().place_symbol(12, &file, [600.0, 400.0], None).unwrap();
     w.sel_page = 12;
-    w.selection = range.collect();
+    w.set_sel(range.collect::<Vec<usize>>());
     // Doppelklick mitten in die Box: gewählt, die Oberfläche öffnet die Auswahl
     w.selection.clear();
     let o = w.input(mscore::InputEv { kind: "double".into(), page: 12, x: 660.0, y: 380.0, tol: 3.0, shift: false, alt: false, ctrl: false });
@@ -682,7 +682,7 @@ fn f3_inserted_plc_symbols_are_taken_over() {
     assert!(plc::overview(&w).stations.is_empty());
     // irgendeine Bearbeitung (hier: das Symbol ein Stück schieben)
     w.sel_page = 12;
-    w.selection = range.collect();
+    w.set_sel(range.collect::<Vec<usize>>());
     assert!(exec_arg(&mut w, "edit.nudge", Some("dx=1;dy=0")).ok);
     let ov = plc::overview(&w);
     assert_eq!(ov.stations.len(), 1);
@@ -776,7 +776,7 @@ fn f10_inserted_plc_with_same_tag_stays_separate() {
     place(&mut w, "PCD2.M5560", 200.0, "-A1");
     let r = place(&mut w, "PCD2.E110", 800.0, "-A1.0");
     w.sel_page = 12;
-    w.selection = r.collect();
+    w.set_sel(r.collect::<Vec<usize>>());
     assert!(exec_arg(&mut w, "edit.nudge", Some("dx=1;dy=0")).ok);
     let mut cards = cards_of(&w);
     cards.sort();
@@ -1028,7 +1028,7 @@ fn native_card_sheet_and_box_link() {
         let i = d.objects.iter().position(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(sym)).unwrap();
         let (a, b) = d.group_of(i).unwrap();
         w.sel_page = 12;
-        w.selection = (a..=b).collect();
+        w.set_sel((a..=b).collect::<Vec<usize>>());
     };
     sel(&mut w, bx);
     let s = plc::overview(&w).selected.expect("Box gewählt");
@@ -1113,7 +1113,7 @@ fn native_commands_write_into_the_drawing() {
     let i = d.objects.iter().position(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(bx)).unwrap();
     let (a, b) = d.group_of(i).unwrap();
     w.sel_page = 12;
-    w.selection = (a..=b).collect();
+    w.set_sel((a..=b).collect::<Vec<usize>>());
     assert!(exec_arg(&mut w, "plc.link", Some("station=1;steckplatz=0;kanal=E0")).ok);
     assert_eq!(field_text(&w, 12, bx, "sTx1"), "L01.VE21.SM01");
     let r = exec_arg(&mut w, "plc.module", Some("aktion=umstecken;station=1;steckplatz=0;nach=3"));
@@ -1156,7 +1156,7 @@ fn native_box_text_fills_an_empty_channel() {
     let k = d.objects.iter().position(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(bx)).unwrap();
     let (a, b) = d.group_of(k).unwrap();
     w.sel_page = 12;
-    w.selection = (a..=b).collect();
+    w.set_sel((a..=b).collect::<Vec<usize>>());
     let r = exec_arg(&mut w, "plc.link", Some("station=1;steckplatz=0;kanal=E0"));
     assert!(r.ok, "{}", r.message);
     assert_eq!(sym_field(&w, row, "tx3"), "Betrieb");
@@ -1256,10 +1256,10 @@ fn native_slot_refs_supply_and_rows_move_with_the_card() {
     let d = w.session.as_ref().unwrap().doc(990).unwrap();
     let row_i = d.objects.iter().position(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(row)).unwrap();
     assert!(
-        w.selection.contains(&row_i),
+        w.sel().contains(&row_i),
         "Zeile in der Auswahl: {:?} {:?}",
         w.sel_page,
-        w.selection.iter().map(|i| (d.objects[*i].raw_kind(), d.objects[*i].raw_get("kind"), d.objects[*i].raw_int("sym"))).collect::<Vec<_>>()
+        w.sel().iter().map(|i| (d.objects[*i].raw_kind(), d.objects[*i].raw_get("kind"), d.objects[*i].raw_int("sym"))).collect::<Vec<_>>()
     );
     assert!(exec_arg(&mut w, "edit.nudge", Some("dx=2;dy=0")).ok);
     let (cp2, rp2) = (sym_pt(&w, 990, card), sym_pt(&w, 990, row));

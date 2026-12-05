@@ -126,7 +126,9 @@ pub struct Workspace {
     pub(crate) followed: Option<crate::plant::follow::FollowOut>,
     /// Zähler für die Nummern der Rückgängig-Schritte (steigt nur)
     step_seq: u64,
-    pub selection: Vec<usize>,
+    /// Auswahl auf `sel_page` als feste Kennungen: sie bleibt gültig, wenn davor gelöscht oder eingefügt wird (E2.2).
+    /// Plätze für die Schreibwege der Sitzung liefert `sel()`, setzen aus Plätzen `set_sel()`.
+    pub selection: Vec<kxmodel::ElementId>,
     pub sel_page: i64,
     pub(crate) tool: ToolState,
     /// redo list set aside by `checkpoint`, handed back by `drop_checkpoint`
@@ -755,10 +757,33 @@ impl Workspace {
         }
     }
 
+    /// Plätze der Auswahl in der Objektliste von `sel_page`, in Auswahlreihenfolge; was es nicht mehr gibt, fällt weg.
+    pub fn sel(&self) -> Vec<usize> {
+        use msformat::model::Slot;
+        let Some(m) = self.session.as_ref().and_then(|s| s.model(self.sel_page)) else { return Vec::new() };
+        self.selection.iter().filter(|id| m.has(**id)).map(|id| id.slot_in(&m)).collect()
+    }
+
+    /// Auswahl auf `sel_page` aus Plätzen der Objektliste setzen (zuerst `sel_page`, dann dies).
+    pub fn set_sel(&mut self, slots: impl IntoIterator<Item = usize>) {
+        use msformat::model::Slot;
+        let Some(m) = self.session.as_ref().and_then(|s| s.model(self.sel_page)) else {
+            self.selection.clear();
+            return;
+        };
+        self.selection = slots.into_iter().filter(|i| m.at_pos(*i).is_some()).map(|i| i.eid(&m)).collect();
+    }
+
+    /// Auswahl auf Blatt `page` aus Plätzen setzen.
+    pub fn select(&mut self, page: i64, slots: impl IntoIterator<Item = usize>) {
+        self.sel_page = page;
+        self.set_sel(slots);
+    }
+
     pub(crate) fn sel_units(&self) -> usize {
         let Some(doc) = self.session.as_ref().and_then(|s| s.doc(self.sel_page)) else { return self.selection.len() };
         let mut keys = std::collections::BTreeSet::new();
-        for &i in &self.selection {
+        for &i in &self.sel() {
             keys.insert(doc.group_of(i).map(|g| g.0).unwrap_or(i));
         }
         keys.len()

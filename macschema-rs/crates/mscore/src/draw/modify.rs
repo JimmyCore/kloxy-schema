@@ -61,7 +61,7 @@ pub fn transform(w: &mut Workspace, op: Transform, what: &str) -> CommandOut {
     if w.selection.is_empty() {
         return no(w, "Nichts gewählt.");
     }
-    let sel = w.selection.clone();
+    let sel = w.sel();
     w.checkpoint();
     let s = w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
     let symbols = s.symbol_objects(page, &sel);
@@ -82,10 +82,10 @@ pub fn order(w: &mut Workspace, front: bool) -> CommandOut {
     if w.selection.is_empty() {
         return no(w, "Nichts gewählt.");
     }
-    let sel = w.selection.clone();
+    let sel = w.sel();
     w.checkpoint();
     let new = w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").reorder(page, &sel, front);
-    w.selection = new.into_iter().collect();
+    w.select(page, new.into_iter().collect::<Vec<usize>>());
     w.touch(page);
     ok(w, if front { "Nach vorne gebracht." } else { "Nach hinten gestellt." }, page)
 }
@@ -94,7 +94,7 @@ pub fn order(w: &mut Workspace, front: bool) -> CommandOut {
 pub fn connect(w: &mut Workspace) -> CommandOut {
     let page = w.sel_page;
     let marks = w.pin_marks(page);
-    let sel: BTreeSet<usize> = w.selection.iter().copied().collect();
+    let sel: BTreeSet<usize> = w.sel().iter().copied().collect();
     let connected = |p: P| marks.iter().any(|(pt, c)| same(*pt, p) && *c);
     let units = w.session.as_ref().map(|s| connect_units(s, page, &sel, &connected)).unwrap_or_default();
     let pairs = match plan_connections(&units) {
@@ -141,7 +141,7 @@ pub fn connect(w: &mut Workspace) -> CommandOut {
         }
     }
     s.auto_junctions(page, &new);
-    w.selection = new;
+    w.select(page, new);
     w.touch(page);
     let n = paths.len();
     let m = if n == 1 { "Verbunden.".to_string() } else { format!("{n} Verbindungen gezogen.") };
@@ -154,7 +154,7 @@ pub fn tidy_wires(w: &mut Workspace) -> CommandOut {
     let locked = w.locked_set(page);
     let mut lines: Vec<usize> = {
         let m = w.session.as_ref().and_then(|s| s.model(page));
-        m.map(|m| w.selection.iter().copied().filter(|i| m.is_line(i.eid(&m))).collect()).unwrap_or_default()
+        m.map(|m| w.sel().iter().copied().filter(|i| m.is_line(i.eid(&m))).collect()).unwrap_or_default()
     };
     // gesperrte Leitungen bleiben, wie sie sind; ohne Auswahl gelten nur die echten Leitungen des Blatts
     if lines.is_empty() && !locked.is_empty() {
@@ -200,7 +200,7 @@ pub fn tidy_wires(w: &mut Workspace) -> CommandOut {
 /// Geräte ordnen: aufs Raster, fast gleiche Reihen ausrichten; Leitungen folgen.
 pub fn arrange_devices(w: &mut Workspace) -> CommandOut {
     let page = w.sel_page;
-    let sel: BTreeSet<usize> = w.selection.iter().copied().collect();
+    let sel: BTreeSet<usize> = w.sel().iter().copied().collect();
     let Some(plan) = w.session.as_ref().and_then(|s| s.doc(page)).and_then(|d| plan_arrange_devices(d, &sel)) else {
         return no(w, "Geräte ordnen: keine Geräte auf dem Blatt.");
     };

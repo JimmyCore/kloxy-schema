@@ -462,7 +462,7 @@ impl Workspace {
             out.acquired = self.tool.acquired.iter().filter(|a| a.0 == ev.page).map(|a| a.1).collect();
         }
         // die Auswahl immer mit ihrem eigenen Blatt: über einem anderen Blatt bleibt sie, wo sie ist
-        out.selection = self.selection.clone();
+        out.selection = self.sel();
         out.sel_page = self.sel_page;
         if self.tool.tool == Tool::Select && self.sel_page == ev.page {
             out.handles = self.wire_handles(ev.tol);
@@ -589,29 +589,26 @@ impl Workspace {
                         let group = if is_line(self, o) { self.session.as_ref().map(|s| s.wire_chain(ev.page, o)).unwrap_or_else(|| vec![o]) } else { self.expand(ev.page, &[o]) };
                         // ohne Umschalt genügt das getroffene Objekt: eine gemischte Auswahl (Gerät und ein Stück eines Zugs) bleibt
                         // beim Ziehen ganz; mit Umschalt schaltet die ganze Gruppe um
-                        let already = self.sel_page == ev.page && if ev.shift { group.iter().all(|i| self.selection.contains(i)) } else { self.selection.contains(&o) };
+                        let already = self.sel_page == ev.page && if ev.shift { group.iter().all(|i| self.sel().contains(i)) } else { self.sel().contains(&o) };
                         if ev.shift {
-                            if self.sel_page != ev.page {
-                                self.selection.clear();
-                            }
+                            let mut cur = if self.sel_page == ev.page { self.sel() } else { Vec::new() };
                             if already {
-                                self.selection.retain(|i| !group.contains(i));
+                                cur.retain(|i| !group.contains(i));
                             } else {
                                 for g in group {
-                                    if !self.selection.contains(&g) {
-                                        self.selection.push(g);
+                                    if !cur.contains(&g) {
+                                        cur.push(g);
                                     }
                                 }
                             }
-                            self.sel_page = ev.page;
+                            self.select(ev.page, cur);
                             self.tool.drag = None;
                         } else {
                             if !already {
-                                self.selection = group;
-                                self.sel_page = ev.page;
+                                self.select(ev.page, group);
                             }
-                            let anchor = self.drag_anchor(ev.page, &self.selection);
-                            let sel = self.selection.clone();
+                            let anchor = self.drag_anchor(ev.page, &self.sel());
+                            let sel = self.sel();
                             let (pins, frame) = self.drag_pins(ev.page, &sel);
                             self.tool.drag = Some(Drag { page: ev.page, start: p, moved: sel, d: [0.0, 0.0], anchor, active: false, exact: false, pins, frame });
                         }
@@ -655,7 +652,7 @@ impl Workspace {
                             self.set_message("Verschieben nicht möglich: eine gesperrte Leitung hängt daran. Erst entsperren.");
                             return;
                         }
-                        self.selection = dr.moved.iter().filter_map(|i| map.get(*i).copied().flatten()).collect();
+                        self.select(dr.page, dr.moved.iter().filter_map(|i| map.get(*i).copied().flatten()).collect::<Vec<usize>>());
                         self.touch(dr.page);
                         out.committed = Some(self.gen);
                         self.propose_autoconnect(dr.page);
@@ -686,15 +683,16 @@ impl Workspace {
                         };
                         let ids = self.expand(page, &ids);
                         if ev.shift {
+                            let mut cur = if self.sel_page == page { self.sel() } else { Vec::new() };
                             for i in ids {
-                                if !self.selection.contains(&i) {
-                                    self.selection.push(i);
+                                if !cur.contains(&i) {
+                                    cur.push(i);
                                 }
                             }
+                            self.select(page, cur);
                         } else {
-                            self.selection = ids;
+                            self.select(page, ids);
                         }
-                        self.sel_page = page;
                     }
                 }
             }

@@ -22,7 +22,7 @@ pub struct CommandOut {
 
 /// Ergebnis mit Meldung und den geänderten Blättern; Stand und Auswahl kommen aus dem Arbeitsbereich.
 pub(crate) fn out(w: &Workspace, ok: bool, message: impl Into<String>, changed: Vec<i64>) -> CommandOut {
-    CommandOut { ok, message: message.into(), gen: w.gen, changed, selection: w.selection.clone(), flags: Some(w.flags()), ghost: None, auto_links: w.auto_links() }
+    CommandOut { ok, message: message.into(), gen: w.gen, changed, selection: w.sel(), flags: Some(w.flags()), ghost: None, auto_links: w.auto_links() }
 }
 
 /// Wie [`out`], aber ohne geänderte Blätter.

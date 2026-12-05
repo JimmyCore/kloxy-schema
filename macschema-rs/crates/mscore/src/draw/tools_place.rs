@@ -184,8 +184,7 @@ impl Workspace {
         let new_strip = self.tag_rule_on();
         let s = self.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug");
         let placed = fd::place(s, page, &pl, &names, &syms, true, new_strip);
-        self.selection = placed.range.clone().collect();
-        self.sel_page = page;
+        self.select(page, placed.range.clone().collect::<Vec<usize>>());
         Ok((format!("Feldabgang {} gesetzt: Klemmen {} {}, Kabel {}, Gerät {}", fp.name, placed.strip_tag, placed.terminals.join(" "), placed.cable_tag, placed.device_tag), placed))
     }
 
@@ -275,8 +274,7 @@ impl Workspace {
             hit(&items, [ev.x, ev.y], ev.tol * 1.5, ok).and_then(|o| text_of(o).map(|t| (o, t)))
         };
         let Some((o, text)) = found else { return false };
-        self.selection = vec![o];
-        self.sel_page = ev.page;
+        self.select(ev.page, vec![o]);
         out.edit_text = Some((o, text));
         true
     }
@@ -302,7 +300,7 @@ impl Workspace {
         }
         self.checkpoint();
         self.session.as_mut().expect("Schema offen: weiter oben in dieser Funktion geprüft").set_object_text(page, idx, text.trim_end());
-        self.selection = vec![idx];
+        self.select(page, vec![idx]);
         self.touch(page);
         Ok(page)
     }

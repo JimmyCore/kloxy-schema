@@ -482,7 +482,9 @@ mod tests {
             s.add_page_doc(50, doc, "Prinzip").unwrap();
             let r = s.place_symbol(50, &sensor_file, [300.0, 800.0], None).unwrap();
             let sym = s.doc(50).unwrap().objects[r.clone()].iter().find(|o| o.raw_kind() == "Symb").and_then(|o| o.raw_int("sym")).unwrap();
-            w.selection = s.expand_groups(50, &[r.start]);
+            let objs = s.expand_groups(50, &[r.start]);
+            w.sel_page = 50;
+            w.set_sel(objs);
             sym
         };
         w.sel_page = 50;
@@ -536,8 +538,7 @@ mod tests {
         {
             let s = w.session.as_ref().unwrap();
             let i = s.doc(50).unwrap().objects.iter().position(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(sensor)).unwrap();
-            w.selection = s.expand_groups(50, &[i]);
-            w.sel_page = 50;
+            w.select(50, s.expand_groups(50, &[i]));
         }
         let r = crate::commands::exec_arg(&mut w, "pr.link", Some("aktion=entfernen"));
         assert!(r.ok, "{}", r.message);
@@ -623,7 +624,7 @@ mod tests {
         // von Hand „M9“: bleibt auch nach dem Verschieben
         let (pg, objs) = sym_with_tag(&mut w, "11M5");
         w.sel_page = pg;
-        w.selection = objs;
+        w.set_sel(objs);
         let r = crate::commands::exec_arg(&mut w, "dev.tag", Some("-M9"));
         assert!(r.ok, "{}", r.message);
         assert!(has_tag(&w, "M9"));
@@ -636,7 +637,7 @@ mod tests {
         // „auto“: wieder nach Pfad
         let (pg, objs) = sym_with_tag(&mut w, "M9");
         w.sel_page = pg;
-        w.selection = objs;
+        w.set_sel(objs);
         let r = crate::commands::exec_arg(&mut w, "dev.tag", Some("auto"));
         assert!(r.ok, "{}", r.message);
         assert!(has_tag(&w, "11M4"), "nach „auto“ wieder nach Pfad");

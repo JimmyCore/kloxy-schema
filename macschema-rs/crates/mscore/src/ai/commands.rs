@@ -148,8 +148,7 @@ impl Workspace {
         }
         // Blatt und Auswahl des Auftrags; die Ansicht des Nutzers kommt danach zurück
         let view = self.view_page;
-        self.selection = handles;
-        self.sel_page = page;
+        self.select(page, handles);
         self.view_page = page;
         let mark = self.step_mark();
         self.ai_command = true;

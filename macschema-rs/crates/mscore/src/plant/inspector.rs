@@ -197,7 +197,7 @@ pub(crate) fn stale(w: &Workspace, a: &[(String, String)], with_ids: bool) -> Op
     if with_ids {
         if let Some(v) = get(a, &["obj"]) {
             let want: Option<BTreeSet<usize>> = v.split(',').map(|t| t.trim().parse::<usize>().ok()).collect();
-            let have: BTreeSet<usize> = w.selection.iter().copied().collect();
+            let have: BTreeSet<usize> = w.sel().iter().copied().collect();
             if want.as_ref() != Some(&have) {
                 return Some(out(w, false, STALE, vec![]));
             }
@@ -224,12 +224,12 @@ pub(crate) fn detail(w: &mut Workspace) -> Option<InspectDetail> {
     let sess = w.session.as_ref()?;
     let doc = sess.doc(page)?;
     let (m, x) = (sess.model(page)?, sess.ewf(page)?);
-    let sel: Vec<usize> = w.selection.iter().copied().filter(|i| *i < doc.objects.len()).collect();
+    let sel: Vec<usize> = w.sel().iter().copied().filter(|i| *i < doc.objects.len()).collect();
     if sel.is_empty() {
         return None;
     }
     let selset: BTreeSet<usize> = sel.iter().copied().collect();
-    let mut d = InspectDetail { palette: Palette { dashes: DASHES.to_vec(), colors: COLORS.to_vec() }, kind: "other", page, sel: w.selection.clone(), ..Default::default() };
+    let mut d = InspectDetail { palette: Palette { dashes: DASHES.to_vec(), colors: COLORS.to_vec() }, kind: "other", page, sel: w.sel(), ..Default::default() };
     // Umriss der ganzen Auswahl
     for it in items.iter() {
         if it.obj.map(|o| selset.contains(&o)).unwrap_or(false) {
@@ -432,10 +432,10 @@ pub(crate) fn detail(w: &mut Workspace) -> Option<InspectDetail> {
 fn selected_unit_ids(w: &Workspace, obj: usize) -> bool {
     // das Objekt gehört zur Auswahl (selbst oder über sein Gerät)
     let Some(doc) = w.session.as_ref().and_then(|s| s.doc(w.sel_page)) else { return false };
-    if w.selection.contains(&obj) {
+    if w.sel().contains(&obj) {
         return true;
     }
-    doc.group_of(obj).map(|(a, b)| (a..=b).any(|i| w.selection.contains(&i))).unwrap_or(false)
+    doc.group_of(obj).map(|(a, b)| (a..=b).any(|i| w.sel().contains(&i))).unwrap_or(false)
 }
 
 /// `sel.set`: Auswahl setzen (aus Gerätebaum, Objektliste, Verweisen).
@@ -458,8 +458,7 @@ pub fn sel_set(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         return out(w, false, "Nichts zu wählen: das Objekt ist gesperrt oder steht nicht (mehr) auf dem Blatt.", vec![]);
     }
     w.set_tool(Tool::Select);
-    w.selection = ids;
-    w.sel_page = page;
+    w.select(page, ids);
     w.set_view_page(page);
     let n = w.sel_units();
     out(w, true, format!("{n} {} gewählt", if n == 1 { "Objekt" } else { "Objekte" }), vec![])
@@ -517,9 +516,8 @@ fn style_targets(w: &Workspace, attr: Attr) -> Vec<usize> {
     let (Some(doc), Some(m)) = (w.session.as_ref().and_then(|s| s.doc(page)), w.session.as_ref().and_then(|s| s.model(page))) else { return vec![] };
     let ok = w.selectable(page);
     let groups = doc.groups();
-    w.selection
-        .iter()
-        .copied()
+    w.sel()
+        .into_iter()
         .filter(|i| *i < doc.objects.len() && ok(*i) && !groups.iter().any(|(a, b)| *a <= *i && *i <= *b))
         .filter(|i| {
             let k = msformat::model::kind_name(&m, i.eid(&m));
@@ -614,7 +612,7 @@ pub fn obj_pos(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         return out(w, false, "Nichts gewählt.", vec![]);
     }
     let items = w.page_items(page);
-    let sel: BTreeSet<usize> = w.selection.iter().copied().collect();
+    let sel: BTreeSet<usize> = w.sel().iter().copied().collect();
     let mut bb: Option<[f64; 4]> = None;
     for it in items.iter() {
         if it.obj.map(|o| sel.contains(&o)).unwrap_or(false) {
@@ -635,7 +633,7 @@ pub fn obj_pos(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     if d[0].abs() > 1e5 || d[1].abs() > 1e5 {
         return out(w, false, "Die Position liegt weit ausserhalb des Blatts.", vec![]);
     }
-    let moved = w.selection.clone();
+    let moved = w.sel();
     let intact = w.locks_intact(page);
     w.checkpoint();
     let map = w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").move_with_wires(page, &moved, d, &follow_route, true);
@@ -643,7 +641,7 @@ pub fn obj_pos(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         w.rollback();
         return out(w, false, "Verschieben nicht möglich: eine gesperrte Leitung hängt daran. Erst entsperren.", vec![]);
     }
-    w.selection = moved.iter().filter_map(|i| map.get(*i).copied().flatten()).collect();
+    w.select(page, moved.iter().filter_map(|i| map.get(*i).copied().flatten()).collect::<Vec<usize>>());
     w.touch(page);
     out(w, true, format!("Verschoben um {} / {} pt.", (d[0] * 100.0).round() / 100.0, (d[1] * 100.0).round() / 100.0), vec![page])
 }
@@ -666,7 +664,7 @@ pub fn obj_size(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         return out(w, false, "Grösse: 1 bis 10000 pt.", vec![]);
     }
     let page = w.sel_page;
-    if !w.selection.contains(&obj) {
+    if !w.sel().contains(&obj) {
         return out(w, false, "Dieses Objekt ist nicht gewählt.", vec![]);
     }
     if !w.selectable(page)(obj) {

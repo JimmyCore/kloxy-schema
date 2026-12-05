@@ -219,21 +219,21 @@ fn template_target_is_checked_with_its_extension_and_macro_names_are_safe() {
     // Makros: Windows-Gerätenamen werden abgewiesen
     let macros = dir.join("Makros");
     w.sel_page = 12;
-    w.selection = vec![154];
+    w.set_sel(vec![154]);
     for bad in ["CON", "con", "PRN", "AUX", "NUL", "COM1", "lpt9", "Nul.txt", "Name."] {
         let r = mscore::macros::macro_save(&mut w, "makro", bad, Some(&macros), None);
         assert!(!r.ok, "{bad:?} muss abgelehnt werden");
     }
     assert!(!macros.join("CON.ewd").exists());
     for good in ["COM", "COM0", "Console", "LPT10", "Mein Makro"] {
-        w.selection = vec![154];
+        w.set_sel(vec![154]);
         let r = mscore::macros::macro_save(&mut w, "makro", good, Some(&macros), None);
         assert!(r.ok, "{good:?}: {}", r.message);
     }
     // ein gleichnamiges Makro wird nur mit ueberschreiben=ja ersetzt
     let f = macros.join("Mein Makro.ewd");
     std::fs::write(&f, "alt").unwrap();
-    w.selection = vec![154];
+    w.set_sel(vec![154]);
     let r = mscore::macros::macro_save(&mut w, "makro", "Mein Makro", Some(&macros), None);
     assert!(!r.ok && r.message.contains("ueberschreiben=ja"), "{}", r.message);
     assert_eq!(std::fs::read_to_string(&f).unwrap(), "alt");
@@ -407,7 +407,7 @@ fn history_entries_are_checked_before_they_are_taken_and_stale_selections_drop()
     let d = w.session.as_ref().unwrap().doc(10).unwrap();
     let obj = d.objects.iter().position(|o| o.raw_kind() == "sLge" && o.text().as_deref() == Some("/11.1")).expect("Verweis auf Blatt 10");
     w.sel_page = 10;
-    w.selection = vec![obj];
+    w.set_sel(vec![obj]);
     assert!(exec(&mut w, "xlink.follow").ok);
     assert_eq!(w.sel_page, 11);
     assert_eq!(w.nav_depth(), (1, 0));
@@ -421,7 +421,7 @@ fn history_entries_are_checked_before_they_are_taken_and_stale_selections_drop()
     // Nummern nach Löschen: die Auswahl im Verlauf zeigt nur auf Objekte der gleichen Art
     let mut w = Workspace::open(&work_copy("nav2"));
     w.sel_page = 10;
-    w.selection = vec![obj];
+    w.set_sel(vec![obj]);
     assert!(exec(&mut w, "xlink.follow").ok);
     // alle Objekte vor dem gemerkten löschen: seine Nummer zeigt nun auf etwas anderes oder ins Leere
     w.checkpoint();
@@ -432,7 +432,7 @@ fn history_entries_are_checked_before_they_are_taken_and_stale_selections_drop()
     assert!(exec(&mut w, "nav.back").ok);
     assert_eq!(w.sel_page, 10);
     let doc = w.session.as_ref().unwrap().doc(10).unwrap();
-    assert!(w.selection.iter().all(|i| doc.objects.get(*i).map(|o| o.raw_kind() == "sLge").unwrap_or(false)), "Auswahl {:?}", w.selection);
+    assert!(w.sel().iter().all(|i| doc.objects.get(*i).map(|o| o.raw_kind() == "sLge").unwrap_or(false)), "Auswahl {:?}", w.selection);
 }
 
 // ================================================================== 7. Speichern unter
@@ -537,7 +537,7 @@ fn an_abandoned_choice_between_targets_does_not_poison_a_later_goto_from_the_com
         return;
     };
     w.sel_page = page;
-    w.selection = vec![obj];
+    w.set_sel(vec![obj]);
     assert!(exec(&mut w, "xlink.follow").ok);
     let g = w.take_goto().unwrap();
     assert!(g.choices.len() >= 2);

@@ -540,7 +540,7 @@ impl Workspace {
         }
         let page = self.sel_page;
         let items = self.page_items(page);
-        let sel: std::collections::HashSet<usize> = self.selection.iter().copied().collect();
+        let sel: std::collections::HashSet<usize> = self.sel().iter().copied().collect();
         let mut b = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
         for it in items.iter() {
             if it.obj.map(|o| sel.contains(&o)).unwrap_or(false) {

@@ -163,8 +163,7 @@ impl Workspace {
     /// Objekt `obj` von `page` wählen und die Ansicht dorthin bitten.
     fn show_hit(&mut self, page: i64, obj: usize, message: String) {
         let b = self.session.as_ref().and_then(|s| s.doc(page)).and_then(|d| d.objects.get(obj)).and_then(|o| o.bbox());
-        self.selection = vec![obj];
-        self.sel_page = page;
+        self.select(page, vec![obj]);
         self.goto = Some(crate::draw::xlink::Goto {
             page,
             selection: vec![obj],
@@ -180,7 +179,7 @@ impl Workspace {
     pub fn rename_target(&self) -> Option<RenameTarget> {
         let m = self.session.as_ref()?.model(self.sel_page)?;
         let mut text = None;
-        for &i in &self.selection {
+        for &i in &self.sel() {
             match m.what(i.eid(&m)) {
                 kxmodel::What::Device { dev, part: kxmodel::DevPart::Text(kxmodel::Field::Tag) } => {
                     let t = m.devices[*dev].texts.iter().find(|t| t.id == i.eid(&m)).map(|t| t.text.replace('\n', " ")).unwrap_or_default();
@@ -194,7 +193,7 @@ impl Workspace {
         }
         // ein Gerät ohne gewähltes Kennzeichenfeld: das Feld seiner Gruppe
         if text.is_none() {
-            for &i in &self.selection {
+            for &i in &self.sel() {
                 if let Some(t) = m.device_of(i.eid(&m)).and_then(|d| d.text(&kxmodel::Field::Tag)) {
                     return Some(RenameTarget { kind: "tag", idx: t.id.slot_in(&m), text: t.text.replace('\n', " ") });
                 }

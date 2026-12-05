@@ -320,13 +320,13 @@ impl Workspace {
     /// der Befehle (Tauri `device_set_type` …): bei `false` den Aufruf ablehnen („Auswahl hat sich geändert“).
     pub fn selection_matches(&self, page: i64, obj: &[usize]) -> bool {
         let want: std::collections::BTreeSet<usize> = obj.iter().copied().collect();
-        self.sel_page == page && self.selection.iter().copied().collect::<std::collections::BTreeSet<usize>>() == want
+        self.sel_page == page && self.sel().iter().copied().collect::<std::collections::BTreeSet<usize>>() == want
     }
 
     /// Gerät, das gerade gewählt ist (das erste der Auswahl, das ein Gerät ist).
     pub fn device_detail(&mut self) -> Option<DeviceDetail> {
         let page = self.sel_page;
-        let sel = self.selection.clone();
+        let sel = self.sel();
         let (sym, obj, group_name) = {
             let s = self.session.as_ref()?;
             let m = s.model(page)?;

@@ -690,12 +690,13 @@ impl Workspace {
                 let tag = input.get("tag").and_then(|v| v.as_str()).map(str::trim).filter(|t| !t.is_empty()).ok_or("Parameter 'tag' fehlt")?;
                 let art = input.get("article").and_then(|v| v.as_str()).map(str::trim).filter(|t| !t.is_empty()).ok_or("Parameter 'article' fehlt")?.to_string();
                 let obj = self.device_by_tag(p, tag).ok_or_else(|| format!("Auf Blatt {p} gibt es kein Gerät {tag}."))?;
-                let (sel, sel_page) = (std::mem::replace(&mut self.selection, vec![obj]), std::mem::replace(&mut self.sel_page, p));
+                // die Auswahl des Nutzers (feste Kennungen) bleibt über die Änderung gültig
+                let (sel, sel_page) = (std::mem::take(&mut self.selection), self.sel_page);
+                self.select(p, [obj]);
                 let src = crate::docs::articles::ArtSources::default();
                 let in_catalog = !self.article_products(&art, 1, &src).is_empty();
                 let r = if in_catalog { self.device_assign_article(&art, &src) } else { self.device_set_type(&art, &src) };
-                self.selection = sel;
-                self.sel_page = sel_page;
+                (self.selection, self.sel_page) = (sel, sel_page);
                 let msg = r?;
                 self.ai.changed_pages.insert(p);
                 self.ai.goto = Some(p);

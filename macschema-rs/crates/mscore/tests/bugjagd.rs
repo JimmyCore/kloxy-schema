@@ -236,7 +236,7 @@ fn b4_place_preview_equals_click_on_page12() {
                     continue;
                 }
                 checked += 1;
-                let sel = w.selection.clone();
+                let sel = w.sel();
                 let mut got = pins_in(&w, &sel);
                 let mut want: Vec<P> = plan.pins.iter().map(|q| q.p).collect();
                 let key = |v: &mut Vec<P>| v.sort_by(|a, b| a.partial_cmp(b).unwrap());
@@ -329,7 +329,7 @@ fn b5_drag_preview_equals_result_and_keeps_links() {
         for d in [[20.0, 0.0], [0.0, -30.0], [37.0, 13.0], [-60.0, 0.0], [0.0, 80.0]] {
             let before = bytes(&mut w);
             w.input(ev("down", p[0], p[1]));
-            let sel = w.selection.clone();
+            let sel = w.sel();
             if !sel.contains(first) {
                 fails.push(format!("Gerät {first}: Klick bei {p:?} wählt nicht das Gerät, sondern {:?}", sel.iter().map(|i| kind(&w, *i)).take(4).collect::<Vec<_>>()));
                 w.input(ev("cancel", 0.0, 0.0));
@@ -363,7 +363,7 @@ fn b5_drag_preview_equals_result_and_keeps_links() {
                 let only_g: Vec<_> = got.iter().filter(|x| !want.contains(x)).collect();
                 fails.push(format!("Gerät {gi}/{first} d {d:?} (Vorschau-d {:?}): Vorschau!=Ergebnis, nur Vorschau {only_w:?}, nur Ergebnis {only_g:?}", dr.d));
             }
-            let sel1 = w.selection.clone();
+            let sel1 = w.sel();
             let pins1 = pins_in(&w, &sel1);
             let links1 = pin_links(&w, &pins1);
             if pins1.len() == pins0.len() {
@@ -398,7 +398,7 @@ fn b5b_drag_up_loses_a_link() {
     for want in [205usize, 328] {
         let (first, p) = *devs.iter().find(|d| d.0 == want).expect("Gerät");
         w.input(ev("down", p[0], p[1]));
-        let sel = w.selection.clone();
+        let sel = w.sel();
         let pins0 = pins_in(&w, &sel);
         let lines0 = lines(&w);
         for q in &pins0 {
@@ -409,7 +409,7 @@ fn b5b_drag_up_loses_a_link() {
         let dr = mv.drag.unwrap();
         eprintln!("d {:?} hidden {:?} change {:?} add {:?}", dr.d, dr.hidden.iter().filter(|i| !sel.contains(i)).collect::<Vec<_>>(), dr.change, dr.add);
         w.input(ev("up", p[0], p[1] + 80.0));
-        let sel1 = w.selection.clone();
+        let sel1 = w.sel();
         let pins1 = pins_in(&w, &sel1);
         let lines1 = lines(&w);
         for q in &pins1 {
@@ -477,7 +477,7 @@ fn b9_wire_end_sticks_to_its_own_wire() {
     let t = 5.0;
     w.input(ev_tol("down", 5850.0, 6104.0, t));
     w.input(ev_tol("up", 5850.0, 6104.0, t));
-    assert!(w.selection.contains(&i));
+    assert!(w.sel().contains(&i));
     w.input(ev_tol("down", 5900.0, 6104.0, t));
     w.input(ev_tol("move", 5900.0, 6110.0, t));
     let mv = w.input(ev_tol("move", 5900.0, 6114.0, t));
@@ -496,7 +496,7 @@ fn b10_wire_end_drag_prefers_a_passing_wire_over_a_pin() {
     start_place(&mut w, "schliesser");
     w.input(ev("move", FAR[0], FAR[1]));
     w.input(ev("down", FAR[0], FAR[1]));
-    let pins = pins_in(&w, &w.selection.clone());
+    let pins = pins_in(&w, &w.sel());
     exec(&mut w, "tool.select");
     let top = *pins.iter().max_by(|a, b| a[1].partial_cmp(&b[1]).unwrap()).unwrap();
     // eine fremde senkrechte Leitung 6 pt neben dem Anschluss, eine freie waagrechte Leitung, deren Ende wir zum Anschluss ziehen
@@ -504,7 +504,7 @@ fn b10_wire_end_drag_prefers_a_passing_wire_over_a_pin() {
     let i = put_line(&mut w, [top[0] - 200.0, top[1] + 50.0], [top[0] - 100.0, top[1] + 50.0]);
     w.input(ev("down", top[0] - 150.0, top[1] + 50.0));
     w.input(ev("up", top[0] - 150.0, top[1] + 50.0));
-    assert!(w.selection.contains(&i));
+    assert!(w.sel().contains(&i));
     w.input(ev("down", top[0] - 100.0, top[1] + 50.0));
     w.input(ev("move", top[0] - 50.0, top[1] + 20.0));
     let mv = w.input(ev("move", top[0] + 0.5, top[1] + 0.5));
@@ -522,7 +522,7 @@ fn b11_jitter_click_on_a_wire_handle_changes_nothing() {
     let i = put_line(&mut w, [5800.0, 6104.0], [5900.0, 6104.0]);
     w.input(ev("down", 5850.0, 6104.0));
     w.input(ev("up", 5850.0, 6104.0));
-    assert!(w.selection.contains(&i));
+    assert!(w.sel().contains(&i));
     let before = bytes(&mut w);
     // in der Mitte (Griff "Mitte") und am Ende (Griff "Ende"): je 1 pt Zittern
     for p in [[5850.0, 6104.0], [5900.0, 6104.0]] {
@@ -621,7 +621,7 @@ fn b13_direct_pin_to_pin_link_is_torn_off_by_dragging() {
     start_place(&mut w, "schliesser");
     w.input(ev("move", FAR[0], FAR[1]));
     w.input(ev("down", FAR[0], FAR[1]));
-    let a_sel = w.selection.clone();
+    let a_sel = w.sel();
     let pa = pins_in(&w, &a_sel);
     let low = *pa.iter().min_by(|a, b| a[1].partial_cmp(&b[1]).unwrap()).unwrap();
     let high = *pa.iter().max_by(|a, b| a[1].partial_cmp(&b[1]).unwrap()).unwrap();
@@ -632,15 +632,15 @@ fn b13_direct_pin_to_pin_link_is_torn_off_by_dragging() {
     let joined = plan.pins.iter().any(|p| p.connected && near(p.p, low, 0.01));
     eprintln!("Plan verbunden am Anschluss {low:?}: {joined}");
     w.input(ev("down", at2[0], at2[1]));
-    let b_sel = w.selection.clone();
+    let b_sel = w.sel();
     exec(&mut w, "tool.select");
     let dp = stroke_point(&mut w, &b_sel, &pa);
     w.input(ev("down", dp[0], dp[1]));
-    assert!(w.selection.iter().any(|i| b_sel.contains(i)));
+    assert!(w.sel().iter().any(|i| b_sel.contains(i)));
     w.input(ev("move", dp[0] + 40.0, dp[1] - 30.0));
     let out = w.input(ev("up", dp[0] + 40.0, dp[1] - 30.0));
     assert!(out.committed.is_some());
-    let pb = pins_in(&w, &w.selection.clone());
+    let pb = pins_in(&w, &w.sel());
     let b_top = *pb.iter().max_by(|a, b| a[1].partial_cmp(&b[1]).unwrap()).unwrap();
     let linked = lines(&w).iter().any(|(_, l)| near([l[0], l[1]], low, 0.01) || near([l[2], l[3]], low, 0.01))
         && lines(&w).iter().any(|(_, l)| near([l[0], l[1]], b_top, 0.01) || near([l[2], l[3]], b_top, 0.01));
@@ -698,7 +698,7 @@ fn b15_drag_a_rubber_band_selection() {
         w.input(ev("down", r[0], r[1]));
         w.input(ev("move", r[2], r[3]));
         w.input(ev("up", r[2], r[3]));
-        let sel = w.selection.clone();
+        let sel = w.sel();
         if sel.is_empty() {
             continue;
         }
@@ -711,7 +711,7 @@ fn b15_drag_a_rubber_band_selection() {
         eprintln!("  Versatz beim Ziehen {:?}", mv.drag.as_ref().map(|x| x.d));
         let out = w.input(ev("up", p[0] + d[0], p[1] + d[1]));
         let s1 = (slanted(&w), dup(&w), zero(&w));
-        let pins1 = pins_in(&w, &w.selection.clone());
+        let pins1 = pins_in(&w, &w.sel());
         let links1 = pin_links(&w, &pins1);
         let lost = links0.iter().zip(&links1).filter(|(a, b)| **a && !**b).count();
         eprintln!("Rahmen {r:?}: {} gewählt, beim Ziehen {grabbed}, committed {:?}, schräg/doppelt/null vorher {s0:?} nachher {s1:?}, verlorene Verbindungen {lost}", sel.len(), out.committed);
@@ -759,11 +759,10 @@ fn b17_move_tool_vector_is_changed_by_guides() {
     start_place(&mut w, "schliesser");
     w.input(InputEv { alt: true, ..ev("down", FAR[0], FAR[1] + 3.0) });
     w.input(ev("down", FAR[0] + 300.0, FAR[1] - 200.0));
-    let sel = w.selection.clone();
+    let sel = w.sel();
     let pins0 = pins_in(&w, &sel);
     exec(&mut w, "tool.select");
-    w.selection = sel.clone();
-    w.sel_page = PAGE;
+    w.select(PAGE, sel.clone());
     assert!(exec(&mut w, "mod.move").ok);
     // Basispunkt: ein Anschluss; Ziel: 200 nach oben auf den Rasterpunkt
     let base = pins0[0];
@@ -772,7 +771,7 @@ fn b17_move_tool_vector_is_changed_by_guides() {
     w.input(ev("down", base[0], base[1]));
     w.input(ev("move", target[0], target[1]));
     w.input(ev("down", target[0], target[1]));
-    let pins1 = pins_in(&w, &w.selection.clone());
+    let pins1 = pins_in(&w, &w.sel());
     let d = [pins1[0][0] - pins0[0][0], pins1[0][1] - pins0[0][1]];
     eprintln!("Versatz {d:?} (geklickt [0, 200])");
     assert!(near(d, [0.0, 200.0], 1e-6), "Versatz {d:?} statt Basis->Ziel [0, 200]");
@@ -793,7 +792,7 @@ fn b18_hover_equals_click() {
             let hv = w.input(ev("move", p[0], p[1])).hover;
             w.input(ev("down", p[0], p[1]));
             w.input(ev("up", p[0], p[1]));
-            let mut sel = w.selection.clone();
+            let mut sel = w.sel();
             sel.sort();
             let mut h = hv.clone();
             h.sort();
@@ -858,7 +857,7 @@ fn b19_drag_wire_middle_on_page12() {
         let before = bytes(&mut w);
         w.input(ev("down", m[0], m[1]));
         w.input(ev("up", m[0], m[1]));
-        if w.selection.is_empty() || !w.selection.iter().all(|i| kind(&w, *i) == "Line") {
+        if w.selection.is_empty() || !w.sel().iter().all(|i| kind(&w, *i) == "Line") {
             w.input(ev("down", -3000.0, -3000.0));
             w.input(ev("up", -3000.0, -3000.0));
             continue;
@@ -990,7 +989,7 @@ fn b6_follow_route_runs_along_the_busbar() {
     let at = [FAR[0], FAR[1]];
     w.input(ev("move", at[0], at[1]));
     w.input(ev("down", at[0], at[1]));
-    let sel = w.selection.clone();
+    let sel = w.sel();
     let pins = pins_in(&w, &sel);
     assert!(pins.len() >= 2);
     let top = *pins.iter().max_by(|a, b| a[1].partial_cmp(&b[1]).unwrap()).unwrap();

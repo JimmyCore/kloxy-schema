@@ -74,7 +74,7 @@ fn click_selects_and_shift_adds() {
     w.input(ev("down", 12, p[0], p[1]));
     w.input(ev("up", 12, p[0], p[1]));
     assert!(!w.selection.is_empty());
-    let first = w.selection.clone();
+    let first = w.sel();
     // Klick ins Leere (ausserhalb des Rahmens) räumt die Auswahl auf
     w.input(ev("down", 12, 2.0, 2.0));
     w.input(ev("up", 12, 2.0, 2.0));
@@ -85,7 +85,7 @@ fn click_selects_and_shift_adds() {
     let mut s = ev("down", 12, p[0], p[1]);
     s.shift = true;
     w.input(s);
-    assert!(w.selection.iter().all(|i| !first.contains(i)) || w.selection.is_empty(), "Umschalt auf Gewähltes nimmt es weg");
+    assert!(w.sel().iter().all(|i| !first.contains(i)) || w.selection.is_empty(), "Umschalt auf Gewähltes nimmt es weg");
 }
 
 #[test]
@@ -97,7 +97,7 @@ fn rubber_band_window_and_crossing_skip_the_form() {
     let out = w.input(ev("up", 12, 1600.0, 1100.0));
     assert!(out.selection.len() > 20, "Fensterauswahl: {}", out.selection.len());
     let ok = w.selectable(12);
-    assert!(w.selection.iter().all(|o| ok(*o)), "Formular darf nicht gewählt werden");
+    assert!(w.sel().iter().all(|o| ok(*o)), "Formular darf nicht gewählt werden");
 }
 
 #[test]
@@ -500,7 +500,7 @@ fn feeder_preview_is_where_the_click_places() {
     let out = w.input(ev("down", 12, x, y));
     assert!(out.committed.is_some(), "{}", out.message);
     let doc = w.session.as_ref().unwrap().doc(12).unwrap();
-    let pts: Vec<[f64; 2]> = w.selection.iter().filter_map(|i| doc.objects.get(*i)).filter(|o| o.raw_kind() == "Symb").filter_map(|o| o.raw_nums("pt")).map(|v| [v[0], v[1]]).collect();
+    let pts: Vec<[f64; 2]> = w.sel().iter().filter_map(|i| doc.objects.get(*i)).filter(|o| o.raw_kind() == "Symb").filter_map(|o| o.raw_nums("pt")).map(|v| [v[0], v[1]]).collect();
     assert!(pts.iter().any(|p| (p[0] - fp.device[0]).abs() < 1e-6 && (p[1] - fp.device[1]).abs() < 1e-6), "Gerät gesetzt bei {pts:?}, Vorschau {:?}", fp.device);
     for t in &fp.terms {
         assert!(pts.iter().any(|p| (p[0] - t[0]).abs() < 1e-6 && (p[1] - t[1]).abs() < 1e-6), "Klemme {t:?} fehlt in {pts:?}");
@@ -747,7 +747,7 @@ fn wire_handles_select_the_run_and_drag_ends_and_segments_with_undo() {
     // Klick wählt den Leitungszug und zeigt Griffe
     w.input(ev("down", 12, mid[0], mid[1]));
     let out = w.input(ev("up", 12, mid[0], mid[1]));
-    assert!(w.selection.contains(&idx), "Leitung nicht gewählt");
+    assert!(w.sel().contains(&idx), "Leitung nicht gewählt");
     assert!(!out.handles.is_empty(), "keine Griffe");
     // Mitte ziehen: seitlich verschieben
     let before = bytes(&mut w, 12);
@@ -867,7 +867,7 @@ fn double_click_on_free_text_asks_and_changes_it_with_one_undo_step() {
     let out = w.input(ev("double", 12, at[0], at[1]));
     let (idx, text) = out.edit_text.expect("kein Änderungsdialog angefordert");
     assert_eq!(text, "Alt");
-    assert!(w.selection.contains(&idx));
+    assert!(w.sel().contains(&idx));
     let before = bytes(&mut w, 12);
     assert!(!exec_arg(&mut w, "text.set", Some(&format!("{idx}\n  "))).ok, "leerer Text");
     assert!(!exec_arg(&mut w, "text.set", Some(&format!("{idx}\nAlt"))).ok, "unverändert");
@@ -1021,7 +1021,7 @@ fn locked_objects_cannot_be_selected_or_moved_and_are_remembered_in_the_file() {
     w.input(ev("down", 12, p[0], p[1]));
     w.input(ev("up", 12, p[0], p[1]));
     assert!(!w.selection.is_empty());
-    let sel = w.selection.clone();
+    let sel = w.sel();
     let r = exec(&mut w, "mod.protect");
     assert!(r.ok, "{}", r.message);
     assert!(w.selection.is_empty(), "Gesperrtes wird abgewählt");
@@ -1033,7 +1033,7 @@ fn locked_objects_cannot_be_selected_or_moved_and_are_remembered_in_the_file() {
     assert!(out.message.contains("Gesperrt"), "{}", out.message);
     // Aufziehrahmen über das ganze Blatt nimmt es nicht mit
     exec(&mut w, "edit.selectall");
-    assert!(sel.iter().all(|i| !w.selection.contains(i)), "alles wählen lässt Gesperrtes aus");
+    assert!(sel.iter().all(|i| !w.sel().contains(i)), "alles wählen lässt Gesperrtes aus");
     w.selection.clear();
     // Sperren stehen in der Datei und gelten nach dem Neuöffnen
     let w2 = Workspace::open(&path);

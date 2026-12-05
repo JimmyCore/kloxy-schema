@@ -150,7 +150,7 @@ fn right_click_selects_the_device_and_keeps_a_selection_it_belongs_to() {
     let m = w.context_items(12, p, 2.0);
     assert_eq!(m.target, "device");
     assert!(m.selection.contains(&o) && m.selection.len() > 1, "das ganze Gerät ist gewählt: {:?}", m.selection);
-    assert_eq!(w.selection, m.selection);
+    assert_eq!(w.sel(), m.selection);
     for c in ["edit.rename", "mod.swap", "dev.type", "dev.article", "mod.rotate", "mod.mirror", "edit.copy", "edit.cut", "mod.copy", "mod.delete", "mod.lock", "insert.macro.save"] {
         assert!(has(&m, c), "{c} fehlt: {:?}", cmds(&m));
     }
@@ -344,7 +344,7 @@ fn typical_is_placed_on_a_principle_sheet_as_one_undo_step() {
     assert!(!tags.is_empty() && list.typicals[0].aggregates.len() == tags.len(), "{tags:?}");
     // der Mittelpunkt lag auf dem Zeiger: das Typical sitzt dort (Rahmen der Auswahl umschliesst ihn)
     let items = w.page_items(24);
-    let sel = w.selection.clone();
+    let sel = w.sel();
     let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
     for it in items.iter().filter(|i| i.obj.map(|o| sel.contains(&o)).unwrap_or(false)) {
         let b = msproject::geom::prim_bbox(&it.prim);

@@ -67,8 +67,7 @@ fn select_shapes(w: &mut Workspace, page: i64) -> Vec<usize> {
     .into_iter()
     .map(|i| i.unwrap())
     .collect();
-    w.selection = ids.clone();
-    w.sel_page = page;
+    w.select(page, ids.clone());
     ids
 }
 

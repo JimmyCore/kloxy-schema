@@ -114,7 +114,7 @@ fn aks_label(r: &devnav::NavRow) -> String {
 impl Workspace {
     /// Wählt, was unter dem Zeiger liegt, und liefert die Einträge dazu (siehe Modulkopf). Ohne Schema ein leeres Menü.
     pub fn context_items(&mut self, page: i64, p: P, tol: f64) -> ContextMenu {
-        let mut m = ContextMenu { target: "empty", title: String::new(), page, selection: self.selection.clone(), items: vec![] };
+        let mut m = ContextMenu { target: "empty", title: String::new(), page, selection: self.sel(), items: vec![] };
         if self.session.as_ref().and_then(|s| s.doc(page)).is_none() {
             return m;
         }
@@ -128,10 +128,9 @@ impl Workspace {
             Some(o) => {
                 let group = self.session.as_ref().map(|s| s.expand_groups(page, &[o])).unwrap_or_default();
                 // schon gewählt (auch als Teil einer grösseren Auswahl): die Auswahl bleibt
-                let already = self.sel_page == page && (self.selection.contains(&o) || group.iter().all(|i| self.selection.contains(i)));
+                let already = self.sel_page == page && (self.sel().contains(&o) || group.iter().all(|i| self.sel().contains(i)));
                 if !already {
-                    self.selection = group;
-                    self.sel_page = page;
+                    self.select(page, group);
                 }
                 self.tool.locked_click = None;
             }
@@ -151,12 +150,12 @@ impl Workspace {
                         MenuItem::item("Entsperren", "mod.unlock", "Strg+Umschalt+L"),
                         MenuItem::item("Alle Sperren des Blatts aufheben", "mod.unlock.page", ""),
                     ];
-                    m.selection = self.selection.clone();
+                    m.selection = self.sel();
                     return m;
                 }
             }
         }
-        m.selection = self.selection.clone();
+        m.selection = self.sel();
         if found.is_none() {
             m.items = self.empty_menu(page, p);
             return m;
@@ -399,7 +398,7 @@ impl Workspace {
     }
 
     fn selection_has_field(&self, field: &kxmodel::Field) -> bool {
-        self.session.as_ref().and_then(|s| s.model(self.sel_page)).is_some_and(|m| self.selection.iter().any(|i| m.field_of(i.eid(&m)) == Some(field)))
+        self.session.as_ref().and_then(|s| s.model(self.sel_page)).is_some_and(|m| self.selection.iter().any(|i| m.field_of(*i) == Some(field)))
     }
 
     /// Einträge für ein Prinzip-Symbol: Aggregat zuweisen oder ändern.
@@ -521,7 +520,7 @@ impl Workspace {
         let principle = self.session.as_ref().map(|s| s.is_principle_sheet(page)).unwrap_or(false);
         let mut v: Vec<MenuItem> = Vec::new();
         // genau ein gewöhnliches Leitungsstück: Medium, Pfeil, Kürzel
-        let one = if self.selection.len() == 1 { self.selection.first().copied() } else { None };
+        let one = if self.selection.len() == 1 { self.sel().first().copied() } else { None };
         let line = one.and_then(|o| {
             let s = self.session.as_ref()?;
             let ob = s.doc(page)?.objects.get(o)?;
@@ -792,7 +791,7 @@ fn assign(w: &mut Workspace, args: &[(String, String)]) -> CommandOut {
             return out(w, false, "Keine AKS angegeben.", vec![]);
         }
         let page = w.sel_page;
-        let at = w.session.as_ref().and_then(|s| s.model(page)).and_then(|m| w.selection.iter().copied().find(|i| m.field_of(i.eid(&m)) == Some(&kxmodel::Field::Text(1))));
+        let at = w.session.as_ref().and_then(|s| s.model(page)).and_then(|m| w.sel().iter().copied().find(|i| m.field_of(i.eid(&m)) == Some(&kxmodel::Field::Text(1))));
         let Some(idx) = at else { return out(w, false, "Dieses Symbol hat kein Textfeld für die AKS (Text 1).", vec![]) };
         w.checkpoint();
         w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").set_object_text(page, idx, &aks);
@@ -875,7 +874,7 @@ fn set_medium(w: &mut Workspace, args: &[(String, String)]) -> CommandOut {
         let Some(s) = w.session.as_ref() else { return out(w, false, "Kein Schema geöffnet.", vec![]) };
         let Some(d) = s.model(page) else { return out(w, false, "Kein Blatt gewählt.", vec![]) };
         let mut v: Vec<usize> = Vec::new();
-        for &i in &w.selection {
+        for &i in &w.sel() {
             if d.is_line(i.eid(&d)) {
                 for c in s.wire_chain(page, i) {
                     if d.is_line(c.eid(&d)) && !v.contains(&c) {

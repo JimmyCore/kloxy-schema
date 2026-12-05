@@ -471,8 +471,7 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
                 let ok = w.selectable(page);
                 crate::base::geometry::in_rect(&items, [f64::MIN / 4.0, f64::MIN / 4.0, f64::MAX / 4.0, f64::MAX / 4.0], false, &ok)
             };
-            w.selection = ids;
-            w.sel_page = page;
+            w.select(page, ids);
             // gezählt wie in Menüband und Eigenschaften: ein Gerät mit seinen Texten ist ein Objekt
             let n = w.sel_units();
             done(w, format!("{n} {} gewählt", if n == 1 { "Objekt" } else { "Objekte" }), vec![])
@@ -481,7 +480,7 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
             if w.selection.is_empty() {
                 return failed(w, "Nichts gewählt.");
             }
-            let sel = w.selection.clone();
+            let sel = w.sel();
             w.checkpoint();
             w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").delete_objects(page, &sel);
             w.selection.clear();
@@ -492,13 +491,13 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
             if w.selection.is_empty() {
                 return failed(w, "Nichts gewählt.");
             }
-            let sel = w.selection.clone();
+            let sel = w.sel();
             let clip = w.session.as_ref().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").copy(page, &sel);
             let Some(clip) = clip else { return failed(w, "Kopieren nicht möglich.") };
             w.checkpoint();
             match w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").paste(page, &clip, 20.0, -20.0) {
                 Some(range) => {
-                    w.selection = range.collect();
+                    w.select(page, range.collect::<Vec<usize>>());
                     w.touch(page);
                     done(w, "Kopie eingefügt (20 pt versetzt).", vec![page])
                 }
@@ -643,14 +642,14 @@ fn move_units(w: &mut Workspace, page: i64, moves: Vec<(Vec<usize>, f64, f64)>) 
         for m in moves.iter_mut().skip(k + 1) {
             m.0 = m.0.iter().filter_map(|i| map.get(*i).copied().flatten()).collect();
         }
-        w.selection = w.selection.iter().filter_map(|i| map.get(*i).copied().flatten()).collect();
+        w.select(page, w.sel().iter().filter_map(|i| map.get(*i).copied().flatten()).collect::<Vec<usize>>());
     }
     moved
 }
 
 fn units_of(w: &mut Workspace, page: i64) -> Vec<msproject::arrange::Unit> {
     let items = w.page_items(page);
-    let sel: BTreeSet<usize> = w.selection.iter().copied().collect();
+    let sel: BTreeSet<usize> = w.sel().iter().copied().collect();
     match w.session.as_ref().and_then(|s| s.doc(page).zip(s.model(page))) {
         Some((d, m)) => arrange_units(d, &m, &items, &sel),
         None => vec![],
@@ -731,7 +730,7 @@ pub struct DeviceInfo {
 fn selected_device(w: &Workspace) -> Option<(i64, usize, usize, usize, String)> {
     let page = w.sel_page;
     let m = w.session.as_ref()?.model(page)?;
-    for &i in &w.selection {
+    for &i in &w.sel() {
         if let Some(d) = m.device_of(i.eid(&m)) {
             if let Some(t) = d.text(&kxmodel::Field::Tag) {
                 return Some((page, d.id.slot_in(&m), d.last().slot_in(&m), t.id.slot_in(&m), t.text.replace('\n', " ")));

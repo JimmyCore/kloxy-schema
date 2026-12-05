@@ -286,8 +286,7 @@ fn datapoint_command_shows_hides_and_toggles_marks_at_a_symbol() {
     assert!(again.ok && again.message.contains("schon") && again.changed.is_empty(), "{}", again.message);
     // umschalten blendet aus; die Auswahl liefert das Symbol
     let idx = w.session.as_ref().unwrap().doc(24).unwrap().objects.iter().position(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(sym)).unwrap();
-    w.selection = vec![idx];
-    w.sel_page = 24;
+    w.select(24, vec![idx]);
     let r = principle::datapoint(&mut w, Some(&ca));
     assert!(r.ok && r.message.contains("ausgeblendet"), "{}", r.message);
     assert_eq!(base, all_bytes(&mut w), "ausgeblendet = wie vorher");
@@ -564,8 +563,7 @@ fn aggregate_puts_a_company_macro_under_the_title() {
         let g = doc.groups().into_iter().find(|(s, e)| doc.objects[*s..=*e].iter().any(|o| o.raw_kind() == "sKen" && o.text().as_deref() == Some("-M1"))).expect("Gerät -M1");
         g
     };
-    w.selection = (a..=b).collect();
-    w.sel_page = 11;
+    w.select(11, (a..=b).collect::<Vec<usize>>());
     let dir = std::env::temp_dir().join(format!("mscore-pr-macros-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     assert!(mscore::insert::save_objects(&mut w, &dir, "Motor", false).ok);

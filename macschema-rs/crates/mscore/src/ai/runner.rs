@@ -133,8 +133,7 @@ impl Workspace {
         let resumed = self.ai.sessions[i].status == Status::Interrupted;
         let page = self.ai.sessions[i].ctx_page;
         // Handles gewählter Geräte helfen dem Agenten, sie zu nennen
-        let handles: Vec<usize> =
-            self.session.as_ref().and_then(|s| s.doc(page)).map(|d| d.groups().into_iter().filter(|(a, _)| self.selection.contains(a)).map(|(a, _)| a).collect()).unwrap_or_default();
+        let handles: Vec<usize> = self.session.as_ref().and_then(|s| s.doc(page)).map(|d| d.groups().into_iter().filter(|(a, _)| self.sel().contains(a)).map(|(a, _)| a).collect()).unwrap_or_default();
         let mut ctx = if resumed {
             "[System] kloxy.ai wurde neu gestartet. Ein Vorschlag von vorher ist nicht mehr im Blatt; lies das Blatt neu, bevor du weiterarbeitest.\n".to_string()
         } else {

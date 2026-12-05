@@ -66,7 +66,7 @@ impl Workspace {
 /// Sperren (`on`) oder Entsperren der Auswahl; ohne Auswahl entsperrt es das zuletzt angeklickte gesperrte Objekt.
 pub fn protect(w: &mut Workspace, on: bool) -> CommandOut {
     let page = w.sel_page;
-    let mut v: Vec<usize> = w.selection.clone();
+    let mut v: Vec<usize> = w.sel();
     if v.is_empty() && !on {
         if let Some((p, g, i)) = w.tool.locked_click {
             if g == w.gen {

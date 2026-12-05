@@ -424,8 +424,7 @@ impl Workspace {
                             None if msproject::plcsymbols::is_plc_symbol(&id) => crate::plant::plcdraw::adopt_placed(self),
                             None => None,
                         };
-                        self.selection = range.collect();
-                        self.sel_page = ev.page;
+                        self.select(ev.page, range.collect::<Vec<usize>>());
                         self.touch(ev.page);
                         self.book.remember(&id);
                         out.committed = Some(self.gen);

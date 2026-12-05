@@ -227,7 +227,7 @@ fn list_library(root: &Path, query: &str) -> (Vec<SymbolRow>, usize) {
 /// Kennung des gewählten Geräts (Bibliotheks-Kennung des Symbols im Projekt).
 fn selected_device(w: &Workspace) -> Option<String> {
     let s = w.session.as_ref()?;
-    let sym = w.selection.iter().find_map(|i| s.sym_of_object(w.sel_page, *i))?;
+    let sym = w.sel().iter().find_map(|i| s.sym_of_object(w.sel_page, *i))?;
     s.project()?.sym(sym)?.get_str("sign").map(|v| v.trim().to_string()).filter(|v| !v.is_empty())
 }
 
@@ -236,7 +236,7 @@ fn selected_shapes(w: &Workspace) -> (Vec<Shape>, usize) {
     let Some(doc) = w.session.as_ref().and_then(|s| s.doc(w.sel_page)) else { return (vec![], 0) };
     let groups = doc.groups();
     let (mut shapes, mut skipped) = (Vec::new(), 0);
-    for &i in &w.selection {
+    for &i in &w.sel() {
         let Some(o) = doc.objects.get(i) else { continue };
         if groups.iter().any(|(a, b)| *a <= i && i <= *b) {
             skipped += 1;

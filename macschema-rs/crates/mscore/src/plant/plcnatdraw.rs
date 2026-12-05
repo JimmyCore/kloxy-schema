@@ -53,7 +53,7 @@ pub fn is_box(w: &Workspace, sym: i64) -> bool {
 /// Gewählte Box oder Kanalzeile: (Blatt, Symbol). Auch Kanalzeilen in gesperrten Gruppen.
 fn selected(w: &Workspace) -> Option<(i64, i64)> {
     let m = w.session.as_ref()?.model(w.sel_page)?;
-    let sym = m.group_of(w.selection.first()?.eid(&m))?.device?.sym();
+    let sym = m.group_of(*w.selection.first()?)?.device?.sym();
     let k = sym_kind(w, sym);
     (k.starts_with("LAbb_") || k.starts_with("lMod_")).then_some((w.sel_page, sym))
 }

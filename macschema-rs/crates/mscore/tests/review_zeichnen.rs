@@ -109,13 +109,13 @@ fn p2_pin_on_pin_with_wire() {
     start_place(&mut w, "schliesser");
     w.input(ev("move", FAR[0], FAR[1]));
     w.input(ev("down", FAR[0], FAR[1]));
-    let pa = pins_in(&w, &w.selection.clone());
+    let pa = pins_in(&w, &w.sel());
     let low = *pa.iter().min_by(|a, b| a[1].partial_cmp(&b[1]).unwrap()).unwrap();
     let high = *pa.iter().max_by(|a, b| a[1].partial_cmp(&b[1]).unwrap()).unwrap();
     let at2 = [FAR[0], FAR[1] - (high[1] - low[1])];
     w.input(ev("move", at2[0], at2[1]));
     w.input(ev("down", at2[0], at2[1]));
-    let b_sel = w.selection.clone();
+    let b_sel = w.sel();
     exec(&mut w, "tool.select");
     put_line(&mut w, low, [low[0] + 100.0, low[1]]);
     let s = w.session.as_mut().unwrap();
@@ -152,16 +152,15 @@ fn p5_click_on_partly_selected_chain_keeps_selection() {
     start_place(&mut w, "schliesser");
     w.input(ev("move", FAR[0], FAR[1]));
     w.input(ev("down", FAR[0], FAR[1]));
-    let dev = w.selection.clone();
+    let dev = w.sel();
     exec(&mut w, "tool.select");
     let a = put_line(&mut w, [6300.0, 6004.0], [6400.0, 6004.0]);
     let _b = put_line(&mut w, [6400.0, 6004.0], [6400.0, 6104.0]);
     let mut sel = dev.clone();
     sel.push(a);
-    w.selection = sel.clone();
-    w.sel_page = PAGE;
+    w.select(PAGE, sel.clone());
     w.input(ev("down", 6350.0, 6004.0));
-    let now = w.selection.clone();
+    let now = w.sel();
     w.input(ev("up", 6350.0, 6004.0));
     eprintln!("P5 vorher {} nachher {} (Gerät noch drin: {})", sel.len(), now.len(), dev.iter().all(|i| now.contains(i)));
     assert!(dev.iter().all(|i| now.contains(i)), "Klick auf gewähltes Stück verwirft die gemischte Auswahl");
@@ -266,7 +265,7 @@ fn p10_keep_bridges_device() {
     let plan = mv.place_plan.unwrap();
     eprintln!("P10 Plan at {:?} magnet {} hint {:?} pins {:?}", plan.at, plan.magnet, plan.hint, plan.pins.iter().map(|p| (p.p, p.connected)).collect::<Vec<_>>());
     w.input(ev("down", FAR[0] + 4.0, FAR[1]));
-    let pins = pins_in(&w, &w.selection.clone());
+    let pins = pins_in(&w, &w.sel());
     let ls = lines(&w);
     for p in &pins {
         eprintln!("P10 Anschluss {p:?} auf Leitung: {}", ls.iter().any(|(_, l)| on_seg(*p, l)));
@@ -319,7 +318,7 @@ fn terminal_tool_sits_in_the_wire_and_covers_it() {
     let wire = put_line(&mut w, [x, FAR[1] - 200.0], [x, FAR[1] + 200.0]);
     let out = w.input(ev("down", x + 1.0, FAR[1] + 3.0));
     assert!(out.committed.is_some(), "{}", out.message);
-    let sel = w.selection.clone();
+    let sel = w.sel();
     let pins = pins_in(&w, &sel);
     assert!(!pins.is_empty());
     for p in &pins {

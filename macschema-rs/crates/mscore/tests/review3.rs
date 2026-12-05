@@ -188,8 +188,7 @@ fn grid_step_beside_a_flight() {
     eprintln!("Raster {grid:?} A {pa:?} B {pb:?}");
     // B packen (an seinem Anschluss) und so ziehen, dass sein Anschluss genau eine Rasterweite rechts neben A steht
     let grab = pb[0];
-    w.selection = b.clone();
-    w.sel_page = PAGE;
+    w.select(PAGE, b.clone());
     w.input(ev("down", grab[0], grab[1]));
     let g = if grid > 0.0 { grid } else { 4.0 };
     let mut reached = vec![];

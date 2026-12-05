@@ -1101,8 +1101,7 @@ pub fn select(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
             }
         }
     }
-    w.selection = sel.clone();
-    w.sel_page = d.page;
+    w.select(d.page, sel.clone());
     let focus = (bb[0] < bb[2]).then(|| [(bb[0] + bb[2]) / 2.0, (bb[1] + bb[3]) / 2.0]);
     w.goto = Some(crate::draw::xlink::Goto { page: d.page, selection: sel, focus, flash: focus.map(|_| bb), scroll: true, ..Default::default() });
     out(w, true, format!("/{}", d.lage), vec![])
@@ -1474,7 +1473,7 @@ fn choices(w: &Workspace, cat: &Catalog, proj: &PlcProject, sign: &str, sym: i64
 
 fn selected_sym(w: &Workspace) -> Option<(i64, i64)> {
     let m = w.session.as_ref()?.model(w.sel_page)?;
-    let sym = m.device_of(w.selection.first()?.eid(&m))?.device?.sym();
+    let sym = m.device_of(*w.selection.first()?)?.device?.sym();
     Some((w.sel_page, sym))
 }
 
@@ -1514,8 +1513,7 @@ pub(crate) fn pick_box_at(w: &mut Workspace, ev: &crate::draw::tools::InputEv) -
     };
     match found {
         Some((a, b)) => {
-            w.selection = (a..=b).collect();
-            w.sel_page = ev.page;
+            w.select(ev.page, (a..=b).collect::<Vec<usize>>());
             true
         }
         None => false,

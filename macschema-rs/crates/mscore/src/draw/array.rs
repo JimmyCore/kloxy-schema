@@ -26,7 +26,7 @@ impl Workspace {
     /// Reihe für die aktuelle Auswahl starten.
     pub fn start_array(&mut self) -> Result<String, String> {
         let page = self.sel_page;
-        let sel = self.selection.clone();
+        let sel = self.sel();
         let clip = if sel.is_empty() { None } else { self.session.as_ref().and_then(|s| s.copy(page, &sel)) };
         let Some(clip) = clip else { return Err("Reihe: zuerst Geräte oder Leitungen auswählen.".into()) };
         self.tool.cancel();
@@ -46,7 +46,7 @@ impl Workspace {
 
     /// `n` Kopien der Auswahl im Schritt `step` einfügen (ein Rückgängig-Schritt).
     fn place_array(&mut self, page: i64, step: P, n: usize, out: &mut InputOut) {
-        let sel = self.selection.clone();
+        let sel = self.sel();
         let clip = if sel.is_empty() || n == 0 { None } else { self.session.as_ref().and_then(|s| s.copy(page, &sel)) };
         let Some(clip) = clip else { return };
         self.checkpoint();
@@ -64,8 +64,7 @@ impl Workspace {
             self.set_message("Reihe: Einfügen nicht möglich.");
             return;
         }
-        self.selection = new;
-        self.sel_page = page;
+        self.select(page, new);
         self.touch(page);
         out.committed = Some(self.gen);
         let mut m = format!("Reihe: {n} Kopie(n) eingefügt");

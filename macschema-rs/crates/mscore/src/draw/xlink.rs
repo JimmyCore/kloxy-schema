@@ -80,7 +80,7 @@ impl Workspace {
 
     /// Die Stelle, von der aus gesprungen wird (Blatt und Auswahl dort).
     fn here(&self, page: i64) -> NavPoint {
-        let selection: Vec<usize> = if self.sel_page == page { self.selection.clone() } else { vec![] };
+        let selection: Vec<usize> = if self.sel_page == page { self.sel() } else { vec![] };
         let m = self.session.as_ref().and_then(|s| s.model(page));
         let kinds = selection.iter().map(|i| m.as_ref().map(|m| msformat::model::kind_name(m, i.eid(m))).unwrap_or_default()).collect();
         NavPoint { page, selection, kinds }
@@ -98,8 +98,7 @@ impl Workspace {
     /// Auswahl und Sprungbitte für `objs` auf `page`.
     fn show(&mut self, page: i64, objs: Vec<usize>, message: String) {
         let b = self.box_of(page, &objs);
-        self.selection = objs.clone();
-        self.sel_page = page;
+        self.select(page, objs.clone());
         self.goto = Some(Goto {
             page,
             selection: objs,
@@ -264,7 +263,7 @@ pub fn follow_selection(w: &mut Workspace) -> CommandOut {
         return no(w, "Nichts gewählt.");
     }
     let page = w.sel_page;
-    let sel = w.selection.clone();
+    let sel = w.sel();
     for o in sel {
         if w.follow_object(page, o, true) {
             let m = w.take_message();

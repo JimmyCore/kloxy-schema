@@ -182,8 +182,7 @@ impl Workspace {
                                 .and_then(|s| s.model(ev.page))
                                 .and_then(|m| m.device_of(range.start.eid(&m)).and_then(|d| d.text(&kxmodel::Field::Tag).map(|t| t.text.clone())))
                                 .unwrap_or_default();
-                            self.selection = range.collect();
-                            self.sel_page = ev.page;
+                            self.select(ev.page, range.collect::<Vec<usize>>());
                             self.touch(ev.page);
                             self.tool.term_started = true;
                             out.committed = Some(self.gen);

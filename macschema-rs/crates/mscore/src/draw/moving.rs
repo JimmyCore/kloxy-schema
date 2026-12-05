@@ -46,12 +46,11 @@ impl Workspace {
         if self.selection.is_empty() {
             return Err("Verschieben: erst die Objekte wählen.".into());
         }
-        let sel = self.selection.clone();
+        let sel = self.sel();
         let page = self.sel_page;
         self.tool.cancel();
         self.tool.tool = Tool::Move;
-        self.selection = sel;
-        self.sel_page = page;
+        self.select(page, sel);
         Ok("VERSCHIEBEN Basispunkt angeben (Esc bricht ab)".into())
     }
 
@@ -77,7 +76,7 @@ impl Workspace {
                 }
                 match self.tool.drag.is_some() {
                     false => {
-                        let sel = self.selection.clone();
+                        let sel = self.sel();
                         let (pins, frame) = self.drag_pins(ev.page, &sel);
                         self.tool.drag = Some(Drag { page: ev.page, start: c, moved: sel, d: [0.0, 0.0], anchor: None, active: true, exact: true, pins, frame });
                         self.set_message("Zielpunkt angeben (Esc bricht ab)");
@@ -130,7 +129,7 @@ pub fn nudge(w: &mut Workspace, arg: Option<&str>) -> crate::commands::CommandOu
     let page = w.sel_page;
     let (grid, _) = w.grid_of(page);
     let d = [sx * grid, sy * grid];
-    let sel = w.selection.clone();
+    let sel = w.sel();
     let locks = w.has_locks(page);
     let merge = !locks && w.nudged.as_ref().map(|(g, p, s, t)| *g == w.gen && *p == page && *s == sel && t.elapsed() <= crate::workspace::NUDGE_WINDOW).unwrap_or(false);
     let intact = w.locks_intact(page);
@@ -142,9 +141,9 @@ pub fn nudge(w: &mut Workspace, arg: Option<&str>) -> crate::commands::CommandOu
         w.rollback();
         return fail(w, "Verschieben nicht möglich: eine gesperrte Leitung hängt daran. Erst entsperren.");
     }
-    w.selection = sel.iter().filter_map(|i| map.get(*i).copied().flatten()).collect();
+    w.select(page, sel.iter().filter_map(|i| map.get(*i).copied().flatten()).collect::<Vec<usize>>());
     w.touch(page);
-    w.nudged = Some((w.gen, page, w.selection.clone(), std::time::Instant::now()));
+    w.nudged = Some((w.gen, page, w.sel(), std::time::Instant::now()));
     let n = (sx.abs() + sy.abs()).round() as i64;
     out(w, true, format!("Um {n} Rasterschritt(e) verschoben."), vec![page])
 }

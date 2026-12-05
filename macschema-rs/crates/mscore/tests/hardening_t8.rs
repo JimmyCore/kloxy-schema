@@ -236,7 +236,7 @@ fn dev_type_with_a_stale_selection_signature_is_refused() {
     let cat = temp("devtype-cat").join("Katalog");
     Catalog::init_with_seed(&cat, &Author("Test".into())).unwrap();
     w.sel_page = 12;
-    w.selection = vec![154];
+    w.set_sel(vec![154]);
     let before = w.session.as_ref().unwrap().project().and_then(|p| p.sym(76)).and_then(|r| r.get_str("typ")).unwrap_or_default().trim().to_string();
     // der Dialog sah eine andere Auswahl (Objekt) oder ein anderes Blatt
     for sig in ["seite=12;obj=153", "seite=11;obj=154", "seite=12;obj=154,155"] {

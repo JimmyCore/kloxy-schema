@@ -542,7 +542,7 @@ pub fn datapoint(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
             Ok(n) => Some(n),
             Err(_) => return out(w, false, format!("Symbolnummer „{s}“ ist keine Zahl."), vec![]),
         },
-        None => w.selection.iter().find_map(|i| w.session.as_ref().and_then(|s| s.sym_of_object(page, *i))),
+        None => w.sel().iter().find_map(|i| w.session.as_ref().and_then(|s| s.sym_of_object(page, *i))),
     };
     let Some(sym) = sym else { return out(w, false, "Zuerst ein Symbol im Prinzipschema wählen.", vec![]) };
     if !ensure_kp(w) {

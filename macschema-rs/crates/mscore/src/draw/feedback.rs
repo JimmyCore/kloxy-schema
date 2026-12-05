@@ -195,7 +195,7 @@ impl Workspace {
             (out.hover_marks, out.hover_text) = self.hover_info(ev.page, &out.hover);
             out.cursor = if !editing {
                 None
-            } else if wire && !(self.selection.contains(&o) && self.sel_page == ev.page && self.selected_lines().is_empty()) {
+            } else if wire && !(self.sel().contains(&o) && self.sel_page == ev.page && self.selected_lines().is_empty()) {
                 // eine Leitung: der Klick packt ein Ende (neu verlegen) oder das Stück (seitlich), wie `wire_grab`
                 let grab = self.grab_on_line(ev.page, o, p, ev.tol);
                 if let (Grab::End(e), Some(l)) = (grab, self.line_geom(ev.page, o)) {
@@ -291,19 +291,19 @@ impl Workspace {
         }
         let gen = self.page_gen.get(&page).copied().unwrap_or(0);
         if let Some((pg, g, sel, grips)) = self.grip_cache.borrow().as_ref() {
-            if *pg == page && *g == gen && *sel == self.selection {
+            if *pg == page && *g == gen && *sel == self.sel() {
                 return grips.clone();
             }
         }
         let grips = self.grips_compute(page);
-        *self.grip_cache.borrow_mut() = Some((page, gen, self.selection.clone(), grips.clone()));
+        *self.grip_cache.borrow_mut() = Some((page, gen, self.sel(), grips.clone()));
         grips
     }
 
     fn grips_compute(&mut self, page: i64) -> Vec<(P, u8)> {
         let items = self.page_items(page);
         let Some(m) = self.session.as_ref().and_then(|s| s.model(page)) else { return vec![] };
-        let sel: std::collections::HashSet<usize> = self.selection.iter().copied().collect();
+        let sel: std::collections::HashSet<usize> = self.sel().iter().copied().collect();
         let groups: Vec<(usize, usize)> =
             m.devices.iter().filter(|d| d.members.iter().any(|i| sel.contains(&i.slot_in(&m)))).map(|d| (d.id.slot_in(&m), d.last().slot_in(&m))).take(MAX_GROUPS).collect();
         let mut out: Vec<(P, u8)> = Vec::new();

@@ -218,7 +218,7 @@ impl Workspace {
         let pins = self.pin_marks(page);
         let Some(m) = self.session.as_ref().and_then(|s| s.model(page)) else { return };
         // freie Anschlüsse der gewählten Objekte; Ziele nicht an der Auswahl selbst
-        let sel: HashSet<usize> = self.selection.iter().copied().collect();
+        let sel: HashSet<usize> = self.sel().iter().copied().collect();
         let own: Vec<P> = m.pins().filter(|(_, p)| sel.contains(&p.id.slot_in(&m))).map(|(_, p)| p.at).collect();
         let sources: Vec<P> = pins.iter().filter(|m| !m.1 && own.iter().any(|q| same(*q, m.0))).map(|m| m.0).collect();
         let exclude = |p: P| own.iter().any(|q| same(*q, p));

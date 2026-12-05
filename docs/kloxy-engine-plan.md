@@ -336,7 +336,8 @@ E2 in Schritten, jeder für sich prüfbar:
 | Schritt | Inhalt | Stand |
 |---|---|---|
 | E2.1 | Feste Kennungen: jedes Objekt eines Blatts trägt eine Kennung (`Obj::id`, beim Laden 1 … n, neue und kopierte Objekte die nächste freie, `Doc::ids`/`fix_ids`). `ElementId` ist diese Kennung, der Platz in der Zeichenreihenfolge steht im Modell (`Sheet::pos_of`, `at_pos`). Handles der KI sind Kennungen: sie bleiben nach Löschen und Einfügen gültig | fertig |
-| E2.2 | Schreibwege der `Session` mit Kennungen statt Plätzen (setzen, Leitung, verschieben, Text, Stil, löschen); Auswahl der Oberfläche über Kennungen (F4) | offen |
+| E2.2a | Auswahl im Kern über Kennungen (F4): `Workspace::selection` hält `ElementId`, `sel()` liefert die heutigen Plätze, `select`/`set_sel` setzen sie. Löschen oder Einfügen davor verschiebt die Auswahl nicht mehr | fertig |
+| E2.2b | Schreibwege der `Session` mit Kennungen statt Plätzen (setzen, Leitung, verschieben, Text, Stil, löschen); Protokoll zur Oberfläche (Zeichnung, Auswahl, Hover, Befunde) in Kennungen, Umrechnungstabellen nach dem Verschieben fallen weg | offen |
 | E2.3 | Operationen (`Op`) und Transaktion; Vorschlag der KI als offene Transaktion, Protokoll der Agenten als Liste von Operationen | offen |
 | E2.4 | Leiter als Element (M4): Enden aus der Geometrie abgelesen, mit der heutigen Netzlogik verglichen | offen |
 | E2.5 | Gerät und Darstellung (M3); Nachführen statt neu bauen, R-Baum (F2) | offen |

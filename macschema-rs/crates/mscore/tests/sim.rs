@@ -250,8 +250,7 @@ fn commands_toggle_the_simulation_and_the_view_follows_edits() {
     // eine Änderung am Schema (Leitung gelöscht): die Färbung folgt dem neuen Stand
     let v0 = w.sim_view().unwrap();
     let wire = v0.pages.iter().find(|p| p.page == 12).and_then(|p| p.wires.iter().find(|g| !g.live.is_empty())).and_then(|g| g.objs.first().copied()).unwrap();
-    w.selection = vec![wire];
-    w.sel_page = 12;
+    w.select(12, vec![wire]);
     assert!(exec(&mut w, "mod.delete").ok);
     let v1 = w.sim_view().unwrap();
     assert_eq!(v1.gen, w.gen);

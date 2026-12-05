@@ -255,8 +255,7 @@ fn dragging_snaps_the_anchor_absolutely_and_keeps_wires_attached() {
     let slanted0 = slanted_lines(&w);
     let ends0 = line_ends(&w);
     let connected: Vec<P> = pins.iter().copied().filter(|p| ends0.iter().any(|e| (e[0] - p[0]).abs() < 0.01 && (e[1] - p[1]).abs() < 0.01)).collect();
-    w.selection = ids.clone();
-    w.sel_page = PAGE;
+    w.select(PAGE, ids.clone());
     let start = [anchor[0] + 2.0, anchor[1] + 2.0];
     let begin = |w: &mut Workspace| {
         w.tool.drag = Some(Drag { page: PAGE, start, moved: ids.clone(), d: [0.0, 0.0], anchor: w.drag_anchor(PAGE, &ids), active: false, exact: false, pins: vec![], frame: None });
@@ -316,8 +315,7 @@ fn move_tool_uses_the_snapped_points_exactly() {
     let moving = w.session.as_ref().unwrap().doc(PAGE).unwrap().objects.len() - 1;
     put_line(&mut w, [9500.0, 9300.0], [9600.0, 9300.0]);
     put_line(&mut w, [9507.0, 9309.0], [9607.0, 9309.0]);
-    w.selection = vec![moving];
-    w.sel_page = PAGE;
+    w.select(PAGE, vec![moving]);
     assert!(w.start_move().is_ok());
     // Basispunkt: das Ende (9003, 9004); Ziel: das Ende (9507, 9309): Abstand (504, 305), nicht auf Raster
     w.input(ev("down", 9003.4, 9004.3, false));
@@ -412,8 +410,7 @@ fn dragging_with_absurd_pointer_values_keeps_the_document_finite() {
         let mut w = open_sample();
         w.set_grid_snap(snap);
         let ids = first_device(&w);
-        w.selection = ids.clone();
-        w.sel_page = PAGE;
+        w.select(PAGE, ids.clone());
         let start = w.drag_anchor(PAGE, &ids).unwrap();
         w.tool.drag = Some(Drag { page: PAGE, start, moved: ids.clone(), d: [0.0, 0.0], anchor: w.drag_anchor(PAGE, &ids), active: false, exact: false, pins: vec![], frame: None });
         w.input(ev("move", 1.7e308, -1.7e308, false));

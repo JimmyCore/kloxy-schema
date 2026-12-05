@@ -110,7 +110,7 @@ fn page_objects_list_devices_wires_and_texts_with_clickable_ids() {
     let r = exec_arg(&mut w, "sel.set", Some(&format!("blatt=12;ids={ids}")));
     assert!(r.ok, "{}", r.message);
     assert_eq!(w.sel_page, 12);
-    assert!(first.ids.iter().all(|i| w.selection.contains(i)));
+    assert!(first.ids.iter().all(|i| w.sel().contains(i)));
     // kein Objekt kommt in zwei Zeilen vor
     let mut all: Vec<usize> = o.groups.iter().flat_map(|g| g.rows.iter().flat_map(|r| r.ids.clone())).collect();
     let n = all.len();
