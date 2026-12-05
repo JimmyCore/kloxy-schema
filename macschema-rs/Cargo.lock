@@ -2612,6 +2612,7 @@ dependencies = [
  "pdf-writer",
  "png 0.17.16",
  "resvg",
+ "roxmltree",
  "windows",
  "zune-core",
  "zune-jpeg",

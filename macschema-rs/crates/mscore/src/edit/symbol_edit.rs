@@ -69,7 +69,7 @@ pub fn company_library() -> PathBuf {
     company_dir().join("Symbole").join(format!("{LIB_NAME}.ewl"))
 }
 
-fn same_path(a: &Path, b: &Path) -> bool {
+pub(crate) fn same_path(a: &Path, b: &Path) -> bool {
     match (a.canonicalize(), b.canonicalize()) {
         (Ok(x), Ok(y)) => x == y,
         _ => a == b,
@@ -661,7 +661,7 @@ fn write_symbol(w: &mut Workspace, root: &Path, group: &str, group_name: &str, i
 
 /// Die Symbolsuche (Wähler, Index) sieht Änderungen an einer Bibliothek sofort; die Oberfläche über den Zähler
 /// `symbols::rev` (Symbolbaum, Vorschaubilder).
-fn refresh_library(w: &mut Workspace, root: &Path) {
+pub(crate) fn refresh_library(w: &mut Workspace, root: &Path) {
     let lib = Library::open(root);
     match w.book.libs.iter_mut().find(|l| same_path(&l.root, root)) {
         Some(l) => *l = lib,
@@ -672,7 +672,7 @@ fn refresh_library(w: &mut Workspace, root: &Path) {
     crate::base::symbols::bump_rev();
 }
 
-fn valid_group(code: &str) -> bool {
+pub(crate) fn valid_group(code: &str) -> bool {
     !code.is_empty() && code.len() <= 3 && code.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
 }
 

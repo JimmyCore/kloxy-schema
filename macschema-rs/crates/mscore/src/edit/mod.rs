@@ -4,3 +4,4 @@ pub mod catalog_edit;
 pub(crate) mod catalog_import;
 pub(crate) mod symbol_draw;
 pub mod symbol_edit;
+pub mod symbol_io;
