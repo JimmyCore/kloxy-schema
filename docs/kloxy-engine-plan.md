@@ -316,10 +316,18 @@ streut; für Vergleiche zwischen Etappen den Lauf zweimal machen.
 - **M2 fertig** (`e41edf2`): `kxmodel` ohne EWF-Begriffe. `Class` (mit `Equipment`, `is_reference`), `Role`,
   `Field::Label`, `Align`. Symbolart, Erweiterung, Bindung und Rechtecke «wie in der Datei» stehen in der
   Seitentabelle `msformat::model::Ewf` (`read(doc)`, `Session::ewf(page)`, gleicher Zwischenspeicher wie `model`).
-- **Drei Sperrklinken** in `msformat/tests/raw_access.rs`, alle dürfen nur sinken: Rohzugriffe 84, Umrechnungen
-  Handle/Kennung 171, EWF-Begriffe ausserhalb `msformat` 28 (Anzeige der Objektart, Rechtecke für Beschriftungen,
-  Werkzeuge der KI).
-- **Offen in E1**: die 84 Rohzugriffe auf das Modell umstellen; die Umrechnungen fallen mit E2 weg.
+- **Rohzugriffe 0** (vorher 84): Das Modell kennt dazu Listen- und Arbeitsfelder (`Table`, `ListOf`), den Rahmen
+  des Symbols (`Device::frame`), den Punkt eines Gerätetexts, Ecken und Füllung von Vielecken und die Id des
+  Bibliothekssymbols (aus dem `Ext`-Satz; vorher immer leer). Was Format bleibt, steht in `msformat`: Sperrschlüssel
+  (`Doc::object_key`), Formularobjekte (`Obj::set_line`, `set_rect`), Zeichnung als Symbolform (`Shape::from_obj`),
+  Listen neu nummerieren (`model::renumber_lists`), Gerät zum Datensatz (`Session::device_objects`, `device_symbol`,
+  `device_pins`).
+- **Drei Sperrklinken** in `msformat/tests/raw_access.rs`: Rohzugriffe verboten; Umrechnungen Handle/Kennung 206
+  (stieg mit der Umstellung, jede Rohstelle wurde Modellabfrage plus Umrechnung; fällt mit E2); EWF-Begriffe
+  ausserhalb `msformat` 33 (Anzeige der Objektart, Rechtecke für Beschriftungen, Vorlagen mit EWF-Feldnamen,
+  Werkzeuge der KI), darf nur sinken.
+- **Offen in E1**: Messlatte nach der Etappe; dann E2 (feste Kennungen statt Listenplätze in Werkzeugen und
+  Oberfläche).
 
 ## 5. Warum das die Fehler der KI senkt
 

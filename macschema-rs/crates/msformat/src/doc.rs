@@ -24,6 +24,16 @@ impl Obj {
         Obj { rec: Record::new(format!("Obj {kind}")), style }
     }
 
+    /// Setzt Anfang und Ende einer Linie (`line x1 y1 x2 y2`).
+    pub fn set_line(&mut self, a: [f64; 2], b: [f64; 2]) {
+        self.raw_set_nums("line", &[a[0], a[1], b[0], b[1]]);
+    }
+
+    /// Setzt den Rahmen (`rect x y w h`: linke untere Ecke, Breite, Höhe) eines Texts, Felds oder einer Fläche.
+    pub fn set_rect(&mut self, at: [f64; 2], w: f64, h: f64) {
+        self.raw_set_nums("rect", &[at[0], at[1], w, h]);
+    }
+
     /// Objektart, wie sie in der Datei steht (`Symb`, `Line` …). Nur fürs Format: Fachlogik fragt `crate::model`.
     pub fn raw_kind(&self) -> String {
         self.rec.head_value()
@@ -338,6 +348,27 @@ impl Doc {
     /// Group containing object `i`, if any.
     pub fn group_of(&self, i: usize) -> Option<(usize, usize)> {
         self.groups().into_iter().find(|(s, e)| *s <= i && i <= *e)
+    }
+
+    /// Bleibender Schlüssel von Objekt `idx`, wie es in der Datei steht: ein Gerät (aus `groups`) an Symbolart und
+    /// Einfügepunkt (`dev|MGer_M|x|y`), sonst Objektart, Umriss und Text (`obj|Line|x0|y0|x1|y1|`). Gespeichert (die
+    /// Sperren der Objekte), darum unverändert lassen.
+    pub fn object_key(&self, idx: usize, groups: &[(usize, usize)]) -> Option<String> {
+        fn r(v: f64) -> String {
+            let t = (v * 10.0).round() / 10.0;
+            // „-0.0“ und „0.0“ sind dieselbe Lage
+            format!("{:.1}", if t == 0.0 { 0.0 } else { t })
+        }
+        let o = self.objects.get(idx)?;
+        if let Some((a, b)) = groups.iter().find(|(a, b)| (*a..=*b).contains(&idx)) {
+            let s = self.objects[*a..=*b].iter().find(|x| x.raw_kind() == "Symb")?;
+            let pt = s.raw_nums("pt").filter(|v| v.len() >= 2)?;
+            let kind = s.raw_get("kind").unwrap_or_default().trim().to_string();
+            return Some(format!("dev|{kind}|{}|{}", r(pt[0]), r(pt[1])));
+        }
+        let bb = o.bbox()?;
+        let text = o.text().unwrap_or_default().trim().to_string();
+        Some(format!("obj|{}|{}|{}|{}|{}|{text}", o.raw_kind(), r(bb[0]), r(bb[1]), r(bb[2]), r(bb[3])))
     }
 
     /// Serialises the document. Untouched documents are byte identical

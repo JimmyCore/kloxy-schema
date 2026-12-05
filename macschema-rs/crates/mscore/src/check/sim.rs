@@ -8,6 +8,7 @@
 use crate::commands::CommandOut;
 use crate::out::out;
 use crate::workspace::Workspace;
+use msformat::model::{Slot, Sym};
 use msformat::session::nets::Potentials;
 use msformat::session::sim::{self, simulate, Operator, Phase, SimResult, SimState, TimerKind};
 use serde::Serialize;
@@ -422,9 +423,9 @@ impl Workspace {
                 })
                 .collect();
             let mut marks: BTreeMap<&'static str, Vec<usize>> = BTreeMap::new();
-            if let Some(doc) = self.session.as_ref().and_then(|s| s.doc(page)) {
-                for (s, e) in doc.groups() {
-                    let Some(id) = doc.objects[s..=e].iter().find(|o| o.raw_kind() == "Symb").and_then(|o| o.raw_int("sym")) else { continue };
+            if let Some(m) = self.session.as_ref().and_then(|s| s.model(page)) {
+                for d in &m.devices {
+                    let Some(id) = d.device.map(|x| x.sym()) else { continue };
                     let root = sim::root_of(&pot, id);
                     let c = if r.energized.contains(&id) {
                         Some(ENERGIZED)
@@ -438,7 +439,7 @@ impl Workspace {
                         None
                     };
                     if let Some(c) = c {
-                        marks.entry(c).or_default().extend(s..=e);
+                        marks.entry(c).or_default().extend(d.members.iter().map(|i| i.slot()));
                     }
                 }
             }
@@ -488,15 +489,12 @@ impl Workspace {
     pub fn sim_devices(&mut self, page: i64, area: Option<[f64; 4]>) -> Result<Vec<SimDevice>, String> {
         let (pot, r) = self.sim_result()?;
         let state = self.chk.sim.state.clone();
-        let Some(doc) = self.session.as_ref().and_then(|s| s.doc(page)) else { return Ok(vec![]) };
+        let Some(m) = self.session.as_ref().and_then(|s| s.model(page)) else { return Ok(vec![]) };
         let mut syms: Vec<i64> = Vec::new();
-        for o in &doc.objects {
-            if o.raw_kind() != "Symb" {
-                continue;
-            }
-            let Some(id) = o.raw_int("sym") else { continue };
-            let Some(pt) = o.raw_nums("pt") else { continue };
-            let inside = area.map(|b| pt.len() >= 2 && pt[0] >= b[0] && pt[0] <= b[2] && pt[1] >= b[1] && pt[1] <= b[3]).unwrap_or(true);
+        for d in &m.devices {
+            let Some(id) = d.device.map(|x| x.sym()) else { continue };
+            let pt = d.at;
+            let inside = area.map(|b| pt[0] >= b[0] && pt[0] <= b[2] && pt[1] >= b[1] && pt[1] <= b[3]).unwrap_or(true);
             if inside && !syms.contains(&id) {
                 syms.push(id);
             }

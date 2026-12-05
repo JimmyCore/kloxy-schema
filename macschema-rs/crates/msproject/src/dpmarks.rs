@@ -16,6 +16,7 @@ use crate::plant::PlantModel;
 use crate::princlabel::{aggregate_for, symb_geometry};
 use mscatalog::Catalog;
 use msformat::draw::text_width;
+use msformat::model::Slot;
 use msformat::session::Session;
 use serde::{Deserialize, Serialize};
 
@@ -82,16 +83,19 @@ pub fn wanted(plant: &PlantModel, cat: &Catalog, aks: &str) -> Vec<(String, Stri
     t.expected_points(&a.params).into_iter().map(|p| (p.code, p.template.text.clone())).collect()
 }
 
+fn near(a: f64, b: f64) -> bool {
+    (a - b).abs() <= TOL
+}
+
 fn find_oval(s: &Session, page: i64, p: [f64; 2]) -> Option<usize> {
-    let doc = s.doc(page)?;
-    doc.objects.iter().position(|o| {
-        o.raw_kind() == "Oval" && o.raw_nums("rect").is_some_and(|r| r.len() >= 4 && (r[0] - p[0]).abs() <= TOL && (r[1] - p[1]).abs() <= TOL && (r[2] - W).abs() <= TOL && (r[3] - H).abs() <= TOL)
-    })
+    let m = s.model(page)?;
+    let fits = |b: [f64; 4]| near(b[0], p[0]) && near(b[1], p[1]) && near(b[2] - b[0], W) && near(b[3] - b[1], H);
+    m.shapes.iter().find(|x| x.kind == kxmodel::ShapeKind::Oval && x.bbox.is_some_and(fits)).map(|x| x.id.slot())
 }
 
 fn find_text(s: &Session, page: i64, p: [f64; 2]) -> Option<usize> {
-    let doc = s.doc(page)?;
-    doc.objects.iter().position(|o| o.raw_kind() == "Text" && o.raw_nums("rect").is_some_and(|r| r.len() >= 2 && (r[0] - p[0]).abs() <= TOL && (r[1] - p[1]).abs() <= TOL))
+    let m = s.model(page)?;
+    m.texts.iter().find(|t| near(t.at[0], p[0]) && near(t.at[1], p[1])).map(|t| t.id.slot())
 }
 
 /// Where the text of the mark at `slot` stands: centred in the oval.

@@ -119,7 +119,7 @@ impl Workspace {
     /// Netz und Pakete machen auf einem Schaltschrank-Blatt keinen Sinn (sie liefen durch das Bild).
     fn rails_allowed(&self, page: i64) -> Result<(), String> {
         let doc = self.session.as_ref().and_then(|s| s.doc(page)).ok_or("Kein Blatt gewählt.")?;
-        if !msformat::model::sheet(doc).works.is_empty() {
+        if msformat::model::sheet(doc).works().next().is_some() {
             return Err("Auf einem Schaltschrank-Blatt gibt es keine Netzschienen und Pakete – bitte ein Schema-Blatt wählen.".into());
         }
         if self.session.as_ref().map(|s| s.is_principle_sheet(page)).unwrap_or(false) {

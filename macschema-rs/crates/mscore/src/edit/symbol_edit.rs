@@ -22,10 +22,7 @@ use crate::docs::projdata::company_dir;
 use crate::out::out_plain as out;
 use crate::workspace::Workspace;
 use msformat::library::{Library, SymbolFile};
-use msformat::num::key_nums;
-use msformat::raw::Line;
-use msformat::style::{base_kind, Attr};
-use msformat::symdraw::{Pen, Shape, ShapeKind};
+use msformat::symdraw::Shape;
 use msformat::symwrite::{read_groups, save_symbol, spec_from_file, FieldSpec, PinSpec, SymbolSpec};
 use msproject::fieldsymbols::{create_company_library, LIB_NAME, SECTOR};
 use msproject::ports::PortTable;
@@ -230,8 +227,7 @@ fn list_library(root: &Path, query: &str) -> (Vec<SymbolRow>, usize) {
 /// Kennung des gewählten Geräts (Bibliotheks-Kennung des Symbols im Projekt).
 fn selected_device(w: &Workspace) -> Option<String> {
     let s = w.session.as_ref()?;
-    let doc = s.doc(w.sel_page)?;
-    let sym = w.selection.iter().filter_map(|i| doc.objects.get(*i)).find_map(|o| o.raw_int("sym").filter(|x| *x > 0))?;
+    let sym = w.selection.iter().find_map(|i| s.sym_of_object(w.sel_page, *i))?;
     s.project()?.sym(sym)?.get_str("sign").map(|v| v.trim().to_string()).filter(|v| !v.is_empty())
 }
 
@@ -246,37 +242,7 @@ fn selected_shapes(w: &Workspace) -> (Vec<Shape>, usize) {
             skipped += 1;
             continue;
         }
-        let kind = o.raw_kind();
-        let base = base_kind(&kind);
-        let st = &o.style;
-        let pen = Pen {
-            width: st.num(Attr::Lsize).unwrap_or(1.0),
-            dashed: st.get(Attr::Lkind).map(|v| v.trim() != "0" && !v.trim().is_empty()).unwrap_or(false),
-            filled: st.get(Attr::Fkind).map(|v| v.trim() != "0" && !v.trim().is_empty()).unwrap_or(false),
-        };
-        let shape = match base {
-            "Line" => o.raw_nums("line").filter(|n| n.len() >= 4).map(|n| Shape::line([n[0], n[1]], [n[2], n[3]], pen)),
-            "Rect" => o.raw_nums("rect").filter(|n| n.len() >= 4).map(|n| Shape::rect([n[0], n[1]], [n[0] + n[2], n[1] + n[3]], pen)),
-            "Oval" => o.raw_nums("rect").filter(|n| n.len() >= 4).map(|n| Shape::oval([n[0], n[1]], [n[0] + n[2], n[1] + n[3]], pen)),
-            "Text" => match (o.text(), o.raw_nums("rect")) {
-                (Some(t), Some(n)) if n.len() >= 2 && !t.trim().is_empty() => Some(Shape::text([n[0], n[1]], &t, st.num(Attr::Tsize).unwrap_or(12.0))),
-                _ => None,
-            },
-            "Poly" => {
-                let pts: Vec<Vec<f64>> = o.rec.lines.iter().filter(|l| l.key_str() == "pt").map(|l| msformat::num::parse_nums(l.value())).filter(|n| n.len() >= 2).collect();
-                (pts.len() >= 2).then(|| {
-                    let mut lines = vec![Line::new(format!("Poly {}", pts.len()))];
-                    lines.extend(pts.iter().map(|p| Line::new(key_nums("pt", &[p[0], p[1]]))));
-                    lines.push(Line::new("end"));
-                    let mut s = Shape::line([0.0, 0.0], [0.0, 0.0], pen);
-                    s.kind = ShapeKind::Other("Poly".into());
-                    s.lines = lines;
-                    s
-                })
-            }
-            _ => None,
-        };
-        match shape {
+        match Shape::from_obj(o) {
             Some(s) => shapes.push(s),
             None => skipped += 1,
         }

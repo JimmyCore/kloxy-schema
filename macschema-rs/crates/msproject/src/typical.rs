@@ -16,6 +16,7 @@ use crate::plant::PlantModel;
 use crate::princlabel::{self, PrincipleTemplate, Side};
 use mscatalog::Catalog;
 use msformat::library::SymbolFile;
+use msformat::model::Slot;
 use msformat::session::Session;
 use std::collections::{BTreeMap, HashMap};
 
@@ -343,7 +344,7 @@ pub fn place(
     for part in &t.parts {
         let file = company_symbol(part.symbol).ok_or_else(|| format!("Das Firmensymbol {} gibt es nicht.", part.symbol))?;
         let range = s.place_symbol(page, &file, at(part.at), None).ok_or_else(|| format!("{} konnte nicht gesetzt werden.", part.symbol))?;
-        let sym = s.doc(page).and_then(|d| range.clone().find_map(|i| (d.objects[i].raw_kind() == "Symb").then(|| d.objects[i].raw_int("sym")).flatten())).ok_or("Symbol ohne Eintrag im Projekt.")?;
+        let sym = s.sym_of_object(page, range.start).ok_or("Symbol ohne Eintrag im Projekt.")?;
         syms.insert(part.key, (sym, at(part.at)));
         if let Some((code, name)) = part.aggregate {
             let ty = cat.type_for_code(code);
@@ -377,8 +378,8 @@ pub fn place(
         }
         out.pipes += 1;
         // the longest leg carries the arrow and the short code
-        let geom = |i: usize| s.doc(page).and_then(|d| d.objects.get(i)).and_then(|o| o.raw_nums("line")).filter(|v| v.len() >= 4).map(|v| ([v[0], v[1]], [v[2], v[3]]));
-        let leg = new.iter().filter_map(|i| geom(*i)).max_by(|x, y| len(x).total_cmp(&len(y)));
+        let sheet = s.model(page);
+        let leg = new.iter().filter_map(|i| sheet.as_ref()?.line_ends(i.eid())).max_by(|x, y| len(x).total_cmp(&len(y)));
         if let Some((p, q)) = leg {
             let mid = [(p[0] + q[0]) / 2.0, (p[1] + q[1]) / 2.0];
             if pipe.arrow {

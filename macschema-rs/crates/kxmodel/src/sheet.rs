@@ -27,6 +27,8 @@ pub struct DevText {
     pub device: Option<DeviceId>,
     /// Ausrichtung, wenn angegeben
     pub align: Option<Align>,
+    /// Punkt des Texts: bei Anschluss und Anschlusspunkt der Punkt selbst, sonst die Ecke des Textrahmens
+    pub at: Option<P>,
 }
 
 /// Ein Gerät auf dem Blatt (eine Symbolgruppe).
@@ -49,6 +51,8 @@ pub struct Device {
     pub at: P,
     /// Umriss aus allen Teilen des Geräts (Symbol, Texte, Anschlüsse), x0, y0, x1, y1
     pub bbox: Option<Rect>,
+    /// Rahmen der Zeichnung des Symbols (ohne Texte), x0, y0, x1, y1
+    pub frame: Option<Rect>,
     /// Gerät im Projekt (gleich auf allen Blättern)
     pub device: Option<DeviceId>,
     /// Teilsymbol: das Gerät des Hauptsymbols, z. B. ein Kontakt auf seine Spule
@@ -154,6 +158,10 @@ pub struct Shape {
     pub bbox: Option<Rect>,
     /// Anfang und Ende, bei einer Linie
     pub ends: Option<(P, P)>,
+    /// Ecken eines Vielecks, in Reihenfolge (geschlossen: der letzte gleich dem ersten)
+    pub points: Vec<P>,
+    /// mit gefüllter Fläche
+    pub filled: bool,
 }
 
 /// Art eines Formularteils.
@@ -172,6 +180,46 @@ pub struct FormItem {
     pub id: ElementId,
     pub kind: FormKind,
     pub text: Option<String>,
+}
+
+/// Was eine Liste aufzählt.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ListOf {
+    /// Inhaltsverzeichnis: die Blätter
+    Pages,
+    /// Stückliste: die Artikel
+    Parts,
+    /// Klemmenplan
+    Terminals,
+    /// Kabelliste
+    Cables,
+    /// Geräteliste der Schaltschrank-Ansicht
+    Cabinet,
+    Other,
+}
+
+/// Art eines Listen- oder Arbeitsfelds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum TableKind {
+    /// Liste mit festen Zeilen (Klemmenplan, Stückliste …)
+    List(ListOf),
+    /// Arbeitsfeld: Schaltschrank-Ansicht eines Orts
+    Work,
+}
+
+/// Ein Listen- oder Arbeitsfeld: das Blatt ist ein Listenblatt.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Table {
+    pub id: ElementId,
+    pub kind: TableKind,
+    /// erster Eintrag, den die Liste zeigt (ab 1)
+    pub first: usize,
+    /// Zahl der Zeilen, wie gedruckt
+    pub rows: usize,
+    /// davon mit Inhalt
+    pub filled: usize,
+    /// Ort der Schaltschrank-Ansicht (nur Arbeitsfeld), sonst leer
+    pub place: String,
 }
 
 /// Welcher Teil eines Geräts ein Objekt ist.
@@ -227,10 +275,8 @@ pub struct Sheet {
     pub shapes: Vec<Shape>,
     /// Teile des Formulars (Rahmen, Schriftfeld): gesperrt, nie Teil eines Vorschlags; aufsteigend
     pub form: Vec<ElementId>,
-    /// Listen- und Arbeitsfelder (Klemmenplan, Stückliste …): das Blatt ist ein Listenblatt
-    pub tables: Vec<ElementId>,
-    /// davon die Arbeitsfelder (Schaltschrank-Ansicht)
-    pub works: Vec<ElementId>,
+    /// Listen- und Arbeitsfelder (Klemmenplan, Stückliste, Schaltschrank-Ansicht): das Blatt ist ein Listenblatt
+    pub tables: Vec<Table>,
     /// Formularteile mit ihrer Art (alle gesperrten Objekte, wie `form`)
     pub form_items: Vec<FormItem>,
     /// Gerätetexte ausserhalb einer Gruppe (selten, z. B. ein Kennzeichen, das allein steht)
@@ -382,6 +428,19 @@ impl Sheet {
         self.devices.iter().flat_map(|d| d.pins.iter().map(move |p| (d, p)))
     }
 
+    /// Die Listen des Blatts (ohne Arbeitsfelder).
+    pub fn lists(&self) -> impl Iterator<Item = (&Table, ListOf)> {
+        self.tables.iter().filter_map(|t| match t.kind {
+            TableKind::List(of) => Some((t, of)),
+            TableKind::Work => None,
+        })
+    }
+
+    /// Die Arbeitsfelder (Schaltschrank-Ansichten) des Blatts.
+    pub fn works(&self) -> impl Iterator<Item = &Table> {
+        self.tables.iter().filter(|t| t.kind == TableKind::Work)
+    }
+
     /// Ist das Element ein Teil des Formulars?
     pub fn is_form(&self, id: ElementId) -> bool {
         self.form.binary_search(&id).is_ok()
@@ -408,6 +467,7 @@ mod tests {
             role,
             at,
             bbox: None,
+            frame: None,
             device: None,
             master: None,
             pins: vec![],
@@ -427,18 +487,7 @@ mod tests {
             ],
             ..Default::default()
         };
-        s.devices[0].texts.push(DevText {
-            id: e(1),
-            field: Field::Tag,
-            text: " -X1
-"
-            .into(),
-            size: 12.0,
-            bold: false,
-            font: String::new(),
-            device: None,
-            align: None,
-        });
+        s.devices[0].texts.push(DevText { id: e(1), field: Field::Tag, text: " -X1\n".into(), size: 12.0, bold: false, font: String::new(), device: None, align: None, at: None });
         assert_eq!(s.terminal_rows(), vec![(830.0, vec![400.0]), (434.0, vec![100.0, 120.0])]);
         assert_eq!(s.device_of(e(4)).map(|d| d.id), Some(e(3)));
         assert_eq!(s.devices[1].last(), e(5));
@@ -451,7 +500,7 @@ mod tests {
     }
 
     fn text(id: u32, field: Field, device: i64) -> DevText {
-        DevText { id: e(id), field, text: String::new(), size: 10.0, bold: false, font: String::new(), device: Some(DeviceId::from_i64(device)), align: None }
+        DevText { id: e(id), field, text: String::new(), size: 10.0, bold: false, font: String::new(), device: Some(DeviceId::from_i64(device)), align: None, at: None }
     }
 
     #[test]

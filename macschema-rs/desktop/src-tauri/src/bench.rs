@@ -1,6 +1,7 @@
 //! Prüfstand (`--bench Ergebnis.json`): Messlauf der Oberfläche, Bilder und Protokoll neben der Messdatei.
 
 use crate::kern::CoreHandle;
+use msformat::model::Slot;
 use std::path::PathBuf;
 use tauri::ipc::{InvokeBody, Request};
 use tauri::{AppHandle, State};
@@ -14,14 +15,11 @@ pub async fn bench_target(core: State<'_, CoreHandle>, page: i64) -> Result<Opti
     core.call(move |c| {
         let items = c.page_items(page);
         let s = c.session.as_ref()?;
-        let doc = s.doc(page)?;
-        for (a, b) in doc.groups() {
-            if !(a..=b).any(|i| doc.objects.get(i).map(|o| o.raw_kind() == "sAns").unwrap_or(false)) {
-                continue;
-            }
+        let m = s.model(page)?;
+        for d in m.devices.iter().filter(|d| !d.pins.is_empty()) {
             for it in items.iter() {
                 if let (Some(o), msformat::draw::Prim::Path { pts, .. }) = (it.obj, &it.prim) {
-                    if o >= a && o <= b && pts.len() >= 2 {
+                    if d.contains(o.eid()) && pts.len() >= 2 {
                         return Some(pts[0]);
                     }
                 }

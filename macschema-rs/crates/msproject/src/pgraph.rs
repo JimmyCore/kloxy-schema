@@ -21,8 +21,10 @@ use crate::media::MediaTable;
 use crate::pipearrow::direction_of;
 use crate::plant::PlantModel;
 use crate::ports::PortTable;
+use kxmodel::{Field, ShapeKind};
 use msformat::library::SymbolFile;
-use msformat::session::nets::{is_wire, Severity};
+use msformat::model::{Slot, Sym};
+use msformat::session::nets::Severity;
 use msformat::session::Session;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -145,38 +147,22 @@ fn role(text: &str) -> Option<&'static str> {
 /// The pipe network of a page. `find` gives a library symbol by its id (for the names of its ports).
 pub fn build(s: &Session, page: i64, media: &MediaTable, ports: &PortTable, find: &dyn Fn(&str) -> Option<SymbolFile>) -> PGraph {
     let mut g = PGraph { page, ..Default::default() };
-    let Some(doc) = s.doc(page) else { return g };
+    let (Some(doc), Some(m)) = (s.doc(page), s.model(page)) else { return g };
 
     // pipes and dots
-    let mut lines: Vec<(usize, [f64; 2], [f64; 2])> = Vec::new();
-    let mut dots: Vec<[f64; 2]> = Vec::new();
-    for (i, o) in doc.objects.iter().enumerate() {
-        match o.raw_kind().as_str() {
-            "Line" if is_wire(o) => {
-                if let Some(v) = o.raw_nums("line").filter(|v| v.len() >= 4) {
-                    lines.push((i, [v[0], v[1]], [v[2], v[3]]));
-                }
-            }
-            "Point" => {
-                if let Some(v) = o.raw_nums("pt").filter(|v| v.len() >= 2) {
-                    dots.push([v[0], v[1]]);
-                }
-            }
-            _ => {}
-        }
-    }
+    let lines: Vec<(usize, [f64; 2], [f64; 2])> = m.wires.iter().map(|w| (w.id.slot(), w.a, w.b)).collect();
+    let dots: Vec<[f64; 2]> = m.junctions.iter().map(|j| j.at).collect();
 
     // connection points with their names: the k-th `sPnt` of a device is the k-th point of its library symbol
     let mut by_sym: BTreeMap<i64, Vec<usize>> = BTreeMap::new();
     let mut port_objs: Vec<(usize, [f64; 2], i64)> = Vec::new();
-    for (i, o) in doc.objects.iter().enumerate() {
-        if o.raw_kind() == "sPnt" {
-            if let Some(p) = o.raw_nums("pt").filter(|v| v.len() >= 2) {
-                let sym = s.sym_of_object(page, i).unwrap_or(0);
-                by_sym.entry(sym).or_default().push(port_objs.len());
-                port_objs.push((i, [p[0], p[1]], sym));
-            }
-        }
+    let mut points: Vec<&kxmodel::DevText> = m.dev_texts().filter(|t| t.field == Field::Point).collect();
+    points.sort_by_key(|t| t.id);
+    for t in points {
+        let Some(p) = t.at else { continue };
+        let sym = t.device.or_else(|| m.device_of(t.id).and_then(|d| d.device)).map(|d| d.sym()).unwrap_or(0);
+        by_sym.entry(sym).or_default().push(port_objs.len());
+        port_objs.push((t.id.slot(), p, sym));
     }
     let mut named: Vec<PortRef> = Vec::new();
     for (k, (obj, at, sym)) in port_objs.iter().enumerate() {
@@ -238,15 +224,13 @@ pub fn build(s: &Session, page: i64, media: &MediaTable, ports: &PortTable, find
         }
     }
     // flow arrows: a closed filled triangle of at most 25 pt; its middle lies on a pipe
-    for (i, o) in doc.objects.iter().enumerate() {
-        if o.raw_kind() != "Poly" || o.style.get(msformat::style::Attr::Fkind).map(|v| v.trim() == "0" || v.trim().is_empty()).unwrap_or(true) {
-            continue;
-        }
-        let pts = poly_points(o);
+    for sh in m.shapes.iter().filter(|x| x.kind == ShapeKind::Poly && x.filled) {
+        let i = sh.id.slot();
+        let pts = &sh.points;
         if pts.len() != 4 || pts.first() != pts.last() {
             continue;
         }
-        let Some(dir) = direction_of(&pts) else { continue };
+        let Some(dir) = direction_of(pts) else { continue };
         let base = [(pts[1][0] + pts[2][0]) / 2.0, (pts[1][1] + pts[2][1]) / 2.0];
         let size = ((pts[0][0] - base[0]).powi(2) + (pts[0][1] - base[1]).powi(2)).sqrt();
         let wide = ((pts[1][0] - pts[2][0]).powi(2) + (pts[1][1] - pts[2][1]).powi(2)).sqrt();
@@ -318,19 +302,6 @@ pub fn build(s: &Session, page: i64, media: &MediaTable, ports: &PortTable, find
     }
     arrow_findings(&mut g, &lines);
     g
-}
-
-/// The points of a `Poly` object, in order.
-fn poly_points(o: &msformat::doc::Obj) -> Vec<[f64; 2]> {
-    o.rec
-        .lines
-        .iter()
-        .filter(|l| l.key() == b"pt")
-        .filter_map(|l| {
-            let v: Vec<f64> = l.value_str().split_whitespace().filter_map(|x| x.parse().ok()).collect();
-            (v.len() >= 2).then(|| [v[0], v[1]])
-        })
-        .collect()
 }
 
 /// Words of a port name that say the fluid comes in, or goes out.

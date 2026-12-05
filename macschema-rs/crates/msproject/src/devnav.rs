@@ -12,6 +12,7 @@
 use crate::plant::PlantModel;
 use crate::princlabel::{aggregate_for, field_text, page_of_sym};
 use msformat::library::Article;
+use msformat::model::Slot;
 use msformat::session::chantext::ChanReport;
 use msformat::session::Session;
 use std::collections::BTreeMap;
@@ -175,8 +176,9 @@ pub fn cabinet_of(s: &Session, sym: i64) -> Option<CabRef> {
     let listed = in_list.is_some();
     let ort = in_list.or_else(own)?;
     let view = s.page_list().into_iter().find_map(|(n, _)| {
-        let d = s.doc(n)?;
-        d.objects.iter().position(|o| o.raw_kind() == "Work" && o.raw_get("ort").is_some_and(|v| v.trim() == ort)).map(|i| (n, i))
+        let m = s.model(n)?;
+        let view = m.works().find(|t| t.place == ort).map(|t| (n, t.id.slot()));
+        view
     });
     Some(CabRef { sym, ort, view, listed })
 }
@@ -275,9 +277,7 @@ pub fn delete_representations(s: &mut Session, plant: &mut PlantModel, electrica
     let mut out = Deleted::default();
     for d in electrical {
         // the group is looked up again each time: earlier deletions move the indices
-        let idx = s.doc(d.page).and_then(|doc| {
-            doc.groups().into_iter().find(|(a, b)| doc.objects[*a..=*b].iter().any(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(d.sym))).map(|(a, b)| (a..=b).collect::<Vec<_>>())
-        });
+        let idx = s.device_objects(d.page, d.sym);
         if let Some(idx) = idx {
             s.delete_objects(d.page, &idx);
             out.symbols += 1;

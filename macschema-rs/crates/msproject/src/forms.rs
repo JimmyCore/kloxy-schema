@@ -103,7 +103,7 @@ impl Pen {
         let mut st = Style::initial();
         st.set(Attr::Lsize, &fmt(w));
         let mut o = Obj::new("Line_lck", st);
-        o.raw_set_nums("line", &[x1, y1, x2, y2]);
+        o.set_line([x1, y1], [x2, y2]);
         self.objs.push(o);
     }
 
@@ -111,7 +111,7 @@ impl Pen {
         let mut st = Style::initial();
         st.set(Attr::Lsize, &fmt(w));
         let mut o = Obj::new("Rect_lck", st);
-        o.raw_set_nums("rect", &[x1, y1, x2 - x1, y2 - y1]);
+        o.set_rect([x1, y1], x2 - x1, y2 - y1);
         self.objs.push(o);
     }
 
@@ -131,7 +131,7 @@ impl Pen {
     /// Fester Text: `x`/`y` linke untere Ecke des Rahmens, `w` Breite, `just` 0 links, 1 Mitte, 2 rechts.
     fn text(&mut self, x: f64, y: f64, w: f64, text: &str, size: f64, just: u8, bold: bool, grey: bool) {
         let mut o = Obj::new("Text_lck", Self::style(size, just, bold, grey));
-        o.raw_set_nums("rect", &[x, y, w, size.ceil()]);
+        o.set_rect([x, y], w, size.ceil());
         o.set_text(text, Encoding::Utf8);
         self.objs.push(o);
     }
@@ -145,13 +145,13 @@ impl Pen {
     fn field(&mut self, kind: &str, x: f64, y: f64, w: f64, size: f64, just: u8, bold: bool) {
         let mut o = Obj::new("Feld_lck", Self::style(size, just, bold, false));
         o.rec.set("kind", kind);
-        o.raw_set_nums("rect", &[x, y, w, size.ceil()]);
+        o.set_rect([x, y], w, size.ceil());
         self.objs.push(o);
     }
 
     fn logo(&mut self, x: f64, y: f64, w: f64, h: f64) {
         let mut o = Obj::new("Logo_lck", Style::initial());
-        o.raw_set_nums("rect", &[x, y, w, h]);
+        o.set_rect([x, y], w, h);
         o.rec.set("sign", "0");
         o.rec.set("align", "85");
         o.rec.set("logo", "1");

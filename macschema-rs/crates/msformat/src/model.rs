@@ -9,7 +9,9 @@
 
 use crate::doc::{Doc, Obj};
 use crate::style::{self, Attr};
-use kxmodel::{Align, Class, DevPart, DevText, Device, DeviceId, ElementId, Field, FieldKind, FormItem, FormKind, FreeText, Junction, Pin, Role, Shape, ShapeKind, Sheet, What, Wire};
+use kxmodel::{
+    Align, Class, DevPart, DevText, Device, DeviceId, ElementId, Field, FieldKind, FormItem, FormKind, FreeText, Junction, ListOf, Pin, Role, Shape, ShapeKind, Sheet, Table, TableKind, What, Wire,
+};
 use std::collections::HashMap;
 
 /// Symbolart in ihren Teilen: `MGer_M` = Rolle `Main`, Familie `Ger`, Kennbuchstabe `M`.
@@ -105,6 +107,40 @@ pub fn field_kind(f: &Field) -> String {
         Field::Point => "sPnt".into(),
         Field::Label => "Text".into(),
         Field::Other(s) => s.clone(),
+    }
+}
+
+/// Was eine Liste aufzählt, aus der Familie ihrer Art (`Kle_box_col_row` → `Kle`).
+pub fn list_of(kind: &str) -> ListOf {
+    match kind.trim().split('_').next().unwrap_or("") {
+        "Pge" => ListOf::Pages,
+        "Stk" => ListOf::Parts,
+        "Kle" => ListOf::Terminals,
+        "Kab" => ListOf::Cables,
+        "Dev" => ListOf::Cabinet,
+        _ => ListOf::Other,
+    }
+}
+
+/// Listenobjekte der Art `of` neu nummerieren: die erste zeigt Eintrag `first`, jede weitere schliesst an.
+pub fn renumber_lists(doc: &mut Doc, of: ListOf, first: usize) {
+    let mut next = first;
+    for o in doc.objects.iter_mut().filter(|o| o.raw_kind() == "List" && list_of(&o.raw_get("kind").unwrap_or_default()) == of) {
+        let rows = o.rec.lines.iter().filter(|l| l.key() == b"row").count();
+        o.rec.set("first", &next.to_string());
+        next += rows;
+    }
+}
+
+fn table(o: &Obj, i: usize, work: bool) -> Table {
+    let rows: Vec<i64> = o.rec.lines.iter().filter(|l| l.key() == b"row").map(|l| l.value_str().trim().parse().unwrap_or(0)).collect();
+    Table {
+        id: id(i),
+        kind: if work { TableKind::Work } else { TableKind::List(list_of(&o.raw_get("kind").unwrap_or_default())) },
+        first: o.raw_int("first").unwrap_or(1).max(1) as usize,
+        rows: rows.len(),
+        filled: rows.iter().filter(|r| **r != 0).count(),
+        place: if work { o.raw_get("ort").map(|v| v.trim().to_string()).unwrap_or_default() } else { String::new() },
     }
 }
 
@@ -242,7 +278,18 @@ fn align(o: &Obj) -> Option<Align> {
 }
 
 fn dev_text(o: &Obj, obj: usize, field: Field, text: String) -> DevText {
-    DevText { id: id(obj), field, text, size: o.style.tsize(), bold: o.style.tface() & 1 == 1, font: font(o), device: o.raw_int("sym").map(device_id), align: align(o) }
+    let at = pt(o).or_else(|| o.raw_nums("rect").filter(|v| v.len() >= 2).map(|v| [v[0], v[1]]));
+    DevText { id: id(obj), field, text, size: o.style.tsize(), bold: o.style.tface() & 1 == 1, font: font(o), device: o.raw_int("sym").map(device_id), align: align(o), at }
+}
+
+/// Ecken eines Vielecks (`pt` je Ecke).
+fn points(o: &Obj) -> Vec<[f64; 2]> {
+    o.rec.lines.iter().filter(|l| l.key() == b"pt").filter_map(|l| crate::num::parse_nums(l.value()).get(..2).map(|v| [v[0], v[1]])).collect()
+}
+
+/// Ist die Fläche gefüllt (`fkind` nicht leer und nicht 0)?
+fn filled(o: &Obj) -> bool {
+    o.style.get(Attr::Fkind).is_some_and(|v| !(v.trim() == "0" || v.trim().is_empty()))
 }
 
 fn device(doc: &Doc, first: usize, last: usize, ewf: &mut Ewf) -> Option<Device> {
@@ -276,7 +323,8 @@ fn device(doc: &Doc, first: usize, last: usize, ewf: &mut Ewf) -> Option<Device>
         }
         texts.push(dev_text(o, obj, field, text));
     }
-    let symbol_name = sy.raw_get("symbol").map(|s| s.trim().to_string()).unwrap_or_default();
+    // die Id des Bibliothekssymbols steht im Verweis auf die Zeichnung (`Ext n` mit `symbol FHP008`)
+    let symbol_name = sy.raw_int("ext").and_then(|e| doc.ext(e)).and_then(|x| x.get_str("symbol")).or_else(|| sy.raw_get("symbol")).map(|s| s.trim().to_string()).unwrap_or_default();
     let article = sy.raw_get("typ").map(|s| s.trim().to_string()).unwrap_or_default();
     let (class, role) = (code.class(), code.role);
     ewf.devices.insert(id(first), EwfDevice { code, ext: sy.raw_int("ext"), bound });
@@ -290,6 +338,7 @@ fn device(doc: &Doc, first: usize, last: usize, ewf: &mut Ewf) -> Option<Device>
         role,
         at,
         bbox,
+        frame: rect4(sy).map(|r| [r[0].min(r[0] + r[2]), r[1].min(r[1] + r[3]), r[0].max(r[0] + r[2]), r[1].max(r[1] + r[3])]),
         device: sy.raw_int("sym").map(device_id),
         master: sy.raw_int("ref").filter(|r| *r > 0).map(device_id),
         pins,
@@ -346,13 +395,17 @@ pub fn read(doc: &Doc) -> (Sheet, Ewf) {
         }
     }
     for (i, o) in doc.objects.iter().enumerate() {
+        // Listen- und Arbeitsfelder (wie EWF sie schreibt, ohne Sperrvermerk): das Blatt ist ein Listenblatt
+        let kind = o.raw_kind();
+        if kind == "List" || kind == "Work" {
+            s.tables.push(table(o, i, kind == "Work"));
+        }
         if o.is_locked() {
             s.what[i] = What::Form;
             s.form.push(id(i));
             if let Some(b) = o.bbox() {
                 s.form_boxes.push(b);
             }
-            let kind = o.raw_kind();
             let fk = if kind.starts_with("Feld") {
                 FormKind::Field(o.raw_get("kind").unwrap_or_default().trim().to_string())
             } else if kind.starts_with("Logo") {
@@ -366,29 +419,22 @@ pub fn read(doc: &Doc) -> (Sheet, Ewf) {
         if in_group[i] {
             continue;
         }
-        let kind = o.raw_kind();
         match style::base_kind(&kind) {
             "Line" => {
                 let Some(v) = o.raw_nums("line").filter(|v| v.len() >= 4) else { continue };
                 if kind.ends_with("_arr") {
                     // Pfeil (Grafik, z. B. Richtung im Prinzipschema): weder Leitung noch Linie zum Anschliessen
                     s.what[i] = What::Shape(s.shapes.len());
-                    s.shapes.push(Shape { id: id(i), kind: ShapeKind::Arrow, bbox: o.bbox(), ends: Some(([v[0], v[1]], [v[2], v[3]])) });
+                    s.shapes.push(Shape { id: id(i), kind: ShapeKind::Arrow, bbox: o.bbox(), ends: Some(([v[0], v[1]], [v[2], v[3]])), points: vec![], filled: filled(o) });
                 } else if crate::session::nets::is_wire(o) {
                     s.what[i] = What::Wire(s.wires.len());
                     s.wires.push(Wire { id: id(i), a: [v[0], v[1]], b: [v[2], v[3]], width: o.style.lsize() });
                 } else {
                     s.what[i] = What::Line(s.shapes.len());
-                    s.shapes.push(Shape { id: id(i), kind: ShapeKind::Line, bbox: o.bbox(), ends: Some(([v[0], v[1]], [v[2], v[3]])) });
+                    s.shapes.push(Shape { id: id(i), kind: ShapeKind::Line, bbox: o.bbox(), ends: Some(([v[0], v[1]], [v[2], v[3]])), points: vec![], filled: false });
                 }
             }
-            t @ ("List" | "Work") => {
-                s.what[i] = What::Table;
-                s.tables.push(id(i));
-                if t == "Work" {
-                    s.works.push(id(i));
-                }
-            }
+            "List" | "Work" => s.what[i] = What::Table,
             "Point" => {
                 if let Some(p) = pt(o) {
                     s.what[i] = What::Junction(s.junctions.len());
@@ -423,7 +469,8 @@ pub fn read(doc: &Doc) -> (Sheet, Ewf) {
                     _ => ShapeKind::Arc,
                 };
                 s.what[i] = What::Shape(s.shapes.len());
-                s.shapes.push(Shape { id: id(i), kind, bbox: o.bbox(), ends: None });
+                let points = if kind == ShapeKind::Poly { points(o) } else { vec![] };
+                s.shapes.push(Shape { id: id(i), kind, bbox: o.bbox(), ends: None, points, filled: filled(o) });
             }
             _ => {}
         }
@@ -530,6 +577,61 @@ mod tests {
         let numbers: Vec<String> = m.of_class(Class::Terminal).filter_map(|d| d.pins.first().map(|p| p.name.clone())).collect();
         assert!(numbers.iter().all(|n| !n.is_empty()), "{numbers:?}");
         assert!(m.devices.iter().flat_map(|d| d.texts.iter()).all(|t| t.size > 0.0));
+    }
+
+    #[test]
+    fn devices_know_their_library_symbol_frame_and_text_points() {
+        let doc = sample(102).expect("Beispielprojekt Mehrzweckhalle Nord, Blatt 102");
+        let m = sheet(&doc);
+        // die Id des Bibliothekssymbols steht im Verweis auf die Zeichnung (`Ext n`), nicht am Symbol
+        assert!(m.devices.iter().all(|d| !d.symbol_name.is_empty()), "{:?}", m.devices.iter().map(|d| &d.symbol_name).collect::<Vec<_>>());
+        for d in &m.devices {
+            let r = rect4(&doc.objects[pos(d.symbol)]).expect("Symbol mit Rahmen");
+            assert_eq!(d.frame, Some([r[0], r[1], r[0] + r[2], r[1] + r[3]]));
+            // ein Anschluss steht an seinem Punkt
+            for p in &d.pins {
+                assert_eq!(d.texts.iter().find(|t| t.id == p.id).and_then(|t| t.at), Some(p.at));
+            }
+        }
+    }
+
+    #[test]
+    fn filled_polygons_keep_their_corners() {
+        let doc = sample(100).expect("Beispielprojekt Mehrzweckhalle Nord, Blatt 100");
+        let m = sheet(&doc);
+        let polys: Vec<&Shape> = m.shapes.iter().filter(|x| x.kind == ShapeKind::Poly).collect();
+        assert!(!polys.is_empty());
+        for p in polys {
+            let n = doc.objects[pos(p.id)].rec.lines.iter().filter(|l| l.key() == b"pt").count();
+            assert_eq!(p.points.len(), n);
+        }
+    }
+
+    #[test]
+    fn lists_and_cabinet_views_are_tables() {
+        let mut doc = sample(102).expect("Beispielprojekt Mehrzweckhalle Nord, Blatt 102");
+        assert!(sheet(&doc).tables.is_empty());
+        let list = |kind: &str, first: usize, rows: &[i64]| {
+            let mut o = Obj::new("List", crate::style::Style::initial());
+            o.rec.set("kind", kind);
+            o.rec.set("first", &first.to_string());
+            o.rec.lines.extend(rows.iter().map(|r| crate::raw::Line::new(format!("row {r}"))));
+            o
+        };
+        doc.objects.push(list("Kle_box_col_row", 1, &[4, 0, 7]));
+        doc.objects.push(list("Kle_box_col_row", 4, &[9, 9]));
+        let mut work = Obj::new("Work", crate::style::Style::initial());
+        work.rec.set("ort", " +UV1 ");
+        doc.objects.push(work);
+        let m = sheet(&doc);
+        let lists: Vec<(usize, usize, usize, ListOf)> = m.lists().map(|(t, of)| (t.first, t.rows, t.filled, of)).collect();
+        assert_eq!(lists, vec![(1, 3, 2, ListOf::Terminals), (4, 2, 2, ListOf::Terminals)]);
+        assert_eq!(m.works().map(|t| t.place.as_str()).collect::<Vec<_>>(), vec!["+UV1"]);
+        assert!(m.tables.iter().all(|t| m.what(t.id) == &What::Table));
+        // neu nummeriert: die zweite schliesst an die erste an
+        renumber_lists(&mut doc, ListOf::Terminals, 11);
+        assert_eq!(sheet(&doc).lists().map(|(t, _)| t.first).collect::<Vec<_>>(), vec![11, 14]);
+        assert_eq!((list_of("Pge_box_col"), list_of("Stk_box_col"), list_of("Kab_box_col_row"), list_of("Xyz")), (ListOf::Pages, ListOf::Parts, ListOf::Cables, ListOf::Other));
     }
 
     #[test]

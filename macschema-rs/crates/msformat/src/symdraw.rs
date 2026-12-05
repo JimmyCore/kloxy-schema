@@ -71,6 +71,37 @@ impl Pen {
 }
 
 impl Shape {
+    /// Ein freies Zeichenobjekt eines Blatts als Symbolform (Linie, Rechteck, Oval, Text, Vieleck); `None` für alles
+    /// andere (Bögen, Bilder, Geräteteile …). Strich und Füllung kommen aus dem Stil des Objekts.
+    pub fn from_obj(o: &crate::doc::Obj) -> Option<Shape> {
+        let st = &o.style;
+        let on = |a: Attr| st.get(a).map(|v| v.trim() != "0" && !v.trim().is_empty()).unwrap_or(false);
+        let pen = Pen { width: st.num(Attr::Lsize).unwrap_or(1.0), dashed: on(Attr::Lkind), filled: on(Attr::Fkind) };
+        let kind = o.raw_kind();
+        match crate::style::base_kind(&kind) {
+            "Line" => o.raw_nums("line").filter(|n| n.len() >= 4).map(|n| Shape::line([n[0], n[1]], [n[2], n[3]], pen)),
+            "Rect" => o.raw_nums("rect").filter(|n| n.len() >= 4).map(|n| Shape::rect([n[0], n[1]], [n[0] + n[2], n[1] + n[3]], pen)),
+            "Oval" => o.raw_nums("rect").filter(|n| n.len() >= 4).map(|n| Shape::oval([n[0], n[1]], [n[0] + n[2], n[1] + n[3]], pen)),
+            "Text" => match (o.text(), o.raw_nums("rect")) {
+                (Some(t), Some(n)) if n.len() >= 2 && !t.trim().is_empty() => Some(Shape::text([n[0], n[1]], &t, st.num(Attr::Tsize).unwrap_or(12.0))),
+                _ => None,
+            },
+            "Poly" => {
+                let pts: Vec<Vec<f64>> = o.rec.lines.iter().filter(|l| l.key_str() == "pt").map(|l| parse_nums(l.value())).filter(|n| n.len() >= 2).collect();
+                (pts.len() >= 2).then(|| {
+                    let mut lines = vec![Line::new(format!("Poly {}", pts.len()))];
+                    lines.extend(pts.iter().map(|p| Line::new(key_nums("pt", &[p[0], p[1]]))));
+                    lines.push(Line::new("end"));
+                    let mut s = Shape::line([0.0, 0.0], [0.0, 0.0], pen);
+                    s.kind = ShapeKind::Other("Poly".into());
+                    s.lines = lines;
+                    s
+                })
+            }
+            _ => None,
+        }
+    }
+
     pub fn line(a: [f64; 2], b: [f64; 2], pen: Pen) -> Shape {
         Shape { kind: ShapeKind::Line, style: pen.style(), pre: vec![], lines: vec![Line::new(key_nums("Line", &[a[0], a[1], b[0], b[1]]))] }
     }

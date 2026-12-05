@@ -17,6 +17,7 @@ use crate::out::out;
 use crate::workspace::Workspace;
 use mscatalog::{Catalog, Product, Status};
 use msformat::library::{load_articles, symbol_article_group, Article};
+use msformat::model::{Slot, Sym};
 use msformat::pricelist::{self, Row};
 use msproject::articleconn;
 use serde::{Deserialize, Serialize};
@@ -328,16 +329,12 @@ impl Workspace {
         let sel = self.selection.clone();
         let (sym, obj, group_name) = {
             let s = self.session.as_ref()?;
-            let doc = s.doc(page)?;
-            let mut found = None;
-            for i in sel {
-                let Some((a, b)) = doc.group_of(i) else { continue };
-                let Some(si) = (a..=b).find(|j| doc.objects[*j].raw_kind() == "Symb") else { continue };
-                let Some(sym) = doc.objects[si].raw_int("sym").filter(|x| *x > 0) else { continue };
-                let id = doc.objects[si].raw_int("ext").and_then(|e| doc.ext(e)).and_then(|x| x.get_str("symbol")).map(|x| x.trim().to_string());
-                found = Some((sym, si, id));
-                break;
-            }
+            let m = s.model(page)?;
+            let found = sel.iter().find_map(|i| {
+                let d = m.device_of(i.eid())?;
+                let sym = d.device.map(|x| x.sym()).filter(|x| *x > 0)?;
+                Some((sym, d.symbol.slot(), Some(d.symbol_name.clone()).filter(|n| !n.is_empty())))
+            });
             found?
         };
         let group = group_name.and_then(|id| self.book.find(&id)).and_then(|info| self.book.symbol(&info.path)).and_then(|f| symbol_article_group(&f));

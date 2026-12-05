@@ -472,10 +472,7 @@ pub fn aggregate(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
             }
             if let Some((file, at, sname)) = &sym {
                 let range = s.place_symbol(pg, file, *at, None).ok_or_else(|| d("Das Symbol liess sich nicht setzen.".into()))?;
-                let sn = s
-                    .doc(pg)
-                    .and_then(|dc| range.clone().find(|i| dc.objects[*i].raw_kind() == "Symb").and_then(|i| dc.objects[i].raw_int("sym")))
-                    .ok_or_else(|| d("Das Symbol hat keine Nummer.".into()))?;
+                let sn = s.sym_of_object(pg, range.start).ok_or_else(|| d("Das Symbol hat keine Nummer.".into()))?;
                 let aks = aks_arg.clone().unwrap_or_else(|| format!("{anl}.{tag}"));
                 let chan = {
                     let pot = s.potentials().map_err(|e| d(e.to_string()))?;

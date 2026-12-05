@@ -651,8 +651,8 @@ fn move_units(w: &mut Workspace, page: i64, moves: Vec<(Vec<usize>, f64, f64)>) 
 fn units_of(w: &mut Workspace, page: i64) -> Vec<msproject::arrange::Unit> {
     let items = w.page_items(page);
     let sel: BTreeSet<usize> = w.selection.iter().copied().collect();
-    match w.session.as_ref().and_then(|s| s.doc(page)) {
-        Some(d) => arrange_units(d, &items, &sel),
+    match w.session.as_ref().and_then(|s| s.doc(page).zip(s.model(page))) {
+        Some((d, m)) => arrange_units(d, &m, &items, &sel),
         None => vec![],
     }
 }

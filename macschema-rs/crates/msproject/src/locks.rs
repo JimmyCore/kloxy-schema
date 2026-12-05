@@ -29,24 +29,9 @@ pub fn locks_path(schema: &Path) -> PathBuf {
     schema.parent().unwrap_or(Path::new(".")).join(format!("{stem}.schemagpt")).join("sperren.json")
 }
 
-fn r(v: f64) -> String {
-    let t = (v * 10.0).round() / 10.0;
-    // „-0.0“ und „0.0“ sind dieselbe Lage
-    format!("{:.1}", if t == 0.0 { 0.0 } else { t })
-}
-
-/// Key of object `idx`: the device it belongs to, or the object itself.
+/// Key of object `idx`: the device it belongs to, or the object itself (`Doc::object_key`).
 pub fn key(doc: &Doc, idx: usize, groups: &[(usize, usize)]) -> Option<String> {
-    let o = doc.objects.get(idx)?;
-    if let Some((a, b)) = groups.iter().find(|(a, b)| (*a..=*b).contains(&idx)) {
-        let s = doc.objects[*a..=*b].iter().find(|x| x.raw_kind() == "Symb")?;
-        let pt = s.raw_nums("pt").filter(|v| v.len() >= 2)?;
-        let kind = s.raw_get("kind").unwrap_or_default().trim().to_string();
-        return Some(format!("dev|{kind}|{}|{}", r(pt[0]), r(pt[1])));
-    }
-    let bb = o.bbox()?;
-    let text = o.text().unwrap_or_default().trim().to_string();
-    Some(format!("obj|{}|{}|{}|{}|{}|{text}", o.raw_kind(), r(bb[0]), r(bb[1]), r(bb[2]), r(bb[3])))
+    doc.object_key(idx, groups)
 }
 
 impl Locks {

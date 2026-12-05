@@ -1,6 +1,7 @@
 //! Ausgabe: PDF (alle Blätter oder eines, mit klickbaren Querverweisen), DXF und Drucken über das PDF-Programm.
 
 use crate::workspace::Workspace;
+use msformat::model::Sym;
 use msformat::pdf::{to_pdf_linked, PdfLink, PdfPage};
 use std::path::{Path, PathBuf};
 
@@ -46,9 +47,7 @@ impl Workspace {
                 v.extend(s.url_links(*n).into_iter().map(|(rect, u)| PdfLink { rect, uri: Some(u), ..Default::default() }));
                 // Verweise Prinzip ↔ Elektro: zum Symbol der Gegenseite
                 for (rect, pg, sym) in xref.get(n).cloned().unwrap_or_default() {
-                    let Some(at) = s.locate_sym(sym).and_then(|(p, objs)| {
-                        s.doc(p).and_then(|d| objs.iter().find_map(|i| d.objects.get(*i).filter(|o| o.raw_kind() == "Symb").and_then(|o| o.raw_nums("pt")).map(|v| [v[0], v[1]])))
-                    }) else {
+                    let Some(at) = s.locate_sym(sym).and_then(|(p, _)| s.model(p)).and_then(|m| m.device_by_id(sym.dev()).map(|d| d.at)) else {
                         continue;
                     };
                     if let Some(page) = done.iter().position(|m| *m == pg) {

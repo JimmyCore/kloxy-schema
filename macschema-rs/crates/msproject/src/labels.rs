@@ -12,7 +12,9 @@
 //!
 //! Stored in the company profile (`CompanyProfile::labels`), the same for the whole team.
 
+use kxmodel::Field;
 use msformat::library::Article;
+use msformat::model::{Slot, Sym};
 use msformat::session::chantext::TextFix;
 use msformat::session::chantext::{is_channel_kind, ChanReport};
 use msformat::session::nets::Potentials;
@@ -165,18 +167,18 @@ pub fn label_report(s: &Session, pot: &Potentials, chan: &ChanReport, templates:
 /// (`Prinzip 70.3`, empty if the aggregate is not drawn in a principle diagram).
 pub fn label_report_with(s: &Session, pot: &Potentials, chan: &ChanReport, templates: &[LabelTemplate], articles: &[Article], prinzip: &dyn Fn(&str) -> String) -> LabelReport {
     // text fields and boxes of every symbol
-    let mut fields: HashMap<i64, Vec<(String, i64, usize, String)>> = HashMap::new();
+    let mut fields: HashMap<i64, Vec<(Field, i64, usize, String)>> = HashMap::new();
     let mut symb: HashMap<i64, (i64, usize, Option<[f64; 2]>)> = HashMap::new();
     for (num, _) in s.page_list() {
-        let Some(doc) = s.doc(num) else { continue };
-        for (i, o) in doc.objects.iter().enumerate() {
-            let Some(sym) = o.raw_int("sym").filter(|x| *x > 0) else { continue };
-            let k = o.raw_kind();
-            if k == "Symb" {
-                let at = o.raw_nums("pt").filter(|v| v.len() >= 2).map(|v| [v[0], v[1]]);
-                symb.entry(sym).or_insert((num, i, at));
-            } else if k.starts_with('s') {
-                fields.entry(sym).or_default().push((k, num, i, o.text().unwrap_or_default()));
+        let Some(m) = s.model(num) else { continue };
+        for d in &m.devices {
+            if let Some(sym) = d.device.map(|x| x.sym()).filter(|x| *x > 0) {
+                symb.entry(sym).or_insert((num, d.symbol.slot(), Some(d.at)));
+            }
+        }
+        for t in m.dev_texts() {
+            if let Some(sym) = t.device.map(|x| x.sym()).filter(|x| *x > 0) {
+                fields.entry(sym).or_default().push((t.field.clone(), num, t.id.slot(), t.text.clone()));
             }
         }
     }
@@ -184,7 +186,7 @@ pub fn label_report_with(s: &Session, pot: &Potentials, chan: &ChanReport, templ
     let page_nums: std::collections::BTreeSet<i64> = symb.values().map(|x| x.0).collect();
     let page_info: HashMap<i64, (msformat::session::PageSettings, Vec<msformat::session::structure::PageFunction>)> =
         page_nums.into_iter().map(|n| (n, (s.page_settings(n).unwrap_or_default(), s.page_functions(n)))).collect();
-    let field_text = |sym: i64, kind: &str| fields.get(&sym).and_then(|v| v.iter().find(|f| f.0 == kind)).map(|f| f.3.clone()).unwrap_or_default();
+    let field_text = |sym: i64, field: &Field| fields.get(&sym).and_then(|v| v.iter().find(|f| f.0 == *field)).map(|f| f.3.clone()).unwrap_or_default();
     let by_typ: HashMap<String, &Article> = articles.iter().map(|a| (a.typ.trim().to_lowercase(), a)).collect();
     let values_of = |sym: i64| -> HashMap<String, String> {
         let mut v: HashMap<String, String> = HashMap::new();
@@ -194,7 +196,7 @@ pub fn label_report_with(s: &Session, pot: &Potentials, chan: &ChanReport, templ
         v.insert("aks".into(), aks_here);
         let bmk = s.tag_of_sym(sym, page);
         v.insert("bmk".into(), if bmk.starts_with("Sym ") { String::new() } else { bmk });
-        let typ = field_text(sym, "sTyp").trim().to_string();
+        let typ = field_text(sym, &Field::Type).trim().to_string();
         if let Some(a) = by_typ.get(&typ.to_lowercase()) {
             v.insert("artikel.bezeichnung".into(), a.name.clone());
             v.insert("artikel.hersteller".into(), a.maker.clone());
@@ -248,7 +250,9 @@ pub fn label_report_with(s: &Session, pot: &Potentials, chan: &ChanReport, templ
                 continue;
             }
             let rendered = render(&lf.text, &vals);
-            let Some((_, fp, fo, text)) = fields.get(&sym).and_then(|v| v.iter().find(|f| f.0 == lf.field)).cloned() else {
+            // die Felder der Vorlagen heissen wie in EWF (`sTx2`)
+            let want = msformat::model::field_from_kind(&lf.field);
+            let Some((_, fp, fo, text)) = fields.get(&sym).and_then(|v| v.iter().find(|f| Some(&f.0) == want.as_ref())).cloned() else {
                 let sign = s.project().and_then(|p| p.sym(sym)).and_then(|r| r.get_str("sign")).map(|v| v.trim().to_string()).unwrap_or_default();
                 let e = nofield.entry((t.name.clone(), lib_name.to_string(), lf.field.clone())).or_insert((0, page, vec![sobj], at, sign));
                 e.0 += 1;

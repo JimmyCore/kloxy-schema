@@ -7,6 +7,7 @@
 //! which of both happened, so that the person sees a symbol that does not fit the article.
 
 use mscatalog::{Catalog, Connection, Product, Status};
+use msformat::model::Sym;
 use msformat::session::Session;
 
 /// What [`apply`] did.
@@ -50,24 +51,16 @@ impl Applied {
     }
 }
 
-/// The group (object range) of the device with this symbol number on a page.
-fn device_group(s: &Session, page: i64, sym: i64) -> Option<(usize, usize)> {
-    let doc = s.doc(page)?;
-    doc.groups().into_iter().find(|(a, b)| doc.objects[*a..=*b].iter().any(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(sym)))
-}
-
 /// Object indices of the pins (`sAns`) of a device, in the order of the symbol.
 pub fn pins_of(s: &Session, page: i64, sym: i64) -> Vec<usize> {
-    let (Some(doc), Some((a, b))) = (s.doc(page), device_group(s, page, sym)) else { return vec![] };
-    (a..=b).filter(|i| doc.objects[*i].raw_kind() == "sAns").collect()
+    s.device_pins(page, sym)
 }
 
 /// Sets the article type of a device and writes the terminal labels of the article on its pins.
 /// One call changes the session only; the caller takes the undo point before.
 pub fn apply(s: &mut Session, page: i64, sym: i64, product: &Product) -> Applied {
     let mut out = Applied::default();
-    let Some((a, b)) = device_group(s, page, sym) else { return out };
-    let Some(symb) = s.doc(page).and_then(|d| (a..=b).find(|i| d.objects[*i].raw_kind() == "Symb")) else { return out };
+    let Some(symb) = s.device_symbol(page, sym) else { return out };
     out.found = true;
     s.set_device_type(page, symb, product.typ.trim());
     let pins = pins_of(s, page, sym);
@@ -257,8 +250,7 @@ pub fn pin_texts(s: &Session, page: i64, sym: i64) -> Vec<String> {
 
 /// The article type of a device (`typ` of its symbol), empty if it has none.
 pub fn typ_of(s: &Session, page: i64, sym: i64) -> String {
-    let (Some(doc), Some((a, b))) = (s.doc(page), device_group(s, page, sym)) else { return String::new() };
-    doc.objects[a..=b].iter().find(|o| o.raw_kind() == "Symb").and_then(|o| o.raw_get("typ")).map(|t| t.trim().to_string()).unwrap_or_default()
+    s.model(page).and_then(|m| m.device_by_id(sym.dev()).map(|d| d.article.clone())).unwrap_or_default()
 }
 
 /// The library symbol id of a device (`ETR016`).
@@ -272,10 +264,9 @@ pub fn sign_of(s: &Session, sym: i64) -> String {
 pub fn swap(s: &mut Session, page: i64, sym: i64, new: &Product, new_symbol: Option<&msformat::library::SymbolFile>) -> Result<Applied, String> {
     let mut sym = sym;
     if let Some(f) = new_symbol {
-        let (a, b) = device_group(s, page, sym).ok_or("Gerät nicht gefunden.")?;
-        let idx = s.doc(page).and_then(|d| (a..=b).find(|i| d.objects[*i].raw_kind() == "Symb")).ok_or("Gerät ohne Symbol.")?;
+        let idx = s.device_symbol(page, sym).ok_or("Gerät nicht gefunden.")?;
         let r = s.swap_symbol(page, idx, f)?;
-        sym = s.doc(page).and_then(|d| r.clone().find_map(|i| (d.objects[i].raw_kind() == "Symb").then(|| d.objects[i].raw_int("sym")).flatten())).unwrap_or(sym);
+        sym = s.sym_of_object(page, r.start).unwrap_or(sym);
     }
     Ok(apply(s, page, sym, new))
 }

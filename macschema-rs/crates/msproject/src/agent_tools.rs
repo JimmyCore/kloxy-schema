@@ -696,8 +696,8 @@ pub fn run_tool(ctx: &mut ToolCtx, name: &str, input: &Value) -> ToolResult {
             let mut fixes: Vec<crate::standard::StdFix> = Vec::new();
             let mut changed: Vec<Value> = Vec::new();
             for t in &targets {
-                let Some(doc) = s.doc(*t) else { continue };
-                for f in crate::standard::check_page(&std, *t, doc, &|_| None, &|_| String::new()) {
+                let (Some(doc), Some(m)) = (s.doc(*t), s.model(*t)) else { continue };
+                for f in crate::standard::check_page(&std, *t, doc, &m, &|_| None, &|_| String::new()) {
                     if let Some(fix @ crate::standard::StdFix::Styles { .. }) = f.fix {
                         changed.push(json!({"page": t, "what": f.text, "objects": f.objs.len()}));
                         fixes.push(fix);

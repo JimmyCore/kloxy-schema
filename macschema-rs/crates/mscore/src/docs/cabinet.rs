@@ -267,10 +267,7 @@ impl Workspace {
     pub fn cabinet_page(&self, ort: &str) -> Option<i64> {
         let s = self.session.as_ref()?;
         let ort = clean_ort(ort);
-        s.page_list()
-            .into_iter()
-            .map(|p| p.0)
-            .find(|n| s.doc(*n).map(|d| d.objects.iter().any(|o| o.raw_kind() == "Work" && o.raw_get("ort").map(|v| v.trim() == ort).unwrap_or(false))).unwrap_or(false))
+        s.page_list().into_iter().map(|p| p.0).find(|n| s.model(*n).is_some_and(|m| m.works().any(|t| t.place == ort)))
     }
 
     /// Orte der Ansichten, der Schienen mit Geräten und die Gehäuse zur Auswahl.

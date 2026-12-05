@@ -16,7 +16,7 @@ mod sheet;
 pub use header::PageHeader;
 pub use id::{DeviceId, ElementId};
 pub use kind::{Align, Class, Field, FieldKind, Role};
-pub use sheet::{DevPart, DevText, Device, FormItem, FormKind, FreeText, Junction, Pin, Shape, ShapeKind, Sheet, What, Wire};
+pub use sheet::{DevPart, DevText, Device, FormItem, FormKind, FreeText, Junction, ListOf, Pin, Shape, ShapeKind, Sheet, Table, TableKind, What, Wire};
 
 /// Punkt in Seiteneinheiten (x nach rechts, y nach oben, Ursprung unten links).
 pub type P = [f64; 2];
