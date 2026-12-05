@@ -9,8 +9,8 @@
 //!   Anlagenliste (`anlagen`).
 //! * Kabelliste mit Adern (`adern`: Kabel, Typ, Querschnitt, Ader, Farbe, Von, Nach, Potential, Blatt), Verbindungsliste
 //!   (`verbindungen`), Datenpunktliste (`datenpunkte`, die Steuergeräte legt `io.module` fest).
-//! * Bauteilliste je Schaltschrank mit Preisen (`bauteile`): Artikeldaten der Hersteller und die Firmenliste
-//!   (`schemagpt-preise.csv`) geben Preis, Lieferant, Breite, Masse; als Ansicht je Schrank, als CSV und als Tabellenblatt.
+//! * Bauteilliste je Schaltschrank mit Preisen (`bauteile`): Artikeldaten der Hersteller und der Artikelstamm (Katalog)
+//!   geben Preis, Lieferant, Artikelnummer, Breite, Masse; als Ansicht je Schrank, als CSV und als Tabellenblatt.
 
 use crate::base::args::parse_args;
 use crate::docs::articles::{articles_data, price_map, ArtSources};
@@ -66,6 +66,8 @@ pub struct PartInfo {
     pub maker: String,
     pub supplier: String,
     pub etim: String,
+    /// Artikelnummer des Artikelstamms
+    pub article_no: String,
     pub qty: usize,
     pub price: Option<f64>,
     pub total: Option<f64>,
@@ -93,7 +95,7 @@ pub struct PartsCabinet {
 #[derive(Serialize, Clone, Debug)]
 pub struct PartsOverview {
     pub cabinets: Vec<PartsCabinet>,
-    /// Zahl der Einträge der Firmenliste
+    /// Zahl der Typen im Artikelstamm
     pub price_entries: usize,
     /// Zahl der Artikel in den Artikeldaten der Hersteller
     pub articles: usize,
@@ -124,6 +126,7 @@ fn cabinets_of(list: Vec<CabinetParts>) -> Vec<PartsCabinet> {
                     maker: p.maker.clone(),
                     supplier: p.supplier.clone(),
                     etim: p.etim.clone(),
+                    article_no: p.article_no.clone(),
                     qty: p.qty,
                     price: p.price,
                     total: p.total(),
@@ -140,7 +143,7 @@ fn cabinets_of(list: Vec<CabinetParts>) -> Vec<PartsCabinet> {
 }
 
 /// Tabellenzeilen der Bauteilliste (Schrank, Anzahl, Typ, Bezeichnung, Hersteller, Lieferant, Preis, Gesamt, Breite,
-/// Masse, Kennzeichen, ETIM) mit einer Summenzeile je Schrank.
+/// Masse, Kennzeichen, ETIM, Artikelnr.) mit einer Summenzeile je Schrank.
 fn parts_rows(cabs: &[PartsCabinet]) -> Vec<Vec<String>> {
     let mut rows = Vec::new();
     for c in cabs {
@@ -158,6 +161,7 @@ fn parts_rows(cabs: &[PartsCabinet]) -> Vec<Vec<String>> {
                 p.mass.map(|m| format!("{m:.2}")).unwrap_or_default(),
                 p.tags.join(" "),
                 p.etim.clone(),
+                p.article_no.clone(),
             ]);
         }
         rows.push(vec![
@@ -173,12 +177,13 @@ fn parts_rows(cabs: &[PartsCabinet]) -> Vec<Vec<String>> {
             format!("{:.2}", c.total_mass),
             if c.missing_price > 0 { format!("{} ohne Preis", c.missing_price) } else { String::new() },
             String::new(),
+            String::new(),
         ]);
     }
     rows
 }
 
-const PARTS_HEAD: [&str; 12] = ["Schrank", "Anzahl", "Typ", "Bezeichnung", "Hersteller", "Lieferant", "Preis", "Gesamt", "Breite mm", "Masse kg", "Kennzeichen", "ETIM"];
+const PARTS_HEAD: [&str; 13] = ["Schrank", "Anzahl", "Typ", "Bezeichnung", "Hersteller", "Lieferant", "Preis", "Gesamt", "Breite mm", "Masse kg", "Kennzeichen", "ETIM", "Artikelnr."];
 
 impl Workspace {
     fn eval_guard(&self) -> Result<(), String> {
@@ -188,11 +193,11 @@ impl Workspace {
         Ok(())
     }
 
-    /// Bauteile je Schaltschrank mit Preisen (Artikeldaten der Hersteller, Firmenliste).
+    /// Bauteile je Schaltschrank mit Preisen (Artikeldaten der Hersteller, Artikelstamm).
     pub fn parts_overview(&self, src: &ArtSources) -> Result<PartsOverview, String> {
         self.eval_guard()?;
         let arts = articles_data(src);
-        let prices = price_map(src.company_dir.as_deref());
+        let prices = price_map(src);
         let list = self.session.as_ref().expect("Projekt offen: eval_guard weiter oben").cabinet_parts(&arts, &prices);
         Ok(PartsOverview { cabinets: cabinets_of(list), price_entries: prices.len(), articles: arts.len() })
     }

@@ -239,20 +239,15 @@ pub fn save_product(dir: Option<&Path>, input: &ProductInput) -> Result<SaveOut,
     let root = dir_or_default(dir);
     let mut cat = Catalog::open(&root);
     let (maker, typ) = (input.maker.trim().to_string(), input.typ.trim().to_string());
-    if maker.is_empty() || typ.is_empty() {
-        return Err("Hersteller und Typ angeben.".into());
+    if typ.is_empty() {
+        return Err("Typ angeben.".into());
     }
-    // Aggregattyp: Kennung, sonst AKS-Code
+    // Aggregattyp: Kennung, sonst AKS-Code; leer = Elektroartikel (Schütz, Klemme)
     let wanted = input.aggregate_type.trim();
     let type_id = match cat.aggregate_type(wanted) {
         Some(t) => t.meta.id.clone(),
-        None => cat.type_for_code(&wanted.to_uppercase()).map(|t| t.meta.id.clone()).ok_or_else(|| {
-            if wanted.is_empty() {
-                "Aggregattyp wählen.".to_string()
-            } else {
-                format!("Aggregattyp „{wanted}“ gibt es im Katalog nicht.")
-            }
-        })?,
+        None if wanted.is_empty() => String::new(),
+        None => cat.type_for_code(&wanted.to_uppercase()).map(|t| t.meta.id.clone()).ok_or_else(|| format!("Aggregattyp „{wanted}“ gibt es im Katalog nicht."))?,
     };
     let existing = if input.id.trim().is_empty() { None } else { cat.product(input.id.trim()).cloned() };
     if !input.id.trim().is_empty() && existing.is_none() && input.version.is_some() {
@@ -284,12 +279,16 @@ pub fn save_product(dir: Option<&Path>, input: &ProductInput) -> Result<SaveOut,
         data: BTreeMap::new(),
         connection: None,
         features: Vec::new(),
+        ..Default::default()
     });
     p.maker = maker;
     p.typ = typ;
     p.aggregate_type = type_id;
     p.article_no = input.article_no.trim().to_string();
     p.supplier = input.supplier.trim().to_string();
+    if p.price != input.price {
+        p.price_date = if input.price.is_some() { mscatalog::store::now_iso().chars().take(10).collect() } else { String::new() };
+    }
     p.price = input.price;
     p.etim = input.etim.trim().to_string();
     p.datasheet = input.datasheet.trim().to_string();

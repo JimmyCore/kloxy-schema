@@ -105,7 +105,7 @@ fn creates_changes_and_searches_a_product() {
 #[test]
 fn refuses_what_would_break_the_catalog() {
     let dir = catalog("refuse");
-    assert!(ce::save_product(Some(&dir), &ProductInput { aggregate_type: "aggr.pu".into(), ..Default::default() }).unwrap_err().contains("Hersteller"));
+    assert!(ce::save_product(Some(&dir), &ProductInput { aggregate_type: "aggr.pu".into(), ..Default::default() }).unwrap_err().contains("Typ"));
     let mut bad = pump("Grundfos", "X");
     bad.aggregate_type = "gibt-es-nicht".into();
     assert!(ce::save_product(Some(&dir), &bad).unwrap_err().contains("gibt es im Katalog nicht"));
@@ -171,17 +171,18 @@ fn imports_a_csv_after_a_preview_and_again_without_changes() {
     assert_eq!(p.columns[2], "aggregat");
     assert_eq!(p.columns[4], "preis");
     assert_eq!(p.columns[3], "", "„Leistung“ ist ein Parameter des Typs und wird nach dem Titel gelesen");
-    assert_eq!((p.counts.new, p.counts.changed, p.counts.skipped), (2, 0, 2));
+    // eine Zeile ohne Hersteller ist ein Artikel wie jeder andere (der Katalog ist der Artikelstamm)
+    assert_eq!((p.counts.new, p.counts.changed, p.counts.skipped), (3, 0, 1));
     assert_eq!(p.rows.len(), 4);
     assert_eq!(p.rows[0].outcome, "neu");
-    assert!(p.rows[2].detail.contains("Hersteller oder Typ"), "{:?}", p.rows[2]);
+    assert_eq!(p.rows[2].outcome, "neu", "{:?}", p.rows[2]);
     assert!(p.rows[3].detail.contains("Preis"), "{:?}", p.rows[3]);
     assert!(p.meanings.iter().any(|m| m.key == "param:power_kw"));
     // die Vorschau schreibt nichts
     assert!(Catalog::open(&dir).products.is_empty());
 
     let done = ce::import_apply(Some(&dir), &req).unwrap();
-    assert_eq!((done.added, done.updated, done.skipped), (2, 0, 2), "{}", done.message);
+    assert_eq!((done.added, done.updated, done.skipped), (3, 0, 1), "{}", done.message);
     let cat = Catalog::open(&dir);
     let m = cat.product("prod.grundfos-magna3-32-80").unwrap();
     assert_eq!(m.price, Some(1250.5));
@@ -190,7 +191,7 @@ fn imports_a_csv_after_a_preview_and_again_without_changes() {
 
     // dieselbe Liste nochmal: nichts ändert sich; neuer Preis: genau dieses Feld
     let again = ce::import_preview(Some(&dir), &req).unwrap();
-    assert_eq!((again.counts.new, again.counts.changed, again.counts.unchanged), (0, 0, 2));
+    assert_eq!((again.counts.new, again.counts.changed, again.counts.unchanged), (0, 0, 3));
     let file2 = write_csv(&files, "preise2.csv", &csv.replace("980", "999"));
     let changed = ce::import_preview(Some(&dir), &ImportRequest { file: file2.clone(), ..Default::default() }).unwrap();
     assert_eq!(changed.counts.changed, 1);
@@ -255,8 +256,8 @@ fn imports_bmecat_with_the_etim_assignment_of_the_company() {
     assert_eq!((p.kind.as_str(), p.articles, p.counts.new), ("bmecat", 2, 2));
     assert!(p.rows[0].detail.contains("EC001234"), "{:?}", p.rows[0]);
     assert!(Catalog::open(&dir).products.is_empty(), "die Vorschau schreibt nichts");
-    // ohne Typ: Fehler mit Hinweis
-    assert!(ce::import_apply(Some(&dir), &ImportRequest { type_id: String::new(), ..req.clone() }).unwrap_err().contains("Aggregattyp"));
+    // ein Typ, den es nicht gibt: Fehler mit Hinweis (ohne Typ: Elektroartikel)
+    assert!(ce::import_apply(Some(&dir), &ImportRequest { type_id: "gibt-es-nicht".into(), ..req.clone() }).unwrap_err().contains("Aggregattyp"));
 
     let done = ce::import_apply(Some(&dir), &req).unwrap();
     assert_eq!((done.added, done.updated, done.unchanged), (2, 0, 0), "{}", done.message);

@@ -28,7 +28,7 @@ fn main() {
         }
     }
     let mut cat = Catalog::open(std::path::Path::new(dir));
-    let p = plan(&cat, &table, &ImportOptions { mapping, default_code: code });
+    let p = plan(&cat, &table, &ImportOptions { mapping, default_code: code, ..Default::default() });
     let (n, c, u, s) = p.counts();
     println!("\nneu {n} · geändert {c} · unverändert {u} · übersprungen {s}");
     for o in p.outcomes.iter().filter(|o| !matches!(o, RowOutcome::Unchanged { .. })).take(40) {

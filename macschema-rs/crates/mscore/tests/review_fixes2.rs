@@ -170,36 +170,26 @@ fn locks_sheet_kinds_and_plant_names_follow_undo_and_redo() {
 
 // ================================================================== 3. Daten nicht ohne Prüfung überschreiben
 
-fn art(typ: &str, price: &str) -> mscore::articles::ArtRow {
-    mscore::articles::ArtRow { typ: typ.into(), price: price.into(), ..Default::default() }
-}
-
 #[test]
-fn an_unreadable_company_list_is_never_replaced_and_the_backup_is_kept_per_day() {
-    use mscore::articles::{article_import, article_list, article_save};
+fn an_unreadable_company_list_is_never_taken_over_and_stays_as_it_is() {
+    use mscore::articles::{article_table, migrate_company_list, ArtSources, MIGRATED};
     let dir = temp("art-guard");
+    let src = ArtSources { company_dir: Some(dir.clone()), catalog_dir: Some(dir.join("Katalog")), ..Default::default() };
     let file = dir.join("schemagpt-preise.csv");
-    article_save(Some(&dir), &[art("A1", "1"), art("A2", "2")]).unwrap();
-    article_save(Some(&dir), &[art("A1", "1"), art("A2", "2"), art("A3", "3")]).unwrap();
-    let bak = dir.join("schemagpt-preise.csv.bak");
-    let first_bak = std::fs::read(&bak).unwrap();
-    assert!(String::from_utf8_lossy(&first_bak).contains("A2") && !String::from_utf8_lossy(&first_bak).contains("A3"));
-    // noch ein Speichern am selben Tag: die Sicherung vom Tagesbeginn bleibt
-    article_save(Some(&dir), &[art("A1", "1"), art("A2", "2"), art("A3", "3"), art("A4", "4")]).unwrap();
-    assert_eq!(std::fs::read(&bak).unwrap(), first_bak, "die Sicherung wird am selben Tag nicht überschrieben");
-    assert!(!dir.join("schemagpt-preise.csv.tmp~").exists(), "keine Zwischendatei bleibt liegen");
-    // die Liste ist kaputt (keine Typ-Spalte): nichts wird überschrieben, alles meldet es
+    // die Liste ist kaputt (keine Typ-Spalte): nichts übernommen, nichts gemerkt, die Tabelle meldet es
     let broken = "Name;Wert\r\nx;1\r\n";
     std::fs::write(&file, broken).unwrap();
-    let l = article_list(Some(&dir));
-    assert!(l.rows.is_empty() && l.error.as_deref().unwrap_or("").contains("nicht lesbar"), "{:?}", l.error);
-    let err = article_save(Some(&dir), &[art("B1", "1")]).unwrap_err();
+    let err = migrate_company_list(&src).unwrap_err();
     assert!(err.contains("nicht lesbar"), "{err}");
-    let good = dir.join("preise.csv");
-    std::fs::write(&good, "Typ;Preis\r\nZ1;5\r\n").unwrap();
-    assert!(article_import(Some(&dir), &good).unwrap_err().contains("nicht lesbar"));
-    assert!(mscore::articles::article_export(Some(&dir), &dir.join("aus.csv")).is_err());
+    let t = article_table(&src);
+    assert!(t.error.as_deref().unwrap_or("").contains("Typ"), "{:?}", t.error);
+    assert!(!dir.join("Katalog").join(MIGRATED).exists());
     assert_eq!(std::fs::read_to_string(&file).unwrap(), broken, "die Datei ist unverändert");
+    // repariert: einmal übernommen, danach nie wieder
+    std::fs::write(&file, "Typ;Preis\r\nZ1;5\r\n").unwrap();
+    assert!(migrate_company_list(&src).unwrap().unwrap().contains("1 neu"));
+    assert!(migrate_company_list(&src).unwrap().is_none());
+    assert!(file.is_file(), "die Datei bleibt als Sicherung");
 }
 
 #[test]
@@ -260,7 +250,7 @@ fn assert_no_formula_cells(text: &str, what: &str) -> usize {
 
 #[test]
 fn csv_cells_that_excel_would_read_as_formulas_are_protected_and_come_back_unchanged() {
-    use msformat::pricelist::{guard_cell, parse, to_csv, unguard_cell, Row};
+    use msformat::pricelist::{guard_cell, unguard_cell};
     assert_eq!(guard_cell("-K1"), "'-K1");
     assert_eq!(guard_cell("=H12"), "'=H12");
     assert_eq!(guard_cell("+41 79"), "'+41 79");
@@ -269,20 +259,22 @@ fn csv_cells_that_excel_would_read_as_formulas_are_protected_and_come_back_uncha
     assert_eq!(guard_cell("K1"), "K1");
     assert_eq!(unguard_cell("'-K1"), "-K1");
     assert_eq!(unguard_cell("'Hallo"), "'Hallo", "ein gewöhnlicher Apostroph bleibt");
-    let rows = vec![
-        Row { typ: "-K1".into(), price: "12.50".into(), supplier: "=cmd|calc!A0".into(), etim: "EC000042".into(), name: "@Name".into(), maker: "+Maker".into(), note: "-".into() },
-        Row { typ: "GV2".into(), price: "-3".into(), ..Default::default() },
-    ];
-    let csv = to_csv(&rows);
-    assert_no_formula_cells(&csv, "Artikelliste");
-    assert!(csv.contains("'-K1") && csv.contains("'=cmd"), "{csv}");
-    // zurück: dieselben Zeilen
-    let back = parse(csv.trim_start_matches('\u{feff}')).unwrap();
-    assert_eq!(back.len(), 2);
-    assert_eq!(back[0].typ, "-K1");
-    assert_eq!(back[0].supplier, rows[0].supplier);
-    assert_eq!((back[0].name.as_str(), back[0].maker.as_str(), back[0].note.as_str()), ("@Name", "+Maker", "-"));
-    assert_eq!(back[1].price, "-3.00");
+    // Artikel als CSV: geschützt, und der Import liest dieselben Werte zurück
+    let adir = temp("csv-formula-artikel");
+    let asrc = mscore::articles::ArtSources { company_dir: Some(adir.clone()), catalog_dir: Some(adir.join("Katalog")), ..Default::default() };
+    let it = mscore::articles::article_add(&asrc, "+Maker", "-K1").unwrap();
+    use mscore::articles::{ArtField as F, ArtOrigin::Katalog};
+    for (f, v) in [(F::Supplier, "=cmd|calc!A0"), (F::Name, "@Name"), (F::Note, "-"), (F::Price, "12.50")] {
+        mscore::articles::article_set(&asrc, Katalog, &it.id, 0, f, v).unwrap();
+    }
+    let csv = adir.join("artikel.csv");
+    mscore::articles::article_export(&asrc, &[], &csv).unwrap();
+    let text = std::fs::read_to_string(&csv).unwrap();
+    assert_no_formula_cells(&text, "Artikel");
+    assert!(text.contains("'-K1") && text.contains("'=cmd"), "{text}");
+    let req = mscore::catalog_edit::ImportRequest { file: csv.display().to_string(), ..Default::default() };
+    let p = mscore::catalog_edit::import_preview(Some(&adir.join("Katalog")), &req).unwrap();
+    assert_eq!((p.counts.new, p.counts.changed, p.counts.unchanged), (0, 0, 1), "{:?}", p.rows);
     // Auswertungen und E/A-Liste: keine Zelle beginnt mit = + - @ (ausser Zahlen)
     let mut w = Workspace::open(&work_copy("csv-formula"));
     let src = mscore::articles::ArtSources { company_dir: Some(temp("csv-formula-firma")), ..Default::default() };

@@ -1,9 +1,8 @@
-//! Tests der Artikel (Modul `articles`) und der Makros (Modul `macros`): Artikelliste der Firma (lesen, prüfen, speichern,
-//! Preisliste einlesen, ausgeben, Typen des Projekts), Typ und Artikel am Gerät, Hilfskontakte, Makros speichern und löschen.
-//! Alles Schreiben geht in Temp-Ordner (Firmenliste, Katalog, Makros); die Geräte-Befehle laufen auf einer Kopie des
-//! Beispielprojekts.
+//! Tests der Artikel am Gerät (Modul `articles`) und der Makros (Modul `macros`): Typ und Artikel am Gerät,
+//! Hilfskontakte, Makros speichern und löschen. Der Artikelstamm selbst: `artikelstamm.rs`. Alles Schreiben geht in
+//! Temp-Ordner (Katalog, Makros); die Geräte-Befehle laufen auf einer Kopie des Beispielprojekts.
 
-use mscore::articles::{self, ArtRow, ArtSources};
+use mscore::articles::{self, ArtField, ArtOrigin, ArtSources};
 use mscore::catalog_edit::{self as ce, ProductInput};
 use mscore::macros;
 use mscore::{exec_arg, Workspace};
@@ -46,10 +45,6 @@ fn open(tag: &str) -> Workspace {
     w
 }
 
-fn row(typ: &str, price: &str) -> ArtRow {
-    ArtRow { typ: typ.into(), price: price.into(), ..Default::default() }
-}
-
 /// Wählt das Objekt (Symbol des Geräts) auf dem Blatt.
 fn select(w: &mut Workspace, page: i64, obj: usize) {
     w.sel_page = page;
@@ -62,77 +57,6 @@ fn sym_typ(w: &Workspace, sym: i64) -> String {
 
 fn sym_master(w: &Workspace, sym: i64) -> Option<i64> {
     w.session.as_ref().unwrap().project().and_then(|p| p.sym(sym)).and_then(msformat::session::xref::master_of)
-}
-
-// ================================================================== Artikelliste der Firma
-
-#[test]
-fn the_company_list_is_saved_checked_and_kept_with_a_backup() {
-    let dir = temp("list");
-    let l = articles::article_list(Some(&dir));
-    assert!(!l.exists && l.rows.is_empty() && l.problems.is_empty());
-    assert!(l.file.ends_with("schemagpt-preise.csv"));
-    // speichern: leere Typen fallen weg, ETIM wird ordentlich geschrieben
-    let mut r1 = row("GV2P05", "12,50");
-    r1.etim = "ec42".into();
-    r1.supplier = "Elektro AG".into();
-    let l = articles::article_save(Some(&dir), &[r1, row("  ", "9"), row("LRD32", "1'250.50")]).unwrap();
-    assert!(l.exists && l.rows.len() == 2 && l.problems.is_empty(), "{:?}", l.problems);
-    assert_eq!(l.rows[0].etim, "EC000042");
-    let text = std::fs::read_to_string(&l.file).unwrap();
-    assert!(text.starts_with('\u{feff}') && text.contains("GV2P05;12.50;Elektro AG;EC000042"), "{text}");
-    assert!(!dir.join("schemagpt-preise.csv.bak").exists(), "beim ersten Speichern gibt es noch nichts zu sichern");
-    // nochmals speichern: die Sicherung liegt daneben; Befunde stehen in der Antwort, verhindern das Speichern nicht
-    let l = articles::article_save(Some(&dir), &[row("A1", "x"), row("A1", "-3"), row("A2", "5")]).unwrap();
-    assert!(dir.join("schemagpt-preise.csv.bak").is_file());
-    assert_eq!(l.rows.len(), 3);
-    assert!(l.problems.iter().any(|p| p.text.contains("mehrfach")) && l.problems.iter().any(|p| p.text.contains("nicht lesbar")), "{:?}", l.problems);
-    assert_eq!(articles::article_list(Some(&dir)).rows.len(), 3);
-    // die Prüfung ohne Speichern
-    assert!(articles::article_check(&[row("B", "1"), row("B", "2")]).iter().any(|p| p.row == 1));
-    assert!(articles::article_check(&[row("B", "1")]).is_empty());
-}
-
-#[test]
-fn a_price_list_is_merged_and_exported() {
-    let dir = temp("import");
-    articles::article_save(Some(&dir), &[ArtRow { supplier: "Alt AG".into(), ..row("GV2P05", "10") }, row("LRD32", "20")]).unwrap();
-    // eine fremde Preisliste: andere Spaltennamen, Komma-Preise, Windows-Zeichensatz
-    let f = dir.join("fremd.csv");
-    std::fs::write(&f, "Artikel;Preis netto;Hersteller\r\nGV2P05;11,00;\r\nNEU1;5,5;Schneider\r\nLRD32;;\r\n").unwrap();
-    let r = articles::article_import(Some(&dir), &f).unwrap();
-    assert_eq!((r.added, r.updated, r.list.rows.len()), (1, 1, 3), "{}", r.message);
-    let get = |t: &str| r.list.rows.iter().find(|x| x.typ == t).cloned().unwrap();
-    assert_eq!(get("GV2P05").price, "11.00");
-    assert_eq!(get("GV2P05").supplier, "Alt AG", "leere Zellen löschen nichts");
-    assert_eq!(get("LRD32").price, "20.00");
-    assert_eq!(get("NEU1").maker, "Schneider");
-    // ohne Typspalte oder ohne Artikel: Fehler, die Liste bleibt
-    let bad = dir.join("kaputt.csv");
-    std::fs::write(&bad, "Name;Wert\r\na;1\r\n").unwrap();
-    assert!(articles::article_import(Some(&dir), &bad).is_err());
-    std::fs::write(&bad, "Typ;Preis\r\n").unwrap();
-    assert!(articles::article_import(Some(&dir), &bad).unwrap_err().contains("keine Artikel"));
-    assert!(articles::article_import(Some(&dir), &dir.join("gibtsnicht.csv")).is_err());
-    assert_eq!(articles::article_list(Some(&dir)).rows.len(), 3);
-    // ausgeben
-    let to = dir.join("aus.csv");
-    assert_eq!(articles::article_export(Some(&dir), &to).unwrap(), 3);
-    let t = std::fs::read_to_string(&to).unwrap();
-    assert!(t.contains("Typ;Preis;Lieferant;ETIM") && t.contains("NEU1;5.50"), "{t}");
-}
-
-#[test]
-fn types_of_the_project_come_into_the_list_once() {
-    let dir = temp("types-firma");
-    let w = open("types");
-    let src = ArtSources { company_dir: Some(dir.clone()), ..Default::default() };
-    let add = articles::article_project_types(&w, &[], &src).unwrap();
-    assert!(add.iter().any(|r| r.typ == "GV2P05"), "{:?}", add.iter().map(|r| &r.typ).collect::<Vec<_>>());
-    assert!(add.iter().all(|r| !r.typ.trim().is_empty()));
-    let saved = articles::article_save(Some(&dir), &add).unwrap();
-    let again = articles::article_project_types(&w, &saved.rows, &src).unwrap();
-    assert!(again.is_empty(), "alles ist schon in der Liste: {:?}", again.iter().map(|r| &r.typ).collect::<Vec<_>>());
 }
 
 // ================================================================== Gerät
@@ -183,11 +107,13 @@ fn the_type_of_the_selected_device_is_set_in_one_undo_step() {
 }
 
 #[test]
-fn type_candidates_come_from_the_manufacturer_data_the_company_list_and_the_catalog() {
-    let dir = temp("cand-firma");
-    articles::article_save(Some(&dir), &[ArtRow { name: "Firmenschütz".into(), maker: "Eigen".into(), ..row("ZZ-FIRMA-1", "7") }]).unwrap();
+fn type_candidates_come_from_the_manufacturer_data_and_the_article_master() {
     let (cat, _) = catalog_with_product("cand-cat", "1,2");
-    let src = ArtSources { company_dir: Some(dir), catalog_dir: Some(cat), ..Default::default() };
+    let src = ArtSources { company_dir: Some(temp("cand-firma")), catalog_dir: Some(cat), ..Default::default() };
+    // ein Elektroartikel der Firma mit Artikelgruppe
+    let it = articles::article_add(&src, "Eigen", "ZZ-FIRMA-1").unwrap();
+    articles::article_set(&src, ArtOrigin::Katalog, &it.id, 0, ArtField::Name, "Firmenschütz").unwrap();
+    articles::article_set(&src, ArtOrigin::Katalog, &it.id, 0, ArtField::Price, "7").unwrap();
     let mut w = open("cand");
     select(&mut w, 12, 154);
     let all = w.type_candidates("gv2", None, 500, &src);
@@ -196,14 +122,16 @@ fn type_candidates_come_from_the_manufacturer_data_the_company_list_and_the_cata
     assert!(all.iter().all(|c| format!("{} {} {} {}", c.typ, c.name, c.maker, c.group).to_lowercase().contains("gv2")));
     let f = w.type_candidates("firmen zz-firma", None, 10, &src);
     assert_eq!(f.len(), 1);
-    assert_eq!((f[0].source, f[0].price), ("firma", Some(7.0)));
-    // nur die Gruppe des Symbols: die Gruppe stammt aus der Artikeldaten-Auswahl
+    assert_eq!((f[0].source, f[0].price), ("katalog", Some(7.0)));
     let any = w.type_candidates("", None, 5, &src);
     assert_eq!(any.len(), 5);
+    // nur die Gruppe des Symbols: aus beiden Quellen
     let g = all.iter().find(|c| c.source == "artikeldaten" && !c.group.is_empty()).map(|c| c.group.clone());
     if let Some(g) = g {
+        articles::article_set(&src, ArtOrigin::Katalog, &it.id, 0, ArtField::Group, &g).unwrap();
         let only = w.type_candidates("", Some(&g), 1000, &src);
-        assert!(!only.is_empty() && only.iter().all(|c| c.group == g && c.source == "artikeldaten"));
+        assert!(!only.is_empty() && only.iter().all(|c| c.group == g));
+        assert!(only.iter().any(|c| c.typ == "ZZ-FIRMA-1" && c.source == "katalog"), "der Artikel der Firma mit dieser Gruppe");
     }
 }
 

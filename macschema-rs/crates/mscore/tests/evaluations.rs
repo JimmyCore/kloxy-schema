@@ -2,7 +2,7 @@
 //! Tabellenblatt, Befehl `eval.list`, `list_data`/`list_write` für „bauteile“. Läuft auf einer Kopie des Beispielprojekts
 //! (Blatt 18 Schaltschrank, 20 Klemmenplan, 21 Kabelliste, 22 Stückliste, 23 Geräteliste); Preise in einem Temp-Ordner.
 
-use mscore::articles::{self, ArtRow, ArtSources};
+use mscore::articles::{self, ArtField, ArtOrigin, ArtSources};
 use mscore::evaluations::eval_kinds;
 use mscore::{exec_arg, Workspace};
 use std::path::{Path, PathBuf};
@@ -95,7 +95,7 @@ fn the_five_csv_exports_and_the_others_are_written_for_excel() {
 fn parts_per_cabinet_take_prices_from_the_company_list() {
     let mut w = open("parts");
     let dir = temp("parts-firma");
-    let src = ArtSources { company_dir: Some(dir.clone()), ..Default::default() };
+    let src = ArtSources { company_dir: Some(dir.clone()), catalog_dir: Some(dir.join("Katalog")), ..Default::default() };
     let ov = w.parts_overview(&src).unwrap();
     assert_eq!(ov.price_entries, 0);
     assert!(ov.articles > 0, "Artikeldaten der Hersteller");
@@ -108,7 +108,10 @@ fn parts_per_cabinet_take_prices_from_the_company_list() {
     // Preis für einen Typ des Schranks: die Summe steigt um Anzahl x Preis, ein Preis weniger fehlt
     let part = cab.parts.iter().find(|p| p.price.is_none() && !p.typ.is_empty()).expect("ein Typ ohne Preis");
     let (typ, qty) = (part.typ.clone(), part.qty);
-    articles::article_save(Some(&dir), &[ArtRow { typ: typ.clone(), price: "100".into(), supplier: "Elektro AG".into(), ..Default::default() }]).unwrap();
+    let it = articles::article_add(&src, "", &typ).unwrap();
+    for (f, v) in [(ArtField::Price, "100"), (ArtField::Supplier, "Elektro AG"), (ArtField::ArticleNo, "4711")] {
+        articles::article_set(&src, ArtOrigin::Katalog, &it.id, 0, f, v).unwrap();
+    }
     let ov2 = w.parts_overview(&src).unwrap();
     assert_eq!(ov2.price_entries, 1);
     let cab2 = ov2.cabinets.iter().find(|c| c.cabinet == "3E2").unwrap();
@@ -120,6 +123,8 @@ fn parts_per_cabinet_take_prices_from_the_company_list() {
     let d = w.eval_data("bauteile", &src).unwrap();
     let sum = d.rows.iter().find(|r| r[0] == "+3E2" && r[2] == "Summe").unwrap();
     assert_eq!(sum[7], format!("{:.2}", cab2.total_price));
+    let row = d.rows.iter().find(|r| r[2] == typ).unwrap();
+    assert_eq!(row.last().unwrap(), "4711", "Stückliste mit Artikelnummer");
     assert_eq!(d.rows.iter().filter(|r| r[2] == "Summe").count(), ov2.cabinets.len());
 }
 

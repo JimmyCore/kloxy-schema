@@ -48,7 +48,7 @@ pub fn list_kinds() -> Vec<ListKindInfo> {
         k("schrank", "Schaltschrank", "objekt", "Dev", "", false, false, "Geräteliste der Schaltschrank-Ansicht (Schaltkasten-Blatt mit Gehäuse und Tragschienen)"),
         k("geraete", "Geräteliste", "tabelle", "", "devices", true, true, "ein Eintrag je Kennzeichen mit voller Kennzeichnung"),
         k("eingabe", "E/A-Liste", "tabelle", "", "io", true, true, "Datenpunkte je Steuergerät und Kanal"),
-        k("bauteile", "Bauteilliste", "tabelle", "", "parts", true, true, "Bauteile je Schaltschrank mit Preis, Breite und Masse (Artikeldaten der Hersteller und Firmenliste)"),
+        k("bauteile", "Bauteilliste", "tabelle", "", "parts", true, true, "Bauteile je Schaltschrank mit Preis, Breite und Masse (Artikeldaten der Hersteller und Artikelstamm)"),
         k("anlagen", "Anlagenliste", "csv", "", "", false, true, "Anlagen, Orte, Blätter und Funktionen (nur als CSV)"),
     ]
 }

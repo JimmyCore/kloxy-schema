@@ -8,11 +8,12 @@
 //! - [`store`] folder, atomic saving, change log (no delete, only deprecate)
 //! - [`check`] consistency check of the whole catalog
 //! - [`import`] product lists (Excel or CSV): plan first, then apply
-//! - [`xlsx`]   cell values of an Excel workbook
+//! - [`xlsx`]   cell values of an Excel workbook ([`xlsx_write`] writes one, [`bmecat_write`] a BMEcat file)
 //! - [`search`] words in any order, umlauts and case ignored, best first
 //! - [`cache`]  local read copy for work without the network drive (read-only while offline)
 //! - [`seed`]  starting content (the 18 AKS codes as drafts)
 
+pub mod bmecat_write;
 pub mod cache;
 pub mod check;
 pub mod etim;
