@@ -78,6 +78,18 @@ pub async fn sym_draw(core: State<'_, CoreHandle>, id: String, library: Option<S
     core.call_r(move |c| symbol_edit::symbol_draw(c, &id, library.as_deref())).await
 }
 
+/// Vorlage einer Art (Gerät, Hauptelement, Kontakt …) als Zeichnung für ein neues Symbol; `letter`: Kennbuchstabe.
+#[tauri::command]
+pub async fn sym_template(key: String, letter: String) -> Result<SymbolDraw, String> {
+    symbol_edit::template_draw(&key, &letter)
+}
+
+/// Wie viele Geräte des offenen Projekts das Symbol benutzen.
+#[tauri::command]
+pub async fn sym_uses(core: State<'_, CoreHandle>, id: String) -> Result<usize, String> {
+    core.call(move |c| symbol_edit::project_uses(c, &id)).await
+}
+
 /// Symbol in die Firmenbibliothek kopieren (Elektro oder Prinzip), danach frei änderbar.
 #[tauri::command]
 pub async fn sym_copy(core: State<'_, CoreHandle>, id: String) -> Result<SavedSymbol, String> {

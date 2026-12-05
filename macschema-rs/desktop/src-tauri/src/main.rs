@@ -174,6 +174,8 @@ fn main() {
             cmds_catalog::sym_draw,
             cmds_catalog::sym_delete,
             cmds_catalog::sym_copy,
+            cmds_catalog::sym_template,
+            cmds_catalog::sym_uses,
             // cmds_agents: Agenten
             cmds_agents::agents_overview,
             cmds_agents::agent_create,

@@ -230,7 +230,30 @@ export interface SymOverview {
   symbols: SymRow[];
   total: number;
   selection: SymSelection;
-  kinds: [string, string][];
+  /** Arten des Editors (Tabelle B9) */
+  kinds: SymKind[];
+  /** Textfelder: Objektart und Bezeichnung (`sKen`, „Kennzeichen“) */
+  field_kinds: [string, string][];
+  /** Artikelgruppen aus Artikeldaten und Bibliotheken */
+  article_groups: string[];
+}
+
+/** Eine Art des Symbol-Editors: Objektart (`*` = Kennbuchstabe), Pflichtfelder, Zahl der Anschlüsse. */
+export interface SymKind {
+  key: string;
+  label: string;
+  kind: string;
+  letter: string;
+  letter_free: boolean;
+  fields: string[];
+  pins_min: number;
+  pins_max: number | null;
+}
+
+/** Ergebnis der Prüfung beim Speichern: `error` rot, sonst Hinweis. Verhindert nichts. */
+export interface SymFinding {
+  error: boolean;
+  text: string;
 }
 
 export interface SymSaveInput {
@@ -248,6 +271,12 @@ export interface SymSaveInput {
   library: string;
   /** Zeichnung aus der Zeichenfläche (statt der Auswahl im Blatt); mit `source` ersetzt sie dessen Zeichnung */
   draw?: DrawShape[] | null;
+  /** Vorlage einer Art (`geraet`, `hauptelement` …): bringt Kontaktspiegel und Pflichtfelder mit */
+  template?: string;
+  /** Artikelgruppe; null: keine Änderung */
+  typ?: string | null;
+  /** Textfelder aus der Zeichenfläche; null: die der Vorlage */
+  field_boxes?: DrawField[] | null;
 }
 
 export interface SymEditInput {
@@ -260,13 +289,18 @@ export interface SymEditInput {
   library: string;
   /** neue Zeichnung; null/fehlt: die Zeichnung bleibt */
   draw?: DrawShape[] | null;
+  /** Artikelgruppe; leer: keine; null/fehlt: bleibt */
+  typ?: string | null;
+  /** Textfelder; null/fehlt: bleiben */
+  field_boxes?: DrawField[] | null;
 }
 
 /** Eine Form der Zeichnung (Einheit pt, y nach oben). `line`: x1 y1 x2 y2; `rect`, `oval`, `text`: x y b h (untere linke Ecke);
- *  `other` (Bogen, Vieleck, Kurve …): nur Linienzug `pts` zum Zeigen, verschiebbar über `dx`, `dy`. `src`: Nummer in der geladenen Zeichnung, null = neu. */
+ *  `poly`: Punkte `pts`, `closed`; `arc`: x y b h des Kreises, Anfang und Winkel in Grad (0 = oben, im Uhrzeigersinn);
+ *  `other` (Kurve, abgerundetes Rechteck …): nur Linienzug `pts` zum Zeigen, verschiebbar über `dx`, `dy`. `src`: Nummer in der geladenen Zeichnung, null = neu. */
 export interface DrawShape {
   src: number | null;
-  kind: "line" | "rect" | "oval" | "text" | "other";
+  kind: "line" | "rect" | "oval" | "text" | "poly" | "arc" | "other";
   other: string;
   nums: number[];
   text: string;
@@ -286,12 +320,16 @@ export interface DrawField {
   size: number;
   just: number;
   sample: string;
+  /** Nummer im geladenen Symbol (Stil bleibt); null: neu */
+  src?: number | null;
 }
 
 export interface SymDraw {
   id: string;
   name: string;
   kind: string;
+  /** Artikelgruppe (`<K3L-10>`) */
+  typ: string;
   frame: [number, number, number, number];
   shapes: DrawShape[];
   pins: Pin[];
@@ -304,6 +342,7 @@ export interface SymSaved {
   name: string;
   library: string;
   message: string;
+  findings: SymFinding[];
 }
 
 /** Nach einer Änderung an der Bibliothek den neuen Stand holen: Symbol-Explorer und Vorschaubilder folgen sofort. */
@@ -321,4 +360,8 @@ export const sym = {
   remove: (id: string, library: string | null, force = false) => invoke<string>("sym_delete", { id, library, force }).then(changed),
   /** Kopie in die Firmenbibliothek (Elektro oder Prinzip), Nummer ab 101 */
   copy: (id: string) => invoke<SymSaved>("sym_copy", { id }).then(changed),
+  /** Vorlage einer Art als Zeichnung für ein neues Symbol (`letter`: Kennbuchstabe) */
+  template: (key: string, letter: string) => invoke<SymDraw>("sym_template", { key, letter }),
+  /** Zahl der Geräte im offenen Projekt mit diesem Symbol */
+  uses: (id: string) => invoke<number>("sym_uses", { id }),
 };

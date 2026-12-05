@@ -2,7 +2,7 @@
 
 import type { DrawField, DrawShape, Pin } from "../../../ipc_catalog";
 import type { Doc } from "./doc";
-import { bboxOf, GRID, Handle, handlesOf } from "./geom";
+import { bboxOf, GRID, Handle, handlesOf, pathOf } from "./geom";
 
 export interface View {
   zoom: number;
@@ -39,10 +39,12 @@ function pathShape(ctx: CanvasRenderingContext2D, v: View, s: DrawShape) {
     ctx.rect(sx(v, n[0]), sy(v, n[1] + n[3]), n[2] * v.zoom, n[3] * v.zoom);
   } else if (s.kind === "oval" && n.length >= 4) {
     ctx.ellipse(sx(v, n[0] + n[2] / 2), sy(v, n[1] + n[3] / 2), Math.abs((n[2] * v.zoom) / 2), Math.abs((n[3] * v.zoom) / 2), 0, 0, Math.PI * 2);
-  } else if (s.kind === "other" && s.pts.length) {
-    s.pts.forEach((p, i) => (i ? ctx.lineTo(sx(v, p[0]), sy(v, p[1])) : ctx.moveTo(sx(v, p[0]), sy(v, p[1]))));
-    if (s.pts.length === 1) ctx.lineTo(sx(v, s.pts[0][0]) + 0.01, sy(v, s.pts[0][1]));
-    if (s.closed) ctx.closePath();
+  } else {
+    const pts = pathOf(s);
+    if (!pts.length) return;
+    pts.forEach((p, i) => (i ? ctx.lineTo(sx(v, p[0]), sy(v, p[1])) : ctx.moveTo(sx(v, p[0]), sy(v, p[1]))));
+    if (pts.length === 1) ctx.lineTo(sx(v, pts[0][0]) + 0.01, sy(v, pts[0][1]));
+    if (s.closed && s.kind !== "arc") ctx.closePath();
   }
 }
 
@@ -57,7 +59,7 @@ export function drawShape(ctx: CanvasRenderingContext2D, v: View, s: DrawShape, 
     return;
   }
   pathShape(ctx, v, s);
-  if (s.filled && s.kind !== "line") {
+  if (s.filled && s.kind !== "line" && s.kind !== "arc" && (s.kind !== "poly" || s.closed)) {
     ctx.fillStyle = color;
     ctx.fill();
   }
@@ -127,11 +129,11 @@ export function drawPin(ctx: CanvasRenderingContext2D, v: View, p: Pin, color: s
   }
 }
 
-export function drawField(ctx: CanvasRenderingContext2D, v: View, f: DrawField, c: Colors) {
+export function drawField(ctx: CanvasRenderingContext2D, v: View, f: DrawField, c: Colors, selected = false) {
   const [x, y, w, h] = f.rect;
-  ctx.strokeStyle = c.strong;
-  ctx.fillStyle = c.muted;
-  ctx.lineWidth = 1;
+  ctx.strokeStyle = selected ? c.select : c.strong;
+  ctx.fillStyle = selected ? c.select : c.muted;
+  ctx.lineWidth = selected ? 1.5 : 1;
   ctx.setLineDash([3, 3]);
   ctx.strokeRect(Math.round(sx(v, x)) + 0.5, Math.round(sy(v, y + h)) + 0.5, w * v.zoom, h * v.zoom);
   ctx.setLineDash([]);
@@ -147,7 +149,7 @@ export function drawField(ctx: CanvasRenderingContext2D, v: View, f: DrawField, 
   ctx.restore();
 }
 
-const FIELD_LABEL: Record<string, string> = { sKen: "BMK", sTx1: "Text 1", sBez: "Bezeichnung", sTyp: "Typ", sTx2: "Text 2", sTx3: "Text 3", sTx4: "Text 4", sBem: "Bemerkung", sOrt: "Ort", sLge: "Lage" };
+export const FIELD_LABEL: Record<string, string> = { sKen: "BMK", sTx1: "Text 1", sBez: "Bezeichnung", sTyp: "Typ", sTx2: "Text 2", sTx3: "Text 3", sTx4: "Text 4", sBem: "Bemerkung", sOrt: "Ort", sLge: "Lage" };
 
 export function drawHandles(ctx: CanvasRenderingContext2D, v: View, s: DrawShape, c: Colors) {
   const b = bboxOf(s);
