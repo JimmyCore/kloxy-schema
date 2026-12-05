@@ -343,6 +343,51 @@ fn base_tool_specs(p: &Perms) -> Vec<ToolSpec> {
             &["x", "y", "url"],
         ));
     }
+    if p.read {
+        v.push(tool(
+            "list_symbol_libraries",
+            "Listet die geladenen Symbolbibliotheken: Name, Ordner, Zahl der Symbole, Sektoren mit Gruppen (Code, Name, Zahl) und ob sie beschreibbar sind (Firmenbibliotheken ja, Grundbibliotheken nein). Für Fragen zu Bibliotheken und vor export_symbols oder import_symbols.",
+            json!({}),
+            &[],
+        ));
+    }
+    let import_props = json!({
+        "source": { "type": "string", "description": "ganzer Pfad zu einem Paket (.kloxysym), einem Bibliotheksordner (.ewl) oder einem Symbol (.ews); 'projekt' = die Symbole, die im offenen Projekt stecken (Kundenschema ohne Bibliothek)" },
+        "library": { "type": "string", "description": "Ziel: Name einer beschreibbaren Bibliothek (z. B. 'Firma Elektro'), ein neuer Name (neue Bibliothek im Firmenordner, Kennungen bleiben) oder ein Ordner; leer = neue Bibliothek mit dem Namen der Quelle" },
+        "group": { "type": "string", "description": "Gruppe im Ziel (1–3 Grossbuchstaben/Ziffern, z. B. 'IK'); leer = die Gruppen der Quelle" },
+        "group_name": { "type": "string", "description": "Name einer neuen Gruppe, z. B. 'Import Kunde'" },
+        "only": { "type": "array", "items": { "type": "string" }, "description": "nur diese Kennungen der Quelle" },
+        "replace": { "type": "array", "items": { "type": "string" }, "description": "diese Kennungen im Ziel ersetzen. Nur, wenn der Nutzer das Ersetzen ausdrücklich verlangt." },
+        "skip": { "type": "array", "items": { "type": "string" }, "description": "diese Kennungen nicht einlesen" }
+    });
+    if p.read {
+        v.push(tool(
+            "preview_symbol_import",
+            "Zeigt, was import_symbols täte, ohne zu schreiben: je Symbol Kennung, Name, Art, ob die Kennung im Ziel besetzt oder das Symbol dort gleich ist, die Handlung und die Kennung im Ziel. Nimm das vor jedem Einlesen in eine bestehende Bibliothek.",
+            import_props.clone(),
+            &["source"],
+        ));
+    }
+    if p.draw {
+        v.push(tool(
+            "import_symbols",
+            "Liest Symbole in eine Bibliothek ein und schreibt sie gleich (kein Vorschlag im Blatt, nicht verwerfbar). Ohne Angabe bekommt ein Symbol mit besetzter Kennung die nächste freie Nummer ab 101, gleiche Symbole werden übersprungen, nichts wird ersetzt. Danach sind die Symbole in search_symbols und place_symbol da. Melde dem Nutzer, welche Symbole eine neue Nummer bekamen.",
+            import_props,
+            &["source"],
+        ));
+        v.push(tool(
+            "export_symbols",
+            "Gibt Symbole aus: eine ganze Bibliothek oder darin einen Sektor, eine Gruppe oder ein Symbol. 'to' auf .kloxysym = Paket (eine Datei zum Weitergeben, mit Anschlüssen und Prüfsummen), sonst ein Ordner, in den der .ewl-Bibliotheksordner kommt (den EWF so liest). Überschreibt nie.",
+            json!({
+                "library": { "type": "string", "description": "Name einer geladenen Bibliothek, z. B. 'Firma Elektro'" },
+                "sector": { "type": "string", "description": "Sektor-Code, z. B. 'FE'" },
+                "group": { "type": "string", "description": "Gruppen-Code, z. B. 'K'" },
+                "symbol": { "type": "string", "description": "Kennung eines Symbols, z. B. 'FEK001'" },
+                "to": { "type": "string", "description": "ganzer Pfad: Datei auf .kloxysym oder Ordner" }
+            }),
+            &["library", "to"],
+        ));
+    }
     if p.draw || p.tag {
         v.push(tool(
             "run_command",

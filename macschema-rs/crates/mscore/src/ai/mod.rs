@@ -21,6 +21,7 @@ pub mod pointer;
 pub mod prompt;
 pub mod runner;
 pub mod snapshot;
+pub mod symbols;
 pub mod tasks;
 pub mod team;
 pub mod typicals;

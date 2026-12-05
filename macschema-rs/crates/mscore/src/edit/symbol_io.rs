@@ -462,6 +462,11 @@ fn read_source(w: &mut Workspace, source: &ImportSource) -> Result<Source, Strin
 }
 
 /// Grundbibliotheken (nicht im Firmenordner) sind nur lesbar.
+/// Darf hierhin eingelesen werden? Grundbibliotheken ausserhalb von `<Firma>/Symbole` sind nur lesbar.
+pub fn is_writable(root: &Path) -> bool {
+    writable(root).is_ok()
+}
+
 fn writable(root: &Path) -> Result<(), String> {
     if !root.join("_index.txt").is_file() {
         return Ok(());

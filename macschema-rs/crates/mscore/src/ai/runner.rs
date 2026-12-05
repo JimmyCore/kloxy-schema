@@ -598,6 +598,9 @@ impl Workspace {
         if name == "build_typicals" {
             return self.ai_build_typicals(si, input);
         }
+        if super::symbols::SYMBOL_TOOLS.contains(&name) {
+            return self.ai_symbol_tool(name, input);
+        }
         let session_id = self.owner_of(si);
         let s = &self.ai.sessions[si];
         let page = s.ctx_page;
@@ -847,6 +850,10 @@ pub(crate) fn tool_word(name: &str) -> &str {
         "build_typicals" => "Typicals",
         "list_typicals" => "Typicals lesen",
         "list_plants" => "Anlagen lesen",
+        "list_symbol_libraries" => "Bibliotheken",
+        "preview_symbol_import" => "Einlesen prüfen",
+        "import_symbols" => "Symbole einlesen",
+        "export_symbols" => "Symbole ausgeben",
         "copy_pages" => "Blätter kopieren",
         "delete_pages" => "Blätter löschen",
         "search_symbols" => "Symbole suchen",
