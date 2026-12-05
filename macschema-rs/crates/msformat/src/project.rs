@@ -48,25 +48,32 @@ impl Project {
     }
 
     pub fn reload_pages(&mut self) {
-        self.pages = self
-            .main
-            .section("PAGES")
-            .map(|s| {
-                s.records()
-                    .map(|r| PageInfo {
-                        index: r.head_value().trim().parse().unwrap_or(0),
-                        num: r.get_str("num").and_then(|v| v.trim().parse().ok()).unwrap_or(0),
-                        txt: r.get_str("txt").unwrap_or_default(),
-                        fmt: r.get_str("fmt").unwrap_or_default(),
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
-        // EWF führt die Blätter in der Reihenfolge, in der sie angelegt wurden; gezeigt, gedruckt und
-        // verzeichnet werden sie nach Blattnummer (main.ewm bleibt unverändert).
-        self.pages.sort_by_key(|p| p.num);
+        self.pages = page_infos(&self.main);
     }
+}
 
+/// Die Blätter, wie die Projektdatei sie nennt, nach Blattnummer.
+pub(crate) fn page_infos(main: &RawFile) -> Vec<PageInfo> {
+    let mut pages: Vec<PageInfo> = main
+        .section("PAGES")
+        .map(|s| {
+            s.records()
+                .map(|r| PageInfo {
+                    index: r.head_value().trim().parse().unwrap_or(0),
+                    num: r.get_str("num").and_then(|v| v.trim().parse().ok()).unwrap_or(0),
+                    txt: r.get_str("txt").unwrap_or_default(),
+                    fmt: r.get_str("fmt").unwrap_or_default(),
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    // EWF führt die Blätter in der Reihenfolge, in der sie angelegt wurden; gezeigt, gedruckt und
+    // verzeichnet werden sie nach Blattnummer (main.ewm bleibt unverändert).
+    pages.sort_by_key(|p| p.num);
+    pages
+}
+
+impl Project {
     pub fn page_path(&self, num: i64) -> PathBuf {
         self.dir.join(page_file_name(num))
     }

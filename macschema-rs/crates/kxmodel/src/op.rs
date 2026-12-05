@@ -391,6 +391,51 @@ impl std::fmt::Display for Change {
     }
 }
 
+impl Op {
+    /// Kurz für einen Menschen, ohne Handle: „Gerät -K1 (Spule) verschoben“.
+    pub fn short(&self) -> String {
+        let e = &self.elem;
+        match &self.act {
+            Act::Add => format!("{e} neu"),
+            Act::Remove => format!("{e} gelöscht"),
+            Act::Move { .. } => format!("{e} verschoben"),
+            Act::SetText { from, to } => format!("„{}“ → „{}“", short(from), short(to)),
+            Act::Change => format!("{e} geändert"),
+            Act::Reorder => format!("Reihenfolge von {e}"),
+        }
+    }
+}
+
+/// Eine Zeile für die Meldung (Rückgängig, Wiederholen): die eine Operation, sonst gezählt. Leer, wenn nichts am
+/// Schema geschah.
+pub fn summary(changes: &[Change]) -> String {
+    let ops: Vec<&Op> = changes
+        .iter()
+        .flat_map(|c| match c {
+            Change::Page { ops, .. } => ops.iter().filter(|o| o.elem != Elem::Form).collect(),
+            _ => Vec::new(),
+        })
+        .collect();
+    let pages: Vec<&Change> = changes.iter().filter(|c| !matches!(c, Change::Page { .. })).collect();
+    if ops.len() == 1 && pages.is_empty() {
+        return ops[0].short();
+    }
+    if ops.is_empty() && pages.len() == 1 {
+        return pages[0].to_string();
+    }
+    let c = count(changes);
+    let mut parts: Vec<String> = Vec::new();
+    for (n, w) in [(c.added, "neu"), (c.removed, "gelöscht"), (c.changed, "geändert")] {
+        if n > 0 {
+            parts.push(format!("{n} {w}"));
+        }
+    }
+    if c.pages > 0 {
+        parts.push(format!("{} {}", c.pages, if c.pages == 1 { "Blatt" } else { "Blätter" }));
+    }
+    parts.join(", ")
+}
+
 /// Die Änderungen als Zeilen fürs Protokoll, höchstens `max` (der Rest als Zahl). Formularteile kommen nur als Zahl vor.
 pub fn lines(changes: &[Change], max: usize) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
@@ -501,6 +546,15 @@ mod tests {
         let ops = diff(&s, &back);
         assert_eq!(ops.len(), 1);
         assert_eq!(ops[0].act, Act::Reorder);
+    }
+
+    #[test]
+    fn the_summary_names_one_operation_or_counts() {
+        let mv = Op { id: ElementId::from_u32(1), elem: Elem::Device { tag: "-K1".into(), class: Class::Coil }, act: Act::Move { by: [20.0, 0.0] } };
+        assert_eq!(summary(&[Change::Page { page: 3, ops: vec![mv.clone()] }]), "Gerät -K1 (Spule) verschoben");
+        let add = Op { id: ElementId::from_u32(9), elem: Elem::Junction { at: [0.0, 0.0] }, act: Act::Add };
+        assert_eq!(summary(&[Change::Page { page: 3, ops: vec![mv, add] }]), "1 neu, 1 geändert");
+        assert_eq!(summary(&[]), "");
     }
 
     #[test]

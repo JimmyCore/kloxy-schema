@@ -49,6 +49,8 @@ der Engine in `docs/kloxy-engine-plan.md`. Mit dem Nutzer Deutsch (Schweiz, ohne
 - **Was eine Änderung getan hat, sagen Operationen** (Etappe E2.3): `kxmodel::op` (`Op`, `Change`, `diff`, `count`,
   `lines`) und `msformat::session::Tx` (`Session::begin`, `changes`, `new_from`, `rollback`). Nichts zählt Neues,
   Gelöschtes oder Geändertes selbst mit und nichts erkennt Neues an Plätzen; der Vorschlag der KI ist eine offene `Tx`.
+  Rückgängig-Schritte halten `msformat::session::Delta` (nur was sich geändert hat, nach Kennungen); ein neuer Weg,
+  den Stand der Sitzung zu ändern, muss in `Snapshot` und `Delta` vorkommen, sonst nimmt Rückgängig ihn nicht mit.
 - Ein Blatt nur über `doc_mut` oder `msformat::doc::edit_doc` ändern (zählt den Stand für den Zwischenspeicher weiter).
 - Typen statt Text: keine neuen Argumente als `schlüssel=wert`, keine Objektart als Zeichenkette.
 - Eine Logik je Funktion: Menübefehl, Agenten-Werkzeug und Typical rufen denselben Code.

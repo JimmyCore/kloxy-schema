@@ -5,7 +5,7 @@ use crate::base::symbols::{library_paths, SymbolBook};
 use crate::draw::tools::ToolState;
 use msformat::draw::{doc_items, doc_items_with, Item};
 use msformat::library::Article;
-use msformat::session::{Session, Snapshot};
+use msformat::session::{Delta, Session, Snapshot};
 use serde::Serialize;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -43,11 +43,37 @@ pub(crate) struct Side {
     plc: msplc::PlcProject,
 }
 
-/// Ein Schritt im Rückgängig-Verlauf: Schnappschuss der Session, bei Bedarf mit dem Sidecar-Zustand davor.
+/// Teil eines Rückgängig-Schritts (Etappe E2.3b): offen, solange der Schritt läuft (der Stand davor), danach die
+/// Änderung selbst (`Delta`: nur was neu, weg oder anders ist, nach Kennungen).
+enum Part {
+    Open(Snapshot),
+    Closed(Delta),
+}
+
+/// Ein Schritt im Rückgängig-Verlauf: seine Teile (mehrere, wenn ein Befehl einen anderen mit eigenem Schritt aufruft),
+/// bei Bedarf mit dem Sidecar-Zustand davor.
 pub(crate) struct Step {
     id: u64,
-    snap: Snapshot,
+    parts: Vec<Part>,
     side: Option<Side>,
+}
+
+/// Kurz, was die Teile eines Schritts am Schema getan haben (`kxmodel::op::summary`).
+fn step_note(parts: &[Part]) -> String {
+    let changes: Vec<kxmodel::op::Change> = parts
+        .iter()
+        .flat_map(|p| match p {
+            Part::Closed(d) => d.changes(),
+            Part::Open(_) => Vec::new(),
+        })
+        .collect();
+    let note = kxmodel::op::summary(&changes);
+    // viele Blätter auf einmal (Kennzeichen im ganzen Projekt): nur die Zahl
+    let pages: usize = parts.iter().map(|p| if let Part::Closed(d) = p { d.page_count() } else { 0 }).sum();
+    if note.is_empty() && pages > 1 {
+        return format!("{pages} Blätter geändert");
+    }
+    note
 }
 
 #[derive(Serialize, Clone)]
@@ -126,6 +152,8 @@ pub struct Workspace {
     pub(crate) followed: Option<crate::plant::follow::FollowOut>,
     /// Zähler für die Nummern der Rückgängig-Schritte (steigt nur)
     step_seq: u64,
+    /// was der letzte Rückgängig- oder Wiederholen-Schritt getan hat (`take_step_note`)
+    step_note: String,
     /// Auswahl auf `sel_page` als feste Kennungen: sie bleibt gültig, wenn davor gelöscht oder eingefügt wird (E2.2).
     /// Plätze für die Schreibwege der Sitzung liefert `sel()`, setzen aus Plätzen `set_sel()`.
     pub selection: Vec<kxmodel::ElementId>,
@@ -315,12 +343,47 @@ impl Workspace {
 
     fn new_step(&mut self, snap: Snapshot) -> Step {
         self.step_seq += 1;
-        Step { id: self.step_seq, snap, side: None }
+        Step { id: self.step_seq, parts: vec![Part::Open(snap)], side: None }
+    }
+
+    /// Der oberste Schritt ist fertig, sein Stand danach ist `end`: den offenen Teil zur Änderung verdichten.
+    fn close_top(&mut self, end: &Snapshot) {
+        if let Some(step) = self.undo.last_mut() {
+            if let Some(part) = step.parts.last_mut() {
+                if let Part::Open(base) = part {
+                    *part = Part::Closed(Delta::between(base, end));
+                }
+            }
+        }
+    }
+
+    /// Den offenen Teil des Schritts mit dem jetzigen Stand schliessen.
+    fn close_step(&self, step: &mut Step) {
+        let Some(s) = self.session.as_ref() else { return };
+        if let Some(part) = step.parts.last_mut() {
+            if let Part::Open(base) = part {
+                *part = Part::Closed(Delta::between(base, &s.snapshot()));
+            }
+        }
+    }
+
+    /// Nimmt die Schritte zurück, neueste zuerst: die Sitzung ist danach im Stand vor dem ältesten.
+    fn unwind(&mut self, steps: Vec<Step>) {
+        let Some(s) = self.session.as_mut() else { return };
+        for step in steps {
+            for part in step.parts.into_iter().rev() {
+                match part {
+                    Part::Open(snap) => s.restore(snap),
+                    Part::Closed(d) => d.revert(s),
+                }
+            }
+        }
     }
 
     /// Ein Rückgängig-Schritt vor einer Änderung. Löscht die Wiederholen-Liste.
     pub fn checkpoint(&mut self) {
         if let Some(snap) = self.session.as_ref().map(|s| s.snapshot()) {
+            self.close_top(&snap);
             let step = self.new_step(snap);
             self.undo.push(step);
             if self.undo.len() > UNDO_LIMIT {
@@ -331,8 +394,10 @@ impl Workspace {
         }
     }
 
-    /// Ein Schritt, den ein anderer erzeugt hat (übernommener Vorschlag), als Rückgängig-Punkt.
+    /// Ein Schritt, den ein anderer erzeugt hat (übernommener Vorschlag), als Rückgängig-Punkt; `snap` ist der Stand
+    /// davor (zugleich das Ende des Schritts vorher).
     pub fn push_undo(&mut self, snap: Snapshot) {
+        self.close_top(&snap);
         let step = self.new_step(snap);
         self.undo.push(step);
         if self.undo.len() > UNDO_LIMIT {
@@ -423,9 +488,10 @@ impl Workspace {
             return;
         }
         let last = self.undo.pop().expect("Länge geprüft");
-        if let (Some(side), Some(prev)) = (last.side, self.undo.last_mut()) {
+        if let Some(prev) = self.undo.last_mut() {
+            prev.parts.extend(last.parts);
             if prev.side.is_none() {
-                prev.side = Some(side);
+                prev.side = last.side;
             }
         }
     }
@@ -449,12 +515,11 @@ impl Workspace {
         if self.session.is_none() {
             return;
         }
-        let Some(step) = self.undo.pop() else { return };
+        let Some(mut step) = self.undo.pop() else { return };
         self.navs += 1;
-        if let Some(s) = self.session.as_mut() {
-            s.restore(step.snap);
-        }
-        if let Some(side) = step.side {
+        let side = step.side.take();
+        self.unwind(vec![step]);
+        if let Some(side) = side {
             self.restore_side(side);
         }
         if let Some(r) = self.saved_redo.take() {
@@ -482,13 +547,10 @@ impl Workspace {
         if !popped.iter().any(|s| s.side.is_some()) {
             return true;
         }
-        // der älteste Schritt (zuletzt herausgenommen) hat den Stand vor dem Befehl
-        let oldest = popped.pop().expect("mindestens ein Schritt");
-        if let Some(s) = self.session.as_mut() {
-            s.restore(oldest.snap);
-        }
-        // der früheste gemerkte Stand der Projektdaten
-        let side = oldest.side.or_else(|| popped.into_iter().rev().find_map(|s| s.side));
+        // der früheste gemerkte Stand der Projektdaten (der älteste Schritt ist zuletzt herausgenommen)
+        let side = popped.iter_mut().rev().find_map(|s| s.side.take());
+        // neueste zuerst zurücknehmen: danach gilt der Stand vor dem Befehl
+        self.unwind(popped);
         if let Some(side) = side {
             self.restore_side(side);
         }
@@ -505,19 +567,16 @@ impl Workspace {
     /// (die Session geht auf den Stand davor, die Wiederholen-Liste kommt zurück), alle Blätter werden neu gezeichnet.
     /// Liefert `true`, wenn etwas zurückgenommen wurde.
     pub fn recover_after_panic(&mut self, mark: u64) -> bool {
-        // der älteste Schritt des Auftrags hat den Stand davor
-        let mut oldest: Option<Step> = None;
+        // die Schritte des Auftrags, neueste zuerst; der älteste hat den Stand davor
+        let mut popped: Vec<Step> = Vec::new();
         while self.undo.last().map(|s| s.id > mark).unwrap_or(false) {
-            oldest = self.undo.pop();
+            popped.extend(self.undo.pop());
         }
-        let rolled = oldest.is_some();
-        if let Some(step) = oldest {
-            if let Some(s) = self.session.as_mut() {
-                s.restore(step.snap);
-            }
-            if let Some(side) = step.side {
-                self.restore_side(side);
-            }
+        let rolled = !popped.is_empty();
+        let side = popped.last_mut().and_then(|s| s.side.take());
+        self.unwind(popped);
+        if let Some(side) = side {
+            self.restore_side(side);
         }
         if let Some(r) = self.saved_redo.take() {
             if self.redo.is_empty() {
@@ -567,20 +626,32 @@ impl Workspace {
         if self.session.is_none() {
             return false;
         }
-        let Some(step) = self.undo.pop() else { return false };
+        let Some(mut step) = self.undo.pop() else { return false };
         self.navs += 1;
         let cur_side = step.side.as_ref().map(|_| self.capture_side());
-        let snap = self.session.as_ref().expect("Schema offen: undo prüft session weiter oben").snapshot();
-        let mut redo_step = self.new_step(snap);
-        redo_step.side = cur_side;
-        self.redo.push(redo_step);
-        self.session.as_mut().expect("Schema offen: undo prüft session weiter oben").restore(step.snap);
-        if let Some(side) = step.side {
+        // der Schritt ist fertig: seine Änderung zurücknehmen, sie wandert in die Wiederholen-Liste
+        self.close_step(&mut step);
+        let s = self.session.as_mut().expect("Schema offen: undo prüft session weiter oben");
+        for part in step.parts.iter().rev() {
+            if let Part::Closed(d) = part {
+                d.revert(s);
+            }
+        }
+        self.step_note = step_note(&step.parts);
+        let side = std::mem::replace(&mut step.side, cur_side);
+        self.redo.push(step);
+        if let Some(side) = side {
             self.restore_side(side);
         }
         self.selection.clear();
         self.touch_all();
         true
+    }
+
+    /// Was der letzte Rückgängig- oder Wiederholen-Schritt getan hat, kurz („Gerät -K1 verschoben“); leer, wenn es
+    /// nichts am Schema war (nur Projektdaten).
+    pub fn take_step_note(&mut self) -> String {
+        std::mem::take(&mut self.step_note)
     }
 
     /// Wie `undo`, aber der Schritt kommt nicht in die Wiederholen-Liste (er war nie gewollt: der Punkt eines Doppelklicks).
@@ -596,15 +667,25 @@ impl Workspace {
         if self.session.is_none() {
             return false;
         }
-        let Some(step) = self.redo.pop() else { return false };
+        let Some(mut step) = self.redo.pop() else { return false };
         self.navs += 1;
         let cur_side = step.side.as_ref().map(|_| self.capture_side());
-        let snap = self.session.as_ref().expect("Schema offen: redo prüft session weiter oben").snapshot();
-        let mut undo_step = self.new_step(snap);
-        undo_step.side = cur_side;
-        self.undo.push(undo_step);
-        self.session.as_mut().expect("Schema offen: redo prüft session weiter oben").restore(step.snap);
-        if let Some(side) = step.side {
+        // der Schritt davor ist fertig (sein Ende ist der jetzige Stand)
+        if let Some(snap) = self.session.as_ref().map(|s| s.snapshot()) {
+            self.close_top(&snap);
+        }
+        let s = self.session.as_mut().expect("Schema offen: redo prüft session weiter oben");
+        for part in step.parts.iter() {
+            if let Part::Closed(d) = part {
+                d.apply(s);
+            }
+        }
+        self.step_note = step_note(&step.parts);
+        let side = std::mem::replace(&mut step.side, cur_side);
+        self.step_seq += 1;
+        step.id = self.step_seq;
+        self.undo.push(step);
+        if let Some(side) = side {
             self.restore_side(side);
         }
         self.selection.clear();

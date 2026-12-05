@@ -370,7 +370,8 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
             }
             if w.undo() {
                 let pages = all_pages(w);
-                done(w, "Rückgängig.", pages)
+                let note = w.take_step_note();
+                done(w, if note.is_empty() { "Rückgängig.".to_string() } else { format!("Rückgängig: {note}.") }, pages)
             } else {
                 failed(w, "Nichts zum Rückgängigmachen.")
             }
@@ -382,7 +383,8 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
             }
             if w.redo() {
                 let pages = all_pages(w);
-                done(w, "Wiederholt.", pages)
+                let note = w.take_step_note();
+                done(w, if note.is_empty() { "Wiederholt.".to_string() } else { format!("Wiederholt: {note}.") }, pages)
             } else {
                 failed(w, "Nichts zum Wiederholen.")
             }

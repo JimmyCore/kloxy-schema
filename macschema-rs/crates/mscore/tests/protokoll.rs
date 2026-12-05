@@ -3,7 +3,7 @@
 //! alles zurück. Am Beispielprojekt Mehrzweckhalle Nord, ohne Symbolbibliothek.
 
 use mscore::ai::agents::Store;
-use mscore::Workspace;
+use mscore::{exec, Workspace};
 use serde_json::{json, Value};
 use std::path::Path;
 
@@ -85,4 +85,49 @@ fn every_changing_tool_reports_its_operations_and_the_proposal_counts_them() {
     // Verwerfen nimmt alles zurück
     w.discard_proposal();
     assert_eq!(w.session.as_ref().unwrap().model(102), original);
+}
+
+/// Bytes und Kennungen aller geladenen Blätter.
+fn pages_now(w: &Workspace) -> Vec<(i64, Vec<u8>, Vec<u32>)> {
+    let s = w.session.as_ref().unwrap();
+    let mut v: Vec<(i64, Vec<u8>, Vec<u32>)> = s.page_list().iter().filter_map(|(n, _)| s.doc(*n).map(|d| (*n, d.to_bytes(), d.ids()))).collect();
+    v.sort_by_key(|x| x.0);
+    v
+}
+
+#[test]
+fn undo_and_redo_run_on_the_changes_and_say_what_they_take_back() {
+    let mut w = mehrzweckhalle("undo");
+    w.session.as_mut().unwrap().ensure_loaded(102).unwrap();
+    let original = pages_now(&w);
+    let m = w.session.as_ref().unwrap().model(102).unwrap();
+    let dev = m.devices.iter().find(|d| d.tag().starts_with('-')).unwrap().clone();
+    let wire = m.wires.iter().find(|x| !dev.pins.iter().any(|p| x.ends_at(p.at))).unwrap().id;
+
+    // zwei Schritte: Gerät verschieben (die Leitungen gehen mit), dann eine Leitung löschen
+    w.checkpoint();
+    w.session.as_mut().unwrap().move_objects(102, &dev.members, 20.0, 0.0);
+    let moved = pages_now(&w);
+    w.checkpoint();
+    w.session.as_mut().unwrap().delete_objects(102, &[wire]);
+    let deleted = pages_now(&w);
+
+    let out = exec(&mut w, "edit.undo");
+    assert!(out.ok && out.message.starts_with("Rückgängig: Leitung") && out.message.ends_with("gelöscht."), "{}", out.message);
+    assert!(pages_now(&w) == moved, "erster Schritt zurück: wie nach dem Verschieben");
+    let out = exec(&mut w, "edit.undo");
+    assert!(out.ok && out.message.starts_with("Rückgängig: "), "{}", out.message);
+    assert!(pages_now(&w) == original, "beide Schritte zurück: Bytes und Kennungen wie vorher");
+    assert!(!exec(&mut w, "edit.undo").ok, "nichts mehr");
+
+    let out = exec(&mut w, "edit.redo");
+    assert!(out.ok && out.message.starts_with("Wiederholt: "), "{}", out.message);
+    assert!(pages_now(&w) == moved);
+    exec(&mut w, "edit.redo");
+    assert!(pages_now(&w) == deleted, "wiederholt bis zum letzten Stand");
+
+    // und wieder zurück, nach dem Wiederholen
+    exec(&mut w, "edit.undo");
+    exec(&mut w, "edit.undo");
+    assert!(pages_now(&w) == original);
 }

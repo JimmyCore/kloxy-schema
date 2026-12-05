@@ -189,6 +189,16 @@ pub struct Doc {
     next_id: u32,
 }
 
+/// Was ein Blatt neben seinen Objekten hat (Kopf, Vorschau, Symbolzeichnungen, Zustand); für `session::delta`.
+#[derive(Clone)]
+pub(crate) struct DocRest {
+    raw: RawFile,
+    exts: Vec<Record>,
+    enc: Encoding,
+    orig_bytes_len: usize,
+    modified: bool,
+}
+
 /// Nächster Stand für [`Doc::gen`], über alle Blätter eindeutig.
 fn next_gen() -> u64 {
     static GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
@@ -264,6 +274,25 @@ impl Doc {
             o.id = *id;
         }
         self.next_id = ids.iter().copied().max().map_or(self.next_id, |m| self.next_id.max(m + 1));
+    }
+
+    /// Alles ausser den Objekten.
+    pub(crate) fn rest(&self) -> DocRest {
+        DocRest { raw: self.raw.clone(), exts: self.exts.clone(), enc: self.enc, orig_bytes_len: self.orig_bytes_len, modified: self.modified }
+    }
+
+    /// Gleich bis auf die Objekte?
+    pub(crate) fn same_rest(&self, o: &Doc) -> bool {
+        self.modified == o.modified && self.enc == o.enc && self.orig_bytes_len == o.orig_bytes_len && self.exts == o.exts && self.raw == o.raw
+    }
+
+    /// Setzt alles ausser den Objekten (Kennungen und Stand bleiben).
+    pub(crate) fn set_rest(&mut self, r: DocRest) {
+        self.raw = r.raw;
+        self.exts = r.exts;
+        self.enc = r.enc;
+        self.orig_bytes_len = r.orig_bytes_len;
+        self.modified = r.modified;
     }
 
     /// Die nächste Kennung, die das Blatt vergibt: alle Objekte haben kleinere, jedes neue bekommt mindestens diese.
