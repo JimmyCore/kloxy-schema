@@ -138,6 +138,22 @@ export interface ArticleItem {
   version: number;
 }
 
+/** Ein Artikel vor dem Löschen. */
+export interface ArtDeleteRow {
+  id: string;
+  maker: string;
+  typ: string;
+  /** so oft steckt der Typ im offenen Projekt */
+  used: number;
+  action: "loeschen" | "abkuendigen";
+}
+
+export interface ArtDeleteOut {
+  deleted: string[];
+  deprecated: string[];
+  message: string;
+}
+
 export interface ArticleTable {
   items: ArticleItem[];
   catalog: string;
@@ -260,6 +276,9 @@ export const art = {
   /** `.csv`, `.xlsx` oder `.xml` (BMEcat); `ids` leer = alle des Katalogs */
   export: (path: string, ids: string[]) => invoke<number>("article_export", { path, ids }),
   takeProject: () => invoke<number>("article_take_project"),
+  /** was Löschen täte: im offenen Projekt verwendete werden abgekündigt statt gelöscht */
+  deleteCheck: (ids: string[]) => invoke<ArtDeleteRow[]>("article_delete_check", { ids }),
+  remove: (ids: string[]) => invoke<ArtDeleteOut>("article_delete", { ids }),
 
   device: () => invoke<DeviceDetail | null>("device_detail"),
   typeCandidates: (query: string, onlyGroup: string | null, limit: number) => invoke<TypeCand[]>("type_candidates", { query, onlyGroup, limit }),

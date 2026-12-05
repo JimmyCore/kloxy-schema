@@ -287,8 +287,15 @@ Bauteilliste hat die Artikelnummer. Reiter «Artikel» (ersetzt das Fenster «Ar
 mit Herkunft in einer Tabelle, Zelle per Doppelklick (ein EWF-Artikel wird dabei in den Katalog übernommen), Neu, «Aus
 Projekt», Einlesen, Ausgeben. 6.3: die Typwahl am Gerät filtert nach Artikelgruppe in beiden Quellen; «Setzen» nimmt
 das Symbol des Artikels (Feld `symbol` am Produkt, sonst das erste Gerätesymbol der Artikelgruppe) an den Zeiger, jedes
-gesetzte Gerät bekommt Typ und Anschlussnamen im selben Schritt (`tool.place.article`). Offen: Artikel löschen (heute
-nur «abgekündigt»), KI-Werkzeug für den Artikelstamm.
+gesetzte Gerät bekommt Typ und Anschlussnamen im selben Schritt (`tool.place.article`). Nachtrag: Artikel löschen
+(Reiter «Artikel», Knopf «Löschen» mit zweitem Klick; `articles::article_delete`, `Catalog::remove_product` mit
+Protokollzeile `v<alt>->v0`): ein Artikel des Katalogs wird endgültig gelöscht, ausser das offene Projekt verwendet
+seinen Typ, dann wird er abgekündigt; Artikeldaten von EWF lassen sich nicht löschen. KI-Werkzeuge
+(`mscore/src/ai/articles.rs`): `search_article_master` liest nur, `add_article`, `edit_article` (mehrere Felder in
+einem Aufruf, Artikeldaten werden dabei übernommen), `delete_articles` (nur auf ausdrücklichen Wunsch),
+`take_project_articles` und `export_articles` (nie überschreiben) brauchen das Zeichenrecht und schreiben gleich in den
+Katalog. Das `search_articles` der Zentrale (Artikel am Gerät zuweisen) bleibt. Offen: Preisliste über die KI einlesen
+(der Import braucht die Spaltenzuordnung des Assistenten).
 
 **Stand S7 (2026-12-05):** Ausgeben im Explorer (Rechtsklick auf Bibliothek, Sektor, Gruppe oder Symbol): als Paket
 `.kloxysym` (ZIP mit dem `.ewl`-Ordner samt `_index.txt` und `_kloxy.json`: Format, Herkunft, je Symbol Name, Art,

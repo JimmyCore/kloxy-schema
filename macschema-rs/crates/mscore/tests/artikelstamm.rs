@@ -210,3 +210,34 @@ fn a_device_is_placed_from_an_article_with_its_symbol_type_and_terminal_names() 
     assert!(w.undo());
     assert_eq!(w.session.as_ref().unwrap().doc(page).unwrap().objects.len(), before, "ein Rückgängig-Schritt");
 }
+
+#[test]
+fn an_article_is_deleted_for_good_unless_the_open_project_uses_it_then_it_is_deprecated() {
+    let dir = temp("loeschen");
+    let src = sources(&dir);
+    let w = demo("loeschen");
+    // ein Typ, den das Projekt verwendet, und einer, den es nicht kennt
+    let used = w.parts_overview(&src).unwrap().cabinets.iter().flat_map(|c| c.parts.iter()).find(|p| !p.typ.trim().is_empty()).map(|p| p.typ.clone()).expect("Projekt hat Typen");
+    let a = articles::article_add(&src, "Probe", &used).unwrap();
+    let b = articles::article_add(&src, "Probe", "Nie verwendet 1").unwrap();
+    let check = articles::article_delete_check(Some(&w), &src, &[a.id.clone(), b.id.clone()]).unwrap();
+    assert_eq!(check[0].action, articles::DeleteAction::Abkuendigen, "{check:?}");
+    assert!(check[0].used > 0);
+    assert_eq!(check[1].action, articles::DeleteAction::Loeschen);
+    let r = articles::article_delete(Some(&w), &src, &[a.id.clone(), b.id.clone()]).unwrap();
+    assert_eq!(r.deleted.len(), 1);
+    assert_eq!(r.deprecated.len(), 1);
+    assert!(r.message.contains("gelöscht") && r.message.contains("abgekündigt"), "{}", r.message);
+    let t = articles::article_table(&src);
+    assert!(!t.items.iter().any(|i| i.id == b.id), "gelöscht");
+    assert_eq!(t.items.iter().find(|i| i.id == a.id).unwrap().status, mscatalog::Status::Deprecated);
+    assert!(!dir.join("Katalog").join("produkte").join(format!("{}.json", b.id)).exists());
+    let log = std::fs::read_to_string(dir.join("Katalog").join("aenderungen.log")).unwrap();
+    assert!(log.lines().any(|l| l.contains(&b.id) && l.contains("->v0") && l.contains("Artikel gelöscht")), "{log}");
+    // ohne Projekt: alles endgültig; was es nicht gibt, ist ein Fehler
+    let r = articles::article_delete(None, &src, std::slice::from_ref(&a.id)).unwrap();
+    assert_eq!(r.deleted.len(), 1);
+    assert!(articles::article_delete(None, &src, std::slice::from_ref(&a.id)).unwrap_err().contains("nicht im Katalog"));
+    assert!(articles::article_delete(None, &src, &[]).is_err());
+    let _ = std::fs::remove_dir_all(&dir);
+}

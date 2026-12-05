@@ -601,6 +601,9 @@ impl Workspace {
         if super::symbols::SYMBOL_TOOLS.contains(&name) {
             return self.ai_symbol_tool(name, input);
         }
+        if super::articles::ARTICLE_TOOLS.contains(&name) {
+            return self.ai_article_tool(name, input);
+        }
         let session_id = self.owner_of(si);
         let s = &self.ai.sessions[si];
         let page = s.ctx_page;
@@ -854,6 +857,12 @@ pub(crate) fn tool_word(name: &str) -> &str {
         "preview_symbol_import" => "Einlesen prüfen",
         "import_symbols" => "Symbole einlesen",
         "export_symbols" => "Symbole ausgeben",
+        "search_article_master" => "Artikel suchen",
+        "add_article" => "Artikel anlegen",
+        "edit_article" => "Artikel ändern",
+        "delete_articles" => "Artikel löschen",
+        "take_project_articles" => "Artikel aus Projekt",
+        "export_articles" => "Artikel ausgeben",
         "copy_pages" => "Blätter kopieren",
         "delete_pages" => "Blätter löschen",
         "search_symbols" => "Symbole suchen",

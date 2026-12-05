@@ -98,6 +98,8 @@ fn main() {
             cmds_cabinet::article_add,
             cmds_cabinet::article_export,
             cmds_cabinet::article_take_project,
+            cmds_cabinet::article_delete_check,
+            cmds_cabinet::article_delete,
             cmds_cabinet::device_detail,
             cmds_cabinet::type_candidates,
             cmds_cabinet::device_set_type,

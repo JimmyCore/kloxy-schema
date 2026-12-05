@@ -7,7 +7,7 @@ import { CaretDown, CaretUp } from "@phosphor-icons/react";
 import { save } from "@tauri-apps/plugin-dialog";
 import { useEffect, useMemo, useState } from "react";
 import { execKernel } from "../commands/registry";
-import { art, type ArtField, type ArticleItem, type ArticleTable, type ArtOrigin } from "../ipc_cabinet";
+import { art, type ArtDeleteRow, type ArtField, type ArticleItem, type ArticleTable, type ArtOrigin } from "../ipc_cabinet";
 import { store, useUi } from "../state";
 import { CellInput } from "./Lists";
 import { ImportWizard } from "./panels/CatalogPanels";
@@ -157,6 +157,24 @@ export function ArticlesTab() {
     });
   };
 
+  // Löschen in zwei Klicks: der erste prüft (im Projekt verwendet: abkündigen statt löschen), der zweite löscht
+  const [del, setDel] = useState<ArtDeleteRow | null>(null);
+  useEffect(() => setDel(null), [sel, tick]);
+  const selItem = sel !== null ? items[sel] : null;
+  const remove = () =>
+    selItem &&
+    act(async () => {
+      if (!del) {
+        const [row] = await art.deleteCheck([selItem.id]);
+        setDel(row);
+        return;
+      }
+      const r = await art.remove([del.id]);
+      store.set({ message: r.message });
+      setSel(null);
+      setTick((x) => x + 1);
+    });
+
   const count = (o: ArtOrigin | "") => items.filter((a) => !o || a.origin === o).length;
 
   return (
@@ -200,9 +218,21 @@ export function ArticlesTab() {
             >
               Setzen
             </button>
+            <button
+              type="button"
+              className="sg-btn"
+              style={del ? { color: "var(--danger)" } : undefined}
+              disabled={busy || !selItem || selItem.origin !== "katalog" || table?.read_only}
+              title={selItem?.origin === "artikeldaten" ? "Artikeldaten des Herstellers lassen sich nicht löschen" : "Artikel aus dem Katalog löschen; im Projekt verwendete werden abgekündigt"}
+              onClick={() => void remove()}
+            >
+              {!del ? "Löschen" : del.action === "abkuendigen" ? "Abkündigen" : "Wirklich löschen"}
+            </button>
           </>
         )}
-        <span className="ls-err" title={err}>{err || (table?.read_only ? "Katalog nicht erreichbar: lokale Kopie, nur lesen" : "")}</span>
+        <span className="ls-err" title={err}>
+          {err || (del ? (del.action === "abkuendigen" ? `${del.typ}: im Projekt ${del.used}× verwendet, wird abgekündigt` : `${del.maker} ${del.typ} endgültig löschen?`) : table?.read_only ? "Katalog nicht erreichbar: lokale Kopie, nur lesen" : "")}
+        </span>
         <input className="sg-input ls-search" value={q} placeholder="Suchen" aria-label="Artikel suchen" onChange={(e) => setQ(e.target.value)} />
       </div>
       <div className="ls-body">

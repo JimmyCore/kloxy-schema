@@ -10,6 +10,7 @@
 
 pub mod access;
 pub mod agents;
+pub mod articles;
 pub mod brief;
 pub mod chat;
 pub mod commands;

@@ -415,6 +415,107 @@ pub fn article_add(src: &ArtSources, maker: &str, typ: &str) -> Result<ArticleIt
     Ok(item_of(&cat, cat.product(&id).expect("eben gespeichert")))
 }
 
+/// Was „Löschen“ mit einem Artikel des Katalogs tut.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum DeleteAction {
+    /// die Datei des Artikels wird entfernt (steht im Änderungsprotokoll)
+    Loeschen,
+    /// im offenen Projekt verwendet: abkündigen statt löschen, damit die Bauteilliste ihn weiter findet
+    Abkuendigen,
+}
+
+/// Ein Artikel vor dem Löschen.
+#[derive(Serialize, Clone, Debug)]
+pub struct DeleteRow {
+    pub id: String,
+    pub maker: String,
+    pub typ: String,
+    /// so oft steckt der Typ im offenen Projekt
+    pub used: usize,
+    pub action: DeleteAction,
+}
+
+#[derive(Serialize, Clone, Debug)]
+pub struct DeleteOut {
+    pub deleted: Vec<String>,
+    pub deprecated: Vec<String>,
+    pub message: String,
+}
+
+/// Wie oft jeder Typ im offenen Projekt vorkommt (klein geschrieben); ohne Projekt leer.
+fn used_types(w: Option<&Workspace>, src: &ArtSources) -> std::collections::HashMap<String, usize> {
+    let mut m = std::collections::HashMap::new();
+    if let Some(ov) = w.and_then(|w| w.parts_overview(src).ok()) {
+        for c in ov.cabinets {
+            for p in c.parts {
+                *m.entry(p.typ.trim().to_lowercase()).or_insert(0) += p.qty;
+            }
+        }
+    }
+    m
+}
+
+/// Was [`article_delete`] täte: je Kennung des Katalogs Hersteller, Typ, Verwendung im offenen Projekt und Handlung.
+/// Artikeldaten von EWF lassen sich nicht löschen (sie gehören dem Hersteller).
+pub fn article_delete_check(w: Option<&Workspace>, src: &ArtSources, ids: &[String]) -> Result<Vec<DeleteRow>, String> {
+    if ids.is_empty() {
+        return Err("Keine Artikel gewählt.".into());
+    }
+    let cat = catalog_of(src);
+    if let Some(t) = cat.offline_since() {
+        return Err(format!("Der Katalog ist nicht erreichbar (lokale Kopie vom {t}): löschen geht erst wieder, wenn er erreichbar ist."));
+    }
+    let used = used_types(w, src);
+    ids.iter()
+        .map(|id| {
+            let p = cat.product(id.trim()).ok_or_else(|| format!("Artikel „{id}“ steht nicht im Katalog (Artikeldaten von EWF lassen sich nicht löschen)."))?;
+            let n = used.get(&p.typ.trim().to_lowercase()).copied().unwrap_or(0);
+            Ok(DeleteRow { id: p.meta.id.clone(), maker: p.maker.clone(), typ: p.typ.clone(), used: n, action: if n > 0 { DeleteAction::Abkuendigen } else { DeleteAction::Loeschen } })
+        })
+        .collect()
+}
+
+/// Löscht Artikel des Katalogs endgültig. Wer im offenen Projekt verwendet wird, wird nur abgekündigt (bleibt für die
+/// Bauteilliste und alte Projekte). Beides steht im Änderungsprotokoll des Katalogs.
+pub fn article_delete(w: Option<&Workspace>, src: &ArtSources, ids: &[String]) -> Result<DeleteOut, String> {
+    let rows = article_delete_check(w, src, ids)?;
+    let mut cat = catalog_of(src);
+    let who = crate::edit::catalog_edit::author();
+    let (mut deleted, mut deprecated) = (Vec::new(), Vec::new());
+    for r in &rows {
+        let Some(p) = cat.product(&r.id).cloned() else { continue };
+        let name = format!("{} {}", p.maker, p.typ).trim().to_string();
+        match r.action {
+            DeleteAction::Loeschen => {
+                cat.remove_product(&r.id, Some(p.meta.version), &who, "Artikel gelöscht").map_err(|e| format!("{name}: {e}"))?;
+                deleted.push(name);
+            }
+            DeleteAction::Abkuendigen => {
+                if p.meta.status != Status::Deprecated {
+                    let mut q = p.clone();
+                    q.meta.status = Status::Deprecated;
+                    cat.save_product(q, Some(p.meta.version), &who, "Status: abgekündigt (im Projekt verwendet, statt löschen)").map_err(|e| format!("{name}: {e}"))?;
+                }
+                deprecated.push(name);
+            }
+        }
+    }
+    let mut parts = Vec::new();
+    match deleted.len() {
+        0 => {}
+        1 => parts.push(format!("{} gelöscht", deleted[0])),
+        n => parts.push(format!("{n} Artikel gelöscht")),
+    }
+    match deprecated.len() {
+        0 => {}
+        1 => parts.push(format!("{} abgekündigt, weil im Projekt verwendet", deprecated[0])),
+        n => parts.push(format!("{n} abgekündigt, weil im Projekt verwendet")),
+    }
+    let message = format!("{}.", parts.join(", "));
+    Ok(DeleteOut { deleted, deprecated, message })
+}
+
 const EXPORT_HEAD: [&str; 13] = ["Hersteller", "Typ", "Artikelnr.", "Bezeichnung", "Artikelgruppe", "Preis", "Preisstand", "Lieferant", "ETIM", "Bemerkung", "Aggregat", "Status", "Herkunft"];
 
 /// Die Artikel (`ids`: nur diese Kennungen des Katalogs; leer = alle des Katalogs) als CSV (`.csv`, Semikolon, UTF-8

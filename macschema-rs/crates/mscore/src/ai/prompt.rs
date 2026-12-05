@@ -388,6 +388,50 @@ fn base_tool_specs(p: &Perms) -> Vec<ToolSpec> {
             &["library", "to"],
         ));
     }
+    if p.read {
+        v.push(tool(
+            "search_article_master",
+            "Sucht im Artikelstamm der Firma (Katalog) und in den Artikeldaten der Hersteller nach Wörtern in Hersteller, Typ, Artikelnummer, Bezeichnung, Artikelgruppe, Lieferant, ETIM. Liefert je Artikel 'id', Herkunft, Preis mit Stand, Status. Leere Suche: alle (höchstens 40).",
+            json!({ "query": { "type": "string", "description": "z. B. 'Siemens 3RT', 'Schütz', 'Belimo NV24'" } }),
+            &[],
+        ));
+    }
+    if p.draw {
+        let set = json!({
+            "type": "object",
+            "description": "Felder und neue Werte: maker, typ, article_no, name (Bezeichnung), group (Artikelgruppe), price (Zahl; setzt den Preisstand auf heute), price_date, supplier, etim, note, status (entwurf, freigegeben, abgekündigt)"
+        });
+        v.push(tool(
+            "add_article",
+            "Legt einen Artikel im Artikelstamm an (freigegeben) und schreibt ihn gleich (kein Vorschlag im Blatt). Hersteller und Typ zusammen sind eindeutig.",
+            json!({ "maker": { "type": "string" }, "typ": { "type": "string" }, "set": set.clone() }),
+            &["typ"],
+        ));
+        v.push(tool(
+            "edit_article",
+            "Ändert Felder eines Artikels (Preis, Bezeichnung, Artikelnummer, Lieferant, Status …) und schreibt gleich. Ein Artikel der Artikeldaten wird dabei in den Katalog übernommen.",
+            json!({ "id": { "type": "string", "description": "'id' aus search_article_master, sonst der Typ" }, "set": set }),
+            &["id", "set"],
+        ));
+        v.push(tool(
+            "delete_articles",
+            "Löscht Artikel aus dem Artikelstamm. Artikel, die im offenen Projekt verwendet werden, werden nur abgekündigt. Nur, wenn der Nutzer das Löschen ausdrücklich verlangt; nenne vorher, was gelöscht wird.",
+            json!({ "ids": { "type": "array", "minItems": 1, "items": { "type": "string" }, "description": "'id' aus search_article_master" } }),
+            &["ids"],
+        ));
+        v.push(tool(
+            "take_project_articles",
+            "Übernimmt die Typen der Geräte im offenen Projekt, die der Artikelstamm noch nicht kennt, als Artikel (mit dem, was die Artikeldaten wissen).",
+            json!({}),
+            &[],
+        ));
+        v.push(tool(
+            "export_articles",
+            "Gibt Artikel des Katalogs aus: Endung von 'to' .xlsx (Excel), .csv oder .xml (BMEcat). Ohne 'ids' alle. Überschreibt nie.",
+            json!({ "to": { "type": "string", "description": "ganzer Pfad der neuen Datei" }, "ids": { "type": "array", "items": { "type": "string" } } }),
+            &["to"],
+        ));
+    }
     if p.draw || p.tag {
         v.push(tool(
             "run_command",

@@ -20,8 +20,7 @@ use crate::plant::principle::catalog_dir;
 use crate::workspace::Workspace;
 use mscatalog::import;
 use mscatalog::model::{valid_id, Connection, Meta, Product, Status};
-use mscatalog::store::now_iso;
-use mscatalog::{Author, Catalog, Entry, HitKind, SearchOptions, Severity};
+use mscatalog::{Author, Catalog, HitKind, SearchOptions, Severity};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -350,8 +349,8 @@ pub fn set_status_text(dir: Option<&Path>, kind: &str, id: &str, status: &str, s
 /// nur für Entwürfe. Beides steht im Änderungsprotokoll. Gibt eine Meldung zurück.
 pub fn delete_product(dir: Option<&Path>, id: &str, hard: bool, successor: Option<&str>) -> Result<String, String> {
     let root = dir_or_default(dir);
-    let cat = Catalog::open(&root);
-    let Some(p) = cat.product(id) else { return Err(format!("Produkt „{id}“ gibt es nicht.")) };
+    let mut cat = Catalog::open(&root);
+    let Some(p) = cat.product(id).cloned() else { return Err(format!("Produkt „{id}“ gibt es nicht.")) };
     if !hard {
         set_status(Some(&root), "produkt", id, Status::Deprecated, successor)?;
         return Ok(format!("Produkt {id} ist abgekündigt (bleibt für alte Projekte erhalten)."));
@@ -359,23 +358,8 @@ pub fn delete_product(dir: Option<&Path>, id: &str, hard: bool, successor: Optio
     if p.meta.status != Status::Draft {
         return Err(format!("Nur ein Entwurf lässt sich endgültig löschen. „{id}“ ist {}: besser abkündigen.", p.meta.status.label()));
     }
-    let file = root.join(Product::DIR).join(format!("{id}.json"));
-    std::fs::remove_file(&file).map_err(|e| format!("Datei nicht löschbar: {e}"))?;
-    // Protokollzeile wie die des Katalogs (`v<alt>->v0`: endgültig entfernt)
-    let line = format!(
-        "{}\t{}\t{}\t{}\tv{}->v0\t{:?}\t{}\n",
-        now_iso(),
-        author().0.replace(['\t', '\r', '\n'], " "),
-        Product::KIND,
-        id,
-        p.meta.version,
-        Status::Draft,
-        "endgültig gelöscht (Katalog pflegen)"
-    );
-    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(root.join("aenderungen.log")) {
-        use std::io::Write;
-        let _ = f.write_all(line.as_bytes());
-    }
+    // Protokollzeile `v<alt>->v0`: endgültig entfernt
+    cat.remove_product(id, Some(p.meta.version), &author(), "endgültig gelöscht (Katalog pflegen)").map_err(|e| format!("Datei nicht löschbar: {e}"))?;
     Ok(format!("Produkt {id} ist endgültig gelöscht."))
 }
 

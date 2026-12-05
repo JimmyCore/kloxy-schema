@@ -3,7 +3,7 @@
 //! tragen `gen` und `flags` (wie `CommandOut`), damit die Oberfläche Blätter und Statusleiste nachführt.
 
 use crate::kern::CoreHandle;
-use mscore::articles::{self, ArtField, ArtOrigin, ArtPlan, ArtSources, ArticleItem, ArticleTable, DeviceDetail, MasterCand, ProductChoice, TypeCand};
+use mscore::articles::{self, ArtField, ArtOrigin, ArtPlan, ArtSources, ArticleItem, ArticleTable, DeleteOut, DeleteRow, DeviceDetail, MasterCand, ProductChoice, TypeCand};
 use mscore::cabinet::{CabGeo, CabHit, CabTarget, CabinetOut, CabinetOverview, HousingInfo, MovePlan, MoveReq};
 use mscore::evaluations::{EvalKind, PartsOverview};
 use mscore::lists::{ListData, TableOut};
@@ -129,6 +129,18 @@ pub fn article_export(path: String, ids: Vec<String>, dir: Option<String>) -> Re
 #[tauri::command]
 pub async fn article_take_project(core: State<'_, CoreHandle>, dir: Option<String>) -> Result<usize, String> {
     core.call_r(move |c| articles::article_take_project(c, &src_of(&dir))).await
+}
+
+/// Was Löschen mit den Artikeln täte (im offenen Projekt verwendet: abkündigen statt löschen).
+#[tauri::command]
+pub async fn article_delete_check(core: State<'_, CoreHandle>, ids: Vec<String>, dir: Option<String>) -> Result<Vec<DeleteRow>, String> {
+    core.call_r(move |c| articles::article_delete_check(Some(&*c), &src_of(&dir), &ids)).await
+}
+
+/// Artikel des Katalogs löschen (im offenen Projekt verwendete werden abgekündigt).
+#[tauri::command]
+pub async fn article_delete(core: State<'_, CoreHandle>, ids: Vec<String>, dir: Option<String>) -> Result<DeleteOut, String> {
+    core.call_r(move |c| articles::article_delete(Some(&*c), &src_of(&dir), &ids)).await
 }
 
 // ---------------------------------------------------------------- Gerät: Typ, Artikel, Hilfskontakt
