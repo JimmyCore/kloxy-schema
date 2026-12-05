@@ -274,6 +274,22 @@ schreibt `mscatalog::xlsx_write` (ohne weitere Bibliothek). **Entscheid zu 9.4:*
 Bezeichnung und Klemmennummer ändern, das Kennzeichen nicht: dafür gibt es «Umbenennen» mit Querverweisen. Offen:
 eigenes KI-Werkzeug für Listen (heute nur der Befehl), Auswertungen-Fenster in den Reiter aufnehmen.
 
+**Stand S6 (2026-12-05):** **Entscheid zu 9.3: der Katalog ist der einzige Artikelstamm.** Produkte dürfen ohne
+Aggregattyp (Elektroartikel) und ohne Hersteller sein und haben Bezeichnung, Artikelgruppe, Bemerkung und Preisstand.
+Die alte `schemagpt-preise.csv` wird beim ersten Lesen einmal übernommen (freigegeben; Merker
+`firmenliste-uebernommen.txt` im Katalog, die Datei bleibt als Sicherung; eine Liste ohne Spalte «Typ» wird nicht
+übernommen und gemeldet). Der eigene CSV-Leser der Firmenliste ist weg (`msformat::pricelist` hält nur noch ETIM und den
+Zellschutz): alles liest der Import des Katalogs (B11 Spalten nach exaktem Titel, B12 Umbrüche in Zellen, UTF-16,
+Windows-1252). Import: Spaltenzuordnung je Kopfzeile gemerkt (`<Katalog>/import-spalten.json`), Häkchen je Zeile,
+Preise mit dem Datum der Preisliste (Vorgabe: Änderungsdatum der Datei), BMEcat liest Preise, Aggregattyp wahlweise
+«ohne»; vor dem Einlesen wird nichts gespeichert (B13). Ausgabe CSV, Excel und BMEcat (`mscatalog::bmecat_write`), die
+Bauteilliste hat die Artikelnummer. Reiter «Artikel» (ersetzt das Fenster «Artikelliste»): Katalog und Artikeldaten
+mit Herkunft in einer Tabelle, Zelle per Doppelklick (ein EWF-Artikel wird dabei in den Katalog übernommen), Neu, «Aus
+Projekt», Einlesen, Ausgeben. 6.3: die Typwahl am Gerät filtert nach Artikelgruppe in beiden Quellen; «Setzen» nimmt
+das Symbol des Artikels (Feld `symbol` am Produkt, sonst das erste Gerätesymbol der Artikelgruppe) an den Zeiger, jedes
+gesetzte Gerät bekommt Typ und Anschlussnamen im selben Schritt (`tool.place.article`). Offen: Artikel löschen (heute
+nur «abgekündigt»), KI-Werkzeug für den Artikelstamm.
+
 Jede Etappe: `tools/check.ps1` grün, ein Commit je Schritt, KI-Werkzeuge (Klemmen setzen, Liste schreiben, Symbol
 suchen) zusätzlich am Beispielprojekt `Mehrzweckhalle_Nord.ewf` geprüft. Grössere Etappen (S3–S6) im eigenen
 Arbeitsbaum.
@@ -284,7 +300,8 @@ Arbeitsbaum.
    die Firmenbibliotheken zeigen (im Sinn von «eigene Symbole»)?
 2. **Bestehende Projekte mit ETX-Klemmen:** so lassen, oder einen Befehl «Klemmen auf Firmenstandard umstellen»
    (Grafik an Ort und Stelle tauschen, siehe Grenze in `firmenstandard-builder-plan.md`)?
-3. **Artikelstamm:** Katalog als einzige Firmenquelle (Vorschlag) oder Firmenliste CSV als eigene Datei behalten?
+3. **Artikelstamm:** ~~Katalog als einzige Firmenquelle (Vorschlag) oder Firmenliste CSV als eigene Datei behalten?~~
+   Entschieden 2026-12-05: Katalog (siehe Stand S6).
 4. **Listen im Programm bearbeiten:** auch Werte, die im Blatt stehen (Kennzeichen, Klemmennummer), oder nur
    Artikeldaten (Typ, Preis), damit das Blatt die einzige Quelle für Kennzeichen bleibt?
 5. **Reihenfolge:** S1 zuerst ist klar; danach S2+S4 (Klemmen und Editor) oder S5 (Listen)?
