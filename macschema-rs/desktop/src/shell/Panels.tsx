@@ -20,6 +20,7 @@ import { PlcAssignTable, PlcCatalog, PlcDemands, PlcFindings, PlcStations } from
 import { CheckTabBody, CheckTabCount, isCheckTab } from "./panels/CheckTabs";
 import { Leitstand } from "../ai/Leitstand";
 import { VersionsTab } from "./Versions";
+import { ListsTab } from "./Lists";
 import { needsYou } from "../ai/TaskList";
 import { openPanel } from "./panels/index";
 import { openPageProps, RecentList, savePageTemplate } from "./panels/StructurePanels";
@@ -661,6 +662,8 @@ export function TabBody({ id }: { id: string }) {
       return <Leitstand />;
     case "versionen":
       return <VersionsTab />;
+    case "listen":
+      return <ListsTab />;
     default:
       return isCheckTab(id) ? <CheckTabBody id={id} /> : <Empty text="Diesen Reiter gibt es nicht mehr." />;
   }

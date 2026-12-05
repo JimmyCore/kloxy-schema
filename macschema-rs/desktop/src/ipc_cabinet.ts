@@ -5,6 +5,9 @@ import { invoke } from "@tauri-apps/api/core";
 import type { CommandOut } from "./ipc";
 import type { Stamp, TableOut } from "./ipc_project";
 
+/** Was sich in einer Spalte einer Liste bearbeiten lässt (wie `listtable::ListField`). */
+export type ListField = "typ" | "bezeichnung" | "klemme";
+
 /** Eine Auswertung als Tabelle (wie `lists::ListData`). */
 export interface ListData {
   kind: string;
@@ -12,6 +15,10 @@ export interface ListData {
   headers: string[];
   widths: number[];
   rows: string[][];
+  /** je Zeile die Geräte (Sym, Hauptgerät zuerst) und das Blatt des ersten; leer bei Listen ohne Geräte */
+  refs: { syms: number[]; page: number }[];
+  /** je Spalte, was sich bearbeiten lässt */
+  edit: (ListField | null)[];
 }
 
 // ---------------------------------------------------------------- Schaltschrank

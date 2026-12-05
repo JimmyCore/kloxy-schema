@@ -231,6 +231,12 @@ fn main() {
             cmds_project::list_add_sheet,
             cmds_project::list_export_csv,
             cmds_project::list_write,
+            cmds_project::list_table,
+            cmds_project::list_set,
+            cmds_project::list_fill,
+            cmds_project::list_export_xlsx,
+            cmds_project::list_terminal_order,
+            cmds_project::list_terminals_sorted,
             // app_cmds: Arbeitsbereich, Blätter, Ausgabe, Symbole, Eingaben
             app_cmds::workspace,
             app_cmds::locked_frames,

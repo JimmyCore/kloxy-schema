@@ -259,6 +259,21 @@ verknüpft. Rechtsklick im Blatt: «Symbol … bearbeiten» auf Geräten, «Als 
 **Abweichung:** Der Editor bleibt ein Fenster und wird kein eigener Reiter wie ein Blatt; das kommt mit dem
 Dock-Umbau, wenn Fenster als Reiter angedockt werden können.
 
+**Stand S5 (2026-12-05):** Reiter «Listen» unten im Programm (ersetzt das Fenster «Listen»): Stückliste, Geräte,
+Klemmen, Kabel, E/A, Bauteile als Tabelle mit Suche, Sortieren je Spalte, Mehrfachauswahl; Doppelklick springt zum
+Gerät oder bearbeitet die Zelle. Bearbeitbar sind Artikel (Geräte, Klemmen, Stückliste: alle Geräte eines Typs auf
+einmal), Bezeichnung (`sBez`) und Klemmennummer; der Kern ruft dieselben Funktionen wie die Eigenschaften
+(`type_apply`, `set_object_text`), ein Rückgängig-Schritt für alle gewählten Zeilen, die Listenblätter folgen.
+Klemmenplan nach Leiste und Nummer (B16; Schalter «nach Leiste», die Wahl steht in der Projektdatei, EWF-Reihenfolge
+bleibt wählbar); Tabelle und Blatt lesen dieselben Zellen (`ProjectLists`). Leiste wählen und «Nummerieren»
+(`term.number`) oben. Listenblätter: ohne Vorlage baut der Kern die Liste selbst (`msformat::session::listobj`) auf
+dem Formular der Firma, fehlt jedes Formular, das eigene kloxy.ai-Formular im Firmenordner (B4, B5); als Vorlagen
+gelten nur das offene Projekt, `<Firma>/Vorlagen/Listen/*.ewf` und Projekte im Firmenordner, nie mehr das fremde
+Beispielprojekt. «Blätter ergänzen» hängt Blätter an, bis die Zeilen reichen (auch Befehl `ergänzen` der Listen). Excel
+schreibt `mscatalog::xlsx_write` (ohne weitere Bibliothek). **Entscheid zu 9.4:** In der Tabelle lassen sich Artikel,
+Bezeichnung und Klemmennummer ändern, das Kennzeichen nicht: dafür gibt es «Umbenennen» mit Querverweisen. Offen:
+eigenes KI-Werkzeug für Listen (heute nur der Befehl), Auswertungen-Fenster in den Reiter aufnehmen.
+
 Jede Etappe: `tools/check.ps1` grün, ein Commit je Schritt, KI-Werkzeuge (Klemmen setzen, Liste schreiben, Symbol
 suchen) zusätzlich am Beispielprojekt `Mehrzweckhalle_Nord.ewf` geprüft. Grössere Etappen (S3–S6) im eigenen
 Arbeitsbaum.

@@ -176,7 +176,7 @@ export const COMMANDS: Command[] = [
   { id: "proj.versions", label: "Versionen", cmd: "VERSIONEN", desc: "Revisionsbaum wie bei Git: Stände festhalten, Vorschläge der KI, Zweige, zurückholen", own: true, run: () => void showTab("versionen") },
   { id: "ver.save", label: "Version festhalten", cmd: "FESTHALTEN", desc: "Den Stand als Version festhalten (speichert das Schema)" },
   { id: "proj.revisions", label: "Revisionen", cmd: "REVISIONEN", desc: "Änderungsstand: neue Revision, Änderungen erfassen, freigeben, Schriftfeld schreiben", own: true, run: () => openPanel("proj.revisions") },
-  { id: "lists.manage", label: "Listen", cmd: "LISTEN", desc: "Listenblätter, Zeilen neu aufbauen, Blatt anlegen, Tabellenblatt schreiben, CSV-Export", own: true, run: () => openPanel("lists.manage") },
+  { id: "lists.manage", label: "Listen", cmd: "LISTEN", desc: "Stückliste, Geräte, Klemmen, Kabel als Tabelle bearbeiten, Listenblätter anlegen und ergänzen, CSV und Excel", own: true, run: () => void showTab("listen") },
   { id: "proj.plant.new", label: "Neue Anlage", cmd: "ANLAGENEU", desc: "Die Blätter einer neuen Anlage (=H12) nach Gewerk anlegen, mit Ort und Bezeichnung", own: true, run: () => openPanel("proj.plant.new") },
   { id: "proj.plant.change", label: "Anlage/Ort ändern", cmd: "ANLAGEÄNDERN", desc: "=Anlage und +Ort für mehrere Blätter ändern; die Kennzeichen der Geräte folgen", own: true, run: () => openPanel("proj.plant.change") },
   { id: "proj.levels", label: "Ebenen", cmd: "EBENEN", desc: "Übergeordnete Funktion (==) je Anlage und Ort (++) je Ort nach IEC 81346", own: true, run: () => openPanel("proj.levels") },

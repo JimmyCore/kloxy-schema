@@ -11,7 +11,7 @@ import { CHECK_PANELS } from "./CheckPanels";
 import { IO_PRINCIPLE_PANELS } from "./IoPrinciplePanels";
 import { store } from "../../state";
 import { CompanyPanel, ProjectDataPanel, SettingsPanel, TranslatePanel } from "./ProjectPanels";
-import { ListsPanel, RevisionsPanel } from "./RevListPanels";
+import { RevisionsPanel } from "./RevListPanels";
 import { STRUCTURE_PANELS } from "./StructurePanels";
 import { SEARCH_PANELS } from "./SearchPanels";
 import { SETTINGS_PANELS } from "./SettingsPanels";
@@ -19,7 +19,7 @@ import { SETTINGS_PANELS } from "./SettingsPanels";
 export const PANELS: Record<string, ComponentType> = {};
 
 // Projekt-Gruppe (ProjectPanels.tsx, RevListPanels.tsx)
-Object.assign(PANELS, { "proj.data": ProjectDataPanel, "proj.company": CompanyPanel, "proj.translate": TranslatePanel, "proj.settings": SettingsPanel, "proj.revisions": RevisionsPanel, "lists.manage": ListsPanel });
+Object.assign(PANELS, { "proj.data": ProjectDataPanel, "proj.company": CompanyPanel, "proj.translate": TranslatePanel, "proj.settings": SettingsPanel, "proj.revisions": RevisionsPanel });
 
 // SPS-E/A und Prinzip (IoPrinciplePanels.tsx)
 Object.assign(PANELS, IO_PRINCIPLE_PANELS);
