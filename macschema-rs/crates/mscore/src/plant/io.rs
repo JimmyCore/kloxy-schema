@@ -434,7 +434,7 @@ pub fn io_assign(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let (grid, _) = w.grid_of(cpage);
     let obstacles = if mode == LineMode::Auto {
         let items = w.page_items(cpage);
-        w.session.as_ref().and_then(|s| s.doc(cpage)).map(|d| msproject::geom::device_frames(d, &items)).unwrap_or_default()
+        w.session.as_ref().and_then(|s| s.model(cpage)).map(|m| msproject::geom::device_frames(&m, &items)).unwrap_or_default()
     } else {
         Vec::new()
     };

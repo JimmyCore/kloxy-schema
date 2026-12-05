@@ -38,7 +38,7 @@ fn coil_and_contacts() {
     let coil76_before = que_slots(s.project().unwrap().sym(76).unwrap());
     let doc = s.doc(12).unwrap();
     let g = doc.groups().into_iter().find(|(a, b)| doc.objects[*a..=*b].iter().any(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(81))).unwrap();
-    s.delete_objects(12, &[g.0]);
+    s.delete_objects_slots(12, &[g.0]);
     let after = que_slots(s.project().unwrap().sym(76).unwrap());
     let linked_before = coil76_before.iter().filter(|(_, c)| c.is_some()).count();
     let linked_after = after.iter().filter(|(_, c)| c.is_some()).count();
@@ -63,7 +63,7 @@ fn coil_and_contacts() {
     // delete an existing coil (que numbers behind it shift)
     let doc = s.doc(12).unwrap();
     let g = doc.groups().into_iter().find(|(a, b)| doc.objects[*a..=*b].iter().any(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(76))).unwrap();
-    s.delete_objects(12, &[g.0]);
+    s.delete_objects_slots(12, &[g.0]);
 
     s.save().unwrap();
     let p = verify(&dir, 0);
@@ -96,15 +96,15 @@ fn wires_break_follow_close() {
     assert_eq!(l.len(), 2, "wire split in two: {l:?}");
     // move device right by 100: wire ends follow
     let idx: Vec<usize> = r.clone().collect();
-    s.move_objects(30, &idx, 100.0, 0.0);
+    s.move_objects_slots(30, &idx, 100.0, 0.0);
     let l = lines(&s);
     for p in &pins {
         let moved = [p[0] + 100.0, p[1]];
         assert!(l.iter().any(|v| (v[0] == moved[0] && v[1] == moved[1]) || (v[2] == moved[0] && v[3] == moved[1])), "end follows {moved:?}: {l:?}");
     }
     // move back, delete: wire joined again
-    s.move_objects(30, &idx, -100.0, 0.0);
-    s.delete_objects(30, &[r.start]);
+    s.move_objects_slots(30, &idx, -100.0, 0.0);
+    s.delete_objects_slots(30, &[r.start]);
     let l = lines(&s);
     assert_eq!(l.len(), 1, "joined: {l:?}");
     let v = &l[0];

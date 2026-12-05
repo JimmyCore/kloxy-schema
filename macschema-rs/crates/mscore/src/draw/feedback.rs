@@ -11,7 +11,6 @@ use crate::draw::tools::{InputEv, InputOut};
 use crate::draw::wires::Grab;
 use crate::workspace::Workspace;
 use msformat::draw::P;
-use msformat::model::Slot;
 use std::cell::RefCell;
 
 /// Ein Feld des Schriftfelds unter dem Zeiger (Datum, Projekt, Titel, Logo …): wo es steht, was es zeigt und welcher Dialog es ändert.
@@ -195,7 +194,7 @@ impl Workspace {
             (out.hover_marks, out.hover_text) = self.hover_info(ev.page, &out.hover);
             out.cursor = if !editing {
                 None
-            } else if wire && !(self.sel().contains(&o) && self.sel_page == ev.page && self.selected_lines().is_empty()) {
+            } else if wire && !(self.selection.contains(&o) && self.sel_page == ev.page && self.selected_lines().is_empty()) {
                 // eine Leitung: der Klick packt ein Ende (neu verlegen) oder das Stück (seitlich), wie `wire_grab`
                 let grab = self.grab_on_line(ev.page, o, p, ev.tol);
                 if let (Grab::End(e), Some(l)) = (grab, self.line_geom(ev.page, o)) {
@@ -236,7 +235,7 @@ impl Workspace {
     pub(crate) fn form_field_at(&mut self, page: i64, p: P, tol: f64) -> Option<FormField> {
         let items = self.page_items(page);
         let (m, x) = self.session.as_ref().and_then(|s| Some((s.model(page)?, s.ewf(page)?)))?;
-        let forms: std::collections::HashMap<usize, &kxmodel::FormItem> = m.form_items.iter().map(|f| (f.id.slot_in(&m), f)).collect();
+        let forms: std::collections::HashMap<kxmodel::ElementId, &kxmodel::FormItem> = m.form_items.iter().map(|f| (f.id, f)).collect();
         let mut best: Option<(f64, FormField)> = None;
         for it in items.iter() {
             let Some(o) = it.obj else { continue };
@@ -303,18 +302,16 @@ impl Workspace {
     fn grips_compute(&mut self, page: i64) -> Vec<(P, u8)> {
         let items = self.page_items(page);
         let Some(m) = self.session.as_ref().and_then(|s| s.model(page)) else { return vec![] };
-        let sel: std::collections::HashSet<usize> = self.sel().iter().copied().collect();
-        let groups: Vec<(usize, usize)> =
-            m.devices.iter().filter(|d| d.members.iter().any(|i| sel.contains(&i.slot_in(&m)))).map(|d| (d.id.slot_in(&m), d.last().slot_in(&m))).take(MAX_GROUPS).collect();
+        let sel: std::collections::HashSet<kxmodel::ElementId> = self.sel_ids().into_iter().collect();
         let mut out: Vec<(P, u8)> = Vec::new();
-        for (a, b) in groups {
-            let pins: Vec<P> = m.device_of(a.eid(&m)).map(|d| d.pins.iter().map(|p| p.at).filter(|p| p[0].is_finite() && p[1].is_finite()).collect()).unwrap_or_default();
+        for d in m.devices.iter().filter(|d| d.members.iter().any(|i| sel.contains(i))).take(MAX_GROUPS) {
+            let pins: Vec<P> = d.pins.iter().map(|p| p.at).filter(|p| p[0].is_finite() && p[1].is_finite()).collect();
             if pins.is_empty() {
                 continue;
             }
             // Rahmen: was das Gerät zeichnet (Striche und Flächen, ohne Texte), damit die Ecken am Bild sitzen
             let mut f = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
-            for it in items.iter().filter(|it| it.obj.is_some_and(|o| o >= a && o <= b) && matches!(it.prim, msformat::draw::Prim::Path { .. })) {
+            for it in items.iter().filter(|it| it.obj.is_some_and(|o| d.contains(o)) && matches!(it.prim, msformat::draw::Prim::Path { .. })) {
                 let r = msproject::geom::prim_bbox(&it.prim);
                 if r.iter().all(|v| v.is_finite()) && r[0] <= r[2] {
                     f = [f[0].min(r[0]), f[1].min(r[1]), f[2].max(r[2]), f[3].max(r[3])];

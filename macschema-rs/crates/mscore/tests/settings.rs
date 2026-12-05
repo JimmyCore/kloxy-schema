@@ -263,7 +263,7 @@ fn pasted_devices_keep_their_tag_when_new_tags_are_switched_off() {
     // ein Gerät unter dem Zeiger wählen und kopieren
     let items = w.page_items(12);
     let p = items.iter().find_map(|it| match (&it.prim, it.obj) {
-        (msformat::draw::Prim::Path { pts, closed: true, .. }, Some(o)) if w.session.as_ref().unwrap().doc(12).unwrap().group_of(o).is_some() && !pts.is_empty() => Some(pts[0]),
+        (msformat::draw::Prim::Path { pts, closed: true, .. }, Some(o)) if w.session.as_ref().unwrap().model(12).unwrap().device_of(o).is_some() && !pts.is_empty() => Some(pts[0]),
         _ => None,
     });
     let p = p.expect("ein Gerät");

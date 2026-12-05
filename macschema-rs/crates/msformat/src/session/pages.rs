@@ -226,7 +226,7 @@ impl Session {
         }
         let changed = updates.len();
         for (n, i, t) in updates {
-            self.set_object_text(n, i, &t);
+            self.set_object_text_slots(n, i, &t);
         }
         Ok(changed)
     }

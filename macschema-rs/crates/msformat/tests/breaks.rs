@@ -17,12 +17,12 @@ fn editing_a_connection_name_also_changes_main() {
     s.ensure_loaded(11).unwrap();
     // Sym 18 is `Verweis >` L1 on sheet 11
     let idx = s.doc(11).unwrap().objects.iter().position(|o| o.raw_kind() == "sAns" && o.raw_int("sym") == Some(18)).unwrap();
-    s.set_object_text(11, idx, "L9");
+    s.set_object_text_slots(11, idx, "L9");
     assert_eq!(sym_ans(&s, 18), ["L9"]);
     // a device with several connections: the `kind` of the sAns says which line
     let (i, sym) = s.doc(11).unwrap().objects.iter().enumerate().find(|(_, o)| o.raw_kind() == "sAns" && o.raw_int("kind") == Some(2)).map(|(i, o)| (i, o.raw_int("sym").unwrap())).unwrap();
     let before = sym_ans(&s, sym);
-    s.set_object_text(11, i, "X3");
+    s.set_object_text_slots(11, i, "X3");
     let after = sym_ans(&s, sym);
     assert_eq!(after[2], "X3");
     assert_eq!(after.len(), before.len());
@@ -54,7 +54,7 @@ fn a_new_point_takes_the_tag_of_its_counterpart_and_pairs() {
     let doc = s.doc(12).unwrap();
     let ai = range.clone().find(|i| doc.objects[*i].raw_kind() == "sAns").unwrap();
     let id = doc.objects[range.clone().find(|i| doc.objects[*i].raw_kind() == "Symb").unwrap()].raw_int("sym").unwrap();
-    s.set_object_text(12, ai, "L2");
+    s.set_object_text_slots(12, ai, "L2");
     s.reassign_breaks().unwrap();
     // Sym 19 is `Verweis >` L2 on sheet 11: now linked with the new point
     let p = s.project().unwrap();
@@ -74,7 +74,8 @@ fn an_own_net_layout_pairs_with_the_sheet_before() {
     }
     // the net of sheet 11 (rails Q1 / k1E) saved as own net, everything but the form
     let net = base.join("netz.ewd");
-    let idx: Vec<usize> = (0..s.doc(11).unwrap().objects.len()).filter(|i| !s.doc(11).unwrap().objects[*i].is_locked()).collect();
+    let doc11 = s.doc(11).unwrap();
+    let idx: Vec<kxmodel::ElementId> = doc11.ids().into_iter().zip(&doc11.objects).filter(|(_, o)| !o.is_locked()).map(|(id, _)| kxmodel::ElementId::from_u32(id)).collect();
     s.save_macro(11, &idx, &net).unwrap();
     // new sheet 14 with the form of sheet 13
     let mut form = s.doc(13).unwrap().clone();
@@ -133,7 +134,7 @@ fn references_are_links_also_in_the_pdf() {
     // EWF writes the interruption points of sheets 12/13 as `LAbb_*`: links too
     let d13 = s.doc(13).unwrap();
     let big = (0..d13.objects.len()).find(|i| d13.objects[*i].raw_kind() == "Symb" && d13.objects[*i].raw_get("kind").map(|k| k.trim().starts_with("LAbb")).unwrap_or(false)).unwrap();
-    assert!(s.is_link_object(13, big));
+    assert!(s.is_link_object(13, eid(&s, 13, big)));
     // every place text of the project leads to the page it shows (the three
     // points of sheet 11 without counterpart by their text)
     let mut all: Vec<(i64, msformat::session::nav::PageLink)> = Vec::new();
@@ -183,7 +184,7 @@ fn web_addresses_in_texts_are_found_and_open_from_the_pdf() {
     let mut s = Session::open(&dir).unwrap();
     s.ensure_loaded(13).unwrap();
     let i = s.add_text(13, [300.0, 300.0], "Datenblatt\nhttps://www.belimo.com/nv24a.pdf", 8.0).unwrap();
-    assert_eq!(s.url_of(13, i).as_deref(), Some("https://www.belimo.com/nv24a.pdf"));
+    assert_eq!(s.url_of(13, eid(&s, 13, i)).as_deref(), Some("https://www.belimo.com/nv24a.pdf"));
     let links = s.url_links(13);
     let (rect, url) = links.iter().find(|(_, u)| u.contains("nv24a")).expect("the new text is a link");
     let d = s.doc(13).unwrap();
@@ -193,4 +194,9 @@ fn web_addresses_in_texts_are_found_and_open_from_the_pdf() {
     let text = String::from_utf8_lossy(&pdf);
     assert!(text.contains("/S /URI") && text.contains("(https://www.belimo.com/nv24a.pdf)"), "URI action in the PDF");
     let _ = std::fs::remove_dir_all(base);
+}
+
+/// Kennung des Objekts an Platz `i` (die Tests zählen Plätze).
+fn eid(s: &msformat::session::Session, page: i64, i: usize) -> kxmodel::ElementId {
+    kxmodel::ElementId::from_u32(s.doc(page).unwrap().ids()[i])
 }

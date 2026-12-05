@@ -62,14 +62,14 @@ pub fn apply(s: &mut Session, page: i64, sym: i64, product: &Product) -> Applied
     let mut out = Applied::default();
     let Some(symb) = s.device_symbol(page, sym) else { return out };
     out.found = true;
-    s.set_device_type(page, symb, product.typ.trim());
+    s.set_device_type_slots(page, symb, product.typ.trim());
     let pins = pins_of(s, page, sym);
     out.pins = pins.len();
     if let Some(c) = product.connection.as_ref().filter(|c| !c.terminals.is_empty()) {
         out.terminals = c.terminals.len();
         for (pin, t) in pins.iter().zip(&c.terminals) {
             if !t.name.trim().is_empty() {
-                s.set_object_text(page, *pin, t.name.trim());
+                s.set_object_text_slots(page, *pin, t.name.trim());
                 out.written += 1;
             }
         }
@@ -266,7 +266,7 @@ pub fn swap(s: &mut Session, page: i64, sym: i64, new: &Product, new_symbol: Opt
     if let Some(f) = new_symbol {
         let idx = s.device_symbol(page, sym).ok_or("Gerät nicht gefunden.")?;
         let r = s.swap_symbol(page, idx, f)?;
-        sym = s.sym_of_object(page, r.start).unwrap_or(sym);
+        sym = s.sym_of_object_slots(page, r.start).unwrap_or(sym);
     }
     Ok(apply(s, page, sym, new))
 }

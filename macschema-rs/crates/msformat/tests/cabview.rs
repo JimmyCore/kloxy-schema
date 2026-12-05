@@ -264,7 +264,7 @@ fn rebuilt_view_places_all_devices_sensibly() {
     // remove the existing view: Work object of page 18 and the box of +3E2
     s.ensure_loaded(18).unwrap();
     let wi = s.doc(18).unwrap().objects.iter().position(|o| o.raw_kind() == "Work").unwrap();
-    s.delete_objects(18, &[wi]);
+    s.delete_objects_slots(18, &[wi]);
     {
         let p = s.project_mut().unwrap();
         let sec = p.main.section_mut("CABINET").unwrap();

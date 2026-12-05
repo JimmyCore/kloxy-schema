@@ -12,7 +12,7 @@ pub struct CommandOut {
     pub gen: u64,
     /// Blätter, die sich geändert haben
     pub changed: Vec<i64>,
-    pub selection: Vec<usize>,
+    pub selection: Vec<kxmodel::ElementId>,
     pub flags: Option<crate::workspace::Flags>,
     /// Symbol-Id für das Schattenbild des Werkzeugs (Feldabgang: das Feldgerät)
     pub ghost: Option<String>,
@@ -22,7 +22,7 @@ pub struct CommandOut {
 
 /// Ergebnis mit Meldung und den geänderten Blättern; Stand und Auswahl kommen aus dem Arbeitsbereich.
 pub(crate) fn out(w: &Workspace, ok: bool, message: impl Into<String>, changed: Vec<i64>) -> CommandOut {
-    CommandOut { ok, message: message.into(), gen: w.gen, changed, selection: w.sel(), flags: Some(w.flags()), ghost: None, auto_links: w.auto_links() }
+    CommandOut { ok, message: message.into(), gen: w.gen, changed, selection: w.sel_ids(), flags: Some(w.flags()), ghost: None, auto_links: w.auto_links() }
 }
 
 /// Wie [`out`], aber ohne geänderte Blätter.

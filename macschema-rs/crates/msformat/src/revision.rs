@@ -239,8 +239,9 @@ fn union(a: Option<[f64; 4]>, b: [f64; 4]) -> [f64; 4] {
 
 fn boxes_of(doc: &Doc, logos: &[Record]) -> HashMap<usize, [f64; 4]> {
     let mut m: HashMap<usize, [f64; 4]> = HashMap::new();
+    let slots: HashMap<u32, usize> = doc.ids().into_iter().enumerate().map(|(i, id)| (id, i)).collect();
     for it in doc_items_with(doc, &logos.to_vec(), &()) {
-        if let (Some(o), Some(b)) = (it.obj, prim_bbox(&it.prim)) {
+        if let (Some(&o), Some(b)) = (it.obj.and_then(|id| slots.get(&id.as_u32())), prim_bbox(&it.prim)) {
             let e = m.get(&o).copied();
             m.insert(o, union(e, b));
         }
@@ -802,7 +803,7 @@ impl Session {
         let doc = self.doc(num).ok_or_else(|| std::io::Error::other("Blatt nicht geladen"))?;
         let stale: Vec<usize> = doc.objects.iter().enumerate().filter(|(_, o)| !o.is_locked()).map(|(i, _)| i).collect();
         let h = doc.header();
-        self.delete_objects(num, &stale);
+        self.delete_objects_slots(num, &stale);
         let (x0, x1) = (h.frame[0] + 30.0, h.frame[0] + h.frame[2] - 30.0);
         let top = h.frame[1] + h.frame[3];
         let y_min = h.frame[1] + 140.0;
@@ -812,7 +813,7 @@ impl Session {
         let head = |s: &mut Session, y: f64| {
             for (x, t) in cols.iter().zip(["Index", "Datum", "Bearbeiter", "Änderung"]) {
                 if let Some(i) = s.add_text(num, [*x, y], t, 11.0) {
-                    s.set_obj_style(num, i, Attr::Tface, "2");
+                    s.set_obj_style_slots(num, i, Attr::Tface, "2");
                 }
             }
             s.add_line(num, [x0, y - 4.0], [x1, y - 4.0], &crate::session::default_line_style());
@@ -836,14 +837,14 @@ impl Session {
                 break 'outer;
             }
             if let Some(i) = self.add_text(num, [cols[0], y], &r.index, 11.0) {
-                self.set_obj_style(num, i, Attr::Tface, "2");
+                self.set_obj_style_slots(num, i, Attr::Tface, "2");
             }
             self.add_text(num, [cols[1], y], &r.date, 10.0);
             self.add_text(num, [cols[2], y], &r.author, 10.0);
             for (size, t, first) in lines {
                 if let Some(i) = self.add_text(num, [cols[3], y], &t, size) {
                     if first {
-                        self.set_obj_style(num, i, Attr::Tface, "2");
+                        self.set_obj_style_slots(num, i, Attr::Tface, "2");
                     }
                 }
                 y -= 12.5;

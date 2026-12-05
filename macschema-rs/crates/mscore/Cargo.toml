@@ -6,7 +6,7 @@ edition.workspace = true
 publish = false
 
 [dependencies]
-kxmodel = { path = "../kxmodel" }
+kxmodel = { path = "../kxmodel", features = ["serde"] }
 msformat = { path = "../msformat" }
 msproject = { path = "../msproject" }
 mscatalog = { path = "../mscatalog" }

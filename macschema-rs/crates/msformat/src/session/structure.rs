@@ -134,8 +134,8 @@ impl Session {
         let top = h.frame[1] + h.frame[3];
         let x = x0 + (column - 1) as f64 * dx + 20.0;
         let i = self.add_text(num, [x, top - 66.0], title, 12.0)?;
-        self.set_obj_style(num, i, Attr::Tface, "2");
-        self.set_obj_style(num, i, Attr::Tjust, "1");
+        self.set_obj_style_slots(num, i, Attr::Tface, "2");
+        self.set_obj_style_slots(num, i, Attr::Tjust, "1");
         let doc = self.doc_mut(num)?;
         doc.objects[i].raw_set_nums("rect", &[x, top - 66.0, dx - 40.0, 12.0]);
         Some(i)

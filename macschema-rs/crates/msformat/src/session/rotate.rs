@@ -196,21 +196,24 @@ fn units_of(doc: &Doc, idx: &[usize]) -> Vec<Unit> {
 impl Session {
     /// The objects of the placed symbols that `idx` touches (whole groups, stamps). They are rotated
     /// by [`Session::rotate_symbols`] and must not go through `transform_graphics` as well.
-    pub fn symbol_objects(&self, num: i64, idx: &[usize]) -> Vec<usize> {
-        self.doc(num).map(|d| units_of(d, idx).into_iter().flat_map(|u| u.objs).collect()).unwrap_or_default()
+    pub fn symbol_objects(&self, num: i64, ids: &[kxmodel::ElementId]) -> Vec<kxmodel::ElementId> {
+        let Some(d) = self.doc(num) else { return vec![] };
+        let objs: Vec<usize> = units_of(d, &d.slots_of(ids)).into_iter().flat_map(|u| u.objs).collect();
+        d.ids_at(&objs)
     }
 
     /// Rotates (multiples of 90°) or mirrors the placed symbols among `idx` around their insertion
     /// point. Wires that ended on a pin or pipe connection follow it. Returns how many symbols were
     /// changed; objects that are no placed symbol are not touched.
-    pub fn rotate_symbols(&mut self, num: i64, idx: &[usize], op: Transform) -> usize {
-        self.rotate_units(num, idx, op, true)
+    pub fn rotate_symbols(&mut self, num: i64, ids: &[kxmodel::ElementId], op: Transform) -> usize {
+        let Some(idx) = self.doc(num).map(|d| d.slots_of(ids)) else { return 0 };
+        self.rotate_units(num, &idx, op, true)
     }
 
     /// Places a library symbol like [`Session::place_symbol`], then turns and mirrors it by `ops` (see [`ops_of`]) and, when
     /// `bind` is set (and the session binds devices into wires, see [`Session::place_binds`]), cuts the wires its terminals
     /// lie on ([`super::plan_break_wires`]). The wires that end on the terminals before the turn do not follow it: a new
-    /// device is not connected to anything yet. The wires in `skip` (object indices; locked wires) are never cut.
+    /// device is not connected to anything yet. The wires in `skip` (locked wires) are never cut.
     #[allow(clippy::too_many_arguments)]
     pub fn place_symbol_ops(
         &mut self,
@@ -220,7 +223,7 @@ impl Session {
         bmk: Option<&str>,
         ops: &[Transform],
         bind: bool,
-        skip: &std::collections::HashSet<usize>,
+        skip: &std::collections::HashSet<kxmodel::ElementId>,
     ) -> Option<std::ops::Range<usize>> {
         let old = self.auto_break;
         self.auto_break = false;
@@ -232,7 +235,8 @@ impl Session {
             self.rotate_units(num, &idx, *op, false);
         }
         if bind && old {
-            self.break_wires_except(num, &idx, skip);
+            let skip = self.doc(num).map(|d| d.slots_of(&skip.iter().copied().collect::<Vec<_>>()).into_iter().collect()).unwrap_or_default();
+            self.break_wires_except(num, &idx, &skip);
         }
         Some(range)
     }

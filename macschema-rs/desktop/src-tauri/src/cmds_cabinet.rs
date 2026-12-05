@@ -42,7 +42,7 @@ fn all_pages(w: &Workspace) -> Vec<i64> {
 fn device_out(w: &mut Workspace, r: Result<String, String>) -> Result<CommandOut, String> {
     let message = r?;
     let changed = all_pages(w);
-    Ok(CommandOut { ok: true, message, gen: w.gen, changed, selection: w.sel(), flags: Some(w.flags()), ghost: None, auto_links: None })
+    Ok(CommandOut { ok: true, message, gen: w.gen, changed, selection: w.sel_ids(), flags: Some(w.flags()), ghost: None, auto_links: None })
 }
 
 // ---------------------------------------------------------------- Schaltschrank
@@ -149,7 +149,7 @@ pub async fn type_candidates(core: State<'_, CoreHandle>, query: String, only_gr
 }
 
 /// Auswahl noch die, die der Dialog beim Öffnen sah (Blatt + Objekt des Geräts)? Sonst nichts ändern.
-fn still_selected(c: &mut mscore::Workspace, at: &Option<(i64, usize)>) -> Result<(), String> {
+fn still_selected(c: &mut mscore::Workspace, at: &Option<(i64, kxmodel::ElementId)>) -> Result<(), String> {
     match at {
         // dasselbe Gerät wie beim Öffnen des Dialogs (die Befehle wirken auf das erste Gerät der Auswahl)
         Some((page, obj)) if !c.device_detail().map(|d| d.page == *page && d.obj == *obj).unwrap_or(false) => Err("Die Auswahl hat sich geändert. Bitte das Gerät erneut wählen.".into()),
@@ -158,7 +158,7 @@ fn still_selected(c: &mut mscore::Workspace, at: &Option<(i64, usize)>) -> Resul
 }
 
 #[tauri::command]
-pub async fn device_set_type(core: State<'_, CoreHandle>, typ: String, at: Option<(i64, usize)>) -> Result<CommandOut, String> {
+pub async fn device_set_type(core: State<'_, CoreHandle>, typ: String, at: Option<(i64, kxmodel::ElementId)>) -> Result<CommandOut, String> {
     core.call_r(move |c| -> Result<CommandOut, String> {
         still_selected(c, &at)?;
         let r = c.device_set_type(&typ, &ArtSources::default());
@@ -178,7 +178,7 @@ pub async fn article_plan(core: State<'_, CoreHandle>, product: String) -> Resul
 }
 
 #[tauri::command]
-pub async fn device_assign_article(core: State<'_, CoreHandle>, product: String, at: Option<(i64, usize)>) -> Result<CommandOut, String> {
+pub async fn device_assign_article(core: State<'_, CoreHandle>, product: String, at: Option<(i64, kxmodel::ElementId)>) -> Result<CommandOut, String> {
     core.call_r(move |c| -> Result<CommandOut, String> {
         still_selected(c, &at)?;
         let r = c.device_assign_article(&product, &ArtSources::default());
@@ -193,7 +193,7 @@ pub async fn aux_candidates(core: State<'_, CoreHandle>) -> Result<Vec<MasterCan
 }
 
 #[tauri::command]
-pub async fn device_assign_master(core: State<'_, CoreHandle>, master: String, at: Option<(i64, usize)>) -> Result<CommandOut, String> {
+pub async fn device_assign_master(core: State<'_, CoreHandle>, master: String, at: Option<(i64, kxmodel::ElementId)>) -> Result<CommandOut, String> {
     core.call_r(move |c| -> Result<CommandOut, String> {
         still_selected(c, &at)?;
         let r = c.device_assign_master(&master);

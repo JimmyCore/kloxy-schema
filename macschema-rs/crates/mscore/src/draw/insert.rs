@@ -149,9 +149,7 @@ impl Workspace {
                 let tag = s.break_tag_for(page, &r.name, next);
                 if let Some(range) = s.place_symbol(page, sym, [x, r.y], tag.as_deref()) {
                     // der Name der Unterbrechungsstelle steht in ihrem Anschluss (oder einem Text im Symbol)
-                    let pin = s
-                        .model(page)
-                        .and_then(|m| m.device_of(range.start.eid(&m))?.texts.iter().find(|t| t.field == kxmodel::Field::Pin || t.field == kxmodel::Field::Label).map(|t| t.id.slot_in(&m)));
+                    let pin = s.model(page).and_then(|m| m.device_of(range.start.eid(&m))?.texts.iter().find(|t| t.field == kxmodel::Field::Pin || t.field == kxmodel::Field::Label).map(|t| t.id));
                     if let Some(i) = pin {
                         s.set_object_text(page, i, &r.name);
                     }
@@ -293,10 +291,11 @@ pub fn save_objects_with(w: &mut Workspace, dir: &Path, name: &str, whole_page_i
     if reserved_name(&safe_name(name)) || safe_name(name).ends_with(['.', ' ']) || safe_name(name).chars().any(|c| c.is_control()) || safe_name(name).chars().count() > 100 {
         return no(w, format!("Der Name „{}“ ist als Dateiname nicht möglich (Windows-Gerätename, Punkt oder Leerzeichen am Ende, Steuerzeichen oder zu lang).", safe_name(name)));
     }
-    let objs: Vec<usize> = if !w.selection.is_empty() {
-        w.sel()
+    let objs: Vec<kxmodel::ElementId> = if !w.selection.is_empty() {
+        w.sel_ids()
     } else if whole_page_if_empty {
-        w.session.as_ref().and_then(|s| s.doc(page)).map(|d| (0..d.objects.len()).filter(|i| !d.objects[*i].is_locked()).collect()).unwrap_or_default()
+        let s = w.session.as_ref();
+        s.and_then(|s| s.doc(page).zip(s.model(page))).map(|(d, m)| d.objects.iter().zip(&m.order).filter(|(o, _)| !o.is_locked()).map(|(_, id)| *id).collect()).unwrap_or_default()
     } else {
         vec![]
     };

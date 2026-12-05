@@ -42,7 +42,10 @@ der Engine in `docs/kloxy-engine-plan.md`. Mit dem Nutzer Deutsch (Schweiz, ohne
   auch wenn davor gelöscht oder eingefügt wird; der Platz in der Objektliste verschiebt sich. Neue Werkzeuge führen
   Kennungen, Handles der KI sind Kennungen (`msformat::model::handle`, `from_handle`). Zeichenreihenfolge über
   `Sheet::pos_of`, nie über die Ordnung der Kennungen. Die Auswahl (`Workspace::selection`) hält Kennungen: setzen mit
-  `select(page, plätze)`/`set_sel`, lesen mit `sel()`; nie `selection` mit Plätzen füllen.
+  `select_ids`, lesen mit `sel_ids()` (`select`/`sel()` mit Plätzen nur für frisch gesetzte Objekte). Schreibwege der
+  `Session` nehmen `ElementId`; die Fassungen `…_slots` sind nur für den Platzbereich, den `place_symbol` oder `paste`
+  gerade geliefert hat, und zählen in der Sperrklinke. Was zur Oberfläche geht (Zeichnung, Auswahl, Befunde, Treffer),
+  sind Kennungen; die Oberfläche schickt sie unverändert zurück (`obj=`, `ids=`, `objekt=`, gelesen mit `obj_of`).
 - Ein Blatt nur über `doc_mut` oder `msformat::doc::edit_doc` ändern (zählt den Stand für den Zwischenspeicher weiter).
 - Typen statt Text: keine neuen Argumente als `schlüssel=wert`, keine Objektart als Zeichenkette.
 - Eine Logik je Funktion: Menübefehl, Agenten-Werkzeug und Typical rufen denselben Code.

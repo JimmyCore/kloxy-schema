@@ -18,12 +18,12 @@ fn main() {
             let t = o.text().unwrap_or_default();
             let t = t.trim();
             let Some(want) = t.strip_prefix('/').and_then(|r| r.split('.').next()).and_then(|p| p.parse::<i64>().ok()) else { continue };
-            let tg = s.link_targets(*n, i);
+            let tg = s.link_targets_slots(*n, i);
             if tg.iter().any(|x| x.page == want) {
                 ok += 1;
             } else {
                 bad += 1;
-                let sym = s.sym_of_object(*n, i);
+                let sym = s.sym_of_object_slots(*n, i);
                 let kind = sym.and_then(|y| s.project().unwrap().sym(y)).and_then(|r| r.get_str("kind")).unwrap_or_default();
                 println!("Blatt {n} obj {i} {k} '{t}' sym {sym:?} {} -> {:?}", kind.trim(), tg.iter().map(|x| (x.page, x.label.clone())).collect::<Vec<_>>());
             }

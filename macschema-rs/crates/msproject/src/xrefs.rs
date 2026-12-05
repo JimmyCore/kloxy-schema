@@ -12,7 +12,7 @@
 
 use crate::labels::place_refs;
 use crate::princlabel::{page_of_sym, symb_geometry, LineRec, PrincipleLabel, PrincipleTemplate, Side};
-use msformat::model::{Slot, Sym};
+use msformat::model::Sym;
 use msformat::project::rec_index;
 use msformat::session::chantext::ChanReport;
 use msformat::session::Session;
@@ -185,9 +185,9 @@ pub fn sync_elec(s: &Session, links: &[Link], recs: &mut Vec<PrincipleLabel>) ->
 }
 
 /// Liegt die Zeile eines Datensatzes an Objekt `idx` (freier Text, linke untere Ecke an der gemerkten Stelle)?
-fn line_at(s: &Session, l: &PrincipleLabel, idx: usize) -> bool {
+fn line_at(s: &Session, l: &PrincipleLabel, id: kxmodel::ElementId) -> bool {
     let Some(m) = s.model(l.page) else { return false };
-    let kxmodel::What::Text(k) = m.what(idx.eid(&m)) else { return false };
+    let kxmodel::What::Text(k) = m.what(id) else { return false };
     let Some(t) = m.texts.get(*k) else { return false };
     let r = t.at;
     let Some((origin, _)) = symb_geometry(s, l.page, l.sym) else { return false };
@@ -206,20 +206,20 @@ pub fn is_place_text(t: &str) -> bool {
 
 /// Wohin der Text `idx` auf Blatt `page` zeigt (Klick, PDF-Link): Blatt und `Sym` der Gegenseite. Leer, wenn es kein
 /// Verweistext einer Verknüpfung ist.
-pub fn text_targets(s: &Session, chan: &ChanReport, labels: &[PrincipleLabel], elec: &[PrincipleLabel], page: i64, idx: usize) -> Vec<(i64, i64)> {
-    if let Some(l) = labels.iter().find(|l| l.page == page && line_at(s, l, idx)) {
+pub fn text_targets(s: &Session, chan: &ChanReport, labels: &[PrincipleLabel], elec: &[PrincipleLabel], page: i64, id: kxmodel::ElementId) -> Vec<(i64, i64)> {
+    if let Some(l) = labels.iter().find(|l| l.page == page && line_at(s, l, id)) {
         return elec_syms_of(s, chan, l).into_iter().map(|d| (page_of_sym(s, d), d)).collect();
     }
-    if let Some(r) = elec.iter().find(|r| r.page == page && line_at(s, r, idx)) {
+    if let Some(r) = elec.iter().find(|r| r.page == page && line_at(s, r, id)) {
         return links(s, chan, labels).into_iter().filter(|k| k.elec.contains(&r.sym)).map(|k| (k.princ_page, k.princ_sym)).collect();
     }
     vec![]
 }
 
 /// Alle Verweistexte eines Blatts mit Ziel (für die PDF-Links): Objekt und (Blatt, `Sym`) des ersten Ziels.
-pub fn page_texts(s: &Session, chan: &ChanReport, labels: &[PrincipleLabel], elec: &[PrincipleLabel], page: i64) -> Vec<(usize, (i64, i64))> {
+pub fn page_texts(s: &Session, chan: &ChanReport, labels: &[PrincipleLabel], elec: &[PrincipleLabel], page: i64) -> Vec<(kxmodel::ElementId, (i64, i64))> {
     let Some(m) = s.model(page) else { return vec![] };
-    let cand: Vec<usize> = m.texts.iter().filter(|t| is_place_text(&t.text)).map(|t| t.id.slot_in(&m)).collect();
+    let cand: Vec<kxmodel::ElementId> = m.texts.iter().filter(|t| is_place_text(&t.text)).map(|t| t.id).collect();
     let mut out = Vec::new();
     for i in cand {
         if let Some(t) = text_targets(s, chan, labels, elec, page, i).into_iter().next() {
@@ -247,12 +247,12 @@ pub enum XrefKind {
 pub enum XrefFix {
     SetText {
         page: i64,
-        obj: usize,
+        obj: kxmodel::ElementId,
         text: String,
     },
     Delete {
         page: i64,
-        obj: usize,
+        obj: kxmodel::ElementId,
     },
     /// Prinzip-Symbol (`page`, `sym`) mit dem Gerät `ken` verknüpfen
     Link {
@@ -266,15 +266,15 @@ pub enum XrefFix {
 pub struct XrefFinding {
     pub kind: XrefKind,
     pub page: i64,
-    pub objs: Vec<usize>,
+    pub objs: Vec<kxmodel::ElementId>,
     pub at: Option<[f64; 2]>,
     pub text: String,
     pub fix: Option<XrefFix>,
 }
 
-fn text_at(s: &Session, page: i64, p: [f64; 2]) -> Option<usize> {
+fn text_at(s: &Session, page: i64, p: [f64; 2]) -> Option<kxmodel::ElementId> {
     let m = s.model(page)?;
-    m.texts.iter().find(|t| t.device.is_none() && (t.at[0] - p[0]).abs() <= TOL && (t.at[1] - p[1]).abs() <= TOL).map(|t| t.id.slot_in(&m))
+    m.texts.iter().find(|t| t.device.is_none() && (t.at[0] - p[0]).abs() <= TOL && (t.at[1] - p[1]).abs() <= TOL).map(|t| t.id)
 }
 
 /// Verweistexte prüfen. `pvals`: Werte der Prinzip-Gruppen ([`crate::princlabel::collect_values`]).
@@ -293,7 +293,7 @@ pub fn findings(s: &Session, chan: &ChanReport, labels: &[PrincipleLabel], elec:
             }
             let p = [origin[0] + pt(rec.rel[0]), origin[1] + pt(rec.rel[1])];
             let Some(obj) = text_at(s, l.page, p) else { continue };
-            let cur = s.doc(l.page).and_then(|d| d.objects.get(obj)).and_then(|o| o.text()).unwrap_or_default();
+            let cur = s.doc(l.page).and_then(|d| d.obj(obj)).and_then(|o| o.text()).unwrap_or_default();
             let wanted = vals.map(|v| crate::labels::render(pattern, v)).unwrap_or_default();
             if orphan && is_place_text(&cur) {
                 out.push(XrefFinding {

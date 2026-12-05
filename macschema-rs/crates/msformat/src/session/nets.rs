@@ -623,7 +623,7 @@ impl Session {
                 }
             }
             for (page, id, ans) in list {
-                let objs = self.locate_sym(id).map(|(_, o)| o).unwrap_or_default();
+                let objs = self.locate_sym_slots(id).map(|(_, o)| o).unwrap_or_default();
                 out.push(Finding { severity: Severity::Warning, page, objs, at: None, text: format!("Unterbrechungsstelle {} ohne Gegenstück", ans.trim()) });
             }
         }
@@ -821,7 +821,7 @@ impl Session {
             .filter(|(_, o)| o.raw_kind() == "sPnt")
             .filter_map(|(i, o)| {
                 let p = o.raw_nums("pt").filter(|v| v.len() >= 2)?;
-                Some(([p[0], p[1]], self.sym_of_object(num, i).unwrap_or(0)))
+                Some(([p[0], p[1]], self.sym_of_object_slots(num, i).unwrap_or(0)))
             })
             .collect()
     }

@@ -344,7 +344,7 @@ pub fn place(
     for part in &t.parts {
         let file = company_symbol(part.symbol).ok_or_else(|| format!("Das Firmensymbol {} gibt es nicht.", part.symbol))?;
         let range = s.place_symbol(page, &file, at(part.at), None).ok_or_else(|| format!("{} konnte nicht gesetzt werden.", part.symbol))?;
-        let sym = s.sym_of_object(page, range.start).ok_or("Symbol ohne Eintrag im Projekt.")?;
+        let sym = s.sym_of_object_slots(page, range.start).ok_or("Symbol ohne Eintrag im Projekt.")?;
         syms.insert(part.key, (sym, at(part.at)));
         if let Some((code, name)) = part.aggregate {
             let ty = cat.type_for_code(code);

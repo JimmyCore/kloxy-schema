@@ -8,7 +8,8 @@
 use crate::commands::CommandOut;
 use crate::out::out;
 use crate::workspace::Workspace;
-use msformat::model::{Slot, Sym};
+use kxmodel::ElementId;
+use msformat::model::Sym;
 use msformat::session::nets::Potentials;
 use msformat::session::sim::{self, simulate, Operator, Phase, SimResult, SimState, TimerKind};
 use serde::Serialize;
@@ -34,7 +35,7 @@ pub struct SimGroup {
     pub live: Vec<String>,
     /// `#rrggbb`
     pub color: String,
-    pub objs: Vec<usize>,
+    pub objs: Vec<ElementId>,
     pub focus: bool,
 }
 
@@ -42,7 +43,7 @@ pub struct SimGroup {
 #[derive(Serialize, Clone, Debug)]
 pub struct SimMark {
     pub color: String,
-    pub objs: Vec<usize>,
+    pub objs: Vec<ElementId>,
 }
 
 #[derive(Serialize, Clone, Debug, Default)]
@@ -64,7 +65,7 @@ pub struct SimFocus {
 #[derive(Serialize, Clone, Debug)]
 pub struct SimShortPage {
     pub page: i64,
-    pub objs: Vec<usize>,
+    pub objs: Vec<ElementId>,
 }
 
 /// Ein Kurzschluss: Quellen verschiedener Potentiale (Phase und Rückleiter, zwei Phasen) sind über geschlossene Schaltglieder
@@ -232,9 +233,11 @@ impl Workspace {
     }
 
     /// Das Potential einer Leitung (Name, Speisung, Blätter) und merken, damit die Ansicht es über alle Blätter zeigt.
-    pub fn sim_focus(&mut self, page: i64, obj: usize) -> Result<Option<SimFocus>, String> {
+    pub fn sim_focus(&mut self, page: i64, obj: ElementId) -> Result<Option<SimFocus>, String> {
+        // das Netz kennt die Plätze der Leitungen
+        let slot = self.session.as_ref().and_then(|s| s.model(page)).and_then(|m| m.pos_of(obj));
         let (pot, r) = self.sim_result()?;
-        let Some(id) = pot.of_object(page, obj) else {
+        let Some(id) = slot.and_then(|o| pot.of_object(page, o)) else {
             self.chk.sim.focus = None;
             return Ok(None);
         };
@@ -246,8 +249,9 @@ impl Workspace {
     pub fn sim_potential_at(&mut self, page: i64, x: f64, y: f64, tol: f64) -> Result<Option<SimFocus>, String> {
         let items = self.page_items(page);
         let Some(obj) = crate::base::geometry::hit(&items, [x, y], tol, |_| true) else { return Ok(None) };
+        let slot = self.session.as_ref().and_then(|s| s.model(page)).and_then(|m| m.pos_of(obj));
         let (pot, r) = self.sim_result()?;
-        Ok(pot.of_object(page, obj).map(|id| focus_info(&pot, &r, id)))
+        Ok(slot.and_then(|o| pot.of_object(page, o)).map(|id| focus_info(&pot, &r, id)))
     }
 
     /// Gerät `sym` bedienen: Taster betätigen oder loslassen, Wahlschalter weiterdrehen, Schutzgerät aus/ein; mit
@@ -400,10 +404,13 @@ impl Workspace {
         let mut pages = Vec::new();
         for page in nums {
             let g = &pot.graphs[&page];
-            let mut by_pot: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+            let model = self.session.as_ref().and_then(|s| s.model(page));
+            // das Netz nennt Plätze, die Oberfläche bekommt Kennungen
+            let at = |i: &usize| model.as_ref().and_then(|m| m.at_pos(*i));
+            let mut by_pot: BTreeMap<usize, Vec<ElementId>> = BTreeMap::new();
             for (k, net) in g.nets.iter().enumerate() {
                 if let Some(&id) = pot.of_net.get(&(page, k)) {
-                    by_pot.entry(id).or_default().extend(net.wires.iter().chain(net.dots.iter()).copied());
+                    by_pot.entry(id).or_default().extend(net.wires.iter().chain(net.dots.iter()).filter_map(at));
                 }
             }
             let wires = by_pot
@@ -422,8 +429,8 @@ impl Workspace {
                     SimGroup { pot: id, name, live, color, objs, focus: focus == Some(id) }
                 })
                 .collect();
-            let mut marks: BTreeMap<&'static str, Vec<usize>> = BTreeMap::new();
-            if let Some(m) = self.session.as_ref().and_then(|s| s.model(page)) {
+            let mut marks: BTreeMap<&'static str, Vec<ElementId>> = BTreeMap::new();
+            if let Some(m) = model {
                 for d in &m.devices {
                     let Some(id) = d.device.map(|x| x.sym()) else { continue };
                     let root = sim::root_of(&pot, id);
@@ -439,7 +446,7 @@ impl Workspace {
                         None
                     };
                     if let Some(c) = c {
-                        marks.entry(c).or_default().extend(d.members.iter().map(|i| i.slot_in(&m)));
+                        marks.entry(c).or_default().extend(d.members.iter().copied());
                     }
                 }
             }
@@ -460,10 +467,11 @@ impl Workspace {
                 let mut nums: Vec<i64> = pot.graphs.keys().copied().collect();
                 nums.sort();
                 for page in nums {
-                    let mut objs: Vec<usize> = Vec::new();
+                    let model = self.session.as_ref().and_then(|s| s.model(page));
+                    let mut objs: Vec<ElementId> = Vec::new();
                     for (id, grp) in &r.group {
                         if *grp == sh.group {
-                            objs.extend(pot.objects_on(*id, page));
+                            objs.extend(pot.objects_on(*id, page).into_iter().filter_map(|i| model.as_ref().and_then(|m| m.at_pos(i))));
                         }
                     }
                     objs.sort_unstable();
@@ -540,7 +548,7 @@ impl Workspace {
         }
         let page = self.sel_page;
         let items = self.page_items(page);
-        let sel: std::collections::HashSet<usize> = self.sel().iter().copied().collect();
+        let sel: std::collections::HashSet<ElementId> = self.sel_ids().into_iter().collect();
         let mut b = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
         for it in items.iter() {
             if it.obj.map(|o| sel.contains(&o)).unwrap_or(false) {

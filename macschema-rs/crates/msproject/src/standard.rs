@@ -599,7 +599,7 @@ fn apply_geometry(s: &mut Session, fixes: &[StdFix], route: &dyn Fn([f64; 2], [f
         if let StdFix::Styles { page, changes } = f {
             for (i, attr, v) in changes {
                 if s.doc(*page).map(|d| *i < d.objects.len()).unwrap_or(false) {
-                    s.set_obj_style(*page, *i, *attr, v);
+                    s.set_obj_style_slots(*page, *i, *attr, v);
                     n += 1;
                 }
             }
@@ -617,7 +617,7 @@ fn apply_geometry(s: &mut Session, fixes: &[StdFix], route: &dyn Fn([f64; 2], [f
             let Some(st) = starts[k] else { continue };
             let Some((a, b)) = s.doc(page).and_then(|d| d.group_of(st)) else { continue };
             let ids: Vec<usize> = (a..=b).collect();
-            let map = s.move_with_wires(page, &ids, moves[k].1, route, auto_dots);
+            let map = s.move_with_wires_slots(page, &ids, moves[k].1, route, auto_dots);
             for x in starts.iter_mut() {
                 if let Some(v) = *x {
                     *x = map.get(v).copied().flatten();
@@ -675,7 +675,7 @@ mod tests {
         let m = s.model(12).unwrap();
         let d = m.devices.iter().find(|d| d.role == kxmodel::Role::Main && d.class != Class::Terminal && !d.class.is_reference() && ref_point(d).is_some()).unwrap();
         let ids: Vec<usize> = d.members.iter().map(|i| i.slot_in(&m)).collect();
-        s.move_with_wires(12, &ids, [3.0, 0.0], &straight, false);
+        s.move_with_wires_slots(12, &ids, [3.0, 0.0], &straight, false);
         let f = check(&std, &s);
         let g: Vec<&StdFinding> = f.iter().filter(|x| x.rule == StdRule::Grid).collect();
         assert_eq!(g.len(), 1, "{f:#?}");

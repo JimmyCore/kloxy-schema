@@ -50,8 +50,7 @@ fn selection_stays_on_the_device_when_objects_before_it_are_deleted() {
     assert_eq!(ids.len(), before.len());
     assert_eq!(w.sel(), before);
 
-    let slot = m.pos_of(wire).unwrap();
-    w.session.as_mut().unwrap().delete_objects(page, &[slot]);
+    w.session.as_mut().unwrap().delete_objects(page, &[wire]);
     w.touch(page);
 
     assert_eq!(w.selection, ids, "die Kennungen der Auswahl bleiben");
@@ -67,9 +66,9 @@ fn deleted_objects_drop_out_of_the_selection() {
     let mut w = mehrzweckhalle("weg");
     let page = 102;
     let m = w.session.as_ref().unwrap().model(page).expect("Blatt 102");
-    let wires: Vec<usize> = m.wires.iter().take(2).filter_map(|l| m.pos_of(l.id)).collect();
+    let wires: Vec<kxmodel::ElementId> = m.wires.iter().take(2).map(|l| l.id).collect();
     assert_eq!(wires.len(), 2);
-    w.select(page, wires.clone());
+    w.select_ids(page, wires.clone());
     w.session.as_mut().unwrap().delete_objects(page, &wires[..1]);
     w.touch(page);
     assert_eq!(w.sel().len(), 1, "nur die übrige Leitung bleibt gewählt");

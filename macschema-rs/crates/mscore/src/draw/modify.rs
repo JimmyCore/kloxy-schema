@@ -4,7 +4,6 @@
 use crate::commands::CommandOut;
 use crate::out::{no, out};
 use crate::workspace::Workspace;
-use msformat::model::Slot;
 use msformat::session::{default_line_style, Transform};
 use msproject::autolayout::{connect_path, connect_units, plan_arrange_devices, plan_connections, ConnectIssue};
 use msproject::geom::same;
@@ -61,11 +60,11 @@ pub fn transform(w: &mut Workspace, op: Transform, what: &str) -> CommandOut {
     if w.selection.is_empty() {
         return no(w, "Nichts gewählt.");
     }
-    let sel = w.sel();
+    let sel = w.sel_ids();
     w.checkpoint();
     let s = w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
     let symbols = s.symbol_objects(page, &sel);
-    let rest: Vec<usize> = sel.iter().copied().filter(|i| !symbols.contains(i)).collect();
+    let rest: Vec<kxmodel::ElementId> = sel.iter().copied().filter(|i| !symbols.contains(i)).collect();
     let n = s.rotate_symbols(page, &sel, op);
     let m = s.transform_graphics(page, &rest, op);
     if n + m == 0 {
@@ -82,10 +81,10 @@ pub fn order(w: &mut Workspace, front: bool) -> CommandOut {
     if w.selection.is_empty() {
         return no(w, "Nichts gewählt.");
     }
-    let sel = w.sel();
+    let sel = w.sel_ids();
     w.checkpoint();
-    let new = w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").reorder(page, &sel, front);
-    w.select(page, new.into_iter().collect::<Vec<usize>>());
+    // die Kennungen bleiben, nur die Plätze in der Zeichenreihenfolge ändern: die Auswahl gilt weiter
+    w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").reorder(page, &sel, front);
     w.touch(page);
     ok(w, if front { "Nach vorne gebracht." } else { "Nach hinten gestellt." }, page)
 }
@@ -125,7 +124,7 @@ pub fn connect(w: &mut Workspace) -> CommandOut {
     let grid = w.grid_size(page);
     let obstacles = if mode == LineMode::Auto {
         let items = w.page_items(page);
-        w.session.as_ref().and_then(|s| s.doc(page)).map(|d| msproject::geom::device_frames(d, &items)).unwrap_or_default()
+        w.session.as_ref().and_then(|s| s.model(page)).map(|m| msproject::geom::device_frames(&m, &items)).unwrap_or_default()
     } else {
         vec![]
     };
@@ -152,21 +151,23 @@ pub fn connect(w: &mut Workspace) -> CommandOut {
 pub fn tidy_wires(w: &mut Workspace) -> CommandOut {
     let page = w.sel_page;
     let locked = w.locked_set(page);
-    let mut lines: Vec<usize> = {
+    let mut lines: Vec<kxmodel::ElementId> = {
         let m = w.session.as_ref().and_then(|s| s.model(page));
-        m.map(|m| w.sel().iter().copied().filter(|i| m.is_line(i.eid(&m))).collect()).unwrap_or_default()
+        m.map(|m| w.sel_ids().into_iter().filter(|i| m.is_line(*i)).collect()).unwrap_or_default()
     };
     // gesperrte Leitungen bleiben, wie sie sind; ohne Auswahl gelten nur die echten Leitungen des Blatts
     if lines.is_empty() && !locked.is_empty() {
         lines = w
             .session
             .as_ref()
-            .and_then(|s| s.doc(page))
-            .map(|d| msformat::session::nets::page_graph(d).nets.iter().filter(|n| !n.pins.is_empty()).flat_map(|n| n.wires.iter().copied()).collect())
+            .and_then(|s| s.doc(page).zip(s.model(page)))
+            .map(|(d, m)| msformat::session::nets::page_graph(d).nets.iter().filter(|n| !n.pins.is_empty()).flat_map(|n| n.wires.iter().filter_map(|i| m.at_pos(*i))).collect())
             .unwrap_or_default();
     }
     lines.retain(|i| !locked.contains(i));
-    let scope = if lines.is_empty() && locked.is_empty() { None } else { Some(lines.as_slice()) };
+    // `tidy_wires` nimmt noch Plätze (Etappe E2.3)
+    let slots: Vec<usize> = w.session.as_ref().and_then(|s| s.model(page)).map(|m| lines.iter().filter_map(|i| m.pos_of(*i)).collect()).unwrap_or_default();
+    let scope = if lines.is_empty() && locked.is_empty() { None } else { Some(slots.as_slice()) };
     let tol = (w.grid_size(page) * 0.8).max(4.0);
     let intact = w.locks_intact(page);
     w.checkpoint();
@@ -200,7 +201,7 @@ pub fn tidy_wires(w: &mut Workspace) -> CommandOut {
 /// Geräte ordnen: aufs Raster, fast gleiche Reihen ausrichten; Leitungen folgen.
 pub fn arrange_devices(w: &mut Workspace) -> CommandOut {
     let page = w.sel_page;
-    let sel: BTreeSet<usize> = w.sel().iter().copied().collect();
+    let sel: BTreeSet<kxmodel::ElementId> = w.sel_ids().into_iter().collect();
     let Some(plan) = w.session.as_ref().and_then(|s| s.doc(page)).and_then(|d| plan_arrange_devices(d, &sel)) else {
         return no(w, "Geräte ordnen: keine Geräte auf dem Blatt.");
     };
@@ -214,20 +215,11 @@ pub fn arrange_devices(w: &mut Workspace) -> CommandOut {
     let intact = w.locks_intact(page);
     w.checkpoint();
     let n = moves.len();
-    // Gruppenanfänge verschieben sich, wenn davor Leitungen neu gelegt werden: mitführen
-    let mut starts: Vec<Option<usize>> = moves.iter().map(|m| Some(m.0)).collect();
+    // die Kennungen der Geräte bleiben, auch wenn davor Leitungen neu gelegt werden
     let s = w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
-    for k in 0..moves.len() {
-        let Some(st) = starts[k] else { continue };
-        let Some(doc) = s.doc(page) else { break };
-        let Some((a, b)) = doc.group_of(st) else { continue };
-        let ids: Vec<usize> = (a..=b).collect();
-        let map = s.move_with_wires(page, &ids, moves[k].1, &crate::draw::tools::follow_route, true);
-        for x in starts.iter_mut() {
-            if let Some(v) = *x {
-                *x = map.get(v).copied().flatten();
-            }
-        }
+    for (dev, d) in &moves {
+        let Some(ids) = s.model(page).and_then(|m| m.device_of(*dev).map(|x| x.members.clone())) else { continue };
+        s.move_with_wires(page, &ids, *d, &crate::draw::tools::follow_route, true);
     }
     if intact && !w.locks_intact(page) {
         w.rollback();

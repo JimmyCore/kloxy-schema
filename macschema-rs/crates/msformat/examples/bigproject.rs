@@ -71,11 +71,11 @@ fn main() {
     // a small edit, then save (only dirty pages + main are written)
     let p = pages[pages.len() / 2];
     if let Some(i) = s.doc(p).unwrap().objects.iter().position(|o| o.raw_kind() == "Text") {
-        s.set_object_text(p, i, "geändert");
+        s.set_object_text_slots(p, i, "geändert");
     }
     time("save after one edit", || s.save().unwrap());
     if let Some(i) = s.doc(p).unwrap().objects.iter().position(|o| o.raw_kind() == "Text") {
-        s.set_object_text(p, i, "nochmals");
+        s.set_object_text_slots(p, i, "nochmals");
     }
     s.update_previews = false;
     time("save after one edit, no previews", || s.save().unwrap());

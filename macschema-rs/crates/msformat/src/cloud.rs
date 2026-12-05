@@ -71,7 +71,7 @@ impl Session {
             doc.objects.iter().enumerate().filter(|(_, o)| o.raw_kind() == "Poly" && o.style.get(Attr::Lcolor).map(|c| c.eq_ignore_ascii_case(CLOUD_COLOR)).unwrap_or(false)).map(|(i, _)| i).collect();
         let n = idx.len();
         if n > 0 {
-            self.delete_objects(num, &idx);
+            self.delete_objects_slots(num, &idx);
         }
         n
     }

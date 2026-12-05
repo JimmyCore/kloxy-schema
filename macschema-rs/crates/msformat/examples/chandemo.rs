@@ -31,13 +31,13 @@ fn main() {
     for k in 0..5 {
         let x = 180.0 + 200.0 * k as f64;
         let (bp, btx, bez) = place(&mut s, &lib, "ETD013", [x, 300.0]);
-        s.set_object_text(50, bez.unwrap(), &format!("AE1.{}", k + 1));
-        s.set_object_text(50, btx.unwrap(), "L01.TF21.MW01");
+        s.set_object_text_slots(50, bez.unwrap(), &format!("AE1.{}", k + 1));
+        s.set_object_text_slots(50, btx.unwrap(), "L01.TF21.MW01");
         if k == 4 {
             continue; // a copied box without a device
         }
         let (sp, stx, _) = place(&mut s, &lib, "ETR016", [x, 700.0]);
-        s.set_object_text(50, stx.unwrap(), &format!("L01.TF2{}", k + 1));
+        s.set_object_text_slots(50, stx.unwrap(), &format!("L01.TF2{}", k + 1));
         let top = sp.iter().copied().fold(sp[0], |a, b| if b[1] > a[1] { b } else { a });
         s.add_line(50, bp[0], [bp[0][0], 500.0], &st).unwrap();
         s.add_line(50, [bp[0][0], 500.0], [top[0], 500.0], &st).unwrap();

@@ -6,8 +6,10 @@
 //! Eine `DeviceId` ist in EWF der Symboldatensatz.
 
 /// Kennung eines Elements auf einem Blatt (Gerät, Text, Leitung, Verbindungspunkt …). Die Ordnung ist die Reihenfolge, in
-/// der die Elemente entstanden sind, nicht die Zeichenreihenfolge (die nennt `Sheet::pos_of`).
+/// der die Elemente entstanden sind, nicht die Zeichenreihenfolge (die nennt `Sheet::pos_of`). Mit dem Merkmal `serde`
+/// geht sie als Zahl über die Leitung (Oberfläche, Handles der KI).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize), serde(transparent))]
 pub struct ElementId(u32);
 
 impl ElementId {
@@ -19,6 +21,13 @@ impl ElementId {
     /// Nur für den Adapter eines Formats.
     pub const fn as_u32(self) -> u32 {
         self.0
+    }
+}
+
+/// Als Zahl, wie die Oberfläche und die KI sie sehen (`msformat::model::handle`).
+impl std::fmt::Display for ElementId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.0)
     }
 }
 

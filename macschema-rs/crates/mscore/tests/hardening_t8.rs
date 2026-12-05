@@ -237,9 +237,12 @@ fn dev_type_with_a_stale_selection_signature_is_refused() {
     Catalog::init_with_seed(&cat, &Author("Test".into())).unwrap();
     w.sel_page = 12;
     w.set_sel(vec![154]);
+    // die Signatur nennt Kennungen, wie die Oberfläche sie bekommt
+    let id = |w: &Workspace, slot: usize| w.session.as_ref().unwrap().model(12).unwrap().at_pos(slot).unwrap();
+    let (a, b, c) = (id(&w, 153), id(&w, 154), id(&w, 155));
     let before = w.session.as_ref().unwrap().project().and_then(|p| p.sym(76)).and_then(|r| r.get_str("typ")).unwrap_or_default().trim().to_string();
     // der Dialog sah eine andere Auswahl (Objekt) oder ein anderes Blatt
-    for sig in ["seite=12;obj=153", "seite=11;obj=154", "seite=12;obj=154,155"] {
+    for sig in [format!("seite=12;obj={a}"), format!("seite=11;obj={b}"), format!("seite=12;obj={b},{c}")] {
         let r = exec_arg(&mut w, "dev.type", Some(&format!("{sig};typ=STALE 1;katalog={}", cat.display())));
         assert!(!r.ok && r.message.contains("Auswahl hat sich geändert"), "{sig}: {}", r.message);
     }
@@ -250,8 +253,8 @@ fn dev_type_with_a_stale_selection_signature_is_refused() {
     let r = exec_arg(&mut w, "dev.article", Some(&format!("seite=12;obj=1;produkt=x;katalog={}", cat.display())));
     assert!(!r.ok && r.message.contains("Auswahl hat sich geändert"), "{}", r.message);
     // stimmt die Signatur (Reihenfolge egal), gilt der Befehl; ohne Signatur wie bisher
-    assert!(w.selection_matches(12, &[154]) && !w.selection_matches(12, &[153]) && !w.selection_matches(11, &[154]));
-    let r = exec_arg(&mut w, "dev.type", Some(&format!("seite=12;obj=154;typ=NEUTYP 1;katalog={}", cat.display())));
+    assert!(w.selection_matches(12, &[b]) && !w.selection_matches(12, &[a]) && !w.selection_matches(11, &[b]));
+    let r = exec_arg(&mut w, "dev.type", Some(&format!("seite=12;obj={b};typ=NEUTYP 1;katalog={}", cat.display())));
     assert!(r.ok, "{}", r.message);
     assert_eq!(typ(&w), "NEUTYP 1");
     let r = exec_arg(&mut w, "dev.type", Some(&format!("typ=NEUTYP 2;katalog={}", cat.display())));

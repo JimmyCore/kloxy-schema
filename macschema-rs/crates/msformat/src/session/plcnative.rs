@@ -232,7 +232,7 @@ impl Session {
     /// Blatt und Objekte (Symbol und Felder) mit `sym` = `sym`. Anders als `locate_sym` auch in gesperrten Gruppen
     /// (`SBeg_lck`, so stehen die Kanalzeilen im echten Schema).
     pub fn sym_objects(&mut self, sym: i64) -> Option<(i64, Vec<usize>)> {
-        let (pg, _) = self.locate_sym(sym)?;
+        let (pg, _) = self.locate_sym_slots(sym)?;
         let doc = self.doc(pg)?;
         Some((pg, doc.objects.iter().enumerate().filter(|(_, o)| o.raw_int("sym") == Some(sym)).map(|(i, _)| i).collect()))
     }

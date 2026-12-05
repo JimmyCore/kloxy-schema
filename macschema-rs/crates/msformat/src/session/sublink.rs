@@ -93,7 +93,7 @@ impl Session {
             }
         }
         // Blatt: Art, Verweis aufs Hauptsymbol, Texte der vorhandenen Felder
-        let (page, objs) = self.locate_sym(sub).ok_or("Das Symbol steht auf keinem Blatt.")?;
+        let (page, objs) = self.locate_sym_slots(sub).ok_or("Das Symbol steht auf keinem Blatt.")?;
         let have: Vec<String> = {
             let d = self.doc(page).ok_or("Blatt nicht geladen")?;
             objs.iter().map(|i| d.objects[*i].raw_kind()).collect()
@@ -109,7 +109,7 @@ impl Session {
         }
         if master_changed {
             // das Feld AKS am Gerät
-            if let Some((mp, mo)) = self.locate_sym(master) {
+            if let Some((mp, mo)) = self.locate_sym_slots(master) {
                 let hit = self.doc(mp).and_then(|d| mo.iter().copied().find(|i| d.objects[*i].raw_kind() == "sTx3" && d.objects[*i].raw_int("sym") == Some(master)));
                 if let (Some(i), Some(a)) = (hit, aks) {
                     let d = self.doc_mut(mp).ok_or("Blatt nicht geladen")?;
@@ -143,7 +143,7 @@ impl Session {
     /// Texte der Felder `sKen`, `sLge`, `sTyp` (Art `typ`) und `sTx1`–`sTx3` des Teilsymbols nachführen. Gibt die Zahl
     /// geänderter Felder zurück.
     pub fn refresh_sub_texts(&mut self, sub: i64) -> usize {
-        let Some((page, objs)) = self.locate_sym(sub) else { return 0 };
+        let Some((page, objs)) = self.locate_sym_slots(sub) else { return 0 };
         let Some(d) = self.doc(page) else { return 0 };
         let mut upd: Vec<(usize, String)> = Vec::new();
         for i in objs {
@@ -181,7 +181,7 @@ impl Session {
     /// Setzt neue Felder an das Teilsymbol `sub` (in seine Gruppe): Art, linke untere Ecke, Schriftgrösse. Der Text
     /// kommt aus [`Session::sub_field_text`]. Gibt die Zahl gesetzter Felder zurück.
     pub fn add_sub_fields(&mut self, sub: i64, fields: &[(&str, [f64; 2], f64)]) -> usize {
-        let Some((page, _)) = self.locate_sym(sub) else { return 0 };
+        let Some((page, _)) = self.locate_sym_slots(sub) else { return 0 };
         let texts: Vec<String> = fields.iter().map(|f| self.sub_field_text(sub, f.0)).collect();
         let Some(d) = self.doc_mut(page) else { return 0 };
         let enc = d.enc;
@@ -233,7 +233,7 @@ impl Session {
             p.put_sym(r);
         }
         let field = format!("sTx{}", key.trim_start_matches("tx"));
-        if let Some((page, objs)) = self.locate_sym(sym) {
+        if let Some((page, objs)) = self.locate_sym_slots(sym) {
             if let Some(d) = self.doc_mut(page) {
                 let enc = d.enc;
                 for i in objs {
@@ -273,7 +273,7 @@ impl Session {
                 p.ken_used_delta(k, -1);
             }
         }
-        if let Some((page, objs)) = self.locate_sym(sub) {
+        if let Some((page, objs)) = self.locate_sym_slots(sub) {
             if let Some(d) = self.doc_mut(page) {
                 for i in objs {
                     let o = &mut d.objects[i];
@@ -346,7 +346,7 @@ mod tests {
         assert_eq!(s.sub_field_text(sub, "sLge"), format!("/{lage}"));
         assert_eq!(s.sub_field_text(sub, "sTx3"), "L01.TF11", "AKS bei Gerät und Teilsymbol");
         assert!(missing.contains(&"sLge") && missing.contains(&"sTx3"), "{missing:?}");
-        let (page, objs) = s.locate_sym(sub).unwrap();
+        let (page, objs) = s.locate_sym_slots(sub).unwrap();
         let d = s.doc(page).unwrap();
         let symb = objs.iter().map(|i| &d.objects[*i]).find(|o| o.raw_kind() == "Symb").unwrap();
         assert_eq!(symb.raw_int("ref"), Some(master));
@@ -355,7 +355,7 @@ mod tests {
         let at = symb.raw_nums("pt").unwrap();
         let add: Vec<(&str, [f64; 2], f64)> = missing.iter().enumerate().map(|(i, k)| (*k, [at[0] + 20.0, at[1] - 12.0 * i as f64], 9.0)).collect();
         assert_eq!(s.add_sub_fields(sub, &add), add.len());
-        let (page, objs) = s.locate_sym(sub).unwrap();
+        let (page, objs) = s.locate_sym_slots(sub).unwrap();
         let d = s.doc(page).unwrap();
         let shown: Vec<(String, String)> =
             objs.iter().map(|i| &d.objects[*i]).filter(|o| o.raw_int("sym") == Some(sub) && o.raw_kind() != "Symb").map(|o| (o.raw_kind(), o.text().unwrap_or_default())).collect();
@@ -365,7 +365,7 @@ mod tests {
         s.unlink_sub(sub).unwrap();
         assert_eq!(s.master_sym(sub), None);
         assert_eq!(s.project().unwrap().ken(ken).and_then(|k| num(k, "used")), Some(used));
-        let (page, objs) = s.locate_sym(sub).unwrap();
+        let (page, objs) = s.locate_sym_slots(sub).unwrap();
         let d = s.doc(page).unwrap();
         assert!(objs.iter().map(|i| &d.objects[*i]).filter(|o| o.raw_int("sym") == Some(sub) && o.raw_kind() == "sLge").all(|o| o.text().is_none()));
         assert!(objs.iter().map(|i| &d.objects[*i]).find(|o| o.raw_kind() == "Symb").unwrap().raw_int("ref").is_none());

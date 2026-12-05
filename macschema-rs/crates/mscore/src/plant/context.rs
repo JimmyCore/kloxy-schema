@@ -22,7 +22,7 @@ use crate::out::out;
 use crate::plant::inspector::detail;
 use crate::plant::principle::{dirty, pick_medium, plant_edit, Touch};
 use crate::workspace::Workspace;
-use msformat::model::{Slot, Sym};
+use msformat::model::Sym;
 use msformat::session::chantext::{parse_aks, AksRule};
 use msformat::style::Attr;
 use msproject::media::{self, MediaTable};
@@ -97,7 +97,7 @@ pub struct ContextMenu {
     pub title: String,
     pub page: i64,
     /// Auswahl nach dem Rechtsklick (die Oberfläche zeichnet sie nach)
-    pub selection: Vec<usize>,
+    pub selection: Vec<kxmodel::ElementId>,
     pub items: Vec<MenuItem>,
 }
 
@@ -114,7 +114,7 @@ fn aks_label(r: &devnav::NavRow) -> String {
 impl Workspace {
     /// Wählt, was unter dem Zeiger liegt, und liefert die Einträge dazu (siehe Modulkopf). Ohne Schema ein leeres Menü.
     pub fn context_items(&mut self, page: i64, p: P, tol: f64) -> ContextMenu {
-        let mut m = ContextMenu { target: "empty", title: String::new(), page, selection: self.sel(), items: vec![] };
+        let mut m = ContextMenu { target: "empty", title: String::new(), page, selection: self.sel_ids(), items: vec![] };
         if self.session.as_ref().and_then(|s| s.doc(page)).is_none() {
             return m;
         }
@@ -128,9 +128,10 @@ impl Workspace {
             Some(o) => {
                 let group = self.session.as_ref().map(|s| s.expand_groups(page, &[o])).unwrap_or_default();
                 // schon gewählt (auch als Teil einer grösseren Auswahl): die Auswahl bleibt
-                let already = self.sel_page == page && (self.sel().contains(&o) || group.iter().all(|i| self.sel().contains(i)));
+                let sel = self.sel_ids();
+                let already = self.sel_page == page && (sel.contains(&o) || group.iter().all(|i| sel.contains(i)));
                 if !already {
-                    self.select(page, group);
+                    self.select_ids(page, group);
                 }
                 self.tool.locked_click = None;
             }
@@ -150,12 +151,12 @@ impl Workspace {
                         MenuItem::item("Entsperren", "mod.unlock", "Strg+Umschalt+L"),
                         MenuItem::item("Alle Sperren des Blatts aufheben", "mod.unlock.page", ""),
                     ];
-                    m.selection = self.sel();
+                    m.selection = self.sel_ids();
                     return m;
                 }
             }
         }
-        m.selection = self.sel();
+        m.selection = self.sel_ids();
         if found.is_none() {
             m.items = self.empty_menu(page, p);
             return m;
@@ -520,14 +521,11 @@ impl Workspace {
         let principle = self.session.as_ref().map(|s| s.is_principle_sheet(page)).unwrap_or(false);
         let mut v: Vec<MenuItem> = Vec::new();
         // genau ein gewöhnliches Leitungsstück: Medium, Pfeil, Kürzel
-        let one = if self.selection.len() == 1 { self.sel().first().copied() } else { None };
+        let one = if self.selection.len() == 1 { self.sel_ids().first().copied() } else { None };
         let line = one.and_then(|o| {
             let s = self.session.as_ref()?;
-            let ob = s.doc(page)?.objects.get(o)?;
-            let (a, b) = {
-                let m = s.model(page)?;
-                m.line_ends(o.eid(&m))?
-            };
+            let ob = s.doc(page)?.obj(o)?;
+            let (a, b) = s.model(page)?.line_ends(o)?;
             Some((o, a, b, ob.style.clone()))
         });
         if principle {
@@ -535,7 +533,7 @@ impl Workspace {
             let medium = line.as_ref().and_then(|l| table.medium_of(&l.3).cloned());
             if let (Some(m), Some((o, a, b, _))) = (&medium, &line) {
                 let (w1, w2) = pipearrow::way_names(*a, *b);
-                let at = format!("obj={o};x={};y={}", fmt(p[0]), fmt(p[1]));
+                let at = format!("obj={};x={};y={}", msformat::model::handle(*o), fmt(p[0]), fmt(p[1]));
                 v.push(MenuItem::note(m.name.to_string()));
                 v.push(MenuItem::with_arg(format!("Fliesspfeil {w1}"), "pr.arrow", format!("{at};weg=1")));
                 v.push(MenuItem::with_arg(format!("Fliesspfeil {w2}"), "pr.arrow", format!("{at};weg=0")));
@@ -791,7 +789,7 @@ fn assign(w: &mut Workspace, args: &[(String, String)]) -> CommandOut {
             return out(w, false, "Keine AKS angegeben.", vec![]);
         }
         let page = w.sel_page;
-        let at = w.session.as_ref().and_then(|s| s.model(page)).and_then(|m| w.sel().iter().copied().find(|i| m.field_of(i.eid(&m)) == Some(&kxmodel::Field::Text(1))));
+        let at = w.session.as_ref().and_then(|s| s.model(page)).and_then(|m| w.sel_ids().into_iter().find(|i| m.field_of(*i) == Some(&kxmodel::Field::Text(1))));
         let Some(idx) = at else { return out(w, false, "Dieses Symbol hat kein Textfeld für die AKS (Text 1).", vec![]) };
         w.checkpoint();
         w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").set_object_text(page, idx, &aks);
@@ -870,14 +868,14 @@ fn set_medium(w: &mut Workspace, args: &[(String, String)]) -> CommandOut {
     };
     let page = w.sel_page;
     // die gewählten Leitungen samt ihrem Zug (ein Rohr besteht aus mehreren Stücken)
-    let lines: Vec<usize> = {
+    let lines: Vec<kxmodel::ElementId> = {
         let Some(s) = w.session.as_ref() else { return out(w, false, "Kein Schema geöffnet.", vec![]) };
         let Some(d) = s.model(page) else { return out(w, false, "Kein Blatt gewählt.", vec![]) };
-        let mut v: Vec<usize> = Vec::new();
-        for &i in &w.sel() {
-            if d.is_line(i.eid(&d)) {
+        let mut v: Vec<kxmodel::ElementId> = Vec::new();
+        for i in w.sel_ids() {
+            if d.is_line(i) {
                 for c in s.wire_chain(page, i) {
-                    if d.is_line(c.eid(&d)) && !v.contains(&c) {
+                    if d.is_line(c) && !v.contains(&c) {
                         v.push(c);
                     }
                 }
@@ -904,13 +902,13 @@ fn set_medium(w: &mut Workspace, args: &[(String, String)]) -> CommandOut {
 
 fn decor(w: &mut Workspace, args: &[(String, String)], arrow: bool) -> CommandOut {
     let page = w.sel_page;
-    let obj = get(args, &["obj", "objekt"]).and_then(|v| v.trim().parse::<usize>().ok());
+    let obj = get(args, &["obj", "objekt"]).and_then(super::inspector::obj_of);
     let num = |k: &str| get(args, &[k]).and_then(crate::base::num::parse_f64);
     let (Some(o), Some(x), Some(y)) = (obj, num("x"), num("y")) else { return out(w, false, "Leitung und Stelle angeben (obj=…;x=…;y=…).", vec![]) };
     let along = get(args, &["weg"]).map(|v| v.trim() != "0").unwrap_or(true);
     let table = MediaTable::load(&crate::base::settings::media_dir());
-    let found = w.session.as_ref().and_then(|s| Some((s.doc(page)?.objects.get(o)?, s.model(page)?))).and_then(|(ob, m)| {
-        let (a, b) = m.line_ends(o.eid(&m))?;
+    let found = w.session.as_ref().and_then(|s| Some((s.doc(page)?.obj(o)?, s.model(page)?))).and_then(|(ob, m)| {
+        let (a, b) = m.line_ends(o)?;
         Some((a, b, table.medium_of(&ob.style).cloned()?))
     });
     let Some((a, b, medium)) = found else { return out(w, false, "Diese Leitung hat kein Medium (erst „Als Medium zeichnen“).", vec![]) };

@@ -74,7 +74,7 @@ fn follow_now(r: &mut Rig, labels: &mut [PrincipleLabel], renames: &[(String, St
 /// Sets a field of the electrical sensor (`sTx1` = AKS, `sTyp` = article).
 fn set_field(r: &mut Rig, kind: &str, text: &str) {
     let idx = r.dev.clone().find(|i| r.s.doc(50).unwrap().objects[*i].raw_kind() == kind).unwrap();
-    r.s.set_object_text(50, idx, text);
+    r.s.set_object_text_slots(50, idx, text);
 }
 
 #[test]
@@ -104,7 +104,7 @@ fn lines_follow_the_values_but_never_a_typed_text() {
     assert!(text_at(&r.s, "Ladepumpe").is_some() && text_at(&r.s, "Heizgruppenpumpe").is_none());
     // someone types over the line: later renames leave it alone
     let idx = r.s.doc(50).unwrap().objects.iter().position(|o| o.text().as_deref() == Some("Ladepumpe")).unwrap();
-    r.s.set_object_text(50, idx, "Nordpumpe");
+    r.s.set_object_text_slots(50, idx, "Nordpumpe");
     r.plant.aggregates[0].name = "Zubringerpumpe".into();
     let rep = follow_now(&mut r, &mut labels, &[]);
     assert_eq!(rep.changed, 0, "{rep:?}");
@@ -118,8 +118,8 @@ fn the_group_moves_with_the_symbol_and_lines_that_were_moved_away_are_let_go() {
     let before = text_at(&r.s, "L01.PU01").unwrap();
     // move the symbol (with its group of objects)
     let idx = r.s.doc(50).unwrap().objects.iter().position(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(r.pump)).unwrap();
-    let all = r.s.expand_groups(50, &[idx]);
-    r.s.move_objects(50, &all, 50.0, -20.0);
+    let all = r.s.expand_groups_slots(50, &[idx]);
+    r.s.move_objects_slots(50, &all, 50.0, -20.0);
     let rep = follow_now(&mut r, &mut labels, &[]);
     assert_eq!(rep.changed, 2, "{rep:?}");
     let after = text_at(&r.s, "L01.PU01").unwrap();
@@ -127,18 +127,18 @@ fn the_group_moves_with_the_symbol_and_lines_that_were_moved_away_are_let_go() {
     assert_eq!(follow_now(&mut r, &mut labels, &[]), FollowReport::default(), "second run: nothing");
     // undo of the move: symbol and texts are back, the record still says "moved"
     let idx = r.s.doc(50).unwrap().objects.iter().position(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(r.pump)).unwrap();
-    let all = r.s.expand_groups(50, &[idx]);
-    r.s.move_objects(50, &all, -50.0, 20.0);
+    let all = r.s.expand_groups_slots(50, &[idx]);
+    r.s.move_objects_slots(50, &all, -50.0, 20.0);
     let t = r.s.doc(50).unwrap().objects.iter().position(|o| o.text().as_deref() == Some("L01.PU01")).unwrap();
-    r.s.move_objects(50, &[t], -50.0, 20.0);
+    r.s.move_objects_slots(50, &[t], -50.0, 20.0);
     let t2 = r.s.doc(50).unwrap().objects.iter().position(|o| o.text().as_deref() == Some("Heizgruppenpumpe")).unwrap();
-    r.s.move_objects(50, &[t2], -50.0, 20.0);
+    r.s.move_objects_slots(50, &[t2], -50.0, 20.0);
     let rep = follow_now(&mut r, &mut labels, &[]);
     assert_eq!((rep.changed, rep.notes.len()), (0, 0), "a consistent state after undo is accepted: {rep:?}");
     assert_eq!(text_at(&r.s, "L01.PU01").unwrap(), before);
     // a line the person moved away on his own is let go, the other keeps following
     let t = r.s.doc(50).unwrap().objects.iter().position(|o| o.text().as_deref() == Some("Heizgruppenpumpe")).unwrap();
-    r.s.move_objects(50, &[t], 0.0, 100.0);
+    r.s.move_objects_slots(50, &[t], 0.0, 100.0);
     let rep = follow_now(&mut r, &mut labels, &[]);
     assert_eq!(rep.notes.len(), 1, "{rep:?}");
     assert!(rep.notes[0].contains("Heizgruppenpumpe"));
@@ -171,7 +171,7 @@ fn an_aks_rename_moves_the_group_to_the_new_aggregate_and_undo_is_accepted() {
     let mut labels = vec![make(&mut r, true, "L01.PU01")];
     // the AKS of the pump changes to L01.TF21 (its text was rewritten by the follow of the free texts)
     let idx = r.s.doc(50).unwrap().objects.iter().position(|o| o.text().as_deref() == Some("L01.PU01")).unwrap();
-    r.s.set_object_text(50, idx, "L01.TF21");
+    r.s.set_object_text_slots(50, idx, "L01.TF21");
     let rep = follow_now(&mut r, &mut labels, &[("L01.PU01".into(), "L01.TF21".into())]);
     assert_eq!(labels[0].aks, "L01.TF21");
     assert_eq!(rep.changed, 1, "the name line follows the new aggregate: {rep:?}");
@@ -179,7 +179,7 @@ fn an_aks_rename_moves_the_group_to_the_new_aggregate_and_undo_is_accepted() {
     // undo: the sheet goes back one step, the record has the newer text; the older one is recognised
     let snap_text = |r: &Rig| texts(&r.s).iter().map(|t| t.0.clone()).collect::<Vec<_>>();
     let idx = r.s.doc(50).unwrap().objects.iter().position(|o| o.text().as_deref() == Some("Vorlauffühler")).unwrap();
-    r.s.set_object_text(50, idx, "Heizgruppenpumpe");
+    r.s.set_object_text_slots(50, idx, "Heizgruppenpumpe");
     labels[0].aks = "L01.PU01".into();
     let rep = follow_now(&mut r, &mut labels, &[]);
     assert!(snap_text(&r).contains(&"Heizgruppenpumpe".to_string()), "{:?} {rep:?}", snap_text(&r));
@@ -195,7 +195,7 @@ fn removing_and_a_missing_symbol() {
     // a group whose symbol was deleted is reported, nothing else happens
     let mut labels2 = vec![make(&mut r, true, "L01.PU01")];
     let idx = r.s.doc(50).unwrap().objects.iter().position(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(r.pump)).unwrap();
-    r.s.delete_objects(50, &[idx]);
+    r.s.delete_objects_slots(50, &[idx]);
     let rep = follow_now(&mut r, &mut labels2, &[]);
     assert_eq!((rep.changed, rep.notes.len()), (0, 1), "{rep:?}");
     labels.clear();
@@ -312,7 +312,7 @@ fn a_symbol_without_aggregate_gets_a_placeholder_group_that_the_real_one_replace
         let (a, b) = d.group_of(d.objects.iter().position(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(r.pump)).unwrap()).unwrap();
         (a..=b).collect()
     };
-    r.s.move_objects(50, &group, 40.0, 25.0);
+    r.s.move_objects_slots(50, &group, 40.0, 25.0);
     let rep = follow_now(&mut r, &mut labels, &[]);
     assert!(rep.changed >= 1, "{rep:?}");
     let after = text_at(&r.s, "AKS?").unwrap();

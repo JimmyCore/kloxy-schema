@@ -61,7 +61,7 @@ fn marks_follow_the_symbol_and_the_data_points_of_the_aggregate() {
         (a..=b).collect()
     };
     let oval_before = s.doc(80).unwrap().objects.iter().find(|o| o.raw_kind() == "Oval").unwrap().raw_nums("rect").unwrap();
-    s.move_objects(80, &group, 50.0, -30.0);
+    s.move_objects_slots(80, &group, 50.0, -30.0);
     let rep = follow(&mut s, &mut list, &by);
     assert_eq!(rep.changed, 1, "{rep:?}");
     let oval_after = s.doc(80).unwrap().objects.iter().find(|o| o.raw_kind() == "Oval").unwrap().raw_nums("rect").unwrap();
@@ -81,7 +81,8 @@ fn marks_follow_the_symbol_and_the_data_points_of_the_aggregate() {
 
     // a turned symbol has another frame: the marks are made again around it, not given up
     let sym_idx = s.doc(80).unwrap().objects.iter().position(|o| o.raw_kind() == "Symb").unwrap();
-    let turned = s.rotate_symbols(80, &[sym_idx], msformat::session::Transform::Rot90);
+    let sym_id = kxmodel::ElementId::from_u32(s.doc(80).unwrap().ids()[sym_idx]);
+    let turned = s.rotate_symbols(80, &[sym_id], msformat::session::Transform::Rot90);
     assert!(turned > 0, "the pump could be turned");
     {
         let (_, frame_now) = crate::princlabel::symb_geometry(&s, 80, sym).unwrap();
@@ -101,7 +102,7 @@ fn marks_follow_the_symbol_and_the_data_points_of_the_aggregate() {
     // a mark deleted by hand stops the following, with a note
     let marks2 = create(&mut s, 80, sym, "L01.PU01", &want).unwrap();
     let first = s.doc(80).unwrap().objects.iter().position(|o| o.raw_kind() == "Oval").unwrap();
-    s.delete_objects(80, &[first]);
+    s.delete_objects_slots(80, &[first]);
     let mut list2 = vec![marks2];
     let rep = follow(&mut s, &mut list2, &by);
     assert!(list2.is_empty() && rep.notes.iter().any(|n| n.contains("nicht mehr nachgeführt")), "{rep:?}");

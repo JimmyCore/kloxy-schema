@@ -279,7 +279,8 @@ mod tests {
         assert!(before.len() >= 2, "{before:?}");
         // a wire on the first port
         let w = s.add_line(50, before[0], [before[0][0] - 40.0, before[0][1]], &msformat::session::default_line_style()).unwrap();
-        let sel: Vec<usize> = range.clone().collect();
+        let ids = s.doc(50).unwrap().ids();
+        let sel: Vec<kxmodel::ElementId> = range.clone().map(|i| kxmodel::ElementId::from_u32(ids[i])).collect();
         assert_eq!(s.rotate_symbols(50, &sel, Transform::Rot90), 1);
         let after = ports(&s);
         let rot = |p: [f64; 2]| [at[0] - (p[1] - at[1]), at[1] + (p[0] - at[0])];

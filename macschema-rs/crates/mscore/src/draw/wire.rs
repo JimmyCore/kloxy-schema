@@ -45,7 +45,7 @@ pub fn encode_page(h: &PageHeader, items: &[Item]) -> Vec<u8> {
     w.f(h.grid);
     w.u32(items.len() as u32);
     for it in items {
-        let obj = it.obj.map(|o| o as i32).unwrap_or(-1);
+        let obj = it.obj.map(|o| msformat::model::handle(o) as i32).unwrap_or(-1);
         match &it.prim {
             Prim::Path { pts, closed, stroke, fill } => {
                 w.u8(0);

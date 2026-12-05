@@ -108,26 +108,28 @@ impl WireEdit {
 
 impl Session {
     /// Can this end be dragged? Ends on a device connection are fixed.
-    pub fn wire_end_free(&self, num: i64, idx: usize, end: usize) -> bool {
+    pub fn wire_end_free(&self, num: i64, id: kxmodel::ElementId, end: usize) -> bool {
         let Some(doc) = self.doc(num) else { return false };
-        let Some(v) = line_of(doc, idx) else { return false };
+        let Some(v) = doc.slot_of(id.as_u32()).and_then(|idx| line_of(doc, idx)) else { return false };
         let p = if end == 0 { [v[0], v[1]] } else { [v[2], v[3]] };
         !on_pin(doc, p)
     }
 
     /// Is the end at a corner (shared with exactly one other line, no dot)?
-    pub fn wire_corner_partner(&self, num: i64, idx: usize, end: usize) -> Option<usize> {
+    pub fn wire_corner_partner(&self, num: i64, id: kxmodel::ElementId, end: usize) -> Option<kxmodel::ElementId> {
         let doc = self.doc(num)?;
+        let idx = doc.slot_of(id.as_u32())?;
         let v = line_of(doc, idx)?;
         let p = if end == 0 { [v[0], v[1]] } else { [v[2], v[3]] };
         let others = ends_at(doc, p, Some(idx));
-        (others.len() == 1 && !on_pin(doc, p) && dots_at(doc, p).is_empty()).then(|| others[0].0)
+        (others.len() == 1 && !on_pin(doc, p) && dots_at(doc, p).is_empty()).then(|| doc.ids_at(&[others[0].0]).first().copied()).flatten()
     }
 
     /// Dragging an end (or corner) of line `idx` to `to`: every line that
     /// ends there is re-routed from its far end with `route`.
-    pub fn plan_wire_end(&self, num: i64, idx: usize, end: usize, to: P, route: &dyn Fn(P, P) -> Vec<P>) -> Option<WireEdit> {
+    pub fn plan_wire_end(&self, num: i64, id: kxmodel::ElementId, end: usize, to: P, route: &dyn Fn(P, P) -> Vec<P>) -> Option<WireEdit> {
         let doc = self.doc(num)?;
+        let idx = doc.slot_of(id.as_u32())?;
         let v = line_of(doc, idx)?;
         let p = if end == 0 { [v[0], v[1]] } else { [v[2], v[3]] };
         if on_pin(doc, p) || same(p, to) {
@@ -155,8 +157,9 @@ impl Session {
     /// Moving the whole segment `idx` by `t`. Perpendicular neighbours are
     /// stretched; any other attached end (connection, dot, other angle)
     /// stays and gets a jog segment; a free end simply moves along.
-    pub fn plan_wire_mid(&self, num: i64, idx: usize, t: P) -> Option<WireEdit> {
+    pub fn plan_wire_mid(&self, num: i64, id: kxmodel::ElementId, t: P) -> Option<WireEdit> {
         let doc = self.doc(num)?;
+        let idx = doc.slot_of(id.as_u32())?;
         let l = line_of(doc, idx)?;
         if t[0].abs() < EPS && t[1].abs() < EPS {
             return None;
@@ -309,8 +312,9 @@ impl Session {
     }
 
     /// Inserts a bend point: the line is split at `at` (which must lie on it).
-    pub fn split_wire(&mut self, num: i64, idx: usize, at: P) -> Option<(usize, usize)> {
+    pub fn split_wire(&mut self, num: i64, id: kxmodel::ElementId, at: P) -> Option<(kxmodel::ElementId, kxmodel::ElementId)> {
         let doc = self.doc(num)?;
+        let idx = doc.slot_of(id.as_u32())?;
         let l = line_of(doc, idx)?;
         let (a, b) = ([l[0], l[1]], [l[2], l[3]]);
         if !on_segment(at, a, b, 0.5) || same(at, a) || same(at, b) {
@@ -320,19 +324,28 @@ impl Session {
         let d = self.doc_mut(num)?;
         d.objects[idx].rec.set("line", &fmt_nums(&[a[0], a[1], at[0], at[1]]));
         let j = self.add_line(num, at, b, &style)?;
-        Some((idx, j))
+        let ids = self.doc(num)?.ids_at(&[j]);
+        Some((id, *ids.first()?))
     }
 
     /// Lines passing through (or ending at) `p`.
-    pub fn lines_through(&self, num: i64, p: P) -> Vec<usize> {
+    pub fn lines_through(&self, num: i64, p: P) -> Vec<kxmodel::ElementId> {
         let Some(doc) = self.doc(num) else { return vec![] };
-        (0..doc.objects.len()).filter(|i| line_of(doc, *i).map(|l| on_segment(p, [l[0], l[1]], [l[2], l[3]], 0.5)).unwrap_or(false)).collect()
+        let v: Vec<usize> = (0..doc.objects.len()).filter(|i| line_of(doc, *i).map(|l| on_segment(p, [l[0], l[1]], [l[2], l[3]], 0.5)).unwrap_or(false)).collect();
+        doc.ids_at(&v)
     }
 
     /// The whole wire run ("Leitungszug") that line `idx` belongs to: all
     /// segments joined at plain bends (exactly two line ends, no device
     /// connection, no junction dot, no branch on the bend).
-    pub fn wire_chain(&self, num: i64, idx: usize) -> Vec<usize> {
+    pub fn wire_chain(&self, num: i64, id: kxmodel::ElementId) -> Vec<kxmodel::ElementId> {
+        let Some(doc) = self.doc(num) else { return vec![] };
+        let Some(idx) = doc.slot_of(id.as_u32()) else { return vec![] };
+        doc.ids_at(&self.wire_chain_slots(num, idx))
+    }
+
+    /// Wie `wire_chain`, mit Plätzen (für die Pläne der Leitungsgriffe, die mit Plätzen rechnen).
+    pub fn wire_chain_slots(&self, num: i64, idx: usize) -> Vec<usize> {
         let Some(doc) = self.doc(num) else { return vec![] };
         if line_of(doc, idx).is_none() {
             return vec![];
@@ -394,7 +407,12 @@ impl Session {
     /// it moves along. A moved line whose end sits on something fixed (a
     /// device connection or the middle of another wire) gets a connecting
     /// piece, unless it just slides along that wire.
-    pub fn plan_move_attached(&self, num: i64, moved: &[usize], d: P, route: &dyn Fn(P, P, bool) -> Vec<P>) -> WireEdit {
+    pub fn plan_move_attached(&self, num: i64, ids: &[kxmodel::ElementId], d: P, route: &dyn Fn(P, P, bool) -> Vec<P>) -> WireEdit {
+        let moved = self.doc(num).map(|doc| doc.slots_of(ids)).unwrap_or_default();
+        self.plan_move_attached_slots(num, &moved, d, route)
+    }
+
+    pub fn plan_move_attached_slots(&self, num: i64, moved: &[usize], d: P, route: &dyn Fn(P, P, bool) -> Vec<P>) -> WireEdit {
         let mut e = WireEdit::default();
         let Some(doc) = self.doc(num) else { return e };
         if d[0].abs() < EPS && d[1].abs() < EPS {
@@ -512,14 +530,20 @@ impl Session {
         e
     }
 
-    /// Moves objects by `d` and lets attached wires follow (see
-    /// [`Session::plan_move_attached`]). Returns where every object index
-    /// ends up (None = removed) so a selection can be kept.
-    pub fn move_with_wires(&mut self, num: i64, moved: &[usize], d: P, route: &dyn Fn(P, P, bool) -> Vec<P>, auto_dots: bool) -> Vec<Option<usize>> {
-        let plan = self.plan_move_attached(num, moved, d, route);
+    /// Moves objects by `d` and lets attached wires follow (see [`Session::plan_move_attached`]). Die Kennungen der
+    /// verschobenen Objekte bleiben; Leitungen, die dabei in einer anderen aufgehen, verschwinden.
+    pub fn move_with_wires(&mut self, num: i64, ids: &[kxmodel::ElementId], d: P, route: &dyn Fn(P, P, bool) -> Vec<P>, auto_dots: bool) {
+        let moved = self.doc(num).map(|doc| doc.slots_of(ids)).unwrap_or_default();
+        self.move_with_wires_slots(num, &moved, d, route, auto_dots);
+    }
+
+    /// Wie `move_with_wires`, mit Plätzen eben gesetzter Objekte (bis E2.3). Returns where every object index ends up
+    /// (None = removed).
+    pub fn move_with_wires_slots(&mut self, num: i64, moved: &[usize], d: P, route: &dyn Fn(P, P, bool) -> Vec<P>, auto_dots: bool) -> Vec<Option<usize>> {
+        let plan = self.plan_move_attached_slots(num, moved, d, route);
         let follow = self.follow_wires;
         self.follow_wires = false;
-        self.move_objects(num, moved, d[0], d[1]);
+        self.move_objects_slots(num, moved, d[0], d[1]);
         self.follow_wires = follow;
         self.apply_wire_edit_map(num, &plan, auto_dots).0
     }

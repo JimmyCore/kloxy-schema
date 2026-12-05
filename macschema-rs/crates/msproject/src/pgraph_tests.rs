@@ -178,7 +178,7 @@ fn an_arrow_at_the_suction_port_must_point_to_the_pump_and_the_model_is_compared
     assert!(g.findings.iter().any(|f| f.text.contains("vom Eintritt weg")), "{:?}", g.findings);
     // turned round: fine
     let n = g.arrows[0].obj;
-    s.delete_objects(73, &[n]);
+    s.delete_objects_slots(73, &[n]);
     place_arrow(&mut s, 73, hv, far, a, [a[0] - 75.0, a[1]], true).unwrap();
     let g = build(&s, 73, &table, &ports, &find);
     assert!(!g.findings.iter().any(|f| f.text.contains("Eintritt")), "{:?}", g.findings);
@@ -242,7 +242,7 @@ fn a_pump_with_different_media_on_its_sides_and_an_aggregate_without_pipe_are_fi
     let rl = MEDIA.iter().find(|m| m.name == "Heizung Rücklauf").unwrap();
     let mut s2 = s;
     let idx = s2.doc(74).unwrap().objects.iter().rposition(|o| o.raw_kind() == "Line").unwrap();
-    s2.delete_objects(74, &[idx]);
+    s2.delete_objects_slots(74, &[idx]);
     s2.add_line(74, b, [b[0] + 80.0, b[1]], &style(rl)).unwrap();
     let g = build(&s2, 74, &table, &PortTable::default(), &none);
     assert!(check_model(&g, &plant).is_empty(), "{:?}", check_model(&g, &plant));

@@ -52,19 +52,20 @@ fn bytes(w: &mut Workspace, page: i64) -> Vec<u8> {
 }
 
 /// Erster Punkt eines Objekts der Art `kind` (nicht gesperrt) auf dem Blatt; `single`: nicht Teil eines Geräts.
-fn point_of(w: &mut Workspace, page: i64, kind: &str, single: bool) -> ([f64; 2], usize) {
+fn point_of(w: &mut Workspace, page: i64, kind: &str, single: bool) -> ([f64; 2], kxmodel::ElementId) {
     points_of(w, page, kind, single).into_iter().next().unwrap_or_else(|| panic!("kein {kind} auf Blatt {page}"))
 }
 
 /// Alle Kandidaten (Punkt auf dem Objekt, Nummer) einer Art: bei Pfaden der erste Punkt, bei Texten die Mitte.
-fn points_of(w: &mut Workspace, page: i64, kind: &str, single: bool) -> Vec<([f64; 2], usize)> {
+fn points_of(w: &mut Workspace, page: i64, kind: &str, single: bool) -> Vec<([f64; 2], kxmodel::ElementId)> {
     let items = w.page_items(page);
     let ok = w.selectable(page);
     let mut out = Vec::new();
     for it in items.iter() {
         let Some(o) = it.obj else { continue };
         let doc = w.session.as_ref().unwrap().doc(page).unwrap();
-        if !ok(o) || doc.objects[o].raw_kind() != kind || (single && doc.group_of(o).is_some()) {
+        let m = w.session.as_ref().unwrap().model(page).unwrap();
+        if !ok(o) || doc.obj(o).unwrap().raw_kind() != kind || (single && m.device_of(o).is_some()) {
             continue;
         }
         let p = match &it.prim {
@@ -81,7 +82,7 @@ fn points_of(w: &mut Workspace, page: i64, kind: &str, single: bool) -> Vec<([f6
 }
 
 /// Eine Leitung, die der Rechtsklick auch als Leitung trifft (nicht ein Gerät oder eine andere Leitung darüber).
-fn wire_point(w: &mut Workspace, page: i64) -> ([f64; 2], usize) {
+fn wire_point(w: &mut Workspace, page: i64) -> ([f64; 2], kxmodel::ElementId) {
     for (p, o) in points_of(w, page, "Line", true) {
         // den Punkt etwas in die Leitung hinein: der Anfang liegt oft auf einem Anschluss
         let m = w.context_items(page, p, 0.5);
@@ -150,7 +151,7 @@ fn right_click_selects_the_device_and_keeps_a_selection_it_belongs_to() {
     let m = w.context_items(12, p, 2.0);
     assert_eq!(m.target, "device");
     assert!(m.selection.contains(&o) && m.selection.len() > 1, "das ganze Gerät ist gewählt: {:?}", m.selection);
-    assert_eq!(w.sel(), m.selection);
+    assert_eq!(w.sel_ids(), m.selection);
     for c in ["edit.rename", "mod.swap", "dev.type", "dev.article", "mod.rotate", "mod.mirror", "edit.copy", "edit.cut", "mod.copy", "mod.delete", "mod.lock", "insert.macro.save"] {
         assert!(has(&m, c), "{c} fehlt: {:?}", cmds(&m));
     }
@@ -344,7 +345,7 @@ fn typical_is_placed_on_a_principle_sheet_as_one_undo_step() {
     assert!(!tags.is_empty() && list.typicals[0].aggregates.len() == tags.len(), "{tags:?}");
     // der Mittelpunkt lag auf dem Zeiger: das Typical sitzt dort (Rahmen der Auswahl umschliesst ihn)
     let items = w.page_items(24);
-    let sel = w.sel();
+    let sel = w.sel_ids();
     let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
     for it in items.iter().filter(|i| i.obj.map(|o| sel.contains(&o)).unwrap_or(false)) {
         let b = msproject::geom::prim_bbox(&it.prim);

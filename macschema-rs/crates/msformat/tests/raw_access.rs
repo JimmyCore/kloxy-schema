@@ -6,7 +6,8 @@
 //! Zweite Sperrklinke (Regel M1, Abschnitt 3.6): Wo ein Werkzeug zwischen Listenplatz und fester Kennung umrechnet
 //! (`h.eid(&m)`, `id.slot_in(&m)`, `slot_of_handle`, `handle_at`) oder zwischen Symboldatensatz und Gerät (`sym.dev()`,
 //! `device.sym()`), führt es noch Listenplätze. Seit E2 sind Kennungen fest, Plätze nicht; auch diese Zahl darf nur
-//! sinken.
+//! sinken. Seit E2.2b zählen auch die Schreibwege der `Session` mit Plätzen (`delete_objects_slots` …): Es gibt sie nur
+//! noch für frisch gesetzte Objekte, deren Platzbereich `place_symbol` und `paste` liefern (bis E2.3).
 //!
 //! Dritte Sperrklinke (Regel M2): EWF-Begriffe ausserhalb von `msformat`, also Symbolarten (`KindCode`), Namen der
 //! Objektarten (`kind_name`, `field_kind`, `field_from_kind`), Listenfamilien (`list_of`) und die EWF-Seitentabelle
@@ -16,10 +17,26 @@
 use std::path::{Path, PathBuf};
 
 /// Höchstzahl der Umrechnungen Handle/Kennung und Datensatz/Gerät ausserhalb von `msformat` (ohne Tests und Proben).
-const BRIDGE_LIMIT: usize = 206;
+const BRIDGE_LIMIT: usize = 120;
 
 /// Höchstzahl der EWF-Begriffe ausserhalb von `msformat` (ohne Tests und Proben).
 const EWF_LIMIT: usize = 33;
+
+/// Schreib- und Lesewege der `Session`, die noch Plätze nehmen (Gegenstück mit `ElementId` ohne `_slots`).
+const SLOT_PATHS: [&str; 12] = [
+    "set_object_text_slots(",
+    "set_obj_style_slots(",
+    "set_device_type_slots(",
+    "move_objects_slots(",
+    "move_with_wires_slots(",
+    "plan_move_attached_slots(",
+    "delete_objects_slots(",
+    "expand_groups_slots(",
+    "wire_chain_slots(",
+    "sym_of_object_slots(",
+    "link_targets_slots(",
+    "locate_sym_slots(",
+];
 
 /// Crates und Ordner, in denen es gar keine Rohzugriffe geben darf.
 const NONE_IN: [&str; 3] = ["msplc/src", "mscatalog/src", "msai/src"];
@@ -45,7 +62,9 @@ fn count(text: &str) -> usize {
 /// Umrechnungen am Rand zum Format (`msformat::model::Slot`, `Sym`, Handle und Platz).
 fn count_bridges(text: &str) -> usize {
     let code = text.split("#[cfg(test)]").next().unwrap_or("");
-    count_of(text, &["eid(", "slot_in(", "sym()", "dev()"]) + ["model::slot_of_handle(", "model::handle_at(", "model::slot_of("].iter().map(|k| code.matches(k).count()).sum::<usize>()
+    count_of(text, &["eid(", "slot_in(", "sym()", "dev()"])
+        + count_of(text, &SLOT_PATHS)
+        + ["model::slot_of_handle(", "model::handle_at(", "model::slot_of("].iter().map(|k| code.matches(k).count()).sum::<usize>()
 }
 
 /// EWF-Begriffe ausserhalb des Formats (Regel M2).

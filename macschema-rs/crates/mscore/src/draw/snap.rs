@@ -18,7 +18,7 @@
 use crate::base::geometry::snap_grid;
 use crate::workspace::Workspace;
 use msformat::draw::P;
-use msformat::model::Slot;
+
 use serde::Serialize;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -87,11 +87,11 @@ fn span(a: i64, b: i64) -> i64 {
 pub(crate) struct SnapIndex {
     pub pts: Vec<SnapPt>,
     /// Objektnummer zu jedem Kandidaten in `pts`
-    pub pt_obj: Vec<u32>,
+    pub pt_obj: Vec<kxmodel::ElementId>,
     cells: Cells,
     pub segs: Vec<[f64; 4]>,
     /// Objektnummer zu jedem Leitungsstück in `segs`
-    pub seg_obj: Vec<u32>,
+    pub seg_obj: Vec<kxmodel::ElementId>,
     seg_cells: Cells,
     /// Anschlüsse und offene Leitungsenden nach Höhe geordnet (y, x) und nach Lage geordnet (x, y): Ziele der Hilfslinien
     /// „gleiche Höhe, gleiche Flucht“
@@ -112,23 +112,23 @@ impl SnapIndex {
             Pt(P, bool),
             Seg(P, P),
         }
-        let mut src: Vec<(usize, Src)> = m.pins().map(|(_, p)| (p.id.slot_in(m), Src::Pt(p.at, true))).collect();
-        src.extend(m.lines().into_iter().map(|(o, a, b)| (o.slot_in(m), Src::Seg(a, b))));
-        src.extend(m.junctions.iter().map(|j| (j.id.slot_in(m), Src::Pt(j.at, false))));
-        src.sort_by_key(|s| s.0);
+        let mut src: Vec<(kxmodel::ElementId, Src)> = m.pins().map(|(_, p)| (p.id, Src::Pt(p.at, true))).collect();
+        src.extend(m.lines().into_iter().map(|(o, a, b)| (o, Src::Seg(a, b))));
+        src.extend(m.junctions.iter().map(|j| (j.id, Src::Pt(j.at, false))));
+        src.sort_by_key(|s| (m.pos_of(s.0), s.0));
         let mut ix = SnapIndex::default();
         for (oi, s) in src {
             match s {
                 Src::Seg(a, b) => {
                     ix.pts.push(SnapPt { p: a, pin: false });
                     ix.pts.push(SnapPt { p: b, pin: false });
-                    ix.pt_obj.extend([oi as u32, oi as u32]);
+                    ix.pt_obj.extend([oi, oi]);
                     ix.segs.push([a[0], a[1], b[0], b[1]]);
-                    ix.seg_obj.push(oi as u32);
+                    ix.seg_obj.push(oi);
                 }
                 Src::Pt(p, pin) => {
                     ix.pts.push(SnapPt { p, pin });
-                    ix.pt_obj.push(oi as u32);
+                    ix.pt_obj.push(oi);
                 }
             }
         }
@@ -206,7 +206,7 @@ impl SnapIndex {
 
     /// Wie `nearest`, ohne den Punkt `skip` (der Startpunkt der laufenden Leitung ist kein Ziel) und ohne die Punkte des Objekts
     /// `skip_obj` (die Leitung, deren Ende gerade gezogen wird).
-    pub fn nearest_skip(&self, raw: P, reach: f64, pin_snap: bool, skip: Option<P>, skip_obj: &[u32]) -> Option<(P, bool)> {
+    pub fn nearest_skip(&self, raw: P, reach: f64, pin_snap: bool, skip: Option<P>, skip_obj: &[kxmodel::ElementId]) -> Option<(P, bool)> {
         let mut best: Option<(f64, P, bool)> = None;
         for i in self.within(raw, reach) {
             let c = self.pts[i as usize];
@@ -256,7 +256,7 @@ impl SnapIndex {
     /// Fang auf eine Leitung: der Punkt der nächsten Leitung in `reach`, bei achsenparallelen Leitungen mit der Lage entlang
     /// der Leitung auf dem Raster (`grid` = Weite und Nullpunkt; `None`: frei entlang der Leitung). Bei gleichem Abstand
     /// gewinnt die frühere Leitung.
-    pub fn on_line(&self, raw: P, reach: f64, grid: Option<(f64, [f64; 2])>, skip_obj: &[u32]) -> Option<P> {
+    pub fn on_line(&self, raw: P, reach: f64, grid: Option<(f64, [f64; 2])>, skip_obj: &[kxmodel::ElementId]) -> Option<P> {
         let mut best: Option<(f64, usize, P)> = None;
         for i in self.segs_near(raw, reach) {
             if skip_obj.contains(&self.seg_obj[i as usize]) {
@@ -272,7 +272,7 @@ impl SnapIndex {
     }
 
     /// Schnittpunkt zweier Leitungen in `reach` um `raw` (der nächste; bei Gleichstand der mit den früheren Leitungen).
-    pub fn cross_near(&self, raw: P, reach: f64, skip_obj: &[u32]) -> Option<P> {
+    pub fn cross_near(&self, raw: P, reach: f64, skip_obj: &[kxmodel::ElementId]) -> Option<P> {
         let ids: Vec<u32> = self
             .segs_near(raw, reach)
             .into_iter()

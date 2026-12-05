@@ -95,7 +95,7 @@ pub struct Flags {
 }
 
 /// Zwischenspeicher der gesperrten Objekte eines Blatts: Blatt, Stand, Objektmenge.
-pub(crate) type LockCache = std::cell::RefCell<Option<(i64, u64, Rc<std::collections::HashSet<usize>>)>>;
+pub(crate) type LockCache = std::cell::RefCell<Option<(i64, u64, Rc<std::collections::HashSet<kxmodel::ElementId>>)>>;
 
 #[derive(Default)]
 pub struct Workspace {
@@ -150,7 +150,7 @@ pub struct Workspace {
     pub(crate) xfrom: i64,
     /// letzter Pfeiltasten-Schritt: Stand, Blatt, Auswahl danach und Zeitpunkt (gehaltene Taste = ein Rückgängig-Schritt,
     /// aber nur innerhalb von `NUDGE_WINDOW`)
-    pub(crate) nudged: Option<(u64, i64, Vec<usize>, Instant)>,
+    pub(crate) nudged: Option<(u64, i64, Vec<kxmodel::ElementId>, Instant)>,
     pub book: SymbolBook,
     pub ai: crate::ai::AiRuntime,
     /// Anlagenmodell aus dem Sidecar (`<Name>.schemagpt.json`)
@@ -729,10 +729,10 @@ impl Workspace {
     }
 
     /// Objekt darf gewählt werden: Formular (Rahmen, Schriftfeld) ist gesperrt.
-    pub fn selectable(&self, page: i64) -> impl Fn(usize) -> bool + '_ {
-        let doc = self.session.as_ref().and_then(|s| s.doc(page));
+    pub fn selectable(&self, page: i64) -> impl Fn(kxmodel::ElementId) -> bool + '_ {
+        let m = self.session.as_ref().and_then(|s| s.model(page));
         let locked = self.locked_set(page);
-        move |o| doc.and_then(|d| d.objects.get(o)).map(|x| !x.is_locked() && !locked.contains(&o)).unwrap_or(false)
+        move |o| m.as_ref().is_some_and(|m| m.has(o) && !m.is_form(o)) && !locked.contains(&o)
     }
 
     /// Zustand fürs Menüband: Ungespeichertes, Rückgängig und Wiederholen möglich.
@@ -778,6 +778,33 @@ impl Workspace {
     pub fn select(&mut self, page: i64, slots: impl IntoIterator<Item = usize>) {
         self.sel_page = page;
         self.set_sel(slots);
+    }
+
+    /// Kennungen der Auswahl, die es auf `sel_page` noch gibt (in der Reihenfolge der Auswahl).
+    pub fn sel_ids(&self) -> Vec<kxmodel::ElementId> {
+        let Some(m) = self.session.as_ref().and_then(|s| s.model(self.sel_page)) else { return Vec::new() };
+        self.selection.iter().copied().filter(|id| m.has(*id)).collect()
+    }
+
+    /// Auswahl auf Blatt `page` aus Kennungen setzen; was es dort nicht gibt, fällt weg.
+    pub fn select_ids(&mut self, page: i64, ids: impl IntoIterator<Item = kxmodel::ElementId>) {
+        self.sel_page = page;
+        let m = self.session.as_ref().and_then(|s| s.model(page));
+        let mut seen = std::collections::HashSet::new();
+        self.selection = ids.into_iter().filter(|id| m.as_ref().is_some_and(|m| m.has(*id)) && seen.insert(*id)).collect();
+    }
+
+    /// Kennungen zu Plätzen der Zeichenreihenfolge auf Blatt `page`, für Befunde aus Code, der noch Plätze liefert
+    /// (Etappe E2.3 stellt ihn um); was es nicht gibt, fällt weg.
+    pub(crate) fn ids_at(&self, page: i64, slots: &[usize]) -> Vec<kxmodel::ElementId> {
+        let Some(m) = self.session.as_ref().and_then(|s| s.model(page)) else { return Vec::new() };
+        slots.iter().filter_map(|i| m.at_pos(*i)).collect()
+    }
+
+    /// Kennung des Objekts an Platz `slot` (Tests, die Objekte über die Objektliste finden).
+    #[cfg(test)]
+    pub(crate) fn id_at(&self, page: i64, slot: usize) -> kxmodel::ElementId {
+        self.session.as_ref().and_then(|s| s.model(page)).and_then(|m| m.at_pos(slot)).expect("Objekt auf dem Blatt")
     }
 
     pub(crate) fn sel_units(&self) -> usize {

@@ -498,7 +498,7 @@ impl Session {
         let mut n = 0;
         for f in fixes {
             if self.doc(f.page).and_then(|d| d.objects.get(f.obj)).is_some() {
-                self.set_object_text(f.page, f.obj, &f.text);
+                self.set_object_text_slots(f.page, f.obj, &f.text);
                 n += 1;
             }
         }

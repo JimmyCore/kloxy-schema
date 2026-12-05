@@ -227,7 +227,7 @@ fn list_library(root: &Path, query: &str) -> (Vec<SymbolRow>, usize) {
 /// Kennung des gewählten Geräts (Bibliotheks-Kennung des Symbols im Projekt).
 fn selected_device(w: &Workspace) -> Option<String> {
     let s = w.session.as_ref()?;
-    let sym = w.sel().iter().find_map(|i| s.sym_of_object(w.sel_page, *i))?;
+    let sym = w.sel_ids().into_iter().find_map(|i| s.sym_of_object(w.sel_page, i))?;
     s.project()?.sym(sym)?.get_str("sign").map(|v| v.trim().to_string()).filter(|v| !v.is_empty())
 }
 

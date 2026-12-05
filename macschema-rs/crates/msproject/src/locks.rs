@@ -117,7 +117,7 @@ mod tests {
         assert_eq!(on.len(), b - a + 2);
         // an object before them goes away: the indices shift, the locks stay
         let first_free = (0..doc.objects.len()).find(|i| !on.contains(i) && !groups.iter().any(|(a, b)| (*a..=*b).contains(i))).unwrap();
-        s.delete_objects(11, &[first_free]);
+        s.delete_objects_slots(11, &[first_free]);
         let doc2 = s.doc(11).unwrap();
         assert_eq!(l.locked_on(11, doc2).len(), on.len());
         // saved and read again

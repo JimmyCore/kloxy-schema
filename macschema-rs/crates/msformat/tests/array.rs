@@ -44,7 +44,7 @@ fn pasted_terminals_count_on() {
     let (page, idx, id) = find_terminal(&mut s).expect("a numbered terminal in the sample");
     let ken: i64 = s.project().unwrap().sym(id).unwrap().get_str("ken").unwrap().trim().parse().unwrap();
     let max = strip_max(&s, ken);
-    let clip = s.copy(page, &[idx]).unwrap();
+    let clip = s.copy(page, &[eid(&s, page, idx)]).unwrap();
     // three copies in a row, each numbered right after pasting
     let mut names = Vec::new();
     for k in 1..=3 {
@@ -60,4 +60,9 @@ fn pasted_terminals_count_on() {
     assert_eq!(names, vec![(max + 1).to_string(), (max + 2).to_string(), (max + 3).to_string()]);
     s.save().unwrap();
     verify(&dir, 0);
+}
+
+/// Kennung des Objekts an Platz `i` (die Tests zählen Plätze).
+fn eid(s: &msformat::session::Session, page: i64, i: usize) -> kxmodel::ElementId {
+    kxmodel::ElementId::from_u32(s.doc(page).unwrap().ids()[i])
 }

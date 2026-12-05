@@ -5,7 +5,7 @@ use crate::draw::tools::{follow_route, Tool};
 pub use crate::out::CommandOut;
 use crate::out::{no as failed, ok as done};
 use crate::workspace::Workspace;
-use msformat::model::{Slot, Sym};
+use msformat::model::Sym;
 use msformat::session::Transform;
 use msproject::arrange::{align_plan, arrange_units, distribute_plan, Align};
 use msproject::linemode::LineMode;
@@ -471,7 +471,7 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
                 let ok = w.selectable(page);
                 crate::base::geometry::in_rect(&items, [f64::MIN / 4.0, f64::MIN / 4.0, f64::MAX / 4.0, f64::MAX / 4.0], false, &ok)
             };
-            w.select(page, ids);
+            w.select_ids(page, ids);
             // gezählt wie in Menüband und Eigenschaften: ein Gerät mit seinen Texten ist ein Objekt
             let n = w.sel_units();
             done(w, format!("{n} {} gewählt", if n == 1 { "Objekt" } else { "Objekte" }), vec![])
@@ -480,7 +480,7 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
             if w.selection.is_empty() {
                 return failed(w, "Nichts gewählt.");
             }
-            let sel = w.sel();
+            let sel = w.sel_ids();
             w.checkpoint();
             w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").delete_objects(page, &sel);
             w.selection.clear();
@@ -491,7 +491,7 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
             if w.selection.is_empty() {
                 return failed(w, "Nichts gewählt.");
             }
-            let sel = w.sel();
+            let sel = w.sel_ids();
             let clip = w.session.as_ref().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").copy(page, &sel);
             let Some(clip) = clip else { return failed(w, "Kopieren nicht möglich.") };
             w.checkpoint();
@@ -628,30 +628,25 @@ fn all_pages(w: &Workspace) -> Vec<i64> {
 }
 
 /// Einheiten (Geräte, einzelne Objekte) mit ihren Verschiebungen ausführen; folgt Leitungen mit.
-fn move_units(w: &mut Workspace, page: i64, moves: Vec<(Vec<usize>, f64, f64)>) -> usize {
-    let mut moves = moves;
+/// Die Kennungen bleiben beim Verschieben, die Auswahl und die übrigen Einheiten brauchen kein Nachführen.
+fn move_units(w: &mut Workspace, page: i64, moves: Vec<(Vec<kxmodel::ElementId>, f64, f64)>) -> usize {
     let mut moved = 0;
-    for k in 0..moves.len() {
-        let (ids, dx, dy) = moves[k].clone();
+    for (ids, dx, dy) in moves {
         if dx.abs() < 1e-9 && dy.abs() < 1e-9 {
             continue;
         }
-        let map = w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").move_with_wires(page, &ids, [dx, dy], &follow_route, true);
+        let s = w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
+        s.move_with_wires(page, &ids, [dx, dy], &follow_route, true);
         moved += 1;
-        // Nummern der übrigen Einheiten und der Auswahl nach dem Umbau der Leitungen nachführen
-        for m in moves.iter_mut().skip(k + 1) {
-            m.0 = m.0.iter().filter_map(|i| map.get(*i).copied().flatten()).collect();
-        }
-        w.select(page, w.sel().iter().filter_map(|i| map.get(*i).copied().flatten()).collect::<Vec<usize>>());
     }
     moved
 }
 
 fn units_of(w: &mut Workspace, page: i64) -> Vec<msproject::arrange::Unit> {
     let items = w.page_items(page);
-    let sel: BTreeSet<usize> = w.sel().iter().copied().collect();
-    match w.session.as_ref().and_then(|s| s.doc(page).zip(s.model(page))) {
-        Some((d, m)) => arrange_units(d, &m, &items, &sel),
+    let sel: BTreeSet<kxmodel::ElementId> = w.sel_ids().into_iter().collect();
+    match w.session.as_ref().and_then(|s| s.model(page)) {
+        Some(m) => arrange_units(&m, &items, &sel),
         None => vec![],
     }
 }
@@ -722,18 +717,18 @@ pub struct Inspect {
 #[derive(Serialize)]
 pub struct DeviceInfo {
     pub tag: String,
-    pub handle: usize,
+    pub handle: kxmodel::ElementId,
     pub parts: usize,
 }
 
-/// Erstes gewähltes Gerät (Gruppe mit Kennzeichenfeld) und sein Kennzeichen.
-fn selected_device(w: &Workspace) -> Option<(i64, usize, usize, usize, String)> {
+/// Erstes gewähltes Gerät (Gruppe mit Kennzeichenfeld): Blatt, Gerät, Zahl der Teile, Kennzeichentext, Kennzeichen.
+fn selected_device(w: &Workspace) -> Option<(i64, kxmodel::ElementId, usize, kxmodel::ElementId, String)> {
     let page = w.sel_page;
     let m = w.session.as_ref()?.model(page)?;
-    for &i in &w.sel() {
-        if let Some(d) = m.device_of(i.eid(&m)) {
+    for i in w.sel_ids() {
+        if let Some(d) = m.device_of(i) {
             if let Some(t) = d.text(&kxmodel::Field::Tag) {
-                return Some((page, d.id.slot_in(&m), d.last().slot_in(&m), t.id.slot_in(&m), t.text.replace('\n', " ")));
+                return Some((page, d.id, d.members.len(), t.id, t.text.replace('\n', " ")));
             }
         }
     }
@@ -741,7 +736,7 @@ fn selected_device(w: &Workspace) -> Option<(i64, usize, usize, usize, String)> 
 }
 
 pub fn inspect(w: &Workspace) -> Inspect {
-    let device = selected_device(w).map(|(_, a, b, _, tag)| DeviceInfo { tag, handle: a, parts: b - a + 1 });
+    let device = selected_device(w).map(|(_, a, b, _, tag)| DeviceInfo { tag, handle: a, parts: b });
     Inspect { count: w.selection.len(), page: w.sel_page, device, detail: None }
 }
 
@@ -928,7 +923,7 @@ fn set_tag(w: &mut Workspace, tag: &str) -> CommandOut {
     let Some((page, _, _, k, _)) = selected_device(w) else { return failed(w, "Kein Gerät gewählt.") };
     // mit der Pfadregel: ein von Hand gesetztes Kennzeichen bleibt (fixiert); „auto“ gibt es der Regel zurück
     if w.tag_rule_on() {
-        let sym = w.session.as_ref().and_then(|s| s.model(page)).and_then(|m| m.device_of(k.eid(&m)).and_then(|d| d.device.map(|x| x.sym())));
+        let sym = w.session.as_ref().and_then(|s| s.model(page)).and_then(|m| m.device_of(k).and_then(|d| d.device.map(|x| x.sym())));
         let ken = sym.and_then(|s| msproject::xrefs::ken_of_sym(w.session.as_ref()?, s));
         if tag.eq_ignore_ascii_case("auto") {
             let Some(ken) = ken else { return failed(w, "Das Gerät hat kein Kennzeichen.") };

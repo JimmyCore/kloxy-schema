@@ -120,7 +120,7 @@ fn paste_gets_new_tags() {
     let mut s = Session::open(&dir).unwrap();
     s.ensure_loaded(11).unwrap();
     let i = tag_group(&s, 11, "-M1");
-    let clip = s.copy(11, &[i]).unwrap();
+    let clip = s.copy(11, &[eid(&s, 11, i)]).unwrap();
     let r = s.paste(11, &clip, 0.0, -150.0).unwrap();
     // plain paste keeps the tag (EWF behaviour)
     let t0: Vec<String> = s.doc(11).unwrap().objects[r.clone()].iter().filter(|o| o.raw_kind() == "sKen").filter_map(|o| o.text()).collect();
@@ -175,4 +175,9 @@ fn new_devices_follow_the_tag_profile() {
     assert_eq!(t(&s, rq), "-QA1");
     s.save().unwrap();
     verify(&dir, 0);
+}
+
+/// Kennung des Objekts an Platz `i` (die Tests zählen Plätze).
+fn eid(s: &msformat::session::Session, page: i64, i: usize) -> kxmodel::ElementId {
+    kxmodel::ElementId::from_u32(s.doc(page).unwrap().ids()[i])
 }

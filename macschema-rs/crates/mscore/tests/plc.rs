@@ -401,7 +401,7 @@ fn drafter_flow_from_the_schema() {
         items
             .iter()
             .find_map(|it| match (&it.prim, it.obj) {
-                (msformat::draw::Prim::Path { pts, .. }, Some(o)) if doc.objects[o].raw_int("sym") == Some(sym) => Some(pts[0]),
+                (msformat::draw::Prim::Path { pts, .. }, Some(o)) if doc.obj(o).unwrap().raw_int("sym") == Some(sym) => Some(pts[0]),
                 _ => None,
             })
             .unwrap()
@@ -927,7 +927,7 @@ fn native_texts_stay_equal_on_box_and_row() {
     // an der Box getippt: die Kanalzeile zieht mit, beide Sym-Sätze auch
     let i = w.session.as_ref().unwrap().doc(bp).unwrap().objects.iter().position(|o| o.raw_kind() == "sTx1" && o.raw_int("sym") == Some(bx)).unwrap();
     w.checkpoint();
-    w.session.as_mut().unwrap().set_object_text(bp, i, "L01.VE21.SM02");
+    w.session.as_mut().unwrap().set_object_text_slots(bp, i, "L01.VE21.SM02");
     assert_eq!(field_text(&w, cp, row, "sTx1"), "L01.VE21.SM02");
     assert_eq!((sym_field(&w, row, "tx1"), sym_field(&w, bx, "tx1")), ("L01.VE21.SM02".into(), "L01.VE21.SM02".into()));
     // aus der E/A-Belegung: schreibt in die Kanalzeile, die Box zieht mit; Rückgängig nimmt beides zurück
@@ -1151,7 +1151,7 @@ fn native_box_text_fills_an_empty_channel() {
     let row = w.session.as_ref().unwrap().native_plc().cards[0].channels[0].row;
     let bx = put_lib(&mut w, msproject::plcsymbols::BOX_UP_TWO, 400.0, 500.0);
     let i = w.session.as_ref().unwrap().doc(12).unwrap().objects.iter().position(|o| o.raw_kind() == "sTx3" && o.raw_int("sym") == Some(bx)).expect("Feld Beschreibung");
-    w.session.as_mut().unwrap().set_object_text(12, i, "Betrieb");
+    w.session.as_mut().unwrap().set_object_text_slots(12, i, "Betrieb");
     let d = w.session.as_ref().unwrap().doc(12).unwrap();
     let k = d.objects.iter().position(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(bx)).unwrap();
     let (a, b) = d.group_of(k).unwrap();

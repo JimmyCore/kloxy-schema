@@ -443,8 +443,8 @@ impl Session {
     /// ohne Verweis auf eine Hauptklemme; auf dem Blatt die Grafik und Kopien der Texte Kennzeichen und Typ, an der
     /// gleichen Stelle relativ zum Symbol.
     fn promote_terminal(&mut self, sub: i64, like: i64) -> bool {
-        let Some((pm, om)) = self.locate_sym(like) else { return false };
-        let Some((ps, os)) = self.locate_sym(sub) else { return false };
+        let Some((pm, om)) = self.locate_sym_slots(like) else { return false };
+        let Some((ps, os)) = self.locate_sym_slots(sub) else { return false };
         let Some(dm) = self.doc(pm) else { return false };
         let Some(sm) = om.iter().copied().find(|i| dm.objects[*i].raw_kind() == "Symb") else { return false };
         let pt_m = dm.objects[sm].raw_nums("pt").unwrap_or_default();
@@ -577,8 +577,8 @@ mod tests {
         let masters: Vec<i64> = p.symbols().filter(|r| r.get_str("lage").is_some_and(|l| l.trim() == "12.2") && r.get_str("kind").is_some_and(|k| k.trim() == "MKle_X")).map(rec_index).collect();
         assert!(masters.len() >= 2);
         for m in &masters[1..] {
-            let (pg, objs) = s.locate_sym(*m).unwrap();
-            s.delete_objects(pg, &objs);
+            let (pg, objs) = s.locate_sym_slots(*m).unwrap();
+            s.delete_objects_slots(pg, &objs);
         }
         s.apply_path_tags(&HashSet::new(), &old_style()).unwrap();
         let x122: Vec<String> = tags(&s).into_iter().filter(|t| t.starts_with("12X2")).collect();

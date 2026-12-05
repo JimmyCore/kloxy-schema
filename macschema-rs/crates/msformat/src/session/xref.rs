@@ -507,7 +507,7 @@ impl Session {
                 continue;
             }
             match ken {
-                Some(i) => self.set_object_text(num, i, &tag),
+                Some(i) => self.set_object_text_slots(num, i, &tag),
                 None => {
                     let _ = self.retag_symbol(num, id, &tag);
                 }
@@ -534,7 +534,7 @@ impl Session {
             None => Vec::new(),
         };
         for i in lone {
-            self.set_object_text(num, i, "");
+            self.set_object_text_slots(num, i, "");
         }
         Ok(changed)
     }

@@ -32,14 +32,14 @@ fn rows_show_where_a_device_is_represented_and_what_is_missing() {
         let pins: Vec<[f64; 2]> = r.clone().filter(|i| d.objects[*i].raw_kind() == "sAns").filter_map(|i| d.objects[i].raw_nums("pt")).map(|v| [v[0], v[1]]).collect();
         (pins, r.clone().find(|i| d.objects[*i].raw_kind() == "sTx1").unwrap(), r.clone().find(|i| d.objects[*i].raw_kind() == "sTyp").unwrap())
     };
-    s.set_object_text(50, st, "L01.TF21");
-    s.set_object_text(50, sty, "NTC10");
+    s.set_object_text_slots(50, st, "L01.TF21");
+    s.set_object_text_slots(50, sty, "NTC10");
     let rb = s.place_symbol(50, &load(&elk, "ETD013"), [400.0, 800.0], None).unwrap();
     let (bp, btx) = {
         let d = s.doc(50).unwrap();
         (d.objects[rb.clone().find(|i| d.objects[*i].raw_kind() == "sAns").unwrap()].raw_nums("pt").unwrap(), rb.clone().find(|i| d.objects[*i].raw_kind() == "sTx1").unwrap())
     };
-    s.set_object_text(50, btx, "L01.TF21.MW01");
+    s.set_object_text_slots(50, btx, "L01.TF21.MW01");
     let top = sp.iter().copied().fold(sp[0], |a, b| if b[1] > a[1] { b } else { a });
     let style = msformat::session::default_line_style();
     s.add_line(50, [bp[0], bp[1]], [bp[0], top[1] + 60.0], &style).unwrap();

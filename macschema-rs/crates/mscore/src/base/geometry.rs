@@ -1,5 +1,6 @@
 //! Treffertest und Fang. Dieselben Regeln wie in msedit (`sheet::canvas::hit`), aber ohne Oberfläche.
 
+use kxmodel::ElementId;
 use msformat::draw::{Item, Prim, P};
 use msproject::geom::prim_bbox;
 
@@ -42,12 +43,12 @@ pub fn prim_dist(prim: &Prim, p: P) -> f64 {
     }
 }
 
-/// Rahmen eines Geräts oder einer Gruppe: (Gruppe als Objektbereich, Rahmen `[x1, y1, x2, y2]`).
-pub(crate) type GroupBox = (Option<(usize, usize)>, [f64; 4]);
+/// Rahmen eines Geräts oder einer Gruppe: (Kennung des Geräts, Rahmen `[x1, y1, x2, y2]`).
+pub(crate) type GroupBox = (Option<ElementId>, [f64; 4]);
 
 /// Oberstes wählbares Objekt unter `p` innerhalb `tol` (Blatteinheiten).
-pub fn hit(items: &[Item], p: P, tol: f64, allowed: impl Fn(usize) -> bool) -> Option<usize> {
-    let mut best: Option<(f64, usize)> = None;
+pub fn hit(items: &[Item], p: P, tol: f64, allowed: impl Fn(ElementId) -> bool) -> Option<ElementId> {
+    let mut best: Option<(f64, ElementId)> = None;
     for it in items.iter().rev() {
         let Some(o) = it.obj else { continue };
         if !allowed(o) {
@@ -65,8 +66,8 @@ pub fn hit(items: &[Item], p: P, tol: f64, allowed: impl Fn(usize) -> bool) -> O
 }
 
 /// Objekte, deren Umriss das Rechteck berührt (Aufziehrahmen). Mit `inside` müssen sie ganz darin liegen.
-pub fn in_rect(items: &[Item], r: [f64; 4], inside: bool, allowed: impl Fn(usize) -> bool) -> Vec<usize> {
-    let mut hit_box: std::collections::BTreeMap<usize, [f64; 4]> = Default::default();
+pub fn in_rect(items: &[Item], r: [f64; 4], inside: bool, allowed: impl Fn(ElementId) -> bool) -> Vec<ElementId> {
+    let mut hit_box: std::collections::BTreeMap<ElementId, [f64; 4]> = Default::default();
     for it in items {
         let Some(o) = it.obj else { continue };
         if !allowed(o) {

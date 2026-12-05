@@ -5,7 +5,6 @@ use crate::base::geometry::hit;
 use crate::draw::tools::*;
 use crate::workspace::Workspace;
 use msformat::draw::P;
-use msformat::model::Slot;
 use msformat::session::default_line_style;
 use msproject::linemode::LineMode;
 
@@ -266,15 +265,15 @@ impl Workspace {
         let found = {
             let Some(m) = self.session.as_ref().and_then(|s| s.model(ev.page)) else { return false };
             let locked = self.locked_set(ev.page);
-            let text_of = |o: usize| match m.what(o.eid(&m)) {
+            let text_of = |o: kxmodel::ElementId| match m.what(o) {
                 kxmodel::What::Text(k) => m.texts.get(*k).map(|t| t.text.clone()),
                 _ => None,
             };
-            let ok = |o: usize| !locked.contains(&o) && text_of(o).is_some();
+            let ok = |o: kxmodel::ElementId| !locked.contains(&o) && text_of(o).is_some();
             hit(&items, [ev.x, ev.y], ev.tol * 1.5, ok).and_then(|o| text_of(o).map(|t| (o, t)))
         };
         let Some((o, text)) = found else { return false };
-        self.select(ev.page, vec![o]);
+        self.select_ids(ev.page, vec![o]);
         out.edit_text = Some((o, text));
         true
     }
@@ -282,14 +281,14 @@ impl Workspace {
     /// Text eines freien Textobjekts ändern. `arg`: erste Zeile die Objektnummer, danach der neue Text.
     pub fn commit_text_edit(&mut self, arg: &str) -> Result<i64, String> {
         let (idx, text) = arg.split_once('\n').ok_or("Kein Text angegeben.")?;
-        let idx: usize = idx.trim().parse().map_err(|_| "Ungültiges Textobjekt.".to_string())?;
+        let idx = crate::plant::inspector::obj_of(idx).ok_or("Ungültiges Textobjekt.")?;
         let page = self.sel_page;
         if text.trim().is_empty() {
             return Err("Der Text ist leer. Zum Entfernen den Text löschen (Entf).".into());
         }
         let old = {
             let m = self.session.as_ref().and_then(|s| s.model(page)).ok_or("Kein Blatt gewählt.")?;
-            let t = match m.what(idx.eid(&m)) {
+            let t = match m.what(idx) {
                 kxmodel::What::Text(k) if !self.locked_set(page).contains(&idx) => m.texts.get(*k),
                 _ => None,
             };
@@ -300,7 +299,7 @@ impl Workspace {
         }
         self.checkpoint();
         self.session.as_mut().expect("Schema offen: weiter oben in dieser Funktion geprüft").set_object_text(page, idx, text.trim_end());
-        self.select(page, vec![idx]);
+        self.select_ids(page, vec![idx]);
         self.touch(page);
         Ok(page)
     }

@@ -90,7 +90,7 @@ fn a_panic_in_a_job_is_caught_and_the_open_step_is_rolled_back() {
     // dann ein Auftrag, der nach dem Checkpoint etwas ändert und mitten drin abstürzt
     let r: Result<(), String> = w.run_guarded(|c| {
         c.checkpoint();
-        c.session.as_mut().unwrap().delete_objects(12, &[3]);
+        c.session.as_mut().unwrap().delete_objects_slots(12, &[3]);
         panic!("Prüfstand-Absturz");
     });
     let msg = r.unwrap_err();
@@ -427,7 +427,7 @@ fn history_entries_are_checked_before_they_are_taken_and_stale_selections_drop()
     w.checkpoint();
     let n_before = w.session.as_ref().unwrap().doc(10).unwrap().objects.len();
     let victims: Vec<usize> = (0..obj).filter(|i| !w.session.as_ref().unwrap().doc(10).unwrap().objects[*i].is_locked()).take(3).collect();
-    w.session.as_mut().unwrap().delete_objects(10, &victims);
+    w.session.as_mut().unwrap().delete_objects_slots(10, &victims);
     assert!(w.session.as_ref().unwrap().doc(10).unwrap().objects.len() < n_before);
     assert!(exec(&mut w, "nav.back").ok);
     assert_eq!(w.sel_page, 10);
@@ -529,7 +529,7 @@ fn an_abandoned_choice_between_targets_does_not_poison_a_later_goto_from_the_com
         let s = w.session.as_ref().unwrap();
         s.page_list().iter().find_map(|(n, _)| {
             let d = s.doc(*n)?;
-            (0..d.objects.len()).find_map(|i| (s.link_targets(*n, i).len() >= 2).then_some((*n, i)))
+            (0..d.objects.len()).find_map(|i| (s.link_targets_slots(*n, i).len() >= 2).then_some((*n, i)))
         })
     };
     let Some((page, obj)) = found else {

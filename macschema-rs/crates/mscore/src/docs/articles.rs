@@ -17,7 +17,7 @@ use crate::out::out;
 use crate::workspace::Workspace;
 use mscatalog::{Catalog, Product, Status};
 use msformat::library::{load_articles, symbol_article_group, Article};
-use msformat::model::{Slot, Sym};
+use msformat::model::Sym;
 use msformat::pricelist::{self, Row};
 use msproject::articleconn;
 use serde::{Deserialize, Serialize};
@@ -253,8 +253,8 @@ pub struct DeviceDetail {
     pub page: i64,
     /// Gerätenummer
     pub sym: i64,
-    /// Objekt des Symbols im Blatt
-    pub obj: usize,
+    /// Symbol des Geräts im Blatt
+    pub obj: kxmodel::ElementId,
     pub tag: String,
     /// Art im Projekt (`MKon_K`, `mKon_K`, …)
     pub kind: String,
@@ -318,22 +318,22 @@ fn catalog_of(src: &ArtSources) -> Catalog {
 impl Workspace {
     /// Stimmt die Auswahl noch mit dem überein, was ein Dialog beim Öffnen sah (Blatt und Objekte)? Für Aufrufer ausserhalb
     /// der Befehle (Tauri `device_set_type` …): bei `false` den Aufruf ablehnen („Auswahl hat sich geändert“).
-    pub fn selection_matches(&self, page: i64, obj: &[usize]) -> bool {
-        let want: std::collections::BTreeSet<usize> = obj.iter().copied().collect();
-        self.sel_page == page && self.sel().iter().copied().collect::<std::collections::BTreeSet<usize>>() == want
+    pub fn selection_matches(&self, page: i64, obj: &[kxmodel::ElementId]) -> bool {
+        let want: std::collections::BTreeSet<kxmodel::ElementId> = obj.iter().copied().collect();
+        self.sel_page == page && self.sel_ids().into_iter().collect::<std::collections::BTreeSet<_>>() == want
     }
 
     /// Gerät, das gerade gewählt ist (das erste der Auswahl, das ein Gerät ist).
     pub fn device_detail(&mut self) -> Option<DeviceDetail> {
         let page = self.sel_page;
-        let sel = self.sel();
+        let sel = self.sel_ids();
         let (sym, obj, group_name) = {
             let s = self.session.as_ref()?;
             let m = s.model(page)?;
             let found = sel.iter().find_map(|i| {
-                let d = m.device_of(i.eid(&m))?;
+                let d = m.device_of(*i)?;
                 let sym = d.device.map(|x| x.sym()).filter(|x| *x > 0)?;
-                Some((sym, d.symbol.slot_in(&m), Some(d.symbol_name.clone()).filter(|n| !n.is_empty())))
+                Some((sym, d.symbol, Some(d.symbol_name.clone()).filter(|n| !n.is_empty())))
             });
             found?
         };

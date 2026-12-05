@@ -336,6 +336,7 @@ fn sensor_checks(w: &mut Workspace, b: &Before) -> Vec<Check> {
 fn style_setup(w: &mut Workspace) -> Result<(), String> {
     let s = w.session.as_mut().ok_or("kein Schema")?;
     let doc = s.doc(104).ok_or("Blatt 104 fehlt")?;
+    let ids = doc.ids();
     let targets: Vec<(usize, &str)> = doc
         .objects
         .iter()
@@ -348,7 +349,7 @@ fn style_setup(w: &mut Workspace) -> Result<(), String> {
         })
         .collect();
     for (i, size) in targets {
-        s.set_obj_style(104, i, msformat::style::Attr::Tsize, size);
+        s.set_obj_style(104, kxmodel::ElementId::from_u32(ids[i]), msformat::style::Attr::Tsize, size);
     }
     Ok(())
 }
@@ -383,6 +384,7 @@ fn style_checks(w: &mut Workspace, _: &Before) -> Vec<Check> {
 fn terms_setup(w: &mut Workspace) -> Result<(), String> {
     let s = w.session.as_mut().ok_or("kein Schema")?;
     let doc = s.doc(102).ok_or("Blatt 102 fehlt")?;
+    let ids = doc.ids();
     // die Nummern der Leiste durcheinanderbringen (PE bleibt)
     let mut targets = Vec::new();
     for (a, b) in doc.groups() {
@@ -396,7 +398,7 @@ fn terms_setup(w: &mut Workspace) -> Result<(), String> {
     }
     let scrambled = ["7", "3", "3", "12", "5", "9", "1", "4", "11", "2", "8", "6"];
     for (k, i) in targets.into_iter().enumerate() {
-        s.set_object_text(102, i, scrambled[k % scrambled.len()]);
+        s.set_object_text(102, kxmodel::ElementId::from_u32(ids[i]), scrambled[k % scrambled.len()]);
     }
     Ok(())
 }

@@ -55,7 +55,7 @@ fn templates_fill_follow_and_respect_typing() {
     let baseline = LabelBaseline::new(&report(&mut s, &templates2));
 
     // typed over: never overwritten, but a finding with a repair
-    s.set_object_text(50, bez, "Netzteil Lüftung");
+    s.set_object_text_slots(50, bez, "Netzteil Lüftung");
     let r = report(&mut s, &templates2);
     assert!(baseline.auto(&r).is_empty());
     let f = r.findings.iter().find(|f| f.kind == LabelKind::Differs).expect("finding");

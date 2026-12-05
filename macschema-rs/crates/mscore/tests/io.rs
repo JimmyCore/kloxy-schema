@@ -74,7 +74,7 @@ fn free_pin(w: &mut Workspace, page: i64, tag: &str, pin: &str) {
         (pt, wires)
     };
     assert!(!wires.is_empty(), "keine Leitung an {tag}:{pin} bei {pt:?}");
-    w.session.as_mut().unwrap().delete_objects(page, &wires);
+    w.session.as_mut().unwrap().delete_objects_slots(page, &wires);
     w.touch(page);
 }
 

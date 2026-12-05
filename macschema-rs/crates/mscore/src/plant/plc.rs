@@ -14,7 +14,7 @@ use crate::out::out;
 use crate::plant::io::{ensure_kp, invalidate, save_kp};
 use crate::workspace::Workspace;
 use kxmodel::Field;
-use msformat::model::{Slot, Sym};
+use msformat::model::Sym;
 use msplc::catalog::{family, Filter, FAMILIES};
 use msplc::check::{check, CheckContext, Finding, Severity};
 use msplc::layout::layout;
@@ -493,7 +493,7 @@ fn assign_native(w: &mut Workspace, d: &super::plcnative::Derived, args: &[(Stri
         let m = s.model(pg)?;
         // die Kanalzeile steht meist in einer gesperrten Gruppe
         let t = m.dev_texts().chain(m.locked_devices.iter().flat_map(|d| &d.texts)).filter(|t| t.device == Some(row.dev()) && t.field == field).min_by_key(|t| (m.pos_of(t.id), t.id))?;
-        Some((pg, t.id.slot_in(&m)))
+        Some((pg, t.id))
     });
     let Some((pg, i)) = found else { return out(w, false, "Die Kanalzeile hat dieses Feld nicht.", vec![]) };
     w.checkpoint();

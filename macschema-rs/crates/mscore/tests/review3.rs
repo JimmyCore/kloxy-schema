@@ -220,8 +220,8 @@ fn connect_all_stacked_plain() {
     assert!(!mine.is_empty(), "Geräte übereinander bekommen eine Verbindung vorgeschlagen");
     // Rahmen der Geräte (mit Texten)
     let items = w.page_items(PAGE);
-    let doc = w.session.as_ref().unwrap().doc(PAGE).unwrap();
-    let fr = msproject::geom::device_frames(doc, &items);
+    let m = w.session.as_ref().unwrap().model(PAGE).unwrap();
+    let fr = msproject::geom::device_frames(&m, &items);
     eprintln!("Rahmen am Probe-Ort: {:?}", fr.iter().filter(|f| f[0] > 5800.0 && f[1] > 5800.0).collect::<Vec<_>>());
 }
 
@@ -231,7 +231,8 @@ fn schliesser_items_bbox() {
     start_place(&mut w, "schliesser");
     let a = place_at(&mut w, FAR);
     let items = w.page_items(PAGE);
-    for it in items.iter().filter(|it| it.obj.is_some_and(|o| a.contains(&o))) {
+    let m = w.session.as_ref().unwrap().model(PAGE).unwrap();
+    for it in items.iter().filter(|it| it.obj.and_then(|o| m.pos_of(o)).is_some_and(|o| a.contains(&o))) {
         let b = msproject::geom::prim_bbox(&it.prim);
         let k = match &it.prim {
             msformat::draw::Prim::Path { .. } => "Path".to_string(),

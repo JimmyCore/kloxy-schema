@@ -13,7 +13,6 @@ pub use crate::docs::revisions::{revision, ChangeRec, RevEdit, RevInfo, RevOut, 
 use crate::out::{all_pages, out};
 use crate::workspace::Workspace;
 use kxmodel::ListOf;
-use msformat::model::Slot;
 use msformat::project::Project;
 use msformat::session::tables::TableSpec;
 use serde::Serialize;
@@ -80,8 +79,8 @@ fn kind_by_id(id: &str) -> Option<ListKindInfo> {
 /// Ein Listenobjekt auf einem Blatt.
 #[derive(Serialize, Clone, Debug)]
 pub struct ListObj {
-    /// Index des Objekts im Blatt
-    pub obj: usize,
+    /// Kennung des Objekts im Blatt
+    pub obj: kxmodel::ElementId,
     /// Art der Liste wie in `list_kinds` (`klemmen` …), leer für eine unbekannte
     pub kind: String,
     /// erster Eintrag der Familie, den diese Liste zeigt
@@ -289,7 +288,7 @@ impl Workspace {
         for (num, title) in s.page_list() {
             let Some(m) = s.model(num) else { continue };
             let lists: Vec<ListObj> =
-                m.lists().map(|(t, of)| ListObj { obj: t.id.slot_in(&m), kind: kind_of(&kinds, of).map(|k| k.id).unwrap_or("").to_string(), first: t.first, rows: t.rows, filled: t.filled }).collect();
+                m.lists().map(|(t, of)| ListObj { obj: t.id, kind: kind_of(&kinds, of).map(|k| k.id).unwrap_or("").to_string(), first: t.first, rows: t.rows, filled: t.filled }).collect();
             if lists.is_empty() && m.works().next().is_none() {
                 continue;
             }

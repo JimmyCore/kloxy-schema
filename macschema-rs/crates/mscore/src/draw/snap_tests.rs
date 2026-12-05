@@ -212,16 +212,16 @@ fn acquiring_is_limited_and_needs_a_point() {
 }
 
 /// Das erste Gerät mit Anschluss auf dem Blatt: Objektnummern seiner Gruppe.
-fn first_device(w: &Workspace) -> Vec<usize> {
+fn first_device(w: &Workspace) -> Vec<kxmodel::ElementId> {
     let s = w.session.as_ref().unwrap();
     let doc = s.doc(PAGE).unwrap();
     let pin = doc.objects.iter().position(|o| o.raw_kind() == "sAns").expect("Anschluss");
-    s.expand_groups(PAGE, &[pin])
+    s.expand_groups(PAGE, &[w.id_at(PAGE, pin)])
 }
 
-fn pins_of(w: &Workspace, ids: &[usize]) -> Vec<P> {
+fn pins_of(w: &Workspace, ids: &[kxmodel::ElementId]) -> Vec<P> {
     let doc = w.session.as_ref().unwrap().doc(PAGE).unwrap();
-    ids.iter().filter(|i| doc.objects[**i].raw_kind() == "sAns").filter_map(|i| doc.objects[*i].raw_nums("pt")).map(|v| [v[0], v[1]]).collect()
+    ids.iter().filter_map(|i| doc.obj(*i)).filter(|o| o.raw_kind() == "sAns").filter_map(|o| o.raw_nums("pt")).map(|v| [v[0], v[1]]).collect()
 }
 
 fn line_ends(w: &Workspace) -> Vec<P> {
@@ -255,7 +255,7 @@ fn dragging_snaps_the_anchor_absolutely_and_keeps_wires_attached() {
     let slanted0 = slanted_lines(&w);
     let ends0 = line_ends(&w);
     let connected: Vec<P> = pins.iter().copied().filter(|p| ends0.iter().any(|e| (e[0] - p[0]).abs() < 0.01 && (e[1] - p[1]).abs() < 0.01)).collect();
-    w.select(PAGE, ids.clone());
+    w.select_ids(PAGE, ids.clone());
     let start = [anchor[0] + 2.0, anchor[1] + 2.0];
     let begin = |w: &mut Workspace| {
         w.tool.drag = Some(Drag { page: PAGE, start, moved: ids.clone(), d: [0.0, 0.0], anchor: w.drag_anchor(PAGE, &ids), active: false, exact: false, pins: vec![], frame: None });
@@ -410,7 +410,7 @@ fn dragging_with_absurd_pointer_values_keeps_the_document_finite() {
         let mut w = open_sample();
         w.set_grid_snap(snap);
         let ids = first_device(&w);
-        w.select(PAGE, ids.clone());
+        w.select_ids(PAGE, ids.clone());
         let start = w.drag_anchor(PAGE, &ids).unwrap();
         w.tool.drag = Some(Drag { page: PAGE, start, moved: ids.clone(), d: [0.0, 0.0], anchor: w.drag_anchor(PAGE, &ids), active: false, exact: false, pins: vec![], frame: None });
         w.input(ev("move", 1.7e308, -1.7e308, false));

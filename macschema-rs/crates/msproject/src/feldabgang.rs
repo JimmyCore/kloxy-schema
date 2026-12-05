@@ -464,7 +464,7 @@ mod tests {
         for a in ids {
             let (a, z) = s.doc(11).unwrap().group_of(a).unwrap();
             let all: Vec<usize> = (a..=z).collect();
-            s.move_with_wires(11, &all, [0.0, -10.0], &|p, q, _| vec![p, q], false);
+            s.move_with_wires_slots(11, &all, [0.0, -10.0], &|p, q, _| vec![p, q], false);
         }
         let f = check_bands(s.doc(11).unwrap(), &Bands::default());
         assert_eq!(f.len(), 1, "{f:#?}");

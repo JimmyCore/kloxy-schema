@@ -32,11 +32,11 @@ fn snapshot_and_changes() {
     let doc = s.doc(12).unwrap();
     let (gs, ge) = doc.groups().into_iter().find(|(a, b)| doc.objects[*a..=*b].iter().any(|o| o.raw_kind() == "sKen" && o.text().as_deref() == Some("-K11"))).unwrap();
     let ids: Vec<usize> = (gs..=ge).collect();
-    s.move_objects(12, &ids, 40.0, 0.0);
+    s.move_objects_slots(12, &ids, 40.0, 0.0);
     s.ensure_loaded(11).unwrap();
     let wires = s.wire_segments(11);
     let victim = s.doc(11).unwrap().objects.iter().position(|o| o.raw_kind() == "Line" && o.raw_nums("line").map(|v| v[..4] == wires[0][..]).unwrap_or(false)).unwrap();
-    s.delete_objects(11, &[victim]);
+    s.delete_objects_slots(11, &[victim]);
     let form = vendor().join("MacSchema_Data/Formulare/A3-Formular_1.ewp");
     s.add_page(30, &form, "Zusatz").unwrap();
     let ch = s.diff_against(&old, &[]).unwrap();
@@ -147,11 +147,11 @@ fn no_false_changes() {
     s.ensure_loaded(12).unwrap();
     // 1. edit and undo: nothing
     let k11 = group_of_tag(&s, 12, "-K11");
-    s.move_objects(12, &k11, 40.0, 0.0);
-    s.move_objects(12, &k11, -40.0, 0.0);
+    s.move_objects_slots(12, &k11, 40.0, 0.0);
+    s.move_objects_slots(12, &k11, -40.0, 0.0);
     s.add_text(12, [300.0, 300.0], "weg damit", 12.0).unwrap();
     let n = s.doc(12).unwrap().objects.len() - 1;
-    s.delete_objects(12, &[n]);
+    s.delete_objects_slots(12, &[n]);
     assert!(s.diff_against(&old, &[]).unwrap().is_empty(), "{:?}", describe(&s.diff_against(&old, &[]).unwrap()));
     // 2. forced save of a dirty page, reopen: nothing
     s.save().unwrap();
@@ -166,7 +166,7 @@ fn delete_device_is_one_change() {
     let mut s = Session::open(&dir).unwrap();
     s.ensure_loaded(12).unwrap();
     let g = group_of_tag(&s, 12, "-K14");
-    s.delete_objects(12, &g);
+    s.delete_objects_slots(12, &g);
     let before_save = describe(&s.diff_against(&old, &[]).unwrap());
     println!("before save: {before_save:#?}");
     // exactly one change: the removed device, the wires that were joined are part of it
@@ -204,7 +204,7 @@ fn new_device_and_tag_change() {
     s.place_symbol(13, &lamp.unwrap(), [1000.0, 300.0], None).unwrap();
     let k = group_of_tag(&s, 13, "-H1");
     let sk = k.iter().copied().find(|i| s.doc(13).unwrap().objects[*i].raw_kind() == "sKen").unwrap();
-    s.set_object_text(13, sk, "-H99");
+    s.set_object_text_slots(13, sk, "-H99");
     let before = describe(&s.diff_against(&old, &[]).unwrap());
     println!("{before:#?}");
     assert_eq!(before.iter().filter(|d| d.contains(" New ") && d.contains("neu")).count(), 1, "{before:?}");

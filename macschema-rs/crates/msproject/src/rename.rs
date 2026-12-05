@@ -214,7 +214,7 @@ pub fn follow_schema(model: &mut PlantModel, id: u32, num: Option<&str>, name: &
 pub fn apply_rename(s: &mut Session, model: &mut PlantModel, plan: &RenamePlan) -> usize {
     let mut n = 0;
     for e in &plan.edits {
-        s.set_object_text(e.page, e.obj, &e.new);
+        s.set_object_text_slots(e.page, e.obj, &e.new);
         n += 1;
     }
     let Some(a) = model.get_mut(plan.id) else { return n };

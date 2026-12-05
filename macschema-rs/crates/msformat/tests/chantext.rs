@@ -42,10 +42,10 @@ fn copied_io_boxes_are_found_and_repaired() {
     for k in 0..4 {
         let x = 200.0 + 200.0 * k as f64;
         let (spins, stx, _) = place(&mut s, &lib, "ETR016", [x, 400.0]);
-        s.set_object_text(50, stx.expect("sensor has Text 1"), &format!("L01.TF2{}", k + 1));
+        s.set_object_text_slots(50, stx.expect("sensor has Text 1"), &format!("L01.TF2{}", k + 1));
         let (bpins, btx, bez) = place(&mut s, &lib, "ETD013", [x, 800.0]);
-        s.set_object_text(50, bez.unwrap(), &format!("AE1.{}", k + 1));
-        s.set_object_text(50, btx.expect("box has Text 1"), "L01.TF21.MW01");
+        s.set_object_text_slots(50, bez.unwrap(), &format!("AE1.{}", k + 1));
+        s.set_object_text_slots(50, btx.expect("box has Text 1"), "L01.TF21.MW01");
         // wire: box connection → upper sensor connection
         let top = spins.iter().copied().fold(spins[0], |a, b| if b[1] > a[1] { b } else { a });
         s.add_line(50, bpins[0], [bpins[0][0], top[1] + 60.0], &style).unwrap();
@@ -86,24 +86,24 @@ fn other_findings() {
     let top = |p: &[[f64; 2]]| p.iter().copied().fold(p[0], |a, b| if b[1] > a[1] { b } else { a });
     // 1: box with text, nothing wired
     let (_, t1, _) = place(&mut s, &lib, "ETD013", [200.0, 800.0]);
-    s.set_object_text(50, t1.unwrap(), "L01.PU01.BM01");
+    s.set_object_text_slots(50, t1.unwrap(), "L01.PU01.BM01");
     // 2: MW on a digital input, wired to TF31
     let (sp, st, _) = place(&mut s, &lib, "ETR016", [400.0, 400.0]);
-    s.set_object_text(50, st.unwrap(), "L01.TF31");
+    s.set_object_text_slots(50, st.unwrap(), "L01.TF31");
     let (bp, t2, b2) = place(&mut s, &lib, "ETD013", [400.0, 800.0]);
-    s.set_object_text(50, b2.unwrap(), "DE1.1");
-    s.set_object_text(50, t2.unwrap(), "L01.TF31.MW01");
+    s.set_object_text_slots(50, b2.unwrap(), "DE1.1");
+    s.set_object_text_slots(50, t2.unwrap(), "L01.TF31.MW01");
     wire(&mut s, bp[0], top(&sp));
     // 3: box without text, wired to TF32 → a text is offered
     let (sp, st, _) = place(&mut s, &lib, "ETR016", [600.0, 400.0]);
-    s.set_object_text(50, st.unwrap(), "L01.TF32");
+    s.set_object_text_slots(50, st.unwrap(), "L01.TF32");
     let (bp, _, b3) = place(&mut s, &lib, "ETD013", [600.0, 800.0]);
-    s.set_object_text(50, b3.unwrap(), "AE2.1");
+    s.set_object_text_slots(50, b3.unwrap(), "AE2.1");
     wire(&mut s, bp[0], top(&sp));
     // 4: sensor without AKS
     let (sp, _, _) = place(&mut s, &lib, "ETR016", [800.0, 400.0]);
     let (bp, t4, _) = place(&mut s, &lib, "ETD013", [800.0, 800.0]);
-    s.set_object_text(50, t4.unwrap(), "L01.TF33.MW01");
+    s.set_object_text_slots(50, t4.unwrap(), "L01.TF33.MW01");
     wire(&mut s, bp[0], top(&sp));
 
     let f = s.check_channel_texts(&rule).unwrap();
@@ -137,9 +137,9 @@ fn texts_follow_edits_but_not_old_errors_or_typing() {
     };
     // an old copy error: box says TF21, TF22 is wired
     let (sp, st, _) = place(&mut s, &lib, "ETR016", [200.0, 400.0]);
-    s.set_object_text(50, st.unwrap(), "L01.TF22");
+    s.set_object_text_slots(50, st.unwrap(), "L01.TF22");
     let (bp, old_tx, _) = place(&mut s, &lib, "ETD013", [200.0, 800.0]);
-    s.set_object_text(50, old_tx.unwrap(), "L01.TF21.MW01");
+    s.set_object_text_slots(50, old_tx.unwrap(), "L01.TF21.MW01");
     wire(&mut s, bp[0], top(&sp));
     let r = report(&mut s);
     let baseline = ChanBaseline::new(&r);
@@ -149,9 +149,9 @@ fn texts_follow_edits_but_not_old_errors_or_typing() {
     // edit 1: a copied box (same text) wired to a new sensor TF25 → follows
     let (sp, st, _) = place(&mut s, &lib, "ETR016", [400.0, 400.0]);
     let sensor25 = st.unwrap();
-    s.set_object_text(50, sensor25, "L01.TF25");
+    s.set_object_text_slots(50, sensor25, "L01.TF25");
     let (bp, new_tx, _) = place(&mut s, &lib, "ETD013", [400.0, 800.0]);
-    s.set_object_text(50, new_tx.unwrap(), "L01.TF21.MW01");
+    s.set_object_text_slots(50, new_tx.unwrap(), "L01.TF21.MW01");
     wire(&mut s, bp[0], top(&sp));
     let r = report(&mut s);
     let auto = baseline.auto(&r);
@@ -164,7 +164,7 @@ fn texts_follow_edits_but_not_old_errors_or_typing() {
     let baseline = ChanBaseline::new(&report(&mut s));
 
     // edit 2: the AKS of the sensor changes → the box follows
-    s.set_object_text(50, sensor25, "L01.TF26");
+    s.set_object_text_slots(50, sensor25, "L01.TF26");
     let r = report(&mut s);
     let auto = baseline.auto(&r);
     assert_eq!(auto.len(), 1);
@@ -173,7 +173,7 @@ fn texts_follow_edits_but_not_old_errors_or_typing() {
     let baseline = ChanBaseline::new(&report(&mut s));
 
     // edit 3: someone types another text into the box → left alone, stays a finding
-    s.set_object_text(50, new_tx.unwrap(), "L01.TF99.MW01");
+    s.set_object_text_slots(50, new_tx.unwrap(), "L01.TF99.MW01");
     let r = report(&mut s);
     assert!(baseline.auto(&r).is_empty());
     assert!(r.findings.iter().any(|f| f.kind == ChanKind::WrongDevice && f.token.as_deref() == Some("L01.TF99.MW01")));
@@ -190,13 +190,13 @@ fn renamed_aks_reaches_free_texts() {
         s.channel_report_with(&pot, &rule)
     };
     let (_, st, _) = place(&mut s, &lib, "ETR016", [400.0, 400.0]);
-    s.set_object_text(50, st.unwrap(), "L01.TF25");
+    s.set_object_text_slots(50, st.unwrap(), "L01.TF25");
     // a label like in the principle diagram, a note with a data point, an unrelated text
     let label = s.add_text(50, [600.0, 600.0], "L01.TF25", 10.0).unwrap();
     let note = s.add_text(50, [600.0, 650.0], "Fühler L01.TF25.MW01 prüfen", 10.0).unwrap();
     let other = s.add_text(50, [600.0, 700.0], "L01.TF250", 10.0).unwrap();
     let baseline = ChanBaseline::new(&report(&mut s));
-    s.set_object_text(50, st.unwrap(), "L01.TF26");
+    s.set_object_text_slots(50, st.unwrap(), "L01.TF26");
     let r = report(&mut s);
     let ren = baseline.renames(&r);
     assert_eq!(ren, vec![("L01.TF25".to_string(), "L01.TF26".to_string())]);
@@ -209,11 +209,11 @@ fn renamed_aks_reaches_free_texts() {
     assert_eq!(text(&s, other), "L01.TF250");
     // the old AKS still on another device: no rename (ambiguous)
     let (_, st2, _) = place(&mut s, &lib, "ETR016", [800.0, 400.0]);
-    s.set_object_text(50, st2.unwrap(), "L01.TF30");
+    s.set_object_text_slots(50, st2.unwrap(), "L01.TF30");
     let (_, st3, _) = place(&mut s, &lib, "ETR016", [1000.0, 400.0]);
-    s.set_object_text(50, st3.unwrap(), "L01.TF30");
+    s.set_object_text_slots(50, st3.unwrap(), "L01.TF30");
     let baseline = ChanBaseline::new(&report(&mut s));
-    s.set_object_text(50, st2.unwrap(), "L01.TF31");
+    s.set_object_text_slots(50, st2.unwrap(), "L01.TF31");
     assert!(baseline.renames(&report(&mut s)).is_empty());
     let _ = std::fs::remove_dir_all(base);
 }

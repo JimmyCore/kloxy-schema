@@ -279,7 +279,7 @@ pub fn delete_representations(s: &mut Session, plant: &mut PlantModel, electrica
         // the group is looked up again each time: earlier deletions move the indices
         let idx = s.device_objects(d.page, d.sym);
         if let Some(idx) = idx {
-            s.delete_objects(d.page, &idx);
+            s.delete_objects_slots(d.page, &idx);
             out.symbols += 1;
         }
     }

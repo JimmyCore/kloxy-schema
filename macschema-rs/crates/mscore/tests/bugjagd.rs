@@ -274,6 +274,11 @@ fn b4_place_preview_equals_click_on_page12() {
     assert!(fails.is_empty(), "{} Abweichungen", fails.len());
 }
 
+/// Platz eines Objekts in der Zeichenreihenfolge (die Prüfungen hier rechnen mit Plätzen).
+fn pos(w: &Workspace, id: kxmodel::ElementId) -> usize {
+    w.session.as_ref().unwrap().model(PAGE).unwrap().pos_of(id).unwrap_or(usize::MAX)
+}
+
 /// Geräte des Blatts: (erstes Objekt der Gruppe, ein Punkt auf einem Strich des Geräts, mehr als 6 pt von jeder Leitung).
 fn devices(w: &mut Workspace, max: usize) -> Vec<(usize, P)> {
     let items = w.page_items(PAGE);
@@ -285,7 +290,7 @@ fn devices(w: &mut Workspace, max: usize) -> Vec<(usize, P)> {
             continue;
         }
         let pt = items.iter().find_map(|it| match (&it.prim, it.obj) {
-            (msformat::draw::Prim::Path { pts, .. }, Some(o)) if o >= s && o <= e && pts.len() >= 2 => {
+            (msformat::draw::Prim::Path { pts, .. }, Some(o)) if (s..=e).contains(&pos(w, o)) && pts.len() >= 2 => {
                 let m = [(pts[0][0] + pts[1][0]) / 2.0, (pts[0][1] + pts[1][1]) / 2.0];
                 let off = ls.iter().all(|(_, l)| {
                     let (dx, dy) = (l[2] - l[0], l[3] - l[1]);
@@ -350,7 +355,7 @@ fn b5_drag_preview_equals_result_and_keeps_links() {
                 continue;
             }
             checked += 1;
-            let hidden: std::collections::HashSet<usize> = dr.hidden.iter().copied().collect();
+            let hidden: std::collections::HashSet<usize> = dr.hidden.iter().map(|i| pos(&w, *i)).collect();
             let mut want: Vec<[i64; 4]> = lines0.iter().filter(|(i, _)| !hidden.contains(i)).map(|(_, l)| rnd(l)).collect();
             want.extend(lines0.iter().filter(|(i, _)| sel.contains(i)).map(|(_, l)| rnd(&[l[0] + dr.d[0], l[1] + dr.d[1], l[2] + dr.d[0], l[3] + dr.d[1]])));
             want.extend(dr.change.iter().map(|(_, s)| rnd(s)));
@@ -407,7 +412,7 @@ fn b5b_drag_up_loses_a_link() {
         }
         let mv = w.input(ev("move", p[0], p[1] + 80.0));
         let dr = mv.drag.unwrap();
-        eprintln!("d {:?} hidden {:?} change {:?} add {:?}", dr.d, dr.hidden.iter().filter(|i| !sel.contains(i)).collect::<Vec<_>>(), dr.change, dr.add);
+        eprintln!("d {:?} hidden {:?} change {:?} add {:?}", dr.d, dr.hidden.iter().map(|i| pos(&w, *i)).filter(|i| !sel.contains(i)).collect::<Vec<_>>(), dr.change, dr.add);
         w.input(ev("up", p[0], p[1] + 80.0));
         let sel1 = w.sel();
         let pins1 = pins_in(&w, &sel1);
@@ -604,7 +609,7 @@ fn stroke_point(w: &mut Workspace, sel: &[usize], avoid: &[P]) -> P {
     items
         .iter()
         .find_map(|it| match (&it.prim, it.obj) {
-            (msformat::draw::Prim::Path { pts, .. }, Some(o)) if sel.contains(&o) && pts.len() >= 2 => {
+            (msformat::draw::Prim::Path { pts, .. }, Some(o)) if sel.contains(&pos(w, o)) && pts.len() >= 2 => {
                 let m = [(pts[0][0] + pts[1][0]) / 2.0, (pts[0][1] + pts[1][1]) / 2.0];
                 avoid.iter().all(|a| !near(*a, m, 4.0)).then_some(m)
             }
@@ -794,7 +799,7 @@ fn b18_hover_equals_click() {
             w.input(ev("up", p[0], p[1]));
             let mut sel = w.sel();
             sel.sort();
-            let mut h = hv.clone();
+            let mut h: Vec<usize> = hv.iter().map(|i| pos(&w, *i)).collect();
             h.sort();
             n += 1;
             if h == sel {
@@ -1002,7 +1007,9 @@ fn b6_follow_route_runs_along_the_busbar() {
         items
             .iter()
             .find_map(|it| match (&it.prim, it.obj) {
-                (msformat::draw::Prim::Path { pts, .. }, Some(o)) if sel.contains(&o) && pts.len() >= 2 && (pts[0][1] - rail_y).abs() > 8.0 && (pts[0][1] - top[1]).abs() > 3.0 => Some(pts[0]),
+                (msformat::draw::Prim::Path { pts, .. }, Some(o)) if sel.contains(&pos(&w, o)) && pts.len() >= 2 && (pts[0][1] - rail_y).abs() > 8.0 && (pts[0][1] - top[1]).abs() > 3.0 => {
+                    Some(pts[0])
+                }
                 _ => None,
             })
             .unwrap()

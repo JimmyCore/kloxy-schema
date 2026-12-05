@@ -406,7 +406,6 @@ pub fn align_native_row(s: &mut Session, page: i64, sym: i64) -> bool {
     let find = |f: kxmodel::Field| m.texts_of_device(sym.dev()).find(|t| t.field == f).cloned();
     let (Some(ken), Some(lge)) = (find(kxmodel::Field::Tag), find(kxmodel::Field::Location)) else { return false };
     let (Some(kr), Some(lr)) = s.ewf(page).map(|x| (x.rect(ken.id), x.rect(lge.id))).unwrap_or_default() else { return false };
-    let li = lge.id.slot_in(&m);
     if (kr[1] - lr[1]).abs() > 1.0 || lr[0] <= kr[0] {
         return false;
     }
@@ -415,7 +414,7 @@ pub fn align_native_row(s: &mut Session, page: i64, sym: i64) -> bool {
     if (lr[0] - want).abs() < 0.5 {
         return false;
     }
-    s.move_objects(page, &[li], want - lr[0], 0.0);
+    s.move_objects(page, &[lge.id], want - lr[0], 0.0);
     true
 }
 
@@ -433,7 +432,7 @@ pub fn remove(s: &mut Session, label: &PrincipleLabel) -> usize {
         }
     }
     let n = idx.len();
-    s.delete_objects(label.page, &idx);
+    s.delete_objects_slots(label.page, &idx);
     n
 }
 
@@ -564,7 +563,7 @@ pub fn follow(s: &mut Session, labels: &mut [PrincipleLabel], tpls: &[PrincipleT
                 },
             };
             if moved {
-                s.move_objects(label.page, &[idx], dx, dy);
+                s.move_objects_slots(label.page, &[idx], dx, dy);
                 rep.changed += 1;
             }
             let cur = text_of(s, label.page, idx);
@@ -573,7 +572,7 @@ pub fn follow(s: &mut Session, labels: &mut [PrincipleLabel], tpls: &[PrincipleT
                 // already says the new value (an AKS rename rewrote it, or an undo restored it)
                 rec.prev = std::mem::replace(&mut rec.text, wanted);
             } else if generated && !wanted.is_empty() && cur != wanted {
-                s.set_object_text(label.page, idx, &wanted);
+                s.set_object_text_slots(label.page, idx, &wanted);
                 rec.prev = std::mem::replace(&mut rec.text, wanted);
                 rep.changed += 1;
             } else if generated && cur != rec.text {

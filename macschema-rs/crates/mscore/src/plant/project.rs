@@ -37,7 +37,7 @@ pub struct Problem {
     /// "fehler", "warnung" oder "hinweis"
     pub severity: &'static str,
     pub page: i64,
-    pub objs: Vec<usize>,
+    pub objs: Vec<kxmodel::ElementId>,
     pub at: Option<[f64; 2]>,
     pub text: String,
 }
@@ -209,7 +209,7 @@ impl Workspace {
                             Severity::Info => "hinweis",
                         },
                         page: f.page,
-                        objs: f.objs,
+                        objs: s.model(f.page).map(|m| f.objs.iter().filter_map(|i| m.at_pos(*i)).collect()).unwrap_or_default(),
                         at: f.at,
                         text: f.text,
                     });

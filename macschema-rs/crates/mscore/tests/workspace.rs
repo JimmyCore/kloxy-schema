@@ -97,7 +97,7 @@ fn rubber_band_window_and_crossing_skip_the_form() {
     let out = w.input(ev("up", 12, 1600.0, 1100.0));
     assert!(out.selection.len() > 20, "Fensterauswahl: {}", out.selection.len());
     let ok = w.selectable(12);
-    assert!(w.sel().iter().all(|o| ok(*o)), "Formular darf nicht gewählt werden");
+    assert!(w.sel_ids().iter().all(|o| ok(*o)), "Formular darf nicht gewählt werden");
 }
 
 #[test]
@@ -349,7 +349,10 @@ fn proposal_can_be_accepted_as_one_undo_step() {
     assert!(w.proposal_open());
     let snap = w.ai_snapshot();
     let p = snap.proposal.expect("Vorschlag im Zustandsbild");
-    assert_eq!((p.page, p.new_from), (12, n0));
+    // ab der kleinsten Kennung der neuen Objekte (sie stehen ab Platz n0) ist alles neu
+    let m = w.session.as_ref().unwrap().model(12).unwrap();
+    let first_new = m.order[n0..].iter().min().map(|i| msformat::model::handle(*i)).unwrap();
+    assert_eq!((p.page, p.new_from), (12, first_new));
     assert!(p.new_objects > 0);
     assert!(snap.changed.contains(&12), "das Blatt gilt als geändert");
     // der Nutzer darf währenddessen nicht speichern, zeichnen oder rückgängig machen
@@ -733,11 +736,12 @@ fn wire_handles_select_the_run_and_drag_ends_and_segments_with_undo() {
     let s = {
         let sess = w.session.as_ref().unwrap();
         let doc = sess.doc(12).unwrap();
+        let m = sess.model(12).unwrap();
         doc.objects
             .iter()
-            .enumerate()
-            .filter(|(_, o)| o.raw_kind() == "Line")
-            .filter_map(|(i, o)| o.raw_nums("line").filter(|v| v.len() >= 4).map(|v| (i, [v[0], v[1], v[2], v[3]])))
+            .zip(m.order.iter().copied())
+            .filter(|(o, _)| o.raw_kind() == "Line")
+            .filter_map(|(o, i)| o.raw_nums("line").filter(|v| v.len() >= 4).map(|v| (i, [v[0], v[1], v[2], v[3]])))
             .find(|(i, l)| (l[1] - l[3]).abs() > 60.0 && (l[0] - l[2]).abs() < 0.01 && (sess.wire_end_free(12, *i, 0) || sess.wire_end_free(12, *i, 1)))
             .expect("keine Leitung mit freiem Ende")
     };
@@ -747,7 +751,7 @@ fn wire_handles_select_the_run_and_drag_ends_and_segments_with_undo() {
     // Klick wählt den Leitungszug und zeigt Griffe
     w.input(ev("down", 12, mid[0], mid[1]));
     let out = w.input(ev("up", 12, mid[0], mid[1]));
-    assert!(w.sel().contains(&idx), "Leitung nicht gewählt");
+    assert!(w.sel_ids().contains(&idx), "Leitung nicht gewählt");
     assert!(!out.handles.is_empty(), "keine Griffe");
     // Mitte ziehen: seitlich verschieben
     let before = bytes(&mut w, 12);
@@ -867,7 +871,7 @@ fn double_click_on_free_text_asks_and_changes_it_with_one_undo_step() {
     let out = w.input(ev("double", 12, at[0], at[1]));
     let (idx, text) = out.edit_text.expect("kein Änderungsdialog angefordert");
     assert_eq!(text, "Alt");
-    assert!(w.sel().contains(&idx));
+    assert!(w.sel_ids().contains(&idx));
     let before = bytes(&mut w, 12);
     assert!(!exec_arg(&mut w, "text.set", Some(&format!("{idx}\n  "))).ok, "leerer Text");
     assert!(!exec_arg(&mut w, "text.set", Some(&format!("{idx}\nAlt"))).ok, "unverändert");
@@ -1009,7 +1013,8 @@ fn autoconnect_app_scenario_draws_visible_wire() {
     let c0 = count(&w, 12);
     assert!(exec(&mut w, "auto.accept").ok);
     let img = w.page_items(12);
-    let n = img.iter().filter(|i| i.obj.map(|o| o >= c0).unwrap_or(false)).count();
+    let m = w.session.as_ref().unwrap().model(12).unwrap();
+    let n = img.iter().filter(|i| i.obj.and_then(|o| m.pos_of(o)).is_some_and(|o| o >= c0)).count();
     assert_eq!(n, 1, "die neue Leitung muss in der Zeichenliste stehen");
 }
 

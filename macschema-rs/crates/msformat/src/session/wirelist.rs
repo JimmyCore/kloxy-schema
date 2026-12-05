@@ -330,7 +330,7 @@ impl Session {
                 n += ids.len();
                 let old = self.auto_break;
                 self.auto_break = false;
-                self.delete_objects(pg, &ids);
+                self.delete_objects_slots(pg, &ids);
                 self.auto_break = old;
             }
         }
@@ -358,8 +358,8 @@ impl Session {
             }
             for (at, label) in todo {
                 if let Some(i) = self.add_text(pg, at, &label, WIRE_NO_SIZE) {
-                    self.set_obj_style(pg, i, Attr::Tsize, &crate::num::fmt_num(WIRE_NO_SIZE));
-                    self.set_obj_style(pg, i, Attr::Tcolor, WIRE_NO_COLOR);
+                    self.set_obj_style_slots(pg, i, Attr::Tsize, &crate::num::fmt_num(WIRE_NO_SIZE));
+                    self.set_obj_style_slots(pg, i, Attr::Tcolor, WIRE_NO_COLOR);
                     placed += 1;
                 }
             }

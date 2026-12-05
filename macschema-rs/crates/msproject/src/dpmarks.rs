@@ -143,7 +143,7 @@ pub fn remove(s: &mut Session, marks: &DpMarks) -> usize {
     let (here, there) = (stored_frame(marks, origin, rect), stored_frame(marks, old, rect));
     let idx = objects_at(s, marks.page, here, &marks.codes).or_else(|| objects_at(s, marks.page, there, &marks.codes)).unwrap_or_default();
     let n = idx.len();
-    s.delete_objects(marks.page, &idx);
+    s.delete_objects_slots(marks.page, &idx);
     n
 }
 
@@ -185,7 +185,7 @@ pub fn follow(s: &mut Session, marks: &mut Vec<DpMarks>, wanted: &std::collectio
         };
         if now != m.codes || turned {
             // other codes, or the symbol was turned: make the group again around the frame it has now
-            s.delete_objects(m.page, &found);
+            s.delete_objects_slots(m.page, &found);
             if draw(s, m.page, rect, &now).is_ok() {
                 m.codes = now;
                 m.at = [dp(origin[0]), dp(origin[1])];
@@ -193,7 +193,7 @@ pub fn follow(s: &mut Session, marks: &mut Vec<DpMarks>, wanted: &std::collectio
                 rep.changed += 1;
             }
         } else if at_old {
-            s.move_objects(m.page, &found, dx, dy);
+            s.move_objects_slots(m.page, &found, dx, dy);
             m.at = [dp(origin[0]), dp(origin[1])];
             rep.changed += 1;
         }

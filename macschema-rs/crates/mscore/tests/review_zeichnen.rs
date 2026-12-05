@@ -51,6 +51,11 @@ fn start_place(w: &mut Workspace, name: &str) -> String {
     assert!(exec_arg(w, "tool.place", Some(&id)).ok);
     id
 }
+/// Kennung des Objekts an Platz `slot`.
+fn id(w: &Workspace, slot: usize) -> kxmodel::ElementId {
+    w.session.as_ref().unwrap().model(PAGE).unwrap().at_pos(slot).unwrap()
+}
+
 fn near(a: P, b: P, e: f64) -> bool {
     (a[0] - b[0]).abs() < e && (a[1] - b[1]).abs() < e
 }
@@ -74,7 +79,7 @@ fn p1_branch_on_slid_stub() {
     let m1 = put_line(&mut w, [6200.0, 6204.0], [6100.0, 6204.0]);
     let _c = put_line(&mut w, [6200.0, 6104.0], [6300.0, 6104.0]);
     let s = w.session.as_mut().unwrap();
-    s.move_with_wires(PAGE, &[m1], [30.0, 0.0], &mscore::tools::follow_route, true);
+    s.move_with_wires_slots(PAGE, &[m1], [30.0, 0.0], &mscore::tools::follow_route, true);
     let ls = lines(&w);
     let mine: Vec<_> = ls.iter().filter(|(_, l)| l[0] >= 5999.0 && l[1] >= 6000.0).collect();
     eprintln!("P1 Leitungen: {mine:?}");
@@ -96,7 +101,7 @@ fn p4_rail_rerouted_and_stub() {
     let _b = put_line(&mut w, [6050.0, 6004.0], [6050.0, 6104.0]);
     let m1 = put_line(&mut w, [6050.0, 6104.0], [6000.0, 6104.0]);
     let s = w.session.as_mut().unwrap();
-    s.move_with_wires(PAGE, &[m0, m1], [20.0, 200.0], &mscore::tools::follow_route, true);
+    s.move_with_wires_slots(PAGE, &[m0, m1], [20.0, 200.0], &mscore::tools::follow_route, true);
     let ls = lines(&w);
     let mine: Vec<_> = ls.iter().filter(|(_, l)| l[0] >= 5999.0 && l[1] >= 5900.0).collect();
     eprintln!("P4 Leitungen: {mine:?}");
@@ -119,7 +124,7 @@ fn p2_pin_on_pin_with_wire() {
     exec(&mut w, "tool.select");
     put_line(&mut w, low, [low[0] + 100.0, low[1]]);
     let s = w.session.as_mut().unwrap();
-    let map = s.move_with_wires(PAGE, &b_sel, [40.0, -30.0], &mscore::tools::follow_route, true);
+    let map = s.move_with_wires_slots(PAGE, &b_sel, [40.0, -30.0], &mscore::tools::follow_route, true);
     let nb: Vec<usize> = b_sel.iter().filter_map(|i| map.get(*i).copied().flatten()).collect();
     let pb = pins_in(&w, &nb);
     let b_top = *pb.iter().max_by(|a, b| a[1].partial_cmp(&b[1]).unwrap()).unwrap();
@@ -187,7 +192,7 @@ fn p6_drag_on_junction_dot() {
     let dots: Vec<P> = doc.objects.iter().filter(|o| o.raw_kind() == "Point").filter_map(|o| o.raw_nums("pt").map(|v| [v[0], v[1]])).filter(|p| p[0] > 5990.0).collect();
     eprintln!("P6 Punkte {dots:?}");
     let hv = w.input(ev("move", 6100.0, y)).hover;
-    let kinds: Vec<String> = hv.iter().map(|i| w.session.as_ref().unwrap().doc(PAGE).unwrap().objects[*i].raw_kind()).collect();
+    let kinds: Vec<String> = hv.iter().map(|i| w.session.as_ref().unwrap().doc(PAGE).unwrap().obj(*i).unwrap().raw_kind()).collect();
     w.input(ev("down", 6100.0, y));
     w.input(ev("move", 6130.0, y + 30.0));
     w.input(ev("up", 6130.0, y + 30.0));
@@ -235,10 +240,10 @@ fn p9_slide_zero_length() {
     put_line(&mut w, [6100.0, 6004.0], [6100.0, 6104.0]);
     let m = put_line(&mut w, [6100.0, 6104.0], [6150.0, 6104.0]);
     let s = w.session.as_ref().unwrap();
-    let plan = s.plan_move_attached(PAGE, &[m], [20.0, -100.0], &mscore::tools::follow_route);
+    let plan = s.plan_move_attached_slots(PAGE, &[m], [20.0, -100.0], &mscore::tools::follow_route);
     eprintln!("P9 Plan change {:?} add {:?}", plan.change, plan.add);
     let s = w.session.as_mut().unwrap();
-    s.move_with_wires(PAGE, &[m], [20.0, -100.0], &mscore::tools::follow_route, true);
+    s.move_with_wires_slots(PAGE, &[m], [20.0, -100.0], &mscore::tools::follow_route, true);
     eprintln!("P9 nachher {:?}", lines(&w).into_iter().filter(|(_, l)| l[0] > 5990.0).collect::<Vec<_>>());
 }
 
@@ -327,8 +332,8 @@ fn terminal_tool_sits_in_the_wire_and_covers_it() {
     // eine Leitung, die erst danach durch die Klemme gezogen wird, liegt in der Zeichenliste trotzdem darunter
     let later = put_line(&mut w, [x - 100.0, pins[0][1]], [x + 100.0, pins[0][1]]);
     let items = w.page_items(PAGE);
-    let pos = |o: usize| items.iter().position(|it| it.obj == Some(o)).unwrap();
-    let term = *sel.iter().find(|i| items.iter().any(|it| it.obj == Some(**i))).unwrap();
+    let pos = |o: usize| items.iter().position(|it| it.obj == Some(id(&w, o))).unwrap();
+    let term = *sel.iter().find(|i| items.iter().any(|it| it.obj == Some(id(&w, **i)))).unwrap();
     assert!(pos(wire) < pos(term) && pos(later) < pos(term), "Leitungen unter der Klemme");
 }
 
@@ -364,12 +369,12 @@ fn title_block_fields_show_and_open_their_dialog() {
     let (pro, tit) = (find("Pro_1"), find("Pge_tit_0"));
     let items = w.page_items(PAGE);
     let center = |o: usize| {
-        let it = items.iter().find(|it| it.obj == Some(o)).unwrap();
+        let it = items.iter().find(|it| it.obj == Some(id(&w, o))).unwrap();
         let r = msproject::geom::prim_bbox(&it.prim);
         [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0]
     };
-    for (o, label, cmd) in [(pro, "Projekt", "proj.data"), (tit, "Blatttitel", "sheet.props")] {
-        let c = center(o);
+    let targets = [(center(pro), "Projekt", "proj.data"), (center(tit), "Blatttitel", "sheet.props")];
+    for (c, label, cmd) in targets {
         let out = w.input(ev("move", c[0], c[1]));
         let f = out.field.clone().unwrap_or_else(|| panic!("Feld {label} unter dem Zeiger"));
         assert_eq!(f.label, label);

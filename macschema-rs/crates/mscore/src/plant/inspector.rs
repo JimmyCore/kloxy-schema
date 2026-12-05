@@ -21,7 +21,8 @@ use crate::commands::{CommandOut, Inspect};
 use crate::draw::tools::{follow_route, Tool};
 use crate::out::out;
 use crate::workspace::Workspace;
-use msformat::model::{Slot, Sym};
+use kxmodel::ElementId;
+use msformat::model::Sym;
 use msformat::session::nav::LinkTarget;
 use msformat::session::objgeom::has_rect;
 use msformat::style::{base_kind, Attr};
@@ -33,14 +34,14 @@ use std::collections::BTreeSet;
 
 #[derive(Serialize, Clone, Debug)]
 pub struct FieldRow {
-    pub obj: usize,
+    pub obj: ElementId,
     pub label: &'static str,
     pub text: String,
 }
 
 #[derive(Serialize, Clone, Debug)]
 pub struct PinRow {
-    pub obj: usize,
+    pub obj: ElementId,
     pub text: String,
 }
 
@@ -61,8 +62,8 @@ impl From<&LinkTarget> for LinkRow {
 /// Ein Gerät: Felder, Anschlüsse, Kontaktspiegel, Verweise.
 #[derive(Serialize, Clone, Debug, Default)]
 pub struct DevDetail {
-    /// erstes Objekt der Gruppe
-    pub first: usize,
+    /// das Gerät (Kennung seines ersten Objekts)
+    pub first: ElementId,
     pub tag: String,
     /// Artikeltyp (`typ` des Symbols)
     pub typ: String,
@@ -83,7 +84,7 @@ pub struct DevDetail {
 
 #[derive(Serialize, Clone, Debug)]
 pub struct TextDetail {
-    pub obj: usize,
+    pub obj: ElementId,
     pub text: String,
     pub size: f64,
     /// 0 links, 1 mittig, 2 rechts
@@ -92,7 +93,7 @@ pub struct TextDetail {
 
 #[derive(Serialize, Clone, Debug)]
 pub struct LineDetail {
-    pub obj: usize,
+    pub obj: ElementId,
     pub line: [f64; 4],
     /// Enden an freien Stellen (sonst an einem Geräteanschluss)
     pub free: [bool; 2],
@@ -132,7 +133,7 @@ pub struct InspectDetail {
     pub kind: &'static str,
     /// Blatt und Objektnummern der Auswahl: die Oberfläche schickt sie mit jedem Änderungsbefehl mit (Auswahl-Signatur)
     pub page: i64,
-    pub sel: Vec<usize>,
+    pub sel: Vec<ElementId>,
     pub title: String,
     pub sub: String,
     pub units: usize,
@@ -146,7 +147,7 @@ pub struct InspectDetail {
     pub device: Option<DevDetail>,
     pub text: Option<TextDetail>,
     /// Rahmen eines einzelnen Rechtecks, Ovals, Bogens oder Texts: Objekt und (x, y, b, h)
-    pub rect: Option<(usize, [f64; 4])>,
+    pub rect: Option<(ElementId, [f64; 4])>,
     pub line: Option<LineDetail>,
     pub point: Option<[f64; 2]>,
     pub wire: Option<WireDetail>,
@@ -186,6 +187,11 @@ fn opt_num(a: &[(String, String)], keys: &[&str], what: &str) -> Result<Option<f
 
 const STALE: &str = "Auswahl hat sich geändert";
 
+/// Objekt aus einem Argument der Oberfläche: dieselbe Zahl, die sie mit der Zeichnung bekommen hat (die Kennung).
+pub(crate) fn obj_of(v: &str) -> Option<ElementId> {
+    v.trim().parse::<u64>().ok().and_then(msformat::model::from_handle)
+}
+
 /// Prüft die Auswahl-Signatur (`seite=S`, bei `with_ids` auch `obj=1,2,3`) gegen die aktuelle Auswahl.
 /// `Some(Antwort)` = abgelehnt; fehlt die Signatur, wird nichts geprüft.
 pub(crate) fn stale(w: &Workspace, a: &[(String, String)], with_ids: bool) -> Option<CommandOut> {
@@ -196,8 +202,8 @@ pub(crate) fn stale(w: &Workspace, a: &[(String, String)], with_ids: bool) -> Op
     }
     if with_ids {
         if let Some(v) = get(a, &["obj"]) {
-            let want: Option<BTreeSet<usize>> = v.split(',').map(|t| t.trim().parse::<usize>().ok()).collect();
-            let have: BTreeSet<usize> = w.sel().iter().copied().collect();
+            let want: Option<BTreeSet<ElementId>> = v.split(',').map(obj_of).collect();
+            let have: BTreeSet<ElementId> = w.sel_ids().into_iter().collect();
             if want.as_ref() != Some(&have) {
                 return Some(out(w, false, STALE, vec![]));
             }
@@ -224,12 +230,12 @@ pub(crate) fn detail(w: &mut Workspace) -> Option<InspectDetail> {
     let sess = w.session.as_ref()?;
     let doc = sess.doc(page)?;
     let (m, x) = (sess.model(page)?, sess.ewf(page)?);
-    let sel: Vec<usize> = w.sel().iter().copied().filter(|i| *i < doc.objects.len()).collect();
+    let sel: Vec<ElementId> = w.sel_ids();
     if sel.is_empty() {
         return None;
     }
-    let selset: BTreeSet<usize> = sel.iter().copied().collect();
-    let mut d = InspectDetail { palette: Palette { dashes: DASHES.to_vec(), colors: COLORS.to_vec() }, kind: "other", page, sel: w.sel(), ..Default::default() };
+    let selset: BTreeSet<ElementId> = sel.iter().copied().collect();
+    let mut d = InspectDetail { palette: Palette { dashes: DASHES.to_vec(), colors: COLORS.to_vec() }, kind: "other", page, sel: sel.clone(), ..Default::default() };
     // Umriss der ganzen Auswahl
     for it in items.iter() {
         if it.obj.map(|o| selset.contains(&o)).unwrap_or(false) {
@@ -243,23 +249,22 @@ pub(crate) fn detail(w: &mut Workspace) -> Option<InspectDetail> {
         }
     }
     // Einheiten: Geräte (Gruppen) und einzelne Objekte
-    let groups = doc.groups();
-    let mut seen_groups: BTreeSet<usize> = BTreeSet::new();
-    let mut singles: Vec<usize> = Vec::new();
+    let mut seen_groups: BTreeSet<ElementId> = BTreeSet::new();
+    let mut singles: Vec<ElementId> = Vec::new();
     for &i in &sel {
-        match groups.iter().position(|(a, b)| *a <= i && i <= *b) {
+        match m.device_of(i) {
             Some(g) => {
-                seen_groups.insert(g);
+                seen_groups.insert(g.id);
             }
             None => singles.push(i),
         }
     }
     d.n_dev = seen_groups.len();
     let (mut lsizes, mut lkinds, mut lcolors, mut fkinds, mut fcolors) = (vec![], vec![], vec![], vec![], vec![]);
-    let (mut stroke, mut fill): (Vec<usize>, Vec<usize>) = (vec![], vec![]);
+    let (mut stroke, mut fill): (Vec<ElementId>, Vec<ElementId>) = (vec![], vec![]);
     for &i in &singles {
-        let o = &doc.objects[i];
-        let k = msformat::model::kind_name(&m, i.eid(&m));
+        let Some(o) = doc.obj(i) else { continue };
+        let k = msformat::model::kind_name(&m, i);
         let base = base_kind(&k).to_string();
         match base.as_str() {
             "Line" if !k.ends_with("_arr") => d.n_line += 1,
@@ -284,15 +289,15 @@ pub(crate) fn detail(w: &mut Workspace) -> Option<InspectDetail> {
     // nur Leitungen: Züge zählen (ein Zug aus mehreren Stücken ist eine Leitung)
     let mut wire_runs = 0;
     if seen_groups.is_empty() && !singles.is_empty() && d.n_line == singles.len() - d.n_point {
-        let mut runs: Vec<Vec<usize>> = Vec::new();
+        let mut runs: Vec<Vec<ElementId>> = Vec::new();
         for &i in &singles {
-            if !m.is_line(i.eid(&m)) || runs.iter().any(|r| r.contains(&i)) {
+            if !m.is_line(i) || runs.iter().any(|r| r.contains(&i)) {
                 continue;
             }
             runs.push(sess.wire_chain(page, i));
         }
         wire_runs = runs.len();
-        let length: f64 = singles.iter().filter_map(|i| m.line_ends(i.eid(&m))).map(|(a, b)| ((b[0] - a[0]).powi(2) + (b[1] - a[1]).powi(2)).sqrt()).sum();
+        let length: f64 = singles.iter().filter_map(|i| m.line_ends(*i)).map(|(a, b)| ((b[0] - a[0]).powi(2) + (b[1] - a[1]).powi(2)).sqrt()).sum();
         d.wire = Some(WireDetail { runs: wire_runs, segments: d.n_line, length });
     }
     if !stroke.is_empty() && stroke.len() == d.units {
@@ -308,11 +313,12 @@ pub(crate) fn detail(w: &mut Workspace) -> Option<InspectDetail> {
 
     // ein einzelnes Gerät
     if seen_groups.len() == 1 && singles.is_empty() {
-        let (a, b) = groups[*seen_groups.iter().next().expect("genau eine Gruppe gesehen: weiter oben mit len() == 1 geprüft")];
-        let mut dev = DevDetail { first: a, project: sess.project().is_some(), ..Default::default() };
-        for i in a..=b {
-            let o = &doc.objects[i];
-            let label = match msformat::model::kind_name(&m, i.eid(&m)).as_str() {
+        let g = *seen_groups.iter().next().expect("genau eine Gruppe gesehen: weiter oben mit len() == 1 geprüft");
+        let Some(group) = m.device_of(g) else { return Some(d) };
+        let mut dev = DevDetail { first: group.id, project: sess.project().is_some(), ..Default::default() };
+        for &i in &group.members {
+            let Some(o) = doc.obj(i) else { continue };
+            let label = match msformat::model::kind_name(&m, i).as_str() {
                 "sKen" => "Kennzeichen",
                 "sBez" => "Bezeichnung",
                 "sOrt" => "Ort",
@@ -333,7 +339,7 @@ pub(crate) fn detail(w: &mut Workspace) -> Option<InspectDetail> {
             }
             dev.fields.push(FieldRow { obj: i, label, text: t });
         }
-        if let Some(sy) = m.device_of(a.eid(&m)) {
+        if let Some(sy) = Some(group) {
             let kind = x.kind(sy.id).to_string();
             dev.sub = kind.clone();
             dev.typ = sy.article.clone();
@@ -352,7 +358,7 @@ pub(crate) fn detail(w: &mut Workspace) -> Option<InspectDetail> {
                     }
                 }
             }
-            dev.links = sess.link_targets(page, a).iter().map(LinkRow::from).collect();
+            dev.links = sess.link_targets(page, group.id).iter().map(LinkRow::from).collect();
         }
         d.kind = "device";
         d.title = if dev.tag.trim().is_empty() { "(ohne Kennzeichen)".to_string() } else { dev.tag.clone() };
@@ -363,11 +369,11 @@ pub(crate) fn detail(w: &mut Workspace) -> Option<InspectDetail> {
     // ein einzelnes Objekt
     if seen_groups.is_empty() && singles.len() == 1 {
         let i = singles[0];
-        let o = &doc.objects[i];
-        let k = msformat::model::kind_name(&m, i.eid(&m));
+        let o = doc.obj(i)?;
+        let k = msformat::model::kind_name(&m, i);
         let mut line_sub = None;
         if k == "Line" {
-            if let Some((a, b)) = m.line_ends(i.eid(&m)) {
+            if let Some((a, b)) = m.line_ends(i) {
                 let (len, ang) = msproject::linemode::length_angle(a, b);
                 d.line = Some(LineDetail { obj: i, line: [a[0], a[1], b[0], b[1]], free: [sess.wire_end_free(page, i, 0), sess.wire_end_free(page, i, 1)], length: len, angle: ang });
                 line_sub = Some(format!("{} pt, {}°", (len * 10.0).round() / 10.0, (ang * 10.0).round() / 10.0));
@@ -382,7 +388,7 @@ pub(crate) fn detail(w: &mut Workspace) -> Option<InspectDetail> {
             d.rect = sess.obj_rect(page, i).map(|r| (i, r));
         }
         if base_kind(&k) == "Point" {
-            d.point = m.junctions.iter().find(|j| j.id == i.eid(&m)).map(|j| j.at);
+            d.point = m.junctions.iter().find(|j| j.id == i).map(|j| j.at);
         }
         let (kind, name) = match base_kind(&k) {
             "Line" if k.ends_with("_arr") => ("shape", "Pfeillinie"),
@@ -429,28 +435,29 @@ pub(crate) fn detail(w: &mut Workspace) -> Option<InspectDetail> {
 
 // ------------------------------------------------------------------ Befehle
 
-fn selected_unit_ids(w: &Workspace, obj: usize) -> bool {
+fn selected_unit_ids(w: &Workspace, obj: ElementId) -> bool {
     // das Objekt gehört zur Auswahl (selbst oder über sein Gerät)
-    let Some(doc) = w.session.as_ref().and_then(|s| s.doc(w.sel_page)) else { return false };
-    if w.sel().contains(&obj) {
+    if w.selection.contains(&obj) {
         return true;
     }
-    doc.group_of(obj).map(|(a, b)| (a..=b).any(|i| w.sel().contains(&i))).unwrap_or(false)
+    let Some(m) = w.session.as_ref().and_then(|s| s.model(w.sel_page)) else { return false };
+    m.device_of(obj).is_some_and(|g| g.members.iter().any(|i| w.selection.contains(i)))
 }
 
 /// `sel.set`: Auswahl setzen (aus Gerätebaum, Objektliste, Verweisen).
 pub fn sel_set(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let a = parse_args(arg);
     let Some(page) = get(&a, &["blatt", "page"]).and_then(|v| v.trim().parse::<i64>().ok()) else { return out(w, false, "Blatt fehlt: blatt=N;ids=1,2,3 oder blatt=N;sym=S.", vec![]) };
-    let ids: Vec<usize> = if let Some(sym) = get(&a, &["sym"]).and_then(|v| v.trim().parse::<i64>().ok()) {
+    let ids: Vec<ElementId> = if let Some(sym) = get(&a, &["sym"]).and_then(|v| v.trim().parse::<i64>().ok()) {
         w.locate_symbol(page, sym)
     } else {
-        let len = w.session.as_ref().and_then(|s| s.doc(page)).map(|d| d.objects.len());
-        let Some(len) = len else { return out(w, false, format!("Blatt {page} gibt es nicht."), vec![]) };
-        let raw: Vec<usize> = get(&a, &["ids"]).unwrap_or("").split(',').filter_map(|v| v.trim().parse::<usize>().ok()).filter(|i| *i < len).collect();
+        if w.session.as_ref().and_then(|s| s.doc(page)).is_none() {
+            return out(w, false, format!("Blatt {page} gibt es nicht."), vec![]);
+        }
+        let raw: Vec<ElementId> = get(&a, &["ids"]).unwrap_or("").split(',').filter_map(obj_of).collect();
         w.session.as_ref().map(|s| s.expand_groups(page, &raw)).unwrap_or_default()
     };
-    let ids: Vec<usize> = {
+    let ids: Vec<ElementId> = {
         let ok = w.selectable(page);
         ids.into_iter().filter(|i| ok(*i)).collect()
     };
@@ -458,7 +465,7 @@ pub fn sel_set(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         return out(w, false, "Nichts zu wählen: das Objekt ist gesperrt oder steht nicht (mehr) auf dem Blatt.", vec![]);
     }
     w.set_tool(Tool::Select);
-    w.select(page, ids);
+    w.select_ids(page, ids);
     w.set_view_page(page);
     let n = w.sel_units();
     out(w, true, format!("{n} {} gewählt", if n == 1 { "Objekt" } else { "Objekte" }), vec![])
@@ -469,7 +476,7 @@ pub fn obj_text(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let raw = arg.unwrap_or("");
     let (head, text) = raw.split_once('\n').unwrap_or((raw, ""));
     let (num_part, sig) = head.split_once(';').unwrap_or((head, ""));
-    let Ok(obj) = num_part.trim().parse::<usize>() else { return out(w, false, "Objektnummer fehlt (erste Zeile).", vec![]) };
+    let Some(obj) = obj_of(num_part) else { return out(w, false, "Objektnummer fehlt (erste Zeile).", vec![]) };
     if let Some(r) = stale(w, &parse_args(Some(sig)), false) {
         return r;
     }
@@ -479,9 +486,9 @@ pub fn obj_text(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     }
     let text = text.trim_end_matches(['\r', '\n']).replace("\r\n", "\n");
     let (kind, old) = {
-        let Some(o) = w.session.as_ref().and_then(|s| s.doc(page)).and_then(|d| d.objects.get(obj)) else { return out(w, false, "Objekt gibt es nicht.", vec![]) };
+        let Some(o) = w.session.as_ref().and_then(|s| s.doc(page)).and_then(|d| d.obj(obj)) else { return out(w, false, "Objekt gibt es nicht.", vec![]) };
         let Some(m) = w.session.as_ref().and_then(|s| s.model(page)) else { return out(w, false, "Objekt gibt es nicht.", vec![]) };
-        (msformat::model::kind_name(&m, obj.eid(&m)), o.text().unwrap_or_default())
+        (msformat::model::kind_name(&m, obj), o.text().unwrap_or_default())
     };
     let editable = matches!(kind.as_str(), "sKen" | "sBez" | "sOrt" | "sTx1" | "sTx2" | "sTx3" | "sTx4" | "sLge" | "sAns") || kind == "Text";
     if !editable {
@@ -511,16 +518,15 @@ pub fn obj_text(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
 }
 
 /// Objekte der Auswahl, auf die eine Darstellungs-Eigenschaft wirkt.
-fn style_targets(w: &Workspace, attr: Attr) -> Vec<usize> {
+fn style_targets(w: &Workspace, attr: Attr) -> Vec<ElementId> {
     let page = w.sel_page;
-    let (Some(doc), Some(m)) = (w.session.as_ref().and_then(|s| s.doc(page)), w.session.as_ref().and_then(|s| s.model(page))) else { return vec![] };
+    let Some(m) = w.session.as_ref().and_then(|s| s.model(page)) else { return vec![] };
     let ok = w.selectable(page);
-    let groups = doc.groups();
-    w.sel()
+    w.sel_ids()
         .into_iter()
-        .filter(|i| *i < doc.objects.len() && ok(*i) && !groups.iter().any(|(a, b)| *a <= *i && *i <= *b))
+        .filter(|i| ok(*i) && m.device_of(*i).is_none())
         .filter(|i| {
-            let k = msformat::model::kind_name(&m, i.eid(&m));
+            let k = msformat::model::kind_name(&m, *i);
             let base = base_kind(&k);
             match attr {
                 Attr::Lsize | Attr::Lkind | Attr::Lcolor => matches!(base, "Line" | "Rect" | "RRect" | "Oval" | "Arc" | "Poly"),
@@ -578,7 +584,7 @@ pub fn obj_style(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     }
     let differs = {
         let doc = w.session.as_ref().and_then(|s| s.doc(page)).expect("Blatt vorhanden: style_targets war oben nicht leer");
-        targets.iter().any(|i| doc.objects[*i].style.get(attr).map(|v| v.trim()) != Some(value.as_str()))
+        targets.iter().any(|i| doc.obj(*i).is_some_and(|o| o.style.get(attr).map(|v| v.trim()) != Some(value.as_str())))
     };
     if !differs {
         return out(w, true, "Darstellung unverändert.", vec![]);
@@ -612,7 +618,7 @@ pub fn obj_pos(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         return out(w, false, "Nichts gewählt.", vec![]);
     }
     let items = w.page_items(page);
-    let sel: BTreeSet<usize> = w.sel().iter().copied().collect();
+    let sel: BTreeSet<ElementId> = w.sel_ids().into_iter().collect();
     let mut bb: Option<[f64; 4]> = None;
     for it in items.iter() {
         if it.obj.map(|o| sel.contains(&o)).unwrap_or(false) {
@@ -633,15 +639,15 @@ pub fn obj_pos(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     if d[0].abs() > 1e5 || d[1].abs() > 1e5 {
         return out(w, false, "Die Position liegt weit ausserhalb des Blatts.", vec![]);
     }
-    let moved = w.sel();
+    let moved = w.sel_ids();
     let intact = w.locks_intact(page);
     w.checkpoint();
-    let map = w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").move_with_wires(page, &moved, d, &follow_route, true);
+    w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").move_with_wires(page, &moved, d, &follow_route, true);
     if intact && !w.locks_intact(page) {
         w.rollback();
         return out(w, false, "Verschieben nicht möglich: eine gesperrte Leitung hängt daran. Erst entsperren.", vec![]);
     }
-    w.select(page, moved.iter().filter_map(|i| map.get(*i).copied().flatten()).collect::<Vec<usize>>());
+    w.select_ids(page, moved);
     w.touch(page);
     out(w, true, format!("Verschoben um {} / {} pt.", (d[0] * 100.0).round() / 100.0, (d[1] * 100.0).round() / 100.0), vec![page])
 }
@@ -649,7 +655,7 @@ pub fn obj_pos(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
 /// `obj.size`: `obj=N;b=…;h=…` (Breite, Höhe; mindestens 1).
 pub fn obj_size(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let a = parse_args(arg);
-    let Some(obj) = get(&a, &["obj"]).and_then(|v| v.trim().parse::<usize>().ok()) else { return out(w, false, "Objektnummer fehlt: obj=N.", vec![]) };
+    let Some(obj) = get(&a, &["obj"]).and_then(obj_of) else { return out(w, false, "Objektnummer fehlt: obj=N.", vec![]) };
     if let Some(r) = stale(w, &a, false) {
         return r;
     }
@@ -664,7 +670,7 @@ pub fn obj_size(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         return out(w, false, "Grösse: 1 bis 10000 pt.", vec![]);
     }
     let page = w.sel_page;
-    if !w.sel().contains(&obj) {
+    if !w.selection.contains(&obj) {
         return out(w, false, "Dieses Objekt ist nicht gewählt.", vec![]);
     }
     if !w.selectable(page)(obj) {

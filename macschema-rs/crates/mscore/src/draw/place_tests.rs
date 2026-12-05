@@ -361,7 +361,7 @@ fn a_locked_wire_is_neither_offered_nor_cut() {
     let doc = w.session.as_ref().unwrap().doc(PAGE).unwrap();
     assert_eq!(w.locks.set(PAGE, doc, &[wi], true), 1);
     w.touch(PAGE);
-    assert!(w.locked_set(PAGE).contains(&wi));
+    assert!(w.locked_set(PAGE).contains(&w.id_at(PAGE, wi)));
     let n0 = count(&w);
     let plan = w.input(ev("move", raw[0], raw[1], false)).place_plan.expect("Plan");
     assert!(!plan.bind && plan.wires.is_empty() && plan.gaps.is_empty(), "gesperrt: nichts wird eingebunden: {plan:?}");
@@ -466,7 +466,10 @@ fn click_on_a_bound_device_near_its_pin_selects_the_device() {
     let doc_kind = |w: &Workspace, i: usize| w.session.as_ref().unwrap().doc(PAGE).unwrap().objects[i].raw_kind();
     let hit_dev = {
         let items = w.page_items(PAGE);
-        items.iter().any(|it| it.obj.is_some_and(|o| o >= n0) && matches!(it.prim, msformat::draw::Prim::Path { .. }) && crate::base::geometry::prim_dist(&it.prim, p) <= 2.0 + 1e-9)
+        let m = w.session.as_ref().unwrap().model(PAGE).unwrap();
+        items
+            .iter()
+            .any(|it| it.obj.and_then(|o| m.pos_of(o)).is_some_and(|o| o >= n0) && matches!(it.prim, msformat::draw::Prim::Path { .. }) && crate::base::geometry::prim_dist(&it.prim, p) <= 2.0 + 1e-9)
     };
     if !hit_dev {
         eprintln!("das Symbol zeichnet an dieser Stelle nichts – Test übersprungen");

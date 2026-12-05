@@ -93,8 +93,8 @@ pub struct ProposalInfo {
     pub new_objects: usize,
     pub removed: usize,
     pub modified: usize,
-    /// ab diesem Objektindex ist auf `page` alles neu (grün zeichnen)
-    pub new_from: usize,
+    /// ab dieser Kennung ist auf `page` alles neu (grün zeichnen): neue Objekte haben höhere Kennungen als alle alten
+    pub new_from: u64,
 }
 
 #[derive(Serialize)]
@@ -195,9 +195,15 @@ impl Workspace {
             })
             .collect();
         let proposal = match (&self.ai.proposal, &self.session) {
-            (Some(p), Some(sess)) => {
-                Some(ProposalInfo { session: p.session_id, agent: p.agent.clone(), page: p.page, new_objects: p.new_objects(sess), removed: p.removed, modified: p.modified, new_from: p.base_len })
-            }
+            (Some(p), Some(sess)) => Some(ProposalInfo {
+                session: p.session_id,
+                agent: p.agent.clone(),
+                page: p.page,
+                new_objects: p.new_objects(sess),
+                removed: p.removed,
+                modified: p.modified,
+                new_from: new_from(sess, p.page, p.base_len),
+            }),
             _ => None,
         };
         let pointers = self
@@ -238,4 +244,9 @@ impl Workspace {
             pages: std::mem::take(&mut self.ai.pages_dirty),
         }
     }
+}
+
+/// Kleinste Kennung der Objekte ab Platz `base_len` (was der Vorschlag angefügt hat); `u64::MAX`, wenn nichts neu ist.
+fn new_from(s: &msformat::session::Session, page: i64, base_len: usize) -> u64 {
+    s.model(page).and_then(|m| m.order.iter().skip(base_len).min().copied()).map(msformat::model::handle).unwrap_or(u64::MAX)
 }

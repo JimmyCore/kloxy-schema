@@ -9,7 +9,7 @@
 //! Die AKS-Sicht (Navigator) liefert `Workspace::nav_rows` (`mscore::project`).
 
 use crate::workspace::Workspace;
-use msformat::model::{Slot, Sym};
+use msformat::model::Sym;
 use msformat::project::rec_index;
 use msformat::style::base_kind;
 use serde::Serialize;
@@ -75,7 +75,7 @@ fn natural_key(s: &str) -> (String, u64, String) {
 #[derive(Serialize, Clone, Debug)]
 pub struct ObjRow {
     /// Objektnummern, die ein Klick wählt (ein Gerät mit allen Teilen, eine Leitung mit allen Stücken)
-    pub ids: Vec<usize>,
+    pub ids: Vec<kxmodel::ElementId>,
     pub label: String,
     pub sub: String,
     /// Mitte des Objekts auf dem Blatt
@@ -167,9 +167,9 @@ impl Workspace {
     }
 
     /// Das Gerät zum Symbol `sym` auf Blatt `page`: alle Objektnummern der Gruppe (leer, wenn es nicht dort steht).
-    pub fn locate_symbol(&self, page: i64, sym: i64) -> Vec<usize> {
+    pub fn locate_symbol(&self, page: i64, sym: i64) -> Vec<kxmodel::ElementId> {
         let Some(m) = self.session.as_ref().and_then(|s| s.model(page)) else { return vec![] };
-        m.device_by_id(sym.dev()).map(|d| d.members.iter().map(|i| i.slot_in(&m)).collect()).unwrap_or_default()
+        m.device_by_id(sym.dev()).map(|d| d.members.clone()).unwrap_or_default()
     }
 
     /// Objekte des Blatts nach Typ. Formularteile (gesperrte Rahmen, Schriftfeld) fehlen.
@@ -185,8 +185,8 @@ impl Workspace {
         let mut shape = ObjGroup { kind: "shape", title: "Formen", total: 0, rows: vec![] };
         let mut point = ObjGroup { kind: "point", title: "Verbindungspunkte", total: 0, rows: vec![] };
         // Geräte: jede Gruppe mit Kennzeichen oder Symbol
-        for (a, b) in &groups {
-            let Some(dv) = m.device_of(a.eid(&m)) else { continue };
+        for (a, _) in &groups {
+            let Some(dv) = m.at_pos(*a).and_then(|id| m.device_of(id)) else { continue };
             let tag = dv.tag();
             let sym = dv.device.and_then(|id| s.project().and_then(|p| p.sym(id.sym())));
             let name = sym.and_then(|r| r.get_str("name")).unwrap_or_default().trim().to_string();
@@ -195,7 +195,7 @@ impl Workspace {
             dev.total += 1;
             if dev.rows.len() < ROWS_MAX {
                 dev.rows.push(ObjRow {
-                    ids: (*a..=*b).collect(),
+                    ids: dv.members.clone(),
                     label: if tag.is_empty() { "(ohne Kennzeichen)".into() } else { tag },
                     sub: if name.is_empty() { kind } else { name },
                     at: bb.map(centre).unwrap_or([0.0, 0.0]),
@@ -203,19 +203,19 @@ impl Workspace {
             }
         }
         // einzelne Objekte ausserhalb der Gruppen
-        let mut seen: BTreeSet<usize> = BTreeSet::new();
-        for (i, o) in doc.objects.iter().enumerate() {
-            if in_group(i) || seen.contains(&i) || o.is_locked() {
+        let mut seen: BTreeSet<kxmodel::ElementId> = BTreeSet::new();
+        for ((i, o), &id) in doc.objects.iter().enumerate().zip(&m.order) {
+            if in_group(i) || seen.contains(&id) || o.is_locked() {
                 continue;
             }
-            let k = msformat::model::kind_name(&m, i.eid(&m));
+            let k = msformat::model::kind_name(&m, id);
             let base = base_kind(&k);
             match base {
                 "Line" if !k.ends_with("_arr") => {
                     let chain = {
-                        let c = s.wire_chain(page, i);
+                        let c = s.wire_chain(page, id);
                         if c.is_empty() {
-                            vec![i]
+                            vec![id]
                         } else {
                             c
                         }
@@ -225,7 +225,7 @@ impl Workspace {
                     if wire.rows.len() < ROWS_MAX {
                         let (mut len, mut bb) = (0.0, None);
                         for &j in &chain {
-                            if let Some((p, q)) = m.line_ends(j.eid(&m)) {
+                            if let Some((p, q)) = m.line_ends(j) {
                                 let v = [p[0], p[1], q[0], q[1]];
                                 len += ((v[2] - v[0]).powi(2) + (v[3] - v[1]).powi(2)).sqrt();
                                 bb = union(bb, [v[0].min(v[2]), v[1].min(v[3]), v[0].max(v[2]), v[1].max(v[3])]);
@@ -247,14 +247,14 @@ impl Workspace {
                     }
                     text.total += 1;
                     if text.rows.len() < ROWS_MAX {
-                        text.rows.push(ObjRow { ids: vec![i], label: first.chars().take(60).collect(), sub: String::new(), at: o.bbox().map(centre).unwrap_or([0.0, 0.0]) });
+                        text.rows.push(ObjRow { ids: vec![id], label: first.chars().take(60).collect(), sub: String::new(), at: o.bbox().map(centre).unwrap_or([0.0, 0.0]) });
                     }
                 }
                 "Point" => {
                     point.total += 1;
                     if point.rows.len() < ROWS_MAX {
-                        let at = m.junctions.iter().find(|j| j.id == i.eid(&m)).map(|j| j.at).unwrap_or([0.0, 0.0]);
-                        point.rows.push(ObjRow { ids: vec![i], label: "Punkt".into(), sub: format!("{} / {}", at[0].round(), at[1].round()), at });
+                        let at = m.junctions.iter().find(|j| j.id == id).map(|j| j.at).unwrap_or([0.0, 0.0]);
+                        point.rows.push(ObjRow { ids: vec![id], label: "Punkt".into(), sub: format!("{} / {}", at[0].round(), at[1].round()), at });
                     }
                 }
                 "Rect" | "RRect" | "Oval" | "Arc" | "Poly" | "Line" => {
@@ -268,7 +268,7 @@ impl Workspace {
                     };
                     shape.total += 1;
                     if shape.rows.len() < ROWS_MAX {
-                        shape.rows.push(ObjRow { ids: vec![i], label: name.into(), sub: String::new(), at: o.bbox().map(centre).unwrap_or([0.0, 0.0]) });
+                        shape.rows.push(ObjRow { ids: vec![id], label: name.into(), sub: String::new(), at: o.bbox().map(centre).unwrap_or([0.0, 0.0]) });
                     }
                 }
                 _ => {}

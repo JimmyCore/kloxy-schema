@@ -153,7 +153,9 @@ fn free_text_has_size_alignment_and_frame_sections() {
     let mut w = Workspace::open(&work_copy("insp-free"));
     let i = w.session.as_mut().unwrap().add_text(12, [200.0, 300.0], "Hallo Welt", 12.0).expect("Text");
     w.touch(12);
-    w.select(12, vec![i]);
+    // die Oberfläche nennt Kennungen
+    let i = w.session.as_ref().unwrap().model(12).unwrap().at_pos(i).unwrap();
+    w.select_ids(12, vec![i]);
     let d = inspect_full(&mut w).detail.unwrap();
     assert_eq!(d.kind, "text");
     let t = d.text.expect("Textabschnitt");
@@ -199,12 +201,14 @@ fn locked_text_cannot_be_changed_from_the_inspector() {
     let mut w = Workspace::open(&work_copy("insp-lock"));
     let i = w.session.as_mut().unwrap().add_text(12, [200.0, 300.0], "Fest", 12.0).unwrap();
     w.touch(12);
-    w.select(12, vec![i]);
+    // die Oberfläche nennt Kennungen
+    let i = w.session.as_ref().unwrap().model(12).unwrap().at_pos(i).unwrap();
+    w.select_ids(12, vec![i]);
     assert!(exec(&mut w, "mod.lock").ok);
     // gesperrt: Auswahl über die Liste geht nicht, direkte Änderung auch nicht
     let r = exec_arg(&mut w, "sel.set", Some(&format!("blatt=12;ids={i}")));
     assert!(!r.ok && r.message.contains("gesperrt"), "{}", r.message);
-    w.select(12, vec![i]);
+    w.select_ids(12, vec![i]);
     assert!(!exec_arg(&mut w, "obj.text", Some(&format!("{i}\nNeu"))).ok);
     assert!(!exec_arg(&mut w, "obj.style", Some("attr=tsize;wert=20")).ok);
     assert!(!exec_arg(&mut w, "obj.size", Some(&format!("obj={i};b=50"))).ok);
@@ -217,7 +221,7 @@ fn wires_show_geometry_and_take_line_style_for_the_whole_selection() {
         let doc = w.session.as_ref().unwrap().doc(12).unwrap();
         doc.objects.iter().position(|o| o.raw_kind() == "Line").expect("eine Leitung auf Blatt 12")
     };
-    let run = w.session.as_ref().unwrap().wire_chain(12, line);
+    let run = w.session.as_ref().unwrap().wire_chain_slots(12, line);
     w.select(12, run.clone());
     let d = inspect_full(&mut w).detail.unwrap();
     assert_eq!(d.kind, "wire");
@@ -252,8 +256,7 @@ fn sel_set_selects_whole_devices_by_symbol_and_by_ids() {
     assert!(r.ok, "{}", r.message);
     let ids = w.locate_symbol(12, row.sym);
     assert!(!ids.is_empty());
-    let mut got = w.sel();
-    got.sort();
+    let got = w.sel_ids();
     assert!(ids.iter().all(|i| got.contains(i)));
     assert_eq!(w.sel_page, 12);
     assert_eq!(inspect_full(&mut w).detail.unwrap().kind, "device");
@@ -261,7 +264,7 @@ fn sel_set_selects_whole_devices_by_symbol_and_by_ids() {
     w.selection.clear();
     let r = exec_arg(&mut w, "sel.set", Some(&format!("blatt=12;ids={}", ids[0])));
     assert!(r.ok);
-    assert!(ids.iter().all(|i| w.sel().contains(i)));
+    assert!(ids.iter().all(|i| w.sel_ids().contains(i)));
     // Fehler: kein Blatt, unbekanntes Blatt, nichts Gültiges
     assert!(!exec_arg(&mut w, "sel.set", Some("ids=1")).ok);
     assert!(!exec_arg(&mut w, "sel.set", Some("blatt=999;ids=1")).ok);
@@ -277,7 +280,7 @@ fn changes_with_a_stale_selection_signature_are_refused() {
     let before = bytes(&mut w, 12);
     let d = inspect_full(&mut w).detail.unwrap();
     assert_eq!(d.page, 12);
-    assert_eq!(d.sel, w.sel());
+    assert_eq!(d.sel, w.sel_ids());
     let ids = d.sel.iter().map(|i| i.to_string()).collect::<Vec<_>>().join(",");
     let b0 = d.bbox.unwrap();
     // passende Signatur: wirkt
@@ -297,7 +300,9 @@ fn changes_with_a_stale_selection_signature_are_refused() {
     // Text und Rahmen: Blatt wird geprüft
     let i = w.session.as_mut().unwrap().add_text(12, [200.0, 300.0], "Hallo", 12.0).unwrap();
     w.touch(12);
-    w.select(12, vec![i]);
+    // die Oberfläche nennt Kennungen
+    let i = w.session.as_ref().unwrap().model(12).unwrap().at_pos(i).unwrap();
+    w.select_ids(12, vec![i]);
     let r = exec_arg(&mut w, "obj.text", Some(&format!("{i};seite=13\nNeu")));
     assert!(!r.ok && r.message.contains("Auswahl hat sich geändert"), "{}", r.message);
     let r = exec_arg(&mut w, "obj.size", Some(&format!("obj={i};seite=13;b=50")));

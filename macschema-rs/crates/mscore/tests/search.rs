@@ -36,8 +36,13 @@ fn q(text: &str, case: bool, whole: bool) -> SearchQuery {
     SearchQuery { text: text.into(), case, whole }
 }
 
-fn text_of(w: &Workspace, page: i64, obj: usize) -> String {
-    w.session.as_ref().unwrap().doc(page).unwrap().objects[obj].text().unwrap_or_default()
+fn text_of(w: &Workspace, page: i64, obj: kxmodel::ElementId) -> String {
+    w.session.as_ref().unwrap().doc(page).unwrap().obj(obj).unwrap().text().unwrap_or_default()
+}
+
+/// Text des Objekts an Platz `slot`.
+fn text_at(w: &Workspace, page: i64, slot: usize) -> String {
+    w.session.as_ref().unwrap().doc(page).unwrap().objects[slot].text().unwrap_or_default()
 }
 
 fn tags(w: &Workspace, page: i64) -> Vec<String> {
@@ -75,7 +80,7 @@ fn find_selects_the_hit_and_asks_the_view_to_jump() {
     let r = exec_arg(&mut w, "edit.find", Some("suche=motor\nnr=2"));
     assert!(r.ok, "{}", r.message);
     assert!(r.message.contains("Treffer 3 von"), "{}", r.message);
-    assert_eq!((w.sel_page, w.sel()), (hits[2].page, vec![hits[2].obj]));
+    assert_eq!((w.sel_page, w.sel_ids()), (hits[2].page, vec![hits[2].obj]));
     let g = w.take_goto().expect("Sprungbitte");
     assert_eq!((g.page, g.selection.clone()), (hits[2].page, vec![hits[2].obj]));
     assert!(g.focus.is_some() && g.flash.is_some() && g.scroll);
@@ -87,7 +92,7 @@ fn find_selects_the_hit_and_asks_the_view_to_jump() {
     let h = &hits[1];
     let r = exec_arg(&mut w, "edit.find", Some(&format!("seite={}\nobjekt={}", h.page, h.obj)));
     assert!(r.ok, "{}", r.message);
-    assert_eq!(w.sel(), vec![h.obj]);
+    assert_eq!(w.sel_ids(), vec![h.obj]);
     // Fehler: kein Treffer, kein Text, Objekt ohne Text, Unsinn
     assert!(!exec_arg(&mut w, "edit.find", Some("suche=gibtesnicht-xyz")).ok);
     assert!(!exec_arg(&mut w, "edit.find", Some("")).ok);
@@ -108,14 +113,14 @@ fn replace_one_and_all_are_single_undo_steps_and_respect_case() {
     let r = exec_arg(&mut w, "edit.replace", Some(&format!("suche=motor\nersatz=Antrieb\nseite={}\nobjekt={}", h.page, h.obj)));
     assert!(r.ok, "{}", r.message);
     assert_eq!(text_of(&w, h.page, h.obj), "Spez. Antrieb");
-    assert_eq!(w.sel(), vec![h.obj]);
+    assert_eq!(w.sel_ids(), vec![h.obj]);
     assert!(exec(&mut w, "edit.undo").ok);
     assert_eq!(bytes(&mut w, 23), b0);
     // alle, mit Gross/Klein: nur das kleine "motor"
     let r = exec_arg(&mut w, "edit.replace", Some("suche=motor\nersatz=Antrieb\ngross=ja"));
     assert!(r.ok && r.message.contains("1 Text"), "{}", r.message);
-    assert!(text_of(&w, 23, 149).contains("DrehstromAntrieb"));
-    assert!(text_of(&w, 23, 138).contains("Motor"));
+    assert!(text_at(&w, 23, 149).contains("DrehstromAntrieb"));
+    assert!(text_at(&w, 23, 138).contains("Motor"));
     assert!(exec(&mut w, "edit.undo").ok);
     // alle ohne Gross/Klein: jeder Treffer, auch mehrfach im Text
     let r = exec_arg(&mut w, "edit.replace", Some("suche=motor\nersatz=X\n"));
@@ -127,7 +132,7 @@ fn replace_one_and_all_are_single_undo_steps_and_respect_case() {
     // ganzer Text ersetzt den ganzen Text
     let r = exec_arg(&mut w, "edit.replace", Some("suche=drehstrommotor\nersatz=Pumpe\nganz=ja"));
     assert!(r.ok, "{}", r.message);
-    assert_eq!(text_of(&w, 23, 149), "Pumpe");
+    assert_eq!(text_at(&w, 23, 149), "Pumpe");
     assert!(exec(&mut w, "edit.undo").ok);
 }
 
@@ -152,7 +157,10 @@ fn form_fields_and_locked_objects_are_found_but_not_replaced() {
             .iter()
             .find_map(|(n, _)| {
                 let d = s.doc(*n)?;
-                d.objects.iter().enumerate().find_map(|(i, o)| (o.raw_kind().starts_with("Feld") && o.text().map(|t| t.trim().len() >= 3).unwrap_or(false)).then(|| (*n, i, o.text().unwrap())))
+                d.objects
+                    .iter()
+                    .zip(d.ids())
+                    .find_map(|(o, i)| (o.raw_kind().starts_with("Feld") && o.text().map(|t| t.trim().len() >= 3).unwrap_or(false)).then(|| (*n, kxmodel::ElementId::from_u32(i), o.text().unwrap())))
             })
             .expect("Formularfeld mit Text")
     };
@@ -164,7 +172,7 @@ fn form_fields_and_locked_objects_are_found_but_not_replaced() {
     assert_eq!(text_of(&w, page, obj), text);
     // gesperrte Objekte: Text bleibt
     let free = w.search(&q("motor", false, false)).hits.into_iter().find(|h| h.text == "Spez. Motor").unwrap();
-    w.select(free.page, vec![free.obj]);
+    w.select_ids(free.page, vec![free.obj]);
     assert!(exec(&mut w, "mod.lock").ok);
     let hit = w.search(&q("spez. motor", false, true)).hits.into_iter().find(|x| x.obj == free.obj).expect("gesperrt wird gefunden");
     assert!(!hit.replaceable);
@@ -205,8 +213,7 @@ fn rename_target_is_the_tag_of_a_device_or_a_free_text() {
     assert_eq!((t.kind, t.text.as_str()), ("tag", "-M1"));
     // freier Text
     let h = w.search(&q("Spez. Motor", true, true)).hits.into_iter().next().unwrap();
-    w.sel_page = h.page;
-    w.set_sel(vec![h.obj]);
+    w.select_ids(h.page, vec![h.obj]);
     let t = w.rename_target().expect("Text");
     assert_eq!((t.kind, t.idx, t.text.as_str()), ("text", h.obj, "Spez. Motor"));
 }

@@ -475,32 +475,32 @@ pub fn apply(w: &mut Workspace, cat: &Catalog, d: &Derived, after: &msplc::PlcPr
 
 /// Auswahl um die Kanalzeilen gewählter Kartenkörper (`MMod_D`) auf demselben Blatt erweitern: sie wandern mit der Karte,
 /// wie im Anwenderschema (dort als gesperrte Gruppen). Eine Zeile allein bleibt einzeln wählbar.
-pub fn with_rows(w: &Workspace, page: i64, mut sel: Vec<usize>) -> Vec<usize> {
+pub fn with_rows(w: &Workspace, page: i64, mut sel: Vec<kxmodel::ElementId>) -> Vec<kxmodel::ElementId> {
     let Some(s) = w.session.as_ref() else { return sel };
     let (Some(d), Some(p)) = (s.model(page), s.project()) else { return sel };
     let cards: Vec<i64> =
-        d.devices.iter().filter(|g| g.class == kxmodel::Class::PlcModule && g.role == kxmodel::Role::Main && sel.contains(&g.symbol.slot_in(&d))).filter_map(|g| g.device.map(|x| x.sym())).collect();
+        d.devices.iter().filter(|g| g.class == kxmodel::Class::PlcModule && g.role == kxmodel::Role::Main && sel.contains(&g.symbol)).filter_map(|g| g.device.map(|x| x.sym())).collect();
     if cards.is_empty() {
         return sel;
     }
-    let rows: Vec<&kxmodel::Device> = d.devices.iter().filter(|g| g.class == kxmodel::Class::PlcModule && g.role == kxmodel::Role::LinkedPart && !sel.contains(&g.symbol.slot_in(&d))).collect();
+    let rows: Vec<&kxmodel::Device> = d.devices.iter().filter(|g| g.class == kxmodel::Class::PlcModule && g.role == kxmodel::Role::LinkedPart && !sel.contains(&g.symbol)).collect();
     for g in rows {
         let card = g.device.and_then(|r| p.sym(r.sym())).and_then(|r| r.get_str("mod")).and_then(|m| m.trim().parse::<i64>().ok());
         if card.is_some_and(|c| cards.contains(&c)) {
-            sel.extend(g.members.iter().map(|i| i.slot_in(&d)));
+            sel.extend(g.members.iter().copied());
         }
     }
-    sel.sort_unstable();
+    d.sort_by_order(&mut sel);
     sel.dedup();
     sel
 }
 
 /// Symbolgruppe (oder das Objekt allein) um das `Symb` des Symbols `sym`: Blatt und Indizes.
-fn sym_group(s: &mut msformat::session::Session, sym: i64) -> Option<(i64, Vec<usize>)> {
+fn sym_group(s: &mut msformat::session::Session, sym: i64) -> Option<(i64, Vec<kxmodel::ElementId>)> {
     let (pg, _) = s.sym_objects(sym)?;
     let d = s.model(pg)?;
     let g = d.group_by_device(sym.dev())?;
-    Some((pg, g.members.iter().map(|i| i.slot_in(&d)).collect()))
+    Some((pg, g.members.clone()))
 }
 
 /// Einfügepunkt des Symbols `sym` auf seinem Blatt.
@@ -628,9 +628,8 @@ fn supply(w: &mut Workspace, page: i64, card: i64, m: &ModuleType, frame: [f64; 
             for (sym, x, next) in [(sn, x1, true), (sp, x0, false)] {
                 let tag = s.break_tag_for(page, name, next);
                 if let Some(range) = s.place_symbol(page, sym, [x, y], tag.as_deref()) {
-                    let pin = s
-                        .model(page)
-                        .and_then(|d| d.device_of(range.start.eid(&d)).and_then(|g| g.texts.iter().find(|t| matches!(&t.field, Field::Pin) || t.field == Field::Label).map(|t| t.id.slot_in(&d))));
+                    let pin =
+                        s.model(page).and_then(|d| d.device_of(range.start.eid(&d)).and_then(|g| g.texts.iter().find(|t| matches!(&t.field, Field::Pin) || t.field == Field::Label).map(|t| t.id)));
                     if let Some(i) = pin {
                         s.set_object_text(page, i, name);
                     }

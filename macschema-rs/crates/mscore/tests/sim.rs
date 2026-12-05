@@ -201,7 +201,8 @@ fn pointer_click_operates_a_device_or_shows_the_potential_over_all_sheets() {
     };
     let (s, e) = doc_obj.expect("Gruppe von -F2");
     let items = w.page_items(f2.page);
-    let p = items.iter().find_map(|it| match (&it.prim, it.obj) {
+    let m = w.session.as_ref().unwrap().model(f2.page).unwrap();
+    let p = items.iter().find_map(|it| match (&it.prim, it.obj.and_then(|o| m.pos_of(o))) {
         (msformat::draw::Prim::Path { pts, closed: true, .. }, Some(o)) if o >= s && o <= e && pts.len() >= 3 => Some(pts[0]),
         _ => None,
     });
@@ -250,7 +251,7 @@ fn commands_toggle_the_simulation_and_the_view_follows_edits() {
     // eine Änderung am Schema (Leitung gelöscht): die Färbung folgt dem neuen Stand
     let v0 = w.sim_view().unwrap();
     let wire = v0.pages.iter().find(|p| p.page == 12).and_then(|p| p.wires.iter().find(|g| !g.live.is_empty())).and_then(|g| g.objs.first().copied()).unwrap();
-    w.select(12, vec![wire]);
+    w.select_ids(12, vec![wire]);
     assert!(exec(&mut w, "mod.delete").ok);
     let v1 = w.sim_view().unwrap();
     assert_eq!(v1.gen, w.gen);

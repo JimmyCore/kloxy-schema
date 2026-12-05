@@ -92,7 +92,7 @@ impl Session {
         let kens_before: Vec<(i64, i64)> = rec.get_str("ken").and_then(|k| k.trim().parse::<i64>().ok()).into_iter().map(|k| (k, 0)).collect();
         let _ = kens_before;
         // swap
-        self.delete_objects(num, &(gs..=ge).collect::<Vec<_>>());
+        self.delete_objects_slots(num, &(gs..=ge).collect::<Vec<_>>());
         let r = self.place_symbol(num, new, at, tag.as_deref()).ok_or("Das neue Symbol konnte nicht gesetzt werden.")?;
         // texts back (same kinds in the same order)
         let mut by_kind: BTreeMap<String, Vec<String>> = BTreeMap::new();
@@ -118,13 +118,13 @@ impl Session {
             v
         };
         for (i, t) in targets {
-            self.set_object_text(num, i, &t);
+            self.set_object_text_slots(num, i, &t);
         }
         // article type
         if !typ_old.trim().is_empty() {
             let doc = self.doc(num).ok_or("Blatt nicht geladen")?;
             if let Some(si) = r.clone().find(|i| doc.objects[*i].raw_kind() == "Symb") {
-                self.set_device_type(num, si, typ_old.trim());
+                self.set_device_type_slots(num, si, typ_old.trim());
             }
         }
         // contacts back to the coil

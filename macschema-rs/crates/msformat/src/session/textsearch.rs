@@ -35,7 +35,7 @@ impl Session {
                 })
                 .collect();
             for (i, t) in hits {
-                self.set_object_text(n, i, &t);
+                self.set_object_text_slots(n, i, &t);
                 count += 1;
             }
         }

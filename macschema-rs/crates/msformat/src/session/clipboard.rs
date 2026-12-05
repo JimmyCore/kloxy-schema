@@ -8,8 +8,8 @@ impl Session {
 
     /// Copies objects (device groups complete) incl. their drawing streams
     /// and main.ewm records.
-    pub fn copy(&self, num: i64, idx: &[usize]) -> Option<Clipboard> {
-        let all = self.expand_groups(num, idx);
+    pub fn copy(&self, num: i64, ids: &[kxmodel::ElementId]) -> Option<Clipboard> {
+        let all = self.expand_groups_slots(num, &self.doc(num)?.slots_of(ids));
         let doc = self.doc(num)?;
         let mut objs = Vec::new();
         let mut exts = HashMap::new();

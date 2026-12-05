@@ -297,7 +297,7 @@ fn hover_on_a_wire_marks_its_ends() {
     let a = put_line(&mut w, [6000.0, 7500.0], [6100.0, 7500.0]);
     // eine zweite Leitung beginnt am rechten Ende der ersten: dieses Ende ist verbunden
     put_line(&mut w, [6100.0, 7500.0], [6100.0, 7600.0]);
-    let (marks, text) = w.hover_info(PAGE, &[a]);
+    let (marks, text) = w.hover_info(PAGE, &[w.id_at(PAGE, a)]);
     assert_eq!(marks.len(), 2, "{marks:?}");
     assert!(marks.contains(&LineMark { p: [6000.0, 7500.0], kind: "end_open" }), "{marks:?}");
     assert!(marks.contains(&LineMark { p: [6100.0, 7500.0], kind: "end_joined" }), "{marks:?}");
@@ -308,7 +308,7 @@ fn hover_on_a_wire_marks_its_ends() {
     let out = w.input(ev("move", 6050.0, 7500.0));
     let mut hv = out.hover.clone();
     hv.sort();
-    assert_eq!(hv, vec![a, a + 1]);
+    assert_eq!(hv, vec![w.id_at(PAGE, a), w.id_at(PAGE, a + 1)]);
     assert_eq!(out.hover_marks.len(), 2, "{:?}", out.hover_marks);
     assert!(out.hover_marks.contains(&LineMark { p: [6100.0, 7600.0], kind: "end_open" }), "{:?}", out.hover_marks);
     assert!(out.hover_text.as_deref().is_some_and(|t| t.starts_with("Leitung, 200 pt")), "{:?}", out.hover_text);
@@ -329,9 +329,9 @@ fn hover_on_a_device_marks_its_pins() {
         if o.raw_kind() != "sAns" || o.raw_int("sym").is_none_or(|v| v <= 0) {
             continue;
         }
-        let ids = s.expand_groups(PAGE, &[i]);
+        let ids = s.expand_groups(PAGE, &[w.id_at(PAGE, i)]);
         let (marks, text) = w.hover_info(PAGE, &ids);
-        let n_pins = ids.iter().filter(|j| doc.objects[**j].raw_kind() == "sAns").count();
+        let n_pins = ids.iter().filter(|j| doc.obj(**j).unwrap().raw_kind() == "sAns").count();
         assert_eq!(marks.len(), n_pins);
         let text = text.expect("Auskunft");
         assert!(text.contains(&format!("von {n_pins} Anschlüssen belegt")), "{text}");
@@ -418,13 +418,13 @@ fn hover_on_several_devices_counts_them() {
     let w = open_sample();
     let s = w.session.as_ref().unwrap();
     let doc = s.doc(PAGE).unwrap();
-    let mut ids: Vec<usize> = Vec::new();
+    let mut ids: Vec<kxmodel::ElementId> = Vec::new();
     let mut seen = std::collections::BTreeSet::new();
     for (i, o) in doc.objects.iter().enumerate() {
         if o.raw_kind() == "sAns" {
             if let Some(sym) = o.raw_int("sym").filter(|v| *v > 0) {
                 if seen.insert(sym) {
-                    ids.extend(s.expand_groups(PAGE, &[i]));
+                    ids.extend(s.expand_groups(PAGE, &[w.id_at(PAGE, i)]));
                 }
             }
         }

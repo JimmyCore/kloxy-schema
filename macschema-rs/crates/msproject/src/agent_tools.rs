@@ -411,8 +411,8 @@ pub fn run_tool(ctx: &mut ToolCtx, name: &str, input: &Value) -> ToolResult {
             let doc = s.doc(page).ok_or("Blatt nicht gefunden")?;
             let m = msformat::model::sheet(doc);
             let dev = msformat::model::from_handle(handle).and_then(|id| m.device_of(id)).ok_or("Handle ist kein Gerät")?;
-            let idx = dev.text(&kxmodel::Field::Tag).map(|t| t.id.slot_in(&m)).ok_or("Gerät hat kein Kennzeichenfeld")?;
-            s.set_object_text(page, idx, &tag);
+            let id = dev.text(&kxmodel::Field::Tag).map(|t| t.id).ok_or("Gerät hat kein Kennzeichenfeld")?;
+            s.set_object_text(page, id, &tag);
             ctx.changed = true;
             Ok((json!({"ok": true}), format!("Kennzeichen {tag}")))
         }
@@ -421,12 +421,12 @@ pub fn run_tool(ctx: &mut ToolCtx, name: &str, input: &Value) -> ToolResult {
             let handles = handles_of(ctx.session.as_ref(), page, input)?;
             let s = ctx.session.as_mut().ok_or("Kein Dokument geöffnet")?;
             let before = s.doc(page).map(|d| d.objects.len()).unwrap_or(0);
-            let all = s.expand_groups(page, &handles);
+            let all = s.expand_groups_slots(page, &handles);
             let base_len = ctx.proposal.as_ref().map(|p| p.base_len).unwrap_or(0);
             let new_before = before.saturating_sub(base_len);
             let new_removed = all.iter().filter(|i| **i >= base_len).count();
             let s = ctx.session.as_mut().unwrap();
-            s.delete_objects(page, &handles);
+            s.delete_objects_slots(page, &handles);
             let after = s.doc(page).map(|d| d.objects.len()).unwrap_or(0);
             // new objects stay at the end: keep the green highlight on them
             if let Some(p) = ctx.proposal.as_mut() {
@@ -440,7 +440,7 @@ pub fn run_tool(ctx: &mut ToolCtx, name: &str, input: &Value) -> ToolResult {
         }
         "move_objects" => {
             ctx.ensure_proposal()?;
-            let handles = handles_of(ctx.session.as_ref(), page, input)?;
+            let handles = ids_of(ctx.session.as_ref(), page, input)?;
             let (dx, dy) = (num(input, "dx")?, num(input, "dy")?);
             let grid = ctx.grid;
             let (dx, dy) = ((dx / grid).round() * grid, (dy / grid).round() * grid);
@@ -464,7 +464,7 @@ pub fn run_tool(ctx: &mut ToolCtx, name: &str, input: &Value) -> ToolResult {
             if o.is_locked() || o.text().is_none() {
                 return Err("Das ist kein änderbarer Text (Formularteile sind gesperrt)".into());
             }
-            s.set_object_text(page, handle, &text);
+            s.set_object_text_slots(page, handle, &text);
             if let Some(p) = ctx.proposal.as_mut() {
                 p.modified += 1;
             }
@@ -825,8 +825,7 @@ pub fn run_tool(ctx: &mut ToolCtx, name: &str, input: &Value) -> ToolResult {
                     None => {}
                 }
             }
-            // die Schreibwege der Sitzung führen noch Plätze (E2.2)
-            let targets: Vec<(usize, i32)> = ids_to.iter().map(|id| id.slot_in(&m)).map(|i| (i, doc.objects[i].style.tface())).collect();
+            let targets: Vec<(kxmodel::ElementId, i32)> = ids_to.iter().map(|id| (*id, doc.objects[id.slot_in(&m)].style.tface())).collect();
             if targets.is_empty() {
                 return Err("Unter diesen Handles ist kein Text. Texte der Geräte erreichst du über das Handle des Geräts (mit 'kind', z. B. 'sKen' für Kennzeichen).".into());
             }

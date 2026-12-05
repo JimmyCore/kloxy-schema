@@ -87,11 +87,11 @@ impl Session {
             self.ensure_loaded(*num)?;
             let doc = self.doc(*num).ok_or_else(|| std::io::Error::other("Blatt nicht geladen"))?;
             let stale: Vec<usize> = doc.objects.iter().enumerate().filter(|(_, o)| !o.is_locked()).map(|(i, _)| i).collect();
-            self.delete_objects(*num, &stale);
+            self.delete_objects_slots(*num, &stale);
             let mut y = first_y;
             for (c, hd) in spec.headers.iter().enumerate() {
                 if let Some(i) = self.add_text(*num, [xs[c], y], &clip(hd, 10.0, xs[c + 1] - xs[c] - 6.0), 10.0) {
-                    self.set_obj_style(*num, i, Attr::Tface, "2");
+                    self.set_obj_style_slots(*num, i, Attr::Tface, "2");
                 }
             }
             self.add_line(*num, [x0, y - 5.0], [x1, y - 5.0], &super::default_line_style());

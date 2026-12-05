@@ -160,7 +160,7 @@ mod firm_templates {
         fn terminal(&mut self, id: &str, p: P, tag: &str, number: &str) -> P {
             let pins = self.sym(id, p, Some(tag));
             let (_, pt, i) = pins[0].clone();
-            self.w.session.as_mut().unwrap().set_object_text(self.page, i, number);
+            self.w.session.as_mut().unwrap().set_object_text_slots(self.page, i, number);
             pt
         }
         /// Leitung über die Punkte (rechtwinklig angeben)
@@ -178,7 +178,7 @@ mod firm_templates {
             let pin = pins[0].2;
             let (a, z) = d.group_of(pin).unwrap();
             let f = (a..=z).find(|i| d.objects[*i].raw_kind() == "sTx3").expect("Feld Beschreibung");
-            s.set_object_text(self.page, f, what);
+            s.set_object_text_slots(self.page, f, what);
             pins
         }
         fn text(&mut self, p: P, t: &str, size: f64) {
@@ -199,7 +199,7 @@ mod firm_templates {
                 if let Some(range) = s.place_symbol(page, &sym, [x, y], tag.as_deref()) {
                     let pin = s.doc(page).and_then(|d| range.clone().find(|i| d.objects[*i].raw_kind() == "sAns" || d.objects[*i].raw_kind() == "Text"));
                     if let Some(i) = pin {
-                        s.set_object_text(page, i, name);
+                        s.set_object_text_slots(page, i, name);
                     }
                 }
             }

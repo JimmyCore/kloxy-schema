@@ -266,6 +266,26 @@ impl Doc {
         self.next_id = ids.iter().copied().max().map_or(self.next_id, |m| self.next_id.max(m + 1));
     }
 
+    /// Das Objekt mit der Kennung `id`.
+    pub fn obj(&self, id: kxmodel::ElementId) -> Option<&Obj> {
+        self.objects.get(self.slot_of(id.as_u32())?)
+    }
+
+    /// Plätze der Objekte mit den Kennungen `ids`, in derselben Reihenfolge; was es nicht (mehr) gibt, fällt weg.
+    pub(crate) fn slots_of(&self, ids: &[kxmodel::ElementId]) -> Vec<usize> {
+        if ids.len() <= 4 {
+            return ids.iter().filter_map(|id| self.slot_of(id.as_u32())).collect();
+        }
+        let at: std::collections::HashMap<u32, usize> = self.ids().into_iter().enumerate().map(|(i, id)| (id, i)).collect();
+        ids.iter().filter_map(|id| at.get(&id.as_u32()).copied()).collect()
+    }
+
+    /// Kennungen der Objekte an den Plätzen `slots` (was es nicht gibt, fällt weg).
+    pub(crate) fn ids_at(&self, slots: &[usize]) -> Vec<kxmodel::ElementId> {
+        let ids = self.ids();
+        slots.iter().filter_map(|i| ids.get(*i).map(|id| kxmodel::ElementId::from_u32(*id))).collect()
+    }
+
     /// Platz des Objekts mit Kennung `id` in der Objektliste.
     pub fn slot_of(&self, id: u32) -> Option<usize> {
         if id == 0 {

@@ -38,7 +38,14 @@ impl Session {
 
     /// Sets the text of an object and fits its rect width (keeping the
     /// justified edge in place).
-    pub fn set_object_text(&mut self, num: i64, idx: usize, text: &str) {
+    pub fn set_object_text(&mut self, num: i64, id: kxmodel::ElementId, text: &str) {
+        if let Some(i) = self.doc(num).and_then(|d| d.slot_of(id.as_u32())) {
+            self.set_object_text_slots(num, i, text);
+        }
+    }
+
+    /// Wie `set_object_text`, mit dem Platz eines eben gesetzten Objekts (bis E2.3 das Setzen Kennungen liefert).
+    pub fn set_object_text_slots(&mut self, num: i64, idx: usize, text: &str) {
         let Some(doc) = self.doc_mut(num) else { return };
         let enc = doc.enc;
         let Some(o) = doc.objects.get_mut(idx) else { return };
@@ -67,7 +74,7 @@ impl Session {
             }
         }
         if kind == "sTyp" {
-            self.set_device_type(num, idx, text);
+            self.set_device_type_slots(num, idx, text);
         }
         // connection name: main.ewm keeps it in the `ans` lines of the Sym
         // (EWF and the linking of interruption points read it there)
@@ -114,7 +121,13 @@ impl Session {
     }
 
     /// Moves objects (whole device groups are expanded by the caller).
-    pub fn move_objects(&mut self, num: i64, idx: &[usize], dx: f64, dy: f64) {
+    pub fn move_objects(&mut self, num: i64, ids: &[kxmodel::ElementId], dx: f64, dy: f64) {
+        let idx = self.doc(num).map(|d| d.slots_of(ids)).unwrap_or_default();
+        self.move_objects_slots(num, &idx, dx, dy);
+    }
+
+    /// Wie `move_objects`, mit Plätzen eben gesetzter Objekte (bis E2.3).
+    pub fn move_objects_slots(&mut self, num: i64, idx: &[usize], dx: f64, dy: f64) {
         let pins_before = if self.follow_wires { self.doc(num).map(|d| wires::pins(d, idx)).unwrap_or_default() } else { vec![] };
         self.follow_wires(num, &pins_before, idx, dx, dy);
         let Some(doc) = self.doc_mut(num) else { return };
@@ -145,8 +158,14 @@ impl Session {
         }
     }
 
+    /// Die Objekte mit ganzen Gerätegruppen, in Zeichenreihenfolge.
+    pub fn expand_groups(&self, num: i64, ids: &[kxmodel::ElementId]) -> Vec<kxmodel::ElementId> {
+        let Some(doc) = self.doc(num) else { return vec![] };
+        doc.ids_at(&self.expand_groups_slots(num, &doc.slots_of(ids)))
+    }
+
     /// Indices including complete device groups.
-    pub fn expand_groups(&self, num: i64, idx: &[usize]) -> Vec<usize> {
+    pub fn expand_groups_slots(&self, num: i64, idx: &[usize]) -> Vec<usize> {
         let Some(doc) = self.doc(num) else { return vec![] };
         let groups = doc.groups();
         let mut set = BTreeSet::new();
@@ -161,8 +180,15 @@ impl Session {
         set.into_iter().collect()
     }
 
-    pub fn delete_objects(&mut self, num: i64, idx: &[usize]) {
-        let all = self.expand_groups(num, idx);
+    /// Löscht die Objekte (Gerätegruppen ganz).
+    pub fn delete_objects(&mut self, num: i64, ids: &[kxmodel::ElementId]) {
+        let idx = self.doc(num).map(|d| d.slots_of(ids)).unwrap_or_default();
+        self.delete_objects_slots(num, &idx);
+    }
+
+    /// Wie `delete_objects`, mit Plätzen eben gesetzter Objekte (bis E2.3).
+    pub fn delete_objects_slots(&mut self, num: i64, idx: &[usize]) {
+        let all = self.expand_groups_slots(num, idx);
         let removed_pins = if self.auto_break { self.doc(num).map(|d| wires::pins(d, &all)).unwrap_or_default() } else { vec![] };
         let Some(doc) = self.doc_mut(num) else { return };
         let mut syms = Vec::new();
@@ -188,9 +214,14 @@ impl Session {
 
     // ------------------------------------------------------------ arrange
 
-    /// Moves objects (groups complete) to the front (end of list) or back.
-    pub fn reorder(&mut self, num: i64, idx: &[usize], to_front: bool) -> Vec<usize> {
-        let all = self.expand_groups(num, idx);
+    /// Moves objects (groups complete) to the front (end of list) or back. Die Kennungen bleiben.
+    pub fn reorder(&mut self, num: i64, ids: &[kxmodel::ElementId], to_front: bool) {
+        let idx = self.doc(num).map(|d| d.slots_of(ids)).unwrap_or_default();
+        self.reorder_slots(num, &idx, to_front);
+    }
+
+    fn reorder_slots(&mut self, num: i64, idx: &[usize], to_front: bool) -> Vec<usize> {
+        let all = self.expand_groups_slots(num, idx);
         let Some(doc) = self.doc_mut(num) else { return vec![] };
         let set: BTreeSet<usize> = all.iter().copied().collect();
         let mut moved = Vec::new();
@@ -214,8 +245,9 @@ impl Session {
     }
 
     /// Snaps objects to the grid (devices by their insertion point).
-    pub fn align_to_grid(&mut self, num: i64, idx: &[usize], grid: f64) {
-        let all = self.expand_groups(num, idx);
+    pub fn align_to_grid(&mut self, num: i64, ids: &[kxmodel::ElementId], grid: f64) {
+        let idx = self.doc(num).map(|d| d.slots_of(ids)).unwrap_or_default();
+        let all = self.expand_groups_slots(num, &idx);
         let Some(doc) = self.doc(num) else { return };
         let mut units: Vec<(Vec<usize>, [f64; 2])> = Vec::new();
         let groups = doc.groups();
@@ -243,15 +275,15 @@ impl Session {
             let dx = (p[0] / grid).round() * grid - p[0];
             let dy = (p[1] / grid).round() * grid - p[1];
             if dx != 0.0 || dy != 0.0 {
-                self.move_objects(num, &ids, dx, dy);
+                self.move_objects_slots(num, &ids, dx, dy);
             }
         }
     }
 
     /// Protect (`_lck`) or unprotect drawing objects. Device parts are skipped.
-    pub fn set_protected(&mut self, num: i64, idx: &[usize], protect: bool) {
+    pub fn set_protected(&mut self, num: i64, ids: &[kxmodel::ElementId], protect: bool) {
         let Some(doc) = self.doc_mut(num) else { return };
-        for &i in idx {
+        for i in doc.slots_of(ids) {
             let Some(o) = doc.objects.get_mut(i) else { continue };
             let k = o.raw_kind();
             let base = style::base_kind(&k).to_string();
@@ -318,12 +350,12 @@ impl Session {
     /// Rotates (multiples of 90°) or mirrors free drawing objects around
     /// the centre of their bounding box. Devices are skipped (EWF's
     /// storage of rotated devices is not known yet). Returns skipped count.
-    pub fn transform_graphics(&mut self, num: i64, idx: &[usize], op: Transform) -> usize {
+    pub fn transform_graphics(&mut self, num: i64, ids: &[kxmodel::ElementId], op: Transform) -> usize {
         let Some(doc) = self.doc(num) else { return 0 };
         let groups = doc.groups();
         let mut free = Vec::new();
         let mut skipped = 0;
-        for &i in idx {
+        for i in doc.slots_of(ids) {
             if groups.iter().any(|(s, e)| *s <= i && i <= *e) {
                 skipped += 1;
             } else {
@@ -394,7 +426,14 @@ impl Session {
 
     /// Changes a style attribute of an object; later objects keep their look
     /// because the writer re-inserts what they need.
-    pub fn set_obj_style(&mut self, num: i64, idx: usize, attr: Attr, value: &str) {
+    pub fn set_obj_style(&mut self, num: i64, id: kxmodel::ElementId, attr: Attr, value: &str) {
+        if let Some(i) = self.doc(num).and_then(|d| d.slot_of(id.as_u32())) {
+            self.set_obj_style_slots(num, i, attr, value);
+        }
+    }
+
+    /// Wie `set_obj_style`, mit dem Platz eines eben gesetzten Objekts (bis E2.3).
+    pub fn set_obj_style_slots(&mut self, num: i64, idx: usize, attr: Attr, value: &str) {
         let Some(doc) = self.doc_mut(num) else { return };
         let Some(o) = doc.objects.get_mut(idx) else { return };
         o.style.set(attr, value);

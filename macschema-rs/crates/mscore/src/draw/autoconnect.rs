@@ -151,10 +151,9 @@ impl Workspace {
         }
         let items = self.page_items(page);
         let pins = self.pin_marks(page);
-        let Some(doc) = self.session.as_ref().and_then(|s| s.doc(page)) else { return vec![] };
         let Some(m) = self.session.as_ref().and_then(|s| s.model(page)) else { return vec![] };
         // Gruppe = Platz des Geräts im Modell (gleiche Reihenfolge wie die Gruppen des Blatts)
-        let group_of = |o: usize| match m.what(o.eid(&m)) {
+        let group_of = |o: kxmodel::ElementId| match m.what(o) {
             kxmodel::What::Device { dev, .. } => Some(*dev),
             _ => None,
         };
@@ -170,11 +169,11 @@ impl Workspace {
             let f = frames.entry(gi).or_insert(r);
             *f = [f[0].min(r[0]), f[1].min(r[1]), f[2].max(r[2]), f[3].max(r[3])];
         }
-        let mut obstacles = msproject::geom::device_frames(doc, &items);
+        let mut obstacles = msproject::geom::device_frames(&m, &items);
         // Anschlüsse mit ihrem Gerät, Leitungen mit den Geräten an ihrem Netz
         let mut pin_dev: Vec<(P, usize)> = m.devices.iter().enumerate().flat_map(|(g, d)| d.pins.iter().map(move |p| (p.at, g))).collect();
         let graph = self.net_graph(page);
-        let net_devs: Vec<HashSet<usize>> = graph.nets.iter().map(|n| n.pins.iter().filter_map(|p| group_of(p.obj)).collect()).collect();
+        let net_devs: Vec<HashSet<usize>> = graph.nets.iter().map(|n| n.pins.iter().filter_map(|p| m.at_pos(p.obj).and_then(group_of)).collect()).collect();
         let mut wire_segs: Vec<([f64; 4], HashSet<usize>)> = Vec::new();
         for w in &m.wires {
             let devs = graph.net_of_obj.get(&w.id.slot_in(&m)).and_then(|k| net_devs.get(*k)).cloned().unwrap_or_default();

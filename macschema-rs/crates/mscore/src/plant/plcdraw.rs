@@ -22,7 +22,7 @@ use crate::commands::CommandOut;
 use crate::out::out;
 use crate::plant::plc::{plc_catalog, slot_arg, station_id};
 use crate::workspace::Workspace;
-use kxmodel::Field;
+use kxmodel::{ElementId, Field};
 use msformat::model::{Slot, Sym};
 use msformat::project::rec_index;
 use msformat::session::xref::que_slots;
@@ -372,23 +372,16 @@ fn home(all: &[Drawn], st: &Station, slots: &[String]) -> Option<(String, String
 }
 
 /// Objekte eines gesetzten Symbols auf seinem Blatt: Index je Feldart, Anschlüsse in Reihenfolge.
-fn parts(w: &Workspace, page: i64, sym: i64) -> (HashMap<Field, usize>, Vec<usize>) {
-    w.session
-        .as_ref()
-        .and_then(|s| s.model(page))
-        .map(|m| {
-            let (f, pins) = m.parts_of_device(sym.dev());
-            (f.into_iter().map(|(k, v)| (k, v.slot_in(&m))).collect(), pins.into_iter().map(|i| i.slot_in(&m)).collect())
-        })
-        .unwrap_or_default()
+fn parts(w: &Workspace, page: i64, sym: i64) -> (HashMap<Field, ElementId>, Vec<ElementId>) {
+    w.session.as_ref().and_then(|s| s.model(page)).map(|m| m.parts_of_device(sym.dev())).map(|(f, pins)| (f.into_iter().collect(), pins)).unwrap_or_default()
 }
 
-fn text_of(w: &Workspace, page: i64, i: usize) -> String {
-    w.session.as_ref().and_then(|s| s.doc(page)).and_then(|d| d.objects.get(i)).and_then(|o| o.text()).unwrap_or_default()
+fn text_of(w: &Workspace, page: i64, i: ElementId) -> String {
+    w.session.as_ref().and_then(|s| s.doc(page)).and_then(|d| d.obj(i)).and_then(|o| o.text()).unwrap_or_default()
 }
 
 /// Setzt einen Text nur, wenn er anders ist. Gibt zurück, ob sich etwas geändert hat.
-fn put(w: &mut Workspace, page: i64, i: Option<usize>, t: &str) -> bool {
+fn put(w: &mut Workspace, page: i64, i: Option<ElementId>, t: &str) -> bool {
     let Some(i) = i else { return false };
     if text_of(w, page, i) == t {
         return false;
@@ -779,7 +772,7 @@ pub fn sync(w: &mut Workspace) -> usize {
                 let st = proj.station(id).expect("card_of liefert Stationen des Projekts");
                 let l = layout(&cat, st);
                 let Some(m) = msplc::assign::module_type(&cat, st, &l, slot) else { continue };
-                let name = text_of(w, d.page, f.get(&Field::Desc).copied().unwrap_or(usize::MAX));
+                let name = f.get(&Field::Desc).map(|i| text_of(w, d.page, *i)).unwrap_or_default();
                 let Some(ch) = m.channel(name.trim()) else { continue };
                 let [sig, addr, dp, txt] = channel_texts(&cat, st, slot, ch);
                 for (k, t) in [(Field::Desc, ch.name.clone()), (Field::Text(4), addr), (Field::Text(3), sig), (Field::Text(1), dp), (Field::Text(2), txt)] {
@@ -1085,9 +1078,9 @@ pub fn select(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let Some(d) = drawn(w).into_iter().find(|d| d.sym == sym) else { return out(w, false, "Symbol nicht gefunden.", vec![]) };
     let _ = w.session.as_mut().map(|s| s.ensure_loaded(d.page));
     let Some(m) = w.session.as_ref().and_then(|s| s.model(d.page)) else { return out(w, false, "Symbol nicht gefunden.", vec![]) };
-    let sel: Vec<usize> = match m.device_by_id(sym.dev()) {
-        Some(dev) => dev.members.iter().map(|i| i.slot_in(&m)).collect(),
-        None => m.texts_of_device(sym.dev()).map(|t| t.id.slot_in(&m)).collect(),
+    let sel: Vec<ElementId> = match m.device_by_id(sym.dev()) {
+        Some(dev) => dev.members.clone(),
+        None => m.texts_of_device(sym.dev()).map(|t| t.id).collect(),
     };
     if sel.is_empty() {
         return out(w, false, "Symbol nicht gefunden.", vec![]);
@@ -1101,7 +1094,7 @@ pub fn select(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
             }
         }
     }
-    w.select(d.page, sel.clone());
+    w.select_ids(d.page, sel.clone());
     let focus = (bb[0] < bb[2]).then(|| [(bb[0] + bb[2]) / 2.0, (bb[1] + bb[3]) / 2.0]);
     w.goto = Some(crate::draw::xlink::Goto { page: d.page, selection: sel, focus, flash: focus.map(|_| bb), scroll: true, ..Default::default() });
     out(w, true, format!("/{}", d.lage), vec![])
@@ -1491,7 +1484,7 @@ pub(crate) fn pick_box_at(w: &mut Workspace, ev: &crate::draw::tools::InputEv) -
                     let (x0, x1) = pts.iter().fold((f64::MAX, f64::MIN), |a, p| (a.0.min(p[0]), a.1.max(p[0])));
                     let (y0, y1) = pts.iter().fold((f64::MAX, f64::MIN), |a, p| (a.0.min(p[1]), a.1.max(p[1])));
                     let on = (x0..=x1).contains(&ev.x) && (y0..=y1).contains(&ev.y);
-                    let plc = m.device_of(o.eid(&m)).filter(|d| d.symbol == o.eid(&m)).and_then(|d| d.device.map(|x| x.sym())).and_then(|sym| s.project()?.sym(sym)).is_some_and(|r| {
+                    let plc = m.device_of(o).filter(|d| d.symbol == o).and_then(|d| d.device.map(|x| x.sym())).and_then(|sym| s.project()?.sym(sym)).is_some_and(|r| {
                         let g = r.get_str("sign").unwrap_or_default();
                         (ps::role_of(g.trim()) == Some(PlcRole::Channel) && ps::is_plc_symbol(g.trim())) || r.get_str("kind").is_some_and(|k| k.trim().starts_with("LAbb_"))
                     });
@@ -1500,20 +1493,20 @@ pub(crate) fn pick_box_at(w: &mut Workspace, ev: &crate::draw::tools::InputEv) -
                 _ => None,
             })
         };
-        let as_box = |o: usize| {
-            let d = m.device_of(o.eid(&m))?;
-            let (a, b, sym) = (d.id.slot_in(&m), d.last().slot_in(&m), d.device?.sym());
+        let as_box = |o: ElementId| {
+            let d = m.device_of(o)?;
+            let sym = d.device?.sym();
             let rec = s.project().and_then(|p| p.sym(sym));
             let sign = rec.and_then(|r| r.get_str("sign")).unwrap_or_default();
             let sign = sign.trim();
             let native = rec.and_then(|r| r.get_str("kind")).is_some_and(|k| k.trim().starts_with("LAbb_"));
-            ((ps::is_plc_symbol(sign) && ps::role_of(sign) == Some(PlcRole::Channel)) || native).then_some((a, b))
+            ((ps::is_plc_symbol(sign) && ps::role_of(sign) == Some(PlcRole::Channel)) || native).then(|| d.members.clone())
         };
-        crate::base::geometry::hit(&items, [ev.x, ev.y], ev.tol * 1.5, |o| m.has(o.eid(&m))).and_then(as_box).or_else(|| inside().and_then(as_box))
+        crate::base::geometry::hit(&items, [ev.x, ev.y], ev.tol * 1.5, |o| m.has(o)).and_then(as_box).or_else(|| inside().and_then(as_box))
     };
     match found {
-        Some((a, b)) => {
-            w.select(ev.page, (a..=b).collect::<Vec<usize>>());
+        Some(ids) => {
+            w.select_ids(ev.page, ids);
             true
         }
         None => false,
@@ -1783,8 +1776,8 @@ pub fn hints(w: &Workspace, page: i64) -> Vec<msformat::draw::Item> {
     for t in m.dev_texts().filter(|t| t.text.trim().is_empty()) {
         let Some(role) = t.device.and_then(|x| roles.get(&x.sym())) else { continue };
         let Some(label) = ps::hint(*role, &t.field) else { continue };
-        if let Some(prim) = d.objects.get(t.id.slot_in(&m)).and_then(|o| msformat::draw::hint_prim(o, label)) {
-            out.push(msformat::draw::Item { prim, obj: Some(t.id.slot_in(&m)) });
+        if let Some(prim) = d.obj(t.id).and_then(|o| msformat::draw::hint_prim(o, label)) {
+            out.push(msformat::draw::Item { prim, obj: Some(t.id) });
         }
     }
     out.sort_by_key(|it| it.obj);

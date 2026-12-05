@@ -38,8 +38,15 @@ impl Session {
         TagFormat { mode: parts.first().copied().unwrap_or("man").to_string(), prefix: parts.contains(&"pre"), upper: parts.contains(&"upr"), per_anl: parts.first() == Some(&"nrm") }
     }
 
-    /// Sets the article type of the device containing object `idx`.
-    pub fn set_device_type(&mut self, num: i64, idx: usize, typ: &str) {
+    /// Sets the article type of the device containing element `id`.
+    pub fn set_device_type(&mut self, num: i64, id: kxmodel::ElementId, typ: &str) {
+        if let Some(i) = self.doc(num).and_then(|d| d.slot_of(id.as_u32())) {
+            self.set_device_type_slots(num, i, typ);
+        }
+    }
+
+    /// Like [`Session::set_device_type`] with the place in the object list (freshly placed objects, until E2.3).
+    pub fn set_device_type_slots(&mut self, num: i64, idx: usize, typ: &str) {
         let typ = typ.trim().to_string();
         let Some(doc) = self.doc(num) else { return };
         let Some((s, e)) = doc.group_of(idx) else { return };

@@ -68,7 +68,7 @@ impl Workspace {
             return Err("Nichts gewählt.".into());
         }
         let page = self.sel_page;
-        let sel = self.sel();
+        let sel = self.sel_ids();
         let clip = self.session.as_ref().ok_or("Kein Schema geöffnet.")?.copy(page, &sel).ok_or("Kopieren nicht möglich.")?;
         let n = clip.objs.len();
         if n == 0 {
@@ -94,7 +94,7 @@ pub fn cut(w: &mut Workspace) -> CommandOut {
         Ok(n) => n,
         Err(e) => return no(w, e),
     };
-    let sel = w.sel();
+    let sel = w.sel_ids();
     w.checkpoint();
     w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").delete_objects(page, &sel);
     w.selection.clear();
@@ -145,6 +145,6 @@ pub fn paste(w: &mut Workspace, arg: Option<&str>, original: bool) -> CommandOut
     }
     m.push('.');
     let pages = all_pages(w);
-    w.goto = Some(crate::draw::xlink::Goto { page, selection: w.sel(), message: m.clone(), ..Default::default() });
+    w.goto = Some(crate::draw::xlink::Goto { page, selection: w.sel_ids(), message: m.clone(), ..Default::default() });
     ok(w, m, pages)
 }

@@ -68,7 +68,7 @@ pub struct PlacePlan {
     pub guides: Vec<[f64; 4]>,
     /// Leitungen, die der Klick nicht auftrennt (ein Abzweig läge sonst frei im Gerät)
     #[serde(skip)]
-    pub keep: Vec<usize>,
+    pub keep: Vec<kxmodel::ElementId>,
 }
 
 /// Geometrie des Symbols in der gewählten Stellung (einmal je Symbol, Drehung und Spiegelung).
@@ -102,7 +102,7 @@ struct Eval {
     score: usize,
     /// Leitungen, die nicht aufgetrennt werden, weil auf dem Stück zwischen den Anschlüssen ein Abzweig, Punkt oder Anschluss liegt
     /// (er hinge sonst frei im Gerät)
-    keep: Vec<usize>,
+    keep: Vec<kxmodel::ElementId>,
 }
 
 /// Liegt auf dem Stück a–b (achsenparallel) im Inneren ein Kandidat des Fangindex (Leitungsende, Punkt, Anschluss)?
@@ -126,18 +126,19 @@ fn carries(ix: &SnapIndex, a: P, b: P) -> bool {
 
 /// Prüft die Lage `pins` (absolut): welche Leitungen trennt ein Klick auf (`bind`), welche Anschlüsse sind verbunden.
 /// Gesperrte Leitungen (`locked`: Objektnummern) trennt kein Klick auf (die Sperre fiele sonst mit der Lage der Leitung weg).
-fn eval(ix: &SnapIndex, pins: &[P], bind: bool, locked: &HashSet<usize>) -> Eval {
+fn eval(ix: &SnapIndex, pins: &[P], bind: bool, locked: &HashSet<kxmodel::ElementId>) -> Eval {
     let mut ids: Vec<u32> = Vec::new();
     for p in pins {
         ids.extend(ix.segs_near(*p, 0.02));
     }
     ids.sort_unstable();
     ids.dedup();
-    ids.retain(|i| !locked.contains(&(ix.seg_obj[*i as usize] as usize)));
-    let mut splits = if bind { plan_break_wires(ids.iter().map(|i| (ix.seg_obj[*i as usize] as usize, ix.segs[*i as usize])), pins) } else { vec![] };
+    ids.retain(|i| !locked.contains(&ix.seg_obj[*i as usize]));
+    // `idx` der Auftrennung: Stück im Fangindex
+    let mut splits = if bind { plan_break_wires(ids.iter().map(|i| (*i as usize, ix.segs[*i as usize])), pins) } else { vec![] };
     // ein Abzweig auf dem herausgeschnittenen Stück: diese Leitung bleibt ganz (der Klick bekommt sie als gesperrt mit)
-    let keep: Vec<usize> = splits.iter().filter(|s| carries(ix, [s.first[2], s.first[3]], [s.second[0], s.second[1]])).map(|s| s.idx).collect();
-    splits.retain(|s| !keep.contains(&s.idx));
+    let keep: Vec<kxmodel::ElementId> = splits.iter().filter(|s| carries(ix, [s.first[2], s.first[3]], [s.second[0], s.second[1]])).map(|s| ix.seg_obj[s.idx]).collect();
+    splits.retain(|s| !keep.contains(&ix.seg_obj[s.idx]));
     // ein Symbol mit einem einzigen Anschluss (Klemme) sitzt mitten auf der Leitung und ist damit verbunden; bei mehrpoligen gilt
     // nur das Einbinden oder ein Leitungsende (sonst zöge der Magnet ein quer stehendes Gerät mit einem Anschluss an die Leitung)
     let single = pins.len() == 1;
@@ -156,7 +157,7 @@ fn eval(ix: &SnapIndex, pins: &[P], bind: bool, locked: &HashSet<usize>) -> Eval
 /// Die beste Verschiebung des Einfügepunkts `c`: Kandidaten sind das Auflegen eines Anschlusses auf eine waagrechte oder
 /// senkrechte Leitung (nur quer zur Leitung) und auf einen Anschluss oder ein Leitungsende in `reach`. Gewählt wird die Lage mit den
 /// meisten verbundenen Anschlüssen, bei Gleichstand die kleinste Verschiebung (Verschiebung null gewinnt, wenn sie schon passt).
-fn best_shift(ix: &SnapIndex, c: P, rel: &[P], reach: f64, bind: bool, locked: &HashSet<usize>) -> (P, Eval) {
+fn best_shift(ix: &SnapIndex, c: P, rel: &[P], reach: f64, bind: bool, locked: &HashSet<kxmodel::ElementId>) -> (P, Eval) {
     let mut shifts: Vec<P> = vec![[0.0, 0.0]];
     for r in rel.iter().take(MAX_PINS) {
         let p = add(c, *r);

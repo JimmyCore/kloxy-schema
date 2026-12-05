@@ -6,16 +6,15 @@ use crate::draw::tools::{Drag, InputEv, InputOut, Tool};
 use crate::out::{no, out};
 use crate::workspace::Workspace;
 use msformat::draw::P;
-use msformat::model::Slot;
 
 impl Workspace {
     /// Bezugspunkt einer Auswahl beim Ziehen mit der Maus: der erste Anschluss (so wie die Geräte im Raster sitzen), sonst die
     /// linke untere Ecke der Umrisse; `None`, wenn die Objekte keine Geometrie haben. Dieser Punkt landet beim Ziehen auf dem Raster.
-    pub(crate) fn drag_anchor(&self, page: i64, ids: &[usize]) -> Option<P> {
-        let doc = self.session.as_ref()?.doc(page)?;
+    pub(crate) fn drag_anchor(&self, page: i64, ids: &[kxmodel::ElementId]) -> Option<P> {
+        let s = self.session.as_ref()?;
         let m = self.session.as_ref()?.model(page)?;
         let mut ids = ids.to_vec();
-        ids.sort_unstable();
+        m.sort_by_order(&mut ids);
         let mut lo: Option<P> = None;
         let mut grow = |x: f64, y: f64| {
             if x.is_finite() && y.is_finite() {
@@ -24,16 +23,16 @@ impl Workspace {
         };
         // der erste Anschluss der Auswahl landet auf dem Raster
         for &i in &ids {
-            if let Some(p) = m.pin_at(i.eid(&m)).map(|p| p.at).filter(|p| p[0].is_finite() && p[1].is_finite()) {
+            if let Some(p) = m.pin_at(i).map(|p| p.at).filter(|p| p[0].is_finite() && p[1].is_finite()) {
                 return Some(p);
             }
         }
         // sonst die linke untere Ecke: Linien mit ihren Enden, alles andere mit seinem Umriss
         for &i in &ids {
-            if let Some((a, b)) = m.line_ends(i.eid(&m)) {
+            if let Some((a, b)) = m.line_ends(i) {
                 grow(a[0], a[1]);
                 grow(b[0], b[1]);
-            } else if let Some(b) = doc.objects.get(i).and_then(|o| o.bbox()) {
+            } else if let Some(b) = s.obj_bbox(page, i) {
                 grow(b[0], b[1]);
                 grow(b[2], b[3]);
             }
@@ -46,11 +45,11 @@ impl Workspace {
         if self.selection.is_empty() {
             return Err("Verschieben: erst die Objekte wählen.".into());
         }
-        let sel = self.sel();
+        let sel = self.sel_ids();
         let page = self.sel_page;
         self.tool.cancel();
         self.tool.tool = Tool::Move;
-        self.select(page, sel);
+        self.select_ids(page, sel);
         Ok("VERSCHIEBEN Basispunkt angeben (Esc bricht ab)".into())
     }
 
@@ -76,7 +75,7 @@ impl Workspace {
                 }
                 match self.tool.drag.is_some() {
                     false => {
-                        let sel = self.sel();
+                        let sel = self.sel_ids();
                         let (pins, frame) = self.drag_pins(ev.page, &sel);
                         self.tool.drag = Some(Drag { page: ev.page, start: c, moved: sel, d: [0.0, 0.0], anchor: None, active: true, exact: true, pins, frame });
                         self.set_message("Zielpunkt angeben (Esc bricht ab)");
@@ -129,21 +128,21 @@ pub fn nudge(w: &mut Workspace, arg: Option<&str>) -> crate::commands::CommandOu
     let page = w.sel_page;
     let (grid, _) = w.grid_of(page);
     let d = [sx * grid, sy * grid];
-    let sel = w.sel();
+    let sel = w.sel_ids();
     let locks = w.has_locks(page);
     let merge = !locks && w.nudged.as_ref().map(|(g, p, s, t)| *g == w.gen && *p == page && *s == sel && t.elapsed() <= crate::workspace::NUDGE_WINDOW).unwrap_or(false);
     let intact = w.locks_intact(page);
     if !merge {
         w.checkpoint();
     }
-    let map = w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").move_with_wires(page, &sel, d, &crate::draw::tools::follow_route, true);
+    w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").move_with_wires(page, &sel, d, &crate::draw::tools::follow_route, true);
     if !merge && intact && !w.locks_intact(page) {
         w.rollback();
         return fail(w, "Verschieben nicht möglich: eine gesperrte Leitung hängt daran. Erst entsperren.");
     }
-    w.select(page, sel.iter().filter_map(|i| map.get(*i).copied().flatten()).collect::<Vec<usize>>());
+    w.select_ids(page, sel.iter().copied());
     w.touch(page);
-    w.nudged = Some((w.gen, page, w.sel(), std::time::Instant::now()));
+    w.nudged = Some((w.gen, page, w.sel_ids(), std::time::Instant::now()));
     let n = (sx.abs() + sy.abs()).round() as i64;
     out(w, true, format!("Um {n} Rasterschritt(e) verschoben."), vec![page])
 }

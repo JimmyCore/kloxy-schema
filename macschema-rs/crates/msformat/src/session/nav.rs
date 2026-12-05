@@ -80,8 +80,8 @@ pub struct PageLink {
 impl Session {
     /// Is object `idx` of page `num` a link the user would click (contact
     /// mirror slot, place text "/12.3", interruption point)?
-    pub fn is_link_object(&self, num: i64, idx: usize) -> bool {
-        let Some(o) = self.doc(num).and_then(|d| d.objects.get(idx)) else { return false };
+    pub fn is_link_object(&self, num: i64, id: kxmodel::ElementId) -> bool {
+        let Some(o) = self.doc(num).and_then(|d| d.obj(id)) else { return false };
         match o.raw_kind().as_str() {
             "sQue" | "sLge" => true,
             "Symb" => o.raw_get("kind").map(|k| is_reference_kind(&k)).unwrap_or(false),
@@ -99,8 +99,9 @@ impl Session {
     }
 
     /// The place text of object `idx` (the object itself or the `sLge` of its group).
-    pub fn place_text_of(&self, num: i64, idx: usize) -> Option<String> {
+    pub fn place_text_of(&self, num: i64, id: kxmodel::ElementId) -> Option<String> {
         let doc = self.doc(num)?;
+        let idx = doc.slot_of(id.as_u32())?;
         let o = doc.objects.get(idx)?;
         if matches!(o.raw_kind().as_str(), "sLge" | "sQue") {
             return o.text().filter(|t| t.trim().starts_with('/'));
@@ -110,8 +111,8 @@ impl Session {
     }
 
     /// Web address of object `idx` (a text with a link like "https://…").
-    pub fn url_of(&self, num: i64, idx: usize) -> Option<String> {
-        self.doc(num)?.objects.get(idx)?.text().and_then(|t| url_in(&t))
+    pub fn url_of(&self, num: i64, id: kxmodel::ElementId) -> Option<String> {
+        self.doc(num)?.obj(id)?.text().and_then(|t| url_in(&t))
     }
 
     /// Texts with a web address on a page: area and address (for the PDF).
@@ -150,7 +151,7 @@ impl Session {
                 continue;
             }
             let Some(bb) = o.bbox() else { continue };
-            let target = self.link_targets(num, i).into_iter().find_map(|t| Some((t.page, t.pt?)));
+            let target = self.link_targets_slots(num, i).into_iter().find_map(|t| Some((t.page, t.pt?)));
             let target = match target {
                 Some(t) => Some(t),
                 None => match self.place_of_text(&text) {
@@ -188,8 +189,13 @@ impl Session {
         self.model(num).and_then(|m| m.device_by_id(crate::model::device_id(sym)).map(|d| d.pins.iter().filter_map(|p| m.pos_of(p.id)).collect())).unwrap_or_default()
     }
 
-    /// `Sym` index of the device group that contains object `idx`.
-    pub fn sym_of_object(&self, num: i64, idx: usize) -> Option<i64> {
+    /// `Sym` index of the device group that contains object `id`.
+    pub fn sym_of_object(&self, num: i64, id: kxmodel::ElementId) -> Option<i64> {
+        self.sym_of_object_slots(num, self.doc(num)?.slot_of(id.as_u32())?)
+    }
+
+    /// Wie `sym_of_object`, mit dem Platz in der Objektliste.
+    pub fn sym_of_object_slots(&self, num: i64, idx: usize) -> Option<i64> {
         let doc = self.doc(num)?;
         if let Some(s) = doc.objects.get(idx)?.raw_int("sym").filter(|s| *s > 0) {
             return Some(s);
@@ -239,9 +245,17 @@ impl Session {
 
     /// Where object `idx` of page `num` links to. A click on a contact
     /// mirror slot (`sQue`) gives only the contact of that slot.
-    pub fn link_targets(&self, num: i64, idx: usize) -> Vec<LinkTarget> {
+    pub fn link_targets(&self, num: i64, id: kxmodel::ElementId) -> Vec<LinkTarget> {
+        match self.doc(num).and_then(|d| d.slot_of(id.as_u32())) {
+            Some(idx) => self.link_targets_slots(num, idx),
+            None => vec![],
+        }
+    }
+
+    /// Wie `link_targets`, mit dem Platz in der Objektliste.
+    pub fn link_targets_slots(&self, num: i64, idx: usize) -> Vec<LinkTarget> {
         let (Some(p), Some(doc)) = (self.project(), self.doc(num)) else { return vec![] };
-        let Some(sym) = self.sym_of_object(num, idx) else { return vec![] };
+        let Some(sym) = self.sym_of_object_slots(num, idx) else { return vec![] };
         let Some(r) = p.sym(sym) else { return vec![] };
         let slots = que_slots(r);
         let obj = &doc.objects[idx];
@@ -276,12 +290,18 @@ impl Session {
         out
     }
 
-    /// Objects (whole device group) of `sym` on its page. Loads the page.
-    pub fn locate_sym(&mut self, sym: i64) -> Option<(i64, Vec<usize>)> {
+    /// Objekte (das ganze Gerät) von `sym` auf seinem Blatt. Lädt das Blatt.
+    pub fn locate_sym(&mut self, sym: i64) -> Option<(i64, Vec<kxmodel::ElementId>)> {
+        let (page, v) = self.locate_sym_slots(sym)?;
+        Some((page, self.doc(page)?.ids_at(&v)))
+    }
+
+    /// Wie `locate_sym`, mit Plätzen.
+    pub fn locate_sym_slots(&mut self, sym: i64) -> Option<(i64, Vec<usize>)> {
         let t = self.target_of(sym)?;
         self.ensure_loaded(t.page).ok()?;
         let doc = self.doc(t.page)?;
         let i = doc.objects.iter().position(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(sym))?;
-        Some((t.page, self.expand_groups(t.page, &[i])))
+        Some((t.page, self.expand_groups_slots(t.page, &[i])))
     }
 }
