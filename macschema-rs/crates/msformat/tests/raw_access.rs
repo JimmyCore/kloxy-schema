@@ -17,7 +17,7 @@
 use std::path::{Path, PathBuf};
 
 /// Höchstzahl der Umrechnungen Handle/Kennung und Datensatz/Gerät ausserhalb von `msformat` (ohne Tests und Proben).
-const BRIDGE_LIMIT: usize = 120;
+const BRIDGE_LIMIT: usize = 112;
 
 /// Höchstzahl der EWF-Begriffe ausserhalb von `msformat` (ohne Tests und Proben).
 const EWF_LIMIT: usize = 33;

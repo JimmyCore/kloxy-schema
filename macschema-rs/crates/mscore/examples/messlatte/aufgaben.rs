@@ -163,8 +163,8 @@ pub fn has_code(text: &str, code: &str) -> bool {
     })
 }
 
-/// Was nicht auf der Höhe seiner Art liegt (ab Objekt `from`).
-pub fn layout_findings(w: &mut Workspace, page: i64, from: usize) -> Vec<String> {
+/// Was nicht auf der Höhe seiner Art liegt (ab Kennung `from`).
+pub fn layout_findings(w: &mut Workspace, page: i64, from: kxmodel::ElementId) -> Vec<String> {
     let lay = w.ai_sheet_layout(page);
     let Some(doc) = w.session.as_ref().and_then(|s| s.doc(page)) else { return Vec::new() };
     msproject::aufbau::check(&lay, doc, from).into_iter().map(|f| f.1).collect()
@@ -245,7 +245,7 @@ fn new_with_prefix(w: &Workspace, b: &Before, prefix: &str) -> Vec<i64> {
 }
 
 fn layout_ok_on(w: &mut Workspace, pages: &[i64]) -> Check {
-    let f: Vec<String> = pages.iter().flat_map(|p| layout_findings(w, *p, 0)).collect();
+    let f: Vec<String> = pages.iter().flat_map(|p| layout_findings(w, *p, kxmodel::ElementId::from_u32(0))).collect();
     ck("Blattaufbau eingehalten", f.is_empty(), f.into_iter().take(3).collect::<Vec<_>>().join("; "))
 }
 

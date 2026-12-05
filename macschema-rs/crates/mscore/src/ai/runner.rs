@@ -11,6 +11,8 @@ use std::time::Instant;
 const MAX_ROUNDS: u32 = 40;
 /// Raster für Koordinaten der Werkzeuge (wie msedit)
 const GRID: f64 = 10.0;
+/// Höchstens so viele Zeilen `changes` je Werkzeugergebnis (der Rest als Zahl).
+const CHANGE_LINES: usize = 25;
 
 pub struct Access {
     pub provider: msai::ProviderConfig,
@@ -530,7 +532,7 @@ impl Workspace {
 
     /// Ein Werkzeugaufruf: Ergebnis für das Modell und Zeile für den Chat.
     pub(crate) fn tool_step(&mut self, i: usize, id: String, name: &str, input: &serde_json::Value, results: &mut Vec<Part>, items: &mut Vec<Item>) {
-        match self.run_tool(i, name, input) {
+        match self.run_logged(i, name, input) {
             Ok((v, line)) => {
                 results.push(Part::ToolResult { id, content: v.to_string(), is_error: false });
                 items.push(Item { warn: false, text: line });
@@ -545,8 +547,25 @@ impl Workspace {
     /// Ein Werkzeug des Agenten ohne Modell ausführen (Tests, `--tool-script`). Gleiche Wege wie im Lauf.
     pub fn ai_tool(&mut self, session_id: u64, name: &str, input: &serde_json::Value) -> Result<(serde_json::Value, String), String> {
         let i = self.session_index(session_id).ok_or("Sitzung gibt es nicht.")?;
-        let r = self.run_tool(i, name, input);
+        let r = self.run_logged(i, name, input);
         self.ai.bump();
+        r
+    }
+
+    /// Ein Werkzeug als Transaktion (Etappe E2.3): Hat es das Schema geändert, steht im Ergebnis unter `changes`, was es
+    /// getan hat, als Operationen mit Handle (neu, gelöscht, verschoben, Text geändert). So sieht das Modell auch, was
+    /// nebenbei geschah (Leitungen, die beim Verschieben mitgehen; Kennzeichen, die nachgeführt werden), und hat die
+    /// Handles neuer Leitungen und Punkte, ohne das Blatt neu zu lesen. Das Protokoll eines Auftrags (`conversation`)
+    /// ist damit die Liste seiner Operationen.
+    pub(crate) fn run_logged(&mut self, si: usize, name: &str, input: &serde_json::Value) -> Result<(serde_json::Value, String), String> {
+        let tx = if super::flow::READ_TOOLS.contains(&name) { None } else { self.session.as_ref().map(|s| s.begin()) };
+        let mut r = self.run_tool(si, name, input);
+        if let (Ok((serde_json::Value::Object(o), _)), Some(tx), Some(s)) = (&mut r, tx, self.session.as_ref()) {
+            let changes = tx.changes(s);
+            if !changes.is_empty() {
+                o.insert("changes".into(), serde_json::json!(kxmodel::op::lines(&changes, CHANGE_LINES)));
+            }
+        }
         r
     }
 
@@ -741,15 +760,16 @@ impl Workspace {
             self.ai.bump();
             return Err(msg);
         }
-        let n = self.session.as_ref().map(|s| p.new_objects(s)).unwrap_or(0);
+        let c = self.session.as_ref().map(|s| p.count(s)).unwrap_or_default();
         let page = p.page;
-        let (agent, session_id, removed, modified) = (p.agent.clone(), p.session_id, p.removed, p.modified);
-        self.push_undo(p.base);
+        let (agent, session_id) = (p.agent.clone(), p.session_id);
+        self.push_undo(p.tx.into_snapshot());
         // Kennzeichen nach Pfad (wenn eingeschaltet und nicht eingefroren): das Neue bekommt sie gleich mit, im selben Schritt
         if self.apply_tag_rule().is_some_and(|r| !r.renamed.is_empty()) {
             self.touch_all();
         }
-        let extra = match (removed, modified) {
+        let n = c.added;
+        let extra = match (c.removed, c.changed) {
             (0, 0) => String::new(),
             (r, m) => format!(", {r} gelöscht, {m} geändert"),
         };

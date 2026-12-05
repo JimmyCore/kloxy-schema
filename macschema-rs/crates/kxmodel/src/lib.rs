@@ -11,6 +11,7 @@
 mod header;
 mod id;
 mod kind;
+pub mod op;
 mod sheet;
 
 pub use header::PageHeader;

@@ -165,11 +165,13 @@ fn place_symbol_opens_the_proposal_and_snaps_to_the_grid() {
     assert_eq!(v["pins"][1], json!({"text": "A2", "x": 300.0, "y": 354.0}));
     assert!(v.get("moved").is_none(), "ohne Blattaufbau bleibt die genannte Höhe");
     let p = fx.proposal.take().expect("proposal opened");
-    assert_eq!((p.session_id, p.agent.as_str(), p.page, p.base_len), (1, "Zeichner", 10, before));
+    assert_eq!((p.session_id, p.agent.as_str(), p.page), (1, "Zeichner", 10));
     assert!(fx.objects() > before);
-    let n = fx.objects();
     let s = fx.session.as_mut().unwrap();
-    assert_eq!(p.new_objects(s), n - before);
+    assert!(v["handle"].as_u64().unwrap() >= msformat::model::handle(p.new_from(s, 10)), "the new device is new for the proposal");
+    // one device, however many objects it has
+    let adds: Vec<kxmodel::op::Op> = p.tx.page_ops(s, 10).into_iter().filter(|o| o.act == kxmodel::op::Act::Add).collect();
+    assert_eq!(adds.iter().filter(|o| matches!(&o.elem, kxmodel::op::Elem::Device { tag, .. } if tag == "-Q5")).count(), 1, "{adds:?}");
     assert!(p.new_findings(s, None, &fx.libs).is_empty(), "a clean placement is acceptable");
 }
 
@@ -182,7 +184,7 @@ fn place_symbol_checks_its_input() {
     assert_eq!(fx.err("place_symbol", json!({"symbol_id": "ETK001", "x": 5000, "y": 400})), "Punkt (5000, 404) liegt ausserhalb des Blatts (x 0..1680, y 0..1188)");
     assert!(!fx.changed);
     // the failed calls still opened the proposal (as before): nothing was drawn
-    assert_eq!(fx.proposal.as_ref().unwrap().new_objects(fx.session.as_ref().unwrap()), 0);
+    assert!(fx.proposal.as_ref().unwrap().count(fx.session.as_ref().unwrap()).is_empty());
 }
 
 #[test]
@@ -228,7 +230,8 @@ fn junction_and_text_are_added() {
     let h = fx.handle_at(n + 1);
     let (_, line) = fx.ok("set_text", json!({"handle": h, "text": "Neu\nText"}));
     assert_eq!(line, "Text geändert: „Neu Text“");
-    assert_eq!(fx.proposal.as_ref().unwrap().modified, 1);
+    // a text the proposal added and then changed is still just new
+    assert_eq!(fx.proposal.as_ref().unwrap().count(fx.session.as_ref().unwrap()), kxmodel::op::Count { added: 2, ..Default::default() });
     assert_eq!(fx.session.as_ref().unwrap().doc(10).unwrap().objects[n + 1].text().as_deref(), Some("Neu\nText"));
     assert_eq!(fx.err("set_text", json!({"handle": 99999, "text": "x"})), "Handle 99999 gibt es auf Blatt 10 nicht");
     let (form, junction) = (fx.handle_at(0), fx.handle_at(n));
@@ -247,7 +250,7 @@ fn existing_objects_move_snapped_and_delete_with_counts() {
     assert_eq!((v, line.as_str()), (json!({"ok": true, "dx": 10.0, "dy": -10.0}), "1 verschoben (10, -10)"));
     let after_line = fx.session.as_ref().unwrap().doc(10).unwrap().objects[fx.slot(w0)].raw_nums("line").unwrap();
     assert_eq!((after_line[0], after_line[1]), (before_line[0] + 10.0, before_line[1] - 10.0));
-    assert_eq!(fx.proposal.as_ref().unwrap().modified, 1);
+    assert_eq!(fx.proposal.as_ref().unwrap().count(fx.session.as_ref().unwrap()).changed, 1);
     assert!(fx.changed && !fx.cleared);
 
     let n = fx.objects();
@@ -257,8 +260,8 @@ fn existing_objects_move_snapped_and_delete_with_counts() {
     assert!(v.get("note").is_none(), "die anderen Handles bleiben gültig");
     assert_eq!(fx.objects(), n - 1);
     assert!(fx.cleared && fx.changed);
-    let p = fx.proposal.as_ref().unwrap();
-    assert_eq!((p.removed, p.base_len), (1, n - 1), "existing object gone: the new-object boundary moves down");
+    let c = fx.proposal.as_ref().unwrap().count(fx.session.as_ref().unwrap());
+    assert_eq!((c.removed, c.changed, c.added), (1, 1, 0), "one wire moved, one deleted");
 }
 
 #[test]
@@ -272,8 +275,8 @@ fn deleting_new_objects_keeps_the_boundary_and_counts_no_removal() {
     assert_eq!(v["removed_objects"], size);
     assert_eq!(line, format!("1 gelöscht ({size} Objekte)"));
     assert_eq!(fx.objects(), n);
-    let p = fx.proposal.as_ref().unwrap();
-    assert_eq!((p.removed, p.base_len, p.new_objects(fx.session.as_ref().unwrap())), (0, n, 0));
+    let c = fx.proposal.as_ref().unwrap().count(fx.session.as_ref().unwrap());
+    assert_eq!((c.added, c.removed), (0, 0), "placed and deleted again: nothing new, nothing gone");
 }
 
 #[test]
@@ -379,12 +382,13 @@ fn add_page_takes_the_form_and_the_agent_draws_there() {
     assert_eq!(d.objects.len(), form_parts, "only the form, no devices or wires");
     assert_eq!(d.groups().len(), 0);
     let p = fx.proposal.as_ref().unwrap();
-    assert_eq!((p.page, p.base_len), (n, form_parts));
+    assert_eq!((p.page, p.new_from(s, n)), (n, kxmodel::ElementId::from_u32(0)), "on a new page everything is new");
     // drawing goes to the new page and counts as new there
     fx.ok("place_symbol", json!({"symbol_id": "ETK001", "x": 300, "y": 400}));
     fx.ok("add_link", json!({"x": 300, "y": 300, "url": "https://www.belimo.com/datenblatt.pdf", "label": "Datenblatt NV24A"}));
     let p = fx.proposal.as_ref().unwrap();
-    assert!(p.new_objects(fx.session.as_ref().unwrap()) > 1);
+    let c = p.count(fx.session.as_ref().unwrap());
+    assert!(c.pages == 1 && c.added >= 2, "the page, the device and the link: {c:?}");
     let texts = fx.ok("get_page", json!({})).0["texts"].clone();
     assert!(texts.as_array().unwrap().iter().any(|t| t["text"] == "Datenblatt NV24A https://www.belimo.com/datenblatt.pdf"));
     // discarding removes the page again
@@ -564,11 +568,12 @@ fn with_a_sheet_layout_the_feeder_needs_no_height() {
     assert_eq!(v["terminal_line_y"], 834.0);
     let s = fx.session.as_ref().unwrap();
     let doc = s.doc(11).unwrap();
+    let (ids, from) = (doc.ids(), fx.proposal.as_ref().unwrap().new_from(s, 11).as_u32());
     let ys = |want: &str| -> Vec<f64> {
         let mut v: Vec<f64> = doc
             .groups()
             .into_iter()
-            .filter(|(a, _)| *a >= fx.proposal.as_ref().unwrap().base_len)
+            .filter(|(a, _)| ids[*a] >= from)
             .filter_map(|(a, b)| (a..=b).map(|i| &doc.objects[i]).find(|o| o.raw_kind() == "Symb"))
             .filter(|o| o.raw_get("kind").unwrap_or_default().contains(want))
             .filter_map(|o| o.raw_nums("pt").map(|p| p[1]))

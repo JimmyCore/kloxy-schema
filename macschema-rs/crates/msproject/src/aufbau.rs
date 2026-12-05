@@ -15,7 +15,6 @@
 use kxmodel::{Class, Role};
 use msformat::doc::{Doc, PageHeader};
 use msformat::model;
-use msformat::model::Slot;
 use msformat::session::Session;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -535,9 +534,9 @@ pub fn page_state(doc: &Doc) -> String {
     s
 }
 
-/// Symbole (ab Objekt `from`), die nicht auf der Höhe ihrer Art liegen: (Handle, Meldung). Für das Prüfen eines
-/// Vorschlags: `from` = erstes neues Objekt.
-pub fn check(aufbau: &Aufbau, doc: &Doc, from: usize) -> Vec<(usize, String)> {
+/// Geräte (ab Kennung `from`), die nicht auf der Höhe ihrer Art liegen: (Kennung, Meldung). Für das Prüfen eines
+/// Vorschlags: `from` = kleinste neue Kennung (`Tx::new_from`).
+pub fn check(aufbau: &Aufbau, doc: &Doc, from: kxmodel::ElementId) -> Vec<(kxmodel::ElementId, String)> {
     let h = doc.header();
     if h.frame[3] <= 200.0 {
         return Vec::new();
@@ -546,7 +545,7 @@ pub fn check(aufbau: &Aufbau, doc: &Doc, from: usize) -> Vec<(usize, String)> {
     let page = aufbau.for_page(doc);
     let mut out = Vec::new();
     let m = model::sheet(doc);
-    for d in m.devices.iter().filter(|d| d.id.slot_in(&m) >= from) {
+    for d in m.devices.iter().filter(|d| d.id >= from) {
         let Some(band) = Band::of(d.class, d.role) else { continue };
         if band == Band::Rails {
             continue;
@@ -556,7 +555,7 @@ pub fn check(aufbau: &Aufbau, doc: &Doc, from: usize) -> Vec<(usize, String)> {
         let ok = (p[1] - want).abs() < 0.5 || (band == Band::Terminals && rows.iter().any(|r| (r - p[1]).abs() < 0.5));
         if !ok {
             let tag = Some(d.tag()).filter(|t| !t.is_empty()).unwrap_or_else(|| "ohne Kennzeichen".into());
-            out.push((d.id.slot_in(&m), format!("Blattaufbau, {}: {tag} liegt auf y {:.0}, richtig ist y {:.0}", band.name(), p[1], want)));
+            out.push((d.id, format!("Blattaufbau, {}: {tag} liegt auf y {:.0}, richtig ist y {:.0}", band.name(), p[1], want)));
         }
     }
     out

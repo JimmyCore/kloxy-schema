@@ -1,29 +1,29 @@
-//! Offener KI-Vorschlag: Zustand vor dem Vorschlag und das Tor vor dem Übernehmen (neue Befunde).
+//! Offener KI-Vorschlag: eine offene Transaktion (Etappe E2.3) und das Tor vor dem Übernehmen (neue Befunde).
+//!
+//! Was der Vorschlag neu gezeichnet, gelöscht und geändert hat, sagen die Operationen der Transaktion
+//! (`msformat::session::Tx::changes`); kein Werkzeug zählt dafür selbst mit.
 
 use super::find_symbol;
+use kxmodel::op::{self, Change, Count};
+use kxmodel::ElementId;
 use msformat::library::Library;
-use msformat::session::{Session, Snapshot};
+use msformat::session::{Session, Tx};
 use std::collections::{HashMap, HashSet};
 
-/// Open AI proposal: what the document looked like before.
+/// Open AI proposal: the transaction since its first drawing tool.
 pub struct Proposal {
     pub session_id: u64,
     pub agent: String,
+    /// sheet the agent works on (follows new and copied pages)
     pub page: i64,
-    pub base: Snapshot,
-    /// objects with an index >= this are new on `page`
-    pub base_len: usize,
+    /// the open transaction: state before the proposal, changes since
+    pub tx: Tx,
     /// consistency and connection findings at the start (text)
     pub base_findings: HashSet<String>,
     /// findings of the company standard at the start: "Regel Blatt n" → number of offending objects
     pub base_standard: HashMap<String, usize>,
-    /// pages that existed before the proposal (a new page's supply rails have no continuation yet: not blocking)
-    pub base_pages: HashSet<i64>,
     /// pages copied in this proposal, old → new: what the original had is not new on the copy
     pub copied: Vec<(i64, i64)>,
-    /// existing objects deleted / changed in this proposal
-    pub removed: usize,
-    pub modified: usize,
 }
 
 /// The gate before accepting (plan A2): consistency findings, connection findings (errors and warnings)
@@ -52,9 +52,19 @@ fn standard_counts(s: &Session, std: &crate::standard::Standard, libs: &[Library
 }
 
 impl Proposal {
-    /// Number of objects the proposal added on its page.
-    pub fn new_objects(&self, s: &Session) -> usize {
-        s.doc(self.page).map(|d| d.objects.len().saturating_sub(self.base_len)).unwrap_or(0)
+    /// Everything the proposal changed so far, as operations.
+    pub fn changes(&self, s: &Session) -> Vec<Change> {
+        self.tx.changes(s)
+    }
+
+    /// New, deleted and changed elements (a device counts once), new or deleted pages.
+    pub fn count(&self, s: &Session) -> Count {
+        op::count(&self.changes(s))
+    }
+
+    /// From this id on, everything on `page` is new (on a new page: everything).
+    pub fn new_from(&self, s: &Session, page: i64) -> ElementId {
+        self.tx.new_from(s, page)
     }
 
     /// Findings that did not exist before the proposal; accepting is blocked while there are some.
@@ -64,7 +74,7 @@ impl Proposal {
         let (set, _) = gate_snapshot(s, None, libs);
         // Netzschienen auf einem Blatt, das der Vorschlag neu anlegt: ihre Unterbrechungsstellen haben noch kein Gegenstück
         // (das Folgeblatt fehlt), das sperrt nicht. Auf bestehenden Blättern schon.
-        let new_pages: Vec<i64> = s.page_list().into_iter().map(|p| p.0).filter(|n| !self.base_pages.is_empty() && !self.base_pages.contains(n)).collect();
+        let new_pages: Vec<i64> = s.page_list().into_iter().map(|p| p.0).filter(|n| !self.tx.had_page(*n)).collect();
         let rail_on_new_page = |f: &str| {
             new_pages.iter().any(|n| {
                 f.strip_prefix(&format!("Verbindung Blatt {n}: Unterbrechungsstelle "))
@@ -97,6 +107,6 @@ impl Proposal {
 
     /// Throws the proposal away: the document is exactly as it was before.
     pub fn restore(self, s: &mut Session) {
-        s.restore_exact(self.base);
+        self.tx.rollback(s);
     }
 }

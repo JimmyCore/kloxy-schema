@@ -266,6 +266,11 @@ impl Doc {
         self.next_id = ids.iter().copied().max().map_or(self.next_id, |m| self.next_id.max(m + 1));
     }
 
+    /// Die nächste Kennung, die das Blatt vergibt: alle Objekte haben kleinere, jedes neue bekommt mindestens diese.
+    pub fn next_free_id(&self) -> u32 {
+        self.ids().into_iter().max().map_or(self.next_id, |m| self.next_id.max(m + 1))
+    }
+
     /// Das Objekt mit der Kennung `id`.
     pub fn obj(&self, id: kxmodel::ElementId) -> Option<&Obj> {
         self.objects.get(self.slot_of(id.as_u32())?)
