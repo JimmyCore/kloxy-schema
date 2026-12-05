@@ -373,4 +373,69 @@ export const sym = {
   template: (key: string, letter: string) => invoke<SymDraw>("sym_template", { key, letter }),
   /** Zahl der Geräte im offenen Projekt mit diesem Symbol */
   uses: (id: string) => invoke<number>("sym_uses", { id }),
+  /** Bibliothek, Sektor, Gruppe oder Symbol als Paket (`to` endet auf .kloxysym) oder als .ewl-Ordner ausgeben */
+  exportSymbols: (scope: SymExportScope, to: string) => invoke<SymExportResult>("sym_export", { scope, to }),
+  /** Vorschau des Einlesens: Zielkennungen und Konflikte */
+  importPreview: (source: SymImportSource, target: SymImportTarget) => invoke<SymImportPlan>("sym_import_preview", { source, target }),
+  importApply: (source: SymImportSource, target: SymImportTarget, choices: SymImportChoice[]) => invoke<SymImportResult>("sym_import_apply", { source, target, choices }).then(changed),
+  /** DXF oder SVG als Formen für die Zeichenfläche */
+  importDrawing: (path: string) => invoke<SymDrawingImport>("sym_import_drawing", { path }),
 };
+
+/** Was ausgegeben wird: Bibliothek (Ordner), darin optional Sektor, Gruppe oder Symbol. */
+export interface SymExportScope {
+  library: string;
+  sector?: string | null;
+  group?: string | null;
+  symbol?: string | null;
+}
+export interface SymExportResult {
+  path: string;
+  symbols: number;
+  message: string;
+}
+/** Quelle: Paket, .ewl-Ordner oder .ews (`datei`), oder die Symbole im offenen Projekt */
+export type SymImportSource = { datei: { path: string } } | "projekt";
+/** Ziel: Bibliothek (leer: neue im Firmenordner), Gruppe (leer: die der Quelle) */
+export interface SymImportTarget {
+  library: string;
+  group: string;
+  group_name: string;
+}
+export type SymImportAction = "neu" | "ersetzen" | "ueberspringen";
+export interface SymImportRow {
+  id: string;
+  name: string;
+  kind: string;
+  /** Kennung im Ziel, leer: übersprungen */
+  target_id: string;
+  conflict: boolean;
+  same: boolean;
+  /** schon in einer geladenen Bibliothek */
+  known: boolean;
+  action: SymImportAction;
+}
+export interface SymImportPlan {
+  rows: SymImportRow[];
+  library: string;
+  library_name: string;
+  new_library: boolean;
+  sector: [string, string];
+  unreadable: string[];
+}
+export interface SymImportChoice {
+  id: string;
+  action: SymImportAction;
+}
+export interface SymImportResult {
+  library: string;
+  written: [string, string][];
+  skipped: number;
+  message: string;
+}
+export interface SymDrawingImport {
+  shapes: DrawShape[];
+  skipped: number;
+  scale: number;
+  message: string;
+}

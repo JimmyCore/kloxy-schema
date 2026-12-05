@@ -704,6 +704,17 @@ export function SymbolEditPanel() {
     setNote(r.message);
     setFindings(r.findings ?? []);
   };
+  /** DXF oder SVG als Formen zur Zeichnung dazu (ein Rückgängig-Schritt). */
+  const importDrawing = async () => {
+    const p = await open({ title: "Zeichnung einlesen", filters: [{ name: "Zeichnung", extensions: ["dxf", "svg"] }] }).catch(() => null);
+    if (typeof p !== "string" || !p) return;
+    await run(async () => {
+      const r = await sym.importDrawing(p);
+      model.commit({ ...model.doc, shapes: [...model.doc.shapes, ...r.shapes] });
+      setNote(r.message);
+    });
+  };
+
   /** Alle Geräte im Projekt mit `old` auf `neu` umstellen (gleiche Kennung: die geänderte Zeichnung übernehmen); ein Rückgängig-Schritt. */
   const replaceInProject = (old: string, neu: string, lib: string) =>
     run(async () => {
@@ -862,6 +873,7 @@ export function SymbolEditPanel() {
           {tab !== "zeichnen" && <Btn onClick={() => void load()}>Aktualisieren</Btn>}
           {tab === "zeichnen" && (
             <>
+              <Btn disabled={busy || !drawFor} onClick={() => void importDrawing()} title="DXF- oder SVG-Zeichnung als Formen dazunehmen (grosse Pläne werden auf Symbolgrösse verkleinert)">Zeichnung einlesen …</Btn>
               <input className="sg-input" style={{ width: 220, flex: "none" }} value={copyName} placeholder="Name für ein neues Symbol" aria-label="Name des neuen Symbols" onChange={(e) => setCopyName(e.target.value)} />
               <Btn disabled={busy || !copyName.trim() || !drawFor} onClick={() => void saveDrawAsNew()} title={drawFor?.id ? "Das Symbol bleibt unverändert; die Zeichnung wird als neues Symbol der Firmenbibliothek gespeichert" : "Als neues Symbol der Firmenbibliothek speichern"}>Als neues Symbol speichern</Btn>
               {!!drawFor?.id && drawFor.own && <Btn primary disabled={busy || !drawDirty} onClick={() => void saveDraw()} title="Zeichnung und Anschlüsse im Symbol speichern; gesetzte Geräte bekommen die Änderung über „Symbol tauschen“">Speichern</Btn>}

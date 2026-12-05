@@ -15,6 +15,7 @@ import { RevisionsPanel } from "./RevListPanels";
 import { STRUCTURE_PANELS } from "./StructurePanels";
 import { SEARCH_PANELS } from "./SearchPanels";
 import { SETTINGS_PANELS } from "./SettingsPanels";
+import { SYMBOL_IO_PANELS } from "./SymbolIoPanels";
 
 export const PANELS: Record<string, ComponentType> = {};
 
@@ -26,6 +27,7 @@ Object.assign(PANELS, IO_PRINCIPLE_PANELS);
 
 // Katalog pflegen und Symbol-Editor (CatalogPanels.tsx)
 Object.assign(PANELS, CATALOG_PANELS);
+Object.assign(PANELS, SYMBOL_IO_PANELS);
 
 // Suchen/Ersetzen und Wahl eines Verweisziels (SearchPanels.tsx)
 Object.assign(PANELS, SEARCH_PANELS);

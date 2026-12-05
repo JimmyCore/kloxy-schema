@@ -213,7 +213,7 @@ pub enum ImportSource {
 #[derive(Deserialize, Serialize, Clone, Debug, Default)]
 #[serde(default)]
 pub struct ImportTarget {
-    /// Ordner der Bibliothek; leer: neue Bibliothek `<Firma>/Symbole/<Name der Quelle>.ewl`
+    /// Ordner der Bibliothek; nur ein Name: `<Firma>/Symbole/<Name>.ewl`; leer: neue Bibliothek mit dem Namen der Quelle
     pub library: String,
     /// Gruppe (Code) der Zielbibliothek; leer: die Gruppen der Quelle
     pub group: String,
@@ -487,6 +487,13 @@ fn target_of(target: &ImportTarget, src: &Source) -> Result<(PathBuf, bool, (Str
             let dir = company_dir().join("Symbole");
             // eine neue Bibliothek: nie in eine bestehende mischen
             (1..).map(|k| if k == 1 { dir.join(format!("{base}.ewl")) } else { dir.join(format!("{base} {k}.ewl")) }).find(|p| !p.exists()).unwrap_or_else(|| dir.join(format!("{base}.ewl")))
+        }
+        l if !l.contains(['/', '\\']) => {
+            let l = l.strip_suffix(".ewl").unwrap_or(l).trim();
+            if l.is_empty() || l.contains([':', '*', '?', '"', '<', '>', '|']) || l.starts_with('.') {
+                return Err(format!("„{l}“ taugt nicht als Name einer Bibliothek."));
+            }
+            company_dir().join("Symbole").join(format!("{l}.ewl"))
         }
         l => PathBuf::from(l),
     };

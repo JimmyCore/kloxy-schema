@@ -25,6 +25,7 @@ import { dock } from "../dock/store";
 import { chooseSheetTheme, currentSheetThemeId, cycleSheetTheme } from "./sheetTheme";
 import { chooseScheme, currentScheme, cycleScheme, SCHEMES } from "./scheme";
 import { openTypical } from "../shell/panels/SettingsPanels";
+import { openSymbolImport } from "../shell/panels/SymbolIoPanels";
 
 export interface Command {
   id: string;
@@ -194,6 +195,8 @@ export const COMMANDS: Command[] = [
   { id: "insert.macro.save", label: "Makro speichern", cmd: "MAKROSPEICHERN", desc: "Auswahl als Makro oder Netz der Firma speichern; vorhandene Makros löschen", own: true, run: () => openPanel("insert.macro.save") },
   { id: "cat.edit", label: "Katalog pflegen", cmd: "KATALOGPFLEGE", desc: "Produkte anlegen, ändern, abkündigen; Produktliste (Excel, CSV) und Herstellerdaten (BMEcat) einlesen; Katalog als CSV ausgeben", own: true, run: () => openPanel("cat.edit") },
   { id: "sym.edit", label: "Symbol-Editor", cmd: "SYMBOLEDITOR", desc: "Auswahl als Symbol der Firmenbibliothek speichern, Name, Gruppe, Art und Anschlüsse ändern, Symbole löschen", own: true, run: () => openPanel("sym.edit") },
+  { id: "sym.import", label: "Symbole einlesen", cmd: "SYMBOLEEINLESEN", desc: "Symbolpaket (.kloxysym), Bibliotheksordner (.ewl), Symbol (.ews) oder die Symbole des offenen Projekts in eine Firmenbibliothek übernehmen, mit Vorschau und Konflikten", own: true, run: () => openSymbolImport() },
+  { id: "sym.import.project", label: "Symbole aus Projekt", cmd: "SYMBOLEAUSPROJEKT", desc: "Die Symbole, die im offenen Projekt stecken, als Bibliothek übernehmen (Kundenschema ohne Bibliothek)", own: true, run: () => openSymbolImport("projekt") },
   // Ansicht
   { id: "view.zoomin", label: "Vergrössern", cmd: "ZOOMPLUS", keys: "Strg++", run: () => sheet()?.zoomBy(1.25) },
   { id: "view.zoomout", label: "Verkleinern", cmd: "ZOOMMINUS", keys: "Strg+-", run: () => sheet()?.zoomBy(1 / 1.25) },

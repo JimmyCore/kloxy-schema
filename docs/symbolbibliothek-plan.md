@@ -290,6 +290,24 @@ das Symbol des Artikels (Feld `symbol` am Produkt, sonst das erste Gerätesymbol
 gesetzte Gerät bekommt Typ und Anschlussnamen im selben Schritt (`tool.place.article`). Offen: Artikel löschen (heute
 nur «abgekündigt»), KI-Werkzeug für den Artikelstamm.
 
+**Stand S7 (2026-12-05):** Ausgeben im Explorer (Rechtsklick auf Bibliothek, Sektor, Gruppe oder Symbol): als Paket
+`.kloxysym` (ZIP mit dem `.ewl`-Ordner samt `_index.txt` und `_kloxy.json`: Format, Herkunft, je Symbol Name, Art,
+Anschlüsse mit Ort und CRC-32; die Anschlüsse stehen dort statt in einer eigenen `ports.json`) oder als `.ewl`-Ordner
+(ein bestehender wird nie überschrieben). Fenster «Symbole einlesen» (Befehle `SYMBOLEEINLESEN`, `SYMBOLEAUSPROJEKT`,
+Rechtsklick im Explorer): Quelle Paket, `.ewl`-Ordner, `.ews` oder die Symbole im offenen Projekt; Ziel eine neue
+Bibliothek im Firmenordner (Kennungen und Sektor der Quelle bleiben, so findet ein Kundenschema seine Symbole wieder;
+sie lädt beim nächsten Lesen von selbst) oder eine Firmenbibliothek, wahlweise eine Gruppe darin. Vorschau je Symbol
+mit Stand (neu, Kennung besetzt, gleich vorhanden, schon geladen) und Handlung: übernehmen (besetzt: nächste freie
+Nummer ab 101), ersetzen, überspringen; Gleiches wird vorgeschlagen zu überspringen, Grundbibliotheken sind nur
+lesbar, eine falsche Prüfsumme im Paket wird als unlesbar gemeldet. Projekt-Symbole: `msformat::symio` baut die
+`.ews` aus der Zeichnung des Blatts (`Ext`) und den Objekten des ersten Geräts nach (relativ zum Einfügepunkt, voller
+Stil, ohne Projektverweise, Kennzeichen, Typ und Texte des Geräts; Artikelgruppe `<…>` bleibt). Symbol-Editor:
+«Zeichnung einlesen …» nimmt DXF (Linien, Polylinien mit Bögen, Kreise, Bögen, Ellipsen, Splines, Texte; Einheit aus
+`$INSUNITS`) und SVG (Grundformen, Pfade mit Kurven und Bögen, Transformationen, Texte; Einheit aus `width` und
+`viewBox`) als Formen dazu, um den Ursprung gelegt, grosse Pläne auf 80 pt verkleinert; Blöcke, Schraffuren, Bilder
+werden gezählt und gemeldet. ZIP liest und schreibt `mscatalog::zip` (aus dem Excel-Leser gezogen). Offen: Blöcke
+(`INSERT`) in DXF auflösen, KI-Werkzeug für Ein- und Ausgabe.
+
 Jede Etappe: `tools/check.ps1` grün, ein Commit je Schritt, KI-Werkzeuge (Klemmen setzen, Liste schreiben, Symbol
 suchen) zusätzlich am Beispielprojekt `Mehrzweckhalle_Nord.ewf` geprüft. Grössere Etappen (S3–S6) im eigenen
 Arbeitsbaum.

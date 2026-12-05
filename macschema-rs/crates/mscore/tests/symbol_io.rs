@@ -153,6 +153,11 @@ fn a_single_symbol_file_is_taken_with_its_id() {
     io::import_apply(&mut w, &file(&p), &into(&neu), &[]).unwrap();
     assert_eq!(ids(&neu), vec!["FEK001".to_string()]);
     assert!(io::import_preview(&mut w, &file(&dir.join("x.txt")), &into(&neu)).is_err());
+    // nur ein Name: eine Bibliothek im Firmenordner
+    let named = io::import_preview(&mut w, &file(&p), &ImportTarget { library: "Kunde Meier".into(), ..Default::default() }).unwrap();
+    assert!(named.new_library);
+    assert!(named.library.ends_with("Kunde Meier.ewl") && named.library.contains("Symbole"), "{}", named.library);
+    assert!(io::import_preview(&mut w, &file(&p), &ImportTarget { library: "a:b".into(), ..Default::default() }).is_err());
     let _ = std::fs::remove_dir_all(&dir);
 }
 

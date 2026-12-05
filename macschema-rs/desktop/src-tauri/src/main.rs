@@ -173,6 +173,10 @@ fn main() {
             cmds_catalog::sym_draw,
             cmds_catalog::sym_delete,
             cmds_catalog::sym_copy,
+            cmds_catalog::sym_export,
+            cmds_catalog::sym_import_preview,
+            cmds_catalog::sym_import_apply,
+            cmds_catalog::sym_import_drawing,
             cmds_catalog::sym_template,
             cmds_catalog::sym_uses,
             // cmds_agents: Agenten

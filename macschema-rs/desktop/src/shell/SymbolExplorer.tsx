@@ -4,15 +4,17 @@
 // gilt der Plan des Symbol-Werkzeugs (`tool.place`, `place_plan`), die Vorschau unter dem Zeiger ist also das, was gesetzt wird.
 // Die Liste ist virtuell (feste Zeilenhöhe), Vorschaubilder entstehen nur für sichtbare Zeilen und bleiben im Zwischenspeicher.
 // Firmenbibliotheken stehen oben, die übrigen (Grundsymbole …) zugeklappt unter „Weitere Bibliotheken“. Der Trichter zeigt nur
-// Symbole, die zum Arbeitsbereich passen (Prinzip oder Elektro). Rechtsklick auf ein Symbol: Setzen, Favorit, Bearbeiten, Kopie.
+// Symbole, die zum Arbeitsbereich passen (Prinzip oder Elektro). Rechtsklick auf ein Symbol: Setzen, Favorit, Bearbeiten, Kopie,
+// als Paket ausgeben; auf Bibliothek oder Gruppe: als Paket oder Ordner ausgeben, Symbole einlesen (auch aus dem Projekt).
 
 import { ArrowsInLineVertical, CaretDown, CaretRight, Funnel, MagnifyingGlass, Star, X } from "@phosphor-icons/react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { execKernel, runCommand } from "../commands/registry";
-import { sym as symEdit } from "../ipc_catalog";
+import { sym as symEdit, type SymExportScope } from "../ipc_catalog";
 import { symbolsIpc, type SymLists, type SymTree, type TreeLib, type TreeSym } from "../ipc_symbols";
 import { openLocalMenu } from "./ContextMenu";
 import { editSymbolInEditor } from "./panels/CatalogPanels";
+import { exportSymbols, openSymbolImport, pickImportSource } from "./panels/SymbolIoPanels";
 import { showTab } from "../dock/actions";
 import { isFloat } from "../dock/model";
 import { store, useUi, view } from "../state";
@@ -168,6 +170,16 @@ function sections(tree: SymTree): { roots: Section[]; byId: Map<string, SymEntry
   const roots = own.map((l) => libSection(l, 0));
   roots.push({ key: MORE, label: "Weitere Bibliotheken", depth: 0, lib: true, children: rest.map((l) => libSection(l, 1)), syms: [] });
   return { roots, byId };
+}
+
+/** Bibliothek, Sektor und Gruppe eines Knotens (`L:<Ordner>/<Sektor>/<Gruppe>`); null für „Weitere Bibliotheken“. */
+function scopeOfKey(key: string): SymExportScope | null {
+  if (!key.startsWith("L:")) return null;
+  const k = key.slice(2);
+  const at = k.toLowerCase().lastIndexOf(".ewl");
+  const library = at >= 0 ? k.slice(0, at + 4) : k;
+  const [sector, group] = (at >= 0 ? k.slice(at + 4) : "").split("/").filter(Boolean);
+  return { library, sector: sector ?? null, group: group ?? null };
 }
 
 /** Passt das Symbol zum Arbeitsbereich? Prinzip zeigt Prinzip-Symbole, Elektro und SPS die übrigen. */
@@ -494,6 +506,34 @@ export function SymbolExplorer() {
         { sep: true, label: "" },
         { label: "Bearbeiten …", enabled: e.editable, run: () => editSymbolInEditor(e.sym.id, e.lib) },
         { label: "Kopie in Firmenbibliothek …", run: copy },
+        { sep: true, label: "" },
+        { label: "Als Paket ausgeben …", run: () => void exportSymbols({ library: e.lib, symbol: e.sym.id }, e.sym.id, false) },
+      ],
+      { x: ev.clientX, y: ev.clientY },
+    );
+  };
+
+  /** Rechtsklick auf Bibliothek, Gruppe oder Untergruppe: ausgeben (Paket oder .ewl-Ordner), einlesen. */
+  const menuOnNode = (ev: React.MouseEvent, r: Extract<Row, { t: "node" }>) => {
+    ev.preventDefault();
+    hideHover();
+    setSel(r.key);
+    const scope = scopeOfKey(r.key);
+    const lib = scope ? tree?.libs.find((l) => l.path === scope.library) : undefined;
+    const own = !!lib && EDITABLE.includes(lib.name.toLowerCase());
+    const fromFile = (folder: boolean) =>
+      void pickImportSource(folder)
+        .then((s) => s && openSymbolImport(s, own && lib ? lib.path : ""))
+        .catch((err) => store.set({ message: String(err) }));
+    openLocalMenu(
+      r.label,
+      [
+        { label: "Als Paket ausgeben …", enabled: !!scope, run: () => scope && void exportSymbols(scope, r.label, false) },
+        { label: "Als Bibliotheksordner ausgeben …", enabled: !!scope, run: () => scope && void exportSymbols(scope, r.label, true) },
+        { sep: true, label: "" },
+        { label: "Symbole einlesen …", run: () => fromFile(false) },
+        { label: "Bibliotheksordner einlesen …", run: () => fromFile(true) },
+        { label: "Symbole aus dem Projekt holen …", run: () => openSymbolImport("projekt", own && lib ? lib.path : "") },
       ],
       { x: ev.clientX, y: ev.clientY },
     );
@@ -699,6 +739,7 @@ export function SymbolExplorer() {
                       setSel(r.key);
                       setNode(r.key, !r.open);
                     }}
+                    onContextMenu={(e) => menuOnNode(e, r)}
                   >
                     {r.open ? <CaretDown size={12} className="se-chev" /> : <CaretRight size={12} className="se-chev" />}
                     <span className="se-label">{r.label}</span>

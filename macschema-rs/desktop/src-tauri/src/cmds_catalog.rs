@@ -5,6 +5,7 @@
 use crate::kern::CoreHandle;
 use mscore::catalog_edit::{self, CatalogList, ImportDone, ImportPreview, ImportRequest, ProductInput, SaveOut};
 use mscore::symbol_edit::{self, EditInput, SaveInput, SavedSymbol, SymbolDraw, SymbolOverview};
+use mscore::symbol_io::{self, DrawingImport, ExportResult, ExportScope, ImportChoice, ImportPlan, ImportResult, ImportSource, ImportTarget};
 use std::path::PathBuf;
 use tauri::State;
 
@@ -99,4 +100,30 @@ pub async fn sym_copy(core: State<'_, CoreHandle>, id: String) -> Result<SavedSy
 #[tauri::command]
 pub async fn sym_delete(core: State<'_, CoreHandle>, id: String, library: Option<String>, force: bool) -> Result<String, String> {
     core.call_r(move |c| symbol_edit::delete_symbol(c, &id, library.as_deref().unwrap_or(""), force)).await
+}
+
+// ---------------------------------------------------------------- Symbole ein- und ausgeben (S7)
+
+/// Bibliothek, Sektor, Gruppe oder Symbol als Paket (`.kloxysym`) oder `.ewl`-Ordner ausgeben.
+#[tauri::command]
+pub async fn sym_export(scope: ExportScope, to: String) -> Result<ExportResult, String> {
+    symbol_io::export_symbols(&scope, &PathBuf::from(to))
+}
+
+/// Vorschau des Einlesens: Zielkennungen und Konflikte, schreibt nichts.
+#[tauri::command]
+pub async fn sym_import_preview(core: State<'_, CoreHandle>, source: ImportSource, target: ImportTarget) -> Result<ImportPlan, String> {
+    core.call_r(move |c| symbol_io::import_preview(c, &source, &target)).await
+}
+
+/// Symbole einlesen; `choices` überstimmen die vorgeschlagene Handlung.
+#[tauri::command]
+pub async fn sym_import_apply(core: State<'_, CoreHandle>, source: ImportSource, target: ImportTarget, choices: Vec<ImportChoice>) -> Result<ImportResult, String> {
+    core.call_r(move |c| symbol_io::import_apply(c, &source, &target, &choices)).await
+}
+
+/// DXF- oder SVG-Zeichnung als Formen für die Zeichenfläche des Symbol-Editors.
+#[tauri::command]
+pub async fn sym_import_drawing(path: String) -> Result<DrawingImport, String> {
+    symbol_io::import_drawing(&PathBuf::from(path))
 }
