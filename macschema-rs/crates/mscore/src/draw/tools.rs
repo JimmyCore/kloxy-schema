@@ -75,6 +75,8 @@ pub struct ToolState {
     pub(crate) line_downs: Vec<(P, u64)>,
     /// Symbol, das das Platzier-Werkzeug setzt
     pub place: Option<String>,
+    /// Artikeltyp, den jedes gesetzte Gerät bekommt («Gerät setzen aus Artikel»)
+    pub(crate) place_typ: Option<(String, crate::articles::ArtSources)>,
     /// Feldgerät, das der Feldabgang setzt
     pub feeder: Option<String>,
     /// Klemmen-Werkzeug: gewählte Leiste (Kennzeichen, z.B. „-X2“) und ob ihre erste Klemme in diesem Werkzeuglauf schon steht
@@ -149,6 +151,7 @@ impl Default for ToolState {
             line_trail: vec![],
             line_downs: vec![],
             place: None,
+            place_typ: None,
             feeder: None,
             term_strip: None,
             term_started: false,
@@ -185,6 +188,7 @@ impl Default for ToolState {
 impl ToolState {
     pub(crate) fn cancel(&mut self) {
         self.plc_bind = None;
+        self.place_typ = None;
         self.drag = None;
         self.rubber = None;
         self.line_from = None;

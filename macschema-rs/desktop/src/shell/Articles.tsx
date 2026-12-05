@@ -6,6 +6,7 @@
 import { CaretDown, CaretUp } from "@phosphor-icons/react";
 import { save } from "@tauri-apps/plugin-dialog";
 import { useEffect, useMemo, useState } from "react";
+import { execKernel } from "../commands/registry";
 import { art, type ArtField, type ArticleItem, type ArticleTable, type ArtOrigin } from "../ipc_cabinet";
 import { store, useUi } from "../state";
 import { CellInput } from "./Lists";
@@ -189,6 +190,16 @@ export function ArticlesTab() {
             <button type="button" className="sg-btn" disabled={busy || !project || table?.read_only} title="Typen der Schemas, die der Artikelstamm noch nicht kennt, als Artikel übernehmen" onClick={() => void fromProject()}>Aus Projekt</button>
             <button type="button" className="sg-btn" disabled={busy || table?.read_only} title="Preisliste oder Herstellerdaten: Excel, CSV, BMEcat" onClick={() => setImporting(true)}>Einlesen …</button>
             <button type="button" className="sg-btn" disabled={busy || !count("katalog")} title="Excel, CSV oder BMEcat" onClick={() => void exportIt()}>Ausgeben …</button>
+            <span className="ls-sep" />
+            <button
+              type="button"
+              className="sg-btn"
+              disabled={busy || sel === null || !project}
+              title="Gerät setzen: das Symbol des Artikels (oder seiner Artikelgruppe) hängt am Zeiger, das Gerät bekommt Typ und Anschlussnamen"
+              onClick={() => sel !== null && void execKernel("tool.place.article", items[sel].typ)}
+            >
+              Setzen
+            </button>
           </>
         )}
         <span className="ls-err" title={err}>{err || (table?.read_only ? "Katalog nicht erreichbar: lokale Kopie, nur lesen" : "")}</span>

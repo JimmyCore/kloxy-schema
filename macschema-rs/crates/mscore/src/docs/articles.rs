@@ -774,6 +774,54 @@ impl Workspace {
     }
 }
 
+// ================================================================== Gerät setzen aus Artikel
+
+impl Workspace {
+    /// Symbol für einen Artikel: das, das der Katalog am Produkt nennt, sonst das erste Gerätesymbol der Bibliotheken mit
+    /// derselben Artikelgruppe (Katalog oder Artikeldaten).
+    pub fn article_symbol(&mut self, typ: &str, src: &ArtSources) -> Result<String, String> {
+        let typ = typ.trim();
+        let cat = catalog_of(src);
+        let product = cat.products.iter().find(|p| p.typ.trim() == typ).or_else(|| cat.products.iter().find(|p| p.typ.trim().eq_ignore_ascii_case(typ)));
+        if let Some(sym) = product.and_then(|p| p.connection.as_ref()).map(|c| c.symbol.trim().to_string()).filter(|s| !s.is_empty()) {
+            if let Some(info) = self.book.find(&sym) {
+                return Ok(info.id);
+            }
+        }
+        let group = product.map(|p| p.group.trim().to_string()).filter(|g| !g.is_empty()).or_else(|| articles_data(src).iter().find(|a| a.typ.trim() == typ).map(|a| a.group.trim().to_string()));
+        let Some(group) = group.filter(|g| !g.is_empty()) else {
+            return Err(match product {
+                Some(_) => format!("Der Artikel {typ} nennt weder ein Symbol noch eine Artikelgruppe."),
+                None => format!("Artikel „{typ}“ gibt es weder im Artikelstamm noch in den Artikeldaten."),
+            });
+        };
+        let idx = self.book.index();
+        for info in idx.iter().filter(|s| s.device) {
+            if self.book.symbol(&info.path).and_then(|f| symbol_article_group(&f)).is_some_and(|g| g.trim().eq_ignore_ascii_case(&group)) {
+                return Ok(info.id.clone());
+            }
+        }
+        Err(format!("Kein Symbol der Artikelgruppe {group} in den Bibliotheken."))
+    }
+
+    /// «Gerät setzen aus Artikel»: das Symbol des Artikels hängt am Zeiger, jedes gesetzte Gerät bekommt Typ und
+    /// Anschlussnamen des Artikels (im Schritt des Setzens).
+    pub fn start_place_article(&mut self, typ: &str, src: &ArtSources) -> Result<String, String> {
+        let id = self.article_symbol(typ, src)?;
+        let m = self.start_place(&id)?;
+        self.tool.place_typ = Some((typ.trim().to_string(), src.clone()));
+        Ok(format!("{m}; Typ {}", typ.trim()))
+    }
+
+    /// Typ für ein eben gesetztes Gerät (Objekte `range` des Blatts). Meldung, oder `None` ohne Gerät.
+    pub(crate) fn type_placed(&mut self, page: i64, range: std::ops::Range<usize>, typ: &str, src: &ArtSources) -> Option<String> {
+        let m = self.session.as_ref()?.model(page)?;
+        let d = m.devices.iter().find(|d| range.contains(&d.symbol) && d.sym.is_some())?;
+        let (sym, obj) = (d.sym?, d.symbol);
+        Some(self.type_apply(page, sym, obj, typ, src))
+    }
+}
+
 // ================================================================== Befehle
 
 fn src_of(args: &[(String, String)]) -> ArtSources {

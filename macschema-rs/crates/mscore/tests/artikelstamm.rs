@@ -177,3 +177,36 @@ fn the_types_of_the_project_come_into_the_article_master_once() {
     assert_eq!(t.items.iter().filter(|i| i.origin == ArtOrigin::Katalog).count(), n);
     assert_eq!(articles::article_take_project(&w, &src).unwrap(), 0, "schon alle im Katalog");
 }
+
+#[test]
+fn a_device_is_placed_from_an_article_with_its_symbol_type_and_terminal_names() {
+    let dir = temp("setzen");
+    let src = sources(&dir);
+    let lib = msproject::elektrosymbols::create_electro_library(&dir).unwrap();
+    let mut w = demo("setzen");
+    w.book = mscore::symbols::SymbolBook::load(&[lib]);
+    // ein Schütz mit Artikelgruppe (das Symbol kommt aus der Gruppe), ein Netzgerät mit Symbol und Anschlussbild
+    let k = articles::article_add(&src, "Schneider", "LC1D09").unwrap();
+    articles::article_set(&src, ArtOrigin::Katalog, &k.id, 0, ArtField::Group, "K3L-10").unwrap();
+    let input = ce::ProductInput { maker: "Phoenix".into(), typ: "QUINT-PS 24".into(), symbol: "FET001".into(), terminals: "L, N, +24V, 0V".into(), ..Default::default() };
+    ce::save_product(Some(&dir.join("Katalog")), &input).unwrap();
+    assert_eq!(w.article_symbol("LC1D09", &src).unwrap(), "FEK001");
+    assert_eq!(w.article_symbol("QUINT-PS 24", &src).unwrap(), "FET001");
+    assert!(w.article_symbol("gibtsnicht", &src).is_err());
+    // setzen: ein Schritt, das Gerät hat Typ und Anschlussnamen des Artikels
+    let page = w.session.as_ref().unwrap().page_list()[0].0;
+    w.start_place_article("QUINT-PS 24", &src).unwrap();
+    let before = w.session.as_ref().unwrap().doc(page).unwrap().objects.len();
+    let ev = |kind: &str| mscore::InputEv { kind: kind.into(), page, x: 37.0, y: -233.0, tol: 3.0, shift: false, alt: true, ctrl: false };
+    w.input(ev("move"));
+    let out = w.input(ev("down"));
+    assert!(out.committed.is_some(), "{:?}", w.flags());
+    let m = w.session.as_ref().unwrap().model(page).unwrap();
+    let d = m.devices.iter().find(|d| d.symbol >= before).expect("neues Gerät");
+    let typ = w.session.as_ref().unwrap().project().and_then(|p| p.sym(d.sym.unwrap())).and_then(|r| r.get_str("typ")).unwrap_or_default().trim().to_string();
+    assert_eq!(typ, "QUINT-PS 24");
+    // die Anschlüsse des Artikels der Reihe nach (das Symbol hat einen mehr, der bleibt)
+    assert_eq!(d.pins.iter().take(4).map(|p| p.name.as_str()).collect::<Vec<_>>(), ["L", "N", "+24V", "0V"]);
+    assert!(w.undo());
+    assert_eq!(w.session.as_ref().unwrap().doc(page).unwrap().objects.len(), before, "ein Rückgängig-Schritt");
+}
