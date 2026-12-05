@@ -53,7 +53,7 @@ fn money(v: f64) -> String {
 }
 
 fn data(id: &str, title: &str, headers: &[&str], rows: Vec<Vec<String>>) -> ListData {
-    ListData { kind: id.to_string(), title: title.to_string(), headers: headers.iter().map(|s| s.to_string()).collect(), widths: vec![1.0; headers.len()], rows }
+    ListData { kind: id.to_string(), title: title.to_string(), headers: headers.iter().map(|s| s.to_string()).collect(), widths: vec![1.0; headers.len()], rows, ..Default::default() }
 }
 
 // ================================================================== Bauteile je Schrank
@@ -248,7 +248,7 @@ impl Workspace {
                 let pts = self.session.as_mut().expect("Projekt offen: eval_guard weiter oben").data_points(&pats).map_err(|e| format!("Datenpunkte konnten nicht gebildet werden: {e}"))?;
                 let mut all = msformat::session::datapoints::rows_for_csv(&pts);
                 let head = all.remove(0);
-                Ok(ListData { kind: id.to_string(), title: "Datenpunktliste".into(), widths: vec![1.0; head.len()], headers: head, rows: all })
+                Ok(ListData { kind: id.to_string(), title: "Datenpunktliste".into(), widths: vec![1.0; head.len()], headers: head, rows: all, ..Default::default() })
             }
             "bauteile" => {
                 let ov = self.parts_overview(src)?;

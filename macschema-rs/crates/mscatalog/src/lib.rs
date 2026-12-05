@@ -22,6 +22,7 @@ pub mod search;
 pub mod seed;
 pub mod store;
 pub mod xlsx;
+pub mod xlsx_write;
 
 pub use check::{Issue, Severity};
 pub use model::{AggregateType, Channel, Condition, Connection, DatapointTemplate, Entry, EtimFeature, ExpectedPoint, Function, Meta, ParamDef, Product, Status, Terminal, SIGNALS};

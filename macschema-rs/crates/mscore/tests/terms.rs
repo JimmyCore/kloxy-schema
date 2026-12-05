@@ -115,6 +115,8 @@ fn wire_numbers_set_and_remove() {
 #[test]
 fn plan_breaks_refresh_are_quiet_when_current() {
     let mut w = open("quiet");
+    // das Beispielprojekt aus EWF: Klemmenplan in der Reihenfolge des Einfügens
+    w.list_set_terminal_order(true).unwrap();
     for (name, f) in [("plan", terms::term_plan as fn(&mut Workspace, Option<&str>) -> mscore::CommandOut), ("breaks", terms::term_breaks), ("refresh", terms::sheet_refresh)] {
         let r = f(&mut w, None);
         assert!(r.ok, "{name}: {}", r.message);

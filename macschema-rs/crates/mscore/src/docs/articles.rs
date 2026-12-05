@@ -404,22 +404,29 @@ impl Workspace {
         if d.aux {
             // Teilsymbole tragen den Typ ihres Hauptgeräts mit: erlaubt, aber das Hauptgerät ist meist gemeint
         }
-        let product = if typ.is_empty() { None } else { articleconn::find_product(&catalog_of(src), &typ).cloned().filter(|p| p.connection.is_some()) };
         self.checkpoint();
-        let s = self.session.as_mut().expect("Schema offen: device_detail lieferte ein Gerät");
-        let msg = match product {
-            Some(p) => articleconn::apply(s, d.page, d.sym, &p).text(&typ),
+        let msg = self.type_apply(d.page, d.sym, d.obj, &typ, src);
+        self.touch_all();
+        Ok(msg)
+    }
+
+    /// Artikeltyp eines Geräts setzen, ohne eigenen Rückgängig-Schritt (Eigenschaften und Listen rufen dies). `obj`: ein
+    /// Objekt der Gruppe. Kennt der Katalog den Typ mit Anschlussbild, bekommen die Pins die Anschlussbezeichnungen.
+    pub(crate) fn type_apply(&mut self, page: i64, sym: i64, obj: usize, typ: &str, src: &ArtSources) -> String {
+        let typ = typ.trim();
+        let product = if typ.is_empty() { None } else { articleconn::find_product(&catalog_of(src), typ).cloned().filter(|p| p.connection.is_some()) };
+        let Some(s) = self.session.as_mut() else { return String::new() };
+        match product {
+            Some(p) => articleconn::apply(s, page, sym, &p).text(typ),
             None => {
-                s.set_device_type(d.page, d.obj, &typ);
+                s.set_device_type(page, obj, typ);
                 if typ.is_empty() {
                     "Artikeltyp entfernt.".to_string()
                 } else {
                     format!("Artikeltyp {typ} gesetzt.")
                 }
             }
-        };
-        self.touch_all();
-        Ok(msg)
+        }
     }
 
     /// Produkte des Katalogs zur Auswahl (Wörter der Suche in Hersteller, Typ, Artikelnummer; Entwürfe und Freigegebene).

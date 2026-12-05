@@ -138,125 +138,17 @@ pub struct SheetOut {
 }
 
 /// Daten einer Liste (Kopf, relative Spaltenbreiten, Zeilen) für Anzeige, CSV und Tabellenblatt.
-#[derive(Serialize, Clone, Debug)]
+#[derive(Serialize, Clone, Debug, Default)]
 pub struct ListData {
     pub kind: String,
     pub title: String,
     pub headers: Vec<String>,
     pub widths: Vec<f64>,
     pub rows: Vec<Vec<String>>,
-}
-
-fn category(kind: &str) -> usize {
-    match kind.get(1..4).unwrap_or("") {
-        "Ger" => 0,
-        "Abb" => 1,
-        "Kle" => 2,
-        "Kab" => 3,
-        _ => 4,
-    }
-}
-
-/// Sortiert "Q2" vor "Q10".
-fn natural_key(s: &str) -> (String, u64, String) {
-    let letters: String = s.chars().take_while(|c| !c.is_ascii_digit()).collect();
-    let rest = &s[letters.len()..];
-    let digits: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
-    let tail = rest[digits.len()..].to_string();
-    (letters.to_lowercase(), digits.parse().unwrap_or(0), tail)
-}
-
-/// Zeilen (Kopf zuerst) einer Liste aus `main.ewm`: Geräte, Stückliste, Klemmen, Kabel.
-fn project_list_rows(p: &Project, kind: &str) -> Vec<Vec<String>> {
-    struct Tag {
-        txt: String,
-        kind: String,
-        anl: String,
-        ort: String,
-    }
-    struct Sym {
-        ken: i64,
-        master: bool,
-        name: String,
-        typ: String,
-        lage: String,
-        kle: String,
-        ans: String,
-    }
-    let mut tags: std::collections::BTreeMap<i64, Tag> = std::collections::BTreeMap::new();
-    for k in p.kens() {
-        tags.insert(
-            msformat::project::rec_index(k),
-            Tag {
-                txt: k.get_str("txt").unwrap_or_default().trim().to_string(),
-                kind: k.get_str("kind").unwrap_or_default(),
-                anl: k.get_str("anl").unwrap_or_default().trim().to_string(),
-                ort: k.get_str("ort").unwrap_or_default().trim().to_string(),
-            },
-        );
-    }
-    let syms: Vec<Sym> = p
-        .symbols()
-        .filter_map(|s| {
-            let ken = s.get_str("ken")?.trim().parse::<i64>().ok()?;
-            Some(Sym {
-                ken,
-                master: s.get_str("kind").map(|k| k.starts_with('M')).unwrap_or(false),
-                name: s.get_str("name").unwrap_or_default(),
-                typ: s.get_str("typ").unwrap_or_default().trim().to_string(),
-                lage: s.get_str("lage").unwrap_or_default().trim().to_string(),
-                kle: s.get_str("kle").unwrap_or_default().trim().to_string(),
-                ans: s.get_str("ans").unwrap_or_default().trim().to_string(),
-            })
-        })
-        .collect();
-    let label = |t: &Tag| if t.txt.is_empty() { String::new() } else { format!("-{}", t.txt) };
-    let mut rows: Vec<Vec<String>> = Vec::new();
-    match kind {
-        "geraete" | "kabel" => {
-            let want_cables = kind == "kabel";
-            rows.push(["Kennzeichen", "Anlage", "Ort", "Benennung", "Artikel", "Lage", "Symbole"].into_iter().map(String::from).collect());
-            for (id, t) in &tags {
-                let c = category(&t.kind);
-                if (c == 3) != want_cables || c == 2 {
-                    continue;
-                }
-                let own: Vec<&Sym> = syms.iter().filter(|s| s.ken == *id).collect();
-                if own.is_empty() {
-                    continue;
-                }
-                let m = own.iter().find(|s| s.master).unwrap_or(&own[0]);
-                let lagen: Vec<&str> = own.iter().map(|s| s.lage.as_str()).collect();
-                rows.push(vec![label(t), t.anl.clone(), t.ort.clone(), m.name.clone(), m.typ.clone(), lagen.join(", "), own.len().to_string()]);
-            }
-        }
-        "stueck" => {
-            rows.push(["Artikel", "Anzahl", "Benennung", "Kennzeichen"].into_iter().map(String::from).collect());
-            let mut by_typ: std::collections::BTreeMap<String, (usize, String, Vec<String>)> = std::collections::BTreeMap::new();
-            for s in syms.iter().filter(|s| s.master && !s.typ.is_empty()) {
-                let e = by_typ.entry(s.typ.clone()).or_insert((0, s.name.clone(), Vec::new()));
-                e.0 += 1;
-                if let Some(t) = tags.get(&s.ken) {
-                    let l = label(t);
-                    if !l.is_empty() && !e.2.contains(&l) {
-                        e.2.push(l);
-                    }
-                }
-            }
-            for (typ, (n, name, tags)) in by_typ {
-                rows.push(vec![typ, n.to_string(), name, tags.join(", ")]);
-            }
-        }
-        _ => {
-            rows.push(["Klemmleiste", "Anlage", "Ort", "Klemme", "Anschluss", "Artikel", "Benennung", "Lage"].into_iter().map(String::from).collect());
-            let mut list: Vec<(&Tag, &Sym)> = syms.iter().filter_map(|s| tags.get(&s.ken).filter(|t| category(&t.kind) == 2).map(|t| (t, s))).collect();
-            list.sort_by(|a, b| natural_key(&a.0.txt).cmp(&natural_key(&b.0.txt)).then_with(|| natural_key(&a.1.kle).cmp(&natural_key(&b.1.kle))));
-            for (t, s) in list {
-                rows.push(vec![label(t), t.anl.clone(), t.ort.clone(), s.kle.clone(), s.ans.clone(), s.typ.clone(), s.name.clone(), s.lage.clone()]);
-            }
-        }
-    }
-    rows
+    /// je Zeile die Geräte, auf die sie zeigt (leer bei Listen ohne Geräte)
+    pub refs: Vec<crate::docs::listtable::RowRef>,
+    /// je Spalte, was sich darin bearbeiten lässt (leer: nichts)
+    pub edit: Vec<Option<crate::docs::listtable::ListField>>,
 }
 
 /// Wie viele Einträge eine Familie im Projekt hat (gleiche Regeln wie `refresh_lists`).
@@ -338,14 +230,10 @@ impl Workspace {
         let data = |rows: Vec<Vec<String>>, widths: Vec<f64>| {
             let mut it = rows.into_iter();
             let headers = it.next().unwrap_or_default();
-            ListData { kind: k.id.to_string(), title: k.title.to_string(), headers, widths, rows: it.collect() }
+            ListData { kind: k.id.to_string(), title: k.title.to_string(), headers, widths, rows: it.collect(), ..Default::default() }
         };
         match k.id {
-            "geraete" | "stueck" | "klemmen" | "kabel" => {
-                let rows = project_list_rows(self.session.as_ref().and_then(|s| s.project()).expect("Projekt offen: weiter oben in dieser Funktion geprüft"), k.id);
-                let n = rows.first().map(|r| r.len()).unwrap_or(0);
-                Ok(data(rows, vec![1.0; n]))
-            }
+            "geraete" | "stueck" | "klemmen" | "kabel" => self.list_table(k.id, k.title).ok_or_else(|| "Listen gibt es nur für Projekte (.ewf).".to_string()),
             "anlagen" => {
                 let s = self.session.as_ref().expect("Projekt offen: weiter oben in dieser Funktion geprüft");
                 let names = self.kp.as_ref().map(|k| k.anlagen.clone()).unwrap_or_default();
@@ -416,8 +304,15 @@ impl Workspace {
         match k.id {
             "geraete" => {
                 let d = self.list_data("geraete")?;
-                let rows: Vec<Vec<String>> = d.rows.iter().map(|r| vec![self.designation(&r[1], &r[2], &r[0]), r[3].clone(), r[4].clone(), r[5].clone()]).collect();
-                Ok(TableSpec { title: "Geräteliste".into(), headers: ["Kennzeichen", "Benennung", "Artikel", "Lage"].iter().map(|s| s.to_string()).collect(), widths: vec![3.0, 4.0, 2.5, 1.5], rows })
+                // Bezeichnung des Geräts, sonst der Name des Symbols
+                let rows: Vec<Vec<String>> =
+                    d.rows.iter().map(|r| vec![self.designation(&r[1], &r[2], &r[0]), if r[3].is_empty() { r[6].clone() } else { r[3].clone() }, r[4].clone(), r[5].clone()]).collect();
+                Ok(TableSpec {
+                    title: "Geräteliste".into(),
+                    headers: ["Kennzeichen", "Bezeichnung", "Artikel", "Lage"].iter().map(|s| s.to_string()).collect(),
+                    widths: vec![3.0, 4.0, 2.5, 1.5],
+                    rows,
+                })
             }
             "eingabe" => {
                 let d = self.list_data("eingabe")?;
@@ -494,38 +389,28 @@ impl Workspace {
         self.list_write_table(k.table_key, &spec)
     }
 
-    /// Mögliche Vorlagen für ein Listenblatt der Familie: das offene Projekt (auf der Platte), Projekte im Firmenordner,
-    /// das Beispielprojekt neben der Bibliothek.
+    /// Mögliche Vorlagen für ein Listenblatt der Familie: das offene Projekt (auf der Platte, gleiches Aussehen wie seine
+    /// Listen), eigene Listenformulare der Firma (`<Firma>/Vorlagen/Listen/*.ewf`) und Projekte im Firmenordner. Nie ein
+    /// fremdes Beispielprojekt (B4); ohne Vorlage baut `list_add_sheet` die Liste selbst.
     pub fn list_templates(&self, family: &str) -> Vec<PathBuf> {
         let mut cands: Vec<PathBuf> = Vec::new();
         if let Some(p) = &self.path {
             cands.push(p.clone());
         }
-        if let Ok(rd) = std::fs::read_dir(crate::docs::projdata::company_dir()) {
-            let mut v: Vec<PathBuf> = rd.flatten().map(|e| e.path()).filter(|p| p.is_dir() && p.extension().map(|e| e.eq_ignore_ascii_case("ewf")).unwrap_or(false)).collect();
-            v.sort();
-            cands.extend(v);
-        }
-        if let Some(lib) = crate::base::symbols::library_paths().first() {
-            for anc in lib.ancestors().take(3) {
-                let pkg = anc.join("MacSchema_Package");
-                for a in std::fs::read_dir(&pkg).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.is_dir()) {
-                    for b in std::fs::read_dir(&a).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.is_dir()) {
-                        for c in std::fs::read_dir(&b).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.is_dir()) {
-                            let f = c.join("Schema_A3.ewf");
-                            if f.is_dir() {
-                                cands.push(f);
-                            }
-                        }
-                    }
-                }
+        let company = crate::docs::projdata::company_dir();
+        for dir in [company.join("Vorlagen").join("Listen"), company] {
+            if let Ok(rd) = std::fs::read_dir(dir) {
+                let mut v: Vec<PathBuf> = rd.flatten().map(|e| e.path()).filter(|p| p.is_dir() && p.extension().map(|e| e.eq_ignore_ascii_case("ewf")).unwrap_or(false)).collect();
+                v.sort();
+                cands.extend(v);
             }
         }
         cands.into_iter().filter(|c| template_page(c, family).is_some()).collect()
     }
 
     /// Listenblatt einer Art neu anlegen (`inhalt`, `stueck`, `klemmen`, `kabel`): die Seite mit dem Listenobjekt kommt
-    /// aus einem Projekt (`template`; Vorgabe: das erste aus `list_templates`). Hat das Projekt schon Blätter dieser
+    /// aus einem Projekt (`template`; Vorgabe: das erste aus `list_templates`), gibt es keines, baut der Kern sie selbst
+    /// auf dem Formular der Firma (`listobj`). Hat das Projekt schon Blätter dieser
     /// Art, zeigt die neue Liste die nächsten Einträge (`first` hinter den vorhandenen Zeilen). Danach werden die Zeilen
     /// neu aufgebaut. `num`: Blattnummer (Vorgabe: nächste freie), `title`: Titel (Vorgabe: der der Vorlage). Ein
     /// Rückgängig-Schritt.
@@ -543,17 +428,24 @@ impl Workspace {
         if self.proposal_open() {
             return Err("Erst den Vorschlag der KI übernehmen oder verwerfen.".into());
         }
-        let (src, src_page, tpl_title) = match template {
+        // Vorlage: ein Blatt aus einem Projekt, sonst die eigene Liste auf dem Formular der Firma
+        enum Source {
+            Page(PathBuf, i64),
+            Own(PathBuf),
+        }
+        let (src, tpl_title) = match template {
             Some(t) => {
                 let (n, tt) = template_page(t, k.family).ok_or_else(|| format!("{} enthält kein Blatt mit einer {}.", t.display(), k.title))?;
-                (t.to_path_buf(), n, tt)
+                (Source::Page(t.to_path_buf(), n), tt)
             }
-            None => {
-                let t = self.list_templates(k.family).into_iter().next().ok_or_else(|| format!("Keine Vorlage mit einer {} gefunden (Projekt mit einem solchen Blatt angeben).", k.title))?;
-                // die Vorlage wird erneut gelesen: zwischen Suchen und Öffnen kann sie sich geändert haben
-                let (n, tt) = template_page(&t, k.family).ok_or_else(|| format!("{} enthält kein Blatt mit einer {} mehr.", t.display(), k.title))?;
-                (t, n, tt)
-            }
+            None => match self.list_templates(k.family).into_iter().next() {
+                Some(t) => {
+                    // die Vorlage wird erneut gelesen: zwischen Suchen und Öffnen kann sie sich geändert haben
+                    let (n, tt) = template_page(&t, k.family).ok_or_else(|| format!("{} enthält kein Blatt mit einer {} mehr.", t.display(), k.title))?;
+                    (Source::Page(t, n), tt)
+                }
+                None => (Source::Own(self.default_form().ok_or("Kein Formular gefunden.")?), k.title.to_string()),
+            },
         };
         // Zahl der Zeilen der vorhandenen Listen dieser Art: die neue beginnt dahinter
         let ov = self.list_overview();
@@ -567,16 +459,16 @@ impl Workspace {
         self.checkpoint();
         let r: Result<(), String> = (|| {
             let s = self.session.as_mut().expect("Projekt offen: weiter oben in dieser Funktion geprüft");
-            s.insert_page_from(num, &src, Some(src_page), &title).map_err(|e| e.to_string())?;
+            match &src {
+                Source::Page(p, n) => s.insert_page_from(num, p, Some(*n), &title).map_err(|e| e.to_string())?,
+                Source::Own(form) => {
+                    let fam = msformat::session::listobj::ListFamily::from_code(family).ok_or("Diese Liste lässt sich nicht selbst bauen.")?;
+                    s.add_list_page(num, form, &title, fam, 1).map_err(|e| e.to_string())?
+                }
+            }
             if taken > 0 {
                 s.ensure_loaded(num).map_err(|e| e.to_string())?;
-                let doc = s.doc_mut(num).ok_or("Blatt nicht geladen")?;
-                let mut next = taken + 1;
-                for o in doc.objects.iter_mut().filter(|o| o.raw_kind() == "List" && family_of(&o.raw_get("kind").unwrap_or_default()) == family) {
-                    let rows = o.rec.lines.iter().filter(|l| l.key() == b"row").count();
-                    o.rec.set("first", &next.to_string());
-                    next += rows;
-                }
+                s.set_list_first(num, family, taken + 1);
             }
             s.refresh_lists().map_err(|e| e.to_string())?;
             Ok(())
@@ -638,7 +530,7 @@ fn template_page(project: &Path, family: &str) -> Option<(i64, String)> {
 }
 
 /// Listen als Befehl (Befehlszeile, KI; kein Menüband-Befehl). `arg`: ohne Argument die Listenblätter und ob die Zeilen
-/// reichen; `aufbauen` (Zeilen der Listenobjekte neu); `neu=<Art>` (Listenblatt anlegen: `inhalt`, `stueck`, `klemmen`,
+/// reichen; `aufbauen` (Zeilen der Listenobjekte neu); `ergänzen` (Listenblätter anhängen, bis die Zeilen reichen); `neu=<Art>` (Listenblatt anlegen: `inhalt`, `stueck`, `klemmen`,
 /// `kabel`; dazu `blatt=<Nr>;titel=<Text>;vorlage=<Projekt>`); `schreiben=<Art>` (Tabellenblatt `geraete` oder
 /// `eingabe`); `csv=<Art>;ziel=<Datei>` (Liste als CSV).
 pub fn lists(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
@@ -683,6 +575,12 @@ pub fn lists(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
             Err(e) => out(w, false, e, vec![]),
         };
     }
+    if bare == "ergänzen" || bare == "ergaenzen" {
+        return match w.list_fill(None) {
+            Ok(o) => out(w, true, o.message, o.changed),
+            Err(e) => out(w, false, e, vec![]),
+        };
+    }
     if bare == "aufbauen" || bare == "neuaufbau" {
         return match w.list_rebuild() {
             Ok((0, ov)) => out(w, true, format!("Listen sind schon aktuell.{}", overflow_note(&ov)), vec![]),
@@ -706,6 +604,6 @@ fn overflow_note(ov: &ListOverview) -> String {
     if bad.is_empty() {
         String::new()
     } else {
-        format!(" Zu wenig Zeilen – {}; ein weiteres Listenblatt anlegen.", bad.join("; "))
+        format!(" Zu wenig Zeilen – {}; „ergänzen“ hängt Listenblätter an.", bad.join("; "))
     }
 }

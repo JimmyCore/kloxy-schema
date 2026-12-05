@@ -18,7 +18,7 @@ pub mod workspace;
 // Öffentliche Pfade bleiben flach (`mscore::lists`, `mscore::io` …), auch wenn die Module in Bereichsordnern liegen.
 pub use base::{geometry, num, settings, symbols, symtree};
 pub use check::{checks, sim, standard};
-pub use docs::{articles, cabinet, evaluations, lists, macros, output, projdata, revisions, revview, terms, versions};
+pub use docs::{articles, cabinet, evaluations, lists, listtable, macros, output, projdata, revisions, revview, terms, versions};
 pub use draw::{array, autoconnect, clipboard, insert, modify, moving, protect, search, shapes, snap, terminals, tools, wire, wires, xlink};
 pub use edit::{catalog_edit, symbol_edit};
 pub use plant::follow::FollowOut;

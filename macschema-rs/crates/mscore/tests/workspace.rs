@@ -1192,6 +1192,8 @@ fn every_implemented_command_is_reachable_and_a_noop_keeps_the_redo_list() {
     }
     // ein Schritt, Rueckgaengig, dann ein wirkungsloser Befehl: Wiederholen bleibt
     let mut w = Workspace::open(&work_copy("redokeep"));
+    // das Beispielprojekt aus EWF ist in dessen Klemmenreihenfolge aktuell (sonst ordnet sheet.refresh den Klemmenplan)
+    w.list_set_terminal_order(true).unwrap();
     let p = device_point(&mut w, 12);
     w.input(ev("down", 12, p[0], p[1]));
     w.input(ev("up", 12, p[0], p[1]));
