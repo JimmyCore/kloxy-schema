@@ -3,7 +3,7 @@
 //! tragen `gen` und `flags` (wie `CommandOut`), damit die Oberfläche Blätter und Statusleiste nachführt.
 
 use crate::kern::CoreHandle;
-use mscore::articles::{self, ArtPlan, ArtProblem, ArtRow, ArtSources, ArticleImport, ArticleList, DeviceDetail, MasterCand, ProductChoice, TypeCand};
+use mscore::articles::{self, ArtField, ArtOrigin, ArtPlan, ArtSources, ArticleItem, ArticleTable, DeviceDetail, MasterCand, ProductChoice, TypeCand};
 use mscore::cabinet::{CabGeo, CabHit, CabTarget, CabinetOut, CabinetOverview, HousingInfo, MovePlan, MoveReq};
 use mscore::evaluations::{EvalKind, PartsOverview};
 use mscore::lists::{ListData, TableOut};
@@ -104,36 +104,31 @@ pub async fn cabinet_target(core: State<'_, CoreHandle>, page: i64, ort: String,
     core.call(move |c| c.cabinet_target(page, &ort, master, x, y)).await
 }
 
-// ---------------------------------------------------------------- Artikelliste der Firma
+// ---------------------------------------------------------------- Artikelstamm (Reiter „Artikel“)
 
 #[tauri::command(async)]
-pub fn article_list(dir: Option<String>) -> ArticleList {
-    articles::article_list(dir_of(&dir).as_deref())
+pub fn article_table(dir: Option<String>) -> ArticleTable {
+    articles::article_table(&src_of(&dir))
+}
+
+#[tauri::command(async)]
+pub fn article_set(origin: ArtOrigin, id: String, version: u32, field: ArtField, value: String, dir: Option<String>) -> Result<ArticleItem, String> {
+    articles::article_set(&src_of(&dir), origin, &id, version, field, &value)
+}
+
+#[tauri::command(async)]
+pub fn article_add(maker: String, typ: String, dir: Option<String>) -> Result<ArticleItem, String> {
+    articles::article_add(&src_of(&dir), &maker, &typ)
+}
+
+#[tauri::command(async)]
+pub fn article_export(path: String, ids: Vec<String>, dir: Option<String>) -> Result<usize, String> {
+    articles::article_export(&src_of(&dir), &ids, Path::new(&path))
 }
 
 #[tauri::command]
-pub fn article_check(rows: Vec<ArtRow>) -> Vec<ArtProblem> {
-    articles::article_check(&rows)
-}
-
-#[tauri::command(async)]
-pub fn article_save(rows: Vec<ArtRow>, dir: Option<String>) -> Result<ArticleList, String> {
-    articles::article_save(dir_of(&dir).as_deref(), &rows)
-}
-
-#[tauri::command(async)]
-pub fn article_import(path: String, dir: Option<String>) -> Result<ArticleImport, String> {
-    articles::article_import(dir_of(&dir).as_deref(), Path::new(&path))
-}
-
-#[tauri::command(async)]
-pub fn article_export(path: String, dir: Option<String>) -> Result<usize, String> {
-    articles::article_export(dir_of(&dir).as_deref(), Path::new(&path))
-}
-
-#[tauri::command]
-pub async fn article_project_types(core: State<'_, CoreHandle>, rows: Vec<ArtRow>, dir: Option<String>) -> Result<Vec<ArtRow>, String> {
-    core.call_r(move |c| articles::article_project_types(c, &rows, &src_of(&dir))).await
+pub async fn article_take_project(core: State<'_, CoreHandle>, dir: Option<String>) -> Result<usize, String> {
+    core.call_r(move |c| articles::article_take_project(c, &src_of(&dir))).await
 }
 
 // ---------------------------------------------------------------- Gerät: Typ, Artikel, Hilfskontakt

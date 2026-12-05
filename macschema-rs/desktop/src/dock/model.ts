@@ -68,6 +68,7 @@ export const TABS: TabMeta[] = [
   { id: "auftraege", label: "Aufträge", zone: "bottom", body: "scroll", float: WIDE },
   { id: "versionen", label: "Versionen", zone: "bottom", body: "scroll", float: WIDE },
   { id: "listen", label: "Listen", zone: "bottom", body: "fill", float: WIDE },
+  { id: "artikel", label: "Artikel", zone: "bottom", body: "fill", float: WIDE },
 ];
 
 const META = new Map(TABS.map((t) => [t.id, t]));

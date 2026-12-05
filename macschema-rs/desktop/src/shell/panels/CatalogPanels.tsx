@@ -191,7 +191,7 @@ function ProductForm({ data, initial, onBack }: { data: CatList | null; initial:
   const set = (patch: Partial<ProductInput>) => setF({ ...f, ...patch });
   const input = (): ProductInput => ({ ...f, price: toNum(price), va: toNum(va), status: f.status ?? (isNew ? "draft" : null) });
   const badNum = (price.trim() && toNum(price) === null) || (va.trim() && toNum(va) === null);
-  const problem = !f.maker.trim() || !f.typ.trim() ? "Hersteller und Typ angeben." : !f.aggregate_type ? "Aggregattyp wählen." : badNum ? "Preis und Leistung als Zahl eingeben." : "";
+  const problem = !f.typ.trim() ? "Typ angeben." : badNum ? "Preis und Leistung als Zahl eingeben." : "";
 
   const go = () =>
     run(async () => {
@@ -231,7 +231,8 @@ function ProductForm({ data, initial, onBack }: { data: CatList | null; initial:
         <Row label="Typ"><input className="sg-input" value={f.typ} aria-label="Typ" onChange={(e) => set({ typ: e.target.value })} /></Row>
         <Row label="Aggregattyp">
           <select className="sg-input" value={f.aggregate_type} aria-label="Aggregattyp" onChange={(e) => set({ aggregate_type: e.target.value, data: {} })}>
-            {!type && <option value={f.aggregate_type}>{f.aggregate_type || "Bitte wählen"}</option>}
+            <option value="">ohne (Elektroartikel)</option>
+            {!type && f.aggregate_type && <option value={f.aggregate_type}>{f.aggregate_type}</option>}
             {(data?.types ?? []).map((t) => <option key={t.id} value={t.id}>{t.code} {t.name}</option>)}
           </select>
         </Row>
@@ -290,7 +291,9 @@ const FILE_FILTERS = [
   { name: "Alle Dateien", extensions: ["*"] },
 ];
 
-function ImportWizard({ onBack }: { onBack: (message?: string) => void }) {
+/** Einlesen in den Artikelstamm (Katalog): Excel, CSV, BMEcat. Spalten nach Titel oder gemerkter Zuordnung, Vorschau mit
+ *  Häkchen je Zeile, Preise mit dem Datum der Preisliste. Auch aus dem Reiter „Artikel“. */
+export function ImportWizard({ onBack }: { onBack: (message?: string) => void }) {
   const [req, setReq] = useState<ImportRequest | null>(null);
   const [prev, setPrev] = useState<ImportPreview | null>(null);
   const [tab, setTab] = useState<"spalten" | "vorschau">("spalten");
@@ -318,10 +321,12 @@ function ImportWizard({ onBack }: { onBack: (message?: string) => void }) {
   }, [req]);
 
   const bme = prev?.kind === "bmecat";
-  const typeId = req?.type_id || prev?.types[0]?.id || "";
+  const typeId = req?.type_id ?? "";
+  const off = new Set(req?.skip_rows ?? []);
+  const toggle = (row: number) => req && setReq({ ...req, skip_rows: off.has(row) ? req.skip_rows.filter((r) => r !== row) : [...req.skip_rows, row] });
   const columns = useMemo(() => Object.fromEntries((prev?.columns ?? []).map((c, i) => [i, c])) as Record<number, string>, [prev]);
   const setMeaning = (i: number, key: string) => req && setReq({ ...req, columns: { ...columns, [i]: key } });
-  const total = prev ? prev.counts.new + prev.counts.changed : 0;
+  const total = prev ? prev.rows.filter((r) => (r.outcome === "neu" || r.outcome === "geändert") && !off.has(r.row)).length + prev.rows_more : 0;
   const apply = () =>
     run(async () => {
       if (!req) return;
@@ -335,7 +340,7 @@ function ImportWizard({ onBack }: { onBack: (message?: string) => void }) {
       title="Einlesen in den Katalog"
       width={W}
       height={H}
-      hint={prev ? `${prev.file}: ${prev.counts.new} neu, ${prev.counts.changed} geändert, ${prev.counts.unchanged} unverändert, ${prev.counts.skipped} übersprungen. Leere Zellen löschen nie etwas, nichts wird vor „Einlesen“ geschrieben.` : "Datei wird gelesen …"}
+      hint={prev ? `${prev.file}: ${prev.counts.new} neu, ${prev.counts.changed} geändert, ${prev.counts.unchanged} unverändert, ${prev.counts.skipped} übersprungen${prev.remembered ? ", Spalten wie beim letzten Mal" : ""}. Leere Zellen löschen nie etwas.` : "Datei wird gelesen …"}
       error={err}
       onClose={() => onBack()}
       footer={
@@ -343,7 +348,7 @@ function ImportWizard({ onBack }: { onBack: (message?: string) => void }) {
           <Btn onClick={() => void pick()}>Andere Datei …</Btn>
           <span style={{ marginRight: "auto" }} />
           <Btn onClick={() => onBack()}>Abbrechen</Btn>
-          <Btn primary disabled={busy || !prev || total === 0 || (bme && !typeId)} onClick={() => void apply()}>{total > 0 ? `${total} Produkte einlesen` : "Einlesen"}</Btn>
+          <Btn primary disabled={busy || !prev || total === 0} onClick={() => void apply()}>{total > 0 ? `${total} Artikel einlesen` : "Einlesen"}</Btn>
         </>
       }
     >
@@ -358,8 +363,8 @@ function ImportWizard({ onBack }: { onBack: (message?: string) => void }) {
             <label className="sg-muted" style={{ whiteSpace: "nowrap" }}>Kopfzeile</label>
             <input className="sg-input sg-mono" style={{ width: 56, flex: "none" }} value={prev.header + 1} inputMode="numeric" aria-label="Kopfzeile" onChange={(e) => { const n = parseInt(e.target.value, 10); if (req && n >= 1) setReq({ ...req, header: n - 1, columns: null }); }} />
             <label className="sg-muted" style={{ whiteSpace: "nowrap" }}>Aggregat</label>
-            <select className="sg-input" style={{ width: 150, flex: "none" }} value={req?.default_code ?? ""} aria-label="Aggregat für Zeilen ohne eigenen Code" title="AKS-Code für Zeilen, die keinen eigenen haben" onChange={(e) => req && setReq({ ...req, default_code: e.target.value })}>
-              <option value="">aus der Spalte</option>
+            <select className="sg-input" style={{ width: 150, flex: "none" }} value={req?.default_code ?? ""} aria-label="Aggregat für Zeilen ohne eigenen Code" title="AKS-Code für Zeilen, die keinen eigenen haben; ohne: Elektroartikel" onChange={(e) => req && setReq({ ...req, default_code: e.target.value })}>
+              <option value="">aus der Spalte, sonst ohne</option>
               {codes.map((c) => <option key={c} value={c}>{c}</option>)}
             </select>
           </>
@@ -368,10 +373,17 @@ function ImportWizard({ onBack }: { onBack: (message?: string) => void }) {
           <>
             <label className="sg-muted" style={{ whiteSpace: "nowrap" }}>Aggregattyp</label>
             <select className="sg-input" style={{ width: 220, flex: "none" }} value={typeId} aria-label="Aggregattyp der neuen Produkte" onChange={(e) => req && setReq({ ...req, type_id: e.target.value })}>
+              <option value="">ohne (Elektroartikel)</option>
               {prev.types.map((t) => <option key={t.id} value={t.id}>{t.code} {t.name}</option>)}
             </select>
             <Check label="freigeben" value={req?.release ?? false} onChange={(v) => req && setReq({ ...req, release: v })} title="Neue Produkte gleich freigeben (sonst Entwurf)" />
             <Check label="ETIM-Zuordnung" value={req?.apply_map ?? true} onChange={(v) => req && setReq({ ...req, apply_map: v })} title="Anschlussbild und Daten nach der ETIM-Zuordnung der Firma füllen" />
+          </>
+        )}
+        {prev && (
+          <>
+            <label className="sg-muted" style={{ whiteSpace: "nowrap" }}>Preisstand</label>
+            <input className="sg-input sg-mono" type="date" style={{ width: 130, flex: "none" }} value={req?.price_date || prev.price_date} aria-label="Datum der Preisliste" title="Neue Preise tragen dieses Datum" onChange={(e) => req && setReq({ ...req, price_date: e.target.value })} />
           </>
         )}
         <span style={{ marginLeft: "auto" }} />
@@ -400,18 +412,21 @@ function ImportWizard({ onBack }: { onBack: (message?: string) => void }) {
       )}
       {prev && (bme || tab === "vorschau") && (
         <table className="sg-table" style={{ tableLayout: "fixed" }}>
-          <colgroup><col style={{ width: 56 }} /><col style={{ width: 110 }} /><col style={{ width: 280 }} /><col /></colgroup>
-          <thead><tr><th style={{ paddingLeft: "var(--form-pad)" }}>{bme ? "Nr." : "Zeile"}</th><th>Ergebnis</th><th>Produkt</th><th>Hinweis</th></tr></thead>
+          <colgroup><col style={{ width: 36 }} /><col style={{ width: 56 }} /><col style={{ width: 110 }} /><col style={{ width: 280 }} /><col /></colgroup>
+          <thead><tr><th style={{ paddingLeft: "var(--form-pad)" }} /><th>{bme ? "Nr." : "Zeile"}</th><th>Ergebnis</th><th>Artikel</th><th>Hinweis</th></tr></thead>
           <tbody>
             {prev.rows.map((r, i) => (
               <tr key={i}>
-                <td className="mono sg-muted" style={{ paddingLeft: "var(--form-pad)" }}>{r.row}</td>
+                <td style={{ paddingLeft: "var(--form-pad)" }}>
+                  {(r.outcome === "neu" || r.outcome === "geändert") && <input type="checkbox" checked={!off.has(r.row)} aria-label={`Zeile ${r.row} übernehmen`} onChange={() => toggle(r.row)} />}
+                </td>
+                <td className="mono sg-muted">{r.row}</td>
                 <td style={{ fontWeight: r.outcome === "neu" || r.outcome === "geändert" ? 600 : 400 }} className={r.outcome === "übersprungen" || r.outcome === "unverändert" ? "sg-muted" : undefined}>{r.outcome}</td>
                 <td style={cell} title={r.title}>{r.title}</td>
                 <td className="sg-muted" style={cell} title={r.detail}>{r.detail}</td>
               </tr>
             ))}
-            {prev.rows_more > 0 && <tr><td colSpan={4} className="sg-muted" style={{ paddingLeft: "var(--form-pad)" }}>… und {prev.rows_more} weitere Zeilen</td></tr>}
+            {prev.rows_more > 0 && <tr><td colSpan={5} className="sg-muted" style={{ paddingLeft: "var(--form-pad)" }}>… und {prev.rows_more} weitere Zeilen</td></tr>}
           </tbody>
         </table>
       )}

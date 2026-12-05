@@ -23,3 +23,8 @@
 .lt-page:hover { background: var(--surface-2); }
 .lt-cap { margin-left: 6px; color: var(--ink-muted); }
 .lt-cap.is-short { color: var(--danger); }
+/* Reiter „Artikel“ (Articles.tsx) */
+.at-new { width: 140px; }
+.lt-table tr.at-old td { color: var(--ink-muted); text-decoration: line-through; }
+.lt-kind .lt-cap { margin-left: 4px; }
+.lt-kind.is-on .lt-cap { color: inherit; opacity: .7; }

@@ -123,7 +123,13 @@ export interface ImportRequest {
   header: number | null;
   /** Spalte → Bedeutung; null = nach den Spaltentiteln */
   columns: Record<number, string> | null;
+  /** AKS-Code für Zeilen ohne eigenen; leer = Elektroartikel */
   default_code: string;
+  /** Datum der Preisliste; leer = Änderungsdatum der Datei */
+  price_date: string;
+  /** Zeilen (`PreviewRow.row`), die nicht übernommen werden */
+  skip_rows: number[];
+  /** BMEcat: Aggregattyp der neuen Produkte; leer = ohne (Elektroartikel) */
   type_id: string;
   release: boolean;
   apply_map: boolean;
@@ -143,6 +149,9 @@ export interface ImportPreview {
   meanings: Meaning[];
   types: TypeChoice[];
   default_code: string;
+  price_date: string;
+  /** Spalten aus der gemerkten Zuordnung dieser Kopfzeile */
+  remembered: boolean;
   counts: Counts;
   rows: PreviewRow[];
   rows_more: number;
@@ -162,7 +171,7 @@ export const emptyProduct = (aggregate: string): ProductInput => ({ id: "", vers
 
 export const productInput = (p: CatProduct): ProductInput => ({ id: p.id, version: p.version, maker: p.maker, typ: p.typ, aggregate_type: p.aggregate_type, article_no: p.article_no, supplier: p.supplier, price: p.price, etim: p.etim, datasheet: p.datasheet, data: { ...p.data }, signal: p.signal, supply: p.supply, va: p.va, range: p.range, symbol: p.symbol, terminals: p.terminals, status: p.status });
 
-export const emptyImport = (file: string): ImportRequest => ({ file, sheet: 0, header: null, columns: null, default_code: "", type_id: "", release: false, apply_map: true });
+export const emptyImport = (file: string): ImportRequest => ({ file, sheet: 0, header: null, columns: null, default_code: "", price_date: "", skip_rows: [], type_id: "", release: false, apply_map: true });
 
 /** `dir` leer = Katalog der Firma. */
 export const cat = {
