@@ -1,0 +1,157 @@
+# Tempo-Plan: flüssig bei grossen Schemata, in EWF und kloxy
+
+Stand 2026-12-05. Gehört zum [Engine-Plan](kloxy-engine-plan.md) (Abschnitt 3.7, Etappe T1) und nimmt die
+Tempo-Etappen A3–A5 des [Architektur-Plans](architektur-plan.md) auf. Gilt für alle Sitzungen, die am Kern oder an
+der Blattansicht arbeiten.
+
+Leitsatz: **Tempo entsteht in den gemeinsamen Schichten (Modell, Index, Ableitungen, Darstellung), nie im Format.**
+EWF und kloxy wirken nur beim Öffnen und Speichern. Was hier schnell wird, ist in beiden Formaten schnell, weil es
+derselbe Code ist.
+
+---
+
+## 1. Messung (2026-12-05)
+
+**Aufbau.** Release-Bau von `main` (09caa53), getrennte Instanz mit eigenem `APPDATA`, WebView2-Profil und
+DevTools-Port. Echte Mauseingaben über das DevTools-Protokoll im Takt einer Maus (alle 8 ms, ohne auf das Programm
+zu warten). Aufgezeichnet in der Seite: Bilder, Antworten des Kerns, Raster, Laden, lange Aufgaben. Alle Aufrufe an
+den Kern liest das Netzwerkprotokoll mit (Tauri schickt jeden Befehl an `ipc.localhost`). Dazu Einzelmessung der
+Kernbefehle und der vorhandene Prüfstand `--bench`.
+
+Zwei Projekte: das Beispielprojekt Mehrzweckhalle Nord (7 Blätter) und eine Kopie des Referenzschemas (173 Blätter,
+nur Zahlen erfasst). Rechner mit 14 Kernen, Bildschirm 3440 × 1440 mit 50 Hz, DPR 1. Während der Messung
+übersetzten andere Sitzungen (CPU 63–90 %); die Werte sind eher zu hoch als zu tief. Je Szenario zwei Läufe am
+grossen Schema, die Werte unten sind die Spanne.
+
+| Messgrösse | Beispielprojekt | Referenzschema |
+|---|---|---|
+| Hover: Kern je Bewegung p95 | 0,4 ms | 0,5 ms |
+| Hover: Zeiger bis Antwort p95 | 8,6 ms | 8,8 ms |
+| Brücke Oberfläche ↔ Kern je Auftrag (Rundlauf minus Kern) | ~5 ms | ~4,5 ms |
+| Ziehen: Kern je Bewegung p95 (ein Gerät / ganzes Blatt mit 134 Objekten) | 0,5 / 0,9 ms | 0,5 ms |
+| Ziehen: Abstand Zeiger ↔ gezeigtes Gerät p95 | 12 px | 12 px |
+| Loslassen bis neues Bild | 24–68 ms | 130–200 ms (einmal 440 ms) |
+| davon Nachlauf im Kern vor der Antwort (`follow_after`) | < 20 ms | 100–180 ms |
+| Verschieben per Befehl (`edit.nudge`, mit Nachlauf) | – | 146–148 ms |
+| **Längste Sperre des Kern-Threads nach einer Änderung** | < 25 ms | **2 900–4 900 ms** |
+| Sperre nach dem Öffnen (Navigator, Prüfung, E/A-Liste) | – | 4–5 s |
+| Blatt holen p50 / p95 (Kern baut Zeichenliste) | – | 11 / 35 ms |
+| Blatt rastern p95 | – | 6,5 ms |
+| Scrollen durch alle Blätter | – | 50 Bilder/s, kein Aussetzer über 33 ms |
+| Lange Aufgaben in der Oberfläche (über 50 ms) | 0 | 0 |
+
+**Was der Nutzer sieht.** Nach jedem Loslassen holt die Oberfläche nach 150 ms Navigator, Befunde und E/A-Liste
+(`refreshProject`). `nav_rows` rechnet dann 3,2–3,7 s auf dem Kern-Thread. Jede Mausbewegung in dieser Zeit wartet:
+In jedem Lauf hängt genau dort eine Bewegung 2,9–4,9 s. Wer gleich das nächste Gerät packt, sieht 0,9–1,6 s nichts,
+71–91 % der Bewegungen fallen weg, dann springt das Gerät an den Zeiger. Das ist «stockt, verspringt, bleibt hängen».
+
+**Was nicht die Ursache ist.** Rastern, Scrollen, Fang und Zugvorschau sind schnell (Kern unter 1 ms je Bewegung,
+Raster unter 7 ms). Die Vermutung aus dem Engine-Plan, nach dem Loslassen sei kurz ein falsch verstecktes Bild zu
+sehen, trifft nicht zu: Das neue Blatt ist geladen, bevor das nächste Bild entsteht. Ohne vorherige Änderung gab es
+keinen Sprung über 40 px.
+
+## 2. Ursachen
+
+| # | Ursache | Beleg | Wirkung |
+|---|---|---|---|
+| U1 | **Projektweite Auswertung ohne Index.** `page_of_sym` und `field_text` (`msproject/src/princlabel.rs`) durchsuchen für jedes Gerät alle Objekte aller Blätter und lesen dabei Art und Verweis aus Textzeilen; `cabinet_of` sucht linear im Abschnitt `CABINET`. `devnav::build` ruft das je Gerät auf | `nav_rows` 4–5 ms aus dem Zwischenspeicher, 3,2–3,7 s nach jeder Änderung | Hauptursache des Hängens |
+| U2 | **Ein Thread für alles.** Eingabe, Lesebefehle, Nachlauf und KI teilen eine Warteschlange (`desktop/src-tauri/src/kern.rs`). Ein langsamer Lesebefehl hält jede Bewegung auf | Bewegung wartet 2,9–4,9 s bei 0 ms eigener Kernzeit | Jede künftige langsame Auswertung friert wieder die Maus ein |
+| U3 | **Jede Änderung verwirft alles Abgeleitete.** Zwischenspeicher hängen am Projektstand `gen`; ein Gerät verschoben heisst Navigator, Befunde, E/A-Liste, Potentiale, Textberichte für 173 Blätter neu | Nachlauf 100–180 ms, `problems` 75 ms, `io_rows` 95 ms nach jeder Änderung | Loslassen zäh, wächst mit dem Projekt |
+| U4 | **Nachlauf vor der Antwort.** `Workspace::input` rechnet `follow_after` nach der gemessenen Kernzeit und vor der Antwort | Loslassen 130–200 ms, `core_us` zeigt nur 6–22 ms | Gerät steht nach dem Loslassen kurz still; die Messung des Kerns verschweigt es |
+| U5 | **Oberfläche holt alles, auch Unsichtbares.** `refreshProject` holt Navigator, Befunde und E/A-Liste nach jeder Änderung, ob die Reiter offen sind oder nicht | 3 Aufrufe je Änderung | löst U1 bei jedem Loslassen aus |
+| U6 | **Brücke kostet mehr als der Kern.** Jede Bewegung ist ein JSON-Auftrag mit voller Antwort (Auswahl, Griffe, Marken) | 4,5–5 ms Brücke gegen 0,3 ms Kern | Vorschau läuft rund ein Bild hinter dem Zeiger (12 px) |
+
+## 3. Zielbild für Tempo (gemeinsam für beide Formate)
+
+```
+ Oberfläche        Eingabe ──────────────►  Antwort in < 4 ms            Reiter holen nur, was sichtbar ist
+                      │                         ▲                                 ▲
+ ─────────────────────┼─────────────────────────┼─────────────────────────────────┼──────────────
+ Kern                 ▼                         │                                 │
+ heiss   Schreib-Thread: Operation anwenden, Index nachführen, Stand veröffentlichen (Arc)
+                      │  neuer Stand (Blatt-Stände)
+                      ▼
+ warm    Ableitungs-Arbeiter (Pool) auf dem veröffentlichten Stand:
+         Blatt-Fakten je Blatt (nur geänderte Blätter neu) → Projekt-Ergebnisse durch Zusammenführen
+         (Netze, Querverweise, Navigator, Befunde, E/A-Liste, Beschriftungen). Ergebnis mit Stand; veraltete verwerfen
+                      │
+ kalt    Ablage: EWF-Adapter │ kloxy-Adapter: Öffnen parallel je Blatt, Speichern nur geänderte Blätter, im Hintergrund
+```
+
+Sechs Bausteine, jeder einmal:
+
+| Baustein | Inhalt | Ersetzt | Ort |
+|---|---|---|---|
+| **Index** | Projektweit: Verweis/Gerät → Blatt und Darstellungen, Kennzeichen → Geräte, Kasten → Ort. Je Blatt: Raster (Zellen) für Fang und Treffer. Aus dem Modell gebaut, mit dem Blatt-Stand zwischengespeichert, mit Operationen (E2) nachgeführt | alle Schleifen «für jedes Gerät alle Blätter durchsuchen» | `kxmodel` (Typ), gebaut in einer Stelle |
+| **Blatt-Fakten** | je Blatt einmal: Anschlüsse, Leitungsstücke, Potentialteile, Kanäle, Beschriftungen, AKS. Schlüssel `(Blatt, Blatt-Stand)` | projektweites Neurechnen nach `gen` | `kxderive` |
+| **Zusammenführen** | Projekt-Ergebnisse aus Blatt-Fakten: Netze über Blattgrenzen, Navigator, Befunde, E/A-Liste. Ein Blatt geändert: dessen Fakten neu, Zusammenführen billig | `nav_rows`, `problems`, `io_rows`, Nachlauf je für sich | `kxderive` |
+| **Arbeiter** | Ableitungen laufen auf einem veröffentlichten, unveränderlichen Stand in einem Pool, nie im Schreib-Thread. Ergebnis kommt als Ereignis mit Stand | Lesebefehle im Kern-Thread | `desktop/src-tauri` (Aufträge), Kern `Send + Sync` |
+| **Schlanke Brücke** | Eingabe als Binärauftrag über einen Kanal, Antwort nur mit dem, was sich geändert hat | JSON mit voller Antwort je Bewegung | `mscore` Eingabe, `desktop` Blattansicht |
+| **Gleiche Messung** | Budget-Test in Rust (Kern) und Messlauf mit echten Eingaben (Oberfläche), beide in beiden Formaten | Messung von Hand | `tools/`, `crates/*/tests/budget.rs` |
+
+### Regeln, damit es schlank bleibt
+
+1. **Kein Tempo im Format.** EWF- und kloxy-Adapter lesen und schreiben Blätter, sonst nichts. Kein Zwischenspeicher,
+   kein Index, keine Ableitung je Format. Die Budgets gelten für beide Formate mit demselben Test.
+2. **Ein Index, eine Ableitungsstelle.** Wer projektweit etwas braucht, fragt den Index oder die Blatt-Fakten. Eine
+   Schleife über alle Blätter je Element ist ein Fehler (Sperrklinke wie bei den Rohzugriffen: Aufrufe von
+   `page_list()` in Fachlogik zählen, die Zahl darf nur sinken).
+3. **Der Schreib-Thread rechnet nur, was die Antwort braucht.** Alles andere geht an die Arbeiter. Eine neue Funktion,
+   die mehr als 2 ms im Schreib-Thread braucht, braucht einen Grund im Commit.
+4. **Kernzeit ehrlich messen.** `core_us` umfasst alles bis zur Antwort, auch den Nachlauf.
+5. **Nichts in der Oberfläche nachbauen.** Fang, Verlegen und Regeln bleiben in Rust. Reicht die Brücke nach P5 nicht,
+   wird derselbe Rust-Code für die Oberfläche nach WebAssembly übersetzt, nicht in TypeScript abgeschrieben.
+
+## 4. Budgets
+
+Gemessen am Referenzschema (173 Blätter) und an einem erzeugten Projekt mit 500 Blättern (für Tests; das
+Referenzschema kommt nie ins Repository).
+
+| Messgrösse | heute (173 Blätter) | Ziel | Etappe |
+|---|---|---|---|
+| Längste Sperre der Eingabe nach einer Änderung | 2 900–4 900 ms | < 16 ms | P1, P2 |
+| Sperre der Eingabe nach dem Öffnen | 4–5 s | < 100 ms | P1, P2 |
+| Loslassen bis neues Bild | 130–200 ms | < 30 ms | P3 |
+| Nachlauf nach einer Änderung (im Arbeiter) | 100–180 ms | < 16 ms, < 50 ms bei 500 Blättern | P4 |
+| `nav_rows` / `problems` / `io_rows` nach Änderung | 3 500 / 75 / 95 ms | je < 10 ms | P1, P4 |
+| Zeiger bis Antwort p95 (Hover, Ziehen) | 8,8 ms | < 4 ms | P5 |
+| Kern je Bewegung p95 | 0,5 ms | < 2 ms halten | – |
+| Blatt rastern p95, Scrollen | 6,5 ms, 50 B/s | halten | – |
+| Öffnen bis bedienbar | 0,4 s + 4–5 s Sperre | < 1 s | P1, P6 |
+| Speichern | (messen) | im Hintergrund, Eingabe nie gesperrt | P6 |
+
+## 5. Etappen
+
+Jede Etappe: zuerst messen, dann ändern, dann nachmessen und hier eintragen. Reihenfolge nach Nutzen für den
+Nutzer; P1 bringt den grössten Gewinn mit dem kleinsten Eingriff.
+
+| # | Etappe | Inhalt | Fertig, wenn | Schätzung |
+|---|---|---|---|---|
+| **P0** | Messung ins Repository | Messlauf mit echten Eingaben (`tools/tempo/`, aus dem Scratchpad übernommen, Pfade als Argumente), Einzelmessung der Kernbefehle, Budget-Test `cargo test --release --test budget` mit erzeugtem 500-Blatt-Projekt aus dem Beispielprojekt | Ausgangswerte reproduzierbar; Budget-Test in `check.ps1` (zuerst nur melden, ab P2 hart) | 1 Tag |
+| **P1** | Index statt Suche | Projekt-Index Verweis → Blatt, Gerätetexte und Kasten, aus den Blattmodellen (`Session::model`) einmal je Stand gebaut. `page_of_sym`, `field_text`, `cabinet_of` und ihre Verwandten fragen ihn. Sperrklinke für Schleifen über alle Blätter | `nav_rows` nach Änderung < 30 ms am Referenzschema; keine Sperre über 100 ms nach Loslassen | 0,5–1 Tag |
+| **P2** | Eingabe wartet nie | a) `refreshProject` holt nur, was ein offener Reiter zeigt. b) Lesebefehle (Navigator, Befunde, Listen, Kodieren, Export, KI-Lesen) auf einem veröffentlichten Stand im Arbeiter-Pool (Architektur-Plan A5: `Arc` statt `Rc`); Ergebnis als Ereignis mit Stand | Eingabe-Sperre < 16 ms auch während Navigator, Prüfung und Export laufen | 3–4 Tage |
+| **P3** | Loslassen sofort | Antwort auf «up» ohne Nachlauf; Nachlauf im Arbeiter, Ergebnis über das Ereignis `follow` (gibt es). `core_us` misst bis zur Antwort | Loslassen bis neues Bild < 30 ms | 1 Tag |
+| **P4** | Nur Geändertes rechnen | Blatt-Fakten je `(Blatt, Blatt-Stand)`, Projekt-Ergebnisse durch Zusammenführen (Architektur-Plan A4). Netze über Blattgrenzen aus Unterbrechungsstellen der Fakten. Prüfschalter: alter und neuer Weg rechnen beide und vergleichen, bis sie gleich sind | Nachlauf < 16 ms am Referenzschema, < 50 ms bei 500 Blättern; Vergleich ohne Abweichung am Korpus | 4–6 Tage |
+| **P5** | Schlanke Brücke | Eingabe über einen Tauri-Kanal als Binärauftrag; Antwort nur mit geänderten Teilen (Auswahl, Griffe, Marken nur bei Änderung) | Zeiger bis Antwort p95 < 4 ms; Abstand Zeiger ↔ Gerät p95 < 6 px | 2 Tage |
+| **P6** | Öffnen und Speichern | Blätter parallel lesen (je Blatt unabhängig), Modell und Index je Blatt beim ersten Zugriff; Speichern nur geänderter Blätter aus einem Stand im Hintergrund, atomar. Für EWF jetzt, für kloxy mit E5 derselbe Weg | Öffnen bis bedienbar < 1 s; Speichern sperrt die Eingabe nicht | 2–3 Tage |
+
+Einordnung in den Engine-Plan: P0, P1 und P3 sind unabhängig von E1/E2 und können sofort laufen. P2 setzt `Send`
+voraus (A5). P4 baut auf dem Modell (E1) und wird mit den Operationen (E2) einfacher, weil eine Operation sagt,
+welche Blätter sich geändert haben. P6 für kloxy gehört zu E5. Mit E2 führen Operationen Index und Blatt-Fakten
+nach, statt sie je Stand neu zu bauen; die Schnittstellen aus P1 und P4 bleiben dieselben.
+
+## 6. Was wir bewusst nicht tun
+
+| Idee | Warum nicht |
+|---|---|
+| Zugvorschau in TypeScript nachbauen (F1 im Engine-Plan) | Der Kern braucht unter 1 ms je Bewegung; die Verzögerung ist die Brücke (P5) und das Warten hinter langsamen Befehlen (P1, P2). Ein zweiter Fang in TypeScript wäre doppelter Code |
+| Neue Zeichenebene (WebGL) | Rastern p95 6,5 ms, Scrollen ohne Aussetzer |
+| Zwischenspeicher oder Index je Format | widerspricht Regel 1; EWF und kloxy liefern dasselbe Modell |
+| Datenbank als Zwischenspeicher | Blatt-Fakten im Speicher reichen; Öffnen ist mit 0,4 s nicht das Problem |
+| Alles asynchron machen | nur Lesen und Ableiten gehen an Arbeiter; Schreiben bleibt in einem Thread, eine Reihenfolge, einfach zu prüfen |
+
+## 7. Offene Entscheide
+
+1. **P1 sofort** als kleiner Eingriff, vor allem anderen? Empfehlung: ja, er behebt das Hängen am Referenzschema.
+2. **Budget-Test hart in `check.ps1`** ab P2 (ein langsamerer Commit kommt nicht nach `main`)? Empfehlung: ja.
+3. **A5 (`Arc`, Arbeiter) vorziehen** vor E2, weil P2 davon abhängt? Empfehlung: ja, nach P1 und P3.
