@@ -110,7 +110,7 @@ impl Card {
 }
 
 /// Werkzeuge, die nur lesen oder den Ablauf steuern; alle anderen ändern das Schema.
-pub(crate) const READ_TOOLS: [&str; 16] = [
+pub(crate) const READ_TOOLS: [&str; 17] = [
     "page_styles",
     "list_pages",
     "get_page",
@@ -127,6 +127,7 @@ pub(crate) const READ_TOOLS: [&str; 16] = [
     "list_symbol_libraries",
     "preview_symbol_import",
     "search_article_master",
+    "preview_price_list",
 ];
 
 /// Rückfrage aus der Eingabe von `ask_user`.

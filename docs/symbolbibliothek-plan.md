@@ -294,8 +294,12 @@ seinen Typ, dann wird er abgekündigt; Artikeldaten von EWF lassen sich nicht l�
 (`mscore/src/ai/articles.rs`): `search_article_master` liest nur, `add_article`, `edit_article` (mehrere Felder in
 einem Aufruf, Artikeldaten werden dabei übernommen), `delete_articles` (nur auf ausdrücklichen Wunsch),
 `take_project_articles` und `export_articles` (nie überschreiben) brauchen das Zeichenrecht und schreiben gleich in den
-Katalog. Das `search_articles` der Zentrale (Artikel am Gerät zuweisen) bleibt. Offen: Preisliste über die KI einlesen
-(der Import braucht die Spaltenzuordnung des Assistenten).
+Katalog. Das `search_articles` der Zentrale (Artikel am Gerät zuweisen) bleibt. Preislisten über die KI (2026-12-06):
+`preview_price_list` (liest nur) zeigt Blätter, Kopfzeile, je Spalte Titel, geratene Bedeutung und Beispielwerte und je
+Zeile, was geschähe; die KI prüft die Bedeutungen an den Beispielwerten und gibt sie mit `columns` (Spalte → Bedeutung)
+neu an. `import_price_list` übernimmt mit denselben Angaben (auch ausgelassene Zeilen, Preisstand) über denselben
+Import wie der Assistent und merkt sich die Zuordnung für dieselbe Kopfzeile. Unbekannte Bedeutungen, fehlende Spalten
+und eine Tabelle ohne Spalte `typ` sind Fehler statt stiller Lücken.
 
 **Stand S7 (2026-12-05):** Ausgeben im Explorer (Rechtsklick auf Bibliothek, Sektor, Gruppe oder Symbol): als Paket
 `.kloxysym` (ZIP mit dem `.ewl`-Ordner samt `_index.txt` und `_kloxy.json`: Format, Herkunft, je Symbol Name, Art,

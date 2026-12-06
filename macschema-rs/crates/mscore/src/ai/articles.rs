@@ -7,19 +7,27 @@
 //! - `delete_articles`: löschen; im offenen Projekt verwendete werden abgekündigt.
 //! - `take_project_articles`: die Typen des Projekts, die der Katalog nicht kennt, als Artikel übernehmen.
 //! - `export_articles`: als Excel, CSV oder BMEcat ausgeben, überschreibt nie.
+//! - `preview_price_list`, `import_price_list`: eine Preisliste (Excel, CSV, BMEcat) einlesen wie der Import-Assistent:
+//!   erst ansehen (Spalten mit Beispielwerten, was je Zeile geschähe), dann mit der Zuordnung der Spalten übernehmen.
 //!
 //! Der Katalog ist keine Blattänderung: alles ausser der Suche schreibt gleich (kein Vorschlag zum Übernehmen).
 
 use crate::articles::{self as art, ArtField, ArtOrigin, ArtSources, ArticleItem};
+use crate::catalog_edit::{self as ce, ImportPreview, ImportRequest};
 use crate::workspace::Workspace;
 use serde_json::{json, Value};
+use std::collections::BTreeMap;
 use std::path::Path;
 
 /// Die Werkzeuge dieses Moduls; das erste liest nur.
-pub(crate) const ARTICLE_TOOLS: [&str; 6] = ["search_article_master", "add_article", "edit_article", "delete_articles", "take_project_articles", "export_articles"];
+pub(crate) const ARTICLE_TOOLS: [&str; 8] =
+    ["search_article_master", "add_article", "edit_article", "delete_articles", "take_project_articles", "export_articles", "preview_price_list", "import_price_list"];
 
 /// so viele Treffer liefert die Suche höchstens
 const MAX_HITS: usize = 40;
+
+/// so viele Zeilen der Preisliste zeigt die Vorschau
+const MAX_PREVIEW: usize = 30;
 
 fn text<'a>(input: &'a Value, key: &str) -> &'a str {
     input.get(key).and_then(|v| v.as_str()).map(str::trim).unwrap_or("")
@@ -74,6 +82,72 @@ fn apply(src: &ArtSources, mut a: ArticleItem, fields: &[(ArtField, String)]) ->
         a = art::article_set(src, a.origin, &a.id, a.version, *f, v)?;
     }
     Ok(a)
+}
+
+/// Die Anfrage an den Import aus der Eingabe: Datei (ganzer Pfad), Blatt, Kopfzeile, Spalten, Datum, ausgelassene Zeilen.
+fn price_request(input: &Value) -> Result<ImportRequest, String> {
+    let file = text(input, "file");
+    if !Path::new(file).is_absolute() {
+        return Err("Parameter 'file': ganzer Pfad der Preisliste (.xlsx, .csv oder BMEcat .xml).".into());
+    }
+    let num = |k: &str| input.get(k).and_then(|v| v.as_u64()).map(|n| n as usize);
+    let columns = match input.get("columns") {
+        None | Some(Value::Null) => None,
+        Some(Value::Object(o)) => {
+            let mut m = BTreeMap::new();
+            for (k, v) in o {
+                let i: usize = k.trim().parse().map_err(|_| format!("Parameter 'columns': Schlüssel „{k}“ ist keine Spaltennummer ('col' aus preview_price_list)."))?;
+                m.insert(i, v.as_str().unwrap_or("").trim().to_string());
+            }
+            Some(m)
+        }
+        Some(_) => return Err("Parameter 'columns': ein Objekt Spaltennummer → Bedeutung, z. B. {\"0\": \"artikelnr\", \"3\": \"preis\"}.".into()),
+    };
+    let skip_rows = input.get("skip_rows").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|v| v.as_u64()).map(|n| n as usize).collect()).unwrap_or_default();
+    Ok(ImportRequest {
+        file: file.to_string(),
+        sheet: num("sheet").unwrap_or(0),
+        header: num("header_row"),
+        columns,
+        default_code: text(input, "default_code").to_string(),
+        price_date: text(input, "price_date").to_string(),
+        skip_rows,
+        ..Default::default()
+    })
+}
+
+/// Unbekannte Bedeutungen in `columns` sind ein Fehler (der Import überginge sie still).
+fn check_columns(req: &ImportRequest, p: &ImportPreview) -> Result<(), String> {
+    let Some(cols) = &req.columns else { return Ok(()) };
+    for (i, k) in cols {
+        if p.kind == "tabelle" && *i >= p.headers.len() {
+            return Err(format!("Spalte {i} gibt es nicht: die Tabelle hat {} Spalten (0 bis {}).", p.headers.len(), p.headers.len().saturating_sub(1)));
+        }
+        if !k.is_empty() && !p.meanings.iter().any(|m| m.key == *k) {
+            return Err(format!("Bedeutung „{k}“ gibt es nicht: {}.", p.meanings.iter().filter(|m| !m.key.is_empty()).map(|m| m.key.as_str()).collect::<Vec<_>>().join(", ")));
+        }
+    }
+    Ok(())
+}
+
+/// Die Vorschau knapp für das Modell: Spalten mit Bedeutung und Beispielwerten, Zählung, die ersten Zeilen.
+fn preview_json(p: &ImportPreview) -> Value {
+    let columns: Vec<Value> = p
+        .headers
+        .iter()
+        .enumerate()
+        .map(|(i, h)| {
+            let sample: Vec<&str> = p.sample.iter().filter_map(|r| r.get(i)).map(String::as_str).filter(|c| !c.trim().is_empty()).take(3).collect();
+            json!({ "col": i, "title": h, "meaning": p.columns.get(i).cloned().unwrap_or_default(), "sample": sample })
+        })
+        .collect();
+    let rows: Vec<Value> = p.rows.iter().take(MAX_PREVIEW).map(|r| json!({ "row": r.row, "outcome": r.outcome, "title": r.title, "detail": r.detail })).collect();
+    let more = p.rows.len().saturating_sub(MAX_PREVIEW) + p.rows_more;
+    json!({
+        "kind": p.kind, "file": p.file, "sheets": p.sheets, "sheet": p.sheet, "header_row": p.header, "columns": columns,
+        "remembered": p.remembered, "meanings": p.meanings.iter().filter(|m| !m.key.is_empty()).map(|m| json!({ "key": m.key, "label": m.label })).collect::<Vec<_>>(),
+        "price_date": p.price_date, "counts": p.counts, "rows": rows, "rows_more": more, "articles": p.articles
+    })
 }
 
 impl Workspace {
@@ -156,6 +230,25 @@ impl Workspace {
                 let n = art::article_export(&src, &ids, to)?;
                 let m = format!("{n} Artikel nach {} ausgegeben.", to.display());
                 Ok((json!({ "ok": true, "articles": n, "path": to.display().to_string(), "message": m }), m))
+            }
+            "preview_price_list" => {
+                let req = price_request(input)?;
+                let p = ce::import_preview(None, &req)?;
+                check_columns(&req, &p)?;
+                let c = &p.counts;
+                let line = format!("Preisliste {}: {} neu, {} geändert", p.file, c.new, c.changed);
+                Ok((preview_json(&p), line))
+            }
+            "import_price_list" => {
+                let req = price_request(input)?;
+                let p = ce::import_preview(None, &req)?;
+                check_columns(&req, &p)?;
+                if p.kind == "tabelle" && !p.columns.iter().any(|c| c == "typ") {
+                    return Err("Keine Spalte hat die Bedeutung 'typ': mit 'columns' zuordnen (siehe preview_price_list).".into());
+                }
+                let d = ce::import_apply(None, &req)?;
+                let failed: Vec<Value> = d.failed.iter().take(10).map(|(id, why)| json!({ "id": id, "reason": why })).collect();
+                Ok((json!({ "ok": d.failed.is_empty(), "added": d.added, "updated": d.updated, "unchanged": d.unchanged, "skipped": d.skipped, "failed": failed, "message": d.message }), d.message))
             }
             _ => Err(format!("Unbekanntes Werkzeug {name}")),
         }

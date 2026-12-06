@@ -863,6 +863,8 @@ pub(crate) fn tool_word(name: &str) -> &str {
         "delete_articles" => "Artikel löschen",
         "take_project_articles" => "Artikel aus Projekt",
         "export_articles" => "Artikel ausgeben",
+        "preview_price_list" => "Preisliste ansehen",
+        "import_price_list" => "Preisliste einlesen",
         "copy_pages" => "Blätter kopieren",
         "delete_pages" => "Blätter löschen",
         "search_symbols" => "Symbole suchen",

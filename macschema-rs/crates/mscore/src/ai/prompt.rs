@@ -395,6 +395,12 @@ fn base_tool_specs(p: &Perms) -> Vec<ToolSpec> {
             json!({ "query": { "type": "string", "description": "z. B. 'Siemens 3RT', 'Schütz', 'Belimo NV24'" } }),
             &[],
         ));
+        v.push(tool(
+            "preview_price_list",
+            "Liest eine Preisliste (Excel, CSV oder BMEcat .xml) und sagt, was ein Import täte, ohne zu schreiben: Tabellenblätter, Kopfzeile, je Spalte Titel, geratene Bedeutung und Beispielwerte, dazu je Zeile neu, geändert, unverändert oder übersprungen. Prüfe die Bedeutungen an den Beispielwerten (z. B. Netto- statt Bruttopreis, Artikelnummer des Lieferanten statt Typ) und gib sie mit 'columns' neu an, bis die Vorschau stimmt.",
+            price_list_props(),
+            &["file"],
+        ));
     }
     if p.draw {
         let set = json!({
@@ -426,6 +432,12 @@ fn base_tool_specs(p: &Perms) -> Vec<ToolSpec> {
             &[],
         ));
         v.push(tool(
+            "import_price_list",
+            "Übernimmt eine Preisliste in den Artikelstamm, mit denselben Angaben wie die letzte preview_price_list. Neue Artikel werden angelegt, vorhandene ergänzt (neuer Preis mit Preisstand); leere Zellen löschen nie etwas. Schreibt gleich (kein Vorschlag im Blatt). Die Zuordnung der Spalten gilt beim nächsten Mal für dieselbe Kopfzeile.",
+            price_list_props(),
+            &["file"],
+        ));
+        v.push(tool(
             "export_articles",
             "Gibt Artikel des Katalogs aus: Endung von 'to' .xlsx (Excel), .csv oder .xml (BMEcat). Ohne 'ids' alle. Überschreibt nie.",
             json!({ "to": { "type": "string", "description": "ganzer Pfad der neuen Datei" }, "ids": { "type": "array", "items": { "type": "string" } } }),
@@ -451,4 +463,17 @@ fn base_tool_specs(p: &Perms) -> Vec<ToolSpec> {
         ));
     }
     v
+}
+
+/// Eingabe von `preview_price_list` und `import_price_list` (gleich, damit die Vorschau genau das zeigt, was übernommen wird).
+fn price_list_props() -> Value {
+    json!({
+        "file": { "type": "string", "description": "ganzer Pfad der Preisliste" },
+        "sheet": { "type": "integer", "description": "Tabellenblatt, 0 = erstes" },
+        "header_row": { "type": "integer", "description": "Zeile mit den Spaltentiteln (0-basiert im Blatt); fehlt = geraten" },
+        "columns": { "type": "object", "description": "Spaltennummer ('col') → Bedeutung ('key' aus meanings, z. B. hersteller, typ, artikelnr, bezeichnung, preis, lieferant, skip). Fehlt = gemerkte oder nach Titel geratene Zuordnung" },
+        "price_date": { "type": "string", "description": "Stand der Preise, z. B. 2027-01-15; fehlt = Datum der Datei" },
+        "default_code": { "type": "string", "description": "Aggregattyp (AKS-Code) für Zeilen ohne eigenen; meist leer" },
+        "skip_rows": { "type": "array", "items": { "type": "integer" }, "description": "Zeilen ('row' der Vorschau), die nicht übernommen werden" }
+    })
 }
