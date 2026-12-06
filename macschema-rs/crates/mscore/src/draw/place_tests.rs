@@ -370,7 +370,7 @@ fn a_locked_wire_is_neither_offered_nor_cut() {
     assert!(out.committed.is_some(), "{}", out.message);
     assert_eq!(line(&w, wi), whole, "die gesperrte Leitung bleibt ganz");
     assert!(lines(&w).iter().filter(|(i, _)| *i >= n0).count() == 0, "kein zweites Stück");
-    assert!(w.locks_intact(PAGE), "die Sperre findet ihre Leitung noch");
+    assert!(w.locked_set(PAGE).contains(&w.id_at(PAGE, wi)), "die Sperre findet ihre Leitung noch");
     assert!(!out.message.contains("eingebunden"), "{}", out.message);
 }
 

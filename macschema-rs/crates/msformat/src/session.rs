@@ -100,7 +100,7 @@ mod tx;
 mod undo;
 pub use delta::Delta;
 pub use rotate::{box_centre_ops, graphic_ops, ops_of, transform_point};
-pub use tx::Tx;
+pub use tx::{Before, Tx};
 pub mod pathtags;
 mod tags;
 mod wires;

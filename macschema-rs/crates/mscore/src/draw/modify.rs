@@ -167,13 +167,8 @@ pub fn tidy_wires(w: &mut Workspace) -> CommandOut {
     lines.retain(|i| !locked.contains(i));
     let scope = if lines.is_empty() && locked.is_empty() { None } else { Some(lines.as_slice()) };
     let tol = (w.grid_size(page) * 0.8).max(4.0);
-    let intact = w.locks_intact(page);
     w.checkpoint();
     let r = w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").tidy_wires(page, scope, tol);
-    if intact && !w.locks_intact(page) {
-        w.rollback();
-        return no(w, "Leitungen ordnen: eine gesperrte Leitung wäre mitverändert worden. Erst entsperren.");
-    }
     if r.total() == 0 {
         w.drop_checkpoint();
         return no(w, "Leitungen ordnen: alles schon sauber.");
@@ -210,7 +205,6 @@ pub fn arrange_devices(w: &mut Workspace) -> CommandOut {
     if moves.is_empty() {
         return no(w, "Geräte ordnen: liegt schon sauber.");
     }
-    let intact = w.locks_intact(page);
     w.checkpoint();
     let n = moves.len();
     // die Kennungen der Geräte bleiben, auch wenn davor Leitungen neu gelegt werden
@@ -218,10 +212,6 @@ pub fn arrange_devices(w: &mut Workspace) -> CommandOut {
     for (dev, d) in &moves {
         let Some(ids) = s.model(page).and_then(|m| m.device_of(*dev).map(|x| x.members.clone())) else { continue };
         s.move_with_wires(page, &ids, *d, &crate::draw::tools::follow_route, true);
-    }
-    if intact && !w.locks_intact(page) {
-        w.rollback();
-        return no(w, "Geräte ordnen: eine gesperrte Leitung wäre mitverändert worden. Erst entsperren.");
     }
     w.selection.clear();
     w.touch(page);

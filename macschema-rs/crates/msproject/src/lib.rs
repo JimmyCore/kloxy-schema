@@ -65,6 +65,7 @@ pub mod princlabel;
 pub mod reconcile;
 pub mod rename;
 pub mod roles;
+pub mod rules;
 pub mod sheetkind;
 pub mod standard;
 pub mod symstyle;

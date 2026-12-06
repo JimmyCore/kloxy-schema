@@ -131,15 +131,10 @@ pub fn nudge(w: &mut Workspace, arg: Option<&str>) -> crate::commands::CommandOu
     let sel = w.sel_ids();
     let locks = w.has_locks(page);
     let merge = !locks && w.nudged.as_ref().map(|(g, p, s, t)| *g == w.gen && *p == page && *s == sel && t.elapsed() <= crate::workspace::NUDGE_WINDOW).unwrap_or(false);
-    let intact = w.locks_intact(page);
     if !merge {
         w.checkpoint();
     }
     w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").move_with_wires(page, &sel, d, &crate::draw::tools::follow_route, true);
-    if !merge && intact && !w.locks_intact(page) {
-        w.rollback();
-        return fail(w, "Verschieben nicht möglich: eine gesperrte Leitung hängt daran. Erst entsperren.");
-    }
     w.select_ids(page, sel.iter().copied());
     w.touch(page);
     w.nudged = Some((w.gen, page, w.sel_ids(), std::time::Instant::now()));

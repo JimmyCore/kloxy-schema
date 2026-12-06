@@ -50,6 +50,14 @@ enum Part {
     Closed(Delta),
 }
 
+/// Stand vor einer Eingabe oder einem Befehl (`Workspace::rule_guard`): Nummer des letzten Schritts, Zahl der Schritte, die
+/// geladenen Blätter.
+pub(crate) struct Guard {
+    seq: u64,
+    made: u64,
+    before: Option<msformat::session::Before>,
+}
+
 /// Ein Schritt im Rückgängig-Verlauf: seine Teile (mehrere, wenn ein Befehl einen anderen mit eigenem Schritt aufruft),
 /// bei Bedarf mit dem Sidecar-Zustand davor.
 pub(crate) struct Step {
@@ -152,6 +160,9 @@ pub struct Workspace {
     pub(crate) followed: Option<crate::plant::follow::FollowOut>,
     /// Zähler für die Nummern der Rückgängig-Schritte (steigt nur)
     step_seq: u64,
+    /// Zahl der neuen Schritte (`checkpoint`), anders als `step_seq` ohne Wiederholen: daran sieht `enforce`, ob eine
+    /// Eingabe oder ein Befehl etwas geändert hat
+    checkpoints: u64,
     /// was der letzte Rückgängig- oder Wiederholen-Schritt getan hat (`take_step_note`)
     step_note: String,
     /// Auswahl auf `sel_page` als feste Kennungen: sie bleibt gültig, wenn davor gelöscht oder eingefügt wird (E2.2).
@@ -383,6 +394,7 @@ impl Workspace {
     /// Ein Rückgängig-Schritt vor einer Änderung. Löscht die Wiederholen-Liste.
     pub fn checkpoint(&mut self) {
         if let Some(snap) = self.session.as_ref().map(|s| s.snapshot()) {
+            self.checkpoints += 1;
             self.close_top(&snap);
             let step = self.new_step(snap);
             self.undo.push(step);
@@ -567,7 +579,18 @@ impl Workspace {
     /// (die Session geht auf den Stand davor, die Wiederholen-Liste kommt zurück), alle Blätter werden neu gezeichnet.
     /// Liefert `true`, wenn etwas zurückgenommen wurde.
     pub fn recover_after_panic(&mut self, mark: u64) -> bool {
-        // die Schritte des Auftrags, neueste zuerst; der älteste hat den Stand davor
+        let rolled = self.take_back_since(mark);
+        self.selection.clear();
+        self.nav_cache = None;
+        self.io_cache = None;
+        self.problems_cache = None;
+        rolled
+    }
+
+    /// Nimmt die Schritte zurück, die nach der Nummer `mark` angelegt wurden: die Session geht auf den Stand davor, die
+    /// Wiederholen-Liste kommt zurück, alle Blätter werden neu gezeichnet. `true`, wenn es solche Schritte gab.
+    fn take_back_since(&mut self, mark: u64) -> bool {
+        // neueste zuerst; der älteste hat den Stand davor
         let mut popped: Vec<Step> = Vec::new();
         while self.undo.last().map(|s| s.id > mark).unwrap_or(false) {
             popped.extend(self.undo.pop());
@@ -583,12 +606,32 @@ impl Workspace {
                 self.redo = r;
             }
         }
-        self.selection.clear();
-        self.nav_cache = None;
-        self.io_cache = None;
-        self.problems_cache = None;
         self.touch_all();
         rolled
+    }
+
+    /// Stand vor einer Eingabe oder einem Befehl, für [`Workspace::enforce`]. Kostet kaum etwas (Zeiger auf die Blätter).
+    pub(crate) fn rule_guard(&self) -> Guard {
+        Guard { seq: self.step_seq, made: self.checkpoints, before: self.session.as_ref().map(|s| s.before()) }
+    }
+
+    /// Regeln an einer Stelle (Etappe E2.3c-2): Hat die Eingabe oder der Befehl seit `g` einen Schritt angelegt, prüft
+    /// `msproject::rules` den neuen Stand. Bei einem Verstoss geht alles seit `g` zurück; die Fachmeldung kommt zurück.
+    /// Rückgängig und Wiederholen legen keinen Schritt an: sie stellen Stände her, die schon geprüft waren.
+    pub(crate) fn enforce(&mut self, g: Guard) -> Option<String> {
+        if self.checkpoints == g.made {
+            return None;
+        }
+        let before = g.before?;
+        let refusal = msproject::rules::check(self.session.as_ref()?, &before, &self.locks).err()?;
+        if !self.take_back_since(g.seq) {
+            // der Schritt ist schon wieder weg, die Änderung nicht: nur die Blätter zurück
+            if let Some(s) = self.session.as_mut() {
+                before.restore_pages(s);
+            }
+            self.touch_all();
+        }
+        Some(refusal.text)
     }
 
     /// Führt `f` aus und fängt eine Panik ab: statt abzustürzen kommt eine Meldung, der halbfertige Schritt wird

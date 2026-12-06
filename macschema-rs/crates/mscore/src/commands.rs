@@ -186,7 +186,12 @@ pub fn exec(w: &mut Workspace, id: &str) -> CommandOut {
 /// Befehl mit Argument: `tool.place` (Symbol-Id), `dev.tag` (neues Kennzeichen des gewählten Geräts). Danach läuft der
 /// Nachlauf (`plant::follow`): was der Befehl an verknüpften Texten falsch gemacht hat, folgt im selben Schritt.
 pub fn exec_arg(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
+    let guard = w.rule_guard();
     let mut out = exec_core(w, id, arg);
+    // Regeln an einer Stelle: ein Befehl, der eine verletzt, ist ganz zurückgenommen
+    if let Some(msg) = w.enforce(guard) {
+        out = failed(w, msg);
+    }
     let f = w.follow_after();
     if !f.pages.is_empty() {
         for p in f.pages {

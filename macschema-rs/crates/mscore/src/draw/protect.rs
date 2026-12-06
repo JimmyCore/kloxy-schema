@@ -48,12 +48,6 @@ impl Workspace {
         }
     }
 
-    /// Alle Sperren des Blatts finden ihr Objekt noch (der Schlüssel eines Objekts hängt von seiner Lage ab:
-    /// wird ein gesperrtes Objekt verändert, fiele seine Sperre sonst stillschweigend weg).
-    pub(crate) fn locks_intact(&self, page: i64) -> bool {
-        self.session.as_ref().and_then(|s| s.doc(page)).is_none_or(|d| self.locks.intact(page, d))
-    }
-
     pub fn has_locks(&self, page: i64) -> bool {
         !self.locks.is_empty(page)
     }

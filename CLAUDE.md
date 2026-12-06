@@ -52,6 +52,10 @@ der Engine in `docs/kloxy-engine-plan.md`. Mit dem Nutzer Deutsch (Schweiz, ohne
   Gelöschtes oder Geändertes selbst mit und nichts erkennt Neues an Plätzen; der Vorschlag der KI ist eine offene `Tx`.
   Rückgängig-Schritte halten `msformat::session::Delta` (nur was sich geändert hat, nach Kennungen); ein neuer Weg,
   den Stand der Sitzung zu ändern, muss in `Snapshot` und `Delta` vorkommen, sonst nimmt Rückgängig ihn nicht mit.
+- **Regeln an einer Stelle** (Etappe E2.3c-2): `msproject::rules::check` vergleicht nach jedem Schritt den Stand davor
+  (`msformat::session::Before`) mit dem jetzigen und lehnt mit einer Fachmeldung ab. Die Maus prüft über
+  `exec_arg`/`input` (`Workspace::rule_guard`, `enforce`, nur wenn ein neuer Schritt entstand), die KI je Werkzeug in
+  `run_logged`; der ganze Schritt geht zurück. Eine neue Regel gehört dorthin, nicht in einzelne Werkzeuge.
 - Ein Blatt nur über `doc_mut` oder `msformat::doc::edit_doc` ändern (zählt den Stand für den Zwischenspeicher weiter).
 - Typen statt Text: keine neuen Argumente als `schlüssel=wert`, keine Objektart als Zeichenkette.
 - Eine Logik je Funktion: Menübefehl, Agenten-Werkzeug und Typical rufen denselben Code.

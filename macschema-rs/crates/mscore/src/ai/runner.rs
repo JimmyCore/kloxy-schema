@@ -559,7 +559,24 @@ impl Workspace {
     /// ist damit die Liste seiner Operationen.
     pub(crate) fn run_logged(&mut self, si: usize, name: &str, input: &serde_json::Value) -> Result<(serde_json::Value, String), String> {
         let tx = if super::flow::READ_TOOLS.contains(&name) { None } else { self.session.as_ref().map(|s| s.begin()) };
+        let had_proposal = self.ai.proposal.is_some();
         let mut r = self.run_tool(si, name, input);
+        // Regeln an einer Stelle, wie für die Maus: ein Werkzeug, das eine verletzt, ist ganz zurückgenommen
+        let refusal = match (&tx, self.session.as_ref()) {
+            (Some(tx), Some(s)) => msproject::rules::check(s, tx.before(), &self.locks).err(),
+            _ => None,
+        };
+        if let Some(refusal) = refusal {
+            if let (Some(tx), Some(s)) = (tx, self.session.as_mut()) {
+                tx.rollback(s);
+            }
+            // ein eben für dieses Werkzeug angelegter Vorschlag ist wieder leer
+            if !had_proposal {
+                self.ai.proposal = None;
+            }
+            self.touch_all();
+            return Err(refusal.text);
+        }
         if let (Ok((serde_json::Value::Object(o), _)), Some(tx), Some(s)) = (&mut r, tx, self.session.as_ref()) {
             let changes = tx.changes(s);
             if !changes.is_empty() {

@@ -640,13 +640,8 @@ pub fn obj_pos(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         return out(w, false, "Die Position liegt weit ausserhalb des Blatts.", vec![]);
     }
     let moved = w.sel_ids();
-    let intact = w.locks_intact(page);
     w.checkpoint();
     w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").move_with_wires(page, &moved, d, &follow_route, true);
-    if intact && !w.locks_intact(page) {
-        w.rollback();
-        return out(w, false, "Verschieben nicht möglich: eine gesperrte Leitung hängt daran. Erst entsperren.", vec![]);
-    }
     w.select_ids(page, moved);
     w.touch(page);
     out(w, true, format!("Verschoben um {} / {} pt.", (d[0] * 100.0).round() / 100.0, (d[1] * 100.0).round() / 100.0), vec![page])

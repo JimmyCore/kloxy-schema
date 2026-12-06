@@ -401,7 +401,15 @@ impl Workspace {
 
     /// Eine Eingabe des Zeigers. Gibt Überlagerung und gegebenenfalls den neuen Stand zurück.
     pub fn input(&mut self, ev: InputEv) -> InputOut {
+        let guard = self.rule_guard();
         let mut out = self.input_core(ev);
+        // Regeln an einer Stelle: eine Eingabe, die eine verletzt, ist ganz zurückgenommen
+        if let Some(msg) = self.enforce(guard) {
+            out.message = msg;
+            out.committed = Some(self.gen);
+            out.selection = self.sel_ids();
+            out.flags = Some(self.flags());
+        }
         let f = self.follow_after();
         if !f.pages.is_empty() {
             out.follow_pages = f.pages;
@@ -655,15 +663,9 @@ impl Workspace {
                     if self.proposal_open() {
                         self.set_message("Erst den Vorschlag der KI übernehmen oder verwerfen.");
                     } else if dr.d[0].abs() > 1e-9 || dr.d[1].abs() > 1e-9 {
-                        let intact = self.locks_intact(dr.page);
                         self.checkpoint();
                         let s = self.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug");
                         s.move_with_wires(dr.page, &dr.moved, dr.d, &follow_route, true);
-                        if intact && !self.locks_intact(dr.page) {
-                            self.rollback();
-                            self.set_message("Verschieben nicht möglich: eine gesperrte Leitung hängt daran. Erst entsperren.");
-                            return;
-                        }
                         // die Kennungen bleiben beim Verschieben: die Auswahl auch
                         self.select_ids(dr.page, dr.moved.iter().copied());
                         self.touch(dr.page);

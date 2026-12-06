@@ -3,15 +3,77 @@
 //!
 //! Der Vorschlag der KI ist eine offene Transaktion: Neu, gelöscht und geändert ergeben sich aus den Operationen, nicht
 //! aus Zählern der einzelnen Werkzeuge oder aus Plätzen in der Objektliste.
+//!
+//! `Before` ist der leichte Teil davon: nur die Zeiger auf die geladenen Blätter, ohne Projektdatei. Er kostet kaum etwas
+//! und darf darum vor jeder Eingabe der Maus entstehen; die Regeln (`msproject::rules`) lesen daraus, was ein Schritt
+//! geändert hat und wie es davor war.
 
 use super::*;
 use kxmodel::op::{self, Change};
 use kxmodel::{ElementId, Sheet};
 use std::sync::{Arc, Mutex};
 
+/// Die geladenen Blätter zu Beginn eines Schritts, nur als geteilte Zeiger (kein Kopieren).
+#[derive(Clone, Default)]
+pub struct Before {
+    pages: Vec<(i64, Arc<Doc>, bool)>,
+}
+
+impl Before {
+    /// Blatt `page` zu Beginn: geladen aus dem Stand, sonst wie gespeichert; `None` für ein Blatt, das es nicht gab.
+    pub fn doc(&self, s: &Session, page: i64) -> Option<Arc<Doc>> {
+        if let Some((_, d, _)) = self.pages.iter().find(|p| p.0 == page) {
+            return Some(d.clone());
+        }
+        s.project().and_then(|p| p.load_page(page).ok()).map(Arc::new)
+    }
+
+    /// Hat sich Blatt `page` seit Beginn geändert?
+    pub fn changed(&self, s: &Session, page: i64) -> bool {
+        let Some(cur) = s.pages.get(&page) else { return false };
+        match self.pages.iter().find(|p| p.0 == page) {
+            Some((_, d, _)) => !Arc::ptr_eq(d, &cur.doc) && d.gen() != cur.doc.gen(),
+            // zu Beginn nicht geladen: geändert, wenn es seither bearbeitet wurde
+            None => cur.dirty,
+        }
+    }
+
+    /// Geladene Blätter, die sich seit Beginn geändert haben, aufsteigend.
+    pub fn changed_pages(&self, s: &Session) -> Vec<i64> {
+        s.pages.keys().copied().filter(|p| self.changed(s, *p)).collect()
+    }
+
+    /// Die geänderten Blätter auf den Stand zu Beginn (nur die Blätter, nicht die Projektdatei): für Schritte ohne
+    /// Rückgängig-Punkt. Ein Blatt, das zu Beginn nicht geladen war, kommt wieder von der Platte.
+    pub fn restore_pages(&self, s: &mut Session) {
+        for page in self.changed_pages(s) {
+            match self.pages.iter().find(|p| p.0 == page) {
+                Some((_, d, dirty)) => {
+                    if let Some(p) = s.pages.get_mut(&page) {
+                        p.doc = d.clone();
+                        p.dirty = *dirty;
+                    }
+                }
+                None => {
+                    s.pages.remove(&page);
+                }
+            }
+        }
+    }
+}
+
+impl Session {
+    /// Die geladenen Blätter jetzt, als Zeiger (siehe [`Before`]).
+    pub fn before(&self) -> Before {
+        Before { pages: self.pages.iter().map(|(n, p)| (*n, p.doc.clone(), p.dirty)).collect() }
+    }
+}
+
 /// Eine offene Transaktion.
 pub struct Tx {
     base: Snapshot,
+    /// die geladenen Blätter zu Beginn (dieselben Zeiger wie in `base`)
+    before: Before,
     /// Blätter (Nummer, Titel) zu Beginn
     pages: Vec<(i64, String)>,
     /// Modelle der Blätter zu Beginn, einmal gebaut (der Stand ändert sich nicht mehr)
@@ -21,7 +83,7 @@ pub struct Tx {
 impl Session {
     /// Beginnt eine Transaktion: merkt den jetzigen Stand (Zeiger auf die geteilten Blätter, kaum Kosten).
     pub fn begin(&self) -> Tx {
-        Tx { base: self.snapshot(), pages: self.page_list(), models: Mutex::new(HashMap::new()) }
+        Tx { base: self.snapshot(), before: self.before(), pages: self.page_list(), models: Mutex::new(HashMap::new()) }
     }
 }
 
@@ -36,16 +98,18 @@ impl Tx {
         self.pages.iter().map(|p| p.0)
     }
 
+    /// Die geladenen Blätter zu Beginn.
+    pub fn before(&self) -> &Before {
+        &self.before
+    }
+
     /// Das Blatt zu Beginn: aus dem Stand, sonst von der Platte (ein Blatt, das zu Beginn nicht geladen war, ist das
     /// gespeicherte).
     fn base_doc(&self, s: &Session, page: i64) -> Option<Arc<Doc>> {
-        if let Some((_, d, _)) = self.base.pages.iter().find(|p| p.0 == page) {
-            return Some(d.clone());
-        }
         if !self.had_page(page) {
             return None;
         }
-        s.project().and_then(|p| p.load_page(page).ok()).map(Arc::new)
+        self.before.doc(s, page)
     }
 
     fn base_model(&self, s: &Session, page: i64) -> Option<Arc<Sheet>> {
@@ -59,19 +123,9 @@ impl Tx {
         ElementId::from_u32(self.base_doc(s, page).map(|d| d.next_free_id()).unwrap_or(0))
     }
 
-    /// Hat sich Blatt `page` seit Beginn geändert?
-    fn page_changed(&self, s: &Session, page: i64) -> bool {
-        let Some(cur) = s.pages.get(&page) else { return false };
-        match self.base.pages.iter().find(|p| p.0 == page) {
-            Some((_, d, _)) => !Arc::ptr_eq(d, &cur.doc) && d.gen() != cur.doc.gen(),
-            // zu Beginn nicht geladen: geändert, wenn es seither bearbeitet wurde
-            None => cur.dirty,
-        }
-    }
-
     /// Operationen auf Blatt `page` seit Beginn (leer, wenn es das Blatt nicht mehr gibt).
     pub fn page_ops(&self, s: &Session, page: i64) -> Vec<op::Op> {
-        if !self.page_changed(s, page) {
+        if !self.before.changed(s, page) {
             return Vec::new();
         }
         let Some(after) = s.model(page) else { return Vec::new() };

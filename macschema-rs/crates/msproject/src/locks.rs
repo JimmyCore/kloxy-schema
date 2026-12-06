@@ -61,14 +61,6 @@ impl Locks {
         doc.object_keys().into_iter().filter(|(_, k)| keys.contains(k)).map(|(id, _)| id).collect()
     }
 
-    /// Every lock of the page still finds its object. The key of an object depends on where it lies: when a locked
-    /// object is changed anyway, its lock would silently fall away.
-    pub fn intact(&self, page: i64, doc: &Doc) -> bool {
-        let Some(keys) = self.pages.get(&page).filter(|k| !k.is_empty()) else { return true };
-        let have: HashSet<String> = doc.object_keys().into_iter().map(|(_, k)| k).collect();
-        keys.iter().all(|k| have.contains(k))
-    }
-
     /// Locks (`on`) or unlocks the objects `ids` of a page. Returns how many keys changed.
     pub fn set(&mut self, page: i64, doc: &Doc, ids: &[ElementId], on: bool) -> usize {
         let keys: BTreeSet<String> = doc.object_keys().into_iter().filter(|(id, _)| ids.contains(id)).map(|(_, k)| k).collect();
@@ -118,7 +110,6 @@ mod tests {
         let on = l.locked_on(11, &doc);
         assert!(dev.members.iter().all(|i| on.contains(i)) && on.contains(&wire));
         assert_eq!(on.len(), dev.members.len() + 1);
-        assert!(l.intact(11, &doc));
         // an object before them goes away: the places shift, the locks stay
         let first_free = m.wires.iter().map(|w| w.id).find(|i| !on.contains(i) && m.pos_of(*i) < m.pos_of(dev.id)).or_else(|| m.texts.first().map(|t| t.id)).unwrap();
         s.delete_objects(11, &[first_free]);
