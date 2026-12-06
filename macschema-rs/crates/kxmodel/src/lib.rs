@@ -9,12 +9,14 @@
 //! `nums("pt")`, `kind() == "Symb"`). Ein Test in `msformat` zählt die verbleibenden Rohzugriffe.
 
 mod header;
+mod index;
 mod kind;
 mod sheet;
 
 pub use header::PageHeader;
+pub use index::{DevAt, ProjectIndex};
 pub use kind::{Class, Field, FieldKind, KindCode, Role};
-pub use sheet::{DevPart, DevText, Device, FreeText, Junction, Pin, Shape, ShapeKind, Sheet, What, Wire};
+pub use sheet::{CabinetView, DevPart, DevText, Device, FreeText, Junction, Pin, Shape, ShapeKind, Sheet, What, Wire};
 
 /// Punkt in Seiteneinheiten (x nach rechts, y nach oben, Ursprung unten links).
 pub type P = [f64; 2];

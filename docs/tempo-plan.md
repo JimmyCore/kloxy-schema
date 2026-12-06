@@ -1,6 +1,6 @@
 # Tempo-Plan: flüssig bei grossen Schemata, in EWF und kloxy
 
-Stand 2026-12-05. Gehört zum [Engine-Plan](kloxy-engine-plan.md) (Abschnitt 3.7, Etappe T1) und nimmt die
+Stand 2026-12-06 (P1 umgesetzt und nachgemessen, Abschnitt 5.1). Gehört zum [Engine-Plan](kloxy-engine-plan.md) (Abschnitt 3.7, Etappe T1) und nimmt die
 Tempo-Etappen A3–A5 des [Architektur-Plans](architektur-plan.md) auf. Gilt für alle Sitzungen, die am Kern oder an
 der Blattansicht arbeiten.
 
@@ -54,7 +54,7 @@ keinen Sprung über 40 px.
 
 | # | Ursache | Beleg | Wirkung |
 |---|---|---|---|
-| U1 | **Projektweite Auswertung ohne Index.** `page_of_sym` und `field_text` (`msproject/src/princlabel.rs`) durchsuchen für jedes Gerät alle Objekte aller Blätter und lesen dabei Art und Verweis aus Textzeilen; `cabinet_of` sucht linear im Abschnitt `CABINET`. `devnav::build` ruft das je Gerät auf | `nav_rows` 4–5 ms aus dem Zwischenspeicher, 3,2–3,7 s nach jeder Änderung | Hauptursache des Hängens |
+| U1 | **Projektweite Auswertung ohne Index.** `page_of_sym` und `field_text` (`msproject/src/princlabel.rs`) durchsuchen für jedes Gerät alle Objekte aller Blätter und lesen dabei Art und Verweis aus Textzeilen; `cabinet_of` sucht für jedes Gerät die Schrankansicht über alle Blätter. `devnav::build` ruft das je Gerät auf | `nav_rows` 4–5 ms aus dem Zwischenspeicher, 3,2–3,7 s nach jeder Änderung | Hauptursache des Hängens |
 | U2 | **Ein Thread für alles.** Eingabe, Lesebefehle, Nachlauf und KI teilen eine Warteschlange (`desktop/src-tauri/src/kern.rs`). Ein langsamer Lesebefehl hält jede Bewegung auf | Bewegung wartet 2,9–4,9 s bei 0 ms eigener Kernzeit | Jede künftige langsame Auswertung friert wieder die Maus ein |
 | U3 | **Jede Änderung verwirft alles Abgeleitete.** Zwischenspeicher hängen am Projektstand `gen`; ein Gerät verschoben heisst Navigator, Befunde, E/A-Liste, Potentiale, Textberichte für 173 Blätter neu | Nachlauf 100–180 ms, `problems` 75 ms, `io_rows` 95 ms nach jeder Änderung | Loslassen zäh, wächst mit dem Projekt |
 | U4 | **Nachlauf vor der Antwort.** `Workspace::input` rechnet `follow_after` nach der gemessenen Kernzeit und vor der Antwort | Loslassen 130–200 ms, `core_us` zeigt nur 6–22 ms | Gerät steht nach dem Loslassen kurz still; die Messung des Kerns verschweigt es |
@@ -107,18 +107,18 @@ Sechs Bausteine, jeder einmal:
 Gemessen am Referenzschema (173 Blätter) und an einem erzeugten Projekt mit 500 Blättern (für Tests; das
 Referenzschema kommt nie ins Repository).
 
-| Messgrösse | heute (173 Blätter) | Ziel | Etappe |
-|---|---|---|---|
-| Längste Sperre der Eingabe nach einer Änderung | 2 900–4 900 ms | < 16 ms | P1, P2 |
-| Sperre der Eingabe nach dem Öffnen | 4–5 s | < 100 ms | P1, P2 |
-| Loslassen bis neues Bild | 130–200 ms | < 30 ms | P3 |
-| Nachlauf nach einer Änderung (im Arbeiter) | 100–180 ms | < 16 ms, < 50 ms bei 500 Blättern | P4 |
-| `nav_rows` / `problems` / `io_rows` nach Änderung | 3 500 / 75 / 95 ms | je < 10 ms | P1, P4 |
-| Zeiger bis Antwort p95 (Hover, Ziehen) | 8,8 ms | < 4 ms | P5 |
-| Kern je Bewegung p95 | 0,5 ms | < 2 ms halten | – |
-| Blatt rastern p95, Scrollen | 6,5 ms, 50 B/s | halten | – |
-| Öffnen bis bedienbar | 0,4 s + 4–5 s Sperre | < 1 s | P1, P6 |
-| Speichern | (messen) | im Hintergrund, Eingabe nie gesperrt | P6 |
+| Messgrösse | 2026-12-05 (173 Blätter) | nach P1 | Ziel | Etappe |
+|---|---|---|---|---|
+| Längste Sperre der Eingabe nach einer Änderung | 2 900–4 900 ms | 115–147 ms | < 16 ms | P1, P2 |
+| Sperre der Eingabe nach dem Öffnen | 4–5 s | ~0,6 s | < 100 ms | P1, P2 |
+| Loslassen bis neues Bild | 130–200 ms | 92–163 ms | < 30 ms | P3 |
+| Nachlauf nach einer Änderung (im Arbeiter) | 100–180 ms | unverändert | < 16 ms, < 50 ms bei 500 Blättern | P4 |
+| `nav_rows` / `problems` / `io_rows` nach Änderung | 3 500 / 75 / 95 ms | 44–58 / 55–67 / 68–76 ms | je < 10 ms | P1, P4 |
+| Zeiger bis Antwort p95 (Hover, Ziehen) | 8,8 ms | 6,7–8,9 ms | < 4 ms | P5 |
+| Kern je Bewegung p95 | 0,5 ms | 0,3–1,1 ms | < 2 ms halten | – |
+| Blatt rastern p95, Scrollen | 6,5 ms, 50 B/s | nicht gemessen | halten | – |
+| Öffnen bis bedienbar | 0,4 s + 4–5 s Sperre | 0,4 s + ~0,6 s | < 1 s | P1, P6 |
+| Speichern | (messen) | – | im Hintergrund, Eingabe nie gesperrt | P6 |
 
 ## 5. Etappen
 
@@ -128,7 +128,7 @@ Nutzer; P1 bringt den grössten Gewinn mit dem kleinsten Eingriff.
 | # | Etappe | Inhalt | Fertig, wenn | Schätzung |
 |---|---|---|---|---|
 | **P0** | Messung ins Repository | Messlauf mit echten Eingaben (`tools/tempo/`, aus dem Scratchpad übernommen, Pfade als Argumente), Einzelmessung der Kernbefehle, Budget-Test `cargo test --release --test budget` mit erzeugtem 500-Blatt-Projekt aus dem Beispielprojekt | Ausgangswerte reproduzierbar; Budget-Test in `check.ps1` (zuerst nur melden, ab P2 hart) | 1 Tag |
-| **P1** | Index statt Suche | Projekt-Index Verweis → Blatt, Gerätetexte und Kasten, aus den Blattmodellen (`Session::model`) einmal je Stand gebaut. `page_of_sym`, `field_text`, `cabinet_of` und ihre Verwandten fragen ihn. Sperrklinke für Schleifen über alle Blätter | `nav_rows` nach Änderung < 30 ms am Referenzschema; keine Sperre über 100 ms nach Loslassen | 0,5–1 Tag |
+| **P1** | Index statt Suche (umgesetzt 2026-12-06, 5.1) | Projekt-Index Verweis → Blatt, Gerätetexte und Kasten, aus den Blattmodellen (`Session::model`) einmal je Stand gebaut. `page_of_sym`, `field_text`, `cabinet_of` und ihre Verwandten fragen ihn. Sperrklinke für Schleifen über alle Blätter | `nav_rows` nach Änderung < 30 ms am Referenzschema; keine Sperre über 100 ms nach Loslassen | 0,5–1 Tag |
 | **P2** | Eingabe wartet nie | a) `refreshProject` holt nur, was ein offener Reiter zeigt. b) Lesebefehle (Navigator, Befunde, Listen, Kodieren, Export, KI-Lesen) auf einem veröffentlichten Stand im Arbeiter-Pool (Architektur-Plan A5: `Arc` statt `Rc`); Ergebnis als Ereignis mit Stand | Eingabe-Sperre < 16 ms auch während Navigator, Prüfung und Export laufen | 3–4 Tage |
 | **P3** | Loslassen sofort | Antwort auf «up» ohne Nachlauf; Nachlauf im Arbeiter, Ergebnis über das Ereignis `follow` (gibt es). `core_us` misst bis zur Antwort | Loslassen bis neues Bild < 30 ms | 1 Tag |
 | **P4** | Nur Geändertes rechnen | Blatt-Fakten je `(Blatt, Blatt-Stand)`, Projekt-Ergebnisse durch Zusammenführen (Architektur-Plan A4). Netze über Blattgrenzen aus Unterbrechungsstellen der Fakten. Prüfschalter: alter und neuer Weg rechnen beide und vergleichen, bis sie gleich sind | Nachlauf < 16 ms am Referenzschema, < 50 ms bei 500 Blättern; Vergleich ohne Abweichung am Korpus | 4–6 Tage |
@@ -139,6 +139,51 @@ Einordnung in den Engine-Plan: P0, P1 und P3 sind unabhängig von E1/E2 und kön
 voraus (A5). P4 baut auf dem Modell (E1) und wird mit den Operationen (E2) einfacher, weil eine Operation sagt,
 welche Blätter sich geändert haben. P6 für kloxy gehört zu E5. Mit E2 führen Operationen Index und Blatt-Fakten
 nach, statt sie je Stand neu zu bauen; die Schnittstellen aus P1 und P4 bleiben dieselben.
+
+### 5.1 Ergebnis P1 (2026-12-06)
+
+**Gebaut.** `kxmodel::ProjectIndex`: Verweis → Gerät mit Blatt und Texten, Ort → Schrankansicht. Er wird aus den
+Blattmodellen gebaut und kennt kein Format. `Session::index()` speichert ihn mit den Ständen der Blätter. Nach einer
+Änderung ist er in 0,2–0,7 ms neu gebaut, nur das geänderte Blatt bekommt ein neues Modell. `page_of_sym`, die Texte
+am Gerät (früher `field_text`) und `cabinet_of` fragen den Index.
+
+Das Modell ist ergänzt:
+- Geräte in gesperrten Gruppen (`Sheet::locked_devices`): 264 der 3 545 Symbole des Referenzschemas stehen in
+  gesperrten Gruppen (Unterbrechungsstellen und Verweis-Kästen), das Modell kannte sie bisher nicht.
+- Schrankansichten mit ihrem Ort (`Sheet::cabinet_views`).
+
+Die Sperrklinken in `msformat/tests/raw_access.rs`:
+- Rohzugriffe: 270 → 264.
+- Neu: Aufrufe von `page_list()` in der Fachlogik, höchstens 60.
+
+**Gleiche Antworten.** `msformat/tests/project_index.rs` vergleicht den Index mit der alten Suche am Beispielprojekt
+und an `testdata/`. Am Referenzschema:
+- Für alle 3 545 Verweise liefern beide dasselbe Blatt.
+- Von 14 180 Texten weicht einer ab: Ein loser Kennzeichentext ohne Gruppe steht auf einem anderen Blatt als sein
+  Gerät. Der Index nennt die Texte des Geräts selbst.
+
+**Gemessen.** Gleicher Aufbau wie in Abschnitt 1, alte und neue App direkt nacheinander, CPU 26–57 %.
+
+| Referenzschema (173 Blätter) | vorher | nach P1 |
+|---|---|---|
+| `devnav::build` im Kern (ohne Netze) | 2 600 ms | 5–6 ms |
+| darin `cabinet_of` für alle Geräte (suchte die Schrankansicht über alle Blätter) | 975 ms | 2 ms |
+| `nav_rows` nach einer Änderung, mit Brücke | 3 185–3 393 ms | 44–58 ms |
+| Navigator, Befunde und E/A-Liste zusammen, wie die Oberfläche sie holt | 3 243 ms | 187 ms |
+| Erneut ziehen kurz nach dem Loslassen: Zeiger bis Antwort, max | 3 642 ms | 119 ms |
+| dabei zusammengefasste Bewegungen (das Gerät springt) | 87 % | 10 % |
+| Linie mit Fang nach einer Änderung: Zeiger bis Antwort, max | 3 127 ms | 13 ms |
+| Längster Auftrag nach dem Öffnen | 3,7 s | 0,6 s |
+
+Beim Beispielprojekt gibt es keinen Rückschritt: Zeiger bis Antwort p95 7–9 ms, Loslassen 15–21 ms.
+
+**Ziel knapp verfehlt.** `nav_rows` braucht 44–58 ms statt < 30 ms, die längste Sperre ist 115–147 ms statt
+< 100 ms. Der Rest liegt nicht mehr in der Suche:
+- Netze (18–43 ms) und Kanalbericht (9–26 ms) rechnen Navigator, Befunde, E/A-Liste und Nachlauf je für sich neu
+  (U3, Etappe P4).
+- Der Nachlauf läuft vor der Antwort auf «up» (U4, Etappe P3).
+
+Nächster Schritt: P3, danach aus P4 zuerst die Netze einmal je Stand für alle Abfragen.
 
 ## 6. Was wir bewusst nicht tun
 
@@ -152,6 +197,6 @@ nach, statt sie je Stand neu zu bauen; die Schnittstellen aus P1 und P4 bleiben 
 
 ## 7. Offene Entscheide
 
-1. **P1 sofort** als kleiner Eingriff, vor allem anderen? Empfehlung: ja, er behebt das Hängen am Referenzschema.
+1. ~~**P1 sofort**~~: entschieden 2026-12-06, umgesetzt (5.1).
 2. **Budget-Test hart in `check.ps1`** ab P2 (ein langsamerer Commit kommt nicht nach `main`)? Empfehlung: ja.
 3. **A5 (`Arc`, Arbeiter) vorziehen** vor E2, weil P2 davon abhängt? Empfehlung: ja, nach P1 und P3.

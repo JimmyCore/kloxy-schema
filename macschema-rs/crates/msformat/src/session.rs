@@ -51,6 +51,9 @@ pub struct PageState {
     pub dirty: bool,
 }
 
+/// Projekt-Index und die Blätter mit ihrem Stand, aus denen er gebaut ist.
+type IndexStamp = (Vec<(i64, u64)>, std::sync::Arc<kxmodel::ProjectIndex>);
+
 /// Sucht ein Bibliothekssymbol nach seiner Kennung (`ETK003`).
 pub type SymbolLookupFn = Box<dyn Fn(&str) -> Option<SymbolFile>>;
 
@@ -66,6 +69,8 @@ pub struct Session {
     pub symbol_lookup: Option<SymbolLookupFn>,
     /// Modell je Blatt mit dem Stand des Blatts, aus dem es gebaut ist (`Session::model`)
     model_cache: std::sync::Mutex<std::collections::HashMap<i64, (u64, std::sync::Arc<kxmodel::Sheet>)>>,
+    /// Projekt-Index mit den Blättern und ihren Ständen, aus denen er gebaut ist (`Session::index`)
+    index_cache: std::sync::Mutex<Option<IndexStamp>>,
     /// "Verbindungen nachziehen": wires follow moved devices.
     pub follow_wires: bool,
     /// Renew the embedded page previews (and QuickLook/Preview.pdf) on save.
@@ -202,6 +207,7 @@ impl Session {
                 backup_done: false,
                 symbol_lookup: None,
                 model_cache: Default::default(),
+                index_cache: Default::default(),
                 follow_wires: true,
                 auto_break: true,
                 sheet_kind_override: BTreeMap::new(),
@@ -221,6 +227,7 @@ impl Session {
                     backup_done: false,
                     symbol_lookup: None,
                     model_cache: Default::default(),
+                    index_cache: Default::default(),
                     follow_wires: true,
                     auto_break: true,
                     sheet_kind_override: BTreeMap::new(),
@@ -338,6 +345,27 @@ impl Session {
         Some(m)
     }
 
+    /// Index über alle geladenen Blätter (`kxmodel::ProjectIndex`): wo ein Gerät steht, was es zeigt. Aus dem
+    /// Zwischenspeicher, solange sich kein Blatt geändert hat; sonst neu aus den Blattmodellen (nur geänderte Blätter
+    /// werden neu gelesen). Wer viele Geräte nachschlägt, holt ihn einmal.
+    pub fn index(&self) -> std::sync::Arc<kxmodel::ProjectIndex> {
+        let nums: Vec<i64> = match &self.container {
+            Container::Project(p) => p.pages.iter().map(|pg| pg.num).collect(),
+            Container::Single(_) => vec![0],
+        };
+        let stamp: Vec<(i64, u64)> = nums.into_iter().filter_map(|n| self.doc(n).map(|d| (n, d.gen()))).collect();
+        let mut cache = self.index_cache.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((st, ix)) = cache.as_ref() {
+            if *st == stamp {
+                return ix.clone();
+            }
+        }
+        let sheets = stamp.iter().filter_map(|(n, _)| self.model(*n).map(|m| (*n, m))).collect();
+        let ix = std::sync::Arc::new(kxmodel::ProjectIndex::build(sheets));
+        *cache = Some((stamp, ix.clone()));
+        ix
+    }
+
     /// Consistency findings of the project including unsaved pages
     /// (empty for single documents).
     pub fn check(&self) -> Vec<String> {
@@ -399,5 +427,27 @@ mod tests {
         assert_eq!(civil_from_days(19782), (2024, 2, 29));
         assert_eq!(format_date("2026-03-07", "dd.MM.yyyy"), "07.03.2026");
         assert_eq!(format_date("2026-03-07", "d.M.yy"), "7.3.26");
+    }
+
+    #[test]
+    fn the_index_follows_the_sheets() {
+        let p = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../marketing/demo-aufnahmen/projekt/stand-3/Mehrzweckhalle_Nord.ewf");
+        let mut s = Session::open(&p).expect("Beispielprojekt Mehrzweckhalle Nord");
+        for (n, _) in s.page_list() {
+            s.ensure_loaded(n).unwrap();
+        }
+        let ix = s.index();
+        assert!(std::sync::Arc::ptr_eq(&ix, &s.index()), "unverändert: derselbe Index aus dem Zwischenspeicher");
+        assert_eq!(ix.sheets().count(), s.page_list().len());
+        let m = s.model(102).unwrap();
+        let d = m.devices.iter().find(|d| d.tag() == "-102Q2").expect("Motorschutz -102Q2");
+        let sym = d.sym.unwrap();
+        assert_eq!((ix.page_of(sym), ix.text(sym, &kxmodel::Field::Tag).map(str::trim)), (Some(102), Some("-102Q2")));
+        // das Gerät gelöscht: der Index folgt, ohne dass jemand ihn verwirft
+        s.delete_objects(102, &(d.first..=d.last).collect::<Vec<_>>());
+        let after = s.index();
+        assert!(!std::sync::Arc::ptr_eq(&ix, &after));
+        assert_eq!(after.page_of(sym), None);
+        assert_eq!(after.sheets().count(), ix.sheets().count());
     }
 }

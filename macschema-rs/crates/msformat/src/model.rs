@@ -4,7 +4,7 @@
 
 use crate::doc::{Doc, Obj};
 use crate::style::{self, Attr};
-use kxmodel::{Class, DevPart, DevText, Device, Field, FreeText, Junction, KindCode, Pin, Shape, ShapeKind, Sheet, What, Wire};
+use kxmodel::{CabinetView, Class, DevPart, DevText, Device, Field, FreeText, Junction, KindCode, Pin, Shape, ShapeKind, Sheet, What, Wire};
 
 fn pt(o: &Obj) -> Option<[f64; 2]> {
     o.raw_nums("pt").filter(|v| v.len() >= 2).map(|v| [v[0], v[1]])
@@ -56,6 +56,7 @@ pub fn sheet(doc: &Doc) -> Sheet {
             *g = true;
         }
         if doc.objects[a].is_locked() {
+            s.locked_devices.extend(device(doc, a, b));
             continue;
         }
         if let Some(d) = device(doc, a, b) {
@@ -103,9 +104,12 @@ pub fn sheet(doc: &Doc) -> Sheet {
                     s.shapes.push(Shape { obj: i, kind: ShapeKind::Line, bbox: o.bbox(), ends: Some(([v[0], v[1]], [v[2], v[3]])) });
                 }
             }
-            "List" | "Work" => {
+            k @ ("List" | "Work") => {
                 s.what[i] = What::Table;
                 s.tables.push(i);
+                if let Some(place) = o.raw_get("ort").map(|v| v.trim().to_string()).filter(|_| k == "Work") {
+                    s.cabinet_views.push(CabinetView { obj: i, place });
+                }
             }
             "Point" => {
                 if let Some(p) = pt(o) {
@@ -185,6 +189,26 @@ mod tests {
         }
         assert!(m.form.iter().all(|i| m.what(*i) == &What::Form));
         assert_eq!(m.lines().len(), m.wires.len() + m.shapes.iter().filter(|s| s.kind == ShapeKind::Line).count());
+    }
+
+    #[test]
+    fn locked_groups_are_devices_to_look_up_and_cabinet_views_name_their_place() {
+        let mut doc = sample(102).expect("Beispielprojekt Mehrzweckhalle Nord, Blatt 102");
+        let open = sheet(&doc);
+        // eine Gruppe gesperrt wie die festgelegten Unterbrechungsstellen im Formular (`SBeg_lck` … `SEnd`)
+        let (a, _) = doc.groups()[0];
+        doc.objects[a].rec.head = crate::raw::Line::new("Obj SBeg_lck");
+        let m = sheet(&doc);
+        assert_eq!((m.devices.len(), m.locked_devices.len()), (open.devices.len() - 1, 1));
+        assert_eq!(m.locked_devices[0], open.devices[0]);
+        assert!(m.locked_devices[0].sym.is_some() && m.devices.iter().all(|d| d.sym != m.locked_devices[0].sym));
+        // eine Schrankansicht (Arbeitsfeld) mit ihrem Ort
+        let mut w = Obj::new("Work", crate::style::Style::initial());
+        w.rec.lines.push(crate::raw::Line::new("ort  +S1 "));
+        doc.objects.push(w);
+        let m = sheet(&doc);
+        assert_eq!(m.cabinet_views, vec![kxmodel::CabinetView { obj: doc.objects.len() - 1, place: "+S1".into() }]);
+        assert_eq!(m.tables.last(), Some(&(doc.objects.len() - 1)));
     }
 
     #[test]
