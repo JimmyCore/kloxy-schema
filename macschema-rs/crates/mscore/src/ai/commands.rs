@@ -87,13 +87,71 @@ impl Workspace {
         }
         let arg = input.get("arg").and_then(|v| v.as_str()).map(str::trim).filter(|a| !a.is_empty()).map(String::from);
         let handles: Vec<usize> = input.get("handles").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|h| h.as_u64()).map(|h| h as usize).collect()).unwrap_or_default();
+        let page = self.ai.sessions[si].ctx_page;
+        if self.session.is_none() {
+            return Err("Kein Schema geöffnet.".into());
+        }
+        self.ai_foreign_proposal(si)?;
+        // Nummerieren ohne Ziel trifft alle Leisten oder Kabel des Projekts: die KI muss das ausdrücklich sagen
+        let (id_all, target) = match id {
+            "term.number" => (true, "leiste="),
+            "cable.number" => (true, "kabel="),
+            _ => (false, ""),
+        };
+        let mut arg = arg;
+        if id_all {
+            let parts: Vec<String> = arg.as_deref().unwrap_or("").split(';').map(|p| p.trim().to_string()).filter(|p| !p.is_empty()).collect();
+            let all = parts.iter().any(|p| p.eq_ignore_ascii_case("alle=ja"));
+            if !all && !parts.iter().any(|p| p.to_lowercase().starts_with(target)) {
+                return Err(format!(
+                    "„{id}“ ohne Ziel nummeriert das ganze Projekt neu. Nenne das Ziel ('{target}…', Kennzeichen aus get_page) oder schreib 'alle=ja', wenn der Auftrag wirklich alle verlangt."
+                ));
+            }
+            let rest: Vec<String> = parts.into_iter().filter(|p| !p.eq_ignore_ascii_case("alle=ja")).collect();
+            arg = if rest.is_empty() { None } else { Some(rest.join(";")) };
+        }
+        let out = self.ai_in_proposal(si, id, |w| {
+            // Blatt und Auswahl des Auftrags; die Ansicht des Nutzers kommt danach zurück
+            let view = w.view_page;
+            w.selection = handles;
+            w.sel_page = page;
+            w.view_page = page;
+            let out = crate::commands::exec_arg(w, id, arg.as_deref());
+            w.view_page = view;
+            w.selection.clear();
+            if out.ok {
+                Ok(out)
+            } else {
+                Err(if out.message.is_empty() { format!("„{id}“ ging nicht.") } else { out.message })
+            }
+        })?;
+        let label = command_word(id);
+        // die Meldung des Befehls sagt selbst, was geschah (erster Satz; Bedienhinweise wie „Weiter klicken …“ fallen weg)
+        let first = out.message.trim().split(". ").next().unwrap_or("").trim().trim_end_matches('.').to_string();
+        let line = if first.is_empty() { label.to_string() } else { first };
+        Ok((json!({ "ok": true, "command": id, "message": out.message, "next": "Lies das Blatt bei Bedarf neu (Handles können sich verschoben haben)." }), line))
+    }
+
+    /// Fehler, wenn der Vorschlag eines anderen Auftrags offen ist (der Nutzer muss ihn erst übernehmen oder verwerfen).
+    fn ai_foreign_proposal(&self, si: usize) -> Result<(), String> {
+        match &self.ai.proposal {
+            Some(p) if p.session_id != self.owner_of(si) => Err(format!("Ein anderer Vorschlag ({}) ist offen. Der Nutzer muss ihn zuerst übernehmen oder verwerfen.", p.agent)),
+            _ => Ok(()),
+        }
+    }
+
+    /// Eine Änderung der KI im Vorschlag ihres Auftrags (anlegen, falls es keinen gibt): die Schritte, die `f` anlegt,
+    /// gehen im Vorschlag auf (der Nutzer übernimmt oder verwirft ihn als Ganzes), `ai_command` lässt die Sperren für
+    /// offene Vorschläge durch. Ändert `f` Projektdaten neben dem Schema, wird alles zurückgenommen; schlägt `f` fehl
+    /// und war der Vorschlag eben erst angelegt, geht er still auf den Ausgangsstand zurück, damit er den Nutzer nicht
+    /// sperrt. `what` nennt den Schritt in der Meldung. Alle Blätter gelten danach als geändert.
+    pub(crate) fn ai_in_proposal<T>(&mut self, si: usize, what: &str, f: impl FnOnce(&mut Workspace) -> Result<T, String>) -> Result<T, String> {
         let (session_id, page) = (self.owner_of(si), self.ai.sessions[si].ctx_page);
         if self.session.is_none() {
             return Err("Kein Schema geöffnet.".into());
         }
-        // der Vorschlag des Auftrags (anlegen, falls es keinen gibt)
+        self.ai_foreign_proposal(si)?;
         let fresh = match &self.ai.proposal {
-            Some(p) if p.session_id != session_id => return Err(format!("Ein anderer Vorschlag ({}) ist offen. Der Nutzer muss ihn zuerst übernehmen oder verwerfen.", p.agent)),
             Some(_) => false,
             None => {
                 let agent = self.ai.agents.get(self.ai.sessions[si].agent).map(|a| a.name.clone()).unwrap_or_default();
@@ -118,67 +176,29 @@ impl Workspace {
                 true
             }
         };
-        // Nummerieren ohne Ziel trifft alle Leisten oder Kabel des Projekts: die KI muss das ausdrücklich sagen
-        let (id_all, target) = match id {
-            "term.number" => (true, "leiste="),
-            "cable.number" => (true, "kabel="),
-            _ => (false, ""),
-        };
-        let mut arg = arg;
-        if id_all {
-            let parts: Vec<String> = arg.as_deref().unwrap_or("").split(';').map(|p| p.trim().to_string()).filter(|p| !p.is_empty()).collect();
-            let all = parts.iter().any(|p| p.eq_ignore_ascii_case("alle=ja"));
-            if !all && !parts.iter().any(|p| p.to_lowercase().starts_with(target)) {
-                if fresh {
-                    // der eben angelegte Vorschlag ist noch leer
-                    self.ai.proposal = None;
-                }
-                return Err(format!(
-                    "„{id}“ ohne Ziel nummeriert das ganze Projekt neu. Nenne das Ziel ('{target}…', Kennzeichen aus get_page) oder schreib 'alle=ja', wenn der Auftrag wirklich alle verlangt."
-                ));
-            }
-            let rest: Vec<String> = parts.into_iter().filter(|p| !p.eq_ignore_ascii_case("alle=ja")).collect();
-            arg = if rest.is_empty() { None } else { Some(rest.join(";")) };
-        }
-        // Blatt und Auswahl des Auftrags; die Ansicht des Nutzers kommt danach zurück
-        let view = self.view_page;
-        self.selection = handles;
-        self.sel_page = page;
-        self.view_page = page;
         let mark = self.step_mark();
         self.ai_command = true;
-        let out = {
+        let r = {
             let _ki = crate::docs::projdata::AiOrigin::enter();
-            crate::commands::exec_arg(self, id, arg.as_deref())
+            f(self)
         };
         self.ai_command = false;
-        self.view_page = view;
-        self.selection.clear();
         let folded = self.fold_steps_since(mark);
-        // alle Blätter neu holen: Nummerieren und Aktualisieren wirken projektweit
+        // alle Blätter neu holen: Nummerieren, Aktualisieren und Listen wirken projektweit
         let pages: Vec<i64> = self.session.as_ref().map(|s| s.pages.keys().copied().collect()).unwrap_or_default();
         self.ai.changed_pages.extend(pages);
         if !folded {
-            return Err(format!("„{id}“ ändert Projektdaten neben dem Schema und wurde deshalb zurückgenommen. Bitte den Nutzer, ihn selbst aufzurufen."));
+            return Err(format!("„{what}“ ändert Projektdaten neben dem Schema und wurde deshalb zurückgenommen. Bitte den Nutzer, ihn selbst aufzurufen."));
         }
-        if !out.ok {
-            // ein eben für diesen Befehl angelegter Vorschlag enthält nur ihn: still auf den Ausgangsstand zurück, damit er
-            // den Nutzer nicht sperrt (ohne Meldung ins Gespräch, die Runde läuft noch)
-            if fresh {
-                if let Some(p) = self.ai.proposal.take() {
-                    if let Some(s) = self.session.as_mut() {
-                        p.restore(s);
-                    }
-                    self.touch_all();
+        if r.is_err() && fresh {
+            if let Some(p) = self.ai.proposal.take() {
+                if let Some(s) = self.session.as_mut() {
+                    p.restore(s);
                 }
+                self.touch_all();
             }
-            return Err(if out.message.is_empty() { format!("„{id}“ ging nicht.") } else { out.message });
         }
-        let label = command_word(id);
-        // die Meldung des Befehls sagt selbst, was geschah (erster Satz; Bedienhinweise wie „Weiter klicken …“ fallen weg)
-        let first = out.message.trim().split(". ").next().unwrap_or("").trim().trim_end_matches('.').to_string();
-        let line = if first.is_empty() { label.to_string() } else { first };
-        Ok((json!({ "ok": true, "command": id, "message": out.message, "next": "Lies das Blatt bei Bedarf neu (Handles können sich verschoben haben)." }), line))
+        r
     }
 }
 

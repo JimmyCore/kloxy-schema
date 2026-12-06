@@ -604,6 +604,9 @@ impl Workspace {
         if super::articles::ARTICLE_TOOLS.contains(&name) {
             return self.ai_article_tool(name, input);
         }
+        if super::lists::LIST_TOOLS.contains(&name) {
+            return self.ai_list_tool(si, name, input);
+        }
         let session_id = self.owner_of(si);
         let s = &self.ai.sessions[si];
         let page = s.ctx_page;
@@ -865,6 +868,10 @@ pub(crate) fn tool_word(name: &str) -> &str {
         "export_articles" => "Artikel ausgeben",
         "preview_price_list" => "Preisliste ansehen",
         "import_price_list" => "Preisliste einlesen",
+        "read_list" => "Liste lesen",
+        "set_list_cells" => "Liste ändern",
+        "add_list_sheets" => "Listenblatt",
+        "export_lists" => "Listen ausgeben",
         "copy_pages" => "Blätter kopieren",
         "delete_pages" => "Blätter löschen",
         "search_symbols" => "Symbole suchen",

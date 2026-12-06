@@ -272,7 +272,16 @@ gelten nur das offene Projekt, `<Firma>/Vorlagen/Listen/*.ewf` und Projekte im F
 Beispielprojekt. «Blätter ergänzen» hängt Blätter an, bis die Zeilen reichen (auch Befehl `ergänzen` der Listen). Excel
 schreibt `mscatalog::xlsx_write` (ohne weitere Bibliothek). **Entscheid zu 9.4:** In der Tabelle lassen sich Artikel,
 Bezeichnung und Klemmennummer ändern, das Kennzeichen nicht: dafür gibt es «Umbenennen» mit Querverweisen. Offen:
-eigenes KI-Werkzeug für Listen (heute nur der Befehl), Auswertungen-Fenster in den Reiter aufnehmen.
+Auswertungen-Fenster in den Reiter aufnehmen.
+
+KI-Werkzeuge für Listen (2026-12-06, `mscore/src/ai/lists.rs`): `read_list` liest nur (ohne Art: Arten, Listenblätter,
+ob die Zeilen reichen; mit Art: Tabelle mit änderbaren Spalten und je Zeile die Geräte `syms`, Filter nach Wörtern).
+`set_list_cells` (Artikel, Bezeichnung, Klemmennummer) und `add_list_sheets` (ein Blatt oder ergänzen, bis die Zeilen
+reichen) rufen `list_set`, `list_add_sheet`, `list_fill` und gehen in den Vorschlag des Auftrags: der Rahmen
+`ai_in_proposal` (aus `ai_run_command` gezogen, das ihn jetzt auch nutzt) legt den Vorschlag an, lässt mit `ai_command`
+die Sperre für offene Vorschläge durch, faltet die Schritte und nimmt einen eben angelegten Vorschlag bei einem Fehler
+still zurück. `export_lists` schreibt Excel, nur in erlaubte Ordner, nie überschreiben. Lücke: das Setzen der
+Bezeichnung hat noch keinen Test mit einem Symbol, das das Feld hat (die Symbole der Mehrzweckhalle haben keines).
 
 **Stand S6 (2026-12-05):** **Entscheid zu 9.3: der Katalog ist der einzige Artikelstamm.** Produkte dürfen ohne
 Aggregattyp (Elektroartikel) und ohne Hersteller sein und haben Bezeichnung, Artikelgruppe, Bemerkung und Preisstand.

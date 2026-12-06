@@ -396,6 +396,12 @@ fn base_tool_specs(p: &Perms) -> Vec<ToolSpec> {
             &[],
         ));
         v.push(tool(
+            "read_list",
+            "Liest die Listen des Projekts. Ohne 'kind': Listenarten, Listenblätter und ob deren Zeilen für alle Einträge reichen. Mit 'kind' (geraete, stueck, klemmen, kabel, eingabe, bauteile, anlagen): Kopf, welche Spalten sich ändern lassen ('editable' mit 'field') und die Zeilen mit 'syms' (die Geräte der Zeile) und Blatt. 'query' filtert nach Wörtern in den Zellen (höchstens 60 Zeilen).",
+            json!({ "kind": { "type": "string" }, "query": { "type": "string", "description": "z. B. '-X1', 'Schütz', '3RT2015'" } }),
+            &[],
+        ));
+        v.push(tool(
             "preview_price_list",
             "Liest eine Preisliste (Excel, CSV oder BMEcat .xml) und sagt, was ein Import täte, ohne zu schreiben: Tabellenblätter, Kopfzeile, je Spalte Titel, geratene Bedeutung und Beispielwerte, dazu je Zeile neu, geändert, unverändert oder übersprungen. Prüfe die Bedeutungen an den Beispielwerten (z. B. Netto- statt Bruttopreis, Artikelnummer des Lieferanten statt Typ) und gib sie mit 'columns' neu an, bis die Vorschau stimmt.",
             price_list_props(),
@@ -430,6 +436,33 @@ fn base_tool_specs(p: &Perms) -> Vec<ToolSpec> {
             "Übernimmt die Typen der Geräte im offenen Projekt, die der Artikelstamm noch nicht kennt, als Artikel (mit dem, was die Artikeldaten wissen).",
             json!({}),
             &[],
+        ));
+        v.push(tool(
+            "set_list_cells",
+            "Setzt in Zeilen einer Liste einen Wert, wie im Reiter Listen: 'typ' (Artikel: Geräteliste, Stückliste mit allen Geräten des Typs, Klemmenplan), 'bezeichnung' (Geräteliste) oder 'klemme' (Klemmennummer im Klemmenplan). Alle Geräte aus 'syms' bekommen denselben Wert; die Listenblätter folgen. Geht in den Vorschlag.",
+            json!({
+                "field": { "type": "string", "enum": ["typ", "bezeichnung", "klemme"] },
+                "syms": { "type": "array", "minItems": 1, "items": { "type": "integer" }, "description": "'syms' der Zeilen aus read_list" },
+                "value": { "type": "string" }
+            }),
+            &["field", "syms", "value"],
+        ));
+        v.push(tool(
+            "add_list_sheets",
+            "Legt ein Listenblatt an ('kind': inhalt, stueck, klemmen, kabel; mit Vorlage der Firma) oder hängt mit 'fill': true Blätter an, bis die Zeilen aller Listen reichen (read_list ohne 'kind' zeigt, wo sie fehlen). Geht in den Vorschlag.",
+            json!({
+                "kind": { "type": "string" },
+                "fill": { "type": "boolean" },
+                "page": { "type": "integer", "description": "Blattnummer; fehlt = nächste freie" },
+                "title": { "type": "string" }
+            }),
+            &[],
+        ));
+        v.push(tool(
+            "export_lists",
+            "Gibt Listen als Excel-Datei aus, jede Art ein Arbeitsblatt ('kinds' wie bei read_list). Überschreibt nie.",
+            json!({ "kinds": { "type": "array", "minItems": 1, "items": { "type": "string" } }, "to": { "type": "string", "description": "ganzer Pfad der neuen .xlsx-Datei" } }),
+            &["kinds", "to"],
         ));
         v.push(tool(
             "import_price_list",

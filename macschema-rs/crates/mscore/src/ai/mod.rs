@@ -17,6 +17,7 @@ pub mod commands;
 pub mod day;
 pub mod dispatch;
 pub mod flow;
+pub mod lists;
 pub mod plan;
 pub mod pointer;
 pub mod prompt;

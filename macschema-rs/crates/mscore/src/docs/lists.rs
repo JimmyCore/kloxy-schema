@@ -425,7 +425,7 @@ impl Workspace {
         if self.session.as_ref().map(|s| s.project().is_none()).unwrap_or(true) {
             return Err("Listenblätter gibt es nur in Projekten (.ewf).".into());
         }
-        if self.proposal_open() {
+        if self.proposal_open() && !self.ai_command {
             return Err("Erst den Vorschlag der KI übernehmen oder verwerfen.".into());
         }
         // Vorlage: ein Blatt aus einem Projekt, sonst die eigene Liste auf dem Formular der Firma

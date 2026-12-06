@@ -193,7 +193,8 @@ impl Workspace {
         if self.session.as_ref().map(|s| s.project().is_none()).unwrap_or(true) {
             return Err("Listen gibt es nur in Projekten (.ewf).".into());
         }
-        if self.proposal_open() {
+        // die KI ändert Listen in ihrem Vorschlag (`ai_command`), der Nutzer erst nach dem Übernehmen
+        if self.proposal_open() && !self.ai_command {
             return Err("Erst den Vorschlag der KI übernehmen oder verwerfen.".into());
         }
         let value = value.trim();
