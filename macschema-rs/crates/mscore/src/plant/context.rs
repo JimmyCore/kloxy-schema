@@ -500,7 +500,7 @@ impl Workspace {
             if !matches!(letter, "B" | "M" | "Y" | "R" | "T") {
                 continue;
             }
-            let pg = msproject::princlabel::page_of_sym_pub(s, msformat::project::rec_index(r));
+            let pg = msproject::princlabel::page_of_sym(s, msformat::project::rec_index(r));
             if pg == 0 || s.is_principle_sheet(pg) {
                 continue;
             }
@@ -647,7 +647,7 @@ pub(crate) fn ken_for_tag(s: &msformat::session::Session, input: &str) -> Result
         .filter(|r| anl.as_deref().is_none_or(|a| r.get_str("anl").is_some_and(|x| x.trim().trim_matches('=').eq_ignore_ascii_case(a.trim().trim_matches('=')))))
         .filter(|r| ort.as_deref().is_none_or(|o| r.get_str("ort").is_some_and(|x| x.trim().trim_matches('+').eq_ignore_ascii_case(o.trim().trim_matches('+')))))
         .map(msformat::project::rec_index)
-        .filter(|k| !msproject::xrefs::syms_of_ken(s, *k).iter().all(|d| s.is_principle_sheet(msproject::princlabel::page_of_sym_pub(s, *d))))
+        .filter(|k| !msproject::xrefs::syms_of_ken(s, *k).iter().all(|d| s.is_principle_sheet(msproject::princlabel::page_of_sym(s, *d))))
         .collect();
     hits.sort();
     match hits.len() {
@@ -717,7 +717,7 @@ pub(crate) fn link_at(w: &mut Workspace, page: i64, sym: i64, ken: Option<i64>) 
         let master = msproject::xrefs::syms_of_ken(s, ken)
             .into_iter()
             .find(|d| {
-                let pg = princlabel::page_of_sym_pub(s, *d);
+                let pg = princlabel::page_of_sym(s, *d);
                 pg != 0 && !s.is_principle_sheet(pg)
             })
             .ok_or("Das Gerät hat kein Symbol im Stromlaufplan.")?;

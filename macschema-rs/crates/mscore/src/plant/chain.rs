@@ -235,7 +235,7 @@ impl Workspace {
             for r in p.symbols() {
                 if trimmed(r, "tx3").eq_ignore_ascii_case(aks) {
                     let sym = msformat::project::rec_index(r);
-                    let pg = princlabel::page_of_sym_pub(s, sym);
+                    let pg = princlabel::page_of_sym(s, sym);
                     if pg != 0 && s.is_principle_sheet(pg) {
                         return Ok((pg, sym));
                     }
@@ -258,7 +258,7 @@ impl Workspace {
             return Err("Das Symbol steht nicht auf einem Prinzipblatt.".into());
         }
         if let Some(m) = s.master_sym(sym) {
-            let tag = s.tag_of_sym(m, princlabel::page_of_sym_pub(s, m));
+            let tag = s.tag_of_sym(m, princlabel::page_of_sym(s, m));
             return Err(format!("Das Symbol gehört schon zu {tag}."));
         }
         let p = s.project().ok_or("Das braucht ein Projekt mit Blättern.")?;
