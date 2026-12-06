@@ -1,6 +1,6 @@
 # Tempo-Plan: flüssig bei grossen Schemata, in EWF und kloxy
 
-Stand 2026-12-06 (P1 umgesetzt und nachgemessen, Abschnitt 5.1). Gehört zum [Engine-Plan](kloxy-engine-plan.md) (Abschnitt 3.7, Etappe T1) und nimmt die
+Stand 2026-12-06 (P1 und P3 umgesetzt und nachgemessen, Abschnitte 5.1 und 5.2). Gehört zum [Engine-Plan](kloxy-engine-plan.md) (Abschnitt 3.7, Etappe T1) und nimmt die
 Tempo-Etappen A3–A5 des [Architektur-Plans](architektur-plan.md) auf. Gilt für alle Sitzungen, die am Kern oder an
 der Blattansicht arbeiten.
 
@@ -57,7 +57,7 @@ keinen Sprung über 40 px.
 | U1 | **Projektweite Auswertung ohne Index.** `page_of_sym` und `field_text` (`msproject/src/princlabel.rs`) durchsuchen für jedes Gerät alle Objekte aller Blätter und lesen dabei Art und Verweis aus Textzeilen; `cabinet_of` sucht für jedes Gerät die Schrankansicht über alle Blätter. `devnav::build` ruft das je Gerät auf | `nav_rows` 4–5 ms aus dem Zwischenspeicher, 3,2–3,7 s nach jeder Änderung | Hauptursache des Hängens |
 | U2 | **Ein Thread für alles.** Eingabe, Lesebefehle, Nachlauf und KI teilen eine Warteschlange (`desktop/src-tauri/src/kern.rs`). Ein langsamer Lesebefehl hält jede Bewegung auf | Bewegung wartet 2,9–4,9 s bei 0 ms eigener Kernzeit | Jede künftige langsame Auswertung friert wieder die Maus ein |
 | U3 | **Jede Änderung verwirft alles Abgeleitete.** Zwischenspeicher hängen am Projektstand `gen`; ein Gerät verschoben heisst Navigator, Befunde, E/A-Liste, Potentiale, Textberichte für 173 Blätter neu | Nachlauf 100–180 ms, `problems` 75 ms, `io_rows` 95 ms nach jeder Änderung | Loslassen zäh, wächst mit dem Projekt |
-| U4 | **Nachlauf vor der Antwort.** `Workspace::input` rechnet `follow_after` nach der gemessenen Kernzeit und vor der Antwort | Loslassen 130–200 ms, `core_us` zeigt nur 6–22 ms | Gerät steht nach dem Loslassen kurz still; die Messung des Kerns verschweigt es |
+| U4 | **Nachlauf vor der Antwort** (behoben mit P3). `Workspace::input` rechnet `follow_after` nach der gemessenen Kernzeit und vor der Antwort | Loslassen 130–200 ms, `core_us` zeigt nur 6–22 ms | Gerät steht nach dem Loslassen kurz still; die Messung des Kerns verschweigt es |
 | U5 | **Oberfläche holt alles, auch Unsichtbares.** `refreshProject` holt Navigator, Befunde und E/A-Liste nach jeder Änderung, ob die Reiter offen sind oder nicht | 3 Aufrufe je Änderung | löst U1 bei jedem Loslassen aus |
 | U6 | **Brücke kostet mehr als der Kern.** Jede Bewegung ist ein JSON-Auftrag mit voller Antwort (Auswahl, Griffe, Marken) | 4,5–5 ms Brücke gegen 0,3 ms Kern | Vorschau läuft rund ein Bild hinter dem Zeiger (12 px) |
 
@@ -107,18 +107,18 @@ Sechs Bausteine, jeder einmal:
 Gemessen am Referenzschema (173 Blätter) und an einem erzeugten Projekt mit 500 Blättern (für Tests; das
 Referenzschema kommt nie ins Repository).
 
-| Messgrösse | 2026-12-05 (173 Blätter) | nach P1 | Ziel | Etappe |
-|---|---|---|---|---|
-| Längste Sperre der Eingabe nach einer Änderung | 2 900–4 900 ms | 115–147 ms | < 16 ms | P1, P2 |
-| Sperre der Eingabe nach dem Öffnen | 4–5 s | ~0,6 s | < 100 ms | P1, P2 |
-| Loslassen bis neues Bild | 130–200 ms | 92–163 ms | < 30 ms | P3 |
-| Nachlauf nach einer Änderung (im Arbeiter) | 100–180 ms | unverändert | < 16 ms, < 50 ms bei 500 Blättern | P4 |
-| `nav_rows` / `problems` / `io_rows` nach Änderung | 3 500 / 75 / 95 ms | 44–58 / 55–67 / 68–76 ms | je < 10 ms | P1, P4 |
-| Zeiger bis Antwort p95 (Hover, Ziehen) | 8,8 ms | 6,7–8,9 ms | < 4 ms | P5 |
-| Kern je Bewegung p95 | 0,5 ms | 0,3–1,1 ms | < 2 ms halten | – |
-| Blatt rastern p95, Scrollen | 6,5 ms, 50 B/s | nicht gemessen | halten | – |
-| Öffnen bis bedienbar | 0,4 s + 4–5 s Sperre | 0,4 s + ~0,6 s | < 1 s | P1, P6 |
-| Speichern | (messen) | – | im Hintergrund, Eingabe nie gesperrt | P6 |
+| Messgrösse | 2026-12-05 (173 Blätter) | nach P1 | nach P3 | Ziel | Etappe |
+|---|---|---|---|---|---|
+| Längste Sperre der Eingabe nach einer Änderung | 2 900–4 900 ms | 115–147 ms | 106–152 ms (Nachlauf nach der Antwort) | < 16 ms | P1, P2, P4 |
+| Sperre der Eingabe nach dem Öffnen | 4–5 s | ~0,6 s | – | < 100 ms | P1, P2 |
+| Loslassen bis neues Bild | 130–200 ms | 92–163 ms | 20–36 ms | < 30 ms | P3 |
+| Nachlauf nach einer Änderung (im Arbeiter) | 100–180 ms | unverändert | ~110 ms, im Kern-Thread nach der Antwort | < 16 ms, < 50 ms bei 500 Blättern | P4 |
+| `nav_rows` / `problems` / `io_rows` nach Änderung | 3 500 / 75 / 95 ms | 44–58 / 55–67 / 68–76 ms | unverändert | je < 10 ms | P1, P4 |
+| Zeiger bis Antwort p95 (Hover, Ziehen) | 8,8 ms | 6,7–8,9 ms | 5,7–7,0 ms | < 4 ms | P5 |
+| Kern je Bewegung p95 | 0,5 ms | 0,3–1,1 ms | 0,3–1,1 ms | < 2 ms halten | – |
+| Blatt rastern p95, Scrollen | 6,5 ms, 50 B/s | nicht gemessen | nicht gemessen | halten | – |
+| Öffnen bis bedienbar | 0,4 s + 4–5 s Sperre | 0,4 s + ~0,6 s | – | < 1 s | P1, P6 |
+| Speichern | (messen) | – | – | im Hintergrund, Eingabe nie gesperrt | P6 |
 
 ## 5. Etappen
 
@@ -130,7 +130,7 @@ Nutzer; P1 bringt den grössten Gewinn mit dem kleinsten Eingriff.
 | **P0** | Messung ins Repository | Messlauf mit echten Eingaben (`tools/tempo/`, aus dem Scratchpad übernommen, Pfade als Argumente), Einzelmessung der Kernbefehle, Budget-Test `cargo test --release --test budget` mit erzeugtem 500-Blatt-Projekt aus dem Beispielprojekt | Ausgangswerte reproduzierbar; Budget-Test in `check.ps1` (zuerst nur melden, ab P2 hart) | 1 Tag |
 | **P1** | Index statt Suche (umgesetzt 2026-12-06, 5.1) | Projekt-Index Verweis → Blatt, Gerätetexte und Kasten, aus den Blattmodellen (`Session::model`) einmal je Stand gebaut. `page_of_sym`, `field_text`, `cabinet_of` und ihre Verwandten fragen ihn. Sperrklinke für Schleifen über alle Blätter | `nav_rows` nach Änderung < 30 ms am Referenzschema; keine Sperre über 100 ms nach Loslassen | 0,5–1 Tag |
 | **P2** | Eingabe wartet nie | a) `refreshProject` holt nur, was ein offener Reiter zeigt. b) Lesebefehle (Navigator, Befunde, Listen, Kodieren, Export, KI-Lesen) auf einem veröffentlichten Stand im Arbeiter-Pool (Architektur-Plan A5: `Arc` statt `Rc`); Ergebnis als Ereignis mit Stand | Eingabe-Sperre < 16 ms auch während Navigator, Prüfung und Export laufen | 3–4 Tage |
-| **P3** | Loslassen sofort | Antwort auf «up» ohne Nachlauf; Nachlauf im Arbeiter, Ergebnis über das Ereignis `follow` (gibt es). `core_us` misst bis zur Antwort | Loslassen bis neues Bild < 30 ms | 1 Tag |
+| **P3** | Loslassen sofort (umgesetzt 2026-12-06, 5.2) | Antwort auf «up» ohne Nachlauf; Nachlauf im Kern-Thread, sobald er frei ist (im Arbeiter erst mit P2), Ergebnis über das Ereignis `follow`. `core_us` misst bis zur Antwort | Loslassen bis neues Bild < 30 ms | 1 Tag |
 | **P4** | Nur Geändertes rechnen | Blatt-Fakten je `(Blatt, Blatt-Stand)`, Projekt-Ergebnisse durch Zusammenführen (Architektur-Plan A4). Netze über Blattgrenzen aus Unterbrechungsstellen der Fakten. Prüfschalter: alter und neuer Weg rechnen beide und vergleichen, bis sie gleich sind | Nachlauf < 16 ms am Referenzschema, < 50 ms bei 500 Blättern; Vergleich ohne Abweichung am Korpus | 4–6 Tage |
 | **P5** | Schlanke Brücke | Eingabe über einen Tauri-Kanal als Binärauftrag; Antwort nur mit geänderten Teilen (Auswahl, Griffe, Marken nur bei Änderung) | Zeiger bis Antwort p95 < 4 ms; Abstand Zeiger ↔ Gerät p95 < 6 px | 2 Tage |
 | **P6** | Öffnen und Speichern | Blätter parallel lesen (je Blatt unabhängig), Modell und Index je Blatt beim ersten Zugriff; Speichern nur geänderter Blätter aus einem Stand im Hintergrund, atomar. Für EWF jetzt, für kloxy mit E5 derselbe Weg | Öffnen bis bedienbar < 1 s; Speichern sperrt die Eingabe nicht | 2–3 Tage |
@@ -185,6 +185,46 @@ Beim Beispielprojekt gibt es keinen Rückschritt: Zeiger bis Antwort p95 7–9 m
 
 Nächster Schritt: P3, danach aus P4 zuerst die Netze einmal je Stand für alle Abfragen.
 
+### 5.2 Ergebnis P3 (2026-12-06)
+
+**Gebaut.** Die Oberfläche schickt Zeiger-Eingaben an `Workspace::input_answer`: Die Antwort, auch auf das Loslassen,
+kommt ohne Nachlauf. Der Kern-Thread (`desktop/src-tauri/src/kern.rs`) holt den Nachlauf nach:
+- sobald 15 ms kein Auftrag kam (die Oberfläche hat dann das neue Blatt schon geholt),
+- spätestens 60 ms nach der Änderung, auch wenn weiter Mausbewegungen kommen.
+
+Das Ergebnis meldet das Ereignis `follow`; die Oberfläche lädt die nachgeführten Blätter und die Listen neu. Das
+Feld `follow_pages` der Antwort entfällt.
+
+Steht der Nachlauf noch aus, läuft er vorher (`Workspace::settle_follow`):
+- vor jedem Befehl (`exec_arg`), auch Rückgängig und Wiederholen,
+- vor jeder Zeiger-Eingabe ausser Bewegungen.
+
+So bleibt er im Rückgängig-Schritt seiner Änderung, und wer Objekte wählt, rechnet mit seinem Stand. Das ist nötig,
+weil der Nachlauf auf Prinzip-Blättern Objekte löscht und neu setzt; gemerkte Objektnummern stimmen danach nicht mehr.
+`Workspace::input` (Tests, Skripte) läuft den Nachlauf weiterhin gleich danach. `core_us` zählt alles bis zur Antwort.
+
+Test: `mscore/tests/nachlauf_danach.rs` am Beispielprojekt (Kennzeichen nach Pfad, -101Q1 wird -101Q2). Ohne das
+Nachholen vor dem Befehl scheitert er: Wiederholen brächte das alte Kennzeichen zurück.
+
+**Gemessen.** Gleicher Aufbau wie in 5.1, P1 und P3 direkt nacheinander, P3 in zwei Läufen.
+
+| Referenzschema (173 Blätter) | nach P1 | nach P3 |
+|---|---|---|
+| Antwort auf das Loslassen | 76–125 ms | 9–24 ms |
+| Loslassen bis neues Bild fertig | 85–143 ms | 20–36 ms |
+| Mausbewegung kurz nach dem Loslassen, längste Wartezeit | 85–116 ms | 106–152 ms |
+| Nachlauf im Kern | in der Antwort | ~110 ms danach |
+
+Beim Beispielprojekt gibt es keinen Rückschritt: Loslassen bis fertig 23–28 ms, Zeiger bis Antwort p95 6–7 ms.
+
+**Was bleibt.** Das Gerät steht nach dem Loslassen sofort am neuen Ort. Nachgeführte Kennzeichen und Verweise kommen
+etwa 0,2–0,4 s später. Der Nachlauf selbst ist nicht kürzer geworden. Er läuft jetzt nach der Antwort, und in dieser
+Zeit wartet eine Mausbewegung einmal bis zu 150 ms. Dazu holen Navigator, Befunde und E/A-Liste 150 ms nach jeder
+Änderung zusammen 150–300 ms Kernzeit. Beides rechnet die Netze je für sich neu.
+
+Nächster Schritt: aus P4 die Netze einmal je Stand für Nachlauf, Navigator, Befunde und E/A-Liste, dazu P2a (nur
+holen, was ein offener Reiter zeigt). Erst der Arbeiter (P2) nimmt den Nachlauf ganz vom Eingabeweg.
+
 ## 6. Was wir bewusst nicht tun
 
 | Idee | Warum nicht |
@@ -199,4 +239,5 @@ Nächster Schritt: P3, danach aus P4 zuerst die Netze einmal je Stand für alle 
 
 1. ~~**P1 sofort**~~: entschieden 2026-12-06, umgesetzt (5.1).
 2. **Budget-Test hart in `check.ps1`** ab P2 (ein langsamerer Commit kommt nicht nach `main`)? Empfehlung: ja.
-3. **A5 (`Arc`, Arbeiter) vorziehen** vor E2, weil P2 davon abhängt? Empfehlung: ja, nach P1 und P3.
+3. **A5 (`Arc`, Arbeiter) vorziehen** vor E2, weil P2 davon abhängt? Empfehlung: ja, nach P1 und P3 (beide
+   umgesetzt) und den Netzen aus P4.

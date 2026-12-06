@@ -403,9 +403,7 @@ export async function applyInput(c: SheetController, ev: InputEv, out: InputOut)
       p.info = { ...p.info, gen: out.committed };
       await c.load(out.page, true);
     }
-    // der Nachlauf hat auch andere Blätter nachgeführt (Verweise, Beschriftung im Prinzip)
-    const more = (out.follow_pages ?? []).filter((n) => n !== out.page);
-    if (more.length) c.refresh(more, out.committed);
+    // was der Nachlauf danach nachführt (Verweise, Beschriftung im Prinzip), meldet der Kern mit dem Ereignis „follow“
     c.preview = [];
     c.onCommitted();
   }
