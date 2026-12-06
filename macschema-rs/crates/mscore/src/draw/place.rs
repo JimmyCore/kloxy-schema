@@ -416,16 +416,16 @@ impl Workspace {
                 match s.place_symbol_ops(ev.page, &g.sym, plan.at, None, &g.ops, bind, &locked) {
                     Some(range) => {
                         // neues Gerät bekommt das nächste freie Kennzeichen, neue Klemmen die nächste Nummer
-                        let tags = s.retag_pasted(ev.page, range.clone());
-                        let terms = s.number_pasted_terminals(ev.page, range.clone());
+                        let tags = s.retag_pasted(ev.page, &range);
+                        let terms = s.number_pasted_terminals(ev.page, &range);
                         // SPS-Kanal oder Kartenübersicht: Kennzeichen der Karte, Klemmennummern, Texte des Datenpunkts
                         let plc_note = match self.tool.plc_bind.take() {
-                            Some(b) => Some(crate::plant::plc::apply_bind(self, ev.page, range.clone(), &b)),
+                            Some(b) => Some(crate::plant::plc::apply_bind(self, ev.page, &range, &b)),
                             // Station oder Karte aus der Bibliothek: das Symbol ist das Gerät, die Daten folgen
                             None if msproject::plcsymbols::is_plc_symbol(&id) => crate::plant::plcdraw::adopt_placed(self),
                             None => None,
                         };
-                        self.select(ev.page, range.collect::<Vec<usize>>());
+                        self.select_ids(ev.page, range);
                         self.touch(ev.page);
                         self.book.remember(&id);
                         out.committed = Some(self.gen);

@@ -295,6 +295,14 @@ impl Doc {
         self.modified = r.modified;
     }
 
+    /// Hängt ein neues Objekt an (zuoberst) und gibt ihm die nächste freie Kennung.
+    pub(crate) fn push_obj(&mut self, mut o: Obj) -> kxmodel::ElementId {
+        o.id = self.next_free_id();
+        self.next_id = o.id + 1;
+        self.objects.push(o);
+        kxmodel::ElementId::from_u32(self.next_id - 1)
+    }
+
     /// Die nächste Kennung, die das Blatt vergibt: alle Objekte haben kleinere, jedes neue bekommt mindestens diese.
     pub fn next_free_id(&self) -> u32 {
         self.ids().into_iter().max().map_or(self.next_id, |m| self.next_id.max(m + 1))
@@ -303,6 +311,11 @@ impl Doc {
     /// Das Objekt mit der Kennung `id`.
     pub fn obj(&self, id: kxmodel::ElementId) -> Option<&Obj> {
         self.objects.get(self.slot_of(id.as_u32())?)
+    }
+
+    /// Die Objekte mit den Kennungen `ids`, in derselben Reihenfolge; was es nicht (mehr) gibt, fällt weg.
+    pub fn objs(&self, ids: &[kxmodel::ElementId]) -> Vec<&Obj> {
+        self.slots_of(ids).into_iter().map(|i| &self.objects[i]).collect()
     }
 
     /// Plätze der Objekte mit den Kennungen `ids`, in derselben Reihenfolge; was es nicht (mehr) gibt, fällt weg.
@@ -459,6 +472,12 @@ impl Doc {
     /// Group containing object `i`, if any.
     pub fn group_of(&self, i: usize) -> Option<(usize, usize)> {
         self.groups().into_iter().find(|(s, e)| *s <= i && i <= *e)
+    }
+
+    /// Bleibende Schlüssel aller Objekte (siehe `object_key`) mit ihrer Kennung, in Zeichenreihenfolge.
+    pub fn object_keys(&self) -> Vec<(kxmodel::ElementId, String)> {
+        let groups = self.groups();
+        self.ids().into_iter().enumerate().filter_map(|(i, id)| Some((kxmodel::ElementId::from_u32(id), self.object_key(i, &groups)?))).collect()
     }
 
     /// Bleibender Schlüssel von Objekt `idx`, wie es in der Datei steht: ein Gerät (aus `groups`) an Symbolart und

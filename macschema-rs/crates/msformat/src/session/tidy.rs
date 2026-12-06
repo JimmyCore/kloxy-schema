@@ -70,17 +70,21 @@ impl TidyReport {
 }
 
 impl Session {
-    /// Tidies the wires of sheet `num`. `scope`: only these line indices
+    /// Tidies the wires of sheet `num`. `scope`: only these lines
     /// (and what they touch); `None` = the whole sheet. `tol`: how far off
     /// a segment may be to count as "meant to be straight" (points).
-    pub fn tidy_wires(&mut self, num: i64, scope: Option<&[usize]>, tol: f64) -> TidyReport {
+    pub fn tidy_wires(&mut self, num: i64, scope: Option<&[kxmodel::ElementId]>, tol: f64) -> TidyReport {
         let mut rep = TidyReport::default();
         let Some(doc) = self.doc(num) else { return rep };
         // whole sheet: only real wires – lines in a net that reaches a device
         // connection (drawings made of lines stay untouched)
         let auto_scope: Vec<usize>;
+        let given: Vec<usize>;
         let scope = match scope {
-            Some(s) => Some(s),
+            Some(s) => {
+                given = doc.slots_of(s);
+                Some(given.as_slice())
+            }
             None => {
                 let g = super::nets::page_graph(doc);
                 auto_scope = g.nets.iter().filter(|n| !n.pins.is_empty()).flat_map(|n| n.wires.iter().copied()).collect();
@@ -299,6 +303,7 @@ impl Session {
             }
             let doc = self.doc(num).unwrap();
             let all: Vec<usize> = (0..doc.objects.len()).filter(|i| line_of(doc, *i).map(|l| in_scope(&l, &scope_pts)).unwrap_or(false)).collect();
+            let all = doc.ids_at(&all);
             rep.dots_added += self.auto_junctions(num, &all);
         }
         rep

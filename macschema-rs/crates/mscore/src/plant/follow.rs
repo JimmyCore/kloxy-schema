@@ -480,10 +480,8 @@ mod tests {
             doc.objects.retain(|o| o.raw_kind().ends_with("_lck"));
             s.add_page_doc(50, doc, "Prinzip").unwrap();
             let r = s.place_symbol(50, &sensor_file, [300.0, 800.0], None).unwrap();
-            let sym = s.doc(50).unwrap().objects[r.clone()].iter().find(|o| o.raw_kind() == "Symb").and_then(|o| o.raw_int("sym")).unwrap();
-            let objs = s.expand_groups_slots(50, &[r.start]);
-            w.sel_page = 50;
-            w.set_sel(objs);
+            let sym = s.doc(50).unwrap().objs(&r).into_iter().find(|o| o.raw_kind() == "Symb").and_then(|o| o.raw_int("sym")).unwrap();
+            w.select_ids(50, r);
             sym
         };
         w.sel_page = 50;

@@ -29,7 +29,7 @@ fn templates_fill_follow_and_respect_typing() {
         let sym = SymbolFile::load(&l.find(id).unwrap()).unwrap();
         let r = s.place_symbol(50, &sym, at, None).unwrap();
         let d = s.doc(50).unwrap();
-        r.clone().find(|i| d.objects[*i].raw_kind() == "sBez")
+        r.iter().copied().find(|i| d.obj(*i).unwrap().raw_kind() == "sBez")
     };
     let baseline = LabelBaseline::new(&report(&mut s, &templates));
 
@@ -41,7 +41,7 @@ fn templates_fill_follow_and_respect_typing() {
     let fixes = baseline.auto(&r);
     assert_eq!(fixes.len(), 1, "{fixes:?} {:#?} {:#?}", r.values, r.findings);
     s.apply_text_fixes(&fixes);
-    let text = |s: &Session| s.doc(50).unwrap().objects[bez].text().unwrap_or_default();
+    let text = |s: &Session| s.doc(50).unwrap().obj(bez).unwrap().text().unwrap_or_default();
     let first = text(&s);
     assert!(first.starts_with('-'), "BMK first: {first}");
     let baseline = LabelBaseline::new(&report(&mut s, &templates));
@@ -55,7 +55,7 @@ fn templates_fill_follow_and_respect_typing() {
     let baseline = LabelBaseline::new(&report(&mut s, &templates2));
 
     // typed over: never overwritten, but a finding with a repair
-    s.set_object_text_slots(50, bez, "Netzteil Lüftung");
+    s.set_object_text(50, bez, "Netzteil Lüftung");
     let r = report(&mut s, &templates2);
     assert!(baseline.auto(&r).is_empty());
     let f = r.findings.iter().find(|f| f.kind == LabelKind::Differs).expect("finding");

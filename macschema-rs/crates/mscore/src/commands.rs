@@ -499,7 +499,7 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
             w.checkpoint();
             match w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").paste(page, &clip, 20.0, -20.0) {
                 Some(range) => {
-                    w.select(page, range.collect::<Vec<usize>>());
+                    w.select_ids(page, range);
                     w.touch(page);
                     done(w, "Kopie eingefügt (20 pt versetzt).", vec![page])
                 }

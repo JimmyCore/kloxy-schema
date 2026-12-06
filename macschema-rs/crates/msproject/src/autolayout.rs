@@ -12,7 +12,6 @@
 use crate::geom::{dist, foot, same, P};
 use crate::linemode::{self, LineMode};
 use msformat::doc::Doc;
-use msformat::model::Slot;
 use msformat::session::Session;
 use std::collections::BTreeSet;
 
@@ -33,7 +32,7 @@ pub struct End {
 
 /// The things in the selection that can be connected: device groups and wire runs.
 /// `connected` tells whether a connection point already has a wire.
-pub fn connect_units(s: &Session, page: i64, selection: &BTreeSet<usize>, connected: &dyn Fn(P) -> bool) -> Vec<ConnUnit> {
+pub fn connect_units(s: &Session, page: i64, selection: &BTreeSet<kxmodel::ElementId>, connected: &dyn Fn(P) -> bool) -> Vec<ConnUnit> {
     let (Some(m), Some(x)) = (s.model(page), s.ewf(page)) else { return vec![] };
     let sel = selection;
     let mut units = Vec::new();
@@ -42,7 +41,7 @@ pub fn connect_units(s: &Session, page: i64, selection: &BTreeSet<usize>, connec
     let all_segs: Vec<[f64; 4]> = s.wire_segments(page);
     let all_pins: Vec<P> = m.devices.iter().chain(&m.locked_devices).flat_map(|d| d.pins.iter().map(|p| p.at)).collect();
     for &i in sel {
-        if let Some(d) = m.device_of(i.eid(&m)) {
+        if let Some(d) = m.device_of(i) {
             if !done_groups.insert(d.id) {
                 continue;
             }
@@ -59,12 +58,12 @@ pub fn connect_units(s: &Session, page: i64, selection: &BTreeSet<usize>, connec
             units.push(ConnUnit::Device { pins, free, frame });
             continue;
         }
-        if !m.is_line(i.eid(&m)) || done_lines.contains(&i) {
+        if !m.is_line(i) || done_lines.contains(&i) {
             continue;
         }
-        let chain = s.wire_chain_slots(page, i);
+        let chain = s.wire_chain(page, i);
         done_lines.extend(chain.iter().copied());
-        let segs: Vec<[f64; 4]> = chain.iter().filter_map(|k| m.line_ends((*k).eid(&m))).map(|(a, b)| [a[0], a[1], b[0], b[1]]).collect();
+        let segs: Vec<[f64; 4]> = chain.iter().filter_map(|k| m.line_ends(*k)).map(|(a, b)| [a[0], a[1], b[0], b[1]]).collect();
         // open ends: one line end only, no connection point, not branching off another wire
         let mut ends = Vec::new();
         for l in &segs {
@@ -399,7 +398,8 @@ mod tests {
         let doc = s.doc(11).unwrap();
         let groups = doc.groups();
         let Some(&(a, b)) = groups.iter().find(|(a, b)| (*a..=*b).any(|i| doc.objects[i].raw_kind() == "sAns")) else { return };
-        let sel: BTreeSet<usize> = (a..=b).collect();
+        let ids = doc.ids();
+        let sel: BTreeSet<kxmodel::ElementId> = (a..=b).map(|i| kxmodel::ElementId::from_u32(ids[i])).collect();
         let units = connect_units(&s, 11, &sel, &|_| false);
         assert_eq!(units.len(), 1);
         match &units[0] {

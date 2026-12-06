@@ -91,7 +91,7 @@ impl Session {
             let mut y = first_y;
             for (c, hd) in spec.headers.iter().enumerate() {
                 if let Some(i) = self.add_text(*num, [xs[c], y], &clip(hd, 10.0, xs[c + 1] - xs[c] - 6.0), 10.0) {
-                    self.set_obj_style_slots(*num, i, Attr::Tface, "2");
+                    self.set_obj_style(*num, i, Attr::Tface, "2");
                 }
             }
             self.add_line(*num, [x0, y - 5.0], [x1, y - 5.0], &super::default_line_style());

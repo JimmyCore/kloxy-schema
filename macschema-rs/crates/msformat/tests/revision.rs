@@ -232,7 +232,7 @@ fn cloud_outline_and_sheet_object() {
     s.ensure_loaded(12).unwrap();
     let before = s.doc(12).unwrap().objects.len();
     let i = s.add_revision_cloud(12, [300.0, 300.0, 420.0, 380.0]).unwrap();
-    assert_eq!(s.doc(12).unwrap().objects[i].raw_kind(), "Poly");
+    assert_eq!(s.doc(12).unwrap().obj(i).unwrap().raw_kind(), "Poly");
     s.save().unwrap();
     verify(&dir, 0);
     // survives saving; EWF's own object type; found and removed again

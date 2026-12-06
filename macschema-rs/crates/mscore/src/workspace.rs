@@ -839,13 +839,16 @@ impl Workspace {
     }
 
     /// Plätze der Auswahl in der Objektliste von `sel_page`, in Auswahlreihenfolge; was es nicht mehr gibt, fällt weg.
+    /// Nur für Tests, die Objekte über die Objektliste finden; Fachlogik nimmt `sel_ids` (Sperrklinke `raw_access.rs`).
+    #[doc(hidden)]
     pub fn sel(&self) -> Vec<usize> {
         use msformat::model::Slot;
         let Some(m) = self.session.as_ref().and_then(|s| s.model(self.sel_page)) else { return Vec::new() };
         self.selection.iter().filter(|id| m.has(**id)).map(|id| id.slot_in(&m)).collect()
     }
 
-    /// Auswahl auf `sel_page` aus Plätzen der Objektliste setzen (zuerst `sel_page`, dann dies).
+    /// Auswahl auf `sel_page` aus Plätzen der Objektliste setzen (zuerst `sel_page`, dann dies). Nur für Tests.
+    #[doc(hidden)]
     pub fn set_sel(&mut self, slots: impl IntoIterator<Item = usize>) {
         use msformat::model::Slot;
         let Some(m) = self.session.as_ref().and_then(|s| s.model(self.sel_page)) else {
@@ -855,7 +858,8 @@ impl Workspace {
         self.selection = slots.into_iter().filter(|i| m.at_pos(*i).is_some()).map(|i| i.eid(&m)).collect();
     }
 
-    /// Auswahl auf Blatt `page` aus Plätzen setzen.
+    /// Auswahl auf Blatt `page` aus Plätzen setzen. Nur für Tests; Fachlogik nimmt `select_ids`.
+    #[doc(hidden)]
     pub fn select(&mut self, page: i64, slots: impl IntoIterator<Item = usize>) {
         self.sel_page = page;
         self.set_sel(slots);
@@ -875,8 +879,8 @@ impl Workspace {
         self.selection = ids.into_iter().filter(|id| m.as_ref().is_some_and(|m| m.has(*id)) && seen.insert(*id)).collect();
     }
 
-    /// Kennungen zu Plätzen der Zeichenreihenfolge auf Blatt `page`, für Befunde aus Code, der noch Plätze liefert
-    /// (Etappe E2.3 stellt ihn um); was es nicht gibt, fällt weg.
+    /// Kennungen zu Plätzen der Zeichenreihenfolge auf Blatt `page`, für Befunde aus den Netzen (Kanaltexte, Rohrnetz),
+    /// die noch Plätze liefern (Etappe E2.4 baut die Netze auf Leiter um); was es nicht gibt, fällt weg.
     pub(crate) fn ids_at(&self, page: i64, slots: &[usize]) -> Vec<kxmodel::ElementId> {
         let Some(m) = self.session.as_ref().and_then(|s| s.model(page)) else { return Vec::new() };
         slots.iter().filter_map(|i| m.at_pos(*i)).collect()
@@ -889,10 +893,10 @@ impl Workspace {
     }
 
     pub(crate) fn sel_units(&self) -> usize {
-        let Some(doc) = self.session.as_ref().and_then(|s| s.doc(self.sel_page)) else { return self.selection.len() };
+        let Some(m) = self.session.as_ref().and_then(|s| s.model(self.sel_page)) else { return self.selection.len() };
         let mut keys = std::collections::BTreeSet::new();
-        for &i in &self.sel() {
-            keys.insert(doc.group_of(i).map(|g| g.0).unwrap_or(i));
+        for i in self.sel_ids() {
+            keys.insert(m.group_of(i).map(|g| g.id).unwrap_or(i));
         }
         keys.len()
     }

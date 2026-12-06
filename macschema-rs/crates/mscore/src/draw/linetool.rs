@@ -12,7 +12,7 @@ use crate::draw::snap::SnapKind;
 use crate::draw::tools::InputOut;
 use crate::workspace::Workspace;
 use msformat::draw::P;
-use msformat::model::{Slot, Sym};
+use msformat::model::Sym;
 use msformat::session::nets::{plan_wires_on, wire_geometry, PageGraph};
 use msformat::style::Style;
 use serde::Serialize;
@@ -99,7 +99,7 @@ impl Workspace {
                 _ => on_inside(a, b, p),
             };
             if hit {
-                return Some(doc.objects[w.id.slot_in(&m)].style.clone());
+                return doc.obj(w.id).map(|o| o.style.clone());
             }
         }
         None

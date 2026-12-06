@@ -15,7 +15,7 @@ use crate::plant::plcdraw::{ChannelChoice, PlcSelection};
 use crate::plant::plcnative::{derive, Derived};
 use crate::workspace::Workspace;
 use kxmodel::Field;
-use msformat::model::{Slot, Sym};
+use msformat::model::Sym;
 use msplc::layout::layout;
 use msplc::{Catalog, Channel, ModuleKind, ModuleType};
 use msproject::plcsymbols as ps;
@@ -138,7 +138,7 @@ pub fn card_sheet(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     }
     let Some(file) = load(w, &card_id) else { return out(w, false, format!("Symbol {card_id} nicht gefunden."), vec![num]) };
     let Some(range) = w.session.as_mut().and_then(|s| s.place_symbol(num, &file, at, None)) else { return out(w, false, "Karte konnte nicht gesetzt werden.", vec![num]) };
-    let card = w.session.as_ref().and_then(|s| s.model(num)).and_then(|d| d.device_id_of(range.map(|i| i.eid(&d))).map(|x| x.sym()));
+    let card = w.session.as_ref().and_then(|s| s.model(num)).and_then(|d| d.device_id_of(range.iter().copied()).map(|x| x.sym()));
     let Some(card) = card else { return out(w, false, "Karte ohne Symbolnummer (kein Projekt?).", vec![num]) };
     let tag = w
         .session
@@ -163,7 +163,7 @@ pub fn card_sheet(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         let pt = [at[0] + 40.0, at[1] - ps::ROW_H * k as f64];
         let bmk = (!tag.is_empty()).then_some(tag.as_str());
         let Some(r) = w.session.as_mut().and_then(|s| s.place_symbol(num, &file, pt, bmk)) else { continue };
-        let row = w.session.as_ref().and_then(|s| s.model(num)).and_then(|d| d.device_id_of(r.map(|i| i.eid(&d))).map(|x| x.sym()));
+        let row = w.session.as_ref().and_then(|s| s.model(num)).and_then(|d| d.device_id_of(r.iter().copied()).map(|x| x.sym()));
         if let (Some(row), Some(s)) = (row, w.session.as_mut()) {
             s.plc_setup_row(row, card, k as u16, &address(station, slot, &m, c), &ans);
             rows += 1;
@@ -587,7 +587,7 @@ pub fn sync_slot_refs(w: &mut Workspace) -> usize {
             continue;
         }
         let Some(range) = s.place_symbol(pg, &file, at, None) else { continue };
-        let Some(rf) = s.model(pg).and_then(|d| d.device_id_of(range.map(|i| i.eid(&d))).map(|x| x.sym())) else { continue };
+        let Some(rf) = s.model(pg).and_then(|d| d.device_id_of(range.iter().copied()).map(|x| x.sym())) else { continue };
         if s.link_sub(rf, card, None).is_ok() {
             n += 1;
         }
@@ -628,8 +628,7 @@ fn supply(w: &mut Workspace, page: i64, card: i64, m: &ModuleType, frame: [f64; 
             for (sym, x, next) in [(sn, x1, true), (sp, x0, false)] {
                 let tag = s.break_tag_for(page, name, next);
                 if let Some(range) = s.place_symbol(page, sym, [x, y], tag.as_deref()) {
-                    let pin =
-                        s.model(page).and_then(|d| d.device_of(range.start.eid(&d)).and_then(|g| g.texts.iter().find(|t| matches!(&t.field, Field::Pin) || t.field == Field::Label).map(|t| t.id)));
+                    let pin = s.model(page).and_then(|d| d.device_of(*range.first()?).and_then(|g| g.texts.iter().find(|t| matches!(&t.field, Field::Pin) || t.field == Field::Label).map(|t| t.id)));
                     if let Some(i) = pin {
                         s.set_object_text(page, i, name);
                     }

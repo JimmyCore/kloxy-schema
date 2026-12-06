@@ -8,13 +8,13 @@ use msformat::session::chantext::AksRule;
 use msformat::session::Session;
 use std::path::Path;
 
-fn place(s: &mut Session, lib: &Library, id: &str, at: [f64; 2]) -> (Vec<[f64; 2]>, Option<usize>, Option<usize>) {
+fn place(s: &mut Session, lib: &Library, id: &str, at: [f64; 2]) -> (Vec<[f64; 2]>, Option<kxmodel::ElementId>, Option<kxmodel::ElementId>) {
     let sym = SymbolFile::load(&lib.find(id).expect("symbol")).unwrap();
     let r = s.place_symbol(50, &sym, at, None).unwrap();
     let doc = s.doc(50).unwrap();
-    let pins = r.clone().filter(|i| doc.objects[*i].raw_kind() == "sAns").filter_map(|i| doc.objects[i].raw_nums("pt")).map(|v| [v[0], v[1]]).collect();
-    let tx1 = r.clone().find(|i| doc.objects[*i].raw_kind() == "sTx1");
-    let bez = r.clone().find(|i| doc.objects[*i].raw_kind() == "sBez");
+    let pins = doc.objs(&r).into_iter().filter(|o| o.raw_kind() == "sAns").filter_map(|o| o.raw_nums("pt")).map(|v| [v[0], v[1]]).collect();
+    let tx1 = r.iter().copied().find(|i| doc.obj(*i).unwrap().raw_kind() == "sTx1");
+    let bez = r.iter().copied().find(|i| doc.obj(*i).unwrap().raw_kind() == "sBez");
     (pins, tx1, bez)
 }
 
@@ -31,13 +31,13 @@ fn main() {
     for k in 0..5 {
         let x = 180.0 + 200.0 * k as f64;
         let (bp, btx, bez) = place(&mut s, &lib, "ETD013", [x, 300.0]);
-        s.set_object_text_slots(50, bez.unwrap(), &format!("AE1.{}", k + 1));
-        s.set_object_text_slots(50, btx.unwrap(), "L01.TF21.MW01");
+        s.set_object_text(50, bez.unwrap(), &format!("AE1.{}", k + 1));
+        s.set_object_text(50, btx.unwrap(), "L01.TF21.MW01");
         if k == 4 {
             continue; // a copied box without a device
         }
         let (sp, stx, _) = place(&mut s, &lib, "ETR016", [x, 700.0]);
-        s.set_object_text_slots(50, stx.unwrap(), &format!("L01.TF2{}", k + 1));
+        s.set_object_text(50, stx.unwrap(), &format!("L01.TF2{}", k + 1));
         let top = sp.iter().copied().fold(sp[0], |a, b| if b[1] > a[1] { b } else { a });
         s.add_line(50, bp[0], [bp[0][0], 500.0], &st).unwrap();
         s.add_line(50, [bp[0][0], 500.0], [top[0], 500.0], &st).unwrap();

@@ -42,9 +42,10 @@ der Engine in `docs/kloxy-engine-plan.md`. Mit dem Nutzer Deutsch (Schweiz, ohne
   auch wenn davor gelöscht oder eingefügt wird; der Platz in der Objektliste verschiebt sich. Neue Werkzeuge führen
   Kennungen, Handles der KI sind Kennungen (`msformat::model::handle`, `from_handle`). Zeichenreihenfolge über
   `Sheet::pos_of`, nie über die Ordnung der Kennungen. Die Auswahl (`Workspace::selection`) hält Kennungen: setzen mit
-  `select_ids`, lesen mit `sel_ids()` (`select`/`sel()` mit Plätzen nur für frisch gesetzte Objekte). Schreibwege der
-  `Session` nehmen `ElementId`; die Fassungen `…_slots` sind nur für den Platzbereich, den `place_symbol` oder `paste`
-  gerade geliefert hat, und zählen in der Sperrklinke. Was zur Oberfläche geht (Zeichnung, Auswahl, Befunde, Treffer),
+  `select_ids`, lesen mit `sel_ids()` (`select`/`sel()` mit Plätzen nur in Tests). Schreibwege der `Session` nehmen
+  `ElementId`; `place_symbol`, `paste`, `swap_symbol` und alle `add_…` liefern die Kennungen des Neuen, `next_id` und
+  `added_since` sagen, was ein Ablauf neu gesetzt hat. Die Fassungen `…_slots` gibt es nur noch für Tests und sie zählen
+  in der Sperrklinke; Plätze führen nur noch die Netze (bis Etappe E2.4). Was zur Oberfläche geht (Zeichnung, Auswahl, Befunde, Treffer),
   sind Kennungen; die Oberfläche schickt sie unverändert zurück (`obj=`, `ids=`, `objekt=`, gelesen mit `obj_of`).
 - **Was eine Änderung getan hat, sagen Operationen** (Etappe E2.3): `kxmodel::op` (`Op`, `Change`, `diff`, `count`,
   `lines`) und `msformat::session::Tx` (`Session::begin`, `changes`, `new_from`, `rollback`). Nichts zählt Neues,

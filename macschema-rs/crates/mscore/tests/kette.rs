@@ -43,7 +43,7 @@ fn rig(tag: &str) -> Option<(Workspace, i64)> {
         doc.objects.retain(|o| o.raw_kind().ends_with("_lck"));
         s.add_page_doc(50, doc, "Prinzip Lüftung").unwrap();
         let r = s.place_symbol(50, &file, [300.0, 800.0], None).unwrap();
-        s.doc(50).unwrap().objects[r].iter().find(|o| o.raw_kind() == "Symb").and_then(|o| o.raw_int("sym")).unwrap()
+        s.doc(50).unwrap().objs(&r).into_iter().find(|o| o.raw_kind() == "Symb").and_then(|o| o.raw_int("sym")).unwrap()
     };
     w.touch(50);
     w.follow_after();

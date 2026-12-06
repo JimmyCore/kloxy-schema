@@ -183,7 +183,7 @@ impl Workspace {
         let new_strip = self.tag_rule_on();
         let s = self.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug");
         let placed = fd::place(s, page, &pl, &names, &syms, true, new_strip);
-        self.select(page, placed.range.clone().collect::<Vec<usize>>());
+        self.select_ids(page, placed.objects.clone());
         Ok((format!("Feldabgang {} gesetzt: Klemmen {} {}, Kabel {}, Gerät {}", fp.name, placed.strip_tag, placed.terminals.join(" "), placed.cable_tag, placed.device_tag), placed))
     }
 

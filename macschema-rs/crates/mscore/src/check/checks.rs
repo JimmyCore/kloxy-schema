@@ -218,7 +218,7 @@ impl Workspace {
                 rule: chan_label(&f.kind).to_string(),
                 severity: sev(f.severity),
                 page: f.page,
-                objs: self.ids_at(f.page, &f.objs),
+                objs: f.objs.clone(),
                 at: f.at,
                 text: f.text.clone(),
                 fix: f.fix.as_ref().map(|x| x.0.clone()),

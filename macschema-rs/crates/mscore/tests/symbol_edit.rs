@@ -55,10 +55,10 @@ fn open(tag: &str, lib: &Path) -> Workspace {
 }
 
 /// Fügt dem Blatt Formen hinzu und wählt sie (Rechteck, Linie mit Pfeil, Vieleck, Bogen).
-fn select_shapes(w: &mut Workspace, page: i64) -> Vec<usize> {
+fn select_shapes(w: &mut Workspace, page: i64) -> Vec<kxmodel::ElementId> {
     let st = default_line_style();
     let s = w.session.as_mut().unwrap();
-    let ids: Vec<usize> = [
+    let ids: Vec<kxmodel::ElementId> = [
         s.add_shape(page, "Rect", &[[100.0, 100.0], [160.0, 140.0]], &st),
         s.add_shape(page, "Line_arr", &[[130.0, 100.0], [130.0, 80.0]], &st),
         s.add_shape(page, "Poly", &[[100.0, 100.0], [130.0, 120.0], [160.0, 100.0]], &st),
@@ -67,7 +67,7 @@ fn select_shapes(w: &mut Workspace, page: i64) -> Vec<usize> {
     .into_iter()
     .map(|i| i.unwrap())
     .collect();
-    w.select(page, ids.clone());
+    w.select_ids(page, ids.clone());
     ids
 }
 

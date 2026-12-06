@@ -30,8 +30,8 @@ impl Workspace {
                 return s.clone();
             }
         }
-        let set = match self.session.as_ref().and_then(|s| s.doc(page).zip(s.model(page))) {
-            Some((d, m)) if !self.locks.is_empty(page) => self.locks.locked_on(page, d).into_iter().filter_map(|i| m.at_pos(i)).collect(),
+        let set = match self.session.as_ref().and_then(|s| s.doc(page)) {
+            Some(d) if !self.locks.is_empty(page) => self.locks.locked_on(page, d),
             _ => HashSet::new(),
         };
         let set = Rc::new(set);
@@ -51,11 +51,7 @@ impl Workspace {
     /// Alle Sperren des Blatts finden ihr Objekt noch (der Schlüssel eines Objekts hängt von seiner Lage ab:
     /// wird ein gesperrtes Objekt verändert, fiele seine Sperre sonst stillschweigend weg).
     pub(crate) fn locks_intact(&self, page: i64) -> bool {
-        let Some(keys) = self.locks.pages.get(&page).filter(|k| !k.is_empty()) else { return true };
-        let Some(doc) = self.session.as_ref().and_then(|s| s.doc(page)) else { return true };
-        let groups = doc.groups();
-        let have: HashSet<String> = (0..doc.objects.len()).filter_map(|i| msproject::locks::key(doc, i, &groups)).collect();
-        keys.iter().all(|k| have.contains(k))
+        self.session.as_ref().and_then(|s| s.doc(page)).is_none_or(|d| self.locks.intact(page, d))
     }
 
     pub fn has_locks(&self, page: i64) -> bool {
@@ -80,10 +76,8 @@ pub fn protect(w: &mut Workspace, on: bool) -> CommandOut {
     }
     // ohne Auswahl gilt das Blatt, auf dem zuletzt geklickt wurde
     let page = if w.selection.is_empty() { w.tool.locked_click.map(|c| c.0).unwrap_or(page) } else { page };
-    let (Some(doc), Some(m)) = (w.session.as_ref().and_then(|s| s.doc(page)), w.session.as_ref().and_then(|s| s.model(page))) else { return out(w, false, "Kein Blatt gewählt.", vec![]) };
-    // die Sperrdatei schlüsselt nach Lage und Platz (Etappe E2.3)
-    let slots: Vec<usize> = v.iter().filter_map(|i| m.pos_of(*i)).collect();
-    let n = w.locks.set(page, doc, &slots, on);
+    let Some(doc) = w.session.as_ref().and_then(|s| s.doc(page)) else { return out(w, false, "Kein Blatt gewählt.", vec![]) };
+    let n = w.locks.set(page, doc, &v, on);
     // Zeichnungsteile, die EWF selbst sperrt (`_lck`, etwa das Formular), werden beim Entsperren ebenfalls frei
     let native: Vec<ElementId> = if on { Vec::new() } else { v.iter().copied().filter(|i| doc.obj(*i).is_some_and(|o| o.is_locked())).collect() };
     if !native.is_empty() {
@@ -94,7 +88,7 @@ pub fn protect(w: &mut Workspace, on: bool) -> CommandOut {
     }
     if let Err(e) = w.save_locks() {
         // Zustand und Datei sollen nicht auseinanderlaufen: die Änderung zurücknehmen
-        w.locks.set(page, w.session.as_ref().and_then(|s| s.doc(page)).expect("Blatt vorhanden: weiter oben gelesen"), &slots, !on);
+        w.locks.set(page, w.session.as_ref().and_then(|s| s.doc(page)).expect("Blatt vorhanden: weiter oben gelesen"), &v, !on);
         *w.lock_cache.borrow_mut() = None;
         return out(w, false, format!("Sperren konnten nicht gespeichert werden: {e}"), vec![]);
     }

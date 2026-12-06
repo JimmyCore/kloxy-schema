@@ -12,7 +12,7 @@ use msproject::labels::{label_report, starter_templates, LabelBaseline};
 use std::path::Path;
 
 /// Pins des gesetzten Symbols und die Objektbereiche seiner Texte.
-type PlacedPins = (Vec<(String, [f64; 2])>, Option<usize>, Option<usize>);
+type PlacedPins = (Vec<(String, [f64; 2])>, Option<kxmodel::ElementId>, Option<kxmodel::ElementId>);
 
 fn main() {
     let a: Vec<String> = std::env::args().collect();
@@ -45,22 +45,22 @@ fn main() {
         let r = s.place_symbol(51, &sym, at, None).unwrap();
         let d = s.doc(51).unwrap();
         let pins = sym.pins().into_iter().map(|(n, p)| (n, [at[0] + p[0], at[1] + p[1]])).collect();
-        (pins, r.clone().find(|i| d.objects[*i].raw_kind() == "sTx1"), r.clone().find(|i| d.objects[*i].raw_kind() == "sBez"))
+        (pins, r.iter().copied().find(|i| d.obj(*i).unwrap().raw_kind() == "sTx1"), r.iter().copied().find(|i| d.obj(*i).unwrap().raw_kind() == "sBez"))
     };
     let pin = |p: &[(String, [f64; 2])], n: &str| p.iter().find(|x| x.0 == n).unwrap().1;
     // sensor TF21 (active), its signal U to an I/O box; actuator RV21 control 3 to a second box; switch
     let (sp, stx, _) = place(&mut s, "FHB002", [200.0, 700.0]);
-    s.set_object_text_slots(51, stx.unwrap(), "L01.TF21");
+    s.set_object_text(51, stx.unwrap(), "L01.TF21");
     let (mp, mtx, _) = place(&mut s, "FHM001", [400.0, 700.0]);
-    s.set_object_text_slots(51, mtx.unwrap(), "L01.RV21");
+    s.set_object_text(51, mtx.unwrap(), "L01.RV21");
     let (wp, wtx, _) = place(&mut s, "FHB004", [640.0, 700.0]);
-    s.set_object_text_slots(51, wtx.unwrap(), "L01.DW21");
+    s.set_object_text(51, wtx.unwrap(), "L01.DW21");
     let (b1, _, a1) = place(&mut s, "FHD001", [180.0, 960.0]);
     let (b2, _, a2) = place(&mut s, "FHD001", [380.0, 900.0]);
     let (b3, _, a3) = place(&mut s, "FHD001", [600.0, 960.0]);
     // channel addresses (sBez of the boxes)
     for (i, t) in [(a1, "AE1.1"), (a2, "AA1.1"), (a3, "DE1.1")] {
-        s.set_object_text_slots(51, i.unwrap(), t);
+        s.set_object_text(51, i.unwrap(), t);
     }
     let wire = |s: &mut Session, a: [f64; 2], b: [f64; 2], y: f64| {
         s.add_line(51, a, [a[0] - 20.0, a[1]], &st).unwrap();

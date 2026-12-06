@@ -92,9 +92,9 @@ pub struct ChangeRec {
     pub edited: bool,
     /// Objekte der Änderung im aktuellen / alten Blatt (zum Einfärben), nur für die offene Revision gültig
     #[serde(default)]
-    pub new_objs: Vec<usize>,
+    pub new_objs: Vec<kxmodel::ElementId>,
     #[serde(default)]
-    pub old_objs: Vec<usize>,
+    pub old_objs: Vec<kxmodel::ElementId>,
 }
 
 #[derive(Clone, Serialize, Deserialize, PartialEq, Debug)]

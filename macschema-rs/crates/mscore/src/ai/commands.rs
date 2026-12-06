@@ -89,13 +89,13 @@ impl Workspace {
         let handles: Vec<u64> = input.get("handles").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|h| h.as_u64()).collect()).unwrap_or_default();
         let (session_id, page) = (self.owner_of(si), self.ai.sessions[si].ctx_page);
         let Some(s) = self.session.as_mut() else { return Err("Kein Schema geöffnet.".into()) };
-        // Handles sind feste Kennungen (get_page); die Auswahl führt Plätze
-        let handles: Vec<usize> = if handles.is_empty() {
+        // Handles sind feste Kennungen (get_page), wie die Auswahl
+        let handles: Vec<kxmodel::ElementId> = if handles.is_empty() {
             Vec::new()
         } else {
             s.ensure_loaded(page).map_err(|e| e.to_string())?;
-            let doc = s.doc(page).ok_or("Blatt nicht gefunden")?;
-            handles.iter().map(|h| msformat::model::slot_of_handle(doc, *h).ok_or_else(|| format!("Handle {h} gibt es auf Blatt {page} nicht"))).collect::<Result<_, _>>()?
+            let m = s.model(page).ok_or("Blatt nicht gefunden")?;
+            handles.iter().map(|h| msformat::model::from_handle(*h).filter(|id| m.has(*id)).ok_or_else(|| format!("Handle {h} gibt es auf Blatt {page} nicht"))).collect::<Result<_, _>>()?
         };
         // der Vorschlag des Auftrags (anlegen, falls es keinen gibt)
         let fresh = match &self.ai.proposal {
@@ -148,7 +148,7 @@ impl Workspace {
         }
         // Blatt und Auswahl des Auftrags; die Ansicht des Nutzers kommt danach zurück
         let view = self.view_page;
-        self.select(page, handles);
+        self.select_ids(page, handles);
         self.view_page = page;
         let mark = self.step_mark();
         self.ai_command = true;

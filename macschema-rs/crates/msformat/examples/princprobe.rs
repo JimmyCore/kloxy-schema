@@ -19,13 +19,12 @@ fn main() {
     let kens_before = s.project().unwrap().main.section("KENNZEICHEN").map(|x| x.records().count()).unwrap_or(0);
     let r = s.place_symbol(52, &sym, [300.0, 600.0], None).unwrap();
     let doc = s.doc(52).unwrap();
-    let kinds: Vec<String> = r.clone().map(|i| doc.objects[i].raw_kind()).collect();
+    let kinds: Vec<String> = doc.objs(&r).into_iter().map(|o| o.raw_kind()).collect();
     println!("objects written: {kinds:?}");
     let syms_after = s.project().unwrap().symbols().count();
     let kens_after = s.project().unwrap().main.section("KENNZEICHEN").map(|x| x.records().count()).unwrap_or(0);
     println!("SYMBOLS {syms_before} -> {syms_after}, KENNZEICHEN {kens_before} -> {kens_after}");
-    for i in r {
-        let o = &doc.objects[i];
+    for o in doc.objs(&r) {
         if o.raw_kind() == "Symb" || o.raw_kind() == "Pict" {
             println!("{:?}", o.rec.lines.iter().map(|l| String::from_utf8_lossy(&l.text).to_string()).collect::<Vec<_>>());
         }

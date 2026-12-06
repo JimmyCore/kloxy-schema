@@ -149,7 +149,7 @@ pub enum ChanKind {
 #[derive(Clone, Debug, PartialEq)]
 pub struct TextFix {
     pub page: i64,
-    pub obj: usize,
+    pub obj: kxmodel::ElementId,
     pub text: String,
 }
 
@@ -159,7 +159,7 @@ pub struct ChanFinding {
     pub kind: ChanKind,
     pub page: i64,
     /// objects to select (the box and its text)
-    pub objs: Vec<usize>,
+    pub objs: Vec<kxmodel::ElementId>,
     pub at: Option<[f64; 2]>,
     pub text: String,
     /// label of the repair button and the changes it makes (none: cannot be repaired here)
@@ -185,7 +185,7 @@ pub struct ChanReport {
 #[derive(Clone, Debug)]
 struct Field {
     page: i64,
-    obj: usize,
+    obj: kxmodel::ElementId,
     kind: String,
     text: String,
 }
@@ -193,7 +193,7 @@ struct Field {
 struct ChannelInfo {
     sym: i64,
     page: i64,
-    symb: Option<usize>,
+    symb: Option<kxmodel::ElementId>,
     at: Option<[f64; 2]>,
     /// channel type from the address field (`DE1.1`, `AI3`) or the kind (input/output)
     channel: Option<Channel>,
@@ -222,10 +222,10 @@ impl Session {
         let sep = rule.sep;
         // text fields and box position of every symbol on the sheets
         let mut fields: HashMap<i64, Vec<Field>> = HashMap::new();
-        let mut symb: HashMap<i64, (i64, usize, Option<[f64; 2]>)> = HashMap::new();
+        let mut symb: HashMap<i64, (i64, kxmodel::ElementId, Option<[f64; 2]>)> = HashMap::new();
         for (num, _) in self.page_list() {
             let Some(doc) = self.doc(num) else { continue };
-            for (i, o) in doc.objects.iter().enumerate() {
+            for (i, o) in doc.ids().into_iter().map(kxmodel::ElementId::from_u32).zip(&doc.objects) {
                 let Some(s) = o.raw_int("sym").filter(|s| *s > 0) else { continue };
                 let k = o.raw_kind();
                 if k == "Symb" {
@@ -344,7 +344,7 @@ impl Session {
         let mut out: Vec<ChanFinding> = Vec::new();
         let mut correct: HashMap<String, Vec<usize>> = HashMap::new();
         for (ix, i) in infos.iter().enumerate() {
-            let mut objs: Vec<usize> = i.symb.into_iter().collect();
+            let mut objs: Vec<kxmodel::ElementId> = i.symb.into_iter().collect();
             if let Some((f, _, _)) = &i.point {
                 objs.push(f.obj);
             }
@@ -471,7 +471,7 @@ impl Session {
         let mut out = Vec::new();
         for (num, _) in self.page_list() {
             let Some(doc) = self.doc(num) else { continue };
-            for (i, obj) in doc.objects.iter().enumerate() {
+            for (i, obj) in doc.ids().into_iter().map(kxmodel::ElementId::from_u32).zip(&doc.objects) {
                 if obj.raw_kind() != "Text" || obj.raw_int("sym").is_some_and(|s| s > 0) {
                     continue;
                 }
@@ -497,8 +497,8 @@ impl Session {
     pub fn apply_text_fixes(&mut self, fixes: &[TextFix]) -> usize {
         let mut n = 0;
         for f in fixes {
-            if self.doc(f.page).and_then(|d| d.objects.get(f.obj)).is_some() {
-                self.set_object_text_slots(f.page, f.obj, &f.text);
+            if self.doc(f.page).and_then(|d| d.obj(f.obj)).is_some() {
+                self.set_object_text(f.page, f.obj, &f.text);
                 n += 1;
             }
         }

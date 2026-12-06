@@ -51,8 +51,8 @@ impl Applied {
     }
 }
 
-/// Object indices of the pins (`sAns`) of a device, in the order of the symbol.
-pub fn pins_of(s: &Session, page: i64, sym: i64) -> Vec<usize> {
+/// The pins (`sAns`) of a device, in the order of the symbol.
+pub fn pins_of(s: &Session, page: i64, sym: i64) -> Vec<kxmodel::ElementId> {
     s.device_pins(page, sym)
 }
 
@@ -62,14 +62,14 @@ pub fn apply(s: &mut Session, page: i64, sym: i64, product: &Product) -> Applied
     let mut out = Applied::default();
     let Some(symb) = s.device_symbol(page, sym) else { return out };
     out.found = true;
-    s.set_device_type_slots(page, symb, product.typ.trim());
+    s.set_device_type(page, symb, product.typ.trim());
     let pins = pins_of(s, page, sym);
     out.pins = pins.len();
     if let Some(c) = product.connection.as_ref().filter(|c| !c.terminals.is_empty()) {
         out.terminals = c.terminals.len();
         for (pin, t) in pins.iter().zip(&c.terminals) {
             if !t.name.trim().is_empty() {
-                s.set_object_text_slots(page, *pin, t.name.trim());
+                s.set_object_text(page, *pin, t.name.trim());
                 out.written += 1;
             }
         }
@@ -245,7 +245,7 @@ pub fn plan(old: Option<&Product>, old_typ: &str, new: &Product, pins_now: &[Str
 /// Labels of the pins of a device, in the order of the symbol.
 pub fn pin_texts(s: &Session, page: i64, sym: i64) -> Vec<String> {
     let Some(doc) = s.doc(page) else { return vec![] };
-    pins_of(s, page, sym).iter().map(|i| doc.objects[*i].text().unwrap_or_default()).collect()
+    pins_of(s, page, sym).iter().map(|i| doc.obj(*i).and_then(|o| o.text()).unwrap_or_default()).collect()
 }
 
 /// The article type of a device (`typ` of its symbol), empty if it has none.
@@ -264,9 +264,9 @@ pub fn sign_of(s: &Session, sym: i64) -> String {
 pub fn swap(s: &mut Session, page: i64, sym: i64, new: &Product, new_symbol: Option<&msformat::library::SymbolFile>) -> Result<Applied, String> {
     let mut sym = sym;
     if let Some(f) = new_symbol {
-        let idx = s.device_symbol(page, sym).ok_or("Gerät nicht gefunden.")?;
-        let r = s.swap_symbol(page, idx, f)?;
-        sym = s.sym_of_object_slots(page, r.start).unwrap_or(sym);
+        let id = s.device_symbol(page, sym).ok_or("Gerät nicht gefunden.")?;
+        let r = s.swap_symbol(page, id, f)?;
+        sym = r.first().and_then(|i| s.sym_of_object(page, *i)).unwrap_or(sym);
     }
     Ok(apply(s, page, sym, new))
 }

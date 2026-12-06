@@ -766,8 +766,8 @@ fn crossings_of(g: &PageGraph, extra: &[(usize, Pt, Pt)], extra_dots: &HashSet<P
 
 impl Session {
     /// Draws a wire and sets the junction dots it needs (see
-    /// [`Session::auto_junctions`]). Returns the line index and the dots added.
-    pub fn add_wire(&mut self, num: i64, a: [f64; 2], b: [f64; 2], style: &crate::style::Style) -> Option<(usize, usize)> {
+    /// [`Session::auto_junctions`]). Returns the line and the dots added.
+    pub fn add_wire(&mut self, num: i64, a: [f64; 2], b: [f64; 2], style: &crate::style::Style) -> Option<(kxmodel::ElementId, usize)> {
         let i = self.add_line(num, a, b, style)?;
         let dots = self.auto_junctions(num, &[i]);
         Some((i, dots))
@@ -777,9 +777,9 @@ impl Session {
     /// the middle of another wire, where an existing wire ends on the middle
     /// of a new wire, and where three or more wire ends meet. Never on a
     /// device connection (those connect anyway). Returns the dots added.
-    pub fn auto_junctions(&mut self, num: i64, new: &[usize]) -> usize {
+    pub fn auto_junctions(&mut self, num: i64, new: &[kxmodel::ElementId]) -> usize {
         let Some(doc) = self.doc(num) else { return 0 };
-        let add = junction_points(&page_graph(doc), &[], &HashSet::new(), new);
+        let add = junction_points(&page_graph(doc), &[], &HashSet::new(), &doc.slots_of(new));
         for p in &add {
             self.add_point(num, unkey(*p));
         }

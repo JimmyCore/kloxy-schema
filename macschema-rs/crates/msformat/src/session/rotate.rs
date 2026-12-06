@@ -224,10 +224,10 @@ impl Session {
         ops: &[Transform],
         bind: bool,
         skip: &std::collections::HashSet<kxmodel::ElementId>,
-    ) -> Option<std::ops::Range<usize>> {
+    ) -> Option<Vec<kxmodel::ElementId>> {
         let old = self.auto_break;
         self.auto_break = false;
-        let placed = self.place_symbol(num, sym, at, bmk);
+        let placed = self.place_symbol_range(num, sym, at, bmk);
         self.auto_break = old;
         let range = placed?;
         let idx: Vec<usize> = range.clone().collect();
@@ -238,7 +238,7 @@ impl Session {
             let skip = self.doc(num).map(|d| d.slots_of(&skip.iter().copied().collect::<Vec<_>>()).into_iter().collect()).unwrap_or_default();
             self.break_wires_except(num, &idx, &skip);
         }
-        Some(range)
+        Some(self.ids_in(num, range))
     }
 
     /// Whether placing `sym` on page `num` cuts the wires under its terminals (devices of a project or of a page with devices).

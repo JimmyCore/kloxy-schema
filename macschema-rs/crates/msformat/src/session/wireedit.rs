@@ -9,7 +9,7 @@
 use super::Session;
 use crate::doc::Doc;
 use crate::num::fmt_nums;
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 type P = [f64; 2];
 const EPS: f64 = 0.01;
@@ -210,14 +210,14 @@ impl Session {
     }
 
     /// Applies a planned edit. `auto_dots`: set junction dots where needed.
-    /// Returns the indices of the new segments (after tidying).
-    pub fn apply_wire_edit(&mut self, num: i64, e: &WireEdit, auto_dots: bool) -> Vec<usize> {
+    /// Returns the new segments (after tidying).
+    pub fn apply_wire_edit(&mut self, num: i64, e: &WireEdit, auto_dots: bool) -> Vec<kxmodel::ElementId> {
         self.apply_wire_edit_map(num, e, auto_dots).1
     }
 
     /// Like [`Session::apply_wire_edit`]; also returns where every object
     /// index of before the edit ends up (None = removed).
-    pub fn apply_wire_edit_map(&mut self, num: i64, e: &WireEdit, auto_dots: bool) -> (Vec<Option<usize>>, Vec<usize>) {
+    pub(crate) fn apply_wire_edit_map(&mut self, num: i64, e: &WireEdit, auto_dots: bool) -> (Vec<Option<usize>>, Vec<kxmodel::ElementId>) {
         let Some(doc) = self.doc(num) else { return (vec![], vec![]) };
         let n0 = doc.objects.len();
         let mut map: Vec<Option<usize>> = (0..n0).map(Some).collect();
@@ -251,12 +251,25 @@ impl Session {
         if auto_dots && !new.is_empty() {
             self.auto_junctions(num, &new);
         }
+        // Kennungen vor dem Aufräumen, um zu wissen, welche Linie in welche verschmolzen ist
+        let mut cur = self.doc(num).map(|d| d.ids()).unwrap_or_default();
+        let mut into: HashMap<u32, Option<u32>> = HashMap::new();
         for (r, repl) in self.tidy_wires_at(num, &touched) {
             track_removal(&mut map, r, repl);
-            let mut nm: Vec<Option<usize>> = new.iter().map(|x| Some(*x)).collect();
-            track_removal(&mut nm, r, repl);
-            new = nm.into_iter().flatten().collect();
+            if r < cur.len() {
+                let gone = cur.remove(r);
+                into.insert(gone, repl.map(|k| if k > r { k - 1 } else { k }).and_then(|k| cur.get(k).copied()));
+            }
         }
+        // eine neue Linie, die in eine andere verschmolzen ist, ist jetzt diese; eine gelöschte fällt weg
+        let follow = |mut id: u32| {
+            while let Some(next) = into.get(&id) {
+                id = (*next)?;
+            }
+            Some(id)
+        };
+        let mut seen = HashSet::new();
+        let new = new.into_iter().filter_map(|id| follow(id.as_u32())).filter(|id| seen.insert(*id)).map(kxmodel::ElementId::from_u32).collect();
         (map, new)
     }
 
@@ -324,8 +337,7 @@ impl Session {
         let d = self.doc_mut(num)?;
         d.objects[idx].rec.set("line", &fmt_nums(&[a[0], a[1], at[0], at[1]]));
         let j = self.add_line(num, at, b, &style)?;
-        let ids = self.doc(num)?.ids_at(&[j]);
-        Some((id, *ids.first()?))
+        Some((id, j))
     }
 
     /// Lines passing through (or ending at) `p`.
@@ -372,10 +384,10 @@ impl Session {
     }
 
     /// The two open ends of a wire run (None for a closed loop).
-    pub fn chain_ends(&self, num: i64, chain: &[usize]) -> Option<(P, P)> {
+    pub fn chain_ends(&self, num: i64, chain: &[kxmodel::ElementId]) -> Option<(P, P)> {
         let doc = self.doc(num)?;
         let mut pts: Vec<(P, usize)> = Vec::new();
-        for &i in chain {
+        for i in doc.slots_of(chain) {
             let l = line_of(doc, i)?;
             for p in [[l[0], l[1]], [l[2], l[3]]] {
                 match pts.iter_mut().find(|(q, _)| same(*q, p)) {
@@ -390,9 +402,10 @@ impl Session {
 
     /// Lays the wire run again between its two ends with `route`
     /// (eckig / direkt / 45° / automatisch).
-    pub fn plan_reroute_chain(&self, num: i64, chain: &[usize], route: &dyn Fn(P, P) -> Vec<P>) -> Option<WireEdit> {
+    pub fn plan_reroute_chain(&self, num: i64, chain: &[kxmodel::ElementId], route: &dyn Fn(P, P) -> Vec<P>) -> Option<WireEdit> {
         let (a, b) = self.chain_ends(num, chain)?;
-        let mut e = WireEdit { style_from: chain.first().copied(), remove: chain.to_vec(), ..Default::default() };
+        let slots = self.doc(num)?.slots_of(chain);
+        let mut e = WireEdit { style_from: slots.first().copied(), remove: slots, ..Default::default() };
         for s in route(a, b).windows(2) {
             if !same(s[0], s[1]) {
                 e.add.push([s[0][0], s[0][1], s[1][0], s[1][1]]);

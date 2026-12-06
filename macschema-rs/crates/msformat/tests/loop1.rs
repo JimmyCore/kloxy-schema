@@ -36,17 +36,17 @@ fn clipboard_and_arrange() {
     let poly = s.add_shape(12, "Poly", &[[500.0, 100.0], [540.0, 100.0], [520.0, 140.0], [500.0, 100.0]], &st).unwrap();
     s.add_shape(12, "Line_arr", &[[600.0, 100.0], [660.0, 100.0]], &st).unwrap();
     let txt = s.add_text(12, [700.0, 100.0], "Hallo", 12.0).unwrap();
-    s.set_protected(12, &[eid(&s, 12, rect)], true);
-    assert_eq!(s.doc(12).unwrap().objects[rect].raw_kind(), "Rect_lck");
-    s.set_protected(12, &[eid(&s, 12, rect)], false);
-    assert_eq!(s.transform_graphics(12, &[eid(&s, 12, poly), eid(&s, 12, txt)], Transform::Rot90), 0);
-    s.transform_graphics(12, &[eid(&s, 12, poly)], Transform::FlipH);
+    s.set_protected(12, &[rect], true);
+    assert_eq!(s.doc(12).unwrap().obj(rect).unwrap().raw_kind(), "Rect_lck");
+    s.set_protected(12, &[rect], false);
+    assert_eq!(s.transform_graphics(12, &[poly, txt], Transform::Rot90), 0);
+    s.transform_graphics(12, &[poly], Transform::FlipH);
     let skipped = s.transform_graphics(12, &[eid(&s, 12, gs)], Transform::Rot90);
     assert!(skipped > 0, "devices are not rotated");
-    let rect_id = eid(&s, 12, rect);
+    let rect_id = rect;
     s.reorder(12, &[rect_id], false);
     assert!(s.doc(12).unwrap().slot_of(rect_id.as_u32()).is_some(), "die Kennung bleibt beim Umordnen");
-    s.align_to_grid(12, &[eid(&s, 12, poly)], 10.0);
+    s.align_to_grid(12, &[poly], 10.0);
 
     // search & replace
     let hits = s.find_text("Hallo");

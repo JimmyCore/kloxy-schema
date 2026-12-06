@@ -15,7 +15,7 @@ use super::agents::{ChatSession, Status, Who};
 use super::flow::Card;
 use crate::workspace::Workspace;
 use msai::{Message, ToolSpec};
-use msformat::model::{Slot, Sym};
+use msformat::model::Sym;
 use serde_json::{json, Value};
 
 /// Werkzeuge der Zentrale. Sie zeichnet nicht selbst; ganze Blätter kopiert und löscht sie direkt (je ein Rückgängig-Schritt),
@@ -692,7 +692,7 @@ impl Workspace {
                 let obj = self.device_by_tag(p, tag).ok_or_else(|| format!("Auf Blatt {p} gibt es kein Gerät {tag}."))?;
                 // die Auswahl des Nutzers (feste Kennungen) bleibt über die Änderung gültig
                 let (sel, sel_page) = (std::mem::take(&mut self.selection), self.sel_page);
-                self.select(p, [obj]);
+                self.select_ids(p, [obj]);
                 let src = crate::docs::articles::ArtSources::default();
                 let in_catalog = !self.article_products(&art, 1, &src).is_empty();
                 let r = if in_catalog { self.device_assign_article(&art, &src) } else { self.device_set_type(&art, &src) };
@@ -722,7 +722,7 @@ impl Workspace {
     }
 
     /// Objekt (Symbol) des Geräts mit diesem Kennzeichen auf dem Blatt; „-M9“ und „M9“ gelten gleich.
-    pub(crate) fn device_by_tag(&mut self, page: i64, tag: &str) -> Option<usize> {
+    pub(crate) fn device_by_tag(&mut self, page: i64, tag: &str) -> Option<kxmodel::ElementId> {
         let want = tag.trim().trim_start_matches(['-', '=', '+']).to_lowercase();
         let s = self.session.as_mut()?;
         s.ensure_loaded(page).ok()?;
@@ -730,7 +730,7 @@ impl Workspace {
         m.devices
             .iter()
             .find(|d| d.device.map(|x| x.sym()).filter(|x| *x > 0).is_some_and(|sym| s.tag_of_sym(sym, page).trim().trim_start_matches(['-', '=', '+']).to_lowercase() == want))
-            .map(|d| d.symbol.slot_in(&m))
+            .map(|d| d.symbol)
     }
 
     /// Aufträge der Zentrale beobachten: Fertig, Halt oder „braucht dich“ geht einmal als Meldung an die Zentrale (Text-

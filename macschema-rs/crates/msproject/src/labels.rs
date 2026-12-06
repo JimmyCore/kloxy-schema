@@ -14,7 +14,7 @@
 
 use kxmodel::Field;
 use msformat::library::Article;
-use msformat::model::{Slot, Sym};
+use msformat::model::Sym;
 use msformat::session::chantext::TextFix;
 use msformat::session::chantext::{is_channel_kind, ChanReport};
 use msformat::session::nets::Potentials;
@@ -99,7 +99,7 @@ pub enum LabelKind {
 pub struct LabelFinding {
     pub kind: LabelKind,
     pub page: i64,
-    pub objs: Vec<usize>,
+    pub objs: Vec<kxmodel::ElementId>,
     pub at: Option<[f64; 2]>,
     pub text: String,
     pub fix: Option<(String, Vec<TextFix>)>,
@@ -113,7 +113,7 @@ pub struct LabelFinding {
 #[derive(Clone, Debug, PartialEq)]
 pub struct LabelValue {
     pub page: i64,
-    pub obj: usize,
+    pub obj: kxmodel::ElementId,
     pub text: String,
     pub rendered: String,
 }
@@ -167,18 +167,18 @@ pub fn label_report(s: &Session, pot: &Potentials, chan: &ChanReport, templates:
 /// (`Prinzip 70.3`, empty if the aggregate is not drawn in a principle diagram).
 pub fn label_report_with(s: &Session, pot: &Potentials, chan: &ChanReport, templates: &[LabelTemplate], articles: &[Article], prinzip: &dyn Fn(&str) -> String) -> LabelReport {
     // text fields and boxes of every symbol
-    let mut fields: HashMap<i64, Vec<(Field, i64, usize, String)>> = HashMap::new();
-    let mut symb: HashMap<i64, (i64, usize, Option<[f64; 2]>)> = HashMap::new();
+    let mut fields: HashMap<i64, Vec<(Field, i64, kxmodel::ElementId, String)>> = HashMap::new();
+    let mut symb: HashMap<i64, (i64, kxmodel::ElementId, Option<[f64; 2]>)> = HashMap::new();
     for (num, _) in s.page_list() {
         let Some(m) = s.model(num) else { continue };
         for d in &m.devices {
             if let Some(sym) = d.device.map(|x| x.sym()).filter(|x| *x > 0) {
-                symb.entry(sym).or_insert((num, d.symbol.slot_in(&m), Some(d.at)));
+                symb.entry(sym).or_insert((num, d.symbol, Some(d.at)));
             }
         }
         for t in m.dev_texts() {
             if let Some(sym) = t.device.map(|x| x.sym()).filter(|x| *x > 0) {
-                fields.entry(sym).or_default().push((t.field.clone(), num, t.id.slot_in(&m), t.text.clone()));
+                fields.entry(sym).or_default().push((t.field.clone(), num, t.id, t.text.clone()));
             }
         }
     }
@@ -222,7 +222,7 @@ pub fn label_report_with(s: &Session, pot: &Potentials, chan: &ChanReport, templ
 
     let mut report = LabelReport::default();
     type NoFieldKey = (String, String, String);
-    type NoFieldInfo = (usize, i64, Vec<usize>, Option<[f64; 2]>, String);
+    type NoFieldInfo = (usize, i64, Vec<kxmodel::ElementId>, Option<[f64; 2]>, String);
     let mut nofield: BTreeMap<NoFieldKey, NoFieldInfo> = BTreeMap::new();
     let mut syms: Vec<i64> = symb.keys().copied().collect();
     syms.sort();

@@ -173,8 +173,7 @@ fn card_sheet_draws_real_connection_points_and_texts() {
     let tile = w.book.find(msproject::plcsymbols::TILE_DO).unwrap();
     let file = w.book.symbol(&tile.path).unwrap();
     let range = w.session.as_mut().unwrap().place_symbol(990, &file, [200.0, 300.0], None).unwrap();
-    w.sel_page = 990;
-    w.set_sel(range.collect::<Vec<usize>>());
+    w.select_ids(990, range);
     let sel = plc::selection(&w).unwrap();
     assert_eq!((sel.role.as_str(), sel.linked, sel.station), ("kanal", false, None));
     let r = exec_arg(&mut w, "plc.link", Some("station=-A1;steckplatz=3;kanal=A1"));
@@ -246,7 +245,7 @@ fn card_is_a_device_and_boxes_pick_their_channel() {
     let file = w.book.symbol(&tile.path).unwrap();
     let range = w.session.as_mut().unwrap().place_symbol(12, &file, [600.0, 400.0], None).unwrap();
     w.sel_page = 12;
-    w.set_sel(range.collect::<Vec<usize>>());
+    w.select_ids(w.sel_page, range);
     // Doppelklick mitten in die Box: gewählt, die Oberfläche öffnet die Auswahl
     w.selection.clear();
     let o = w.input(mscore::InputEv { kind: "double".into(), page: 12, x: 660.0, y: 380.0, tol: 3.0, shift: false, alt: false, ctrl: false });
@@ -682,7 +681,7 @@ fn f3_inserted_plc_symbols_are_taken_over() {
     assert!(plc::overview(&w).stations.is_empty());
     // irgendeine Bearbeitung (hier: das Symbol ein Stück schieben)
     w.sel_page = 12;
-    w.set_sel(range.collect::<Vec<usize>>());
+    w.select_ids(w.sel_page, range);
     assert!(exec_arg(&mut w, "edit.nudge", Some("dx=1;dy=0")).ok);
     let ov = plc::overview(&w);
     assert_eq!(ov.stations.len(), 1);
@@ -775,8 +774,7 @@ fn f10_inserted_plc_with_same_tag_stays_separate() {
     };
     place(&mut w, "PCD2.M5560", 200.0, "-A1");
     let r = place(&mut w, "PCD2.E110", 800.0, "-A1.0");
-    w.sel_page = 12;
-    w.set_sel(r.collect::<Vec<usize>>());
+    w.select_ids(12, r);
     assert!(exec_arg(&mut w, "edit.nudge", Some("dx=1;dy=0")).ok);
     let mut cards = cards_of(&w);
     cards.sort();

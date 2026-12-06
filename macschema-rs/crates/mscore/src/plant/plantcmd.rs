@@ -137,7 +137,7 @@ pub fn typical_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let table = MediaTable::load(&crate::base::settings::media_dir());
     let tpl = princ_templates().into_iter().next().unwrap_or_else(typical::default_template);
     let name = t.name;
-    let mut placed: Option<std::ops::Range<usize>> = None;
+    let mut placed: Option<Vec<kxmodel::ElementId>> = None;
     let r = plant_edit(w, |s, m| {
         let p = typical::place(s, page, origin, &t, &anlage, m, &cat, &table, &tpl).map_err(crate::plant::principle::dirty)?;
         let msg = format!("{name} eingefügt: {} Rohre, Aggregate {}.", p.pipes, p.aggregates.join(", "));
@@ -145,8 +145,8 @@ pub fn typical_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         Ok((msg, Touch::Pages(vec![page])))
     });
     if r.ok {
-        if let Some(range) = placed {
-            w.select(page, range.collect::<Vec<usize>>());
+        if let Some(ids) = placed {
+            w.select_ids(page, ids);
         }
         return out(w, true, r.message, r.changed);
     }
@@ -261,7 +261,7 @@ pub fn rename_info(w: &Workspace) -> RenameInfo {
     let picked = if w.sel_page > 0 && !w.selection.is_empty() {
         s.and_then(|s| {
             let a = plant_key(&s.page_settings(w.sel_page)?.anl);
-            s.page_functions(w.sel_page).into_iter().filter(|f| w.sel().contains(&f.obj)).find_map(|f| {
+            s.page_functions(w.sel_page).into_iter().filter(|f| w.selection.contains(&f.obj)).find_map(|f| {
                 let (c, n, _) = parse_title(&f.title)?;
                 kp.plant.find_tag(&a, &format!("{c}{n}")).map(|x| x.id)
             })

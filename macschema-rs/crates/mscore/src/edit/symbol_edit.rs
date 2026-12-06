@@ -233,12 +233,12 @@ fn selected_device(w: &Workspace) -> Option<String> {
 
 /// Gewählte freie Zeichenobjekte als Symbolformen; zweiter Wert: übersprungene (Geräteteile, Bögen, Bilder …).
 fn selected_shapes(w: &Workspace) -> (Vec<Shape>, usize) {
-    let Some(doc) = w.session.as_ref().and_then(|s| s.doc(w.sel_page)) else { return (vec![], 0) };
-    let groups = doc.groups();
+    let s = w.session.as_ref();
+    let (Some(doc), Some(m)) = (s.and_then(|s| s.doc(w.sel_page)), s.and_then(|s| s.model(w.sel_page))) else { return (vec![], 0) };
     let (mut shapes, mut skipped) = (Vec::new(), 0);
-    for &i in &w.sel() {
-        let Some(o) = doc.objects.get(i) else { continue };
-        if groups.iter().any(|(a, b)| *a <= i && i <= *b) {
+    for i in w.sel_ids() {
+        let Some(o) = doc.obj(i) else { continue };
+        if m.group_of(i).is_some() {
             skipped += 1;
             continue;
         }

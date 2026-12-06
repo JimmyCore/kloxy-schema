@@ -93,7 +93,7 @@ pub fn order(w: &mut Workspace, front: bool) -> CommandOut {
 pub fn connect(w: &mut Workspace) -> CommandOut {
     let page = w.sel_page;
     let marks = w.pin_marks(page);
-    let sel: BTreeSet<usize> = w.sel().iter().copied().collect();
+    let sel: BTreeSet<kxmodel::ElementId> = w.sel_ids().into_iter().collect();
     let connected = |p: P| marks.iter().any(|(pt, c)| same(*pt, p) && *c);
     let units = w.session.as_ref().map(|s| connect_units(s, page, &sel, &connected)).unwrap_or_default();
     let pairs = match plan_connections(&units) {
@@ -140,7 +140,7 @@ pub fn connect(w: &mut Workspace) -> CommandOut {
         }
     }
     s.auto_junctions(page, &new);
-    w.select(page, new);
+    w.select_ids(page, new);
     w.touch(page);
     let n = paths.len();
     let m = if n == 1 { "Verbunden.".to_string() } else { format!("{n} Verbindungen gezogen.") };
@@ -165,9 +165,7 @@ pub fn tidy_wires(w: &mut Workspace) -> CommandOut {
             .unwrap_or_default();
     }
     lines.retain(|i| !locked.contains(i));
-    // `tidy_wires` nimmt noch Plätze (Etappe E2.3)
-    let slots: Vec<usize> = w.session.as_ref().and_then(|s| s.model(page)).map(|m| lines.iter().filter_map(|i| m.pos_of(*i)).collect()).unwrap_or_default();
-    let scope = if lines.is_empty() && locked.is_empty() { None } else { Some(slots.as_slice()) };
+    let scope = if lines.is_empty() && locked.is_empty() { None } else { Some(lines.as_slice()) };
     let tol = (w.grid_size(page) * 0.8).max(4.0);
     let intact = w.locks_intact(page);
     w.checkpoint();

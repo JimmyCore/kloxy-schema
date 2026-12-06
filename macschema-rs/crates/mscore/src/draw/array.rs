@@ -55,8 +55,8 @@ impl Workspace {
         for k in 1..=n {
             let s = self.session.as_mut().expect("Schema offen: die Zwischenablage kam oben aus derselben Sitzung");
             let Some(r) = s.paste(page, &clip, step[0] * k as f64, step[1] * k as f64) else { break };
-            tags += s.retag_pasted(page, r.clone());
-            terms += s.number_pasted_terminals(page, r.clone());
+            tags += s.retag_pasted(page, &r);
+            terms += s.number_pasted_terminals(page, &r);
             new.extend(r);
         }
         if new.is_empty() {
@@ -64,7 +64,7 @@ impl Workspace {
             self.set_message("Reihe: Einfügen nicht möglich.");
             return;
         }
-        self.select(page, new);
+        self.select_ids(page, new);
         self.touch(page);
         out.committed = Some(self.gen);
         let mut m = format!("Reihe: {n} Kopie(n) eingefügt");

@@ -14,7 +14,6 @@
 use kxmodel::Device;
 use msformat::doc::Doc;
 use msformat::library::SymbolFile;
-use msformat::model::Slot;
 use msformat::session::swap::compatible;
 use msformat::session::Session;
 use serde::{Deserialize, Serialize};
@@ -56,7 +55,7 @@ impl Skip {
 pub struct Hit {
     pub page: i64,
     /// Symb-Objekt (zum Auswählen und als Ziel des Tauschs)
-    pub obj: usize,
+    pub obj: kxmodel::ElementId,
     pub at: [f64; 2],
     pub tag: String,
     pub from: String,
@@ -104,7 +103,7 @@ pub fn scan_page(doc: &Doc, page: i64, map: &[StyleMap], find: &dyn Fn(&str) -> 
     for d in &sheet.devices {
         let Some(id) = placed_id(doc, x.device(d.id).and_then(|e| e.ext)) else { continue };
         let Some(m) = map.iter().find(|m| m.from.trim().eq_ignore_ascii_case(&id) && !m.to.trim().is_empty()) else { continue };
-        let (si, at) = (d.symbol.slot_in(&sheet), d.at);
+        let (si, at) = (d.symbol, d.at);
         let tag = d.tag();
         let skip = match find(m.to.trim()) {
             _ if d.master.is_some() => Some(Skip::Part),

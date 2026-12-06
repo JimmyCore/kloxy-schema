@@ -73,17 +73,8 @@ fn fix_label(f: &StdFix) -> &'static str {
     }
 }
 
-fn to_finding(w: &Workspace, i: usize, f: &StdFinding) -> Finding {
-    Finding {
-        idx: i,
-        rule: f.rule.name().to_string(),
-        severity: "warnung",
-        page: f.page,
-        objs: w.ids_at(f.page, &f.objs),
-        at: f.at,
-        text: f.text.clone(),
-        fix: f.fix.as_ref().map(|x| fix_label(x).to_string()),
-    }
+fn to_finding(i: usize, f: &StdFinding) -> Finding {
+    Finding { idx: i, rule: f.rule.name().to_string(), severity: "warnung", page: f.page, objs: f.objs.clone(), at: f.at, text: f.text.clone(), fix: f.fix.as_ref().map(|x| fix_label(x).to_string()) }
 }
 
 impl Workspace {
@@ -133,7 +124,7 @@ impl Workspace {
                 let _ = st.save(&path);
             }
         }
-        let findings: Vec<Finding> = found.iter().enumerate().map(|(i, f)| to_finding(self, i, f)).collect();
+        let findings: Vec<Finding> = found.iter().enumerate().map(|(i, f)| to_finding(i, f)).collect();
         let fixable = found.iter().filter(|f| matches!(f.fix, Some(StdFix::Styles { .. }) | Some(StdFix::Moves { .. }) | Some(StdFix::SymbolStyle { .. }))).count();
         let mut by_rule: Vec<(String, usize)> = Vec::new();
         for r in [StdRule::Text, StdRule::Wire, StdRule::Grid, StdRule::Terminal, StdRule::Band, StdRule::Symbol, StdRule::Tag] {

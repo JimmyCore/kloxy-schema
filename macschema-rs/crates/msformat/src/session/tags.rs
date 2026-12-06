@@ -343,14 +343,15 @@ impl Session {
         Ok(count)
     }
 
-    /// Terminals pasted into `range` of page `num` that repeat a number of
+    /// Terminals pasted onto page `num` (objects `ids`) that repeat a number of
     /// their strip get the next free numbers of that strip (left to right,
     /// top to bottom). Names that are not numbers (N, PE …) stay.
-    pub fn number_pasted_terminals(&mut self, num: i64, range: std::ops::Range<usize>) -> usize {
+    pub fn number_pasted_terminals(&mut self, num: i64, ids: &[kxmodel::ElementId]) -> usize {
         let Some(doc) = self.doc(num) else { return 0 };
-        let end = range.end.min(doc.objects.len());
-        let pasted: Vec<(i64, f64, f64)> = doc.objects[range.start.min(end)..end]
-            .iter()
+        let pasted: Vec<(i64, f64, f64)> = doc
+            .slots_of(ids)
+            .into_iter()
+            .map(|i| &doc.objects[i])
             .filter(|o| o.raw_kind() == "Symb")
             .filter_map(|o| Some((o.raw_int("sym").filter(|s| *s > 0)?, o.raw_nums("pt").filter(|v| v.len() >= 2)?)))
             .map(|(s, pt)| (s, pt[0], pt[1]))

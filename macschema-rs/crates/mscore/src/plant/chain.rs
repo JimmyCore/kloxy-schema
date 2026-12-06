@@ -372,7 +372,7 @@ impl Workspace {
             let p = s.project().ok_or("Kein Projekt.")?;
             d.devices
                 .iter()
-                .filter(|g| placed.range.contains(&g.symbol.slot_in(&d)))
+                .filter(|g| placed.objects.contains(&g.symbol))
                 .filter_map(|g| g.device.map(|x| x.sym()))
                 .find(|y| p.sym(*y).is_some_and(|r| trimmed(r, "kind").starts_with("MGer")))
                 .ok_or("Das Feldgerät fehlt im Abgang.")?
@@ -510,7 +510,7 @@ impl Workspace {
         let r = s.place_symbol(page, &file, at, None).ok_or("SPS-Box konnte nicht gesetzt werden.")?;
         let bx = {
             let d = s.model(page).ok_or("Blatt nicht geladen.")?;
-            d.device_id_of(r.clone().map(|i| i.eid(&d))).map(|x| x.sym()).ok_or("SPS-Box ohne Symbolnummer.")?
+            d.device_id_of(r.iter().copied()).map(|x| x.sym()).ok_or("SPS-Box ohne Symbolnummer.")?
         };
         s.plc_link(bx, ch.row)?;
         // Signalader(n) von über den Klemmen bis an die Box-Klemmen

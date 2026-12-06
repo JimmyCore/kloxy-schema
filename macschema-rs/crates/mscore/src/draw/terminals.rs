@@ -5,7 +5,6 @@
 use crate::draw::tools::{InputEv, InputOut, Tool};
 use crate::workspace::Workspace;
 use msformat::draw::P;
-use msformat::model::Slot;
 use msformat::session::default_line_style;
 use msproject::geom::same;
 
@@ -180,9 +179,9 @@ impl Workspace {
                                 .session
                                 .as_ref()
                                 .and_then(|s| s.model(ev.page))
-                                .and_then(|m| m.device_of(range.start.eid(&m)).and_then(|d| d.text(&kxmodel::Field::Tag).map(|t| t.text.clone())))
+                                .and_then(|m| m.device_of(*range.first()?).and_then(|d| d.text(&kxmodel::Field::Tag).map(|t| t.text.clone())))
                                 .unwrap_or_default();
-                            self.select(ev.page, range.collect::<Vec<usize>>());
+                            self.select_ids(ev.page, range);
                             self.touch(ev.page);
                             self.tool.term_started = true;
                             out.committed = Some(self.gen);

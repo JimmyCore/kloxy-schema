@@ -21,7 +21,7 @@ use crate::labels::render;
 use crate::plant::PlantModel;
 use msformat::draw::text_width;
 use msformat::library::Article;
-use msformat::model::{Slot, Sym};
+use msformat::model::Sym;
 use msformat::session::chantext::{parse_aks, AksRule, ChanReport};
 use msformat::session::Session;
 use serde::{Deserialize, Serialize};
@@ -152,13 +152,13 @@ pub(crate) fn symb_geometry(s: &Session, page: i64, sym: i64) -> Option<([f64; 2
 }
 
 /// A free text whose lower left corner is at `p`.
-fn find_text(s: &Session, page: i64, p: [f64; 2]) -> Option<usize> {
+fn find_text(s: &Session, page: i64, p: [f64; 2]) -> Option<kxmodel::ElementId> {
     let m = s.model(page)?;
-    m.texts.iter().find(|t| t.device.is_none() && (t.at[0] - p[0]).abs() <= TOL && (t.at[1] - p[1]).abs() <= TOL).map(|t| t.id.slot_in(&m))
+    m.texts.iter().find(|t| t.device.is_none() && (t.at[0] - p[0]).abs() <= TOL && (t.at[1] - p[1]).abs() <= TOL).map(|t| t.id)
 }
 
-fn text_of(s: &Session, page: i64, idx: usize) -> String {
-    s.doc(page).and_then(|d| d.objects.get(idx)).and_then(|o| o.text()).unwrap_or_default()
+fn text_of(s: &Session, page: i64, id: kxmodel::ElementId) -> String {
+    s.model(page).and_then(|m| m.texts.iter().find(|t| t.id == id).map(|t| t.text.clone())).unwrap_or_default()
 }
 
 /// Letters and digits of an AKS level (`TF21` → "TF", 21).
@@ -432,7 +432,7 @@ pub fn remove(s: &mut Session, label: &PrincipleLabel) -> usize {
         }
     }
     let n = idx.len();
-    s.delete_objects_slots(label.page, &idx);
+    s.delete_objects(label.page, &idx);
     n
 }
 
@@ -563,7 +563,7 @@ pub fn follow(s: &mut Session, labels: &mut [PrincipleLabel], tpls: &[PrincipleT
                 },
             };
             if moved {
-                s.move_objects_slots(label.page, &[idx], dx, dy);
+                s.move_objects(label.page, &[idx], dx, dy);
                 rep.changed += 1;
             }
             let cur = text_of(s, label.page, idx);
@@ -572,7 +572,7 @@ pub fn follow(s: &mut Session, labels: &mut [PrincipleLabel], tpls: &[PrincipleT
                 // already says the new value (an AKS rename rewrote it, or an undo restored it)
                 rec.prev = std::mem::replace(&mut rec.text, wanted);
             } else if generated && !wanted.is_empty() && cur != wanted {
-                s.set_object_text_slots(label.page, idx, &wanted);
+                s.set_object_text(label.page, idx, &wanted);
                 rec.prev = std::mem::replace(&mut rec.text, wanted);
                 rep.changed += 1;
             } else if generated && cur != rec.text {

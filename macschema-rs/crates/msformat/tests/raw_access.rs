@@ -6,8 +6,9 @@
 //! Zweite Sperrklinke (Regel M1, Abschnitt 3.6): Wo ein Werkzeug zwischen Listenplatz und fester Kennung umrechnet
 //! (`h.eid(&m)`, `id.slot_in(&m)`, `slot_of_handle`, `handle_at`) oder zwischen Symboldatensatz und Gerät (`sym.dev()`,
 //! `device.sym()`), führt es noch Listenplätze. Seit E2 sind Kennungen fest, Plätze nicht; auch diese Zahl darf nur
-//! sinken. Seit E2.2b zählen auch die Schreibwege der `Session` mit Plätzen (`delete_objects_slots` …): Es gibt sie nur
-//! noch für frisch gesetzte Objekte, deren Platzbereich `place_symbol` und `paste` liefern (bis E2.3).
+//! sinken. Seit E2.2b zählen auch die Schreibwege der `Session` mit Plätzen (`delete_objects_slots` …) und die Auswahl als
+//! Plätze (`sel()`, `select(`). Seit E2.3c liefern `place_symbol`, `paste` und alle `add_…` Kennungen: Ausserhalb von
+//! Tests gibt es keine Schreibwege mit Plätzen mehr. Was noch zählt, sind Datensatz/Gerät und die Netze (Etappe E2.4).
 //!
 //! Dritte Sperrklinke (Regel M2): EWF-Begriffe ausserhalb von `msformat`, also Symbolarten (`KindCode`), Namen der
 //! Objektarten (`kind_name`, `field_kind`, `field_from_kind`), Listenfamilien (`list_of`) und die EWF-Seitentabelle
@@ -17,13 +18,16 @@
 use std::path::{Path, PathBuf};
 
 /// Höchstzahl der Umrechnungen Handle/Kennung und Datensatz/Gerät ausserhalb von `msformat` (ohne Tests und Proben).
-const BRIDGE_LIMIT: usize = 112;
+const BRIDGE_LIMIT: usize = 53;
 
 /// Höchstzahl der EWF-Begriffe ausserhalb von `msformat` (ohne Tests und Proben).
 const EWF_LIMIT: usize = 33;
 
 /// Schreib- und Lesewege der `Session`, die noch Plätze nehmen (Gegenstück mit `ElementId` ohne `_slots`).
-const SLOT_PATHS: [&str; 12] = [
+const SLOT_PATHS: [&str; 15] = [
+    "sel()",
+    "set_sel(",
+    "select(",
     "set_object_text_slots(",
     "set_obj_style_slots(",
     "set_device_type_slots(",

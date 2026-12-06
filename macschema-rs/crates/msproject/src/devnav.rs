@@ -276,10 +276,8 @@ pub struct Deleted {
 pub fn delete_representations(s: &mut Session, plant: &mut PlantModel, electrical: &[DevRef], principle: &[DevRef]) -> Deleted {
     let mut out = Deleted::default();
     for d in electrical {
-        // the group is looked up again each time: earlier deletions move the indices
-        let idx = s.device_objects(d.page, d.sym);
-        if let Some(idx) = idx {
-            s.delete_objects_slots(d.page, &idx);
+        if let Some(ids) = s.device_objects(d.page, d.sym) {
+            s.delete_objects(d.page, &ids);
             out.symbols += 1;
         }
     }

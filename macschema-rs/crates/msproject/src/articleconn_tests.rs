@@ -34,7 +34,7 @@ fn the_article_writes_its_type_and_terminal_labels_on_the_device() {
     let r = s.place_symbol(12, &sym, [500.0, 500.0], None).unwrap();
     let id = {
         let d = s.doc(12).unwrap();
-        r.clone().find_map(|i| (d.objects[i].raw_kind() == "Symb").then(|| d.objects[i].raw_int("sym")).flatten()).unwrap()
+        d.objs(&r).into_iter().find_map(|o| (o.raw_kind() == "Symb").then(|| o.raw_int("sym")).flatten()).unwrap()
     };
     let pins = pins_of(&s, 12, id);
     assert!(pins.len() >= 2, "{pins:?}");
@@ -46,9 +46,9 @@ fn the_article_writes_its_type_and_terminal_labels_on_the_device() {
     assert_eq!((a.found, a.pins, a.terminals, a.written), (true, n, n, n));
     assert!(a.fits() && a.text("QAE2120").contains("beschriftet"));
     let d = s.doc(12).unwrap();
-    assert_eq!(pins_of(&s, 12, id).iter().map(|i| d.objects[*i].text().unwrap_or_default()).collect::<Vec<_>>(), names);
+    assert_eq!(pins_of(&s, 12, id).iter().map(|i| d.obj(*i).unwrap().text().unwrap_or_default()).collect::<Vec<_>>(), names);
     let g = s.device_objects(12, id).unwrap();
-    assert!(g.iter().map(|i| &d.objects[*i]).filter(|o| o.raw_kind() == "sTyp").all(|o| o.text().unwrap_or_default() == "QAE2120"));
+    assert!(d.objs(&g).into_iter().filter(|o| o.raw_kind() == "sTyp").all(|o| o.text().unwrap_or_default() == "QAE2120"));
 
     // more terminals than pins: the first ones are written and the result says so
     let many: Vec<String> = (0..n + 2).map(|i| format!("M{i}")).collect();
@@ -59,10 +59,10 @@ fn the_article_writes_its_type_and_terminal_labels_on_the_device() {
     // an article without a picture only sets the type and keeps the labels
     let mut plain = product("QAE2122", "");
     plain.connection = None;
-    let before: Vec<String> = pins_of(&s, 12, id).iter().map(|i| s.doc(12).unwrap().objects[*i].text().unwrap_or_default()).collect();
+    let before: Vec<String> = pins_of(&s, 12, id).iter().map(|i| s.doc(12).unwrap().obj(*i).unwrap().text().unwrap_or_default()).collect();
     let c = apply(&mut s, 12, id, &plain);
     assert_eq!((c.terminals, c.written), (0, 0));
-    let after: Vec<String> = pins_of(&s, 12, id).iter().map(|i| s.doc(12).unwrap().objects[*i].text().unwrap_or_default()).collect();
+    let after: Vec<String> = pins_of(&s, 12, id).iter().map(|i| s.doc(12).unwrap().obj(*i).unwrap().text().unwrap_or_default()).collect();
     assert_eq!(before, after);
     // an unknown device
     assert!(!apply(&mut s, 12, 999_999, &plain).found);
@@ -148,7 +148,7 @@ fn swapping_the_article_can_swap_the_symbol_and_writes_the_new_labels() {
     let r = s.place_symbol(12, &first, [500.0, 500.0], None).unwrap();
     let id = {
         let d = s.doc(12).unwrap();
-        r.clone().find_map(|i| (d.objects[i].raw_kind() == "Symb").then(|| d.objects[i].raw_int("sym")).flatten()).unwrap()
+        d.objs(&r).into_iter().find_map(|o| (o.raw_kind() == "Symb").then(|| o.raw_int("sym")).flatten()).unwrap()
     };
     assert_eq!(sign_of(&s, id), first.id());
     let a = apply(&mut s, 12, id, &product("QAE2120", "1, 2"));
@@ -161,7 +161,7 @@ fn swapping_the_article_can_swap_the_symbol_and_writes_the_new_labels() {
     assert_eq!(sign_of(&s, id), other.id(), "the device now has the other symbol");
     let d = s.doc(12).unwrap();
     let g = s.device_objects(12, id).unwrap();
-    assert!(g.iter().map(|i| &d.objects[*i]).filter(|o| o.raw_kind() == "sTyp").all(|o| o.text().unwrap_or_default() == "QAE9999"));
+    assert!(d.objs(&g).into_iter().filter(|o| o.raw_kind() == "sTyp").all(|o| o.text().unwrap_or_default() == "QAE9999"));
     let labels = pin_texts(&s, 12, id);
     assert!(!labels.is_empty() && labels.iter().enumerate().all(|(i, l)| *l == names[i]), "{labels:?} / {names:?}");
 }

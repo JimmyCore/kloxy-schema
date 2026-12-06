@@ -5,25 +5,37 @@ use super::*;
 impl Session {
     // ------------------------------------------------------------ drawing objects
 
-    pub fn add_line(&mut self, num: i64, a: [f64; 2], b: [f64; 2], style: &Style) -> Option<usize> {
+    /// Die nächste Kennung, die Blatt `num` vergibt: vor einer Reihe von Zeichenschritten merken, danach liefert
+    /// [`Session::added_since`] alles, was dazukam (neue Objekte bekommen immer grössere Kennungen).
+    pub fn next_id(&self, num: i64) -> kxmodel::ElementId {
+        kxmodel::ElementId::from_u32(self.doc(num).map_or(1, |d| d.next_free_id()))
+    }
+
+    /// Objekte von Blatt `num`, die seit `from` (aus [`Session::next_id`]) dazukamen, in Zeichenreihenfolge.
+    pub fn added_since(&self, num: i64, from: kxmodel::ElementId) -> Vec<kxmodel::ElementId> {
+        self.doc(num).map(|d| d.ids().into_iter().filter(|i| *i >= from.as_u32()).map(kxmodel::ElementId::from_u32).collect()).unwrap_or_default()
+    }
+
+    /// Zeichnet eine Linie; gibt ihre Kennung zurück.
+    pub fn add_line(&mut self, num: i64, a: [f64; 2], b: [f64; 2], style: &Style) -> Option<kxmodel::ElementId> {
         let doc = self.doc_mut(num)?;
         let mut o = Obj::new("Line", style.clone());
         o.rec.lines.push(Line::new(key_nums("line", &[a[0], a[1], b[0], b[1]])));
-        doc.objects.push(o);
-        Some(doc.objects.len() - 1)
+        Some(doc.push_obj(o))
     }
 
-    pub fn add_point(&mut self, num: i64, p: [f64; 2]) -> Option<usize> {
+    /// Setzt einen Verbindungspunkt; gibt seine Kennung zurück.
+    pub fn add_point(&mut self, num: i64, p: [f64; 2]) -> Option<kxmodel::ElementId> {
         let doc = self.doc_mut(num)?;
         let mut st = Style::initial();
         st.set(Attr::Lsize, "1");
         let mut o = Obj::new("Point", st);
         o.rec.lines.push(Line::new(key_nums("pt", &[p[0], p[1]])));
-        doc.objects.push(o);
-        Some(doc.objects.len() - 1)
+        Some(doc.push_obj(o))
     }
 
-    pub fn add_text(&mut self, num: i64, at: [f64; 2], text: &str, size: f64) -> Option<usize> {
+    /// Schreibt einen freien Text; gibt seine Kennung zurück.
+    pub fn add_text(&mut self, num: i64, at: [f64; 2], text: &str, size: f64) -> Option<kxmodel::ElementId> {
         let doc = self.doc_mut(num)?;
         let enc = doc.enc;
         let st = default_text_style(size);
@@ -32,8 +44,7 @@ impl Session {
         let n = text.split('\n').count() as f64;
         o.rec.lines.push(Line::new(key_nums("rect", &[at[0], at[1], w, (size * n).ceil()])));
         o.set_text(text, enc);
-        doc.objects.push(o);
-        Some(doc.objects.len() - 1)
+        Some(doc.push_obj(o))
     }
 
     /// Sets the text of an object and fits its rect width (keeping the
@@ -299,7 +310,7 @@ impl Session {
     }
 
     /// Adds a drawing shape. `kind`: Rect, Oval, RRect, Arc, Poly, Line_arr.
-    pub fn add_shape(&mut self, num: i64, kind: &str, pts: &[[f64; 2]], style: &Style) -> Option<usize> {
+    pub fn add_shape(&mut self, num: i64, kind: &str, pts: &[[f64; 2]], style: &Style) -> Option<kxmodel::ElementId> {
         let doc = self.doc_mut(num)?;
         let mut o = Obj::new(kind, style.clone());
         let rect = |a: [f64; 2], b: [f64; 2]| [a[0].min(b[0]), a[1].min(b[1]), (a[0] - b[0]).abs(), (a[1] - b[1]).abs()];
@@ -343,8 +354,7 @@ impl Session {
             }
             _ => return None,
         }
-        doc.objects.push(o);
-        Some(doc.objects.len() - 1)
+        Some(doc.push_obj(o))
     }
 
     /// Rotates (multiples of 90°) or mirrors free drawing objects around
@@ -441,5 +451,34 @@ impl Session {
         if let Some(l) = o.rec.lines.iter_mut().find(|l| l.key() == key.as_bytes()) {
             *l = Line::new(format!("{} {}", key, attr.format_value(value)));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Neue Objekte bekommen Kennungen hinter allen alten; `added_since` findet sie auch nach Löschen davor, `objs` und
+    /// `object_keys` lesen sie über die Kennung.
+    #[test]
+    fn new_objects_are_found_by_their_ids() {
+        let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../marketing/demo-aufnahmen/projekt/stand-3/Mehrzweckhalle_Nord.ewf");
+        let mut s = Session::open(&p).expect("Beispielprojekt Mehrzweckhalle Nord");
+        let num = s.page_list().iter().map(|p| p.0).find(|n| *n > 1).expect("ein Blatt");
+        s.ensure_loaded(num).unwrap();
+        let first = s.doc(num).unwrap().ids()[0];
+        let from = s.next_id(num);
+        assert!(s.doc(num).unwrap().ids().iter().all(|i| *i < from.as_u32()));
+        let st = super::super::default_line_style();
+        let a = s.add_line(num, [5000.0, 700.0], [5100.0, 700.0], &st).unwrap();
+        let t = s.add_text(num, [5000.0, 760.0], "Neu", 10.0).unwrap();
+        assert_eq!((a, s.added_since(num, from)), (from, vec![a, t]));
+        // davor löschen verschiebt die Plätze, nicht die Kennungen
+        s.delete_objects(num, &[kxmodel::ElementId::from_u32(first)]);
+        assert_eq!(s.added_since(num, from), vec![a, t]);
+        let d = s.doc(num).unwrap();
+        let kinds: Vec<String> = d.objs(&[t, a]).into_iter().map(|o| o.raw_kind()).collect();
+        assert_eq!(kinds, ["Text", "Line"]);
+        assert!(d.object_keys().iter().any(|(id, _)| *id == a));
     }
 }

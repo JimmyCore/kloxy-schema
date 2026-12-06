@@ -200,10 +200,10 @@ pub struct Change {
     /// area in the new state / in the old state (x0, y0, x1, y1)
     pub new_box: Option<[f64; 4]>,
     pub old_box: Option<[f64; 4]>,
-    /// objects (indices in the new / old page) that make up the change,
+    /// objects (ids in the new / old page) that make up the change,
     /// for colouring the real lines and symbols
-    pub new_objs: Vec<usize>,
-    pub old_objs: Vec<usize>,
+    pub new_objs: Vec<kxmodel::ElementId>,
+    pub old_objs: Vec<kxmodel::ElementId>,
 }
 
 fn prim_bbox(p: &Prim) -> Option<[f64; 4]> {
@@ -484,6 +484,9 @@ fn match_devices(old: &[Dev], new: &[Dev], old_doc: &Doc, new_doc: &Doc) -> Vec<
 
 /// Differences of one page.
 pub fn diff_docs(old: &Doc, old_logos: &[Record], new: &Doc, new_logos: &[Record], page: i64) -> Vec<Change> {
+    // die Objekte einer Änderung als Kennungen im neuen und im alten Blatt
+    let nid = |v: Vec<usize>| new.ids_at(&v);
+    let oid = |v: Vec<usize>| old.ids_at(&v);
     // quick exit: same objects (by what the user sees) = no change, no drawing needed
     let all_fp = |d: &Doc| {
         let mut v: Vec<String> = d.objects.iter().filter(|o| !o.is_locked() && !ignored(&o.raw_kind()) && !is_cloud(o)).map(fp).collect();
@@ -534,7 +537,7 @@ pub fn diff_docs(old: &Doc, old_logos: &[Record], new: &Doc, new_logos: &[Record
         let moved = dist(o.pt, n.pt) > 0.05;
         let label = device_label(&n.kind, &tn, &typ_n);
         let (new_box, old_box) = (gbox(&nb, n.g), gbox(&ob, o.g));
-        let (new_objs, old_objs): (Vec<usize>, Vec<usize>) = ((n.g.0..=n.g.1).collect(), (o.g.0..=o.g.1).collect());
+        let (new_objs, old_objs) = (nid((n.g.0..=n.g.1).collect()), oid((o.g.0..=o.g.1).collect()));
         let key = format!("{page}|dev|{}|{}", n.sig, o.sig);
         if !diffs.is_empty() {
             let mv = if moved { ", verschoben" } else { "" };
@@ -556,7 +559,7 @@ pub fn diff_docs(old: &Doc, old_logos: &[Record], new: &Doc, new_logos: &[Record
             key: format!("{page}|dev|{}|new", n.sig),
             new_box: gbox(&nb, n.g),
             old_box: None,
-            new_objs: (n.g.0..=n.g.1).collect(),
+            new_objs: nid((n.g.0..=n.g.1).collect()),
             old_objs: vec![],
         });
     }
@@ -574,7 +577,7 @@ pub fn diff_docs(old: &Doc, old_logos: &[Record], new: &Doc, new_logos: &[Record
             new_box: None,
             old_box: gbox(&ob, o.g),
             new_objs: vec![],
-            old_objs: (o.g.0..=o.g.1).collect(),
+            old_objs: oid((o.g.0..=o.g.1).collect()),
         });
     }
 
@@ -623,8 +626,8 @@ pub fn diff_docs(old: &Doc, old_logos: &[Record], new: &Doc, new_logos: &[Record
             key: format!("{page}|txt|{}", new.objects[*a].raw_nums("rect").map(|v| format!("{:.0},{:.0}", v[0], v[1])).unwrap_or_default()),
             new_box: nb.get(a).copied(),
             old_box: ob.get(r).copied(),
-            new_objs: vec![*a],
-            old_objs: vec![*r],
+            new_objs: nid(vec![*a]),
+            old_objs: oid(vec![*r]),
         });
     }
     added.retain(|a| !changed_text.iter().any(|c| c.1 == *a));
@@ -634,7 +637,7 @@ pub fn diff_docs(old: &Doc, old_logos: &[Record], new: &Doc, new_logos: &[Record
         for c in cluster(items, 14.0) {
             let b = box_of(&c);
             let objs: Vec<usize> = c.iter().map(|x| x.0).collect();
-            let (new_box, old_box, new_objs, old_objs) = if kind == ChangeKind::New { (Some(b), None, objs, vec![]) } else { (None, Some(b), vec![], objs) };
+            let (new_box, old_box, new_objs, old_objs) = if kind == ChangeKind::New { (Some(b), None, nid(objs), vec![]) } else { (None, Some(b), vec![], oid(objs)) };
             out.push(Change { page, kind, what: cluster_label(doc, &c, kind), key: format!("{page}|obj|{:?}|{:.0},{:.0}", kind, b[0], b[1]), new_box, old_box, new_objs, old_objs });
         }
     }
@@ -813,7 +816,7 @@ impl Session {
         let head = |s: &mut Session, y: f64| {
             for (x, t) in cols.iter().zip(["Index", "Datum", "Bearbeiter", "Änderung"]) {
                 if let Some(i) = s.add_text(num, [*x, y], t, 11.0) {
-                    s.set_obj_style_slots(num, i, Attr::Tface, "2");
+                    s.set_obj_style(num, i, Attr::Tface, "2");
                 }
             }
             s.add_line(num, [x0, y - 4.0], [x1, y - 4.0], &crate::session::default_line_style());
@@ -837,14 +840,14 @@ impl Session {
                 break 'outer;
             }
             if let Some(i) = self.add_text(num, [cols[0], y], &r.index, 11.0) {
-                self.set_obj_style_slots(num, i, Attr::Tface, "2");
+                self.set_obj_style(num, i, Attr::Tface, "2");
             }
             self.add_text(num, [cols[1], y], &r.date, 10.0);
             self.add_text(num, [cols[2], y], &r.author, 10.0);
             for (size, t, first) in lines {
                 if let Some(i) = self.add_text(num, [cols[3], y], &t, size) {
                     if first {
-                        self.set_obj_style_slots(num, i, Attr::Tface, "2");
+                        self.set_obj_style(num, i, Attr::Tface, "2");
                     }
                 }
                 y -= 12.5;

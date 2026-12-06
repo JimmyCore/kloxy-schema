@@ -75,7 +75,7 @@ impl Workspace {
         self.checkpoint();
         match self.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug").add_shape(page, kind, pts, &default_line_style()) {
             Some(i) => {
-                self.select(page, vec![i]);
+                self.select_ids(page, [i]);
                 self.touch(page);
                 out.committed = Some(self.gen);
             }

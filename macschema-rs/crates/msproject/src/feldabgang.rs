@@ -17,7 +17,7 @@ use crate::geom::P;
 use kxmodel::Role;
 use msformat::doc::Doc;
 use msformat::library::SymbolFile;
-use msformat::model::{Slot, Sym};
+use msformat::model::Sym;
 use msformat::session::Session;
 use serde::{Deserialize, Serialize};
 
@@ -168,8 +168,8 @@ pub struct FieldSyms<'a> {
 /// Was gesetzt wurde.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Placed {
-    /// Objekte des Abgangs auf dem Blatt (von … bis, ohne Ende)
-    pub range: std::ops::Range<usize>,
+    /// Objekte des Abgangs auf dem Blatt, in Zeichenreihenfolge
+    pub objects: Vec<kxmodel::ElementId>,
     pub device_tag: String,
     pub cable_tag: String,
     /// Klemmenleiste und Nummern der Klemmen, von links nach rechts
@@ -177,17 +177,17 @@ pub struct Placed {
     pub terminals: Vec<String>,
 }
 
-/// Das Gerät, das an Objekt `start` beginnt (eben gesetzt), aus dem Modell des Blatts.
-fn placed(doc: &Doc, r: &std::ops::Range<usize>) -> Option<kxmodel::Device> {
+/// Das eben gesetzte Gerät (Objekte `r`) aus dem Modell des Blatts.
+fn placed(doc: &Doc, r: &[kxmodel::ElementId]) -> Option<kxmodel::Device> {
     let m = msformat::model::sheet(doc);
-    m.devices.iter().find(|d| d.id == r.start.eid(&m)).cloned()
+    m.devices.iter().find(|d| r.first() == Some(&d.id)).cloned()
 }
 
-fn tag_in(doc: &Doc, r: &std::ops::Range<usize>) -> String {
+fn tag_in(doc: &Doc, r: &[kxmodel::ElementId]) -> String {
     placed(doc, r).map(|d| d.tag()).unwrap_or_default()
 }
 
-fn pin_in(doc: &Doc, r: &std::ops::Range<usize>) -> String {
+fn pin_in(doc: &Doc, r: &[kxmodel::ElementId]) -> String {
     placed(doc, r).and_then(|d| d.pins.first().map(|p| p.name.clone())).unwrap_or_default()
 }
 
@@ -196,7 +196,7 @@ fn pin_in(doc: &Doc, r: &std::ops::Range<usize>) -> String {
 /// Leistenkennzeichen des Blatts). `names`: Anschlussname je Ader, PE und N bekommen eigene Klemmen. `new_strip`: der Abgang
 /// beginnt eine eigene Leiste mit Klemme 1 (Kennzeichnung nach Pfad: eine Leiste je Pfad wie `-260X1` im Referenzprojekt).
 pub fn place(s: &mut Session, page: i64, pl: &Plan, names: &[String], y: &FieldSyms, auto_dots: bool, new_strip: bool) -> Placed {
-    let start = s.doc(page).map(|d| d.objects.len()).unwrap_or(0);
+    let from = s.next_id(page);
     let mut new = Vec::new();
     for (a, b) in &pl.wires {
         new.extend(s.add_line(page, *a, *b, &msformat::session::default_line_style()));
@@ -244,8 +244,7 @@ pub fn place(s: &mut Session, page: i64, pl: &Plan, names: &[String], y: &FieldS
             }
         }
     }
-    let end = s.doc(page).map(|d| d.objects.len()).unwrap_or(start);
-    out.range = start..end;
+    out.objects = s.added_since(page, from);
     if let Some(d) = s.doc(page) {
         if let Some(r) = &dev_range {
             out.device_tag = tag_in(d, r);
@@ -347,11 +346,11 @@ pub fn snap_line(doc: &Doc, near: P) -> f64 {
 #[derive(Clone, Debug, PartialEq)]
 pub struct BandFinding {
     /// Symb-Objekte der Kabelteile (zum Auswählen)
-    pub objs: Vec<usize>,
+    pub objs: Vec<kxmodel::ElementId>,
     pub at: P,
     pub text: String,
-    /// Verschiebungen: (Gruppenanfang, Versatz)
-    pub moves: Vec<(usize, P)>,
+    /// Verschiebungen: (Gerät, Versatz)
+    pub moves: Vec<(kxmodel::ElementId, P)>,
 }
 
 /// Mehradrige Kabel unter den Klemmen: Kabelteile (`…Kab_W`) einer Höhe, die im Abstand von höchstens
@@ -362,16 +361,16 @@ pub fn check_bands(doc: &Doc, b: &Bands) -> Vec<BandFinding> {
     let rows = terminal_rows(doc);
     // Kabelteile nach Höhe, dann nach x zu Gruppen zusammenhängender Teile
     let m = msformat::model::sheet(doc);
-    let mut parts: Vec<(f64, f64, usize, usize)> = m.devices.iter().filter(|d| d.class == kxmodel::Class::Cable).map(|d| (d.at[1], d.at[0], d.id.slot_in(&m), d.symbol.slot_in(&m))).collect();
+    let mut parts: Vec<(f64, f64, kxmodel::ElementId, kxmodel::ElementId)> = m.devices.iter().filter(|d| d.class == kxmodel::Class::Cable).map(|d| (d.at[1], d.at[0], d.id, d.symbol)).collect();
     parts.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.total_cmp(&b.1)));
-    let mut clusters: Vec<Vec<(f64, f64, usize, usize)>> = Vec::new();
+    let mut clusters: Vec<Vec<(f64, f64, kxmodel::ElementId, kxmodel::ElementId)>> = Vec::new();
     for p in parts {
         match clusters.last_mut() {
             Some(c) if (c[0].0 - p.0).abs() < 0.5 && p.1 - c.last().unwrap().1 <= 20.5 => c.push(p),
             _ => clusters.push(vec![p]),
         }
     }
-    type RowCables = (f64, Vec<(usize, usize, f64)>);
+    type RowCables = (f64, Vec<(kxmodel::ElementId, kxmodel::ElementId, f64)>);
     let mut by_row: Vec<RowCables> = Vec::new();
     for c in clusters.into_iter().filter(|c| c.len() >= 3) {
         let cy = c[0].0;
@@ -397,7 +396,7 @@ pub fn check_bands(doc: &Doc, b: &Bands) -> Vec<BandFinding> {
                 v
             };
             let first = parts[0].1;
-            let at = m.devices.iter().find(|d| d.symbol.slot_in(&m) == first).map(|d| d.at).unwrap_or([0.0, want]);
+            let at = m.devices.iter().find(|d| d.symbol == first).map(|d| d.at).unwrap_or([0.0, want]);
             BandFinding {
                 objs: parts.iter().map(|p| p.1).collect(),
                 at,
@@ -459,12 +458,10 @@ mod tests {
         s.ensure_loaded(11).unwrap();
         // das Kabel -W2 (Teile bei x 320 … 380, y 414) um 10 pt nach unten schieben
         let m = msformat::model::sheet(s.doc(11).unwrap());
-        let ids: Vec<usize> = m.of_class(kxmodel::Class::Cable).filter(|d| d.at[0] < 400.0).map(|d| d.id.slot_in(&m)).collect();
-        assert_eq!(ids.len(), 4, "Kabel und drei Adern");
-        for a in ids {
-            let (a, z) = s.doc(11).unwrap().group_of(a).unwrap();
-            let all: Vec<usize> = (a..=z).collect();
-            s.move_with_wires_slots(11, &all, [0.0, -10.0], &|p, q, _| vec![p, q], false);
+        let devs: Vec<_> = m.of_class(kxmodel::Class::Cable).filter(|d| d.at[0] < 400.0).collect();
+        assert_eq!(devs.len(), 4, "Kabel und drei Adern");
+        for d in devs {
+            s.move_with_wires(11, &d.members, [0.0, -10.0], &|p, q, _| vec![p, q], false);
         }
         let f = check_bands(s.doc(11).unwrap(), &Bands::default());
         assert_eq!(f.len(), 1, "{f:#?}");

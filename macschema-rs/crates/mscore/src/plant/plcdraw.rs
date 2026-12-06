@@ -23,7 +23,7 @@ use crate::out::out;
 use crate::plant::plc::{plc_catalog, slot_arg, station_id};
 use crate::workspace::Workspace;
 use kxmodel::{ElementId, Field};
-use msformat::model::{Slot, Sym};
+use msformat::model::Sym;
 use msformat::project::rec_index;
 use msformat::session::xref::que_slots;
 use msplc::layout::layout;
@@ -838,7 +838,7 @@ pub fn sync(w: &mut Workspace) -> usize {
 
 /// Nach dem Setzen eines SPS-Symbols: Kennzeichen (mit Anlage und Ort, wo die Station gezeichnet ist), dann
 /// [`sync`] für Texte, Platz und Verweise. Gibt die Meldung zurück.
-pub(crate) fn apply_bind(w: &mut Workspace, page: i64, range: std::ops::Range<usize>, b: &PlcBind) -> String {
+pub(crate) fn apply_bind(w: &mut Workspace, page: i64, range: &[ElementId], b: &PlcBind) -> String {
     let cat = plc_catalog();
     // Karte setzen: erst jetzt stecken (Esc vorher lässt die Daten unberührt)
     let plugged;
@@ -854,7 +854,7 @@ pub(crate) fn apply_bind(w: &mut Workspace, page: i64, range: std::ops::Range<us
     };
     let Some(st) = w.kp.as_ref().and_then(|k| k.plc.station(b.station)).cloned() else { return "Station gibt es nicht mehr.".into() };
     let l = layout(&cat, &st);
-    let Some(sym) = w.session.as_ref().and_then(|s| s.model(page)).and_then(|m| m.device_id_of(range.clone().map(|i| i.eid(&m))).map(|x| x.sym())) else {
+    let Some(sym) = w.session.as_ref().and_then(|s| s.model(page)).and_then(|m| m.device_id_of(range.iter().copied()).map(|x| x.sym())) else {
         return String::new();
     };
     let all = drawn(w);
@@ -1618,12 +1618,12 @@ pub fn link(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         w.rollback();
         return out(w, false, "Auswahl ist verloren gegangen.", vec![]);
     };
-    let range = w.session.as_ref().and_then(|s| s.model(page)).and_then(|m| m.device_by_id(sym.dev()).map(|d| d.id.slot_in(&m)..d.last().slot_in(&m) + 1));
+    let range = w.session.as_ref().and_then(|s| s.model(page)).and_then(|m| m.device_by_id(sym.dev()).map(|d| d.members.clone()));
     let Some(range) = range else {
         w.rollback();
         return out(w, false, "Symbol nicht gefunden.", vec![]);
     };
-    let msg = apply_bind(w, page, range, &b);
+    let msg = apply_bind(w, page, &range, &b);
     out(w, true, msg.replace(" gesetzt", " verknüpft"), vec![page])
 }
 
@@ -1645,7 +1645,7 @@ fn put_symbols(w: &mut Workspace, num: i64, jobs: Vec<(String, [f64; 2], PlcBind
         let Some(file) = w.book.symbol(&info.path) else { continue };
         let range = w.session.as_mut().and_then(|s| s.place_symbol(num, &file, at, None));
         if let Some(r) = range {
-            apply_bind(w, num, r, &b);
+            apply_bind(w, num, &r, &b);
             placed += 1;
         }
     }

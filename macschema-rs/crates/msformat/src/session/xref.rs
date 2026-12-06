@@ -465,15 +465,16 @@ impl Session {
     }
 
     /// Interruption points that came onto page `num` with the objects
-    /// `range` (an own net layout, a pasted rail) take the tag of their
+    /// `ids` (an own net layout, a pasted rail) take the tag of their
     /// counterparts on the neighbouring sheets, so they pair; then all points
     /// are linked again. Returns the number of points that got another tag.
-    pub fn fit_breaks(&mut self, num: i64, range: std::ops::Range<usize>) -> std::io::Result<usize> {
+    pub fn fit_breaks(&mut self, num: i64, ids: &[kxmodel::ElementId]) -> std::io::Result<usize> {
         let Some(doc) = self.doc(num) else { return Ok(0) };
+        let range = doc.slots_of(ids);
         let Some(p) = self.project() else { return Ok(0) };
         // (sym, next, connection name, index of the sKen object)
         let mut pts: Vec<(i64, bool, String, Option<usize>)> = Vec::new();
-        for i in range.clone() {
+        for &i in &range {
             let Some(o) = doc.objects.get(i) else { break };
             if o.raw_kind() != "Symb" {
                 continue;
@@ -489,7 +490,7 @@ impl Session {
             if ans.is_empty() {
                 continue;
             }
-            let ken = range.clone().find(|j| doc.objects.get(*j).map(|x| x.raw_kind() == "sKen" && x.raw_int("sym") == Some(id)).unwrap_or(false));
+            let ken = range.iter().copied().find(|j| doc.objects.get(*j).map(|x| x.raw_kind() == "sKen" && x.raw_int("sym") == Some(id)).unwrap_or(false));
             pts.push((id, next, ans, ken));
         }
         let mut changed = 0;

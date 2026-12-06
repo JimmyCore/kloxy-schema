@@ -18,9 +18,9 @@ const TITLE_BAND: f64 = 90.0;
 #[derive(Clone, Debug, PartialEq)]
 pub struct PageFunction {
     pub title: String,
-    /// column (1-based) and object index of the title text
+    /// column (1-based) and the title text
     pub column: i64,
-    pub obj: usize,
+    pub obj: kxmodel::ElementId,
     /// centre of the title (page coordinates)
     pub at: [f64; 2],
 }
@@ -52,10 +52,12 @@ impl Session {
         }
         let h = doc.header();
         let top = h.frame[1] + h.frame[3];
+        let ids = doc.ids();
         let mut v: Vec<PageFunction> = doc
             .objects
             .iter()
-            .enumerate()
+            .zip(ids.into_iter().map(kxmodel::ElementId::from_u32))
+            .map(|(o, i)| (i, o))
             .filter(|(_, o)| o.raw_kind() == "Text")
             .filter_map(|(i, o)| {
                 let r = o.raw_nums("rect").filter(|r| r.len() >= 4)?;
@@ -128,16 +130,17 @@ impl Session {
 
     /// Writes a function / aggregate title at the top of `column` (like the
     /// column titles in EWF sheets). Returns the text object.
-    pub fn add_function_title(&mut self, num: i64, column: i64, title: &str) -> Option<usize> {
+    pub fn add_function_title(&mut self, num: i64, column: i64, title: &str) -> Option<kxmodel::ElementId> {
         let (x0, dx, _) = self.columns(num)?;
         let h = self.doc(num)?.header();
         let top = h.frame[1] + h.frame[3];
         let x = x0 + (column - 1) as f64 * dx + 20.0;
         let i = self.add_text(num, [x, top - 66.0], title, 12.0)?;
-        self.set_obj_style_slots(num, i, Attr::Tface, "2");
-        self.set_obj_style_slots(num, i, Attr::Tjust, "1");
+        self.set_obj_style(num, i, Attr::Tface, "2");
+        self.set_obj_style(num, i, Attr::Tjust, "1");
         let doc = self.doc_mut(num)?;
-        doc.objects[i].raw_set_nums("rect", &[x, top - 66.0, dx - 40.0, 12.0]);
+        let k = doc.slot_of(i.as_u32())?;
+        doc.objects[k].raw_set_nums("rect", &[x, top - 66.0, dx - 40.0, 12.0]);
         Some(i)
     }
 }

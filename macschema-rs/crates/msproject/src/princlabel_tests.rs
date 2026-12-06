@@ -12,7 +12,7 @@ struct Rig {
     pump: i64,
     sensor: i64,
     /// index of the electrical sensor's Symb object, to give it an AKS later
-    dev: std::ops::Range<usize>,
+    dev: Vec<kxmodel::ElementId>,
     _scratch: Scratch,
 }
 
@@ -25,9 +25,9 @@ fn text_at(s: &Session, label: &str) -> Option<[f64; 2]> {
     texts(s).into_iter().find(|t| t.0 == label).map(|t| t.1)
 }
 
-fn sym_of(s: &Session, range: std::ops::Range<usize>) -> i64 {
+fn sym_of(s: &Session, range: Vec<kxmodel::ElementId>) -> i64 {
     let d = s.doc(50).unwrap();
-    range.filter_map(|i| (d.objects[i].raw_kind() == "Symb").then(|| d.objects[i].raw_int("sym")).flatten()).next().unwrap()
+    d.objs(&range).into_iter().find_map(|o| (o.raw_kind() == "Symb").then(|| o.raw_int("sym")).flatten()).unwrap()
 }
 
 fn rig(name: &str) -> Option<Rig> {
@@ -73,8 +73,8 @@ fn follow_now(r: &mut Rig, labels: &mut [PrincipleLabel], renames: &[(String, St
 
 /// Sets a field of the electrical sensor (`sTx1` = AKS, `sTyp` = article).
 fn set_field(r: &mut Rig, kind: &str, text: &str) {
-    let idx = r.dev.clone().find(|i| r.s.doc(50).unwrap().objects[*i].raw_kind() == kind).unwrap();
-    r.s.set_object_text_slots(50, idx, text);
+    let idx = r.dev.iter().copied().find(|i| r.s.doc(50).unwrap().obj(*i).unwrap().raw_kind() == kind).unwrap();
+    r.s.set_object_text(50, idx, text);
 }
 
 #[test]

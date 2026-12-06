@@ -16,7 +16,6 @@ use crate::plant::PlantModel;
 use crate::princlabel::{aggregate_for, symb_geometry};
 use mscatalog::Catalog;
 use msformat::draw::text_width;
-use msformat::model::Slot;
 use msformat::session::Session;
 use serde::{Deserialize, Serialize};
 
@@ -87,15 +86,15 @@ fn near(a: f64, b: f64) -> bool {
     (a - b).abs() <= TOL
 }
 
-fn find_oval(s: &Session, page: i64, p: [f64; 2]) -> Option<usize> {
+fn find_oval(s: &Session, page: i64, p: [f64; 2]) -> Option<kxmodel::ElementId> {
     let m = s.model(page)?;
     let fits = |b: [f64; 4]| near(b[0], p[0]) && near(b[1], p[1]) && near(b[2] - b[0], W) && near(b[3] - b[1], H);
-    m.shapes.iter().find(|x| x.kind == kxmodel::ShapeKind::Oval && x.bbox.is_some_and(fits)).map(|x| x.id.slot_in(&m))
+    m.shapes.iter().find(|x| x.kind == kxmodel::ShapeKind::Oval && x.bbox.is_some_and(fits)).map(|x| x.id)
 }
 
-fn find_text(s: &Session, page: i64, p: [f64; 2]) -> Option<usize> {
+fn find_text(s: &Session, page: i64, p: [f64; 2]) -> Option<kxmodel::ElementId> {
     let m = s.model(page)?;
-    m.texts.iter().find(|t| near(t.at[0], p[0]) && near(t.at[1], p[1])).map(|t| t.id.slot_in(&m))
+    m.texts.iter().find(|t| near(t.at[0], p[0]) && near(t.at[1], p[1])).map(|t| t.id)
 }
 
 /// Where the text of the mark at `slot` stands: centred in the oval.
@@ -126,7 +125,7 @@ pub fn create(s: &mut Session, page: i64, sym: i64, aks: &str, points: &[(String
 }
 
 /// The object indices of the marks (oval and text) at the symbol's frame `rect`; `None` if one is missing.
-fn objects_at(s: &Session, page: i64, rect: [f64; 4], codes: &[String]) -> Option<Vec<usize>> {
+fn objects_at(s: &Session, page: i64, rect: [f64; 4], codes: &[String]) -> Option<Vec<kxmodel::ElementId>> {
     let mut out = Vec::new();
     for (i, code) in codes.iter().enumerate() {
         let at = slot(rect, i);
@@ -143,7 +142,7 @@ pub fn remove(s: &mut Session, marks: &DpMarks) -> usize {
     let (here, there) = (stored_frame(marks, origin, rect), stored_frame(marks, old, rect));
     let idx = objects_at(s, marks.page, here, &marks.codes).or_else(|| objects_at(s, marks.page, there, &marks.codes)).unwrap_or_default();
     let n = idx.len();
-    s.delete_objects_slots(marks.page, &idx);
+    s.delete_objects(marks.page, &idx);
     n
 }
 
@@ -185,7 +184,7 @@ pub fn follow(s: &mut Session, marks: &mut Vec<DpMarks>, wanted: &std::collectio
         };
         if now != m.codes || turned {
             // other codes, or the symbol was turned: make the group again around the frame it has now
-            s.delete_objects_slots(m.page, &found);
+            s.delete_objects(m.page, &found);
             if draw(s, m.page, rect, &now).is_ok() {
                 m.codes = now;
                 m.at = [dp(origin[0]), dp(origin[1])];
@@ -193,7 +192,7 @@ pub fn follow(s: &mut Session, marks: &mut Vec<DpMarks>, wanted: &std::collectio
                 rep.changed += 1;
             }
         } else if at_old {
-            s.move_objects_slots(m.page, &found, dx, dy);
+            s.move_objects(m.page, &found, dx, dy);
             m.at = [dp(origin[0]), dp(origin[1])];
             rep.changed += 1;
         }

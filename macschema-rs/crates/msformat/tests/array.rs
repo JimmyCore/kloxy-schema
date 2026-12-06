@@ -49,10 +49,10 @@ fn pasted_terminals_count_on() {
     let mut names = Vec::new();
     for k in 1..=3 {
         let r = s.paste(page, &clip, 0.0, -40.0 * k as f64).unwrap();
-        assert_eq!(s.number_pasted_terminals(page, r.clone()), 1);
+        assert_eq!(s.number_pasted_terminals(page, &r), 1);
         let doc = s.doc(page).unwrap();
-        let new_id = doc.objects[r.clone()].iter().find(|o| o.raw_kind() == "Symb").and_then(|o| o.raw_int("sym")).unwrap();
-        let on_page = doc.objects[r].iter().find(|o| o.raw_kind() == "sAns").and_then(|o| o.text()).unwrap();
+        let new_id = doc.objs(&r).into_iter().find(|o| o.raw_kind() == "Symb").and_then(|o| o.raw_int("sym")).unwrap();
+        let on_page = doc.objs(&r).into_iter().find(|o| o.raw_kind() == "sAns").and_then(|o| o.text()).unwrap();
         let in_main = s.project().unwrap().symbols().find(|r| rec_index(r) == new_id).and_then(|r| r.get_all("ans").next().map(|l| l.value_str().trim().to_string())).unwrap();
         assert_eq!(on_page.trim(), in_main, "page and main.ewm agree");
         names.push(in_main);

@@ -153,7 +153,7 @@ fn field_meaning(key: &str) -> (String, &'static str) {
 }
 
 /// Zwischenspeicher der Anhaltspunkte: Blatt, Stand, Auswahl, Punkte.
-pub(crate) type GripCache = RefCell<Option<(i64, u64, Vec<usize>, Vec<(P, u8)>)>>;
+pub(crate) type GripCache = RefCell<Option<(i64, u64, Vec<kxmodel::ElementId>, Vec<(P, u8)>)>>;
 
 /// Höchstens so viele Geräte bekommen Anhaltspunkte (eine riesige Auswahl wäre nur Lärm).
 const MAX_GROUPS: usize = 60;
@@ -290,12 +290,12 @@ impl Workspace {
         }
         let gen = self.page_gen.get(&page).copied().unwrap_or(0);
         if let Some((pg, g, sel, grips)) = self.grip_cache.borrow().as_ref() {
-            if *pg == page && *g == gen && *sel == self.sel() {
+            if *pg == page && *g == gen && *sel == self.selection {
                 return grips.clone();
             }
         }
         let grips = self.grips_compute(page);
-        *self.grip_cache.borrow_mut() = Some((page, gen, self.sel(), grips.clone()));
+        *self.grip_cache.borrow_mut() = Some((page, gen, self.selection.clone(), grips.clone()));
         grips
     }
 

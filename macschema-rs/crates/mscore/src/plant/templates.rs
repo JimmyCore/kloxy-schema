@@ -152,7 +152,9 @@ mod firm_templates {
             let s = self.w.session.as_mut().unwrap();
             let r = s.place_symbol(self.page, &f, p, tag).unwrap_or_else(|| panic!("{id} nicht gesetzt"));
             let d = s.doc(self.page).unwrap();
-            r.filter(|i| d.objects[*i].raw_kind() == "sAns")
+            r.iter()
+                .filter_map(|i| d.slot_of(i.as_u32()))
+                .filter(|i| d.objects[*i].raw_kind() == "sAns")
                 .map(|i| (d.objects[i].text().unwrap_or_default().trim().to_string(), d.objects[i].raw_nums("pt").map(|v| [v[0], v[1]]).unwrap(), i))
                 .collect()
         }
@@ -197,9 +199,9 @@ mod firm_templates {
             for (sym, x, next) in ends {
                 let tag = s.break_tag_for(page, name, next);
                 if let Some(range) = s.place_symbol(page, &sym, [x, y], tag.as_deref()) {
-                    let pin = s.doc(page).and_then(|d| range.clone().find(|i| d.objects[*i].raw_kind() == "sAns" || d.objects[*i].raw_kind() == "Text"));
+                    let pin = s.doc(page).and_then(|d| range.iter().copied().find(|i| d.obj(*i).is_some_and(|o| o.raw_kind() == "sAns" || o.raw_kind() == "Text")));
                     if let Some(i) = pin {
-                        s.set_object_text_slots(page, i, name);
+                        s.set_object_text(page, i, name);
                     }
                 }
             }

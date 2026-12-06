@@ -52,9 +52,9 @@ fn a_new_point_takes_the_tag_of_its_counterpart_and_pairs() {
     let tag = s.break_tag_for(12, "L2", false);
     let range = s.place_symbol(12, &prv, [120.0, 1014.0], tag.as_deref()).unwrap();
     let doc = s.doc(12).unwrap();
-    let ai = range.clone().find(|i| doc.objects[*i].raw_kind() == "sAns").unwrap();
-    let id = doc.objects[range.clone().find(|i| doc.objects[*i].raw_kind() == "Symb").unwrap()].raw_int("sym").unwrap();
-    s.set_object_text_slots(12, ai, "L2");
+    let ai = range.iter().copied().find(|i| doc.obj(*i).unwrap().raw_kind() == "sAns").unwrap();
+    let id = doc.objs(&range).into_iter().find(|o| o.raw_kind() == "Symb").unwrap().raw_int("sym").unwrap();
+    s.set_object_text(12, ai, "L2");
     s.reassign_breaks().unwrap();
     // Sym 19 is `Verweis >` L2 on sheet 11: now linked with the new point
     let p = s.project().unwrap();
@@ -83,7 +83,7 @@ fn an_own_net_layout_pairs_with_the_sheet_before() {
     s.add_page_doc(14, form, "Eigenes Netz").unwrap();
     let clip = Session::macro_clipboard(&net).unwrap();
     let r = s.paste(14, &clip, 0.0, 0.0).unwrap();
-    let changed = s.fit_breaks(14, r.clone()).unwrap();
+    let changed = s.fit_breaks(14, &r).unwrap();
     assert!(changed > 0, "the points of sheet 11 had other tags than the ends of sheet 13");
     // every `<` on 14 whose potential ends with `>` on 13 is now linked to it
     let p = s.project().unwrap();
@@ -110,7 +110,8 @@ fn an_own_net_layout_pairs_with_the_sheet_before() {
     assert!(linked > 0);
     // the `>` ends have no counterpart after sheet 14: no old place text from sheet 11
     let d = s.doc(14).unwrap();
-    for (a, b) in d.groups().into_iter().filter(|(a, _)| r.contains(a)) {
+    let ids = d.ids();
+    for (a, b) in d.groups().into_iter().filter(|(a, _)| r.iter().any(|i| i.as_u32() == ids[*a])) {
         let objs = &d.objects[a..=b];
         if objs.iter().any(|o| o.raw_kind() == "Symb" && o.raw_int("ref").unwrap_or(0) <= 0 && o.raw_get("kind").map(|k| k.trim().eq_ignore_ascii_case("lAbb_nxt")).unwrap_or(false)) {
             for o in objs.iter().filter(|o| o.raw_kind() == "sLge") {
@@ -184,7 +185,7 @@ fn web_addresses_in_texts_are_found_and_open_from_the_pdf() {
     let mut s = Session::open(&dir).unwrap();
     s.ensure_loaded(13).unwrap();
     let i = s.add_text(13, [300.0, 300.0], "Datenblatt\nhttps://www.belimo.com/nv24a.pdf", 8.0).unwrap();
-    assert_eq!(s.url_of(13, eid(&s, 13, i)).as_deref(), Some("https://www.belimo.com/nv24a.pdf"));
+    assert_eq!(s.url_of(13, i).as_deref(), Some("https://www.belimo.com/nv24a.pdf"));
     let links = s.url_links(13);
     let (rect, url) = links.iter().find(|(_, u)| u.contains("nv24a")).expect("the new text is a link");
     let d = s.doc(13).unwrap();

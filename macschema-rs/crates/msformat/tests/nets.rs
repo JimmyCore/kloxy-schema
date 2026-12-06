@@ -170,12 +170,14 @@ fn terminal_on_wire() {
     // the terminal's connection lies on the wire: same potential as the wire
     let pot = s.potentials().unwrap();
     let doc = s.doc(12).unwrap();
-    let ans = r.clone().find(|i| doc.objects[*i].raw_kind() == "sAns").expect("connection");
+    // die Netze rechnen noch mit Plätzen (Etappe E2.4)
+    let slots: Vec<usize> = r.iter().filter_map(|i| doc.slot_of(i.as_u32())).collect();
+    let ans = slots.iter().copied().find(|i| doc.objects[*i].raw_kind() == "sAns").expect("connection");
     let wire = doc.objects.iter().position(|o| o.raw_kind() == "Line" && o.raw_nums("line").map(|v| v[0] == w[0] && v[1].min(v[3]) <= y && v[1].max(v[3]) >= y).unwrap_or(false)).expect("wire");
     assert_eq!(pot.of_object(12, ans), pot.of_object(12, wire));
     // the terminal is connected on both sides
     let f = s.check_connections().unwrap();
-    assert!(!f.iter().any(|x| x.page == 12 && x.text.contains("nicht angeschlossen") && x.objs.iter().any(|o| r.contains(o))), "{:?}", f);
+    assert!(!f.iter().any(|x| x.page == 12 && x.text.contains("nicht angeschlossen") && x.objs.iter().any(|o| slots.contains(o))), "{:?}", f);
     s.save().unwrap();
     verify(&dir, 0);
 }

@@ -41,7 +41,14 @@ impl Session {
 
     /// Inserts clipboard content shifted by (dx, dy). Devices get new Sym
     /// numbers; tags (BMK) are kept as in EWF (renumber afterwards).
-    pub fn paste(&mut self, num: i64, clip: &Clipboard, dx: f64, dy: f64) -> Option<std::ops::Range<usize>> {
+    /// Returns the ids of the new objects (in drawing order).
+    pub fn paste(&mut self, num: i64, clip: &Clipboard, dx: f64, dy: f64) -> Option<Vec<kxmodel::ElementId>> {
+        let r = self.paste_range(num, clip, dx, dy)?;
+        Some(self.ids_in(num, r))
+    }
+
+    /// Wie [`Session::paste`], mit dem Platzbereich der neuen Objekte (nur innerhalb des Formats).
+    pub(crate) fn paste_range(&mut self, num: i64, clip: &Clipboard, dx: f64, dy: f64) -> Option<std::ops::Range<usize>> {
         self.ensure_loaded(num).ok()?;
         let is_project = self.project().is_some();
         // devices without a main.ewm record (templates, standalone documents)

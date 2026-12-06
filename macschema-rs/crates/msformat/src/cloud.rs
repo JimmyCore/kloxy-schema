@@ -51,7 +51,7 @@ pub fn cloud_pts(rect: [f64; 4], bump: f64) -> Vec<P> {
 
 impl Session {
     /// Draws a revision cloud around `rect` into a sheet. Returns the object index.
-    pub fn add_revision_cloud(&mut self, num: i64, rect: [f64; 4]) -> Option<usize> {
+    pub fn add_revision_cloud(&mut self, num: i64, rect: [f64; 4]) -> Option<kxmodel::ElementId> {
         let w = (rect[2] - rect[0]).abs().max((rect[3] - rect[1]).abs());
         let bump = (w / 14.0).clamp(7.0, 14.0);
         let pts = cloud_pts(rect, bump);

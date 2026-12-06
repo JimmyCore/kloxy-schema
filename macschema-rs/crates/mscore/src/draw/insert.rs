@@ -11,7 +11,7 @@ use crate::draw::tools::Tool;
 use crate::out::{all_pages, no, ok};
 use crate::workspace::Workspace;
 use msformat::library::SymbolFile;
-use msformat::model::{Slot, Sym};
+use msformat::model::Sym;
 use msformat::session::swap::compatible;
 use msformat::session::{default_line_style, Session};
 use msproject::kits::{busy_heights, crossed_by, plan_missing, rail_geometry, rails_of, strip_context, Rail, KITS, RAIL_SETS};
@@ -149,7 +149,7 @@ impl Workspace {
                 let tag = s.break_tag_for(page, &r.name, next);
                 if let Some(range) = s.place_symbol(page, sym, [x, r.y], tag.as_deref()) {
                     // der Name der Unterbrechungsstelle steht in ihrem Anschluss (oder einem Text im Symbol)
-                    let pin = s.model(page).and_then(|m| m.device_of(range.start.eid(&m))?.texts.iter().find(|t| t.field == kxmodel::Field::Pin || t.field == kxmodel::Field::Label).map(|t| t.id));
+                    let pin = s.model(page).and_then(|m| m.device_of(*range.first()?)?.texts.iter().find(|t| t.field == kxmodel::Field::Pin || t.field == kxmodel::Field::Label).map(|t| t.id));
                     if let Some(i) = pin {
                         s.set_object_text(page, i, &r.name);
                     }
@@ -251,10 +251,10 @@ fn insert_own_net(w: &mut Workspace, page: i64, name_or_path: &str) -> CommandOu
         return no(w, "Einfügen nicht möglich.");
     };
     let s = w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
-    let tags = s.retag_pasted(page, r.clone());
-    s.number_pasted_terminals(page, r.clone());
-    let fitted = s.fit_breaks(page, r.clone());
-    w.select(page, r.collect::<Vec<usize>>());
+    let tags = s.retag_pasted(page, &r);
+    s.number_pasted_terminals(page, &r);
+    let fitted = s.fit_breaks(page, &r);
+    w.select_ids(page, r);
     w.touch_all();
     let mut m = format!("Netz „{name}“ eingesetzt");
     if tags > 0 {
@@ -450,7 +450,7 @@ pub fn apply_kit_at(w: &mut Workspace, page: i64, pt: P, k: usize) -> CommandOut
             return no(w, e);
         }
     }
-    let start = w.session.as_ref().and_then(|s| s.doc(page)).map(|d| d.objects.len()).unwrap_or(0);
+    let start = w.session.as_ref().map(|s| s.next_id(page)).unwrap_or(kxmodel::ElementId::from_u32(1));
     // zuerst die Leitungen (mit Punkten an den Schienen), dann die Geräte, dann die Klemmen auf die Leitungen
     {
         let s = w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
@@ -471,8 +471,8 @@ pub fn apply_kit_at(w: &mut Workspace, page: i64, pt: P, k: usize) -> CommandOut
         let Some(sym) = sym else { continue };
         w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").place_symbol(page, &sym, *at, bmk.as_deref());
     }
-    let end = w.session.as_ref().and_then(|s| s.doc(page)).map(|d| d.objects.len()).unwrap_or(start);
-    w.select(page, (start..end).collect::<Vec<usize>>());
+    let new = w.session.as_ref().map(|s| s.added_since(page, start)).unwrap_or_default();
+    w.select_ids(page, new);
     w.touch_all();
     ok(w, format!("{} gesetzt. Weiter klicken setzt den nächsten, Esc beendet.", KITS[k].name), all_pages(w))
 }
@@ -529,9 +529,9 @@ pub fn apply_macro_at(w: &mut Workspace, page: i64, path: &Path, at: Option<P>) 
         return no(w, "Einfügen nicht möglich.");
     };
     let s = w.session.as_mut().expect("Schema offen: der Plan weiter oben kam aus derselben Sitzung");
-    let tags = s.retag_pasted(page, r.clone());
-    let terms = s.number_pasted_terminals(page, r.clone());
-    w.select(page, r.collect::<Vec<usize>>());
+    let tags = s.retag_pasted(page, &r);
+    let terms = s.number_pasted_terminals(page, &r);
+    w.select_ids(page, r);
     w.touch_all();
     let mut m = format!("Makro {name} eingesetzt");
     if tags > 0 {
@@ -578,7 +578,7 @@ pub fn insert_date(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         w.drop_checkpoint();
         return no(w, "Datum einfügen nicht möglich.");
     };
-    w.select(page, vec![i]);
+    w.select_ids(page, [i]);
     w.touch(page);
     ok(w, format!("Datum {d} eingefügt."), vec![page])
 }
@@ -595,7 +595,7 @@ pub struct SwapCandidate {
 }
 
 /// Das einzelne gewählte Gerät: (Blatt, erstes Objekt der Gruppe, Art, Name, Kennzeichen).
-fn selected_device(w: &Workspace) -> Result<(i64, usize, String, String, String), String> {
+fn selected_device(w: &Workspace) -> Result<(i64, kxmodel::ElementId, String, String, String), String> {
     let page = w.sel_page;
     let s = w.session.as_ref().ok_or("Kein Schema geöffnet.")?;
     if s.project().is_none() {
@@ -612,7 +612,7 @@ fn selected_device(w: &Workspace) -> Result<(i64, usize, String, String, String)
     }
     let tag = d.text(&kxmodel::Field::Tag).map(|t| t.text.clone()).unwrap_or_default();
     let name = d.device.and_then(|id| s.project()?.sym(id.sym())?.get_str("name")).unwrap_or_default();
-    Ok((page, d.id.slot_in(&m), x.kind(d.id).to_string(), name, tag))
+    Ok((page, d.id, x.kind(d.id).to_string(), name, tag))
 }
 
 /// Symbole, die das gewählte Gerät ersetzen können: dieselbe Gruppe; `wide` = auch andere Geräteart derselben Gruppe
@@ -654,7 +654,7 @@ pub fn swap(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let r = w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").swap_symbol(page, idx, &sym);
     match r {
         Ok(range) => {
-            w.select(page, range.collect::<Vec<usize>>());
+            w.select_ids(page, range);
             w.touch(page);
             w.book.remember(&info.id);
             ok(w, format!("{} ersetzt durch {}.", tag.trim(), sym.name()), vec![page])

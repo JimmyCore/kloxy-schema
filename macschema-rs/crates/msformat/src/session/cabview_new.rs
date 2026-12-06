@@ -60,7 +60,7 @@ impl Session {
         let at: P = [240.0, 200.0];
         let letter_no = self.next_tag_number(num, "A");
         let tag = self.tag_text(&format!("A{letter_no}"));
-        let range = self.place_symbol(num, housing, at, Some(&tag)).ok_or("Das Gehäuse konnte nicht platziert werden.")?;
+        let range = self.place_symbol_range(num, housing, at, Some(&tag)).ok_or("Das Gehäuse konnte nicht platziert werden.")?;
         // the Sym of the housing
         let sym_id = {
             let doc = self.doc(num).ok_or("Blatt nicht geladen")?;

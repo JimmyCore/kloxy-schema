@@ -317,7 +317,7 @@ fn pipe_draws_a_medium_line_between_ports_as_one_undo_step() {
     for x in [300.0, 600.0] {
         let range = w.session.as_mut().unwrap().place_symbol(24, &pump, [x, 300.0], None).unwrap();
         let doc = w.session.as_ref().unwrap().doc(24).unwrap();
-        syms.push(range.clone().find_map(|i| doc.objects[i].raw_int("sym").filter(|_| doc.objects[i].raw_kind() == "Symb")).unwrap());
+        syms.push(doc.objs(&range).into_iter().find_map(|o| o.raw_int("sym").filter(|_| o.raw_kind() == "Symb")).unwrap());
     }
     w.touch(24);
     // das Prinzip-Blatt hat schon eigene Symbole; zählen sollen nur unsere beiden Pumpen
@@ -601,7 +601,7 @@ fn pipe_tool_previews_sets_the_start_and_draws_with_the_second_click_as_one_step
     for x in [300.0, 600.0] {
         let range = w.session.as_mut().unwrap().place_symbol(24, &pump, [x, 300.0], None).unwrap();
         let doc = w.session.as_ref().unwrap().doc(24).unwrap();
-        syms.push(range.clone().find_map(|i| doc.objects[i].raw_int("sym").filter(|_| doc.objects[i].raw_kind() == "Symb")).unwrap());
+        syms.push(doc.objs(&range).into_iter().find_map(|o| o.raw_int("sym").filter(|_| o.raw_kind() == "Symb")).unwrap());
     }
     w.touch(24);
     w.save().unwrap();

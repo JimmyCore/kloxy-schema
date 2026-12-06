@@ -19,7 +19,7 @@ fn new_type_and_terminal_appear_in_lists() {
     let lib = Library::open(&vendor().join("MacSchema_Data/Symbols.ewl"));
     let mut s = Session::open(&dir).unwrap();
     let r = s.place_symbol(12, &SymbolFile::load(&lib.find("ETX009").unwrap()).unwrap(), [1400.0, 300.0], Some("-X5")).unwrap();
-    s.set_device_type_slots(12, r.start + 1, "UT 10");
+    s.set_device_type(12, r[1], "UT 10");
     assert!(s.refresh_lists().unwrap() >= 2, "Stückliste and Klemmenplan rows updated");
     s.save().unwrap();
     let p = verify(&dir, 0);

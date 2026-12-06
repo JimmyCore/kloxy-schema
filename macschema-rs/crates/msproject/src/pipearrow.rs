@@ -49,7 +49,7 @@ pub fn arrow_size(m: &Medium) -> (f64, f64) {
 
 /// Puts a flow arrow on the line segment `a`–`b` at the point nearest to `p`, pointing along `dir`
 /// (`+1` = a→b, `-1` = b→a). Returns the new object.
-pub fn place_arrow(s: &mut Session, page: i64, m: &Medium, a: P, b: P, p: P, along: bool) -> Option<usize> {
+pub fn place_arrow(s: &mut Session, page: i64, m: &Medium, a: P, b: P, p: P, along: bool) -> Option<kxmodel::ElementId> {
     let (foot, d) = project(a, b, p)?;
     let dir = if along { d } else { [-d[0], -d[1]] };
     let (l, w) = arrow_size(m);
@@ -58,7 +58,7 @@ pub fn place_arrow(s: &mut Session, page: i64, m: &Medium, a: P, b: P, p: P, alo
 
 /// Puts the short code of the medium beside the line at the point nearest to `p` (above a
 /// horizontal line, right of a vertical one).
-pub fn place_label(s: &mut Session, page: i64, m: &Medium, a: P, b: P, p: P) -> Option<usize> {
+pub fn place_label(s: &mut Session, page: i64, m: &Medium, a: P, b: P, p: P) -> Option<kxmodel::ElementId> {
     let (foot, d) = project(a, b, p)?;
     let size = 9.0;
     let text = m.short.to_string();
@@ -71,7 +71,7 @@ pub fn place_label(s: &mut Session, page: i64, m: &Medium, a: P, b: P, p: P) -> 
 /// tool does: a path by line mode (`Ortho` = right angles), one `Line` per leg, junction dots where a
 /// leg ends on another line. Returns the new objects.
 #[allow(clippy::too_many_arguments)]
-pub fn route_pipe(s: &mut Session, page: i64, from: P, to: P, style: &Style, mode: crate::linemode::LineMode, obstacles: &[[f64; 4]], grid: f64) -> Vec<usize> {
+pub fn route_pipe(s: &mut Session, page: i64, from: P, to: P, style: &Style, mode: crate::linemode::LineMode, obstacles: &[[f64; 4]], grid: f64) -> Vec<kxmodel::ElementId> {
     let path = crate::linemode::route(mode, false, from, to, obstacles, grid);
     let mut new = Vec::new();
     for w in path.windows(2) {
@@ -216,9 +216,9 @@ mod tests {
         assert_eq!(new.len(), 2, "one corner");
         let d = s.doc(50).unwrap();
         for i in &new {
-            let v = d.objects[*i].raw_nums("line").unwrap();
+            let v = d.obj(*i).unwrap().raw_nums("line").unwrap();
             assert!(v[0] == v[2] || v[1] == v[3], "right angles: {v:?}");
-            assert!(crate::media::medium_of(&d.objects[*i].style).is_some_and(|m| m.short == "KW"));
+            assert!(crate::media::medium_of(&d.obj(*i).unwrap().style).is_some_and(|m| m.short == "KW"));
         }
         // the legs meet: the net has both
         let g = msformat::session::nets::page_graph(d);
@@ -279,22 +279,20 @@ mod tests {
         assert!(before.len() >= 2, "{before:?}");
         // a wire on the first port
         let w = s.add_line(50, before[0], [before[0][0] - 40.0, before[0][1]], &msformat::session::default_line_style()).unwrap();
-        let ids = s.doc(50).unwrap().ids();
-        let sel: Vec<kxmodel::ElementId> = range.clone().map(|i| kxmodel::ElementId::from_u32(ids[i])).collect();
-        assert_eq!(s.rotate_symbols(50, &sel, Transform::Rot90), 1);
+        assert_eq!(s.rotate_symbols(50, &range, Transform::Rot90), 1);
         let after = ports(&s);
         let rot = |p: [f64; 2]| [at[0] - (p[1] - at[1]), at[1] + (p[0] - at[0])];
         let mut want: Vec<[f64; 2]> = before.iter().map(|p| rot(*p)).collect();
         want.sort_by(|a, b| a[0].total_cmp(&b[0]).then(a[1].total_cmp(&b[1])));
         assert_eq!(after, want, "ports turned 90° left about the insertion point");
         // the wire end went with its port
-        let l = s.doc(50).unwrap().objects[w].raw_nums("line").unwrap();
+        let l = s.doc(50).unwrap().obj(w).unwrap().raw_nums("line").unwrap();
         assert_eq!([l[0], l[1]], rot(before[0]), "wire follows");
         // the picture turned with it: what is drawn spans the turned frame of the original
         let extent = |s: &Session| {
             let d = s.doc(50).unwrap();
             let mut prims = Vec::new();
-            for o in &d.objects[range.clone()] {
+            for o in d.objs(&range) {
                 msformat::draw::object_prims(d, o, &(), &mut prims);
             }
             let mut bb = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
@@ -311,12 +309,12 @@ mod tests {
         assert!(turned[0] > at[0] - 60.0 && turned[2] < at[0] + 60.0 && turned[1] > at[1] - 60.0 && turned[3] < at[1] + 60.0, "picture stays around the insertion point: {turned:?}");
         // four quarter turns are the identity; the file saves and reads back
         for _ in 0..3 {
-            s.rotate_symbols(50, &sel, Transform::Rot90);
+            s.rotate_symbols(50, &range, Transform::Rot90);
         }
         assert_eq!(ports(&s), before);
         let restored = extent(&s);
         assert!(restored[2] - restored[0] > 1.0);
-        s.rotate_symbols(50, &sel, Transform::Rot90);
+        s.rotate_symbols(50, &range, Transform::Rot90);
         s.save().unwrap();
         let mut again = Session::open(&dir).unwrap();
         again.ensure_loaded(50).unwrap();
@@ -342,13 +340,13 @@ mod tests {
         s.add_page_doc(50, doc, "Prinzip").unwrap();
         let hv = MEDIA.iter().find(|m| m.short == "HV").unwrap();
         let i = s.add_line(50, [100.0, 100.0], [300.0, 100.0], &crate::media::style(hv)).unwrap();
-        let line = s.doc(50).unwrap().objects[i].raw_nums("line").unwrap();
+        let line = s.doc(50).unwrap().obj(i).unwrap().raw_nums("line").unwrap();
         let (a, b) = ([line[0], line[1]], [line[2], line[3]]);
         let arrow = place_arrow(&mut s, 50, hv, a, b, [180.0, 104.0], true).unwrap();
-        let o = &s.doc(50).unwrap().objects[arrow];
+        let o = s.doc(50).unwrap().obj(arrow).unwrap();
         assert_eq!(o.raw_kind(), "Poly");
         let text = place_label(&mut s, 50, hv, a, b, [180.0, 104.0]).unwrap();
-        assert_eq!(s.doc(50).unwrap().objects[text].text().as_deref(), Some("HV"));
+        assert_eq!(s.doc(50).unwrap().obj(text).unwrap().text().as_deref(), Some("HV"));
         // the arrow is no wire: the line net stays one line
         let g = msformat::session::nets::page_graph(s.doc(50).unwrap());
         assert_eq!(g.nets.iter().map(|n| n.wires.len()).sum::<usize>(), 1);

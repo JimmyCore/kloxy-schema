@@ -13,7 +13,6 @@
 //! do not change them casually.
 
 use msformat::library::{Library, SymbolFile};
-use msformat::model::Slot;
 use msformat::session::{default_line_style, Session};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
@@ -242,7 +241,7 @@ pub fn run_tool(ctx: &mut ToolCtx, name: &str, input: &Value) -> ToolResult {
             let names: Vec<String> = pl.xs.iter().map(|px| fp.pins.iter().find(|p| ((pl.device[0] + p.1[0]) - px).abs() < 0.01).map(|p| p.0.trim().to_string()).unwrap_or_default()).collect();
             let syms = crate::feldabgang::FieldSyms { device: &sym_device, term_first: &sf, term_next: &sn, term_pe: sp.as_deref(), term_n: sno.as_deref(), cab_first: &cf, cab_next: &cn };
             let placed = crate::feldabgang::place(s, page, &pl, &names, &syms, true, false);
-            let handle = s.doc(page).and_then(|d| msformat::model::handle_at(d, placed.range.start));
+            let handle = placed.objects.first().map(|id| msformat::model::handle(*id));
             ctx.changed = true;
             let conductors: Vec<Value> = pl.xs.iter().zip(&names).map(|(px, n)| json!({"name": n, "x": r1(*px), "stub_top_y": r1(k + crate::feldabgang::STUB)})).collect();
             let line =
@@ -264,11 +263,10 @@ pub fn run_tool(ctx: &mut ToolCtx, name: &str, input: &Value) -> ToolResult {
             s.ensure_loaded(p).map_err(|e| e.to_string())?;
             let find = |id: &str| find_symbol(ctx.libs, id);
             let found: Vec<crate::standard::StdFinding> = crate::standard::check_with(&std, s, &find).into_iter().filter(|f| f.page == p).collect();
-            let doc = s.doc(p).ok_or("Blatt nicht gefunden")?;
             let f: Vec<Value> = found
                 .into_iter()
                 .map(|f| {
-                    let handles: Vec<u64> = f.objs.iter().filter_map(|i| msformat::model::handle_at(doc, *i)).collect();
+                    let handles: Vec<u64> = f.objs.iter().map(|i| msformat::model::handle(*i)).collect();
                     json!({"rule": f.rule.name(), "text": f.text, "fixable": matches!(f.fix, Some(crate::standard::StdFix::Styles { .. }) | Some(crate::standard::StdFix::Moves { .. }) | Some(crate::standard::StdFix::SymbolStyle { .. })), "handles": handles})
                 })
                 .collect();
@@ -333,7 +331,7 @@ pub fn run_tool(ctx: &mut ToolCtx, name: &str, input: &Value) -> ToolResult {
             let range = s.place_symbol(page, &sym, [x, y], tag.as_deref()).ok_or("Symbol konnte nicht platziert werden")?;
             let doc = s.doc(page).ok_or("Blatt nicht gefunden")?;
             let m = msformat::model::sheet(doc);
-            let dev = m.devices.iter().find(|d| d.id == range.start.eid(&m)).cloned().ok_or("Symbol konnte nicht platziert werden")?;
+            let dev = m.devices.iter().find(|d| range.first() == Some(&d.id)).cloned().ok_or("Symbol konnte nicht platziert werden")?;
             let pins: Vec<Value> = dev.pins.iter().map(|p| json!({"text": p.name, "x": r1(p.at[0]), "y": r1(p.at[1])})).collect();
             let (ken, bb) = (dev.tag(), dev.bbox);
             ctx.changed = true;
@@ -594,8 +592,8 @@ pub fn run_tool(ctx: &mut ToolCtx, name: &str, input: &Value) -> ToolResult {
                 ));
             }
             let s = ctx.session.as_mut().ok_or("Kein Dokument geöffnet")?;
-            let slot = s.add_text(page, [x, y], &text, size).ok_or("Text konnte nicht gesetzt werden")?;
-            let handle = s.doc(page).and_then(|d| msformat::model::handle_at(d, slot));
+            let id = s.add_text(page, [x, y], &text, size).ok_or("Text konnte nicht gesetzt werden")?;
+            let handle = msformat::model::handle(id);
             ctx.changed = true;
             Ok((json!({"handle": handle, "text": text}), format!("Link {}", label.unwrap_or(&url))))
         }
@@ -687,7 +685,7 @@ pub fn run_tool(ctx: &mut ToolCtx, name: &str, input: &Value) -> ToolResult {
                     }
                 }
                 if texts && !free_model.is_empty() {
-                    let mut changes: Vec<(usize, msformat::style::Attr, String)> = Vec::new();
+                    let mut changes: Vec<(kxmodel::ElementId, msformat::style::Attr, String)> = Vec::new();
                     let (mut n, mut left) = (0, 0);
                     for (i, pos, sz, face, font) in free_texts_at(doc) {
                         // Gegenstück: der nächste freie Text des Vorbilds, höchstens 60 pt entfernt
@@ -727,11 +725,10 @@ pub fn run_tool(ctx: &mut ToolCtx, name: &str, input: &Value) -> ToolResult {
             // nur Neues: was der Vorschlag auf seinem Blatt gezeichnet hat (Bestehendes behält sein Aussehen)
             if input.get("only_new").and_then(|v| v.as_bool()).unwrap_or(false) {
                 if let Some((pp, from)) = ctx.proposal.as_ref().map(|p| (p.page, p.new_from(s, p.page))) {
-                    let m = s.model(pp);
                     for f in fixes.iter_mut() {
                         if let crate::standard::StdFix::Styles { page, changes } = f {
                             if *page == pp {
-                                changes.retain(|c| m.as_ref().and_then(|m| m.at_pos(c.0)).is_some_and(|id| id >= from));
+                                changes.retain(|c| c.0 >= from);
                             }
                         }
                     }
@@ -794,7 +791,7 @@ pub fn run_tool(ctx: &mut ToolCtx, name: &str, input: &Value) -> ToolResult {
                     None => {}
                 }
             }
-            let targets: Vec<(kxmodel::ElementId, i32)> = ids_to.iter().map(|id| (*id, doc.objects[id.slot_in(&m)].style.tface())).collect();
+            let targets: Vec<(kxmodel::ElementId, i32)> = ids_to.iter().map(|id| (*id, doc.obj(*id).map_or(0, |o| o.style.tface()))).collect();
             if targets.is_empty() {
                 return Err("Unter diesen Handles ist kein Text. Texte der Geräte erreichst du über das Handle des Geräts (mit 'kind', z. B. 'sKen' für Kennzeichen).".into());
             }
@@ -818,9 +815,9 @@ pub fn run_tool(ctx: &mut ToolCtx, name: &str, input: &Value) -> ToolResult {
 }
 
 /// Freie Texte eines Blatts (nicht gesperrt, nicht leer, nicht Teil eines Geräts): Handle, Ort, Grösse, Schnitt, Schriftart.
-fn free_texts_at(doc: &msformat::doc::Doc) -> Vec<(usize, [f64; 2], f64, i32, String)> {
+fn free_texts_at(doc: &msformat::doc::Doc) -> Vec<(kxmodel::ElementId, [f64; 2], f64, i32, String)> {
     let m = msformat::model::sheet(doc);
-    m.texts.iter().filter(|t| !t.text.trim().is_empty()).map(|t| (t.id.slot_in(&m), t.at, t.size, doc.objects[t.id.slot_in(&m)].style.tface(), t.font.clone())).collect()
+    m.texts.iter().filter(|t| !t.text.trim().is_empty()).map(|t| (t.id, t.at, t.size, doc.obj(t.id).map_or(0, |o| o.style.tface()), t.font.clone())).collect()
 }
 
 fn free_texts(doc: &msformat::doc::Doc) -> Vec<([f64; 2], f64, i32, String)> {

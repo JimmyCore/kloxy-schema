@@ -298,7 +298,7 @@ mod tests {
         // eine neue Kennung nach dem Wiederholen trifft keine alte
         let n = s.add_point(102, [1.0, 1.0]).unwrap();
         let ids = s.doc(102).unwrap().ids();
-        assert_eq!(ids.iter().filter(|i| **i == ids[n]).count(), 1);
+        assert_eq!(ids.iter().filter(|i| **i == n.as_u32()).count(), 1);
     }
 
     #[test]
