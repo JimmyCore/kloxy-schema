@@ -77,19 +77,13 @@ pub fn plan(pins: &[(String, P)], at_x: f64, k: f64, b: &Bands) -> Result<Plan, 
 
 // ------------------------------------------------------------------------------ Symbole und Setzen
 
-/// Firmenbibliothek mit Feldgeräte-Kästen: hat sie Geräte, bietet die Feldgeräte-Liste nur diese an.
-fn is_kasten(p: &std::path::Path) -> bool {
-    p.to_string_lossy().contains(&format!("{}.ewl", crate::kastenlib::LIB_NAME))
-}
-
-/// Eigene Firmenbibliotheken (Kasten, Elektro): ihre Klemmen, Kabel und Geräte gleichen Namens gehen vor.
+/// Eigene Firmenbibliotheken («Firma …», z. B. Firma Elektro): ihre Klemmen, Kabel und Geräte gleichen Namens gehen vor.
 fn is_company(p: &std::path::Path) -> bool {
-    let s = p.to_string_lossy();
-    [crate::kastenlib::LIB_NAME, crate::elektrosymbols::LIB_NAME].iter().any(|n| s.contains(&format!("{n}.ewl")))
+    crate::symlibs::key_of(p).starts_with("firma")
 }
 
 /// Feldgeräte der Bibliotheken: Gerät (Art `MGer_M/B/Y`), mindestens zwei Anschlüsse, alle in einer Reihe.
-/// Sind Symbole der Firmenbibliothek „Firma Kasten“ da, gelten nur diese. Nach Namen sortiert.
+/// Nach Namen sortiert; gibt es einen Namen in mehreren Bibliotheken, gilt der der Firmenbibliothek.
 pub fn field_devices(index: &[crate::agent_tools::SymInfo]) -> Vec<&crate::agent_tools::SymInfo> {
     let ok = |s: &&crate::agent_tools::SymInfo| {
         let k = s.kind.trim();
@@ -97,9 +91,7 @@ pub fn field_devices(index: &[crate::agent_tools::SymInfo]) -> Vec<&crate::agent
         let rtd = k.starts_with("MGer_R") && s.name.to_lowercase().contains("fühler");
         s.device && (k.starts_with("MGer_M") || k.starts_with("MGer_B") || k.starts_with("MGer_Y") || rtd) && s.pins.len() >= 2 && s.pins.iter().all(|p| (p.1[1] - s.pins[0].1[1]).abs() < 0.01)
     };
-    let all: Vec<&crate::agent_tools::SymInfo> = index.iter().filter(ok).collect();
-    let company: Vec<&crate::agent_tools::SymInfo> = all.iter().copied().filter(|s| is_kasten(&s.path)).collect();
-    let mut v = if company.is_empty() { all } else { company };
+    let mut v: Vec<&crate::agent_tools::SymInfo> = index.iter().filter(ok).collect();
     // nach Namen, bei gleichem Namen das eigene zuerst (das Entdoppeln behält das erste)
     v.sort_by(|a, b| a.name.cmp(&b.name).then(is_company(&b.path).cmp(&is_company(&a.path))));
     v.dedup_by(|a, b| a.name == b.name);

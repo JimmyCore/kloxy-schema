@@ -346,7 +346,7 @@ fn base_tool_specs(p: &Perms) -> Vec<ToolSpec> {
     if p.read {
         v.push(tool(
             "list_symbol_libraries",
-            "Listet die geladenen Symbolbibliotheken: Name, Ordner, Zahl der Symbole, Sektoren mit Gruppen (Code, Name, Zahl) und ob sie beschreibbar sind (Firmenbibliotheken ja, Grundbibliotheken nein). Für Fragen zu Bibliotheken und vor export_symbols oder import_symbols.",
+            "Listet die geladenen Symbolbibliotheken in der Reihenfolge des Nutzers: Name, Ordner, Zahl der Symbole, ob ausgeschaltet (off: nicht angeboten), wie viele Doppel ausgeblendet sind, Sektoren mit Gruppen (Code, Name, Zahl) und ob sie beschreibbar sind (Firmenbibliotheken ja, Grundbibliotheken nein). Für Fragen zu Bibliotheken und vor export_symbols oder import_symbols.",
             json!({}),
             &[],
         ));

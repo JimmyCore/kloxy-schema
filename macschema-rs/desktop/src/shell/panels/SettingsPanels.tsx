@@ -20,6 +20,7 @@ import { GridControls } from "./GridControls";
 import { ProviderList } from "../../ai/ProviderList";
 import { VoiceDialog } from "../../ai/VoiceDialog";
 import { SheetThemePicker } from "./SheetThemePicker";
+import { LibrariesPane } from "./LibrariesPane";
 import { Btn, Note, RowAuto, Section, useAction, Win } from "./projectUi";
 
 // Symbole der neuen Befehle (die Tabelle in icons.tsx kennt sie nicht)
@@ -111,11 +112,12 @@ export function KeysPanel() {
 
 // ================================================================== Einstellungen
 
-type Cat = "look" | "draw" | "ki" | "folders" | "keys";
+type Cat = "look" | "draw" | "ki" | "libs" | "folders" | "keys";
 const CATS: { id: Cat; label: string }[] = [
   { id: "look", label: "Darstellung" },
   { id: "draw", label: "Zeichnen" },
   { id: "ki", label: "KI" },
+  { id: "libs", label: "Bibliotheken" },
   { id: "folders", label: "Ordner" },
   { id: "keys", label: "Tastenkürzel" },
 ];
@@ -248,14 +250,6 @@ export function SettingsPanel() {
         )}
         {cat === "folders" && (
           <MissingDirs.Provider value={res?.missing ?? []}>
-            <Section>Symbolbibliotheken</Section>
-            {s.paths.libraries.length === 0 && <PathRow label="Standard" value="" shown={res?.libraries[0] ?? ""} onPick={(d) => change({ paths: { libraries: [d] } })} onReset={() => undefined} />}
-            {s.paths.libraries.map((l, i) => (
-              <PathRow key={l} label={i === 0 ? "Standard" : "Weitere"} value={l} shown="" onPick={(d) => change({ paths: { libraries: s.paths.libraries.map((x, k) => (k === i ? d : x)) } })} onReset={() => change({ paths: { libraries: s.paths.libraries.filter((_, k) => k !== i) } })} />
-            ))}
-            <div className="sg-note is-under">
-              <Btn onClick={() => void open({ directory: true, multiple: false, title: "Symbolbibliothek (Ordner .ewl)" }).then((d) => d && !Array.isArray(d) && !s.paths.libraries.includes(d) && change({ paths: { libraries: [...s.paths.libraries, d] } }))}>Bibliothek hinzufügen …</Btn>
-            </div>
             <Section>Vorlagen und Daten</Section>
             <PathRow label="Formulare" value={s.paths.forms_dir} shown={res?.forms ?? ""} onPick={(d) => change({ paths: { forms_dir: d } })} onReset={() => change({ paths: { forms_dir: "" } })} />
             <PathRow label="Artikeldaten" value={s.paths.articles_dir} shown={res?.articles ?? ""} onPick={(d) => change({ paths: { articles_dir: d } })} onReset={() => change({ paths: { articles_dir: "" } })} />
@@ -269,6 +263,7 @@ export function SettingsPanel() {
             <Note check>Wer in den Ordner schreiben darf, regeln die Rechte des Laufwerks.</Note>
           </MissingDirs.Provider>
         )}
+        {cat === "libs" && <LibrariesPane />}
         {cat === "keys" && <KeysList height={440} />}
       </div>
       </div>

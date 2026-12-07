@@ -40,14 +40,14 @@ const fn p(key: &'static str, label: &'static str, ids: &'static [&'static str],
 
 /// Alle Rollen. Elektro zuerst; die Reihenfolge ist die der Schnellauswahl.
 pub const ROLES: &[RoleDef] = &[
-    e("klemme.erste", "Klemme, erste der Leiste", "Klemme", "MKle_X", &["FEX001", "FKX001", "ETX001"], &["klemme"]),
-    e("klemme.folgende", "Klemme, folgende", "", "mKle_X", &["FEX002", "FKX002", "ETX002"], &["klemme"]),
+    e("klemme.erste", "Klemme, erste der Leiste", "Klemme", "MKle_X", &["FEX001", "ETX001"], &["klemme"]),
+    e("klemme.folgende", "Klemme, folgende", "", "mKle_X", &["FEX002", "ETX002"], &["klemme"]),
     e("klemme.n", "Klemme N", "", "mKle_X", &["FEX003"], &["klemme n"]),
     e("klemme.pe", "Klemme PE", "", "mKle_X", &["FEX004", "ETX004"], &["klemme pe"]),
     e("klemme.trenn", "Trennklemme", "", "mKle_X", &["FEX005"], &["trennklemme"]),
     e("klemme.sicherung", "Sicherungsklemme", "", "mKle_X", &["FEX006"], &["sicherungsklemme"]),
-    e("leiter.erste", "Kabelader mit Kennzeichen", "", "MKab_W", &["FEW001", "FKW001", "ETW001"], &["leiter l (mit"]),
-    e("leiter.folgende", "Kabelader", "", "mKab_W", &["FEW002", "FKW002", "ETW002"], &["leiter l (ohne"]),
+    e("leiter.erste", "Kabelader mit Kennzeichen", "", "MKab_W", &["FEW001", "ETW001"], &["leiter l (mit"]),
+    e("leiter.folgende", "Kabelader", "", "mKab_W", &["FEW002", "ETW002"], &["leiter l (ohne"]),
     e("verweis.vor", "Verweis vor (>)", "", "lAbb_nxt", &["FEV001"], &["verweis"]),
     e("verweis.zurueck", "Verweis zurück (<)", "", "lAbb_prv", &["FEV002"], &["verweis"]),
     e("motor.3ph", "Motor 3~", "Motor 3~", "", &["FEM001", "ETM005"], &["drehstrommotor", "motor"]),
@@ -127,10 +127,7 @@ pub fn resolve<'a>(index: &'a [SymInfo], chosen: &BTreeMap<String, String>, key:
     if let Some(s) = chosen.get(key).and_then(|id| by_id(index, id)).filter(|s| kind_fits(r, s)) {
         return Some(s);
     }
-    // eine Vorgabe aus den Grundsymbolen (`ETX004`) gilt zuerst als Kopie der Firma Kasten (`FKX004`, gleiche Nummer)
-    let kasten = |id: &str| id.strip_prefix("ET").map(|rest| format!("{}{rest}", crate::kastenlib::SECTOR.0));
-    let ids = r.ids.iter().flat_map(|id| kasten(id).into_iter().chain(std::iter::once(id.to_string())));
-    if let Some(s) = ids.filter_map(|id| by_id(index, &id)).find(|s| kind_fits(r, s)) {
+    if let Some(s) = r.ids.iter().filter_map(|id| by_id(index, id)).find(|s| kind_fits(r, s)) {
         return Some(s);
     }
     // Prinzip-Symbole haben keine Elektro-Art: im Rückfall keine Klemme oder kein Motor mit passendem Namen
@@ -191,9 +188,9 @@ mod tests {
         let base: Vec<SymInfo> = idx.into_iter().filter(|s| s.id.starts_with("ET")).collect();
         assert_eq!(resolve(&base, &none, "klemme.erste").unwrap().id, "ETX001");
         assert_eq!(resolve(&base, &none, "motor.3ph").unwrap().id, "ETM005");
-        // ohne Firma Elektro: die Kopie der Firma Kasten vor dem Grundsymbol
+        // ohne Firma Elektro: das Grundsymbol der Vorgabe, keine Sonderrolle der alten Kasten-Bibliothek
         let kasten: Vec<SymInfo> = index().into_iter().filter(|s| !s.id.starts_with("FE")).collect();
-        assert_eq!(resolve(&kasten, &none, "klemme.pe").unwrap().id, "FKX004");
+        assert_eq!(resolve(&kasten, &none, "klemme.pe").unwrap().id, "ETX004");
         assert!(resolve(&base, &none, "klemme.n").is_none(), "keine Klemme N: kein Rückfall auf eine andere Klemme");
     }
 
