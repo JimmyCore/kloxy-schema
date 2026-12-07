@@ -168,7 +168,7 @@ impl Workspace {
         self.book.reload(paths);
         let libs: Vec<msformat::library::Library> = self.book.libraries().to_vec();
         if let Some(s) = self.session.as_mut() {
-            s.symbol_lookup = Some(Box::new(move |id: &str| libs.iter().find_map(|l| l.find(id)).and_then(|p| msformat::library::SymbolFile::load(&p).ok())));
+            s.symbol_lookup = Some(std::sync::Arc::new(move |id: &str| libs.iter().find_map(|l| l.find(id)).and_then(|p| msformat::library::SymbolFile::load(&p).ok())));
         }
     }
 }

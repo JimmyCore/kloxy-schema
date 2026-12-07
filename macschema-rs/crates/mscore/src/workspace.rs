@@ -2,14 +2,15 @@
 //! Entspricht `DocState` aus msedit, ohne Oberfläche (Entscheid E2: ein Besitzer des Zustands).
 
 use crate::base::symbols::{library_paths, SymbolBook};
+use crate::draw::pagejob::{ItemsGen, PageJob, PageOut};
 use crate::draw::tools::ToolState;
-use msformat::draw::{doc_items, doc_items_with, Item};
-use msformat::library::Article;
+use msformat::draw::Item;
 use msformat::session::{Session, Snapshot};
 use serde::Serialize;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::Instant;
 
 const UNDO_LIMIT: usize = 80;
@@ -106,7 +107,7 @@ pub struct Workspace {
     /// Änderungszähler: steigt bei jeder Änderung
     pub gen: u64,
     pub(crate) page_gen: HashMap<i64, u64>,
-    items: HashMap<i64, (u64, Rc<Vec<Item>>)>,
+    items: HashMap<i64, (ItemsGen, Arc<Vec<Item>>)>,
     /// Fangkandidaten je Blatt und Stand (siehe `draw::snap`)
     pub(crate) snap_cache: crate::draw::snap::SnapCache,
     /// Leitungsgeometrie je Blatt und Stand (Vorschau des Leitungswerkzeugs, Hover; siehe `draw::linetool`)
@@ -190,7 +191,7 @@ impl Workspace {
                 // Symbolbibliotheken: Zeichnungen mit Listen und Schaltschrank brauchen sie zum Darstellen
                 w.book = SymbolBook::load(&library_paths());
                 let libs: Vec<msformat::library::Library> = w.book.libraries().to_vec();
-                s.symbol_lookup = Some(Box::new(move |id: &str| libs.iter().find_map(|l| l.find(id)).and_then(|p| msformat::library::SymbolFile::load(&p).ok())));
+                s.symbol_lookup = Some(std::sync::Arc::new(move |id: &str| libs.iter().find_map(|l| l.find(id)).and_then(|p| msformat::library::SymbolFile::load(&p).ok())));
                 w.session = Some(s);
                 w.path = Some(path.to_path_buf());
                 w.load_kproject(path);
@@ -267,50 +268,46 @@ impl Workspace {
 
     // ---------------------------------------------------------------- Zeichenliste
 
-    pub fn page_items(&mut self, num: i64) -> Rc<Vec<Item>> {
-        let pg = self.page_gen.get(&num).copied().unwrap_or(0);
-        if let Some((g, it)) = self.items.get(&num) {
-            if *g == pg {
-                return it.clone();
-            }
-        }
-        let built = match &self.session {
-            Some(s) => match s.doc(num) {
-                Some(d) => {
-                    let lists = s.model(num).is_some_and(|m| !m.tables.is_empty());
-                    match s.project() {
-                        Some(p) if lists => {
-                            // Artikeldaten (Bilder und Masse der Schaltschrank-Ansicht) und Symbolbibliotheken (Gehäuse, Geräte)
-                            let arts: std::sync::Arc<Vec<Article>> = crate::docs::articles::articles_data(&Default::default());
-                            let lookup = |id: &str| s.symbol_lookup.as_ref().and_then(|f| f(id));
-                            doc_items_with(d, &s.logos(), &msformat::lists::ProjectLists::new(p, &arts).with_symbols(&lookup))
-                        }
-                        _ => doc_items(d, &s.logos()),
-                    }
-                }
-                None => vec![],
-            },
-            None => vec![],
-        };
-        let it = Rc::new(built);
-        self.items.insert(num, (pg, it.clone()));
+    /// Die Zeichenliste eines Blatts, aus dem Zwischenspeicher, solange sich das Blatt nicht geändert hat.
+    pub fn page_items(&mut self, num: i64) -> Arc<Vec<Item>> {
+        let job = self.page_job(num);
+        let it = job.items();
+        self.take_items(job.num, job.gen, it.clone());
         it
     }
 
+    /// Das Bild eines Blatts für die Oberfläche: Zeichenliste mit Hinweisen, kodiert, und die Rechenzeit (µs).
     pub fn page_bytes(&mut self, num: i64) -> (Vec<u8>, u64) {
-        let t = Instant::now();
-        let items = self.page_items(num);
-        let header = self.session.as_ref().and_then(|s| s.doc(num)).map(|d| d.header()).unwrap_or_default();
-        // leere Felder der SPS-Symbole: graue Hinweise, nur am Bildschirm (nicht in page_items, also nicht im PDF)
-        let hints = crate::plant::plcdraw::hints(self, num);
-        let bytes = if hints.is_empty() {
-            crate::draw::wire::encode_page(&header, &items)
-        } else {
-            let mut all = items.as_ref().clone();
-            all.extend(hints);
-            crate::draw::wire::encode_page(&header, &all)
-        };
-        (bytes, t.elapsed().as_micros() as u64)
+        let out = self.page_job(num).run();
+        self.take_page(&out);
+        (out.bytes, out.us)
+    }
+
+    /// Auftrag für das Bild eines Blatts (Tempo-Plan P2): auf einer Lese-Kopie, damit es ausserhalb des Kern-Threads
+    /// gerechnet werden kann. Die Zeichenliste aus dem Zwischenspeicher fährt mit, wenn sie zum Stand passt.
+    pub fn page_job(&self, num: i64) -> PageJob {
+        let gen = self.items_gen(num);
+        let items = self.items.get(&num).filter(|(g, _)| *g == gen).map(|(_, it)| it.clone());
+        PageJob { view: self.session.as_ref().map(|s| s.read_view()), num, gen, items }
+    }
+
+    /// Ergebnis eines [`PageJob`]: die neu gerechnete Zeichenliste in den Zwischenspeicher, wenn das Blatt noch den
+    /// Stand des Auftrags hat.
+    pub fn take_page(&mut self, out: &PageOut) {
+        if let Some(it) = &out.built {
+            self.take_items(out.num, out.gen, it.clone());
+        }
+    }
+
+    /// Stand, zu dem eine Zeichenliste gilt (siehe `PageJob::gen`).
+    fn items_gen(&self, num: i64) -> ItemsGen {
+        (self.page_gen.get(&num).copied().unwrap_or(0), self.session.as_ref().and_then(|s| s.doc(num)).map_or(0, |d| d.gen()))
+    }
+
+    fn take_items(&mut self, num: i64, gen: ItemsGen, it: Arc<Vec<Item>>) {
+        if self.items_gen(num) == gen {
+            self.items.insert(num, (gen, it));
+        }
     }
 
     // ---------------------------------------------------------------- Änderungen

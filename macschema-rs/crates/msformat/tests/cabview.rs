@@ -329,7 +329,7 @@ fn geometry_and_placing_at_a_position() {
     let Some((_base, dir)) = setup("cabgeo") else { return };
     let mut s = Session::open(&dir).unwrap();
     let libs = libs();
-    s.symbol_lookup = Some(Box::new(move |id: &str| libs.iter().find_map(|l| l.find(id)).and_then(|f| SymbolFile::load(&f).ok())));
+    s.symbol_lookup = Some(std::sync::Arc::new(move |id: &str| libs.iter().find_map(|l| l.find(id)).and_then(|f| SymbolFile::load(&f).ok())));
     s.ensure_loaded(18).unwrap();
     let g = s.cabinet_geometry(18);
     assert_eq!(g.len(), 1);

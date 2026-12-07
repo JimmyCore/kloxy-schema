@@ -259,11 +259,16 @@ pub fn implemented() -> Vec<&'static str> {
     mscore::commands::implemented()
 }
 
-/// Zeichenliste eines Blatts als ArrayBuffer; die letzten 8 Byte sind die Rechenzeit des Kerns (µs, u64).
+/// Zeichenliste eines Blatts als ArrayBuffer; die letzten 8 Byte sind die Rechenzeit (µs, u64). Gerechnet wird
+/// ausserhalb des Kern-Threads auf einer Lese-Kopie (Tempo-Plan P2), die Zeichenliste geht danach in seinen
+/// Zwischenspeicher.
 #[tauri::command]
 pub async fn page(core: State<'_, CoreHandle>, num: i64) -> Result<Response, String> {
-    let (mut bytes, us) = core.call(move |c| c.page_bytes(num)).await?;
-    bytes.extend_from_slice(&us.to_le_bytes());
+    let job = core.call(move |c| c.page_job(num)).await?;
+    let mut out = tauri::async_runtime::spawn_blocking(move || job.run()).await.map_err(|e| e.to_string())?;
+    let mut bytes = std::mem::take(&mut out.bytes);
+    bytes.extend_from_slice(&out.us.to_le_bytes());
+    core.post(move |c| c.take_page(&out));
     Ok(Response::new(bytes))
 }
 

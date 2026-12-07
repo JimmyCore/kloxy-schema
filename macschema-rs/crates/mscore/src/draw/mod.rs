@@ -12,6 +12,9 @@ mod line_tests;
 pub mod linetool;
 pub mod modify;
 pub mod moving;
+pub mod pagejob;
+#[cfg(test)]
+mod pagejob_tests;
 pub mod place;
 #[cfg(test)]
 mod place_tests;

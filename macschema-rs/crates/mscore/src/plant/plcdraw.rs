@@ -1776,8 +1776,7 @@ pub fn sheet(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
 // ------------------------------------------------------------------ Bildschirm-Hinweise
 
 /// Graue Hinweise in leeren Feldern der SPS-Symbole eines Blatts (nur Bildschirm).
-pub fn hints(w: &Workspace, page: i64) -> Vec<msformat::draw::Item> {
-    let Some(s) = w.session.as_ref() else { return vec![] };
+pub fn hints(s: &msformat::session::Session, page: i64) -> Vec<msformat::draw::Item> {
     let (Some(d), Some(p)) = (s.doc(page), s.project()) else { return vec![] };
     let roles: HashMap<i64, PlcRole> = p.symbols().filter_map(|r| Some((rec_index(r), ps::role_of(r.get_str("sign")?.trim())?))).collect();
     if roles.is_empty() {
