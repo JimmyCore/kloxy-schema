@@ -611,7 +611,7 @@ fn selected_device(w: &Workspace) -> Result<(i64, kxmodel::ElementId, String, St
         return Err("Gerät ohne Art.".into());
     }
     let tag = d.text(&kxmodel::Field::Tag).map(|t| t.text.clone()).unwrap_or_default();
-    let name = d.device.and_then(|id| s.project()?.sym(id.sym())?.get_str("name")).unwrap_or_default();
+    let name = d.placement.and_then(|id| s.project()?.sym(id.sym())?.get_str("name")).unwrap_or_default();
     Ok((page, d.id, x.kind(d.id).to_string(), name, tag))
 }
 

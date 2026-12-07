@@ -771,7 +771,7 @@ fn assign_native(w: &mut Workspace, page: i64, sym: i64, master: i64, aks: Strin
             return Ok((format!("AKS {aks} steht schon da."), Touch::Nothing));
         }
         // ein Symbol ohne Feld für die AKS bekommt eines
-        let has = s.model(page).is_some_and(|m| m.texts_of_device(sym.dev()).any(|t| t.field == kxmodel::Field::Text(3)));
+        let has = s.model(page).is_some_and(|m| m.texts_of(sym.dev()).any(|t| t.field == kxmodel::Field::Text(3)));
         if !has {
             let fields = vec![("sTx3", aks.clone())];
             let at = princlabel::native_layout(s, page, sym, &fields);

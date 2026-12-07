@@ -172,12 +172,12 @@ pub fn label_report_with(s: &Session, pot: &Potentials, chan: &ChanReport, templ
     for (num, _) in s.page_list() {
         let Some(m) = s.model(num) else { continue };
         for d in &m.devices {
-            if let Some(sym) = d.device.map(|x| x.sym()).filter(|x| *x > 0) {
+            if let Some(sym) = d.placement.map(|x| x.sym()).filter(|x| *x > 0) {
                 symb.entry(sym).or_insert((num, d.symbol, Some(d.at)));
             }
         }
         for t in m.dev_texts() {
-            if let Some(sym) = t.device.map(|x| x.sym()).filter(|x| *x > 0) {
+            if let Some(sym) = t.placement.map(|x| x.sym()).filter(|x| *x > 0) {
                 fields.entry(sym).or_default().push((t.field.clone(), num, t.id, t.text.clone()));
             }
         }

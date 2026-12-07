@@ -7,7 +7,7 @@
 //! erscheint nicht als gelöscht und neu. Daraus entstehen das Protokoll der Agenten, die Zählung eines Vorschlags der KI
 //! und später Rückgängig ohne Schnappschuss.
 
-use crate::{Class, Device, ElementId, FieldKind, Sheet, What, P};
+use crate::{Class, ElementId, FieldKind, Placement, Sheet, What, P};
 use std::collections::HashMap;
 
 /// Was das Element im Modell ist, mit dem, was ein Mensch zum Wiedererkennen braucht.
@@ -229,13 +229,13 @@ pub fn elem_of(s: &Sheet, id: ElementId) -> Elem {
     }
 }
 
-fn device_elem(d: &Device) -> Elem {
+fn device_elem(d: &Placement) -> Elem {
     Elem::Device { tag: d.tag(), class: d.class }
 }
 
 fn diff_devices(before: &Sheet, after: &Sheet, out: &mut Vec<Op>) {
-    let b: HashMap<ElementId, &Device> = before.devices.iter().map(|d| (d.id, d)).collect();
-    let a: HashMap<ElementId, &Device> = after.devices.iter().map(|d| (d.id, d)).collect();
+    let b: HashMap<ElementId, &Placement> = before.devices.iter().map(|d| (d.id, d)).collect();
+    let a: HashMap<ElementId, &Placement> = after.devices.iter().map(|d| (d.id, d)).collect();
     let mut ops: Vec<Op> = Vec::new();
     for d in &after.devices {
         let Some(old) = b.get(&d.id) else {
@@ -264,8 +264,8 @@ fn diff_devices(before: &Sheet, after: &Sheet, out: &mut Vec<Op>) {
 }
 
 /// Hat sich am Gerät mehr geändert als das Kennzeichen (Typ, Anschlüsse, Symbol, Schrift)?
-fn other_change(a: &Device, b: &Device) -> bool {
-    let strip = |d: &Device| {
+fn other_change(a: &Placement, b: &Placement) -> bool {
+    let strip = |d: &Placement| {
         let mut d = d.clone();
         d.texts.retain(|t| t.field != crate::Field::Tag);
         d.bbox = None;
@@ -473,8 +473,8 @@ mod tests {
     use super::*;
     use crate::{DevText, Field, FreeText, Junction, Role, Wire};
 
-    fn dev(id: u32, tag: &str, at: P) -> Device {
-        Device {
+    fn dev(id: u32, tag: &str, at: P) -> Placement {
+        Placement {
             id: ElementId::from_u32(id),
             members: vec![ElementId::from_u32(id), ElementId::from_u32(id + 1)],
             symbol: ElementId::from_u32(id),
@@ -485,14 +485,14 @@ mod tests {
             at,
             bbox: None,
             frame: None,
-            device: None,
+            placement: None,
             master: None,
             pins: vec![],
-            texts: vec![DevText { id: ElementId::from_u32(id + 1), field: Field::Tag, text: tag.into(), size: 10.0, bold: false, font: String::new(), device: None, align: None, at: Some(at) }],
+            texts: vec![DevText { id: ElementId::from_u32(id + 1), field: Field::Tag, text: tag.into(), size: 10.0, bold: false, font: String::new(), placement: None, align: None, at: Some(at) }],
         }
     }
 
-    fn sheet(devices: Vec<Device>, wires: Vec<Wire>, texts: Vec<FreeText>, junctions: Vec<Junction>) -> Sheet {
+    fn sheet(devices: Vec<Placement>, wires: Vec<Wire>, texts: Vec<FreeText>, junctions: Vec<Junction>) -> Sheet {
         let mut s = Sheet { devices, wires, texts, junctions, ..Default::default() };
         let mut order: Vec<ElementId> = s.devices.iter().flat_map(|d| d.members.clone()).collect();
         order.extend(s.wires.iter().map(|w| w.id));
@@ -527,7 +527,7 @@ mod tests {
 
     #[test]
     fn a_new_tag_is_a_text_change_of_the_device_and_deletions_are_listed() {
-        let t = FreeText { id: ElementId::from_u32(7), text: "alt".into(), at: [0.0, 0.0], size: 10.0, bold: false, font: String::new(), device: None };
+        let t = FreeText { id: ElementId::from_u32(7), text: "alt".into(), at: [0.0, 0.0], size: 10.0, bold: false, font: String::new(), placement: None };
         let j = Junction { id: ElementId::from_u32(8), at: [5.0, 5.0] };
         let before = sheet(vec![dev(1, "-K1", [0.0, 0.0])], vec![wire(5, [0.0, 0.0], [0.0, 50.0])], vec![t.clone()], vec![j]);
         let after = sheet(vec![dev(1, "-K2", [0.0, 0.0])], vec![wire(5, [0.0, 0.0], [0.0, 80.0])], vec![FreeText { text: "neu".into(), ..t }], vec![]);

@@ -47,7 +47,7 @@ impl Workspace {
                 v.extend(s.url_links(*n).into_iter().map(|(rect, u)| PdfLink { rect, uri: Some(u), ..Default::default() }));
                 // Verweise Prinzip ↔ Elektro: zum Symbol der Gegenseite
                 for (rect, pg, sym) in xref.get(n).cloned().unwrap_or_default() {
-                    let Some(at) = s.locate_sym(sym).and_then(|(p, _)| s.model(p)).and_then(|m| m.device_by_id(sym.dev()).map(|d| d.at)) else {
+                    let Some(at) = s.locate_sym(sym).and_then(|(p, _)| s.model(p)).and_then(|m| m.placement(sym.dev()).map(|d| d.at)) else {
                         continue;
                     };
                     if let Some(page) = done.iter().position(|m| *m == pg) {

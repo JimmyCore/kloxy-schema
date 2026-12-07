@@ -174,17 +174,17 @@ impl Session {
 
     /// Objekte (ganze Gruppe) des Geräts mit Datensatz `sym` auf Blatt `num`; `None`, wenn es dort nicht steht.
     pub fn device_objects(&self, num: i64, sym: i64) -> Option<Vec<kxmodel::ElementId>> {
-        Some(self.model(num)?.device_by_id(crate::model::device_id(sym))?.members.clone())
+        Some(self.model(num)?.placement(crate::model::placement_id(sym))?.members.clone())
     }
 
     /// Objekt des Symbols des Geräts mit Datensatz `sym` auf Blatt `num`.
     pub fn device_symbol(&self, num: i64, sym: i64) -> Option<kxmodel::ElementId> {
-        self.model(num)?.device_by_id(crate::model::device_id(sym)).map(|d| d.symbol)
+        self.model(num)?.placement(crate::model::placement_id(sym)).map(|d| d.symbol)
     }
 
     /// Anschlüsse (`sAns`) des Geräts mit Datensatz `sym` auf Blatt `num`, in der Reihenfolge des Symbols.
     pub fn device_pins(&self, num: i64, sym: i64) -> Vec<kxmodel::ElementId> {
-        self.model(num).and_then(|m| m.device_by_id(crate::model::device_id(sym)).map(|d| d.pins.iter().map(|p| p.id).collect())).unwrap_or_default()
+        self.model(num).and_then(|m| m.placement(crate::model::placement_id(sym)).map(|d| d.pins.iter().map(|p| p.id).collect())).unwrap_or_default()
     }
 
     /// `Sym` index of the device group that contains object `id`.

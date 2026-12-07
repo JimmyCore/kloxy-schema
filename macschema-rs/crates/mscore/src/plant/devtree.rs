@@ -169,7 +169,7 @@ impl Workspace {
     /// Das Gerät zum Symbol `sym` auf Blatt `page`: alle Objektnummern der Gruppe (leer, wenn es nicht dort steht).
     pub fn locate_symbol(&self, page: i64, sym: i64) -> Vec<kxmodel::ElementId> {
         let Some(m) = self.session.as_ref().and_then(|s| s.model(page)) else { return vec![] };
-        m.device_by_id(sym.dev()).map(|d| d.members.clone()).unwrap_or_default()
+        m.placement(sym.dev()).map(|d| d.members.clone()).unwrap_or_default()
     }
 
     /// Objekte des Blatts nach Typ. Formularteile (gesperrte Rahmen, Schriftfeld) fehlen.
@@ -188,7 +188,7 @@ impl Workspace {
         for (a, _) in &groups {
             let Some(dv) = m.at_pos(*a).and_then(|id| m.device_of(id)) else { continue };
             let tag = dv.tag();
-            let sym = dv.device.and_then(|id| s.project().and_then(|p| p.sym(id.sym())));
+            let sym = dv.placement.and_then(|id| s.project().and_then(|p| p.sym(id.sym())));
             let name = sym.and_then(|r| r.get_str("name")).unwrap_or_default().trim().to_string();
             let kind = x.kind(dv.id).to_string();
             let bb = dv.bbox;

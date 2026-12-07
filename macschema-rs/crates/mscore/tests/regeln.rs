@@ -44,7 +44,7 @@ fn model(w: &Workspace) -> std::sync::Arc<kxmodel::Sheet> {
 }
 
 /// Ein Gerät mit Kennzeichen und eine Leitung an einem seiner Anschlüsse.
-fn device_with_wire(w: &Workspace) -> (kxmodel::Device, kxmodel::ElementId) {
+fn device_with_wire(w: &Workspace) -> (kxmodel::Placement, kxmodel::ElementId) {
     let m = model(w);
     for d in m.devices.iter().filter(|d| !d.tag().is_empty()) {
         if let Some(wire) = m.wires.iter().find(|x| d.pins.iter().any(|p| kxmodel::same(p.at, x.a) || kxmodel::same(p.at, x.b))) {

@@ -9,6 +9,7 @@
 //! `nums("pt")`, `kind() == "Symb"`). Ein Test in `msformat` zählt die verbleibenden Rohzugriffe.
 
 mod conductor;
+mod devices;
 mod header;
 mod id;
 mod kind;
@@ -16,10 +17,11 @@ pub mod op;
 mod sheet;
 
 pub use conductor::{Conductor, End, Net};
+pub use devices::{Device, Devices, PlacementInfo};
 pub use header::PageHeader;
-pub use id::{DeviceId, ElementId};
+pub use id::{DeviceId, ElementId, PlacementId};
 pub use kind::{Align, Class, Field, FieldKind, Role};
-pub use sheet::{DevPart, DevText, Device, FormItem, FormKind, FreeText, Junction, ListOf, Pin, Shape, ShapeKind, Sheet, Table, TableKind, What, Wire};
+pub use sheet::{DevPart, DevText, FormItem, FormKind, FreeText, Junction, ListOf, Pin, Placement, Shape, ShapeKind, Sheet, Table, TableKind, What, Wire};
 
 /// Punkt in Seiteneinheiten (x nach rechts, y nach oben, Ursprung unten links).
 pub type P = [f64; 2];

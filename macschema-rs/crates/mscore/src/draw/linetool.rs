@@ -228,7 +228,7 @@ impl Workspace {
                     let Some(pin) = d.pins.iter().find(|p| p.id == id) else { continue };
                     let p = pin.at;
                     // der Anschluss selbst steht im Graphen, wenn er zu einem Symbol gehört (er trägt den Verweis seines Geräts)
-                    let sym = d.device.map(|x| x.sym()).filter(|s| *s > 0);
+                    let sym = d.placement.map(|x| x.sym()).filter(|s| *s > 0);
                     let own = sym.is_some() as usize;
                     syms.extend(sym);
                     let conn = g.wire_ends_at(p) + g.wires_through(p) > 0 || g.pins_at(p) > own;

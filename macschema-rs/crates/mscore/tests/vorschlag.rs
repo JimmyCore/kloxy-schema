@@ -2,7 +2,7 @@
 //! Blatt des Vorschlags; Verwerfen nimmt nur die Änderungen der KI zurück, Rückgängig nur seine. Am Beispielprojekt
 //! Mehrzweckhalle Nord.
 
-use kxmodel::{Device, ElementId, Sheet};
+use kxmodel::{ElementId, Placement, Sheet};
 use mscore::ai::agents::Store;
 use mscore::{exec, exec_arg, InputEv, Workspace};
 use serde_json::json;
@@ -44,17 +44,17 @@ fn model(w: &Workspace) -> Arc<Sheet> {
     w.session.as_ref().unwrap().model(PAGE).unwrap()
 }
 
-fn device(w: &Workspace, id: ElementId) -> Device {
+fn device(w: &Workspace, id: ElementId) -> Placement {
     model(w).devices.iter().find(|d| d.id == id).expect("Gerät da").clone()
 }
 
 /// Zwei Geräte, die keine Leitung verbindet (eines für die KI, eines für den Nutzer), und eine Leitung an keinem von
 /// beiden.
-fn two_devices_and_a_wire(w: &Workspace) -> (Device, Device, ElementId) {
+fn two_devices_and_a_wire(w: &Workspace) -> (Placement, Placement, ElementId) {
     let m = model(w);
-    let at = |d: &Device, p: kxmodel::P| d.pins.iter().any(|q| kxmodel::same(q.at, p));
-    let wired = |d: &Device, x: &kxmodel::Wire| at(d, x.a) || at(d, x.b);
-    let devs: Vec<&Device> = m.devices.iter().filter(|d| !d.tag().is_empty() && !d.pins.is_empty()).collect();
+    let at = |d: &Placement, p: kxmodel::P| d.pins.iter().any(|q| kxmodel::same(q.at, p));
+    let wired = |d: &Placement, x: &kxmodel::Wire| at(d, x.a) || at(d, x.b);
+    let devs: Vec<&Placement> = m.devices.iter().filter(|d| !d.tag().is_empty() && !d.pins.is_empty()).collect();
     for a in &devs {
         for b in devs.iter().filter(|b| b.id != a.id) {
             if m.wires.iter().any(|x| wired(a, x) && wired(b, x)) {
@@ -72,7 +72,7 @@ fn two_devices_and_a_wire(w: &Workspace) -> (Device, Device, ElementId) {
 const STEP: f64 = 10.0;
 
 /// Der Nutzer schiebt `d` mit der Pfeiltaste um `dx` Rasterschritte (ein eigener Rückgängig-Schritt).
-fn nudge(w: &mut Workspace, d: &Device, dx: f64) {
+fn nudge(w: &mut Workspace, d: &Placement, dx: f64) {
     w.age_nudge(Duration::from_secs(60));
     w.select_ids(PAGE, d.members.iter().copied());
     let r = exec_arg(w, "edit.nudge", Some(&format!("dx={dx};dy=0")));

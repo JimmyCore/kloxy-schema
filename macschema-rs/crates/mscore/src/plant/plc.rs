@@ -492,7 +492,7 @@ fn assign_native(w: &mut Workspace, d: &super::plcnative::Derived, args: &[(Stri
         let (pg, _) = s.sym_objects(row)?;
         let m = s.model(pg)?;
         // die Kanalzeile steht meist in einer gesperrten Gruppe
-        let t = m.dev_texts().chain(m.locked_devices.iter().flat_map(|d| &d.texts)).filter(|t| t.device == Some(row.dev()) && t.field == field).min_by_key(|t| (m.pos_of(t.id), t.id))?;
+        let t = m.dev_texts().chain(m.locked_devices.iter().flat_map(|d| &d.texts)).filter(|t| t.placement == Some(row.dev()) && t.field == field).min_by_key(|t| (m.pos_of(t.id), t.id))?;
         Some((pg, t.id))
     });
     let Some((pg, i)) = found else { return out(w, false, "Die Kanalzeile hat dieses Feld nicht.", vec![]) };

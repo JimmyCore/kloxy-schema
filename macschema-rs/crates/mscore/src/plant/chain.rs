@@ -373,7 +373,7 @@ impl Workspace {
             d.devices
                 .iter()
                 .filter(|g| placed.objects.contains(&g.symbol))
-                .filter_map(|g| g.device.map(|x| x.sym()))
+                .filter_map(|g| g.placement.map(|x| x.sym()))
                 .find(|y| p.sym(*y).is_some_and(|r| trimmed(r, "kind").starts_with("MGer")))
                 .ok_or("Das Feldgerät fehlt im Abgang.")?
         };
@@ -510,7 +510,7 @@ impl Workspace {
         let r = s.place_symbol(page, &file, at, None).ok_or("SPS-Box konnte nicht gesetzt werden.")?;
         let bx = {
             let d = s.model(page).ok_or("Blatt nicht geladen.")?;
-            d.device_id_of(r.iter().copied()).map(|x| x.sym()).ok_or("SPS-Box ohne Symbolnummer.")?
+            d.placement_of(r.iter().copied()).map(|x| x.sym()).ok_or("SPS-Box ohne Symbolnummer.")?
         };
         s.plc_link(bx, ch.row)?;
         // Signalader(n) von über den Klemmen bis an die Box-Klemmen
@@ -537,7 +537,7 @@ impl Workspace {
 fn device_text_fields(s: &msformat::session::Session, page: i64, dev: i64, src: &ChainSrc) -> Vec<(&'static str, [f64; 2], f64)> {
     use kxmodel::Field;
     let (Some(d), Some(x)) = (s.model(page), s.ewf(page)) else { return vec![] };
-    let mut own: Vec<&kxmodel::DevText> = d.texts_of_device(dev.dev()).filter(|t| t.field != Field::Pin && t.field != Field::Label).collect();
+    let mut own: Vec<&kxmodel::DevText> = d.texts_of(dev.dev()).filter(|t| t.field != Field::Pin && t.field != Field::Label).collect();
     own.sort_by_key(|t| (d.pos_of(t.id), t.id));
     let missing: Vec<&'static str> =
         ["sTx1", "sTx2", "sTx3"].into_iter().enumerate().filter(|(i, _)| !src.texts[*i].is_empty() && !own.iter().any(|t| t.field == Field::Text(*i as u8 + 1))).map(|(_, k)| k).collect();
@@ -561,7 +561,7 @@ fn device_text_fields(s: &msformat::session::Session, page: i64, dev: i64, src: 
 
 fn princlabel_geometry(s: &msformat::session::Session, page: i64, sym: i64) -> Option<([f64; 2], [f64; 4])> {
     let m = s.model(page)?;
-    let d = m.device_by_id(sym.dev())?;
+    let d = m.placement(sym.dev())?;
     Some((d.at, s.ewf(page)?.rect(d.symbol)?))
 }
 

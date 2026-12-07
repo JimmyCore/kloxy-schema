@@ -15,7 +15,7 @@
 //! Befunde werden je Blatt und Regel zusammengefasst und tragen ihre Korrektur mit sich
 //! ([`StdFix`]); ausgeführt wird sie vom Editor (ein Rückgängig-Schritt).
 
-use kxmodel::{Class, Device, ElementId, Field, Sheet};
+use kxmodel::{Class, ElementId, Field, Placement, Sheet};
 use msformat::doc::Doc;
 use msformat::library::SymbolFile;
 use msformat::model::Sym;
@@ -250,12 +250,12 @@ fn num(v: f64) -> String {
 }
 
 /// Kennzeichen eines Geräts, wenn es eines hat.
-fn tag_text(d: &Device) -> Option<String> {
+fn tag_text(d: &Placement) -> Option<String> {
     d.text(&Field::Tag).map(|t| t.text.trim().to_string()).filter(|t| !t.is_empty())
 }
 
 /// Bezugspunkt eines Geräts: erster Anschluss.
-fn ref_point(d: &Device) -> Option<[f64; 2]> {
+fn ref_point(d: &Placement) -> Option<[f64; 2]> {
     d.pins.first().map(|p| p.at)
 }
 
@@ -349,7 +349,7 @@ pub fn check_page(std: &Standard, page: i64, doc: &Doc, m: &Sheet, strip_of: &dy
         let snap = |v: f64, z: f64| z + ((v - z) / g).round() * g;
         let mut moves = Vec::new();
         let mut objs = Vec::new();
-        let mut moved: Vec<&Device> = Vec::new();
+        let mut moved: Vec<&Placement> = Vec::new();
         for dev in &m.devices {
             // Klemmen richtet die Klemmenprüfung aus, Verweise stehen am Rand
             if dev.class == Class::Terminal || dev.class.is_reference() || doc.obj(dev.symbol).is_none_or(|o| o.is_locked()) {
@@ -381,7 +381,7 @@ pub fn check_page(std: &Standard, page: i64, doc: &Doc, m: &Sheet, strip_of: &dy
             if doc.obj(si).is_none_or(|o| o.is_locked()) {
                 continue;
             }
-            let sym = d.device.map(|x| x.sym()).unwrap_or(0);
+            let sym = d.placement.map(|x| x.sym()).unwrap_or(0);
             let strip = strip_of(sym).unwrap_or(-sym);
             strip_sym.entry(strip).or_insert(sym);
             if let Some(p) = ref_point(d) {

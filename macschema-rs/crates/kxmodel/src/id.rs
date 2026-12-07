@@ -3,7 +3,7 @@
 //! Die Fachlogik vergleicht, speichert und sortiert Kennungen, rechnet aber nie mit ihnen. Was die Zahl bedeutet, weiss
 //! nur der Adapter eines Formats. Eine `ElementId` bleibt dem Element, solange das Blatt offen ist, auch wenn davor
 //! Elemente gelöscht oder eingefügt werden (Etappe E2); den Platz in der Zeichenreihenfolge nennt `Sheet::pos_of`.
-//! Eine `DeviceId` ist in EWF der Symboldatensatz.
+//! Eine `PlacementId` ist in EWF der Symboldatensatz (`Sym`), eine `DeviceId` das Kennzeichen (`Ken`).
 
 /// Kennung eines Elements auf einem Blatt (Gerät, Text, Leitung, Verbindungspunkt …). Die Ordnung ist die Reihenfolge, in
 /// der die Elemente entstanden sind, nicht die Zeichenreihenfolge (die nennt `Sheet::pos_of`). Mit dem Merkmal `serde`
@@ -31,8 +31,24 @@ impl std::fmt::Display for ElementId {
     }
 }
 
-/// Kennung eines Geräts im Projekt, gleich auf allen Blättern: Kennzeichen, Texte und Darstellungen desselben Geräts
-/// tragen sie.
+/// Kennung einer Darstellung im Projekt (Spule, Kontakt, Klemme, Prinzipsymbol), gleich auf allen Blättern: das Symbol
+/// und die Texte der Darstellung tragen sie. Welches Gerät sie zeigt, sagt `Devices::device_of`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct PlacementId(i64);
+
+impl PlacementId {
+    /// Nur für den Adapter eines Formats.
+    pub const fn from_i64(n: i64) -> PlacementId {
+        PlacementId(n)
+    }
+
+    /// Nur für den Adapter eines Formats.
+    pub const fn as_i64(self) -> i64 {
+        self.0
+    }
+}
+
+/// Kennung eines Geräts im Projekt (Regel M3): ein Kennzeichen mit allen seinen Darstellungen auf allen Blättern.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct DeviceId(i64);
 

@@ -6,6 +6,7 @@
 
 pub mod cabview;
 pub mod cloud;
+pub mod devices;
 pub mod doc;
 pub mod draw;
 pub mod dxf;

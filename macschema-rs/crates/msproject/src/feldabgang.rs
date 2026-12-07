@@ -178,7 +178,7 @@ pub struct Placed {
 }
 
 /// Das eben gesetzte Gerät (Objekte `r`) aus dem Modell des Blatts.
-fn placed(doc: &Doc, r: &[kxmodel::ElementId]) -> Option<kxmodel::Device> {
+fn placed(doc: &Doc, r: &[kxmodel::ElementId]) -> Option<kxmodel::Placement> {
     let m = msformat::model::sheet(doc);
     m.devices.iter().find(|d| r.first() == Some(&d.id)).cloned()
 }
@@ -214,7 +214,7 @@ pub fn place(s: &mut Session, page: i64, pl: &Plan, names: &[String], y: &FieldS
     }
     let ken = master.clone().and_then(|r| {
         let d = s.doc(page)?;
-        let sym_id = placed(d, &r)?.device?.sym();
+        let sym_id = placed(d, &r)?.placement?.sym();
         s.project()?.sym(sym_id)?.get_str("ken")?.trim().parse::<i64>().ok()
     });
     if let Some(k) = ken {
@@ -271,7 +271,7 @@ pub fn layout_of(doc: &Doc) -> Option<(f64, Option<Bands>)> {
     let mut cab: Vec<f64> = Vec::new();
     let mut dev: Vec<f64> = Vec::new();
     for x in &xs {
-        let below = |want: &dyn Fn(&kxmodel::Device) -> bool| {
+        let below = |want: &dyn Fn(&kxmodel::Placement) -> bool| {
             m.devices.iter().filter(|d| want(d) && (d.at[0] - x).abs() < 0.5 && d.at[1] < k - 0.5 && d.at[1] > k - 400.0).map(|d| k - d.at[1]).fold(f64::MAX, f64::min)
         };
         let c = below(&|d| d.class == kxmodel::Class::Cable);

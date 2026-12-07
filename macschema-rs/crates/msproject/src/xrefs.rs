@@ -128,7 +128,7 @@ fn place_for(s: &Session, page: i64, sym: i64) -> Option<([f64; 2], [i64; 2], f6
     let (m, x) = (s.model(page)?, s.ewf(page)?);
     // Rahmen, ob Kennzeichen, ob rechtsbündig (`tjust 2`)
     let texts: Vec<([f64; 4], bool, bool)> = m
-        .texts_of_device(sym.dev())
+        .texts_of(sym.dev())
         .filter(|t| t.field != kxmodel::Field::Pin && t.field != kxmodel::Field::Label && !t.text.trim().is_empty())
         .filter_map(|t| x.rect(t.id).map(|r| (r, t.field == kxmodel::Field::Tag, t.align == Some(kxmodel::Align::Right))))
         .collect();
@@ -274,7 +274,7 @@ pub struct XrefFinding {
 
 fn text_at(s: &Session, page: i64, p: [f64; 2]) -> Option<kxmodel::ElementId> {
     let m = s.model(page)?;
-    m.texts.iter().find(|t| t.device.is_none() && (t.at[0] - p[0]).abs() <= TOL && (t.at[1] - p[1]).abs() <= TOL).map(|t| t.id)
+    m.texts.iter().find(|t| t.placement.is_none() && (t.at[0] - p[0]).abs() <= TOL && (t.at[1] - p[1]).abs() <= TOL).map(|t| t.id)
 }
 
 /// Verweistexte prüfen. `pvals`: Werte der Prinzip-Gruppen ([`crate::princlabel::collect_values`]).
@@ -356,7 +356,7 @@ pub fn findings(s: &Session, chan: &ChanReport, labels: &[PrincipleLabel], elec:
         }
         let (Some(m), Some(x)) = (s.model(page), s.ewf(page)) else { continue };
         for d in &m.devices {
-            let Some(sym) = d.device.map(|x| x.sym()).filter(|x| *x > 0) else { continue };
+            let Some(sym) = d.placement.map(|x| x.sym()).filter(|x| *x > 0) else { continue };
             if labels.iter().any(|l| l.page == page && l.sym == sym) || s.master_sym(sym).is_some() {
                 continue;
             }

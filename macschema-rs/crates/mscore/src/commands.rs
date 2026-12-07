@@ -887,7 +887,7 @@ fn set_tag(w: &mut Workspace, tag: &str) -> CommandOut {
     let Some((page, _, _, k, _)) = selected_device(w) else { return failed(w, "Kein Gerät gewählt.") };
     // mit der Pfadregel: ein von Hand gesetztes Kennzeichen bleibt (fixiert); „auto“ gibt es der Regel zurück
     if w.tag_rule_on() {
-        let sym = w.session.as_ref().and_then(|s| s.model(page)).and_then(|m| m.device_of(k).and_then(|d| d.device.map(|x| x.sym())));
+        let sym = w.session.as_ref().and_then(|s| s.model(page)).and_then(|m| m.device_of(k).and_then(|d| d.placement.map(|x| x.sym())));
         let ken = sym.and_then(|s| msproject::xrefs::ken_of_sym(w.session.as_ref()?, s));
         if tag.eq_ignore_ascii_case("auto") {
             let Some(ken) = ken else { return failed(w, "Das Gerät hat kein Kennzeichen.") };

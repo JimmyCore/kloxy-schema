@@ -332,7 +332,7 @@ impl Workspace {
             let m = s.model(page)?;
             let found = sel.iter().find_map(|i| {
                 let d = m.device_of(*i)?;
-                let sym = d.device.map(|x| x.sym()).filter(|x| *x > 0)?;
+                let sym = d.placement.map(|x| x.sym()).filter(|x| *x > 0)?;
                 Some((sym, d.symbol, Some(d.symbol_name.clone()).filter(|n| !n.is_empty())))
             });
             found?

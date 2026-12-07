@@ -1,9 +1,10 @@
 //! Ein Blatt als Modell: Geräte, Leitungen, Verbindungspunkte, freie Texte, Grafik, Formular.
 //!
-//! Jedes Element trägt seine feste Kennung (`ElementId`); ein Gerät dazu die Kennungen seiner Teile (`members`).
-//! Texte und Darstellungen desselben Geräts tragen seine `DeviceId`.
+//! Jedes Element trägt seine feste Kennung (`ElementId`); die Darstellung eines Geräts (`Placement`) dazu die Kennungen
+//! ihrer Teile (`members`) und ihre Kennung im Projekt (`PlacementId`), die auch ihre Texte tragen. Welches Gerät sie
+//! zeigt, sagt das Geräteverzeichnis des Projekts (`crate::Devices`, Regel M3).
 
-use crate::{Align, Class, DeviceId, ElementId, Field, PageHeader, Rect, Role, P};
+use crate::{Align, Class, ElementId, Field, PageHeader, PlacementId, Rect, Role, P};
 
 /// Anschluss eines Geräts.
 #[derive(Clone, Debug, PartialEq)]
@@ -23,17 +24,18 @@ pub struct DevText {
     pub size: f64,
     pub bold: bool,
     pub font: String,
-    /// Gerät, zu dem der Text gehört (dasselbe wie beim Symbol des Geräts)
-    pub device: Option<DeviceId>,
+    /// Darstellung, zu der der Text gehört (dieselbe wie beim Symbol)
+    pub placement: Option<PlacementId>,
     /// Ausrichtung, wenn angegeben
     pub align: Option<Align>,
     /// Punkt des Texts: bei Anschluss und Anschlusspunkt der Punkt selbst, sonst die Ecke des Textrahmens
     pub at: Option<P>,
 }
 
-/// Ein Gerät auf dem Blatt (eine Symbolgruppe).
+/// Darstellung eines Geräts auf dem Blatt (eine Symbolgruppe): Spule, Kontakt, Klemme, Prinzipsymbol. Das Gerät selbst
+/// (Kennzeichen, Ort, alle seine Darstellungen) steht im Geräteverzeichnis des Projekts (`crate::Devices`).
 #[derive(Clone, Debug, PartialEq)]
-pub struct Device {
+pub struct Placement {
     /// Kennung des Geräts auf dem Blatt (das erste seiner Teile)
     pub id: ElementId,
     /// alle Teile, in Zeichenreihenfolge: Symbol, Texte, Anschlüsse, Rahmen
@@ -53,15 +55,15 @@ pub struct Device {
     pub bbox: Option<Rect>,
     /// Rahmen der Zeichnung des Symbols (ohne Texte), x0, y0, x1, y1
     pub frame: Option<Rect>,
-    /// Gerät im Projekt (gleich auf allen Blättern)
-    pub device: Option<DeviceId>,
-    /// Teilsymbol: das Gerät des Hauptsymbols, z. B. ein Kontakt auf seine Spule
-    pub master: Option<DeviceId>,
+    /// Kennung dieser Darstellung im Projekt
+    pub placement: Option<PlacementId>,
+    /// Teilsymbol: die Darstellung des Hauptsymbols, z. B. ein Kontakt auf seine Spule
+    pub master: Option<PlacementId>,
     pub pins: Vec<Pin>,
     pub texts: Vec<DevText>,
 }
 
-impl Device {
+impl Placement {
     /// Text einer Art (der erste, wenn es mehrere gibt).
     pub fn text(&self, field: &Field) -> Option<&DevText> {
         self.texts.iter().find(|t| &t.field == field)
@@ -132,8 +134,8 @@ pub struct FreeText {
     pub size: f64,
     pub bold: bool,
     pub font: String,
-    /// Gerät, zu dem der Text gehört (Beschriftung im Prinzipschema)
-    pub device: Option<DeviceId>,
+    /// Darstellung, zu der der Text gehört (Beschriftung im Prinzipschema)
+    pub placement: Option<PlacementId>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -265,10 +267,10 @@ pub enum What {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Sheet {
     pub header: PageHeader,
-    pub devices: Vec<Device>,
+    pub devices: Vec<Placement>,
     /// gesperrte Symbolgruppen: gehören zum Formular (`form`), lassen sich aber wie Geräte lesen, z. B. die Kanalzeilen
     /// einer SPS-Karte, die mit der Karte gesperrt sind
-    pub locked_devices: Vec<Device>,
+    pub locked_devices: Vec<Placement>,
     pub wires: Vec<Wire>,
     pub junctions: Vec<Junction>,
     /// Leiter: Züge von Leitungsstücken mit ihren Enden (Regel M4)
@@ -330,7 +332,7 @@ impl Sheet {
     }
 
     /// Das Gerät, zu dem ein Element gehört.
-    pub fn device_of(&self, id: ElementId) -> Option<&Device> {
+    pub fn device_of(&self, id: ElementId) -> Option<&Placement> {
         // ein von Hand gebautes Blatt (Tests) hat keine Zuordnung je Element: dann über die Teile der Geräte
         if self.what.is_empty() {
             return self.devices.iter().find(|d| d.contains(id));
@@ -363,13 +365,13 @@ impl Sheet {
     }
 
     /// Das Gerät auf diesem Blatt.
-    pub fn device_by_id(&self, device: DeviceId) -> Option<&Device> {
-        self.devices.iter().find(|d| d.device == Some(device))
+    pub fn placement(&self, placement: PlacementId) -> Option<&Placement> {
+        self.devices.iter().find(|d| d.placement == Some(placement))
     }
 
     /// Alle Gerätetexte eines Geräts: die in seiner Gruppe und lose, die zu ihm gehören.
-    pub fn texts_of_device(&self, device: DeviceId) -> impl Iterator<Item = &DevText> {
-        self.dev_texts().filter(move |t| t.device == Some(device))
+    pub fn texts_of(&self, placement: PlacementId) -> impl Iterator<Item = &DevText> {
+        self.dev_texts().filter(move |t| t.placement == Some(placement))
     }
 
     /// Alle Gerätetexte des Blatts: die der Geräte, dann die losen.
@@ -387,25 +389,25 @@ impl Sheet {
     }
 
     /// Gerät oder gesperrte Symbolgruppe, zu der ein Element gehört.
-    pub fn group_of(&self, id: ElementId) -> Option<&Device> {
+    pub fn group_of(&self, id: ElementId) -> Option<&Placement> {
         self.device_of(id).or_else(|| self.locked_devices.iter().find(|d| d.contains(id)))
     }
 
     /// Gerät oder gesperrte Symbolgruppe eines Geräts.
-    pub fn group_by_device(&self, device: DeviceId) -> Option<&Device> {
-        self.device_by_id(device).or_else(|| self.locked_devices.iter().find(|d| d.device == Some(device)))
+    pub fn group_by_placement(&self, placement: PlacementId) -> Option<&Placement> {
+        self.placement(placement).or_else(|| self.locked_devices.iter().find(|d| d.placement == Some(placement)))
     }
 
     /// Gerät (im Projekt) des ersten Geräts, zu dem eines der Elemente gehört.
-    pub fn device_id_of(&self, ids: impl IntoIterator<Item = ElementId>) -> Option<DeviceId> {
-        ids.into_iter().find_map(|i| self.device_of(i)).and_then(|d| d.device)
+    pub fn placement_of(&self, ids: impl IntoIterator<Item = ElementId>) -> Option<PlacementId> {
+        ids.into_iter().find_map(|i| self.device_of(i)).and_then(|d| d.placement)
     }
 
     /// Teile eines Geräts auf dem Blatt: das erste Element je Textart und die Anschlüsse in Reihenfolge.
-    pub fn parts_of_device(&self, device: DeviceId) -> (std::collections::HashMap<Field, ElementId>, Vec<ElementId>) {
+    pub fn parts_of(&self, placement: PlacementId) -> (std::collections::HashMap<Field, ElementId>, Vec<ElementId>) {
         let mut f = std::collections::HashMap::new();
         let mut pins = Vec::new();
-        let mut all: Vec<&DevText> = self.texts_of_device(device).collect();
+        let mut all: Vec<&DevText> = self.texts_of(placement).collect();
         all.sort_by_key(|t| (self.pos_of(t.id), t.id));
         for t in all {
             if t.field == Field::Pin {
@@ -445,12 +447,12 @@ impl Sheet {
     }
 
     /// Geräte einer Klasse.
-    pub fn of_class(&self, class: Class) -> impl Iterator<Item = &Device> {
+    pub fn of_class(&self, class: Class) -> impl Iterator<Item = &Placement> {
         self.devices.iter().filter(move |d| d.class == class)
     }
 
     /// Feldgeräte.
-    pub fn field_devices(&self) -> impl Iterator<Item = &Device> {
+    pub fn field_devices(&self) -> impl Iterator<Item = &Placement> {
         self.devices.iter().filter(|d| d.class.is_field())
     }
 
@@ -471,7 +473,7 @@ impl Sheet {
     }
 
     /// Alle Anschlüsse mit ihrem Gerät.
-    pub fn pins(&self) -> impl Iterator<Item = (&Device, &Pin)> {
+    pub fn pins(&self) -> impl Iterator<Item = (&Placement, &Pin)> {
         self.devices.iter().flat_map(|d| d.pins.iter().map(move |p| (d, p)))
     }
 
@@ -503,8 +505,8 @@ mod tests {
         ElementId::from_u32(n)
     }
 
-    fn dev(first: u32, class: Class, role: Role, at: P) -> Device {
-        Device {
+    fn dev(first: u32, class: Class, role: Role, at: P) -> Placement {
+        Placement {
             id: e(first),
             members: (first..=first + 2).map(e).collect(),
             symbol: e(first + 1),
@@ -515,7 +517,7 @@ mod tests {
             at,
             bbox: None,
             frame: None,
-            device: None,
+            placement: None,
             master: None,
             pins: vec![],
             texts: vec![],
@@ -534,7 +536,7 @@ mod tests {
             ],
             ..Default::default()
         };
-        s.devices[0].texts.push(DevText { id: e(1), field: Field::Tag, text: " -X1\n".into(), size: 12.0, bold: false, font: String::new(), device: None, align: None, at: None });
+        s.devices[0].texts.push(DevText { id: e(1), field: Field::Tag, text: " -X1\n".into(), size: 12.0, bold: false, font: String::new(), placement: None, align: None, at: None });
         assert_eq!(s.terminal_rows(), vec![(830.0, vec![400.0]), (434.0, vec![100.0, 120.0])]);
         assert_eq!(s.device_of(e(4)).map(|d| d.id), Some(e(3)));
         assert_eq!(s.devices[1].last(), e(5));
@@ -547,24 +549,24 @@ mod tests {
     }
 
     fn text(id: u32, field: Field, device: i64) -> DevText {
-        DevText { id: e(id), field, text: String::new(), size: 10.0, bold: false, font: String::new(), device: Some(DeviceId::from_i64(device)), align: None, at: None }
+        DevText { id: e(id), field, text: String::new(), size: 10.0, bold: false, font: String::new(), placement: Some(PlacementId::from_i64(device)), align: None, at: None }
     }
 
     #[test]
     fn locked_groups_and_parts_of_a_device() {
-        let d = DeviceId::from_i64;
+        let d = PlacementId::from_i64;
         let mut card = dev(0, Class::PlcModule, Role::Main, [100.0, 500.0]);
-        card.device = Some(d(7));
+        card.placement = Some(d(7));
         card.texts = vec![text(2, Field::Text(4), 7), text(1, Field::Tag, 7), text(2, Field::Pin, 7)];
         let mut row = dev(10, Class::PlcModule, Role::LinkedPart, [140.0, 480.0]);
-        row.device = Some(d(8));
+        row.placement = Some(d(8));
         let s = Sheet { devices: vec![card], locked_devices: vec![row], loose_texts: vec![text(20, Field::Desc, 7), text(21, Field::Pin, 7)], ..Default::default() };
         // gesperrte Gruppe: kein Gerät, aber als Gruppe lesbar
-        assert!(s.device_of(e(11)).is_none() && s.device_by_id(d(8)).is_none());
-        assert_eq!(s.group_of(e(11)).and_then(|x| x.device), Some(d(8)));
-        assert_eq!(s.group_by_device(d(8)).map(|x| x.id), Some(e(10)));
-        assert_eq!(s.device_id_of([e(5), e(1)]), Some(d(7)));
-        let (f, pins) = s.parts_of_device(d(7));
+        assert!(s.device_of(e(11)).is_none() && s.placement(d(8)).is_none());
+        assert_eq!(s.group_of(e(11)).and_then(|x| x.placement), Some(d(8)));
+        assert_eq!(s.group_by_placement(d(8)).map(|x| x.id), Some(e(10)));
+        assert_eq!(s.placement_of([e(5), e(1)]), Some(d(7)));
+        let (f, pins) = s.parts_of(d(7));
         assert_eq!((f.get(&Field::Tag), f.get(&Field::Text(4)), f.get(&Field::Desc)), (Some(&e(1)), Some(&e(2)), Some(&e(20))));
         assert_eq!(pins, vec![e(2), e(21)]);
         assert!(!s.has(e(0)), "ein von Hand gebautes Blatt hat keine Zuordnung je Element");

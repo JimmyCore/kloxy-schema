@@ -10,7 +10,8 @@
 use crate::doc::{Doc, Obj};
 use crate::style::{self, Attr};
 use kxmodel::{
-    Align, Class, DevPart, DevText, Device, DeviceId, ElementId, Field, FieldKind, FormItem, FormKind, FreeText, Junction, ListOf, Pin, Role, Shape, ShapeKind, Sheet, Table, TableKind, What, Wire,
+    Align, Class, DevPart, DevText, ElementId, Field, FieldKind, FormItem, FormKind, FreeText, Junction, ListOf, Pin, Placement, PlacementId, Role, Shape, ShapeKind, Sheet, Table, TableKind, What,
+    Wire,
 };
 use std::collections::HashMap;
 
@@ -241,22 +242,22 @@ impl Slot for ElementId {
 /// Stelle am Rand zum Format, gezählt in `tests/raw_access.rs`.
 pub trait Sym: Copy {
     /// Gerät
-    fn dev(self) -> DeviceId;
+    fn dev(self) -> PlacementId;
     /// Symboldatensatz
     fn sym(self) -> i64;
 }
 
 impl Sym for i64 {
-    fn dev(self) -> DeviceId {
-        device_id(self)
+    fn dev(self) -> PlacementId {
+        placement_id(self)
     }
     fn sym(self) -> i64 {
         self
     }
 }
 
-impl Sym for DeviceId {
-    fn dev(self) -> DeviceId {
+impl Sym for PlacementId {
+    fn dev(self) -> PlacementId {
         self
     }
     fn sym(self) -> i64 {
@@ -265,12 +266,12 @@ impl Sym for DeviceId {
 }
 
 /// Gerät zum Symboldatensatz `sym` der Projektdatenbank.
-pub fn device_id(sym: i64) -> DeviceId {
-    DeviceId::from_i64(sym)
+pub fn placement_id(sym: i64) -> PlacementId {
+    PlacementId::from_i64(sym)
 }
 
 /// Symboldatensatz eines Geräts (Gegenstück zu `device_id`).
-pub fn sym(device: DeviceId) -> i64 {
+pub fn sym(device: PlacementId) -> i64 {
     device.as_i64()
 }
 
@@ -297,7 +298,7 @@ fn align(o: &Obj) -> Option<Align> {
 
 fn dev_text(o: &Obj, id: ElementId, field: Field, text: String) -> DevText {
     let at = pt(o).or_else(|| o.raw_nums("rect").filter(|v| v.len() >= 2).map(|v| [v[0], v[1]]));
-    DevText { id, field, text, size: o.style.tsize(), bold: o.style.tface() & 1 == 1, font: font(o), device: o.raw_int("sym").map(device_id), align: align(o), at }
+    DevText { id, field, text, size: o.style.tsize(), bold: o.style.tface() & 1 == 1, font: font(o), placement: o.raw_int("sym").filter(|x| *x > 0).map(placement_id), align: align(o), at }
 }
 
 /// Ecken eines Vielecks (`pt` je Ecke).
@@ -310,7 +311,7 @@ fn filled(o: &Obj) -> bool {
     o.style.get(Attr::Fkind).is_some_and(|v| !(v.trim() == "0" || v.trim().is_empty()))
 }
 
-fn device(doc: &Doc, ids: &[ElementId], first: usize, last: usize, ewf: &mut Ewf) -> Option<Device> {
+fn device(doc: &Doc, ids: &[ElementId], first: usize, last: usize, ewf: &mut Ewf) -> Option<Placement> {
     let id = |i: usize| ids[i];
     let objs = &doc.objects[first..=last];
     let symbol = (first..=last).find(|i| style::base_kind(&doc.objects[*i].raw_kind()) == "Symb")?;
@@ -347,7 +348,7 @@ fn device(doc: &Doc, ids: &[ElementId], first: usize, last: usize, ewf: &mut Ewf
     let article = sy.raw_get("typ").map(|s| s.trim().to_string()).unwrap_or_default();
     let (class, role) = (code.class(), code.role);
     ewf.devices.insert(id(first), EwfDevice { code, ext: sy.raw_int("ext"), bound });
-    Some(Device {
+    Some(Placement {
         id: id(first),
         members: (first..=last).map(id).collect(),
         symbol: id(symbol),
@@ -358,8 +359,8 @@ fn device(doc: &Doc, ids: &[ElementId], first: usize, last: usize, ewf: &mut Ewf
         at,
         bbox,
         frame: rect4(sy).map(|r| [r[0].min(r[0] + r[2]), r[1].min(r[1] + r[3]), r[0].max(r[0] + r[2]), r[1].max(r[1] + r[3])]),
-        device: sy.raw_int("sym").map(device_id),
-        master: sy.raw_int("ref").filter(|r| *r > 0).map(device_id),
+        placement: sy.raw_int("sym").filter(|x| *x > 0).map(placement_id),
+        master: sy.raw_int("ref").filter(|r| *r > 0).map(placement_id),
         pins,
         texts,
     })
@@ -473,7 +474,7 @@ pub fn read(doc: &Doc) -> (Sheet, Ewf) {
                     size: o.style.tsize(),
                     bold: o.style.tface() & 1 == 1,
                     font: font(o),
-                    device: o.raw_int("sym").filter(|x| *x > 0).map(device_id),
+                    placement: o.raw_int("sym").filter(|x| *x > 0).map(placement_id),
                 });
             }
             k if field_from_kind(k).is_some() => {
@@ -564,7 +565,7 @@ mod tests {
         let x = ewf(&doc);
         assert_eq!((q.at, x.kind(q.id), q.role), ([400.0, 860.0], "MKon_Q", Role::Main));
         assert_eq!(x.rect(q.symbol), rect4(&doc.objects[m.pos_of(q.symbol).unwrap()]));
-        assert!(q.pins.len() >= 6 && q.device.is_some(), "{q:?}");
+        assert!(q.pins.len() >= 6 && q.placement.is_some(), "{q:?}");
         // die Schienen sind Leitungen, Formular und Leitungen getrennt
         assert!(m.wires.iter().filter(|w| w.horizontal() && (w.a[1] - 1000.0).abs() < 0.5).count() >= 1);
         assert!(!m.form.is_empty() && m.form.iter().all(|i| doc.objects[m.pos_of(*i).unwrap()].is_locked()));
@@ -631,7 +632,7 @@ mod tests {
     fn pins_and_texts_keep_names_and_fonts() {
         let doc = sample(104).expect("Beispielprojekt Mehrzweckhalle Nord, Blatt 104");
         let m = sheet(&doc);
-        let sensors: Vec<&Device> = m.field_devices().filter(|d| d.class == Class::Field(FieldKind::Sensor)).collect();
+        let sensors: Vec<&Placement> = m.field_devices().filter(|d| d.class == Class::Field(FieldKind::Sensor)).collect();
         assert_eq!(sensors.len(), 2);
         assert!(sensors.iter().all(|d| d.at[1] == 704.0 && d.pins.len() >= 2));
         // die Klemmen tragen ihre Nummer als Anschluss

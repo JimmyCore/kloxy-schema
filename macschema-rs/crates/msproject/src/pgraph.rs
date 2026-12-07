@@ -164,7 +164,7 @@ pub fn build(s: &Session, page: i64, media: &MediaTable, ports: &PortTable, find
     points.sort_by_key(|t| (m.pos_of(t.id), t.id));
     for t in points {
         let Some(p) = t.at else { continue };
-        let sym = t.device.or_else(|| m.device_of(t.id).and_then(|d| d.device)).map(|d| d.sym()).unwrap_or(0);
+        let sym = t.placement.or_else(|| m.device_of(t.id).and_then(|d| d.placement)).map(|d| d.sym()).unwrap_or(0);
         by_sym.entry(sym).or_default().push(port_objs.len());
         port_objs.push((t.id, p, sym));
     }

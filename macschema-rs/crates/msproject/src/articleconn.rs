@@ -250,7 +250,7 @@ pub fn pin_texts(s: &Session, page: i64, sym: i64) -> Vec<String> {
 
 /// The article type of a device (`typ` of its symbol), empty if it has none.
 pub fn typ_of(s: &Session, page: i64, sym: i64) -> String {
-    s.model(page).and_then(|m| m.device_by_id(sym.dev()).map(|d| d.article.clone())).unwrap_or_default()
+    s.model(page).and_then(|m| m.placement(sym.dev()).map(|d| d.article.clone())).unwrap_or_default()
 }
 
 /// The library symbol id of a device (`ETR016`).

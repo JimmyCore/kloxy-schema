@@ -427,7 +427,7 @@ impl Workspace {
             let mut marks: BTreeMap<&'static str, Vec<ElementId>> = BTreeMap::new();
             if let Some(m) = model {
                 for d in &m.devices {
-                    let Some(id) = d.device.map(|x| x.sym()) else { continue };
+                    let Some(id) = d.placement.map(|x| x.sym()) else { continue };
                     let root = sim::root_of(&pot, id);
                     let c = if r.energized.contains(&id) {
                         Some(ENERGIZED)
@@ -494,7 +494,7 @@ impl Workspace {
         let Some(m) = self.session.as_ref().and_then(|s| s.model(page)) else { return Ok(vec![]) };
         let mut syms: Vec<i64> = Vec::new();
         for d in &m.devices {
-            let Some(id) = d.device.map(|x| x.sym()) else { continue };
+            let Some(id) = d.placement.map(|x| x.sym()) else { continue };
             let pt = d.at;
             let inside = area.map(|b| pt[0] >= b[0] && pt[0] <= b[2] && pt[1] >= b[1] && pt[1] <= b[3]).unwrap_or(true);
             if inside && !syms.contains(&id) {

@@ -127,7 +127,7 @@ fn bridges_between_handles_and_ids_only_go_down() {
     let top: Vec<String> = files.iter().take(15).map(|(f, n)| format!("{n:4}  {f}")).collect();
     assert!(
         total <= BRIDGE_LIMIT,
-        "{total} Umrechnungen Handle/Kennung ausserhalb von msformat, erlaubt sind {BRIDGE_LIMIT}. Neue Fachlogik arbeitet mit ElementId und DeviceId. Die meisten:\n{}",
+        "{total} Umrechnungen Handle/Kennung ausserhalb von msformat, erlaubt sind {BRIDGE_LIMIT}. Neue Fachlogik arbeitet mit ElementId und PlacementId. Die meisten:\n{}",
         top.join("\n")
     );
     if total < BRIDGE_LIMIT {

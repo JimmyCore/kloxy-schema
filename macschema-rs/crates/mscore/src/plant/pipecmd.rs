@@ -79,7 +79,7 @@ pub fn pipe_ports(w: &Workspace, page: i64) -> Vec<PipePort> {
 
 /// Rahmen `[x0 y0 x1 y1]` des Symbols `sym` auf dem Blatt.
 fn sym_frame(s: &Session, page: i64, sym: i64) -> Option<[f64; 4]> {
-    s.model(page)?.device_by_id(sym.dev())?.frame
+    s.model(page)?.placement(sym.dev())?.frame
 }
 
 /// Der Weg eines Rohrs, bevor es gezeichnet wird.

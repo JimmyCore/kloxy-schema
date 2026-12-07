@@ -10,7 +10,7 @@
 
 use crate::locks::Locks;
 use kxmodel::op::{self, Act, Elem};
-use kxmodel::{Device, ElementId, Sheet};
+use kxmodel::{ElementId, Placement, Sheet};
 use msformat::session::{Before, Session};
 use std::collections::HashSet;
 
@@ -74,7 +74,7 @@ fn locked_change(page: i64, was: &Sheet, now: &Sheet, locked: &HashSet<ElementId
 
 /// Hat sich die Lage oder Form des Geräts `id` geändert (Symbol, Einfügepunkt, Rahmen, Lage der Anschlüsse)?
 fn device_reshaped(was: &Sheet, now: &Sheet, id: ElementId) -> bool {
-    let shape = |d: &Device| (d.symbol_name.clone(), d.at, d.frame, d.pins.iter().map(|p| (p.id, p.at)).collect::<Vec<_>>());
+    let shape = |d: &Placement| (d.symbol_name.clone(), d.at, d.frame, d.pins.iter().map(|p| (p.id, p.at)).collect::<Vec<_>>());
     match (was.devices.iter().find(|d| d.id == id), now.devices.iter().find(|d| d.id == id)) {
         (Some(a), Some(b)) => shape(a) != shape(b),
         _ => true,
@@ -92,7 +92,7 @@ mod tests {
     }
 
     /// Ein Gerät mit Kennzeichen und eine Leitung, die nicht daran hängt, auf Blatt `page`.
-    fn device_and_wire(s: &mut Session, page: i64) -> (Device, ElementId) {
+    fn device_and_wire(s: &mut Session, page: i64) -> (Placement, ElementId) {
         s.ensure_loaded(page).unwrap();
         let m = s.model(page).unwrap();
         let dev = m.devices.iter().find(|d| !d.tag().is_empty() && !d.pins.is_empty()).expect("ein Gerät").clone();

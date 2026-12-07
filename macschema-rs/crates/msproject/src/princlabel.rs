@@ -145,7 +145,7 @@ pub fn is_principle_symbol(sym: &msformat::library::SymbolFile) -> bool {
 /// The page position and frame of a placed symbol: (origin, `[x y w h]`).
 pub(crate) fn symb_geometry(s: &Session, page: i64, sym: i64) -> Option<([f64; 2], [f64; 4])> {
     let m = s.model(page)?;
-    let d = m.device_by_id(sym.dev())?;
+    let d = m.placement(sym.dev())?;
     let p = d.at;
     let r = s.ewf(page)?.rect(d.symbol).unwrap_or([p[0] - 10.0, p[1] - 10.0, 20.0, 20.0]);
     Some((p, r))
@@ -154,7 +154,7 @@ pub(crate) fn symb_geometry(s: &Session, page: i64, sym: i64) -> Option<([f64; 2
 /// A free text whose lower left corner is at `p`.
 fn find_text(s: &Session, page: i64, p: [f64; 2]) -> Option<kxmodel::ElementId> {
     let m = s.model(page)?;
-    m.texts.iter().find(|t| t.device.is_none() && (t.at[0] - p[0]).abs() <= TOL && (t.at[1] - p[1]).abs() <= TOL).map(|t| t.id)
+    m.texts.iter().find(|t| t.placement.is_none() && (t.at[0] - p[0]).abs() <= TOL && (t.at[1] - p[1]).abs() <= TOL).map(|t| t.id)
 }
 
 fn text_of(s: &Session, page: i64, id: kxmodel::ElementId) -> String {
@@ -175,7 +175,7 @@ fn split_level(l: &str) -> Option<(String, u64)> {
 pub(crate) fn field_text(s: &Session, sym: i64, kind: &str) -> String {
     for (num, _) in s.page_list() {
         if let Some(m) = s.model(num) {
-            if let Some(t) = m.texts_of_device(sym.dev()).find(|t| msformat::model::field_kind(&t.field) == kind) {
+            if let Some(t) = m.texts_of(sym.dev()).find(|t| msformat::model::field_kind(&t.field) == kind) {
                 return t.text.clone();
             }
         }
@@ -190,7 +190,7 @@ pub fn page_of_sym_pub(s: &Session, sym: i64) -> i64 {
 
 pub(crate) fn page_of_sym(s: &Session, sym: i64) -> i64 {
     for (num, _) in s.page_list() {
-        if s.model(num).is_some_and(|m| m.device_by_id(sym.dev()).is_some()) {
+        if s.model(num).is_some_and(|m| m.placement(sym.dev()).is_some()) {
             return num;
         }
     }
@@ -351,7 +351,7 @@ pub fn native_layout(s: &Session, page: i64, sym: i64, fields: &[(&'static str, 
     let has = |k: &str| fields.iter().any(|f| f.0 == k);
     let text = |k: &str| fields.iter().find(|f| f.0 == k).map(|f| f.1.clone()).unwrap_or_default();
     // ein Kennzeichen, das schon dasteht
-    let ken_rect = s.model(page).and_then(|m| m.texts_of_device(sym.dev()).find(|t| t.field == kxmodel::Field::Tag).and_then(|t| s.ewf(page)?.rect(t.id)));
+    let ken_rect = s.model(page).and_then(|m| m.texts_of(sym.dev()).find(|t| t.field == kxmodel::Field::Tag).and_then(|t| s.ewf(page)?.rect(t.id)));
     let mut out = Vec::new();
     let mut rows: Vec<Vec<&'static str>> = Vec::new();
     if has("sTx3") {
@@ -403,7 +403,7 @@ pub fn native_layout(s: &Session, page: i64, sym: i64, fields: &[(&'static str, 
 /// statt darüber zu liegen. Steht die Lage nicht in derselben Zeile rechts davon, bleibt sie. `true`, wenn verschoben.
 pub fn align_native_row(s: &mut Session, page: i64, sym: i64) -> bool {
     let Some(m) = s.model(page) else { return false };
-    let find = |f: kxmodel::Field| m.texts_of_device(sym.dev()).find(|t| t.field == f).cloned();
+    let find = |f: kxmodel::Field| m.texts_of(sym.dev()).find(|t| t.field == f).cloned();
     let (Some(ken), Some(lge)) = (find(kxmodel::Field::Tag), find(kxmodel::Field::Location)) else { return false };
     let (Some(kr), Some(lr)) = s.ewf(page).map(|x| (x.rect(ken.id), x.rect(lge.id))).unwrap_or_default() else { return false };
     if (kr[1] - lr[1]).abs() > 1.0 || lr[0] <= kr[0] {

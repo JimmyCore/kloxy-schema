@@ -11,7 +11,7 @@
 //! der Anschlüsse, denn so gibt der Tausch die Anschlusstexte zurück). Sonst wird das Gerät nicht
 //! angefasst und erscheint als Befund.
 
-use kxmodel::Device;
+use kxmodel::Placement;
 use msformat::doc::Doc;
 use msformat::library::SymbolFile;
 use msformat::session::swap::compatible;
@@ -64,14 +64,14 @@ pub struct Hit {
     pub skip: Option<Skip>,
 }
 
-/// Symbol-Id eines platzierten Geräts (aus der eingebetteten Grafik `Ext n`, `Device::ext`).
+/// Symbol-Id eines platzierten Geräts (aus der eingebetteten Grafik `Ext n`, `Placement::ext`).
 pub fn placed_id(doc: &Doc, ext: Option<i64>) -> Option<String> {
     let n = ext.filter(|n| *n > 0)? as usize;
     doc.exts.get(n - 1)?.get_str("symbol").map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
 }
 
 /// Anschlüsse eines platzierten Geräts relativ zum Einfügepunkt, in Objektreihenfolge.
-fn placed_pins(d: &Device) -> Vec<(String, [f64; 2])> {
+fn placed_pins(d: &Placement) -> Vec<(String, [f64; 2])> {
     d.pins.iter().map(|p| (p.name.clone(), [p.at[0] - d.at[0], p.at[1] - d.at[1]])).collect()
 }
 

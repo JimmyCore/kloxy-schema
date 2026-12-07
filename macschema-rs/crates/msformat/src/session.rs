@@ -57,6 +57,9 @@ pub type SymbolLookupFn = Box<dyn Fn(&str) -> Option<SymbolFile>>;
 /// Stand des Blatts, Modell und EWF-Seitentabelle, aus diesem Stand gebaut.
 type CachedModel = (u64, std::sync::Arc<kxmodel::Sheet>, std::sync::Arc<crate::model::Ewf>);
 
+/// Abschnitte der Projektdatei und das Geräteverzeichnis daraus.
+type CachedDevices = (Vec<Option<crate::raw::Section>>, std::sync::Arc<kxmodel::Devices>);
+
 pub struct Session {
     pub container: Container,
     pub pages: BTreeMap<i64, PageState>,
@@ -69,6 +72,8 @@ pub struct Session {
     pub symbol_lookup: Option<SymbolLookupFn>,
     /// Modell je Blatt mit dem Stand des Blatts, aus dem es gebaut ist (`Session::model`)
     model_cache: std::sync::Mutex<std::collections::HashMap<i64, CachedModel>>,
+    /// Geräteverzeichnis mit den Abschnitten der Projektdatei, aus denen es gebaut ist (`Session::devices`)
+    devices_cache: std::sync::Mutex<Option<CachedDevices>>,
     /// "Verbindungen nachziehen": wires follow moved devices.
     pub follow_wires: bool,
     /// Renew the embedded page previews (and QuickLook/Preview.pdf) on save.
@@ -210,6 +215,7 @@ impl Session {
                 backup_done: false,
                 symbol_lookup: None,
                 model_cache: Default::default(),
+                devices_cache: Default::default(),
                 follow_wires: true,
                 auto_break: true,
                 sheet_kind_override: BTreeMap::new(),
@@ -229,6 +235,7 @@ impl Session {
                     backup_done: false,
                     symbol_lookup: None,
                     model_cache: Default::default(),
+                    devices_cache: Default::default(),
                     follow_wires: true,
                     auto_break: true,
                     sheet_kind_override: BTreeMap::new(),
@@ -340,6 +347,21 @@ impl Session {
     /// Die EWF-Seitentabelle eines geladenen Blatts (`crate::model::Ewf`), aus demselben Zwischenspeicher wie `model`.
     pub fn ewf(&self, num: i64) -> Option<std::sync::Arc<crate::model::Ewf>> {
         self.cached_model(num).map(|m| m.1)
+    }
+
+    /// Geräte und Darstellungen des Projekts (Regel M3), aus dem Zwischenspeicher, solange sich Kennzeichen, Symbole
+    /// und Blätter der Projektdatei nicht geändert haben. Leer für ein einzelnes Blatt.
+    pub fn devices(&self) -> std::sync::Arc<kxmodel::Devices> {
+        let Some(p) = self.project() else { return Default::default() };
+        let mut cache = self.devices_cache.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((src, d)) = cache.as_ref() {
+            if crate::devices::SECTIONS.iter().zip(src).all(|(name, s)| p.main.section(name) == s.as_ref()) {
+                return d.clone();
+            }
+        }
+        let d = std::sync::Arc::new(crate::devices::read(p));
+        *cache = Some((crate::devices::sources(&p.main), d.clone()));
+        d
     }
 
     fn cached_model(&self, num: i64) -> Option<(std::sync::Arc<kxmodel::Sheet>, std::sync::Arc<crate::model::Ewf>)> {

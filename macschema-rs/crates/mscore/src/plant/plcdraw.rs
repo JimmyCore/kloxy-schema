@@ -373,7 +373,7 @@ fn home(all: &[Drawn], st: &Station, slots: &[String]) -> Option<(String, String
 
 /// Objekte eines gesetzten Symbols auf seinem Blatt: Index je Feldart, Anschlüsse in Reihenfolge.
 fn parts(w: &Workspace, page: i64, sym: i64) -> (HashMap<Field, ElementId>, Vec<ElementId>) {
-    w.session.as_ref().and_then(|s| s.model(page)).map(|m| m.parts_of_device(sym.dev())).map(|(f, pins)| (f.into_iter().collect(), pins)).unwrap_or_default()
+    w.session.as_ref().and_then(|s| s.model(page)).map(|m| m.parts_of(sym.dev())).map(|(f, pins)| (f.into_iter().collect(), pins)).unwrap_or_default()
 }
 
 fn text_of(w: &Workspace, page: i64, i: ElementId) -> String {
@@ -854,7 +854,7 @@ pub(crate) fn apply_bind(w: &mut Workspace, page: i64, range: &[ElementId], b: &
     };
     let Some(st) = w.kp.as_ref().and_then(|k| k.plc.station(b.station)).cloned() else { return "Station gibt es nicht mehr.".into() };
     let l = layout(&cat, &st);
-    let Some(sym) = w.session.as_ref().and_then(|s| s.model(page)).and_then(|m| m.device_id_of(range.iter().copied()).map(|x| x.sym())) else {
+    let Some(sym) = w.session.as_ref().and_then(|s| s.model(page)).and_then(|m| m.placement_of(range.iter().copied()).map(|x| x.sym())) else {
         return String::new();
     };
     let all = drawn(w);
@@ -1078,9 +1078,9 @@ pub fn select(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let Some(d) = drawn(w).into_iter().find(|d| d.sym == sym) else { return out(w, false, "Symbol nicht gefunden.", vec![]) };
     let _ = w.session.as_mut().map(|s| s.ensure_loaded(d.page));
     let Some(m) = w.session.as_ref().and_then(|s| s.model(d.page)) else { return out(w, false, "Symbol nicht gefunden.", vec![]) };
-    let sel: Vec<ElementId> = match m.device_by_id(sym.dev()) {
+    let sel: Vec<ElementId> = match m.placement(sym.dev()) {
         Some(dev) => dev.members.clone(),
-        None => m.texts_of_device(sym.dev()).map(|t| t.id).collect(),
+        None => m.texts_of(sym.dev()).map(|t| t.id).collect(),
     };
     if sel.is_empty() {
         return out(w, false, "Symbol nicht gefunden.", vec![]);
@@ -1466,7 +1466,7 @@ fn choices(w: &Workspace, cat: &Catalog, proj: &PlcProject, sign: &str, sym: i64
 
 fn selected_sym(w: &Workspace) -> Option<(i64, i64)> {
     let m = w.session.as_ref()?.model(w.sel_page)?;
-    let sym = m.device_of(*w.selection.first()?)?.device?.sym();
+    let sym = m.device_of(*w.selection.first()?)?.placement?.sym();
     Some((w.sel_page, sym))
 }
 
@@ -1484,7 +1484,7 @@ pub(crate) fn pick_box_at(w: &mut Workspace, ev: &crate::draw::tools::InputEv) -
                     let (x0, x1) = pts.iter().fold((f64::MAX, f64::MIN), |a, p| (a.0.min(p[0]), a.1.max(p[0])));
                     let (y0, y1) = pts.iter().fold((f64::MAX, f64::MIN), |a, p| (a.0.min(p[1]), a.1.max(p[1])));
                     let on = (x0..=x1).contains(&ev.x) && (y0..=y1).contains(&ev.y);
-                    let plc = m.device_of(o).filter(|d| d.symbol == o).and_then(|d| d.device.map(|x| x.sym())).and_then(|sym| s.project()?.sym(sym)).is_some_and(|r| {
+                    let plc = m.device_of(o).filter(|d| d.symbol == o).and_then(|d| d.placement.map(|x| x.sym())).and_then(|sym| s.project()?.sym(sym)).is_some_and(|r| {
                         let g = r.get_str("sign").unwrap_or_default();
                         (ps::role_of(g.trim()) == Some(PlcRole::Channel) && ps::is_plc_symbol(g.trim())) || r.get_str("kind").is_some_and(|k| k.trim().starts_with("LAbb_"))
                     });
@@ -1495,7 +1495,7 @@ pub(crate) fn pick_box_at(w: &mut Workspace, ev: &crate::draw::tools::InputEv) -
         };
         let as_box = |o: ElementId| {
             let d = m.device_of(o)?;
-            let sym = d.device?.sym();
+            let sym = d.placement?.sym();
             let rec = s.project().and_then(|p| p.sym(sym));
             let sign = rec.and_then(|r| r.get_str("sign")).unwrap_or_default();
             let sign = sign.trim();
@@ -1618,7 +1618,7 @@ pub fn link(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         w.rollback();
         return out(w, false, "Auswahl ist verloren gegangen.", vec![]);
     };
-    let range = w.session.as_ref().and_then(|s| s.model(page)).and_then(|m| m.device_by_id(sym.dev()).map(|d| d.members.clone()));
+    let range = w.session.as_ref().and_then(|s| s.model(page)).and_then(|m| m.placement(sym.dev()).map(|d| d.members.clone()));
     let Some(range) = range else {
         w.rollback();
         return out(w, false, "Symbol nicht gefunden.", vec![]);
@@ -1774,7 +1774,7 @@ pub fn hints(w: &Workspace, page: i64) -> Vec<msformat::draw::Item> {
     }
     let mut out = Vec::new();
     for t in m.dev_texts().filter(|t| t.text.trim().is_empty()) {
-        let Some(role) = t.device.and_then(|x| roles.get(&x.sym())) else { continue };
+        let Some(role) = t.placement.and_then(|x| roles.get(&x.sym())) else { continue };
         let Some(label) = ps::hint(*role, &t.field) else { continue };
         if let Some(prim) = d.obj(t.id).and_then(|o| msformat::draw::hint_prim(o, label)) {
             out.push(msformat::draw::Item { prim, obj: Some(t.id) });

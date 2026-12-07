@@ -343,7 +343,7 @@ pub(crate) fn detail(w: &mut Workspace) -> Option<InspectDetail> {
             let kind = x.kind(sy.id).to_string();
             dev.sub = kind.clone();
             dev.typ = sy.article.clone();
-            if let (Some(id), Some(p)) = (sy.device.map(|x| x.sym()), sess.project()) {
+            if let (Some(id), Some(p)) = (sy.placement.map(|x| x.sym()), sess.project()) {
                 if let Some(r) = p.sym(id) {
                     let sign = r.get_str("sign").unwrap_or_default();
                     dev.name = r.get_str("name").unwrap_or_default().trim().to_string();
