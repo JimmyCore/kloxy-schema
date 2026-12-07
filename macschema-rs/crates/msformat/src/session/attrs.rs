@@ -108,7 +108,7 @@ impl Session {
         if p.header(key).unwrap_or_default() == value {
             return Ok(false);
         }
-        if let Some(h) = p.main.section_mut("HEADER") {
+        if let Some(h) = p.main_mut().section_mut("HEADER") {
             h.set(key, value);
         }
         p.mark_modified();

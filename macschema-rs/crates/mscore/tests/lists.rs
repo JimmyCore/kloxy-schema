@@ -419,7 +419,7 @@ fn list_rebuild_follows_the_project_and_is_quiet_when_current() {
     // eine Klemme weniger im Modell: die Zeilen werden neu verteilt
     {
         let p = w.session.as_mut().unwrap().project_mut().unwrap();
-        let sec = p.main.section_mut("KLEMMEN").unwrap();
+        let sec = p.main_mut().section_mut("KLEMMEN").unwrap();
         let n = sec.records().count();
         assert!(n > 2);
         sec.set_count(n - 1);

@@ -335,6 +335,8 @@ impl Potentials {
                 v.extend(net.dots.iter().copied());
             }
         }
+        // feste Reihenfolge (die Netze eines Blatts entstehen über eine HashMap)
+        v.sort_unstable();
         v
     }
 
@@ -447,22 +449,24 @@ impl Session {
         }
         let pages: Vec<(i64, u64, bool)> = nums.iter().map(|n| (*n, self.pages[n].doc.gen(), self.is_principle_sheet(*n))).collect();
         let stamp = NetStamp { pages, main: self.main_gen };
-        let mut cache = self.nets_cache.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some((st, pot)) = &cache.pot {
-            if *st == stamp {
-                return Ok(pot.clone());
+        // gesperrt nur zum Nachsehen und Ablegen: rechnet ein Arbeiter auf einer Lese-Kopie, wartet der Kern nicht
+        let known = {
+            let cache = self.nets_cache.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some((st, pot)) = &cache.pot {
+                if *st == stamp {
+                    return Ok(pot.clone());
+                }
             }
-        }
+            cache.graphs.clone()
+        };
         let mut pot = Potentials::default();
         for (n, gen, princ) in &stamp.pages {
-            let graph = match cache.graphs.get(n) {
+            let graph = match known.get(n) {
                 Some((g, p, graph)) if g == gen && p == princ => graph.clone(),
                 _ => Arc::new(if *princ { PageGraph::default() } else { page_graph(&self.pages[n].doc) }),
             };
             pot.graphs.insert(*n, graph);
         }
-        // nur die Blätter dieses Stands behalten (gelöschte fallen weg)
-        cache.graphs = stamp.pages.iter().map(|(n, gen, princ)| (*n, (*gen, *princ, pot.graphs[n].clone()))).collect();
         // index all page nets
         let mut keys: Vec<(i64, usize)> = Vec::new();
         for n in &nums {
@@ -518,6 +522,9 @@ impl Session {
         pot.masters = masters;
         pot.sym_names = self.project().map(|p| p.symbols().map(|s| (rec_index(s), s.get_str("name").unwrap_or_default().trim().to_string())).collect()).unwrap_or_default();
         let pot = Arc::new(pot);
+        let mut cache = self.nets_cache.lock().unwrap_or_else(|e| e.into_inner());
+        // nur die Blätter dieses Stands behalten (gelöschte fallen weg)
+        cache.graphs = stamp.pages.iter().map(|(n, gen, princ)| (*n, (*gen, *princ, pot.graphs[n].clone()))).collect();
         cache.pot = Some((stamp, pot.clone()));
         Ok(pot)
     }
@@ -534,15 +541,13 @@ impl Session {
                 continue;
             }
             let g = &pot.graphs[n];
-            let check = {
-                let mut cache = self.nets_cache.lock().unwrap_or_else(|e| e.into_inner());
-                match cache.checks.get(n) {
-                    Some((og, c)) if Arc::ptr_eq(og, g) => c.clone(),
-                    _ => {
-                        let c = Arc::new(page_check(*n, g, &self.pages[n].doc));
-                        cache.checks.insert(*n, (g.clone(), c.clone()));
-                        c
-                    }
+            let known = self.nets_cache.lock().unwrap_or_else(|e| e.into_inner()).checks.get(n).filter(|(og, _)| Arc::ptr_eq(og, g)).map(|(_, c)| c.clone());
+            let check = match known {
+                Some(c) => c,
+                None => {
+                    let c = Arc::new(page_check(*n, g, &self.pages[n].doc));
+                    self.nets_cache.lock().unwrap_or_else(|e| e.into_inner()).checks.insert(*n, (g.clone(), c.clone()));
+                    c
                 }
             };
             out.extend(check.fixed.iter().cloned());

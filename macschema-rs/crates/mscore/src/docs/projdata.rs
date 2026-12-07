@@ -729,7 +729,7 @@ impl Workspace {
         }
         if differs {
             let p = self.session.as_mut().and_then(|s| s.project_mut()).expect("Projekt offen: weiter oben in dieser Funktion geprüft");
-            if let Some(h) = p.main.section_mut("HEADER") {
+            if let Some(h) = p.main_mut().section_mut("HEADER") {
                 for (k, v) in &header {
                     h.set(k, v);
                 }

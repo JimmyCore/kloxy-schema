@@ -1,6 +1,6 @@
 # Tempo-Plan: flüssig bei grossen Schemata, in EWF und kloxy
 
-Stand 2026-12-07 (P1, P3 und aus P4 die Netze einmal je Stand, die Blatt-Fakten und die Befunde je Blatt-Stand umgesetzt und nachgemessen, Abschnitte 5.1–5.5). Gehört zum [Engine-Plan](kloxy-engine-plan.md) (Abschnitt 3.7, Etappe T1) und nimmt die
+Stand 2026-12-07 (P1, P3 und aus P4 die Netze einmal je Stand, die Blatt-Fakten und die Befunde je Blatt-Stand umgesetzt und nachgemessen, Abschnitte 5.1–5.5; aus P2 der Arbeiter für Nachlauf und Listen, 5.6). Gehört zum [Engine-Plan](kloxy-engine-plan.md) (Abschnitt 3.7, Etappe T1) und nimmt die
 Tempo-Etappen A3–A5 des [Architektur-Plans](architektur-plan.md) auf. Gilt für alle Sitzungen, die am Kern oder an
 der Blattansicht arbeiten.
 
@@ -367,6 +367,72 @@ Befunde 16–25 ms).
 
 **Was bleibt:** Der Nachlauf selbst (geschätzt ~55 ms bei ruhigem Rechner, siehe 5.4) und P2, damit er die Eingabe
 nicht mehr sperrt.
+
+### 5.6 Ergebnis P2: Arbeiter für Nachlauf und Listen (2026-12-07)
+
+**Gemessen vorher:** Drei Viertel des Nachlaufs sind Lesen: Netze, Kanalbericht und Beschriftungsbericht. Der Rest
+schreibt: Kennzeichenregel (~10 %), Querverweise und Kontaktspiegel (~10–20 %), Textkorrekturen. Navigator, Befunde und
+E/A-Liste rechnete der Kern-Thread nach jeder Änderung selbst (zusammen ~20 ms).
+
+**Gebaut:**
+- **Lese-Kopie** (`Session::read_view`, msformat):
+  - Sie teilt die Blätter (`Arc<Doc>`), die Projektdatei (`Project::main` ist jetzt `Arc<RawFile>`, geändert wird über
+    `main_mut`) und die Zwischenspeicher (Modelle, Index, Netze, Blatt-Fakten) mit dem Original. Sie kostet keine
+    0,1 ms; auch der Rückgängig-Schnappschuss kopiert die Projektdatei nicht mehr (vorher ~3 ms je Änderung).
+  - Damit sich geteilte Zwischenspeicher nie verwechseln, ist der Stand der Projektdatei wie der Blatt-Stand über alle
+    Sitzungen eindeutig.
+  - Die Session ist `Send + Sync`; die Symbolsuche der Anwendung muss dafür `Send + Sync` sein.
+  - Die Zwischenspeicher sperren nur zum Nachsehen und Ablegen, gerechnet wird ausserhalb der Sperre. Sonst wartete
+    der Kern-Thread auf den Arbeiter.
+- **Nachlauf vorausrechnen** (`Workspace::follow_ahead_job`, `AheadJob::run`, mscore):
+  - Auf der Lese-Kopie rechnet der Arbeiter die Eingaben des Nachlaufs (Vorlagen, Katalog, Artikel), Netze,
+    Kanalbericht und Beschriftungsbericht.
+  - Der Nachlauf nimmt das Ergebnis nur, wenn die Sitzung dieselben Potentiale hat (also dieselben Blätter und dieselbe
+    Projektdatei) und dieselben Prinzip-Beschriftungen. Sonst rechnet er selbst wie bisher.
+- **Listen** (`Workspace::lists_job`, `ListsJob::run`): Ist der Nachlauf durch, rechnet der Arbeiter Navigator, Befunde
+  und E/A-Liste. Kern-Thread und Arbeiter rufen dieselben Funktionen (`nav_of`, `problems_of`, `io_of`). Übernommen
+  wird nur zum selben Stand, Anlagenmodell und denselben Steuergeräte-Mustern.
+- **Arbeiter-Thread** (`desktop/src-tauri/src/kern.rs`):
+  - Er rechnet je Auftrag nur den neuesten und schickt das Ergebnis als Auftrag an den Kern-Thread zurück.
+  - Der Kern-Thread bleibt in der Zeit frei für Eingaben. Der Nachlauf läuft, sobald die Berichte da sind, oder nach
+    400 ms selbst.
+- Nebenbei: `Potentials::objects_on` liefert die Objekte sortiert. Die Reihenfolge hing an einer HashMap und war je
+  Sitzung anders.
+
+Tests:
+- `msformat/tests/lese_kopie.rs`: Die Session geht an einen anderen Thread. Was die Kopie rechnet, findet das
+  Original (dieselben `Arc`); nach einer Änderung im Original gilt es nicht mehr. Änderungen an der Kopie erreichen das
+  Original nicht.
+- `mscore/tests/vorausrechnen.rs` am Beispielprojekt:
+  - Mit Arbeiter schreibt der Nachlauf dieselben Texte wie ohne, und er hat dessen Berichte genommen.
+  - Die Listen des Arbeiters sind dieselben wie im Kern-Thread gerechnet und ersetzen die des alten Stands.
+  - Ergebnisse zu einem älteren Stand werden nicht genommen.
+
+**Gemessen im Kern** (Probe wie der Kern-Thread, Referenzschema, je Änderung):
+
+| Im Kern-Thread | vorher | nach P2 |
+|---|---|---|
+| Nachlauf | 55–100 ms | 6–7 ms |
+| Navigator, Befunde, E/A-Liste | ~20 ms | 0,1 ms |
+| Aufträge an den Arbeiter anlegen | – | < 0,1 ms |
+| im Arbeiter (Berichte) | – | 25–33 ms |
+
+**Gemessen in der App** (Referenzschema, `main` und P2 abwechselnd, je zwei Starts mit zwei Läufen, ruhiger Rechner;
+längste Wartezeit einer Mausbewegung bis zur Antwort):
+
+| Referenzschema (173 Blätter) | nach P4c | nach P2 |
+|---|---|---|
+| ein Gerät ziehen, Bewegung danach | 16–29 ms | 11–20 ms |
+| gleich nochmals ziehen | 30–38 ms | 10–12 ms |
+| Block ziehen | 45–92 ms | 38–51 ms |
+| Navigator, Befunde, E/A-Liste holen (mit Brücke) | 14–19 ms | 5–6 ms |
+| Loslassen bis neues Bild fertig | 22–35 ms | 22–35 ms (unverändert) |
+
+**Was bleibt:**
+- Ändert der Nachlauf Blätter, holt die Oberfläche diese neu. Das Bild eines Blatts rechnet der Kern-Thread (~20–25 ms
+  je Blatt am Referenzschema). Das ist die Spitze beim Blockziehen.
+- Der schreibende Teil des Nachlaufs (6–7 ms).
+- Nächste Schritte: die Bilder geänderter Blätter im Arbeiter, die schlanke Brücke (P5).
 
 ## 6. Was wir bewusst nicht tun
 
