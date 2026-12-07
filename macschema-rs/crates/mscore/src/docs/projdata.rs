@@ -262,17 +262,45 @@ pub fn proj_data(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
 
 static COMPANY_DIR: Mutex<Option<PathBuf>> = Mutex::new(None);
 
-/// Firmenordner dauerhaft wechseln (die Oberfläche merkt ihn in ihren Einstellungen und ruft das beim Start).
-/// `None`: wieder der Standardordner.
+thread_local! {
+    static COMPANY_DIR_HERE: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Firmenordner dauerhaft wechseln, für das ganze Programm (die Oberfläche merkt ihn in ihren Einstellungen und ruft
+/// das beim Start). `None`: wieder der Standardordner.
 pub fn set_company_dir(dir: Option<PathBuf>) {
     if let Ok(mut g) = COMPANY_DIR.lock() {
         *g = dir;
     }
 }
 
-/// Der Firmenordner: der gesetzte, sonst `%APPDATA%\SchemaGPT\Firma` (`msproject::firma::default_dir`).
+/// Der Firmenordner: der des Threads ([`CompanyDirHere`]), sonst der gesetzte, sonst `%APPDATA%\SchemaGPT\Firma`
+/// (`msproject::firma::default_dir`).
 pub fn company_dir() -> PathBuf {
-    COMPANY_DIR.lock().ok().and_then(|g| g.clone()).unwrap_or_else(firma::default_dir)
+    COMPANY_DIR_HERE.with(|c| c.borrow().clone()).or_else(|| COMPANY_DIR.lock().ok().and_then(|g| g.clone())).unwrap_or_else(firma::default_dir)
+}
+
+/// Eigener Firmenordner für diesen Thread, solange die Marke lebt; danach gilt wieder der vorige. Der Kern läuft auf
+/// einem Thread, also sieht jeder Befehl auf diesem Thread den Ordner (wie [`AiOrigin`]). So arbeiten Tests mit je
+/// eigenem Firmenordner gleichzeitig, statt über den programmweiten Ordner nacheinander laufen zu müssen.
+///
+/// ```ignore
+/// let _firma = mscore::projdata::CompanyDirHere::enter(temp.join("Firma"));
+/// mscore::plc::ensure_symbols_now(&mut w); // schreibt nach temp/Firma
+/// ```
+pub struct CompanyDirHere(Option<PathBuf>);
+
+impl CompanyDirHere {
+    pub fn enter(dir: impl Into<PathBuf>) -> CompanyDirHere {
+        CompanyDirHere(COMPANY_DIR_HERE.with(|c| c.replace(Some(dir.into()))))
+    }
+}
+
+impl Drop for CompanyDirHere {
+    fn drop(&mut self) {
+        let prev = self.0.take();
+        COMPANY_DIR_HERE.with(|c| *c.borrow_mut() = prev);
+    }
 }
 
 pub use crate::docs::pathguard::*;

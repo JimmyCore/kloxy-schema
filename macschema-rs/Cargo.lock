@@ -2332,6 +2332,10 @@ name = "kxmodel"
 version = "0.1.0"
 
 [[package]]
+name = "kxtest"
+version = "0.1.0"
+
+[[package]]
 name = "libappindicator"
 version = "0.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2573,6 +2577,7 @@ name = "mscore"
 version = "0.1.0"
 dependencies = [
  "kxmodel",
+ "kxtest",
  "miniz_oxide 0.8.9",
  "msai",
  "mscatalog",

@@ -251,6 +251,26 @@ fn company_dir_switch_is_global() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// Eigener Firmenordner je Thread: gilt nur, solange die Marke lebt, geschachtelt, und andere Threads sehen ihn nicht.
+/// Damit laufen Tests mit eigenem Firmenordner gleichzeitig (Testplan T2).
+#[test]
+fn company_dir_here_is_per_thread_and_ends_with_the_mark() {
+    let t = kxtest::Temp::new("firma-hier");
+    let (a, b) = (t.join("A"), t.join("B"));
+    {
+        let _a = projdata::CompanyDirHere::enter(&a);
+        assert_eq!(projdata::company_dir(), a);
+        {
+            let _b = projdata::CompanyDirHere::enter(&b);
+            assert_eq!(projdata::company_dir(), b);
+        }
+        assert_eq!(projdata::company_dir(), a, "nach der inneren Marke wieder der äussere Ordner");
+        let other = std::thread::spawn(projdata::company_dir).join().unwrap();
+        assert_ne!(other, a, "ein anderer Thread sieht den Ordner dieses Threads nicht");
+    }
+    assert_ne!(projdata::company_dir(), a);
+}
+
 // ------------------------------------------------------------------ Übersetzen
 
 #[test]

@@ -2,38 +2,18 @@
 //! Rückgängig nimmt die Sidecar-Daten mit, die Projektdatei behält alles. Arbeitet mit einer Kopie des Beispielprojekts.
 
 use mscore::{exec, exec_arg, plc, Workspace};
-use std::path::{Path, PathBuf};
 
-/// Tests, die den (globalen) Firmenordner setzen, laufen nacheinander.
-static FIRM: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
-fn copy_dir(src: &Path, dst: &Path) {
-    std::fs::create_dir_all(dst).unwrap();
-    for e in std::fs::read_dir(src).unwrap() {
-        let e = e.unwrap();
-        let to = dst.join(e.file_name());
-        if e.file_type().unwrap().is_dir() {
-            copy_dir(&e.path(), &to);
-        } else {
-            std::fs::copy(e.path(), to).unwrap();
-        }
-    }
-}
-
-fn open_copy(tag: &str) -> (Workspace, PathBuf) {
-    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/Schema_A3.ewf");
-    let dir = std::env::temp_dir().join(format!("mscore-plc-{tag}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let dst = dir.join("Schema_A3.ewf");
-    copy_dir(&src, &dst);
-    let w = Workspace::open(&dst);
+/// Arbeitskopie von Schema_A3 (gelöscht, wenn die Kopie am Ende des Tests fällt: als `_p` halten, nicht `_`).
+fn open_copy(tag: &str) -> (Workspace, kxtest::Projekt) {
+    let p = kxtest::Projekt::schema_a3(&format!("plc-{tag}"));
+    let w = Workspace::open(p.path());
     assert!(w.is_open(), "{:?}", w.error);
-    (w, dst)
+    (w, p)
 }
 
 #[test]
 fn station_modules_and_assignments() {
-    let (mut w, path) = open_copy("flow");
+    let (mut w, proj) = open_copy("flow");
     let r = exec_arg(&mut w, "plc.station", Some("aktion=neu;familie=saia.pcd3;kopf=PCD3.M5540;kennzeichen=-A1;name=Heizung"));
     assert!(r.ok, "{}", r.message);
     assert!(r.message.contains("4 Steckplätze"), "{}", r.message);
@@ -91,13 +71,13 @@ fn station_modules_and_assignments() {
     assert_eq!(w.kp.as_ref().unwrap().plc, before);
 
     // the project file keeps it
-    let w2 = Workspace::open(&path);
+    let w2 = Workspace::open(proj.path());
     assert_eq!(w2.kp.as_ref().unwrap().plc, before);
 }
 
 #[test]
 fn eline_station_and_catalog_search() {
-    let (mut w, _) = open_copy("eline");
+    let (mut w, _p) = open_copy("eline");
     let r = exec_arg(&mut w, "plc.station", Some("aktion=neu;kopf=PCD1.G5020-A20;bus=11"));
     assert!(r.ok, "{}", r.message);
     let r = exec_arg(&mut w, "plc.module", Some("station=-A1;typ=PCD3.E110"));
@@ -118,17 +98,13 @@ fn eline_station_and_catalog_search() {
 
 #[test]
 fn card_sheet_draws_real_connection_points_and_texts() {
-    let _firm = FIRM.lock().unwrap_or_else(|e| e.into_inner());
-    let (mut w, _) = open_copy("sheet");
-    let firm = std::env::temp_dir().join(format!("mscore-plc-firma-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&firm);
-    mscore::projdata::set_company_dir(Some(firm.clone()));
+    let (mut w, p) = open_copy("sheet");
+    let _firma = shared_firm();
     assert!(exec_arg(&mut w, "plc.station", Some("aktion=neu;kopf=PCD3.M5540;kennzeichen=-A1")).ok);
     assert!(exec_arg(&mut w, "plc.module", Some("station=-A1;steckplatz=2;typ=PCD3.W340")).ok);
     let r = exec_arg(&mut w, "plc.assign", Some("station=-A1;steckplatz=2;kanal=E3;dp=L01.TF21.X01;klasse=AI;signal=Pt1000;text=Vorlauf Temperatur"));
     assert!(r.ok, "{}", r.message);
-    let form = firm.join("form.ewd");
-    std::fs::create_dir_all(&firm).unwrap();
+    let form = p.dir().join("form.ewd");
     w.save_template(12, &form).expect("Formular aus Blatt 12");
     let r = exec_arg(&mut w, "plc.sheet", Some(&format!("station=-A1;steckplatz=2;blatt=990;formular={}", form.display())));
     assert!(r.ok, "{}", r.message);
@@ -188,18 +164,14 @@ fn card_sheet_draws_real_connection_points_and_texts() {
     // one undo step takes the link back
     assert!(exec_arg(&mut w, "edit.undo", None).ok);
     assert!(!has(&w, 990, "Adr 49"), "undo leaves the box unlinked");
-    let _ = std::fs::remove_dir_all(&firm);
 }
 
 /// Karte = Gerät: eine Karte wird wie ein Symbol gesetzt. Der Klick steckt sie (ohne Station entsteht eine), Esc lässt
 /// die Daten unberührt; eine Kanal-Box sieht alle Kanäle aller Karten zur Auswahl und wird mit einem Griff verknüpft.
 #[test]
 fn card_is_a_device_and_boxes_pick_their_channel() {
-    let _firm = FIRM.lock().unwrap_or_else(|e| e.into_inner());
-    let (mut w, _) = open_copy("card");
-    let firm = std::env::temp_dir().join(format!("mscore-plc-firma-card-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&firm);
-    mscore::projdata::set_company_dir(Some(firm.clone()));
+    let (mut w, _p) = open_copy("card");
+    let _firma = shared_firm();
     let ev = |kind: &str, x: f64, y: f64| mscore::InputEv { kind: kind.into(), page: 12, x, y, tol: 3.0, shift: false, alt: true, ctrl: false };
     let click = |w: &mut Workspace, x: f64, y: f64| {
         for k in ["move", "down", "up"] {
@@ -262,17 +234,13 @@ fn card_is_a_device_and_boxes_pick_their_channel() {
     let ov = plc::overview(&w);
     let e2 = ov.stations[0].slots.iter().find_map(|s| s.module.as_ref()).unwrap().channels.iter().find(|c| c.name == "E2").unwrap().drawn.clone();
     assert!(e2.starts_with("12."), "{e2}");
-    let _ = std::fs::remove_dir_all(&firm);
 }
 
 /// Voller Grundbaustein: „Karte setzen“ hängt selbst einen Modulträger an.
 #[test]
 fn card_adds_a_holder_when_the_cpu_is_full() {
-    let _firm = FIRM.lock().unwrap_or_else(|e| e.into_inner());
-    let (mut w, _) = open_copy("holder");
-    let firm = std::env::temp_dir().join(format!("mscore-plc-firma-holder-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&firm);
-    mscore::projdata::set_company_dir(Some(firm.clone()));
+    let (mut w, _p) = open_copy("holder");
+    let _firma = shared_firm();
     assert!(exec_arg(&mut w, "plc.station", Some("aktion=neu;kopf=PCD3.M5540;kennzeichen=-A1")).ok);
     for t in ["PCD3.E110", "PCD3.E110", "PCD3.A400", "PCD3.A400"] {
         assert!(exec_arg(&mut w, "plc.module", Some(&format!("station=-A1;typ={t}"))).ok);
@@ -285,18 +253,14 @@ fn card_adds_a_holder_when_the_cpu_is_full() {
     let st = &plc::overview(&w).stations[0];
     assert_eq!(st.holders.len(), 1);
     assert_eq!(st.slots.iter().filter(|s| s.module.is_some()).count(), 5);
-    let _ = std::fs::remove_dir_all(&firm);
 }
 
 /// Karte aus der Bibliothek gesetzt (ohne Suchfeld) oder schon im Schema: das Symbol ist die Karte. Beim Setzen sofort,
 /// für gezeichnete mit „Übernehmen“ (plc.refresh): Typ aus dem Symbol, Steckplatz aus dem Kennzeichen.
 #[test]
 fn library_cards_in_the_schema_become_cards() {
-    let _firm = FIRM.lock().unwrap_or_else(|e| e.into_inner());
-    let (mut w, _) = open_copy("adopt");
-    let firm = std::env::temp_dir().join(format!("mscore-plc-firma-adopt-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&firm);
-    mscore::projdata::set_company_dir(Some(firm.clone()));
+    let (mut w, _p) = open_copy("adopt");
+    let _firma = shared_firm();
     mscore::plc::ensure_symbols_now(&mut w);
     assert!(exec_arg(&mut w, "plc.station", Some("aktion=neu;kopf=PCD3.M5540;kennzeichen=-A1")).ok);
     let lib = mscore::projdata::company_dir();
@@ -321,17 +285,13 @@ fn library_cards_in_the_schema_become_cards() {
     assert_eq!(cards.len(), 2, "{cards:?}");
     assert!(cards.iter().all(|c| c.ends_with("true")), "{cards:?}");
     assert_eq!(ov.orphans, 0);
-    let _ = std::fs::remove_dir_all(&firm);
 }
 
 /// Eine PCD1-CPU nimmt PCD2-Karten: „Karte setzen“ steckt sie dort, statt eine zweite Station anzulegen.
 #[test]
 fn pcd2_card_goes_into_a_pcd1_station() {
-    let _firm = FIRM.lock().unwrap_or_else(|e| e.into_inner());
-    let (mut w, _) = open_copy("pcd1");
-    let firm = std::env::temp_dir().join(format!("mscore-plc-firma-pcd1-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&firm);
-    mscore::projdata::set_company_dir(Some(firm.clone()));
+    let (mut w, _p) = open_copy("pcd1");
+    let _firma = shared_firm();
     assert!(exec_arg(&mut w, "plc.station", Some("aktion=neu;kopf=PCD1.M2120;kennzeichen=-A1")).ok);
     let r = exec_arg(&mut w, "plc.card", Some("typ=PCD2.E110"));
     assert!(r.ok && r.message.contains("-A1.0"), "{}", r.message);
@@ -341,14 +301,13 @@ fn pcd2_card_goes_into_a_pcd1_station() {
     let ov = plc::overview(&w);
     assert_eq!(ov.stations.len(), 1);
     assert_eq!(ov.stations[0].slots.iter().filter_map(|s| s.module.as_ref()).map(|m| m.info.typ.clone()).collect::<Vec<_>>(), vec!["PCD2.E110".to_string()]);
-    let _ = std::fs::remove_dir_all(&firm);
 }
 
 /// E/A-Belegung als Tabelle: jedes Feld einzeln ändern; ein Feld auf einem freien Kanal legt die Zeile an, ein leerer
 /// Datenpunkt gibt den Kanal frei, ein eingetippter Datenpunkt zieht von seinem alten Kanal um.
 #[test]
 fn assignment_table_edits_single_fields() {
-    let (mut w, _) = open_copy("table");
+    let (mut w, _p) = open_copy("table");
     assert!(exec_arg(&mut w, "plc.station", Some("aktion=neu;kopf=PCD3.M5540;kennzeichen=-A1")).ok);
     assert!(exec_arg(&mut w, "plc.module", Some("station=-A1;steckplatz=0;typ=PCD3.E110")).ok);
     let ch = |w: &Workspace, c: &str| {
@@ -374,11 +333,8 @@ fn assignment_table_edits_single_fields() {
 /// Speichern.
 #[test]
 fn drafter_flow_from_the_schema() {
-    let _firm = FIRM.lock().unwrap_or_else(|e| e.into_inner());
-    let (mut w, path) = open_copy("flow");
-    let firm = std::env::temp_dir().join(format!("mscore-plc-firma-flow-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&firm);
-    mscore::projdata::set_company_dir(Some(firm.clone()));
+    let (mut w, proj) = open_copy("flow");
+    let _firma = shared_firm();
     mscore::plc::ensure_symbols_now(&mut w);
     let lib = mscore::projdata::company_dir();
     let id = |t: &str| msproject::plcsymbols::overview_id(&lib, t).unwrap();
@@ -492,7 +448,7 @@ fn drafter_flow_from_the_schema() {
     w.context_items(PG, p, 2.0);
     assert!(exec_arg(&mut w, "mod.delete", None).ok);
     w.save().unwrap();
-    let mut w2 = Workspace::open(&path);
+    let mut w2 = Workspace::open(proj.path());
     assert!(w2.is_open());
     assert!(exec_arg(&mut w2, "plc.refresh", None).ok);
     let ov = plc::overview(&w2);
@@ -500,18 +456,14 @@ fn drafter_flow_from_the_schema() {
     assert!(!ov.stations[0].drawn.is_empty());
     let card = ov.stations[0].slots.iter().find_map(|s| s.module.as_ref()).unwrap();
     assert!(!card.drawn.is_empty() && card.channels.iter().find(|c| c.name == "E7").unwrap().drawn.starts_with("12."));
-    let _ = std::fs::remove_dir_all(&firm);
 }
 
 /// Altbestand (frühere Fassung): eine SPS ohne Symbol und ohne Karten, eine Karte in den Daten, deren Symbol ein
 /// anderes Kennzeichen trägt. Nachführen bindet die Karte an ihr Symbol (keine zweite) und räumt die leere SPS weg.
 #[test]
 fn refresh_binds_known_cards_and_drops_empty_stations() {
-    let _firm = FIRM.lock().unwrap_or_else(|e| e.into_inner());
-    let (mut w, _) = open_copy("legacy");
-    let firm = std::env::temp_dir().join(format!("mscore-plc-firma-legacy-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&firm);
-    mscore::projdata::set_company_dir(Some(firm.clone()));
+    let (mut w, _p) = open_copy("legacy");
+    let _firma = shared_firm();
     mscore::plc::ensure_symbols_now(&mut w);
     assert!(exec_arg(&mut w, "plc.station", Some("aktion=neu;kopf=PCD2.M5540;kennzeichen=-A1")).ok);
     assert!(exec_arg(&mut w, "plc.station", Some("aktion=neu;kopf=PCD3.M5540;kennzeichen=-A2")).ok);
@@ -531,18 +483,14 @@ fn refresh_binds_known_cards_and_drops_empty_stations() {
     assert_eq!(cards.len(), 1, "keine zweite W380: {cards:?}");
     assert_eq!(cards[0].0, "-K77", "das Kennzeichen im Blatt gilt");
     assert!(!cards[0].1.is_empty());
-    let _ = std::fs::remove_dir_all(&firm);
 }
 
 /// Was im Schema gelöscht wird, gibt es nicht mehr: Kartensymbol löschen nimmt die Karte (mit Belegung) mit, das
 /// SPS-Symbol die SPS. Rückgängig bringt beides zurück.
 #[test]
 fn deleting_the_symbol_deletes_the_plc() {
-    let _firm = FIRM.lock().unwrap_or_else(|e| e.into_inner());
-    let (mut w, _) = open_copy("delete");
-    let firm = std::env::temp_dir().join(format!("mscore-plc-firma-delete-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&firm);
-    mscore::projdata::set_company_dir(Some(firm.clone()));
+    let (mut w, _p) = open_copy("delete");
+    let _firma = shared_firm();
     mscore::plc::ensure_symbols_now(&mut w);
     let click = |w: &mut Workspace, x: f64, y: f64| {
         for k in ["move", "down", "up"] {
@@ -592,16 +540,23 @@ fn deleting_the_symbol_deletes_the_plc() {
     assert!(exec_arg(&mut w, "plc.select", Some(&format!("sym={card_sym}"))).ok);
     assert!(exec_arg(&mut w, "mod.delete", None).ok);
     assert!(plc::overview(&w).stations.is_empty(), "nichts mehr gezeichnet, nichts mehr in den Daten");
-    let _ = std::fs::remove_dir_all(&firm);
 }
 
 // ------------------------------------------------------------------ Fehleranalyse 2026-12-01: je ein Test
 
-fn firm_dir(tag: &str) -> std::path::PathBuf {
-    let firm = std::env::temp_dir().join(format!("mscore-plc-firma-{tag}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&firm);
-    mscore::projdata::set_company_dir(Some(firm.clone()));
-    firm
+/// Firmenordner mit fertiger SPS-Bibliothek, einmal je Testprogramm erzeugt und von allen Tests nur gelesen: die
+/// Bibliothek sind 254 Dateien, sie je Test neu zu schreiben kostete 2–15 s (Testplan T2). Gilt für den Thread des
+/// Tests, solange die Marke lebt. Eigene Dateien (Formular) legt ein Test neben seine Projektkopie, nicht hierher.
+fn shared_firm() -> mscore::projdata::CompanyDirHere {
+    static DIR: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+    let dir = DIR.get_or_init(|| {
+        let dir = std::env::temp_dir().join("kxtest").join(format!("plc-firma-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let _here = mscore::projdata::CompanyDirHere::enter(&dir);
+        msproject::plcsymbols::ensure_library(&dir, &plc::plc_catalog()).expect("SPS-Bibliothek");
+        dir
+    });
+    mscore::projdata::CompanyDirHere::enter(dir)
 }
 
 /// Symbol aus der Bibliothek auf Blatt 12 setzen (wie mit dem Symbol-Werkzeug); gibt die Symbolnummer zurück.
@@ -627,9 +582,8 @@ fn cards_of(w: &Workspace) -> Vec<String> {
 /// sobald die SPS gezeichnet wird, steckt die Karte von selbst.
 #[test]
 fn f1_card_without_plc_is_reported_and_plugs_when_the_plc_is_drawn() {
-    let _firm = FIRM.lock().unwrap_or_else(|e| e.into_inner());
-    let (mut w, _) = open_copy("f1");
-    let firm = firm_dir("f1");
+    let (mut w, _p) = open_copy("f1");
+    let _firma = shared_firm();
     mscore::plc::ensure_symbols_now(&mut w);
     let card = put_lib(&mut w, &lib_id("PCD2.E165"), 900.0, 1200.0);
     let ov = plc::overview(&w);
@@ -641,22 +595,20 @@ fn f1_card_without_plc_is_reported_and_plugs_when_the_plc_is_drawn() {
     put_lib(&mut w, &lib_id("PCD2.M5560"), 300.0, 1200.0);
     assert_eq!(cards_of(&w).len(), 1, "{:?}", cards_of(&w));
     assert!(plc::overview(&w).loose.iter().all(|b| !b.card));
-    let _ = std::fs::remove_dir_all(&firm);
 }
 
 /// F2: SPS und Karte gezeichnet, die Projektdatei (sofort gespeichert) kennt sie, das Schema wird nicht gespeichert.
 /// Beim Wiederöffnen: keine SPS ohne Zeichnung, keine Bindung an ein fremdes Symbol.
 #[test]
 fn f2_reopen_without_saving_the_drawing_leaves_no_phantoms() {
-    let _firm = FIRM.lock().unwrap_or_else(|e| e.into_inner());
-    let (mut w, path) = open_copy("f2");
-    let firm = firm_dir("f2");
+    let (mut w, proj) = open_copy("f2");
+    let _firma = shared_firm();
     mscore::plc::ensure_symbols_now(&mut w);
     put_lib(&mut w, &lib_id("PCD2.M5560"), 300.0, 1200.0);
     put_lib(&mut w, &lib_id("PCD2.E110"), 900.0, 1200.0);
     assert_eq!(plc::overview(&w).stations.len(), 1);
     drop(w);
-    let mut w2 = Workspace::open(&path);
+    let mut w2 = Workspace::open(proj.path());
     mscore::plc::on_open(&mut w2);
     let ov = plc::overview(&w2);
     assert!(ov.stations.is_empty(), "nichts gezeichnet, nichts in den Daten: {:?}", cards_of(&w2));
@@ -664,16 +616,14 @@ fn f2_reopen_without_saving_the_drawing_leaves_no_phantoms() {
     mscore::plc::ensure_symbols_now(&mut w2);
     let di = put_lib(&mut w2, msproject::plcsymbols::TILE_ONE, 400.0, 500.0);
     assert!(plc::overview(&w2).stations.is_empty(), "eine Box macht keine SPS (Nummer {di})");
-    let _ = std::fs::remove_dir_all(&firm);
 }
 
 /// F3: ein SPS-Symbol, das nicht über das Symbol-Werkzeug kommt (Einfügen, Vorlage, Makro), wird beim nächsten
 /// Bearbeiten übernommen, auch wenn es noch gar keine SPS-Daten gibt.
 #[test]
 fn f3_inserted_plc_symbols_are_taken_over() {
-    let _firm = FIRM.lock().unwrap_or_else(|e| e.into_inner());
-    let (mut w, _) = open_copy("f3");
-    let firm = firm_dir("f3");
+    let (mut w, _p) = open_copy("f3");
+    let _firma = shared_firm();
     mscore::plc::ensure_symbols_now(&mut w);
     let id = lib_id("PCD2.M5560");
     let path = w.book.find(&id).unwrap().path.clone();
@@ -687,15 +637,13 @@ fn f3_inserted_plc_symbols_are_taken_over() {
     let ov = plc::overview(&w);
     assert_eq!(ov.stations.len(), 1);
     assert_eq!(ov.stations[0].head.typ, "PCD2.M5560");
-    let _ = std::fs::remove_dir_all(&firm);
 }
 
 /// F4: In eine andere SPS stecken: Einstellungen und Belegung ziehen mit.
 #[test]
 fn f4_move_card_to_another_plc_keeps_assignments() {
-    let _firm = FIRM.lock().unwrap_or_else(|e| e.into_inner());
-    let (mut w, _) = open_copy("f4");
-    let firm = firm_dir("f4");
+    let (mut w, _p) = open_copy("f4");
+    let _firma = shared_firm();
     mscore::plc::ensure_symbols_now(&mut w);
     put_lib(&mut w, &lib_id("PCD2.M5560"), 300.0, 1200.0);
     let card = put_lib(&mut w, &lib_id("PCD2.E110"), 900.0, 1200.0);
@@ -711,15 +659,13 @@ fn f4_move_card_to_another_plc_keeps_assignments() {
     assert!(ov.stations[0].slots.iter().all(|s| s.module.is_none()));
     let m = ov.stations[1].slots.iter().find_map(|s| s.module.as_ref()).expect("in der zweiten SPS");
     assert_eq!(m.channels.iter().find(|c| c.name == "E2").unwrap().uses.first().map(|u| u.text.clone()), Some("Störung".to_string()));
-    let _ = std::fs::remove_dir_all(&firm);
 }
 
 /// F5: CPU im Schema tauschen: der Typ der SPS folgt dem Symbol (keine Auswahlliste, die etwas anderes behauptet).
 #[test]
 fn f5_swapping_the_cpu_symbol_changes_the_plc_type() {
-    let _firm = FIRM.lock().unwrap_or_else(|e| e.into_inner());
-    let (mut w, _) = open_copy("f5");
-    let firm = firm_dir("f5");
+    let (mut w, _p) = open_copy("f5");
+    let _firma = shared_firm();
     mscore::plc::ensure_symbols_now(&mut w);
     let cpu = put_lib(&mut w, &lib_id("PCD2.M5560"), 300.0, 1200.0);
     assert!(exec_arg(&mut w, "plc.select", Some(&format!("sym={cpu}"))).ok);
@@ -728,16 +674,14 @@ fn f5_swapping_the_cpu_symbol_changes_the_plc_type() {
     let ov = plc::overview(&w);
     assert_eq!(ov.stations.len(), 1);
     assert_eq!(ov.stations[0].head.typ, "PCD2.M5540");
-    let _ = std::fs::remove_dir_all(&firm);
 }
 
 /// F6: SPS-Symbol löschen, solange ihre Karten gezeichnet sind: die SPS bleibt (ohne Symbol), wieder gesetzt bindet
 /// sie sich, Karten und Belegung sind noch da.
 #[test]
 fn f6_redrawing_the_plc_symbol_keeps_its_cards() {
-    let _firm = FIRM.lock().unwrap_or_else(|e| e.into_inner());
-    let (mut w, _) = open_copy("f6");
-    let firm = firm_dir("f6");
+    let (mut w, _p) = open_copy("f6");
+    let _firma = shared_firm();
     mscore::plc::ensure_symbols_now(&mut w);
     let cpu = put_lib(&mut w, &lib_id("PCD2.M5560"), 300.0, 1200.0);
     put_lib(&mut w, &lib_id("PCD2.E110"), 900.0, 1200.0);
@@ -753,16 +697,14 @@ fn f6_redrawing_the_plc_symbol_keeps_its_cards() {
     assert!(!ov.stations[0].drawn.is_empty());
     let m = ov.stations[0].slots.iter().find_map(|s| s.module.as_ref()).unwrap();
     assert_eq!(m.channels.iter().find(|c| c.name == "E1").unwrap().uses.first().map(|u| u.text.clone()), Some("Pumpe".to_string()));
-    let _ = std::fs::remove_dir_all(&firm);
 }
 
 /// F10: eine eingesetzte Vorlage („-A1“ PCD2 mit Karten „-A1.0“ …) in ein Projekt mit einer alten SPS „-A1“ anderen
 /// Typs (nur Daten): beide bleiben getrennt, die eingesetzten Karten bekommen das Kennzeichen ihrer SPS.
 #[test]
 fn f10_inserted_plc_with_same_tag_stays_separate() {
-    let _firm = FIRM.lock().unwrap_or_else(|e| e.into_inner());
-    let (mut w, _) = open_copy("f10");
-    let firm = firm_dir("f10");
+    let (mut w, _p) = open_copy("f10");
+    let _firma = shared_firm();
     mscore::plc::ensure_symbols_now(&mut w);
     assert!(exec_arg(&mut w, "plc.station", Some("aktion=neu;kopf=PCD3.M5560;kennzeichen=-A1")).ok);
     assert!(exec_arg(&mut w, "plc.module", Some("station=-A1;steckplatz=0;typ=PCD3.W340")).ok);
@@ -781,7 +723,6 @@ fn f10_inserted_plc_with_same_tag_stays_separate() {
     let mut cards = cards_of(&w);
     cards.sort();
     assert_eq!(cards, vec!["-A1.0 PCD3.W340 in -A1".to_string(), "-A2.0 PCD2.E110 in -A2".to_string()]);
-    let _ = std::fs::remove_dir_all(&firm);
 }
 
 /// Echtes Schema mit EWF eigener SPS-Darstellung (nicht in den Testdaten: fremde Firmendaten).
@@ -904,7 +845,7 @@ fn sym_field(w: &Workspace, sym: i64, key: &str) -> String {
 
 #[test]
 fn native_card_is_read_from_the_drawing() {
-    let (mut w, _) = open_copy("native-read");
+    let (mut w, _p) = open_copy("native-read");
     let (_, _, cp, bp) = native_fixture(&mut w);
     let o = plc::overview(&w);
     assert_eq!(o.stations.len(), 1, "eine Station aus AS1");
@@ -922,7 +863,7 @@ fn native_card_is_read_from_the_drawing() {
 
 #[test]
 fn native_texts_stay_equal_on_box_and_row() {
-    let (mut w, _) = open_copy("native-texts");
+    let (mut w, _p) = open_copy("native-texts");
     let (row, bx, cp, bp) = native_fixture(&mut w);
     // an der Box getippt: die Kanalzeile zieht mit, beide Sym-Sätze auch
     let i = w.session.as_ref().unwrap().doc(bp).unwrap().objects.iter().position(|o| o.raw_kind() == "sTx1" && o.raw_int("sym") == Some(bx)).unwrap();
@@ -945,7 +886,7 @@ fn native_texts_stay_equal_on_box_and_row() {
 /// Gemeldet je Seite, „Nachführen“ schreibt den `Sym`-Text aufs Blatt.
 #[test]
 fn native_stale_page_texts_are_reported_and_refresh_shows_the_sym_text() {
-    let (mut w, _) = open_copy("native-refresh");
+    let (mut w, _p) = open_copy("native-refresh");
     let (row, bx, cp, bp) = native_fixture(&mut w);
     let set_page = |w: &mut Workspace, pg: i64, sym: i64, kind: &str, t: &str| {
         let doc = w.session.as_mut().unwrap().doc_mut(pg).unwrap();
@@ -973,7 +914,7 @@ fn native_stale_page_texts_are_reported_and_refresh_shows_the_sym_text() {
 
 #[test]
 fn native_row_shows_where_the_box_moved() {
-    let (mut w, _) = open_copy("native-xref");
+    let (mut w, _p) = open_copy("native-xref");
     let (row, bx, cp, bp) = native_fixture(&mut w);
     w.follow_after();
     let before = sym_field(&w, bx, "lage");
@@ -991,11 +932,9 @@ fn native_row_shows_where_the_box_moved() {
 /// Bibliothek wird mit einer Kanalzeile verknüpft (Form passt sich an), Rückgängig und Lösen nehmen beides zurück.
 #[test]
 fn native_card_sheet_and_box_link() {
-    let _firm = FIRM.lock().unwrap_or_else(|e| e.into_inner());
-    let (mut w, _) = open_copy("native-draw");
-    let firm = firm_dir("native-draw");
-    std::fs::create_dir_all(&firm).unwrap();
-    let form = firm.join("form.ewd");
+    let (mut w, p) = open_copy("native-draw");
+    let _firma = shared_firm();
+    let form = p.dir().join("form.ewd");
     w.save_template(12, &form).expect("Formular aus Blatt 12");
     let r = exec_arg(&mut w, "plc.sheet", Some(&format!("typ=PCD2.E110;station=1;steckplatz=0;blatt=990;formular={}", form.display())));
     assert!(r.ok, "{}", r.message);
@@ -1066,11 +1005,9 @@ fn native_card_sheet_and_box_link() {
 /// Etappe 4: eine CPU in der neuen Darstellung, aus der Bibliothek gesetzt, macht die Station mit ihren Steckplätzen.
 #[test]
 fn native_cpu_from_the_library_heads_the_station() {
-    let _firm = FIRM.lock().unwrap_or_else(|e| e.into_inner());
-    let (mut w, _) = open_copy("native-cpu");
-    let firm = firm_dir("native-cpu");
-    std::fs::create_dir_all(&firm).unwrap();
-    let form = firm.join("form.ewd");
+    let (mut w, p) = open_copy("native-cpu");
+    let _firma = shared_firm();
+    let form = p.dir().join("form.ewd");
     w.save_template(12, &form).expect("Formular aus Blatt 12");
     assert!(exec_arg(&mut w, "plc.sheet", Some(&format!("typ=PCD2.E110;steckplatz=2;blatt=990;formular={}", form.display()))).ok);
     let r = exec_arg(&mut w, "plc.card", Some("typ=PCD2.M4560"));
@@ -1089,11 +1026,9 @@ fn native_cpu_from_the_library_heads_the_station() {
 /// umstecken (Adressen folgen, auch an der Box), entfernen (Box gelöst, Kartenblatt leer). Brücken gibt es dort nicht.
 #[test]
 fn native_commands_write_into_the_drawing() {
-    let _firm = FIRM.lock().unwrap_or_else(|e| e.into_inner());
-    let (mut w, _) = open_copy("native-data");
-    let firm = firm_dir("native-data");
-    std::fs::create_dir_all(&firm).unwrap();
-    let form = firm.join("form.ewd");
+    let (mut w, p) = open_copy("native-data");
+    let _firma = shared_firm();
+    let form = p.dir().join("form.ewd");
     w.save_template(12, &form).expect("Formular aus Blatt 12");
     assert!(exec_arg(&mut w, "plc.sheet", Some(&format!("typ=PCD2.E110;steckplatz=0;blatt=990;formular={}", form.display()))).ok);
     assert!(exec_arg(&mut w, "plc.card", Some("typ=PCD2.M4560")).ok);
@@ -1141,11 +1076,9 @@ fn native_commands_write_into_the_drawing() {
 /// übernimmt die Kanalzeile sie, auch wenn die Box dabei auf die andere Klemmenzahl getauscht wird.
 #[test]
 fn native_box_text_fills_an_empty_channel() {
-    let _firm = FIRM.lock().unwrap_or_else(|e| e.into_inner());
-    let (mut w, _) = open_copy("native-boxtext");
-    let firm = firm_dir("native-boxtext");
-    std::fs::create_dir_all(&firm).unwrap();
-    let form = firm.join("form.ewd");
+    let (mut w, p) = open_copy("native-boxtext");
+    let _firma = shared_firm();
+    let form = p.dir().join("form.ewd");
     w.save_template(12, &form).expect("Formular aus Blatt 12");
     assert!(exec_arg(&mut w, "plc.sheet", Some(&format!("typ=PCD2.E110;steckplatz=0;blatt=990;formular={}", form.display()))).ok);
     let row = w.session.as_ref().unwrap().native_plc().cards[0].channels[0].row;
@@ -1171,11 +1104,9 @@ fn native_box_text_fills_an_empty_channel() {
 /// „Stecken“ zeichnet dann das Kartenblatt.
 #[test]
 fn native_cpu_alone_is_a_station() {
-    let _firm = FIRM.lock().unwrap_or_else(|e| e.into_inner());
-    let (mut w, _) = open_copy("native-cpualone");
-    let firm = firm_dir("native-cpualone");
-    std::fs::create_dir_all(&firm).unwrap();
-    let form = firm.join("form.ewd");
+    let (mut w, p) = open_copy("native-cpualone");
+    let _firma = shared_firm();
+    let form = p.dir().join("form.ewd");
     w.save_template(12, &form).expect("Formular aus Blatt 12");
     mscore::plc::ensure_symbols_now(&mut w);
     let id = msproject::plcsymbols::native_id(&mscore::projdata::company_dir(), "PCD2.M4560").unwrap();
@@ -1208,11 +1139,9 @@ fn slot_refs(w: &Workspace) -> Vec<(i64, String)> {
 /// Speiseschienen L+ / M auf dem Kartenblatt, Kanalzeilen wandern mit dem Kartenkörper.
 #[test]
 fn native_slot_refs_supply_and_rows_move_with_the_card() {
-    let _firm = FIRM.lock().unwrap_or_else(|e| e.into_inner());
-    let (mut w, _) = open_copy("native-refs");
-    let firm = firm_dir("native-refs");
-    std::fs::create_dir_all(&firm).unwrap();
-    let form = firm.join("form.ewd");
+    let (mut w, p) = open_copy("native-refs");
+    let _firma = shared_firm();
+    let form = p.dir().join("form.ewd");
     w.save_template(12, &form).expect("Formular aus Blatt 12");
     mscore::plc::ensure_symbols_now(&mut w);
     let id = msproject::plcsymbols::native_id(&mscore::projdata::company_dir(), "PCD2.M4560").unwrap();
@@ -1281,11 +1210,9 @@ fn native_slot_refs_supply_and_rows_move_with_the_card() {
 /// Kartenverweis auch im Modulträger: Steckplatz 4 ist der erste des Trägers nach der CPU mit 4 Plätzen.
 #[test]
 fn native_slot_ref_in_the_holder() {
-    let _firm = FIRM.lock().unwrap_or_else(|e| e.into_inner());
-    let (mut w, _) = open_copy("native-holder");
-    let firm = firm_dir("native-holder");
-    std::fs::create_dir_all(&firm).unwrap();
-    let form = firm.join("form.ewd");
+    let (mut w, p) = open_copy("native-holder");
+    let _firma = shared_firm();
+    let form = p.dir().join("form.ewd");
     w.save_template(12, &form).expect("Formular aus Blatt 12");
     mscore::plc::ensure_symbols_now(&mut w);
     let lib = mscore::projdata::company_dir();
