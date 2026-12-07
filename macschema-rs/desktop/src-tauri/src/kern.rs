@@ -1,5 +1,5 @@
 //! Kern-Thread: ein Thread besitzt den `mscore::Workspace`. Tauri-Befehle schicken Aufträge und warten auf die Antwort
-//! (Entscheid E2). Das Dokument ist nicht `Send` (Rc-Zwischenspeicher), deshalb lebt es nur in diesem Thread.
+//! (Entscheid E2). Der Arbeitsbereich ist nicht `Send` (Rc-Zwischenspeicher), deshalb lebt er nur in diesem Thread.
 //! Läuft eine KI-Anfrage, fragt der Thread alle 40 ms nach Ergebnissen und meldet Änderungen als Ereignis „ai“.
 //!
 //! Ein Fehler (Panik) in einem Auftrag beendet weder den Thread noch lässt er die Oberfläche warten: der Auftrag meldet
@@ -8,6 +8,12 @@
 //! Nachlauf (verknüpfte Texte, Verweise, SPS; `mscore::plant::follow`) nach Aufträgen, die etwas geändert haben: nicht vor
 //! der Antwort, sondern wenn der Kern frei ist (Tempo-Plan P3). So kommen Antwort und neues Blatt nach dem Loslassen
 //! zuerst; das Ergebnis meldet das Ereignis „follow“.
+//!
+//! Arbeiter (Tempo-Plan P2): Steht ein Nachlauf aus, rechnet ein zweiter Thread seine Berichte auf einer Lese-Kopie der
+//! Sitzung voraus (`Workspace::follow_ahead_job`) und schickt sie als Auftrag zurück. Der Kern-Thread bleibt in der Zeit
+//! frei für Eingaben; der Nachlauf läuft, sobald die Berichte da sind, und schreibt nur noch. Bleibt der Arbeiter aus,
+//! rechnet der Nachlauf nach `FOLLOW_FALLBACK` selbst. Ist der Nachlauf durch, rechnet der Arbeiter Navigator, Befunde
+//! und E/A-Liste (`Workspace::lists_job`): die Oberfläche holt sie danach aus dem Zwischenspeicher.
 
 use mscore::Workspace;
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -19,8 +25,12 @@ use std::time::{Duration, Instant};
 const FOLLOW_IDLE: Duration = Duration::from_millis(15);
 /// spätestens so lange nach der Änderung, auch wenn Aufträge (Mausbewegungen) weiter kommen
 const FOLLOW_LATEST: Duration = Duration::from_millis(60);
+/// so lange auf den Arbeiter warten, dann rechnet der Nachlauf selbst
+const FOLLOW_FALLBACK: Duration = Duration::from_millis(400);
 
 type Job = Box<dyn FnOnce(&mut Option<Workspace>) + Send>;
+/// Arbeit für den Arbeiter: rechnet ohne Arbeitsbereich und liefert den Auftrag, der das Ergebnis im Kern-Thread ablegt.
+type Work = Box<dyn FnOnce() -> Option<Job> + Send>;
 
 /// Griff der Oberfläche auf den Kern-Thread.
 #[derive(Clone)]
@@ -56,6 +66,7 @@ impl CoreHandle {
 /// `emit("ai")` wird aufgerufen, wenn sich der KI-Zustand geändert hat.
 pub fn spawn(project: Option<PathBuf>, emit: impl Fn(&'static str) + Send + 'static) -> CoreHandle {
     let (tx, rx) = channel::<Job>();
+    let worker = spawn_worker(tx.clone());
     std::thread::Builder::new()
         .name("kern".into())
         .spawn(move || {
@@ -85,10 +96,35 @@ pub fn spawn(project: Option<PathBuf>, emit: impl Fn(&'static str) + Send + 'sta
                 if let Some(w) = ws.as_mut() {
                     let pending = catch_unwind(AssertUnwindSafe(|| w.follow_due())).unwrap_or(false);
                     due = if pending { due.or_else(|| Some(Instant::now())) } else { None };
-                    if due.is_some_and(|t| idle || t.elapsed() >= FOLLOW_LATEST) {
+                    // die Berichte rechnet der Arbeiter voraus
+                    if pending {
+                        if let Ok(Some(job)) = catch_unwind(AssertUnwindSafe(|| w.follow_ahead_job())) {
+                            let _ = worker.send(Box::new(move || job.run().map(|a| back(move |w| w.take_ahead(a)))));
+                        }
+                    }
+                    let (ready, waiting) = catch_unwind(AssertUnwindSafe(|| (w.ahead_ready(), w.ahead_pending()))).unwrap_or((false, false));
+                    let run = due.is_some_and(|t| {
+                        if ready {
+                            true
+                        } else if waiting {
+                            t.elapsed() >= FOLLOW_FALLBACK
+                        } else {
+                            idle || t.elapsed() >= FOLLOW_LATEST
+                        }
+                    });
+                    if run {
                         // eine Panik im Nachlauf: nicht gleich wieder, erst nach dem nächsten Auftrag
                         let _ = catch_unwind(AssertUnwindSafe(|| w.follow_pending()));
                         due = None;
+                    }
+                    // nach dem Nachlauf: die Listen im Arbeiter
+                    if due.is_none() {
+                        if let Ok(Some(job)) = catch_unwind(AssertUnwindSafe(|| w.lists_job())) {
+                            let _ = worker.send(Box::new(move || {
+                                let l = job.run();
+                                Some(back(move |w| w.take_lists(l)))
+                            }));
+                        }
                     }
                     // auch der Nachlauf, den ein Befehl oder Klick vorher nachgeholt hat
                     let ready = catch_unwind(AssertUnwindSafe(|| w.followed_gen())).ok().flatten();
@@ -124,4 +160,35 @@ pub fn spawn(project: Option<PathBuf>, emit: impl Fn(&'static str) + Send + 'sta
         })
         .expect("Kern-Thread");
     CoreHandle { tx }
+}
+
+/// Ergebnis des Arbeiters als Auftrag an den Kern-Thread.
+fn back(f: impl FnOnce(&mut Workspace) + Send + 'static) -> Job {
+    Box::new(move |w: &mut Option<Workspace>| {
+        if let Some(w) = w.as_mut() {
+            f(w);
+        }
+    })
+}
+
+/// Der Arbeiter-Thread: rechnet je Auftrag (nur den neuesten, ältere sind überholt) und gibt das Ergebnis als Auftrag
+/// an den Kern-Thread zurück.
+fn spawn_worker(core: Sender<Job>) -> Sender<Work> {
+    let (tx, rx) = channel::<Work>();
+    std::thread::Builder::new()
+        .name("arbeiter".into())
+        .spawn(move || {
+            while let Ok(mut job) = rx.recv() {
+                while let Ok(newer) = rx.try_recv() {
+                    job = newer;
+                }
+                // eine Panik im Arbeiter: kein Ergebnis, der Kern-Thread rechnet dann selbst
+                let Ok(Some(back)) = catch_unwind(AssertUnwindSafe(job)) else { continue };
+                if core.send(back).is_err() {
+                    break;
+                }
+            }
+        })
+        .expect("Arbeiter-Thread");
+    tx
 }

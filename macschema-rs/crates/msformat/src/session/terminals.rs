@@ -176,7 +176,7 @@ impl Session {
     pub fn rebuild_terminal_plan(&mut self) -> std::io::Result<usize> {
         let links = self.compute_terminal_links()?;
         let Some(p) = self.project_mut() else { return Ok(0) };
-        let Some(sec) = p.main.section_mut("KLEMMEN") else { return Ok(0) };
+        let Some(sec) = p.main_mut().section_mut("KLEMMEN") else { return Ok(0) };
         let mut changed = 0;
         for r in sec.records_mut() {
             let Some(t) = r.get("kle").map(|l| crate::num::parse_nums(l.value())).and_then(|v| v.first().map(|x| *x as i64)) else { continue };

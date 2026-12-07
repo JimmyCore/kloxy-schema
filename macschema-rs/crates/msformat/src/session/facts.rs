@@ -24,6 +24,8 @@ pub struct SymText {
 /// Eine Symbolgruppe mit dem, was die Verweise brauchen.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct GroupFacts {
+    /// erstes und letztes Objekt der Gruppe
+    pub span: (usize, usize),
     /// `sym` und `ref` des ersten Symbols der Gruppe (nur > 0)
     pub sym: Option<i64>,
     pub link: Option<i64>,
@@ -43,6 +45,19 @@ pub struct PageFacts {
     pub groups: Vec<GroupFacts>,
     /// alle Gruppen, auch gesperrte (`Doc::all_groups`)
     pub all_groups: Vec<GroupFacts>,
+    /// Spaltentitel (Funktionen) von links nach rechts
+    pub functions: Vec<super::structure::PageFunction>,
+}
+
+impl PageFacts {
+    /// Das erste Symbol des Verweises `sym` auf diesem Blatt mit seiner ganzen (offenen) Gruppe.
+    pub fn symbol_group(&self, sym: i64) -> Option<Vec<usize>> {
+        let (_, i, _) = self.symb.iter().find(|(s, _, _)| *s == sym)?;
+        Some(match self.groups.iter().find(|g| g.span.0 <= *i && *i <= g.span.1) {
+            Some(g) => (g.span.0..=g.span.1).collect(),
+            None => vec![*i],
+        })
+    }
 }
 
 /// Symbole und Texte des ganzen Projekts nach Verweis, aus den geladenen Blättern in Projektreihenfolge.
@@ -74,7 +89,7 @@ pub(crate) struct FactsCache {
 fn group(doc: &Doc, a: usize, b: usize) -> GroupFacts {
     let objs = &doc.objects[a..=b];
     let first = objs.iter().find(|o| o.raw_kind() == "Symb");
-    let mut g = GroupFacts { sym: first.and_then(|o| o.raw_int("sym")).filter(|x| *x > 0), link: first.and_then(|o| o.raw_int("ref")).filter(|x| *x > 0), ..Default::default() };
+    let mut g = GroupFacts { span: (a, b), sym: first.and_then(|o| o.raw_int("sym")).filter(|x| *x > 0), link: first.and_then(|o| o.raw_int("ref")).filter(|x| *x > 0), ..Default::default() };
     for (k, o) in objs.iter().enumerate() {
         match o.raw_kind().as_str() {
             "sLge" => g.lge.push((a + k, o.text().unwrap_or_default())),
@@ -102,6 +117,7 @@ pub fn page_facts(page: i64, doc: &Doc) -> PageFacts {
     }
     f.groups = doc.groups().into_iter().map(|(a, b)| group(doc, a, b)).collect();
     f.all_groups = doc.all_groups().into_iter().map(|(a, b)| group(doc, a, b)).collect();
+    f.functions = super::structure::functions_of(doc);
     f
 }
 
@@ -109,14 +125,14 @@ impl Session {
     /// Die Fakten eines geladenen Blatts, aus dem Zwischenspeicher, solange sich das Blatt nicht geändert hat.
     pub fn page_facts(&self, num: i64) -> Option<Arc<PageFacts>> {
         let doc = self.doc(num)?;
-        let mut cache = self.facts_cache.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some((gen, f)) = cache.pages.get(&num) {
+        if let Some((gen, f)) = self.facts_cache.lock().unwrap_or_else(|e| e.into_inner()).pages.get(&num) {
             if *gen == doc.gen() {
                 return Some(f.clone());
             }
         }
+        // ausserhalb der Sperre rechnen (geteilt mit Lese-Kopien, `Session::read_view`)
         let f = Arc::new(page_facts(num, doc));
-        cache.pages.insert(num, (doc.gen(), f.clone()));
+        self.facts_cache.lock().unwrap_or_else(|e| e.into_inner()).pages.insert(num, (doc.gen(), f.clone()));
         Some(f)
     }
 

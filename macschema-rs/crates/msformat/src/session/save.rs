@@ -131,7 +131,7 @@ impl Session {
                     }
                 }
                 let t = today();
-                if let Some(h) = p.main.section_mut("HEADER") {
+                if let Some(h) = p.main_mut().section_mut("HEADER") {
                     h.set("modify", &t);
                 }
                 p.mark_modified();
@@ -199,7 +199,7 @@ impl Session {
         let renumbered = map.clone();
         // KLEMMEN: drop entries of removed terminals, renumber
         let mut kle_map: HashMap<i64, i64> = HashMap::new();
-        if let Some(sec) = p.main.section_mut("KLEMMEN") {
+        if let Some(sec) = p.main_mut().section_mut("KLEMMEN") {
             let mut new = Vec::new();
             for e in sec.entries.drain(..) {
                 match e {
@@ -240,7 +240,7 @@ impl Session {
             let n = sec.records().count();
             sec.set_count(n);
         }
-        if let Some(sec) = p.main.section_mut("SYMBOLS") {
+        if let Some(sec) = p.main_mut().section_mut("SYMBOLS") {
             for r in sec.records_mut() {
                 let old = rec_index(r);
                 let ni = map[&old];
@@ -257,7 +257,7 @@ impl Session {
                 }
             }
         }
-        if let Some(sec) = p.main.section_mut("CABINET") {
+        if let Some(sec) = p.main_mut().section_mut("CABINET") {
             for r in sec.records_mut() {
                 for l in r.lines.iter_mut() {
                     if l.key() == b"sym" {

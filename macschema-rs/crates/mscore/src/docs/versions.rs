@@ -292,7 +292,7 @@ impl Workspace {
             out.insert(name, data);
         }
         let p = s.project().ok_or("Versionen gibt es nur in Projekten (.ewf).")?;
-        let mut raw = p.main.clone();
+        let mut raw = (*p.main).clone();
         raw.clear_tail();
         out.insert("main.ewm".into(), raw.to_bytes());
         let side = match (&self.kp, &self.path) {

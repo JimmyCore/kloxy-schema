@@ -49,7 +49,7 @@ impl Session {
         for (k, ov, nv) in [("txt", &old.title, &s.title), ("anl", &old.anl, &s.anl), ("ort", &old.ort, &s.ort), ("idx", &old.idx, &s.idx)] {
             if ov != nv {
                 if nv.is_empty() && k != "idx" {
-                    if let Some(sec) = p.main.section_mut("PAGES") {
+                    if let Some(sec) = p.main_mut().section_mut("PAGES") {
                         for r in sec.records_mut() {
                             if rec_index(r) == idx {
                                 r.remove(k);
@@ -82,7 +82,7 @@ impl Session {
     /// Sorts PAGES by number, renumbers `Pge 1..n` and remaps `Sym pge`.
     pub fn normalize_pages(&mut self) {
         let Some(p) = self.project_mut() else { return };
-        let Some(sec) = p.main.section_mut("PAGES") else { return };
+        let Some(sec) = p.main_mut().section_mut("PAGES") else { return };
         let before: Vec<i64> = sec.records().map(rec_index).collect();
         let mut recs: Vec<Record> = sec.records().cloned().collect();
         let num_of = |r: &Record| r.get_str("num").and_then(|v| v.trim().parse::<i64>().ok()).unwrap_or(0);
@@ -103,7 +103,7 @@ impl Session {
         let extra: Vec<Entry> = sec.entries.iter().filter(|e| matches!(e, Entry::Line(_))).cloned().collect();
         sec.entries = recs.into_iter().map(Entry::Record).collect();
         sec.entries.extend(extra);
-        if let Some(sy) = p.main.section_mut("SYMBOLS") {
+        if let Some(sy) = p.main_mut().section_mut("SYMBOLS") {
             for r in sy.records_mut() {
                 if let Some(v) = r.get_str("pge").and_then(|v| v.trim().parse::<i64>().ok()) {
                     if let Some(n) = map.get(&v) {
@@ -262,7 +262,7 @@ impl Session {
         let ids: Vec<i64> = ids.into_iter().collect();
         let p = self.project_mut().unwrap();
         p.remove_syms(&ids);
-        if let Some(sec) = p.main.section_mut("PAGES") {
+        if let Some(sec) = p.main_mut().section_mut("PAGES") {
             sec.entries.retain(|e| !matches!(e, Entry::Record(r) if rec_index(r) == idx));
             let c = sec.records().count();
             sec.set_count(c);
@@ -300,7 +300,7 @@ impl Session {
         let p = self.project_mut().unwrap();
         p.set_page_field(idx, "num", &new.to_string());
         // lage "old.col" -> "new.col"
-        if let Some(sec) = p.main.section_mut("SYMBOLS") {
+        if let Some(sec) = p.main_mut().section_mut("SYMBOLS") {
             for r in sec.records_mut() {
                 if r.get_str("pge").and_then(|v| v.trim().parse::<i64>().ok()) == Some(idx) {
                     if let Some(l) = r.get_str("lage") {

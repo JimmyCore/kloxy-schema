@@ -18,7 +18,7 @@
 //! Data points are compared per aggregate, by function letter and channel. The wired side
 //! (`msformat` data point list) is given in as [`WiredPoint`], so the comparison is testable without a schema.
 
-use crate::plant::{parse_title, plant_key, plant_pages, scan, Aggregate, PlantModel};
+use crate::plant::{parse_title, plant_key, scan, Aggregate, PlantModel};
 use mscatalog::{Catalog, Channel};
 use msformat::session::datapoints::DataPoint;
 use msformat::session::Session;
@@ -103,13 +103,18 @@ pub fn wired_from(points: &[DataPoint]) -> Vec<WiredPoint> {
 ///   said about data points, and none are reported as missing).
 pub fn reconcile(s: &Session, model: &PlantModel, cat: Option<&Catalog>, wired: Option<&[WiredPoint]>) -> Vec<Finding> {
     let mut out: Vec<Finding> = Vec::new();
+    // Blätter je Anlage einmal statt je Aggregat
+    let mut by_plant: std::collections::HashMap<String, Vec<i64>> = std::collections::HashMap::new();
+    for g in s.page_groups() {
+        by_plant.entry(plant_key(&g.anl)).or_default().extend(g.pages.iter().map(|p| p.0));
+    }
 
     for a in &model.aggregates {
         let tag = a.tag();
         let mk = |severity, kind, text: String| Finding { anl: a.anl.clone(), tag: tag.clone(), aggregate: Some(a.id), severity, kind, text };
 
         // 1. where it stands, and under which name
-        let titles = titles_of(s, a);
+        let titles = titles_of(s, a, by_plant.get(&plant_key(&a.anl)).map(|v| v.as_slice()).unwrap_or(&[]));
         if titles.is_empty() {
             out.push(mk(Severity::Warning, Kind::ViewMissing, format!("{tag} {} steht in keinem Spaltentitel der Anlage ={}.", a.name, a.anl)));
         }
@@ -258,11 +263,12 @@ fn compare_points(a: &Aggregate, cat: &Catalog, wired: &[&WiredPoint], out: &mut
 }
 
 /// (page, name behind the tag) for every column title of the aggregate's plant that carries its tag.
-fn titles_of(s: &Session, a: &Aggregate) -> Vec<(i64, String)> {
+fn titles_of(s: &Session, a: &Aggregate, pages: &[i64]) -> Vec<(i64, String)> {
     let tag = a.tag();
     let mut v = Vec::new();
-    for page in plant_pages(s, &a.anl) {
-        for f in s.page_functions(page) {
+    for &page in pages {
+        let Some(facts) = s.page_facts(page) else { continue };
+        for f in &facts.functions {
             if let Some((c, n, name)) = parse_title(&f.title) {
                 if format!("{c}{n}") == tag {
                     v.push((page, name));
