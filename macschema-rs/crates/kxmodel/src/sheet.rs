@@ -140,6 +140,14 @@ pub struct Shape {
     pub ends: Option<(P, P)>,
 }
 
+/// Schrankansicht (Arbeitsfeld) mit dem Ort, den sie zeigt.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CabinetView {
+    pub obj: usize,
+    /// Ort ohne Rand (`+S1`)
+    pub place: String,
+}
+
 /// Welcher Teil eines Geräts ein Objekt ist.
 #[derive(Clone, Debug, PartialEq)]
 pub enum DevPart {
@@ -182,6 +190,9 @@ pub enum What {
 pub struct Sheet {
     pub header: PageHeader,
     pub devices: Vec<Device>,
+    /// Geräte in gesperrten Gruppen (festgelegte Unterbrechungsstellen, Verweis-Kästen): nur zum Nachschlagen, nie
+    /// zum Bearbeiten; ihre Objekte bleiben in `what` aussen vor
+    pub locked_devices: Vec<Device>,
     pub wires: Vec<Wire>,
     pub junctions: Vec<Junction>,
     pub texts: Vec<FreeText>,
@@ -190,6 +201,8 @@ pub struct Sheet {
     pub form: Vec<usize>,
     /// Listen- und Arbeitsfelder (Klemmenplan, Stückliste …): das Blatt ist ein Listenblatt
     pub tables: Vec<usize>,
+    /// Schrankansichten unter den Arbeitsfeldern
+    pub cabinet_views: Vec<CabinetView>,
     /// Umrisse der Formularteile (je Objekt mit Umriss, in derselben Reihenfolge wie die Objekte)
     pub form_boxes: Vec<Rect>,
     /// Zahl der Objekte in der Datei (für „neu seit Objekt n“)

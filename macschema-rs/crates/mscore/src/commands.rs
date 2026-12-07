@@ -184,8 +184,10 @@ pub fn exec(w: &mut Workspace, id: &str) -> CommandOut {
 }
 
 /// Befehl mit Argument: `tool.place` (Symbol-Id), `dev.tag` (neues Kennzeichen des gewählten Geräts). Danach läuft der
-/// Nachlauf (`plant::follow`): was der Befehl an verknüpften Texten falsch gemacht hat, folgt im selben Schritt.
+/// Nachlauf (`plant::follow`): was der Befehl an verknüpften Texten falsch gemacht hat, folgt im selben Schritt. Ein
+/// ausstehender Nachlauf einer Eingabe läuft vorher und bleibt in deren Schritt.
 pub fn exec_arg(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
+    w.settle_follow();
     let mut out = exec_core(w, id, arg);
     let f = w.follow_after();
     if !f.pages.is_empty() {

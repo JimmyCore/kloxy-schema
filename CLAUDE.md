@@ -9,6 +9,9 @@ der Engine in `docs/kloxy-engine-plan.md`. Mit dem Nutzer Deutsch (Schweiz, ohne
 - Repository lokal, Hauptzweig `main`. `main` ist immer grün: nichts committen, das `tools/check.ps1` nicht besteht.
 - **Im Hauptordner nie den Zweig wechseln**: dort arbeiten andere Sitzungen und läuft die App des Nutzers. Grössere
   Umbauten (Etappen) in einem eigenen Arbeitsbaum: `powershell -ExecutionPolicy Bypass -File macschema-rs\tools\worktree.ps1 -Name e1-modell`.
+- **Arbeitsbaum nur mit `worktree.ps1 -Name … -Entfernen` abbauen, nie mit `git worktree remove`**: Der Arbeitsbaum
+  hängt `vendor/`, Testdaten und `node_modules` des Hauptordners als Verknüpfung ein, und git löscht unter Windows deren
+  Inhalt im Hauptordner mit (am 4.12.2026 ist so `vendor/` verloren gegangen).
 - **Nur eigene Dateien stagen** (`git add <pfade>`), nie `git add -A` oder `git add .` im Hauptordner: andere Sitzungen
   arbeiten parallel im selben Ordner. Vor dem Commit `git diff --cached --stat` ansehen.
 - Ein Commit je fertigem, geprüftem Schritt. Nachricht deutsch: erste Zeile was, danach warum.

@@ -10,7 +10,8 @@
 //! rows are what a person needs to see which device is missing in which place, and to jump there.
 
 use crate::plant::PlantModel;
-use crate::princlabel::{aggregate_for, field_text, page_of_sym};
+use crate::princlabel::aggregate_for;
+use kxmodel::{Field, ProjectIndex};
 use msformat::library::Article;
 use msformat::session::chantext::ChanReport;
 use msformat::session::Session;
@@ -156,6 +157,10 @@ fn master_of(r: &msformat::raw::Record) -> Option<i64> {
 /// The cabinet of a device: the cabinet list that has it (or its main device), else the cabinet of
 /// the Ort of its tag or page. `None` without both.
 pub fn cabinet_of(s: &Session, sym: i64) -> Option<CabRef> {
+    cabinet_in(s, &s.index(), sym)
+}
+
+fn cabinet_in(s: &Session, ix: &ProjectIndex, sym: i64) -> Option<CabRef> {
     let p = s.project()?;
     let rec = p.sym(sym)?;
     let master = master_of(rec).unwrap_or(sym);
@@ -174,10 +179,7 @@ pub fn cabinet_of(s: &Session, sym: i64) -> Option<CabRef> {
     };
     let listed = in_list.is_some();
     let ort = in_list.or_else(own)?;
-    let view = s.page_list().into_iter().find_map(|(n, _)| {
-        let d = s.doc(n)?;
-        d.objects.iter().position(|o| o.raw_kind() == "Work" && o.raw_get("ort").is_some_and(|v| v.trim() == ort)).map(|i| (n, i))
-    });
+    let view = ix.cabinet_view(&ort);
     Some(CabRef { sym, ort, view, listed })
 }
 
@@ -185,13 +187,16 @@ pub fn cabinet_of(s: &Session, sym: i64) -> Option<CabRef> {
 pub fn build(s: &Session, plant: &PlantModel, chan: &ChanReport, articles: &[Article]) -> Vec<NavRow> {
     let mut rows: BTreeMap<String, NavRow> = BTreeMap::new();
     let key = |aks: &str| aks.trim().to_ascii_uppercase();
+    let ix = s.index();
+    let page_of = |sym: i64| ix.page_of(sym).unwrap_or(0);
+    let text = |sym: i64, f: Field| ix.text(sym, &f).unwrap_or_default().trim().to_string();
     for (dev, aks) in &chan.devices {
-        let page = page_of_sym(s, *dev);
+        let page = page_of(*dev);
         let tag = s.tag_of_sym(*dev, page);
         let tag = if tag.starts_with("Sym ") { String::new() } else { tag };
         let r = rows.entry(key(aks)).or_insert_with(|| NavRow { aks: aks.clone(), ..Default::default() });
         r.electrical.push(DevRef { page, sym: *dev, tag });
-        if let Some(c) = cabinet_of(s, *dev) {
+        if let Some(c) = cabinet_in(s, &ix, *dev) {
             r.cabinet.push(c);
         }
     }
@@ -209,9 +214,9 @@ pub fn build(s: &Session, plant: &PlantModel, chan: &ChanReport, articles: &[Art
         }
         if let Some(first) = r.electrical.first() {
             if r.title.is_empty() {
-                r.title = field_text(s, first.sym, "sBez").trim().to_string();
+                r.title = text(first.sym, Field::Desc);
             }
-            let typ = field_text(s, first.sym, "sTyp").trim().to_string();
+            let typ = text(first.sym, Field::Type);
             if !typ.is_empty() {
                 r.article_known = articles.iter().any(|a| a.typ.trim().eq_ignore_ascii_case(&typ));
                 r.article = Some(typ);
@@ -219,7 +224,7 @@ pub fn build(s: &Session, plant: &PlantModel, chan: &ChanReport, articles: &[Art
         }
         for (ch, dev) in &chan.wired {
             if r.electrical.iter().any(|d| d.sym == *dev) {
-                r.channels.push(ChanRef { page: page_of_sym(s, *ch), sym: *ch, text: chan.tokens.get(ch).cloned().flatten().unwrap_or_default() });
+                r.channels.push(ChanRef { page: page_of(*ch), sym: *ch, text: chan.tokens.get(ch).cloned().flatten().unwrap_or_default() });
             }
         }
         r.channels.sort_by_key(|c| (c.page, c.sym));

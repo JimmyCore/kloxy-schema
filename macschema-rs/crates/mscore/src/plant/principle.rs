@@ -477,10 +477,7 @@ pub fn aggregate(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
                     .and_then(|dc| range.clone().find(|i| dc.objects[*i].raw_kind() == "Symb").and_then(|i| dc.objects[i].raw_int("sym")))
                     .ok_or_else(|| d("Das Symbol hat keine Nummer.".into()))?;
                 let aks = aks_arg.clone().unwrap_or_else(|| format!("{anl}.{tag}"));
-                let chan = {
-                    let pot = s.potentials().map_err(|e| d(e.to_string()))?;
-                    s.channel_report_with(&pot, &AksRule::default())
-                };
+                let chan = s.channel_report().map_err(|e| d(e.to_string()))?;
                 let vals = princlabel::values_for(s, m, &chan, &[], &aks);
                 let tpl = princlabel::clear_of_pipes(s, pg, sn, &princlabel::starter_template());
                 let label = princlabel::create(s, pg, sn, &aks, &tpl, &vals).map_err(d)?;

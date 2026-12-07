@@ -174,48 +174,53 @@ impl Session {
 
     /// Contact mirror texts of coils: "/<lage of assigned contact>".
     pub fn refresh_contact_mirror(&mut self) -> std::io::Result<usize> {
-        let Some(p) = self.project() else { return Ok(0) };
+        if self.project().is_none() {
+            return Ok(0);
+        }
+        let nums: Vec<i64> = self.page_list().iter().map(|x| x.0).collect();
+        for n in &nums {
+            self.ensure_loaded(*n)?;
+        }
+        let p = self.project().unwrap();
         let slots: HashMap<i64, Vec<(String, Option<i64>)>> = p.symbols().map(|s| (rec_index(s), que_slots(s))).filter(|(_, v)| !v.is_empty()).collect();
         let lage: HashMap<i64, String> = p.symbols().filter_map(|s| Some((rec_index(s), s.get_str("lage")?.trim().to_string()))).collect();
         // card slots of a PLC station (`SK`): "<card tag> <type>  /<lage>" (the type is the symbol name up to the colon)
-        let card: HashMap<i64, String> = p
-            .symbols()
-            .map(|s| {
-                let tag = s.get_str("ken").and_then(|k| k.trim().parse::<i64>().ok()).and_then(|k| p.ken(k)).and_then(|k| k.get_str("txt")).unwrap_or_default();
-                let name = s.get_str("name").unwrap_or_default();
-                let typ = name.split(':').next().unwrap_or("").trim().to_string();
-                (rec_index(s), format!("-{} {typ}", tag.trim()))
-            })
-            .collect();
-        let nums: Vec<i64> = self.page_list().iter().map(|x| x.0).collect();
-        let mut changed = 0;
+        let card = |c: i64| {
+            let Some(s) = p.sym(c) else { return String::new() };
+            let tag = s.get_str("ken").and_then(|k| k.trim().parse::<i64>().ok()).and_then(|k| p.ken(k)).and_then(|k| k.get_str("txt")).unwrap_or_default();
+            let name = s.get_str("name").unwrap_or_default();
+            let typ = name.split(':').next().unwrap_or("").trim().to_string();
+            format!("-{} {typ}", tag.trim())
+        };
+        let mut wanted: Vec<(i64, Vec<(usize, String)>)> = Vec::new();
         for pn in nums {
-            self.ensure_loaded(pn)?;
-            let doc = &self.pages[&pn].doc;
+            let Some(facts) = self.page_facts(pn) else { continue };
             let mut upd: Vec<(usize, String)> = Vec::new();
-            for (s, e) in doc.groups() {
-                let Some(id) = doc.objects[s..=e].iter().find(|o| o.raw_kind() == "Symb").and_then(|o| o.raw_int("sym")).filter(|x| *x > 0) else { continue };
-                let Some(list) = slots.get(&id) else { continue };
-                let ques: Vec<usize> = (s..=e).filter(|i| doc.objects[*i].raw_kind() == "sQue").collect();
-                for (i, (k, c)) in ques.into_iter().zip(list.iter()) {
+            for g in &facts.groups {
+                let Some(list) = g.sym.and_then(|id| slots.get(&id)) else { continue };
+                for ((i, text), (k, c)) in g.que.iter().zip(list.iter()) {
                     let at = c.and_then(|c| lage.get(&c)).map(|l| format!("/{l}"));
                     let want = match (at, slot_type(k) == CARD_SLOT) {
-                        (Some(l), true) => format!("{}  {l}", c.and_then(|c| card.get(&c)).cloned().unwrap_or_default()),
+                        (Some(l), true) => format!("{}  {l}", c.map(card).unwrap_or_default()),
                         (Some(l), false) => l,
                         (None, _) => String::new(),
                     };
-                    if doc.objects[i].text().unwrap_or_default() != want {
-                        upd.push((i, want));
+                    if *text != want {
+                        upd.push((*i, want));
                     }
                 }
             }
             if !upd.is_empty() {
-                let doc = self.doc_mut(pn).unwrap();
-                let enc = doc.enc;
-                for (i, t) in upd {
-                    doc.objects[i].set_text(&t, enc);
-                    changed += 1;
-                }
+                wanted.push((pn, upd));
+            }
+        }
+        let mut changed = 0;
+        for (pn, upd) in wanted {
+            let doc = self.doc_mut(pn).unwrap();
+            let enc = doc.enc;
+            for (i, t) in upd {
+                doc.objects[i].set_text(&t, enc);
+                changed += 1;
             }
         }
         Ok(changed)

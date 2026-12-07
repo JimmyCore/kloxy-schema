@@ -3,7 +3,6 @@
 //! Alles nur lesend, außer dem Feldabgang (ein Rückgängig-Schritt).
 
 use crate::workspace::Workspace;
-use msformat::session::chantext::AksRule;
 use msformat::session::datapoints::{default_patterns, rows_for_csv, DataPoint};
 use msformat::session::nets::Severity;
 use msproject::devnav;
@@ -154,8 +153,7 @@ impl Workspace {
         if s.project().is_none() {
             return vec![];
         }
-        let Ok(pot) = s.potentials() else { return vec![] };
-        let chan = s.channel_report_with(&pot, &AksRule::default());
+        let Ok(chan) = s.channel_report() else { return vec![] };
         let rows = devnav::build(s, &plant, &chan, &[]);
         let out: Vec<NavInfo> = rows
             .iter()

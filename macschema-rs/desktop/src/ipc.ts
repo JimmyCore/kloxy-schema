@@ -317,8 +317,6 @@ export interface InputOut {
   hover_marks?: LineMark[];
   hover_text?: string | null;
   committed: number | null;
-  /** weitere Blätter, die der Nachlauf geändert hat (Prinzip-Beschriftung, Kontaktspiegel …) */
-  follow_pages: number[];
   message: string;
   core_us: number;
   flags: Flags | null;

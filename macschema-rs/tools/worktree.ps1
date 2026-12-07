@@ -12,7 +12,12 @@
   Name des Zweigs und des Ordners, z. B. e1-modell.
 
 .PARAMETER Entfernen
-  Arbeitsbaum entfernen (der Zweig bleibt, bis er zusammengeführt oder gelöscht ist).
+  Arbeitsbaum entfernen (der Zweig bleibt, bis er zusammengeführt oder gelöscht ist). Nie mit 'git worktree remove'
+  allein: git folgt unter Windows den Verknüpfungen und löscht vendor/, die Testdaten und node_modules im Hauptordner
+  mit (so geschehen am 4.12.2026). Dieses Skript löst die Verknüpfungen zuerst.
+
+.PARAMETER Erzwingen
+  Mit -Entfernen: auch mit ungesicherten Änderungen entfernen (diese gehen verloren).
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File macschema-rs\tools\worktree.ps1 -Name e1-modell
@@ -20,7 +25,8 @@
 #>
 param(
     [Parameter(Mandatory = $true)][ValidatePattern('^[a-z0-9][a-z0-9._-]*$')][string]$Name,
-    [switch]$Entfernen
+    [switch]$Entfernen,
+    [switch]$Erzwingen
 )
 
 $ErrorActionPreference = 'Stop'
@@ -34,9 +40,10 @@ if ($Entfernen) {
     foreach ($l in @('vendor', 'macschema-rs\testdata\Schema_A3.ewf', 'macschema-rs\desktop\node_modules')) {
         $p = Join-Path $dir $l
         if ((Test-Path $p) -and (Get-Item $p -Force).LinkType) { cmd /c rmdir "$p" | Out-Null }
+        if ((Test-Path $p) -and (Get-Item $p -Force).LinkType) { Write-Host "Verknüpfung $p lässt sich nicht lösen, abgebrochen." -ForegroundColor Red; exit 1 }
     }
-    git -C $main worktree remove $dir
-    if ($LASTEXITCODE -ne 0) { Write-Host "Nicht entfernt (ungesicherte Änderungen?). Erst committen oder mit 'git worktree remove --force' entscheiden." -ForegroundColor Yellow; exit 1 }
+    if ($Erzwingen) { git -C $main worktree remove --force $dir } else { git -C $main worktree remove $dir }
+    if ($LASTEXITCODE -ne 0) { Write-Host "Nicht entfernt (ungesicherte Änderungen?). Erst committen oder dieses Skript mit -Erzwingen; nie 'git worktree remove' direkt." -ForegroundColor Yellow; exit 1 }
     Write-Host "Arbeitsbaum entfernt. Zweig '$Name' bleibt bestehen."
     exit 0
 }

@@ -213,30 +213,23 @@ kloxy-Leser müsste Listenplätze und EWF-Codes nachbauen, also genau das, was A
 M1 und M2 gehören noch in E1, solange die Umstellung der Fachlogik läuft; jeder spätere Zeitpunkt kostet eine
 zweite Umstellung. M3 und M4 sind Teil von E2.
 
-### 3.7 Flüssig zeichnen, auch bei grossen Schemata (Prüfung 2026-12-04)
+### 3.7 Flüssig zeichnen, auch bei grossen Schemata (gemessen 2026-12-05)
 
-Beim Zeichnen stockt es heute, Symbole verspringen und bleiben hängen. Gemessen ist die Ursache noch nicht; Befund
-aus dem Code:
+Messung und Plan stehen in [`tempo-plan.md`](tempo-plan.md). Kurz:
 
-| Beobachtung im Code | Mögliche Wirkung |
-|---|---|
-| Jede Mausbewegung beim Ziehen geht als Auftrag über die Tauri-Brücke in den Kern ([`controller.ts`](../macschema-rs/desktop/src/sheet/controller.ts) `send`/`pump`); dort Fang, Hilfslinien und `plan_move_attached` (Leitungen neu verlegen) je Bewegung ([`tools.rs`](../macschema-rs/crates/mscore/src/draw/tools.rs), Werkzeug Auswahl, `"move"`) | Ein Kern-Thread besitzt das Dokument: rechnet er gerade anderes (Nachlauf, KI, Speichern), bleibt das Symbol stehen |
-| Nach dem Loslassen: Übernehmen, `propose_autoconnect`, Nachlauf, Blatt neu laden; Auswahl über eine Platz-Umrechnung (`map`) | Vermutung: kurz der alte Stand sichtbar oder Auswahl auf falschem Objekt, das Symbol springt |
-| `Session::model` baut das Modell eines Blatts nach jeder Änderung ganz neu; Abfragen wie `device_by_sym`, `group_of` suchen linear | Fang und Treffer wachsen mit der Blattgrösse |
-| Eingaben als Text (`ev.kind == "move"`) | kein Tempo-Problem, aber gegen die Regel «Typen statt Text» |
+- **Schnell sind** Rastern (p95 6,5 ms), Scrollen (ohne Aussetzer), Fang und Zugvorschau im Kern (unter 1 ms je
+  Bewegung), auch am Referenzschema mit 173 Blättern.
+- **Das Hängen** kommt nach jeder Änderung: Die Oberfläche holt Navigator, Befunde und E/A-Liste, und `nav_rows`
+  rechnet 3,2–3,7 s auf dem einen Kern-Thread, weil es für jedes Gerät alle Objekte aller Blätter durchsucht. Jede
+  Mausbewegung wartet so lange (2,9–4,9 s gemessen), danach springt das Gerät an den Zeiger. Dazu kommen 100–180 ms
+  Nachlauf vor der Antwort auf das Loslassen.
+- **Nicht bestätigt** hat sich die Vermutung eines falsch versteckten Bilds nach dem Loslassen.
 
-**Massnahmen (gelten für beide Formate, weil es derselbe Code ist):**
-
-| # | Massnahme | Inhalt |
-|---|---|---|
-| F1 | Vorschau in der Oberfläche | Beim Drücken schickt der Kern einmal ein Zugpaket: Fangpunkte in der Nähe, Enden der angehängten Leiter, Hilfslinien-Kandidaten. Die Oberfläche verschiebt selbst (Transform, Gummiband der Leiter). Der Kern rechnet beim Loslassen, für das genaue Verlegen höchstens alle ~50 ms und ohne die Bewegung aufzuhalten |
-| F2 | Nachführen statt neu bauen | Mit Operationen (E2) wendet das Modell eine Änderung an, statt das Blatt neu zu bauen. Räumlicher Index (R-Baum) je Blatt für Fang und Treffer; Netze, Querverweise und Prüfungen nur für die betroffenen Elemente neu |
-| F3 | Eingabe wartet nie | Lesen auf unveränderlichen Ständen (`Arc`, angelegt), Nachlauf und KI auf eigenen Threads; der Eingabeweg hat Vorrang und nur kurze Sperren |
-| F4 | Kein Zwischenzustand sichtbar | Nach dem Loslassen zeigt die Oberfläche die Vorschau, bis der neue Stand da ist; Auswahl über feste Kennungen (M1), nicht über umgerechnete Plätze |
-| F5 | Budgets als Tests | Fang < 2 ms, Zug-Antwort < 8 ms, Übernehmen < 30 ms, gemessen am grössten Blatt des Korpus und an einem Projekt mit 165 Blättern; wird etwas langsamer, schlägt `check.ps1` an |
-
-F1, F3 und F4 hängen nicht an der Engine und bringen sofort am meisten; sie laufen als eigene Etappe T1 neben E1/E2
-(siehe 4). Zuerst messen (Zeiger → Overlay, die Messung ist eingebaut), dann umbauen.
+Die Massnahmen F1–F5 vom 2026-12-04 sind darum neu geordnet (Etappen P0–P6 im Tempo-Plan): zuerst ein Index statt
+der Suche (P1), dann Ableitungen weg vom Eingabeweg (P2, P3), dann nur Geändertes rechnen (P4, = F2), schlanke
+Brücke (P5). F1 (Zugvorschau in TypeScript) entfällt: Der Kern ist schnell genug, ein zweiter Fang wäre doppelter
+Code. F4: ein Zwischenzustand war nicht zu sehen, die Auswahl über Kennungen bleibt Teil von M1. F3 = P2, F5 = P0
+und die Budgets im Tempo-Plan.
 
 ---
 
@@ -249,8 +242,8 @@ gleich, gemessen). Die Etappen A0 bis A7 des Architektur-Plans sind eingeordnet.
 |---|---|---|---|---|
 | **E0** | Grundlage (= A0) | `git` im Projekt, Prüfskript (fmt, clippy, Tests, `tsc`, Korpus), `CLAUDE.md` mit den Regeln aus Abschnitt 6, **Messlatte**: 8 feste Aufträge mit echtem Modell, gemessen in Runden, Kosten, Prüfbefunden | jede weitere Etappe ist ein Zweig mit Rückweg; es gibt Ausgangswerte | 1 Tag |
 | **E1** | Modell lesen (= A3) | `kxmodel` mit den getippten Typen; aus jedem Blatt einmal gebaut (Blatt-Index). Die rund 460 Rohzugriffe in `msproject` und `mscore` auf getippte Abfragen umstellen, Bereich für Bereich. Dazu M1 (`ElementId` statt `usize`) und M2 (EWF-Begriffe aus `kxmodel` in den Adapter) aus 3.6 | ein Test zählt Rohzugriffe ausserhalb `msformat`: 0; `kxmodel` enthält keine EWF-Codes, Fachlogik vergleicht keine `family`/`letter` | 4–6 Tage, mit M1/M2 +2 |
-| **T1** | Flüssig ziehen (neben E1/E2) | 3.7: messen, dann F1 (Vorschau in der Oberfläche), F3 (Eingabe wartet nie), F4 (kein Zwischenzustand), F5 (Budgets) | Ziehen am grössten Blatt ohne Stocken und Springen; Budgets in `check.ps1` | 3–5 Tage |
-| **E2** | Operationen und Kennungen | `Op`, Transaktion, feste Kennungen; die Schreibwege der `Session` (setzen, Leitung, verschieben, Stil, löschen) laufen als Operationen. Verbindungen als Wissen im Modell, bei EWF aus der Geometrie abgelesen. Vorschlag der KI = offene Transaktion. Dazu M3 (Gerät und Darstellung), M4 (Leiter als Element), F2 (nachführen statt neu bauen, R-Baum) | Rückgängig, Vorschlag und Versionen laufen über Operationen; Handles der KI sind Kennungen | 5–8 Tage |
+| **T1** | Flüssig ziehen (neben E1/E2) | [`tempo-plan.md`](tempo-plan.md): P0 Messung ins Repository, P1 Index statt Suche (umgesetzt 2026-12-06: `kxmodel::ProjectIndex`, `nav_rows` 3,3 s → 50 ms), P3 Loslassen ohne Nachlauf (umgesetzt 2026-12-06: Loslassen bis neues Bild 85–143 → 20–36 ms), aus P4 die Netze einmal je Stand (umgesetzt 2026-12-07: Navigator, Befunde und E/A-Liste nach einer Änderung zusammen 109 → 24 ms; dann Blatt-Fakten für Texte und Verweise, Schieben mit Nachlauf ~120 → ~78 ms); P2 (Arbeiter, = A5) danach | Keine Sperre der Eingabe über 16 ms nach einer Änderung am Referenzschema; Budget-Test in `check.ps1` | 3–4 Tage für P0, P1, P3 |
+| **E2** | Operationen und Kennungen | `Op`, Transaktion, feste Kennungen; die Schreibwege der `Session` (setzen, Leitung, verschieben, Stil, löschen) laufen als Operationen. Verbindungen als Wissen im Modell, bei EWF aus der Geometrie abgelesen. Vorschlag der KI = offene Transaktion. Dazu M3 (Gerät und Darstellung), M4 (Leiter als Element), Index und Blatt-Fakten mit Operationen nachführen (Tempo-Plan P4) | Rückgängig, Vorschlag und Versionen laufen über Operationen; Handles der KI sind Kennungen | 5–8 Tage |
 | **E3** | Fach-Schnittstelle (= A2) | `kxsdk` mit rund 15 Funktionen (Blatt, Pfad, Typical, Feldabgang, verbinden, Stil, nummerieren, Abfragen); Befehlsregister; Werkzeuge der Agenten daraus erzeugt, die alten 35 Einzelwerkzeuge fallen weg | Messlatte besser als E0 bei Runden und Befunden; eine Logik je Funktion | 4–6 Tage |
 | **E4** | Skripte | TypeScript-Laufzeit im Kern, erzeugte Typdatei, Werkzeug «Skript ausführen», Grenzen, Fehlermeldung mit Zeile | Messlatte: mehrteilige Aufträge in einer Runde | 3–4 Tage |
 | **E5** | Eigenes Format | `kxstore` mit EWF und kloxy; Wahl beim Anlegen; Umwandeln in beide Richtungen; Gleichlauf-Tests | dieselbe Folge von Operationen ergibt in beiden Formaten dasselbe Modell und dasselbe Bild | 6–10 Tage |
@@ -356,7 +349,7 @@ Der Code wird fast ganz von KI-Sitzungen geschrieben, oft parallel. Dafür gilt:
 | Schnittstelle zu klein oder zu geometrisch | zuerst an den 8 Messlatten-Aufträgen entwerfen, dann bauen; jede Koordinate in einem Agenten-Skript ist ein Befund |
 | Zwei Formate laufen auseinander | es gibt nur einen Code für die Funktionen; Gleichlauf-Tests |
 | Das Modell bleibt eine EWF-Sicht (3.6) | M1/M2 noch in E1; Sperrklinke zählt EWF-Begriffe und `Capabilities` ausserhalb des Rands |
-| Zeichnen bleibt zäh, bis E6 kommt | T1 neben E1/E2, Budgets als Tests (F5) |
+| Zeichnen bleibt zäh, bis E6 kommt | T1 neben E1/E2, Budget-Test in `check.ps1` (Tempo-Plan P0) |
 | Skript-Laufzeit als neue Abhängigkeit | abgeschottet hinter `kxscript`; die Agenten können auch ohne sie über die erzeugten Werkzeuge arbeiten |
 | Zu viel auf einmal | jede Etappe allein lieferbar; nach jeder Etappe Messung und kurzer Bericht hier |
 
@@ -375,4 +368,4 @@ Der Code wird fast ganz von KI-Sitzungen geschrieben, oft parallel. Dafür gilt:
    Lüftungsanlage mit fünf Blättern.
 7. **M1/M2 noch in E1** (Kennung als Typ, EWF-Begriffe aus `kxmodel`), statt die Fachlogik in E2 ein zweites Mal
    umzustellen? Empfehlung: ja.
-8. **T1 jetzt**, parallel zu E1/E2, statt Tempo erst in E6? Empfehlung: ja, zuerst messen.
+8. **T1 jetzt**, parallel zu E1/E2, statt Tempo erst in E6? Empfehlung: ja; gemessen ist es (Tempo-Plan), P1 zuerst. P1 umgesetzt 2026-12-06.
