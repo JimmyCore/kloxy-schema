@@ -31,7 +31,8 @@ function wanted(): string[] {
   return Object.keys(z).filter((l) => isFloat(l) && z[l].length > 0);
 }
 
-async function place(w: WebviewWindow, rect: FloatRect | null) {
+/** Fenster an die gemerkte Stelle legen, sofern der Bildschirm noch da ist, sonst rechts oben aufs Hauptfenster. */
+export async function placeWindow(w: WebviewWindow, rect: FloatRect | null) {
   const main = getCurrentWindow();
   try {
     const mons = (await availableMonitors()).map((m) => ({ x: m.position.x, y: m.position.y, w: m.size.width, h: m.size.height }));
@@ -60,7 +61,7 @@ async function openWindow(label: string) {
   const title = windowTitle(tabs);
   const entry: Entry = { title, ready: null };
   open.set(label, entry);
-  entry.ready = create(label, title, tabs[0]);
+  entry.ready = createWindow(label, title, tabMeta(tabs[0])?.float ?? [400, 640]);
   const w = await entry.ready;
   if (!w) {
     if (open.get(label) === entry) open.delete(label);
@@ -74,21 +75,21 @@ async function openWindow(label: string) {
     await w.destroy().catch(() => closing.delete(label));
     return;
   }
-  await place(w, dock.get().floats[label] ?? null);
+  await placeWindow(w, dock.get().floats[label] ?? null);
   await w.show().catch(() => undefined);
   await w.setFocus().catch(() => undefined);
 }
 
-async function create(label: string, title: string, first: string): Promise<WebviewWindow | null> {
-  const meta = tabMeta(first);
+/** Fenster mit derselben App anlegen (verborgen, bis es liegt), Grösse in logischen Pixeln; `null` = ging nicht. */
+export async function createWindow(label: string, title: string, size: [number, number]): Promise<WebviewWindow | null> {
   const main = getCurrentWindow();
   const top = await main.isAlwaysOnTop().catch(() => false);
   const dark = document.documentElement.dataset.theme !== "light";
   const w = new WebviewWindow(label, {
     url: "index.html",
     title,
-    width: meta?.float[0] ?? 400,
-    height: meta?.float[1] ?? 640,
+    width: size[0],
+    height: size[1],
     minWidth: 240,
     minHeight: 160,
     visible: false,
@@ -154,13 +155,16 @@ export async function focusWindow(label: string) {
 }
 
 /** Rechteck für ein neues Fenster an der Mausstelle (physische Pixel), in der Vorgabegrösse des ersten Reiters. */
-export async function rectAtCursor(tab: string): Promise<FloatRect | null> {
+export const rectAtCursor = (tab: string) => cursorRect(tabMeta(tab)?.float ?? [400, 640]);
+
+/** Rechteck der Grösse `size` (logische Pixel) an der Mausstelle, in physischen Pixeln. */
+export async function cursorRect(size: [number, number]): Promise<FloatRect | null> {
   try {
     const p = await cursorPosition();
     // Skalierung des Bildschirms unter dem Zeiger (zweiter Bildschirm mit anderem Faktor), sonst die des Hauptfensters
     const mon = await monitorFromPoint(p.x, p.y).catch(() => null);
     const sf = mon?.scaleFactor ?? (await getCurrentWindow().scaleFactor());
-    const [w, h] = tabMeta(tab)?.float ?? [400, 640];
+    const [w, h] = size;
     return { x: Math.round(p.x - 80 * sf), y: Math.round(p.y - 14 * sf), w: Math.round(w * sf), h: Math.round(h * sf) };
   } catch {
     return null;

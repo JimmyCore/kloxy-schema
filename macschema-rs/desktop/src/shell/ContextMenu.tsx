@@ -11,7 +11,7 @@ import { Modal, Row } from "./PageDialogs";
 import { editSymbolInEditor, saveSelectionAsSymbol } from "./panels/CatalogPanels";
 import { openTypical } from "./panels/SettingsPanels";
 import { openQuickInsert } from "./QuickInsert";
-import { openSheetTab } from "./sheetTabs";
+import { openSheetTab, openWindowAtCursor } from "./sheetTabs";
 
 // ---------------------------------------------------------------- Zustand (ein Menü zugleich)
 
@@ -96,6 +96,10 @@ function runMenuItem(item: MenuItem) {
   }
   if (item.cmd === "ui.tab") {
     openSheetTab(Number(item.arg));
+    return;
+  }
+  if (item.cmd === "ui.tabwin") {
+    void openWindowAtCursor(Number(item.arg));
     return;
   }
   if (item.cmd.startsWith("ui.")) {

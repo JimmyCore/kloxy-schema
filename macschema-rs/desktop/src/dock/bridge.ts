@@ -17,7 +17,7 @@ import type { SheetController } from "../sheet";
 import { store, view, type UiState } from "../state";
 import { isFloat, type DockState } from "./model";
 import { dock } from "./store";
-import { WINDOW_LABEL } from "./win";
+import { IS_SHEET_WIN, WINDOW_LABEL } from "./win";
 
 const EV = {
   state: "ui-state",
@@ -72,10 +72,21 @@ export function handle(kind: string, h: (...args: never[]) => unknown) {
 }
 
 const focusedPanels = new Set<string>();
+const panelFocusHooks = new Set<(label: string, focused: boolean) => void>();
+/** Im Hauptfenster: ein gelöstes Fenster bekommt oder verliert den Fokus. */
+export function onPanelFocus(f: (label: string, focused: boolean) => void) {
+  panelFocusHooks.add(f);
+  return () => panelFocusHooks.delete(f);
+}
 /** Hat gerade ein gelöstes Fenster den Fokus? (Benachrichtigungen nur, wenn kein Fenster von kloxy.ai vorne ist) */
 export const anyPanelFocused = () => focusedPanels.size > 0;
 
-const panelLabels = () => Object.keys(dock.get().zones).filter(isFloat);
+/** Weitere Fenster mit derselben Brücke, die nicht im Dock-Layout stehen (gelöste Blatt-Tabs `blatt-…`). */
+const peers = new Set<string>();
+export const addPeer = (label: string) => void peers.add(label);
+export const removePeer = (label: string) => void peers.delete(label);
+
+const panelLabels = () => [...Object.keys(dock.get().zones).filter(isFloat), ...peers];
 
 let sentUi: Partial<UiState> = {};
 let sentCheck: Partial<CheckUi> = {};
@@ -166,6 +177,7 @@ export async function startMainBridge() {
     (e) => {
       if (e.payload.focused) focusedPanels.add(e.payload.label);
       else focusedPanels.delete(e.payload.label);
+      for (const f of panelFocusHooks) f(e.payload.label, e.payload.focused);
     },
     { target },
   );
@@ -277,7 +289,8 @@ async function connectPanel() {
     setCheck(patch);
     void emitTo("main", EV.patch, { check: patch } satisfies StateMsg).catch(() => undefined);
   };
-  view.sheet = remoteSheet();
+  // ein gelöster Blatt-Tab hat seine eigene Blattansicht (shell/SheetWindow.tsx)
+  if (!IS_SHEET_WIN) view.sheet = remoteSheet();
   const target = WINDOW_LABEL;
   await listen<StateMsg>(
     EV.state,

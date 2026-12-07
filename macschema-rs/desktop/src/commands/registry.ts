@@ -3,7 +3,7 @@
 
 import { core, type CommandOut } from "../ipc";
 import { applyFlags, refreshSheets, setPanels, store, view, type Workspace } from "../state";
-import { closeSheetTab, openSheetTab, stepSheetTab } from "../shell/sheetTabs";
+import { closeSheetTab, detachAtCursor, openSheetTab, stepSheetTab } from "../shell/sheetTabs";
 import { applyPages, openDocument } from "./open";
 import { saveAs } from "./saveas";
 import { focusChat } from "../shell/Chat";
@@ -206,6 +206,7 @@ export const COMMANDS: Command[] = [
   { id: "tab.open", label: "Blatt in neuem Tab", cmd: "TABNEU", keys: "", desc: "Das aktuelle Blatt in einem eigenen Tab öffnen", own: true, run: () => openSheetTab(store.get().page) },
   { id: "tab.close", label: "Tab schliessen", cmd: "TABZU", keys: "Strg+W", own: true, run: () => closeSheetTab() },
   { id: "tab.next", label: "Nächster Tab", cmd: "TABWEITER", keys: "Strg+Tab", own: true, run: () => stepSheetTab(1) },
+  { id: "tab.detach", label: "Tab lösen", cmd: "TABLÖSEN", keys: "", desc: "Den aktiven Blatt-Tab in einem eigenen Fenster zeigen (auch: Tab aus der Leiste ziehen)", own: true, run: () => void detachAtCursor() },
   { id: "tab.prev", label: "Vorheriger Tab", cmd: "TABZURÜCK", keys: "Strg+Umschalt+Tab", own: true, run: () => stepSheetTab(-1) },
   { id: "view.fit", label: "Blattbreite", cmd: "ZOOMBREITE", alias: "ZB", keys: "Strg+0", run: () => sheet()?.fitWidth(true) },
   { id: "dev.perf", label: "Leistungsanzeige", cmd: "LEISTUNG", keys: "Strg+Umschalt+F9", desc: "Entwickler-Anzeige unten links: Bildzeit, Zeiger bis Overlay, Aufträge an den Kern, Bilder im Zwischenspeicher", own: true, run: () => sheet()?.togglePerf() },
