@@ -324,14 +324,18 @@ lesbar, eine falsche Prüfsumme im Paket wird als unlesbar gemeldet. Projekt-Sym
 Stil, ohne Projektverweise, Kennzeichen, Typ und Texte des Geräts; Artikelgruppe `<…>` bleibt). Symbol-Editor:
 «Zeichnung einlesen …» nimmt DXF (Linien, Polylinien mit Bögen, Kreise, Bögen, Ellipsen, Splines, Texte; Einheit aus
 `$INSUNITS`) und SVG (Grundformen, Pfade mit Kurven und Bögen, Transformationen, Texte; Einheit aus `width` und
-`viewBox`) als Formen dazu, um den Ursprung gelegt, grosse Pläne auf 80 pt verkleinert; Blöcke, Schraffuren, Bilder
-werden gezählt und gemeldet. ZIP liest und schreibt `mscatalog::zip` (aus dem Excel-Leser gezogen). KI-Werkzeuge
+`viewBox`) als Formen dazu, um den Ursprung gelegt, grosse Pläne auf 80 pt verkleinert; Schraffuren, Bemassungen,
+Bilder werden gezählt und gemeldet. ZIP liest und schreibt `mscatalog::zip` (aus dem Excel-Leser gezogen). KI-Werkzeuge
 (`mscore/src/ai/symbols.rs`, gleiche Logik wie das Fenster): `list_symbol_libraries` (Bibliotheken mit Sektoren,
 Gruppen, Zahl, beschreibbar) und `preview_symbol_import` lesen nur (auch im Modus «Fragen»); `import_symbols` (Quelle
 als ganzer Pfad oder `projekt`, Ziel nach Name, neuem Namen oder Ordner, Gruppe, `only`/`skip`, ersetzen nur mit
 `replace`) und `export_symbols` (nach Name der Bibliothek, Sektor, Gruppe oder Symbol, nie überschreiben) brauchen das
 Zeichenrecht. Einlesen schreibt gleich in die Bibliothek (kein Vorschlag im Blatt), darum ersetzt es nie ungefragt.
-Anhänge im Gespräch tragen keine Pakete; der Nutzer nennt den Pfad. Offen: Blöcke (`INSERT`) in DXF auflösen.
+Anhänge im Gespräch tragen keine Pakete; der Nutzer nennt den Pfad. DXF-Blöcke (2026-12-07): `INSERT` setzt die
+Formen des Blocks aus `BLOCKS` ein (Basispunkt, Skalierung, Drehung, Spiegelung, Zeilen und Spalten, verschachtelt bis
+Tiefe 8, Selbstbezug bricht dort ab); Kreise, Ellipsen und Bögen bleiben solche, solange die Einfügung sie erhält,
+sonst werden sie Polylinien. Sichtbare Attributwerte (`ATTRIB`) kommen als Texte, `ATTDEF` und unsichtbare nicht;
+unbekannte Blöcke zählen als übersprungen. Text bleibt waagrecht (die Form kennt keinen Textwinkel).
 
 Jede Etappe: `tools/check.ps1` grün, ein Commit je Schritt, KI-Werkzeuge (Klemmen setzen, Liste schreiben, Symbol
 suchen) zusätzlich am Beispielprojekt `Mehrzweckhalle_Nord.ewf` geprüft. Grössere Etappen (S3–S6) im eigenen

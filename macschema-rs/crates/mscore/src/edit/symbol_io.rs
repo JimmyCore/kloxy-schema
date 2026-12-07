@@ -678,7 +678,7 @@ pub fn import_drawing(path: &Path) -> Result<DrawingImport, String> {
     };
     if d.prims.is_empty() {
         return Err(if d.skipped > 0 {
-            format!("Die Zeichnung enthält nur Blöcke, Schraffuren oder Bilder ({} Objekte): im Zeichenprogramm auflösen.", d.skipped)
+            format!("Die Zeichnung enthält nur Schraffuren, Bemassungen oder Bilder ({} Objekte): im Zeichenprogramm auflösen.", d.skipped)
         } else {
             "Die Zeichnung ist leer.".into()
         });
@@ -690,7 +690,7 @@ pub fn import_drawing(path: &Path) -> Result<DrawingImport, String> {
         message.push_str(&format!(", auf {:.0} % verkleinert", scale * 100.0));
     }
     if d.skipped > 0 {
-        message.push_str(&format!(", {} Objekte nicht übernommen (Blöcke, Schraffuren, Bilder)", d.skipped));
+        message.push_str(&format!(", {} Objekte nicht übernommen (Schraffuren, Bemassungen, Bilder)", d.skipped));
     }
     message.push('.');
     Ok(DrawingImport { shapes, skipped: d.skipped, scale, message })

@@ -1,6 +1,7 @@
 //! Drawings from other programs as simple shapes for the symbol editor (plan S7): DXF (AutoCAD and every CAD program)
 //! and SVG (Inkscape, Illustrator, the browser). Read is what a symbol needs: lines, polylines, circles, arcs, ellipses,
-//! texts; curves become polylines. Blocks, hatches, dimensions, images are counted as skipped.
+//! texts; curves become polylines; blocks (`INSERT`) with their attribute values. Hatches, dimensions, images are counted
+//! as skipped.
 //!
 //! Coordinates come out in pt with y up (like a symbol), see [`Drawing::fit`] to centre and scale them.
 
@@ -58,7 +59,7 @@ impl Prim {
 #[derive(Clone, Debug, Default)]
 pub struct Drawing {
     pub prims: Vec<Prim>,
-    /// objects that were not taken (blocks, hatches, dimensions, images …)
+    /// objects that were not taken (hatches, dimensions, images, unknown blocks …)
     pub skipped: usize,
 }
 
@@ -160,7 +161,112 @@ fn plain_mtext(s: &str) -> String {
     out
 }
 
-/// Reads the entities of a DXF file (text format). Units from `$INSUNITS` (none: mm).
+/// Group codes of one DXF entity (code, value).
+type Groups<'a> = Vec<(i32, &'a str)>;
+
+/// A block definition: base point and its entities.
+struct Block<'a> {
+    base: [f64; 2],
+    ents: Vec<(&'a str, Groups<'a>)>,
+}
+
+/// Blocks inside blocks deeper than this are skipped (also guards against a block that inserts itself).
+const MAX_BLOCK_DEPTH: usize = 8;
+
+/// The entities of a section, from the pair after `2 <name>` up to `ENDSEC`.
+fn section<'a>(pairs: &[(i32, &'a str)], name: &str) -> Vec<(&'a str, Groups<'a>)> {
+    let Some(start) = pairs.windows(2).position(|w| w[0] == (0, "SECTION") && w[1] == (2, name)) else { return Vec::new() };
+    let mut ents: Vec<(&str, Groups)> = Vec::new();
+    for &(k, v) in &pairs[start + 2..] {
+        if k == 0 {
+            if v == "ENDSEC" {
+                break;
+            }
+            ents.push((v, Vec::new()));
+        } else if let Some(e) = ents.last_mut() {
+            e.1.push((k, v));
+        }
+    }
+    ents
+}
+
+/// Block definitions of the `BLOCKS` section by name (`BLOCK` … `ENDBLK`).
+fn blocks<'a>(pairs: &[(i32, &'a str)]) -> std::collections::HashMap<String, Block<'a>> {
+    let mut out = std::collections::HashMap::new();
+    let mut cur: Option<(String, Block)> = None;
+    for (kind, g) in section(pairs, "BLOCKS") {
+        match kind {
+            "BLOCK" => {
+                let name = g.iter().find(|p| p.0 == 2).map(|p| p.1.to_string()).unwrap_or_default();
+                let num = |k: i32| g.iter().find(|p| p.0 == k).and_then(|p| p.1.parse::<f64>().ok()).unwrap_or(0.0);
+                cur = Some((name, Block { base: [num(10), num(20)], ents: Vec::new() }));
+            }
+            "ENDBLK" => {
+                if let Some((name, b)) = cur.take() {
+                    out.insert(name, b);
+                }
+            }
+            _ => {
+                if let Some((_, b)) = cur.as_mut() {
+                    b.ents.push((kind, g));
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Points of an EWF arc (start and sweep in degrees, 0 = top, clockwise).
+fn arc_points(c: [f64; 2], r: f64, start: f64, sweep: f64) -> Vec<[f64; 2]> {
+    let n = ((sweep.abs() / 7.5).ceil() as usize).clamp(4, 48);
+    (0..=n)
+        .map(|i| {
+            let a = (90.0 - (start + sweep * i as f64 / n as f64)).to_radians();
+            [c[0] + r * a.cos(), c[1] + r * a.sin()]
+        })
+        .collect()
+}
+
+/// A shape under an affine matrix (block insert). Circles, ellipses and arcs stay what they are as long as the matrix
+/// keeps them (same scale in x and y; arcs not mirrored; ellipses only turned by quarters), else they become polylines.
+fn transform(p: &Prim, m: &M) -> Prim {
+    let (sx, sy) = ((m[0] * m[0] + m[1] * m[1]).sqrt(), (m[2] * m[2] + m[3] * m[3]).sqrt());
+    let det = m[0] * m[3] - m[1] * m[2];
+    let uniform = (sx - sy).abs() < 1e-9 * sx.max(1.0) && (m[0] * m[2] + m[1] * m[3]).abs() < 1e-9 * (sx * sy).max(1.0);
+    let turn = m[1].atan2(m[0]).to_degrees();
+    let quarter = (turn / 90.0 - (turn / 90.0).round()).abs() < 1e-9;
+    match p {
+        Prim::Line(a, b) => Prim::Line(apply(m, *a), apply(m, *b)),
+        Prim::Poly(pts, closed) => Prim::Poly(pts.iter().map(|q| apply(m, *q)).collect(), *closed),
+        Prim::Oval(c, rx, ry) => {
+            if uniform && ((rx - ry).abs() < 1e-9 || quarter) {
+                // a quarter turn swaps the axes
+                let odd = (turn / 90.0).round().rem_euclid(2.0) == 1.0;
+                let (rx, ry) = if odd { (*ry, *rx) } else { (*rx, *ry) };
+                Prim::Oval(apply(m, *c), rx * sx, ry * sx)
+            } else {
+                let pts = (0..48)
+                    .map(|i| {
+                        let t = 2.0 * PI * i as f64 / 48.0;
+                        apply(m, [c[0] + rx * t.cos(), c[1] + ry * t.sin()])
+                    })
+                    .collect();
+                Prim::Poly(pts, true)
+            }
+        }
+        Prim::Arc(c, r, start, sweep) => {
+            if uniform && det > 0.0 {
+                // counter-clockwise turn = EWF angles (clockwise from the top) go back
+                Prim::Arc(apply(m, *c), r * sx, (start - turn).rem_euclid(360.0), *sweep)
+            } else {
+                Prim::Poly(arc_points(*c, *r, *start, *sweep).into_iter().map(|q| apply(m, q)).collect(), false)
+            }
+        }
+        Prim::Text(q, t, s) => Prim::Text(apply(m, *q), t.clone(), s * sy),
+    }
+}
+
+/// Reads the entities of a DXF file (text format) with the blocks they insert. Units from `$INSUNITS` (none: mm).
 pub fn read_dxf(bytes: &[u8]) -> Result<Drawing, String> {
     let text = String::from_utf8(bytes.to_vec()).unwrap_or_else(|e| e.into_bytes().iter().map(|&b| b as char).collect());
     if bytes.starts_with(b"AutoCAD Binary DXF") {
@@ -184,22 +290,21 @@ pub fn read_dxf(bytes: &[u8]) -> Result<Drawing, String> {
             };
         }
     }
-    // entities
-    let Some(start) = pairs.windows(2).position(|w| w[0] == (0, "SECTION") && w[1] == (2, "ENTITIES")) else { return Ok(Drawing::default()) };
-    let mut ents: Vec<(&str, Vec<(i32, &str)>)> = Vec::new();
-    for &(k, v) in &pairs[start + 2..] {
-        if k == 0 {
-            if v == "ENDSEC" {
-                break;
-            }
-            ents.push((v, Vec::new()));
-        } else if let Some(e) = ents.last_mut() {
-            e.1.push((k, v));
-        }
-    }
-    let num = |g: &[(i32, &str)], k: i32| g.iter().find(|p| p.0 == k).and_then(|p| p.1.parse::<f64>().ok());
-    let pt = |x: f64, y: f64| [x * unit, y * unit];
+    let blocks = blocks(&pairs);
     let mut d = Drawing::default();
+    entities(&section(&pairs, "ENTITIES"), &blocks, 0, &mut d);
+    // drawing units → pt
+    let f = move |p: [f64; 2]| [p[0] * unit, p[1] * unit];
+    for p in &mut d.prims {
+        p.map(&f, unit);
+    }
+    Ok(d)
+}
+
+/// Shapes of a list of entities in drawing units; `INSERT` brings in its block (with base point, scale, turn, rows
+/// and columns), `ATTRIB` after it its visible values as text.
+fn entities(ents: &[(&str, Groups)], blocks: &std::collections::HashMap<String, Block>, depth: usize, d: &mut Drawing) {
+    let num = |g: &[(i32, &str)], k: i32| g.iter().find(|p| p.0 == k).and_then(|p| p.1.parse::<f64>().ok());
     let mut i = 0;
     while i < ents.len() {
         let (kind, g) = (&ents[i].0, &ents[i].1);
@@ -207,7 +312,7 @@ pub fn read_dxf(bytes: &[u8]) -> Result<Drawing, String> {
         match *kind {
             "LINE" => {
                 if let (Some(x1), Some(y1), Some(x2), Some(y2)) = (num(g, 10), num(g, 20), num(g, 11), num(g, 21)) {
-                    d.prims.push(Prim::Line(pt(x1, y1), pt(x2, y2)));
+                    d.prims.push(Prim::Line([x1, y1], [x2, y2]));
                 }
             }
             "LWPOLYLINE" => {
@@ -230,7 +335,7 @@ pub fn read_dxf(bytes: &[u8]) -> Result<Drawing, String> {
                         _ => {}
                     }
                 }
-                push_poly(&mut d, &verts, closed, unit);
+                push_poly(d, &verts, closed, 1.0);
             }
             "POLYLINE" => {
                 let closed = num(g, 70).map(|f| f as i32 & 1 == 1).unwrap_or(false);
@@ -243,17 +348,17 @@ pub fn read_dxf(bytes: &[u8]) -> Result<Drawing, String> {
                 if i < ents.len() && ents[i].0 == "SEQEND" {
                     i += 1;
                 }
-                push_poly(&mut d, &verts, closed, unit);
+                push_poly(d, &verts, closed, 1.0);
             }
             "CIRCLE" => {
                 if let (Some(x), Some(y), Some(r)) = (num(g, 10), num(g, 20), num(g, 40)) {
-                    d.prims.push(Prim::Oval(pt(x, y), r * unit, r * unit));
+                    d.prims.push(Prim::Oval([x, y], r, r));
                 }
             }
             "ARC" => {
                 if let (Some(x), Some(y), Some(r), Some(a1), Some(a2)) = (num(g, 10), num(g, 20), num(g, 40), num(g, 50), num(g, 51)) {
                     let (s, w) = arc_of(a1, a2);
-                    d.prims.push(Prim::Arc(pt(x, y), r * unit, s, w));
+                    d.prims.push(Prim::Arc([x, y], r, s, w));
                 }
             }
             "ELLIPSE" => {
@@ -262,7 +367,7 @@ pub fn read_dxf(bytes: &[u8]) -> Result<Drawing, String> {
                     let full = ((t1 - t0).rem_euclid(2.0 * PI)).abs() < 1e-6 || (t1 - t0 - 2.0 * PI).abs() < 1e-6;
                     let a = (mx * mx + my * my).sqrt();
                     if full && my.abs() < 1e-9 {
-                        d.prims.push(Prim::Oval(pt(x, y), a * unit, a * ratio * unit));
+                        d.prims.push(Prim::Oval([x, y], a, a * ratio));
                     } else {
                         let rot = my.atan2(mx);
                         let span = if full { 2.0 * PI } else { (t1 - t0).rem_euclid(2.0 * PI) };
@@ -270,7 +375,7 @@ pub fn read_dxf(bytes: &[u8]) -> Result<Drawing, String> {
                             .map(|k| {
                                 let t = t0 + span * k as f64 / 48.0;
                                 let (ex, ey) = (a * t.cos(), a * ratio * t.sin());
-                                pt(x + ex * rot.cos() - ey * rot.sin(), y + ex * rot.sin() + ey * rot.cos())
+                                [x + ex * rot.cos() - ey * rot.sin(), y + ex * rot.sin() + ey * rot.cos()]
                             })
                             .collect();
                         d.prims.push(Prim::Poly(pts, full));
@@ -282,7 +387,7 @@ pub fn read_dxf(bytes: &[u8]) -> Result<Drawing, String> {
                 let pick = |kx: i32, ky: i32| -> Vec<[f64; 2]> {
                     let xs: Vec<f64> = g.iter().filter(|p| p.0 == kx).filter_map(|p| p.1.parse().ok()).collect();
                     let ys: Vec<f64> = g.iter().filter(|p| p.0 == ky).filter_map(|p| p.1.parse().ok()).collect();
-                    xs.iter().zip(ys.iter()).map(|(x, y)| pt(*x, *y)).collect()
+                    xs.iter().zip(ys.iter()).map(|(x, y)| [*x, *y]).collect()
                 };
                 let fit = pick(11, 21);
                 let pts = if fit.len() >= 2 { fit } else { pick(10, 20) };
@@ -290,23 +395,52 @@ pub fn read_dxf(bytes: &[u8]) -> Result<Drawing, String> {
                     d.prims.push(Prim::Poly(pts, num(g, 70).map(|f| f as i32 & 1 == 1).unwrap_or(false)));
                 }
             }
-            "TEXT" | "MTEXT" => {
+            "TEXT" | "MTEXT" | "ATTRIB" => {
+                // ATTRIB: the value of an attribute of the block before it; flag 1 = invisible
+                if *kind == "ATTRIB" && num(g, 70).map(|f| f as i32 & 1 == 1).unwrap_or(false) {
+                    continue;
+                }
                 let raw: String = g.iter().filter(|p| p.0 == 3 || p.0 == 1).map(|p| p.1).collect();
                 let t = if *kind == "MTEXT" { plain_mtext(&raw) } else { raw };
                 if let (Some(x), Some(y)) = (num(g, 10), num(g, 20)) {
                     if !t.trim().is_empty() {
-                        let h = num(g, 40).unwrap_or(2.5) * unit;
+                        let h = num(g, 40).unwrap_or(2.5);
                         // MTEXT is anchored at the top left
-                        let y = if *kind == "MTEXT" { y * unit - h } else { y * unit };
-                        d.prims.push(Prim::Text([x * unit, y], t.trim().to_string(), h));
+                        let y = if *kind == "MTEXT" { y - h } else { y };
+                        d.prims.push(Prim::Text([x, y], t.trim().to_string(), h));
                     }
                 }
             }
-            "POINT" | "VERTEX" | "SEQEND" => {}
+            "INSERT" => {
+                let name = g.iter().find(|p| p.0 == 2).map(|p| p.1).unwrap_or("");
+                let Some(b) = blocks.get(name).filter(|_| depth < MAX_BLOCK_DEPTH) else {
+                    d.skipped += 1;
+                    continue;
+                };
+                let mut inner = Drawing::default();
+                entities(&b.ents, blocks, depth + 1, &mut inner);
+                d.skipped += inner.skipped;
+                let (sx, sy) = (num(g, 41).unwrap_or(1.0), num(g, 42).unwrap_or(1.0));
+                let turn = num(g, 50).unwrap_or(0.0).to_radians();
+                let (cols, rows) = (num(g, 70).unwrap_or(1.0).max(1.0) as usize, num(g, 71).unwrap_or(1.0).max(1.0) as usize);
+                let (dc, dr) = (num(g, 44).unwrap_or(0.0), num(g, 45).unwrap_or(0.0));
+                let (cos, sin) = (turn.cos(), turn.sin());
+                // block point → base point to the origin, scale, turn, to the insertion point (and its row and column)
+                let local: M = mul(&[cos, sin, -sin, cos, 0.0, 0.0], &mul(&[sx, 0.0, 0.0, sy, 0.0, 0.0], &[1.0, 0.0, 0.0, 1.0, -b.base[0], -b.base[1]]));
+                for r in 0..rows.min(100) {
+                    for c in 0..cols.min(100) {
+                        let off = [c as f64 * dc, r as f64 * dr];
+                        let at = [num(g, 10).unwrap_or(0.0) + off[0] * cos - off[1] * sin, num(g, 20).unwrap_or(0.0) + off[0] * sin + off[1] * cos];
+                        let m = mul(&[1.0, 0.0, 0.0, 1.0, at[0], at[1]], &local);
+                        d.prims.extend(inner.prims.iter().map(|p| transform(p, &m)));
+                    }
+                }
+            }
+            // ATTDEF: the attribute's template in a block (its values come as ATTRIB with the insert)
+            "POINT" | "VERTEX" | "SEQEND" | "ATTDEF" => {}
             _ => d.skipped += 1,
         }
     }
-    Ok(d)
 }
 
 fn push_poly(d: &mut Drawing, verts: &[([f64; 2], f64)], closed: bool, unit: f64) {
@@ -721,6 +855,69 @@ mod tests {
         assert!(matches!(&d.prims[3], Prim::Poly(p, true) if p.len() == 3));
         assert!(matches!(&d.prims[4], Prim::Text(_, t, s) if t == "K1" && (*s - 3.5 * MM).abs() < 1e-9));
         assert!(read_dxf(b"hallo").is_err());
+    }
+
+    /// DXF with a BLOCKS section before the entities.
+    fn dxf_blocks(blocks: &str, body: &str) -> Vec<u8> {
+        format!("0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n0\nSECTION\n2\nBLOCKS\n{blocks}0\nENDSEC\n0\nSECTION\n2\nENTITIES\n{body}0\nENDSEC\n0\nEOF\n").into_bytes()
+    }
+
+    fn close(a: [f64; 2], b: [f64; 2]) -> bool {
+        (a[0] - b[0]).abs() < 1e-6 && (a[1] - b[1]).abs() < 1e-6
+    }
+
+    #[test]
+    fn dxf_blocks_are_inserted_with_base_point_scale_turn_and_mirror() {
+        // block K: line (10,0)-(20,0), circle at (10,0) r 2, arc 0..90 at (10,0) r 5; base point (10,0)
+        let k = "0\nBLOCK\n2\nK\n70\n0\n10\n10\n20\n0\n0\nLINE\n10\n10\n20\n0\n11\n20\n21\n0\n0\nCIRCLE\n10\n10\n20\n0\n40\n2\n0\nARC\n10\n10\n20\n0\n40\n5\n50\n0\n51\n90\n0\nENDBLK\n";
+        // plain at (100,50); scaled 2 and turned 90° at (0,0); mirrored (x -1) at (0,0)
+        let body = "0\nINSERT\n2\nK\n10\n100\n20\n50\n0\nINSERT\n2\nK\n10\n0\n20\n0\n41\n2\n42\n2\n50\n90\n0\nINSERT\n2\nK\n10\n0\n20\n0\n41\n-1\n";
+        let d = read_dxf(&dxf_blocks(k, body)).unwrap();
+        assert_eq!(d.skipped, 0, "{:?}", d.prims);
+        assert_eq!(d.prims.len(), 9);
+        let p = |x: f64, y: f64| [x * MM, y * MM];
+        // plain: base point (10,0) lands on (100,50)
+        assert!(matches!(d.prims[0], Prim::Line(a, b) if close(a, p(100.0, 50.0)) && close(b, p(110.0, 50.0))), "{:?}", d.prims[0]);
+        assert!(matches!(d.prims[1], Prim::Oval(c, r, _) if close(c, p(100.0, 50.0)) && (r - 2.0 * MM).abs() < 1e-6));
+        assert!(matches!(d.prims[2], Prim::Arc(_, _, s, w) if s.abs() < 1e-9 && (w - 90.0).abs() < 1e-9));
+        // scale 2, turned 90° counter-clockwise: the line points up, the arc starts a quarter earlier (EWF: clockwise)
+        assert!(matches!(d.prims[3], Prim::Line(a, b) if close(a, p(0.0, 0.0)) && close(b, p(0.0, 20.0))), "{:?}", d.prims[3]);
+        assert!(matches!(d.prims[4], Prim::Oval(_, r, _) if (r - 4.0 * MM).abs() < 1e-6));
+        assert!(matches!(d.prims[5], Prim::Arc(_, r, s, w) if (r - 10.0 * MM).abs() < 1e-6 && (s - 270.0).abs() < 1e-9 && (w - 90.0).abs() < 1e-9), "{:?}", d.prims[5]);
+        // mirrored: the line points left, the arc becomes a polyline (mirrored arcs run the other way)
+        assert!(matches!(d.prims[6], Prim::Line(a, b) if close(a, p(0.0, 0.0)) && close(b, p(-10.0, 0.0))), "{:?}", d.prims[6]);
+        let Prim::Poly(arc, false) = &d.prims[8] else { panic!("{:?}", d.prims[8]) };
+        // the arc 0..90° from (15,0) to (10,5), mirrored: from (-5,0) to (0,5)
+        assert!(arc.iter().any(|q| close(*q, p(-5.0, 0.0))) && arc.iter().any(|q| close(*q, p(0.0, 5.0))), "{arc:?}");
+    }
+
+    #[test]
+    fn dxf_nested_blocks_arrays_attributes_and_self_reference() {
+        // A: a line (0,0)-(1,0) with an attribute template; B: A at (10,0); S inserts itself
+        let blocks = "0\nBLOCK\n2\nA\n10\n0\n20\n0\n0\nLINE\n10\n0\n20\n0\n11\n1\n21\n0\n0\nATTDEF\n10\n0\n20\n1\n40\n1\n1\n?\n2\nBMK\n0\nENDBLK\n\
+0\nBLOCK\n2\nB\n10\n0\n20\n0\n0\nINSERT\n2\nA\n10\n10\n20\n0\n0\nENDBLK\n\
+0\nBLOCK\n2\nS\n10\n0\n20\n0\n0\nLINE\n10\n0\n20\n0\n11\n0\n21\n1\n0\nINSERT\n2\nS\n10\n0\n20\n0\n0\nENDBLK\n";
+        // B at (0,5); A as 3 columns x 2 rows, spacing 2 and 4, with a visible and an invisible attribute value;
+        // S once; a block that does not exist
+        let body = "0\nINSERT\n2\nB\n10\n0\n20\n5\n\
+0\nINSERT\n66\n1\n2\nA\n10\n0\n20\n0\n70\n3\n71\n2\n44\n2\n45\n4\n0\nATTRIB\n10\n0\n20\n1\n40\n1\n1\n-K1\n2\nBMK\n70\n0\n0\nATTRIB\n10\n0\n20\n2\n40\n1\n1\ngeheim\n2\nX\n70\n1\n0\nSEQEND\n\
+0\nINSERT\n2\nS\n10\n0\n20\n0\n0\nINSERT\n2\nGibtsNicht\n10\n0\n20\n0\n";
+        let d = read_dxf(&dxf_blocks(blocks, body)).unwrap();
+        let p = |x: f64, y: f64| [x * MM, y * MM];
+        let lines: Vec<([f64; 2], [f64; 2])> = d.prims.iter().filter_map(|q| if let Prim::Line(a, b) = q { Some((*a, *b)) } else { None }).collect();
+        // nested: A in B at (0,5) → (10,5)-(11,5)
+        assert!(lines.iter().any(|(a, b)| close(*a, p(10.0, 5.0)) && close(*b, p(11.0, 5.0))), "{lines:?}");
+        // array: 6 copies, the last at column 2, row 1 → (4,4)
+        for (c, r) in [(0.0, 0.0), (2.0, 0.0), (4.0, 0.0), (0.0, 4.0), (2.0, 4.0), (4.0, 4.0)] {
+            assert!(lines.iter().any(|(a, _)| close(*a, p(c, r))), "({c},{r}) {lines:?}");
+        }
+        // the visible attribute value is a text, the invisible one and the template are not
+        let texts: Vec<&str> = d.prims.iter().filter_map(|q| if let Prim::Text(_, t, _) = q { Some(t.as_str()) } else { None }).collect();
+        assert_eq!(texts, vec!["-K1"]);
+        // the self-insert stops at the depth limit; it and the missing block count as skipped
+        let s_lines = lines.iter().filter(|(a, b)| close(*a, p(0.0, 0.0)) && close(*b, p(0.0, 1.0))).count();
+        assert_eq!(s_lines, MAX_BLOCK_DEPTH);
+        assert_eq!(d.skipped, 2, "{:?}", d.prims.len());
     }
 
     #[test]
