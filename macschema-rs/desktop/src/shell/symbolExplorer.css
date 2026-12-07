@@ -29,6 +29,10 @@
 .se-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .se-letter { flex: none; min-width: 18px; text-align: center; font-family: var(--font-mono); font-size: 12px; color: var(--ink-muted); border: 1px solid var(--line); border-radius: var(--radius-1); line-height: 16px; padding: 0 2px; }
 .se-art { flex: none; font-size: 12px; color: var(--ink-muted); }
+/* Familie: der Pfeil klappt die Varianten auf, der Name der Variante steht leise hinter dem der Familie */
+.se-fam { width: 16px; height: 22px; margin: 0 -2px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: var(--radius-1); background: transparent; padding: 0; cursor: default; }
+.se-fam:hover { background: var(--line); color: var(--ink); }
+.se-variant { color: var(--ink-muted); }
 .se-star { flex: none; width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: var(--radius-1); background: transparent; color: var(--ink-muted); padding: 0; visibility: hidden; cursor: default; }
 .se-row:hover .se-star, .se-row.is-selected .se-star, .se-star.is-on { visibility: visible; }
 .se-star.is-on { color: var(--ink); }
@@ -49,3 +53,6 @@
 
 /* während des Ziehens überall die packende Hand (auch über dem Blatt, dessen Zeiger sonst eigene Formen hat) */
 html.se-grabbing, html.se-grabbing * { cursor: grabbing !important; }
+/* Artikel in der Suche (S8.5): ohne Symbol leiser, das Paket-Zeichen statt Vorschau */
+.se-article.is-off { color: var(--ink-muted); }
+.se-pkg { flex: none; margin: 0 2px; color: var(--ink-muted); }

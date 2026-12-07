@@ -2,7 +2,8 @@
 // Das Register liegt im Frontend; Befehle, die der Kern ausführt, laufen über `core.exec` (gleiche Ids).
 
 import { core, type CommandOut } from "../ipc";
-import { applyFlags, setPanels, store, view, type Workspace } from "../state";
+import { applyFlags, refreshSheets, setPanels, store, view, type Workspace } from "../state";
+import { closeSheetTab, openSheetTab, stepSheetTab } from "../shell/sheetTabs";
 import { applyPages, openDocument } from "./open";
 import { saveAs } from "./saveas";
 import { focusChat } from "../shell/Chat";
@@ -90,6 +91,8 @@ export const COMMANDS: Command[] = [
   { id: "tool.place", label: "Symbol setzen", cmd: "SYMBOLSETZEN", stage: T4 },
   { id: "tool.place.rotate", label: "Symbol drehen", cmd: "SYMBOLDREHEN", keys: "R", desc: "Das schwebende Symbol vor dem Setzen um 90° drehen", own: true, run: () => void turnPlace("tool.place.rotate") },
   { id: "tool.place.mirror", label: "Symbol spiegeln", cmd: "SYMBOLSPIEGELN", keys: "Umschalt+R", desc: "Das schwebende Symbol vor dem Setzen links/rechts spiegeln", own: true, run: () => void turnPlace("tool.place.mirror") },
+  { id: "tool.place.variant", label: "Nächste Variante", cmd: "VARIANTE", keys: "Tab", desc: "Das schwebende Symbol gegen die nächste Variante seiner Familie tauschen (Schütz -10 → -11)", own: true, run: () => void turnPlace("tool.place.variant") },
+  { id: "tool.place.variant.back", label: "Vorige Variante", cmd: "VARIANTEZURÜCK", keys: "Umschalt+Tab", desc: "Das schwebende Symbol gegen die vorige Variante seiner Familie tauschen", own: true, run: () => void turnPlace("tool.place.variant.back") },
   { id: "tool.feeder", label: "Feldabgang", cmd: "FELDABGANG", alias: "FA", desc: "Klemmen, Kabel und Feldgerät setzen (Gerät in „Zu platzieren“ wählen)", stage: T6, on: () => store.get().tool === "feeder" },
   { id: "dev.tag", label: "Kennzeichen ändern", cmd: "KENNZEICHEN", stage: T4 },
   { id: "auto.page", label: "Alles anschliessen", cmd: "ALLESANSCHLIESSEN", keys: "Strg+Umschalt+W", desc: "Gerade Verbindungen für alle freien Anschlüsse des Blatts vorschlagen (auch als Abzweig auf eine Schiene); Enter zieht sie, Esc verwirft" },
@@ -200,6 +203,10 @@ export const COMMANDS: Command[] = [
   // Ansicht
   { id: "view.zoomin", label: "Vergrössern", cmd: "ZOOMPLUS", keys: "Strg++", run: () => sheet()?.zoomBy(1.25) },
   { id: "view.zoomout", label: "Verkleinern", cmd: "ZOOMMINUS", keys: "Strg+-", run: () => sheet()?.zoomBy(1 / 1.25) },
+  { id: "tab.open", label: "Blatt in neuem Tab", cmd: "TABNEU", keys: "", desc: "Das aktuelle Blatt in einem eigenen Tab öffnen", own: true, run: () => openSheetTab(store.get().page) },
+  { id: "tab.close", label: "Tab schliessen", cmd: "TABZU", keys: "Strg+W", own: true, run: () => closeSheetTab() },
+  { id: "tab.next", label: "Nächster Tab", cmd: "TABWEITER", keys: "Strg+Tab", own: true, run: () => stepSheetTab(1) },
+  { id: "tab.prev", label: "Vorheriger Tab", cmd: "TABZURÜCK", keys: "Strg+Umschalt+Tab", own: true, run: () => stepSheetTab(-1) },
   { id: "view.fit", label: "Blattbreite", cmd: "ZOOMBREITE", alias: "ZB", keys: "Strg+0", run: () => sheet()?.fitWidth(true) },
   { id: "dev.perf", label: "Leistungsanzeige", cmd: "LEISTUNG", keys: "Strg+Umschalt+F9", desc: "Entwickler-Anzeige unten links: Bildzeit, Zeiger bis Overlay, Aufträge an den Kern, Bilder im Zwischenspeicher", own: true, run: () => sheet()?.togglePerf() },
   { id: "view.paper", label: "Blatt weiss", cmd: "BLATTWEISS", desc: "Blatt weiss statt dunkel (Druck ist immer weiss)", run: () => togglePaper(), on: () => !effectiveTheme(getSheetPref(), store.get().paperDark).dark },
@@ -353,12 +360,12 @@ async function execKernelNow(id: string, arg?: string): Promise<CommandOut> {
     view.sheet.kick();
   }
   if (r.changed.length) {
-    view.sheet?.refresh(r.changed, r.gen);
+    refreshSheets(r.changed, r.gen);
     refreshProject();
   }
   if (id === "edit.undo" || id === "edit.redo" || /^(proj\.plant\.|sheet\.(props|kind))/.test(id)) void syncPages();
   if (r.ghost) void loadSymbol(r.ghost).then((d) => view.sheet?.setGhost(d?.items ?? null));
-  view.sheet?.setSelection(r.selection, store.get().selectionPage);
+  for (const c of view.all) c.setSelection(r.selection, store.get().selectionPage);
   store.set({ selection: r.selection.length });
   // Einfügen, Suchen, Verweise folgen: der Kern bittet die Ansicht um einen Sprung (Blatt der Auswahl, Scrollen, Wahl)
   if (/^(edit\.(paste|find|replace)|xlink\.|nav\.)/.test(id)) await takeGoto();

@@ -213,6 +213,13 @@ pub struct Entry {
     /// eigene Suchwörter («Pumpe», «Ventilator»)
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub woerter: Vec<String>,
+    /// Familie (`symfamily`): leer aus dem Namen, `-` keine, sonst ihr Name (alle Symbole der Bibliothek mit demselben
+    /// Namen sind Varianten einer Familie)
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub familie: String,
+    /// Name der Variante in der Familie («-11», «Y∆»); leer: aus dem Namen
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub variante: String,
 }
 
 /// Begleitdatei `Symbole/einordnung.json`: Fachgruppe und Suchwörter je Symbol-Kennung.
@@ -245,23 +252,25 @@ impl Einordnung {
         self.symbole.get(&id.trim().to_uppercase())
     }
 
-    /// Fachgruppe und Suchwörter eines Symbols setzen. Unbekannte Fachgruppe: Fehler; leere Angaben entfernen den Eintrag.
-    pub fn set(&mut self, id: &str, fach: &str, woerter: &[String]) -> Result<(), String> {
-        let fach = fach.trim();
+    /// Einordnung eines Symbols setzen (Fachgruppe, Suchwörter, Familie, Variante). Unbekannte Fachgruppe: Fehler;
+    /// Suchwörter mit Komma getrennt, doppelte fallen weg; ganz leer entfernt den Eintrag.
+    pub fn set(&mut self, id: &str, e: &Entry) -> Result<(), String> {
+        let fach = e.fach.trim();
         if !fach.is_empty() && by_key(fach).is_none() {
             return Err(format!("Fachgruppe «{fach}» gibt es nicht ({}).", FACH.iter().map(|f| f.key).collect::<Vec<_>>().join(", ")));
         }
         let mut seen: Vec<String> = Vec::new();
-        for w in woerter.iter().flat_map(|w| w.split([',', ';'])).map(str::trim).filter(|w| !w.is_empty()) {
+        for w in e.woerter.iter().flat_map(|w| w.split([',', ';'])).map(str::trim).filter(|w| !w.is_empty()) {
             if !seen.iter().any(|s| norm(s) == norm(w)) {
                 seen.push(w.to_string());
             }
         }
+        let clean = Entry { fach: fach.to_string(), woerter: seen, familie: e.familie.trim().to_string(), variante: e.variante.trim().to_string() };
         let key = id.trim().to_uppercase();
-        if fach.is_empty() && seen.is_empty() {
+        if clean == Entry::default() {
             self.symbole.remove(&key);
         } else {
-            self.symbole.insert(key, Entry { fach: fach.to_string(), woerter: seen });
+            self.symbole.insert(key, clean);
         }
         Ok(())
     }
@@ -352,15 +361,16 @@ mod tests {
         let mut s = sym("Spezialgerät", "MGer_Z", "Firma Elektro Eigene", 2);
         s.id = "FEZ001".into();
         assert_eq!(e.fach_of(&s), "weitere");
-        e.set("fez001", "antriebe", &["Pumpe, Ventilator".into(), "pumpe".into(), " ".into()]).unwrap();
-        assert!(e.set("FEZ001", "gibtsnicht", &[]).unwrap_err().contains("antriebe"));
+        let words = vec!["Pumpe, Ventilator".into(), "pumpe".into(), " ".into()];
+        e.set("fez001", &Entry { fach: "antriebe".into(), woerter: words, ..Default::default() }).unwrap();
+        assert!(e.set("FEZ001", &Entry { fach: "gibtsnicht".into(), ..Default::default() }).unwrap_err().contains("antriebe"));
         e.save(&dir).unwrap();
         let back = Einordnung::load(&dir);
         assert_eq!(back.fach_of(&s), "antriebe");
         assert_eq!(back.get("FEZ001").unwrap().woerter, ["Pumpe", "Ventilator"]);
         // leer setzen entfernt den Eintrag
         let mut back = back;
-        back.set("FEZ001", "", &[]).unwrap();
+        back.set("FEZ001", &Entry { familie: " ".into(), ..Default::default() }).unwrap();
         assert!(back.symbole.is_empty());
         assert_eq!(norm(" Schütz ÖFFNER Straße "), "schuetz oeffner strasse");
         let _ = std::fs::remove_dir_all(&dir);

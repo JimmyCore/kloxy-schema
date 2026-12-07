@@ -28,7 +28,7 @@ fn coil_and_contacts() {
     let load = |id: &str| SymbolFile::load(&lib.find(id).unwrap()).unwrap();
     let mut s = Session::open(&dir).unwrap();
     let lib_root = vendor().join("MacSchema_Data/Symbols.ewl");
-    s.symbol_lookup = Some(Box::new(move |id: &str| {
+    s.symbol_lookup = Some(std::sync::Arc::new(move |id: &str| {
         let l = Library::open(&lib_root);
         l.find(id).and_then(|p| SymbolFile::load(&p).ok())
     }));

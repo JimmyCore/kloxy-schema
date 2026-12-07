@@ -31,6 +31,8 @@ export interface FormSpec {
 export interface UiState {
   /** Dateiname ohne Endung, "" = nichts geöffnet */
   docName: string;
+  /** voller Pfad des Schemas ("" = nichts geöffnet): Schlüssel der gemerkten Blatt-Tabs */
+  docPath: string;
   pages: PageInfo[];
   /** Blatt in der Mitte der Ansicht */
   page: number;
@@ -109,6 +111,7 @@ function readPanels(): Panels {
 
 const initial: UiState = {
   docName: "",
+  docPath: "",
   pages: [],
   page: 0,
   workspace: "elektro",
@@ -194,12 +197,20 @@ export function useUi<T>(select: (s: UiState) => T): T {
 /** Zustand aus dem Kern übernehmen (nach jeder Eingabe und jedem Befehl). */
 export function applyFlags(f: Flags | null | undefined) {
   if (!f) return;
-  view.sheet?.setShowGrid(f.show_grid);
+  for (const c of view.all) c.setShowGrid(f.show_grid);
   store.set({ dirty: f.dirty, canUndo: f.can_undo, canRedo: f.can_redo, gridSnap: f.grid_snap, track: f.track, showGrid: f.show_grid, lineMode: f.line_mode, tool: f.tool, selectionUnits: f.sel_units, tagRule: f.tag_rule, tagPattern: f.tag_pattern });
 }
 
-/** Die Blattansicht (eine je Fenster), gesetzt sobald sie existiert. */
-export const view: { sheet: SheetController | null } = { sheet: null };
+/**
+ * Die Blattansichten: `sheet` ist die aktive (der sichtbare Blatt-Tab, auf sie beziehen sich Befehle), `all` alle Tabs
+ * (docs/tabs-plan.md). Was für alle gilt (geänderte Blätter, Blattliste, Auswahl, Raster, Vorlage), geht an `all`.
+ */
+export const view: { sheet: SheetController | null; all: SheetController[] } = { sheet: null, all: [] };
+
+/** Geänderte Blätter in allen Ansichten neu laden, ausser in `except` (hat es schon selbst getan). */
+export function refreshSheets(changed: number[], gen: number, except?: SheetController) {
+  for (const c of view.all) if (c !== except) c.refresh(changed, gen);
+}
 
 /** Arbeitsbereich zu einer Blattart. */
 export function workspaceOf(kind: string): Workspace | null {

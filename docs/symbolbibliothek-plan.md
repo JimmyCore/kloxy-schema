@@ -131,8 +131,23 @@ nur), Einfg (eigene Rangfolge), Symbol-Wähler (`SymbolBook::search`), KI (`sear
   Blattart, eigene vor fremden, Güte (das letzte Glied eines Worts zählt mehr: «Drehstrom**motor**» vor
   «**Motor**schutzschalter»), wie oft gesetzt, kürzerer Name. Schrankansichten nur, wenn man danach fragt.
 - **Treffer:** nach Fachgruppe, eigene offen, «Weitere aus Grundsymbole» und «Andere Blattart» zugeklappt am Ende.
-- **Später:** Familien mit Varianten (S8.3), Bibliotheken in den Einstellungen verwalten und doppelte Motoren
-  aufräumen (S8.4), Artikel in der Symbolsuche (S8.5).
+- **Familien (S8.3):** Symbole, die dasselbe Ding in Varianten zeichnen (Schütz -10/-01/-11, LS 1L/3L/1LN,
+  Drehstrom-Motor 3~/3~ Y∆), sind ein Eintrag. Die Familie ergibt sich aus dem Namen: Stamm und Variante trennen sich
+  am Ende (Ziffern, `-`, `~`, `∆`, kurze Grossbuchstaben, Klammern, Lagewörter wie «unten»); gleiche Bibliothek,
+  Gruppe, Art und Fachgruppe mit gleichem Stamm sind eine Familie. Von Hand in `einordnung.json` (`familie`,
+  `variante`; `-` = keine Familie). Beim Setzen wechselt Tab die Variante am Zeiger (Umschalt+Tab zurück), Drehung
+  und Spiegelung bleiben.
+- **Bibliotheken verwalten (S8.4):** Einstellungen › Bibliotheken zeigt alle Bibliotheken in ihrer Reihenfolge mit
+  Name, ein/aus und Zahl. Die Reihenfolge ist die Rangfolge in Suche, Explorer, KI und beim Nachschlagen nach Namen
+  (vor der Güte, ohne Einstellung: Firma Elektro, andere eigene, fremde). Aus heisst: nirgends angeboten, Kennungen und
+  gesetzte Symbole gelten weiter. Fremde Symbole mit eigener Fassung (gleiche Art, gleiche Anschlüsse nach Name und
+  Lage, gleicher Stamm und gleiche Variante, eine fehlende Variante passt zu jeder) sind ausgeblendet: so gibt es den
+  Drehstrommotor nur einmal, «Schütz -01» oder «LS 2L» ohne eigene Fassung bleiben. «Firma Kasten» hat keine
+  Sonderrolle mehr (Rollen, Feldgeräte, Rangfolge), «Firma Elektro» löst sie ab.
+- **Artikel in der Suche (S8.5):** Ab zwei Zeichen zeigen Explorer und Einfg unter «Artikel» die passenden Artikel
+  aus Katalog und Artikeldaten («3RV2» nach Typ, «Grundfos» nach Hersteller, auch Artikelnummer, Bezeichnung,
+  Gruppe). Ein Klick setzt das Symbol des Artikels (eigenes Symbol, sonst das erste Symbol seiner Artikelgruppe nach
+  Rangfolge der Bibliotheken) mit Typ, Hersteller und Anschlussnamen; ohne Symbol meldet die Statuszeile das.
 
 ## 4. Symbol-Editor
 
@@ -258,9 +273,9 @@ nennen (Feld `symbol` gibt es schon). «Gerät setzen aus Artikel»: Artikel suc
 | S7 Import/Export Symbole | `.kloxysym`, `.ewl`, DXF/SVG, Symbole aus Projekt holen | 2–3 Tage |
 | S8.1 Fachgruppen | Fachgruppen-Tabelle, Einordnung aus Art/Name/Gruppe/Kennbuchstabe, Begleitdatei `einordnung.json`, Explorer nach Fachgruppen, Bibliotheksnamen aus dem Menü, Einordnung im Symbol-Editor (3.4) | 1–2 Tage |
 | S8.2 Eine Suche | `msproject::symfind` für Explorer, Einfg, Wähler und KI: Synonyme, Rangfolge, Zählung der gesetzten Symbole, Grundsymbole zuletzt | 1–2 Tage |
-| S8.3 Familien | Symbole mit Varianten (Motor 3~/Y∆/2 Drehzahlen, Schütz -10/-11) als ein Eintrag, Variante am Zeiger wechseln | 2 Tage |
-| S8.4 Bibliotheken verwalten | in den Einstellungen: Reihenfolge, ein/aus, einlesen, Namen; doppelte Motoren aufräumen (Firma Kasten ablösen) | 2 Tage |
-| S8.5 Artikel in der Suche | «3RV2», «Grundfos» finden den Artikel; Klick setzt sein Symbol mit Typ und Anschlussnamen | 1–2 Tage |
+| S8.3 Familien | Symbole mit Varianten (Motor 3~/Y∆/2 Drehzahlen, Schütz -10/-11) als ein Eintrag, Variante am Zeiger wechseln (Tab); fertig 2026-12-07 | 2 Tage |
+| S8.4 Bibliotheken verwalten | in den Einstellungen: Reihenfolge, ein/aus, einlesen, Namen; doppelte Motoren aufräumen (Firma Kasten ablösen); fertig 2026-12-07 | 2 Tage |
+| S8.5 Artikel in der Suche | «3RV2», «Grundfos» finden den Artikel; Klick setzt sein Symbol mit Typ und Anschlussnamen; fertig 2026-12-07 | 1–2 Tage |
 
 **Stand 2026-12-04:** S1 und S2 gebaut (Zweig `s1-symbole`). S2 anders als oben skizziert: keine eigene
 `rollen.json`, die Wahl steht im Firmenstandard (`Standard::symbol_roles`, versioniert wie die übrigen Regeln); die
@@ -385,6 +400,47 @@ Suchwörter), auch für Symbole fremder Bibliotheken. Grundsymbole geprüft: Mot
 von den Elektro-Grundsymbolen bleibt unter einem Viertel in «Weitere» (Kondensatoren, Widerstände, Dioden);
 Hydraulik, Verfahrens- und Sicherheitstechnik bewusst unter «Weitere». Tests: `symgroups`, `symfind` (Einheit),
 `tests/symbolsuche.rs` am Beispielprojekt (Baum, Rangfolge, Synonym, Zählung, Begleitdatei, KI).
+
+**Stand S8.3 (2026-12-07):** Familien in `msproject::symfamily` (`split` Name in Stamm und Variante, `families` je
+Index und Begleitdatei; Reihenfolge nach Kennung, Name der Variante aus dem Namen, sonst der ganze Name, sonst die
+Kennung). `symfind::prepare` trägt die Familie je Symbol, `search` lässt je Familie den besten Treffer stehen (gleich
+gut: die erste Variante, oft gesetzt: die gesetzte), `variants` nennt die übrigen. Begleitdatei: `familie` (Name; ein
+Symbol, dessen Stamm so heisst, kommt dazu; `-` keine) und `variante`. Symbolbuch: `variants`, `family`; Treffer
+(`SymHit`) mit `family` und `variants`, Baum (`TreeSym`) mit `family` (erste Kennung), `family_title`, `variant`.
+Befehle `tool.place.variant` (Tab) und `tool.place.variant.back` (Umschalt+Tab) tauschen das Symbol am Zeiger, die
+Meldung nennt Variante und Zahl; `tool.place` sagt, wenn es Varianten gibt. Explorer: in den Fachgruppen eine Zeile je
+Familie (Name der Familie, leise die erste Variante, Zahl der Varianten), der Pfeil klappt die Varianten auf; in der
+Suche ebenso (zu); die Ablage «Bibliotheken» zeigt alle einzeln. Einfg nennt die Varianten im Tooltip. Symbol-Editor:
+Familie, «Keine Familie», Variante, Liste der Varianten. KI: `search_symbols` liefert je Familie einen Treffer mit
+`family` und `variants` (Kennung und Name). Grundsymbole: Schütz -10/-01/-11, LS 1L bis 3LN, Hilfskontaktblock -01 bis
+-02N, Heizung 2ph./3ph./3PE, Schalter 1-2 bis 1-0-2 ML unten; grösste Familie 31 gleich benannte Verteildosen
+(Sicherheitstechnik), im Explorer eine Zeile statt 31. Tests: `symfamily` (Einheit, Grundsymbole), `symfind`,
+`agent_tools`, `tests/symbolsuche.rs` (Baum, Suche, Tab am Zeiger mit Drehung, Familie von Hand, KI).
+
+**Stand S8.4 (2026-12-07):** Regeln in `msproject::symlibs`: `LibPref` (Schlüssel = Ordnername klein, Name, aus) in den
+Einstellungen `symbols.libraries` in ihrer Reihenfolge, `arrange` (Rang, Name, aus je Bibliothek), `own_versions`
+(fremdes Symbol → eigene Fassung). `symfind::prepare_with` nimmt die Herkunft je Symbol (`Origin`: eigen, Rang, Name,
+aus, ersetzt durch); die Suche überspringt nicht angebotene und ordnet nach Rang statt «eigen»; nicht angebotene bilden
+keine Familie. Symbolbuch: `library_prefs`/`set_library_prefs`, `arranged`, `reload` (behält Zuletzt, Zählung, Rollen).
+Baum: Bibliotheken nach Rang mit ihrem Namen, ausgeschaltete fehlen, `TreeSym.shadowed`; der Explorer zeigt Doppel nur
+in der Ablage. Kern `mscore::symlibs`: `list`, `set`, `add`, `remove` (nur hinzugefügte Ordner), `Workspace::reload_libraries`
+(auch für die SPS-Symbole). Oberfläche: Einstellungen › Bibliotheken (an/aus, Name, nach oben/unten, ausgeben, entfernen,
+hinzufügen, Symbole einlesen, «Doppelte zeigen»); die Liste unter Ordner ist weg. KI: `list_symbol_libraries` in der
+Reihenfolge mit Name, `off`, `hidden_duplicates`. Kasten: keine Sonderrolle in `roles` (Vorgaben ohne FK-Kennungen),
+`feldabgang` (Firmenbibliotheken «Firma …» gehen vor, keine ausschliessliche Kasten-Liste), Baum, Nachschlagen
+(`insert.rs` nach Rang). Grundsymbole mit eigener Fassung in Firma Elektro: rund 30 (Klemmen, Leiter, Kontakte, LS,
+Schütz -10/-11, Drehstrommotor, Motorschutz, Trennschalter, PT100, Abgänge, Verweise). Tests: `symlibs` (Einheit,
+Grundsymbole), `symfind`, `symtree`, `tests/bibliotheken.rs` (Liste, Doppel, umbenennen, umordnen, aus, hinzufügen,
+entfernen, KI).
+
+**Stand S8.5 (2026-12-07):** Eine Trefferregel für Artikel in `mscore::articles` (`article_matches`: jedes Wort muss
+passen; Güte Typ gleich vor Typ beginnt, Artikelnummer, Hersteller, Wortanfang in Typ, Bezeichnung, Gruppe, enthält;
+Katalog vor Artikeldaten, Abgekündigte weg). `type_candidates` (Typ-Vorschläge) und `find_articles` (Suche, `ArtHit`
+mit Symbol) nutzen sie. Das Symbol kommt aus `symbol_for_article`: eigenes Symbol des Artikels, sonst
+`SymbolBook::symbol_of_group` (erstes Symbol der Artikelgruppe, ausgeblendete zuletzt, nach Rang). Befehl
+`symbols_articles`; Explorer (Knoten «Artikel» nach den Fachgruppen) und Einfg (Block «Artikel») setzen über
+`tool.place.article`, also wie «Artikel setzen» im Katalog. Die KI behält `search_article_master` und `set_article`;
+`search_symbols` bleibt bei Symbolen. Test `tests/artikelstamm.rs` (Typ, Nummer, Hersteller, Symbol, ohne Symbol).
 
 Jede Etappe: `tools/check.ps1` grün, ein Commit je Schritt, KI-Werkzeuge (Klemmen setzen, Liste schreiben, Symbol
 suchen) zusätzlich am Beispielprojekt `Mehrzweckhalle_Nord.ewf` geprüft. Grössere Etappen (S3–S6) im eigenen

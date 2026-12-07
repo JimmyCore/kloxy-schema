@@ -479,6 +479,27 @@ impl Workspace {
     }
 }
 
+/// Befehl `tool.place.variant` (Tab) und `tool.place.variant.back` (Umschalt+Tab): das schwebende Symbol gegen die
+/// nächste (vorige) Variante seiner Familie tauschen (`msproject::symfamily`, Schütz -10 → -01 → -11). Drehung und
+/// Spiegelung bleiben.
+pub fn variant(w: &mut Workspace, back: bool) -> CommandOut {
+    let Some(id) = w.tool.place.clone().filter(|_| w.tool.tool == Tool::Place) else {
+        return no(w, "Erst ein Symbol wählen (Symbol, dann Tab wechselt die Variante).");
+    };
+    let vs = w.book.variants(&id);
+    let Some(at) = vs.iter().position(|v| v.id.eq_ignore_ascii_case(&id)).filter(|_| vs.len() > 1) else {
+        return no(w, "Das Symbol hat keine Varianten.");
+    };
+    let n = vs.len();
+    let k = if back { (at + n - 1) % n } else { (at + 1) % n };
+    let title = w.book.family(&vs[k].id).map(|m| m.title).unwrap_or_default();
+    w.tool.place = Some(vs[k].id.clone());
+    w.tool.place_geom = None;
+    w.tool.place_auto = None;
+    let msg = format!("{title} {} (Variante {} von {n}, Tab: nächste)", vs[k].label, k + 1);
+    out(w, true, msg, vec![])
+}
+
 /// Befehl `tool.place.rotate` (R) und `tool.place.mirror` (Umschalt+R): das schwebende Symbol drehen (um 90°
 /// im Sinne der Blattkoordinaten, wie „Drehen“) oder links/rechts spiegeln.
 pub fn turn(w: &mut Workspace, mirror: bool) -> CommandOut {

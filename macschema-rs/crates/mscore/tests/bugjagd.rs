@@ -212,7 +212,8 @@ fn wire_probe_points(w: &Workspace, max: usize) -> Vec<P> {
 /// B4: Vorschau == Klick beim Setzen, systematisch über Blatt 12 (auf Leitungen, nahe an Geräten): Anschlüsse des Plans ==
 /// gesetzte Anschlüsse, eingebundene Leitungen == aufgetrennte Leitungen, "verbunden" stimmt, Rückgängig stellt genau her.
 #[test]
-fn b4_place_preview_equals_click_on_page12() {
+#[ignore = "tief: Raster über Blatt 12"]
+fn tief_b4_place_preview_equals_click_on_page12() {
     let mut w = open("b4");
     let mut fails: Vec<String> = Vec::new();
     let mut checked = 0;
@@ -554,7 +555,8 @@ fn b11_jitter_click_on_a_wire_handle_changes_nothing() {
 /// B12: Leitung zeichnen, Vorschau == Klick, systematisch: Start an Anschlüssen von Blatt 12, Ende an anderen Anschlüssen und
 /// mitten auf Leitungen. Geprüft: Stücke der Vorschau == neue Leitungen, Marken "dot" == neue Punkte.
 #[test]
-fn b12_line_preview_equals_click_on_page12() {
+#[ignore = "tief: alle Anschlusspaare von Blatt 12"]
+fn tief_b12_line_preview_equals_click_on_page12() {
     let mut w = open("b12");
     let pins = all_pins(&w);
     let probes = wire_probe_points(&w, 30);
@@ -796,7 +798,8 @@ fn b17_move_tool_vector_is_changed_by_guides() {
 
 /// B18: Hover == Klick im Auswahl-Werkzeug? Über ein Punktgitter von Blatt 12: was der Hover hervorhebt und was ein Klick dann wählt.
 #[test]
-fn b18_hover_equals_click() {
+#[ignore = "tief: Raster 12600 Punkte"]
+fn tief_b18_hover_equals_click() {
     let mut w = open("b18");
     let (mut dev_vs_wire, mut seg_vs_chain, mut none_vs_some, mut some_vs_none, mut other, mut n) = (0, 0, 0, 0, 0, 0);
     let mut examples: Vec<String> = Vec::new();
@@ -856,7 +859,8 @@ fn b18_hover_equals_click() {
 /// B19: Leitungsstück an der Mitte quer ziehen (Auswahl-Werkzeug), systematisch über die Leitungen von Blatt 12: keine schrägen
 /// Stücke, keine verlorenen Anschlussverbindungen, Rückgängig stellt her.
 #[test]
-fn b19_drag_wire_middle_on_page12() {
+#[ignore = "tief: alle Leitungen von Blatt 12"]
+fn tief_b19_drag_wire_middle_on_page12() {
     let mut w = open("b19");
     let slanted = |w: &Workspace| lines(w).iter().filter(|(_, l)| (l[0] - l[2]).abs() > 0.01 && (l[1] - l[3]).abs() > 0.01).count();
     let linked = |w: &Workspace| {

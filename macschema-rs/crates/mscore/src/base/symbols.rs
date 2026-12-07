@@ -4,8 +4,9 @@
 use msformat::draw::{symbol_prims, Item};
 use msformat::library::{Library, SymbolFile};
 use msproject::agent_tools::{sym_index, SymInfo};
-use msproject::symfind::{self, Prepared, Query};
-use msproject::symgroups::{self, Einordnung};
+use msproject::symfind::{self, Origin, Prepared, Query};
+use msproject::symgroups::{self, Einordnung, Entry};
+use msproject::symlibs::{self, Arranged, Lib, LibPref};
 use serde::Serialize;
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
@@ -32,6 +33,18 @@ pub struct SymHit {
     pub via: String,
     /// steht am Ende: anderer Arbeitsbereich oder Schrankansicht
     pub aside: bool,
+    /// Name der Familie («Schütz»), leer, wenn das Symbol allein steht
+    pub family: String,
+    /// alle Varianten der Familie in ihrer Reihenfolge, dieses Symbol eingeschlossen; leer, wenn es allein steht
+    pub variants: Vec<SymVariant>,
+}
+
+/// Eine Variante einer Familie (`msproject::symfamily`).
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct SymVariant {
+    pub id: String,
+    /// Name der Variante («-11»)
+    pub label: String,
 }
 
 /// Vorbereiteter Index mit dem Index (Zeiger) und Stand der Bibliotheken, für die er gilt.
@@ -50,17 +63,17 @@ pub struct SymbolBook {
     prep: Option<PrepCache>,
     /// wie oft ein Symbol gesetzt wurde (aus den Einstellungen, beim ersten Gebrauch gelesen)
     uses: Option<HashMap<String, u32>>,
+    /// Einstellung der Bibliotheken (Reihenfolge, Name, ein/aus; fremde mit eigener Fassung zeigen), sonst aus den
+    /// Einstellungen
+    lib_prefs: Option<(Vec<LibPref>, bool)>,
+    /// erstes Gerätesymbol je Artikelgruppe (klein), für diesen Stand der Bibliotheken (`symbol_of_group`)
+    groups: Option<(u64, Rc<HashMap<String, String>>)>,
 }
 
-/// Bibliothek eines Symbols in Worten: der Ordnername ohne `.ewl`, die mitgelieferte heisst «Grundsymbole».
+/// Bibliothek eines Symbols in Worten ohne eigenen Namen: der Ordnername ohne `.ewl`, die mitgelieferte heisst
+/// «Grundsymbole» (`symlibs::default_name`).
 pub fn library_label(path: &Path) -> String {
-    let name = path.ancestors().filter_map(|p| p.file_name()).map(|n| n.to_string_lossy().to_string()).find(|n| n.to_lowercase().ends_with(".ewl")).unwrap_or_default();
-    let stem = name.get(..name.len().saturating_sub(4)).unwrap_or("").to_string();
-    if stem.eq_ignore_ascii_case("symbols") {
-        "Grundsymbole".into()
-    } else {
-        stem
-    }
+    symlibs::default_name(path)
 }
 
 /// Ordner der Symbole im Firmenordner (Bibliotheken, `ports.json`, `einordnung.json`).
@@ -115,7 +128,7 @@ pub fn library_paths() -> Vec<PathBuf> {
         }
     }
     // die Bibliotheken des Firmenordners (`company_libraries`): die eigene Elektro-Bibliothek («Firma Elektro», beim
-    // Programmstart angelegt, `ensure_own_libraries`), die des Symbol-Editors, die Kasten-Bibliothek, eingelesene … Sie
+    // Programmstart angelegt, `ensure_own_libraries`), die des Symbol-Editors, eingelesene, eine alte Kasten-Bibliothek … Sie
     // stehen hinter den gewählten Bibliotheken, weil die erste Bibliothek Formular- und Artikelordner bestimmt; beim
     // Nachschlagen gehen die eigenen trotzdem vor (`is_own_library`)
     let company = crate::base::settings::company_dir();
@@ -166,10 +179,10 @@ pub fn ensure_own_libraries() {
     let _ = msproject::elektrosymbols::create_electro_library(&crate::base::settings::company_dir());
 }
 
-/// Gehört das Symbol zu einer eigenen Firmenbibliothek (Kasten, Elektro)? Die gehen beim Nachschlagen vor.
+/// Gehört das Symbol (oder die Bibliothek) zu einer eigenen: im Firmenordner oder eine «Firma …». Die gehen ohne
+/// Einstellung beim Nachschlagen und in der Suche vor.
 pub fn is_own_library(path: &Path) -> bool {
-    let p = path.to_string_lossy();
-    [msproject::kastenlib::LIB_NAME, msproject::elektrosymbols::LIB_NAME].iter().any(|n| p.contains(&format!("{n}.ewl")))
+    path.starts_with(company_symbols_dir()) || symlibs::key_of(path).starts_with("firma")
 }
 
 fn same_dir(a: &Path, b: &Path) -> bool {
@@ -197,6 +210,12 @@ impl SymbolBook {
     pub fn load(paths: &[PathBuf]) -> SymbolBook {
         bump_rev();
         SymbolBook { libs: paths.iter().map(|p| Library::open(p)).collect(), ..Default::default() }
+    }
+
+    /// Andere Bibliotheken laden; Zuletzt, Zählung, Rollen und Einstellung der Bibliotheken bleiben.
+    pub fn reload(&mut self, paths: &[PathBuf]) {
+        let old = std::mem::take(self);
+        *self = SymbolBook { recent: old.recent, roles: old.roles, uses: old.uses, lib_prefs: old.lib_prefs, ..SymbolBook::load(paths) };
     }
 
     pub fn libraries(&self) -> &[Library] {
@@ -261,16 +280,41 @@ impl SymbolBook {
         self.uses.get_or_insert_with(|| crate::base::settings::with(|s| s.symbols.uses.iter().map(|(k, v)| (k.to_uppercase(), *v)).collect()))
     }
 
+    /// Einstellung der Bibliotheken: Reihenfolge, Name und ein/aus je Bibliothek, und ob fremde Symbole mit eigener
+    /// Fassung angeboten werden. Gesetzt (`set_library_prefs`) oder aus den Einstellungen.
+    pub fn library_prefs(&self) -> (Vec<LibPref>, bool) {
+        self.lib_prefs.clone().unwrap_or_else(|| crate::base::settings::with(|s| (s.symbols.libraries.clone(), s.symbols.show_duplicates)))
+    }
+
+    /// Einstellung der Bibliotheken für diese Sitzung setzen (nach dem Speichern in den Einstellungen, in Tests).
+    pub fn set_library_prefs(&mut self, prefs: Vec<LibPref>, show_duplicates: bool) {
+        self.lib_prefs = Some((prefs, show_duplicates));
+        self.prep = None;
+        bump_rev();
+    }
+
+    /// Reihenfolge, Name und ein/aus je geladener Bibliothek (in der Reihenfolge von [`Self::libraries`]).
+    pub fn arranged(&self) -> Vec<Arranged> {
+        let libs: Vec<Lib> = self.libs.iter().map(|l| Lib { root: &l.root, own: is_own_library(&l.root) }).collect();
+        symlibs::arrange(&libs, &self.library_prefs().0)
+    }
+
+    /// Stelle der Bibliothek eines Symbols in [`Self::libraries`].
+    pub fn library_of(&self, path: &Path) -> Option<usize> {
+        self.libs.iter().position(|l| path.starts_with(&l.root))
+    }
+
     /// Fachgruppe und Suchwörter aus der Begleitdatei des Firmenordners (`Symbole/einordnung.json`).
     pub fn einordnung(&self) -> Einordnung {
         Einordnung::load(&company_symbols_dir())
     }
 
-    /// Fachgruppe (leer: aus dem Symbol) und Suchwörter eines Symbols in die Begleitdatei schreiben.
-    pub fn set_einordnung(&mut self, id: &str, fach: &str, words: &[String]) -> Result<(), String> {
+    /// Einordnung eines Symbols (Fachgruppe, Suchwörter, Familie, Variante; leer: aus dem Symbol) in die Begleitdatei
+    /// schreiben.
+    pub fn set_einordnung(&mut self, id: &str, entry: &Entry) -> Result<(), String> {
         let dir = company_symbols_dir();
         let mut e = Einordnung::load(&dir);
-        e.set(id, fach, words)?;
+        e.set(id, entry)?;
         e.save(&dir)?;
         self.prep = None;
         bump_rev();
@@ -286,11 +330,74 @@ impl SymbolBook {
                 return prep.clone();
             }
         }
-        let own_dir = company_symbols_dir();
-        let own = |s: &SymInfo| s.path.starts_with(&own_dir) || symfind::own_by_name(s);
-        let prep = Rc::new(symfind::prepare(&idx, &self.einordnung(), &own));
+        let prep = Rc::new(symfind::prepare_with(&idx, &self.einordnung(), &self.origins(&idx)));
         self.prep = Some((key.0, key.1, prep.clone()));
         prep
+    }
+
+    /// Erstes Gerätesymbol einer Artikelgruppe (`<K3L-10>`): in der Reihenfolge der Bibliotheken, angebotene vor
+    /// ausgeblendeten. Einmal je Stand der Bibliotheken gelesen (Setzen aus Artikel, Artikel in der Symbolsuche).
+    pub fn symbol_of_group(&mut self, group: &str) -> Option<String> {
+        let r = rev();
+        if self.groups.as_ref().is_none_or(|(k, _)| *k != r) {
+            let idx = self.index();
+            let prep = self.prepared();
+            let mut order: Vec<usize> = (0..idx.len()).filter(|&i| idx[i].device).collect();
+            order.sort_by_key(|&i| (prep[i].off || prep[i].shadowed_by.is_some(), prep[i].rank));
+            let mut m: HashMap<String, String> = HashMap::new();
+            for i in order {
+                if let Some(g) = self.symbol(&idx[i].path).and_then(|f| msformat::library::symbol_article_group(&f)) {
+                    m.entry(g.trim().to_lowercase()).or_insert_with(|| idx[i].id.clone());
+                }
+            }
+            self.groups = Some((r, Rc::new(m)));
+        }
+        let want = group.trim().trim_start_matches('<').trim_end_matches('>').to_lowercase();
+        let m = &self.groups.as_ref()?.1;
+        m.get(&group.trim().to_lowercase()).or_else(|| m.get(&want)).or_else(|| m.get(&format!("<{want}>"))).cloned()
+    }
+
+    /// Herkunft je Symbol des Index: Bibliothek (eigen, Stelle, Name, aus) und ob eine eigene Fassung es ersetzt
+    /// (`symlibs::own_versions`; nur eigene Bibliotheken, die angeboten werden, ersetzen, und nur ohne die Einstellung
+    /// «doppelte zeigen»).
+    fn origins(&self, idx: &[SymInfo]) -> Vec<Origin> {
+        let arr = self.arranged();
+        let show = self.library_prefs().1;
+        let mut out: Vec<Origin> = idx
+            .iter()
+            .map(|s| match self.library_of(&s.path) {
+                Some(l) => Origin { own: is_own_library(&self.libs[l].root), rank: arr[l].rank, library: arr[l].name.clone(), off: arr[l].off, shadowed_by: None },
+                None => Origin { own: is_own_library(&s.path), rank: self.libs.len(), library: library_label(&s.path), ..Default::default() },
+            })
+            .collect();
+        if !show {
+            let mine: Vec<bool> = out.iter().map(|o| o.own && !o.off).collect();
+            for (o, by) in out.iter_mut().zip(symlibs::own_versions(idx, &mine)) {
+                o.shadowed_by = by;
+            }
+        }
+        out
+    }
+
+    /// Die Varianten der Familie eines Symbols (Kennung, Name der Variante), dieses eingeschlossen; leer, wenn es allein
+    /// steht. Das Symbol-Werkzeug wechselt damit am Zeiger (Tab).
+    pub fn variants(&mut self, id: &str) -> Vec<SymVariant> {
+        let idx = self.index();
+        let prep = self.prepared();
+        let Some(i) = idx.iter().position(|s| s.id.eq_ignore_ascii_case(id.trim())) else { return vec![] };
+        symfind::variant_list(&idx, &prep, i).into_iter().map(|(id, label)| SymVariant { id, label }).collect()
+    }
+
+    /// Familie eines Symbols (`None`: steht allein).
+    pub fn family(&mut self, id: &str) -> Option<msproject::symfamily::Member> {
+        let idx = self.index();
+        let prep = self.prepared();
+        idx.iter().position(|s| s.id.eq_ignore_ascii_case(id.trim())).and_then(|i| prep[i].family.clone())
+    }
+
+    fn hit_at(idx: &[SymInfo], prep: &[Prepared], i: usize, label: &str) -> SymHit {
+        let variants = symfind::variant_list(idx, prep, i).into_iter().map(|(id, label)| SymVariant { id, label }).collect();
+        SymHit { family: prep[i].family.as_ref().map(|m| m.title.clone()).unwrap_or_default(), variants, ..Self::hit(&idx[i], &prep[i], label) }
     }
 
     fn hit(s: &SymInfo, p: &Prepared, label: &str) -> SymHit {
@@ -303,9 +410,11 @@ impl SymbolBook {
             label: label.into(),
             fach: p.fach.into(),
             own: p.own,
-            library: library_label(&s.path),
+            library: if p.library.is_empty() { library_label(&s.path) } else { p.library.clone() },
             via: String::new(),
             aside: false,
+            family: String::new(),
+            variants: vec![],
         }
     }
 
@@ -322,7 +431,7 @@ impl SymbolBook {
         let uses = self.uses_mut().clone();
         symfind::search(&idx, &prep, &Query { text: query, principle, max, uses: Some(&uses) })
             .into_iter()
-            .map(|f| SymHit { via: f.via, aside: f.aside, ..Self::hit(&idx[f.i], &prep[f.i], "") })
+            .map(|f| SymHit { via: f.via, aside: f.aside, ..Self::hit_at(&idx, &prep, f.i, "") })
             .collect()
     }
 

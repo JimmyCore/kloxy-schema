@@ -25,6 +25,7 @@ import { ListsTab } from "./Lists";
 import { needsYou } from "../ai/TaskList";
 import { openPanel } from "./panels/index";
 import { openPageProps, RecentList, savePageTemplate } from "./panels/StructurePanels";
+import { openSheetTab } from "./sheetTabs";
 
 function Empty({ text }: { text: string }) {
   return <div className="sg-muted" style={{ padding: "12px", lineHeight: "18px" }}>{text}</div>;
@@ -174,7 +175,7 @@ const KIND_CHOICES: { id: SheetChoice; label: string }[] = [
   { id: "prinzip", label: "Blattart: Prinzip" },
 ];
 
-/** Kleines Menü zu einer Zeile der Blattliste (Rechtsklick): Eigenschaften, Blattart, Verschieben, Vorlage, Entfernen. */
+/** Kleines Menü zu einer Zeile der Blattliste (Rechtsklick): in neuem Tab öffnen, Eigenschaften, Blattart, Verschieben, Vorlage, Entfernen. */
 function PageMenu({ at, onClose }: { at: { x: number; y: number; num: number }; onClose: () => void }) {
   const [kind, setKind] = useState<SheetChoice | null>(null);
   useEffect(() => {
@@ -204,6 +205,7 @@ function PageMenu({ at, onClose }: { at: { x: number; y: number; num: number }; 
     <div style={{ position: "fixed", inset: 0, zIndex: 40 }} onMouseDown={onClose} onContextMenu={(e) => { e.preventDefault(); onClose(); }}>
       <div className="sg-menu" role="menu" aria-label={`Blatt ${at.num}`} style={{ position: "fixed", left, top, width: 236 }} onMouseDown={(e) => e.stopPropagation()}>
         <div className="sg-group"><span>Blatt {at.num}</span></div>
+        {item("In neuem Tab öffnen", () => openSheetTab(at.num))}
         {item("Eigenschaften und Umbenennen …", () => openPageProps(at.num))}
         {KIND_CHOICES.map((k) => item(k.label, () => setKindTo(k.id), { checked: kind === k.id }))}
         {item("Verschieben …", () => store.set({ dialog: "page-move", dialogPage: at.num }))}

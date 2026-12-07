@@ -11,6 +11,8 @@
 //! * **Gerät**: `dev.type` (Artikeltyp aus Artikeldaten und Katalog wählen), `dev.article` (Produkt des Katalogs zuweisen:
 //!   Typ und Anschlussbezeichnungen) und `dev.aux` (Hilfskontaktblock einem anderen Schütz zuordnen). Jeder Befehl ist ein
 //!   Rückgängig-Schritt und wirkt auf das gewählte Gerät.
+//! * **Symbolsuche** (Plan S8.5): `find_articles` findet Artikel nach Typ, Artikelnummer, Hersteller, Bezeichnung und
+//!   Gruppe (dieselbe Logik wie die Typwahl), je mit dem Symbol, das `tool.place.article` an den Zeiger hängt.
 
 use crate::base::args::{bare, get, parse_args};
 use crate::commands::CommandOut;
@@ -643,6 +645,107 @@ pub struct TypeCand {
     pub price: Option<f64>,
 }
 
+/// Ein Artikel als Treffer der Symbolsuche (Explorer, Einfg; Plan S8.5).
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct ArtHit {
+    pub typ: String,
+    pub name: String,
+    pub maker: String,
+    pub group: String,
+    pub article_no: String,
+    /// `katalog` (Artikelstamm) oder `artikeldaten` (EWF)
+    pub source: &'static str,
+    pub price: Option<f64>,
+    /// Symbol, das «Setzen» an den Zeiger hängt; leer: keines (`missing` sagt warum)
+    pub symbol: String,
+    pub missing: String,
+}
+
+/// Ein Artikel, auf den eine Suche passt.
+struct ArtMatch {
+    cand: TypeCand,
+    article_no: String,
+    /// Symbol, das das Produkt nennt (nur Katalog)
+    symbol: String,
+    score: u32,
+}
+
+/// Wie gut ein Suchwort (klein) zu einem Artikel passt, 0: gar nicht. Typ ganz vor Typ-Anfang, Artikelnummer,
+/// Hersteller, Wortanfang in Bezeichnung oder Gruppe, irgendwo.
+fn art_score(w: &str, typ: &str, no: &str, maker: &str, name: &str, group: &str) -> u32 {
+    let (typ, no, maker, name, group) = (typ.to_lowercase(), no.to_lowercase(), maker.to_lowercase(), name.to_lowercase(), group.to_lowercase());
+    let starts = |t: &str| t.split(|c: char| !c.is_alphanumeric()).any(|x| x.starts_with(w));
+    if typ == w {
+        100
+    } else if typ.starts_with(w) {
+        90
+    } else if !no.is_empty() && no.starts_with(w) {
+        85
+    } else if maker == w {
+        80
+    } else if maker.starts_with(w) {
+        70
+    } else if starts(&typ) {
+        65
+    } else if starts(&name) {
+        60
+    } else if starts(&group) {
+        50
+    } else if format!("{typ} {name} {maker} {group} {no}").contains(w) {
+        40
+    } else {
+        0
+    }
+}
+
+/// Artikel, auf die alle Wörter der Suche passen: zuerst der Katalog (ohne abgekündigte; er übersteuert die
+/// Artikeldaten), dann die Artikeldaten, deren Typ er nicht hat. `only_group`: nur Artikel dieser Artikelgruppe. Eine
+/// Logik für die Typwahl am Gerät und die Symbolsuche.
+fn article_matches(query: &str, only_group: Option<&str>, src: &ArtSources) -> Vec<ArtMatch> {
+    let words: Vec<String> = query.to_lowercase().split_whitespace().map(String::from).collect();
+    let score = |typ: &str, no: &str, maker: &str, name: &str, group: &str| -> Option<u32> {
+        let mut sum = 0;
+        for w in &words {
+            let s = art_score(w, typ, no, maker, name, group);
+            if s == 0 {
+                return None;
+            }
+            sum += s;
+        }
+        Some(sum)
+    };
+    let in_group = |g: &str| only_group.map(|want| g.trim().eq_ignore_ascii_case(want.trim())).unwrap_or(true);
+    let cat = catalog_of(src);
+    let mut v: Vec<ArtMatch> = Vec::new();
+    for p in cat.products.iter().filter(|p| p.meta.status != Status::Deprecated && !p.typ.trim().is_empty()) {
+        if !in_group(&p.group) || v.iter().any(|m| m.cand.typ == p.typ) {
+            continue;
+        }
+        let Some(sc) = score(&p.typ, &p.article_no, &p.maker, &p.name, &p.group) else { continue };
+        let name = if p.name.is_empty() { format!("{} {}", p.maker, p.typ).trim().to_string() } else { p.name.clone() };
+        let symbol = p.connection.as_ref().map(|c| c.symbol.trim().to_string()).unwrap_or_default();
+        v.push(ArtMatch {
+            cand: TypeCand { typ: p.typ.clone(), name, maker: p.maker.clone(), group: p.group.clone(), source: "katalog", price: p.price },
+            article_no: p.article_no.clone(),
+            symbol,
+            score: sc,
+        });
+    }
+    for a in articles_data(src).iter() {
+        if !in_group(&a.group) || v.iter().any(|m| m.cand.typ == a.typ) {
+            continue;
+        }
+        let Some(sc) = score(&a.typ, "", &a.maker, &a.name, &a.group) else { continue };
+        v.push(ArtMatch {
+            cand: TypeCand { typ: a.typ.clone(), name: a.name.clone(), maker: a.maker.clone(), group: a.group.clone(), source: "artikeldaten", price: None },
+            article_no: String::new(),
+            symbol: String::new(),
+            score: sc,
+        });
+    }
+    v
+}
+
 /// Ein Produkt des Katalogs zur Auswahl.
 #[derive(Serialize, Clone, Debug)]
 pub struct ProductChoice {
@@ -710,29 +813,7 @@ impl Workspace {
     /// Wörter der Suche müssen in Typ, Bezeichnung, Hersteller, Gruppe oder Artikelnummer vorkommen. `only_group`: nur
     /// Artikel dieser Artikelgruppe (die des Symbols), aus beiden Quellen.
     pub fn type_candidates(&mut self, query: &str, only_group: Option<&str>, limit: usize, src: &ArtSources) -> Vec<TypeCand> {
-        let words: Vec<String> = query.to_lowercase().split_whitespace().map(String::from).collect();
-        let hit = |typ: &str, name: &str, maker: &str, group: &str, no: &str| {
-            let hay = format!("{typ} {name} {maker} {group} {no}").to_lowercase();
-            words.iter().all(|w| hay.contains(w))
-        };
-        let in_group = |g: &str| only_group.map(|want| g.trim().eq_ignore_ascii_case(want.trim())).unwrap_or(true);
-        let cat = catalog_of(src);
-        let live: Vec<&Product> = cat.products.iter().filter(|p| p.meta.status != Status::Deprecated && !p.typ.trim().is_empty()).collect();
-        let mut v: Vec<TypeCand> = Vec::new();
-        // der Katalog zuerst: er übersteuert die Artikeldaten (Preis, Bezeichnung)
-        for p in &live {
-            if !in_group(&p.group) || !hit(&p.typ, &p.name, &p.maker, &p.group, &p.article_no) || v.iter().any(|c| c.typ == p.typ) {
-                continue;
-            }
-            let name = if p.name.is_empty() { format!("{} {}", p.maker, p.typ).trim().to_string() } else { p.name.clone() };
-            v.push(TypeCand { typ: p.typ.clone(), name, maker: p.maker.clone(), group: p.group.clone(), source: "katalog", price: p.price });
-        }
-        for a in articles_data(src).iter() {
-            if !in_group(&a.group) || !hit(&a.typ, &a.name, &a.maker, &a.group, "") || v.iter().any(|c| c.typ == a.typ) {
-                continue;
-            }
-            v.push(TypeCand { typ: a.typ.clone(), name: a.name.clone(), maker: a.maker.clone(), group: a.group.clone(), source: "artikeldaten", price: None });
-        }
+        let mut v: Vec<TypeCand> = article_matches(query, only_group, src).into_iter().map(|m| m.cand).collect();
         v.sort_by(|a, b| a.typ.to_lowercase().cmp(&b.typ.to_lowercase()));
         v.truncate(limit.max(1));
         v
@@ -881,25 +962,48 @@ impl Workspace {
         let typ = typ.trim();
         let cat = catalog_of(src);
         let product = cat.products.iter().find(|p| p.typ.trim() == typ).or_else(|| cat.products.iter().find(|p| p.typ.trim().eq_ignore_ascii_case(typ)));
-        if let Some(sym) = product.and_then(|p| p.connection.as_ref()).map(|c| c.symbol.trim().to_string()).filter(|s| !s.is_empty()) {
-            if let Some(info) = self.book.find(&sym) {
-                return Ok(info.id);
-            }
+        let symbol = product.and_then(|p| p.connection.as_ref()).map(|c| c.symbol.trim().to_string()).unwrap_or_default();
+        let group = product
+            .map(|p| p.group.trim().to_string())
+            .filter(|g| !g.is_empty())
+            .or_else(|| articles_data(src).iter().find(|a| a.typ.trim() == typ).map(|a| a.group.trim().to_string()))
+            .unwrap_or_default();
+        if product.is_none() && group.is_empty() {
+            return Err(format!("Artikel „{typ}“ gibt es weder im Artikelstamm noch in den Artikeldaten."));
         }
-        let group = product.map(|p| p.group.trim().to_string()).filter(|g| !g.is_empty()).or_else(|| articles_data(src).iter().find(|a| a.typ.trim() == typ).map(|a| a.group.trim().to_string()));
-        let Some(group) = group.filter(|g| !g.is_empty()) else {
-            return Err(match product {
-                Some(_) => format!("Der Artikel {typ} nennt weder ein Symbol noch eine Artikelgruppe."),
-                None => format!("Artikel „{typ}“ gibt es weder im Artikelstamm noch in den Artikeldaten."),
-            });
-        };
-        let idx = self.book.index();
-        for info in idx.iter().filter(|s| s.device) {
-            if self.book.symbol(&info.path).and_then(|f| symbol_article_group(&f)).is_some_and(|g| g.trim().eq_ignore_ascii_case(&group)) {
-                return Ok(info.id.clone());
-            }
+        self.symbol_for_article(typ, &symbol, &group)
+    }
+
+    /// Symbol eines Artikels: das genannte, wenn es das gibt, sonst das erste Gerätesymbol seiner Artikelgruppe
+    /// (`SymbolBook::symbol_of_group`, in der Reihenfolge der Bibliotheken).
+    fn symbol_for_article(&mut self, typ: &str, symbol: &str, group: &str) -> Result<String, String> {
+        if let Some(info) = Some(symbol.trim()).filter(|s| !s.is_empty()).and_then(|s| self.book.find(s)) {
+            return Ok(info.id);
         }
-        Err(format!("Kein Symbol der Artikelgruppe {group} in den Bibliotheken."))
+        if group.trim().is_empty() {
+            return Err(format!("Der Artikel {} nennt weder ein Symbol noch eine Artikelgruppe.", typ.trim()));
+        }
+        self.book.symbol_of_group(group).ok_or_else(|| format!("Kein Symbol der Artikelgruppe {} in den Bibliotheken.", group.trim()))
+    }
+
+    /// Artikel für die Symbolsuche (Plan S8.5): Katalog und Artikeldaten nach Typ, Artikelnummer, Hersteller,
+    /// Bezeichnung und Gruppe ([`article_matches`]), die besten zuerst, je mit dem Symbol, das «Setzen» nimmt.
+    pub fn find_articles(&mut self, query: &str, max: usize, src: &ArtSources) -> Vec<ArtHit> {
+        if query.trim().is_empty() {
+            return vec![];
+        }
+        let mut ms = article_matches(query, None, src);
+        ms.sort_by(|a, b| b.score.cmp(&a.score).then((a.cand.source != "katalog").cmp(&(b.cand.source != "katalog"))).then_with(|| a.cand.typ.to_lowercase().cmp(&b.cand.typ.to_lowercase())));
+        ms.truncate(if max == 0 { ms.len() } else { max });
+        ms.into_iter()
+            .map(|m| {
+                let (symbol, missing) = match self.symbol_for_article(&m.cand.typ, &m.symbol, &m.cand.group) {
+                    Ok(id) => (id, String::new()),
+                    Err(e) => (String::new(), e),
+                };
+                ArtHit { typ: m.cand.typ, name: m.cand.name, maker: m.cand.maker, group: m.cand.group, article_no: m.article_no, source: m.cand.source, price: m.cand.price, symbol, missing }
+            })
+            .collect()
     }
 
     /// «Gerät setzen aus Artikel»: das Symbol des Artikels hängt am Zeiger, jedes gesetzte Gerät bekommt Typ und

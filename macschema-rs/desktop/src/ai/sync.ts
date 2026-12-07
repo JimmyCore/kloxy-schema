@@ -5,7 +5,7 @@ import { core, type AiSnapshot } from "../ipc";
 import { refreshProject } from "../project/sync";
 import { anyPanelFocused, remote } from "../dock/bridge";
 import { IS_PANEL } from "../dock/win";
-import { applyFlags, store, view } from "../state";
+import { applyFlags, refreshSheets, store, view } from "../state";
 import { needsYou } from "./TaskList";
 import { syncPages } from "../commands/registry";
 
@@ -38,7 +38,7 @@ export async function syncAi() {
       if (snap.pages || snap.changed.some((n) => !known.has(n)) || (proposalChanged && snap.changed.length)) await syncPages().catch(() => undefined);
       if (c) {
         if (snap.changed.length) {
-          c.refresh(snap.changed, snap.gen);
+          refreshSheets(snap.changed, snap.gen);
           refreshProject();
         }
         c.setProposal(snap.proposal ? { page: snap.proposal.page, ids: new Set(snap.proposal.new) } : null);

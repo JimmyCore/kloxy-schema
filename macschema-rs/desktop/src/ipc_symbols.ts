@@ -17,6 +17,20 @@ export interface TreeSym {
   principle: boolean;
   /** Fachgruppe (`antriebe`, `schutz` …), siehe `SymTree.fach` */
   fach: string;
+  /** Familie (Schütz -10/-11): Kennung ihrer ersten Variante, leer, wenn das Symbol allein steht */
+  family: string;
+  /** Name der Familie («Schütz») */
+  family_title: string;
+  /** Name der Variante («-11») */
+  variant: string;
+  /** eine eigene Bibliothek hat das Symbol in eigener Fassung (deren Kennung): nur in der Ablage, nicht in den Fachgruppen */
+  shadowed: string;
+}
+
+/** Eine Variante einer Familie. */
+export interface SymVariant {
+  id: string;
+  label: string;
 }
 
 /** Fachgruppe (`msproject::symgroups::FACH`): die Sicht beim Zeichnen, unabhängig von der Bibliothek. */
@@ -81,6 +95,10 @@ export interface SymFound {
   via: string;
   /** anderer Arbeitsbereich oder Schrankansicht */
   aside: boolean;
+  /** Name der Familie, leer, wenn das Symbol allein steht */
+  family: string;
+  /** alle Varianten der Familie (dieses Symbol eingeschlossen); leer, wenn allein */
+  variants: SymVariant[];
 }
 
 /** Einordnung eines Symbols (Begleitdatei `Symbole/einordnung.json`). */
@@ -92,6 +110,14 @@ export interface SymPlace {
   /** Fachgruppe in der Begleitdatei gesetzt */
   set: boolean;
   words: string[];
+  /** Familie in der Begleitdatei: leer aus dem Namen, `-` keine, sonst ihr Name */
+  familie: string;
+  /** Name der Variante in der Begleitdatei (leer: aus dem Namen) */
+  variante: string;
+  /** Familie und Variante, die gelten (leer: steht allein) */
+  family: string;
+  variant: string;
+  variants: SymVariant[];
 }
 
 export interface RoleSym {
@@ -110,6 +136,52 @@ export interface RoleRow {
   default: RoleSym | null;
   /** Auswahl (nur mit `choices`) */
   choices: RoleSym[];
+}
+
+/** Einstellung einer Bibliothek (`msproject::symlibs::LibPref`), in den Einstellungen in ihrer Reihenfolge. */
+export interface LibPref {
+  key: string;
+  name: string;
+  off: boolean;
+}
+
+/** Eine Bibliothek in Einstellungen › Bibliotheken (`mscore::symlibs::LibRow`). */
+export interface LibRow {
+  key: string;
+  /** Name, der gilt */
+  name: string;
+  /** Name ohne eigene Wahl */
+  default_name: string;
+  path: string;
+  own: boolean;
+  /** hinzugefügter Ordner: lässt sich entfernen */
+  added: boolean;
+  off: boolean;
+  count: number;
+  /** ausgeblendet, weil eine eigene Bibliothek sie in eigener Fassung hat */
+  shadowed: number;
+  writable: boolean;
+}
+
+export interface LibList {
+  libs: LibRow[];
+  show_duplicates: boolean;
+}
+
+/** Ein Artikel als Treffer der Symbolsuche (`mscore::articles::ArtHit`). */
+export interface ArtHit {
+  typ: string;
+  name: string;
+  maker: string;
+  group: string;
+  article_no: string;
+  /** `katalog` (Artikelstamm) oder `artikeldaten` (EWF) */
+  source: string;
+  price: number | null;
+  /** Symbol, das «Setzen» an den Zeiger hängt; leer: keines */
+  symbol: string;
+  /** warum kein Symbol */
+  missing: string;
 }
 
 /** Jede Antwort trägt den Stand der Bibliotheken: ein neuer verwirft die Zwischenspeicher (Baum, Vorschaubilder). */
@@ -132,5 +204,21 @@ export const symbolsIpc = {
   /** Fachgruppe und Suchwörter eines Symbols */
   placeGet: (id: string) => invoke<SymPlace>("symbols_place_get", { id }),
   /** Fachgruppe (leer: aus dem Symbol) und Suchwörter setzen */
-  placeSet: (id: string, fach: string, words: string[]) => invoke<void>("symbols_place_set", { id, fach, words }).then(symbolsChanged),
+  placeSet: (id: string, p: { fach: string; words: string[]; familie: string; variante: string }) => invoke<void>("symbols_place_set", { id, ...p }).then(symbolsChanged),
+  /** Artikel zum Suchtext (Katalog und Artikeldaten) mit dem Symbol, das «Setzen» nimmt; `max` 0: alle */
+  articles: (query: string, max = 0) => invoke<ArtHit[]>("symbols_articles", { query, max }),
+  /** Bibliotheken in ihrer Reihenfolge (Einstellungen › Bibliotheken) */
+  libraries: () => invoke<LibList>("symbols_libraries"),
+  /** Reihenfolge, Namen und ein/aus setzen; `showDuplicates`: fremde Symbole mit eigener Fassung trotzdem anbieten */
+  librariesSet: (prefs: LibPref[], showDuplicates: boolean) => invoke<LibList>("symbols_libraries_set", { prefs, showDuplicates }).then(changed),
+  /** Bibliotheksordner hinzufügen */
+  libraryAdd: (path: string) => invoke<LibList>("symbols_library_add", { path }).then(changed),
+  /** hinzugefügten Bibliotheksordner entfernen */
+  libraryRemove: (path: string) => invoke<LibList>("symbols_library_remove", { path }).then(changed),
 };
+
+/** Nach einer Änderung an den Bibliotheken: Baum, Zeichenlisten und Vorschaubilder verwerfen. */
+function changed(l: LibList): LibList {
+  symbolsChanged();
+  return l;
+}

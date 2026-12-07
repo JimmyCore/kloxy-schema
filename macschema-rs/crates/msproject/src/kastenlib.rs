@@ -1,6 +1,9 @@
 //! Firmenbibliothek im Kasten-Stil (Plan F3, Entscheid des Nutzers vom 24.11.2026): Geräte als feine Kästen
 //! mit Anschlussmarken (Variante C), Klemmen als Quadrate 20 × 20 pt, die sich in einer Leiste berühren.
 //!
+//! Abgelöst durch «Firma Elektro» (`elektrosymbols`, Plan S8.4): das Programm legt die Bibliothek nicht mehr an, und
+//! eine vorhandene zählt wie jede andere Firmenbibliothek (keine Sonderrolle bei Rollen, Feldgeräten, Rangfolge).
+//!
 //! Die Symbole entstehen **aus den vorhandenen Grundsymbolen**: Art, Artikelgruppe, Name und
 //! Anschlüsse (Name, Lage, Reihenfolge) bleiben genau gleich, nur Grafik und Textfelder werden neu
 //! gezeichnet. Dadurch passt [`crate::symstyle`] („Symbol tauschen“): die Leitungen bleiben dran.

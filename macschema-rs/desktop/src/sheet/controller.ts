@@ -111,6 +111,13 @@ export class SheetController {
   onKernel: (message: string, flags: InputOut["flags"]) => void = () => {};
   /** das Schema hat sich durch eine Zeigeraktion geändert */
   onCommitted: () => void = () => {};
+  /** diese Ansicht hat geänderte Blätter selbst neu geladen (Zeigeraktion, Schaltschrank): die anderen Tabs auch */
+  onRefreshed: (changed: number[], gen: number) => void = () => {};
+  /** Blatt-Tab: zeigt jetzt dieses Blatt (Sprung, Bild ab) */
+  onOnly: (num: number) => void = () => {};
+  /** alle Blätter des Projekts; ein Blatt-Tab zeigt davon nur `only` (docs/tabs-plan.md) */
+  catalog: PageInfo[] = [];
+  only: number | null = null;
   onAskText: () => void = () => {};
   /** Klick auf ein Feld des Schriftfelds: den Dialog öffnen (Befehl vom Kern) */
   onOpenCommand: (id: string) => void = () => {};
@@ -313,8 +320,12 @@ export class SheetController {
     return best;
   }
 
-  /** Zum Blatt springen: als kurze Kamerafahrt, mit `smooth = false` sofort. */
+  /** Zum Blatt springen: als kurze Kamerafahrt, mit `smooth = false` sofort. Ein Blatt-Tab wechselt dafür sein Blatt. */
   scrollToPage(num: number, smooth = true) {
+    if (this.only !== null && num !== this.only && this.catalog.some((p) => p.num === num)) {
+      this.showOnly(num);
+      smooth = false;
+    }
     const s = this.layout().find((q) => q.num === num);
     if (!s) return;
     const y = s.top - LABEL_H - 8;
@@ -339,20 +350,48 @@ export class SheetController {
   }
 
   stepPage(delta: number) {
-    const i = this.pages.findIndex((p) => p.info.num === this.currentPage());
-    const next = this.pages[Math.min(this.pages.length - 1, Math.max(0, i + delta))];
-    if (next) this.scrollToPage(next.info.num);
+    const nums = this.catalog.map((p) => p.num);
+    const i = nums.indexOf(this.currentPage());
+    const next = nums[Math.min(nums.length - 1, Math.max(0, i + delta))];
+    if (next !== undefined) this.scrollToPage(next);
   }
 
+  /** Alle Blätter des Projekts; ein Blatt-Tab nimmt davon nur sein Blatt. */
   setPages(pages: PageInfo[]) {
     this.cam.cancel();
-    this.pages = pages.map((info) => ({ info, data: null, locks: [], pins: [], tok: 0, loading: false, fetchMs: 0, decodeMs: 0 }));
+    this.catalog = pages;
+    const shown = this.only === null ? pages : pages.filter((p) => p.num === this.only);
+    this.pages = shown.map((info) => ({ info, data: null, locks: [], pins: [], tok: 0, loading: false, fetchMs: 0, decodeMs: 0 }));
     this.clampScroll();
     this.dirty = true;
     this.kick();
   }
 
+  /** Nur dieses Blatt zeigen (Blatt-Tab), ganz eingepasst; `null`: alle Blätter. */
+  showOnly(num: number | null) {
+    const changed = num !== this.only;
+    this.only = num;
+    this.setPages(this.catalog);
+    if (num !== null) this.fitPage();
+    if (changed && num !== null) this.onOnly(num);
+  }
+
+  /** Das ganze Blatt in die Ansicht (Blatt-Tab); ohne Grösse (verborgener Tab) erst beim nächsten `resize`. */
+  fitPage() {
+    const p = this.pages[0]?.info.paper;
+    if (!p || this.vw <= 0 || this.vh <= 0) {
+      this.fitPending = true;
+      return;
+    }
+    this.fitPending = false;
+    this.setZoom(Math.min((this.vw - 2 * MARGIN) / p[2], (this.vh - 2 * MARGIN - LABEL_H) / p[3]));
+    this.scrollTo(0);
+  }
+  private fitPending = false;
+
   resize(w: number, h: number) {
+    // verborgener Tab: Grösse 0 nicht übernehmen, sonst stimmen Zoom und Bilder danach nicht
+    if (w <= 0 || h <= 0) return;
     this.dpr = window.devicePixelRatio || 1;
     this.vw = w;
     this.vh = h;
@@ -366,6 +405,7 @@ export class SheetController {
     this.dirty = true;
     this.overDirty = true;
     this.kick();
+    if (this.fitPending) this.fitPage();
   }
 
   // ---------- Aufteilung ----------
@@ -814,7 +854,10 @@ export class SheetController {
 
   /** Geraete der Schaltschrank-Ansicht mit der Maus ziehen (siehe cabinetDrag.ts). */
   cabinet = new CabinetDrag({
-    refresh: (c, g) => this.refresh(c, g),
+    refresh: (c, g) => {
+      this.refresh(c, g);
+      this.onRefreshed(c, g);
+    },
     applied: (r) => {
       this.onKernel(r.message, r.flags);
       this.onCommitted();
@@ -965,8 +1008,15 @@ export class SheetController {
     void this.send({ kind: "flip", page: this.overlayPage, x: 0, y: 0, tol: 1 });
   }
 
+  /** Neuer Stand in der Blattliste, auch für Blätter, die ein Blatt-Tab gerade nicht zeigt: wechselt er dorthin, gilt der
+   *  neue Stand (der Stand ist Schlüssel der gerasterten Bilder, ein alter zeigte das alte Bild). */
+  noteGen(changed: number[], gen: number) {
+    if (changed.some((n) => this.catalog.some((p) => p.num === n && p.gen !== gen))) this.catalog = this.catalog.map((p) => (changed.includes(p.num) ? { ...p, gen } : p));
+  }
+
   /** Blätter haben sich geändert (Befehl, Rückgängig): Zwischenspeicher verwerfen, sichtbare gleich neu laden. */
   refresh(changed: number[], gen: number) {
+    this.noteGen(changed, gen);
     this.cabinet.invalidate(changed);
     this.autoLinks = [];
     const vis = new Set(this.layout().filter((s) => s.top - this.scrollY < this.vh && s.top + s.h - this.scrollY > 0).map((s) => s.num));

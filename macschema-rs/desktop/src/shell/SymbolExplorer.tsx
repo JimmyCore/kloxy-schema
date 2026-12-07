@@ -9,11 +9,11 @@
 // Der Trichter zeigt nur Symbole, die zum Arbeitsbereich passen (Prinzip oder Elektro). Rechtsklick auf ein Symbol: Setzen, Favorit, Bearbeiten, Kopie,
 // als Paket ausgeben; auf Bibliothek oder Gruppe: als Paket oder Ordner ausgeben, Symbole einlesen (auch aus dem Projekt).
 
-import { ArrowsInLineVertical, CaretDown, CaretRight, Funnel, MagnifyingGlass, Star, X } from "@phosphor-icons/react";
+import { ArrowsInLineVertical, CaretDown, CaretRight, Funnel, MagnifyingGlass, Package, Star, X } from "@phosphor-icons/react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { execKernel, runCommand } from "../commands/registry";
 import { sym as symEdit, type SymExportScope } from "../ipc_catalog";
-import { symbolsIpc, type FachInfo, type SymFound, type SymLists, type SymTree, type TreeLib, type TreeSym } from "../ipc_symbols";
+import { symbolsIpc, type ArtHit, type FachInfo, type SymFound, type SymLists, type SymTree, type TreeLib, type TreeSym } from "../ipc_symbols";
 import { openLocalMenu } from "./ContextMenu";
 import { editSymbolInEditor } from "./panels/CatalogPanels";
 import { exportSymbols, openSymbolImport, pickImportSource } from "./panels/SymbolIoPanels";
@@ -40,6 +40,8 @@ const FIT_KEY = "sg.symbols.fit";
 const LIBS = "libs";
 /** so viele Treffer holt die Suche höchstens */
 const FIND_MAX = 400;
+/** so viele Artikel zeigt die Suche höchstens */
+const ART_MAX = 40;
 /** Bibliotheken, die der Symbol-Editor ändern darf (`symbol_edit::overview`) */
 const EDITABLE = ["firma elektro", "firma hlk"];
 
@@ -113,6 +115,26 @@ async function arm(id: string) {
   void loadSymbol(id).then((d) => store.get().tool === "place" && view.sheet?.seedGhost(id, d?.items ?? null));
 }
 
+/** Artikel setzen (Plan S8.5): sein Symbol hängt am Zeiger, das Gerät bekommt Typ und Anschlussnamen
+ * (`tool.place.article`, wie «Setzen» im Reiter Artikel). Ohne Symbol sagt die Statuszeile warum. */
+export async function armArticle(a: ArtHit) {
+  if (!a.symbol) {
+    store.set({ message: a.missing || `Kein Symbol für ${a.typ}` });
+    return;
+  }
+  disarmPart();
+  const r = await execKernel("tool.place.article", a.typ);
+  if (!r.ok) return;
+  void loadSymbol(a.symbol).then((d) => store.get().tool === "place" && view.sheet?.seedGhost(a.symbol, d?.items ?? null));
+}
+
+/** Artikel in Worten für Zeile und Tooltip: Hersteller, Bezeichnung, Nummer, Gruppe, Herkunft, Symbol. */
+export function articleTip(a: ArtHit): string {
+  const lines = [`${a.maker} ${a.typ}`.trim(), a.name, a.article_no && `Artikelnummer ${a.article_no}`, a.group && `Artikelgruppe ${a.group}`, a.source === "katalog" ? "Artikelstamm" : "Artikeldaten (EWF)"];
+  lines.push(a.symbol ? `Setzen: Symbol ${a.symbol} mit Typ und Anschlussnamen` : a.missing);
+  return lines.filter(Boolean).join("\n");
+}
+
 /** Fokus aus dem Explorer nehmen: R (drehen), Esc und die Blatt-Tasten gelten dann wieder. */
 function releaseFocus() {
   const a = document.activeElement as HTMLElement | null;
@@ -131,6 +153,8 @@ export interface SymEntry {
   where: string;
   /** aus einer eigenen Bibliothek (gibt es keine, gelten alle als eigene) */
   own: boolean;
+  /** steht für eine Familie: alle Varianten in ihrer Reihenfolge (sich selbst eingeschlossen) */
+  fam?: SymEntry[];
 }
 
 interface Section {
@@ -146,7 +170,8 @@ interface Section {
 
 type Row =
   | { t: "node"; key: string; parent: string; depth: number; label: string; count: number; open: boolean; lib: boolean; hint?: string; def?: boolean }
-  | { t: "sym"; key: string; parent: string; depth: number; e: SymEntry }
+  | { t: "sym"; key: string; parent: string; depth: number; e: SymEntry; fam?: { key: string; open: boolean; n: number }; variant?: boolean }
+  | { t: "article"; key: string; parent: string; depth: number; a: ArtHit }
   | { t: "info"; key: string; parent: string; depth: number; text: string };
 
 /** Baum in Abschnitte: die Fachgruppen (eigene Symbole direkt, fremde je Bibliothek als Unterknoten), darunter die
@@ -176,9 +201,11 @@ function sections(tree: SymTree): { roots: Section[]; byId: Map<string, SymEntry
   };
   const store = tree.libs.map((l) => libSection(l, 1));
   const label = new Map(tree.libs.map((l) => [l.path, l.label]));
+  // Familien (Schütz -10/-11): in den Fachgruppen eine Zeile, die Varianten darunter; die Ablage zeigt alle einzeln
   const roots: Section[] = tree.fach
     .map((f: FachInfo): Section => {
-      const mine = all.filter((e) => e.sym.fach === f.key);
+      // ohne fremde Symbole mit eigener Fassung (Einstellungen › Bibliotheken): die stehen nur in der Ablage
+      const mine = families(all.filter((e) => e.sym.fach === f.key && !e.sym.shadowed));
       const others = new Map<string, SymEntry[]>();
       for (const e of mine.filter((e) => !e.own)) others.set(e.lib, [...(others.get(e.lib) ?? []), e]);
       const fk = `F:${f.key}`;
@@ -195,6 +222,46 @@ function sections(tree: SymTree): { roots: Section[]; byId: Map<string, SymEntry
     .filter((s) => s.syms.length || s.children.length);
   roots.push({ key: LIBS, label: "Bibliotheken", hint: "Die Ablage: Bibliothek › Gruppe, zum Ausgeben und Einlesen", depth: 0, lib: true, children: store, syms: [] });
   return { roots, byId };
+}
+
+/** Familien zusammenfassen: je Familie (gleiche Bibliothek und erste Kennung) ein Eintrag an der Stelle ihrer ersten
+ * Variante, mit allen Varianten in `fam` (nach Kennung, wie der Kern sie ordnet). */
+function families(es: SymEntry[]): SymEntry[] {
+  const out: SymEntry[] = [];
+  const at = new Map<string, SymEntry>();
+  for (const e of es) {
+    if (!e.sym.family) {
+      out.push(e);
+      continue;
+    }
+    const k = `${e.lib}|${e.sym.family}`;
+    const head = at.get(k);
+    if (head) head.fam!.push(e);
+    else {
+      const h: SymEntry = { ...e, fam: [e] };
+      at.set(k, h);
+      out.push(h);
+    }
+  }
+  for (const h of at.values()) {
+    h.fam!.sort((a, b) => a.sym.id.localeCompare(b.sym.id));
+    // eine Familie, deren übrige Varianten in einer anderen Fachgruppe stehen, ist hier nur ein Symbol
+    if (h.fam!.length < 2) delete h.fam;
+    else Object.assign(h, { sym: h.fam![0].sym });
+  }
+  return out;
+}
+
+/** Zeilen eines Symbols: eine Familie mit Pfeil (aufgeklappt die Varianten darunter), sonst eine Zeile. */
+function symRows(rows: Row[], key: string, parent: string, depth: number, e: SymEntry, open: (k: string) => boolean) {
+  if (!e.fam) {
+    rows.push({ t: "sym", key, parent, depth, e });
+    return;
+  }
+  const fk = `V:${e.lib}|${e.fam[0].sym.id}`;
+  const isOpen = open(fk);
+  rows.push({ t: "sym", key, parent, depth, e, fam: { key: fk, open: isOpen, n: e.fam.length } });
+  if (isOpen) for (const v of e.fam) rows.push({ t: "sym", key: `${key}|${v.sym.id}`, parent: key, depth: depth + 1, e: v, variant: true });
 }
 
 /** Bibliothek, Sektor und Gruppe eines Knotens (`L:<Ordner>/<Sektor>/<Gruppe>`); null für „Weitere Bibliotheken“. */
@@ -215,7 +282,13 @@ function fitsWorkspace(e: SymEntry, ws: string): boolean {
 /** Zeilen der Suche: eigene Treffer nach Fachgruppe (in der Reihenfolge ihres besten Treffers), dann fremde je Bibliothek,
  * dann andere Blattart und Schrankansichten. Fremde sind zugeklappt, solange es eigene Treffer gibt. `toggled`: Knoten,
  * die der Nutzer gegen die Vorgabe auf- oder zugeklappt hat. `want`: nur Symbole dieser Blattart (Trichter), sonst `null`. */
-function searchRows(found: SymFound[], byId: Map<string, SymEntry>, fach: Map<string, FachInfo>, toggled: Set<string>, want: boolean | null): Row[] {
+function searchRows(found: SymFound[], byId: Map<string, SymEntry>, fach: Map<string, FachInfo>, toggled: Set<string>, want: boolean | null, arts: ArtHit[]): Row[] {
+  // ein Treffer mit Varianten steht für seine Familie; aufklappen zeigt die Varianten (zugeklappt vorgegeben)
+  const entry = (h: SymFound): SymEntry => {
+    const e = byId.get(h.id.toUpperCase())!;
+    const fam = h.variants.map((v) => byId.get(v.id.toUpperCase())).filter((x): x is SymEntry => !!x);
+    return fam.length > 1 ? { ...e, fam } : e;
+  };
   const rows: Row[] = [];
   const keep = found.filter((h) => (want === null || h.principle === want) && byId.has(h.id.toUpperCase()));
   const own = keep.filter((h) => h.own && !h.aside);
@@ -224,11 +297,18 @@ function searchRows(found: SymFound[], byId: Map<string, SymEntry>, fach: Map<st
     const open = def !== toggled.has(key);
     rows.push({ t: "node", key, parent: "", depth: 0, label, count: hs.length, open, lib: true, hint, def });
     if (!open) return;
-    for (const h of hs) rows.push({ t: "sym", key: `${key}|${h.id}`, parent: key, depth: 1, e: byId.get(h.id.toUpperCase())! });
+    for (const h of hs) symRows(rows, `${key}|${h.id}`, key, 1, entry(h), (k) => toggled.has(k));
   };
   const byFach = new Map<string, SymFound[]>();
   for (const h of own) byFach.set(h.fach, [...(byFach.get(h.fach) ?? []), h]);
   for (const [f, hs] of byFach) node(`Q:${f}`, fach.get(f)?.title ?? f, hs, true, fach.get(f)?.hint);
+  // Artikel (Artikelstamm, Artikeldaten): ein Klick setzt ihr Symbol mit Typ und Anschlussnamen
+  if (arts.length) {
+    const key = "Q:art";
+    const open = !toggled.has(key);
+    rows.push({ t: "node", key, parent: "", depth: 0, label: "Artikel", count: arts.length, open, lib: true, def: true, hint: "Artikelstamm und Artikeldaten: Klick setzt das Symbol mit Typ und Anschlussnamen" });
+    if (open) for (const a of arts) rows.push({ t: "article", key: `${key}|${a.source}|${a.typ}`, parent: key, depth: 1, a });
+  }
   const byLib = new Map<string, SymFound[]>();
   for (const h of keep.filter((h) => !h.own && !h.aside)) byLib.set(h.library, [...(byLib.get(h.library) ?? []), h]);
   for (const [lib, hs] of byLib) node(`Q:lib:${lib}`, `Weitere aus ${lib}`, hs, own.length === 0);
@@ -259,7 +339,7 @@ function buildRows(roots: Section[], byId: Map<string, SymEntry>, lists: SymList
     const isOpen = open.has(key);
     rows.push({ t: "node", key, parent: "", depth: 0, label, count: es.length, open: isOpen, lib: true });
     if (!isOpen) return;
-    for (const e of es) rows.push({ t: "sym", key: `${key}|${e.sym.id}`, parent: key, depth: 1, e });
+    for (const e of es) symRows(rows, `${key}|${e.sym.id}`, key, 1, e, (k) => open.has(k));
   };
   special("fav", "Favoriten", lists.favs);
   special("recent", "Zuletzt verwendet", lists.recent);
@@ -272,7 +352,7 @@ function buildRows(roots: Section[], byId: Map<string, SymEntry>, lists: SymList
     const isOpen = open.has(s.key);
     rows.push({ t: "node", key: s.key, parent, depth: s.depth, label: s.label, count, open: isOpen, lib: !!s.lib, hint: s.hint });
     if (!isOpen) return;
-    for (const e of own) rows.push({ t: "sym", key: `${s.key}|${e.sym.id}`, parent: s.key, depth: s.depth + 1, e });
+    for (const e of own) symRows(rows, `${s.key}|${e.sym.id}`, s.key, s.depth + 1, e, (k) => open.has(k));
     for (const c of s.children) walk(c, s.key);
   };
   for (const r of roots) walk(r, "");
@@ -337,6 +417,8 @@ export function SymbolExplorer() {
   const [toggled, setToggled] = useState<Set<string>>(new Set());
   /** Treffer des Kerns zum Suchtext (`null`: noch keine) */
   const [found, setFound] = useState<SymFound[] | null>(null);
+  /** Artikel zum Suchtext */
+  const [arts, setArts] = useState<ArtHit[]>([]);
   const seq = useRef(0);
   const [sel, setSel] = useState(lastSel);
   const [scroll, setScroll] = useState(lastScroll);
@@ -444,6 +526,7 @@ export function SymbolExplorer() {
   useEffect(() => {
     if (!words(q).length) {
       setFound(null);
+      setArts([]);
       return;
     }
     const my = ++seq.current;
@@ -451,21 +534,28 @@ export function SymbolExplorer() {
       .find(q, workspace === "prinzip", FIND_MAX)
       .then((r) => my === seq.current && setFound(r))
       .catch((e) => my === seq.current && store.set({ message: String(e) }));
+    // Artikel erst ab zwei Zeichen (sonst passt fast jeder)
+    if (q.trim().length < 2) setArts([]);
+    else
+      symbolsIpc
+        .articles(q, ART_MAX)
+        .then((r) => my === seq.current && setArts(r))
+        .catch(() => my === seq.current && setArts([]));
   }, [q, workspace, tree]);
 
   const rows = useMemo(() => {
     if (!model) return [];
-    if (searching) return found ? searchRows(found, model.byId, fachMap, toggled, want) : [];
+    if (searching) return found ? searchRows(found, model.byId, fachMap, toggled, want, arts) : [];
     return buildRows(model.roots, model.byId, lists, open, fit);
-  }, [model, fachMap, lists, open, fit, searching, found, toggled, want]);
+  }, [model, fachMap, lists, open, fit, searching, found, toggled, want, arts]);
   const hits = useMemo(() => (!searching || !found || !model ? -1 : found.filter((h) => (want === null || h.principle === want) && model.byId.has(h.id.toUpperCase())).length), [searching, found, model, want]);
 
   // neue Treffer: der erste ist gewählt, Enter nimmt ihn
   useEffect(() => {
     if (!found) return;
-    const first = rows.find((r) => r.t === "sym");
+    const first = rows.find((r) => r.t === "sym" || r.t === "article");
     setSel(first ? first.key : "");
-  }, [found]);
+  }, [found, arts]);
   const selIdx = rows.findIndex((r) => r.key === sel);
 
   lastQuery = q;
@@ -509,6 +599,18 @@ export function SymbolExplorer() {
     setOpen(n);
   };
 
+  /** Familie auf- oder zuklappen (in der Suche gegen die Vorgabe «zu»). */
+  const toggleFam = (fk: string) => {
+    if (searching) {
+      const n = new Set(toggled);
+      if (n.has(fk)) n.delete(fk);
+      else n.add(fk);
+      setToggled(n);
+      return;
+    }
+    setNode(fk, !open.has(fk));
+  };
+
   const collapseAll = () => {
     if (searching) {
       // alle zu: wer vorgegeben offen ist, gilt als umgeschaltet
@@ -540,6 +642,12 @@ export function SymbolExplorer() {
     hideHover();
     releaseFocus();
     void arm(e.sym.id);
+  };
+
+  const placeArticle = (a: ArtHit) => {
+    hideHover();
+    releaseFocus();
+    void armArticle(a);
   };
 
   const toggleFit = () => {
@@ -698,17 +806,25 @@ export function SymbolExplorer() {
       e.preventDefault();
       select(e.key === "Home" ? 0 : rows.length - 1);
     } else if (e.key === "ArrowRight" && lr && r) {
+      if (r.t === "sym" && r.fam) {
+        e.preventDefault();
+        if (!r.fam.open) toggleFam(r.fam.key);
+        else select(selIdx + 1);
+        return;
+      }
       if (r.t !== "node") return;
       e.preventDefault();
       if (!r.open) setNode(r.key, true);
       else select(selIdx + 1);
     } else if (e.key === "ArrowLeft" && lr && r) {
       e.preventDefault();
-      if (r.t === "node" && r.open) setNode(r.key, false);
+      if (r.t === "sym" && r.fam?.open) toggleFam(r.fam.key);
+      else if (r.t === "node" && r.open) setNode(r.key, false);
       else if (r.parent) select(rows.findIndex((x) => x.key === r.parent));
     } else if (e.key === "Enter" && r) {
       e.preventDefault();
       if (r.t === "sym") pick(r.e);
+      else if (r.t === "article") placeArticle(r.a);
       else if (r.t === "node") setNode(r.key, !r.open);
     } else if (e.key === "Escape") {
       e.preventDefault();
@@ -725,7 +841,8 @@ export function SymbolExplorer() {
   const start = Math.max(0, Math.floor(scroll / ROW) - 4);
   const end = Math.min(rows.length, Math.ceil((scroll + height) / ROW) + 4);
   const favSet = useMemo(() => new Set(lists.favs.map((f) => f.toUpperCase())), [lists]);
-  const info = !tree ? "" : searching ? (!found ? "Suche …" : hits === 0 ? "Kein Symbol passt" : `${hits} Treffer`) : `${tree.total} Symbole`;
+  const artInfo = arts.length ? `, ${arts.length} Artikel` : "";
+  const info = !tree ? "" : searching ? (!found ? "Suche …" : hits === 0 ? (arts.length ? `Kein Symbol${artInfo}` : "Kein Symbol passt") : `${hits} Treffer${artInfo}`) : `${tree.total} Symbole`;
 
   return (
     <div className="se" onKeyDown={onKey}>
@@ -791,6 +908,34 @@ export function SymbolExplorer() {
                   </div>
                 );
               }
+              if (r.t === "article") {
+                const a = r.a;
+                return (
+                  <div
+                    key={r.key}
+                    id={`se-r${i}`}
+                    className={`${cls}${a.symbol ? "" : " is-off"}`}
+                    style={style}
+                    role="treeitem"
+                    aria-level={r.depth + 1}
+                    aria-selected={i === selIdx}
+                    aria-label={`Artikel ${a.maker} ${a.typ}`}
+                    title={articleTip(a)}
+                    onPointerDown={(e) => {
+                      if (e.button !== 0) return;
+                      e.preventDefault();
+                      setSel(r.key);
+                      placeArticle(a);
+                    }}
+                  >
+                    <span className="se-chev" />
+                    {a.symbol ? <Thumb id={a.symbol} size={THUMB} /> : <Package size={THUMB - 4} aria-hidden="true" className="se-pkg" />}
+                    <span className="se-name">
+                      <Marked text={a.typ} q={q} /> <span className="se-variant"><Marked text={[a.maker, a.name].filter(Boolean).join(", ")} q={q} /></span>
+                    </span>
+                  </div>
+                );
+              }
               if (r.t === "node") {
                 return (
                   <div
@@ -827,17 +972,44 @@ export function SymbolExplorer() {
                   role="treeitem"
                   aria-level={r.depth + 1}
                   aria-selected={i === selIdx}
-                  aria-label={`${s.name}, ${s.id}`}
+                  aria-label={r.fam ? `${s.family_title}, ${r.fam.n} Varianten` : `${s.name}, ${s.id}`}
+                  aria-expanded={r.fam ? r.fam.open : undefined}
                   onPointerDown={(e) => downOnSym(e, r)}
                   onContextMenu={(e) => menuOnSym(e, r)}
                   onPointerEnter={(e) => enterRow(r.e, e.currentTarget)}
                   onPointerLeave={hideHover}
                 >
-                  <span className="se-chev" />
+                  {r.fam ? (
+                    <button
+                      type="button"
+                      className="se-chev se-fam"
+                      aria-label={r.fam.open ? "Varianten zuklappen" : "Varianten zeigen"}
+                      title={r.fam.open ? "Varianten zuklappen" : `${r.fam.n} Varianten (beim Setzen wechselt Tab)`}
+                      onPointerDown={(e) => {
+                        e.stopPropagation();
+                        e.preventDefault();
+                        setSel(r.key);
+                        toggleFam(r.fam!.key);
+                      }}
+                    >
+                      {r.fam.open ? <CaretDown size={12} /> : <CaretRight size={12} />}
+                    </button>
+                  ) : (
+                    <span className="se-chev" />
+                  )}
                   <Thumb id={s.id} size={THUMB} />
                   <span className="se-name">
-                    <Marked text={s.name || s.id} q={q} />
+                    {r.fam ? (
+                      <>
+                        <Marked text={s.family_title} q={q} /> <span className="se-variant"><Marked text={s.variant} q={q} /></span>
+                      </>
+                    ) : r.variant ? (
+                      <Marked text={s.variant || s.name || s.id} q={q} />
+                    ) : (
+                      <Marked text={s.name || s.id} q={q} />
+                    )}
                   </span>
+                  {r.fam && <span className="se-count" title={`${r.fam.n} Varianten`}>{r.fam.n}</span>}
                   {s.letter ? <span className="se-letter" title={s.art ? `${s.art}, Kennbuchstabe ${s.letter}` : `Kennbuchstabe ${s.letter}`}>{s.letter}</span> : s.art ? <span className="se-art">{s.art}</span> : null}
                   <button
                     type="button"

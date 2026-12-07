@@ -13,7 +13,8 @@
 //! Sitzung voraus (`Workspace::follow_ahead_job`) und schickt sie als Auftrag zurück. Der Kern-Thread bleibt in der Zeit
 //! frei für Eingaben; der Nachlauf läuft, sobald die Berichte da sind, und schreibt nur noch. Bleibt der Arbeiter aus,
 //! rechnet der Nachlauf nach `FOLLOW_FALLBACK` selbst. Ist der Nachlauf durch, rechnet der Arbeiter Navigator, Befunde
-//! und E/A-Liste (`Workspace::lists_job`): die Oberfläche holt sie danach aus dem Zwischenspeicher.
+//! und E/A-Liste (`Workspace::lists_job`): die Oberfläche holt sie danach aus dem Zwischenspeicher. Die Bilder der
+//! Blätter rechnet der Befehl `page` selbst neben dem Kern (`Workspace::page_job`).
 
 use mscore::Workspace;
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -55,6 +56,15 @@ impl CoreHandle {
             Ok(r) => r,
             Err(_) => Err("Der Auftrag an den Kern wurde nicht beantwortet. kloxy.ai bitte neu starten.".into()),
         }
+    }
+
+    /// Führt `f` im Kern-Thread aus, ohne auf ihn zu warten (Ergebnisse ablegen). Eine Panik verwirft nur diesen Auftrag.
+    pub fn post(&self, f: impl FnOnce(&mut Workspace) + Send + 'static) {
+        let _ = self.tx.send(Box::new(move |w: &mut Option<Workspace>| {
+            if let Some(ws) = w.as_mut() {
+                let _ = ws.run_guarded(f);
+            }
+        }));
     }
 
     /// Wie [`call`](Self::call) für Aufträge, die selbst ein `Result<T, String>` liefern: beide Fehlerarten werden zu einem.

@@ -4,15 +4,15 @@
 // (`symbols_find`, dieselbe Suche wie Explorer, Wähler und KI): eigene Symbole zuerst, fremde Bibliotheken danach.
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { MagnifyingGlass, SquaresFour } from "@phosphor-icons/react";
+import { MagnifyingGlass, Package, SquaresFour } from "@phosphor-icons/react";
 import { execKernel } from "../commands/registry";
 import { settingsIpc, type TypicalList } from "../ipc_settings";
-import { symbolsIpc, type SymFound, type SymLists } from "../ipc_symbols";
+import { symbolsIpc, type ArtHit, type SymFound, type SymLists } from "../ipc_symbols";
 import { store, view } from "../state";
 import { openTypical } from "./panels/SettingsPanels";
 import { Thumb } from "./Ribbon";
 import { onSymbolsChanged } from "./symbolCache";
-import { armSymbol, Marked, openSymbolExplorer, symbolIndex, words, type SymEntry } from "./SymbolExplorer";
+import { armArticle, armSymbol, articleTip, Marked, openSymbolExplorer, symbolIndex, words, type SymEntry } from "./SymbolExplorer";
 
 // ---------------------------------------------------------------- Zustand
 
@@ -61,8 +61,9 @@ function close() {
 
 type Hit =
   | { t: "head"; key: string; label: string }
-  | { t: "sym"; key: string; e: SymEntry; via?: string }
-  | { t: "typ"; key: string; id: string; name: string; count: number; tip: string };
+  | { t: "sym"; key: string; e: SymEntry; via?: string; variants?: number }
+  | { t: "typ"; key: string; id: string; name: string; count: number; tip: string }
+  | { t: "art"; key: string; a: ArtHit };
 
 let index: Promise<{ all: SymEntry[]; byId: Map<string, SymEntry> }> | null = null;
 const loadIndex = () => {
@@ -77,7 +78,7 @@ onSymbolsChanged(() => (index = null));
 
 const MAX = 60;
 
-function build(q: string, idx: { all: SymEntry[]; byId: Map<string, SymEntry> } | null, lists: SymLists | null, typ: TypicalList | null, principle: boolean, found: SymFound[] | null): Hit[] {
+function build(q: string, idx: { all: SymEntry[]; byId: Map<string, SymEntry> } | null, lists: SymLists | null, typ: TypicalList | null, principle: boolean, found: SymFound[] | null, arts: ArtHit[]): Hit[] {
   const ws = words(q);
   const out: Hit[] = [];
   const typs = (typ?.is_project ? typ.typicals : []).filter((t) => ws.every((w) => `${t.name} ${t.id} ${t.description} ${t.aggregates.join(" ")}`.toLowerCase().includes(w)));
@@ -107,8 +108,13 @@ function build(q: string, idx: { all: SymEntry[]; byId: Map<string, SymEntry> } 
     for (const h of hits) part(h.aside ? "Andere Blattart" : h.own ? "Symbole" : `Aus ${h.library}`).push(h);
     for (const [label, hs] of parts) {
       out.push({ t: "head", key: `h:${label}`, label: `${label} (${hs.length})` });
-      for (const h of hs) out.push({ t: "sym", key: `s:${h.id}`, e: idx.byId.get(h.id.toUpperCase())!, via: h.via });
+      for (const h of hs) out.push({ t: "sym", key: `s:${h.id}`, e: idx.byId.get(h.id.toUpperCase())!, via: h.via, variants: h.variants.length });
     }
+  }
+  // Artikel (Plan S8.5): «3RV2», «Grundfos»; Enter setzt das Symbol mit Typ und Anschlussnamen
+  if (ws.length && arts.length) {
+    out.push({ t: "head", key: "h:art", label: `Artikel (${arts.length})` });
+    for (const a of arts) out.push({ t: "art", key: `a:${a.source}:${a.typ}`, a });
   }
   return out;
 }
@@ -123,6 +129,7 @@ function Popup({ open }: { open: Open }) {
   const [lists, setLists] = useState<SymLists | null>(null);
   const [typ, setTyp] = useState<TypicalList | null>(null);
   const [found, setFound] = useState<SymFound[] | null>(null);
+  const [arts, setArts] = useState<ArtHit[]>([]);
   const seq = useRef(0);
   const [cur, setCur] = useState(0);
   const [pos, setPos] = useState({ left: open.x, top: open.y });
@@ -147,15 +154,24 @@ function Popup({ open }: { open: Open }) {
 
   // Suche im Kern; nur die Antwort auf die letzte Frage zählt
   useEffect(() => {
-    if (!words(q).length) return setFound(null);
+    if (!words(q).length) {
+      setArts([]);
+      return setFound(null);
+    }
     const my = ++seq.current;
     void symbolsIpc
       .find(q, principle, 200)
       .then((r) => my === seq.current && setFound(r))
       .catch(() => undefined);
+    if (q.trim().length < 2) setArts([]);
+    else
+      void symbolsIpc
+        .articles(q, 12)
+        .then((r) => my === seq.current && setArts(r))
+        .catch(() => my === seq.current && setArts([]));
   }, [q, principle]);
 
-  const hits = useMemo(() => build(q, idx, lists, typ, principle, found), [q, idx, lists, typ, principle, found]);
+  const hits = useMemo(() => build(q, idx, lists, typ, principle, found, arts), [q, idx, lists, typ, principle, found, arts]);
   const pickable = hits.map((h, i) => (h.t === "head" ? -1 : i)).filter((i) => i >= 0);
   const at = pickable.includes(cur) ? cur : (pickable[0] ?? -1);
 
@@ -173,6 +189,7 @@ function Popup({ open }: { open: Open }) {
     if (!h || h.t === "head") return;
     close();
     if (h.t === "sym") void armSymbol(h.e.sym.id);
+    else if (h.t === "art") void armArticle(h.a);
     else {
       const plant = typ?.default_plant?.trim() ?? "";
       if (plant) void execKernel("tool.typical", `typ=${h.id};anlage=${plant}`);
@@ -220,11 +237,19 @@ function Popup({ open }: { open: Open }) {
             h.t === "head" ? (
               <div key={h.key} className="sg-qi-head">{h.label}</div>
             ) : (
-              <div key={h.key} data-qi={i} role="option" aria-selected={i === at} className={`sg-qi-row${i === at ? " is-cur" : ""}`} onMouseMove={() => i !== at && setCur(i)} onClick={() => choose(h)} title={h.t === "sym" ? `${h.e.sym.name}\n${h.e.where}${h.via ? `\ngefunden über «${h.via}»` : ""}` : h.tip}>
+              h.t === "art" ? (
+              <div key={h.key} data-qi={i} role="option" aria-selected={i === at} className={`sg-qi-row${i === at ? " is-cur" : ""}`} onMouseMove={() => i !== at && setCur(i)} onClick={() => choose(h)} title={articleTip(h.a)}>
+                <span className="pic">{h.a.symbol ? <Thumb id={h.a.symbol} size={24} /> : <Package size={18} aria-hidden="true" />}</span>
+                <span className="name"><Marked text={h.a.typ} q={q} /></span>
+                <span className="tag">{h.a.maker || h.a.group}</span>
+              </div>
+            ) : (
+              <div key={h.key} data-qi={i} role="option" aria-selected={i === at} className={`sg-qi-row${i === at ? " is-cur" : ""}`} onMouseMove={() => i !== at && setCur(i)} onClick={() => choose(h)} title={h.t === "sym" ? `${h.e.sym.name}\n${h.e.where}${h.via ? `\ngefunden über «${h.via}»` : ""}${h.variants && h.variants > 1 ? `\n${h.variants} Varianten: beim Setzen wechselt Tab` : ""}` : h.tip}>
                 <span className="pic">{h.t === "sym" ? <Thumb id={h.e.sym.id} size={24} /> : <SquaresFour size={18} aria-hidden="true" />}</span>
                 <span className="name"><Marked text={h.t === "sym" ? h.e.sym.name : h.name} q={q} /></span>
                 <span className="tag">{h.t === "sym" ? h.e.sym.id : `${h.count} Aggregate`}</span>
               </div>
+            )
             ),
           )}
         </div>

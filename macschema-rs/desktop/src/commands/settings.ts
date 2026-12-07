@@ -32,9 +32,8 @@ const uiDark = (s: Settings) => s.ui.theme_mode === 2 || (s.ui.theme_mode === 0 
 
 /** Die Wirkungen auf die Blattansicht (nach dem Anlegen der Ansicht und nach jeder Änderung). */
 export function applyToSheet(s: Settings | null = current) {
-  const c = view.sheet;
-  if (!c || !s) return;
-  c.setLook({ gridStyle: s.sheet.grid_style, crosshair: s.sheet.crosshair, localGrid: s.sheet.local_grid, gridStep: s.sheet.grid, paths: s.sheet.show_paths, pageScroll: s.ui.scroll === "seite", pins: s.sheet.pins_always });
+  if (!s) return;
+  for (const c of view.all) c.setLook({ gridStyle: s.sheet.grid_style, crosshair: s.sheet.crosshair, localGrid: s.sheet.local_grid, gridStep: s.sheet.grid, paths: s.sheet.show_paths, pageScroll: s.ui.scroll === "seite", pins: s.sheet.pins_always });
 }
 
 /** Theme, Blattfarbe und Blattansicht nach dem Stand der Einstellungen. */

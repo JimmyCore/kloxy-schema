@@ -1,6 +1,6 @@
 # Tempo-Plan: flüssig bei grossen Schemata, in EWF und kloxy
 
-Stand 2026-12-07 (P1, P3 und aus P4 die Netze einmal je Stand, die Blatt-Fakten und die Befunde je Blatt-Stand umgesetzt und nachgemessen, Abschnitte 5.1–5.5; aus P2 der Arbeiter für Nachlauf und Listen, 5.6). Gehört zum [Engine-Plan](kloxy-engine-plan.md) (Abschnitt 3.7, Etappe T1) und nimmt die
+Stand 2026-12-07 (P1, P3 und aus P4 die Netze einmal je Stand, die Blatt-Fakten und die Befunde je Blatt-Stand umgesetzt und nachgemessen, Abschnitte 5.1–5.5; aus P2 der Arbeiter für Nachlauf und Listen, 5.6, und die Blattbilder neben dem Kern, 5.7; P5 schlanke Brücke, 5.8). Gehört zum [Engine-Plan](kloxy-engine-plan.md) (Abschnitt 3.7, Etappe T1) und nimmt die
 Tempo-Etappen A3–A5 des [Architektur-Plans](architektur-plan.md) auf. Gilt für alle Sitzungen, die am Kern oder an
 der Blattansicht arbeiten.
 
@@ -114,7 +114,7 @@ Referenzschema kommt nie ins Repository).
 | Loslassen bis neues Bild | 130–200 ms | 92–163 ms | 20–36 ms | < 30 ms | P3 |
 | Nachlauf nach einer Änderung (im Arbeiter) | 100–180 ms | unverändert | ~110 ms, im Kern-Thread nach der Antwort | < 16 ms, < 50 ms bei 500 Blättern | P4 |
 | `nav_rows` / `problems` / `io_rows` nach Änderung | 3 500 / 75 / 95 ms | 44–58 / 55–67 / 68–76 ms | unverändert; nach P4a 5–6 / 16–25 / 4–5 ms | je < 10 ms | P1, P4 |
-| Zeiger bis Antwort p95 (Hover, Ziehen) | 8,8 ms | 6,7–8,9 ms | 5,7–7,0 ms | < 4 ms | P5 |
+| Zeiger bis Antwort p95 (Hover, Ziehen) | 8,8 ms | 6,7–8,9 ms | 5,7–7,0 ms; nach P5 4,5–5,1 ms (Block 6,7–7,5 ms) | < 4 ms | P5 |
 | Kern je Bewegung p95 | 0,5 ms | 0,3–1,1 ms | 0,3–1,1 ms | < 2 ms halten | – |
 | Blatt rastern p95, Scrollen | 6,5 ms, 50 B/s | nicht gemessen | nicht gemessen | halten | – |
 | Öffnen bis bedienbar | 0,4 s + 4–5 s Sperre | 0,4 s + ~0,6 s | – | < 1 s | P1, P6 |
@@ -132,7 +132,7 @@ Nutzer; P1 bringt den grössten Gewinn mit dem kleinsten Eingriff.
 | **P2** | Eingabe wartet nie | a) `refreshProject` holt nur, was ein offener Reiter zeigt. b) Lesebefehle (Navigator, Befunde, Listen, Kodieren, Export, KI-Lesen) auf einem veröffentlichten Stand im Arbeiter-Pool (Architektur-Plan A5: `Arc` statt `Rc`); Ergebnis als Ereignis mit Stand | Eingabe-Sperre < 16 ms auch während Navigator, Prüfung und Export laufen | 3–4 Tage |
 | **P3** | Loslassen sofort (umgesetzt 2026-12-06, 5.2) | Antwort auf «up» ohne Nachlauf; Nachlauf im Kern-Thread, sobald er frei ist (im Arbeiter erst mit P2), Ergebnis über das Ereignis `follow`. `core_us` misst bis zur Antwort | Loslassen bis neues Bild < 30 ms | 1 Tag |
 | **P4** | Nur Geändertes rechnen (P4a Netze und Kanalbericht einmal je Stand umgesetzt 2026-12-07, 5.3; P4b Blatt-Fakten für Texte und Verweise, 5.4; P4c Befunde je Blatt-Stand, 5.5) | Blatt-Fakten je `(Blatt, Blatt-Stand)`, Projekt-Ergebnisse durch Zusammenführen (Architektur-Plan A4). Netze über Blattgrenzen aus Unterbrechungsstellen der Fakten. Prüfschalter: alter und neuer Weg rechnen beide und vergleichen, bis sie gleich sind | Nachlauf < 16 ms am Referenzschema, < 50 ms bei 500 Blättern; Vergleich ohne Abweichung am Korpus | 4–6 Tage |
-| **P5** | Schlanke Brücke | Eingabe über einen Tauri-Kanal als Binärauftrag; Antwort nur mit geänderten Teilen (Auswahl, Griffe, Marken nur bei Änderung) | Zeiger bis Antwort p95 < 4 ms; Abstand Zeiger ↔ Gerät p95 < 6 px | 2 Tage |
+| **P5** | Schlanke Brücke (umgesetzt 2026-12-07, 5.8) | Eingabe über einen Tauri-Kanal als Binärauftrag; Antwort nur mit geänderten Teilen (Auswahl, Griffe, Marken nur bei Änderung) | Zeiger bis Antwort p95 < 4 ms; Abstand Zeiger ↔ Gerät p95 < 6 px | 2 Tage |
 | **P6** | Öffnen und Speichern | Blätter parallel lesen (je Blatt unabhängig), Modell und Index je Blatt beim ersten Zugriff; Speichern nur geänderter Blätter aus einem Stand im Hintergrund, atomar. Für EWF jetzt, für kloxy mit E5 derselbe Weg | Öffnen bis bedienbar < 1 s; Speichern sperrt die Eingabe nicht | 2–3 Tage |
 
 Einordnung in den Engine-Plan: P0, P1 und P3 sind unabhängig von E1/E2 und können sofort laufen. P2 setzt `Send`
@@ -429,10 +429,118 @@ längste Wartezeit einer Mausbewegung bis zur Antwort):
 | Loslassen bis neues Bild fertig | 22–35 ms | 22–35 ms (unverändert) |
 
 **Was bleibt:**
-- Ändert der Nachlauf Blätter, holt die Oberfläche diese neu. Das Bild eines Blatts rechnet der Kern-Thread (~20–25 ms
-  je Blatt am Referenzschema). Das ist die Spitze beim Blockziehen.
+- Ändert der Nachlauf Blätter, holt die Oberfläche diese neu: ~20–35 ms je Blatt, die Spitze beim Blockziehen. Die
+  Annahme, das sei die Rechenzeit des Bilds im Kern, war falsch (siehe 5.7): gerechnet sind es 1–4 ms, der Rest ist
+  Brücke und Dekodieren in der Oberfläche.
 - Der schreibende Teil des Nachlaufs (6–7 ms).
 - Nächste Schritte: die Bilder geänderter Blätter im Arbeiter, die schlanke Brücke (P5).
+
+### 5.7 Ergebnis P2: Blattbilder neben dem Kern (2026-12-07)
+
+**Gebaut:**
+- Der Befehl `page` holt im Kern-Thread nur eine Lese-Kopie (`Workspace::page_job`). Zeichenliste, SPS-Hinweise und
+  Kodierung rechnet `PageJob::run` daneben (Tauri `spawn_blocking`). Die neue Zeichenliste geht ohne Warten zurück in
+  den Zwischenspeicher des Kerns (`Workspace::take_page`, `CoreHandle::post`).
+- Kern und Oberfläche rufen dieselbe Funktion: `page_items` und `page_bytes` laufen über `PageJob`.
+- Die Zeichenliste gilt zu `page_gen` und zum Blatt-Stand (`Doc::gen`). So nimmt ein anderes geöffnetes Projekt mit
+  denselben Blattnummern nie ein verspätetes Bild des vorigen.
+- Die Symbolsuche der Anwendung (`SymbolLookupFn`) ist jetzt `Arc`. Die Lese-Kopie teilt sie, damit Listenblätter
+  auch daneben mit Gehäusen und Geräten gezeichnet werden.
+
+Tests (`mscore/src/draw/pagejob_tests.rs`, Beispielprojekt):
+- Ein Bild aus einem anderen Thread ist byte-gleich wie im Kern, und seine Zeichenliste landet im Zwischenspeicher.
+- Ein Bild zu einem älteren Stand bleibt draussen, ebenso eines aus einem anderen Arbeitsbereich. Die Gegenprobe ohne
+  Blatt-Stand schlägt fehl.
+
+**Gemessen** (Referenzschema, alle 173 Blätter, Bild frisch im Kern):
+
+| Bild eines Blatts | Zeit | Grösse |
+|---|---|---|
+| Median | 4 ms | 207 kB |
+| 90 % der Blätter | ≤ 7 ms | |
+| Blatt 731 (Liste) | 30–50 ms | 1,8 MB |
+| Blatt 1 (Deckblatt mit Bildern) | 530–760 ms | 7,8 MB |
+
+- Vorher hielt ein Blatt wie das Deckblatt den Kern bis 0,8 s an: keine Bewegung, kein Fang, kein Befehl in der Zeit.
+  Jetzt läuft es daneben.
+- Beim Ziehen und Blockziehen (Blätter 205 und 210) ist kein Unterschied messbar, die Streuung unter Last ist grösser.
+  Das Laden eines Blatts in der Oberfläche teilt sich auf in:
+
+  | Laden eines Blatts | Zeit |
+  |---|---|
+  | Bild rechnen | 1–4 ms |
+  | Holen (Brücke, Warten) | 11–38 ms |
+  | Dekodieren, Sperren, Anschlusspunkte (im Browser-Thread) | 9–16 ms |
+
+  Die Spitze beim Blockziehen (50–100 ms Wartezeit einer Bewegung, davon im Kern 2–5 ms) entsteht also in Brücke und
+  Oberfläche.
+
+**Was bleibt:**
+- Brücke: Ein Blatt geht als ein Puffer von 0,2–1,8 MB durch die IPC. Danach folgen zwei weitere Aufrufe
+  (`lockedFrames`, `pinOverlay`). Das ist der nächste Schritt, P5.
+- Das Dekodieren läuft im Browser-Thread und hält Antworten auf Bewegungen auf. Es könnte in einen Web Worker, oder
+  geänderte Blätter kommen nur noch als Unterschied.
+
+### 5.8 Ergebnis P5: schlanke Brücke (2026-12-07)
+
+**Gemessen vorher** (Probe in der App, je 300 Aufrufe hintereinander, Referenzschema):
+
+| Hin und zurück | eigenes Protokoll (`invoke`) | `postMessage` |
+|---|---|---|
+| Befehl ohne Kern | 2,7–3,4 ms | 0,5 ms |
+| leerer Auftrag an den Kern | 3,5–4,2 ms | 0,8 ms |
+| Bewegung (Kern 0,2–0,3 ms, 700 Zeichen) | 4,2–5,0 ms | 1,5 ms |
+| Blattbild 200 kB | 12 ms | 43 ms |
+
+- Die Grundkosten lagen im Transport, nicht in der Grösse der Antwort. Tauri schickt `invoke` unter WebView2 als
+  `fetch` an ein eigenes Protokoll. Den Weg über `postMessage` nimmt Tauri sonst nur, wenn das Protokoll fehlt.
+- Für grosse Antworten ist `postMessage` langsamer (Antwort per `eval`).
+- Beim Ziehen eines ganzen Blatts (306 Objekte) trug jede Bewegung 8,6 kB unveränderte Daten mit: Anhaltspunkte
+  5,5 kB, Auswahl 1,2 kB, versteckte Objekte 1,2 kB.
+
+**Gebaut:**
+- **Schnelle Spur:**
+  - Das Hauptfenster entsteht im Code (`startup::main_window`, in `tauri.conf.json` `create: false`), mit einem
+    Startskript. Es stellt `window.__kxPost` bereit: dieselbe Nachricht, die Tauri im Fall ohne Protokoll über
+    `window.ipc.postMessage` schickt, mit dem Schlüssel der Sitzung (`app.invoke_key()`) im Abschluss der Funktion.
+  - `ipc.ts` schickt kleine, häufige Aufträge darüber (`quick`): Eingabe, Sperrrahmen, Anschlusspunkte, Ergebnis des
+    Nachlaufs. Grosse Antworten (Blattbilder, Listen) bleiben bei `invoke`.
+  - Fehlt die Spur (gelöste Fenster) oder antwortet sie beim ersten Mal nicht innert einer Sekunde, geht alles über
+    `invoke`.
+- **Nur Geändertes:**
+  - Die Antwort auf eine Eingabe kommt als `wire::InputWire` mit Nummer. Auswahl, Anhaltspunkte, Griffe und beim
+    Ziehen die versteckten Objekte kommen leer, wenn sie gleich sind wie in der letzten Antwort.
+  - `core.input` setzt sie aus genau der Antwort ein, deren Nummer mitging. Die Oberfläche sieht weiter die ganze
+    Antwort.
+  - Hat die Oberfläche eine andere Nummer als der Kern (Fehler, zweites Fenster), kommt alles ganz.
+  - Beim Blockziehen sind es ~1,5 statt 8,6 kB je Bewegung.
+
+Tests:
+- `mscore/tests/eingabe_bruecke.rs` am Beispielprojekt: Hover, Packen, Ziehen und Loslassen eines ganzen Blatts.
+  - Über die Brücke und eingesetzt ist jede Antwort gleich wie die volle. Über die Brücke geht weniger als die Hälfte.
+  - Bei falscher Nummer wird nichts weggelassen.
+  - Die Gegenprobe (auch geänderte Felder weglassen) schlägt fehl.
+- `startup.rs`: Das Startskript trägt den Schlüssel als JSON-Text.
+
+**Gemessen in der App** (Referenzschema, `main` und P5 abwechselnd, je zwei Starts mit zwei Läufen; Wartezeit vom
+Zeigerereignis bis zur Antwort):
+
+| p50 / p95 / max | main (ruhig) | P5 (ruhig) | main (unter Last) | P5 (unter Last) |
+|---|---|---|---|---|
+| Hover | 5,2–5,4 / 7,5–8,1 / 12–15 ms | 2,7–2,8 / 4,5–4,6 / 6–11 ms | 6,8–7,3 / 10–13 / 16–21 ms | 3,9–4,2 / 6,2–7,3 / 9–10 ms |
+| Gerät ziehen | 5,6–5,9 / 8,9 / 22–24 ms | 2,6–2,7 / 4,5–5,1 / 12–14 ms | 7,6–8,2 / 16–18 / 33–91 ms | 3,4–4,2 / 5,7–6,9 / 21–33 ms |
+| Block ziehen | 6,6–7,8 / 13–14 / 55–64 ms | 4,0–4,1 / 6,7–7,5 / 31–41 ms | 11–14 / 21–22 / 93–95 ms | 7,4–7,5 / 11–13 / 76–115 ms |
+
+- Die Wartezeiten halbieren sich ungefähr. Das Ziel p95 < 4 ms ist knapp nicht erreicht: Am Hin- und Rückweg
+  bleiben ~1,5 ms, dazu kommt das Warten auf den Takt der Oberfläche.
+- Der Abstand Zeiger ↔ Gerät (p95 9–12 px) bleibt gleich. Er hängt am Bildtakt (20 ms in der Messinstanz), nicht an
+  der Brücke.
+- Die Spitzen beim Blockziehen bleiben das Neuladen der geänderten Blätter nach dem Loslassen (5.7).
+
+**Was bleibt:**
+- Spitzen nach dem Loslassen: Ein geändertes Blatt kommt ganz neu (0,2–1,8 MB, das Deckblatt 7,8 MB mit 90–230 ms
+  Übertragung). Nächster Schritt wäre, nur die geänderten Einträge zu schicken.
+- Das Dekodieren eines Blatts im Browser-Thread.
 
 ## 6. Was wir bewusst nicht tun
 

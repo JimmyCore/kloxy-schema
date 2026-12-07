@@ -7,7 +7,7 @@ import { applyPages } from "../../commands/open";
 import { changeSettings, getSettings } from "../../commands/settings";
 import { core, type Flags } from "../../ipc";
 import { refreshProject } from "../../project/sync";
-import { applyFlags, store, view } from "../../state";
+import { applyFlags, refreshSheets, store } from "../../state";
 import { ICONS } from "../icons";
 
 // Symbole der neuen Befehle (die Tabelle in icons.tsx kennt sie nicht)
@@ -86,7 +86,7 @@ export async function afterChange(r: { message?: string; changed: number[]; gen:
   if (!same) {
     applyPages(w, 0);
   } else {
-    view.sheet?.refresh(r.changed, r.gen);
+    refreshSheets(r.changed, r.gen);
     refreshProject();
   }
 }

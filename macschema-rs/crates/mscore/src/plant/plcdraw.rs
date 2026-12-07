@@ -182,12 +182,7 @@ pub(crate) fn ensure_symbols(w: &mut Workspace) -> Result<(), String> {
     let cat = plc_catalog();
     let (_, written) = ps::ensure_library(&crate::base::settings::company_dir(), &cat).map_err(|e| format!("SPS-Symbole konnten nicht angelegt werden: {e}"))?;
     if written || w.book.find(ps::TILE_ONE).is_none() {
-        w.book = crate::base::symbols::SymbolBook::load(&crate::base::symbols::library_paths());
-        // die Sitzung sucht Symbole (Kontaktplätze, Klemmen der Übersicht) in denselben Bibliotheken
-        let libs: Vec<msformat::library::Library> = w.book.libraries().to_vec();
-        if let Some(s) = w.session.as_mut() {
-            s.symbol_lookup = Some(Box::new(move |id: &str| libs.iter().find_map(|l| l.find(id)).and_then(|p| msformat::library::SymbolFile::load(&p).ok())));
-        }
+        w.reload_libraries(&crate::base::symbols::library_paths());
     }
     Ok(())
 }
@@ -1767,8 +1762,7 @@ pub fn sheet(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
 // ------------------------------------------------------------------ Bildschirm-Hinweise
 
 /// Graue Hinweise in leeren Feldern der SPS-Symbole eines Blatts (nur Bildschirm).
-pub fn hints(w: &Workspace, page: i64) -> Vec<msformat::draw::Item> {
-    let Some(s) = w.session.as_ref() else { return vec![] };
+pub fn hints(s: &msformat::session::Session, page: i64) -> Vec<msformat::draw::Item> {
     let (Some(d), Some(m)) = (s.doc(page), s.model(page)) else { return vec![] };
     let roles: HashMap<kxmodel::PlacementId, PlcRole> = s.devices().on_page(page).filter_map(|p| Some((p.id, ps::role_of(&p.symbol)?))).collect();
     if roles.is_empty() {

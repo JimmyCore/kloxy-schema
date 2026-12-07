@@ -148,6 +148,10 @@ export interface SymHit {
   /** Suchwort, über das der Treffer kam (Synonym, eigenes Suchwort) */
   via: string;
   aside: boolean;
+  /** Name der Familie, leer, wenn das Symbol allein steht */
+  family: string;
+  /** alle Varianten der Familie (dieses Symbol eingeschlossen) */
+  variants: { id: string; label: string }[];
 }
 
 export interface Inspect {
@@ -341,17 +345,62 @@ async function pageBytes(num: number): Promise<ArrayBuffer> {
   return new Uint8Array(r as number[]).buffer;
 }
 
+/**
+ * Schnelle Spur für kleine, häufige Aufträge (Tempo-Plan P5): `window.__kxPost` aus dem Startskript des Hauptfensters
+ * (`startup.rs`), ~0,5 statt ~3 ms je Aufruf. Fehlt sie (gelöstes Fenster) oder antwortet sie beim ersten Mal nicht
+ * innert einer Sekunde, geht alles über `invoke`. Grosse Antworten bleiben bei `invoke`, dort ist Tauri schneller.
+ */
+type Post = <T>(cmd: string, args: Record<string, unknown>) => Promise<T>;
+let fastLane: Promise<Post | null> | null = null;
+
+function probeFastLane(): Promise<Post | null> {
+  const post = (window as unknown as { __kxPost?: Post }).__kxPost;
+  if (!post) return Promise.resolve(null);
+  const late = new Promise<null>((res) => setTimeout(() => res(null), 1000));
+  return Promise.race([post<boolean>("bench_mode", {}).then(() => post, () => null), late]);
+}
+
+async function quick<T>(cmd: string, args: Record<string, unknown>): Promise<T> {
+  if (!fastLane) fastLane = probeFastLane();
+  const post = await fastLane;
+  return post ? post<T>(cmd, args) : invoke<T>(cmd, args);
+}
+
+/**
+ * Antwort auf eine Eingabe über die Brücke (`mscore::draw::wire::InputWire`, Tempo-Plan P5): grosse Felder, die gleich
+ * sind wie in der letzten Antwort, kommen leer und stehen in `same`. Hier werden sie aus der letzten Antwort eingesetzt,
+ * die Oberfläche sieht immer die ganze Antwort. Der Kern lässt nur weg, wenn `have` seine letzte Antwort ist.
+ */
+type InputWire = InputOut & { seq: number; same: string[] };
+let lastInput: InputWire | null = null;
+
+async function input(ev: InputEv): Promise<InputOut> {
+  // eingesetzt wird aus genau der Antwort, deren Nummer mitging (auch wenn inzwischen eine andere kam)
+  const prev = lastInput;
+  const r = await quick<InputWire>("input", { ev, have: prev?.seq ?? 0 });
+  if (prev) {
+    for (const f of r.same) {
+      if (f === "selection") r.selection = prev.selection;
+      else if (f === "grips") r.grips = prev.grips;
+      else if (f === "handles") r.handles = prev.handles;
+      else if (f === "drag.hidden" && r.drag && prev.drag) r.drag.hidden = prev.drag.hidden;
+    }
+  }
+  if (!lastInput || r.seq > lastInput.seq) lastInput = r;
+  return r;
+}
+
 export const core = {
   workspace: () => invoke<Workspace>("workspace"),
   /** Ergebnis des Nachlaufs nach dem Ereignis „follow“ (verknüpfte Texte, Verweise auf anderen Blättern). */
-  takeFollow: () => invoke<{ message: string; changed: number[]; gen: number; flags: Flags } | null>("take_follow"),
+  takeFollow: () => quick<{ message: string; changed: number[]; gen: number; flags: Flags } | null>("take_follow", {}),
   page: pageBytes,
-  input: (ev: InputEv) => invoke<InputOut>("input", { ev }),
+  input,
   exec: (id: string) => invoke<CommandOut>("exec", { id }),
   choices: (kind: string, query?: string) => invoke<{ arg: string; label: string; hint: string }[]>("choices", { kind, query }),
   setPage: (num: number) => invoke<void>("set_page", { num }),
-  pinOverlay: (page: number) => invoke<{ pt: [number, number]; connected: boolean }[]>("pin_overlay", { page }),
-  lockedFrames: (num: number) => invoke<[number, number, number, number][]>("locked_frames", { num }),
+  pinOverlay: (page: number) => quick<{ pt: [number, number]; connected: boolean }[]>("pin_overlay", { page }),
+  lockedFrames: (num: number) => quick<[number, number, number, number][]>("locked_frames", { num }),
   execArg: (id: string, arg: string) => invoke<CommandOut>("exec_arg", { id, arg }),
   symbols: (query: string, page: number) => invoke<SymHit[]>("symbols", { query, page }),
   symbol: async (id: string): Promise<ArrayBuffer> => {
