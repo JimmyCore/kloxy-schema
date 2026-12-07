@@ -182,14 +182,8 @@ pub struct ChanReport {
     pub wired: HashMap<i64, i64>,
 }
 
-/// A text field of a placed symbol.
-#[derive(Clone, Debug)]
-struct Field {
-    page: i64,
-    obj: usize,
-    kind: String,
-    text: String,
-}
+/// A text field of a placed symbol (from the sheet facts).
+use super::facts::SymText as Field;
 
 struct ChannelInfo {
     sym: i64,
@@ -235,22 +229,17 @@ impl Session {
     /// Like [`Session::channel_texts_with`], plus the text of every channel.
     pub fn channel_report_with(&self, pot: &Potentials, rule: &AksRule) -> ChanReport {
         let sep = rule.sep;
-        // text fields and box position of every symbol on the sheets
-        let mut fields: HashMap<i64, Vec<Field>> = HashMap::new();
-        let mut symb: HashMap<i64, (i64, usize, Option<[f64; 2]>)> = HashMap::new();
-        for (num, _) in self.page_list() {
-            let Some(doc) = self.doc(num) else { continue };
-            for (i, o) in doc.objects.iter().enumerate() {
-                let Some(s) = o.raw_int("sym").filter(|s| *s > 0) else { continue };
-                let k = o.raw_kind();
-                if k == "Symb" {
-                    let at = o.raw_nums("pt").filter(|v| v.len() >= 2).map(|v| [v[0], v[1]]);
-                    symb.entry(s).or_insert((num, i, at));
-                } else if FIELDS.contains(&k.as_str()) {
-                    fields.entry(s).or_default().push(Field { page: num, obj: i, kind: k, text: o.text().unwrap_or_default() });
-                }
-            }
-        }
+        // text fields and box position of every symbol on the sheets (sheet facts, once per state)
+        let st = self.sym_texts();
+        let symb = &st.symb;
+        let fields: HashMap<i64, Vec<&Field>> = st
+            .texts
+            .iter()
+            .filter_map(|(s, v)| {
+                let v: Vec<&Field> = v.iter().filter(|f| FIELDS.contains(&f.kind.as_str())).collect();
+                (!v.is_empty()).then_some((*s, v))
+            })
+            .collect();
         let kind_of = |s: i64| pot.kinds.get(&s).map(|k| k.as_str()).unwrap_or("");
         // who is on which potential
         let mut by_pot: HashMap<usize, Vec<i64>> = HashMap::new();
@@ -296,7 +285,7 @@ impl Session {
             } else {
                 None
             });
-            let point = fs.iter().find_map(|f| find_aks(&f.text, rule, true).map(|(a, t)| (f.clone(), a, t)));
+            let point = fs.iter().find_map(|f| find_aks(&f.text, rule, true).map(|(a, t)| (*f, a, t)));
             let free = fs.iter().find(|f| f.kind == "sTx1" && f.text.trim().is_empty()).cloned();
             // wired devices
             let mut devices: Vec<i64> = Vec::new();
@@ -318,6 +307,7 @@ impl Session {
                 }
             }
             devices.sort();
+            let (point, free) = (point.map(|(f, a, t)| (f.clone(), a, t)), free.cloned());
             infos.push(ChannelInfo { sym: c, page, symb: Some(obj), at, channel, input, point, free, devices });
         }
 
