@@ -131,8 +131,14 @@ nur), Einfg (eigene Rangfolge), Symbol-Wähler (`SymbolBook::search`), KI (`sear
   Blattart, eigene vor fremden, Güte (das letzte Glied eines Worts zählt mehr: «Drehstrom**motor**» vor
   «**Motor**schutzschalter»), wie oft gesetzt, kürzerer Name. Schrankansichten nur, wenn man danach fragt.
 - **Treffer:** nach Fachgruppe, eigene offen, «Weitere aus Grundsymbole» und «Andere Blattart» zugeklappt am Ende.
-- **Später:** Familien mit Varianten (S8.3), Bibliotheken in den Einstellungen verwalten und doppelte Motoren
-  aufräumen (S8.4), Artikel in der Symbolsuche (S8.5).
+- **Familien (S8.3):** Symbole, die dasselbe Ding in Varianten zeichnen (Schütz -10/-01/-11, LS 1L/3L/1LN,
+  Drehstrom-Motor 3~/3~ Y∆), sind ein Eintrag. Die Familie ergibt sich aus dem Namen: Stamm und Variante trennen sich
+  am Ende (Ziffern, `-`, `~`, `∆`, kurze Grossbuchstaben, Klammern, Lagewörter wie «unten»); gleiche Bibliothek,
+  Gruppe, Art und Fachgruppe mit gleichem Stamm sind eine Familie. Von Hand in `einordnung.json` (`familie`,
+  `variante`; `-` = keine Familie). Beim Setzen wechselt Tab die Variante am Zeiger (Umschalt+Tab zurück), Drehung
+  und Spiegelung bleiben.
+- **Später:** Bibliotheken in den Einstellungen verwalten und doppelte Motoren aufräumen (S8.4), Artikel in der
+  Symbolsuche (S8.5).
 
 ## 4. Symbol-Editor
 
@@ -258,7 +264,7 @@ nennen (Feld `symbol` gibt es schon). «Gerät setzen aus Artikel»: Artikel suc
 | S7 Import/Export Symbole | `.kloxysym`, `.ewl`, DXF/SVG, Symbole aus Projekt holen | 2–3 Tage |
 | S8.1 Fachgruppen | Fachgruppen-Tabelle, Einordnung aus Art/Name/Gruppe/Kennbuchstabe, Begleitdatei `einordnung.json`, Explorer nach Fachgruppen, Bibliotheksnamen aus dem Menü, Einordnung im Symbol-Editor (3.4) | 1–2 Tage |
 | S8.2 Eine Suche | `msproject::symfind` für Explorer, Einfg, Wähler und KI: Synonyme, Rangfolge, Zählung der gesetzten Symbole, Grundsymbole zuletzt | 1–2 Tage |
-| S8.3 Familien | Symbole mit Varianten (Motor 3~/Y∆/2 Drehzahlen, Schütz -10/-11) als ein Eintrag, Variante am Zeiger wechseln | 2 Tage |
+| S8.3 Familien | Symbole mit Varianten (Motor 3~/Y∆/2 Drehzahlen, Schütz -10/-11) als ein Eintrag, Variante am Zeiger wechseln (Tab); fertig 2026-12-07 | 2 Tage |
 | S8.4 Bibliotheken verwalten | in den Einstellungen: Reihenfolge, ein/aus, einlesen, Namen; doppelte Motoren aufräumen (Firma Kasten ablösen) | 2 Tage |
 | S8.5 Artikel in der Suche | «3RV2», «Grundfos» finden den Artikel; Klick setzt sein Symbol mit Typ und Anschlussnamen | 1–2 Tage |
 
@@ -385,6 +391,22 @@ Suchwörter), auch für Symbole fremder Bibliotheken. Grundsymbole geprüft: Mot
 von den Elektro-Grundsymbolen bleibt unter einem Viertel in «Weitere» (Kondensatoren, Widerstände, Dioden);
 Hydraulik, Verfahrens- und Sicherheitstechnik bewusst unter «Weitere». Tests: `symgroups`, `symfind` (Einheit),
 `tests/symbolsuche.rs` am Beispielprojekt (Baum, Rangfolge, Synonym, Zählung, Begleitdatei, KI).
+
+**Stand S8.3 (2026-12-07):** Familien in `msproject::symfamily` (`split` Name in Stamm und Variante, `families` je
+Index und Begleitdatei; Reihenfolge nach Kennung, Name der Variante aus dem Namen, sonst der ganze Name, sonst die
+Kennung). `symfind::prepare` trägt die Familie je Symbol, `search` lässt je Familie den besten Treffer stehen (gleich
+gut: die erste Variante, oft gesetzt: die gesetzte), `variants` nennt die übrigen. Begleitdatei: `familie` (Name; ein
+Symbol, dessen Stamm so heisst, kommt dazu; `-` keine) und `variante`. Symbolbuch: `variants`, `family`; Treffer
+(`SymHit`) mit `family` und `variants`, Baum (`TreeSym`) mit `family` (erste Kennung), `family_title`, `variant`.
+Befehle `tool.place.variant` (Tab) und `tool.place.variant.back` (Umschalt+Tab) tauschen das Symbol am Zeiger, die
+Meldung nennt Variante und Zahl; `tool.place` sagt, wenn es Varianten gibt. Explorer: in den Fachgruppen eine Zeile je
+Familie (Name der Familie, leise die erste Variante, Zahl der Varianten), der Pfeil klappt die Varianten auf; in der
+Suche ebenso (zu); die Ablage «Bibliotheken» zeigt alle einzeln. Einfg nennt die Varianten im Tooltip. Symbol-Editor:
+Familie, «Keine Familie», Variante, Liste der Varianten. KI: `search_symbols` liefert je Familie einen Treffer mit
+`family` und `variants` (Kennung und Name). Grundsymbole: Schütz -10/-01/-11, LS 1L bis 3LN, Hilfskontaktblock -01 bis
+-02N, Heizung 2ph./3ph./3PE, Schalter 1-2 bis 1-0-2 ML unten; grösste Familie 31 gleich benannte Verteildosen
+(Sicherheitstechnik), im Explorer eine Zeile statt 31. Tests: `symfamily` (Einheit, Grundsymbole), `symfind`,
+`agent_tools`, `tests/symbolsuche.rs` (Baum, Suche, Tab am Zeiger mit Drehung, Familie von Hand, KI).
 
 Jede Etappe: `tools/check.ps1` grün, ein Commit je Schritt, KI-Werkzeuge (Klemmen setzen, Liste schreiben, Symbol
 suchen) zusätzlich am Beispielprojekt `Mehrzweckhalle_Nord.ewf` geprüft. Grössere Etappen (S3–S6) im eigenen

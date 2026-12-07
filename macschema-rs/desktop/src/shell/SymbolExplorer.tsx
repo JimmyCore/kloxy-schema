@@ -131,6 +131,8 @@ export interface SymEntry {
   where: string;
   /** aus einer eigenen Bibliothek (gibt es keine, gelten alle als eigene) */
   own: boolean;
+  /** steht für eine Familie: alle Varianten in ihrer Reihenfolge (sich selbst eingeschlossen) */
+  fam?: SymEntry[];
 }
 
 interface Section {
@@ -146,7 +148,7 @@ interface Section {
 
 type Row =
   | { t: "node"; key: string; parent: string; depth: number; label: string; count: number; open: boolean; lib: boolean; hint?: string; def?: boolean }
-  | { t: "sym"; key: string; parent: string; depth: number; e: SymEntry }
+  | { t: "sym"; key: string; parent: string; depth: number; e: SymEntry; fam?: { key: string; open: boolean; n: number }; variant?: boolean }
   | { t: "info"; key: string; parent: string; depth: number; text: string };
 
 /** Baum in Abschnitte: die Fachgruppen (eigene Symbole direkt, fremde je Bibliothek als Unterknoten), darunter die
@@ -176,9 +178,10 @@ function sections(tree: SymTree): { roots: Section[]; byId: Map<string, SymEntry
   };
   const store = tree.libs.map((l) => libSection(l, 1));
   const label = new Map(tree.libs.map((l) => [l.path, l.label]));
+  // Familien (Schütz -10/-11): in den Fachgruppen eine Zeile, die Varianten darunter; die Ablage zeigt alle einzeln
   const roots: Section[] = tree.fach
     .map((f: FachInfo): Section => {
-      const mine = all.filter((e) => e.sym.fach === f.key);
+      const mine = families(all.filter((e) => e.sym.fach === f.key));
       const others = new Map<string, SymEntry[]>();
       for (const e of mine.filter((e) => !e.own)) others.set(e.lib, [...(others.get(e.lib) ?? []), e]);
       const fk = `F:${f.key}`;
@@ -195,6 +198,46 @@ function sections(tree: SymTree): { roots: Section[]; byId: Map<string, SymEntry
     .filter((s) => s.syms.length || s.children.length);
   roots.push({ key: LIBS, label: "Bibliotheken", hint: "Die Ablage: Bibliothek › Gruppe, zum Ausgeben und Einlesen", depth: 0, lib: true, children: store, syms: [] });
   return { roots, byId };
+}
+
+/** Familien zusammenfassen: je Familie (gleiche Bibliothek und erste Kennung) ein Eintrag an der Stelle ihrer ersten
+ * Variante, mit allen Varianten in `fam` (nach Kennung, wie der Kern sie ordnet). */
+function families(es: SymEntry[]): SymEntry[] {
+  const out: SymEntry[] = [];
+  const at = new Map<string, SymEntry>();
+  for (const e of es) {
+    if (!e.sym.family) {
+      out.push(e);
+      continue;
+    }
+    const k = `${e.lib}|${e.sym.family}`;
+    const head = at.get(k);
+    if (head) head.fam!.push(e);
+    else {
+      const h: SymEntry = { ...e, fam: [e] };
+      at.set(k, h);
+      out.push(h);
+    }
+  }
+  for (const h of at.values()) {
+    h.fam!.sort((a, b) => a.sym.id.localeCompare(b.sym.id));
+    // eine Familie, deren übrige Varianten in einer anderen Fachgruppe stehen, ist hier nur ein Symbol
+    if (h.fam!.length < 2) delete h.fam;
+    else Object.assign(h, { sym: h.fam![0].sym });
+  }
+  return out;
+}
+
+/** Zeilen eines Symbols: eine Familie mit Pfeil (aufgeklappt die Varianten darunter), sonst eine Zeile. */
+function symRows(rows: Row[], key: string, parent: string, depth: number, e: SymEntry, open: (k: string) => boolean) {
+  if (!e.fam) {
+    rows.push({ t: "sym", key, parent, depth, e });
+    return;
+  }
+  const fk = `V:${e.lib}|${e.fam[0].sym.id}`;
+  const isOpen = open(fk);
+  rows.push({ t: "sym", key, parent, depth, e, fam: { key: fk, open: isOpen, n: e.fam.length } });
+  if (isOpen) for (const v of e.fam) rows.push({ t: "sym", key: `${key}|${v.sym.id}`, parent: key, depth: depth + 1, e: v, variant: true });
 }
 
 /** Bibliothek, Sektor und Gruppe eines Knotens (`L:<Ordner>/<Sektor>/<Gruppe>`); null für „Weitere Bibliotheken“. */
@@ -216,6 +259,12 @@ function fitsWorkspace(e: SymEntry, ws: string): boolean {
  * dann andere Blattart und Schrankansichten. Fremde sind zugeklappt, solange es eigene Treffer gibt. `toggled`: Knoten,
  * die der Nutzer gegen die Vorgabe auf- oder zugeklappt hat. `want`: nur Symbole dieser Blattart (Trichter), sonst `null`. */
 function searchRows(found: SymFound[], byId: Map<string, SymEntry>, fach: Map<string, FachInfo>, toggled: Set<string>, want: boolean | null): Row[] {
+  // ein Treffer mit Varianten steht für seine Familie; aufklappen zeigt die Varianten (zugeklappt vorgegeben)
+  const entry = (h: SymFound): SymEntry => {
+    const e = byId.get(h.id.toUpperCase())!;
+    const fam = h.variants.map((v) => byId.get(v.id.toUpperCase())).filter((x): x is SymEntry => !!x);
+    return fam.length > 1 ? { ...e, fam } : e;
+  };
   const rows: Row[] = [];
   const keep = found.filter((h) => (want === null || h.principle === want) && byId.has(h.id.toUpperCase()));
   const own = keep.filter((h) => h.own && !h.aside);
@@ -224,7 +273,7 @@ function searchRows(found: SymFound[], byId: Map<string, SymEntry>, fach: Map<st
     const open = def !== toggled.has(key);
     rows.push({ t: "node", key, parent: "", depth: 0, label, count: hs.length, open, lib: true, hint, def });
     if (!open) return;
-    for (const h of hs) rows.push({ t: "sym", key: `${key}|${h.id}`, parent: key, depth: 1, e: byId.get(h.id.toUpperCase())! });
+    for (const h of hs) symRows(rows, `${key}|${h.id}`, key, 1, entry(h), (k) => toggled.has(k));
   };
   const byFach = new Map<string, SymFound[]>();
   for (const h of own) byFach.set(h.fach, [...(byFach.get(h.fach) ?? []), h]);
@@ -259,7 +308,7 @@ function buildRows(roots: Section[], byId: Map<string, SymEntry>, lists: SymList
     const isOpen = open.has(key);
     rows.push({ t: "node", key, parent: "", depth: 0, label, count: es.length, open: isOpen, lib: true });
     if (!isOpen) return;
-    for (const e of es) rows.push({ t: "sym", key: `${key}|${e.sym.id}`, parent: key, depth: 1, e });
+    for (const e of es) symRows(rows, `${key}|${e.sym.id}`, key, 1, e, (k) => open.has(k));
   };
   special("fav", "Favoriten", lists.favs);
   special("recent", "Zuletzt verwendet", lists.recent);
@@ -272,7 +321,7 @@ function buildRows(roots: Section[], byId: Map<string, SymEntry>, lists: SymList
     const isOpen = open.has(s.key);
     rows.push({ t: "node", key: s.key, parent, depth: s.depth, label: s.label, count, open: isOpen, lib: !!s.lib, hint: s.hint });
     if (!isOpen) return;
-    for (const e of own) rows.push({ t: "sym", key: `${s.key}|${e.sym.id}`, parent: s.key, depth: s.depth + 1, e });
+    for (const e of own) symRows(rows, `${s.key}|${e.sym.id}`, s.key, s.depth + 1, e, (k) => open.has(k));
     for (const c of s.children) walk(c, s.key);
   };
   for (const r of roots) walk(r, "");
@@ -509,6 +558,18 @@ export function SymbolExplorer() {
     setOpen(n);
   };
 
+  /** Familie auf- oder zuklappen (in der Suche gegen die Vorgabe «zu»). */
+  const toggleFam = (fk: string) => {
+    if (searching) {
+      const n = new Set(toggled);
+      if (n.has(fk)) n.delete(fk);
+      else n.add(fk);
+      setToggled(n);
+      return;
+    }
+    setNode(fk, !open.has(fk));
+  };
+
   const collapseAll = () => {
     if (searching) {
       // alle zu: wer vorgegeben offen ist, gilt als umgeschaltet
@@ -698,13 +759,20 @@ export function SymbolExplorer() {
       e.preventDefault();
       select(e.key === "Home" ? 0 : rows.length - 1);
     } else if (e.key === "ArrowRight" && lr && r) {
+      if (r.t === "sym" && r.fam) {
+        e.preventDefault();
+        if (!r.fam.open) toggleFam(r.fam.key);
+        else select(selIdx + 1);
+        return;
+      }
       if (r.t !== "node") return;
       e.preventDefault();
       if (!r.open) setNode(r.key, true);
       else select(selIdx + 1);
     } else if (e.key === "ArrowLeft" && lr && r) {
       e.preventDefault();
-      if (r.t === "node" && r.open) setNode(r.key, false);
+      if (r.t === "sym" && r.fam?.open) toggleFam(r.fam.key);
+      else if (r.t === "node" && r.open) setNode(r.key, false);
       else if (r.parent) select(rows.findIndex((x) => x.key === r.parent));
     } else if (e.key === "Enter" && r) {
       e.preventDefault();
@@ -827,17 +895,44 @@ export function SymbolExplorer() {
                   role="treeitem"
                   aria-level={r.depth + 1}
                   aria-selected={i === selIdx}
-                  aria-label={`${s.name}, ${s.id}`}
+                  aria-label={r.fam ? `${s.family_title}, ${r.fam.n} Varianten` : `${s.name}, ${s.id}`}
+                  aria-expanded={r.fam ? r.fam.open : undefined}
                   onPointerDown={(e) => downOnSym(e, r)}
                   onContextMenu={(e) => menuOnSym(e, r)}
                   onPointerEnter={(e) => enterRow(r.e, e.currentTarget)}
                   onPointerLeave={hideHover}
                 >
-                  <span className="se-chev" />
+                  {r.fam ? (
+                    <button
+                      type="button"
+                      className="se-chev se-fam"
+                      aria-label={r.fam.open ? "Varianten zuklappen" : "Varianten zeigen"}
+                      title={r.fam.open ? "Varianten zuklappen" : `${r.fam.n} Varianten (beim Setzen wechselt Tab)`}
+                      onPointerDown={(e) => {
+                        e.stopPropagation();
+                        e.preventDefault();
+                        setSel(r.key);
+                        toggleFam(r.fam!.key);
+                      }}
+                    >
+                      {r.fam.open ? <CaretDown size={12} /> : <CaretRight size={12} />}
+                    </button>
+                  ) : (
+                    <span className="se-chev" />
+                  )}
                   <Thumb id={s.id} size={THUMB} />
                   <span className="se-name">
-                    <Marked text={s.name || s.id} q={q} />
+                    {r.fam ? (
+                      <>
+                        <Marked text={s.family_title} q={q} /> <span className="se-variant"><Marked text={s.variant} q={q} /></span>
+                      </>
+                    ) : r.variant ? (
+                      <Marked text={s.variant || s.name || s.id} q={q} />
+                    ) : (
+                      <Marked text={s.name || s.id} q={q} />
+                    )}
                   </span>
+                  {r.fam && <span className="se-count" title={`${r.fam.n} Varianten`}>{r.fam.n}</span>}
                   {s.letter ? <span className="se-letter" title={s.art ? `${s.art}, Kennbuchstabe ${s.letter}` : `Kennbuchstabe ${s.letter}`}>{s.letter}</span> : s.art ? <span className="se-art">{s.art}</span> : null}
                   <button
                     type="button"

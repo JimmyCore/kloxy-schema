@@ -61,7 +61,7 @@ function close() {
 
 type Hit =
   | { t: "head"; key: string; label: string }
-  | { t: "sym"; key: string; e: SymEntry; via?: string }
+  | { t: "sym"; key: string; e: SymEntry; via?: string; variants?: number }
   | { t: "typ"; key: string; id: string; name: string; count: number; tip: string };
 
 let index: Promise<{ all: SymEntry[]; byId: Map<string, SymEntry> }> | null = null;
@@ -107,7 +107,7 @@ function build(q: string, idx: { all: SymEntry[]; byId: Map<string, SymEntry> } 
     for (const h of hits) part(h.aside ? "Andere Blattart" : h.own ? "Symbole" : `Aus ${h.library}`).push(h);
     for (const [label, hs] of parts) {
       out.push({ t: "head", key: `h:${label}`, label: `${label} (${hs.length})` });
-      for (const h of hs) out.push({ t: "sym", key: `s:${h.id}`, e: idx.byId.get(h.id.toUpperCase())!, via: h.via });
+      for (const h of hs) out.push({ t: "sym", key: `s:${h.id}`, e: idx.byId.get(h.id.toUpperCase())!, via: h.via, variants: h.variants.length });
     }
   }
   return out;
@@ -220,7 +220,7 @@ function Popup({ open }: { open: Open }) {
             h.t === "head" ? (
               <div key={h.key} className="sg-qi-head">{h.label}</div>
             ) : (
-              <div key={h.key} data-qi={i} role="option" aria-selected={i === at} className={`sg-qi-row${i === at ? " is-cur" : ""}`} onMouseMove={() => i !== at && setCur(i)} onClick={() => choose(h)} title={h.t === "sym" ? `${h.e.sym.name}\n${h.e.where}${h.via ? `\ngefunden über «${h.via}»` : ""}` : h.tip}>
+              <div key={h.key} data-qi={i} role="option" aria-selected={i === at} className={`sg-qi-row${i === at ? " is-cur" : ""}`} onMouseMove={() => i !== at && setCur(i)} onClick={() => choose(h)} title={h.t === "sym" ? `${h.e.sym.name}\n${h.e.where}${h.via ? `\ngefunden über «${h.via}»` : ""}${h.variants && h.variants > 1 ? `\n${h.variants} Varianten: beim Setzen wechselt Tab` : ""}` : h.tip}>
                 <span className="pic">{h.t === "sym" ? <Thumb id={h.e.sym.id} size={24} /> : <SquaresFour size={18} aria-hidden="true" />}</span>
                 <span className="name"><Marked text={h.t === "sym" ? h.e.sym.name : h.name} q={q} /></span>
                 <span className="tag">{h.t === "sym" ? h.e.sym.id : `${h.count} Aggregate`}</span>

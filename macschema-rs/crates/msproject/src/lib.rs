@@ -32,6 +32,7 @@
 //! - [`roles`]      Rollen der Symbole (Klemme, Leiter, Verweis, Motor …): welches Symbol der Firmenstandard dafür nimmt
 //! - [`symgroups`]  Fachgruppen der Symbole (Motoren und Antriebe, Schutz …) und Begleitdatei `einordnung.json`
 //! - [`symfind`]    Symbolsuche für Explorer, Einfg, Wähler und KI: Synonyme, Rangfolge
+//! - [`symfamily`]  Symbolfamilien (Schütz -10/-11, LS 1L/3L): ein Eintrag, Variante am Zeiger wechseln
 
 pub mod agent_tools;
 pub mod arrange;
@@ -69,6 +70,7 @@ pub mod rename;
 pub mod roles;
 pub mod sheetkind;
 pub mod standard;
+pub mod symfamily;
 pub mod symfind;
 pub mod symgroups;
 pub mod symkinds;

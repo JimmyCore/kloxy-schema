@@ -50,6 +50,15 @@ pub struct SymPlace {
     /// in der Begleitdatei gesetzt
     pub set: bool,
     pub words: Vec<String>,
+    /// Familie in der Begleitdatei: leer aus dem Namen, `-` keine, sonst ihr Name
+    pub familie: String,
+    /// Name der Variante in der Begleitdatei (leer: aus dem Namen)
+    pub variante: String,
+    /// Familie, die gilt (leer: steht allein), und Name der Variante darin
+    pub family: String,
+    pub variant: String,
+    /// alle Varianten der Familie, dieses Symbol eingeschlossen
+    pub variants: Vec<mscore::symbols::SymVariant>,
 }
 
 /// Einordnung eines Symbols lesen (Symbol-Editor).
@@ -59,13 +68,25 @@ pub async fn symbols_place_get(core: State<'_, CoreHandle>, id: String) -> Resul
         let info = c.book.find(&id).ok_or_else(|| format!("Symbol «{id}» nicht gefunden."))?;
         let e = c.book.einordnung();
         let entry = e.get(&id).cloned().unwrap_or_default();
-        Ok(SymPlace { fach: e.fach_of(&info).into(), auto: msproject::symgroups::classify(&info).into(), set: !entry.fach.is_empty(), words: entry.woerter })
+        let fam = c.book.family(&id);
+        Ok(SymPlace {
+            fach: e.fach_of(&info).into(),
+            auto: msproject::symgroups::classify(&info).into(),
+            set: !entry.fach.is_empty(),
+            words: entry.woerter,
+            familie: entry.familie,
+            variante: entry.variante,
+            family: fam.as_ref().map(|m| m.title.clone()).unwrap_or_default(),
+            variant: fam.map(|m| m.label).unwrap_or_default(),
+            variants: c.book.variants(&id),
+        })
     })
     .await?
 }
 
-/// Einordnung eines Symbols setzen: Fachgruppe (leer: aus dem Symbol) und Suchwörter (Begleitdatei im Firmenordner).
+/// Einordnung eines Symbols setzen (Begleitdatei im Firmenordner): Fachgruppe (leer: aus dem Symbol), Suchwörter,
+/// Familie (leer: aus dem Namen, `-`: keine) und Name der Variante.
 #[tauri::command]
-pub async fn symbols_place_set(core: State<'_, CoreHandle>, id: String, fach: String, words: Vec<String>) -> Result<(), String> {
-    core.call(move |c| c.book.set_einordnung(&id, &fach, &words)).await?
+pub async fn symbols_place_set(core: State<'_, CoreHandle>, id: String, fach: String, words: Vec<String>, familie: String, variante: String) -> Result<(), String> {
+    core.call(move |c| c.book.set_einordnung(&id, &msproject::symgroups::Entry { fach, woerter: words, familie, variante })).await?
 }

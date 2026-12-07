@@ -99,6 +99,10 @@ fn symbols_are_found_and_described() {
     let hits = v.as_array().unwrap();
     assert!(!hits.is_empty() && hits.len() <= 20);
     assert!(hits.iter().any(|h| h["id"] == "ETK001" && h["device"] == true && h["pins"] == 2));
+    // Schütz -10/-01/-11 ist eine Familie: ein Treffer mit den Varianten
+    let k = hits.iter().find(|h| h["id"] == "ETK001").unwrap();
+    assert_eq!((k["family"].as_str(), k["variants"].as_array().map(Vec::len)), (Some("Schütz"), Some(3)), "{k}");
+    assert!(!hits.iter().any(|h| h["id"] == "ETK003"));
     assert_eq!(fx.ok("search_symbols", json!({"query": "xyzzyq"})).0, json!([]));
     let (v, line) = fx.ok("get_symbol", json!({"symbol_id": "etk001"}));
     assert_eq!(line, "Symbol ETK001 gelesen");

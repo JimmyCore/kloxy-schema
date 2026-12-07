@@ -8,10 +8,13 @@
 //! - **Rangfolge:** passender Arbeitsbereich vor fremdem, eigene Bibliotheken (Firmenordner) vor fremden und den
 //!   Grundsymbolen, dann wie gut die Wörter passen, dann wie oft das Symbol schon gesetzt wurde, dann kürzerer Name.
 //!   Schrankansichten kommen ans Ende, ausser man sucht danach.
+//! - **Familien** (`symfamily`): von den Varianten einer Familie bleibt der beste Treffer; die übrigen nennt
+//!   [`variants`].
 
 use crate::agent_tools::SymInfo;
+use crate::symfamily::{self, Member};
 use crate::symgroups::{self, norm, words, Einordnung};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// Synonyme: Suchwort → Wörter, die im Namen stehen dürfen (normiert, wie [`norm`]).
 const SYNONYMS: &[(&str, &[&str])] = &[
@@ -55,6 +58,8 @@ pub struct Prepared {
     /// aus einer eigenen Bibliothek (Firmenordner)
     pub own: bool,
     pub aside: bool,
+    /// Familie (`symfamily`), wenn das Symbol Varianten hat
+    pub family: Option<Member>,
     name: String,
     id: String,
     kind: String,
@@ -71,9 +76,11 @@ pub fn own_by_name(s: &SymInfo) -> bool {
 
 /// Index vorbereiten. `own`: kommt das Symbol aus einer eigenen Bibliothek?
 pub fn prepare(idx: &[SymInfo], ein: &Einordnung, own: &dyn Fn(&SymInfo) -> bool) -> Vec<Prepared> {
+    let fachs: Vec<&'static str> = idx.iter().map(|s| ein.fach_of(s)).collect();
+    let mut fams = symfamily::families(idx, ein, &fachs).into_iter();
     idx.iter()
-        .map(|s| {
-            let fach = ein.fach_of(s);
+        .zip(fachs)
+        .map(|(s, fach)| {
             let f = symgroups::by_key(fach);
             let kind = s.kind.trim().to_lowercase();
             let letter = kind.split_once('_').map(|(_, t)| t).filter(|t| t.len() == 1).unwrap_or("").to_string();
@@ -82,6 +89,7 @@ pub fn prepare(idx: &[SymInfo], ein: &Einordnung, own: &dyn Fn(&SymInfo) -> bool
                 principle: symgroups::is_principle(s),
                 own: own(s),
                 aside: f.is_some_and(|f| f.aside),
+                family: fams.next().flatten(),
                 name: norm(&s.name),
                 id: s.id.trim().to_lowercase(),
                 kind,
@@ -220,17 +228,36 @@ pub fn search(idx: &[SymInfo], prep: &[Prepared], q: &Query) -> Vec<Found> {
         let uses = q.uses.and_then(|u| u.get(&idx[i].id.to_uppercase())).copied().unwrap_or(0);
         hits.push((Found { i, score, via, aside }, p.own, uses));
     }
+    let pos = |i: usize| prep[i].family.as_ref().map(|m| m.pos).unwrap_or(0);
     hits.sort_by(|(a, a_own, a_uses), (b, b_own, b_uses)| {
         a.aside
             .cmp(&b.aside)
             .then(b_own.cmp(a_own))
             .then(b.score.cmp(&a.score))
             .then(b_uses.cmp(a_uses))
+            // gleich gut: die erste Variante steht für ihre Familie
+            .then(pos(a.i).cmp(&pos(b.i)))
             .then(idx[a.i].name.trim().len().cmp(&idx[b.i].name.trim().len()))
             .then_with(|| idx[a.i].name.cmp(&idx[b.i].name))
     });
+    // je Familie der beste Treffer
+    let mut seen: HashSet<usize> = HashSet::new();
+    hits.retain(|(f, _, _)| prep[f.i].family.as_ref().is_none_or(|m| seen.insert(m.head)));
     let n = if q.max == 0 { hits.len() } else { q.max.min(hits.len()) };
     hits.into_iter().take(n).map(|(f, _, _)| f).collect()
+}
+
+/// Die Varianten der Familie eines Symbols als (Kennung, Name der Variante); leer, wenn es allein steht.
+pub fn variant_list(idx: &[SymInfo], prep: &[Prepared], i: usize) -> Vec<(String, String)> {
+    variants(prep, i).into_iter().map(|j| (idx[j].id.clone(), prep[j].family.as_ref().map(|m| m.label.clone()).unwrap_or_default())).collect()
+}
+
+/// Die Varianten der Familie eines Symbols (Stellen im Index, in ihrer Reihenfolge); leer, wenn es allein steht.
+pub fn variants(prep: &[Prepared], i: usize) -> Vec<usize> {
+    let Some(head) = prep.get(i).and_then(|p| p.family.as_ref()).map(|m| m.head) else { return vec![] };
+    let mut v: Vec<(usize, usize)> = prep.iter().enumerate().filter_map(|(j, p)| p.family.as_ref().filter(|m| m.head == head).map(|m| (m.pos, j))).collect();
+    v.sort();
+    v.into_iter().map(|(_, j)| j).collect()
 }
 
 #[cfg(test)]
@@ -277,7 +304,12 @@ mod tests {
         // «motor»: zuerst die eigenen (Name vor Umweg), die Grundsymbole danach, die Schrankansicht am Ende
         let m = ids(&idx, &prep, "motor", None);
         assert_eq!(&m[..3], ["FEM001", "FEQ001", "FHM001"], "{m:?}");
-        assert_eq!(&m[3..5], ["ETM002", "ETM001"], "gleich gut: der Name entscheidet");
+        // «Motor 3~» und «Motor 1~» sind eine Familie: ein Treffer (gleich gut: die erste Variante), die Varianten dazu
+        assert_eq!(m[3], "ETM001", "{m:?}");
+        assert!(!m.contains(&"ETM002".to_string()));
+        let at = |id: &str| idx.iter().position(|s| s.id == id).unwrap();
+        assert_eq!(variants(&prep, at("ETM002")), [at("ETM001"), at("ETM002")]);
+        assert!(variants(&prep, at("FEM001")).is_empty());
         assert_eq!(m.last().unwrap(), "ESQ001");
         // Synonyme: Pumpe findet den Motor, LS den Leitungsschutz, FU den Umrichter; Umlaute ausgeschrieben
         let pumpe = search(&idx, &prep, &Query { text: "Pumpe", principle: Some(false), max: 0, uses: None });
@@ -287,17 +319,17 @@ mod tests {
         assert_eq!(ids(&idx, &prep, "FU", None), ["ETU001"]);
         assert_eq!(ids(&idx, &prep, "schuetz", None), ["FEK001"]);
         // Kennbuchstabe, Art, Kennung
-        assert_eq!(ids(&idx, &prep, "-m", None).len(), 4);
-        assert!(ids(&idx, &prep, "MGer_M", None).contains(&"ETM001".to_string()));
+        assert_eq!(ids(&idx, &prep, "-m", None).len(), 3);
+        assert!(ids(&idx, &prep, "MGer_M", None).contains(&"FEM001".to_string()));
         assert_eq!(ids(&idx, &prep, "fem001", None), ["FEM001"]);
         // alle Wörter müssen passen
         assert_eq!(ids(&idx, &prep, "motor 1~", None), ["ETM002"]);
         assert!(ids(&idx, &prep, "xyzzy", None).is_empty());
-        // oft gesetzt: bei gleich gutem Treffer vorne
+        // oft gesetzt: bei gleich gutem Treffer vorne, auch als Variante, die für ihre Familie steht
         let mut uses = HashMap::new();
-        uses.insert("ETM001".to_string(), 7);
+        uses.insert("ETM002".to_string(), 7);
         let m = ids(&idx, &prep, "motor", Some(&uses));
-        assert_eq!(&m[3..5], ["ETM001", "ETM002"]);
+        assert_eq!(m[3], "ETM002");
         // wer nach dem Schrank fragt, bekommt die Ansicht
         assert_eq!(ids(&idx, &prep, "motorschutz front", None), ["ESQ001"]);
         assert_eq!(ids(&idx, &prep, "schrank", None)[0], "ESQ001");
@@ -308,7 +340,7 @@ mod tests {
         let mut idx = lib();
         idx.push(SymInfo { pins: vec![], ..sym("FHP001", "Pumpe", "", "Firma HLK Prinzip HLK", "Firma HLK") });
         let mut ein = Einordnung::default();
-        ein.set("ETM002", "", &["Kompressor".into()]).unwrap();
+        ein.set("ETM002", &symgroups::Entry { woerter: vec!["Kompressor".into()], ..Default::default() }).unwrap();
         let prep = prepare(&idx, &ein, &own_by_name);
         assert_eq!(prep.last().unwrap().fach, "p.waerme");
         let f = search(&idx, &prep, &Query { text: "kompr", principle: None, max: 0, uses: None });

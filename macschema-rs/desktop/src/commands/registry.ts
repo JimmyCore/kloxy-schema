@@ -90,6 +90,8 @@ export const COMMANDS: Command[] = [
   { id: "tool.place", label: "Symbol setzen", cmd: "SYMBOLSETZEN", stage: T4 },
   { id: "tool.place.rotate", label: "Symbol drehen", cmd: "SYMBOLDREHEN", keys: "R", desc: "Das schwebende Symbol vor dem Setzen um 90° drehen", own: true, run: () => void turnPlace("tool.place.rotate") },
   { id: "tool.place.mirror", label: "Symbol spiegeln", cmd: "SYMBOLSPIEGELN", keys: "Umschalt+R", desc: "Das schwebende Symbol vor dem Setzen links/rechts spiegeln", own: true, run: () => void turnPlace("tool.place.mirror") },
+  { id: "tool.place.variant", label: "Nächste Variante", cmd: "VARIANTE", keys: "Tab", desc: "Das schwebende Symbol gegen die nächste Variante seiner Familie tauschen (Schütz -10 → -11)", own: true, run: () => void turnPlace("tool.place.variant") },
+  { id: "tool.place.variant.back", label: "Vorige Variante", cmd: "VARIANTEZURÜCK", keys: "Umschalt+Tab", desc: "Das schwebende Symbol gegen die vorige Variante seiner Familie tauschen", own: true, run: () => void turnPlace("tool.place.variant.back") },
   { id: "tool.feeder", label: "Feldabgang", cmd: "FELDABGANG", alias: "FA", desc: "Klemmen, Kabel und Feldgerät setzen (Gerät in „Zu platzieren“ wählen)", stage: T6, on: () => store.get().tool === "feeder" },
   { id: "dev.tag", label: "Kennzeichen ändern", cmd: "KENNZEICHEN", stage: T4 },
   { id: "auto.page", label: "Alles anschliessen", cmd: "ALLESANSCHLIESSEN", keys: "Strg+Umschalt+W", desc: "Gerade Verbindungen für alle freien Anschlüsse des Blatts vorschlagen (auch als Abzweig auf eine Schiene); Enter zieht sie, Esc verwirft" },

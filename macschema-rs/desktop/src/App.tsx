@@ -264,6 +264,12 @@ export function App() {
         runCommand(e.shiftKey ? "tool.place.mirror" : "tool.place.rotate");
         return;
       }
+      // Tab: nächste Variante der Familie (Schütz -10 → -11), Umschalt+Tab die vorige
+      if (store.get().tool === "place" && e.key === "Tab" && !e.ctrlKey && !e.altKey && !e.metaKey) {
+        e.preventDefault();
+        runCommand(e.shiftKey ? "tool.place.variant.back" : "tool.place.variant");
+        return;
+      }
       if (e.key === "Tab" && store.get().tool === "line") {
         e.preventDefault();
         view.sheet?.flip();

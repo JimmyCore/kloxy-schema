@@ -112,8 +112,15 @@ impl Workspace {
         let page = self.ai.sessions[si].ctx_page;
         let principle = self.session.as_ref().map(|s| s.is_principle_sheet(page)).unwrap_or(false);
         let idx = self.book.index();
-        let hits: Vec<Value> =
-            self.book.find_symbols(&q, Some(principle), 20).iter().filter_map(|h| idx.iter().find(|s| s.id == h.id).map(|s| msproject::agent_tools::sym_hit_json(s, &h.fach, h.own))).collect();
+        let found = self.book.find_symbols(&q, Some(principle), 20);
+        let mut hits: Vec<Value> = Vec::new();
+        for h in &found {
+            let Some(s) = idx.iter().find(|s| s.id == h.id) else { continue };
+            // Familie: die übrigen Varianten mit Kennung (Schütz -10/-01/-11)
+            let fam = self.book.family(&h.id);
+            let variants: Vec<(String, String)> = h.variants.iter().map(|v| (v.id.clone(), v.label.clone())).collect();
+            hits.push(msproject::agent_tools::sym_hit_json(s, &h.fach, h.own, fam.as_ref(), &variants));
+        }
         let n = hits.len();
         Ok((json!(hits), format!("Symbole gesucht: „{}“ ({n})", q.to_lowercase())))
     }

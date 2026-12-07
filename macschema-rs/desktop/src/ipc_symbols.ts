@@ -17,6 +17,18 @@ export interface TreeSym {
   principle: boolean;
   /** Fachgruppe (`antriebe`, `schutz` …), siehe `SymTree.fach` */
   fach: string;
+  /** Familie (Schütz -10/-11): Kennung ihrer ersten Variante, leer, wenn das Symbol allein steht */
+  family: string;
+  /** Name der Familie («Schütz») */
+  family_title: string;
+  /** Name der Variante («-11») */
+  variant: string;
+}
+
+/** Eine Variante einer Familie. */
+export interface SymVariant {
+  id: string;
+  label: string;
 }
 
 /** Fachgruppe (`msproject::symgroups::FACH`): die Sicht beim Zeichnen, unabhängig von der Bibliothek. */
@@ -81,6 +93,10 @@ export interface SymFound {
   via: string;
   /** anderer Arbeitsbereich oder Schrankansicht */
   aside: boolean;
+  /** Name der Familie, leer, wenn das Symbol allein steht */
+  family: string;
+  /** alle Varianten der Familie (dieses Symbol eingeschlossen); leer, wenn allein */
+  variants: SymVariant[];
 }
 
 /** Einordnung eines Symbols (Begleitdatei `Symbole/einordnung.json`). */
@@ -92,6 +108,14 @@ export interface SymPlace {
   /** Fachgruppe in der Begleitdatei gesetzt */
   set: boolean;
   words: string[];
+  /** Familie in der Begleitdatei: leer aus dem Namen, `-` keine, sonst ihr Name */
+  familie: string;
+  /** Name der Variante in der Begleitdatei (leer: aus dem Namen) */
+  variante: string;
+  /** Familie und Variante, die gelten (leer: steht allein) */
+  family: string;
+  variant: string;
+  variants: SymVariant[];
 }
 
 export interface RoleSym {
@@ -132,5 +156,5 @@ export const symbolsIpc = {
   /** Fachgruppe und Suchwörter eines Symbols */
   placeGet: (id: string) => invoke<SymPlace>("symbols_place_get", { id }),
   /** Fachgruppe (leer: aus dem Symbol) und Suchwörter setzen */
-  placeSet: (id: string, fach: string, words: string[]) => invoke<void>("symbols_place_set", { id, fach, words }).then(symbolsChanged),
+  placeSet: (id: string, p: { fach: string; words: string[]; familie: string; variante: string }) => invoke<void>("symbols_place_set", { id, ...p }).then(symbolsChanged),
 };

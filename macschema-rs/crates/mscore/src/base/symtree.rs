@@ -1,12 +1,14 @@
 //! Baum der Symbolbibliotheken für den Symbol-Explorer (linke Spalte, Reiter „Symbole“):
 //! Bibliothek › Gruppe (Sektor der Bibliothek) › Untergruppe › Symbol, mit Anzahl je Knoten. Jedes Symbol trägt seine
 //! Fachgruppe (`msproject::symgroups`, Plan S8.1): der Explorer zeigt die Fachgruppen, die Bibliotheken nur als Ablage.
+//! Symbole einer Familie (`msproject::symfamily`, S8.3) tragen deren erste Kennung: der Explorer zeigt sie als eine Zeile.
 //! Die Firmenbibliothek „Firma Kasten“ steht zuerst, dann andere Firmenbibliotheken, dann die übrigen in der Reihenfolge
 //! der Einstellungen. Favoriten und Zuletzt verwendet liefert [`lists`] (aus den Einstellungen `symbols.favs/recent`
 //! und den in dieser Sitzung gesetzten Symbolen).
 
 use super::symbols::{is_principle, SymbolBook};
 use msproject::agent_tools::SymInfo;
+use msproject::symfind::Prepared;
 use serde::Serialize;
 use std::collections::HashMap;
 use std::path::Path;
@@ -33,6 +35,12 @@ pub struct TreeSym {
     pub principle: bool,
     /// Fachgruppe (`antriebe`, `schutz` …)
     pub fach: String,
+    /// Familie: Kennung ihrer ersten Variante, leer, wenn das Symbol allein steht
+    pub family: String,
+    /// Name der Familie («Schütz»)
+    pub family_title: String,
+    /// Name der Variante in der Familie («-11»)
+    pub variant: String,
 }
 
 /// Eine Fachgruppe für den Explorer.
@@ -140,9 +148,23 @@ fn label_of(name: &str) -> String {
     }
 }
 
-fn tree_sym(s: &SymInfo, fach: &str) -> TreeSym {
+fn tree_sym(s: &SymInfo, p: &Prepared, idx: &[SymInfo]) -> TreeSym {
     let (letter, art) = kind_parts(&s.kind);
-    TreeSym { id: s.id.clone(), name: s.name.trim().to_string(), kind: s.kind.trim().to_string(), letter, art, device: s.device, pins: s.pins.len(), principle: is_principle(s), fach: fach.into() }
+    let fam = p.family.as_ref();
+    TreeSym {
+        id: s.id.clone(),
+        name: s.name.trim().to_string(),
+        kind: s.kind.trim().to_string(),
+        letter,
+        art,
+        device: s.device,
+        pins: s.pins.len(),
+        principle: is_principle(s),
+        fach: p.fach.into(),
+        family: fam.map(|m| idx[m.head].id.clone()).unwrap_or_default(),
+        family_title: fam.map(|m| m.title.clone()).unwrap_or_default(),
+        variant: fam.map(|m| m.label.clone()).unwrap_or_default(),
+    }
 }
 
 /// Baum aller Bibliotheken des Symbolbuchs. Symbole, deren Datei sich nicht lesen lässt, fehlen (wie im Index);
@@ -150,7 +172,7 @@ fn tree_sym(s: &SymInfo, fach: &str) -> TreeSym {
 pub fn tree(book: &mut SymbolBook) -> SymTree {
     let idx = book.index();
     let prep = book.prepared();
-    let by_path: HashMap<&Path, (&SymInfo, &'static str)> = idx.iter().zip(prep.iter()).map(|(s, p)| (s.path.as_path(), (s, p.fach))).collect();
+    let by_path: HashMap<&Path, (&SymInfo, &Prepared)> = idx.iter().zip(prep.iter()).map(|(s, p)| (s.path.as_path(), (s, p))).collect();
     let own_dir = super::symbols::company_symbols_dir();
     let mut libs: Vec<TreeLib> = Vec::new();
     for lib in book.libraries() {
@@ -158,7 +180,7 @@ pub fn tree(book: &mut SymbolBook) -> SymTree {
         for sec in &lib.sectors {
             let mut groups = Vec::new();
             for g in &sec.groups {
-                let syms: Vec<TreeSym> = g.items.iter().filter_map(|item| by_path.get(lib.path_of(&sec.code, &g.code, item).as_path()).map(|(s, f)| tree_sym(s, f))).collect();
+                let syms: Vec<TreeSym> = g.items.iter().filter_map(|item| by_path.get(lib.path_of(&sec.code, &g.code, item).as_path()).map(|(s, p)| tree_sym(s, p, &idx))).collect();
                 if !syms.is_empty() {
                     let name = if g.name.trim().is_empty() { g.code.clone() } else { g.name.trim().to_string() };
                     groups.push(TreeGroup { code: g.code.clone(), name, syms });
