@@ -19,6 +19,7 @@ pub mod workspace;
 pub use base::{geometry, num, settings, symbols, symtree};
 pub use check::{checks, sim, standard};
 pub use docs::{articles, cabinet, evaluations, lists, listtable, macros, output, projdata, revisions, revview, terms, versions};
+pub use draw::pagejob::{PageJob, PageOut};
 pub use draw::{array, autoconnect, clipboard, insert, modify, moving, protect, search, shapes, snap, terminals, tools, wire, wires, xlink};
 pub use edit::{catalog_edit, symbol_edit, symbol_io};
 pub use plant::follow::{Ahead, AheadJob, FollowOut};

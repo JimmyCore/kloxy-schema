@@ -60,7 +60,7 @@ type IndexStamp = (Vec<(i64, u64)>, std::sync::Arc<kxmodel::ProjectIndex>);
 type Shared<T> = std::sync::Arc<std::sync::Mutex<T>>;
 
 /// Sucht ein Bibliothekssymbol nach seiner Kennung (`ETK003`).
-pub type SymbolLookupFn = Box<dyn Fn(&str) -> Option<SymbolFile> + Send + Sync>;
+pub type SymbolLookupFn = std::sync::Arc<dyn Fn(&str) -> Option<SymbolFile> + Send + Sync>;
 
 pub struct Session {
     pub container: Container,
@@ -310,8 +310,8 @@ impl Session {
 
     /// Eine Lese-Kopie für einen Arbeiter-Thread (Tempo-Plan P2): dieselben Blätter (geteilt, `Arc`), eine Kopie der
     /// Projektdatei und dieselben Zwischenspeicher. Was die Kopie rechnet (Netze, Kanalbericht, Blatt-Fakten, Modelle),
-    /// findet danach auch das Original, solange es denselben Stand hat. Ohne Symbolsuche der Anwendung und ohne
-    /// Speicherzustand: zum Lesen, nicht zum Ändern oder Speichern.
+    /// findet danach auch das Original, solange es denselben Stand hat. Mit derselben Symbolsuche, ohne Speicherzustand:
+    /// zum Lesen, nicht zum Ändern oder Speichern.
     pub fn read_view(&self) -> Session {
         Session {
             container: self.container.clone(),
@@ -319,7 +319,7 @@ impl Session {
             removed_syms: BTreeSet::new(),
             delete_files: BTreeSet::new(),
             backup_done: true,
-            symbol_lookup: None,
+            symbol_lookup: self.symbol_lookup.clone(),
             model_cache: self.model_cache.clone(),
             index_cache: self.index_cache.clone(),
             nets_cache: self.nets_cache.clone(),
