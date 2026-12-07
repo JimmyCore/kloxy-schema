@@ -59,6 +59,7 @@ try {
     try {
         if (-not (Test-Path 'node_modules')) { Write-Host "node_modules fehlt: npm install" -ForegroundColor Yellow; npm install --silent }
         Invoke-Step 'TypeScript (tsc --noEmit)' { npx tsc --noEmit }
+        Invoke-Step 'Oberfläche (node --test)' { node --test 'tests/*.test.ts' }
     } finally { Pop-Location }
 } finally { Pop-Location }
 

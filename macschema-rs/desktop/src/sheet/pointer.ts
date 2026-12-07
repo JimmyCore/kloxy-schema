@@ -398,11 +398,13 @@ export async function applyInput(c: SheetController, ev: InputEv, out: InputOut)
   }
   // Änderung (Verschieben, Leitung, Punkt): neuen Stand des Blatts holen, die Vorschau erst danach löschen
   if (out.committed != null) {
+    c.noteGen([out.page], out.committed);
     const p = c.pages.find((q) => q.info.num === out.page);
     if (p) {
       p.info = { ...p.info, gen: out.committed };
       await c.load(out.page, true);
     }
+    c.onRefreshed([out.page], out.committed);
     // was der Nachlauf danach nachführt (Verweise, Beschriftung im Prinzip), meldet der Kern mit dem Ereignis „follow“
     c.preview = [];
     c.onCommitted();
