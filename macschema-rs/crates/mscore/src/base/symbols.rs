@@ -66,6 +66,8 @@ pub struct SymbolBook {
     /// Einstellung der Bibliotheken (Reihenfolge, Name, ein/aus; fremde mit eigener Fassung zeigen), sonst aus den
     /// Einstellungen
     lib_prefs: Option<(Vec<LibPref>, bool)>,
+    /// erstes Gerätesymbol je Artikelgruppe (klein), für diesen Stand der Bibliotheken (`symbol_of_group`)
+    groups: Option<(u64, Rc<HashMap<String, String>>)>,
 }
 
 /// Bibliothek eines Symbols in Worten ohne eigenen Namen: der Ordnername ohne `.ewl`, die mitgelieferte heisst
@@ -331,6 +333,28 @@ impl SymbolBook {
         let prep = Rc::new(symfind::prepare_with(&idx, &self.einordnung(), &self.origins(&idx)));
         self.prep = Some((key.0, key.1, prep.clone()));
         prep
+    }
+
+    /// Erstes Gerätesymbol einer Artikelgruppe (`<K3L-10>`): in der Reihenfolge der Bibliotheken, angebotene vor
+    /// ausgeblendeten. Einmal je Stand der Bibliotheken gelesen (Setzen aus Artikel, Artikel in der Symbolsuche).
+    pub fn symbol_of_group(&mut self, group: &str) -> Option<String> {
+        let r = rev();
+        if self.groups.as_ref().is_none_or(|(k, _)| *k != r) {
+            let idx = self.index();
+            let prep = self.prepared();
+            let mut order: Vec<usize> = (0..idx.len()).filter(|&i| idx[i].device).collect();
+            order.sort_by_key(|&i| (prep[i].off || prep[i].shadowed_by.is_some(), prep[i].rank));
+            let mut m: HashMap<String, String> = HashMap::new();
+            for i in order {
+                if let Some(g) = self.symbol(&idx[i].path).and_then(|f| msformat::library::symbol_article_group(&f)) {
+                    m.entry(g.trim().to_lowercase()).or_insert_with(|| idx[i].id.clone());
+                }
+            }
+            self.groups = Some((r, Rc::new(m)));
+        }
+        let want = group.trim().trim_start_matches('<').trim_end_matches('>').to_lowercase();
+        let m = &self.groups.as_ref()?.1;
+        m.get(&group.trim().to_lowercase()).or_else(|| m.get(&want)).or_else(|| m.get(&format!("<{want}>"))).cloned()
     }
 
     /// Herkunft je Symbol des Index: Bibliothek (eigen, Stelle, Name, aus) und ob eine eigene Fassung es ersetzt

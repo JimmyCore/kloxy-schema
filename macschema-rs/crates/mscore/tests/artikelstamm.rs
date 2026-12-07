@@ -241,3 +241,50 @@ fn an_article_is_deleted_for_good_unless_the_open_project_uses_it_then_it_is_dep
     assert!(articles::article_delete(None, &src, &[]).is_err());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn the_symbol_search_finds_articles_by_type_number_and_maker_with_the_symbol_they_place() {
+    let dir = temp("suche");
+    let src = sources(&dir);
+    let lib = msproject::elektrosymbols::create_electro_library(&dir).unwrap();
+    let mut w = demo("suche");
+    w.book = mscore::symbols::SymbolBook::load(&[lib]);
+    // Motorschutz über die Artikelgruppe (FEQ001 trägt <QMS3L>), Pumpe über die Gruppe des Motors, Netzgerät mit Symbol
+    let q = articles::article_add(&src, "Siemens", "3RV2011-1AA10").unwrap();
+    articles::article_set(&src, ArtOrigin::Katalog, &q.id, 0, ArtField::Group, "QMS3L").unwrap();
+    articles::article_set(&src, ArtOrigin::Katalog, &q.id, 0, ArtField::Name, "Motorschutzschalter 1,1-1,6 A").unwrap();
+    articles::article_set(&src, ArtOrigin::Katalog, &q.id, 0, ArtField::ArticleNo, "SIE-3RV2011").unwrap();
+    let p = articles::article_add(&src, "Grundfos", "MAGNA3 25-80").unwrap();
+    articles::article_set(&src, ArtOrigin::Katalog, &p.id, 0, ArtField::Group, "M3L").unwrap();
+    let input = ce::ProductInput { maker: "Phoenix".into(), typ: "QUINT-PS 24".into(), symbol: "FET001".into(), ..Default::default() };
+    ce::save_product(Some(&dir.join("Katalog")), &input).unwrap();
+    articles::article_add(&src, "Brady", "Etikett 3RV").unwrap();
+    // «3RV2»: der Typ beginnt damit, das Symbol kommt aus der Artikelgruppe
+    let h = w.find_articles("3RV2", 10, &src);
+    assert_eq!((h[0].typ.as_str(), h[0].symbol.as_str(), h[0].source), ("3RV2011-1AA10", "FEQ001", "katalog"), "{h:?}");
+    // «3rv»: Typ-Anfang (Katalog vor Artikeldaten) vor einem Wort mitten im Typ; ein Artikel ohne Symbol und Gruppe
+    // sagt warum. Die Artikeldaten von EWF (wenn da) haben weitere 3RV20.
+    let h = w.find_articles("3rv", 0, &src);
+    assert_eq!(h[0].typ, "3RV2011-1AA10");
+    let at = h.iter().position(|a| a.typ == "Etikett 3RV").unwrap();
+    assert!(h[..at].iter().all(|a| a.typ.to_lowercase().starts_with("3rv")), "{h:?}");
+    assert!(h[at].symbol.is_empty() && h[at].missing.contains("weder ein Symbol noch eine Artikelgruppe"), "{:?}", h[at]);
+    assert!(h.iter().filter(|a| a.source == "artikeldaten").all(|a| a.typ.to_lowercase().contains("3rv")));
+    // Hersteller, Artikelnummer, Bezeichnung; alle Wörter müssen passen
+    assert_eq!(w.find_articles("grundfos", 10, &src)[0].symbol, "FEM001");
+    assert_eq!(w.find_articles("sie-3rv", 10, &src)[0].typ, "3RV2011-1AA10");
+    assert!(w.find_articles("motorschutz siemens", 0, &src).iter().any(|a| a.typ == "3RV2011-1AA10"));
+    assert_eq!(w.find_articles("quint", 10, &src)[0].symbol, "FET001", "das Symbol am Produkt");
+    assert!(w.find_articles("grundfos siemens", 10, &src).is_empty());
+    assert!(w.find_articles("  ", 10, &src).is_empty());
+    assert_eq!(w.find_articles("e", 1, &src).len(), 1, "höchstens max");
+    // ein Klick setzt: dasselbe Werkzeug wie «Setzen» im Reiter Artikel
+    assert!(w.start_place_article("MAGNA3 25-80", &src).unwrap().contains("Typ MAGNA3 25-80"));
+    // die Typwahl am Gerät nutzt dieselben Treffer (nach Typ geordnet), ohne Suchwort alle
+    let t = w.type_candidates("", None, 100_000, &src);
+    assert!(t.iter().any(|c| c.typ == "QUINT-PS 24") && t.len() >= 4);
+    let m3l = w.type_candidates("", Some("M3L"), 500, &src);
+    assert_eq!(m3l.iter().filter(|c| c.source == "katalog").map(|c| c.typ.as_str()).collect::<Vec<_>>(), ["MAGNA3 25-80"]);
+    assert!(m3l.iter().all(|c| c.group.eq_ignore_ascii_case("M3L")));
+    let _ = std::fs::remove_dir_all(&dir);
+}

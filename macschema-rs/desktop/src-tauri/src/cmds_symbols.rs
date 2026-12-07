@@ -115,3 +115,10 @@ pub async fn symbols_library_add(core: State<'_, CoreHandle>, path: String) -> R
 pub async fn symbols_library_remove(core: State<'_, CoreHandle>, path: String) -> Result<mscore::symlibs::LibList, String> {
     core.call(move |c| mscore::symlibs::remove(c, std::path::Path::new(&path))).await?
 }
+
+/// Artikel für die Symbolsuche (Explorer, Einfg): Katalog und Artikeldaten nach Typ, Nummer, Hersteller, Bezeichnung,
+/// je mit dem Symbol, das «Setzen» (`tool.place.article`) nimmt. `max` 0: alle.
+#[tauri::command]
+pub async fn symbols_articles(core: State<'_, CoreHandle>, query: String, max: usize) -> Result<Vec<mscore::articles::ArtHit>, String> {
+    core.call(move |c| c.find_articles(&query, max, &mscore::articles::ArtSources::default())).await
+}

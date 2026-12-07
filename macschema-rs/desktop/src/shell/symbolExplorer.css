@@ -53,3 +53,6 @@
 
 /* während des Ziehens überall die packende Hand (auch über dem Blatt, dessen Zeiger sonst eigene Formen hat) */
 html.se-grabbing, html.se-grabbing * { cursor: grabbing !important; }
+/* Artikel in der Suche (S8.5): ohne Symbol leiser, das Paket-Zeichen statt Vorschau */
+.se-article.is-off { color: var(--ink-muted); }
+.se-pkg { flex: none; margin: 0 2px; color: var(--ink-muted); }

@@ -168,6 +168,22 @@ export interface LibList {
   show_duplicates: boolean;
 }
 
+/** Ein Artikel als Treffer der Symbolsuche (`mscore::articles::ArtHit`). */
+export interface ArtHit {
+  typ: string;
+  name: string;
+  maker: string;
+  group: string;
+  article_no: string;
+  /** `katalog` (Artikelstamm) oder `artikeldaten` (EWF) */
+  source: string;
+  price: number | null;
+  /** Symbol, das «Setzen» an den Zeiger hängt; leer: keines */
+  symbol: string;
+  /** warum kein Symbol */
+  missing: string;
+}
+
 /** Jede Antwort trägt den Stand der Bibliotheken: ein neuer verwirft die Zwischenspeicher (Baum, Vorschaubilder). */
 function seen(l: SymLists): SymLists {
   noteSymbolsRev(l.rev);
@@ -189,6 +205,8 @@ export const symbolsIpc = {
   placeGet: (id: string) => invoke<SymPlace>("symbols_place_get", { id }),
   /** Fachgruppe (leer: aus dem Symbol) und Suchwörter setzen */
   placeSet: (id: string, p: { fach: string; words: string[]; familie: string; variante: string }) => invoke<void>("symbols_place_set", { id, ...p }).then(symbolsChanged),
+  /** Artikel zum Suchtext (Katalog und Artikeldaten) mit dem Symbol, das «Setzen» nimmt; `max` 0: alle */
+  articles: (query: string, max = 0) => invoke<ArtHit[]>("symbols_articles", { query, max }),
   /** Bibliotheken in ihrer Reihenfolge (Einstellungen › Bibliotheken) */
   libraries: () => invoke<LibList>("symbols_libraries"),
   /** Reihenfolge, Namen und ein/aus setzen; `showDuplicates`: fremde Symbole mit eigener Fassung trotzdem anbieten */

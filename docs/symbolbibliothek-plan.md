@@ -144,7 +144,10 @@ nur), Einfg (eigene Rangfolge), Symbol-Wähler (`SymbolBook::search`), KI (`sear
   Lage, gleicher Stamm und gleiche Variante, eine fehlende Variante passt zu jeder) sind ausgeblendet: so gibt es den
   Drehstrommotor nur einmal, «Schütz -01» oder «LS 2L» ohne eigene Fassung bleiben. «Firma Kasten» hat keine
   Sonderrolle mehr (Rollen, Feldgeräte, Rangfolge), «Firma Elektro» löst sie ab.
-- **Später:** Artikel in der Symbolsuche (S8.5).
+- **Artikel in der Suche (S8.5):** Ab zwei Zeichen zeigen Explorer und Einfg unter «Artikel» die passenden Artikel
+  aus Katalog und Artikeldaten («3RV2» nach Typ, «Grundfos» nach Hersteller, auch Artikelnummer, Bezeichnung,
+  Gruppe). Ein Klick setzt das Symbol des Artikels (eigenes Symbol, sonst das erste Symbol seiner Artikelgruppe nach
+  Rangfolge der Bibliotheken) mit Typ, Hersteller und Anschlussnamen; ohne Symbol meldet die Statuszeile das.
 
 ## 4. Symbol-Editor
 
@@ -272,7 +275,7 @@ nennen (Feld `symbol` gibt es schon). «Gerät setzen aus Artikel»: Artikel suc
 | S8.2 Eine Suche | `msproject::symfind` für Explorer, Einfg, Wähler und KI: Synonyme, Rangfolge, Zählung der gesetzten Symbole, Grundsymbole zuletzt | 1–2 Tage |
 | S8.3 Familien | Symbole mit Varianten (Motor 3~/Y∆/2 Drehzahlen, Schütz -10/-11) als ein Eintrag, Variante am Zeiger wechseln (Tab); fertig 2026-12-07 | 2 Tage |
 | S8.4 Bibliotheken verwalten | in den Einstellungen: Reihenfolge, ein/aus, einlesen, Namen; doppelte Motoren aufräumen (Firma Kasten ablösen); fertig 2026-12-07 | 2 Tage |
-| S8.5 Artikel in der Suche | «3RV2», «Grundfos» finden den Artikel; Klick setzt sein Symbol mit Typ und Anschlussnamen | 1–2 Tage |
+| S8.5 Artikel in der Suche | «3RV2», «Grundfos» finden den Artikel; Klick setzt sein Symbol mit Typ und Anschlussnamen; fertig 2026-12-07 | 1–2 Tage |
 
 **Stand 2026-12-04:** S1 und S2 gebaut (Zweig `s1-symbole`). S2 anders als oben skizziert: keine eigene
 `rollen.json`, die Wahl steht im Firmenstandard (`Standard::symbol_roles`, versioniert wie die übrigen Regeln); die
@@ -429,6 +432,15 @@ Reihenfolge mit Name, `off`, `hidden_duplicates`. Kasten: keine Sonderrolle in `
 Schütz -10/-11, Drehstrommotor, Motorschutz, Trennschalter, PT100, Abgänge, Verweise). Tests: `symlibs` (Einheit,
 Grundsymbole), `symfind`, `symtree`, `tests/bibliotheken.rs` (Liste, Doppel, umbenennen, umordnen, aus, hinzufügen,
 entfernen, KI).
+
+**Stand S8.5 (2026-12-07):** Eine Trefferregel für Artikel in `mscore::articles` (`article_matches`: jedes Wort muss
+passen; Güte Typ gleich vor Typ beginnt, Artikelnummer, Hersteller, Wortanfang in Typ, Bezeichnung, Gruppe, enthält;
+Katalog vor Artikeldaten, Abgekündigte weg). `type_candidates` (Typ-Vorschläge) und `find_articles` (Suche, `ArtHit`
+mit Symbol) nutzen sie. Das Symbol kommt aus `symbol_for_article`: eigenes Symbol des Artikels, sonst
+`SymbolBook::symbol_of_group` (erstes Symbol der Artikelgruppe, ausgeblendete zuletzt, nach Rang). Befehl
+`symbols_articles`; Explorer (Knoten «Artikel» nach den Fachgruppen) und Einfg (Block «Artikel») setzen über
+`tool.place.article`, also wie «Artikel setzen» im Katalog. Die KI behält `search_article_master` und `set_article`;
+`search_symbols` bleibt bei Symbolen. Test `tests/artikelstamm.rs` (Typ, Nummer, Hersteller, Symbol, ohne Symbol).
 
 Jede Etappe: `tools/check.ps1` grün, ein Commit je Schritt, KI-Werkzeuge (Klemmen setzen, Liste schreiben, Symbol
 suchen) zusätzlich am Beispielprojekt `Mehrzweckhalle_Nord.ewf` geprüft. Grössere Etappen (S3–S6) im eigenen
