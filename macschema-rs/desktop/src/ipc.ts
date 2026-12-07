@@ -316,6 +316,8 @@ export interface InputOut {
   /** Auswahl-Werkzeug: Enden der Leitung und Anschlüsse des Geräts unter dem Zeiger, dazu eine Zeile Auskunft */
   hover_marks?: LineMark[];
   hover_text?: string | null;
+  /** die Vorschau reicht über die Seite hinaus: ein Klick oder Loslassen würde abgelehnt (nichts neben dem Blatt) */
+  off_sheet?: boolean;
   committed: number | null;
   message: string;
   core_us: number;

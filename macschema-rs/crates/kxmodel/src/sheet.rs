@@ -455,7 +455,7 @@ impl Sheet {
     /// Leitungen, Grafik, Punkte und Texte, je in Zeichenreihenfolge. Ein verschobenes Gerät zieht seine Leitungen mit;
     /// genannt wird zuerst das Gerät.
     pub fn outside(&self, area: Rect) -> Vec<ElementId> {
-        let inside = |r: Rect| r[0] >= area[0] - 0.5 && r[1] >= area[1] - 0.5 && r[2] <= area[2] + 0.5 && r[3] <= area[3] + 0.5;
+        let inside = |r: Rect| crate::fits(area, r);
         let mut out: Vec<ElementId> = self.devices.iter().filter(|d| self.extent(d.id).is_some_and(|r| !inside(r))).map(|d| d.id).collect();
         self.sort_by_order(&mut out);
         let others = self

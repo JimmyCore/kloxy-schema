@@ -60,10 +60,7 @@ pub fn check(s: &Session, before: &Before, locks: &Locks) -> Result<(), Refusal>
 /// Das erste Element, das der Schritt neben die Seite gelegt hat (neu, verschoben oder grösser geworden).
 fn off_sheet(s: &Session, before: &Before, page: i64, now: &Sheet) -> Option<Refusal> {
     let p = now.header.paper;
-    if p[2] <= 0.0 || p[3] <= 0.0 {
-        return None;
-    }
-    let out = now.outside([p[0], p[1], p[0] + p[2], p[1] + p[3]]);
+    let out = now.outside(now.header.page_area()?);
     if out.is_empty() {
         return None;
     }

@@ -338,6 +338,8 @@ pub struct InputOut {
     /// Auswahl-Werkzeug: Enden der Leitung und Anschlüsse des Geräts unter dem Zeiger (offen oder belegt) und eine Zeile Auskunft
     pub hover_marks: Vec<crate::draw::linetool::LineMark>,
     pub hover_text: Option<String>,
+    /// die Vorschau reicht über die Seite hinaus: ein Klick oder Loslassen würde abgelehnt (Regel `OffSheet`, siehe `draw::bounds`)
+    pub off_sheet: bool,
     /// nach einer Änderung: neuer Stand
     pub committed: Option<u64>,
     pub message: String,
@@ -515,6 +517,10 @@ impl Workspace {
         if let Some((p, l)) = self.auto_links() {
             out.auto_links = l;
             out.auto_page = p;
+        }
+        // die Vorschau zeigt schon vor dem Klick, was die Regel ablehnte (nichts neben dem Blatt)
+        if out.drag.is_some() || out.place_plan.is_some() || !out.preview.is_empty() {
+            out.off_sheet = self.preview_off_sheet(&out);
         }
         out.goto = self.take_goto();
         out.message = self.take_message();

@@ -214,6 +214,8 @@ export class SheetController {
   arrayPlan: [[number, number], number] | null = null;
   /** Hinweis neben dem Fangpunkt: Länge und Winkel der Leitung */
   hint = "";
+  /** die Vorschau reicht über die Seite hinaus (vom Kern): rot, Sperrzeiger, ein Klick würde abgelehnt */
+  offSheet = false;
   /** Marken der Leitungsvorschau (Anfang, Verbindungspunkt, Ende am Anschluss, Kreuzung) auf `overlayPage` */
   lineMarks: LineMark[] = [];
   /** Hover im Auswahl-Werkzeug: Enden der Leitung und Anschlüsse des Geräts (offen oder belegt) und eine Zeile Auskunft */
@@ -709,6 +711,13 @@ export class SheetController {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = this.theme.bg;
     ctx.fillRect(0, 0, this.base.width, this.base.height);
+    // neben dem Blatt gibt es keinen Platz: der Grund ist grau schraffiert (läuft mit dem Blatt mit, die Blätter decken ihn zu)
+    const hatch = this.hatchPattern(ctx);
+    if (hatch) {
+      hatch.setTransform(new DOMMatrix().translateSelf(-this.scrollX * this.dpr, -this.scrollY * this.dpr));
+      ctx.fillStyle = hatch;
+      ctx.fillRect(0, 0, this.base.width, this.base.height);
+    }
     let budget = this.rendersPerFrame;
     let missing = false;
     for (const s of this.layout()) {
@@ -770,6 +779,33 @@ export class SheetController {
       }
     }
     return missing;
+  }
+
+  private hatch: { key: string; pat: CanvasPattern | null } | null = null;
+
+  /** Schraffur des Grunds neben dem Blatt: feine Schräge alle 8 px, in der Farbe der Vorlage; je Vorlage und Pixeldichte einmal. */
+  private hatchPattern(ctx: CanvasRenderingContext2D): CanvasPattern | null {
+    const key = `${this.theme.hatch}|${this.dpr}`;
+    if (this.hatch?.key === key) return this.hatch.pat;
+    const n = Math.max(4, Math.round(8 * this.dpr));
+    const tile = document.createElement("canvas");
+    tile.width = tile.height = n;
+    const t = tile.getContext("2d");
+    let pat: CanvasPattern | null = null;
+    if (t) {
+      t.strokeStyle = this.theme.hatch;
+      t.lineWidth = Math.max(1, this.dpr);
+      t.beginPath();
+      // von unten links nach oben rechts, über die Kacheln nahtlos (die Ecken mitgezeichnet)
+      for (const o of [-n, 0, n]) {
+        t.moveTo(o, n);
+        t.lineTo(o + n, 0);
+      }
+      t.stroke();
+      pat = ctx.createPattern(tile, "repeat");
+    }
+    this.hatch = { key, pat };
+    return pat;
   }
 
   drawOverlay() {
@@ -1064,7 +1100,9 @@ export class SheetController {
   /** Windows-Zeiger über dem Blatt ein- oder ausblenden: aus nur, solange das Fadenkreuz ihn ersetzt. */
   updateCursor(now: number) {
     if (this.pan) return;
-    const want = this.crosshairShown(now) ? "none" : this.baseCursor;
+    // neben dem Blatt gibt es keinen Platz: die Vorschau reicht hinaus, oder ein Zeichenwerkzeug steht neben jeder Seite
+    const blocked = this.offSheet || (this.tool !== "select" && this.inside && this.overPage < 0 && !this.sim.active);
+    const want = blocked ? "not-allowed" : this.crosshairShown(now) ? "none" : this.baseCursor;
     if (this.over.style.cursor !== want) this.over.style.cursor = want;
   }
 

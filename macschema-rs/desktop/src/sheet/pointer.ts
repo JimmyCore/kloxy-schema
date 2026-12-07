@@ -297,6 +297,12 @@ function dispatch(c: SheetController, kind: "move" | "down" | "up" | "double" | 
   c.overPage = page;
   if (page < 0) {
     c.reportPointer(null);
+    // neben jeder Seite: keine Vorschau, die gesperrt wäre; der Zeiger sagt «kein Platz» (siehe `updateCursor`)
+    c.offSheet = false;
+    if (c.tool !== "select") {
+      c.overDirty = true;
+      c.kick();
+    }
     if (kind === "move" && c.hover.size) {
       c.hover.clear();
       c.hoverMarks = [];
@@ -387,6 +393,7 @@ export async function applyInput(c: SheetController, ev: InputEv, out: InputOut)
   }
   c.arrayPlan = out.array ?? null;
   c.hint = out.hint ?? out.place_plan?.hint ?? "";
+  c.offSheet = !!out.off_sheet;
   if (out.drag) {
     const key = out.drag.hidden.join(",");
     if (c.dragPage !== out.page || key !== c.hiddenKey) {

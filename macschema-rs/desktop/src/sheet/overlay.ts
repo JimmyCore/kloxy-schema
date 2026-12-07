@@ -14,6 +14,8 @@ import { pushCapped } from "./types";
 /** Zeigergeschwindigkeit (px/ms), unter der der Zeiger als ruhig gilt und die Beschriftungen einblenden */
 const CALM_V = 0.45;
 const MONO = '11px "Cascadia Mono", Consolas, monospace';
+/** Beschriftung am Zeiger, wenn die Vorschau über die Seite reicht (das Blatt ist die Seite, daneben gibt es keinen Platz) */
+const OFF_SHEET = "ausserhalb des Blatts";
 
 /** Verbindungsvorschläge (gestrichelt, grün) mit Punkt am Ziel; `links` in Blatteinheiten. */
 /**
@@ -79,11 +81,11 @@ function drawPlacePlan(c: SheetController, plan: PlacePlan, paint: Paint) {
       }
       ctx.stroke();
     }
-    // Schattenbild in den echten Farben
+    // Schattenbild in den echten Farben; ragt es über die Seite, in der Warnfarbe (der Klick würde abgelehnt)
     const ghost = c.placeGhostItems();
     if (ghost) {
-      ctx.globalAlpha = 0.6;
-      drawItems(ctx, ghost, cam, { offset: plan.at, map: c.look.map });
+      ctx.globalAlpha = c.offSheet ? 0.9 : 0.6;
+      drawItems(ctx, ghost, cam, c.offSheet ? { offset: plan.at, tint: c.theme.danger } : { offset: plan.at, map: c.look.map });
       ctx.globalAlpha = 1;
       ctx.setLineDash([]);
     }
@@ -303,10 +305,13 @@ export function drawOverlay(c: SheetController) {
   drawSim(c, slots, paint);
   drawRevMarks(c, slots, paint);
   drawAreaBox(c, paint);
+  // reicht die Vorschau über die Seite hinaus, steht sie in der Warnfarbe: Loslassen oder Klick würde abgelehnt
+  const selTint = c.offSheet ? c.theme.danger : c.theme.sel;
+  const pvTint = c.offSheet ? c.theme.danger : c.theme.preview;
   if (c.drag && c.dragPage >= 0) {
     const dr = c.drag;
     paint(c.dragPage, (items, cam) => {
-      if (!dr.wire) drawSelected(c, items, cam, c.selection, dr.d);
+      if (!dr.wire) drawItems(c.octx, items, cam, { only: c.selection, tint: selTint, offset: dr.d });
       const styleOf = (obj: number) => items.find((i): i is PathItem => i.k === 0 && i.obj === obj && !!i.stroke);
       const segs: { seg: [number, number, number, number]; obj: number }[] = [
         ...dr.change.map(([obj, seg]) => ({ seg, obj })),
@@ -316,9 +321,9 @@ export function drawOverlay(c: SheetController) {
         const st = styleOf(obj)?.stroke ?? { width: 1, color: "rgb(0,0,0)", dash: [] };
         return { k: 0, obj: -2, closed: false, pts: new Float32Array(seg), stroke: st, fill: null };
       });
-      drawItems(ctx, lines, cam, { tint: c.theme.sel });
+      drawItems(ctx, lines, cam, { tint: selTint });
       ctx.setTransform(c.dpr, 0, 0, c.dpr, 0, 0);
-      ctx.fillStyle = c.theme.sel;
+      ctx.fillStyle = selTint;
       for (const [, p] of dr.dots) {
         ctx.beginPath();
         ctx.arc(cam.ox + p[0] * cam.zoom, cam.oy + (cam.paperH - p[1]) * cam.zoom, Math.max(2, 1.6 * cam.zoom), 0, Math.PI * 2);
@@ -370,8 +375,8 @@ export function drawOverlay(c: SheetController) {
   if (c.preview.length && c.overlayPage >= 0) {
     paint(c.overlayPage, (_items, cam) => {
       const segs = c.preview.map((seg) => ({ k: 0 as const, obj: -2, closed: false, pts: new Float32Array(seg), stroke: { width: 1, color: "rgb(0,0,0)", dash: [] as number[] }, fill: null }));
-      glowOn(c, c.theme.preview);
-      drawItems(ctx, segs, cam, { tint: c.theme.preview });
+      glowOn(c, pvTint);
+      drawItems(ctx, segs, cam, { tint: pvTint });
       glowOff(c);
     });
   }
@@ -524,7 +529,9 @@ export function drawOverlay(c: SheetController) {
       const calm = c.labelA;
       const label = info?.label ?? "";
       // Leitung: Fangart, Länge und Winkel stehen in einer Zeile (ruhiger als drei); der Versatz Δx/Δy entfällt, Länge und Winkel sagen dasselbe
-      if (c.tool === "line" && c.hint) {
+      if (c.offSheet) {
+        drawReadout(c, ctx, x, y, [{ t: OFF_SHEET, a: 1 }]);
+      } else if (c.tool === "line" && c.hint) {
         drawReadout(c, ctx, x, y, [{ t: label ? `${label}, ${c.hint}` : c.hint, a: 0.55 + 0.45 * calm }]);
       } else {
         drawReadout(c, ctx, x, y, [
@@ -543,7 +550,7 @@ export function drawOverlay(c: SheetController) {
     if (d && c.ptrPx && (d[0] !== 0 || d[1] !== 0)) {
       const px = c.ptrPx;
       ctx.setTransform(c.dpr, 0, 0, c.dpr, 0, 0);
-      drawReadout(c, ctx, px.x, px.y, [{ t: `Δx ${num1(d[0])}  Δy ${num1(d[1])}`, a: 0.55 + 0.45 * c.labelA }]);
+      drawReadout(c, ctx, px.x, px.y, [c.offSheet ? { t: OFF_SHEET, a: 1 } : { t: `Δx ${num1(d[0])}  Δy ${num1(d[1])}`, a: 0.55 + 0.45 * c.labelA }]);
     } else if (c.hoverText && c.ptrPx && c.tool === "select" && !c.sim.active && !c.drag && hoverA > 0.02) {
       // Hover: eine Zeile Auskunft zum Objekt unter dem Zeiger (Leitung: Länge; Gerät: Kennzeichen, belegte Anschlüsse)
       ctx.setTransform(c.dpr, 0, 0, c.dpr, 0, 0);

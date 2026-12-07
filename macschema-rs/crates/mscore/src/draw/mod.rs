@@ -4,6 +4,7 @@
 pub(crate) mod align;
 pub mod array;
 pub mod autoconnect;
+mod bounds;
 pub mod clipboard;
 pub(crate) mod feedback;
 pub mod insert;
