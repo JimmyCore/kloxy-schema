@@ -98,10 +98,51 @@ pub fn window_event(w: &tauri::Window, e: &tauri::WindowEvent) {
     }
 }
 
+/// Schnelle Spur für kleine, häufige Aufträge (Tempo-Plan P5): Tauri schickt `invoke` über ein eigenes Protokoll
+/// (`fetch` an `ipc.localhost`), das unter WebView2 je Aufruf 2,5–3,5 ms kostet. Dieselbe Nachricht über
+/// `window.ipc.postMessage` (der Weg, den Tauri selbst nimmt, wenn das Protokoll fehlt) kostet 0,5 ms; die Antwort kommt
+/// per `eval`. Für grosse Antworten (Blattbilder, Listen) ist das Protokoll schneller, sie bleiben bei `invoke`.
+/// Der Schlüssel bleibt wie bei Tauri im Abschluss der Funktion, nur im Hauptfenster.
+const FAST_IPC: &str = r#"(() => {
+  const key = __KEY__;
+  const post = (cmd, payload) => new Promise((resolve, reject) => {
+    const I = window.__TAURI_INTERNALS__;
+    const ok = I.transformCallback((r) => { I.unregisterCallback(fail); resolve(r); }, true);
+    const fail = I.transformCallback((e) => { I.unregisterCallback(ok); reject(e); }, true);
+    window.ipc.postMessage(JSON.stringify({ cmd, callback: ok, error: fail, payload, options: {}, __TAURI_INVOKE_KEY__: key }));
+  });
+  Object.defineProperty(window, "__kxPost", { value: post });
+})();"#;
+
+/// Das Startskript der schnellen Spur mit dem Schlüssel dieser Sitzung.
+pub fn fast_ipc_script(key: &str) -> String {
+    FAST_IPC.replace("__KEY__", &serde_json::to_string(key).unwrap_or_default())
+}
+
+/// Das Hauptfenster aus `tauri.conf.json` (dort `create: false`), mit der schnellen Spur.
+pub fn main_window(app: &tauri::App) -> tauri::Result<()> {
+    let Some(cfg) = app.config().app.windows.iter().find(|w| w.label == "main").cloned() else { return Ok(()) };
+    tauri::WebviewWindowBuilder::from_config(app, &cfg)?.initialization_script(fast_ipc_script(app.invoke_key())).build()?;
+    Ok(())
+}
+
 /// Messlauf: Fenster vorne halten, sonst drosselt WebView2 die Bildwiederholung.
 pub fn keep_on_top(app: &tauri::App) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.set_always_on_top(true);
         let _ = w.set_focus();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// Der Schlüssel steht als JSON-Text im Skript, kein Platzhalter bleibt, die Nachricht trägt ihn wie bei Tauri.
+    #[test]
+    fn schnelle_spur_traegt_den_schluessel() {
+        let s = super::fast_ipc_script("ab\"c");
+        assert!(s.contains(r#"const key = "ab\"c";"#));
+        assert!(!s.contains("__KEY__"));
+        assert!(s.contains("__TAURI_INVOKE_KEY__: key"));
+        assert!(s.contains("window.ipc.postMessage"));
     }
 }

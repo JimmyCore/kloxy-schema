@@ -415,6 +415,13 @@ impl Workspace {
         out
     }
 
+    /// Wie [`input_answer`](Self::input_answer), für die Brücke: unveränderte grosse Felder leer (`draw::wire::InputWire`).
+    /// `have` ist die Nummer der letzten Antwort, die die Oberfläche bekommen hat.
+    pub fn input_wire(&mut self, ev: InputEv, have: u64) -> crate::draw::wire::InputWire {
+        let out = self.input_answer(ev);
+        self.input_sent.wire(out, have)
+    }
+
     fn input_core(&mut self, ev: InputEv) -> InputOut {
         let t = Instant::now();
         let mut out = InputOut { page: ev.page, sel_page: self.sel_page, ..Default::default() };

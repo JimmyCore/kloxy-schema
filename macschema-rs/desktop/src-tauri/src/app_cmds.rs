@@ -2,7 +2,7 @@
 
 use crate::kern::CoreHandle;
 use mscore::symbols::SymHit;
-use mscore::{CommandOut, InputEv, InputOut, Inspect, WorkspaceInfo};
+use mscore::{CommandOut, InputEv, Inspect, WorkspaceInfo};
 use tauri::ipc::Response;
 use tauri::State;
 
@@ -279,6 +279,8 @@ pub async fn take_follow(core: State<'_, CoreHandle>) -> Result<Option<mscore::F
 }
 
 #[tauri::command]
-pub async fn input(core: State<'_, CoreHandle>, ev: InputEv) -> Result<InputOut, String> {
-    core.call(move |c| c.input_answer(ev)).await
+/// Eingabe des Zeigers. `have`: Nummer der letzten Antwort, die die Oberfläche hat; unveränderte grosse Felder kommen
+/// dann leer (`mscore::draw::wire::InputWire`, Tempo-Plan P5).
+pub async fn input(core: State<'_, CoreHandle>, ev: InputEv, have: Option<u64>) -> Result<mscore::wire::InputWire, String> {
+    core.call(move |c| c.input_wire(ev, have.unwrap_or(0))).await
 }

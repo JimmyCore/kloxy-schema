@@ -9,8 +9,66 @@
 //! - 2 Platzhalter: Rechteck (f32 4), Beschriftung
 //! - 3 Bild: Rechteck (f32 4), Breite, Höhe (u32), RGBA
 
+use crate::draw::tools::InputOut;
 use msformat::doc::PageHeader;
-use msformat::draw::{Color, Fill, Item, Prim};
+use msformat::draw::{Color, Fill, Item, Prim, P};
+use serde::Serialize;
+
+/// Antwort auf eine Eingabe für die Brücke (Tempo-Plan P5): grosse Felder, die sich seit der letzten Antwort nicht
+/// geändert haben (Auswahl, Anhaltspunkte, Griffe, beim Ziehen die versteckten Objekte), kommen leer und stehen in
+/// `same`; die Oberfläche (`core.input` in `ipc.ts`) setzt sie aus ihrer letzten Antwort ein. Beim Ziehen eines Blocks
+/// sind das 8,6 statt 1,5 kB je Bewegung. Weggelassen wird nur, wenn die Oberfläche die letzte Antwort hat (`have`).
+#[derive(Serialize)]
+pub struct InputWire {
+    /// Nummer dieser Antwort (ab 1)
+    pub seq: u64,
+    /// Felder, die gleich sind wie in der Antwort `have` und deshalb leer kommen
+    pub same: Vec<&'static str>,
+    #[serde(flatten)]
+    pub out: InputOut,
+}
+
+/// Was die letzte Antwort an grossen Feldern trug.
+#[derive(Default)]
+pub struct InputSent {
+    seq: u64,
+    selection: Vec<usize>,
+    grips: Vec<(P, u8)>,
+    handles: Vec<(P, u8)>,
+    hidden: Option<Vec<usize>>,
+}
+
+/// Ein Feld leeren, wenn es gleich ist wie zuletzt gesendet (und nicht leer); sonst als zuletzt gesendet merken.
+fn strip<T: Clone + PartialEq>(base: bool, name: &'static str, same: &mut Vec<&'static str>, sent: &mut Vec<T>, cur: &mut Vec<T>) {
+    if base && !cur.is_empty() && sent == cur {
+        cur.clear();
+        same.push(name);
+    } else {
+        *sent = cur.clone();
+    }
+}
+
+impl InputSent {
+    /// Die Antwort für die Brücke; `have` ist die Nummer der letzten Antwort, die die Oberfläche bekommen hat (0: keine).
+    pub fn wire(&mut self, mut out: InputOut, have: u64) -> InputWire {
+        let base = have != 0 && have == self.seq;
+        let mut same = Vec::new();
+        strip(base, "selection", &mut same, &mut self.selection, &mut out.selection);
+        strip(base, "grips", &mut same, &mut self.grips, &mut out.grips);
+        strip(base, "handles", &mut same, &mut self.handles, &mut out.handles);
+        // versteckte Objekte nur von Ziehen zu Ziehen; ohne Ziehen in der letzten Antwort gibt es nichts zum Einsetzen
+        match out.drag.as_mut() {
+            Some(d) => {
+                let mut sent = self.hidden.take().unwrap_or_default();
+                strip(base, "drag.hidden", &mut same, &mut sent, &mut d.hidden);
+                self.hidden = Some(sent);
+            }
+            None => self.hidden = None,
+        }
+        self.seq += 1;
+        InputWire { seq: self.seq, same, out }
+    }
+}
 
 struct W(Vec<u8>);
 

@@ -40,6 +40,7 @@ fn main() {
         .on_window_event(startup::window_event)
         .setup(move |app| {
             let _ = cell.set(app.handle().clone());
+            startup::main_window(app)?;
             if is_bench {
                 startup::keep_on_top(app);
             }
