@@ -20,8 +20,13 @@ der Engine in `docs/kloxy-engine-plan.md`. Mit dem Nutzer Deutsch (Schweiz, ohne
 
 ## Prüfen
 
-- `powershell -ExecutionPolicy Bypass -File macschema-rs\tools\check.ps1`: Formatierung, Clippy ohne Warnungen, alle
-  Tests, TypeScript. `-Schnell` ohne Tests. Erst wenn es durchläuft, ist etwas fertig.
+- `powershell -ExecutionPolicy Bypass -File macschema-rs\tools\check.ps1` in Stufen (`docs/test-plan.md`):
+  während der Arbeit `-Crate msproject` (nur diese Crates, unter 1 min); vor jedem Commit ohne Schalter (Formatierung,
+  Clippy, alle Tests, TypeScript, ~3 min); vor dem Merge nach main `-Tief` (dazu die tiefen Proben `tief_…`).
+  `-Schnell` ohne Tests. Erst wenn die Stufe vor dem Commit durchläuft, ist etwas fertig.
+- Tests: fehlende Testdaten sind ein Fehler, nicht still überspringen; Rasterproben und «alle Blätter» heissen
+  `tief_…` mit `#[ignore = "tief: …"]`; ein Test über 5 s ist entweder Fach (dann schneller machen) oder eine tiefe
+  Probe. Vor einem neuen Test im Bereich suchen, ob es schon einen gibt.
 - Tests und Proben laufen nie mit dem echten `APPDATA` des Nutzers (check.ps1 setzt ein leeres Profil). Eine laufende
   App zum Testen bekommt eigenes `APPDATA` und `WEBVIEW2_USER_DATA_FOLDER`.
 - Messlatte der KI (Etappe E0): `tools\messlatte.ps1` führt feste Aufträge mit echtem Modell aus und schreibt Runden,
