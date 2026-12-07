@@ -26,9 +26,20 @@ fn open_copy(tag: &str) -> (Workspace, PathBuf) {
     let _ = std::fs::remove_dir_all(&dir);
     let dst = dir.join("Schema_A3.ewf");
     copy_dir(&src, &dst);
-    let w = Workspace::open(&dst);
+    let mut w = Workspace::open(&dst);
     assert!(w.is_open(), "{:?}", w.error);
+    big_page(&mut w, 12);
     (w, dst)
+}
+
+/// Die Fälle zeichnen auch auf einer Testfläche weit neben dem Formular und dicht am Rand. Das Blatt ist die Seite (Regel
+/// `OffSheet` in `msproject::rules`, dort an der echten Seite geprüft); das Testblatt bekommt darum eine Seite, die
+/// Formular und Testfläche fasst.
+fn big_page(w: &mut Workspace, page: i64) {
+    let s = w.session.as_mut().expect("Projekt offen");
+    s.ensure_loaded(page).expect("Blatt");
+    s.doc_mut(page).expect("Blatt").set_header("paper", "-10000 -10000 30000 30000");
+    w.touch(page);
 }
 
 #[test]
@@ -493,6 +504,7 @@ fn drafter_flow_from_the_schema() {
     w.save().unwrap();
     let mut w2 = Workspace::open(&path);
     assert!(w2.is_open());
+    big_page(&mut w2, 12);
     assert!(exec_arg(&mut w2, "plc.refresh", None).ok);
     let ov = plc::overview(&w2);
     assert_eq!(ov.stations.len(), 1);
@@ -656,6 +668,7 @@ fn f2_reopen_without_saving_the_drawing_leaves_no_phantoms() {
     assert_eq!(plc::overview(&w).stations.len(), 1);
     drop(w);
     let mut w2 = Workspace::open(&path);
+    big_page(&mut w2, 12);
     mscore::plc::on_open(&mut w2);
     let ov = plc::overview(&w2);
     assert!(ov.stations.is_empty(), "nichts gezeichnet, nichts in den Daten: {:?}", cards_of(&w2));

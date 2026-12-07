@@ -198,7 +198,7 @@ fn a_device_is_placed_from_an_article_with_its_symbol_type_and_terminal_names() 
     w.start_place_article("QUINT-PS 24", &src).unwrap();
     let len = w.session.as_ref().unwrap().doc(page).unwrap().objects.len();
     let before: std::collections::HashSet<_> = w.session.as_ref().unwrap().model(page).unwrap().devices.iter().map(|d| d.symbol).collect();
-    let ev = |kind: &str| mscore::InputEv { kind: kind.into(), page, x: 37.0, y: -233.0, tol: 3.0, shift: false, alt: true, ctrl: false };
+    let ev = |kind: &str| mscore::InputEv { kind: kind.into(), page, x: 1237.0, y: 704.0, tol: 3.0, shift: false, alt: true, ctrl: false };
     w.input(ev("move"));
     let out = w.input(ev("down"));
     assert!(out.committed.is_some(), "{:?}", w.flags());

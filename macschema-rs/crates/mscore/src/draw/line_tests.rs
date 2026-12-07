@@ -11,7 +11,9 @@ const PAGE: i64 = 12;
 
 fn open_sample() -> Workspace {
     let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/Schema_A3.ewf");
-    Workspace::open(&p)
+    let mut w = Workspace::open(&p);
+    super::big_test_page(&mut w, PAGE);
+    w
 }
 
 fn ev(kind: &str, x: f64, y: f64) -> InputEv {

@@ -24,8 +24,21 @@ fn open(tag: &str) -> Workspace {
     let _ = std::fs::remove_dir_all(&dir);
     let dst = dir.join("Schema_A3.ewf");
     copy_dir(&src, &dst);
-    Workspace::open(&dst)
+    let mut w = Workspace::open(&dst);
+    big_page(&mut w, PAGE);
+    w
 }
+
+/// Die Fälle zeichnen auch auf einer Testfläche weit neben dem Formular und dicht am Rand. Das Blatt ist die Seite (Regel
+/// `OffSheet` in `msproject::rules`, dort an der echten Seite geprüft); das Testblatt bekommt darum eine Seite, die
+/// Formular und Testfläche fasst.
+fn big_page(w: &mut Workspace, page: i64) {
+    let s = w.session.as_mut().expect("Projekt offen");
+    s.ensure_loaded(page).expect("Blatt");
+    s.doc_mut(page).expect("Blatt").set_header("paper", "-10000 -10000 30000 30000");
+    w.touch(page);
+}
+
 fn ev(kind: &str, x: f64, y: f64) -> InputEv {
     InputEv { kind: kind.into(), page: PAGE, x, y, tol: 3.0, shift: false, alt: false, ctrl: false }
 }

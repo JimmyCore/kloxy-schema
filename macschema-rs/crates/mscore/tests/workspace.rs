@@ -56,6 +56,16 @@ fn device_point(w: &mut Workspace, page: i64) -> [f64; 2] {
     panic!("kein Gerät auf Blatt {page}");
 }
 
+/// Die Fälle zeichnen auch auf einer Testfläche weit neben dem Formular und dicht am Rand. Das Blatt ist die Seite (Regel
+/// `OffSheet` in `msproject::rules`, dort an der echten Seite geprüft); das Testblatt bekommt darum eine Seite, die
+/// Formular und Testfläche fasst.
+fn big_page(w: &mut Workspace, page: i64) {
+    let s = w.session.as_mut().expect("Projekt offen");
+    s.ensure_loaded(page).expect("Blatt");
+    s.doc_mut(page).expect("Blatt").set_header("paper", "-10000 -10000 30000 30000");
+    w.touch(page);
+}
+
 #[test]
 fn opens_with_page_kinds() {
     let w = Workspace::open(&work_copy("open"));
@@ -271,6 +281,7 @@ fn symbol_book_finds_libraries_and_searches() {
 #[test]
 fn place_tool_sets_a_device_with_a_tag_and_undo_removes_it() {
     let mut w = Workspace::open(&work_copy("place"));
+    big_page(&mut w, 12);
     let n0 = count(&w, 12);
     let id = w.book.search("schütz", false, 5).first().expect("Schütz").id.clone();
     let r = exec_arg(&mut w, "tool.place", Some(&id));
@@ -300,6 +311,7 @@ fn place_tool_sets_a_device_with_a_tag_and_undo_removes_it() {
 #[test]
 fn device_tag_can_be_changed_with_undo() {
     let mut w = Workspace::open(&work_copy("tag"));
+    big_page(&mut w, 12);
     let id = w.book.search("schütz", false, 5).first().unwrap().id.clone();
     exec_arg(&mut w, "tool.place", Some(&id));
     w.input(ev("down", 12, 130.0, 90.0));
@@ -949,6 +961,7 @@ fn snap_track_pulls_pointer_onto_axis_of_start_point() {
 #[test]
 fn autoconnect_proposes_links_for_a_placed_device_and_enter_draws_them_in_one_step() {
     let mut w = Workspace::open(&work_copy("autocon"));
+    big_page(&mut w, 12);
     let id = w.book.search("schütz", false, 5).first().expect("Schütz").id.clone();
     exec_arg(&mut w, "tool.place", Some(&id));
     let before: Vec<[f64; 2]> = w.pin_marks(12).into_iter().map(|m| m.0).collect();
@@ -1002,6 +1015,7 @@ fn autoconnect_proposes_links_for_a_placed_device_and_enter_draws_them_in_one_st
 #[test]
 fn autoconnect_app_scenario_draws_visible_wire() {
     let mut w = Workspace::open(&work_copy("autoapp"));
+    big_page(&mut w, 12);
     exec(&mut w, "tool.line");
     w.input(ev("down", 12, 160.0, 154.0));
     w.input(ev("down", 12, 130.0, 154.0));
@@ -1257,6 +1271,7 @@ fn input_reports_the_kind_of_the_snap_point() {
 fn a_rotated_device_bound_into_a_wire_survives_save_and_reopen() {
     let orig = work_copy("placeroundtrip");
     let mut w = Workspace::open(&orig);
+    big_page(&mut w, 12);
     let id = w.book.search("schliesser", false, 5).first().expect("Schliesser").id.clone();
     assert!(exec_arg(&mut w, "tool.place", Some(&id)).ok);
     assert!(exec(&mut w, "tool.place.rotate").ok);

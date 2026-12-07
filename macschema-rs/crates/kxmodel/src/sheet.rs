@@ -429,6 +429,49 @@ impl Sheet {
         matches!(self.what(id), What::Text(_))
     }
 
+    /// Umriss eines Elements: ein Gerät mit allen Teilen (gleich welcher Teil genannt ist), eine Leitung oder Linie über
+    /// ihre Enden, eine Grafik über ihre Ecken, ein Punkt oder Text an seiner Stelle. `None` für Formular, Listenfelder
+    /// und Unbekanntes.
+    pub fn extent(&self, id: ElementId) -> Option<Rect> {
+        let pt = |p: P| [p[0], p[1], p[0], p[1]];
+        let span = |a: P, b: P| [a[0].min(b[0]), a[1].min(b[1]), a[0].max(b[0]), a[1].max(b[1])];
+        if let Some(d) = self.device_of(id) {
+            return Some(d.bbox.or(d.frame).unwrap_or(pt(d.at)));
+        }
+        match self.what(id) {
+            What::Wire(i) => self.wires.get(*i).map(|w| span(w.a, w.b)),
+            What::Line(i) | What::Shape(i) => self
+                .shapes
+                .get(*i)
+                .and_then(|s| s.bbox.or(s.ends.map(|(a, b)| span(a, b))).or_else(|| s.points.iter().map(|p| pt(*p)).reduce(|a, b| [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]))),
+            What::Junction(i) => self.junctions.get(*i).map(|j| pt(j.at)),
+            What::Text(i) => self.texts.get(*i).map(|t| pt(t.at)),
+            What::Loose(i) => self.loose_texts.get(*i).and_then(|t| t.at).map(pt),
+            _ => None,
+        }
+    }
+
+    /// Elemente, die nicht ganz in `area` liegen (bis auf 0,5 pt): zuerst die Geräte (je einmal, mit ihrer Kennung), dann
+    /// Leitungen, Grafik, Punkte und Texte, je in Zeichenreihenfolge. Ein verschobenes Gerät zieht seine Leitungen mit;
+    /// genannt wird zuerst das Gerät.
+    pub fn outside(&self, area: Rect) -> Vec<ElementId> {
+        let inside = |r: Rect| r[0] >= area[0] - 0.5 && r[1] >= area[1] - 0.5 && r[2] <= area[2] + 0.5 && r[3] <= area[3] + 0.5;
+        let mut out: Vec<ElementId> = self.devices.iter().filter(|d| self.extent(d.id).is_some_and(|r| !inside(r))).map(|d| d.id).collect();
+        self.sort_by_order(&mut out);
+        let others = self
+            .wires
+            .iter()
+            .map(|w| w.id)
+            .chain(self.shapes.iter().map(|s| s.id))
+            .chain(self.junctions.iter().map(|j| j.id))
+            .chain(self.texts.iter().map(|t| t.id))
+            .chain(self.loose_texts.iter().map(|t| t.id));
+        let mut rest: Vec<ElementId> = others.filter(|id| self.extent(*id).is_some_and(|r| !inside(r))).collect();
+        self.sort_by_order(&mut rest);
+        out.extend(rest);
+        out
+    }
+
     /// Anfang und Ende einer Leitung oder dünnen Linie.
     pub fn line_ends(&self, id: ElementId) -> Option<(P, P)> {
         match self.what(id) {
