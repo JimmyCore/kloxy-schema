@@ -1,6 +1,6 @@
 # Tempo-Plan: flüssig bei grossen Schemata, in EWF und kloxy
 
-Stand 2026-12-07 (P1, P3 und aus P4 die Netze einmal je Stand, die Blatt-Fakten und die Befunde je Blatt-Stand umgesetzt und nachgemessen, Abschnitte 5.1–5.5; aus P2 der Arbeiter für Nachlauf und Listen, 5.6). Gehört zum [Engine-Plan](kloxy-engine-plan.md) (Abschnitt 3.7, Etappe T1) und nimmt die
+Stand 2026-12-07 (P1, P3 und aus P4 die Netze einmal je Stand, die Blatt-Fakten und die Befunde je Blatt-Stand umgesetzt und nachgemessen, Abschnitte 5.1–5.5; aus P2 der Arbeiter für Nachlauf und Listen, 5.6, und die Blattbilder neben dem Kern, 5.7). Gehört zum [Engine-Plan](kloxy-engine-plan.md) (Abschnitt 3.7, Etappe T1) und nimmt die
 Tempo-Etappen A3–A5 des [Architektur-Plans](architektur-plan.md) auf. Gilt für alle Sitzungen, die am Kern oder an
 der Blattansicht arbeiten.
 
@@ -429,10 +429,57 @@ längste Wartezeit einer Mausbewegung bis zur Antwort):
 | Loslassen bis neues Bild fertig | 22–35 ms | 22–35 ms (unverändert) |
 
 **Was bleibt:**
-- Ändert der Nachlauf Blätter, holt die Oberfläche diese neu. Das Bild eines Blatts rechnet der Kern-Thread (~20–25 ms
-  je Blatt am Referenzschema). Das ist die Spitze beim Blockziehen.
+- Ändert der Nachlauf Blätter, holt die Oberfläche diese neu: ~20–35 ms je Blatt, die Spitze beim Blockziehen. Die
+  Annahme, das sei die Rechenzeit des Bilds im Kern, war falsch (siehe 5.7): gerechnet sind es 1–4 ms, der Rest ist
+  Brücke und Dekodieren in der Oberfläche.
 - Der schreibende Teil des Nachlaufs (6–7 ms).
 - Nächste Schritte: die Bilder geänderter Blätter im Arbeiter, die schlanke Brücke (P5).
+
+### 5.7 Ergebnis P2: Blattbilder neben dem Kern (2026-12-07)
+
+**Gebaut:**
+- Der Befehl `page` holt im Kern-Thread nur eine Lese-Kopie (`Workspace::page_job`). Zeichenliste, SPS-Hinweise und
+  Kodierung rechnet `PageJob::run` daneben (Tauri `spawn_blocking`). Die neue Zeichenliste geht ohne Warten zurück in
+  den Zwischenspeicher des Kerns (`Workspace::take_page`, `CoreHandle::post`).
+- Kern und Oberfläche rufen dieselbe Funktion: `page_items` und `page_bytes` laufen über `PageJob`.
+- Die Zeichenliste gilt zu `page_gen` und zum Blatt-Stand (`Doc::gen`). So nimmt ein anderes geöffnetes Projekt mit
+  denselben Blattnummern nie ein verspätetes Bild des vorigen.
+- Die Symbolsuche der Anwendung (`SymbolLookupFn`) ist jetzt `Arc`. Die Lese-Kopie teilt sie, damit Listenblätter
+  auch daneben mit Gehäusen und Geräten gezeichnet werden.
+
+Tests (`mscore/src/draw/pagejob_tests.rs`, Beispielprojekt):
+- Ein Bild aus einem anderen Thread ist byte-gleich wie im Kern, und seine Zeichenliste landet im Zwischenspeicher.
+- Ein Bild zu einem älteren Stand bleibt draussen, ebenso eines aus einem anderen Arbeitsbereich. Die Gegenprobe ohne
+  Blatt-Stand schlägt fehl.
+
+**Gemessen** (Referenzschema, alle 173 Blätter, Bild frisch im Kern):
+
+| Bild eines Blatts | Zeit | Grösse |
+|---|---|---|
+| Median | 4 ms | 207 kB |
+| 90 % der Blätter | ≤ 7 ms | |
+| Blatt 731 (Liste) | 30–50 ms | 1,8 MB |
+| Blatt 1 (Deckblatt mit Bildern) | 530–760 ms | 7,8 MB |
+
+- Vorher hielt ein Blatt wie das Deckblatt den Kern bis 0,8 s an: keine Bewegung, kein Fang, kein Befehl in der Zeit.
+  Jetzt läuft es daneben.
+- Beim Ziehen und Blockziehen (Blätter 205 und 210) ist kein Unterschied messbar, die Streuung unter Last ist grösser.
+  Das Laden eines Blatts in der Oberfläche teilt sich auf in:
+
+  | Laden eines Blatts | Zeit |
+  |---|---|
+  | Bild rechnen | 1–4 ms |
+  | Holen (Brücke, Warten) | 11–38 ms |
+  | Dekodieren, Sperren, Anschlusspunkte (im Browser-Thread) | 9–16 ms |
+
+  Die Spitze beim Blockziehen (50–100 ms Wartezeit einer Bewegung, davon im Kern 2–5 ms) entsteht also in Brücke und
+  Oberfläche.
+
+**Was bleibt:**
+- Brücke: Ein Blatt geht als ein Puffer von 0,2–1,8 MB durch die IPC. Danach folgen zwei weitere Aufrufe
+  (`lockedFrames`, `pinOverlay`). Das ist der nächste Schritt, P5.
+- Das Dekodieren läuft im Browser-Thread und hält Antworten auf Bewegungen auf. Es könnte in einen Web Worker, oder
+  geänderte Blätter kommen nur noch als Unterschied.
 
 ## 6. Was wir bewusst nicht tun
 

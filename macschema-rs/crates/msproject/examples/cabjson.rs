@@ -7,7 +7,7 @@ fn main() {
     let a: Vec<String> = std::env::args().collect();
     let mut s = msformat::session::Session::open(std::path::Path::new(&a[1])).unwrap();
     let lib = Library::open(std::path::Path::new(&a[2]));
-    s.symbol_lookup = Some(Box::new(move |id: &str| lib.find(id).and_then(|p| SymbolFile::load(&p).ok())));
+    s.symbol_lookup = Some(std::sync::Arc::new(move |id: &str| lib.find(id).and_then(|p| SymbolFile::load(&p).ok())));
     let pages: Vec<i64> = s.page_list().iter().map(|p| p.0).collect();
     for n in &pages {
         let _ = s.ensure_loaded(*n);
