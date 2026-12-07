@@ -9,6 +9,7 @@
 use super::Session;
 use crate::doc::Doc;
 use crate::num::fmt_nums;
+use kxmodel::ElementId;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 type P = [f64; 2];
@@ -68,23 +69,66 @@ fn on_segment(p: P, a: P, b: P, tol: f64) -> bool {
 }
 
 /// A planned change of the wires on one page.
-#[derive(Default, Clone, Debug)]
+#[derive(Default, Clone, Debug, PartialEq)]
 pub struct WireEdit {
-    /// existing lines with new geometry (indices before the edit)
-    pub change: Vec<(usize, [f64; 4])>,
-    /// lines to delete (indices before the edit)
-    pub remove: Vec<usize>,
+    /// existing lines with new geometry
+    pub change: Vec<(ElementId, [f64; 4])>,
+    /// lines to delete
+    pub remove: Vec<ElementId>,
     /// new segments
     pub add: Vec<[f64; 4]>,
     /// junction dots to move
-    pub dots: Vec<(usize, P)>,
+    pub dots: Vec<(ElementId, P)>,
     /// the new segments take the style of this line
-    pub style_from: Option<usize>,
+    pub style_from: Option<ElementId>,
     /// per new segment: the line whose style it takes (falls back to `style_from`)
-    pub add_from: Vec<usize>,
+    pub add_from: Vec<ElementId>,
+}
+
+/// The same plan with places in the object list (the planning walks the list).
+#[derive(Default, Clone, Debug)]
+struct SlotEdit {
+    change: Vec<(usize, [f64; 4])>,
+    remove: Vec<usize>,
+    add: Vec<[f64; 4]>,
+    dots: Vec<(usize, P)>,
+    style_from: Option<usize>,
+    add_from: Vec<usize>,
+}
+
+impl SlotEdit {
+    /// The plan in ids (`ids`: the ids of the page in list order).
+    fn ids(self, ids: &[u32]) -> WireEdit {
+        let id = |i: usize| ElementId::from_u32(ids[i]);
+        WireEdit {
+            change: self.change.into_iter().map(|(i, l)| (id(i), l)).collect(),
+            remove: self.remove.into_iter().map(id).collect(),
+            add: self.add,
+            dots: self.dots.into_iter().map(|(i, p)| (id(i), p)).collect(),
+            style_from: self.style_from.map(id),
+            add_from: self.add_from.into_iter().map(id).collect(),
+        }
+    }
 }
 
 impl WireEdit {
+    /// The plan in places of `doc` (what is no longer there falls away; a style taken from such a line falls back to
+    /// `style_from`).
+    fn slots(&self, doc: &Doc) -> SlotEdit {
+        let at: HashMap<u32, usize> = doc.ids().into_iter().enumerate().map(|(i, id)| (id, i)).collect();
+        let slot = |id: &ElementId| at.get(&id.as_u32()).copied();
+        SlotEdit {
+            change: self.change.iter().filter_map(|(i, l)| Some((slot(i)?, *l))).collect(),
+            remove: self.remove.iter().filter_map(slot).collect(),
+            add: self.add.clone(),
+            dots: self.dots.iter().filter_map(|(i, p)| Some((slot(i)?, *p))).collect(),
+            style_from: self.style_from.as_ref().and_then(slot),
+            add_from: self.add_from.iter().map(|i| slot(i).unwrap_or(usize::MAX)).collect(),
+        }
+    }
+}
+
+impl SlotEdit {
     /// All points where a vertex was created, moved or removed.
     fn touched(&self, doc: &Doc) -> Vec<P> {
         let mut v: Vec<P> = Vec::new();
@@ -135,7 +179,7 @@ impl Session {
         if on_pin(doc, p) || same(p, to) {
             return None;
         }
-        let mut e = WireEdit { style_from: Some(idx), ..Default::default() };
+        let mut e = SlotEdit { style_from: Some(idx), ..Default::default() };
         for (i, w) in ends_at(doc, p, None) {
             let l = line_of(doc, i)?;
             let far = if w == 0 { [l[2], l[3]] } else { [l[0], l[1]] };
@@ -151,7 +195,7 @@ impl Session {
         for d in dots_at(doc, p) {
             e.dots.push((d, to));
         }
-        Some(e)
+        Some(e.ids(&doc.ids()))
     }
 
     /// Moving the whole segment `idx` by `t`. Perpendicular neighbours are
@@ -166,7 +210,7 @@ impl Session {
         }
         let (a, b) = ([l[0], l[1]], [l[2], l[3]]);
         let (a2, b2) = ([a[0] + t[0], a[1] + t[1]], [b[0] + t[0], b[1] + t[1]]);
-        let mut e = WireEdit { style_from: Some(idx), ..Default::default() };
+        let mut e = SlotEdit { style_from: Some(idx), ..Default::default() };
         let mut chg: BTreeMap<usize, [f64; 4]> = BTreeMap::new();
         chg.insert(idx, [a2[0], a2[1], b2[0], b2[1]]);
         let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
@@ -206,7 +250,7 @@ impl Session {
             }
         }
         e.change = chg.into_iter().collect();
-        Some(e)
+        Some(e.ids(&doc.ids()))
     }
 
     /// Applies a planned edit. `auto_dots`: set junction dots where needed.
@@ -219,6 +263,7 @@ impl Session {
     /// index of before the edit ends up (None = removed).
     pub(crate) fn apply_wire_edit_map(&mut self, num: i64, e: &WireEdit, auto_dots: bool) -> (Vec<Option<usize>>, Vec<kxmodel::ElementId>) {
         let Some(doc) = self.doc(num) else { return (vec![], vec![]) };
+        let e = &e.slots(doc);
         let n0 = doc.objects.len();
         let mut map: Vec<Option<usize>> = (0..n0).map(Some).collect();
         let fallback = e.style_from.and_then(|i| doc.objects.get(i)).map(|o| o.style.clone()).unwrap_or_else(super::default_line_style);
@@ -404,8 +449,7 @@ impl Session {
     /// (eckig / direkt / 45° / automatisch).
     pub fn plan_reroute_chain(&self, num: i64, chain: &[kxmodel::ElementId], route: &dyn Fn(P, P) -> Vec<P>) -> Option<WireEdit> {
         let (a, b) = self.chain_ends(num, chain)?;
-        let slots = self.doc(num)?.slots_of(chain);
-        let mut e = WireEdit { style_from: slots.first().copied(), remove: slots, ..Default::default() };
+        let mut e = WireEdit { style_from: chain.first().copied(), remove: chain.to_vec(), ..Default::default() };
         for s in route(a, b).windows(2) {
             if !same(s[0], s[1]) {
                 e.add.push([s[0][0], s[0][1], s[1][0], s[1][1]]);
@@ -426,8 +470,12 @@ impl Session {
     }
 
     pub fn plan_move_attached_slots(&self, num: i64, moved: &[usize], d: P, route: &dyn Fn(P, P, bool) -> Vec<P>) -> WireEdit {
-        let mut e = WireEdit::default();
-        let Some(doc) = self.doc(num) else { return e };
+        let Some(doc) = self.doc(num) else { return WireEdit::default() };
+        Self::plan_move(doc, moved, d, route).ids(&doc.ids())
+    }
+
+    fn plan_move(doc: &Doc, moved: &[usize], d: P, route: &dyn Fn(P, P, bool) -> Vec<P>) -> SlotEdit {
+        let mut e = SlotEdit::default();
         if d[0].abs() < EPS && d[1].abs() < EPS {
             return e;
         }

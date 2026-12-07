@@ -155,7 +155,7 @@ fn base_tool_specs(p: &Perms) -> Vec<ToolSpec> {
         v.push(tool("list_pages", "Listet alle Blätter des Projekts (Nummer und Titel).", json!({}), &[]));
         v.push(tool(
             "get_page",
-            "Liefert den Inhalt eines Blatts: Papier, Zeichenrahmen ('frame'), gesperrte Formularteile ('locked'), Geräte mit Handle, Kennzeichen, Rahmen und Anschlusspunkten, Leitungen und Texte. Ohne page das Blatt des Nutzers. Ein volles Blatt ist gross: lies zuerst mit overview=true (Geräte ohne Anschlüsse, Leitungen und Texte nur gezählt) und dann mit 'area' nur den Bereich, in dem du arbeitest.",
+            "Liefert den Inhalt eines Blatts: Papier, Zeichenrahmen ('frame'), gesperrte Formularteile ('locked'), Geräte mit Handle, Kennzeichen, Rahmen und Anschlusspunkten, Leitungen und Texte. Jede Leitung nennt unter 'ends', woran ihr Leiter an beiden Enden hängt ('-K1:13', 'Punkt', 'Durchgang', 'Stoss'); 'frei' oder 'auf Leitung ohne Punkt' heisst: dort ist nichts verbunden. Ohne page das Blatt des Nutzers. Ein volles Blatt ist gross: lies zuerst mit overview=true (Geräte ohne Anschlüsse, Leitungen und Texte nur gezählt) und dann mit 'area' nur den Bereich, in dem du arbeitest.",
             json!({
                 "page": { "type": "integer", "description": "Blattnummer" },
                 "area": { "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4, "description": "Nur dieser Bereich [x0, y0, x1, y1]: Geräte, Leitungen, Punkte und Texte, die ihn berühren" },

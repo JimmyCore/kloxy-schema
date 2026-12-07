@@ -13,13 +13,14 @@ fn potentials_and_check() {
     // the L1 interruption point on page 10 and its counterpart on page 11 share one potential
     s.ensure_loaded(10).unwrap();
     let doc = s.doc(10).unwrap();
-    let ans = doc.objects.iter().position(|o| o.raw_kind() == "sAns" && o.raw_int("sym") == Some(7)).unwrap();
+    let id = |i: usize| kxmodel::ElementId::from_u32(doc.ids()[i]);
+    let ans = id(doc.objects.iter().position(|o| o.raw_kind() == "sAns" && o.raw_int("sym") == Some(7)).unwrap());
     let p = pot.of_object(10, ans).expect("pin in a net");
     let pages = pot.pages_of(p);
     assert!(pages.contains(&10) && pages.contains(&11), "{pages:?}");
     assert!(pot.name(p).contains("L1"), "{}", pot.name(p));
     // N and L1 are different potentials
-    let n_ans = doc.objects.iter().position(|o| o.raw_kind() == "sAns" && o.raw_int("sym") == Some(10)).unwrap();
+    let n_ans = id(doc.objects.iter().position(|o| o.raw_kind() == "sAns" && o.raw_int("sym") == Some(10)).unwrap());
     assert_ne!(pot.of_object(10, n_ans), Some(p));
     let f = s.check_connections().unwrap();
     for x in &f {
@@ -170,14 +171,13 @@ fn terminal_on_wire() {
     // the terminal's connection lies on the wire: same potential as the wire
     let pot = s.potentials().unwrap();
     let doc = s.doc(12).unwrap();
-    // die Netze rechnen noch mit Plätzen (Etappe E2.4)
-    let slots: Vec<usize> = r.iter().filter_map(|i| doc.slot_of(i.as_u32())).collect();
-    let ans = slots.iter().copied().find(|i| doc.objects[*i].raw_kind() == "sAns").expect("connection");
+    let ans = r.iter().copied().find(|i| doc.obj(*i).is_some_and(|o| o.raw_kind() == "sAns")).expect("connection");
     let wire = doc.objects.iter().position(|o| o.raw_kind() == "Line" && o.raw_nums("line").map(|v| v[0] == w[0] && v[1].min(v[3]) <= y && v[1].max(v[3]) >= y).unwrap_or(false)).expect("wire");
+    let wire = kxmodel::ElementId::from_u32(doc.ids()[wire]);
     assert_eq!(pot.of_object(12, ans), pot.of_object(12, wire));
     // the terminal is connected on both sides
     let f = s.check_connections().unwrap();
-    assert!(!f.iter().any(|x| x.page == 12 && x.text.contains("nicht angeschlossen") && x.objs.iter().any(|o| slots.contains(o))), "{:?}", f);
+    assert!(!f.iter().any(|x| x.page == 12 && x.text.contains("nicht angeschlossen") && x.objs.iter().any(|o| r.contains(o))), "{:?}", f);
     s.save().unwrap();
     verify(&dir, 0);
 }

@@ -8,7 +8,7 @@
 //! `device.sym()`), führt es noch Listenplätze. Seit E2 sind Kennungen fest, Plätze nicht; auch diese Zahl darf nur
 //! sinken. Seit E2.2b zählen auch die Schreibwege der `Session` mit Plätzen (`delete_objects_slots` …) und die Auswahl als
 //! Plätze (`sel()`, `select(`). Seit E2.3c liefern `place_symbol`, `paste` und alle `add_…` Kennungen: Ausserhalb von
-//! Tests gibt es keine Schreibwege mit Plätzen mehr. Was noch zählt, sind Datensatz/Gerät und die Netze (Etappe E2.4).
+//! Tests gibt es keine Schreibwege mit Plätzen mehr. Seit E2.4 führen auch die Netze Kennungen. Was noch zählt, ist Datensatz/Gerät (Etappe E2.5).
 //!
 //! Dritte Sperrklinke (Regel M2): EWF-Begriffe ausserhalb von `msformat`, also Symbolarten (`KindCode`), Namen der
 //! Objektarten (`kind_name`, `field_kind`, `field_from_kind`), Listenfamilien (`list_of`) und die EWF-Seitentabelle
@@ -18,7 +18,7 @@
 use std::path::{Path, PathBuf};
 
 /// Höchstzahl der Umrechnungen Handle/Kennung und Datensatz/Gerät ausserhalb von `msformat` (ohne Tests und Proben).
-const BRIDGE_LIMIT: usize = 53;
+const BRIDGE_LIMIT: usize = 49;
 
 /// Höchstzahl der EWF-Begriffe ausserhalb von `msformat` (ohne Tests und Proben).
 const EWF_LIMIT: usize = 33;

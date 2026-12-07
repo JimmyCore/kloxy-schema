@@ -8,12 +8,14 @@
 //! Regel für die Schichten darüber: Fachlogik fragt das Modell, nicht die Rohzeilen einer Datei (`get("kind")`,
 //! `nums("pt")`, `kind() == "Symb"`). Ein Test in `msformat` zählt die verbleibenden Rohzugriffe.
 
+mod conductor;
 mod header;
 mod id;
 mod kind;
 pub mod op;
 mod sheet;
 
+pub use conductor::{Conductor, End, Net};
 pub use header::PageHeader;
 pub use id::{DeviceId, ElementId};
 pub use kind::{Align, Class, Field, FieldKind, Role};

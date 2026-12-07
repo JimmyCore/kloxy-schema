@@ -178,7 +178,7 @@ fn an_arrow_at_the_suction_port_must_point_to_the_pump_and_the_model_is_compared
     assert!(g.findings.iter().any(|f| f.text.contains("vom Eintritt weg")), "{:?}", g.findings);
     // turned round: fine
     let n = g.arrows[0].obj;
-    s.delete_objects_slots(73, &[n]);
+    s.delete_objects(73, &[n]);
     place_arrow(&mut s, 73, hv, far, a, [a[0] - 75.0, a[1]], true).unwrap();
     let g = build(&s, 73, &table, &ports, &find);
     assert!(!g.findings.iter().any(|f| f.text.contains("Eintritt")), "{:?}", g.findings);

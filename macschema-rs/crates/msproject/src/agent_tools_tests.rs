@@ -484,6 +484,26 @@ fn the_feeder_tool_draws_terminals_cable_and_device_in_their_bands() {
     let _ = std::fs::remove_dir_all(&tmp);
 }
 
+/// Etappe E2.4: `get_page` nennt je Leitung, woran ihr Leiter hängt; am Beispielprojekt Mehrzweckhalle Nord.
+#[test]
+fn get_page_says_what_each_wire_connects() {
+    let Some(mut fx) = Fx::sample("at-ends", 101) else { return };
+    let (v, _) = fx.ok("get_page", json!({}));
+    let wires = v["wires"].as_array().unwrap();
+    let ends = |w: &Value| w["ends"].as_array().map(|a| a.iter().map(|x| x.as_str().unwrap_or("").to_string()).collect::<Vec<_>>());
+    // die Einspeisung: Klemme L1 zum Motorschutzschalter
+    assert!(wires.iter().any(|w| ends(w).is_some_and(|e| e.contains(&"-101X1:L1".to_string()) && e.contains(&"-101Q1:1".to_string()))), "{v}");
+    // ein geknickter Leiter: jedes seiner Stücke nennt dieselben Enden
+    let mut seen: HashMap<Vec<String>, usize> = HashMap::new();
+    for e in wires.iter().filter_map(ends) {
+        *seen.entry(e).or_default() += 1;
+    }
+    assert!(seen.iter().any(|(e, n)| *n >= 2 && e.iter().any(|x| x.contains(':'))), "{seen:?}");
+    // jede Leitung des Stromlaufs nennt zwei Enden
+    assert!(wires.iter().filter(|w| w["ends"].is_null()).count() < wires.len() / 4, "{v}");
+    assert!(wires.iter().filter_map(ends).all(|e| e.len() == 2 && e.iter().all(|x| !x.is_empty())));
+}
+
 #[test]
 fn the_font_size_of_a_sheet_can_be_made_like_another_sheet() {
     let Some(mut fx) = Fx::new("at-style") else { return };

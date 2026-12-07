@@ -498,6 +498,8 @@ pub fn read(doc: &Doc) -> (Sheet, Ewf) {
         }
     }
     s.form.sort();
+    // Leiter und Netze: bei EWF aus der Geometrie abgelesen, nach den Regeln der Netze
+    (s.conductors, s.nets, s.net_index) = crate::session::nets::conductors(&crate::session::nets::page_graph(doc));
     (s, ewf)
 }
 

@@ -71,8 +71,8 @@ impl Workspace {
         if segs.is_empty() {
             return v;
         }
-        if let (Some(g), Some(n)) = (self.wire_geom(page), self.session.as_ref().and_then(|s| s.doc(page)).map(|d| d.objects.len())) {
-            let plan = plan_wires_on(&g, n, segs, crate::base::settings::auto_dots());
+        if let Some(g) = self.wire_geom(page) {
+            let plan = plan_wires_on(&g, segs, crate::base::settings::auto_dots());
             v.extend(plan.dots.into_iter().map(|p| LineMark { p, kind: "dot" }));
             v.extend(plan.crossings.into_iter().map(|p| LineMark { p, kind: "cross" }));
         }

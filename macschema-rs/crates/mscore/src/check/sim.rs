@@ -234,10 +234,8 @@ impl Workspace {
 
     /// Das Potential einer Leitung (Name, Speisung, Blätter) und merken, damit die Ansicht es über alle Blätter zeigt.
     pub fn sim_focus(&mut self, page: i64, obj: ElementId) -> Result<Option<SimFocus>, String> {
-        // das Netz kennt die Plätze der Leitungen
-        let slot = self.session.as_ref().and_then(|s| s.model(page)).and_then(|m| m.pos_of(obj));
         let (pot, r) = self.sim_result()?;
-        let Some(id) = slot.and_then(|o| pot.of_object(page, o)) else {
+        let Some(id) = pot.of_object(page, obj) else {
             self.chk.sim.focus = None;
             return Ok(None);
         };
@@ -249,9 +247,8 @@ impl Workspace {
     pub fn sim_potential_at(&mut self, page: i64, x: f64, y: f64, tol: f64) -> Result<Option<SimFocus>, String> {
         let items = self.page_items(page);
         let Some(obj) = crate::base::geometry::hit(&items, [x, y], tol, |_| true) else { return Ok(None) };
-        let slot = self.session.as_ref().and_then(|s| s.model(page)).and_then(|m| m.pos_of(obj));
         let (pot, r) = self.sim_result()?;
-        Ok(slot.and_then(|o| pot.of_object(page, o)).map(|id| focus_info(&pot, &r, id)))
+        Ok(pot.of_object(page, obj).map(|id| focus_info(&pot, &r, id)))
     }
 
     /// Gerät `sym` bedienen: Taster betätigen oder loslassen, Wahlschalter weiterdrehen, Schutzgerät aus/ein; mit
@@ -405,12 +402,10 @@ impl Workspace {
         for page in nums {
             let g = &pot.graphs[&page];
             let model = self.session.as_ref().and_then(|s| s.model(page));
-            // das Netz nennt Plätze, die Oberfläche bekommt Kennungen
-            let at = |i: &usize| model.as_ref().and_then(|m| m.at_pos(*i));
             let mut by_pot: BTreeMap<usize, Vec<ElementId>> = BTreeMap::new();
             for (k, net) in g.nets.iter().enumerate() {
                 if let Some(&id) = pot.of_net.get(&(page, k)) {
-                    by_pot.entry(id).or_default().extend(net.wires.iter().chain(net.dots.iter()).filter_map(at));
+                    by_pot.entry(id).or_default().extend(net.wires.iter().chain(net.dots.iter()));
                 }
             }
             let wires = by_pot
@@ -467,11 +462,10 @@ impl Workspace {
                 let mut nums: Vec<i64> = pot.graphs.keys().copied().collect();
                 nums.sort();
                 for page in nums {
-                    let model = self.session.as_ref().and_then(|s| s.model(page));
                     let mut objs: Vec<ElementId> = Vec::new();
                     for (id, grp) in &r.group {
                         if *grp == sh.group {
-                            objs.extend(pot.objects_on(*id, page).into_iter().filter_map(|i| model.as_ref().and_then(|m| m.at_pos(i))));
+                            objs.extend(pot.objects_on(*id, page));
                         }
                     }
                     objs.sort_unstable();

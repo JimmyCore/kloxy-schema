@@ -44,6 +44,27 @@ impl View {
     }
 }
 
+/// Ein Ende eines Leiters für den Agenten: `-K1:13` (Anschluss), `Punkt`, `Durchgang`, `Stoss`, `auf Leitung ohne Punkt`
+/// (nicht verbunden) oder `frei`.
+pub fn end_text(m: &kxmodel::Sheet, e: kxmodel::End) -> String {
+    use kxmodel::End;
+    match e {
+        End::Pin(x) => {
+            let dev = m.devices.iter().chain(&m.locked_devices).find(|d| d.pins.iter().any(|p| p.id == x));
+            let pin = dev.and_then(|d| d.pins.iter().find(|p| p.id == x)).map(|p| p.name.clone()).unwrap_or_default();
+            match dev.map(|d| d.tag()).filter(|t| !t.is_empty()) {
+                Some(tag) => format!("{tag}:{pin}"),
+                None => format!("Anschluss {pin}"),
+            }
+        }
+        End::Junction(_) => "Punkt".into(),
+        End::Through { .. } => "Durchgang".into(),
+        End::Joint => "Stoss".into(),
+        End::OnWire(_) => "auf Leitung ohne Punkt".into(),
+        End::Free => "frei".into(),
+    }
+}
+
 pub fn page_view(session: Option<&mut Session>, page: i64, view: &View) -> Result<Value, String> {
     let s = session.ok_or("Kein Dokument geöffnet")?;
     s.ensure_loaded(page).map_err(|e| e.to_string())?;
@@ -71,7 +92,14 @@ pub fn page_view(session: Option<&mut Session>, page: i64, view: &View) -> Resul
     let mut wires: Vec<Value> = lines
         .iter()
         .filter(|(_, a, b)| view.hits([a[0].min(b[0]), a[1].min(b[1]), a[0].max(b[0]), a[1].max(b[1])]))
-        .map(|(i, a, b)| json!({"handle": handle(*i), "line": [r1(a[0]), r1(a[1]), r1(b[0]), r1(b[1])]}))
+        .map(|(i, a, b)| {
+            let mut w = json!({"handle": handle(*i), "line": [r1(a[0]), r1(a[1]), r1(b[0]), r1(b[1])]});
+            // woran der Leiter dieses Stücks hängt: Wissen statt Abstand zwischen Punkten
+            if let Some(c) = m.conductor_of(*i) {
+                w["ends"] = json!([end_text(&m, c.a), end_text(&m, c.b)]);
+            }
+            w
+        })
         .collect();
     let junctions: Vec<Value> = m.junctions.iter().filter(|j| view.hits([j.at[0], j.at[1], j.at[0], j.at[1]])).map(|j| json!({"handle": handle(j.id), "x": r1(j.at[0]), "y": r1(j.at[1])})).collect();
     let mut texts: Vec<Value> = m

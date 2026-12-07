@@ -326,7 +326,7 @@ impl Workspace {
             let g = msproject::pgraph::build(s, *page, &table, &ports, &find);
             let model = plant.as_ref().map(|p| msproject::pgraph::check_model(&g, p)).unwrap_or_default();
             for f in g.findings.into_iter().chain(model) {
-                items.push(Finding { idx: items.len(), rule: "Rohrnetz".into(), severity: sev(f.severity), page: *page, objs: self.ids_at(*page, &f.objs), at: f.at, text: f.text, fix: None });
+                items.push(Finding { idx: items.len(), rule: "Rohrnetz".into(), severity: sev(f.severity), page: *page, objs: f.objs, at: f.at, text: f.text, fix: None });
             }
         }
         let note = if pages.is_empty() { "Kein Prinzipblatt im Schema.".to_string() } else { String::new() };

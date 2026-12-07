@@ -92,4 +92,11 @@ fn main() {
     let d = s.doc(p).unwrap().clone();
     time("svg of one page", || msformat::svg::to_svg(&d, &()).len());
     time("page graph of one page", || msformat::session::nets::page_graph(&d).nets.len());
+    time("conductors of one page", || msformat::session::nets::conductors(&msformat::session::nets::page_graph(&d)).0.len());
+    time("model of one page (with conductors)", || msformat::model::sheet(&d).conductors.len());
+    // das grösste Blatt
+    let big = pages.iter().filter_map(|n| s.doc(*n)).max_by_key(|d| d.objects.len()).unwrap().clone();
+    println!("           largest page: {} objects", big.objects.len());
+    time("model of the largest page (with conductors)", || msformat::model::sheet(&big).conductors.len());
+    time("conductors of the largest page", || msformat::session::nets::conductors(&msformat::session::nets::page_graph(&big)).0.len());
 }

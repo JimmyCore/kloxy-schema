@@ -141,7 +141,8 @@ fn a_crossing_is_marked_and_stays_unconnected() {
     assert!(dots_since(&w, n).is_empty());
     let doc = w.session.as_ref().unwrap().doc(PAGE).unwrap();
     let g = msformat::session::nets::page_graph(doc);
-    assert_ne!(g.net_of_obj.get(&a), g.net_of_obj.get(&n), "die Leitungen sind nicht verbunden");
+    let id = |i: usize| kxmodel::ElementId::from_u32(doc.ids()[i]);
+    assert_ne!(g.net_of_obj.get(&id(a)), g.net_of_obj.get(&id(n)), "die Leitungen sind nicht verbunden");
 }
 
 /// Rückschritt: ein Stück, mehrere, bis zum Startpunkt; jedes Mal vom vorherigen Punkt weiter. Mit getippter Länge löscht Backspace nur die Ziffer.

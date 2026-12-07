@@ -45,7 +45,7 @@ der Engine in `docs/kloxy-engine-plan.md`. Mit dem Nutzer Deutsch (Schweiz, ohne
   `select_ids`, lesen mit `sel_ids()` (`select`/`sel()` mit Plätzen nur in Tests). Schreibwege der `Session` nehmen
   `ElementId`; `place_symbol`, `paste`, `swap_symbol` und alle `add_…` liefern die Kennungen des Neuen, `next_id` und
   `added_since` sagen, was ein Ablauf neu gesetzt hat. Die Fassungen `…_slots` gibt es nur noch für Tests und sie zählen
-  in der Sperrklinke; Plätze führen nur noch die Netze (bis Etappe E2.4). Was zur Oberfläche geht (Zeichnung, Auswahl, Befunde, Treffer),
+  in der Sperrklinke; auch Netze, Befunde und Leitungspläne (`WireEdit`) führen Kennungen. Was zur Oberfläche geht (Zeichnung, Auswahl, Befunde, Treffer),
   sind Kennungen; die Oberfläche schickt sie unverändert zurück (`obj=`, `ids=`, `objekt=`, gelesen mit `obj_of`).
 - **Was eine Änderung getan hat, sagen Operationen** (Etappe E2.3): `kxmodel::op` (`Op`, `Change`, `diff`, `count`,
   `lines`) und `msformat::session::Tx` (`Session::begin`, `changes`, `new_from`, `rollback`). Nichts zählt Neues,
@@ -61,6 +61,11 @@ der Engine in `docs/kloxy-engine-plan.md`. Mit dem Nutzer Deutsch (Schweiz, ohne
   `Delta::revert`/`apply` führen zusammen (`msformat::session::merge`): nur die eigene Änderung, was ein anderer seither
   tat, bleibt; was beide änderten, bleibt wie jetzt und wird gezählt. Verwerfen und Rückgängig laufen so. Bei offenem
   Vorschlag warten nur Speichern und Befehle für das ganze Projekt (`PROJECT_WIDE` in `commands.rs`).
+- **Leiter sind Elemente** (Etappe E2.4, Regel M4): `Sheet::conductors` (Stücke, Verlauf, Enden `kxmodel::End`:
+  Anschluss, Verbindungspunkt, Durchgang, Stoss, auf Leitung ohne Punkt, frei) und `Sheet::nets` (`net_of`,
+  `conductor_of`, `conductors_at`). Bei EWF liest `msformat::session::nets::conductors` sie aus der Geometrie, nach
+  denselben Regeln wie die Netze; `msformat/tests/conductors.rs` vergleicht beide. Was eine Leitung verbindet, aus den
+  Enden lesen, nicht aus Abständen zwischen Punkten.
 - Ein Blatt nur über `doc_mut` oder `msformat::doc::edit_doc` ändern (zählt den Stand für den Zwischenspeicher weiter).
 - Typen statt Text: keine neuen Argumente als `schlüssel=wert`, keine Objektart als Zeichenkette.
 - Eine Logik je Funktion: Menübefehl, Agenten-Werkzeug und Typical rufen denselben Code.

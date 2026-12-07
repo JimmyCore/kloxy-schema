@@ -271,6 +271,12 @@ pub struct Sheet {
     pub locked_devices: Vec<Device>,
     pub wires: Vec<Wire>,
     pub junctions: Vec<Junction>,
+    /// Leiter: Züge von Leitungsstücken mit ihren Enden (Regel M4)
+    pub conductors: Vec<crate::Conductor>,
+    /// Netze: was auf dem Blatt leitend zusammenhängt
+    pub nets: Vec<crate::Net>,
+    /// Netz je Leitungsstück, Verbindungspunkt und Anschluss (Platz in `nets`)
+    pub net_index: std::collections::HashMap<ElementId, usize>,
     pub texts: Vec<FreeText>,
     pub shapes: Vec<Shape>,
     /// Teile des Formulars (Rahmen, Schriftfeld): gesperrt, nie Teil eines Vorschlags; aufsteigend
@@ -338,6 +344,22 @@ impl Sheet {
     /// Ist das Element eine Leitung oder eine dünne Linie (nicht Formular, nicht in einem Gerät)?
     pub fn is_line(&self, id: ElementId) -> bool {
         matches!(self.what(id), What::Wire(_) | What::Line(_))
+    }
+
+    /// Netz (Platz in `nets`) einer Leitung, eines Verbindungspunkts oder eines Anschlusses.
+    pub fn net_of(&self, id: ElementId) -> Option<usize> {
+        self.net_index.get(&id).copied()
+    }
+
+    /// Der Leiter, zu dem ein Leitungsstück gehört.
+    pub fn conductor_of(&self, wire: ElementId) -> Option<&crate::Conductor> {
+        let net = self.nets.get(self.net_of(wire)?)?;
+        net.conductors.iter().filter_map(|c| self.conductors.get(*c)).find(|c| c.wires.contains(&wire))
+    }
+
+    /// Die Leiter, die (an einem Ende oder mitten drauf) an `x` hängen.
+    pub fn conductors_at(&self, x: crate::End) -> impl Iterator<Item = &crate::Conductor> {
+        self.conductors.iter().filter(move |c| c.touches(x))
     }
 
     /// Das Gerät auf diesem Blatt.

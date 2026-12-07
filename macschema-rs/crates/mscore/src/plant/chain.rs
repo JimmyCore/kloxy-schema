@@ -27,7 +27,7 @@ use crate::commands::CommandOut;
 use crate::out::out;
 use crate::workspace::Workspace;
 use msformat::draw::P;
-use msformat::model::{Slot, Sym};
+use msformat::model::Sym;
 use msproject::princlabel;
 
 /// Woher die Kette kommt: das Prinzip-Symbol und was das Gerät tragen soll.
@@ -418,7 +418,7 @@ impl Workspace {
             }
             let pot = g
                 .net_of_obj
-                .get(&w.id.slot_in(&m))
+                .get(&w.id)
                 .and_then(|n| g.nets.get(*n))
                 .and_then(|net| net.pins.iter().filter(|pin| p.sym(pin.sym).is_some_and(|r| trimmed(r, "kind").starts_with("lAbb"))).find_map(|pin| supply_of(&pin.name)));
             rails.push((v[1], v[0].min(v[2]), v[0].max(v[2]), pot));

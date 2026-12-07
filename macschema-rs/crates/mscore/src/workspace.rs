@@ -950,13 +950,6 @@ impl Workspace {
         self.selection = ids.into_iter().filter(|id| m.as_ref().is_some_and(|m| m.has(*id)) && seen.insert(*id)).collect();
     }
 
-    /// Kennungen zu Plätzen der Zeichenreihenfolge auf Blatt `page`, für Befunde aus den Netzen (Kanaltexte, Rohrnetz),
-    /// die noch Plätze liefern (Etappe E2.4 baut die Netze auf Leiter um); was es nicht gibt, fällt weg.
-    pub(crate) fn ids_at(&self, page: i64, slots: &[usize]) -> Vec<kxmodel::ElementId> {
-        let Some(m) = self.session.as_ref().and_then(|s| s.model(page)) else { return Vec::new() };
-        slots.iter().filter_map(|i| m.at_pos(*i)).collect()
-    }
-
     /// Kennung des Objekts an Platz `slot` (Tests, die Objekte über die Objektliste finden).
     #[cfg(test)]
     pub(crate) fn id_at(&self, page: i64, slot: usize) -> kxmodel::ElementId {

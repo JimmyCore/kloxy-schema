@@ -255,8 +255,8 @@ impl Workspace {
         }
         d.plan = self.wire_plan(&d, ev.shift);
         out.page = d.page;
-        if let (Some(plan), Some(m)) = (&d.plan, self.session.as_ref().and_then(|s| s.model(d.page))) {
-            out.drag = Some(DragOut::of_plan(&m, [0.0, 0.0], &[], plan, true));
+        if let Some(plan) = &d.plan {
+            out.drag = Some(DragOut::of_plan([0.0, 0.0], &[], plan, true));
         }
         self.tool.wdrag = Some(d);
     }

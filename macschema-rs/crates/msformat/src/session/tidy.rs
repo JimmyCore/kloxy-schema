@@ -78,19 +78,15 @@ impl Session {
         let Some(doc) = self.doc(num) else { return rep };
         // whole sheet: only real wires – lines in a net that reaches a device
         // connection (drawings made of lines stay untouched)
-        let auto_scope: Vec<usize>;
-        let given: Vec<usize>;
-        let scope = match scope {
-            Some(s) => {
-                given = doc.slots_of(s);
-                Some(given.as_slice())
-            }
+        let given: Vec<usize> = match scope {
+            Some(s) => doc.slots_of(s),
             None => {
                 let g = super::nets::page_graph(doc);
-                auto_scope = g.nets.iter().filter(|n| !n.pins.is_empty()).flat_map(|n| n.wires.iter().copied()).collect();
-                Some(auto_scope.as_slice())
+                let wires: Vec<kxmodel::ElementId> = g.nets.iter().filter(|n| !n.pins.is_empty()).flat_map(|n| n.wires.iter().copied()).collect();
+                doc.slots_of(&wires)
             }
         };
+        let scope = Some(given.as_slice());
         // the scope as points, so it survives index shifts
         let scope_pts: Option<Vec<P>> = scope.map(|s| s.iter().filter_map(|i| line_of(doc, *i)).flat_map(|l| [[l[0], l[1]], [l[2], l[3]]]).collect());
         let in_scope = |l: &[f64; 4], pts: &Option<Vec<P>>| match pts {

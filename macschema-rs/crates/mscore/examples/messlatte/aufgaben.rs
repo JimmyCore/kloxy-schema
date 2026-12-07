@@ -432,11 +432,13 @@ fn broken_setup(w: &mut Workspace) -> Result<(), String> {
 
 fn broken_ref(w: &mut Workspace, sid: u64) -> Result<(), String> {
     let doc = w.session.as_ref().and_then(|s| s.doc(101)).ok_or("Blatt 101 fehlt")?;
-    let h = doc
+    let slot = doc
         .objects
         .iter()
         .position(|o| o.raw_kind() == "Line" && o.raw_nums("line").is_some_and(|v| v.len() >= 4 && (0..4).all(|k| (v[k] - BROKEN[k]).abs() < 0.5)))
         .ok_or("Leitung nicht gefunden")?;
+    // Handles der KI sind feste Kennungen, nicht Plätze in der Objektliste
+    let h = msformat::model::handle(kxmodel::ElementId::from_u32(doc.ids()[slot]));
     tool(w, sid, "delete_objects", json!({"handles": [h]}))?;
     Ok(())
 }

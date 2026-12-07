@@ -262,17 +262,14 @@ pub struct DragOut {
 }
 
 impl DragOut {
-    /// Vorschau aus einem Plan der Sitzung (der rechnet mit Plätzen auf dem Blatt `m`); `moved` sind die mitgezogenen Objekte.
-    pub(crate) fn of_plan(m: &kxmodel::Sheet, d: P, moved: &[kxmodel::ElementId], plan: &WireEdit, wire: bool) -> DragOut {
-        let at = |i: usize| m.at_pos(i);
+    /// Vorschau aus einem Plan der Sitzung; `moved` sind die mitgezogenen Objekte.
+    pub(crate) fn of_plan(d: P, moved: &[kxmodel::ElementId], plan: &WireEdit, wire: bool) -> DragOut {
         let mut hidden: BTreeSet<kxmodel::ElementId> = moved.iter().copied().collect();
-        hidden.extend(plan.change.iter().filter_map(|c| at(c.0)));
-        hidden.extend(plan.remove.iter().filter_map(|i| at(*i)));
-        hidden.extend(plan.dots.iter().filter_map(|c| at(c.0)));
-        let add = plan.add.iter().enumerate().map(|(k, seg)| (*seg, plan.add_from.get(k).copied().or(plan.style_from).and_then(at))).collect();
-        let change = plan.change.iter().filter_map(|(i, s)| Some((at(*i)?, *s))).collect();
-        let dots = plan.dots.iter().filter_map(|(i, p)| Some((at(*i)?, *p))).collect();
-        DragOut { d, hidden: hidden.into_iter().collect(), change, add, dots, wire }
+        hidden.extend(plan.change.iter().map(|c| c.0));
+        hidden.extend(plan.remove.iter().copied());
+        hidden.extend(plan.dots.iter().map(|c| c.0));
+        let add = plan.add.iter().enumerate().map(|(k, seg)| (*seg, plan.add_from.get(k).copied().or(plan.style_from))).collect();
+        DragOut { d, hidden: hidden.into_iter().collect(), change: plan.change.clone(), add, dots: plan.dots.clone(), wire }
     }
 }
 
@@ -572,9 +569,7 @@ impl Workspace {
                     }
                     let s = self.session.as_ref().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug");
                     let plan = s.plan_move_attached(page, &moved, d, &follow_route);
-                    if let Some(m) = s.model(page) {
-                        out.drag = Some(DragOut::of_plan(&m, d, &moved, &plan, false));
-                    }
+                    out.drag = Some(DragOut::of_plan(d, &moved, &plan, false));
                     out.page = page;
                     if let Some(dr) = &mut self.tool.drag {
                         dr.d = d;

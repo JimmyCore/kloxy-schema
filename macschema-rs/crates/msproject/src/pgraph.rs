@@ -21,9 +21,9 @@ use crate::media::MediaTable;
 use crate::pipearrow::direction_of;
 use crate::plant::PlantModel;
 use crate::ports::PortTable;
-use kxmodel::{Field, ShapeKind};
+use kxmodel::{ElementId, Field, ShapeKind};
 use msformat::library::SymbolFile;
-use msformat::model::{Slot, Sym};
+use msformat::model::Sym;
 use msformat::session::nets::Severity;
 use msformat::session::Session;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -36,8 +36,8 @@ pub struct PortRef {
     /// the name from the port table (`Saug`, `AB`), else `P1`, `P2` …
     pub name: String,
     pub named: bool,
-    /// `sPnt` object index
-    pub obj: usize,
+    /// the connection point of the symbol
+    pub obj: ElementId,
     pub at: [f64; 2],
     /// how the symbol is called (`Pumpe`), for the texts
     pub label: String,
@@ -46,8 +46,8 @@ pub struct PortRef {
 /// A pipe section.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct PNet {
-    /// `Line` object indices
-    pub lines: Vec<usize>,
+    /// the pipe lines
+    pub lines: Vec<ElementId>,
     pub ports: Vec<PortRef>,
     /// the media of the lines, each once, in order of appearance
     pub media: Vec<String>,
@@ -62,20 +62,20 @@ pub struct PNet {
 /// A flow arrow on a pipe.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Arrow {
-    /// `Poly` object index
-    pub obj: usize,
+    /// the triangle
+    pub obj: ElementId,
     /// unit vector: where the fluid flows
     pub dir: [f64; 2],
     /// middle of the arrow
     pub at: [f64; 2],
-    /// the pipe line (object index) the arrow lies on, if any
-    pub line: Option<usize>,
+    /// the pipe line the arrow lies on, if any
+    pub line: Option<ElementId>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct PFinding {
     pub severity: Severity,
-    pub objs: Vec<usize>,
+    pub objs: Vec<ElementId>,
     pub at: Option<[f64; 2]>,
     pub text: String,
 }
@@ -150,19 +150,23 @@ pub fn build(s: &Session, page: i64, media: &MediaTable, ports: &PortTable, find
     let (Some(doc), Some(m)) = (s.doc(page), s.model(page)) else { return g };
 
     // pipes and dots
-    let lines: Vec<(usize, [f64; 2], [f64; 2])> = m.wires.iter().map(|w| (w.id.slot_in(&m), w.a, w.b)).collect();
+    let lines: Vec<(ElementId, [f64; 2], [f64; 2])> = m.wires.iter().map(|w| (w.id, w.a, w.b)).collect();
     let dots: Vec<[f64; 2]> = m.junctions.iter().map(|j| j.at).collect();
+    // the style of a pipe says its medium
+    let pipe: std::collections::HashSet<ElementId> = lines.iter().map(|l| l.0).collect();
+    let styles: HashMap<ElementId, &msformat::style::Style> =
+        doc.ids().into_iter().map(ElementId::from_u32).zip(&doc.objects).filter(|(id, _)| pipe.contains(id)).map(|(id, o)| (id, &o.style)).collect();
 
     // connection points with their names: the k-th `sPnt` of a device is the k-th point of its library symbol
     let mut by_sym: BTreeMap<i64, Vec<usize>> = BTreeMap::new();
-    let mut port_objs: Vec<(usize, [f64; 2], i64)> = Vec::new();
+    let mut port_objs: Vec<(ElementId, [f64; 2], i64)> = Vec::new();
     let mut points: Vec<&kxmodel::DevText> = m.dev_texts().filter(|t| t.field == Field::Point).collect();
     points.sort_by_key(|t| (m.pos_of(t.id), t.id));
     for t in points {
         let Some(p) = t.at else { continue };
         let sym = t.device.or_else(|| m.device_of(t.id).and_then(|d| d.device)).map(|d| d.sym()).unwrap_or(0);
         by_sym.entry(sym).or_default().push(port_objs.len());
-        port_objs.push((t.id.slot_in(&m), p, sym));
+        port_objs.push((t.id, p, sym));
     }
     let mut named: Vec<PortRef> = Vec::new();
     for (k, (obj, at, sym)) in port_objs.iter().enumerate() {
@@ -205,7 +209,7 @@ pub fn build(s: &Session, page: i64, media: &MediaTable, ports: &PortTable, find
             g.nets.len() - 1
         });
         g.nets[k].lines.push(line.0);
-        match media.medium_of(&doc.objects[line.0].style) {
+        match styles.get(&line.0).and_then(|st| media.medium_of(st)) {
             Some(m) => {
                 if !g.nets[k].media.iter().any(|x| *x == m.name.as_ref()) {
                     g.nets[k].media.push(m.name.to_string());
@@ -225,7 +229,7 @@ pub fn build(s: &Session, page: i64, media: &MediaTable, ports: &PortTable, find
     }
     // flow arrows: a closed filled triangle of at most 25 pt; its middle lies on a pipe
     for sh in m.shapes.iter().filter(|x| x.kind == ShapeKind::Poly && x.filled) {
-        let i = sh.id.slot_in(&m);
+        let i = sh.id;
         let pts = &sh.points;
         if pts.len() != 4 || pts.first() != pts.last() {
             continue;
@@ -238,12 +242,12 @@ pub fn build(s: &Session, page: i64, media: &MediaTable, ports: &PortTable, find
             continue;
         }
         let at = [(pts[0][0] + base[0]) / 2.0, (pts[0][1] + base[1]) / 2.0];
-        let line = (0..n).find(|k| on_line(at, lines[*k].1, lines[*k].2)).map(|k| lines[k].0);
-        if let Some(k) = (0..n).find(|k| lines[*k].0 == line.unwrap_or(usize::MAX)) {
+        let k = (0..n).find(|k| on_line(at, lines[*k].1, lines[*k].2));
+        if let Some(k) = k {
             let net = net_of_root[&dsu.find(k)];
             g.nets[net].arrows.push(g.arrows.len());
         }
-        g.arrows.push(Arrow { obj: i, dir, at, line });
+        g.arrows.push(Arrow { obj: i, dir, at, line: k.map(|k| lines[k].0) });
     }
     // open ends: an end of a line that touches no other line, no port and no dot
     for i in 0..n {
@@ -260,7 +264,7 @@ pub fn build(s: &Session, page: i64, media: &MediaTable, ports: &PortTable, find
     }
 
     // plausibility
-    let mid = |v: &[usize]| v.first().and_then(|i| doc.objects[*i].bbox()).map(|b| [(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0]);
+    let mid = |v: &[ElementId]| v.first().and_then(|i| lines.iter().find(|l| l.0 == *i)).map(|l| [(l.1[0] + l.2[0]) / 2.0, (l.1[1] + l.2[1]) / 2.0]);
     for net in &g.nets {
         let piped = !net.ports.is_empty() || !net.media.is_empty();
         if net.media.len() > 1 {
@@ -308,7 +312,7 @@ pub fn build(s: &Session, page: i64, media: &MediaTable, ports: &PortTable, find
 const INLET: [&str; 2] = ["saug", "eintritt"];
 const OUTLET: [&str; 2] = ["druck", "austritt"];
 
-fn arrow_findings(g: &mut PGraph, lines: &[(usize, [f64; 2], [f64; 2])]) {
+fn arrow_findings(g: &mut PGraph, lines: &[(ElementId, [f64; 2], [f64; 2])]) {
     let mut out: Vec<PFinding> = Vec::new();
     for a in &g.arrows {
         if a.line.is_none() {
@@ -347,7 +351,7 @@ fn arrow_findings(g: &mut PGraph, lines: &[(usize, [f64; 2], [f64; 2])]) {
         if net.arrows.len() >= 2 {
             if let Some(signs) = path_signs(net, lines, &g.arrows) {
                 if signs.iter().any(|s| *s > 0) && signs.iter().any(|s| *s < 0) {
-                    let objs: Vec<usize> = net.arrows.iter().map(|k| g.arrows[*k].obj).collect();
+                    let objs: Vec<ElementId> = net.arrows.iter().map(|k| g.arrows[*k].obj).collect();
                     let at = Some(g.arrows[net.arrows[0]].at);
                     out.push(PFinding { severity: Severity::Warning, objs, at, text: "Fliesspfeile in einem Strang zeigen gegeneinander".into() });
                 }
@@ -359,8 +363,8 @@ fn arrow_findings(g: &mut PGraph, lines: &[(usize, [f64; 2], [f64; 2])]) {
 
 /// For a net that is one unbranched run of pipes: the direction of each arrow along the run (+1 or
 /// -1). `None` for a net with a tee or a loop.
-fn path_signs(net: &PNet, lines: &[(usize, [f64; 2], [f64; 2])], arrows: &[Arrow]) -> Option<Vec<i32>> {
-    let ls: Vec<&(usize, [f64; 2], [f64; 2])> = lines.iter().filter(|l| net.lines.contains(&l.0)).collect();
+fn path_signs(net: &PNet, lines: &[(ElementId, [f64; 2], [f64; 2])], arrows: &[Arrow]) -> Option<Vec<i32>> {
+    let ls: Vec<&(ElementId, [f64; 2], [f64; 2])> = lines.iter().filter(|l| net.lines.contains(&l.0)).collect();
     let near = |a: [f64; 2], b: [f64; 2]| (a[0] - b[0]).abs() < TOL && (a[1] - b[1]).abs() < TOL;
     // end-to-end contacts only; a contact in the middle of a line is a tee
     let mut next: Vec<Vec<usize>> = vec![Vec::new(); ls.len()];
@@ -384,7 +388,7 @@ fn path_signs(net: &PNet, lines: &[(usize, [f64; 2], [f64; 2])], arrows: &[Arrow
     }
     let start = next.iter().position(|v| v.len() <= 1)?;
     // walk the run from one end, orienting every line along the walk
-    let mut order: Vec<(usize, [f64; 2], [f64; 2])> = Vec::new();
+    let mut order: Vec<(ElementId, [f64; 2], [f64; 2])> = Vec::new();
     let mut seen = vec![false; ls.len()];
     let mut cur = start;
     // the free end of the first line: the one that touches no other line
@@ -439,7 +443,7 @@ pub fn check_model(g: &PGraph, plant: &PlantModel) -> Vec<PFinding> {
             // flow and return of one circuit are no mistake: only different kinds of medium count
             let kinds: std::collections::BTreeSet<&str> = distinct.iter().map(|m| m.split_whitespace().next().unwrap_or("")).collect();
             if kinds.len() > 1 {
-                let objs: Vec<usize> = nets.iter().flat_map(|i| g.nets[*i].ports.iter().filter(|p| p.sym == l.sym).map(|p| p.obj)).collect();
+                let objs: Vec<ElementId> = nets.iter().flat_map(|i| g.nets[*i].ports.iter().filter(|p| p.sym == l.sym).map(|p| p.obj)).collect();
                 out.push(PFinding {
                     severity: Severity::Warning,
                     objs,

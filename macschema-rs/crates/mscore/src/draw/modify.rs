@@ -160,8 +160,8 @@ pub fn tidy_wires(w: &mut Workspace) -> CommandOut {
         lines = w
             .session
             .as_ref()
-            .and_then(|s| s.doc(page).zip(s.model(page)))
-            .map(|(d, m)| msformat::session::nets::page_graph(d).nets.iter().filter(|n| !n.pins.is_empty()).flat_map(|n| n.wires.iter().filter_map(|i| m.at_pos(*i))).collect())
+            .and_then(|s| s.doc(page))
+            .map(|d| msformat::session::nets::page_graph(d).nets.iter().filter(|n| !n.pins.is_empty()).flat_map(|n| n.wires.iter().copied()).collect())
             .unwrap_or_default();
     }
     lines.retain(|i| !locked.contains(i));

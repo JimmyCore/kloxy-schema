@@ -209,7 +209,7 @@ impl Workspace {
                             Severity::Info => "hinweis",
                         },
                         page: f.page,
-                        objs: s.model(f.page).map(|m| f.objs.iter().filter_map(|i| m.at_pos(*i)).collect()).unwrap_or_default(),
+                        objs: f.objs,
                         at: f.at,
                         text: f.text,
                     });
