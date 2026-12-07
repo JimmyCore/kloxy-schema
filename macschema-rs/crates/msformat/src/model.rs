@@ -77,6 +77,12 @@ pub fn sheet(doc: &Doc) -> Sheet {
         }
     }
     for (i, o) in doc.objects.iter().enumerate() {
+        // Schrankansicht: auch gesperrt oder in einer Gruppe zeigt sie ihren Ort
+        if o.raw_kind() == "Work" {
+            if let Some(place) = o.raw_get("ort").map(|v| v.trim().to_string()) {
+                s.cabinet_views.push(CabinetView { obj: i, place });
+            }
+        }
         if o.is_locked() {
             s.what[i] = What::Form;
             s.form.push(i);
@@ -104,12 +110,9 @@ pub fn sheet(doc: &Doc) -> Sheet {
                     s.shapes.push(Shape { obj: i, kind: ShapeKind::Line, bbox: o.bbox(), ends: Some(([v[0], v[1]], [v[2], v[3]])) });
                 }
             }
-            k @ ("List" | "Work") => {
+            "List" | "Work" => {
                 s.what[i] = What::Table;
                 s.tables.push(i);
-                if let Some(place) = o.raw_get("ort").map(|v| v.trim().to_string()).filter(|_| k == "Work") {
-                    s.cabinet_views.push(CabinetView { obj: i, place });
-                }
             }
             "Point" => {
                 if let Some(p) = pt(o) {
@@ -209,6 +212,13 @@ mod tests {
         let m = sheet(&doc);
         assert_eq!(m.cabinet_views, vec![kxmodel::CabinetView { obj: doc.objects.len() - 1, place: "+S1".into() }]);
         assert_eq!(m.tables.last(), Some(&(doc.objects.len() - 1)));
+        // auch in einer Gruppe (so liegt sie im Referenzschema) zeigt sie ihren Ort
+        let (g, _) = doc.groups()[1];
+        let mut w = Obj::new("Work", crate::style::Style::initial());
+        w.rec.lines.push(crate::raw::Line::new("ort  +S2"));
+        doc.objects.insert(g + 1, w);
+        let m = sheet(&doc);
+        assert!(m.cabinet_views.contains(&kxmodel::CabinetView { obj: g + 1, place: "+S2".into() }), "{:?}", m.cabinet_views);
     }
 
     #[test]
