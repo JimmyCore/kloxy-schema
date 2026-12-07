@@ -12,6 +12,12 @@
 //! Der Nachlauf legt keinen eigenen Schritt an: der Schnappschuss des Schritts stammt von vor der Änderung, Rückgängig nimmt
 //! also beides zurück. Während gezogen wird (Gerät, Leitungsgriff) wartet er bis zum Loslassen.
 //!
+//! **Wann** (Tempo-Plan P3, `docs/tempo-plan.md`): Befehle (`exec_arg`) und [`Workspace::input`] laufen ihn gleich danach.
+//! Die Oberfläche nimmt [`Workspace::input_answer`]: die Antwort auf das Loslassen kommt ohne Nachlauf, der Kern-Thread
+//! holt ihn nach, sobald er frei ist ([`Workspace::follow_due`], [`Workspace::follow_pending`]), und meldet das Ergebnis
+//! als Ereignis. Steht er noch aus, läuft er vor dem nächsten Befehl und vor jeder Eingabe ausser Bewegungen
+//! ([`Workspace::settle_follow`]): so gehört er zum Schritt seiner Änderung, und wer Objekte wählt, sieht seinen Stand.
+//!
 //! Herkunft: `App::chan_follow` des alten Editors (`archiv/msedit-2026-11-26/src/panels/chantextui.rs`).
 
 use crate::workspace::Workspace;
@@ -35,6 +41,8 @@ pub struct FollowState {
     /// SPS: Stand und Rückgängig-Zähler beim letzten Nachziehen (eigener Takt: auch die erste Änderung nach dem Öffnen)
     plc_gen: u64,
     plc_navs: u64,
+    /// Stand und Rückgängig-Zähler nach dem letzten ganzen Lauf (`None`: noch keiner seit dem Öffnen)
+    ran: Option<(u64, u64)>,
 }
 
 /// Ergebnis eines Nachlaufs: geänderte Blätter und eine Zeile für die Statusleiste.
@@ -126,7 +134,23 @@ impl Workspace {
             }
             self.follow.plc_gen = self.gen;
         }
+        self.follow.ran = Some((self.gen, self.navs));
         res
+    }
+
+    /// Steht ein Nachlauf aus? Vergleicht nur Stände (billig, für den Kern-Thread nach jedem Auftrag). Nie während des
+    /// Ziehens, bei offenem KI-Vorschlag oder abgeschaltetem Nachlauf: dort liefe er ohnehin nicht.
+    pub fn follow_due(&self) -> bool {
+        let idle = self.follow.off || self.proposal_open() || self.tool.drag.is_some() || self.tool.wdrag.is_some();
+        !idle && self.follow.ran != Some((self.gen, self.navs))
+    }
+
+    /// Einen ausstehenden Nachlauf jetzt nachholen (vor einem Befehl, vor Klick und Loslassen), damit er zum Schritt
+    /// seiner Änderung gehört. Ohne Grundlage (vor dem ersten Lauf) nichts: der erste Lauf legt sie nur.
+    pub fn settle_follow(&mut self) {
+        if self.follow.chan.is_some() && self.follow_due() {
+            self.follow_pending();
+        }
     }
 
     fn follow_texts(&mut self) -> Followed {
@@ -331,13 +355,26 @@ impl Workspace {
         if f.pages.is_empty() {
             return false;
         }
-        self.followed = Some(FollowOut { message: f.message, changed: f.pages, gen: self.gen, flags: self.flags() });
+        // ein Ergebnis, das die Oberfläche noch nicht geholt hat, bleibt: die Blätter beider Läufe neu laden
+        let (mut changed, before) = self.followed.take().map(|o| (o.changed, o.message)).unwrap_or_default();
+        for p in f.pages {
+            if !changed.contains(&p) {
+                changed.push(p);
+            }
+        }
+        let message = if f.message.is_empty() { before } else { f.message };
+        self.followed = Some(FollowOut { message, changed, gen: self.gen, flags: self.flags() });
         true
     }
 
     /// Das bereitliegende Ergebnis des letzten Nachlaufs (einmal).
     pub fn take_followed(&mut self) -> Option<FollowOut> {
         self.followed.take()
+    }
+
+    /// Stand des bereitliegenden Ergebnisses: ein neuer Wert heisst, die Oberfläche benachrichtigen.
+    pub fn followed_gen(&self) -> Option<u64> {
+        self.followed.as_ref().map(|f| f.gen)
     }
 
     /// Ist die Kennzeichnung nach Pfad eingeschaltet und noch nichts freigegeben, gilt sie jetzt (ohne eigenen Schritt).

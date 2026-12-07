@@ -275,5 +275,5 @@ pub async fn take_follow(core: State<'_, CoreHandle>) -> Result<Option<mscore::F
 
 #[tauri::command]
 pub async fn input(core: State<'_, CoreHandle>, ev: InputEv) -> Result<InputOut, String> {
-    core.call(move |c| c.input(ev)).await
+    core.call(move |c| c.input_answer(ev)).await
 }

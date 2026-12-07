@@ -4,12 +4,21 @@
 //!
 //! Ein Fehler (Panik) in einem Auftrag beendet weder den Thread noch lässt er die Oberfläche warten: der Auftrag meldet
 //! einen Fehlertext, ein angefangener Rückgängig-Schritt wird zurückgenommen (`Workspace::run_guarded`).
+//!
+//! Nachlauf (verknüpfte Texte, Verweise, SPS; `mscore::plant::follow`) nach Aufträgen, die etwas geändert haben: nicht vor
+//! der Antwort, sondern wenn der Kern frei ist (Tempo-Plan P3). So kommen Antwort und neues Blatt nach dem Loslassen
+//! zuerst; das Ergebnis meldet das Ereignis „follow“.
 
 use mscore::Workspace;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::PathBuf;
 use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
-use std::time::Duration;
+use std::time::{Duration, Instant};
+
+/// Nachlauf, sobald so lange kein Auftrag kam (die Oberfläche holt nach dem Loslassen gleich das Blatt)
+const FOLLOW_IDLE: Duration = Duration::from_millis(15);
+/// spätestens so lange nach der Änderung, auch wenn Aufträge (Mausbewegungen) weiter kommen
+const FOLLOW_LATEST: Duration = Duration::from_millis(60);
 
 type Job = Box<dyn FnOnce(&mut Option<Workspace>) + Send>;
 
@@ -53,20 +62,40 @@ pub fn spawn(project: Option<PathBuf>, emit: impl Fn(&'static str) + Send + 'sta
             // auch das erste Öffnen darf den Thread nicht beenden: dann startet kloxy.ai ohne Schema
             let mut ws: Option<Workspace> = project.and_then(|p| catch_unwind(AssertUnwindSafe(|| Workspace::open(&p))).ok());
             let mut seen = 0u64;
+            // seit wann ein Nachlauf aussteht; Stand des zuletzt gemeldeten Ergebnisses
+            let mut due: Option<Instant> = None;
+            let mut told: Option<u64> = None;
             loop {
                 let busy = ws.as_ref().and_then(|w| catch_unwind(AssertUnwindSafe(|| w.ai_busy())).ok()).unwrap_or(false);
-                match rx.recv_timeout(if busy { Duration::from_millis(40) } else { Duration::from_secs(3600) }) {
+                let wait = if due.is_some() {
+                    FOLLOW_IDLE
+                } else if busy {
+                    Duration::from_millis(40)
+                } else {
+                    Duration::from_secs(3600)
+                };
+                let idle = match rx.recv_timeout(wait) {
                     Ok(job) => {
                         job(&mut ws);
-                        // Nachlauf (verknüpfte Texte, Verweise) auch nach Aufträgen, die nicht über das Befehlsregister liefen
-                        if let Some(w) = ws.as_mut() {
-                            if catch_unwind(AssertUnwindSafe(|| w.follow_pending())).unwrap_or(false) {
-                                emit("follow");
-                            }
-                        }
+                        false
                     }
-                    Err(RecvTimeoutError::Timeout) => {}
+                    Err(RecvTimeoutError::Timeout) => true,
                     Err(RecvTimeoutError::Disconnected) => break,
+                };
+                if let Some(w) = ws.as_mut() {
+                    let pending = catch_unwind(AssertUnwindSafe(|| w.follow_due())).unwrap_or(false);
+                    due = if pending { due.or_else(|| Some(Instant::now())) } else { None };
+                    if due.is_some_and(|t| idle || t.elapsed() >= FOLLOW_LATEST) {
+                        // eine Panik im Nachlauf: nicht gleich wieder, erst nach dem nächsten Auftrag
+                        let _ = catch_unwind(AssertUnwindSafe(|| w.follow_pending()));
+                        due = None;
+                    }
+                    // auch der Nachlauf, den ein Befehl oder Klick vorher nachgeholt hat
+                    let ready = catch_unwind(AssertUnwindSafe(|| w.followed_gen())).ok().flatten();
+                    if ready.is_some() && ready != told {
+                        told = ready;
+                        emit("follow");
+                    }
                 }
                 if let Some(w) = ws.as_mut() {
                     let rev = catch_unwind(AssertUnwindSafe(|| {
