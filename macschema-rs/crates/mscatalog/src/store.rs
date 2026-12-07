@@ -10,7 +10,8 @@
 //! * Written atomically (temp file, rename), like the project sidecar.
 //! * No lock files (unreliable on network drives): a save names the version it started
 //!   from, and is refused when the file on disk has moved on (`SaveError::Conflict`).
-//! * There is no delete. Entries are deprecated.
+//! * Entries in use are deprecated, not deleted; an unused product can be removed for good
+//!   (`remove_product`, logged as `v<old>->v0`).
 
 use crate::model::*;
 use std::io::Write;

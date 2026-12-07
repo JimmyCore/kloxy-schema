@@ -103,6 +103,37 @@ Tabelle mit Vorschau; ein Klick auf die Zeile wählt ein anderes Symbol. Damit i
 - **Doppelklick** öffnet den Editor, Ziehen setzt wie heute.
 - Bleibt live: jede Änderung leert die Caches (B3).
 
+### 3.4 Fachgruppen und Suche (S8, Plan vom 2026-12-07)
+
+**Befund:** Der Explorer zeigt die Ablage (Bibliothek › Sektor › Gruppe), nicht das, was man zeichnet. Oberste
+Ebene sind Namen wie «Firma Elektro», «Firma SPS», «Weitere Bibliotheken». Den Motor gibt es in Firma Elektro, Firma
+HLK (Antriebe), Firma Kasten und mehrfach in den Grundsymbolen; «motor» liefert viele gleichwertige Treffer.
+«Pumpe», «Lüfter», «LS», «FU» finden nichts Passendes. Es gibt vier Suchen mit eigenen Regeln: Explorer (filtert
+nur), Einfg (eigene Rangfolge), Symbol-Wähler (`SymbolBook::search`), KI (`search_symbols`, ohne Rangfolge).
+
+**Zielbild:**
+
+- **Fachgruppen statt Bibliotheken.** Die Bibliotheken bleiben Dateien (EWF-Format, Firmenordner), der Explorer
+  zeigt Fachgruppen in der Reihenfolge einer GA-Schaltung. Elektro: Einspeisung und Netzgeräte, Schutz, Schalten
+  und Steuern, Kontakte, Motoren und Antriebe, Verbraucher, Fühler und Wächter, Melder und Anzeigen, SPS und Bus,
+  Klemmen/Kabel/Verweise, Rahmen und Grafik, Weitere, Schrankansichten. Prinzip: Lüftung, Heizung/Kälte/Wasser,
+  Ventile und Armaturen, Messen und Regeln, Weitere. Der Trichter zeigt nur die des Arbeitsbereichs.
+- **In einer Fachgruppe** zuerst die eigenen Symbole (Firmenordner), die fremden (Grundsymbole, eingelesene)
+  zugeklappt je Bibliothek darunter. Die Ablage bleibt als letzter Knoten «Bibliotheken» (Ausgeben, Einlesen),
+  bis die Verwaltung in die Einstellungen zieht (S8.4).
+- **Fachgruppe von selbst:** zuerst die Art (Kontakt, Klemme, Kabel, Verweis, Modul, Gehäuse), dann Stichwörter im
+  Namen, dann die Gruppe der Bibliothek («Relais, Schütze»), dann der Kennbuchstabe (`MGer_M`). Das Stichwort, das
+  zuerst im Text steht, gewinnt («Speicherheizgerät mit Lüfter» ist eine Heizung). Ausnahmen und eigene Suchwörter
+  in der Begleitdatei `<Firma>/Symbole/einordnung.json` (nach Kennung, wie `ports.json`), gepflegt im Symbol-Editor.
+- **Eine Suche** (`msproject::symfind`) für Explorer, Einfg, Wähler und KI. Alle Wörter müssen passen; jedes über
+  Kennung, Name, eigene Suchwörter, Synonyme («pumpe» → Motor, «ls» → Leitungsschutz, «fu» → Umrichter), Gruppe der
+  Bibliothek, Fachgruppe, Art; `-M` sucht den Kennbuchstaben; Umlaute zählen wie ausgeschrieben. Rangfolge:
+  Blattart, eigene vor fremden, Güte (das letzte Glied eines Worts zählt mehr: «Drehstrom**motor**» vor
+  «**Motor**schutzschalter»), wie oft gesetzt, kürzerer Name. Schrankansichten nur, wenn man danach fragt.
+- **Treffer:** nach Fachgruppe, eigene offen, «Weitere aus Grundsymbole» und «Andere Blattart» zugeklappt am Ende.
+- **Später:** Familien mit Varianten (S8.3), Bibliotheken in den Einstellungen verwalten und doppelte Motoren
+  aufräumen (S8.4), Artikel in der Symbolsuche (S8.5).
+
 ## 4. Symbol-Editor
 
 Ziel: ein neues Symbol in unter einer Minute, ohne den Umweg über das Blatt.
@@ -225,6 +256,11 @@ nennen (Feld `symbol` gibt es schon). «Gerät setzen aus Artikel»: Artikel suc
 | S5 Listen | Reiter «Listen» mit Tabellen und Bearbeiten, Klemmenplan sortiert, eigene Listenformulare, Blätter ergänzen, Excel-Ausgabe; B4, B16, B18 | 4 Tage |
 | S6 Artikel | Katalog als Artikelstamm, Übernahme der Firmenliste, ein Leser, gemerkte Zuordnung, Export; B11–B13 | 3–4 Tage |
 | S7 Import/Export Symbole | `.kloxysym`, `.ewl`, DXF/SVG, Symbole aus Projekt holen | 2–3 Tage |
+| S8.1 Fachgruppen | Fachgruppen-Tabelle, Einordnung aus Art/Name/Gruppe/Kennbuchstabe, Begleitdatei `einordnung.json`, Explorer nach Fachgruppen, Bibliotheksnamen aus dem Menü, Einordnung im Symbol-Editor (3.4) | 1–2 Tage |
+| S8.2 Eine Suche | `msproject::symfind` für Explorer, Einfg, Wähler und KI: Synonyme, Rangfolge, Zählung der gesetzten Symbole, Grundsymbole zuletzt | 1–2 Tage |
+| S8.3 Familien | Symbole mit Varianten (Motor 3~/Y∆/2 Drehzahlen, Schütz -10/-11) als ein Eintrag, Variante am Zeiger wechseln | 2 Tage |
+| S8.4 Bibliotheken verwalten | in den Einstellungen: Reihenfolge, ein/aus, einlesen, Namen; doppelte Motoren aufräumen (Firma Kasten ablösen) | 2 Tage |
+| S8.5 Artikel in der Suche | «3RV2», «Grundfos» finden den Artikel; Klick setzt sein Symbol mit Typ und Anschlussnamen | 1–2 Tage |
 
 **Stand 2026-12-04:** S1 und S2 gebaut (Zweig `s1-symbole`). S2 anders als oben skizziert: keine eigene
 `rollen.json`, die Wahl steht im Firmenstandard (`Standard::symbol_roles`, versioniert wie die übrigen Regeln); die
@@ -337,14 +373,27 @@ Tiefe 8, Selbstbezug bricht dort ab); Kreise, Ellipsen und Bögen bleiben solche
 sonst werden sie Polylinien. Sichtbare Attributwerte (`ATTRIB`) kommen als Texte, `ATTDEF` und unsichtbare nicht;
 unbekannte Blöcke zählen als übersprungen. Text bleibt waagrecht (die Form kennt keinen Textwinkel).
 
+**Stand S8.1 und S8.2 (2026-12-07):** Fachgruppen in `msproject::symgroups` (Tabelle `FACH`, `classify`,
+Begleitdatei `Einordnung`), Suche in `msproject::symfind` (`prepare` einmal je Index und Stand, `search`). Das
+Symbolbuch bereitet den Index vor (`SymbolBook::prepared`; eigen = im Ordner `Symbole/` des Firmenordners oder
+Bibliothek «Firma …»), sucht mit `find_symbols` und zählt jedes gesetzte Symbol (`settings.symbols.uses`, höchstens
+400). Symbol-Wähler, Explorer und Einfg (Tauri `symbols_find`) und das KI-Werkzeug `search_symbols` (in der App über
+das Symbolbuch, mit Blattart des Auftrags; Treffer mit `group` und `own`) nutzen dieselbe Suche. Explorer: Favoriten,
+Zuletzt, Fachgruppen (zu), darin eigene Symbole, fremde je Bibliothek zugeklappt, unten «Bibliotheken» (Ablage mit
+Ausgeben und Einlesen). Symbol-Editor: Abschnitt «Einordnung» (Fachgruppe, automatisch oder gewählt, und
+Suchwörter), auch für Symbole fremder Bibliotheken. Grundsymbole geprüft: Motoren alle in «Motoren und Antriebe»,
+von den Elektro-Grundsymbolen bleibt unter einem Viertel in «Weitere» (Kondensatoren, Widerstände, Dioden);
+Hydraulik, Verfahrens- und Sicherheitstechnik bewusst unter «Weitere». Tests: `symgroups`, `symfind` (Einheit),
+`tests/symbolsuche.rs` am Beispielprojekt (Baum, Rangfolge, Synonym, Zählung, Begleitdatei, KI).
+
 Jede Etappe: `tools/check.ps1` grün, ein Commit je Schritt, KI-Werkzeuge (Klemmen setzen, Liste schreiben, Symbol
 suchen) zusätzlich am Beispielprojekt `Mehrzweckhalle_Nord.ewf` geprüft. Grössere Etappen (S3–S6) im eigenen
 Arbeitsbaum.
 
 ## 9. Offene Entscheide
 
-1. **Grundsymbole (EWF) im Explorer:** zugeklappt unter «Weitere Bibliotheken» lassen, oder ganz ausblenden und nur
-   die Firmenbibliotheken zeigen (im Sinn von «eigene Symbole»)?
+1. **Grundsymbole (EWF) im Explorer:** ~~zugeklappt unter «Weitere Bibliotheken» lassen, oder ganz ausblenden?~~
+   Entschieden 2026-12-07 (S8): in den Fachgruppen, je Bibliothek zugeklappt unter den eigenen; in der Suche am Ende.
 2. **Bestehende Projekte mit ETX-Klemmen:** so lassen, oder einen Befehl «Klemmen auf Firmenstandard umstellen»
    (Grafik an Ort und Stelle tauschen, siehe Grenze in `firmenstandard-builder-plan.md`)?
 3. **Artikelstamm:** ~~Katalog als einzige Firmenquelle (Vorschlag) oder Firmenliste CSV als eigene Datei behalten?~~

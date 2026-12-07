@@ -99,6 +99,25 @@ fn action_word(a: ImportAction) -> &'static str {
 
 impl Workspace {
     /// Werkzeuge der KI für Symbolbibliotheken (siehe Modulkopf).
+    /// `search_symbols`: dieselbe Suche wie Explorer und Einfg (`SymbolBook::find_symbols`), mit Firmenordner,
+    /// Begleitdatei und Zählung; Symbole der Blattart des Auftrags zuerst.
+    pub(crate) fn ai_search_symbols(&mut self, si: usize, input: &Value) -> Result<(Value, String), String> {
+        let q = text(input, "query").to_string();
+        if q.is_empty() {
+            return Err("Parameter 'query' fehlt oder ist leer".into());
+        }
+        if self.book.index().is_empty() {
+            return Err("Keine Symbolbibliothek geladen (Datei > Symbolbibliothek hinzufügen)".into());
+        }
+        let page = self.ai.sessions[si].ctx_page;
+        let principle = self.session.as_ref().map(|s| s.is_principle_sheet(page)).unwrap_or(false);
+        let idx = self.book.index();
+        let hits: Vec<Value> =
+            self.book.find_symbols(&q, Some(principle), 20).iter().filter_map(|h| idx.iter().find(|s| s.id == h.id).map(|s| msproject::agent_tools::sym_hit_json(s, &h.fach, h.own))).collect();
+        let n = hits.len();
+        Ok((json!(hits), format!("Symbole gesucht: „{}“ ({n})", q.to_lowercase())))
+    }
+
     pub(crate) fn ai_symbol_tool(&mut self, name: &str, input: &Value) -> Result<(Value, String), String> {
         match name {
             "list_symbol_libraries" => Ok(self.ai_list_libraries()),

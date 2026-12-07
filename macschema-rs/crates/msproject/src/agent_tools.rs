@@ -51,6 +51,12 @@ pub struct ToolCtx<'a> {
     pub layout: Option<crate::aufbau::Aufbau>,
 }
 
+/// Ein Treffer der Symbolsuche für das Modell: Kennung, Name, Art, Fachgruppe, eigene Bibliothek.
+pub fn sym_hit_json(s: &SymInfo, fach: &str, own: bool) -> Value {
+    let group = crate::symgroups::by_key(fach).map(|f| f.title).unwrap_or("");
+    json!({"id": s.id, "name": s.name, "kind": s.kind, "device": s.device, "pins": s.pins.len(), "group": group, "own": own})
+}
+
 /// `Ok((result for the model, one line for the chat))` or `Err(message for the model)`.
 pub type ToolResult = Result<(Value, String), String>;
 
@@ -114,20 +120,14 @@ pub fn run_tool(ctx: &mut ToolCtx, name: &str, input: &Value) -> ToolResult {
         }
         "search_symbols" => {
             let q = text_of(input, "query")?.to_lowercase();
-            let words: Vec<&str> = q.split_whitespace().collect();
             let idx = ctx.index();
             if idx.is_empty() {
                 return Err("Keine Symbolbibliothek geladen (Datei > Symbolbibliothek hinzufügen)".into());
             }
-            let hits: Vec<Value> = idx
-                .iter()
-                .filter(|s| {
-                    let hay = format!("{} {} {}", s.id, s.name, s.kind).to_lowercase();
-                    words.iter().all(|w| hay.contains(w))
-                })
-                .take(20)
-                .map(|s| json!({"id": s.id, "name": s.name, "kind": s.kind, "device": s.device, "pins": s.pins.len()}))
-                .collect();
+            // dieselbe Suche wie Explorer und Einfg; ohne Firmenordner gelten Bibliotheken «Firma …» als eigene
+            let prep = crate::symfind::prepare(&idx, &Default::default(), &crate::symfind::own_by_name);
+            let found = crate::symfind::search(&idx, &prep, &crate::symfind::Query { text: &q, principle: None, max: 20, uses: None });
+            let hits: Vec<Value> = found.iter().map(|f| sym_hit_json(&idx[f.i], prep[f.i].fach, prep[f.i].own)).collect();
             let n = hits.len();
             Ok((json!(hits), format!("Symbole gesucht: „{q}“ ({n})")))
         }

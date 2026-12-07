@@ -15,6 +15,7 @@ import { Row } from "../PageDialogs";
 import { ICONS } from "../icons";
 import { closePanel, openPanel } from "./index";
 import { SymbolCanvas, useSymbolDoc } from "./SymbolCanvas";
+import { symbolsIpc, type FachInfo, type SymPlace } from "../../ipc_symbols";
 import { Btn, Note, Section, useAction, Win } from "./projectUi";
 
 Object.assign(ICONS, { "cat.edit": Database, "sym.edit": PencilRuler });
@@ -602,6 +603,66 @@ interface SaveState {
   fields: boolean;
 }
 
+/** Wörter aus «Pumpe, Ventilator» */
+const wordList = (t: string) => t.split(/[,;]/).map((w) => w.trim()).filter(Boolean);
+
+/** Einordnung eines Symbols: Fachgruppe im Explorer und eigene Suchwörter (Begleitdatei `Symbole/einordnung.json` im
+ *  Firmenordner, Plan S8.1). Gilt für jedes Symbol, auch aus fremden Bibliotheken, deren Ordner unberührt bleibt. */
+function PlaceEdit({ id }: { id: string }) {
+  const [fach, setFach] = useState<FachInfo[]>([]);
+  const [p, setP] = useState<SymPlace | null>(null);
+  const [f, setF] = useState("");
+  const [w, setW] = useState("");
+  const [err, setErr] = useState("");
+  useEffect(() => {
+    void symbolsIpc.tree().then((t) => setFach(t.fach)).catch(() => undefined);
+  }, []);
+  useEffect(() => {
+    let alive = true;
+    setP(null);
+    setErr("");
+    void symbolsIpc
+      .placeGet(id)
+      .then((r) => {
+        if (!alive) return;
+        setP(r);
+        setF(r.set ? r.fach : "");
+        setW(r.words.join(", "));
+      })
+      .catch((e) => alive && setErr(String(e)));
+    return () => {
+      alive = false;
+    };
+  }, [id]);
+  if (!p) return err ? <Note>{err}</Note> : null;
+  const dirty = f !== (p.set ? p.fach : "") || wordList(w).join(", ") !== p.words.join(", ");
+  const title = (k: string) => fach.find((x) => x.key === k)?.title ?? k;
+  const save = () =>
+    void symbolsIpc
+      .placeSet(id, f, wordList(w))
+      .then(() => {
+        setP({ fach: f || p.auto, auto: p.auto, set: !!f, words: wordList(w) });
+        setErr("");
+      })
+      .catch((e) => setErr(String(e)));
+  return (
+    <>
+      <Section>Einordnung</Section>
+      <div style={{ display: "grid", gap: 8 }}>
+        <Row label="Fachgruppe">
+          <select className="sg-input" value={f} aria-label="Fachgruppe" title="Wo das Symbol im Explorer steht" onChange={(e) => setF(e.target.value)}>
+            <option value="">{`automatisch: ${title(p.auto)}`}</option>
+            {fach.map((x) => <option key={x.key} value={x.key}>{x.title}</option>)}
+          </select>
+        </Row>
+        <Row label="Suchwörter"><input className="sg-input" value={w} placeholder="z. B. Pumpe, Ventilator" aria-label="Suchwörter" title="Weitere Wörter, unter denen die Suche das Symbol findet (mit Komma getrennt)" onChange={(e) => setW(e.target.value)} onKeyDown={(e) => e.key === "Enter" && dirty && save()} /></Row>
+      </div>
+      <div style={{ display: "flex", gap: 8, padding: "0 var(--form-pad)" }}><Btn disabled={!dirty} onClick={save}>Einordnung speichern</Btn></div>
+      {err && <Note>{err}</Note>}
+    </>
+  );
+}
+
 /** Symbol, das der Symbol-Editor beim Öffnen wählen soll (Explorer › Bearbeiten). */
 let editWanted: { id: string; library: string } | null = null;
 
@@ -940,6 +1001,7 @@ export function SymbolEditPanel() {
                   {ed.group !== sel.group && <Note>Neue Gruppe = neue Kennung; gesetzte Geräte tauschen.</Note>}
                   <div style={{ padding: "0 var(--form-pad)" }}><Btn disabled={busy} onClick={() => void openDraw(sel)} title="Zeichnung und Anschlusspunkte auf der Zeichenfläche bearbeiten (Doppelklick auf die Zeile)">Zeichnung bearbeiten …</Btn></div>
                   <div style={{ padding: "0 var(--form-pad)" }}><Findings list={findings} /></div>
+                  <PlaceEdit id={sel.id} />
                 </>
               ) : (
                 <>
@@ -949,6 +1011,7 @@ export function SymbolEditPanel() {
                     <Btn primary onClick={() => copyOf(sel)} title="Das Symbol bleibt unverändert; die Kopie lässt sich in der Firmenbibliothek ändern">Kopie in Firmenbibliothek …</Btn>
                     <Btn disabled={busy} onClick={() => void openDraw(sel)} title="Zeichnung ansehen; geändert wird als neues Symbol gespeichert">Zeichnung ansehen</Btn>
                   </div>
+                  <PlaceEdit id={sel.id} />
                 </>
               )}
               {uses?.id === sel.id && uses.n > 0 && (

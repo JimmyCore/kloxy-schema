@@ -165,7 +165,7 @@ fn base_tool_specs(p: &Perms) -> Vec<ToolSpec> {
         ));
         v.push(tool(
             "search_symbols",
-            "Sucht Symbole der Bibliothek nach Name, ID oder Art (z. B. 'motor', 'schütz', 'ETM005'). Liefert bis zu 20 Treffer.",
+            "Sucht Symbole nach Name, Kennung, Art oder Fachbegriff (z. B. 'motor', 'pumpe', 'ls', 'schütz', 'ETM005', '-M' für den Kennbuchstaben). Liefert bis zu 20 Treffer mit Fachgruppe; Symbole der eigenen Bibliotheken ('own': true) und der Blattart stehen vorne und gehen vor.",
             json!({ "query": { "type": "string" } }),
             &["query"],
         ));

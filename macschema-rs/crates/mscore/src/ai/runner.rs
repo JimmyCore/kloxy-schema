@@ -598,6 +598,9 @@ impl Workspace {
         if name == "build_typicals" {
             return self.ai_build_typicals(si, input);
         }
+        if name == "search_symbols" {
+            return self.ai_search_symbols(si, input);
+        }
         if super::symbols::SYMBOL_TOOLS.contains(&name) {
             return self.ai_symbol_tool(name, input);
         }

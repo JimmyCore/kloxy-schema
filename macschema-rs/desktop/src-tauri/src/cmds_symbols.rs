@@ -3,7 +3,9 @@
 //! (`app_cmds.rs`), gesetzt wird über das Symbol-Werkzeug `tool.place`.
 
 use crate::kern::CoreHandle;
+use mscore::symbols::SymHit;
 use mscore::symtree::{self, RoleRow, SymLists, SymTree};
+use serde::Serialize;
 use tauri::State;
 
 /// Baum aller Symbolbibliotheken: Bibliothek › Gruppe › Untergruppe › Symbol.
@@ -30,4 +32,40 @@ pub async fn symbols_fav(core: State<'_, CoreHandle>, id: String, on: bool) -> R
 #[tauri::command]
 pub async fn symbols_roles(core: State<'_, CoreHandle>, choices: bool) -> Result<Vec<RoleRow>, String> {
     core.call(move |c| symtree::roles(&mut c.book, choices)).await
+}
+
+/// Symbolsuche für Explorer und Einfg (dieselbe wie Wähler und KI): `principle` die Blattart, `None` egal; `max` 0: alle.
+#[tauri::command]
+pub async fn symbols_find(core: State<'_, CoreHandle>, query: String, principle: Option<bool>, max: usize) -> Result<Vec<SymHit>, String> {
+    core.call(move |c| c.book.find_symbols(&query, principle, max)).await
+}
+
+/// Einordnung eines Symbols: Fachgruppe (gesetzt oder aus dem Symbol) und eigene Suchwörter.
+#[derive(Serialize)]
+pub struct SymPlace {
+    /// Fachgruppe, die gilt
+    pub fach: String,
+    /// Fachgruppe ohne Eintrag der Begleitdatei (aus dem Symbol)
+    pub auto: String,
+    /// in der Begleitdatei gesetzt
+    pub set: bool,
+    pub words: Vec<String>,
+}
+
+/// Einordnung eines Symbols lesen (Symbol-Editor).
+#[tauri::command]
+pub async fn symbols_place_get(core: State<'_, CoreHandle>, id: String) -> Result<SymPlace, String> {
+    core.call(move |c| {
+        let info = c.book.find(&id).ok_or_else(|| format!("Symbol «{id}» nicht gefunden."))?;
+        let e = c.book.einordnung();
+        let entry = e.get(&id).cloned().unwrap_or_default();
+        Ok(SymPlace { fach: e.fach_of(&info).into(), auto: msproject::symgroups::classify(&info).into(), set: !entry.fach.is_empty(), words: entry.woerter })
+    })
+    .await?
+}
+
+/// Einordnung eines Symbols setzen: Fachgruppe (leer: aus dem Symbol) und Suchwörter (Begleitdatei im Firmenordner).
+#[tauri::command]
+pub async fn symbols_place_set(core: State<'_, CoreHandle>, id: String, fach: String, words: Vec<String>) -> Result<(), String> {
+    core.call(move |c| c.book.set_einordnung(&id, &fach, &words)).await?
 }

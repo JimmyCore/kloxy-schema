@@ -122,7 +122,12 @@ pub struct PathSettings {
 pub struct SymbolSettings {
     pub favs: Vec<String>,
     pub recent: Vec<String>,
+    /// wie oft ein Symbol gesetzt wurde (Kennung gross): die Suche zieht oft gesetzte bei gleich gutem Treffer vor
+    pub uses: std::collections::BTreeMap<String, u32>,
 }
+
+/// So viele Symbole zählt `SymbolSettings::uses` höchstens (die meistgesetzten bleiben).
+pub const USES_MAX: usize = 400;
 
 /// KI-Aufträge (K2, docs/ki-agenten-konzept.md 3.3): Vorgaben für neue Aufträge, im Auftrag änderbar.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -207,6 +212,12 @@ impl Settings {
             v
         });
         self.symbols.recent.truncate(24);
+        if self.symbols.uses.len() > USES_MAX {
+            let mut v: Vec<(String, u32)> = std::mem::take(&mut self.symbols.uses).into_iter().collect();
+            v.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+            v.truncate(USES_MAX);
+            self.symbols.uses = v.into_iter().collect();
+        }
         if !TASK_MODES.contains(&self.tasks.mode.as_str()) || (self.tasks.mode == "automatisch" && !self.tasks.allow_auto) {
             self.tasks.mode = "freigabe".into();
         }
@@ -404,7 +415,7 @@ impl From<OldV2> for Settings {
         s.paths.company_dir = o.paths.company_dir.map(|p| path_text(&p)).unwrap_or_default();
         s.paths.catalog_manager = o.paths.catalog_manager;
         s.paths.standard_manager = o.paths.standard_manager;
-        s.symbols = SymbolSettings { favs: o.symbols.favs, recent: o.symbols.recent };
+        s.symbols = SymbolSettings { favs: o.symbols.favs, recent: o.symbols.recent, ..Default::default() };
         s.sanitize();
         s
     }
@@ -588,7 +599,8 @@ impl crate::workspace::Workspace {
 }
 
 /// Die Einstellungen sind geladen (`init`) oder wurden geändert: erst dann merkt sich der Kern Wahlen wie F11 in der Datei.
-fn started() -> bool {
+/// Die Einstellungen sind in Gebrauch (Programm gestartet oder geändert); sonst schreiben Merk-Funktionen nichts.
+pub(crate) fn started() -> bool {
     CURRENT.read().map(|g| g.is_some()).unwrap_or(false)
 }
 
