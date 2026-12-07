@@ -6,10 +6,8 @@ import { store, view } from "../state";
 
 /** Die gültige Vorlage auf das Blatt anwenden (nach dem Anlegen der Ansicht, nach Wahl und nach einer anderen Blattfarbe). */
 export function applySheetTheme() {
-  const c = view.sheet;
-  if (!c) return;
   const p = getSheetPref();
-  c.setSheetTheme(effectiveTheme(p, store.get().paperDark), { major: p.major, every: p.every, glow: p.glow });
+  for (const c of view.all) c.setSheetTheme(effectiveTheme(p, store.get().paperDark), { major: p.major, every: p.every, glow: p.glow });
 }
 
 // Wahl geändert (Einstellungen, Menüband, anderes Fenster): sofort neu zeichnen

@@ -43,6 +43,47 @@ textarea {
   min-height: 0;
   background: var(--surface-0);
 }
+/* Blattfläche mit Tabs (shell/SheetArea.tsx): Leiste wie die Dock-Reiter, darunter je Tab eine Ansicht */
+.sheet-area {
+  display: grid;
+  grid-template-rows: 30px minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+}
+.sheet-tabs {
+  display: flex;
+  min-width: 0;
+  background: var(--surface-1);
+  border-bottom: 1px solid var(--line);
+}
+.sheet-panes {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+}
+.sheet-panes > .sheet-host {
+  position: absolute;
+  inset: 0;
+}
+.sheet-tab {
+  cursor: default;
+  padding-right: 4px;
+}
+.sheet-tab-x {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink-muted);
+}
+.sheet-tab-x:hover {
+  color: var(--ink);
+  background: var(--line);
+}
 .sheet-host canvas {
   position: absolute;
   inset: 0;

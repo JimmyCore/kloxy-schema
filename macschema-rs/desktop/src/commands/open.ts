@@ -10,14 +10,15 @@ import { applyFlags, store, view } from "../state";
 export function showWorkspace(w: Workspace) {
   const name = w.path ? w.path.split(/[\\/]/).pop()!.replace(/\.ewf$/i, "") : "";
   applyFlags(w.flags);
-  store.set({ pages: w.pages, docName: name, page: 0, selection: 0, message: w.error ?? (name ? `${name} geöffnet: ${w.pages.length} Blätter` : "Kein Schema geöffnet") });
-  const c = view.sheet;
-  if (c) {
+  store.set({ pages: w.pages, docName: name, docPath: w.path ?? "", page: 0, selection: 0, message: w.error ?? (name ? `${name} geöffnet: ${w.pages.length} Blätter` : "Kein Schema geöffnet") });
+  for (const c of view.all) {
     c.clearCache();
     c.setPages(w.pages);
     c.setSelection([], -1);
-    c.fitWidth();
-    c.scrollTo(0);
+    if (c.only === null) {
+      c.fitWidth();
+      c.scrollTo(0);
+    } else c.fitPage();
   }
   void loadProject();
   // Simulation und Marken zurücksetzen; ein freigegebenes Schema fragt, ob eine Revision beginnt
@@ -28,13 +29,12 @@ export function showWorkspace(w: Workspace) {
 export function applyPages(w: Workspace, goto: number, message?: string) {
   applyFlags(w.flags);
   store.set({ pages: w.pages, selection: 0, ...(message ? { message } : {}) });
-  const c = view.sheet;
-  if (c) {
+  for (const c of view.all) {
     c.clearCache();
     c.setPages(w.pages);
     c.setSelection([], -1);
-    if (goto) c.scrollToPage(goto);
   }
+  if (goto) view.sheet?.scrollToPage(goto);
   void loadProject();
 }
 
