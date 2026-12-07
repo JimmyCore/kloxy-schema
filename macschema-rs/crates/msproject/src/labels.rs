@@ -164,27 +164,14 @@ pub fn label_report(s: &Session, pot: &Potentials, chan: &ChanReport, templates:
 /// [`label_report`] with the reference to the principle diagram: `prinzip` gives the text for an AKS
 /// (`Prinzip 70.3`, empty if the aggregate is not drawn in a principle diagram).
 pub fn label_report_with(s: &Session, pot: &Potentials, chan: &ChanReport, templates: &[LabelTemplate], articles: &[Article], prinzip: &dyn Fn(&str) -> String) -> LabelReport {
-    // text fields and boxes of every symbol
-    let mut fields: HashMap<i64, Vec<(String, i64, usize, String)>> = HashMap::new();
-    let mut symb: HashMap<i64, (i64, usize, Option<[f64; 2]>)> = HashMap::new();
-    for (num, _) in s.page_list() {
-        let Some(doc) = s.doc(num) else { continue };
-        for (i, o) in doc.objects.iter().enumerate() {
-            let Some(sym) = o.raw_int("sym").filter(|x| *x > 0) else { continue };
-            let k = o.raw_kind();
-            if k == "Symb" {
-                let at = o.raw_nums("pt").filter(|v| v.len() >= 2).map(|v| [v[0], v[1]]);
-                symb.entry(sym).or_insert((num, i, at));
-            } else if k.starts_with('s') {
-                fields.entry(sym).or_default().push((k, num, i, o.text().unwrap_or_default()));
-            }
-        }
-    }
+    // text fields and boxes of every symbol (sheet facts, once per state)
+    let st = s.sym_texts();
+    let symb = &st.symb;
     // je Blatt einmal: Einstellungen (Anlage, Ort) und Funktionstitel; pro Symbol wäre das quadratisch
     let page_nums: std::collections::BTreeSet<i64> = symb.values().map(|x| x.0).collect();
     let page_info: HashMap<i64, (msformat::session::PageSettings, Vec<msformat::session::structure::PageFunction>)> =
         page_nums.into_iter().map(|n| (n, (s.page_settings(n).unwrap_or_default(), s.page_functions(n)))).collect();
-    let field_text = |sym: i64, kind: &str| fields.get(&sym).and_then(|v| v.iter().find(|f| f.0 == kind)).map(|f| f.3.clone()).unwrap_or_default();
+    let field_text = |sym: i64, kind: &str| st.of(sym).iter().find(|f| f.kind == kind).map(|f| f.text.clone()).unwrap_or_default();
     let by_typ: HashMap<String, &Article> = articles.iter().map(|a| (a.typ.trim().to_lowercase(), a)).collect();
     let values_of = |sym: i64| -> HashMap<String, String> {
         let mut v: HashMap<String, String> = HashMap::new();
@@ -248,7 +235,7 @@ pub fn label_report_with(s: &Session, pot: &Potentials, chan: &ChanReport, templ
                 continue;
             }
             let rendered = render(&lf.text, &vals);
-            let Some((_, fp, fo, text)) = fields.get(&sym).and_then(|v| v.iter().find(|f| f.0 == lf.field)).cloned() else {
+            let Some((fp, fo, text)) = st.of(sym).iter().find(|f| f.kind == lf.field).map(|f| (f.page, f.obj, f.text.clone())) else {
                 let sign = s.project().and_then(|p| p.sym(sym)).and_then(|r| r.get_str("sign")).map(|v| v.trim().to_string()).unwrap_or_default();
                 let e = nofield.entry((t.name.clone(), lib_name.to_string(), lf.field.clone())).or_insert((0, page, vec![sobj], at, sign));
                 e.0 += 1;

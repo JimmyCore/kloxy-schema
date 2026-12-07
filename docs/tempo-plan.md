@@ -1,6 +1,6 @@
 # Tempo-Plan: flüssig bei grossen Schemata, in EWF und kloxy
 
-Stand 2026-12-07 (P1, P3 und aus P4 die Netze einmal je Stand umgesetzt und nachgemessen, Abschnitte 5.1–5.3). Gehört zum [Engine-Plan](kloxy-engine-plan.md) (Abschnitt 3.7, Etappe T1) und nimmt die
+Stand 2026-12-07 (P1, P3 und aus P4 die Netze einmal je Stand und die Blatt-Fakten umgesetzt und nachgemessen, Abschnitte 5.1–5.4). Gehört zum [Engine-Plan](kloxy-engine-plan.md) (Abschnitt 3.7, Etappe T1) und nimmt die
 Tempo-Etappen A3–A5 des [Architektur-Plans](architektur-plan.md) auf. Gilt für alle Sitzungen, die am Kern oder an
 der Blattansicht arbeiten.
 
@@ -131,7 +131,7 @@ Nutzer; P1 bringt den grössten Gewinn mit dem kleinsten Eingriff.
 | **P1** | Index statt Suche (umgesetzt 2026-12-06, 5.1) | Projekt-Index Verweis → Blatt, Gerätetexte und Kasten, aus den Blattmodellen (`Session::model`) einmal je Stand gebaut. `page_of_sym`, `field_text`, `cabinet_of` und ihre Verwandten fragen ihn. Sperrklinke für Schleifen über alle Blätter | `nav_rows` nach Änderung < 30 ms am Referenzschema; keine Sperre über 100 ms nach Loslassen | 0,5–1 Tag |
 | **P2** | Eingabe wartet nie | a) `refreshProject` holt nur, was ein offener Reiter zeigt. b) Lesebefehle (Navigator, Befunde, Listen, Kodieren, Export, KI-Lesen) auf einem veröffentlichten Stand im Arbeiter-Pool (Architektur-Plan A5: `Arc` statt `Rc`); Ergebnis als Ereignis mit Stand | Eingabe-Sperre < 16 ms auch während Navigator, Prüfung und Export laufen | 3–4 Tage |
 | **P3** | Loslassen sofort (umgesetzt 2026-12-06, 5.2) | Antwort auf «up» ohne Nachlauf; Nachlauf im Kern-Thread, sobald er frei ist (im Arbeiter erst mit P2), Ergebnis über das Ereignis `follow`. `core_us` misst bis zur Antwort | Loslassen bis neues Bild < 30 ms | 1 Tag |
-| **P4** | Nur Geändertes rechnen (P4a Netze und Kanalbericht einmal je Stand umgesetzt 2026-12-07, 5.3) | Blatt-Fakten je `(Blatt, Blatt-Stand)`, Projekt-Ergebnisse durch Zusammenführen (Architektur-Plan A4). Netze über Blattgrenzen aus Unterbrechungsstellen der Fakten. Prüfschalter: alter und neuer Weg rechnen beide und vergleichen, bis sie gleich sind | Nachlauf < 16 ms am Referenzschema, < 50 ms bei 500 Blättern; Vergleich ohne Abweichung am Korpus | 4–6 Tage |
+| **P4** | Nur Geändertes rechnen (P4a Netze und Kanalbericht einmal je Stand umgesetzt 2026-12-07, 5.3; P4b Blatt-Fakten für Texte und Verweise, 5.4) | Blatt-Fakten je `(Blatt, Blatt-Stand)`, Projekt-Ergebnisse durch Zusammenführen (Architektur-Plan A4). Netze über Blattgrenzen aus Unterbrechungsstellen der Fakten. Prüfschalter: alter und neuer Weg rechnen beide und vergleichen, bis sie gleich sind | Nachlauf < 16 ms am Referenzschema, < 50 ms bei 500 Blättern; Vergleich ohne Abweichung am Korpus | 4–6 Tage |
 | **P5** | Schlanke Brücke | Eingabe über einen Tauri-Kanal als Binärauftrag; Antwort nur mit geänderten Teilen (Auswahl, Griffe, Marken nur bei Änderung) | Zeiger bis Antwort p95 < 4 ms; Abstand Zeiger ↔ Gerät p95 < 6 px | 2 Tage |
 | **P6** | Öffnen und Speichern | Blätter parallel lesen (je Blatt unabhängig), Modell und Index je Blatt beim ersten Zugriff; Speichern nur geänderter Blätter aus einem Stand im Hintergrund, atomar. Für EWF jetzt, für kloxy mit E5 derselbe Weg | Öffnen bis bedienbar < 1 s; Speichern sperrt die Eingabe nicht | 2–3 Tage |
 
@@ -278,6 +278,49 @@ Nebenbei gefunden: Der Projekt-Index aus P1 kannte Schrankansichten in Gruppen n
 
 Die Befunde brauchen noch 24–38 ms für die Prüfung je Blatt. Das ist der nächste Teil von P4: Blatt-Fakten
 (Textfelder, Verweise, Befunde je Blatt und Blatt-Stand), dann rechnet eine Änderung nur ihr Blatt.
+
+### 5.4 Ergebnis P4b: Blatt-Fakten für Texte und Verweise (2026-12-07)
+
+**Gebaut** (`msformat/src/session/facts.rs`): Was die Berichte von einem Blatt lesen, liegt einmal je Blatt-Stand im
+Zwischenspeicher:
+- je Verweis das erste Symbol mit Einfügepunkt und alle Texte mit Verweis (`sTx1`, `sBez` …),
+- je Gruppe (offen und auch gesperrt) Verweis, Gegenstück und die Texte für Verweislage (`sLge`) und Kontaktspiegel
+  (`sQue`).
+
+`Session::sym_texts` setzt daraus die Projektsicht zusammen, einmal je Stand aller Blätter. Nach einer Änderung liest
+nur das geänderte Blatt neu. Es gelten dieselben Regeln wie bei den früheren Suchen, damit die Berichte gleich bleiben.
+Diese Teile lesen die Fakten statt aller Objekte aller Blätter:
+- Kanalbericht,
+- Beschriftungsbericht (`msproject::labels`),
+- Querverweise (`refresh_cross_refs`),
+- Kontaktspiegel (`refresh_contact_mirror`; die Kartentexte einer SPS-Station bildet er nur noch für belegte Plätze).
+
+Test: `msformat/tests/blatt_fakten.rs` am Beispielprojekt. Ohne Änderung bleiben die Fakten dieselben. Ein geänderter
+Text liest nur sein Blatt neu, und das Ergebnis gleicht einer frischen Sitzung. Rückgängig gibt den alten Stand
+zurück. Eine verfälschte Verweislage sehen die Querverweise beim nächsten Lauf. Lässt der Zwischenspeicher den
+Blatt-Stand weg, scheitern beide Tests (geprüft).
+
+**Gemessen im Kern** (`netzprobe` wie in 5.3, `main` und P4b abwechselnd, je acht Läufe zu vier Schritten). Der
+Rechner war durch andere Sitzungen belastet; die Werte streuen, das Verhältnis ist stabil:
+
+| Referenzschema (173 Blätter) | nach P4a | nach P4b |
+|---|---|---|
+| Schieben mit Nachlauf (`edit.nudge`), Median | ~120 ms | ~78 ms |
+| dasselbe, schnellster Schritt | 91 ms | 56 ms |
+
+Beim Beispielprojekt gibt es keinen Rückschritt (7–24 ms in beiden Fassungen). In der App ist P4b noch nicht
+nachgemessen. Die App ruft denselben Kern auf; erwartet wird beim Loslassen dieselbe Ersparnis von gut 40 ms im
+Nachlauf.
+
+**Was bleibt** (Nachlauf, Schätzung bei ruhigem Rechner ~55 ms):
+- Kanalbericht ohne die Suche ~14 ms,
+- Beschriftungen je Blatt und Feld ~20 ms,
+- Kennzeichen nach Pfad ~12 ms,
+- die Netze 8–12 ms.
+
+Die Befunde (Verbindungsprüfung je Blatt, 24–38 ms) sind noch nicht auf Fakten umgestellt. Nächste Schritte:
+- die Befunde je Blatt-Stand,
+- P2 (Nachlauf im Arbeiter), damit auch der Rest die Eingabe nicht mehr sperrt.
 
 ## 6. Was wir bewusst nicht tun
 

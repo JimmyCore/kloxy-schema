@@ -208,20 +208,14 @@ impl Session {
         let lages: HashMap<i64, String> = p.symbols().filter_map(|r| Some((rec_index(r), r.get_str("lage")?.trim().to_string()))).collect();
         let mut updates = Vec::new();
         for n in nums {
-            let doc = &self.pages[&n].doc;
+            let Some(facts) = self.page_facts(n) else { continue };
             // auch gesperrte Gruppen: Kanalzeilen der SPS-Karten stehen so im Schema
-            for (s, e) in doc.all_groups() {
+            for g in &facts.all_groups {
                 // (points without counterpart keep their text, as EWF does;
                 // `fit_breaks` empties it for points set in by the user)
-                let Some(r) = doc.objects[s..=e].iter().find(|o| o.raw_kind() == "Symb").and_then(|o| o.raw_int("ref")).filter(|r| *r > 0) else { continue };
-                let Some(lage) = lages.get(&r) else { continue };
+                let Some(lage) = g.link.and_then(|r| lages.get(&r)) else { continue };
                 let want = format!("/{lage}");
-                for i in s..=e {
-                    let o = &doc.objects[i];
-                    if o.raw_kind() == "sLge" && o.text().as_deref() != Some(want.as_str()) {
-                        updates.push((n, i, want.clone()));
-                    }
-                }
+                updates.extend(g.lge.iter().filter(|(_, t)| *t != want).map(|(i, _)| (n, *i, want.clone())));
             }
         }
         let changed = updates.len();

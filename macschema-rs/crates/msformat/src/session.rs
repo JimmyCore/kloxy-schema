@@ -73,6 +73,8 @@ pub struct Session {
     index_cache: std::sync::Mutex<Option<IndexStamp>>,
     /// Blattnetze und Potentiale mit ihren Ständen (`Session::potentials`)
     pub(crate) nets_cache: std::sync::Mutex<nets::NetCache>,
+    /// Blatt-Fakten je Blatt-Stand und die Projektsicht daraus (`Session::page_facts`, `Session::sym_texts`)
+    facts_cache: std::sync::Mutex<facts::FactsCache>,
     /// Stand der Projektdatei: zählt bei jedem Zugriff zum Ändern (`project_mut`) weiter
     main_gen: u64,
     /// "Verbindungen nachziehen": wires follow moved devices.
@@ -115,6 +117,7 @@ mod cabview_update;
 pub mod chantext;
 pub mod datapoints;
 pub mod designation;
+pub mod facts;
 pub mod formswap;
 mod listrows;
 pub mod nav;
@@ -213,6 +216,7 @@ impl Session {
                 model_cache: Default::default(),
                 index_cache: Default::default(),
                 nets_cache: Default::default(),
+                facts_cache: Default::default(),
                 main_gen: 0,
                 follow_wires: true,
                 auto_break: true,
@@ -235,6 +239,7 @@ impl Session {
                     model_cache: Default::default(),
                     index_cache: Default::default(),
                     nets_cache: Default::default(),
+                    facts_cache: Default::default(),
                     main_gen: 0,
                     follow_wires: true,
                     auto_break: true,
