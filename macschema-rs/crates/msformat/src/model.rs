@@ -104,12 +104,9 @@ pub fn sheet(doc: &Doc) -> Sheet {
                     s.shapes.push(Shape { obj: i, kind: ShapeKind::Line, bbox: o.bbox(), ends: Some(([v[0], v[1]], [v[2], v[3]])) });
                 }
             }
-            k @ ("List" | "Work") => {
+            "List" | "Work" => {
                 s.what[i] = What::Table;
                 s.tables.push(i);
-                if let Some(place) = o.raw_get("ort").map(|v| v.trim().to_string()).filter(|_| k == "Work") {
-                    s.cabinet_views.push(CabinetView { obj: i, place });
-                }
             }
             "Point" => {
                 if let Some(p) = pt(o) {
@@ -133,6 +130,14 @@ pub fn sheet(doc: &Doc) -> Sheet {
                 s.shapes.push(Shape { obj: i, kind, bbox: o.bbox(), ends: None });
             }
             _ => {}
+        }
+    }
+    // Schrankansichten auch in Gruppen und im Formular: EWF setzt das Arbeitsfeld oft in eine Gruppe (SBeg … SEnd)
+    for (i, o) in doc.objects.iter().enumerate() {
+        if style::base_kind(&o.raw_kind()) == "Work" {
+            if let Some(place) = o.raw_get("ort").map(|v| v.trim().to_string()) {
+                s.cabinet_views.push(CabinetView { obj: i, place });
+            }
         }
     }
     s
@@ -209,6 +214,14 @@ mod tests {
         let m = sheet(&doc);
         assert_eq!(m.cabinet_views, vec![kxmodel::CabinetView { obj: doc.objects.len() - 1, place: "+S1".into() }]);
         assert_eq!(m.tables.last(), Some(&(doc.objects.len() - 1)));
+        // auch in einer Gruppe, wie EWF das Arbeitsfeld oft ablegt (Beispielprojekt EWF, Ort 3E2)
+        let mut g = Obj::new("SBeg", crate::style::Style::initial());
+        g.rec.lines.push(crate::raw::Line::new("bound 0 0 10 10"));
+        let mut w = Obj::new("Work", crate::style::Style::initial());
+        w.rec.lines.push(crate::raw::Line::new("ort 3E2"));
+        doc.objects.extend([g, w, Obj::new("SEnd", crate::style::Style::initial())]);
+        let m = sheet(&doc);
+        assert_eq!(m.cabinet_views.last(), Some(&kxmodel::CabinetView { obj: doc.objects.len() - 2, place: "3E2".into() }));
     }
 
     #[test]
