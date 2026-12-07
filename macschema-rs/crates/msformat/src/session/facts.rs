@@ -125,14 +125,14 @@ impl Session {
     /// Die Fakten eines geladenen Blatts, aus dem Zwischenspeicher, solange sich das Blatt nicht geändert hat.
     pub fn page_facts(&self, num: i64) -> Option<Arc<PageFacts>> {
         let doc = self.doc(num)?;
-        let mut cache = self.facts_cache.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some((gen, f)) = cache.pages.get(&num) {
+        if let Some((gen, f)) = self.facts_cache.lock().unwrap_or_else(|e| e.into_inner()).pages.get(&num) {
             if *gen == doc.gen() {
                 return Some(f.clone());
             }
         }
+        // ausserhalb der Sperre rechnen (geteilt mit Lese-Kopien, `Session::read_view`)
         let f = Arc::new(page_facts(num, doc));
-        cache.pages.insert(num, (doc.gen(), f.clone()));
+        self.facts_cache.lock().unwrap_or_else(|e| e.into_inner()).pages.insert(num, (doc.gen(), f.clone()));
         Some(f)
     }
 

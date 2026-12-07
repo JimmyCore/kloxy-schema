@@ -5,6 +5,7 @@
 use crate::workspace::Workspace;
 use msformat::session::datapoints::{default_patterns, rows_for_csv, DataPoint};
 use msformat::session::nets::Severity;
+use msformat::session::Session;
 use msproject::devnav;
 use msproject::kproject::{sidecar_path, KProject};
 use msproject::plant::PlantModel;
@@ -83,12 +84,146 @@ impl From<&DataPoint> for IoRow {
     }
 }
 
+/// Navigatorzeilen aus Sitzung und Anlagenmodell (Kern-Thread und Arbeiter rechnen dasselbe).
+fn nav_of(s: &mut Session, plant: &PlantModel) -> Vec<NavInfo> {
+    if s.project().is_none() {
+        return vec![];
+    }
+    let Ok(chan) = s.channel_report() else { return vec![] };
+    devnav::build(s, plant, &chan, &[])
+        .iter()
+        .map(|r| {
+            let planned = r.has_principle() || r.aggregate.is_some();
+            let state = if !r.has_electrical() {
+                "offen"
+            } else if planned {
+                "platziert"
+            } else {
+                "abweichend"
+            };
+            let mut pp: Vec<i64> = r.principle.iter().map(|d| d.page).collect();
+            pp.dedup();
+            let mut ep: Vec<i64> = r.electrical.iter().map(|d| d.page).collect();
+            ep.dedup();
+            NavInfo {
+                key: r.label(),
+                aks: r.aks.clone(),
+                title: r.title.clone(),
+                state,
+                principle_pages: pp,
+                electrical_pages: ep,
+                channels: r.channels.len(),
+                suggest: r.suggest.clone(),
+                anlage: r.anlage(),
+            }
+        })
+        .collect()
+}
+
+/// Befunde aus Sitzung und Anlagenmodell: Verbindungsprüfung über alle Blätter, Abgleich Modell ↔ Schema.
+fn problems_of(s: &mut Session, plant: &PlantModel) -> Vec<Problem> {
+    let mut out: Vec<Problem> = Vec::new();
+    if let Ok(found) = s.check_connections() {
+        for f in found {
+            out.push(Problem {
+                source: "Verbindung",
+                severity: match f.severity {
+                    Severity::Error => "fehler",
+                    Severity::Warning => "warnung",
+                    Severity::Info => "hinweis",
+                },
+                page: f.page,
+                objs: f.objs,
+                at: f.at,
+                text: f.text,
+            });
+        }
+    }
+    if s.project().is_some() {
+        for f in reconcile::reconcile(s, plant, None, None) {
+            out.push(Problem { source: "Abgleich", severity: if f.severity == reconcile::Severity::Warning { "warnung" } else { "hinweis" }, page: 0, objs: vec![], at: None, text: f.text });
+        }
+    }
+    out
+}
+
+/// E/A-Liste aus der Sitzung mit den Mustern der Steuergeräte.
+fn io_of(s: &mut Session, pats: &[String]) -> Vec<IoRow> {
+    s.data_points(pats).map(|p| p.iter().map(IoRow::from).collect()).unwrap_or_default()
+}
+
+/// Auftrag an den Arbeiter (Tempo-Plan P2): Navigator, Befunde und E/A-Liste auf einer Lese-Kopie der Sitzung, sobald
+/// der Nachlauf durch ist. So holt die Oberfläche sie nach einer Änderung aus dem Zwischenspeicher.
+pub struct ListsJob {
+    view: Session,
+    plant: PlantModel,
+    pats: Vec<String>,
+    gen: u64,
+}
+
+/// Die drei Listen mit dem, woraus sie gerechnet sind.
+pub struct Lists {
+    gen: u64,
+    plant: PlantModel,
+    pats: Vec<String>,
+    nav: Vec<NavInfo>,
+    problems: Vec<Problem>,
+    io: Vec<IoRow>,
+}
+
+impl ListsJob {
+    pub fn run(self) -> Lists {
+        let mut s = self.view;
+        Lists { gen: self.gen, nav: nav_of(&mut s, &self.plant), problems: problems_of(&mut s, &self.plant), io: io_of(&mut s, &self.pats), plant: self.plant, pats: self.pats }
+    }
+}
+
 impl Workspace {
-    fn points(&mut self) -> Vec<DataPoint> {
-        let pats = match self.kp.as_ref().map(|k| k.controllers.clone()) {
+    /// Muster der Steuergeräte für die E/A-Liste: aus dem Projekt, sonst die üblichen.
+    fn patterns(&self) -> Vec<String> {
+        match self.kp.as_ref().map(|k| k.controllers.clone()) {
             Some(c) if !c.is_empty() => c,
             _ => default_patterns(),
-        };
+        }
+    }
+
+    /// Für den Kern-Thread: der Auftrag an den Arbeiter, wenn kein Nachlauf aussteht und die Listen dieses Stands fehlen.
+    pub fn lists_job(&mut self) -> Option<ListsJob> {
+        if self.lists_ready() || self.lists_sent == Some(self.gen) || self.follow_due() {
+            return None;
+        }
+        let s = self.session.as_ref().filter(|s| s.project().is_some())?;
+        let job = ListsJob { view: s.read_view(), plant: self.plant(), pats: self.patterns(), gen: self.gen };
+        self.lists_sent = Some(self.gen);
+        Some(job)
+    }
+
+    /// Liegen Navigator, Befunde und E/A-Liste für den jetzigen Stand im Zwischenspeicher?
+    pub fn lists_ready(&self) -> bool {
+        let now = |c: Option<u64>| c == Some(self.gen);
+        now(self.nav_cache.as_ref().map(|c| c.0)) && now(self.problems_cache.as_ref().map(|c| c.0)) && now(self.io_cache.as_ref().map(|c| c.0))
+    }
+
+    /// Listen des Arbeiters übernehmen, wenn Stand, Anlagenmodell und Muster noch dieselben sind.
+    pub fn take_lists(&mut self, l: Lists) {
+        if l.gen != self.gen || l.plant != self.plant() || l.pats != self.patterns() {
+            return;
+        }
+        // was der Kern-Thread für diesen Stand schon selbst gerechnet hat, bleibt
+        let now = |c: Option<u64>| c == Some(l.gen);
+        if !now(self.nav_cache.as_ref().map(|c| c.0)) {
+            self.nav_cache = Some((l.gen, l.nav));
+        }
+        if !now(self.problems_cache.as_ref().map(|c| c.0)) {
+            self.problems_cache = Some((l.gen, l.problems));
+        }
+        if !now(self.io_cache.as_ref().map(|c| c.0)) {
+            self.io_cache = Some((l.gen, l.io));
+        }
+    }
+
+    fn points(&mut self) -> Vec<DataPoint> {
+        let pats = self.patterns();
         match self.session.as_mut().map(|s| s.data_points(&pats)) {
             Some(Ok(p)) => p,
             _ => vec![],
@@ -102,7 +237,8 @@ impl Workspace {
                 return rows.clone();
             }
         }
-        let rows: Vec<IoRow> = self.points().iter().map(IoRow::from).collect();
+        let pats = self.patterns();
+        let rows = self.session.as_mut().map(|s| io_of(s, &pats)).unwrap_or_default();
         self.io_cache = Some((self.gen, rows.clone()));
         rows
     }
@@ -149,40 +285,7 @@ impl Workspace {
             }
         }
         let plant = self.plant();
-        let Some(s) = self.session.as_mut() else { return vec![] };
-        if s.project().is_none() {
-            return vec![];
-        }
-        let Ok(chan) = s.channel_report() else { return vec![] };
-        let rows = devnav::build(s, &plant, &chan, &[]);
-        let out: Vec<NavInfo> = rows
-            .iter()
-            .map(|r| {
-                let planned = r.has_principle() || r.aggregate.is_some();
-                let state = if !r.has_electrical() {
-                    "offen"
-                } else if planned {
-                    "platziert"
-                } else {
-                    "abweichend"
-                };
-                let mut pp: Vec<i64> = r.principle.iter().map(|d| d.page).collect();
-                pp.dedup();
-                let mut ep: Vec<i64> = r.electrical.iter().map(|d| d.page).collect();
-                ep.dedup();
-                NavInfo {
-                    key: r.label(),
-                    aks: r.aks.clone(),
-                    title: r.title.clone(),
-                    state,
-                    principle_pages: pp,
-                    electrical_pages: ep,
-                    channels: r.channels.len(),
-                    suggest: r.suggest.clone(),
-                    anlage: r.anlage(),
-                }
-            })
-            .collect();
+        let out = self.session.as_mut().map(|s| nav_of(s, &plant)).unwrap_or_default();
         self.nav_cache = Some((self.gen, out.clone()));
         out
     }
@@ -195,30 +298,7 @@ impl Workspace {
             }
         }
         let plant = self.plant();
-        let mut out: Vec<Problem> = Vec::new();
-        if let Some(s) = self.session.as_mut() {
-            if let Ok(found) = s.check_connections() {
-                for f in found {
-                    out.push(Problem {
-                        source: "Verbindung",
-                        severity: match f.severity {
-                            Severity::Error => "fehler",
-                            Severity::Warning => "warnung",
-                            Severity::Info => "hinweis",
-                        },
-                        page: f.page,
-                        objs: f.objs,
-                        at: f.at,
-                        text: f.text,
-                    });
-                }
-            }
-            if s.project().is_some() {
-                for f in reconcile::reconcile(s, &plant, None, None) {
-                    out.push(Problem { source: "Abgleich", severity: if f.severity == reconcile::Severity::Warning { "warnung" } else { "hinweis" }, page: 0, objs: vec![], at: None, text: f.text });
-                }
-            }
-        }
+        let out = self.session.as_mut().map(|s| problems_of(s, &plant)).unwrap_or_default();
         self.problems_cache = Some((self.gen, out.clone()));
         out
     }

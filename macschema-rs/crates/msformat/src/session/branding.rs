@@ -86,7 +86,7 @@ impl Session {
         let text = lines.join("\r");
         r.lines.push(Line::with_payload("Text", text.into_bytes()));
         // keep the existing record position/number and its secs/cnt if present
-        let sec = p.main.section_or_insert("EXTENSION", None);
+        let sec = p.main_mut().section_or_insert("EXTENSION", None);
         let mut done = false;
         let n = sec.records().count();
         for e in sec.entries.iter_mut() {
@@ -108,7 +108,7 @@ impl Session {
             sec.entries.push(Entry::Record(r));
             let c = sec.records().count();
             sec.set_count(c);
-            if let Some(hd) = p.main.section_mut("HEADER") {
+            if let Some(hd) = p.main_mut().section_mut("HEADER") {
                 hd.set("logo", &id);
             }
         }
