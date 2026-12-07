@@ -380,13 +380,15 @@ fn symbol_index_follows_the_cache_until_it_is_reset() {
 
 // ---------------------------------------------------------------- Feldabgang, Standard, Prüf-Tor (A1, A2)
 
-/// Fixture with the company library "Firma Kasten" next to the EWF one, sheet 11 loaded.
+/// Fixture with the company libraries "Firma Elektro" (terminals, cable cores) and the old "Firma Kasten" (field devices
+/// as boxes) next to the EWF one, sheet 11 loaded.
 fn with_kasten(name: &str) -> Option<(Fx, std::path::PathBuf)> {
     let mut fx = Fx::new(name)?;
     let tmp = std::env::temp_dir().join(format!("sg-at-kasten-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&tmp);
     let rep = crate::kastenlib::build(&tmp, &fx.libs[0]).unwrap();
     fx.libs.push(Library::open(&rep.root));
+    fx.libs.push(Library::open(&crate::elektrosymbols::create_electro_library(&tmp).unwrap()));
     fx.session.as_mut().unwrap().ensure_loaded(11).unwrap();
     fx.page = 11;
     Some((fx, tmp))
@@ -594,11 +596,15 @@ fn standard_tools_find_and_fix_and_the_gate_counts_new_deviations() {
 
 #[test]
 fn the_feeders_texts_follow_the_standard_sizes() {
-    // company symbols (cable cores, terminals, devices) carry 12 pt tags and 9 pt other texts: no new text deviation
+    // the old box library (cable cores, terminals, devices) carries 12 pt tags and 9 pt other texts: chosen through the
+    // roles of the company standard, the feeder adds no new text deviation
     let Some((mut fx, tmp)) = with_kasten("at-fd-texts") else { return };
     let mut std = crate::standard::Standard { check_wires: false, check_grid: false, check_terminals: false, check_bands: false, check_symbols: false, ..Default::default() };
     for t in std.texts.iter_mut() {
         t.size = Some(if t.kind == "sKen" { 12.0 } else { 9.0 });
+    }
+    for (role, id) in [("klemme.erste", "FKX001"), ("klemme.folgende", "FKX002"), ("klemme.pe", "FKX004"), ("klemme.n", "FKX003"), ("leiter.erste", "FKW001"), ("leiter.folgende", "FKW002")] {
+        std.symbol_roles.insert(role.into(), id.into());
     }
     fx.standard = Some(std);
     fx.ok("place_field_feeder", json!({"device": "Pumpe 3~", "x": 1480, "y": 704}));

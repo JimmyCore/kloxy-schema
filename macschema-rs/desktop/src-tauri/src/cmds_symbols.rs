@@ -90,3 +90,28 @@ pub async fn symbols_place_get(core: State<'_, CoreHandle>, id: String) -> Resul
 pub async fn symbols_place_set(core: State<'_, CoreHandle>, id: String, fach: String, words: Vec<String>, familie: String, variante: String) -> Result<(), String> {
     core.call(move |c| c.book.set_einordnung(&id, &msproject::symgroups::Entry { fach, woerter: words, familie, variante })).await?
 }
+
+/// Bibliotheken in ihrer Reihenfolge mit Name, ein/aus, Zahl und ausgeblendeten Doppeln (Einstellungen › Bibliotheken).
+#[tauri::command]
+pub async fn symbols_libraries(core: State<'_, CoreHandle>) -> Result<mscore::symlibs::LibList, String> {
+    core.call(|c| mscore::symlibs::list(&mut c.book)).await
+}
+
+/// Reihenfolge (die Liste), Namen und ein/aus der Bibliotheken setzen, dazu ob fremde Symbole mit eigener Fassung
+/// angeboten werden.
+#[tauri::command]
+pub async fn symbols_libraries_set(core: State<'_, CoreHandle>, prefs: Vec<msproject::symlibs::LibPref>, show_duplicates: bool) -> Result<mscore::symlibs::LibList, String> {
+    core.call(move |c| mscore::symlibs::set(c, prefs, show_duplicates)).await?
+}
+
+/// Einen Bibliotheksordner (`….ewl`) hinzufügen.
+#[tauri::command]
+pub async fn symbols_library_add(core: State<'_, CoreHandle>, path: String) -> Result<mscore::symlibs::LibList, String> {
+    core.call(move |c| mscore::symlibs::add(c, std::path::Path::new(&path))).await?
+}
+
+/// Einen hinzugefügten Bibliotheksordner wieder entfernen.
+#[tauri::command]
+pub async fn symbols_library_remove(core: State<'_, CoreHandle>, path: String) -> Result<mscore::symlibs::LibList, String> {
+    core.call(move |c| mscore::symlibs::remove(c, std::path::Path::new(&path))).await?
+}

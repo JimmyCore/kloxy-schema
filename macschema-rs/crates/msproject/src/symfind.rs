@@ -5,9 +5,12 @@
 //!   Suchwörter der Begleitdatei (`symgroups::Einordnung`), Synonyme («pumpe» findet den Motor, «ls» den
 //!   Leitungsschutz, «fu» den Umrichter), Gruppe der Bibliothek, Fachgruppe, Art (`MGer_M`). `-M` sucht den
 //!   Kennbuchstaben. Umlaute zählen wie ausgeschrieben («schuetz» = «Schütz»).
-//! - **Rangfolge:** passender Arbeitsbereich vor fremdem, eigene Bibliotheken (Firmenordner) vor fremden und den
-//!   Grundsymbolen, dann wie gut die Wörter passen, dann wie oft das Symbol schon gesetzt wurde, dann kürzerer Name.
-//!   Schrankansichten kommen ans Ende, ausser man sucht danach.
+//! - **Rangfolge:** passender Arbeitsbereich vor fremdem, dann die Reihenfolge der Bibliotheken (`symlibs`; ohne
+//!   Einstellung eigene Bibliotheken im Firmenordner vor fremden und den Grundsymbolen), dann wie gut die Wörter passen,
+//!   dann wie oft das Symbol schon gesetzt wurde, dann kürzerer Name. Schrankansichten kommen ans Ende, ausser man sucht
+//!   danach.
+//! - **Nicht angeboten** werden Symbole einer Bibliothek, die aus ist, und fremde mit eigener Fassung
+//!   (`symlibs::own_versions`), siehe [`Origin`].
 //! - **Familien** (`symfamily`): von den Varianten einer Familie bleibt der beste Treffer; die übrigen nennt
 //!   [`variants`].
 
@@ -57,6 +60,14 @@ pub struct Prepared {
     pub principle: bool,
     /// aus einer eigenen Bibliothek (Firmenordner)
     pub own: bool,
+    /// Stelle der Bibliothek in der Reihenfolge (0 zuerst)
+    pub rank: usize,
+    /// Bibliothek in Worten (eigener Name oder Ordnername), leer: unbekannt
+    pub library: String,
+    /// nicht angeboten: die Bibliothek ist aus
+    pub off: bool,
+    /// nicht angeboten: eine eigene Bibliothek hat das Symbol in eigener Fassung (Stelle im Index)
+    pub shadowed_by: Option<usize>,
     pub aside: bool,
     /// Familie (`symfamily`), wenn das Symbol Varianten hat
     pub family: Option<Member>,
@@ -74,20 +85,52 @@ pub fn own_by_name(s: &SymInfo) -> bool {
     s.path.ancestors().filter_map(|p| p.file_name()).map(|n| n.to_string_lossy().to_lowercase()).find(|n| n.ends_with(".ewl")).is_some_and(|n| n.starts_with("firma"))
 }
 
-/// Index vorbereiten. `own`: kommt das Symbol aus einer eigenen Bibliothek?
+/// Herkunft eines Symbols: eigene Bibliothek, ihre Stelle, ihr Name und ob es angeboten wird.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Origin {
+    pub own: bool,
+    pub rank: usize,
+    pub library: String,
+    pub off: bool,
+    pub shadowed_by: Option<usize>,
+}
+
+impl Origin {
+    /// wird weder gesucht noch in den Fachgruppen gezeigt
+    pub fn hidden(&self) -> bool {
+        self.off || self.shadowed_by.is_some()
+    }
+}
+
+/// Index vorbereiten. `own`: kommt das Symbol aus einer eigenen Bibliothek? Eigene stehen vor fremden, alle werden
+/// angeboten (ohne Einstellungen der Bibliotheken, siehe [`prepare_with`]).
 pub fn prepare(idx: &[SymInfo], ein: &Einordnung, own: &dyn Fn(&SymInfo) -> bool) -> Vec<Prepared> {
+    let origin: Vec<Origin> = idx.iter().map(own).map(|own| Origin { own, rank: usize::from(!own), ..Default::default() }).collect();
+    prepare_with(idx, ein, &origin)
+}
+
+/// Index vorbereiten mit der Herkunft je Symbol (gleiche Länge wie `idx`). Nicht angebotene Symbole bilden keine Familie.
+pub fn prepare_with(idx: &[SymInfo], ein: &Einordnung, origin: &[Origin]) -> Vec<Prepared> {
     let fachs: Vec<&'static str> = idx.iter().map(|s| ein.fach_of(s)).collect();
-    let mut fams = symfamily::families(idx, ein, &fachs).into_iter();
+    let skip: Vec<bool> = origin.iter().map(Origin::hidden).collect();
+    let mut fams = symfamily::families_among(idx, ein, &fachs, &skip).into_iter();
+    let none = Origin::default();
     idx.iter()
         .zip(fachs)
-        .map(|(s, fach)| {
+        .enumerate()
+        .map(|(i, (s, fach))| {
+            let o = origin.get(i).unwrap_or(&none);
             let f = symgroups::by_key(fach);
             let kind = s.kind.trim().to_lowercase();
             let letter = kind.split_once('_').map(|(_, t)| t).filter(|t| t.len() == 1).unwrap_or("").to_string();
             Prepared {
                 fach,
                 principle: symgroups::is_principle(s),
-                own: own(s),
+                own: o.own,
+                rank: o.rank,
+                library: o.library.clone(),
+                off: o.off,
+                shadowed_by: o.shadowed_by,
                 aside: f.is_some_and(|f| f.aside),
                 family: fams.next().flatten(),
                 name: norm(&s.name),
@@ -205,8 +248,11 @@ pub fn search(idx: &[SymInfo], prep: &[Prepared], q: &Query) -> Vec<Found> {
         return vec![];
     }
     let wants_cabinet = ws.iter().any(|w| w.len() >= 3 && ["schrank", "schaltschrank", "ansicht", "front"].iter().any(|c| c.starts_with(w) || w.contains("schrank")));
-    let mut hits: Vec<(Found, bool, u32)> = Vec::new();
+    let mut hits: Vec<(Found, usize, u32)> = Vec::new();
     for (i, p) in prep.iter().enumerate() {
+        if p.off || p.shadowed_by.is_some() {
+            continue;
+        }
         let mut score = 0;
         let mut via = String::new();
         let mut all = true;
@@ -226,13 +272,13 @@ pub fn search(idx: &[SymInfo], prep: &[Prepared], q: &Query) -> Vec<Found> {
         }
         let aside = q.principle.is_some_and(|pr| pr != p.principle) || (p.aside && !wants_cabinet);
         let uses = q.uses.and_then(|u| u.get(&idx[i].id.to_uppercase())).copied().unwrap_or(0);
-        hits.push((Found { i, score, via, aside }, p.own, uses));
+        hits.push((Found { i, score, via, aside }, p.rank, uses));
     }
     let pos = |i: usize| prep[i].family.as_ref().map(|m| m.pos).unwrap_or(0);
-    hits.sort_by(|(a, a_own, a_uses), (b, b_own, b_uses)| {
+    hits.sort_by(|(a, a_rank, a_uses), (b, b_rank, b_uses)| {
         a.aside
             .cmp(&b.aside)
-            .then(b_own.cmp(a_own))
+            .then(a_rank.cmp(b_rank))
             .then(b.score.cmp(&a.score))
             .then(b_uses.cmp(a_uses))
             // gleich gut: die erste Variante steht für ihre Familie
@@ -333,6 +379,25 @@ mod tests {
         // wer nach dem Schrank fragt, bekommt die Ansicht
         assert_eq!(ids(&idx, &prep, "motorschutz front", None), ["ESQ001"]);
         assert_eq!(ids(&idx, &prep, "schrank", None)[0], "ESQ001");
+    }
+
+    #[test]
+    fn hidden_symbols_are_not_offered_and_the_library_order_ranks() {
+        let idx = lib();
+        let mut origin: Vec<Origin> = idx.iter().map(|s| Origin { own: own_by_name(s), rank: usize::from(!own_by_name(s)), ..Default::default() }).collect();
+        // Grundsymbole vor den eigenen, der Motor 1~ hat eine eigene Fassung, Firma HLK ist aus
+        for (i, s) in idx.iter().enumerate() {
+            origin[i].rank = usize::from(own_by_name(s));
+            origin[i].off = s.id.starts_with("FH");
+        }
+        origin[1].shadowed_by = Some(2);
+        let prep = prepare_with(&idx, &Einordnung::default(), &origin);
+        let m = ids(&idx, &prep, "motor", None);
+        assert_eq!(m[0], "ETM001", "{m:?}");
+        assert!(!m.contains(&"ETM002".to_string()) && !m.contains(&"FHM001".to_string()), "{m:?}");
+        // die ausgeblendete Variante gehört zu keiner Familie mehr
+        assert!(prep[0].family.is_none() && prep[1].family.is_none());
+        assert!(ids(&idx, &prep, "motor 1~", None).is_empty());
     }
 
     #[test]

@@ -33,6 +33,7 @@
 //! - [`symgroups`]  Fachgruppen der Symbole (Motoren und Antriebe, Schutz …) und Begleitdatei `einordnung.json`
 //! - [`symfind`]    Symbolsuche für Explorer, Einfg, Wähler und KI: Synonyme, Rangfolge
 //! - [`symfamily`]  Symbolfamilien (Schütz -10/-11, LS 1L/3L): ein Eintrag, Variante am Zeiger wechseln
+//! - [`symlibs`]  Bibliotheken verwalten: Reihenfolge, ein/aus, Name; fremde Symbole mit eigener Fassung
 
 pub mod agent_tools;
 pub mod arrange;
@@ -74,6 +75,7 @@ pub mod symfamily;
 pub mod symfind;
 pub mod symgroups;
 pub mod symkinds;
+pub mod symlibs;
 pub mod symstyle;
 pub mod track;
 pub mod typical;

@@ -183,12 +183,7 @@ pub(crate) fn ensure_symbols(w: &mut Workspace) -> Result<(), String> {
     let cat = plc_catalog();
     let (_, written) = ps::ensure_library(&crate::base::settings::company_dir(), &cat).map_err(|e| format!("SPS-Symbole konnten nicht angelegt werden: {e}"))?;
     if written || w.book.find(ps::TILE_ONE).is_none() {
-        w.book = crate::base::symbols::SymbolBook::load(&crate::base::symbols::library_paths());
-        // die Sitzung sucht Symbole (Kontaktplätze, Klemmen der Übersicht) in denselben Bibliotheken
-        let libs: Vec<msformat::library::Library> = w.book.libraries().to_vec();
-        if let Some(s) = w.session.as_mut() {
-            s.symbol_lookup = Some(Box::new(move |id: &str| libs.iter().find_map(|l| l.find(id)).and_then(|p| msformat::library::SymbolFile::load(&p).ok())));
-        }
+        w.reload_libraries(&crate::base::symbols::library_paths());
     }
     Ok(())
 }

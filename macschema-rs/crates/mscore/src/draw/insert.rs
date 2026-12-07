@@ -63,10 +63,12 @@ fn safe_name(name: &str) -> String {
 impl Workspace {
     fn lib_info(&mut self, name: &str, kind: &str) -> Option<(String, PathBuf)> {
         let idx = self.book.index();
-        // die eigenen Firmenbibliotheken („Firma Kasten“, „Firma Elektro“) zuerst, wenn sie das Symbol haben
-        let company = |s: &&msproject::agent_tools::SymInfo| crate::base::symbols::is_own_library(&s.path);
-        let exact = |s: &&msproject::agent_tools::SymInfo| s.name.trim() == name && s.kind.trim() == kind;
-        idx.iter().filter(company).find(exact).or_else(|| idx.iter().find(exact)).or_else(|| idx.iter().find(|s| s.name.trim() == name)).map(|s| (s.id.clone(), s.path.clone()))
+        // in der Reihenfolge der Bibliotheken (ohne Einstellung: die eigenen zuerst), angebotene vor ausgeblendeten
+        let prep = self.book.prepared();
+        let pick = |f: &dyn Fn(&msproject::agent_tools::SymInfo) -> bool| {
+            idx.iter().enumerate().filter(|(_, s)| f(s)).min_by_key(|(i, _)| (prep[*i].off || prep[*i].shadowed_by.is_some(), prep[*i].rank)).map(|(_, s)| s)
+        };
+        pick(&|s| s.name.trim() == name && s.kind.trim() == kind).or_else(|| pick(&|s| s.name.trim() == name)).map(|s| (s.id.clone(), s.path.clone()))
     }
 
     /// Symbol einer Rolle (`msproject::roles`) samt Datei.
@@ -84,10 +86,12 @@ impl Workspace {
             }
         }
         let idx = self.book.index();
+        let prep = self.book.prepared();
         let pick = |k: &str| {
-            let mut c: Vec<_> = idx.iter().filter(|s| s.kind.trim() == k && s.pins.len() == 1).collect();
-            // eigene Bibliothek zuerst
-            c.sort_by_key(|s| !crate::base::symbols::is_own_library(&s.path));
+            let mut c: Vec<_> = idx.iter().enumerate().filter(|(_, s)| s.kind.trim() == k && s.pins.len() == 1).collect();
+            // in der Reihenfolge der Bibliotheken (ohne Einstellung: die eigenen zuerst)
+            c.sort_by_key(|(i, _)| (prep[*i].off, prep[*i].rank));
+            let c: Vec<_> = c.into_iter().map(|(_, s)| s).collect();
             c.iter().find(|s| s.frame[3] >= 8.0 && !s.name.contains("Kennz")).or(c.first()).map(|s| s.path.clone())
         };
         let (a, b) = (pick("lAbb_prv")?, pick("lAbb_nxt")?);

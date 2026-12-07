@@ -181,7 +181,8 @@ function sections(tree: SymTree): { roots: Section[]; byId: Map<string, SymEntry
   // Familien (Schütz -10/-11): in den Fachgruppen eine Zeile, die Varianten darunter; die Ablage zeigt alle einzeln
   const roots: Section[] = tree.fach
     .map((f: FachInfo): Section => {
-      const mine = families(all.filter((e) => e.sym.fach === f.key));
+      // ohne fremde Symbole mit eigener Fassung (Einstellungen › Bibliotheken): die stehen nur in der Ablage
+      const mine = families(all.filter((e) => e.sym.fach === f.key && !e.sym.shadowed));
       const others = new Map<string, SymEntry[]>();
       for (const e of mine.filter((e) => !e.own)) others.set(e.lib, [...(others.get(e.lib) ?? []), e]);
       const fk = `F:${f.key}`;

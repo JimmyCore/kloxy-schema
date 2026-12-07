@@ -23,6 +23,8 @@ export interface TreeSym {
   family_title: string;
   /** Name der Variante («-11») */
   variant: string;
+  /** eine eigene Bibliothek hat das Symbol in eigener Fassung (deren Kennung): nur in der Ablage, nicht in den Fachgruppen */
+  shadowed: string;
 }
 
 /** Eine Variante einer Familie. */
@@ -136,6 +138,36 @@ export interface RoleRow {
   choices: RoleSym[];
 }
 
+/** Einstellung einer Bibliothek (`msproject::symlibs::LibPref`), in den Einstellungen in ihrer Reihenfolge. */
+export interface LibPref {
+  key: string;
+  name: string;
+  off: boolean;
+}
+
+/** Eine Bibliothek in Einstellungen › Bibliotheken (`mscore::symlibs::LibRow`). */
+export interface LibRow {
+  key: string;
+  /** Name, der gilt */
+  name: string;
+  /** Name ohne eigene Wahl */
+  default_name: string;
+  path: string;
+  own: boolean;
+  /** hinzugefügter Ordner: lässt sich entfernen */
+  added: boolean;
+  off: boolean;
+  count: number;
+  /** ausgeblendet, weil eine eigene Bibliothek sie in eigener Fassung hat */
+  shadowed: number;
+  writable: boolean;
+}
+
+export interface LibList {
+  libs: LibRow[];
+  show_duplicates: boolean;
+}
+
 /** Jede Antwort trägt den Stand der Bibliotheken: ein neuer verwirft die Zwischenspeicher (Baum, Vorschaubilder). */
 function seen(l: SymLists): SymLists {
   noteSymbolsRev(l.rev);
@@ -157,4 +189,18 @@ export const symbolsIpc = {
   placeGet: (id: string) => invoke<SymPlace>("symbols_place_get", { id }),
   /** Fachgruppe (leer: aus dem Symbol) und Suchwörter setzen */
   placeSet: (id: string, p: { fach: string; words: string[]; familie: string; variante: string }) => invoke<void>("symbols_place_set", { id, ...p }).then(symbolsChanged),
+  /** Bibliotheken in ihrer Reihenfolge (Einstellungen › Bibliotheken) */
+  libraries: () => invoke<LibList>("symbols_libraries"),
+  /** Reihenfolge, Namen und ein/aus setzen; `showDuplicates`: fremde Symbole mit eigener Fassung trotzdem anbieten */
+  librariesSet: (prefs: LibPref[], showDuplicates: boolean) => invoke<LibList>("symbols_libraries_set", { prefs, showDuplicates }).then(changed),
+  /** Bibliotheksordner hinzufügen */
+  libraryAdd: (path: string) => invoke<LibList>("symbols_library_add", { path }).then(changed),
+  /** hinzugefügten Bibliotheksordner entfernen */
+  libraryRemove: (path: string) => invoke<LibList>("symbols_library_remove", { path }).then(changed),
 };
+
+/** Nach einer Änderung an den Bibliotheken: Baum, Zeichenlisten und Vorschaubilder verwerfen. */
+function changed(l: LibList): LibList {
+  symbolsChanged();
+  return l;
+}

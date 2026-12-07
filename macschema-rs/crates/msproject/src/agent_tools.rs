@@ -173,7 +173,7 @@ pub fn run_tool(ctx: &mut ToolCtx, name: &str, input: &Value) -> ToolResult {
             let idx = ctx.index();
             let devs = crate::feldabgang::field_devices(&idx);
             if devs.is_empty() {
-                return Err("Keine Feldgeräte in den Bibliotheken (Einstellungen › Firmenstandard › Symbolstil › Kasten-Bibliothek anlegen)".into());
+                return Err("Keine Feldgeräte in den Bibliotheken (Motoren, Fühler, Ventile mit Anschlüssen in einer Reihe; Einstellungen › Bibliotheken)".into());
             }
             let b = ctx.standard.as_ref().map(|s| s.bands).unwrap_or_default();
             let v: Vec<Value> = devs

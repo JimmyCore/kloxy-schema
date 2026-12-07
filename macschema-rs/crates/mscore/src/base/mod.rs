@@ -6,4 +6,5 @@ pub mod geometry;
 pub mod num;
 pub mod settings;
 pub mod symbols;
+pub mod symlibs;
 pub mod symtree;

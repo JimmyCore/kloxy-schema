@@ -72,12 +72,17 @@ fn library_root(path: &Path) -> String {
 }
 
 /// Stamm zum Vergleichen: normiert, ohne Bindestrich und Leerzeichen.
-fn squash(s: &str) -> String {
+pub fn squash(s: &str) -> String {
     norm(s).chars().filter(|c| *c != '-' && !c.is_whitespace()).collect()
 }
 
 /// Familie je Symbol des Index (`None`: steht allein). `fach`: Fachgruppe je Symbol (gleiche Länge wie `idx`).
 pub fn families(idx: &[SymInfo], ein: &Einordnung, fach: &[&str]) -> Vec<Option<Member>> {
+    families_among(idx, ein, fach, &[])
+}
+
+/// Wie [`families`], ohne die Symbole mit `skip` (nicht angeboten: Bibliothek aus, eigene Fassung da): sie stehen allein.
+pub fn families_among(idx: &[SymInfo], ein: &Einordnung, fach: &[&str], skip: &[bool]) -> Vec<Option<Member>> {
     let fam_of = |s: &SymInfo| ein.get(&s.id).map(|e| e.familie.trim().to_string()).unwrap_or_default();
     let manual = |lib: &str, name: &str| format!("{lib}\u{1}!\u{1}{}", squash(name));
     // Familien von Hand: ein Symbol mit gleichem Stamm in derselben Bibliothek kommt dazu
@@ -88,7 +93,7 @@ pub fn families(idx: &[SymInfo], ein: &Einordnung, fach: &[&str]) -> Vec<Option<
         let (stem, rest) = split(&s.name);
         let fam = fam_of(s);
         let lib = library_root(&s.path);
-        let key = if fam == "-" || (fam.is_empty() && stem.is_empty()) {
+        let key = if skip.get(i).copied().unwrap_or(false) || fam == "-" || (fam.is_empty() && stem.is_empty()) {
             None
         } else if !fam.is_empty() {
             Some(manual(&lib, &fam))

@@ -1,7 +1,8 @@
 //! Symbole ein- und ausgeben als Werkzeuge der KI (Plan `docs/symbolbibliothek-plan.md`, S7). Dieselbe Logik wie das
 //! Fenster „Symbole einlesen“ und das Kontextmenü des Explorers (`crate::symbol_io`); hier nur Eingabe und Antwort.
 //!
-//! - `list_symbol_libraries`: alle geladenen Bibliotheken mit Ordner, Sektoren, Gruppen, Zahl und ob sie beschreibbar sind.
+//! - `list_symbol_libraries`: alle geladenen Bibliotheken in ihrer Reihenfolge mit Name, Ordner, Sektoren, Gruppen, Zahl,
+//!   ein/aus, ausgeblendeten Doppeln und ob sie beschreibbar sind (`crate::symlibs`).
 //! - `preview_symbol_import`: was ein Einlesen täte (Zielkennungen, Konflikte), schreibt nichts.
 //! - `import_symbols`: liest ein Paket, einen `.ewl`-Ordner, eine `.ews` oder die Symbole des offenen Projekts ein.
 //!   Ersetzt wird nur, was in `replace` steht; sonst bekommt ein Symbol mit besetzter Kennung die nächste freie Nummer,
@@ -192,21 +193,23 @@ impl Workspace {
 
     fn ai_list_libraries(&mut self) -> (Value, String) {
         let tree = symtree::tree(&mut self.book);
-        let libs: Vec<Value> = tree
+        let list = crate::base::symlibs::list(&mut self.book);
+        let libs: Vec<Value> = list
             .libs
             .iter()
-            .map(|l| {
-                let sectors: Vec<Value> = l
-                    .sectors
+            .map(|r| {
+                let sectors: Vec<Value> = tree
+                    .libs
                     .iter()
-                    .map(|s| json!({ "code": s.code, "name": s.name, "groups": s.groups.iter().map(|g| json!({ "code": g.code, "name": g.name, "count": g.syms.len() })).collect::<Vec<_>>() }))
-                    .collect();
-                json!({ "name": l.name, "path": l.path, "count": l.count, "writable": io::is_writable(Path::new(&l.path)), "sectors": sectors })
+                    .find(|l| l.path == r.path)
+                    .map(|l| l.sectors.iter().map(|s| json!({ "code": s.code, "name": s.name, "groups": s.groups.iter().map(|g| json!({ "code": g.code, "name": g.name, "count": g.syms.len() })).collect::<Vec<_>>() })).collect())
+                    .unwrap_or_default();
+                json!({ "name": r.name, "folder": r.default_name, "path": r.path, "count": r.count, "off": r.off, "own": r.own, "hidden_duplicates": r.shadowed, "writable": r.writable, "sectors": sectors })
             })
             .collect();
         let n = libs.len();
         (
-            json!({ "libraries": libs, "note": "Symbol-Kennung = Sektor + Gruppe + Nummer (z. B. FE + K + 001). Einlesen nur in beschreibbare Bibliotheken oder eine neue im Firmenordner." }),
+            json!({ "libraries": libs, "note": "Reihenfolge = Rangfolge in der Suche. off: der Nutzer hat die Bibliothek ausgeschaltet, ihre Symbole werden nicht angeboten (Kennungen gelten weiter). hidden_duplicates: fremde Symbole, die eine eigene Bibliothek in eigener Fassung hat; search_symbols liefert das eigene. Symbol-Kennung = Sektor + Gruppe + Nummer (z. B. FE + K + 001). Einlesen nur in beschreibbare Bibliotheken oder eine neue im Firmenordner." }),
             format!("Bibliotheken gelesen ({n})"),
         )
     }
