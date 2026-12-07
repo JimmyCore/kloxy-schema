@@ -52,9 +52,15 @@ pub struct ToolCtx<'a> {
 }
 
 /// Ein Treffer der Symbolsuche für das Modell: Kennung, Name, Art, Fachgruppe, eigene Bibliothek.
-pub fn sym_hit_json(s: &SymInfo, fach: &str, own: bool) -> Value {
+pub fn sym_hit_json(s: &SymInfo, fach: &str, own: bool, family: Option<&crate::symfamily::Member>, variants: &[(String, String)]) -> Value {
     let group = crate::symgroups::by_key(fach).map(|f| f.title).unwrap_or("");
-    json!({"id": s.id, "name": s.name, "kind": s.kind, "device": s.device, "pins": s.pins.len(), "group": group, "own": own})
+    let mut v = json!({"id": s.id, "name": s.name, "kind": s.kind, "device": s.device, "pins": s.pins.len(), "group": group, "own": own});
+    // Familie (Schütz -10/-01/-11): die übrigen Varianten mit Kennung, damit die KI die passende wählen kann
+    if let Some(m) = family.filter(|_| variants.len() > 1) {
+        v["family"] = json!(m.title);
+        v["variants"] = json!(variants.iter().map(|(id, label)| json!({"id": id, "variant": label})).collect::<Vec<_>>());
+    }
+    v
 }
 
 /// `Ok((result for the model, one line for the chat))` or `Err(message for the model)`.
@@ -127,7 +133,7 @@ pub fn run_tool(ctx: &mut ToolCtx, name: &str, input: &Value) -> ToolResult {
             // dieselbe Suche wie Explorer und Einfg; ohne Firmenordner gelten Bibliotheken «Firma …» als eigene
             let prep = crate::symfind::prepare(&idx, &Default::default(), &crate::symfind::own_by_name);
             let found = crate::symfind::search(&idx, &prep, &crate::symfind::Query { text: &q, principle: None, max: 20, uses: None });
-            let hits: Vec<Value> = found.iter().map(|f| sym_hit_json(&idx[f.i], prep[f.i].fach, prep[f.i].own)).collect();
+            let hits: Vec<Value> = found.iter().map(|f| sym_hit_json(&idx[f.i], prep[f.i].fach, prep[f.i].own, prep[f.i].family.as_ref(), &crate::symfind::variant_list(&idx, &prep, f.i))).collect();
             let n = hits.len();
             Ok((json!(hits), format!("Symbole gesucht: „{q}“ ({n})")))
         }

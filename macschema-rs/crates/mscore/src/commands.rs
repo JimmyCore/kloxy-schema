@@ -66,6 +66,8 @@ pub const IMPLEMENTED: &[&str] = &[
     "tool.place",
     "tool.place.rotate",
     "tool.place.mirror",
+    "tool.place.variant",
+    "tool.place.variant.back",
     "tool.place.article",
     "tool.feeder",
     "tool.text",
@@ -233,6 +235,8 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
         "tool.place",
         "tool.place.rotate",
         "tool.place.mirror",
+        "tool.place.variant",
+        "tool.place.variant.back",
         "tool.place.article",
         "tool.feeder",
         "tool.text",
@@ -345,6 +349,8 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
         },
         "tool.place.rotate" => crate::draw::place::turn(w, false),
         "tool.place.mirror" => crate::draw::place::turn(w, true),
+        "tool.place.variant" => crate::draw::place::variant(w, false),
+        "tool.place.variant.back" => crate::draw::place::variant(w, true),
         "tool.feeder" => match arg.map(|a| w.start_feeder(a)) {
             Some(Ok((m, ghost))) => {
                 let mut r = done(w, m, vec![]);

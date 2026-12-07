@@ -5,7 +5,7 @@ use msformat::draw::{symbol_prims, Item};
 use msformat::library::{Library, SymbolFile};
 use msproject::agent_tools::{sym_index, SymInfo};
 use msproject::symfind::{self, Prepared, Query};
-use msproject::symgroups::{self, Einordnung};
+use msproject::symgroups::{self, Einordnung, Entry};
 use serde::Serialize;
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
@@ -32,6 +32,18 @@ pub struct SymHit {
     pub via: String,
     /// steht am Ende: anderer Arbeitsbereich oder Schrankansicht
     pub aside: bool,
+    /// Name der Familie («Schütz»), leer, wenn das Symbol allein steht
+    pub family: String,
+    /// alle Varianten der Familie in ihrer Reihenfolge, dieses Symbol eingeschlossen; leer, wenn es allein steht
+    pub variants: Vec<SymVariant>,
+}
+
+/// Eine Variante einer Familie (`msproject::symfamily`).
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct SymVariant {
+    pub id: String,
+    /// Name der Variante («-11»)
+    pub label: String,
 }
 
 /// Vorbereiteter Index mit dem Index (Zeiger) und Stand der Bibliotheken, für die er gilt.
@@ -266,11 +278,12 @@ impl SymbolBook {
         Einordnung::load(&company_symbols_dir())
     }
 
-    /// Fachgruppe (leer: aus dem Symbol) und Suchwörter eines Symbols in die Begleitdatei schreiben.
-    pub fn set_einordnung(&mut self, id: &str, fach: &str, words: &[String]) -> Result<(), String> {
+    /// Einordnung eines Symbols (Fachgruppe, Suchwörter, Familie, Variante; leer: aus dem Symbol) in die Begleitdatei
+    /// schreiben.
+    pub fn set_einordnung(&mut self, id: &str, entry: &Entry) -> Result<(), String> {
         let dir = company_symbols_dir();
         let mut e = Einordnung::load(&dir);
-        e.set(id, fach, words)?;
+        e.set(id, entry)?;
         e.save(&dir)?;
         self.prep = None;
         bump_rev();
@@ -293,6 +306,27 @@ impl SymbolBook {
         prep
     }
 
+    /// Die Varianten der Familie eines Symbols (Kennung, Name der Variante), dieses eingeschlossen; leer, wenn es allein
+    /// steht. Das Symbol-Werkzeug wechselt damit am Zeiger (Tab).
+    pub fn variants(&mut self, id: &str) -> Vec<SymVariant> {
+        let idx = self.index();
+        let prep = self.prepared();
+        let Some(i) = idx.iter().position(|s| s.id.eq_ignore_ascii_case(id.trim())) else { return vec![] };
+        symfind::variant_list(&idx, &prep, i).into_iter().map(|(id, label)| SymVariant { id, label }).collect()
+    }
+
+    /// Familie eines Symbols (`None`: steht allein).
+    pub fn family(&mut self, id: &str) -> Option<msproject::symfamily::Member> {
+        let idx = self.index();
+        let prep = self.prepared();
+        idx.iter().position(|s| s.id.eq_ignore_ascii_case(id.trim())).and_then(|i| prep[i].family.clone())
+    }
+
+    fn hit_at(idx: &[SymInfo], prep: &[Prepared], i: usize, label: &str) -> SymHit {
+        let variants = symfind::variant_list(idx, prep, i).into_iter().map(|(id, label)| SymVariant { id, label }).collect();
+        SymHit { family: prep[i].family.as_ref().map(|m| m.title.clone()).unwrap_or_default(), variants, ..Self::hit(&idx[i], &prep[i], label) }
+    }
+
     fn hit(s: &SymInfo, p: &Prepared, label: &str) -> SymHit {
         SymHit {
             id: s.id.clone(),
@@ -306,6 +340,8 @@ impl SymbolBook {
             library: library_label(&s.path),
             via: String::new(),
             aside: false,
+            family: String::new(),
+            variants: vec![],
         }
     }
 
@@ -322,7 +358,7 @@ impl SymbolBook {
         let uses = self.uses_mut().clone();
         symfind::search(&idx, &prep, &Query { text: query, principle, max, uses: Some(&uses) })
             .into_iter()
-            .map(|f| SymHit { via: f.via, aside: f.aside, ..Self::hit(&idx[f.i], &prep[f.i], "") })
+            .map(|f| SymHit { via: f.via, aside: f.aside, ..Self::hit_at(&idx, &prep, f.i, "") })
             .collect()
     }
 

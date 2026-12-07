@@ -45,7 +45,9 @@ impl Workspace {
         self.tool.place_mirror = false;
         self.tool.place_geom = None;
         self.tool.place_auto = None;
-        Ok(format!("SYMBOL {}, Position angeben, R dreht, Umschalt+R spiegelt, Alt: ohne Fang (Esc beendet)", info.name))
+        let n = self.book.variants(&info.id).len();
+        let tab = if n > 1 { format!(", Tab: Variante (eine von {n})") } else { String::new() };
+        Ok(format!("SYMBOL {}, Position angeben{tab}, R dreht, Umschalt+R spiegelt, Alt: ohne Fang (Esc beendet)", info.name))
     }
 
     // ---------------------------------------------------------------- Feldabgang

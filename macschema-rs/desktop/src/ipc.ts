@@ -148,6 +148,10 @@ export interface SymHit {
   /** Suchwort, über das der Treffer kam (Synonym, eigenes Suchwort) */
   via: string;
   aside: boolean;
+  /** Name der Familie, leer, wenn das Symbol allein steht */
+  family: string;
+  /** alle Varianten der Familie (dieses Symbol eingeschlossen) */
+  variants: { id: string; label: string }[];
 }
 
 export interface Inspect {
