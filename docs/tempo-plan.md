@@ -1,6 +1,6 @@
 # Tempo-Plan: flüssig bei grossen Schemata, in EWF und kloxy
 
-Stand 2026-12-07 (P1, P3 und aus P4 die Netze einmal je Stand und die Blatt-Fakten umgesetzt und nachgemessen, Abschnitte 5.1–5.4). Gehört zum [Engine-Plan](kloxy-engine-plan.md) (Abschnitt 3.7, Etappe T1) und nimmt die
+Stand 2026-12-07 (P1, P3 und aus P4 die Netze einmal je Stand, die Blatt-Fakten und die Befunde je Blatt-Stand umgesetzt und nachgemessen, Abschnitte 5.1–5.5). Gehört zum [Engine-Plan](kloxy-engine-plan.md) (Abschnitt 3.7, Etappe T1) und nimmt die
 Tempo-Etappen A3–A5 des [Architektur-Plans](architektur-plan.md) auf. Gilt für alle Sitzungen, die am Kern oder an
 der Blattansicht arbeiten.
 
@@ -131,7 +131,7 @@ Nutzer; P1 bringt den grössten Gewinn mit dem kleinsten Eingriff.
 | **P1** | Index statt Suche (umgesetzt 2026-12-06, 5.1) | Projekt-Index Verweis → Blatt, Gerätetexte und Kasten, aus den Blattmodellen (`Session::model`) einmal je Stand gebaut. `page_of_sym`, `field_text`, `cabinet_of` und ihre Verwandten fragen ihn. Sperrklinke für Schleifen über alle Blätter | `nav_rows` nach Änderung < 30 ms am Referenzschema; keine Sperre über 100 ms nach Loslassen | 0,5–1 Tag |
 | **P2** | Eingabe wartet nie | a) `refreshProject` holt nur, was ein offener Reiter zeigt. b) Lesebefehle (Navigator, Befunde, Listen, Kodieren, Export, KI-Lesen) auf einem veröffentlichten Stand im Arbeiter-Pool (Architektur-Plan A5: `Arc` statt `Rc`); Ergebnis als Ereignis mit Stand | Eingabe-Sperre < 16 ms auch während Navigator, Prüfung und Export laufen | 3–4 Tage |
 | **P3** | Loslassen sofort (umgesetzt 2026-12-06, 5.2) | Antwort auf «up» ohne Nachlauf; Nachlauf im Kern-Thread, sobald er frei ist (im Arbeiter erst mit P2), Ergebnis über das Ereignis `follow`. `core_us` misst bis zur Antwort | Loslassen bis neues Bild < 30 ms | 1 Tag |
-| **P4** | Nur Geändertes rechnen (P4a Netze und Kanalbericht einmal je Stand umgesetzt 2026-12-07, 5.3; P4b Blatt-Fakten für Texte und Verweise, 5.4) | Blatt-Fakten je `(Blatt, Blatt-Stand)`, Projekt-Ergebnisse durch Zusammenführen (Architektur-Plan A4). Netze über Blattgrenzen aus Unterbrechungsstellen der Fakten. Prüfschalter: alter und neuer Weg rechnen beide und vergleichen, bis sie gleich sind | Nachlauf < 16 ms am Referenzschema, < 50 ms bei 500 Blättern; Vergleich ohne Abweichung am Korpus | 4–6 Tage |
+| **P4** | Nur Geändertes rechnen (P4a Netze und Kanalbericht einmal je Stand umgesetzt 2026-12-07, 5.3; P4b Blatt-Fakten für Texte und Verweise, 5.4; P4c Befunde je Blatt-Stand, 5.5) | Blatt-Fakten je `(Blatt, Blatt-Stand)`, Projekt-Ergebnisse durch Zusammenführen (Architektur-Plan A4). Netze über Blattgrenzen aus Unterbrechungsstellen der Fakten. Prüfschalter: alter und neuer Weg rechnen beide und vergleichen, bis sie gleich sind | Nachlauf < 16 ms am Referenzschema, < 50 ms bei 500 Blättern; Vergleich ohne Abweichung am Korpus | 4–6 Tage |
 | **P5** | Schlanke Brücke | Eingabe über einen Tauri-Kanal als Binärauftrag; Antwort nur mit geänderten Teilen (Auswahl, Griffe, Marken nur bei Änderung) | Zeiger bis Antwort p95 < 4 ms; Abstand Zeiger ↔ Gerät p95 < 6 px | 2 Tage |
 | **P6** | Öffnen und Speichern | Blätter parallel lesen (je Blatt unabhängig), Modell und Index je Blatt beim ersten Zugriff; Speichern nur geänderter Blätter aus einem Stand im Hintergrund, atomar. Für EWF jetzt, für kloxy mit E5 derselbe Weg | Öffnen bis bedienbar < 1 s; Speichern sperrt die Eingabe nicht | 2–3 Tage |
 
@@ -321,6 +321,52 @@ Nachlauf.
 Die Befunde (Verbindungsprüfung je Blatt, 24–38 ms) sind noch nicht auf Fakten umgestellt. Nächste Schritte:
 - die Befunde je Blatt-Stand,
 - P2 (Nachlauf im Arbeiter), damit auch der Rest die Eingabe nicht mehr sperrt.
+
+### 5.5 Ergebnis P4c: Befunde je Blatt-Stand (2026-12-07)
+
+**Vorher gemessen** (Befunde nach einer Änderung, Referenzschema, unter Last 32–40 ms):
+
+| Teil | Zeit |
+|---|---|
+| Verbindungsprüfung je Blatt | 22–31 ms |
+| Abgleich mit dem Anlagenmodell | 9–13 ms |
+| Unterbrechungsstellen ohne Gegenstück | 6–10 ms |
+
+**Gebaut:**
+- **Verbindungsprüfung je Blatt** (`page_check` in `msformat/src/session/nets.rs`): einmal je Blattnetz, also je Blatt-Stand.
+  - Was nur vom Blatt abhängt, liegt fertig im Zwischenspeicher: offene Enden, Abzweige ohne Punkt, Punkte,
+    übereinanderliegende Leitungen.
+  - Kurzschluss und offene Anschlüsse liegen als Kandidaten bereit. Die Geräteart (Projektdatei) filtert sie erst beim
+    Zusammensetzen, die Kennzeichen entstehen einmal je Gerät und Blatt.
+- **Abgleich:** Die Blattgruppen entstehen einmal statt einmal je Aggregat. Die Spaltentitel sind Teil der Blatt-Fakten
+  (`PageFacts::functions`); `Session::page_functions` liest sie dort.
+- **Unterbrechungsstellen:** Ein fehlendes Gegenstück liess `Project::sym` über alle Symbole suchen, einmal je
+  verwaister Stelle. Jetzt gibt es dafür einmal die Menge aller Nummern. `locate_sym` findet das Symbol und seine Gruppe
+  über die Blatt-Fakten (`GroupFacts::span`) statt über das ganze Blatt und die Beschriftung des Ziels.
+
+**Gleich geblieben:** Alle Befunde vor und nach dem Umbau sind Byte für Byte gleich:
+- Referenzschema: 554 Befunde, darunter 78 Unterbrechungsstellen ohne Gegenstück,
+- Beispielprojekt: 27 Befunde, darunter 12 aus dem Abgleich.
+
+Test: `msformat/tests/befunde_je_stand.rs` am Beispielprojekt. Eine gelöschte Leitung ändert die Befunde wie in einer
+frischen Sitzung; Rückgängig gibt die alten Befunde. Lässt der Zwischenspeicher das Blattnetz weg, scheitert der Test
+(geprüft).
+
+**Gemessen im Kern** (`netzprobe`, `main` und P4c abwechselnd, je vier Läufe zu vier Schritten):
+
+| Referenzschema (173 Blätter) | nach P4b | nach P4c |
+|---|---|---|
+| Befunde nach einer Änderung | 21–42 ms | 8–13 ms |
+| davon Verbindungsprüfung je Blatt | 22–31 ms (unter Last) | 4–5 ms |
+| davon Abgleich | 9–13 ms (unter Last) | 3–4 ms |
+| davon Unterbrechungsstellen | 6–10 ms (unter Last) | 3–4 ms |
+
+Beim Beispielprojekt sinken die Befunde von 1,1–1,6 auf 0,2–0,4 ms, Schieben bleibt bei 3–6 ms. Navigator, Befunde und
+E/A-Liste nach einer Änderung brauchen am Referenzschema jetzt zusammen rund 20 ms (nach P4a 24 ms in der App, davon
+Befunde 16–25 ms).
+
+**Was bleibt:** Der Nachlauf selbst (geschätzt ~55 ms bei ruhigem Rechner, siehe 5.4) und P2, damit er die Eingabe
+nicht mehr sperrt.
 
 ## 6. Was wir bewusst nicht tun
 
