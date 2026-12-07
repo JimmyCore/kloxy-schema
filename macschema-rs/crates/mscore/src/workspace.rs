@@ -159,6 +159,8 @@ pub struct Workspace {
     pub(crate) problems_cache: Option<(u64, Vec<crate::plant::project::Problem>)>,
     /// Stand, für den ein Arbeiter die drei Listen rechnet (`plant::project::ListsJob`)
     pub(crate) lists_sent: Option<u64>,
+    /// grosse Felder der letzten Antwort auf eine Eingabe (Brücke, `draw::wire::InputSent`)
+    pub(crate) input_sent: crate::draw::wire::InputSent,
     /// Prüfen, Simulation und Revisionsansicht (Paket D)
     pub(crate) chk: crate::check::checks::CheckRt,
     /// Medientabelle des Rohr-Werkzeugs: wird nur neu gelesen, wenn sich `Medien.json` ändert (nicht bei jeder Mausbewegung)
