@@ -12,6 +12,7 @@ mod conductor;
 mod devices;
 mod header;
 mod id;
+mod index;
 mod kind;
 pub mod op;
 mod sheet;
@@ -20,6 +21,7 @@ pub use conductor::{Conductor, End, Net};
 pub use devices::{Device, Devices, PlacementInfo};
 pub use header::PageHeader;
 pub use id::{DeviceId, ElementId, PlacementId};
+pub use index::{DevAt, ProjectIndex};
 pub use kind::{Align, Class, Field, FieldKind, Role};
 pub use sheet::{DevPart, DevText, FormItem, FormKind, FreeText, Junction, ListOf, Pin, Placement, Shape, ShapeKind, Sheet, Table, TableKind, What, Wire};
 

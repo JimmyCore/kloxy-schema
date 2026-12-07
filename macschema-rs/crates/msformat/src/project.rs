@@ -27,9 +27,12 @@ pub struct PageInfo {
     pub fmt: String,
 }
 
+#[derive(Clone)]
 pub struct Project {
     pub dir: PathBuf,
-    pub main: RawFile,
+    /// Die Projektdatei, geteilt (`Arc`): Rückgängig-Schnappschuss und Lese-Kopie kopieren nur den Zeiger, erst das
+    /// Ändern (`main_mut`) kopiert sie (Copy-on-Write). Bei grossen Projekten sonst ~3 ms je Kopie.
+    pub main: std::sync::Arc<RawFile>,
     pub pages: Vec<PageInfo>,
     main_modified: bool,
 }
@@ -42,9 +45,14 @@ impl Project {
     pub fn open(dir: &Path) -> std::io::Result<Project> {
         let data = std::fs::read(dir.join("main.ewm"))?;
         let main = RawFile::parse(&data).map_err(|e: ParseError| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
-        let mut p = Project { dir: dir.to_path_buf(), main, pages: Vec::new(), main_modified: false };
+        let mut p = Project { dir: dir.to_path_buf(), main: std::sync::Arc::new(main), pages: Vec::new(), main_modified: false };
         p.reload_pages();
         Ok(p)
+    }
+
+    /// Die Projektdatei zum Ändern (kopiert sie, wenn sie geteilt ist).
+    pub fn main_mut(&mut self) -> &mut RawFile {
+        std::sync::Arc::make_mut(&mut self.main)
     }
 
     pub fn reload_pages(&mut self) {
@@ -141,7 +149,7 @@ impl Project {
     /// Adds or replaces a Sym record (keeps section order by index).
     pub fn put_sym(&mut self, rec: Record) {
         let idx = rec_index(&rec);
-        let sec = self.main.section_or_insert("SYMBOLS", Some("KLEMMEN"));
+        let sec = std::sync::Arc::make_mut(&mut self.main).section_or_insert("SYMBOLS", Some("KLEMMEN"));
         let mut done = false;
         for e in sec.entries.iter_mut() {
             if let Entry::Record(r) = e {
@@ -176,7 +184,7 @@ impl Project {
                 self.type_cnt_delta(&t, -1);
             }
         }
-        if let Some(sec) = self.main.section_mut("SYMBOLS") {
+        if let Some(sec) = std::sync::Arc::make_mut(&mut self.main).section_mut("SYMBOLS") {
             sec.entries.retain(|e| !matches!(e, Entry::Record(r) if ids.contains(&rec_index(r))));
             for r in sec.records_mut() {
                 // every reference line (incl. `sym` in `que` blocks), one by one
@@ -185,7 +193,7 @@ impl Project {
             let n = sec.records().count();
             sec.set_count(n);
         }
-        if let Some(sec) = self.main.section_mut("CABINET") {
+        if let Some(sec) = std::sync::Arc::make_mut(&mut self.main).section_mut("CABINET") {
             for r in sec.records_mut() {
                 let before = r.lines.len();
                 r.lines.retain(|l| !(l.key() == b"sym" && l.value_str().trim().parse::<i64>().map(|v| ids.contains(&v)).unwrap_or(false)));
@@ -230,7 +238,7 @@ impl Project {
         if !txt.is_empty() {
             r.lines.push(Line::new(format!("txt {txt}")));
         }
-        let sec = self.main.section_or_insert("KENNZEICHEN", Some("SYMBOLS"));
+        let sec = std::sync::Arc::make_mut(&mut self.main).section_or_insert("KENNZEICHEN", Some("SYMBOLS"));
         sec.entries.push(Entry::Record(r));
         let n = sec.records().count();
         sec.set_count(n);
@@ -241,7 +249,7 @@ impl Project {
     /// Changes `used` of one Ken by `d`. Counts are adjusted, never
     /// recomputed: EWF's values also include uses outside SYMBOLS.
     pub fn ken_used_delta(&mut self, ken: i64, d: i64) {
-        if let Some(sec) = self.main.section_mut("KENNZEICHEN") {
+        if let Some(sec) = std::sync::Arc::make_mut(&mut self.main).section_mut("KENNZEICHEN") {
             for r in sec.records_mut() {
                 if rec_index(r) == ken {
                     let u = r.get_str("used").and_then(|s| s.trim().parse::<i64>().ok()).unwrap_or(0);
@@ -258,7 +266,7 @@ impl Project {
         if typ.is_empty() {
             return;
         }
-        let sec = self.main.section_or_insert("TYPES", Some("KENNZEICHEN"));
+        let sec = std::sync::Arc::make_mut(&mut self.main).section_or_insert("TYPES", Some("KENNZEICHEN"));
         for r in sec.records_mut() {
             if r.get_str("typ").map(|t| t.trim() == typ).unwrap_or(false) {
                 let c = r.get_str("cnt").and_then(|s| s.trim().parse::<i64>().ok()).unwrap_or(0);
@@ -288,7 +296,7 @@ impl Project {
                 r.lines.push(Line::new(format!("{k} {v}")));
             }
         }
-        let sec = self.main.section_or_insert("PAGES", Some("TYPES"));
+        let sec = std::sync::Arc::make_mut(&mut self.main).section_or_insert("PAGES", Some("TYPES"));
         sec.entries.push(Entry::Record(r));
         let n = sec.records().count();
         sec.set_count(n);
@@ -298,7 +306,7 @@ impl Project {
     }
 
     pub fn set_page_field(&mut self, index: i64, key: &str, value: &str) {
-        if let Some(sec) = self.main.section_mut("PAGES") {
+        if let Some(sec) = std::sync::Arc::make_mut(&mut self.main).section_mut("PAGES") {
             for r in sec.records_mut() {
                 if rec_index(r) == index {
                     r.set_ordered(key, value, PGE_ORDER);
@@ -313,7 +321,7 @@ impl Project {
         if !self.main_modified {
             return Ok(());
         }
-        let mut raw = self.main.clone();
+        let mut raw = (*self.main).clone();
         raw.clear_tail();
         write_atomic(&self.dir.join("main.ewm"), &raw.to_bytes())?;
         self.main_modified = false;

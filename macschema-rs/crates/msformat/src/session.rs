@@ -11,6 +11,7 @@ use crate::style::{self, Attr, Style};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
+#[derive(Clone)]
 pub enum Container {
     Project(Project),
     Single(PathBuf),
@@ -37,7 +38,7 @@ pub struct Clipboard {
 
 /// Undo state.
 pub struct Snapshot {
-    main: Option<crate::raw::RawFile>,
+    main: Option<std::sync::Arc<crate::raw::RawFile>>,
     main_modified: bool,
     pages: Vec<(i64, std::sync::Arc<Doc>, bool)>,
     removed: BTreeSet<i64>,
@@ -51,14 +52,21 @@ pub struct PageState {
     pub dirty: bool,
 }
 
+/// Projekt-Index und die Blätter mit ihrem Stand, aus denen er gebaut ist.
+type IndexStamp = (Vec<(i64, u64)>, std::sync::Arc<kxmodel::ProjectIndex>);
+
+/// Ein Zwischenspeicher, den eine Sitzung mit ihren Lese-Kopien teilt. Die Schlüssel sind Stände (Blatt-Stand,
+/// Stand der Projektdatei), die über alle Sitzungen eindeutig sind: was eine Kopie rechnet, gilt auch im Original.
+type Shared<T> = std::sync::Arc<std::sync::Mutex<T>>;
+
 /// Sucht ein Bibliothekssymbol nach seiner Kennung (`ETK003`).
-pub type SymbolLookupFn = Box<dyn Fn(&str) -> Option<SymbolFile>>;
+pub type SymbolLookupFn = Box<dyn Fn(&str) -> Option<SymbolFile> + Send + Sync>;
 
 /// Stand des Blatts, Modell und EWF-Seitentabelle, aus diesem Stand gebaut.
 type CachedModel = (u64, std::sync::Arc<kxmodel::Sheet>, std::sync::Arc<crate::model::Ewf>);
 
-/// Abschnitte der Projektdatei und das Geräteverzeichnis daraus.
-type CachedDevices = (Vec<Option<crate::raw::Section>>, std::sync::Arc<kxmodel::Devices>);
+/// Stand der Projektdatei und das Geräteverzeichnis daraus.
+type CachedDevices = (u64, std::sync::Arc<kxmodel::Devices>);
 
 pub struct Session {
     pub container: Container,
@@ -71,9 +79,18 @@ pub struct Session {
     /// Finds a library symbol by its id (`ETK003`), set by the application.
     pub symbol_lookup: Option<SymbolLookupFn>,
     /// Modell je Blatt mit dem Stand des Blatts, aus dem es gebaut ist (`Session::model`)
-    model_cache: std::sync::Mutex<std::collections::HashMap<i64, CachedModel>>,
-    /// Geräteverzeichnis mit den Abschnitten der Projektdatei, aus denen es gebaut ist (`Session::devices`)
-    devices_cache: std::sync::Mutex<Option<CachedDevices>>,
+    model_cache: Shared<std::collections::HashMap<i64, CachedModel>>,
+    /// Geräteverzeichnis mit dem Stand der Projektdatei, aus dem es gebaut ist (`Session::devices`)
+    devices_cache: Shared<Option<CachedDevices>>,
+    /// Projekt-Index mit den Blättern und ihren Ständen, aus denen er gebaut ist (`Session::index`)
+    index_cache: Shared<Option<IndexStamp>>,
+    /// Blattnetze und Potentiale mit ihren Ständen (`Session::potentials`)
+    pub(crate) nets_cache: Shared<nets::NetCache>,
+    /// Blatt-Fakten je Blatt-Stand und die Projektsicht daraus (`Session::page_facts`, `Session::sym_texts`)
+    facts_cache: Shared<facts::FactsCache>,
+    /// Stand der Projektdatei: neu bei jedem Zugriff zum Ändern (`project_mut`), über alle Sitzungen eindeutig wie der
+    /// Blatt-Stand (die Zwischenspeicher sind mit Lese-Kopien geteilt, `read_view`)
+    main_gen: u64,
     /// "Verbindungen nachziehen": wires follow moved devices.
     pub follow_wires: bool,
     /// Renew the embedded page previews (and QuickLook/Preview.pdf) on save.
@@ -90,6 +107,8 @@ pub struct Session {
     /// Renumbering of Sym records by the last save (old → new); the application takes it to follow its own
     /// references (sidecar data that names symbols).
     pub sym_renumbered: Option<std::collections::HashMap<kxmodel::PlacementId, kxmodel::PlacementId>>,
+    /// Reihenfolge der Klemmen in Klemmenplänen (`Kle`-Listen); die Anwendung setzt sie aus der Projektdatei.
+    pub terminal_order: listrows::TerminalOrder,
 }
 
 mod clipboard;
@@ -119,8 +138,10 @@ mod cabview_update;
 pub mod chantext;
 pub mod datapoints;
 pub mod designation;
+pub mod facts;
 pub mod formswap;
-mod listrows;
+pub mod listobj;
+pub mod listrows;
 pub mod nav;
 pub mod nets;
 pub mod plcnative;
@@ -216,12 +237,17 @@ impl Session {
                 symbol_lookup: None,
                 model_cache: Default::default(),
                 devices_cache: Default::default(),
+                index_cache: Default::default(),
+                nets_cache: Default::default(),
+                facts_cache: Default::default(),
+                main_gen: crate::doc::next_gen(),
                 follow_wires: true,
                 auto_break: true,
                 sheet_kind_override: BTreeMap::new(),
                 update_previews: true,
                 tag_profile: Default::default(),
                 sym_renumbered: None,
+                terminal_order: Default::default(),
             },
             None => {
                 let doc = Doc::load(path)?;
@@ -236,12 +262,17 @@ impl Session {
                     symbol_lookup: None,
                     model_cache: Default::default(),
                     devices_cache: Default::default(),
+                    index_cache: Default::default(),
+                    nets_cache: Default::default(),
+                    facts_cache: Default::default(),
+                    main_gen: crate::doc::next_gen(),
                     follow_wires: true,
                     auto_break: true,
                     sheet_kind_override: BTreeMap::new(),
                     update_previews: true,
                     tag_profile: Default::default(),
                     sym_renumbered: None,
+                    terminal_order: Default::default(),
                 }
             }
         };
@@ -292,7 +323,38 @@ impl Session {
         }
     }
 
+    /// Eine Lese-Kopie für einen Arbeiter-Thread (Tempo-Plan P2): dieselben Blätter (geteilt, `Arc`), eine Kopie der
+    /// Projektdatei und dieselben Zwischenspeicher. Was die Kopie rechnet (Netze, Kanalbericht, Blatt-Fakten, Modelle),
+    /// findet danach auch das Original, solange es denselben Stand hat. Ohne Symbolsuche der Anwendung und ohne
+    /// Speicherzustand: zum Lesen, nicht zum Ändern oder Speichern.
+    pub fn read_view(&self) -> Session {
+        Session {
+            container: self.container.clone(),
+            pages: self.pages.iter().map(|(n, p)| (*n, PageState { doc: p.doc.clone(), dirty: false })).collect(),
+            removed_syms: BTreeSet::new(),
+            delete_files: BTreeSet::new(),
+            backup_done: true,
+            symbol_lookup: None,
+            model_cache: self.model_cache.clone(),
+            devices_cache: self.devices_cache.clone(),
+            index_cache: self.index_cache.clone(),
+            nets_cache: self.nets_cache.clone(),
+            facts_cache: self.facts_cache.clone(),
+            main_gen: self.main_gen,
+            follow_wires: self.follow_wires,
+            update_previews: false,
+            auto_break: self.auto_break,
+            sheet_kind_override: self.sheet_kind_override.clone(),
+            tag_profile: self.tag_profile,
+            sym_renumbered: None,
+            terminal_order: self.terminal_order,
+        }
+    }
+
+    /// Die Projektdatei zum Ändern. Zählt ihren Stand weiter (Zwischenspeicher der Netze), auch wenn der Aufrufer am
+    /// Ende nichts ändert.
     pub fn project_mut(&mut self) -> Option<&mut Project> {
+        self.main_gen = crate::doc::next_gen();
         match &mut self.container {
             Container::Project(p) => Some(p),
             _ => None,
@@ -349,33 +411,53 @@ impl Session {
         self.cached_model(num).map(|m| m.1)
     }
 
-    /// Geräte und Darstellungen des Projekts (Regel M3), aus dem Zwischenspeicher, solange sich Kennzeichen, Symbole
-    /// und Blätter der Projektdatei nicht geändert haben. Leer für ein einzelnes Blatt.
+    /// Geräte und Darstellungen des Projekts (Regel M3), aus dem Zwischenspeicher, solange die Projektdatei denselben
+    /// Stand hat (`main_gen`). Leer für ein einzelnes Blatt.
     pub fn devices(&self) -> std::sync::Arc<kxmodel::Devices> {
         let Some(p) = self.project() else { return Default::default() };
-        let mut cache = self.devices_cache.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some((src, d)) = cache.as_ref() {
-            if crate::devices::SECTIONS.iter().zip(src).all(|(name, s)| p.main.section(name) == s.as_ref()) {
+        if let Some((gen, d)) = self.devices_cache.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+            if *gen == self.main_gen {
                 return d.clone();
             }
         }
+        // ausserhalb der Sperre rechnen (geteilt mit Lese-Kopien, `read_view`)
         let d = std::sync::Arc::new(crate::devices::read(p));
-        *cache = Some((crate::devices::sources(&p.main), d.clone()));
+        *self.devices_cache.lock().unwrap_or_else(|e| e.into_inner()) = Some((self.main_gen, d.clone()));
         d
     }
 
     fn cached_model(&self, num: i64) -> Option<(std::sync::Arc<kxmodel::Sheet>, std::sync::Arc<crate::model::Ewf>)> {
         let doc = self.doc(num)?;
-        let mut cache = self.model_cache.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some((gen, m, e)) = cache.get(&num) {
+        if let Some((gen, m, e)) = self.model_cache.lock().unwrap_or_else(|e| e.into_inner()).get(&num) {
             if *gen == doc.gen() {
                 return Some((m.clone(), e.clone()));
             }
         }
+        // ausserhalb der Sperre rechnen (geteilt mit Lese-Kopien, `read_view`)
         let (m, e) = crate::model::read(doc);
         let (m, e) = (std::sync::Arc::new(m), std::sync::Arc::new(e));
-        cache.insert(num, (doc.gen(), m.clone(), e.clone()));
+        self.model_cache.lock().unwrap_or_else(|e| e.into_inner()).insert(num, (doc.gen(), m.clone(), e.clone()));
         Some((m, e))
+    }
+
+    /// Index über alle geladenen Blätter (`kxmodel::ProjectIndex`): wo ein Gerät steht, was es zeigt. Aus dem
+    /// Zwischenspeicher, solange sich kein Blatt geändert hat; sonst neu aus den Blattmodellen (nur geänderte Blätter
+    /// werden neu gelesen). Wer viele Geräte nachschlägt, holt ihn einmal.
+    pub fn index(&self) -> std::sync::Arc<kxmodel::ProjectIndex> {
+        let nums: Vec<i64> = match &self.container {
+            Container::Project(p) => p.pages.iter().map(|pg| pg.num).collect(),
+            Container::Single(_) => vec![0],
+        };
+        let stamp: Vec<(i64, u64)> = nums.into_iter().filter_map(|n| self.doc(n).map(|d| (n, d.gen()))).collect();
+        if let Some((st, ix)) = self.index_cache.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+            if *st == stamp {
+                return ix.clone();
+            }
+        }
+        let sheets = stamp.iter().filter_map(|(n, _)| self.model(*n).map(|m| (*n, m))).collect();
+        let ix = std::sync::Arc::new(kxmodel::ProjectIndex::build(sheets));
+        *self.index_cache.lock().unwrap_or_else(|e| e.into_inner()) = Some((stamp, ix.clone()));
+        ix
     }
 
     /// Consistency findings of the project including unsaved pages
@@ -439,5 +521,27 @@ mod tests {
         assert_eq!(civil_from_days(19782), (2024, 2, 29));
         assert_eq!(format_date("2026-03-07", "dd.MM.yyyy"), "07.03.2026");
         assert_eq!(format_date("2026-03-07", "d.M.yy"), "7.3.26");
+    }
+
+    #[test]
+    fn the_index_follows_the_sheets() {
+        let p = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../marketing/demo-aufnahmen/projekt/stand-3/Mehrzweckhalle_Nord.ewf");
+        let mut s = Session::open(&p).expect("Beispielprojekt Mehrzweckhalle Nord");
+        for (n, _) in s.page_list() {
+            s.ensure_loaded(n).unwrap();
+        }
+        let ix = s.index();
+        assert!(std::sync::Arc::ptr_eq(&ix, &s.index()), "unverändert: derselbe Index aus dem Zwischenspeicher");
+        assert_eq!(ix.sheets().count(), s.page_list().len());
+        let m = s.model(102).unwrap();
+        let d = m.devices.iter().find(|d| d.tag() == "-102Q2").expect("Motorschutz -102Q2");
+        let sym = d.placement.unwrap();
+        assert_eq!((ix.page_of(sym), ix.text(sym, &kxmodel::Field::Tag).map(str::trim)), (Some(102), Some("-102Q2")));
+        // das Gerät gelöscht: der Index folgt, ohne dass jemand ihn verwirft
+        s.delete_objects(102, &d.members);
+        let after = s.index();
+        assert!(!std::sync::Arc::ptr_eq(&ix, &after));
+        assert_eq!(after.page_of(sym), None);
+        assert_eq!(after.sheets().count(), ix.sheets().count());
     }
 }

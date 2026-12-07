@@ -210,7 +210,7 @@ impl Session {
         }
         let map: HashMap<i64, (String, i64)> = renames.iter().map(|(k, t, n)| (*k, (t.clone(), *n))).collect();
         let p = self.project_mut().unwrap();
-        if let Some(sec) = p.main.section_mut("KENNZEICHEN") {
+        if let Some(sec) = p.main_mut().section_mut("KENNZEICHEN") {
             for r in sec.records_mut() {
                 if let Some((t, n)) = map.get(&rec_index(r)) {
                     r.set("txt", t);
@@ -270,7 +270,7 @@ impl Session {
             }
             // tags of devices on these pages follow the page
             let kens: Vec<i64> = p.symbols().filter(|s| s.get_str("pge").and_then(|v| v.trim().parse::<i64>().ok()) == Some(idx)).filter_map(|s| s.get_str("ken")?.trim().parse().ok()).collect();
-            if let Some(sec) = p.main.section_mut("KENNZEICHEN") {
+            if let Some(sec) = p.main_mut().section_mut("KENNZEICHEN") {
                 for r in sec.records_mut() {
                     if kens.contains(&rec_index(r)) {
                         for (k, v) in [("anl", anl), ("ort", ort)] {
@@ -402,7 +402,7 @@ impl Session {
     /// `sAns` of the symbol on the given pages.
     fn apply_terminal_names(&mut self, map: &HashMap<i64, String>, nums: &[i64]) {
         let Some(p) = self.project_mut() else { return };
-        if let Some(sec) = p.main.section_mut("SYMBOLS") {
+        if let Some(sec) = p.main_mut().section_mut("SYMBOLS") {
             for r in sec.records_mut() {
                 if let Some(t) = map.get(&rec_index(r)) {
                     if let Some(l) = r.lines.iter_mut().find(|l| l.key() == b"ans") {

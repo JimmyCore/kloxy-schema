@@ -1,0 +1,30 @@
+/* Reiter „Listen“ (Lists.tsx): Tabelle unten im Programm, kantig, Zustand als Fläche. */
+.lt-kinds { display: flex; flex: none; }
+.lt-kind { height: 24px; padding: 0 10px; border: 1px solid var(--line); border-left-width: 0; background: var(--surface-1); color: var(--ink); font: inherit; cursor: pointer; }
+.lt-kind:first-child { border-left-width: 1px; }
+.lt-kind:hover { background: var(--surface-2); }
+.lt-kind.is-on { background: var(--ink); color: var(--surface-1); border-color: var(--ink); }
+.lt-strip { width: 120px; }
+.lt-toggle.is-on { background: var(--surface-2); border-color: var(--line-strong); }
+.lt-empty { padding: 12px; }
+.lt-table th { cursor: pointer; white-space: nowrap; user-select: none; }
+.lt-table th svg { margin-left: 4px; vertical-align: -1px; }
+.lt-table td { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lt-table tr.is-selected td { background: var(--surface-2); }
+.lt-table td.is-edit { cursor: text; }
+.lt-table th.is-edit { text-decoration: underline dotted var(--ink-muted); text-underline-offset: 3px; }
+.lt-table td.lt-editing { padding: 0; }
+.lt-cell { width: 100%; height: 22px; border-radius: 0; }
+.lt-table tr.lt-link { cursor: pointer; }
+.lt-th-btn { height: 20px; margin-left: 8px; padding: 0 6px; font-weight: 400; }
+.lt-foot { flex: none; height: 32px; display: flex; align-items: center; gap: 6px; padding: 0 var(--space-3); border-top: 1px solid var(--line); }
+.lt-sheets { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; overflow: hidden; }
+.lt-page { height: 22px; min-width: 34px; padding: 0 6px; border: 1px solid var(--line); background: var(--surface-1); color: var(--ink); font: inherit; font-family: var(--font-mono, monospace); cursor: pointer; }
+.lt-page:hover { background: var(--surface-2); }
+.lt-cap { margin-left: 6px; color: var(--ink-muted); }
+.lt-cap.is-short { color: var(--danger); }
+/* Reiter „Artikel“ (Articles.tsx) */
+.at-new { width: 140px; }
+.lt-table tr.at-old td { color: var(--ink-muted); text-decoration: line-through; }
+.lt-kind .lt-cap { margin-left: 4px; }
+.lt-kind.is-on .lt-cap { color: inherit; opacity: .7; }

@@ -8,6 +8,7 @@ import { showPotentialAt } from "../commands/check";
 import { type ContextMenu, type MenuItem, type Prompt } from "../ipc_settings";
 import { store } from "../state";
 import { Modal, Row } from "./PageDialogs";
+import { editSymbolInEditor, saveSelectionAsSymbol } from "./panels/CatalogPanels";
 import { openTypical } from "./panels/SettingsPanels";
 import { openQuickInsert } from "./QuickInsert";
 
@@ -36,6 +37,29 @@ export function openContextMenu(menu: ContextMenu, at: { x: number; y: number })
   emit();
 }
 
+/** Eintrag eines Menüs, das die Oberfläche selbst baut (Rechtsklick im Symbol-Explorer). */
+export interface LocalItem {
+  label: string;
+  run?: () => void;
+  enabled?: boolean;
+  /** Trennlinie statt Eintrag */
+  sep?: boolean;
+}
+
+/** Handlungen des offenen Oberflächen-Menüs (Argument des Eintrags `ui.local` = Index) */
+const locals: (() => void)[] = [];
+
+/** Menü mit Handlungen der Oberfläche am Zeiger öffnen (gleiches Aussehen und gleiche Tasten wie im Blatt). */
+export function openLocalMenu(title: string, entries: LocalItem[], at: { x: number; y: number }) {
+  locals.length = 0;
+  const items: MenuItem[] = entries.map((e) => {
+    if (e.sep) return { kind: "sep", label: "", cmd: "", arg: null, keys: "", enabled: false, items: [], prompt: null };
+    locals.push(e.run ?? (() => undefined));
+    return { kind: "item", label: e.label, cmd: "ui.local", arg: String(locals.length - 1), keys: "", enabled: e.enabled !== false, items: [], prompt: null };
+  });
+  openContextMenu({ target: "empty", title, page: 0, selection: [], items }, at);
+}
+
 function closeContextMenu() {
   if (state) {
     state = null;
@@ -53,6 +77,20 @@ function runMenuItem(item: MenuItem) {
   if (item.prompt) {
     prompt = { item, p: item.prompt };
     emit();
+    return;
+  }
+  if (item.cmd === "ui.local") {
+    locals[Number(item.arg)]?.();
+    return;
+  }
+  // Symbol-Editor: Symbol des Geräts (`Kennung|Bibliothek`) oder die Auswahl als neues Symbol
+  if (item.cmd === "ui.symedit") {
+    const [id, lib] = (item.arg ?? "").split("|");
+    editSymbolInEditor(id, lib ?? "");
+    return;
+  }
+  if (item.cmd === "ui.symsave") {
+    saveSelectionAsSymbol();
     return;
   }
   if (item.cmd.startsWith("ui.")) {

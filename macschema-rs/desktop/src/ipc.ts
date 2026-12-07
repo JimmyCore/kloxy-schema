@@ -139,6 +139,15 @@ export interface SymHit {
   principle: boolean;
   device: boolean;
   label: string;
+  /** Fachgruppe (`antriebe` …) */
+  fach: string;
+  /** aus einer eigenen Bibliothek */
+  own: boolean;
+  /** Bibliothek in Worten */
+  library: string;
+  /** Suchwort, über das der Treffer kam (Synonym, eigenes Suchwort) */
+  via: string;
+  aside: boolean;
 }
 
 export interface Inspect {
@@ -308,8 +317,6 @@ export interface InputOut {
   hover_marks?: LineMark[];
   hover_text?: string | null;
   committed: number | null;
-  /** weitere Blätter, die der Nachlauf geändert hat (Prinzip-Beschriftung, Kontaktspiegel …) */
-  follow_pages: number[];
   message: string;
   core_us: number;
   flags: Flags | null;

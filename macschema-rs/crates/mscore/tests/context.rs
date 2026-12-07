@@ -152,7 +152,7 @@ fn right_click_selects_the_device_and_keeps_a_selection_it_belongs_to() {
     assert_eq!(m.target, "device");
     assert!(m.selection.contains(&o) && m.selection.len() > 1, "das ganze Gerät ist gewählt: {:?}", m.selection);
     assert_eq!(w.sel_ids(), m.selection);
-    for c in ["edit.rename", "mod.swap", "dev.type", "dev.article", "mod.rotate", "mod.mirror", "edit.copy", "edit.cut", "mod.copy", "mod.delete", "mod.lock", "insert.macro.save"] {
+    for c in ["edit.rename", "mod.swap", "dev.type", "dev.article", "mod.rotate", "mod.mirror", "edit.copy", "edit.cut", "mod.copy", "mod.delete", "mod.lock", "insert.macro.save", "ui.symsave"] {
         assert!(has(&m, c), "{c} fehlt: {:?}", cmds(&m));
     }
     assert!(m.title.starts_with('-'), "Kennzeichen als Titel: {}", m.title);

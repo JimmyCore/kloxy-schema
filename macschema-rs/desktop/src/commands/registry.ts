@@ -25,6 +25,7 @@ import { dock } from "../dock/store";
 import { chooseSheetTheme, currentSheetThemeId, cycleSheetTheme } from "./sheetTheme";
 import { chooseScheme, currentScheme, cycleScheme, SCHEMES } from "./scheme";
 import { openTypical } from "../shell/panels/SettingsPanels";
+import { openSymbolImport } from "../shell/panels/SymbolIoPanels";
 
 export interface Command {
   id: string;
@@ -176,7 +177,7 @@ export const COMMANDS: Command[] = [
   { id: "proj.versions", label: "Versionen", cmd: "VERSIONEN", desc: "Revisionsbaum wie bei Git: Stände festhalten, Vorschläge der KI, Zweige, zurückholen", own: true, run: () => void showTab("versionen") },
   { id: "ver.save", label: "Version festhalten", cmd: "FESTHALTEN", desc: "Den Stand als Version festhalten (speichert das Schema)" },
   { id: "proj.revisions", label: "Revisionen", cmd: "REVISIONEN", desc: "Änderungsstand: neue Revision, Änderungen erfassen, freigeben, Schriftfeld schreiben", own: true, run: () => openPanel("proj.revisions") },
-  { id: "lists.manage", label: "Listen", cmd: "LISTEN", desc: "Listenblätter, Zeilen neu aufbauen, Blatt anlegen, Tabellenblatt schreiben, CSV-Export", own: true, run: () => openPanel("lists.manage") },
+  { id: "lists.manage", label: "Listen", cmd: "LISTEN", desc: "Stückliste, Geräte, Klemmen, Kabel als Tabelle bearbeiten, Listenblätter anlegen und ergänzen, CSV und Excel", own: true, run: () => void showTab("listen") },
   { id: "proj.plant.new", label: "Neue Anlage", cmd: "ANLAGENEU", desc: "Die Blätter einer neuen Anlage (=H12) nach Gewerk anlegen, mit Ort und Bezeichnung", own: true, run: () => openPanel("proj.plant.new") },
   { id: "proj.plant.change", label: "Anlage/Ort ändern", cmd: "ANLAGEÄNDERN", desc: "=Anlage und +Ort für mehrere Blätter ändern; die Kennzeichen der Geräte folgen", own: true, run: () => openPanel("proj.plant.change") },
   { id: "proj.levels", label: "Ebenen", cmd: "EBENEN", desc: "Übergeordnete Funktion (==) je Anlage und Ort (++) je Ort nach IEC 81346", own: true, run: () => openPanel("proj.levels") },
@@ -187,13 +188,15 @@ export const COMMANDS: Command[] = [
   { id: "cab.view", label: "Schaltschrank", cmd: "SCHALTSCHRANK", desc: "Schaltschrank-Ansicht anlegen, Geräte auf den Hutschienen verschieben, aktualisieren", own: true, run: () => openPanel("cab.view") },
   { id: "cab.update", label: "Schaltschrank aktualisieren", cmd: "SCHRANKAKTUALISIEREN", desc: "Geräte des Schranks, die noch auf keiner Schiene stehen, auf die Schienen setzen", stage: T4 },
   { id: "eval.lists", label: "Auswertungen", cmd: "AUSWERTUNGEN", desc: "Geräteliste, Stückliste, Klemmen, Kabel, Verbindungen, Datenpunkte und Bauteilliste mit Preisen ansehen und als CSV ausgeben", own: true, run: () => openPanel("eval.lists") },
-  { id: "art.list", label: "Artikelliste", cmd: "ARTIKELLISTE", desc: "Artikelliste der Firma (Preise, Lieferanten, ETIM) bearbeiten und eine Preisliste einlesen", own: true, run: () => openPanel("art.list") },
-  { id: "dev.type", label: "Artikeltyp", cmd: "ARTIKELTYP", desc: "Artikeltyp des gewählten Geräts aus Artikeldaten, Firmenliste und Katalog wählen", own: true, run: () => openPanel("dev.type") },
+  { id: "art.list", label: "Artikel", cmd: "ARTIKEL", desc: "Artikelstamm der Firma als Tabelle: Preise, Lieferanten, Artikelnummern, ETIM; Preislisten (Excel, CSV, BMEcat) einlesen und ausgeben", own: true, run: () => void showTab("artikel") },
+  { id: "dev.type", label: "Artikeltyp", cmd: "ARTIKELTYP", desc: "Artikeltyp des gewählten Geräts aus Artikeldaten und Artikelstamm wählen", own: true, run: () => openPanel("dev.type") },
   { id: "dev.article", label: "Artikel zuweisen", cmd: "ARTIKELZUWEISEN", desc: "Produkt des Katalogs dem gewählten Gerät zuweisen: Typ und Anschlussbezeichnungen", own: true, run: () => openPanel("dev.article") },
   { id: "dev.aux", label: "Hilfskontakt", cmd: "HILFSKONTAKT", desc: "Gewählten Hilfskontaktblock einem anderen Hauptgerät zuordnen", own: true, run: () => openPanel("dev.aux") },
   { id: "insert.macro.save", label: "Makro speichern", cmd: "MAKROSPEICHERN", desc: "Auswahl als Makro oder Netz der Firma speichern; vorhandene Makros löschen", own: true, run: () => openPanel("insert.macro.save") },
   { id: "cat.edit", label: "Katalog pflegen", cmd: "KATALOGPFLEGE", desc: "Produkte anlegen, ändern, abkündigen; Produktliste (Excel, CSV) und Herstellerdaten (BMEcat) einlesen; Katalog als CSV ausgeben", own: true, run: () => openPanel("cat.edit") },
   { id: "sym.edit", label: "Symbol-Editor", cmd: "SYMBOLEDITOR", desc: "Auswahl als Symbol der Firmenbibliothek speichern, Name, Gruppe, Art und Anschlüsse ändern, Symbole löschen", own: true, run: () => openPanel("sym.edit") },
+  { id: "sym.import", label: "Symbole einlesen", cmd: "SYMBOLEEINLESEN", desc: "Symbolpaket (.kloxysym), Bibliotheksordner (.ewl), Symbol (.ews) oder die Symbole des offenen Projekts in eine Firmenbibliothek übernehmen, mit Vorschau und Konflikten", own: true, run: () => openSymbolImport() },
+  { id: "sym.import.project", label: "Symbole aus Projekt", cmd: "SYMBOLEAUSPROJEKT", desc: "Die Symbole, die im offenen Projekt stecken, als Bibliothek übernehmen (Kundenschema ohne Bibliothek)", own: true, run: () => openSymbolImport("projekt") },
   // Ansicht
   { id: "view.zoomin", label: "Vergrössern", cmd: "ZOOMPLUS", keys: "Strg++", run: () => sheet()?.zoomBy(1.25) },
   { id: "view.zoomout", label: "Verkleinern", cmd: "ZOOMMINUS", keys: "Strg+-", run: () => sheet()?.zoomBy(1 / 1.25) },

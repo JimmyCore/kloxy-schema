@@ -1,7 +1,7 @@
 // Eigenschaften der Auswahl im Symbol-Editor (rechte Spalte der Zeichenfläche).
 
 import { useState, type ReactNode } from "react";
-import type { Pin } from "../../../ipc_catalog";
+import type { DrawField, Pin } from "../../../ipc_catalog";
 import type { Doc, Sel } from "./doc";
 import { fmt, shapeLabel, toNum } from "./geom";
 
@@ -39,32 +39,41 @@ export interface Pen {
 interface Props {
   doc: Doc;
   sel: Sel;
-  /** Zahl der Textfelder des Symbols (nur zur Ansicht) */
-  fieldCount: number;
+  /** Arten der Textfelder (`sKen`, „Kennzeichen“) */
+  fieldKinds: [string, string][];
   /** Stift für neue Formen */
   pen: Pen;
   setPenField: (patch: Partial<Pen>) => void;
   setNum: (idx: number, v: number, key: string) => void;
   setText: (text: string, size: number) => void;
   editPin: (patch: Partial<Pin>, key: string) => void;
+  editField: (patch: Partial<DrawField>, key: string) => void;
+  /** Vieleck schliessen oder öffnen */
+  setPoly: (closed: boolean) => void;
   remove: () => void;
+  /** Angaben zum Symbol (Art, Artikelgruppe, Prüfung), wenn nichts gewählt ist */
+  aside?: ReactNode;
 }
 
-export function SymbolProps({ doc, sel, fieldCount, pen, setPenField, setNum, setText, editPin, remove }: Props) {
+export function SymbolProps({ doc, sel, fieldKinds, pen, setPenField, setNum, setText, editPin, editField, setPoly, remove, aside }: Props) {
   const shape = sel?.t === "shape" ? doc.shapes[sel.i] : undefined;
   const pin = sel?.t === "pin" ? doc.pins[sel.i] : undefined;
+  const field = sel?.t === "field" ? doc.fields[sel.i] : undefined;
   const n = shape?.nums ?? [];
   const penShown = shape ? { width: shape.width, dashed: shape.dashed, filled: shape.filled } : pen;
-  const penEditable = !shape || shape.kind === "line" || shape.kind === "rect" || shape.kind === "oval";
+  const penEditable = !shape || ["line", "rect", "oval", "poly", "arc"].includes(shape.kind);
+  const fillable = !shape || shape.kind === "rect" || shape.kind === "oval" || (shape.kind === "poly" && shape.closed);
+  const fr = field?.rect ?? [0, 0, 0, 0];
+  const setRect = (i: number, v: number) => field && editField({ rect: fr.map((x, k) => (k === i ? v : x)) as DrawField["rect"] }, `fr${i}`);
   const widths = WIDTHS.includes(penShown.width) ? WIDTHS : [...WIDTHS, penShown.width].sort((a, b) => a - b);
   return (
     <div style={{ borderLeft: "1px solid var(--line)", borderTop: "1px solid var(--line)", borderBottom: "1px solid var(--line)", padding: "8px 12px", display: "grid", gap: 8, alignContent: "start", overflow: "auto", minHeight: 0 }}>
-      <Head>{shape ? shapeLabel(shape) : pin ? `Anschluss ${sel!.i + 1}` : "Zeichnung"}</Head>
-      {!shape && !pin && (
-        <div className="sg-muted" style={{ lineHeight: "16px" }}>
-          {doc.shapes.length} Formen, {doc.pins.length} Anschlüsse{fieldCount ? `, ${fieldCount} Textfelder (gestrichelt, nur zur Ansicht)` : ""}.
-          <br />Klick wählt, Ziehen verschiebt, Pfeiltasten rücken um einen Rasterschritt, Entf löscht, Mausrad zoomt, Ziehen auf leerer Fläche verschiebt die Ansicht.
-        </div>
+      <Head>{shape ? shapeLabel(shape) : pin ? `Anschluss ${sel!.i + 1}` : field ? "Textfeld" : "Symbol"}</Head>
+      {!shape && !pin && !field && (
+        <>
+          {aside}
+          <div className="sg-muted">{doc.shapes.length} Formen, {doc.pins.length} Anschlüsse, {doc.fields.length} Textfelder</div>
+        </>
       )}
       {shape?.kind === "line" && (
         <>
@@ -85,7 +94,30 @@ export function SymbolProps({ doc, sel, fieldCount, pen, setPenField, setNum, se
           <Pair a={<Lbl>pt</Lbl>} b={<NumField label="Schriftgrösse" value={shape.size || 12} onChange={(v) => v > 0 && setText(shape.text, v)} />} />
         </>
       )}
-      {shape?.kind === "other" && <div className="sg-muted" style={{ lineHeight: "16px" }}>Diese Form lässt sich verschieben und löschen; ihre Punkte bleiben, wie sie sind.</div>}
+      {shape?.kind === "arc" && (
+        <>
+          <Pair a={<Lbl>x</Lbl>} b={<><NumField label="x" value={n[0]} onChange={(v) => setNum(0, v, "n")} /><Lbl>y</Lbl><NumField label="y" value={n[1]} onChange={(v) => setNum(1, v, "n")} /></>} />
+          <Pair a={<Lbl>B</Lbl>} b={<><NumField label="Breite" value={n[2]} onChange={(v) => setNum(2, Math.max(0.5, v), "n")} /><Lbl>H</Lbl><NumField label="Höhe" value={n[3]} onChange={(v) => setNum(3, Math.max(0.5, v), "n")} /></>} />
+          <Pair a={<Lbl>ab</Lbl>} b={<><NumField label="Anfang in Grad (0 = oben)" value={n[4]} onChange={(v) => setNum(4, v, "n")} /><Lbl>°</Lbl><NumField label="Winkel in Grad" value={n[5]} onChange={(v) => setNum(5, v, "n")} /></>} />
+        </>
+      )}
+      {shape?.kind === "poly" && (
+        <>
+          <div className="sg-muted">{shape.pts.length} Punkte</div>
+          <label className="sg-cb"><input type="checkbox" checked={shape.closed} onChange={(e) => setPoly(e.target.checked)} />geschlossen</label>
+        </>
+      )}
+      {shape?.kind === "other" && <div className="sg-muted">Nur verschieben und löschen</div>}
+      {field && (
+        <>
+          <select className="sg-input" value={field.kind} aria-label="Art des Textfelds" onChange={(e) => editField({ kind: e.target.value }, "fkind")}>
+            {fieldKinds.some(([k]) => k === field.kind) ? null : <option value={field.kind}>{field.kind}</option>}
+            {fieldKinds.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+          </select>
+          <Pair a={<Lbl>x</Lbl>} b={<><NumField label="x" value={fr[0]} onChange={(v) => setRect(0, v)} /><Lbl>y</Lbl><NumField label="y" value={fr[1]} onChange={(v) => setRect(1, v)} /></>} />
+          <Pair a={<Lbl>B</Lbl>} b={<><NumField label="Breite" value={fr[2]} onChange={(v) => setRect(2, Math.max(1, v))} /><Lbl>pt</Lbl><NumField label="Schriftgrösse" value={field.size} onChange={(v) => v > 0 && editField({ size: v, rect: [fr[0], fr[1], fr[2], Math.ceil(v)] }, "fsize")} /></>} />
+        </>
+      )}
       {pin && (
         <>
           <input className="sg-input" value={pin.name} aria-label="Name des Anschlusses" placeholder="Name" onChange={(e) => editPin({ name: e.target.value }, "pinname")} />
@@ -100,11 +132,11 @@ export function SymbolProps({ doc, sel, fieldCount, pen, setPenField, setNum, se
               {widths.map((w) => <option key={w} value={w}>{fmt(w)} pt</option>)}
             </select>
             <label className="sg-cb"><input type="checkbox" checked={penShown.dashed} onChange={(e) => setPenField({ dashed: e.target.checked })} />gestrichelt</label>
-            {(!shape || shape.kind === "rect" || shape.kind === "oval") && <label className="sg-cb"><input type="checkbox" checked={penShown.filled} onChange={(e) => setPenField({ filled: e.target.checked })} />gefüllt</label>}
+            {fillable && <label className="sg-cb"><input type="checkbox" checked={penShown.filled} onChange={(e) => setPenField({ filled: e.target.checked })} />gefüllt</label>}
           </div>
         </>
       )}
-      {(shape || pin) && <button type="button" className="sg-btn sg-btn--secondary" onClick={remove}>Löschen</button>}
+      {(shape || pin || field) && <button type="button" className="sg-btn sg-btn--secondary" onClick={remove}>Löschen</button>}
     </div>
   );
 }

@@ -474,10 +474,7 @@ pub fn aggregate(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
                 let range = s.place_symbol(pg, file, *at, None).ok_or_else(|| d("Das Symbol liess sich nicht setzen.".into()))?;
                 let sn = range.first().and_then(|i| s.placement_of_object(pg, *i)).ok_or_else(|| d("Das Symbol hat keine Nummer.".into()))?;
                 let aks = aks_arg.clone().unwrap_or_else(|| format!("{anl}.{tag}"));
-                let chan = {
-                    let pot = s.potentials().map_err(|e| d(e.to_string()))?;
-                    s.channel_report_with(&pot, &AksRule::default())
-                };
+                let chan = s.channel_report().map_err(|e| d(e.to_string()))?;
                 let vals = princlabel::values_for(s, m, &chan, &[], &aks);
                 let tpl = princlabel::clear_of_pipes(s, pg, sn, &princlabel::starter_template());
                 let label = princlabel::create(s, pg, sn, &aks, &tpl, &vals).map_err(d)?;

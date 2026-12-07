@@ -425,6 +425,8 @@ impl Workspace {
                             None if msproject::plcsymbols::is_plc_symbol(&id) => crate::plant::plcdraw::adopt_placed(self),
                             None => None,
                         };
+                        // «Gerät setzen aus Artikel»: Typ und Anschlussnamen des Artikels, im selben Schritt
+                        let typ_note = self.tool.place_typ.clone().and_then(|(t, src)| self.type_placed(ev.page, &range, &t, &src));
                         self.select_ids(ev.page, range);
                         self.touch(ev.page);
                         self.book.remember(&id);
@@ -439,9 +441,14 @@ impl Workspace {
                                 self.tool.place = None;
                                 self.tool.tool = Tool::Select;
                             }
-                            None => {
-                                self.set_message(format!("{} gesetzt{}{}{}", g.name, if tags > 0 { ", Kennzeichen vergeben" } else { "" }, if terms > 0 { ", Klemme nummeriert" } else { "" }, bound))
-                            }
+                            None => self.set_message(format!(
+                                "{} gesetzt{}{}{}{}",
+                                g.name,
+                                if tags > 0 { ", Kennzeichen vergeben" } else { "" },
+                                if terms > 0 { ", Klemme nummeriert" } else { "" },
+                                bound,
+                                typ_note.map(|n| format!(". {n}")).unwrap_or_default()
+                            )),
                         }
                         // der Plan für den nächsten Klick an derselben Stelle (Kennzeichen, Anschlüsse am neuen Gerät)
                         if let Some((mut next, _)) = self.plan_place(ev.page, raw, ev.tol, ev.alt) {

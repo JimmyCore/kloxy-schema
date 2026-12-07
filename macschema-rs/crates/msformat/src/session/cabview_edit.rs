@@ -226,7 +226,7 @@ impl Session {
         let counts: Vec<usize> = parts.iter().map(|p| p.len()).collect();
         {
             let p = self.project_mut().ok_or("kein Projekt")?;
-            let bx = p.main.section_mut("CABINET").and_then(|s| s.records_mut().find(|r| r.head_value().trim() == ort)).ok_or("keine Liste")?;
+            let bx = p.main_mut().section_mut("CABINET").and_then(|s| s.records_mut().find(|r| r.head_value().trim() == ort)).ok_or("keine Liste")?;
             let at = bx.lines.iter().position(|l| l.key() == b"sym").unwrap_or(bx.lines.len());
             bx.lines.retain(|l| l.key() != b"sym");
             for (k, e) in entries.iter().enumerate() {

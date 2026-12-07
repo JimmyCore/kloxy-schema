@@ -164,7 +164,7 @@ fn cabinet_mark_follows_the_cabinet_list() {
         ..Default::default()
     };
     assert!(!row.cabinet_expected() && !NavFilter::NoCabinet.keeps(&row));
-    let row2 = NavRow { cabinet: vec![CabRef { sym: msformat::devices::placement_id(1), ort: "X".into(), view: Some((2, 0)), listed: false }], ..row };
+    let row2 = NavRow { cabinet: vec![CabRef { sym: msformat::devices::placement_id(1), ort: "X".into(), view: Some((2, kxmodel::ElementId::from_u32(1))), listed: false }], ..row };
     assert!(row2.cabinet_expected() && NavFilter::NoCabinet.keeps(&row2) && !row2.has_cabinet());
 }
 

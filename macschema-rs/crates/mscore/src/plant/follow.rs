@@ -12,14 +12,25 @@
 //! Der Nachlauf legt keinen eigenen Schritt an: der Schnappschuss des Schritts stammt von vor der Änderung, Rückgängig nimmt
 //! also beides zurück. Während gezogen wird (Gerät, Leitungsgriff) wartet er bis zum Loslassen.
 //!
+//! **Wann** (Tempo-Plan P3, `docs/tempo-plan.md`): Befehle (`exec_arg`) und [`Workspace::input`] laufen ihn gleich danach.
+//! Die Oberfläche nimmt [`Workspace::input_answer`]: die Antwort auf das Loslassen kommt ohne Nachlauf, der Kern-Thread
+//! holt ihn nach, sobald er frei ist ([`Workspace::follow_due`], [`Workspace::follow_pending`]), und meldet das Ergebnis
+//! als Ereignis. Steht er noch aus, läuft er vor dem nächsten Befehl und vor jeder Eingabe ausser Bewegungen
+//! ([`Workspace::settle_follow`]): so gehört er zum Schritt seiner Änderung, und wer Objekte wählt, sieht seinen Stand.
+//!
+//! **Vorausrechnen** (Tempo-Plan P2): Die Berichte, die der Nachlauf liest (Netze, Kanalbericht, Beschriftungsbericht),
+//! rechnet ein Arbeiter-Thread auf einer Lese-Kopie der Sitzung, sobald eine Änderung da ist ([`Workspace::follow_ahead_job`],
+//! [`AheadJob::run`]). Der Nachlauf im Kern-Thread nimmt sie, wenn die Sitzung noch denselben Stand hat (dieselben
+//! Potentiale), und schreibt nur noch. Kommt die Kopie zu spät oder hat sich der Stand geändert, rechnet er selbst.
+//!
 //! Herkunft: `App::chan_follow` des alten Editors (`archiv/msedit-2026-11-26/src/panels/chantextui.rs`).
 
 use crate::workspace::Workspace;
 use msformat::session::chantext::{AksRule, ChanBaseline, ChanReport, TextFix};
-use msformat::session::nets::Potentials;
 use msproject::labels::{LabelBaseline, LabelReport, LabelTemplate};
 use msproject::princlabel::{self, PrincipleTemplate};
 use std::collections::HashMap;
+use std::sync::Arc;
 
 /// Was der Nachlauf zuletzt gesehen hat.
 #[derive(Default)]
@@ -35,6 +46,68 @@ pub struct FollowState {
     /// SPS: Stand und Rückgängig-Zähler beim letzten Nachziehen (eigener Takt: auch die erste Änderung nach dem Öffnen)
     plc_gen: u64,
     plc_navs: u64,
+    /// Stand und Rückgängig-Zähler nach dem letzten ganzen Lauf (`None`: noch keiner seit dem Öffnen)
+    ran: Option<(u64, u64)>,
+    /// Stand und Rückgängig-Zähler, für die ein Arbeiter die Berichte vorausrechnet
+    ahead_sent: Option<(u64, u64)>,
+    /// was der Arbeiter vorausgerechnet hat
+    ahead: Option<Ahead>,
+    /// wie oft der Nachlauf Vorausgerechnetes genommen hat
+    ahead_hits: u64,
+}
+
+/// Was der Nachlauf ausser der Sitzung liest: Beschriftungsvorlagen, Katalog (nur mit Prinzip-Beschriftungen oder
+/// Datenpunkt-Kreisen), Artikel für die Platzhalter.
+pub(crate) struct FollowInputs {
+    templates: Vec<LabelTemplate>,
+    cat: Option<mscatalog::Catalog>,
+    articles: Arc<Vec<msformat::library::Article>>,
+}
+
+impl FollowInputs {
+    fn load(need_cat: bool) -> FollowInputs {
+        let cat = need_cat.then(|| crate::plant::principle::open_catalog(None).1);
+        let articles = follow_articles(cat.as_ref());
+        FollowInputs { templates: label_templates(), cat, articles }
+    }
+}
+
+/// Auftrag an den Arbeiter: die Berichte für den Nachlauf auf einer Lese-Kopie der Sitzung vorausrechnen.
+pub struct AheadJob {
+    view: msformat::session::Session,
+    need_cat: bool,
+    princ_labels: Vec<princlabel::PrincipleLabel>,
+    gen: u64,
+    navs: u64,
+}
+
+/// Vorausgerechnete Berichte mit dem, woraus sie gerechnet sind.
+pub struct Ahead {
+    gen: u64,
+    navs: u64,
+    pot: Arc<msformat::session::nets::Potentials>,
+    need_cat: bool,
+    princ_labels: Vec<princlabel::PrincipleLabel>,
+    inputs: FollowInputs,
+    chan: Arc<ChanReport>,
+    labels: LabelReport,
+}
+
+impl AheadJob {
+    /// Rechnet im Arbeiter-Thread. Nebenbei füllt die Kopie die geteilten Zwischenspeicher der Sitzung (Netze,
+    /// Kanalbericht, Blatt-Fakten, Verbindungsprüfung, Index): Navigator, Befunde und E/A-Liste finden sie danach.
+    pub fn run(self) -> Option<Ahead> {
+        let mut s = self.view;
+        s.project()?;
+        let inputs = FollowInputs::load(self.need_cat);
+        let prinz = principle_places(&s, &self.princ_labels);
+        let pot = s.potentials().ok()?;
+        let chan = s.channel_report().ok()?;
+        let labels = msproject::labels::label_report_with(&s, &pot, &chan, &inputs.templates, &inputs.articles, &|aks| prinz.get(&aks.to_ascii_uppercase()).cloned().unwrap_or_default());
+        let _ = s.check_connections();
+        let _ = s.index();
+        Some(Ahead { gen: self.gen, navs: self.navs, pot, need_cat: self.need_cat, princ_labels: self.princ_labels, inputs, chan, labels })
+    }
 }
 
 /// Ergebnis eines Nachlaufs: geänderte Blätter und eine Zeile für die Statusleiste.
@@ -63,11 +136,10 @@ fn princ_templates() -> Vec<PrincipleTemplate> {
 }
 
 /// Verweis vom Elektro-Gerät ins Prinzipschema: „/3.4“ (Blatt.Spalte des Prinzip-Symbols, IEC 61082), je AKS.
-fn principle_places(w: &Workspace) -> HashMap<String, String> {
+fn principle_places(s: &msformat::session::Session, princ_labels: &[princlabel::PrincipleLabel]) -> HashMap<String, String> {
     let mut out: HashMap<String, Vec<String>> = HashMap::new();
-    let (Some(s), Some(kp)) = (w.session.as_ref(), w.kp.as_ref()) else { return HashMap::new() };
     let devs = s.devices();
-    for l in kp.plant.princ_labels.iter().filter(|l| !l.aks.trim().is_empty()) {
+    for l in princ_labels.iter().filter(|l| !l.aks.trim().is_empty()) {
         if let Some(lage) = devs.placement(l.sym).map(|p| p.location.clone()).filter(|x| !x.is_empty()) {
             let v = out.entry(l.aks.to_ascii_uppercase()).or_default();
             if !v.contains(&lage) {
@@ -84,31 +156,88 @@ fn principle_places(w: &Workspace) -> HashMap<String, String> {
 }
 
 impl Workspace {
-    /// Beide Berichte des offenen Projekts (`None`: kein Projekt oder Netze nicht berechenbar).
-    /// Die Netze (`pot`) rechnet der Aufrufer einmal: Textänderungen verschieben sie nicht.
-    fn text_reports(&mut self, pot: &Potentials, articles: &[msformat::library::Article], templates: &[LabelTemplate]) -> Option<(ChanReport, LabelReport)> {
-        let prinz = principle_places(self);
-        let s = self.session.as_ref()?;
+    /// Beide Berichte des offenen Projekts (`None`: kein Projekt oder Netze nicht berechenbar). Netze und Kanalbericht
+    /// kommen einmal je Stand aus der Sitzung.
+    fn text_reports(&mut self, articles: &[msformat::library::Article], templates: &[LabelTemplate]) -> Option<(Arc<ChanReport>, LabelReport)> {
+        let labs = self.princ_labels();
+        let s = self.session.as_mut()?;
+        let prinz = principle_places(s, &labs);
         s.project()?;
-        let chan = s.channel_report_with(pot, &AksRule::default());
-        let labels = msproject::labels::label_report_with(s, pot, &chan, templates, articles, &|aks| prinz.get(&aks.to_ascii_uppercase()).cloned().unwrap_or_default());
+        let pot = s.potentials().ok()?;
+        let chan = s.channel_report().ok()?;
+        let labels = msproject::labels::label_report_with(s, &pot, &chan, templates, articles, &|aks| prinz.get(&aks.to_ascii_uppercase()).cloned().unwrap_or_default());
         Some((chan, labels))
     }
 
-    /// Artikel für die Platzhalter: Artikeldaten der Hersteller und, wenn ein Katalog da ist, seine Produkte.
-    fn follow_articles(&self, cat: Option<&mscatalog::Catalog>) -> std::sync::Arc<Vec<msformat::library::Article>> {
-        let base = crate::docs::articles::articles_data(&Default::default());
-        match cat {
-            // nur mit Katalog eine eigene Liste (die Artikeldaten sind gross, sonst geteilt)
-            Some(c) if !c.products.is_empty() => {
-                let mut v: Vec<msformat::library::Article> = base.as_ref().clone();
-                v.extend(msproject::articleconn::as_articles(&c.products));
-                std::sync::Arc::new(v)
-            }
-            _ => base,
+    /// Für den Kern-Thread nach einer Änderung: der Auftrag an den Arbeiter, wenn ein Nachlauf aussteht und für diesen
+    /// Stand noch keiner unterwegs ist.
+    pub fn follow_ahead_job(&mut self) -> Option<AheadJob> {
+        let now = (self.gen, self.navs);
+        if !self.follow_due() || self.follow.ahead_sent == Some(now) {
+            return None;
+        }
+        let s = self.session.as_ref().filter(|s| s.project().is_some())?;
+        self.follow.ahead_sent = Some(now);
+        Some(AheadJob { view: s.read_view(), need_cat: self.need_cat(), princ_labels: self.princ_labels(), gen: now.0, navs: now.1 })
+    }
+
+    /// Ergebnis des Arbeiters ablegen (veraltete fallen gleich weg).
+    pub fn take_ahead(&mut self, a: Ahead) {
+        if (a.gen, a.navs) == (self.gen, self.navs) {
+            self.follow.ahead = Some(a);
         }
     }
 
+    /// Liegen vorausgerechnete Berichte für den jetzigen Stand bereit?
+    pub fn ahead_ready(&self) -> bool {
+        self.follow.ahead.as_ref().is_some_and(|a| (a.gen, a.navs) == (self.gen, self.navs))
+    }
+
+    /// Wie oft der Nachlauf vorausgerechnete Berichte genommen hat (Prüfung und Messung).
+    pub fn follow_ahead_hits(&self) -> u64 {
+        self.follow.ahead_hits
+    }
+
+    /// Rechnet ein Arbeiter für den jetzigen Stand und ist noch nicht fertig?
+    pub fn ahead_pending(&self) -> bool {
+        self.follow.ahead_sent == Some((self.gen, self.navs)) && !self.ahead_ready()
+    }
+
+    fn need_cat(&self) -> bool {
+        self.kp.as_ref().is_some_and(|k| !k.plant.princ_labels.is_empty() || !k.plant.dp_marks.is_empty())
+    }
+
+    fn princ_labels(&self) -> Vec<princlabel::PrincipleLabel> {
+        self.kp.as_ref().map(|k| k.plant.princ_labels.clone()).unwrap_or_default()
+    }
+
+    /// Die vorausgerechneten Berichte, wenn sie zum jetzigen Stand passen: dieselben Potentiale (also dieselben Blätter
+    /// und dieselbe Projektdatei) und dieselben Prinzip-Beschriftungen.
+    fn ahead_for_now(&mut self) -> Option<Ahead> {
+        let a = self.follow.ahead.take()?;
+        let (need_cat, labels) = (self.need_cat(), self.princ_labels());
+        let pot = self.session.as_mut()?.potentials().ok()?;
+        let fits = Arc::ptr_eq(&pot, &a.pot) && a.need_cat == need_cat && a.princ_labels == labels;
+        self.follow.ahead_hits += u64::from(fits);
+        fits.then_some(a)
+    }
+}
+
+/// Artikel für die Platzhalter: Artikeldaten der Hersteller und, wenn ein Katalog da ist, seine Produkte.
+fn follow_articles(cat: Option<&mscatalog::Catalog>) -> std::sync::Arc<Vec<msformat::library::Article>> {
+    let base = crate::docs::articles::articles_data(&Default::default());
+    match cat {
+        // nur mit Katalog eine eigene Liste (die Artikeldaten sind gross, sonst geteilt)
+        Some(c) if !c.products.is_empty() => {
+            let mut v: Vec<msformat::library::Article> = base.as_ref().clone();
+            v.extend(msproject::articleconn::as_articles(&c.products));
+            std::sync::Arc::new(v)
+        }
+        _ => base,
+    }
+}
+
+impl Workspace {
     /// Nachlauf nach einer Eingabe oder einem Befehl (siehe Modulbeschreibung). Ändert nur, wenn seit dem letzten Lauf eine
     /// Änderung (kein Rückgängig/Wiederholen) geschehen ist. Zuletzt die SPS (nach der Pfadregel: Kennzeichen folgen).
     pub fn follow_after(&mut self) -> Followed {
@@ -127,7 +256,23 @@ impl Workspace {
             }
             self.follow.plc_gen = self.gen;
         }
+        self.follow.ran = Some((self.gen, self.navs));
         res
+    }
+
+    /// Steht ein Nachlauf aus? Vergleicht nur Stände (billig, für den Kern-Thread nach jedem Auftrag). Nie während des
+    /// Ziehens, bei offenem KI-Vorschlag oder abgeschaltetem Nachlauf: dort liefe er ohnehin nicht.
+    pub fn follow_due(&self) -> bool {
+        let idle = self.follow.off || self.proposal_open() || self.tool.drag.is_some() || self.tool.wdrag.is_some();
+        !idle && self.follow.ran != Some((self.gen, self.navs))
+    }
+
+    /// Einen ausstehenden Nachlauf jetzt nachholen (vor einem Befehl, vor Klick und Loslassen), damit er zum Schritt
+    /// seiner Änderung gehört. Ohne Grundlage (vor dem ersten Lauf) nichts: der erste Lauf legt sie nur.
+    pub fn settle_follow(&mut self) {
+        if self.follow.chan.is_some() && self.follow_due() {
+            self.follow_pending();
+        }
     }
 
     fn follow_texts(&mut self) -> Followed {
@@ -144,12 +289,14 @@ impl Workspace {
             return res;
         }
         let edit = have && self.follow.navs == self.navs && self.can_undo();
-        let templates = label_templates();
-        let need_cat = self.kp.as_ref().is_some_and(|k| !k.plant.princ_labels.is_empty() || !k.plant.dp_marks.is_empty());
-        let cat = need_cat.then(|| crate::plant::principle::open_catalog(None).1);
-        let articles = self.follow_articles(cat.as_ref());
-        let Some(pot) = self.session.as_mut().and_then(|s| s.potentials().ok()) else { return res };
-        let Some((mut chan, mut labels)) = self.text_reports(&pot, &articles, &templates) else { return res };
+        // vom Arbeiter vorausgerechnet (Tempo-Plan P2), sonst hier
+        let ahead = self.ahead_for_now();
+        let (inputs, reports) = match ahead {
+            Some(a) => (a.inputs, Some((a.chan, a.labels))),
+            None => (FollowInputs::load(self.need_cat()), None),
+        };
+        let FollowInputs { templates, cat, articles } = inputs;
+        let Some((mut chan, mut labels)) = reports.or_else(|| self.text_reports(&articles, &templates)) else { return res };
         if edit {
             let mut changed = false;
             let mut names: Vec<String> = Vec::new();
@@ -202,7 +349,7 @@ impl Workspace {
             // Berichte neu, wenn sich etwas geändert hat; danach sind sie aktuell, bis die Beschriftungen etwas ändern
             let mut stale = changed;
             if stale {
-                if let Some((c, l)) = self.text_reports(&pot, &articles, &templates) {
+                if let Some((c, l)) = self.text_reports(&articles, &templates) {
                     chan = c;
                     labels = l;
                 }
@@ -267,7 +414,7 @@ impl Workspace {
                 res.pages = self.all_page_nums();
             }
             if stale {
-                if let Some((c, l)) = self.text_reports(&pot, &articles, &templates) {
+                if let Some((c, l)) = self.text_reports(&articles, &templates) {
                     chan = c;
                     labels = l;
                 }
@@ -295,7 +442,7 @@ impl Workspace {
         if !has || !is_text {
             return vec![];
         }
-        let Some(chan) = self.session.as_mut().and_then(|s| s.potentials().ok().map(|pot| s.channel_report_with(&pot, &AksRule::default()))) else { return vec![] };
+        let Some(chan) = self.session.as_mut().and_then(|s| s.channel_report().ok()) else { return vec![] };
         let (Some(s), Some(kp)) = (self.session.as_ref(), self.kp.as_ref()) else { return vec![] };
         msproject::xrefs::text_targets(s, &chan, &kp.plant.princ_labels, &kp.plant.elec_refs, page, id)
     }
@@ -306,7 +453,7 @@ impl Workspace {
         if self.kp.as_ref().is_none_or(|k| k.plant.princ_labels.is_empty()) {
             return out;
         }
-        let Some(chan) = self.session.as_mut().and_then(|s| s.potentials().ok().map(|pot| s.channel_report_with(&pot, &AksRule::default()))) else { return out };
+        let Some(chan) = self.session.as_mut().and_then(|s| s.channel_report().ok()) else { return out };
         let (Some(s), Some(kp)) = (self.session.as_ref(), self.kp.as_ref()) else { return out };
         for &n in nums {
             let v: Vec<([f64; 4], i64, kxmodel::PlacementId)> = msproject::xrefs::page_texts(s, &chan, &kp.plant.princ_labels, &kp.plant.elec_refs, n)
@@ -331,13 +478,26 @@ impl Workspace {
         if f.pages.is_empty() {
             return false;
         }
-        self.followed = Some(FollowOut { message: f.message, changed: f.pages, gen: self.gen, flags: self.flags() });
+        // ein Ergebnis, das die Oberfläche noch nicht geholt hat, bleibt: die Blätter beider Läufe neu laden
+        let (mut changed, before) = self.followed.take().map(|o| (o.changed, o.message)).unwrap_or_default();
+        for p in f.pages {
+            if !changed.contains(&p) {
+                changed.push(p);
+            }
+        }
+        let message = if f.message.is_empty() { before } else { f.message };
+        self.followed = Some(FollowOut { message, changed, gen: self.gen, flags: self.flags() });
         true
     }
 
     /// Das bereitliegende Ergebnis des letzten Nachlaufs (einmal).
     pub fn take_followed(&mut self) -> Option<FollowOut> {
         self.followed.take()
+    }
+
+    /// Stand des bereitliegenden Ergebnisses: ein neuer Wert heisst, die Oberfläche benachrichtigen.
+    pub fn followed_gen(&self) -> Option<u64> {
+        self.followed.as_ref().map(|f| f.gen)
     }
 
     /// Ist die Kennzeichnung nach Pfad eingeschaltet und noch nichts freigegeben, gilt sie jetzt (ohne eigenen Schritt).

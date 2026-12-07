@@ -26,18 +26,47 @@ use msformat::symdraw::Shape;
 use msformat::symwrite::{read_groups, save_symbol, spec_from_file, FieldSpec, PinSpec, SymbolSpec};
 use msproject::fieldsymbols::{create_company_library, LIB_NAME, SECTOR};
 use msproject::ports::PortTable;
+use msproject::symkinds::{self, KINDS};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
-/// Arten, die der Dialog anbietet: (Wert, Beschriftung).
-pub const KINDS: &[(&str, &str)] = &[("MGer_B", "Gerät (Fühler, Schalter, Stellgerät)"), ("MGer_M", "Gerät mit Antrieb"), ("lMod_000", "SPS-Kasten"), ("", "Grafik ohne Gerät")];
+/// Eine Art für das Fenster (Tabelle `msproject::symkinds`).
+#[derive(Serialize, Clone, Debug)]
+pub struct KindRow {
+    pub key: String,
+    pub label: String,
+    /// Objektart, `*` = Kennbuchstabe
+    pub kind: String,
+    pub letter: String,
+    pub letter_free: bool,
+    pub fields: Vec<String>,
+    pub pins_min: usize,
+    pub pins_max: Option<usize>,
+}
+
+/// Die Arten des Editors.
+pub fn kind_rows() -> Vec<KindRow> {
+    KINDS
+        .iter()
+        .map(|d| KindRow {
+            key: d.key.into(),
+            label: d.label.into(),
+            kind: d.kind.into(),
+            letter: d.letter.into(),
+            letter_free: d.letter_free(),
+            fields: d.fields.iter().map(|f| f.to_string()).collect(),
+            pins_min: d.pins.0,
+            pins_max: d.pins.1,
+        })
+        .collect()
+}
 
 /// Die Firmenbibliothek: `<Firma>/Symbole/Firma HLK.ewl`.
 pub fn company_library() -> PathBuf {
     company_dir().join("Symbole").join(format!("{LIB_NAME}.ewl"))
 }
 
-fn same_path(a: &Path, b: &Path) -> bool {
+pub(crate) fn same_path(a: &Path, b: &Path) -> bool {
     match (a.canonicalize(), b.canonicalize()) {
         (Ok(x), Ok(y)) => x == y,
         _ => a == b,
@@ -159,7 +188,11 @@ pub struct SymbolOverview {
     /// Treffer insgesamt (die Liste ist auf 300 Zeilen begrenzt)
     pub total: usize,
     pub selection: SelectionInfo,
-    pub kinds: Vec<(String, String)>,
+    pub kinds: Vec<KindRow>,
+    /// Textfelder, die ein Symbol haben kann: (Art, Name)
+    pub field_kinds: Vec<(String, String)>,
+    /// Artikelgruppen aus den Artikeldaten und den Symbolen der Bibliothek (`<K3L-10>`)
+    pub article_groups: Vec<String>,
 }
 
 fn library_roots(w: &Workspace) -> Vec<PathBuf> {
@@ -231,6 +264,13 @@ fn selected_device(w: &Workspace) -> Option<String> {
     s.devices().placement(sym).map(|p| p.symbol.clone()).filter(|v| !v.is_empty())
 }
 
+/// Symbol des gewählten Geräts und die Bibliothek, in der es liegt (für „Symbol bearbeiten“ im Kontextmenü).
+pub fn selected_symbol(w: &Workspace) -> Option<(String, PathBuf)> {
+    let id = selected_device(w)?;
+    let lib = w.book.libs.iter().find(|l| l.find(&id).is_some()).map(|l| l.root.clone())?;
+    Some((id, lib))
+}
+
 /// Gewählte freie Zeichenobjekte als Symbolformen; zweiter Wert: übersprungene (Geräteteile, Bögen, Bilder …).
 fn selected_shapes(w: &Workspace) -> (Vec<Shape>, usize) {
     let s = w.session.as_ref();
@@ -280,16 +320,22 @@ fn selection_info(w: &Workspace) -> SelectionInfo {
 /// Daten des Fensters: Bibliotheken, die Symbole der gewählten (`library` leer = Firmenbibliothek), die Gruppen der
 /// Firmenbibliothek und was im Blatt gewählt ist. `query`: Wörter in Kennung, Name und Gruppe. `named_editable`: eine
 /// ausdrücklich genannte Bibliothek gilt als bearbeitbar (Befehl `bibliothek=`); das Fenster setzt es nicht, dort ist nur
-/// die Firmenbibliothek bearbeitbar.
+/// die Firmenbibliotheken (Firma HLK, Firma Elektro) bearbeitbar; geänderte mitgelieferte Symbole bleiben beim Erneuern stehen.
 pub fn overview(w: &Workspace, library: Option<&str>, query: &str, named_editable: bool) -> SymbolOverview {
     let company = company_library();
+    let electro = crate::base::symbols::own_electro_library(&company_dir());
     let chosen = target_library(library);
     let libraries: Vec<LibraryRow> = library_roots(w)
         .into_iter()
         .map(|p| {
             let l = Library::open(&p);
             let n = l.sectors.iter().flat_map(|s| &s.groups).map(|g| g.items.len()).sum();
-            LibraryRow { name: l.name.clone(), editable: same_path(&p, &company) || (named_editable && library.is_some() && same_path(&p, &chosen)), symbols: n, path: p.display().to_string() }
+            LibraryRow {
+                name: l.name.clone(),
+                editable: same_path(&p, &company) || same_path(&p, &electro) || (named_editable && library.is_some() && same_path(&p, &chosen)),
+                symbols: n,
+                path: p.display().to_string(),
+            }
         })
         .collect();
     let editable = libraries.iter().any(|l| l.editable && same_path(Path::new(&l.path), &chosen));
@@ -305,8 +351,147 @@ pub fn overview(w: &Workspace, library: Option<&str>, query: &str, named_editabl
         symbols,
         total,
         selection: selection_info(w),
-        kinds: KINDS.iter().map(|(k, l)| (k.to_string(), l.to_string())).collect(),
+        kinds: kind_rows(),
+        field_kinds: symkinds::FIELD_KINDS.iter().map(|k| (k.to_string(), symkinds::field_label(k).to_string())).collect(),
+        article_groups: article_groups(&chosen),
     }
+}
+
+/// Artikelgruppe in der Schreibweise der Symbole: `K3L-10` → `<K3L-10>`, leer bleibt leer.
+pub fn norm_typ(t: &str) -> String {
+    let t = t.trim().trim_start_matches('<').trim_end_matches('>').trim();
+    if t.is_empty() {
+        String::new()
+    } else {
+        format!("<{t}>")
+    }
+}
+
+/// Artikelgruppen: die der Artikeldaten und die, die Symbole der Bibliothek schon tragen.
+fn article_groups(root: &Path) -> Vec<String> {
+    let mut v: Vec<String> = crate::docs::articles::articles_data(&crate::docs::articles::ArtSources::default()).iter().map(|a| norm_typ(&a.group)).collect();
+    let lib = Library::open(root);
+    for s in &lib.sectors {
+        for g in &s.groups {
+            for i in &g.items {
+                if let Ok(f) = SymbolFile::load(&lib.path_of(&s.code, &g.code, i)) {
+                    v.push(norm_typ(&spec_from_file(&f).typ));
+                }
+            }
+        }
+    }
+    v.retain(|t| !t.is_empty());
+    v.sort();
+    v.dedup();
+    v
+}
+
+// ------------------------------------------------------------------ Prüfung
+
+/// Ein Befund der Prüfung beim Speichern. Er verhindert nichts; `error` steht rot, sonst als Hinweis.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct Finding {
+    pub error: bool,
+    pub text: String,
+}
+
+/// Raster der Anschlüsse (wie die Zeichenfläche)
+const PIN_GRID: f64 = 2.5;
+
+/// Prüft ein Symbol: Anschlüsse im Raster und mit eindeutigen Namen, Zahl der Anschlüsse und Pflichtfelder der Art,
+/// Zeichnung im Rahmen, Textgrössen nach Firmenstandard (`sizes`: Feldart → Grösse).
+pub fn check_spec(spec: &SymbolSpec, sizes: &[(String, f64)]) -> Vec<Finding> {
+    let mut out = Vec::new();
+    let mut err = |e: bool, t: String| out.push(Finding { error: e, text: t });
+    let def = symkinds::of(&spec.kind);
+    match def {
+        Some((d, _)) => {
+            let n = spec.pins.len();
+            if n < d.pins.0 || d.pins.1.is_some_and(|m| n > m) {
+                let want = match d.pins.1 {
+                    Some(m) if m == d.pins.0 => format!("{m}"),
+                    Some(m) => format!("{} bis {m}", d.pins.0),
+                    None => format!("mindestens {}", d.pins.0),
+                };
+                err(true, format!("{} braucht {want} Anschlüsse, das Symbol hat {n}.", d.label));
+            }
+            for f in d.fields {
+                if !spec.fields.iter().any(|x| x.kind == *f) {
+                    err(true, format!("Feld „{}“ fehlt ({} braucht es).", symkinds::field_label(f), d.label));
+                }
+            }
+        }
+        None if !spec.kind.trim().is_empty() => err(false, format!("Art „{}“ kennt der Editor nicht: nichts geprüft ausser Anschlüssen und Feldern.", spec.kind.trim())),
+        None => {}
+    }
+    let on_grid = |v: f64| ((v / PIN_GRID).round() * PIN_GRID - v).abs() < 0.01;
+    for p in &spec.pins {
+        if !on_grid(p.pt[0]) || !on_grid(p.pt[1]) {
+            err(true, format!("Anschluss „{}“ liegt nicht im Raster {} pt ({} | {}).", p.name, msformat::num::fmt_num(PIN_GRID), msformat::num::fmt_num(p.pt[0]), msformat::num::fmt_num(p.pt[1])));
+        }
+    }
+    let mut seen = std::collections::BTreeSet::new();
+    for p in &spec.pins {
+        let n = p.name.trim();
+        if !n.is_empty() && !seen.insert(n.to_string()) {
+            err(true, format!("Anschluss „{n}“ gibt es mehrmals."));
+        }
+    }
+    let empty = spec.pins.iter().filter(|p| p.name.trim().is_empty()).count();
+    let verweis = def.is_some_and(|(d, _)| d.key.starts_with("verweis"));
+    if empty > 0 && !verweis {
+        err(false, format!("{empty} Anschlüsse ohne Namen."));
+    }
+    let mut kinds = std::collections::BTreeSet::new();
+    for f in &spec.fields {
+        if !kinds.insert(f.kind.as_str()) {
+            err(false, format!("Feld „{}“ gibt es mehrmals.", symkinds::field_label(&f.kind)));
+        }
+        if let Some((_, want)) = sizes.iter().find(|(k, _)| *k == f.kind) {
+            if (f.size - want).abs() > 0.01 {
+                err(false, format!("Feld „{}“: Grösse {} pt, der Firmenstandard will {} pt.", symkinds::field_label(&f.kind), msformat::num::fmt_num(f.size), msformat::num::fmt_num(*want)));
+            }
+        }
+    }
+    let shapes = spec.shapes.clone().unwrap_or_else(|| msformat::symdraw::parse_shapes(&spec.raw_stream));
+    if shapes.is_empty() && spec.stream.is_empty() {
+        err(false, "Das Symbol hat keine Zeichnung.".into());
+    }
+    let fr = spec.frame;
+    let inside = |b: [f64; 4]| b[0] >= fr[0] - 0.5 && b[1] >= fr[1] - 0.5 && b[2] <= fr[0] + fr[2] + 0.5 && b[3] <= fr[1] + fr[3] + 0.5;
+    if shapes.iter().map(|s| s.bbox()).any(|b| b != [0.0; 4] && !inside(b)) {
+        err(true, "Ein Teil der Zeichnung liegt ausserhalb des Rahmens.".into());
+    }
+    out
+}
+
+/// Textgrössen des Firmenstandards je Feldart.
+fn standard_sizes() -> Vec<(String, f64)> {
+    msproject::standard::Standard::load(&company_dir()).map(|s| s.texts.iter().filter_map(|t| t.size.map(|z| (t.kind.clone(), z))).collect()).unwrap_or_default()
+}
+
+/// Felder aus der Zeichenfläche: Art, Lage, Grösse, Ausrichtung, Mustertext; `src` behält den Stil des alten Felds.
+fn apply_fields(spec: &mut SymbolSpec, boxes: &[DrawField]) -> Result<(), String> {
+    let old = std::mem::take(&mut spec.fields);
+    spec.fields = boxes
+        .iter()
+        .map(|b| {
+            if !symkinds::FIELD_KINDS.contains(&b.kind.as_str()) {
+                return Err(format!("Unbekanntes Feld „{}“.", b.kind));
+            }
+            if b.rect.iter().any(|v| !v.is_finite()) || !b.size.is_finite() || b.rect[2] <= 0.0 || b.rect[3] <= 0.0 {
+                return Err(format!("Feld „{}“: Lage oder Grösse ungültig.", symkinds::field_label(&b.kind)));
+            }
+            let mut f = b.src.and_then(|i| old.get(i)).cloned().unwrap_or_default();
+            f.kind = b.kind.clone();
+            f.rect = b.rect;
+            f.size = if b.size > 0.0 { b.size } else { 12.0 };
+            f.just = b.just.clamp(0, 2);
+            f.sample = b.sample.clone();
+            Ok(f)
+        })
+        .collect::<Result<_, _>>()?;
+    Ok(())
 }
 
 // ------------------------------------------------------------------ Speichern
@@ -334,6 +519,12 @@ pub struct SaveInput {
     pub library: String,
     /// gezeichnete Formen (Zeichenfläche): statt der Auswahl im Blatt; zusammen mit `source` wird dessen Zeichnung ersetzt
     pub draw: Option<Vec<DrawShape>>,
+    /// Vorlage einer Art (`symkinds`, `hauptelement` …) statt Auswahl oder Quelle; der Kennbuchstabe kommt aus `kind`
+    pub template: String,
+    /// Artikelgruppe (`K3L-10` oder `<K3L-10>`); `None`: die der Vorlage
+    pub typ: Option<String>,
+    /// Textfelder aus der Zeichenfläche; `None`: die der Vorlage
+    pub field_boxes: Option<Vec<DrawField>>,
 }
 
 /// Ergebnis.
@@ -343,6 +534,8 @@ pub struct SavedSymbol {
     pub name: String,
     pub library: String,
     pub message: String,
+    /// Prüfung des gespeicherten Symbols
+    pub findings: Vec<Finding>,
 }
 
 fn pin_spec(p: &PinInput, old: Option<&PinSpec>) -> PinSpec {
@@ -434,7 +627,7 @@ fn write_symbol(w: &mut Workspace, root: &Path, group: &str, group_name: &str, i
 
 /// Die Symbolsuche (Wähler, Index) sieht Änderungen an einer Bibliothek sofort; die Oberfläche über den Zähler
 /// `symbols::rev` (Symbolbaum, Vorschaubilder).
-fn refresh_library(w: &mut Workspace, root: &Path) {
+pub(crate) fn refresh_library(w: &mut Workspace, root: &Path) {
     let lib = Library::open(root);
     match w.book.libs.iter_mut().find(|l| same_path(&l.root, root)) {
         Some(l) => *l = lib,
@@ -445,12 +638,28 @@ fn refresh_library(w: &mut Workspace, root: &Path) {
     crate::base::symbols::bump_rev();
 }
 
-fn valid_group(code: &str) -> bool {
+pub(crate) fn valid_group(code: &str) -> bool {
     !code.is_empty() && code.len() <= 3 && code.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
 }
 
 /// Speichert die Auswahl (oder eine Vorlage) als neues Symbol der Firmenbibliothek.
 pub fn save_selection(w: &mut Workspace, input: &SaveInput) -> Result<SavedSymbol, String> {
+    let (root, group, group_name, spec) = prepare_save(w, input)?;
+    let findings = check_spec(&spec, &standard_sizes());
+    let id = write_symbol(w, &root, &group, &group_name, None, &spec)?;
+    let message =
+        format!("Symbol {id} „{}“ in {} gespeichert. Gesetzte Geräte bekommen es über „Symbol tauschen“.", spec.name, root.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default());
+    Ok(SavedSymbol { id, name: spec.name, library: root.display().to_string(), message, findings })
+}
+
+/// Prüft, was „Speichern“ anlegen würde, ohne zu schreiben.
+pub fn check_save(w: &mut Workspace, input: &SaveInput) -> Result<Vec<Finding>, String> {
+    let (_, _, _, spec) = prepare_save(w, input)?;
+    Ok(check_spec(&spec, &standard_sizes()))
+}
+
+/// Das neue Symbol von „Speichern“: Bibliothek, Gruppe (Code, Name) und Inhalt.
+fn prepare_save(w: &mut Workspace, input: &SaveInput) -> Result<(PathBuf, String, String, SymbolSpec), String> {
     guard_library(w, &input.library)?;
     let root = target_library(Some(&input.library).filter(|l| !l.is_empty()).map(String::as_str));
     ensure_library(&root)?;
@@ -461,7 +670,10 @@ pub fn save_selection(w: &mut Workspace, input: &SaveInput) -> Result<SavedSymbo
     }
     let (sector, _) = sector_of(&root)?;
     // Vorlage: genannte Kennung, gewähltes Gerät oder die gewählten Formen
-    let device = if !input.source.trim().is_empty() {
+    let template = input.template.trim();
+    let device = if !template.is_empty() {
+        None
+    } else if !input.source.trim().is_empty() {
         Some(input.source.trim().to_string())
     } else if input.draw.is_some() {
         None
@@ -469,6 +681,10 @@ pub fn save_selection(w: &mut Workspace, input: &SaveInput) -> Result<SavedSymbo
         selected_device(w)
     };
     let mut spec = match device {
+        None if !template.is_empty() => {
+            let letter = input.kind.as_deref().and_then(symkinds::of).map(|(_, l)| l).unwrap_or_default();
+            symkinds::template(template, &letter).ok_or_else(|| format!("Unbekannte Vorlage „{template}“."))?
+        }
         Some(id) => {
             let mut s = spec_of_source(w, &id)?;
             if name.is_empty() {
@@ -511,8 +727,14 @@ pub fn save_selection(w: &mut Workspace, input: &SaveInput) -> Result<SavedSymbo
     }
     match &input.kind {
         Some(k) => spec.kind = k.trim().to_string(),
-        None if drawn && !spec.pins.is_empty() => spec.kind = "MGer_B".into(),
+        None if drawn && !spec.pins.is_empty() && template.is_empty() => spec.kind = "MGer_B".into(),
         None => {}
+    }
+    if let Some(t) = &input.typ {
+        spec.typ = norm_typ(t);
+    }
+    if let Some(b) = &input.field_boxes {
+        apply_fields(&mut spec, b)?;
     }
     if drawn && input.fields {
         spec.fields = side_fields(spec.frame[0] - 2.0, spec.frame[1] + spec.frame[3]);
@@ -529,10 +751,46 @@ pub fn save_selection(w: &mut Workspace, input: &SaveInput) -> Result<SavedSymbo
         let known = read_groups(&root, &sector).into_iter().find(|g| g.0 == group).map(|g| g.1);
         known.unwrap_or_else(|| if input.group_name.trim().is_empty() { "Eigene Symbole".to_string() } else { input.group_name.trim().to_string() })
     };
-    let id = write_symbol(w, &root, &group, &group_name, None, &spec)?;
-    let message =
-        format!("Symbol {id} „{}“ in {} gespeichert. Gesetzte Geräte bekommen es über „Symbol tauschen“.", spec.name, root.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default());
-    Ok(SavedSymbol { id, name: spec.name, library: root.display().to_string(), message })
+    Ok((root, group, group_name, spec))
+}
+
+/// Gruppe (Code, Name) eines Symbols in den bekannten Bibliotheken.
+fn group_of(w: &Workspace, id: &str) -> Option<(String, String)> {
+    let libs: Vec<Library> = if w.book.libs.is_empty() { library_roots(w).iter().map(|r| Library::open(r)).collect() } else { w.book.libs.clone() };
+    libs.iter().find_map(|l| {
+        l.sectors.iter().find_map(|s| {
+            let rest = id.strip_prefix(&s.code)?;
+            s.groups.iter().find(|g| rest.strip_prefix(&g.code).is_some_and(|i| g.items.iter().any(|x| x == i))).map(|g| (g.code.clone(), g.name.clone()))
+        })
+    })
+}
+
+/// Kopiert ein Symbol (auch eines der Grundbibliotheken) in die Firmenbibliothek: Elektro-Symbole nach „Firma Elektro“,
+/// Prinzip-Symbole nach „Firma HLK“, `library` überstimmt. Die Kopie kommt in die gleiche Gruppe (Code und Name wie die
+/// Quelle) und bekommt die nächste freie Nummer ab 101; danach lässt sie sich frei ändern.
+pub fn copy_symbol(w: &mut Workspace, id: &str, library: Option<&str>) -> Result<SavedSymbol, String> {
+    let id = id.trim();
+    if let Some(l) = library {
+        guard_library(w, l)?;
+    }
+    let principle = w.book.find(id).map(|s| crate::base::symbols::is_principle(&s)).unwrap_or(false);
+    let root = match library.map(str::trim).filter(|l| !l.is_empty()) {
+        Some(l) => PathBuf::from(l),
+        None if principle => company_library(),
+        None => crate::base::symbols::own_electro_library(&company_dir()),
+    };
+    if !root.join("_index.txt").is_file() && same_path(&root, &crate::base::symbols::own_electro_library(&company_dir())) {
+        msproject::elektrosymbols::create_electro_library(&company_dir()).map_err(|e| format!("Firmenbibliothek konnte nicht angelegt werden: {e}"))?;
+    }
+    ensure_library(&root)?;
+    let mut spec = spec_of_source(w, id)?;
+    spec.name = format!("{} (Kopie)", spec.name.trim());
+    let (group, group_name) = group_of(w, id).filter(|(g, _)| valid_group(g)).unwrap_or_else(|| ("E".into(), "Eigene Symbole".into()));
+    let (sector, _) = sector_of(&root)?;
+    let group_name = read_groups(&root, &sector).into_iter().find(|g| g.0 == group).map(|g| g.1).unwrap_or(group_name);
+    let new_id = write_symbol(w, &root, &group, &group_name, None, &spec)?;
+    let lib_name = root.file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    Ok(SavedSymbol { message: format!("Symbol {id} ist als {new_id} „{}“ in {lib_name} kopiert.", spec.name), id: new_id, name: spec.name, library: root.display().to_string(), findings: vec![] })
 }
 
 // ------------------------------------------------------------------ Ändern und Löschen
@@ -551,6 +809,10 @@ pub struct EditInput {
     pub library: String,
     /// neue Zeichnung (Zeichenfläche); `None`: die Zeichnung bleibt, wie sie ist
     pub draw: Option<Vec<DrawShape>>,
+    /// Artikelgruppe (`K3L-10`); leer: keine; `None`: bleibt
+    pub typ: Option<String>,
+    /// Textfelder; `None`: bleiben
+    pub field_boxes: Option<Vec<DrawField>>,
 }
 
 fn library_of_edit(library: &str) -> Result<(PathBuf, String), String> {
@@ -564,6 +826,15 @@ fn library_of_edit(library: &str) -> Result<(PathBuf, String), String> {
 
 /// Ändert Name, Art, Anschlüsse und Gruppe eines Symbols der Firmenbibliothek; die Zeichnung bleibt, wie sie ist.
 pub fn edit_symbol(w: &mut Workspace, input: &EditInput) -> Result<SavedSymbol, String> {
+    let (root, sector, group, item, spec) = prepare_edit(w, input)?;
+    let findings = check_spec(&spec, &standard_sizes());
+    finish_edit(w, input, (root, sector, group, item), spec, findings)
+}
+
+/// Das geänderte Symbol: Bibliothek, Sektor, Gruppe, Nummer und Inhalt.
+type Edited = (PathBuf, String, String, String, SymbolSpec);
+
+fn prepare_edit(w: &mut Workspace, input: &EditInput) -> Result<Edited, String> {
     guard_library(w, &input.library)?;
     let (root, sector) = library_of_edit(&input.library)?;
     let id = input.id.trim();
@@ -591,6 +862,24 @@ pub fn edit_symbol(w: &mut Workspace, input: &EditInput) -> Result<SavedSymbol, 
         let frame = spec.frame;
         spec.fit_frame(frame);
     }
+    if let Some(t) = &input.typ {
+        spec.typ = norm_typ(t);
+    }
+    if let Some(b) = &input.field_boxes {
+        apply_fields(&mut spec, b)?;
+    }
+    Ok((root, sector, group, item, spec))
+}
+
+/// Prüft, was „Ändern“ speichern würde, ohne zu schreiben.
+pub fn check_edit(w: &mut Workspace, input: &EditInput) -> Result<Vec<Finding>, String> {
+    let (_, _, _, _, spec) = prepare_edit(w, input)?;
+    Ok(check_spec(&spec, &standard_sizes()))
+}
+
+fn finish_edit(w: &mut Workspace, input: &EditInput, at: (PathBuf, String, String, String), spec: SymbolSpec, findings: Vec<Finding>) -> Result<SavedSymbol, String> {
+    let (root, sector, group, item) = at;
+    let id = input.id.trim();
     let new_group = input.group.as_deref().map(|g| g.trim().to_uppercase()).filter(|g| !g.is_empty() && *g != group);
     let gname = |code: &str| {
         read_groups(&root, &sector).into_iter().find(|g| g.0 == code).map(|g| g.1).unwrap_or_else(|| {
@@ -605,7 +894,7 @@ pub fn edit_symbol(w: &mut Workspace, input: &EditInput) -> Result<SavedSymbol, 
         None => {
             let n = gname(&group);
             let id2 = write_symbol(w, &root, &group, &n, Some(&item), &spec)?;
-            Ok(SavedSymbol { message: format!("Symbol {id2} „{}“ geändert.", spec.name), id: id2, name: spec.name, library: root.display().to_string() })
+            Ok(SavedSymbol { message: format!("Symbol {id2} „{}“ geändert.", spec.name), id: id2, name: spec.name, library: root.display().to_string(), findings })
         }
         Some(g) => {
             if !valid_group(&g) {
@@ -627,6 +916,7 @@ pub fn edit_symbol(w: &mut Workspace, input: &EditInput) -> Result<SavedSymbol, 
                 id: id2,
                 name: spec.name,
                 library: root.display().to_string(),
+                findings,
             })
         }
     }
@@ -647,6 +937,71 @@ fn remove_files(w: &mut Workspace, root: &Path, sector: &str, group: &str, item:
 /// Wie oft das Schema das Symbol benutzt (Geräte mit dieser Bibliotheks-Kennung).
 fn used_in_project(w: &Workspace, id: &str) -> usize {
     w.session.as_ref().map(|s| s.devices().placements().iter().filter(|p| p.symbol == id).count()).unwrap_or(0)
+}
+
+/// Wie viele Geräte im Projekt das Bibliothekssymbol `id` zeigen.
+pub fn project_uses(w: &mut Workspace, id: &str) -> usize {
+    devices_using(w, id).len()
+}
+
+/// Geräte des Projekts, die das Bibliothekssymbol `id` benutzen: (Blatt, erstes Objekt), je Blatt von hinten nach vorn.
+fn devices_using(w: &mut Workspace, id: &str) -> Vec<(i64, kxmodel::ElementId)> {
+    let pages = crate::out::all_pages(w);
+    let Some(s) = w.session.as_mut() else { return vec![] };
+    let mut out = Vec::new();
+    for page in pages {
+        if s.ensure_loaded(page).is_err() {
+            continue;
+        }
+        let Some(m) = s.model(page) else { continue };
+        let devs = s.devices();
+        let firsts = m.devices.iter().filter(|d| d.placement.and_then(|k| devs.placement(k)).is_some_and(|x| x.symbol.eq_ignore_ascii_case(id))).map(|d| d.id);
+        out.extend(firsts.map(|f| (page, f)));
+    }
+    out
+}
+
+/// Stellt alle Geräte des Projekts mit dem Symbol `old` auf das Symbol `new` um (auch `old == new`: die Geräte
+/// bekommen die geänderte Zeichnung). Kennzeichen, Texte, Kontakte und Leitungen bleiben (`Session::swap_symbol`);
+/// ein Rückgängig-Schritt für alles.
+pub fn replace_in_project(w: &mut Workspace, old: &str, new: &str) -> Result<String, String> {
+    let (old, new) = (old.trim(), new.trim());
+    if !w.is_open() {
+        return Err("Kein Schema geöffnet.".into());
+    }
+    let info = w.book.find(new).ok_or_else(|| format!("Symbol „{new}“ ist in keiner Bibliothek."))?;
+    let sym = w.book.symbol(&info.path).ok_or_else(|| format!("Symbol „{new}“ ist nicht lesbar."))?;
+    let found = devices_using(w, old);
+    if found.is_empty() {
+        return Err(format!("Kein Gerät im Projekt benutzt {old}."));
+    }
+    w.checkpoint();
+    let (mut done, mut failed) = (0usize, Vec::new());
+    let mut pages = std::collections::BTreeSet::new();
+    for (page, first) in &found {
+        let r = w.session.as_mut().map(|s| s.swap_symbol(*page, *first, &sym)).unwrap_or_else(|| Err("Kein Schema geöffnet.".into()));
+        match r {
+            Ok(_) => {
+                done += 1;
+                pages.insert(*page);
+            }
+            Err(e) => failed.push(format!("Blatt {page}: {e}")),
+        }
+    }
+    if done == 0 {
+        w.rollback();
+        return Err(format!("Kein Gerät liess sich umstellen. {}", failed.join("; ")));
+    }
+    for p in &pages {
+        w.touch(*p);
+    }
+    w.selection.clear();
+    let what = if old.eq_ignore_ascii_case(new) { format!("zeigen jetzt die geänderte Zeichnung von {new}") } else { format!("benutzen jetzt {new} statt {old}") };
+    let mut msg = format!("{done} Geräte auf {} Blättern {what}.", pages.len());
+    if !failed.is_empty() {
+        msg.push_str(&format!(" Nicht umgestellt: {}.", failed.join("; ")));
+    }
+    Ok(msg)
 }
 
 /// Löscht ein Symbol der Firmenbibliothek. Benutzt das offene Schema es, wird abgelehnt (`force` überstimmt).
@@ -702,6 +1057,9 @@ fn parse_pins(s: &str) -> Result<Vec<PinInput>, String> {
 ///   `felder=ja` (Textfelder anfügen), `bibliothek`
 /// * `aendern`: `id`, dazu was sich ändert: `name`, `gruppe`, `art`, `anschluesse`
 /// * `loeschen`: `id`, `trotzdem=ja` (auch wenn das Schema es benutzt)
+/// * `kopieren`: `id`, Kopie in die Firmenbibliothek (Elektro oder Prinzip, `bibliothek` überstimmt)
+/// * `ersetzen`: `id` (neues Symbol), `alt` (Symbol der Geräte, Standard = `id`): alle Geräte im Projekt umstellen
+/// * `speichern` nimmt auch `vorlage=<Art>` (`geraet`, `hauptelement`, `schliesser` …) und `artikelgruppe`
 pub fn command(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let args = parse_args(arg);
     let act = get(&args, &["aktion", "action"]).unwrap_or("liste").to_lowercase();
@@ -735,6 +1093,9 @@ pub fn command(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
                     fields: get(&args, &["felder", "fields"]).map(yes).unwrap_or(false),
                     library: lib.clone(),
                     draw: None,
+                    template: text(&["vorlage", "template"]).unwrap_or_default(),
+                    typ: text(&["artikelgruppe", "typ"]),
+                    field_boxes: None,
                 };
                 save_selection(w, &input).map(|s| s.message)
             }
@@ -749,11 +1110,18 @@ pub fn command(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
                     pins,
                     library: lib.clone(),
                     draw: None,
+                    typ: text(&["artikelgruppe", "typ"]),
+                    field_boxes: None,
                 };
                 edit_symbol(w, &input).map(|s| s.message)
             }
+            "ersetzen" => {
+                let new = get(&args, &["id", "kennung", "neu"]).unwrap_or("");
+                replace_in_project(w, get(&args, &["alt", "old"]).unwrap_or(new), new)
+            }
+            "kopieren" => copy_symbol(w, get(&args, &["id", "kennung"]).unwrap_or(""), Some(&lib).filter(|l| !l.is_empty()).map(String::as_str)).map(|s| s.message),
             "loeschen" | "löschen" => delete_symbol(w, get(&args, &["id", "kennung"]).unwrap_or(""), &lib, get(&args, &["trotzdem", "force"]).map(yes).unwrap_or(false)),
-            o => Err(format!("Unbekannte Aktion „{o}“ (liste, speichern, aendern, loeschen).")),
+            o => Err(format!("Unbekannte Aktion „{o}“ (liste, speichern, aendern, kopieren, ersetzen, loeschen).")),
         }
     })();
     match r {

@@ -15,9 +15,14 @@ use std::collections::{BTreeMap, BTreeSet};
 
 const TEXT_KINDS: &[&str] = &["sAns", "sBez", "sTx1", "sTx2", "sTx3", "sTx4", "sOrt"];
 
-/// Same group: `MGer_M` and `MGer_B` are compatible, `MGer_M` and `MKon_K` are not.
+/// Same group: `MGer_M` and `MGer_B` are compatible, `MGer_M` and `MKon_K` are not. Principle symbols (no kind in
+/// the library, `LGer` once linked to a device) replace each other.
 pub fn compatible(old_kind: &str, new_kind: &str) -> bool {
     let (a, b) = (old_kind.trim(), new_kind.trim());
+    let principle = |k: &str| k.is_empty() || k == super::sublink::SUB_KIND;
+    if principle(a) && principle(b) {
+        return true;
+    }
     a.len() >= 4 && b.len() >= 4 && a.get(..4) == b.get(..4)
 }
 
@@ -54,6 +59,19 @@ impl Session {
         if !dependents.is_empty() {
             return Err(format!("Das Gerät hat {} Teilsymbol(e) (z.B. Hilfskontaktblöcke). Erst diese löschen oder neu zuordnen, dann tauschen.", dependents.len()));
         }
+        // a principle symbol linked to a device: link the new one again, its fields where the old ones stood
+        let sub_master = (old_kind.trim() == super::sublink::SUB_KIND).then(|| master_of(&rec)).flatten().filter(|m| *m > 0);
+        let sub_fields: Vec<(&'static str, [f64; 2], f64)> = match sub_master {
+            Some(_) => doc.objects[gs..=ge]
+                .iter()
+                .filter_map(|o| {
+                    let k = super::sublink::SUB_FIELDS.iter().find(|f| o.raw_kind() == **f)?;
+                    let r = o.raw_nums("rect").filter(|r| r.len() >= 4)?;
+                    Some((*k, [r[0], r[1]], r[3].max(6.0)))
+                })
+                .collect(),
+            None => Vec::new(),
+        };
         let contacts: Vec<i64> = que_slots(&rec).iter().filter_map(|(_, c)| *c).collect();
         // the new device must offer a contact slot for every assigned contact
         if !contacts.is_empty() {
@@ -125,6 +143,15 @@ impl Session {
             let doc = self.doc(num).ok_or("Blatt nicht geladen")?;
             if let Some(si) = r.clone().find(|i| doc.objects[*i].raw_kind() == "Symb") {
                 self.set_device_type_slots(num, si, typ_old.trim());
+            }
+        }
+        if let Some(master) = sub_master {
+            let new_sym = self.doc(num).and_then(|d| r.clone().find_map(|i| (d.objects[i].raw_kind() == "Symb").then(|| d.objects[i].raw_int("sym")).flatten()));
+            if let Some(sub) = new_sym {
+                let (sub, master) = (crate::devices::placement_id(sub), crate::devices::placement_id(master));
+                let missing = self.link_sub(sub, master, None)?;
+                let add: Vec<_> = sub_fields.into_iter().filter(|f| missing.contains(&f.0)).collect();
+                self.add_sub_fields(sub, &add);
             }
         }
         // contacts back to the coil

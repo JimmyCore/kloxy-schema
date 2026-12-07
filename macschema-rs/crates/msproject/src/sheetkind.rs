@@ -7,6 +7,7 @@
 //! devices. The result is the same function for everybody: [`is_principle`].
 
 use crate::kproject::KProject;
+use msformat::session::listrows::TerminalOrder;
 use msformat::session::Session;
 use serde::{Deserialize, Serialize};
 
@@ -49,6 +50,7 @@ pub fn choice(kp: &KProject, page: i64) -> SheetKind {
 
 /// Copies the choices of the sidecar file into the session (done with every `KProject::apply`).
 pub fn apply(kp: &KProject, s: &mut Session) {
+    s.terminal_order = if kp.terminals_ewf_order { TerminalOrder::Ewf } else { TerminalOrder::Strip };
     s.sheet_kind_override = kp
         .sheet_kinds
         .iter()

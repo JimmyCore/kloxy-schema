@@ -23,14 +23,17 @@
 use std::path::{Path, PathBuf};
 
 /// Höchstzahl der Umrechnungen Handle/Kennung und Datensatz/Gerät ausserhalb von `msformat` (ohne Tests und Proben).
-const BRIDGE_LIMIT: usize = 4;
+const BRIDGE_LIMIT: usize = 3;
 
 /// Höchstzahl der EWF-Begriffe ausserhalb von `msformat` (ohne Tests und Proben).
-const EWF_LIMIT: usize = 33;
+const EWF_LIMIT: usize = 31;
 
-/// Höchstzahl der Lesewege an den Projektdatensätzen vorbei und der Umwandlungen Kennung/Zahl ausserhalb von `msformat`
-/// (ohne Tests und Proben).
-const RECORD_LIMIT: usize = 3;
+/// Die Fachlogik über dem Format.
+const LOGIC: [&str; 3] = ["msproject/src", "mscore/src", "../desktop/src-tauri/src"];
+
+/// Höchstzahl der Aufrufe von `page_list()` in der Fachlogik (Tempo-Plan P1, `docs/tempo-plan.md`). Eine Schleife über
+/// alle Blätter je Gerät machte den Navigator 3 s langsam; projektweit nachschlagen heisst `Session::index()`.
+const PAGE_LOOPS: usize = 59;
 
 /// Schreib- und Lesewege der `Session`, die noch Plätze nehmen (Gegenstück mit `ElementId` ohne `_slots`).
 const SLOT_PATHS: [&str; 15] = [
@@ -159,26 +162,21 @@ fn ewf_terms_outside_the_format_only_go_down() {
     }
 }
 
+/// Lesewege an den Projektdatensätzen vorbei und Umwandlungen Kennung/Zahl gibt es ausserhalb von `msformat` keine mehr
+/// (ohne Tests und Proben, Etappe E2.5b): Fachlogik fragt `Session::devices`.
 #[test]
-fn project_records_outside_the_format_only_go_down() {
+fn no_project_records_outside_the_format() {
     let files = tally_by(&["msproject/src", "mscore/src", "../desktop/src-tauri/src"], count_records);
-    let total: usize = files.iter().map(|f| f.1).sum();
     let top: Vec<String> = files.iter().take(15).map(|(f, n)| format!("{n:4}  {f}")).collect();
     assert!(
-        total <= RECORD_LIMIT,
-        "{total} Lesewege an den Projektdatensätzen und Umwandlungen Kennung/Zahl ausserhalb von msformat, erlaubt sind {RECORD_LIMIT}. Fachlogik fragt Session::devices. Die meisten:
+        files.is_empty(),
+        "Lesewege an den Projektdatensätzen oder Umwandlungen Kennung/Zahl ausserhalb von msformat. Fachlogik fragt Session::devices:
 {}",
         top.join(
             "
 "
         )
     );
-    if total < RECORD_LIMIT {
-        eprintln!("Projektdatensätze: {total} (RECORD_LIMIT in msformat/tests/raw_access.rs auf {total} senken)");
-        for (f, n) in &files {
-            eprintln!("{n:4}  {f}");
-        }
-    }
 }
 
 #[test]
@@ -191,4 +189,23 @@ fn no_raw_access_in_crates_without_format_knowledge() {
     assert!(files.is_empty(), "EWF-Begriffe, wo es keine geben darf: {files:?}");
     let files = tally_by(&NONE_IN, count_records);
     assert!(files.is_empty(), "Projektdatensätze oder Kennungen als Zahl, wo es keine geben darf: {files:?}");
+}
+
+#[test]
+fn loops_over_all_sheets_only_go_down() {
+    let files = tally_by(&LOGIC, |t| count_of(t, &["page_list("]));
+    let total: usize = files.iter().map(|f| f.1).sum();
+    let top: Vec<String> = files.iter().take(10).map(|(f, n)| format!("{n:4}  {f}")).collect();
+    assert!(
+        total <= PAGE_LOOPS,
+        "{total} Schleifen über alle Blätter (page_list) in der Fachlogik, erlaubt sind {PAGE_LOOPS}. Wo ein Gerät, ein Text oder ein Schrank projektweit gesucht wird: Session::index(). Die meisten:
+{}",
+        top.join(
+            "
+"
+        )
+    );
+    if total < PAGE_LOOPS {
+        eprintln!("Schleifen über alle Blätter: {total} (PAGE_LOOPS in msformat/tests/raw_access.rs auf {total} senken)");
+    }
 }

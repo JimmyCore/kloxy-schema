@@ -111,7 +111,7 @@ impl Session {
             .map(|k| k as usize)
             .unwrap_or_else(|| doc.objects[..idx].iter().filter(|o| o.raw_kind() == "sAns" && o.raw_int("sym") == Some(sym)).count());
         let Some(p) = self.project_mut() else { return };
-        let Some(r) = p.main.section_mut("SYMBOLS").and_then(|s| s.records_mut().find(|r| rec_index(r) == sym)) else { return };
+        let Some(r) = p.main_mut().section_mut("SYMBOLS").and_then(|s| s.records_mut().find(|r| rec_index(r) == sym)) else { return };
         let line = crate::raw::Line::new(format!("ans {}", text.trim()));
         let at: Vec<usize> = r.lines.iter().enumerate().filter(|(_, l)| l.key() == b"ans").map(|(i, _)| i).collect();
         match at.get(k) {

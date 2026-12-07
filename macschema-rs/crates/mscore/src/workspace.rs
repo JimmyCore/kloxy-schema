@@ -197,6 +197,8 @@ pub struct Workspace {
     pub(crate) nav_cache: Option<(u64, Vec<crate::plant::project::NavInfo>)>,
     pub(crate) io_cache: Option<(u64, Vec<crate::plant::project::IoRow>)>,
     pub(crate) problems_cache: Option<(u64, Vec<crate::plant::project::Problem>)>,
+    /// Stand, für den ein Arbeiter die drei Listen rechnet (`plant::project::ListsJob`)
+    pub(crate) lists_sent: Option<u64>,
     /// Prüfen, Simulation und Revisionsansicht (Paket D)
     pub(crate) chk: crate::check::checks::CheckRt,
     /// Medientabelle des Rohr-Werkzeugs: wird nur neu gelesen, wenn sich `Medien.json` ändert (nicht bei jeder Mausbewegung)
@@ -218,6 +220,8 @@ impl Workspace {
         let t = Instant::now();
         match Session::open(path) {
             Ok(mut s) => {
+                // Klemmenplan nach Leiste und Nummer; die Projektdatei kann die Reihenfolge von EWF wählen (`load_kproject`)
+                s.terminal_order = msformat::session::listrows::TerminalOrder::Strip;
                 let nums: Vec<i64> = s.page_list().iter().map(|(n, _)| *n).collect();
                 for n in nums {
                     if let Err(e) = s.ensure_loaded(n) {

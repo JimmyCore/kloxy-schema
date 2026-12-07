@@ -199,8 +199,8 @@ pub(crate) struct DocRest {
     modified: bool,
 }
 
-/// Nächster Stand für [`Doc::gen`], über alle Blätter eindeutig.
-fn next_gen() -> u64 {
+/// Nächster Stand für [`Doc::gen`] (und den Stand der Projektdatei der Sitzung), über alle Blätter eindeutig.
+pub(crate) fn next_gen() -> u64 {
     static GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
     GEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }

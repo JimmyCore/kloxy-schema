@@ -31,7 +31,7 @@ impl Status {
 }
 
 /// Common header of every entry.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Meta {
     /// stable, readable id; also the file name (`a-z 0-9 . _ -`)
     pub id: String,
@@ -198,15 +198,32 @@ pub struct AggregateType {
     pub note: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+/// A product is an article of the company: an aggregate (pump, valve with its aggregate type) or an electrical article
+/// (contactor, terminal, without aggregate type). The catalog is the company's article master: price, supplier and remark
+/// live here.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Product {
     #[serde(flatten)]
     pub meta: Meta,
+    #[serde(default)]
     pub maker: String,
     /// type designation of the maker
     pub typ: String,
-    /// id of the aggregate type this product belongs to
+    /// id of the aggregate type this product belongs to; empty for electrical articles
+    #[serde(default)]
     pub aggregate_type: String,
+    /// designation (`Leistungsschütz 3P 9 A`)
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    /// article group of the symbols the article fits (`K3L-10`), as EWF's article data name it
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub group: String,
+    /// date of the price list the price comes from (`2026-12-05`)
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub price_date: String,
+    /// remark of the company
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub note: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub article_no: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]

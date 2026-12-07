@@ -16,12 +16,14 @@ use crate::library::Article;
 use crate::project::{rec_index, SYM_ORDER};
 use std::collections::{BTreeMap, HashMap};
 
-/// Price list entry (company list): price per piece and supplier.
+/// Article master entry (company catalog): price per piece, supplier, article number.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct PriceEntry {
     pub price: Option<f64>,
     pub supplier: String,
     pub etim: String,
+    /// order number of the company (`Artikelnr.`)
+    pub article_no: String,
     /// name and maker for types that EWF's article data do not know
     pub name: String,
     pub maker: String,
@@ -46,6 +48,7 @@ pub struct Part {
     pub maker: String,
     pub supplier: String,
     pub etim: String,
+    pub article_no: String,
     pub qty: usize,
     pub price: Option<f64>,
     pub width: Option<f64>,
@@ -145,6 +148,7 @@ impl Session {
                     maker: art.map(|a| a.maker.clone()).filter(|m| !m.is_empty()).or_else(|| pe.map(|e| e.maker.clone())).unwrap_or_default(),
                     supplier: pe.map(|e| e.supplier.clone()).filter(|x| !x.is_empty()).unwrap_or_else(|| field(art, "Lieferant")),
                     etim: pe.map(|e| e.etim.clone()).filter(|x| !x.is_empty()).unwrap_or_else(|| field(art, "ETIM")),
+                    article_no: pe.map(|e| e.article_no.clone()).unwrap_or_default(),
                     qty: 0,
                     price: pe.and_then(|e| e.price).or_else(|| num(art, "Preis")),
                     width: num(art, "B [mm]"),

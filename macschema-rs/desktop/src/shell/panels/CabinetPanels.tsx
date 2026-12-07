@@ -10,6 +10,7 @@ import { cab, evals, macros, type CabinetOverview, type CabRailInfo, type CabVie
 import { useUi, view } from "../../state";
 import { Row } from "../PageDialogs";
 import { ICONS } from "../icons";
+import { showTab } from "../../dock/actions";
 import { closePanel, openPanel } from "./index";
 import { afterChange, Btn, Note, Section, useAction, Win } from "./projectUi";
 
@@ -365,7 +366,7 @@ export function EvalPanel() {
               {cabinet && (
                 <>
                   <Note>{`${cabinet.parts.length} Positionen, Preis ${money(cabinet.total_price)}, Masse ${cabinet.total_mass.toFixed(1)} kg, Breite ${Math.round(cabinet.total_width)} mm, ${cabinet.missing_price} ohne Preis`}</Note>
-                  <Note>{`Artikeldaten der Hersteller (${parts.articles} Artikel) und ${parts.price_entries} Einträge der Firmenliste`}</Note>
+                  <Note>{`Artikeldaten der Hersteller (${parts.articles} Artikel) und ${parts.price_entries} Typen im Artikelstamm`}</Note>
                   <div style={{ overflow: "auto", maxWidth: "100%" }}>
                     <table className="sg-table" style={{ width: "max-content", minWidth: "100%" }}>
                       <thead>
@@ -397,7 +398,7 @@ export function EvalPanel() {
                 </>
               )}
               <div style={{ padding: "0 var(--form-pad)", display: "flex", gap: 8 }}>
-                <Btn onClick={() => openPanel("art.list")} title="Preise, Lieferanten und ETIM-Klassen der Firma pflegen und eine Preisliste einlesen">Artikelliste der Firma …</Btn>
+                <Btn onClick={() => { closePanel(); void showTab("artikel"); }} title="Preise, Lieferanten und Artikelnummern im Artikelstamm pflegen, Preislisten einlesen">Artikel …</Btn>
               </div>
             </>
           )}

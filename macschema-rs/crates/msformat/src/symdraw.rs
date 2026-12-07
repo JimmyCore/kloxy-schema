@@ -129,6 +129,52 @@ impl Shape {
         Shape { kind: ShapeKind::Text, style: st, pre: vec![], lines: vec![Line::new(key_nums("rect", &[at[0], at[1], w, h])), Line::with_payload("Text", payload)] }
     }
 
+    /// Vieleck durch `pts`; `closed` schliesst es (der erste Punkt wird am Ende wiederholt, wie EWF es schreibt).
+    pub fn poly(pts: &[[f64; 2]], closed: bool, pen: Pen) -> Shape {
+        let mut all: Vec<[f64; 2]> = pts.to_vec();
+        if closed && pts.len() > 2 && pts.first() != pts.last() {
+            all.push(pts[0]);
+        }
+        let mut lines = vec![Line::new(format!("Poly {}", all.len()))];
+        lines.extend(all.iter().map(|p| Line::new(key_nums("pt", p))));
+        lines.push(Line::new("end"));
+        Shape { kind: ShapeKind::Other("Poly".into()), style: pen.style(), pre: vec![], lines }
+    }
+
+    /// Bogen in der Ellipse `rect` (x y b h), Anfang `start` und Länge `sweep` in Grad (0 = oben, im Uhrzeigersinn).
+    pub fn arc(rect: [f64; 4], start: f64, sweep: f64, pen: Pen) -> Shape {
+        let mut st = pen.style();
+        st.set(Attr::Fkind, "0");
+        Shape { kind: ShapeKind::Other("Arc".into()), style: st, pre: vec![], lines: vec![Line::new(key_nums("Arc", &[rect[0], rect[1], rect[2], rect[3], start, sweep]))] }
+    }
+
+    /// Ist die Form ein Vieleck (`Poly`)?
+    pub fn is_poly(&self) -> bool {
+        matches!(&self.kind, ShapeKind::Other(k) if k == "Poly")
+    }
+
+    /// Ist die Form ein Bogen (`Arc`)?
+    pub fn is_arc(&self) -> bool {
+        matches!(&self.kind, ShapeKind::Other(k) if k == "Arc")
+    }
+
+    /// Punkte eines Vielecks oder einer Kurve (`pt`-Zeilen).
+    pub fn points(&self) -> Vec<[f64; 2]> {
+        self.lines.iter().filter(|l| l.key_str() == "pt").map(|l| parse_nums(l.value())).filter(|n| n.len() >= 2).map(|n| [n[0], n[1]]).collect()
+    }
+
+    /// Setzt die Punkte eines Vielecks; Stil und Vorspann bleiben.
+    pub fn set_points(&mut self, pts: &[[f64; 2]], closed: bool) {
+        if !self.is_poly() {
+            return;
+        }
+        let pre = std::mem::take(&mut self.pre);
+        let style = self.style.clone();
+        *self = Shape::poly(pts, closed, self.pen());
+        self.style = style;
+        self.pre = pre;
+    }
+
     fn head(&self) -> &Line {
         &self.lines[0]
     }
@@ -144,6 +190,7 @@ impl Shape {
             ShapeKind::Rect => "Rect",
             ShapeKind::Oval => "Oval",
             ShapeKind::Text => "rect",
+            ShapeKind::Other(k) if k == "Arc" => "Arc",
             ShapeKind::Other(_) => return,
         };
         self.lines[0] = Line::new(key_nums(key, v));
@@ -206,7 +253,7 @@ impl Shape {
     pub fn set_pen(&mut self, p: Pen) {
         self.style.set(Attr::Lsize, &fmt_num(p.width));
         self.style.set(Attr::Lkind, if p.dashed { DASH } else { "0" });
-        if matches!(self.kind, ShapeKind::Rect | ShapeKind::Oval) {
+        if matches!(self.kind, ShapeKind::Rect | ShapeKind::Oval) || self.is_poly() {
             self.style.set(Attr::Fkind, if p.filled { "1" } else { "0" });
             if p.filled && self.style.get(Attr::Fcolor).is_none() {
                 self.style.set(Attr::Fcolor, "0");
@@ -371,4 +418,33 @@ pub fn shape_lines(shapes: &[Shape]) -> Vec<Line> {
         out.extend(s.lines.iter().cloned());
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn polygons_and_arcs_are_written_and_read_back() {
+        let pen = Pen { width: 0.5, dashed: false, filled: true };
+        let tri = Shape::poly(&[[0.0, 0.0], [10.0, 0.0], [5.0, 8.0]], true, pen);
+        let arc = Shape::arc([-5.0, -5.0, 10.0, 10.0], 90.0, 180.0, Pen::default());
+        let back = parse_shapes(&shape_lines(&[tri.clone(), arc.clone()]));
+        assert_eq!(back.len(), 2);
+        assert!(back[0].is_poly() && back[1].is_arc());
+        assert_eq!(back[0].points(), [[0.0, 0.0], [10.0, 0.0], [5.0, 8.0], [0.0, 0.0]]);
+        assert!(back[0].is_filled() && (back[0].pen().width - 0.5).abs() < 1e-9);
+        assert_eq!(back[1].nums(), [-5.0, -5.0, 10.0, 10.0, 90.0, 180.0]);
+        assert_eq!(back[0].bbox(), [0.0, 0.0, 10.0, 8.0]);
+        // Punkte und Bogen ändern: Stil bleibt
+        let mut p = back[0].clone();
+        p.set_points(&[[0.0, 0.0], [20.0, 0.0]], false);
+        assert_eq!(p.points().len(), 2);
+        assert!(p.is_filled());
+        let mut a = back[1].clone();
+        a.set_nums(&[0.0, 0.0, 20.0, 20.0, 0.0, 90.0]);
+        assert_eq!(a.nums(), [0.0, 0.0, 20.0, 20.0, 0.0, 90.0]);
+        a.translate(5.0, 5.0);
+        assert_eq!(a.nums()[..2], [5.0, 5.0]);
+    }
 }

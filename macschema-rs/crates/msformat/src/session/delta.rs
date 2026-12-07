@@ -23,7 +23,7 @@ use std::sync::Arc;
 type Kept = (u32, Obj);
 
 /// Projektdatei vorher, nachher.
-type Mains = Box<(crate::raw::RawFile, crate::raw::RawFile)>;
+type Mains = Box<(Arc<crate::raw::RawFile>, Arc<crate::raw::RawFile>)>;
 
 /// Blätter (Nummer, Titel).
 type PageList = Vec<(i64, String)>;
@@ -111,7 +111,7 @@ impl Delta {
             }
         }
         let main = match (&a.main, &b.main) {
-            (Some(x), Some(y)) if x != y => Some(Box::new((x.clone(), y.clone()))),
+            (Some(x), Some(y)) if !Arc::ptr_eq(x, y) && x != y => Some(Box::new((x.clone(), y.clone()))),
             _ => None,
         };
         Delta {
@@ -120,7 +120,7 @@ impl Delta {
             main_modified: (a.main_modified, b.main_modified),
             removed: (a.removed.clone(), b.removed.clone()),
             delete_files: (a.delete_files.clone(), b.delete_files.clone()),
-            page_lists: (page_list_of(a.main.as_ref(), &a.pages), page_list_of(b.main.as_ref(), &b.pages)),
+            page_lists: (page_list_of(a.main.as_deref(), &a.pages), page_list_of(b.main.as_deref(), &b.pages)),
         }
     }
 
@@ -182,14 +182,14 @@ impl Delta {
         let pick = |x: &(BTreeSet<i64>, BTreeSet<i64>)| if back { (x.1.clone(), x.0.clone()) } else { (x.0.clone(), x.1.clone()) };
         if let (Some(m), Some(p)) = (&self.main, s.project_mut()) {
             let (from, to) = if back { (&m.1, &m.0) } else { (&m.0, &m.1) };
-            if p.main == *from {
+            if *p.main == **from {
                 p.main = to.clone();
             } else {
-                conflicts += merge::raw(&mut p.main, from, to);
+                conflicts += merge::raw(Arc::make_mut(&mut p.main), from, to);
             }
             p.reload_pages();
             let modified = if back { self.main_modified.0 } else { self.main_modified.1 };
-            if modified || p.main != *to {
+            if modified || *p.main != **to {
                 p.mark_modified();
             }
         }

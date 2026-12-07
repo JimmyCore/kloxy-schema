@@ -346,7 +346,7 @@ impl Session {
 }
 
 pub(super) fn add_klemme(p: &mut Project, sym_id: i64) -> i64 {
-    let sec = p.main.section_or_insert("KLEMMEN", Some("CONNECT"));
+    let sec = p.main_mut().section_or_insert("KLEMMEN", Some("CONNECT"));
     let n = sec.records().count() as i64 + 1;
     let mut r = Record::new(format!("Kle {n}"));
     r.lines.push(Line::new(format!("kle {sym_id} 0")));

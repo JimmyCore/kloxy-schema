@@ -165,28 +165,15 @@ pub fn label_report(s: &Session, pot: &Potentials, chan: &ChanReport, templates:
 /// [`label_report`] with the reference to the principle diagram: `prinzip` gives the text for an AKS
 /// (`Prinzip 70.3`, empty if the aggregate is not drawn in a principle diagram).
 pub fn label_report_with(s: &Session, pot: &Potentials, chan: &ChanReport, templates: &[LabelTemplate], articles: &[Article], prinzip: &dyn Fn(&str) -> String) -> LabelReport {
-    // text fields and boxes of every symbol
-    let mut fields: HashMap<kxmodel::PlacementId, Vec<(Field, i64, kxmodel::ElementId, String)>> = HashMap::new();
-    let mut symb: HashMap<kxmodel::PlacementId, (i64, kxmodel::ElementId, Option<[f64; 2]>)> = HashMap::new();
+    // text fields and boxes of every symbol (sheet facts, once per state)
+    let st = s.sym_texts();
+    let symb = &st.symb;
     let devs = s.devices();
-    for (num, _) in s.page_list() {
-        let Some(m) = s.model(num) else { continue };
-        for d in &m.devices {
-            if let Some(sym) = d.placement {
-                symb.entry(sym).or_insert((num, d.symbol, Some(d.at)));
-            }
-        }
-        for t in m.dev_texts() {
-            if let Some(sym) = t.placement {
-                fields.entry(sym).or_default().push((t.field.clone(), num, t.id, t.text.clone()));
-            }
-        }
-    }
     // je Blatt einmal: Einstellungen (Anlage, Ort) und Funktionstitel; pro Symbol wäre das quadratisch
     let page_nums: std::collections::BTreeSet<i64> = symb.values().map(|x| x.0).collect();
     let page_info: HashMap<i64, (msformat::session::PageSettings, Vec<msformat::session::structure::PageFunction>)> =
         page_nums.into_iter().map(|n| (n, (s.page_settings(n).unwrap_or_default(), s.page_functions(n)))).collect();
-    let field_text = |sym: kxmodel::PlacementId, field: &Field| fields.get(&sym).and_then(|v| v.iter().find(|f| f.0 == *field)).map(|f| f.3.clone()).unwrap_or_default();
+    let field_text = |sym: kxmodel::PlacementId, field: &Field| st.text(sym, field).map(str::to_string).unwrap_or_default();
     let by_typ: HashMap<String, &Article> = articles.iter().map(|a| (a.typ.trim().to_lowercase(), a)).collect();
     let values_of = |sym: kxmodel::PlacementId| -> HashMap<String, String> {
         let mut v: HashMap<String, String> = HashMap::new();
@@ -252,7 +239,7 @@ pub fn label_report_with(s: &Session, pot: &Potentials, chan: &ChanReport, templ
             let rendered = render(&lf.text, &vals);
             // die Felder der Vorlagen heissen wie in EWF (`sTx2`)
             let want = msformat::model::field_from_kind(&lf.field);
-            let Some((_, fp, fo, text)) = fields.get(&sym).and_then(|v| v.iter().find(|f| Some(&f.0) == want.as_ref())).cloned() else {
+            let Some((fp, fo, text)) = st.of(sym).iter().find(|f| Some(&f.field) == want.as_ref()).map(|f| (f.page, f.obj, f.text.clone())) else {
                 let sign = devs.placement(sym).map(|p| p.symbol.clone()).unwrap_or_default();
                 let e = nofield.entry((t.name.clone(), lib_name.to_string(), lf.field.clone())).or_insert((0, page, vec![sobj], at, sign));
                 e.0 += 1;

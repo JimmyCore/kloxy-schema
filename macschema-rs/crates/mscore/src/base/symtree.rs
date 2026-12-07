@@ -1,5 +1,6 @@
 //! Baum der Symbolbibliotheken für den Symbol-Explorer (linke Spalte, Reiter „Symbole“):
-//! Bibliothek › Gruppe (Sektor der Bibliothek) › Untergruppe › Symbol, mit Anzahl je Knoten.
+//! Bibliothek › Gruppe (Sektor der Bibliothek) › Untergruppe › Symbol, mit Anzahl je Knoten. Jedes Symbol trägt seine
+//! Fachgruppe (`msproject::symgroups`, Plan S8.1): der Explorer zeigt die Fachgruppen, die Bibliotheken nur als Ablage.
 //! Die Firmenbibliothek „Firma Kasten“ steht zuerst, dann andere Firmenbibliotheken, dann die übrigen in der Reihenfolge
 //! der Einstellungen. Favoriten und Zuletzt verwendet liefert [`lists`] (aus den Einstellungen `symbols.favs/recent`
 //! und den in dieser Sitzung gesetzten Symbolen).
@@ -30,6 +31,19 @@ pub struct TreeSym {
     pub pins: usize,
     /// Prinzip-Symbol (HLK) statt Elektro-Symbol
     pub principle: bool,
+    /// Fachgruppe (`antriebe`, `schutz` …)
+    pub fach: String,
+}
+
+/// Eine Fachgruppe für den Explorer.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct FachInfo {
+    pub key: String,
+    pub title: String,
+    pub principle: bool,
+    pub hint: String,
+    /// nur zeigen, wenn man danach sucht oder aufklappt (Schrankansichten)
+    pub aside: bool,
 }
 
 /// Untergruppe einer Bibliothek (`_index.txt` im Sektor).
@@ -69,6 +83,8 @@ pub struct TreeLib {
 #[derive(Serialize, Clone, Debug, PartialEq, Default)]
 pub struct SymTree {
     pub libs: Vec<TreeLib>,
+    /// alle Fachgruppen in der Reihenfolge des Explorers
+    pub fach: Vec<FachInfo>,
     /// Zahl aller Symbole
     pub total: usize,
 }
@@ -102,14 +118,16 @@ pub fn kind_parts(kind: &str) -> (String, String) {
     (letter, art.to_string())
 }
 
-/// Rang der Bibliothek im Baum: „Firma Kasten“ zuerst, dann andere Firmenbibliotheken, dann der Rest.
+/// Rang der Bibliothek im Baum: „Firma Elektro“ zuerst, dann „Firma Kasten“, andere Firmenbibliotheken, dann der Rest.
 fn rank(name: &str) -> u8 {
-    if name.eq_ignore_ascii_case(msproject::kastenlib::LIB_NAME) {
+    if name.eq_ignore_ascii_case(msproject::elektrosymbols::LIB_NAME) {
         0
-    } else if name.to_lowercase().starts_with("firma") {
+    } else if name.eq_ignore_ascii_case(msproject::kastenlib::LIB_NAME) {
         1
-    } else {
+    } else if name.to_lowercase().starts_with("firma") {
         2
+    } else {
+        3
     }
 }
 
@@ -122,23 +140,25 @@ fn label_of(name: &str) -> String {
     }
 }
 
-fn tree_sym(s: &SymInfo) -> TreeSym {
+fn tree_sym(s: &SymInfo, fach: &str) -> TreeSym {
     let (letter, art) = kind_parts(&s.kind);
-    TreeSym { id: s.id.clone(), name: s.name.trim().to_string(), kind: s.kind.trim().to_string(), letter, art, device: s.device, pins: s.pins.len(), principle: is_principle(s) }
+    TreeSym { id: s.id.clone(), name: s.name.trim().to_string(), kind: s.kind.trim().to_string(), letter, art, device: s.device, pins: s.pins.len(), principle: is_principle(s), fach: fach.into() }
 }
 
 /// Baum aller Bibliotheken des Symbolbuchs. Symbole, deren Datei sich nicht lesen lässt, fehlen (wie im Index);
 /// leere Untergruppen und Gruppen fallen weg.
 pub fn tree(book: &mut SymbolBook) -> SymTree {
     let idx = book.index();
-    let by_path: HashMap<&Path, &SymInfo> = idx.iter().map(|s| (s.path.as_path(), s)).collect();
+    let prep = book.prepared();
+    let by_path: HashMap<&Path, (&SymInfo, &'static str)> = idx.iter().zip(prep.iter()).map(|(s, p)| (s.path.as_path(), (s, p.fach))).collect();
+    let own_dir = super::symbols::company_symbols_dir();
     let mut libs: Vec<TreeLib> = Vec::new();
     for lib in book.libraries() {
         let mut sectors = Vec::new();
         for sec in &lib.sectors {
             let mut groups = Vec::new();
             for g in &sec.groups {
-                let syms: Vec<TreeSym> = g.items.iter().filter_map(|item| by_path.get(lib.path_of(&sec.code, &g.code, item).as_path()).map(|s| tree_sym(s))).collect();
+                let syms: Vec<TreeSym> = g.items.iter().filter_map(|item| by_path.get(lib.path_of(&sec.code, &g.code, item).as_path()).map(|(s, f)| tree_sym(s, f))).collect();
                 if !syms.is_empty() {
                     let name = if g.name.trim().is_empty() { g.code.clone() } else { g.name.trim().to_string() };
                     groups.push(TreeGroup { code: g.code.clone(), name, syms });
@@ -152,13 +172,21 @@ pub fn tree(book: &mut SymbolBook) -> SymTree {
         }
         let count = sectors.iter().map(|s| s.count).sum();
         if count > 0 {
-            libs.push(TreeLib { name: lib.name.clone(), label: label_of(&lib.name), path: lib.root.to_string_lossy().to_string(), company: rank(&lib.name) < 2, sectors, count });
+            libs.push(TreeLib {
+                name: lib.name.clone(),
+                label: label_of(&lib.name),
+                path: lib.root.to_string_lossy().to_string(),
+                company: rank(&lib.name) < 3 || lib.root.starts_with(&own_dir),
+                sectors,
+                count,
+            });
         }
     }
     // stabil: innerhalb eines Rangs bleibt die Reihenfolge der Einstellungen
     libs.sort_by_key(|l| rank(&l.name));
     let total = libs.iter().map(|l| l.count).sum();
-    SymTree { libs, total }
+    let fach = msproject::symgroups::FACH.iter().map(|f| FachInfo { key: f.key.into(), title: f.title.into(), principle: f.principle, hint: f.hint.into(), aside: f.aside }).collect();
+    SymTree { libs, fach, total }
 }
 
 /// Zuletzt verwendet: die Symbole dieser Sitzung (neueste zuerst) vor den gespeicherten, ohne Doppelte, höchstens `max`.
@@ -319,11 +347,15 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let other = lib(&dir, "Andere", ("AN", "Andere Technik"));
         let kasten = lib(&dir, msproject::kastenlib::LIB_NAME, ("FK", "Firma Kasten"));
-        let mut book = SymbolBook::load(&[other, kasten]);
+        let mut book = SymbolBook::load(&[other.clone(), kasten.clone()]);
         let t = tree(&mut book);
         assert_eq!(t.libs.len(), 2);
         assert_eq!(t.libs[0].name, "Firma Kasten");
         assert!(t.libs[0].company && !t.libs[1].company);
+        // Firma Elektro steht vor allen anderen
+        let elektro = msproject::elektrosymbols::create_electro_library(&dir).unwrap();
+        let order: Vec<String> = tree(&mut SymbolBook::load(&[other, kasten, elektro])).libs.iter().map(|l| l.name.clone()).collect();
+        assert_eq!(order, ["Firma Elektro", "Firma Kasten", "Andere"]);
         // jede Ebene zählt ihre Symbole, alles zusammen = Index
         assert_eq!(t.total, book.index().len());
         for l in &t.libs {

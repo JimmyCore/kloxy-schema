@@ -84,7 +84,7 @@ fn type_text(t: &AggregateType) -> String {
 }
 
 fn product_text(p: &Product, ty: Option<&AggregateType>) -> String {
-    let mut s = format!("{} {} {} {} {} {}", p.maker, p.typ, p.article_no, p.supplier, p.etim, p.aggregate_type);
+    let mut s = format!("{} {} {} {} {} {} {} {} {}", p.maker, p.typ, p.article_no, p.supplier, p.etim, p.aggregate_type, p.name, p.group, p.note);
     if let Some(t) = ty {
         s.push(' ');
         s.push_str(&t.code);
@@ -138,7 +138,7 @@ impl Catalog {
             }
             let text = product_text(p, ty);
             if let Some(score) = match_all(&qs, &text, ty.map(|t| t.code.as_str())) {
-                let mut detail = ty.map(|t| format!("{} {}", t.code, t.name)).unwrap_or_else(|| p.aggregate_type.clone());
+                let mut detail = ty.map(|t| format!("{} {}", t.code, t.name)).unwrap_or_else(|| if p.aggregate_type.is_empty() { p.name.clone() } else { p.aggregate_type.clone() });
                 if !p.article_no.is_empty() {
                     detail.push_str(&format!(", {}", p.article_no));
                 }

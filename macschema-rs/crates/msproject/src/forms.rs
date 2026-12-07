@@ -238,6 +238,18 @@ pub fn bytes(spec: FormSpec) -> Vec<u8> {
     build(spec).to_bytes()
 }
 
+/// Das eigene Standardformular (Band, Pfade 1–8) im Ordner `dir`: liegt es nicht da, wird es geschrieben. Rückfall,
+/// wenn weder die Firma ein Formular gewählt hat noch ein Formularordner da ist.
+pub fn ensure_default(dir: &std::path::Path) -> std::io::Result<std::path::PathBuf> {
+    let spec = FormSpec { title: TitleStyle::Band, division: Division::Eight };
+    let path = dir.join(spec.file_name());
+    if !path.is_file() {
+        std::fs::create_dir_all(dir)?;
+        std::fs::write(&path, bytes(spec))?;
+    }
+    Ok(path)
+}
+
 fn fmt_list(v: &[f64]) -> String {
     v.iter().map(|x| fmt(*x)).collect::<Vec<_>>().join(" ")
 }

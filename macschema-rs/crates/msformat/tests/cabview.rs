@@ -93,7 +93,7 @@ fn update_puts_a_missing_device_on_the_matching_rail() {
     // take K3 (sym 145, LC1D12P7) out of the list the way EWF keeps it consistent
     {
         let p = s.project_mut().unwrap();
-        let bx = p.main.section_mut("CABINET").unwrap().records_mut().find(|r| r.head_value().trim() == "3E2").unwrap();
+        let bx = p.main_mut().section_mut("CABINET").unwrap().records_mut().find(|r| r.head_value().trim() == "3E2").unwrap();
         bx.lines.retain(|l| !(l.key() == b"sym" && l.value_str().trim() == "145"));
         bx.set("cnt", "73");
     }
@@ -267,7 +267,7 @@ fn rebuilt_view_places_all_devices_sensibly() {
     s.delete_objects_slots(18, &[wi]);
     {
         let p = s.project_mut().unwrap();
-        let sec = p.main.section_mut("CABINET").unwrap();
+        let sec = p.main_mut().section_mut("CABINET").unwrap();
         sec.entries.retain(|e| !matches!(e, msformat::raw::Entry::Record(r) if r.head_value().trim() == "3E2"));
         sec.set_count(0);
     }

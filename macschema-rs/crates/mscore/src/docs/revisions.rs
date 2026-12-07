@@ -696,7 +696,12 @@ impl Workspace {
         if let Some(f) = msproject::firma::CompanyProfile::load(&crate::docs::projdata::company_dir()).and_then(|c| c.form).filter(|f| f.exists()) {
             return Some(f);
         }
-        self.forms().into_iter().map(|f| PathBuf::from(f.path)).find(|p| p.extension().map(|e| e.eq_ignore_ascii_case("ewp")).unwrap_or(false))
+        self.forms()
+            .into_iter()
+            .map(|f| PathBuf::from(f.path))
+            .find(|p| p.extension().map(|e| e.eq_ignore_ascii_case("ewp")).unwrap_or(false))
+            // ohne Formularordner (z.B. ohne Grundsymbole) das eigene Formular im Firmenordner
+            .or_else(|| msproject::forms::ensure_default(&crate::docs::projdata::company_dir().join("Formulare")).ok())
     }
 
     /// Änderungsblatt aus allen freigegebenen Revisionen (und `current`) schreiben; merkt sich die Blattnummer.

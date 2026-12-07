@@ -381,10 +381,12 @@ pub fn read(doc: &Doc) -> (Sheet, Ewf) {
         }
     }
     for (i, o) in doc.objects.iter().enumerate() {
-        // Listen- und Arbeitsfelder (wie EWF sie schreibt, ohne Sperrvermerk): das Blatt ist ein Listenblatt
+        // Listen (wie EWF sie schreibt, ohne Sperrvermerk) und Arbeitsfelder: das Blatt ist ein Listenblatt. Eine
+        // Schrankansicht zählt auch in einer Gruppe und im Formular (EWF legt das Arbeitsfeld oft so ab)
         let kind = o.raw_kind();
-        if kind == "List" || kind == "Work" {
-            s.tables.push(table(o, id(i), kind == "Work"));
+        let work = style::base_kind(&kind) == "Work";
+        if kind == "List" || work {
+            s.tables.push(table(o, id(i), work));
         }
         if o.is_locked() {
             s.what[i] = What::Form;
@@ -589,6 +591,40 @@ mod tests {
         // die nächste Änderung schreibt die Kennungen fest, dieselben
         s.doc_mut(102).unwrap();
         assert_eq!(s.doc(102).unwrap().objects.iter().map(|o| o.id).collect::<Vec<_>>(), ids);
+    }
+
+    #[test]
+    fn locked_groups_are_devices_to_look_up_and_cabinet_views_name_their_place() {
+        let mut doc = sample(102).expect("Beispielprojekt Mehrzweckhalle Nord, Blatt 102");
+        let open = sheet(&doc);
+        // eine Gruppe gesperrt wie die festgelegten Unterbrechungsstellen im Formular (`SBeg_lck` … `SEnd`)
+        let (a, _) = doc.groups()[0];
+        doc.objects[a].rec.head = crate::raw::Line::new("Obj SBeg_lck");
+        let m = sheet(&doc);
+        assert_eq!((m.devices.len(), m.locked_devices.len()), (open.devices.len() - 1, 1));
+        assert_eq!(m.locked_devices[0], open.devices[0]);
+        assert!(m.locked_devices[0].placement.is_some() && m.devices.iter().all(|d| d.placement != m.locked_devices[0].placement));
+        // eine Schrankansicht (Arbeitsfeld) mit ihrem Ort
+        let mut w = Obj::new("Work", crate::style::Style::initial());
+        w.rec.lines.push(crate::raw::Line::new("ort  +S1 "));
+        doc.objects.push(w);
+        let m = sheet(&doc);
+        let views = |m: &Sheet| m.works().map(|t| (t.id, t.place.clone())).collect::<Vec<_>>();
+        assert_eq!(views(&m), vec![(m.at_pos(doc.objects.len() - 1).unwrap(), "+S1".to_string())]);
+        // auch in einer Gruppe, wie EWF das Arbeitsfeld oft ablegt (Beispielprojekt EWF, Ort 3E2)
+        let mut g = Obj::new("SBeg", crate::style::Style::initial());
+        g.rec.lines.push(crate::raw::Line::new("bound 0 0 10 10"));
+        let mut w = Obj::new("Work", crate::style::Style::initial());
+        w.rec.lines.push(crate::raw::Line::new("ort 3E2"));
+        doc.objects.extend([g, w, Obj::new("SEnd", crate::style::Style::initial())]);
+        let m = sheet(&doc);
+        assert_eq!(views(&m).last(), Some(&(m.at_pos(doc.objects.len() - 2).unwrap(), "3E2".to_string())));
+        // auch im Formular (gesperrt)
+        let mut w = Obj::new("Work_lck", crate::style::Style::initial());
+        w.rec.lines.push(crate::raw::Line::new("ort +S9"));
+        doc.objects.push(w);
+        let m = sheet(&doc);
+        assert_eq!(views(&m).last().map(|v| v.1.as_str()), Some("+S9"));
     }
 
     #[test]

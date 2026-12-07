@@ -298,18 +298,17 @@ impl Session {
         out
     }
 
-    /// Blatt und Objekte (die ganze Gruppe) der Darstellung `p`. Lädt das Blatt.
+    /// Blatt und Objekte (die ganze offene Gruppe) der Darstellung `p`, aus den Blatt-Fakten. Lädt das Blatt.
     pub fn locate(&mut self, p: kxmodel::PlacementId) -> Option<(i64, Vec<kxmodel::ElementId>)> {
-        let (page, v) = self.locate_sym_slots(p.as_i64())?;
-        Some((page, self.doc(page)?.ids_at(&v)))
+        let page = self.target_of(p.as_i64())?.page;
+        self.ensure_loaded(page).ok()?;
+        Some((page, self.page_facts(page)?.symbol_group(p)?))
     }
 
     /// Wie `locate`, mit dem Symboldatensatz und Plätzen.
     pub(crate) fn locate_sym_slots(&mut self, sym: i64) -> Option<(i64, Vec<usize>)> {
-        let t = self.target_of(sym)?;
-        self.ensure_loaded(t.page).ok()?;
-        let doc = self.doc(t.page)?;
-        let i = doc.objects.iter().position(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(sym))?;
-        Some((t.page, self.expand_groups_slots(t.page, &[i])))
+        let (page, ids) = self.locate(crate::devices::placement_id(sym))?;
+        let doc = self.doc(page)?;
+        Some((page, ids.iter().filter_map(|i| doc.slot_of(i.as_u32())).collect()))
     }
 }

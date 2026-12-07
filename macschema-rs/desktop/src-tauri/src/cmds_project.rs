@@ -3,7 +3,8 @@
 //! ändern, tragen `gen` und `flags` (wie `CommandOut`), damit die Oberfläche Blätter und Statusleiste nachführt.
 
 use crate::kern::CoreHandle;
-use mscore::lists::{ChangeRec, ListKindInfo, ListOverview, RevEdit, RevInfo, RevOut, RevSettings, SheetOut, TableOut};
+use mscore::lists::{ChangeRec, ListData, ListKindInfo, ListOverview, RevEdit, RevInfo, RevOut, RevSettings, SheetOut, TableOut};
+use mscore::listtable::ListField;
 use mscore::projdata::{CompanyInfo, ProjectData, ProjectSettings, TransTable};
 use mscore::versions::{VerInfo, VerOut};
 use mscore::{CommandOut, Flags, Workspace};
@@ -308,6 +309,60 @@ pub async fn list_add_sheet(core: State<'_, CoreHandle>, kind: String, num: Opti
 #[tauri::command]
 pub async fn list_export_csv(core: State<'_, CoreHandle>, kind: String, path: String) -> Result<usize, String> {
     core.call_r(move |c| c.list_export_csv(&kind, Path::new(&path))).await
+}
+
+/// Eine Liste als Tabelle mit den Verweisen der Zeilen (Reiter „Listen“).
+#[tauri::command]
+pub async fn list_table(core: State<'_, CoreHandle>, kind: String) -> Result<ListData, String> {
+    core.call_r(move |c| c.list_data(&kind)).await
+}
+
+#[derive(Serialize)]
+pub struct ListSetOut {
+    message: String,
+    changed: Vec<i64>,
+}
+
+/// Einen Wert in Zeilen einer Liste setzen (ein Rückgängig-Schritt).
+#[tauri::command]
+pub async fn list_set(core: State<'_, CoreHandle>, field: ListField, syms: Vec<kxmodel::PlacementId>, value: String) -> Result<Out<ListSetOut>, String> {
+    core.call_r(move |c| -> Result<Out<ListSetOut>, String> {
+        let message = c.list_set(field, &syms, &value)?;
+        Ok(stamp(c, ListSetOut { message, changed: all_pages(c) }))
+    })
+    .await
+}
+
+/// Listenblätter anhängen, bis die Zeilen reichen.
+#[tauri::command]
+pub async fn list_fill(core: State<'_, CoreHandle>, kind: Option<String>) -> Result<Out<SheetOut>, String> {
+    core.call_r(move |c| -> Result<Out<SheetOut>, String> {
+        let r = c.list_fill(kind.as_deref())?;
+        Ok(stamp(c, r))
+    })
+    .await
+}
+
+/// Listen als Excel-Datei, jede ein Arbeitsblatt.
+#[tauri::command]
+pub async fn list_export_xlsx(core: State<'_, CoreHandle>, kinds: Vec<String>, path: String) -> Result<usize, String> {
+    core.call_r(move |c| c.list_export_xlsx(&kinds, Path::new(&path))).await
+}
+
+/// Klemmenplan nach Leiste und Nummer (`false`) oder wie eingefügt (`true`).
+#[tauri::command]
+pub async fn list_terminal_order(core: State<'_, CoreHandle>, ewf: bool) -> Result<Out<ListSetOut>, String> {
+    core.call_r(move |c| -> Result<Out<ListSetOut>, String> {
+        let message = c.list_set_terminal_order(ewf)?;
+        Ok(stamp(c, ListSetOut { message, changed: all_pages(c) }))
+    })
+    .await
+}
+
+/// Ist der Klemmenplan nach Leiste und Nummer sortiert?
+#[tauri::command]
+pub async fn list_terminals_sorted(core: State<'_, CoreHandle>) -> Result<bool, String> {
+    core.call(|c| c.list_terminals_sorted()).await
 }
 
 #[tauri::command]

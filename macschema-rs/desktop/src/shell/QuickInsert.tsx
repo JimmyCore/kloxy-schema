@@ -1,12 +1,13 @@
 // Schnelleinfügen am Zeiger: Rechtsklick auf leere Fläche › «Symbol hier einfügen …» oder Einfg über dem Blatt. Ein
 // Suchfeld am Cursor findet Symbole (auf Prinzip-Blättern auch Typicals); Enter oder Klick stellt das Gewählte scharf, die
-// Vorschau hängt am Zeiger und der nächste Klick setzt. Ohne Suchwort: Favoriten und zuletzt verwendet.
+// Vorschau hängt am Zeiger und der nächste Klick setzt. Ohne Suchwort: Favoriten und zuletzt verwendet. Gesucht wird im Kern
+// (`symbols_find`, dieselbe Suche wie Explorer, Wähler und KI): eigene Symbole zuerst, fremde Bibliotheken danach.
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { MagnifyingGlass, SquaresFour } from "@phosphor-icons/react";
 import { execKernel } from "../commands/registry";
 import { settingsIpc, type TypicalList } from "../ipc_settings";
-import { symbolsIpc, type SymLists } from "../ipc_symbols";
+import { symbolsIpc, type SymFound, type SymLists } from "../ipc_symbols";
 import { store, view } from "../state";
 import { openTypical } from "./panels/SettingsPanels";
 import { Thumb } from "./Ribbon";
@@ -60,7 +61,7 @@ function close() {
 
 type Hit =
   | { t: "head"; key: string; label: string }
-  | { t: "sym"; key: string; e: SymEntry }
+  | { t: "sym"; key: string; e: SymEntry; via?: string }
   | { t: "typ"; key: string; id: string; name: string; count: number; tip: string };
 
 let index: Promise<{ all: SymEntry[]; byId: Map<string, SymEntry> }> | null = null;
@@ -76,15 +77,7 @@ onSymbolsChanged(() => (index = null));
 
 const MAX = 60;
 
-/** Rang eines Symbols: Name beginnt mit dem ersten Wort, Wortanfang, sonst irgendwo; passende Schemaart zuerst. */
-function rank(e: SymEntry, ws: string[], principle: boolean): number {
-  const name = e.sym.name.toLowerCase();
-  const w = ws[0];
-  const pos = name.startsWith(w) || e.sym.id.toLowerCase().startsWith(w) ? 0 : new RegExp(`(^|[\\s(,/-])${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`).test(name) ? 1 : name.includes(w) ? 2 : 3;
-  return pos + (e.sym.principle === principle ? 0 : 4);
-}
-
-function build(q: string, idx: { all: SymEntry[]; byId: Map<string, SymEntry> } | null, lists: SymLists | null, typ: TypicalList | null, principle: boolean): Hit[] {
+function build(q: string, idx: { all: SymEntry[]; byId: Map<string, SymEntry> } | null, lists: SymLists | null, typ: TypicalList | null, principle: boolean, found: SymFound[] | null): Hit[] {
   const ws = words(q);
   const out: Hit[] = [];
   const typs = (typ?.is_project ? typ.typicals : []).filter((t) => ws.every((w) => `${t.name} ${t.id} ${t.description} ${t.aggregates.join(" ")}`.toLowerCase().includes(w)));
@@ -102,14 +95,19 @@ function build(q: string, idx: { all: SymEntry[]; byId: Map<string, SymEntry> } 
     out.push({ t: "head", key: "h:typ", label: "Typicals" });
     for (const t of typs.slice(0, ws.length ? 8 : 20)) out.push({ t: "typ", key: `typ:${t.id}`, id: t.id, name: t.name, count: t.aggregates.length, tip: [t.name, t.description, t.aggregates.join(", ")].filter(Boolean).join("\n") });
   }
-  if (ws.length && idx) {
-    const hits = idx.all
-      .filter((e) => ws.every((w) => e.hay.includes(w)))
-      .map((e) => ({ e, r: rank(e, ws, principle) }))
-      .sort((a, b) => a.r - b.r || a.e.sym.name.length - b.e.sym.name.length || a.e.sym.name.localeCompare(b.e.sym.name, "de"));
-    if (hits.length) {
-      out.push({ t: "head", key: "h:sym", label: hits.length > MAX ? `Symbole (${MAX} von ${hits.length})` : `Symbole (${hits.length})` });
-      for (const { e } of hits.slice(0, MAX)) out.push({ t: "sym", key: `s:${e.sym.id}`, e });
+  if (ws.length && idx && found) {
+    // Reihenfolge des Kerns: eigene, fremde je Bibliothek, andere Blattart; höchstens MAX Zeilen
+    const hits = found.filter((h) => idx.byId.has(h.id.toUpperCase())).slice(0, MAX);
+    const parts: [string, SymFound[]][] = [];
+    const part = (label: string) => {
+      let p = parts.find((x) => x[0] === label);
+      if (!p) parts.push((p = [label, []]));
+      return p[1];
+    };
+    for (const h of hits) part(h.aside ? "Andere Blattart" : h.own ? "Symbole" : `Aus ${h.library}`).push(h);
+    for (const [label, hs] of parts) {
+      out.push({ t: "head", key: `h:${label}`, label: `${label} (${hs.length})` });
+      for (const h of hs) out.push({ t: "sym", key: `s:${h.id}`, e: idx.byId.get(h.id.toUpperCase())!, via: h.via });
     }
   }
   return out;
@@ -124,6 +122,8 @@ function Popup({ open }: { open: Open }) {
   const [idx, setIdx] = useState<{ all: SymEntry[]; byId: Map<string, SymEntry> } | null>(null);
   const [lists, setLists] = useState<SymLists | null>(null);
   const [typ, setTyp] = useState<TypicalList | null>(null);
+  const [found, setFound] = useState<SymFound[] | null>(null);
+  const seq = useRef(0);
   const [cur, setCur] = useState(0);
   const [pos, setPos] = useState({ left: open.x, top: open.y });
   const box = useRef<HTMLDivElement>(null);
@@ -145,7 +145,17 @@ function Popup({ open }: { open: Open }) {
     };
   }, [principle]);
 
-  const hits = useMemo(() => build(q, idx, lists, typ, principle), [q, idx, lists, typ, principle]);
+  // Suche im Kern; nur die Antwort auf die letzte Frage zählt
+  useEffect(() => {
+    if (!words(q).length) return setFound(null);
+    const my = ++seq.current;
+    void symbolsIpc
+      .find(q, principle, 200)
+      .then((r) => my === seq.current && setFound(r))
+      .catch(() => undefined);
+  }, [q, principle]);
+
+  const hits = useMemo(() => build(q, idx, lists, typ, principle, found), [q, idx, lists, typ, principle, found]);
   const pickable = hits.map((h, i) => (h.t === "head" ? -1 : i)).filter((i) => i >= 0);
   const at = pickable.includes(cur) ? cur : (pickable[0] ?? -1);
 
@@ -205,12 +215,12 @@ function Popup({ open }: { open: Open }) {
           />
         </div>
         <div ref={list} className="sg-qi-list" role="listbox" aria-label="Treffer">
-          {hits.length === 0 && <div className="sg-qi-empty">{!idx ? "Symbole werden geladen …" : q.trim() ? "Keine Treffer" : "Suchwort eingeben"}</div>}
+          {hits.length === 0 && <div className="sg-qi-empty">{!idx ? "Symbole werden geladen …" : q.trim() ? (found ? "Keine Treffer" : "Suche …") : "Suchwort eingeben"}</div>}
           {hits.map((h, i) =>
             h.t === "head" ? (
               <div key={h.key} className="sg-qi-head">{h.label}</div>
             ) : (
-              <div key={h.key} data-qi={i} role="option" aria-selected={i === at} className={`sg-qi-row${i === at ? " is-cur" : ""}`} onMouseMove={() => i !== at && setCur(i)} onClick={() => choose(h)} title={h.t === "sym" ? `${h.e.sym.name}\n${h.e.where}` : h.tip}>
+              <div key={h.key} data-qi={i} role="option" aria-selected={i === at} className={`sg-qi-row${i === at ? " is-cur" : ""}`} onMouseMove={() => i !== at && setCur(i)} onClick={() => choose(h)} title={h.t === "sym" ? `${h.e.sym.name}\n${h.e.where}${h.via ? `\ngefunden über «${h.via}»` : ""}` : h.tip}>
                 <span className="pic">{h.t === "sym" ? <Thumb id={h.e.sym.id} size={24} /> : <SquaresFour size={18} aria-hidden="true" />}</span>
                 <span className="name"><Marked text={h.t === "sym" ? h.e.sym.name : h.name} q={q} /></span>
                 <span className="tag">{h.t === "sym" ? h.e.sym.id : `${h.count} Aggregate`}</span>

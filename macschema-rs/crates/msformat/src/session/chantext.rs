@@ -20,9 +20,10 @@ use super::datapoints::{channel_of, Channel};
 use super::nets::{Potentials, Severity};
 use super::Session;
 use std::collections::{BTreeSet, HashMap, HashSet};
+use std::sync::Arc;
 
 /// Text fields of a symbol that can hold an AKS (the sheet text objects with `sym`).
-const FIELDS: &[&str] = &["sTx1", "sTx2", "sTx3", "sTx4", "sBez", "sBem"];
+const FIELDS: &[kxmodel::Field] = &[kxmodel::Field::Text(1), kxmodel::Field::Text(2), kxmodel::Field::Text(3), kxmodel::Field::Text(4), kxmodel::Field::Desc, kxmodel::Field::Note];
 
 /// How AKS addresses look (until the AKS profile of the catalog exists, plan E1).
 #[derive(Clone, Debug, PartialEq)]
@@ -181,14 +182,8 @@ pub struct ChanReport {
     pub wired: HashMap<kxmodel::PlacementId, kxmodel::PlacementId>,
 }
 
-/// A text field of a placed symbol.
-#[derive(Clone, Debug)]
-struct Field {
-    page: i64,
-    obj: kxmodel::ElementId,
-    kind: String,
-    text: String,
-}
+/// A text field of a placed symbol (from the sheet facts).
+use super::facts::SymText as Field;
 
 struct ChannelInfo {
     sym: kxmodel::PlacementId,
@@ -217,25 +212,34 @@ impl Session {
         self.channel_report_with(pot, rule).findings
     }
 
+    /// Kanalbericht mit der üblichen Regel (`AksRule::default`), einmal je Stand wie die Netze (`Session::potentials`).
+    /// Er liest nur Blätter und Projektdatei, deren Stände die Netze schon vergleichen.
+    pub fn channel_report(&mut self) -> std::io::Result<Arc<ChanReport>> {
+        let pot = self.potentials()?;
+        if let Some((p, c)) = &self.nets_cache.lock().unwrap_or_else(|e| e.into_inner()).chan {
+            if Arc::ptr_eq(p, &pot) {
+                return Ok(c.clone());
+            }
+        }
+        let chan = Arc::new(self.channel_report_with(&pot, &AksRule::default()));
+        self.nets_cache.lock().unwrap_or_else(|e| e.into_inner()).chan = Some((pot, chan.clone()));
+        Ok(chan)
+    }
+
     /// Like [`Session::channel_texts_with`], plus the text of every channel.
     pub fn channel_report_with(&self, pot: &Potentials, rule: &AksRule) -> ChanReport {
         let sep = rule.sep;
-        // text fields and box position of every symbol on the sheets
-        let mut fields: HashMap<kxmodel::PlacementId, Vec<Field>> = HashMap::new();
-        let mut symb: HashMap<kxmodel::PlacementId, (i64, kxmodel::ElementId, Option<[f64; 2]>)> = HashMap::new();
-        for (num, _) in self.page_list() {
-            let Some(doc) = self.doc(num) else { continue };
-            for (i, o) in doc.ids().into_iter().map(kxmodel::ElementId::from_u32).zip(&doc.objects) {
-                let Some(s) = o.raw_int("sym").filter(|s| *s > 0).map(crate::devices::placement_id) else { continue };
-                let k = o.raw_kind();
-                if k == "Symb" {
-                    let at = o.raw_nums("pt").filter(|v| v.len() >= 2).map(|v| [v[0], v[1]]);
-                    symb.entry(s).or_insert((num, i, at));
-                } else if FIELDS.contains(&k.as_str()) {
-                    fields.entry(s).or_default().push(Field { page: num, obj: i, kind: k, text: o.text().unwrap_or_default() });
-                }
-            }
-        }
+        // text fields and box position of every symbol on the sheets (sheet facts, once per state)
+        let st = self.sym_texts();
+        let symb = &st.symb;
+        let fields: HashMap<kxmodel::PlacementId, Vec<&Field>> = st
+            .texts
+            .iter()
+            .filter_map(|(s, v)| {
+                let v: Vec<&Field> = v.iter().filter(|f| FIELDS.contains(&f.field)).collect();
+                (!v.is_empty()).then_some((*s, v))
+            })
+            .collect();
         let kind_of = |s: kxmodel::PlacementId| pot.kinds.get(&s).map(|k| k.as_str()).unwrap_or("");
         // who is on which potential
         let mut by_pot: HashMap<usize, Vec<kxmodel::PlacementId>> = HashMap::new();
@@ -272,7 +276,7 @@ impl Session {
         for c in chans {
             let Some(&(page, obj, at)) = symb.get(&c) else { continue };
             let fs = fields.get(&c).cloned().unwrap_or_default();
-            let channel = fs.iter().filter(|f| f.kind == "sBez").find_map(|f| f.text.split_whitespace().next().and_then(channel_of));
+            let channel = fs.iter().filter(|f| f.field == kxmodel::Field::Desc).find_map(|f| f.text.split_whitespace().next().and_then(channel_of));
             let k = kind_of(c).to_ascii_lowercase();
             let input = channel.map(|ch| matches!(ch, Channel::Di | Channel::Ai)).or(if k.contains("inp") {
                 Some(true)
@@ -281,8 +285,8 @@ impl Session {
             } else {
                 None
             });
-            let point = fs.iter().find_map(|f| find_aks(&f.text, rule, true).map(|(a, t)| (f.clone(), a, t)));
-            let free = fs.iter().find(|f| f.kind == "sTx1" && f.text.trim().is_empty()).cloned();
+            let point = fs.iter().find_map(|f| find_aks(&f.text, rule, true).map(|(a, t)| (*f, a, t)));
+            let free = fs.iter().find(|f| f.field == kxmodel::Field::Text(1) && f.text.trim().is_empty()).cloned();
             // wired devices
             let mut devices: Vec<kxmodel::PlacementId> = Vec::new();
             for (pg, net, _) in pot.sym_pins.get(&c).into_iter().flatten() {
@@ -303,6 +307,7 @@ impl Session {
                 }
             }
             devices.sort();
+            let (point, free) = (point.map(|(f, a, t)| (f.clone(), a, t)), free.cloned());
             infos.push(ChannelInfo { sym: c, page, symb: Some(obj), at, channel, input, point, free, devices });
         }
 
@@ -327,7 +332,7 @@ impl Session {
 
         let tag = |s: kxmodel::PlacementId| self.tag_of(s, symb.get(&s).map(|x| x.0).unwrap_or(0));
         let chan_name = |i: &ChannelInfo| -> String {
-            let addr = fields.get(&i.sym).and_then(|fs| fs.iter().find(|f| f.kind == "sBez")).map(|f| f.text.split_whitespace().next().unwrap_or("").to_string()).unwrap_or_default();
+            let addr = fields.get(&i.sym).and_then(|fs| fs.iter().find(|f| f.field == kxmodel::Field::Desc)).map(|f| f.text.split_whitespace().next().unwrap_or("").to_string()).unwrap_or_default();
             if addr.is_empty() || addr.contains('#') {
                 // no channel address: name it by its place (sheet.path)
                 let lage = self.devices().placement(i.sym).map(|p| p.location.clone()).filter(|l| !l.is_empty());
@@ -375,7 +380,7 @@ impl Session {
                     if with_aks.is_empty() {
                         let d = i.devices[0];
                         // offer to write the channel's address onto the device
-                        let target = fields.get(&d).and_then(|fs| fs.iter().find(|x| x.kind == "sTx1" && x.text.trim().is_empty()));
+                        let target = fields.get(&d).and_then(|fs| fs.iter().find(|x| x.field == kxmodel::Field::Text(1) && x.text.trim().is_empty()));
                         let fix = target.map(|t| (format!("AKS {} an {} schreiben", a.prefix(sep), tag(d)), vec![TextFix { page: t.page, obj: t.obj, text: a.prefix(sep) }]));
                         out.push(mk(Severity::Info, ChanKind::DeviceWithoutAks, format!("{}: angeschlossen ist {}, es hat keine AKS – „{token}“ ungeprüft", chan_name(i), tag(d)), fix));
                         continue;

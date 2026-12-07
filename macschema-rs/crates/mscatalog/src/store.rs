@@ -10,7 +10,8 @@
 //! * Written atomically (temp file, rename), like the project sidecar.
 //! * No lock files (unreliable on network drives): a save names the version it started
 //!   from, and is refused when the file on disk has moved on (`SaveError::Conflict`).
-//! * There is no delete. Entries are deprecated.
+//! * Entries in use are deprecated, not deleted; an unused product can be removed for good
+//!   (`remove_product`, logged as `v<old>->v0`).
 
 use crate::model::*;
 use std::io::Write;
@@ -188,6 +189,31 @@ impl Catalog {
             }
         }
         Ok(v)
+    }
+
+    /// Removes a product for good: deletes its file and writes a log line `v<old>->v0`. `expected`: the version the caller
+    /// saw (another person may have saved since: then nothing is removed).
+    pub fn remove_product(&mut self, id: &str, expected: Option<u32>, who: &Author, note: &str) -> Result<(), SaveError> {
+        self.writable()?;
+        if !valid_id(id) {
+            return Err(SaveError::BadId(id.into()));
+        }
+        let path = self.root.join(Product::DIR).join(format!("{id}.json"));
+        let on_disk: Option<u32> =
+            std::fs::read_to_string(&path).ok().and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok()).and_then(|v| v.get("version").and_then(|x| x.as_u64())).map(|v| v as u32);
+        let Some(from) = on_disk else { return Err(SaveError::BadId(id.into())) };
+        if expected.is_some_and(|e| e != from) {
+            return Err(SaveError::Conflict { on_disk: from, expected });
+        }
+        let status = self.product(id).map(|p| p.meta.status).unwrap_or(Status::Draft);
+        std::fs::remove_file(&path).map_err(|x| SaveError::Io(x.to_string()))?;
+        self.products.retain(|p| p.meta.id != id);
+        let clean = |s: &str| s.replace(['\t', '\r', '\n'], " ");
+        let line = format!("{}\t{}\t{}\t{}\tv{}->v0\t{:?}\t{}\n", now_iso(), clean(&who.0), Product::KIND, id, from, status, clean(note));
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(self.root.join(LOG)) {
+            let _ = f.write_all(line.as_bytes());
+        }
+        Ok(())
     }
 
     /// Changes the status of an aggregate type (release, deprecate). Counts as a save.

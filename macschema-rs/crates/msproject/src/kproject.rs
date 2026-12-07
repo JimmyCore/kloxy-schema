@@ -100,6 +100,9 @@ pub struct KProject {
     /// SPS-Hardware: Stationen, Module in Steckplätzen, Kanalbelegung (`msplc`, docs/sps-plan.md)
     #[serde(default, skip_serializing_if = "msplc::PlcProject::is_empty")]
     pub plc: msplc::PlcProject,
+    /// Klemmenplan in der Reihenfolge des Einfügens (wie EWF) statt nach Leiste und Nummer
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub terminals_ewf_order: bool,
 }
 
 impl KProject {
@@ -211,6 +214,7 @@ impl KProject {
             tag_split_strips: false,
             tag_cables_serial: false,
             plc: Default::default(),
+            terminals_ewf_order: false,
             schema: schema_path(s).and_then(|p| p.file_name().map(|n| n.to_string_lossy().to_string())).unwrap_or_default(),
             attributes,
         }

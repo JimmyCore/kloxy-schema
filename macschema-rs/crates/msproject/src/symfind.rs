@@ -1,0 +1,324 @@
+//! Symbolsuche (Plan `docs/symbolbibliothek-plan.md` 3.4, S8.2): eine Logik für den Symbol-Explorer, das Schnelleinfügen
+//! am Zeiger (Einfg), den Symbol-Wähler und das Werkzeug `search_symbols` der KI.
+//!
+//! - **Alle Wörter müssen passen**, jedes über das Beste aus: Kennung, Name (ganz, Wortanfang, irgendwo), eigene
+//!   Suchwörter der Begleitdatei (`symgroups::Einordnung`), Synonyme («pumpe» findet den Motor, «ls» den
+//!   Leitungsschutz, «fu» den Umrichter), Gruppe der Bibliothek, Fachgruppe, Art (`MGer_M`). `-M` sucht den
+//!   Kennbuchstaben. Umlaute zählen wie ausgeschrieben («schuetz» = «Schütz»).
+//! - **Rangfolge:** passender Arbeitsbereich vor fremdem, eigene Bibliotheken (Firmenordner) vor fremden und den
+//!   Grundsymbolen, dann wie gut die Wörter passen, dann wie oft das Symbol schon gesetzt wurde, dann kürzerer Name.
+//!   Schrankansichten kommen ans Ende, ausser man sucht danach.
+
+use crate::agent_tools::SymInfo;
+use crate::symgroups::{self, norm, words, Einordnung};
+use std::collections::HashMap;
+
+/// Synonyme: Suchwort → Wörter, die im Namen stehen dürfen (normiert, wie [`norm`]).
+const SYNONYMS: &[(&str, &[&str])] = &[
+    ("pumpe", &["motor", "pumpe"]),
+    ("umwaelzpumpe", &["motor", "pumpe"]),
+    ("ventilator", &["motor", "ventilator", "luefter"]),
+    ("luefter", &["motor", "ventilator", "luefter"]),
+    ("geblaese", &["motor", "ventilator"]),
+    ("antrieb", &["motor", "antrieb"]),
+    ("ls", &["ls", "leitungsschutz"]),
+    ("leitungsschutz", &["ls", "leitungsschutz"]),
+    ("sicherungsautomat", &["ls", "leitungsschutz"]),
+    ("fi", &["fehlerstrom", "fi"]),
+    ("rcd", &["fehlerstrom", "fi"]),
+    ("fu", &["umrichter"]),
+    ("frequenzumrichter", &["umrichter"]),
+    ("vfd", &["umrichter"]),
+    ("trafo", &["transformator", "trafo"]),
+    ("transformator", &["transformator", "trafo"]),
+    ("netzteil", &["netzgeraet", "netzteil"]),
+    ("netzgeraet", &["netzgeraet", "netzteil"]),
+    ("lampe", &["leuchte", "lampe", "melder"]),
+    ("sensor", &["fuehler", "sensor", "messumformer"]),
+    ("fuehler", &["fuehler", "sensor"]),
+    ("temperatur", &["fuehler", "pt100", "pt1000", "ni1000", "ntc", "thermostat"]),
+    ("kabel", &["kabel", "leiter"]),
+    ("leitung", &["kabel", "leiter", "leitung"]),
+    ("hauptschalter", &["trennschalter", "hauptschalter", "lasttrenn"]),
+    ("notaus", &["not-aus", "notaus", "nothalt"]),
+    ("schuetz", &["schuetz"]),
+    ("sps", &["sps", "karte", "kanal"]),
+    ("heizung", &["heizung", "heiz", "erhitzer"]),
+];
+
+/// Ein Symbol, für die Suche vorbereitet (einmal je Stand des Index und der Begleitdatei).
+#[derive(Clone, Debug)]
+pub struct Prepared {
+    /// Fachgruppe (`symgroups::FACH`)
+    pub fach: &'static str,
+    pub principle: bool,
+    /// aus einer eigenen Bibliothek (Firmenordner)
+    pub own: bool,
+    pub aside: bool,
+    name: String,
+    id: String,
+    kind: String,
+    letter: String,
+    group: String,
+    fach_title: String,
+    extra: Vec<String>,
+}
+
+/// Bibliothek eines Symbols ist eine eigene nach dem Namen («Firma …»): gilt, wenn man den Firmenordner nicht kennt.
+pub fn own_by_name(s: &SymInfo) -> bool {
+    s.path.ancestors().filter_map(|p| p.file_name()).map(|n| n.to_string_lossy().to_lowercase()).find(|n| n.ends_with(".ewl")).is_some_and(|n| n.starts_with("firma"))
+}
+
+/// Index vorbereiten. `own`: kommt das Symbol aus einer eigenen Bibliothek?
+pub fn prepare(idx: &[SymInfo], ein: &Einordnung, own: &dyn Fn(&SymInfo) -> bool) -> Vec<Prepared> {
+    idx.iter()
+        .map(|s| {
+            let fach = ein.fach_of(s);
+            let f = symgroups::by_key(fach);
+            let kind = s.kind.trim().to_lowercase();
+            let letter = kind.split_once('_').map(|(_, t)| t).filter(|t| t.len() == 1).unwrap_or("").to_string();
+            Prepared {
+                fach,
+                principle: symgroups::is_principle(s),
+                own: own(s),
+                aside: f.is_some_and(|f| f.aside),
+                name: norm(&s.name),
+                id: s.id.trim().to_lowercase(),
+                kind,
+                letter,
+                group: norm(&s.group),
+                fach_title: f.map(|f| norm(f.title)).unwrap_or_default(),
+                extra: ein.get(&s.id).map(|e| e.woerter.iter().map(|w| norm(w)).collect()).unwrap_or_default(),
+            }
+        })
+        .collect()
+}
+
+/// Eine Suche.
+#[derive(Clone, Debug, Default)]
+pub struct Query<'a> {
+    pub text: &'a str,
+    /// Arbeitsbereich: Prinzip (`Some(true)`), Elektro (`Some(false)`) oder egal
+    pub principle: Option<bool>,
+    /// höchstens so viele Treffer (0: alle)
+    pub max: usize,
+    /// wie oft ein Symbol schon gesetzt wurde (Kennung gross)
+    pub uses: Option<&'a HashMap<String, u32>>,
+}
+
+/// Ein Treffer.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Found {
+    /// Stelle im Index
+    pub i: usize,
+    pub score: u32,
+    /// das Suchwort, über das der Treffer kam, wenn nicht über den Namen (Synonym, eigenes Suchwort, Fachgruppe)
+    pub via: String,
+    /// am Ende: anderer Arbeitsbereich oder Schrankansicht
+    pub aside: bool,
+}
+
+fn starts_word(text: &str, w: &str) -> bool {
+    words(text).any(|x| x.starts_with(w))
+}
+
+/// Ein Wort des Namens endet auf das Suchwort: im Deutschen sagt das letzte Glied, was das Ding ist
+/// («Drehstrom**motor**» ist ein Motor, «**Motor**schutzschalter» ein Schalter).
+fn ends_word(text: &str, w: &str) -> bool {
+    w.len() >= 3 && words(text).any(|x| x.ends_with(w))
+}
+
+/// Wie gut ein Suchwort über Name, Kennung und Suchwörter passt (0: gar nicht) und ob über einen Umweg (`true`).
+fn name_score(p: &Prepared, w: &str) -> (u32, bool) {
+    // Kennbuchstabe: «-m»
+    if let Some(l) = w.strip_prefix('-').filter(|l| l.len() == 1) {
+        return (if p.letter == l { 90 } else { 0 }, false);
+    }
+    if p.id == w {
+        return (120, false);
+    }
+    if p.name == w {
+        return (110, false);
+    }
+    let first = words(&p.name).next().unwrap_or("");
+    if words(&p.name).any(|x| x == w) {
+        return (if first == w { 105 } else { 100 }, false);
+    }
+    if ends_word(&p.name, w) {
+        return (95, false);
+    }
+    if starts_word(&p.name, w) {
+        return (if first.starts_with(w) { 90 } else { 85 }, false);
+    }
+    if p.extra.iter().any(|e| e == w || starts_word(e, w)) {
+        return (80, true);
+    }
+    if w.len() >= 2 && p.id.starts_with(w) {
+        return (75, false);
+    }
+    let syn = SYNONYMS.iter().find(|(k, _)| *k == w).map(|(_, t)| *t);
+    if syn.is_some_and(|t| t.iter().any(|t| words(&p.name).any(|x| x == *t) || ends_word(&p.name, t))) {
+        return (70, true);
+    }
+    if syn.is_some_and(|t| t.iter().any(|t| starts_word(&p.name, t))) {
+        return (60, true);
+    }
+    if w.len() >= 2 && p.name.contains(w) {
+        return (55, false);
+    }
+    if syn.is_some_and(|t| t.iter().any(|t| t.len() >= 3 && p.name.contains(t))) {
+        return (50, true);
+    }
+    if w.len() >= 3 && starts_word(&p.group, w) {
+        return (40, true);
+    }
+    if w.len() >= 3 && starts_word(&p.fach_title, w) {
+        return (35, true);
+    }
+    if w.len() >= 3 && p.kind.contains(w) {
+        return (30, false);
+    }
+    (0, false)
+}
+
+/// Wie [`name_score`], dazu ein kleiner Vorzug, wenn das Wort die Fachgruppe des Symbols nennt («motor» →
+/// «Motoren und Antriebe»).
+fn word_score(p: &Prepared, w: &str) -> (u32, bool) {
+    let (s, via) = name_score(p, w);
+    let bonus = if s > 0 && w.len() >= 3 && starts_word(&p.fach_title, w) { 5 } else { 0 };
+    (s + bonus, via)
+}
+
+/// Suchen (siehe Modulkopf). `prep` gehört zu `idx` (gleiche Länge und Reihenfolge).
+pub fn search(idx: &[SymInfo], prep: &[Prepared], q: &Query) -> Vec<Found> {
+    let qn = norm(q.text);
+    let ws: Vec<&str> = qn.split_whitespace().collect();
+    if ws.is_empty() {
+        return vec![];
+    }
+    let wants_cabinet = ws.iter().any(|w| w.len() >= 3 && ["schrank", "schaltschrank", "ansicht", "front"].iter().any(|c| c.starts_with(w) || w.contains("schrank")));
+    let mut hits: Vec<(Found, bool, u32)> = Vec::new();
+    for (i, p) in prep.iter().enumerate() {
+        let mut score = 0;
+        let mut via = String::new();
+        let mut all = true;
+        for w in &ws {
+            let (s, indirect) = word_score(p, w);
+            if s == 0 {
+                all = false;
+                break;
+            }
+            score += s;
+            if indirect && via.is_empty() {
+                via = w.to_string();
+            }
+        }
+        if !all {
+            continue;
+        }
+        let aside = q.principle.is_some_and(|pr| pr != p.principle) || (p.aside && !wants_cabinet);
+        let uses = q.uses.and_then(|u| u.get(&idx[i].id.to_uppercase())).copied().unwrap_or(0);
+        hits.push((Found { i, score, via, aside }, p.own, uses));
+    }
+    hits.sort_by(|(a, a_own, a_uses), (b, b_own, b_uses)| {
+        a.aside
+            .cmp(&b.aside)
+            .then(b_own.cmp(a_own))
+            .then(b.score.cmp(&a.score))
+            .then(b_uses.cmp(a_uses))
+            .then(idx[a.i].name.trim().len().cmp(&idx[b.i].name.trim().len()))
+            .then_with(|| idx[a.i].name.cmp(&idx[b.i].name))
+    });
+    let n = if q.max == 0 { hits.len() } else { q.max.min(hits.len()) };
+    hits.into_iter().take(n).map(|(f, _, _)| f).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    fn sym(id: &str, name: &str, kind: &str, group: &str, lib: &str) -> SymInfo {
+        SymInfo {
+            id: id.into(),
+            name: name.into(),
+            kind: kind.into(),
+            device: true,
+            frame: [0.0; 4],
+            pins: vec![("1".into(), [0.0, 0.0])],
+            path: PathBuf::from(format!("C:/b/{lib}.ewl/XX/X/001.txt")),
+            group: group.into(),
+        }
+    }
+
+    fn lib() -> Vec<SymInfo> {
+        vec![
+            sym("ETM001", "Motor 3~", "MGer_M", "Elektrotechnik Motoren", "Symbols"),
+            sym("ETM002", "Motor 1~", "MGer_M", "Elektrotechnik Motoren", "Symbols"),
+            sym("FEM001", "Drehstrommotor", "MGer_M", "Firma Elektro Motoren", "Firma Elektro"),
+            sym("FEQ001", "Motorschutzschalter", "MKon_Q", "Firma Elektro Schaltgeräte", "Firma Elektro"),
+            sym("FEF001", "LS 1L", "MKon_F", "Firma Elektro Leitungsschutz", "Firma Elektro"),
+            sym("FEK001", "Schütz -10", "MKon_K", "Firma Elektro Schütze und Relais", "Firma Elektro"),
+            sym("FHM001", "Stellantrieb stetig 0-10 V", "MGer_M", "Firma HLK Antriebe", "Firma HLK"),
+            sym("ESQ001", "Motorschutz Front", "MGer_Q", "Schaltschrank Starkstrom-Schaltgeräte", "Symbols"),
+            sym("ETU001", "Frequenzumrichter", "MGer_U", "Elektrotechnik Modulatoren, Umsetzer", "Symbols"),
+        ]
+    }
+
+    fn ids(idx: &[SymInfo], prep: &[Prepared], text: &str, uses: Option<&HashMap<String, u32>>) -> Vec<String> {
+        search(idx, prep, &Query { text, principle: Some(false), max: 0, uses }).into_iter().map(|f| idx[f.i].id.clone()).collect()
+    }
+
+    #[test]
+    fn own_symbols_first_then_words_then_use() {
+        let idx = lib();
+        let prep = prepare(&idx, &Einordnung::default(), &own_by_name);
+        assert!(prep[2].own && !prep[0].own, "eigen nach dem Namen der Bibliothek");
+        // «motor»: zuerst die eigenen (Name vor Umweg), die Grundsymbole danach, die Schrankansicht am Ende
+        let m = ids(&idx, &prep, "motor", None);
+        assert_eq!(&m[..3], ["FEM001", "FEQ001", "FHM001"], "{m:?}");
+        assert_eq!(&m[3..5], ["ETM002", "ETM001"], "gleich gut: der Name entscheidet");
+        assert_eq!(m.last().unwrap(), "ESQ001");
+        // Synonyme: Pumpe findet den Motor, LS den Leitungsschutz, FU den Umrichter; Umlaute ausgeschrieben
+        let pumpe = search(&idx, &prep, &Query { text: "Pumpe", principle: Some(false), max: 0, uses: None });
+        assert_eq!(idx[pumpe[0].i].id, "FEM001");
+        assert_eq!(pumpe[0].via, "pumpe");
+        assert_eq!(ids(&idx, &prep, "ls", None)[0], "FEF001");
+        assert_eq!(ids(&idx, &prep, "FU", None), ["ETU001"]);
+        assert_eq!(ids(&idx, &prep, "schuetz", None), ["FEK001"]);
+        // Kennbuchstabe, Art, Kennung
+        assert_eq!(ids(&idx, &prep, "-m", None).len(), 4);
+        assert!(ids(&idx, &prep, "MGer_M", None).contains(&"ETM001".to_string()));
+        assert_eq!(ids(&idx, &prep, "fem001", None), ["FEM001"]);
+        // alle Wörter müssen passen
+        assert_eq!(ids(&idx, &prep, "motor 1~", None), ["ETM002"]);
+        assert!(ids(&idx, &prep, "xyzzy", None).is_empty());
+        // oft gesetzt: bei gleich gutem Treffer vorne
+        let mut uses = HashMap::new();
+        uses.insert("ETM001".to_string(), 7);
+        let m = ids(&idx, &prep, "motor", Some(&uses));
+        assert_eq!(&m[3..5], ["ETM001", "ETM002"]);
+        // wer nach dem Schrank fragt, bekommt die Ansicht
+        assert_eq!(ids(&idx, &prep, "motorschutz front", None), ["ESQ001"]);
+        assert_eq!(ids(&idx, &prep, "schrank", None)[0], "ESQ001");
+    }
+
+    #[test]
+    fn own_words_and_the_principle_side() {
+        let mut idx = lib();
+        idx.push(SymInfo { pins: vec![], ..sym("FHP001", "Pumpe", "", "Firma HLK Prinzip HLK", "Firma HLK") });
+        let mut ein = Einordnung::default();
+        ein.set("ETM002", "", &["Kompressor".into()]).unwrap();
+        let prep = prepare(&idx, &ein, &own_by_name);
+        assert_eq!(prep.last().unwrap().fach, "p.waerme");
+        let f = search(&idx, &prep, &Query { text: "kompr", principle: None, max: 0, uses: None });
+        assert_eq!((idx[f[0].i].id.as_str(), f[0].via.as_str()), ("ETM002", "kompr"));
+        // auf einem Elektroblatt steht die Prinzip-Pumpe am Ende, auf einem Prinzipblatt vorne
+        let el = search(&idx, &prep, &Query { text: "pumpe", principle: Some(false), max: 0, uses: None });
+        let at = el.iter().position(|f| idx[f.i].id == "FHP001").unwrap();
+        assert!(el[at].aside && el[..at].iter().all(|f| !f.aside), "{:?}", el.iter().map(|f| (&idx[f.i].id, f.aside)).collect::<Vec<_>>());
+        assert_eq!(idx[el[0].i].id, "FEM001");
+        let pr = search(&idx, &prep, &Query { text: "pumpe", principle: Some(true), max: 2, uses: None });
+        assert_eq!((idx[pr[0].i].id.as_str(), pr.len()), ("FHP001", 2));
+    }
+}

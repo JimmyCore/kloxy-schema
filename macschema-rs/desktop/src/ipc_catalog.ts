@@ -123,7 +123,13 @@ export interface ImportRequest {
   header: number | null;
   /** Spalte → Bedeutung; null = nach den Spaltentiteln */
   columns: Record<number, string> | null;
+  /** AKS-Code für Zeilen ohne eigenen; leer = Elektroartikel */
   default_code: string;
+  /** Datum der Preisliste; leer = Änderungsdatum der Datei */
+  price_date: string;
+  /** Zeilen (`PreviewRow.row`), die nicht übernommen werden */
+  skip_rows: number[];
+  /** BMEcat: Aggregattyp der neuen Produkte; leer = ohne (Elektroartikel) */
   type_id: string;
   release: boolean;
   apply_map: boolean;
@@ -143,6 +149,9 @@ export interface ImportPreview {
   meanings: Meaning[];
   types: TypeChoice[];
   default_code: string;
+  price_date: string;
+  /** Spalten aus der gemerkten Zuordnung dieser Kopfzeile */
+  remembered: boolean;
   counts: Counts;
   rows: PreviewRow[];
   rows_more: number;
@@ -162,7 +171,7 @@ export const emptyProduct = (aggregate: string): ProductInput => ({ id: "", vers
 
 export const productInput = (p: CatProduct): ProductInput => ({ id: p.id, version: p.version, maker: p.maker, typ: p.typ, aggregate_type: p.aggregate_type, article_no: p.article_no, supplier: p.supplier, price: p.price, etim: p.etim, datasheet: p.datasheet, data: { ...p.data }, signal: p.signal, supply: p.supply, va: p.va, range: p.range, symbol: p.symbol, terminals: p.terminals, status: p.status });
 
-export const emptyImport = (file: string): ImportRequest => ({ file, sheet: 0, header: null, columns: null, default_code: "", type_id: "", release: false, apply_map: true });
+export const emptyImport = (file: string): ImportRequest => ({ file, sheet: 0, header: null, columns: null, default_code: "", price_date: "", skip_rows: [], type_id: "", release: false, apply_map: true });
 
 /** `dir` leer = Katalog der Firma. */
 export const cat = {
@@ -230,7 +239,30 @@ export interface SymOverview {
   symbols: SymRow[];
   total: number;
   selection: SymSelection;
-  kinds: [string, string][];
+  /** Arten des Editors (Tabelle B9) */
+  kinds: SymKind[];
+  /** Textfelder: Objektart und Bezeichnung (`sKen`, „Kennzeichen“) */
+  field_kinds: [string, string][];
+  /** Artikelgruppen aus Artikeldaten und Bibliotheken */
+  article_groups: string[];
+}
+
+/** Eine Art des Symbol-Editors: Objektart (`*` = Kennbuchstabe), Pflichtfelder, Zahl der Anschlüsse. */
+export interface SymKind {
+  key: string;
+  label: string;
+  kind: string;
+  letter: string;
+  letter_free: boolean;
+  fields: string[];
+  pins_min: number;
+  pins_max: number | null;
+}
+
+/** Ergebnis der Prüfung beim Speichern: `error` rot, sonst Hinweis. Verhindert nichts. */
+export interface SymFinding {
+  error: boolean;
+  text: string;
 }
 
 export interface SymSaveInput {
@@ -248,6 +280,12 @@ export interface SymSaveInput {
   library: string;
   /** Zeichnung aus der Zeichenfläche (statt der Auswahl im Blatt); mit `source` ersetzt sie dessen Zeichnung */
   draw?: DrawShape[] | null;
+  /** Vorlage einer Art (`geraet`, `hauptelement` …): bringt Kontaktspiegel und Pflichtfelder mit */
+  template?: string;
+  /** Artikelgruppe; null: keine Änderung */
+  typ?: string | null;
+  /** Textfelder aus der Zeichenfläche; null: die der Vorlage */
+  field_boxes?: DrawField[] | null;
 }
 
 export interface SymEditInput {
@@ -260,13 +298,18 @@ export interface SymEditInput {
   library: string;
   /** neue Zeichnung; null/fehlt: die Zeichnung bleibt */
   draw?: DrawShape[] | null;
+  /** Artikelgruppe; leer: keine; null/fehlt: bleibt */
+  typ?: string | null;
+  /** Textfelder; null/fehlt: bleiben */
+  field_boxes?: DrawField[] | null;
 }
 
 /** Eine Form der Zeichnung (Einheit pt, y nach oben). `line`: x1 y1 x2 y2; `rect`, `oval`, `text`: x y b h (untere linke Ecke);
- *  `other` (Bogen, Vieleck, Kurve …): nur Linienzug `pts` zum Zeigen, verschiebbar über `dx`, `dy`. `src`: Nummer in der geladenen Zeichnung, null = neu. */
+ *  `poly`: Punkte `pts`, `closed`; `arc`: x y b h des Kreises, Anfang und Winkel in Grad (0 = oben, im Uhrzeigersinn);
+ *  `other` (Kurve, abgerundetes Rechteck …): nur Linienzug `pts` zum Zeigen, verschiebbar über `dx`, `dy`. `src`: Nummer in der geladenen Zeichnung, null = neu. */
 export interface DrawShape {
   src: number | null;
-  kind: "line" | "rect" | "oval" | "text" | "other";
+  kind: "line" | "rect" | "oval" | "text" | "poly" | "arc" | "other";
   other: string;
   nums: number[];
   text: string;
@@ -286,12 +329,16 @@ export interface DrawField {
   size: number;
   just: number;
   sample: string;
+  /** Nummer im geladenen Symbol (Stil bleibt); null: neu */
+  src?: number | null;
 }
 
 export interface SymDraw {
   id: string;
   name: string;
   kind: string;
+  /** Artikelgruppe (`<K3L-10>`) */
+  typ: string;
   frame: [number, number, number, number];
   shapes: DrawShape[];
   pins: Pin[];
@@ -304,6 +351,7 @@ export interface SymSaved {
   name: string;
   library: string;
   message: string;
+  findings: SymFinding[];
 }
 
 /** Nach einer Änderung an der Bibliothek den neuen Stand holen: Symbol-Explorer und Vorschaubilder folgen sofort. */
@@ -319,4 +367,75 @@ export const sym = {
   /** Zeichnung, Anschlüsse und Felder eines Symbols für die Zeichenfläche (`library`: Bibliothek, in der gesucht wird) */
   draw: (id: string, library: string | null) => invoke<SymDraw>("sym_draw", { id, library }),
   remove: (id: string, library: string | null, force = false) => invoke<string>("sym_delete", { id, library, force }).then(changed),
+  /** Kopie in die Firmenbibliothek (Elektro oder Prinzip), Nummer ab 101 */
+  copy: (id: string) => invoke<SymSaved>("sym_copy", { id }).then(changed),
+  /** Vorlage einer Art als Zeichnung für ein neues Symbol (`letter`: Kennbuchstabe) */
+  template: (key: string, letter: string) => invoke<SymDraw>("sym_template", { key, letter }),
+  /** Zahl der Geräte im offenen Projekt mit diesem Symbol */
+  uses: (id: string) => invoke<number>("sym_uses", { id }),
+  /** Bibliothek, Sektor, Gruppe oder Symbol als Paket (`to` endet auf .kloxysym) oder als .ewl-Ordner ausgeben */
+  exportSymbols: (scope: SymExportScope, to: string) => invoke<SymExportResult>("sym_export", { scope, to }),
+  /** Vorschau des Einlesens: Zielkennungen und Konflikte */
+  importPreview: (source: SymImportSource, target: SymImportTarget) => invoke<SymImportPlan>("sym_import_preview", { source, target }),
+  importApply: (source: SymImportSource, target: SymImportTarget, choices: SymImportChoice[]) => invoke<SymImportResult>("sym_import_apply", { source, target, choices }).then(changed),
+  /** DXF oder SVG als Formen für die Zeichenfläche */
+  importDrawing: (path: string) => invoke<SymDrawingImport>("sym_import_drawing", { path }),
 };
+
+/** Was ausgegeben wird: Bibliothek (Ordner), darin optional Sektor, Gruppe oder Symbol. */
+export interface SymExportScope {
+  library: string;
+  sector?: string | null;
+  group?: string | null;
+  symbol?: string | null;
+}
+export interface SymExportResult {
+  path: string;
+  symbols: number;
+  message: string;
+}
+/** Quelle: Paket, .ewl-Ordner oder .ews (`datei`), oder die Symbole im offenen Projekt */
+export type SymImportSource = { datei: { path: string } } | "projekt";
+/** Ziel: Bibliothek (leer: neue im Firmenordner), Gruppe (leer: die der Quelle) */
+export interface SymImportTarget {
+  library: string;
+  group: string;
+  group_name: string;
+}
+export type SymImportAction = "neu" | "ersetzen" | "ueberspringen";
+export interface SymImportRow {
+  id: string;
+  name: string;
+  kind: string;
+  /** Kennung im Ziel, leer: übersprungen */
+  target_id: string;
+  conflict: boolean;
+  same: boolean;
+  /** schon in einer geladenen Bibliothek */
+  known: boolean;
+  action: SymImportAction;
+}
+export interface SymImportPlan {
+  rows: SymImportRow[];
+  library: string;
+  library_name: string;
+  new_library: boolean;
+  sector: [string, string];
+  unreadable: string[];
+}
+export interface SymImportChoice {
+  id: string;
+  action: SymImportAction;
+}
+export interface SymImportResult {
+  library: string;
+  written: [string, string][];
+  skipped: number;
+  message: string;
+}
+export interface SymDrawingImport {
+  shapes: DrawShape[];
+  skipped: number;
+  scale: number;
+  message: string;
+}

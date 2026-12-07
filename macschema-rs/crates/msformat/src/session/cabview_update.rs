@@ -245,7 +245,7 @@ impl Session {
         // The positions were chosen on the growing list: replay them in the same order.
         {
             let p = self.project_mut().ok_or("kein Projekt")?;
-            let sec = p.main.section_mut("CABINET").ok_or("keine Liste")?;
+            let sec = p.main_mut().section_mut("CABINET").ok_or("keine Liste")?;
             let bx = sec.records_mut().find(|r| r.head_value().trim() == ort).ok_or("keine Liste")?;
             for (pos, id) in &inserts {
                 // line index of the pos-th `sym` line (or after the last one)

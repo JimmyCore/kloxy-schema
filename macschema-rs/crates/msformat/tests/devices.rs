@@ -103,7 +103,7 @@ fn the_directory_follows_changes_of_the_project_file() {
     let before = s.devices();
     assert!(std::sync::Arc::ptr_eq(&before, &s.devices()), "unverändert: aus dem Zwischenspeicher");
     let p = s.project_mut().unwrap();
-    let k = p.main.section_mut("KENNZEICHEN").unwrap().records_mut().find(|r| r.get_str("txt").is_some_and(|t| t.trim() == "101Q1")).unwrap();
+    let k = std::sync::Arc::make_mut(&mut p.main).section_mut("KENNZEICHEN").unwrap().records_mut().find(|r| r.get_str("txt").is_some_and(|t| t.trim() == "101Q1")).unwrap();
     k.set("txt", "101Q9");
     let after = s.devices();
     assert!(after.by_tag("101Q9").is_some() && after.by_tag("101Q1").is_none());

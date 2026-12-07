@@ -91,7 +91,7 @@ fn the_overview_lists_the_library_and_the_selection() {
     assert!(o.groups.iter().any(|g| g.code == "B" && g.name.contains("Fühler")));
     assert!(o.libraries.iter().any(|l| l.editable && l.path == lib.display().to_string()));
     assert!(o.libraries.iter().filter(|l| l.editable).count() <= 2, "die Grundbibliotheken sind nur lesbar");
-    assert!(o.kinds.iter().any(|(k, _)| k == "MGer_B"));
+    assert!(o.kinds.iter().any(|k| k.kind == "MGer_*" && k.letter == "B"));
     assert_eq!(o.selection.kind, "nichts");
     // das Fenster nennt die Bibliothek nur zum Anzeigen: bearbeitbar ist dort allein die Firmenbibliothek
     let shown = se::overview(&w, Some(lib.to_str().unwrap()), "", false);
@@ -439,4 +439,176 @@ fn the_ai_may_not_use_libraries_outside_the_allowed_folders() {
     // ohne KI geht es durch
     let r = exec_arg(&mut w, "sym.edit", Some(&format!("aktion=liste;bibliothek={lib_s}")));
     assert!(r.ok, "{}", r.message);
+}
+
+#[test]
+fn a_symbol_is_copied_into_its_group_and_survives_the_refresh() {
+    let company = std::env::temp_dir().join(format!("mscore-se-firma-kopie-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&company);
+    let elektro = msproject::elektrosymbols::create_electro_library(&company).unwrap();
+    let hlk = msproject::fieldsymbols::create_company_library(&company).unwrap();
+    let mut w = open("kopie", &hlk);
+    let mut paths = library_paths();
+    paths.extend([elektro.clone(), hlk.clone()]);
+    w.book = SymbolBook::load(&paths);
+
+    // Schütz der Firma Elektro: Kopie in derselben Gruppe, Nummer ab 101, Name mit „(Kopie)“
+    let s = se::copy_symbol(&mut w, "FEK001", Some(elektro.to_str().unwrap())).unwrap();
+    assert_eq!(s.id, "FEK101");
+    let (orig, copy) = (spec_from_file(&load(&elektro, "FEK001")), spec_from_file(&load(&elektro, "FEK101")));
+    assert!(copy.name.ends_with("(Kopie)"), "{}", copy.name);
+    assert_eq!((copy.kind.as_str(), copy.pins.len()), (orig.kind.as_str(), orig.pins.len()));
+    let groups = read_groups(&elektro, "FE");
+    assert_eq!(groups.iter().filter(|g| g.0 == "K").count(), 1, "{groups:?}");
+    // das Symbolbuch kennt die Kopie sofort
+    assert!(w.book.find("FEK101").is_some());
+
+    // der Programmstart erneuert die mitgelieferten Symbole, die Kopie bleibt
+    msproject::elektrosymbols::create_electro_library(&company).unwrap();
+    assert!(Library::open(&elektro).find("FEK101").is_some(), "Kopie überlebt das Erneuern");
+
+    // über den Befehl, in die HLK-Bibliothek
+    let r = exec_arg(&mut w, "sym.edit", Some(&format!("aktion=kopieren;id=FHB002;bibliothek={}", hlk.display())));
+    assert!(r.ok, "{}", r.message);
+    assert!(Library::open(&hlk).find("FHB101").is_some(), "{}", r.message);
+    assert!(se::copy_symbol(&mut w, "ZZZ999", Some(elektro.to_str().unwrap())).unwrap_err().contains("in keiner Bibliothek"));
+}
+
+/// Neues Symbol aus der Vorlage einer Art: Kontaktspiegel, Anschlüsse und Felder kommen mit, Artikelgruppe und Felder
+/// lassen sich setzen, die Prüfung meldet, was der Art fehlt.
+#[test]
+fn a_new_symbol_from_a_kind_template_brings_pins_fields_and_the_contact_mirror() {
+    let lib = library("vorlage");
+    let mut w = open("vorlage", &lib);
+    let l = lib.display().to_string();
+    let s = se::save_selection(
+        &mut w,
+        &SaveInput { library: l.clone(), template: "hauptelement".into(), kind: Some("MKon_K".into()), group: "K".into(), typ: Some("K-PROBE".into()), ..input("Schütz Probe") },
+    )
+    .unwrap();
+    let spec = spec_from_file(&load(&lib, &s.id));
+    assert_eq!((spec.kind.as_str(), spec.typ.as_str()), ("MKon_K", "<K-PROBE>"));
+    assert_eq!(spec.pins.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["A1", "A2"]);
+    assert!(!spec.extra.is_empty(), "Kontaktspiegel der Vorlage");
+    assert!(s.findings.iter().all(|f| !f.error), "{:?}", s.findings);
+
+    // Felder verschieben, eines dazu, Artikelgruppe leeren; Zeichnung bleibt
+    let d = se::symbol_draw(&mut w, &s.id, Some(&l)).unwrap();
+    assert_eq!(d.typ, "<K-PROBE>");
+    let mut boxes = d.fields.clone();
+    boxes[0].rect[0] -= 10.0;
+    boxes.push(se::DrawField { kind: "sBez".into(), rect: [-80.0, -70.0, 60.0, 12.0], size: 12.0, just: 2, ..Default::default() });
+    let e = se::edit_symbol(&mut w, &EditInput { id: s.id.clone(), library: l.clone(), typ: Some(String::new()), field_boxes: Some(boxes.clone()), ..Default::default() }).unwrap();
+    let spec2 = spec_from_file(&load(&lib, &e.id));
+    assert_eq!(spec2.fields.len(), spec.fields.len() + 1);
+    assert_eq!(spec2.fields[0].rect[0], spec.fields[0].rect[0] - 10.0);
+    assert_eq!(spec2.fields[0].style.is_some(), spec.fields[0].style.is_some(), "Stil des alten Felds bleibt");
+    assert!(spec2.typ.is_empty());
+    assert_eq!(spec2.extra.len(), spec.extra.len());
+    // unbekanntes Feld wird abgelehnt
+    boxes.push(se::DrawField { kind: "sXyz".into(), rect: [0.0, 0.0, 10.0, 10.0], size: 12.0, ..Default::default() });
+    assert!(se::edit_symbol(&mut w, &EditInput { id: s.id.clone(), library: l.clone(), field_boxes: Some(boxes), ..Default::default() }).is_err());
+
+    // Prüfung ohne Speichern: Kontakt mit einem Anschluss neben dem Raster, doppeltem Namen und ohne Lage-Feld
+    let draft = SaveInput {
+        library: l.clone(),
+        template: "schliesser".into(),
+        kind: Some("LKon_NC".into()),
+        pins: Some(vec![PinInput { name: "13".into(), x: 0.0, y: 0.0, src: None }, PinInput { name: "13".into(), x: 1.0, y: -40.0, src: None }]),
+        field_boxes: Some(vec![se::DrawField { kind: "sKen".into(), rect: [-57.0, -32.0, 50.0, 18.0], size: 18.0, just: 2, ..Default::default() }]),
+        ..input("Kontakt Probe")
+    };
+    let before = Library::open(&lib).sectors.iter().flat_map(|s| &s.groups).map(|g| g.items.len()).sum::<usize>();
+    let f = se::check_save(&mut w, &draft).unwrap();
+    let errs: Vec<&str> = f.iter().filter(|x| x.error).map(|x| x.text.as_str()).collect();
+    assert!(errs.iter().any(|t| t.contains("Raster")), "{errs:?}");
+    assert!(errs.iter().any(|t| t.contains("mehrmals")), "{errs:?}");
+    assert!(errs.iter().any(|t| t.contains("Lage")), "{errs:?}");
+    assert_eq!(Library::open(&lib).sectors.iter().flat_map(|s| &s.groups).map(|g| g.items.len()).sum::<usize>(), before, "Prüfen schreibt nichts");
+    // Vorlage per Befehl (KI)
+    let r = exec_arg(&mut w, "sym.edit", Some(&format!("aktion=speichern;vorlage=klemme.folgende;art=mKle_X;gruppe=X;name=Klemme Probe;bibliothek={l}")));
+    assert!(r.ok, "{}", r.message);
+}
+
+/// Vieleck und Bogen lassen sich in der Zeichenfläche neu anlegen und ändern.
+#[test]
+fn polygons_and_arcs_are_drawn_and_read_back() {
+    let lib = library("vieleck");
+    let mut w = open("vieleck", &lib);
+    let l = lib.display().to_string();
+    let draw = vec![
+        DrawShape { kind: "poly".into(), pts: vec![[0.0, 0.0], [10.0, 0.0], [5.0, 10.0]], closed: true, filled: true, width: 1.0, ..Default::default() },
+        DrawShape { kind: "arc".into(), nums: vec![-10.0, -10.0, 20.0, 20.0, 90.0, 180.0], width: 1.0, ..Default::default() },
+    ];
+    let s = se::save_selection(&mut w, &SaveInput { library: l.clone(), draw: Some(draw), group: "E".into(), ..input("Vieleck und Bogen") }).unwrap();
+    let d = se::symbol_draw(&mut w, &s.id, Some(&l)).unwrap();
+    assert_eq!(d.shapes.iter().map(|x| x.kind.as_str()).collect::<Vec<_>>(), ["poly", "arc"]);
+    assert_eq!(d.shapes[0].pts.len(), 3);
+    assert!(d.shapes[0].closed && d.shapes[0].filled);
+    assert_eq!(d.shapes[1].nums, [-10.0, -10.0, 20.0, 20.0, 90.0, 180.0]);
+    // ändern: Punkt verschieben, Bogen kürzer
+    let mut shapes = d.shapes.clone();
+    shapes[0].pts[2] = [5.0, 20.0];
+    shapes[1].nums[5] = 90.0;
+    let e = se::edit_symbol(&mut w, &EditInput { id: s.id.clone(), library: l.clone(), draw: Some(shapes), ..Default::default() }).unwrap();
+    let d2 = se::symbol_draw(&mut w, &e.id, Some(&l)).unwrap();
+    assert_eq!(d2.shapes[0].pts[2], [5.0, 20.0]);
+    assert_eq!(d2.shapes[1].nums[5], 90.0);
+    assert!(d2.frame[1] + d2.frame[3] >= 20.0, "Rahmen wächst mit");
+    // die Vorlage einer Art liest sich als Zeichnung
+    let t = se::template_draw("geraet", "M").unwrap();
+    assert_eq!((t.kind.as_str(), t.pins.len()), ("MGer_M", 2));
+    assert!(se::template_draw("nichts", "").is_err());
+}
+
+/// Im Projekt ersetzen: alle Geräte mit einem Symbol auf ein anderes umstellen, ein Rückgängig-Schritt. Am
+/// Beispielprojekt Mehrzweckhalle Nord (Prinzipsymbole der Firma HLK), auch über den Befehl der KI.
+#[test]
+fn replace_in_project_switches_every_device_in_one_step() {
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../marketing/demo-aufnahmen/projekt/stand-3/Mehrzweckhalle_Nord.ewf");
+    let tmp = std::env::temp_dir().join(format!("mscore-se-ersetzen-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    let proj = tmp.join("Mehrzweckhalle_Nord.ewf");
+    copy_dir(&src, &proj);
+    let lib = msproject::fieldsymbols::create_company_library(&tmp.join("firma")).unwrap();
+    let mut w = Workspace::open(&proj);
+    assert!(w.is_open(), "{:?}", w.error);
+    let mut paths = library_paths();
+    paths.push(lib.clone());
+    w.book = SymbolBook::load(&paths);
+    let l = lib.display().to_string();
+
+    let old = "FHP039";
+    let n = se::project_uses(&mut w, old);
+    assert!(n >= 1, "das Beispielprojekt benutzt {old}");
+    let copy = se::copy_symbol(&mut w, old, Some(&l)).unwrap();
+    assert_eq!(se::project_uses(&mut w, &copy.id), 0);
+    let linked = |w: &Workspace, sign: &str| {
+        let s = w.session.as_ref().unwrap();
+        s.devices().placements().iter().filter(|p| p.symbol == sign && p.master.is_some()).count()
+    };
+    let before = linked(&w, old);
+    assert!(before >= 1, "im Beispielprojekt ist der Fühler mit seinem Gerät verknüpft");
+    let msg = se::replace_in_project(&mut w, old, &copy.id).unwrap();
+    assert!(msg.starts_with(&format!("{n} Geräte")), "{msg}");
+    assert_eq!(linked(&w, &copy.id), before, "die Verknüpfung zum Gerät bleibt");
+    // Kontextmenü „Symbol bearbeiten“: ein umgestelltes Gerät wählen, es nennt die Kopie und die Firmenbibliothek
+    let (page, sym) = {
+        let s = w.session.as_mut().unwrap();
+        let r = s.project().unwrap().symbols().find(|r| r.get_str("sign").map(|x| x.trim() == copy.id).unwrap_or(false)).unwrap();
+        let sym = msformat::project::rec_index(r);
+        (s.locate(kxmodel::PlacementId::from_i64(sym)).unwrap().0, sym)
+    };
+    assert!(exec_arg(&mut w, "sel.set", Some(&format!("blatt={page};sym={sym}"))).ok);
+    let (id, root) = se::selected_symbol(&w).unwrap();
+    assert_eq!((id.as_str(), root.display().to_string()), (copy.id.as_str(), l.clone()));
+    assert_eq!((se::project_uses(&mut w, old), se::project_uses(&mut w, &copy.id)), (0, n));
+    assert!(w.undo(), "ein Schritt");
+    assert_eq!((se::project_uses(&mut w, old), se::project_uses(&mut w, &copy.id)), (n, 0));
+    // über den Befehl; ohne Treffer eine klare Absage
+    let r = exec_arg(&mut w, "sym.edit", Some(&format!("aktion=ersetzen;alt={old};id={};bibliothek={l}", copy.id)));
+    assert!(r.ok, "{}", r.message);
+    assert_eq!(se::project_uses(&mut w, &copy.id), n);
+    let r = exec_arg(&mut w, "sym.edit", Some(&format!("aktion=ersetzen;alt={old};id={};bibliothek={l}", copy.id)));
+    assert!(!r.ok && r.message.contains("Kein Gerät"), "{}", r.message);
 }

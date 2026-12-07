@@ -10,6 +10,10 @@
 //! Across objects and pages a potential continues through terminals
 //! (`…Kle…`), two-pole cable cores (`…Kab…`) and interruption points
 //! (`lAbb_*`, joined with their counterpart).
+//!
+//! **Einmal je Stand** (Tempo-Plan P4): `Session::potentials` hält die Blattnetze je Blatt und Blatt-Stand und die
+//! Potentiale je Projektstand. Nach einer Änderung baut nur das geänderte Blatt sein Netz neu; wer danach fragt
+//! (Nachlauf, Navigator, Befunde, E/A-Liste), bekommt dieselben Potentiale.
 
 use super::xref::master_of;
 use super::Session;
@@ -17,6 +21,7 @@ use crate::doc::Doc;
 use crate::project::rec_index;
 use kxmodel::ElementId;
 use std::collections::{BTreeSet, HashMap, HashSet};
+use std::sync::Arc;
 
 type Pt = (i64, i64);
 
@@ -432,7 +437,8 @@ pub struct Finding {
 /// Potentials of the whole project: page nets joined across objects and pages.
 #[derive(Clone, Debug, Default)]
 pub struct Potentials {
-    pub graphs: HashMap<i64, PageGraph>,
+    /// Blattnetze je Blatt (geteilt mit dem Zwischenspeicher; ein Prinzipschema hat ein leeres)
+    pub graphs: HashMap<i64, Arc<PageGraph>>,
     /// potential id per (page, page net)
     pub of_net: HashMap<(i64, usize), usize>,
     /// names per potential (connection names of interruption points, e.g. "L1")
@@ -463,6 +469,8 @@ impl Potentials {
                 v.extend(net.dots.iter().copied());
             }
         }
+        // feste Reihenfolge (die Netze eines Blatts entstehen über eine HashMap)
+        v.sort_unstable();
         v
     }
 
@@ -501,6 +509,42 @@ fn is_break(kind: &str) -> bool {
     kind.to_ascii_lowercase().starts_with("labb")
 }
 
+/// Zwischenspeicher der Netze einer Sitzung (`Session::potentials`).
+#[derive(Default)]
+pub(crate) struct NetCache {
+    /// je Blatt: Stand des Blatts, ob es als Prinzipschema gilt, sein Blattnetz
+    graphs: HashMap<i64, (u64, bool, Arc<PageGraph>)>,
+    /// je Blatt: Stand und ob der Inhalt nach einem Prinzipschema aussieht (mehr Symbole ohne Art als Geräte)
+    looks: HashMap<i64, (u64, bool)>,
+    /// die Potentiale und der Stand, aus dem sie gebaut sind
+    pot: Option<(NetStamp, Arc<Potentials>)>,
+    /// Kanalbericht zu diesen Potentialen (`Session::channel_report`)
+    pub(crate) chan: Option<(Arc<Potentials>, Arc<super::chantext::ChanReport>)>,
+    /// je Blatt die Verbindungsprüfung zu seinem Blattnetz
+    checks: HashMap<i64, (Arc<PageGraph>, Arc<PageCheck>)>,
+}
+
+/// Stand des Projekts für die Netze: je Blatt (Nummer, Stand, Prinzipschema) und der Stand der Projektdatei.
+#[derive(PartialEq)]
+struct NetStamp {
+    pages: Vec<(i64, u64, bool)>,
+    main: u64,
+}
+
+/// Zeigt der Inhalt ein Prinzipschema? Mindestens zwei Symbole ohne Art und mehr davon als Geräte (ein einzelnes
+/// Symbol ohne Art, ein Logo oder ein Stempel, macht noch keines).
+fn looks_principle(doc: &Doc) -> bool {
+    let (mut princ, mut dev) = (0, 0);
+    for o in doc.objects.iter().filter(|o| o.raw_kind() == "Symb") {
+        if o.raw_get("kind").map(|k| k.trim().is_empty()).unwrap_or(true) {
+            princ += 1;
+        } else {
+            dev += 1;
+        }
+    }
+    princ >= 2 && princ > dev
+}
+
 impl Session {
     /// Is this page a principle diagram (pipes, ducts, symbols without a tag), not an electrical
     /// schematic? The person's choice (`sheet_kind_override`) comes first; else a page title with
@@ -510,30 +554,51 @@ impl Session {
         if let Some(k) = self.sheet_kind_override.get(&num) {
             return *k;
         }
-        let titled = self.page_list().iter().find(|p| p.0 == num).is_some_and(|p| p.1.to_lowercase().contains("prinzip"));
+        let titled = match self.project() {
+            Some(p) => p.page_by_num(num).is_some_and(|pg| pg.txt.to_lowercase().contains("prinzip")),
+            None => self.title().to_lowercase().contains("prinzip"),
+        };
         if titled {
             return true;
         }
         let Some(doc) = self.doc(num) else { return false };
-        let (mut princ, mut dev) = (0, 0);
-        for o in doc.objects.iter().filter(|o| o.raw_kind() == "Symb") {
-            if o.raw_get("kind").map(|k| k.trim().is_empty()).unwrap_or(true) {
-                princ += 1;
-            } else {
-                dev += 1;
+        let mut cache = self.nets_cache.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((gen, looks)) = cache.looks.get(&num) {
+            if *gen == doc.gen() {
+                return *looks;
             }
         }
-        // one stray symbol without a kind (a logo, a stamp) does not make a principle diagram
-        princ >= 2 && princ > dev
+        let looks = looks_principle(doc);
+        cache.looks.insert(num, (doc.gen(), looks));
+        looks
     }
 
     /// Nets of all pages joined to potentials. Loads all pages. Principle diagrams get an empty graph.
-    pub fn potentials(&mut self) -> std::io::Result<Potentials> {
+    /// Einmal je Stand: ohne Änderung seit der letzten Frage dieselben Potentiale, nach einer Änderung bauen nur
+    /// geänderte Blätter ihr Netz neu (siehe Modulbeschreibung).
+    pub fn potentials(&mut self) -> std::io::Result<Arc<Potentials>> {
         let nums: Vec<i64> = self.page_list().iter().map(|p| p.0).collect();
-        let mut pot = Potentials::default();
         for n in &nums {
             self.ensure_loaded(*n)?;
-            let graph = if self.is_principle_sheet(*n) { PageGraph::default() } else { page_graph(&self.pages[n].doc) };
+        }
+        let pages: Vec<(i64, u64, bool)> = nums.iter().map(|n| (*n, self.pages[n].doc.gen(), self.is_principle_sheet(*n))).collect();
+        let stamp = NetStamp { pages, main: self.main_gen };
+        // gesperrt nur zum Nachsehen und Ablegen: rechnet ein Arbeiter auf einer Lese-Kopie, wartet der Kern nicht
+        let known = {
+            let cache = self.nets_cache.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some((st, pot)) = &cache.pot {
+                if *st == stamp {
+                    return Ok(pot.clone());
+                }
+            }
+            cache.graphs.clone()
+        };
+        let mut pot = Potentials::default();
+        for (n, gen, princ) in &stamp.pages {
+            let graph = match known.get(n) {
+                Some((g, p, graph)) if g == gen && p == princ => graph.clone(),
+                _ => Arc::new(if *princ { PageGraph::default() } else { page_graph(&self.pages[n].doc) }),
+            };
             pot.graphs.insert(*n, graph);
         }
         // index all page nets
@@ -593,6 +658,11 @@ impl Session {
         pot.masters = masters;
         pot.sym_names =
             self.project().map(|p| p.symbols().map(|s| (crate::devices::placement_id(rec_index(s)), s.get_str("name").unwrap_or_default().trim().to_string())).collect()).unwrap_or_default();
+        let pot = Arc::new(pot);
+        let mut cache = self.nets_cache.lock().unwrap_or_else(|e| e.into_inner());
+        // nur die Blätter dieses Stands behalten (gelöschte fallen weg)
+        cache.graphs = stamp.pages.iter().map(|(n, gen, princ)| (*n, (*gen, *princ, pot.graphs[n].clone()))).collect();
+        cache.pot = Some((stamp, pot.clone()));
         Ok(pot)
     }
 
@@ -600,8 +670,7 @@ impl Session {
     pub fn check_connections(&mut self) -> std::io::Result<Vec<Finding>> {
         let pot = self.potentials()?;
         let mut out: Vec<Finding> = Vec::new();
-        let kinds: HashMap<kxmodel::PlacementId, String> =
-            self.project().map(|p| p.symbols().map(|s| (crate::devices::placement_id(rec_index(s)), s.get_str("kind").unwrap_or_default().trim().to_string())).collect()).unwrap_or_default();
+        let kinds = &pot.kinds;
         let nums: Vec<i64> = self.page_list().iter().map(|p| p.0).collect();
         for n in &nums {
             // a principle diagram has pipes, no wires: nothing to check
@@ -609,121 +678,43 @@ impl Session {
                 continue;
             }
             let g = &pot.graphs[n];
-            let doc = &self.pages[n].doc;
-            let mut f = |sev: Severity, objs: Vec<ElementId>, at: Option<[f64; 2]>, text: String| out.push(Finding { severity: sev, page: *n, objs, at, text });
-            // how many wire ends meet at each point
-            let mut ends: HashMap<Pt, Vec<ElementId>> = HashMap::new();
-            for &Seg { id: i, a, b, .. } in &g.segs {
-                if a == b {
-                    f(Severity::Warning, vec![i], Some(unkey(a)), "Leitung ohne Länge".into());
+            let known = self.nets_cache.lock().unwrap_or_else(|e| e.into_inner()).checks.get(n).filter(|(og, _)| Arc::ptr_eq(og, g)).map(|(_, c)| c.clone());
+            let check = match known {
+                Some(c) => c,
+                None => {
+                    let c = Arc::new(page_check(*n, g, &self.pages[n].doc));
+                    self.nets_cache.lock().unwrap_or_else(|e| e.into_inner()).checks.insert(*n, (g.clone(), c.clone()));
+                    c
+                }
+            };
+            out.extend(check.fixed.iter().cloned());
+            // Kurzschluss und offene Anschlüsse hängen von der Geräteart (Projektdatei) ab: hier gefiltert
+            let kind = |s: kxmodel::PlacementId| kinds.get(&s).map(|k| k.as_str()).unwrap_or("");
+            let mut tags: HashMap<kxmodel::PlacementId, String> = HashMap::new();
+            for c in &check.shorts {
+                let k = kind(c.sym);
+                if k.contains("Kle") || k.contains("Kab") || is_break(k) {
                     continue;
                 }
-                ends.entry(a).or_default().push(i);
-                ends.entry(b).or_default().push(i);
+                let tag = tags.entry(c.sym).or_insert_with(|| self.tag_of(c.sym, *n));
+                out.push(Finding {
+                    severity: Severity::Error,
+                    page: *n,
+                    objs: c.objs.clone(),
+                    at: Some(c.at),
+                    text: format!("Kurzschluss: {tag} {}–{} ist überbrückt (beide Anschlüsse auf derselben Leitung)", c.names.0, c.names.1),
+                });
             }
-            // Fortsetzungszeichen „//“: schräge Striche über den Leitungsenden (Leitung geht im Feld weiter). Ein Ende darauf
-            // ist gewollt offen und kein Abzweig.
-            let marks: Vec<(Pt, Pt)> = doc
-                .objects
-                .iter()
-                .filter(|o| o.raw_kind() == "Line")
-                .filter_map(|o| o.raw_nums("line").filter(|v| v.len() >= 4).map(|v| (key([v[0], v[1]]), key([v[2], v[3]]))))
-                .filter(|(a, b)| a.0 != b.0 && a.1 != b.1)
-                .collect();
-            let on_mark = |p: Pt| marks.iter().any(|(a, b)| near_segment(p, *a, *b, 10.0));
-            let mut reported: HashSet<Pt> = HashSet::new();
-            let mut end_keys: Vec<&Pt> = ends.keys().collect();
-            end_keys.sort();
-            for p in end_keys {
-                let wires = &ends[p];
-                if g.pins.contains_key(p) || g.dots.contains_key(p) || g.ports.contains_key(p) || on_mark(*p) {
+            for c in &check.loose {
+                if is_break(kind(c.sym)) {
                     continue;
                 }
-                let through: Vec<&Seg> = g.segs.iter().filter(|s| on_segment(*p, s.a, s.b)).collect();
-                // Bündel-Darstellung: Einzelleitungen münden in eine dicke Sammelleitung (lsize ≥ 2), ohne Abzweig
-                if !through.is_empty() && through.iter().all(|s| s.width >= 1.9) {
-                    continue;
-                }
-                let middle: Vec<ElementId> = through.iter().map(|s| s.id).collect();
-                let has_pins = |w: &ElementId| g.net_of_obj.get(w).map(|k| !g.nets[*k].pins.is_empty()).unwrap_or(false);
-                if !middle.is_empty() && (wires.iter().any(has_pins) || middle.iter().any(has_pins)) {
-                    let mut objs = wires.clone();
-                    objs.extend(middle);
-                    f(Severity::Error, objs, Some(unkey(*p)), "Abzweig ohne Verbindungspunkt: die Leitung endet auf einer anderen, ist aber nicht verbunden".into());
-                    reported.insert(*p);
-                } else if wires.len() == 1 && g.net_of_obj.get(&wires[0]).map(|k| !g.nets[*k].pins.is_empty()).unwrap_or(false) {
-                    f(Severity::Warning, wires.clone(), Some(unkey(*p)), "Offenes Leitungsende".into());
-                }
+                let tag = tags.entry(c.sym).or_insert_with(|| self.tag_of(c.sym, *n));
+                out.push(Finding { severity: Severity::Info, page: *n, objs: c.objs.clone(), at: Some(c.at), text: format!("Anschluss {} von {tag} ist nicht angeschlossen", c.names.0) });
             }
-            // dots that join nothing
-            for (p, &i) in &g.dots {
-                let branches = ends.get(p).map(|v| v.len()).unwrap_or(0) + g.segs.iter().filter(|s| on_segment(*p, s.a, s.b)).count() * 2;
-                if branches == 0 {
-                    f(Severity::Warning, vec![i], Some(unkey(*p)), "Verbindungspunkt liegt auf keiner Leitung".into());
-                } else if branches < 3 && !g.pins.contains_key(p) {
-                    f(Severity::Info, vec![i], Some(unkey(*p)), "Verbindungspunkt ohne Abzweig (überflüssig)".into());
-                }
-            }
-            // overlapping wires on the same axis
-            for (x, &Seg { id: i, a, b, .. }) in g.segs.iter().enumerate() {
-                for &Seg { id: j, a: c, b: d, .. } in &g.segs[x + 1..] {
-                    let horiz = a.1 == b.1 && c.1 == d.1 && a.1 == c.1 && a.0 != b.0 && c.0 != d.0;
-                    let vert = a.0 == b.0 && c.0 == d.0 && a.0 == c.0 && a.1 != b.1 && c.1 != d.1;
-                    let ov = if horiz {
-                        a.0.max(b.0).min(c.0.max(d.0)) - a.0.min(b.0).max(c.0.min(d.0))
-                    } else if vert {
-                        a.1.max(b.1).min(c.1.max(d.1)) - a.1.min(b.1).max(c.1.min(d.1))
-                    } else {
-                        0
-                    };
-                    if ov > 0 {
-                        f(Severity::Warning, vec![i, j], Some(unkey(c)), "Leitungen liegen übereinander".into());
-                    }
-                }
-            }
-            // device with two connections on the same net (bridged / short circuit)
-            let mut per_sym: HashMap<kxmodel::PlacementId, Vec<(usize, &PinRef)>> = HashMap::new();
-            for (k, net) in g.nets.iter().enumerate() {
-                for p in &net.pins {
-                    per_sym.entry(p.sym).or_default().push((k, p));
-                }
-            }
-            let mut syms: Vec<&kxmodel::PlacementId> = per_sym.keys().collect();
-            syms.sort();
-            for s in syms {
-                let kind = kinds.get(s).map(|k| k.as_str()).unwrap_or("");
-                if kind.contains("Kle") || kind.contains("Kab") || is_break(kind) {
-                    continue;
-                }
-                let pins = &per_sym[s];
-                for (x, (k1, p1)) in pins.iter().enumerate() {
-                    for (k2, p2) in &pins[x + 1..] {
-                        if k1 == k2 && key(p1.pt) != key(p2.pt) && !g.nets[*k1].wires.is_empty() && switch_pair(&p1.name, &p2.name) {
-                            let tag = self.tag_of(*s, *n);
-                            f(Severity::Error, vec![p1.obj, p2.obj], Some(p1.pt), format!("Kurzschluss: {tag} {}–{} ist überbrückt (beide Anschlüsse auf derselben Leitung)", p1.name, p2.name));
-                        }
-                    }
-                }
-            }
-            // connections without wire (only devices that are wired elsewhere)
-            for (k, net) in g.nets.iter().enumerate() {
-                if !net.wires.is_empty() || net.pins.len() != 1 {
-                    continue;
-                }
-                let p = &net.pins[0];
-                // die zweite Seite einer Klemme (`sPnt`) darf frei bleiben
-                if p.side {
-                    continue;
-                }
-                let kind = kinds.get(&p.sym).map(|k| k.as_str()).unwrap_or("");
-                let wired = per_sym.get(&p.sym).map(|v| v.iter().any(|(k2, _)| *k2 != k && !g.nets[*k2].wires.is_empty())).unwrap_or(false);
-                if wired && !is_break(kind) {
-                    let tag = self.tag_of(p.sym, *n);
-                    f(Severity::Info, vec![p.obj], Some(p.pt), format!("Anschluss {} von {tag} ist nicht angeschlossen", p.name));
-                }
-            }
-            let _ = reported;
         }
+        // Prüfungen gelöschter Blätter fallen weg
+        self.nets_cache.lock().unwrap_or_else(|e| e.into_inner()).checks.retain(|n, _| pot.graphs.contains_key(n));
         // different source potentials in one net (L1 with N, L1 with L2 …)
         let mut seen: HashSet<usize> = HashSet::new();
         for n in &nums {
@@ -750,11 +741,13 @@ impl Session {
         // project: interruption points without counterpart
         if let Some(p) = self.project() {
             let has_back: HashSet<i64> = p.symbols().filter_map(master_of).collect();
+            // (ein fehlendes Gegenstück liesse `p.sym` linear suchen: einmal alle Nummern)
+            let ids: HashSet<i64> = p.symbols().map(rec_index).collect();
             let mut list = Vec::new();
             for s in p.symbols() {
                 let kind = s.get_str("kind").unwrap_or_default();
                 let id = rec_index(s);
-                if is_break(kind.trim()) && master_of(s).and_then(|m| p.sym(m)).is_none() && !has_back.contains(&id) {
+                if is_break(kind.trim()) && !master_of(s).is_some_and(|m| ids.contains(&m)) && !has_back.contains(&id) {
                     if let Some(page) = s.get_str("pge").and_then(|x| x.trim().parse().ok()).and_then(|i| p.page_by_index(i)).map(|pg| pg.num) {
                         list.push((page, id, s.get_str("ans").unwrap_or_default()));
                     }
@@ -799,6 +792,137 @@ impl Session {
             t
         }
     }
+}
+
+/// Ein Anschluss-Befund, bevor die Geräteart bekannt ist: Kurzschluss (zwei Anschlüsse) oder offener Anschluss.
+#[derive(Clone, Debug)]
+struct PinCheck {
+    sym: kxmodel::PlacementId,
+    objs: Vec<ElementId>,
+    at: [f64; 2],
+    names: (String, String),
+}
+
+/// Die Verbindungsprüfung eines Blatts, einmal je Blattnetz (also je Blatt-Stand).
+#[derive(Clone, Debug, Default)]
+pub(crate) struct PageCheck {
+    /// Befunde, die nur vom Blatt abhängen
+    fixed: Vec<Finding>,
+    shorts: Vec<PinCheck>,
+    loose: Vec<PinCheck>,
+}
+
+/// Prüft ein Blatt: offene Enden, Abzweige ohne Punkt, Punkte, übereinanderliegende Leitungen, dazu die Kandidaten für
+/// Kurzschluss und offene Anschlüsse.
+fn page_check(page: i64, g: &PageGraph, doc: &Doc) -> PageCheck {
+    let mut pc = PageCheck::default();
+    let mut f = |sev: Severity, objs: Vec<ElementId>, at: Option<[f64; 2]>, text: String| pc.fixed.push(Finding { severity: sev, page, objs, at, text });
+    // how many wire ends meet at each point
+    let mut ends: HashMap<Pt, Vec<ElementId>> = HashMap::new();
+    for &Seg { id: i, a, b, .. } in &g.segs {
+        if a == b {
+            f(Severity::Warning, vec![i], Some(unkey(a)), "Leitung ohne Länge".into());
+            continue;
+        }
+        ends.entry(a).or_default().push(i);
+        ends.entry(b).or_default().push(i);
+    }
+    // Fortsetzungszeichen „//“: schräge Striche über den Leitungsenden (Leitung geht im Feld weiter). Ein Ende darauf
+    // ist gewollt offen und kein Abzweig.
+    let marks: Vec<(Pt, Pt)> = doc
+        .objects
+        .iter()
+        .filter(|o| o.raw_kind() == "Line")
+        .filter_map(|o| o.raw_nums("line").filter(|v| v.len() >= 4).map(|v| (key([v[0], v[1]]), key([v[2], v[3]]))))
+        .filter(|(a, b)| a.0 != b.0 && a.1 != b.1)
+        .collect();
+    let on_mark = |p: Pt| marks.iter().any(|(a, b)| near_segment(p, *a, *b, 10.0));
+    let mut reported: HashSet<Pt> = HashSet::new();
+    let mut end_keys: Vec<&Pt> = ends.keys().collect();
+    end_keys.sort();
+    for p in end_keys {
+        let wires = &ends[p];
+        if g.pins.contains_key(p) || g.dots.contains_key(p) || g.ports.contains_key(p) || on_mark(*p) {
+            continue;
+        }
+        let through: Vec<&Seg> = g.segs.iter().filter(|s| on_segment(*p, s.a, s.b)).collect();
+        // Bündel-Darstellung: Einzelleitungen münden in eine dicke Sammelleitung (lsize ≥ 2), ohne Abzweig
+        if !through.is_empty() && through.iter().all(|s| s.width >= 1.9) {
+            continue;
+        }
+        let middle: Vec<ElementId> = through.iter().map(|s| s.id).collect();
+        let has_pins = |w: &ElementId| g.net_of_obj.get(w).map(|k| !g.nets[*k].pins.is_empty()).unwrap_or(false);
+        if !middle.is_empty() && (wires.iter().any(has_pins) || middle.iter().any(has_pins)) {
+            let mut objs = wires.clone();
+            objs.extend(middle);
+            f(Severity::Error, objs, Some(unkey(*p)), "Abzweig ohne Verbindungspunkt: die Leitung endet auf einer anderen, ist aber nicht verbunden".into());
+            reported.insert(*p);
+        } else if wires.len() == 1 && g.net_of_obj.get(&wires[0]).map(|k| !g.nets[*k].pins.is_empty()).unwrap_or(false) {
+            f(Severity::Warning, wires.clone(), Some(unkey(*p)), "Offenes Leitungsende".into());
+        }
+    }
+    // dots that join nothing
+    for (p, &i) in &g.dots {
+        let branches = ends.get(p).map(|v| v.len()).unwrap_or(0) + g.segs.iter().filter(|s| on_segment(*p, s.a, s.b)).count() * 2;
+        if branches == 0 {
+            f(Severity::Warning, vec![i], Some(unkey(*p)), "Verbindungspunkt liegt auf keiner Leitung".into());
+        } else if branches < 3 && !g.pins.contains_key(p) {
+            f(Severity::Info, vec![i], Some(unkey(*p)), "Verbindungspunkt ohne Abzweig (überflüssig)".into());
+        }
+    }
+    // overlapping wires on the same axis
+    for (x, &Seg { id: i, a, b, .. }) in g.segs.iter().enumerate() {
+        for &Seg { id: j, a: c, b: d, .. } in &g.segs[x + 1..] {
+            let horiz = a.1 == b.1 && c.1 == d.1 && a.1 == c.1 && a.0 != b.0 && c.0 != d.0;
+            let vert = a.0 == b.0 && c.0 == d.0 && a.0 == c.0 && a.1 != b.1 && c.1 != d.1;
+            let ov = if horiz {
+                a.0.max(b.0).min(c.0.max(d.0)) - a.0.min(b.0).max(c.0.min(d.0))
+            } else if vert {
+                a.1.max(b.1).min(c.1.max(d.1)) - a.1.min(b.1).max(c.1.min(d.1))
+            } else {
+                0
+            };
+            if ov > 0 {
+                f(Severity::Warning, vec![i, j], Some(unkey(c)), "Leitungen liegen übereinander".into());
+            }
+        }
+    }
+    // device with two connections on the same net (bridged / short circuit)
+    let mut per_sym: HashMap<kxmodel::PlacementId, Vec<(usize, &PinRef)>> = HashMap::new();
+    for (k, net) in g.nets.iter().enumerate() {
+        for p in &net.pins {
+            per_sym.entry(p.sym).or_default().push((k, p));
+        }
+    }
+    let mut syms: Vec<&kxmodel::PlacementId> = per_sym.keys().collect();
+    syms.sort();
+    for s in syms {
+        let pins = &per_sym[s];
+        for (x, (k1, p1)) in pins.iter().enumerate() {
+            for (k2, p2) in &pins[x + 1..] {
+                if k1 == k2 && key(p1.pt) != key(p2.pt) && !g.nets[*k1].wires.is_empty() && switch_pair(&p1.name, &p2.name) {
+                    pc.shorts.push(PinCheck { sym: *s, objs: vec![p1.obj, p2.obj], at: p1.pt, names: (p1.name.clone(), p2.name.clone()) });
+                }
+            }
+        }
+    }
+    // connections without wire (only devices that are wired elsewhere)
+    for (k, net) in g.nets.iter().enumerate() {
+        if !net.wires.is_empty() || net.pins.len() != 1 {
+            continue;
+        }
+        let p = &net.pins[0];
+        // die zweite Seite einer Klemme (`sPnt`) darf frei bleiben
+        if p.side {
+            continue;
+        }
+        let wired = per_sym.get(&p.sym).map(|v| v.iter().any(|(k2, _)| *k2 != k && !g.nets[*k2].wires.is_empty())).unwrap_or(false);
+        if wired {
+            pc.loose.push(PinCheck { sym: p.sym, objs: vec![p.obj], at: p.pt, names: (p.name.clone(), String::new()) });
+        }
+    }
+    let _ = reported;
+    pc
 }
 
 /// A plan of what drawing new wires does (see [`plan_wires_on`]).

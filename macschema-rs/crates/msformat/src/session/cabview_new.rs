@@ -72,7 +72,7 @@ impl Session {
             if p.main.section("CABINET").is_none() {
                 return Err("Das Projekt hat keine Schaltschrank-Liste (Abschnitt CABINET).".into());
             }
-            let sec = p.main.section_mut("CABINET").ok_or("keine Liste")?;
+            let sec = p.main_mut().section_mut("CABINET").ok_or("keine Liste")?;
             let mut r = Record::new(format!("Box {ort}"));
             r.lines.push(Line::new("cnt 0"));
             sec.entries.push(crate::raw::Entry::Record(r));

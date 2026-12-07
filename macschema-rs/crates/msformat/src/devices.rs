@@ -4,7 +4,7 @@
 
 use crate::model::KindCode;
 use crate::project::{rec_index, Project};
-use crate::raw::{RawFile, Record, Section};
+use crate::raw::Record;
 use crate::session::xref::{master_of, que_slots};
 use kxmodel::{Device, DeviceId, Devices, PlacementId, PlacementInfo};
 
@@ -16,14 +16,6 @@ pub fn placement_id(sym: i64) -> PlacementId {
 /// Gerät zum Kennzeichen `ken`.
 pub fn device_id(ken: i64) -> DeviceId {
     DeviceId::from_i64(ken)
-}
-
-/// Die Abschnitte der Projektdatei, aus denen das Verzeichnis entsteht; ändern sie sich, ist es neu zu bauen.
-pub(crate) const SECTIONS: [&str; 3] = ["PAGES", "KENNZEICHEN", "SYMBOLS"];
-
-/// Abschnitte, aus denen `read` liest (für den Zwischenspeicher der `Session`).
-pub(crate) fn sources(main: &RawFile) -> Vec<Option<Section>> {
-    SECTIONS.iter().map(|s| main.section(s).cloned()).collect()
 }
 
 /// Das Geräteverzeichnis eines Projekts.

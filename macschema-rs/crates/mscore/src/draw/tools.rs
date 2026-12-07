@@ -76,6 +76,8 @@ pub struct ToolState {
     pub(crate) line_downs: Vec<(P, u64)>,
     /// Symbol, das das Platzier-Werkzeug setzt
     pub place: Option<String>,
+    /// Artikeltyp, den jedes gesetzte Gerät bekommt («Gerät setzen aus Artikel»)
+    pub(crate) place_typ: Option<(String, crate::articles::ArtSources)>,
     /// Feldgerät, das der Feldabgang setzt
     pub feeder: Option<String>,
     /// Klemmen-Werkzeug: gewählte Leiste (Kennzeichen, z.B. „-X2“) und ob ihre erste Klemme in diesem Werkzeuglauf schon steht
@@ -150,6 +152,7 @@ impl Default for ToolState {
             line_trail: vec![],
             line_downs: vec![],
             place: None,
+            place_typ: None,
             feeder: None,
             term_strip: None,
             term_started: false,
@@ -186,6 +189,7 @@ impl Default for ToolState {
 impl ToolState {
     pub(crate) fn cancel(&mut self) {
         self.plc_bind = None;
+        self.place_typ = None;
         self.drag = None;
         self.rubber = None;
         self.line_from = None;
@@ -336,8 +340,6 @@ pub struct InputOut {
     pub hover_text: Option<String>,
     /// nach einer Änderung: neuer Stand
     pub committed: Option<u64>,
-    /// der Nachlauf hat weitere Blätter geändert (Prinzip-Beschriftung, Kontaktspiegel …): auch diese neu laden
-    pub follow_pages: Vec<i64>,
     pub message: String,
     pub core_us: u64,
     pub flags: Option<crate::workspace::Flags>,
@@ -396,8 +398,10 @@ impl Workspace {
         self.tool.grid_snap = on;
     }
 
-    /// Eine Eingabe des Zeigers. Gibt Überlagerung und gegebenenfalls den neuen Stand zurück.
+    /// Eine Eingabe des Zeigers mit Nachlauf gleich danach (Tests, Skripte). Gibt Überlagerung und gegebenenfalls den
+    /// neuen Stand zurück. Die Oberfläche nimmt [`input_answer`](Self::input_answer).
     pub fn input(&mut self, ev: InputEv) -> InputOut {
+        let t = Instant::now();
         let guard = self.rule_guard();
         let mut out = self.input_core(ev);
         // Regeln an einer Stelle: eine Eingabe, die eine verletzt, ist ganz zurückgenommen
@@ -409,13 +413,26 @@ impl Workspace {
         }
         let f = self.follow_after();
         if !f.pages.is_empty() {
-            out.follow_pages = f.pages;
             out.committed = Some(self.gen);
             out.flags = Some(self.flags());
         }
         if !f.message.is_empty() && out.message.is_empty() {
             out.message = f.message;
         }
+        out.core_us = t.elapsed().as_micros() as u64;
+        out
+    }
+
+    /// Eine Eingabe des Zeigers ohne Nachlauf danach (Tempo-Plan P3): die Antwort auf das Loslassen wartet nicht auf
+    /// verknüpfte Texte und Verweise, der Kern-Thread holt sie nach (`plant::follow`). Steht noch ein Nachlauf aus, läuft
+    /// er vor jeder Eingabe ausser Bewegungen. `core_us` zählt alles bis zur Antwort.
+    pub fn input_answer(&mut self, ev: InputEv) -> InputOut {
+        let t = Instant::now();
+        if !matches!(ev.kind.as_str(), "move" | "leave" | "dwell") {
+            self.settle_follow();
+        }
+        let mut out = self.input_core(ev);
+        out.core_us = t.elapsed().as_micros() as u64;
         out
     }
 

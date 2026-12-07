@@ -66,6 +66,7 @@ pub const IMPLEMENTED: &[&str] = &[
     "tool.place",
     "tool.place.rotate",
     "tool.place.mirror",
+    "tool.place.article",
     "tool.feeder",
     "tool.text",
     "tool.text.commit",
@@ -183,8 +184,10 @@ pub fn exec(w: &mut Workspace, id: &str) -> CommandOut {
 }
 
 /// Befehl mit Argument: `tool.place` (Symbol-Id), `dev.tag` (neues Kennzeichen des gewählten Geräts). Danach läuft der
-/// Nachlauf (`plant::follow`): was der Befehl an verknüpften Texten falsch gemacht hat, folgt im selben Schritt.
+/// Nachlauf (`plant::follow`): was der Befehl an verknüpften Texten falsch gemacht hat, folgt im selben Schritt. Ein
+/// ausstehender Nachlauf einer Eingabe läuft vorher und bleibt in deren Schritt.
 pub fn exec_arg(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
+    w.settle_follow();
     let guard = w.rule_guard();
     let mut out = exec_core(w, id, arg);
     // Regeln an einer Stelle: ein Befehl, der eine verletzt, ist ganz zurückgenommen
@@ -290,6 +293,16 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
             Some(Ok(m)) => done(w, m, vec![]),
             Some(Err(e)) => failed(w, e),
             None => failed(w, "Kein Symbol angegeben."),
+        },
+        "tool.place.article" => match arg.map(|a| w.start_place_article(a, &crate::articles::ArtSources::default())) {
+            Some(Ok(m)) => {
+                let ghost = w.tool.place.clone();
+                let mut r = done(w, m, vec![]);
+                r.ghost = ghost;
+                r
+            }
+            Some(Err(e)) => failed(w, e),
+            None => failed(w, "Kein Artikel angegeben."),
         },
         "tool.place.rotate" => crate::draw::place::turn(w, false),
         "tool.place.mirror" => crate::draw::place::turn(w, true),
@@ -817,7 +830,7 @@ pub(crate) fn set_tag_mode_header(w: &mut Workspace, mode: &str) -> bool {
     }
     parts[0] = mode;
     let v = parts.join("_");
-    if let Some(h) = p.main.section_mut("HEADER") {
+    if let Some(h) = p.main_mut().section_mut("HEADER") {
         h.set("bmk", &v);
     }
     p.mark_modified();

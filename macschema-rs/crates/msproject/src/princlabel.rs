@@ -19,6 +19,7 @@
 
 use crate::labels::render;
 use crate::plant::PlantModel;
+use kxmodel::Field;
 use msformat::draw::text_width;
 use msformat::library::Article;
 use msformat::session::chantext::{parse_aks, AksRule, ChanReport};
@@ -170,19 +171,15 @@ fn split_level(l: &str) -> Option<(String, u64)> {
     Some((letters.to_ascii_uppercase(), digits.parse().ok()?))
 }
 
-/// Value of a text field (`sTyp` …) of the symbol `sym`.
-pub(crate) fn field_text(s: &Session, sym: kxmodel::PlacementId, kind: &str) -> String {
-    for (num, _) in s.page_list() {
-        if let Some(m) = s.model(num) {
-            if let Some(t) = m.texts_of(sym).find(|t| msformat::model::field_kind(&t.field) == kind) {
-                return t.text.clone();
-            }
-        }
-    }
-    String::new()
+/// Kennzeichen (leer, wenn das Gerät keines hat) und Typ des Elektro-Geräts `dev`.
+fn tag_and_type(s: &Session, dev: kxmodel::PlacementId) -> (String, String) {
+    let ix = s.index();
+    let tag = s.tag_of(dev, page_of_sym(s, dev));
+    let tag = if tag.starts_with("Sym ") { String::new() } else { tag };
+    (tag, ix.text(dev, &Field::Type).unwrap_or_default().trim().to_string())
 }
 
-/// Blatt, auf dem das Symbol `sym` steht (0: nirgends).
+/// Blatt, auf dem das Symbol `sym` steht (0: nirgends), aus dem Geräteverzeichnis.
 pub fn page_of_sym_pub(s: &Session, sym: kxmodel::PlacementId) -> i64 {
     page_of_sym(s, sym)
 }
@@ -236,12 +233,10 @@ pub fn values_for(s: &Session, plant: &PlantModel, chan: &ChanReport, articles: 
     }
     // the electrical device that carries this AKS
     if let Some((&dev, _)) = chan.devices.iter().filter(|(_, a)| a.eq_ignore_ascii_case(aks)).min_by_key(|(d, _)| **d) {
-        let page = page_of_sym(s, dev);
-        let tag = s.tag_of(dev, page);
-        if !tag.starts_with("Sym ") {
+        let (tag, typ) = tag_and_type(s, dev);
+        if !tag.is_empty() {
             v.insert("bmk".into(), tag);
         }
-        let typ = field_text(s, dev, "sTyp").trim().to_string();
         if let Some(a) = articles.iter().find(|a| a.typ.trim().eq_ignore_ascii_case(&typ) && !typ.is_empty()) {
             put_article(&mut v, a);
         }
@@ -468,12 +463,10 @@ pub fn values_for_ken(s: &Session, plant: &PlantModel, chan: &ChanReport, articl
         v.remove("verweis.elektro");
         return v;
     };
-    let page = page_of_sym(s, dev);
-    let tag = s.tag_of(dev, page);
-    if !tag.starts_with("Sym ") {
+    let (tag, typ) = tag_and_type(s, dev);
+    if !tag.is_empty() {
         v.insert("bmk".into(), tag);
     }
-    let typ = field_text(s, dev, "sTyp").trim().to_string();
     if !typ.is_empty() {
         if let Some(a) = articles.iter().find(|a| a.typ.trim().eq_ignore_ascii_case(&typ)) {
             put_article(&mut v, a);
