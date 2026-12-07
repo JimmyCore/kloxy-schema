@@ -261,10 +261,9 @@ impl Session {
 
     /// Objects (whole device group) of `sym` on its page. Loads the page.
     pub fn locate_sym(&mut self, sym: i64) -> Option<(i64, Vec<usize>)> {
-        let t = self.target_of(sym)?;
-        self.ensure_loaded(t.page).ok()?;
-        let doc = self.doc(t.page)?;
-        let i = doc.objects.iter().position(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(sym))?;
-        Some((t.page, self.expand_groups(t.page, &[i])))
+        let p = self.project()?;
+        let page = p.page_by_index(p.sym(sym)?.get_str("pge")?.trim().parse().ok()?)?.num;
+        self.ensure_loaded(page).ok()?;
+        Some((page, self.page_facts(page)?.symbol_group(sym)?))
     }
 }

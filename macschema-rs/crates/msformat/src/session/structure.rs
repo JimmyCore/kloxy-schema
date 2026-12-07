@@ -8,6 +8,7 @@
 //! frame top 1148, columns of 200 pt from `zero`).
 
 use super::{PageSettings, Session};
+use crate::doc::Doc;
 use crate::style::Attr;
 use std::path::Path;
 
@@ -46,32 +47,7 @@ impl Session {
 
     /// Functions (column titles) of a page, left to right.
     pub fn page_functions(&self, num: i64) -> Vec<PageFunction> {
-        let Some(doc) = self.doc(num) else { return vec![] };
-        if self.columns(num).is_none() {
-            return vec![];
-        }
-        let h = doc.header();
-        let top = h.frame[1] + h.frame[3];
-        let mut v: Vec<PageFunction> = doc
-            .objects
-            .iter()
-            .enumerate()
-            .filter(|(_, o)| o.raw_kind() == "Text")
-            .filter_map(|(i, o)| {
-                let r = o.raw_nums("rect").filter(|r| r.len() >= 4)?;
-                if r[1] + r[3] < top - TITLE_BAND || r[1] > top {
-                    return None;
-                }
-                let title = o.text()?.replace('\n', " ").trim().to_string();
-                if title.is_empty() {
-                    return None;
-                }
-                let cx = r[0] + r[2] / 2.0;
-                Some(PageFunction { title, column: h.path_at(cx), obj: i, at: [cx, r[1] + r[3] / 2.0] })
-            })
-            .collect();
-        v.sort_by(|a, b| a.at[0].total_cmp(&b.at[0]));
-        v
+        self.page_facts(num).map(|f| f.functions.clone()).unwrap_or_default()
     }
 
     /// Pages grouped by plant and location, in page order.
@@ -149,4 +125,30 @@ fn clean(s: &str) -> String {
     } else {
         t.to_string()
     }
+}
+
+/// Functions (column titles) of a sheet, left to right (part of the sheet facts).
+pub fn functions_of(doc: &Doc) -> Vec<PageFunction> {
+    let h = doc.header();
+    let top = h.frame[1] + h.frame[3];
+    let mut v: Vec<PageFunction> = doc
+        .objects
+        .iter()
+        .enumerate()
+        .filter(|(_, o)| o.raw_kind() == "Text")
+        .filter_map(|(i, o)| {
+            let r = o.raw_nums("rect").filter(|r| r.len() >= 4)?;
+            if r[1] + r[3] < top - TITLE_BAND || r[1] > top {
+                return None;
+            }
+            let title = o.text()?.replace('\n', " ").trim().to_string();
+            if title.is_empty() {
+                return None;
+            }
+            let cx = r[0] + r[2] / 2.0;
+            Some(PageFunction { title, column: h.path_at(cx), obj: i, at: [cx, r[1] + r[3] / 2.0] })
+        })
+        .collect();
+    v.sort_by(|a, b| a.at[0].total_cmp(&b.at[0]));
+    v
 }
