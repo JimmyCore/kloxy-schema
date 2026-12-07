@@ -2,12 +2,16 @@
 //!
 //! Was der Vorschlag neu gezeichnet, gelöscht und geändert hat, sagen die Operationen der Transaktion
 //! (`msformat::session::Tx::changes`); kein Werkzeug zählt dafür selbst mit.
+//!
+//! Der Vorschlag liegt neben der Arbeit des Nutzers (Etappe E2.3c-3): Je Werkzeug der KI hält er die Änderung
+//! (`Proposal::ai`, aufgezeichnet um jedes Werkzeug herum). Was der Nutzer dazwischen tut, gehört nicht dazu: Verwerfen
+//! nimmt nur die Änderungen der KI zurück, das Grün und die Zahlen zeigen nur ihre.
 
 use super::find_symbol;
 use kxmodel::op::{self, Change, Count};
 use kxmodel::ElementId;
 use msformat::library::Library;
-use msformat::session::{Session, Tx};
+use msformat::session::{Delta, Session, Tx};
 use std::collections::{HashMap, HashSet};
 
 /// Open AI proposal: the transaction since its first drawing tool.
@@ -24,6 +28,8 @@ pub struct Proposal {
     pub base_standard: HashMap<String, usize>,
     /// pages copied in this proposal, old → new: what the original had is not new on the copy
     pub copied: Vec<(i64, i64)>,
+    /// die Änderungen der KI, je Werkzeug eine, älteste zuerst (ohne das, was der Nutzer dazwischen tat)
+    pub ai: Vec<Delta>,
 }
 
 /// The gate before accepting (plan A2): consistency findings, connection findings (errors and warnings)
@@ -52,9 +58,41 @@ fn standard_counts(s: &Session, std: &crate::standard::Standard, libs: &[Library
 }
 
 impl Proposal {
-    /// Everything the proposal changed so far, as operations.
+    /// Ein Werkzeug der KI hat `d` getan: gehört zum Vorschlag.
+    pub fn record(&mut self, d: Delta) {
+        if !d.is_empty() {
+            self.ai.push(d);
+        }
+    }
+
+    /// Was die KI angefasst hat, je Blatt.
+    fn touched(&self) -> HashMap<i64, HashSet<ElementId>> {
+        let mut m: HashMap<i64, HashSet<ElementId>> = HashMap::new();
+        for (page, id) in self.ai.iter().flat_map(|d| d.touched()) {
+            m.entry(page).or_default().insert(id);
+        }
+        m
+    }
+
+    /// What the AI changed so far, as operations (what the user did next to it is not part of it). An element counts
+    /// as the AI's when it or, for a device, one of its parts was touched by an AI tool.
     pub fn changes(&self, s: &Session) -> Vec<Change> {
-        self.tx.changes(s)
+        let mine = self.touched();
+        let none = HashSet::new();
+        self.tx
+            .changes(s)
+            .into_iter()
+            .filter_map(|c| match c {
+                Change::Page { page, ops } => {
+                    let set = mine.get(&page).unwrap_or(&none);
+                    let now = s.model(page);
+                    let part_of = |id: ElementId| now.as_ref().and_then(|m| m.devices.iter().find(|d| d.id == id)).is_some_and(|d| d.members.iter().any(|x| set.contains(x)));
+                    let ops: Vec<op::Op> = ops.into_iter().filter(|o| set.contains(&o.id) || part_of(o.id)).collect();
+                    (!ops.is_empty()).then_some(Change::Page { page, ops })
+                }
+                other => Some(other),
+            })
+            .collect()
     }
 
     /// New, deleted and changed elements (a device counts once), new or deleted pages.
@@ -65,6 +103,14 @@ impl Proposal {
     /// From this id on, everything on `page` is new (on a new page: everything).
     pub fn new_from(&self, s: &Session, page: i64) -> ElementId {
         self.tx.new_from(s, page)
+    }
+
+    /// Was die KI auf `page` neu gesetzt hat und noch da ist (grün zeichnen); Neues des Nutzers gehört nicht dazu.
+    pub fn new_ids(&self, s: &Session, page: i64) -> Vec<ElementId> {
+        let from = self.new_from(s, page);
+        let mine = self.touched();
+        let Some(set) = mine.get(&page) else { return Vec::new() };
+        s.doc(page).map(|d| d.ids().into_iter().map(ElementId::from_u32).filter(|i| *i >= from && set.contains(i)).collect()).unwrap_or_default()
     }
 
     /// Findings that did not exist before the proposal; accepting is blocked while there are some.
@@ -105,8 +151,18 @@ impl Proposal {
         out
     }
 
-    /// Throws the proposal away: the document is exactly as it was before.
-    pub fn restore(self, s: &mut Session) {
+    /// Verwerfen: nimmt die Änderungen der KI zurück, neueste zuerst; was der Nutzer daneben tat, bleibt. Liefert, wie
+    /// viele Stücke der Nutzer nach der KI selbst geändert hat (sie bleiben, wie er sie hinterliess).
+    pub fn discard(self, s: &mut Session) -> usize {
+        let kept = self.ai.iter().rev().map(|d| d.revert(s)).sum();
+        // was wieder wie zu Beginn ist, ist nicht zu speichern
+        self.tx.settle(s);
+        kept
+    }
+
+    /// Ein Vorschlag, den das laufende Werkzeug eben angelegt hat, ganz zurück auf den Stand davor (der Nutzer kann
+    /// seither nichts getan haben).
+    pub fn rollback_fresh(self, s: &mut Session) {
         self.tx.rollback(s);
     }
 }

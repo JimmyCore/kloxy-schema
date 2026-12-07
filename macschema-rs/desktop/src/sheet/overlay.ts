@@ -346,7 +346,7 @@ export function drawOverlay(c: SheetController) {
   // Vorschlag der KI: neue Objekte in der KI-Farbe über dem Blatt
   if (c.proposal) {
     const pr = c.proposal;
-    paint(pr.page, (items, cam) => drawItems(ctx, items, cam, { minObj: pr.from, tint: c.theme.ai }));
+    paint(pr.page, (items, cam) => drawItems(ctx, items, cam, { only: pr.ids, tint: c.theme.ai }));
   }
   // Aufziehrahmen (AutoCAD): von links nach rechts durchgezogen = nur Umschlossenes, von rechts nach links gestrichelt = alles Berührte
   if (c.rubber && c.overlayPage >= 0) {

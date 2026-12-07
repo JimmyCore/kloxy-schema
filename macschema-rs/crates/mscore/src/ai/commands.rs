@@ -172,7 +172,7 @@ impl Workspace {
             if fresh {
                 if let Some(p) = self.ai.proposal.take() {
                     if let Some(s) = self.session.as_mut() {
-                        p.restore(s);
+                        p.rollback_fresh(s);
                     }
                     self.touch_all();
                 }

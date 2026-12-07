@@ -89,6 +89,7 @@ pub struct Session {
 
 mod clipboard;
 mod delta;
+mod merge;
 mod objects;
 mod pagenew;
 pub mod pages;

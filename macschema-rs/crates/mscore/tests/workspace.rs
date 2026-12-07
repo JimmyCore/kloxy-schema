@@ -349,16 +349,15 @@ fn proposal_can_be_accepted_as_one_undo_step() {
     assert!(w.proposal_open());
     let snap = w.ai_snapshot();
     let p = snap.proposal.expect("Vorschlag im Zustandsbild");
-    // ab der kleinsten Kennung der neuen Objekte (sie stehen ab Platz n0) ist alles neu
+    // grün sind die neuen Objekte (sie stehen ab Platz n0)
     let m = w.session.as_ref().unwrap().model(12).unwrap();
-    let first_new = m.order[n0..].iter().min().map(|i| msformat::model::handle(*i)).unwrap();
-    assert_eq!((p.page, p.new_from), (12, first_new));
+    let mut new: Vec<u64> = m.order[n0..].iter().map(|i| msformat::model::handle(*i)).collect();
+    new.sort();
+    assert_eq!((p.page, p.new), (12, new));
     assert!(p.new_objects > 0);
     assert!(snap.changed.contains(&12), "das Blatt gilt als geändert");
-    // der Nutzer darf währenddessen nicht speichern, zeichnen oder rückgängig machen
+    // der Nutzer darf währenddessen nicht speichern (zeichnen schon: tests/vorschlag.rs)
     assert!(!exec(&mut w, "file.save").ok);
-    assert!(!exec(&mut w, "edit.undo").ok);
-    assert!(!exec(&mut w, "tool.line").ok);
     // übernehmen: ein Rückgängig-Schritt
     let r = w.accept_proposal();
     assert!(r.is_ok(), "{r:?}");
@@ -384,6 +383,7 @@ fn proposal_can_be_discarded_and_leaves_nothing_to_save() {
     assert_eq!(count(&w, 12), n0);
     assert_eq!(bytes(&mut w, 12), before, "Verwerfen stellt das Blatt wieder her");
     assert!(!w.info().can_undo, "Verwerfen ist kein Rückgängig-Schritt");
+    assert!(!w.info().dirty, "nichts zu speichern");
     assert!(w.discard_proposal().is_none());
 }
 

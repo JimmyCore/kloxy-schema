@@ -437,11 +437,6 @@ impl Workspace {
             out.core_us = t.elapsed().as_micros() as u64;
             return out;
         }
-        // ein offener KI-Vorschlag: nur wählen, nichts zeichnen
-        if self.proposal_open() && self.tool.tool != Tool::Select {
-            self.set_tool(Tool::Select);
-            self.set_message("Erst den Vorschlag der KI übernehmen oder verwerfen.");
-        }
         self.prune_acquired();
         // „dwell“: der Zeiger ruht (Oberfläche, nach etwa 300 ms). Der Punkt darunter wird als Spurpunkt erworben, sonst wie „move“.
         let ev = if ev.kind == "dwell" {
@@ -595,7 +590,7 @@ impl Workspace {
                 }
             }
             "down" => {
-                if !ev.shift && !self.proposal_open() && self.wire_grab(ev) {
+                if !ev.shift && self.wire_grab(ev) {
                     out.page = ev.page;
                     return;
                 }
@@ -660,9 +655,7 @@ impl Workspace {
                     self.wire_drag_end(out);
                 } else if let Some(dr) = self.tool.drag.take() {
                     out.page = dr.page;
-                    if self.proposal_open() {
-                        self.set_message("Erst den Vorschlag der KI übernehmen oder verwerfen.");
-                    } else if dr.d[0].abs() > 1e-9 || dr.d[1].abs() > 1e-9 {
+                    if dr.d[0].abs() > 1e-9 || dr.d[1].abs() > 1e-9 {
                         self.checkpoint();
                         let s = self.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug");
                         s.move_with_wires(dr.page, &dr.moved, dr.d, &follow_route, true);

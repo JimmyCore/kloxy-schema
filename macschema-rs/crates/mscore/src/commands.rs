@@ -217,60 +217,13 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
         return failed(w, "Kein Schema geöffnet.");
     }
     let page = w.sel_page;
-    // ein offener KI-Vorschlag hat den Vorrang: erst übernehmen oder verwerfen
-    const BLOCKED: &[&str] = &[
-        "edit.cut",
-        "edit.paste",
-        "edit.paste.orig",
-        "edit.nudge",
+    // Ein offener KI-Vorschlag liegt neben der Arbeit des Nutzers (Etappe E2.3c-3): Zeichnen und Ändern auf den Blättern
+    // gehen weiter, Verwerfen nimmt nur die Änderungen der KI zurück. Warten müssen nur Befehle, die das ganze Projekt,
+    // die Blattliste oder Projektdaten neben dem Schema ändern, und das Speichern (es schriebe den Vorschlag mit).
+    const PROJECT_WIDE: &[&str] = &[
         "edit.replace",
         "file.save",
         "file.saveas",
-        "edit.undo",
-        "edit.redo",
-        "mod.delete",
-        "mod.copy",
-        "arr.grid",
-        "tool.line",
-        "tool.point",
-        "tool.place",
-        "tool.place.rotate",
-        "tool.place.mirror",
-        "tool.feeder",
-        "tool.text",
-        "tool.text.commit",
-        "tool.terminal",
-        "tool.multi",
-        "mod.array",
-        "text.set",
-        "tool.shapes",
-        "tool.rect",
-        "tool.rrect",
-        "tool.oval",
-        "tool.arc",
-        "tool.poly",
-        "tool.curve",
-        "tool.arrow",
-        "dev.tag",
-        "align.left",
-        "align.hcenter",
-        "align.right",
-        "align.hdist",
-        "align.top",
-        "align.vcenter",
-        "align.bottom",
-        "align.vdist",
-        "mod.rotate",
-        "mod.rotate.left",
-        "mod.rotate.180",
-        "mod.mirror",
-        "mod.flip",
-        "mod.front",
-        "mod.back",
-        "arr.connect",
-        "arr.wires",
-        "arr.devices",
-        "auto.accept",
         "term.number",
         "term.plan",
         "term.breaks",
@@ -281,8 +234,6 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
         "insert.net",
         "insert.kit",
         "insert.macro",
-        "insert.date",
-        "mod.swap",
         "proj.data",
         "proj.company",
         "proj.translate",
@@ -305,12 +256,18 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
         "pr.link",
         "pr.chain",
         "proj.tagrule",
+        "proj.plant.new",
+        "proj.plant.change",
+        "sheet.props",
+        "sheet.kind",
+        "cab.new",
+        "cab.update",
+        "cab.move",
+        "dev.type",
+        "dev.article",
+        "dev.aux",
     ];
-    if w.proposal_open() && !w.ai_command && (BLOCKED.contains(&id) || matches!(id, "cab.new" | "cab.update" | "cab.move" | "dev.type" | "dev.article" | "dev.aux")) {
-        return failed(w, "Erst den Vorschlag der KI übernehmen oder verwerfen.");
-    }
-    // Anlage, Blatt und Inspektor: Änderungen am Schema warten ebenfalls auf die Entscheidung
-    if w.proposal_open() && !w.ai_command && matches!(id, "proj.plant.new" | "proj.plant.change" | "sheet.props" | "sheet.kind" | "obj.text" | "obj.style" | "obj.pos" | "obj.size") {
+    if w.proposal_open() && !w.ai_command && PROJECT_WIDE.contains(&id) {
         return failed(w, "Erst den Vorschlag der KI übernehmen oder verwerfen.");
     }
     // page-wide commands act on the page the user sees, not on where the selection happens to be

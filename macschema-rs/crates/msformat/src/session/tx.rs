@@ -163,9 +163,27 @@ impl Tx {
         s.restore_exact(self.base);
     }
 
-    /// Der Stand zu Beginn, als Rückgängig-Schritt.
-    pub fn into_snapshot(self) -> Snapshot {
-        self.base
+    /// Was seit Beginn geschah, als umkehrbare Änderung (für den Vorschlag der KI: je Werkzeug eine).
+    pub fn delta(&self, s: &Session) -> Delta {
+        Delta::between(&self.base, &s.snapshot())
+    }
+
+    /// Blätter und Projektdatei, die wieder genau wie zu Beginn sind, gelten nicht mehr als geändert (nach dem Verwerfen
+    /// eines Vorschlags; solange er offen ist, wird nicht gespeichert, der Stand auf der Platte ist also noch der von
+    /// Beginn).
+    pub fn settle(&self, s: &mut Session) {
+        for (n, d, dirty) in &self.base.pages {
+            if let Some(p) = s.pages.get_mut(n) {
+                if !*dirty && p.dirty && (Arc::ptr_eq(&p.doc, d) || (p.doc.ids() == d.ids() && p.doc.to_bytes() == d.to_bytes())) {
+                    p.dirty = false;
+                }
+            }
+        }
+        if let (Some(m), false) = (&self.base.main, self.base.main_modified) {
+            if let Some(p) = s.project_mut().filter(|p| p.main == *m) {
+                p.clear_modified();
+            }
+        }
     }
 }
 

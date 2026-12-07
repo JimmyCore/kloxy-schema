@@ -559,6 +559,8 @@ impl Workspace {
     /// ist damit die Liste seiner Operationen.
     pub(crate) fn run_logged(&mut self, si: usize, name: &str, input: &serde_json::Value) -> Result<(serde_json::Value, String), String> {
         let tx = if super::flow::READ_TOOLS.contains(&name) { None } else { self.session.as_ref().map(|s| s.begin()) };
+        // der laufende Schritt des Nutzers endet hier: die Änderung der KI gehört nicht hinein (Etappe E2.3c-3)
+        let paused = if tx.is_some() { self.pause_step() } else { None };
         let had_proposal = self.ai.proposal.is_some();
         let mut r = self.run_tool(si, name, input);
         // Regeln an einer Stelle, wie für die Maus: ein Werkzeug, das eine verletzt, ist ganz zurückgenommen
@@ -575,8 +577,17 @@ impl Workspace {
                 self.ai.proposal = None;
             }
             self.touch_all();
+            self.resume_step(paused);
             return Err(refusal.text);
         }
+        // was das Werkzeug getan hat, gehört zum Vorschlag dieses Auftrags (Verwerfen nimmt genau das zurück)
+        let sid = self.ai.sessions.get(si).map(|s| s.id);
+        if let (Some(tx), Some(s)) = (&tx, self.session.as_ref()) {
+            if let Some(p) = self.ai.proposal.as_mut().filter(|p| Some(p.session_id) == sid) {
+                p.record(tx.delta(s));
+            }
+        }
+        self.resume_step(paused);
         if let (Ok((serde_json::Value::Object(o), _)), Some(tx), Some(s)) = (&mut r, tx, self.session.as_ref()) {
             let changes = tx.changes(s);
             if !changes.is_empty() {
@@ -780,7 +791,7 @@ impl Workspace {
         let c = self.session.as_ref().map(|s| p.count(s)).unwrap_or_default();
         let page = p.page;
         let (agent, session_id) = (p.agent.clone(), p.session_id);
-        self.push_undo(p.tx.into_snapshot());
+        self.push_done(p.ai);
         // Kennzeichen nach Pfad (wenn eingeschaltet und nicht eingefroren): das Neue bekommt sie gleich mit, im selben Schritt
         if self.apply_tag_rule().is_some_and(|r| !r.renamed.is_empty()) {
             self.touch_all();
@@ -801,15 +812,18 @@ impl Workspace {
         Ok(format!("Vorschlag von {agent} übernommen ({n} neu{extra}).{forced} Rückgängig mit Strg+Z.{}", note.map(|n| format!(" {n}")).unwrap_or_default()))
     }
 
+    /// Verwerfen: nimmt nur die Änderungen der KI zurück (Etappe E2.3c-3); was der Nutzer daneben gezeichnet hat, bleibt,
+    /// auch auf denselben Blättern. Hat er Objekte der KI selbst weiterbearbeitet, bleiben sie, wie er sie hinterliess.
     pub fn discard_proposal(&mut self) -> Option<String> {
         let p = self.ai.proposal.take()?;
         let (agent, session_id, page) = (p.agent.clone(), p.session_id, p.page);
         // Versionen: der verworfene Vorschlag bleibt als Seitenzweig stehen (aus dem Speicher, die Datei bleibt unberührt)
         let title = self.task_title(session_id);
         let warn = self.ver_note(crate::docs::versions::VerKind::Verworfen, &title, &agent, true, None, false).map(|n| format!(" {n}"));
-        if let Some(s) = self.session.as_mut() {
-            p.restore(s);
-        }
+        // das Zurücknehmen ist kein Schritt des Nutzers
+        let paused = self.pause_step();
+        let kept = self.session.as_mut().map(|s| p.discard(s)).unwrap_or(0);
+        self.resume_step(paused);
         self.selection.clear();
         self.finish_proposal_session(session_id, "Vorschlag verworfen.");
         // der Rückschritt kann jedes Blatt betreffen (z. B. neue Blätter des Agenten)
@@ -821,7 +835,12 @@ impl Workspace {
         let _ = page;
         self.ai.bump();
         self.release_write_waiters();
-        Some(format!("Vorschlag von {agent} verworfen.{}", warn.unwrap_or_default()))
+        let kept = match kept {
+            0 => String::new(),
+            1 => " Ein Teil, den du danach selbst geändert hast, bleibt, wie du ihn hinterlassen hast.".into(),
+            n => format!(" {n} Teile, die du danach selbst geändert hast, bleiben, wie du sie hinterlassen hast."),
+        };
+        Some(format!("Vorschlag von {agent} verworfen.{kept}{}", warn.unwrap_or_default()))
     }
 
     /// Titel des Auftrags (für die Version), sonst „Vorschlag der KI“.

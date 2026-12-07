@@ -808,8 +808,9 @@ export class SheetController {
 
   // ---------- Eingabe ----------
 
-  /** Rahmen aller Objekte ab Nummer `from` auf Blatt `page` (der Vorschlag der KI); `null`, wenn es keine gibt. */
-  proposalBox(page: number, from: number): [number, number, number, number] | null {
+  /** Rahmen der Objekte `ids` auf Blatt `page` (das Neue eines Vorschlags der KI); `null`, wenn es keine gibt. */
+  proposalBox(page: number, ids: number[]): [number, number, number, number] | null {
+    const want = new Set(ids);
     const items = this.pages.find((q) => q.info.num === page)?.data?.items;
     if (!items) return null;
     let b: [number, number, number, number] | null = null;
@@ -817,7 +818,7 @@ export class SheetController {
       b = b ? [Math.min(b[0], x0), Math.min(b[1], y0), Math.max(b[2], x1), Math.max(b[3], y1)] : [x0, y0, x1, y1];
     };
     for (const it of items) {
-      if (it.obj < from) continue;
+      if (!want.has(it.obj)) continue;
       if (it.k === 0) {
         for (let i = 0; i + 1 < it.pts.length; i += 2) add(it.pts[i], it.pts[i + 1], it.pts[i], it.pts[i + 1]);
       } else if (it.k === 1) add(it.ox, it.oy, it.ox + it.w, it.oy + it.h);
@@ -827,9 +828,9 @@ export class SheetController {
   }
 
   /** Zum Vorschlag der KI springen: das Blatt laden, die Ansicht auf seine Objekte legen, den Bereich aufleuchten lassen. */
-  async focusProposal(page: number, from: number): Promise<boolean> {
+  async focusProposal(page: number, ids: number[]): Promise<boolean> {
     await this.load(page);
-    const b = this.proposalBox(page, from);
+    const b = this.proposalBox(page, ids);
     if (!b) {
       this.scrollToPage(page);
       return false;
@@ -842,10 +843,10 @@ export class SheetController {
   /** Blatt, auf dem das Ziehen begann (-1: keines) */
   downPage = -1;
 
-  /** Vorschlag der KI: auf diesem Blatt ist ab Objekt `from` alles neu und wird grün gezeichnet. */
-  proposal: { page: number; from: number } | null = null;
+  /** Vorschlag der KI: diese Objekte auf diesem Blatt hat sie neu gesetzt, sie werden grün gezeichnet (Neues des Nutzers daneben nicht). */
+  proposal: { page: number; ids: Set<number> } | null = null;
 
-  setProposal(p: { page: number; from: number } | null) {
+  setProposal(p: { page: number; ids: Set<number> } | null) {
     this.proposal = p;
     this.overDirty = true;
     this.kick();

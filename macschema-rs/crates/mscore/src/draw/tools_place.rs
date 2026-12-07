@@ -258,9 +258,6 @@ impl Workspace {
 
     /// Doppelklick auf einen freien Text: wählt ihn und meldet Text und Objekt für den Dialog. `true` = übernommen.
     pub(crate) fn edit_text_at(&mut self, ev: &InputEv, out: &mut InputOut) -> bool {
-        if self.proposal_open() {
-            return false;
-        }
         let items = self.page_items(ev.page);
         let found = {
             let Some(m) = self.session.as_ref().and_then(|s| s.model(ev.page)) else { return false };

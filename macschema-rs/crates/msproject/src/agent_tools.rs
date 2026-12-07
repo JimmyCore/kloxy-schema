@@ -82,7 +82,7 @@ impl ToolCtx<'_> {
         s.doc(page).ok_or("Blatt nicht gefunden")?;
         let (base_findings, base_standard) = gate_snapshot(s, self.standard.as_ref(), self.libs);
         let tx = s.begin();
-        *self.proposal = Some(Proposal { session_id: self.session_id, agent: self.agent.clone(), page, tx, base_findings, base_standard, copied: Vec::new() });
+        *self.proposal = Some(Proposal { session_id: self.session_id, agent: self.agent.clone(), page, tx, base_findings, base_standard, copied: Vec::new(), ai: Vec::new() });
         Ok(())
     }
 

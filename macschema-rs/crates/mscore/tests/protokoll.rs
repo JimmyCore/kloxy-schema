@@ -76,11 +76,11 @@ fn every_changing_tool_reports_its_operations_and_the_proposal_counts_them() {
     let (v, _) = w.ai_tool(z, "set_text", &json!({"handle": text, "text": "Probe 2"})).unwrap();
     assert_eq!(changes(&v), vec![format!("„Probe“ → „Probe 2“: Text „Probe 2“ [{text}]")]);
 
-    // der Vorschlag zählt aus den Operationen: Leitung und Text neu, das Gerät geändert; neu ist alles ab `new_from`
+    // der Vorschlag zählt aus den Operationen: Leitung und Text neu, das Gerät geändert; grün sind genau die neuen
     let p = w.ai_snapshot().proposal.expect("Vorschlag offen");
     assert_eq!(p.new_objects, 2);
     assert!(p.modified >= 1 && p.removed == 0, "{} geändert, {} gelöscht", p.modified, p.removed);
-    assert!(wire >= p.new_from && text >= p.new_from && dh < p.new_from);
+    assert!(p.new.contains(&wire) && p.new.contains(&text) && !p.new.contains(&dh), "{:?}", p.new);
 
     // Verwerfen nimmt alles zurück
     w.discard_proposal();

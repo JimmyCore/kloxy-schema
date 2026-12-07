@@ -41,12 +41,12 @@ export async function syncAi() {
           c.refresh(snap.changed, snap.gen);
           refreshProject();
         }
-        c.setProposal(snap.proposal ? { page: snap.proposal.page, from: snap.proposal.new_from } : null);
+        c.setProposal(snap.proposal ? { page: snap.proposal.page, ids: new Set(snap.proposal.new) } : null);
         c.setAgentPointers(snap.pointers);
         // kloxy zeigt ein Blatt: hinspringen, liegt dort ein Vorschlag, ihn markieren
         if (snap.goto != null) {
           const g = snap.goto;
-          if (snap.proposal && snap.proposal.page === g) void c.focusProposal(g, snap.proposal.new_from);
+          if (snap.proposal && snap.proposal.page === g) void c.focusProposal(g, snap.proposal.new);
           else c.scrollToPage(g);
         }
       }

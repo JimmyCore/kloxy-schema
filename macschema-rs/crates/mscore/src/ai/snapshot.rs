@@ -93,9 +93,8 @@ pub struct ProposalInfo {
     pub new_objects: usize,
     pub removed: usize,
     pub modified: usize,
-    /// ab dieser Kennung ist auf `page` alles neu (grün zeichnen): neue Objekte haben höhere Kennungen als alle alten
-    /// (`Tx::new_from`); auf einem neuen Blatt 0
-    pub new_from: u64,
+    /// was die KI auf `page` neu gesetzt hat (grün zeichnen), als Handles; Neues des Nutzers daneben gehört nicht dazu
+    pub new: Vec<u64>,
 }
 
 #[derive(Serialize)]
@@ -205,7 +204,7 @@ impl Workspace {
                     new_objects: c.added,
                     removed: c.removed,
                     modified: c.changed,
-                    new_from: msformat::model::handle(p.new_from(sess, p.page)),
+                    new: p.new_ids(sess, p.page).into_iter().map(msformat::model::handle).collect(),
                 })
             }
             _ => None,

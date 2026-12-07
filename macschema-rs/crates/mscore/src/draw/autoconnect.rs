@@ -211,7 +211,7 @@ impl Workspace {
     /// Sucht Vorschläge für die freien Anschlüsse der Auswahl (nach einer Änderung auf `page` aufrufen).
     pub fn propose_autoconnect(&mut self, page: i64) {
         self.tool.auto = None;
-        if self.selection.is_empty() || self.sel_page != page || self.proposal_open() {
+        if self.selection.is_empty() || self.sel_page != page {
             return;
         }
         let pins = self.pin_marks(page);
@@ -232,9 +232,6 @@ impl Workspace {
     /// Esc verwirft. Liefert die Zahl.
     pub fn propose_page(&mut self, page: i64) -> usize {
         self.tool.auto = None;
-        if self.proposal_open() {
-            return 0;
-        }
         let sources: Vec<P> = self.pin_marks(page).into_iter().filter(|m| !m.1).map(|m| m.0).collect();
         let links = self.plan_links(page, &sources, &|_| false, None);
         let n = links.len();

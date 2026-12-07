@@ -173,7 +173,7 @@ impl Workspace {
     /// (`pick`), sonst ein gesperrtes Objekt.
     pub(crate) fn select_hover(&mut self, ev: &InputEv, out: &mut InputOut) {
         let p = [ev.x, ev.y];
-        let editing = !ev.shift && !self.proposal_open();
+        let editing = !ev.shift;
         // ein Griff der gewählten Leitungen geht vor (so greift ihn auch der Klick, `wire_grab`)
         if editing && self.sel_page == ev.page {
             if let Some((idx, grab)) = self.wire_handle_at(p, ev.tol) {

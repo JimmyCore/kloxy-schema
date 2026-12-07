@@ -194,7 +194,7 @@ export type AiAnswer =
 export type AiStatus = "bereit" | "arbeitet" | "wartet" | "fertig" | "unterbrochen";
 /** Eine Zeile der Liste „Aufträge“ (`mscore::ai::tasks::TaskSummary`). */
 export interface AiTask { id: number; agent: number; title: string; status: AiStatus; pinned: boolean; created: number; updated: number; cost: number; last: string; need: string; parent: number | null; mode: AiMode; steps: [number, number]; pages: string }
-export interface AiProposal { session: number; agent: string; page: number; new_objects: number; removed: number; modified: number; new_from: number }
+export interface AiProposal { session: number; agent: string; page: number; new_objects: number; removed: number; modified: number; new: number[] }
 /** Ein Ort, an dem ein Agent mit einem Werkzeug gearbeitet hat (Blattkoordinaten, y nach oben). */
 export interface AiPointerStep { seq: number; page: number; rect: [number, number, number, number]; point: [number, number]; path: [number, number][]; tool: string }
 /** Zeiger eines Agenten, der arbeitet oder eben fertig ist. */

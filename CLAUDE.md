@@ -56,6 +56,11 @@ der Engine in `docs/kloxy-engine-plan.md`. Mit dem Nutzer Deutsch (Schweiz, ohne
   (`msformat::session::Before`) mit dem jetzigen und lehnt mit einer Fachmeldung ab. Die Maus prüft über
   `exec_arg`/`input` (`Workspace::rule_guard`, `enforce`, nur wenn ein neuer Schritt entstand), die KI je Werkzeug in
   `run_logged`; der ganze Schritt geht zurück. Eine neue Regel gehört dorthin, nicht in einzelne Werkzeuge.
+- **Vorschlag neben der Arbeit des Nutzers** (Etappe E2.3c-3): Der Vorschlag hält je Werkzeug der KI ein `Delta`
+  (`Proposal::ai`, aufgezeichnet in `run_logged`; der Schritt des Nutzers pausiert darum, `pause_step`/`resume_step`).
+  `Delta::revert`/`apply` führen zusammen (`msformat::session::merge`): nur die eigene Änderung, was ein anderer seither
+  tat, bleibt; was beide änderten, bleibt wie jetzt und wird gezählt. Verwerfen und Rückgängig laufen so. Bei offenem
+  Vorschlag warten nur Speichern und Befehle für das ganze Projekt (`PROJECT_WIDE` in `commands.rs`).
 - Ein Blatt nur über `doc_mut` oder `msformat::doc::edit_doc` ändern (zählt den Stand für den Zwischenspeicher weiter).
 - Typen statt Text: keine neuen Argumente als `schlüssel=wert`, keine Objektart als Zeichenkette.
 - Eine Logik je Funktion: Menübefehl, Agenten-Werkzeug und Typical rufen denselben Code.

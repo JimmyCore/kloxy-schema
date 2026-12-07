@@ -286,6 +286,11 @@ impl Doc {
         self.modified == o.modified && self.enc == o.enc && self.orig_bytes_len == o.orig_bytes_len && self.exts == o.exts && self.raw == o.raw
     }
 
+    /// Ist alles ausser den Objekten wie in `r`?
+    pub(crate) fn same_rest_as(&self, r: &DocRest) -> bool {
+        self.modified == r.modified && self.enc == r.enc && self.orig_bytes_len == r.orig_bytes_len && self.exts == r.exts && self.raw == r.raw
+    }
+
     /// Setzt alles ausser den Objekten (Kennungen und Stand bleiben).
     pub(crate) fn set_rest(&mut self, r: DocRest) {
         self.raw = r.raw;

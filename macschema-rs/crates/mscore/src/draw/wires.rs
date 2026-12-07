@@ -56,7 +56,7 @@ impl Workspace {
 
     /// Gewählte Leitungsstücke, wenn die Auswahl nur aus Leitungen (und Punkten) besteht.
     pub(crate) fn selected_lines(&self) -> Vec<(ElementId, [f64; 4])> {
-        if self.selection.is_empty() || self.proposal_open() {
+        if self.selection.is_empty() {
             return vec![];
         }
         let Some(m) = self.session.as_ref().and_then(|s| s.model(self.sel_page)) else { return vec![] };
@@ -266,10 +266,6 @@ impl Workspace {
         let Some(d) = self.tool.wdrag.take() else { return };
         out.page = d.page;
         let Some(plan) = d.plan.clone() else { return };
-        if self.proposal_open() {
-            self.set_message("Erst den Vorschlag der KI übernehmen oder verwerfen.");
-            return;
-        }
         let pick = match (d.grab, self.line_geom(d.page, d.idx)) {
             (Grab::Mid, Some(l)) => {
                 let t = mid_translation(l, d.start, d.to);

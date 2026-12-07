@@ -63,11 +63,18 @@ impl Fx {
             standard: self.standard.clone(),
             layout: self.layout.clone(),
         };
+        // wie im Programm (`run_logged`): die Änderung des Werkzeugs gehört zum Vorschlag
+        let tx = ctx.session.as_ref().map(|s| s.begin());
         let r = run_tool(&mut ctx, name, &input);
         self.changed = ctx.changed;
         self.cleared = ctx.clear_selection;
         if let Some(p) = ctx.switched_page {
             self.page = p;
+        }
+        if let (Some(tx), Some(p), Some(s)) = (tx, self.proposal.as_mut(), self.session.as_ref()) {
+            if p.session_id == session_id {
+                p.record(tx.delta(s));
+            }
         }
         r
     }
@@ -361,7 +368,7 @@ fn discarding_restores_the_document_exactly() {
     fx.ok("delete_objects", json!({"handles": [b]}));
     assert_ne!(fx.ok("get_page", json!({})).0, before);
     let p = fx.proposal.take().unwrap();
-    p.restore(fx.session.as_mut().unwrap());
+    assert_eq!(p.discard(fx.session.as_mut().unwrap()), 0);
     assert_eq!(fx.objects(), n);
     assert_eq!(fx.ok("get_page", json!({})).0, before);
 }
@@ -393,7 +400,7 @@ fn add_page_takes_the_form_and_the_agent_draws_there() {
     assert!(texts.as_array().unwrap().iter().any(|t| t["text"] == "Datenblatt NV24A https://www.belimo.com/datenblatt.pdf"));
     // discarding removes the page again
     let p = fx.proposal.take().unwrap();
-    p.restore(fx.session.as_mut().unwrap());
+    assert_eq!(p.discard(fx.session.as_mut().unwrap()), 0);
     assert!(!fx.session.as_ref().unwrap().page_list().iter().any(|(p, _)| *p == n));
 }
 

@@ -385,7 +385,9 @@ impl Workspace {
             for part in step.parts.into_iter().rev() {
                 match part {
                     Part::Open(snap) => s.restore(snap),
-                    Part::Closed(d) => d.revert(s),
+                    Part::Closed(d) => {
+                        d.revert(s);
+                    }
                 }
             }
         }
@@ -406,16 +408,41 @@ impl Workspace {
         }
     }
 
-    /// Ein Schritt, den ein anderer erzeugt hat (übernommener Vorschlag), als Rückgängig-Punkt; `snap` ist der Stand
-    /// davor (zugleich das Ende des Schritts vorher).
-    pub fn push_undo(&mut self, snap: Snapshot) {
+    /// Der übernommene Vorschlag der KI als ein Rückgängig-Schritt: ihre Änderungen, wie sie geschahen (Etappe E2.3c-3).
+    /// Was das Übernehmen danach noch nachführt (Kennzeichen nach Pfad), gehört zum selben Schritt.
+    pub(crate) fn push_done(&mut self, done: Vec<Delta>) {
+        let Some(snap) = self.session.as_ref().map(|s| s.snapshot()) else { return };
         self.close_top(&snap);
-        let step = self.new_step(snap);
-        self.undo.push(step);
+        self.step_seq += 1;
+        let mut parts: Vec<Part> = done.into_iter().map(Part::Closed).collect();
+        parts.push(Part::Open(snap));
+        self.undo.push(Step { id: self.step_seq, parts, side: None });
         if self.undo.len() > UNDO_LIMIT {
             self.undo.remove(0);
         }
         self.redo.clear();
+    }
+
+    /// Vor einem Werkzeug der KI (Etappe E2.3c-3): Der laufende Schritt des Nutzers endet hier, damit die Änderung der KI
+    /// nicht hineinfällt (Rückgängig nimmt sonst ihre mit). Liefert den Schritt, der danach weiterläuft.
+    pub(crate) fn pause_step(&mut self) -> Option<u64> {
+        let snap = self.session.as_ref()?.snapshot();
+        let top = self.undo.last()?;
+        if !matches!(top.parts.last(), Some(Part::Open(_))) {
+            return None;
+        }
+        let id = top.id;
+        self.close_top(&snap);
+        Some(id)
+    }
+
+    /// Nach dem Werkzeug der KI: der Schritt des Nutzers läuft ab dem jetzigen Stand weiter (ein weiterer Teil).
+    pub(crate) fn resume_step(&mut self, paused: Option<u64>) {
+        let Some(id) = paused else { return };
+        let Some(snap) = self.session.as_ref().map(|s| s.snapshot()) else { return };
+        if let Some(step) = self.undo.last_mut().filter(|s| s.id == id) {
+            step.parts.push(Part::Open(snap));
+        }
     }
 
     fn capture_side(&self) -> Side {
@@ -488,7 +515,8 @@ impl Workspace {
         }
     }
 
-    /// Ein Vorschlag der KI ist offen: Zeichnen, Speichern und Rückgängig warten, bis er übernommen oder verworfen ist.
+    /// Ein Vorschlag der KI ist offen. Er liegt neben der Arbeit des Nutzers: Zeichnen und Rückgängig gehen weiter,
+    /// Speichern und Befehle für das ganze Projekt warten, bis er übernommen oder verworfen ist (`commands::exec_core`).
     pub fn proposal_open(&self) -> bool {
         self.ai.proposal.is_some()
     }
