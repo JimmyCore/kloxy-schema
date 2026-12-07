@@ -59,6 +59,9 @@ fn swap_motor_keeps_tag_and_wires() {
     assert!(!p.symbols().any(|r| r.get_str("sign").map(|x| x.trim() == "ETM017").unwrap_or(false)));
     // wrong group is refused
     assert!(!compatible("MGer_M", "MKon_K"));
+    // Prinzip-Symbole (ohne Art, verknüpft `LGer`) ersetzen einander, aber kein Gerät
+    assert!(compatible("LGer", "") && compatible("", "") && compatible("", "LGer"));
+    assert!(!compatible("LGer", "MGer_B") && !compatible("", "MGer_B"));
     let mut s3 = Session::open(&dir).unwrap();
     s3.ensure_loaded(11).unwrap();
     let i = tag_group(&s3, 11, "-M1");

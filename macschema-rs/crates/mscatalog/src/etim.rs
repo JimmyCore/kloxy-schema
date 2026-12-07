@@ -29,6 +29,8 @@ pub struct EtimArticle {
     /// `ETIM-7.0`
     pub system: String,
     pub features: Vec<EtimFeature>,
+    /// first price of the article (`PRICE_AMOUNT`), if the file has prices
+    pub price: Option<f64>,
 }
 
 fn child<'a, 'i>(n: Node<'a, 'i>, name: &str) -> Option<Node<'a, 'i>> {
@@ -58,7 +60,8 @@ pub fn parse_bmecat(xml: &str) -> Result<Vec<EtimArticle>, String> {
         let get = |name: &str| text_of(details.and_then(|d| child(d, name)));
         let typ = [get("MANUFACTURER_TYPE_DESCR"), get("MANUFACTURER_AID")].into_iter().find(|s| !s.is_empty()).unwrap_or_else(|| pid.clone());
         let maker = [get("MANUFACTURER_NAME"), supplier.clone()].into_iter().find(|s| !s.is_empty()).unwrap_or_default();
-        let mut a = EtimArticle { pid, maker, typ, name: get("DESCRIPTION_SHORT"), ..Default::default() };
+        let price = n.descendants().find(|c| c.is_element() && c.tag_name().name() == "PRICE_AMOUNT").and_then(|c| crate::import::parse_number(&text_of(Some(c))));
+        let mut a = EtimArticle { pid, maker, typ, name: get("DESCRIPTION_SHORT"), price, ..Default::default() };
         for cont in n.children().filter(|c| c.is_element() && matches!(c.tag_name().name(), "PRODUCT_FEATURES" | "ARTICLE_FEATURES")) {
             let system = text_of(child(cont, "REFERENCE_FEATURE_SYSTEM_NAME"));
             if !system.to_ascii_uppercase().starts_with("ETIM") {
@@ -427,6 +430,7 @@ mod tests {
             data: BTreeMap::new(),
             connection: Some(Connection { supply: "230 V".into(), ..Default::default() }),
             features: a.features.clone(),
+            ..Default::default()
         };
         assert_eq!(p.fill_from_etim(&map()), 2, "signal and range; the supply is typed and stays");
         let c = p.connection.clone().unwrap();

@@ -128,7 +128,9 @@ impl Catalog {
             if !valid_id(id) {
                 add(Severity::Error, id, format!("Kennung „{id}“: nur a–z, 0–9, Punkt, Strich, Unterstrich"));
             }
+            // electrical articles (contactor, terminal) have no aggregate type
             match self.aggregate_type(&p.aggregate_type) {
+                None if p.aggregate_type.is_empty() => {}
                 None => add(Severity::Error, id, format!("Aggregattyp „{}“ gibt es nicht", p.aggregate_type)),
                 Some(t) => {
                     if p.meta.status == Status::Released && t.meta.status != Status::Released {
@@ -141,8 +143,10 @@ impl Catalog {
                     }
                 }
             }
-            if p.maker.trim().is_empty() || p.typ.trim().is_empty() {
-                add(Severity::Error, id, "Hersteller oder Typ fehlt".into());
+            if p.typ.trim().is_empty() {
+                add(Severity::Error, id, "Typ fehlt".into());
+            } else if p.maker.trim().is_empty() {
+                add(Severity::Warning, id, "Hersteller fehlt".into());
             }
             if let Some(c) = &p.connection {
                 let mut seen: Vec<&str> = Vec::new();

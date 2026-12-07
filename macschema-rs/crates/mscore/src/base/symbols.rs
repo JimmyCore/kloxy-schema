@@ -4,6 +4,8 @@
 use msformat::draw::{symbol_prims, Item};
 use msformat::library::{Library, SymbolFile};
 use msproject::agent_tools::{sym_index, SymInfo};
+use msproject::symfind::{self, Prepared, Query};
+use msproject::symgroups::{self, Einordnung};
 use serde::Serialize;
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
@@ -20,7 +22,20 @@ pub struct SymHit {
     pub device: bool,
     /// Beschriftung der Schnellauswahl, sonst leer
     pub label: String,
+    /// Fachgruppe (`msproject::symgroups::FACH`, `antriebe`)
+    pub fach: String,
+    /// aus einer eigenen Bibliothek (Firmenordner)
+    pub own: bool,
+    /// Bibliothek in Worten (Grundsymbole, Firma Elektro …)
+    pub library: String,
+    /// Suchwort, über das der Treffer kam, wenn nicht über den Namen (Synonym, eigenes Suchwort, Fachgruppe)
+    pub via: String,
+    /// steht am Ende: anderer Arbeitsbereich oder Schrankansicht
+    pub aside: bool,
 }
+
+/// Vorbereiteter Index mit dem Index (Zeiger) und Stand der Bibliotheken, für die er gilt.
+type PrepCache = (*const Vec<SymInfo>, u64, Rc<Vec<Prepared>>);
 
 #[derive(Default)]
 pub struct SymbolBook {
@@ -31,6 +46,26 @@ pub struct SymbolBook {
     recent: Vec<String>,
     /// Wahl des Firmenstandards je Rolle (`Standard::symbol_roles`), beim ersten Gebrauch gelesen
     roles: Option<BTreeMap<String, String>>,
+    /// Index für die Suche vorbereitet (Fachgruppe, eigene Bibliothek, Suchwörter), gilt für diesen Index und Stand
+    prep: Option<PrepCache>,
+    /// wie oft ein Symbol gesetzt wurde (aus den Einstellungen, beim ersten Gebrauch gelesen)
+    uses: Option<HashMap<String, u32>>,
+}
+
+/// Bibliothek eines Symbols in Worten: der Ordnername ohne `.ewl`, die mitgelieferte heisst «Grundsymbole».
+pub fn library_label(path: &Path) -> String {
+    let name = path.ancestors().filter_map(|p| p.file_name()).map(|n| n.to_string_lossy().to_string()).find(|n| n.to_lowercase().ends_with(".ewl")).unwrap_or_default();
+    let stem = name.get(..name.len().saturating_sub(4)).unwrap_or("").to_string();
+    if stem.eq_ignore_ascii_case("symbols") {
+        "Grundsymbole".into()
+    } else {
+        stem
+    }
+}
+
+/// Ordner der Symbole im Firmenordner (Bibliotheken, `ports.json`, `einordnung.json`).
+pub fn company_symbols_dir() -> PathBuf {
+    crate::base::settings::company_dir().join("Symbole")
 }
 
 /// Bibliothekspfade der bisherigen Einstellungen (nur lesen) und der Standardordner.
@@ -210,62 +245,97 @@ impl SymbolBook {
         self.recent.retain(|r| r != id);
         self.recent.insert(0, id.to_string());
         self.recent.truncate(12);
-    }
-
-    fn hit(s: &SymInfo, label: &str) -> SymHit {
-        SymHit { id: s.id.clone(), name: s.name.clone(), group: s.group.clone(), principle: is_principle(s), device: s.device, label: label.into() }
-    }
-
-    /// Suche über Name, Id und Gruppe: alle Wörter müssen vorkommen. Treffer der gewünschten Art zuerst.
-    pub fn search(&mut self, query: &str, principle: bool, max: usize) -> Vec<SymHit> {
-        let words: Vec<String> = query.to_lowercase().split_whitespace().map(String::from).collect();
-        if words.is_empty() {
-            return vec![];
+        // zählen, für die Rangfolge der Suche. In die Einstellungen (bleibt über den Neustart) nur, wenn sie in Gebrauch
+        // sind (wie `remember_track`): sonst würde das Schreiben sie erst in Gebrauch setzen. Ein Fehler beim Schreiben ist
+        // nicht schlimm.
+        let key = id.trim().to_uppercase();
+        let uses = self.uses_mut();
+        *uses.entry(key.clone()).or_default() += 1;
+        let n = uses[&key];
+        if crate::base::settings::started() {
+            let _ = crate::base::settings::update(&serde_json::json!({ "symbols": { "uses": { key: n } } }));
         }
+    }
+
+    fn uses_mut(&mut self) -> &mut HashMap<String, u32> {
+        self.uses.get_or_insert_with(|| crate::base::settings::with(|s| s.symbols.uses.iter().map(|(k, v)| (k.to_uppercase(), *v)).collect()))
+    }
+
+    /// Fachgruppe und Suchwörter aus der Begleitdatei des Firmenordners (`Symbole/einordnung.json`).
+    pub fn einordnung(&self) -> Einordnung {
+        Einordnung::load(&company_symbols_dir())
+    }
+
+    /// Fachgruppe (leer: aus dem Symbol) und Suchwörter eines Symbols in die Begleitdatei schreiben.
+    pub fn set_einordnung(&mut self, id: &str, fach: &str, words: &[String]) -> Result<(), String> {
+        let dir = company_symbols_dir();
+        let mut e = Einordnung::load(&dir);
+        e.set(id, fach, words)?;
+        e.save(&dir)?;
+        self.prep = None;
+        bump_rev();
+        Ok(())
+    }
+
+    /// Der Index, für die Suche vorbereitet (einmal je Index und Stand der Bibliotheken).
+    pub fn prepared(&mut self) -> Rc<Vec<Prepared>> {
         let idx = self.index();
-        let mut hits: Vec<(i32, SymHit)> = idx
-            .iter()
-            .filter_map(|s| {
-                let (name, id, group) = (s.name.to_lowercase(), s.id.to_lowercase(), s.group.to_lowercase());
-                if !words.iter().all(|w| name.contains(w) || id.contains(w) || group.contains(w)) {
-                    return None;
-                }
-                let mut score = 0;
-                for w in &words {
-                    if name.starts_with(w) {
-                        score += 4;
-                    } else if name.contains(w) {
-                        score += 2;
-                    }
-                    if id == *w {
-                        score += 8;
-                    }
-                }
-                if is_principle(s) == principle {
-                    score += 6;
-                }
-                // Schaltschrank-Ansichten sind keine Schaltplan-Symbole: nur finden, wenn man sie ausdrücklich sucht
-                if group.contains("schaltschrank") && !words.iter().any(|w| w.contains("schaltschrank")) {
-                    score -= 12;
-                }
-                if s.device {
-                    score += 1;
-                }
-                Some((score, Self::hit(s, "")))
-            })
-            .collect();
-        hits.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.name.cmp(&b.1.name)));
-        hits.into_iter().take(max).map(|h| h.1).collect()
+        let key = (Rc::as_ptr(&idx), rev());
+        if let Some((p, r, prep)) = &self.prep {
+            if (*p, *r) == key && prep.len() == idx.len() {
+                return prep.clone();
+            }
+        }
+        let own_dir = company_symbols_dir();
+        let own = |s: &SymInfo| s.path.starts_with(&own_dir) || symfind::own_by_name(s);
+        let prep = Rc::new(symfind::prepare(&idx, &self.einordnung(), &own));
+        self.prep = Some((key.0, key.1, prep.clone()));
+        prep
+    }
+
+    fn hit(s: &SymInfo, p: &Prepared, label: &str) -> SymHit {
+        SymHit {
+            id: s.id.clone(),
+            name: s.name.clone(),
+            group: s.group.clone(),
+            principle: p.principle,
+            device: s.device,
+            label: label.into(),
+            fach: p.fach.into(),
+            own: p.own,
+            library: library_label(&s.path),
+            via: String::new(),
+            aside: false,
+        }
+    }
+
+    /// Suche (`msproject::symfind`, dieselbe für Explorer, Einfg, Wähler und KI): eigene Bibliotheken vor fremden,
+    /// Symbole der Blattart vor den anderen, dann wie gut die Wörter passen und wie oft das Symbol gesetzt wurde.
+    pub fn search(&mut self, query: &str, principle: bool, max: usize) -> Vec<SymHit> {
+        self.find_symbols(query, Some(principle), max)
+    }
+
+    /// Wie [`Self::search`]; `principle`: `None`, wenn die Blattart egal ist. `max` 0: alle Treffer.
+    pub fn find_symbols(&mut self, query: &str, principle: Option<bool>, max: usize) -> Vec<SymHit> {
+        let idx = self.index();
+        let prep = self.prepared();
+        let uses = self.uses_mut().clone();
+        symfind::search(&idx, &prep, &Query { text: query, principle, max, uses: Some(&uses) })
+            .into_iter()
+            .map(|f| SymHit { via: f.via, aside: f.aside, ..Self::hit(&idx[f.i], &prep[f.i], "") })
+            .collect()
     }
 
     /// Ohne Suchtext: zuletzt gesetzte, dann die Alltags-Symbole der Blattart.
     pub fn quick(&mut self, principle: bool) -> Vec<SymHit> {
         let idx = self.index();
+        let prep = self.prepared();
+        let at = |s: &SymInfo| idx.iter().position(|x| std::ptr::eq(x, s)).map(|i| prep[i].clone());
         let mut out: Vec<SymHit> = Vec::new();
         for id in self.recent.clone() {
-            if let Some(s) = idx.iter().find(|s| s.id == id) {
-                if is_principle(s) == principle {
-                    out.push(Self::hit(s, "Zuletzt"));
+            if let Some(i) = idx.iter().position(|s| s.id == id) {
+                if prep[i].principle == principle {
+                    out.push(Self::hit(&idx[i], &prep[i], "Zuletzt"));
                 }
             }
         }
@@ -273,8 +343,8 @@ impl SymbolBook {
         let chosen = self.chosen_roles().clone();
         for r in msproject::roles::ROLES.iter().filter(|r| r.principle == principle && !r.short.is_empty()) {
             if let Some(s) = msproject::roles::resolve(&idx, &chosen, r.key) {
-                if !out.iter().any(|h| h.id == s.id) {
-                    out.push(Self::hit(s, if principle { "Häufig" } else { r.short }));
+                if let Some(p) = at(s).filter(|_| !out.iter().any(|h| h.id == s.id)) {
+                    out.push(Self::hit(s, &p, if principle { "Häufig" } else { r.short }));
                 }
             }
         }
@@ -309,7 +379,7 @@ impl SymbolBook {
 /// Elektro-Symbole der Firmenbibliotheken (Klemmen in „Firma Elektro“, Fühler und Antriebe in „Firma HLK“ mit
 /// Anschlüssen) sind keine Prinzip-Symbole, auch wenn „Firma“ im Namen steht.
 pub fn is_principle(s: &SymInfo) -> bool {
-    s.group.to_lowercase().contains("hlk") && s.pins.is_empty()
+    symgroups::is_principle(s)
 }
 
 #[cfg(test)]

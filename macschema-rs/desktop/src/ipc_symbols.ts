@@ -2,7 +2,7 @@
 // `crates/mscore/src/base/symtree.rs`; die Tauri-Seite steht in `src-tauri/src/cmds_symbols.rs`.
 
 import { invoke } from "@tauri-apps/api/core";
-import { noteSymbolsRev } from "./shell/symbolCache";
+import { noteSymbolsRev, symbolsChanged } from "./shell/symbolCache";
 
 export interface TreeSym {
   id: string;
@@ -15,6 +15,19 @@ export interface TreeSym {
   device: boolean;
   pins: number;
   principle: boolean;
+  /** Fachgruppe (`antriebe`, `schutz` …), siehe `SymTree.fach` */
+  fach: string;
+}
+
+/** Fachgruppe (`msproject::symgroups::FACH`): die Sicht beim Zeichnen, unabhängig von der Bibliothek. */
+export interface FachInfo {
+  key: string;
+  title: string;
+  principle: boolean;
+  /** was darin liegt (Tooltip) */
+  hint: string;
+  /** nur auf Wunsch (Schrankansichten) */
+  aside: boolean;
 }
 
 export interface TreeGroup {
@@ -41,6 +54,8 @@ export interface TreeLib {
 
 export interface SymTree {
   libs: TreeLib[];
+  /** alle Fachgruppen in der Reihenfolge des Explorers */
+  fach: FachInfo[];
   total: number;
 }
 
@@ -49,6 +64,34 @@ export interface SymLists {
   recent: string[];
   /** Stand der Bibliotheken: ändert er sich, sind Baum und Vorschaubilder veraltet (`noteSymbolsRev`) */
   rev: number;
+}
+
+/** Treffer der Symbolsuche (`mscore::symbols::SymHit`), Rangfolge des Kerns. */
+export interface SymFound {
+  id: string;
+  name: string;
+  principle: boolean;
+  device: boolean;
+  fach: string;
+  /** aus einer eigenen Bibliothek (Firmenordner) */
+  own: boolean;
+  /** Bibliothek in Worten (Grundsymbole …) */
+  library: string;
+  /** Suchwort, über das der Treffer kam, wenn nicht über den Namen */
+  via: string;
+  /** anderer Arbeitsbereich oder Schrankansicht */
+  aside: boolean;
+}
+
+/** Einordnung eines Symbols (Begleitdatei `Symbole/einordnung.json`). */
+export interface SymPlace {
+  /** Fachgruppe, die gilt */
+  fach: string;
+  /** Fachgruppe aus dem Symbol (ohne Eintrag) */
+  auto: string;
+  /** Fachgruppe in der Begleitdatei gesetzt */
+  set: boolean;
+  words: string[];
 }
 
 export interface RoleSym {
@@ -84,4 +127,10 @@ export const symbolsIpc = {
   fav: (id: string, on: boolean) => invoke<SymLists>("symbols_fav", { id, on }).then(seen),
   /** Rollen (Klemme, Leiter, Verweis …) mit dem Symbol des Firmenstandards; `choices`: auch die Auswahl je Rolle */
   roles: (choices = false) => invoke<RoleRow[]>("symbols_roles", { choices }),
+  /** Suche (dieselbe wie Wähler und KI): `principle` die Blattart, `null` egal; `max` 0: alle */
+  find: (query: string, principle: boolean | null, max = 0) => invoke<SymFound[]>("symbols_find", { query, principle, max }),
+  /** Fachgruppe und Suchwörter eines Symbols */
+  placeGet: (id: string) => invoke<SymPlace>("symbols_place_get", { id }),
+  /** Fachgruppe (leer: aus dem Symbol) und Suchwörter setzen */
+  placeSet: (id: string, fach: string, words: string[]) => invoke<void>("symbols_place_set", { id, fach, words }).then(symbolsChanged),
 };

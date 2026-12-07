@@ -4,6 +4,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import type { CommandOut, Flags, FormInfo, Workspace } from "./ipc";
+import type { ListData, ListField } from "./ipc_cabinet";
 
 /** Stand nach einer Änderung am Schema (wie `CommandOut`). */
 export interface Stamp {
@@ -252,6 +253,7 @@ export interface ListOverview {
 
 export type RebuildOut = Stamp & { message: string; changed: number[]; overview: ListOverview };
 export type SheetOut = Stamp & { message: string; page: number; changed: number[]; info: Workspace };
+export type ListSetOut = Stamp & { message: string; changed: number[] };
 export type TableOut = Stamp & { message: string; pages: number[]; rows: number; changed: number[]; info: Workspace };
 
 export const proj = {
@@ -294,4 +296,10 @@ export const proj = {
   listAddSheet: (kind: string, num?: number, title?: string, template?: string) => invoke<SheetOut>("list_add_sheet", { kind, num, title, template }),
   listExportCsv: (kind: string, path: string) => invoke<number>("list_export_csv", { kind, path }),
   listWrite: (kind: string) => invoke<TableOut>("list_write", { kind }),
+  listTable: (kind: string) => invoke<ListData>("list_table", { kind }),
+  listSet: (field: ListField, syms: number[], value: string) => invoke<ListSetOut>("list_set", { field, syms, value }),
+  listFill: (kind?: string) => invoke<SheetOut>("list_fill", { kind }),
+  listExportXlsx: (kinds: string[], path: string) => invoke<number>("list_export_xlsx", { kinds, path }),
+  listTerminalOrder: (ewf: boolean) => invoke<ListSetOut>("list_terminal_order", { ewf }),
+  listTerminalsSorted: () => invoke<boolean>("list_terminals_sorted"),
 };

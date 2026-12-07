@@ -5,6 +5,9 @@ import { invoke } from "@tauri-apps/api/core";
 import type { CommandOut } from "./ipc";
 import type { Stamp, TableOut } from "./ipc_project";
 
+/** Was sich in einer Spalte einer Liste bearbeiten lässt (wie `listtable::ListField`). */
+export type ListField = "typ" | "bezeichnung" | "klemme";
+
 /** Eine Auswertung als Tabelle (wie `lists::ListData`). */
 export interface ListData {
   kind: string;
@@ -12,6 +15,10 @@ export interface ListData {
   headers: string[];
   widths: number[];
   rows: string[][];
+  /** je Zeile die Geräte (Sym, Hauptgerät zuerst) und das Blatt des ersten; leer bei Listen ohne Geräte */
+  refs: { syms: number[]; page: number }[];
+  /** je Spalte, was sich bearbeiten lässt */
+  edit: (ListField | null)[];
 }
 
 // ---------------------------------------------------------------- Schaltschrank
@@ -105,33 +112,55 @@ export interface CabTarget {
 
 // ---------------------------------------------------------------- Artikel
 
-export interface ArtRow {
+/** Herkunft einer Zeile der Artikeltabelle: Katalog (Artikelstamm) oder Artikeldaten von EWF (nur lesen). */
+export type ArtOrigin = "katalog" | "artikeldaten";
+
+/** Feld einer Zeile, das sich in der Tabelle ändern lässt. */
+export type ArtField = "maker" | "typ" | "article_no" | "name" | "group" | "price" | "price_date" | "supplier" | "etim" | "note" | "status";
+
+export interface ArticleItem {
+  /** Kennung des Produkts; bei Artikeldaten der Typ */
+  id: string;
+  origin: ArtOrigin;
+  maker: string;
   typ: string;
-  price: string;
+  article_no: string;
+  name: string;
+  group: string;
+  price: number | null;
+  price_date: string;
   supplier: string;
   etim: string;
-  name: string;
-  maker: string;
   note: string;
+  status: "draft" | "released" | "deprecated";
+  /** AKS-Code und Name, leer bei Elektroartikeln */
+  aggregate: string;
+  version: number;
 }
 
-export interface ArtProblem {
-  row: number;
-  text: string;
+/** Ein Artikel vor dem Löschen. */
+export interface ArtDeleteRow {
+  id: string;
+  maker: string;
+  typ: string;
+  /** so oft steckt der Typ im offenen Projekt */
+  used: number;
+  action: "loeschen" | "abkuendigen";
 }
 
-export interface ArticleList {
-  file: string;
-  exists: boolean;
-  rows: ArtRow[];
-  problems: ArtProblem[];
-}
-
-export interface ArticleImport {
+export interface ArtDeleteOut {
+  deleted: string[];
+  deprecated: string[];
   message: string;
-  added: number;
-  updated: number;
-  list: ArticleList;
+}
+
+export interface ArticleTable {
+  items: ArticleItem[];
+  catalog: string;
+  /** Meldung der einmaligen Übernahme der Firmenliste */
+  migrated: string | null;
+  error: string | null;
+  read_only: boolean;
 }
 
 export interface DeviceDetail {
@@ -152,7 +181,7 @@ export interface TypeCand {
   name: string;
   maker: string;
   group: string;
-  source: "artikeldaten" | "firma" | "katalog";
+  source: "artikeldaten" | "katalog";
   price: number | null;
 }
 
@@ -193,6 +222,8 @@ export interface PartInfo {
   maker: string;
   supplier: string;
   etim: string;
+  /** Artikelnummer des Artikelstamms */
+  article_no: string;
   qty: number;
   price: number | null;
   total: number | null;
@@ -239,12 +270,15 @@ export const cab = {
 };
 
 export const art = {
-  list: (dir?: string) => invoke<ArticleList>("article_list", { dir }),
-  check: (rows: ArtRow[]) => invoke<ArtProblem[]>("article_check", { rows }),
-  save: (rows: ArtRow[], dir?: string) => invoke<ArticleList>("article_save", { rows, dir }),
-  import: (path: string, dir?: string) => invoke<ArticleImport>("article_import", { path, dir }),
-  export: (path: string, dir?: string) => invoke<number>("article_export", { path, dir }),
-  projectTypes: (rows: ArtRow[], dir?: string) => invoke<ArtRow[]>("article_project_types", { rows, dir }),
+  table: () => invoke<ArticleTable>("article_table"),
+  set: (origin: ArtOrigin, id: string, version: number, field: ArtField, value: string) => invoke<ArticleItem>("article_set", { origin, id, version, field, value }),
+  add: (maker: string, typ: string) => invoke<ArticleItem>("article_add", { maker, typ }),
+  /** `.csv`, `.xlsx` oder `.xml` (BMEcat); `ids` leer = alle des Katalogs */
+  export: (path: string, ids: string[]) => invoke<number>("article_export", { path, ids }),
+  takeProject: () => invoke<number>("article_take_project"),
+  /** was Löschen täte: im offenen Projekt verwendete werden abgekündigt statt gelöscht */
+  deleteCheck: (ids: string[]) => invoke<ArtDeleteRow[]>("article_delete_check", { ids }),
+  remove: (ids: string[]) => invoke<ArtDeleteOut>("article_delete", { ids }),
 
   device: () => invoke<DeviceDetail | null>("device_detail"),
   typeCandidates: (query: string, onlyGroup: string | null, limit: number) => invoke<TypeCand[]>("type_candidates", { query, onlyGroup, limit }),

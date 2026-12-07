@@ -193,7 +193,7 @@ fn check_finds_what_cannot_work() {
     let p = Product {
         meta: Meta::new("prod.x"),
         maker: String::new(),
-        typ: "T".into(),
+        typ: String::new(),
         aggregate_type: "weg".into(),
         article_no: String::new(),
         supplier: String::new(),
@@ -203,10 +203,11 @@ fn check_finds_what_cannot_work() {
         data: BTreeMap::new(),
         connection: None,
         features: Vec::new(),
+        ..Default::default()
     };
     c.save_product(p, None, &who(), "").unwrap();
     let texts: Vec<String> = c.check().into_iter().filter(|i| i.severity == Severity::Error).map(|i| i.text).collect();
-    for want in ["AKS-Code", "Schlüssel leer oder doppelt", "unbekannten Parameter", "keine Auswahl", "Nachfolger „gibts.nicht“", "Aggregattyp „weg“", "Hersteller oder Typ"] {
+    for want in ["AKS-Code", "Schlüssel leer oder doppelt", "unbekannten Parameter", "keine Auswahl", "Nachfolger „gibts.nicht“", "Aggregattyp „weg“", "Typ fehlt"] {
         assert!(texts.iter().any(|t| t.contains(want)), "fehlt: {want}\n{texts:#?}");
     }
     // the wrong channel is a warning, not an error
@@ -273,7 +274,7 @@ Wilo;Yonos Para 25/6;PU;4215512;\"389,00\";Hälg;direkt;0,05;\r\n\
 Belimo;LF24-SR;KL;;212.–;Belimo AG;;;\r\n";
 
     fn opts(t: &Table) -> ImportOptions {
-        ImportOptions { mapping: auto_mapping(&t.headers), default_code: None }
+        ImportOptions { mapping: auto_mapping(&t.headers), ..Default::default() }
     }
 
     #[test]
@@ -423,16 +424,17 @@ E;Gut;PU;7;fu\n",
                 _ => "?".into(),
             })
             .collect();
-        assert!(reasons[0].contains("Hersteller oder Typ"), "{reasons:?}");
+        // without maker or code: an electrical article of the company (the catalog is the article master)
+        assert_eq!(reasons[0], "2: neu", "{reasons:?}");
         assert!(reasons[1].contains("„ZZ“ gibt es im Katalog nicht"), "{reasons:?}");
-        assert!(reasons[2].contains("kein Aggregattyp"), "{reasons:?}");
+        assert_eq!(reasons[2], "4: neu", "{reasons:?}");
         assert!(reasons[3].contains("Preis „auf Anfrage“"), "{reasons:?}");
         assert!(reasons[4].contains("turbo") && reasons[4].contains("direkt / fu"), "{reasons:?}");
         assert_eq!(reasons[5], "7: neu");
         assert!(reasons[6].contains("schon in Zeile 7"), "{reasons:?}");
         // a default code serves rows without one
         let t = parse_table("Hersteller;Typ\nB;Ohne Code\n");
-        let o = ImportOptions { mapping: auto_mapping(&t.headers), default_code: Some("pu".into()) };
+        let o = ImportOptions { mapping: auto_mapping(&t.headers), default_code: Some("pu".into()), ..Default::default() };
         assert_eq!(plan(&c, &t, &o).counts(), (1, 0, 0, 0));
         let _ = std::fs::remove_dir_all(&d);
     }
@@ -526,14 +528,14 @@ Grundfos;TP 40;PU;0,75;fu
         );
         let mut m = auto_mapping(&t.headers);
         // "P2" is not a parameter name: nothing without a choice
-        let o = ImportOptions { mapping: m.clone(), default_code: None };
+        let o = ImportOptions { mapping: m.clone(), ..Default::default() };
         let RowOutcome::New { product, .. } = &plan(&c, &t, &o).outcomes[0] else { panic!() };
         assert_eq!(product.data.get("power_kw"), None);
         assert_eq!(product.data.get("drive").map(String::as_str), Some("fu"));
         // chosen by hand → Leistung; "Antrieb" left out on purpose
         m.params.insert(3, "power_kw".into());
         m.skip.insert(4);
-        let o = ImportOptions { mapping: m, default_code: None };
+        let o = ImportOptions { mapping: m, ..Default::default() };
         let RowOutcome::New { product, .. } = &plan(&c, &t, &o).outcomes[0] else { panic!() };
         assert_eq!(product.data.get("power_kw").map(String::as_str), Some("0,75"));
         assert_eq!(product.data.get("drive"), None);
@@ -558,6 +560,7 @@ mod search_and_cache_tests {
             data: params(&[("power_kw", "0,25")]),
             connection: None,
             features: Vec::new(),
+            ..Default::default()
         }
     }
 
@@ -754,6 +757,7 @@ mod editor_tests {
             data: params(&[("foo", "1")]),
             connection: None,
             features: Vec::new(),
+            ..Default::default()
         };
         let errs: Vec<String> = c.check_product(&p).into_iter().map(|i| i.text).collect();
         assert!(errs.iter().any(|e| e.contains("aggr.zz")) && errs.iter().any(|e| e.contains("Typ fehlt")), "{errs:?}");
@@ -779,6 +783,7 @@ mod editor_tests {
             data: BTreeMap::new(),
             connection: None,
             features: Vec::new(),
+            ..Default::default()
         };
         let c = Connection {
             signal: "Pt1000".into(),
@@ -806,5 +811,71 @@ mod editor_tests {
         p.connection.as_mut().unwrap().terminals.push(Terminal::default());
         let texts: Vec<String> = cat.check_product(&p).into_iter().map(|i| i.text).collect();
         assert!(texts.iter().any(|t| t.contains("doppelt")) && texts.iter().any(|t| t.contains("ohne Bezeichnung")), "{texts:?}");
+    }
+}
+
+/// S6: the catalog is the article master (electrical articles without maker or aggregate type, price date, BMEcat out).
+mod article_master_tests {
+    use super::*;
+    use crate::import::*;
+
+    fn cat(name: &str) -> (PathBuf, Catalog) {
+        let d = std::env::temp_dir().join(format!("mscatalog-art-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        Catalog::init_with_seed(&d, &who()).unwrap();
+        let c = Catalog::open(&d);
+        (d, c)
+    }
+
+    #[test]
+    fn a_company_price_list_brings_electrical_articles_and_a_row_without_maker_finds_its_product() {
+        let (d, mut c) = cat("elektro");
+        // the old company list: no maker, no aggregate type; a cell with a line break, a quote inside
+        let t = parse_table(
+            "Typ;Preis;Lieferant;ETIM;Bezeichnung;Hersteller;Bemerkung\nGV2P05;12,50;Elektro AG;EC000042;\"Motorschutz\nschalter\";;\nLC1D09;30;;;\"Schütz \"\"9 A\"\"\";Schneider;nur Lager\n",
+        );
+        let o = ImportOptions { mapping: auto_mapping(&t.headers), price_date: Some("2026-12-01".into()), ..Default::default() };
+        let p = plan(&c, &t, &o);
+        assert_eq!(p.counts(), (2, 0, 0, 0), "{:?}", p.outcomes);
+        let r = apply(&mut c, &p, &who(), "liste.csv");
+        assert_eq!((r.added, r.failed.len()), (2, 0));
+        let gv = c.product("prod.gv2p05").expect("ohne Hersteller: Kennung aus dem Typ");
+        assert_eq!((gv.aggregate_type.as_str(), gv.price, gv.price_date.as_str(), gv.name.as_str()), ("", Some(12.5), "2026-12-01", "Motorschutz\nschalter"));
+        let lc = c.product("prod.schneider-lc1d09").unwrap();
+        assert_eq!((lc.name.as_str(), lc.note.as_str()), ("Schütz \"9 A\"", "nur Lager"));
+        assert!(c.check_product(gv).iter().all(|i| i.severity != Severity::Error), "ein Elektroartikel ist gültig");
+        // a supplier's list with maker: the product without maker gets it, no second product
+        let t = parse_table("Hersteller;Artikel;Preis netto\nSchneider;GV2P05;13.00\n;LC1D09;30\n");
+        let o = ImportOptions { mapping: auto_mapping(&t.headers), price_date: Some("2027-01-01".into()), ..Default::default() };
+        let p = plan(&c, &t, &o);
+        assert_eq!(p.counts(), (0, 1, 1, 0), "{:?}", p.outcomes);
+        apply(&mut c, &p, &who(), "lieferant.csv");
+        let gv = c.product("prod.gv2p05").unwrap();
+        assert_eq!((gv.maker.as_str(), gv.price, gv.price_date.as_str()), ("Schneider", Some(13.0), "2027-01-01"));
+        assert_eq!(c.products.iter().filter(|p| p.typ == "GV2P05").count(), 1);
+        assert_eq!(c.product("prod.schneider-lc1d09").unwrap().price_date, "2026-12-01", "unveränderter Preis behält seinen Stand");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn products_go_out_as_bmecat_and_come_back() {
+        let mut p = Product {
+            meta: Meta::new("prod.a"),
+            maker: "Siemens & Co".into(),
+            typ: "QAE2120".into(),
+            article_no: "BPZ:QAE2120".into(),
+            price: Some(212.5),
+            name: "Fühler <Pt1000>".into(),
+            etim: "EC001234".into(),
+            ..Default::default()
+        };
+        p.features.push(EtimFeature { id: "EF000200".into(), value: "-50".into(), unit: "CEL".into() });
+        let q = Product { meta: Meta::new("prod.b"), typ: "LC1D09".into(), ..Default::default() };
+        let xml = crate::bmecat_write::write(&[&p, &q], "Firma");
+        let back = crate::etim::parse_bmecat(&xml).unwrap();
+        assert_eq!(back.len(), 2);
+        assert_eq!((back[0].pid.as_str(), back[0].maker.as_str(), back[0].typ.as_str(), back[0].name.as_str()), ("BPZ:QAE2120", "Siemens & Co", "QAE2120", "Fühler <Pt1000>"));
+        assert_eq!((back[0].class.as_str(), back[0].features.len(), back[0].price), ("EC001234", 1, Some(212.5)));
+        assert_eq!((back[1].pid.as_str(), back[1].maker.as_str()), ("LC1D09", "Firma"));
     }
 }

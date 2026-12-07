@@ -93,6 +93,8 @@ pub struct Session {
     /// Renumbering of Sym records by the last save (old → new); the application takes it to follow its own
     /// references (sidecar data that names symbols).
     pub sym_renumbered: Option<std::collections::HashMap<i64, i64>>,
+    /// Reihenfolge der Klemmen in Klemmenplänen (`Kle`-Listen); die Anwendung setzt sie aus der Projektdatei.
+    pub terminal_order: listrows::TerminalOrder,
 }
 
 mod clipboard;
@@ -119,7 +121,8 @@ pub mod datapoints;
 pub mod designation;
 pub mod facts;
 pub mod formswap;
-mod listrows;
+pub mod listobj;
+pub mod listrows;
 pub mod nav;
 pub mod nets;
 pub mod plcnative;
@@ -224,6 +227,7 @@ impl Session {
                 update_previews: true,
                 tag_profile: Default::default(),
                 sym_renumbered: None,
+                terminal_order: Default::default(),
             },
             None => {
                 let doc = Doc::load(path)?;
@@ -247,6 +251,7 @@ impl Session {
                     update_previews: true,
                     tag_profile: Default::default(),
                     sym_renumbered: None,
+                    terminal_order: Default::default(),
                 }
             }
         };

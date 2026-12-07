@@ -6,10 +6,11 @@
 //!
 //! * Columns are found by their names (`Hersteller`, `Typ`, `Preis` …, see [`auto_mapping`]).
 //!   Columns that match a parameter of the row's aggregate type (`Leistung`, `Nennstrom` …) become technical data.
-//! * The aggregate type comes from a column (`Aggregat`, AKS code) or from `default_code`.
-//! * A product is identified by maker + type (`prod.grundfos-magna3-32-80`): importing the same list again
-//!   changes nothing, an updated price list updates the prices. **Empty cells never delete anything.**
-//! * Electrical articles (`Artikeldaten/*.txt`) are not imported: they stay the source for those and are read from there.
+//! * The aggregate type comes from a column (`Aggregat`, AKS code) or from `default_code`. Rows without one are
+//!   electrical articles (contactor, terminal): the catalog is the company's whole article master.
+//! * A product is identified by maker + type (`prod.grundfos-magna3-32-80`); a row without maker finds the product of
+//!   the same type. Importing the same list again changes nothing, an updated price list updates the prices (with the
+//!   date of the list). **Empty cells never delete anything.**
 
 use crate::model::*;
 use crate::store::{Author, Catalog};
@@ -208,10 +209,17 @@ pub enum Field {
     Datasheet,
     /// AKS code of the aggregate type
     AggregateCode,
+    /// designation
+    Name,
+    /// article group (`K3L-10`)
+    Group,
+    /// remark
+    Note,
 }
 
 impl Field {
-    pub const ALL: [Field; 8] = [Field::Maker, Field::Typ, Field::AggregateCode, Field::ArticleNo, Field::Price, Field::Supplier, Field::Etim, Field::Datasheet];
+    pub const ALL: [Field; 11] =
+        [Field::Maker, Field::Typ, Field::AggregateCode, Field::ArticleNo, Field::Name, Field::Group, Field::Price, Field::Supplier, Field::Etim, Field::Datasheet, Field::Note];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -223,6 +231,9 @@ impl Field {
             Field::Etim => "ETIM-Klasse",
             Field::Datasheet => "Datenblatt",
             Field::AggregateCode => "Aggregat (AKS-Code)",
+            Field::Name => "Bezeichnung",
+            Field::Group => "Artikelgruppe",
+            Field::Note => "Bemerkung",
         }
     }
 }
@@ -266,6 +277,41 @@ fn norm(h: &str) -> String {
         .collect()
 }
 
+/// Column mappings chosen by hand, by header (`<catalog>/import-spalten.json`): a supplier's next price list with the same
+/// header is read the same way. Values are the keys of the import dialog (`typ`, `preis`, `skip` …).
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct MappingMemory {
+    pub by_header: BTreeMap<String, BTreeMap<usize, String>>,
+}
+
+const MEMORY_FILE: &str = "import-spalten.json";
+
+impl MappingMemory {
+    /// The header as a key: normalized titles, so case and units do not matter.
+    pub fn signature(headers: &[String]) -> String {
+        headers.iter().map(|h| norm(h)).collect::<Vec<_>>().join("|")
+    }
+
+    pub fn load(dir: &std::path::Path) -> MappingMemory {
+        std::fs::read_to_string(dir.join(MEMORY_FILE)).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+    }
+
+    pub fn get(&self, headers: &[String]) -> Option<&BTreeMap<usize, String>> {
+        self.by_header.get(&Self::signature(headers))
+    }
+
+    /// Remembers the mapping for this header and saves the file (through a temporary file).
+    pub fn remember(dir: &std::path::Path, headers: &[String], columns: BTreeMap<usize, String>) -> Result<(), String> {
+        let mut m = Self::load(dir);
+        m.by_header.insert(Self::signature(headers), columns);
+        std::fs::create_dir_all(dir).map_err(|e| format!("Ordner {} nicht anlegbar: {e}", dir.display()))?;
+        let tmp = dir.join(format!("{MEMORY_FILE}.tmp"));
+        let json = serde_json::to_string_pretty(&m).map_err(|e| e.to_string())?;
+        std::fs::write(&tmp, json).map_err(|e| format!("Zuordnung nicht speicherbar: {e}"))?;
+        std::fs::rename(&tmp, dir.join(MEMORY_FILE)).map_err(|e| format!("Zuordnung nicht speicherbar: {e}"))
+    }
+}
+
 /// Finds the columns by their names.
 pub fn auto_mapping(headers: &[String]) -> Mapping {
     let mut m = Mapping::default();
@@ -274,11 +320,11 @@ pub fn auto_mapping(headers: &[String]) -> Mapping {
         let is = |names: &[&str]| names.contains(&n.as_str());
         let f = if is(&["hersteller", "fabrikat", "marke", "maker", "manufacturer"]) {
             Field::Maker
-        } else if is(&["typ", "type", "typenbezeichnung", "typenbez", "modell", "produkt", "artikeltyp"]) {
+        } else if is(&["typ", "type", "typenbezeichnung", "typenbez", "modell", "produkt", "artikeltyp", "artikel"]) {
             Field::Typ
         } else if is(&["artikelnummer", "artikelnr", "artnr", "bestellnummer", "bestellnr", "nummer", "eno", "enr", "materialnummer", "matnr", "sachnummer"]) {
             Field::ArticleNo
-        } else if (n.contains("preis") && !["einheit", "gruppe", "basis", "datum"].iter().any(|x| n.contains(x))) || is(&["price", "netto", "brutto"]) {
+        } else if (n.contains("preis") && !["einheit", "gruppe", "basis", "datum", "stand"].iter().any(|x| n.contains(x))) || is(&["price", "netto", "brutto"]) {
             Field::Price
         } else if is(&["lieferant", "supplier", "haendler", "grosshaendler"]) {
             Field::Supplier
@@ -288,6 +334,12 @@ pub fn auto_mapping(headers: &[String]) -> Mapping {
             Field::Datasheet
         } else if is(&["aggregat", "aggregatcode", "aks", "akscode", "code", "aggregattyp"]) {
             Field::AggregateCode
+        } else if is(&["bezeichnung", "artikelbezeichnung", "beschreibung", "kurztext", "name", "description", "designation"]) {
+            Field::Name
+        } else if is(&["artikelgruppe", "gruppe", "warengruppe", "group"]) {
+            Field::Group
+        } else if is(&["bemerkung", "notiz", "kommentar", "note", "remark"]) {
+            Field::Note
         } else {
             continue;
         };
@@ -299,10 +351,14 @@ pub fn auto_mapping(headers: &[String]) -> Mapping {
     m
 }
 
+#[derive(Clone, Debug, Default)]
 pub struct ImportOptions {
     pub mapping: Mapping,
-    /// AKS code for rows that give none (or all rows, when there is no code column)
+    /// AKS code for rows that give none (or all rows, when there is no code column); without one such rows are
+    /// electrical articles
     pub default_code: Option<String>,
+    /// date of the price list (`2026-12-05`): new prices carry it
+    pub price_date: Option<String>,
 }
 
 /// What would happen to one row.
@@ -366,9 +422,23 @@ pub fn product_id(maker: &str, typ: &str) -> String {
         }
         out.trim_end_matches('-').to_string()
     };
-    let mut id = format!("prod.{}-{}", slug(maker), slug(typ));
+    // an article without maker (company list): the type alone
+    let mut id = if slug(maker).is_empty() { format!("prod.{}", slug(typ)) } else { format!("prod.{}-{}", slug(maker), slug(typ)) };
     id.truncate(64);
     id.trim_end_matches('-').to_string()
+}
+
+/// The product a row means: same id, else (row without maker) the only product of that type, else a product of that
+/// type that has no maker yet (from the company list) and gets one now.
+fn existing<'c>(cat: &'c Catalog, id: &str, maker: &str, typ: &str) -> Option<&'c Product> {
+    if let Some(p) = cat.product(id) {
+        return Some(p);
+    }
+    let same: Vec<&Product> = cat.products.iter().filter(|p| p.typ.trim().eq_ignore_ascii_case(typ)).collect();
+    if maker.is_empty() {
+        return if same.len() == 1 { Some(same[0]) } else { None };
+    }
+    same.into_iter().find(|p| p.maker.trim().is_empty())
 }
 
 /// Reads the table and says what an import would do. Writes nothing.
@@ -381,20 +451,25 @@ pub fn plan(cat: &Catalog, table: &Table, opt: &ImportOptions) -> ImportPlan {
         let row = table.line(n); // as shown in a spreadsheet
         let skip = |reason: String| RowOutcome::Skipped { row, reason };
         let (maker, typ) = (cell(r, Field::Maker), cell(r, Field::Typ));
-        if maker.is_empty() || typ.is_empty() {
-            out.outcomes.push(skip("Hersteller oder Typ fehlt".into()));
+        if typ.is_empty() {
+            out.outcomes.push(skip("Typ fehlt".into()));
             continue;
         }
-        let code = Some(cell(r, Field::AggregateCode).to_uppercase()).filter(|c| !c.is_empty()).or_else(|| opt.default_code.clone().map(|c| c.to_uppercase()));
-        let Some(code) = code else {
-            out.outcomes.push(skip("kein Aggregattyp (Spalte „Aggregat“ oder Vorgabe fehlt)".into()));
-            continue;
+        // without code: an electrical article (no aggregate type)
+        let code = Some(cell(r, Field::AggregateCode).to_uppercase()).filter(|c| !c.is_empty()).or_else(|| opt.default_code.clone().map(|c| c.to_uppercase()).filter(|c| !c.is_empty()));
+        let ty = match &code {
+            None => None,
+            Some(code) => match cat.type_for_code(code) {
+                Some(t) => Some(t),
+                None => {
+                    out.outcomes.push(skip(format!("Aggregattyp „{code}“ gibt es im Katalog nicht")));
+                    continue;
+                }
+            },
         };
-        let Some(ty) = cat.type_for_code(&code) else {
-            out.outcomes.push(skip(format!("Aggregattyp „{code}“ gibt es im Katalog nicht")));
-            continue;
-        };
-        let id = product_id(&maker, &typ);
+        let ty_id = ty.map(|t| t.meta.id.clone()).unwrap_or_default();
+        let old = existing(cat, &product_id(&maker, &typ), &maker, &typ);
+        let id = old.map(|p| p.meta.id.clone()).unwrap_or_else(|| product_id(&maker, &typ));
         if !valid_id(&id) || id == "prod.-" {
             out.outcomes.push(skip(format!("aus „{maker} {typ}“ lässt sich keine Kennung bilden")));
             continue;
@@ -423,7 +498,7 @@ pub fn plan(cat: &Catalog, table: &Table, opt: &ImportOptions) -> ImportPlan {
             if value.is_empty() {
                 continue;
             }
-            let Some(p) = opt.mapping.param_of(i, h, ty) else { continue };
+            let Some(p) = ty.and_then(|ty| opt.mapping.param_of(i, h, ty)) else { continue };
             if p.choices.is_empty() {
                 data.insert(p.key.clone(), value.to_string());
             } else if let Some(c) = p.choices.iter().find(|c| c.eq_ignore_ascii_case(value)) {
@@ -438,18 +513,21 @@ pub fn plan(cat: &Catalog, table: &Table, opt: &ImportOptions) -> ImportPlan {
             continue;
         }
         let (article_no, supplier, etim, datasheet) = (cell(r, Field::ArticleNo), cell(r, Field::Supplier), cell(r, Field::Etim), cell(r, Field::Datasheet));
+        let (name, group, note) = (cell(r, Field::Name), cell(r, Field::Group), cell(r, Field::Note));
+        let price_date = if price.is_some() { opt.price_date.clone().unwrap_or_default() } else { String::new() };
         seen.insert(id.clone(), row);
-        match cat.product(&id) {
+        match old {
             None => {
                 let mut meta = Meta::new(&id);
                 meta.status = Status::Draft;
                 out.outcomes.push(RowOutcome::New {
                     row,
-                    product: Product { meta, maker, typ, aggregate_type: ty.meta.id.clone(), article_no, supplier, price, etim, datasheet, data, connection: None, features: Vec::new() },
+                    product: Product { meta, maker, typ, aggregate_type: ty_id, article_no, supplier, price, etim, datasheet, data, name, group, note, price_date, ..Default::default() },
                 });
             }
             Some(old) => {
-                if old.maker.to_lowercase() != maker.to_lowercase() || old.typ.to_lowercase() != typ.to_lowercase() {
+                let same_maker = maker.is_empty() || old.maker.trim().is_empty() || old.maker.to_lowercase() == maker.to_lowercase();
+                if !same_maker || old.typ.to_lowercase() != typ.to_lowercase() {
                     out.outcomes.push(skip(format!("Kennung {id} gehört schon zu „{} {}“", old.maker, old.typ)));
                     continue;
                 }
@@ -461,27 +539,38 @@ pub fn plan(cat: &Catalog, table: &Table, opt: &ImportOptions) -> ImportPlan {
                         fields.push(name.to_string());
                     }
                 };
-                if p.aggregate_type != ty.meta.id {
+                // a code changes the type; no code keeps it
+                if !ty_id.is_empty() && p.aggregate_type != ty_id {
                     set("Aggregattyp", true);
-                    p.aggregate_type = ty.meta.id.clone();
+                    p.aggregate_type = ty_id.clone();
                 }
-                for (name, new, cur) in
-                    [("Artikelnummer", &article_no, &mut p.article_no), ("Lieferant", &supplier, &mut p.supplier), ("ETIM", &etim, &mut p.etim), ("Datenblatt", &datasheet, &mut p.datasheet)]
-                {
+                for (label, new, cur) in [
+                    ("Hersteller", &maker, &mut p.maker),
+                    ("Artikelnummer", &article_no, &mut p.article_no),
+                    ("Bezeichnung", &name, &mut p.name),
+                    ("Artikelgruppe", &group, &mut p.group),
+                    ("Lieferant", &supplier, &mut p.supplier),
+                    ("ETIM", &etim, &mut p.etim),
+                    ("Datenblatt", &datasheet, &mut p.datasheet),
+                    ("Bemerkung", &note, &mut p.note),
+                ] {
                     if !new.is_empty() && new != cur {
                         *cur = new.clone();
-                        set(name, true);
+                        set(label, true);
                     }
                 }
                 if let Some(np) = price {
                     if p.price.map(|o| (o - np).abs() > 1e-9).unwrap_or(true) {
                         p.price = Some(np);
                         set("Preis", true);
+                        if !price_date.is_empty() {
+                            p.price_date = price_date.clone();
+                        }
                     }
                 }
                 for (k, v) in data {
                     if p.data.get(&k) != Some(&v) {
-                        let label = ty.params.iter().find(|x| x.key == k).map(|x| x.label.clone()).unwrap_or_else(|| k.clone());
+                        let label = ty.and_then(|ty| ty.params.iter().find(|x| x.key == k)).map(|x| x.label.clone()).unwrap_or_else(|| k.clone());
                         p.data.insert(k, v);
                         set(&label, true);
                     }

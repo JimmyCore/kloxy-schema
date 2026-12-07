@@ -1,18 +1,24 @@
 // Zeichnung eines Symbols im Editor mit Rückgängig (Hook `useSymbolDoc`).
 
 import { useMemo, useRef, useState } from "react";
-import type { DrawShape, Pin, SymDraw } from "../../../ipc_catalog";
+import type { DrawField, DrawShape, Pin, SymDraw } from "../../../ipc_catalog";
 
 export interface Doc {
   shapes: DrawShape[];
   pins: Pin[];
+  /** Textfelder (Kennzeichen, Typ …) */
+  fields: DrawField[];
 }
-export type Sel = { t: "shape" | "pin"; i: number } | null;
+export type Sel = { t: "shape" | "pin" | "field"; i: number } | null;
 
-const EMPTY: Doc = { shapes: [], pins: [] };
+const EMPTY: Doc = { shapes: [], pins: [], fields: [] };
 
 export const cloneShape = (s: DrawShape): DrawShape => ({ ...s, nums: [...s.nums], pts: s.pts.map((p) => [p[0], p[1]] as [number, number]) });
-const cloneDoc = (d: { shapes: DrawShape[]; pins: Pin[] }): Doc => ({ shapes: d.shapes.map(cloneShape), pins: d.pins.map((p) => ({ ...p })) });
+const cloneDoc = (d: { shapes: DrawShape[]; pins: Pin[]; fields: DrawField[] }): Doc => ({
+  shapes: d.shapes.map(cloneShape),
+  pins: d.pins.map((p) => ({ ...p })),
+  fields: d.fields.map((f) => ({ ...f, rect: [...f.rect] as DrawField["rect"] })),
+});
 
 /** Zeichnung eines Symbols im Editor: Stand, Rückgängig-Schritte, Auswahl. Ohne Symbol (`load(null)`) eine leere Zeichnung. */
 export function useSymbolDoc() {
@@ -41,7 +47,7 @@ export function useSymbolDoc() {
     /** Symbol laden (oder leere Zeichnung); setzt Rückgängig und Auswahl zurück */
     load(d: SymDraw | null) {
       setSrc(d);
-      set(d ? cloneDoc(d) : { shapes: [], pins: [] });
+      set(d ? cloneDoc(d) : EMPTY);
       setUndo([]);
       setRedo([]);
       setSel(null);
@@ -88,6 +94,7 @@ export function useSymbolDoc() {
     /** Formen gegenüber dem geladenen Symbol geändert (nur dann wird die Zeichnung mitgeschrieben) */
     shapesDirty: useMemo(() => JSON.stringify(doc.shapes) !== JSON.stringify(src?.shapes ?? []), [doc.shapes, src]),
     pinsDirty: useMemo(() => JSON.stringify(doc.pins) !== JSON.stringify(src?.pins ?? []), [doc.pins, src]),
+    fieldsDirty: useMemo(() => JSON.stringify(doc.fields) !== JSON.stringify(src?.fields ?? []), [doc.fields, src]),
   };
 }
 export type SymbolDocModel = ReturnType<typeof useSymbolDoc>;

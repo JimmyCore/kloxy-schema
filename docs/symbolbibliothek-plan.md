@@ -103,6 +103,37 @@ Tabelle mit Vorschau; ein Klick auf die Zeile wählt ein anderes Symbol. Damit i
 - **Doppelklick** öffnet den Editor, Ziehen setzt wie heute.
 - Bleibt live: jede Änderung leert die Caches (B3).
 
+### 3.4 Fachgruppen und Suche (S8, Plan vom 2026-12-07)
+
+**Befund:** Der Explorer zeigt die Ablage (Bibliothek › Sektor › Gruppe), nicht das, was man zeichnet. Oberste
+Ebene sind Namen wie «Firma Elektro», «Firma SPS», «Weitere Bibliotheken». Den Motor gibt es in Firma Elektro, Firma
+HLK (Antriebe), Firma Kasten und mehrfach in den Grundsymbolen; «motor» liefert viele gleichwertige Treffer.
+«Pumpe», «Lüfter», «LS», «FU» finden nichts Passendes. Es gibt vier Suchen mit eigenen Regeln: Explorer (filtert
+nur), Einfg (eigene Rangfolge), Symbol-Wähler (`SymbolBook::search`), KI (`search_symbols`, ohne Rangfolge).
+
+**Zielbild:**
+
+- **Fachgruppen statt Bibliotheken.** Die Bibliotheken bleiben Dateien (EWF-Format, Firmenordner), der Explorer
+  zeigt Fachgruppen in der Reihenfolge einer GA-Schaltung. Elektro: Einspeisung und Netzgeräte, Schutz, Schalten
+  und Steuern, Kontakte, Motoren und Antriebe, Verbraucher, Fühler und Wächter, Melder und Anzeigen, SPS und Bus,
+  Klemmen/Kabel/Verweise, Rahmen und Grafik, Weitere, Schrankansichten. Prinzip: Lüftung, Heizung/Kälte/Wasser,
+  Ventile und Armaturen, Messen und Regeln, Weitere. Der Trichter zeigt nur die des Arbeitsbereichs.
+- **In einer Fachgruppe** zuerst die eigenen Symbole (Firmenordner), die fremden (Grundsymbole, eingelesene)
+  zugeklappt je Bibliothek darunter. Die Ablage bleibt als letzter Knoten «Bibliotheken» (Ausgeben, Einlesen),
+  bis die Verwaltung in die Einstellungen zieht (S8.4).
+- **Fachgruppe von selbst:** zuerst die Art (Kontakt, Klemme, Kabel, Verweis, Modul, Gehäuse), dann Stichwörter im
+  Namen, dann die Gruppe der Bibliothek («Relais, Schütze»), dann der Kennbuchstabe (`MGer_M`). Das Stichwort, das
+  zuerst im Text steht, gewinnt («Speicherheizgerät mit Lüfter» ist eine Heizung). Ausnahmen und eigene Suchwörter
+  in der Begleitdatei `<Firma>/Symbole/einordnung.json` (nach Kennung, wie `ports.json`), gepflegt im Symbol-Editor.
+- **Eine Suche** (`msproject::symfind`) für Explorer, Einfg, Wähler und KI. Alle Wörter müssen passen; jedes über
+  Kennung, Name, eigene Suchwörter, Synonyme («pumpe» → Motor, «ls» → Leitungsschutz, «fu» → Umrichter), Gruppe der
+  Bibliothek, Fachgruppe, Art; `-M` sucht den Kennbuchstaben; Umlaute zählen wie ausgeschrieben. Rangfolge:
+  Blattart, eigene vor fremden, Güte (das letzte Glied eines Worts zählt mehr: «Drehstrom**motor**» vor
+  «**Motor**schutzschalter»), wie oft gesetzt, kürzerer Name. Schrankansichten nur, wenn man danach fragt.
+- **Treffer:** nach Fachgruppe, eigene offen, «Weitere aus Grundsymbole» und «Andere Blattart» zugeklappt am Ende.
+- **Später:** Familien mit Varianten (S8.3), Bibliotheken in den Einstellungen verwalten und doppelte Motoren
+  aufräumen (S8.4), Artikel in der Symbolsuche (S8.5).
+
 ## 4. Symbol-Editor
 
 Ziel: ein neues Symbol in unter einer Minute, ohne den Umweg über das Blatt.
@@ -225,6 +256,11 @@ nennen (Feld `symbol` gibt es schon). «Gerät setzen aus Artikel»: Artikel suc
 | S5 Listen | Reiter «Listen» mit Tabellen und Bearbeiten, Klemmenplan sortiert, eigene Listenformulare, Blätter ergänzen, Excel-Ausgabe; B4, B16, B18 | 4 Tage |
 | S6 Artikel | Katalog als Artikelstamm, Übernahme der Firmenliste, ein Leser, gemerkte Zuordnung, Export; B11–B13 | 3–4 Tage |
 | S7 Import/Export Symbole | `.kloxysym`, `.ewl`, DXF/SVG, Symbole aus Projekt holen | 2–3 Tage |
+| S8.1 Fachgruppen | Fachgruppen-Tabelle, Einordnung aus Art/Name/Gruppe/Kennbuchstabe, Begleitdatei `einordnung.json`, Explorer nach Fachgruppen, Bibliotheksnamen aus dem Menü, Einordnung im Symbol-Editor (3.4) | 1–2 Tage |
+| S8.2 Eine Suche | `msproject::symfind` für Explorer, Einfg, Wähler und KI: Synonyme, Rangfolge, Zählung der gesetzten Symbole, Grundsymbole zuletzt | 1–2 Tage |
+| S8.3 Familien | Symbole mit Varianten (Motor 3~/Y∆/2 Drehzahlen, Schütz -10/-11) als ein Eintrag, Variante am Zeiger wechseln | 2 Tage |
+| S8.4 Bibliotheken verwalten | in den Einstellungen: Reihenfolge, ein/aus, einlesen, Namen; doppelte Motoren aufräumen (Firma Kasten ablösen) | 2 Tage |
+| S8.5 Artikel in der Suche | «3RV2», «Grundfos» finden den Artikel; Klick setzt sein Symbol mit Typ und Anschlussnamen | 1–2 Tage |
 
 **Stand 2026-12-04:** S1 und S2 gebaut (Zweig `s1-symbole`). S2 anders als oben skizziert: keine eigene
 `rollen.json`, die Wahl steht im Firmenstandard (`Standard::symbol_roles`, versioniert wie die übrigen Regeln); die
@@ -245,17 +281,123 @@ ist im Symbol-Editor bearbeitbar. **Entscheid:** «Firma HLK» bleibt so heissen
 Feldgeräte (Fühler, Antriebe), nicht nur Prinzipsymbole; ein neuer Name wäre irreführend, und die Kennungen (FH…)
 bleiben ohnehin. Offen aus S3: Fachgebiet im Manifest und «als Rolle verwenden» nach dem Ändern, «Im Projekt suchen».
 
+**Stand S4 (2026-12-05):** Die Arten stehen in einer Tabelle (`msproject::symkinds`: Objektart, Kennbuchstabe,
+Pflichtfelder, Zahl der Anschlüsse; B9). «Neu …» legt ein Symbol aus der Vorlage einer Art an (Gerät, Hauptelement
+mit Kontaktspiegel, Kontakte, Klemmen, Kabel, Verweise, SPS-Box, Grafik; B17). Die Zeichenfläche setzt und
+verschiebt Textfelder (B10), zeichnet Kreis, Bogen und Vieleck, spiegelt und dreht (eine Form um ihre Mitte, ohne
+Auswahl alles um den Einfügepunkt). Art mit Kennbuchstabe und Artikelgruppe (Vorschläge aus Artikeldaten und
+Bibliotheken) stehen rechts neben der Zeichnung. Beim Speichern prüft der Kern Anschlüsse (Zahl je Art, Raster
+2,5 pt, doppelte Namen), Pflichtfelder, Schriftgrössen gegen den Firmenstandard und ob die Zeichnung im Rahmen liegt:
+Fehler rot, Hinweise grau, gespeichert wird trotzdem. «Im Projekt ersetzen» stellt alle Geräte mit einem Symbol in
+einem Rückgängig-Schritt um (Befehl `sym.edit aktion=ersetzen`, auch für die KI); mit derselben Kennung übernehmen
+die gesetzten Geräte eine geänderte Zeichnung. Verknüpfte Prinzipsymbole (`LGer`) bleiben dabei mit ihrem Gerät
+verknüpft. Rechtsklick im Blatt: «Symbol … bearbeiten» auf Geräten, «Als Symbol speichern …» auf Geräten und Formen.
+**Abweichung:** Der Editor bleibt ein Fenster und wird kein eigener Reiter wie ein Blatt; das kommt mit dem
+Dock-Umbau, wenn Fenster als Reiter angedockt werden können.
+
+**Stand S5 (2026-12-05):** Reiter «Listen» unten im Programm (ersetzt das Fenster «Listen»): Stückliste, Geräte,
+Klemmen, Kabel, E/A, Bauteile als Tabelle mit Suche, Sortieren je Spalte, Mehrfachauswahl; Doppelklick springt zum
+Gerät oder bearbeitet die Zelle. Bearbeitbar sind Artikel (Geräte, Klemmen, Stückliste: alle Geräte eines Typs auf
+einmal), Bezeichnung (`sBez`) und Klemmennummer; der Kern ruft dieselben Funktionen wie die Eigenschaften
+(`type_apply`, `set_object_text`), ein Rückgängig-Schritt für alle gewählten Zeilen, die Listenblätter folgen.
+Klemmenplan nach Leiste und Nummer (B16; Schalter «nach Leiste», die Wahl steht in der Projektdatei, EWF-Reihenfolge
+bleibt wählbar); Tabelle und Blatt lesen dieselben Zellen (`ProjectLists`). Leiste wählen und «Nummerieren»
+(`term.number`) oben. Listenblätter: ohne Vorlage baut der Kern die Liste selbst (`msformat::session::listobj`) auf
+dem Formular der Firma, fehlt jedes Formular, das eigene kloxy.ai-Formular im Firmenordner (B4, B5); als Vorlagen
+gelten nur das offene Projekt, `<Firma>/Vorlagen/Listen/*.ewf` und Projekte im Firmenordner, nie mehr das fremde
+Beispielprojekt. «Blätter ergänzen» hängt Blätter an, bis die Zeilen reichen (auch Befehl `ergänzen` der Listen). Excel
+schreibt `mscatalog::xlsx_write` (ohne weitere Bibliothek). **Entscheid zu 9.4:** In der Tabelle lassen sich Artikel,
+Bezeichnung und Klemmennummer ändern, das Kennzeichen nicht: dafür gibt es «Umbenennen» mit Querverweisen. Offen:
+Auswertungen-Fenster in den Reiter aufnehmen.
+
+KI-Werkzeuge für Listen (2026-12-06, `mscore/src/ai/lists.rs`): `read_list` liest nur (ohne Art: Arten, Listenblätter,
+ob die Zeilen reichen; mit Art: Tabelle mit änderbaren Spalten und je Zeile die Geräte `syms`, Filter nach Wörtern).
+`set_list_cells` (Artikel, Bezeichnung, Klemmennummer) und `add_list_sheets` (ein Blatt oder ergänzen, bis die Zeilen
+reichen) rufen `list_set`, `list_add_sheet`, `list_fill` und gehen in den Vorschlag des Auftrags: der Rahmen
+`ai_in_proposal` (aus `ai_run_command` gezogen, das ihn jetzt auch nutzt) legt den Vorschlag an, lässt mit `ai_command`
+die Sperre für offene Vorschläge durch, faltet die Schritte und nimmt einen eben angelegten Vorschlag bei einem Fehler
+still zurück. `export_lists` schreibt Excel, nur in erlaubte Ordner, nie überschreiben. Lücke: das Setzen der
+Bezeichnung hat noch keinen Test mit einem Symbol, das das Feld hat (die Symbole der Mehrzweckhalle haben keines).
+
+**Stand S6 (2026-12-05):** **Entscheid zu 9.3: der Katalog ist der einzige Artikelstamm.** Produkte dürfen ohne
+Aggregattyp (Elektroartikel) und ohne Hersteller sein und haben Bezeichnung, Artikelgruppe, Bemerkung und Preisstand.
+Die alte `schemagpt-preise.csv` wird beim ersten Lesen einmal übernommen (freigegeben; Merker
+`firmenliste-uebernommen.txt` im Katalog, die Datei bleibt als Sicherung; eine Liste ohne Spalte «Typ» wird nicht
+übernommen und gemeldet). Der eigene CSV-Leser der Firmenliste ist weg (`msformat::pricelist` hält nur noch ETIM und den
+Zellschutz): alles liest der Import des Katalogs (B11 Spalten nach exaktem Titel, B12 Umbrüche in Zellen, UTF-16,
+Windows-1252). Import: Spaltenzuordnung je Kopfzeile gemerkt (`<Katalog>/import-spalten.json`), Häkchen je Zeile,
+Preise mit dem Datum der Preisliste (Vorgabe: Änderungsdatum der Datei), BMEcat liest Preise, Aggregattyp wahlweise
+«ohne»; vor dem Einlesen wird nichts gespeichert (B13). Ausgabe CSV, Excel und BMEcat (`mscatalog::bmecat_write`), die
+Bauteilliste hat die Artikelnummer. Reiter «Artikel» (ersetzt das Fenster «Artikelliste»): Katalog und Artikeldaten
+mit Herkunft in einer Tabelle, Zelle per Doppelklick (ein EWF-Artikel wird dabei in den Katalog übernommen), Neu, «Aus
+Projekt», Einlesen, Ausgeben. 6.3: die Typwahl am Gerät filtert nach Artikelgruppe in beiden Quellen; «Setzen» nimmt
+das Symbol des Artikels (Feld `symbol` am Produkt, sonst das erste Gerätesymbol der Artikelgruppe) an den Zeiger, jedes
+gesetzte Gerät bekommt Typ und Anschlussnamen im selben Schritt (`tool.place.article`). Nachtrag: Artikel löschen
+(Reiter «Artikel», Knopf «Löschen» mit zweitem Klick; `articles::article_delete`, `Catalog::remove_product` mit
+Protokollzeile `v<alt>->v0`): ein Artikel des Katalogs wird endgültig gelöscht, ausser das offene Projekt verwendet
+seinen Typ, dann wird er abgekündigt; Artikeldaten von EWF lassen sich nicht löschen. KI-Werkzeuge
+(`mscore/src/ai/articles.rs`): `search_article_master` liest nur, `add_article`, `edit_article` (mehrere Felder in
+einem Aufruf, Artikeldaten werden dabei übernommen), `delete_articles` (nur auf ausdrücklichen Wunsch),
+`take_project_articles` und `export_articles` (nie überschreiben) brauchen das Zeichenrecht und schreiben gleich in den
+Katalog. Das `search_articles` der Zentrale (Artikel am Gerät zuweisen) bleibt. Preislisten über die KI (2026-12-06):
+`preview_price_list` (liest nur) zeigt Blätter, Kopfzeile, je Spalte Titel, geratene Bedeutung und Beispielwerte und je
+Zeile, was geschähe; die KI prüft die Bedeutungen an den Beispielwerten und gibt sie mit `columns` (Spalte → Bedeutung)
+neu an. `import_price_list` übernimmt mit denselben Angaben (auch ausgelassene Zeilen, Preisstand) über denselben
+Import wie der Assistent und merkt sich die Zuordnung für dieselbe Kopfzeile. Unbekannte Bedeutungen, fehlende Spalten
+und eine Tabelle ohne Spalte `typ` sind Fehler statt stiller Lücken.
+
+**Stand S7 (2026-12-05):** Ausgeben im Explorer (Rechtsklick auf Bibliothek, Sektor, Gruppe oder Symbol): als Paket
+`.kloxysym` (ZIP mit dem `.ewl`-Ordner samt `_index.txt` und `_kloxy.json`: Format, Herkunft, je Symbol Name, Art,
+Anschlüsse mit Ort und CRC-32; die Anschlüsse stehen dort statt in einer eigenen `ports.json`) oder als `.ewl`-Ordner
+(ein bestehender wird nie überschrieben). Fenster «Symbole einlesen» (Befehle `SYMBOLEEINLESEN`, `SYMBOLEAUSPROJEKT`,
+Rechtsklick im Explorer): Quelle Paket, `.ewl`-Ordner, `.ews` oder die Symbole im offenen Projekt; Ziel eine neue
+Bibliothek im Firmenordner (Kennungen und Sektor der Quelle bleiben, so findet ein Kundenschema seine Symbole wieder;
+sie lädt beim nächsten Lesen von selbst) oder eine Firmenbibliothek, wahlweise eine Gruppe darin. Vorschau je Symbol
+mit Stand (neu, Kennung besetzt, gleich vorhanden, schon geladen) und Handlung: übernehmen (besetzt: nächste freie
+Nummer ab 101), ersetzen, überspringen; Gleiches wird vorgeschlagen zu überspringen, Grundbibliotheken sind nur
+lesbar, eine falsche Prüfsumme im Paket wird als unlesbar gemeldet. Projekt-Symbole: `msformat::symio` baut die
+`.ews` aus der Zeichnung des Blatts (`Ext`) und den Objekten des ersten Geräts nach (relativ zum Einfügepunkt, voller
+Stil, ohne Projektverweise, Kennzeichen, Typ und Texte des Geräts; Artikelgruppe `<…>` bleibt). Symbol-Editor:
+«Zeichnung einlesen …» nimmt DXF (Linien, Polylinien mit Bögen, Kreise, Bögen, Ellipsen, Splines, Texte; Einheit aus
+`$INSUNITS`) und SVG (Grundformen, Pfade mit Kurven und Bögen, Transformationen, Texte; Einheit aus `width` und
+`viewBox`) als Formen dazu, um den Ursprung gelegt, grosse Pläne auf 80 pt verkleinert; Schraffuren, Bemassungen,
+Bilder werden gezählt und gemeldet. ZIP liest und schreibt `mscatalog::zip` (aus dem Excel-Leser gezogen). KI-Werkzeuge
+(`mscore/src/ai/symbols.rs`, gleiche Logik wie das Fenster): `list_symbol_libraries` (Bibliotheken mit Sektoren,
+Gruppen, Zahl, beschreibbar) und `preview_symbol_import` lesen nur (auch im Modus «Fragen»); `import_symbols` (Quelle
+als ganzer Pfad oder `projekt`, Ziel nach Name, neuem Namen oder Ordner, Gruppe, `only`/`skip`, ersetzen nur mit
+`replace`) und `export_symbols` (nach Name der Bibliothek, Sektor, Gruppe oder Symbol, nie überschreiben) brauchen das
+Zeichenrecht. Einlesen schreibt gleich in die Bibliothek (kein Vorschlag im Blatt), darum ersetzt es nie ungefragt.
+Anhänge im Gespräch tragen keine Pakete; der Nutzer nennt den Pfad. DXF-Blöcke (2026-12-07): `INSERT` setzt die
+Formen des Blocks aus `BLOCKS` ein (Basispunkt, Skalierung, Drehung, Spiegelung, Zeilen und Spalten, verschachtelt bis
+Tiefe 8, Selbstbezug bricht dort ab); Kreise, Ellipsen und Bögen bleiben solche, solange die Einfügung sie erhält,
+sonst werden sie Polylinien. Sichtbare Attributwerte (`ATTRIB`) kommen als Texte, `ATTDEF` und unsichtbare nicht;
+unbekannte Blöcke zählen als übersprungen. Text bleibt waagrecht (die Form kennt keinen Textwinkel).
+
+**Stand S8.1 und S8.2 (2026-12-07):** Fachgruppen in `msproject::symgroups` (Tabelle `FACH`, `classify`,
+Begleitdatei `Einordnung`), Suche in `msproject::symfind` (`prepare` einmal je Index und Stand, `search`). Das
+Symbolbuch bereitet den Index vor (`SymbolBook::prepared`; eigen = im Ordner `Symbole/` des Firmenordners oder
+Bibliothek «Firma …»), sucht mit `find_symbols` und zählt jedes gesetzte Symbol (`settings.symbols.uses`, höchstens
+400). Symbol-Wähler, Explorer und Einfg (Tauri `symbols_find`) und das KI-Werkzeug `search_symbols` (in der App über
+das Symbolbuch, mit Blattart des Auftrags; Treffer mit `group` und `own`) nutzen dieselbe Suche. Explorer: Favoriten,
+Zuletzt, Fachgruppen (zu), darin eigene Symbole, fremde je Bibliothek zugeklappt, unten «Bibliotheken» (Ablage mit
+Ausgeben und Einlesen). Symbol-Editor: Abschnitt «Einordnung» (Fachgruppe, automatisch oder gewählt, und
+Suchwörter), auch für Symbole fremder Bibliotheken. Grundsymbole geprüft: Motoren alle in «Motoren und Antriebe»,
+von den Elektro-Grundsymbolen bleibt unter einem Viertel in «Weitere» (Kondensatoren, Widerstände, Dioden);
+Hydraulik, Verfahrens- und Sicherheitstechnik bewusst unter «Weitere». Tests: `symgroups`, `symfind` (Einheit),
+`tests/symbolsuche.rs` am Beispielprojekt (Baum, Rangfolge, Synonym, Zählung, Begleitdatei, KI).
+
 Jede Etappe: `tools/check.ps1` grün, ein Commit je Schritt, KI-Werkzeuge (Klemmen setzen, Liste schreiben, Symbol
 suchen) zusätzlich am Beispielprojekt `Mehrzweckhalle_Nord.ewf` geprüft. Grössere Etappen (S3–S6) im eigenen
 Arbeitsbaum.
 
 ## 9. Offene Entscheide
 
-1. **Grundsymbole (EWF) im Explorer:** zugeklappt unter «Weitere Bibliotheken» lassen, oder ganz ausblenden und nur
-   die Firmenbibliotheken zeigen (im Sinn von «eigene Symbole»)?
+1. **Grundsymbole (EWF) im Explorer:** ~~zugeklappt unter «Weitere Bibliotheken» lassen, oder ganz ausblenden?~~
+   Entschieden 2026-12-07 (S8): in den Fachgruppen, je Bibliothek zugeklappt unter den eigenen; in der Suche am Ende.
 2. **Bestehende Projekte mit ETX-Klemmen:** so lassen, oder einen Befehl «Klemmen auf Firmenstandard umstellen»
    (Grafik an Ort und Stelle tauschen, siehe Grenze in `firmenstandard-builder-plan.md`)?
-3. **Artikelstamm:** Katalog als einzige Firmenquelle (Vorschlag) oder Firmenliste CSV als eigene Datei behalten?
+3. **Artikelstamm:** ~~Katalog als einzige Firmenquelle (Vorschlag) oder Firmenliste CSV als eigene Datei behalten?~~
+   Entschieden 2026-12-05: Katalog (siehe Stand S6).
 4. **Listen im Programm bearbeiten:** auch Werte, die im Blatt stehen (Kennzeichen, Klemmennummer), oder nur
    Artikeldaten (Typ, Preis), damit das Blatt die einzige Quelle für Kennzeichen bleibt?
 5. **Reihenfolge:** S1 zuerst ist klar; danach S2+S4 (Klemmen und Editor) oder S5 (Listen)?

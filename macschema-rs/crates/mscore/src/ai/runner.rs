@@ -598,6 +598,18 @@ impl Workspace {
         if name == "build_typicals" {
             return self.ai_build_typicals(si, input);
         }
+        if name == "search_symbols" {
+            return self.ai_search_symbols(si, input);
+        }
+        if super::symbols::SYMBOL_TOOLS.contains(&name) {
+            return self.ai_symbol_tool(name, input);
+        }
+        if super::articles::ARTICLE_TOOLS.contains(&name) {
+            return self.ai_article_tool(name, input);
+        }
+        if super::lists::LIST_TOOLS.contains(&name) {
+            return self.ai_list_tool(si, name, input);
+        }
         let session_id = self.owner_of(si);
         let s = &self.ai.sessions[si];
         let page = s.ctx_page;
@@ -847,6 +859,22 @@ pub(crate) fn tool_word(name: &str) -> &str {
         "build_typicals" => "Typicals",
         "list_typicals" => "Typicals lesen",
         "list_plants" => "Anlagen lesen",
+        "list_symbol_libraries" => "Bibliotheken",
+        "preview_symbol_import" => "Einlesen prüfen",
+        "import_symbols" => "Symbole einlesen",
+        "export_symbols" => "Symbole ausgeben",
+        "search_article_master" => "Artikel suchen",
+        "add_article" => "Artikel anlegen",
+        "edit_article" => "Artikel ändern",
+        "delete_articles" => "Artikel löschen",
+        "take_project_articles" => "Artikel aus Projekt",
+        "export_articles" => "Artikel ausgeben",
+        "preview_price_list" => "Preisliste ansehen",
+        "import_price_list" => "Preisliste einlesen",
+        "read_list" => "Liste lesen",
+        "set_list_cells" => "Liste ändern",
+        "add_list_sheets" => "Listenblatt",
+        "export_lists" => "Listen ausgeben",
         "copy_pages" => "Blätter kopieren",
         "delete_pages" => "Blätter löschen",
         "search_symbols" => "Symbole suchen",

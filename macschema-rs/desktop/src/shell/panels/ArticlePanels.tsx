@@ -1,11 +1,10 @@
-// Fenster der Artikel: „Artikelliste der Firma“ (art.list), „Artikeltyp wählen“ (dev.type), „Artikel zuweisen“ (dev.article)
-// und „Hilfskontakt zuordnen“ (dev.aux). Die Fachlogik liegt im Kern (`mscore::articles`); hier stehen nur Eingaben und
+// Fenster der Artikel am Gerät: „Artikeltyp wählen“ (dev.type), „Artikel zuweisen“ (dev.article) und „Hilfskontakt
+// zuordnen“ (dev.aux); der Artikelstamm selbst ist der Reiter „Artikel“ (Articles.tsx). Die Fachlogik liegt im Kern (`mscore::articles`); hier stehen nur Eingaben und
 // Anzeige. Die Geräte-Fenster wirken auf das gewählte Gerät des Blatts; jede Änderung ist ein Rückgängig-Schritt.
 
 import { ListDashes, Package, PlugsConnected, Tag } from "@phosphor-icons/react";
-import { open, save } from "@tauri-apps/plugin-dialog";
-import { useEffect, useMemo, useState } from "react";
-import { art, type ArtPlan, type ArtProblem, type ArtRow, type DeviceDetail, type MasterCand, type ProductChoice, type TypeCand } from "../../ipc_cabinet";
+import { useEffect, useState } from "react";
+import { art, type ArtPlan, type DeviceDetail, type MasterCand, type ProductChoice, type TypeCand } from "../../ipc_cabinet";
 import { Row } from "../PageDialogs";
 import { ICONS } from "../icons";
 import { closePanel } from "./index";
@@ -14,160 +13,8 @@ import { afterChange, Btn, Note, Section, useAction, Win } from "./projectUi";
 Object.assign(ICONS, { "art.list": ListDashes, "dev.type": Tag, "dev.article": Package, "dev.aux": PlugsConnected });
 
 const cell = { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } as const;
-const base = (p: string) => p.split(/[\\/]/).pop() ?? p;
 const money = (n: number | null) => (n === null ? "" : n.toLocaleString("de-CH", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
-const SHOWN = 150;
-const SOURCE: Record<TypeCand["source"], string> = { artikeldaten: "Artikeldaten", firma: "Firmenliste", katalog: "Katalog" };
-
-// ================================================================== Artikelliste der Firma
-
-const EMPTY: ArtRow = { typ: "", price: "", supplier: "", etim: "", name: "", maker: "", note: "" };
-
-export function ArticlesPanel() {
-  const [file, setFile] = useState("");
-  const [rows, setRows] = useState<ArtRow[]>([]);
-  const [dirty, setDirty] = useState(false);
-  const [problems, setProblems] = useState<ArtProblem[]>([]);
-  const [q, setQ] = useState("");
-  const [note, setNote] = useState("");
-  const { err, busy, run } = useAction();
-
-  const take = (l: { file: string; rows: ArtRow[]; problems: ArtProblem[] }) => {
-    setFile(l.file);
-    setRows(l.rows);
-    setProblems(l.problems);
-    setDirty(false);
-  };
-  useEffect(() => {
-    void run(async () => take(await art.list()));
-  }, []);
-  // Prüfung nach jeder Eingabe (der Kern prüft doppelte Typen, Preise und ETIM-Klassen)
-  useEffect(() => {
-    if (!dirty) return;
-    let alive = true;
-    const t = setTimeout(() => void art.check(rows).then((p) => alive && setProblems(p)).catch(() => {}), 250);
-    return () => {
-      alive = false;
-      clearTimeout(t);
-    };
-  }, [rows, dirty]);
-
-  const shown = useMemo(() => {
-    const w = q.toLowerCase().split(/\s+/).filter(Boolean);
-    const all = rows.map((r, i) => ({ r, i }));
-    return w.length ? all.filter(({ r }) => w.every((x) => Object.values(r).join(" ").toLowerCase().includes(x))) : all;
-  }, [rows, q]);
-  const edit = (i: number, p: Partial<ArtRow>) => {
-    setRows((rs) => rs.map((r, k) => (k === i ? { ...r, ...p } : r)));
-    setDirty(true);
-  };
-
-  const saveIt = () =>
-    run(async () => {
-      const l = await art.save(rows);
-      take(l);
-      setNote(`Gespeichert: ${l.rows.length} Artikel${l.problems.length ? `, ${l.problems.length} Befunde` : ""}.`);
-    });
-  const importIt = () =>
-    run(async () => {
-      const path = await open({ title: "Preisliste (CSV) wählen", multiple: false, filters: [{ name: "CSV / Text", extensions: ["csv", "txt", "tsv"] }] });
-      if (!path || Array.isArray(path)) return;
-      // eigene Änderungen gehen vor dem Einlesen in die Datei, sonst würden sie überschrieben
-      if (dirty) await art.save(rows);
-      const r = await art.import(path);
-      take(r.list);
-      setNote(r.message);
-    });
-  const exportIt = () =>
-    run(async () => {
-      const path = await save({ title: "Artikelliste als CSV speichern", defaultPath: "schemagpt-preise.csv", filters: [{ name: "CSV (Excel)", extensions: ["csv"] }] });
-      if (!path) return;
-      if (dirty) await art.save(rows);
-      const n = await art.export(path);
-      setNote(`${n} Artikel nach ${base(path)} geschrieben.`);
-    });
-  const fromProject = () =>
-    run(async () => {
-      const add = await art.projectTypes(rows);
-      if (!add.length) {
-        setNote("Alle Typen des Projekts stehen schon in der Liste.");
-        return;
-      }
-      setRows([...rows, ...add]);
-      setDirty(true);
-      setNote(`${add.length} Typen des Projekts übernommen (noch nicht gespeichert).`);
-    });
-
-  const inp = (i: number, key: keyof ArtRow, label: string, mono?: boolean) => (
-    <input className={mono ? "sg-input sg-mono" : "sg-input"} value={rows[i][key]} aria-label={label} onChange={(e) => edit(i, { [key]: e.target.value })} style={{ height: 24 }} />
-  );
-
-  return (
-    <Win
-      title="Artikelliste der Firma"
-      width={1000}
-      height={500}
-      hint={note || (file ? `Datei: ${file}` : undefined)}
-      error={err}
-      onClose={closePanel}
-      footer={
-        <>
-          <Btn onClick={closePanel}>{dirty ? "Verwerfen und schliessen" : "Schliessen"}</Btn>
-          <Btn primary disabled={busy || !dirty} onClick={() => void saveIt()}>Speichern</Btn>
-        </>
-      }
-    >
-      <div style={{ display: "flex", gap: 8, alignItems: "center", padding: "0 var(--form-pad)" }}>
-        <input className="sg-input" style={{ width: 240 }} value={q} placeholder="Suchen" aria-label="Suchen" onChange={(e) => setQ(e.target.value)} />
-        <span style={{ flex: 1 }} />
-        <Btn disabled={busy} onClick={() => { setRows([...rows, { ...EMPTY }]); setDirty(true); setQ(""); }}>Zeile</Btn>
-        <Btn disabled={busy} onClick={() => void fromProject()} title="Alle Typen aus den Schemas, die noch nicht in der Liste stehen, mit den Angaben aus den Artikeldaten übernehmen">Typen des Projekts</Btn>
-        <Btn disabled={busy} onClick={() => void importIt()} title="CSV einer Preisliste: neue Typen kommen dazu, ausgefüllte Zellen ersetzen die alten, leere löschen nichts">Importieren …</Btn>
-        <Btn disabled={busy} onClick={() => void exportIt()}>Exportieren …</Btn>
-      </div>
-      <Note>{`${rows.length} Artikel${q ? `, ${shown.length} gefunden` : ""}${shown.length > SHOWN ? `, die ersten ${SHOWN} gezeigt` : ""}`}</Note>
-      <table className="sg-table" style={{ tableLayout: "fixed" }}>
-        <colgroup><col style={{ width: 140 }} /><col style={{ width: 80 }} /><col style={{ width: 120 }} /><col style={{ width: 100 }} /><col /><col style={{ width: 120 }} /><col style={{ width: 120 }} /><col style={{ width: 44 }} /></colgroup>
-        <thead>
-          <tr>
-            {["Typ", "Preis", "Lieferant", "ETIM", "Bezeichnung", "Hersteller", "Bemerkung", ""].map((h, i) => (
-              <th key={i} style={i === 0 ? { paddingLeft: "var(--form-pad)" } : undefined}>{h}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {shown.slice(0, SHOWN).map(({ i }) => {
-            const bad = problems.some((p) => p.row === i);
-            return (
-              <tr key={i} style={bad ? { boxShadow: "inset 2px 0 0 var(--danger)" } : undefined} title={problems.filter((p) => p.row === i).map((p) => p.text).join("\n")}>
-                <td style={{ paddingLeft: "var(--form-pad)" }}>{inp(i, "typ", "Typ", true)}</td>
-                <td>{inp(i, "price", "Preis", true)}</td>
-                <td>{inp(i, "supplier", "Lieferant")}</td>
-                <td>{inp(i, "etim", "ETIM", true)}</td>
-                <td>{inp(i, "name", "Bezeichnung")}</td>
-                <td>{inp(i, "maker", "Hersteller")}</td>
-                <td>{inp(i, "note", "Bemerkung")}</td>
-                <td style={{ paddingRight: 8 }}>
-                  <button type="button" className="sg-btn sg-btn--icon" aria-label="Zeile löschen" title="Zeile löschen" onClick={() => { setRows((rs) => rs.filter((_, k) => k !== i)); setDirty(true); }}>×</button>
-                </td>
-              </tr>
-            );
-          })}
-          {shown.length === 0 && <tr><td colSpan={8} className="sg-muted" style={{ paddingLeft: "var(--form-pad)" }}>{rows.length === 0 ? "Noch keine Artikel. Eine Preisliste importieren oder die Typen des Projekts übernehmen." : "Nichts gefunden."}</td></tr>}
-        </tbody>
-      </table>
-      {problems.length > 0 && (
-        <>
-          <Section>{`Befunde (${problems.length})`}</Section>
-          {problems.slice(0, 6).map((p, i) => (
-            <div key={i} style={{ padding: "0 var(--form-pad)", color: "var(--danger)" }}>{p.text}</div>
-          ))}
-          {problems.length > 6 && <Note>{`… und ${problems.length - 6} weitere`}</Note>}
-        </>
-      )}
-    </Win>
-  );
-}
+const SOURCE: Record<TypeCand["source"], string> = { artikeldaten: "Artikeldaten", katalog: "Artikelstamm" };
 
 // ================================================================== Gerät
 
@@ -434,4 +281,4 @@ export function DeviceAuxPanel() {
   );
 }
 
-export const ARTICLE_PANELS = { "art.list": ArticlesPanel, "dev.type": DeviceTypePanel, "dev.article": DeviceArticlePanel, "dev.aux": DeviceAuxPanel };
+export const ARTICLE_PANELS = { "dev.type": DeviceTypePanel, "dev.article": DeviceArticlePanel, "dev.aux": DeviceAuxPanel };

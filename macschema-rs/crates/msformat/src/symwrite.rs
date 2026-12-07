@@ -114,7 +114,7 @@ fn line(out: &mut Vec<u8>, s: &str) {
 }
 
 /// The 256 byte header.
-fn header(date: &str) -> Vec<u8> {
+pub(crate) fn header(date: &str) -> Vec<u8> {
     let mut h = vec![0u8, 0, 1, 0];
     let text = format!("xSymv100STRP\n{date}\n0000-P01\nkloxy.ai\nkloxy.ai\nkloxy.ai\n\nkloxy.ai\n\n");
     h.extend_from_slice(text.as_bytes());
@@ -123,7 +123,7 @@ fn header(date: &str) -> Vec<u8> {
 }
 
 /// Seconds since 1904-01-01 (EWF's `secs`) and `dd.mm.yyyy hh:mm:ss` of now (UTC).
-fn now() -> (u64, String) {
+pub(crate) fn now() -> (u64, String) {
     let unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
     let days = unix / 86400;
     let rem = unix % 86400;
@@ -282,12 +282,12 @@ pub struct GroupSpec {
 pub const MANIFEST: &str = "_kloxy.txt";
 
 /// FNV-1a over the bytes (stable across program versions, unlike the std hasher).
-fn fnv(b: &[u8]) -> u64 {
+pub(crate) fn fnv(b: &[u8]) -> u64 {
     b.iter().fold(0xcbf2_9ce4_8422_2325u64, |h, x| (h ^ *x as u64).wrapping_mul(0x0100_0000_01b3))
 }
 
 /// A symbol file without what changes on every write: the header (date) and the `secs` line.
-fn timeless(b: &[u8]) -> Vec<u8> {
+pub(crate) fn timeless(b: &[u8]) -> Vec<u8> {
     let body = b.get(256..).unwrap_or(b);
     body.split(|c| *c == b'\n').filter(|l| !l.starts_with(b"secs ")).flat_map(|l| l.iter().copied().chain(std::iter::once(b'\n'))).collect()
 }
@@ -312,7 +312,7 @@ fn write_manifest(root: &Path, m: &[(String, u64)]) -> std::io::Result<()> {
 }
 
 /// Text of an index file: UTF-8, else MacRoman (like [`crate::library::Library::open`]); `None` if it is missing.
-fn read_text(p: &Path) -> Option<String> {
+pub(crate) fn read_text(p: &Path) -> Option<String> {
     std::fs::read(p).ok().map(|b| crate::text::decode(&b))
 }
 
@@ -450,7 +450,7 @@ pub fn save_symbol(root: &Path, sector: &str, group: (&str, &str), item: Option<
     Ok(spec.id)
 }
 
-const FIELD_KINDS: &[&str] = &["sKen", "sOrt", "sTyp", "sBez", "sTx1", "sTx2", "sTx3", "sTx4", "sBem", "sLge"];
+pub(crate) const FIELD_KINDS: &[&str] = &["sKen", "sOrt", "sTyp", "sBez", "sTx1", "sTx2", "sTx3", "sTx4", "sBem", "sLge"];
 
 /// An existing symbol in editable form: fields and connections with their resolved sizes (style
 /// values are sticky in the object list), the drawing and any other objects taken over verbatim.

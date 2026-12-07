@@ -139,6 +139,15 @@ export interface SymHit {
   principle: boolean;
   device: boolean;
   label: string;
+  /** Fachgruppe (`antriebe` …) */
+  fach: string;
+  /** aus einer eigenen Bibliothek */
+  own: boolean;
+  /** Bibliothek in Worten */
+  library: string;
+  /** Suchwort, über das der Treffer kam (Synonym, eigenes Suchwort) */
+  via: string;
+  aside: boolean;
 }
 
 export interface Inspect {

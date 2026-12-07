@@ -1,194 +1,31 @@
-//! Artikel als Kernfunktionen (Logik aus `msedit`: panels/articleui.rs, panels/evalui.rs, sheet/special.rs,
-//! shell/devnavart.rs; die Fachlogik liegt in `msformat::pricelist`, `msformat::session::{tags, cabinet}` und
-//! `msproject::articleconn`).
+//! Artikel als Kernfunktionen.
 //!
-//! * **Artikelliste der Firma**: `schemagpt-preise.csv` im Firmenordner (Typ, Preis, Lieferant, ETIM, Bezeichnung,
-//!   Hersteller, Bemerkung). Sie ergänzt die Artikeldaten von EWF und übersteuert sie, wo eine Zelle gefüllt ist.
-//!   Lesen, Prüfen, Speichern (mit Sicherung `.csv.bak`), Preislisten einlesen (CSV, neue Typen kommen dazu, gefüllte
-//!   Zellen ersetzen, leere löschen nichts), Ausgeben, Typen des Projekts übernehmen. Jede Funktion nimmt den Ordner
-//!   entgegen (`dir`, Vorgabe: der Firmenordner); die Tests schreiben nur in Temp-Ordner.
-//! * **Gerät**: `dev.type` (Artikeltyp aus Artikeldaten, Firmenliste und Katalog wählen), `dev.article` (Produkt des
-//!   Katalogs zuweisen: Typ und Anschlussbezeichnungen) und `dev.aux` (Hilfskontaktblock einem anderen Schütz zuordnen).
-//!   Jeder Befehl ist ein Rückgängig-Schritt und wirkt auf das gewählte Gerät.
+//! * **Artikelstamm**: der Firmenkatalog (`mscatalog`) ist der Artikelstamm der Firma: Aggregate mit Aggregattyp und
+//!   Elektroartikel ohne (Schütz, Klemme). Preis mit Stand, Lieferant, Artikelnummer, Bezeichnung, Artikelgruppe und
+//!   Bemerkung stehen am Produkt. Die Artikeldaten von EWF (`Artikeldaten/*.txt`) bleiben Lesequelle: Sie erscheinen in
+//!   der Tabelle und in der Suche mit ihrer Herkunft; wer eine Zelle ändert, übernimmt den Artikel in den Katalog.
+//! * **Firmenliste**: die alte `schemagpt-preise.csv` wird beim ersten Lesen einmal in den Katalog übernommen (Merker
+//!   `firmenliste-uebernommen.txt` im Katalog); die Datei bleibt als Sicherung liegen.
+//! * **Einlesen** (CSV, Excel, BMEcat) geht über den Import des Katalogs (`catalog_edit::import_preview`/`import_apply`):
+//!   ein Leser für alles. Ausgeben als CSV, Excel oder BMEcat.
+//! * **Gerät**: `dev.type` (Artikeltyp aus Artikeldaten und Katalog wählen), `dev.article` (Produkt des Katalogs zuweisen:
+//!   Typ und Anschlussbezeichnungen) und `dev.aux` (Hilfskontaktblock einem anderen Schütz zuordnen). Jeder Befehl ist ein
+//!   Rückgängig-Schritt und wirkt auf das gewählte Gerät.
 
 use crate::base::args::{bare, get, parse_args};
 use crate::commands::CommandOut;
 use crate::out::out;
 use crate::workspace::Workspace;
-use mscatalog::{Catalog, Product, Status};
+use mscatalog::import::{self, ImportOptions, RowOutcome, Table};
+use mscatalog::{Catalog, Meta, Product, Status};
 use msformat::library::{load_articles, symbol_article_group, Article};
-use msformat::pricelist::{self, Row};
+use msformat::pricelist;
 use msproject::articleconn;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-// ================================================================== Artikelliste der Firma
-
-/// Eine Zeile der Artikelliste (wie `msformat::pricelist::Row`, mit Serde für die Oberfläche).
-#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
-#[serde(default)]
-pub struct ArtRow {
-    pub typ: String,
-    /// wie eingetippt (`12,50`, `1'250.50`)
-    pub price: String,
-    pub supplier: String,
-    pub etim: String,
-    pub name: String,
-    pub maker: String,
-    pub note: String,
-}
-
-impl From<&Row> for ArtRow {
-    fn from(r: &Row) -> Self {
-        ArtRow { typ: r.typ.clone(), price: r.price.clone(), supplier: r.supplier.clone(), etim: r.etim.clone(), name: r.name.clone(), maker: r.maker.clone(), note: r.note.clone() }
-    }
-}
-
-impl From<&ArtRow> for Row {
-    fn from(r: &ArtRow) -> Self {
-        Row { typ: r.typ.clone(), price: r.price.clone(), supplier: r.supplier.clone(), etim: r.etim.clone(), name: r.name.clone(), maker: r.maker.clone(), note: r.note.clone() }
-    }
-}
-
-/// Ein Befund der Prüfung.
-#[derive(Serialize, Clone, Debug, PartialEq)]
-pub struct ArtProblem {
-    /// Zeile ab 0
-    pub row: usize,
-    pub text: String,
-}
-
-/// Die Artikelliste für das Fenster.
-#[derive(Serialize, Clone, Debug)]
-pub struct ArticleList {
-    /// Datei (`…/schemagpt-preise.csv`)
-    pub file: String,
-    pub exists: bool,
-    pub rows: Vec<ArtRow>,
-    pub problems: Vec<ArtProblem>,
-    /// die Datei gibt es, ist aber nicht lesbar: die Liste ist leer, gespeichert wird nichts, bis das behoben ist
-    pub error: Option<String>,
-}
-
-/// Ergebnis des Einlesens einer Preisliste.
-#[derive(Serialize, Clone, Debug)]
-pub struct ArticleImport {
-    pub message: String,
-    pub added: usize,
-    pub updated: usize,
-    pub list: ArticleList,
-}
-
-/// Die Datei der Artikelliste im Ordner (`dir`, Vorgabe: Firmenordner).
-pub fn price_file(dir: Option<&Path>) -> PathBuf {
-    dir.filter(|d| !d.as_os_str().is_empty()).map(Path::to_path_buf).unwrap_or_else(crate::docs::projdata::company_dir).join("schemagpt-preise.csv")
-}
-
-/// Die Zeilen der Datei; fehlt sie, ist die Liste leer. Ist sie vorhanden, aber nicht lesbar, ein Fehler: so wird eine
-/// kaputte Firmenliste nie stillschweigend durch eine leere ersetzt.
-fn read_rows(file: &Path) -> Result<Vec<Row>, String> {
-    let bytes = match std::fs::read(file) {
-        Ok(b) => b,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(vec![]),
-        Err(e) => return Err(format!("Artikelliste {} nicht lesbar: {e}", file.display())),
-    };
-    pricelist::parse(&pricelist::decode(&bytes)).map_err(|e| format!("Artikelliste {} nicht lesbar: {e}", file.display()))
-}
-
-fn rows_of(file: &Path) -> Vec<Row> {
-    read_rows(file).unwrap_or_default()
-}
-
-/// Prüft eine Liste (doppelte Typen, Preise, ETIM-Klassen).
-pub fn article_check(rows: &[ArtRow]) -> Vec<ArtProblem> {
-    let r: Vec<Row> = rows.iter().map(Row::from).collect();
-    pricelist::problems(&r).into_iter().map(|(row, text)| ArtProblem { row, text }).collect()
-}
-
-fn list_of(file: &Path, rows: Vec<ArtRow>) -> ArticleList {
-    let problems = article_check(&rows);
-    ArticleList { file: file.display().to_string(), exists: file.is_file(), rows, problems, error: None }
-}
-
-/// Die Artikelliste der Firma lesen (fehlt die Datei, ist sie leer).
-pub fn article_list(dir: Option<&Path>) -> ArticleList {
-    let file = price_file(dir);
-    match read_rows(&file) {
-        Ok(rows) => list_of(&file, rows.iter().map(ArtRow::from).collect()),
-        Err(e) => ArticleList { error: Some(e), ..list_of(&file, vec![]) },
-    }
-}
-
-fn write_rows(file: &Path, rows: &[Row]) -> Result<(), String> {
-    if let Some(parent) = file.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| format!("Ordner {} nicht anlegbar: {e}", parent.display()))?;
-    }
-    // der Stand vor der ersten Änderung des Tages bleibt daneben liegen (mehrmaliges Speichern am Tag überschreibt ihn nicht)
-    if file.is_file() {
-        let bak = file.with_extension("csv.bak");
-        let today = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() / 86400).unwrap_or(0);
-        let day_of = |p: &Path| std::fs::metadata(p).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs() / 86400);
-        if day_of(&bak) != Some(today) {
-            // gelesen und neu geschrieben (nicht kopiert): die Sicherung trägt den Zeitpunkt der Sicherung
-            let old = std::fs::read(file).map_err(|e| format!("Sicherung der Artikelliste nicht möglich: {e}"))?;
-            std::fs::write(&bak, old).map_err(|e| format!("Sicherung der Artikelliste nicht möglich: {e}"))?;
-        }
-    }
-    // über eine Zwischendatei: ein Absturz oder voller Datenträger lässt nie eine halbe Liste zurück
-    let mut tmp = file.as_os_str().to_owned();
-    tmp.push(".tmp~");
-    let tmp = PathBuf::from(tmp);
-    std::fs::write(&tmp, pricelist::to_csv(rows)).map_err(|e| format!("Artikelliste nicht gespeichert: {e}"))?;
-    std::fs::rename(&tmp, file).map_err(|e| {
-        let _ = std::fs::remove_file(&tmp);
-        format!("Artikelliste nicht gespeichert: {e}")
-    })
-}
-
-/// Die Artikelliste speichern: Zeilen ohne Typ fallen weg, ETIM-Klassen werden in die übliche Form gebracht
-/// (`ec42` → `EC000042`). Befunde (doppelte Typen, unlesbare Preise) verhindern das Speichern nicht, sie stehen in der Antwort.
-pub fn article_save(dir: Option<&Path>, rows: &[ArtRow]) -> Result<ArticleList, String> {
-    let file = price_file(dir);
-    // eine vorhandene, aber nicht lesbare Liste wird nicht überschrieben
-    read_rows(&file)?;
-    let tidy: Vec<Row> = rows
-        .iter()
-        .filter(|r| !r.typ.trim().is_empty())
-        .map(|r| {
-            let mut x = Row::from(r);
-            x.etim = pricelist::tidy_etim(&x.etim);
-            x
-        })
-        .collect();
-    write_rows(&file, &tidy)?;
-    // so, wie die Datei jetzt gelesen wird (Preise mit zwei Stellen)
-    Ok(list_of(&file, read_rows(&file)?.iter().map(ArtRow::from).collect()))
-}
-
-/// Eine Preisliste (CSV, Tabulator oder Komma; Spalten nach Namen) einlesen und in die Firmenliste übernehmen.
-pub fn article_import(dir: Option<&Path>, csv: &Path) -> Result<ArticleImport, String> {
-    let bytes = std::fs::read(csv).map_err(|e| format!("{}: {e}", csv.display()))?;
-    let new = pricelist::parse(&pricelist::decode(&bytes))?;
-    if new.is_empty() {
-        return Err("Die Datei enthält keine Artikel (Zeilen mit einem Typ).".into());
-    }
-    let file = price_file(dir);
-    let mut rows = read_rows(&file)?;
-    let n = pricelist::merge(&mut rows, new);
-    write_rows(&file, &rows)?;
-    let list = list_of(&file, read_rows(&file)?.iter().map(ArtRow::from).collect());
-    Ok(ArticleImport { message: format!("Preisliste übernommen: {} neu, {} geändert, {} Artikel insgesamt.", n.added, n.updated, list.rows.len()), added: n.added, updated: n.updated, list })
-}
-
-/// Die Firmenliste als CSV an einen anderen Ort schreiben. Liefert die Zahl der Artikel.
-pub fn article_export(dir: Option<&Path>, to: &Path) -> Result<usize, String> {
-    let rows = read_rows(&price_file(dir))?;
-    std::fs::write(to, pricelist::to_csv(&rows)).map_err(|e| format!("{}: {e}", to.display()))?;
-    Ok(rows.iter().filter(|r| !r.typ.trim().is_empty()).count())
-}
-
-// ================================================================== Artikeldaten (EWF) und Quellen
+// ================================================================== Quellen
 
 /// Wo die Artikel herkommen. Alles `None`: die Vorgaben (Artikeldaten neben den Bibliotheken, Firmenordner,
 /// Firmenkatalog). Die Tests geben Temp-Ordner an.
@@ -210,6 +47,10 @@ impl ArtSources {
 
     fn catalog(&self) -> PathBuf {
         self.catalog_dir.clone().unwrap_or_else(crate::plant::principle::catalog_dir)
+    }
+
+    fn company(&self) -> PathBuf {
+        self.company_dir.clone().filter(|d| !d.as_os_str().is_empty()).unwrap_or_else(crate::docs::projdata::company_dir)
     }
 }
 
@@ -239,9 +80,532 @@ pub fn articles_data(src: &ArtSources) -> Arc<Vec<Article>> {
     v
 }
 
-/// Preise und Lieferanten der Firmenliste nach Typ (für die Bauteilliste).
-pub fn price_map(dir: Option<&Path>) -> std::collections::HashMap<String, msformat::session::cabinet::PriceEntry> {
-    pricelist::to_map(&rows_of(&price_file(dir)))
+// ================================================================== Firmenliste → Katalog (einmal)
+
+/// Die alte Artikelliste der Firma (`schemagpt-preise.csv` im Firmenordner).
+pub fn price_file(dir: Option<&Path>) -> PathBuf {
+    dir.filter(|d| !d.as_os_str().is_empty()).map(Path::to_path_buf).unwrap_or_else(crate::docs::projdata::company_dir).join("schemagpt-preise.csv")
+}
+
+/// Merker im Katalog: die Firmenliste ist übernommen.
+pub const MIGRATED: &str = "firmenliste-uebernommen.txt";
+
+/// Übernimmt die alte Firmenliste einmal in den Katalog: jede Zeile wird ein Produkt (freigegeben; ohne Aggregattyp,
+/// wo die Liste keinen kennt), vorhandene Produkte desselben Typs werden ergänzt. Gelesen wird mit dem Leser des
+/// Katalog-Imports (Trennzeichen, Anführungszeichen, Zeilenumbrüche in Zellen, UTF-8/UTF-16/Windows-1252). Die Datei
+/// bleibt liegen. `Ok(None)`: nichts zu tun (schon übernommen oder keine Liste).
+pub fn migrate_company_list(src: &ArtSources) -> Result<Option<String>, String> {
+    let root = src.catalog();
+    let file = price_file(Some(&src.company()));
+    if root.join(MIGRATED).is_file() || !file.is_file() {
+        return Ok(None);
+    }
+    let bytes = std::fs::read(&file).map_err(|e| format!("Firmenliste {} nicht lesbar: {e}", file.display()))?;
+    let mut rows = import::parse_rows(&import::decode_text(&bytes));
+    for r in rows.iter_mut() {
+        for c in r.iter_mut() {
+            *c = pricelist::unguard_cell(c);
+        }
+    }
+    let header = import::guess_header(&rows);
+    let table = Table::from_rows(rows, header);
+    let mapping = import::auto_mapping(&table.headers);
+    // eine Liste ohne Typ-Spalte ist kaputt: nichts übernehmen, nichts merken, die Datei bleibt, wie sie ist
+    if !mapping.fields.values().any(|f| *f == import::Field::Typ) {
+        return Err(format!("Firmenliste {} nicht lesbar: keine Spalte „Typ“ (Spalten: {}).", file.display(), table.headers.join(", ")));
+    }
+    let mut cat = Catalog::open(&root);
+    let date = crate::edit::catalog_import::file_date(&file.display().to_string());
+    let mut plan = import::plan(&cat, &table, &ImportOptions { mapping, default_code: None, price_date: Some(date) });
+    // die Liste ist in Gebrauch: neue Artikel gleich freigegeben
+    for o in plan.outcomes.iter_mut() {
+        if let RowOutcome::New { product, .. } = o {
+            product.meta.status = Status::Released;
+            product.etim = pricelist::tidy_etim(&product.etim);
+        }
+    }
+    let (_, _, unchanged, skipped) = plan.counts();
+    let r = import::apply(&mut cat, &plan, &crate::edit::catalog_edit::author(), "Firmenliste");
+    if !r.failed.is_empty() {
+        return Err(format!("Firmenliste nicht ganz übernommen: {}", r.failed.iter().map(|(id, e)| format!("{id}: {e}")).collect::<Vec<_>>().join("; ")));
+    }
+    let msg = format!(
+        "Firmenliste {} in den Katalog übernommen: {} neu, {} ergänzt, {} schon vorhanden, {} übersprungen. Die Datei bleibt als Sicherung liegen.",
+        file.display(),
+        r.added,
+        r.updated,
+        unchanged,
+        skipped
+    );
+    std::fs::create_dir_all(&root).map_err(|e| e.to_string())?;
+    std::fs::write(root.join(MIGRATED), &msg).map_err(|e| format!("Merker nicht schreibbar: {e}"))?;
+    Ok(Some(msg))
+}
+
+/// Katalog öffnen; die Firmenliste ist vorher übernommen (Fehler dabei hindern das Lesen nicht).
+fn catalog_of(src: &ArtSources) -> Catalog {
+    let _ = migrate_company_list(src);
+    Catalog::open(&src.catalog())
+}
+
+/// Preise, Lieferanten und Artikelnummern des Artikelstamms nach Typ (für die Bauteilliste). Abgekündigte zählen nicht.
+pub fn price_map(src: &ArtSources) -> std::collections::HashMap<String, msformat::session::cabinet::PriceEntry> {
+    let cat = catalog_of(src);
+    let mut m = std::collections::HashMap::new();
+    for p in cat.products.iter().filter(|p| p.meta.status != Status::Deprecated && !p.typ.trim().is_empty()) {
+        // bei gleichem Typ zweier Hersteller gilt der freigegebene
+        let e = msformat::session::cabinet::PriceEntry {
+            price: p.price,
+            supplier: p.supplier.trim().to_string(),
+            etim: p.etim.trim().to_string(),
+            article_no: p.article_no.trim().to_string(),
+            name: p.name.trim().to_string(),
+            maker: p.maker.trim().to_string(),
+        };
+        let released = p.meta.status == Status::Released;
+        m.entry(p.typ.trim().to_string())
+            .and_modify(|x: &mut (bool, _)| {
+                if released && !x.0 {
+                    *x = (true, e.clone())
+                }
+            })
+            .or_insert((released, e));
+    }
+    m.into_iter().map(|(k, (_, e))| (k, e)).collect()
+}
+
+// ================================================================== Artikeltabelle (Reiter „Artikel“)
+
+/// Herkunft einer Zeile.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum ArtOrigin {
+    /// Produkt des Katalogs (Artikelstamm)
+    Katalog,
+    /// Artikeldaten von EWF (nur lesen; Ändern übernimmt den Artikel in den Katalog)
+    Artikeldaten,
+}
+
+/// Eine Zeile der Artikeltabelle.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct ArticleItem {
+    /// Kennung des Produkts; bei Artikeldaten der Typ
+    pub id: String,
+    pub origin: ArtOrigin,
+    pub maker: String,
+    pub typ: String,
+    pub article_no: String,
+    pub name: String,
+    pub group: String,
+    pub price: Option<f64>,
+    pub price_date: String,
+    pub supplier: String,
+    pub etim: String,
+    pub note: String,
+    pub status: Status,
+    /// AKS-Code und Name des Aggregattyps, leer bei Elektroartikeln
+    pub aggregate: String,
+    /// Stand des Produkts (für das Speichern ohne Überschreiben fremder Änderungen)
+    pub version: u32,
+}
+
+/// Die Artikeltabelle.
+#[derive(Serialize, Clone, Debug, Default)]
+pub struct ArticleTable {
+    pub items: Vec<ArticleItem>,
+    /// Ordner des Katalogs
+    pub catalog: String,
+    /// Meldung der Übernahme der Firmenliste (nur beim ersten Mal)
+    pub migrated: Option<String>,
+    /// Fehler der Übernahme (die Tabelle zeigt trotzdem, was da ist)
+    pub error: Option<String>,
+    /// der Katalog ist gerade nur als lokale Kopie da: nichts änderbar
+    pub read_only: bool,
+}
+
+fn item_of(cat: &Catalog, p: &Product) -> ArticleItem {
+    ArticleItem {
+        id: p.meta.id.clone(),
+        origin: ArtOrigin::Katalog,
+        maker: p.maker.clone(),
+        typ: p.typ.clone(),
+        article_no: p.article_no.clone(),
+        name: p.name.clone(),
+        group: p.group.clone(),
+        price: p.price,
+        price_date: p.price_date.clone(),
+        supplier: p.supplier.clone(),
+        etim: p.etim.clone(),
+        note: p.note.clone(),
+        status: p.meta.status,
+        aggregate: cat.aggregate_type(&p.aggregate_type).map(|t| format!("{} {}", t.code, t.name)).unwrap_or_default(),
+        version: p.meta.version,
+    }
+}
+
+fn item_of_ewf(a: &Article) -> ArticleItem {
+    let field = |k: &str| a.fields.iter().find(|(n, _)| n.eq_ignore_ascii_case(k)).map(|(_, v)| v.trim().to_string()).unwrap_or_default();
+    ArticleItem {
+        id: a.typ.clone(),
+        origin: ArtOrigin::Artikeldaten,
+        maker: a.maker.clone(),
+        typ: a.typ.clone(),
+        article_no: String::new(),
+        name: a.name.clone(),
+        group: a.group.clone(),
+        price: import::parse_number(&field("Preis")),
+        price_date: String::new(),
+        supplier: field("Lieferant"),
+        etim: field("ETIM"),
+        note: String::new(),
+        status: Status::Released,
+        aggregate: String::new(),
+        version: 0,
+    }
+}
+
+/// Alle Artikel: die Produkte des Katalogs, dazu die Artikeldaten, deren Typ der Katalog nicht kennt. Sortiert nach
+/// Hersteller und Typ.
+pub fn article_table(src: &ArtSources) -> ArticleTable {
+    let (migrated, error) = match migrate_company_list(src) {
+        Ok(m) => (m, None),
+        Err(e) => (None, Some(e)),
+    };
+    let cat = Catalog::open(&src.catalog());
+    let mut items: Vec<ArticleItem> = cat.products.iter().map(|p| item_of(&cat, p)).collect();
+    let known: std::collections::HashSet<String> = cat.products.iter().map(|p| p.typ.trim().to_lowercase()).collect();
+    let mut seen = std::collections::HashSet::new();
+    for a in articles_data(src).iter() {
+        let k = a.typ.trim().to_lowercase();
+        if k.is_empty() || known.contains(&k) || !seen.insert(k) {
+            continue;
+        }
+        items.push(item_of_ewf(a));
+    }
+    items.sort_by(|a, b| (a.maker.to_lowercase(), a.typ.to_lowercase()).cmp(&(b.maker.to_lowercase(), b.typ.to_lowercase())));
+    ArticleTable { items, catalog: src.catalog().display().to_string(), migrated, error, read_only: cat.offline_since().is_some() }
+}
+
+/// Feld einer Zeile, das sich in der Tabelle ändern lässt.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ArtField {
+    Maker,
+    Typ,
+    ArticleNo,
+    Name,
+    Group,
+    Price,
+    PriceDate,
+    Supplier,
+    Etim,
+    Note,
+    Status,
+}
+
+fn today() -> String {
+    mscatalog::store::now_iso().chars().take(10).collect()
+}
+
+fn set_field(p: &mut Product, field: ArtField, value: &str) -> Result<(), String> {
+    let v = value.trim().to_string();
+    match field {
+        ArtField::Maker => p.maker = v,
+        ArtField::Typ => {
+            if v.is_empty() {
+                return Err("Der Typ darf nicht leer sein.".into());
+            }
+            p.typ = v
+        }
+        ArtField::ArticleNo => p.article_no = v,
+        ArtField::Name => p.name = v,
+        ArtField::Group => p.group = v,
+        ArtField::Price => {
+            let new = if v.is_empty() { None } else { Some(import::parse_number(&v).ok_or_else(|| format!("Preis „{v}“ nicht lesbar."))?) };
+            if new.is_some_and(|x| x < 0.0) {
+                return Err("Ein Preis ist nicht negativ.".into());
+            }
+            if new != p.price {
+                p.price = new;
+                p.price_date = if new.is_some() { today() } else { String::new() };
+            }
+        }
+        ArtField::PriceDate => p.price_date = v,
+        ArtField::Supplier => p.supplier = v,
+        ArtField::Etim => {
+            let e = pricelist::tidy_etim(&v);
+            if let Some(m) = pricelist::check_etim(&e) {
+                return Err(format!("ETIM „{v}“: {m}"));
+            }
+            p.etim = e
+        }
+        ArtField::Note => p.note = v,
+        ArtField::Status => {
+            p.meta.status = match v.to_lowercase().as_str() {
+                "entwurf" | "draft" => Status::Draft,
+                "freigegeben" | "released" => Status::Released,
+                "abgekündigt" | "abgekuendigt" | "deprecated" => Status::Deprecated,
+                _ => return Err(format!("Status „{v}“: Entwurf, freigegeben oder abgekündigt.")),
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Ein Feld eines Artikels ändern. `origin` Artikeldaten: der Artikel wird dabei in den Katalog übernommen (freigegeben).
+/// `version`: der Stand, den die Tabelle zeigte (0 = egal); hat jemand anders inzwischen gespeichert, ist das ein Fehler.
+pub fn article_set(src: &ArtSources, origin: ArtOrigin, id: &str, version: u32, field: ArtField, value: &str) -> Result<ArticleItem, String> {
+    let mut cat = catalog_of(src);
+    let (mut p, expected) = match origin {
+        ArtOrigin::Katalog => {
+            let p = cat.product(id).cloned().ok_or_else(|| format!("Artikel „{id}“ gibt es im Katalog nicht."))?;
+            if version > 0 && p.meta.version != version {
+                return Err(format!("{} {} wurde inzwischen geändert. Tabelle neu laden.", p.maker, p.typ));
+            }
+            let v = p.meta.version;
+            (p, Some(v))
+        }
+        ArtOrigin::Artikeldaten => {
+            let arts = articles_data(src);
+            let a = arts.iter().find(|a| a.typ.trim() == id.trim()).ok_or_else(|| format!("Artikel „{id}“ steht nicht in den Artikeldaten."))?;
+            let it = item_of_ewf(a);
+            let pid = import::product_id(&a.maker, &a.typ);
+            if cat.product(&pid).is_some() {
+                return Err(format!("{} {} steht schon im Katalog.", a.maker, a.typ));
+            }
+            let mut meta = Meta::new(&pid);
+            meta.status = Status::Released;
+            let p = Product { meta, maker: it.maker, typ: it.typ, name: it.name, group: it.group, price: it.price, supplier: it.supplier, etim: it.etim, ..Default::default() };
+            (p, None)
+        }
+    };
+    set_field(&mut p, field, value)?;
+    if field == ArtField::Typ || field == ArtField::Maker {
+        let clash = cat.products.iter().any(|o| o.meta.id != p.meta.id && o.typ.trim().eq_ignore_ascii_case(p.typ.trim()) && o.maker.trim().eq_ignore_ascii_case(p.maker.trim()));
+        if clash {
+            return Err(format!("{} {} gibt es schon.", p.maker, p.typ));
+        }
+    }
+    let note = format!("Artikel: {field:?}");
+    cat.save_product(p.clone(), expected, &crate::edit::catalog_edit::author(), &note).map_err(|e| e.to_string())?;
+    let saved = cat.product(&p.meta.id).cloned().unwrap_or(p);
+    Ok(item_of(&cat, &saved))
+}
+
+/// Einen neuen Artikel anlegen (freigegeben, ohne Aggregattyp).
+pub fn article_add(src: &ArtSources, maker: &str, typ: &str) -> Result<ArticleItem, String> {
+    let (maker, typ) = (maker.trim(), typ.trim());
+    if typ.is_empty() {
+        return Err("Typ fehlt.".into());
+    }
+    let mut cat = catalog_of(src);
+    if cat.products.iter().any(|o| o.typ.trim().eq_ignore_ascii_case(typ) && o.maker.trim().eq_ignore_ascii_case(maker)) {
+        return Err(format!("{maker} {typ} gibt es schon.").trim().to_string());
+    }
+    let mut id = import::product_id(maker, typ);
+    let mut n = 2;
+    while cat.product(&id).is_some() {
+        id = format!("{}-{n}", import::product_id(maker, typ));
+        n += 1;
+    }
+    let mut meta = Meta::new(&id);
+    meta.status = Status::Released;
+    let p = Product { meta, maker: maker.into(), typ: typ.into(), ..Default::default() };
+    cat.save_product(p, None, &crate::edit::catalog_edit::author(), "Artikel angelegt").map_err(|e| e.to_string())?;
+    Ok(item_of(&cat, cat.product(&id).expect("eben gespeichert")))
+}
+
+/// Was „Löschen“ mit einem Artikel des Katalogs tut.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum DeleteAction {
+    /// die Datei des Artikels wird entfernt (steht im Änderungsprotokoll)
+    Loeschen,
+    /// im offenen Projekt verwendet: abkündigen statt löschen, damit die Bauteilliste ihn weiter findet
+    Abkuendigen,
+}
+
+/// Ein Artikel vor dem Löschen.
+#[derive(Serialize, Clone, Debug)]
+pub struct DeleteRow {
+    pub id: String,
+    pub maker: String,
+    pub typ: String,
+    /// so oft steckt der Typ im offenen Projekt
+    pub used: usize,
+    pub action: DeleteAction,
+}
+
+#[derive(Serialize, Clone, Debug)]
+pub struct DeleteOut {
+    pub deleted: Vec<String>,
+    pub deprecated: Vec<String>,
+    pub message: String,
+}
+
+/// Wie oft jeder Typ im offenen Projekt vorkommt (klein geschrieben); ohne Projekt leer.
+fn used_types(w: Option<&Workspace>, src: &ArtSources) -> std::collections::HashMap<String, usize> {
+    let mut m = std::collections::HashMap::new();
+    if let Some(ov) = w.and_then(|w| w.parts_overview(src).ok()) {
+        for c in ov.cabinets {
+            for p in c.parts {
+                *m.entry(p.typ.trim().to_lowercase()).or_insert(0) += p.qty;
+            }
+        }
+    }
+    m
+}
+
+/// Was [`article_delete`] täte: je Kennung des Katalogs Hersteller, Typ, Verwendung im offenen Projekt und Handlung.
+/// Artikeldaten von EWF lassen sich nicht löschen (sie gehören dem Hersteller).
+pub fn article_delete_check(w: Option<&Workspace>, src: &ArtSources, ids: &[String]) -> Result<Vec<DeleteRow>, String> {
+    if ids.is_empty() {
+        return Err("Keine Artikel gewählt.".into());
+    }
+    let cat = catalog_of(src);
+    if let Some(t) = cat.offline_since() {
+        return Err(format!("Der Katalog ist nicht erreichbar (lokale Kopie vom {t}): löschen geht erst wieder, wenn er erreichbar ist."));
+    }
+    let used = used_types(w, src);
+    ids.iter()
+        .map(|id| {
+            let p = cat.product(id.trim()).ok_or_else(|| format!("Artikel „{id}“ steht nicht im Katalog (Artikeldaten von EWF lassen sich nicht löschen)."))?;
+            let n = used.get(&p.typ.trim().to_lowercase()).copied().unwrap_or(0);
+            Ok(DeleteRow { id: p.meta.id.clone(), maker: p.maker.clone(), typ: p.typ.clone(), used: n, action: if n > 0 { DeleteAction::Abkuendigen } else { DeleteAction::Loeschen } })
+        })
+        .collect()
+}
+
+/// Löscht Artikel des Katalogs endgültig. Wer im offenen Projekt verwendet wird, wird nur abgekündigt (bleibt für die
+/// Bauteilliste und alte Projekte). Beides steht im Änderungsprotokoll des Katalogs.
+pub fn article_delete(w: Option<&Workspace>, src: &ArtSources, ids: &[String]) -> Result<DeleteOut, String> {
+    let rows = article_delete_check(w, src, ids)?;
+    let mut cat = catalog_of(src);
+    let who = crate::edit::catalog_edit::author();
+    let (mut deleted, mut deprecated) = (Vec::new(), Vec::new());
+    for r in &rows {
+        let Some(p) = cat.product(&r.id).cloned() else { continue };
+        let name = format!("{} {}", p.maker, p.typ).trim().to_string();
+        match r.action {
+            DeleteAction::Loeschen => {
+                cat.remove_product(&r.id, Some(p.meta.version), &who, "Artikel gelöscht").map_err(|e| format!("{name}: {e}"))?;
+                deleted.push(name);
+            }
+            DeleteAction::Abkuendigen => {
+                if p.meta.status != Status::Deprecated {
+                    let mut q = p.clone();
+                    q.meta.status = Status::Deprecated;
+                    cat.save_product(q, Some(p.meta.version), &who, "Status: abgekündigt (im Projekt verwendet, statt löschen)").map_err(|e| format!("{name}: {e}"))?;
+                }
+                deprecated.push(name);
+            }
+        }
+    }
+    let mut parts = Vec::new();
+    match deleted.len() {
+        0 => {}
+        1 => parts.push(format!("{} gelöscht", deleted[0])),
+        n => parts.push(format!("{n} Artikel gelöscht")),
+    }
+    match deprecated.len() {
+        0 => {}
+        1 => parts.push(format!("{} abgekündigt, weil im Projekt verwendet", deprecated[0])),
+        n => parts.push(format!("{n} abgekündigt, weil im Projekt verwendet")),
+    }
+    let message = format!("{}.", parts.join(", "));
+    Ok(DeleteOut { deleted, deprecated, message })
+}
+
+const EXPORT_HEAD: [&str; 13] = ["Hersteller", "Typ", "Artikelnr.", "Bezeichnung", "Artikelgruppe", "Preis", "Preisstand", "Lieferant", "ETIM", "Bemerkung", "Aggregat", "Status", "Herkunft"];
+
+/// Die Artikel (`ids`: nur diese Kennungen des Katalogs; leer = alle des Katalogs) als CSV (`.csv`, Semikolon, UTF-8
+/// mit BOM), Excel (`.xlsx`) oder BMEcat (`.xml`) schreiben. Die Spaltentitel sind die, die der Import erkennt: die Datei
+/// lässt sich nach der Bearbeitung wieder einlesen. Liefert die Zahl der Artikel.
+pub fn article_export(src: &ArtSources, ids: &[String], to: &Path) -> Result<usize, String> {
+    let cat = catalog_of(src);
+    let products: Vec<&Product> = cat.products.iter().filter(|p| ids.is_empty() || ids.contains(&p.meta.id)).collect();
+    let ext = to.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    if let Some(parent) = to.parent().filter(|p| !p.as_os_str().is_empty()) {
+        std::fs::create_dir_all(parent).map_err(|e| format!("Ordner {} nicht anlegbar: {e}", parent.display()))?;
+    }
+    if ext == "xml" {
+        let company = src.company().file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "Firma".into());
+        std::fs::write(to, mscatalog::bmecat_write::write(&products, &company)).map_err(|e| format!("{}: {e}", to.display()))?;
+        return Ok(products.len());
+    }
+    let mut rows: Vec<Vec<String>> = vec![EXPORT_HEAD.iter().map(|s| s.to_string()).collect()];
+    for p in &products {
+        let code = cat.aggregate_type(&p.aggregate_type).map(|t| t.code.clone()).unwrap_or_default();
+        rows.push(vec![
+            p.maker.clone(),
+            p.typ.clone(),
+            p.article_no.clone(),
+            p.name.clone(),
+            p.group.clone(),
+            p.price.map(|v| format!("{v:.2}")).unwrap_or_default(),
+            p.price_date.clone(),
+            p.supplier.clone(),
+            p.etim.clone(),
+            p.note.clone(),
+            code,
+            p.meta.status.label().to_string(),
+            "Katalog".into(),
+        ]);
+    }
+    match ext.as_str() {
+        "xlsx" => {
+            let sheet = mscatalog::xlsx::Sheet { name: "Artikel".into(), rows };
+            std::fs::write(to, mscatalog::xlsx_write::write(&[sheet])).map_err(|e| format!("{}: {e}", to.display()))?;
+        }
+        "csv" | "txt" | "" => {
+            let mut text = String::from("\u{feff}");
+            for r in &rows {
+                text.push_str(&r.iter().map(|c| pricelist::csv_field(c)).collect::<Vec<_>>().join(";"));
+                text.push_str("\r\n");
+            }
+            std::fs::write(to, text).map_err(|e| format!("{}: {e}", to.display()))?;
+        }
+        other => return Err(format!("Format „.{other}“ kenne ich nicht: .csv, .xlsx oder .xml (BMEcat).")),
+    }
+    Ok(products.len())
+}
+
+/// Typen, die im Projekt vorkommen und der Katalog noch nicht kennt, als neue Artikel in den Katalog (mit dem, was die
+/// Artikeldaten wissen: Bezeichnung, Hersteller, Gruppe, Preis, Lieferant, ETIM). Liefert die Zahl der neuen Artikel.
+pub fn article_take_project(w: &Workspace, src: &ArtSources) -> Result<usize, String> {
+    let ov = w.parts_overview(src)?;
+    let mut cat = catalog_of(src);
+    let arts = articles_data(src);
+    let mut n = 0;
+    for c in ov.cabinets {
+        for p in c.parts {
+            let typ = p.typ.trim();
+            if typ.is_empty() || cat.products.iter().any(|x| x.typ.trim().eq_ignore_ascii_case(typ)) {
+                continue;
+            }
+            let id = import::product_id(&p.maker, typ);
+            if cat.product(&id).is_some() {
+                continue;
+            }
+            let mut meta = Meta::new(&id);
+            meta.status = Status::Released;
+            let group = arts.iter().find(|a| a.typ.trim() == typ).map(|a| a.group.clone()).unwrap_or_default();
+            let np = Product {
+                meta,
+                maker: p.maker.trim().into(),
+                typ: typ.into(),
+                name: p.name.trim().into(),
+                group,
+                price: p.price,
+                supplier: p.supplier.trim().into(),
+                etim: pricelist::tidy_etim(&p.etim),
+                ..Default::default()
+            };
+            cat.save_product(np, None, &crate::edit::catalog_edit::author(), "Typ aus dem Projekt").map_err(|e| e.to_string())?;
+            n += 1;
+        }
+    }
+    Ok(n)
 }
 
 // ================================================================== Gerät: Typ, Artikel, Hilfskontakt
@@ -274,7 +638,7 @@ pub struct TypeCand {
     pub name: String,
     pub maker: String,
     pub group: String,
-    /// `artikeldaten`, `firma` oder `katalog`
+    /// `artikeldaten` (EWF) oder `katalog` (Artikelstamm)
     pub source: &'static str,
     pub price: Option<f64>,
 }
@@ -307,11 +671,6 @@ pub struct MasterCand {
     pub sym: i64,
     pub tag: String,
     pub page: i64,
-}
-
-fn catalog_of(src: &ArtSources) -> Catalog {
-    let dir = src.catalog();
-    Catalog::open(&dir)
 }
 
 impl Workspace {
@@ -350,43 +709,32 @@ impl Workspace {
         Some(DeviceDetail { page, sym, obj, tag: s.tag_of_sym(sym, page), aux: kind.starts_with('m'), kind, typ, name, group, master })
     }
 
-    /// Typen zur Auswahl für das gewählte Gerät: die Artikeldaten der Hersteller (mit Gruppe des Symbols), die Firmenliste
-    /// und die Produkte des Katalogs. Alle Wörter der Suche müssen in Typ, Bezeichnung, Hersteller oder Gruppe vorkommen.
+    /// Typen zur Auswahl für das gewählte Gerät: die Artikeldaten der Hersteller und der Artikelstamm (Katalog). Alle
+    /// Wörter der Suche müssen in Typ, Bezeichnung, Hersteller, Gruppe oder Artikelnummer vorkommen. `only_group`: nur
+    /// Artikel dieser Artikelgruppe (die des Symbols), aus beiden Quellen.
     pub fn type_candidates(&mut self, query: &str, only_group: Option<&str>, limit: usize, src: &ArtSources) -> Vec<TypeCand> {
         let words: Vec<String> = query.to_lowercase().split_whitespace().map(String::from).collect();
-        let prices = price_map(src.company_dir.as_deref());
-        let hit = |typ: &str, name: &str, maker: &str, group: &str| {
-            let hay = format!("{typ} {name} {maker} {group}").to_lowercase();
+        let hit = |typ: &str, name: &str, maker: &str, group: &str, no: &str| {
+            let hay = format!("{typ} {name} {maker} {group} {no}").to_lowercase();
             words.iter().all(|w| hay.contains(w))
         };
+        let in_group = |g: &str| only_group.map(|want| g.trim().eq_ignore_ascii_case(want.trim())).unwrap_or(true);
+        let cat = catalog_of(src);
+        let live: Vec<&Product> = cat.products.iter().filter(|p| p.meta.status != Status::Deprecated && !p.typ.trim().is_empty()).collect();
         let mut v: Vec<TypeCand> = Vec::new();
-        for a in articles_data(src).iter() {
-            if only_group.map(|g| a.group != g).unwrap_or(false) || !hit(&a.typ, &a.name, &a.maker, &a.group) {
+        // der Katalog zuerst: er übersteuert die Artikeldaten (Preis, Bezeichnung)
+        for p in &live {
+            if !in_group(&p.group) || !hit(&p.typ, &p.name, &p.maker, &p.group, &p.article_no) || v.iter().any(|c| c.typ == p.typ) {
                 continue;
             }
-            v.push(TypeCand {
-                typ: a.typ.clone(),
-                name: a.name.clone(),
-                maker: a.maker.clone(),
-                group: a.group.clone(),
-                source: "artikeldaten",
-                price: prices.get(a.typ.trim()).and_then(|p| p.price),
-            });
+            let name = if p.name.is_empty() { format!("{} {}", p.maker, p.typ).trim().to_string() } else { p.name.clone() };
+            v.push(TypeCand { typ: p.typ.clone(), name, maker: p.maker.clone(), group: p.group.clone(), source: "katalog", price: p.price });
         }
-        if only_group.is_none() {
-            for (typ, e) in &prices {
-                if v.iter().any(|c| c.typ == *typ) || !hit(typ, &e.name, &e.maker, "") {
-                    continue;
-                }
-                v.push(TypeCand { typ: typ.clone(), name: e.name.clone(), maker: e.maker.clone(), group: String::new(), source: "firma", price: e.price });
+        for a in articles_data(src).iter() {
+            if !in_group(&a.group) || !hit(&a.typ, &a.name, &a.maker, &a.group, "") || v.iter().any(|c| c.typ == a.typ) {
+                continue;
             }
-            let cat = catalog_of(src);
-            for p in cat.products.iter().filter(|p| p.meta.status != Status::Deprecated) {
-                if v.iter().any(|c| c.typ == p.typ) || !hit(&p.typ, "", &p.maker, "") {
-                    continue;
-                }
-                v.push(TypeCand { typ: p.typ.clone(), name: format!("{} {}", p.maker, p.typ).trim().to_string(), maker: p.maker.clone(), group: String::new(), source: "katalog", price: p.price });
-            }
+            v.push(TypeCand { typ: a.typ.clone(), name: a.name.clone(), maker: a.maker.clone(), group: a.group.clone(), source: "artikeldaten", price: None });
         }
         v.sort_by(|a, b| a.typ.to_lowercase().cmp(&b.typ.to_lowercase()));
         v.truncate(limit.max(1));
@@ -404,22 +752,29 @@ impl Workspace {
         if d.aux {
             // Teilsymbole tragen den Typ ihres Hauptgeräts mit: erlaubt, aber das Hauptgerät ist meist gemeint
         }
-        let product = if typ.is_empty() { None } else { articleconn::find_product(&catalog_of(src), &typ).cloned().filter(|p| p.connection.is_some()) };
         self.checkpoint();
-        let s = self.session.as_mut().expect("Schema offen: device_detail lieferte ein Gerät");
-        let msg = match product {
-            Some(p) => articleconn::apply(s, d.page, d.sym, &p).text(&typ),
+        let msg = self.type_apply(d.page, d.sym, d.obj, &typ, src);
+        self.touch_all();
+        Ok(msg)
+    }
+
+    /// Artikeltyp eines Geräts setzen, ohne eigenen Rückgängig-Schritt (Eigenschaften und Listen rufen dies). `obj`: ein
+    /// Objekt der Gruppe. Kennt der Katalog den Typ mit Anschlussbild, bekommen die Pins die Anschlussbezeichnungen.
+    pub(crate) fn type_apply(&mut self, page: i64, sym: i64, obj: usize, typ: &str, src: &ArtSources) -> String {
+        let typ = typ.trim();
+        let product = if typ.is_empty() { None } else { articleconn::find_product(&catalog_of(src), typ).cloned().filter(|p| p.connection.is_some()) };
+        let Some(s) = self.session.as_mut() else { return String::new() };
+        match product {
+            Some(p) => articleconn::apply(s, page, sym, &p).text(typ),
             None => {
-                s.set_device_type(d.page, d.obj, &typ);
+                s.set_device_type(page, obj, typ);
                 if typ.is_empty() {
                     "Artikeltyp entfernt.".to_string()
                 } else {
                     format!("Artikeltyp {typ} gesetzt.")
                 }
             }
-        };
-        self.touch_all();
-        Ok(msg)
+        }
     }
 
     /// Produkte des Katalogs zur Auswahl (Wörter der Suche in Hersteller, Typ, Artikelnummer; Entwürfe und Freigegebene).
@@ -476,31 +831,6 @@ impl Workspace {
     }
 }
 
-/// Typen, die im Projekt vorkommen und noch nicht in `rows` stehen, mit dem, was die Artikeldaten (Preis, Lieferant,
-/// ETIM, Bezeichnung, Hersteller) schon wissen. Zum Übernehmen in die Firmenliste; ändert nichts.
-pub fn article_project_types(w: &Workspace, rows: &[ArtRow], src: &ArtSources) -> Result<Vec<ArtRow>, String> {
-    let ov = w.parts_overview(src)?;
-    let mut add: Vec<ArtRow> = Vec::new();
-    for c in ov.cabinets {
-        for p in c.parts {
-            let typ = p.typ.trim();
-            if typ.is_empty() || rows.iter().chain(add.iter()).any(|r| r.typ.trim() == typ) {
-                continue;
-            }
-            add.push(ArtRow {
-                typ: typ.to_string(),
-                price: p.price.map(|v| format!("{v:.2}")).unwrap_or_default(),
-                supplier: p.supplier,
-                etim: p.etim,
-                name: p.name,
-                maker: p.maker,
-                note: String::new(),
-            });
-        }
-    }
-    Ok(add)
-}
-
 impl Workspace {
     /// Mögliche Hauptgeräte für das gewählte Teilsymbol (Hilfskontaktblock).
     pub fn aux_candidates(&mut self) -> Result<Vec<MasterCand>, String> {
@@ -542,6 +872,54 @@ impl Workspace {
                 Err(e)
             }
         }
+    }
+}
+
+// ================================================================== Gerät setzen aus Artikel
+
+impl Workspace {
+    /// Symbol für einen Artikel: das, das der Katalog am Produkt nennt, sonst das erste Gerätesymbol der Bibliotheken mit
+    /// derselben Artikelgruppe (Katalog oder Artikeldaten).
+    pub fn article_symbol(&mut self, typ: &str, src: &ArtSources) -> Result<String, String> {
+        let typ = typ.trim();
+        let cat = catalog_of(src);
+        let product = cat.products.iter().find(|p| p.typ.trim() == typ).or_else(|| cat.products.iter().find(|p| p.typ.trim().eq_ignore_ascii_case(typ)));
+        if let Some(sym) = product.and_then(|p| p.connection.as_ref()).map(|c| c.symbol.trim().to_string()).filter(|s| !s.is_empty()) {
+            if let Some(info) = self.book.find(&sym) {
+                return Ok(info.id);
+            }
+        }
+        let group = product.map(|p| p.group.trim().to_string()).filter(|g| !g.is_empty()).or_else(|| articles_data(src).iter().find(|a| a.typ.trim() == typ).map(|a| a.group.trim().to_string()));
+        let Some(group) = group.filter(|g| !g.is_empty()) else {
+            return Err(match product {
+                Some(_) => format!("Der Artikel {typ} nennt weder ein Symbol noch eine Artikelgruppe."),
+                None => format!("Artikel „{typ}“ gibt es weder im Artikelstamm noch in den Artikeldaten."),
+            });
+        };
+        let idx = self.book.index();
+        for info in idx.iter().filter(|s| s.device) {
+            if self.book.symbol(&info.path).and_then(|f| symbol_article_group(&f)).is_some_and(|g| g.trim().eq_ignore_ascii_case(&group)) {
+                return Ok(info.id.clone());
+            }
+        }
+        Err(format!("Kein Symbol der Artikelgruppe {group} in den Bibliotheken."))
+    }
+
+    /// «Gerät setzen aus Artikel»: das Symbol des Artikels hängt am Zeiger, jedes gesetzte Gerät bekommt Typ und
+    /// Anschlussnamen des Artikels (im Schritt des Setzens).
+    pub fn start_place_article(&mut self, typ: &str, src: &ArtSources) -> Result<String, String> {
+        let id = self.article_symbol(typ, src)?;
+        let m = self.start_place(&id)?;
+        self.tool.place_typ = Some((typ.trim().to_string(), src.clone()));
+        Ok(format!("{m}; Typ {}", typ.trim()))
+    }
+
+    /// Typ für ein eben gesetztes Gerät (Objekte `range` des Blatts). Meldung, oder `None` ohne Gerät.
+    pub(crate) fn type_placed(&mut self, page: i64, range: std::ops::Range<usize>, typ: &str, src: &ArtSources) -> Option<String> {
+        let m = self.session.as_ref()?.model(page)?;
+        let d = m.devices.iter().find(|d| range.contains(&d.symbol) && d.sym.is_some())?;
+        let (sym, obj) = (d.sym?, d.symbol);
+        Some(self.type_apply(page, sym, obj, typ, src))
     }
 }
 

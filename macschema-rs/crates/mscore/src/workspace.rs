@@ -177,6 +177,8 @@ impl Workspace {
         let t = Instant::now();
         match Session::open(path) {
             Ok(mut s) => {
+                // Klemmenplan nach Leiste und Nummer; die Projektdatei kann die Reihenfolge von EWF wählen (`load_kproject`)
+                s.terminal_order = msformat::session::listrows::TerminalOrder::Strip;
                 let nums: Vec<i64> = s.page_list().iter().map(|(n, _)| *n).collect();
                 for n in nums {
                     if let Err(e) = s.ensure_loaded(n) {

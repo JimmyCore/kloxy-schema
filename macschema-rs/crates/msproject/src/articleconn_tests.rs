@@ -21,6 +21,7 @@ fn product(typ: &str, terminals: &str) -> Product {
         data: BTreeMap::new(),
         connection: Some(Connection { signal: "Pt1000".into(), terminals: Connection::parse_terminals(terminals), ..Default::default() }),
         features: Vec::new(),
+        ..Default::default()
     }
 }
 

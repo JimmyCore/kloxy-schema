@@ -66,6 +66,7 @@ pub const IMPLEMENTED: &[&str] = &[
     "tool.place",
     "tool.place.rotate",
     "tool.place.mirror",
+    "tool.place.article",
     "tool.feeder",
     "tool.text",
     "tool.text.commit",
@@ -232,6 +233,7 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
         "tool.place",
         "tool.place.rotate",
         "tool.place.mirror",
+        "tool.place.article",
         "tool.feeder",
         "tool.text",
         "tool.text.commit",
@@ -330,6 +332,16 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
             Some(Ok(m)) => done(w, m, vec![]),
             Some(Err(e)) => failed(w, e),
             None => failed(w, "Kein Symbol angegeben."),
+        },
+        "tool.place.article" => match arg.map(|a| w.start_place_article(a, &crate::articles::ArtSources::default())) {
+            Some(Ok(m)) => {
+                let ghost = w.tool.place.clone();
+                let mut r = done(w, m, vec![]);
+                r.ghost = ghost;
+                r
+            }
+            Some(Err(e)) => failed(w, e),
+            None => failed(w, "Kein Artikel angegeben."),
         },
         "tool.place.rotate" => crate::draw::place::turn(w, false),
         "tool.place.mirror" => crate::draw::place::turn(w, true),

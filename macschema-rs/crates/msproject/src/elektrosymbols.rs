@@ -326,6 +326,44 @@ fn taster(id: &str, name: &str, typ: &str, art: Glied, a: &str, b: &str) -> Symb
     spec(id, name, "MKon_S", typ, s, vec![], fields, vec![pin_r(a, 0.0, 0.0, -12.0), pin_r(b, 0.0, -40.0, -3.0)], [-24.0, -40.0, 33.0, 40.0])
 }
 
+/// Vorlage für den Symbol-Editor (`symkinds::template`): je Art ein Symbol dieser Bibliothek als Ausgangspunkt.
+pub(crate) fn vorlage(key: &str) -> Option<SymbolSpec> {
+    Some(match key {
+        "geraet" => {
+            // Gerät mit zwei Anschlüssen: Kasten in der Mitte, Felder links
+            let s = vec![
+                "lcaps 1".to_string(),
+                "ljoin 1".into(),
+                "lsize 1".into(),
+                line([0.0, 0.0], [0.0, -15.0]),
+                WEISS.into(),
+                rect(-15.0, -45.0, 30.0, 30.0),
+                LEER.into(),
+                line([0.0, -45.0], [0.0, -60.0]),
+            ];
+            let fields = vec![feld("sKen", [-72.0, -32.0, 52.0, 18.0], 18.0, 2), feld("sTyp", [-72.0, -44.0, 52.0, 12.0], 12.0, 2), feld("sTx1", [-72.0, -56.0, 52.0, 12.0], 12.0, 2)];
+            spec("", "", "MGer_B", "", s, vec![], fields, vec![pin_r("1", 0.0, 0.0, -12.0), pin_r("2", 0.0, -60.0, -3.0)], [-16.0, -60.0, 32.0, 60.0])
+        }
+        "hauptelement" => spule("", "", "", &[Platz("NC_0", &["13", "14"]), Platz("NO_0", &["21", "22"])]),
+        "schliesser" => kontakt("", "", "LKon_NC", Glied::Schliesser, "13", "14"),
+        "oeffner" => kontakt("", "", "LKon_NO", Glied::Oeffner, "21", "22"),
+        "umschalter" => umschalter(),
+        "hauptkontakt" => hauptkontakt(),
+        "klemme.erste" => klemme("", "", "MKle_X", "", "00", true),
+        "klemme.folgende" => klemme("", "", "mKle_X", "", "00", false),
+        "kabel" => leiter("", "", "MKab_W", true),
+        "ader" => leiter("", "", "mKab_W", false),
+        "verweis.vor" => verweis("", true),
+        "verweis.zurueck" => verweis("", false),
+        "sps" => {
+            let s = vec!["lsize 1".to_string(), rect(0.0, -60.0, 120.0, 60.0)];
+            spec("", "", "lMod_000", "", s, vec![], vec![feld("sKen", [2.0, -18.0, 60.0, 15.0], 15.0, 0)], vec![], [0.0, -60.0, 120.0, 60.0])
+        }
+        "grafik" => spec("", "", "", "", vec![], vec![], vec![], vec![], [-10.0, -10.0, 20.0, 20.0]),
+        _ => return None,
+    })
+}
+
 /// Ein Platz im Kontaktspiegel: EWF-Art (`L1_0`, `NC_0`, `NO_0`, `NS_0`) und Kontaktnummern.
 #[derive(Clone)]
 struct Platz(&'static str, &'static [&'static str]);

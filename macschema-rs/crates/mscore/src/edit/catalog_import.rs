@@ -3,7 +3,7 @@
 
 use crate::edit::catalog_edit::*;
 use mscatalog::etim::{self, EtimArticle, EtimMap};
-use mscatalog::import::{self, Field, ImportOptions, ImportPlan, Mapping, RowOutcome, Table};
+use mscatalog::import::{self, Field, ImportOptions, ImportPlan, Mapping, MappingMemory, RowOutcome, Table};
 use mscatalog::model::{Meta, Product, Status};
 use mscatalog::Catalog;
 use serde::{Deserialize, Serialize};
@@ -55,12 +55,17 @@ pub struct ImportRequest {
     pub sheet: usize,
     /// Kopfzeile (0-basiert innerhalb des Blatts); leer = geraten
     pub header: Option<usize>,
-    /// Spalte → Bedeutung (`hersteller`, `typ`, `aggregat`, `artikelnr`, `preis`, `lieferant`, `etim`, `datenblatt`,
-    /// `param:<schlüssel>`, `skip`, leer = nach dem Spaltentitel); fehlt das ganze Feld, werden die Titel gelesen
+    /// Spalte → Bedeutung (`hersteller`, `typ`, `aggregat`, `artikelnr`, `bezeichnung`, `gruppe`, `preis`, `lieferant`,
+    /// `etim`, `datenblatt`, `bemerkung`, `param:<schlüssel>`, `skip`, leer = nach dem Spaltentitel); fehlt das ganze Feld,
+    /// gilt die gemerkte Zuordnung dieser Kopfzeile, sonst werden die Titel gelesen
     pub columns: Option<BTreeMap<usize, String>>,
-    /// AKS-Code für Zeilen ohne eigenen
+    /// AKS-Code für Zeilen ohne eigenen; leer = Elektroartikel ohne Aggregattyp
     pub default_code: String,
-    /// BMEcat: Aggregattyp (Kennung) der neuen Produkte
+    /// Datum der Preisliste (`2026-12-05`); leer = Änderungsdatum der Datei
+    pub price_date: String,
+    /// Zeilen (wie in der Vorschau, `PreviewRow::row`), die nicht übernommen werden
+    pub skip_rows: Vec<usize>,
+    /// BMEcat: Aggregattyp (Kennung) der neuen Produkte; leer = ohne (Elektroartikel)
     pub type_id: String,
     /// BMEcat: neue Produkte gleich freigeben (sonst Entwurf)
     pub release: bool,
@@ -84,6 +89,10 @@ pub struct ImportPreview {
     pub meanings: Vec<Meaning>,
     pub types: Vec<TypeChoice>,
     pub default_code: String,
+    /// Datum, das neue Preise bekommen
+    pub price_date: String,
+    /// die Spalten kommen aus der gemerkten Zuordnung dieser Kopfzeile
+    pub remembered: bool,
     pub counts: Counts,
     pub rows: Vec<PreviewRow>,
     /// weitere Zeilen, die nicht in `rows` stehen
@@ -104,15 +113,18 @@ pub struct ImportDone {
     pub message: String,
 }
 
-const FIELD_KEYS: [(&str, Field); 8] = [
+const FIELD_KEYS: [(&str, Field); 11] = [
     ("hersteller", Field::Maker),
     ("typ", Field::Typ),
     ("aggregat", Field::AggregateCode),
     ("artikelnr", Field::ArticleNo),
+    ("bezeichnung", Field::Name),
+    ("gruppe", Field::Group),
     ("preis", Field::Price),
     ("lieferant", Field::Supplier),
     ("etim", Field::Etim),
     ("datenblatt", Field::Datasheet),
+    ("bemerkung", Field::Note),
 ];
 
 fn field_key(f: Field) -> &'static str {
@@ -192,10 +204,16 @@ fn outcome_row(o: &RowOutcome) -> PreviewRow {
         RowOutcome::New { row, product } => PreviewRow {
             row: *row,
             outcome: "neu".into(),
-            title: format!("{} {}", product.maker, product.typ),
-            detail: format!("{}{}", product.aggregate_type, product.price.map(|p| format!(", {p:.2}")).unwrap_or_default()),
+            title: format!("{} {}", product.maker, product.typ).trim().to_string(),
+            detail: [product.aggregate_type.clone(), product.name.clone(), product.price.map(|p| format!("{p:.2}")).unwrap_or_default()]
+                .into_iter()
+                .filter(|s| !s.is_empty())
+                .collect::<Vec<_>>()
+                .join(", "),
         },
-        RowOutcome::Changed { row, product, fields } => PreviewRow { row: *row, outcome: "geändert".into(), title: format!("{} {}", product.maker, product.typ), detail: fields.join(", ") },
+        RowOutcome::Changed { row, product, fields } => {
+            PreviewRow { row: *row, outcome: "geändert".into(), title: format!("{} {}", product.maker, product.typ).trim().to_string(), detail: fields.join(", ") }
+        }
         RowOutcome::Unchanged { row, id } => PreviewRow { row: *row, outcome: "unverändert".into(), title: id.clone(), detail: String::new() },
         RowOutcome::Skipped { row, reason } => PreviewRow { row: *row, outcome: "übersprungen".into(), title: format!("Zeile {row}"), detail: reason.clone() },
     }
@@ -214,9 +232,28 @@ struct Prepared {
     table: Table,
     mapping: Mapping,
     plan: ImportPlan,
+    remembered: bool,
+    price_date: String,
 }
 
-fn prepare_table(cat: &Catalog, file: &str, bytes: &[u8], req: &ImportRequest) -> Result<Prepared, String> {
+/// `2026-12-05` aus der Änderungszeit der Datei (Stand der Preisliste), sonst heute.
+pub(crate) fn file_date(file: &str) -> String {
+    let t = std::fs::metadata(file).and_then(|m| m.modified()).unwrap_or_else(|_| std::time::SystemTime::now());
+    let days = t.duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() / 86400).unwrap_or(0) as i64;
+    // Tage seit 1970 → Datum (Howard Hinnant, civil_from_days)
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    format!("{y:04}-{m:02}-{d:02}")
+}
+
+fn prepare_table(cat: &Catalog, path: &str, file: &str, bytes: &[u8], req: &ImportRequest) -> Result<Prepared, String> {
     let sheets = import::read_sheets(file, bytes)?;
     if sheets.is_empty() {
         return Err("Die Datei enthält kein Tabellenblatt.".into());
@@ -234,13 +271,16 @@ fn prepare_table(cat: &Catalog, file: &str, bytes: &[u8], req: &ImportRequest) -
     }
     let header = req.header.unwrap_or_else(|| import::guess_header(&rows));
     let table = Table::from_rows(rows, header);
-    let mapping = match &req.columns {
-        Some(c) => mapping_from(c),
-        None => import::auto_mapping(&table.headers),
+    let memory = MappingMemory::load(cat.root());
+    let (mapping, remembered) = match (&req.columns, memory.get(&table.headers)) {
+        (Some(c), _) => (mapping_from(c), false),
+        (None, Some(c)) => (mapping_from(c), true),
+        (None, None) => (import::auto_mapping(&table.headers), false),
     };
     let code = Some(req.default_code.trim().to_string()).filter(|c| !c.is_empty());
-    let plan = import::plan(cat, &table, &ImportOptions { mapping: mapping.clone(), default_code: code });
-    Ok(Prepared { sheets: sheets.iter().map(|s| s.name.clone()).collect(), sheet, header, table, mapping, plan })
+    let price_date = Some(req.price_date.trim().to_string()).filter(|d| !d.is_empty()).unwrap_or_else(|| file_date(path));
+    let plan = import::plan(cat, &table, &ImportOptions { mapping: mapping.clone(), default_code: code, price_date: Some(price_date.clone()) });
+    Ok(Prepared { sheets: sheets.iter().map(|s| s.name.clone()).collect(), sheet, header, table, mapping, plan, remembered, price_date })
 }
 
 /// Ein Produkt aus BMEcat und was damit geschieht.
@@ -253,7 +293,7 @@ struct BmeItem {
 
 /// BMEcat-Artikel → Produkte: neue (Entwurf oder freigegeben), bei vorhandenen wird ergänzt, was fehlt (ETIM-Klasse,
 /// Merkmale, Artikelnummer, per Zuordnung Anschlussbild und Daten); was jemand eingetragen hat, bleibt.
-fn bme_items(cat: &Catalog, articles: &[EtimArticle], type_id: &str, map: &EtimMap, release: bool) -> Vec<BmeItem> {
+fn bme_items(cat: &Catalog, articles: &[EtimArticle], type_id: &str, map: &EtimMap, release: bool, price_date: &str) -> Vec<BmeItem> {
     let mut v = Vec::new();
     for a in articles {
         let id = import::product_id(&a.maker, &a.typ);
@@ -278,6 +318,7 @@ fn bme_items(cat: &Catalog, articles: &[EtimArticle], type_id: &str, map: &EtimM
                         data: BTreeMap::new(),
                         connection: None,
                         features: Vec::new(),
+                        ..Default::default()
                     },
                     None,
                 )
@@ -292,6 +333,16 @@ fn bme_items(cat: &Catalog, articles: &[EtimArticle], type_id: &str, map: &EtimM
         }
         if p.article_no.is_empty() {
             p.article_no = a.pid.clone();
+        }
+        if p.name.is_empty() {
+            p.name = a.name.clone();
+        }
+        // ein Preis in der Datei ist der aktuelle (mit dem Datum der Datei)
+        if let Some(np) = a.price {
+            if p.price.map(|o| (o - np).abs() > 1e-9).unwrap_or(true) {
+                p.price = Some(np);
+                p.price_date = price_date.to_string();
+            }
         }
         p.fill_from_etim(map);
         let changed = expected.is_none() || p != before;
@@ -318,11 +369,12 @@ pub fn import_preview(dir: Option<&Path>, req: &ImportRequest) -> Result<ImportP
     let (meanings, types) = (meanings_of(&cat), type_choices(&cat));
     if is_bmecat(&name, &bytes) {
         let articles = etim::parse_bmecat(&String::from_utf8_lossy(&bytes))?;
-        let type_id = if req.type_id.is_empty() { types.first().map(|t| t.id.clone()).unwrap_or_default() } else { req.type_id.clone() };
-        if cat.aggregate_type(&type_id).is_none() {
-            return Err("Für den Import einen Aggregattyp wählen (der Katalog hat keinen passenden).".into());
+        let type_id = req.type_id.trim().to_string();
+        if !type_id.is_empty() && cat.aggregate_type(&type_id).is_none() {
+            return Err(format!("Aggregattyp „{type_id}“ gibt es im Katalog nicht."));
         }
-        let items = bme_items(&cat, &articles, &type_id, &bme_map(&root, req), req.release);
+        let price_date = Some(req.price_date.trim().to_string()).filter(|d| !d.is_empty()).unwrap_or_else(|| file_date(&req.file));
+        let items = bme_items(&cat, &articles, &type_id, &bme_map(&root, req), req.release, &price_date);
         let mut counts = Counts::default();
         let rows: Vec<PreviewRow> = items
             .iter()
@@ -364,13 +416,15 @@ pub fn import_preview(dir: Option<&Path>, req: &ImportRequest) -> Result<ImportP
             meanings,
             types,
             default_code: String::new(),
+            price_date,
+            remembered: false,
             counts,
             rows: rows.into_iter().take(MAX_ROWS).collect(),
             rows_more: more,
             articles: articles.len(),
         });
     }
-    let p = prepare_table(&cat, &name, &bytes, req)?;
+    let p = prepare_table(&cat, &req.file, &name, &bytes, req)?;
     let rows: Vec<PreviewRow> = p.plan.outcomes.iter().map(outcome_row).collect();
     let more = rows.len().saturating_sub(MAX_ROWS);
     let n = p.table.headers.len();
@@ -386,6 +440,8 @@ pub fn import_preview(dir: Option<&Path>, req: &ImportRequest) -> Result<ImportP
         meanings,
         types,
         default_code: req.default_code.clone(),
+        price_date: p.price_date.clone(),
+        remembered: p.remembered,
         counts: counts_of(&p.plan),
         rows: rows.into_iter().take(MAX_ROWS).collect(),
         rows_more: more,
@@ -402,11 +458,17 @@ pub fn import_apply(dir: Option<&Path>, req: &ImportRequest) -> Result<ImportDon
     let mut done = ImportDone::default();
     if is_bmecat(&name, &bytes) {
         let articles = etim::parse_bmecat(&String::from_utf8_lossy(&bytes))?;
-        if cat.aggregate_type(&req.type_id).is_none() {
-            return Err("Für den Import einen Aggregattyp wählen.".into());
+        let type_id = req.type_id.trim();
+        if !type_id.is_empty() && cat.aggregate_type(type_id).is_none() {
+            return Err(format!("Aggregattyp „{type_id}“ gibt es im Katalog nicht."));
         }
-        let items = bme_items(&cat, &articles, &req.type_id, &bme_map(&root, req), req.release);
-        for it in items {
+        let price_date = Some(req.price_date.trim().to_string()).filter(|d| !d.is_empty()).unwrap_or_else(|| file_date(&req.file));
+        let items = bme_items(&cat, &articles, type_id, &bme_map(&root, req), req.release, &price_date);
+        for (n, it) in items.into_iter().enumerate() {
+            if req.skip_rows.contains(&(n + 1)) {
+                done.skipped += 1;
+                continue;
+            }
             if !it.changed {
                 done.unchanged += 1;
                 continue;
@@ -427,14 +489,30 @@ pub fn import_apply(dir: Option<&Path>, req: &ImportRequest) -> Result<ImportDon
         );
         return Ok(done);
     }
-    let p = prepare_table(&cat, &name, &bytes, req)?;
+    let mut p = prepare_table(&cat, &req.file, &name, &bytes, req)?;
+    // abgewählte Zeilen fallen weg
+    let off = |o: &RowOutcome| {
+        let row = match o {
+            RowOutcome::New { row, .. } | RowOutcome::Changed { row, .. } | RowOutcome::Unchanged { row, .. } | RowOutcome::Skipped { row, .. } => *row,
+        };
+        req.skip_rows.contains(&row) && matches!(o, RowOutcome::New { .. } | RowOutcome::Changed { .. })
+    };
+    let unchecked = p.plan.outcomes.iter().filter(|o| off(o)).count();
+    p.plan.outcomes.retain(|o| !off(o));
     let c = counts_of(&p.plan);
     let r = import::apply(&mut cat, &p.plan, &who, &name);
+    // die Zuordnung von Hand gilt beim nächsten Mal für dieselbe Kopfzeile
+    if let Some(cols) = &req.columns {
+        let cols: BTreeMap<usize, String> = cols.iter().filter(|(_, v)| !v.trim().is_empty()).map(|(k, v)| (*k, v.trim().to_string())).collect();
+        if !cols.is_empty() {
+            let _ = MappingMemory::remember(&root, &p.table.headers, cols);
+        }
+    }
     done.added = r.added;
     done.updated = r.updated;
     done.failed = r.failed;
     done.unchanged = c.unchanged;
-    done.skipped = c.skipped;
+    done.skipped = c.skipped + unchecked;
     done.message = format!(
         "{name}: {} neue Produkte, {} geändert, {} unverändert, {} übersprungen{}.",
         done.added,

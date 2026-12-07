@@ -191,6 +191,10 @@ impl Workspace {
                     "many"
                 };
                 m.items = common_edit(true);
+                if other == "shape" {
+                    m.items.push(MenuItem::sep());
+                    m.items.push(MenuItem::item("Als Symbol speichern …", "ui.symsave", ""));
+                }
             }
         }
         m
@@ -294,8 +298,13 @@ impl Workspace {
             v.push(MenuItem::sep());
         }
         v.extend(common_edit(true));
+        v.push(MenuItem::sep());
+        // Symbol-Editor: das Symbol des Geräts öffnen, das Gerät als neues Symbol speichern
+        if let Some((id, lib)) = crate::symbol_edit::selected_symbol(self) {
+            v.push(MenuItem::with_arg(format!("Symbol {id} bearbeiten …"), "ui.symedit", format!("{id}|{}", lib.display())));
+        }
+        v.push(MenuItem::item("Als Symbol speichern …", "ui.symsave", ""));
         if project {
-            v.push(MenuItem::sep());
             v.push(MenuItem::item("Als Makro speichern …", "insert.macro.save", ""));
         }
         v
@@ -606,6 +615,7 @@ fn many_menu() -> Vec<MenuItem> {
     ];
     v.extend(common_edit(true));
     v.push(MenuItem::sep());
+    v.push(MenuItem::item("Als Symbol speichern …", "ui.symsave", ""));
     v.push(MenuItem::item("Als Makro speichern …", "insert.macro.save", ""));
     v
 }

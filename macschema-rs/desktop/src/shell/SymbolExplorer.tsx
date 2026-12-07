@@ -1,18 +1,22 @@
-// Symbol-Explorer: linke Spalte, Reiter „Symbole“. Baum Bibliothek › Gruppe › Untergruppe › Symbol (Daten aus dem Kern,
-// `mscore::symtree`), oben Favoriten und Zuletzt verwendet. Suchfeld filtert live (Name, Id, Gruppe, Art), Treffer aufgeklappt.
+// Symbol-Explorer: linke Spalte, Reiter „Symbole“. Oben Favoriten und Zuletzt verwendet, dann die Fachgruppen (Motoren und
+// Antriebe, Schutz …, `msproject::symgroups`, Plan S8.1): darin zuerst die Symbole der eigenen Bibliotheken, die fremden
+// (Grundsymbole …) zugeklappt je Bibliothek. Ganz unten „Bibliotheken“: die Ablage (Bibliothek › Gruppe › Untergruppe) zum
+// Ausgeben und Einlesen. Das Suchfeld fragt die Suche des Kerns (`symbols_find`, dieselbe wie Einfg, Wähler und KI, S8.2):
+// Treffer nach Fachgruppe, eigene zuerst, fremde und andere Blattart zugeklappt am Ende.
 // Klick oder Enter stellt das Symbol-Werkzeug scharf (wie der Symbol-Wähler), Ziehen aufs Blatt setzt das Symbol dort: dabei
 // gilt der Plan des Symbol-Werkzeugs (`tool.place`, `place_plan`), die Vorschau unter dem Zeiger ist also das, was gesetzt wird.
 // Die Liste ist virtuell (feste Zeilenhöhe), Vorschaubilder entstehen nur für sichtbare Zeilen und bleiben im Zwischenspeicher.
-// Firmenbibliotheken stehen oben, die übrigen (Grundsymbole …) zugeklappt unter „Weitere Bibliotheken“. Der Trichter zeigt nur
-// Symbole, die zum Arbeitsbereich passen (Prinzip oder Elektro). Rechtsklick auf ein Symbol: Setzen, Favorit, Bearbeiten, Kopie.
+// Der Trichter zeigt nur Symbole, die zum Arbeitsbereich passen (Prinzip oder Elektro). Rechtsklick auf ein Symbol: Setzen, Favorit, Bearbeiten, Kopie,
+// als Paket ausgeben; auf Bibliothek oder Gruppe: als Paket oder Ordner ausgeben, Symbole einlesen (auch aus dem Projekt).
 
 import { ArrowsInLineVertical, CaretDown, CaretRight, Funnel, MagnifyingGlass, Star, X } from "@phosphor-icons/react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { execKernel, runCommand } from "../commands/registry";
-import { sym as symEdit } from "../ipc_catalog";
-import { symbolsIpc, type SymLists, type SymTree, type TreeLib, type TreeSym } from "../ipc_symbols";
+import { sym as symEdit, type SymExportScope } from "../ipc_catalog";
+import { symbolsIpc, type FachInfo, type SymFound, type SymLists, type SymTree, type TreeLib, type TreeSym } from "../ipc_symbols";
 import { openLocalMenu } from "./ContextMenu";
 import { editSymbolInEditor } from "./panels/CatalogPanels";
+import { exportSymbols, openSymbolImport, pickImportSource } from "./panels/SymbolIoPanels";
 import { showTab } from "../dock/actions";
 import { isFloat } from "../dock/model";
 import { store, useUi, view } from "../state";
@@ -32,8 +36,10 @@ const PREVIEW = 176;
 const DRAG_PX = 6;
 const OPEN_KEY = "sg.symbols.open";
 const FIT_KEY = "sg.symbols.fit";
-/** Knoten „Weitere Bibliotheken“ */
-const MORE = "more";
+/** Knoten „Bibliotheken“ (die Ablage) */
+const LIBS = "libs";
+/** so viele Treffer holt die Suche höchstens */
+const FIND_MAX = 400;
 /** Bibliotheken, die der Symbol-Editor ändern darf (`symbol_edit::overview`) */
 const EDITABLE = ["firma elektro", "firma hlk"];
 
@@ -123,8 +129,8 @@ export interface SymEntry {
   editable: boolean;
   /** Bibliothek › Gruppe › Untergruppe */
   where: string;
-  /** Suchtext (klein) */
-  hay: string;
+  /** aus einer eigenen Bibliothek (gibt es keine, gelten alle als eigene) */
+  own: boolean;
 }
 
 interface Section {
@@ -132,29 +138,35 @@ interface Section {
   label: string;
   depth: number;
   lib?: boolean;
+  /** Tooltip (was in der Fachgruppe liegt) */
+  hint?: string;
   children: Section[];
   syms: SymEntry[];
 }
 
 type Row =
-  | { t: "node"; key: string; parent: string; depth: number; label: string; count: number; open: boolean; lib: boolean }
+  | { t: "node"; key: string; parent: string; depth: number; label: string; count: number; open: boolean; lib: boolean; hint?: string; def?: boolean }
   | { t: "sym"; key: string; parent: string; depth: number; e: SymEntry }
   | { t: "info"; key: string; parent: string; depth: number; text: string };
 
-/** Baum in Abschnitte; eine Gruppe mit nur einer Untergruppe zeigt ihre Symbole direkt. Firmenbibliotheken oben, die
- * übrigen unter „Weitere Bibliotheken“ (gibt es keine Firmenbibliothek, stehen alle oben). */
+/** Baum in Abschnitte: die Fachgruppen (eigene Symbole direkt, fremde je Bibliothek als Unterknoten), darunter die
+ * Bibliotheken als Ablage. In der Ablage zeigt eine Gruppe mit nur einer Untergruppe ihre Symbole direkt. */
 function sections(tree: SymTree): { roots: Section[]; byId: Map<string, SymEntry> } {
   const byId = new Map<string, SymEntry>();
+  const anyOwn = tree.libs.some((l) => l.company);
+  const all: SymEntry[] = [];
   const libSection = (lib: TreeLib, d: number): Section => {
     const lk = `L:${lib.path}`;
     const editable = EDITABLE.includes(lib.name.toLowerCase());
+    const own = lib.company || !anyOwn;
     const secs: Section[] = lib.sectors.map((sec) => {
       const sk = `${lk}/${sec.code}`;
       const entries = (gname: string, syms: TreeSym[]) =>
         syms.map((sym) => {
           const where = gname ? `${lib.label} › ${sec.name} › ${gname}` : `${lib.label} › ${sec.name}`;
-          const e: SymEntry = { sym, lib: lib.path, editable, where, hay: `${sym.name} ${sym.id} ${sym.kind} ${sym.art} ${sec.name} ${gname} ${lib.label}`.toLowerCase() };
+          const e: SymEntry = { sym, lib: lib.path, editable, where, own };
           if (!byId.has(sym.id.toUpperCase())) byId.set(sym.id.toUpperCase(), e);
+          all.push(e);
           return e;
         });
       if (sec.groups.length === 1) return { key: sk, label: sec.name, depth: d + 1, children: [], syms: entries(sec.groups[0].name === sec.groups[0].code ? "" : sec.groups[0].name, sec.groups[0].syms) };
@@ -162,17 +174,68 @@ function sections(tree: SymTree): { roots: Section[]; byId: Map<string, SymEntry
     });
     return { key: lk, label: lib.label, depth: d, lib: true, children: secs, syms: [] };
   };
-  const own = tree.libs.filter((l) => l.company);
-  const rest = tree.libs.filter((l) => !l.company);
-  if (!own.length || !rest.length) return { roots: tree.libs.map((l) => libSection(l, 0)), byId };
-  const roots = own.map((l) => libSection(l, 0));
-  roots.push({ key: MORE, label: "Weitere Bibliotheken", depth: 0, lib: true, children: rest.map((l) => libSection(l, 1)), syms: [] });
+  const store = tree.libs.map((l) => libSection(l, 1));
+  const label = new Map(tree.libs.map((l) => [l.path, l.label]));
+  const roots: Section[] = tree.fach
+    .map((f: FachInfo): Section => {
+      const mine = all.filter((e) => e.sym.fach === f.key);
+      const others = new Map<string, SymEntry[]>();
+      for (const e of mine.filter((e) => !e.own)) others.set(e.lib, [...(others.get(e.lib) ?? []), e]);
+      const fk = `F:${f.key}`;
+      return {
+        key: fk,
+        label: f.title,
+        hint: f.hint,
+        depth: 0,
+        lib: true,
+        syms: mine.filter((e) => e.own),
+        children: [...others].map(([lib, es]) => ({ key: `${fk}|${lib}`, label: label.get(lib) ?? lib, depth: 1, children: [], syms: es })),
+      };
+    })
+    .filter((s) => s.syms.length || s.children.length);
+  roots.push({ key: LIBS, label: "Bibliotheken", hint: "Die Ablage: Bibliothek › Gruppe, zum Ausgeben und Einlesen", depth: 0, lib: true, children: store, syms: [] });
   return { roots, byId };
+}
+
+/** Bibliothek, Sektor und Gruppe eines Knotens (`L:<Ordner>/<Sektor>/<Gruppe>`); null für „Weitere Bibliotheken“. */
+function scopeOfKey(key: string): SymExportScope | null {
+  if (!key.startsWith("L:")) return null;
+  const k = key.slice(2);
+  const at = k.toLowerCase().lastIndexOf(".ewl");
+  const library = at >= 0 ? k.slice(0, at + 4) : k;
+  const [sector, group] = (at >= 0 ? k.slice(at + 4) : "").split("/").filter(Boolean);
+  return { library, sector: sector ?? null, group: group ?? null };
 }
 
 /** Passt das Symbol zum Arbeitsbereich? Prinzip zeigt Prinzip-Symbole, Elektro und SPS die übrigen. */
 function fitsWorkspace(e: SymEntry, ws: string): boolean {
   return ws === "prinzip" ? e.sym.principle : !e.sym.principle;
+}
+
+/** Zeilen der Suche: eigene Treffer nach Fachgruppe (in der Reihenfolge ihres besten Treffers), dann fremde je Bibliothek,
+ * dann andere Blattart und Schrankansichten. Fremde sind zugeklappt, solange es eigene Treffer gibt. `toggled`: Knoten,
+ * die der Nutzer gegen die Vorgabe auf- oder zugeklappt hat. `want`: nur Symbole dieser Blattart (Trichter), sonst `null`. */
+function searchRows(found: SymFound[], byId: Map<string, SymEntry>, fach: Map<string, FachInfo>, toggled: Set<string>, want: boolean | null): Row[] {
+  const rows: Row[] = [];
+  const keep = found.filter((h) => (want === null || h.principle === want) && byId.has(h.id.toUpperCase()));
+  const own = keep.filter((h) => h.own && !h.aside);
+  const node = (key: string, label: string, hs: SymFound[], def: boolean, hint?: string) => {
+    if (!hs.length) return;
+    const open = def !== toggled.has(key);
+    rows.push({ t: "node", key, parent: "", depth: 0, label, count: hs.length, open, lib: true, hint, def });
+    if (!open) return;
+    for (const h of hs) rows.push({ t: "sym", key: `${key}|${h.id}`, parent: key, depth: 1, e: byId.get(h.id.toUpperCase())! });
+  };
+  const byFach = new Map<string, SymFound[]>();
+  for (const h of own) byFach.set(h.fach, [...(byFach.get(h.fach) ?? []), h]);
+  for (const [f, hs] of byFach) node(`Q:${f}`, fach.get(f)?.title ?? f, hs, true, fach.get(f)?.hint);
+  const byLib = new Map<string, SymFound[]>();
+  for (const h of keep.filter((h) => !h.own && !h.aside)) byLib.set(h.library, [...(byLib.get(h.library) ?? []), h]);
+  for (const [lib, hs] of byLib) node(`Q:lib:${lib}`, `Weitere aus ${lib}`, hs, own.length === 0);
+  const aside = keep.filter((h) => h.aside);
+  const other = aside.filter((h) => fach.get(h.fach)?.aside !== true);
+  node("Q:aside", other.length === aside.length ? "Andere Blattart" : other.length ? "Andere Blattart und Schrankansichten" : "Schrankansichten", aside, rows.length === 0);
+  return rows;
 }
 
 /** Alle Symbole mit Fundort und Suchtext (für das Schnelleinfügen am Zeiger). */
@@ -188,35 +251,29 @@ export function words(q: string): string[] {
   return q.toLowerCase().split(/\s+/).filter(Boolean);
 }
 
-function buildRows(roots: Section[], byId: Map<string, SymEntry>, lists: SymLists, q: string, open: Set<string>, closedInSearch: Set<string>, fit: ((e: SymEntry) => boolean) | null = null): Row[] {
+function buildRows(roots: Section[], byId: Map<string, SymEntry>, lists: SymLists, open: Set<string>, fit: ((e: SymEntry) => boolean) | null = null): Row[] {
   const rows: Row[] = [];
-  const ws = words(q);
-  const hit = (e: SymEntry) => (!fit || fit(e)) && ws.every((w) => e.hay.includes(w));
-  const filtered = ws.length > 0 || !!fit;
-  if (ws.length === 0) {
-    const special = (key: string, label: string, ids: string[], empty: string) => {
-      const es = ids.map((id) => byId.get(id.toUpperCase())).filter((e): e is SymEntry => !!e);
-      if (es.length === 0 && !empty) return;
-      const isOpen = open.has(key);
-      rows.push({ t: "node", key, parent: "", depth: 0, label, count: es.length, open: isOpen, lib: true });
-      if (!isOpen) return;
-      if (es.length === 0) rows.push({ t: "info", key: `${key}|leer`, parent: key, depth: 1, text: empty });
-      for (const e of es) rows.push({ t: "sym", key: `${key}|${e.sym.id}`, parent: key, depth: 1, e });
-    };
-    special("fav", "Favoriten", lists.favs, "");
-    special("recent", "Zuletzt verwendet", lists.recent, "");
-  }
-  const walk = (s: Section, parent: string): void => {
-    const own = filtered ? s.syms.filter(hit) : s.syms;
-    // Zahl der (passenden) Symbole im Abschnitt
-    const countOf = (x: Section): number => (filtered ? x.syms.filter(hit).length : x.syms.length) + x.children.reduce((n, c) => n + countOf(c), 0);
-    const count = countOf(s);
-    if (filtered && count === 0) return;
-    const isOpen = ws.length ? !closedInSearch.has(s.key) : open.has(s.key);
-    rows.push({ t: "node", key: s.key, parent, depth: s.depth, label: s.label, count, open: isOpen, lib: !!s.lib });
+  const special = (key: string, label: string, ids: string[]) => {
+    const es = ids.map((id) => byId.get(id.toUpperCase())).filter((e): e is SymEntry => !!e);
+    if (es.length === 0) return;
+    const isOpen = open.has(key);
+    rows.push({ t: "node", key, parent: "", depth: 0, label, count: es.length, open: isOpen, lib: true });
     if (!isOpen) return;
-    for (const c of s.children) walk(c, s.key);
+    for (const e of es) rows.push({ t: "sym", key: `${key}|${e.sym.id}`, parent: key, depth: 1, e });
+  };
+  special("fav", "Favoriten", lists.favs);
+  special("recent", "Zuletzt verwendet", lists.recent);
+  const walk = (s: Section, parent: string): void => {
+    const own = fit ? s.syms.filter(fit) : s.syms;
+    // Zahl der (passenden) Symbole im Abschnitt
+    const countOf = (x: Section): number => (fit ? x.syms.filter(fit).length : x.syms.length) + x.children.reduce((n, c) => n + countOf(c), 0);
+    const count = countOf(s);
+    if (fit && count === 0) return;
+    const isOpen = open.has(s.key);
+    rows.push({ t: "node", key: s.key, parent, depth: s.depth, label: s.label, count, open: isOpen, lib: !!s.lib, hint: s.hint });
+    if (!isOpen) return;
     for (const e of own) rows.push({ t: "sym", key: `${s.key}|${e.sym.id}`, parent: s.key, depth: s.depth + 1, e });
+    for (const c of s.children) walk(c, s.key);
   };
   for (const r of roots) walk(r, "");
   return rows;
@@ -276,7 +333,11 @@ export function SymbolExplorer() {
   const [lists, setLists] = useState<SymLists>(listsCache);
   const [q, setQ] = useState(lastQuery);
   const [open, setOpen] = useState<Set<string>>(() => openSet ?? new Set());
-  const [closedInSearch, setClosedInSearch] = useState<Set<string>>(new Set());
+  /** in der Suche gegen die Vorgabe auf- oder zugeklappte Knoten */
+  const [toggled, setToggled] = useState<Set<string>>(new Set());
+  /** Treffer des Kerns zum Suchtext (`null`: noch keine) */
+  const [found, setFound] = useState<SymFound[] | null>(null);
+  const seq = useRef(0);
   const [sel, setSel] = useState(lastSel);
   const [scroll, setScroll] = useState(lastScroll);
   const [height, setHeight] = useState(480);
@@ -292,10 +353,9 @@ export function SymbolExplorer() {
       .then((t) => {
         if (!alive) return;
         setTree(t);
-        // erstes Öffnen: Favoriten, Zuletzt und die Firmenbibliotheken aufgeklappt, „Weitere Bibliotheken“ zu
+        // erstes Öffnen: Favoriten und Zuletzt aufgeklappt, die Fachgruppen zu (man sieht sie alle auf einen Blick)
         if (!openSet) {
-          const anyOwn = t.libs.some((l) => l.company);
-          openSet = new Set(["fav", "recent", ...t.libs.filter((l) => l.company || !anyOwn).map((l) => `L:${l.path}`)]);
+          openSet = new Set(["fav", "recent"]);
           setOpen(openSet);
         }
       })
@@ -375,15 +435,37 @@ export function SymbolExplorer() {
   useEffect(() => () => window.clearTimeout(hoverTimer.current), []);
 
   const model = useMemo(() => (tree ? sections(tree) : null), [tree]);
+  const fachMap = useMemo(() => new Map((tree?.fach ?? []).map((f) => [f.key, f])), [tree]);
   const fit = useMemo(() => (fitOn ? (e: SymEntry) => fitsWorkspace(e, workspace) : null), [fitOn, workspace]);
-  const rows = useMemo(() => (model ? buildRows(model.roots, model.byId, lists, q, open, closedInSearch, fit) : []), [model, lists, q, open, closedInSearch, fit]);
-  const hits = useMemo(() => {
-    if (!model || !words(q).length) return -1;
-    let n = 0;
-    const ws = words(q);
-    for (const e of model.byId.values()) if ((!fit || fit(e)) && ws.every((w) => e.hay.includes(w))) n++;
-    return n;
-  }, [model, q, fit]);
+  const searching = words(q).length > 0;
+  const want = fitOn ? workspace === "prinzip" : null;
+
+  // Suche im Kern; nur die Antwort auf die letzte Frage zählt
+  useEffect(() => {
+    if (!words(q).length) {
+      setFound(null);
+      return;
+    }
+    const my = ++seq.current;
+    symbolsIpc
+      .find(q, workspace === "prinzip", FIND_MAX)
+      .then((r) => my === seq.current && setFound(r))
+      .catch((e) => my === seq.current && store.set({ message: String(e) }));
+  }, [q, workspace, tree]);
+
+  const rows = useMemo(() => {
+    if (!model) return [];
+    if (searching) return found ? searchRows(found, model.byId, fachMap, toggled, want) : [];
+    return buildRows(model.roots, model.byId, lists, open, fit);
+  }, [model, fachMap, lists, open, fit, searching, found, toggled, want]);
+  const hits = useMemo(() => (!searching || !found || !model ? -1 : found.filter((h) => (want === null || h.principle === want) && model.byId.has(h.id.toUpperCase())).length), [searching, found, model, want]);
+
+  // neue Treffer: der erste ist gewählt, Enter nimmt ihn
+  useEffect(() => {
+    if (!found) return;
+    const first = rows.find((r) => r.t === "sym");
+    setSel(first ? first.key : "");
+  }, [found]);
   const selIdx = rows.findIndex((r) => r.key === sel);
 
   lastQuery = q;
@@ -404,21 +486,19 @@ export function SymbolExplorer() {
 
   const changeQuery = (v: string) => {
     setQ(v);
-    setClosedInSearch(new Set());
+    setToggled(new Set());
     if (list.current) list.current.scrollTop = 0;
-    // der erste Treffer ist gewählt: Enter nimmt ihn
-    if (model) {
-      const first = buildRows(model.roots, model.byId, lists, v, open, new Set(), fit).find((r) => r.t === "sym");
-      setSel(words(v).length && first ? first.key : "");
-    }
+    if (!words(v).length) setSel("");
   };
 
   const setNode = (key: string, to: boolean) => {
-    if (words(q).length) {
-      const n = new Set(closedInSearch);
-      if (to) n.delete(key);
+    if (searching) {
+      const r = rows.find((x) => x.key === key);
+      const def = r?.t === "node" ? (r.def ?? true) : true;
+      const n = new Set(toggled);
+      if (to === def) n.delete(key);
       else n.add(key);
-      setClosedInSearch(n);
+      setToggled(n);
       return;
     }
     const n = new Set(open);
@@ -430,12 +510,13 @@ export function SymbolExplorer() {
   };
 
   const collapseAll = () => {
-    if (words(q).length) {
-      setClosedInSearch(new Set(rows.filter((r) => r.t === "node" && r.depth > 0).map((r) => r.key)));
+    if (searching) {
+      // alle zu: wer vorgegeben offen ist, gilt als umgeschaltet
+      setToggled(new Set(rows.filter((r) => r.t === "node" && (r.def ?? true)).map((r) => r.key)));
       return;
     }
-    // Bibliotheken bleiben offen, damit man ihre Gruppen sieht
-    const n = new Set([...open].filter((k) => k === "fav" || k === "recent" || k === MORE || k.startsWith("L:") && !k.includes("/")));
+    // Favoriten und Zuletzt bleiben offen
+    const n = new Set([...open].filter((k) => k === "fav" || k === "recent"));
     openSet = n;
     writeOpen(n);
     setOpen(n);
@@ -494,6 +575,34 @@ export function SymbolExplorer() {
         { sep: true, label: "" },
         { label: "Bearbeiten …", enabled: e.editable, run: () => editSymbolInEditor(e.sym.id, e.lib) },
         { label: "Kopie in Firmenbibliothek …", run: copy },
+        { sep: true, label: "" },
+        { label: "Als Paket ausgeben …", run: () => void exportSymbols({ library: e.lib, symbol: e.sym.id }, e.sym.id, false) },
+      ],
+      { x: ev.clientX, y: ev.clientY },
+    );
+  };
+
+  /** Rechtsklick auf Bibliothek, Gruppe oder Untergruppe: ausgeben (Paket oder .ewl-Ordner), einlesen. */
+  const menuOnNode = (ev: React.MouseEvent, r: Extract<Row, { t: "node" }>) => {
+    ev.preventDefault();
+    hideHover();
+    setSel(r.key);
+    const scope = scopeOfKey(r.key);
+    const lib = scope ? tree?.libs.find((l) => l.path === scope.library) : undefined;
+    const own = !!lib && EDITABLE.includes(lib.name.toLowerCase());
+    const fromFile = (folder: boolean) =>
+      void pickImportSource(folder)
+        .then((s) => s && openSymbolImport(s, own && lib ? lib.path : ""))
+        .catch((err) => store.set({ message: String(err) }));
+    openLocalMenu(
+      r.label,
+      [
+        { label: "Als Paket ausgeben …", enabled: !!scope, run: () => scope && void exportSymbols(scope, r.label, false) },
+        { label: "Als Bibliotheksordner ausgeben …", enabled: !!scope, run: () => scope && void exportSymbols(scope, r.label, true) },
+        { sep: true, label: "" },
+        { label: "Symbole einlesen …", run: () => fromFile(false) },
+        { label: "Bibliotheksordner einlesen …", run: () => fromFile(true) },
+        { label: "Symbole aus dem Projekt holen …", run: () => openSymbolImport("projekt", own && lib ? lib.path : "") },
       ],
       { x: ev.clientX, y: ev.clientY },
     );
@@ -616,8 +725,7 @@ export function SymbolExplorer() {
   const start = Math.max(0, Math.floor(scroll / ROW) - 4);
   const end = Math.min(rows.length, Math.ceil((scroll + height) / ROW) + 4);
   const favSet = useMemo(() => new Set(lists.favs.map((f) => f.toUpperCase())), [lists]);
-  const libs = tree?.libs.length ?? 0;
-  const info = !tree ? "" : hits >= 0 ? (hits === 0 ? "Kein Symbol passt" : `${hits} Treffer`) : `${tree.total} Symbole, ${libs} ${libs === 1 ? "Bibliothek" : "Bibliotheken"}`;
+  const info = !tree ? "" : searching ? (!found ? "Suche …" : hits === 0 ? "Kein Symbol passt" : `${hits} Treffer`) : `${tree.total} Symbole`;
 
   return (
     <div className="se" onKeyDown={onKey}>
@@ -699,6 +807,8 @@ export function SymbolExplorer() {
                       setSel(r.key);
                       setNode(r.key, !r.open);
                     }}
+                    onContextMenu={(e) => menuOnNode(e, r)}
+                    title={r.hint}
                   >
                     {r.open ? <CaretDown size={12} className="se-chev" /> : <CaretRight size={12} className="se-chev" />}
                     <span className="se-label">{r.label}</span>

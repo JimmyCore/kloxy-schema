@@ -8,6 +8,7 @@ import { showPotentialAt } from "../commands/check";
 import { type ContextMenu, type MenuItem, type Prompt } from "../ipc_settings";
 import { store } from "../state";
 import { Modal, Row } from "./PageDialogs";
+import { editSymbolInEditor, saveSelectionAsSymbol } from "./panels/CatalogPanels";
 import { openTypical } from "./panels/SettingsPanels";
 import { openQuickInsert } from "./QuickInsert";
 
@@ -80,6 +81,16 @@ function runMenuItem(item: MenuItem) {
   }
   if (item.cmd === "ui.local") {
     locals[Number(item.arg)]?.();
+    return;
+  }
+  // Symbol-Editor: Symbol des Geräts (`Kennung|Bibliothek`) oder die Auswahl als neues Symbol
+  if (item.cmd === "ui.symedit") {
+    const [id, lib] = (item.arg ?? "").split("|");
+    editSymbolInEditor(id, lib ?? "");
+    return;
+  }
+  if (item.cmd === "ui.symsave") {
+    saveSelectionAsSymbol();
     return;
   }
   if (item.cmd.startsWith("ui.")) {

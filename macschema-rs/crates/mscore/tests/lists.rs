@@ -303,7 +303,7 @@ fn list_data_and_csv() {
     let n = w.list_export_csv("geraete", &f).unwrap();
     assert_eq!(n, dev.rows.len());
     let text = std::fs::read_to_string(&f).unwrap();
-    assert!(text.starts_with("\u{feff}Kennzeichen;Anlage;Ort;Benennung;Artikel;Lage;Symbole\r\n"));
+    assert!(text.starts_with("\u{feff}Kennzeichen;Anlage;Ort;Bezeichnung;Artikel;Lage;Symbol;Teile\r\n"), "{}", &text[..80]);
     assert_eq!(text.matches("\r\n").count(), n + 1);
     let r = lists::lists(&mut w, Some(&format!("csv=stueck;ziel={}", dir.join("stk.csv").display())));
     assert!(r.ok && dir.join("stk.csv").is_file(), "{}", r.message);
@@ -401,9 +401,16 @@ fn list_templates_found_for_every_family() {
 #[test]
 fn list_rebuild_follows_the_project_and_is_quiet_when_current() {
     let mut w = open("list-rebuild");
+    // EWF zeigt den Klemmenplan in der Reihenfolge des Einfügens: so ist das Beispielprojekt aktuell
+    w.list_set_terminal_order(true).unwrap();
     let (n, ov) = w.list_rebuild().unwrap();
     assert_eq!(n, 0, "das Beispielprojekt ist aktuell");
     assert!(!w.flags().can_undo);
+    // nach Leiste und Nummer (Vorgabe von kloxy.ai) ändert sich der Klemmenplan, ein Rückgängig-Schritt
+    let m = w.list_set_terminal_order(false).unwrap();
+    assert!(m.contains("neu aufgebaut"), "{m}");
+    assert!(w.flags().can_undo);
+    w.list_set_terminal_order(true).unwrap();
     assert!(ov.stats.iter().all(|s| s.fits));
     // ein neues Blatt mit Liste, danach Gerät umnummeriert: Aufbau zieht die Zeilen nach
     w.list_add_sheet("klemmen", None, None, None).unwrap();

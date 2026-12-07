@@ -20,8 +20,7 @@ use crate::plant::principle::catalog_dir;
 use crate::workspace::Workspace;
 use mscatalog::import;
 use mscatalog::model::{valid_id, Connection, Meta, Product, Status};
-use mscatalog::store::now_iso;
-use mscatalog::{Author, Catalog, Entry, HitKind, SearchOptions, Severity};
+use mscatalog::{Author, Catalog, HitKind, SearchOptions, Severity};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -239,20 +238,15 @@ pub fn save_product(dir: Option<&Path>, input: &ProductInput) -> Result<SaveOut,
     let root = dir_or_default(dir);
     let mut cat = Catalog::open(&root);
     let (maker, typ) = (input.maker.trim().to_string(), input.typ.trim().to_string());
-    if maker.is_empty() || typ.is_empty() {
-        return Err("Hersteller und Typ angeben.".into());
+    if typ.is_empty() {
+        return Err("Typ angeben.".into());
     }
-    // Aggregattyp: Kennung, sonst AKS-Code
+    // Aggregattyp: Kennung, sonst AKS-Code; leer = Elektroartikel (Schütz, Klemme)
     let wanted = input.aggregate_type.trim();
     let type_id = match cat.aggregate_type(wanted) {
         Some(t) => t.meta.id.clone(),
-        None => cat.type_for_code(&wanted.to_uppercase()).map(|t| t.meta.id.clone()).ok_or_else(|| {
-            if wanted.is_empty() {
-                "Aggregattyp wählen.".to_string()
-            } else {
-                format!("Aggregattyp „{wanted}“ gibt es im Katalog nicht.")
-            }
-        })?,
+        None if wanted.is_empty() => String::new(),
+        None => cat.type_for_code(&wanted.to_uppercase()).map(|t| t.meta.id.clone()).ok_or_else(|| format!("Aggregattyp „{wanted}“ gibt es im Katalog nicht."))?,
     };
     let existing = if input.id.trim().is_empty() { None } else { cat.product(input.id.trim()).cloned() };
     if !input.id.trim().is_empty() && existing.is_none() && input.version.is_some() {
@@ -284,12 +278,16 @@ pub fn save_product(dir: Option<&Path>, input: &ProductInput) -> Result<SaveOut,
         data: BTreeMap::new(),
         connection: None,
         features: Vec::new(),
+        ..Default::default()
     });
     p.maker = maker;
     p.typ = typ;
     p.aggregate_type = type_id;
     p.article_no = input.article_no.trim().to_string();
     p.supplier = input.supplier.trim().to_string();
+    if p.price != input.price {
+        p.price_date = if input.price.is_some() { mscatalog::store::now_iso().chars().take(10).collect() } else { String::new() };
+    }
     p.price = input.price;
     p.etim = input.etim.trim().to_string();
     p.datasheet = input.datasheet.trim().to_string();
@@ -351,8 +349,8 @@ pub fn set_status_text(dir: Option<&Path>, kind: &str, id: &str, status: &str, s
 /// nur für Entwürfe. Beides steht im Änderungsprotokoll. Gibt eine Meldung zurück.
 pub fn delete_product(dir: Option<&Path>, id: &str, hard: bool, successor: Option<&str>) -> Result<String, String> {
     let root = dir_or_default(dir);
-    let cat = Catalog::open(&root);
-    let Some(p) = cat.product(id) else { return Err(format!("Produkt „{id}“ gibt es nicht.")) };
+    let mut cat = Catalog::open(&root);
+    let Some(p) = cat.product(id).cloned() else { return Err(format!("Produkt „{id}“ gibt es nicht.")) };
     if !hard {
         set_status(Some(&root), "produkt", id, Status::Deprecated, successor)?;
         return Ok(format!("Produkt {id} ist abgekündigt (bleibt für alte Projekte erhalten)."));
@@ -360,23 +358,8 @@ pub fn delete_product(dir: Option<&Path>, id: &str, hard: bool, successor: Optio
     if p.meta.status != Status::Draft {
         return Err(format!("Nur ein Entwurf lässt sich endgültig löschen. „{id}“ ist {}: besser abkündigen.", p.meta.status.label()));
     }
-    let file = root.join(Product::DIR).join(format!("{id}.json"));
-    std::fs::remove_file(&file).map_err(|e| format!("Datei nicht löschbar: {e}"))?;
-    // Protokollzeile wie die des Katalogs (`v<alt>->v0`: endgültig entfernt)
-    let line = format!(
-        "{}\t{}\t{}\t{}\tv{}->v0\t{:?}\t{}\n",
-        now_iso(),
-        author().0.replace(['\t', '\r', '\n'], " "),
-        Product::KIND,
-        id,
-        p.meta.version,
-        Status::Draft,
-        "endgültig gelöscht (Katalog pflegen)"
-    );
-    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(root.join("aenderungen.log")) {
-        use std::io::Write;
-        let _ = f.write_all(line.as_bytes());
-    }
+    // Protokollzeile `v<alt>->v0`: endgültig entfernt
+    cat.remove_product(id, Some(p.meta.version), &author(), "endgültig gelöscht (Katalog pflegen)").map_err(|e| format!("Datei nicht löschbar: {e}"))?;
     Ok(format!("Produkt {id} ist endgültig gelöscht."))
 }
 
