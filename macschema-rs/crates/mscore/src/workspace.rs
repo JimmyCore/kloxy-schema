@@ -141,6 +141,8 @@ pub struct Workspace {
     pub gen: u64,
     pub(crate) page_gen: HashMap<i64, u64>,
     items: HashMap<i64, (u64, Rc<Vec<Item>>)>,
+    /// Trefferraster je Blatt zur Zeichenliste, aus der es gebaut ist (siehe `page_hits`)
+    hit_grids: HashMap<i64, (Rc<Vec<Item>>, Rc<kxmodel::Grid>)>,
     /// Fangkandidaten je Blatt und Stand (siehe `draw::snap`)
     pub(crate) snap_cache: crate::draw::snap::SnapCache,
     /// Leitungsgeometrie je Blatt und Stand (Vorschau des Leitungswerkzeugs, Hover; siehe `draw::linetool`)
@@ -336,6 +338,20 @@ impl Workspace {
         let it = Rc::new(built);
         self.items.insert(num, (pg, it.clone()));
         it
+    }
+
+    /// Zeichenliste und ihr Trefferraster (`geometry::item_grid`), einmal je Zeichenliste gebaut: Treffer und Nähe
+    /// suchen in Eimern statt in allen Grundelementen des Blatts.
+    pub(crate) fn page_hits(&mut self, num: i64) -> (Rc<Vec<Item>>, Rc<kxmodel::Grid>) {
+        let items = self.page_items(num);
+        if let Some((built, grid)) = self.hit_grids.get(&num) {
+            if Rc::ptr_eq(built, &items) {
+                return (items, grid.clone());
+            }
+        }
+        let grid = Rc::new(crate::base::geometry::item_grid(&items));
+        self.hit_grids.insert(num, (items.clone(), grid.clone()));
+        (items, grid)
     }
 
     pub fn page_bytes(&mut self, num: i64) -> (Vec<u8>, u64) {

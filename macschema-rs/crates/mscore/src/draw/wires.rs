@@ -5,7 +5,7 @@
 //! - Doppelklick auf einen Knick legt ihn um, Doppelklick auf ein Stück fügt einen Knick ein.
 //!   Enden an Geräteanschlüssen werden nie abgerissen.
 
-use crate::base::geometry::hit;
+use crate::base::geometry::hit_near;
 use crate::draw::tools::{DragOut, InputEv, InputOut};
 use crate::workspace::Workspace;
 use kxmodel::ElementId;
@@ -127,11 +127,11 @@ impl Workspace {
 
     /// Leitungsstück unter dem Zeiger (weiterer Fang als bei anderen Objekten).
     fn line_at(&mut self, page: i64, p: P, tol: f64) -> Option<ElementId> {
-        let items = self.page_items(page);
+        let (items, grid) = self.page_hits(page);
         let m = self.session.as_ref()?.model(page)?;
         let locked = self.locked_set(page);
         let ok = |o: ElementId| m.is_line(o) && !locked.contains(&o);
-        hit(&items, p, tol * 1.5, ok)
+        hit_near(&items, &grid, p, tol * 1.5, ok)
     }
 
     /// Liegt ein wählbares Objekt, das keine Leitung ist, in `tol` um `p` und mindestens so nah wie die Leitung `line`?
@@ -140,16 +140,16 @@ impl Workspace {
     /// wählbare Objekt in der Toleranz.
     pub(crate) fn pick(&mut self, page: i64, p: P, tol: f64) -> Option<(ElementId, bool)> {
         if let Some(line) = self.line_at(page, p, tol) {
-            let items = self.page_items(page);
-            let dl = items.iter().filter(|it| it.obj == Some(line)).map(|it| crate::base::geometry::prim_dist(&it.prim, p)).fold(f64::MAX, f64::min);
+            let (items, grid) = self.page_hits(page);
+            let dl = crate::base::geometry::near(&items, &grid, p, tol * 1.5).filter(|it| it.obj == Some(line)).map(|it| crate::base::geometry::prim_dist(&it.prim, p)).fold(f64::MAX, f64::min);
             return match self.device_near(page, p, tol, true) {
                 Some((dev, d)) if d <= dl + 1e-9 => Some((dev, false)),
                 _ => Some((line, true)),
             };
         }
-        let items = self.page_items(page);
+        let (items, grid) = self.page_hits(page);
         let ok = self.selectable(page);
-        hit(&items, p, tol, &ok).map(|o| (o, false))
+        hit_near(&items, &grid, p, tol, &ok).map(|o| (o, false))
     }
 
     pub(crate) fn grab_on_line(&self, page: i64, idx: ElementId, p: P, tol: f64) -> Grab {

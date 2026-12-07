@@ -11,14 +11,16 @@
 //! Blatteinheiten, daraus folgt die Reichweite (`snap_reach`).
 //!
 //! Die Kandidaten (Anschlüsse, Punkte, Leitungsenden, Leitungsstücke) stehen je Blatt und Stand einmal im `SnapIndex`
-//! (gleicher Schlüssel wie die Zeichenliste: Änderungszähler des Blatts). Eine Zeigerbewegung zerlegt dann keinen Text
-//! mehr und sucht in Eimern statt in allen Objekten. Die Ergebnisse sind dieselben wie bei der früheren Suche über alle
+//! (gleicher Schlüssel wie die Zeichenliste: Änderungszähler des Blatts), gebaut aus dem zwischengespeicherten Modell
+//! des Blatts. Eine Zeigerbewegung zerlegt dann keinen Text mehr und sucht im Raster (`kxmodel::Grid`) statt in allen
+//! Objekten. Die Ergebnisse sind dieselben wie bei der früheren Suche über alle
 //! Objekte, auch bei gleich weit entfernten Kandidaten (Reihenfolge der Objekte entscheidet).
 
 use crate::base::geometry::snap_grid;
 use crate::workspace::Workspace;
 use msformat::draw::P;
 
+use kxmodel::Grid;
 use serde::Serialize;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -60,8 +62,6 @@ const MAX_CROSS_SEGS: usize = 24;
 pub(crate) const MAX_ACQUIRED: usize = 8;
 /// Kantenlänge eines Eimers in Blatteinheiten
 const CELL: f64 = 40.0;
-/// Mehr Eimer als das: lieber alle Kandidaten der Reihe nach prüfen
-const MAX_CELLS: i64 = 400;
 
 /// Ein Fangkandidat in der Reihenfolge der Objekte.
 #[derive(Clone, Copy, Debug)]
@@ -71,28 +71,17 @@ pub(crate) struct SnapPt {
     pub pin: bool,
 }
 
-type Cells = HashMap<(i64, i64), Vec<u32>>;
-
-fn cell_of(v: f64) -> i64 {
-    (v / CELL).floor() as i64
-}
-
-/// Zahl der Eimer von `a` bis `b` (ohne Überlauf, auch bei absurden Koordinaten).
-fn span(a: i64, b: i64) -> i64 {
-    b.saturating_sub(a).saturating_add(1)
-}
-
 /// Alle Fangkandidaten und Leitungsstücke eines Blatts.
 #[derive(Default, Debug)]
 pub(crate) struct SnapIndex {
     pub pts: Vec<SnapPt>,
     /// Objektnummer zu jedem Kandidaten in `pts`
     pub pt_obj: Vec<kxmodel::ElementId>,
-    cells: Cells,
+    grid: Grid,
     pub segs: Vec<[f64; 4]>,
     /// Objektnummer zu jedem Leitungsstück in `segs`
     pub seg_obj: Vec<kxmodel::ElementId>,
-    seg_cells: Cells,
+    seg_grid: Grid,
     /// Anschlüsse und offene Leitungsenden nach Höhe geordnet (y, x) und nach Lage geordnet (x, y): Ziele der Hilfslinien
     /// „gleiche Höhe, gleiche Flucht“
     pub pins_by_y: Vec<P>,
@@ -100,7 +89,8 @@ pub(crate) struct SnapIndex {
 }
 
 impl SnapIndex {
-    /// Baut den Index aus den Objekten des Blatts (dieselben Arten und Werte wie die frühere Suche).
+    /// Baut den Index aus den Objekten des Blatts, ohne Zwischenspeicher (Tests; im Programm `Workspace::snap_index`).
+    #[cfg(test)]
     pub fn build(doc: &msformat::doc::Doc) -> SnapIndex {
         SnapIndex::build_from(&msformat::model::sheet(doc))
     }
@@ -132,26 +122,7 @@ impl SnapIndex {
                 }
             }
         }
-        for (i, c) in ix.pts.iter().enumerate() {
-            if c.p[0].is_finite() && c.p[1].is_finite() {
-                ix.cells.entry((cell_of(c.p[0]), cell_of(c.p[1]))).or_default().push(i as u32);
-            }
-        }
-        for (i, s) in ix.segs.iter().enumerate() {
-            if s.iter().any(|v| !v.is_finite()) {
-                continue;
-            }
-            let (x0, x1) = (cell_of(s[0].min(s[2]) - ON_EPS), cell_of(s[0].max(s[2]) + ON_EPS));
-            let (y0, y1) = (cell_of(s[1].min(s[3]) - ON_EPS), cell_of(s[1].max(s[3]) + ON_EPS));
-            if span(x0, x1).saturating_mul(span(y0, y1)) > 4096 {
-                continue; // absurd lange Leitung: bleibt ohne Eimer, die Prüfung „auf Leitung“ übergeht sie
-            }
-            for cx in x0..=x1 {
-                for cy in y0..=y1 {
-                    ix.seg_cells.entry((cx, cy)).or_default().push(i as u32);
-                }
-            }
-        }
+        ix.index();
         // Ziele der Hilfslinien: Anschlüsse und offene Leitungsenden (ein Ende, an dem nichts sonst liegt: dort schliesst man an)
         let mut align: Vec<P> = Vec::new();
         for (i, c) in ix.pts.iter().enumerate() {
@@ -170,31 +141,23 @@ impl SnapIndex {
         ix
     }
 
+    /// Die Raster zu `pts` und `segs` (neu, aus den Listen). Leitungsstücke mit ihrem Umriss plus `ON_EPS`.
+    fn index(&mut self) {
+        self.grid = Grid::from_rects(CELL, self.pts.iter().map(|c| [c.p[0], c.p[1], c.p[0], c.p[1]]));
+        self.seg_grid = Grid::from_rects(CELL, self.segs.iter().map(|s| [s[0].min(s[2]) - ON_EPS, s[1].min(s[3]) - ON_EPS, s[0].max(s[2]) + ON_EPS, s[1].max(s[3]) + ON_EPS]));
+    }
+
     /// Kandidaten im Umkreis `reach` um `raw`, nach Objektreihenfolge geordnet.
     pub(crate) fn within(&self, raw: P, reach: f64) -> Vec<u32> {
-        let mut out = Vec::new();
-        let (x0, x1, y0, y1) = (cell_of(raw[0] - reach), cell_of(raw[0] + reach), cell_of(raw[1] - reach), cell_of(raw[1] + reach));
+        if !(reach.is_finite() && raw[0].is_finite() && raw[1].is_finite()) {
+            return vec![];
+        }
         // Quadrat statt Kreis: eine Obermenge, den genauen Abstand prüfen die Aufrufer
-        let inside = |i: u32| {
-            let p = self.pts[i as usize].p;
+        let inside = |i: &u32| {
+            let p = self.pts[*i as usize].p;
             (p[0] - raw[0]).abs() <= reach && (p[1] - raw[1]).abs() <= reach
         };
-        if !(reach.is_finite() && raw[0].is_finite() && raw[1].is_finite()) {
-            return out;
-        }
-        if span(x0, x1).saturating_mul(span(y0, y1)) > MAX_CELLS {
-            out.extend((0..self.pts.len() as u32).filter(|i| inside(*i)));
-            return out;
-        }
-        for cx in x0..=x1 {
-            for cy in y0..=y1 {
-                if let Some(v) = self.cells.get(&(cx, cy)) {
-                    out.extend(v.iter().copied().filter(|i| inside(*i)));
-                }
-            }
-        }
-        out.sort_unstable();
-        out
+        self.grid.near(raw, reach).into_iter().filter(inside).collect()
     }
 
     /// Nächster Anschluss oder Leitungsende in Reichweite. Bei gleicher Entfernung gewinnt der frühere Kandidat, ein
@@ -231,25 +194,11 @@ impl SnapIndex {
 
     /// Leitungsstücke, die in Eimern nahe `raw` liegen (Obermenge, nach Nummer geordnet, ohne Doppelte).
     pub(crate) fn segs_near(&self, raw: P, reach: f64) -> Vec<u32> {
-        let mut out: Vec<u32> = Vec::new();
         if !(reach.is_finite() && raw[0].is_finite() && raw[1].is_finite()) {
-            return out;
+            return vec![];
         }
-        let (x0, x1, y0, y1) = (cell_of(raw[0] - reach), cell_of(raw[0] + reach), cell_of(raw[1] - reach), cell_of(raw[1] + reach));
-        if span(x0, x1).saturating_mul(span(y0, y1)) > MAX_CELLS {
-            out.extend(0..self.segs.len() as u32);
-        } else {
-            for cx in x0..=x1 {
-                for cy in y0..=y1 {
-                    if let Some(v) = self.seg_cells.get(&(cx, cy)) {
-                        out.extend(v.iter().copied());
-                    }
-                }
-            }
-        }
-        out.sort_unstable();
-        out.dedup();
-        out.retain(|i| self.segs[*i as usize].iter().all(|v| v.is_finite()));
+        let mut out = self.seg_grid.near(raw, reach);
+        out.retain(|i| self.segs.get(*i as usize).is_some_and(|s| s.iter().all(|v| v.is_finite())));
         out
     }
 
@@ -295,8 +244,7 @@ impl SnapIndex {
 
     /// Anzahl der Leitungen, auf denen `p` liegt (nur im Inneren oder an den Enden, Abstand höchstens `ON_EPS`).
     pub fn lines_at(&self, p: P) -> usize {
-        let Some(v) = self.seg_cells.get(&(cell_of(p[0]), cell_of(p[1]))) else { return 0 };
-        v.iter().filter(|i| on_segment(self.segs[**i as usize], p)).count()
+        self.seg_grid.query([p[0], p[1], p[0], p[1]]).into_iter().filter(|i| on_segment(self.segs[*i as usize], p)).count()
     }
 }
 
@@ -398,7 +346,9 @@ impl Workspace {
                 return Some(ix.clone());
             }
         }
-        let ix = Rc::new(SnapIndex::build(doc));
+        // aus dem Modell im Zwischenspeicher der Sitzung (dasselbe, das Zeichnen und Prüfen schon gebaut haben)
+        let m = self.session.as_ref().and_then(|s| s.model(page))?;
+        let ix = Rc::new(SnapIndex::build_from(&m));
         let mut cache = self.snap_cache.borrow_mut();
         if cache.len() > 64 {
             cache.clear();
@@ -792,16 +742,8 @@ mod tests {
     /// Ein Punkt mitten auf einer Leitung heisst „auf Leitung“, auf zwei Leitungen „Schnittpunkt“.
     #[test]
     fn point_on_line_and_crossing_are_named() {
-        let ix = SnapIndex { segs: vec![[0.0, 0.0, 100.0, 0.0], [50.0, -50.0, 50.0, 50.0]], ..Default::default() };
-        let mut ix = ix;
-        // Eimer von Hand füllen (wie `build`)
-        for (i, s) in ix.segs.clone().iter().enumerate() {
-            for cx in cell_of(s[0].min(s[2]) - ON_EPS)..=cell_of(s[0].max(s[2]) + ON_EPS) {
-                for cy in cell_of(s[1].min(s[3]) - ON_EPS)..=cell_of(s[1].max(s[3]) + ON_EPS) {
-                    ix.seg_cells.entry((cx, cy)).or_default().push(i as u32);
-                }
-            }
-        }
+        let mut ix = SnapIndex { segs: vec![[0.0, 0.0, 100.0, 0.0], [50.0, -50.0, 50.0, 50.0]], ..Default::default() };
+        ix.index();
         assert_eq!(ix.lines_at([20.0, 0.0]), 1);
         assert_eq!(ix.lines_at([50.0, 0.0]), 2);
         assert_eq!(ix.lines_at([20.0, 5.0]), 0);
@@ -837,9 +779,7 @@ mod tests {
             pts: vec![SnapPt { p: [1e300, -1e300], pin: false }, SnapPt { p: [1.0, 1.0], pin: true }],
             ..Default::default()
         };
-        for (i, c) in ix.pts.iter().enumerate() {
-            ix.cells.entry((cell_of(c.p[0]), cell_of(c.p[1]))).or_default().push(i as u32);
-        }
+        ix.index();
         assert_eq!(ix.nearest([1.0, 1.0], 1e300, true).map(|h| h.1), Some(true));
         assert!(ix.nearest([0.0, 0.0], f64::MAX, true).is_some());
         assert_eq!(ix.lines_at([0.0, 0.0]), 0);

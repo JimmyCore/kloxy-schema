@@ -6,7 +6,7 @@
 //! über einem Leitungsstück (Ziehen verschiebt es seitlich, senkrechtes Stück waagrecht und umgekehrt); `locked` über einem
 //! gesperrten Objekt. Ohne Angabe der gewöhnliche Pfeil (auch mit Umschalt: der Klick wählt dann nur dazu oder ab).
 
-use crate::base::geometry::hit;
+use crate::base::geometry::hit_near;
 use crate::draw::tools::{InputEv, InputOut};
 use crate::draw::wires::Grab;
 use crate::workspace::Workspace;
@@ -222,8 +222,8 @@ impl Workspace {
         // gesperrt (vom Nutzer): kein Ziehen möglich, das sagt der Zeiger und eine Zeile Auskunft
         let locked = self.locked_set(ev.page);
         if !locked.is_empty() {
-            let items = self.page_items(ev.page);
-            if hit(&items, p, ev.tol, |o| locked.contains(&o)).is_some() {
+            let (items, grid) = self.page_hits(ev.page);
+            if hit_near(&items, &grid, p, ev.tol, |o| locked.contains(&o)).is_some() {
                 out.cursor = Some("locked");
                 out.hover_text = Some("Gesperrt, Entsperren: Strg+Umschalt+L".into());
             }

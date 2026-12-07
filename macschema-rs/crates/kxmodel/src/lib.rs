@@ -10,6 +10,7 @@
 
 mod conductor;
 mod devices;
+mod grid;
 mod header;
 mod id;
 mod index;
@@ -19,6 +20,7 @@ mod sheet;
 
 pub use conductor::{Conductor, End, Net};
 pub use devices::{Device, Devices, PlacementInfo};
+pub use grid::Grid;
 pub use header::PageHeader;
 pub use id::{DeviceId, ElementId, PlacementId};
 pub use index::{DevAt, ProjectIndex};

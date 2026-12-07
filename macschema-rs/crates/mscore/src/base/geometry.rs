@@ -48,8 +48,42 @@ pub(crate) type GroupBox = (Option<ElementId>, [f64; 4]);
 
 /// Oberstes wählbares Objekt unter `p` innerhalb `tol` (Blatteinheiten).
 pub fn hit(items: &[Item], p: P, tol: f64, allowed: impl Fn(ElementId) -> bool) -> Option<ElementId> {
+    best_hit(items.iter().rev(), p, tol, allowed)
+}
+
+/// Wie [`hit`], prüft aber nur die Grundelemente, die das Raster `grid` (aus [`item_grid`]) nahe `p` nennt: dasselbe
+/// Ergebnis, ohne alle Grundelemente des Blatts anzusehen.
+pub fn hit_near(items: &[Item], grid: &kxmodel::Grid, p: P, tol: f64, allowed: impl Fn(ElementId) -> bool) -> Option<ElementId> {
+    best_hit(near(items, grid, p, tol).rev(), p, tol, allowed)
+}
+
+/// Die Grundelemente, die das Raster im Umkreis `reach` um `p` nennt, in Zeichenreihenfolge.
+pub fn near<'a>(items: &'a [Item], grid: &kxmodel::Grid, p: P, reach: f64) -> impl DoubleEndedIterator<Item = &'a Item> {
+    grid.near(p, reach).into_iter().filter_map(move |i| items.get(i as usize))
+}
+
+/// Kantenlänge der Eimer des Trefferrasters (Blatteinheiten).
+const HIT_CELL: f64 = 40.0;
+
+/// Raster der Zeichenliste für Treffer und Nähe: je Grundelement mit Objekt sein Umriss, die Nummer ist der Platz in
+/// `items` (Zeichenreihenfolge). Grafik ohne Objekt (Formular) bleibt draussen, sie ist nie wählbar.
+pub fn item_grid(items: &[Item]) -> kxmodel::Grid {
+    kxmodel::Grid::from_rects(
+        HIT_CELL,
+        items.iter().map(|it| {
+            let b = prim_bbox(&it.prim);
+            if it.obj.is_some() && b[0] <= b[2] && b[1] <= b[3] {
+                b
+            } else {
+                [f64::NAN; 4]
+            }
+        }),
+    )
+}
+
+fn best_hit<'a>(items: impl Iterator<Item = &'a Item>, p: P, tol: f64, allowed: impl Fn(ElementId) -> bool) -> Option<ElementId> {
     let mut best: Option<(f64, ElementId)> = None;
-    for it in items.iter().rev() {
+    for it in items {
         let Some(o) = it.obj else { continue };
         if !allowed(o) {
             continue;

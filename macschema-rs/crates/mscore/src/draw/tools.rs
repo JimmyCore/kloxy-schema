@@ -1,7 +1,7 @@
 //! Werkzeuge als Zustandsautomaten (Entscheid E4). Eingabe: Zeiger in Blattkoordinaten; Ausgabe: Änderung
 //! und/oder Überlagerung (Vorschau, Fangpunkt, Aufziehrahmen). Die Oberfläche zeichnet nur, was hier herauskommt.
 
-use crate::base::geometry::{hit, in_rect, snap_grid};
+use crate::base::geometry::{hit_near, in_rect, snap_grid};
 use crate::workspace::Workspace;
 use msformat::draw::P;
 use msformat::session::default_line_style;
@@ -606,7 +606,7 @@ impl Workspace {
                     out.page = ev.page;
                     return;
                 }
-                let items = self.page_items(ev.page);
+                let (items, grid) = self.page_hits(ev.page);
                 // dieselbe Wahl wie der Hover und der Leitungsgriff (`pick`)
                 let found = self.pick(ev.page, p, ev.tol).map(|x| x.0);
                 let is_line = |w: &Self, o: kxmodel::ElementId| w.session.as_ref().and_then(|s| s.model(ev.page)).is_some_and(|m| m.is_line(o));
@@ -647,7 +647,7 @@ impl Workspace {
                             None
                         } else {
                             let ok = |o: kxmodel::ElementId| locked.contains(&o);
-                            hit(&items, p, ev.tol, ok)
+                            hit_near(&items, &grid, p, ev.tol, ok)
                         };
                         self.tool.locked_click = touched.map(|o| (ev.page, self.gen, o));
                         if touched.is_some() {

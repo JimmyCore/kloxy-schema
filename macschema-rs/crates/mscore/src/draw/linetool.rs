@@ -257,11 +257,11 @@ impl Workspace {
     /// (Kennzeichen, Anschlussnamen; für Klick und Hover), sonst nur Striche und Flächen (Anschlüsse eines Geräts im
     /// Leitungswerkzeug). Erst der Abstand, dann die Art: die teure Prüfung nur für Kandidaten in Reichweite.
     pub(crate) fn device_near(&mut self, page: i64, p: P, reach: f64, texts: bool) -> Option<(kxmodel::ElementId, f64)> {
-        let items = self.page_items(page);
+        let (items, grid) = self.page_hits(page);
         let m = self.session.as_ref().and_then(|s| s.model(page))?;
         let ok = self.selectable(page);
         let mut best: Option<(kxmodel::ElementId, f64)> = None;
-        for it in items.iter() {
+        for it in crate::base::geometry::near(&items, &grid, p, reach) {
             let Some(o) = it.obj else { continue };
             if !texts && !matches!(it.prim, msformat::draw::Prim::Path { .. }) {
                 continue;
