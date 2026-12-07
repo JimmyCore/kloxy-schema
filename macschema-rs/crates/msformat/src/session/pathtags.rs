@@ -132,7 +132,9 @@ pub fn path_base(pattern: &str, letter: &str, page: i64, col: i64) -> String {
 
 impl Session {
     /// Wendet die Regel „Nach Pfad“ auf das ganze Projekt an (siehe Modulbeschreibung). Leer, wenn alles schon stimmt.
-    pub fn apply_path_tags(&mut self, fixed: &HashSet<i64>, opts: &PathTagOptions) -> std::io::Result<PathTagReport> {
+    pub fn apply_path_tags(&mut self, fixed: &HashSet<kxmodel::DeviceId>, opts: &PathTagOptions) -> std::io::Result<PathTagReport> {
+        let fixed: HashSet<i64> = fixed.iter().map(|d| d.as_i64()).collect();
+        let fixed = &fixed;
         let pattern = opts.pattern.as_str();
         let mut rep = PathTagReport::default();
         let nums: Vec<i64> = self.page_list().iter().map(|p| p.0).collect();
@@ -361,7 +363,7 @@ impl Session {
         rep.renamed.retain(|(a, b)| a != b);
         // Klemmen der geänderten Leisten fortlaufend
         for k in strips {
-            rep.terminals += self.number_terminals("Kle_X", Some(k), 1, true, "")?;
+            rep.terminals += self.number_terminals("Kle_X", Some(crate::devices::device_id(k)), 1, true, "")?;
         }
         Ok(rep)
     }
@@ -590,7 +592,7 @@ mod tests {
         let Some((mut s, _dir)) = sample() else { return };
         let p = s.project().unwrap();
         let m1 = p.kens().find(|r| r.get_str("txt").is_some_and(|t| t.trim() == "M1")).map(rec_index).unwrap();
-        let fixed: HashSet<i64> = [m1].into_iter().collect();
+        let fixed: HashSet<kxmodel::DeviceId> = [crate::devices::device_id(m1)].into_iter().collect();
         s.apply_path_tags(&fixed, &old_style()).unwrap();
         assert!(tags(&s).contains(&"M1".to_string()));
     }

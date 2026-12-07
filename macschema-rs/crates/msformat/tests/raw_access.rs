@@ -4,24 +4,33 @@
 //! und bleibt es: Fehlt dem Modell etwas, das Modell ergänzen.
 //!
 //! Zweite Sperrklinke (Regel M1, Abschnitt 3.6): Wo ein Werkzeug zwischen Listenplatz und fester Kennung umrechnet
-//! (`h.eid(&m)`, `id.slot_in(&m)`, `slot_of_handle`, `handle_at`) oder zwischen Symboldatensatz und Gerät (`sym.dev()`,
-//! `device.sym()`), führt es noch Listenplätze. Seit E2 sind Kennungen fest, Plätze nicht; auch diese Zahl darf nur
+//! (`h.eid(&m)`, `id.slot_in(&m)`, `slot_of_handle`, `handle_at`), führt es noch Listenplätze. Seit E2 sind Kennungen fest, Plätze nicht; auch diese Zahl darf nur
 //! sinken. Seit E2.2b zählen auch die Schreibwege der `Session` mit Plätzen (`delete_objects_slots` …) und die Auswahl als
 //! Plätze (`sel()`, `select(`). Seit E2.3c liefern `place_symbol`, `paste` und alle `add_…` Kennungen: Ausserhalb von
-//! Tests gibt es keine Schreibwege mit Plätzen mehr. Seit E2.4 führen auch die Netze Kennungen. Was noch zählt, ist Datensatz/Gerät (Etappe E2.5).
+//! Tests gibt es keine Schreibwege mit Plätzen mehr. Seit E2.4 führen auch die Netze Kennungen, seit E2.5 gibt es
+//! keine Umrechnung Symboldatensatz/Gerät mehr (`PlacementId` und `DeviceId` gehen durch).
 //!
 //! Dritte Sperrklinke (Regel M2): EWF-Begriffe ausserhalb von `msformat`, also Symbolarten (`KindCode`), Namen der
 //! Objektarten (`kind_name`, `field_kind`, `field_from_kind`), Listenfamilien (`list_of`) und die EWF-Seitentabelle
 //! (`ewf(`, `model::read(`). Sie gehören an den Rand: Schreibwege für EWF, Anzeige der Objektart, Werkzeuge der KI.
 //! Fachlogik fragt `Class` und `Role`.
+//!
+//! Vierte Sperrklinke (Regel M3, Etappe E2.5): Geräte und Darstellungen stehen im Verzeichnis (`Session::devices`,
+//! `kxmodel::Devices`). Wer ausserhalb von `msformat` die Datensätze der Projektdatei liest (`kens()`, `symbols()`,
+//! `.sym(`, `.ken(`) oder Zahlen zu Kennungen macht (`from_i64`, `placement_id(`, `device_id(`),
+//! umgeht es. Auch diese Zahl darf nur sinken.
 
 use std::path::{Path, PathBuf};
 
 /// Höchstzahl der Umrechnungen Handle/Kennung und Datensatz/Gerät ausserhalb von `msformat` (ohne Tests und Proben).
-const BRIDGE_LIMIT: usize = 49;
+const BRIDGE_LIMIT: usize = 4;
 
 /// Höchstzahl der EWF-Begriffe ausserhalb von `msformat` (ohne Tests und Proben).
 const EWF_LIMIT: usize = 33;
+
+/// Höchstzahl der Lesewege an den Projektdatensätzen vorbei und der Umwandlungen Kennung/Zahl ausserhalb von `msformat`
+/// (ohne Tests und Proben).
+const RECORD_LIMIT: usize = 3;
 
 /// Schreib- und Lesewege der `Session`, die noch Plätze nehmen (Gegenstück mit `ElementId` ohne `_slots`).
 const SLOT_PATHS: [&str; 15] = [
@@ -63,18 +72,22 @@ fn count(text: &str) -> usize {
     count_of(text, &["raw_get(", "raw_nums(", "raw_int(", "raw_kind(", "raw_set_nums("])
 }
 
-/// Umrechnungen am Rand zum Format (`msformat::model::Slot`, `Sym`, Handle und Platz).
+/// Umrechnungen am Rand zum Format (`msformat::model::Slot`, Handle und Platz).
 fn count_bridges(text: &str) -> usize {
     let code = text.split("#[cfg(test)]").next().unwrap_or("");
-    count_of(text, &["eid(", "slot_in(", "sym()", "dev()"])
-        + count_of(text, &SLOT_PATHS)
-        + ["model::slot_of_handle(", "model::handle_at(", "model::slot_of("].iter().map(|k| code.matches(k).count()).sum::<usize>()
+    count_of(text, &["eid(", "slot_in("]) + count_of(text, &SLOT_PATHS) + ["model::slot_of_handle(", "model::handle_at(", "model::slot_of("].iter().map(|k| code.matches(k).count()).sum::<usize>()
 }
 
 /// EWF-Begriffe ausserhalb des Formats (Regel M2).
 fn count_ewf(text: &str) -> usize {
     let code = text.split("#[cfg(test)]").next().unwrap_or("");
     ["KindCode", "model::kind_name(", "model::field_kind(", "model::field_from_kind(", "model::list_of(", ".ewf(", "model::ewf(", "model::read("].iter().map(|k| code.matches(k).count()).sum()
+}
+
+/// Datensätze der Projektdatei statt Geräteverzeichnis, Kennungen als Zahl (Regel M3).
+fn count_records(text: &str) -> usize {
+    let code = text.split("#[cfg(test)]").next().unwrap_or("");
+    count_of(text, &["kens()", "symbols()", "sym(", "ken(", "from_i64("]) + ["placement_id(", "device_id("].iter().map(|k| code.matches(&format!("::{k}")).count()).sum::<usize>()
 }
 
 fn count_of(text: &str, keys: &[&str]) -> usize {
@@ -147,6 +160,28 @@ fn ewf_terms_outside_the_format_only_go_down() {
 }
 
 #[test]
+fn project_records_outside_the_format_only_go_down() {
+    let files = tally_by(&["msproject/src", "mscore/src", "../desktop/src-tauri/src"], count_records);
+    let total: usize = files.iter().map(|f| f.1).sum();
+    let top: Vec<String> = files.iter().take(15).map(|(f, n)| format!("{n:4}  {f}")).collect();
+    assert!(
+        total <= RECORD_LIMIT,
+        "{total} Lesewege an den Projektdatensätzen und Umwandlungen Kennung/Zahl ausserhalb von msformat, erlaubt sind {RECORD_LIMIT}. Fachlogik fragt Session::devices. Die meisten:
+{}",
+        top.join(
+            "
+"
+        )
+    );
+    if total < RECORD_LIMIT {
+        eprintln!("Projektdatensätze: {total} (RECORD_LIMIT in msformat/tests/raw_access.rs auf {total} senken)");
+        for (f, n) in &files {
+            eprintln!("{n:4}  {f}");
+        }
+    }
+}
+
+#[test]
 fn no_raw_access_in_crates_without_format_knowledge() {
     let files = tally(&NONE_IN);
     assert!(files.is_empty(), "Rohzugriffe, wo es keine geben darf: {files:?}");
@@ -154,4 +189,6 @@ fn no_raw_access_in_crates_without_format_knowledge() {
     assert!(files.is_empty(), "Umrechnungen Handle/Kennung, wo es keine geben darf: {files:?}");
     let files = tally_by(&NONE_IN, count_ewf);
     assert!(files.is_empty(), "EWF-Begriffe, wo es keine geben darf: {files:?}");
+    let files = tally_by(&NONE_IN, count_records);
+    assert!(files.is_empty(), "Projektdatensätze oder Kennungen als Zahl, wo es keine geben darf: {files:?}");
 }

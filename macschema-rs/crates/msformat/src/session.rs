@@ -89,7 +89,7 @@ pub struct Session {
     pub tag_profile: designation::Profile,
     /// Renumbering of Sym records by the last save (old → new); the application takes it to follow its own
     /// references (sidecar data that names symbols).
-    pub sym_renumbered: Option<std::collections::HashMap<i64, i64>>,
+    pub sym_renumbered: Option<std::collections::HashMap<kxmodel::PlacementId, kxmodel::PlacementId>>,
 }
 
 mod clipboard;

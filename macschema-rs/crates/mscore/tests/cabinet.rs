@@ -117,11 +117,11 @@ fn move_to_another_rail_and_errors_leave_no_step() {
     assert!(w.undo());
     // Fehler: unbekanntes Gerät, unbekannte Schiene, unbekannter Ort: kein Schritt
     let n = w.flags().can_undo;
-    assert!(w.cabinet_move(&MoveReq { ort: v.ort.clone(), sym: 999_999, mode: "left".into(), rail: 0, index: 0 }).is_err());
+    assert!(w.cabinet_move(&MoveReq { ort: v.ort.clone(), sym: msformat::devices::placement_id(999_999), mode: "left".into(), rail: 0, index: 0 }).is_err());
     assert!(w.cabinet_move(&MoveReq { ort: v.ort.clone(), sym: g.sym, mode: "rail".into(), rail: 99, index: 0 }).is_err());
     assert!(w.cabinet_move(&MoveReq { ort: "gibtsnicht".into(), sym: g.sym, mode: "left".into(), rail: 0, index: 0 }).is_err());
     assert_eq!(w.flags().can_undo, n);
-    let bad = w.cabinet_plan_move(&MoveReq { ort: v.ort.clone(), sym: 999_999, mode: "left".into(), rail: 0, index: 0 });
+    let bad = w.cabinet_plan_move(&MoveReq { ort: v.ort.clone(), sym: msformat::devices::placement_id(999_999), mode: "left".into(), rail: 0, index: 0 });
     assert!(!bad.ok && !bad.error.is_empty());
 }
 

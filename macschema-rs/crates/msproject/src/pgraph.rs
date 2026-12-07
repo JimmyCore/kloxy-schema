@@ -23,7 +23,6 @@ use crate::plant::PlantModel;
 use crate::ports::PortTable;
 use kxmodel::{ElementId, Field, ShapeKind};
 use msformat::library::SymbolFile;
-use msformat::model::Sym;
 use msformat::session::nets::Severity;
 use msformat::session::Session;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -31,8 +30,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 /// A connection point of a symbol on the sheet.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PortRef {
-    /// symbol number of the device (0: not found)
-    pub sym: i64,
+    /// Darstellung des Geräts (keine: nicht gefunden)
+    pub sym: Option<kxmodel::PlacementId>,
     /// the name from the port table (`Saug`, `AB`), else `P1`, `P2` …
     pub name: String,
     pub named: bool,
@@ -158,21 +157,22 @@ pub fn build(s: &Session, page: i64, media: &MediaTable, ports: &PortTable, find
         doc.ids().into_iter().map(ElementId::from_u32).zip(&doc.objects).filter(|(id, _)| pipe.contains(id)).map(|(id, o)| (id, &o.style)).collect();
 
     // connection points with their names: the k-th `sPnt` of a device is the k-th point of its library symbol
-    let mut by_sym: BTreeMap<i64, Vec<usize>> = BTreeMap::new();
-    let mut port_objs: Vec<(ElementId, [f64; 2], i64)> = Vec::new();
+    let mut by_sym: BTreeMap<Option<kxmodel::PlacementId>, Vec<usize>> = BTreeMap::new();
+    let mut port_objs: Vec<(ElementId, [f64; 2], Option<kxmodel::PlacementId>)> = Vec::new();
+    let devs = s.devices();
     let mut points: Vec<&kxmodel::DevText> = m.dev_texts().filter(|t| t.field == Field::Point).collect();
     points.sort_by_key(|t| (m.pos_of(t.id), t.id));
     for t in points {
         let Some(p) = t.at else { continue };
-        let sym = t.placement.or_else(|| m.device_of(t.id).and_then(|d| d.placement)).map(|d| d.sym()).unwrap_or(0);
+        let sym = t.placement.or_else(|| m.device_of(t.id).and_then(|d| d.placement));
         by_sym.entry(sym).or_default().push(port_objs.len());
         port_objs.push((t.id, p, sym));
     }
     let mut named: Vec<PortRef> = Vec::new();
     for (k, (obj, at, sym)) in port_objs.iter().enumerate() {
-        let rec = s.project().and_then(|p| p.sym(*sym));
-        let sign = rec.and_then(|r| r.get_str("sign")).map(|v| v.trim().to_string()).unwrap_or_default();
-        let label = rec.and_then(|r| r.get_str("name")).map(|v| v.trim().to_string()).filter(|v| !v.is_empty()).unwrap_or_else(|| if sign.is_empty() { "Symbol".to_string() } else { sign.clone() });
+        let rec = sym.and_then(|p| devs.placement(p));
+        let sign = rec.map(|r| r.symbol.clone()).unwrap_or_default();
+        let label = rec.map(|r| r.name.clone()).filter(|v| !v.is_empty()).unwrap_or_else(|| if sign.is_empty() { "Symbol".to_string() } else { sign.clone() });
         let pos = by_sym.get(sym).and_then(|v| v.iter().position(|x| *x == k)).unwrap_or(0);
         let library = if sign.is_empty() { None } else { find(&sign) };
         let (name, was_named) = match library.map(|f| ports.ports_of(&f)).and_then(|v| v.get(pos).cloned()) {
@@ -421,10 +421,10 @@ fn path_signs(net: &PNet, lines: &[(ElementId, [f64; 2], [f64; 2])], arrows: &[A
 pub fn check_model(g: &PGraph, plant: &PlantModel) -> Vec<PFinding> {
     let mut out = Vec::new();
     let page_labels: Vec<&crate::princlabel::PrincipleLabel> = plant.princ_labels.iter().filter(|l| l.page == g.page && !l.aks.trim().is_empty()).collect();
-    let net_of_port = |sym: i64| -> Vec<usize> { g.nets.iter().enumerate().filter(|(_, n)| n.ports.iter().any(|p| p.sym == sym)).map(|(i, _)| i).collect() };
+    let net_of_port = |sym: kxmodel::PlacementId| -> Vec<usize> { g.nets.iter().enumerate().filter(|(_, n)| n.ports.iter().any(|p| p.sym == Some(sym))).map(|(i, _)| i).collect() };
     for l in &page_labels {
         let nets = net_of_port(l.sym);
-        let free: Vec<&PortRef> = g.free_ports.iter().filter(|p| p.sym == l.sym).collect();
+        let free: Vec<&PortRef> = g.free_ports.iter().filter(|p| p.sym == Some(l.sym)).collect();
         // an aggregate that is drawn but has no pipe at all
         if nets.is_empty() && !free.is_empty() {
             let at = free.first().map(|p| p.at);
@@ -443,7 +443,7 @@ pub fn check_model(g: &PGraph, plant: &PlantModel) -> Vec<PFinding> {
             // flow and return of one circuit are no mistake: only different kinds of medium count
             let kinds: std::collections::BTreeSet<&str> = distinct.iter().map(|m| m.split_whitespace().next().unwrap_or("")).collect();
             if kinds.len() > 1 {
-                let objs: Vec<ElementId> = nets.iter().flat_map(|i| g.nets[*i].ports.iter().filter(|p| p.sym == l.sym).map(|p| p.obj)).collect();
+                let objs: Vec<ElementId> = nets.iter().flat_map(|i| g.nets[*i].ports.iter().filter(|p| p.sym == Some(l.sym)).map(|p| p.obj)).collect();
                 out.push(PFinding {
                     severity: Severity::Warning,
                     objs,

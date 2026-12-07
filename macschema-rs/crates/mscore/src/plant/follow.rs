@@ -66,8 +66,9 @@ fn princ_templates() -> Vec<PrincipleTemplate> {
 fn principle_places(w: &Workspace) -> HashMap<String, String> {
     let mut out: HashMap<String, Vec<String>> = HashMap::new();
     let (Some(s), Some(kp)) = (w.session.as_ref(), w.kp.as_ref()) else { return HashMap::new() };
+    let devs = s.devices();
     for l in kp.plant.princ_labels.iter().filter(|l| !l.aks.trim().is_empty()) {
-        if let Some(lage) = s.project().and_then(|p| p.sym(l.sym)).and_then(|r| r.get_str("lage")).map(|x| x.trim().to_string()).filter(|x| !x.is_empty()) {
+        if let Some(lage) = devs.placement(l.sym).map(|p| p.location.clone()).filter(|x| !x.is_empty()) {
             let v = out.entry(l.aks.to_ascii_uppercase()).or_default();
             if !v.contains(&lage) {
                 v.push(lage);
@@ -288,7 +289,7 @@ impl Workspace {
     }
 
     /// Wohin ein Verweistext Prinzip ↔ Elektro zeigt (Blatt, `Sym`). Leer, wenn das Objekt keiner ist.
-    pub(crate) fn xref_text_targets(&mut self, page: i64, id: kxmodel::ElementId) -> Vec<(i64, i64)> {
+    pub(crate) fn xref_text_targets(&mut self, page: i64, id: kxmodel::ElementId) -> Vec<(i64, kxmodel::PlacementId)> {
         let has = self.kp.as_ref().is_some_and(|k| !k.plant.princ_labels.is_empty());
         let is_text = self.session.as_ref().and_then(|s| s.model(page)).is_some_and(|m| m.texts.iter().any(|t| t.id == id && msproject::xrefs::is_place_text(&t.text)));
         if !has || !is_text {
@@ -300,7 +301,7 @@ impl Workspace {
     }
 
     /// Verweistexte Prinzip ↔ Elektro der Blätter `nums` mit Rahmen und Ziel (für die PDF-Links).
-    pub(crate) fn xref_pdf_links(&mut self, nums: &[i64]) -> HashMap<i64, Vec<([f64; 4], i64, i64)>> {
+    pub(crate) fn xref_pdf_links(&mut self, nums: &[i64]) -> HashMap<i64, Vec<([f64; 4], i64, kxmodel::PlacementId)>> {
         let mut out = HashMap::new();
         if self.kp.as_ref().is_none_or(|k| k.plant.princ_labels.is_empty()) {
             return out;
@@ -308,7 +309,7 @@ impl Workspace {
         let Some(chan) = self.session.as_mut().and_then(|s| s.potentials().ok().map(|pot| s.channel_report_with(&pot, &AksRule::default()))) else { return out };
         let (Some(s), Some(kp)) = (self.session.as_ref(), self.kp.as_ref()) else { return out };
         for &n in nums {
-            let v: Vec<([f64; 4], i64, i64)> = msproject::xrefs::page_texts(s, &chan, &kp.plant.princ_labels, &kp.plant.elec_refs, n)
+            let v: Vec<([f64; 4], i64, kxmodel::PlacementId)> = msproject::xrefs::page_texts(s, &chan, &kp.plant.princ_labels, &kp.plant.elec_refs, n)
                 .into_iter()
                 .filter_map(|(i, (pg, sym))| {
                     let bb = s.doc(n)?.obj(i)?.bbox()?;
@@ -345,7 +346,7 @@ impl Workspace {
         if !self.tag_rule_live() {
             return None;
         }
-        let fixed: std::collections::HashSet<i64> = self.kp.as_ref().map(|k| k.fixed_tags.iter().copied().collect()).unwrap_or_default();
+        let fixed: std::collections::HashSet<kxmodel::DeviceId> = self.kp.as_ref().map(|k| k.fixed_tags.iter().copied().collect()).unwrap_or_default();
         let opts = self.tag_options();
         self.session.as_mut()?.apply_path_tags(&fixed, &opts).ok()
     }
@@ -456,9 +457,13 @@ mod tests {
     }
 
     /// Text des Felds `kind` (`sKen`, `sLge` …) eines Symbols und seine Objektnummer.
-    fn field(w: &Workspace, page: i64, sym: i64, kind: &str) -> Option<(kxmodel::ElementId, String)> {
+    fn field(w: &Workspace, page: i64, sym: kxmodel::PlacementId, kind: &str) -> Option<(kxmodel::ElementId, String)> {
         let d = w.session.as_ref().unwrap().doc(page).unwrap();
-        d.objects.iter().zip(d.ids()).find(|(o, _)| o.raw_kind() == kind && o.raw_int("sym") == Some(sym)).map(|(o, i)| (kxmodel::ElementId::from_u32(i), o.text().unwrap_or_default()))
+        d.objects
+            .iter()
+            .zip(d.ids())
+            .find(|(o, _)| o.raw_kind() == kind && o.raw_int("sym").map(msformat::devices::placement_id) == Some(sym))
+            .map(|(o, i)| (kxmodel::ElementId::from_u32(i), o.text().unwrap_or_default()))
     }
 
     /// T1–T3: Prinzip-Symbol mit -M1 (ohne AKS) verknüpfen, nativ wie EWF: es wird Teilsymbol von -M1 und zeigt
@@ -480,7 +485,7 @@ mod tests {
             doc.objects.retain(|o| o.raw_kind().ends_with("_lck"));
             s.add_page_doc(50, doc, "Prinzip").unwrap();
             let r = s.place_symbol(50, &sensor_file, [300.0, 800.0], None).unwrap();
-            let sym = s.doc(50).unwrap().objs(&r).into_iter().find(|o| o.raw_kind() == "Symb").and_then(|o| o.raw_int("sym")).unwrap();
+            let sym = s.doc(50).unwrap().objs(&r).into_iter().find(|o| o.raw_kind() == "Symb").and_then(|o| o.raw_int("sym")).map(msformat::devices::placement_id).unwrap();
             w.select_ids(50, r);
             sym
         };
@@ -493,16 +498,17 @@ mod tests {
         // M1 steht auf Blatt 11, Spalte 4; das Prinzip-Symbol auf Blatt 50
         let (m1, m1_lage) = {
             let s = w.session.as_ref().unwrap();
-            let p = s.project().unwrap();
             let k = crate::plant::context::ken_for_tag(s, "-M1").unwrap();
             let d = msproject::xrefs::syms_of_ken(s, k)[0];
-            (d, p.sym(d).unwrap().get_str("lage").unwrap().trim().to_string())
+            (d, s.devices().placement(d).unwrap().location.clone())
         };
         // nativ: Teilsymbol von -M1 (Art LGer, sym, ken), Felder Kennzeichen und Lage, keine freien Texte
         {
             let s = w.session.as_ref().unwrap();
-            assert_eq!(s.master_sym(sensor), Some(m1));
-            assert_eq!(s.project().unwrap().sym(sensor).unwrap().get_str("kind").unwrap().trim(), "LGer");
+            let devs = s.devices();
+            let p = devs.placement(sensor).unwrap();
+            assert_eq!(p.master, Some(m1));
+            assert_eq!((p.role, p.class, p.letter.as_str()), (kxmodel::Role::Linked, kxmodel::Class::Equipment, ""), "LGer");
         }
         assert_eq!(field(&w, 50, sensor, "sKen").map(|f| f.1), Some("-M1".to_string()));
         assert_eq!(field(&w, 50, sensor, "sLge").map(|f| f.1), Some(format!("/{m1_lage}")));
@@ -519,7 +525,7 @@ mod tests {
         // -M1 eine Spalte nach rechts: im Prinzip steht die neue Lage
         let (pg, objs) = {
             let s = w.session.as_mut().unwrap();
-            s.locate_sym(m1).unwrap()
+            s.locate(m1).unwrap()
         };
         w.checkpoint();
         w.session.as_mut().unwrap().move_objects(pg, &objs, 200.0, 0.0);
@@ -534,19 +540,19 @@ mod tests {
         // lösen: Felder leer, kein Verweis am Gerät, Symbol bleibt LGer ohne Gerät
         let ids = {
             let s = w.session.as_ref().unwrap();
-            let i = s.doc(50).unwrap().objects.iter().position(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(sensor)).unwrap();
+            let i = s.doc(50).unwrap().objects.iter().position(|o| o.raw_kind() == "Symb" && o.raw_int("sym").map(msformat::devices::placement_id) == Some(sensor)).unwrap();
             s.expand_groups(50, &[w.id_at(50, i)])
         };
         w.select_ids(50, ids);
         let r = crate::commands::exec_arg(&mut w, "pr.link", Some("aktion=entfernen"));
         assert!(r.ok, "{}", r.message);
         w.follow_after();
-        assert_eq!(w.session.as_ref().unwrap().master_sym(sensor), None);
+        assert_eq!(w.session.as_ref().unwrap().devices().placement(sensor).unwrap().master, None);
         assert_eq!(field(&w, 50, sensor, "sKen").map(|f| f.1), Some(String::new()));
         assert!(texts(&w, 11, "/50.").is_empty(), "Verweis am Gerät muss weg: {:?}", texts(&w, 11, "/"));
         assert!(w.undo());
         w.follow_after();
-        assert_eq!(w.session.as_ref().unwrap().master_sym(sensor), Some(m1));
+        assert_eq!(w.session.as_ref().unwrap().devices().placement(sensor).unwrap().master, Some(m1));
         assert_eq!(texts(&w, 11, "/50.").len(), 1);
     }
 
@@ -593,7 +599,7 @@ mod tests {
         let s = w.session.as_mut().unwrap();
         let k = crate::plant::context::ken_for_tag(s, txt).unwrap();
         let d = msproject::xrefs::syms_of_ken(s, k)[0];
-        s.locate_sym(d).unwrap()
+        s.locate(d).unwrap()
     }
 
     /// Etappe 3: Kennzeichnung nach Blatt und Pfad einschalten, Rückgängig; Gerät verschieben ändert sein Kennzeichen;
@@ -647,21 +653,20 @@ mod tests {
         w.follow_after();
         // ein Kontakt mit Spule: Sym mit `sym` (Spule) und Kontaktart
         let (page, sym, coil) = {
-            let s = w.session.as_ref().unwrap();
-            let p = s.project().unwrap();
-            let c = p.symbols().find(|r| r.get_str("kind").is_some_and(|k| k.trim().starts_with("LKon")) && msformat::session::xref::master_of(r).is_some()).expect("Kontakt im Beispiel");
-            let pge: i64 = c.get_str("pge").unwrap().trim().parse().unwrap();
-            (p.page_by_index(pge).unwrap().num, msformat::project::rec_index(c), msformat::session::xref::master_of(c).unwrap())
+            let devs = w.session.as_ref().unwrap().devices();
+            let is_contact = |p: &kxmodel::PlacementInfo| matches!(p.class, kxmodel::Class::Switch | kxmodel::Class::Coil | kxmodel::Class::Protection);
+            let c = devs.placements().iter().find(|p| p.role == kxmodel::Role::Linked && is_contact(p) && p.master.is_some()).expect("Kontakt im Beispiel");
+            (c.page, c.id, c.master.unwrap())
         };
         // die sQue der Spule tragen kein `sym`: über die Gerätegruppe finden
         let mirror = |w: &mut Workspace| -> Vec<String> {
             let s = w.session.as_mut().unwrap();
-            let (num, objs) = s.locate_sym(coil).unwrap();
+            let (num, objs) = s.locate(coil).unwrap();
             let d = s.doc(num).unwrap();
             objs.iter().filter_map(|i| d.obj(*i)).filter(|o| o.raw_kind() == "sQue").filter_map(|o| o.text()).collect()
         };
         let before = mirror(&mut w);
-        let (_, objs) = w.session.as_mut().unwrap().locate_sym(sym).unwrap();
+        let (_, objs) = w.session.as_mut().unwrap().locate(sym).unwrap();
         w.checkpoint();
         w.session.as_mut().unwrap().move_objects(page, &objs, 400.0, 0.0);
         w.touch(page);

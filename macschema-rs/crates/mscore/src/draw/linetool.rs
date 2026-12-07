@@ -12,7 +12,6 @@ use crate::draw::snap::SnapKind;
 use crate::draw::tools::InputOut;
 use crate::workspace::Workspace;
 use msformat::draw::P;
-use msformat::model::Sym;
 use msformat::session::nets::{plan_wires_on, wire_geometry, PageGraph};
 use msformat::style::Style;
 use serde::Serialize;
@@ -220,7 +219,7 @@ impl Workspace {
         }
         // ein Gerät: Anschlüsse (belegt, wenn eine Leitung sie berührt oder ein zweiter Anschluss darauf liegt) und Kennzeichen
         let (mut pins, mut joined, mut tag) = (0usize, 0usize, String::new());
-        let mut syms: std::collections::BTreeSet<i64> = Default::default();
+        let mut syms: std::collections::BTreeSet<kxmodel::PlacementId> = Default::default();
         for &id in ids {
             let Some(d) = m.device_of(id) else { continue };
             match m.what(id) {
@@ -228,7 +227,7 @@ impl Workspace {
                     let Some(pin) = d.pins.iter().find(|p| p.id == id) else { continue };
                     let p = pin.at;
                     // der Anschluss selbst steht im Graphen, wenn er zu einem Symbol gehört (er trägt den Verweis seines Geräts)
-                    let sym = d.placement.map(|x| x.sym()).filter(|s| *s > 0);
+                    let sym = d.placement;
                     let own = sym.is_some() as usize;
                     syms.extend(sym);
                     let conn = g.wire_ends_at(p) + g.wires_through(p) > 0 || g.pins_at(p) > own;

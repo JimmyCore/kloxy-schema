@@ -77,7 +77,7 @@ pub async fn pr_media() -> Result<Vec<MediumInfo>, String> {
 #[derive(Serialize)]
 pub struct DpInfo {
     /// ein Symbol ist gewählt
-    pub symbol: Option<i64>,
+    pub symbol: Option<kxmodel::PlacementId>,
     pub page: i64,
     /// Beschriftung (AKS) des Symbols, falls es eine hat
     pub aks: Option<String>,
@@ -91,7 +91,7 @@ pub struct DpInfo {
 pub async fn pr_datapoint_info(core: State<'_, CoreHandle>) -> Result<DpInfo, String> {
     core.call(|c| {
         let page = c.sel_page;
-        let sym = c.sel_ids().into_iter().find_map(|i| c.session.as_ref().and_then(|s| s.sym_of_object(page, i)));
+        let sym = c.sel_ids().into_iter().find_map(|i| c.session.as_ref().and_then(|s| s.placement_of_object(page, i)));
         let (aks, shown) = match (sym, c.kp.as_ref()) {
             (Some(sy), Some(kp)) => {
                 (kp.plant.princ_labels.iter().find(|l| l.page == page && l.sym == sy).map(|l| l.aks.clone()).filter(|a| !a.is_empty()), kp.plant.dp_marks.iter().any(|d| d.page == page && d.sym == sy))

@@ -9,8 +9,8 @@ struct Rig {
     s: Session,
     plant: PlantModel,
     articles: Vec<Article>,
-    pump: i64,
-    sensor: i64,
+    pump: kxmodel::PlacementId,
+    sensor: kxmodel::PlacementId,
     /// index of the electrical sensor's Symb object, to give it an AKS later
     dev: Vec<kxmodel::ElementId>,
     _scratch: Scratch,
@@ -25,9 +25,9 @@ fn text_at(s: &Session, label: &str) -> Option<[f64; 2]> {
     texts(s).into_iter().find(|t| t.0 == label).map(|t| t.1)
 }
 
-fn sym_of(s: &Session, range: Vec<kxmodel::ElementId>) -> i64 {
+fn sym_of(s: &Session, range: Vec<kxmodel::ElementId>) -> kxmodel::PlacementId {
     let d = s.doc(50).unwrap();
-    d.objs(&range).into_iter().find_map(|o| (o.raw_kind() == "Symb").then(|| o.raw_int("sym")).flatten()).unwrap()
+    d.objs(&range).into_iter().find_map(|o| (o.raw_kind() == "Symb").then(|| o.raw_int("sym")).flatten()).map(msformat::devices::placement_id).unwrap()
 }
 
 fn rig(name: &str) -> Option<Rig> {
@@ -88,7 +88,7 @@ fn the_group_is_made_beside_the_symbol_and_skips_what_has_no_value() {
     assert!(p0[0] > 300.0, "beside the symbol: {p0:?}");
     assert!(p0[1] > p1[1] && (p0[0] - p1[0]).abs() < 0.01, "the AKS above the name, same left edge");
     assert!(create(&mut r.s, 50, r.pump, "  ", &starter_template(), &HashMap::new()).is_err(), "no AKS, no group");
-    assert!(create(&mut r.s, 50, 9999, "L01.X01", &starter_template(), &HashMap::new()).is_err(), "no such symbol");
+    assert!(create(&mut r.s, 50, msformat::devices::placement_id(9999), "L01.X01", &starter_template(), &HashMap::new()).is_err(), "no such symbol");
 }
 
 #[test]
@@ -117,7 +117,7 @@ fn the_group_moves_with_the_symbol_and_lines_that_were_moved_away_are_let_go() {
     let mut labels = vec![make(&mut r, true, "L01.PU01")];
     let before = text_at(&r.s, "L01.PU01").unwrap();
     // move the symbol (with its group of objects)
-    let idx = r.s.doc(50).unwrap().objects.iter().position(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(r.pump)).unwrap();
+    let idx = r.s.doc(50).unwrap().objects.iter().position(|o| o.raw_kind() == "Symb" && o.raw_int("sym").map(msformat::devices::placement_id) == Some(r.pump)).unwrap();
     let all = r.s.expand_groups_slots(50, &[idx]);
     r.s.move_objects_slots(50, &all, 50.0, -20.0);
     let rep = follow_now(&mut r, &mut labels, &[]);
@@ -126,7 +126,7 @@ fn the_group_moves_with_the_symbol_and_lines_that_were_moved_away_are_let_go() {
     assert_eq!([after[0] - before[0], after[1] - before[1]], [50.0, -20.0]);
     assert_eq!(follow_now(&mut r, &mut labels, &[]), FollowReport::default(), "second run: nothing");
     // undo of the move: symbol and texts are back, the record still says "moved"
-    let idx = r.s.doc(50).unwrap().objects.iter().position(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(r.pump)).unwrap();
+    let idx = r.s.doc(50).unwrap().objects.iter().position(|o| o.raw_kind() == "Symb" && o.raw_int("sym").map(msformat::devices::placement_id) == Some(r.pump)).unwrap();
     let all = r.s.expand_groups_slots(50, &[idx]);
     r.s.move_objects_slots(50, &all, -50.0, 20.0);
     let t = r.s.doc(50).unwrap().objects.iter().position(|o| o.text().as_deref() == Some("L01.PU01")).unwrap();
@@ -194,7 +194,7 @@ fn removing_and_a_missing_symbol() {
     assert_eq!(texts(&r.s).len(), n - 2);
     // a group whose symbol was deleted is reported, nothing else happens
     let mut labels2 = vec![make(&mut r, true, "L01.PU01")];
-    let idx = r.s.doc(50).unwrap().objects.iter().position(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(r.pump)).unwrap();
+    let idx = r.s.doc(50).unwrap().objects.iter().position(|o| o.raw_kind() == "Symb" && o.raw_int("sym").map(msformat::devices::placement_id) == Some(r.pump)).unwrap();
     r.s.delete_objects_slots(50, &[idx]);
     let rep = follow_now(&mut r, &mut labels2, &[]);
     assert_eq!((rep.changed, rep.notes.len()), (0, 1), "{rep:?}");
@@ -309,7 +309,7 @@ fn a_symbol_without_aggregate_gets_a_placeholder_group_that_the_real_one_replace
     let before = text_at(&r.s, "AKS?").unwrap();
     let group: Vec<usize> = {
         let d = r.s.doc(50).unwrap();
-        let (a, b) = d.group_of(d.objects.iter().position(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(r.pump)).unwrap()).unwrap();
+        let (a, b) = d.group_of(d.objects.iter().position(|o| o.raw_kind() == "Symb" && o.raw_int("sym").map(msformat::devices::placement_id) == Some(r.pump)).unwrap()).unwrap();
         (a..=b).collect()
     };
     r.s.move_objects_slots(50, &group, 40.0, 25.0);

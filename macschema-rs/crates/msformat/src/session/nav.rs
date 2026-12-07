@@ -19,7 +19,7 @@ pub struct LinkTarget {
     /// what it is, e.g. "Kontakt -K1 /12.3"
     pub label: String,
     pub page: i64,
-    pub sym: i64,
+    pub placement: kxmodel::PlacementId,
     /// position of the symbol on its page (page coordinates, y up)
     pub pt: Option<[f64; 2]>,
 }
@@ -172,28 +172,28 @@ impl Session {
         out
     }
 
-    /// Objekte (ganze Gruppe) des Geräts mit Datensatz `sym` auf Blatt `num`; `None`, wenn es dort nicht steht.
-    pub fn device_objects(&self, num: i64, sym: i64) -> Option<Vec<kxmodel::ElementId>> {
-        Some(self.model(num)?.placement(crate::model::placement_id(sym))?.members.clone())
+    /// Objekte (ganze Gruppe) der Darstellung `p` auf Blatt `num`; `None`, wenn sie dort nicht steht.
+    pub fn device_objects(&self, num: i64, p: kxmodel::PlacementId) -> Option<Vec<kxmodel::ElementId>> {
+        Some(self.model(num)?.placement(p)?.members.clone())
     }
 
-    /// Objekt des Symbols des Geräts mit Datensatz `sym` auf Blatt `num`.
-    pub fn device_symbol(&self, num: i64, sym: i64) -> Option<kxmodel::ElementId> {
-        self.model(num)?.placement(crate::model::placement_id(sym)).map(|d| d.symbol)
+    /// Objekt des Symbols der Darstellung `p` auf Blatt `num`.
+    pub fn device_symbol(&self, num: i64, p: kxmodel::PlacementId) -> Option<kxmodel::ElementId> {
+        self.model(num)?.placement(p).map(|d| d.symbol)
     }
 
-    /// Anschlüsse (`sAns`) des Geräts mit Datensatz `sym` auf Blatt `num`, in der Reihenfolge des Symbols.
-    pub fn device_pins(&self, num: i64, sym: i64) -> Vec<kxmodel::ElementId> {
-        self.model(num).and_then(|m| m.placement(crate::model::placement_id(sym)).map(|d| d.pins.iter().map(|p| p.id).collect())).unwrap_or_default()
+    /// Anschlüsse (`sAns`) der Darstellung `p` auf Blatt `num`, in der Reihenfolge des Symbols.
+    pub fn device_pins(&self, num: i64, p: kxmodel::PlacementId) -> Vec<kxmodel::ElementId> {
+        self.model(num).and_then(|m| m.placement(p).map(|d| d.pins.iter().map(|p| p.id).collect())).unwrap_or_default()
     }
 
-    /// `Sym` index of the device group that contains object `id`.
-    pub fn sym_of_object(&self, num: i64, id: kxmodel::ElementId) -> Option<i64> {
-        self.sym_of_object_slots(num, self.doc(num)?.slot_of(id.as_u32())?)
+    /// Darstellung, zu deren Gruppe Objekt `id` gehört (auch ein Objekt, das selbst die Kennung trägt).
+    pub fn placement_of_object(&self, num: i64, id: kxmodel::ElementId) -> Option<kxmodel::PlacementId> {
+        self.sym_of_object_slots(num, self.doc(num)?.slot_of(id.as_u32())?).map(crate::devices::placement_id)
     }
 
-    /// Wie `sym_of_object`, mit dem Platz in der Objektliste.
-    pub fn sym_of_object_slots(&self, num: i64, idx: usize) -> Option<i64> {
+    /// `Sym` der Gruppe am Platz `idx` der Objektliste.
+    pub(crate) fn sym_of_object_slots(&self, num: i64, idx: usize) -> Option<i64> {
         let doc = self.doc(num)?;
         if let Some(s) = doc.objects.get(idx)?.raw_int("sym").filter(|s| *s > 0) {
             return Some(s);
@@ -214,11 +214,21 @@ impl Session {
                 None => [v[0], v[1]],
             }
         });
-        Some(LinkTarget { label: self.sym_label(r, page), page, sym, pt })
+        Some(LinkTarget { label: self.sym_label(r, page), page, placement: crate::devices::placement_id(sym), pt })
+    }
+
+    /// Bezeichnung einer Darstellung für Meldungen und Listen: "Kontakt -K1 (13) /12.3"; leer, wenn es sie nicht gibt.
+    pub fn placement_label(&self, p: kxmodel::PlacementId, page: i64) -> String {
+        self.project().and_then(|pr| pr.sym(p.as_i64())).map(|r| self.sym_label(r, page)).unwrap_or_default()
+    }
+
+    /// Symbolart der Darstellung, wie EWF sie führt (`mKon_K`), nur zum Anzeigen; leer, wenn es sie nicht gibt.
+    pub fn kind_label(&self, p: kxmodel::PlacementId) -> String {
+        self.project().and_then(|pr| pr.sym(p.as_i64())).and_then(|r| r.get_str("kind")).map(|k| k.trim().to_string()).unwrap_or_default()
     }
 
     /// "Kontakt -K1 /12.3"
-    pub fn sym_label(&self, r: &Record, page: i64) -> String {
+    pub(crate) fn sym_label(&self, r: &Record, page: i64) -> String {
         let kind = r.get_str("kind").unwrap_or_default();
         let mut role = role_of(&kind).to_string();
         if role == "Verweis" || role == "Symbol" {
@@ -271,7 +281,7 @@ impl Session {
         let mut out: Vec<LinkTarget> = Vec::new();
         let mut push = |t: Option<LinkTarget>| {
             if let Some(t) = t {
-                if t.sym != sym && !out.iter().any(|o| o.sym == t.sym) {
+                if t.placement.as_i64() != sym && !out.iter().any(|o| o.placement == t.placement) {
                     out.push(t);
                 }
             }
@@ -288,14 +298,14 @@ impl Session {
         out
     }
 
-    /// Objekte (das ganze Gerät) von `sym` auf seinem Blatt. Lädt das Blatt.
-    pub fn locate_sym(&mut self, sym: i64) -> Option<(i64, Vec<kxmodel::ElementId>)> {
-        let (page, v) = self.locate_sym_slots(sym)?;
+    /// Blatt und Objekte (die ganze Gruppe) der Darstellung `p`. Lädt das Blatt.
+    pub fn locate(&mut self, p: kxmodel::PlacementId) -> Option<(i64, Vec<kxmodel::ElementId>)> {
+        let (page, v) = self.locate_sym_slots(p.as_i64())?;
         Some((page, self.doc(page)?.ids_at(&v)))
     }
 
-    /// Wie `locate_sym`, mit Plätzen.
-    pub fn locate_sym_slots(&mut self, sym: i64) -> Option<(i64, Vec<usize>)> {
+    /// Wie `locate`, mit dem Symboldatensatz und Plätzen.
+    pub(crate) fn locate_sym_slots(&mut self, sym: i64) -> Option<(i64, Vec<usize>)> {
         let t = self.target_of(sym)?;
         self.ensure_loaded(t.page).ok()?;
         let doc = self.doc(t.page)?;

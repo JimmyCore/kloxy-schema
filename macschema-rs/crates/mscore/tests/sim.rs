@@ -116,14 +116,14 @@ fn forced_contacts_and_selector_switch_and_coils() {
     let mut w = open("force");
     w.sim_set(true).unwrap();
     // Kontakt von Hand umschalten (Alt+Klick) und zurück
-    let r = w.sim_operate(80, 12, true).unwrap();
+    let r = w.sim_operate(msformat::devices::placement_id(80), 12, true).unwrap();
     assert!(r.handled && r.message.contains("von Hand umgeschaltet"), "{}", r.message);
     assert!(w.sim_view().unwrap().stable);
-    let r = w.sim_operate(80, 12, true).unwrap();
+    let r = w.sim_operate(msformat::devices::placement_id(80), 12, true).unwrap();
     assert!(r.message.contains("wieder normal"), "{}", r.message);
     // Wahlschalter S1 (Sym 77): 0 → 1 → 2 → 0
     for want in [1, 2, 0] {
-        let r = w.sim_operate(77, 12, false).unwrap();
+        let r = w.sim_operate(msformat::devices::placement_id(77), 12, false).unwrap();
         assert!(r.handled && r.message.contains(&format!("Stellung {want}")), "{}", r.message);
     }
     // eine Spule bedient man nicht: sie folgt dem Stromkreis
@@ -196,7 +196,7 @@ fn pointer_click_operates_a_device_or_shows_the_potential_over_all_sheets() {
         let doc = w.session.as_ref().unwrap().doc(f2.page).unwrap();
         doc.groups().into_iter().find_map(|(s, e)| {
             let id = doc.objects[s..=e].iter().find(|o| o.raw_kind() == "Symb").and_then(|o| o.raw_int("sym"))?;
-            (id == f2.sym).then_some((s, e))
+            (msformat::devices::placement_id(id) == f2.sym).then_some((s, e))
         })
     };
     let (s, e) = doc_obj.expect("Gruppe von -F2");

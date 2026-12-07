@@ -14,7 +14,6 @@
 
 use kxmodel::Field;
 use msformat::library::Article;
-use msformat::model::Sym;
 use msformat::session::chantext::TextFix;
 use msformat::session::chantext::{is_channel_kind, ChanReport};
 use msformat::session::nets::Potentials;
@@ -122,7 +121,7 @@ pub struct LabelValue {
 pub struct LabelReport {
     pub findings: Vec<LabelFinding>,
     /// (sym, field) → value
-    pub values: HashMap<(i64, String), LabelValue>,
+    pub values: HashMap<(kxmodel::PlacementId, String), LabelValue>,
 }
 
 /// Replaces `{key}` by `vals[key]` (missing: empty), tidies spaces.
@@ -167,17 +166,18 @@ pub fn label_report(s: &Session, pot: &Potentials, chan: &ChanReport, templates:
 /// (`Prinzip 70.3`, empty if the aggregate is not drawn in a principle diagram).
 pub fn label_report_with(s: &Session, pot: &Potentials, chan: &ChanReport, templates: &[LabelTemplate], articles: &[Article], prinzip: &dyn Fn(&str) -> String) -> LabelReport {
     // text fields and boxes of every symbol
-    let mut fields: HashMap<i64, Vec<(Field, i64, kxmodel::ElementId, String)>> = HashMap::new();
-    let mut symb: HashMap<i64, (i64, kxmodel::ElementId, Option<[f64; 2]>)> = HashMap::new();
+    let mut fields: HashMap<kxmodel::PlacementId, Vec<(Field, i64, kxmodel::ElementId, String)>> = HashMap::new();
+    let mut symb: HashMap<kxmodel::PlacementId, (i64, kxmodel::ElementId, Option<[f64; 2]>)> = HashMap::new();
+    let devs = s.devices();
     for (num, _) in s.page_list() {
         let Some(m) = s.model(num) else { continue };
         for d in &m.devices {
-            if let Some(sym) = d.placement.map(|x| x.sym()).filter(|x| *x > 0) {
+            if let Some(sym) = d.placement {
                 symb.entry(sym).or_insert((num, d.symbol, Some(d.at)));
             }
         }
         for t in m.dev_texts() {
-            if let Some(sym) = t.placement.map(|x| x.sym()).filter(|x| *x > 0) {
+            if let Some(sym) = t.placement {
                 fields.entry(sym).or_default().push((t.field.clone(), num, t.id, t.text.clone()));
             }
         }
@@ -186,15 +186,15 @@ pub fn label_report_with(s: &Session, pot: &Potentials, chan: &ChanReport, templ
     let page_nums: std::collections::BTreeSet<i64> = symb.values().map(|x| x.0).collect();
     let page_info: HashMap<i64, (msformat::session::PageSettings, Vec<msformat::session::structure::PageFunction>)> =
         page_nums.into_iter().map(|n| (n, (s.page_settings(n).unwrap_or_default(), s.page_functions(n)))).collect();
-    let field_text = |sym: i64, field: &Field| fields.get(&sym).and_then(|v| v.iter().find(|f| f.0 == *field)).map(|f| f.3.clone()).unwrap_or_default();
+    let field_text = |sym: kxmodel::PlacementId, field: &Field| fields.get(&sym).and_then(|v| v.iter().find(|f| f.0 == *field)).map(|f| f.3.clone()).unwrap_or_default();
     let by_typ: HashMap<String, &Article> = articles.iter().map(|a| (a.typ.trim().to_lowercase(), a)).collect();
-    let values_of = |sym: i64| -> HashMap<String, String> {
+    let values_of = |sym: kxmodel::PlacementId| -> HashMap<String, String> {
         let mut v: HashMap<String, String> = HashMap::new();
         let page = symb.get(&sym).map(|x| x.0).unwrap_or(0);
         let aks_here = chan.devices.get(&sym).cloned().unwrap_or_default();
         v.insert("verweis.prinzip".into(), if aks_here.is_empty() { String::new() } else { prinzip(&aks_here) });
         v.insert("aks".into(), aks_here);
-        let bmk = s.tag_of_sym(sym, page);
+        let bmk = s.tag_of(sym, page);
         v.insert("bmk".into(), if bmk.starts_with("Sym ") { String::new() } else { bmk });
         let typ = field_text(sym, &Field::Type).trim().to_string();
         if let Some(a) = by_typ.get(&typ.to_lowercase()) {
@@ -209,7 +209,7 @@ pub fn label_report_with(s: &Session, pot: &Potentials, chan: &ChanReport, templ
         let (ps, fns) = page_info.get(&page).unwrap_or(&empty);
         v.insert("anlage".into(), ps.anl.trim().trim_matches('-').to_string());
         v.insert("ort".into(), ps.ort.trim().trim_matches('-').to_string());
-        let lage = s.project().and_then(|p| p.sym(sym)).and_then(|r| r.get_str("lage")).map(|l| l.trim().to_string()).unwrap_or_default();
+        let lage = devs.placement(sym).map(|p| p.location.clone()).unwrap_or_default();
         let column = lage.rsplit('.').next().and_then(|c| c.parse::<i64>().ok()).unwrap_or(0);
         let title = fns.iter().find(|f| f.column == column).or_else(|| fns.iter().rfind(|f| f.column <= column)).map(|f| f.title.clone()).unwrap_or_default();
         let (code, name) = split_title(&title);
@@ -224,7 +224,7 @@ pub fn label_report_with(s: &Session, pot: &Potentials, chan: &ChanReport, templ
     type NoFieldKey = (String, String, String);
     type NoFieldInfo = (usize, i64, Vec<kxmodel::ElementId>, Option<[f64; 2]>, String);
     let mut nofield: BTreeMap<NoFieldKey, NoFieldInfo> = BTreeMap::new();
-    let mut syms: Vec<i64> = symb.keys().copied().collect();
+    let mut syms: Vec<kxmodel::PlacementId> = symb.keys().copied().collect();
     syms.sort();
     for sym in syms {
         let kind = pot.kinds.get(&sym).map(|k| k.as_str()).unwrap_or("");
@@ -253,7 +253,7 @@ pub fn label_report_with(s: &Session, pot: &Potentials, chan: &ChanReport, templ
             // die Felder der Vorlagen heissen wie in EWF (`sTx2`)
             let want = msformat::model::field_from_kind(&lf.field);
             let Some((_, fp, fo, text)) = fields.get(&sym).and_then(|v| v.iter().find(|f| Some(&f.0) == want.as_ref())).cloned() else {
-                let sign = s.project().and_then(|p| p.sym(sym)).and_then(|r| r.get_str("sign")).map(|v| v.trim().to_string()).unwrap_or_default();
+                let sign = devs.placement(sym).map(|p| p.symbol.clone()).unwrap_or_default();
                 let e = nofield.entry((t.name.clone(), lib_name.to_string(), lf.field.clone())).or_insert((0, page, vec![sobj], at, sign));
                 e.0 += 1;
                 continue;
@@ -310,8 +310,8 @@ fn split_title(t: &str) -> (String, String) {
 /// State after the last processed edit, for letting generated texts follow (like `ChanBaseline`).
 #[derive(Clone, Debug, Default)]
 pub struct LabelBaseline {
-    values: HashMap<(i64, String), LabelValue>,
-    syms: HashSet<i64>,
+    values: HashMap<(kxmodel::PlacementId, String), LabelValue>,
+    syms: HashSet<kxmodel::PlacementId>,
     /// texts typed over a template per field (a copy of such a device keeps it)
     typed: HashMap<String, HashSet<String>>,
 }
@@ -334,7 +334,7 @@ impl LabelBaseline {
     ///   (a copy of such a device) is kept.
     pub fn auto(&self, r: &LabelReport) -> Vec<TextFix> {
         let mut out = Vec::new();
-        let mut keys: Vec<&(i64, String)> = r.values.keys().collect();
+        let mut keys: Vec<&(kxmodel::PlacementId, String)> = r.values.keys().collect();
         keys.sort();
         for k in keys {
             let v = &r.values[k];

@@ -114,16 +114,10 @@ impl Session {
 
     pub fn data_points_with(&self, pot: &Potentials, patterns: &[String]) -> Vec<DataPoint> {
         // sym -> page (from the Sym record) and tag text
-        let page_of = |sym: i64| -> i64 {
-            self.project()
-                .and_then(|p| {
-                    let r = p.sym(sym)?;
-                    Some(p.page_by_index(r.get_str("pge")?.trim().parse().ok()?)?.num)
-                })
-                .unwrap_or(0)
-        };
+        let devs = self.devices();
+        let page_of = |sym: kxmodel::PlacementId| -> i64 { devs.placement(sym).map(|p| p.page).unwrap_or(0) };
         // connections by potential
-        let mut by_pot: HashMap<usize, Vec<(i64, String)>> = HashMap::new();
+        let mut by_pot: HashMap<usize, Vec<(kxmodel::PlacementId, String)>> = HashMap::new();
         for (sym, pins) in &pot.sym_pins {
             for (pg, net, name) in pins {
                 if let Some(p) = pot.of_net.get(&(*pg, *net)) {
@@ -131,13 +125,13 @@ impl Session {
                 }
             }
         }
-        let mut controllers: Vec<i64> = pot
+        let mut controllers: Vec<kxmodel::PlacementId> = pot
             .sym_pins
             .keys()
             .copied()
             .filter(|s| {
                 let name = pot.sym_names.get(s).map(|n| n.as_str()).unwrap_or("");
-                let tag = self.tag_of_sym(*s, page_of(*s));
+                let tag = self.tag_of(*s, page_of(*s));
                 is_controller(name, &tag, patterns) && pot.sym_pins[s].iter().any(|p| channel_of(&p.2).is_some())
             })
             .collect();
@@ -145,21 +139,21 @@ impl Session {
         let mut rows: Vec<DataPoint> = Vec::new();
         for c in controllers.clone() {
             let cpage = page_of(c);
-            let ctag = self.tag_of_sym(c, cpage);
+            let ctag = self.tag_of(c, cpage);
             let mut pins = pot.sym_pins[&c].clone();
             pins.sort_by(|a, b| natural(&a.2).cmp(&natural(&b.2)));
             for (pg, net, pin) in pins {
                 let Some(ch) = channel_of(&pin) else { continue };
                 let Some(&p) = pot.of_net.get(&(pg, net)) else { continue };
                 let mut terminals = Vec::new();
-                let mut partners: Vec<i64> = Vec::new();
+                let mut partners: Vec<kxmodel::PlacementId> = Vec::new();
                 for (sym, name) in by_pot.get(&p).into_iter().flatten() {
                     if *sym == c {
                         continue;
                     }
                     let kind = pot.kinds.get(sym).map(|k| k.as_str()).unwrap_or("");
                     if kind.contains("Kle") {
-                        terminals.push(format!("{}:{}", self.tag_of_sym(*sym, page_of(*sym)), name));
+                        terminals.push(format!("{}:{}", self.tag_of(*sym, page_of(*sym)), name));
                     } else if kind.contains("Kab") || kind.to_ascii_lowercase().contains("abb") || (pot.sym_pins[sym].iter().any(|q| channel_of(&q.2).is_some()) && controllers.contains(sym)) {
                         // übersprungen: Kabel, Abbildungen und weitere Steuerungen (weder Klemme noch Partner)
                     } else {
@@ -177,7 +171,7 @@ impl Session {
                     let kind = pot.kinds.get(&d).map(|k| k.as_str()).unwrap_or("");
                     let (code, function) = function_of(ch, kind);
                     let ps = self.page_settings(dpage).unwrap_or_default();
-                    let column = self.project().and_then(|pr| pr.sym(d)).and_then(|r| r.get_str("lage")).and_then(|l| l.trim().rsplit('.').next().and_then(|c| c.parse::<i64>().ok())).unwrap_or(0);
+                    let column = devs.placement(d).and_then(|p| p.location.rsplit('.').next().and_then(|c| c.parse::<i64>().ok())).unwrap_or(0);
                     let fns = self.page_functions(dpage);
                     let aggregate = fns
                         .iter()
@@ -191,7 +185,7 @@ impl Session {
                         aggregate,
                         code: code.to_string(),
                         function,
-                        device: self.tag_of_sym(d, dpage),
+                        device: self.tag_of(d, dpage),
                         device_name: pot.sym_names.get(&d).cloned().unwrap_or_default(),
                         page: dpage,
                         channel: ch,

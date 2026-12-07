@@ -23,9 +23,9 @@ fn main() {
                 ok += 1;
             } else {
                 bad += 1;
-                let sym = s.sym_of_object_slots(*n, i);
-                let kind = sym.and_then(|y| s.project().unwrap().sym(y)).and_then(|r| r.get_str("kind")).unwrap_or_default();
-                println!("Blatt {n} obj {i} {k} '{t}' sym {sym:?} {} -> {:?}", kind.trim(), tg.iter().map(|x| (x.page, x.label.clone())).collect::<Vec<_>>());
+                let sym = d.ids().get(i).and_then(|id| s.placement_of_object(*n, kxmodel::ElementId::from_u32(*id)));
+                let kind = sym.and_then(|y| s.devices().placement(y).map(|p| format!("{:?}/{:?}", p.class, p.role))).unwrap_or_default();
+                println!("Blatt {n} obj {i} {k} '{t}' sym {sym:?} {kind} -> {:?}", tg.iter().map(|x| (x.page, x.label.clone())).collect::<Vec<_>>());
             }
         }
     }

@@ -17,7 +17,6 @@ use crate::geom::P;
 use kxmodel::Role;
 use msformat::doc::Doc;
 use msformat::library::SymbolFile;
-use msformat::model::Sym;
 use msformat::session::Session;
 use serde::{Deserialize, Serialize};
 
@@ -214,8 +213,8 @@ pub fn place(s: &mut Session, page: i64, pl: &Plan, names: &[String], y: &FieldS
     }
     let ken = master.clone().and_then(|r| {
         let d = s.doc(page)?;
-        let sym_id = placed(d, &r)?.placement?.sym();
-        s.project()?.sym(sym_id)?.get_str("ken")?.trim().parse::<i64>().ok()
+        let sym_id = placed(d, &r)?.placement?;
+        s.devices().placement(sym_id)?.device
     });
     if let Some(k) = ken {
         let _ = s.number_terminals("Kab_W", Some(k), 1, false, "");

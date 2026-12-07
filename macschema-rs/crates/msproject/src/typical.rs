@@ -339,12 +339,12 @@ pub fn place(
     let mut out = Placed::default();
 
     // symbols
-    let mut syms: HashMap<&str, (i64, [f64; 2])> = HashMap::new();
-    let mut made: Vec<(i64, String, Option<Side>)> = Vec::new();
+    let mut syms: HashMap<&str, (kxmodel::PlacementId, [f64; 2])> = HashMap::new();
+    let mut made: Vec<(kxmodel::PlacementId, String, Option<Side>)> = Vec::new();
     for part in &t.parts {
         let file = company_symbol(part.symbol).ok_or_else(|| format!("Das Firmensymbol {} gibt es nicht.", part.symbol))?;
         let range = s.place_symbol(page, &file, at(part.at), None).ok_or_else(|| format!("{} konnte nicht gesetzt werden.", part.symbol))?;
-        let sym = range.first().and_then(|i| s.sym_of_object(page, *i)).ok_or("Symbol ohne Eintrag im Projekt.")?;
+        let sym = range.first().and_then(|i| s.placement_of_object(page, *i)).ok_or("Symbol ohne Eintrag im Projekt.")?;
         syms.insert(part.key, (sym, at(part.at)));
         if let Some((code, name)) = part.aggregate {
             let ty = cat.type_for_code(code);

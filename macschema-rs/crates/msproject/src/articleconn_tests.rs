@@ -34,7 +34,7 @@ fn the_article_writes_its_type_and_terminal_labels_on_the_device() {
     let r = s.place_symbol(12, &sym, [500.0, 500.0], None).unwrap();
     let id = {
         let d = s.doc(12).unwrap();
-        d.objs(&r).into_iter().find_map(|o| (o.raw_kind() == "Symb").then(|| o.raw_int("sym")).flatten()).unwrap()
+        d.objs(&r).into_iter().find_map(|o| (o.raw_kind() == "Symb").then(|| o.raw_int("sym")).flatten()).map(msformat::devices::placement_id).unwrap()
     };
     let pins = pins_of(&s, 12, id);
     assert!(pins.len() >= 2, "{pins:?}");
@@ -65,7 +65,7 @@ fn the_article_writes_its_type_and_terminal_labels_on_the_device() {
     let after: Vec<String> = pins_of(&s, 12, id).iter().map(|i| s.doc(12).unwrap().obj(*i).unwrap().text().unwrap_or_default()).collect();
     assert_eq!(before, after);
     // an unknown device
-    assert!(!apply(&mut s, 12, 999_999, &plain).found);
+    assert!(!apply(&mut s, 12, msformat::devices::placement_id(999_999), &plain).found);
     let _ = Terminal::default();
 }
 
@@ -148,7 +148,7 @@ fn swapping_the_article_can_swap_the_symbol_and_writes_the_new_labels() {
     let r = s.place_symbol(12, &first, [500.0, 500.0], None).unwrap();
     let id = {
         let d = s.doc(12).unwrap();
-        d.objs(&r).into_iter().find_map(|o| (o.raw_kind() == "Symb").then(|| o.raw_int("sym")).flatten()).unwrap()
+        d.objs(&r).into_iter().find_map(|o| (o.raw_kind() == "Symb").then(|| o.raw_int("sym")).flatten()).map(msformat::devices::placement_id).unwrap()
     };
     assert_eq!(sign_of(&s, id), first.id());
     let a = apply(&mut s, 12, id, &product("QAE2120", "1, 2"));

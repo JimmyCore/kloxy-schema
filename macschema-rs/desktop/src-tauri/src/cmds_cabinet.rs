@@ -100,7 +100,7 @@ pub async fn cabinet_hit(core: State<'_, CoreHandle>, page: i64, x: f64, y: f64)
 }
 
 #[tauri::command]
-pub async fn cabinet_target(core: State<'_, CoreHandle>, page: i64, ort: String, master: i64, x: f64, y: f64) -> Result<Option<CabTarget>, String> {
+pub async fn cabinet_target(core: State<'_, CoreHandle>, page: i64, ort: String, master: kxmodel::PlacementId, x: f64, y: f64) -> Result<Option<CabTarget>, String> {
     core.call(move |c| c.cabinet_target(page, &ort, master, x, y)).await
 }
 

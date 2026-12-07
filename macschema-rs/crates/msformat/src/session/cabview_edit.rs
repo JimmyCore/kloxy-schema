@@ -15,7 +15,7 @@ use crate::raw::Line;
 #[derive(Clone, Debug, PartialEq)]
 pub struct CabGroup {
     /// Sym of the main device
-    pub sym: i64,
+    pub sym: kxmodel::PlacementId,
     pub tag: String,
     pub typ: String,
     /// width of the device and its sub devices in mm
@@ -125,12 +125,12 @@ impl Session {
             for e in st.entries[a..b].iter().flatten() {
                 let Some(it) = self.project().and_then(|p| cab_item(p, *e)).filter(takes_room) else { continue };
                 let m = self.cab_master(*e);
-                match groups.iter_mut().find(|g| g.sym == m) {
+                match groups.iter_mut().find(|g| g.sym.as_i64() == m) {
                     Some(g) => g.width_mm += it.w,
                     None => {
                         let (tag, typ) =
                             if m == *e { (it.tag.clone(), it.typ.clone()) } else { self.project().and_then(|p| cab_item(p, m)).map(|x| (x.tag, x.typ)).unwrap_or((it.tag.clone(), it.typ.clone())) };
-                        groups.push(CabGroup { sym: m, tag, typ, width_mm: it.w });
+                        groups.push(CabGroup { sym: crate::devices::placement_id(m), tag, typ, width_mm: it.w });
                     }
                 }
             }
@@ -140,7 +140,8 @@ impl Session {
     }
 
     /// Moves a device (with its sub devices) on its rail or to another rail.
-    pub fn move_cabinet_device(&mut self, ort: &str, sym: i64, mv: CabMove) -> Result<(), String> {
+    pub fn move_cabinet_device(&mut self, ort: &str, sym: kxmodel::PlacementId, mv: CabMove) -> Result<(), String> {
+        let sym = sym.as_i64();
         let (st, slices, _) = self.cab_slices(ort)?;
         let m = self.cab_master(sym);
         let mut parts: Vec<Vec<Option<i64>>> = slices.iter().map(|(a, b)| st.entries[*a..*b].to_vec()).collect();

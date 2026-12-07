@@ -52,18 +52,18 @@ fn aux_block_moves_to_another_coil() {
     let Some((_b, dir)) = setup("aux") else { return };
     let mut s = Session::open(&dir).unwrap();
     // Sym 149: auxiliary block of coil 143 (-K11); hand it to coil 144 (second contactor)
-    let cands = s.master_candidates(149);
-    assert!(cands.iter().any(|c| c.0 == 143) && cands.iter().any(|c| c.0 == 144));
+    let cands = s.master_candidates(msformat::devices::placement_id(149));
+    assert!(cands.iter().any(|c| c.0.as_i64() == 143) && cands.iter().any(|c| c.0.as_i64() == 144));
     let ken_of = |s: &Session, id: i64| s.project().unwrap().sym(id).unwrap().get_str("ken").unwrap();
     let (k143, k144) = (ken_of(&s, 143), ken_of(&s, 144));
     assert_ne!(k143, k144);
-    s.assign_master(149, 144).unwrap();
+    s.assign_master(msformat::devices::placement_id(149), msformat::devices::placement_id(144)).unwrap();
     assert_eq!(ken_of(&s, 149), k144);
     assert_eq!(msformat::session::xref::master_of(s.project().unwrap().sym(149).unwrap()), Some(144));
     // contacts assigned to the block follow (Sym 93 / 112 in its slots)
     assert_eq!(ken_of(&s, 93), k144);
     // wrong family refused
-    assert!(s.assign_master(149, 31).is_err());
+    assert!(s.assign_master(msformat::devices::placement_id(149), msformat::devices::placement_id(31)).is_err());
     s.save().unwrap();
     verify(&dir, 0);
 }

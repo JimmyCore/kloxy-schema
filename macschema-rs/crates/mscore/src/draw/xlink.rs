@@ -21,7 +21,7 @@ use serde::Serialize;
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct LinkChoice {
     pub label: String,
-    pub sym: i64,
+    pub sym: kxmodel::PlacementId,
 }
 
 /// Bitte an die Oberfläche: Auswahl zeigen, Ansicht verschieben, Fenster öffnen.
@@ -112,10 +112,10 @@ impl Workspace {
     }
 
     /// Zum Gerät `sym` springen (Verlauf: `from` ist das Blatt, von dem aus gesprungen wird).
-    pub(crate) fn jump_to_sym(&mut self, from: i64, sym: i64, label: &str) -> bool {
+    pub(crate) fn jump_to_sym(&mut self, from: i64, sym: kxmodel::PlacementId, label: &str) -> bool {
         // die Wahl aus mehreren Zielen ist mit diesem Sprung (oder seinem Misserfolg) erledigt
         self.xfrom = 0;
-        let Some((page, objs)) = self.session.as_mut().and_then(|s| s.locate_sym(sym)) else {
+        let Some((page, objs)) = self.session.as_mut().and_then(|s| s.locate(sym)) else {
             self.set_message(format!("Ziel {label} nicht gefunden."));
             return false;
         };
@@ -143,18 +143,18 @@ impl Workspace {
             let targets: Vec<LinkTarget> = xt
                 .iter()
                 .filter_map(|(pg, sym)| {
-                    let r = s.project()?.sym(*sym)?;
-                    Some(LinkTarget { label: s.sym_label(r, *pg), page: *pg, sym: *sym, pt: None })
+                    let label = s.placement_label(*sym, *pg);
+                    (!label.is_empty()).then_some(LinkTarget { label, page: *pg, placement: *sym, pt: None })
                 })
                 .collect();
             match targets.len() {
                 0 => self.set_message("Verweis ohne Ziel (das verknüpfte Gerät fehlt)."),
                 1 => {
                     let t = targets[0].clone();
-                    self.jump_to_sym(page, t.sym, &t.label);
+                    self.jump_to_sym(page, t.placement, &t.label);
                 }
                 _ => {
-                    let choices = targets.iter().map(|t| LinkChoice { label: t.label.clone(), sym: t.sym }).collect();
+                    let choices = targets.iter().map(|t| LinkChoice { label: t.label.clone(), sym: t.placement }).collect();
                     self.xfrom = page;
                     self.goto = Some(Goto { page, choices, message: "Springen zu …".into(), ..Default::default() });
                     self.set_message("Mehrere Ziele: bitte eins wählen.");
@@ -195,11 +195,11 @@ impl Workspace {
             }
             1 => {
                 let t = targets[0].clone();
-                self.jump_to_sym(page, t.sym, &t.label);
+                self.jump_to_sym(page, t.placement, &t.label);
                 true
             }
             _ => {
-                let choices = targets.iter().map(|t: &LinkTarget| LinkChoice { label: t.label.clone(), sym: t.sym }).collect();
+                let choices = targets.iter().map(|t: &LinkTarget| LinkChoice { label: t.label.clone(), sym: t.placement }).collect();
                 self.xfrom = page;
                 self.goto = Some(Goto { page, choices, message: "Springen zu …".into(), ..Default::default() });
                 self.set_message("Mehrere Ziele: bitte eins wählen.");
@@ -275,18 +275,9 @@ pub fn follow_selection(w: &mut Workspace) -> CommandOut {
 
 /// `xlink.goto`: Argument `sym=12` (Wahl aus mehreren Zielen).
 pub fn goto_sym(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
-    let sym = arg.unwrap_or("").split(';').find_map(|p| p.trim().strip_prefix("sym=")).and_then(|v| v.trim().parse::<i64>().ok());
+    let sym = arg.unwrap_or("").split(';').find_map(|p| p.trim().strip_prefix("sym=")).and_then(|v| v.parse::<kxmodel::PlacementId>().ok());
     let Some(sym) = sym else { return no(w, "Kein Ziel angegeben.") };
-    let label = {
-        let s = w.session.as_ref();
-        s.and_then(|s| {
-            let p = s.project()?;
-            let r = p.sym(sym)?;
-            let page = p.page_by_index(r.get_str("pge")?.trim().parse().ok()?)?.num;
-            Some(s.sym_label(r, page))
-        })
-        .unwrap_or_else(|| format!("Symbol {sym}"))
-    };
+    let label = w.session.as_ref().and_then(|s| s.devices().placement(sym).map(|p| s.placement_label(sym, p.page))).filter(|l| !l.is_empty()).unwrap_or_else(|| format!("Symbol {sym}"));
     // das Blatt der Wahl gilt nur, solange die Ansicht noch dort ist (sonst wurde die Wahl abgebrochen)
     let from = if w.xfrom > 0 && (w.view_page == 0 || w.view_page == w.xfrom) {
         w.xfrom

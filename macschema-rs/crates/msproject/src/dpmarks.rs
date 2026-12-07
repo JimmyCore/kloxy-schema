@@ -34,7 +34,7 @@ const TOL: f64 = 1.2;
 pub struct DpMarks {
     pub page: i64,
     /// symbol number
-    pub sym: i64,
+    pub sym: kxmodel::PlacementId,
     pub aks: String,
     /// where the symbol was when the marks were made (to see that it moved), in 1/100 pt
     pub at: [i64; 2],
@@ -114,7 +114,7 @@ fn draw(s: &mut Session, page: i64, rect: [f64; 4], codes: &[String]) -> Result<
 }
 
 /// Shows the marks below the symbol `sym` of `page`.
-pub fn create(s: &mut Session, page: i64, sym: i64, aks: &str, points: &[(String, String)]) -> Result<DpMarks, String> {
+pub fn create(s: &mut Session, page: i64, sym: kxmodel::PlacementId, aks: &str, points: &[(String, String)]) -> Result<DpMarks, String> {
     let (origin, rect) = symb_geometry(s, page, sym).ok_or_else(|| "Das Symbol steht nicht auf diesem Blatt.".to_string())?;
     if points.is_empty() {
         return Err("Zu dieser AKS gibt es keine Soll-Datenpunkte (Aggregat mit Katalogtyp nötig).".into());

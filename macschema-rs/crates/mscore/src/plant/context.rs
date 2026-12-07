@@ -22,7 +22,6 @@ use crate::out::out;
 use crate::plant::inspector::detail;
 use crate::plant::principle::{dirty, pick_medium, plant_edit, Touch};
 use crate::workspace::Workspace;
-use msformat::model::Sym;
 use msformat::session::chantext::{parse_aks, AksRule};
 use msformat::style::Attr;
 use msproject::media::{self, MediaTable};
@@ -304,7 +303,7 @@ impl Workspace {
     }
 
     /// Einträge für ein SPS-Symbol: Kanal (Box), In SPS stecken / Umstecken / Aus SPS nehmen (Karte).
-    fn plc_menu(&self, sel: &crate::plant::plcdraw::PlcSelection, sym: Option<i64>) -> Vec<MenuItem> {
+    fn plc_menu(&self, sel: &crate::plant::plcdraw::PlcSelection, sym: Option<kxmodel::PlacementId>) -> Vec<MenuItem> {
         let mut v = Vec::new();
         match sel.role.as_str() {
             "kanal" => {
@@ -403,18 +402,18 @@ impl Workspace {
     }
 
     /// Einträge für ein Prinzip-Symbol: Aggregat zuweisen oder ändern.
-    fn principle_entries(&mut self, page: i64, sym: i64) -> Vec<MenuItem> {
+    fn principle_entries(&mut self, page: i64, sym: kxmodel::PlacementId) -> Vec<MenuItem> {
         let label = self.kp.as_ref().and_then(|k| k.plant.princ_labels.iter().find(|l| l.page == page && l.sym == sym)).cloned();
         let mut v = Vec::new();
         // native Verknüpfung (Teilsymbol des Geräts, auch aus EWF): AKS steht im Feld des Symbols
         let native = self.session.as_ref().and_then(|s| {
-            let m = s.master_sym(sym)?;
-            let ken = s.project()?.sym(m)?.get_str("ken")?.trim().parse::<i64>().ok()?;
+            let devs = s.devices();
+            let ken = devs.placement(devs.placement(sym)?.master?)?.device?;
             Some((ken, s.sub_field_text(sym, "sTx3")))
         });
         let linked = native.as_ref().map(|n| n.0).or_else(|| label.as_ref().and_then(|l| l.ken));
         let label = match (&native, label) {
-            (Some((_, aks)), _) => Some(msproject::princlabel::PrincipleLabel { aks: aks.clone(), ..msproject::princlabel::native_marker(page, sym, 0) }),
+            (Some((ken, aks)), _) => Some(msproject::princlabel::PrincipleLabel { aks: aks.clone(), ..msproject::princlabel::native_marker(page, sym, *ken) }),
             (None, l) => l,
         };
         match label {
@@ -449,11 +448,7 @@ impl Workspace {
         if linked.is_none() {
             let devs = msproject::feldabgang::field_devices(&self.book.index()).into_iter().map(|d| (d.name.trim().to_string(), d.kind.trim().to_string())).collect::<Vec<_>>();
             if !devs.is_empty() {
-                let (sign, name) = self
-                    .session
-                    .as_ref()
-                    .and_then(|s| s.project()?.sym(sym).map(|r| (r.get_str("sign").unwrap_or_default().trim().to_string(), r.get_str("name").unwrap_or_default().trim().to_string())))
-                    .unwrap_or_default();
+                let (sign, name) = self.session.as_ref().and_then(|s| s.devices().placement(sym).map(|p| (p.symbol.clone(), p.name.clone()))).unwrap_or_default();
                 let letter = crate::plant::chain::device_letter(&sign, &name);
                 let fits = |k: &str| letter.is_some_and(|c| k.ends_with(&format!("_{c}")));
                 let mut list: Vec<MenuItem> = Vec::new();
@@ -472,7 +467,7 @@ impl Workspace {
         // Verknüpfung mit dem Elektro-Gerät (auch ohne AKS): Verweis „/12.3“ im Prinzip und „/3.4“ am Gerät
         v.push(MenuItem::sep());
         if let Some(k) = linked {
-            let shown = self.session.as_ref().and_then(|s| s.project()?.ken(k).map(|r| s.display_tag(r, page).replace('\n', ""))).unwrap_or_default();
+            let shown = self.session.as_ref().map(|s| s.device_tag(k, page)).unwrap_or_default();
             v.push(MenuItem::note(format!("Verknüpft mit {shown}")));
             v.push(MenuItem::with_arg("Verknüpfung lösen", "pr.link", "aktion=entfernen"));
         }
@@ -489,25 +484,22 @@ impl Workspace {
     /// B, M, Y, R oder Gerät ohne Kontakte), nach Kennzeichen; höchstens 40. Kennzeichen und Lage.
     fn link_candidates(&self, page: i64) -> Vec<(String, String)> {
         let Some(s) = self.session.as_ref() else { return vec![] };
-        let Some(p) = s.project() else { return vec![] };
+        let devs = s.devices();
         let mut v: Vec<(String, String)> = Vec::new();
-        for r in p.symbols() {
-            let kind = r.get_str("kind").unwrap_or_default();
-            let kind = kind.trim();
-            if !kind.starts_with('M') || kind.contains("Kle") || kind.contains("Kab") || kind.contains("Abb") {
+        for p in devs.placements() {
+            use kxmodel::Class;
+            if p.role != kxmodel::Role::Main || matches!(p.class, Class::Terminal | Class::Cable | Class::Break | Class::PlcChannel) {
                 continue;
             }
-            let letter = kind.rsplit('_').next().unwrap_or("");
-            if !matches!(letter, "B" | "M" | "Y" | "R" | "T") {
+            if !matches!(p.letter.as_str(), "B" | "M" | "Y" | "R" | "T") {
                 continue;
             }
-            let pg = msproject::princlabel::page_of_sym_pub(s, msformat::project::rec_index(r));
-            if pg == 0 || s.is_principle_sheet(pg) {
+            if p.page == 0 || s.is_principle_sheet(p.page) {
                 continue;
             }
-            let Some(k) = r.get_str("ken").and_then(|k| k.trim().parse::<i64>().ok()).and_then(|k| p.ken(k)) else { continue };
-            let tag = s.display_tag(k, page).replace('\n', "");
-            let lage = r.get_str("lage").unwrap_or_default().trim().to_string();
+            let Some(k) = p.device else { continue };
+            let tag = s.device_tag(k, page);
+            let lage = p.location.clone();
             if !tag.is_empty() && !v.iter().any(|x| x.0 == tag) {
                 v.push((tag, lage));
             }
@@ -616,7 +608,7 @@ fn many_menu() -> Vec<MenuItem> {
 // ================================================================== Befehle
 
 /// Das einzelne gewählte Gerät: (Blatt, Symbolnummer).
-fn selected_symbol(w: &mut Workspace) -> Option<(i64, i64)> {
+fn selected_symbol(w: &mut Workspace) -> Option<(i64, kxmodel::PlacementId)> {
     w.device_detail().map(|d| (d.page, d.sym))
 }
 
@@ -636,19 +628,21 @@ pub fn action(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
 }
 
 /// Das Kennzeichen-Datum (`Ken`) zu einer Eingabe wie „-B7“, „B7“ oder „=L01-B7“: nur Geräte ausserhalb der Prinzipblätter.
-pub(crate) fn ken_for_tag(s: &msformat::session::Session, input: &str) -> Result<i64, String> {
+pub(crate) fn ken_for_tag(s: &msformat::session::Session, input: &str) -> Result<kxmodel::DeviceId, String> {
     let (anl, ort, txt) = s.parse_tag_input(input.trim());
     let txt = txt.trim().trim_start_matches('-').to_string();
     if txt.is_empty() {
         return Err("Kein Kennzeichen angegeben (z.B. bmk=-B7).".into());
     }
-    let p = s.project().ok_or("Das braucht ein Projekt mit Blättern.")?;
-    let mut hits: Vec<i64> = p
-        .kens()
-        .filter(|r| r.get_str("txt").is_some_and(|t| t.trim().eq_ignore_ascii_case(&txt)))
-        .filter(|r| anl.as_deref().is_none_or(|a| r.get_str("anl").is_some_and(|x| x.trim().trim_matches('=').eq_ignore_ascii_case(a.trim().trim_matches('=')))))
-        .filter(|r| ort.as_deref().is_none_or(|o| r.get_str("ort").is_some_and(|x| x.trim().trim_matches('+').eq_ignore_ascii_case(o.trim().trim_matches('+')))))
-        .map(msformat::project::rec_index)
+    s.project().ok_or("Das braucht ein Projekt mit Blättern.")?;
+    let devs = s.devices();
+    let mut hits: Vec<kxmodel::DeviceId> = devs
+        .devices()
+        .iter()
+        .filter(|d| d.tag.eq_ignore_ascii_case(&txt))
+        .filter(|d| anl.as_deref().is_none_or(|a| d.plant.trim_matches('=').eq_ignore_ascii_case(a.trim().trim_matches('='))))
+        .filter(|d| ort.as_deref().is_none_or(|o| d.place.trim_matches('+').eq_ignore_ascii_case(o.trim().trim_matches('+'))))
+        .map(|d| d.id)
         .filter(|k| !msproject::xrefs::syms_of_ken(s, *k).iter().all(|d| s.is_principle_sheet(msproject::princlabel::page_of_sym_pub(s, *d))))
         .collect();
     hits.sort();
@@ -684,11 +678,11 @@ fn link(w: &mut Workspace, args: &[(String, String)]) -> CommandOut {
 /// Nativ wie EWF: das Symbol wird Teilsymbol des Geräts (`LGer` mit `sym`, `ken`, `tx1`–`tx3`, Felder Kennzeichen,
 /// Lage, Typ, AKS). Eine frühere Textgruppe weicht den Feldern; ihre AKS kommt ins Feld. Die Zusatzdatei merkt sich nur,
 /// dass am Gerät der Verweis ins Prinzip steht.
-pub(crate) fn link_at(w: &mut Workspace, page: i64, sym: i64, ken: Option<i64>) -> CommandOut {
+pub(crate) fn link_at(w: &mut Workspace, page: i64, sym: kxmodel::PlacementId, ken: Option<kxmodel::DeviceId>) -> CommandOut {
     let tpls = crate::plant::plantcmd::princ_templates();
     plant_edit(w, move |s, m| {
         let old = m.princ_labels.iter().find(|l| l.page == page && l.sym == sym).cloned();
-        let native = s.master_sym(sym);
+        let native = s.devices().placement(sym).and_then(|p| p.master);
         let Some(ken) = ken else {
             if let Some(dev) = native {
                 s.unlink_sub(sym).map_err(dirty)?;
@@ -734,10 +728,10 @@ pub(crate) fn link_at(w: &mut Workspace, page: i64, sym: i64, ken: Option<i64>) 
 /// Das Prinzip-Symbol (`page`, `sym`) nativ zum Teilsymbol des Hauptsymbols `master` machen (siehe [`link_at`]): eine
 /// Textgruppe weicht den Feldern (ihre AKS bleibt), fehlende Felder kommen dazu, die Zusatzdatei bekommt den Datensatz
 /// für den Verweis am Gerät. Liefert das Kennzeichen, das das Symbol jetzt zeigt.
-pub(crate) fn link_native(s: &mut msformat::session::Session, m: &mut msproject::plant::PlantModel, page: i64, sym: i64, master: i64) -> Result<String, String> {
+pub(crate) fn link_native(s: &mut msformat::session::Session, m: &mut msproject::plant::PlantModel, page: i64, sym: kxmodel::PlacementId, master: kxmodel::PlacementId) -> Result<String, String> {
     let old = m.princ_labels.iter().find(|l| l.page == page && l.sym == sym).cloned();
-    let native = s.master_sym(sym);
-    let ken = s.project().and_then(|p| p.sym(master)).and_then(|r| r.get_str("ken")).and_then(|k| k.trim().parse::<i64>().ok()).ok_or("Das Gerät hat kein Kennzeichen.")?;
+    let native = s.devices().placement(sym).and_then(|p| p.master);
+    let ken = s.devices().placement(master).and_then(|p| p.device).ok_or("Das Gerät hat kein Kennzeichen.")?;
     let aks = old.as_ref().filter(|l| !l.native).map(|l| l.aks.trim().to_string()).filter(|a| !a.is_empty());
     if let Some(l) = old.as_ref().filter(|l| !l.native) {
         princlabel::remove(s, l);
@@ -756,7 +750,7 @@ pub(crate) fn link_native(s: &mut msformat::session::Session, m: &mut msproject:
 
 /// Den Verweistext ins Prinzip am Gerät `dev` entfernen (Text und Datensatz). Zeigt noch ein anderes Prinzip-Symbol auf
 /// das Gerät, setzt ihn der Nachlauf wieder.
-fn drop_elec_ref(s: &mut msformat::session::Session, m: &mut msproject::plant::PlantModel, dev: i64) {
+fn drop_elec_ref(s: &mut msformat::session::Session, m: &mut msproject::plant::PlantModel, dev: kxmodel::PlacementId) {
     for r in m.elec_refs.iter().filter(|r| r.sym == dev) {
         princlabel::remove(s, r);
     }
@@ -764,14 +758,14 @@ fn drop_elec_ref(s: &mut msformat::session::Session, m: &mut msproject::plant::P
 }
 
 /// AKS eines nativ verknüpften Prinzip-Symbols: in `tx3` von Teilsymbol und Gerät (beide tragen dieselben Texte).
-fn assign_native(w: &mut Workspace, page: i64, sym: i64, master: i64, aks: String) -> CommandOut {
+fn assign_native(w: &mut Workspace, page: i64, sym: kxmodel::PlacementId, master: kxmodel::PlacementId, aks: String) -> CommandOut {
     plant_edit(w, move |s, _m| {
         let n = s.set_sym_text(sym, "tx3", &aks) + s.set_sym_text(master, "tx3", &aks);
         if s.sub_field_text(sym, "sTx3").is_empty() || n == 0 {
             return Ok((format!("AKS {aks} steht schon da."), Touch::Nothing));
         }
         // ein Symbol ohne Feld für die AKS bekommt eines
-        let has = s.model(page).is_some_and(|m| m.texts_of(sym.dev()).any(|t| t.field == kxmodel::Field::Text(3)));
+        let has = s.model(page).is_some_and(|m| m.texts_of(sym).any(|t| t.field == kxmodel::Field::Text(3)));
         if !has {
             let fields = vec![("sTx3", aks.clone())];
             let at = princlabel::native_layout(s, page, sym, &fields);
@@ -809,7 +803,7 @@ fn assign(w: &mut Workspace, args: &[(String, String)]) -> CommandOut {
             return out(w, false, format!("„{aks}“ lässt sich nicht als AKS lesen (z. B. H12.PU001)."), vec![]);
         }
     }
-    if let Some(master) = w.session.as_ref().and_then(|s| s.master_sym(sym)) {
+    if let Some(master) = w.session.as_ref().and_then(|s| s.devices().placement(sym)?.master) {
         if remove {
             return out(w, false, "Das Symbol ist mit dem Gerät verknüpft: „Verknüpfung lösen“ entfernt Kennzeichen und AKS.", vec![]);
         }
@@ -837,8 +831,7 @@ fn assign(w: &mut Workspace, args: &[(String, String)]) -> CommandOut {
             Some(k) => princlabel::values_for_ken(s, m, &chan, &[], &aks, k),
             None => princlabel::values_for(s, m, &chan, &[], &aks),
         };
-        let (sign, name) =
-            s.project().and_then(|p| p.sym(sym)).map(|r| (r.get_str("sign").unwrap_or_default().trim().to_string(), r.get_str("name").unwrap_or_default().trim().to_string())).unwrap_or_default();
+        let (sign, name) = s.devices().placement(sym).map(|p| (p.symbol.clone(), p.name.clone())).unwrap_or_default();
         let tpl = old
             .as_ref()
             .and_then(|l| tpls.iter().find(|t| t.name == l.template).cloned())

@@ -23,9 +23,6 @@ use crate::out::out;
 use crate::plant::plc::{plc_catalog, slot_arg, station_id};
 use crate::workspace::Workspace;
 use kxmodel::{ElementId, Field};
-use msformat::model::Sym;
-use msformat::project::rec_index;
-use msformat::session::xref::que_slots;
 use msplc::layout::layout;
 use msplc::{Catalog, ModuleType, PlcProject, Station};
 use msproject::plcsymbols::{self as ps, PlcRole};
@@ -271,7 +268,7 @@ pub fn place(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
 /// Ein SPS-Symbol im Schema.
 #[derive(Clone, Debug)]
 struct Drawn {
-    sym: i64,
+    sym: kxmodel::PlacementId,
     page: i64,
     role: PlcRole,
     /// Kennzeichen ohne Vorzeichen, gross („A1.3“), Anlage und Ort
@@ -286,16 +283,15 @@ struct Drawn {
 /// Alle SPS-Symbole des Projekts (aus der Projektdatei, ohne Blätter zu laden).
 fn drawn(w: &Workspace) -> Vec<Drawn> {
     let Some(s) = w.session.as_ref() else { return vec![] };
-    let Some(p) = s.project() else { return vec![] };
-    let pages: HashMap<i64, i64> = p.pages.iter().map(|x| (x.index, x.num)).collect();
-    p.symbols()
-        .filter_map(|r| {
-            let sign = r.get_str("sign")?.trim().to_string();
-            let role = ps::role_of(&sign).filter(|_| ps::is_plc_symbol(&sign))?;
-            let page = *pages.get(&r.get_str("pge")?.trim().parse::<i64>().ok()?)?;
-            let ken = r.get_str("ken").and_then(|k| k.trim().parse::<i64>().ok()).and_then(|k| p.ken(k));
-            let g = |k: &str| ken.and_then(|x| x.get_str(k)).map(|v| v.trim().to_string()).unwrap_or_default();
-            Some(Drawn { sym: rec_index(r), page, role, txt: g("txt").to_uppercase(), anl: g("anl"), ort: g("ort"), lage: r.get_str("lage").unwrap_or_default().trim().to_string(), sign })
+    let devs = s.devices();
+    devs.placements()
+        .iter()
+        .filter(|p| p.page != 0)
+        .filter_map(|p| {
+            let role = ps::role_of(&p.symbol).filter(|_| ps::is_plc_symbol(&p.symbol))?;
+            let dev = p.device.and_then(|d| devs.device(d));
+            let g = |f: fn(&kxmodel::Device) -> &String| dev.map(|d| f(d).clone()).unwrap_or_default();
+            Some(Drawn { sym: p.id, page: p.page, role, txt: g(|d| &d.tag).to_uppercase(), anl: g(|d| &d.plant), ort: g(|d| &d.place), lage: p.location.clone(), sign: p.symbol.clone() })
         })
         .collect()
 }
@@ -304,7 +300,7 @@ fn drawn(w: &Workspace) -> Vec<Drawn> {
 #[derive(Default)]
 pub(crate) struct DrawnIndex {
     /// Lage je Symbolnummer (Station und Karte sind an ihr Symbol gebunden)
-    pub by_sym: HashMap<i64, String>,
+    pub by_sym: HashMap<kxmodel::PlacementId, String>,
     pub stations: HashMap<String, String>,
     pub cards: HashMap<String, String>,
     pub channels: HashMap<(String, String), String>,
@@ -315,7 +311,7 @@ impl DrawnIndex {
         self.cards.get(&core(tag)).cloned().unwrap_or_default()
     }
     /// Lage über die Bindung, sonst über das Kennzeichen
-    pub fn bound(&self, sym: Option<i64>, tag: &str, card: bool) -> String {
+    pub fn bound(&self, sym: Option<kxmodel::PlacementId>, tag: &str, card: bool) -> String {
         sym.and_then(|s| self.by_sym.get(&s).cloned()).unwrap_or_else(|| if card { self.card(tag) } else { self.stations.get(&core(tag)).cloned().unwrap_or_default() })
     }
     pub fn channel(&self, tag: &str, ch: &str) -> String {
@@ -372,8 +368,8 @@ fn home(all: &[Drawn], st: &Station, slots: &[String]) -> Option<(String, String
 }
 
 /// Objekte eines gesetzten Symbols auf seinem Blatt: Index je Feldart, Anschlüsse in Reihenfolge.
-fn parts(w: &Workspace, page: i64, sym: i64) -> (HashMap<Field, ElementId>, Vec<ElementId>) {
-    w.session.as_ref().and_then(|s| s.model(page)).map(|m| m.parts_of(sym.dev())).map(|(f, pins)| (f.into_iter().collect(), pins)).unwrap_or_default()
+fn parts(w: &Workspace, page: i64, sym: kxmodel::PlacementId) -> (HashMap<Field, ElementId>, Vec<ElementId>) {
+    w.session.as_ref().and_then(|s| s.model(page)).map(|m| m.parts_of(sym)).map(|(f, pins)| (f.into_iter().collect(), pins)).unwrap_or_default()
 }
 
 fn text_of(w: &Workspace, page: i64, i: ElementId) -> String {
@@ -395,7 +391,7 @@ fn put(w: &mut Workspace, page: i64, i: Option<ElementId>, t: &str) -> bool {
 
 /// Ist das Symbol schon gezeichnet? Jede Station, Karte und jeder Kanal hat genau eine Darstellung dieser Art
 /// (Hauptdarstellung einmal, Kanal einmal). Gibt den Ort zurück.
-fn already(w: &Workspace, st: &Station, b: &PlcBind, skip: Option<i64>) -> Option<String> {
+fn already(w: &Workspace, st: &Station, b: &PlcBind, skip: Option<kxmodel::PlacementId>) -> Option<String> {
     let txt = match b.slot {
         None => core(&st.tag),
         Some(s) => core(&st.module_tag(s)),
@@ -520,8 +516,8 @@ fn drop_deleted(w: &mut Workspace, strict: bool) -> usize {
     let Some(before) = w.kp.as_ref().map(|k| k.plc.clone()) else { return 0 };
     let types = symbol_types();
     let cat = plc_catalog();
-    let here: HashMap<i64, (PlcRole, String)> = drawn(w).into_iter().map(|d| (d.sym, (d.role, types.get(&d.sign).cloned().unwrap_or_default()))).collect();
-    let valid = |sym: i64, role: PlcRole, typ: &str| here.get(&sym).is_some_and(|(r, t)| *r == role && (!strict || t.is_empty() || t == typ));
+    let here: HashMap<kxmodel::PlacementId, (PlcRole, String)> = drawn(w).into_iter().map(|d| (d.sym, (d.role, types.get(&d.sign).cloned().unwrap_or_default()))).collect();
+    let valid = |sym: kxmodel::PlacementId, role: PlcRole, typ: &str| here.get(&sym).is_some_and(|(r, t)| *r == role && (!strict || t.is_empty() || t == typ));
     let mut proj = before.clone();
     // im Schema getauscht: der Typ folgt dem Symbol
     if !strict {
@@ -601,7 +597,7 @@ fn bind_identity(w: &mut Workspace) -> usize {
     //    nicht die alte SPS „-A1“ eines anderen Typs
     let types = symbol_types();
     let same_typ = |d: &Drawn, typ: &str| types.get(&d.sign).is_none_or(|t| t == typ);
-    let mut bound: std::collections::HashSet<i64> = proj.stations.iter().flat_map(|st| st.sym.into_iter().chain(st.modules.iter().filter_map(|p| p.sym))).collect();
+    let mut bound: std::collections::HashSet<kxmodel::PlacementId> = proj.stations.iter().flat_map(|st| st.sym.into_iter().chain(st.modules.iter().filter_map(|p| p.sym))).collect();
     for (k, st) in proj.stations.iter_mut().enumerate() {
         let role = role_of_station(st);
         let old = before.stations.get(k).filter(|o| o.id == st.id);
@@ -631,7 +627,7 @@ fn bind_identity(w: &mut Workspace) -> usize {
         }
     }
     // 3. Kennzeichen, die frühere Fassungen fest gemacht haben (-A1, -A1.2): wieder frei für die Pfadregel
-    let plc_kens: Vec<i64> = {
+    let plc_kens: Vec<kxmodel::DeviceId> = {
         let s = w.session.as_ref();
         all.iter().filter(|d| d.role != PlcRole::Channel && auto_tag(&d.txt)).filter_map(|d| s.and_then(|s| msproject::xrefs::ken_of_sym(s, d.sym))).collect()
     };
@@ -654,7 +650,7 @@ pub(crate) fn follow_renumbering(w: &mut Workspace) {
     let Some(map) = w.session.as_mut().and_then(|s| s.sym_renumbered.take()) else { return };
     let Some(kp) = w.kp.as_mut() else { return };
     let mut changed = false;
-    let mut remap = |v: &mut Option<i64>| {
+    let mut remap = |v: &mut Option<kxmodel::PlacementId>| {
         if let Some(old) = *v {
             let new = map.get(&old).copied();
             if new != Some(old) {
@@ -689,12 +685,12 @@ fn boxes_follow_cards(w: &mut Workspace) -> usize {
     let cat = plc_catalog();
     let Some(proj) = w.kp.as_ref().map(|k| k.plc.clone()) else { return 0 };
     let all = drawn(w);
-    let mut jobs: Vec<(i64, i64, String, String)> = Vec::new();
+    let mut jobs: Vec<(i64, kxmodel::PlacementId, String, String)> = Vec::new();
     for c in all.iter().filter(|d| d.role == PlcRole::Card && !d.txt.is_empty()) {
         let Some((id, slot)) = card_of(&cat, &proj, &c.txt) else { continue };
         let st = proj.station(id).expect("card_of liefert Stationen des Projekts");
         let Some(m) = msplc::assign::module_type(&cat, st, &layout(&cat, st), slot) else { continue };
-        let slots = w.session.as_ref().and_then(|s| s.project()).and_then(|p| p.sym(c.sym)).map(que_slots).unwrap_or_default();
+        let slots = w.session.as_ref().and_then(|s| s.devices().placement(c.sym).map(|p| p.slots.clone())).unwrap_or_default();
         for (i, (_, b)) in slots.iter().enumerate() {
             let (Some(b), Some(ch)) = (b, ps::slot_channel(m, i)) else { continue };
             let Some(bd) = all.iter().find(|d| d.sym == *b && d.role == PlcRole::Channel) else { continue };
@@ -782,7 +778,7 @@ pub fn sync(w: &mut Workspace) -> usize {
                 let card = all.iter().find(|c| c.role == PlcRole::Card && c.txt == d.txt && c.anl == d.anl && c.ort == d.ort);
                 let want = ps::channel_slot(m, &ch.name);
                 if let (Some(c), Some(i)) = (card, want) {
-                    let here = w.session.as_ref().and_then(|s| s.project()).and_then(|p| p.sym(c.sym)).map(|r| que_slots(r).get(i).map(|x| x.1) == Some(Some(d.sym))).unwrap_or(false);
+                    let here = w.session.as_ref().and_then(|s| s.devices().placement(c.sym).map(|p| p.slots.get(i).map(|x| x.1) == Some(Some(d.sym)))).unwrap_or(false);
                     if !here {
                         let s = w.session.as_mut().expect("Schema offen");
                         if s.assign_contact_at(d.sym, i).is_some() {
@@ -814,7 +810,7 @@ pub fn sync(w: &mut Workspace) -> usize {
                 n += put(w, d.page, f.get(&Field::Desc).copied(), &st.name) as usize;
                 n += put(w, d.page, f.get(&Field::Text(4)).copied(), &bus) as usize;
                 // Zeile k = Steckplatz k der CPU: zeigt auf die Übersicht der Karte dort
-                let rows = w.session.as_ref().and_then(|s| s.project()).and_then(|p| p.sym(d.sym)).map(|r| que_slots(r).len()).unwrap_or(0);
+                let rows = w.session.as_ref().and_then(|s| s.devices().placement(d.sym).map(|p| p.slots.len())).unwrap_or(0);
                 for k in 0..rows {
                     let tag = core(&st.module_tag(k as u16));
                     let filled = st.module_at(k as u16).is_some();
@@ -854,7 +850,7 @@ pub(crate) fn apply_bind(w: &mut Workspace, page: i64, range: &[ElementId], b: &
     };
     let Some(st) = w.kp.as_ref().and_then(|k| k.plc.station(b.station)).cloned() else { return "Station gibt es nicht mehr.".into() };
     let l = layout(&cat, &st);
-    let Some(sym) = w.session.as_ref().and_then(|s| s.model(page)).and_then(|m| m.placement_of(range.iter().copied()).map(|x| x.sym())) else {
+    let Some(sym) = w.session.as_ref().and_then(|s| s.model(page)).and_then(|m| m.placement_of(range.iter().copied())) else {
         return String::new();
     };
     let all = drawn(w);
@@ -973,7 +969,7 @@ pub(crate) fn orphans(w: &Workspace) -> usize {
     }
 }
 
-fn is_bound(proj: &PlcProject, sym: i64) -> bool {
+fn is_bound(proj: &PlcProject, sym: kxmodel::PlacementId) -> bool {
     proj.stations.iter().any(|st| st.sym == Some(sym) || st.modules.iter().any(|p| p.sym == Some(sym)))
 }
 
@@ -1015,7 +1011,7 @@ pub(crate) fn on_principle(w: &Workspace) -> Vec<i64> {
 /// Eine Kanal-Box im Schema ohne Kanal (aus den Symbolen gesetzt, kopiert, Karte entfernt).
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct LooseBox {
-    pub sym: i64,
+    pub sym: kxmodel::PlacementId,
     pub page: i64,
     pub lage: String,
     /// Kartenübersicht, die in keiner SPS steckt (sonst: Kanal-Box ohne Kanal)
@@ -1074,13 +1070,13 @@ pub(crate) fn loose(w: &Workspace) -> Vec<LooseBox> {
 /// `plc.select`: Kanal-Box (`sym=…`) wählen und hinspringen.
 pub fn select(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let args = parse_args(arg);
-    let Some(sym) = get(&args, &["sym"]).and_then(|s| s.trim().parse::<i64>().ok()) else { return out(w, false, "sym fehlt.", vec![]) };
+    let Some(sym) = get(&args, &["sym"]).and_then(|s| s.parse::<kxmodel::PlacementId>().ok()) else { return out(w, false, "sym fehlt.", vec![]) };
     let Some(d) = drawn(w).into_iter().find(|d| d.sym == sym) else { return out(w, false, "Symbol nicht gefunden.", vec![]) };
     let _ = w.session.as_mut().map(|s| s.ensure_loaded(d.page));
     let Some(m) = w.session.as_ref().and_then(|s| s.model(d.page)) else { return out(w, false, "Symbol nicht gefunden.", vec![]) };
-    let sel: Vec<ElementId> = match m.placement(sym.dev()) {
+    let sel: Vec<ElementId> = match m.placement(sym) {
         Some(dev) => dev.members.clone(),
-        None => m.texts_of(sym.dev()).map(|t| t.id).collect(),
+        None => m.texts_of(sym).map(|t| t.id).collect(),
     };
     if sel.is_empty() {
         return out(w, false, "Symbol nicht gefunden.", vec![]);
@@ -1117,8 +1113,8 @@ pub(crate) fn adopt(w: &mut Workspace) -> Vec<String> {
     bind_identity(w);
     let all = drawn(w);
     let mut proj = w.kp.as_ref().expect("ensure_kp").plc.clone();
-    let bound: std::collections::HashSet<i64> = proj.stations.iter().flat_map(|st| st.sym.into_iter().chain(st.modules.iter().filter_map(|p| p.sym))).collect();
-    let mut retag: Vec<(i64, i64, String, String, String)> = Vec::new();
+    let bound: std::collections::HashSet<kxmodel::PlacementId> = proj.stations.iter().flat_map(|st| st.sym.into_iter().chain(st.modules.iter().filter_map(|p| p.sym))).collect();
+    let mut retag: Vec<(i64, kxmodel::PlacementId, String, String, String)> = Vec::new();
     // 1. Stationssymbole: eine Station je Symbol, Kennzeichen aus dem Blatt
     for d in all.iter().filter(|d| d.role == PlcRole::Station && !bound.contains(&d.sym)) {
         let Some(m) = types.get(&d.sign).and_then(|t| cat.get(t)) else { continue };
@@ -1238,13 +1234,13 @@ pub(crate) struct PlugTarget {
 }
 
 /// Typ der Karte eines Kartensymbols.
-fn card_type(w: &Workspace, sym: i64) -> Option<ModuleType> {
-    let sign = w.session.as_ref()?.project()?.sym(sym)?.get_str("sign")?.trim().to_string();
+fn card_type(w: &Workspace, sym: kxmodel::PlacementId) -> Option<ModuleType> {
+    let sign = w.session.as_ref()?.devices().placement(sym)?.symbol.clone();
     let t = symbol_types().get(&sign).cloned()?;
     plc_catalog().get(&t).cloned()
 }
 
-pub(crate) fn plug_targets(w: &Workspace, sym: i64) -> Vec<PlugTarget> {
+pub(crate) fn plug_targets(w: &Workspace, sym: kxmodel::PlacementId) -> Vec<PlugTarget> {
     let cat = plc_catalog();
     let Some(m) = card_type(w, sym) else { return vec![] };
     let proj = w.kp.as_ref().map(|k| k.plc.clone()).unwrap_or_default();
@@ -1430,9 +1426,9 @@ pub struct ChannelChoice {
 }
 
 /// Alle Kanäle aller Karten für die gewählte Box: Form, Belegung, wo gezeichnet.
-fn choices(w: &Workspace, cat: &Catalog, proj: &PlcProject, sign: &str, sym: i64, tag: &str, channel: &str) -> Vec<ChannelChoice> {
+fn choices(w: &Workspace, cat: &Catalog, proj: &PlcProject, sign: &str, sym: kxmodel::PlacementId, tag: &str, channel: &str) -> Vec<ChannelChoice> {
     let idx = drawn_index(w);
-    let here = w.session.as_ref().and_then(|s| s.project()).and_then(|p| p.sym(sym)).map(|r| r.get_str("lage").unwrap_or_default().trim().to_string()).unwrap_or_default();
+    let here = w.session.as_ref().and_then(|s| s.devices().placement(sym).map(|p| p.location.clone())).unwrap_or_default();
     let mut v = Vec::new();
     for st in &proj.stations {
         let l = layout(cat, st);
@@ -1464,10 +1460,15 @@ fn choices(w: &Workspace, cat: &Catalog, proj: &PlcProject, sign: &str, sym: i64
     v
 }
 
-fn selected_sym(w: &Workspace) -> Option<(i64, i64)> {
+fn selected_sym(w: &Workspace) -> Option<(i64, kxmodel::PlacementId)> {
     let m = w.session.as_ref()?.model(w.sel_page)?;
-    let sym = m.device_of(*w.selection.first()?)?.placement?.sym();
+    let sym = m.device_of(*w.selection.first()?)?.placement?;
     Some((w.sel_page, sym))
+}
+
+/// Box einer EWF-eigenen Kanalzeile (`LAbb_*`): verknüpfte Darstellung eines Verweises oder Kanals.
+pub(crate) fn native_box(p: &kxmodel::PlacementInfo) -> bool {
+    p.role == kxmodel::Role::Linked && matches!(p.class, kxmodel::Class::PlcChannel | kxmodel::Class::Break)
 }
 
 /// Doppelklick: liegt eine Kanal-Box unter dem Zeiger, wird sie gewählt und `true` zurückgegeben (die Oberfläche
@@ -1477,6 +1478,7 @@ pub(crate) fn pick_box_at(w: &mut Workspace, ev: &crate::draw::tools::InputEv) -
     let found = {
         let Some(s) = w.session.as_ref() else { return false };
         let Some(m) = s.model(ev.page) else { return false };
+        let devs = s.devices();
         // auf eine Linie oder einen Text der Box, sonst irgendwo in ihren Rahmen (man klickt in die Mitte)
         let inside = || {
             items.iter().find_map(|it| match (&it.prim, it.obj) {
@@ -1484,10 +1486,12 @@ pub(crate) fn pick_box_at(w: &mut Workspace, ev: &crate::draw::tools::InputEv) -
                     let (x0, x1) = pts.iter().fold((f64::MAX, f64::MIN), |a, p| (a.0.min(p[0]), a.1.max(p[0])));
                     let (y0, y1) = pts.iter().fold((f64::MAX, f64::MIN), |a, p| (a.0.min(p[1]), a.1.max(p[1])));
                     let on = (x0..=x1).contains(&ev.x) && (y0..=y1).contains(&ev.y);
-                    let plc = m.device_of(o).filter(|d| d.symbol == o).and_then(|d| d.placement.map(|x| x.sym())).and_then(|sym| s.project()?.sym(sym)).is_some_and(|r| {
-                        let g = r.get_str("sign").unwrap_or_default();
-                        (ps::role_of(g.trim()) == Some(PlcRole::Channel) && ps::is_plc_symbol(g.trim())) || r.get_str("kind").is_some_and(|k| k.trim().starts_with("LAbb_"))
-                    });
+                    let plc = m
+                        .device_of(o)
+                        .filter(|d| d.symbol == o)
+                        .and_then(|d| d.placement)
+                        .and_then(|sym| devs.placement(sym))
+                        .is_some_and(|p| (ps::role_of(&p.symbol) == Some(PlcRole::Channel) && ps::is_plc_symbol(&p.symbol)) || native_box(p));
                     (on && plc).then_some(o)
                 }
                 _ => None,
@@ -1495,11 +1499,9 @@ pub(crate) fn pick_box_at(w: &mut Workspace, ev: &crate::draw::tools::InputEv) -
         };
         let as_box = |o: ElementId| {
             let d = m.device_of(o)?;
-            let sym = d.placement?.sym();
-            let rec = s.project().and_then(|p| p.sym(sym));
-            let sign = rec.and_then(|r| r.get_str("sign")).unwrap_or_default();
-            let sign = sign.trim();
-            let native = rec.and_then(|r| r.get_str("kind")).is_some_and(|k| k.trim().starts_with("LAbb_"));
+            let p = devs.placement(d.placement?)?;
+            let sign = p.symbol.as_str();
+            let native = native_box(p);
             ((ps::is_plc_symbol(sign) && ps::role_of(sign) == Some(PlcRole::Channel)) || native).then(|| d.members.clone())
         };
         crate::base::geometry::hit(&items, [ev.x, ev.y], ev.tol * 1.5, |o| m.has(o)).and_then(as_box).or_else(|| inside().and_then(as_box))
@@ -1523,7 +1525,7 @@ pub fn selection(w: &Workspace) -> Option<PlcSelection> {
     let proj = w.kp.as_ref().map(|k| k.plc.clone()).unwrap_or_default();
     let (f, _) = parts(w, page, sym);
     let channel = f.get(&Field::Desc).map(|i| text_of(w, page, *i)).unwrap_or_default().trim().to_string();
-    let sign = w.session.as_ref()?.project()?.sym(sym)?.get_str("sign").unwrap_or_default().trim().to_string();
+    let sign = w.session.as_ref()?.devices().placement(sym)?.symbol.clone();
     let (station, slot) = match d.role {
         PlcRole::Station => (proj.stations.iter().find(|s| core(&s.tag) == d.txt).map(|s| s.id), None),
         // eine Karte über ihre Bindung ans Symbol, sonst (und Boxen) über das Kennzeichen
@@ -1536,7 +1538,7 @@ pub fn selection(w: &Workspace) -> Option<PlcSelection> {
             .or_else(|| card_of(&cat, &proj, &d.txt).map(|(a, b)| (Some(a), Some(b))))
             .unwrap_or((None, None)),
     };
-    let linked = d.role == PlcRole::Channel && w.session.as_ref().and_then(|s| s.project()).and_then(|p| p.sym(sym)).and_then(msformat::session::xref::master_of).is_some();
+    let linked = d.role == PlcRole::Channel && w.session.as_ref().and_then(|s| s.devices().placement(sym)?.master).is_some();
     let role = match d.role {
         PlcRole::Station => "station",
         PlcRole::Card => "karte",
@@ -1591,7 +1593,7 @@ pub fn link(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         Ok(x) => x,
         Err(e) => return out(w, false, e, vec![]),
     };
-    let sign = selected_sym(w).and_then(|(_, s)| w.session.as_ref()?.project()?.sym(s)?.get_str("sign")).unwrap_or_default();
+    let sign = selected_sym(w).and_then(|(_, s)| Some(w.session.as_ref()?.devices().placement(s)?.symbol.clone())).unwrap_or_default();
     // die Richtung muss passen (DI-Box nur auf Eingänge, DO-Box nur auf Ausgänge); die Form wird getauscht
     if let (Some(slot), Some(c)) = (b.slot, &b.channel) {
         let kind = msplc::assign::module_type(&cat, &st, &layout(&cat, &st), slot).and_then(|m| m.channel(c)).map(|ch| ch.kind);
@@ -1618,7 +1620,7 @@ pub fn link(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         w.rollback();
         return out(w, false, "Auswahl ist verloren gegangen.", vec![]);
     };
-    let range = w.session.as_ref().and_then(|s| s.model(page)).and_then(|m| m.placement(sym.dev()).map(|d| d.members.clone()));
+    let range = w.session.as_ref().and_then(|s| s.model(page)).and_then(|m| m.placement(sym).map(|d| d.members.clone()));
     let Some(range) = range else {
         w.rollback();
         return out(w, false, "Symbol nicht gefunden.", vec![]);
@@ -1767,14 +1769,14 @@ pub fn sheet(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
 /// Graue Hinweise in leeren Feldern der SPS-Symbole eines Blatts (nur Bildschirm).
 pub fn hints(w: &Workspace, page: i64) -> Vec<msformat::draw::Item> {
     let Some(s) = w.session.as_ref() else { return vec![] };
-    let (Some(d), Some(m), Some(p)) = (s.doc(page), s.model(page), s.project()) else { return vec![] };
-    let roles: HashMap<i64, PlcRole> = p.symbols().filter_map(|r| Some((rec_index(r), ps::role_of(r.get_str("sign")?.trim())?))).collect();
+    let (Some(d), Some(m)) = (s.doc(page), s.model(page)) else { return vec![] };
+    let roles: HashMap<kxmodel::PlacementId, PlcRole> = s.devices().on_page(page).filter_map(|p| Some((p.id, ps::role_of(&p.symbol)?))).collect();
     if roles.is_empty() {
         return vec![];
     }
     let mut out = Vec::new();
     for t in m.dev_texts().filter(|t| t.text.trim().is_empty()) {
-        let Some(role) = t.placement.and_then(|x| roles.get(&x.sym())) else { continue };
+        let Some(role) = t.placement.and_then(|x| roles.get(&x)) else { continue };
         let Some(label) = ps::hint(*role, &t.field) else { continue };
         if let Some(prim) = d.obj(t.id).and_then(|o| msformat::draw::hint_prim(o, label)) {
             out.push(msformat::draw::Item { prim, obj: Some(t.id) });

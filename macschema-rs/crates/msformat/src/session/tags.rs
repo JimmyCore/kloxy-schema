@@ -294,7 +294,8 @@ impl Session {
     /// one strip/cable (`ken`) or all, in order page / height / left to right.
     /// Names that are not numbers (N, PE …) are skipped when `only_numbered`.
     /// `reserve`: names equal to it are counted but kept.
-    pub fn number_terminals(&mut self, family: &str, ken: Option<i64>, start: i64, only_numbered: bool, reserve: &str) -> std::io::Result<usize> {
+    pub fn number_terminals(&mut self, family: &str, ken: Option<kxmodel::DeviceId>, start: i64, only_numbered: bool, reserve: &str) -> std::io::Result<usize> {
+        let ken = ken.map(|k| k.as_i64());
         let nums: Vec<i64> = self.page_list().iter().map(|p| p.0).collect();
         for n in &nums {
             self.ensure_loaded(*n)?;
@@ -442,9 +443,10 @@ impl Session {
     }
 
     /// Tags (Ken) of terminal strips / cables: (ken index, text).
-    pub fn strips(&self, family: &str) -> Vec<(i64, String)> {
+    pub fn strips(&self, family: &str) -> Vec<(kxmodel::DeviceId, String)> {
         let Some(p) = self.project() else { return vec![] };
-        let mut v: Vec<(i64, String)> = p.kens().filter(|r| r.get_str("kind").map(|k| k.ends_with(family)).unwrap_or(false)).map(|r| (rec_index(r), r.get_str("txt").unwrap_or_default())).collect();
+        let mut v: Vec<(kxmodel::DeviceId, String)> =
+            p.kens().filter(|r| r.get_str("kind").map(|k| k.ends_with(family)).unwrap_or(false)).map(|r| (crate::devices::device_id(rec_index(r)), r.get_str("txt").unwrap_or_default())).collect();
         v.sort_by(|a, b| a.1.cmp(&b.1));
         v
     }

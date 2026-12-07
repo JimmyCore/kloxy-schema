@@ -77,14 +77,14 @@ fn a_symbol_of_the_tree_is_found_on_its_sheet_and_nowhere_else() {
         let m = w.session.as_ref().unwrap().model(page).unwrap();
         let pos: Vec<usize> = ids.iter().map(|i| m.pos_of(*i).unwrap()).collect();
         assert!(pos.windows(2).all(|p| p[1] == p[0] + 1), "eine Gruppe liegt am Stück");
-        assert!(ids.iter().filter_map(|i| doc.obj(*i)).any(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(r.sym)));
+        assert!(ids.iter().filter_map(|i| doc.obj(*i)).any(|o| o.raw_kind() == "Symb" && o.raw_int("sym").map(msformat::devices::placement_id) == Some(r.sym)));
         // auf einem anderen Blatt gibt es dieses Symbol nicht
         let other = w.session.as_ref().unwrap().page_list().iter().map(|p| p.0).find(|n| *n != page).unwrap();
         assert!(w.locate_symbol(other, r.sym).is_empty());
     }
     assert!(checked >= 5, "nur {checked} Symbole gefunden");
-    assert!(w.locate_symbol(999, 1).is_empty());
-    assert!(w.locate_symbol(12, -5).is_empty());
+    assert!(w.locate_symbol(999, msformat::devices::placement_id(1)).is_empty());
+    assert!(w.locate_symbol(12, msformat::devices::placement_id(-5)).is_empty());
 }
 
 #[test]

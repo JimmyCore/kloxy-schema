@@ -165,7 +165,7 @@ pub struct ChanFinding {
     /// label of the repair button and the changes it makes (none: cannot be repaired here)
     pub fix: Option<(String, Vec<TextFix>)>,
     /// the channel (Sym), its data point text and the AKS of the wired device (for [`ChanBaseline`])
-    pub sym: i64,
+    pub sym: kxmodel::PlacementId,
     pub token: Option<String>,
     pub device: Option<String>,
 }
@@ -174,11 +174,11 @@ pub struct ChanFinding {
 #[derive(Clone, Debug, Default)]
 pub struct ChanReport {
     pub findings: Vec<ChanFinding>,
-    pub tokens: HashMap<i64, Option<String>>,
+    pub tokens: HashMap<kxmodel::PlacementId, Option<String>>,
     /// AKS of every device that has one (main symbol → `L01.TF21`)
-    pub devices: HashMap<i64, String>,
+    pub devices: HashMap<kxmodel::PlacementId, String>,
     /// channel → the (first) device wired to it
-    pub wired: HashMap<i64, i64>,
+    pub wired: HashMap<kxmodel::PlacementId, kxmodel::PlacementId>,
 }
 
 /// A text field of a placed symbol.
@@ -191,7 +191,7 @@ struct Field {
 }
 
 struct ChannelInfo {
-    sym: i64,
+    sym: kxmodel::PlacementId,
     page: i64,
     symb: Option<kxmodel::ElementId>,
     at: Option<[f64; 2]>,
@@ -203,7 +203,7 @@ struct ChannelInfo {
     /// field for a new text (an empty `sTx1`)
     free: Option<Field>,
     /// wired devices (main symbols)
-    devices: Vec<i64>,
+    devices: Vec<kxmodel::PlacementId>,
 }
 
 impl Session {
@@ -221,12 +221,12 @@ impl Session {
     pub fn channel_report_with(&self, pot: &Potentials, rule: &AksRule) -> ChanReport {
         let sep = rule.sep;
         // text fields and box position of every symbol on the sheets
-        let mut fields: HashMap<i64, Vec<Field>> = HashMap::new();
-        let mut symb: HashMap<i64, (i64, kxmodel::ElementId, Option<[f64; 2]>)> = HashMap::new();
+        let mut fields: HashMap<kxmodel::PlacementId, Vec<Field>> = HashMap::new();
+        let mut symb: HashMap<kxmodel::PlacementId, (i64, kxmodel::ElementId, Option<[f64; 2]>)> = HashMap::new();
         for (num, _) in self.page_list() {
             let Some(doc) = self.doc(num) else { continue };
             for (i, o) in doc.ids().into_iter().map(kxmodel::ElementId::from_u32).zip(&doc.objects) {
-                let Some(s) = o.raw_int("sym").filter(|s| *s > 0) else { continue };
+                let Some(s) = o.raw_int("sym").filter(|s| *s > 0).map(crate::devices::placement_id) else { continue };
                 let k = o.raw_kind();
                 if k == "Symb" {
                     let at = o.raw_nums("pt").filter(|v| v.len() >= 2).map(|v| [v[0], v[1]]);
@@ -236,9 +236,9 @@ impl Session {
                 }
             }
         }
-        let kind_of = |s: i64| pot.kinds.get(&s).map(|k| k.as_str()).unwrap_or("");
+        let kind_of = |s: kxmodel::PlacementId| pot.kinds.get(&s).map(|k| k.as_str()).unwrap_or("");
         // who is on which potential
-        let mut by_pot: HashMap<usize, Vec<i64>> = HashMap::new();
+        let mut by_pot: HashMap<usize, Vec<kxmodel::PlacementId>> = HashMap::new();
         for (sym, pins) in &pot.sym_pins {
             for (pg, net, _) in pins {
                 if let Some(p) = pot.of_net.get(&(*pg, *net)) {
@@ -247,14 +247,14 @@ impl Session {
             }
         }
         // the AKS of a device: its own fields, then those of its sub-symbols
-        let mut subs: HashMap<i64, Vec<i64>> = HashMap::new();
+        let mut subs: HashMap<kxmodel::PlacementId, Vec<kxmodel::PlacementId>> = HashMap::new();
         for s in pot.kinds.keys() {
             let r = super::sim::root_of(pot, *s);
             if r != *s {
                 subs.entry(r).or_default().push(*s);
             }
         }
-        let device_aks = |d: i64| -> Option<Aks> {
+        let device_aks = |d: kxmodel::PlacementId| -> Option<Aks> {
             let mut syms = vec![d];
             let mut more = subs.get(&d).cloned().unwrap_or_default();
             more.sort();
@@ -266,7 +266,7 @@ impl Session {
         };
 
         // the channels
-        let mut chans: Vec<i64> = pot.kinds.iter().filter(|(_, k)| is_channel_kind(k)).map(|(s, _)| *s).collect();
+        let mut chans: Vec<kxmodel::PlacementId> = pot.kinds.iter().filter(|(_, k)| is_channel_kind(k)).map(|(s, _)| *s).collect();
         chans.sort();
         let mut infos: Vec<ChannelInfo> = Vec::new();
         for c in chans {
@@ -284,7 +284,7 @@ impl Session {
             let point = fs.iter().find_map(|f| find_aks(&f.text, rule, true).map(|(a, t)| (f.clone(), a, t)));
             let free = fs.iter().find(|f| f.kind == "sTx1" && f.text.trim().is_empty()).cloned();
             // wired devices
-            let mut devices: Vec<i64> = Vec::new();
+            let mut devices: Vec<kxmodel::PlacementId> = Vec::new();
             for (pg, net, _) in pot.sym_pins.get(&c).into_iter().flatten() {
                 let Some(p) = pot.of_net.get(&(*pg, *net)) else { continue };
                 for s in by_pot.get(p).into_iter().flatten() {
@@ -325,12 +325,12 @@ impl Session {
             n
         };
 
-        let tag = |s: i64| self.tag_of_sym(s, symb.get(&s).map(|x| x.0).unwrap_or(0));
+        let tag = |s: kxmodel::PlacementId| self.tag_of(s, symb.get(&s).map(|x| x.0).unwrap_or(0));
         let chan_name = |i: &ChannelInfo| -> String {
             let addr = fields.get(&i.sym).and_then(|fs| fs.iter().find(|f| f.kind == "sBez")).map(|f| f.text.split_whitespace().next().unwrap_or("").to_string()).unwrap_or_default();
             if addr.is_empty() || addr.contains('#') {
                 // no channel address: name it by its place (sheet.path)
-                let lage = self.project().and_then(|p| p.sym(i.sym)).and_then(|r| r.get_str("lage")).map(|l| l.trim().to_string()).filter(|l| !l.is_empty());
+                let lage = self.devices().placement(i.sym).map(|p| p.location.clone()).filter(|l| !l.is_empty());
                 match lage {
                     Some(l) => format!("Kanal bei {l}"),
                     None => format!("Kanal auf Blatt {}", i.page),
@@ -348,7 +348,7 @@ impl Session {
             if let Some((f, _, _)) = &i.point {
                 objs.push(f.obj);
             }
-            let with_aks: Vec<(i64, Aks)> = i.devices.iter().filter_map(|d| device_aks(*d).map(|a| (*d, a))).collect();
+            let with_aks: Vec<(kxmodel::PlacementId, Aks)> = i.devices.iter().filter_map(|d| device_aks(*d).map(|a| (*d, a))).collect();
             let token = i.point.as_ref().map(|p| p.2.clone());
             let device = with_aks.first().map(|(_, a)| a.prefix(sep));
             let mk =
@@ -521,8 +521,8 @@ impl Session {
 #[derive(Clone, Debug, Default)]
 pub struct ChanBaseline {
     seen: HashSet<(i64, ChanKind, Option<String>, Option<String>)>,
-    tokens: HashMap<i64, Option<String>>,
-    devices: HashMap<i64, String>,
+    tokens: HashMap<kxmodel::PlacementId, Option<String>>,
+    devices: HashMap<kxmodel::PlacementId, String>,
 }
 
 impl ChanBaseline {

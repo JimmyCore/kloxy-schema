@@ -193,7 +193,7 @@ fn devices_move_on_and_between_rails() {
     s.save().unwrap();
     verify(&dir, 0);
     // unknown device / rail
-    assert!(s.move_cabinet_device("3E2", 999, CabMove::Left).is_err());
+    assert!(s.move_cabinet_device("3E2", msformat::devices::placement_id(999), CabMove::Left).is_err());
     assert!(s.move_cabinet_device("3E2", q3, CabMove::ToRail(9)).is_err());
     // and the view shows Q3 on the second rail now
     let p = Project::open(&dir).unwrap();

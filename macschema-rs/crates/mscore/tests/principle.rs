@@ -285,7 +285,7 @@ fn datapoint_command_shows_hides_and_toggles_marks_at_a_symbol() {
     let again = principle::datapoint(&mut w, Some(&format!("zeigen;blatt=24;symbol={sym};{ca}")));
     assert!(again.ok && again.message.contains("schon") && again.changed.is_empty(), "{}", again.message);
     // umschalten blendet aus; die Auswahl liefert das Symbol
-    let idx = w.session.as_ref().unwrap().doc(24).unwrap().objects.iter().position(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(sym)).unwrap();
+    let idx = w.session.as_ref().unwrap().doc(24).unwrap().objects.iter().position(|o| o.raw_kind() == "Symb" && o.raw_int("sym").map(msformat::devices::placement_id) == Some(sym)).unwrap();
     w.select(24, vec![idx]);
     let r = principle::datapoint(&mut w, Some(&ca));
     assert!(r.ok && r.message.contains("ausgeblendet"), "{}", r.message);
@@ -317,14 +317,14 @@ fn pipe_draws_a_medium_line_between_ports_as_one_undo_step() {
     for x in [300.0, 600.0] {
         let range = w.session.as_mut().unwrap().place_symbol(24, &pump, [x, 300.0], None).unwrap();
         let doc = w.session.as_ref().unwrap().doc(24).unwrap();
-        syms.push(doc.objs(&range).into_iter().find_map(|o| o.raw_int("sym").filter(|_| o.raw_kind() == "Symb")).unwrap());
+        syms.push(doc.objs(&range).into_iter().find_map(|o| o.raw_int("sym").filter(|_| o.raw_kind() == "Symb")).map(msformat::devices::placement_id).unwrap());
     }
     w.touch(24);
     // das Prinzip-Blatt hat schon eigene Symbole; zählen sollen nur unsere beiden Pumpen
-    let ports: Vec<principle::PipePort> = principle::pipe_ports(&w, 24).into_iter().filter(|p| syms.contains(&p.sym)).collect();
+    let ports: Vec<principle::PipePort> = principle::pipe_ports(&w, 24).into_iter().filter(|p| p.sym.is_some_and(|s| syms.contains(&s))).collect();
     assert_eq!(ports.len(), 4, "{ports:?}");
-    let p1 = ports.iter().filter(|p| p.sym == syms[0]).map(|p| p.pt).max_by(|a, b| a[0].total_cmp(&b[0])).unwrap(); // Druckseite der ersten Pumpe
-    let p2 = ports.iter().filter(|p| p.sym == syms[1]).map(|p| p.pt).min_by(|a, b| a[0].total_cmp(&b[0])).unwrap(); // Saugseite der zweiten
+    let p1 = ports.iter().filter(|p| p.sym == Some(syms[0])).map(|p| p.pt).max_by(|a, b| a[0].total_cmp(&b[0])).unwrap(); // Druckseite der ersten Pumpe
+    let p2 = ports.iter().filter(|p| p.sym == Some(syms[1])).map(|p| p.pt).min_by(|a, b| a[0].total_cmp(&b[0])).unwrap(); // Saugseite der zweiten
     let media = principle::media(Some(&std::env::temp_dir().join("gibt-es-nicht")));
     assert_eq!(media.len(), 16);
     assert_eq!((media[0].name.as_str(), media[0].short.as_str(), media[0].color.as_str(), media[0].index), ("Heizung Vorlauf", "HV", "#D03030", 1));
@@ -601,13 +601,13 @@ fn pipe_tool_previews_sets_the_start_and_draws_with_the_second_click_as_one_step
     for x in [300.0, 600.0] {
         let range = w.session.as_mut().unwrap().place_symbol(24, &pump, [x, 300.0], None).unwrap();
         let doc = w.session.as_ref().unwrap().doc(24).unwrap();
-        syms.push(doc.objs(&range).into_iter().find_map(|o| o.raw_int("sym").filter(|_| o.raw_kind() == "Symb")).unwrap());
+        syms.push(doc.objs(&range).into_iter().find_map(|o| o.raw_int("sym").filter(|_| o.raw_kind() == "Symb")).map(msformat::devices::placement_id).unwrap());
     }
     w.touch(24);
     w.save().unwrap();
-    let ports: Vec<principle::PipePort> = principle::pipe_ports(&w, 24).into_iter().filter(|p| syms.contains(&p.sym)).collect();
-    let p1 = ports.iter().filter(|p| p.sym == syms[0]).map(|p| p.pt).max_by(|a, b| a[0].total_cmp(&b[0])).unwrap();
-    let p2 = ports.iter().filter(|p| p.sym == syms[1]).map(|p| p.pt).min_by(|a, b| a[0].total_cmp(&b[0])).unwrap();
+    let ports: Vec<principle::PipePort> = principle::pipe_ports(&w, 24).into_iter().filter(|p| p.sym.is_some_and(|s| syms.contains(&s))).collect();
+    let p1 = ports.iter().filter(|p| p.sym == Some(syms[0])).map(|p| p.pt).max_by(|a, b| a[0].total_cmp(&b[0])).unwrap();
+    let p2 = ports.iter().filter(|p| p.sym == Some(syms[1])).map(|p| p.pt).min_by(|a, b| a[0].total_cmp(&b[0])).unwrap();
     let before = all_bytes(&mut w);
 
     // Fehler beim Einschalten: nichts ist eingeschaltet

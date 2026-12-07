@@ -28,7 +28,7 @@ fn marks_follow_the_symbol_and_the_data_points_of_the_aggregate() {
     let r = s.place_symbol(80, &pump, [400.0, 500.0], None).unwrap();
     let sym = {
         let d = s.doc(80).unwrap();
-        d.objs(&r).into_iter().find_map(|o| (o.raw_kind() == "Symb").then(|| o.raw_int("sym")).flatten()).unwrap()
+        d.objs(&r).into_iter().find_map(|o| (o.raw_kind() == "Symb").then(|| o.raw_int("sym")).flatten()).map(msformat::devices::placement_id).unwrap()
     };
     let mut plant = PlantModel::default();
     let id = plant.add_numbered("L01", "PU", "001", "Heizgruppenpumpe", &ty.meta.id, ty.meta.version, BTreeMap::new()).unwrap();

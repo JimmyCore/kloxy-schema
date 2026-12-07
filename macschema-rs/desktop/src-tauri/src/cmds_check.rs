@@ -109,7 +109,7 @@ pub async fn sim_pointer(core: State<'_, CoreHandle>, page: i64, x: f64, y: f64,
 
 /// Gerät aus der Liste bedienen.
 #[tauri::command]
-pub async fn sim_operate(core: State<'_, CoreHandle>, sym: i64, page: i64, force: bool) -> Result<SimOut, String> {
+pub async fn sim_operate(core: State<'_, CoreHandle>, sym: kxmodel::PlacementId, page: i64, force: bool) -> Result<SimOut, String> {
     core.call_r(move |c| -> Result<SimOut, String> {
         let click = c.sim_operate(sym, page, force)?;
         Ok(SimOut { click, view: c.sim_view()? })
@@ -128,7 +128,7 @@ pub async fn sim_timers(core: State<'_, CoreHandle>) -> Result<Vec<SimTimer>, St
 }
 
 #[tauri::command]
-pub async fn sim_timer_elapsed(core: State<'_, CoreHandle>, sym: i64) -> Result<SimView, String> {
+pub async fn sim_timer_elapsed(core: State<'_, CoreHandle>, sym: kxmodel::PlacementId) -> Result<SimView, String> {
     core.call_r(move |c| c.sim_timer_elapsed(sym).and_then(|_| c.sim_view())).await
 }
 

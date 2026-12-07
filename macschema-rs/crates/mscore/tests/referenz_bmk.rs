@@ -35,6 +35,11 @@ fn texts(w: &Workspace, page: i64, sym: i64, kind: &str) -> Vec<String> {
     d.objects.iter().filter(|o| o.raw_kind() == kind && o.raw_int("sym") == Some(sym)).filter_map(|o| o.text()).map(|t| t.trim().to_string()).collect()
 }
 
+/// Hauptsymbol (Symboldatensatz) des Teilsymbols `sym`.
+fn master_of(s: &msformat::session::Session, sym: i64) -> Option<i64> {
+    s.devices().placement(msformat::devices::placement_id(sym)).and_then(|p| p.master).map(|m| m.as_i64())
+}
+
 fn ken_txt(w: &Workspace, sym: i64) -> String {
     let p = w.session.as_ref().unwrap().project().unwrap();
     let k = p.sym(sym).and_then(|r| r.get_str("ken")).and_then(|k| k.trim().parse::<i64>().ok()).unwrap();
@@ -234,7 +239,7 @@ fn principle_symbol_links_natively() {
     w.follow_pending();
     {
         let s = w.session.as_ref().unwrap();
-        assert_eq!(s.master_sym(1975), Some(3161));
+        assert_eq!(master_of(s, 1975), Some(3161));
         let rec = s.project().unwrap().sym(1975).unwrap();
         assert_eq!(rec.get_str("ken").unwrap().trim(), "728");
         assert_eq!(rec.get_str("tx3").unwrap().trim(), "L01.KL11");
@@ -250,7 +255,7 @@ fn principle_symbol_links_natively() {
     // Rückgängig: wie vorher
     assert!(w.undo());
     w.follow_pending();
-    assert_eq!(w.session.as_ref().unwrap().master_sym(1975), None);
+    assert_eq!(master_of(w.session.as_ref().unwrap(), 1975), None);
     assert!(texts(&w, 40, 1975, "sKen").is_empty());
     assert_eq!(on_dev(&w), 0);
 }
@@ -278,7 +283,7 @@ fn chain_into_reference_sheet_follows_path_rule() {
     assert!(r.ok, "{}", r.message);
     w.follow_pending();
     let s = w.session.as_ref().unwrap();
-    let dev = s.master_sym(1975).expect("Teilsymbol des neuen Fühlers");
+    let dev = master_of(s, 1975).expect("Teilsymbol des neuen Fühlers");
     let tag = ken_txt(&w, dev);
     assert!(tag.starts_with("260B"), "Kennzeichen nach Blatt und Pfad: {tag}");
     let rec = s.project().unwrap().sym(dev).unwrap();
@@ -345,7 +350,7 @@ fn chain_into_reference_sheet_follows_path_rule() {
     eprintln!("SPS-Box: {} {addr:?}", texts(&w, 260, bx, "sKen")[0]);
     assert!(w.undo());
     w.follow_pending();
-    assert_eq!(w.session.as_ref().unwrap().master_sym(1975), None);
+    assert_eq!(master_of(w.session.as_ref().unwrap(), 1975), None);
     assert!(texts(&w, 40, 1975, "sKen").is_empty());
     let p = w.session.as_ref().unwrap().project().unwrap();
     assert!(p.sym(bx).is_none(), "Box weg");

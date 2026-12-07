@@ -15,12 +15,12 @@ fn follow_links() {
     let t = s.link_targets_slots(10, i);
     assert_eq!(t.len(), 1, "{t:?}");
     assert_eq!(t[0].page, 11);
-    let (pg, objs) = s.locate_sym(t[0].sym).unwrap();
+    let (pg, objs) = s.locate(t[0].placement).unwrap();
     assert_eq!(pg, 11);
     assert!(!objs.is_empty());
     // and back
     let back = s.link_targets(11, objs[0]);
-    assert!(back.iter().any(|b| b.sym == 7 && b.page == 10), "{back:?}");
+    assert!(back.iter().any(|b| b.placement == msformat::devices::placement_id(7) && b.page == 10), "{back:?}");
     // every contact mirror slot with an assigned contact leads to that contact
     let mut slots = 0;
     for n in s.page_list().iter().map(|p| p.0).collect::<Vec<_>>() {

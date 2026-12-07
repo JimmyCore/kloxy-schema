@@ -17,7 +17,6 @@ use crate::out::out;
 use crate::workspace::Workspace;
 use mscatalog::{Catalog, Product, Status};
 use msformat::library::{load_articles, symbol_article_group, Article};
-use msformat::model::Sym;
 use msformat::pricelist::{self, Row};
 use msproject::articleconn;
 use serde::{Deserialize, Serialize};
@@ -252,7 +251,7 @@ pub fn price_map(dir: Option<&Path>) -> std::collections::HashMap<String, msform
 pub struct DeviceDetail {
     pub page: i64,
     /// Gerätenummer
-    pub sym: i64,
+    pub sym: kxmodel::PlacementId,
     /// Symbol des Geräts im Blatt
     pub obj: kxmodel::ElementId,
     pub tag: String,
@@ -265,7 +264,7 @@ pub struct DeviceDetail {
     /// Teilsymbol (Kleinbuchstabe in der Art): kann einem anderen Gerät zugeordnet werden
     pub aux: bool,
     /// Hauptgerät, zu dem es gehört (Teilsymbole)
-    pub master: Option<i64>,
+    pub master: Option<kxmodel::PlacementId>,
 }
 
 /// Ein Typ zur Auswahl.
@@ -305,7 +304,7 @@ pub struct ArtPlan {
 /// Ein Kandidat für das Hauptgerät eines Hilfskontaktblocks.
 #[derive(Serialize, Clone, Debug)]
 pub struct MasterCand {
-    pub sym: i64,
+    pub sym: kxmodel::PlacementId,
     pub tag: String,
     pub page: i64,
 }
@@ -332,19 +331,20 @@ impl Workspace {
             let m = s.model(page)?;
             let found = sel.iter().find_map(|i| {
                 let d = m.device_of(*i)?;
-                let sym = d.placement.map(|x| x.sym()).filter(|x| *x > 0)?;
+                let sym = d.placement?;
                 Some((sym, d.symbol, Some(d.symbol_name.clone()).filter(|n| !n.is_empty())))
             });
             found?
         };
         let group = group_name.and_then(|id| self.book.find(&id)).and_then(|info| self.book.symbol(&info.path)).and_then(|f| symbol_article_group(&f));
         let s = self.session.as_ref()?;
-        let rec = s.project().and_then(|p| p.sym(sym));
-        let kind = rec.and_then(|r| r.get_str("kind")).unwrap_or_default().trim().to_string();
-        let name = rec.and_then(|r| r.get_str("name")).unwrap_or_default().trim().to_string();
+        let devs = s.devices();
+        let info = devs.placement(sym);
+        let name = info.map(|p| p.name.clone()).unwrap_or_default();
         let typ = articleconn::typ_of(s, page, sym);
-        let master = rec.and_then(msformat::session::xref::master_of);
-        Some(DeviceDetail { page, sym, obj, tag: s.tag_of_sym(sym, page), aux: kind.starts_with('m'), kind, typ, name, group, master })
+        let master = info.and_then(|p| p.master);
+        let aux = info.is_some_and(|p| p.role == kxmodel::Role::Part);
+        Some(DeviceDetail { page, sym, obj, tag: s.tag_of(sym, page), aux, kind: s.kind_label(sym), typ, name, group, master })
     }
 
     /// Typen zur Auswahl für das gewählte Gerät: die Artikeldaten der Hersteller (mit Gruppe des Symbols), die Firmenliste
@@ -519,7 +519,7 @@ impl Workspace {
         let cands = self.aux_candidates()?;
         let want = master.trim();
         let norm = |t: &str| t.trim().trim_start_matches(['-', '=', '+']).to_lowercase();
-        let hit = match want.parse::<i64>() {
+        let hit = match want.parse::<kxmodel::PlacementId>() {
             Ok(n) => cands.iter().find(|c| c.sym == n),
             Err(_) => cands.iter().find(|c| norm(&c.tag) == norm(want)),
         }

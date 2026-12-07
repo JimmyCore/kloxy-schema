@@ -472,7 +472,7 @@ pub fn aggregate(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
             }
             if let Some((file, at, sname)) = &sym {
                 let range = s.place_symbol(pg, file, *at, None).ok_or_else(|| d("Das Symbol liess sich nicht setzen.".into()))?;
-                let sn = range.first().and_then(|i| s.sym_of_object(pg, *i)).ok_or_else(|| d("Das Symbol hat keine Nummer.".into()))?;
+                let sn = range.first().and_then(|i| s.placement_of_object(pg, *i)).ok_or_else(|| d("Das Symbol hat keine Nummer.".into()))?;
                 let aks = aks_arg.clone().unwrap_or_else(|| format!("{anl}.{tag}"));
                 let chan = {
                     let pot = s.potentials().map_err(|e| d(e.to_string()))?;
@@ -538,11 +538,11 @@ pub fn datapoint(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         Err(e) => return out(w, false, e, vec![]),
     };
     let sym = match get(&args, &["symbol", "sym"]).map(str::trim).filter(|s| !s.is_empty()) {
-        Some(s) => match s.parse::<i64>() {
+        Some(s) => match s.parse::<kxmodel::PlacementId>() {
             Ok(n) => Some(n),
             Err(_) => return out(w, false, format!("Symbolnummer „{s}“ ist keine Zahl."), vec![]),
         },
-        None => w.sel_ids().into_iter().find_map(|i| w.session.as_ref().and_then(|s| s.sym_of_object(page, i))),
+        None => w.sel_ids().into_iter().find_map(|i| w.session.as_ref().and_then(|s| s.placement_of_object(page, i))),
     };
     let Some(sym) = sym else { return out(w, false, "Zuerst ein Symbol im Prinzipschema wählen.", vec![]) };
     if !ensure_kp(w) {

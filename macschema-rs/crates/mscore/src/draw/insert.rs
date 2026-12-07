@@ -11,7 +11,6 @@ use crate::draw::tools::Tool;
 use crate::out::{all_pages, no, ok};
 use crate::workspace::Workspace;
 use msformat::library::SymbolFile;
-use msformat::model::Sym;
 use msformat::session::swap::compatible;
 use msformat::session::{default_line_style, Session};
 use msproject::kits::{busy_heights, crossed_by, plan_missing, rail_geometry, rails_of, strip_context, Rail, KITS, RAIL_SETS};
@@ -611,7 +610,7 @@ fn selected_device(w: &Workspace) -> Result<(i64, kxmodel::ElementId, String, St
         return Err("Gerät ohne Art.".into());
     }
     let tag = d.text(&kxmodel::Field::Tag).map(|t| t.text.clone()).unwrap_or_default();
-    let name = d.placement.and_then(|id| s.project()?.sym(id.sym())?.get_str("name")).unwrap_or_default();
+    let name = d.placement.and_then(|id| s.devices().placement(id).map(|p| p.name.clone())).unwrap_or_default();
     Ok((page, d.id, x.kind(d.id).to_string(), name, tag))
 }
 

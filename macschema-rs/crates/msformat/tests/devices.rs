@@ -71,6 +71,11 @@ fn a_sensor_is_one_device_in_the_principle_diagram_and_the_schematic() {
     let d = s.devices();
     let r = d.by_tag("-104R2").expect("Fühler 104R2");
     assert_eq!(r.class, Class::Field(kxmodel::FieldKind::Sensor));
+    // wie es auf den Blättern steht: im eigenen Blatt ohne Anlage und Ort, Kennbuchstabe und Art der Hauptdarstellung
+    assert_eq!(s.device_tag(r.id, 104), "-104R2");
+    let main = d.placements_of(r.id).find(|p| p.role == Role::Main).expect("Hauptdarstellung");
+    assert_eq!((main.letter.as_str(), s.kind_label(main.id).as_str()), ("R", "MGer_R"));
+    assert_eq!(s.device_tag(kxmodel::DeviceId::from_i64(-1), 104), "");
     let pages: BTreeSet<i64> = d.placements_of(r.id).map(|p| p.page).collect();
     assert_eq!(pages, BTreeSet::from([100, 104]), "Prinzipschema und Stromlaufplan");
     // das Prinzipsymbol verweist auf die Darstellung im Stromlaufplan, beide zeigen dasselbe Gerät

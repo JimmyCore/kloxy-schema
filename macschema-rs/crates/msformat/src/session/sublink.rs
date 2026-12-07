@@ -33,17 +33,13 @@ fn num(r: &crate::raw::Record, key: &str) -> Option<i64> {
 }
 
 impl Session {
-    /// Hauptsymbol eines Teilsymbols (`sym` ausserhalb der Kontaktplätze).
-    pub fn master_sym(&self, sub: i64) -> Option<i64> {
-        master_of(self.project()?.sym(sub)?).filter(|m| *m > 0)
-    }
-
     /// Macht das Symbol `sub` zum Teilsymbol des Hauptsymbols `master`: Art `LGer` (falls es keine hat), `sym`, `ken`
     /// und die Texte `tx1`–`tx3` des Geräts; `aks` kommt in `tx3`, wenn das Gerät dort nichts hat (bei Gerät und
     /// Teilsymbol, wie im Referenzprojekt tragen beide dieselben Texte). Auf dem Blatt `Symb ref` und die Texte der
     /// vorhandenen Felder. Gibt die Felder zurück, die das Symbol nicht hat, aber etwas zeigen würden (zum Setzen mit
     /// [`Session::add_sub_fields`]).
-    pub fn link_sub(&mut self, sub: i64, master: i64, aks: Option<&str>) -> Result<Vec<&'static str>, String> {
+    pub fn link_sub(&mut self, sub: kxmodel::PlacementId, master: kxmodel::PlacementId, aks: Option<&str>) -> Result<Vec<&'static str>, String> {
+        let (sub, master) = (sub.as_i64(), master.as_i64());
         let p = self.project().ok_or("Das gibt es nur in Projekten.")?;
         let sr = p.sym(sub).ok_or("Symbol nicht gefunden.")?.clone();
         let mut mr = p.sym(master).ok_or("Gerät nicht gefunden.")?.clone();
@@ -119,12 +115,13 @@ impl Session {
                 }
             }
         }
-        self.refresh_sub_texts(sub);
-        Ok(SUB_FIELDS.into_iter().filter(|k| !have.iter().any(|h| h == k)).filter(|k| !self.sub_field_text(sub, k).is_empty()).collect())
+        self.refresh_sub_texts(crate::devices::placement_id(sub));
+        Ok(SUB_FIELDS.into_iter().filter(|k| !have.iter().any(|h| h == k)).filter(|k| !self.sub_field_text(crate::devices::placement_id(sub), k).is_empty()).collect())
     }
 
     /// Was das Feld `kind` des Teilsymbols `sub` zeigt: Kennzeichen, „/Lage“ des Hauptsymbols, Typ des Geräts, Texte.
-    pub fn sub_field_text(&self, sub: i64, kind: &str) -> String {
+    pub fn sub_field_text(&self, sub: kxmodel::PlacementId, kind: &str) -> String {
+        let sub = sub.as_i64();
         let Some(p) = self.project() else { return String::new() };
         let Some(r) = p.sym(sub) else { return String::new() };
         let master = master_of(r).filter(|m| *m > 0).and_then(|m| p.sym(m));
@@ -142,7 +139,8 @@ impl Session {
 
     /// Texte der Felder `sKen`, `sLge`, `sTyp` (Art `typ`) und `sTx1`–`sTx3` des Teilsymbols nachführen. Gibt die Zahl
     /// geänderter Felder zurück.
-    pub fn refresh_sub_texts(&mut self, sub: i64) -> usize {
+    pub fn refresh_sub_texts(&mut self, sub: kxmodel::PlacementId) -> usize {
+        let sub = sub.as_i64();
         let Some((page, objs)) = self.locate_sym_slots(sub) else { return 0 };
         let Some(d) = self.doc(page) else { return 0 };
         let mut upd: Vec<(usize, String)> = Vec::new();
@@ -156,7 +154,7 @@ impl Session {
             if k == "sTyp" && o.raw_get("kind").is_some_and(|v| v.trim() != "typ") {
                 continue;
             }
-            let want = self.sub_field_text(sub, &k);
+            let want = self.sub_field_text(crate::devices::placement_id(sub), &k);
             if o.text().unwrap_or_default() != want {
                 upd.push((i, want));
             }
@@ -180,9 +178,10 @@ impl Session {
 
     /// Setzt neue Felder an das Teilsymbol `sub` (in seine Gruppe): Art, linke untere Ecke, Schriftgrösse. Der Text
     /// kommt aus [`Session::sub_field_text`]. Gibt die Zahl gesetzter Felder zurück.
-    pub fn add_sub_fields(&mut self, sub: i64, fields: &[(&str, [f64; 2], f64)]) -> usize {
+    pub fn add_sub_fields(&mut self, sub_id: kxmodel::PlacementId, fields: &[(&str, [f64; 2], f64)]) -> usize {
+        let sub = sub_id.as_i64();
         let Some((page, _)) = self.locate_sym_slots(sub) else { return 0 };
-        let texts: Vec<String> = fields.iter().map(|f| self.sub_field_text(sub, f.0)).collect();
+        let texts: Vec<String> = fields.iter().map(|f| self.sub_field_text(sub_id, f.0)).collect();
         let Some(d) = self.doc_mut(page) else { return 0 };
         let enc = d.enc;
         let Some(si) = d.objects.iter().position(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(sub)) else { return 0 };
@@ -218,7 +217,8 @@ impl Session {
 
     /// Setzt den Text `key` (`tx1`–`tx3`) eines Symbols im Projekt und im Feld `sTx1`–`sTx3` auf seinem Blatt. Gibt 1
     /// zurück, wenn sich etwas geändert hat.
-    pub fn set_sym_text(&mut self, sym: i64, key: &str, value: &str) -> usize {
+    pub fn set_sym_text(&mut self, sym: kxmodel::PlacementId, key: &str, value: &str) -> usize {
+        let sym = sym.as_i64();
         let value = value.trim();
         let Some(mut r) = self.project().and_then(|p| p.sym(sym)).cloned() else { return 0 };
         if r.get_str(key).map(|v| v.trim().to_string()).unwrap_or_default() == value {
@@ -254,7 +254,8 @@ impl Session {
 
     /// Löst das Teilsymbol `sub` von seinem Gerät, wie ein unverknüpftes `LGer` im Referenzprojekt: ohne `sym`, `ken`
     /// und Texte, auf dem Blatt ohne `ref`, Felder leer. Die Art bleibt.
-    pub fn unlink_sub(&mut self, sub: i64) -> Result<(), String> {
+    pub fn unlink_sub(&mut self, sub: kxmodel::PlacementId) -> Result<(), String> {
+        let sub = sub.as_i64();
         let p = self.project().ok_or("Das gibt es nur in Projekten.")?;
         let mut r = p.sym(sub).ok_or("Symbol nicht gefunden.")?.clone();
         if master_of(&r).filter(|m| *m > 0).is_none() {
@@ -336,15 +337,15 @@ mod tests {
                 pm.ken_used_delta(o, -1);
             }
         }
-        let missing = s.link_sub(sub, master, Some("L01.TF11")).unwrap();
+        let missing = s.link_sub(crate::devices::placement_id(sub), crate::devices::placement_id(master), Some("L01.TF11")).unwrap();
         let p = s.project().unwrap();
         let r = p.sym(sub).unwrap();
         assert_eq!(r.get_str("kind").unwrap().trim(), SUB_KIND);
-        assert_eq!(s.master_sym(sub), Some(master));
+        assert_eq!(s.devices().placement(crate::devices::placement_id(sub)).and_then(|p| p.master), Some(crate::devices::placement_id(master)));
         assert_eq!(num(r, "ken"), Some(ken));
         assert_eq!(p.ken(ken).and_then(|k| num(k, "used")), Some(used + 1));
-        assert_eq!(s.sub_field_text(sub, "sLge"), format!("/{lage}"));
-        assert_eq!(s.sub_field_text(sub, "sTx3"), "L01.TF11", "AKS bei Gerät und Teilsymbol");
+        assert_eq!(s.sub_field_text(crate::devices::placement_id(sub), "sLge"), format!("/{lage}"));
+        assert_eq!(s.sub_field_text(crate::devices::placement_id(sub), "sTx3"), "L01.TF11", "AKS bei Gerät und Teilsymbol");
         assert!(missing.contains(&"sLge") && missing.contains(&"sTx3"), "{missing:?}");
         let (page, objs) = s.locate_sym_slots(sub).unwrap();
         let d = s.doc(page).unwrap();
@@ -354,7 +355,7 @@ mod tests {
         // fehlende Felder setzen: sie zeigen Lage und AKS
         let at = symb.raw_nums("pt").unwrap();
         let add: Vec<(&str, [f64; 2], f64)> = missing.iter().enumerate().map(|(i, k)| (*k, [at[0] + 20.0, at[1] - 12.0 * i as f64], 9.0)).collect();
-        assert_eq!(s.add_sub_fields(sub, &add), add.len());
+        assert_eq!(s.add_sub_fields(crate::devices::placement_id(sub), &add), add.len());
         let (page, objs) = s.locate_sym_slots(sub).unwrap();
         let d = s.doc(page).unwrap();
         let shown: Vec<(String, String)> =
@@ -362,14 +363,14 @@ mod tests {
         assert!(shown.contains(&("sLge".into(), format!("/{lage}"))), "{shown:?}");
         assert!(shown.contains(&("sTx3".into(), "L01.TF11".into())), "{shown:?}");
         // lösen
-        s.unlink_sub(sub).unwrap();
-        assert_eq!(s.master_sym(sub), None);
+        s.unlink_sub(crate::devices::placement_id(sub)).unwrap();
+        assert_eq!(s.devices().placement(crate::devices::placement_id(sub)).and_then(|p| p.master), None);
         assert_eq!(s.project().unwrap().ken(ken).and_then(|k| num(k, "used")), Some(used));
         let (page, objs) = s.locate_sym_slots(sub).unwrap();
         let d = s.doc(page).unwrap();
         assert!(objs.iter().map(|i| &d.objects[*i]).filter(|o| o.raw_int("sym") == Some(sub) && o.raw_kind() == "sLge").all(|o| o.text().is_none()));
         assert!(objs.iter().map(|i| &d.objects[*i]).find(|o| o.raw_kind() == "Symb").unwrap().raw_int("ref").is_none());
         // ein Hauptsymbol lässt sich nicht unterordnen
-        assert!(s.link_sub(master, master, None).is_err());
+        assert!(s.link_sub(crate::devices::placement_id(master), crate::devices::placement_id(master), None).is_err());
     }
 }

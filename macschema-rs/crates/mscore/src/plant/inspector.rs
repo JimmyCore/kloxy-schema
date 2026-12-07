@@ -22,7 +22,6 @@ use crate::draw::tools::{follow_route, Tool};
 use crate::out::out;
 use crate::workspace::Workspace;
 use kxmodel::ElementId;
-use msformat::model::Sym;
 use msformat::session::nav::LinkTarget;
 use msformat::session::objgeom::has_rect;
 use msformat::style::{base_kind, Attr};
@@ -49,13 +48,13 @@ pub struct PinRow {
 pub struct LinkRow {
     pub label: String,
     pub page: i64,
-    pub sym: i64,
+    pub sym: kxmodel::PlacementId,
     pub at: Option<[f64; 2]>,
 }
 
 impl From<&LinkTarget> for LinkRow {
     fn from(t: &LinkTarget) -> Self {
-        LinkRow { label: t.label.clone(), page: t.page, sym: t.sym, at: t.pt }
+        LinkRow { label: t.label.clone(), page: t.page, sym: t.placement, at: t.pt }
     }
 }
 
@@ -343,19 +342,18 @@ pub(crate) fn detail(w: &mut Workspace) -> Option<InspectDetail> {
             let kind = x.kind(sy.id).to_string();
             dev.sub = kind.clone();
             dev.typ = sy.article.clone();
-            if let (Some(id), Some(p)) = (sy.placement.map(|x| x.sym()), sess.project()) {
-                if let Some(r) = p.sym(id) {
-                    let sign = r.get_str("sign").unwrap_or_default();
-                    dev.name = r.get_str("name").unwrap_or_default().trim().to_string();
-                    dev.sub = format!("{}, {}", sign.trim(), kind);
-                    dev.lage = format!("{}, Sym {}", r.get_str("lage").unwrap_or_default().trim(), id);
-                    for (k, c) in msformat::session::xref::que_slots(r) {
-                        let t = c.and_then(|c| p.sym(c)).and_then(|x| x.get_str("lage")).map(|l| format!("/{}", l.trim())).unwrap_or_else(|| "frei".into());
-                        dev.slots.push((k.to_string(), t));
-                    }
-                    if r.get_str("kind").map(|k| k.starts_with('L') && k.contains("Kon")).unwrap_or(false) {
-                        dev.coil = Some(msformat::session::xref::master_of(r).and_then(|m| p.sym(m)).map(|m| format!("/{}", m.get_str("lage").unwrap_or_default().trim())).ok_or(()));
-                    }
+            let devs = sess.devices();
+            if let Some(r) = sy.placement.and_then(|id| devs.placement(id)) {
+                dev.name = r.name.clone();
+                dev.sub = format!("{}, {}", r.symbol, kind);
+                dev.lage = format!("{}, Sym {}", r.location, r.id);
+                for (k, c) in &r.slots {
+                    let t = c.and_then(|c| devs.placement(c)).map(|x| format!("/{}", x.location)).unwrap_or_else(|| "frei".into());
+                    dev.slots.push((k.to_string(), t));
+                }
+                // Kontakt (`LKon_*`): Lage seiner Spule
+                if r.role == kxmodel::Role::Linked && matches!(r.class, kxmodel::Class::Coil | kxmodel::Class::Switch | kxmodel::Class::Protection) {
+                    dev.coil = Some(r.master.and_then(|m| devs.placement(m)).map(|m| format!("/{}", m.location)).ok_or(()));
                 }
             }
             dev.links = sess.link_targets(page, group.id).iter().map(LinkRow::from).collect();
@@ -448,7 +446,7 @@ fn selected_unit_ids(w: &Workspace, obj: ElementId) -> bool {
 pub fn sel_set(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let a = parse_args(arg);
     let Some(page) = get(&a, &["blatt", "page"]).and_then(|v| v.trim().parse::<i64>().ok()) else { return out(w, false, "Blatt fehlt: blatt=N;ids=1,2,3 oder blatt=N;sym=S.", vec![]) };
-    let ids: Vec<ElementId> = if let Some(sym) = get(&a, &["sym"]).and_then(|v| v.trim().parse::<i64>().ok()) {
+    let ids: Vec<ElementId> = if let Some(sym) = get(&a, &["sym"]).and_then(|v| v.parse::<kxmodel::PlacementId>().ok()) {
         w.locate_symbol(page, sym)
     } else {
         if w.session.as_ref().and_then(|s| s.doc(page)).is_none() {

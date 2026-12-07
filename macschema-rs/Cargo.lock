@@ -2625,6 +2625,7 @@ dependencies = [
 name = "msplc"
 version = "0.1.0"
 dependencies = [
+ "kxmodel",
  "serde",
  "serde_json",
 ]

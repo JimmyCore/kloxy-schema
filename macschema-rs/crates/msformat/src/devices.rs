@@ -41,6 +41,11 @@ fn num(r: &Record, key: &str) -> Option<i64> {
     r.get_str(key).and_then(|v| v.trim().parse().ok())
 }
 
+/// Kanalzeile einer Kartenübersicht (`lMod_NNN`): ihr `mod` nennt die Karte.
+fn code_is_row(r: &Record) -> bool {
+    trimmed(r, "kind").starts_with("lMod_")
+}
+
 fn device(r: &Record) -> Device {
     Device { id: device_id(rec_index(r)), tag: trimmed(r, "txt"), class: KindCode::parse(&trimmed(r, "kind")).class(), plant: trimmed(r, "anl"), place: trimmed(r, "ort"), placements: Vec::new() }
 }
@@ -57,6 +62,7 @@ fn placement(p: &Project, r: &Record) -> PlacementInfo {
         location,
         class: code.class(),
         role: code.role,
+        letter: code.letter.clone(),
         symbol: trimmed(r, "sign"),
         name: trimmed(r, "name"),
         article: trimmed(r, "typ"),
@@ -65,6 +71,6 @@ fn placement(p: &Project, r: &Record) -> PlacementInfo {
         partner: num(r, "abb").filter(|a| *a > 0).map(placement_id),
         slots: que_slots(r).into_iter().map(|(k, s)| (k, s.filter(|s| *s > 0).map(placement_id))).collect(),
         texts,
-        module: num(r, "mod"),
+        card: num(r, "mod").filter(|c| *c > 0 && code_is_row(r)).map(placement_id),
     }
 }

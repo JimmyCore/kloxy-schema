@@ -227,8 +227,8 @@ fn list_library(root: &Path, query: &str) -> (Vec<SymbolRow>, usize) {
 /// Kennung des gewählten Geräts (Bibliotheks-Kennung des Symbols im Projekt).
 fn selected_device(w: &Workspace) -> Option<String> {
     let s = w.session.as_ref()?;
-    let sym = w.sel_ids().into_iter().find_map(|i| s.sym_of_object(w.sel_page, i))?;
-    s.project()?.sym(sym)?.get_str("sign").map(|v| v.trim().to_string()).filter(|v| !v.is_empty())
+    let sym = w.sel_ids().into_iter().find_map(|i| s.placement_of_object(w.sel_page, i))?;
+    s.devices().placement(sym).map(|p| p.symbol.clone()).filter(|v| !v.is_empty())
 }
 
 /// Gewählte freie Zeichenobjekte als Symbolformen; zweiter Wert: übersprungene (Geräteteile, Bögen, Bilder …).
@@ -646,7 +646,7 @@ fn remove_files(w: &mut Workspace, root: &Path, sector: &str, group: &str, item:
 
 /// Wie oft das Schema das Symbol benutzt (Geräte mit dieser Bibliotheks-Kennung).
 fn used_in_project(w: &Workspace, id: &str) -> usize {
-    w.session.as_ref().and_then(|s| s.project()).map(|p| p.symbols().filter(|r| r.get_str("sign").map(|v| v.trim() == id).unwrap_or(false)).count()).unwrap_or(0)
+    w.session.as_ref().map(|s| s.devices().placements().iter().filter(|p| p.symbol == id).count()).unwrap_or(0)
 }
 
 /// Löscht ein Symbol der Firmenbibliothek. Benutzt das offene Schema es, wird abgelehnt (`force` überstimmt).

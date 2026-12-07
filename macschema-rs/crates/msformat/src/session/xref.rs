@@ -225,20 +225,22 @@ impl Session {
     /// of the coil with the same tag. Terminal numbers are taken from the
     /// coil's library symbol when `self.symbol_lookup` finds it.
     /// Returns the coil Sym id.
-    pub fn assign_contact(&mut self, sym: i64) -> Option<i64> {
+    pub(crate) fn assign_contact(&mut self, sym: i64) -> Option<i64> {
         self.assign_contact_pick(sym, None)
     }
 
     /// Like [`Session::assign_contact`], into slot `slot` (index among the coil's `que` blocks) of the coil with the same
     /// tag: a PLC channel goes to the row of its channel, not to the first free one. The contact leaves its old slot first.
-    pub fn assign_contact_at(&mut self, sym: i64, slot: usize) -> Option<i64> {
+    pub fn assign_contact_at(&mut self, sym: kxmodel::PlacementId, slot: usize) -> Option<kxmodel::PlacementId> {
+        let sym = sym.as_i64();
         self.unassign_contact(sym);
-        self.assign_contact_pick(sym, Some(slot))
+        self.assign_contact_pick(sym, Some(slot)).map(crate::devices::placement_id)
     }
 
     /// Links slot `slot` of `coil` to `target` (or frees it) without the tag rule: a PLC station lists the overviews of
     /// its cards (slot type [`CARD_SLOT`]). Returns whether something changed.
-    pub fn set_que_link(&mut self, coil: i64, slot: usize, target: Option<i64>) -> bool {
+    pub fn set_que_link(&mut self, coil: kxmodel::PlacementId, slot: usize, target: Option<kxmodel::PlacementId>) -> bool {
+        let (coil, target) = (coil.as_i64(), target.map(|t| t.as_i64()));
         let Some(p) = self.project_mut() else { return false };
         let Some(mut r) = p.sym(coil).cloned() else { return false };
         if que_slots(&r).get(slot).map(|(_, a)| *a) == Some(target) || que_slots(&r).len() <= slot {
@@ -392,7 +394,7 @@ impl Session {
     }
 
     /// Removes a contact from its coil (slot becomes free).
-    pub fn unassign_contact(&mut self, sym: i64) {
+    pub(crate) fn unassign_contact(&mut self, sym: i64) {
         let Some(p) = self.project_mut() else { return };
         let Some(m) = p.sym(sym).and_then(master_of) else { return };
         if let Some(mut coil) = p.sym(m).cloned() {

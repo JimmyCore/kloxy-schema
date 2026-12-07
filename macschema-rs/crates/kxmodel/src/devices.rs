@@ -37,6 +37,8 @@ pub struct PlacementInfo {
     pub location: String,
     pub class: Class,
     pub role: Role,
+    /// Kennbuchstabe der Art (`K`, `M`, `B`, `X`), leer wenn keiner
+    pub letter: String,
     /// Kennung des Symbols in der Bibliothek (`ETK003`), leer wenn keine
     pub symbol: String,
     /// Name des Symbols
@@ -54,8 +56,8 @@ pub struct PlacementInfo {
     pub slots: Vec<(String, Option<PlacementId>)>,
     /// freie Texte des Symbols, nach Nummer (`1` = erster), leer wenn keiner
     pub texts: Vec<(u8, String)>,
-    /// Kanal- oder Kartennummer, wenn das Symbol eine nennt
-    pub module: Option<i64>,
+    /// Karte einer SPS-Kanalzeile (die Zeile gehört zu ihrer Kartenübersicht)
+    pub card: Option<PlacementId>,
 }
 
 impl PlacementInfo {
@@ -163,6 +165,7 @@ mod tests {
             location: format!("{page}.1"),
             class: Class::Coil,
             role,
+            letter: "K".into(),
             symbol: String::new(),
             name: String::new(),
             article: String::new(),
@@ -171,7 +174,7 @@ mod tests {
             partner: None,
             slots: vec![],
             texts: vec![(3, "L01.TF01".into())],
-            module: None,
+            card: None,
         }
     }
 

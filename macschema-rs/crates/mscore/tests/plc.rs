@@ -391,21 +391,21 @@ fn drafter_flow_from_the_schema() {
         w.input(mscore::InputEv { kind: "cancel".into(), page: PG, x, y, tol: 3.0, shift: false, alt: false, ctrl: false });
         // das gesetzte Symbol: das jüngste SPS-Symbol dieser Art
         let s = w.session.as_ref().unwrap();
-        s.project().unwrap().symbols().filter(|r| r.get_str("sign").is_some_and(|g| g.trim() == sym)).map(msformat::project::rec_index).max().unwrap()
+        s.project().unwrap().symbols().filter(|r| r.get_str("sign").is_some_and(|g| g.trim() == sym)).map(msformat::project::rec_index).max().map(msformat::devices::placement_id).unwrap()
     };
     // ein Punkt auf einer Linie des Symbols (für den Rechtsklick)
-    let point_of = |w: &mut Workspace, sym: i64| {
+    let point_of = |w: &mut Workspace, sym: kxmodel::PlacementId| {
         let items = w.page_items(PG);
         let doc = w.session.as_ref().unwrap().doc(PG).unwrap();
         items
             .iter()
             .find_map(|it| match (&it.prim, it.obj) {
-                (msformat::draw::Prim::Path { pts, .. }, Some(o)) if doc.obj(o).unwrap().raw_int("sym") == Some(sym) => Some(pts[0]),
+                (msformat::draw::Prim::Path { pts, .. }, Some(o)) if doc.obj(o).unwrap().raw_int("sym").map(msformat::devices::placement_id) == Some(sym) => Some(pts[0]),
                 _ => None,
             })
             .unwrap()
     };
-    let menu = |w: &mut Workspace, sym: i64| {
+    let menu = |w: &mut Workspace, sym: kxmodel::PlacementId| {
         let p = point_of(w, sym);
         let m = w.context_items(PG, p, 2.0);
         fn flat(items: &[mscore::context::MenuItem], out: &mut Vec<(String, String, bool)>) {
@@ -463,10 +463,10 @@ fn drafter_flow_from_the_schema() {
     assert!(drawn_e7(&w).starts_with("12."), "Box bei E7 gezeichnet");
     assert_eq!(sque(&w), base + 1, "Verweis in der Kartenübersicht");
     // 6. Verschieben nach Pfad: Kennzeichen ändern sich, es bleibt eine SPS, Box und Karte gehören zusammen
-    let tag_of = |w: &Workspace, sym: i64| {
+    let tag_of = |w: &Workspace, sym: kxmodel::PlacementId| {
         let s = w.session.as_ref().unwrap();
         let p = s.project().unwrap();
-        let k = p.sym(sym).unwrap().get_str("ken").unwrap().trim().parse::<i64>().unwrap();
+        let k = p.sym(sym.as_i64()).unwrap().get_str("ken").unwrap().trim().parse::<i64>().unwrap();
         p.ken(k).unwrap().get_str("txt").unwrap_or_default().trim().to_string()
     };
     let before = (tag_of(&w, cpu), tag_of(&w, e110));
@@ -565,7 +565,7 @@ fn deleting_the_symbol_deletes_the_plc() {
     assert!(!sym(&w, true).is_empty());
     let card_sym = {
         let s = w.session.as_ref().unwrap();
-        s.project().unwrap().symbols().filter(|r| r.get_str("sign").is_some_and(|g| g.trim().starts_with("SPU"))).map(msformat::project::rec_index).max().unwrap()
+        s.project().unwrap().symbols().filter(|r| r.get_str("sign").is_some_and(|g| g.trim().starts_with("SPU"))).map(msformat::project::rec_index).max().map(msformat::devices::placement_id).unwrap()
     };
     assert!(exec_arg(&mut w, "plc.select", Some(&format!("sym={card_sym}"))).ok);
     assert!(exec_arg(&mut w, "mod.delete", None).ok);
@@ -581,7 +581,7 @@ fn deleting_the_symbol_deletes_the_plc() {
     // jetzt ist auch die SPS weg
     let cpu_sym = {
         let s = w.session.as_ref().unwrap();
-        s.project().unwrap().symbols().filter(|r| r.get_str("sign").is_some_and(|g| g.trim().starts_with("SPC"))).map(msformat::project::rec_index).max().unwrap()
+        s.project().unwrap().symbols().filter(|r| r.get_str("sign").is_some_and(|g| g.trim().starts_with("SPC"))).map(msformat::project::rec_index).max().map(msformat::devices::placement_id).unwrap()
     };
     assert!(exec_arg(&mut w, "plc.select", Some(&format!("sym={cpu_sym}"))).ok);
     assert!(exec_arg(&mut w, "mod.delete", None).ok);
@@ -604,14 +604,14 @@ fn firm_dir(tag: &str) -> std::path::PathBuf {
 }
 
 /// Symbol aus der Bibliothek auf Blatt 12 setzen (wie mit dem Symbol-Werkzeug); gibt die Symbolnummer zurück.
-fn put_lib(w: &mut Workspace, id: &str, x: f64, y: f64) -> i64 {
+fn put_lib(w: &mut Workspace, id: &str, x: f64, y: f64) -> kxmodel::PlacementId {
     assert!(exec_arg(w, "tool.place", Some(id)).ok, "{id}");
     for k in ["move", "down", "up"] {
         w.input(mscore::InputEv { kind: k.into(), page: 12, x, y, tol: 3.0, shift: false, alt: true, ctrl: false });
     }
     w.input(mscore::InputEv { kind: "cancel".into(), page: 12, x, y, tol: 3.0, shift: false, alt: false, ctrl: false });
     let s = w.session.as_ref().unwrap();
-    s.project().unwrap().symbols().filter(|r| r.get_str("sign").is_some_and(|g| g.trim() == id)).map(msformat::project::rec_index).max().unwrap()
+    s.project().unwrap().symbols().filter(|r| r.get_str("sign").is_some_and(|g| g.trim() == id)).map(msformat::project::rec_index).max().map(msformat::devices::placement_id).unwrap()
 }
 
 fn lib_id(t: &str) -> String {
@@ -821,7 +821,7 @@ fn native_real_schema() {
 /// Ein Kartenblatt wie im echten Schema, von Hand gebaut: CPU PCD2.M4560 mit Träger C2000, Karte -841D3 PCD2.E165
 /// (`MMod_D`) mit Kanalzeile E0 (`lMod_000`) auf dem ersten Blatt, Box (`LAbb_inp`) auf dem zweiten.
 /// Gibt (Zeile, Box, Kartenblatt, Boxblatt) zurück.
-fn native_fixture(w: &mut Workspace) -> (i64, i64, i64, i64) {
+fn native_fixture(w: &mut Workspace) -> (kxmodel::PlacementId, kxmodel::PlacementId, i64, i64) {
     use msformat::doc::Obj;
     use msformat::raw::Record;
     use msformat::style::Style;
@@ -887,23 +887,33 @@ fn native_fixture(w: &mut Workspace) -> (i64, i64, i64, i64) {
     };
     group(s, cp, row, bx, "lMod_000", [560.0, 600.0], &format!("{bp}.2"));
     group(s, bp, bx, row, "LAbb_inp", [400.0, 500.0], &format!("{cp}.3"));
-    (row, bx, cp, bp)
+    (msformat::devices::placement_id(row), msformat::devices::placement_id(bx), cp, bp)
 }
 
 /// Text eines Feldes (`sTx1` …) des Symbols `sym` auf Blatt `pg`.
-fn field_text(w: &Workspace, pg: i64, sym: i64, kind: &str) -> String {
+fn field_text(w: &Workspace, pg: i64, sym: kxmodel::PlacementId, kind: &str) -> String {
     let d = w.session.as_ref().unwrap().doc(pg).unwrap();
-    d.objects.iter().find(|o| o.raw_kind() == kind && o.raw_int("sym") == Some(sym)).and_then(|o| o.text()).unwrap_or_default()
+    d.objects.iter().find(|o| o.raw_kind() == kind && o.raw_int("sym").map(msformat::devices::placement_id) == Some(sym)).and_then(|o| o.text()).unwrap_or_default()
 }
 
-fn sym_field(w: &Workspace, sym: i64, key: &str) -> String {
-    w.session.as_ref().unwrap().project().unwrap().sym(sym).and_then(|r| r.get_str(key)).unwrap_or_default().trim().to_string()
+fn sym_field(w: &Workspace, sym: kxmodel::PlacementId, key: &str) -> String {
+    w.session.as_ref().unwrap().project().unwrap().sym(sym.as_i64()).and_then(|r| r.get_str(key)).unwrap_or_default().trim().to_string()
 }
 
 #[test]
 fn native_card_is_read_from_the_drawing() {
     let (mut w, _) = open_copy("native-read");
-    let (_, _, cp, bp) = native_fixture(&mut w);
+    let (row, bx, cp, bp) = native_fixture(&mut w);
+    // im Verzeichnis: die Kanalzeile kennt ihre Karte (`mod`), die Box ihre Zeile
+    {
+        let devs = w.session.as_ref().unwrap().devices();
+        let (r, b) = (devs.placement(row).unwrap(), devs.placement(bx).unwrap());
+        let card = devs.placement(r.card.expect("Karte der Kanalzeile")).unwrap();
+        assert_eq!((card.class, card.role, card.article.as_str()), (kxmodel::Class::PlcModule, kxmodel::Role::Main, "PCD2.E165"));
+        assert_eq!((r.class, r.role, b.master), (kxmodel::Class::PlcModule, kxmodel::Role::LinkedPart, Some(row)));
+        assert_eq!((b.class, b.card), (kxmodel::Class::PlcChannel, None), "nur Kanalzeilen nennen eine Karte");
+        assert_eq!(w.session.as_ref().unwrap().kind_label(bx), "LAbb_inp");
+    }
     let o = plc::overview(&w);
     assert_eq!(o.stations.len(), 1, "eine Station aus AS1");
     let st = &o.stations[0];
@@ -923,7 +933,7 @@ fn native_texts_stay_equal_on_box_and_row() {
     let (mut w, _) = open_copy("native-texts");
     let (row, bx, cp, bp) = native_fixture(&mut w);
     // an der Box getippt: die Kanalzeile zieht mit, beide Sym-Sätze auch
-    let i = w.session.as_ref().unwrap().doc(bp).unwrap().objects.iter().position(|o| o.raw_kind() == "sTx1" && o.raw_int("sym") == Some(bx)).unwrap();
+    let i = w.session.as_ref().unwrap().doc(bp).unwrap().objects.iter().position(|o| o.raw_kind() == "sTx1" && o.raw_int("sym").map(msformat::devices::placement_id) == Some(bx)).unwrap();
     w.checkpoint();
     w.session.as_mut().unwrap().set_object_text_slots(bp, i, "L01.VE21.SM02");
     assert_eq!(field_text(&w, cp, row, "sTx1"), "L01.VE21.SM02");
@@ -945,10 +955,10 @@ fn native_texts_stay_equal_on_box_and_row() {
 fn native_stale_page_texts_are_reported_and_refresh_shows_the_sym_text() {
     let (mut w, _) = open_copy("native-refresh");
     let (row, bx, cp, bp) = native_fixture(&mut w);
-    let set_page = |w: &mut Workspace, pg: i64, sym: i64, kind: &str, t: &str| {
+    let set_page = |w: &mut Workspace, pg: i64, sym: kxmodel::PlacementId, kind: &str, t: &str| {
         let doc = w.session.as_mut().unwrap().doc_mut(pg).unwrap();
         let enc = doc.enc;
-        doc.objects.iter_mut().find(|o| o.raw_kind() == kind && o.raw_int("sym") == Some(sym)).unwrap().set_text(t, enc);
+        doc.objects.iter_mut().find(|o| o.raw_kind() == kind && o.raw_int("sym").map(msformat::devices::placement_id) == Some(sym)).unwrap().set_text(t, enc);
     };
     // Box zeigt eine alte Adresse, das Kartenblatt einen alten Datenpunkt (am Mechanismus vorbei gesetzt)
     set_page(&mut w, bp, bx, "sBez", "AS2.Slot08.DI00");
@@ -975,7 +985,7 @@ fn native_row_shows_where_the_box_moved() {
     let (row, bx, cp, bp) = native_fixture(&mut w);
     w.follow_after();
     let before = sym_field(&w, bx, "lage");
-    let (_, objs) = w.session.as_mut().unwrap().locate_sym(bx).unwrap();
+    let (_, objs) = w.session.as_mut().unwrap().locate(bx).unwrap();
     w.checkpoint();
     w.session.as_mut().unwrap().move_objects(bp, &objs, 480.0, 0.0);
     w.touch(bp);
@@ -1010,7 +1020,7 @@ fn native_card_sheet_and_box_link() {
     assert!(e110.tag.len() > 1, "Karte mit Kennzeichen: {}", e110.tag);
     let w380 = nat.cards.iter().find(|c| c.typ == "PCD2.W380").unwrap();
     assert_eq!(w380.channels[1].address, "AS1.Slot01.AI01");
-    assert_eq!(w380.channels[0].terminals.len(), 2, "W380: Signal und GND je Zeile: {:?}", w.session.as_ref().unwrap().project().unwrap().sym(w380.channels[0].row));
+    assert_eq!(w380.channels[0].terminals.len(), 2, "W380: Signal und GND je Zeile: {:?}", w.session.as_ref().unwrap().project().unwrap().sym(w380.channels[0].row.as_i64()));
     let row = w380.channels[0].row;
     // Kanalzeile zeigt Adresse und Klemmen auf dem Blatt
     assert_eq!(field_text(&w, 991, row, "sBez"), "AS1.Slot01.AI00");
@@ -1021,9 +1031,9 @@ fn native_card_sheet_and_box_link() {
     assert_eq!(st.slots.iter().filter(|s| s.module.is_some()).count(), 2);
     // Box (1 Klemme) setzen und mit dem ersten W380-Kanal verknüpfen: sie wird zur Box mit 2 Klemmen
     let bx = put_lib(&mut w, msproject::plcsymbols::BOX_DOWN, 400.0, 300.0);
-    let sel = |w: &mut Workspace, sym: i64| {
+    let sel = |w: &mut Workspace, sym: kxmodel::PlacementId| {
         let d = w.session.as_ref().unwrap().doc(12).unwrap();
-        let i = d.objects.iter().position(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(sym)).unwrap();
+        let i = d.objects.iter().position(|o| o.raw_kind() == "Symb" && o.raw_int("sym").map(msformat::devices::placement_id) == Some(sym)).unwrap();
         let (a, b) = d.group_of(i).unwrap();
         w.sel_page = 12;
         w.set_sel((a..=b).collect::<Vec<usize>>());
@@ -1035,7 +1045,18 @@ fn native_card_sheet_and_box_link() {
     assert_eq!(s.choices.len(), 16);
     let r = exec_arg(&mut w, "plc.link", Some(&format!("station=1;steckplatz=1;kanal={ch}")));
     assert!(r.ok, "{}", r.message);
-    let nb = w.session.as_ref().unwrap().project().unwrap().symbols().filter(|r| r.get_str("kind").is_some_and(|k| k.trim().starts_with("LAbb_"))).map(msformat::project::rec_index).max().unwrap();
+    let nb = w
+        .session
+        .as_ref()
+        .unwrap()
+        .project()
+        .unwrap()
+        .symbols()
+        .filter(|r| r.get_str("kind").is_some_and(|k| k.trim().starts_with("LAbb_")))
+        .map(msformat::project::rec_index)
+        .max()
+        .map(msformat::devices::placement_id)
+        .unwrap();
     assert_eq!(sym_field(&w, nb, "sign"), msproject::plcsymbols::BOX_DOWN_TWO, "getauscht auf 2 Klemmen");
     assert_eq!(sym_field(&w, nb, "sym"), row.to_string());
     assert_eq!(sym_field(&w, row, "sym"), nb.to_string());
@@ -1053,7 +1074,18 @@ fn native_card_sheet_and_box_link() {
     // nochmals verknüpfen, dann lösen
     sel(&mut w, bx);
     assert!(exec_arg(&mut w, "plc.link", Some(&format!("station=1;steckplatz=1;kanal={ch}"))).ok);
-    let nb = w.session.as_ref().unwrap().project().unwrap().symbols().filter(|r| r.get_str("kind").is_some_and(|k| k.trim().starts_with("LAbb_"))).map(msformat::project::rec_index).max().unwrap();
+    let nb = w
+        .session
+        .as_ref()
+        .unwrap()
+        .project()
+        .unwrap()
+        .symbols()
+        .filter(|r| r.get_str("kind").is_some_and(|k| k.trim().starts_with("LAbb_")))
+        .map(msformat::project::rec_index)
+        .max()
+        .map(msformat::devices::placement_id)
+        .unwrap();
     sel(&mut w, nb);
     let r = exec(&mut w, "plc.unlink");
     assert!(r.ok, "{}", r.message);
@@ -1108,7 +1140,7 @@ fn native_commands_write_into_the_drawing() {
     // Box verknüpfen, dann umstecken: Adresse an Zeile und Box
     let bx = put_lib(&mut w, msproject::plcsymbols::BOX_DOWN, 400.0, 300.0);
     let d = w.session.as_ref().unwrap().doc(12).unwrap();
-    let i = d.objects.iter().position(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(bx)).unwrap();
+    let i = d.objects.iter().position(|o| o.raw_kind() == "Symb" && o.raw_int("sym").map(msformat::devices::placement_id) == Some(bx)).unwrap();
     let (a, b) = d.group_of(i).unwrap();
     w.sel_page = 12;
     w.set_sel((a..=b).collect::<Vec<usize>>());
@@ -1148,10 +1180,19 @@ fn native_box_text_fills_an_empty_channel() {
     assert!(exec_arg(&mut w, "plc.sheet", Some(&format!("typ=PCD2.E110;steckplatz=0;blatt=990;formular={}", form.display()))).ok);
     let row = w.session.as_ref().unwrap().native_plc().cards[0].channels[0].row;
     let bx = put_lib(&mut w, msproject::plcsymbols::BOX_UP_TWO, 400.0, 500.0);
-    let i = w.session.as_ref().unwrap().doc(12).unwrap().objects.iter().position(|o| o.raw_kind() == "sTx3" && o.raw_int("sym") == Some(bx)).expect("Feld Beschreibung");
+    let i = w
+        .session
+        .as_ref()
+        .unwrap()
+        .doc(12)
+        .unwrap()
+        .objects
+        .iter()
+        .position(|o| o.raw_kind() == "sTx3" && o.raw_int("sym").map(msformat::devices::placement_id) == Some(bx))
+        .expect("Feld Beschreibung");
     w.session.as_mut().unwrap().set_object_text_slots(12, i, "Betrieb");
     let d = w.session.as_ref().unwrap().doc(12).unwrap();
-    let k = d.objects.iter().position(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(bx)).unwrap();
+    let k = d.objects.iter().position(|o| o.raw_kind() == "Symb" && o.raw_int("sym").map(msformat::devices::placement_id) == Some(bx)).unwrap();
     let (a, b) = d.group_of(k).unwrap();
     w.sel_page = 12;
     w.set_sel((a..=b).collect::<Vec<usize>>());
@@ -1159,7 +1200,7 @@ fn native_box_text_fills_an_empty_channel() {
     assert!(r.ok, "{}", r.message);
     assert_eq!(sym_field(&w, row, "tx3"), "Betrieb");
     assert_eq!(field_text(&w, 990, row, "sTx3"), "Betrieb");
-    let nb: i64 = sym_field(&w, row, "sym").parse().unwrap();
+    let nb: kxmodel::PlacementId = sym_field(&w, row, "sym").parse().unwrap();
     assert_eq!(sym_field(&w, nb, "sign"), msproject::plcsymbols::BOX_UP, "auf 1 Klemme getauscht");
     assert_eq!(field_text(&w, 12, nb, "sTx3"), "Betrieb");
     assert_eq!(field_text(&w, 12, nb, "sBez"), "AS1.Slot00.DI00");
@@ -1188,17 +1229,17 @@ fn native_cpu_alone_is_a_station() {
     assert_eq!(nat.cards[0].channels[0].address, "AS1.Slot02.DI00");
 }
 
-fn sym_pt(w: &Workspace, pg: i64, sym: i64) -> [f64; 2] {
+fn sym_pt(w: &Workspace, pg: i64, sym: kxmodel::PlacementId) -> [f64; 2] {
     let d = w.session.as_ref().unwrap().doc(pg).unwrap();
-    let v = d.objects.iter().find(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(sym)).and_then(|o| o.raw_nums("pt")).unwrap();
+    let v = d.objects.iter().find(|o| o.raw_kind() == "Symb" && o.raw_int("sym").map(msformat::devices::placement_id) == Some(sym)).and_then(|o| o.raw_nums("pt")).unwrap();
     [v[0], v[1]]
 }
 
-fn slot_refs(w: &Workspace) -> Vec<(i64, String)> {
+fn slot_refs(w: &Workspace) -> Vec<(kxmodel::PlacementId, String)> {
     let p = w.session.as_ref().unwrap().project().unwrap();
     p.symbols()
         .filter(|r| r.get_str("sign").is_some_and(|g| g.trim() == msproject::plcsymbols::SLOT_REF))
-        .map(|r| (msformat::project::rec_index(r), r.get_str("sym").unwrap_or_default().trim().to_string()))
+        .map(|r| (msformat::devices::placement_id(msformat::project::rec_index(r)), r.get_str("sym").unwrap_or_default().trim().to_string()))
         .collect()
 }
 
@@ -1233,7 +1274,12 @@ fn native_slot_refs_supply_and_rows_move_with_the_card() {
     let names: Vec<String> = d.objects.iter().filter(|o| o.raw_kind() == "sAns").filter_map(|o| o.text()).map(|t| t.trim().to_string()).collect();
     assert_eq!(names.iter().filter(|n| *n == "L+").count(), 2, "{names:?}");
     assert_eq!(names.iter().filter(|n| *n == "M").count(), 2, "{names:?}");
-    let pin9 = d.objects.iter().find(|o| o.raw_kind() == "sAns" && o.raw_int("sym") == Some(card) && o.text().is_some_and(|t| t.trim() == "9")).and_then(|o| o.raw_nums("pt")).unwrap();
+    let pin9 = d
+        .objects
+        .iter()
+        .find(|o| o.raw_kind() == "sAns" && o.raw_int("sym").map(msformat::devices::placement_id) == Some(card) && o.text().is_some_and(|t| t.trim() == "9"))
+        .and_then(|o| o.raw_nums("pt"))
+        .unwrap();
     assert!(
         d.objects.iter().any(|o| o.raw_kind() == "Line" && o.raw_nums("line").is_some_and(|l| (l[0] - pin9[0]).abs() < 0.01 && (l[1] - pin9[1]).abs() < 0.01 && (l[2] - pin9[0]).abs() < 0.01)),
         "Leitung von Klemme 9 senkrecht hinunter"
@@ -1252,7 +1298,7 @@ fn native_slot_refs_supply_and_rows_move_with_the_card() {
         w.input(mscore::InputEv { kind: k.into(), page: 990, x: cp[0], y: cp[1] - 30.0, tol: 3.0, shift: false, alt: false, ctrl: false });
     }
     let d = w.session.as_ref().unwrap().doc(990).unwrap();
-    let row_i = d.objects.iter().position(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(row)).unwrap();
+    let row_i = d.objects.iter().position(|o| o.raw_kind() == "Symb" && o.raw_int("sym").map(msformat::devices::placement_id) == Some(row)).unwrap();
     assert!(
         w.sel().contains(&row_i),
         "Zeile in der Auswahl: {:?} {:?}",
@@ -1271,8 +1317,8 @@ fn native_slot_refs_supply_and_rows_move_with_the_card() {
         refs.is_empty(),
         "{} {refs:?} Karte noch da: {:?} Verweis auf Blatt: {:?}",
         r.message,
-        w.session.as_ref().unwrap().project().unwrap().sym(card).is_some(),
-        w.session.as_ref().unwrap().doc(12).unwrap().objects.iter().filter(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(refs[0].0)).count()
+        w.session.as_ref().unwrap().project().unwrap().sym(card.as_i64()).is_some(),
+        w.session.as_ref().unwrap().doc(12).unwrap().objects.iter().filter(|o| o.raw_kind() == "Symb" && o.raw_int("sym").map(msformat::devices::placement_id) == Some(refs[0].0)).count()
     );
 }
 

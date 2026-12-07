@@ -67,7 +67,7 @@ pub struct DesigIssue {
     pub tag: String,
     pub expected: String,
     pub page: i64,
-    pub sym: i64,
+    pub sym: kxmodel::PlacementId,
 }
 
 #[derive(Serialize, Clone, Debug)]

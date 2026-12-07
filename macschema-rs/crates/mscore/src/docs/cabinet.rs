@@ -31,7 +31,7 @@ fn clean_ort(s: &str) -> String {
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct CabGroupInfo {
     /// Gerätenummer des Hauptgeräts
-    pub sym: i64,
+    pub sym: kxmodel::PlacementId,
     pub tag: String,
     pub typ: String,
     pub width_mm: f64,
@@ -110,7 +110,7 @@ fn rail_infos(rails: Vec<msformat::session::CabRail>) -> Vec<CabRailInfo> {
 pub struct MoveReq {
     pub ort: String,
     /// Gerätenummer des Geräts (oder eines seiner Teilgeräte)
-    pub sym: i64,
+    pub sym: kxmodel::PlacementId,
     /// `left`, `right`, `rail` (ans Ende der Schiene `rail`) oder `at` (an Stelle `index` der Schiene `rail`)
     pub mode: String,
     #[serde(default)]
@@ -154,8 +154,8 @@ pub struct MovePlan {
 /// Ein Gerät (oder Teilgerät) auf dem Blatt.
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct CabDevBox {
-    pub sym: i64,
-    pub master: i64,
+    pub sym: kxmodel::PlacementId,
+    pub master: kxmodel::PlacementId,
     pub tag: String,
     /// ab 0
     pub rail: usize,
@@ -176,7 +176,7 @@ pub struct CabGeo {
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct CabHit {
     pub ort: String,
-    pub master: i64,
+    pub master: kxmodel::PlacementId,
     pub tag: String,
     /// Umriss des Geräts samt Teilgeräten
     pub rect: [f64; 4],
@@ -203,7 +203,7 @@ fn contains(r: [f64; 4], p: [f64; 2], pad: f64) -> bool {
     p[0] >= r[0] - pad && p[0] <= r[2] + pad && p[1] >= r[1] - pad && p[1] <= r[3] + pad
 }
 
-fn group_rect(g: &CabGeo, master: i64) -> Option<[f64; 4]> {
+fn group_rect(g: &CabGeo, master: kxmodel::PlacementId) -> Option<[f64; 4]> {
     g.devices.iter().filter(|d| d.master == master).map(|d| d.rect).reduce(union)
 }
 
@@ -222,7 +222,7 @@ pub fn device_at(geo: &[CabGeo], p: [f64; 2]) -> Option<CabHit> {
 
 /// Schiene und Stelle zu einem Punkt: die Schiene, deren Mitte der Höhe am nächsten liegt, und wie viele andere Geräte
 /// links vom Punkt stehen. `None`, wenn der Punkt zu weit von jeder Schiene entfernt liegt.
-pub fn target_at(g: &CabGeo, master: i64, p: [f64; 2]) -> Option<CabTarget> {
+pub fn target_at(g: &CabGeo, master: kxmodel::PlacementId, p: [f64; 2]) -> Option<CabTarget> {
     let (ri, r) = g.rails.iter().enumerate().min_by(|a, b| {
         let da = ((a.1[1] + a.1[3]) / 2.0 - p[1]).abs();
         let db = ((b.1[1] + b.1[3]) / 2.0 - p[1]).abs();
@@ -231,7 +231,7 @@ pub fn target_at(g: &CabGeo, master: i64, p: [f64; 2]) -> Option<CabTarget> {
     if p[1] < r[1] - 90.0 || p[1] > r[3] + 90.0 {
         return None;
     }
-    let mut groups: Vec<(i64, [f64; 4])> = Vec::new();
+    let mut groups: Vec<(kxmodel::PlacementId, [f64; 4])> = Vec::new();
     for d in g.devices.iter().filter(|d| d.rail == ri && d.master != master) {
         match groups.iter_mut().find(|x| x.0 == d.master) {
             Some(x) => x.1 = union(x.1, d.rect),
@@ -419,7 +419,7 @@ impl Workspace {
     }
 
     /// Kennzeichen eines Geräts der Ansicht (leer, wenn es dort nicht steht).
-    fn cab_tag_of(&mut self, ort: &str, sym: i64) -> String {
+    fn cab_tag_of(&mut self, ort: &str, sym: kxmodel::PlacementId) -> String {
         match self.session.as_mut().map(|s| s.cabinet_layout(ort)) {
             Some(Ok(rails)) => rails.iter().flat_map(|r| r.groups.iter()).find(|g| g.sym == sym).map(|g| g.tag.clone()).unwrap_or_default(),
             _ => String::new(),
@@ -442,7 +442,7 @@ impl Workspace {
             Ok(r) => r,
             Err(e) => return fail(e),
         };
-        let find = |rails: &[msformat::session::CabRail], sym: i64| -> Option<(usize, usize, String)> {
+        let find = |rails: &[msformat::session::CabRail], sym: kxmodel::PlacementId| -> Option<(usize, usize, String)> {
             rails.iter().enumerate().find_map(|(ri, r)| r.groups.iter().position(|g| g.sym == sym).map(|gi| (ri, gi, r.groups[gi].tag.clone())))
         };
         // das Gerät kann auch mit einem Teilgerät benannt sein: das Hauptgerät steht in der Ansicht
@@ -486,7 +486,7 @@ impl Workspace {
     }
 
     /// Wohin das Gerät `master` der Ansicht `ort` fiele, wenn es bei (x, y) losgelassen wird.
-    pub fn cabinet_target(&self, page: i64, ort: &str, master: i64, x: f64, y: f64) -> Option<CabTarget> {
+    pub fn cabinet_target(&self, page: i64, ort: &str, master: kxmodel::PlacementId, x: f64, y: f64) -> Option<CabTarget> {
         let ort = clean_ort(ort);
         let geo = self.cabinet_geometry(page);
         target_at(geo.iter().find(|g| g.ort == ort)?, master, [x, y])
@@ -550,7 +550,7 @@ pub fn cab_move(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         },
     };
     let Some(dev) = get(&args, &["geraet", "gerät", "sym", "kennzeichen"]) else { return out(w, false, "Welches Gerät? (geraet=<Nr oder Kennzeichen>)", vec![]) };
-    let sym = match dev.trim().parse::<i64>() {
+    let sym = match dev.parse::<kxmodel::PlacementId>() {
         Ok(n) => n,
         Err(_) => {
             let want = dev.trim().trim_start_matches(['-', '=', '+']).to_lowercase();

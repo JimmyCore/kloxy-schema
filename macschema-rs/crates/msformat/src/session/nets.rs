@@ -87,7 +87,7 @@ impl Dsu {
 pub struct PinRef {
     /// the connection (`sAns`, or the `sPnt` of a terminal's second side)
     pub obj: ElementId,
-    pub sym: i64,
+    pub sym: kxmodel::PlacementId,
     pub name: String,
     pub pt: [f64; 2],
     /// the second side of a terminal (it may stay free)
@@ -177,7 +177,7 @@ fn collect(doc: &Doc, g: &mut PageGraph) {
             "sAns" => {
                 let (Some(s), Some(p)) = (o.raw_int("sym").filter(|s| *s > 0), o.raw_nums("pt").filter(|v| v.len() >= 2)) else { continue };
                 let pt = [p[0], p[1]];
-                g.pins.entry(key(pt)).or_default().push(PinRef { obj: ids[i], sym: s, name: o.text().unwrap_or_default().trim().to_string(), pt, side: false });
+                g.pins.entry(key(pt)).or_default().push(PinRef { obj: ids[i], sym: crate::devices::placement_id(s), name: o.text().unwrap_or_default().trim().to_string(), pt, side: false });
             }
             "Line" if is_wire(o) => {
                 if let Some(v) = o.raw_nums("line").filter(|v| v.len() >= 4) {
@@ -210,7 +210,7 @@ fn collect(doc: &Doc, g: &mut PageGraph) {
         let mut ans = objs.iter().filter(|o| o.raw_kind() == "sAns").filter_map(|o| Some((o.raw_int("sym").filter(|s| *s > 0)?, o.text().unwrap_or_default().trim().to_string())));
         if let (true, Some((sym, name)), None) = (terminal, ans.next(), ans.next()) {
             for (i, pt) in pnts {
-                g.pins.entry(key(pt)).or_default().push(PinRef { obj: ids[i], sym, name: name.clone(), pt, side: true });
+                g.pins.entry(key(pt)).or_default().push(PinRef { obj: ids[i], sym: crate::devices::placement_id(sym), name: name.clone(), pt, side: true });
             }
             continue;
         }
@@ -438,12 +438,12 @@ pub struct Potentials {
     /// names per potential (connection names of interruption points, e.g. "L1")
     pub names: HashMap<usize, BTreeSet<String>>,
     /// connections of every symbol: sym -> [(page, page net, connection name)]
-    pub sym_pins: HashMap<i64, Vec<(i64, usize, String)>>,
+    pub sym_pins: HashMap<kxmodel::PlacementId, Vec<(i64, usize, String)>>,
     /// symbol kind and master link per sym
-    pub kinds: HashMap<i64, String>,
-    pub masters: HashMap<i64, i64>,
+    pub kinds: HashMap<kxmodel::PlacementId, String>,
+    pub masters: HashMap<kxmodel::PlacementId, kxmodel::PlacementId>,
     /// library name of every symbol ("Schliesser", "Öffner", "Schütz -11" …)
-    pub sym_names: HashMap<i64, String>,
+    pub sym_names: HashMap<kxmodel::PlacementId, String>,
 }
 
 impl Potentials {
@@ -545,10 +545,12 @@ impl Session {
         }
         let index: HashMap<(i64, usize), usize> = keys.iter().enumerate().map(|(i, k)| (*k, i)).collect();
         let mut dsu = Dsu::new(keys.len());
-        let kinds: HashMap<i64, String> = self.project().map(|p| p.symbols().map(|s| (rec_index(s), s.get_str("kind").unwrap_or_default().trim().to_string())).collect()).unwrap_or_default();
-        let masters: HashMap<i64, i64> = self.project().map(|p| p.symbols().filter_map(|s| Some((rec_index(s), master_of(s)?))).collect()).unwrap_or_default();
+        let kinds: HashMap<kxmodel::PlacementId, String> =
+            self.project().map(|p| p.symbols().map(|s| (crate::devices::placement_id(rec_index(s)), s.get_str("kind").unwrap_or_default().trim().to_string())).collect()).unwrap_or_default();
+        let masters: HashMap<kxmodel::PlacementId, kxmodel::PlacementId> =
+            self.project().map(|p| p.symbols().filter_map(|s| Some((crate::devices::placement_id(rec_index(s)), crate::devices::placement_id(master_of(s)?)))).collect()).unwrap_or_default();
         // where each symbol's connections are: sym -> [(page, net, name)]
-        let mut sym_pins: HashMap<i64, Vec<(i64, usize, String)>> = HashMap::new();
+        let mut sym_pins: HashMap<kxmodel::PlacementId, Vec<(i64, usize, String)>> = HashMap::new();
         for n in &nums {
             for (k, net) in pot.graphs[n].nets.iter().enumerate() {
                 for p in &net.pins {
@@ -589,7 +591,8 @@ impl Session {
         pot.sym_pins = sym_pins;
         pot.kinds = kinds;
         pot.masters = masters;
-        pot.sym_names = self.project().map(|p| p.symbols().map(|s| (rec_index(s), s.get_str("name").unwrap_or_default().trim().to_string())).collect()).unwrap_or_default();
+        pot.sym_names =
+            self.project().map(|p| p.symbols().map(|s| (crate::devices::placement_id(rec_index(s)), s.get_str("name").unwrap_or_default().trim().to_string())).collect()).unwrap_or_default();
         Ok(pot)
     }
 
@@ -597,7 +600,8 @@ impl Session {
     pub fn check_connections(&mut self) -> std::io::Result<Vec<Finding>> {
         let pot = self.potentials()?;
         let mut out: Vec<Finding> = Vec::new();
-        let kinds: HashMap<i64, String> = self.project().map(|p| p.symbols().map(|s| (rec_index(s), s.get_str("kind").unwrap_or_default().trim().to_string())).collect()).unwrap_or_default();
+        let kinds: HashMap<kxmodel::PlacementId, String> =
+            self.project().map(|p| p.symbols().map(|s| (crate::devices::placement_id(rec_index(s)), s.get_str("kind").unwrap_or_default().trim().to_string())).collect()).unwrap_or_default();
         let nums: Vec<i64> = self.page_list().iter().map(|p| p.0).collect();
         for n in &nums {
             // a principle diagram has pipes, no wires: nothing to check
@@ -678,13 +682,13 @@ impl Session {
                 }
             }
             // device with two connections on the same net (bridged / short circuit)
-            let mut per_sym: HashMap<i64, Vec<(usize, &PinRef)>> = HashMap::new();
+            let mut per_sym: HashMap<kxmodel::PlacementId, Vec<(usize, &PinRef)>> = HashMap::new();
             for (k, net) in g.nets.iter().enumerate() {
                 for p in &net.pins {
                     per_sym.entry(p.sym).or_default().push((k, p));
                 }
             }
-            let mut syms: Vec<&i64> = per_sym.keys().collect();
+            let mut syms: Vec<&kxmodel::PlacementId> = per_sym.keys().collect();
             syms.sort();
             for s in syms {
                 let kind = kinds.get(s).map(|k| k.as_str()).unwrap_or("");
@@ -695,7 +699,7 @@ impl Session {
                 for (x, (k1, p1)) in pins.iter().enumerate() {
                     for (k2, p2) in &pins[x + 1..] {
                         if k1 == k2 && key(p1.pt) != key(p2.pt) && !g.nets[*k1].wires.is_empty() && switch_pair(&p1.name, &p2.name) {
-                            let tag = self.tag_of_sym(*s, *n);
+                            let tag = self.tag_of(*s, *n);
                             f(Severity::Error, vec![p1.obj, p2.obj], Some(p1.pt), format!("Kurzschluss: {tag} {}–{} ist überbrückt (beide Anschlüsse auf derselben Leitung)", p1.name, p2.name));
                         }
                     }
@@ -714,7 +718,7 @@ impl Session {
                 let kind = kinds.get(&p.sym).map(|k| k.as_str()).unwrap_or("");
                 let wired = per_sym.get(&p.sym).map(|v| v.iter().any(|(k2, _)| *k2 != k && !g.nets[*k2].wires.is_empty())).unwrap_or(false);
                 if wired && !is_break(kind) {
-                    let tag = self.tag_of_sym(p.sym, *n);
+                    let tag = self.tag_of(p.sym, *n);
                     f(Severity::Info, vec![p.obj], Some(p.pt), format!("Anschluss {} von {tag} ist nicht angeschlossen", p.name));
                 }
             }
@@ -757,7 +761,7 @@ impl Session {
                 }
             }
             for (page, id, ans) in list {
-                let objs = self.locate_sym(id).map(|(_, o)| o).unwrap_or_default();
+                let objs = self.locate(crate::devices::placement_id(id)).map(|(_, o)| o).unwrap_or_default();
                 out.push(Finding { severity: Severity::Warning, page, objs, at: None, text: format!("Unterbrechungsstelle {} ohne Gegenstück", ans.trim()) });
             }
         }
@@ -765,8 +769,19 @@ impl Session {
         Ok(out)
     }
 
+    /// Kennzeichen der Darstellung `p` für Meldungen ("-K1", oder "Sym 12", wenn sie keines hat).
+    pub fn tag_of(&self, p: kxmodel::PlacementId, page: i64) -> String {
+        self.tag_of_sym(p.as_i64(), page)
+    }
+
+    /// Kennzeichen des Geräts `d`, wie es auf Blatt `page` steht, in einer Zeile (`=Anlage` und `+Ort` nur, wo sie vom
+    /// Blatt abweichen); leer, wenn es das Gerät nicht gibt.
+    pub fn device_tag(&self, d: kxmodel::DeviceId, page: i64) -> String {
+        self.project().and_then(|p| p.ken(d.as_i64())).map(|k| self.display_tag(k, page).replace('\n', "")).unwrap_or_default()
+    }
+
     /// "-K1" (or "Sym 12") for messages.
-    pub fn tag_of_sym(&self, sym: i64, page: i64) -> String {
+    pub(crate) fn tag_of_sym(&self, sym: i64, page: i64) -> String {
         let p = match self.project() {
             Some(p) => p,
             None => return format!("Sym {sym}"),
@@ -947,7 +962,7 @@ impl Session {
 
 impl Session {
     /// Pipe and duct connections (`sPnt`) of the symbols on a page: point and symbol id (0 = none).
-    pub fn port_points(&self, num: i64) -> Vec<([f64; 2], i64)> {
+    pub fn port_points(&self, num: i64) -> Vec<([f64; 2], Option<kxmodel::PlacementId>)> {
         let Some(doc) = self.doc(num) else { return vec![] };
         doc.objects
             .iter()
@@ -955,7 +970,7 @@ impl Session {
             .filter(|(_, o)| o.raw_kind() == "sPnt")
             .filter_map(|(i, o)| {
                 let p = o.raw_nums("pt").filter(|v| v.len() >= 2)?;
-                Some(([p[0], p[1]], self.sym_of_object_slots(num, i).unwrap_or(0)))
+                Some(([p[0], p[1]], self.sym_of_object_slots(num, i).map(crate::devices::placement_id)))
             })
             .collect()
     }

@@ -18,7 +18,6 @@
 use kxmodel::{Class, ElementId, Field, Placement, Sheet};
 use msformat::doc::Doc;
 use msformat::library::SymbolFile;
-use msformat::model::Sym;
 use msformat::session::designation::Profile;
 use msformat::session::nets::is_wire;
 use msformat::session::Session;
@@ -267,8 +266,15 @@ fn texts_by_kind(m: &Sheet) -> Vec<(&kxmodel::DevText, String)> {
 }
 
 /// Prüft ein Blatt (`doc` mit seinem Modell `m`) gegen den Standard (ohne Kennzeichnung, die gilt fürs Projekt).
-/// `strip_of` gibt zu einer Klemme (Sym) ihre Leiste (Ken), `tag_of` den Namen einer Klemme (Sym).
-pub fn check_page(std: &Standard, page: i64, doc: &Doc, m: &Sheet, strip_of: &dyn Fn(i64) -> Option<i64>, tag_of: &dyn Fn(i64) -> String) -> Vec<StdFinding> {
+/// `strip_of` gibt zu einer Klemme (Darstellung) ihre Leiste (Gerät), `tag_of` den Namen einer Klemme.
+pub fn check_page(
+    std: &Standard,
+    page: i64,
+    doc: &Doc,
+    m: &Sheet,
+    strip_of: &dyn Fn(kxmodel::PlacementId) -> Option<kxmodel::DeviceId>,
+    tag_of: &dyn Fn(kxmodel::PlacementId) -> String,
+) -> Vec<StdFinding> {
     let mut out = Vec::new();
     // ---- Texte, je Textart zusammengefasst
     if std.check_texts {
@@ -373,17 +379,20 @@ pub fn check_page(std: &Standard, page: i64, doc: &Doc, m: &Sheet, strip_of: &dy
     }
     // ---- Klemmen einer Leiste auf einer Linie
     if std.check_terminals {
-        // Leiste (Ken) → Klemmen: (Gruppenanfang, Symb, Bezugspunkt); erste Sym je Leiste für den Namen
-        let mut strips: BTreeMap<i64, Vec<(ElementId, ElementId, [f64; 2])>> = BTreeMap::new();
-        let mut strip_sym: BTreeMap<i64, i64> = BTreeMap::new();
+        // Leiste (Gerät; ohne Gerät jede Klemme für sich) → Klemmen: (Gruppenanfang, Symb, Bezugspunkt); erste
+        // Darstellung je Leiste für den Namen
+        type Strip = Result<kxmodel::DeviceId, ElementId>;
+        let mut strips: BTreeMap<Strip, Vec<(ElementId, ElementId, [f64; 2])>> = BTreeMap::new();
+        let mut strip_sym: BTreeMap<Strip, kxmodel::PlacementId> = BTreeMap::new();
         for d in m.of_class(Class::Terminal) {
             let si = d.symbol;
             if doc.obj(si).is_none_or(|o| o.is_locked()) {
                 continue;
             }
-            let sym = d.placement.map(|x| x.sym()).unwrap_or(0);
-            let strip = strip_of(sym).unwrap_or(-sym);
-            strip_sym.entry(strip).or_insert(sym);
+            let strip = d.placement.and_then(strip_of).ok_or(d.id);
+            if let Some(sym) = d.placement {
+                strip_sym.entry(strip).or_insert(sym);
+            }
             if let Some(p) = ref_point(d) {
                 strips.entry(strip).or_default().push((d.id, si, p));
             }
@@ -403,7 +412,7 @@ pub fn check_page(std: &Standard, page: i64, doc: &Doc, m: &Sheet, strip_of: &dy
             if off.is_empty() {
                 continue;
             }
-            let tag = tag_of(strip_sym.get(&strip).copied().unwrap_or(0));
+            let tag = strip_sym.get(&strip).map(|p| tag_of(*p)).unwrap_or_default();
             out.push(StdFinding {
                 rule: StdRule::Terminal,
                 page,
@@ -480,7 +489,8 @@ pub fn check_with(std: &Standard, s: &Session, find: &dyn Fn(&str) -> Option<Sym
     let mut out = Vec::new();
     for (n, _) in s.page_list() {
         let Some(doc) = s.doc(n) else { continue };
-        let strip_of = |sym: i64| s.project().and_then(|p| p.sym(sym)).and_then(|r| r.get_str("ken")).and_then(|k| k.trim().parse::<i64>().ok());
+        let devs = s.devices();
+        let strip_of = |sym: kxmodel::PlacementId| devs.placement(sym).and_then(|p| p.device);
         // pipes of a principle diagram are no wires: the wire width does not apply there
         let page_std;
         let std_here = if std.check_wires && s.is_principle_sheet(n) {
@@ -490,7 +500,7 @@ pub fn check_with(std: &Standard, s: &Session, find: &dyn Fn(&str) -> Option<Sym
             std
         };
         let Some(m) = s.model(n) else { continue };
-        out.extend(check_page(std_here, n, doc, &m, &strip_of, &|sym| s.tag_of_sym(sym, n)));
+        out.extend(check_page(std_here, n, doc, &m, &strip_of, &|sym| s.tag_of(sym, n)));
         if std.check_symbols && s.project().is_some() {
             out.extend(symbol_findings(std, n, doc, find));
         }

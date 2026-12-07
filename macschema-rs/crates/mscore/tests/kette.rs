@@ -79,20 +79,20 @@ fn chain_from_principle_symbol_in_one_step() {
     assert!(r.ok, "{}", r.message);
     w.follow_pending();
     assert!(count(&w, 12) > n12 + 4, "Klemmen, Kabel, Gerät und Leitungen fehlen");
-    let dev = w.session.as_ref().unwrap().master_sym(sensor).expect("Prinzip-Symbol gehört zum neuen Gerät");
+    let dev = master_of(&w, sensor).expect("Prinzip-Symbol gehört zum neuen Gerät");
     eprintln!("Kette: {}", r.message);
     {
         let s = w.session.as_ref().unwrap();
-        let rec = s.project().unwrap().sym(dev).unwrap();
+        let rec = s.project().unwrap().sym(dev.as_i64()).unwrap();
         assert!(rec.get_str("kind").unwrap().trim().starts_with("MGer_B"), "Fühler erwartet: {:?}", rec.get_str("kind"));
         assert_eq!(rec.get_str("tx3").unwrap().trim(), "L01.TF11");
         assert_eq!(rec.get_str("tx1").unwrap().trim(), "Prinzip Lüftung", "Anlage aus dem Titel des Prinzipblatts");
     }
     // AKS steht am Gerät (Feld), Anlage auch
-    assert_eq!(field(&w, 12, dev, "sTx3").as_deref(), Some("L01.TF11"));
-    assert_eq!(field(&w, 12, dev, "sTx1").as_deref(), Some("Prinzip Lüftung"));
+    assert_eq!(field(&w, 12, dev.as_i64(), "sTx3").as_deref(), Some("L01.TF11"));
+    assert_eq!(field(&w, 12, dev.as_i64(), "sTx1").as_deref(), Some("Prinzip Lüftung"));
     // das Prinzip-Symbol zeigt Kennzeichen, Lage und AKS des Geräts
-    let tag = w.session.as_ref().unwrap().tag_of_sym(dev, 12);
+    let tag = w.session.as_ref().unwrap().tag_of(dev, 12);
     assert_eq!(field(&w, 50, sensor, "sKen").as_deref(), Some(tag.as_str()));
     assert!(field(&w, 50, sensor, "sLge").is_some_and(|l| l.starts_with("/12.")), "{:?}", field(&w, 50, sensor, "sLge"));
     assert_eq!(field(&w, 50, sensor, "sTx3").as_deref(), Some("L01.TF11"));
@@ -104,7 +104,7 @@ fn chain_from_principle_symbol_in_one_step() {
     assert!(exec(&mut w, "edit.undo").ok);
     w.follow_pending();
     assert_eq!(count(&w, 12), n12);
-    assert_eq!(w.session.as_ref().unwrap().master_sym(sensor), None);
+    assert_eq!(master_of(&w, sensor), None);
     // noch einmal: schon verknüpft geht nicht
     let r = exec_arg(&mut w, "pr.chain", Some(&format!("prinzip=50:{sensor};blatt=12;x={x};y={y}")));
     assert!(r.ok, "{}", r.message);
@@ -124,13 +124,18 @@ fn chain_tool_places_on_click() {
     let p = paper(&w, 50);
     let out = w.input(InputEv { kind: "down".into(), page: 50, x: p[0] + p[2] * 0.5, y: p[1] + p[3] * 0.5, tol: 3.0, shift: false, alt: false, ctrl: false });
     assert!(out.committed.is_none());
-    assert_eq!(w.session.as_ref().unwrap().master_sym(sensor), None);
+    assert_eq!(master_of(&w, sensor), None);
     // der Klick auf dem Elektroblatt setzt die Kette
     let p = paper(&w, 12);
     let out = w.input(InputEv { kind: "down".into(), page: 12, x: p[0] + p[2] * 0.4, y: p[1] + p[3] * 0.7, tol: 3.0, shift: false, alt: false, ctrl: false });
     assert!(out.committed.is_some(), "{}", out.message);
-    assert!(w.session.as_ref().unwrap().master_sym(sensor).is_some());
+    assert!(master_of(&w, sensor).is_some());
     assert_eq!(w.tool(), Tool::Select, "nach der Kette wieder Auswahl");
+}
+
+/// Hauptsymbol eines Teilsymbols (Symboldatensatz `sym`).
+fn master_of(w: &Workspace, sym: i64) -> Option<kxmodel::PlacementId> {
+    w.session.as_ref().unwrap().devices().placement(msformat::devices::placement_id(sym)).and_then(|p| p.master)
 }
 
 fn sym_field(w: &Workspace, sym: i64, key: &str) -> String {
@@ -176,13 +181,13 @@ fn chain_sets_plc_box_on_free_channel() {
     assert!(r.message.contains("SPS-Box"), "{}", r.message);
     w.follow_pending();
     let row = chans[0].row;
-    let bx: i64 = sym_field(&w, row, "sym").parse().expect("Kanalzeile mit Box verknüpft");
+    let bx: i64 = sym_field(&w, row.as_i64(), "sym").parse().expect("Kanalzeile mit Box verknüpft");
     assert!(sym_field(&w, bx, "kind").starts_with("LAbb_"));
     assert_eq!(sym_field(&w, bx, "sym"), row.to_string());
     assert_eq!(field(&w, 60, bx, "sBez").as_deref(), Some(chans[0].address.as_str()), "Adresse an der Box");
-    assert_eq!(sym_field(&w, row, "tx2"), "Prinzip Lüftung", "Anlage in der Kanalzeile");
+    assert_eq!(sym_field(&w, row.as_i64(), "tx2"), "Prinzip Lüftung", "Anlage in der Kanalzeile");
     assert_eq!(field(&w, 60, bx, "sTx2").as_deref(), Some("Prinzip Lüftung"));
-    assert_eq!(field(&w, 990, row, "sLge"), Some(format!("/{}", sym_field(&w, bx, "lage"))), "Kanalzeile zeigt die Box");
+    assert_eq!(field(&w, 990, row.as_i64(), "sLge"), Some(format!("/{}", sym_field(&w, bx, "lage"))), "Kanalzeile zeigt die Box");
     // Box über den Klemmen, die Signalader reicht bis an ihre Klemme 0
     let (bpt, lines) = {
         let d = w.session.as_ref().unwrap().doc(60).unwrap();
@@ -200,13 +205,13 @@ fn chain_sets_plc_box_on_free_channel() {
         assert!(reaches(pin0 + 20.0) && knee(pin0 + 20.0), "Bezug M an Box-Klemme 1: {lines:?}");
     }
     // das Prinzip-Symbol ist weiter mit dem Gerät verknüpft
-    assert!(w.session.as_ref().unwrap().master_sym(sensor).is_some());
+    assert!(master_of(&w, sensor).is_some());
     // ein Rückgängig-Schritt nimmt auch Box und Verknüpfung zurück
     assert!(exec(&mut w, "edit.undo").ok);
     w.follow_pending();
     assert_eq!(count(&w, 60), n60);
-    assert_eq!(sym_field(&w, row, "sym"), "");
-    assert_eq!(sym_field(&w, row, "tx2"), "", "Kanaltext auch zurück");
+    assert_eq!(sym_field(&w, row.as_i64(), "sym"), "");
+    assert_eq!(sym_field(&w, row.as_i64(), "tx2"), "", "Kanaltext auch zurück");
     // wieder setzen, dann ein zweiter Fühler ohne Prinzip-Symbol daneben: der nächste freie Kanal
     assert!(exec_arg(&mut w, "pr.chain", Some(&format!("prinzip=50:{sensor};blatt=60;x={x};y={y}"))).ok);
     let r = exec_arg(&mut w, "pr.chain", Some(&format!("prinzip=50:{sensor}")));
@@ -227,6 +232,6 @@ fn chain_without_plc_box_on_request() {
     let r = exec_arg(&mut w, "pr.chain", Some(&format!("prinzip=50:{sensor};sps=nein;blatt=60;x={};y={}", p[0] + p[2] * 0.3, p[1] + p[3] * 0.4)));
     assert!(r.ok, "{}", r.message);
     assert!(!r.message.contains("SPS-Box"), "{}", r.message);
-    assert!(chans.iter().all(|c| sym_field(&w, c.row, "sym").is_empty()));
+    assert!(chans.iter().all(|c| sym_field(&w, c.row.as_i64(), "sym").is_empty()));
     mscore::projdata::set_company_dir(None);
 }

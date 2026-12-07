@@ -127,7 +127,7 @@ pub fn controllers(w: &mut Workspace) -> Vec<ControllerInfo> {
     let Ok(pot) = s.potentials() else { return vec![] };
     let s = &*s;
     // Anschlüsse je Potential
-    let mut by_pot: HashMap<usize, Vec<(i64, String)>> = HashMap::new();
+    let mut by_pot: HashMap<usize, Vec<(kxmodel::PlacementId, String)>> = HashMap::new();
     for (sym, pins) in &pot.sym_pins {
         for (pg, net, name) in pins {
             if let Some(p) = pot.of_net.get(&(*pg, *net)) {
@@ -135,13 +135,13 @@ pub fn controllers(w: &mut Workspace) -> Vec<ControllerInfo> {
             }
         }
     }
-    let mut syms: Vec<i64> = pot.sym_pins.keys().copied().filter(|sym| pot.sym_pins[sym].iter().any(|p| channel_of(&p.2).is_some())).collect();
+    let mut syms: Vec<kxmodel::PlacementId> = pot.sym_pins.keys().copied().filter(|sym| pot.sym_pins[sym].iter().any(|p| channel_of(&p.2).is_some())).collect();
     syms.sort();
     let mut res = Vec::new();
     for sym in syms {
         let pins = &pot.sym_pins[&sym];
         let page = pins.first().map(|p| p.0).unwrap_or(0);
-        let tag = s.tag_of_sym(sym, page);
+        let tag = s.tag_of(sym, page);
         let name = pot.sym_names.get(&sym).cloned().unwrap_or_default();
         let mut sorted: Vec<&(i64, usize, String)> = pins.iter().filter(|p| channel_of(&p.2).is_some()).collect();
         sorted.sort_by(|a, b| natural(&a.2).cmp(&natural(&b.2)));
@@ -161,7 +161,7 @@ pub fn controllers(w: &mut Workspace) -> Vec<ControllerInfo> {
                         continue;
                     }
                     let root = msformat::session::sim::root_of(&pot, *other);
-                    let t = s.tag_of_sym(root, *pg);
+                    let t = s.tag_of(root, *pg);
                     if !devices.contains(&t) {
                         devices.push(t);
                     }
@@ -296,12 +296,12 @@ pub fn io_module(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
 // ------------------------------------------------------------------ Kanal zuweisen
 
 /// Alle Symbole mit diesem Kennzeichen (ein Gerät hat Spule und Kontakte, oft auf mehreren Blättern): Symbolnummer, Blatt.
-fn find_syms(w: &mut Workspace, tag: &str, need_channel_pin: bool) -> Vec<(i64, i64)> {
+fn find_syms(w: &mut Workspace, tag: &str, need_channel_pin: bool) -> Vec<(kxmodel::PlacementId, i64)> {
     let want = norm_tag(tag);
     let Some(s) = w.session.as_mut() else { return vec![] };
     let Ok(pot) = s.potentials() else { return vec![] };
     let s = &*s;
-    let mut syms: Vec<i64> = pot.sym_pins.keys().copied().collect();
+    let mut syms: Vec<kxmodel::PlacementId> = pot.sym_pins.keys().copied().collect();
     syms.sort();
     let mut v = Vec::new();
     for sym in syms {
@@ -310,7 +310,7 @@ fn find_syms(w: &mut Workspace, tag: &str, need_channel_pin: bool) -> Vec<(i64, 
             continue;
         }
         let page = pins.first().map(|p| p.0).unwrap_or(0);
-        if norm_tag(&s.tag_of_sym(sym, page)) == want {
+        if norm_tag(&s.tag_of(sym, page)) == want {
             v.push((sym, page));
         }
     }

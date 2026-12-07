@@ -38,7 +38,7 @@ pub(crate) struct Side {
     tag_rule: String,
     tag_pattern: String,
     tag_opts: (bool, bool, bool),
-    fixed_tags: Vec<i64>,
+    fixed_tags: Vec<kxmodel::DeviceId>,
     /// SPS-Hardware (Stationen, Module, Kanalbelegung)
     plc: msplc::PlcProject,
 }

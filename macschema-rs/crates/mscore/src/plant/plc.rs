@@ -14,7 +14,6 @@ use crate::out::out;
 use crate::plant::io::{ensure_kp, invalidate, save_kp};
 use crate::workspace::Workspace;
 use kxmodel::Field;
-use msformat::model::Sym;
 use msplc::catalog::{family, Filter, FAMILIES};
 use msplc::check::{check, CheckContext, Finding, Severity};
 use msplc::layout::layout;
@@ -469,7 +468,7 @@ pub fn overview(w: &Workspace) -> PlcOverview {
 /// E/A-Belegung eines Schemas mit Kartenblättern: Datenpunkt und Funktionstext stehen in der Kanalzeile (`sTx1`, `sTx3`);
 /// die Box zieht mit (`Session::set_object_text`). Ein Rückgängig-Schritt.
 fn assign_native(w: &mut Workspace, d: &super::plcnative::Derived, args: &[(String, String)]) -> CommandOut {
-    let plan = (|| -> Result<(i64, Field, String, String), String> {
+    let plan = (|| -> Result<(kxmodel::PlacementId, Field, String, String), String> {
         let id = station_id(&d.proj, args)?;
         let slot = slot_arg(args, &["steckplatz", "slot", "platz"])?.unwrap_or(0);
         let channel = get(args, &["kanal", "channel"]).map(str::trim).unwrap_or("").to_ascii_uppercase();
@@ -489,10 +488,10 @@ fn assign_native(w: &mut Workspace, d: &super::plcnative::Derived, args: &[(Stri
         Err(e) => return out(w, false, e, vec![]),
     };
     let found = w.session.as_mut().and_then(|s| {
-        let (pg, _) = s.sym_objects(row)?;
+        let (pg, _) = s.locate(row)?;
         let m = s.model(pg)?;
         // die Kanalzeile steht meist in einer gesperrten Gruppe
-        let t = m.dev_texts().chain(m.locked_devices.iter().flat_map(|d| &d.texts)).filter(|t| t.placement == Some(row.dev()) && t.field == field).min_by_key(|t| (m.pos_of(t.id), t.id))?;
+        let t = m.dev_texts().chain(m.locked_devices.iter().flat_map(|d| &d.texts)).filter(|t| t.placement == Some(row) && t.field == field).min_by_key(|t| (m.pos_of(t.id), t.id))?;
         Some((pg, t.id))
     });
     let Some((pg, i)) = found else { return out(w, false, "Die Kanalzeile hat dieses Feld nicht.", vec![]) };

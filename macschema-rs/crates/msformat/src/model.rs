@@ -7,11 +7,11 @@
 //! Seitentabelle `Ewf` zu einem Blatt, nicht im Modell. Wer sie braucht, schreibt EWF; Fachlogik fragt `Class` und
 //! `Role`.
 
+use crate::devices::placement_id;
 use crate::doc::{Doc, Obj};
 use crate::style::{self, Attr};
 use kxmodel::{
-    Align, Class, DevPart, DevText, ElementId, Field, FieldKind, FormItem, FormKind, FreeText, Junction, ListOf, Pin, Placement, PlacementId, Role, Shape, ShapeKind, Sheet, Table, TableKind, What,
-    Wire,
+    Align, Class, DevPart, DevText, ElementId, Field, FieldKind, FormItem, FormKind, FreeText, Junction, ListOf, Pin, Placement, Role, Shape, ShapeKind, Sheet, Table, TableKind, What, Wire,
 };
 use std::collections::HashMap;
 
@@ -236,43 +236,6 @@ impl Slot for ElementId {
     fn slot_in(self, m: &Sheet) -> usize {
         m.pos_of(self).unwrap_or(usize::MAX)
     }
-}
-
-/// Umrechnung zwischen Symboldatensatz der Projektdatenbank und Gerät: `sym.dev()`, `device.sym()`. Wie `Slot` eine
-/// Stelle am Rand zum Format, gezählt in `tests/raw_access.rs`.
-pub trait Sym: Copy {
-    /// Gerät
-    fn dev(self) -> PlacementId;
-    /// Symboldatensatz
-    fn sym(self) -> i64;
-}
-
-impl Sym for i64 {
-    fn dev(self) -> PlacementId {
-        placement_id(self)
-    }
-    fn sym(self) -> i64 {
-        self
-    }
-}
-
-impl Sym for PlacementId {
-    fn dev(self) -> PlacementId {
-        self
-    }
-    fn sym(self) -> i64 {
-        sym(self)
-    }
-}
-
-/// Gerät zum Symboldatensatz `sym` der Projektdatenbank.
-pub fn placement_id(sym: i64) -> PlacementId {
-    PlacementId::from_i64(sym)
-}
-
-/// Symboldatensatz eines Geräts (Gegenstück zu `device_id`).
-pub fn sym(device: PlacementId) -> i64 {
-    device.as_i64()
 }
 
 fn pt(o: &Obj) -> Option<[f64; 2]> {

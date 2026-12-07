@@ -15,7 +15,6 @@ use super::agents::{ChatSession, Status, Who};
 use super::flow::Card;
 use crate::workspace::Workspace;
 use msai::{Message, ToolSpec};
-use msformat::model::Sym;
 use serde_json::{json, Value};
 
 /// Werkzeuge der Zentrale. Sie zeichnet nicht selbst; ganze Blätter kopiert und löscht sie direkt (je ein Rückgängig-Schritt),
@@ -727,10 +726,7 @@ impl Workspace {
         let s = self.session.as_mut()?;
         s.ensure_loaded(page).ok()?;
         let m = s.model(page)?;
-        m.devices
-            .iter()
-            .find(|d| d.placement.map(|x| x.sym()).filter(|x| *x > 0).is_some_and(|sym| s.tag_of_sym(sym, page).trim().trim_start_matches(['-', '=', '+']).to_lowercase() == want))
-            .map(|d| d.symbol)
+        m.devices.iter().find(|d| d.placement.is_some_and(|sym| s.tag_of(sym, page).trim().trim_start_matches(['-', '=', '+']).to_lowercase() == want)).map(|d| d.symbol)
     }
 
     /// Aufträge der Zentrale beobachten: Fertig, Halt oder „braucht dich“ geht einmal als Meldung an die Zentrale (Text-
