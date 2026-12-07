@@ -10,12 +10,17 @@
 //! Across objects and pages a potential continues through terminals
 //! (`…Kle…`), two-pole cable cores (`…Kab…`) and interruption points
 //! (`lAbb_*`, joined with their counterpart).
+//!
+//! **Einmal je Stand** (Tempo-Plan P4): `Session::potentials` hält die Blattnetze je Blatt und Blatt-Stand und die
+//! Potentiale je Projektstand. Nach einer Änderung baut nur das geänderte Blatt sein Netz neu; wer danach fragt
+//! (Nachlauf, Navigator, Befunde, E/A-Liste), bekommt dieselben Potentiale.
 
 use super::xref::master_of;
 use super::Session;
 use crate::doc::Doc;
 use crate::project::rec_index;
 use std::collections::{BTreeSet, HashMap, HashSet};
+use std::sync::Arc;
 
 type Pt = (i64, i64);
 
@@ -298,7 +303,8 @@ pub struct Finding {
 /// Potentials of the whole project: page nets joined across objects and pages.
 #[derive(Clone, Debug, Default)]
 pub struct Potentials {
-    pub graphs: HashMap<i64, PageGraph>,
+    /// Blattnetze je Blatt (geteilt mit dem Zwischenspeicher; ein Prinzipschema hat ein leeres)
+    pub graphs: HashMap<i64, Arc<PageGraph>>,
     /// potential id per (page, page net)
     pub of_net: HashMap<(i64, usize), usize>,
     /// names per potential (connection names of interruption points, e.g. "L1")
@@ -367,6 +373,40 @@ fn is_break(kind: &str) -> bool {
     kind.to_ascii_lowercase().starts_with("labb")
 }
 
+/// Zwischenspeicher der Netze einer Sitzung (`Session::potentials`).
+#[derive(Default)]
+pub(crate) struct NetCache {
+    /// je Blatt: Stand des Blatts, ob es als Prinzipschema gilt, sein Blattnetz
+    graphs: HashMap<i64, (u64, bool, Arc<PageGraph>)>,
+    /// je Blatt: Stand und ob der Inhalt nach einem Prinzipschema aussieht (mehr Symbole ohne Art als Geräte)
+    looks: HashMap<i64, (u64, bool)>,
+    /// die Potentiale und der Stand, aus dem sie gebaut sind
+    pot: Option<(NetStamp, Arc<Potentials>)>,
+    /// Kanalbericht zu diesen Potentialen (`Session::channel_report`)
+    pub(crate) chan: Option<(Arc<Potentials>, Arc<super::chantext::ChanReport>)>,
+}
+
+/// Stand des Projekts für die Netze: je Blatt (Nummer, Stand, Prinzipschema) und der Stand der Projektdatei.
+#[derive(PartialEq)]
+struct NetStamp {
+    pages: Vec<(i64, u64, bool)>,
+    main: u64,
+}
+
+/// Zeigt der Inhalt ein Prinzipschema? Mindestens zwei Symbole ohne Art und mehr davon als Geräte (ein einzelnes
+/// Symbol ohne Art, ein Logo oder ein Stempel, macht noch keines).
+fn looks_principle(doc: &Doc) -> bool {
+    let (mut princ, mut dev) = (0, 0);
+    for o in doc.objects.iter().filter(|o| o.raw_kind() == "Symb") {
+        if o.raw_get("kind").map(|k| k.trim().is_empty()).unwrap_or(true) {
+            princ += 1;
+        } else {
+            dev += 1;
+        }
+    }
+    princ >= 2 && princ > dev
+}
+
 impl Session {
     /// Is this page a principle diagram (pipes, ducts, symbols without a tag), not an electrical
     /// schematic? The person's choice (`sheet_kind_override`) comes first; else a page title with
@@ -376,32 +416,51 @@ impl Session {
         if let Some(k) = self.sheet_kind_override.get(&num) {
             return *k;
         }
-        let titled = self.page_list().iter().find(|p| p.0 == num).is_some_and(|p| p.1.to_lowercase().contains("prinzip"));
+        let titled = match self.project() {
+            Some(p) => p.page_by_num(num).is_some_and(|pg| pg.txt.to_lowercase().contains("prinzip")),
+            None => self.title().to_lowercase().contains("prinzip"),
+        };
         if titled {
             return true;
         }
         let Some(doc) = self.doc(num) else { return false };
-        let (mut princ, mut dev) = (0, 0);
-        for o in doc.objects.iter().filter(|o| o.raw_kind() == "Symb") {
-            if o.raw_get("kind").map(|k| k.trim().is_empty()).unwrap_or(true) {
-                princ += 1;
-            } else {
-                dev += 1;
+        let mut cache = self.nets_cache.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((gen, looks)) = cache.looks.get(&num) {
+            if *gen == doc.gen() {
+                return *looks;
             }
         }
-        // one stray symbol without a kind (a logo, a stamp) does not make a principle diagram
-        princ >= 2 && princ > dev
+        let looks = looks_principle(doc);
+        cache.looks.insert(num, (doc.gen(), looks));
+        looks
     }
 
     /// Nets of all pages joined to potentials. Loads all pages. Principle diagrams get an empty graph.
-    pub fn potentials(&mut self) -> std::io::Result<Potentials> {
+    /// Einmal je Stand: ohne Änderung seit der letzten Frage dieselben Potentiale, nach einer Änderung bauen nur
+    /// geänderte Blätter ihr Netz neu (siehe Modulbeschreibung).
+    pub fn potentials(&mut self) -> std::io::Result<Arc<Potentials>> {
         let nums: Vec<i64> = self.page_list().iter().map(|p| p.0).collect();
-        let mut pot = Potentials::default();
         for n in &nums {
             self.ensure_loaded(*n)?;
-            let graph = if self.is_principle_sheet(*n) { PageGraph::default() } else { page_graph(&self.pages[n].doc) };
+        }
+        let pages: Vec<(i64, u64, bool)> = nums.iter().map(|n| (*n, self.pages[n].doc.gen(), self.is_principle_sheet(*n))).collect();
+        let stamp = NetStamp { pages, main: self.main_gen };
+        let mut cache = self.nets_cache.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((st, pot)) = &cache.pot {
+            if *st == stamp {
+                return Ok(pot.clone());
+            }
+        }
+        let mut pot = Potentials::default();
+        for (n, gen, princ) in &stamp.pages {
+            let graph = match cache.graphs.get(n) {
+                Some((g, p, graph)) if g == gen && p == princ => graph.clone(),
+                _ => Arc::new(if *princ { PageGraph::default() } else { page_graph(&self.pages[n].doc) }),
+            };
             pot.graphs.insert(*n, graph);
         }
+        // nur die Blätter dieses Stands behalten (gelöschte fallen weg)
+        cache.graphs = stamp.pages.iter().map(|(n, gen, princ)| (*n, (*gen, *princ, pot.graphs[n].clone()))).collect();
         // index all page nets
         let mut keys: Vec<(i64, usize)> = Vec::new();
         for n in &nums {
@@ -456,6 +515,8 @@ impl Session {
         pot.kinds = kinds;
         pot.masters = masters;
         pot.sym_names = self.project().map(|p| p.symbols().map(|s| (rec_index(s), s.get_str("name").unwrap_or_default().trim().to_string())).collect()).unwrap_or_default();
+        let pot = Arc::new(pot);
+        cache.pot = Some((stamp, pot.clone()));
         Ok(pot)
     }
 
@@ -463,7 +524,7 @@ impl Session {
     pub fn check_connections(&mut self) -> std::io::Result<Vec<Finding>> {
         let pot = self.potentials()?;
         let mut out: Vec<Finding> = Vec::new();
-        let kinds: HashMap<i64, String> = self.project().map(|p| p.symbols().map(|s| (rec_index(s), s.get_str("kind").unwrap_or_default().trim().to_string())).collect()).unwrap_or_default();
+        let kinds = &pot.kinds;
         let nums: Vec<i64> = self.page_list().iter().map(|p| p.0).collect();
         for n in &nums {
             // a principle diagram has pipes, no wires: nothing to check

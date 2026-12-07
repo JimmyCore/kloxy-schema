@@ -136,9 +136,12 @@ impl Session {
             .keys()
             .copied()
             .filter(|s| {
+                // erst die Kanäle (billig), Name und Kennzeichen nur für die wenigen mit Kanal-Anschlüssen
+                if !pot.sym_pins[s].iter().any(|p| channel_of(&p.2).is_some()) {
+                    return false;
+                }
                 let name = pot.sym_names.get(s).map(|n| n.as_str()).unwrap_or("");
-                let tag = self.tag_of_sym(*s, page_of(*s));
-                is_controller(name, &tag, patterns) && pot.sym_pins[s].iter().any(|p| channel_of(&p.2).is_some())
+                is_controller(name, &self.tag_of_sym(*s, page_of(*s)), patterns)
             })
             .collect();
         controllers.sort();

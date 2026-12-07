@@ -22,10 +22,10 @@
 
 use crate::workspace::Workspace;
 use msformat::session::chantext::{AksRule, ChanBaseline, ChanReport, TextFix};
-use msformat::session::nets::Potentials;
 use msproject::labels::{LabelBaseline, LabelReport, LabelTemplate};
 use msproject::princlabel::{self, PrincipleTemplate};
 use std::collections::HashMap;
+use std::sync::Arc;
 
 /// Was der Nachlauf zuletzt gesehen hat.
 #[derive(Default)]
@@ -91,14 +91,15 @@ fn principle_places(w: &Workspace) -> HashMap<String, String> {
 }
 
 impl Workspace {
-    /// Beide Berichte des offenen Projekts (`None`: kein Projekt oder Netze nicht berechenbar).
-    /// Die Netze (`pot`) rechnet der Aufrufer einmal: Textänderungen verschieben sie nicht.
-    fn text_reports(&mut self, pot: &Potentials, articles: &[msformat::library::Article], templates: &[LabelTemplate]) -> Option<(ChanReport, LabelReport)> {
+    /// Beide Berichte des offenen Projekts (`None`: kein Projekt oder Netze nicht berechenbar). Netze und Kanalbericht
+    /// kommen einmal je Stand aus der Sitzung.
+    fn text_reports(&mut self, articles: &[msformat::library::Article], templates: &[LabelTemplate]) -> Option<(Arc<ChanReport>, LabelReport)> {
         let prinz = principle_places(self);
-        let s = self.session.as_ref()?;
+        let s = self.session.as_mut()?;
         s.project()?;
-        let chan = s.channel_report_with(pot, &AksRule::default());
-        let labels = msproject::labels::label_report_with(s, pot, &chan, templates, articles, &|aks| prinz.get(&aks.to_ascii_uppercase()).cloned().unwrap_or_default());
+        let pot = s.potentials().ok()?;
+        let chan = s.channel_report().ok()?;
+        let labels = msproject::labels::label_report_with(s, &pot, &chan, templates, articles, &|aks| prinz.get(&aks.to_ascii_uppercase()).cloned().unwrap_or_default());
         Some((chan, labels))
     }
 
@@ -171,8 +172,7 @@ impl Workspace {
         let need_cat = self.kp.as_ref().is_some_and(|k| !k.plant.princ_labels.is_empty() || !k.plant.dp_marks.is_empty());
         let cat = need_cat.then(|| crate::plant::principle::open_catalog(None).1);
         let articles = self.follow_articles(cat.as_ref());
-        let Some(pot) = self.session.as_mut().and_then(|s| s.potentials().ok()) else { return res };
-        let Some((mut chan, mut labels)) = self.text_reports(&pot, &articles, &templates) else { return res };
+        let Some((mut chan, mut labels)) = self.text_reports(&articles, &templates) else { return res };
         if edit {
             let mut changed = false;
             let mut names: Vec<String> = Vec::new();
@@ -225,7 +225,7 @@ impl Workspace {
             // Berichte neu, wenn sich etwas geändert hat; danach sind sie aktuell, bis die Beschriftungen etwas ändern
             let mut stale = changed;
             if stale {
-                if let Some((c, l)) = self.text_reports(&pot, &articles, &templates) {
+                if let Some((c, l)) = self.text_reports(&articles, &templates) {
                     chan = c;
                     labels = l;
                 }
@@ -290,7 +290,7 @@ impl Workspace {
                 res.pages = self.all_page_nums();
             }
             if stale {
-                if let Some((c, l)) = self.text_reports(&pot, &articles, &templates) {
+                if let Some((c, l)) = self.text_reports(&articles, &templates) {
                     chan = c;
                     labels = l;
                 }
@@ -319,7 +319,7 @@ impl Workspace {
         if !has || !is_text {
             return vec![];
         }
-        let Some(chan) = self.session.as_mut().and_then(|s| s.potentials().ok().map(|pot| s.channel_report_with(&pot, &AksRule::default()))) else { return vec![] };
+        let Some(chan) = self.session.as_mut().and_then(|s| s.channel_report().ok()) else { return vec![] };
         let (Some(s), Some(kp)) = (self.session.as_ref(), self.kp.as_ref()) else { return vec![] };
         msproject::xrefs::text_targets(s, &chan, &kp.plant.princ_labels, &kp.plant.elec_refs, page, idx)
     }
@@ -330,7 +330,7 @@ impl Workspace {
         if self.kp.as_ref().is_none_or(|k| k.plant.princ_labels.is_empty()) {
             return out;
         }
-        let Some(chan) = self.session.as_mut().and_then(|s| s.potentials().ok().map(|pot| s.channel_report_with(&pot, &AksRule::default()))) else { return out };
+        let Some(chan) = self.session.as_mut().and_then(|s| s.channel_report().ok()) else { return out };
         let (Some(s), Some(kp)) = (self.session.as_ref(), self.kp.as_ref()) else { return out };
         for &n in nums {
             let v: Vec<([f64; 4], i64, i64)> = msproject::xrefs::page_texts(s, &chan, &kp.plant.princ_labels, &kp.plant.elec_refs, n)
