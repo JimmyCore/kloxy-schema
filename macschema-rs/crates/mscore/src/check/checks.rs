@@ -8,7 +8,7 @@ use crate::commands::CommandOut;
 use crate::out::{all_pages, out};
 use crate::workspace::Workspace;
 use msformat::library::SymbolFile;
-use msformat::session::chantext::{AksRule, ChanKind};
+use msformat::session::chantext::ChanKind;
 use msformat::session::designation::Profile;
 use msformat::session::nets::Severity;
 use serde::Serialize;
@@ -188,10 +188,9 @@ fn chan_label(k: &ChanKind) -> &'static str {
 }
 
 impl Workspace {
-    fn chan_report(&mut self) -> Result<msformat::session::chantext::ChanReport, String> {
+    fn chan_report(&mut self) -> Result<std::sync::Arc<msformat::session::chantext::ChanReport>, String> {
         let s = self.session.as_mut().ok_or("Kein Schema geöffnet.")?;
-        let pot = s.potentials().map_err(|e| format!("Potentiale konnten nicht berechnet werden: {e}"))?;
-        Ok(s.channel_report_with(&pot, &AksRule::default()))
+        s.channel_report().map_err(|e| format!("Potentiale konnten nicht berechnet werden: {e}"))
     }
 
     /// Befunde der Verweise Prinzip ↔ Elektro (`msproject::xrefs`), leer ohne Prinzip-Beschriftungen.

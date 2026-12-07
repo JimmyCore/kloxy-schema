@@ -228,8 +228,7 @@ impl Workspace {
         if s.project().is_none() {
             return vec![];
         }
-        let Ok(pot) = s.potentials() else { return vec![] };
-        let chan = s.channel_report_with(&pot, &AksRule::default());
+        let Ok(chan) = s.channel_report() else { return vec![] };
         devnav::build(s, &plant, &chan, &[])
     }
 
@@ -702,10 +701,7 @@ pub(crate) fn link_at(w: &mut Workspace, page: i64, sym: i64, ken: Option<i64>) 
             m.princ_labels.retain(|x| !(x.page == page && x.sym == sym));
             if !l.aks.trim().is_empty() {
                 // die Beschriftung über die AKS bleibt
-                let chan = {
-                    let pot = s.potentials().map_err(|e| dirty(e.to_string()))?;
-                    s.channel_report_with(&pot, &AksRule::default())
-                };
+                let chan = s.channel_report().map_err(|e| dirty(e.to_string()))?;
                 let vals = princlabel::values_for(s, m, &chan, &[], &l.aks);
                 let tpl = tpls.iter().find(|t| t.name == l.template).cloned().unwrap_or_else(princlabel::starter_template);
                 let nl = princlabel::create(s, page, sym, &l.aks, &tpl, &vals).map_err(dirty)?;
@@ -825,10 +821,7 @@ fn assign(w: &mut Workspace, args: &[(String, String)]) -> CommandOut {
         if let Some(l) = &old {
             princlabel::remove(s, l);
         }
-        let chan = {
-            let pot = s.potentials().map_err(|e| dirty(e.to_string()))?;
-            s.channel_report_with(&pot, &AksRule::default())
-        };
+        let chan = s.channel_report().map_err(|e| dirty(e.to_string()))?;
         // eine Verknüpfung mit dem Elektro-Gerät bleibt bestehen
         let ken = old.as_ref().and_then(|l| l.ken);
         let vals = match ken {

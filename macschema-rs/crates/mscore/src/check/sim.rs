@@ -13,6 +13,7 @@ use msformat::session::sim::{self, simulate, Operator, Phase, SimResult, SimStat
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::rc::Rc;
+use std::sync::Arc;
 
 #[derive(Default)]
 pub struct SimRt {
@@ -20,7 +21,7 @@ pub struct SimRt {
     pub state: SimState,
     /// Potential, dessen Verlauf über alle Blätter gezeigt wird
     pub focus: Option<usize>,
-    pot: Option<(u64, Rc<Potentials>)>,
+    pot: Option<(u64, Arc<Potentials>)>,
     res: Option<(u64, SimState, Rc<SimResult>)>,
 }
 
@@ -164,7 +165,7 @@ impl Workspace {
     }
 
     /// Potentiale des Projekts, zwischengespeichert nach Stand. Ein Einzelblatt hat eines je Netz des Blatts.
-    fn sim_potentials(&mut self) -> Result<Rc<Potentials>, String> {
+    fn sim_potentials(&mut self) -> Result<Arc<Potentials>, String> {
         if let Some((g, p)) = &self.chk.sim.pot {
             if *g == self.gen {
                 return Ok(p.clone());
@@ -180,19 +181,18 @@ impl Workspace {
             for k in 0..g.nets.len() {
                 p.of_net.insert((page, k), k);
             }
-            p.graphs.insert(page, g);
-            p
+            p.graphs.insert(page, Arc::new(g));
+            Arc::new(p)
         } else {
             s.potentials().map_err(|e| format!("Potentiale konnten nicht berechnet werden: {e}"))?
         };
-        let pot = Rc::new(pot);
         self.chk.sim.pot = Some((self.gen, pot.clone()));
         Ok(pot)
     }
 
     /// Ergebnis der Simulation für den Schaltzustand, zwischengespeichert nach Stand und Zustand. Spulen und Zeitrelais
     /// merken sich ihren Zustand für den nächsten Lauf (haltende Schaltungen halten).
-    fn sim_result(&mut self) -> Result<(Rc<Potentials>, Rc<SimResult>), String> {
+    fn sim_result(&mut self) -> Result<(Arc<Potentials>, Rc<SimResult>), String> {
         let pot = self.sim_potentials()?;
         if let Some((g, st, r)) = &self.chk.sim.res {
             if *g == self.gen && *st == self.chk.sim.state {

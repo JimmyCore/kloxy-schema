@@ -71,6 +71,10 @@ pub struct Session {
     model_cache: std::sync::Mutex<std::collections::HashMap<i64, (u64, std::sync::Arc<kxmodel::Sheet>)>>,
     /// Projekt-Index mit den Blättern und ihren Ständen, aus denen er gebaut ist (`Session::index`)
     index_cache: std::sync::Mutex<Option<IndexStamp>>,
+    /// Blattnetze und Potentiale mit ihren Ständen (`Session::potentials`)
+    pub(crate) nets_cache: std::sync::Mutex<nets::NetCache>,
+    /// Stand der Projektdatei: zählt bei jedem Zugriff zum Ändern (`project_mut`) weiter
+    main_gen: u64,
     /// "Verbindungen nachziehen": wires follow moved devices.
     pub follow_wires: bool,
     /// Renew the embedded page previews (and QuickLook/Preview.pdf) on save.
@@ -208,6 +212,8 @@ impl Session {
                 symbol_lookup: None,
                 model_cache: Default::default(),
                 index_cache: Default::default(),
+                nets_cache: Default::default(),
+                main_gen: 0,
                 follow_wires: true,
                 auto_break: true,
                 sheet_kind_override: BTreeMap::new(),
@@ -228,6 +234,8 @@ impl Session {
                     symbol_lookup: None,
                     model_cache: Default::default(),
                     index_cache: Default::default(),
+                    nets_cache: Default::default(),
+                    main_gen: 0,
                     follow_wires: true,
                     auto_break: true,
                     sheet_kind_override: BTreeMap::new(),
@@ -284,7 +292,10 @@ impl Session {
         }
     }
 
+    /// Die Projektdatei zum Ändern. Zählt ihren Stand weiter (Zwischenspeicher der Netze), auch wenn der Aufrufer am
+    /// Ende nichts ändert.
     pub fn project_mut(&mut self) -> Option<&mut Project> {
+        self.main_gen += 1;
         match &mut self.container {
             Container::Project(p) => Some(p),
             _ => None,

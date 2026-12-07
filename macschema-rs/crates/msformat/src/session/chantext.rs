@@ -20,6 +20,7 @@ use super::datapoints::{channel_of, Channel};
 use super::nets::{Potentials, Severity};
 use super::Session;
 use std::collections::{BTreeSet, HashMap, HashSet};
+use std::sync::Arc;
 
 /// Text fields of a symbol that can hold an AKS (the sheet text objects with `sym`).
 const FIELDS: &[&str] = &["sTx1", "sTx2", "sTx3", "sTx4", "sBez", "sBem"];
@@ -215,6 +216,20 @@ impl Session {
 
     pub fn channel_texts_with(&self, pot: &Potentials, rule: &AksRule) -> Vec<ChanFinding> {
         self.channel_report_with(pot, rule).findings
+    }
+
+    /// Kanalbericht mit der üblichen Regel (`AksRule::default`), einmal je Stand wie die Netze (`Session::potentials`).
+    /// Er liest nur Blätter und Projektdatei, deren Stände die Netze schon vergleichen.
+    pub fn channel_report(&mut self) -> std::io::Result<Arc<ChanReport>> {
+        let pot = self.potentials()?;
+        if let Some((p, c)) = &self.nets_cache.lock().unwrap_or_else(|e| e.into_inner()).chan {
+            if Arc::ptr_eq(p, &pot) {
+                return Ok(c.clone());
+            }
+        }
+        let chan = Arc::new(self.channel_report_with(&pot, &AksRule::default()));
+        self.nets_cache.lock().unwrap_or_else(|e| e.into_inner()).chan = Some((pot, chan.clone()));
+        Ok(chan)
     }
 
     /// Like [`Session::channel_texts_with`], plus the text of every channel.
