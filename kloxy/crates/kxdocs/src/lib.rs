@@ -6,4 +6,5 @@ pub mod cabinet;
 pub mod evaluations;
 pub mod lists;
 pub mod revisions;
+pub mod revview;
 pub mod versions;

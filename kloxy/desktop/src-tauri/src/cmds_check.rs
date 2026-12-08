@@ -1,21 +1,21 @@
-//! Tauri-Befehle für Prüfen und Simulation: Kennbuchstaben, Firmenstandard, Kanaltexte, Rohrnetz, Schema einschalten,
-//! Revisionen auf dem Blatt (Marken, Vergleich, Rückfrage), Revisions-PDF und SVG. Dünne Hülle um `kxcore::{checks,
-//! standard, sim, revview}`; Änderungen am Schema laufen über die Kernbefehle (`proj.designations.apply`, …) oder liefern
-//! ein `CommandOut` mit Stand und Flags, damit die Oberfläche Blätter nachführt.
+//! Tauri commands for checks and simulation: designation letters, company standard, channel texts, pipe network,
+//! switching the schema on, revisions on the sheet (marks, comparison, question), revision PDF and SVG. A thin shell around
+//! the core and `kxdocs::revview`; changes to the schema go through the core commands (`proj.designations.apply`, …) or
+//! return a `CommandOut` with state and flags, so the UI updates its sheets.
 
 use crate::kern::CoreHandle;
 use kxcore::checks::{DesigOut, Findings};
-use kxcore::revview::{RevCompare, RevMarks, RevOpenAsk};
 use kxcore::sim::{SimClick, SimDevice, SimTimer, SimView};
 use kxcore::standard::{StdEdit, StdInfo, StdRun};
 use kxcore::CommandOut;
+use kxdocs::revview::{RevCompare, RevMarks, RevOpenAsk};
 use kxsdk::standard::drawing::Standard;
 use serde::Serialize;
 use std::path::Path;
 use tauri::ipc::Response;
 use tauri::State;
 
-// ---------------------------------------------------------------- Kennbuchstaben, Kanaltexte, Rohrnetz
+// ---------------------------------------------------------------- designation letters, channel texts, pipe network
 
 #[tauri::command]
 pub async fn designation_check(core: State<'_, CoreHandle>, profile: Option<String>) -> Result<DesigOut, String> {
@@ -37,7 +37,7 @@ pub async fn pipe_check(core: State<'_, CoreHandle>) -> Result<Findings, String>
     core.call_r(|c| c.pipe_check()).await
 }
 
-// ---------------------------------------------------------------- Firmenstandard
+// ---------------------------------------------------------------- company standard
 
 #[tauri::command]
 pub async fn std_info(core: State<'_, CoreHandle>) -> Result<StdInfo, String> {
@@ -69,9 +69,9 @@ pub async fn std_learn(core: State<'_, CoreHandle>, standard: Standard) -> Resul
     core.call_r(move |c| c.std_learn(standard)).await
 }
 
-// ---------------------------------------------------------------- Schema einschalten
+// ---------------------------------------------------------------- switching the schema on
 
-/// Klick und danach der neue Stand der Färbung in einer Antwort.
+/// Click and then the new state of the colouring in one answer.
 #[derive(Serialize)]
 pub struct SimOut {
     click: SimClick,
@@ -97,7 +97,7 @@ pub async fn sim_reset(core: State<'_, CoreHandle>) -> Result<SimView, String> {
     .await
 }
 
-/// Klick aufs Blatt bei eingeschaltetem Schema (Gerät bedienen oder Potential wählen).
+/// Click on the sheet with the schema switched on (operate a device or pick a potential).
 #[tauri::command]
 pub async fn sim_pointer(core: State<'_, CoreHandle>, page: i64, x: f64, y: f64, tol: f64, force: bool) -> Result<SimOut, String> {
     core.call_r(move |c| -> Result<SimOut, String> {
@@ -107,7 +107,7 @@ pub async fn sim_pointer(core: State<'_, CoreHandle>, page: i64, x: f64, y: f64,
     .await
 }
 
-/// Gerät aus der Liste bedienen.
+/// Operates a device from the list.
 #[tauri::command]
 pub async fn sim_operate(core: State<'_, CoreHandle>, sym: kxmodel::PlacementId, page: i64, force: bool) -> Result<SimOut, String> {
     core.call_r(move |c| -> Result<SimOut, String> {
@@ -132,13 +132,13 @@ pub async fn sim_timer_elapsed(core: State<'_, CoreHandle>, sym: kxmodel::Placem
     core.call_r(move |c| c.sim_timer_elapsed(sym).and_then(|_| c.sim_view())).await
 }
 
-/// Der Bereich der Auswahl (Blatt und Rahmen) für „Bereich prüfen“.
+/// The area of the selection (sheet and frame) for „Bereich prüfen“.
 #[tauri::command]
 pub async fn sim_area(core: State<'_, CoreHandle>) -> Result<Option<(i64, [f64; 4])>, String> {
     core.call(|c| c.sim_area_of_selection()).await
 }
 
-// ---------------------------------------------------------------- Revisionen auf dem Blatt
+// ---------------------------------------------------------------- revisions on the sheet
 
 #[tauri::command]
 pub async fn rev_marks(core: State<'_, CoreHandle>, id: Option<String>) -> Result<RevMarks, String> {
@@ -150,7 +150,7 @@ pub async fn rev_compare(core: State<'_, CoreHandle>, id: String, page: i64) -> 
     core.call_r(move |c| c.rev_compare(&id, page)).await
 }
 
-/// Das Blatt im Stand einer freigegebenen Revision als Zeichenliste (wie `page`, mit Zeitangabe am Ende).
+/// The sheet in the state of a released revision as a draw list (like `page`, with the time at the end).
 #[tauri::command]
 pub async fn rev_old_page(core: State<'_, CoreHandle>, id: String, page: i64) -> Result<Response, String> {
     let mut bytes = core.call_r(move |c| c.rev_old_page_bytes(&id, page)).await?;
@@ -168,13 +168,13 @@ pub async fn rev_pdf_name(core: State<'_, CoreHandle>, id: Option<String>) -> Re
     core.call(move |c| c.rev_pdf_name(id.as_deref())).await
 }
 
-/// Revisions-PDF schreiben; liefert Seitenzahl und Index.
+/// Writes the revision PDF; returns the page count and the index.
 #[tauri::command]
 pub async fn export_rev_pdf(core: State<'_, CoreHandle>, path: String, id: Option<String>) -> Result<(usize, String), String> {
     core.call_r(move |c| c.rev_pdf(Path::new(&path), id.as_deref())).await
 }
 
-/// Blatt als SVG schreiben.
+/// Writes a sheet as SVG.
 #[tauri::command]
 pub async fn export_svg(core: State<'_, CoreHandle>, path: String, page: i64) -> Result<(), String> {
     core.call_r(move |c| c.export_svg(Path::new(&path), page)).await

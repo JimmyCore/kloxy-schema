@@ -1,6 +1,6 @@
-//! Tauri-Befehle der Fenster „Schaltschrank“, „Artikel“, „Auswertungen“ und „Makros“. Dünne Hülle um
-//! `kxcore::{cabinet, articles, evaluations, macros}`; die Fachlogik steht im Kern. Antworten, die das Schema ändern,
-//! tragen `gen` und `flags` (wie `CommandOut`), damit die Oberfläche Blätter und Statusleiste nachführt.
+//! Tauri commands of the panels „Schaltschrank“, „Artikel“, „Auswertungen“ and „Makros“. A thin shell around
+//! the core and `kxdocs::{cabinet, articles, evaluations}`. Answers that change the schema carry `gen` and `flags`
+//! (like `CommandOut`), so the UI updates its sheets and status bar.
 
 use crate::kern::CoreHandle;
 use kxcore::articles::{ArtSources, DeviceDetail, MasterCand};
@@ -12,7 +12,7 @@ use serde::Serialize;
 use std::path::{Path, PathBuf};
 use tauri::State;
 
-/// Antwort eines Befehls, der das Schema ändern kann, mit dem Stand nach der Änderung.
+/// Answer of a command that can change the schema, with the state after the change.
 #[derive(Serialize)]
 pub struct Out<T: Serialize> {
     #[serde(flatten)]
@@ -37,14 +37,14 @@ fn all_pages(w: &Workspace) -> Vec<i64> {
     w.session.as_ref().map(|s| s.page_list().into_iter().map(|p| p.0).collect()).unwrap_or_default()
 }
 
-/// Meldung und geänderte Blätter einer Änderung am Gerät (wie das Ergebnis eines Befehls).
+/// Message and changed sheets of a change to the device (like the result of a command).
 fn device_out(w: &mut Workspace, r: Result<String, String>) -> Result<CommandOut, String> {
     let message = r?;
     let changed = all_pages(w);
     Ok(CommandOut { ok: true, message, gen: w.gen, changed, selection: w.sel_ids(), flags: Some(w.flags()), ghost: None, auto_links: None })
 }
 
-// ---------------------------------------------------------------- Schaltschrank
+// ---------------------------------------------------------------- cabinet
 
 #[tauri::command]
 pub async fn cabinet_overview(core: State<'_, CoreHandle>) -> Result<CabinetOverview, String> {
@@ -103,7 +103,7 @@ pub async fn cabinet_target(core: State<'_, CoreHandle>, page: i64, ort: String,
     core.call(move |c| c.cabinet_target(page, &ort, master, x, y)).await
 }
 
-// ---------------------------------------------------------------- Artikelstamm (Reiter „Artikel“)
+// ---------------------------------------------------------------- article master (tab „Artikel“)
 
 #[tauri::command(async)]
 pub fn article_table(dir: Option<String>) -> ArticleTable {
@@ -130,19 +130,19 @@ pub async fn article_take_project(core: State<'_, CoreHandle>, dir: Option<Strin
     core.call_r(move |c| articles::article_take_project(c.session.as_ref().ok_or(kxdocs::evaluations::NOT_A_PROJECT)?, &src_of(&dir).paths())).await
 }
 
-/// Was Löschen mit den Artikeln täte (im offenen Projekt verwendet: abkündigen statt löschen).
+/// What deleting would do to the articles (used in the open project: discontinue instead of delete).
 #[tauri::command]
 pub async fn article_delete_check(core: State<'_, CoreHandle>, ids: Vec<String>, dir: Option<String>) -> Result<Vec<DeleteRow>, String> {
     core.call_r(move |c| articles::article_delete_check(c.session.as_ref(), &src_of(&dir).paths(), &ids)).await
 }
 
-/// Artikel des Katalogs löschen (im offenen Projekt verwendete werden abgekündigt).
+/// Deletes catalog articles (those used in the open project are discontinued).
 #[tauri::command]
 pub async fn article_delete(core: State<'_, CoreHandle>, ids: Vec<String>, dir: Option<String>) -> Result<DeleteOut, String> {
     core.call_r(move |c| articles::article_delete(c.session.as_ref(), &src_of(&dir).paths(), &ids)).await
 }
 
-// ---------------------------------------------------------------- Gerät: Typ, Artikel, Hilfskontakt
+// ---------------------------------------------------------------- device: type, article, auxiliary contact
 
 #[tauri::command]
 pub async fn device_detail(core: State<'_, CoreHandle>) -> Result<Option<DeviceDetail>, String> {
@@ -154,10 +154,10 @@ pub async fn type_candidates(core: State<'_, CoreHandle>, query: String, only_gr
     core.call(move |c| c.type_candidates(&query, only_group.as_deref(), limit, &ArtSources::default())).await
 }
 
-/// Auswahl noch die, die der Dialog beim Öffnen sah (Blatt + Objekt des Geräts)? Sonst nichts ändern.
+/// Is the selection still the one the dialog saw when it opened (sheet + object of the device)? Otherwise change nothing.
 fn still_selected(c: &mut kxcore::Workspace, at: &Option<(i64, kxmodel::ElementId)>) -> Result<(), String> {
     match at {
-        // dasselbe Gerät wie beim Öffnen des Dialogs (die Befehle wirken auf das erste Gerät der Auswahl)
+        // the same device as when the dialog opened (the commands act on the first device of the selection)
         Some((page, obj)) if !c.device_detail().map(|d| d.page == *page && d.obj == *obj).unwrap_or(false) => Err("Die Auswahl hat sich geändert. Bitte das Gerät erneut wählen.".into()),
         _ => Ok(()),
     }
@@ -208,7 +208,7 @@ pub async fn device_assign_master(core: State<'_, CoreHandle>, master: String, a
     .await
 }
 
-// ---------------------------------------------------------------- Makros und Netze
+// ---------------------------------------------------------------- macros and nets
 
 #[tauri::command(async)]
 pub fn macro_list() -> Vec<MacroInfo> {

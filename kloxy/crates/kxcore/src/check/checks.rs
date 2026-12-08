@@ -1,8 +1,7 @@
-//! Prüfen (Paket D): Kennbuchstaben nach Profil, Kanaltexte der E/A-Boxen und das Rohrnetz der Prinzipblätter.
-//! Logik aus `msedit` (panels/designationui.rs, panels/chantextui.rs, panels/checkui.rs); die Fachlogik liegt in
-//! `kxewf::session::{designation, chantext}` und `kxsdk::principle::graph`. Prüfen ändert nichts; nur das Umstellen und
-//! das Korrigieren sind je ein Rückgängig-Schritt. Korrigiert wird nach Nummer der Prüfung (`gen` muss noch stimmen:
-//! hat sich das Schema inzwischen geändert, bleibt alles stehen und die Oberfläche prüft erneut).
+//! Checks: designation letters by profile, channel texts of the I/O boxes and the pipe network of the principle sheets.
+//! The domain logic is in `kxewf::session::{designation, chantext}` and `kxsdk::principle::graph`. Checking changes
+//! nothing; only switching and correcting are one undo step each. Corrections go by the number of the check (`gen` must still match: when the
+//! schema changed meanwhile, nothing changes and the UI checks again).
 
 use crate::commands::CommandOut;
 use crate::out::{all_pages, out};
@@ -13,19 +12,19 @@ use kxewf::session::designation::Profile;
 use kxewf::session::nets::Severity;
 use serde::Serialize;
 
-/// Zustand der Prüf- und Simulationsansichten im Kern.
+/// State of the check and simulation views in the core.
 #[derive(Default)]
 pub struct CheckRt {
     pub(crate) sim: crate::check::sim::SimRt,
-    pub(crate) rev: crate::docs::revview::RevRt,
+    pub(crate) rev: kxdocs::revview::RevView,
 }
 
-/// Ein Befund einer Prüfung. `idx` ist die Nummer in der Liste (für „Korrigieren“), `fix` die Beschriftung des Knopfs.
+/// A finding of a check. `idx` is the number in the list (for „Korrigieren“), `fix` the label of the button.
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct Finding {
     pub idx: usize,
     pub rule: String,
-    /// "fehler", "warnung" oder "hinweis"
+    /// "fehler", "warnung" or "hinweis"
     pub severity: &'static str,
     pub page: i64,
     pub objs: Vec<kxmodel::ElementId>,
@@ -36,10 +35,10 @@ pub struct Finding {
 
 #[derive(Serialize, Clone, Debug, Default)]
 pub struct Findings {
-    /// Stand des Schemas bei der Prüfung
+    /// state of the schema at the check
     pub gen: u64,
     pub items: Vec<Finding>,
-    /// Hinweis, wenn nichts zu prüfen war (kein Prinzipblatt, kein Projekt …)
+    /// note when there was nothing to check (no principle sheet, no project …)
     pub note: String,
 }
 
@@ -59,7 +58,7 @@ pub(crate) fn find_symbol(libs: &[kxewf::library::Library], id: &str) -> Option<
     libs.iter().find_map(|l| l.find(id)).and_then(|p| SymbolFile::load(&p).ok())
 }
 
-// ------------------------------------------------------------------ Kennbuchstaben
+// ------------------------------------------------------------------ designation letters
 
 #[derive(Serialize, Clone, Debug)]
 pub struct DesigIssue {
@@ -73,9 +72,9 @@ pub struct DesigIssue {
 #[derive(Serialize, Clone, Debug)]
 pub struct DesigOut {
     pub is_project: bool,
-    /// das geprüfte Profil
+    /// the checked profile
     pub profile: String,
-    /// das Profil des Projekts (Einstellungen)
+    /// the project's profile (settings)
     pub current: String,
     pub profiles: Vec<(String, String)>,
     pub issues: Vec<DesigIssue>,
@@ -88,7 +87,7 @@ fn find_profile(id: &str) -> Option<Profile> {
 }
 
 impl Workspace {
-    /// Welche Kennzeichen weichen vom Profil ab? Ohne Profil das des Projekts.
+    /// Which tags differ from the profile? Without a profile the project's.
     pub fn designation_check(&self, profile: Option<&str>) -> DesigOut {
         let profiles = Profile::ALL.iter().map(|p| (p.id().to_string(), p.name().to_string())).collect();
         let is_project = self.session.as_ref().map(|s| s.project().is_some()).unwrap_or(false);
@@ -102,8 +101,8 @@ impl Workspace {
         DesigOut { is_project, profile: prof.id().to_string(), current, profiles, issues, gen: self.gen }
     }
 
-    /// Kennbuchstaben aller Geräte auf das Profil umstellen und je Buchstabe neu nummerieren; merkt das Profil im
-    /// Projekt. Ein Rückgängig-Schritt; nichts abzustellen heisst kein Schritt.
+    /// Switches the designation letters of all devices to the profile and renumbers per letter; remembers the profile in the
+    /// project. One undo step; nothing to change means no step.
     pub fn designation_apply(&mut self, profile: &str) -> CommandOut {
         let Some(prof) = find_profile(profile) else {
             return out(self, false, format!("Profil „{}“ gibt es nicht. Möglich: {}.", profile.trim(), Profile::ALL.iter().map(|p| p.id()).collect::<Vec<_>>().join(", ")), vec![]);
@@ -144,8 +143,8 @@ impl Workspace {
     }
 }
 
-/// `check.designations`: ohne Argument die Abweichungen vom Profil des Projekts als Meldung; `profil=81346-2009` prüft
-/// gegen ein anderes Profil.
+/// `check.designations`: without an argument the differences from the project's profile as a message; `profil=81346-2009`
+/// checks against another profile.
 pub fn check_designations_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let id = arg.map(|a| a.trim().trim_start_matches("profil=").trim().to_string()).filter(|a| !a.is_empty());
     if let Some(p) = &id {
@@ -165,7 +164,7 @@ pub fn check_designations_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOu
     out(w, true, format!("{} Kennzeichen weichen vom Profil {name} ab: {}{}", r.issues.len(), sample.join(", "), if r.issues.len() > 6 { " …" } else { "" }), vec![])
 }
 
-/// `proj.designations.apply`: Argument das Profil (`din40719`, `81346-2009`, `81346-2020`).
+/// `proj.designations.apply`: the argument is the profile (`din40719`, `81346-2009`, `81346-2020`).
 pub fn designations_apply_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let id = arg.map(|a| a.trim().trim_start_matches("profil=").trim().to_string()).unwrap_or_default();
     if id.is_empty() {
@@ -174,7 +173,7 @@ pub fn designations_apply_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOu
     w.designation_apply(&id)
 }
 
-// ------------------------------------------------------------------ Kanaltexte
+// ------------------------------------------------------------------ channel texts
 
 fn chan_label(k: &ChanKind) -> &'static str {
     match k {
@@ -193,7 +192,7 @@ impl Workspace {
         s.channel_report().map_err(|e| format!("Potentiale konnten nicht berechnet werden: {e}"))
     }
 
-    /// Befunde der Verweise Prinzip ↔ Elektro (`kxsdk::principle::xrefs`), leer ohne Prinzip-Beschriftungen.
+    /// Findings of the references principle ↔ electrical (`kxsdk::principle::xrefs`), empty without principle labels.
     fn xref_findings(&mut self, chan: &kxewf::session::chantext::ChanReport) -> Vec<kxsdk::principle::xrefs::XrefFinding> {
         let (Some(s), Some(kp)) = (self.session.as_ref(), self.kp.as_ref()) else { return vec![] };
         if kp.plant.princ_labels.is_empty() && kxsdk::project::sheetkind::principle_pages(s).is_empty() {
@@ -205,7 +204,7 @@ impl Workspace {
         kxsdk::principle::xrefs::findings(s, chan, &kp.plant.princ_labels, &kp.plant.elec_refs, &pvals, &ptpls)
     }
 
-    /// Kanaltexte der E/A-Boxen prüfen (Datenpunkt-Text gegen das angeschlossene Gerät), dazu die Verweise Prinzip ↔ Elektro.
+    /// Checks the channel texts of the I/O boxes (data point text against the connected device), and the references principle ↔ electrical.
     pub fn chan_check(&mut self) -> Result<Findings, String> {
         let r = self.chan_report()?;
         let mut items = r
@@ -243,7 +242,7 @@ impl Workspace {
         Ok(Findings { gen: self.gen, items, note })
     }
 
-    /// Kanaltexte korrigieren: ein Befund (`idx`) oder alle mit Korrektur. Ein Rückgängig-Schritt.
+    /// Corrects channel texts: one finding (`idx`) or all with a correction. One undo step.
     pub fn chan_fix(&mut self, gen: u64, idx: Option<usize>) -> CommandOut {
         if self.session.is_none() {
             return out(self, false, "Kein Schema geöffnet.", vec![]);
@@ -258,7 +257,7 @@ impl Workspace {
             Ok(r) => r,
             Err(e) => return out(self, false, e, vec![]),
         };
-        // Befunde nach den Kanaltexten: Verweise Prinzip ↔ Elektro
+        // findings after the channel texts: references principle ↔ electrical
         let xf = self.xref_findings(&r);
         let base = r.findings.len();
         if let Some(i) = idx.filter(|i| *i >= base) {
@@ -305,10 +304,10 @@ impl Workspace {
         out(self, true, format!("Kanaltexte: {n} Texte korrigiert (ein Rückgängig-Schritt)."), pages)
     }
 
-    // -------------------------------------------------------------- Rohrnetz
+    // -------------------------------------------------------------- pipe network
 
-    /// Rohrnetz aller Prinzipblätter prüfen: offene Anschlüsse, Medien, Abgleich mit dem Anlagenmodell.
-    /// Medien und Anschlusstabelle stammen aus dem Firmenordner.
+    /// Checks the pipe network of all principle sheets: open ports, media, match with the plant model.
+    /// Media and the connection table come from the company folder.
     pub fn pipe_check(&mut self) -> Result<Findings, String> {
         use kxsdk::principle::media::MediaTable;
         use kxsdk::principle::ports::PortTable;
@@ -344,7 +343,7 @@ fn findings_msg(what: &str, f: &Findings) -> String {
     format!("{what}: {} Befunde ({e} Fehler, {w} Warnungen).", f.items.len())
 }
 
-/// `check.texts`: Kanaltexte prüfen; Argument `korrigieren` korrigiert alle Befunde mit Korrektur.
+/// `check.texts`: checks channel texts; argument `korrigieren` corrects all findings with a correction.
 pub fn check_texts_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     if w.session.is_none() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
@@ -359,7 +358,7 @@ pub fn check_texts_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     }
 }
 
-/// `check.pipes`: Rohrnetz der Prinzipblätter prüfen.
+/// `check.pipes`: checks the pipe network of the principle sheets.
 pub fn check_pipes_cmd(w: &mut Workspace) -> CommandOut {
     if w.session.is_none() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
