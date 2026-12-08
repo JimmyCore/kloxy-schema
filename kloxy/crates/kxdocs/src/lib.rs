@@ -2,3 +2,4 @@
 //! snapshots). Functions work on a `Session` and on paths; undo steps, saving and answers to the UI are the caller's.
 
 pub mod revisions;
+pub mod versions;

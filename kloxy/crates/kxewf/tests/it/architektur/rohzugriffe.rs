@@ -1,41 +1,34 @@
-//! Sperrklinke: Die Fachlogik fragt das Modell (`kxewf::model`,
-//! `kxmodel`), nicht die Rohzeilen eines EWF-Blatts. Rohzugriffe heissen darum `raw_get`, `raw_nums`, `raw_int`,
-//! `raw_kind`, `raw_set_nums`, und dieser Test zählt sie ausserhalb von `kxewf`. Seit Dezember 2026 ist die Zahl 0
-//! und bleibt es: Fehlt dem Modell etwas, das Modell ergänzen.
+//! Ratchets on the boundary of the format. Domain logic asks the model (`kxewf::model`, `kxmodel`), not the raw lines
+//! of an EWF sheet. Each test counts one kind of format knowledge in the logic above `kxewf`; the counts may only fall.
 //!
-//! Zweite Sperrklinke (Abschnitt 3.6): Wo ein Werkzeug zwischen Listenplatz und fester Kennung umrechnet
-//! (`h.eid(&m)`, `id.slot_in(&m)`, `slot_of_handle`, `handle_at`), führt es noch Listenplätze. Seit E2 sind Kennungen fest, Plätze nicht; auch diese Zahl darf nur
-//! sinken. Seit E2.2b zählen auch die Schreibwege der `Session` mit Plätzen (`delete_objects_slots` …) und die Auswahl als
-//! Plätze (`sel `, `select (`). Seit E2.3c liefern `place_symbol`, `paste` und alle `add_…` Kennungen: Ausserhalb von
-//! Tests gibt es keine Schreibwege mit Plätzen mehr. Seit E2.4 führen auch die Netze Kennungen, seit E2.5 gibt es
-//! keine Umrechnung Symboldatensatz/Gerät mehr (`PlacementId` und `DeviceId` gehen durch).
-//!
-//! Dritte Sperrklinke: EWF-Begriffe ausserhalb von `kxewf`, also Symbolarten (`KindCode`), Namen der
-//! Objektarten (`kind_name`, `field_kind`, `field_from_kind`), Listenfamilien (`list_of`) und die EWF-Seitentabelle
-//! (`ewf(`, `model::read(`). Sie gehören an den Rand: Schreibwege für EWF, Anzeige der Objektart, Werkzeuge der KI.
-//! Fachlogik fragt `Class` und `Role`.
-//!
-//! Vierte Sperrklinke: Geräte und Darstellungen stehen im Verzeichnis (`Session::devices`,
-//! `kxmodel::Devices`). Wer ausserhalb von `kxewf` die Datensätze der Projektdatei liest (`kens()`, `symbols()`,
-//! `.sym(`, `.ken(`) oder Zahlen zu Kennungen macht (`from_i64`, `placement_id(`, `device_id(`),
-//! umgeht es. Auch diese Zahl darf nur sinken.
+//! - Raw access (`raw_get`, `raw_nums`, `raw_int`, `raw_kind`, `raw_set_nums`): none. If the model lacks something,
+//!   extend the model.
+//! - Conversions between list position and fixed id (`h.eid(&m)`, `id.slot_in(&m)`, `slot_of_handle`, `handle_at`) and
+//!   the `Session` paths that still take positions (`delete_objects_slots` …, the selection as `sel()`/`select(`): ids
+//!   are fixed, positions are not.
+//! - EWF terms: symbol kinds (`KindCode`), names of object kinds (`kind_name`, `field_kind`, `field_from_kind`), list
+//!   families (`list_of`) and the EWF page table (`ewf(`, `model::read(`). They belong at the edge: write paths for
+//!   EWF, showing the object kind, AI tools. Domain logic asks `Class` and `Role`.
+//! - Project records (`kens()`, `symbols()`, `.sym(`, `.ken(`) and numbers made into ids (`from_i64`,
+//!   `placement_id(`, `device_id(`): none. Devices and placements are in `Session::devices` (`kxmodel::Devices`).
+//! - Loops over all sheets (`page_list`): looking something up project-wide is `Session::index()`.
 
 use std::path::{Path, PathBuf};
 
-/// Höchstzahl der Umrechnungen Handle/Kennung und Datensatz/Gerät ausserhalb von `kxewf` (ohne Tests und Proben).
+/// Most conversions handle/id and record/device outside `kxewf` (without tests and probes).
 const BRIDGE_LIMIT: usize = 3;
 
-/// Höchstzahl der EWF-Begriffe ausserhalb von `kxewf` (ohne Tests und Proben).
+/// Most EWF terms outside `kxewf` (without tests and probes).
 const EWF_LIMIT: usize = 31;
 
-/// Die Fachlogik über dem Format.
-const LOGIC: [&str; 3] = ["kxsdk/src", "kxcore/src", "../desktop/src-tauri/src"];
+/// The domain logic above the format.
+const LOGIC: [&str; 5] = ["kxsdk/src", "kxdocs/src", "kxagents/src", "kxcore/src", "../desktop/src-tauri/src"];
 
-/// Höchstzahl der Aufrufe von `page_list ` in der Fachlogik. Eine Schleife über
-/// alle Blätter je Gerät machte den Navigator 3 s langsam; projektweit nachschlagen heisst `Session::index()`.
-const PAGE_LOOPS: usize = 59;
+/// Most calls of `page_list` in the domain logic. A loop over all sheets per device made the navigator 3 s slow;
+/// looking up project-wide is `Session::index()`.
+const PAGE_LOOPS: usize = 58;
 
-/// Schreib- und Lesewege der `Session`, die noch Plätze nehmen (Gegenstück mit `ElementId` ohne `_slots`).
+/// `Session` paths that still take positions (the counterpart with `ElementId` has no `_slots`).
 const SLOT_PATHS: [&str; 15] = [
     "sel()",
     "set_sel(",
@@ -54,7 +47,7 @@ const SLOT_PATHS: [&str; 15] = [
     "locate_sym_slots(",
 ];
 
-/// Crates und Ordner, in denen es gar keine Rohzugriffe geben darf.
+/// Crates and folders where there may be no format knowledge at all.
 const NONE_IN: [&str; 3] = ["kxplc/src", "kxcatalog/src", "kxai/src"];
 
 fn rs_files(dir: &Path, out: &mut Vec<PathBuf>) {
@@ -69,25 +62,25 @@ fn rs_files(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
-/// Rohzugriffe im Programmcode einer Datei: ohne Testteile (ab `#[cfg(test)]`), die oft absichtlich die alte Logik
-/// nachbilden, um die neue damit zu vergleichen.
+/// Raw access in the code of a file, without test parts (from `#[cfg(test)]`), which often rebuild the old logic on
+/// purpose to compare the new one with it.
 fn count(text: &str) -> usize {
     count_of(text, &["raw_get(", "raw_nums(", "raw_int(", "raw_kind(", "raw_set_nums("])
 }
 
-/// Umrechnungen am Rand zum Format (`kxewf::model::Slot`, Handle und Platz).
+/// Conversions at the edge of the format (`kxewf::model::Slot`, handle and position).
 fn count_bridges(text: &str) -> usize {
     let code = text.split("#[cfg(test)]").next().unwrap_or("");
     count_of(text, &["eid(", "slot_in("]) + count_of(text, &SLOT_PATHS) + ["model::slot_of_handle(", "model::handle_at(", "model::slot_of("].iter().map(|k| code.matches(k).count()).sum::<usize>()
 }
 
-/// EWF-Begriffe ausserhalb des Formats.
+/// EWF terms outside the format.
 fn count_ewf(text: &str) -> usize {
     let code = text.split("#[cfg(test)]").next().unwrap_or("");
     ["KindCode", "model::kind_name(", "model::field_kind(", "model::field_from_kind(", "model::list_of(", ".ewf(", "model::ewf(", "model::read("].iter().map(|k| code.matches(k).count()).sum()
 }
 
-/// Datensätze der Projektdatei statt Geräteverzeichnis, Kennungen als Zahl.
+/// Records of the project file instead of the device register, ids as numbers.
 fn count_records(text: &str) -> usize {
     let code = text.split("#[cfg(test)]").next().unwrap_or("");
     count_of(text, &["kens()", "symbols()", "sym(", "ken(", "from_i64("]) + ["placement_id(", "device_id("].iter().map(|k| code.matches(&format!("::{k}")).count()).sum::<usize>()
@@ -108,7 +101,7 @@ fn tally_by(dirs: &[&str], count: fn(&str) -> usize) -> Vec<(String, usize)> {
     for d in dirs {
         let mut files = Vec::new();
         rs_files(&crates.join(d), &mut files);
-        // eigene Testdateien (`*_tests.rs`) sind Testcode
+        // own test files (`*_tests.rs`) are test code
         files.retain(|f| !f.file_stem().is_some_and(|s| s.to_string_lossy().ends_with("_tests")));
         for f in files {
             let n = std::fs::read_to_string(&f).map(|t| count(&t)).unwrap_or(0);
@@ -123,7 +116,7 @@ fn tally_by(dirs: &[&str], count: fn(&str) -> usize) -> Vec<(String, usize)> {
 
 #[test]
 fn no_raw_access_outside_the_format() {
-    let files = tally(&["kxsdk/src", "kxcore/src", "../desktop/src-tauri/src"]);
+    let files = tally(&LOGIC);
     let list: Vec<String> = files.iter().map(|(f, n)| format!("{n:4}  {f}")).collect();
     assert!(
         files.is_empty(),
@@ -138,7 +131,7 @@ fn no_raw_access_outside_the_format() {
 
 #[test]
 fn bridges_between_handles_and_ids_only_go_down() {
-    let files = tally_by(&["kxsdk/src", "kxcore/src", "../desktop/src-tauri/src"], count_bridges);
+    let files = tally_by(&LOGIC, count_bridges);
     let total: usize = files.iter().map(|f| f.1).sum();
     let top: Vec<String> = files.iter().take(15).map(|(f, n)| format!("{n:4}  {f}")).collect();
     assert!(
@@ -153,7 +146,7 @@ fn bridges_between_handles_and_ids_only_go_down() {
 
 #[test]
 fn ewf_terms_outside_the_format_only_go_down() {
-    let files = tally_by(&["kxsdk/src", "kxcore/src", "../desktop/src-tauri/src"], count_ewf);
+    let files = tally_by(&LOGIC, count_ewf);
     let total: usize = files.iter().map(|f| f.1).sum();
     let top: Vec<String> = files.iter().take(15).map(|(f, n)| format!("{n:4}  {f}")).collect();
     assert!(total <= EWF_LIMIT, "{total} EWF-Begriffe ausserhalb von kxewf, erlaubt sind {EWF_LIMIT}. Fachlogik fragt Class und Role, nicht Symbolarten. Die meisten:\n{}", top.join("\n"));
@@ -162,11 +155,11 @@ fn ewf_terms_outside_the_format_only_go_down() {
     }
 }
 
-/// Lesewege an den Projektdatensätzen vorbei und Umwandlungen Kennung/Zahl gibt es ausserhalb von `kxewf` keine mehr
-/// (ohne Tests und Proben): Fachlogik fragt `Session::devices`.
+/// No reading past the project records and no id/number conversions outside `kxewf` (without tests and probes):
+/// domain logic asks `Session::devices`.
 #[test]
 fn no_project_records_outside_the_format() {
-    let files = tally_by(&["kxsdk/src", "kxcore/src", "../desktop/src-tauri/src"], count_records);
+    let files = tally_by(&LOGIC, count_records);
     let top: Vec<String> = files.iter().take(15).map(|(f, n)| format!("{n:4}  {f}")).collect();
     assert!(
         files.is_empty(),

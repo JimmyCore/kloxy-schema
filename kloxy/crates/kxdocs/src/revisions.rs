@@ -753,17 +753,13 @@ pub fn write_title_blocks_forced(s: &mut Session, st: &Store, current: Option<&R
     Ok(n)
 }
 
-fn page_nums(s: &Session) -> Vec<i64> {
-    s.page_list().into_iter().map(|p| p.0).collect()
-}
-
 /// Writes the change sheet from all released revisions (and `current`) on `form`; remembers its number in the
 /// settings and returns it.
 pub fn regen_sheet(s: &mut Session, st: &mut Store, current: Option<Revision>, form: &Path) -> Result<i64, String> {
     let num = match st.settings.sheet_page {
         Some(n) => n,
         None => {
-            let nums = page_nums(s);
+            let nums = s.page_nums();
             let mut n = nums.get(1).copied().unwrap_or_else(|| nums.first().copied().unwrap_or(0)) + 1;
             while nums.contains(&n) {
                 n += 1;
@@ -798,7 +794,7 @@ pub struct Prepared {
 pub fn release_prepare(s: &mut Session, st: &mut Store, i: usize, form: Option<&Path>) -> Result<Prepared, String> {
     let rev = st.revisions[i].clone();
     let used: Vec<&ChangeRec> = rev.changes.iter().filter(|c| !c.excluded).collect();
-    let all = page_nums(s);
+    let all = s.page_nums();
     let pages: Vec<i64> = if st.settings.index_changed_only { all.iter().copied().filter(|n| used.iter().any(|c| c.page == *n)).collect() } else { all.clone() };
     for n in &pages {
         if let Some(mut ps) = s.page_settings(*n) {

@@ -5,6 +5,7 @@
 use crate::out::all_pages;
 use crate::workspace::Workspace;
 use kxdocs::revisions::{self as rev, open_index, RevOut};
+use kxdocs::versions::{Note, VerKind};
 
 impl Workspace {
     /// Releases the open revision: records the changes, index on the sheets, change sheet, clouds, title block, saves
@@ -52,7 +53,7 @@ impl Workspace {
                 self.touch_all();
                 let ch = all_pages(self);
                 let index = st2.revisions[i].index.clone();
-                let note = self.ver_note(crate::docs::versions::VerKind::Freigabe, &format!("Revision {index} freigegeben"), "Du", false, Some(index.clone()), true);
+                let note = self.ver_note(Note { tag: Some(index.clone()), ..Note::new(VerKind::Freigabe, &format!("Revision {index} freigegeben"), "Du") });
                 let msg = format!(
                     "Revision {} freigegeben: {} Blätter mit neuem Index, {} Schriftfelder ergänzt{}, Stand gesichert.{}",
                     index,

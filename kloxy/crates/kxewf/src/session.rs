@@ -376,6 +376,11 @@ impl Session {
         }
     }
 
+    /// Numbers of all sheets, in sheet order.
+    pub fn page_nums(&self) -> Vec<i64> {
+        self.page_list().into_iter().map(|p| p.0).collect()
+    }
+
     pub fn ensure_loaded(&mut self, num: i64) -> std::io::Result<()> {
         if self.pages.contains_key(&num) {
             return Ok(());

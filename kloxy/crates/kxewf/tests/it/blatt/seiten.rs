@@ -115,3 +115,12 @@ fn deleting_a_list_keeps_next_list_style() {
     let l2 = re.objects.iter().find(|o| o.raw_kind() == "List").unwrap();
     assert_eq!(l2.style.get(Attr::Tsize), Some("12"), "second list keeps 12 pt");
 }
+
+#[test]
+fn page_nums_follow_the_sheet_list() {
+    let p = kxtest::Projekt::mehrzweckhalle("page-nums");
+    let s = Session::open(p.path()).unwrap();
+    let nums = s.page_nums();
+    assert!(nums.len() > 1);
+    assert_eq!(nums, s.page_list().into_iter().map(|p| p.0).collect::<Vec<_>>());
+}

@@ -1,8 +1,8 @@
 //! Versionen (Revisionsbaum wie Git): festhalten, zurückholen, Zweig, verworfener Vorschlag der KI als Seitenzweig.
 
 use kxagents::agents::Store;
-use kxcore::versions::VerKind;
 use kxcore::{exec, exec_arg, Workspace};
+use kxdocs::versions::VerKind;
 use serde_json::json;
 
 /// Kern auf einer Arbeitskopie der Mehrzweckhalle Nord; die Kopie verschwindet mit dem `Projekt`.

@@ -5,6 +5,7 @@ use crate::workspace::Workspace;
 use kxagents::agents::{Agent, Item, Status, Who};
 use kxagents::flow::{Card, Mode};
 use kxai::{Message, Part};
+use kxdocs::versions::{Note, VerKind};
 use kxsdk::tools::{self as tools, ToolCtx};
 use std::sync::mpsc::TryRecvError;
 use std::time::Instant;
@@ -790,9 +791,9 @@ impl Workspace {
         self.finish_proposal_session(session_id, "Vorschlag übernommen.");
         self.touch(page);
         self.ai.changed_pages.insert(page);
-        // Versionen: das Übernehmen ist eine Version mit dem Titel des Auftrags (speichert das Schema)
+        // accepting is a version with the task's title (saves the schema)
         let title = self.task_title(session_id);
-        let note = self.ver_note(crate::docs::versions::VerKind::Ki, &title, &agent, true, None, true);
+        let note = self.ver_note(Note { ai: true, ..Note::new(VerKind::Ki, &title, &agent) });
         self.ai.bump();
         self.release_write_waiters();
         Ok(format!("Vorschlag von {agent} übernommen ({n} neu{extra}).{forced} Rückgängig mit Strg+Z.{}", note.map(|n| format!(" {n}")).unwrap_or_default()))
@@ -803,9 +804,9 @@ impl Workspace {
     pub fn discard_proposal(&mut self) -> Option<String> {
         let p = self.ai.proposal.take()?;
         let (agent, session_id, page) = (p.agent.clone(), p.session_id, p.page);
-        // Versionen: der verworfene Vorschlag bleibt als Seitenzweig stehen (aus dem Speicher, die Datei bleibt unberührt)
+        // the discarded proposal stays as a side branch (from memory, the file stays untouched)
         let title = self.task_title(session_id);
-        let warn = self.ver_note(crate::docs::versions::VerKind::Verworfen, &title, &agent, true, None, false).map(|n| format!(" {n}"));
+        let warn = self.ver_note(Note { ai: true, move_head: false, ..Note::new(VerKind::Verworfen, &title, &agent) }).map(|n| format!(" {n}"));
         // das Zurücknehmen ist kein Schritt des Nutzers
         let paused = self.pause_step();
         let kept = self.session.as_mut().map(|s| p.discard(s)).unwrap_or(0);
@@ -829,15 +830,15 @@ impl Workspace {
         Some(format!("Vorschlag von {agent} verworfen.{kept}{}", warn.unwrap_or_default()))
     }
 
-    /// Titel des Auftrags (für die Version), sonst „Vorschlag der KI“.
+    /// The task's title (for the version), else „Vorschlag der KI“.
     fn task_title(&self, session_id: u64) -> String {
-        // der erste Satz des ersten Auftrags (der Titel ist schon gekürzt), sonst der Titel
+        // the first sentence of the first request (the title is already shortened), else the title
         self.ai
             .sessions
             .iter()
             .find(|s| s.id == session_id)
             .map(|s| s.msgs.iter().find(|m| matches!(m.who, Who::User) && !m.text.trim().is_empty()).map(|m| m.text.as_str()).unwrap_or(&s.title))
-            .map(crate::docs::versions::headline)
+            .map(kxdocs::versions::headline)
             .filter(|t| !t.is_empty())
             .unwrap_or_else(|| "Vorschlag der KI".into())
     }

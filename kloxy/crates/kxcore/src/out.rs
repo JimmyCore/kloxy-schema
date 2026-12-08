@@ -42,7 +42,7 @@ pub(crate) fn no(w: &Workspace, message: impl Into<String>) -> CommandOut {
 
 /// Nummern aller Blätter des Projekts in Reihenfolge (leer ohne Schema).
 pub(crate) fn all_pages(w: &Workspace) -> Vec<i64> {
-    w.session.as_ref().map(|s| s.page_list().into_iter().map(|p| p.0).collect()).unwrap_or_default()
+    w.session.as_ref().map(|s| s.page_nums()).unwrap_or_default()
 }
 
 /// Das Blatt, auf das sich ein Befehl ohne Blattangabe bezieht: das gezeigte, sonst das der Auswahl, sonst das erste.
