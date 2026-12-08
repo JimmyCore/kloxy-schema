@@ -2,28 +2,10 @@
 //! Läuft nur mit `cargo test --release -p mscore --test snap_perf -- --ignored --nocapture`.
 
 use mscore::{exec, InputEv, Workspace};
-use std::path::{Path, PathBuf};
 
-fn copy_dir(src: &Path, dst: &Path) {
-    std::fs::create_dir_all(dst).unwrap();
-    for e in std::fs::read_dir(src).unwrap() {
-        let e = e.unwrap();
-        let to = dst.join(e.file_name());
-        if e.file_type().unwrap().is_dir() {
-            copy_dir(&e.path(), &to);
-        } else {
-            std::fs::copy(e.path(), to).unwrap();
-        }
-    }
-}
-
-fn work_copy(tag: &str) -> PathBuf {
-    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/Schema_A3.ewf");
-    let dir = std::env::temp_dir().join(format!("mscore-perf-{tag}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let dst = dir.join("Schema_A3.ewf");
-    copy_dir(&src, &dst);
-    dst
+/// Arbeitskopie der Mehrzweckhalle Nord; als `proj` halten, beim Drop wird sie gelöscht.
+fn work_copy(tag: &str) -> kxtest::Projekt {
+    kxtest::Projekt::mehrzweckhalle(&format!("snap-perf-{tag}"))
 }
 
 fn ev(kind: &str, page: i64, x: f64, y: f64) -> InputEv {
@@ -49,8 +31,9 @@ fn pct(v: &mut [u64], p: f64) -> u64 {
 #[test]
 #[ignore]
 fn core_cost_per_move_with_3000_objects() {
-    let mut w = Workspace::open(&work_copy("move"));
-    let page = 12;
+    let proj = work_copy("move");
+    let mut w = Workspace::open(proj.path());
+    let page = 102; // Leistungsteil Ventilatoren
     let n0 = w.session.as_ref().unwrap().doc(page).unwrap().objects.len();
     let st = msformat::session::default_line_style();
     let mut r = Rng(0x9E3779B97F4A7C15);

@@ -4,30 +4,10 @@
 use mscore::inspector::inspect_full;
 use mscore::{exec, exec_arg, InputEv, Workspace};
 use msformat::draw::Prim;
-use std::path::{Path, PathBuf};
 
-fn copy_dir(src: &Path, dst: &Path) {
-    std::fs::create_dir_all(dst).unwrap();
-    for e in std::fs::read_dir(src).unwrap() {
-        let e = e.unwrap();
-        let to = dst.join(e.file_name());
-        if e.file_type().unwrap().is_dir() {
-            copy_dir(&e.path(), &to);
-        } else {
-            std::fs::copy(e.path(), to).unwrap();
-        }
-    }
-}
-
-/// Arbeitskopie von Schema_A3.ewf in einem frischen Ordner.
-fn work_copy(tag: &str) -> PathBuf {
-    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/Schema_A3.ewf");
-    assert!(src.is_dir(), "Beispielprojekt fehlt: {}", src.display());
-    let dir = std::env::temp_dir().join(format!("mscore-test-{tag}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let dst = dir.join("Schema_A3.ewf");
-    copy_dir(&src, &dst);
-    dst
+/// Arbeitskopie von Schema_A3 (fremd, T4 offen: Fachtests auf die Mehrzweckhalle); als `proj` halten, beim Drop wird sie gelöscht.
+fn work_copy(tag: &str) -> kxtest::Projekt {
+    kxtest::Projekt::schema_a3(&format!("inspector-{tag}"))
 }
 
 fn ev(kind: &str, page: i64, x: f64, y: f64) -> InputEv {
@@ -65,7 +45,8 @@ fn undo_all(w: &mut Workspace) {
 
 #[test]
 fn a_device_shows_fields_pins_position_and_palette() {
-    let mut w = Workspace::open(&work_copy("insp-dev"));
+    let proj = work_copy("insp-dev");
+    let mut w = Workspace::open(proj.path());
     select_device(&mut w, 12);
     let i = inspect_full(&mut w);
     assert_eq!(i.count, w.selection.len());
@@ -90,7 +71,8 @@ fn a_device_shows_fields_pins_position_and_palette() {
 
 #[test]
 fn field_text_changes_are_one_undo_step_and_refuse_foreign_objects() {
-    let mut w = Workspace::open(&work_copy("insp-text"));
+    let proj = work_copy("insp-text");
+    let mut w = Workspace::open(proj.path());
     select_device(&mut w, 12);
     let before = bytes(&mut w, 12);
     let dev = inspect_full(&mut w).detail.unwrap().device.unwrap();
@@ -127,7 +109,8 @@ fn field_text_changes_are_one_undo_step_and_refuse_foreign_objects() {
 
 #[test]
 fn position_sets_the_lower_left_corner_and_undo_restores_the_page() {
-    let mut w = Workspace::open(&work_copy("insp-pos"));
+    let proj = work_copy("insp-pos");
+    let mut w = Workspace::open(proj.path());
     select_device(&mut w, 12);
     let before = bytes(&mut w, 12);
     let b0 = inspect_full(&mut w).detail.unwrap().bbox.unwrap();
@@ -150,7 +133,8 @@ fn position_sets_the_lower_left_corner_and_undo_restores_the_page() {
 
 #[test]
 fn free_text_has_size_alignment_and_frame_sections() {
-    let mut w = Workspace::open(&work_copy("insp-free"));
+    let proj = work_copy("insp-free");
+    let mut w = Workspace::open(proj.path());
     let i = w.session.as_mut().unwrap().add_text(12, [200.0, 300.0], "Hallo Welt", 12.0).expect("Text");
     w.touch(12);
     w.select_ids(12, vec![i]);
@@ -196,7 +180,8 @@ fn free_text_has_size_alignment_and_frame_sections() {
 
 #[test]
 fn locked_text_cannot_be_changed_from_the_inspector() {
-    let mut w = Workspace::open(&work_copy("insp-lock"));
+    let proj = work_copy("insp-lock");
+    let mut w = Workspace::open(proj.path());
     let i = w.session.as_mut().unwrap().add_text(12, [200.0, 300.0], "Fest", 12.0).unwrap();
     w.touch(12);
     w.select_ids(12, vec![i]);
@@ -212,7 +197,8 @@ fn locked_text_cannot_be_changed_from_the_inspector() {
 
 #[test]
 fn wires_show_geometry_and_take_line_style_for_the_whole_selection() {
-    let mut w = Workspace::open(&work_copy("insp-wire"));
+    let proj = work_copy("insp-wire");
+    let mut w = Workspace::open(proj.path());
     let line = {
         let doc = w.session.as_ref().unwrap().doc(12).unwrap();
         doc.objects.iter().position(|o| o.raw_kind() == "Line").expect("eine Leitung auf Blatt 12")
@@ -245,7 +231,8 @@ fn wires_show_geometry_and_take_line_style_for_the_whole_selection() {
 
 #[test]
 fn sel_set_selects_whole_devices_by_symbol_and_by_ids() {
-    let mut w = Workspace::open(&work_copy("insp-sel"));
+    let proj = work_copy("insp-sel");
+    let mut w = Workspace::open(proj.path());
     let tree = w.device_tree();
     let row = tree.groups.iter().flat_map(|g| &g.tags).flat_map(|t| &t.rows).find(|r| r.page == Some(12)).expect("ein Symbol auf Blatt 12").clone();
     let r = exec_arg(&mut w, "sel.set", Some(&format!("blatt=12;sym={}", row.sym)));
@@ -271,7 +258,8 @@ fn sel_set_selects_whole_devices_by_symbol_and_by_ids() {
 
 #[test]
 fn changes_with_a_stale_selection_signature_are_refused() {
-    let mut w = Workspace::open(&work_copy("insp-stale"));
+    let proj = work_copy("insp-stale");
+    let mut w = Workspace::open(proj.path());
     select_device(&mut w, 12);
     let before = bytes(&mut w, 12);
     let d = inspect_full(&mut w).detail.unwrap();

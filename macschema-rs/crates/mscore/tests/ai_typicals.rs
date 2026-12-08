@@ -1,4 +1,4 @@
-//! Typicals (Z2): eine Gruppe in einem Werkzeugaufruf, an Kopien von Schema_A3 und Mehrzweckhalle Nord, ohne Modell.
+//! Typicals (Z2): eine Gruppe in einem Werkzeugaufruf, an Kopien von Mehrzweckhalle Nord, ohne Modell.
 
 use kxtest::Projekt;
 use mscore::ai::agents::Store;
@@ -15,7 +15,7 @@ fn open_copy(p: Projekt) -> (Projekt, Workspace) {
 }
 
 fn open(tag: &str) -> (Projekt, Workspace) {
-    open_copy(Projekt::schema_a3(&format!("typicals-{tag}")))
+    open_copy(Projekt::mehrzweckhalle(&format!("typicals-{tag}")))
 }
 
 #[test]

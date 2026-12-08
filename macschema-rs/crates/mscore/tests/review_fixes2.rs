@@ -3,30 +3,11 @@
 //! Arbeitet nur mit Kopien des Beispielprojekts.
 
 use mscore::{exec, exec_arg, InputEv, Workspace};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
-fn copy_dir(src: &Path, dst: &Path) {
-    std::fs::create_dir_all(dst).unwrap();
-    for e in std::fs::read_dir(src).unwrap() {
-        let e = e.unwrap();
-        let to = dst.join(e.file_name());
-        if e.file_type().unwrap().is_dir() {
-            copy_dir(&e.path(), &to);
-        } else {
-            std::fs::copy(e.path(), to).unwrap();
-        }
-    }
-}
-
-/// Arbeitskopie von Schema_A3.ewf in einem frischen Ordner.
-fn work_copy(tag: &str) -> PathBuf {
-    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/Schema_A3.ewf");
-    assert!(src.is_dir(), "Beispielprojekt fehlt: {}", src.display());
-    let dir = std::env::temp_dir().join(format!("mscore-rf2-{tag}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let dst = dir.join("Schema_A3.ewf");
-    copy_dir(&src, &dst);
-    dst
+/// Arbeitskopie von Schema_A3 (fremd, T4 offen: Fachtests auf die Mehrzweckhalle); als `proj` halten, beim Drop wird sie gelöscht.
+fn work_copy(tag: &str) -> kxtest::Projekt {
+    kxtest::Projekt::schema_a3(&format!("review-fixes2-{tag}"))
 }
 
 fn temp(tag: &str) -> PathBuf {
@@ -75,7 +56,8 @@ fn select_device(w: &mut Workspace, page: i64) -> [f64; 2] {
 
 #[test]
 fn a_panic_in_a_job_is_caught_and_the_open_step_is_rolled_back() {
-    let mut w = Workspace::open(&work_copy("panic"));
+    let proj = work_copy("panic");
+    let mut w = Workspace::open(proj.path());
     let n0 = count(&w, 12);
     let before = bytes(&mut w, 12);
     // zuerst ein ganz normaler, abgeschlossener Schritt: er bleibt
@@ -120,7 +102,8 @@ fn a_panic_in_a_job_is_caught_and_the_open_step_is_rolled_back() {
 
 #[test]
 fn locks_sheet_kinds_and_plant_names_follow_undo_and_redo() {
-    let orig = work_copy("side");
+    let proj = work_copy("side");
+    let orig = proj.path().to_path_buf();
     let mut w = Workspace::open(&orig);
     select_device(&mut w, 12);
     assert!(exec(&mut w, "mod.protect").ok);
@@ -194,7 +177,8 @@ fn an_unreadable_company_list_is_never_taken_over_and_stays_as_it_is() {
 
 #[test]
 fn template_target_is_checked_with_its_extension_and_macro_names_are_safe() {
-    let mut w = Workspace::open(&work_copy("names"));
+    let proj = work_copy("names");
+    let mut w = Workspace::open(proj.path());
     // Blattvorlage: ohne Endung angegeben, die Datei mit `.ewd` gibt es schon: nicht überschreiben
     let dir = temp("tmpl");
     let target = dir.join("Vorlage");
@@ -276,7 +260,8 @@ fn csv_cells_that_excel_would_read_as_formulas_are_protected_and_come_back_uncha
     let p = mscore::catalog_edit::import_preview(Some(&adir.join("Katalog")), &req).unwrap();
     assert_eq!((p.counts.new, p.counts.changed, p.counts.unchanged), (0, 0, 1), "{:?}", p.rows);
     // Auswertungen und E/A-Liste: keine Zelle beginnt mit = + - @ (ausser Zahlen)
-    let mut w = Workspace::open(&work_copy("csv-formula"));
+    let proj = work_copy("csv-formula");
+    let mut w = Workspace::open(proj.path());
     let src = mscore::articles::ArtSources { company_dir: Some(temp("csv-formula-firma")), ..Default::default() };
     let out = temp("csv-formula-aus");
     let mut guarded = 0;
@@ -336,7 +321,8 @@ fn a_closed_contact_between_a_phase_and_a_return_is_a_short_circuit_and_no_coil_
 
 #[test]
 fn the_simulation_view_lists_short_circuits_of_the_schema_with_wires_and_a_message() {
-    let mut w = Workspace::open(&work_copy("short"));
+    let proj = work_copy("short");
+    let mut w = Workspace::open(proj.path());
     w.sim_set(true).unwrap();
     assert!(w.sim_view().unwrap().shorts.is_empty(), "das Beispiel ist im Ruhezustand kurzschlussfrei");
     // jedes Schaltglied einmal von Hand umschalten: wo daraus ein Kurzschluss wird, muss die Ansicht ihn zeigen
@@ -371,7 +357,8 @@ fn the_simulation_view_lists_short_circuits_of_the_schema_with_wires_and_a_messa
 
 #[test]
 fn held_arrow_keys_are_one_undo_step_only_within_the_time_window() {
-    let mut w = Workspace::open(&work_copy("nudge"));
+    let proj = work_copy("nudge");
+    let mut w = Workspace::open(proj.path());
     let before = bytes(&mut w, 12);
     select_device(&mut w, 12);
     assert!(exec_arg(&mut w, "edit.nudge", Some("dx=1;dy=0")).ok);
@@ -396,7 +383,8 @@ fn held_arrow_keys_are_one_undo_step_only_within_the_time_window() {
 
 #[test]
 fn history_entries_are_checked_before_they_are_taken_and_stale_selections_drop() {
-    let mut w = Workspace::open(&work_copy("nav"));
+    let proj = work_copy("nav");
+    let mut w = Workspace::open(proj.path());
     let d = w.session.as_ref().unwrap().doc(10).unwrap();
     let obj = d.objects.iter().position(|o| o.raw_kind() == "sLge" && o.text().as_deref() == Some("/11.1")).expect("Verweis auf Blatt 10");
     w.sel_page = 10;
@@ -412,7 +400,8 @@ fn history_entries_are_checked_before_they_are_taken_and_stale_selections_drop()
     assert!(exec(&mut w, "edit.undo").ok, "Blatt 10 ist wieder da");
 
     // Nummern nach Löschen: die Auswahl im Verlauf zeigt nur auf Objekte der gleichen Art
-    let mut w = Workspace::open(&work_copy("nav2"));
+    let proj = work_copy("nav2");
+    let mut w = Workspace::open(proj.path());
     w.sel_page = 10;
     w.set_sel(vec![obj]);
     assert!(exec(&mut w, "xlink.follow").ok);
@@ -432,7 +421,8 @@ fn history_entries_are_checked_before_they_are_taken_and_stale_selections_drop()
 
 #[test]
 fn save_as_keeps_going_when_the_extras_cannot_be_copied_and_spares_a_sibling_of_the_other_kind() {
-    let orig = work_copy("saveas2");
+    let proj = work_copy("saveas2");
+    let orig = proj.path().to_path_buf();
     let mut w = Workspace::open(&orig);
     // Sperre, damit es Zusatzdaten gibt
     select_device(&mut w, 12);
@@ -450,7 +440,8 @@ fn save_as_keeps_going_when_the_extras_cannot_be_copied_and_spares_a_sibling_of_
     assert_eq!(w.locked_set(12).len(), locked, "die Sperren gelten weiter");
     assert!(!w.flags().dirty);
     // Ziel B: neben dem Ziel liegt ein gleichnamiges .ewd mit eigenen Zusatzdaten: die bleiben
-    let (mut w, b) = (Workspace::open(&work_copy("saveas3")), parent.join("KopieB.ewf"));
+    let proj = work_copy("saveas3");
+    let (mut w, b) = (Workspace::open(proj.path()), parent.join("KopieB.ewf"));
     let sibling_dir = parent.join("KopieB.schemagpt");
     std::fs::create_dir_all(&sibling_dir).unwrap();
     std::fs::write(sibling_dir.join("sperren.json"), "{\"pages\":{}}").unwrap();
@@ -464,7 +455,8 @@ fn save_as_keeps_going_when_the_extras_cannot_be_copied_and_spares_a_sibling_of_
 
 #[test]
 fn switching_the_schema_keeps_the_clipboard_and_is_refused_while_the_ai_is_busy() {
-    let mut w = Workspace::open(&work_copy("switch"));
+    let proj = work_copy("switch");
+    let mut w = Workspace::open(proj.path());
     select_device(&mut w, 12);
     assert!(exec(&mut w, "edit.copy").ok);
     assert!(w.clip_info().is_some());
@@ -477,7 +469,8 @@ fn switching_the_schema_keeps_the_clipboard_and_is_refused_while_the_ai_is_busy(
     w.ai.sessions.iter_mut().find(|s| s.id == sid).unwrap().status = mscore::ai::agents::Status::Ready;
     assert!(w.switch_blocker().is_none());
     // Wechsel: die Zwischenablage zieht mit, die Sitzung bleibt
-    let other = Workspace::open(&work_copy("switch2"));
+    let proj = work_copy("switch2");
+    let other = Workspace::open(proj.path());
     w.replace_with(other);
     assert!(w.clip_info().is_some(), "die Zwischenablage bleibt");
     assert!(w.ai.sessions.iter().any(|s| s.id == sid), "ruhende KI-Sitzungen bleiben");
@@ -489,7 +482,8 @@ fn switching_the_schema_keeps_the_clipboard_and_is_refused_while_the_ai_is_busy(
 #[test]
 fn a_duplicate_of_the_checker_can_be_saved_and_project_agents_follow_save_as() {
     use mscore::ai::agents::Scope;
-    let orig = work_copy("agents");
+    let proj = work_copy("agents");
+    let orig = proj.path().to_path_buf();
     let mut w = Workspace::open(&orig);
     w.ai.store_path = Some(temp("agents-store").join("agenten.json"));
     // der Prüfer hat (aus einem älteren Speicherstand) keinen Auftrag
@@ -517,7 +511,8 @@ fn a_duplicate_of_the_checker_can_be_saved_and_project_agents_follow_save_as() {
 
 #[test]
 fn an_abandoned_choice_between_targets_does_not_poison_a_later_goto_from_the_command_line() {
-    let mut w = Workspace::open(&work_copy("xfrom"));
+    let proj = work_copy("xfrom");
+    let mut w = Workspace::open(proj.path());
     let found = {
         let s = w.session.as_ref().unwrap();
         s.page_list().iter().find_map(|(n, _)| {

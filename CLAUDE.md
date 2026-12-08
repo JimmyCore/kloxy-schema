@@ -30,7 +30,9 @@ der Engine in `docs/kloxy-engine-plan.md`. Mit dem Nutzer Deutsch (Schweiz, ohne
 - Testhilfe `kxtest` (dev-dependency): `kxtest::Projekt::mehrzweckhalle(tag)` als Arbeitskopie (als `_p` halten),
   `kxtest::vendor(…)` bricht laut ab, wenn Daten fehlen. Eigener Firmenordner nur mit
   `mscore::projdata::CompanyDirHere::enter(ordner)`, nie `set_company_dir` in Tests. Die Sperrklinke
-  `kxtest/tests/sperrklinke.rs` zählt stille Überspringer und eigene `copy_dir`: angefasste Testdateien umstellen.
+  `kxtest/tests/sperrklinke.rs` zählt stille Überspringer, eigene `copy_dir` und Testdateien mit `Schema_A3`:
+  angefasste Testdateien umstellen. Fachtests laufen auf der Mehrzweckhalle (fehlt ihr etwas, baut der Test es
+  auf), `Schema_A3` nur für die EWF-Kompatibilität in `msformat` (Stand: `docs/test-plan.md` 4c).
 - Tests und Proben laufen nie mit dem echten `APPDATA` des Nutzers (check.ps1 setzt ein leeres Profil). Eine laufende
   App zum Testen bekommt eigenes `APPDATA` und `WEBVIEW2_USER_DATA_FOLDER`.
 - Messlatte der KI (Etappe E0): `tools\messlatte.ps1` führt feste Aufträge mit echtem Modell aus und schreibt Runden,

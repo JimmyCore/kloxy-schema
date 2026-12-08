@@ -3,36 +3,18 @@
 
 use mscore::structure::{recent_add_to, recent_read, recent_remove_from, PagePatch, PlaceLevel, PlantLevel, PlantNew};
 use mscore::{exec_arg, Workspace};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-fn copy_dir(src: &Path, dst: &Path) {
-    std::fs::create_dir_all(dst).unwrap();
-    for e in std::fs::read_dir(src).unwrap() {
-        let e = e.unwrap();
-        let to = dst.join(e.file_name());
-        if e.file_type().unwrap().is_dir() {
-            copy_dir(&e.path(), &to);
-        } else {
-            std::fs::copy(e.path(), to).unwrap();
-        }
-    }
+/// Arbeitskopie von Schema_A3 (fremd, T4 offen: Fachtests auf die Mehrzweckhalle); als `proj` halten, beim Drop wird sie gelöscht.
+fn work_copy(tag: &str) -> kxtest::Projekt {
+    kxtest::Projekt::schema_a3(&format!("structure-{tag}"))
 }
 
-/// Arbeitskopie von Schema_A3.ewf in einem frischen Ordner.
-fn work_copy(tag: &str) -> PathBuf {
-    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/Schema_A3.ewf");
-    assert!(src.is_dir(), "Beispielprojekt fehlt: {}", src.display());
-    let dir = std::env::temp_dir().join(format!("mscore-test-{tag}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let dst = dir.join("Schema_A3.ewf");
-    copy_dir(&src, &dst);
-    dst
-}
-
-fn open(tag: &str) -> Workspace {
-    let w = Workspace::open(&work_copy(tag));
+fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
+    let proj = work_copy(tag);
+    let w = Workspace::open(proj.path());
     assert!(w.info().error.is_none(), "{:?}", w.info().error);
-    w
+    (w, proj)
 }
 
 fn all_bytes(w: &mut Workspace) -> Vec<Vec<u8>> {
@@ -54,7 +36,7 @@ fn plant(anl: &str, ort: &str, first: i64, titles: &[&str], form: &str) -> Plant
 
 #[test]
 fn new_plant_creates_the_sheets_with_plant_and_place_as_one_undo_step() {
-    let mut w = open("plant-new");
+    let (mut w, _p) = open("plant-new");
     let form = form_from_page(&w, "plant-new");
     let before_pages = w.info().pages.len();
     let before = all_bytes(&mut w);
@@ -82,7 +64,7 @@ fn new_plant_creates_the_sheets_with_plant_and_place_as_one_undo_step() {
 
 #[test]
 fn new_plant_takes_the_next_free_numbers_and_rejects_bad_input_without_a_trace() {
-    let mut w = open("plant-bad");
+    let (mut w, _p) = open("plant-bad");
     let form = form_from_page(&w, "plant-bad");
     // Blatt 12 und 13 gibt es schon: die neue Anlage weicht auf freie Nummern aus
     let r = w.plant_new(plant("H20", "", 12, &["A", "B"], &form)).expect("weicht aus");
@@ -108,7 +90,7 @@ fn new_plant_takes_the_next_free_numbers_and_rejects_bad_input_without_a_trace()
 
 #[test]
 fn change_plant_and_place_follows_the_devices_and_is_one_step() {
-    let mut w = open("plant-change");
+    let (mut w, _p) = open("plant-change");
     let before = all_bytes(&mut w);
     let r = w.plant_change(12, 13, Some("=H77".into()), Some("+SGK09".into())).expect("ändern");
     assert_eq!(r.pages, vec![12, 13]);
@@ -146,7 +128,8 @@ fn change_plant_and_place_follows_the_devices_and_is_one_step() {
 
 #[test]
 fn levels_are_saved_in_the_plant_model_and_survive_reopening() {
-    let path = work_copy("levels");
+    let proj = work_copy("levels");
+    let path = proj.path().to_path_buf();
     let mut w = Workspace::open(&path);
     // das Beispielprojekt hat eine Anlage =LC31.D2 am Ort +3E2
     let lv = w.levels();
@@ -187,7 +170,7 @@ fn levels_are_saved_in_the_plant_model_and_survive_reopening() {
 
 #[test]
 fn page_properties_change_title_index_plant_and_place_in_one_step() {
-    let mut w = open("page-props");
+    let (mut w, _p) = open("page-props");
     let before = all_bytes(&mut w);
     let p = w.page_props(12).unwrap();
     assert_eq!(p.num, 12);
@@ -228,7 +211,8 @@ fn page_properties_change_title_index_plant_and_place_in_one_step() {
 
 #[test]
 fn sheet_kind_is_chosen_saved_and_follows_the_page() {
-    let path = work_copy("sheet-kind");
+    let proj = work_copy("sheet-kind");
+    let path = proj.path().to_path_buf();
     let mut w = Workspace::open(&path);
     assert_eq!(w.info().pages.iter().find(|p| p.num == 12).unwrap().kind, "elektro");
     let r = w.sheet_kind_set(12, "prinzip").unwrap();
@@ -261,7 +245,7 @@ fn sheet_kind_is_chosen_saved_and_follows_the_page() {
 
 #[test]
 fn page_as_template_writes_a_document_and_refuses_bad_targets() {
-    let w = open("template");
+    let (w, _p) = open("template");
     let dir = std::env::temp_dir().join(format!("mscore-tpl-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
@@ -284,7 +268,7 @@ fn page_as_template_writes_a_document_and_refuses_bad_targets() {
 
 #[test]
 fn new_plant_runs_as_command_with_trade_defaults() {
-    let mut w = open("plant-cmd");
+    let (mut w, _p) = open("plant-cmd");
     let form = form_from_page(&w, "plant-cmd");
     let n = w.info().pages.len();
     let o = exec_arg(&mut w, "proj.plant.new", Some(&format!("anl=L03;ort=SGK02;name=Lüftung Ost;gewerk=L;erstes=200;formular={form}")));
@@ -308,7 +292,8 @@ fn recent_projects_list_is_kept_without_duplicates_and_limited() {
     let _ = std::fs::remove_dir_all(&dir);
     let file = dir.join("sub").join("zuletzt.json");
     assert!(recent_read(&file).is_empty(), "fehlende Datei = leere Liste");
-    let real = work_copy("recent");
+    let proj = work_copy("recent");
+    let real = proj.path().to_path_buf();
     recent_add_to(&file, &real, 100).unwrap();
     recent_add_to(&file, Path::new("C:\\gibt\\es\\nicht.ewf"), 200).unwrap();
     let l = recent_read(&file);

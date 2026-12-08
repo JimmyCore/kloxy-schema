@@ -3,36 +3,17 @@
 
 use mscore::cabinet::{CabinetOverview, MoveReq};
 use mscore::{exec_arg, Workspace};
-use std::path::{Path, PathBuf};
 
-fn copy_dir(src: &Path, dst: &Path) {
-    std::fs::create_dir_all(dst).unwrap();
-    for e in std::fs::read_dir(src).unwrap() {
-        let e = e.unwrap();
-        let to = dst.join(e.file_name());
-        if e.file_type().unwrap().is_dir() {
-            copy_dir(&e.path(), &to);
-        } else {
-            std::fs::copy(e.path(), to).unwrap();
-        }
-    }
+/// Arbeitskopie von Schema_A3 (fremd, T4 offen: Fachtests auf die Mehrzweckhalle); als `proj` halten, beim Drop wird sie gelöscht.
+fn work_copy(tag: &str) -> kxtest::Projekt {
+    kxtest::Projekt::schema_a3(&format!("cabinet-{tag}"))
 }
 
-/// Arbeitskopie von Schema_A3.ewf in einem frischen Ordner.
-fn work_copy(tag: &str) -> PathBuf {
-    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/Schema_A3.ewf");
-    assert!(src.is_dir(), "Beispielprojekt fehlt: {}", src.display());
-    let dir = std::env::temp_dir().join(format!("mscore-cab-{tag}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let dst = dir.join("Schema_A3.ewf");
-    copy_dir(&src, &dst);
-    dst
-}
-
-fn open(tag: &str) -> Workspace {
-    let w = Workspace::open(&work_copy(tag));
+fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
+    let proj = work_copy(tag);
+    let w = Workspace::open(proj.path());
     assert!(w.is_open(), "{:?}", w.error);
-    w
+    (w, proj)
 }
 
 fn all_bytes(w: &mut Workspace) -> Vec<Vec<u8>> {
@@ -51,7 +32,7 @@ fn order(o: &CabinetOverview) -> Vec<Vec<String>> {
 
 #[test]
 fn reads_the_cabinet_view_of_the_sample() {
-    let mut w = open("read");
+    let (mut w, _p) = open("read");
     let o = overview(&mut w);
     assert!(o.is_project);
     assert_eq!(o.views.len(), 1, "{:?}", o.views.iter().map(|v| &v.ort).collect::<Vec<_>>());
@@ -67,7 +48,7 @@ fn reads_the_cabinet_view_of_the_sample() {
 
 #[test]
 fn planner_previews_without_changing_anything_and_move_is_one_undo_step() {
-    let mut w = open("move");
+    let (mut w, _p) = open("move");
     let o = overview(&mut w);
     let v = &o.views[0];
     let ort = v.ort.clone();
@@ -100,7 +81,7 @@ fn planner_previews_without_changing_anything_and_move_is_one_undo_step() {
 
 #[test]
 fn move_to_another_rail_and_errors_leave_no_step() {
-    let mut w = open("rail");
+    let (mut w, _p) = open("rail");
     let o = overview(&mut w);
     let v = o.views[0].clone();
     if v.rails.len() < 2 {
@@ -127,7 +108,7 @@ fn move_to_another_rail_and_errors_leave_no_step() {
 
 #[test]
 fn pointer_queries_find_the_device_and_the_drop_target() {
-    let mut w = open("geo");
+    let (mut w, _p) = open("geo");
     let geo = w.cabinet_geometry(18);
     assert_eq!(geo.len(), 1);
     let g = &geo[0];
@@ -160,7 +141,7 @@ fn pointer_queries_find_the_device_and_the_drop_target() {
 
 #[test]
 fn update_adds_nothing_twice_and_new_view_needs_a_known_housing() {
-    let mut w = open("upd");
+    let (mut w, _p) = open("upd");
     let o = w.cabinet_update(None).unwrap();
     // das Beispiel ist aktuell oder wird in einem Schritt ergänzt; ein zweiter Lauf ändert nichts und hinterlässt keinen Schritt
     let undo_before = w.flags().can_undo;
@@ -179,7 +160,7 @@ fn update_adds_nothing_twice_and_new_view_needs_a_known_housing() {
 
 #[test]
 fn a_new_cabinet_view_is_created_in_one_step() {
-    let mut w = open("new");
+    let (mut w, _p) = open("new");
     let housings = w.cabinet_housings();
     let Some(h) = housings.first().cloned() else { return };
     let pages_before = w.session.as_ref().unwrap().page_list().len();
@@ -203,7 +184,7 @@ fn a_new_cabinet_view_is_created_in_one_step() {
 
 #[test]
 fn commands_cab_update_and_cab_move() {
-    let mut w = open("cmd");
+    let (mut w, _p) = open("cmd");
     let o = overview(&mut w);
     let v = &o.views[0];
     let g = v.rails.iter().find(|r| r.groups.len() >= 2).map(|r| r.groups[0].clone()).unwrap();

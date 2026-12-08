@@ -6,30 +6,11 @@ use mscore::articles::{self, ArtField, ArtOrigin, ArtSources};
 use mscore::catalog_edit::{self as ce, ProductInput};
 use mscore::macros;
 use mscore::{exec_arg, Workspace};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
-fn copy_dir(src: &Path, dst: &Path) {
-    std::fs::create_dir_all(dst).unwrap();
-    for e in std::fs::read_dir(src).unwrap() {
-        let e = e.unwrap();
-        let to = dst.join(e.file_name());
-        if e.file_type().unwrap().is_dir() {
-            copy_dir(&e.path(), &to);
-        } else {
-            std::fs::copy(e.path(), to).unwrap();
-        }
-    }
-}
-
-/// Arbeitskopie von Schema_A3.ewf in einem frischen Ordner.
-fn work_copy(tag: &str) -> PathBuf {
-    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/Schema_A3.ewf");
-    assert!(src.is_dir(), "Beispielprojekt fehlt: {}", src.display());
-    let dir = std::env::temp_dir().join(format!("mscore-art-{tag}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let dst = dir.join("Schema_A3.ewf");
-    copy_dir(&src, &dst);
-    dst
+/// Arbeitskopie der Mehrzweckhalle Nord; als `proj` halten, beim Drop wird sie gelöscht.
+fn work_copy(tag: &str) -> kxtest::Projekt {
+    kxtest::Projekt::mehrzweckhalle(&format!("articles-{tag}"))
 }
 
 fn temp(tag: &str) -> PathBuf {
@@ -39,14 +20,40 @@ fn temp(tag: &str) -> PathBuf {
     dir
 }
 
-fn open(tag: &str) -> Workspace {
-    let w = Workspace::open(&work_copy(tag));
+fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
+    let proj = work_copy(tag);
+    let w = Workspace::open(proj.path());
     assert!(w.is_open(), "{:?}", w.error);
-    w
+    (w, proj)
 }
 
-/// Wählt das Objekt (Symbol des Geräts) auf dem Blatt.
-fn select(w: &mut Workspace, page: i64, obj: usize) {
+/// Schütz `-102Q4` auf Blatt 102 der Mehrzweckhalle: Hauptgerät mit Anschlüssen.
+const PAGE: i64 = 102;
+const DEV: &str = "102Q4";
+
+/// Wählt das Symbol des Geräts mit Kennzeichen `tag` auf dem Blatt.
+fn select(w: &mut Workspace, page: i64, tag: &str) {
+    let id = w.session.as_ref().unwrap().model(page).unwrap().devices.iter().find(|d| d.tag().trim_start_matches('-') == tag).unwrap_or_else(|| panic!("{tag} auf Blatt {page}")).symbol;
+    w.select_ids(page, [id]);
+}
+
+/// Gerätenummer (Sym) des Geräts mit Kennzeichen `tag` auf dem Blatt.
+fn sym_of(w: &Workspace, page: i64, tag: &str) -> i64 {
+    w.session
+        .as_ref()
+        .unwrap()
+        .model(page)
+        .unwrap()
+        .devices
+        .iter()
+        .find(|d| d.tag().trim_start_matches('-') == tag)
+        .and_then(|d| d.placement)
+        .unwrap_or_else(|| panic!("{tag} auf Blatt {page}"))
+        .as_i64()
+}
+
+/// Wählt das Objekt am Platz `obj` (nur für den Test an Schema_A3).
+fn select_slot(w: &mut Workspace, page: i64, obj: usize) {
     w.sel_page = page;
     w.set_sel(vec![obj]);
 }
@@ -80,30 +87,31 @@ fn catalog_with_product(tag: &str, terminals: &str) -> (PathBuf, String) {
 
 #[test]
 fn the_type_of_the_selected_device_is_set_in_one_undo_step() {
-    let mut w = open("type");
+    let (mut w, _p) = open("type");
     // ohne Auswahl
     let r = exec_arg(&mut w, "dev.type", Some("typ=X1"));
     assert!(!r.ok && r.message.contains("Kein Gerät"), "{}", r.message);
     assert!(!w.flags().can_undo);
-    // Schütz auf Blatt 12 (Sym 76, Typ CA2KN31P7)
-    select(&mut w, 12, 154);
+    select(&mut w, PAGE, DEV);
+    let sym = sym_of(&w, PAGE, DEV);
     let d = w.device_detail().expect("Gerät gewählt");
-    assert_eq!((d.page, d.sym.as_i64(), d.typ.as_str(), d.aux), (12, 76, "CA2KN31P7", false));
-    assert!(d.kind.starts_with("MKon"));
+    let typ0 = d.typ.clone();
+    assert_eq!((d.page, d.sym.as_i64(), d.aux), (PAGE, sym, false));
+    assert!(d.kind.starts_with("MKon"), "{}", d.kind);
     let (cat, _) = catalog_with_product("type-cat", "1, 2");
     let r = exec_arg(&mut w, "dev.type", Some(&format!("typ=NEUTYP 1;katalog={}", cat.display())));
     assert!(r.ok, "{}", r.message);
     assert!(r.message.contains("NEUTYP 1") && !r.changed.is_empty());
-    assert_eq!(sym_typ(&w, 76), "NEUTYP 1");
+    assert_eq!(sym_typ(&w, sym), "NEUTYP 1");
     assert_eq!(w.device_detail().unwrap().typ, "NEUTYP 1");
     assert!(w.undo());
-    assert_eq!(sym_typ(&w, 76), "CA2KN31P7");
+    assert_eq!(sym_typ(&w, sym), typ0);
     assert!(!w.flags().can_undo, "genau ein Rückgängig-Schritt");
-    select(&mut w, 12, 154);
+    select(&mut w, PAGE, DEV);
     // leerer Typ entfernt den Typ
     let r = exec_arg(&mut w, "dev.type", Some(&format!("typ=;katalog={}", cat.display())));
     assert!(r.ok && r.message.contains("entfernt"), "{}", r.message);
-    assert_eq!(sym_typ(&w, 76), "");
+    assert_eq!(sym_typ(&w, sym), "");
 }
 
 #[test]
@@ -114,8 +122,8 @@ fn type_candidates_come_from_the_manufacturer_data_and_the_article_master() {
     let it = articles::article_add(&src, "Eigen", "ZZ-FIRMA-1").unwrap();
     articles::article_set(&src, ArtOrigin::Katalog, &it.id, 0, ArtField::Name, "Firmenschütz").unwrap();
     articles::article_set(&src, ArtOrigin::Katalog, &it.id, 0, ArtField::Price, "7").unwrap();
-    let mut w = open("cand");
-    select(&mut w, 12, 154);
+    let (mut w, _p) = open("cand");
+    select(&mut w, PAGE, DEV);
     let all = w.type_candidates("gv2", None, 500, &src);
     assert!(all.iter().any(|c| c.source == "artikeldaten"), "Artikeldaten der Hersteller");
     assert!(all.iter().any(|c| c.typ == "GV2-TEST9" && c.source == "katalog"));
@@ -139,42 +147,45 @@ fn type_candidates_come_from_the_manufacturer_data_and_the_article_master() {
 fn an_article_of_the_catalog_gives_the_device_its_type_and_terminal_labels() {
     let (cat, id) = catalog_with_product("assign-cat", "A1, A2");
     let src = ArtSources { catalog_dir: Some(cat.clone()), ..Default::default() };
-    let mut w = open("assign");
+    let (mut w, _p) = open("assign");
     let r = exec_arg(&mut w, "dev.article", Some(&format!("produkt={id}")));
     assert!(!r.ok, "ohne Auswahl");
     assert_eq!(w.article_products("schneider", 10, &src).len(), 1);
     assert!(w.article_products("gibtsnicht", 10, &src).is_empty());
-    select(&mut w, 12, 154);
+    select(&mut w, PAGE, DEV);
     let plan = w.article_plan(&id, &src).unwrap();
     assert!(plan.rows.iter().any(|r| r.0 == "Artikel" && r.2.contains("GV2-TEST9")), "{:?}", plan.rows);
     assert!(plan.pins.iter().any(|p| p.2 == "A1"), "{:?}", plan.pins);
-    let before = sym_typ(&w, 76);
+    let sym = sym_of(&w, PAGE, DEV);
+    let before = sym_typ(&w, sym);
     let r = exec_arg(&mut w, "dev.article", Some(&format!("produkt={id};katalog={}", cat.display())));
     assert!(r.ok, "{}", r.message);
     assert!(r.message.contains("GV2-TEST9") && r.message.contains("beschriftet"), "{}", r.message);
-    assert_eq!(sym_typ(&w, 76), "GV2-TEST9");
+    assert_eq!(sym_typ(&w, sym), "GV2-TEST9");
     assert!(w.undo());
-    assert_eq!(sym_typ(&w, 76), before);
+    assert_eq!(sym_typ(&w, sym), before);
     assert!(!w.flags().can_undo);
-    select(&mut w, 12, 154);
+    select(&mut w, PAGE, DEV);
     // Typ statt Kennung geht ebenfalls; unbekannte Produkte sind ein Fehler ohne Schritt
     let r = exec_arg(&mut w, "dev.article", Some(&format!("produkt=gv2-test9;katalog={}", cat.display())));
     assert!(r.ok, "{}", r.message);
     assert!(w.undo());
-    select(&mut w, 12, 154);
+    select(&mut w, PAGE, DEV);
     let r = exec_arg(&mut w, "dev.article", Some(&format!("produkt=gibtsnicht;katalog={}", cat.display())));
     assert!(!r.ok && !w.flags().can_undo);
 }
 
 #[test]
 fn an_auxiliary_block_is_handed_to_another_master_in_one_undo_step() {
-    let mut w = open("aux");
+    // fremd (nur hier): die Mehrzweckhalle hat kein Teilsymbol mit Hauptgerät (Hilfsschalterblock am Schütz)
+    let p = kxtest::Projekt::schema_a3("articles-aux");
+    let mut w = Workspace::open(p.path());
     // ein Hauptgerät ist kein Teilsymbol
-    select(&mut w, 12, 154);
+    select_slot(&mut w, 12, 154);
     let r = exec_arg(&mut w, "dev.aux", Some("master=1"));
     assert!(!r.ok && r.message.contains("kein Teilsymbol"), "{}", r.message);
     // Teilsymbol mKon_S (Sym 78 auf Blatt 12), Hauptgeräte MKon_S: 77 (Blatt 12) und 66 (Blatt 11)
-    select(&mut w, 12, 176);
+    select_slot(&mut w, 12, 176);
     let d = w.device_detail().unwrap();
     assert_eq!((d.sym.as_i64(), d.aux), (78, true), "{d:?}");
     let master0 = d.master.expect("das Teilsymbol gehört zu einem Hauptgerät");
@@ -197,14 +208,14 @@ fn an_auxiliary_block_is_handed_to_another_master_in_one_undo_step() {
     assert!(w.undo());
     assert_eq!(sym_master(&w, 78), Some(master0));
     assert!(!w.flags().can_undo);
-    select(&mut w, 12, 176);
+    select_slot(&mut w, 12, 176);
     // nach Kennzeichen
     let r = exec_arg(&mut w, "dev.aux", Some(&format!("master={}", other.tag.trim())));
     assert!(r.ok, "{}", r.message);
     assert_eq!(sym_master(&w, 78), Some(other.sym));
     // unbekanntes Gerät
     assert!(w.undo());
-    select(&mut w, 12, 176);
+    select_slot(&mut w, 12, 176);
     let r = exec_arg(&mut w, "dev.aux", Some("master=gibtsnicht"));
     assert!(!r.ok && !w.flags().can_undo);
 }
@@ -215,13 +226,13 @@ fn an_auxiliary_block_is_handed_to_another_master_in_one_undo_step() {
 fn macros_are_saved_listed_and_deleted_without_touching_the_schema() {
     let macros_dir = temp("macros").join("Makros");
     let nets_dir = temp("macros-n").join("Netze");
-    let mut w = open("macros");
+    let (mut w, _p) = open("macros");
     // ohne Auswahl: Makro geht nicht
     let r = macros::macro_save(&mut w, "makro", "M1", Some(&macros_dir), None);
     assert!(!r.ok && r.message.contains("wählen"), "{}", r.message);
     assert!(macros::macro_list(Some(&macros_dir), Some(&nets_dir)).is_empty());
     // mit Auswahl: gespeichert, das Schema bleibt unverändert
-    select(&mut w, 12, 154);
+    select(&mut w, PAGE, DEV);
     let dirty = w.session.as_ref().unwrap().is_dirty();
     let r = macros::macro_save(&mut w, "makro", "Mein Makro", Some(&macros_dir), None);
     assert!(r.ok, "{}", r.message);
@@ -229,7 +240,7 @@ fn macros_are_saved_listed_and_deleted_without_touching_the_schema() {
     assert!(!w.flags().can_undo);
     // ein Netz ohne Auswahl nimmt das ganze Blatt
     w.selection.clear();
-    w.sel_page = 12;
+    w.sel_page = PAGE;
     let r = macros::macro_save(&mut w, "netz", "Mein Netz", None, Some(&nets_dir));
     assert!(r.ok, "{}", r.message);
     let list = macros::macro_list(Some(&macros_dir), Some(&nets_dir));
@@ -239,7 +250,7 @@ fn macros_are_saved_listed_and_deleted_without_touching_the_schema() {
     assert!(!macros::macro_save(&mut w, "makro", "  ", Some(&macros_dir), None).ok);
     assert!(!macros::macro_save(&mut w, "quatsch", "X", Some(&macros_dir), None).ok);
     // Befehl mit Ordner
-    select(&mut w, 12, 154);
+    select(&mut w, PAGE, DEV);
     let r = exec_arg(&mut w, "insert.macro.save", Some(&format!("name=Per Befehl;art=makro;ordner={}", macros_dir.display())));
     assert!(r.ok, "{}", r.message);
     assert_eq!(macros::macro_list(Some(&macros_dir), Some(&nets_dir)).len(), 3);

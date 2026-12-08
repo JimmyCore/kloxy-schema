@@ -15,6 +15,7 @@ use super::plan::{MakePlan, PlanStep, StepStatus};
 use super::symbols::{ExportSymbols, ImportSymbols};
 use super::typicals::BuildTypicals;
 use crate::workspace::Workspace;
+use msproject::agent_tools::args::SearchSymbols;
 use msproject::sdk::{Info, Need, NoArgs, Spec, Team, ToolResult};
 use serde_json::json;
 use std::sync::OnceLock;
@@ -58,7 +59,15 @@ pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
             |c: &mut Call, a: BuildTypicals| c.w.ai_build_typicals(c.si, a),
         )
         .word("Typicals"),
-        // Symbolbibliotheken (S7)
+        // Symbolbibliotheken (S7); die Suche hier, weil sie Firmenordner, Begleitdatei und Blattart des Auftrags kennt
+        Spec::new(
+            "search_symbols",
+            "Sucht Symbole nach Name, Kennung, Art oder Fachbegriff (z. B. 'motor', 'pumpe', 'ls', 'schütz', 'ETM005', '-M' für den Kennbuchstaben). Liefert bis zu 20 Treffer mit Fachgruppe; Symbole der eigenen Bibliotheken ('own': true) und der Blattart stehen vorne und gehen vor. Hat ein Symbol Varianten (Schütz -10/-01/-11, LS 1L/3L), steht die Familie einmal da, mit 'family' und 'variants' (Kennung und Name je Variante): wähle die passende Kennung daraus. Mehrere Begriffe in EINEM Aufruf mit 'queries' (je bis 8 Treffer unter 'results').",
+            Need::Read,
+            |c: &mut Call, a: SearchSymbols| c.w.ai_search_symbols(c.si, a),
+        )
+        .word("Symbole suchen")
+        .team(Team::Read),
         Spec::new(
             "list_symbol_libraries",
             "Listet die geladenen Symbolbibliotheken in der Reihenfolge des Nutzers: Name, Ordner, Zahl der Symbole, ob ausgeschaltet (off: nicht angeboten), wie viele Doppel ausgeblendet sind, Sektoren mit Gruppen (Code, Name, Zahl) und ob sie beschreibbar sind (Firmenbibliotheken ja, Grundbibliotheken nein). Für Fragen zu Bibliotheken und vor export_symbols oder import_symbols.",

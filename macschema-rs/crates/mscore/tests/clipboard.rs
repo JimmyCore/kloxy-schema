@@ -2,30 +2,10 @@
 //! Originalposition), Rückgängig, Pfeilschritte. Arbeitet mit einer Kopie des Beispielprojekts.
 
 use mscore::{exec, exec_arg, Workspace};
-use std::path::{Path, PathBuf};
 
-fn copy_dir(src: &Path, dst: &Path) {
-    std::fs::create_dir_all(dst).unwrap();
-    for e in std::fs::read_dir(src).unwrap() {
-        let e = e.unwrap();
-        let to = dst.join(e.file_name());
-        if e.file_type().unwrap().is_dir() {
-            copy_dir(&e.path(), &to);
-        } else {
-            std::fs::copy(e.path(), to).unwrap();
-        }
-    }
-}
-
-/// Arbeitskopie von Schema_A3.ewf in einem frischen Ordner.
-fn work_copy(tag: &str) -> PathBuf {
-    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/Schema_A3.ewf");
-    assert!(src.is_dir(), "Beispielprojekt fehlt: {}", src.display());
-    let dir = std::env::temp_dir().join(format!("mscore-clip-{tag}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let dst = dir.join("Schema_A3.ewf");
-    copy_dir(&src, &dst);
-    dst
+/// Arbeitskopie von Schema_A3 (fremd, T4 offen: Fachtests auf die Mehrzweckhalle); als `proj` halten, beim Drop wird sie gelöscht.
+fn work_copy(tag: &str) -> kxtest::Projekt {
+    kxtest::Projekt::schema_a3(&format!("clipboard-{tag}"))
 }
 
 fn count(w: &Workspace, page: i64) -> usize {
@@ -60,7 +40,8 @@ fn corner(w: &Workspace) -> [f64; 2] {
 
 #[test]
 fn copy_needs_a_selection_and_does_not_touch_the_sheet() {
-    let mut w = Workspace::open(&work_copy("copy"));
+    let proj = work_copy("copy");
+    let mut w = Workspace::open(proj.path());
     w.sel_page = 11;
     assert!(!exec(&mut w, "edit.copy").ok);
     assert!(!exec(&mut w, "edit.paste").ok, "leere Zwischenablage");
@@ -75,7 +56,8 @@ fn copy_needs_a_selection_and_does_not_touch_the_sheet() {
 
 #[test]
 fn paste_at_the_pointer_lands_there_with_a_new_tag_and_one_undo_step() {
-    let mut w = Workspace::open(&work_copy("paste"));
+    let proj = work_copy("paste");
+    let mut w = Workspace::open(proj.path());
     select_device(&mut w, 11, "-M1");
     let from = corner(&w);
     assert!(exec(&mut w, "edit.copy").ok);
@@ -104,7 +86,8 @@ fn paste_at_the_pointer_lands_there_with_a_new_tag_and_one_undo_step() {
 
 #[test]
 fn paste_without_pointer_is_offset_and_original_keeps_the_coordinates() {
-    let mut w = Workspace::open(&work_copy("orig"));
+    let proj = work_copy("orig");
+    let mut w = Workspace::open(proj.path());
     select_device(&mut w, 11, "-M1");
     let from = corner(&w);
     assert!(exec(&mut w, "edit.copy").ok);
@@ -130,7 +113,8 @@ fn paste_without_pointer_is_offset_and_original_keeps_the_coordinates() {
 
 #[test]
 fn cut_removes_and_paste_brings_the_device_back_with_its_tag() {
-    let mut w = Workspace::open(&work_copy("cut"));
+    let proj = work_copy("cut");
+    let mut w = Workspace::open(proj.path());
     select_device(&mut w, 11, "-M1");
     let (n0, b0) = (count(&w, 11), bytes(&mut w, 11));
     let r = exec(&mut w, "edit.cut");
@@ -160,7 +144,8 @@ fn the_commands_are_registered_in_the_core() {
 
 #[test]
 fn nudge_moves_the_selection_by_grid_steps_and_a_held_key_is_one_undo_step() {
-    let mut w = Workspace::open(&work_copy("nudge"));
+    let proj = work_copy("nudge");
+    let mut w = Workspace::open(proj.path());
     select_device(&mut w, 11, "-M1");
     let from = corner(&w);
     let b0 = bytes(&mut w, 11);
@@ -187,7 +172,8 @@ fn nudge_moves_the_selection_by_grid_steps_and_a_held_key_is_one_undo_step() {
 
 #[test]
 fn a_new_selection_starts_a_new_nudge_step() {
-    let mut w = Workspace::open(&work_copy("nudge2"));
+    let proj = work_copy("nudge2");
+    let mut w = Workspace::open(proj.path());
     select_device(&mut w, 11, "-M1");
     assert!(exec_arg(&mut w, "edit.nudge", Some("dx=1")).ok);
     let b1 = bytes(&mut w, 11);

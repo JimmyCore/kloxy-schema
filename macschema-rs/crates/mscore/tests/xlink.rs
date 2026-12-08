@@ -2,30 +2,10 @@
 //! (Alt+←/→). Arbeitet mit einer Kopie des Beispielprojekts (Blätter 10 bis 13).
 
 use mscore::{exec, exec_arg, InputEv, Workspace};
-use std::path::{Path, PathBuf};
 
-fn copy_dir(src: &Path, dst: &Path) {
-    std::fs::create_dir_all(dst).unwrap();
-    for e in std::fs::read_dir(src).unwrap() {
-        let e = e.unwrap();
-        let to = dst.join(e.file_name());
-        if e.file_type().unwrap().is_dir() {
-            copy_dir(&e.path(), &to);
-        } else {
-            std::fs::copy(e.path(), to).unwrap();
-        }
-    }
-}
-
-/// Arbeitskopie von Schema_A3.ewf in einem frischen Ordner.
-fn work_copy(tag: &str) -> PathBuf {
-    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/Schema_A3.ewf");
-    assert!(src.is_dir(), "Beispielprojekt fehlt: {}", src.display());
-    let dir = std::env::temp_dir().join(format!("mscore-xlink-{tag}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let dst = dir.join("Schema_A3.ewf");
-    copy_dir(&src, &dst);
-    dst
+/// Arbeitskopie von Schema_A3 (fremd, T4 offen: Fachtests auf die Mehrzweckhalle); als `proj` halten, beim Drop wird sie gelöscht.
+fn work_copy(tag: &str) -> kxtest::Projekt {
+    kxtest::Projekt::schema_a3(&format!("xlink-{tag}"))
 }
 
 fn ev(kind: &str, page: i64, p: [f64; 2]) -> InputEv {
@@ -50,7 +30,8 @@ fn find_obj(w: &Workspace, page: i64, kind: &str, text: &str) -> usize {
 
 #[test]
 fn j_follows_an_interruption_point_to_its_counterpart_and_back_and_forward() {
-    let mut w = Workspace::open(&work_copy("j"));
+    let proj = work_copy("j");
+    let mut w = Workspace::open(proj.path());
     // Blatt 10: Abbruchstelle "Verweis <" (Q1, L1) führt auf Blatt 11
     let obj = find_obj(&w, 10, "sLge", "/11.1");
     select(&mut w, 10, &[obj]);
@@ -88,7 +69,8 @@ fn j_follows_an_interruption_point_to_its_counterpart_and_back_and_forward() {
 
 #[test]
 fn double_click_and_ctrl_click_follow_links_on_the_sheet() {
-    let mut w = Workspace::open(&work_copy("click"));
+    let proj = work_copy("click");
+    let mut w = Workspace::open(proj.path());
     // Doppelklick auf den Lagetext einer Abbruchstelle
     let obj = find_obj(&w, 11, "sLge", "/12.1");
     let at = center(&w, 11, obj);
@@ -116,7 +98,8 @@ fn double_click_and_ctrl_click_follow_links_on_the_sheet() {
 
 #[test]
 fn a_place_text_without_counterpart_leads_to_the_column_it_names() {
-    let mut w = Workspace::open(&work_copy("place"));
+    let proj = work_copy("place");
+    let mut w = Workspace::open(proj.path());
     // Blatt 12: Lagetext "/13.2" ohne verbundenes Gegenstück
     let obj = find_obj(&w, 12, "sLge", "/13.2");
     select(&mut w, 12, &[obj]);
@@ -135,7 +118,8 @@ fn a_place_text_without_counterpart_leads_to_the_column_it_names() {
 
 #[test]
 fn j_without_a_link_says_so_and_changes_nothing() {
-    let mut w = Workspace::open(&work_copy("nolink"));
+    let proj = work_copy("nolink");
+    let mut w = Workspace::open(proj.path());
     assert!(!exec(&mut w, "xlink.follow").ok, "ohne Auswahl");
     // eine Leitung hat keinen Verweis
     let line = w.session.as_ref().unwrap().doc(12).unwrap().objects.iter().position(|o| o.raw_kind() == "Line").unwrap();
@@ -151,7 +135,8 @@ fn j_without_a_link_says_so_and_changes_nothing() {
 
 #[test]
 fn a_web_address_in_a_text_is_handed_to_the_surface() {
-    let mut w = Workspace::open(&work_copy("url"));
+    let proj = work_copy("url");
+    let mut w = Workspace::open(proj.path());
     let obj = find_obj(&w, 23, "Text", "Drehstrommotor");
     w.session.as_mut().unwrap().set_object_text_slots(23, obj, "Datenblatt https://example.com/motor.pdf, Seite 2");
     select(&mut w, 23, &[obj]);
@@ -164,7 +149,8 @@ fn a_web_address_in_a_text_is_handed_to_the_surface() {
 
 #[test]
 fn several_targets_are_offered_for_a_choice_and_the_choice_jumps() {
-    let mut w = Workspace::open(&work_copy("choice"));
+    let proj = work_copy("choice");
+    let mut w = Workspace::open(proj.path());
     // ein Objekt mit mehr als einem Ziel suchen (Spule mit mehreren Kontakten)
     let found = {
         let s = w.session.as_ref().unwrap();

@@ -193,7 +193,8 @@ impl Workspace {
                     ListField::Bezeichnung => d.text(&Field::Desc).map(|t| t.id),
                     ListField::Klemme => d.pins.first().map(|p| p.id),
                 };
-                if target.is_none() && field != ListField::Typ {
+                // ohne Klemmennummer gibt es nichts zu setzen; eine fehlende Bezeichnung bekommt ihr Feld (unten)
+                if target.is_none() && field == ListField::Klemme {
                     missing += 1;
                     continue;
                 }
@@ -215,6 +216,12 @@ impl Workspace {
                 (_, Some(obj)) => {
                     if let Some(s) = self.session.as_mut() {
                         s.set_object_text(*page, *obj, value);
+                    }
+                }
+                // das Symbol bringt kein Feld „Bezeichnung“ mit: eines unter das Kennzeichen setzen
+                (ListField::Bezeichnung, None) if !value.is_empty() => {
+                    if let Some(s) = self.session.as_mut() {
+                        s.add_device_field(*id, &Field::Desc, value);
                     }
                 }
                 (_, None) => {}

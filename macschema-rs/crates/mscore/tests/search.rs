@@ -2,30 +2,10 @@
 
 use mscore::search::SearchQuery;
 use mscore::{exec, exec_arg, Workspace};
-use std::path::{Path, PathBuf};
 
-fn copy_dir(src: &Path, dst: &Path) {
-    std::fs::create_dir_all(dst).unwrap();
-    for e in std::fs::read_dir(src).unwrap() {
-        let e = e.unwrap();
-        let to = dst.join(e.file_name());
-        if e.file_type().unwrap().is_dir() {
-            copy_dir(&e.path(), &to);
-        } else {
-            std::fs::copy(e.path(), to).unwrap();
-        }
-    }
-}
-
-/// Arbeitskopie von Schema_A3.ewf in einem frischen Ordner.
-fn work_copy(tag: &str) -> PathBuf {
-    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/Schema_A3.ewf");
-    assert!(src.is_dir(), "Beispielprojekt fehlt: {}", src.display());
-    let dir = std::env::temp_dir().join(format!("mscore-search-{tag}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let dst = dir.join("Schema_A3.ewf");
-    copy_dir(&src, &dst);
-    dst
+/// Arbeitskopie von Schema_A3 (fremd, T4 offen: Fachtests auf die Mehrzweckhalle); als `proj` halten, beim Drop wird sie gelöscht.
+fn work_copy(tag: &str) -> kxtest::Projekt {
+    kxtest::Projekt::schema_a3(&format!("search-{tag}"))
 }
 
 fn bytes(w: &mut Workspace, page: i64) -> Vec<u8> {
@@ -51,7 +31,8 @@ fn tags(w: &Workspace, page: i64) -> Vec<String> {
 
 #[test]
 fn search_lists_hits_over_all_pages_with_options() {
-    let mut w = Workspace::open(&work_copy("list"));
+    let proj = work_copy("list");
+    let mut w = Workspace::open(proj.path());
     let all = w.search(&q("motor", false, false));
     assert!(all.hits.len() >= 4, "{}", all.hits.len());
     assert!(!all.truncated);
@@ -75,7 +56,8 @@ fn search_lists_hits_over_all_pages_with_options() {
 
 #[test]
 fn find_selects_the_hit_and_asks_the_view_to_jump() {
-    let mut w = Workspace::open(&work_copy("find"));
+    let proj = work_copy("find");
+    let mut w = Workspace::open(proj.path());
     let hits = w.search(&q("motor", false, false)).hits;
     let r = exec_arg(&mut w, "edit.find", Some("suche=motor\nnr=2"));
     assert!(r.ok, "{}", r.message);
@@ -105,7 +87,8 @@ fn find_selects_the_hit_and_asks_the_view_to_jump() {
 
 #[test]
 fn replace_one_and_all_are_single_undo_steps_and_respect_case() {
-    let mut w = Workspace::open(&work_copy("replace"));
+    let proj = work_copy("replace");
+    let mut w = Workspace::open(proj.path());
     let b0 = bytes(&mut w, 23);
     let hits = w.search(&q("motor", false, false)).hits;
     // ein Treffer
@@ -138,7 +121,8 @@ fn replace_one_and_all_are_single_undo_steps_and_respect_case() {
 
 #[test]
 fn replace_without_effect_leaves_no_undo_step() {
-    let mut w = Workspace::open(&work_copy("noop"));
+    let proj = work_copy("noop");
+    let mut w = Workspace::open(proj.path());
     let b0 = bytes(&mut w, 23);
     for arg in ["suche=gibtesnicht-xyz\nersatz=a", "suche=motor\nersatz=motor", "ersatz=a", "suche=motor\nersatz=a\nseite=23\nobjekt=99999"] {
         assert!(!exec_arg(&mut w, "edit.replace", Some(arg)).ok, "{arg}");
@@ -149,7 +133,8 @@ fn replace_without_effect_leaves_no_undo_step() {
 
 #[test]
 fn form_fields_and_locked_objects_are_found_but_not_replaced() {
-    let mut w = Workspace::open(&work_copy("guard"));
+    let proj = work_copy("guard");
+    let mut w = Workspace::open(proj.path());
     // ein Formularfeld mit Text
     let (page, obj, text) = {
         let s = w.session.as_ref().unwrap();
@@ -183,7 +168,8 @@ fn form_fields_and_locked_objects_are_found_but_not_replaced() {
 
 #[test]
 fn replacing_a_device_tag_renames_the_device() {
-    let mut w = Workspace::open(&work_copy("tag"));
+    let proj = work_copy("tag");
+    let mut w = Workspace::open(proj.path());
     assert!(tags(&w, 11).iter().any(|t| t == "-M1"));
     let hit = w.search(&q("-M1", true, true)).hits.into_iter().find(|h| h.page == 11 && h.kind == "sKen").expect("Kennzeichen -M1");
     assert!(hit.replaceable);
@@ -197,7 +183,8 @@ fn replacing_a_device_tag_renames_the_device() {
 
 #[test]
 fn rename_target_is_the_tag_of_a_device_or_a_free_text() {
-    let mut w = Workspace::open(&work_copy("rename"));
+    let proj = work_copy("rename");
+    let mut w = Workspace::open(proj.path());
     assert!(w.rename_target().is_none(), "ohne Auswahl nichts");
     // Gerät: das Kennzeichen, auch wenn nur ein Teil gewählt ist
     let (a, b) = {

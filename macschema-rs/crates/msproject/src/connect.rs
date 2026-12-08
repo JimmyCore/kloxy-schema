@@ -158,6 +158,9 @@ pub fn connect(s: &mut Session, page: i64, from: &str, to: &str, style: &msforma
     let wires: Vec<(P, P)> = m.wires.iter().map(|w| (w.a, w.b)).collect();
     let h = &m.header;
     let bounds = if h.has_frame() { Some([h.frame[0], h.frame[1], h.frame[0] + h.frame[2], h.frame[1] + h.frame[3]]) } else { h.page_area() };
+    // erst alle Paare durchrechnen, dann der Weg mit den wenigsten Knicken zuerst, bei Gleichstand der kürzere (ein
+    // Abgriff ein Raster neben dem Anschluss kann den Bogen um das eigene Gerät sparen)
+    let mut routed: Vec<(&PinAt, &Target, Vec<ElementId>, Vec<P>)> = Vec::new();
     for (a, c) in pairs {
         let mut allowed = pins_of(m.net_of(a.id), Some(a.id));
         allowed.extend(pins_of(c.net, c.pin));
@@ -168,7 +171,13 @@ pub fn connect(s: &mut Session, page: i64, from: &str, to: &str, style: &msforma
         points.extend(m.wires.iter().flat_map(|w| [w.a, w.b]));
         points.retain(|p| dist(*p, a.at) > 0.01 && dist(*p, c.at) > 0.01);
         let keep = Keep { wires: &wires, points: &points, bounds };
-        let Some(path) = route_clear(a.at, c.at, &frames, &keep, grid) else { continue };
+        if let Some(path) = route_clear(a.at, c.at, &frames, &keep, grid) {
+            routed.push((a, c, allowed, path));
+        }
+    }
+    let length = |p: &[P]| p.windows(2).map(|w| dist(w[0], w[1])).sum::<f64>();
+    routed.sort_by(|p, q| p.3.len().cmp(&q.3.len()).then(length(&p.3).total_cmp(&length(&q.3))));
+    for (a, c, allowed, path) in routed {
         let tx = s.begin();
         let mut ids = Vec::new();
         for w in path.windows(2) {

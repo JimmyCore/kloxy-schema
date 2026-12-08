@@ -140,8 +140,8 @@ impl Workspace {
     /// Werkzeuge der KI für Symbolbibliotheken (siehe Modulkopf).
     /// `search_symbols`: dieselbe Suche wie Explorer und Einfg (`SymbolBook::find_symbols`), mit Firmenordner,
     /// Begleitdatei und Zählung; Symbole der Blattart des Auftrags zuerst.
-    pub(crate) fn ai_search_symbols(&mut self, si: usize, input: &Value) -> Result<(Value, String), String> {
-        let terms = msproject::sdk::read_args::<msproject::agent_tools::args::SearchSymbols>(input)?.terms()?;
+    pub(crate) fn ai_search_symbols(&mut self, si: usize, a: msproject::agent_tools::args::SearchSymbols) -> Result<(Value, String), String> {
+        let terms = a.terms()?;
         if self.book.index().is_empty() {
             return Err("Keine Symbolbibliothek geladen (Datei > Symbolbibliothek hinzufügen)".into());
         }

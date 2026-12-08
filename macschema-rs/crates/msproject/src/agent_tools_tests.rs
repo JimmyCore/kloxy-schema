@@ -116,34 +116,22 @@ fn reading_tools_change_nothing() {
     assert!(!fx.changed && !fx.cleared);
 }
 
+/// Gesucht wird in der Laufzeit (`search_symbols` im Register von `mscore`, geprüft in `mscore/tests/symbolsuche.rs`);
+/// hier nur die Kennung des ersten Symbols einer Art, wie sie ein Test zum Setzen braucht.
+fn symbol_of_kind(fx: &mut Fx, kind: &str) -> String {
+    let idx = sym_index(&mut fx.index, &fx.libs);
+    idx.iter().find(|s| s.device && s.kind.trim().contains(kind)).unwrap_or_else(|| panic!("kein Symbol der Art {kind}")).id.clone()
+}
+
 #[test]
-fn symbols_are_found_and_described() {
+fn symbols_are_described() {
     let Some(mut fx) = Fx::new("at-sym") else { return };
-    let (v, line) = fx.ok("search_symbols", json!({"query": "schütz"}));
-    assert!(line.starts_with("Symbole gesucht: „schütz“ ("));
-    let hits = v.as_array().unwrap();
-    assert!(!hits.is_empty() && hits.len() <= 20);
-    assert!(hits.iter().any(|h| h["id"] == "ETK001" && h["device"] == true && h["pins"] == 2));
-    // Schütz -10/-01/-11 ist eine Familie: ein Treffer mit den Varianten
-    let k = hits.iter().find(|h| h["id"] == "ETK001").unwrap();
-    assert_eq!((k["family"].as_str(), k["variants"].as_array().map(Vec::len)), (Some("Schütz"), Some(3)), "{k}");
-    assert!(!hits.iter().any(|h| h["id"] == "ETK003"));
-    assert_eq!(fx.ok("search_symbols", json!({"query": "xyzzyq"})).0, json!([]));
     let (v, line) = fx.ok("get_symbol", json!({"symbol_id": "etk001"}));
     assert_eq!(line, "Symbol ETK001 gelesen");
     assert_eq!(v["kind"], "MKon_K");
     assert_eq!(v["pins"][1], json!({"text": "A2", "dx": 0.0, "dy": -40.0}));
     assert_eq!(fx.err("get_symbol", json!({"symbol_id": "NOPE"})), "Symbol 'NOPE' nicht gefunden");
-    assert_eq!(fx.err("search_symbols", json!({})), "Parameter 'query' fehlt oder ist leer");
-    assert_eq!(fx.err("search_symbols", json!({"query": " "})), "Parameter 'query' fehlt oder ist leer");
     assert!(fx.index.is_some(), "the symbol index is built once and kept");
-}
-
-#[test]
-fn without_library_search_says_so() {
-    let Some(mut fx) = Fx::new("at-nolib") else { return };
-    fx.libs.clear();
-    assert_eq!(fx.err("search_symbols", json!({"query": "a"})), "Keine Symbolbibliothek geladen (Datei > Symbolbibliothek hinzufügen)");
 }
 
 #[test]
@@ -566,14 +554,13 @@ fn with_a_sheet_layout_a_motor_never_lands_in_the_middle_of_the_sheet() {
     assert_eq!((frame[1], frame[3]), (40.0, 1108.0), "die Höhen unten gelten für dieses Formular");
     // der Motor: das Modell nennt eine Höhe mitten im Blatt, er landet unten im Feld. Das Blatt hat seine Klemmenreihe
     // auf 454 (eine Spielart des Aufbaus, 434): die Feldgeräte folgen ihr im Abstand des Aufbaus (160), also 294
-    let idx = fx.ok("search_symbols", json!({"query": "MGer_M"})).0;
-    let motor = idx.as_array().unwrap().iter().find(|s| s["kind"].as_str().is_some_and(|k| k.trim() == "MGer_M")).expect("ein Motor in der Bibliothek")["id"].as_str().unwrap().to_string();
+    let motor = symbol_of_kind(&mut fx, "MGer_M");
     let (v, line) = fx.ok("place_symbol", json!({"symbol_id": motor, "x": 1400, "y": 700}));
     assert!(line.ends_with("(1400, 294)"), "{line}");
     assert!(v["moved"].as_str().unwrap().contains("Feldgeräte") && v["moved"].as_str().unwrap().contains("294"), "{v}");
     // eine Klemme ebenso: auf die Klemmenlinie. Dieses Blatt hat schon eine Reihe auf 454, nahe am Aufbau (434):
     // Neues reiht sich dort ein
-    let term = fx.ok("search_symbols", json!({"query": "Kle_X"})).0[0]["id"].as_str().unwrap().to_string();
+    let term = symbol_of_kind(&mut fx, "Kle_X");
     let (_, line) = fx.ok("place_symbol", json!({"symbol_id": term, "x": 1400, "y": 830}));
     assert!(line.ends_with("(1400, 454)"), "{line}");
     // nur wenn der Auftrag es verlangt, bleibt die genannte Höhe
@@ -803,6 +790,29 @@ fn connect_reaches_a_rail_with_a_junction() {
     let e = fx.err("connect", json!({"links": [{"from": "-103A2:20", "to": "L9"}]}));
     assert!(e.contains("(Schienen: ") && e.contains('M'), "{e}");
     assert!(fx.err("connect", json!({"links": [{"from": "M", "to": "L+"}]})).starts_with("Zwei Schienen"));
+}
+
+/// E3.4 (Messlatte Sicherheitskette): der untere Anschluss einer Spule an die Schiene darüber. Der Abgriff senkrecht
+/// über dem Anschluss verlangt einen Bogen um die Spule und zurück (vier Knicke); ein Raster daneben geht mit einem.
+/// connect nimmt den Weg mit den wenigsten Knicken, der Leiter endet senkrecht auf der Schiene.
+#[test]
+fn connect_takes_the_tap_with_the_fewest_bends() {
+    let page = 103;
+    let mut fx = Fx::sample("connect-coil", page).expect("Blatt 103 im Beispielprojekt");
+    let tmp = std::env::temp_dir().join(format!("sg-at-coil-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    fx.libs.push(Library::open(&crate::elektrosymbols::create_electro_library(&tmp).unwrap()));
+    let (v, _) = fx.ok("place_symbol", json!({"symbol_id": "FEK004", "x": 900, "y": 700, "free": true}));
+    let tag = v["tag"].as_str().unwrap().to_string();
+    let a2 = v["pins"].as_array().unwrap().iter().find(|p| p["text"] == "A2").expect("Anschluss A2").clone();
+    let a1 = v["pins"].as_array().unwrap().iter().find(|p| p["text"] == "A1").unwrap().clone();
+    assert!(a2["y"].as_f64() < a1["y"].as_f64(), "A2 liegt unter A1: {v}");
+    let (v, _) = fx.ok("connect", json!({"links": [{"from": format!("{tag}:A2"), "to": "M"}]}));
+    let path: Vec<[f64; 2]> = serde_json::from_value(v["connected"][0]["path"].clone()).unwrap();
+    assert!(path.len() <= 3, "höchstens ein Knick: {path:?}");
+    let n = path.len();
+    assert_eq!(path[n - 1][0], path[n - 2][0], "senkrecht auf die Schiene: {path:?}");
+    let _ = std::fs::remove_dir_all(&tmp);
 }
 
 /// E3.2: eine Klemme mit offener Leitung darüber (Feldabgang) wird am offenen Ende angeschlossen, nicht an der Klemme.
