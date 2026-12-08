@@ -581,6 +581,18 @@ fn replace_in_project_switches_every_device_in_one_step() {
     let old = "FHP039";
     let n = se::project_uses(&mut w, old);
     assert!(n >= 1, "das Beispielprojekt benutzt {old}");
+    // «Im Projekt suchen»: dieselben Geräte, nach Blatt, jedes ein Gerät mit dem Symbol
+    let devs = se::project_devices(&mut w, old);
+    assert_eq!(devs.len(), n);
+    assert!(devs.windows(2).all(|p| p[0].page <= p[1].page), "{devs:?}");
+    for d in &devs {
+        let s = w.session.as_mut().unwrap();
+        let m = s.model(d.page).unwrap();
+        let dev = m.devices.iter().find(|x| x.placement == Some(d.sym)).expect("Gerätenummer eines Geräts");
+        assert_eq!(dev.tag(), d.tag);
+    }
+    let fe = se::project_devices(&mut w, "FEM001");
+    assert!(fe.iter().all(|d| !d.tag.is_empty()), "Motoren zeigen ihr Kennzeichen: {fe:?}");
     let copy = se::copy_symbol(&mut w, old, Some(&l)).unwrap();
     assert_eq!(se::project_uses(&mut w, &copy.id), 0);
     let linked = |w: &Workspace, sign: &str| {

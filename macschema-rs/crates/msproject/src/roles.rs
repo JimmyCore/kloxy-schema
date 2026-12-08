@@ -116,7 +116,8 @@ fn by_id<'a>(index: &'a [SymInfo], id: &str) -> Option<&'a SymInfo> {
     (!id.is_empty()).then(|| index.iter().find(|s| s.id.eq_ignore_ascii_case(id))).flatten()
 }
 
-fn kind_fits(r: &RoleDef, s: &SymInfo) -> bool {
+/// Passt die Art des Symbols zur Rolle? Sonst gilt eine Wahl im Firmenstandard nicht ([`resolve`]).
+pub fn kind_fits(r: &RoleDef, s: &SymInfo) -> bool {
     r.kind.is_empty() || s.kind.trim() == r.kind
 }
 

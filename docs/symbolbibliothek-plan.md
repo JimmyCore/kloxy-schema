@@ -276,6 +276,7 @@ nennen (Feld `symbol` gibt es schon). «Gerät setzen aus Artikel»: Artikel suc
 | S8.3 Familien | Symbole mit Varianten (Motor 3~/Y∆/2 Drehzahlen, Schütz -10/-11) als ein Eintrag, Variante am Zeiger wechseln (Tab); fertig 2026-12-07 | 2 Tage |
 | S8.4 Bibliotheken verwalten | in den Einstellungen: Reihenfolge, ein/aus, einlesen, Namen; doppelte Motoren aufräumen (Firma Kasten ablösen); fertig 2026-12-07 | 2 Tage |
 | S8.5 Artikel in der Suche | «3RV2», «Grundfos» finden den Artikel; Klick setzt sein Symbol mit Typ und Anschlussnamen; fertig 2026-12-07 | 1–2 Tage |
+| S9 Reste | Fachgebiet je Bibliothek, eigene Fassung als Rolle, Im Projekt suchen, Auswertungen im Reiter «Listen», Test Bezeichnung; fertig 2026-12-08 | 1–2 Tage |
 
 **Stand 2026-12-04:** S1 und S2 gebaut (Zweig `s1-symbole`). S2 anders als oben skizziert: keine eigene
 `rollen.json`, die Wahl steht im Firmenstandard (`Standard::symbol_roles`, versioniert wie die übrigen Regeln); die
@@ -294,7 +295,8 @@ die eigenen Symbole; der Feldabgang der Vorlagen nutzt nur Rollen. Im Explorer s
 Symbol), Kopie in Firmenbibliothek (gleiche Gruppe, Nummer ab 101, Befehl `sym.edit aktion=kopieren`). Firma Elektro
 ist im Symbol-Editor bearbeitbar. **Entscheid:** «Firma HLK» bleibt so heissen. Sie enthält auch elektrische
 Feldgeräte (Fühler, Antriebe), nicht nur Prinzipsymbole; ein neuer Name wäre irreführend, und die Kennungen (FH…)
-bleiben ohnehin. Offen aus S3: Fachgebiet im Manifest und «als Rolle verwenden» nach dem Ändern, «Im Projekt suchen».
+bleiben ohnehin. Offen aus S3: Fachgebiet im Manifest und «als Rolle verwenden» nach dem Ändern, «Im Projekt suchen»
+(erledigt in S9, siehe unten).
 
 **Stand S4 (2026-12-05):** Die Arten stehen in einer Tabelle (`msproject::symkinds`: Objektart, Kennbuchstabe,
 Pflichtfelder, Zahl der Anschlüsse; B9). «Neu …» legt ein Symbol aus der Vorlage einer Art an (Gerät, Hauptelement
@@ -322,8 +324,8 @@ dem Formular der Firma, fehlt jedes Formular, das eigene kloxy.ai-Formular im Fi
 gelten nur das offene Projekt, `<Firma>/Vorlagen/Listen/*.ewf` und Projekte im Firmenordner, nie mehr das fremde
 Beispielprojekt. «Blätter ergänzen» hängt Blätter an, bis die Zeilen reichen (auch Befehl `ergänzen` der Listen). Excel
 schreibt `mscatalog::xlsx_write` (ohne weitere Bibliothek). **Entscheid zu 9.4:** In der Tabelle lassen sich Artikel,
-Bezeichnung und Klemmennummer ändern, das Kennzeichen nicht: dafür gibt es «Umbenennen» mit Querverweisen. Offen:
-Auswertungen-Fenster in den Reiter aufnehmen.
+Bezeichnung und Klemmennummer ändern, das Kennzeichen nicht: dafür gibt es «Umbenennen» mit Querverweisen. Das
+Auswertungen-Fenster ist seit S9 im Reiter.
 
 KI-Werkzeuge für Listen (2026-12-06, `mscore/src/ai/lists.rs`): `read_list` liest nur (ohne Art: Arten, Listenblätter,
 ob die Zeilen reichen; mit Art: Tabelle mit änderbaren Spalten und je Zeile die Geräte `syms`, Filter nach Wörtern).
@@ -331,8 +333,8 @@ ob die Zeilen reichen; mit Art: Tabelle mit änderbaren Spalten und je Zeile die
 reichen) rufen `list_set`, `list_add_sheet`, `list_fill` und gehen in den Vorschlag des Auftrags: der Rahmen
 `ai_in_proposal` (aus `ai_run_command` gezogen, das ihn jetzt auch nutzt) legt den Vorschlag an, lässt mit `ai_command`
 die Sperre für offene Vorschläge durch, faltet die Schritte und nimmt einen eben angelegten Vorschlag bei einem Fehler
-still zurück. `export_lists` schreibt Excel, nur in erlaubte Ordner, nie überschreiben. Lücke: das Setzen der
-Bezeichnung hat noch keinen Test mit einem Symbol, das das Feld hat (die Symbole der Mehrzweckhalle haben keines).
+still zurück. `export_lists` schreibt Excel, nur in erlaubte Ordner, nie überschreiben. Das Setzen der Bezeichnung
+prüft seit S9 ein Fühler der Firma HLK (hat das Feld) in `tests/ai_lists.rs`.
 
 **Stand S6 (2026-12-05):** **Entscheid zu 9.3: der Katalog ist der einzige Artikelstamm.** Produkte dürfen ohne
 Aggregattyp (Elektroartikel) und ohne Hersteller sein und haben Bezeichnung, Artikelgruppe, Bemerkung und Preisstand.
@@ -441,6 +443,29 @@ mit Symbol) nutzen sie. Das Symbol kommt aus `symbol_for_article`: eigenes Symbo
 `symbols_articles`; Explorer (Knoten «Artikel» nach den Fachgruppen) und Einfg (Block «Artikel») setzen über
 `tool.place.article`, also wie «Artikel setzen» im Katalog. Die KI behält `search_article_master` und `set_article`;
 `search_symbols` bleibt bei Symbolen. Test `tests/artikelstamm.rs` (Typ, Nummer, Hersteller, Symbol, ohne Symbol).
+
+**Stand S9 (2026-12-08), Reste aus S3 und S5:**
+
+- **Fachgebiet je Bibliothek:** Einstellungen › Bibliotheken hat je Zeile «Automatisch / Elektro / Prinzip»
+  (`symgroups::Field`, in `LibPref.field`). Automatisch erkennt wie bisher am Namen der Gruppe («hlk»); Prinzip macht
+  jedes Symbol ohne elektrische Anschlüsse zum Prinzipsymbol, Elektro keines. Es gilt in Suche, Fachgruppen, Explorer,
+  Einordnung im Symbol-Editor und «Kopie in Firmenbibliothek» (`SymbolBook::principle_of`, `symgroups::principle_in`,
+  `classify_as`, `Einordnung::fach_as`). Die KI sieht je Bibliothek `principle_symbols`. **Abweichung:** kein
+  `_kloxy.json` in der Bibliothek; die Wahl steht wie Reihenfolge und Name in den Einstellungen (S8.4), so geht sie
+  auch für schreibgeschützte Bibliotheken.
+- **Eigene Fassung als Rolle:** «Kopie in Firmenbibliothek» nennt die Rollen des Originals. Rechtsklick auf ein Symbol,
+  das eine Fassung des heutigen Symbols einer Rolle ist (`symlibs::is_version_of`: gleiche Art, gleiche
+  Anschlussnamen, gleicher Name ohne «(Kopie)», Variante passt), bietet «Für «Rolle» verwenden»
+  (`SymbolBook::role_offers`). `symbol_edit::use_for_roles` trägt es als neue Fassung in den Firmenstandard ein, nur
+  wenn die Art zur Rolle passt (`roles::kind_fits`).
+- **Im Projekt suchen:** Rechtsklick auf ein Symbol listet die Geräte des Projekts mit Kennzeichen und Blatt, ein Klick
+  springt hin (`symbol_edit::project_devices`; dieselbe Suche wie «Im Projekt ersetzen»).
+- **Auswertungen im Reiter «Listen»:** neue Reiter Adern, Verbindungen, Datenpunkte, Anlagen; eine Funktion
+  `table_data` (Listenart oder Auswertung) für Tabelle, CSV und Excel. Der Befehl «Auswertungen» öffnet den Reiter,
+  das Fenster und die Befehle `eval_*`, `parts_*` der Oberfläche sind weg. Die Reiterleiste schiebt (HScroll), bei E/A
+  und Datenpunkten steht «Steuergeräte …».
+- Tests: `tests/bibliotheken.rs` (Fachgebiet, Rollen), `symlibs` (Fassung), `tests/symbol_edit.rs` (Geräte),
+  `tests/evaluations.rs` (Reiter), `tests/ai_lists.rs` (Bezeichnung).
 
 Jede Etappe: `tools/check.ps1` grün, ein Commit je Schritt, KI-Werkzeuge (Klemmen setzen, Liste schreiben, Symbol
 suchen) zusätzlich am Beispielprojekt `Mehrzweckhalle_Nord.ewf` geprüft. Grössere Etappen (S3–S6) im eigenen

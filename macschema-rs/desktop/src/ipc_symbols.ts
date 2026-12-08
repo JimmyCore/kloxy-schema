@@ -143,7 +143,12 @@ export interface LibPref {
   key: string;
   name: string;
   off: boolean;
+  /** Fachgebiet; `auto`: am Namen der Gruppe erkannt */
+  field?: LibField;
 }
+
+/** Fachgebiet einer Bibliothek (`msproject::symgroups::Field`). */
+export type LibField = "auto" | "elektro" | "prinzip";
 
 /** Eine Bibliothek in Einstellungen › Bibliotheken (`mscore::symlibs::LibRow`). */
 export interface LibRow {
@@ -157,6 +162,9 @@ export interface LibRow {
   /** hinzugefügter Ordner: lässt sich entfernen */
   added: boolean;
   off: boolean;
+  field: LibField;
+  /** davon Prinzip-Symbole (nach dem Fachgebiet) */
+  principle: number;
   count: number;
   /** ausgeblendet, weil eine eigene Bibliothek sie in eigener Fassung hat */
   shadowed: number;

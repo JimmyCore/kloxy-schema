@@ -201,12 +201,12 @@ impl Workspace {
                     .find(|l| l.path == r.path)
                     .map(|l| l.sectors.iter().map(|s| json!({ "code": s.code, "name": s.name, "groups": s.groups.iter().map(|g| json!({ "code": g.code, "name": g.name, "count": g.syms.len() })).collect::<Vec<_>>() })).collect())
                     .unwrap_or_default();
-                json!({ "name": r.name, "folder": r.default_name, "path": r.path, "count": r.count, "off": r.off, "own": r.own, "hidden_duplicates": r.shadowed, "writable": r.writable, "sectors": sectors })
+                json!({ "name": r.name, "folder": r.default_name, "path": r.path, "count": r.count, "off": r.off, "own": r.own, "hidden_duplicates": r.shadowed, "principle_symbols": r.principle, "writable": r.writable, "sectors": sectors })
             })
             .collect();
         let n = libs.len();
         (
-            json!({ "libraries": libs, "note": "Reihenfolge = Rangfolge in der Suche. off: der Nutzer hat die Bibliothek ausgeschaltet, ihre Symbole werden nicht angeboten (Kennungen gelten weiter). hidden_duplicates: fremde Symbole, die eine eigene Bibliothek in eigener Fassung hat; search_symbols liefert das eigene. Symbol-Kennung = Sektor + Gruppe + Nummer (z. B. FE + K + 001). Einlesen nur in beschreibbare Bibliotheken oder eine neue im Firmenordner." }),
+            json!({ "libraries": libs, "note": "Reihenfolge = Rangfolge in der Suche. off: der Nutzer hat die Bibliothek ausgeschaltet, ihre Symbole werden nicht angeboten (Kennungen gelten weiter). hidden_duplicates: fremde Symbole, die eine eigene Bibliothek in eigener Fassung hat; search_symbols liefert das eigene. principle_symbols: so viele gehören ins Prinzipschema (Fachgebiet der Bibliothek). Symbol-Kennung = Sektor + Gruppe + Nummer (z. B. FE + K + 001). Einlesen nur in beschreibbare Bibliotheken oder eine neue im Firmenordner." }),
             format!("Bibliotheken gelesen ({n})"),
         )
     }

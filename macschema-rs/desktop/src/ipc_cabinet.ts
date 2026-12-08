@@ -3,7 +3,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import type { CommandOut } from "./ipc";
-import type { Stamp, TableOut } from "./ipc_project";
+import type { Stamp } from "./ipc_project";
 
 /** Was sich in einer Spalte einer Liste bearbeiten lässt (wie `listtable::ListField`). */
 export type ListField = "typ" | "bezeichnung" | "klemme";
@@ -290,13 +290,6 @@ export const art = {
   assignMaster: (master: string, at?: [number, number]) => invoke<CommandOut>("device_assign_master", { master, at }),
 };
 
-export const evals = {
-  kinds: () => invoke<EvalKind[]>("eval_kinds"),
-  data: (id: string) => invoke<ListData>("eval_data", { id }),
-  exportCsv: (id: string, path: string) => invoke<number>("eval_export_csv", { id, path }),
-  parts: () => invoke<PartsOverview>("parts_overview"),
-  writeParts: () => invoke<TableOut>("parts_write_sheet"),
-};
 
 export const macros = {
   list: () => invoke<MacroInfo[]>("macro_list"),

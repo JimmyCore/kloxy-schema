@@ -282,7 +282,7 @@ impl Workspace {
 
     /// Liste als CSV schreiben (Semikolon, UTF-8 mit BOM, Excel-tauglich). Liefert die Zahl der Datenzeilen.
     pub fn list_export_csv(&mut self, kind: &str, to: &Path) -> Result<usize, String> {
-        let d = self.list_data(kind)?;
+        let d = self.table_data(kind)?;
         let mut text = String::from("\u{feff}");
         for r in std::iter::once(&d.headers).chain(d.rows.iter()) {
             text.push_str(&r.iter().map(|c| msformat::pricelist::csv_field(c)).collect::<Vec<_>>().join(";"));
@@ -290,6 +290,16 @@ impl Workspace {
         }
         std::fs::write(to, text).map_err(|e| format!("{}: {e}", to.display()))?;
         Ok(d.rows.len())
+    }
+
+    /// Eine Liste oder Auswertung als Tabelle (Reiter «Listen», CSV, Excel): die Listenarten ([`Self::list_data`]), dazu
+    /// die Auswertungen ohne Listenblatt (Adern, Verbindungen, Datenpunkte, `eval_data`).
+    pub fn table_data(&mut self, kind: &str) -> Result<ListData, String> {
+        if kind_by_id(kind).is_some() {
+            self.list_data(kind)
+        } else {
+            self.eval_data(kind.trim(), &crate::docs::articles::ArtSources::default())
+        }
     }
 
     /// Tabelle für ein Tabellenblatt: `geraete` (Kennzeichen mit voller Kennzeichnung, Benennung, Artikel, Lage) oder

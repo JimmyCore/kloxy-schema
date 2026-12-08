@@ -4,8 +4,9 @@
 
 use crate::kern::CoreHandle;
 use mscore::catalog_edit::{self, CatalogList, ImportDone, ImportPreview, ImportRequest, ProductInput, SaveOut};
-use mscore::symbol_edit::{self, EditInput, SaveInput, SavedSymbol, SymbolDraw, SymbolOverview};
+use mscore::symbol_edit::{self, EditInput, SaveInput, SavedSymbol, SymUse, SymbolDraw, SymbolOverview};
 use mscore::symbol_io::{self, DrawingImport, ExportResult, ExportScope, ImportChoice, ImportPlan, ImportResult, ImportSource, ImportTarget};
+use mscore::symbols::RoleUse;
 use std::path::PathBuf;
 use tauri::State;
 
@@ -89,6 +90,24 @@ pub async fn sym_template(key: String, letter: String) -> Result<SymbolDraw, Str
 #[tauri::command]
 pub async fn sym_uses(core: State<'_, CoreHandle>, id: String) -> Result<usize, String> {
     core.call(move |c| symbol_edit::project_uses(c, &id)).await
+}
+
+/// Geräte des offenen Projekts mit diesem Symbol (Blatt, Handle, Kennzeichen), «Im Projekt suchen».
+#[tauri::command]
+pub async fn sym_devices(core: State<'_, CoreHandle>, id: String) -> Result<Vec<SymUse>, String> {
+    core.call(move |c| symbol_edit::project_devices(c, &id)).await
+}
+
+/// Rollen, für die das Symbol eine eigene Fassung des heutigen Symbols ist.
+#[tauri::command]
+pub async fn sym_role_offers(core: State<'_, CoreHandle>, id: String) -> Result<Vec<RoleUse>, String> {
+    core.call(move |c| c.book.role_offers(&id)).await
+}
+
+/// Das Symbol für diese Rollen in den Firmenstandard eintragen.
+#[tauri::command]
+pub async fn sym_use_for_roles(core: State<'_, CoreHandle>, id: String, keys: Vec<String>) -> Result<String, String> {
+    core.call_r(move |c| symbol_edit::use_for_roles(c, &id, &keys)).await
 }
 
 /// Symbol in die Firmenbibliothek kopieren (Elektro oder Prinzip), danach frei änderbar.

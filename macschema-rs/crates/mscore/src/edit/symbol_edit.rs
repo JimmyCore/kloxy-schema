@@ -773,7 +773,7 @@ pub fn copy_symbol(w: &mut Workspace, id: &str, library: Option<&str>) -> Result
     if let Some(l) = library {
         guard_library(w, l)?;
     }
-    let principle = w.book.find(id).map(|s| crate::base::symbols::is_principle(&s)).unwrap_or(false);
+    let principle = w.book.find(id).map(|s| w.book.principle_of(&s)).unwrap_or(false);
     let root = match library.map(str::trim).filter(|l| !l.is_empty()) {
         Some(l) => PathBuf::from(l),
         None if principle => company_library(),
@@ -790,7 +790,35 @@ pub fn copy_symbol(w: &mut Workspace, id: &str, library: Option<&str>) -> Result
     let group_name = read_groups(&root, &sector).into_iter().find(|g| g.0 == group).map(|g| g.1).unwrap_or(group_name);
     let new_id = write_symbol(w, &root, &group, &group_name, None, &spec)?;
     let lib_name = root.file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-    Ok(SavedSymbol { message: format!("Symbol {id} ist als {new_id} „{}“ in {lib_name} kopiert.", spec.name), id: new_id, name: spec.name, library: root.display().to_string(), findings: vec![] })
+    let roles = w.book.roles_served_by(id);
+    let mut message = format!("Symbol {id} ist als {new_id} „{}“ in {lib_name} kopiert.", spec.name);
+    if !roles.is_empty() {
+        message.push_str(&format!(" {id} ist Symbol der Rolle {}; umstellen mit Rechtsklick auf {new_id}.", roles.iter().map(|r| format!("«{}»", r.label)).collect::<Vec<_>>().join(", ")));
+    }
+    Ok(SavedSymbol { message, id: new_id, name: spec.name, library: root.display().to_string(), findings: vec![] })
+}
+
+/// Ein Symbol (meist die eben angelegte eigene Fassung) als Symbol dieser Rollen in den Firmenstandard eintragen: eine
+/// neue Fassung des Standards, gilt sofort für Klemmen-Werkzeug, Feldabgang, Bauteile-Leiste, Vorlagen und KI.
+pub fn use_for_roles(w: &mut Workspace, id: &str, keys: &[String]) -> Result<String, String> {
+    let id = id.trim().to_uppercase();
+    let sym = w.book.find(&id).ok_or_else(|| format!("Symbol «{id}» nicht gefunden."))?;
+    let defs: Vec<&msproject::roles::RoleDef> = keys.iter().map(|k| msproject::roles::def(k.trim()).ok_or_else(|| format!("Rolle «{k}» gibt es nicht."))).collect::<Result<_, _>>()?;
+    if defs.is_empty() {
+        return Err("Keine Rolle gewählt.".into());
+    }
+    for d in &defs {
+        if !msproject::roles::kind_fits(d, &sym) {
+            return Err(format!("{id} passt nicht zur Rolle «{}»: Art {} statt {}.", d.label, sym.kind.trim(), d.kind));
+        }
+    }
+    let mut std = msproject::standard::Standard::load(&company_dir()).unwrap_or_default();
+    for d in &defs {
+        std.symbol_roles.insert(d.key.to_string(), id.clone());
+    }
+    let labels = defs.iter().map(|d| format!("«{}»", d.label)).collect::<Vec<_>>().join(", ");
+    w.std_save(std, &format!("Rolle {labels}: {id}"))?;
+    Ok(format!("{id} ist jetzt Symbol der Rolle {labels}."))
 }
 
 // ------------------------------------------------------------------ Ändern und Löschen
@@ -941,11 +969,31 @@ fn used_in_project(w: &Workspace, id: &str) -> usize {
 
 /// Wie viele Geräte im Projekt das Bibliothekssymbol `id` zeigen.
 pub fn project_uses(w: &mut Workspace, id: &str) -> usize {
-    devices_using(w, id).len()
+    devices_with(w, id).len()
 }
 
-/// Geräte des Projekts, die das Bibliothekssymbol `id` benutzen: (Blatt, erstes Objekt), je Blatt von hinten nach vorn.
+/// Ein Gerät des Projekts mit einem Bibliothekssymbol («Im Projekt suchen» im Symbol-Explorer).
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct SymUse {
+    pub page: i64,
+    /// Gerätenummer (zum Springen, `sym=`)
+    pub sym: kxmodel::PlacementId,
+    /// Kennzeichen; leer bei Teilsymbolen
+    pub tag: String,
+}
+
+/// Die Geräte des Projekts mit dem Bibliothekssymbol `id`, nach Blatt und Lage im Blatt.
+pub fn project_devices(w: &mut Workspace, id: &str) -> Vec<SymUse> {
+    devices_with(w, id).into_iter().map(|(page, _, sym, tag)| SymUse { page, sym, tag }).collect()
+}
+
+/// Geräte des Projekts, die das Bibliothekssymbol `id` benutzen: (Blatt, Symbol im Blatt).
 fn devices_using(w: &mut Workspace, id: &str) -> Vec<(i64, kxmodel::ElementId)> {
+    devices_with(w, id).into_iter().map(|(page, obj, _, _)| (page, obj)).collect()
+}
+
+/// Geräte mit dem Bibliothekssymbol `id`: (Blatt, Symbol im Blatt, Gerätenummer, Kennzeichen), nach Blatt und Lage im Blatt.
+fn devices_with(w: &mut Workspace, id: &str) -> Vec<(i64, kxmodel::ElementId, kxmodel::PlacementId, String)> {
     let pages = crate::out::all_pages(w);
     let Some(s) = w.session.as_mut() else { return vec![] };
     let mut out = Vec::new();
@@ -955,8 +1003,10 @@ fn devices_using(w: &mut Workspace, id: &str) -> Vec<(i64, kxmodel::ElementId)> 
         }
         let Some(m) = s.model(page) else { continue };
         let devs = s.devices();
-        let firsts = m.devices.iter().filter(|d| d.placement.and_then(|k| devs.placement(k)).is_some_and(|x| x.symbol.eq_ignore_ascii_case(id))).map(|d| d.id);
-        out.extend(firsts.map(|f| (page, f)));
+        let mut found: Vec<_> =
+            m.devices.iter().filter_map(|d| d.placement.filter(|k| devs.placement(*k).is_some_and(|x| x.symbol.trim().eq_ignore_ascii_case(id.trim()))).map(|k| (d.id, k, d.tag()))).collect();
+        found.sort_by_key(|f| (m.pos_of(f.0), f.0));
+        out.extend(found.into_iter().map(|(e, k, t)| (page, e, k, t)));
     }
     out
 }

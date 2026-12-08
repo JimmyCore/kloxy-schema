@@ -1,5 +1,6 @@
 // Reiter „Listen“ (Plan docs/symbolbibliothek-plan.md, S5): Stückliste, Geräte, Klemmen, Kabel, E/A, Bauteile als
-// Tabellen, dazu die Listenblätter. Eine Liste ist eine Sicht auf das Projekt: was hier geändert wird, ändert der Kern
+// Tabellen, dazu die Auswertungen ohne Listenblatt (Adern, Verbindungen, Datenpunkte, Anlagen; früher ein eigenes Fenster)
+// und die Listenblätter. Eine Liste ist eine Sicht auf das Projekt: was hier geändert wird, ändert der Kern
 // wie im Blatt (`list_set`), die Listenblätter folgen. Klick wählt (Strg/Umschalt: mehrere), Doppelklick auf eine
 // bearbeitbare Zelle ändert sie für alle gewählten Zeilen, sonst springt er zum Gerät.
 
@@ -11,6 +12,8 @@ import type { ListData, ListField } from "../ipc_cabinet";
 import { proj, type ListOverview } from "../ipc_project";
 import { store, useUi, view } from "../state";
 import { showSymbol } from "./DeviceTree";
+import { HScroll } from "./HScroll";
+import { openPanel } from "./panels/index";
 import { afterChange } from "./panels/projectUi";
 import "./lists.css";
 
@@ -20,7 +23,11 @@ const KINDS: { id: string; label: string; sheet?: string; table?: boolean }[] = 
   { id: "geraete", label: "Geräte", table: true },
   { id: "klemmen", label: "Klemmen", sheet: "klemmen" },
   { id: "kabel", label: "Kabel", sheet: "kabel" },
+  { id: "adern", label: "Adern" },
+  { id: "verbindungen", label: "Verbindungen" },
   { id: "eingabe", label: "E/A", table: true },
+  { id: "datenpunkte", label: "Datenpunkte" },
+  { id: "anlagen", label: "Anlagen" },
   { id: "bauteile", label: "Bauteile", table: true },
   { id: "blaetter", label: "Blätter" },
 ];
@@ -164,13 +171,18 @@ export function ListsTab() {
   return (
     <div className="ls lt">
       <div className="ls-bar">
-        <div className="lt-kinds" role="tablist" aria-label="Liste">
+        <HScroll className="lt-kinds-box" trackClassName="lt-kinds" role="tablist" label="Liste" cur=".lt-kind.is-on" watch={kind}>
           {KINDS.map((k) => (
             <button key={k.id} type="button" role="tab" aria-selected={kind === k.id} className={`lt-kind${kind === k.id ? " is-on" : ""}`} onClick={() => setKind(k.id)}>
               {k.label}
             </button>
           ))}
-        </div>
+        </HScroll>
+        {(kind === "eingabe" || kind === "datenpunkte") && (
+          <button type="button" className="sg-btn" title="Steuergeräte (DDC, SPS) festlegen, deren Kanäle die Datenpunkte bilden" onClick={() => openPanel("io.module")}>
+            Steuergeräte …
+          </button>
+        )}
         {kind === "klemmen" && (
           <>
             <span className="ls-sep" />

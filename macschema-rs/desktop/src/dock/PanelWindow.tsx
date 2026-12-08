@@ -2,10 +2,9 @@
 // keine Befehlszeile: was das Blatt braucht, geht über die Brücke ans Hauptfenster (Befehle, Sprünge, Auswahl).
 // Tastenkürzel mit Strg, Alt oder Funktionstaste gelten wie im Hauptfenster (Strg+Z, Strg+S, Strg+L …).
 
-import { emitTo } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useEffect, useState } from "react";
-import { KEYS, keyName } from "../App";
+import { KEYS, keyName } from "../shell/keys";
 import { bindKernel, runCommand } from "../commands/registry";
 import { loadSettings } from "../commands/settings";
 import { core } from "../ipc";
@@ -18,21 +17,7 @@ import { AttachButton, DockGroup } from "./DockArea";
 import { DockDragLayer } from "./drag";
 import { dock, useDock } from "./store";
 import { windowTitle } from "./windows";
-import { WINDOW_LABEL } from "./win";
-
-/** Lage und Grösse an das Hauptfenster melden (physische Pixel), damit es das Fenster beim nächsten Start dorthin legt. */
-async function reportGeometry() {
-  const w = getCurrentWindow();
-  try {
-    if (await w.isMinimized()) return;
-    const [p, s] = await Promise.all([w.outerPosition(), w.innerSize()]);
-    // minimiert meldet Windows -32000: nicht merken
-    if (p.x < -10000 || p.y < -10000 || s.width < 50 || s.height < 50) return;
-    await emitTo("main", "ui-geom", { label: WINDOW_LABEL, rect: { x: p.x, y: p.y, w: s.width, h: s.height } });
-  } catch {
-    // ohne Fensterangaben: nichts merken
-  }
-}
+import { reportGeometryLater, WINDOW_LABEL } from "./win";
 
 export function PanelWindow() {
   const tabs = useDock((s) => s.zones[WINDOW_LABEL]);
@@ -42,11 +27,7 @@ export function PanelWindow() {
     if (title) document.title = title;
   }, [title]);
   useEffect(() => {
-    let timer: number | undefined;
-    const report = () => {
-      window.clearTimeout(timer);
-      timer = window.setTimeout(() => void reportGeometry(), 300);
-    };
+    const report = reportGeometryLater();
     const w = getCurrentWindow();
     // sofort anmelden: eine Fokusbitte gleich nach dem Lösen (Strg+L) darf nicht verloren gehen
     const offFocus = onFocusRequest((tab) => {
@@ -79,7 +60,7 @@ export function PanelWindow() {
     window.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener("keydown", onKey);
-      window.clearTimeout(timer);
+      report.cancel();
       offFocus();
       offSettings();
     };

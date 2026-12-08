@@ -3,7 +3,7 @@
 
 import { core, type CommandOut } from "../ipc";
 import { applyFlags, refreshSheets, setPanels, store, view, type Workspace } from "../state";
-import { closeSheetTab, openSheetTab, stepSheetTab } from "../shell/sheetTabs";
+import { closeSheetTab, detachAtCursor, openSheetTab, stepSheetTab } from "../shell/sheetTabs";
 import { applyPages, openDocument } from "./open";
 import { saveAs } from "./saveas";
 import { focusChat } from "../shell/Chat";
@@ -190,7 +190,7 @@ export const COMMANDS: Command[] = [
   { id: "file.recent", label: "Zuletzt geöffnet", cmd: "ZULETZT", desc: "Die zuletzt geöffneten Projekte", own: true, run: () => openPanel("file.recent") },
   { id: "cab.view", label: "Schaltschrank", cmd: "SCHALTSCHRANK", desc: "Schaltschrank-Ansicht anlegen, Geräte auf den Hutschienen verschieben, aktualisieren", own: true, run: () => openPanel("cab.view") },
   { id: "cab.update", label: "Schaltschrank aktualisieren", cmd: "SCHRANKAKTUALISIEREN", desc: "Geräte des Schranks, die noch auf keiner Schiene stehen, auf die Schienen setzen", stage: T4 },
-  { id: "eval.lists", label: "Auswertungen", cmd: "AUSWERTUNGEN", desc: "Geräteliste, Stückliste, Klemmen, Kabel, Verbindungen, Datenpunkte und Bauteilliste mit Preisen ansehen und als CSV ausgeben", own: true, run: () => openPanel("eval.lists") },
+  { id: "eval.lists", label: "Auswertungen", cmd: "AUSWERTUNGEN", desc: "Reiter «Listen»: Geräte, Stückliste, Klemmen, Kabel, Adern, Verbindungen, Datenpunkte und Bauteilliste mit Preisen ansehen und als CSV oder Excel ausgeben", own: true, run: () => void showTab("listen") },
   { id: "art.list", label: "Artikel", cmd: "ARTIKEL", desc: "Artikelstamm der Firma als Tabelle: Preise, Lieferanten, Artikelnummern, ETIM; Preislisten (Excel, CSV, BMEcat) einlesen und ausgeben", own: true, run: () => void showTab("artikel") },
   { id: "dev.type", label: "Artikeltyp", cmd: "ARTIKELTYP", desc: "Artikeltyp des gewählten Geräts aus Artikeldaten und Artikelstamm wählen", own: true, run: () => openPanel("dev.type") },
   { id: "dev.article", label: "Artikel zuweisen", cmd: "ARTIKELZUWEISEN", desc: "Produkt des Katalogs dem gewählten Gerät zuweisen: Typ und Anschlussbezeichnungen", own: true, run: () => openPanel("dev.article") },
@@ -206,6 +206,7 @@ export const COMMANDS: Command[] = [
   { id: "tab.open", label: "Blatt in neuem Tab", cmd: "TABNEU", keys: "", desc: "Das aktuelle Blatt in einem eigenen Tab öffnen", own: true, run: () => openSheetTab(store.get().page) },
   { id: "tab.close", label: "Tab schliessen", cmd: "TABZU", keys: "Strg+W", own: true, run: () => closeSheetTab() },
   { id: "tab.next", label: "Nächster Tab", cmd: "TABWEITER", keys: "Strg+Tab", own: true, run: () => stepSheetTab(1) },
+  { id: "tab.detach", label: "Tab lösen", cmd: "TABLÖSEN", keys: "", desc: "Den aktiven Blatt-Tab in einem eigenen Fenster zeigen (auch: Tab aus der Leiste ziehen)", own: true, run: () => void detachAtCursor() },
   { id: "tab.prev", label: "Vorheriger Tab", cmd: "TABZURÜCK", keys: "Strg+Umschalt+Tab", own: true, run: () => stepSheetTab(-1) },
   { id: "view.fit", label: "Blattbreite", cmd: "ZOOMBREITE", alias: "ZB", keys: "Strg+0", run: () => sheet()?.fitWidth(true) },
   { id: "dev.perf", label: "Leistungsanzeige", cmd: "LEISTUNG", keys: "Strg+Umschalt+F9", desc: "Entwickler-Anzeige unten links: Bildzeit, Zeiger bis Overlay, Aufträge an den Kern, Bilder im Zwischenspeicher", own: true, run: () => sheet()?.togglePerf() },

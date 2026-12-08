@@ -5,8 +5,6 @@
 use crate::kern::CoreHandle;
 use mscore::articles::{self, ArtField, ArtOrigin, ArtPlan, ArtSources, ArticleItem, ArticleTable, DeleteOut, DeleteRow, DeviceDetail, MasterCand, ProductChoice, TypeCand};
 use mscore::cabinet::{CabGeo, CabHit, CabTarget, CabinetOut, CabinetOverview, HousingInfo, MovePlan, MoveReq};
-use mscore::evaluations::{EvalKind, PartsOverview};
-use mscore::lists::{ListData, TableOut};
 use mscore::macros::MacroInfo;
 use mscore::{CommandOut, Flags, Workspace};
 use serde::Serialize;
@@ -205,37 +203,6 @@ pub async fn device_assign_master(core: State<'_, CoreHandle>, master: String, a
         still_selected(c, &at)?;
         let r = c.device_assign_master(&master);
         device_out(c, r)
-    })
-    .await
-}
-
-// ---------------------------------------------------------------- Auswertungen
-
-#[tauri::command]
-pub fn eval_kinds() -> Vec<EvalKind> {
-    mscore::evaluations::eval_kinds()
-}
-
-#[tauri::command]
-pub async fn eval_data(core: State<'_, CoreHandle>, id: String) -> Result<ListData, String> {
-    core.call_r(move |c| c.eval_data(&id, &ArtSources::default())).await
-}
-
-#[tauri::command]
-pub async fn eval_export_csv(core: State<'_, CoreHandle>, id: String, path: String) -> Result<usize, String> {
-    core.call_r(move |c| c.eval_export_csv(&id, Path::new(&path), &ArtSources::default())).await
-}
-
-#[tauri::command]
-pub async fn parts_overview(core: State<'_, CoreHandle>) -> Result<PartsOverview, String> {
-    core.call_r(|c| c.parts_overview(&ArtSources::default())).await
-}
-
-#[tauri::command]
-pub async fn parts_write_sheet(core: State<'_, CoreHandle>) -> Result<Out<TableOut>, String> {
-    core.call_r(|c| -> Result<Out<TableOut>, String> {
-        let r = c.parts_write_sheet(&ArtSources::default())?;
-        Ok(stamp(c, r))
     })
     .await
 }

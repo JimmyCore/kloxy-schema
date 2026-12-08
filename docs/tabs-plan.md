@@ -57,6 +57,31 @@ Prüfstand der App.
 - Befund dabei: Der zeichnende Tab führte den Stand nur am gezeigten Blatt nach, nicht in seiner Blattliste. Sprang
   er weg und zurück, hätte er das alte Bild aus dem Zwischenspeicher gezeigt (Stand = Schlüssel der Bilder). Jetzt
   führen `refresh` und der Pfad nach dem Zeichnen beide über `SheetController.noteGen`.
+- T1 in main (d2aff2c, 8.12.2026).
+
+### Stand T2 (8.12.2026, Zweig `tabs-t2`)
+
+- Lösen: Tab aus der Leiste ziehen (mehr als 40 px darüber oder darunter loslassen), Rechtsklick auf den Tab «In neuem
+  Fenster», Befehl `tab.detach` (TABLÖSEN), oder «In neuem Fenster öffnen» im Kontextmenü von Blatt und Blattliste.
+  Andocken mit dem Knopf im Fenster; Schliessen des Fensters oder Strg+W darin schliesst den Tab (wie im Browser).
+- Modell: `SheetTab.win` und `rect` (Lage in physischen Pixeln), gespeichert je Projekt mit den Tabs (`wins`, `rects`);
+  ein gelöster Tab steht nicht in der Leiste und wird nie der aktive Tab des Hauptfensters. 10 Tests.
+- Fenster `blatt-…` (`shell/SheetWindow.tsx`): eigene Blattansicht (`SheetPane` wie die Tabs), Zeiger und Bilder direkt
+  an den Kern. Zustand, Befehle und Dialoge über die Brücke der gelösten Reiter (`IS_PANEL`, `addPeer`). Tastatur
+  gemeinsam mit dem Hauptfenster (`shell/keys.ts`).
+- Hauptfenster (`shell/sheetWindows.ts`): je Fenster ein Stellvertreter in `view.all`. Aufrufe gehen als `ui-sheet` ans
+  Fenster, die Rückrufe des Fensters kommen als `sheetCb` zurück und laufen durch `wireSheet` wie die Tabs der Leiste.
+  Aktiv (`view.sheet`) ist die Ansicht, in der zuletzt geklickt oder getippt wurde: Fokus allein genügt nicht, Windows
+  gibt einem Fenster den Vordergrund nicht immer.
+- Rust: Ende eines Fensters `blatt-…` meldet `sheet-closed` (nicht beim Beenden des Programms), Rechte für `blatt-*`.
+- Geprüft in einer getrennten Instanz (Mehrzweckhalle Nord, Blatt 101): lösen; im Fenster ein Rechteck mit echten
+  Mausereignissen (Werkzeug über die Brücke); «Alle Blätter» lädt neu (Stand 0 → 2); Strg+Z im Fenster (Stand 3 in
+  beiden); Neustart öffnet das Fenster wieder; Andocken bringt den Tab zurück und schliesst das Fenster; Klick ins
+  Fenster macht es aktiv (Strg+− verkleinert dort, nicht im Hauptfenster), Klick ins Hauptfenster zurück; Strg+W im
+  Fenster schliesst nur dieses; Herausziehen eines Tabs öffnet das Fenster.
+- Nach dem Zusammenführen mit E2: Der Vorschlag der KI trägt seine neuen Objekte als `Set`; Nachrichten ans Fenster
+  gehen darum über `shell/sheetWire.ts` (`pack`/`unpack`), sonst käme im Fenster `{}` an.
+- T2 in main (3358dff, 8.12.2026).
 
 ## Offen
 

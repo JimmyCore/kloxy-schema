@@ -192,6 +192,14 @@ fn same_dir(a: &Path, b: &Path) -> bool {
     }
 }
 
+/// Eine Rolle (`msproject::roles`), die ein Symbol bedient.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct RoleUse {
+    /// Schlüssel im Firmenstandard (`klemme.erste`)
+    pub key: String,
+    pub label: String,
+}
+
 /// Zähler der Änderungen an den Bibliotheken (neu geladen, Symbol gespeichert, geändert, gelöscht): die Oberfläche
 /// vergleicht ihn und verwirft dann Symbolbaum, Zeichenlisten und Vorschaubilder.
 static REV: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -255,6 +263,23 @@ impl SymbolBook {
         msproject::roles::resolve(&self.index(), &chosen, key).cloned()
     }
 
+    /// Die Rollen, deren Symbol heute dieses ist (Wahl des Firmenstandards oder Vorgabe).
+    pub fn roles_served_by(&mut self, id: &str) -> Vec<RoleUse> {
+        msproject::roles::ROLES.iter().filter(|r| self.role(r.key).is_some_and(|s| s.id.eq_ignore_ascii_case(id.trim()))).map(|r| RoleUse { key: r.key.into(), label: r.label.into() }).collect()
+    }
+
+    /// Rollen, für die ein Symbol eine eigene Fassung des heutigen Symbols ist (`symlibs::is_version_of`, Art passt zur
+    /// Rolle): nach «Kopie in Firmenbibliothek» lässt sich die Kopie so mit einem Klick für die Rolle verwenden.
+    pub fn role_offers(&mut self, id: &str) -> Vec<RoleUse> {
+        let Some(s) = self.find(id) else { return vec![] };
+        msproject::roles::ROLES
+            .iter()
+            .filter(|r| msproject::roles::kind_fits(r, &s))
+            .filter(|r| self.role(r.key).is_some_and(|c| !c.id.eq_ignore_ascii_case(&s.id) && symlibs::is_version_of(&s, &c)))
+            .map(|r| RoleUse { key: r.key.into(), label: r.label.into() })
+            .collect()
+    }
+
     /// Die in dieser Sitzung gesetzten Symbol-Ids, neueste zuerst (Symbol-Explorer, Knoten „Zuletzt verwendet“).
     pub fn recent(&self) -> &[String] {
         &self.recent
@@ -297,6 +322,12 @@ impl SymbolBook {
     pub fn arranged(&self) -> Vec<Arranged> {
         let libs: Vec<Lib> = self.libs.iter().map(|l| Lib { root: &l.root, own: is_own_library(&l.root) }).collect();
         symlibs::arrange(&libs, &self.library_prefs().0)
+    }
+
+    /// Prinzip-Symbol nach dem Fachgebiet seiner Bibliothek (Einstellungen › Bibliotheken; ohne Wahl am Namen der Gruppe).
+    pub fn principle_of(&self, s: &SymInfo) -> bool {
+        let field = self.library_of(&s.path).and_then(|l| self.arranged().get(l).map(|a| a.field)).unwrap_or_default();
+        msproject::symgroups::principle_in(s, field)
     }
 
     /// Stelle der Bibliothek eines Symbols in [`Self::libraries`].
@@ -366,7 +397,7 @@ impl SymbolBook {
         let mut out: Vec<Origin> = idx
             .iter()
             .map(|s| match self.library_of(&s.path) {
-                Some(l) => Origin { own: is_own_library(&self.libs[l].root), rank: arr[l].rank, library: arr[l].name.clone(), off: arr[l].off, shadowed_by: None },
+                Some(l) => Origin { own: is_own_library(&self.libs[l].root), rank: arr[l].rank, library: arr[l].name.clone(), off: arr[l].off, shadowed_by: None, field: arr[l].field },
                 None => Origin { own: is_own_library(&s.path), rank: self.libs.len(), library: library_label(&s.path), ..Default::default() },
             })
             .collect();

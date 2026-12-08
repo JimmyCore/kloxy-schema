@@ -1,25 +1,21 @@
-// Fenster „Schaltschrank“ (cab.view), „Auswertungen“ (eval.lists) und „Makros“ (insert.macro.save). Die Fachlogik liegt im
-// Kern (`mscore::cabinet`, `mscore::evaluations`, `mscore::macros`); hier stehen nur Eingaben und Anzeige. Das Ziehen von
+// Fenster „Schaltschrank“ (cab.view) und „Makros“ (insert.macro.save). Die Fachlogik liegt im
+// Kern (`mscore::cabinet`, `mscore::macros`); hier stehen nur Eingaben und Anzeige. Das Ziehen von
 // Geräten mit der Maus auf dem Blatt steht in `sheet/cabinetDrag.ts`; dieses Fenster ist der Weg über Listen und Zahlen.
 
 import { Archive, ListMagnifyingGlass, Stack as StackIcon } from "@phosphor-icons/react";
-import { save } from "@tauri-apps/plugin-dialog";
 import { useEffect, useMemo, useState } from "react";
 import { execKernel } from "../../commands/registry";
-import { cab, evals, macros, type CabinetOverview, type CabRailInfo, type CabViewInfo, type HousingInfo, type ListData, type MacroInfo, type MovePlan, type PartsOverview } from "../../ipc_cabinet";
+import { cab, macros, type CabinetOverview, type CabRailInfo, type CabViewInfo, type HousingInfo, type MacroInfo, type MovePlan } from "../../ipc_cabinet";
 import { useUi, view } from "../../state";
 import { Row } from "../PageDialogs";
 import { ICONS } from "../icons";
-import { showTab } from "../../dock/actions";
-import { closePanel, openPanel } from "./index";
+import { closePanel } from "./index";
 import { afterChange, Btn, Note, Section, useAction, Win } from "./projectUi";
 
 Object.assign(ICONS, { "cab.view": Archive, "eval.lists": ListMagnifyingGlass, "insert.macro.save": StackIcon });
 
 const mm = (v: number) => `${Math.round(v)} mm`;
-const money = (n: number | null) => (n === null ? "" : n.toLocaleString("de-CH", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 const cell = { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } as const;
-const base = (p: string) => p.split(/[\\/]/).pop() ?? p;
 
 // ================================================================== Schaltschrank
 
@@ -234,180 +230,6 @@ export function CabinetPanel() {
   );
 }
 
-// ================================================================== Auswertungen
-
-/** Tabelle mit Kopf; zeigt höchstens `max` Zeilen. */
-function DataTable({ headers, rows, max = 400 }: { headers: string[]; rows: string[][]; max?: number }) {
-  return (
-    <div style={{ overflow: "auto", maxWidth: "100%" }}>
-      <table className="sg-table" style={{ width: "max-content", minWidth: "100%" }}>
-        <thead>
-          <tr>
-            {headers.map((h, i) => (
-              <th key={i} style={i === 0 ? { paddingLeft: "var(--form-pad)" } : undefined}>{h}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.slice(0, max).map((r, i) => (
-            <tr key={i}>
-              {r.map((c, j) => (
-                <td key={j} style={{ ...(j === 0 ? { paddingLeft: "var(--form-pad)" } : null), maxWidth: 280, ...cell }} title={c}>{c}</td>
-              ))}
-            </tr>
-          ))}
-          {rows.length === 0 && <tr><td colSpan={headers.length} className="sg-muted" style={{ paddingLeft: "var(--form-pad)" }}>Keine Zeilen.</td></tr>}
-        </tbody>
-      </table>
-      {rows.length > max && <Note>{`${max} von ${rows.length} Zeilen gezeigt. Der CSV-Export enthält alle.`}</Note>}
-    </div>
-  );
-}
-
-export function EvalPanel() {
-  const [kinds, setKinds] = useState<{ id: string; title: string; description: string; sheet: boolean }[]>([]);
-  const [id, setId] = useState("geraete");
-  const [data, setData] = useState<ListData | null>(null);
-  const [parts, setParts] = useState<PartsOverview | null>(null);
-  const [cabIdx, setCabIdx] = useState(0);
-  const [q, setQ] = useState("");
-  const [note, setNote] = useState("");
-  const { err, busy, run } = useAction();
-
-  useEffect(() => {
-    void run(async () => setKinds(await evals.kinds()));
-  }, []);
-  const load = (kind: string) =>
-    run(async () => {
-      setData(null);
-      setParts(null);
-      if (kind === "bauteile") {
-        setParts(await evals.parts());
-        setCabIdx(0);
-      } else {
-        setData(await evals.data(kind));
-      }
-    });
-  useEffect(() => {
-    void load(id);
-  }, [id]);
-
-  const kind = kinds.find((k) => k.id === id);
-  const rows = useMemo(() => {
-    if (!data) return [];
-    const w = q.toLowerCase().split(/\s+/).filter(Boolean);
-    return w.length ? data.rows.filter((r) => w.every((x) => r.join(" ").toLowerCase().includes(x))) : data.rows;
-  }, [data, q]);
-  const cabinet = parts?.cabinets[Math.min(cabIdx, (parts?.cabinets.length ?? 1) - 1)];
-
-  const exportCsv = () =>
-    run(async () => {
-      const path = await save({ title: `${kind?.title ?? "Liste"} als CSV speichern`, defaultPath: `${kind?.title ?? "Liste"}.csv`, filters: [{ name: "CSV (Excel)", extensions: ["csv"] }] });
-      if (!path) return;
-      const n = await evals.exportCsv(id, path);
-      setNote(`${kind?.title ?? "Liste"}: ${n} Zeilen nach ${base(path)} geschrieben.`);
-    });
-  const writeSheet = () =>
-    run(async () => {
-      const r = await evals.writeParts();
-      await afterChange(r);
-      setNote(r.message);
-    });
-
-  return (
-    <Win
-      title="Auswertungen"
-      width={900}
-      height={520}
-      hint={note || undefined}
-      error={err}
-      onClose={closePanel}
-      footer={<Btn onClick={closePanel}>Schliessen</Btn>}
-    >
-      <div style={{ display: "flex", gap: 8, alignItems: "center", padding: "0 var(--form-pad)" }}>
-        <select className="sg-input" style={{ width: 220 }} value={id} aria-label="Auswertung" onChange={(e) => { setId(e.target.value); setQ(""); setNote(""); }}>
-          {kinds.map((k) => (
-            <option key={k.id} value={k.id}>{k.title}</option>
-          ))}
-        </select>
-        {id !== "bauteile" && <input className="sg-input" style={{ width: 220 }} value={q} placeholder="Suchen" aria-label="Suchen" onChange={(e) => setQ(e.target.value)} />}
-        <span style={{ flex: 1 }} />
-        <Btn disabled={busy} onClick={() => void exportCsv()} title="Semikolon, UTF-8 mit BOM, Excel-tauglich">CSV exportieren …</Btn>
-        {kind?.sheet && <Btn disabled={busy} onClick={() => void writeSheet()} title="Bauteilliste als Tabellenblatt ins Schema schreiben; erneut schreiben ersetzt das Blatt">Tabellenblatt schreiben</Btn>}
-      </div>
-      {kind && <Note>{kind.description}</Note>}
-
-      {id === "datenpunkte" && (
-        <div style={{ padding: "0 var(--form-pad)" }}>
-          <Btn onClick={() => openPanel("io.module")} title="Steuergeräte (DDC, SPS) festlegen, deren Kanäle die Datenpunkte bilden">Steuergeräte festlegen …</Btn>
-        </div>
-      )}
-
-      {data && (
-        <>
-          <Note>{q ? `${rows.length} von ${data.rows.length} Zeilen` : `${data.rows.length} Zeilen`}</Note>
-          <DataTable headers={data.headers} rows={rows} />
-        </>
-      )}
-
-      {parts && (
-        <>
-          {parts.cabinets.length === 0 ? (
-            <Note>Keine Geräte im Projekt.</Note>
-          ) : (
-            <>
-              <Row label="Schrank">
-                <select className="sg-input" value={cabIdx} aria-label="Schrank" onChange={(e) => setCabIdx(parseInt(e.target.value, 10))}>
-                  {parts.cabinets.map((c, i) => (
-                    <option key={c.cabinet} value={i}>{c.label}</option>
-                  ))}
-                </select>
-              </Row>
-              {cabinet && (
-                <>
-                  <Note>{`${cabinet.parts.length} Positionen, Preis ${money(cabinet.total_price)}, Masse ${cabinet.total_mass.toFixed(1)} kg, Breite ${Math.round(cabinet.total_width)} mm, ${cabinet.missing_price} ohne Preis`}</Note>
-                  <Note>{`Artikeldaten der Hersteller (${parts.articles} Artikel) und ${parts.price_entries} Typen im Artikelstamm`}</Note>
-                  <div style={{ overflow: "auto", maxWidth: "100%" }}>
-                    <table className="sg-table" style={{ width: "max-content", minWidth: "100%" }}>
-                      <thead>
-                        <tr>
-                          {["Anz.", "Typ", "Bezeichnung", "Hersteller", "Lieferant", "Preis", "Gesamt", "B mm", "kg", "Kennzeichen", "ETIM"].map((h, i) => (
-                            <th key={h} style={i === 0 ? { paddingLeft: "var(--form-pad)" } : undefined}>{h}</th>
-                          ))}
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {cabinet.parts.map((p, i) => (
-                          <tr key={i}>
-                            <td className="mono" style={{ paddingLeft: "var(--form-pad)" }}>{p.qty}</td>
-                            <td className="mono" style={p.unknown ? { color: "var(--danger)" } : undefined} title={p.unknown ? "Nicht in den Artikeldaten" : p.typ}>{p.typ || "–"}</td>
-                            <td style={{ ...cell, maxWidth: 220 }} title={p.name}>{p.name}</td>
-                            <td style={{ ...cell, maxWidth: 140 }}>{p.maker}</td>
-                            <td style={{ ...cell, maxWidth: 140 }}>{p.supplier}</td>
-                            <td className="mono">{money(p.price)}</td>
-                            <td className="mono">{money(p.total)}</td>
-                            <td className="mono">{p.width === null ? "" : Math.round(p.width)}</td>
-                            <td className="mono">{p.mass === null ? "" : p.mass.toFixed(2)}</td>
-                            <td className="mono" style={{ ...cell, maxWidth: 200 }} title={p.tags.join(" ")}>{p.tags.join(" ")}</td>
-                            <td className="mono">{p.etim}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </>
-              )}
-              <div style={{ padding: "0 var(--form-pad)", display: "flex", gap: 8 }}>
-                <Btn onClick={() => { closePanel(); void showTab("artikel"); }} title="Preise, Lieferanten und Artikelnummern im Artikelstamm pflegen, Preislisten einlesen">Artikel …</Btn>
-              </div>
-            </>
-          )}
-        </>
-      )}
-    </Win>
-  );
-}
-
 // ================================================================== Makros
 
 export function MacroPanel() {
@@ -496,4 +318,4 @@ export function MacroPanel() {
   );
 }
 
-export const CABINET_PANELS = { "cab.view": CabinetPanel, "eval.lists": EvalPanel, "insert.macro.save": MacroPanel };
+export const CABINET_PANELS = { "cab.view": CabinetPanel, "insert.macro.save": MacroPanel };

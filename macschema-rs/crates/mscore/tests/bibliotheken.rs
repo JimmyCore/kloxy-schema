@@ -2,12 +2,13 @@
 //! Projekt): die Liste nennt die Bibliotheken in ihrer Reihenfolge; Grundsymbole mit eigener Fassung (der Drehstrommotor)
 //! werden nicht angeboten, ausser man will es; Umbenennen, Umordnen und Ausschalten wirken auf Suche, Explorer und KI,
 //! Kennungen gelten weiter; ein Bibliotheksordner lässt sich hinzufügen und wieder entfernen. Eine Datei, ein Test: die
-//! Einstellungen gelten für den ganzen Ablauf.
+//! Einstellungen gelten für den ganzen Ablauf. Das Fachgebiet einer Bibliothek (Elektro, Prinzip) gilt statt des Namens.
 
 use mscore::ai::agents::Store;
 use mscore::symlibs;
 use mscore::symtree;
 use mscore::Workspace;
+use msproject::symgroups::Field;
 use msproject::symlibs::LibPref;
 use serde_json::json;
 use std::path::Path;
@@ -26,7 +27,7 @@ fn copy_dir(src: &Path, dst: &Path) {
 }
 
 fn pref(key: &str, name: &str, off: bool) -> LibPref {
-    LibPref { key: key.into(), name: name.into(), off }
+    LibPref { key: key.into(), name: name.into(), off, ..Default::default() }
 }
 
 #[test]
@@ -92,6 +93,7 @@ fn libraries_are_ordered_renamed_switched_off_and_duplicates_hidden() {
         let libs = v["libraries"].as_array().unwrap();
         assert_eq!(libs.last().unwrap()["name"], "Elektro");
         assert!(libs.iter().any(|x| x["name"] == "Grundsymbole" && x["hidden_duplicates"].as_u64().unwrap() >= 20));
+        assert!(libs.iter().all(|x| x["principle_symbols"].is_u64()));
     }
 
     // ausschalten: nicht mehr angeboten, die Kennung gilt weiter (gesetzte Symbole, Rollen)
@@ -121,6 +123,56 @@ fn libraries_are_ordered_renamed_switched_off_and_duplicates_hidden() {
     assert!(symlibs::remove(&mut w, Path::new(&fe)).is_err(), "Firmenbibliotheken nur ausschalten");
     let l = symlibs::remove(&mut w, &extra).unwrap();
     assert!(l.libs.iter().all(|r| r.name != "Kunde Spezial"));
+
+    // eigene Fassung als Rolle: die Kopie der ersten Klemme lässt sich für deren Rolle verwenden, das Original nicht
+    assert_eq!(w.book.role("klemme.erste").unwrap().id, "FEX001");
+    let copy = mscore::symbol_edit::copy_symbol(&mut w, "FEX001", None).unwrap();
+    assert!(copy.message.contains("Klemme, erste der Leiste"), "{}", copy.message);
+    let offers = w.book.role_offers(&copy.id);
+    assert_eq!(offers.iter().map(|r| r.key.as_str()).collect::<Vec<_>>(), ["klemme.erste"], "{offers:?}");
+    assert!(w.book.role_offers("FEX001").is_empty(), "schon Symbol der Rolle");
+    assert!(w.book.role_offers("FEK001").is_empty(), "keine Fassung einer Klemme");
+    assert!(mscore::symbol_edit::use_for_roles(&mut w, &copy.id, &["klemme.pe".into()]).unwrap_err().contains("passt nicht"), "Art passt nicht");
+    assert!(mscore::symbol_edit::use_for_roles(&mut w, &copy.id, &["gibt.es.nicht".into()]).is_err());
+    let msg = mscore::symbol_edit::use_for_roles(&mut w, &copy.id, &["klemme.erste".into()]).unwrap();
+    assert!(msg.contains(&copy.id), "{msg}");
+    assert_eq!(w.book.role("klemme.erste").unwrap().id, copy.id);
+    assert!(w.book.role_offers(&copy.id).is_empty());
+    let std = msproject::standard::Standard::load(&firma).unwrap();
+    assert_eq!(std.symbol_roles.get("klemme.erste"), Some(&copy.id), "im Firmenstandard gespeichert");
+
+    // Fachgebiet: eine Kundenbibliothek mit Prinzipsymbolen, deren Name kein «HLK» enthält
+    let mut spec = msproject::elektrosymbols::groups().remove(0);
+    spec.symbols.truncate(1);
+    let sym = &mut spec.symbols[0].1;
+    (sym.name, sym.kind) = ("Lüftungsklappe".into(), String::new());
+    sym.pins.clear();
+    sym.fields.clear();
+    let luft = msformat::symwrite::write_library(&dir.join("Kunde"), "Kunde Lüftung", ("KL", "Kunde Lüftung"), &[spec]).unwrap();
+    let l = symlibs::add(&mut w, &luft).unwrap();
+    let row = l.libs.iter().find(|r| r.name == "Kunde Lüftung").unwrap().clone();
+    assert_eq!((row.field, row.principle), (Field::Auto, 0), "am Namen nicht als Prinzip erkannt");
+    let id = w.book.index().iter().find(|s| s.name == "Lüftungsklappe").unwrap().id.clone();
+    let klappe = |w: &mut Workspace| w.book.find_symbols("lüftungsklappe", None, 0).into_iter().find(|h| h.id == id).unwrap();
+    assert!(!klappe(&mut w).principle);
+    let with_field = |field: Field| vec![LibPref { key: row.key.clone(), field, ..Default::default() }];
+    let l = symlibs::set(&mut w, with_field(Field::Prinzip), false).unwrap();
+    let r = l.libs.iter().find(|r| r.key == row.key).unwrap();
+    assert_eq!((r.field, r.principle), (Field::Prinzip, 1));
+    let hit = klappe(&mut w);
+    assert!(hit.principle && hit.fach.starts_with("p."), "{hit:?}");
+    assert_eq!(mscore::settings::with(|s| s.symbols.libraries[0].field), Field::Prinzip, "bleibt in den Einstellungen");
+    let t = symtree::tree(&mut w.book);
+    assert!(t.libs.iter().flat_map(|l| &l.sectors).flat_map(|s| &s.groups).flat_map(|g| &g.syms).any(|s| s.id == id && s.principle));
+    // die Firma HLK als Elektro: ihre Prinzipsymbole sind es nicht mehr
+    let hlk = symlibs::list(&mut w.book).libs.iter().find(|r| r.principle > 0 && r.key != row.key).map(|r| r.key.clone());
+    if let Some(hlk) = hlk {
+        let l = symlibs::set(&mut w, vec![LibPref { key: hlk.clone(), field: Field::Elektro, ..Default::default() }], false).unwrap();
+        assert_eq!(l.libs.iter().find(|r| r.key == hlk).unwrap().principle, 0);
+    }
+    symlibs::set(&mut w, vec![], false).unwrap();
+    assert!(!klappe(&mut w).principle);
+    symlibs::remove(&mut w, &luft).unwrap();
     assert!(mscore::settings::with(|s| s.paths.libraries.is_empty()));
     let _ = std::fs::remove_dir_all(&dir);
 }

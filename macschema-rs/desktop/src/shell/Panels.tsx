@@ -25,7 +25,7 @@ import { ListsTab } from "./Lists";
 import { needsYou } from "../ai/TaskList";
 import { openPanel } from "./panels/index";
 import { openPageProps, RecentList, savePageTemplate } from "./panels/StructurePanels";
-import { openSheetTab } from "./sheetTabs";
+import { openSheetTab, openWindowAtCursor } from "./sheetTabs";
 
 function Empty({ text }: { text: string }) {
   return <div className="sg-muted" style={{ padding: "12px", lineHeight: "18px" }}>{text}</div>;
@@ -206,6 +206,7 @@ function PageMenu({ at, onClose }: { at: { x: number; y: number; num: number }; 
       <div className="sg-menu" role="menu" aria-label={`Blatt ${at.num}`} style={{ position: "fixed", left, top, width: 236 }} onMouseDown={(e) => e.stopPropagation()}>
         <div className="sg-group"><span>Blatt {at.num}</span></div>
         {item("In neuem Tab öffnen", () => openSheetTab(at.num))}
+        {item("In neuem Fenster öffnen", () => void openWindowAtCursor(at.num))}
         {item("Eigenschaften und Umbenennen …", () => openPageProps(at.num))}
         {KIND_CHOICES.map((k) => item(k.label, () => setKindTo(k.id), { checked: kind === k.id }))}
         {item("Verschieben …", () => store.set({ dialog: "page-move", dialogPage: at.num }))}

@@ -93,6 +93,8 @@ pub struct Origin {
     pub library: String,
     pub off: bool,
     pub shadowed_by: Option<usize>,
+    /// Fachgebiet der Bibliothek
+    pub field: symgroups::Field,
 }
 
 impl Origin {
@@ -111,10 +113,11 @@ pub fn prepare(idx: &[SymInfo], ein: &Einordnung, own: &dyn Fn(&SymInfo) -> bool
 
 /// Index vorbereiten mit der Herkunft je Symbol (gleiche Länge wie `idx`). Nicht angebotene Symbole bilden keine Familie.
 pub fn prepare_with(idx: &[SymInfo], ein: &Einordnung, origin: &[Origin]) -> Vec<Prepared> {
-    let fachs: Vec<&'static str> = idx.iter().map(|s| ein.fach_of(s)).collect();
+    let none = Origin::default();
+    let principle: Vec<bool> = idx.iter().enumerate().map(|(i, s)| symgroups::principle_in(s, origin.get(i).unwrap_or(&none).field)).collect();
+    let fachs: Vec<&'static str> = idx.iter().zip(&principle).map(|(s, &p)| ein.fach_as(s, p)).collect();
     let skip: Vec<bool> = origin.iter().map(Origin::hidden).collect();
     let mut fams = symfamily::families_among(idx, ein, &fachs, &skip).into_iter();
-    let none = Origin::default();
     idx.iter()
         .zip(fachs)
         .enumerate()
@@ -125,7 +128,7 @@ pub fn prepare_with(idx: &[SymInfo], ein: &Einordnung, origin: &[Origin]) -> Vec
             let letter = kind.split_once('_').map(|(_, t)| t).filter(|t| t.len() == 1).unwrap_or("").to_string();
             Prepared {
                 fach,
-                principle: symgroups::is_principle(s),
+                principle: principle[i],
                 own: o.own,
                 rank: o.rank,
                 library: o.library.clone(),
