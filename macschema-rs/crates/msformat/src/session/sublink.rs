@@ -14,6 +14,7 @@ use super::xref::master_of;
 use super::{default_text_style, fit_rect, Session};
 use crate::doc::Obj;
 use crate::raw::Line;
+use crate::style::Attr;
 
 /// Art eines Prinzip-Symbols, das zu einem Gerät gehört.
 pub const SUB_KIND: &str = "LGer";
@@ -213,6 +214,61 @@ impl Session {
             d.objects[beg].raw_set_nums("bound", &[b[0].floor(), b[1].floor(), (b[2] - b[0]).ceil(), (b[3] - b[1]).ceil()]);
         }
         n
+    }
+
+    /// Setzt ein Textfeld (`sBez`, `sTx1` …) mit `text` an die Darstellung `id`, eine Zeile unter ihr Kennzeichen, in
+    /// dessen Schrift (ohne Kennzeichen links unter das Symbol). Für Geräte, deren Symbol das Feld nicht mitbringt
+    /// (Bezeichnung in der Geräteliste). Hat sie das Feld schon, bleibt alles, wie es ist. Liefert die Kennung des
+    /// Felds; `None`, wenn die Darstellung nicht auf einem Blatt steht.
+    pub fn add_device_field(&mut self, id: kxmodel::PlacementId, field: &kxmodel::Field, text: &str) -> Option<kxmodel::ElementId> {
+        let sym = id.as_i64();
+        let kind = crate::model::field_kind(field);
+        let (page, objs) = self.locate_sym_slots(sym)?;
+        let d = self.doc(page)?;
+        let of = |k: &str| objs.iter().copied().find(|&i| d.objects[i].raw_kind() == k && d.objects[i].raw_int("sym") == Some(sym));
+        if let Some(i) = of(&kind) {
+            return d.ids_at(&[i]).first().copied();
+        }
+        let si = d.objects.iter().position(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(sym))?;
+        let (beg, end) = d.all_groups().into_iter().find(|(s, e)| *s <= si && si <= *e)?;
+        let rect = |i: usize| d.objects[i].raw_nums("rect").filter(|v| v.len() >= 4);
+        // in 10 pt (wie die Felder der Bibliotheken) unter das Kennzeichen, bündig wie dieses (y wächst nach oben);
+        // ohne Kennzeichen unter den Rahmen der Gruppe
+        const SIZE: f64 = 10.0;
+        let mut style = default_text_style(SIZE);
+        let at = match of("sKen").and_then(rect) {
+            Some(r) => {
+                let just = of("sKen").map(|i| d.objects[i].style.tjust()).unwrap_or(0);
+                style.set(Attr::Tjust, &just.to_string());
+                [r[0], r[1] - SIZE - 2.0, r[2], SIZE]
+            }
+            None => {
+                let b = d.objects[beg].raw_nums("bound").filter(|v| v.len() >= 4)?;
+                [b[0], b[1] - SIZE - 2.0, 10.0, SIZE]
+            }
+        };
+        let mut o = Obj::new(&kind, style);
+        o.rec.lines.push(Line::new(format!("sym {sym}")));
+        o.rec.lines.push(Line::new(crate::num::key_nums("rect", &at)));
+        let d = self.doc_mut(page)?;
+        let enc = d.enc;
+        o.set_text(text, enc);
+        fit_rect(&mut o, text);
+        // ein rechtsbündiger Text, der links über das Blatt liefe: linksbündig ab dem Kennzeichen
+        if o.raw_nums("rect").is_some_and(|r| r.len() >= 4 && r[0] < 0.0) {
+            o.style.set(Attr::Tjust, "0");
+            o.raw_set_nums("rect", &[at[0].max(0.0), at[1], at[2], at[3]]);
+            fit_rect(&mut o, text);
+        }
+        let r = o.raw_nums("rect").filter(|v| v.len() >= 4);
+        // vor `SEnd`, also in die Gruppe, und ihren Rahmen erweitern
+        let new = d.insert_obj(end, o);
+        if let (Some(r), Some(b), true) = (r, d.objects[beg].raw_nums("bound").filter(|v| v.len() >= 4), d.objects[beg].raw_kind() == "SBeg") {
+            let (x0, y0) = (b[0].min(r[0]), b[1].min(r[1]));
+            let (x1, y1) = ((b[0] + b[2]).max(r[0] + r[2]), (b[1] + b[3]).max(r[1] + r[3]));
+            d.objects[beg].raw_set_nums("bound", &[x0.floor(), y0.floor(), (x1 - x0).ceil(), (y1 - y0).ceil()]);
+        }
+        Some(new)
     }
 
     /// Setzt den Text `key` (`tx1`–`tx3`) eines Symbols im Projekt und im Feld `sTx1`–`sTx3` auf seinem Blatt. Gibt 1

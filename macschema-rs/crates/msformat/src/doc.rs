@@ -308,6 +308,14 @@ impl Doc {
         kxmodel::ElementId::from_u32(self.next_id - 1)
     }
 
+    /// Fügt ein neues Objekt am Platz `at` ein (z. B. in eine Gruppe) und gibt ihm die nächste freie Kennung.
+    pub(crate) fn insert_obj(&mut self, at: usize, mut o: Obj) -> kxmodel::ElementId {
+        o.id = self.next_free_id();
+        self.next_id = o.id + 1;
+        self.objects.insert(at.min(self.objects.len()), o);
+        kxmodel::ElementId::from_u32(self.next_id - 1)
+    }
+
     /// Die nächste Kennung, die das Blatt vergibt: alle Objekte haben kleinere, jedes neue bekommt mindestens diese.
     pub fn next_free_id(&self) -> u32 {
         self.ids().into_iter().max().map_or(self.next_id, |m| self.next_id.max(m + 1))

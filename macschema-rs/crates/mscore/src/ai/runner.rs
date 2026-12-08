@@ -621,10 +621,6 @@ impl Workspace {
         if let (Some(area), Some(_)) = (self.ai.sessions[si].area, self.ai.sessions[si].parent) {
             super::team::check_area_call(area, name, input)?;
         }
-        // die Suche mit Firmenordner und Begleitdatei statt der in msproject (gleiche Eingabe)
-        if name == "search_symbols" {
-            return self.ai_search_symbols(si, input);
-        }
         // Werkzeuge der Laufzeit (Typicals, Bibliotheken, Artikel, Listen), sonst die auf dem Schema
         if let Some(r) = register::run(self, si, name, input) {
             return r;
