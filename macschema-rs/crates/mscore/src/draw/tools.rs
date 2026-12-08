@@ -434,6 +434,7 @@ impl Workspace {
     /// eine Eingabe, die eine Regel verletzt (Sperre, neben dem Blatt), ist ganz zurückgenommen, die Fachmeldung steht in
     /// der Antwort. Bewegungen legen keinen Schritt an, dort kostet die Prüfung nur den Zeiger auf die Blätter.
     fn input_ruled(&mut self, ev: InputEv) -> InputOut {
+        let (page, tol) = (ev.page, ev.tol);
         let guard = self.rule_guard();
         let mut out = self.input_core(ev);
         if let Some(msg) = self.enforce(guard) {
@@ -441,6 +442,10 @@ impl Workspace {
             out.committed = Some(self.gen);
             out.selection = self.sel_ids();
             out.flags = Some(self.flags());
+            // Griffe und Anhaltspunkte wieder an der alten Stelle (nicht dort, wo der abgelehnte Schritt sie hatte)
+            out.off_sheet = false;
+            out.drag = None;
+            (out.handles, out.grips) = if self.tool.tool == Tool::Select && self.sel_page == page { (self.wire_handles(tol), self.selection_grips(page)) } else { (vec![], vec![]) };
         }
         out
     }
