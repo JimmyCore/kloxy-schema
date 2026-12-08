@@ -20,8 +20,8 @@ struct Fx {
 }
 
 impl Fx {
-    fn new(name: &str) -> Fx {
-        let (base, dir) = testutil::setup(name);
+    fn new_a3(name: &str) -> Fx {
+        let (base, dir) = testutil::setup_a3(name);
         let lib = testutil::library();
         let mut s = Session::open(&dir).unwrap();
         s.ensure_loaded(10).unwrap();
@@ -98,7 +98,7 @@ impl Fx {
 
 #[test]
 fn reading_tools_change_nothing() {
-    let mut fx = Fx::new("at-read");
+    let mut fx = Fx::new_a3("at-read");
     let (v, line) = fx.ok("list_pages", json!({}));
     assert_eq!(line, "Blattliste gelesen");
     assert!(v.as_array().unwrap().iter().any(|p| p["page"] == 10 && p["title"] == "Einspeisung"));
@@ -116,7 +116,7 @@ fn reading_tools_change_nothing() {
     assert!(!fx.changed && !fx.cleared);
 }
 
-/// Gesucht wird in der Laufzeit (`search_symbols` im Register von `mscore`, geprüft in `mscore/tests/symbolsuche.rs`);
+/// Gesucht wird in der Laufzeit (`search_symbols` im Register von `mscore`, geprüft in `mscore/tests/it/symbole/suche.rs`);
 /// hier nur die Kennung des ersten Symbols einer Art, wie sie ein Test zum Setzen braucht.
 fn symbol_of_kind(fx: &mut Fx, kind: &str) -> String {
     let idx = sym_index(&mut fx.index, &fx.libs);
@@ -125,7 +125,7 @@ fn symbol_of_kind(fx: &mut Fx, kind: &str) -> String {
 
 #[test]
 fn symbols_are_described() {
-    let mut fx = Fx::new("at-sym");
+    let mut fx = Fx::new_a3("at-sym");
     let (v, line) = fx.ok("get_symbol", json!({"symbol_id": "etk001"}));
     assert_eq!(line, "Symbol ETK001 gelesen");
     assert_eq!(v["kind"], "MKon_K");
@@ -136,7 +136,7 @@ fn symbols_are_described() {
 
 #[test]
 fn without_document_everything_fails_politely() {
-    let mut fx = Fx::new("at-nodoc");
+    let mut fx = Fx::new_a3("at-nodoc");
     fx.session = None;
     assert_eq!(fx.err("list_pages", json!({})), "Kein Dokument geöffnet");
     assert_eq!(fx.err("get_page", json!({})), "Kein Dokument geöffnet");
@@ -147,13 +147,13 @@ fn without_document_everything_fails_politely() {
 
 #[test]
 fn unknown_tool_is_named() {
-    let mut fx = Fx::new("at-unknown");
+    let mut fx = Fx::new_a3("at-unknown");
     assert_eq!(fx.err("frobnicate", json!({})), "Unbekanntes Werkzeug 'frobnicate'");
 }
 
 #[test]
 fn place_symbol_opens_the_proposal_and_snaps_to_the_grid() {
-    let mut fx = Fx::new("at-place");
+    let mut fx = Fx::new_a3("at-place");
     let before = fx.objects();
     let (v, line) = fx.ok("place_symbol", json!({"symbol_id": "ETK001", "x": 303, "y": 397, "tag": "Q5"}));
     assert!(fx.changed && !fx.cleared);
@@ -177,7 +177,7 @@ fn place_symbol_opens_the_proposal_and_snaps_to_the_grid() {
 
 #[test]
 fn place_symbol_checks_its_input() {
-    let mut fx = Fx::new("at-place-err");
+    let mut fx = Fx::new_a3("at-place-err");
     assert_eq!(fx.err("place_symbol", json!({"symbol_id": "ETK001", "y": 400})), "Parameter 'path' oder 'x' fehlt");
     assert_eq!(fx.err("place_symbol", json!({"x": 1, "y": 400})), "Parameter 'symbol_id' fehlt");
     assert_eq!(fx.err("place_symbol", json!({"symbol_id": "NOPE", "x": 300, "y": 400})), "Symbol 'NOPE' nicht gefunden. Erst search_symbols verwenden.");
@@ -189,7 +189,7 @@ fn place_symbol_checks_its_input() {
 
 #[test]
 fn tag_prefix_is_kept_and_set_device_tag_changes_it() {
-    let mut fx = Fx::new("at-tag");
+    let mut fx = Fx::new_a3("at-tag");
     let (v, _) = fx.ok("place_symbol", json!({"symbol_id": "ETK001", "x": 300, "y": 400, "tag": "=A+B-Q7"}));
     assert_eq!(v["tag"], "=A+B-Q7");
     let h = v["handle"].as_u64().unwrap();
@@ -203,7 +203,7 @@ fn tag_prefix_is_kept_and_set_device_tag_changes_it() {
 
 #[test]
 fn draw_wire_accepts_orthogonal_paths_only() {
-    let mut fx = Fx::new("at-wire");
+    let mut fx = Fx::new_a3("at-wire");
     let (v, line) = fx.ok("draw_wire", json!({"points": [[300, 400], [300, 500], [300, 500], [400, 500]]}));
     assert_eq!((v, line.as_str()), (json!({"segments": 2}), "Leitung gezeichnet (2 Segmente)"));
     assert_eq!(fx.err("draw_wire", json!({})), "Parameter 'points' fehlt");
@@ -216,7 +216,7 @@ fn draw_wire_accepts_orthogonal_paths_only() {
 
 #[test]
 fn junction_and_text_are_added() {
-    let mut fx = Fx::new("at-text");
+    let mut fx = Fx::new_a3("at-text");
     let n = fx.objects();
     let (_, line) = fx.ok("add_junction", json!({"x": 300, "y": 500}));
     assert_eq!(line, "Verbindungspunkt (300, 500)");
@@ -241,7 +241,7 @@ fn junction_and_text_are_added() {
 
 #[test]
 fn existing_objects_move_snapped_and_delete_with_counts() {
-    let mut fx = Fx::new("at-edit");
+    let mut fx = Fx::new_a3("at-edit");
     let (v, _) = fx.ok("get_page", json!({}));
     let wire = |i: usize| v["wires"][i]["handle"].as_u64().unwrap();
     let (w0, w1) = (wire(0), wire(1));
@@ -266,7 +266,7 @@ fn existing_objects_move_snapped_and_delete_with_counts() {
 
 #[test]
 fn deleting_new_objects_keeps_the_boundary_and_counts_no_removal() {
-    let mut fx = Fx::new("at-delnew");
+    let mut fx = Fx::new_a3("at-delnew");
     let n = fx.objects();
     let (v, _) = fx.ok("place_symbol", json!({"symbol_id": "ETK001", "x": 300, "y": 400}));
     let h = v["handle"].as_u64().unwrap();
@@ -281,7 +281,7 @@ fn deleting_new_objects_keeps_the_boundary_and_counts_no_removal() {
 
 #[test]
 fn locked_or_missing_handles_are_refused() {
-    let mut fx = Fx::new("at-locked");
+    let mut fx = Fx::new_a3("at-locked");
     let n = fx.objects();
     let form = fx.handle_at(0);
     assert_eq!(fx.err("move_objects", json!({"handles": [form], "dx": 10, "dy": 0})), format!("Handle {form} ist ein gesperrtes Formularteil und darf nicht geändert werden"));
@@ -324,7 +324,7 @@ fn handles_stay_valid_when_objects_before_them_are_deleted() {
 
 #[test]
 fn a_foreign_proposal_blocks_other_sessions() {
-    let mut fx = Fx::new("at-foreign");
+    let mut fx = Fx::new_a3("at-foreign");
     fx.ok("add_junction", json!({"x": 300, "y": 500}));
     let r = fx.call_as(2, "Prüfer", "add_junction", json!({"x": 310, "y": 500}));
     assert_eq!(r.err().unwrap(), "Ein anderer Vorschlag (Zeichner) ist offen. Der Nutzer muss ihn zuerst übernehmen oder verwerfen.");
@@ -334,7 +334,7 @@ fn a_foreign_proposal_blocks_other_sessions() {
 
 #[test]
 fn check_consistency_reports_only_new_findings_while_a_proposal_is_open() {
-    let mut fx = Fx::new("at-check");
+    let mut fx = Fx::new_a3("at-check");
     // a lone junction on no wire is a new finding of the connection check (the gate before accepting)
     fx.ok("add_junction", json!({"x": 300, "y": 500}));
     let (v, line) = fx.ok("check_consistency", json!({}));
@@ -342,7 +342,7 @@ fn check_consistency_reports_only_new_findings_while_a_proposal_is_open() {
     assert_eq!(v["total_findings"], fx.proposal.as_ref().unwrap().base_findings.len() + 1);
     assert_eq!(line, "Konsistenz geprüft: 1 neuer Befund");
     // nothing changed: no proposal, nothing new
-    let mut fx = Fx::new("at-check2");
+    let mut fx = Fx::new_a3("at-check2");
     fx.ok("place_symbol", json!({"symbol_id": "ETK001", "x": 300, "y": 400}));
     let (v, line) = fx.ok("check_consistency", json!({}));
     assert_eq!(v["new_findings"], json!([]));
@@ -351,7 +351,7 @@ fn check_consistency_reports_only_new_findings_while_a_proposal_is_open() {
 
 #[test]
 fn discarding_restores_the_document_exactly() {
-    let mut fx = Fx::new("at-discard");
+    let mut fx = Fx::new_a3("at-discard");
     let n = fx.objects();
     let before = fx.ok("get_page", json!({})).0;
     let (a, b) = (fx.handle_at(120), fx.handle_at(121));
@@ -368,7 +368,7 @@ fn discarding_restores_the_document_exactly() {
 
 #[test]
 fn add_page_takes_the_form_and_the_agent_draws_there() {
-    let mut fx = Fx::new("at-page");
+    let mut fx = Fx::new_a3("at-page");
     let pages = fx.ok("list_pages", json!({})).0;
     let form_parts = fx.session.as_ref().unwrap().doc(10).unwrap().objects.iter().filter(|o| o.is_locked()).count();
     let (v, line) = fx.ok("add_page", json!({"title": "Klappenantriebe", "like_page": 10}));
@@ -399,7 +399,7 @@ fn add_page_takes_the_form_and_the_agent_draws_there() {
 
 #[test]
 fn add_page_and_link_check_their_input() {
-    let mut fx = Fx::new("at-page-err");
+    let mut fx = Fx::new_a3("at-page-err");
     assert_eq!(fx.err("add_page", json!({"title": "X", "number": 10})), "Blatt 10 gibt es schon. Eine freie Nummer wählen oder 'number' weglassen.");
     assert_eq!(fx.err("add_page", json!({})), "Parameter 'title' fehlt");
     assert_eq!(fx.err("add_page", json!({"title": ""})), "Parameter 'title' fehlt oder ist leer");
@@ -414,7 +414,7 @@ fn add_page_and_link_check_their_input() {
 
 #[test]
 fn symbol_index_follows_the_cache_until_it_is_reset() {
-    let mut fx = Fx::new("at-index");
+    let mut fx = Fx::new_a3("at-index");
     let a = sym_index(&mut fx.index, &fx.libs);
     let b = sym_index(&mut fx.index, &fx.libs);
     assert!(Rc::ptr_eq(&a, &b));
@@ -432,8 +432,8 @@ fn symbol_index_follows_the_cache_until_it_is_reset() {
 
 /// Fixture with the company libraries "Firma Elektro" (terminals, cable cores) and the old "Firma Kasten" (field devices
 /// as boxes) next to the EWF one, sheet 11 loaded.
-fn with_kasten(name: &str) -> (Fx, std::path::PathBuf) {
-    let mut fx = Fx::new(name);
+fn with_kasten_a3(name: &str) -> (Fx, std::path::PathBuf) {
+    let mut fx = Fx::new_a3(name);
     let tmp = fx._base.dir().join("kasten");
     let rep = crate::kastenlib::build(&tmp, &fx.libs[0]).unwrap();
     fx.libs.push(Library::open(&rep.root));
@@ -445,7 +445,7 @@ fn with_kasten(name: &str) -> (Fx, std::path::PathBuf) {
 
 #[test]
 fn field_devices_are_listed_from_the_company_library() {
-    let (mut fx, tmp) = with_kasten("at-fd-list");
+    let (mut fx, tmp) = with_kasten_a3("at-fd-list");
     let (v, _) = fx.ok("list_field_devices", json!({}));
     let names: Vec<&str> = v["devices"].as_array().unwrap().iter().map(|d| d["device"].as_str().unwrap()).collect();
     assert!(names.contains(&"Pumpe 3~") && names.contains(&"Fühler 2-Leiter passiv"), "{names:?}");
@@ -459,7 +459,7 @@ fn field_devices_are_listed_from_the_company_library() {
 
 #[test]
 fn the_feeder_tool_draws_terminals_cable_and_device_in_their_bands() {
-    let (mut fx, tmp) = with_kasten("at-fd-place");
+    let (mut fx, tmp) = with_kasten_a3("at-fd-place");
     assert!(fx.err("place_field_feeder", json!({"device": "Gibt es nicht", "x": 1480, "y": 704})).contains("Verfügbar: "));
     let (v, line) = fx.ok("place_field_feeder", json!({"device": "Pumpe 3~", "x": 1480, "y": 704}));
     assert!(fx.changed && !fx.cleared);
@@ -501,7 +501,7 @@ fn get_page_says_what_each_wire_connects() {
 
 #[test]
 fn the_font_size_of_a_sheet_can_be_made_like_another_sheet() {
-    let mut fx = Fx::new("at-style");
+    let mut fx = Fx::new_a3("at-style");
     fx.session.as_mut().unwrap().ensure_loaded(11).unwrap();
     // wie Blatt 11 aussieht: je Textart der übliche Stil
     let (v, _) = fx.ok("page_styles", json!({"page": 11}));
@@ -547,7 +547,7 @@ fn test_layout() -> crate::aufbau::Aufbau {
 
 #[test]
 fn with_a_sheet_layout_a_motor_never_lands_in_the_middle_of_the_sheet() {
-    let (mut fx, tmp) = with_kasten("at-layout-place");
+    let (mut fx, tmp) = with_kasten_a3("at-layout-place");
     fx.layout = Some(test_layout());
     let frame = fx.session.as_ref().unwrap().doc(11).unwrap().header().frame;
     assert_eq!((frame[1], frame[3]), (40.0, 1108.0), "die Höhen unten gelten für dieses Formular");
@@ -575,7 +575,7 @@ fn with_a_sheet_layout_a_motor_never_lands_in_the_middle_of_the_sheet() {
 
 #[test]
 fn with_a_sheet_layout_the_feeder_needs_no_height() {
-    let (mut fx, tmp) = with_kasten("at-layout-feeder");
+    let (mut fx, tmp) = with_kasten_a3("at-layout-feeder");
     fx.layout = Some(test_layout());
     // ohne y: die Klemmenlinie (dieses Blatt hat seine Reihe auf 454, nahe am Aufbau), Kabel und Gerät darunter
     let (v, line) = fx.ok("place_field_feeder", json!({"device": "Pumpe 3~", "x": 1400}));
@@ -615,7 +615,7 @@ fn with_a_sheet_layout_the_feeder_needs_no_height() {
 
 #[test]
 fn a_placed_feeder_passes_the_gate_and_the_standard() {
-    let (mut fx, tmp) = with_kasten("at-fd-gate");
+    let (mut fx, tmp) = with_kasten_a3("at-fd-gate");
     fx.standard = Some(crate::standard::Standard { check_texts: false, ..Default::default() });
     fx.ok("place_field_feeder", json!({"device": "Pumpe 1~", "x": 1480, "y": 704}));
     let (v, line) = fx.ok("check_consistency", json!({}));
@@ -632,7 +632,7 @@ fn only_wires(width: f64) -> crate::standard::Standard {
 
 #[test]
 fn standard_tools_find_and_fix_and_the_gate_counts_new_deviations() {
-    let mut fx = Fx::new("at-std");
+    let mut fx = Fx::new_a3("at-std");
     assert_eq!(fx.err("check_standard", json!({})), "Kein Firmenstandard eingerichtet (Einstellungen › Firmenstandard)");
     fx.standard = Some(only_wires(2.0));
     let (v, line) = fx.ok("check_standard", json!({}));
@@ -668,7 +668,7 @@ fn standard_tools_find_and_fix_and_the_gate_counts_new_deviations() {
 fn the_feeders_texts_follow_the_standard_sizes() {
     // the old box library (cable cores, terminals, devices) carries 12 pt tags and 9 pt other texts: chosen through the
     // roles of the company standard, the feeder adds no new text deviation
-    let (mut fx, tmp) = with_kasten("at-fd-texts");
+    let (mut fx, tmp) = with_kasten_a3("at-fd-texts");
     let mut std = crate::standard::Standard { check_wires: false, check_grid: false, check_terminals: false, check_bands: false, check_symbols: false, ..Default::default() };
     for t in std.texts.iter_mut() {
         t.size = Some(if t.kind == "sKen" { 12.0 } else { 9.0 });

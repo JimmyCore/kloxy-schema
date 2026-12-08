@@ -10,7 +10,7 @@
   KOSTET GELD (KI-Anbieter des Nutzers). Nur auf Wunsch oder nach einer Etappe laufen lassen. Die Agenten, Aufträge
   und Tageskosten des Nutzers bleiben unberührt (eigener Arbeitsordner unter target/messlatte).
 
-  Ob die Prüfungen selbst stimmen, zeigt ohne Kosten: cargo test -p mscore --test messlatte
+  Ob die Prüfungen selbst stimmen, zeigt ohne Kosten: cargo test -p mscore --test it messlatte
 
 .PARAMETER Nur
   Nur diese Aufträge, z. B. -Nur heizgruppe,schrift-wie

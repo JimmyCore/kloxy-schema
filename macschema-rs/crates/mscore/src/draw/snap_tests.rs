@@ -5,7 +5,7 @@ use super::tools::{Drag, InputEv, Tool};
 use crate::workspace::Workspace;
 use msformat::draw::P;
 
-fn open_sample() -> Workspace {
+fn open_a3() -> Workspace {
     let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/Schema_A3.ewf");
     let mut w = Workspace::open(&p);
     super::big_test_page(&mut w, PAGE);
@@ -34,7 +34,7 @@ fn on_grid(w: &Workspace, v: f64, axis: usize) -> f64 {
 /// Reihenfolge: Leitungsende vor Schnittpunkt vor Leitung vor Raster.
 #[test]
 fn snap_order_end_cross_line_grid() {
-    let mut w = open_sample();
+    let mut w = open_a3();
     w.set_grid_snap(true);
     w.set_track(false);
     // waagrechte und senkrechte Leitung, die sich in (4100, 4000) kreuzen
@@ -72,7 +72,7 @@ fn snap_order_end_cross_line_grid() {
 /// Der Fangradius der Einstellung gilt in Pixeln: `tol` sind fünf Pixel, der Radius zehn.
 #[test]
 fn reach_follows_the_pixel_radius() {
-    let w = open_sample();
+    let w = open_a3();
     assert!((w.snap_reach(3.0) - 6.0).abs() < 1e-9, "Vorgabe 10 px = 2 × tol");
     assert!((w.snap_reach(0.5) - 1.0).abs() < 1e-9);
 }
@@ -80,7 +80,7 @@ fn reach_follows_the_pixel_radius() {
 /// Magnet: ein gepackter Punkt hält bis zum 1,5-fachen Radius; ein naher anderer löst ihn erst mit Abstand ab.
 #[test]
 fn magnet_holds_and_switches_with_margin() {
-    let mut w = open_sample();
+    let mut w = open_a3();
     w.set_grid_snap(true);
     put_line(&mut w, [5000.0, 5000.0], [5000.0, 5100.0]);
     // zwei Endpunkte 8 pt nebeneinander (Radius 6)
@@ -98,7 +98,7 @@ fn magnet_holds_and_switches_with_margin() {
 /// Haltezone: über den Fangradius hinaus bis 1,5 × Radius; danach frei. Blatt-Stand und Zoom verwerfen den Halt.
 #[test]
 fn magnet_extends_to_one_and_a_half_radii_and_resets() {
-    let mut w = open_sample();
+    let mut w = open_a3();
     w.set_grid_snap(false);
     put_line(&mut w, [6000.0, 6000.0], [6000.0, 6100.0]);
     let q = |w: &Workspace, dx: f64, tol: f64| w.snap_point(PAGE, [6000.0 + dx, 6000.0], tol).0;
@@ -129,7 +129,7 @@ fn magnet_extends_to_one_and_a_half_radii_and_resets() {
 /// Alt gehalten: weder Raster noch Punkte noch Spur; die Eingabe meldet „frei“.
 #[test]
 fn alt_gives_the_free_pointer() {
-    let mut w = open_sample();
+    let mut w = open_a3();
     put_line(&mut w, [4000.0, 4000.0], [4200.0, 4000.0]);
     assert!(crate::exec(&mut w, "tool.point").ok);
     let raw = [4200.4, 4000.3];
@@ -154,7 +154,7 @@ fn alt_gives_the_free_pointer() {
 /// Spuren laufen nur vom Startpunkt und von erworbenen Punkten (Ruhen des Zeigers = `dwell`), nicht von allen Punkten des Blatts.
 #[test]
 fn tracks_come_only_from_acquired_points() {
-    let mut w = open_sample();
+    let mut w = open_a3();
     w.set_grid_snap(false);
     w.set_track(true);
     put_line(&mut w, [7000.0, 7000.0], [7100.0, 7000.0]);
@@ -188,7 +188,7 @@ fn tracks_come_only_from_acquired_points() {
 /// Ruhen auf nichts erwirbt nichts; im Auswahl-Werkzeug auch nicht; die Zahl ist begrenzt, der älteste fällt heraus.
 #[test]
 fn acquiring_is_limited_and_needs_a_point() {
-    let mut w = open_sample();
+    let mut w = open_a3();
     w.set_grid_snap(false);
     w.set_track(true);
     for k in 0..10 {
@@ -240,7 +240,7 @@ fn slanted_lines(w: &Workspace) -> usize {
 /// bleiben verbunden und waagrecht/senkrecht; ein Zittern beim Klicken verschiebt nichts; Alt zieht frei.
 #[test]
 fn dragging_snaps_the_anchor_absolutely_and_keeps_wires_attached() {
-    let mut w = open_sample();
+    let mut w = open_a3();
     w.set_grid_snap(true);
     let ids = first_device(&w);
     // das Gerät um (3, 4) neben das Raster rücken (Leitungen folgen wie beim Verschieben)
@@ -310,7 +310,7 @@ fn last_line(w: &Workspace) -> [f64; 4] {
 /// Verschieben-Werkzeug: Basis- und Zielpunkt werden gefangen, der Versatz ist genau ihr Abstand (kein zweites Runden aufs Raster).
 #[test]
 fn move_tool_uses_the_snapped_points_exactly() {
-    let mut w = open_sample();
+    let mut w = open_a3();
     w.set_grid_snap(true);
     // Leitung mit Enden neben dem Raster; das Ziel (Leitungsende) liegt ebenfalls neben dem Raster
     put_line(&mut w, [9003.0, 9004.0], [9103.0, 9004.0]);
@@ -343,7 +343,7 @@ fn move_tool_uses_the_snapped_points_exactly() {
 /// Der Startpunkt der laufenden Leitung ist kein Fangziel und wird nicht gehalten: der erste Rasterschritt daneben ist zeichenbar.
 #[test]
 fn the_start_of_a_line_does_not_hold_the_pointer() {
-    let mut w = open_sample();
+    let mut w = open_a3();
     w.set_grid_snap(true);
     w.set_track(false);
     put_line(&mut w, [5000.0, 5000.0], [5000.0, 5100.0]);
@@ -367,7 +367,7 @@ fn the_start_of_a_line_does_not_hold_the_pointer() {
 /// Erworben wird der Punkt, den die Marke zeigt (der gehaltene), nicht ein anderer, der zufällig näher ist.
 #[test]
 fn acquiring_takes_the_point_the_mark_shows() {
-    let mut w = open_sample();
+    let mut w = open_a3();
     w.set_grid_snap(true);
     w.set_track(true);
     put_line(&mut w, [5000.0, 5000.0], [5000.0, 5100.0]);
@@ -388,7 +388,7 @@ fn acquiring_takes_the_point_the_mark_shows() {
 /// Rückgängig: erworbene Punkte, die es nicht mehr gibt, fallen weg.
 #[test]
 fn acquired_points_vanish_with_their_objects() {
-    let mut w = open_sample();
+    let mut w = open_a3();
     w.set_grid_snap(false);
     w.set_track(true);
     assert!(crate::exec(&mut w, "tool.line").ok);
@@ -409,7 +409,7 @@ fn acquired_points_vanish_with_their_objects() {
 #[test]
 fn dragging_with_absurd_pointer_values_keeps_the_document_finite() {
     for snap in [true, false] {
-        let mut w = open_sample();
+        let mut w = open_a3();
         w.set_grid_snap(snap);
         let ids = first_device(&w);
         w.select_ids(PAGE, ids.clone());
@@ -426,7 +426,7 @@ fn dragging_with_absurd_pointer_values_keeps_the_document_finite() {
 /// Weit herausgezoomt (grosse Fangtoleranz in Blatteinheiten) bleibt die Rasterzeile neben einer Leitung erreichbar.
 #[test]
 fn the_grid_row_next_to_a_line_stays_reachable_when_zoomed_out() {
-    let mut w = open_sample();
+    let mut w = open_a3();
     w.set_grid_snap(true);
     w.set_track(false);
     put_line(&mut w, [4000.0, 4000.0], [4200.0, 4000.0]);
@@ -446,7 +446,7 @@ fn the_grid_row_next_to_a_line_stays_reachable_when_zoomed_out() {
 /// Der Magnet hält keinen Punkt, den es nach Rückgängig nicht mehr gibt.
 #[test]
 fn the_magnet_forgets_points_removed_by_undo() {
-    let mut w = open_sample();
+    let mut w = open_a3();
     w.set_grid_snap(false);
     w.checkpoint();
     put_line(&mut w, [6000.0, 6000.0], [6000.0, 6100.0]);

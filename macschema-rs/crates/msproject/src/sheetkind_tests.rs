@@ -1,7 +1,7 @@
 //! Sheet kind on real sheets (copy of the sample project).
 
 use super::*;
-use crate::testutil::{setup, vendor};
+use crate::testutil::{setup_a3, vendor};
 use msformat::library::{Library, SymbolFile};
 use msformat::session::Session;
 
@@ -19,7 +19,7 @@ fn principle_sheet(s: &mut Session, num: i64, title: &str, n: usize) {
 
 #[test]
 fn a_sheet_is_guessed_chosen_and_left_out_of_the_checks() {
-    let (_scratch, dir) = setup("sheetkind");
+    let (_scratch, dir) = setup_a3("sheetkind");
     let mut s = Session::open(&dir).unwrap();
     // three pumps without a tag on a sheet with a neutral title: guessed as principle
     principle_sheet(&mut s, 60, "Heizgruppe", 3);

@@ -643,8 +643,8 @@ mod tests {
         vec![a, b]
     }
 
-    fn open_all(name: &str) -> (testutil::Scratch, Session) {
-        load_all(testutil::setup(name))
+    fn open_all_a3(name: &str) -> (testutil::Scratch, Session) {
+        load_all(testutil::setup_a3(name))
     }
 
     fn open_all_sample(name: &str) -> (testutil::Scratch, Session) {
@@ -661,7 +661,7 @@ mod tests {
 
     #[test]
     fn learned_standard_fixes_its_own_findings() {
-        let (_b, mut s) = open_all("std-learn");
+        let (_b, mut s) = open_all_a3("std-learn");
         let std = learn(&Standard::default(), &s);
         assert_eq!(std.text("sAns").and_then(|t| t.size), Some(9.0));
         let f = check(&std, &s);
@@ -680,7 +680,7 @@ mod tests {
 
     #[test]
     fn device_off_grid_is_found_and_moved_back() {
-        let (_b, mut s) = open_all("std-grid");
+        let (_b, mut s) = open_all_a3("std-grid");
         let std = Standard::default();
         assert!(check(&std, &s).iter().all(|x| x.rule != StdRule::Grid), "Original liegt im Raster");
         // ein Gerät auf Blatt 12 um 3 pt nach rechts schieben

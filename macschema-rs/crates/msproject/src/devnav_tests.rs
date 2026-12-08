@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::princlabel::{create, starter_template, values_for};
-use crate::testutil::{sample, setup, vendor};
+use crate::testutil::{sample, setup_a3, vendor};
 use msformat::library::{Library, SymbolFile};
 use msformat::session::chantext::AksRule;
 use std::collections::BTreeMap as Map;
@@ -16,7 +16,7 @@ fn natural_order() {
 
 #[test]
 fn rows_show_where_a_device_is_represented_and_what_is_missing() {
-    let (_scratch, dir) = setup("devnav");
+    let (_scratch, dir) = setup_a3("devnav");
     let hlk = Library::open(&vendor().join("MacSchema_Data/Bibliotheken/HLK-Technik.ewl"));
     let elk = Library::open(&vendor().join("MacSchema_Data/Bibliotheken/Elektrotechnik.ewl"));
     let load = |l: &Library, id: &str| SymbolFile::load(&l.find(id).unwrap()).unwrap();

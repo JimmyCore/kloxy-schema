@@ -212,7 +212,7 @@ pub fn handle_at(doc: &Doc, slot: usize) -> Option<u64> {
 
 /// Umrechnung zwischen Handle (Listenplatz, wie ihn Werkzeuge, Auswahl und Oberfläche führen) und Kennung am Modell
 /// des Blatts: `h.eid(&m)`, `id.slot_in(&m)`. Nur, solange Werkzeuge Listenplätze führen; jede Stelle ist eine, die auf
-/// Kennungen umzustellen ist (`tests/raw_access.rs` zählt sie).
+/// Kennungen umzustellen ist (`tests/it/architektur/rohzugriffe.rs` zählt sie).
 pub trait Slot: Copy {
     /// Kennung des Elements (eine, die es nicht gibt, wenn der Platz leer ist)
     fn eid(self, m: &Sheet) -> ElementId;

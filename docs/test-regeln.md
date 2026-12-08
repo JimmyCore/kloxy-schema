@@ -48,10 +48,10 @@ tut; und der nächste Agent findet ihn, bevor er einen zweiten schreibt. Ein Tes
 | Art | Wo | Daten | Läuft |
 |---|---|---|---|
 | Unit | in der Quelldatei `#[cfg(test)] mod tests` oder daneben `<modul>_tests.rs` (in `src/`) | im Speicher gebaut | Stufe 1–3 |
-| Fach (Integration) | `crates/<crate>/tests/<thema>.rs` | Mehrzweckhalle Nord oder Blatt im Speicher | Stufe 1–3 |
-| Werkzeug der KI | bei den Werkzeugen (`msproject/src/agent_tools_tests.rs`, `mscore/tests/ai_<thema>.rs`) | Mehrzweckhalle Nord (Pflicht) | Stufe 1–3 |
-| EWF-Kompatibilität | `crates/msformat/tests/` (Korpus, Lesen und byte-genau Schreiben) | `vendor/`, `Schema_A3` | Stufe 1–3 |
-| Sperrklinke | `msformat/tests/raw_access.rs`, `kxtest/tests/sperrklinke.rs`, Architektur-Tests | Quelltext | Stufe 1–3 |
+| Fach (Integration) | `crates/<crate>/tests/it/<bereich>/<thema>.rs` | Mehrzweckhalle Nord oder Blatt im Speicher | Stufe 1–3 |
+| Werkzeug der KI | bei den Werkzeugen (`msproject/src/agent_tools_tests.rs`, `mscore/tests/it/ki/<thema>.rs`) | Mehrzweckhalle Nord (Pflicht) | Stufe 1–3 |
+| EWF-Kompatibilität | `crates/msformat/tests/it/korpus/` (Lesen und byte-genau Schreiben) | `vendor/`, `Schema_A3` | Stufe 1–3 |
+| Sperrklinke | `msformat/tests/it/architektur/rohzugriffe.rs`, `kxtest/tests/sperrklinke.rs`, Architektur-Tests | Quelltext | Stufe 1–3 |
 | Tiefe Probe | Name `tief_…`, `#[ignore = "tief: <was und wie lange>"]` | Raster, alle Blätter, alle Leitungen | nur Stufe 3 |
 | Werkzeug für Menschen | `#[ignore = "<Grund>"]` **ohne** `tief_` | echtes Kundenschema, Schlüsselbund, Firmenordner | nie automatisch |
 
@@ -60,23 +60,36 @@ eine tiefe Probe. Stufe 2 bleibt unter 4 min.
 
 ## 3. Wohin ein neuer Test gehört
 
-**Nach Funktion, nie nach Entstehung.** Die Datei heisst nach dem, was geprüft wird: `insert.rs`, `clipboard.rs`,
-`articles.rs`, `plc.rs`, `terms.rs`.
+**Ein Testprogramm je Crate.** Fach- und Integrationstests liegen in `crates/<crate>/tests/it/`: `main.rs` nennt die
+Bereiche, jeder Bereich ist ein Ordner mit `mod.rs`, darin eine Datei je Funktion. Keine neue Datei direkt unter
+`tests/` (jede wäre ein eigenes Programm, das gebaut und gestartet werden muss). Ausnahme: `kxtest/tests/sperrklinke.rs`.
 
-Verboten sind neue Dateien nach Arbeitsrunde, Begutachtung, Datum oder Etappe. Es gibt noch solche aus früheren
-Runden: `bugjagd.rs`, `review3.rs`, `review_fixes2.rs`, `review_zeichnen.rs`, `hardening_t8.rs`,
-`nachlauf_danach.rs`, `vorausrechnen.rs` (mscore) und `loop1.rs`–`loop5.rs`, `lists2.rs` (msformat). Sie werden mit T3
-nach Funktion aufgeteilt. **Dort nichts Neues ablegen.** Wer einen Test daraus ändert, verschiebt ihn in die Datei
-seines Themas.
+| Crate | Bereiche unter `tests/it/` |
+|---|---|
+| `mscore` | `ki`, `zeichnen`, `geraete`, `projekt`, `listen`, `symbole`, `prinzip`, `sps`, `kern` |
+| `msformat` | `korpus`, `netze`, `leitungen`, `geraete`, `blatt`, `listen`, `architektur`; gemeinsame Hilfen in `common.rs` |
+
+**Nach Funktion, nie nach Entstehung.** Die Datei heisst nach dem, was geprüft wird: `zeichnen/einfuegen.rs`,
+`zeichnen/zwischenablage.rs`, `geraete/artikel.rs`, `sps/station.rs`, `geraete/klemmen.rs`. Neue Dateien:
+Kleinbuchstaben, deutsch, ein Begriff der Funktion (`klemmen.rs`, nicht `klemmen_fixes.rs` oder `review4.rs`); in
+`mod.rs` des Bereichs eintragen.
+
+Verboten sind Dateien nach Arbeitsrunde, Begutachtung, Datum oder Etappe. Es gibt noch solche aus früheren Runden,
+die nach Funktion aufgeteilt werden: `zeichnen/bugjagd.rs`, `zeichnen/review3.rs`, `zeichnen/review_zeichnen.rs`,
+`zeichnen/workspace.rs`, `kern/review_fixes2.rs`, `kern/hardening_t8.rs`. **Dort nichts Neues ablegen.** Wer einen
+Test daraus ändert, verschiebt ihn in die Datei seines Themas.
 
 Ein Fehler, der behoben wird, bekommt seinen Test bei der Funktion, die fehlerhaft war (ein Fehler beim Einfügen in
-`clipboard.rs`), mit einem Satz zum Fehler im Kommentar. Der Ort richtet sich nicht nach der Runde, in der er gefunden wurde.
+`zeichnen/zwischenablage.rs`), mit einem Satz zum Fehler im Kommentar. Der Ort richtet sich nicht nach der Runde, in der
+er gefunden wurde.
 
-Gibt es zum Thema noch keine Datei, eine neue nach dem Thema anlegen: Kleinbuchstaben, ein Begriff der Funktion
-(`klemmen.rs`, nicht `klemmen_fixes.rs` oder `review4.rs`).
+**Alle Tests eines Programms laufen im selben Prozess, gleichzeitig.** Wer einen programmweiten Zustand braucht, nimmt
+die Marke für seinen Thread: Firmenordner `mscore::projdata::CompanyDirHere::enter(ordner)`, Einstellungen
+`mscore::settings::SettingsHere::enter()` (danach `settings::update`, `set_file` wirken nur im Test). Nie
+`set_company_dir` oder Einstellungen ohne Marke: sie gälten für alle Tests des Programms.
 
-**Zielbild (T3, noch offen):** je Crate ein Testprogramm `crates/<crate>/tests/it/main.rs` mit Modulen nach Bereich,
-etwa `it/zeichnen/verschieben.rs`, `it/ki/…`, `it/sps/…`. Bis dahin gilt: eine Datei je Thema in `tests/`.
+Einen Test oder ein Modul allein laufen lassen: `cargo test -p mscore --test it zeichnen::einfuegen` (mit eigenem
+`APPDATA`, Abschnitt 4.5).
 
 ## 4. Daten
 
@@ -111,7 +124,9 @@ Befehlen des Programms selbst auf, oder er arbeitet auf einem neuen Blatt der Ko
 ### 4.2 Fremde Daten
 
 - `Schema_A3` (MacSchema) nur für die EWF-Kompatibilität in `msformat`. Fachtests, die heute noch darauf laufen, sind
-  Altlast (Sperrklinke «fremde Daten», Plan T4). Kein neuer Fachtest auf `Schema_A3`.
+  Altlast (Sperrklinke «fremde Daten», Plan T4). Kein neuer Fachtest auf `Schema_A3`. Eine Hilfe, die `Schema_A3`
+  öffnet oder eine solche ruft, heisst `…_a3` (`open_a3`, `setup_a3`, `Fx::new_a3`): so zählt die Sperrklinke jeden
+  Test, der sie braucht.
 - `vendor/` (öffentlicher MacSchema-Download, Symbolbibliotheken) nur über `kxtest::vendor("…")`.
 - Das Kundenschema nie in Tests, nie in Testdaten, nie in Ausgaben.
 
@@ -131,6 +146,7 @@ if !path.exists() { return; }
   `std::env::temp_dir().join(…)` von Hand. Die Kopie als `_p` halten, nicht als `_`, sonst ist sie sofort gelöscht.
   Eine Hilfe, die einen `Workspace` öffnet, gibt das `Projekt` mit zurück: `fn open(tag) -> (Workspace, kxtest::Projekt)`.
 - Firmenordner nur über `CompanyDirHere::enter(ordner)`, nie `set_company_dir` (global, stört gleichzeitige Tests).
+  Einstellungen nur mit `SettingsHere::enter()` ändern.
 - Grosse gemeinsame Vorlagen (z. B. Bibliothek «Firma SPS») einmal je Testprogramm erzeugen und nur lesen
   (`shared_firm()` in `plc.rs`). Dateien anlegen ist unter Windows teuer.
 - `KXTEST_BEHALTEN=1` lässt die Kopien zum Nachsehen liegen.
@@ -178,11 +194,11 @@ Zahlen, die nur sinken dürfen. Steigt eine, ist die Prüfung rot.
 
 | Was | Wo | Zählt |
 |---|---|---|
-| Rohzugriffe auf EWF-Objekte ausserhalb `msformat` | `msformat/tests/raw_access.rs` | `raw_get`, `raw_nums` … und EWF-Begriffe (CLAUDE.md, «Code») |
+| Rohzugriffe auf EWF-Objekte ausserhalb `msformat` | `msformat/tests/it/architektur/rohzugriffe.rs` | `raw_get`, `raw_nums` … und EWF-Begriffe (CLAUDE.md, «Code») |
 | Stilles Überspringen in Tests | `kxtest/tests/sperrklinke.rs`, `SILENT` | `else { return }`, `if !…exists() { return }` |
 | Eigenes `copy_dir` | dort, `COPY_DIR` | `fn copy_dir` in Testdateien |
 | Globaler Firmenordner | dort, `COMPANY_GLOBAL` | `set_company_dir` in Tests |
-| Fremde Daten | dort, `FOREIGN_FILES` | Testdateien ausserhalb `msformat`, die `Schema_A3` öffnen |
+| Fremde Daten | dort, `FOREIGN` | Aufrufe `…_a3(` ausserhalb `msformat` (etwa ein Test je Aufruf); Hilfen ohne `_a3`, die `Schema_A3` öffnen, sind verboten |
 
 Eine neue Datei darf keines dieser Muster enthalten. Wer eine Grenze senkt, schreibt die neue Zahl in die Konstante.
 

@@ -1,7 +1,7 @@
 //! Die Aufträge der Messlatte (Etappe E0, `docs/kloxy-engine-plan.md`): feste Aufträge am eigenen Beispielprojekt
 //! «Mehrzweckhalle Nord», jeder mit Vorbereitung, Musterlösung über die Werkzeuge und Prüfungen des Ergebnisses.
 //!
-//! Gebraucht von `examples/messlatte/main.rs` (Lauf mit echtem Modell) und `tests/messlatte.rs` (Selbsttest ohne Modell:
+//! Gebraucht von `examples/messlatte/main.rs` (Lauf mit echtem Modell) und `tests/it/ki/messlatte.rs` (Selbsttest ohne Modell:
 //! die Musterlösung muss jede Prüfung bestehen, sonst misst die Messlatte falsch). Die Prüfungen lesen das Blatt noch
 //! über die EWF-Rohzeilen; Etappe E1 stellt sie auf die getippten Abfragen um.
 

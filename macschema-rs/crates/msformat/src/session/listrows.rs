@@ -1,6 +1,6 @@
 //! Loop 5: keeps the `row` entries of list objects up to date.
 //!
-//! Rules (reproduce the sample project exactly, see tests/loop5.rs):
+//! Rules (reproduce the sample project exactly, see tests/it/listen/zeilen.rs):
 //! * `Pge_*` (table of contents): rows are page numbers `first..` – fixed,
 //!   never rewritten.
 //! * `Stk_*` (bill of materials): `Typ` indices with a count > 0, in TYPES

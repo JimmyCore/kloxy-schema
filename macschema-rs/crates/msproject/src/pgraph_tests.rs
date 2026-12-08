@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::media::{style, MEDIA};
-use crate::testutil::{sample, setup, vendor};
+use crate::testutil::{sample, setup_a3, vendor};
 use msformat::library::{Library, SymbolFile};
 
 fn medium(name: &str) -> msformat::style::Style {
@@ -113,7 +113,7 @@ fn pump_sheet(dir: &std::path::Path, num: i64) -> (Session, Vec<[f64; 2]>) {
 #[test]
 fn flow_arrows_give_a_direction_and_are_checked() {
     use crate::pipearrow::place_arrow;
-    let (_scratch, dir) = setup("pgraph_arrow");
+    let (_scratch, dir) = setup_a3("pgraph_arrow");
     let (mut s, pts) = pump_sheet(&dir, 72);
     let table = MediaTable::default();
     let hv = MEDIA.iter().find(|m| m.name == "Heizung Vorlauf").unwrap();
@@ -149,7 +149,7 @@ fn flow_arrows_give_a_direction_and_are_checked() {
 #[test]
 fn an_arrow_at_the_suction_port_must_point_to_the_pump_and_the_model_is_compared() {
     use crate::pipearrow::place_arrow;
-    let (_scratch, dir) = setup("pgraph_inlet");
+    let (_scratch, dir) = setup_a3("pgraph_inlet");
     let (mut s, pts) = pump_sheet(&dir, 73);
     let table = MediaTable::default();
     let hv = MEDIA.iter().find(|m| m.name == "Heizung Vorlauf").unwrap();

@@ -24,9 +24,10 @@ der Engine in `docs/kloxy-engine-plan.md`. Mit dem Nutzer Deutsch (Schweiz, ohne
   während der Arbeit `-Crate msproject` (nur diese Crates, unter 1 min); vor jedem Commit ohne Schalter (Formatierung,
   Clippy, alle Tests, TypeScript, ~3 min); vor dem Merge nach main `-Tief` (dazu die tiefen Proben `tief_…`).
   `-Schnell` ohne Tests. Erst wenn die Stufe vor dem Commit durchläuft, ist etwas fertig.
-- **Wer Tests schreibt oder ändert, liest zuerst `docs/test-regeln.md`** (verbindlich: Ablauf, Testarten, wohin ein
-  Test gehört, Daten, Sperrklinken). Kurz: vorher suchen, ob es den Test gibt; Datei nach Funktion, nie nach Runde
-  (`review…`, `bugjagd`, `loop…` nichts Neues); Fachtests auf der Mehrzweckhalle über
+- **Wer Tests schreibt oder ändert, liest zuerst `docs/test-regeln.md`** (verbindlich: Ablauf, Testarten, wohin ein Test
+  gehört, Daten, Sperrklinken). Kurz: vorher suchen, ob es den Test gibt; ein Testprogramm je Crate
+  (`tests/it/<bereich>/<thema>.rs`), Datei nach Funktion, nie nach Runde (`review…`, `bugjagd` nichts Neues);
+  Einstellungen nur mit `SettingsHere::enter()`; Fachtests auf der Mehrzweckhalle über
   `kxtest::Projekt::mehrzweckhalle(tag)` (als `_p` halten), `Schema_A3` nur für die EWF-Kompatibilität in `msformat`;
   fehlende Daten laut, nie still überspringen; Firmenordner nur mit `CompanyDirHere::enter`; über 5 s ist `tief_…`;
   angefasste Dateien umstellen und die Grenzen in `kxtest/tests/sperrklinke.rs` senken.
@@ -42,7 +43,7 @@ der Engine in `docs/kloxy-engine-plan.md`. Mit dem Nutzer Deutsch (Schweiz, ohne
   `msformat::model::sheet(doc)` liefert ein `kxmodel::Sheet` mit Geräten (Klasse, Anschlüsse, Texte), Leitungen,
   Verbindungspunkten, freien Texten, Listen, Formular und `what(obj)` je Objekt. Die Rohzugriffe auf ein EWF-Objekt
   heissen `raw_get`, `raw_nums`, `raw_int`, `raw_kind`, `raw_set_nums` und gehören nach `msformat`; ausserhalb sind
-  sie verboten (`msformat/tests/raw_access.rs`). Fehlt dem Modell etwas, das Modell ergänzen (`kxmodel`,
+  sie verboten (`msformat/tests/it/architektur/rohzugriffe.rs`). Fehlt dem Modell etwas, das Modell ergänzen (`kxmodel`,
   `msformat/src/model.rs`). Ebendort zwei Zahlen, die nur sinken dürfen: Umrechnungen Listenplatz/Kennung (`eid(m)`,
   `slot_in(m)`, `sym()`, `dev()`, `slot_of_handle`, `handle_at`) und EWF-Begriffe ausserhalb `msformat` (`KindCode`,
   `kind_name`, `field_kind` …).
@@ -73,7 +74,7 @@ der Engine in `docs/kloxy-engine-plan.md`. Mit dem Nutzer Deutsch (Schweiz, ohne
 - **Leiter sind Elemente** (Etappe E2.4, Regel M4): `Sheet::conductors` (Stücke, Verlauf, Enden `kxmodel::End`:
   Anschluss, Verbindungspunkt, Durchgang, Stoss, auf Leitung ohne Punkt, frei) und `Sheet::nets` (`net_of`,
   `conductor_of`, `conductors_at`). Bei EWF liest `msformat::session::nets::conductors` sie aus der Geometrie, nach
-  denselben Regeln wie die Netze; `msformat/tests/conductors.rs` vergleicht beide. Was eine Leitung verbindet, aus den
+  denselben Regeln wie die Netze; `msformat/tests/it/netze/leiter.rs` vergleicht beide. Was eine Leitung verbindet, aus den
   Enden lesen, nicht aus Abständen zwischen Punkten.
 - **Werkzeuge und Befehle stehen in Registern** (Etappe E3): ein Werkzeug der KI in `msproject::agent_tools::tools()`
   (auf dem Schema) oder `mscore::ai::register::tools()` (Laufzeit), mit getipptem Argument (`serde` + `schemars`,
