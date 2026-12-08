@@ -79,6 +79,14 @@ textarea {
   cursor: default;
   padding-right: 4px;
 }
+/* beim Ziehen eines Tabs: wo er in der Leiste hinkäme (shell/SheetArea.tsx, dragTab) */
+.sheet-tab-mark {
+  position: fixed;
+  z-index: 60;
+  width: 2px;
+  pointer-events: none;
+  background: var(--select);
+}
 .sheet-tab-x {
   display: inline-flex;
   align-items: center;

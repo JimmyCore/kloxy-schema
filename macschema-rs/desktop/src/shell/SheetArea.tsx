@@ -18,7 +18,7 @@ import { applyFlags, refreshSheets, store, useUi, view, workspaceOf } from "../s
 import { openContextMenu, openLocalMenu } from "./ContextMenu";
 import { HScroll } from "./HScroll";
 import { syncPage } from "./panels/projectUi";
-import { activateSheetTab, closeSheetTab, detachAtCursor, retargetSheetTab, sheetTabs, useSheetTabs } from "./sheetTabs";
+import { activateSheetTab, closeSheetTab, detachAtCursor, moveSheetTab, retargetSheetTab, sheetTabs, useSheetTabs } from "./sheetTabs";
 
 /** Formularfeld direkt auf dem Blatt bearbeiten (Eingabe über der Ansicht, Ergebnis über den Kernbefehl `form.field`). */
 export const fieldEditor = (c: SheetController) => (f: Parameters<SheetController["onEditField"]>[0], page: number) =>
@@ -171,19 +171,54 @@ export function activateDocked() {
   if (c && view.sheet !== c) activate(c);
 }
 
-/** Tab aus der Leiste ziehen: weiter als `OUT` Pixel ausserhalb losgelassen, kommt er in ein eigenes Fenster. */
+/** Weiter als so viele Pixel über oder unter der Leiste losgelassen, kommt ein Tab in ein eigenes Fenster. */
 const OUT = 40;
-function dragOut(e: React.MouseEvent, tab: SheetTab, bar: HTMLElement) {
+/** Erst ab so vielen Pixeln seitwärts ist es ein Verschieben (sonst ein Klick). */
+const SLOP = 4;
+
+/** Wohin ein Tab in der Leiste käme, wenn er bei `x` losgelassen würde: vor welchen Tab (`null` = ans Ende) und wo der
+ *  Strich steht; `null`, wenn er dort schon steht. */
+function dropAt(bar: HTMLElement, id: string, x: number): { before: string | null; x: number } | null {
+  const els = [...bar.querySelectorAll<HTMLElement>("[data-sheet-tab]")].filter((el) => el.dataset.sheetTab !== ALL_ID);
+  const i = els.findIndex((el) => {
+    const r = el.getBoundingClientRect();
+    return x < (r.left + r.right) / 2;
+  });
+  const before = i < 0 ? null : els[i].dataset.sheetTab!;
+  const self = els.findIndex((el) => el.dataset.sheetTab === id);
+  if (before === id || (self >= 0 && (els[self + 1]?.dataset.sheetTab ?? null) === before)) return null;
+  const r = (i < 0 ? els[els.length - 1] : els[i])?.getBoundingClientRect();
+  return r ? { before, x: i < 0 ? r.right : r.left } : null;
+}
+
+/** Tab ziehen: in der Leiste umordnen (Strich zeigt die Stelle), weit darüber oder darunter losgelassen lösen. */
+function dragTab(e: React.MouseEvent, tab: SheetTab, bar: HTMLElement) {
   if (tab.id === ALL_ID) return;
   const r = bar.getBoundingClientRect();
   const outside = (y: number) => y < r.top - OUT || y > r.bottom + OUT;
+  const x0 = e.clientX;
+  let moving = false;
+  let drop: ReturnType<typeof dropAt> = null;
+  const mark = document.createElement("div");
+  mark.className = "sheet-tab-mark";
+  Object.assign(mark.style, { top: `${r.top}px`, height: `${r.height}px`, display: "none" });
+  document.body.append(mark);
   const prev = document.body.style.cursor;
-  const move = (m: MouseEvent) => (document.body.style.cursor = outside(m.clientY) ? "copy" : prev);
+  const move = (m: MouseEvent) => {
+    moving ||= Math.abs(m.clientX - x0) > SLOP;
+    const out = outside(m.clientY);
+    drop = moving && !out ? dropAt(bar, tab.id, m.clientX) : null;
+    mark.style.display = drop ? "" : "none";
+    if (drop) mark.style.left = `${drop.x - 1}px`;
+    document.body.style.cursor = out ? "copy" : prev;
+  };
   const up = (u: MouseEvent) => {
     window.removeEventListener("mousemove", move, true);
     window.removeEventListener("mouseup", up, true);
     document.body.style.cursor = prev;
+    mark.remove();
     if (outside(u.clientY)) void detachAtCursor(tab.id);
+    else if (drop) moveSheetTab(tab.id, drop.before);
   };
   window.addEventListener("mousemove", move, true);
   window.addEventListener("mouseup", up, true);
@@ -248,7 +283,7 @@ export function SheetArea({ boot }: { boot: (c: SheetController) => () => void }
               onMouseDown={(e) => {
                 if (e.button !== 0) return;
                 activateSheetTab(tab.id);
-                if (bar.current) dragOut(e, tab, bar.current);
+                if (bar.current) dragTab(e, tab, bar.current);
               }}
               onAuxClick={(e) => e.button === 1 && tab.id !== ALL_ID && closeSheetTab(tab.id)}
               onContextMenu={(e) => menu(e, tab)}

@@ -2,7 +2,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ALL_ID, activateTab, attachTab, closeTab, detachTab, docked, initialTabs, loadTabs, openTab, pruneTabs, retargetTab, saveTabs, setTabRect, stepTab } from "../src/sheet/tabs.ts";
+import { ALL_ID, activateTab, attachTab, closeTab, detachTab, docked, initialTabs, loadTabs, moveTab, openTab, pruneTabs, retargetTab, saveTabs, setTabRect, stepTab } from "../src/sheet/tabs.ts";
 
 const pages = (s: ReturnType<typeof initialTabs>) => s.tabs.map((t) => t.page);
 const activePage = (s: ReturnType<typeof initialTabs>) => s.tabs.find((t) => t.id === s.active)?.page;
@@ -47,6 +47,21 @@ test("weiterschalten im Kreis", () => {
   assert.equal(s.active, ALL_ID);
   s = stepTab(s, -1);
   assert.equal(activePage(s), 2);
+});
+
+test("verschieben: vor einen Tab oder ans Ende, «alle Blätter» bleibt vorne", () => {
+  let s = openTab(openTab(openTab(initialTabs(), 1), 2), 3);
+  const [a, b, c] = [1, 2, 3].map((p) => idOf(s, p));
+  s = moveTab(s, c, a);
+  assert.deepEqual(pages(s), [null, 3, 1, 2]);
+  s = moveTab(s, c, null);
+  assert.deepEqual(pages(s), [null, 1, 2, 3], "ans Ende");
+  assert.equal(moveTab(s, b, c), s, "schon dort: derselbe Zustand");
+  assert.equal(moveTab(s, a, ALL_ID), s, "nicht vor «alle Blätter»");
+  assert.equal(moveTab(s, ALL_ID, null), s, "«alle Blätter» bleibt");
+  assert.equal(moveTab(s, a, "x"), s, "unbekanntes Ziel");
+  assert.equal(activePage(moveTab(s, a, null)), 3, "der aktive Tab bleibt aktiv");
+  assert.deepEqual(saveTabs(moveTab(s, a, null)).pages, [2, 3, 1], "Reihenfolge wird gemerkt");
 });
 
 test("Blatt-Tab springt auf ein anderes Blatt; hatte ein anderer Tab es, geht der zu", () => {

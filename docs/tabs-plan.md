@@ -83,8 +83,14 @@ Prüfstand der App.
   gehen darum über `shell/sheetWire.ts` (`pack`/`unpack`), sonst käme im Fenster `{}` an.
 - T2 in main (3358dff, 8.12.2026).
 
+### Umordnen (8.12.2026, Zweig `tabs-t3`)
+
+- Tab in der Leiste seitwärts ziehen (ab 4 px): ein Strich zeigt, wo er hinkommt; loslassen ordnet um
+  (`moveTab`, «Alle Blätter» bleibt vorne). Weit über oder unter der Leiste losgelassen löst ihn wie bisher.
+- Geprüft in einer getrennten Instanz mit echten Mausereignissen: vor einen Tab, ans Ende, Klick ordnet nicht um, vor
+  «Alle Blätter» landet er dahinter, die Reihenfolge kommt nach dem Neustart wieder.
+
 ## Offen
 
 - Doppelt öffnen: Heute wird der vorhandene Tab aktiv. Soll ein Blatt auch zweimal offen sein können (z. B. zwei
   Ausschnitte desselben Blatts)? Nicht in T1.
-- Tab ziehen, um die Reihenfolge zu ändern: T1 nur, wenn es mit der Leiste einfach geht, sonst danach.
