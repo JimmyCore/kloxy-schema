@@ -24,15 +24,12 @@ der Engine in `docs/kloxy-engine-plan.md`. Mit dem Nutzer Deutsch (Schweiz, ohne
   während der Arbeit `-Crate msproject` (nur diese Crates, unter 1 min); vor jedem Commit ohne Schalter (Formatierung,
   Clippy, alle Tests, TypeScript, ~3 min); vor dem Merge nach main `-Tief` (dazu die tiefen Proben `tief_…`).
   `-Schnell` ohne Tests. Erst wenn die Stufe vor dem Commit durchläuft, ist etwas fertig.
-- Tests: fehlende Testdaten sind ein Fehler, nicht still überspringen; Rasterproben und «alle Blätter» heissen
-  `tief_…` mit `#[ignore = "tief: …"]`; ein Test über 5 s ist entweder Fach (dann schneller machen) oder eine tiefe
-  Probe. Vor einem neuen Test im Bereich suchen, ob es schon einen gibt.
-- Testhilfe `kxtest` (dev-dependency): `kxtest::Projekt::mehrzweckhalle(tag)` als Arbeitskopie (als `_p` halten),
-  `kxtest::vendor(…)` bricht laut ab, wenn Daten fehlen. Eigener Firmenordner nur mit
-  `mscore::projdata::CompanyDirHere::enter(ordner)`, nie `set_company_dir` in Tests. Die Sperrklinke
-  `kxtest/tests/sperrklinke.rs` zählt stille Überspringer, eigene `copy_dir` und Testdateien mit `Schema_A3`:
-  angefasste Testdateien umstellen. Fachtests laufen auf der Mehrzweckhalle (fehlt ihr etwas, baut der Test es
-  auf), `Schema_A3` nur für die EWF-Kompatibilität in `msformat` (Stand: `docs/test-plan.md` 4c).
+- **Wer Tests schreibt oder ändert, liest zuerst `docs/test-regeln.md`** (verbindlich: Ablauf, Testarten, wohin ein
+  Test gehört, Daten, Sperrklinken). Kurz: vorher suchen, ob es den Test gibt; Datei nach Funktion, nie nach Runde
+  (`review…`, `bugjagd`, `loop…` nichts Neues); Fachtests auf der Mehrzweckhalle über
+  `kxtest::Projekt::mehrzweckhalle(tag)` (als `_p` halten), `Schema_A3` nur für die EWF-Kompatibilität in `msformat`;
+  fehlende Daten laut, nie still überspringen; Firmenordner nur mit `CompanyDirHere::enter`; über 5 s ist `tief_…`;
+  angefasste Dateien umstellen und die Grenzen in `kxtest/tests/sperrklinke.rs` senken.
 - Tests und Proben laufen nie mit dem echten `APPDATA` des Nutzers (check.ps1 setzt ein leeres Profil). Eine laufende
   App zum Testen bekommt eigenes `APPDATA` und `WEBVIEW2_USER_DATA_FOLDER`.
 - Messlatte der KI (Etappe E0): `tools\messlatte.ps1` führt feste Aufträge mit echtem Modell aus und schreibt Runden,
@@ -105,5 +102,5 @@ der Engine in `docs/kloxy-engine-plan.md`. Mit dem Nutzer Deutsch (Schweiz, ohne
 
 ## Bauen
 
-- Release: in `macschema-rs\desktop` `npx tauri build` (ergibt `target\release\msdesk.exe` und das MSI). Vorher
-  prüfen, ob `msdesk` läuft; die laufende App des Nutzers nicht ohne Rückfrage beenden.
+- Release: in `macschema-rs\desktop` `npx tauri build` (ergibt `target\release\kloxy.exe` und das MSI). Vorher
+  prüfen, ob `kloxy` (früher `msdesk`) läuft; die laufende App des Nutzers nicht ohne Rückfrage beenden.

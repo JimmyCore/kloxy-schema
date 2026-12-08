@@ -3,6 +3,8 @@
 Stand 2026-12-07. Ziel: Agenten (und Menschen) prüfen ihre Arbeit in Sekunden bis wenigen Minuten statt in einer
 Viertelstunde, kein Test läuft still ins Leere, und für jede Funktion ist klar, wo ihr Test liegt.
 
+Die Regeln, an die sich jede Sitzung hält, stehen in [test-regeln.md](test-regeln.md); hier Befund, Plan und Stand.
+
 Verwandt: [architektur-plan.md](architektur-plan.md) (Kern, Budget-Test), [kloxy-engine-plan.md](kloxy-engine-plan.md)
 (Gleichlauf-Tests, Messlatte, Sperrklinken), [tempo-plan.md](tempo-plan.md).
 

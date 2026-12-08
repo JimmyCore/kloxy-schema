@@ -1,5 +1,5 @@
 // Messlauf (Prüfstand): Laden, Zeichnen, Rundlauf Zeiger → Overlay, Ziehen, Scrollen, Bilder.
-// Start: `msdesk <Schema.ewf> --bench <ergebnis.json>`; schreibt die Datei und beendet das Programm.
+// Start: `kloxy <Schema.ewf> --bench <ergebnis.json>`; schreibt die Datei und beendet das Programm.
 
 import { core, pageTransport, type InputEv, type Workspace } from "./ipc";
 import type { SheetController } from "./sheet";

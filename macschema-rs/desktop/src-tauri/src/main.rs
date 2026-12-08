@@ -1,6 +1,6 @@
 //! kloxy.ai Desktop (Tauri). Dünne Hülle: übersetzt Befehle der Oberfläche in Aufträge an den Kern-Thread.
 //!
-//! Aufruf: `msdesk [Schema.ewf] [--bench Ergebnis.json] [--top] [--page N]`
+//! Aufruf: `kloxy [Schema.ewf] [--bench Ergebnis.json] [--top] [--page N]`
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 

@@ -5,6 +5,11 @@ version.workspace = true
 edition.workspace = true
 publish = false
 
+# Das Programm heisst kloxy.exe (das sehen die Nutzer); das Paket behält seinen Namen bis zur Umbenennung auf kx.
+[[bin]]
+name = "kloxy"
+path = "src/main.rs"
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
