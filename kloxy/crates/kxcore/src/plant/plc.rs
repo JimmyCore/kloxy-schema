@@ -1,12 +1,12 @@
-//! SPS-Hardware als Befehle: Stationen anlegen, Module stecken, Kanäle zuweisen, Brücken setzen,
-//! automatisch belegen. Daten und Prüfungen kommen aus `kxplc`; hier wird nur gelesen, verglichen und im Sidecar
-//! (`KProject::plc`) gespeichert.
+//! PLC hardware as commands: create stations, plug modules, assign channels, set jumpers,
+//! assign automatically. Data and checks come from `kxplc`; here they are only read, compared and saved in the sidecar
+//! (`KProject::plc`).
 //!
-//! Grundsatz: falsche Zuweisungen werden **abgelehnt**, nicht erst später gemeldet (Datenpunkt AO auf AI-Kanal, Pt1000 an
-//! 0–10 V, doppelte Belegung, Analogmodul auf Basisadresse 240 …). `trotzdem=ja` lässt eine abgelehnte Änderung zu; sie
-//! erscheint dann als Befund. Jeder Befehl ist ein Rückgängig-Schritt (der Sidecar-Teil hängt am Schritt).
+//! Principle: wrong assignments are **rejected**, not reported later (data point AO on an AI channel, Pt1000 on
+//! 0–10 V, double use, analogue module on base address 240 …). `trotzdem=ja` allows a rejected change; it
+//! then shows as a finding. Every command is one undo step (the sidecar part belongs to the step).
 //!
-//! Parameter kommen als `schlüssel=wert;…` (siehe je Funktion). `station=` nimmt die Nummer oder das Kennzeichen.
+//! Parameters come as `key=value;…` (see each function). `station=` takes the number or the tag.
 
 use crate::base::args::{get, parse_args, yes};
 use crate::commands::CommandOut;
@@ -14,26 +14,33 @@ use crate::out::out;
 use crate::plant::io::{ensure_kp, invalidate, save_kp};
 use crate::workspace::Workspace;
 use kxmodel::Field;
+use kxplant::plc::native::{derive, Derived};
+use kxplant::plc::plug::{plug, station_errors, PLUG_CHECKS};
 use kxplc::catalog::{family, Filter, FAMILIES};
 use kxplc::check::{check, CheckContext, Finding, Severity};
 use kxplc::layout::layout;
-use kxplc::{auto_assign, check_use, AutoOptions, Catalog, ChannelUse, Demand, IoClass, ModuleKind, ModuleType, Placed, PlcProject, Signal, Station};
+use kxplc::{auto_assign, check_use, AutoOptions, Catalog, ChannelUse, Demand, IoClass, ModuleKind, ModuleType, PlcProject, Signal, Station};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-// ------------------------------------------------------------------ Katalog
+/// PLC data derived from the drawing of the open project.
+pub(crate) fn derived(w: &Workspace, cat: &Catalog) -> Option<Derived> {
+    derive(w.session.as_ref()?, cat)
+}
 
-/// Ordner der firmeneigenen Moduldaten: `<Firma>/SPS`.
+// ------------------------------------------------------------------ Catalog
+
+/// Folder of the company's own module data: `<company>/SPS`.
 pub fn company_plc_dir() -> std::path::PathBuf {
     crate::base::settings::company_dir().join("SPS")
 }
 
-/// Mitgelieferte Herstellerdaten plus die eigenen der Firma (gleiche Bestellnummer ersetzt).
+/// Shipped manufacturer data plus the company's own (the same order number replaces).
 pub fn plc_catalog() -> Catalog {
     Catalog::with_company(&company_plc_dir()).0
 }
 
-/// Kurzangaben eines Modells für Listen und die Suche.
+/// Summary of a model for lists and search.
 #[derive(Serialize, Clone, Debug)]
 pub struct ModuleSummary {
     pub typ: String,
@@ -75,7 +82,7 @@ fn lifecycle(m: &ModuleType) -> String {
     }
 }
 
-/// Suche im Modulkatalog. `family` beschränkt auf das, was in eine Station dieser Familie passt.
+/// Search in the module catalog. `family` limits to what fits into a station of that family.
 pub fn catalog_search(query: &str, family_id: Option<&str>, kind: Option<&str>, class: Option<&str>, signal: Option<&str>, with_old: bool) -> Vec<ModuleSummary> {
     let cat = plc_catalog();
     let f = Filter {
@@ -96,16 +103,16 @@ pub fn catalog_search(query: &str, family_id: Option<&str>, kind: Option<&str>, 
     cat.search(query, &f).into_iter().map(summary).collect()
 }
 
-/// Ein Modell mit allen Daten (Klemmen, Kanäle, Stellungen, Regeln, Quelle).
+/// A model with all data (terminals, channels, settings, rules, source).
 pub fn module_detail(typ: &str) -> Option<ModuleType> {
     plc_catalog().get(typ).cloned()
 }
 
-// ------------------------------------------------------------------ Soll aus dem Anlagenmodell
+// ------------------------------------------------------------------ Demand from the plant model
 
-/// Datenpunkte des Anlagenmodells, die einen Kanal brauchen (DI/DO/AI/AO; Bus-Datenpunkte nicht). Das Signal kommt
-/// aus dem Produkt des Aggregats, aber nur für Datenpunkte, zu deren Klasse es passt (ein 0–10-V-Ventil gibt seinem
-/// Stellbefehl das Signal, nicht der Störmeldung).
+/// Data points of the plant model that need a channel (DI/DO/AI/AO; not bus data points). The signal comes
+/// from the product of the unit, but only for data points whose class it fits (a 0–10 V valve gives its
+/// control command the signal, not the fault message).
 pub fn demands(w: &Workspace) -> Vec<Demand> {
     let Some(kp) = w.kp.as_ref() else { return Vec::new() };
     if kp.plant.aggregates.is_empty() {
@@ -130,7 +137,7 @@ pub fn demands(w: &Workspace) -> Vec<Demand> {
     out
 }
 
-// ------------------------------------------------------------------ Übersicht für die Oberfläche
+// ------------------------------------------------------------------ Overview for the UI
 
 #[derive(Serialize, Clone, Debug)]
 pub struct TermView {
@@ -155,7 +162,7 @@ pub struct ChannelView {
     pub address: Option<u32>,
     pub terminals: Vec<TermView>,
     pub reference: Vec<String>,
-    /// Signalarten als (Code, Text)
+    /// Signal kinds as (code, text)
     pub signals: Vec<(String, String)>,
     /// `fest`, `bruecke`, `dip`, `software`
     pub config: String,
@@ -163,13 +170,13 @@ pub struct ChannelView {
     pub setting: Option<String>,
     pub manual: bool,
     pub uses: Vec<UseView>,
-    /// schwerster Befund am Kanal: `fehler`, `warnung`, `hinweis`
+    /// worst finding on the channel: `fehler`, `warnung`, `hinweis`
     pub state: Option<Severity>,
-    /// wo die Kanal-Box gezeichnet ist („12.3“), leer: nicht gezeichnet
+    /// where the channel box is drawn ("12.3"), empty: not drawn
     pub drawn: String,
 }
 
-/// Eine Stellung eines Kanals (Brücke, DIP) mit den Signalen und wie sie am Modul gemacht wird.
+/// A setting of a channel (jumper, DIP) with its signals and how it is made on the module.
 #[derive(Serialize, Clone, Debug)]
 pub struct OptionView {
     pub key: String,
@@ -177,7 +184,7 @@ pub struct OptionView {
     pub detail: String,
 }
 
-/// Eine Einstellung des ganzen Moduls (Abschlusswiderstand, Zusatzmodul auf Port x.1, Protokoll …).
+/// A setting of the whole module (termination, add-on module on port x.1, protocol …).
 #[derive(Serialize, Clone, Debug)]
 pub struct SettingView {
     pub key: String,
@@ -192,12 +199,12 @@ pub struct SettingView {
     pub note: String,
 }
 
-/// Ein Kommunikationsport mit seinen Klemmen, beschriftet nach den Einstellungen.
+/// A communication port with its terminals, labelled after the settings.
 #[derive(Serialize, Clone, Debug)]
 pub struct PortView {
     pub name: String,
     pub protocol: String,
-    /// logische Portnummer der CPU (Saia: Steckplatz n → 1n0 / 1n1)
+    /// logical port number of the CPU (Saia: slot n → 1n0 / 1n1)
     pub logical: Option<String>,
     pub terminals: Vec<TermView>,
 }
@@ -213,7 +220,7 @@ pub struct ModuleView {
     pub connector: String,
     pub settings: Vec<SettingView>,
     pub ports: Vec<PortView>,
-    /// wo die Kartenübersicht gezeichnet ist, leer: nicht gezeichnet
+    /// where the card overview is drawn, empty: not drawn
     pub drawn: String,
 }
 
@@ -239,10 +246,10 @@ pub struct StationView {
     pub rio: bool,
     pub provisional: bool,
     pub slots: Vec<SlotView>,
-    /// je Klasse (DI, DO, AI, AO): belegt, vorhanden
+    /// per class (DI, DO, AI, AO): used, available
     pub usage: Vec<(IoClass, usize, usize)>,
     pub state: Option<Severity>,
-    /// wo das Stationssymbol gezeichnet ist, leer: nicht gezeichnet
+    /// where the station symbol is drawn, empty: not drawn
     pub drawn: String,
 }
 
@@ -253,7 +260,7 @@ pub struct DemandView {
     pub class: IoClass,
     pub signal: Option<String>,
     pub text: String,
-    /// wo der Datenpunkt liegt: Kennzeichen Modul und Kanal
+    /// where the data point is: module tag and channel
     pub placed: Option<String>,
 }
 
@@ -265,16 +272,16 @@ pub struct PlcOverview {
     pub families: Vec<(String, String)>,
     pub errors: usize,
     pub warnings: usize,
-    /// das gewählte SPS-Symbol im Blatt (Verknüpfen)
+    /// the selected PLC symbol on the page (linking)
     pub selected: Option<PlcSelection>,
-    /// gezeichnete Stationen und Karten ohne SPS-Daten (lassen sich übernehmen)
+    /// drawn stations and cards without PLC data (can be adopted)
     pub orphans: usize,
-    /// Prinzipblätter mit SPS-Symbolen (dort sind sie keine Geräte)
+    /// principle pages with PLC symbols (there they are not devices)
     pub on_principle: Vec<i64>,
-    /// Kanal-Boxen im Schema ohne Kanal
-    pub loose: Vec<super::plcdraw::LooseBox>,
-    /// SPS aus Kartenblättern in EWF Darstellung gelesen: Datenpunkt und Funktionstext stehen in der Zeichnung,
-    /// Gerät, Signal und Brücke nicht
+    /// channel boxes in the schematic without a channel
+    pub loose: Vec<kxplant::plc::drawn::LooseBox>,
+    /// PLC read from card pages in EWF representation: data point and function text are in the drawing,
+    /// device, signal and jumper are not
     pub native: bool,
 }
 
@@ -282,17 +289,17 @@ fn worst<'a>(fs: impl Iterator<Item = &'a Finding>) -> Option<Severity> {
     fs.map(|f| f.severity).min()
 }
 
-/// Alles für den Reiter „Steuerung“: Stationen mit Steckplätzen, Modulen und Kanälen, Befunde, offene Datenpunkte.
+/// Everything for the "Steuerung" tab: stations with slots, modules and channels, findings, open data points.
 pub fn overview(w: &Workspace) -> PlcOverview {
     let cat = plc_catalog();
-    // Schema mit Karten in EWF eigener Darstellung: die SPS-Daten kommen aus der Zeichnung
-    let native = super::plcnative::derive(w, &cat);
+    // schematic with cards in EWF's own representation: the PLC data comes from the drawing
+    let native = derived(w, &cat);
     let proj = native.as_ref().map(|d| d.proj.clone()).unwrap_or_else(|| w.kp.as_ref().map(|k| k.plc.clone()).unwrap_or_default());
     let dem = demands(w);
     let mut findings = check(&cat, &proj, &CheckContext { demands: &dem, wired: &[], reserve_pct: None });
     if let Some(d) = &native {
         for m in &d.mismatches {
-            // Kanalzeilen einer Karte liegen in derselben Spalte: dort sagen Karte und Kanal mehr als die Lage
+            // channel rows of a card are in the same column: there card and channel say more than the location
             let wo = if m.side == "Box" { format!("Box /{}", m.lage) } else { format!("Kanalzeile {} {}", proj.station(m.station).map(|s| s.module_tag(m.slot)).unwrap_or_default(), m.channel) };
             let mut f = Finding::new("PLC030", Severity::Warning, format!("{wo} zeigt einen alten Text: {}.", m.fields.join(", "))).at(m.station, Some(m.slot), Some(&m.channel));
             f.fix = Some(kxplc::check::Fix { label: "Nachführen".into(), command: "plc.refresh".into(), arg: String::new() });
@@ -303,7 +310,7 @@ pub fn overview(w: &Workspace) -> PlcOverview {
     let mut stations = Vec::new();
     for st in &proj.stations {
         let mut l = layout(&cat, st);
-        // aus der Zeichnung: Karten, deren Steckplatz CPU und Träger (noch) nicht zeigen, stehen trotzdem da
+        // from the drawing: cards whose slot the CPU and holders do not show (yet) are listed anyway
         if native.is_some() {
             for pm in &st.modules {
                 if !l.slots.iter().any(|s| s.slot == pm.slot) {
@@ -386,7 +393,7 @@ pub fn overview(w: &Workspace) -> PlcOverview {
                     .enumerate()
                     .map(|(i, port)| {
                         let protocol = port.variants.iter().find(|v| values.get(&port.select) == Some(&v.value)).map(|v| v.protocol.clone()).unwrap_or_else(|| port.protocol.clone());
-                        // Saia PCD3.F2xx: Steckplatz n hat die logischen Ports 1n0 (x.0) und 1n1 (x.1)
+                        // Saia PCD3.F2xx: slot n has the logical ports 1n0 (x.0) and 1n1 (x.1)
                         let logical = (m.kind == ModuleKind::Comm && st.family == "saia.pcd3" && port.name.starts_with("x.")).then(|| format!("Port 1{}{}", s.slot, i));
                         let terminals = port.terminals.iter().map(|t| TermView { id: t.clone(), label: m.terminal_label(t, values).unwrap_or_default(), role: String::new() }).collect();
                         PortView { name: port.name.clone(), protocol, logical, terminals }
@@ -463,11 +470,11 @@ pub fn overview(w: &Workspace) -> PlcOverview {
     }
 }
 
-// ------------------------------------------------------------------ Änderungen
+// ------------------------------------------------------------------ Changes
 
-/// E/A-Belegung eines Schemas mit Kartenblättern: Datenpunkt und Funktionstext stehen in der Kanalzeile (`sTx1`, `sTx3`);
-/// die Box zieht mit (`Session::set_object_text`). Ein Rückgängig-Schritt.
-fn assign_native(w: &mut Workspace, d: &super::plcnative::Derived, args: &[(String, String)]) -> CommandOut {
+/// I/O assignment of a schematic with card pages: data point and function text are in the channel row (`sTx1`, `sTx3`);
+/// the box follows (`Session::set_object_text`). One undo step.
+fn assign_native(w: &mut Workspace, d: &Derived, args: &[(String, String)]) -> CommandOut {
     let plan = (|| -> Result<(kxmodel::PlacementId, Field, String, String), String> {
         let id = station_id(&d.proj, args)?;
         let slot = slot_arg(args, &["steckplatz", "slot", "platz"])?.unwrap_or(0);
@@ -490,7 +497,7 @@ fn assign_native(w: &mut Workspace, d: &super::plcnative::Derived, args: &[(Stri
     let found = w.session.as_mut().and_then(|s| {
         let (pg, _) = s.locate(row)?;
         let m = s.model(pg)?;
-        // die Kanalzeile steht meist in einer gesperrten Gruppe
+        // the channel row is usually in a locked group
         let t = m.dev_texts().chain(m.locked_devices.iter().flat_map(|d| &d.texts)).filter(|t| t.placement == Some(row) && t.field == field).min_by_key(|t| (m.pos_of(t.id), t.id))?;
         Some((pg, t.id))
     });
@@ -503,15 +510,15 @@ fn assign_native(w: &mut Workspace, d: &super::plcnative::Derived, args: &[(Stri
     out(w, true, format!("{what}: {}", if wert.is_empty() { "geleert".to_string() } else { wert }), vec![])
 }
 
-/// Ein Schritt an der SPS-Hardware: Rückgängig-Punkt mit Sidecar, `f` auf einer Kopie, bei Erfolg übernehmen und
-/// speichern. Fehler lassen alles, wie es war.
+/// A step on the PLC hardware: undo point with sidecar, `f` on a copy, on success take it over and
+/// save. Errors leave everything as it was.
 fn edit(w: &mut Workspace, f: impl FnOnce(&Catalog, &mut PlcProject) -> Result<String, String>) -> CommandOut {
     if !w.is_open() || !ensure_kp(w) {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
     let cat = plc_catalog();
-    // Schema mit Kartenblättern in EWF Darstellung: die Zeichnung gilt, das Datenmodell ist nur abgeleitet
-    if let Some(d) = super::plcnative::derive(w, &cat) {
+    // schematic with card pages in EWF representation: the drawing rules, the data model is only derived
+    if let Some(d) = derived(w, &cat) {
         let mut proj = d.proj.clone();
         return match f(&cat, &mut proj) {
             Err(e) => out(w, false, e, vec![]),
@@ -549,7 +556,7 @@ fn edit(w: &mut Workspace, f: impl FnOnce(&Catalog, &mut PlcProject) -> Result<S
             if let Err(e) = save_kp(w) {
                 msg = format!("{msg} {e}");
             }
-            // gezeichnete SPS-Symbole folgen den Daten (Texte, Adressen, Verweise)
+            // drawn PLC symbols follow the data (texts, addresses, references)
             let n = super::plcdraw::sync(w);
             if n > 0 {
                 msg = format!("{msg} Schema nachgeführt.");
@@ -587,17 +594,12 @@ fn forced(args: &[(String, String)]) -> bool {
     get(args, &["trotzdem", "erzwingen"]).is_some_and(yes)
 }
 
-/// Fehler einer Station (nur diese Codes), als Text für die Ablehnung.
-fn station_errors(cat: &Catalog, proj: &PlcProject, id: u32, codes: &[&str]) -> Vec<String> {
-    check(cat, proj, &CheckContext::default()).into_iter().filter(|f| f.station == Some(id) && f.severity == Severity::Error && codes.contains(&f.code)).map(|f| f.message).collect()
-}
-
-/// `plc.station`: `aktion=neu|aendern|loeschen`. Neu: `familie=saia.pcd3;kopf=PCD3.M5540;kennzeichen=-A1;name=…;traeger=PCD3.C100,PCD3.C200;bus=11`.
-/// Ändern: `station=-A1` und die zu ändernden Felder (`traeger=` leer entfernt alle Träger).
+/// `plc.station`: `aktion=neu|aendern|loeschen`. New: `familie=saia.pcd3;kopf=PCD3.M5540;kennzeichen=-A1;name=…;traeger=PCD3.C100,PCD3.C200;bus=11`.
+/// Change: `station=-A1` and the fields to change (empty `traeger=` removes all holders).
 pub fn station(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let args = parse_args(arg);
     let action = get(&args, &["aktion", "action"]).unwrap_or("neu").to_lowercase();
-    // Schema mit Kartenblättern: eine neue Station ist ihre CPU im Schema
+    // schematic with card pages: a new station is its CPU in the schematic
     if matches!(action.as_str(), "neu" | "anlegen") && super::plcnatdraw::is_native(w) {
         let typ = get(&args, &["kopf", "cpu", "typ", "modul"]).map(str::trim).unwrap_or("").to_string();
         return super::plcnatdraw::card_or_cpu(w, Some(&format!("typ={typ}")));
@@ -676,52 +678,16 @@ pub fn station(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     })
 }
 
-const PLUG_CHECKS: [&str; 6] = ["PLC001", "PLC002", "PLC003", "PLC004", "PLC006", "PLC025"];
-
-/// Steckt ein Modul in eine Station: in `slot` oder den ersten passenden freien Steckplatz. Prüft wie `plc.module`.
-/// Gibt Steckplatz und Meldung zurück.
-pub(crate) fn plug(cat: &Catalog, proj: &mut PlcProject, id: u32, typ: &str, slot: Option<u16>, tag: &str, force: bool) -> Result<(u16, String), String> {
-    let m = cat.get(typ).ok_or_else(|| format!("{typ} ist im Katalog nicht bekannt."))?;
-    let l = layout(cat, proj.station(id).ok_or("Station gibt es nicht.")?);
-    if l.rio {
-        return Err("E-Line-Module haben keine Steckplätze: die Kanäle gehören dem Modul selbst.".into());
-    }
-    let st = proj.station_mut(id).expect("eben geprüft");
-    let slot = match slot {
-        Some(s) => s,
-        None => l
-            .slots
-            .iter()
-            .map(|s| s.slot)
-            .find(|s| {
-                st.module_at(*s).is_none() && m.allowed_slots.is_none_or(|(a, b)| (a..=b).contains(s)) && !(m.is_analogue() && l.slot(*s).and_then(|x| x.base) == Some(kxplc::layout::WATCHDOG_BASE))
-            })
-            .ok_or_else(|| format!("{}: kein passender freier Steckplatz in {}. Modulträger ergänzen oder einen Steckplatz freimachen.", m.typ, st.tag))?,
-    };
-    if let Some(p) = st.module_at(slot) {
-        return Err(format!("Steckplatz {slot} ist mit {} belegt.", p.typ));
-    }
-    st.modules.push(Placed { slot, typ: m.typ.clone(), tag: tag.to_string(), ..Default::default() });
-    st.modules.sort_by_key(|p| p.slot);
-    let stag = st.tag.clone();
-    let errs = station_errors(cat, proj, id, &PLUG_CHECKS);
-    if !errs.is_empty() && !force {
-        return Err(format!("Nicht gesteckt: {}", errs.join(" ")));
-    }
-    let base = l.slot(slot).and_then(|s| s.base).map(|b| format!(", Basisadresse {b}")).unwrap_or_default();
-    Ok((slot, format!("{} in {stag} Steckplatz {slot} gesteckt{base}.", m.typ)))
-}
-
 fn list(v: Option<&str>) -> Vec<String> {
     v.unwrap_or("").split([',', ' ']).map(str::trim).filter(|s| !s.is_empty()).map(str::to_string).collect()
 }
 
 /// `plc.module`: `aktion=stecken|entfernen|umstecken|tauschen;station=-A1;steckplatz=2;typ=PCD3.W340;nach=5;kennzeichen=-A1.2`.
-/// Stecken ohne Steckplatz nimmt den ersten freien.
+/// Plugging without a slot takes the first free one.
 pub fn module(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let args = parse_args(arg);
     let action = get(&args, &["aktion", "action"]).unwrap_or("stecken").to_lowercase();
-    // Schema mit Kartenblättern: eine Karte stecken heisst ihr Kartenblatt zeichnen
+    // schematic with card pages: plugging a card means drawing its card page
     if action == "stecken" && super::plcnatdraw::is_native(w) {
         return super::plcnatdraw::card_sheet(w, arg);
     }
@@ -776,7 +742,7 @@ pub fn module(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
                 let p = st.module_at_mut(slot).ok_or_else(|| format!("Steckplatz {slot} ist leer."))?;
                 let old = std::mem::replace(&mut p.typ, m.typ.clone());
                 p.config.retain(|ch, k| m.channel(ch).is_some_and(|c| c.option(k).is_some()));
-                // Zuordnungen, die auf dem neuen Modul nicht mehr gehen
+                // assignments that no longer work on the new module
                 let snapshot = st.clone();
                 let lost: Vec<(String, String)> = snapshot
                     .uses
@@ -802,14 +768,14 @@ pub fn module(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
 }
 
 /// `plc.assign`: `aktion=zuweisen|loesen;station=-A1;steckplatz=0;kanal=E3;dp=L01.TF21.X01;geraet=-B1;klasse=AI;signal=Pt1000;text=…`.
-/// Klasse und Signal kommen ohne Angabe aus dem Anlagenmodell (Datenpunkt). Eine fehlende Brücke wird gesetzt
-/// (`bruecke=nein` verhindert das). `ersetzen=ja` überschreibt einen belegten Kanal, `verschieben=ja` holt den
-/// Datenpunkt von einem anderen Kanal.
+/// Without values, class and signal come from the plant model (data point). A missing jumper is set
+/// (`bruecke=nein` prevents that). `ersetzen=ja` overwrites a used channel, `verschieben=ja` moves the
+/// data point from another channel.
 pub fn assign(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let args = parse_args(arg);
     let action = get(&args, &["aktion", "action"]).unwrap_or("zuweisen").to_lowercase();
     if matches!(action.as_str(), "aendern" | "ändern") {
-        if let Some(d) = super::plcnative::derive(w, &plc_catalog()) {
+        if let Some(d) = derived(w, &plc_catalog()) {
             return assign_native(w, &d, &args);
         }
     }
@@ -848,7 +814,7 @@ pub fn assign(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
                 let text = get(&args, &["text"]).map(str::to_string).or_else(|| soll.map(|d| d.text.clone())).unwrap_or_default();
                 let m = kxplc::assign::module_type(cat, proj.station(id).expect("station_id prüft"), &l, slot).ok_or_else(|| format!("In Steckplatz {slot} steckt kein Modul."))?;
                 let ch = m.channel(&channel).ok_or_else(|| format!("{} hat keinen Kanal {channel}.", m.typ))?.name.clone();
-                // belegt? anderswo?
+                // used? elsewhere?
                 let elsewhere: Vec<(u32, u16, String)> =
                     proj.find_dp(&dp).into_iter().map(|(a, b, c)| (a, b, c.to_string())).filter(|(a, b, c)| !(*a == id && *b == slot && c.eq_ignore_ascii_case(&ch))).collect();
                 if !elsewhere.is_empty() && !get(&args, &["verschieben"]).is_some_and(yes) {
@@ -861,7 +827,7 @@ pub fn assign(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
                 if !busy.is_empty() && !get(&args, &["ersetzen"]).is_some_and(yes) {
                     return Err(format!("{} {ch} ist mit {} belegt. Mit ersetzen=ja wird ersetzt.", st.module_tag(slot), busy.join(", ")));
                 }
-                // fehlende Brücke selbst setzen, dann prüfen
+                // set a missing jumper, then check
                 let mut note = String::new();
                 let auto_jumper = get(&args, &["bruecke", "brücke"]).is_none_or(yes);
                 let mut findings = check_use(cat, st, slot, &ch, class, signal);
@@ -894,8 +860,8 @@ pub fn assign(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
                 let addr = kxplc::layout::address(&l, slot, m.channel(&ch).map(|c| c.index).unwrap_or(0)).map(|a| format!(" (Adresse {a})")).unwrap_or_default();
                 Ok(format!("{dp} auf {} {ch}{addr}.{note}", stm.module_tag(slot)))
             }
-            // ein Feld einer Zeile der E/A-Belegung: `feld=dp|geraet|text|signal;wert=…`. Ein leerer Datenpunkt löst die
-            // Zeile; ein Feld auf einem freien Kanal legt die Zeile an (Datenpunkt vorläufig „Karte-Kanal“, änderbar).
+            // one field of a row of the I/O assignment: `feld=dp|geraet|text|signal;wert=…`. An empty data point frees the
+            // row; a field on a free channel creates the row (data point "card-channel" for now, changeable).
             "aendern" | "ändern" => {
                 let feld = get(&args, &["feld", "field"]).map(|s| s.trim().to_lowercase()).ok_or("Feld angeben (feld=dp, geraet, text, signal).")?;
                 let wert = get(&args, &["wert", "value"]).unwrap_or("").trim().to_string();
@@ -923,7 +889,7 @@ pub fn assign(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
                 });
                 match feld.as_str() {
                     "dp" | "datenpunkt" => {
-                        // liegt der Datenpunkt anderswo, kommt er hierher (der Nutzer hat ihn hier eingetippt), mit Gerät und Text
+                        // if the data point is elsewhere it comes here (the user typed it here), with device and text
                         let moved = proj
                             .stations
                             .iter()
@@ -983,8 +949,8 @@ pub fn assign(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     })
 }
 
-/// `plc.config`: `station=-A1;steckplatz=0;kanal=E3;stellung=T` (leer: Stellung entfernen); `kanal=E3,E4,E5` setzt mehrere
-/// Kanäle in einem Schritt. Abgelehnt, wenn zugeordnete Datenpunkte mit der neuen Stellung nicht mehr gehen.
+/// `plc.config`: `station=-A1;steckplatz=0;kanal=E3;stellung=T` (empty: remove the setting); `kanal=E3,E4,E5` sets several
+/// channels in one step. Rejected if assigned data points no longer work with the new setting.
 pub fn config(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let args = parse_args(arg);
     edit(w, |cat, proj| {
@@ -1035,8 +1001,8 @@ pub fn config(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     })
 }
 
-/// `plc.auto`: offene Datenpunkte des Anlagenmodells auf freie, passende Kanäle der Station verteilen
-/// (`station=-A1;reserve=10`). Setzt nötige Brücken. Meldet, was keinen Kanal fand.
+/// `plc.auto`: distribute open data points of the plant model onto free, fitting channels of the station
+/// (`station=-A1;reserve=10`). Sets needed jumpers. Reports what found no channel.
 pub fn auto(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let args = parse_args(arg);
     let dem = demands(w);
@@ -1077,8 +1043,8 @@ pub fn auto(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     })
 }
 
-/// `plc.setting`: eine Einstellung des Moduls (Abschlusswiderstand, Zusatzmodul auf Port x.1, Protokoll, Brücken am
-/// E-Line-Bus …): `station=-A1;steckplatz=2;name=abschluss_x.0;wert=geschlossen` (leer: entfernen). E-Line: ohne Steckplatz.
+/// `plc.setting`: a setting of the module (termination, add-on module on port x.1, protocol, jumpers on the
+/// E-Line bus …): `station=-A1;steckplatz=2;name=abschluss_x.0;wert=geschlossen` (empty: remove). E-Line: without a slot.
 pub fn setting(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let args = parse_args(arg);
     edit(w, |cat, proj| {
@@ -1116,7 +1082,7 @@ pub fn setting(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     })
 }
 
-// ------------------------------------------------------------------ Zeichnen
+// ------------------------------------------------------------------ Drawing
 
 pub(crate) use super::plcdraw::apply_bind;
-pub use super::plcdraw::{card, ensure_symbols_now, link, load_principle, on_open, place, plug_selected, refresh, selection, sheet, sync, unlink_selected, ChannelChoice, PlcBind, PlcSelection};
+pub use super::plcdraw::{card, ensure_symbols_now, link, load_principle, on_open, place, plug_selected, refresh, selection, sheet, sync, unlink_selected, ChannelChoice, PlcSelection};

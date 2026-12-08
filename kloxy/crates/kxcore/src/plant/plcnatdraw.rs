@@ -1,28 +1,28 @@
-//! SPS zeichnen in EWF eigener Darstellung:
+//! Drawing the PLC in EWF's own representation:
 //!
-//! * Karte setzen = Kartenblatt: Kartenkörper `MMod_D` und je Kanal eine Kanalzeile `lMod_NNN` (`mod` = Karte, Adresse
-//!   `AS<Station>.Slot<nn>.<DI|DO|AI|AO><nn>`, Klemmen), Bibliothek „Firma SPS“ (Gruppen M und Z);
-//! * eine Box `LAbb_*` aus der Bibliothek wird über „Kanal ▸ Karte ▸ Kanal“ mit einer Kanalzeile verknüpft
-//!   (`Session::plc_link`): Kennzeichen der Karte, Adresse, Texte, Klemmen und Verweise kommen mit.
+//! * placing a card = card page: card body `MMod_D` and one channel row `lMod_NNN` per channel (`mod` = card, address
+//!   `AS<Station>.Slot<nn>.<DI|DO|AI|AO><nn>`, terminals), library "Firma SPS" (groups M and Z);
+//! * a box `LAbb_*` from the library is linked with a channel row through "Kanal ▸ Karte ▸ Kanal"
+//!   (`Session::plc_link`): tag of the card, address, texts, terminals and references come along.
 //!
-//! Die SPS-Daten folgen der Zeichnung (`plcnative::derive`).
+//! The PLC data follows the drawing (`kxplant::plc::native::derive`).
 
 use crate::base::args::{get, parse_args};
 use crate::commands::CommandOut;
 use crate::out::out;
-use crate::plant::plc::{plc_catalog, slot_arg};
+use crate::plant::plc::{derived, plc_catalog, slot_arg};
 use crate::plant::plcdraw::{ChannelChoice, PlcSelection};
-use crate::plant::plcnative::{derive, Derived};
 use crate::workspace::Workspace;
 use kxmodel::Field;
+use kxplant::plc::native::{has_native_cpu, Derived};
 use kxplc::layout::layout;
 use kxplc::{Catalog, Channel, ModuleKind, ModuleType};
 use kxsdk::library::plc as ps;
 
-/// Eine Einheit einer Station, wie sie gezeichnet wird: Typ, Symbol, Einfügepunkt, Steckplatz.
+/// A unit of a station as it is drawn: type, symbol, insertion point, slot.
 type PlacedUnit<'a> = (&'a ModuleType, i64, [f64; 2], u16);
 
-/// Adresse eines Kanals: `AS1.Slot05.AI00` (Nummer innerhalb der Klasse des Kanals auf der Karte).
+/// Address of a channel: `AS1.Slot05.AI00` (number within the channel's class on the card).
 pub fn address(station: u32, slot: u16, m: &ModuleType, c: &Channel) -> String {
     let class = c.kind.main_class();
     let mut same: Vec<&Channel> = m.channels.iter().filter(|x| x.kind.serves(class)).collect();
@@ -31,26 +31,26 @@ pub fn address(station: u32, slot: u16, m: &ModuleType, c: &Channel) -> String {
     format!("AS{station}.Slot{slot:02}.{}{n:02}", class.code())
 }
 
-/// Ob das Schema die SPS in EWF eigener Darstellung führt (mindestens ein Kartenblatt; lose Boxen allein
-/// zählen nicht, die stehen auch in Beispielschemas).
+/// Whether the schematic holds the PLC in EWF's own representation (at least one card page; loose boxes alone
+/// do not count, they are in sample schematics too).
 pub fn is_native(w: &Workspace) -> bool {
     w.session.as_ref().is_some_and(|s| {
         let nat = s.native_plc();
-        !nat.cards.is_empty() || super::plcnative::has_native_cpu(w, &nat)
+        !nat.cards.is_empty() || has_native_cpu(s, &nat)
     })
 }
 
-/// Ob `sym` eine Box (`LAbb_*`) ist.
+/// Whether `sym` is a box (`LAbb_*`).
 pub fn is_box(w: &Workspace, sym: kxmodel::PlacementId) -> bool {
     w.session.as_ref().and_then(|s| s.devices().placement(sym).map(super::plcdraw::native_box)).unwrap_or(false)
 }
 
-/// Kanalzeile einer Kartenübersicht (`lMod_*`).
+/// Channel row of a card overview (`lMod_*`).
 fn is_row(p: &kxmodel::PlacementInfo) -> bool {
     p.role == kxmodel::Role::LinkedPart && p.class == kxmodel::Class::PlcModule
 }
 
-/// Gewählte Box oder Kanalzeile: (Blatt, Symbol). Auch Kanalzeilen in gesperrten Gruppen.
+/// Selected box or channel row: (page, symbol). Also channel rows in locked groups.
 fn selected(w: &Workspace) -> Option<(i64, kxmodel::PlacementId)> {
     let s = w.session.as_ref()?;
     let m = s.model(w.sel_page)?;
@@ -60,12 +60,12 @@ fn selected(w: &Workspace) -> Option<(i64, kxmodel::PlacementId)> {
     (super::plcdraw::native_box(p) || is_row(p)).then_some((w.sel_page, sym))
 }
 
-/// Die gewählte Box: (Blatt, Symbol).
+/// The selected box: (page, symbol).
 pub fn selected_box(w: &Workspace) -> Option<(i64, kxmodel::PlacementId)> {
     selected(w).filter(|(_, s)| is_box(w, *s))
 }
 
-/// Station aus `station=1`, `station=AS1` oder dem Kennzeichen; ohne Angabe die einzige (oder AS1, wenn noch keine).
+/// Station from `station=1`, `station=AS1` or the tag; without a value the only one (or AS1 if there is none yet).
 fn station_arg(d: Option<&Derived>, args: &[(String, String)]) -> Result<u32, String> {
     let stations: Vec<u32> = d.map(|d| d.proj.stations.iter().map(|s| s.id).collect()).unwrap_or_default();
     match get(args, &["station", "as"]).map(str::trim).filter(|s| !s.is_empty()) {
@@ -84,11 +84,11 @@ fn station_arg(d: Option<&Derived>, args: &[(String, String)]) -> Result<u32, St
     }
 }
 
-// ------------------------------------------------------------------ Kartenblatt
+// ------------------------------------------------------------------ Card page
 
-/// Karte setzen: neues Kartenblatt mit Kartenkörper und allen Kanalzeilen (`typ=PCD2.E110`, wahlweise `station=AS1`,
-/// `steckplatz=6`, `blatt=…`, `titel=…`, `formular=…`). Ohne Steckplatz der nächste freie der Station. Ein
-/// Rückgängig-Schritt.
+/// Place a card: new card page with card body and all channel rows (`typ=PCD2.E110`, optionally `station=AS1`,
+/// `steckplatz=6`, `blatt=…`, `titel=…`, `formular=…`). Without a slot the next free one of the station. One
+/// undo step.
 pub fn card_sheet(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let args = parse_args(arg);
     if !w.is_open() {
@@ -105,7 +105,7 @@ pub fn card_sheet(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     if matches!(m.kind, ModuleKind::Cpu | ModuleKind::Holder | ModuleKind::Rio) || m.channels.is_empty() {
         return out(w, false, format!("{} hat keine Kanäle: nur E/A-Karten bekommen ein Kartenblatt.", m.typ), vec![]);
     }
-    let d = derive(w, &cat);
+    let d = derived(w, &cat);
     let station = match station_arg(d.as_ref(), &args) {
         Ok(s) => s,
         Err(e) => return out(w, false, e, vec![]),
@@ -132,7 +132,7 @@ pub fn card_sheet(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     w.mark_side();
     let Some(h) = w.session.as_ref().and_then(|s| s.doc(num)).map(|d| d.header()) else { return out(w, false, "Blatt nicht geladen.", vec![]) };
     let [fx, fy, _, fh] = h.frame;
-    // Kartenkörper links (BMK und Typ stehen links davon), Zeilen von oben nach unten
+    // card body on the left (tag and type are left of it), rows from top to bottom
     let at = [fx + 160.0, fy + fh - 80.0];
     fn load(w: &mut Workspace, id: &str) -> Option<std::rc::Rc<kxewf::library::SymbolFile>> {
         let path = w.book.find(id)?.path.clone();
@@ -172,8 +172,8 @@ pub fn card_sheet(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     o
 }
 
-/// `plc.card` im Schema mit Kartenblättern: E/A-Karte = Kartenblatt; CPU oder Träger an den Zeiger (Gerät mit
-/// Steckplätzen, `MMod_K`/`MGer_K`; die n-te CPU im Schema ist die Station `AS<n>`).
+/// `plc.card` in a schematic with card pages: I/O card = card page; CPU or holder on the pointer (device with
+/// slots, `MMod_K`/`MGer_K`; the n-th CPU in the schematic is station `AS<n>`).
 pub fn card_or_cpu(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let args = parse_args(arg);
     let typ = get(&args, &["typ", "modul", "karte"]).map(str::trim).unwrap_or("").to_string();
@@ -192,7 +192,7 @@ pub fn card_or_cpu(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     o
 }
 
-/// Nächster freier Steckplatz der Station (nach CPU und Trägern, sonst nach der höchsten belegten Nummer).
+/// Next free slot of the station (by CPU and holders, else after the highest used number).
 fn next_slot(cat: &Catalog, d: Option<&Derived>, station: u32) -> u16 {
     let used: Vec<u16> = d.map(|d| d.cards.keys().filter(|(s, _)| *s == station).map(|(_, x)| *x).collect()).unwrap_or_default();
     if let Some(st) = d.and_then(|d| d.proj.station(station)) {
@@ -204,13 +204,13 @@ fn next_slot(cat: &Catalog, d: Option<&Derived>, station: u32) -> u16 {
     used.iter().max().map(|m| m + 1).unwrap_or(0)
 }
 
-// ------------------------------------------------------------------ Box verknüpfen
+// ------------------------------------------------------------------ Linking a box
 
-/// Auswahl für Kontextmenü und Kanalauswahl, wenn eine Box gewählt ist: alle Kanäle aller gezeichneten Karten.
+/// Choice for the context menu and channel choice when a box is selected: all channels of all drawn cards.
 pub fn selection(w: &Workspace) -> Option<PlcSelection> {
     let (page, sym) = selected_box(w)?;
     let cat = plc_catalog();
-    let d = derive(w, &cat);
+    let d = derived(w, &cat);
     let devs = w.session.as_ref()?.devices();
     let r = devs.placement(sym)?;
     let row_of_box = r.master;
@@ -253,13 +253,13 @@ pub fn selection(w: &Workspace) -> Option<PlcSelection> {
     Some(PlcSelection { role: "kanal".into(), page, tag, channel, station, slot, linked: row_of_box.is_some(), shape: String::new(), choices })
 }
 
-/// `plc.link` für eine Box: mit der Kanalzeile `station=1;steckplatz=5;kanal=AI0` verknüpfen. Braucht der Kanal eine
-/// andere Klemmenzahl, wird eine Box der eigenen Bibliothek gegen die passende getauscht (oben/unten bleibt).
+/// `plc.link` for a box: link with the channel row `station=1;steckplatz=5;kanal=AI0`. If the channel needs another
+/// terminal count, a box of the own library is swapped for the fitting one (top/bottom stays).
 pub fn link(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let args = parse_args(arg);
     let Some((_, bx)) = selected_box(w) else { return out(w, false, "Erst eine SPS-Box im Blatt wählen.", vec![]) };
     let cat = plc_catalog();
-    let Some(d) = derive(w, &cat) else { return out(w, false, "Im Schema ist noch keine SPS-Karte gezeichnet (Karte setzen erzeugt das Kartenblatt).", vec![]) };
+    let Some(d) = derived(w, &cat) else { return out(w, false, "Im Schema ist noch keine SPS-Karte gezeichnet (Karte setzen erzeugt das Kartenblatt).", vec![]) };
     let station = match station_arg(Some(&d), &args) {
         Ok(s) => s,
         Err(e) => return out(w, false, e, vec![]),
@@ -290,7 +290,7 @@ pub fn link(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         (ps::BOX_UP_TWO, false) => Some(ps::BOX_UP),
         _ => None,
     };
-    // eigene Texte der Box (z.B. „Betrieb“ aus einer Vorlage) überstehen den Tausch
+    // own texts of the box (e.g. "Betrieb" from a template) survive the swap
     let own: Vec<(&str, String)> = w
         .session
         .as_ref()
@@ -330,7 +330,7 @@ pub fn link(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     out(w, true, format!("Box verknüpft: {tag} {channel}."), vec![])
 }
 
-/// `plc.unlink` für Box oder Kanalzeile: beide Seiten lösen.
+/// `plc.unlink` for a box or channel row: unlink both sides.
 pub fn unlink(w: &mut Workspace) -> CommandOut {
     let Some((_, sym)) = selected(w) else { return out(w, false, "Erst eine SPS-Box oder Kanalzeile wählen.", vec![]) };
     w.checkpoint();
@@ -345,17 +345,17 @@ pub fn unlink(w: &mut Workspace) -> CommandOut {
     out(w, true, "Kanal gelöst.", vec![])
 }
 
-// ------------------------------------------------------------------ Daten → Zeichnung
+// ------------------------------------------------------------------ Data → drawing
 
-/// Änderung der SPS-Daten eines Schemas mit Kartenblättern in die Zeichnung schreiben (die Zeichnung bleibt die
-/// Wahrheit, die SPS-Befehle arbeiten auf ihrem Abbild `d.proj`):
+/// Writes a change of the PLC data of a schematic with card pages into the drawing (the drawing stays the
+/// truth, the PLC commands work on its image `d.proj`):
 ///
-/// * Belegung: Datenpunkt → `tx1`, Funktionstext → `tx3` der Kanalzeile (die Box zieht mit), gelöst = leer;
-/// * Karte umgesteckt: Adressen aller Kanalzeilen (und Boxen) auf den neuen Steckplatz;
-/// * Karte entfernt: Boxen lösen, Kartenkörper und Kanalzeilen löschen.
+/// * assignment: data point → `tx1`, function text → `tx3` of the channel row (the box follows), freed = empty;
+/// * card moved: addresses of all channel rows (and boxes) to the new slot;
+/// * card removed: unlink boxes, delete card body and channel rows.
 ///
-/// CPU, Träger, Kartentyp, Brücken und Einstellungen stehen nicht so im Schema: abgelehnt. Gibt die Zahl der
-/// Änderungen zurück. Der Aufrufer setzt Rückgängig-Punkt und nimmt bei Fehler zurück.
+/// CPU, holders, card type, jumpers and settings are not in the schematic like that: rejected. Returns the number of
+/// changes. The caller sets the undo point and rolls back on error.
 pub fn apply(w: &mut Workspace, cat: &Catalog, d: &Derived, after: &kxplc::PlcProject) -> Result<usize, String> {
     use std::collections::HashMap;
     let before = &d.proj;
@@ -372,7 +372,7 @@ pub fn apply(w: &mut Workspace, cat: &Catalog, d: &Derived, after: &kxplc::PlcPr
     }
     for b in &before.stations {
         let a = after.station(b.id).expect("oben geprüft");
-        // Karte je Symbol: Steckplatz vorher → nachher
+        // card per symbol: slot before → after
         let mut moved: HashMap<u16, u16> = HashMap::new();
         let mut removed: Vec<&kxplc::Placed> = Vec::new();
         for pb in &b.modules {
@@ -389,7 +389,7 @@ pub fn apply(w: &mut Workspace, cat: &Catalog, d: &Derived, after: &kxplc::PlcPr
         if a.modules.iter().any(|pa| pa.sym.is_none() || !b.modules.iter().any(|pb| pb.sym == pa.sym)) {
             return Err("Eine Karte entsteht mit ihrem Kartenblatt (Stecken zeichnet es).".into());
         }
-        // Belegung: vorher/nachher je Kanalzeile
+        // assignment: before/after per channel row
         let row = |slot_before: u16, ch: &str| d.rows.get(&(b.id, slot_before, ch.to_ascii_uppercase())).copied();
         let back: HashMap<u16, u16> = moved.iter().map(|(x, y)| (*y, *x)).collect();
         let mut want: HashMap<kxmodel::PlacementId, (String, String)> = HashMap::new();
@@ -426,7 +426,7 @@ pub fn apply(w: &mut Workspace, cat: &Catalog, d: &Derived, after: &kxplc::PlcPr
                 }
             }
         }
-        // umgesteckt: neue Adressen
+        // moved: new addresses
         for (from, to) in moved.iter().filter(|(x, y)| x != y) {
             drawable = true;
             let Some(pm) = b.modules.iter().find(|p| p.slot == *from) else { continue };
@@ -441,7 +441,7 @@ pub fn apply(w: &mut Workspace, cat: &Catalog, d: &Derived, after: &kxplc::PlcPr
                 }
             }
         }
-        // entfernt: Boxen lösen, Karte und Zeilen löschen
+        // removed: unlink boxes, delete card and rows
         for pm in removed {
             drawable = true;
             let Some(card) = pm.sym else { continue };
@@ -465,8 +465,8 @@ pub fn apply(w: &mut Workspace, cat: &Catalog, d: &Derived, after: &kxplc::PlcPr
     Ok(n)
 }
 
-/// Auswahl um die Kanalzeilen gewählter Kartenkörper (`MMod_D`) auf demselben Blatt erweitern: sie wandern mit der Karte,
-/// wie im Anwenderschema (dort als gesperrte Gruppen). Eine Zeile allein bleibt einzeln wählbar.
+/// Extends the selection by the channel rows of selected card bodies (`MMod_D`) on the same page: they move with the card,
+/// as in the user's schematic (there as locked groups). A row alone stays selectable on its own.
 pub fn with_rows(w: &Workspace, page: i64, mut sel: Vec<kxmodel::ElementId>) -> Vec<kxmodel::ElementId> {
     let Some(s) = w.session.as_ref() else { return sel };
     let Some(d) = s.model(page) else { return sel };
@@ -488,7 +488,7 @@ pub fn with_rows(w: &Workspace, page: i64, mut sel: Vec<kxmodel::ElementId>) -> 
     sel
 }
 
-/// Symbolgruppe (oder das Objekt allein) um das `Symb` des Symbols `sym`: Blatt und Indizes.
+/// Symbol group (or the object alone) around the `Symb` of symbol `sym`: page and indices.
 fn sym_group(s: &mut kxewf::session::Session, sym: kxmodel::PlacementId) -> Option<(i64, Vec<kxmodel::ElementId>)> {
     let (pg, _) = s.locate(sym)?;
     let d = s.model(pg)?;
@@ -496,26 +496,26 @@ fn sym_group(s: &mut kxewf::session::Session, sym: kxmodel::PlacementId) -> Opti
     Some((pg, g.members.clone()))
 }
 
-/// Einfügepunkt des Symbols `sym` auf seinem Blatt.
+/// Insertion point of symbol `sym` on its page.
 fn sym_pt(s: &mut kxewf::session::Session, sym: kxmodel::PlacementId) -> Option<(i64, [f64; 2])> {
     let (pg, _) = s.locate(sym)?;
     s.model(pg)?.group_by_placement(sym).map(|g| (pg, g.at))
 }
 
-/// Kartenverweise (`SPV001`, Teilsymbol der Karte) in die Steckplätze der gezeichneten CPUs der neuen Bibliothek setzen:
-/// je gesteckte Karte einer, im Feld ihres Steckplatzes; ein Verweis an falscher Stelle (umgesteckt) oder ohne Karte
-/// (entfernt) fällt weg. Teil der laufenden Änderung. Gibt die Zahl gesetzter und entfernter Verweise zurück.
+/// Places card references (`SPV001`, part symbol of the card) into the slots of the drawn CPUs of the new library:
+/// one per plugged card, in the field of its slot; a reference in the wrong place (moved) or without a card
+/// (removed) is dropped. Part of the running change. Returns the number of placed and removed references.
 pub fn sync_slot_refs(w: &mut Workspace) -> usize {
     let cat = plc_catalog();
-    let Some(d) = derive(w, &cat) else { return 0 };
+    let Some(d) = derived(w, &cat) else { return 0 };
     let Some(s) = w.session.as_mut() else { return 0 };
-    // gewünscht: Karte → (Blatt, Punkt)
+    // wanted: card → (page, point)
     let mut want: std::collections::BTreeMap<kxmodel::PlacementId, (i64, [f64; 2])> = std::collections::BTreeMap::new();
-    // alle Steckplatzfelder: ein Verweis darin ohne Karte ist übrig (Karte gelöscht)
+    // all slot fields: a reference in there without a card is left over (card deleted)
     let mut cells: Vec<(i64, [f64; 2])> = Vec::new();
     let devs = s.devices();
     for st in &d.proj.stations {
-        // Einheiten mit Steckplätzen: CPU, dann die Träger; Feld je Steckplatz im Bild der Einheit
+        // units with slots: CPU, then the holders; one field per slot in the unit's picture
         let l = layout(&cat, st);
         let syms: Vec<Option<kxmodel::PlacementId>> = std::iter::once(st.sym).chain(d.holder_syms.get(&st.id).into_iter().flatten().map(|h| Some(*h))).collect();
         let mut units: Vec<Option<PlacedUnit>> = Vec::new();
@@ -539,7 +539,7 @@ pub fn sync_slot_refs(w: &mut Workspace) -> usize {
             want.insert(card, (*pg, [at[0] + rel[0], at[1] + rel[1]]));
         }
     }
-    // vorhanden: Verweis → Karte
+    // present: reference → card
     if s.project().is_none() {
         return 0;
     }
@@ -556,7 +556,7 @@ pub fn sync_slot_refs(w: &mut Workspace) -> usize {
             placed.extend(card);
             continue;
         }
-        // nur Verweise, die an einer Karte hingen oder in einem Steckplatzfeld sitzen, verschwinden; freie bleiben
+        // only references that hung on a card or sit in a slot field disappear; free ones stay
         let in_cell = here.is_some_and(|(hp, h)| cells.iter().any(|(pg, c)| *pg == hp && (c[0] - h[0]).abs() < 0.5 && (c[1] - h[1]).abs() < 0.5));
         if card.is_none() && !in_cell {
             continue;
@@ -585,9 +585,9 @@ pub fn sync_slot_refs(w: &mut Workspace) -> usize {
     n
 }
 
-/// Speisung der Karte wie im Anwenderschema: unter der Karte die Schienen L+ und M über das Blatt (Unterbrechungsstellen
-/// an beiden Enden), je Gruppe eine Leitung hinunter: „+“ auf L+, „−“ auf M, „L“ (Eingänge) zu „−“. Andere Klemmen
-/// (COM, GND, Uin) bleiben offen. Gibt die Zahl der Leitungen zurück.
+/// Supply of the card as in the user's schematic: below the card the rails L+ and M across the page (break points
+/// at both ends), one wire down per group: "+" to L+, "−" to M, "L" (inputs) to "−". Other terminals
+/// (COM, GND, Uin) stay open. Returns the number of wires.
 fn supply(w: &mut Workspace, page: i64, card: kxmodel::PlacementId, m: &ModuleType, frame: [f64; 4]) -> usize {
     let label = |id: &str| m.terminals.iter().find(|t| t.id == id).map(|t| t.label.trim().to_string()).unwrap_or_default();
     let pins: Vec<(String, [f64; 2])> = {
@@ -627,7 +627,7 @@ fn supply(w: &mut Workspace, page: i64, card: kxmodel::PlacementId, m: &ModuleTy
         }
     }
     let mut n = 0;
-    // „+“: die Klemme, die der Gruppe „−“ am nächsten liegt (die anderen sind auf der Karte gebrückt)
+    // "+": the terminal closest to the group's "−" (the others are bridged on the card)
     if let Some(p) = plus.last() {
         s.add_wire(page, *p, [p[0], y_plus], &st);
         n += 1;

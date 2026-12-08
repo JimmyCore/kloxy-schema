@@ -1,5 +1,5 @@
-//! Werkzeuge als Zustandsautomaten (Entscheid E4). Eingabe: Zeiger in Blattkoordinaten; Ausgabe: Änderung
-//! und/oder Überlagerung (Vorschau, Fangpunkt, Aufziehrahmen). Die Oberfläche zeichnet nur, was hier herauskommt.
+//! Tools as state machines. Input: pointer in page coordinates; output: a change
+//! and/or an overlay (preview, snap point, drag frame). The UI draws only what comes out here.
 
 use crate::base::geometry::{hit_near, in_rect, snap_grid};
 use crate::workspace::Workspace;
@@ -19,115 +19,115 @@ pub enum Tool {
     Select,
     Line,
     Point,
-    /// Symbol setzen (Id des Symbols steht im Zustand)
+    /// place a symbol (the symbol id is in the state)
     Place,
-    /// Feldabgang setzen (Name des Feldgeräts steht im Zustand)
+    /// place a field branch (the field device name is in the state)
     Feeder,
-    /// Text setzen (Klick wählt die Stelle, die Oberfläche fragt den Text)
+    /// place a text (the click picks the spot, the UI asks for the text)
     Text,
-    /// Klemmen auf Leitungen setzen
+    /// place terminals on wires
     Terminal,
-    /// Mehrfachleitung: Anschlüsse markieren, parallele Leitungen setzen
+    /// multi-wire: mark pins, place parallel wires
     Multi,
-    /// Paket (Abgang, Motorabgang …) unter die Schienen setzen
+    /// place a kit (branch, motor branch …) below the rails
     Kit,
-    /// Verschieben: Basispunkt, Zielpunkt
+    /// move: base point, target point
     Move,
-    /// Formen: Rechteck, Oval, Bogen, Vieleck, Kurve, Pfeil
+    /// shapes: rectangle, oval, arc, polygon, curve, arrow
     Shape,
-    /// Reihe: Auswahl mehrfach im gleichen Abstand einfügen
+    /// array: paste the selection several times at the same distance
     Array,
-    /// Rohr: Medium wählen, Anfang und Ende klicken (Zustand in `ToolState::pipe`)
+    /// pipe: choose the medium, click start and end (state in `ToolState::pipe`)
     Pipe,
-    /// Typical (Gruppe aus Aggregaten und Rohren) mit Vorschau setzen (Kennung in `ToolState::typical`)
+    /// place a typical (group of units and pipes) with a preview (id in `ToolState::typical`)
     Typical,
 }
 
-/// Zustand der Werkzeuge: aktives Werkzeug, Einstellungen, laufender Vorgang.
+/// State of the tools: active tool, settings, running operation.
 pub struct ToolState {
-    /// SPS-Kanal oder Kartenübersicht, die das nächste gesetzte Symbol beschriftet (`plc.place`)
-    pub plc_bind: Option<crate::plant::plc::PlcBind>,
+    /// PLC channel or card overview that labels the next placed symbol (`plc.place`)
+    pub plc_bind: Option<kxplant::plc::plug::PlcBind>,
     pub tool: Tool,
     pub line_mode: LineMode,
     pub grid_snap: bool,
-    /// Fang-Spur (F11)
+    /// snap tracking (F11)
     pub track: bool,
-    /// Raster im Bild zeigen (F7)
+    /// show the grid (F7)
     pub show_grid: bool,
-    /// Paket des Paket-Werkzeugs (Index in `insert::kits()`)
+    /// kit of the kit tool (index into `insert::kits()`)
     pub kit: Option<usize>,
-    /// Autoconnect: offene Vorschläge
+    /// autoconnect: open proposals
     pub auto: Option<crate::draw::autoconnect::AutoLinks>,
-    /// zuletzt angeklicktes gesperrtes Objekt: Blatt, Stand, Objekt
+    /// last clicked locked object: page, revision, object
     pub locked_click: Option<(i64, u64, kxmodel::ElementId)>,
     flip: bool,
     pub(crate) drag: Option<Drag>,
     rubber: Option<(i64, P, P)>,
-    /// laufende Leitung: Blatt und letzter Punkt
+    /// running wire: page and last point
     pub(crate) line_from: Option<(i64, P)>,
-    /// Anfang der laufenden Leitung (Blatt, Punkt): in der Vorschau ein Ring
+    /// start of the running wire (page, point): a ring in the preview
     pub(crate) line_begin: Option<(i64, P)>,
-    /// Stil der laufenden Leitung, wenn sie am Ende oder Abzweig einer bestehenden begann (sonst der Standardstil)
+    /// style of the running wire if it started at the end or branch of an existing one (else the default style)
     pub(crate) line_style: Option<kxewf::style::Style>,
-    /// gesetzte Stücke der laufenden Leitung für den Rückschritt: Blatt, Punkt davor, Nummer des Rückgängig-Schritts
+    /// placed pieces of the running wire for backspace: page, point before, number of the undo step
     pub(crate) line_trail: Vec<(i64, P, u64)>,
-    /// die letzten zwei Klicks der laufenden Leitung: Zeigerort (roh) und Nummer des Rückgängig-Schritts, den der Klick angelegt hat (0 = keiner);
-    /// ein Doppelklick nimmt damit den Punkt seines zweiten Klicks zurück
+    /// the last two clicks of the running wire: pointer spot (raw) and number of the undo step the click created (0 = none);
+    /// with it a double click takes back the point of its second click
     pub(crate) line_downs: Vec<(P, u64)>,
-    /// Symbol, das das Platzier-Werkzeug setzt
+    /// symbol the place tool places
     pub place: Option<String>,
-    /// Artikeltyp, den jedes gesetzte Gerät bekommt («Gerät setzen aus Artikel»)
+    /// article type every placed device gets («Gerät setzen aus Artikel»)
     pub(crate) place_typ: Option<(String, crate::articles::ArtSources)>,
-    /// Feldgerät, das der Feldabgang setzt
+    /// field device the field branch places
     pub feeder: Option<String>,
-    /// Klemmen-Werkzeug: gewählte Leiste (Kennzeichen, z.B. „-X2“) und ob ihre erste Klemme in diesem Werkzeuglauf schon steht
+    /// terminal tool: chosen strip (tag, e.g. "-X2") and whether its first terminal is already placed in this tool run
     pub(crate) term_strip: Option<String>,
     pub(crate) term_started: bool,
-    /// zuletzt gesetztes Symbol: Blatt, Einfügepunkt, Stand danach (ein zweiter Klick an derselben Stelle ohne Änderung dazwischen,
-    /// etwa ein Doppelklick, setzt kein zweites Gerät darauf)
+    /// last placed symbol: page, insertion point, revision after (a second click on the same spot without a change in between,
+    /// like a double click, places no second device on it)
     pub(crate) place_last: Option<PlaceLast>,
-    /// Symbole dieses Feldgeräts aus der Bibliothek (einmal je Gerät gesucht, nicht je Bewegung)
+    /// symbols of this field device from the library (searched once per device, not per move)
     pub(crate) feeder_paths: Option<(String, std::rc::Rc<kxsdk::wiring::feeder::FieldPaths>)>,
-    /// Aggregat-Kette: der nächste Feldabgang wird Gerät dieses Prinzip-Symbols (`pr.chain`)
+    /// unit chain: the next field branch becomes a device of this principle symbol (`pr.chain`)
     pub(crate) chain: Option<crate::plant::chain::ChainSrc>,
-    /// Stelle, an der der nächste Text eingefügt wird
+    /// spot where the next text is inserted
     pub text_at: Option<(i64, P)>,
-    /// Mehrfachleitung: markierte Anschlüsse und Aufziehrahmen
+    /// multi-wire: marked pins and drag frame
     pub multi: Vec<P>,
     pub multi_band: Option<(i64, P)>,
-    /// laufendes Ziehen an einer Leitung
+    /// running drag on a wire
     pub wdrag: Option<crate::draw::wires::WireDrag>,
-    /// Form-Art, erster Punkt (Blatt) und die Punkte eines Vielecks
+    /// shape kind, first point (page) and the points of a polygon
     pub shape: &'static str,
     pub shape_start: Option<(i64, P)>,
     pub poly: Vec<P>,
-    /// laufende Reihe
+    /// running array
     pub array: Option<crate::draw::array::ArrayState>,
-    /// Rohr-Werkzeug: Medium, Optionen und der gesetzte Anfang
+    /// pipe tool: medium, options and the placed start
     pub pipe: Option<crate::plant::principle::PipeTool>,
-    /// Kennung des Typicals, das das Typical-Werkzeug setzt
+    /// id of the typical the typical tool places
     pub typical: Option<String>,
-    /// Symbol-Werkzeug: Drehung in Vierteln (0 bis 3) und Spiegelung des schwebenden Symbols
+    /// symbol tool: rotation in quarters (0 to 3) and mirroring of the floating symbol
     pub place_rot: u8,
     pub place_mirror: bool,
-    /// Symbol in der Stellung (Anschlüsse, Rahmen), Kennzeichen-Vorschau und Verbindungsvorschläge (siehe `draw::place`)
+    /// symbol in its pose (pins, frame), tag preview and connection proposals (see `draw::place`)
     pub(crate) place_geom: Option<std::rc::Rc<crate::draw::place::PlaceGeom>>,
     pub(crate) place_tag: Option<(i64, u64, String, String)>,
     pub(crate) place_auto: Option<(P, Vec<[f64; 4]>)>,
-    /// der Zeiger ruht (Meldung „dwell“ der Oberfläche) in dieser Eingabe
+    /// the pointer rests ("dwell" message of the UI) in this input
     pub(crate) place_settled: bool,
-    /// getippte Länge der laufenden Leitung und letzte Zeigerstelle
+    /// typed length of the running wire and last pointer spot
     pub line_len: String,
     pub line_cursor: P,
-    /// Art des letzten Fangpunkts dieser Eingabe (`snap_point` und `snap_track` setzen sie; `input` meldet sie)
+    /// kind of the last snap point of this input (`snap_point` and `snap_track` set it; `input` reports it)
     pub(crate) snap_kind: std::cell::Cell<crate::draw::snap::SnapKind>,
-    /// Alt gehalten (nur während einer Eingabe): der Fang ist aus, der Zeiger bleibt frei
+    /// Alt held (only during an input): snapping is off, the pointer stays free
     pub(crate) snap_free: std::cell::Cell<bool>,
-    /// diese Objekte sind kein Fangziel (die Leitungen und Punkte am Ende oder Knick, der gerade gezogen wird)
+    /// these objects are no snap target (the wires and points at the end or bend being dragged)
     pub(crate) snap_skip_obj: std::cell::RefCell<Vec<kxmodel::ElementId>>,
-    /// Magnet: der zuletzt gepackte Fangpunkt (verworfen bei Werkzeugwechsel, Abbruch, anderem Blatt, Stand oder Zoom)
+    /// magnet: the last grabbed snap point (dropped on tool change, cancel, other page, revision or zoom)
     pub(crate) snap_hold: std::cell::Cell<Option<crate::draw::snap::Hold>>,
-    /// Erworbene Spurpunkte (Blatt, Punkt): der Zeiger ruhte darauf; von dort laufen Spuren
+    /// acquired tracking points (page, point): the pointer rested on them; tracks run from there
     pub(crate) acquired: Vec<(i64, P)>,
 }
 
@@ -215,7 +215,7 @@ impl ToolState {
     }
 }
 
-/// Zuletzt gesetztes Symbol: Blatt, Einfügepunkt, Stand danach und (Symbol, Drehung, Spiegelung).
+/// Last placed symbol: page, insertion point, revision after and (symbol, rotation, mirroring).
 pub(crate) type PlaceLast = (i64, P, u64, (String, u8, bool));
 
 pub(crate) struct Drag {
@@ -223,13 +223,13 @@ pub(crate) struct Drag {
     pub(crate) start: P,
     pub(crate) moved: Vec<kxmodel::ElementId>,
     pub(crate) d: P,
-    /// Bezugspunkt der Auswahl (erster Anschluss, sonst linke untere Ecke): er landet beim Ziehen auf dem Raster
+    /// reference point of the selection (first pin, else lower left corner): it lands on the grid when dragging
     pub(crate) anchor: Option<P>,
-    /// Der Zeiger hat sich weiter als die Fangtoleranz vom Start entfernt: erst dann bewegt sich die Auswahl
+    /// the pointer moved farther than the snap tolerance from the start: only then does the selection move
     pub(crate) active: bool,
-    /// Start und Zeigerstelle sind schon gefangen (Verschieben-Werkzeug): der Versatz ist genau ihr Abstand, ohne zweites Runden
+    /// start and pointer spot are already snapped (move tool): the offset is exactly their distance, without a second rounding
     pub(crate) exact: bool,
-    /// Anschlüsse und Rahmen der Auswahl an der alten Stelle (Hilfslinien beim Verschieben, siehe `draw::align`)
+    /// pins and frame of the selection at the old spot (guides when moving, see `draw::align`)
     pub(crate) pins: Vec<P>,
     pub(crate) frame: Option<[f64; 4]>,
 }
@@ -241,11 +241,11 @@ pub struct InputEv {
     pub page: i64,
     pub x: f64,
     pub y: f64,
-    /// Fangabstand in Blatteinheiten (hängt vom Zoom ab)
+    /// snap distance in page units (depends on the zoom)
     pub tol: f64,
     #[serde(default)]
     pub shift: bool,
-    /// Alt gehalten: Fang kurz aus
+    /// Alt held: snapping off for a moment
     #[serde(default)]
     pub alt: bool,
     #[serde(default)]
@@ -255,18 +255,18 @@ pub struct InputEv {
 #[derive(Serialize, Default)]
 pub struct DragOut {
     pub d: P,
-    /// Objekte, die die Grundebene während des Ziehens weglässt
+    /// objects the base layer leaves out while dragging
     pub hidden: Vec<kxmodel::ElementId>,
     pub change: Vec<(kxmodel::ElementId, [f64; 4])>,
-    /// neue Leitungsstücke mit dem Objekt, dessen Stil sie übernehmen (keins: `null`)
+    /// new wire pieces with the object whose style they take (none: `null`)
     pub add: Vec<([f64; 4], Option<kxmodel::ElementId>)>,
     pub dots: Vec<(kxmodel::ElementId, P)>,
-    /// Leitungsbearbeitung: die gewählten Stücke nicht mitziehen (der Plan ersetzt sie)
+    /// wire editing: do not drag the selected pieces along (the plan replaces them)
     pub wire: bool,
 }
 
 impl DragOut {
-    /// Vorschau aus einem Plan der Sitzung; `moved` sind die mitgezogenen Objekte.
+    /// Preview from a plan of the session; `moved` are the objects dragged along.
     pub(crate) fn of_plan(d: P, moved: &[kxmodel::ElementId], plan: &WireEdit, wire: bool) -> DragOut {
         let mut hidden: BTreeSet<kxmodel::ElementId> = moved.iter().copied().collect();
         hidden.extend(plan.change.iter().map(|c| c.0));
@@ -282,72 +282,72 @@ pub struct InputOut {
     pub page: i64,
     pub hover: Vec<kxmodel::ElementId>,
     pub selection: Vec<kxmodel::ElementId>,
-    /// Blatt der Auswahl (nicht unbedingt das Blatt unter dem Zeiger, `page`)
+    /// page of the selection (not necessarily the page under the pointer, `page`)
     pub sel_page: i64,
     pub drag: Option<DragOut>,
-    /// Aufziehrahmen (x0, y0, x1, y1); `crossing` = von rechts nach links (berührt genügt)
+    /// drag frame (x0, y0, x1, y1); `crossing` = right to left (touching is enough)
     pub rubber: Option<([f64; 4], bool)>,
-    /// Vorschau der Leitung als Stücke
+    /// preview of the wire as pieces
     pub preview: Vec<[f64; 4]>,
-    /// Fangpunkt unter dem Zeiger
+    /// snap point under the pointer
     pub snap: Option<P>,
-    /// Erworbene Spurpunkte auf diesem Blatt (kleines Kreuz im Bild)
+    /// acquired tracking points on this page (small cross in the picture)
     pub acquired: Vec<P>,
-    /// Art des Fangpunkts (Anschluss, Leitungsende, auf Leitung, Schnittpunkt, Spur, Raster, frei)
+    /// kind of the snap point (pin, wire end, on wire, intersection, track, grid, free)
     pub snap_kind: Option<crate::draw::snap::SnapKind>,
-    /// Symbol-Werkzeug: was ein Klick jetzt täte (Einfügepunkt, Einbinden, Anschlüsse, Kennzeichen), siehe `draw::place`
+    /// symbol tool: what a click would do now (insertion point, splicing in, pins, tag), see `draw::place`
     pub place_plan: Option<crate::draw::place::PlacePlan>,
-    /// Feldabgang-Werkzeug: Lage des Geräts und der Klemmen, die ein Klick setzte (Leitungen in `preview`)
+    /// field branch tool: position of the device and terminals a click would place (wires in `preview`)
     pub feeder: Option<crate::draw::tools_place::FeederPreview>,
-    /// Fang-Spur: Hilfslinien vom Bezugspunkt zum Zeiger
+    /// snap tracking: guides from the reference point to the pointer
     pub tracks: Vec<[f64; 4]>,
-    /// Hilfslinien beim Setzen und Verschieben von Geräten: gleiche Höhe, gleiche Flucht, Mitte eines Pfads (siehe `draw::align`)
+    /// guides when placing and moving devices: same height, same line, middle of a path (see `draw::align`)
     pub guides: Vec<[f64; 4]>,
-    /// Autoconnect: vorgeschlagene Leitungen (Blatt in `auto_page`)
+    /// autoconnect: proposed wires (page in `auto_page`)
     pub auto_links: Vec<[f64; 4]>,
     pub auto_page: i64,
-    /// Text-Werkzeug: die Oberfläche soll den Text erfragen (Blatt steht in `page`)
+    /// text tool: the UI should ask for the text (page is in `page`)
     pub ask_text: Option<P>,
-    /// Mehrfachleitung: markierte Anschlüsse
+    /// multi-wire: marked pins
     pub marks: Vec<P>,
-    /// Griffe der gewählten Leitungen: Punkt und Art (0 Ende oder Knick, 1 Mitte)
+    /// grips of the selected wires: point and kind (0 end or bend, 1 middle)
     pub handles: Vec<(P, u8)>,
-    /// Griff unter dem Zeiger (ein Klick packt ihn)
+    /// grip under the pointer (a click grabs it)
     pub grip_hover: Option<P>,
-    /// Anhaltspunkte der gewählten Geräte: Punkt und Art (0 Anschluss, 1 Rahmenecke), siehe `draw::feedback`
+    /// anchor points of the selected devices: point and kind (0 pin, 1 frame corner), see `draw::feedback`
     pub grips: Vec<(P, u8)>,
-    /// Zeiger im Auswahl-Werkzeug: `move` (lässt sich ziehen), `grip` (Griff einer Leitung), `slide-x`/`slide-y` (Stück seitlich),
-    /// `link` (Feld des Schriftfelds), `locked` (gesperrt); leer: Pfeil
+    /// pointer in the select tool: `move` (can be dragged), `grip` (grip of a wire), `slide-x`/`slide-y` (piece sideways),
+    /// `link` (field of the title block), `locked` (locked); empty: arrow
     pub cursor: Option<&'static str>,
-    /// Feld des Schriftfelds unter dem Zeiger (Hervorhebung), siehe `draw::feedback::FormField`
+    /// field of the title block under the pointer (highlight), see `draw::feedback::FormField`
     pub field: Option<crate::draw::feedback::FormField>,
-    /// ein Klick auf ein Feld des Schriftfelds: dieser Befehl öffnet die Angabe (Blatt-Eigenschaften, Projektdaten, Firmenprofil)
+    /// a click on a field of the title block: this command opens the value (page properties, project data, company profile)
     pub open_cmd: Option<&'static str>,
-    /// ein Klick auf ein Feld, das sich direkt ändern lässt: die Oberfläche öffnet ein Eingabefeld darüber (`form.field`)
+    /// a click on a field that can be changed directly: the UI opens an input over it (`form.field`)
     pub edit_field: Option<crate::draw::feedback::FormField>,
-    /// Reihe: Schritt und Anzahl der Kopien
+    /// array: step and number of copies
     pub array: Option<(P, usize)>,
-    /// Doppelklick auf einen freien Text: Objekt und Text, die Oberfläche öffnet den Änderungsdialog
+    /// double click on a free text: object and text, the UI opens the edit dialog
     pub edit_text: Option<(kxmodel::ElementId, String)>,
-    /// Doppelklick oder Strg+Klick auf einen Verweis: wohin die Ansicht springt (siehe `xlink`)
+    /// double click or Ctrl+click on a reference: where the view jumps (see `xlink`)
     pub goto: Option<crate::draw::xlink::Goto>,
-    /// Text neben dem Zeiger: Länge und Winkel der Leitung oder die getippte Länge
+    /// text next to the pointer: length and angle of the wire or the typed length
     pub hint: Option<String>,
-    /// Leitungswerkzeug: Marken der Vorschau (Start, Verbindungspunkt, Ende am Anschluss, Kreuzung), siehe `draw::linetool`
+    /// wire tool: marks of the preview (start, junction, end at a pin, crossing), see `draw::linetool`
     pub line_marks: Vec<crate::draw::linetool::LineMark>,
-    /// Auswahl-Werkzeug: Enden der Leitung und Anschlüsse des Geräts unter dem Zeiger (offen oder belegt) und eine Zeile Auskunft
+    /// select tool: ends of the wire and pins of the device under the pointer (open or used) and one line of info
     pub hover_marks: Vec<crate::draw::linetool::LineMark>,
     pub hover_text: Option<String>,
-    /// die Vorschau reicht über die Seite hinaus: ein Klick oder Loslassen würde abgelehnt (Regel `OffSheet`, siehe `draw::bounds`)
+    /// the preview reaches beyond the page: a click or release would be rejected (rule `OffSheet`, see `draw::bounds`)
     pub off_sheet: bool,
-    /// nach einer Änderung: neuer Stand
+    /// after a change: new revision
     pub committed: Option<u64>,
     pub message: String,
     pub core_us: u64,
     pub flags: Option<crate::workspace::Flags>,
 }
 
-/// Leitungen, die einem verschobenen Gerät folgen (wie `msedit::sheet::wireui::follow_route`).
+/// Wires that follow a moved device.
 pub fn follow_route(a: P, c: P, axis: bool) -> Vec<P> {
     if axis {
         linemode::route(LineMode::Ortho, false, a, c, &[], 10.0)
@@ -400,8 +400,8 @@ impl Workspace {
         self.tool.grid_snap = on;
     }
 
-    /// Eine Eingabe des Zeigers mit Nachlauf gleich danach (Tests, Skripte). Gibt Überlagerung und gegebenenfalls den
-    /// neuen Stand zurück. Die Oberfläche nimmt [`input_answer`](Self::input_answer).
+    /// One pointer input with the follow-up right after it (tests, scripts). Returns the overlay and, if any, the
+    /// new revision. The UI uses [`input_answer`](Self::input_answer).
     pub fn input(&mut self, ev: InputEv) -> InputOut {
         let t = Instant::now();
         let mut out = self.input_ruled(ev);
@@ -410,8 +410,8 @@ impl Workspace {
             out.committed = Some(self.gen);
             out.flags = Some(self.flags());
         }
-        // wie bei Befehlen (`exec_arg`): was nachgeführt wurde, steht hinter der Meldung des Werkzeugs (die Kennzeichen
-        // darin sind die vor der Pfadregel)
+        // as with commands (`exec_arg`): what was followed up comes after the tool's message (the tags
+        // in it are the ones before the path rule)
         if !f.message.is_empty() {
             out.message = if out.message.is_empty() { f.message } else { format!("{} {}", out.message, f.message) };
         }
@@ -419,9 +419,9 @@ impl Workspace {
         out
     }
 
-    /// Eine Eingabe des Zeigers ohne Nachlauf danach: die Antwort auf das Loslassen wartet nicht auf
-    /// verknüpfte Texte und Verweise, der Kern-Thread holt sie nach (`plant::follow`). Steht noch ein Nachlauf aus, läuft
-    /// er vor jeder Eingabe ausser Bewegungen. `core_us` zählt alles bis zur Antwort.
+    /// One pointer input without a follow-up: the answer to the release does not wait for
+    /// linked texts and references, the core thread catches up on them (`plant::follow`). If a follow-up is pending, it runs
+    /// before every input except moves. `core_us` counts everything up to the answer.
     pub fn input_answer(&mut self, ev: InputEv) -> InputOut {
         let t = Instant::now();
         if !matches!(ev.kind.as_str(), "move" | "leave" | "dwell") {
@@ -432,9 +432,9 @@ impl Workspace {
         out
     }
 
-    /// Eine Eingabe unter den Regeln, für beide Wege (`input` und `input_answer`, den der Oberfläche):
-    /// eine Eingabe, die eine Regel verletzt (Sperre, neben dem Blatt), ist ganz zurückgenommen, die Fachmeldung steht in
-    /// der Antwort. Bewegungen legen keinen Schritt an, dort kostet die Prüfung nur den Zeiger auf die Blätter.
+    /// One input under the rules, for both ways (`input` and `input_answer`, the UI's):
+    /// an input that breaks a rule (lock, beside the page) is rolled back entirely, the domain message is in
+    /// the answer. Moves create no step, there the check only costs the pointer to the pages.
     fn input_ruled(&mut self, ev: InputEv) -> InputOut {
         let (page, tol) = (ev.page, ev.tol);
         let guard = self.rule_guard();
@@ -444,10 +444,10 @@ impl Workspace {
             out.committed = Some(self.gen);
             out.selection = self.sel_ids();
             out.flags = Some(self.flags());
-            // Griffe und Anhaltspunkte wieder an der alten Stelle (nicht dort, wo der abgelehnte Schritt sie hatte)
+            // grips and anchor points back at the old spot (not where the rejected step had them)
             out.off_sheet = false;
             out.drag = None;
-            // der Hover galt dem abgelehnten Stand; die nächste Bewegung bestimmt ihn neu
+            // the hover was for the rejected revision; the next move sets it again
             out.hover.clear();
             out.hover_marks.clear();
             out.hover_text = None;
@@ -456,8 +456,8 @@ impl Workspace {
         out
     }
 
-    /// Wie [`input_answer`](Self::input_answer), für die Brücke: unveränderte grosse Felder leer (`draw::wire::InputWire`).
-    /// `have` ist die Nummer der letzten Antwort, die die Oberfläche bekommen hat.
+    /// Like [`input_answer`](Self::input_answer), for the bridge: unchanged large fields empty (`draw::wire::InputWire`).
+    /// `have` is the number of the last answer the UI received.
     pub fn input_wire(&mut self, ev: InputEv, have: u64) -> crate::draw::wire::InputWire {
         let out = self.input_answer(ev);
         self.input_sent.wire(out, have)
@@ -469,8 +469,8 @@ impl Workspace {
         if self.session.is_none() {
             return out;
         }
-        // nicht-endliche Koordinaten (NaN, inf) kommen nie ins Dokument: Eingabe abweisen, der laufende Vorgang bleibt
-        // und keine absurd grossen (Blattkoordinaten bleiben weit unter 1e9; beim Ziehen liefen sie sonst über, das Dokument bekäme Unendliches)
+        // non-finite coordinates (NaN, inf) never get into the document: reject the input, the running operation stays
+        // and no absurdly large ones (page coordinates stay far below 1e9; else they would overflow when dragging and the document would get infinities)
         if !crate::base::num::all_finite(&[ev.x, ev.y, ev.tol]) || ev.x.abs() > 1e9 || ev.y.abs() > 1e9 {
             self.set_message("Ungültige Zeigerposition (keine endliche Zahl): Eingabe abgewiesen.");
             out.message = self.take_message();
@@ -479,7 +479,7 @@ impl Workspace {
             return out;
         }
         self.prune_acquired();
-        // „dwell“: der Zeiger ruht (Oberfläche, nach etwa 300 ms). Der Punkt darunter wird als Spurpunkt erworben, sonst wie „move“.
+        // "dwell": the pointer rests (UI, after about 300 ms). The point below is acquired as a tracking point, else like "move".
         let ev = if ev.kind == "dwell" {
             self.tool.snap_free.set(ev.alt);
             if self.tool.tool == Tool::Place {
@@ -520,18 +520,18 @@ impl Workspace {
         if self.tool.tool != Tool::Select {
             out.acquired = self.tool.acquired.iter().filter(|a| a.0 == ev.page).map(|a| a.1).collect();
         }
-        // die Auswahl immer mit ihrem eigenen Blatt: über einem anderen Blatt bleibt sie, wo sie ist
+        // the selection always with its own page: over another page it stays where it is
         out.selection = self.sel_ids();
         out.sel_page = self.sel_page;
         if self.tool.tool == Tool::Select && self.sel_page == ev.page {
             out.handles = self.wire_handles(ev.tol);
             out.grips = self.selection_grips(ev.page);
         }
-        // nach dem Loslassen: Hover und Zeiger an der Stelle gleich neu
+        // after the release: hover and pointer at the spot right away
         if self.tool.tool == Tool::Select && ev.kind == "up" {
             self.hover_after(&ev, &mut out);
         }
-        // Zeiger beim Ziehen: die Auswahl verschiebt sich, ein Griff wird gezogen
+        // pointer while dragging: the selection moves, a grip is dragged
         if self.tool.tool == Tool::Select && out.cursor.is_none() {
             if self.tool.wdrag.is_some() {
                 out.cursor = Some("grip");
@@ -543,7 +543,7 @@ impl Workspace {
             out.auto_links = l;
             out.auto_page = p;
         }
-        // die Vorschau zeigt schon vor dem Klick, was die Regel ablehnte (nichts neben dem Blatt)
+        // the preview shows before the click what the rule would reject (nothing beside the page)
         if out.drag.is_some() || out.place_plan.is_some() || !out.preview.is_empty() {
             out.off_sheet = self.preview_off_sheet(&out);
         }
@@ -554,7 +554,7 @@ impl Workspace {
         out
     }
 
-    // ---------------------------------------------------------------- Auswahl
+    // ---------------------------------------------------------------- Selection
 
     pub(crate) fn expand(&self, page: i64, ids: &[kxmodel::ElementId]) -> Vec<kxmodel::ElementId> {
         let v = self.session.as_ref().map(|s| s.expand_groups(page, ids)).unwrap_or_default();
@@ -565,14 +565,14 @@ impl Workspace {
         let p = [ev.x, ev.y];
         match ev.kind.as_str() {
             "double" => {
-                // SPS-Kanal-Box: Kanal wählen (Liste aller Karten), statt dem Verweis zu folgen
+                // PLC channel box: choose the channel (list of all cards) instead of following the reference
                 if crate::plant::plcdraw::pick_box_at(self, ev) {
                     out.open_cmd = Some("plc.pick");
                 } else if !self.follow_at(ev, false) && !self.edit_text_at(ev, out) {
                     self.wire_double(ev, out);
                 }
             }
-            // Strg+Klick: dem Verweis des Geräts folgen, sonst wie ein gewöhnlicher Klick
+            // Ctrl+click: follow the device's reference, else like an ordinary click
             "follow" => {
                 if !self.follow_at(ev, true) {
                     for kind in ["down", "up"] {
@@ -587,7 +587,7 @@ impl Workspace {
                 } else if let Some(dr) = &self.tool.drag {
                     let (grid, zero) = self.grid_of(dr.page);
                     let raw = [p[0] - dr.start[0], p[1] - dr.start[1]];
-                    // erst nach mehr als der Fangtoleranz bewegt sich die Auswahl (ein Zittern beim Klicken verschiebt nichts)
+                    // the selection moves only after more than the snap tolerance (a jitter when clicking moves nothing)
                     let exceeded = dr.active || raw[0].hypot(raw[1]) > ev.tol;
                     let r6 = |v: f64| (v * 1e6).round() / 1e6;
                     let d = if !exceeded {
@@ -595,20 +595,20 @@ impl Workspace {
                     } else if dr.exact || !self.snapping() {
                         raw
                     } else if let Some(a) = dr.anchor {
-                        // absolut: der Bezugspunkt landet auf dem Raster, auch wenn die Auswahl schief lag
+                        // absolute: the reference point lands on the grid, even if the selection was off grid
                         let t = snap_grid([a[0] + raw[0], a[1] + raw[1]], zero, grid);
                         [r6(t[0] - a[0]), r6(t[1] - a[1])]
                     } else {
                         [(raw[0] / grid).round() * grid, (raw[1] / grid).round() * grid]
                     };
                     let (page, moved) = (dr.page, dr.moved.clone());
-                    // Hilfslinien: gleiche Höhe oder Flucht wie Anschlüsse anderer Geräte, Mitte eines Pfads (zieht nur ohne Alt)
+                    // guides: same height or line as pins of other devices, middle of a path (pulls only without Alt)
                     let mut d = d;
                     if exceeded && !dr.pins.is_empty() {
                         let pins: Vec<P> = dr.pins.iter().map(|q| [q[0] + d[0], q[1] + d[1]]).collect();
                         let frame = dr.frame.map(|f| [f[0] + d[0], f[1] + d[1], f[2] + d[0], f[3] + d[1]]);
-                        // ein gefangener Zielpunkt (Verschieben-Werkzeug) bleibt, wo er ist, und ein grosser Block (mehr als ein paar
-                        // Geräte) folgt dem Raster: dort nur Linien zeigen, nicht ziehen
+                        // a snapped target point (move tool) stays where it is, and a large block (more than a few
+                        // devices) follows the grid: there only show lines, do not pull
                         let own = crate::draw::align::own_set(&dr.pins);
                         let pull = !dr.exact && dr.pins.len() <= crate::draw::align::PULL_MAX_PINS;
                         let al = self.align_guides(page, &pins, frame, &own, ev.tol, pull, [raw[0] - d[0], raw[1] - d[1]]);
@@ -628,7 +628,7 @@ impl Workspace {
                     out.page = page;
                     out.rubber = Some(([a[0], a[1], p[0], p[1]], p[0] < a[0] && crate::base::settings::crossing_select()));
                 } else {
-                    // der Hover zeigt, was ein Klick packte (`pick`), mit dem passenden Zeiger (siehe `draw::feedback`)
+                    // the hover shows what a click would grab (`pick`), with the fitting pointer (see `draw::feedback`)
                     self.select_hover(ev, out);
                 }
             }
@@ -638,15 +638,15 @@ impl Workspace {
                     return;
                 }
                 let (items, grid) = self.page_hits(ev.page);
-                // dieselbe Wahl wie der Hover und der Leitungsgriff (`pick`)
+                // the same choice as the hover and the wire grip (`pick`)
                 let found = self.pick(ev.page, p, ev.tol).map(|x| x.0);
                 let is_line = |w: &Self, o: kxmodel::ElementId| w.session.as_ref().and_then(|s| s.model(ev.page)).is_some_and(|m| m.is_line(o));
                 match found {
                     Some(o) => {
-                        // eine Leitung: der ganze Zug wie beim gewöhnlichen Klick (`wire_grab`), auch mit Umschalt
+                        // a wire: the whole run as with an ordinary click (`wire_grab`), also with Shift
                         let group = if is_line(self, o) { self.session.as_ref().map(|s| s.wire_chain(ev.page, o)).unwrap_or_else(|| vec![o]) } else { self.expand(ev.page, &[o]) };
-                        // ohne Umschalt genügt das getroffene Objekt: eine gemischte Auswahl (Gerät und ein Stück eines Zugs) bleibt
-                        // beim Ziehen ganz; mit Umschalt schaltet die ganze Gruppe um
+                        // without Shift the hit object is enough: a mixed selection (device and a piece of a run) stays
+                        // whole when dragging; with Shift the whole group toggles
                         let already = self.sel_page == ev.page && if ev.shift { group.iter().all(|i| self.selection.contains(i)) } else { self.selection.contains(&o) };
                         if ev.shift {
                             let mut cur = if self.sel_page == ev.page { self.sel_ids() } else { Vec::new() };
@@ -672,7 +672,7 @@ impl Workspace {
                         }
                     }
                     None => {
-                        // ein vom Nutzer gesperrtes Objekt getroffen: merken, damit „Entsperren“ weiss, welches
+                        // hit an object the user locked: remember it so that "Entsperren" knows which
                         let locked = self.locked_set(ev.page);
                         let touched = if locked.is_empty() {
                             None
@@ -702,7 +702,7 @@ impl Workspace {
                         self.checkpoint();
                         let s = self.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug");
                         s.move_with_wires(dr.page, &dr.moved, dr.d, &follow_route, true);
-                        // die Kennungen bleiben beim Verschieben: die Auswahl auch
+                        // ids stay when moving: so does the selection
                         self.select_ids(dr.page, dr.moved.iter().copied());
                         self.touch(dr.page);
                         out.committed = Some(self.gen);
@@ -711,10 +711,10 @@ impl Workspace {
                 } else if let Some((page, a, b)) = self.tool.rubber.take() {
                     out.page = page;
                     let r = [a[0], a[1], b[0], b[1]];
-                    // ein Klick (kein Rahmen) auf ein Feld des Schriftfelds öffnet seine Angabe
+                    // a click (no frame) on a field of the title block opens its value
                     if (r[2] - r[0]).abs() <= ev.tol && (r[3] - r[1]).abs() <= ev.tol && !ev.shift {
                         if let Some(f) = self.form_field_at(page, b, ev.tol) {
-                            // direkt am Feld ändern, wo es geht; sonst den Dialog öffnen
+                            // change directly at the field where possible; else open the dialog
                             if f.editable {
                                 out.edit_field = Some(f);
                             } else {
@@ -726,9 +726,9 @@ impl Workspace {
                         let items = self.page_items(page);
                         let ids = {
                             let ok = self.selectable(page);
-                            // nur ganz Umschlossenes: eine Leitung, die durch den Rahmen läuft, bleibt ungewählt (Punkte und Geräte
-                            // auf ihr lassen sich so allein wählen). Mit der Einstellung „kreuzend“ wie AutoCAD: von rechts nach links
-                            // alles Berührte
+                            // only what is fully enclosed: a wire running through the frame stays unselected (points and devices
+                            // on it can so be selected alone). With the setting "kreuzend" like AutoCAD: from right to left
+                            // everything touched
                             let crossing = b[0] < a[0] && crate::base::settings::crossing_select();
                             in_rect(&items, r, !crossing, &ok)
                         };
@@ -747,9 +747,9 @@ impl Workspace {
         }
     }
 
-    // ---------------------------------------------------------------- Leitung
+    // ---------------------------------------------------------------- Wire
 
-    /// Weg von `a` nach `c` im gewählten Modus als Stücke.
+    /// Route from `a` to `c` in the chosen mode as pieces.
     fn wire_route(&mut self, page: i64, a: P, c: P) -> Vec<P> {
         let (grid, _) = self.grid_of(page);
         let mode = self.tool.line_mode;
@@ -770,7 +770,7 @@ impl Workspace {
                 let (c, on_pin, tr) = self.snap_track(ev.page, raw, ev.tol, from);
                 out.tracks = tr;
                 out.snap = Some(c);
-                // Anschlüsse des Geräts nahe dem Zeiger, bevor der Fang einen packt (Alt: frei, dann nicht)
+                // pins of the device near the pointer before snapping grabs one (Alt: free, then not)
                 if !ev.alt {
                     out.hover_marks = self.device_pins_near(ev.page, raw, ev.tol);
                 }
@@ -778,7 +778,7 @@ impl Workspace {
                     if page == ev.page {
                         let path = self.wire_route(page, a, c);
                         let segs = segments_of(&path);
-                        // Marken: Start, Verbindungspunkte, Kreuzungen, Ende am Anschluss (dieselbe Regel wie das Zeichnen)
+                        // marks: start, junctions, crossings, end at a pin (the same rule as drawing)
                         out.line_marks = self.line_marks(page, &segs, on_pin);
                         out.preview = segs;
                         self.tool.line_cursor = raw;
@@ -797,8 +797,8 @@ impl Workspace {
                 }
             }
             "flip" => self.tool.flip = !self.tool.flip,
-            // Ziffer (0 bis 9), 10 = Komma, 11 = Rückschritt: Länge der laufenden Leitung tippen; ohne getippte Länge nimmt der
-            // Rückschritt das letzte Stück der Leitung zurück
+            // digit (0 to 9), 10 = comma, 11 = backspace: type the length of the running wire; without a typed length
+            // backspace takes back the last piece of the wire
             "digit" => {
                 let Some((page, _)) = self.tool.line_from else { return };
                 match ev.x as u8 {
@@ -829,12 +829,12 @@ impl Workspace {
                 out.hint = Some(if self.tool.line_len.is_empty() { String::new() } else { format!("Länge {}▏ pt, Enter", self.tool.line_len) });
                 out.page = page;
             }
-            // Rückschritt als eigene Eingabe (Befehl): das letzte Stück zurücknehmen
+            // backspace as an input of its own (command): take back the last piece
             "back" => {
                 self.tool.line_len.clear();
                 self.line_back(out);
             }
-            // Doppelklick beendet die Leitung: der zweite Klick hat keinen Punkt gesetzt (gleicher Ort), jetzt endet sie
+            // a double click ends the wire: the second click placed no point (same spot), now it ends
             "double" => {
                 if let Some((page, _)) = self.tool.line_from {
                     out.page = page;
@@ -844,7 +844,7 @@ impl Workspace {
                     self.set_message("Leitung beendet");
                 }
             }
-            // Enter: getippte Länge zeichnen, sonst die Leitung beenden
+            // Enter: draw the typed length, else end the wire
             "finish" => {
                 let Some((page, a)) = self.tool.line_from else { return };
                 out.page = page;
@@ -871,7 +871,7 @@ impl Workspace {
                             return;
                         }
                         self.checkpoint();
-                        // eine Fortsetzung am Ende oder Abzweig einer bestehenden Leitung hat deren Stil
+                        // a continuation at the end or branch of an existing wire has its style
                         let style = self.tool.line_style.clone().unwrap_or_else(default_line_style);
                         let dots = crate::base::settings::auto_dots();
                         let s = self.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug");
@@ -885,7 +885,7 @@ impl Workspace {
                         self.touch(page);
                         out.committed = Some(self.gen);
                         self.tool.line_trail.push((page, a, self.step_mark()));
-                        // Ende am Anschluss beendet die Leitung, sonst geht es vom Endpunkt weiter
+                        // an end at a pin ends the wire, else it goes on from the end point
                         if on_pin {
                             self.end_line();
                         } else {
@@ -914,13 +914,13 @@ impl Workspace {
             }
             _ => {}
         }
-        // ausser bei der Bewegung (dort gehören die Marken zur Vorschau) steht der Anfang der laufenden Leitung als Ring
+        // except on a move (there the marks belong to the preview) the start of the running wire shows as a ring
         if ev.kind != "move" {
             self.idle_marks(out);
         }
     }
 
-    /// Marken ohne Vorschau: der Anfang der laufenden Leitung.
+    /// Marks without a preview: the start of the running wire.
     fn idle_marks(&self, out: &mut InputOut) {
         if let Some((page, _)) = self.tool.line_from {
             out.line_marks = self.line_marks(page, &[], false);
@@ -928,7 +928,7 @@ impl Workspace {
     }
 }
 
-/// Die Stücke eines Weges (ohne Stücke der Länge null).
+/// The pieces of a route (without pieces of length zero).
 fn segments_of(path: &[P]) -> Vec<[f64; 4]> {
     path.windows(2).filter(|w| !kxsdk::geom::same(w[0], w[1])).map(|w| [w[0][0], w[0][1], w[1][0], w[1][1]]).collect()
 }

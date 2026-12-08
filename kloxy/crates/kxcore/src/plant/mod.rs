@@ -1,5 +1,5 @@
-//! Anlage, Prinzipschema und Steuerung: Prinzip, Rohrleitung, Abgleich, Anlagenbefehle, Projektstruktur,
-//! E/A-Listen, Blätter, Gerätebaum, Inspektor und Kontextmenü.
+//! Plant, principle diagram and control: principle, piping, reconciliation, plant commands, project structure,
+//! I/O lists, pages, device tree, inspector and context menu.
 
 pub mod chain;
 pub mod context;
@@ -13,7 +13,6 @@ pub mod plantcmd;
 pub mod plc;
 pub mod plcdraw;
 pub mod plcnatdraw;
-pub mod plcnative;
 pub mod principle;
 pub mod project;
 pub(crate) mod recon;

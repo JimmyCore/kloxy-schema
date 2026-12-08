@@ -1,21 +1,21 @@
-//! SPS im Schema, dargestellt wie verteilte Geräte nach IEC 61082-1:
+//! PLC in the schematic, shown like distributed devices after IEC 61082-1:
 //!
-//! - **Station** (`SPC…`): Hauptdarstellung der CPU mit einer Zeile je Steckplatz. Jede Zeile zeigt auf die
-//!   Kartenübersicht der gesteckten Karte („-A1.3 PCD3.W340  /31.2“).
-//! - **Kartenübersicht** (`SPU…`): Hauptdarstellung einer Karte mit allen Klemmen. Je Kanal ein Kontaktplatz, dessen
-//!   Text der Ort ist, an dem der Kanal gezeichnet ist („/12.3“).
-//! - **Kanal-Box** (`SPK…`): Nebendarstellung eines Kanals dort, wo das Feldgerät angeschlossen ist. Gleiches
-//!   Kennzeichen wie die Karte (mit Anlage und Ort der Karte, IEC 81346): die Box kommt in den Platz ihres Kanals,
-//!   bekommt die Klemmennummern von dort und zeigt den Ort der Übersicht.
+//! - **Station** (`SPC…`): main representation of the CPU with one row per slot. Each row points to the
+//!   card overview of the plugged card ("-A1.3 PCD3.W340  /31.2").
+//! - **Card overview** (`SPU…`): main representation of a card with all terminals. One contact slot per channel whose
+//!   text is the place where the channel is drawn ("/12.3").
+//! - **Channel box** (`SPK…`): secondary representation of a channel where the field device is connected. Same
+//!   tag as the card (with plant and place of the card, IEC 81346): the box goes into the slot of its channel,
+//!   takes the terminal numbers from there and shows the place of the overview.
 //!
-//! Die Zeichnung gilt: SPS und Karte sind an ihr Symbol gebunden (`Station::sym`, `Placed::sym`), ihr
-//! Kennzeichen kommt aus dem Blatt (auch nach Pfad), ihr Typ aus dem Symbol (Tauschen im Schema). Ein gelöschtes
-//! Symbol nimmt seine Karte mit; ein neues (gesetzt, eingefügt, Rückgängig) wird übernommen ([`follow_drawing`] nach
-//! jeder Änderung, [`on_open`] beim Öffnen). Eine Karte steckt von selbst nur in der einzigen passenden SPS; nie
-//! entsteht eine SPS ohne ihr Symbol. Kanal-Boxen hängen über den Kontaktplatz der Kartenübersicht an ihrer Karte.
+//! The drawing rules: PLC and card are bound to their symbol (`Station::sym`, `Placed::sym`), their
+//! tag comes from the page (also by path), their type from the symbol (swapping in the schematic). A deleted
+//! symbol takes its card along; a new one (placed, pasted, undone) is adopted ([`follow_drawing`] after
+//! every change, [`on_open`] on opening). A card plugs itself only into the single fitting PLC; a PLC never
+//! comes about without its symbol. Channel boxes hang on their card through the contact slot of the card overview.
 //!
-//! Die Verknüpfung steht im Schema selbst (Kennzeichen, Kontaktplätze, Felder): EWF-kompatibel. [`sync`] führt
-//! alle SPS-Symbole nach den SPS-Daten nach (nach jeder Änderung der Hardware, mit `plc.refresh` von Hand).
+//! The link is in the schematic itself (tags, contact slots, fields): EWF compatible. [`sync`] updates
+//! all PLC symbols to the PLC data (after every hardware change, by hand with `plc.refresh`).
 
 use crate::base::args::{get, parse_args};
 use crate::commands::CommandOut;
@@ -23,79 +23,54 @@ use crate::out::out;
 use crate::plant::plc::{plc_catalog, slot_arg, station_id};
 use crate::workspace::Workspace;
 use kxmodel::{ElementId, Field};
+use kxplant::plc::drawn::{self as pdr, already_msg, card_of, full_tag, home, plain_tag, takes, Drawn, DrawnIndex, LooseBox};
+use kxplant::plc::plug::{plan_plug, plug, plug_auto, symbol_for, PlcBind, Plug};
+use kxplant::plc::texts::{card_texts, channel_texts};
 use kxplc::layout::layout;
 use kxplc::{Catalog, ModuleType, PlcProject, Station};
 use kxsdk::library::plc::{self as ps, PlcRole};
 use serde::Serialize;
 use std::collections::HashMap;
 
-/// Was das nächste gesetzte SPS-Symbol darstellt: die Station (`slot` leer), eine Karte (`channel` leer) oder einen Kanal.
-#[derive(Clone, Debug, PartialEq)]
-pub struct PlcBind {
-    pub station: u32,
-    pub slot: Option<u16>,
-    pub channel: Option<String>,
-    /// Karte oder CPU setzen (`plc.card`): erst beim Klick stecken bzw. die SPS anlegen
-    pub plug: Option<Plug>,
+// Adapters for the open project: without a session there is nothing drawn.
+
+fn drawn(w: &Workspace) -> Vec<Drawn> {
+    w.session.as_ref().map(pdr::drawn).unwrap_or_default()
 }
 
-/// Eine Karte, die beim Setzen ihrer Übersicht gesteckt wird.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Plug {
-    pub typ: String,
-    pub station: Option<u32>,
+pub(crate) fn drawn_index(w: &Workspace) -> DrawnIndex {
+    let proj = w.kp.as_ref().map(|k| k.plc.clone()).unwrap_or_default();
+    w.session.as_ref().map(|s| pdr::drawn_index(s, &proj)).unwrap_or_default()
 }
 
-/// Nimmt die Station diese Karte? Gleiche Familie oder eine, deren E/A-Module die Familie nimmt (PCD1 nimmt PCD2).
-fn takes(st: &Station, m: &ModuleType) -> bool {
-    st.family == m.family || kxplc::catalog::family(&st.family).is_some_and(|f| f.io_from.contains(&m.family.as_str()))
+fn parts(w: &Workspace, page: i64, sym: kxmodel::PlacementId) -> (HashMap<Field, ElementId>, Vec<ElementId>) {
+    w.session.as_ref().map(|s| pdr::parts(s, page, sym)).unwrap_or_default()
 }
 
-/// Wohin eine Karte beim Setzen kommt: die gewählte oder erste passende SPS (E-Line: eine eigene Station, `None`).
-/// Prüft auf einer Kopie, ob ein passender Steckplatz frei ist (mit Modulträger). Ohne passende SPS ein Fehler.
-fn plan_plug(cat: &Catalog, proj: &PlcProject, typ: &str, want: Option<u32>) -> Result<(Option<u32>, String), String> {
-    let m = cat.get(typ).ok_or_else(|| format!("{typ} ist im Katalog nicht bekannt."))?;
-    match m.kind {
-        kxplc::ModuleKind::Rio => return Ok((None, format!("{} wird eine eigene Station {}", m.typ, proj.next_tag()))),
-        kxplc::ModuleKind::Io | kxplc::ModuleKind::Comm | kxplc::ModuleKind::Memory => {}
-        _ => return Err(format!("{} ist keine E/A-Karte. Karten (E/A, Kommunikation, Speicher) und E-Line-Module lassen sich setzen.", m.typ)),
-    }
-    let fits = |st: &&Station| takes(st, m) && !layout(cat, st).rio;
-    // die gewählte Station, wenn die Karte hineinpasst, sonst die erste passende
-    let target = want.and_then(|id| proj.station(id)).filter(fits).or_else(|| proj.stations.iter().find(fits));
-    match target {
-        Some(st) => {
-            let mut p = proj.clone();
-            let (slot, holder) = plug_auto(cat, &mut p, st.id, &m.typ)?;
-            let extra = holder.map(|h| format!(", dafür kommt ein Modulträger {h} dazu")).unwrap_or_default();
-            Ok((Some(st.id), format!("{} kommt in {} Steckplatz {slot}{extra}", m.typ, st.module_tag(slot))))
-        }
-        // nie eine SPS von selbst: erst die SPS setzen (Suche nach der CPU oder Symbol aus der Bibliothek)
-        None => Err(format!("Keine passende SPS für {}.", m.typ)),
-    }
+fn text_of(w: &Workspace, page: i64, i: ElementId) -> String {
+    w.session.as_ref().map(|s| pdr::text_of(s, page, i)).unwrap_or_default()
 }
 
-/// Steckt eine Karte in den ersten passenden freien Steckplatz; ist keiner frei, kommt der übliche Modulträger der
-/// Familie dazu (erster im Katalog). Gibt Steckplatz und den angefügten Träger zurück.
-fn plug_auto(cat: &Catalog, proj: &mut PlcProject, id: u32, typ: &str) -> Result<(u16, Option<String>), String> {
-    let first = match crate::plant::plc::plug(cat, &mut proj.clone(), id, typ, None, "", false) {
-        Ok(_) => return crate::plant::plc::plug(cat, proj, id, typ, None, "", false).map(|(s, _)| (s, None)),
-        Err(e) => e,
-    };
-    let family = proj.station(id).map(|s| s.family.clone()).unwrap_or_default();
-    for h in cat.holders(&family) {
-        let mut p = proj.clone();
-        p.station_mut(id).expect("Station geprüft").holders.push(h.typ.clone());
-        if let Ok((slot, _)) = crate::plant::plc::plug(cat, &mut p, id, typ, None, "", false) {
-            *proj = p;
-            return Ok((slot, Some(h.typ.clone())));
-        }
-    }
-    Err(first)
+fn already(w: &Workspace, st: &Station, b: &PlcBind, skip: Option<kxmodel::PlacementId>) -> Option<String> {
+    pdr::already(w.session.as_ref()?, st, b, skip)
 }
 
-/// Beim Klick ins Blatt: eine CPU wird eine neue SPS, ein E-Line-Modul eine eigene Station, eine Karte kommt in den
-/// ersten passenden Steckplatz der geplanten SPS. Gibt die Bindung an das neue Symbol zurück.
+pub(crate) fn orphans(w: &Workspace) -> usize {
+    let proj = w.kp.as_ref().map(|k| k.plc.clone()).unwrap_or_default();
+    w.session.as_ref().map(|s| pdr::orphans(s, &plc_catalog(), &proj, &symbol_types())).unwrap_or(0)
+}
+
+pub(crate) fn on_principle(w: &Workspace) -> Vec<i64> {
+    w.session.as_ref().map(pdr::on_principle).unwrap_or_default()
+}
+
+pub(crate) fn loose(w: &Workspace) -> Vec<LooseBox> {
+    let proj = w.kp.as_ref().map(|k| k.plc.clone()).unwrap_or_default();
+    w.session.as_ref().map(|s| pdr::loose(s, &plc_catalog(), &proj, &symbol_types())).unwrap_or_default()
+}
+
+/// On the click into the page: a CPU becomes a new PLC, an E-Line module a station of its own, a card goes into the
+/// first fitting slot of the planned PLC. Returns the binding for the new symbol.
 fn do_plug(w: &mut Workspace, p: &Plug) -> Result<PlcBind, String> {
     let cat = plc_catalog();
     if !crate::plant::io::ensure_kp(w) {
@@ -124,8 +99,8 @@ fn do_plug(w: &mut Workspace, p: &Plug) -> Result<PlcBind, String> {
     Ok(PlcBind { station, slot: Some(slot), channel: None, plug: None })
 }
 
-/// `plc.card`: CPU oder Karte aus dem Katalog an den Zeiger (`typ=PCD3.E110`, wahlweise `station=-A1`). Erst der
-/// Klick ins Blatt legt die SPS an bzw. steckt die Karte; Esc lässt nichts zurück. Ohne passende SPS ein Fehler.
+/// `plc.card`: CPU or card from the catalog on the pointer (`typ=PCD3.E110`, optionally `station=-A1`). Only the
+/// click into the page creates the PLC or plugs the card; Esc leaves nothing behind. Without a fitting PLC an error.
 pub fn card(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let args = parse_args(arg);
     if super::plcnatdraw::is_native(w) {
@@ -150,8 +125,8 @@ pub fn card(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         },
         None => None,
     };
-    // wohin die Karte kommt (eine CPU wird selbst eine SPS): gleich prüfen, gesteckt wird erst beim Klick ins Blatt,
-    // Esc lässt nichts zurück
+    // where the card goes (a CPU becomes a PLC itself): check now, plug only on the click into the page,
+    // Esc leaves nothing behind
     let (target, note) = if m.kind == kxplc::ModuleKind::Cpu {
         (None, format!("SPS {} {}", proj.next_tag(), m.typ))
     } else {
@@ -169,15 +144,15 @@ pub fn card(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     o
 }
 
-/// Beim Öffnen eines Projekts (Programm): Bibliothek „Firma SPS“ auf den Stand bringen. Fehler bleiben still (die
-/// SPS-Befehle melden sie dann selbst).
+/// On opening a project (app): bring the library "Firma SPS" up to date. Errors stay silent (the
+/// PLC commands report them then).
 pub fn ensure_symbols_now(w: &mut Workspace) {
     if w.is_open() {
         let _ = ensure_symbols(w);
     }
 }
 
-/// Legt die Bibliothek „Firma SPS“ an oder erneuert sie und lädt die Symbole neu, wenn nötig.
+/// Creates or renews the library "Firma SPS" and reloads the symbols if needed.
 pub(crate) fn ensure_symbols(w: &mut Workspace) -> Result<(), String> {
     let cat = plc_catalog();
     let (_, written) = ps::ensure_library(&crate::base::settings::company_dir(), &cat).map_err(|e| format!("SPS-Symbole konnten nicht angelegt werden: {e}"))?;
@@ -185,27 +160,6 @@ pub(crate) fn ensure_symbols(w: &mut Workspace) -> Result<(), String> {
         w.reload_libraries(&crate::base::symbols::library_paths());
     }
     Ok(())
-}
-
-fn core(tag: &str) -> String {
-    tag.trim().trim_start_matches(['-', '=', '+']).to_uppercase()
-}
-
-/// Symbol-Id und Text für Station, Karte oder Kanal.
-fn symbol_for(cat: &Catalog, st: &Station, b: &PlcBind) -> Result<(String, String), String> {
-    let dir = crate::base::settings::company_dir();
-    let Some(slot) = b.slot else {
-        return ps::overview_id(&dir, &st.head).map(|id| (id, format!("Station {} ({})", st.tag, st.head))).ok_or_else(|| format!("Für {} gibt es kein Stationssymbol.", st.head));
-    };
-    let l = layout(cat, st);
-    let m = kxplc::assign::module_type(cat, st, &l, slot).ok_or_else(|| format!("In Steckplatz {slot} von {} steckt kein Modul.", st.tag))?;
-    match &b.channel {
-        Some(c) => {
-            let ch = m.channel(c).ok_or_else(|| format!("{} hat keinen Kanal {c}.", m.typ))?;
-            Ok((ps::tile_for(m, ch).0.to_string(), format!("{} {}", st.module_tag(slot), ch.name)))
-        }
-        None => ps::overview_id(&dir, &m.typ).map(|id| (id, format!("Kartenübersicht {} ({})", st.module_tag(slot), m.typ))).ok_or_else(|| format!("Für {} gibt es keine Kartenübersicht.", m.typ)),
-    }
 }
 
 fn bind_args(proj: &PlcProject, cat: &Catalog, args: &[(String, String)]) -> Result<PlcBind, String> {
@@ -226,8 +180,8 @@ fn bind_args(proj: &PlcProject, cat: &Catalog, args: &[(String, String)]) -> Res
     Ok(PlcBind { station: id, slot, channel, plug: None })
 }
 
-/// `plc.place`: Symbol an den Zeiger hängen: `station=-A1` die Station, mit `steckplatz=2` die Kartenübersicht, mit
-/// `kanal=E3` die Kanal-Box. Der Klick setzt es; Kennzeichen, Klemmen, Texte und Verweise trägt [`apply_bind`] ein.
+/// `plc.place`: hang a symbol on the pointer: `station=-A1` the station, with `steckplatz=2` the card overview, with
+/// `kanal=E3` the channel box. The click places it; [`apply_bind`] fills in tag, terminals, texts and references.
 pub fn place(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let args = parse_args(arg);
     if !w.is_open() {
@@ -243,7 +197,7 @@ pub fn place(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         if let Some(l) = already(w, st, &b, None) {
             return Err(already_msg(st, &b, &l));
         }
-        symbol_for(&cat, st, &b).map(|(sym, what)| (sym, what, b))
+        symbol_for(&crate::base::settings::company_dir(), &cat, st, &b).map(|(sym, what)| (sym, what, b))
     });
     match r {
         Err(e) => out(w, false, e, vec![]),
@@ -258,120 +212,9 @@ pub fn place(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     }
 }
 
-// ------------------------------------------------------------------ Lesen: was steht im Schema
+// ------------------------------------------------------------------ Reading: what is in the schematic
 
-/// Ein SPS-Symbol im Schema.
-#[derive(Clone, Debug)]
-struct Drawn {
-    sym: kxmodel::PlacementId,
-    page: i64,
-    role: PlcRole,
-    /// Kennzeichen ohne Vorzeichen, gross („A1.3“), Anlage und Ort
-    txt: String,
-    anl: String,
-    ort: String,
-    lage: String,
-    /// Symbol-Id („SPU003“)
-    sign: String,
-}
-
-/// Alle SPS-Symbole des Projekts (aus der Projektdatei, ohne Blätter zu laden).
-fn drawn(w: &Workspace) -> Vec<Drawn> {
-    let Some(s) = w.session.as_ref() else { return vec![] };
-    let devs = s.devices();
-    devs.placements()
-        .iter()
-        .filter(|p| p.page != 0)
-        .filter_map(|p| {
-            let role = ps::role_of(&p.symbol).filter(|_| ps::is_plc_symbol(&p.symbol))?;
-            let dev = p.device.and_then(|d| devs.device(d));
-            let g = |f: fn(&kxmodel::Device) -> &String| dev.map(|d| f(d).clone()).unwrap_or_default();
-            Some(Drawn { sym: p.id, page: p.page, role, txt: g(|d| &d.tag).to_uppercase(), anl: g(|d| &d.plant), ort: g(|d| &d.place), lage: p.location.clone(), sign: p.symbol.clone() })
-        })
-        .collect()
-}
-
-/// Wo was gezeichnet ist (Lage „12.3“): Stationen und Karten nach Kennzeichen, Kanäle nach (Kennzeichen, Kanal).
-#[derive(Default)]
-pub(crate) struct DrawnIndex {
-    /// Lage je Symbolnummer (Station und Karte sind an ihr Symbol gebunden)
-    pub by_sym: HashMap<kxmodel::PlacementId, String>,
-    pub stations: HashMap<String, String>,
-    pub cards: HashMap<String, String>,
-    pub channels: HashMap<(String, String), String>,
-}
-
-impl DrawnIndex {
-    pub fn card(&self, tag: &str) -> String {
-        self.cards.get(&core(tag)).cloned().unwrap_or_default()
-    }
-    /// Lage über die Bindung, sonst über das Kennzeichen
-    pub fn bound(&self, sym: Option<kxmodel::PlacementId>, tag: &str, card: bool) -> String {
-        sym.and_then(|s| self.by_sym.get(&s).cloned()).unwrap_or_else(|| if card { self.card(tag) } else { self.stations.get(&core(tag)).cloned().unwrap_or_default() })
-    }
-    pub fn channel(&self, tag: &str, ch: &str) -> String {
-        self.channels.get(&(core(tag), ch.trim().to_uppercase())).cloned().unwrap_or_default()
-    }
-}
-
-/// Alle gezeichneten SPS-Symbole mit Lage. Kanal-Boxen nur von geladenen Blättern (der Kanal steht im Feld).
-pub(crate) fn drawn_index(w: &Workspace) -> DrawnIndex {
-    let mut x = DrawnIndex::default();
-    let proj = w.kp.as_ref().map(|k| k.plc.clone()).unwrap_or_default();
-    for d in drawn(w) {
-        x.by_sym.insert(d.sym, d.lage.clone());
-        // ein an Daten gebundenes Symbol gehört genau dieser Station oder Karte (über `by_sym`), nicht einer anderen
-        // mit zufällig gleichem Kennzeichen
-        if d.role != PlcRole::Channel && is_bound(&proj, d.sym) {
-            continue;
-        }
-        match d.role {
-            PlcRole::Station => {
-                x.stations.insert(d.txt, d.lage);
-            }
-            PlcRole::Card => {
-                x.cards.insert(d.txt, d.lage);
-            }
-            PlcRole::Channel => {
-                let ch = parts(w, d.page, d.sym).0.get(&Field::Desc).map(|i| text_of(w, d.page, *i)).unwrap_or_default();
-                if !ch.trim().is_empty() {
-                    x.channels.insert((d.txt, ch.trim().to_uppercase()), d.lage);
-                }
-            }
-        }
-    }
-    x
-}
-
-/// Kennzeichen mit Anlage und Ort für die Eingabe („=H01+SGK-A1.3“).
-fn full_tag(anl: &str, ort: &str, txt: &str) -> String {
-    let mut s = String::new();
-    if !anl.is_empty() {
-        s.push_str(&format!("={anl}"));
-    }
-    if !ort.is_empty() {
-        s.push_str(&format!("+{ort}"));
-    }
-    s.push_str(&format!("-{txt}"));
-    s
-}
-
-/// Wo die Station zu Hause ist (Anlage, Ort): wo ihr Stationssymbol oder eine ihrer Kartenübersichten gezeichnet ist.
-fn home(all: &[Drawn], st: &Station, slots: &[String]) -> Option<(String, String)> {
-    let t = core(&st.tag);
-    all.iter().find(|d| d.role == PlcRole::Station && d.txt == t).or_else(|| all.iter().find(|d| d.role == PlcRole::Card && slots.contains(&d.txt))).map(|d| (d.anl.clone(), d.ort.clone()))
-}
-
-/// Objekte eines gesetzten Symbols auf seinem Blatt: Index je Feldart, Anschlüsse in Reihenfolge.
-fn parts(w: &Workspace, page: i64, sym: kxmodel::PlacementId) -> (HashMap<Field, ElementId>, Vec<ElementId>) {
-    w.session.as_ref().and_then(|s| s.model(page)).map(|m| m.parts_of(sym)).map(|(f, pins)| (f.into_iter().collect(), pins)).unwrap_or_default()
-}
-
-fn text_of(w: &Workspace, page: i64, i: ElementId) -> String {
-    w.session.as_ref().and_then(|s| s.doc(page)).and_then(|d| d.obj(i)).and_then(|o| o.text()).unwrap_or_default()
-}
-
-/// Setzt einen Text nur, wenn er anders ist. Gibt zurück, ob sich etwas geändert hat.
+/// Sets a text only if it differs. Returns whether something changed.
 fn put(w: &mut Workspace, page: i64, i: Option<ElementId>, t: &str) -> bool {
     let Some(i) = i else { return false };
     if text_of(w, page, i) == t {
@@ -384,98 +227,18 @@ fn put(w: &mut Workspace, page: i64, i: Option<ElementId>, t: &str) -> bool {
     true
 }
 
-/// Ist das Symbol schon gezeichnet? Jede Station, Karte und jeder Kanal hat genau eine Darstellung dieser Art
-/// (Hauptdarstellung einmal, Kanal einmal). Gibt den Ort zurück.
-fn already(w: &Workspace, st: &Station, b: &PlcBind, skip: Option<kxmodel::PlacementId>) -> Option<String> {
-    let txt = match b.slot {
-        None => core(&st.tag),
-        Some(s) => core(&st.module_tag(s)),
-    };
-    let role = match (&b.slot, &b.channel) {
-        (None, _) => PlcRole::Station,
-        (Some(_), None) => PlcRole::Card,
-        (Some(_), Some(_)) => PlcRole::Channel,
-    };
-    drawn(w)
-        .into_iter()
-        .filter(|d| Some(d.sym) != skip && d.role == role && d.txt == txt)
-        .find(|d| match &b.channel {
-            None => true,
-            Some(c) => parts(w, d.page, d.sym).0.get(&Field::Desc).is_some_and(|i| text_of(w, d.page, *i).trim().eq_ignore_ascii_case(c)),
-        })
-        .map(|d| d.lage)
-}
+// ------------------------------------------------------------------ Texts from the data
 
-fn already_msg(st: &Station, b: &PlcBind, lage: &str) -> String {
-    match (&b.slot, &b.channel) {
-        (None, _) => format!("Die Station {} ist schon gezeichnet (/{lage}).", st.tag),
-        (Some(s), None) => format!("Die Kartenübersicht {} ist schon gezeichnet (/{lage}). Sie steht nur einmal im Schema.", st.module_tag(*s)),
-        (Some(s), Some(c)) => format!("{c} von {} ist schon gezeichnet (/{lage}). Jeder Kanal steht nur einmal im Schema.", st.module_tag(*s)),
-    }
-}
+// ------------------------------------------------------------------ Following up
 
-// ------------------------------------------------------------------ Texte aus den Daten
-
-/// Texte eines Kanals: Signal und Stellung (mit Angabe am Modul), Adresse, Datenpunkt, Funktionstext.
-fn channel_texts(cat: &Catalog, st: &Station, slot: u16, ch: &kxplc::Channel) -> [String; 4] {
-    let l = layout(cat, st);
-    let u = st.uses_of(slot, &ch.name).into_iter().next();
-    let setting = st.config_of(slot, &ch.name, l.rio).map(str::to_string);
-    let mut sig = match (u.and_then(|u| u.signal), &setting) {
-        (Some(s), _) => s.label().to_string(),
-        (None, Some(k)) => ch.option(k).map(|o| o.signals.iter().map(|x| x.label()).collect::<Vec<_>>().join(", ")).unwrap_or_default(),
-        (None, None) if ch.signals.len() == 1 => ch.signals[0].label().to_string(),
-        _ => String::new(),
-    };
-    if let Some(k) = &setting {
-        let how = match ch.config {
-            kxplc::ConfigKind::Jumper => format!("Brücke {k}"),
-            kxplc::ConfigKind::Dip => ch.option(k).map(|o| o.detail.clone()).filter(|d| !d.is_empty()).unwrap_or_else(|| format!("DIP {k}")),
-            _ => k.clone(),
-        };
-        sig = if sig.is_empty() { how } else { format!("{sig}, {how}") };
-    }
-    let addr = kxplc::layout::address(&l, slot, ch.index).map(|a| format!("Adr {a}")).unwrap_or_default();
-    [sig, addr, u.map(|u| u.dp.clone()).unwrap_or_default(), u.map(|u| u.text.clone()).unwrap_or_default()]
-}
-
-/// Kopfzeile einer Karte: Steckplatz und Adressbereich (RIO: Busadresse); Fusszeile: Brücken und Einstellungen.
-fn card_texts(cat: &Catalog, st: &Station, slot: u16, m: &ModuleType) -> (String, String) {
-    let l = layout(cat, st);
-    let head = if l.rio {
-        st.bus_addr.map(|a| format!("Bus {a}")).unwrap_or_default()
-    } else {
-        let lo = m.channels.iter().filter_map(|c| kxplc::layout::address(&l, slot, c.index)).min();
-        let hi = m.channels.iter().filter_map(|c| kxplc::layout::address(&l, slot, c.index)).max();
-        match (lo, hi) {
-            (Some(a), Some(b)) => format!("Stpl. {slot}, Adr {a}–{b}"),
-            _ => format!("Stpl. {slot}"),
-        }
-    };
-    let mut parts: Vec<String> = Vec::new();
-    let set: Vec<String> = m.channels.iter().filter_map(|c| st.config_of(slot, &c.name, l.rio).map(|k| format!("{} {k}", c.name))).collect();
-    if !set.is_empty() {
-        parts.push(format!("Stellungen: {}", set.join(", ")));
-    }
-    if let Some(map) = st.settings_of(slot, l.rio) {
-        for (k, v) in map {
-            let label = m.settings.iter().find(|s| &s.key == k).map(|s| s.label.clone()).unwrap_or_else(|| k.clone());
-            parts.push(format!("{label}: {v}"));
-        }
-    }
-    (head, parts.join("; "))
-}
-
-// ------------------------------------------------------------------ Nachführen
-
-/// Modultyp je Symbol-Id der Firmenbibliothek (einmal je Durchgang lesen).
+/// Module type per symbol id of the company library (read once per pass).
 fn symbol_types() -> HashMap<String, String> {
     ps::symbol_types(&crate::base::settings::company_dir())
 }
 
-/// Nach jeder Änderung im Schema (Setzen, Einfügen, Löschen, Verschieben, Rückgängig; im Schritt der Änderung): die
-/// SPS-Daten folgen der Zeichnung. Gelöschte Symbole nehmen ihre Karte mit, neue SPS- und Kartensymbole werden
-/// übernommen, Kennzeichen (nach Pfad) und Kanal-Boxen folgen. Gibt die Zahl der Änderungen zurück.
+/// After every change in the schematic (place, paste, delete, move, undo; in the step of the change): the
+/// PLC data follows the drawing. Deleted symbols take their card along, new PLC and card symbols are
+/// adopted, tags (by path) and channel boxes follow. Returns the number of changes.
 pub(crate) fn follow_drawing(w: &mut Workspace) -> usize {
     let has_data = w.kp.as_ref().is_some_and(|k| !k.plc.stations.is_empty());
     if !has_data && drawn(w).iter().all(|d| d.role == PlcRole::Channel) {
@@ -490,8 +253,8 @@ fn follow_with(w: &mut Workspace, strict: bool) -> usize {
     n + boxes_follow_cards(w)
 }
 
-/// Beim Öffnen (ohne Rückgängig): Bibliothek auf Stand, dann wie nach einer Änderung. Daten, deren Symbol nicht (mehr)
-/// im Schema steht (die Zeichnung wurde nicht gespeichert), fallen weg; ungebundene werden gebunden.
+/// On opening (without undo): library up to date, then as after a change. Data whose symbol is not (or no longer)
+/// in the schematic (the drawing was not saved) is dropped; unbound data gets bound.
 pub fn on_open(w: &mut Workspace) {
     if !w.is_open() {
         return;
@@ -503,10 +266,10 @@ pub fn on_open(w: &mut Workspace) {
     }
 }
 
-/// Karte oder SPS, deren Symbol nicht mehr im Schema steht: die Karte fällt weg (mit ihrer Belegung). Eine SPS fällt
-/// weg, wenn keine ihrer Karten mehr gezeichnet ist; sonst bleibt sie ohne Symbol (wieder setzen bindet sie). Nie
-/// gezeichnete Daten (KI, Tabelle) bleiben. Zeigt das Symbol einen anderen Typ (im Schema getauscht), folgt der Typ;
-/// `strict` (beim Öffnen): dann gehört die Nummer einem anderen Symbol (Zeichnung nicht gespeichert), also weg.
+/// Card or PLC whose symbol is no longer in the schematic: the card is dropped (with its assignment). A PLC is
+/// dropped when none of its cards is drawn any more; else it stays without a symbol (placing it again binds it). Never
+/// drawn data (AI, table) stays. If the symbol shows another type (swapped in the schematic), the type follows;
+/// `strict` (on opening): then the number belongs to another symbol (drawing not saved), so drop it.
 fn drop_deleted(w: &mut Workspace, strict: bool) -> usize {
     let Some(before) = w.kp.as_ref().map(|k| k.plc.clone()) else { return 0 };
     let types = symbol_types();
@@ -514,7 +277,7 @@ fn drop_deleted(w: &mut Workspace, strict: bool) -> usize {
     let here: HashMap<kxmodel::PlacementId, (PlcRole, String)> = drawn(w).into_iter().map(|d| (d.sym, (d.role, types.get(&d.sign).cloned().unwrap_or_default()))).collect();
     let valid = |sym: kxmodel::PlacementId, role: PlcRole, typ: &str| here.get(&sym).is_some_and(|(r, t)| *r == role && (!strict || t.is_empty() || t == typ));
     let mut proj = before.clone();
-    // im Schema getauscht: der Typ folgt dem Symbol
+    // swapped in the schematic: the type follows the symbol
     if !strict {
         for st in proj.stations.iter_mut() {
             if let Some((_, t)) = st.sym.and_then(|s| here.get(&s)).filter(|(_, t)| !t.is_empty() && cat.get(t).is_some()) {
@@ -527,7 +290,7 @@ fn drop_deleted(w: &mut Workspace, strict: bool) -> usize {
             }
         }
     }
-    // SPS, die (auch) über gezeichnete Karten im Schema steht: fällt mit der letzten weg, wenn sie kein Symbol hat
+    // a PLC that is (also) in the schematic through drawn cards: dropped with the last one if it has no symbol
     let drawn_cards: std::collections::HashSet<u32> = proj.stations.iter().filter(|st| st.modules.iter().any(|p| p.sym.is_some())).map(|st| st.id).collect();
     for st in proj.stations.iter_mut() {
         let lost: Vec<u16> = st.modules.iter().filter(|p| p.sym.is_some_and(|s| !valid(s, PlcRole::Card, &p.typ))).map(|p| p.slot).collect();
@@ -540,7 +303,7 @@ fn drop_deleted(w: &mut Workspace, strict: bool) -> usize {
         match st.sym {
             Some(s) if !valid(s, role, &st.head) => {
                 st.sym = None;
-                // eine RIO-Station ist ihr Symbol; eine SPS bleibt, solange Karten von ihr gezeichnet sind
+                // an RIO station is its symbol; a PLC stays while cards of it are drawn
                 role == PlcRole::Station && still
             }
             None if drawn_cards.contains(&st.id) && !still => false,
@@ -558,22 +321,22 @@ fn drop_deleted(w: &mut Workspace, strict: bool) -> usize {
     1
 }
 
-/// Station und Karte sind an ihr Symbol gebunden (`sym`): das Kennzeichen im Blatt (von Hand, nach Pfad) gilt, die
-/// Daten folgen. Gelöschte Symbole lösen die Bindung (die Daten bleiben). Ungebundene werden über das Kennzeichen
-/// gebunden (ältere Projekte). Kennzeichen von SPS-Symbolen sind nicht fest (die Pfadregel darf sie ändern).
-/// Gibt die Zahl der Änderungen zurück.
+/// Station and card are bound to their symbol (`sym`): the tag on the page (by hand, by path) rules, the
+/// data follows. Deleted symbols release the binding (the data stays). Unbound ones are bound through the tag
+/// (older projects). Tags of PLC symbols are not fixed (the path rule may change them).
+/// Returns the number of changes.
 fn bind_identity(w: &mut Workspace) -> usize {
     let Some(before) = w.kp.as_ref().map(|k| k.plc.clone()) else { return 0 };
     let cat = plc_catalog();
     let all = drawn(w);
     let mut proj = before.clone();
     let role_of_station = |st: &Station| if layout(&cat, st).rio { PlcRole::Card } else { PlcRole::Station };
-    // 1. gebundene: Kennzeichen aus dem Blatt
+    // 1. bound ones: tag from the page
     for st in proj.stations.iter_mut() {
         let role = role_of_station(st);
         if let Some(s) = st.sym {
             match all.iter().find(|d| d.sym == s && d.role == role) {
-                Some(d) if !d.txt.is_empty() && core(&st.tag) != d.txt => st.tag = format!("-{}", d.txt),
+                Some(d) if !d.txt.is_empty() && plain_tag(&st.tag) != d.txt => st.tag = format!("-{}", d.txt),
                 Some(_) => {}
                 None => st.sym = None,
             }
@@ -581,15 +344,15 @@ fn bind_identity(w: &mut Workspace) -> usize {
         for p in st.modules.iter_mut() {
             if let Some(s) = p.sym {
                 match all.iter().find(|d| d.sym == s && d.role == PlcRole::Card) {
-                    Some(d) if !d.txt.is_empty() && core(&p.tag) != d.txt => p.tag = format!("-{}", d.txt),
+                    Some(d) if !d.txt.is_empty() && plain_tag(&p.tag) != d.txt => p.tag = format!("-{}", d.txt),
                     Some(_) => {}
                     None => p.sym = None,
                 }
             }
         }
     }
-    // 2. ungebundene über das Kennzeichen (vor und nach Schritt 1), nur bei gleichem Typ: ein eingesetztes „-A1“ ist
-    //    nicht die alte SPS „-A1“ eines anderen Typs
+    // 2. unbound ones through the tag (before and after step 1), only with the same type: an inserted "-A1" is
+    //    not the old PLC "-A1" of another type
     let types = symbol_types();
     let same_typ = |d: &Drawn, typ: &str| types.get(&d.sign).is_none_or(|t| t == typ);
     let mut bound: std::collections::HashSet<kxmodel::PlacementId> = proj.stations.iter().flat_map(|st| st.sym.into_iter().chain(st.modules.iter().filter_map(|p| p.sym))).collect();
@@ -597,7 +360,7 @@ fn bind_identity(w: &mut Workspace) -> usize {
         let role = role_of_station(st);
         let old = before.stations.get(k).filter(|o| o.id == st.id);
         if st.sym.is_none() {
-            let names: Vec<String> = [Some(core(&st.tag)), old.map(|o| core(&o.tag))].into_iter().flatten().collect();
+            let names: Vec<String> = [Some(plain_tag(&st.tag)), old.map(|o| plain_tag(&o.tag))].into_iter().flatten().collect();
             if let Some(d) = all.iter().find(|d| d.role == role && !bound.contains(&d.sym) && names.contains(&d.txt) && same_typ(d, &st.head)) {
                 st.sym = Some(d.sym);
                 bound.insert(d.sym);
@@ -608,7 +371,7 @@ fn bind_identity(w: &mut Workspace) -> usize {
             .iter()
             .enumerate()
             .filter(|(_, p)| p.sym.is_none())
-            .map(|(i, p)| (i, [Some(core(&st.module_tag(p.slot))), old.map(|o| core(&o.module_tag(p.slot)))].into_iter().flatten().collect()))
+            .map(|(i, p)| (i, [Some(plain_tag(&st.module_tag(p.slot))), old.map(|o| plain_tag(&o.module_tag(p.slot)))].into_iter().flatten().collect()))
             .collect();
         for (i, names) in tags {
             let typ = st.modules[i].typ.clone();
@@ -621,7 +384,7 @@ fn bind_identity(w: &mut Workspace) -> usize {
             }
         }
     }
-    // 3. Kennzeichen, die frühere Fassungen fest gemacht haben (-A1, -A1.2): wieder frei für die Pfadregel
+    // 3. tags that earlier versions fixed (-A1, -A1.2): free again for the path rule
     let plc_kens: Vec<kxmodel::DeviceId> = {
         let s = w.session.as_ref();
         all.iter().filter(|d| d.role != PlcRole::Channel && auto_tag(&d.txt)).filter_map(|d| s.and_then(|s| kxsdk::principle::xrefs::ken_of_sym(s, d.sym))).collect()
@@ -639,8 +402,8 @@ fn bind_identity(w: &mut Workspace) -> usize {
     1
 }
 
-/// Nach dem Speichern: hat es die Symbole neu nummeriert (nach dem Löschen), zeigen Stationen und Karten wieder auf
-/// ihr Symbol. Die Projektdatei wird mitgeschrieben.
+/// After saving: if it renumbered the symbols (after deleting), stations and cards point to
+/// their symbol again. The project file is written too.
 pub(crate) fn follow_renumbering(w: &mut Workspace) {
     let Some(map) = w.session.as_mut().and_then(|s| s.sym_renumbered.take()) else { return };
     let Some(kp) = w.kp.as_mut() else { return };
@@ -665,7 +428,7 @@ pub(crate) fn follow_renumbering(w: &mut Workspace) {
     }
 }
 
-/// „A1“ oder „A1.2“: so hat eine frühere Fassung Station und Karte benannt und das Kennzeichen fest gemacht.
+/// "A1" or "A1.2": how an earlier version named station and card and fixed the tag.
 fn auto_tag(txt: &str) -> bool {
     let Some(rest) = txt.strip_prefix('A') else { return false };
     let mut parts = rest.split('.');
@@ -674,8 +437,8 @@ fn auto_tag(txt: &str) -> bool {
     num(a) && (b.is_none() || num(b)) && c.is_none()
 }
 
-/// Kanal-Boxen folgen ihrer Karte über den Kontaktplatz (nicht nur über den Text): steht eine Box im Platz eines
-/// Kanals der Kartenübersicht, bekommt sie Kennzeichen (mit Anlage und Ort) der Karte und den Kanal des Platzes.
+/// Channel boxes follow their card through the contact slot (not only through the text): if a box is in the slot of a
+/// channel of the card overview, it gets the tag (with plant and place) of the card and the channel of the slot.
 fn boxes_follow_cards(w: &mut Workspace) -> usize {
     let cat = plc_catalog();
     let Some(proj) = w.kp.as_ref().map(|k| k.plc.clone()) else { return 0 };
@@ -704,28 +467,12 @@ fn boxes_follow_cards(w: &mut Workspace) -> usize {
     n
 }
 
-/// Wo eine Karte steckt: (Station, Steckplatz) zum Kennzeichen.
-fn card_of(cat: &Catalog, proj: &PlcProject, txt: &str) -> Option<(u32, u16)> {
-    for st in &proj.stations {
-        let l = layout(cat, st);
-        for s in &l.slots {
-            if kxplc::assign::module_type(cat, st, &l, s.slot).is_some() && core(&st.module_tag(s.slot)) == txt {
-                return Some((st.id, s.slot));
-            }
-        }
-        if l.rio && (core(&st.tag) == txt || core(&st.module_tag(0)) == txt) {
-            return Some((st.id, 0));
-        }
-    }
-    None
-}
-
-/// Führt alle SPS-Symbole nach den SPS-Daten nach: Kennzeichen (Anlage und Ort der Karte), Platz des Kanals auf der
-/// Kartenübersicht, Klemmen, Texte, Steckplatz-Zeilen der Station. Gibt die Zahl der Änderungen zurück. Ohne eigenen
-/// Rückgängig-Schritt (läuft im Schritt des Aufrufers).
+/// Updates all PLC symbols to the PLC data: tag (plant and place of the card), slot of the channel on the
+/// card overview, terminals, texts, slot rows of the station. Returns the number of changes. Without an undo step
+/// of its own (runs in the caller's step).
 pub fn sync(w: &mut Workspace) -> usize {
     let cat = plc_catalog();
-    // die Zeichnung ist massgebend: Kennzeichen von Station und Karte folgen ihrem Symbol, Boxen ihrer Karte
+    // the drawing rules: tags of station and card follow their symbol, boxes follow their card
     let mut n = bind_identity(w);
     n += boxes_follow_cards(w);
     let Some(proj) = w.kp.as_ref().map(|k| k.plc.clone()) else { return n };
@@ -736,7 +483,7 @@ pub fn sync(w: &mut Workspace) -> usize {
     for p in all.iter().map(|d| d.page).collect::<std::collections::BTreeSet<_>>() {
         let _ = w.session.as_mut().map(|s| s.ensure_loaded(p));
     }
-    // 1. Kanal-Boxen: Kennzeichen wie die Kartenübersicht (Anlage, Ort), damit sie zusammengehören
+    // 1. channel boxes: tag like the card overview (plant, place), so they belong together
     for d in all.clone().iter().filter(|d| d.role == PlcRole::Channel && !d.txt.is_empty()) {
         let card = all.iter().find(|c| c.role == PlcRole::Card && c.txt == d.txt).cloned();
         let want = match card {
@@ -754,7 +501,7 @@ pub fn sync(w: &mut Workspace) -> usize {
         }
     }
     all = drawn(w);
-    // 2. Inhalte
+    // 2. contents
     for d in &all {
         let (f, pins) = parts(w, d.page, d.sym);
         match d.role {
@@ -769,7 +516,7 @@ pub fn sync(w: &mut Workspace) -> usize {
                 for (k, t) in [(Field::Desc, ch.name.clone()), (Field::Text(4), addr), (Field::Text(3), sig), (Field::Text(1), dp), (Field::Text(2), txt)] {
                     n += put(w, d.page, f.get(&k).copied(), &t) as usize;
                 }
-                // in den Platz des Kanals auf der Kartenübersicht (bringt Klemmen und Verweis mit)
+                // into the slot of the channel on the card overview (brings terminals and reference)
                 let card = all.iter().find(|c| c.role == PlcRole::Card && c.txt == d.txt && c.anl == d.anl && c.ort == d.ort);
                 let want = ps::channel_slot(m, &ch.name);
                 if let (Some(c), Some(i)) = (card, want) {
@@ -782,7 +529,7 @@ pub fn sync(w: &mut Workspace) -> usize {
                         w.touch_all();
                     }
                 }
-                // Klemmennummern aus den Daten (dieselben wie im Platz der Übersicht; auch ohne Übersicht)
+                // terminal numbers from the data (the same as in the slot of the overview; also without an overview)
                 let (_, terms) = ps::tile_for(m, ch);
                 for (p, t) in pins.iter().zip(&terms) {
                     n += put(w, d.page, Some(*p), t) as usize;
@@ -794,20 +541,20 @@ pub fn sync(w: &mut Workspace) -> usize {
                 let l = layout(&cat, st);
                 let Some(m) = kxplc::assign::module_type(&cat, st, &l, slot) else { continue };
                 let (head, foot) = card_texts(&cat, st, slot, m);
-                let at = all.iter().find(|s| s.role == PlcRole::Station && s.txt == core(&st.tag)).map(|s| format!("Station /{}", s.lage)).unwrap_or_default();
+                let at = all.iter().find(|s| s.role == PlcRole::Station && s.txt == plain_tag(&st.tag)).map(|s| format!("Station /{}", s.lage)).unwrap_or_default();
                 for (k, t) in [(Field::Text(4), head), (Field::Note, foot), (Field::Location, at)] {
                     n += put(w, d.page, f.get(&k).copied(), &t) as usize;
                 }
             }
             PlcRole::Station => {
-                let Some(st) = proj.stations.iter().find(|s| core(&s.tag) == d.txt) else { continue };
+                let Some(st) = proj.stations.iter().find(|s| plain_tag(&s.tag) == d.txt) else { continue };
                 let bus = st.bus_addr.map(|a| format!("Bus-Adr {a}")).unwrap_or_default();
                 n += put(w, d.page, f.get(&Field::Desc).copied(), &st.name) as usize;
                 n += put(w, d.page, f.get(&Field::Text(4)).copied(), &bus) as usize;
-                // Zeile k = Steckplatz k der CPU: zeigt auf die Übersicht der Karte dort
+                // row k = slot k of the CPU: points to the overview of the card there
                 let rows = w.session.as_ref().and_then(|s| s.devices().placement(d.sym).map(|p| p.slots.len())).unwrap_or(0);
                 for k in 0..rows {
-                    let tag = core(&st.module_tag(k as u16));
+                    let tag = plain_tag(&st.module_tag(k as u16));
                     let filled = st.module_at(k as u16).is_some();
                     let target = all.iter().find(|c| filled && c.role == PlcRole::Card && c.txt == tag).map(|c| c.sym);
                     if w.session.as_mut().is_some_and(|s| s.set_que_link(d.sym, k, target)) {
@@ -827,11 +574,11 @@ pub fn sync(w: &mut Workspace) -> usize {
     n
 }
 
-/// Nach dem Setzen eines SPS-Symbols: Kennzeichen (mit Anlage und Ort, wo die Station gezeichnet ist), dann
-/// [`sync`] für Texte, Platz und Verweise. Gibt die Meldung zurück.
+/// After placing a PLC symbol: tag (with plant and place where the station is drawn), then
+/// [`sync`] for texts, slot and references. Returns the message.
 pub(crate) fn apply_bind(w: &mut Workspace, page: i64, range: &[ElementId], b: &PlcBind) -> String {
     let cat = plc_catalog();
-    // Karte setzen: erst jetzt stecken (Esc vorher lässt die Daten unberührt)
+    // placing a card: plug it only now (Esc before leaves the data untouched)
     let plugged;
     let b = match &b.plug {
         Some(p) => match do_plug(w, p) {
@@ -849,11 +596,11 @@ pub(crate) fn apply_bind(w: &mut Workspace, page: i64, range: &[ElementId], b: &
         return String::new();
     };
     let all = drawn(w);
-    let slots: Vec<String> = l.slots.iter().map(|s| core(&st.module_tag(s.slot))).collect();
+    let slots: Vec<String> = l.slots.iter().map(|s| plain_tag(&st.module_tag(s.slot))).collect();
     let (txt, what) = match b.slot {
-        None => (core(&st.tag), format!("Station {}", st.tag)),
+        None => (plain_tag(&st.tag), format!("Station {}", st.tag)),
         Some(s) => (
-            core(&st.module_tag(s)),
+            plain_tag(&st.module_tag(s)),
             match &b.channel {
                 Some(c) => format!("{} {c}", st.module_tag(s)),
                 None => format!("Kartenübersicht {}", st.module_tag(s)),
@@ -869,7 +616,7 @@ pub(crate) fn apply_bind(w: &mut Workspace, page: i64, range: &[ElementId], b: &
     if let Some(ch) = &b.channel {
         put(w, page, f.get(&Field::Desc).copied(), ch);
     }
-    // Station und Karte an ihr Symbol binden (das Kennzeichen darf sich danach ändern, die Daten folgen)
+    // bind station and card to their symbol (the tag may change afterwards, the data follows)
     if b.channel.is_none() {
         w.mark_side();
         if let Some(stm) = w.kp.as_mut().and_then(|k| k.plc.station_mut(b.station)) {
@@ -900,13 +647,13 @@ pub(crate) fn apply_bind(w: &mut Workspace, page: i64, range: &[ElementId], b: &
     format!("{what} gesetzt{linked}.")
 }
 
-/// `plc.refresh`: alle SPS-Symbole nach den SPS-Daten nachführen (ein Rückgängig-Schritt).
+/// `plc.refresh`: update all PLC symbols to the PLC data (one undo step).
 pub fn refresh(w: &mut Workspace, _arg: Option<&str>) -> CommandOut {
     if !w.is_open() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
-    // Schema mit Kartenblättern: Kanalzeilen und Boxen mit altem Text auf dem Blatt zeigen wieder den `Sym`-Satz
-    if let Some(d) = super::plcnative::derive(w, &super::plc::plc_catalog()) {
+    // schematic with card pages: channel rows and boxes with an old text on the page show the `Sym` record again
+    if let Some(d) = super::plc::derived(w, &plc_catalog()) {
         w.checkpoint();
         let refs = super::plcnatdraw::sync_slot_refs(w);
         if d.mismatches.is_empty() && refs == 0 {
@@ -915,9 +662,9 @@ pub fn refresh(w: &mut Workspace, _arg: Option<&str>) -> CommandOut {
         }
         let n: usize = w.session.as_mut().map(|s| d.mismatches.iter().map(|m| s.plc_show_sym_texts(m.sym)).sum()).unwrap_or(0);
         w.touch_all();
-        // Nur Anzeigen auf den Stand der Daten gebracht: was dabei sichtbar wird (z.B. ein doppelter Datenpunkt, den ein
-        // alter Blatttext verdeckt hat), ist ein Befund, keine Folge einer Änderung. Die Kanaltext-Reparatur darf es nicht
-        // umnummerieren.
+        // Only displays brought up to the data: what becomes visible (e.g. a double data point that an
+        // old page text hid) is a finding, not a result of a change. The channel text repair must not
+        // renumber it.
         w.follow_reset();
         let msg = match (n, refs) {
             (n, 0) => format!("{n} Texte nachgeführt."),
@@ -929,7 +676,7 @@ pub fn refresh(w: &mut Workspace, _arg: Option<&str>) -> CommandOut {
     w.checkpoint();
     w.mark_side();
     let mut took = adopt(w);
-    // SPS ohne Symbol, ohne Karten und ohne Belegung: nichts geht verloren, sie verwirrt nur
+    // a PLC without symbol, cards and assignment: nothing is lost, it only confuses
     if let Some(kp) = w.kp.as_mut() {
         let empty: Vec<String> =
             kp.plc.stations.iter().filter(|s| s.sym.is_none() && s.modules.is_empty() && s.uses.is_empty() && s.holders.is_empty()).map(|s| format!("{} {} entfernt", s.tag, s.head)).collect();
@@ -940,7 +687,7 @@ pub fn refresh(w: &mut Workspace, _arg: Option<&str>) -> CommandOut {
         }
     }
     let n = sync(w) + took.len();
-    // was nicht geht, sagen: Karten ohne SPS
+    // say what does not work: cards without a PLC
     let open: Vec<String> = loose(w).into_iter().filter(|b| b.card).map(|b| format!("{} {}: {}", b.tag, b.typ, b.why)).collect();
     let open = if open.is_empty() { String::new() } else { format!(" Nicht gesteckt: {}.", open.join(", ")) };
     if n == 0 {
@@ -954,26 +701,7 @@ pub fn refresh(w: &mut Workspace, _arg: Option<&str>) -> CommandOut {
     out(w, true, msg, vec![])
 }
 
-/// Gezeichnete SPS-Symbole, die (noch) keine SPS sind: übernimmt [`adopt`] beim nächsten Nachziehen.
-pub(crate) fn orphans(w: &Workspace) -> usize {
-    let cat = plc_catalog();
-    let proj = w.kp.as_ref().map(|k| k.plc.clone()).unwrap_or_default();
-    drawn(w).iter().filter(|d| d.role == PlcRole::Station && !is_bound(&proj, d.sym) && !proj.stations.iter().any(|s| s.sym.is_none() && core(&s.tag) == d.txt)).count() + {
-        let types = symbol_types();
-        drawn(w).iter().filter(|d| d.role == PlcRole::Card && !is_bound(&proj, d.sym) && card_of(&cat, &proj, &d.txt).is_none() && rio_symbol(&types, d)).count()
-    }
-}
-
-fn is_bound(proj: &PlcProject, sym: kxmodel::PlacementId) -> bool {
-    proj.stations.iter().any(|st| st.sym == Some(sym) || st.modules.iter().any(|p| p.sym == Some(sym)))
-}
-
-/// Übersicht eines E-Line-Moduls (selbst eine Station)?
-fn rio_symbol(types: &HashMap<String, String>, d: &Drawn) -> bool {
-    types.get(&d.sign).and_then(|t| plc_catalog().get(t).map(|m| m.kind == kxplc::ModuleKind::Rio)).unwrap_or(false)
-}
-
-/// Nach dem Setzen eines SPS-Symbols aus der Bibliothek: übernehmen und nachführen. Meldung, wenn etwas übernommen wurde.
+/// After placing a PLC symbol from the library: adopt and update. A message if something was adopted.
 pub(crate) fn adopt_placed(w: &mut Workspace) -> Option<String> {
     let took = adopt(w);
     if took.is_empty() {
@@ -983,7 +711,7 @@ pub(crate) fn adopt_placed(w: &mut Workspace) -> Option<String> {
     Some(format!("{} gesetzt.", took.join(", ")))
 }
 
-/// Prinzipblätter (nach Titel oder Wahl) laden, damit [`on_principle`] sie sieht. Lädt jedes nur einmal.
+/// Loads principle pages (by title or choice) so that [`on_principle`] sees them. Loads each only once.
 pub fn load_principle(w: &mut Workspace) {
     let Some(s) = w.session.as_mut() else { return };
     let want: Vec<i64> = s.page_list().iter().map(|p| p.0).filter(|n| s.doc(*n).is_none() && s.is_principle_sheet(*n)).collect();
@@ -992,77 +720,7 @@ pub fn load_principle(w: &mut Workspace) {
     }
 }
 
-/// Blätter, auf denen SPS-Symbole auf einem Prinzipschema liegen (nur geladene Blätter): dort sind sie keine Geräte.
-pub(crate) fn on_principle(w: &Workspace) -> Vec<i64> {
-    let Some(s) = w.session.as_ref() else { return vec![] };
-    s.page_list()
-        .iter()
-        .map(|p| p.0)
-        .filter(|n| s.is_principle_sheet(*n))
-        .filter(|n| s.doc(*n).is_some() && s.model(*n).is_some_and(|m| m.devices.iter().any(|d| ps::is_plc_symbol(&d.symbol_name))))
-        .collect()
-}
-
-/// Eine Kanal-Box im Schema ohne Kanal (aus den Symbolen gesetzt, kopiert, Karte entfernt).
-#[derive(Serialize, Clone, Debug, PartialEq)]
-pub struct LooseBox {
-    pub sym: kxmodel::PlacementId,
-    pub page: i64,
-    pub lage: String,
-    /// Kartenübersicht, die in keiner SPS steckt (sonst: Kanal-Box ohne Kanal)
-    pub card: bool,
-    /// Karte: Kennzeichen, Typ und warum sie nicht steckt
-    pub tag: String,
-    pub typ: String,
-    pub why: String,
-}
-
-/// Warum eine Karte in keiner SPS steckt (kurz, für Reiter, Menü und Meldung).
-fn unplugged_why(cat: &Catalog, proj: &PlcProject, m: &ModuleType) -> String {
-    let fit: Vec<&Station> = proj.stations.iter().filter(|s| takes(s, m) && !layout(cat, s).rio).collect();
-    if proj.stations.iter().all(|s| layout(cat, s).rio) {
-        return "keine SPS im Schema".into();
-    }
-    match fit.len() {
-        0 => format!("passt in keine SPS ({})", m.family.trim_start_matches("saia.").to_uppercase()),
-        1 => "SPS voll".into(),
-        _ => "mehrere SPS: Rechtsklick".into(),
-    }
-}
-
-pub(crate) fn loose(w: &Workspace) -> Vec<LooseBox> {
-    let cat = plc_catalog();
-    let proj = w.kp.as_ref().map(|k| k.plc.clone()).unwrap_or_default();
-    let all = drawn(w);
-    let types = symbol_types();
-    let cards = all.iter().filter(|d| d.role == PlcRole::Card && !is_bound(&proj, d.sym) && card_of(&cat, &proj, &d.txt).is_none()).map(|d| {
-        let m = types.get(&d.sign).and_then(|t| cat.get(t));
-        LooseBox {
-            sym: d.sym,
-            page: d.page,
-            lage: d.lage.clone(),
-            card: true,
-            tag: if d.txt.is_empty() { String::new() } else { format!("-{}", d.txt) },
-            typ: m.map(|m| m.typ.clone()).unwrap_or_default(),
-            why: m.map(|m| unplugged_why(&cat, &proj, m)).unwrap_or_default(),
-        }
-    });
-    let boxes = all
-        .iter()
-        .filter(|d| d.role == PlcRole::Channel)
-        .filter(|d| {
-            if d.txt.is_empty() || card_of(&cat, &proj, &d.txt).is_none() {
-                return true;
-            }
-            // Kanal leer (nur auf geladenen Blättern zu sehen)
-            let (f, _) = parts(w, d.page, d.sym);
-            f.get(&Field::Desc).is_some_and(|i| text_of(w, d.page, *i).trim().is_empty())
-        })
-        .map(|d| LooseBox { sym: d.sym, page: d.page, lage: d.lage.clone(), card: false, tag: String::new(), typ: String::new(), why: String::new() });
-    cards.chain(boxes).collect()
-}
-
-/// `plc.select`: Kanal-Box (`sym=…`) wählen und hinspringen.
+/// `plc.select`: select a channel box (`sym=…`) and jump to it.
 pub fn select(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let args = parse_args(arg);
     let Some(sym) = get(&args, &["sym"]).and_then(|s| s.parse::<kxmodel::PlacementId>().ok()) else { return out(w, false, "sym fehlt.", vec![]) };
@@ -1091,10 +749,10 @@ pub fn select(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     out(w, true, format!("/{}", d.lage), vec![])
 }
 
-/// Gezeichnete SPS- und Kartensymbole ohne Daten übernehmen (aus der Bibliothek gesetzt, eingefügt, kopiert). SPS:
-/// eine je Symbol (oder die SPS ohne Symbol gleichen Typs). Karte: eine bekannte ungebundene Karte gleichen Typs,
-/// sonst der Steckplatz aus dem Kennzeichen („-A1.3“), sonst die einzige passende SPS; sonst bleibt sie ungesteckt.
-/// Gibt die Übernommenen zurück. Ohne eigenen Rückgängig-Schritt.
+/// Adopts drawn PLC and card symbols without data (placed from the library, pasted, copied). PLC:
+/// one per symbol (or the PLC without a symbol of the same type). Card: a known unbound card of the same type,
+/// else the slot from the tag ("-A1.3"), else the single fitting PLC; else it stays unplugged.
+/// Returns the adopted ones. Without an undo step of its own.
 pub(crate) fn adopt(w: &mut Workspace) -> Vec<String> {
     let cat = plc_catalog();
     let types = symbol_types();
@@ -1110,10 +768,10 @@ pub(crate) fn adopt(w: &mut Workspace) -> Vec<String> {
     let mut proj = w.kp.as_ref().expect("ensure_kp").plc.clone();
     let bound: std::collections::HashSet<kxmodel::PlacementId> = proj.stations.iter().flat_map(|st| st.sym.into_iter().chain(st.modules.iter().filter_map(|p| p.sym))).collect();
     let mut retag: Vec<(i64, kxmodel::PlacementId, String, String, String)> = Vec::new();
-    // 1. Stationssymbole: eine Station je Symbol, Kennzeichen aus dem Blatt
+    // 1. station symbols: one station per symbol, tag from the page
     for d in all.iter().filter(|d| d.role == PlcRole::Station && !bound.contains(&d.sym)) {
         let Some(m) = types.get(&d.sign).and_then(|t| cat.get(t)) else { continue };
-        // eine SPS ohne Symbol gleichen Typs (Symbol gelöscht und wieder gesetzt, ausgeschnitten und eingefügt): binden
+        // a PLC without a symbol of the same type (symbol deleted and placed again, cut and pasted): bind
         let free: Vec<u32> = proj.stations.iter().filter(|s| s.sym.is_none() && s.head == m.typ).map(|s| s.id).collect();
         if let [id] = free[..] {
             let st = proj.station_mut(id).expect("eben gelesen");
@@ -1124,32 +782,32 @@ pub(crate) fn adopt(w: &mut Workspace) -> Vec<String> {
             took.push(format!("{} {} verbunden", st.tag, m.typ));
             continue;
         }
-        let taken = proj.stations.iter().any(|s| core(&s.tag) == d.txt);
+        let taken = proj.stations.iter().any(|s| plain_tag(&s.tag) == d.txt);
         let tag = if d.txt.is_empty() || taken { proj.next_tag() } else { format!("-{}", d.txt) };
         let id = proj.next_id();
         proj.stations.push(Station { id, tag: tag.clone(), family: m.family.clone(), head: m.typ.clone(), sym: Some(d.sym), ..Default::default() });
-        if core(&tag) != d.txt {
-            retag.push((d.page, d.sym, d.anl.clone(), d.ort.clone(), core(&tag)));
+        if plain_tag(&tag) != d.txt {
+            retag.push((d.page, d.sym, d.anl.clone(), d.ort.clone(), plain_tag(&tag)));
         }
         took.push(format!("{tag} {}", m.typ));
     }
-    // 2. Kartenübersichten: in die SPS aus dem Kennzeichen („-A1.3“) oder in die einzige passende; sonst ungesteckt
-    //    (Rechtsklick: In SPS stecken). Nie eine SPS von selbst anlegen.
+    // 2. card overviews: into the PLC from the tag ("-A1.3") or into the single fitting one; else unplugged
+    //    (right click: plug into PLC). Never create a PLC by itself.
     for d in all.iter().filter(|d| d.role == PlcRole::Card && !bound.contains(&d.sym)) {
         let Some(m) = types.get(&d.sign).and_then(|t| cat.get(t)).cloned() else { continue };
         if m.kind == kxplc::ModuleKind::Rio {
-            // ein E-Line-Modul ist selbst die Station
-            let taken = proj.stations.iter().any(|s| core(&s.tag) == d.txt);
+            // an E-Line module is the station itself
+            let taken = proj.stations.iter().any(|s| plain_tag(&s.tag) == d.txt);
             let tag = if d.txt.is_empty() || taken { proj.next_tag() } else { format!("-{}", d.txt) };
             let id = proj.next_id();
             proj.stations.push(Station { id, tag: tag.clone(), family: m.family.clone(), head: m.typ.clone(), sym: Some(d.sym), ..Default::default() });
-            if core(&tag) != d.txt {
-                retag.push((d.page, d.sym, d.anl.clone(), d.ort.clone(), core(&tag)));
+            if plain_tag(&tag) != d.txt {
+                retag.push((d.page, d.sym, d.anl.clone(), d.ort.clone(), plain_tag(&tag)));
             }
             took.push(format!("{tag} {}", m.typ));
             continue;
         }
-        // die Daten kennen die Karte schon (gleicher Typ, an kein Symbol gebunden): binden statt neu stecken
+        // the data already knows the card (same type, bound to no symbol): bind instead of plugging anew
         let known: Vec<(u32, u16)> = proj.stations.iter().flat_map(|st| st.modules.iter().filter(|p| p.sym.is_none() && p.typ == m.typ).map(move |p| (st.id, p.slot))).collect();
         if let [(id, slot)] = known[..] {
             let st = proj.station_mut(id).expect("eben gelesen");
@@ -1160,17 +818,17 @@ pub(crate) fn adopt(w: &mut Workspace) -> Vec<String> {
                 }
             }
             let tag = st.module_tag(slot);
-            if core(&tag) != d.txt {
-                retag.push((d.page, d.sym, d.anl.clone(), d.ort.clone(), core(&tag)));
+            if plain_tag(&tag) != d.txt {
+                retag.push((d.page, d.sym, d.anl.clone(), d.ort.clone(), plain_tag(&tag)));
             }
             took.push(format!("{tag} {} verbunden", m.typ));
             continue;
         }
         let mut placed: Option<(u32, u16)> = None;
-        let wish = d.txt.rsplit_once('.').and_then(|(st, sl)| Some((proj.stations.iter().find(|s| core(&s.tag) == st && takes(s, &m))?.id, sl.parse::<u16>().ok()?)));
+        let wish = d.txt.rsplit_once('.').and_then(|(st, sl)| Some((proj.stations.iter().find(|s| plain_tag(&s.tag) == st && takes(s, &m))?.id, sl.parse::<u16>().ok()?)));
         if let Some((id, slot)) = wish {
             let mut p = proj.clone();
-            if crate::plant::plc::plug(&cat, &mut p, id, &m.typ, Some(slot), "", false).is_ok() {
+            if plug(&cat, &mut p, id, &m.typ, Some(slot), "", false).is_ok() {
                 proj = p;
                 placed = Some((id, slot));
             }
@@ -1186,10 +844,10 @@ pub(crate) fn adopt(w: &mut Workspace) -> Vec<String> {
             }
         }
         let Some((id, slot)) = placed else { continue };
-        // das Kennzeichen aus dem Blatt, ausser es gehört schon einer anderen Karte (eingesetzte Vorlage, Kopie) oder
-        // ist ein „-A1.2“ einer anderen SPS: dann das der SPS („-A2.0“)
-        let stag = core(&proj.station(id).expect("eben gesteckt").tag);
-        let taken = proj.stations.iter().any(|s| s.modules.iter().any(|p| !(s.id == id && p.slot == slot) && core(&s.module_tag(p.slot)) == d.txt));
+        // the tag from the page, unless it already belongs to another card (inserted template, copy) or
+        // is a "-A1.2" of another PLC: then the PLC's ("-A2.0")
+        let stag = plain_tag(&proj.station(id).expect("eben gesteckt").tag);
+        let taken = proj.stations.iter().any(|s| s.modules.iter().any(|p| !(s.id == id && p.slot == slot) && plain_tag(&s.module_tag(p.slot)) == d.txt));
         let foreign = auto_tag(&d.txt) && !d.txt.starts_with(&format!("{stag}."));
         let own = !d.txt.is_empty() && !taken && !foreign;
         let st = proj.station_mut(id).expect("eben gesteckt");
@@ -1198,8 +856,8 @@ pub(crate) fn adopt(w: &mut Workspace) -> Vec<String> {
             p.tag = if own { format!("-{}", d.txt) } else { String::new() };
         }
         let tag = st.module_tag(slot);
-        if core(&tag) != d.txt {
-            retag.push((d.page, d.sym, d.anl.clone(), d.ort.clone(), core(&tag)));
+        if plain_tag(&tag) != d.txt {
+            retag.push((d.page, d.sym, d.anl.clone(), d.ort.clone(), plain_tag(&tag)));
         }
         took.push(format!("{tag} {} in {}", m.typ, st.tag));
     }
@@ -1217,9 +875,9 @@ pub(crate) fn adopt(w: &mut Workspace) -> Vec<String> {
     took
 }
 
-// ------------------------------------------------------------------ Rechtsklick: Karte stecken, Box lösen
+// ------------------------------------------------------------------ Right click: plug card, unlink box
 
-/// Eine SPS, in die die gewählte Karte käme: Steckplatz (mit Modulträger), sonst warum nicht.
+/// A PLC the selected card would go into: slot (with module holder), else why not.
 pub(crate) struct PlugTarget {
     pub station: u32,
     pub label: String,
@@ -1228,7 +886,7 @@ pub(crate) struct PlugTarget {
     pub why: &'static str,
 }
 
-/// Typ der Karte eines Kartensymbols.
+/// Type of the card of a card symbol.
 fn card_type(w: &Workspace, sym: kxmodel::PlacementId) -> Option<ModuleType> {
     let sign = w.session.as_ref()?.devices().placement(sym)?.symbol.clone();
     let t = symbol_types().get(&sign).cloned()?;
@@ -1256,7 +914,7 @@ pub(crate) fn plug_targets(w: &Workspace, sym: kxmodel::PlacementId) -> Vec<Plug
         .collect()
 }
 
-/// Freie Steckplätze, in die eine gesteckte Karte umziehen kann.
+/// Free slots a plugged card can move to.
 pub(crate) fn free_slots(w: &Workspace, station: u32, slot: u16) -> Vec<u16> {
     let cat = plc_catalog();
     let proj = w.kp.as_ref().map(|k| k.plc.clone()).unwrap_or_default();
@@ -1270,13 +928,13 @@ pub(crate) fn free_slots(w: &Workspace, station: u32, slot: u16) -> Vec<u16> {
         .filter(|s| {
             let mut p = proj.clone();
             p.station_mut(station).expect("Station da").modules.retain(|x| x.slot != slot);
-            crate::plant::plc::plug(&cat, &mut p, station, &typ, Some(*s), "", false).is_ok()
+            plug(&cat, &mut p, station, &typ, Some(*s), "", false).is_ok()
         })
         .collect()
 }
 
-/// `plc.plug`: die gewählte Kartenübersicht in eine SPS stecken (`station=…`, wahlweise `steckplatz=…`). Das Symbol
-/// bleibt die Karte; sein Kennzeichen gilt.
+/// `plc.plug`: plug the selected card overview into a PLC (`station=…`, optionally `steckplatz=…`). The symbol
+/// stays the card; its tag rules.
 pub fn plug_selected(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let args = parse_args(arg);
     let cat = plc_catalog();
@@ -1284,7 +942,7 @@ pub fn plug_selected(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let Some(d) = drawn(w).into_iter().find(|d| d.sym == sym && d.role == PlcRole::Card) else { return out(w, false, "Keine Karte gewählt.", vec![]) };
     let Some(m) = card_type(w, sym) else { return out(w, false, "Kartentyp unbekannt.", vec![]) };
     let mut proj = w.kp.as_ref().map(|k| k.plc.clone()).unwrap_or_default();
-    // steckt sie schon (andere SPS): herausnehmen, Einstellungen und Belegung ziehen mit
+    // already plugged (other PLC): take it out, settings and assignment move along
     let mut moved: Option<(kxplc::project::Placed, Vec<kxplc::project::ChannelUse>)> = None;
     for st in proj.stations.iter_mut() {
         if let Some(i) = st.modules.iter().position(|p| p.sym == Some(sym)) {
@@ -1306,7 +964,7 @@ pub fn plug_selected(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         return out(w, false, format!("{} passt nicht in diese SPS.", m.typ), vec![]);
     }
     let r = match slot {
-        Some(s) => crate::plant::plc::plug(&cat, &mut proj, id, &m.typ, Some(s), "", false).map(|(s, _)| s),
+        Some(s) => plug(&cat, &mut proj, id, &m.typ, Some(s), "", false).map(|(s, _)| s),
         None => plug_auto(&cat, &mut proj, id, &m.typ).map(|(s, _)| s),
     };
     let slot = match r {
@@ -1341,14 +999,14 @@ pub fn plug_selected(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let _ = crate::plant::io::save_kp(w);
     if d.txt.is_empty() {
         let (f, _) = parts(w, page, sym);
-        put(w, page, f.get(&Field::Tag).copied(), &full_tag(&d.anl, &d.ort, &core(&tag)));
+        put(w, page, f.get(&Field::Tag).copied(), &full_tag(&d.anl, &d.ort, &plain_tag(&tag)));
     }
     sync(w);
     crate::plant::io::invalidate(w);
     out(w, true, format!("{tag} {} in {stag} Steckplatz {slot}.", m.typ), vec![page])
 }
 
-/// `plc.unlink`: die gewählte Kanal-Box vom Kanal lösen (Kennzeichen, Kanal und Texte leer).
+/// `plc.unlink`: unlink the selected channel box from its channel (tag, channel and texts empty).
 pub fn unlink_selected(w: &mut Workspace, _arg: Option<&str>) -> CommandOut {
     if super::plcnatdraw::is_native(w) && w.session.as_ref().is_some() {
         let o = super::plcnatdraw::unlink(w);
@@ -1377,33 +1035,33 @@ pub fn unlink_selected(w: &mut Workspace, _arg: Option<&str>) -> CommandOut {
     out(w, true, "Kanal gelöst.", vec![page])
 }
 
-// ------------------------------------------------------------------ Verknüpfen und Auswahl
+// ------------------------------------------------------------------ Linking and selection
 
-/// Das gewählte SPS-Symbol (für die Verknüpfen-Zeile im Reiter „Steuerung“).
+/// The selected PLC symbol (for the link row in the "Steuerung" tab).
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct PlcSelection {
-    /// „station“, „karte“, „kanal“
+    /// "station", "karte", "kanal"
     pub role: String,
     pub page: i64,
     pub tag: String,
     pub channel: String,
-    /// Station und Steckplatz, wenn das Kennzeichen zu einer Karte (oder Station) der Daten passt
+    /// station and slot if the tag matches a card (or station) of the data
     pub station: Option<u32>,
     pub slot: Option<u16>,
-    /// Kanal-Box: liegt im Platz ihres Kanals auf der Kartenübersicht
+    /// channel box: lies in the slot of its channel on the card overview
     pub linked: bool,
-    /// Anschlusszahl der Box (1, 2 oder Relais)
+    /// pin count of the box (1, 2 or relay)
     pub shape: String,
-    /// Kanal-Box: alle Kanäle aller Karten zur Auswahl (Doppelklick auf die Box)
+    /// channel box: all channels of all cards to choose from (double click on the box)
     pub choices: Vec<ChannelChoice>,
 }
 
-/// Ein Kanal zur Auswahl für eine Kanal-Box.
+/// A channel to choose for a channel box.
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct ChannelChoice {
     pub station: u32,
     pub slot: u16,
-    /// Kennzeichen der Karte („-A1.2“) und Typ
+    /// tag of the card ("-A1.2") and type
     pub card: String,
     pub typ: String,
     pub channel: String,
@@ -1412,15 +1070,15 @@ pub struct ChannelChoice {
     pub terminals: String,
     pub address: Option<u32>,
     pub dp: String,
-    /// wo der Kanal schon gezeichnet ist („12.3“), leer: frei
+    /// where the channel is already drawn ("12.3"), empty: free
     pub drawn: String,
-    /// die Box hat die passende Form (sonst wird sie beim Verknüpfen getauscht)
+    /// the box has the fitting shape (else it is swapped on linking)
     pub fits: bool,
-    /// mit dieser Box verknüpft
+    /// linked with this box
     pub current: bool,
 }
 
-/// Alle Kanäle aller Karten für die gewählte Box: Form, Belegung, wo gezeichnet.
+/// All channels of all cards for the selected box: shape, assignment, where drawn.
 fn choices(w: &Workspace, cat: &Catalog, proj: &PlcProject, sign: &str, sym: kxmodel::PlacementId, tag: &str, channel: &str) -> Vec<ChannelChoice> {
     let idx = drawn_index(w);
     let here = w.session.as_ref().and_then(|s| s.devices().placement(sym).map(|p| p.location.clone())).unwrap_or_default();
@@ -1433,7 +1091,7 @@ fn choices(w: &Workspace, cat: &Catalog, proj: &PlcProject, sign: &str, sym: kxm
             let card = st.module_tag(slot);
             for ch in &m.channels {
                 let (_, terms) = ps::tile_for(m, ch);
-                let current = core(&card) == core(tag) && !tag.is_empty() && ch.name.eq_ignore_ascii_case(channel);
+                let current = plain_tag(&card) == plain_tag(tag) && !tag.is_empty() && ch.name.eq_ignore_ascii_case(channel);
                 let drawn = idx.channel(&card, &ch.name);
                 v.push(ChannelChoice {
                     station: st.id,
@@ -1461,20 +1119,20 @@ fn selected_sym(w: &Workspace) -> Option<(i64, kxmodel::PlacementId)> {
     Some((w.sel_page, sym))
 }
 
-/// Box einer EWF-eigenen Kanalzeile (`LAbb_*`): verknüpfte Darstellung eines Verweises oder Kanals.
+/// Box of an EWF channel row (`LAbb_*`): linked representation of a reference or channel.
 pub(crate) fn native_box(p: &kxmodel::PlacementInfo) -> bool {
     p.role == kxmodel::Role::Linked && matches!(p.class, kxmodel::Class::PlcChannel | kxmodel::Class::Break)
 }
 
-/// Doppelklick: liegt eine Kanal-Box unter dem Zeiger, wird sie gewählt und `true` zurückgegeben (die Oberfläche
-/// öffnet dann die Kanalauswahl).
+/// Double click: if a channel box is under the pointer it is selected and `true` returned (the UI
+/// then opens the channel choice).
 pub(crate) fn pick_box_at(w: &mut Workspace, ev: &crate::draw::tools::InputEv) -> bool {
     let items = w.page_items(ev.page);
     let found = {
         let Some(s) = w.session.as_ref() else { return false };
         let Some(m) = s.model(ev.page) else { return false };
         let devs = s.devices();
-        // auf eine Linie oder einen Text der Box, sonst irgendwo in ihren Rahmen (man klickt in die Mitte)
+        // on a line or text of the box, else anywhere in its frame (one clicks into the middle)
         let inside = || {
             items.iter().find_map(|it| match (&it.prim, it.obj) {
                 (kxewf::draw::Prim::Path { pts, closed: true, .. }, Some(o)) if pts.len() >= 3 => {
@@ -1522,8 +1180,8 @@ pub fn selection(w: &Workspace) -> Option<PlcSelection> {
     let channel = f.get(&Field::Desc).map(|i| text_of(w, page, *i)).unwrap_or_default().trim().to_string();
     let sign = w.session.as_ref()?.devices().placement(sym)?.symbol.clone();
     let (station, slot) = match d.role {
-        PlcRole::Station => (proj.stations.iter().find(|s| core(&s.tag) == d.txt).map(|s| s.id), None),
-        // eine Karte über ihre Bindung ans Symbol, sonst (und Boxen) über das Kennzeichen
+        PlcRole::Station => (proj.stations.iter().find(|s| plain_tag(&s.tag) == d.txt).map(|s| s.id), None),
+        // a card through its binding to the symbol, else (and boxes) through the tag
         _ => proj
             .stations
             .iter()
@@ -1550,8 +1208,8 @@ pub fn selection(w: &Workspace) -> Option<PlcSelection> {
     Some(PlcSelection { role: role.into(), page, tag, channel, station, slot, linked, shape: shape.into(), choices })
 }
 
-/// `plc.link`: das gewählte SPS-Symbol mit Station, Karte oder Kanal verknüpfen (`station=-A1;steckplatz=0;kanal=E3`).
-/// Passt die Form der Box nicht zum Kanal (zwei Anschlüsse nötig, Relais), wird sie getauscht.
+/// `plc.link`: link the selected PLC symbol with station, card or channel (`station=-A1;steckplatz=0;kanal=E3`).
+/// If the shape of the box does not fit the channel (two pins needed, relay), it is swapped.
 pub fn link(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let args = parse_args(arg);
     if !w.is_open() {
@@ -1584,12 +1242,12 @@ pub fn link(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     if let Some(l) = already(w, &st, &b, selected_sym(w).map(|x| x.1)) {
         return out(w, false, already_msg(&st, &b, &l), vec![]);
     }
-    let (sym_id, _) = match symbol_for(&cat, &st, &b) {
+    let (sym_id, _) = match symbol_for(&crate::base::settings::company_dir(), &cat, &st, &b) {
         Ok(x) => x,
         Err(e) => return out(w, false, e, vec![]),
     };
     let sign = selected_sym(w).and_then(|(_, s)| Some(w.session.as_ref()?.devices().placement(s)?.symbol.clone())).unwrap_or_default();
-    // die Richtung muss passen (DI-Box nur auf Eingänge, DO-Box nur auf Ausgänge); die Form wird getauscht
+    // the direction must fit (DI box only on inputs, DO box only on outputs); the shape is swapped
     if let (Some(slot), Some(c)) = (b.slot, &b.channel) {
         let kind = kxplc::assign::module_type(&cat, &st, &layout(&cat, &st), slot).and_then(|m| m.channel(c)).map(|ch| ch.kind);
         if let Some(k) = kind {
@@ -1601,14 +1259,14 @@ pub fn link(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     }
     w.checkpoint();
     w.mark_side();
-    // falsche Form (oder andere Karte): Symbol tauschen, Lage bleibt
+    // wrong shape (or another card): swap the symbol, the location stays
     if sign.trim() != sym_id {
         let o = crate::draw::insert::swap(w, Some(&sym_id));
         if !o.ok {
             w.rollback();
             return out(w, false, format!("Symbol konnte nicht getauscht werden: {}", o.message), vec![]);
         }
-        // der Tausch ist ein eigener Schritt: in diesen falten (ein Rückgängig-Schritt für das Verknüpfen)
+        // the swap is a step of its own: fold it into this one (one undo step for linking)
         w.fold_last_step();
     }
     let Some((page, sym)) = selected_sym(w) else {
@@ -1624,7 +1282,7 @@ pub fn link(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     out(w, true, msg.replace(" gesetzt", " verknüpft"), vec![page])
 }
 
-// ------------------------------------------------------------------ Blätter
+// ------------------------------------------------------------------ Pages
 
 fn form_arg(w: &Workspace, args: &[(String, String)]) -> Result<String, String> {
     get(args, &["formular", "vorlage"])
@@ -1634,7 +1292,7 @@ fn form_arg(w: &Workspace, args: &[(String, String)]) -> Result<String, String> 
         .ok_or_else(|| "Kein Formular gefunden (Ordner „Formulare“ neben den Symbolbibliotheken).".to_string())
 }
 
-/// Setzt Symbole (Id, Punkt, Bindung) aufs Blatt. Gibt die Zahl zurück.
+/// Places symbols (id, point, binding) on the page. Returns the count.
 fn put_symbols(w: &mut Workspace, num: i64, jobs: Vec<(String, [f64; 2], PlcBind)>) -> usize {
     let mut placed = 0;
     for (sym, at, b) in jobs {
@@ -1649,12 +1307,12 @@ fn put_symbols(w: &mut Workspace, num: i64, jobs: Vec<(String, [f64; 2], PlcBind
     placed
 }
 
-/// `plc.sheet`: neues Blatt für eine Karte (`station=-A1;steckplatz=2`): links die Kartenübersicht, rechts alle
-/// Kanäle als Boxen mit Platz für Klemmen und Feldgeräte darüber. `art=station`: Hardware-Übersicht der Station
-/// (Stationssymbol und alle Kartenübersichten). `blatt=31;titel=…;formular=…` wahlweise.
+/// `plc.sheet`: new page for a card (`station=-A1;steckplatz=2`): the card overview on the left, all
+/// channels as boxes on the right with room for terminals and field devices above. `art=station`: hardware overview of the station
+/// (station symbol and all card overviews). `blatt=31;titel=…;formular=…` optional.
 pub fn sheet(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let args = parse_args(arg);
-    // Schema in EWF Darstellung (oder Karte mit Typ verlangt): Kartenblatt mit Kanalzeilen
+    // schematic in EWF representation (or a card with type asked for): card page with channel rows
     let whole = get(&args, &["art"]).is_some_and(|a| a.trim().eq_ignore_ascii_case("station"));
     if !whole && (super::plcnatdraw::is_native(w) || get(&args, &["typ"]).is_some()) {
         return super::plcnatdraw::card_sheet(w, arg);
@@ -1707,12 +1365,12 @@ pub fn sheet(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     match &m {
         Some(m) => {
             let card = PlcBind { station: id, slot: Some(slot), channel: None, plug: None };
-            // Übersicht links; steht sie schon anderswo (Hardware-Übersicht), beginnen die Boxen links
+            // overview on the left; if it is already elsewhere (hardware overview), the boxes start on the left
             let here = already(w, &st, &card, None).is_none();
             if let (true, Some(ov)) = (here, ps::overview_id(&dir, &m.typ)) {
                 jobs.push((ov, [left, top], card));
             }
-            // Boxen rechts der Übersicht, darüber 220 pt für Klemmen und Feldgerät
+            // boxes right of the overview, 220 pt above for terminals and field device
             let (x0, step_x, step_y) = (if here { left + 540.0 } else { left + 40.0 }, 140.0, 340.0);
             let per_row = (((fx + fw - 40.0) - x0 - 120.0) / step_x).floor().max(0.0) as usize + 1;
             for (k, ch) in m.channels.iter().enumerate() {
@@ -1725,7 +1383,7 @@ pub fn sheet(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
             if let Some(cpu) = ps::overview_id(&dir, &st.head) {
                 jobs.push((cpu, [left, top], PlcBind { station: id, slot: None, channel: None, plug: None }));
             }
-            // Kartenübersichten in Steckplatz-Reihenfolge rechts davon, in Spalten von oben nach unten
+            // card overviews in slot order to the right, in columns from top to bottom
             let (mut x, mut y) = (left + 400.0, top);
             for s in &l.slots {
                 let Some(mt) = kxplc::assign::module_type(&cat, &st, &l, s.slot) else { continue };
@@ -1759,9 +1417,9 @@ pub fn sheet(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     o
 }
 
-// ------------------------------------------------------------------ Bildschirm-Hinweise
+// ------------------------------------------------------------------ Screen hints
 
-/// Graue Hinweise in leeren Feldern der SPS-Symbole eines Blatts (nur Bildschirm).
+/// Grey hints in empty fields of the PLC symbols of a page (screen only).
 pub fn hints(s: &kxewf::session::Session, page: i64) -> Vec<kxewf::draw::Item> {
     let (Some(d), Some(m)) = (s.doc(page), s.model(page)) else { return vec![] };
     let roles: HashMap<kxmodel::PlacementId, PlcRole> = s.devices().on_page(page).filter_map(|p| Some((p.id, ps::role_of(&p.symbol)?))).collect();

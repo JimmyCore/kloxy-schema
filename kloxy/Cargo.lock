@@ -2612,6 +2612,7 @@ version = "0.1.0"
 dependencies = [
  "kxewf",
  "kxmodel",
+ "kxplc",
  "kxsdk",
  "kxtest",
  "serde",

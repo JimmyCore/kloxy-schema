@@ -2,3 +2,4 @@
 //! sidecar (`KProject`) and paths; undo steps, saving and answers to the UI are the caller's.
 
 pub mod io;
+pub mod plc;

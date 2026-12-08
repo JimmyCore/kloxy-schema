@@ -1,46 +1,46 @@
-//! SPS-Daten aus EWF eigener Darstellung: Karte `MMod_D`, Kanalzeilen `lMod_NNN`, Boxen `LAbb_inp`
-//! (`kxewf::session::plcnative`). Die Zeichnung gilt: Stationen, Steckplätze und Belegung werden aus ihr abgeleitet.
+//! PLC data from EWF's own representation: card `MMod_D`, channel rows `lMod_NNN`, boxes `LAbb_inp`
+//! (`kxewf::session::plcnative`). The drawing rules: stations, slots and assignments are derived from it.
 //!
-//! * Station und Steckplatz einer Karte stehen in der Adresse ihrer Kanäle (`AS2.Slot11.DI00`);
-//! * die n-te CPU im Schema (nach Blatt) ist die Station `AS<n>`, Modulträger gehören zur CPU davor;
-//! * der Kanal einer Zeile: Klasse und Nummer aus der Adresse (`AI01` = zweiter AI-Kanal der Karte), sonst die Zeilennummer.
+//! * station and slot of a card are in the address of its channels (`AS2.Slot11.DI00`);
+//! * the n-th CPU in the schematic (by page) is station `AS<n>`, module holders belong to the CPU before them;
+//! * the channel of a row: class and number from the address (`AI01` = second AI channel of the card), else the row number.
 
-use crate::workspace::Workspace;
 use kxewf::session::plcnative::{parse_address, NatChannel, NativePlc};
+use kxewf::session::Session;
 use kxplc::{Catalog, ChannelUse, IoClass, ModuleKind, ModuleType, Placed, PlcProject, Station};
 use std::collections::{BTreeMap, HashMap};
 
-/// Aus dem Schema abgeleitete SPS-Daten und wo jedes Teil gezeichnet ist.
+/// PLC data derived from the schematic and where each part is drawn.
 #[derive(Clone, Debug, Default)]
 pub struct Derived {
     pub proj: PlcProject,
-    /// Lage der CPU je Station
+    /// Location of the CPU per station
     pub cpus: HashMap<u32, String>,
-    /// Symbole der Träger je Station, in der Reihenfolge von `Station::holders`
+    /// Holder symbols per station, in the order of `Station::holders`
     pub holder_syms: HashMap<u32, Vec<kxmodel::PlacementId>>,
-    /// Lage des Kartenblatts je (Station, Steckplatz)
+    /// Location of the card overview per (station, slot)
     pub cards: HashMap<(u32, u16), String>,
-    /// Lage der Box je (Station, Steckplatz, Kanal)
+    /// Location of the box per (station, slot, channel)
     pub boxes: HashMap<(u32, u16, String), String>,
-    /// Kanalzeile (`Sym`) je (Station, Steckplatz, Kanal)
+    /// Channel row (`Sym`) per (station, slot, channel)
     pub rows: HashMap<(u32, u16, String), kxmodel::PlacementId>,
-    /// Kanalzeilen und Boxen, deren Blatt einen alten Text zeigt
+    /// Channel rows and boxes whose page shows an old text
     pub mismatches: Vec<Mismatch>,
 }
 
-/// Eine Kanalzeile oder Box zeigt auf dem Blatt einen anderen Text als ihr `Sym`-Satz (alter Stand). Der `Sym`-Satz gilt:
-/// Kanalzeile und Box teilen ihn.
+/// A channel row or box shows a different text on the page than its `Sym` record (an old state). The `Sym` record
+/// rules: channel row and box share it.
 #[derive(Clone, Debug)]
 pub struct Mismatch {
     pub station: u32,
     pub slot: u16,
     pub channel: String,
-    /// das Symbol mit dem alten Text
+    /// the symbol with the old text
     pub sym: kxmodel::PlacementId,
     pub lage: String,
-    /// „Kanalzeile“ oder „Box“
+    /// "Kanalzeile" or "Box"
     pub side: &'static str,
-    /// Felder: „Adresse“, „Datenpunkt“, „Anlage“, „Beschreibung“
+    /// Fields: "Adresse", "Datenpunkt", "Anlage", "Beschreibung"
     pub fields: Vec<&'static str>,
 }
 
@@ -50,7 +50,7 @@ impl Derived {
     }
 }
 
-/// Kanal des Katalogmodells für eine Zeile: über Klasse und Nummer der Adresse, sonst über die Zeilennummer.
+/// Catalog channel of a row: by class and number of the address, else by the row number.
 fn catalog_channel<'a>(m: &'a ModuleType, ch: &NatChannel) -> Option<&'a kxplc::Channel> {
     if let Some((_, _, kind, n)) = parse_address(&ch.address) {
         if let Some(class) = IoClass::parse(&kind) {
@@ -66,16 +66,16 @@ fn catalog_channel<'a>(m: &'a ModuleType, ch: &NatChannel) -> Option<&'a kxplc::
     all.get(ch.index as usize).copied()
 }
 
-/// Ob eine CPU oder ein Träger aus der neuen Bibliothek (`SPR…`) gezeichnet ist.
-pub fn has_native_cpu(w: &Workspace, nat: &NativePlc) -> bool {
-    let Some(devs) = w.session.as_ref().map(|s| s.devices()) else { return false };
+/// Whether a CPU or holder from the new library (`SPR…`) is drawn.
+pub fn has_native_cpu(s: &Session, nat: &NativePlc) -> bool {
+    let devs = s.devices();
     nat.devices.iter().any(|d| devs.placement(d.sym).is_some_and(|p| p.symbol.starts_with("SPR")))
 }
 
-/// SPS-Daten aus dem Schema, wenn es Karten (oder eine CPU der neuen Bibliothek) in EWF Darstellung enthält.
-pub fn derive(w: &Workspace, cat: &Catalog) -> Option<Derived> {
-    let nat: NativePlc = w.session.as_ref()?.native_plc();
-    if nat.cards.is_empty() && !has_native_cpu(w, &nat) {
+/// PLC data from the schematic, if it holds cards (or a CPU of the new library) in EWF representation.
+pub fn derive(s: &Session, cat: &Catalog) -> Option<Derived> {
+    let nat: NativePlc = s.native_plc();
+    if nat.cards.is_empty() && !has_native_cpu(s, &nat) {
         return None;
     }
     let kind_of = |typ: &str| cat.get(typ).map(|m| m.kind);
@@ -103,7 +103,7 @@ pub fn derive(w: &Workspace, cat: &Catalog) -> Option<Derived> {
             ..Default::default()
         }
     };
-    // jede gezeichnete CPU ist eine Station, auch ohne Karte (z.B. aus der Vorlage „SPS-Station“)
+    // every drawn CPU is a station, even without a card (e.g. from the template "SPS-Station")
     for k in 1..=cpus.len() as u32 {
         let st = new_station(k, &mut d);
         stations.insert(k, st);
@@ -135,7 +135,7 @@ pub fn derive(w: &Workspace, cat: &Catalog) -> Option<Derived> {
                 continue;
             }
             let class = parse_address(&ch.address).and_then(|(_, _, k, _)| IoClass::parse(&k)).or(Some(c.kind.main_class()));
-            // Funktionstext = Beschreibung (`tx3`); die Anlage (`tx2`) steht in Box und Zeile darüber
+            // function text = description (`tx3`); the plant (`tx2`) is in the box and the row above
             station.uses.push(ChannelUse { slot, channel: c.name.clone(), dp: ch.dp.clone(), class, text: ch.text.clone(), ..Default::default() });
         }
     }
