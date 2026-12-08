@@ -1,10 +1,10 @@
-//! Rückmeldung im Auswahl-Werkzeug: was unter dem Zeiger liegt und was ein Klick damit täte (Zeiger), und die Anhaltspunkte der
-//! Auswahl (Anschlüsse und Rahmenecken der gewählten Geräte). Der Kern entscheidet, die Oberfläche zeichnet nur.
+//! Feedback in the select tool: what is under the pointer and what a click would do with it (pointer), and the anchor points of the
+//! selection (pins and frame corners of the selected devices). The core decides, the UI only draws.
 //!
-//! Zeiger (`InputOut::cursor`), genau nach dem, was ein Klick dort täte (`wire_grab`, `pick`): `move` über einem Objekt, das
-//! sich als Ganzes ziehen lässt; `grip` über einem Ende oder Knick einer Leitung (Ziehen verlegt es neu); `slide-x` / `slide-y`
-//! über einem Leitungsstück (Ziehen verschiebt es seitlich, senkrechtes Stück waagrecht und umgekehrt); `locked` über einem
-//! gesperrten Objekt. Ohne Angabe der gewöhnliche Pfeil (auch mit Umschalt: der Klick wählt dann nur dazu oder ab).
+//! Pointer (`InputOut::cursor`), exactly after what a click there would do (`wire_grab`, `pick`): `move` over an object that
+//! can be dragged as a whole; `grip` over an end or bend of a wire (dragging reroutes it); `slide-x` / `slide-y`
+//! over a wire piece (dragging moves it sideways, a vertical piece horizontally and vice versa); `locked` over a
+//! locked object. Without a value the ordinary arrow (also with Shift: the click then only adds or removes).
 
 use crate::base::geometry::hit_near;
 use crate::draw::tools::{InputEv, InputOut};
@@ -13,32 +13,32 @@ use crate::workspace::Workspace;
 use kxewf::draw::P;
 use std::cell::RefCell;
 
-/// Ein Feld des Schriftfelds unter dem Zeiger (Datum, Projekt, Titel, Logo …): wo es steht, was es zeigt und welcher Dialog es ändert.
+/// A field of the title block under the pointer (date, project, title, logo …): where it is, what it shows and which dialog changes it.
 #[derive(serde::Serialize, Clone, Debug, PartialEq)]
 pub struct FormField {
-    /// Rahmen (x0, y0, x1, y1) in Blattkoordinaten
+    /// frame (x0, y0, x1, y1) in page coordinates
     pub rect: [f64; 4],
-    /// Name des Felds („Projekt“, „Blatttitel“, „Erstellt“ …)
+    /// name of the field ("Projekt", "Blatttitel", "Erstellt" …)
     pub label: String,
-    /// was im Feld steht
+    /// what the field shows
     pub value: String,
-    /// Befehl, der die Angabe öffnet: `sheet.props` (Blatt), `proj.data` (Projekt), `proj.company` (Firma, Logo)
+    /// command that opens the value: `sheet.props` (page), `proj.data` (project), `proj.company` (company, logo)
     pub cmd: &'static str,
-    /// Kennung des Felds (`Pge_cre_dd.MM.yy`, `Pro_1`, `0` für ein freies Feld …); leer beim Logo
+    /// id of the field (`Pge_cre_dd.MM.yy`, `Pro_1`, `0` for a free field …); empty for the logo
     pub key: String,
-    /// Rahmen des Feldobjekts (x, y, Breite, Höhe): ein freies Feld wird über ihn auf allen Blättern gefunden
+    /// frame of the field object (x, y, width, height): a free field is found on all pages through it
     pub obj_rect: [f64; 4],
-    /// lässt sich direkt am Feld ändern (`form.field`); sonst öffnet der Klick den Dialog
+    /// can be changed directly at the field (`form.field`); else the click opens the dialog
     pub editable: bool,
 }
 
-/// Felder, die sich direkt am Schriftfeld ändern lassen (`form.field`).
+/// Fields that can be changed directly on the title block (`form.field`).
 fn editable_key(k: &str) -> bool {
     let k = k.trim();
     k == "0" || k.starts_with("Pge_cre") || matches!(k, "Pge_tit_0" | "Pge_idx" | "Pge_anl" | "Pge_ort" | "Pro_0" | "Pro_1" | "Pro_2")
 }
 
-/// Datum aus der Eingabe: `22.09.14`, `22.9.2014`, `2014-09-22`. Liefert yyyy-mm-dd.
+/// Date from the input: `22.09.14`, `22.9.2014`, `2014-09-22`. Returns yyyy-mm-dd.
 fn parse_date(s: &str) -> Option<String> {
     let s = s.trim();
     let (y, m, d) = if let Some((y, rest)) = s.split_once('-') {
@@ -55,8 +55,8 @@ fn parse_date(s: &str) -> Option<String> {
     ((1..=12).contains(&m) && (1..=31).contains(&d) && (1900..=2200).contains(&y)).then(|| format!("{y:04}-{m:02}-{d:02}"))
 }
 
-/// Befehl `form.field`: ein Feld des Schriftfelds direkt ändern. Argument `blatt=N;feld=<Kennung>;rect=x,y,b,h;wert=…`.
-/// Freie Felder (Kennung 0) gelten auf allen Blättern mit diesem Feld, Blattangaben für das Blatt, Projektangaben für das Projekt.
+/// Command `form.field`: change a field of the title block directly. Argument `blatt=N;feld=<id>;rect=x,y,b,h;wert=…`.
+/// Free fields (id 0) apply on all pages with this field, page values to the page, project values to the project.
 pub fn form_field_cmd(w: &mut Workspace, arg: Option<&str>) -> crate::commands::CommandOut {
     use crate::out::out;
     let a = crate::base::args::parse_args(arg);
@@ -68,8 +68,8 @@ pub fn form_field_cmd(w: &mut Workspace, arg: Option<&str>) -> crate::commands::
         return out(w, false, "Felder des Schriftfelds gibt es nur in einem Projekt.", vec![]);
     }
     let key = key.trim().to_string();
-    // Blattangaben über die Blatt-Eigenschaften (dieselben Prüfungen)
-    let patch = |t: Option<String>, anl: Option<String>, ort: Option<String>, idx: Option<String>| crate::plant::structure::PagePatch { title: t, anl, ort, idx };
+    // page values through the page properties (the same checks)
+    let patch = |t: Option<String>, anl: Option<String>, ort: Option<String>, idx: Option<String>| kxplant::structure::PagePatch { title: t, anl, ort, idx };
     let page_patch = match key.as_str() {
         "Pge_tit_0" => Some(patch(Some(value.clone()), None, None, None)),
         "Pge_idx" => Some(patch(None, None, None, Some(value.clone()))),
@@ -121,7 +121,7 @@ pub fn form_field_cmd(w: &mut Workspace, arg: Option<&str>) -> crate::commands::
     }
 }
 
-/// Name und Dialog zu einer Feldkennung des Formulars (`Pge_…` Blatt, `Pro_…` Projekt, `Fir_…` Firma).
+/// Name and dialog for a field id of the form (`Pge_…` page, `Pro_…` project, `Fir_…` company).
 fn field_meaning(key: &str) -> (String, &'static str) {
     let k = key.trim();
     let name = match k {
@@ -152,13 +152,13 @@ fn field_meaning(key: &str) -> (String, &'static str) {
     (if name == "Feld" { format!("Feld {k}") } else { name.to_string() }, cmd)
 }
 
-/// Zwischenspeicher der Anhaltspunkte: Blatt, Stand, Auswahl, Punkte.
+/// Cache of the anchor points: page, revision, selection, points.
 pub(crate) type GripCache = RefCell<Option<(i64, u64, Vec<kxmodel::ElementId>, Vec<(P, u8)>)>>;
 
-/// Höchstens so viele Geräte bekommen Anhaltspunkte (eine riesige Auswahl wäre nur Lärm).
+/// At most this many devices get anchor points (a huge selection would only be noise).
 const MAX_GROUPS: usize = 60;
 
-/// Zeiger für einen Leitungsgriff: Ende oder Knick `grip`, ein Stück `slide-x` (senkrecht, zieht waagrecht) oder `slide-y`.
+/// Pointer for a wire grip: end or bend `grip`, a piece `slide-x` (vertical, drags horizontally) or `slide-y`.
 fn grab_cursor(grab: Grab, l: [f64; 4]) -> &'static str {
     match grab {
         Grab::End(_) => "grip",
@@ -169,12 +169,12 @@ fn grab_cursor(grab: Grab, l: [f64; 4]) -> &'static str {
 }
 
 impl Workspace {
-    /// Hover im Auswahl-Werkzeug ohne laufendes Ziehen: Griff einer gewählten Leitung, sonst das Objekt, das ein Klick packte
-    /// (`pick`), sonst ein gesperrtes Objekt.
+    /// Hover in the select tool without a running drag: grip of a selected wire, else the object a click would grab
+    /// (`pick`), else a locked object.
     pub(crate) fn select_hover(&mut self, ev: &InputEv, out: &mut InputOut) {
         let p = [ev.x, ev.y];
         let editing = !ev.shift;
-        // ein Griff der gewählten Leitungen geht vor (so greift ihn auch der Klick, `wire_grab`)
+        // a grip of the selected wires comes first (the click grabs it too, `wire_grab`)
         if editing && self.sel_page == ev.page {
             if let Some((idx, grab)) = self.wire_handle_at(p, ev.tol) {
                 if let Some(l) = self.line_geom(ev.page, idx) {
@@ -195,7 +195,7 @@ impl Workspace {
             out.cursor = if !editing {
                 None
             } else if wire && !(self.selection.contains(&o) && self.sel_page == ev.page && self.selected_lines().is_empty()) {
-                // eine Leitung: der Klick packt ein Ende (neu verlegen) oder das Stück (seitlich), wie `wire_grab`
+                // a wire: the click grabs an end (reroute) or the piece (sideways), like `wire_grab`
                 let grab = self.grab_on_line(ev.page, o, p, ev.tol);
                 if let (Grab::End(e), Some(l)) = (grab, self.line_geom(ev.page, o)) {
                     out.grip_hover = Some(if e == 0 { [l[0], l[1]] } else { [l[2], l[3]] });
@@ -206,7 +206,7 @@ impl Workspace {
             };
             return;
         }
-        // ein Feld des Schriftfelds (Datum, Projekt, Titel, Logo): hervorheben, ein Klick öffnet die Angabe
+        // a field of the title block (date, project, title, logo): highlight, a click opens the value
         if let Some(f) = self.form_field_at(ev.page, p, ev.tol) {
             out.cursor = Some("link");
             let dialog = match f.cmd {
@@ -219,7 +219,7 @@ impl Workspace {
             out.field = Some(f);
             return;
         }
-        // gesperrt (vom Nutzer): kein Ziehen möglich, das sagt der Zeiger und eine Zeile Auskunft
+        // locked (by the user): no dragging, the pointer and one line of info say so
         let locked = self.locked_set(ev.page);
         if !locked.is_empty() {
             let (items, grid) = self.page_hits(ev.page);
@@ -230,8 +230,8 @@ impl Workspace {
         }
     }
 
-    /// Das Feld des Schriftfelds unter `p` (Datenfelder des Formulars mit Kennung, dazu Bilder des Formulars wie das Logo): das
-    /// kleinste, das den Punkt enthält.
+    /// The field of the title block under `p` (data fields of the form with an id, plus pictures of the form like the logo): the
+    /// smallest that holds the point.
     pub(crate) fn form_field_at(&mut self, page: i64, p: P, tol: f64) -> Option<FormField> {
         let items = self.page_items(page);
         let (m, x) = self.session.as_ref().and_then(|s| Some((s.model(page)?, s.ewf(page)?)))?;
@@ -240,19 +240,19 @@ impl Workspace {
         for it in items.iter() {
             let Some(o) = it.obj else { continue };
             let Some(obj) = forms.get(&o) else { continue };
-            // das Firmenlogo (Objekt `Logo`, gezeichnet als Bild oder als Symbol mit Text wie „Firma AG“)
+            // the company logo (object `Logo`, drawn as a picture or as a symbol with text like "Firma AG")
             let logo = obj.kind == kxmodel::FormKind::Logo;
             let image = logo || matches!(it.prim, kxewf::draw::Prim::Image { .. });
             let key = match &obj.kind {
                 kxmodel::FormKind::Field(k) => k.clone(),
                 _ => String::new(),
             };
-            // Datenfelder mit Kennung, dazu freie Felder (Kennung 0, z.B. der Bearbeiter): sie stehen in den Projektdaten
+            // data fields with an id, plus free fields (id 0, e.g. the editor): they are in the project data
             let field = matches!(obj.kind, kxmodel::FormKind::Field(_)) && !key.is_empty();
             if !(field || image) {
                 continue;
             }
-            // das Logo als Ganzes (sein Rahmen), nicht jeder Strich darin
+            // the logo as a whole (its frame), not every stroke in it
             let r = match x.rect(obj.id).filter(|_| logo) {
                 Some(v) => [v[0], v[1], v[0] + v[2], v[1] + v[3]],
                 None => kxsdk::geom::prim_bbox(&it.prim),
@@ -273,8 +273,8 @@ impl Workspace {
         best.map(|b| b.1)
     }
 
-    /// Nach dem Loslassen oder Abbrechen: Hover und Zeiger an der Stelle gleich neu (sonst stünde bis zur nächsten Bewegung
-    /// der Pfeil über einem Objekt, das sich ziehen lässt).
+    /// After release or cancel: hover and pointer at the spot right away (else until the next move
+    /// the arrow would stand over an object that can be dragged).
     pub(crate) fn hover_after(&mut self, ev: &InputEv, out: &mut InputOut) {
         if self.tool.drag.is_none() && self.tool.wdrag.is_none() && out.hover.is_empty() {
             let mv = InputEv { kind: "move".into(), page: ev.page, x: ev.x, y: ev.y, tol: ev.tol, shift: ev.shift, alt: ev.alt, ctrl: ev.ctrl };
@@ -282,8 +282,8 @@ impl Workspace {
         }
     }
 
-    /// Anhaltspunkte der Auswahl auf `page`: je gewähltem Gerät (Gruppe mit Anschlüssen) seine Anschlüsse (Art 0) und die vier
-    /// Ecken seines Rahmens (Art 1). Leitungen zeigen ihre Griffe (`wire_handles`), keine Anhaltspunkte.
+    /// Anchor points of the selection on `page`: per selected device (group with pins) its pins (kind 0) and the four
+    /// corners of its frame (kind 1). Wires show their grips (`wire_handles`), no anchor points.
     pub(crate) fn selection_grips(&mut self, page: i64) -> Vec<(P, u8)> {
         if self.sel_page != page || self.selection.is_empty() {
             return vec![];
@@ -309,7 +309,7 @@ impl Workspace {
             if pins.is_empty() {
                 continue;
             }
-            // Rahmen: was das Gerät zeichnet (Striche und Flächen, ohne Texte), damit die Ecken am Bild sitzen
+            // frame: what the device draws (strokes and areas, without texts), so the corners sit on the picture
             let mut f = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
             for it in items.iter().filter(|it| it.obj.is_some_and(|o| d.contains(o)) && matches!(it.prim, kxewf::draw::Prim::Path { .. })) {
                 let r = kxsdk::geom::prim_bbox(&it.prim);

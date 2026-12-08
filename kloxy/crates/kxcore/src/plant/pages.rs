@@ -1,21 +1,15 @@
-//! Blattverwaltung: neues Blatt, Blatt verschieben (neue Nummer), entfernen, aus einem anderen Schema einsetzen,
-//! neues Projekt. Jede Änderung ist ein Rückgängig-Schritt; schlägt sie fehl, bleibt alles wie es war.
+//! Page management: new page, move a page (new number), remove, insert from another schematic,
+//! new project. Every change is one undo step; if it fails, everything stays as it was.
 
 use crate::base::symbols::library_paths;
 use crate::workspace::{Workspace, WorkspaceInfo};
 use kxewf::session::pages::{compact_pages, copy_targets, plant_pages_of, plants_of};
 use kxewf::session::Session;
+use kxplant::structure::{forms_in, FormInfo};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 
-/// Formular oder Blattvorlage (`.ewp`, `.ewd`).
-#[derive(Serialize, Clone, Debug)]
-pub struct FormInfo {
-    pub name: String,
-    pub path: String,
-}
-
-/// Ergebnis einer Blattänderung: neue Blattliste und Meldung.
+/// Result of a page change: new page list and message.
 #[derive(Serialize)]
 pub struct PageOut {
     pub message: String,
@@ -23,29 +17,18 @@ pub struct PageOut {
 }
 
 impl Workspace {
-    /// Formulare neben den Symbolbibliotheken (Ordner „Formulare“), nach Namen sortiert.
+    /// Forms next to the symbol libraries (folder "Formulare"), sorted by name.
     pub fn forms(&self) -> Vec<FormInfo> {
         let dir = crate::base::settings::forms_dir().or_else(|| library_paths().first().and_then(|l| l.parent().map(|p| p.join("Formulare"))));
-        let mut v: Vec<FormInfo> = dir
-            .and_then(|d| std::fs::read_dir(d).ok())
-            .map(|r| {
-                r.flatten()
-                    .map(|e| e.path())
-                    .filter(|p| matches!(p.extension().and_then(|e| e.to_str()), Some("ewp" | "ewd")))
-                    .map(|p| FormInfo { name: p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(), path: p.display().to_string() })
-                    .collect()
-            })
-            .unwrap_or_default();
-        v.sort_by(|a, b| a.name.cmp(&b.name));
-        v
+        forms_in(dir.as_deref())
     }
 
-    /// Nächste freie Blattnummer.
+    /// Next free page number.
     pub fn next_page_num(&self) -> i64 {
         self.session.as_ref().map(|s| s.page_list().iter().map(|p| p.0).max().unwrap_or(0) + 1).unwrap_or(1)
     }
 
-    /// Führt `f` als einen Rückgängig-Schritt aus. Fehler: Zustand zurück, Meldung.
+    /// Runs `f` as one undo step. Error: state back, message.
     fn page_op(&mut self, ok_msg: String, f: impl FnOnce(&mut Session) -> std::io::Result<()>) -> Result<PageOut, String> {
         if self.session.is_none() {
             return Err("Kein Schema geöffnet.".into());
@@ -62,7 +45,7 @@ impl Workspace {
                 Ok(PageOut { message: ok_msg, info: self.info() })
             }
             Err(e) => {
-                // Teilweise Änderungen zurücknehmen
+                // take back partial changes
                 self.rollback();
                 Err(format!("Nicht möglich: {e}"))
             }
@@ -77,7 +60,7 @@ impl Workspace {
     pub fn page_move(&mut self, from: i64, to: i64) -> Result<PageOut, String> {
         let r = self.page_op(format!("Blatt {from} → {to} verschoben."), move |s| s.move_page(from, to));
         if r.is_ok() {
-            // die Sperren wandern mit dem Blatt (und mit Rückgängig wieder zurück)
+            // the locks move with the page (and back again with undo)
             self.mark_side();
             self.locks.renumber(from, to);
             let _ = self.save_locks();
@@ -99,7 +82,7 @@ impl Workspace {
         r
     }
 
-    /// Mehrere Blätter auf einmal entfernen (ein Rückgängig-Schritt).
+    /// Removes several pages at once (one undo step).
     pub fn pages_remove(&mut self, nums: &[i64]) -> Result<PageOut, String> {
         let mut list: Vec<i64> = nums.to_vec();
         list.sort();
@@ -128,9 +111,9 @@ impl Workspace {
         Ok(PageOut { message: r.message, info: self.info() })
     }
 
-    /// Blätter dieses Schemas kopieren (ein Rückgängig-Schritt). `start`: Nummer des ersten neuen Blatts (die Abstände
-    /// bleiben); ohne: der nächste freie Zehnerblock. `swaps` ersetzen ganze Wörter in Titeln und Texten (`H12` → `H13`).
-    /// Ergebnis: Meldung und die Zuordnung alt → neu.
+    /// Copies pages of this schematic (one undo step). `start`: number of the first new page (the gaps
+    /// stay); without: the next free block of ten. `swaps` replace whole words in titles and texts (`H12` → `H13`).
+    /// Result: message and the mapping old → new.
     pub fn pages_copy(&mut self, src: &[i64], start: Option<i64>, swaps: &[(String, String)]) -> Result<(PageOut, Vec<(i64, i64)>), String> {
         let have: Vec<i64> = self.session.as_ref().map(|s| s.page_list().iter().map(|p| p.0).collect()).unwrap_or_default();
         let map = copy_targets(&have, src, start)?;
@@ -143,7 +126,7 @@ impl Workspace {
             format!("{} Blätter kopiert: {} → {}.", map.len(), compact_pages(&olds), compact_pages(&news))
         };
         let r = self.page_op(msg, move |s| s.copy_pages(&m2, &sw).map(|_| ()))?;
-        // Kennzeichen nach Pfad (wenn eingeschaltet): die Kopien bekommen ihre eigenen
+        // tags by path (if switched on): the copies get their own
         if self.apply_tag_rule().is_some() {
             self.touch_all();
         }
@@ -153,21 +136,21 @@ impl Workspace {
         Ok((PageOut { message: r.message, info: self.info() }, map))
     }
 
-    /// Blätter einer Anlage: der Titel beginnt mit ihrem Kürzel (`H12 Gruppe FBH …`), gross/klein egal.
+    /// Pages of a plant: the title starts with its code (`H12 Gruppe FBH …`), case-blind.
     pub fn plant_page_list(&self, code: &str) -> Vec<i64> {
         plant_pages_of(&self.session.as_ref().map(|s| s.page_list()).unwrap_or_default(), code)
     }
 
-    /// Anlagen des Schemas nach den Blatttiteln: Kürzel, Name, Blätter.
+    /// Plants of the schematic by page titles: code, name, pages.
     pub fn plants_by_title(&self) -> Vec<(String, String, Vec<i64>)> {
         plants_of(&self.session.as_ref().map(|s| s.page_list()).unwrap_or_default())
     }
 
-    /// Blatt `src_num` des Schemas `src` als Blatt `num` einsetzen.
+    /// Inserts page `src_num` of schematic `src` as page `num`.
     pub fn page_insert(&mut self, num: i64, src: &str, src_num: i64, title: &str) -> Result<PageOut, String> {
         let (p, t) = (PathBuf::from(src), title.to_string());
         let r = self.page_op(format!("Blatt {src_num} als Blatt {num} eingesetzt."), move |s| s.insert_page_from(num, &p, Some(src_num), &t))?;
-        // SPS und Karten der Vorlage gleich übernehmen (im selben Rückgängig-Schritt)
+        // adopt PLC and cards of the template right away (in the same undo step)
         if crate::plant::plcdraw::follow_drawing(self) > 0 {
             self.touch_all();
             return Ok(PageOut { message: r.message, info: self.info() });
@@ -175,13 +158,13 @@ impl Workspace {
         Ok(r)
     }
 
-    /// Blätter eines anderen Schemas (Nummer, Titel) für „Blatt einsetzen“.
+    /// Pages of another schematic (number, title) for "Blatt einsetzen".
     pub fn pages_of(path: &Path) -> Result<Vec<(i64, String)>, String> {
         Session::open(path).map(|s| s.page_list().into_iter().map(|p| (p.0, p.1)).collect()).map_err(|e| format!("{}: {e}", path.display()))
     }
 }
 
-/// Neues Projekt: Kopfdaten, Logo und Einstellungen aus der Vorlage (einem bestehenden `.ewf`), ein erstes Blatt.
+/// New project: header data, logo and settings from the template (an existing `.ewf`), a first page.
 pub fn new_project(name: &str, folder: &Path, template: &Path, form: &Path, title: &str) -> Result<PathBuf, String> {
     let n = name.trim().trim_end_matches(".ewf");
     if n.is_empty() || n.contains(['/', '\\', ':']) {

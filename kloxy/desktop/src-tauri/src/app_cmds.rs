@@ -1,4 +1,4 @@
-//! Allgemeine Befehle der Oberfläche: Arbeitsbereich, Befehlsausführung, Blattverwaltung, Ausgabe, Symbole, Eingaben.
+//! General UI commands: workspace, command execution, page management, output, symbols, input.
 
 use crate::kern::CoreHandle;
 use kxcore::symbols::SymHit;
@@ -11,19 +11,19 @@ pub async fn workspace(core: State<'_, CoreHandle>) -> Result<WorkspaceInfo, Str
     core.call(|c| c.info()).await
 }
 
-/// Befehl aus dem Register ausführen (Menüband, Befehlszeile, Tasten).
+/// Runs a command from the registry (ribbon, command line, keys).
 #[tauri::command]
 pub async fn exec(core: State<'_, CoreHandle>, id: String) -> Result<CommandOut, String> {
     core.call(move |c| kxcore::exec(c, &id)).await
 }
 
-/// Befehl mit Argument (`tool.place` mit Symbol-Id, `dev.tag` mit Kennzeichen).
+/// Command with an argument (`tool.place` with a symbol id, `dev.tag` with a tag).
 #[tauri::command]
 pub async fn exec_arg(core: State<'_, CoreHandle>, id: String, arg: String) -> Result<CommandOut, String> {
     core.call(move |c| kxcore::exec_arg(c, &id, Some(&arg))).await
 }
 
-/// Rahmen der vom Nutzer gesperrten Objekte eines Blatts (für die Kennzeichnung im Bild).
+/// Frames of the objects the user locked on a page (for marking them in the picture).
 #[tauri::command]
 pub async fn locked_frames(core: State<'_, CoreHandle>, num: i64) -> Result<Vec<[f64; 4]>, String> {
     core.call(move |c| c.locked_frames(num)).await
@@ -36,8 +36,8 @@ pub struct Choice {
     pub hint: String,
 }
 
-/// Auswahllisten für Einfügen und Tauschen: `kit` (Pakete), `net` (Schienensätze und eigene Netze),
-/// `macro` (Makros der Firma), `swap` (Symbole zum Tauschen, mit Suchtext).
+/// Choice lists for insert and swap: `kit` (kits), `net` (rail sets and own nets),
+/// `macro` (company macros), `swap` (symbols to swap, with search text).
 #[tauri::command]
 pub async fn choices(core: State<'_, CoreHandle>, kind: String, query: Option<String>) -> Result<Vec<Choice>, String> {
     use kxcore::insert;
@@ -64,66 +64,66 @@ pub async fn choices(core: State<'_, CoreHandle>, kind: String, query: Option<St
     })
 }
 
-/// Das gezeigte Blatt: Befehle ohne Auswahl wirken darauf.
+/// The shown page: commands without a selection act on it.
 #[tauri::command]
 pub async fn set_page(core: State<'_, CoreHandle>, num: i64) -> Result<(), String> {
     core.call(move |c| c.set_view_page(num)).await?;
     Ok(())
 }
 
-/// Navigatorzeilen (Geräte und Aggregate mit Zustand offen/platziert/abweichend).
+/// Navigator rows (devices and units with state open/placed/different).
 #[tauri::command]
 pub async fn nav_rows(core: State<'_, CoreHandle>) -> Result<Vec<kxcore::project::NavInfo>, String> {
     core.call(|c| c.nav_rows()).await
 }
 
-/// Befunde der Prüfung (Verbindungen und Abgleich Modell ↔ Schema).
+/// Findings of the check (connections and reconciliation model ↔ schematic).
 #[tauri::command]
 pub async fn problems(core: State<'_, CoreHandle>) -> Result<Vec<kxcore::project::Problem>, String> {
     core.call(|c| c.problems()).await
 }
 
-/// E/A-Liste (Datenpunkte je Kanal des Steuergeräts).
+/// I/O list (data points per channel of the controller).
 #[tauri::command]
 pub async fn io_rows(core: State<'_, CoreHandle>) -> Result<Vec<kxcore::project::IoRow>, String> {
     core.call(|c| c.io_rows()).await
 }
 
-/// E/A-Liste als CSV speichern; liefert die Zahl der Zeilen.
+/// Saves the I/O list as CSV; returns the number of rows.
 #[tauri::command]
 pub async fn io_export(core: State<'_, CoreHandle>, path: String) -> Result<usize, String> {
     core.call_r(move |c| c.io_export(std::path::Path::new(&path))).await
 }
 
-/// Dateiname-Vorschlag für PDF/DXF (page = 0: alle Blätter).
+/// File name proposal for PDF/DXF (page = 0: all pages).
 #[tauri::command]
 pub async fn output_name(core: State<'_, CoreHandle>, page: i64, ext: String) -> Result<String, String> {
     core.call(move |c| c.default_output_name(if page > 0 { Some(page) } else { None }, &ext)).await
 }
 
-/// PDF schreiben (page = 0: alle Blätter); liefert die Zahl der Blätter.
+/// Writes the PDF (page = 0: all pages); returns the number of pages.
 #[tauri::command]
 pub async fn export_pdf(core: State<'_, CoreHandle>, path: String, page: i64) -> Result<usize, String> {
     core.call_r(move |c| c.export_pdf(std::path::Path::new(&path), if page > 0 { Some(page) } else { None })).await
 }
 
-/// Blatt als DXF schreiben.
+/// Writes the page as DXF.
 #[tauri::command]
 pub async fn export_dxf(core: State<'_, CoreHandle>, path: String, page: i64) -> Result<(), String> {
     core.call_r(move |c| c.export_dxf(std::path::Path::new(&path), page)).await
 }
 
-/// Drucken: PDF im Standardprogramm öffnen (page = 0: alle Blätter).
+/// Print: open the PDF in the default app (page = 0: all pages).
 #[tauri::command]
 pub async fn print_pdf(core: State<'_, CoreHandle>, page: i64) -> Result<String, String> {
     core.call_r(move |c| c.print_pdf(if page > 0 { Some(page) } else { None }).map(|p| p.display().to_string())).await
 }
 
-// ---------------------------------------------------------------- Blattverwaltung
+// ---------------------------------------------------------------- Page management
 
-/// Formulare und Blattvorlagen, nächste freie Nummer.
+/// Forms and page templates, next free number.
 #[tauri::command]
-pub async fn page_defaults(core: State<'_, CoreHandle>) -> Result<(Vec<kxcore::pages::FormInfo>, i64), String> {
+pub async fn page_defaults(core: State<'_, CoreHandle>) -> Result<(Vec<kxplant::structure::FormInfo>, i64), String> {
     core.call(|c| (c.forms(), c.next_page_num())).await
 }
 
@@ -152,17 +152,17 @@ pub async fn page_insert(core: State<'_, CoreHandle>, num: i64, src: String, src
     core.call_r(move |c| c.page_insert(num, &src, src_num, &title)).await
 }
 
-/// Blätter eines anderen Schemas (zum Einsetzen).
+/// Pages of another schematic (for inserting).
 #[tauri::command]
 pub async fn pages_of(path: String) -> Result<Vec<(i64, String)>, String> {
     kxcore::Workspace::pages_of(std::path::Path::new(&path))
 }
 
-/// Neues Projekt anlegen und öffnen. Mit Ungespeichertem wird nicht gewechselt.
+/// Creates and opens a new project. With unsaved changes it does not switch.
 #[tauri::command]
 pub async fn new_project(core: State<'_, CoreHandle>, name: String, folder: String, template: String, form: String, title: String, discard: Option<bool>) -> Result<WorkspaceInfo, String> {
     core.call_r(move |c| {
-        // ein offener KI-Vorschlag oder eine laufende KI-Anfrage gehört zum alten Schema: auch mit „verwerfen“ nicht wechseln
+        // an open AI proposal or a running AI request belongs to the old schematic: do not switch even with "verwerfen"
         if let Some(why) = c.switch_blocker() {
             return Err(why);
         }
@@ -175,7 +175,7 @@ pub async fn new_project(core: State<'_, CoreHandle>, name: String, folder: Stri
         match &info.error {
             Some(e) => Err(e.clone()),
             None => {
-                // Zwischenablage und KI-Stand ziehen mit
+                // clipboard and AI state move along
                 c.replace_with(new);
                 Ok(info)
             }
@@ -184,13 +184,13 @@ pub async fn new_project(core: State<'_, CoreHandle>, name: String, folder: Stri
     .await
 }
 
-/// Feldgeräte, die der Feldabgang setzen kann.
+/// Field devices the field branch can place.
 #[tauri::command]
 pub async fn field_devices(core: State<'_, CoreHandle>) -> Result<Vec<kxcore::project::FieldDevice>, String> {
     core.call(|c| c.field_devices()).await
 }
 
-/// Symbole suchen (Blattart bestimmt, welche Art zuerst kommt); ohne Suchtext die Alltags-Symbole.
+/// Searches symbols (the page kind decides which kind comes first); without search text the everyday symbols.
 #[tauri::command]
 pub async fn symbols(core: State<'_, CoreHandle>, query: String, page: i64) -> Result<Vec<SymHit>, String> {
     core.call(move |c| {
@@ -204,10 +204,10 @@ pub async fn symbols(core: State<'_, CoreHandle>, query: String, page: i64) -> R
     .await
 }
 
-/// Zeichenliste eines Symbols um den Einfügepunkt (Vorschau, Schattenbild).
+/// Draw list of a symbol around the insertion point (preview, ghost).
 #[tauri::command]
 pub async fn symbol(core: State<'_, CoreHandle>, id: String, rot: Option<u8>, mirror: Option<bool>) -> Result<Response, String> {
-    // gedreht und gespiegelt für das Schattenbild des Symbol-Werkzeugs (Viertel 0 bis 3)
+    // rotated and mirrored for the ghost of the symbol tool (quarters 0 to 3)
     let (rot, mirror) = (rot.unwrap_or(0) % 4, mirror.unwrap_or(false));
     match core.call(move |c| if rot == 0 && !mirror { c.symbol_bytes(&id) } else { c.symbol_bytes_rot(&id, rot, mirror) }).await? {
         Some(mut b) => {
@@ -218,17 +218,17 @@ pub async fn symbol(core: State<'_, CoreHandle>, id: String, rot: Option<u8>, mi
     }
 }
 
-/// Eigenschaften der Auswahl für den Kopf der rechten Spalte.
+/// Properties of the selection for the head of the right column.
 #[tauri::command]
 pub async fn inspect(core: State<'_, CoreHandle>) -> Result<Inspect, String> {
     core.call(|c| kxcore::inspect(c)).await
 }
 
-/// Ein anderes Schema öffnen (Ordner `.ewf`). Mit Ungespeichertem wird nicht geöffnet.
+/// Opens another schematic (folder `.ewf`). With unsaved changes it does not open.
 #[tauri::command]
 pub async fn open_project(core: State<'_, CoreHandle>, path: String, discard: Option<bool>) -> Result<WorkspaceInfo, String> {
     core.call_r(move |c| {
-        // ein offener KI-Vorschlag oder eine laufende KI-Anfrage gehört zum alten Schema: auch mit „verwerfen“ nicht wechseln
+        // an open AI proposal or a running AI request belongs to the old schematic: do not switch even with "verwerfen"
         if let Some(why) = c.switch_blocker() {
             return Err(why);
         }
@@ -237,14 +237,14 @@ pub async fn open_project(core: State<'_, CoreHandle>, path: String, discard: Op
         }
         // open first, then replace: if opening fails the old schema stays
         let mut new = kxcore::Workspace::open(std::path::Path::new(&path));
-        // SPS-Symbole der Firmenbibliothek auf dem Stand des Programms (die Symbolliste zeigt sie gleich richtig)
-        // und die SPS-Daten auf den Stand der Zeichnung (nicht gespeicherte Zeichnung, gelöschte oder neue Symbole)
+        // PLC symbols of the company library up to the app's state (the symbol list shows them right away)
+        // and the PLC data up to the drawing (unsaved drawing, deleted or new symbols)
         kxcore::plc::on_open(&mut new);
         let info = new.info();
         match &info.error {
             Some(e) => Err(e.clone()),
             None => {
-                // Zwischenablage und KI-Stand ziehen mit
+                // clipboard and AI state move along
                 c.replace_with(new);
                 Ok(info)
             }
@@ -253,15 +253,15 @@ pub async fn open_project(core: State<'_, CoreHandle>, path: String, discard: Op
     .await
 }
 
-/// Ids der Befehle, die der Kern ausführen kann.
+/// Ids of the commands the core can run.
 #[tauri::command]
 pub fn implemented() -> Vec<&'static str> {
     kxcore::commands::implemented()
 }
 
-/// Zeichenliste eines Blatts als ArrayBuffer; die letzten 8 Byte sind die Rechenzeit (µs, u64). Gerechnet wird
-/// ausserhalb des Kern-Threads auf einer Lese-Kopie, die Zeichenliste geht danach in seinen
-/// Zwischenspeicher.
+/// Draw list of a page as ArrayBuffer; the last 8 bytes are the computing time (µs, u64). It is computed
+/// outside the core thread on a read copy, the draw list then goes into its
+/// cache.
 #[tauri::command]
 pub async fn page(core: State<'_, CoreHandle>, num: i64) -> Result<Response, String> {
     let job = core.call(move |c| c.page_job(num)).await?;
@@ -272,15 +272,15 @@ pub async fn page(core: State<'_, CoreHandle>, num: i64) -> Result<Response, Str
     Ok(Response::new(bytes))
 }
 
-/// Ergebnis des letzten Nachlaufs (nach dem Ereignis „follow“).
+/// Result of the last follow-up (after the "follow" event).
 #[tauri::command]
 pub async fn take_follow(core: State<'_, CoreHandle>) -> Result<Option<kxcore::FollowOut>, String> {
     core.call(|c| c.take_followed()).await
 }
 
 #[tauri::command]
-/// Eingabe des Zeigers. `have`: Nummer der letzten Antwort, die die Oberfläche hat; unveränderte grosse Felder kommen
-/// dann leer (`kxcore::draw::wire::InputWire`).
+/// Pointer input. `have`: number of the last answer the UI has; unchanged large fields come
+/// empty then (`kxcore::draw::wire::InputWire`).
 pub async fn input(core: State<'_, CoreHandle>, ev: InputEv, have: Option<u64>) -> Result<kxcore::wire::InputWire, String> {
     core.call(move |c| c.input_wire(ev, have.unwrap_or(0))).await
 }

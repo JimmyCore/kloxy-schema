@@ -1,12 +1,13 @@
-//! Tauri-Befehle für Anlage, Blatt und Inspektor: Neue Anlage, Anlage/Ort ändern, Ebenen, Blatt-Eigenschaften,
-//! Blattart, Vorlage sichern, zuletzt geöffnete Projekte, Inspektor der Auswahl, Gerätebaum und Objektliste.
-//! Dünne Hülle um `kxcore::{structure, inspector, devtree}`; die Fachlogik steht im Kern. Änderungen am Schema
-//! liefern `StructOut` mit der neuen Blattliste (samt Stand und Flags), damit die Oberfläche nachführt.
+//! Tauri commands for plant, page and inspector: new plant, change plant/place, levels, page properties,
+//! page kind, save template, recently opened projects, inspector of the selection, device tree and object list.
+//! Thin shell around `kxcore::{structure, inspector, devtree}` and `kxplant::structure`. Changes to the schematic
+//! return `StructOut` with the new page list (with revision and flags), so the UI follows.
 
 use crate::kern::CoreHandle;
 use kxcore::devtree::{DevTree, PageObjects};
-use kxcore::structure::{LevelsInfo, PagePatch, PageProps, PlaceLevel, PlantLevel, PlantNew, Recent, StructOut, StructureInfo};
+use kxcore::structure::{Recent, StructOut};
 use kxcore::Inspect;
+use kxplant::structure::{LevelsInfo, PagePatch, PageProps, PlaceLevel, PlantLevel, PlantNew, StructureInfo};
 use std::path::PathBuf;
 use tauri::State;
 
@@ -50,7 +51,7 @@ pub async fn sheet_kind_set(core: State<'_, CoreHandle>, num: i64, kind: String)
     core.call_r(move |c| c.sheet_kind_set(num, &kind)).await
 }
 
-/// Blatt als Vorlage (`.ewd`) sichern; liefert den geschriebenen Pfad.
+/// Saves the page as a template (`.ewd`); returns the written path.
 #[tauri::command]
 pub async fn page_template_save(core: State<'_, CoreHandle>, num: i64, path: String) -> Result<String, String> {
     core.call_r(move |c| c.save_template(num, &PathBuf::from(path)).map(|p| p.display().to_string())).await
@@ -61,14 +62,14 @@ pub fn recent_list() -> Vec<Recent> {
     kxcore::structure::recent_list()
 }
 
-/// Einen Eintrag aus der Liste nehmen (ohne Pfad: die ganze Liste leeren).
+/// Takes an entry out of the list (without a path: clears the whole list).
 #[tauri::command(async)]
 pub fn recent_remove(path: Option<String>) -> Result<Vec<Recent>, String> {
     kxcore::structure::recent_remove(path.as_deref())?;
     Ok(kxcore::structure::recent_list())
 }
 
-/// Inspektor der Auswahl mit allen Abschnitten (`detail`).
+/// Inspector of the selection with all sections (`detail`).
 #[tauri::command]
 pub async fn inspect_full(core: State<'_, CoreHandle>) -> Result<Inspect, String> {
     core.call(kxcore::inspector::inspect_full).await

@@ -18,9 +18,9 @@
 use crate::base::args::{get, parse_args, yes};
 use crate::commands::CommandOut;
 use crate::out::{all_pages, out};
-use crate::plant::pages::FormInfo;
 use crate::workspace::Workspace;
 use kxdocs::project::{self as pd, ProjectData, ProjectSettings};
+use kxplant::structure::FormInfo;
 use kxsdk::project::sidecar::{sidecar_path, Attribute, KProject, Target, HEADER_NAMES};
 use kxsdk::standard::company::{self, CompanyProfile};
 use serde::Serialize;

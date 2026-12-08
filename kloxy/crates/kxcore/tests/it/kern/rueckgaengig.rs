@@ -9,7 +9,7 @@ fn ev(kind: &str, page: i64, x: f64, y: f64) -> InputEv {
     InputEv { kind: kind.into(), page, x, y, tol: 3.0, shift: false, alt: false, ctrl: false }
 }
 
-/// Ein Punkt auf einem wählbaren Gerät (geschlossener Pfad mit Objekt) von Blatt `page`.
+/// A point on a selectable device (closed path with object) of page `page`.
 fn device_point(w: &mut Workspace, page: i64) -> [f64; 2] {
     use kxewf::draw::Prim;
     let items = w.page_items(page);
@@ -32,7 +32,7 @@ fn select_device(w: &mut Workspace, page: i64) -> [f64; 2] {
     p
 }
 
-/// Arbeitskopie der Mehrzweckhalle Nord; als `proj` halten, beim Drop wird sie gelöscht.
+/// Working copy of Mehrzweckhalle Nord; hold it as `proj`, it is deleted on drop.
 fn work_copy(tag: &str) -> kxtest::Projekt {
     kxtest::Projekt::mehrzweckhalle(&format!("review-fixes2-{tag}"))
 }
@@ -52,7 +52,7 @@ fn locks_sheet_kinds_and_plant_names_follow_undo_and_redo() {
     assert!(n > 0);
     let locks_file = kxsdk::editing::locks::locks_path(&orig);
     assert!(locks_file.is_file());
-    // Blatt mit Sperren verschieben: die Sperren wandern mit, Rückgängig bringt sie zurück
+    // moving a page with locks: the locks move along, undo brings them back
     w.page_move(102, 90).unwrap();
     assert_eq!(w.locked_set(90).len(), n);
     assert!(w.locked_set(102).is_empty());
@@ -61,18 +61,18 @@ fn locks_sheet_kinds_and_plant_names_follow_undo_and_redo() {
     assert!(w.locked_set(90).is_empty());
     let on_disk = std::fs::read_to_string(&locks_file).unwrap();
     assert!(on_disk.contains("\"102\"") && !on_disk.contains("\"90\""), "{on_disk}");
-    // Wiederholen: wieder am neuen Blatt
+    // redo: at the new page again
     assert!(exec(&mut w, "edit.redo").ok);
     assert_eq!(w.locked_set(90).len(), n);
     assert!(w.locked_set(102).is_empty());
     assert!(exec(&mut w, "edit.undo").ok);
-    // Blatt entfernen: die Sperren fallen weg, Rückgängig bringt sie zurück
+    // removing a page: the locks are dropped, undo brings them back
     w.page_remove(102).unwrap();
     assert!(w.locked_set(102).is_empty());
     assert!(exec(&mut w, "edit.undo").ok);
     assert_eq!(w.locked_set(102).len(), n);
     assert!(locks_file.is_file(), "die Datei der Sperren ist wieder da");
-    // gewählte Blattart wandert mit dem Blatt und kommt mit Rückgängig zurück
+    // the chosen page kind moves with the page and comes back with undo
     w.sheet_kind_set(102, "prinzip").unwrap();
     assert_eq!(w.kp.as_ref().unwrap().sheet_kinds.get(&102).map(|k| format!("{k:?}")), Some("Principle".into()));
     w.page_move(102, 91).unwrap();
@@ -81,9 +81,9 @@ fn locks_sheet_kinds_and_plant_names_follow_undo_and_redo() {
     assert!(exec(&mut w, "edit.undo").ok);
     assert!(w.kp.as_ref().unwrap().sheet_kinds.contains_key(&102), "Blattart wieder am alten Blatt");
     assert!(!w.kp.as_ref().unwrap().sheet_kinds.contains_key(&91));
-    // Anlagenbezeichnung einer neuen Anlage: Rückgängig nimmt sie mit weg
+    // plant name of a new plant: undo takes it away too
     let form = w.forms().first().expect("ein Formular").path.clone();
-    let r = w.plant_new(kxcore::structure::PlantNew { anl: "ZZ9".into(), ort: String::new(), name: "Testanlage".into(), first: 700, titles: vec!["Blatt A".into()], form }).unwrap();
+    let r = w.plant_new(kxplant::structure::PlantNew { anl: "ZZ9".into(), ort: String::new(), name: "Testanlage".into(), first: 700, titles: vec!["Blatt A".into()], form }).unwrap();
     assert!(!r.pages.is_empty());
     assert_eq!(w.kp.as_ref().unwrap().anlagen.get("ZZ9").map(String::as_str), Some("Testanlage"));
     assert!(exec(&mut w, "edit.undo").ok);
@@ -104,8 +104,8 @@ fn held_arrow_keys_are_one_undo_step_only_within_the_time_window() {
     assert!(exec_arg(&mut w, "edit.nudge", Some("dx=1;dy=0")).ok);
     let two = bytes(&mut w, 102);
     assert_ne!(one, two);
-    // rasch hintereinander: ein Schritt
-    // nach einer Pause: ein neuer Schritt
+    // quickly one after the other: one step
+    // after a pause: a new step
     w.set_nudge_age(std::time::Duration::from_millis(900));
     assert!(exec_arg(&mut w, "edit.nudge", Some("dx=1;dy=0")).ok);
     let three = bytes(&mut w, 102);
