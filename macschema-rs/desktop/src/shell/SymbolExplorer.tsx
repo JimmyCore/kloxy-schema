@@ -12,9 +12,10 @@
 import { ArrowsInLineVertical, CaretDown, CaretRight, Funnel, MagnifyingGlass, Package, Star, X } from "@phosphor-icons/react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { execKernel, runCommand } from "../commands/registry";
-import { sym as symEdit, type SymExportScope } from "../ipc_catalog";
+import { sym as symEdit, type RoleUse, type SymExportScope } from "../ipc_catalog";
 import { symbolsIpc, type ArtHit, type FachInfo, type SymFound, type SymLists, type SymTree, type TreeLib, type TreeSym } from "../ipc_symbols";
 import { openLocalMenu } from "./ContextMenu";
+import { showSymbol } from "./DeviceTree";
 import { editSymbolInEditor } from "./panels/CatalogPanels";
 import { exportSymbols, openSymbolImport, pickImportSource } from "./panels/SymbolIoPanels";
 import { showTab } from "../dock/actions";
@@ -660,13 +661,17 @@ export function SymbolExplorer() {
     }
   };
 
-  /** Rechtsklick auf ein Symbol: Setzen, Favorit, Bearbeiten, Kopie in die Firmenbibliothek. */
+  /** Rechtsklick auf ein Symbol: Setzen, Favorit, Im Projekt suchen, Bearbeiten, Kopie in die Firmenbibliothek, für eine
+   *  Rolle verwenden (nur eine eigene Fassung des Symbols einer Rolle, Plan 3.1). */
   const menuOnSym = (ev: React.MouseEvent, r: Extract<Row, { t: "sym" }>) => {
     ev.preventDefault();
     hideHover();
     setSel(r.key);
     const e = r.e;
+    const at = { x: ev.clientX, y: ev.clientY };
+    const title = `${e.sym.name || e.sym.id} (${e.sym.id})`;
     const fav = favSet.has(e.sym.id.toUpperCase());
+    const report = (p: Promise<{ message: string } | string>) => void p.then((m) => store.set({ message: typeof m === "string" ? m : m.message })).catch((err) => store.set({ message: String(err) }));
     const copy = () =>
       void symEdit
         .copy(e.sym.id)
@@ -675,19 +680,43 @@ export function SymbolExplorer() {
           editSymbolInEditor(s.id, s.library);
         })
         .catch((err) => store.set({ message: String(err) }));
-    openLocalMenu(
-      `${e.sym.name || e.sym.id} (${e.sym.id})`,
-      [
-        { label: "Setzen", run: () => pick(e) },
-        { label: fav ? "Aus den Favoriten" : "Zu den Favoriten", run: () => toggleFav(e.sym.id) },
-        { sep: true, label: "" },
-        { label: "Bearbeiten …", enabled: e.editable, run: () => editSymbolInEditor(e.sym.id, e.lib) },
-        { label: "Kopie in Firmenbibliothek …", run: copy },
-        { sep: true, label: "" },
-        { label: "Als Paket ausgeben …", run: () => void exportSymbols({ library: e.lib, symbol: e.sym.id }, e.sym.id, false) },
-      ],
-      { x: ev.clientX, y: ev.clientY },
-    );
+    // «Im Projekt suchen»: die Geräte mit diesem Symbol, ein Klick springt hin
+    const find = () =>
+      void symEdit
+        .devices(e.sym.id)
+        .then((ds) => {
+          if (!ds.length) return store.set({ message: `${e.sym.id} ist im Projekt nicht gesetzt.` });
+          const MAX = 30;
+          openLocalMenu(
+            `${title}: ${ds.length} im Projekt`,
+            [
+              ...ds.slice(0, MAX).map((d) => ({ label: `${d.tag || "ohne Kennzeichen"}, Blatt ${d.page}`, run: () => void showSymbol(d.page, d.sym) })),
+              ...(ds.length > MAX ? [{ label: `${ds.length - MAX} weitere`, enabled: false }] : []),
+            ],
+            at,
+          );
+        })
+        .catch((err) => store.set({ message: String(err) }));
+    void symEdit
+      .roleOffers(e.sym.id)
+      .catch((): RoleUse[] => [])
+      .then((offers) =>
+        openLocalMenu(
+          title,
+          [
+            { label: "Setzen", run: () => pick(e) },
+            { label: fav ? "Aus den Favoriten" : "Zu den Favoriten", run: () => toggleFav(e.sym.id) },
+            { label: "Im Projekt suchen …", run: find },
+            { sep: true, label: "" },
+            { label: "Bearbeiten …", enabled: e.editable, run: () => editSymbolInEditor(e.sym.id, e.lib) },
+            { label: "Kopie in Firmenbibliothek …", run: copy },
+            ...offers.map((o) => ({ label: `Für «${o.label}» verwenden`, run: () => report(symEdit.useForRoles(e.sym.id, [o.key])) })),
+            { sep: true, label: "" },
+            { label: "Als Paket ausgeben …", run: () => void exportSymbols({ library: e.lib, symbol: e.sym.id }, e.sym.id, false) },
+          ],
+          at,
+        ),
+      );
   };
 
   /** Rechtsklick auf Bibliothek, Gruppe oder Untergruppe: ausgeben (Paket oder .ewl-Ordner), einlesen. */

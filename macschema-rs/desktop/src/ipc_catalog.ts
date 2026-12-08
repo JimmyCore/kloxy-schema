@@ -346,6 +346,21 @@ export interface SymDraw {
   ports: [number, number][];
 }
 
+/** Ein Gerät des Projekts mit einem Bibliothekssymbol (`mscore::symbol_edit::SymUse`). */
+export interface SymUse {
+  page: number;
+  /** Handle des Geräts */
+  sym: number;
+  /** Kennzeichen; leer bei Teilsymbolen */
+  tag: string;
+}
+
+/** Eine Symbol-Rolle des Firmenstandards (`mscore::symbols::RoleUse`). */
+export interface RoleUse {
+  key: string;
+  label: string;
+}
+
 export interface SymSaved {
   id: string;
   name: string;
@@ -373,6 +388,12 @@ export const sym = {
   template: (key: string, letter: string) => invoke<SymDraw>("sym_template", { key, letter }),
   /** Zahl der Geräte im offenen Projekt mit diesem Symbol */
   uses: (id: string) => invoke<number>("sym_uses", { id }),
+  /** Geräte im offenen Projekt mit diesem Symbol, nach Blatt («Im Projekt suchen») */
+  devices: (id: string) => invoke<SymUse[]>("sym_devices", { id }),
+  /** Rollen, für die das Symbol eine eigene Fassung des heutigen Symbols ist */
+  roleOffers: (id: string) => invoke<RoleUse[]>("sym_role_offers", { id }),
+  /** Symbol für diese Rollen in den Firmenstandard eintragen */
+  useForRoles: (id: string, keys: string[]) => invoke<string>("sym_use_for_roles", { id, keys }).then(changed),
   /** Bibliothek, Sektor, Gruppe oder Symbol als Paket (`to` endet auf .kloxysym) oder als .ewl-Ordner ausgeben */
   exportSymbols: (scope: SymExportScope, to: string) => invoke<SymExportResult>("sym_export", { scope, to }),
   /** Vorschau des Einlesens: Zielkennungen und Konflikte */

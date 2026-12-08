@@ -14,6 +14,7 @@
 
 use crate::agent_tools::SymInfo;
 use crate::symfamily::{split, squash};
+use crate::symgroups::Field;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::Path;
@@ -30,6 +31,9 @@ pub struct LibPref {
     /// nicht anbieten
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub off: bool,
+    /// Elektro oder Prinzip; `auto`: am Namen der Gruppe erkannt
+    #[serde(skip_serializing_if = "Field::is_auto")]
+    pub field: Field,
 }
 
 /// Schlüssel der Bibliothek eines Ordners oder einer Datei darin: der Ordnername `….ewl` klein geschrieben.
@@ -74,9 +78,10 @@ pub struct Arranged {
     pub rank: usize,
     pub name: String,
     pub off: bool,
+    pub field: Field,
 }
 
-/// Reihenfolge, Name und ein/aus je Bibliothek (in der Reihenfolge von `libs`): zuerst die Bibliotheken der Einstellung
+/// Reihenfolge, Name, ein/aus und Fachgebiet je Bibliothek (in der Reihenfolge von `libs`): zuerst die Bibliotheken der Einstellung
 /// in deren Reihenfolge, dann die übrigen nach [`default_rank`], bei gleichem Rang in der Ladereihenfolge.
 pub fn arrange(libs: &[Lib], prefs: &[LibPref]) -> Vec<Arranged> {
     let keys: Vec<String> = libs.iter().map(|l| key_of(l.root)).collect();
@@ -86,11 +91,12 @@ pub fn arrange(libs: &[Lib], prefs: &[LibPref]) -> Vec<Arranged> {
         Some(p) => (0, p, 0, i),
         None => (1, 0, default_rank(libs[i].root, libs[i].own) as usize, i),
     });
-    let mut out: Vec<Arranged> = libs.iter().map(|l| Arranged { rank: 0, name: default_name(l.root), off: false }).collect();
+    let mut out: Vec<Arranged> = libs.iter().map(|l| Arranged { rank: 0, name: default_name(l.root), off: false, field: Field::Auto }).collect();
     for (rank, &i) in order.iter().enumerate() {
         out[i].rank = rank;
         if let Some(p) = pref_at(&keys[i]).map(|k| &prefs[k]) {
             out[i].off = p.off;
+            out[i].field = p.field;
             if !p.name.trim().is_empty() {
                 out[i].name = p.name.trim().to_string();
             }
@@ -112,6 +118,27 @@ fn name_parts(name: &str) -> (String, String) {
     } else {
         (squash(&stem), squash(&rest))
     }
+}
+
+/// Ist `a` eine Fassung von `b` (eine Kopie, auch geändert)? Gleiche Art, gleiche Anschlussnamen (Reihenfolge und Lage
+/// egal, die Zeichnung darf sich ändern) und gleicher Name ohne «(Kopie)»; eine fehlende Variante passt zu jeder.
+pub fn is_version_of(a: &SymInfo, b: &SymInfo) -> bool {
+    let pins = |s: &SymInfo| {
+        let mut v: Vec<String> = s.pins.iter().map(|p| p.0.trim().to_lowercase()).collect();
+        v.sort();
+        v
+    };
+    let bare = |n: &str| {
+        let t = n.trim();
+        let cut = t.len().saturating_sub(7);
+        if t.is_char_boundary(cut) && t[cut..].eq_ignore_ascii_case("(kopie)") {
+            t[..cut].trim().to_string()
+        } else {
+            t.to_string()
+        }
+    };
+    let ((sa, va), (sb, vb)) = (name_parts(&bare(&a.name)), name_parts(&bare(&b.name)));
+    a.kind.trim() == b.kind.trim() && pins(a) == pins(b) && sa == sb && (va.is_empty() || vb.is_empty() || va == vb)
 }
 
 /// Fremde Symbole mit eigener Fassung: je Symbol die Stelle des eigenen, das es ersetzt (`None`: keines). `mine` je
@@ -172,11 +199,28 @@ mod tests {
         assert_eq!(a[3].name, "Kunde");
         assert!(a.iter().all(|x| !x.off));
         // Einstellung: Kunde zuerst, Grundsymbole aus und umbenannt; die übrigen dahinter nach der Vorgabe
-        let prefs = [LibPref { key: "kunde.ewl".into(), ..Default::default() }, LibPref { key: "SYMBOLS.ewl".into(), name: " EWF ".into(), off: true }];
+        let prefs = [LibPref { key: "kunde.ewl".into(), ..Default::default() }, LibPref { key: "SYMBOLS.ewl".into(), name: " EWF ".into(), off: true, field: Field::Elektro }];
         let a = arrange(&libs, &prefs);
         assert_eq!(a.iter().map(|x| x.rank).collect::<Vec<_>>(), [1, 3, 2, 0]);
         assert_eq!((a[0].name.as_str(), a[0].off), ("EWF", true));
+        assert_eq!((a[0].field, a[3].field), (Field::Elektro, Field::Auto), "Fachgebiet aus der Einstellung, sonst automatisch");
+        let back: LibPref = serde_json::from_str(&serde_json::to_string(&prefs[1]).unwrap()).unwrap();
+        assert_eq!(back, prefs[1]);
+        assert_eq!(serde_json::to_string(&prefs[0]).unwrap(), r#"{"key":"kunde.ewl"}"#, "Vorgaben werden nicht geschrieben");
         assert_eq!(key_of(&roots[2].join("FE/K/001.ews")), "firma elektro.ewl");
+    }
+
+    /// Eine Kopie ist eine Fassung des Originals, auch mit anderer Zeichnung; Öffner und Schliesser sind es nicht.
+    #[test]
+    fn a_copy_is_a_version_of_its_original() {
+        let fex = sym("FEX001", "Klemme", "MKle_X", &["1", "2"], "Firma Elektro");
+        let mut copy = sym("FEX101", "Klemme (Kopie)", "MKle_X", &["2", "1"], "Firma Elektro");
+        copy.pins[0].1 = [5.0, 5.0];
+        assert!(is_version_of(&copy, &fex));
+        assert!(is_version_of(&sym("FEK101", "Schütz -10 (KOPIE)", "MKon_K", &["A1", "A2"], "F"), &sym("FEK001", "Schütz -10", "MKon_K", &["A1", "A2"], "F")));
+        assert!(!is_version_of(&sym("FEK102", "Schütz -01", "MKon_K", &["A1", "A2"], "F"), &sym("FEK001", "Schütz -10", "MKon_K", &["A1", "A2"], "F")));
+        assert!(!is_version_of(&sym("FE1002", "Öffner", "mKon_1", &["21", "22"], "F"), &sym("FE1001", "Schliesser", "mKon_1", &["13", "14"], "F")));
+        assert!(!is_version_of(&sym("FEX105", "Klemme", "mKle_X", &["1", "2"], "F"), &fex), "andere Art");
     }
 
     #[test]

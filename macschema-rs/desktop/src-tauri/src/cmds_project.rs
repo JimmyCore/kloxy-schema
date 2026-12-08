@@ -314,7 +314,7 @@ pub async fn list_export_csv(core: State<'_, CoreHandle>, kind: String, path: St
 /// Eine Liste als Tabelle mit den Verweisen der Zeilen (Reiter „Listen“).
 #[tauri::command]
 pub async fn list_table(core: State<'_, CoreHandle>, kind: String) -> Result<ListData, String> {
-    core.call_r(move |c| c.list_data(&kind)).await
+    core.call_r(move |c| c.table_data(&kind)).await
 }
 
 #[derive(Serialize)]

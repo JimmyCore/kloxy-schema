@@ -28,6 +28,10 @@ pub struct LibRow {
     pub added: bool,
     /// nicht angeboten
     pub off: bool,
+    /// Fachgebiet (Elektro, Prinzip; `auto`: am Namen der Gruppe erkannt)
+    pub field: msproject::symgroups::Field,
+    /// davon Prinzip-Symbole (nach dem Fachgebiet)
+    pub principle: usize,
     /// Zahl der Symbole
     pub count: usize,
     /// so viele Symbole sind ausgeblendet, weil eine eigene Bibliothek sie in eigener Fassung hat
@@ -59,9 +63,11 @@ pub fn list(book: &mut SymbolBook) -> LibList {
     let added: Vec<PathBuf> = crate::base::settings::libraries();
     let mut count = vec![0usize; book.libraries().len()];
     let mut shadowed = vec![0usize; book.libraries().len()];
+    let mut principle = vec![0usize; book.libraries().len()];
     for (s, p) in idx.iter().zip(prep.iter()) {
         if let Some(l) = book.library_of(&s.path) {
             count[l] += 1;
+            principle[l] += usize::from(p.principle);
             shadowed[l] += usize::from(p.shadowed_by.is_some());
         }
     }
@@ -81,6 +87,8 @@ pub fn list(book: &mut SymbolBook) -> LibList {
                     own: is_own_library(&l.root),
                     added: added.iter().any(|p| same_path(p, &l.root)),
                     off: a.off,
+                    field: a.field,
+                    principle: principle[i],
                     count: count[i],
                     shadowed: shadowed[i],
                     writable: crate::edit::symbol_io::is_writable(&l.root),
@@ -98,7 +106,7 @@ fn clean(prefs: Vec<LibPref>) -> Vec<LibPref> {
     for p in prefs {
         let key = p.key.trim().to_lowercase();
         if !key.is_empty() && !out.iter().any(|o| o.key == key) {
-            out.push(LibPref { key, name: p.name.trim().to_string(), off: p.off });
+            out.push(LibPref { key, name: p.name.trim().to_string(), off: p.off, field: p.field });
         }
     }
     out

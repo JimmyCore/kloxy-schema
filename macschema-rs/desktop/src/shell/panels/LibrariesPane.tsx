@@ -1,17 +1,27 @@
 // Einstellungen › Bibliotheken (Plan S8.4): alle Symbolbibliotheken in ihrer Reihenfolge mit Name, ein/aus und Zahl.
 // Die Reihenfolge gilt in Suche, Explorer und KI; eine ausgeschaltete wird nirgends angeboten, ihre Symbole bleiben
 // gesetzt. Fremde Symbole mit eigener Fassung (gleiche Art, Anschlüsse und Name) blendet der Kern aus. Die Logik liegt im
-// Kern (`mscore::symlibs`); hier stehen Liste und Knöpfe.
+// Kern (`mscore::symlibs`); hier stehen Liste und Knöpfe. Das Fachgebiet (Elektro, Prinzip) gilt statt des Namens: so
+// landet auch eine Kundenbibliothek «Lüftung» im Prinzipschema.
 
 import { open } from "@tauri-apps/plugin-dialog";
 import { ArrowDown, ArrowUp, Export, X } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
-import { symbolsIpc, type LibList, type LibPref, type LibRow } from "../../ipc_symbols";
+import { symbolsIpc, type LibField, type LibList, type LibPref, type LibRow } from "../../ipc_symbols";
 import { Check } from "./controls";
 import { Btn, Note, Section } from "./projectUi";
 import { exportSymbols, openSymbolImport } from "./SymbolIoPanels";
 
-const prefsOf = (libs: LibRow[]): LibPref[] => libs.map((l) => ({ key: l.key, name: l.name === l.default_name ? "" : l.name, off: l.off }));
+const prefsOf = (libs: LibRow[]): LibPref[] => libs.map((l) => ({ key: l.key, name: l.name === l.default_name ? "" : l.name, off: l.off, field: l.field }));
+
+const FIELDS: [LibField, string][] = [
+  ["auto", "Automatisch"],
+  ["elektro", "Elektro"],
+  ["prinzip", "Prinzip"],
+];
+
+/** Was «Automatisch» ergibt, und wie viele Prinzip-Symbole die Bibliothek hat. */
+const fieldTip = (l: LibRow) => `Fachgebiet${l.field === "auto" ? " (am Namen der Gruppe erkannt)" : ""}: ${l.principle} von ${l.count} Symbolen im Prinzipschema`;
 
 /** Name einer Bibliothek: gilt beim Verlassen des Felds oder mit Enter, leer = Ordnername. */
 function NameField({ row, onName }: { row: LibRow; onName: (name: string) => void }) {
@@ -63,9 +73,16 @@ export function LibrariesPane() {
       <Section>Bibliotheken</Section>
       <div role="list" aria-label="Symbolbibliotheken" style={{ display: "grid", gap: 4, padding: "0 var(--form-pad)" }}>
         {libs.map((l, i) => (
-          <div key={l.path} role="listitem" style={{ display: "grid", gridTemplateColumns: "auto minmax(0, 1fr) 92px auto auto auto auto", gap: 6, alignItems: "center", minHeight: 28 }}>
+          <div key={l.path} role="listitem" style={{ display: "grid", gridTemplateColumns: "auto minmax(0, 1fr) 104px 92px auto auto auto auto", gap: 6, alignItems: "center", minHeight: 28 }}>
             <input type="checkbox" checked={!l.off} aria-label={`${l.name} anbieten`} title={l.off ? "Aus: nirgends angeboten, gesetzte Symbole bleiben" : "An"} onChange={(e) => patch(i, { off: !e.target.checked })} />
             <NameField row={l} onName={(name) => patch(i, { name })} />
+            <select className="sg-input" value={l.field} aria-label={`Fachgebiet von ${l.name}`} title={fieldTip(l)} onChange={(e) => patch(i, { field: e.target.value as LibField })} style={{ minWidth: 0, opacity: l.off ? 0.55 : 1 }}>
+              {FIELDS.map(([v, t]) => (
+                <option key={v} value={v}>
+                  {t}
+                </option>
+              ))}
+            </select>
             <span className="sg-muted sg-mono" style={{ fontSize: 11, textAlign: "right", whiteSpace: "nowrap" }} title={l.shadowed ? `${l.shadowed} mit eigener Fassung ausgeblendet` : l.own ? "eigene Bibliothek" : ""}>
               {l.shadowed && !list.show_duplicates ? `${l.count - l.shadowed}/${l.count}` : l.count}
             </span>

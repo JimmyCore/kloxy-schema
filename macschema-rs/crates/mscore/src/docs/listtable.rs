@@ -283,7 +283,7 @@ impl Workspace {
         let mut sheets = Vec::new();
         let mut n = 0;
         for k in kinds {
-            let d = self.list_data(k)?;
+            let d = self.table_data(k)?;
             n += d.rows.len();
             let mut rows = vec![d.headers.clone()];
             rows.extend(d.rows);

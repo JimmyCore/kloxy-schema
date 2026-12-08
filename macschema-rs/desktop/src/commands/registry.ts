@@ -190,7 +190,7 @@ export const COMMANDS: Command[] = [
   { id: "file.recent", label: "Zuletzt geöffnet", cmd: "ZULETZT", desc: "Die zuletzt geöffneten Projekte", own: true, run: () => openPanel("file.recent") },
   { id: "cab.view", label: "Schaltschrank", cmd: "SCHALTSCHRANK", desc: "Schaltschrank-Ansicht anlegen, Geräte auf den Hutschienen verschieben, aktualisieren", own: true, run: () => openPanel("cab.view") },
   { id: "cab.update", label: "Schaltschrank aktualisieren", cmd: "SCHRANKAKTUALISIEREN", desc: "Geräte des Schranks, die noch auf keiner Schiene stehen, auf die Schienen setzen", stage: T4 },
-  { id: "eval.lists", label: "Auswertungen", cmd: "AUSWERTUNGEN", desc: "Geräteliste, Stückliste, Klemmen, Kabel, Verbindungen, Datenpunkte und Bauteilliste mit Preisen ansehen und als CSV ausgeben", own: true, run: () => openPanel("eval.lists") },
+  { id: "eval.lists", label: "Auswertungen", cmd: "AUSWERTUNGEN", desc: "Reiter «Listen»: Geräte, Stückliste, Klemmen, Kabel, Adern, Verbindungen, Datenpunkte und Bauteilliste mit Preisen ansehen und als CSV oder Excel ausgeben", own: true, run: () => void showTab("listen") },
   { id: "art.list", label: "Artikel", cmd: "ARTIKEL", desc: "Artikelstamm der Firma als Tabelle: Preise, Lieferanten, Artikelnummern, ETIM; Preislisten (Excel, CSV, BMEcat) einlesen und ausgeben", own: true, run: () => void showTab("artikel") },
   { id: "dev.type", label: "Artikeltyp", cmd: "ARTIKELTYP", desc: "Artikeltyp des gewählten Geräts aus Artikeldaten und Artikelstamm wählen", own: true, run: () => openPanel("dev.type") },
   { id: "dev.article", label: "Artikel zuweisen", cmd: "ARTIKELZUWEISEN", desc: "Produkt des Katalogs dem gewählten Gerät zuweisen: Typ und Anschlussbezeichnungen", own: true, run: () => openPanel("dev.article") },

@@ -7,7 +7,7 @@
 //! die Fachgruppen zeigen nur das eigene, die Ablage alle. Favoriten und Zuletzt verwendet liefert [`lists`] (aus den Einstellungen `symbols.favs/recent`
 //! und den in dieser Sitzung gesetzten Symbolen).
 
-use super::symbols::{is_principle, SymbolBook};
+use super::symbols::SymbolBook;
 use msproject::agent_tools::SymInfo;
 use msproject::symfind::Prepared;
 use serde::Serialize;
@@ -140,7 +140,7 @@ fn tree_sym(s: &SymInfo, p: &Prepared, idx: &[SymInfo]) -> TreeSym {
         art,
         device: s.device,
         pins: s.pins.len(),
-        principle: is_principle(s),
+        principle: p.principle,
         fach: p.fach.into(),
         family: fam.map(|m| idx[m.head].id.clone()).unwrap_or_default(),
         family_title: fam.map(|m| m.title.clone()).unwrap_or_default(),
@@ -361,7 +361,7 @@ mod tests {
         let order = |b: &mut SymbolBook| tree(b).libs.iter().map(|l| l.label.clone()).collect::<Vec<_>>();
         assert_eq!(order(&mut all), ["Firma Elektro", "Firma Kasten", "Andere"]);
         // Einstellung: «Andere» zuerst und umbenannt, die alte Kasten-Bibliothek aus (fehlt im Baum)
-        let pref = |key: &str, name: &str, off: bool| msproject::symlibs::LibPref { key: key.into(), name: name.into(), off };
+        let pref = |key: &str, name: &str, off: bool| msproject::symlibs::LibPref { key: key.into(), name: name.into(), off, ..Default::default() };
         all.set_library_prefs(vec![pref("andere.ewl", "Kunde", false), pref("firma kasten.ewl", "", true)], false);
         assert_eq!(order(&mut all), ["Kunde", "Firma Elektro"]);
         // jede Ebene zählt ihre Symbole, alles zusammen = Index

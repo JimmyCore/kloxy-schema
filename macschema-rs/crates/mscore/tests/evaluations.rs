@@ -73,6 +73,26 @@ fn every_evaluation_is_a_table_with_a_header_and_rows() {
     assert!(w.eval_data("gibtsnicht", &src).is_err());
 }
 
+/// Reiter «Listen» (Auswertungen darin, Plan S5): jede Art des Reiters liefert eine Tabelle, die Auswertungen ohne
+/// Listenblatt dieselbe wie `eval_data`; CSV und Excel schreiben sie auch.
+#[test]
+fn the_lists_tab_shows_lists_and_evaluations_alike() {
+    let mut w = open("tab");
+    let src = ArtSources::default();
+    for k in ["stueck", "geraete", "klemmen", "kabel", "adern", "verbindungen", "eingabe", "datenpunkte", "anlagen", "bauteile"] {
+        let d = w.table_data(k).unwrap_or_else(|e| panic!("{k}: {e}"));
+        assert!(!d.headers.is_empty() && d.rows.iter().all(|r| r.len() == d.headers.len()), "{k}");
+    }
+    for k in ["adern", "verbindungen", "datenpunkte"] {
+        assert_eq!(w.table_data(k).unwrap().rows, w.eval_data(k, &src).unwrap().rows, "{k}");
+    }
+    assert!(w.table_data("gibtsnicht").is_err());
+    let out = temp("tab-aus");
+    let n = w.list_export_csv("verbindungen", &out.join("v.csv")).unwrap();
+    assert_eq!(n, w.eval_data("verbindungen", &src).unwrap().rows.len());
+    assert!(w.list_export_xlsx(&["adern".into(), "klemmen".into()], &out.join("l.xlsx")).unwrap() > 0);
+}
+
 #[test]
 fn the_five_csv_exports_and_the_others_are_written_for_excel() {
     let mut w = open("csv");

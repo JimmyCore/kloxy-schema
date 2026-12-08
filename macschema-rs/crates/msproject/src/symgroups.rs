@@ -82,9 +82,37 @@ pub fn words(normed: &str) -> impl Iterator<Item = &str> {
     normed.split(|c: char| !(c.is_alphanumeric() || c == '~')).filter(|w| !w.is_empty())
 }
 
-/// Prinzip-Symbol (HLK, ohne elektrische Anschlüsse) oder Elektro-Symbol.
+/// Prinzip-Symbol (HLK, ohne elektrische Anschlüsse) oder Elektro-Symbol, erkannt am Namen der Gruppe (Bibliotheken
+/// ohne gewähltes Fachgebiet, siehe [`principle_in`]).
 pub fn is_principle(s: &SymInfo) -> bool {
     s.group.to_lowercase().contains("hlk") && s.pins.is_empty()
+}
+
+/// Fachgebiet einer Bibliothek (Einstellungen › Bibliotheken): ob ihre Symbole ins Elektro- oder ins Prinzipschema
+/// gehören. `Auto` erkennt es am Namen der Gruppe ([`is_principle`]), so wie bisher.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum Field {
+    #[default]
+    Auto,
+    Elektro,
+    Prinzip,
+}
+
+impl Field {
+    pub fn is_auto(&self) -> bool {
+        *self == Field::Auto
+    }
+}
+
+/// Prinzip-Symbol in einer Bibliothek mit diesem Fachgebiet. Auch in einer Prinzip-Bibliothek gehört ein Symbol mit
+/// elektrischen Anschlüssen (Fühler mit Klemmen) ins Elektroschema.
+pub fn principle_in(s: &SymInfo, field: Field) -> bool {
+    match field {
+        Field::Auto => is_principle(s),
+        Field::Elektro => false,
+        Field::Prinzip => s.pins.is_empty(),
+    }
 }
 
 /// Erste Stelle eines der Stichwörter im normierten Text. Kurze Stichwörter (unter 3 Zeichen) nur als ganzes Wort.
@@ -167,8 +195,13 @@ fn by_letter(letter: char) -> Option<&'static str> {
 
 /// Fachgruppe eines Symbols ohne Begleitdatei (siehe Modulkopf).
 pub fn classify(s: &SymInfo) -> &'static str {
+    classify_as(s, is_principle(s))
+}
+
+/// Fachgruppe eines Symbols ohne Begleitdatei, wenn schon feststeht, ob es ein Prinzip-Symbol ist ([`principle_in`]).
+pub fn classify_as(s: &SymInfo, principle: bool) -> &'static str {
     let (name, group) = (norm(&s.name), norm(&s.group));
-    if is_principle(s) {
+    if principle {
         return by_words(PRINZIP_WORDS, &name).or_else(|| by_words(PRINZIP_WORDS, &group)).unwrap_or("p.weitere");
     }
     // Fachgebiete der Grundsymbole, die nicht in den Schaltplan der Gebäudeautomation gehören
@@ -277,7 +310,12 @@ impl Einordnung {
 
     /// Fachgruppe eines Symbols: Eintrag der Begleitdatei, sonst aus dem Symbol.
     pub fn fach_of(&self, s: &SymInfo) -> &'static str {
-        self.get(&s.id).and_then(|e| by_key(&e.fach)).map(|f| f.key).unwrap_or_else(|| classify(s))
+        self.fach_as(s, is_principle(s))
+    }
+
+    /// Fachgruppe eines Symbols, wenn schon feststeht, ob es ein Prinzip-Symbol ist ([`principle_in`]).
+    pub fn fach_as(&self, s: &SymInfo, principle: bool) -> &'static str {
+        self.get(&s.id).and_then(|e| by_key(&e.fach)).map(|f| f.key).unwrap_or_else(|| classify_as(s, principle))
     }
 }
 

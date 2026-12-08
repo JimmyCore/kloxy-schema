@@ -69,9 +69,10 @@ pub async fn symbols_place_get(core: State<'_, CoreHandle>, id: String) -> Resul
         let e = c.book.einordnung();
         let entry = e.get(&id).cloned().unwrap_or_default();
         let fam = c.book.family(&id);
+        let principle = c.book.principle_of(&info);
         Ok(SymPlace {
-            fach: e.fach_of(&info).into(),
-            auto: msproject::symgroups::classify(&info).into(),
+            fach: e.fach_as(&info, principle).into(),
+            auto: msproject::symgroups::classify_as(&info, principle).into(),
             set: !entry.fach.is_empty(),
             words: entry.woerter,
             familie: entry.familie,

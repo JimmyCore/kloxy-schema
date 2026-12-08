@@ -73,6 +73,30 @@ fn the_agent_reads_and_edits_lists_in_its_proposal_and_exports_them() {
     let e = w.ai_tool(z, "set_list_cells", &json!({ "field": "bezeichnung", "syms": d["syms"], "value": "Probe" })).unwrap_err();
     assert!(e.contains("kein Gerät mit diesem Feld"), "{e}");
     assert!(!w.proposal_open());
+    // ein Fühler der Firma HLK hat das Feld Bezeichnung: setzen (im Vorschlag), lesen, verwerfen nimmt es zurück
+    let hlk = msproject::fieldsymbols::create_company_library(&firma).unwrap();
+    let mut libs = mscore::symbols::library_paths();
+    libs.push(hlk);
+    w.reload_libraries(&libs);
+    let all_syms = |v: &Value| rows(v).iter().flat_map(|r| r["syms"].as_array().unwrap().iter().filter_map(|s| s.as_i64()).collect::<Vec<_>>()).collect::<Vec<_>>();
+    let before = all_syms(&dev);
+    let ctx = w.ai.sessions.iter().find(|s| s.id == z).unwrap().ctx_page;
+    w.ai.sessions.iter_mut().find(|s| s.id == z).unwrap().ctx_page = d["page"].as_i64().unwrap();
+    w.ai_tool(z, "place_symbol", &json!({ "symbol_id": "FHB001", "x": 900, "y": 700 })).unwrap();
+    w.accept_proposal().unwrap();
+    let (dev2, _) = w.ai_tool(z, "read_list", &json!({ "kind": "geraete" })).unwrap();
+    let new: Vec<i64> = all_syms(&dev2).into_iter().filter(|s| !before.contains(s)).collect();
+    assert_eq!(new.len(), 1, "ein neues Gerät: {new:?}");
+    let (r, line) = w.ai_tool(z, "set_list_cells", &json!({ "field": "bezeichnung", "syms": new, "value": "Aussenfühler Nord" })).unwrap();
+    assert!(line.contains("1 Geräten"), "{line} {r}");
+    assert!(w.proposal_open());
+    let (hit, _) = w.ai_tool(z, "read_list", &json!({ "kind": "geraete", "query": "Aussenfühler Nord" })).unwrap();
+    assert_eq!(hit["found"], 1, "{hit}");
+    assert_eq!(rows(&hit)[0]["syms"][0], new[0]);
+    w.discard_proposal();
+    let (gone, _) = w.ai_tool(z, "read_list", &json!({ "kind": "geraete", "query": "Aussenfühler Nord" })).unwrap();
+    assert_eq!(gone["found"], 0, "verworfen");
+    w.ai.sessions.iter_mut().find(|s| s.id == z).unwrap().ctx_page = ctx;
     // Artikel eines Geräts setzen und übernehmen
     let tag = d["cells"][0].as_str().unwrap().to_string();
     w.ai_tool(z, "set_list_cells", &json!({ "field": "typ", "syms": d["syms"], "value": "PROBE-TYP-2" })).unwrap();
