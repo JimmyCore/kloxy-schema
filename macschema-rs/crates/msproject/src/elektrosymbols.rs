@@ -326,6 +326,60 @@ fn taster(id: &str, name: &str, typ: &str, art: Glied, a: &str, b: &str) -> Symb
     spec(id, name, "MKon_S", typ, s, vec![], fields, vec![pin_r(a, 0.0, 0.0, -12.0), pin_r(b, 0.0, -40.0, -3.0)], [-24.0, -40.0, 33.0, 40.0])
 }
 
+/// Not-Halt (IEC 60417-5638, Schaltzeichen nach IEC 60617): Öffner 11/12 mit Pilzdrucktaster links (Halbkreis) und
+/// Rastung (Kerbe auf der Wirklinie), gestrichelt mit dem Schaltstück verbunden.
+fn not_halt() -> SymbolSpec {
+    let (g, m) = glied(0.0, Glied::Oeffner);
+    let mut s = vec!["lcaps 1".to_string(), "ljoin 1".into(), "lsize 1".into()];
+    s.extend(g);
+    let y = m[1];
+    // Pilzkopf: gerade Seite zum Schaltglied, Rundung nach aussen
+    let r = 7.0;
+    let arc: Vec<P> = (0..=8).map(|k| std::f64::consts::FRAC_PI_2 + std::f64::consts::PI * k as f64 / 8.0).map(|a| [-20.0 + r * a.cos(), y + r * a.sin()]).collect();
+    s.push(line([-20.0, y + r], [-20.0, y - r]));
+    for w in arc.windows(2) {
+        s.push(line(w[0], w[1]));
+    }
+    // Rastung: kleine Kerbe unter der Wirklinie
+    s.extend([line([-15.0, y], [-13.0, y - 3.0]), line([-13.0, y - 3.0], [-11.0, y])]);
+    s.extend([STRICH.into(), line([-20.0, y], m), DURCH.into()]);
+    let fields = vec![feld("sKen", [-82.0, -32.0, 50.0, 18.0], 18.0, 2), feld("sOrt", [-77.0, -47.0, 45.0, 15.0], 15.0, 2), feld("sTyp", [-87.0, -59.0, 55.0, 12.0], 12.0, 2)];
+    spec("FES003", "Not-Halt", "MKon_S", "<SNH>", s, vec![], fields, vec![pin_r("11", 0.0, 0.0, -12.0), pin_r("12", 0.0, -40.0, -3.0)], [-28.0, -40.0, 37.0, 40.0])
+}
+
+/// Rauchmelder (Kanalrauchmelder) im Feld: Kasten mit Rauchzeichen, oben in einer Reihe die Speisung +/− und der
+/// Alarmkontakt 11/12 (Öffner, öffnet bei Rauch), damit Feldabgang und Sicherheitskette ihn verdrahten.
+fn rauchmelder() -> SymbolSpec {
+    let mut s = vec!["lcaps 1".to_string(), "ljoin 1".into(), "lsize 1".into()];
+    for x in [0.0, 20.0, 40.0, 60.0] {
+        s.push(line([x, 0.0], [x, -15.0]));
+    }
+    s.extend([WEISS.to_string(), rect(-10.0, -65.0, 80.0, 50.0), LEER.into()]);
+    // Alarmkontakt im Kasten: Öffner waagrecht zwischen 11 und 12
+    s.extend([line([40.0, -15.0], [40.0, -25.0]), line([60.0, -15.0], [60.0, -25.0]), line([40.0, -25.0], [44.0, -25.0]), line([60.0, -25.0], [56.0, -25.0]), line([56.0, -25.0], [43.0, -20.0])]);
+    // Rauch: drei aufsteigende Wellen links unten
+    for k in 0..3 {
+        let x = -2.0 + 8.0 * k as f64;
+        let pts: Vec<P> = (0..=6).map(|j| [x + if j % 2 == 0 { 0.0 } else { 3.0 }, -60.0 + 5.0 * j as f64]).collect();
+        for w in pts.windows(2) {
+            s.push(line(w[0], w[1]));
+        }
+    }
+    let pins = vec![
+        pin_r("+", 0.0, 0.0, -15.0),
+        pin_r("-", 20.0, 0.0, -15.0),
+        PinSpec { rect: [43.0, -15.0, 16.0, 12.0], ..pin_r("11", 40.0, 0.0, -15.0) },
+        PinSpec { rect: [63.0, -15.0, 16.0, 12.0], ..pin_r("12", 60.0, 0.0, -15.0) },
+    ];
+    let fields = vec![
+        feld("sKen", [5.0, -93.0, 50.0, 18.0], 18.0, 1),
+        feld("sOrt", [7.5, -108.0, 45.0, 15.0], 15.0, 1),
+        feld("sTyp", [-5.0, -120.0, 70.0, 12.0], 12.0, 1),
+        feld("sTx1", [-20.0, -148.0, 100.0, 18.0], 18.0, 1),
+    ];
+    spec("FEB001", "Rauchmelder", "MGer_B", "<BRM>", s, vec![], fields, pins, [-10.0, -65.0, 80.0, 65.0])
+}
+
 /// Vorlage für den Symbol-Editor (`symkinds::template`): je Art ein Symbol dieser Bibliothek als Ausgangspunkt.
 pub(crate) fn vorlage(key: &str) -> Option<SymbolSpec> {
     Some(match key {
@@ -610,7 +664,11 @@ pub fn groups() -> Vec<GroupSpec> {
         g(
             "S",
             "Taster und Schalter",
-            vec![("001", taster("FES001", "Taster Schliesser", "<S01>", Glied::Schliesser, "13", "14")), ("002", taster("FES002", "Taster Öffner", "<S10>", Glied::Oeffner, "21", "22"))],
+            vec![
+                ("001", taster("FES001", "Taster Schliesser", "<S01>", Glied::Schliesser, "13", "14")),
+                ("002", taster("FES002", "Taster Öffner", "<S10>", Glied::Oeffner, "21", "22")),
+                ("003", not_halt()),
+            ],
         ),
         g("H", "Melder", vec![("001", leuchtmelder())]),
         g("T", "Netzgeräte", vec![("001", netzgeraet())]),
@@ -633,6 +691,7 @@ pub fn groups() -> Vec<GroupSpec> {
         g("M", "Motoren", vec![("001", motor())]),
         g("E", "Heizungen", vec![("001", heizung())]),
         g("R", "Fühler", vec![("001", fuehler_pt100())]),
+        g("B", "Melder und Wächter", vec![("001", rauchmelder())]),
         g(
             "L",
             "Abgänge",
@@ -699,7 +758,7 @@ mod tests {
                 n += 1;
             }
         }
-        assert_eq!(n, 33);
+        assert_eq!(n, 35);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

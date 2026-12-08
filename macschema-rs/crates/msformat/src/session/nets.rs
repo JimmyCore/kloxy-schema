@@ -573,14 +573,6 @@ impl Session {
         looks
     }
 
-    /// Das nächste Schema-Blatt nach `num` in der Reihenfolge des Projekts: kein Prinzip-, Schaltschrank- oder
-    /// Listenblatt. `None` auf dem letzten (dort führen Schienen nicht weiter).
-    pub fn schema_page_after(&self, num: i64) -> Option<i64> {
-        let pages: Vec<i64> = self.page_list().into_iter().map(|p| p.0).collect();
-        let at = pages.iter().position(|p| *p == num)?;
-        pages[at + 1..].iter().copied().find(|&n| !self.is_principle_sheet(n) && self.model(n).is_some_and(|m| m.tables.is_empty() && m.works().next().is_none()))
-    }
-
     /// Nets of all pages joined to potentials. Loads all pages. Principle diagrams get an empty graph.
     /// Einmal je Stand: ohne Änderung seit der letzten Frage dieselben Potentiale, nach einer Änderung bauen nur
     /// geänderte Blätter ihr Netz neu (siehe Modulbeschreibung).

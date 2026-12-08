@@ -139,6 +139,34 @@ fn kit_plan_then_apply_sets_wires_devices_terminals_as_one_step() {
     assert_eq!(count(&w, page), n2);
 }
 
+/// Ein Motor oder eine Heizung steht im Feld: das Paket setzt wie der Feldabgang ein Kabel zwischen Klemmen und
+/// Verbraucher, eine Ader je Leiter (U V W PE), nummeriert 1–4, von der Klemme zum Motor. Ein Abgang hat keines.
+#[test]
+fn a_motor_kit_runs_a_cable_from_the_terminals_to_the_motor() {
+    let proj = work_copy("kitkabel");
+    let mut w = Workspace::open(proj.path());
+    let page = page_for_rails(&mut w);
+    let on_page = |w: &mut Workspace| mscore::terms::cable_cores(w).into_iter().filter(|c| c.page == page).collect::<Vec<_>>();
+    let before = on_page(&mut w).len();
+    let plan = insert::kit_plan(&mut w, page, 2, 400.0).unwrap();
+    assert_eq!(plan.cores.len(), 4, "eine Ader je Leiter");
+    assert!(plan.cores.iter().zip(&plan.terms).all(|(c, t)| c[0] == t.1[0] && c[1] < t.1[1]), "unter den Klemmen: {:?} / {:?}", plan.cores, plan.terms);
+    assert!(insert::kit_plan(&mut w, page, 0, 400.0).unwrap().cores.is_empty(), "Abgang 1~ ohne Kabel");
+
+    let r = insert::insert_kit(&mut w, Some("Motorabgang 3~@400"));
+    assert!(r.ok, "{}", r.message);
+    let cores = on_page(&mut w);
+    let new: Vec<_> = cores.iter().filter(|c| !c.cable.is_empty()).collect();
+    assert_eq!(cores.len(), before + 4, "{cores:?}");
+    let cable = &new.last().unwrap().cable;
+    let mut nums: Vec<&str> = new.iter().filter(|c| &c.cable == cable).map(|c| c.core.as_str()).collect();
+    nums.sort_unstable();
+    assert_eq!(nums, ["1", "2", "3", "4"], "Adern von {cable}");
+    assert!(new.iter().filter(|c| &c.cable == cable).all(|c| c.from.contains('X') && c.to.contains('M')), "von der Klemme zum Motor: {new:?}");
+    assert!(exec(&mut w, "edit.undo").ok);
+    assert_eq!(on_page(&mut w).len(), before, "ein Rückgängig-Schritt nimmt das Kabel mit");
+}
+
 #[test]
 fn kit_is_refused_on_principle_sheets() {
     let proj = work_copy("kitno");
@@ -273,28 +301,54 @@ fn kit_tool_previews_under_the_pointer_places_on_click_and_esc_ends_it() {
     assert_eq!(bytes(&mut w, page), b0);
 }
 
-/// Auf dem letzten Schema-Blatt endet ein Netz ohne Unterbrechungsstelle nach rechts (sie hätte kein Gegenstück; in
-/// der Messlatte meldete die Prüfung sie, und der Agent räumte sie von Hand weg). Auf einem Blatt davor hat es sie.
+/// Ein Netz führt nur nach rechts weiter, wenn ein späteres Blatt es hat; sonst hätte die Unterbrechungsstelle kein
+/// Gegenstück (in der Messlatte meldete die Prüfung sie, und der Agent räumte sie von Hand weg; im Alltag meldete jedes
+/// neue Leistungsblatt fünf Befunde). Bekommt ein späteres Blatt das Netz, führt das frühere nachträglich weiter.
 #[test]
-fn a_net_on_the_last_sheet_does_not_lead_onward() {
+fn a_net_leads_onward_only_to_a_later_sheet_with_that_net() {
     let _p = kxtest::Projekt::mehrzweckhalle("insert-last");
     let mut w = Workspace::open(_p.path());
     let breaks = |w: &Workspace, page: i64| w.session.as_ref().unwrap().model(page).unwrap().devices.iter().filter(|d| d.class == kxmodel::Class::Break).count();
+    let lone = |w: &mut Workspace, pages: &[i64]| -> Vec<String> {
+        w.session
+            .as_mut()
+            .unwrap()
+            .check_connections()
+            .unwrap()
+            .into_iter()
+            .filter(|f| pages.contains(&f.page) && f.text.contains("ohne Gegenstück"))
+            .map(|f| format!("{}: {}", f.page, f.text))
+            .collect()
+    };
     let pages = elektro_pages(&w);
     let last = *pages.last().unwrap();
+    let before = pages.iter().rev().copied().find(|p| *p != last && !has_rails(&w, *p) && breaks(&w, *p) == 0).expect("ein Blatt ohne Schienen vor dem letzten");
     assert!(!has_rails(&w, last), "das letzte Blatt des Beispiels ist leer");
+    // zuerst das frühere Blatt: kein späteres hat 24 V, also nur die Stellen nach links
+    w.sel_page = before;
+    let r = insert::insert_net(&mut w, Some("24 V DC (L+ / M)"));
+    assert!(r.ok && r.message.contains("ohne Weiterführung"), "{}", r.message);
+    assert_eq!(breaks(&w, before), 2, "L+ und M nur vom Blatt davor");
+    assert_eq!(lone(&mut w, &[before]), Vec::<String>::new());
+    // dann das letzte: es nimmt die Stellen nach links, das frühere führt jetzt nach rechts weiter
     w.sel_page = last;
     let r = insert::insert_net(&mut w, Some("24 V DC (L+ / M)"));
     assert!(r.ok && r.message.contains("ohne Weiterführung"), "{}", r.message);
-    assert_eq!(breaks(&w, last), 2, "L+ und M nur vom Blatt davor");
-    // die Schienen enden rechts frei: das meldet die Verbindungsprüfung nicht
+    assert_eq!((breaks(&w, before), breaks(&w, last)), (4, 2), "das frühere Blatt nach beiden Seiten, das letzte nach links");
+    assert_eq!(lone(&mut w, &[before, last]), Vec::<String>::new());
+    // die Schienen des letzten enden rechts frei: das meldet die Verbindungsprüfung nicht
     let found: Vec<String> = w.session.as_mut().unwrap().check_connections().unwrap().into_iter().filter(|f| f.page == last).map(|f| f.text).collect();
     assert!(found.is_empty(), "{found:?}");
+    // ein Rückgängig nimmt beides zurück, auch die nachträgliche Stelle auf dem früheren Blatt
     assert!(exec(&mut w, "edit.undo").ok);
-    // ein Blatt davor ohne dieses Netz: Verweise nach beiden Seiten
-    let before = pages.iter().rev().copied().find(|p| *p != last && !has_rails(&w, *p) && breaks(&w, *p) == 0).expect("ein Blatt ohne Schienen vor dem letzten");
+    assert_eq!((breaks(&w, before), breaks(&w, last)), (2, 0));
+    // jetzt mit einem späteren Blatt, das das Netz schon hat: Verweise nach beiden Seiten
+    assert!(exec(&mut w, "edit.undo").ok);
+    w.sel_page = last;
+    assert!(insert::insert_net(&mut w, Some("24 V DC (L+ / M)")).ok);
     w.sel_page = before;
     let r = insert::insert_net(&mut w, Some("24 V DC (L+ / M)"));
     assert!(r.ok && r.message.contains("Nachbarblätter"), "{}", r.message);
     assert_eq!(breaks(&w, before), 4, "L+ und M nach beiden Seiten");
+    assert_eq!(lone(&mut w, &[before, last]), Vec::<String>::new());
 }

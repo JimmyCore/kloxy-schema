@@ -12,7 +12,11 @@ fn seg_dist(p: P, a: P, b: P) -> f64 {
     ((p[0] - x).powi(2) + (p[1] - y).powi(2)).sqrt()
 }
 
-/// Abstand eines Punkts zu einem Grundelement (0 in Texten und gefüllten Flächen).
+/// Grösste Seite einer ungefüllten geschlossenen Form, deren Inneres noch trifft (Blatteinheiten): Spulen, Klemmen- und
+/// Gerätekästchen ja, Kästen und SPS-Rahmen um andere Geräte nicht (in ihnen beginnt der Aufziehrahmen).
+const SMALL_SHAPE: f64 = 60.0;
+
+/// Abstand eines Punkts zu einem Grundelement (0 in Texten, gefüllten Flächen und kleinen geschlossenen Formen).
 pub fn prim_dist(prim: &Prim, p: P) -> f64 {
     match prim {
         Prim::Path { pts, closed, fill, .. } => {
@@ -23,13 +27,14 @@ pub fn prim_dist(prim: &Prim, p: P) -> f64 {
             for w in pts.windows(2) {
                 d = d.min(seg_dist(p, w[0], w[1]));
             }
-            if *closed && pts.len() > 2 {
-                d = d.min(seg_dist(p, pts[pts.len() - 1], pts[0]));
-                if fill.is_some() {
-                    let b = prim_bbox(prim);
-                    if p[0] >= b[0] && p[0] <= b[2] && p[1] >= b[1] && p[1] <= b[3] {
-                        return 0.0;
-                    }
+            let last = pts[pts.len() - 1];
+            let ring = *closed || (pts.len() > 3 && (last[0] - pts[0][0]).abs() < 1e-6 && (last[1] - pts[0][1]).abs() < 1e-6);
+            if ring && pts.len() > 2 {
+                d = d.min(seg_dist(p, last, pts[0]));
+                let b = prim_bbox(prim);
+                let small = (b[2] - b[0]).max(b[3] - b[1]) <= SMALL_SHAPE;
+                if (fill.is_some() || small) && p[0] >= b[0] && p[0] <= b[2] && p[1] >= b[1] && p[1] <= b[3] {
+                    return 0.0;
                 }
             }
             d
