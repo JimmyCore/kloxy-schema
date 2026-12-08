@@ -88,6 +88,17 @@ export function retargetTab(s: TabsState, id: string, page: number): TabsState {
   return { tabs, active: keep ? s.active : t.win ? ALL_ID : id };
 }
 
+/** Tab in der Leiste verschieben: vor den Tab `before`, `null` = ans Ende. «Alle Blätter» bleibt vorne. */
+export function moveTab(s: TabsState, id: string, before: string | null): TabsState {
+  const t = s.tabs.find((q) => q.id === id);
+  if (!t || t.page === null || before === id) return s;
+  const rest = s.tabs.filter((q) => q.id !== id);
+  const at = before === null ? rest.length : rest.findIndex((q) => q.id === before);
+  if (at < 1) return s;
+  const tabs = [...rest.slice(0, at), t, ...rest.slice(at)];
+  return tabs.every((q, i) => q === s.tabs[i]) ? s : { ...s, tabs };
+}
+
 /** Tab in ein eigenes Fenster lösen (an `rect`, sonst an der gemerkten Stelle); in der Leiste wird der Nachbar aktiv. */
 export function detachTab(s: TabsState, id: string, rect?: WinRect | null): TabsState {
   const t = s.tabs.find((q) => q.id === id);
