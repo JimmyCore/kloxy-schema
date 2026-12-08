@@ -109,30 +109,102 @@ fn ortho_l(a: P, c: P, flip: bool) -> Vec<P> {
     vec![a, corner, c]
 }
 
-/// A* on the grid: cost = length + bend penalty, devices are blocked.
-/// Frames that contain the start or the end are ignored (the pin sits on them).
+/// A* on the grid for the wire tool: devices are blocked, frames that contain the start or the end are ignored.
 fn auto_route(a: P, c: P, flip: bool, obstacles: &[[f64; 4]], grid: f64) -> Option<Vec<P>> {
+    search(a, c, flip, obstacles, None, grid)
+}
+
+/// Was ein Weg nach Namen ([`route_clear`]) nicht berühren darf.
+pub struct Keep<'a> {
+    /// bestehende Leitungen: nur kreuzen, nie ein Stück mitlaufen, nie darauf knicken
+    pub wires: &'a [(P, P)],
+    /// fremde Anschlüsse, Verbindungspunkte und Enden von Leitungen: nicht berühren
+    pub points: &'a [P],
+    /// der Weg bleibt darin (Zeichenrahmen), x0, y0, x1, y1
+    pub bounds: Option<[f64; 4]>,
+}
+
+/// Weg von `a` nach `c` um Geräte (`frames`) herum, der nichts aus `keep` berührt. Erst mit allen Rahmen als Hindernis,
+/// dann ohne die Rahmen, an denen `a` oder `c` liegen (Anschlüsse mitten im Rahmen). `None`, wenn es keinen gibt.
+pub fn route_clear(a: P, c: P, frames: &[[f64; 4]], keep: &Keep, grid: f64) -> Option<Vec<P>> {
+    if same(a, c) {
+        return None;
+    }
+    search(a, c, false, frames, Some((keep, true)), grid).or_else(|| search(a, c, false, frames, Some((keep, false)), grid))
+}
+
+/// A* on the grid: cost = length + bend penalty, devices are blocked. Without `keep` (the wire tool): frames that
+/// contain the start or the end are ignored (the pin sits on them). With `keep`: wires, points and bounds as in
+/// [`Keep`]; `strict` blocks all frames (only the end cells are free).
+fn search(a: P, c: P, flip: bool, obstacles: &[[f64; 4]], keep: Option<(&Keep, bool)>, grid: f64) -> Option<Vec<P>> {
     let g = grid.max(2.5);
     let pad = 8.0 * g;
-    let (x0, x1) = (a[0].min(c[0]) - pad, a[0].max(c[0]) + pad);
-    let (y0, y1) = (a[1].min(c[1]) - pad, a[1].max(c[1]) + pad);
-    let (w, h) = (((x1 - x0) / g).ceil() as i64 + 1, ((y1 - y0) / g).ceil() as i64 + 1);
+    let (mut lo, mut hi) = ([a[0].min(c[0]) - pad, a[1].min(c[1]) - pad], [a[0].max(c[0]) + pad, a[1].max(c[1]) + pad]);
+    if let Some(b) = keep.and_then(|k| k.0.bounds) {
+        lo = [lo[0].max(b[0]), lo[1].max(b[1])];
+        hi = [hi[0].min(b[2]), hi[1].min(b[3])];
+    }
+    // the grid runs through `a` (its pins lie on the page grid like the wires)
+    let x0 = a[0] - ((a[0] - lo[0]) / g + 1e-6).floor() * g;
+    let y0 = a[1] - ((a[1] - lo[1]) / g + 1e-6).floor() * g;
+    let (x1, y1) = (hi[0], hi[1]);
+    let (w, h) = (((x1 - x0) / g + 1e-6).floor() as i64 + 1, ((y1 - y0) / g + 1e-6).floor() as i64 + 1);
     if w * h > 90_000 || w < 2 || h < 2 {
         return None;
     }
     let cell_of = |p: P| -> (i64, i64) { (((p[0] - x0) / g).round() as i64, ((p[1] - y0) / g).round() as i64) };
     let pos_of = |(i, j): (i64, i64)| -> P { [x0 + i as f64 * g, y0 + j as f64 * g] };
+    let (s, t) = (cell_of(a), cell_of(c));
+    if s.0 < 0 || s.1 < 0 || s.0 >= w || s.1 >= h || t.0 < 0 || t.1 < 0 || t.0 >= w || t.1 >= h {
+        return None;
+    }
     let inside = |b: &[f64; 4], p: P, m: f64| p[0] > b[0] + m && p[0] < b[2] - m && p[1] > b[1] + m && p[1] < b[3] - m;
-    // frames of the devices the wire starts / ends at do not block
-    let blocks: Vec<[f64; 4]> = obstacles
-        .iter()
-        .filter(|b| {
-            let touches = |p: P| p[0] >= b[0] - 0.6 && p[0] <= b[2] + 0.6 && p[1] >= b[1] - 0.6 && p[1] <= b[3] + 0.6;
-            !touches(a) && !touches(c)
-        })
-        .copied()
-        .filter(|b| b[2] > x0 && b[0] < x1 && b[3] > y0 && b[1] < y1)
-        .collect();
+    let touches = |b: &[f64; 4], p: P| p[0] >= b[0] - 0.6 && p[0] <= b[2] + 0.6 && p[1] >= b[1] - 0.6 && p[1] <= b[3] + 0.6;
+    let strict = keep.is_some_and(|k| k.1);
+    // frames of the devices the wire starts / ends at do not block (unless strict)
+    let blocks: Vec<[f64; 4]> = obstacles.iter().filter(|b| strict || (!touches(b, a) && !touches(b, c))).copied().filter(|b| b[2] > x0 && b[0] < x1 && b[3] > y0 && b[1] < y1).collect();
+    // what must not be touched, per cell: 1 on a horizontal wire, 2 on a vertical wire, 4 a point
+    const HW: u8 = 1;
+    const VW: u8 = 2;
+    const PT: u8 = 4;
+    let mut flags = vec![0u8; (w * h) as usize];
+    if let Some((k, _)) = keep {
+        let at = |i: i64, j: i64| -> Option<usize> { (i >= 0 && j >= 0 && i < w && j < h).then_some((j * w + i) as usize) };
+        let on_grid = |v: f64| (v - v.round()).abs() < 0.01;
+        for (p, q) in k.wires {
+            let (horiz, vert) = ((p[1] - q[1]).abs() < 0.01, (p[0] - q[0]).abs() < 0.01);
+            if horiz {
+                let j = (p[1] - y0) / g;
+                if on_grid(j) {
+                    let (i0, i1) = (((p[0].min(q[0]) - x0) / g - 0.01).ceil() as i64, ((p[0].max(q[0]) - x0) / g + 0.01).floor() as i64);
+                    for i in i0.max(0)..=i1.min(w - 1) {
+                        if let Some(n) = at(i, j.round() as i64) {
+                            flags[n] |= HW;
+                        }
+                    }
+                }
+            } else if vert {
+                let i = (p[0] - x0) / g;
+                if on_grid(i) {
+                    let (j0, j1) = (((p[1].min(q[1]) - y0) / g - 0.01).ceil() as i64, ((p[1].max(q[1]) - y0) / g + 0.01).floor() as i64);
+                    for j in j0.max(0)..=j1.min(h - 1) {
+                        if let Some(n) = at(i.round() as i64, j) {
+                            flags[n] |= VW;
+                        }
+                    }
+                }
+            }
+        }
+        for p in k.points {
+            let (fi, fj) = ((p[0] - x0) / g, (p[1] - y0) / g);
+            if on_grid(fi) && on_grid(fj) {
+                if let Some(n) = at(fi.round() as i64, fj.round() as i64) {
+                    flags[n] |= PT;
+                }
+            }
+        }
+    }
+    let flag = |cell: (i64, i64)| -> u8 { flags[(cell.1 * w + cell.0) as usize] };
     let blocked = |cell: (i64, i64)| -> bool {
         if cell.0 < 0 || cell.1 < 0 || cell.0 >= w || cell.1 >= h {
             return true;
@@ -140,7 +212,6 @@ fn auto_route(a: P, c: P, flip: bool, obstacles: &[[f64; 4]], grid: f64) -> Opti
         let p = pos_of(cell);
         blocks.iter().any(|b| inside(b, p, 0.5))
     };
-    let (s, t) = (cell_of(a), cell_of(c));
     // directions: 0 right, 1 up, 2 left, 3 down
     let dirs: [(i64, i64); 4] = [(1, 0), (0, 1), (-1, 0), (0, -1)];
     type State = ((i64, i64), u8);
@@ -150,6 +221,7 @@ fn auto_route(a: P, c: P, flip: bool, obstacles: &[[f64; 4]], grid: f64) -> Opti
     let mut heap: BinaryHeap<Reverse<Node>> = BinaryHeap::new();
     let heur = |p: (i64, i64)| ((p.0 - t.0).abs() + (p.1 - t.1).abs()) as u32 * 10;
     const BEND: u32 = 30;
+    const CROSS: u32 = 20;
     for d in 0..4u8 {
         dist.insert((s, d), 0);
         // flip prefers the other axis for the first leg
@@ -170,15 +242,31 @@ fn auto_route(a: P, c: P, flip: bool, obstacles: &[[f64; 4]], grid: f64) -> Opti
         if expanded > 120_000 {
             return None;
         }
+        // on a wire one goes straight on (crossing), never bends (that would touch it)
+        let on_wire = (i, j) != s && flag((i, j)) & (HW | VW) != 0;
         for nd in 0..4u8 {
             if (nd + 2) % 4 == d {
                 continue; // no U-turn
             }
-            let (ni, nj) = (i + dirs[nd as usize].0, j + dirs[nd as usize].1);
-            if blocked((ni, nj)) && (ni, nj) != t {
+            if on_wire && nd != d {
                 continue;
             }
-            let ncost = cost + 10 + if nd != d { BEND } else { 0 };
+            let (ni, nj) = (i + dirs[nd as usize].0, j + dirs[nd as usize].1);
+            let mut extra = 0;
+            if (ni, nj) != t {
+                if blocked((ni, nj)) {
+                    continue;
+                }
+                let f = flag((ni, nj));
+                let along = if nd % 2 == 0 { HW } else { VW };
+                if f & PT != 0 || f & along != 0 {
+                    continue;
+                }
+                if f & (HW | VW) != 0 {
+                    extra = CROSS;
+                }
+            }
+            let ncost = cost + 10 + extra + if nd != d { BEND } else { 0 };
             let st = ((ni, nj), nd);
             if ncost < dist.get(&st).copied().unwrap_or(u32::MAX) {
                 dist.insert(st, ncost);
@@ -206,10 +294,16 @@ fn auto_route(a: P, c: P, flip: bool, obstacles: &[[f64; 4]], grid: f64) -> Opti
         *l = c;
     }
     // the first / last step may leave the axis when a or c are off-grid: add corners
+    let axis = |p: P, q: P| (p[0] - q[0]).abs() < 0.01 || (p[1] - q[1]).abs() < 0.01;
     let mut out: Vec<P> = Vec::with_capacity(pts.len() + 2);
+    let n = pts.len();
     for (k, p) in pts.iter().enumerate() {
-        if k == 1 && !(same([p[0], pts[0][1]], *p) || same([pts[0][0], p[1]], *p)) {
+        if k == 1 && !axis(pts[0], *p) {
             out.push(if (p[0] - pts[0][0]).abs() > (p[1] - pts[0][1]).abs() { [p[0], pts[0][1]] } else { [pts[0][0], p[1]] });
+        }
+        if k == n - 1 && k >= 2 && !axis(pts[k - 1], *p) {
+            let q = pts[k - 1];
+            out.push(if (p[0] - q[0]).abs() > (p[1] - q[1]).abs() { [q[0], p[1]] } else { [p[0], q[1]] });
         }
         out.push(*p);
     }
@@ -300,6 +394,51 @@ mod tests {
             let (y0, y1) = (w[0][1].min(w[1][1]), w[0][1].max(w[1][1]));
             assert!(!(x1 > 40.5 && x0 < 59.5 && y1 > -29.5 && y0 < 29.5), "crosses block {r:?}");
         }
+    }
+
+    /// Liegt `p` auf dem Linienzug `r`?
+    fn on_path(r: &[P], p: P) -> bool {
+        r.windows(2).any(|w| {
+            let (x0, x1, y0, y1) = (w[0][0].min(w[1][0]), w[0][0].max(w[1][0]), w[0][1].min(w[1][1]), w[0][1].max(w[1][1]));
+            p[0] >= x0 - 0.01 && p[0] <= x1 + 0.01 && p[1] >= y0 - 0.01 && p[1] <= y1 + 0.01
+        })
+    }
+
+    #[test]
+    fn a_clear_route_crosses_wires_but_never_runs_along_them() {
+        // eine waagrechte Leitung zwischen beiden Enden auf ihrer Höhe: der Weg weicht aus
+        let wires = [([10.0, 0.0], [90.0, 0.0])];
+        let keep = Keep { wires: &wires, points: &[], bounds: None };
+        let r = route_clear([0.0, 0.0], [100.0, 0.0], &[], &keep, 10.0).unwrap();
+        assert!(r.len() >= 4, "{r:?}");
+        for w in r.windows(2) {
+            assert!(w[0][0] == w[1][0] || w[0][1] == w[1][1], "nicht rechtwinklig {r:?}");
+            assert!(!(w[0][1] == 0.0 && w[1][1] == 0.0 && w[0][0].max(w[1][0]) > 10.0 && w[0][0].min(w[1][0]) < 90.0), "läuft auf der Leitung {r:?}");
+        }
+        // eine senkrechte Leitung quer zum Weg: kreuzen geht, knicken darauf nicht
+        let wires = [([50.0, -100.0], [50.0, 100.0])];
+        let keep = Keep { wires: &wires, points: &[], bounds: None };
+        let r = route_clear([0.0, 0.0], [100.0, 0.0], &[], &keep, 10.0).unwrap();
+        assert_eq!(r, vec![[0.0, 0.0], [100.0, 0.0]], "gerade hinüber");
+        let r = route_clear([0.0, 0.0], [100.0, 40.0], &[], &keep, 10.0).unwrap();
+        assert!(r.iter().all(|p| p[0] != 50.0), "kein Knick auf der Leitung {r:?}");
+    }
+
+    #[test]
+    fn a_clear_route_avoids_points_frames_and_stays_in_bounds() {
+        // ein fremder Anschluss auf der geraden Linie
+        let points = [[50.0, 0.0]];
+        let keep = Keep { wires: &[], points: &points, bounds: None };
+        let r = route_clear([0.0, 0.0], [100.0, 0.0], &[], &keep, 10.0).unwrap();
+        assert!(!on_path(&r, [50.0, 0.0]), "{r:?}");
+        // ein Gerät dazwischen, oben lässt der Zeichenrahmen keinen Platz: der Weg geht unten herum
+        let frames = [[40.0, -30.0, 60.0, 30.0]];
+        let keep = Keep { wires: &[], points: &[], bounds: Some([-10.0, -25.0, 110.0, 200.0]) };
+        let r = route_clear([0.0, 0.0], [100.0, 0.0], &frames, &keep, 10.0).unwrap();
+        assert!(r.iter().all(|p| p[1] > -0.5) && r.iter().any(|p| p[1] >= 30.0), "unten herum, im Rahmen {r:?}");
+        // ganz eingeschlossen: kein Weg
+        let keep = Keep { wires: &[], points: &[], bounds: Some([-10.0, -10.0, 110.0, 10.0]) };
+        assert!(route_clear([0.0, 0.0], [100.0, 0.0], &[[40.0, -20.0, 60.0, 20.0]], &keep, 10.0).is_none());
     }
 
     #[test]

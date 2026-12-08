@@ -75,8 +75,8 @@ Koordinaten: Seiteneinheiten, x nach rechts, y nach OBEN, Ursprung unten links, 
 \n\
 {brief}\n\
 \n\
-Symbole: Suche zuerst mit search_symbols, lies dann get_symbol (Anschlusspunkte relativ zum Einfügepunkt). place_symbol gibt die absoluten Anschlusspunkte zurück. Verwende ausschliesslich Symbol-IDs, die search_symbols geliefert hat, und erfinde keine.\n\
-Leitungen: draw_wire von Anschlusspunkt zu Anschlusspunkt, mit exakt den Koordinaten aus place_symbol bzw. get_page, nur waagrechte und senkrechte Segmente. Abzweige mit add_junction.\n\
+Symbole: Suche zuerst mit search_symbols (alle Begriffe eines Auftrags zusammen mit 'queries'), lies dann get_symbol (Anschlusspunkte relativ zum Einfügepunkt). place_symbol gibt die absoluten Anschlusspunkte zurück. Verwende ausschliesslich Symbol-IDs, die search_symbols geliefert hat, und erfinde keine.\n\
+Leitungen: connect nach Namen ('-F3:2' nach '-S1:11', alle Verbindungen eines Stromkreises in einem Aufruf); den Weg legt das Programm. draw_wire mit Koordinaten nur, wo connect keinen Weg findet oder ein Ende kein Anschluss ist (Leitungsenden eines Feldabgangs, Schienen): exakt die Koordinaten aus place_symbol bzw. get_page, nur waagrechte und senkrechte Segmente. Abzweige mit add_junction.\n\
 Kennzeichen: Setze tag nur, wenn der Nutzer eines nennt oder es sich eindeutig ergibt. Sonst vergibt der Editor das nächste freie.\n\
 Ändern: Vorhandene Geräte, Leitungen, Texte und Verbindungspunkte darfst du löschen (delete_objects), verschieben (move_objects), Texte ändern (set_text) und Kennzeichen setzen (set_device_tag) – aber nur, wenn der Auftrag das verlangt. Benenne vorher kurz, was du löschst. Handles stehen in get_page und bleiben gültig, auch nach delete_objects (nur ein gelöschtes Objekt hat keins mehr). Ändernde Werkzeuge melden unter 'changes', was sich geändert hat, je Zeile mit dem Handle in eckigen Klammern (auch was nebenbei mitgeht, etwa Leitungen beim Verschieben). Formularteile ('locked') sind gesperrt.\n\
 \n\

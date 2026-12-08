@@ -938,6 +938,7 @@ pub(crate) fn tool_word(name: &str) -> &str {
         "get_symbol" => "Symbol",
         "place_symbol" => "Symbol setzen",
         "draw_wire" => "Leitung",
+        "connect" => "Verbinden",
         "add_junction" => "Verbindungspunkt",
         "add_text" | "set_text" => "Text",
         "add_link" => "Verweis",

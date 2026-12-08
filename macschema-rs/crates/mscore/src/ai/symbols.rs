@@ -103,27 +103,24 @@ impl Workspace {
     /// `search_symbols`: dieselbe Suche wie Explorer und Einfg (`SymbolBook::find_symbols`), mit Firmenordner,
     /// Begleitdatei und Zählung; Symbole der Blattart des Auftrags zuerst.
     pub(crate) fn ai_search_symbols(&mut self, si: usize, input: &Value) -> Result<(Value, String), String> {
-        let q = text(input, "query").to_string();
-        if q.is_empty() {
-            return Err("Parameter 'query' fehlt oder ist leer".into());
-        }
+        let terms = msproject::sdk::read_args::<msproject::agent_tools::args::SearchSymbols>(input)?.terms()?;
         if self.book.index().is_empty() {
             return Err("Keine Symbolbibliothek geladen (Datei > Symbolbibliothek hinzufügen)".into());
         }
         let page = self.ai.sessions[si].ctx_page;
         let principle = self.session.as_ref().map(|s| s.is_principle_sheet(page)).unwrap_or(false);
         let idx = self.book.index();
-        let found = self.book.find_symbols(&q, Some(principle), 20);
-        let mut hits: Vec<Value> = Vec::new();
-        for h in &found {
-            let Some(s) = idx.iter().find(|s| s.id == h.id) else { continue };
-            // Familie: die übrigen Varianten mit Kennung (Schütz -10/-01/-11)
-            let fam = self.book.family(&h.id);
-            let variants: Vec<(String, String)> = h.variants.iter().map(|v| (v.id.clone(), v.label.clone())).collect();
-            hits.push(msproject::agent_tools::sym_hit_json(s, &h.fach, h.own, fam.as_ref(), &variants));
-        }
-        let n = hits.len();
-        Ok((json!(hits), format!("Symbole gesucht: „{}“ ({n})", q.to_lowercase())))
+        Ok(msproject::agent_tools::symbol_search(&terms, |q, max| {
+            let mut hits: Vec<Value> = Vec::new();
+            for h in &self.book.find_symbols(q, Some(principle), max) {
+                let Some(s) = idx.iter().find(|s| s.id == h.id) else { continue };
+                // Familie: die übrigen Varianten mit Kennung (Schütz -10/-01/-11)
+                let fam = self.book.family(&h.id);
+                let variants: Vec<(String, String)> = h.variants.iter().map(|v| (v.id.clone(), v.label.clone())).collect();
+                hits.push(msproject::agent_tools::sym_hit_json(s, &h.fach, h.own, fam.as_ref(), &variants));
+            }
+            hits
+        }))
     }
 
     pub(crate) fn ai_symbol_tool(&mut self, name: &str, input: &Value) -> Result<(Value, String), String> {

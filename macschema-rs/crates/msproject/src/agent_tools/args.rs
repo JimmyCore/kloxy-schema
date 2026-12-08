@@ -23,7 +23,30 @@ pub struct GetPage {
 
 #[derive(Deserialize, JsonSchema)]
 pub struct SearchSymbols {
+    /// ein Suchbegriff
+    #[serde(default)]
     pub query: String,
+    /// mehrere Suchbegriffe in einem Aufruf (statt 'query'), z. B. ['not-halt', 'thermostat', 'relais']
+    #[serde(default)]
+    #[schemars(length(max = 10))]
+    pub queries: Vec<String>,
+}
+
+impl SearchSymbols {
+    /// Die Begriffe, klein, ohne leere und doppelte; keiner: Fehler.
+    pub fn terms(&self) -> Result<Vec<String>, String> {
+        let mut v: Vec<String> = Vec::new();
+        for q in std::iter::once(&self.query).chain(&self.queries) {
+            let q = q.trim().to_lowercase();
+            if !q.is_empty() && !v.contains(&q) {
+                v.push(q);
+            }
+        }
+        if v.is_empty() {
+            return Err("Parameter 'query' fehlt oder ist leer".into());
+        }
+        Ok(v)
+    }
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -58,6 +81,21 @@ pub struct DrawWire {
     /// Punkte [x, y] des Linienzugs, das erste und das letzte auf Anschlusspunkten
     #[schemars(length(min = 2))]
     pub points: Vec<[f64; 2]>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub struct Link {
+    /// ein Ende: Kennzeichen:Anschluss wie in get_page, z. B. '-K1:13'
+    pub from: String,
+    /// das andere Ende, z. B. '-X1:5'
+    pub to: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub struct Connect {
+    /// Verbindungen auf dem Blatt des Auftrags, je von Anschluss zu Anschluss
+    #[schemars(length(min = 1, max = 40))]
+    pub links: Vec<Link>,
 }
 
 #[derive(Deserialize, JsonSchema)]

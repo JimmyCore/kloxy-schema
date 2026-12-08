@@ -134,7 +134,7 @@ fn symbols_are_found_and_described() {
     assert_eq!(v["kind"], "MKon_K");
     assert_eq!(v["pins"][1], json!({"text": "A2", "dx": 0.0, "dy": -40.0}));
     assert_eq!(fx.err("get_symbol", json!({"symbol_id": "NOPE"})), "Symbol 'NOPE' nicht gefunden");
-    assert_eq!(fx.err("search_symbols", json!({})), "Parameter 'query' fehlt");
+    assert_eq!(fx.err("search_symbols", json!({})), "Parameter 'query' fehlt oder ist leer");
     assert_eq!(fx.err("search_symbols", json!({"query": " "})), "Parameter 'query' fehlt oder ist leer");
     assert!(fx.index.is_some(), "the symbol index is built once and kept");
 }
@@ -729,4 +729,51 @@ fn every_tool_is_registered_once_with_its_schema() {
 
     let mut fx = Fx::sample("register", 101).expect("Blatt 101 im Beispielprojekt");
     assert_eq!(fx.err("gibts_nicht", json!({})), "Unbekanntes Werkzeug 'gibts_nicht'");
+}
+
+/// E3.2: Verbinden nach Namen am Beispielprojekt. Ein Leiter von Anschluss zu Anschluss wird gelöscht und nach Namen
+/// wieder gezogen; das Modell sagt, dass er genau diese beiden verbindet.
+#[test]
+fn connect_draws_by_names_and_checks_the_ends() {
+    use kxmodel::End;
+    let page = 101;
+    let mut fx = Fx::sample("connect", page).expect("Blatt 101 im Beispielprojekt");
+    let (from, to, wires) = {
+        let m = fx.session.as_ref().unwrap().model(page).unwrap();
+        m.conductors
+            .iter()
+            .filter(|c| matches!((c.a, c.b), (End::Pin(_), End::Pin(_))) && c.taps.is_empty())
+            .filter(|c| m.nets[c.net].conductors.len() == 1 && m.nets[c.net].pins.len() == 2)
+            .map(|c| (pagesummary::end_text(&m, c.a), pagesummary::end_text(&m, c.b), c.wires.clone()))
+            .find(|(a, b, _)| a.starts_with('-') && b.starts_with('-'))
+            .expect("ein Leiter von Anschluss zu Anschluss auf Blatt 101")
+    };
+    let handles: Vec<u64> = wires.iter().map(|w| msformat::model::handle(*w)).collect();
+    fx.ok("delete_objects", json!({ "handles": handles }));
+
+    let (v, line) = fx.ok("connect", json!({"links": [{"from": from, "to": to}]}));
+    assert_eq!(line, "1 verbunden");
+    let new: Vec<u64> = v["connected"][0]["handles"].as_array().unwrap().iter().map(|h| h.as_u64().unwrap()).collect();
+    assert!(!new.is_empty(), "{v}");
+    let m = fx.session.as_ref().unwrap().model(page).unwrap();
+    let c = m.conductor_of(msformat::model::from_handle(new[0]).unwrap()).expect("ein Leiter");
+    let mut ends = [pagesummary::end_text(&m, c.a), pagesummary::end_text(&m, c.b)];
+    ends.sort();
+    let mut want = [from.clone(), to.clone()];
+    want.sort();
+    assert_eq!(ends, want, "{v}");
+    for w in v["connected"][0]["path"].as_array().unwrap().windows(2) {
+        assert!(w[0][0] == w[1][0] || w[0][1] == w[1][1], "rechtwinklig: {v}");
+    }
+
+    // schon verbunden, unbekanntes Gerät, unbekannter Anschluss: Fachmeldungen, nichts gezeichnet
+    let n = fx.objects();
+    assert!(fx.err("connect", json!({"links": [{"from": from, "to": to}]})).contains("schon verbunden"));
+    let e = fx.err("connect", json!({"links": [{"from": "-Q99:1", "to": to}]}));
+    assert!(e.starts_with("Kein Gerät '-Q99' auf Blatt 101. Geräte: "), "{e}");
+    let tag = from.rsplit_once(':').unwrap().0;
+    let e = fx.err("connect", json!({"links": [{"from": format!("{tag}:ZZ"), "to": to}]}));
+    assert!(e.contains("hat keinen Anschluss 'ZZ'. Anschlüsse: "), "{e}");
+    assert_eq!(fx.err("connect", json!({"links": [{"from": "K1", "to": to}]})), "'K1': Anschluss als Kennzeichen:Anschluss angeben, z. B. '-K1:13'");
+    assert_eq!(fx.objects(), n);
 }

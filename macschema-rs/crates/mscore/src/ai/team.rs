@@ -18,7 +18,8 @@ use serde_json::{json, Value};
 /// Höchstens so viele Unteraufträge in einem Aufruf.
 pub(crate) const MAX_CHILDREN: usize = 4;
 /// Was ein Unterauftrag mit Bereich ausser Lesen tun darf: nur hinzufügen.
-pub(crate) const ADD_TOOLS: [&str; 7] = ["place_symbol", "draw_wire", "add_junction", "add_text", "add_link", "set_device_tag", "place_field_feeder"];
+/// `connect` nennt keine Koordinaten: sein Weg bleibt nahe an den beiden Anschlüssen und meidet, was schon steht.
+pub(crate) const ADD_TOOLS: [&str; 8] = ["place_symbol", "draw_wire", "connect", "add_junction", "add_text", "add_link", "set_device_tag", "place_field_feeder"];
 /// Platz eines Feldabgangs um seine Klemmenlinie: links, unten, rechts, oben (aus der egui-App).
 const FEEDER_SPACE: [f64; 4] = [40.0, 150.0, 170.0, 30.0];
 

@@ -10,6 +10,7 @@
 //! - [`arrange`]    align / distribute plans for several objects
 //! - [`array`]      "Reihe": step and number of copies in a row
 //! - [`autoconnect`] straight wires proposed to free points in line
+//! - [`connect`]    verbinden nach Namen (`-K1:13` → `-X1:5`): Weg um Geräte, andere Leitungen nur kreuzend
 //! - [`autolayout`] "Verbinden", "Geräte ordnen": what is connected or moved where
 //! - [`track`]      "Fang-Spur": alignment with connection points (guides)
 //! - [`kits`]       supply rails and ready-made circuits ("Pakete"): geometry
@@ -43,6 +44,7 @@ pub mod articleconn;
 pub mod aufbau;
 pub mod autoconnect;
 pub mod autolayout;
+pub mod connect;
 pub mod devnav;
 pub mod dpmarks;
 pub mod elektrosymbols;

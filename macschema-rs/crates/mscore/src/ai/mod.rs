@@ -31,12 +31,13 @@ pub mod voice;
 
 pub(crate) mod parallel {
     /// Was ein Helfer darf: lesen und hinzufügen (nur der Systemprompt-Teil „Helfer“ nutzt das).
-    pub(crate) const HELPER_TOOLS: [&str; 12] = [
+    pub(crate) const HELPER_TOOLS: [&str; 13] = [
         "get_page",
         "search_symbols",
         "get_symbol",
         "place_symbol",
         "draw_wire",
+        "connect",
         "add_junction",
         "add_text",
         "add_link",

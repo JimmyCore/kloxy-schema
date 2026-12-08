@@ -140,6 +140,14 @@ fn groups_and_search_put_own_symbols_first_and_learn_words() {
     let (v, _) = w.ai_tool(z, "search_symbols", &json!({ "query": "schütz" })).unwrap();
     assert_eq!((v[0]["id"].as_str(), v[0]["family"].as_str()), (Some("FEK001"), Some("Schütz")), "{v}");
     assert_eq!(v[0]["variants"][1], json!({ "id": "FEK002", "variant": "-11" }));
+    // mehrere Begriffe in einem Aufruf (E3.2): je Begriff dieselben ersten Treffer, höchstens 8
+    let (v, line) = w.ai_tool(z, "search_symbols", &json!({ "queries": ["Pumpe", "schütz", "pumpe", " "] })).unwrap();
+    assert!(line.starts_with("Symbole gesucht: 2 Begriffe"), "{line}");
+    let r = v["results"].as_array().unwrap();
+    assert_eq!((r[0]["query"].as_str(), r[1]["query"].as_str()), (Some("pumpe"), Some("schütz")), "klein, ohne doppelte und leere: {v}");
+    assert_eq!((r[0]["hits"][0]["id"].as_str(), r[1]["hits"][0]["id"].as_str()), (Some("FEM001"), Some("FEK001")), "{v}");
+    assert!(r.iter().all(|x| x["hits"].as_array().unwrap().len() <= 8));
+    assert!(w.ai_tool(z, "search_symbols", &json!({ "queries": [] })).unwrap_err().contains("query"));
 
     mscore::settings::update(&json!({ "paths": { "company_dir": "" } })).unwrap();
     let _ = std::fs::remove_dir_all(&dir);
