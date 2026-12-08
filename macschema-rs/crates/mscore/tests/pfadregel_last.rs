@@ -4,33 +4,12 @@
 
 use mscore::{exec, exec_arg, InputEv, Workspace};
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
 
-const PAGE: i64 = 12;
+const PAGE: i64 = 102;
 
-fn copy_dir(src: &Path, dst: &Path) {
-    std::fs::create_dir_all(dst).unwrap();
-    for e in std::fs::read_dir(src).unwrap().flatten() {
-        let to = dst.join(e.file_name());
-        if e.file_type().unwrap().is_dir() {
-            copy_dir(&e.path(), &to);
-        } else {
-            std::fs::copy(e.path(), to).unwrap();
-        }
-    }
-}
-
-fn open(tag: &str) -> Option<Workspace> {
-    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/Schema_A3.ewf");
-    if !src.exists() {
-        return None;
-    }
-    // nicht im Temp-Ordner: dort sperrt auf manchen Rechnern ein Scanner das Umbenennen
-    let dir: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../target/testlauf/pfadregel-{tag}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let dst = dir.join("Schema_A3.ewf");
-    copy_dir(&src, &dst);
-    Some(Workspace::open(&dst))
+fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
+    let proj = kxtest::Projekt::mehrzweckhalle(&format!("pfadregel-{tag}"));
+    (Workspace::open(proj.path()), proj)
 }
 
 fn ev(kind: &str, x: f64, y: f64) -> InputEv {
@@ -55,7 +34,7 @@ fn duplicate_tags(w: &Workspace) -> Vec<String> {
 
 #[test]
 fn many_symbols_with_path_rule_never_break_placing() {
-    let Some(mut w) = open("setzen") else { return };
+    let (mut w, _p) = open("setzen");
     let r = exec_arg(&mut w, "proj.tagrule", Some("pfad"));
     assert!(r.ok, "{}", r.message);
     let names = ["schliesser", "öffner", "motor", "spule", "sicherung", "klemme", "lampe", "taster", "schütz", "relais"];

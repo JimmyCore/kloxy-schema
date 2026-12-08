@@ -8,28 +8,9 @@ use mscore::{exec_arg, Workspace};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-fn copy_dir(src: &Path, dst: &Path) {
-    std::fs::create_dir_all(dst).unwrap();
-    for e in std::fs::read_dir(src).unwrap() {
-        let e = e.unwrap();
-        let to = dst.join(e.file_name());
-        if e.file_type().unwrap().is_dir() {
-            copy_dir(&e.path(), &to);
-        } else {
-            std::fs::copy(e.path(), to).unwrap();
-        }
-    }
-}
-
-/// Arbeitskopie von Schema_A3.ewf in einem frischen Ordner.
-fn work_copy(tag: &str) -> PathBuf {
-    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/Schema_A3.ewf");
-    assert!(src.is_dir(), "Beispielprojekt fehlt: {}", src.display());
-    let dir = std::env::temp_dir().join(format!("mscore-ce-{tag}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let dst = dir.join("Schema_A3.ewf");
-    copy_dir(&src, &dst);
-    dst
+/// Arbeitskopie der Mehrzweckhalle Nord; als `proj` halten, beim Drop wird sie gelöscht.
+fn work_copy(tag: &str) -> kxtest::Projekt {
+    kxtest::Projekt::mehrzweckhalle(&format!("catalog-edit-{tag}"))
 }
 
 /// Frischer Ordner im Temp-Verzeichnis.
@@ -310,7 +291,8 @@ fn exports_a_csv_that_reads_back_without_changes() {
 
 #[test]
 fn the_command_does_everything_by_text() {
-    let mut w = Workspace::open(&work_copy("cmd"));
+    let proj = work_copy("cmd");
+    let mut w = Workspace::open(proj.path());
     assert!(w.is_open(), "{:?}", w.error);
     let dir = catalog("cmd");
     let files = temp("cmd-files");

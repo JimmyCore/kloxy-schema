@@ -33,7 +33,7 @@ fn count(w: &Workspace, page: i64) -> usize {
 
 #[test]
 fn a_command_runs_inside_the_proposal() {
-    let (_p, mut w) = open_copy(Projekt::schema_a3("aicmd-prop"));
+    let (_p, mut w) = open_copy(Projekt::mehrzweckhalle("aicmd-prop"));
     let page = page_without_rails(&w);
     let sid = w.ai_new_task(1).unwrap();
     w.ai.sessions.iter_mut().find(|s| s.id == sid).unwrap().ctx_page = page;
@@ -80,7 +80,7 @@ fn a_command_runs_inside_the_proposal() {
 
 #[test]
 fn only_allowed_commands_with_the_right_permission() {
-    let (_p, mut w) = open_copy(Projekt::schema_a3("aicmd-allow"));
+    let (_p, mut w) = open_copy(Projekt::mehrzweckhalle("aicmd-allow"));
     let page = page_without_rails(&w);
     let sid = w.ai_new_task(1).unwrap();
     w.ai.sessions.iter_mut().find(|s| s.id == sid).unwrap().ctx_page = page;
@@ -105,7 +105,7 @@ fn only_allowed_commands_with_the_right_permission() {
 
 #[test]
 fn a_failing_command_leaves_no_proposal_behind() {
-    let (_p, mut w) = open_copy(Projekt::schema_a3("aicmd-fail"));
+    let (_p, mut w) = open_copy(Projekt::mehrzweckhalle("aicmd-fail"));
     let page = page_without_rails(&w);
     let sid = w.ai_new_task(1).unwrap();
     w.ai.sessions.iter_mut().find(|s| s.id == sid).unwrap().ctx_page = page;

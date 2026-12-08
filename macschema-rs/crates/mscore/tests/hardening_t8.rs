@@ -9,27 +9,9 @@ use mscore::{exec_arg, settings, Workspace};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-fn copy_dir(src: &Path, dst: &Path) {
-    std::fs::create_dir_all(dst).unwrap();
-    for e in std::fs::read_dir(src).unwrap() {
-        let e = e.unwrap();
-        let to = dst.join(e.file_name());
-        if e.file_type().unwrap().is_dir() {
-            copy_dir(&e.path(), &to);
-        } else {
-            std::fs::copy(e.path(), to).unwrap();
-        }
-    }
-}
-
-fn work_copy(tag: &str) -> PathBuf {
-    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/Schema_A3.ewf");
-    assert!(src.is_dir(), "Beispielprojekt fehlt: {}", src.display());
-    let dir = std::env::temp_dir().join(format!("mscore-t8-{tag}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let dst = dir.join("Schema_A3.ewf");
-    copy_dir(&src, &dst);
-    dst
+/// Arbeitskopie der Mehrzweckhalle Nord; als `proj` halten, beim Drop wird sie gelöscht.
+fn work_copy(tag: &str) -> kxtest::Projekt {
+    kxtest::Projekt::mehrzweckhalle(&format!("hardening-t8-{tag}"))
 }
 
 fn temp(tag: &str) -> PathBuf {
@@ -39,10 +21,11 @@ fn temp(tag: &str) -> PathBuf {
     d
 }
 
-fn open(tag: &str) -> Workspace {
-    let w = Workspace::open(&work_copy(tag));
+fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
+    let proj = work_copy(tag);
+    let w = Workspace::open(proj.path());
     assert!(w.is_open(), "{:?}", w.error);
-    w
+    (w, proj)
 }
 
 /// Zellen einer CSV (einfach: ohne Anführungszeichen mit Strichpunkt darin).
@@ -98,7 +81,10 @@ fn catalog_export_protects_formula_cells_and_reads_back_unchanged() {
 
 #[test]
 fn translation_csv_protects_formula_cells() {
-    let mut w = open("tr-csv");
+    let (mut w, _p) = open("tr-csv");
+    // ein Text mit „=“ am Anfang, wie ein Betriebsmittel-Kennzeichen mit Anlage
+    w.session.as_mut().unwrap().add_text(102, [300.0, 300.0], "=L01.KL01", 3.5).expect("Text gesetzt");
+    w.touch(102);
     let dir = temp("tr-csv-dir");
     // Sprache, die Excel als Formel läse
     let table = dir.join("Texte_zz.txt");
@@ -116,7 +102,7 @@ fn translation_csv_protects_formula_cells() {
 
 #[test]
 fn ai_paths_are_limited_to_the_project_the_app_data_the_company_and_the_catalog_folder() {
-    let w = open("allow");
+    let (w, _p) = open("allow");
     let proj = w.path.clone().unwrap();
     let dir = proj.parent().unwrap().to_path_buf();
     // erlaubt: im Projektordner (auch eine Datei, die es noch nicht gibt)
@@ -147,7 +133,7 @@ fn ai_paths_are_limited_to_the_project_the_app_data_the_company_and_the_catalog_
 
 #[test]
 fn commands_from_the_ai_check_their_paths_and_commands_from_the_user_do_not() {
-    let mut w = open("allow-cmd");
+    let (mut w, _p) = open("allow-cmd");
     let dir = w.path.clone().unwrap().parent().unwrap().to_path_buf();
     let outside = temp("allow-cmd-out");
     let (inside_csv, outside_csv) = (dir.join("fehlend.csv"), outside.join("fehlend.csv"));
@@ -206,14 +192,18 @@ fn commands_from_the_ai_check_their_paths_and_commands_from_the_user_do_not() {
 fn pins_always_gives_the_connection_points_of_a_page_for_the_overlay() {
     settings::reset_for_tests();
     settings::set_file(Some(temp("pins").join("einstellungen.json")));
-    let w = open("pins");
+    let (mut w, _p) = open("pins");
+    // eine Leitung weg: ihre Anschlüsse sind dann frei (die Mehrzweckhalle ist sonst ganz verdrahtet)
+    let wire = w.session.as_ref().unwrap().model(102).unwrap().wires[0].id;
+    w.session.as_mut().unwrap().delete_objects(102, &[wire]);
+    w.touch(102);
     assert!(!settings::pins_always());
-    assert!(w.pin_overlay(12).is_empty(), "aus: nichts");
-    let r = exec_arg(&mut open("pins-cmd"), "app.settings", Some("anschlusspunkte=ja"));
+    assert!(w.pin_overlay(102).is_empty(), "aus: nichts");
+    let r = exec_arg(&mut open("pins-cmd").0, "app.settings", Some("anschlusspunkte=ja"));
     assert!(r.ok, "{}", r.message);
     assert!(settings::pins_always());
-    let dots = w.pin_overlay(12);
-    assert!(dots.len() > 10, "Blatt 12 hat viele Anschlüsse: {}", dots.len());
+    let dots = w.pin_overlay(102);
+    assert!(dots.len() > 10, "Blatt 102 hat viele Anschlüsse: {}", dots.len());
     assert!(dots.iter().any(|d| d.connected) && dots.iter().any(|d| !d.connected), "frei und belegt");
     // je Stelle ein Punkt
     let mut keys: Vec<(i64, i64)> = dots.iter().map(|d| ((d.pt[0] * 10.0).round() as i64, (d.pt[1] * 10.0).round() as i64)).collect();
@@ -223,7 +213,7 @@ fn pins_always_gives_the_connection_points_of_a_page_for_the_overlay() {
     assert_eq!(keys.len(), n);
     assert!(w.pin_overlay(999).is_empty());
     settings::update(&serde_json::json!({"sheet": {"pins_always": false}})).unwrap();
-    assert!(w.pin_overlay(12).is_empty());
+    assert!(w.pin_overlay(102).is_empty());
     settings::reset_for_tests();
     settings::set_file(None);
 }
@@ -232,29 +222,29 @@ fn pins_always_gives_the_connection_points_of_a_page_for_the_overlay() {
 
 #[test]
 fn dev_type_with_a_stale_selection_signature_is_refused() {
-    let mut w = open("devtype");
+    let (mut w, _p) = open("devtype");
     let cat = temp("devtype-cat").join("Katalog");
     Catalog::init_with_seed(&cat, &Author("Test".into())).unwrap();
-    w.sel_page = 12;
-    w.set_sel(vec![154]);
-    // die Signatur nennt Kennungen, wie die Oberfläche sie bekommt
-    let id = |w: &Workspace, slot: usize| w.session.as_ref().unwrap().model(12).unwrap().at_pos(slot).unwrap();
-    let (a, b, c) = (id(&w, 153), id(&w, 154), id(&w, 155));
-    let before = w.session.as_ref().unwrap().project().and_then(|p| p.sym(76)).and_then(|r| r.get_str("typ")).unwrap_or_default().trim().to_string();
+    // Schütz -102Q4 gewählt; die Signatur nennt Kennungen, wie die Oberfläche sie bekommt
+    let id = |w: &Workspace, tag: &str| w.session.as_ref().unwrap().model(102).unwrap().devices.iter().find(|d| d.tag().trim_start_matches('-') == tag).expect(tag).symbol;
+    let (a, b, c) = (id(&w, "102Q2"), id(&w, "102Q4"), id(&w, "102Q6"));
+    w.select_ids(102, [b]);
+    let sym = w.device_detail().expect("Gerät gewählt").sym.as_i64();
+    let typ = move |w: &Workspace| w.session.as_ref().unwrap().project().and_then(|p| p.sym(sym)).and_then(|r| r.get_str("typ")).unwrap_or_default().trim().to_string();
+    let before = typ(&w);
     // der Dialog sah eine andere Auswahl (Objekt) oder ein anderes Blatt
-    for sig in [format!("seite=12;obj={a}"), format!("seite=11;obj={b}"), format!("seite=12;obj={b},{c}")] {
+    for sig in [format!("seite=102;obj={a}"), format!("seite=101;obj={b}"), format!("seite=102;obj={b},{c}")] {
         let r = exec_arg(&mut w, "dev.type", Some(&format!("{sig};typ=STALE 1;katalog={}", cat.display())));
         assert!(!r.ok && r.message.contains("Auswahl hat sich geändert"), "{sig}: {}", r.message);
     }
-    let typ = |w: &Workspace| w.session.as_ref().unwrap().project().and_then(|p| p.sym(76)).and_then(|r| r.get_str("typ")).unwrap_or_default().trim().to_string();
     assert_eq!(typ(&w), before, "nichts geändert");
     assert!(!w.flags().can_undo);
     // dev.article und dev.aux prüfen ebenfalls
-    let r = exec_arg(&mut w, "dev.article", Some(&format!("seite=12;obj=1;produkt=x;katalog={}", cat.display())));
+    let r = exec_arg(&mut w, "dev.article", Some(&format!("seite=102;obj=1;produkt=x;katalog={}", cat.display())));
     assert!(!r.ok && r.message.contains("Auswahl hat sich geändert"), "{}", r.message);
     // stimmt die Signatur (Reihenfolge egal), gilt der Befehl; ohne Signatur wie bisher
-    assert!(w.selection_matches(12, &[b]) && !w.selection_matches(12, &[a]) && !w.selection_matches(11, &[b]));
-    let r = exec_arg(&mut w, "dev.type", Some(&format!("seite=12;obj={b};typ=NEUTYP 1;katalog={}", cat.display())));
+    assert!(w.selection_matches(102, &[b]) && !w.selection_matches(102, &[a]) && !w.selection_matches(101, &[b]));
+    let r = exec_arg(&mut w, "dev.type", Some(&format!("seite=102;obj={b};typ=NEUTYP 1;katalog={}", cat.display())));
     assert!(r.ok, "{}", r.message);
     assert_eq!(typ(&w), "NEUTYP 1");
     let r = exec_arg(&mut w, "dev.type", Some(&format!("typ=NEUTYP 2;katalog={}", cat.display())));

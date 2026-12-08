@@ -2,36 +2,18 @@
 //! Arbeitet nur mit einer Kopie des Beispielprojekts.
 
 use mscore::{exec, exec_arg, Workspace};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
-fn copy_dir(src: &Path, dst: &Path) {
-    std::fs::create_dir_all(dst).unwrap();
-    for e in std::fs::read_dir(src).unwrap() {
-        let e = e.unwrap();
-        let to = dst.join(e.file_name());
-        if e.file_type().unwrap().is_dir() {
-            copy_dir(&e.path(), &to);
-        } else {
-            std::fs::copy(e.path(), to).unwrap();
-        }
-    }
+/// Arbeitskopie von Schema_A3 (fremd, T4 offen: Fachtests auf die Mehrzweckhalle); als `proj` halten, beim Drop wird sie gelöscht.
+fn work_copy(tag: &str) -> kxtest::Projekt {
+    kxtest::Projekt::schema_a3(&format!("checks-{tag}"))
 }
 
-/// Arbeitskopie von Schema_A3.ewf in einem frischen Ordner.
-fn work_copy(tag: &str) -> PathBuf {
-    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/Schema_A3.ewf");
-    assert!(src.is_dir(), "Beispielprojekt fehlt: {}", src.display());
-    let dir = std::env::temp_dir().join(format!("mscore-checks-{tag}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let dst = dir.join("Schema_A3.ewf");
-    copy_dir(&src, &dst);
-    dst
-}
-
-fn open(tag: &str) -> Workspace {
-    let w = Workspace::open(&work_copy(tag));
+fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
+    let proj = work_copy(tag);
+    let w = Workspace::open(proj.path());
     assert!(w.is_open(), "{:?}", w.error);
-    w
+    (w, proj)
 }
 
 fn all_bytes(w: &mut Workspace) -> Vec<Vec<u8>> {
@@ -49,7 +31,7 @@ fn tmp_file(tag: &str, name: &str) -> PathBuf {
 
 #[test]
 fn designations_check_lists_deviations_and_apply_is_one_undo_step() {
-    let mut w = open("desig");
+    let (mut w, _p) = open("desig");
     // DIN 40719 ist das Profil von EWF: nichts weicht ab
     let din = w.designation_check(Some("din40719"));
     assert!(din.is_project);
@@ -80,7 +62,7 @@ fn designations_check_lists_deviations_and_apply_is_one_undo_step() {
 
 #[test]
 fn designations_apply_rejects_unknown_profile_and_open_proposal() {
-    let mut w = open("desigbad");
+    let (mut w, _p) = open("desigbad");
     let r = exec_arg(&mut w, "proj.designations.apply", Some("quatsch"));
     assert!(!r.ok && r.message.contains("gibt es nicht"), "{}", r.message);
     assert!(!w.info().can_undo);
@@ -100,7 +82,7 @@ fn designations_apply_rejects_unknown_profile_and_open_proposal() {
 
 #[test]
 fn designations_apply_with_nothing_to_change_makes_no_undo_step() {
-    let mut w = open("desigsame");
+    let (mut w, _p) = open("desigsame");
     let r = exec_arg(&mut w, "proj.designations.apply", Some("din40719"));
     assert!(r.ok, "{}", r.message);
     assert!(r.message.contains("schon"), "{}", r.message);
@@ -111,7 +93,7 @@ fn designations_apply_with_nothing_to_change_makes_no_undo_step() {
 
 #[test]
 fn channel_texts_check_runs_and_fixes_in_one_step_only_when_the_schema_is_unchanged() {
-    let mut w = open("chan");
+    let (mut w, _p) = open("chan");
     let f = w.chan_check().expect("Prüfung");
     println!("Kanaltexte: {} Befunde, Hinweis „{}“", f.items.len(), f.note);
     assert_eq!(f.gen, w.gen);
@@ -142,7 +124,7 @@ fn channel_texts_check_runs_and_fixes_in_one_step_only_when_the_schema_is_unchan
 
 #[test]
 fn pipe_check_reads_the_principle_sheets() {
-    let mut w = open("pipes");
+    let (mut w, _p) = open("pipes");
     let f = w.pipe_check().expect("Rohrnetz");
     println!("Rohrnetz: {} Befunde", f.items.len());
     assert!(f.note.is_empty(), "Blatt 24 ist ein Prinzipblatt: {}", f.note);
@@ -170,7 +152,7 @@ fn with_open_revision(w: &mut Workspace) -> i64 {
 
 #[test]
 fn revision_marks_show_the_open_revision_with_manual_entries() {
-    let mut w = open("marks");
+    let (mut w, _p) = open("marks");
     // ohne Verwaltung: keine Marken, mit Grund
     let m = w.rev_marks(None);
     assert!(m.marks.is_empty() && !m.message.is_empty(), "{m:?}");
@@ -189,7 +171,7 @@ fn revision_marks_show_the_open_revision_with_manual_entries() {
 
 #[test]
 fn revision_marks_follow_edits_and_survive_compare() {
-    let mut w = open("marksedit");
+    let (mut w, _p) = open("marksedit");
     let page = with_open_revision(&mut w);
     let m0 = w.rev_marks(None);
     assert!(m0.marks.iter().all(|m| m.manual), "noch nichts geändert: nur der Handeintrag: {:?}", m0.marks);
@@ -213,7 +195,7 @@ fn revision_marks_follow_edits_and_survive_compare() {
 
 #[test]
 fn revision_compare_renders_the_old_page_and_lists_the_changes() {
-    let mut w = open("cmp");
+    let (mut w, _p) = open("cmp");
     let page = with_open_revision(&mut w);
     let before_old = w.rev_old_page_bytes("r001", page).expect("alter Stand");
     assert!(before_old.starts_with(b"MSP1"));
@@ -239,7 +221,7 @@ fn revision_compare_renders_the_old_page_and_lists_the_changes() {
 
 #[test]
 fn revision_open_ask_only_when_the_last_revision_is_released() {
-    let mut w = open("ask");
+    let (mut w, _p) = open("ask");
     assert!(!w.rev_open_ask().ask, "ohne Verwaltung keine Rückfrage");
     w.rev_start().unwrap();
     let a = w.rev_open_ask();
@@ -251,7 +233,7 @@ fn revision_open_ask_only_when_the_last_revision_is_released() {
 
 #[test]
 fn revision_pdf_and_svg_export_write_files() {
-    let mut w = open("pdf");
+    let (mut w, _p) = open("pdf");
     let page = with_open_revision(&mut w);
     // Revisions-PDF der offenen Revision: Änderungsliste und Blatt 12 mit Wolke
     let f = tmp_file("pdf", "rev.pdf");

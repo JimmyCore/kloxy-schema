@@ -2,30 +2,10 @@
 //! für den ganzen Prozess, darum läuft alles in einem Test nacheinander.
 
 use mscore::{exec, exec_arg, Workspace};
-use std::path::{Path, PathBuf};
 
-fn copy_dir(src: &Path, dst: &Path) {
-    std::fs::create_dir_all(dst).unwrap();
-    for e in std::fs::read_dir(src).unwrap() {
-        let e = e.unwrap();
-        let to = dst.join(e.file_name());
-        if e.file_type().unwrap().is_dir() {
-            copy_dir(&e.path(), &to);
-        } else {
-            std::fs::copy(e.path(), to).unwrap();
-        }
-    }
-}
-
-/// Arbeitskopie von Schema_A3.ewf in einem frischen Ordner.
-fn work_copy(tag: &str) -> PathBuf {
-    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/Schema_A3.ewf");
-    assert!(src.is_dir(), "Beispielprojekt fehlt: {}", src.display());
-    let dir = std::env::temp_dir().join(format!("mscore-std-{tag}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let dst = dir.join("Schema_A3.ewf");
-    copy_dir(&src, &dst);
-    dst
+/// Arbeitskopie der Mehrzweckhalle Nord; als `proj` halten, beim Drop wird sie gelöscht.
+fn work_copy(tag: &str) -> kxtest::Projekt {
+    kxtest::Projekt::mehrzweckhalle(&format!("standard-{tag}"))
 }
 
 fn all_bytes(w: &mut Workspace) -> Vec<Vec<u8>> {
@@ -39,7 +19,8 @@ fn company_standard_check_fix_and_edit() {
     let _ = std::fs::remove_dir_all(&company);
     std::fs::create_dir_all(&company).unwrap();
     let _firma = mscore::projdata::CompanyDirHere::enter(&company);
-    let mut w = Workspace::open(&work_copy("std"));
+    let proj = work_copy("std");
+    let mut w = Workspace::open(proj.path());
     assert!(w.is_open(), "{:?}", w.error);
 
     // ohne Standard: nichts zu prüfen
@@ -152,7 +133,7 @@ fn company_standard_check_fix_and_edit() {
     w.std_save(edit.standard, "wieder Leitungen").unwrap();
     let id = w.ai_session_for(1).expect("Zeichner-Sitzung");
     let sym = w.book.search("schütz -11", false, 3).first().unwrap().id.clone();
-    w.ai.sessions[0].ctx_page = 12;
+    w.ai.sessions[0].ctx_page = 102;
     w.ai_tool(id, "place_symbol", &serde_json::json!({"symbol_id": sym, "x": 300, "y": 400})).unwrap();
     assert!(w.proposal_open());
     let r = exec_arg(&mut w, "check.standard", Some("korrigieren"));

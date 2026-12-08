@@ -3,30 +3,10 @@
 //! lässt die Kennzeichen stehen. Muster, Index, Leisten und Kabel stellen sich im selben Dialog ein.
 
 use mscore::{exec_arg, Workspace};
-use std::path::{Path, PathBuf};
 
-fn copy_dir(src: &Path, dst: &Path) {
-    std::fs::create_dir_all(dst).unwrap();
-    for e in std::fs::read_dir(src).unwrap().flatten() {
-        let to = dst.join(e.file_name());
-        if e.file_type().unwrap().is_dir() {
-            copy_dir(&e.path(), &to);
-        } else {
-            std::fs::copy(e.path(), to).unwrap();
-        }
-    }
-}
-
-fn open(tag: &str) -> Option<Workspace> {
-    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/Schema_A3.ewf");
-    if !src.exists() {
-        return None;
-    }
-    let dir: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../target/testlauf/kennz-{tag}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let dst = dir.join("Schema_A3.ewf");
-    copy_dir(&src, &dst);
-    Some(Workspace::open(&dst))
+fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
+    let proj = kxtest::Projekt::mehrzweckhalle(&format!("kennz-{tag}"));
+    (Workspace::open(proj.path()), proj)
 }
 
 fn tags(w: &Workspace) -> Vec<String> {
@@ -46,15 +26,19 @@ fn set(w: &mut Workspace, pairs: &[(&str, &str)]) -> mscore::CommandOut {
 
 #[test]
 fn header_mode_switches_the_rule() {
-    let Some(mut w) = open("kopf") else { return };
+    let (mut w, _p) = open("kopf");
+    // die Mehrzweckhalle ist nach Pfad gekennzeichnet: erst auf fortlaufend stellen und durchnummerieren
+    let suffix: String = header(&w).split_once('_').map(|x| x.1.to_string()).unwrap_or_default();
+    let fmt = format!("knn_{suffix}");
+    assert!(set(&mut w, &[("kennzeichen", &fmt)]).ok);
+    assert!(mscore::terms::proj_number(&mut w, None).ok);
     assert!(!w.tag_rule_on());
     let before = tags(&w);
-    let fmt = header(&w);
-    let suffix: String = fmt.split_once('_').map(|x| x.1.to_string()).unwrap_or_default();
+    assert!(!before.contains(&"102M4".to_string()), "{before:?}");
     let r = set(&mut w, &[("kennzeichen", &format!("bks_{suffix}"))]);
     assert!(r.ok, "{}", r.message);
     assert!(w.tag_rule_on());
-    assert!(tags(&w).contains(&"11M4".to_string()), "{:?}", tags(&w));
+    assert!(tags(&w).contains(&"102M4".to_string()), "{:?}", tags(&w));
     assert!(r.message.contains("umbenannt"), "{}", r.message);
     // ein Schritt zurück: alles wie vorher, Regel aus
     assert!(w.undo());
@@ -65,7 +49,7 @@ fn header_mode_switches_the_rule() {
     // Buchstabe vorne
     let r = set(&mut w, &[("kennzeichen", &format!("kbs_{suffix}"))]);
     assert!(r.ok, "{}", r.message);
-    assert!(tags(&w).contains(&"M114".to_string()), "{:?}", tags(&w));
+    assert!(tags(&w).contains(&"M1024".to_string()), "{:?}", tags(&w));
     // zurück auf fortlaufend: Kennzeichen bleiben, Regel aus
     let now = tags(&w);
     let r = set(&mut w, &[("kennzeichen", &fmt)]);
@@ -76,7 +60,7 @@ fn header_mode_switches_the_rule() {
 
 #[test]
 fn ribbon_switch_writes_the_header_and_options_apply() {
-    let Some(mut w) = open("schalter") else { return };
+    let (mut w, _p) = open("schalter");
     let r = exec_arg(&mut w, "proj.tagrule", Some("pfad"));
     assert!(r.ok, "{}", r.message);
     assert!(header(&w).starts_with("bks"), "{}", header(&w));
@@ -93,7 +77,7 @@ fn ribbon_switch_writes_the_header_and_options_apply() {
     let r = set(&mut w, &[("muster", "{bk}{blatt}.{pfad}")]);
     assert!(r.ok, "{}", r.message);
     assert!(header(&w).starts_with("kbs"), "{}", header(&w));
-    assert!(tags(&w).contains(&"M11.4".to_string()), "{:?}", tags(&w));
+    assert!(tags(&w).contains(&"M102.4".to_string()), "{:?}", tags(&w));
     let r = exec_arg(&mut w, "proj.tagrule", Some("nummer"));
     assert!(r.ok, "{}", r.message);
     assert!(header(&w).starts_with("knn") && !w.tag_rule_on(), "{}", header(&w));

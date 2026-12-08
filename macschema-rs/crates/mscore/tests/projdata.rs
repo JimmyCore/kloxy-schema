@@ -5,28 +5,9 @@ use mscore::projdata;
 use mscore::{CommandOut, InputEv, Workspace};
 use std::path::{Path, PathBuf};
 
-fn copy_dir(src: &Path, dst: &Path) {
-    std::fs::create_dir_all(dst).unwrap();
-    for e in std::fs::read_dir(src).unwrap() {
-        let e = e.unwrap();
-        let to = dst.join(e.file_name());
-        if e.file_type().unwrap().is_dir() {
-            copy_dir(&e.path(), &to);
-        } else {
-            std::fs::copy(e.path(), to).unwrap();
-        }
-    }
-}
-
-/// Arbeitskopie von Schema_A3.ewf in einem frischen Ordner.
-fn work_copy(tag: &str) -> PathBuf {
-    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/Schema_A3.ewf");
-    assert!(src.is_dir(), "Beispielprojekt fehlt: {}", src.display());
-    let dir = std::env::temp_dir().join(format!("mscore-projdata-{tag}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let dst = dir.join("Schema_A3.ewf");
-    copy_dir(&src, &dst);
-    dst
+/// Arbeitskopie von Schema_A3 (fremd, T4 offen: Fachtests auf die Mehrzweckhalle); als `proj` halten, beim Drop wird sie gelöscht.
+fn work_copy(tag: &str) -> kxtest::Projekt {
+    kxtest::Projekt::schema_a3(&format!("projdata-{tag}"))
 }
 
 #[allow(dead_code)]
@@ -34,10 +15,11 @@ fn ev(kind: &str, page: i64, x: f64, y: f64) -> InputEv {
     InputEv { kind: kind.into(), page, x, y, tol: 3.0, shift: false, alt: false, ctrl: false }
 }
 
-fn open(tag: &str) -> Workspace {
-    let w = Workspace::open(&work_copy(tag));
+fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
+    let proj = work_copy(tag);
+    let w = Workspace::open(proj.path());
     assert!(w.is_open(), "{:?}", w.error);
-    w
+    (w, proj)
 }
 
 fn tmp_dir(tag: &str) -> PathBuf {
@@ -79,7 +61,7 @@ fn check_undo_step(w: &mut Workspace, run: impl FnOnce(&mut Workspace) -> Comman
 
 #[test]
 fn project_data_reads_the_attributes_of_the_schema() {
-    let mut w = open("pd-read");
+    let (mut w, _p) = open("pd-read");
     let r = projdata::proj_data(&mut w, None);
     assert!(r.ok && r.changed.is_empty(), "{}", r.message);
     assert!(r.message.contains("Projektnummer = E-2014-01") && r.message.contains("Projektname = Schema-A3"), "{}", r.message);
@@ -96,7 +78,7 @@ fn project_data_reads_the_attributes_of_the_schema() {
 
 #[test]
 fn project_data_sets_writes_the_header_and_is_one_undo_step() {
-    let mut w = open("pd-set");
+    let (mut w, _p) = open("pd-set");
     let r = check_undo_step(&mut w, |w| projdata::proj_data(w, Some("projektnummer=E-2026-07; Projektname = Neue Anlage ; kunde=Muster AG")));
     assert!(r.message.contains("Projektdaten übernommen"), "{}", r.message);
     assert_eq!(header(&w)[0], "E-2026-07");
@@ -119,7 +101,7 @@ fn project_data_sets_writes_the_header_and_is_one_undo_step() {
 
 #[test]
 fn project_data_rejects_unknown_labels_and_can_add_new_ones() {
-    let mut w = open("pd-new");
+    let (mut w, _p) = open("pd-new");
     let r = projdata::proj_data(&mut w, Some("gibtesnicht=1"));
     assert!(!r.ok && r.message.contains("Projektnummer"), "nennt die vorhandenen: {}", r.message);
     assert!(!w.flags().can_undo);
@@ -134,7 +116,7 @@ fn project_data_rejects_unknown_labels_and_can_add_new_ones() {
 
 #[test]
 fn project_data_apply_no_only_saves() {
-    let mut w = open("pd-noapply");
+    let (mut w, _p) = open("pd-noapply");
     let before = header(&w);
     let r = projdata::proj_data(&mut w, Some("projektnummer=X-1;anwenden=nein"));
     assert!(r.ok && r.changed.is_empty(), "{}", r.message);
@@ -150,7 +132,7 @@ fn project_data_apply_no_only_saves() {
 
 #[test]
 fn project_data_set_full_table_with_field_target() {
-    let mut w = open("pd-table");
+    let (mut w, _p) = open("pd-table");
     let d = w.project_data();
     let f = d.fields.iter().find(|f| f.label.starts_with("Bearb")).cloned().expect("Feld Bearb.");
     let mut attrs = d.attributes.clone();
@@ -176,7 +158,7 @@ fn project_data_set_full_table_with_field_target() {
 fn company_profile_reads_writes_and_applies() {
     let dir = tmp_dir("co");
     let dirs = dir.display().to_string();
-    let mut w = open("co");
+    let (mut w, _p) = open("co");
     // ohne Angaben: Zusammenfassung, nichts geschrieben
     let r = projdata::proj_company(&mut w, Some(&format!("ordner={dirs}")));
     assert!(r.ok && r.message.contains("Firmenprofil"), "{}", r.message);
@@ -215,7 +197,7 @@ fn company_profile_reads_writes_and_applies() {
 fn company_profile_errors_and_picture_logo() {
     let dir = tmp_dir("co-err");
     let dirs = dir.display().to_string();
-    let mut w = open("co-err");
+    let (mut w, _p) = open("co-err");
     let r = projdata::proj_company(&mut w, Some(&format!("ordner={dirs};gibtesnicht=1")));
     assert!(!r.ok && r.message.contains("Firma"), "{}", r.message);
     assert!(!projdata::proj_company(&mut w, Some(&format!("ordner={dirs};logogroesse=abc"))).ok);
@@ -240,7 +222,7 @@ fn company_profile_errors_and_picture_logo() {
 #[test]
 fn company_dir_switch_is_global() {
     let dir = tmp_dir("co-global");
-    let mut w = open("co-global");
+    let (mut w, _p) = open("co-global");
     projdata::set_company_dir(Some(dir.clone()));
     assert_eq!(projdata::company_dir(), dir);
     let r = projdata::proj_company(&mut w, Some("firma=Global AG"));
@@ -275,7 +257,7 @@ fn company_dir_here_is_per_thread_and_ends_with_the_mark() {
 
 #[test]
 fn translate_lists_tables_and_replaces_texts() {
-    let mut w = open("tr");
+    let (mut w, _p) = open("tr");
     let r = projdata::proj_translate(&mut w, None);
     assert!(r.ok && r.message.contains("en (Englisch"), "{}", r.message);
     let tables = w.translation_tables();
@@ -297,7 +279,7 @@ fn translate_lists_tables_and_replaces_texts() {
 
 #[test]
 fn translate_missing_texts_and_pdf_do_not_touch_the_schema() {
-    let mut w = open("tr-more");
+    let (mut w, _p) = open("tr-more");
     let dir = tmp_dir("tr-more");
     let csv = dir.join("fehlend.csv");
     let before = all_bytes(&mut w);
@@ -332,7 +314,7 @@ fn grid_toggle_logic() {
 
 #[test]
 fn settings_read_and_write_the_project_header() {
-    let mut w = open("set");
+    let (mut w, _p) = open("set");
     let s = w.project_settings();
     assert!(s.is_project);
     assert_eq!(s.norm, "DIN 40719-2");
@@ -368,7 +350,8 @@ fn settings_read_and_write_the_project_header() {
 
 #[test]
 fn settings_survive_save_and_reopen() {
-    let path = work_copy("set-save");
+    let proj = work_copy("set-save");
+    let path = proj.path().to_path_buf();
     let mut w = Workspace::open(&path);
     assert!(projdata::proj_settings(&mut w, Some("norm=IEC 61346;blattzahl=300")).ok);
     w.save().unwrap();
@@ -379,7 +362,7 @@ fn settings_survive_save_and_reopen() {
 
 #[test]
 fn settings_reject_bad_input_without_a_step() {
-    let mut w = open("set-bad");
+    let (mut w, _p) = open("set-bad");
     for bad in ["blattzahl=0", "blattzahl=abc", "optionen=snap blau", "kennzeichen=xyz_pre", "kennzeichen=knn pre", "profil=iso", "gibtes=nicht", "ohne gleich"] {
         let r = projdata::proj_settings(&mut w, Some(bad));
         assert!(!r.ok, "{bad}: {}", r.message);
@@ -393,7 +376,7 @@ fn settings_reject_bad_input_without_a_step() {
 
 #[test]
 fn settings_tag_profile_goes_to_the_sidecar() {
-    let mut w = open("set-prof");
+    let (mut w, _p) = open("set-prof");
     let r = projdata::proj_settings(&mut w, Some("profil=81346-2009"));
     assert!(r.ok, "{}", r.message);
     assert!(!w.flags().can_undo, "das Profil liegt im Sidecar, nicht im Schema");

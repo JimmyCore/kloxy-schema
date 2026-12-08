@@ -91,7 +91,7 @@ Entstehung.
 | T1 | Stufen und gleichzeitiger Läufer | `check.ps1` mit `-Crate` (Stufe 1) und `-Tief` (Stufe 3); Testprogramme gleichzeitig, je eigenes `APPDATA`, langsame aufgeteilt; Prüfschritt «Testdaten vorhanden» (Inhalt, nicht nur Ordner); langsamste Proben als `tief_…` markiert | fertig, siehe 4 |
 | T2 | `kxtest` und globaler Zustand | gemeinsame Testhilfe nach 2.3; laute Meldung statt `return`; Sperrklinke zählt `copy_dir` und stilles Überspringen in Tests (darf nur sinken); Firmenordner nicht mehr global (siehe 4), dann fallen die Mutexe in `plc.rs`/`kette.rs` weg | fertig, siehe 4b; die übrigen 200 stillen Überspringer und 59 `copy_dir` sinken mit T3/T4 |
 | T3 | ein Programm je Crate | `tests/it/main.rs` je Crate, Dateien nach Funktion umbenannt und zusammengelegt (doppelte Tests fallen dabei auf) | offen, eigener Arbeitsbaum, nach dem Merge von e2-ops |
-| T4 | eigene Daten | Fachlogik-Tests von `Schema_A3` auf Mehrzweckhalle Nord oder Blätter im Speicher; `Schema_A3` nur noch in `msformat` Korpus | offen, schrittweise mit T3 |
+| T4 | eigene Daten | Fachlogik-Tests von `Schema_A3` auf Mehrzweckhalle Nord oder Blätter im Speicher; `Schema_A3` nur noch in `msformat` Korpus | Schritt 1 fertig, siehe 4c; 32 Dateien offen (Sperrklinke) |
 | T5 | Regeln | CLAUDE.md: Stufen, wohin ein Test gehört, keine stillen Überspringer, kein `sleep`; Budget: Stufe 2 unter 4 min, ein Test unter 5 s (sonst `tief_`) | Stufen in T1, Rest offen |
 
 T3 berührt fast alle Testdateien und kollidiert mit laufenden Zweigen (e2-ops, p4-fakten). Erst nach deren Merge,
@@ -164,6 +164,39 @@ warum ein einzelner SPS-Test 3–17 s braucht (`ensure_symbols_now` je Test?).
 |---|---|---|
 | 14 Threads | 68 s (mit 4 Threads ebenso: nacheinander) | 32 s bei 100 % Last |
 | 1 Thread | – | 202 s bei 100 % Last |
+
+## 4c. Stand T4, Schritt 1 (2026-12-08)
+
+**Befund:** 58 Testdateien nutzten `Schema_A3`. Probeweise alle `mscore`-Tests auf die Mehrzweckhalle gestellt:
+269 bestanden, 313 schlugen fehl. Die meisten Fehlschläge hängen an festen Blattnummern (10–24), Objektplätzen
+(«Objekt 154», «Sym 76») und Kennzeichen (`-M1`, `-X1`) aus `Schema_A3`; ein Teil an Inhalten, die der
+Mehrzweckhalle fehlen: Schütze mit Kontaktspiegel und Querverweisen, Hilfsschalterblöcke (Teilsymbol mit
+Hauptgerät), Schaltkasten, Klemmenplan, Inhaltsverzeichnis und Listenblätter. Die Mehrzweckhalle ist das
+Beispiel der Aufnahmen und bleibt unverändert.
+
+**Umgesetzt:**
+
+- Alle `mscore`-Testdateien holen ihre Kopie über `kxtest::Projekt` (kein eigenes `copy_dir`, kein stilles
+  Überspringen, die Kopie verschwindet nach dem Test). Hilfen wie `open(tag)` geben das `Projekt` mit zurück,
+  sonst wäre der Ordner nach der Hilfe gelöscht.
+- Auf der Mehrzweckhalle: `ai_aufbau`, `ai_commands`, `ai_day`, `ai_dispatch`, `ai_flow`,
+  `ai_standard`, `ai_team`, `ai_typicals`, `agents_admin`, `articles` (ohne den Hilfskontakt-Test), `catalog_edit`,
+  `devtree`, `evaluations`, `hardening_t8`, `insert`, `kennzeichnung_einstellungen`, `pfadregel_last`, `snap_perf`,
+  `standard`, `terms`, `versions`, `vorlagen` und die bisherigen. Was fehlt, baut der Test selbst (ein Text mit «=»,
+  eine gelöste Leitung für freie Anschlüsse, fortlaufende Kennzeichen vor dem Umstellen auf «nach Pfad»).
+- Vorerst auf `Schema_A3` über `kxtest::Projekt::schema_a3` (21 Dateien, zusammen rund 230 Tests): `bugjagd`,
+  `cabinet`, `checks`, `clipboard`, `context`, `inspector`, `io`, `lists`, `principle`, `projdata`, `review3`,
+  `review_fixes2`, `review_zeichnen`, `robust_core`, `search`, `settings`, `sim`, `structure`, `symbol_edit`,
+  `workspace`, `xlink`; dazu `kette`, `plc` und der Hilfskontakt-Test in `articles` (Kommentar «fremd …»).
+- Sperrklinke «fremde Daten»: Testdateien ausserhalb von `msformat`, die `Schema_A3` öffnen, höchstens 32 (die 24
+  oben, sieben Testmodule in `mscore/src` und `msproject/src/testutil.rs`). Die übrigen Grenzen sanken mit: eigene
+  `copy_dir` 59 → 15, stilles Überspringen 200 → 194, `set_company_dir` 5 → 4.
+
+**Offen (Schritt 2 ff.):** je Datei die Fachtests auf die Mehrzweckhalle oder ein Blatt im Speicher stellen und die
+Grenze senken. Wo die Mehrzweckhalle Inhalte nicht hat (Kontaktspiegel, Schaltkasten, Klemmenplan), baut der Test
+sie mit den Befehlen des Programms auf; geht das nicht, bleibt der Test begründet bei `Schema_A3`. `msproject`
+(`testutil::setup`, rund 25 Dateien) liest `Schema_A3` aus `vendor/` und überspringt still, wenn es fehlt: dort
+zuerst laut machen.
 
 ## 5. Testdaten wiederherstellen
 

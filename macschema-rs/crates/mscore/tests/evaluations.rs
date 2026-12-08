@@ -5,30 +5,11 @@
 use mscore::articles::{self, ArtField, ArtOrigin, ArtSources};
 use mscore::evaluations::eval_kinds;
 use mscore::{exec_arg, Workspace};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
-fn copy_dir(src: &Path, dst: &Path) {
-    std::fs::create_dir_all(dst).unwrap();
-    for e in std::fs::read_dir(src).unwrap() {
-        let e = e.unwrap();
-        let to = dst.join(e.file_name());
-        if e.file_type().unwrap().is_dir() {
-            copy_dir(&e.path(), &to);
-        } else {
-            std::fs::copy(e.path(), to).unwrap();
-        }
-    }
-}
-
-/// Arbeitskopie von Schema_A3.ewf in einem frischen Ordner.
-fn work_copy(tag: &str) -> PathBuf {
-    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/Schema_A3.ewf");
-    assert!(src.is_dir(), "Beispielprojekt fehlt: {}", src.display());
-    let dir = std::env::temp_dir().join(format!("mscore-ev-{tag}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let dst = dir.join("Schema_A3.ewf");
-    copy_dir(&src, &dst);
-    dst
+/// Arbeitskopie der Mehrzweckhalle Nord; als `proj` halten, beim Drop wird sie gelöscht.
+fn work_copy(tag: &str) -> kxtest::Projekt {
+    kxtest::Projekt::mehrzweckhalle(&format!("evaluations-{tag}"))
 }
 
 fn temp(tag: &str) -> PathBuf {
@@ -38,10 +19,11 @@ fn temp(tag: &str) -> PathBuf {
     dir
 }
 
-fn open(tag: &str) -> Workspace {
-    let w = Workspace::open(&work_copy(tag));
+fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
+    let proj = work_copy(tag);
+    let w = Workspace::open(proj.path());
     assert!(w.is_open(), "{:?}", w.error);
-    w
+    (w, proj)
 }
 
 fn pages(w: &Workspace) -> Vec<i64> {
@@ -50,7 +32,7 @@ fn pages(w: &Workspace) -> Vec<i64> {
 
 #[test]
 fn every_evaluation_is_a_table_with_a_header_and_rows() {
-    let mut w = open("all");
+    let (mut w, _p) = open("all");
     let src = ArtSources { company_dir: Some(temp("all-firma")), ..Default::default() };
     let kinds = eval_kinds();
     assert_eq!(kinds.len(), 9);
@@ -77,7 +59,7 @@ fn every_evaluation_is_a_table_with_a_header_and_rows() {
 /// Listenblatt dieselbe wie `eval_data`; CSV und Excel schreiben sie auch.
 #[test]
 fn the_lists_tab_shows_lists_and_evaluations_alike() {
-    let mut w = open("tab");
+    let (mut w, _p) = open("tab");
     let src = ArtSources::default();
     for k in ["stueck", "geraete", "klemmen", "kabel", "adern", "verbindungen", "eingabe", "datenpunkte", "anlagen", "bauteile"] {
         let d = w.table_data(k).unwrap_or_else(|e| panic!("{k}: {e}"));
@@ -95,7 +77,7 @@ fn the_lists_tab_shows_lists_and_evaluations_alike() {
 
 #[test]
 fn the_five_csv_exports_and_the_others_are_written_for_excel() {
-    let mut w = open("csv");
+    let (mut w, _p) = open("csv");
     let src = ArtSources { company_dir: Some(temp("csv-firma")), ..Default::default() };
     let out = temp("csv-aus");
     for k in eval_kinds() {
@@ -113,14 +95,14 @@ fn the_five_csv_exports_and_the_others_are_written_for_excel() {
 
 #[test]
 fn parts_per_cabinet_take_prices_from_the_company_list() {
-    let mut w = open("parts");
+    let (mut w, _p) = open("parts");
     let dir = temp("parts-firma");
     let src = ArtSources { company_dir: Some(dir.clone()), catalog_dir: Some(dir.join("Katalog")), ..Default::default() };
     let ov = w.parts_overview(&src).unwrap();
     assert_eq!(ov.price_entries, 0);
     assert!(ov.articles > 0, "Artikeldaten der Hersteller");
-    let cab = ov.cabinets.iter().find(|c| c.cabinet == "3E2").expect("Schrank +3E2");
-    assert_eq!(cab.label, "+3E2");
+    let cab = ov.cabinets.iter().find(|c| c.cabinet == "TZ01").expect("Schrank +TZ01");
+    assert_eq!(cab.label, "+TZ01");
     let q: usize = cab.parts.iter().map(|p| p.qty).sum();
     assert!(q >= 5 && cab.parts.len() >= 3);
     let (m0, t0) = (cab.missing_price, cab.total_price);
@@ -134,14 +116,14 @@ fn parts_per_cabinet_take_prices_from_the_company_list() {
     }
     let ov2 = w.parts_overview(&src).unwrap();
     assert_eq!(ov2.price_entries, 1);
-    let cab2 = ov2.cabinets.iter().find(|c| c.cabinet == "3E2").unwrap();
+    let cab2 = ov2.cabinets.iter().find(|c| c.cabinet == "TZ01").unwrap();
     let p2 = cab2.parts.iter().find(|p| p.typ == typ).unwrap();
     assert_eq!((p2.price, p2.total, p2.supplier.as_str()), (Some(100.0), Some(100.0 * qty as f64), "Elektro AG"));
     assert_eq!(cab2.missing_price, m0 - 1);
     assert!((cab2.total_price - (t0 + 100.0 * qty as f64)).abs() < 1e-6);
     // Tabelle: eine Summenzeile je Schrank, Summe stimmt
     let d = w.eval_data("bauteile", &src).unwrap();
-    let sum = d.rows.iter().find(|r| r[0] == "+3E2" && r[2] == "Summe").unwrap();
+    let sum = d.rows.iter().find(|r| r[0] == "+TZ01" && r[2] == "Summe").unwrap();
     assert_eq!(sum[7], format!("{:.2}", cab2.total_price));
     let row = d.rows.iter().find(|r| r[2] == typ).unwrap();
     assert_eq!(row.last().unwrap(), "4711", "Stückliste mit Artikelnummer");
@@ -150,7 +132,7 @@ fn parts_per_cabinet_take_prices_from_the_company_list() {
 
 #[test]
 fn the_parts_list_is_written_as_a_table_sheet_in_one_step_and_replaced_next_time() {
-    let mut w = open("sheet");
+    let (mut w, _p) = open("sheet");
     let src = ArtSources { company_dir: Some(temp("sheet-firma")), ..Default::default() };
     let n0 = pages(&w).len();
     let o = w.parts_write_sheet(&src).unwrap();
@@ -178,7 +160,7 @@ fn the_parts_list_is_written_as_a_table_sheet_in_one_step_and_replaced_next_time
 
 #[test]
 fn the_command_shows_exports_and_writes() {
-    let mut w = open("cmd");
+    let (mut w, _p) = open("cmd");
     let out = temp("cmd-aus");
     let r = exec_arg(&mut w, "eval.list", None);
     assert!(r.ok && r.message.contains("Kabelliste (Adern)"), "{}", r.message);

@@ -7,35 +7,17 @@ use mscore::principle;
 use mscore::symbols::SymbolBook;
 use mscore::Workspace;
 use mscore::{InputEv, Tool};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
-fn copy_dir(src: &Path, dst: &Path) {
-    std::fs::create_dir_all(dst).unwrap();
-    for e in std::fs::read_dir(src).unwrap() {
-        let e = e.unwrap();
-        let to = dst.join(e.file_name());
-        if e.file_type().unwrap().is_dir() {
-            copy_dir(&e.path(), &to);
-        } else {
-            std::fs::copy(e.path(), to).unwrap();
-        }
-    }
-}
-
-/// Arbeitskopie von Schema_A3.ewf in einem frischen Ordner.
-fn work_copy(tag: &str) -> PathBuf {
-    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/Schema_A3.ewf");
-    assert!(src.is_dir(), "Beispielprojekt fehlt: {}", src.display());
-    let dir = std::env::temp_dir().join(format!("mscore-pr-{tag}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let dst = dir.join("Schema_A3.ewf");
-    copy_dir(&src, &dst);
-    dst
+/// Arbeitskopie von Schema_A3 (fremd, T4 offen: Fachtests auf die Mehrzweckhalle); als `proj` halten, beim Drop wird sie gelöscht.
+fn work_copy(tag: &str) -> kxtest::Projekt {
+    kxtest::Projekt::schema_a3(&format!("principle-{tag}"))
 }
 
 /// Projekt, dessen Prinzip-Blatt 24 zur Anlage `H12` gehört (die übrigen Blätter behalten ihre Anlage).
-fn open(tag: &str) -> Workspace {
-    let mut w = Workspace::open(&work_copy(tag));
+fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
+    let proj = work_copy(tag);
+    let mut w = Workspace::open(proj.path());
     assert!(w.is_open(), "{:?}", w.error);
     let s = w.session.as_mut().unwrap();
     let mut ps = s.page_settings(24).expect("Blatt 24");
@@ -43,7 +25,7 @@ fn open(tag: &str) -> Workspace {
     s.set_page_settings(24, &ps);
     // der Ausgangszustand zählt als gespeichert, damit „dirty“ nur von den Befehlen kommt
     w.save().unwrap();
-    w
+    (w, proj)
 }
 
 /// Katalog mit den 18 Startaggregaten (Entwurf) in einem frischen Ordner.
@@ -86,7 +68,7 @@ fn with_symbols(w: &mut Workspace, tag: &str) {
 
 #[test]
 fn catalog_command_overview_and_start_catalog() {
-    let mut w = open("catalog");
+    let (mut w, _p) = open("catalog");
     let dir = std::env::temp_dir().join(format!("mscore-pr-cat-start-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let arg = format!("katalog={}", dir.display());
@@ -123,7 +105,7 @@ fn catalog_command_overview_and_start_catalog() {
 
 #[test]
 fn aggregate_goes_into_the_model_numbers_run_and_params_are_checked() {
-    let mut w = open("agg-model");
+    let (mut w, _p) = open("agg-model");
     let (_cat, ca) = catalog("agg-model");
     let r = principle::aggregate(&mut w, Some(&format!("typ=PU;name=Heizgruppenpumpe;anlage=H12;{ca}")));
     assert!(r.ok && r.message.contains("PU001 Heizgruppenpumpe") && r.message.contains("=H12"), "{}", r.message);
@@ -178,7 +160,7 @@ fn aggregate_goes_into_the_model_numbers_run_and_params_are_checked() {
 
 #[test]
 fn aggregate_with_title_is_one_undo_step_for_the_schema() {
-    let mut w = open("agg-title");
+    let (mut w, _p) = open("agg-title");
     let (_cat, ca) = catalog("agg-title");
     let before = all_bytes(&mut w);
     let r = principle::aggregate(&mut w, Some(&format!("typ=PU;name=Umwälzpumpe;blatt=24;spalte=2;{ca}")));
@@ -216,7 +198,7 @@ fn aggregate_with_title_is_one_undo_step_for_the_schema() {
 
 #[test]
 fn aggregate_places_a_principle_symbol_with_label_and_data_points() {
-    let mut w = open("agg-sym");
+    let (mut w, _p) = open("agg-sym");
     with_symbols(&mut w, "agg-sym");
     let (cat_dir, ca) = catalog("agg-sym");
     let before = all_bytes(&mut w);
@@ -253,7 +235,7 @@ fn aggregate_places_a_principle_symbol_with_label_and_data_points() {
 
 #[test]
 fn datapoint_command_shows_hides_and_toggles_marks_at_a_symbol() {
-    let mut w = open("dp");
+    let (mut w, _p) = open("dp");
     with_symbols(&mut w, "dp");
     let (cat_dir, ca) = catalog("dp");
     // Aggregat mit Symbol und Beschriftung, ohne Datenpunkte
@@ -306,7 +288,7 @@ fn datapoint_command_shows_hides_and_toggles_marks_at_a_symbol() {
 
 #[test]
 fn pipe_draws_a_medium_line_between_ports_as_one_undo_step() {
-    let mut w = open("pipe");
+    let (mut w, _p) = open("pipe");
     with_symbols(&mut w, "pipe");
     // zwei Pumpen auf dem Prinzip-Blatt
     let pump = {
@@ -400,7 +382,7 @@ fn find<'a>(list: &'a [principle::ReconFinding], kind: &str, tag: &str) -> &'a p
 
 #[test]
 fn reconcile_reports_and_fixes_model_schema_differences_one_step_each() {
-    let mut w = open("recon");
+    let (mut w, _p) = open("recon");
     let (cat_dir, ca) = catalog("recon");
     // leer: nichts zu bemängeln
     let r = principle::reconcile(&mut w, Some(&ca));
@@ -477,7 +459,7 @@ fn reconcile_reports_and_fixes_model_schema_differences_one_step_each() {
 
 #[test]
 fn reconcile_handles_catalog_links_and_parameters() {
-    let mut w = open("recon-cat");
+    let (mut w, _p) = open("recon-cat");
     let (cat_dir, ca) = catalog("recon-cat");
     assert!(principle::aggregate(&mut w, Some(&format!("typ=PU;blatt=24;spalte=1;{ca}"))).ok);
     let id = w.kp.as_ref().unwrap().plant.aggregates[0].id;
@@ -526,7 +508,7 @@ fn reconcile_handles_catalog_links_and_parameters() {
 
 #[test]
 fn reconcile_rejects_bad_actions_and_adopts_all_titles() {
-    let mut w = open("recon-bad");
+    let (mut w, _p) = open("recon-bad");
     let (_c, ca) = catalog("recon-bad");
     for (arg, part) in [
         ("aktion=tanzen", "Unbekannte Aktion"),
@@ -555,7 +537,8 @@ fn reconcile_rejects_bad_actions_and_adopts_all_titles() {
 
 #[test]
 fn aggregate_puts_a_company_macro_under_the_title() {
-    let mut w = Workspace::open(&work_copy("agg-macro"));
+    let proj = work_copy("agg-macro");
+    let mut w = Workspace::open(proj.path());
     let (_c, ca) = catalog("agg-macro");
     // Makro aus einem Gerät des Beispiels (-M1 auf Blatt 11)
     let (a, b) = {
@@ -591,7 +574,7 @@ fn ev(kind: &str, page: i64, p: [f64; 2]) -> InputEv {
 
 #[test]
 fn pipe_tool_previews_sets_the_start_and_draws_with_the_second_click_as_one_step() {
-    let mut w = open("pipe-tool");
+    let (mut w, _p) = open("pipe-tool");
     with_symbols(&mut w, "pipe-tool");
     let pump = {
         let info = w.book.find("FHP001").expect("Pumpe in der Testbibliothek");

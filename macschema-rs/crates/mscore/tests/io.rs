@@ -3,36 +3,18 @@
 
 use mscore::io;
 use mscore::Workspace;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
-fn copy_dir(src: &Path, dst: &Path) {
-    std::fs::create_dir_all(dst).unwrap();
-    for e in std::fs::read_dir(src).unwrap() {
-        let e = e.unwrap();
-        let to = dst.join(e.file_name());
-        if e.file_type().unwrap().is_dir() {
-            copy_dir(&e.path(), &to);
-        } else {
-            std::fs::copy(e.path(), to).unwrap();
-        }
-    }
+/// Arbeitskopie von Schema_A3 (fremd, T4 offen: Fachtests auf die Mehrzweckhalle); als `proj` halten, beim Drop wird sie gelöscht.
+fn work_copy(tag: &str) -> kxtest::Projekt {
+    kxtest::Projekt::schema_a3(&format!("io-{tag}"))
 }
 
-/// Arbeitskopie von Schema_A3.ewf in einem frischen Ordner.
-fn work_copy(tag: &str) -> PathBuf {
-    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/Schema_A3.ewf");
-    assert!(src.is_dir(), "Beispielprojekt fehlt: {}", src.display());
-    let dir = std::env::temp_dir().join(format!("mscore-io-{tag}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let dst = dir.join("Schema_A3.ewf");
-    copy_dir(&src, &dst);
-    dst
-}
-
-fn open(tag: &str) -> Workspace {
-    let w = Workspace::open(&work_copy(tag));
+fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
+    let proj = work_copy(tag);
+    let w = Workspace::open(proj.path());
     assert!(w.is_open(), "{:?}", w.error);
-    w
+    (w, proj)
 }
 
 fn all_bytes(w: &mut Workspace) -> Vec<Vec<u8>> {
@@ -80,7 +62,7 @@ fn free_pin(w: &mut Workspace, page: i64, tag: &str, pin: &str) {
 
 #[test]
 fn module_patterns_are_kept_in_the_sidecar_without_an_undo_step() {
-    let mut w = open("module");
+    let (mut w, _p) = open("module");
     // ohne eigene Muster gelten die Vorgaben; das Beispiel hat kein Steuergerät
     let r = io::io_module(&mut w, None);
     assert!(r.ok && r.message.contains("Vorgaben"), "{}", r.message);
@@ -131,7 +113,7 @@ fn module_patterns_are_kept_in_the_sidecar_without_an_undo_step() {
 
 #[test]
 fn controllers_list_channels_with_their_use() {
-    let mut w = open("ctrl");
+    let (mut w, _p) = open("ctrl");
     let list = io::controllers(&mut w);
     assert!(list.iter().any(|c| c.tag == "-K2"), "{:?}", list.iter().map(|c| &c.tag).collect::<Vec<_>>());
     let k2 = list.iter().find(|c| c.tag == "-K2").unwrap();
@@ -151,7 +133,7 @@ fn controllers_list_channels_with_their_use() {
 
 #[test]
 fn assign_draws_the_wire_as_one_undo_step_and_refuses_taken_channels() {
-    let mut w = open("assign");
+    let (mut w, _p) = open("assign");
     // belegter Kanal: abgelehnt, mit dem Gerät das daran hängt
     let r = io::io_assign(&mut w, Some("kanal=-K2:A1;geraet=-K3;anschluss=A2"));
     assert!(!r.ok && r.message.contains("belegt"), "{}", r.message);
@@ -199,7 +181,7 @@ fn assign_draws_the_wire_as_one_undo_step_and_refuses_taken_channels() {
 
 #[test]
 fn assign_to_a_device_on_another_sheet_draws_nothing() {
-    let mut w = open("assign-other");
+    let (mut w, _p) = open("assign-other");
     free_pin(&mut w, 12, "-K2", "A1");
     // ein Gerät, das nur auf einem anderen Blatt steht (ein Gerät kann Symbole auf mehreren Blättern haben)
     let (tag, page) = {
@@ -229,7 +211,7 @@ fn assign_to_a_device_on_another_sheet_draws_nothing() {
 
 #[test]
 fn sheets_write_the_io_list_and_replace_it_on_rerun() {
-    let mut w = open("sheets");
+    let (mut w, _p) = open("sheets");
     // ohne Steuergerät keine Datenpunkte: abgelehnt, nichts geschrieben
     let r = io::io_sheets(&mut w, None);
     assert!(!r.ok && r.message.contains("Keine Datenpunkte"), "{}", r.message);
@@ -275,7 +257,7 @@ fn sheets_write_the_io_list_and_replace_it_on_rerun() {
 
 #[test]
 fn excel_export_writes_a_csv_next_to_the_project() {
-    let mut w = open("excel");
+    let (mut w, _p) = open("excel");
     // ohne Datenpunkte: keine Datei
     let r = io::io_excel(&mut w, None);
     assert!(!r.ok && r.message.contains("Keine Datenpunkte"), "{}", r.message);

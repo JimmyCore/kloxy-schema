@@ -2,20 +2,7 @@
 //! `VORLAGEN_FIRMA=<Firmenordner> cargo test -p mscore --test vorlagen -- --ignored --nocapture`
 
 use mscore::Workspace;
-use std::path::{Path, PathBuf};
-
-fn copy_dir(src: &Path, dst: &Path) {
-    std::fs::create_dir_all(dst).unwrap();
-    for e in std::fs::read_dir(src).unwrap() {
-        let e = e.unwrap();
-        let to = dst.join(e.file_name());
-        if e.file_type().unwrap().is_dir() {
-            copy_dir(&e.path(), &to);
-        } else {
-            std::fs::copy(e.path(), to).unwrap();
-        }
-    }
-}
+use std::path::PathBuf;
 
 fn firm() -> PathBuf {
     PathBuf::from(std::env::var("VORLAGEN_FIRMA").expect("VORLAGEN_FIRMA setzen"))
@@ -24,12 +11,9 @@ fn firm() -> PathBuf {
 #[test]
 #[ignore]
 fn pins_dump() {
-    mscore::projdata::set_company_dir(Some(firm()));
-    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/Schema_A3.ewf");
-    let dir = std::env::temp_dir().join(format!("mscore-vorlagen-pins-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    copy_dir(&src, &dir.join("S.ewf"));
-    let mut w = Workspace::open(&dir.join("S.ewf"));
+    let _firma = mscore::projdata::CompanyDirHere::enter(firm());
+    let p = kxtest::Projekt::mehrzweckhalle("vorlagen-pins");
+    let mut w = Workspace::open(p.path());
     mscore::plc::ensure_symbols_now(&mut w);
     for id in [
         "ET1008", "ET1009", "ET1010", "ET1017", "ETQ002", "ETF005", "ETF008", "ETF007", "ETT017", "ETX001", "ETX002", "ETX003", "ETX004", "ETQ007", "ETK001", "ET1007", "ET1001", "ETM005", "ETS007",

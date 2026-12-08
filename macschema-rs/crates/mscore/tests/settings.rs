@@ -4,7 +4,7 @@
 
 use mscore::settings::{self, Settings};
 use mscore::{exec, exec_arg, InputEv, Workspace};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard};
 
 static LOCK: Mutex<()> = Mutex::new(());
@@ -32,27 +32,9 @@ fn guard(tag: &str) -> (Guard, PathBuf) {
     (g, dir)
 }
 
-fn copy_dir(src: &Path, dst: &Path) {
-    std::fs::create_dir_all(dst).unwrap();
-    for e in std::fs::read_dir(src).unwrap() {
-        let e = e.unwrap();
-        let to = dst.join(e.file_name());
-        if e.file_type().unwrap().is_dir() {
-            copy_dir(&e.path(), &to);
-        } else {
-            std::fs::copy(e.path(), to).unwrap();
-        }
-    }
-}
-
-fn work_copy(tag: &str) -> PathBuf {
-    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/Schema_A3.ewf");
-    assert!(src.is_dir(), "Beispielprojekt fehlt: {}", src.display());
-    let dir = std::env::temp_dir().join(format!("mscore-test-{tag}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let dst = dir.join("Schema_A3.ewf");
-    copy_dir(&src, &dst);
-    dst
+/// Arbeitskopie von Schema_A3 (fremd, T4 offen: Fachtests auf die Mehrzweckhalle); als `proj` halten, beim Drop wird sie gelöscht.
+fn work_copy(tag: &str) -> kxtest::Projekt {
+    kxtest::Projekt::schema_a3(&format!("settings-{tag}"))
 }
 
 fn ev(kind: &str, page: i64, x: f64, y: f64) -> InputEv {
@@ -188,7 +170,8 @@ fn app_settings_command_works_without_a_schema() {
 #[test]
 fn grid_width_from_the_settings_rules_the_snapping() {
     let (_g, _dir) = guard("grid");
-    let mut w = Workspace::open(&work_copy("settings-grid"));
+    let proj = work_copy("settings-grid");
+    let mut w = Workspace::open(proj.path());
     assert!(exec(&mut w, "tool.line").ok);
     assert!(exec(&mut w, "view.track").ok, "Fang-Spur aus: nur das Raster zählt");
     let zero = w.session.as_ref().unwrap().doc(12).unwrap().header().zero;
@@ -229,7 +212,8 @@ fn grid_width_from_the_settings_rules_the_snapping() {
 #[test]
 fn snapping_to_device_pins_can_be_switched_off() {
     let (_g, _dir) = guard("pins");
-    let mut w = Workspace::open(&work_copy("settings-pins"));
+    let proj = work_copy("settings-pins");
+    let mut w = Workspace::open(proj.path());
     assert!(exec(&mut w, "tool.line").ok);
     assert!(exec(&mut w, "view.track").ok);
     let pins: Vec<[f64; 2]> =
@@ -259,7 +243,8 @@ fn snapping_to_device_pins_can_be_switched_off() {
 #[test]
 fn pasted_devices_keep_their_tag_when_new_tags_are_switched_off() {
     let (_g, _dir) = guard("retag");
-    let mut w = Workspace::open(&work_copy("settings-retag"));
+    let proj = work_copy("settings-retag");
+    let mut w = Workspace::open(proj.path());
     // ein Gerät unter dem Zeiger wählen und kopieren
     let items = w.page_items(12);
     let p = items.iter().find_map(|it| match (&it.prim, it.obj) {
@@ -290,7 +275,8 @@ fn pasted_devices_keep_their_tag_when_new_tags_are_switched_off() {
 
 /// Zwei Leitungen als T: die zweite endet in der Mitte der ersten. Ergebnis: Zahl der neuen Verbindungspunkte.
 fn t_junction(tag: &str) -> usize {
-    let mut w = Workspace::open(&work_copy(tag));
+    let proj = work_copy(tag);
+    let mut w = Workspace::open(proj.path());
     let p0 = count_kind(&w, 12, "Point");
     assert!(exec(&mut w, "tool.line").ok);
     w.input(ev("down", 12, 120.0, 80.0));
@@ -385,7 +371,8 @@ fn dot_on_wire(w: &Workspace, page: i64) -> Option<([f64; 2], usize, usize)> {
 #[test]
 fn rubber_band_around_a_dot_leaves_the_wire_alone() {
     let (_g, _dir) = guard("rubber");
-    let mut w = Workspace::open(&work_copy("settings-rubber"));
+    let proj = work_copy("settings-rubber");
+    let mut w = Workspace::open(proj.path());
     let (page, (p, wire, dot)) = [12, 11, 13, 14, 10].into_iter().find_map(|pg| dot_on_wire(&w, pg).map(|d| (pg, d))).expect("ein Punkt auf einer Leitung im Beispiel");
     let band = |w: &mut Workspace, from: f64, to: f64| {
         w.input(ev("down", page, p[0] + from, p[1] - 8.0));

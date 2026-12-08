@@ -2,30 +2,10 @@
 
 use mscore::insert;
 use mscore::{exec, Tool, Workspace};
-use std::path::{Path, PathBuf};
 
-fn copy_dir(src: &Path, dst: &Path) {
-    std::fs::create_dir_all(dst).unwrap();
-    for e in std::fs::read_dir(src).unwrap() {
-        let e = e.unwrap();
-        let to = dst.join(e.file_name());
-        if e.file_type().unwrap().is_dir() {
-            copy_dir(&e.path(), &to);
-        } else {
-            std::fs::copy(e.path(), to).unwrap();
-        }
-    }
-}
-
-/// Arbeitskopie von Schema_A3.ewf in einem frischen Ordner.
-fn work_copy(tag: &str) -> PathBuf {
-    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/Schema_A3.ewf");
-    assert!(src.is_dir(), "Beispielprojekt fehlt: {}", src.display());
-    let dir = std::env::temp_dir().join(format!("mscore-insert-{tag}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let dst = dir.join("Schema_A3.ewf");
-    copy_dir(&src, &dst);
-    dst
+/// Arbeitskopie der Mehrzweckhalle Nord; als `proj` halten, beim Drop wird sie gelöscht.
+fn work_copy(tag: &str) -> kxtest::Projekt {
+    kxtest::Projekt::mehrzweckhalle(&format!("insert-{tag}"))
 }
 
 fn count(w: &Workspace, page: i64) -> usize {
@@ -68,7 +48,8 @@ fn select_device(w: &mut Workspace, page: i64, tag: &str) {
 
 #[test]
 fn net_inserts_rails_with_one_undo_step_and_refuses_a_second_time() {
-    let mut w = Workspace::open(&work_copy("net"));
+    let proj = work_copy("net");
+    let mut w = Workspace::open(proj.path());
     let page = page_for_rails(&mut w);
     let (n0, b0) = (count(&w, page), bytes(&mut w, page));
     let r = insert::insert_net(&mut w, Some("3L + N + PE"));
@@ -94,7 +75,8 @@ fn net_inserts_rails_with_one_undo_step_and_refuses_a_second_time() {
 
 #[test]
 fn own_net_roundtrip_saves_the_page_and_inserts_it_elsewhere() {
-    let mut w = Workspace::open(&work_copy("ownnet"));
+    let proj = work_copy("ownnet");
+    let mut w = Workspace::open(proj.path());
     let page = page_for_rails(&mut w);
     assert!(insert::insert_net(&mut w, Some("3L + PE")).ok);
     // Auswahl leer: ganzes Blatt ohne Formular speichern
@@ -122,7 +104,8 @@ fn own_net_roundtrip_saves_the_page_and_inserts_it_elsewhere() {
 
 #[test]
 fn kit_plan_then_apply_sets_wires_devices_terminals_as_one_step() {
-    let mut w = Workspace::open(&work_copy("kit"));
+    let proj = work_copy("kit");
+    let mut w = Workspace::open(proj.path());
     let page = page_for_rails(&mut w);
     let (n0, b0) = (count(&w, page), bytes(&mut w, page));
     // Wahl prüft nur
@@ -158,7 +141,8 @@ fn kit_plan_then_apply_sets_wires_devices_terminals_as_one_step() {
 
 #[test]
 fn kit_is_refused_on_principle_sheets() {
-    let mut w = Workspace::open(&work_copy("kitno"));
+    let proj = work_copy("kitno");
+    let mut w = Workspace::open(proj.path());
     let p = w.info().pages.iter().find(|p| p.kind == "prinzip").map(|p| p.num).unwrap();
     w.sel_page = p;
     assert!(!insert::insert_kit(&mut w, Some("Abgang 1~")).ok);
@@ -167,7 +151,8 @@ fn kit_is_refused_on_principle_sheets() {
 
 #[test]
 fn date_text_opens_text_tool_or_inserts_at_a_point() {
-    let mut w = Workspace::open(&work_copy("date"));
+    let proj = work_copy("date");
+    let mut w = Workspace::open(proj.path());
     let page = elektro_pages(&w)[0];
     w.sel_page = page;
     let d = insert::date_text(&w, page);
@@ -189,8 +174,9 @@ fn date_text_opens_text_tool_or_inserts_at_a_point() {
 
 #[test]
 fn macro_save_and_insert_gives_new_tags_with_one_undo_step() {
-    let mut w = Workspace::open(&work_copy("macro"));
-    select_device(&mut w, 11, "-M1");
+    let proj = work_copy("macro");
+    let mut w = Workspace::open(proj.path());
+    select_device(&mut w, 102, "-102M2");
     let dir = std::env::temp_dir().join(format!("mscore-insert-macros-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let r = insert::save_objects(&mut w, &dir, "Motor", false);
@@ -201,51 +187,53 @@ fn macro_save_and_insert_gives_new_tags_with_one_undo_step() {
     // ohne Auswahl wird nichts gespeichert
     w.selection.clear();
     assert!(!insert::save_objects(&mut w, &dir, "Leer", false).ok);
-    let (n0, b0) = (count(&w, 11), bytes(&mut w, 11));
-    w.sel_page = 11;
+    let (n0, b0) = (count(&w, 102), bytes(&mut w, 102));
+    w.sel_page = 102;
     let r = insert::insert_macro(&mut w, Some(&format!("{}@600,200", file.display())));
     assert!(r.ok, "{}", r.message);
-    assert!(count(&w, 11) > n0);
-    let doc = w.session.as_ref().unwrap().doc(11).unwrap();
+    assert!(count(&w, 102) > n0);
+    let doc = w.session.as_ref().unwrap().doc(102).unwrap();
     let tags: Vec<String> = doc.objects.iter().filter(|o| o.raw_kind() == "sKen").filter_map(|o| o.text()).collect();
-    let m1 = tags.iter().filter(|t| t.as_str() == "-M1").count();
+    let m1 = tags.iter().filter(|t| t.as_str() == "-102M2").count();
     assert_eq!(m1, 1, "das Original behält sein Kennzeichen, die Kopie bekommt ein neues: {tags:?}");
     assert!(exec(&mut w, "edit.undo").ok);
-    assert_eq!(bytes(&mut w, 11), b0);
+    assert_eq!(bytes(&mut w, 102), b0);
     assert!(!insert::insert_macro(&mut w, Some("GibtEsNicht")).ok);
     assert!(!insert::insert_macro(&mut w, None).ok);
 }
 
 #[test]
 fn swap_replaces_the_device_keeping_tag_with_one_undo_step() {
-    let mut w = Workspace::open(&work_copy("swap"));
-    select_device(&mut w, 11, "-M1");
-    let (n0, b0) = (count(&w, 11), bytes(&mut w, 11));
+    let proj = work_copy("swap");
+    let mut w = Workspace::open(proj.path());
+    select_device(&mut w, 102, "-102M2");
+    let (n0, b0) = (count(&w, 102), bytes(&mut w, 102));
     let cands = insert::swap_candidates(&mut w, "", false, 80);
     assert!(cands.len() >= 2, "{cands:?}");
     let old = {
-        let doc = w.session.as_ref().unwrap().doc(11).unwrap();
+        let doc = w.session.as_ref().unwrap().doc(102).unwrap();
         doc.objects[w.sel()[0]..=*w.sel().last().unwrap()].iter().find(|o| o.raw_kind() == "Symb").and_then(|o| o.raw_get("sign")).unwrap_or_default().trim().to_string()
     };
     let other = cands.iter().find(|c| c.id != "ETM017" && c.id != old).unwrap();
     let r = insert::swap(&mut w, Some(&other.id));
     assert!(r.ok, "{}", r.message);
-    let doc = w.session.as_ref().unwrap().doc(11).unwrap();
+    let doc = w.session.as_ref().unwrap().doc(102).unwrap();
     let tags: Vec<String> = w.sel().iter().filter(|i| doc.objects[**i].raw_kind() == "sKen").filter_map(|i| doc.objects[*i].text()).collect();
-    assert_eq!(tags, vec!["-M1".to_string()]);
-    assert_ne!(bytes(&mut w, 11), b0);
+    assert_eq!(tags, vec!["-102M2".to_string()]);
+    assert_ne!(bytes(&mut w, 102), b0);
     let _ = n0;
     assert!(exec(&mut w, "edit.undo").ok);
-    assert_eq!(bytes(&mut w, 11), b0);
+    assert_eq!(bytes(&mut w, 102), b0);
 }
 
 #[test]
 fn swap_reports_problems_without_changing_anything() {
-    let mut w = Workspace::open(&work_copy("swapno"));
+    let proj = work_copy("swapno");
+    let mut w = Workspace::open(proj.path());
     // nichts gewählt
     assert!(!insert::swap(&mut w, Some("ETM017")).ok);
-    select_device(&mut w, 11, "-M1");
-    let b0 = bytes(&mut w, 11);
+    select_device(&mut w, 102, "-102M2");
+    let b0 = bytes(&mut w, 102);
     assert!(!insert::swap(&mut w, None).ok);
     assert!(!insert::swap(&mut w, Some("GIBTSNICHT")).ok);
     // andere Gruppe (Schütz statt Motor): abgelehnt, Zustand und Rückgängig unverändert
@@ -253,10 +241,10 @@ fn swap_reports_problems_without_changing_anything() {
     let can_undo_before = w.flags().can_undo;
     let r = insert::swap(&mut w, Some(&contactor));
     assert!(!r.ok, "{}", r.message);
-    assert_eq!(bytes(&mut w, 11), b0);
+    assert_eq!(bytes(&mut w, 102), b0);
     assert_eq!(w.flags().can_undo, can_undo_before);
     // mehrere Geräte gewählt
-    let doc = w.session.as_ref().unwrap().doc(11).unwrap();
+    let doc = w.session.as_ref().unwrap().doc(102).unwrap();
     w.set_sel((0..doc.objects.len()).filter(|i| !doc.objects[*i].is_locked()).collect::<Vec<usize>>());
     assert!(!insert::swap(&mut w, Some(&contactor)).ok);
 }
@@ -264,7 +252,8 @@ fn swap_reports_problems_without_changing_anything() {
 #[test]
 fn kit_tool_previews_under_the_pointer_places_on_click_and_esc_ends_it() {
     use mscore::{InputEv, Tool};
-    let mut w = Workspace::open(&work_copy("kittool"));
+    let proj = work_copy("kittool");
+    let mut w = Workspace::open(proj.path());
     let page = page_for_rails(&mut w);
     w.sel_page = page;
     let (n0, b0) = (count(&w, page), bytes(&mut w, page));

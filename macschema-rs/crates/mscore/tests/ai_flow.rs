@@ -7,7 +7,7 @@ use mscore::ai::flow::{Answer, Card, Mode};
 use mscore::Workspace;
 use serde_json::{json, Value};
 use std::io::{Read, Write};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 fn temp_dir(tag: &str) -> PathBuf {
@@ -79,11 +79,11 @@ fn setup(w: &mut Workspace, base: &str) {
 }
 
 /// Kern mit einer Kopie des Beispielschemas; der Agent „Leiter“ (id 7) darf zeichnen.
-fn kern(base: &str) -> (Workspace, u64) {
-    let mut w = open_copy(&format!("k{}", base.len() * 1000 + base.bytes().map(|b| b as usize).sum::<usize>()));
+fn kern(base: &str) -> (Workspace, u64, kxtest::Projekt) {
+    let (mut w, p) = open_copy(&format!("k{}", base.len() * 1000 + base.bytes().map(|b| b as usize).sum::<usize>()));
     setup(&mut w, base);
     let sid = w.ai_new_task(7).unwrap();
-    (w, sid)
+    (w, sid, p)
 }
 
 fn wait_idle(w: &mut Workspace) {
@@ -108,7 +108,7 @@ fn tool_results(req: &Value) -> Vec<String> {
 #[test]
 fn a_question_waits_for_the_answer_and_continues() {
     let (base, h) = serve(vec![call("q1", "ask_user", json!({"question": "Pumpe 1~ oder 3~?", "options": ["1~", "3~"]})), text("Gut, 3~.")], Duration::ZERO);
-    let (mut w, sid) = kern(&base);
+    let (mut w, sid, _p) = kern(&base);
     w.ai_send(sid, "Zeichne eine Pumpe", 0).unwrap();
     wait_idle(&mut w);
     let s = sess(&w, sid);
@@ -129,7 +129,7 @@ fn a_question_waits_for_the_answer_and_continues() {
 
 #[test]
 fn reading_modes_refuse_drawing_tools() {
-    let (mut w, sid) = kern("http://127.0.0.1:9/v1");
+    let (mut w, sid, _p) = kern("http://127.0.0.1:9/v1");
     w.ai_set_mode(sid, "fragen").unwrap();
     let e = w.ai_tool(sid, "place_symbol", &json!({"symbol_id": "X", "x": 0, "y": 0})).unwrap_err();
     assert!(e.contains("Modus „Fragen“"), "{e}");
@@ -150,7 +150,7 @@ fn reading_modes_refuse_drawing_tools() {
 fn a_plan_in_plan_mode_is_approved_before_drawing() {
     let plan = json!({"steps": [{"text": "Abgang Pumpe", "page": 12}, {"text": "Prüfen", "page": 12}]});
     let (base, h) = serve(vec![call("p1", "make_plan", plan.clone()), text("Ich zeichne.")], Duration::ZERO);
-    let (mut w, sid) = kern(&base);
+    let (mut w, sid, _p) = kern(&base);
     w.ai_set_mode(sid, "planen").unwrap();
     w.ai_send(sid, "Pumpe", 0).unwrap();
     wait_idle(&mut w);
@@ -187,7 +187,7 @@ fn a_plan_over_several_pages_waits_also_when_drawing() {
     let two = json!({"steps": [{"text": "Blatt 12", "page": 12}, {"text": "Blatt 13", "page": 13}]});
     let one = json!({"steps": [{"text": "a", "page": 12}, {"text": "b", "page": 12}]});
     let (base, h) = serve(vec![call("a", "make_plan", one), text("fertig"), call("b", "make_plan", two)], Duration::ZERO);
-    let (mut w, sid) = kern(&base);
+    let (mut w, sid, _p) = kern(&base);
     assert_eq!(sess(&w, sid).mode, Mode::Approve);
     w.ai_send(sid, "ein Blatt", 0).unwrap();
     wait_idle(&mut w);
@@ -201,7 +201,7 @@ fn a_plan_over_several_pages_waits_also_when_drawing() {
 #[test]
 fn the_cost_limit_stops_and_can_be_raised() {
     let (base, h) = serve(vec![call("c1", "list_pages", json!({})), text("weiter")], Duration::from_millis(200));
-    let (mut w, sid) = kern(&base);
+    let (mut w, sid, _p) = kern(&base);
     w.ai_set_limit(sid, 1.0).unwrap();
     w.ai_send(sid, "Lies", 0).unwrap();
     // die Kosten (der Test-Server hat keinen Preis) setzt der Test selbst
@@ -225,7 +225,7 @@ fn the_cost_limit_stops_and_can_be_raised() {
 #[test]
 fn messages_sent_while_working_wait_in_the_queue() {
     let (base, h) = serve(vec![text("eins"), text("zwei")], Duration::from_millis(300));
-    let (mut w, sid) = kern(&base);
+    let (mut w, sid, _p) = kern(&base);
     w.ai_send(sid, "Erste Frage", 0).unwrap();
     assert!(w.ai_busy());
     w.ai_send(sid, "Zweite Frage", 0).unwrap();
@@ -247,32 +247,18 @@ fn messages_sent_while_working_wait_in_the_queue() {
     assert!(reqs[1].to_string().contains("Zweite Frage"));
 }
 
-fn open_copy(tag: &str) -> Workspace {
-    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/Schema_A3.ewf");
-    let dst = temp_dir(tag).join("Schema_A3.ewf");
-    copy_dir(&src, &dst);
-    let w = Workspace::open(&dst);
+/// Kern mit einer Arbeitskopie der Mehrzweckhalle Nord (als `_p` halten: beim Drop wird sie gelöscht).
+fn open_copy(tag: &str) -> (Workspace, kxtest::Projekt) {
+    let p = kxtest::Projekt::mehrzweckhalle(&format!("flow-{tag}"));
+    let w = Workspace::open(p.path());
     assert!(w.is_open(), "{:?}", w.error);
-    w
-}
-
-fn copy_dir(src: &Path, dst: &Path) {
-    std::fs::create_dir_all(dst).unwrap();
-    for e in std::fs::read_dir(src).unwrap() {
-        let e = e.unwrap();
-        let to = dst.join(e.file_name());
-        if e.file_type().unwrap().is_dir() {
-            copy_dir(&e.path(), &to);
-        } else {
-            std::fs::copy(e.path(), to).unwrap();
-        }
-    }
+    (w, p)
 }
 
 #[test]
 fn automatic_mode_accepts_a_clean_proposal() {
     let (base, h) = serve(vec![call("t1", "add_text", json!({"x": 300, "y": 300, "text": "Hinweis"})), text("Text gesetzt.")], Duration::ZERO);
-    let mut w = open_copy("auto");
+    let (mut w, _p) = open_copy("auto");
     setup(&mut w, &base);
     let sid = w.ai_new_task(1).unwrap();
     w.ai_set_mode(sid, "automatisch").unwrap();
@@ -290,7 +276,7 @@ fn automatic_mode_accepts_a_clean_proposal() {
 fn an_open_question_survives_a_restart() {
     let dir = temp_dir("persist");
     let (base, h) = serve(vec![call("q9", "ask_user", json!({"question": "Welches Blatt?"}))], Duration::ZERO);
-    let mut w = open_copy("persist-a");
+    let (mut w, proj) = open_copy("persist-a");
     setup(&mut w, &base);
     w.ai.tasks_dir = Some(dir.clone());
     let sid = w.ai_new_task(7).unwrap();
@@ -300,8 +286,7 @@ fn an_open_question_survives_a_restart() {
     h.join().unwrap();
     drop(w);
     // gleicher Schemapfad wie vorher (die Aufträge hängen am Projekt)
-    let path = std::env::temp_dir().join(format!("mscore-flow-persist-a-{}", std::process::id())).join("Schema_A3.ewf");
-    let mut w = Workspace::open(&path);
+    let mut w = Workspace::open(proj.path());
     setup(&mut w, "http://127.0.0.1:9/v1");
     w.ai.tasks_dir = Some(dir);
     w.ai_open_task(sid).unwrap();

@@ -109,29 +109,13 @@ fn spoken_words_go_into_the_conversation_and_the_realtime_session_has_the_tools(
     assert!(w.ai_tool(z, "start_task", &json!({ "agent": "Prüfer", "task": "x" })).unwrap_err().contains("Zentrale"));
 }
 
-fn copy_dir(src: &std::path::Path, dst: &std::path::Path) {
-    std::fs::create_dir_all(dst).unwrap();
-    for e in std::fs::read_dir(src).unwrap() {
-        let e = e.unwrap();
-        let to = dst.join(e.file_name());
-        if e.file_type().unwrap().is_dir() {
-            copy_dir(&e.path(), &to);
-        } else {
-            std::fs::copy(e.path(), to).unwrap();
-        }
-    }
-}
-
 #[test]
 fn the_dispatcher_reads_pages_shows_them_and_sets_an_article_type() {
-    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/Schema_A3.ewf");
-    let dst = std::env::temp_dir().join(format!("mscore-dispatch-real-{}", std::process::id())).join("Schema_A3.ewf");
-    let _ = std::fs::remove_dir_all(dst.parent().unwrap());
-    copy_dir(&src, &dst);
-    let mut w = Workspace::open(&dst);
+    let proj = kxtest::Projekt::mehrzweckhalle("dispatch-real");
+    let mut w = Workspace::open(proj.path());
     w.ai.agents = Store::default();
     w.ai.store_path = None;
-    w.ai.tasks_dir = Some(dst.parent().unwrap().join("auftraege"));
+    w.ai.tasks_dir = Some(proj.dir().join("auftraege"));
     let pages = w.ai_dispatch_call("project_pages", &json!({})).unwrap();
     let list = pages.to_string();
     // ein Blatt mit Geräten suchen
@@ -155,14 +139,11 @@ fn the_dispatcher_reads_pages_shows_them_and_sets_an_article_type() {
 
 #[test]
 fn a_task_on_page_zero_works_on_a_real_page_and_problems_can_be_reported() {
-    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/Schema_A3.ewf");
-    let dst = std::env::temp_dir().join(format!("mscore-dispatch-zero-{}", std::process::id())).join("Schema_A3.ewf");
-    let _ = std::fs::remove_dir_all(dst.parent().unwrap());
-    copy_dir(&src, &dst);
-    let mut w = Workspace::open(&dst);
+    let proj = kxtest::Projekt::mehrzweckhalle("dispatch-zero");
+    let mut w = Workspace::open(proj.path());
     w.ai.agents = Store::default();
     w.ai.store_path = None;
-    w.ai.tasks_dir = Some(dst.parent().unwrap().join("auftraege"));
+    w.ai.tasks_dir = Some(proj.dir().join("auftraege"));
     // die Oberfläche hat noch kein Blatt gemeldet: der Auftrag nimmt ein vorhandenes, neue Blätter gehen
     w.set_view_page(0);
     let zid = w.ai_new_task(1).unwrap();
@@ -177,16 +158,13 @@ fn a_task_on_page_zero_works_on_a_real_page_and_problems_can_be_reported() {
 
 #[test]
 fn the_dispatcher_copies_and_deletes_whole_sheets_in_one_step() {
-    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/Schema_A3.ewf");
-    let dst = std::env::temp_dir().join(format!("mscore-dispatch-copy-{}", std::process::id())).join("Schema_A3.ewf");
-    let _ = std::fs::remove_dir_all(dst.parent().unwrap());
-    copy_dir(&src, &dst);
-    let mut w = Workspace::open(&dst);
+    let proj = kxtest::Projekt::mehrzweckhalle("dispatch-copy");
+    let mut w = Workspace::open(proj.path());
     w.ai.agents = Store::default();
     w.ai.store_path = None;
-    w.ai.tasks_dir = Some(dst.parent().unwrap().join("auftraege"));
+    w.ai.tasks_dir = Some(proj.dir().join("auftraege"));
     let pages: Vec<(i64, String)> = w.session.as_ref().unwrap().page_list();
-    // ein Blatt mit Geräten, deren Kennzeichen die Blattnummer tragen, gibt es im Beispiel nicht: Titel und Texte reichen
+    // Titel und Texte reichen, die Geräte müssen die Blattnummer nicht tragen
     let (p0, t0) = pages.iter().find(|(n, _)| *n >= 10).cloned().unwrap();
     let word = t0.split_whitespace().find(|w| w.chars().all(|c| c.is_alphabetic()) && w.len() > 3).unwrap_or("Blatt").to_string();
     let before = pages.len();
@@ -221,7 +199,7 @@ fn the_dispatcher_copies_and_deletes_whole_sheets_in_one_step() {
     let again = w.ai_dispatch_call("copy_sheets", &json!({ "pages": [p0], "start": to })).unwrap();
     assert_eq!(again["copied"][0]["to"].as_i64(), Some(to), "{again}");
     w.session.as_mut().unwrap().save().unwrap();
-    assert!(Workspace::open(&dst).session.as_ref().unwrap().page_list().iter().any(|p| p.0 == to), "nach dem Speichern da");
+    assert!(Workspace::open(proj.path()).session.as_ref().unwrap().page_list().iter().any(|p| p.0 == to), "nach dem Speichern da");
     assert!(w.ai_dispatch_call("delete_sheets", &json!({ "pages": [99999] })).unwrap_err().contains("gibt es nicht"));
     // Anlagen nach Titeln: eine unbekannte nennt die vorhandenen
     let e = w.ai_dispatch_call("copy_plant", &json!({ "from": "Q77", "to": "Q78" })).unwrap_err();

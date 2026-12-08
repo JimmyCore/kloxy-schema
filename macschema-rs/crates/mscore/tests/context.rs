@@ -4,43 +4,24 @@
 use mscore::context::{ContextMenu, MenuItem};
 use mscore::{exec, exec_arg, Workspace};
 use msformat::draw::Prim;
-use std::path::{Path, PathBuf};
 
-fn copy_dir(src: &Path, dst: &Path) {
-    std::fs::create_dir_all(dst).unwrap();
-    for e in std::fs::read_dir(src).unwrap() {
-        let e = e.unwrap();
-        let to = dst.join(e.file_name());
-        if e.file_type().unwrap().is_dir() {
-            copy_dir(&e.path(), &to);
-        } else {
-            std::fs::copy(e.path(), to).unwrap();
-        }
-    }
-}
-
-/// Arbeitskopie von Schema_A3.ewf in einem frischen Ordner.
-fn work_copy(tag: &str) -> PathBuf {
-    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/Schema_A3.ewf");
-    assert!(src.is_dir(), "Beispielprojekt fehlt: {}", src.display());
-    let dir = std::env::temp_dir().join(format!("mscore-ctx-{tag}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let dst = dir.join("Schema_A3.ewf");
-    copy_dir(&src, &dst);
-    dst
+/// Arbeitskopie von Schema_A3 (fremd, T4 offen: Fachtests auf die Mehrzweckhalle); als `proj` halten, beim Drop wird sie gelöscht.
+fn work_copy(tag: &str) -> kxtest::Projekt {
+    kxtest::Projekt::schema_a3(&format!("context-{tag}"))
 }
 
 /// Arbeitsbereich, dessen Prinzip-Blatt 24 zur Anlage `H12` gehört; Firmenordner im Temp-Ordner (nie der echte).
-fn open(tag: &str) -> Workspace {
+fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
     mscore::projdata::set_company_dir(Some(std::env::temp_dir().join(format!("mscore-ctx-firma-{}", std::process::id()))));
-    let mut w = Workspace::open(&work_copy(tag));
+    let proj = work_copy(tag);
+    let mut w = Workspace::open(proj.path());
     assert!(w.is_open(), "{:?}", w.error);
     let s = w.session.as_mut().unwrap();
     let mut ps = s.page_settings(24).expect("Blatt 24");
     ps.anl = "H12".into();
     s.set_page_settings(24, &ps);
     w.save().unwrap();
-    w
+    (w, proj)
 }
 
 fn count(w: &Workspace, page: i64) -> usize {
@@ -110,7 +91,7 @@ fn cmds(m: &ContextMenu) -> Vec<String> {
 
 #[test]
 fn empty_area_offers_paste_select_all_and_sheet_properties() {
-    let mut w = open("empty");
+    let (mut w, _p) = open("empty");
     let m = w.context_items(12, [3.0, 3.0], 2.0);
     assert_eq!(m.target, "empty");
     for c in ["edit.paste", "edit.selectall", "edit.undo", "edit.redo", "sheet.props"] {
@@ -146,7 +127,7 @@ fn empty_area_offers_paste_select_all_and_sheet_properties() {
 
 #[test]
 fn right_click_selects_the_device_and_keeps_a_selection_it_belongs_to() {
-    let mut w = open("device");
+    let (mut w, _p) = open("device");
     let (p, o) = point_of(&mut w, 12, "Symb", false);
     let m = w.context_items(12, p, 2.0);
     assert_eq!(m.target, "device");
@@ -175,7 +156,7 @@ fn right_click_selects_the_device_and_keeps_a_selection_it_belongs_to() {
 
 #[test]
 fn wire_and_text_and_point_get_their_own_entries() {
-    let mut w = open("wire-text");
+    let (mut w, _p) = open("wire-text");
     // Leitung eines Elektro-Blatts: Potential, Leitungen ordnen, Löschen
     let (p, o) = wire_point(&mut w, 12);
     let m = w.context_items(12, p, 0.5);
@@ -199,7 +180,7 @@ fn wire_and_text_and_point_get_their_own_entries() {
 
 #[test]
 fn locked_objects_offer_to_unlock_and_the_entry_works() {
-    let mut w = open("locked");
+    let (mut w, _p) = open("locked");
     let (p, _) = point_of(&mut w, 12, "Text", true);
     assert_eq!(w.context_items(12, p, 0.5).target, "text");
     assert!(exec(&mut w, "mod.lock").ok);
@@ -214,7 +195,7 @@ fn locked_objects_offer_to_unlock_and_the_entry_works() {
 
 #[test]
 fn principle_symbol_gets_an_aggregate_and_loses_it_again_with_undo() {
-    let mut w = open("principle");
+    let (mut w, _p) = open("principle");
     let (p, _) = point_of(&mut w, 24, "Symb", false);
     let m = w.context_items(24, p, 2.0);
     assert_eq!(m.target, "principle", "{:?}", cmds(&m));
@@ -266,7 +247,7 @@ fn principle_symbol_gets_an_aggregate_and_loses_it_again_with_undo() {
 
 #[test]
 fn pipe_entries_set_medium_arrow_and_label_with_one_undo_step_each() {
-    let mut w = open("pipe");
+    let (mut w, _p) = open("pipe");
     let (p, o) = wire_point(&mut w, 24);
     let m = w.context_items(24, p, 0.5);
     assert_eq!(m.target, "wire");
@@ -310,7 +291,7 @@ fn pipe_entries_set_medium_arrow_and_label_with_one_undo_step_each() {
 
 #[test]
 fn context_commands_wait_for_an_open_ai_proposal() {
-    let mut w = open("proposal");
+    let (mut w, _p) = open("proposal");
     // ohne Vorschlag laufen sie; mit offenem Vorschlag warten sie (Geltung Projekt im Register)
     for id in ["pr.typical", "pr.rename", "pr.assign", "pr.medium", "pr.arrow", "pr.label"] {
         assert_eq!(mscore::commands::spec(id).map(|c| c.scope), Some(mscore::commands::Scope::Project), "{id}");
@@ -323,7 +304,7 @@ fn context_commands_wait_for_an_open_ai_proposal() {
 
 #[test]
 fn typical_is_placed_on_a_principle_sheet_as_one_undo_step() {
-    let mut w = open("typical");
+    let (mut w, _p) = open("typical");
     w.set_view_page(24);
     let list = w.typical_list();
     assert!(list.typicals.len() >= 3 && list.is_project);
@@ -364,7 +345,7 @@ fn typical_is_placed_on_a_principle_sheet_as_one_undo_step() {
 
 #[test]
 fn typical_refuses_wrong_sheets_and_unknown_ones() {
-    let mut w = open("typical-no");
+    let (mut w, _p) = open("typical-no");
     let id = w.typical_list().typicals[0].id.clone();
     let before = bytes(&mut w, 12);
     let r = exec_arg(&mut w, "pr.typical", Some(&format!("typ={id};anlage=H12;blatt=12")));
@@ -379,7 +360,7 @@ fn typical_refuses_wrong_sheets_and_unknown_ones() {
 
 #[test]
 fn rename_changes_model_and_titles_in_one_step_and_refuses_duplicates() {
-    let mut w = open("rename");
+    let (mut w, _p) = open("rename");
     assert!(exec_arg(&mut w, "pr.aggregate", Some("typ=PU;blatt=24;spalte=1;katalog=C:/gibt/es/nicht")).ok);
     assert!(exec_arg(&mut w, "pr.aggregate", Some("typ=PU;blatt=24;spalte=2;katalog=C:/gibt/es/nicht")).ok);
     let info = w.rename_info();
@@ -419,7 +400,7 @@ fn rename_changes_model_and_titles_in_one_step_and_refuses_duplicates() {
 
 #[test]
 fn folders_tree_is_kept_next_to_the_schema_and_follows_the_pages() {
-    let mut w = open("folders");
+    let (mut w, _p) = open("folders");
     let t = w.folders_tree();
     assert!(t.available && t.roots.is_empty());
     assert_eq!(t.unsorted.len(), t.pages.len(), "ohne Ordner liegt alles ausserhalb");
@@ -477,7 +458,7 @@ fn folders_tree_is_kept_next_to_the_schema_and_follows_the_pages() {
 
 #[test]
 fn folder_entries_find_a_renumbered_sheet_by_its_title() {
-    let mut w = open("folders-renumber");
+    let (mut w, _p) = open("folders-renumber");
     assert!(exec_arg(&mut w, "proj.folders", Some("aktion=neu;name=Test")).ok);
     let id = w.folders_tree().roots[0].id;
     assert!(exec_arg(&mut w, "proj.folders", Some(&format!("aktion=blatt_dazu;id={id};blatt=24"))).ok);
@@ -498,7 +479,7 @@ fn folder_entries_find_a_renumbered_sheet_by_its_title() {
 #[test]
 fn typical_tool_previews_at_the_pointer_and_places_on_click() {
     use mscore::tools::InputEv;
-    let mut w = open("typical-tool");
+    let (mut w, _p) = open("typical-tool");
     w.set_view_page(24);
     let id = w.typical_list().typicals[0].id.clone();
     let r = exec_arg(&mut w, "tool.typical", Some(&format!("typ={id};anlage=H12")));

@@ -3,36 +3,19 @@
 //! atomare Freigabe einer Revision. Arbeitet nur mit einer Kopie des Beispielprojekts.
 
 use mscore::{exec, exec_arg, insert, io, InputEv, Tool, Workspace};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
-fn copy_dir(src: &Path, dst: &Path) {
-    std::fs::create_dir_all(dst).unwrap();
-    for e in std::fs::read_dir(src).unwrap() {
-        let e = e.unwrap();
-        let to = dst.join(e.file_name());
-        if e.file_type().unwrap().is_dir() {
-            copy_dir(&e.path(), &to);
-        } else {
-            std::fs::copy(e.path(), to).unwrap();
-        }
-    }
+/// Arbeitskopie von Schema_A3 (fremd, T4 offen: Fachtests auf die Mehrzweckhalle); als `proj` halten, beim Drop wird sie gelöscht.
+fn work_copy(tag: &str) -> kxtest::Projekt {
+    kxtest::Projekt::schema_a3(&format!("robust-core-{tag}"))
 }
 
-fn work_copy(tag: &str) -> PathBuf {
-    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/Schema_A3.ewf");
-    assert!(src.is_dir(), "Beispielprojekt fehlt: {}", src.display());
-    let dir = std::env::temp_dir().join(format!("mscore-robust-{tag}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let dst = dir.join("Schema_A3.ewf");
-    copy_dir(&src, &dst);
-    dst
-}
-
-fn open(tag: &str) -> Workspace {
+fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
     mscore::projdata::set_company_dir(Some(std::env::temp_dir().join(format!("mscore-robust-firma-{tag}-{}", std::process::id()))));
-    let w = Workspace::open(&work_copy(tag));
+    let proj = work_copy(tag);
+    let w = Workspace::open(proj.path());
     assert!(w.is_open(), "{:?}", w.error);
-    w
+    (w, proj)
 }
 
 fn pages(w: &Workspace) -> Vec<i64> {
@@ -72,7 +55,7 @@ const BAD: [&str; 5] = ["nan", "NaN", "inf", "-inf", "1e999"];
 
 #[test]
 fn befehlsargumente_mit_nan_und_inf_werden_abgelehnt_und_aendern_nichts() {
-    let mut w = open("nan-args");
+    let (mut w, _p) = open("nan-args");
     let page = principle_page(&w);
     w.sel_page = page;
     let (before, gen) = (all_bytes(&mut w), w.gen);
@@ -115,7 +98,7 @@ fn befehlsargumente_mit_nan_und_inf_werden_abgelehnt_und_aendern_nichts() {
 
 #[test]
 fn zeigereingaben_mit_nan_und_inf_kommen_nie_ins_dokument() {
-    let mut w = open("nan-input");
+    let (mut w, _p) = open("nan-input");
     let page = w.info().pages.iter().find(|p| p.kind == "elektro").map(|p| p.num).unwrap();
     w.sel_page = page;
     let before = all_bytes(&mut w);
@@ -144,7 +127,7 @@ fn zeigereingaben_mit_nan_und_inf_kommen_nie_ins_dokument() {
 
 #[test]
 fn textgroesse_nan_wird_abgelehnt() {
-    let mut w = open("nan-size");
+    let (mut w, _p) = open("nan-size");
     let page = w.info().pages.iter().find(|p| p.kind == "elektro").map(|p| p.num).unwrap();
     w.sel_page = page;
     assert!(exec(&mut w, "tool.text").ok);
@@ -164,7 +147,7 @@ fn textgroesse_nan_wird_abgelehnt() {
 
 #[test]
 fn paket_werkzeug_setzt_am_gleichen_ort_nicht_doppelt() {
-    let mut w = open("kit-twice");
+    let (mut w, _p) = open("kit-twice");
     let page = page_without_rails(&mut w);
     let b0 = all_bytes(&mut w);
     assert!(exec_arg(&mut w, "insert.kit", Some("Abgang 1~")).ok);
@@ -202,7 +185,7 @@ fn paket_werkzeug_setzt_am_gleichen_ort_nicht_doppelt() {
 
 #[test]
 fn rohr_werkzeug_liest_die_medientabelle_nicht_bei_jeder_mausbewegung() {
-    let mut w = open("pipe-cache");
+    let (mut w, _p) = open("pipe-cache");
     let page = principle_page(&w);
     w.sel_page = page;
     // eigener Firmenordner für die Tabelle (die globale Einstellung teilen sich die Tests dieser Datei)
@@ -235,7 +218,7 @@ fn rohr_werkzeug_liest_die_medientabelle_nicht_bei_jeder_mausbewegung() {
 
 #[test]
 fn listenblaetter_gehoeren_zum_rueckgaengig_schritt() {
-    let mut w = open("undo-tables");
+    let (mut w, _p) = open("undo-tables");
     assert!(io::io_module(&mut w, Some("-K11")).ok);
     assert!(w.kp.as_ref().unwrap().table_pages.is_empty());
     let r = io::io_sheets(&mut w, None);
@@ -261,7 +244,7 @@ fn listenblaetter_gehoeren_zum_rueckgaengig_schritt() {
 
 #[test]
 fn prinzip_beschriftungen_gehoeren_zum_rueckgaengig_schritt() {
-    let mut w = open("undo-labels");
+    let (mut w, _p) = open("undo-labels");
     let page = principle_page(&w);
     {
         let s = w.session.as_mut().unwrap();
@@ -323,7 +306,7 @@ fn project_files(w: &Workspace) -> Vec<(String, Vec<u8>)> {
 
 #[test]
 fn revision_freigabe_ist_atomar_bei_fehler_bleibt_alles_wie_es_war() {
-    let mut w = open("rev-atomic");
+    let (mut w, _p) = open("rev-atomic");
     w.rev_start().unwrap();
     w.rev_new("Test", Some("2026-01-05"), Some("AW")).unwrap();
     w.session.as_mut().unwrap().add_text(12, [120.0, 60.0], "Änderung", 9.0).expect("Text");
@@ -365,7 +348,7 @@ fn revision_freigabe_ist_atomar_bei_fehler_bleibt_alles_wie_es_war() {
 
 #[test]
 fn revision_freigabe_ohne_sicherungsordner_aendert_nichts() {
-    let mut w = open("rev-nosnap");
+    let (mut w, _p) = open("rev-nosnap");
     w.rev_start().unwrap();
     w.rev_new("Test", None, None).unwrap();
     w.session.as_mut().unwrap().add_text(12, [120.0, 60.0], "x", 9.0).unwrap();
@@ -389,7 +372,7 @@ fn revision_freigabe_ohne_sicherungsordner_aendert_nichts() {
 
 #[test]
 fn unterbrochene_freigabe_wird_nicht_ueberschrieben_und_laesst_sich_wiederherstellen() {
-    let mut w = open("rev-recover");
+    let (mut w, _p) = open("rev-recover");
     w.rev_start().unwrap();
     w.rev_new("Test", Some("2026-01-05"), Some("AW")).unwrap();
     let proj_dir = w.session.as_ref().unwrap().project().unwrap().dir.clone();
@@ -443,7 +426,7 @@ fn unterbrochene_freigabe_wird_nicht_ueberschrieben_und_laesst_sich_wiederherste
 
 #[test]
 fn unvollstaendige_sicherung_einer_unterbrochenen_freigabe_spielt_nichts_zurueck() {
-    let mut w = open("rev-recover-partial");
+    let (mut w, _p) = open("rev-recover-partial");
     w.rev_start().unwrap();
     w.rev_new("Test", None, None).unwrap();
     let proj_dir = w.session.as_ref().unwrap().project().unwrap().dir.clone();
@@ -471,7 +454,7 @@ fn block_sidecar_write(w: &Workspace) -> PathBuf {
 
 #[test]
 fn io_sheets_rollt_bei_fehler_der_projektdatei_alles_zurueck_und_legt_keine_doppelblaetter_an() {
-    let mut w = open("io-sidecar-fail");
+    let (mut w, _p) = open("io-sidecar-fail");
     assert!(io::io_module(&mut w, Some("-K11")).ok);
     let n0 = pages(&w).len();
     let mem0 = all_bytes(&mut w);
@@ -496,7 +479,7 @@ fn io_sheets_rollt_bei_fehler_der_projektdatei_alles_zurueck_und_legt_keine_dopp
 
 #[test]
 fn listenblatt_schreiben_meldet_fehler_der_projektdatei_als_warnung_und_bleibt_ein_schritt() {
-    let mut w = open("table-sidecar-warn");
+    let (mut w, _p) = open("table-sidecar-warn");
     assert!(w.kp.is_none(), "frisch geöffnet ohne Projektdatei");
     let n0 = pages(&w).len();
     let spec = msformat::session::tables::TableSpec { title: "Bauteilliste".into(), headers: vec!["Typ".into(), "Anz.".into()], widths: vec![3.0, 1.0], rows: vec![vec!["LC1D32".into(), "2".into()]] };
@@ -514,7 +497,7 @@ fn listenblatt_schreiben_meldet_fehler_der_projektdatei_als_warnung_und_bleibt_e
 
 #[test]
 fn listenblatt_ohne_anlagenmodell_leert_beim_rueckgaengig_die_vorgaben_nicht() {
-    let mut w = open("table-kp-none");
+    let (mut w, _p) = open("table-kp-none");
     assert!(w.kp.is_none(), "frisch geöffnet ohne Projektdatei");
     let spec = msformat::session::tables::TableSpec { title: "Bauteilliste".into(), headers: vec!["Typ".into(), "Anz.".into()], widths: vec![3.0, 1.0], rows: vec![vec!["LC1D32".into(), "2".into()]] };
     let n0 = pages(&w).len();
@@ -536,7 +519,7 @@ fn listenblatt_ohne_anlagenmodell_leert_beim_rueckgaengig_die_vorgaben_nicht() {
 
 #[test]
 fn listenblaetter_folgen_einem_verschobenen_oder_entfernten_blatt() {
-    let mut w = open("tables-follow-move");
+    let (mut w, _p) = open("tables-follow-move");
     assert!(io::io_module(&mut w, Some("-K11")).ok);
     assert!(io::io_sheets(&mut w, None).ok);
     let listed = w.kp.as_ref().unwrap().table_pages.get("io").cloned().unwrap();
