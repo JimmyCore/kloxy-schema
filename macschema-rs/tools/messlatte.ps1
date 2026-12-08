@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-  Messlatte der KI: feste Aufträge mit echtem Modell, Bericht nach docs/messlatte/.
+  Messlatte der KI: feste Aufträge mit echtem Modell, Bericht nach docs/benchmarks/.
 
 .DESCRIPTION
   Führt die Aufträge aus crates/mscore/examples/messlatte/aufgaben.rs am Beispielprojekt «Mehrzweckhalle Nord» aus,

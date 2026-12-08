@@ -3,7 +3,7 @@
   Prüft den Stand in drei Stufen: schnell während der Arbeit, ganz vor dem Commit, tief vor dem Merge nach main.
 
 .DESCRIPTION
-  Ein Lauf entscheidet, nicht die Sitzung (docs/kloxy-engine-plan.md, Abschnitt 6; Stufen in docs/test-plan.md).
+  Ein Lauf entscheidet, nicht die Sitzung (Stufen in docs/guides/testing.md).
 
     Stufe 1  -Crate msproject      Formatierung, Clippy und Tests nur dieser Crates. Während der Arbeit, unter 1 min.
                                    Reicht nicht für einen Commit: Crates, die davon abhängen, laufen nicht mit.
@@ -54,7 +54,7 @@ function Invoke-Step([string]$Name, [scriptblock]$Run) {
 # Testdaten, ohne die Tests sich still überspringen würden; ein leerer Ordner zählt als fehlend
 function Test-Testdaten {
     $needed = @(
-        @{ Pfad = 'vendor\ewf\referenz\MacSchema_Data\Symbols.ewl'; Was = 'fremde Bibliotheken (vendor/, Herkunft und Wiederherstellung: docs/test-plan.md)' },
+        @{ Pfad = 'vendor\ewf\referenz\MacSchema_Data\Symbols.ewl'; Was = 'fremde Bibliotheken (vendor/, Herkunft und Wiederherstellung: docs/guides/test-data.md)' },
         @{ Pfad = 'vendor\ewf\referenz\MacSchema_Package'; Was = 'EWF-Beispielprojekte (vendor/)' },
         @{ Pfad = 'macschema-rs\testdata\Schema_A3.ewf\main.ewm'; Was = 'Testprojekt Schema_A3' },
         @{ Pfad = 'marketing\demo-aufnahmen\projekt\stand-3\Mehrzweckhalle_Nord.ewf'; Was = 'Beispielprojekt Mehrzweckhalle Nord' }
@@ -66,7 +66,7 @@ function Test-Testdaten {
 
 # Baut die Testprogramme und führt sie gleichzeitig aus, jedes einmal mit allen seinen Tests. Nicht jeder Test als eigener
 # Prozess (cargo-nextest): unter Windows kostet ein Prozessstart 0,2–1,5 s, bei 1'100 Tests mehr als die Tests selbst
-# (gemessen 2026-12-07: 4'960 s Rechenzeit statt 400 s). Die Dauer je Programm steht in target\check-zeiten.json; die
+# (gemessen: 4'960 s Rechenzeit statt 400 s). Die Dauer je Programm steht in target\check-zeiten.json; die
 # langsamsten starten zuerst, langsame werden aufgeteilt.
 function Invoke-Tests([string[]]$Scope, [int]$Jobs, [string[]]$TestArgs) {
     $lines = cargo test @Scope --no-run --jobs $Jobs --message-format=json-render-diagnostics
@@ -170,6 +170,8 @@ try {
         Invoke-Step 'Formatierung (cargo fmt --check)' { cargo fmt --all --check }
     }
     Invoke-Step 'Clippy ohne Warnungen' { cargo clippy @scope --all-targets --quiet -- -D warnings }
+    # docs rules (docs/README.md): STATUS.md up to date, no plan references in comments
+    Invoke-Step 'Dokumentation (docs.mjs)' { node (Join-Path $root 'tools\docs.mjs') }
 
     if (-not $Schnell) {
         Invoke-Step 'Testdaten vorhanden' { Test-Testdaten }
