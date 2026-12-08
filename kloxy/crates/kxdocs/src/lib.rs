@@ -2,6 +2,7 @@
 //! lists, evaluations and the article master. Functions work on a `Session` and on paths; undo steps, saving and answers to the UI are the caller's.
 
 pub mod articles;
+pub mod cabinet;
 pub mod evaluations;
 pub mod lists;
 pub mod revisions;

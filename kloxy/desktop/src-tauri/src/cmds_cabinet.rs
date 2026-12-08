@@ -4,10 +4,10 @@
 
 use crate::kern::CoreHandle;
 use kxcore::articles::{ArtSources, DeviceDetail, MasterCand};
-use kxcore::cabinet::{CabGeo, CabHit, CabTarget, CabinetOut, CabinetOverview, HousingInfo, MovePlan, MoveReq};
 use kxcore::macros::MacroInfo;
 use kxcore::{CommandOut, Flags, Workspace};
 use kxdocs::articles::{self, ArtField, ArtOrigin, ArtPlan, ArticleItem, ArticleTable, DeleteOut, DeleteRow, ProductChoice, TypeCand};
+use kxdocs::cabinet::{CabGeo, CabHit, CabTarget, CabinetOut, CabinetOverview, HousingInfo, MovePlan, MoveReq};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use tauri::State;

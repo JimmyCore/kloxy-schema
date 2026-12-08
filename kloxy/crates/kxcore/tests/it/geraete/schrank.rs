@@ -1,10 +1,10 @@
-//! Tests der Schaltschrank-Ansicht (Modul `cabinet`): lesen, Verschieben mit Vorschau, Zeiger fürs Ziehen, Aktualisieren,
-//! Anlegen, Befehle. Arbeitet nur mit einer Kopie des Beispielprojekts (Blatt 18 ist die Schaltschrank-Ansicht).
+//! Cabinet views through the workspace: reading, moving with preview, pointer for dragging, updating, adding,
+//! commands. Works only on copies of the projects (sheet 18 of Schema_A3 is the cabinet view).
 
-use kxcore::cabinet::{CabinetOverview, MoveReq};
 use kxcore::{exec_arg, Workspace};
+use kxdocs::cabinet::{CabinetOverview, MoveReq};
 
-/// Arbeitskopie der Mehrzweckhalle Nord; als `proj` halten, beim Drop wird sie gelöscht.
+/// Working copy of the Mehrzweckhalle Nord; hold it as `proj`, it is deleted on drop.
 fn work_copy(tag: &str) -> kxtest::Projekt {
     kxtest::Projekt::mehrzweckhalle(&format!("cabinet-{tag}"))
 }
@@ -38,7 +38,7 @@ fn overview(w: &mut Workspace) -> CabinetOverview {
     w.cabinet_overview()
 }
 
-/// Geräte aller Schienen als Kennzeichen, Schiene für Schiene.
+/// Devices of all rails as tags, rail by rail.
 fn order(o: &CabinetOverview) -> Vec<Vec<String>> {
     o.views[0].rails.iter().map(|r| r.groups.iter().map(|g| g.tag.clone()).collect()).collect()
 }
@@ -65,7 +65,7 @@ fn planner_previews_without_changing_anything_and_move_is_one_undo_step() {
     let o = overview(&mut w);
     let v = &o.views[0];
     let ort = v.ort.clone();
-    // ein Gerät, das auf seiner Schiene nicht ganz links steht und rechts verschiebbar ist
+    // a device that can move right on its rail
     let (ri, g) = v.rails.iter().enumerate().find_map(|(ri, r)| (r.groups.len() >= 2).then(|| (ri, r.groups[0].clone()))).expect("eine Schiene mit zwei Geräten");
     let before = all_bytes(&mut w);
     let gen = w.gen;
@@ -75,12 +75,12 @@ fn planner_previews_without_changing_anything_and_move_is_one_undo_step() {
     assert!(!plan.same);
     assert_eq!((plan.from_rail, plan.to_rail), (ri, ri));
     assert_eq!((plan.position, plan.tag.as_str()), (1, g.tag.as_str()));
-    // die Vorschau verändert nichts: Schema, Zähler, Rückgängig
+    // the preview changes nothing: schema, counters, undo
     assert_eq!(all_bytes(&mut w), before);
     assert_eq!(w.gen, gen);
     assert!(!w.flags().can_undo);
     assert_eq!(overview(&mut w).views[0].rails, v.rails);
-    // Verschieben: ein Schritt, die Reihenfolge ändert sich wie in der Vorschau
+    // moving: one step, the order changes as in the preview
     let o2 = w.cabinet_move(&req).unwrap();
     assert!(o2.message.contains("rechts"), "{}", o2.message);
     assert_eq!(o2.overview.views[0].rails, plan.rails);
@@ -109,7 +109,7 @@ fn move_to_another_rail_and_errors_leave_no_step() {
     let o2 = w.cabinet_move(&MoveReq { ort: v.ort.clone(), sym: g.sym, mode: "at".into(), rail: to, index: 0 }).unwrap();
     assert_eq!(o2.overview.views[0].rails[to].groups[0].sym, g.sym);
     assert!(w.undo());
-    // Fehler: unbekanntes Gerät, unbekannte Schiene, unbekannter Ort: kein Schritt
+    // errors: unknown device, rail or place: no step
     let n = w.flags().can_undo;
     assert!(w.cabinet_move(&MoveReq { ort: v.ort.clone(), sym: kxewf::devices::placement_id(999_999), mode: "left".into(), rail: 0, index: 0 }).is_err());
     assert!(w.cabinet_move(&MoveReq { ort: v.ort.clone(), sym: g.sym, mode: "rail".into(), rail: 99, index: 0 }).is_err());
@@ -133,7 +133,7 @@ fn pointer_queries_find_the_device_and_the_drop_target() {
     assert_eq!((hit.ort.as_str(), hit.master), (g.ort.as_str(), d.master));
     assert!(hit.rect[0] <= d.rect[0] + 0.01 && hit.rect[2] >= d.rect[2] - 0.01);
     assert!(w.cabinet_hit(18, -500.0, -500.0).is_none());
-    // Ziel: ganz links auf der Schiene = Stelle 0, weit rechts = nach allen anderen
+    // target: far left on the rail = position 0, far right = after all others
     let rail = g.rails[d.rail];
     let ym = (rail[1] + rail[3]) / 2.0;
     let left = w.cabinet_target(18, &g.ort, d.master, rail[0] - 1.0, ym).expect("Ziel links");
@@ -142,10 +142,10 @@ fn pointer_queries_find_the_device_and_the_drop_target() {
     let others = g.devices.iter().filter(|x| x.rail == d.rail).map(|x| x.master).filter(|m| *m != d.master).collect::<std::collections::BTreeSet<_>>().len();
     assert_eq!((right.rail, right.index), (d.rail, others));
     assert!(right.x >= left.x);
-    // zu weit von jeder Schiene: kein Ziel
+    // too far from every rail: no target
     assert!(w.cabinet_target(18, &g.ort, d.master, rail[0], ym + 5000.0).is_none());
     assert!(w.cabinet_target(18, "gibtsnicht", d.master, rail[0], ym).is_none());
-    // Ziehen: Ziel -> Verschieben wie das Fenster
+    // dragging: target -> move like the panel
     let t = w.cabinet_target(18, &g.ort, d.master, rail[2] + 400.0, ym).unwrap();
     let o = w.cabinet_move(&MoveReq { ort: g.ort.clone(), sym: d.master, mode: "at".into(), rail: t.rail, index: t.index }).unwrap();
     let last = o.overview.views[0].rails[t.rail].groups.last().unwrap();
@@ -156,13 +156,13 @@ fn pointer_queries_find_the_device_and_the_drop_target() {
 fn update_adds_nothing_twice_and_new_view_needs_a_known_housing() {
     let (mut w, _p) = open_a3("upd");
     let o = w.cabinet_update(None).unwrap();
-    // das Beispiel ist aktuell oder wird in einem Schritt ergänzt; ein zweiter Lauf ändert nichts und hinterlässt keinen Schritt
+    // the sample is current or completed in one step; a second run changes nothing and leaves no step
     let undo_before = w.flags().can_undo;
     let o2 = w.cabinet_update(None).unwrap();
     assert!(o2.changed.is_empty(), "{}", o2.message);
     assert_eq!(w.flags().can_undo, undo_before);
     let _ = o;
-    // Fehler: schon vorhanden, kein Ort, unbekanntes Gehäuse
+    // errors: exists already, no place, unknown housing
     let ort = overview(&mut w).views[0].ort.clone();
     assert!(w.cabinet_add(&ort, "ESA003", None, None).unwrap_err().contains("gibt es schon"));
     assert!(w.cabinet_add("", "ESA003", None, None).is_err());
@@ -180,7 +180,7 @@ fn a_new_cabinet_view_is_created_in_one_step() {
     let before = all_bytes(&mut w);
     let r = w.cabinet_add("9Z9", &h.id, None, Some("Schrank 9Z9"));
     let Ok(o) = r else {
-        // das Gehäuse passt nicht aufs Formular: Fehler ohne Rückgängig-Schritt
+        // the housing does not fit the form: error without an undo step
         eprintln!("Anlegen nicht möglich: {}", r.unwrap_err());
         assert!(!w.flags().can_undo);
         return;
