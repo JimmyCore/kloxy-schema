@@ -411,7 +411,7 @@ fn tools_report_errors_to_the_model_not_the_ui() {
     // Plan-Werkzeuge laufen im Kern
     let (v, _) = w.ai_tool(id, "make_plan", &json!({"steps": ["Pumpe setzen", "Prüfen"]})).unwrap();
     assert_eq!(v["steps"], 2);
-    // der Plan steht angeheftet über dem Gespräch (K2), nicht als Nachricht
+    // der Plan steht angeheftet über dem Gespräch, nicht als Nachricht
     let snap = w.ai_snapshot();
     assert_eq!(snap.sessions[0].plan.iter().map(|p| p.text.as_str()).collect::<Vec<_>>(), ["Pumpe setzen", "Prüfen"]);
 }
@@ -1298,7 +1298,7 @@ fn input_reports_the_kind_of_the_snap_point() {
     assert!(json.contains("\"snap_kind\":null"), "{json}");
 }
 
-/// Etappe 3: ein gedreht gesetztes, in eine Leitung eingebundenes Gerät übersteht Speichern und Öffnen unverändert (Anschlüsse,
+/// Ein gedreht gesetztes, in eine Leitung eingebundenes Gerät übersteht Speichern und Öffnen unverändert (Anschlüsse,
 /// aufgetrennte Leitung), und die Datei meldet beim Öffnen keinen Fehler.
 #[test]
 fn a_rotated_device_bound_into_a_wire_survives_save_and_reopen() {

@@ -1,4 +1,4 @@
-// Gelöste Blatt-Tabs (docs/tabs-plan.md, T2), Seite des Hauptfensters: je gelöstem Tab ein Fenster `blatt-…` mit
+// Gelöste Blatt-Tabs, Seite des Hauptfensters: je gelöstem Tab ein Fenster `blatt-…` mit
 // derselben App und einer eigenen Blattansicht (shell/SheetWindow.tsx). Die Tabs sind die Wahrheit (sheetTabs.ts): ein
 // gelöster Tab hat ein Fenster; angedockt, geschlossen oder weggefallen geht es zu. Schliesst der Nutzer das Fenster,
 // geht der Tab zu (wie im Browser).

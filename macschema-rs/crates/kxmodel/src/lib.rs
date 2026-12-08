@@ -1,8 +1,8 @@
-//! kloxy-Engine, unterste Schicht: das getippte Modell eines Schemas (Etappe E1, `docs/kloxy-engine-plan.md`).
+//! kloxy-Engine, unterste Schicht: das getippte Modell eines Schemas.
 //!
 //! Hier steht, **was** auf einem Blatt ist: Geräte mit ihrer Klasse (Klemme, Motor, Schutz …), Anschlüssen und Texten,
 //! Leitungen, Verbindungspunkte, freie Texte. Zahlen statt Text, Aufzählungen statt Zeichenketten. Dieses Crate kennt
-//! kein Dateiformat: Wie ein Blatt aus EWF entsteht, weiss `msformat::model`; ein eigenes Format (Etappe E5) baut
+//! kein Dateiformat: Wie ein Blatt aus EWF entsteht, weiss `msformat::model`; ein eigenes Format baut
 //! dasselbe Modell.
 //!
 //! Regel für die Schichten darüber: Fachlogik fragt das Modell, nicht die Rohzeilen einer Datei (`get("kind")`,

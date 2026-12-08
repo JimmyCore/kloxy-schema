@@ -1,6 +1,6 @@
-//! Feldabgang (Plan F4): Klemmen, Kabel und Feldgerät übereinander in einem Pfad, in festen Bändern.
+//! Feldabgang: Klemmen, Kabel und Feldgerät übereinander in einem Pfad, in festen Bändern.
 //!
-//! Aufbau (Antwort des Nutzers 2026-11-24: „Klemmen und Feldgeräte darunter“, wie im Beispielschema):
+//! Aufbau („Klemmen und Feldgeräte darunter“, wie im Beispielschema):
 //!
 //! ```text
 //!   Schrank oben (Schütz, Relais, SPS-Kanal)

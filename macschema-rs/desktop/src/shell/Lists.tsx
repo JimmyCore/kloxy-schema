@@ -1,4 +1,4 @@
-// Reiter „Listen“ (Plan docs/symbolbibliothek-plan.md, S5): Stückliste, Geräte, Klemmen, Kabel, E/A, Bauteile als
+// Reiter „Listen“: Stückliste, Geräte, Klemmen, Kabel, E/A, Bauteile als
 // Tabellen, dazu die Auswertungen ohne Listenblatt (Adern, Verbindungen, Datenpunkte, Anlagen; früher ein eigenes Fenster)
 // und die Listenblätter. Eine Liste ist eine Sicht auf das Projekt: was hier geändert wird, ändert der Kern
 // wie im Blatt (`list_set`), die Listenblätter folgen. Klick wählt (Strg/Umschalt: mehrere), Doppelklick auf eine

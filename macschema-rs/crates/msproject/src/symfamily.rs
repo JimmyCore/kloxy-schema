@@ -1,4 +1,4 @@
-//! Symbolfamilien (Plan `docs/symbolbibliothek-plan.md` 3.4, S8.3): Symbole, die dasselbe Ding in Varianten zeichnen
+//! Symbolfamilien: Symbole, die dasselbe Ding in Varianten zeichnen
 //! (Schütz -10/-01/-11, LS 1L/3L/1LN, Drehstrom-Motor 3~/3~ Y∆), stehen im Explorer und in der Suche als ein Eintrag;
 //! beim Setzen wechselt Tab die Variante am Zeiger.
 //!

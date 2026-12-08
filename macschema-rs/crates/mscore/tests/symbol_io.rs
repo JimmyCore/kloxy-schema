@@ -1,4 +1,4 @@
-//! Symbole ein- und ausgeben (Plan `docs/symbolbibliothek-plan.md`, S7): Paket `.kloxysym` und `.ewl`-Ordner hin und
+//! Symbole ein- und ausgeben: Paket `.kloxysym` und `.ewl`-Ordner hin und
 //! zurück, Konflikte (neue Nummer, ersetzen, überspringen), einzelne `.ews`, die Symbole aus dem Beispielprojekt
 //! Mehrzweckhalle Nord (eigenes Projekt) in eine neue Bibliothek, DXF und SVG in die Zeichenfläche. Bibliotheken liegen
 //! in Temp-Ordnern.

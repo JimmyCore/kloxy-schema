@@ -1,5 +1,5 @@
 // KI-Spalte (Designsystem: AiProposal). Immer sichtbar. Zwei Ansichten mit gleich hohem Kopf: ein Auftrag oder die Liste der
-// Aufträge (K1, docs/ki-agenten-konzept.md). Agentenwahl oben wie bisher: sie zeigt den letzten Auftrag des Agenten, „+“ legt
+// Aufträge. Agentenwahl oben wie bisher: sie zeigt den letzten Auftrag des Agenten, „+“ legt
 // einen neuen an, nichts wird mehr automatisch geleert. Nachrichten ohne Avatare, der Vorschlag als Karte
 // mit KI-Rand, Eingabe unten (Enter sendet, Umschalt+Enter neue Zeile, Strg+L fokussiert).
 // Eingabe: Anhänge (Büroklammer, Einfügen, Ziehen), Modell/Denkstufe/Internet für die Sitzung (Menü am Modellnamen),

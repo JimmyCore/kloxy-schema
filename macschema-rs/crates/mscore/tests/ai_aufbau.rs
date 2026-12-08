@@ -142,7 +142,7 @@ fn the_drawing_tools_keep_to_the_layout_whatever_height_the_model_names() {
     let (v, line) = w.ai_tool(z, "place_symbol", &json!({"symbol_id": motor, "x": 700, "y": wrong})).unwrap();
     assert!(line.ends_with(&format!(", {field})")), "{line} (erwartet y {field})");
     assert!(v["moved"].as_str().is_some_and(|m| m.contains("Feldgeräte")), "{v}");
-    // E3.2: ohne Koordinaten, nur der Pfad; die Höhe kommt aus dem Blattaufbau
+    // Ohne Koordinaten, nur der Pfad; die Höhe kommt aus dem Blattaufbau
     let (mid, last) = {
         let h = w.session.as_ref().unwrap().doc(page).unwrap().header();
         (h.path_mid(h.first_path() + 2), h.last_path())

@@ -1,6 +1,6 @@
 [package]
 name = "mscore"
-description = "Editor-Kern ohne Oberfläche: Dokument, Rückgängig, Werkzeuge, Befehle (ARCHITEKTUR: Schicht zwischen msproject und den Oberflächen)"
+description = "Editor core without UI: document, undo, tools, commands, AI agents"
 version.workspace = true
 edition.workspace = true
 publish = false

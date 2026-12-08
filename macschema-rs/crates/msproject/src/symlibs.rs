@@ -1,4 +1,4 @@
-//! Bibliotheken verwalten (Plan `docs/symbolbibliothek-plan.md` 3.4, S8.4): Reihenfolge, ein/aus und Name je
+//! Bibliotheken verwalten: Reihenfolge, ein/aus und Name je
 //! Bibliothek (Einstellungen `symbols.libraries`), und fremde Symbole, die eine eigene Fassung haben.
 //!
 //! - **Schlüssel** einer Bibliothek ist ihr Ordnername klein geschrieben (`firma elektro.ewl`): er bleibt, wenn der

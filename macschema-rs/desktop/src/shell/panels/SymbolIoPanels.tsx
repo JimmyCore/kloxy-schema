@@ -1,4 +1,4 @@
-// Fenster „Symbole einlesen“ (S7): Quelle (Paket .kloxysym, Bibliotheksordner .ewl, Symbol .ews oder die Symbole im
+// Fenster „Symbole einlesen“: Quelle (Paket.kloxysym, Bibliotheksordner.ewl, Symbol.ews oder die Symbole im
 // offenen Projekt), Ziel (neue Bibliothek im Firmenordner oder eine Firmenbibliothek, wahlweise eine Gruppe darin), dann
 // die Vorschau mit Konflikten: je Symbol übernehmen (neue Nummer, wenn die Kennung besetzt ist), ersetzen oder
 // überspringen. Die Fachlogik liegt im Kern (`mscore::symbol_io`); Ausgeben läuft ohne Fenster über das Kontextmenü.

@@ -1,4 +1,4 @@
-// Bausteine der KI-Spalte für K2 (docs/ki-agenten-konzept.md 3.3–3.5): angehefteter Plan, zuklappbare Werkzeugschritte,
+// Bausteine der KI-Spalte: angehefteter Plan, zuklappbare Werkzeugschritte,
 // Karten (Rückfrage, Plan zur Freigabe, Kostengrenze), Modus-Menü und Vorschläge für „/“ und „@“.
 // Zustand über Form und Text, keine Farbpunkte; feste Höhen dort, wo etwas auf- und zuklappt.
 

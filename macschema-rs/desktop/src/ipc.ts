@@ -221,7 +221,7 @@ export interface InputEv {
   y: number;
   tol: number;
   shift?: boolean;
-  /** Alt gehalten (Fang kurz aus, ab Etappe 2) und Strg gehalten */
+  /** Alt gehalten (Fang kurz aus, ab) und Strg gehalten */
   alt?: boolean;
   ctrl?: boolean;
 }
@@ -346,7 +346,7 @@ async function pageBytes(num: number): Promise<ArrayBuffer> {
 }
 
 /**
- * Schnelle Spur für kleine, häufige Aufträge (Tempo-Plan P5): `window.__kxPost` aus dem Startskript des Hauptfensters
+ * Schnelle Spur für kleine, häufige Aufträge: `window.__kxPost` aus dem Startskript des Hauptfensters
  * (`startup.rs`), ~0,5 statt ~3 ms je Aufruf. Fehlt sie (gelöstes Fenster) oder antwortet sie beim ersten Mal nicht
  * innert einer Sekunde, geht alles über `invoke`. Grosse Antworten bleiben bei `invoke`, dort ist Tauri schneller.
  */
@@ -367,7 +367,7 @@ async function quick<T>(cmd: string, args: Record<string, unknown>): Promise<T> 
 }
 
 /**
- * Antwort auf eine Eingabe über die Brücke (`mscore::draw::wire::InputWire`, Tempo-Plan P5): grosse Felder, die gleich
+ * Antwort auf eine Eingabe über die Brücke (`mscore::draw::wire::InputWire`): grosse Felder, die gleich
  * sind wie in der letzten Antwort, kommen leer und stehen in `same`. Hier werden sie aus der letzten Antwort eingesetzt,
  * die Oberfläche sieht immer die ganze Antwort. Der Kern lässt nur weg, wenn `have` seine letzte Antwort ist.
  */

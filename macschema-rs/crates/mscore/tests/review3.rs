@@ -1,4 +1,4 @@
-//! Probe-Tests der dritten Begutachtung (2026-11-27): Vorschaubild ETX001, Alles anschliessen, Hilfslinien, Zeiger.
+//! Probe-Tests der dritten Begutachtung: Vorschaubild ETX001, Alles anschliessen, Hilfslinien, Zeiger.
 //! Nur Messungen (eprintln) und Nachweise; ändert keinen Code.
 
 use mscore::{exec, exec_arg, InputEv, Workspace};

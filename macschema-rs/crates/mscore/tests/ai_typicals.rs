@@ -1,4 +1,4 @@
-//! Typicals (Z2): eine Gruppe in einem Werkzeugaufruf, an Kopien von Mehrzweckhalle Nord, ohne Modell.
+//! Typicals: eine Gruppe in einem Werkzeugaufruf, an Kopien von Mehrzweckhalle Nord, ohne Modell.
 
 use kxtest::Projekt;
 use mscore::ai::agents::Store;
@@ -69,7 +69,7 @@ fn a_drafter_copies_and_deletes_sheets_in_one_call() {
     assert_eq!(w.session.as_ref().unwrap().page_list(), pages);
 }
 
-/// Ein Feldgerät nach Rolle (Etappe E3.2): „Stellventil“ heisst in der Bibliothek anders, build_typicals nimmt das Ventil
+/// Ein Feldgerät nach Rolle: „Stellventil“ heisst in der Bibliothek anders, build_typicals nimmt das Ventil
 /// und sagt, welches (Messlatte Heizgruppe: bisher 13 Einzelsymbole von Hand).
 #[test]
 fn a_field_device_is_found_by_its_role() {

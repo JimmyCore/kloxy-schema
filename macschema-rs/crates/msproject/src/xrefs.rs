@@ -1,4 +1,4 @@
-//! Verweise Prinzipschema ↔ Stromlaufplan (Plan `docs/eigenstaendig-durchgaengig-plan.md`, A2 bis A5).
+//! Verweise Prinzipschema ↔ Stromlaufplan (A2 bis A5).
 //!
 //! * **Verknüpfung:** eine Textgruppe am Prinzip-Symbol ([`PrincipleLabel`]) meint ein Elektro-Gerät über die AKS (wie
 //!   bisher) oder ausdrücklich über das Gerät selbst (`ken`, für Fühler wie „-B7“ ohne AKS).

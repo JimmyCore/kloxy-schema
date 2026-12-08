@@ -1,4 +1,4 @@
-//! K2 (docs/ki-agenten-konzept.md 3.3–3.7): Modi, Rückfrage- und Plan-Karte, Kostengrenze, Warteschlange, Automatisch.
+//! Modi, Rückfrage- und Plan-Karte, Kostengrenze, Warteschlange, Automatisch.
 //! Anfragen gehen an einen Mini-Server auf 127.0.0.1, der nacheinander feste Antworten gibt und die Anfragen zurückmeldet.
 
 use msai::{AiConfig, ProviderConfig, ProviderKind};

@@ -1,4 +1,4 @@
-//! Treffer über das Raster je Blatt (Etappe E2.5c): Klick, Hover und «Gerät in der Nähe» suchen in Eimern statt in
+//! Treffer über das Raster je Blatt: Klick, Hover und «Gerät in der Nähe» suchen in Eimern statt in
 //! allen Grundelementen und finden dasselbe. Am Beispielprojekt Mehrzweckhalle Nord (eigenes Projekt).
 
 use mscore::geometry::{hit, hit_near, item_grid, near, prim_dist};

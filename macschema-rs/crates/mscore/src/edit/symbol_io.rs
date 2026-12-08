@@ -1,4 +1,4 @@
-//! Symbole ein- und ausgeben (Plan `docs/symbolbibliothek-plan.md`, S7).
+//! Symbole ein- und ausgeben.
 //!
 //! * **Ausgeben**: eine Bibliothek, ein Sektor, eine Gruppe oder ein Symbol als Paket `.kloxysym` (ZIP mit dem
 //!   `.ewl`-Ordner samt `_index.txt`, dazu `_kloxy.json` mit Herkunft, Anschlüssen und Prüfsummen) oder als

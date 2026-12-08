@@ -51,7 +51,7 @@ export const TABS: TabMeta[] = [
   { id: "aggregate", label: "Aggregate", ws: ["prinzip"], zone: "left2", body: "scroll", float: SIDE },
   { id: "katalog", label: "Katalog", ws: ["prinzip"], zone: "left2", body: "scroll", float: SIDE },
   { id: "steuerung", label: "SPS", ws: ["sps"], zone: "left2", body: "scroll", float: SIDE },
-  // alte Steuergeräte, SPS-Katalog und E/A-Tabelle: durch den Reiter „SPS“ ersetzt (Karte = Gerät, 2026-11-30); Ids bleiben für gespeicherte Layouts
+  // alte Steuergeräte, SPS-Katalog und E/A-Tabelle: durch den Reiter „SPS“ ersetzt (Karte = Gerät); Ids bleiben für gespeicherte Layouts
   { id: "module", label: "Steuergeräte", ws: [], zone: "left", body: "scroll", float: SIDE },
   { id: "sps-katalog", label: "SPS-Katalog", ws: [], zone: "left2", body: "scroll", float: SIDE },
   { id: "inspektor", label: "Eigenschaften", zone: "right", body: "auto", float: [380, 560] },
@@ -100,7 +100,7 @@ export interface DockSizes {
 
 /** Stand des Grundlayouts: ältere gespeicherte Layouts werden einmal auf das neue Grundlayout umgestellt (Breiten bleiben). */
 export const DOCK_REV = 3;
-/** Ab Stand 3 (2026-12-03) steht die Blattliste sichtbar neben dem Projektbaum: ältere Layouts bekommen sie einmal dazu. */
+/** Ab Stand 3 steht die Blattliste sichtbar neben dem Projektbaum: ältere Layouts bekommen sie einmal dazu. */
 const PAGES_REV = 3;
 
 export interface DockState {
@@ -164,7 +164,7 @@ export function normalizeDock(raw: unknown): DockState {
   }
   const hidden = Array.isArray(o.hidden) ? o.hidden.filter(take) : [];
   // fehlende Reiter (neu im Programm) an ihren Platz im Grundlayout
-  // der Projektbaum (neu 2026-12-02) steht vorn in seiner Spalte, auch in gespeicherten Layouts
+  // der Projektbaum steht vorn in seiner Spalte, auch in gespeicherten Layouts
   for (const t of TABS) if (!seen.has(t.id)) (t.id === "projekt" ? zones[t.zone].unshift(t.id) : zones[t.zone].push(t.id));
   // (Reiter mit `off` kommen so in ihren Bereich: neu im Programm heisst sichtbar)
   const floats: Record<string, FloatRect | null> = {};

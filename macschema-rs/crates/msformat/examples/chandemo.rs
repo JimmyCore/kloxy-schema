@@ -1,4 +1,4 @@
-//! Demo sheet for the check "Kanaltexte" (C3a): adds sheet 50 with four sensors L01.TF21…TF24, each
+//! Demo sheet for the check "Kanaltexte": adds sheet 50 with four sensors L01.TF21…TF24, each
 //! wired to an I/O box that was copied with the text of TF21, plus one box without a device.
 //!
 //! `cargo run -p msformat --example chandemo -- <project.ewf (a copy!)> <Elektrotechnik.ewl>`

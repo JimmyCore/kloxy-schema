@@ -1,4 +1,4 @@
-//! Regeln an einer Stelle (Etappe E2.3c-2, Abschnitt 3.2 in `docs/kloxy-engine-plan.md`).
+//! Regeln an einer Stelle.
 //!
 //! Nach jedem Schritt prüft [`check`] den neuen Stand gegen die Regeln, gleich ob er von der Maus, aus dem Menü oder von
 //! einem Werkzeug der KI kam. Verletzt der Schritt eine Regel, nimmt der Aufrufer ihn ganz zurück und zeigt die
@@ -20,7 +20,7 @@ pub enum Rule {
     /// Vom Nutzer gesperrt (`mod.lock`): bleibt, wo und wie es ist. Texte eines Geräts, die das Programm führt
     /// (Kennzeichen, Klemmennummern, Typ), dürfen sich ändern; die Lage, die Form und freie Texte nicht.
     Locked,
-    /// Ausserhalb der Seite: Das Blatt ist die Seite, daneben gibt es keinen Platz (Entscheid des Nutzers 2026-12-07).
+    /// Ausserhalb der Seite: Das Blatt ist die Seite, daneben gibt es keinen Platz.
     /// Was eine alte Datei schon neben dem Blatt hat, bleibt, solange es sich nicht bewegt.
     OffSheet,
 }

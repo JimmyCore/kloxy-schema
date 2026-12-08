@@ -1,4 +1,4 @@
-//! Article with connection picture (plan `docs/cad-kern-plan.md` C2): giving a device its article
+//! Article with connection picture: giving a device its article
 //! writes the article type and the terminal labels of the article onto the device.
 //!
 //! The terminals of the article are in the order of the pins of the electrical symbol (the order of

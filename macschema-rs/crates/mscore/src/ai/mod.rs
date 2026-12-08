@@ -1,4 +1,4 @@
-//! KI im Kern (T5). Agenten, Systemprompt und Plan stammen aus msedit (UI-frei übernommen); die Agentenschleife ist neu:
+//! KI im Kern. Agenten, Systemprompt und Plan stammen aus msedit (UI-frei übernommen); die Agentenschleife ist neu:
 //! ereignisgetrieben statt pro Bildschirmbild abgefragt. Der Kern-Thread ruft `poll_ai` alle paar Millisekunden auf,
 //! solange eine Anfrage läuft, und meldet jede Änderung über den Zähler `rev` (die Oberfläche holt dann das Zustandsbild).
 //!
@@ -6,7 +6,7 @@
 //!
 //! Chat der Spalte (Anhänge, Modellwahl, Internet, Quellen): `chat.rs`. Sprache (Aufnahme-Rechnung, Erkennung, Sprechtext): `voice.rs`.
 //!
-//! Nicht dabei (T5): Delegieren an parallele Helfer.
+//! Nicht dabei: Delegieren an parallele Helfer.
 
 pub mod access;
 pub mod agents;
@@ -65,7 +65,7 @@ pub struct AiRuntime {
     pub saved_fp: HashMap<u64, u64>,
     /// Projektordner, deren Liste neu geschrieben werden muss
     pub index_dirty: BTreeSet<String>,
-    /// Tagessumme der Kosten (K4)
+    /// Tagessumme der Kosten
     pub day: day::Ledger,
     /// das Echtzeit-Gespräch läuft: Meldungen der Zentrale gehen an die Oberfläche (`dispatch.rs`)
     pub voice_live: bool,

@@ -1,4 +1,4 @@
-//! Tagessumme und Tagesgrenze der KI-Kosten (K4, docs/ki-agenten-konzept.md 3.7).
+//! Tagessumme und Tagesgrenze der KI-Kosten.
 //!
 //! Der Zähler läuft über alle Aufträge und Projekte und steht in `%APPDATA%\SchemaGPT\auftraege\heute.json`. Ein Tag
 //! beginnt um Mitternacht Ortszeit: die Oberfläche meldet den Versatz zur UTC ([`Workspace::ai_set_clock`]), der Kern hat

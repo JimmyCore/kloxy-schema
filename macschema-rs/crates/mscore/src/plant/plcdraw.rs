@@ -1,4 +1,4 @@
-//! SPS im Schema, dargestellt wie verteilte Geräte nach IEC 61082-1 (Überarbeitung 2026-11-29, docs/sps-plan.md):
+//! SPS im Schema, dargestellt wie verteilte Geräte nach IEC 61082-1:
 //!
 //! - **Station** (`SPC…`): Hauptdarstellung der CPU mit einer Zeile je Steckplatz. Jede Zeile zeigt auf die
 //!   Kartenübersicht der gesteckten Karte („-A1.3 PCD3.W340  /31.2“).
@@ -8,7 +8,7 @@
 //!   Kennzeichen wie die Karte (mit Anlage und Ort der Karte, IEC 81346): die Box kommt in den Platz ihres Kanals,
 //!   bekommt die Klemmennummern von dort und zeigt den Ort der Übersicht.
 //!
-//! Die Zeichnung gilt (2026-12-01): SPS und Karte sind an ihr Symbol gebunden (`Station::sym`, `Placed::sym`), ihr
+//! Die Zeichnung gilt: SPS und Karte sind an ihr Symbol gebunden (`Station::sym`, `Placed::sym`), ihr
 //! Kennzeichen kommt aus dem Blatt (auch nach Pfad), ihr Typ aus dem Symbol (Tauschen im Schema). Ein gelöschtes
 //! Symbol nimmt seine Karte mit; ein neues (gesetzt, eingefügt, Rückgängig) wird übernommen ([`follow_drawing`] nach
 //! jeder Änderung, [`on_open`] beim Öffnen). Eine Karte steckt von selbst nur in der einzigen passenden SPS; nie

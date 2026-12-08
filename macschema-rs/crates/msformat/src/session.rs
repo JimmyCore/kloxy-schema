@@ -323,7 +323,7 @@ impl Session {
         }
     }
 
-    /// Eine Lese-Kopie für einen Arbeiter-Thread (Tempo-Plan P2): dieselben Blätter (geteilt, `Arc`), eine Kopie der
+    /// Eine Lese-Kopie für einen Arbeiter-Thread: dieselben Blätter (geteilt, `Arc`), eine Kopie der
     /// Projektdatei und dieselben Zwischenspeicher. Was die Kopie rechnet (Netze, Kanalbericht, Blatt-Fakten, Modelle),
     /// findet danach auch das Original, solange es denselben Stand hat. Mit derselben Symbolsuche, ohne Speicherzustand:
     /// zum Lesen, nicht zum Ändern oder Speichern.
@@ -411,7 +411,7 @@ impl Session {
         self.cached_model(num).map(|m| m.1)
     }
 
-    /// Geräte und Darstellungen des Projekts (Regel M3), aus dem Zwischenspeicher, solange die Projektdatei denselben
+    /// Geräte und Darstellungen des Projekts, aus dem Zwischenspeicher, solange die Projektdatei denselben
     /// Stand hat (`main_gen`). Leer für ein einzelnes Blatt.
     pub fn devices(&self) -> std::sync::Arc<kxmodel::Devices> {
         let Some(p) = self.project() else { return Default::default() };

@@ -2,7 +2,7 @@
 //!
 //! What exists in the company: aggregate types with their target data points (AKS), products,
 //! later typicals. The files live in the company folder (`Katalog/`, a network drive is fine).
-//! Projects link to entries by id; see `docs/katalog-prinzipschema-plan.md`.
+//! Projects link to entries by id.
 //!
 //! - [`model`] entries, parameters, data point templates
 //! - [`store`] folder, atomic saving, change log (no delete, only deprecate)

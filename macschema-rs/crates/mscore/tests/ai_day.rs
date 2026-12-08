@@ -1,4 +1,4 @@
-//! K4 (docs/ki-agenten-konzept.md 3.6–3.7): Tagessumme, Tagesgrenze, Angaben je Auftrag für den Leitstand.
+//! Tagessumme, Tagesgrenze, Angaben je Auftrag für den Leitstand.
 //! Anfragen gehen an einen Mini-Server auf 127.0.0.1, der nacheinander feste Antworten gibt und die Anfragen zurückmeldet.
 
 use msai::{AiConfig, ProviderConfig, ProviderKind};

@@ -1,4 +1,4 @@
-// Reiter „Artikel“ (Plan docs/symbolbibliothek-plan.md, S6): der Artikelstamm der Firma als eine Tabelle. Der Katalog
+// Reiter „Artikel“: der Artikelstamm der Firma als eine Tabelle. Der Katalog
 // ist der Stamm (Aggregate und Elektroartikel), die Artikeldaten von EWF stehen mit ihrer Herkunft daneben und werden
 // beim ersten Ändern in den Katalog übernommen. Doppelklick ändert eine Zelle; Einlesen (Excel, CSV, BMEcat) geht über
 // denselben Assistenten wie im Katalog, Ausgeben als CSV, Excel oder BMEcat.

@@ -1,4 +1,4 @@
-//! Geräte des Projekts und ihre Darstellungen (Regel M3, `docs/kloxy-engine-plan.md` 3.6).
+//! Geräte des Projekts und ihre Darstellungen.
 //!
 //! Ein Gerät (`Device`) ist ein Kennzeichen im Projekt: `-K1` mit Ort und Anlage. Es erscheint in Darstellungen
 //! (`PlacementInfo`) auf einem oder mehreren Blättern: die Spule im Stromlaufplan, ihre Kontakte als Teilsymbole, der

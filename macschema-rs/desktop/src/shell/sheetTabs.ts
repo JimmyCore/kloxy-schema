@@ -1,4 +1,4 @@
-// Speicher der Blatt-Tabs (docs/tabs-plan.md): Zustand nach `sheet/tabs.ts`, gemerkt je Projekt im Browserspeicher
+// Speicher der Blatt-Tabs: Zustand nach `sheet/tabs.ts`, gemerkt je Projekt im Browserspeicher
 // (`sg.tabs`, Schlüssel = Pfad des Schemas). Folgt der Blattliste: ein neues Projekt bringt seine gemerkten Tabs,
 // Tabs von entfernten Blättern gehen zu.
 

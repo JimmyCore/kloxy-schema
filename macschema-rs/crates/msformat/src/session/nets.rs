@@ -11,7 +11,7 @@
 //! (`…Kle…`), two-pole cable cores (`…Kab…`) and interruption points
 //! (`lAbb_*`, joined with their counterpart).
 //!
-//! **Einmal je Stand** (Tempo-Plan P4): `Session::potentials` hält die Blattnetze je Blatt und Blatt-Stand und die
+//! **Einmal je Stand**: `Session::potentials` hält die Blattnetze je Blatt und Blatt-Stand und die
 //! Potentiale je Projektstand. Nach einer Änderung baut nur das geänderte Blatt sein Netz neu; wer danach fragt
 //! (Nachlauf, Navigator, Befunde, E/A-Liste), bekommt dieselben Potentiale.
 
@@ -299,7 +299,7 @@ fn build_nets(g: &mut PageGraph) {
     }
 }
 
-/// Leiter und Netze eines Blatts aus seinem Graphen (Regel M4): Die Stücke eines Leiters stossen an glatten Knicken
+/// Leiter und Netze eines Blatts aus seinem Graphen: Die Stücke eines Leiters stossen an glatten Knicken
 /// aneinander (genau zwei Enden, kein Anschluss, kein Punkt, kein Durchgangspunkt, keine Leitung, die dort durchläuft);
 /// an jedem anderen Punkt endet ein Leiter, und was dort ist, sagt sein Ende. Netze und ihre Teile sind die des Graphen.
 pub fn conductors(g: &PageGraph) -> (Vec<kxmodel::Conductor>, Vec<kxmodel::Net>, HashMap<ElementId, usize>) {

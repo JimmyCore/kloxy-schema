@@ -1,4 +1,4 @@
-//! Skripte der KI (Etappe E4): `run_script` führt ein TypeScript-Skript aus (`kxscript`). Jedes Werkzeug, das der
+//! Skripte der KI: `run_script` führt ein TypeScript-Skript aus (`kxscript`). Jedes Werkzeug, das der
 //! Agent hat und das im Vorschlag bleibt (`Reach::Sheet`), ist darin `kx.<name>(args)` und geht denselben Weg wie ein
 //! einzelner Aufruf (`run_ruled`: Modus, Bereich, Regeln). Das ganze Skript ist ein Schritt des Vorschlags: bricht es
 //! ab, ist nichts geändert, und die Meldung nennt die Zeile.
@@ -31,7 +31,7 @@ pub(crate) fn in_scripts(name: &str) -> bool {
     name != "run_script" && register::info(name).is_some_and(|i| i.reach == Reach::Sheet)
 }
 
-/// Die Typdatei der Skripte (`docs/kloxy.d.ts`) für alle Werkzeuge, die ein Skript nehmen kann.
+/// Die Typdatei der Skripte (`docs/reference/kloxy.d.ts`) für alle Werkzeuge, die ein Skript nehmen kann.
 pub fn script_types() -> String {
     let specs: Vec<(&'static str, String, Value)> = msproject::agent_tools::tools()
         .iter()

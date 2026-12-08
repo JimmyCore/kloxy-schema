@@ -11,7 +11,7 @@
 //! * **Gerät**: `dev.type` (Artikeltyp aus Artikeldaten und Katalog wählen), `dev.article` (Produkt des Katalogs zuweisen:
 //!   Typ und Anschlussbezeichnungen) und `dev.aux` (Hilfskontaktblock einem anderen Schütz zuordnen). Jeder Befehl ist ein
 //!   Rückgängig-Schritt und wirkt auf das gewählte Gerät.
-//! * **Symbolsuche** (Plan S8.5): `find_articles` findet Artikel nach Typ, Artikelnummer, Hersteller, Bezeichnung und
+//! * **Symbolsuche**: `find_articles` findet Artikel nach Typ, Artikelnummer, Hersteller, Bezeichnung und
 //!   Gruppe (dieselbe Logik wie die Typwahl), je mit dem Symbol, das `tool.place.article` an den Zeiger hängt.
 
 use crate::base::args::{bare, get, parse_args};
@@ -645,7 +645,7 @@ pub struct TypeCand {
     pub price: Option<f64>,
 }
 
-/// Ein Artikel als Treffer der Symbolsuche (Explorer, Einfg; Plan S8.5).
+/// Ein Artikel als Treffer der Symbolsuche (Explorer, Einfg).
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct ArtHit {
     pub typ: String,
@@ -986,7 +986,7 @@ impl Workspace {
         self.book.symbol_of_group(group).ok_or_else(|| format!("Kein Symbol der Artikelgruppe {} in den Bibliotheken.", group.trim()))
     }
 
-    /// Artikel für die Symbolsuche (Plan S8.5): Katalog und Artikeldaten nach Typ, Artikelnummer, Hersteller,
+    /// Artikel für die Symbolsuche: Katalog und Artikeldaten nach Typ, Artikelnummer, Hersteller,
     /// Bezeichnung und Gruppe ([`article_matches`]), die besten zuerst, je mit dem Symbol, das «Setzen» nimmt.
     pub fn find_articles(&mut self, query: &str, max: usize, src: &ArtSources) -> Vec<ArtHit> {
         if query.trim().is_empty() {

@@ -1,13 +1,13 @@
-//! Umkehrbare Änderung (Etappe E2.3b): was zwischen zwei Ständen der Sitzung geschah, nach Kennungen statt als ganzer
+//! Umkehrbare Änderung: was zwischen zwei Ständen der Sitzung geschah, nach Kennungen statt als ganzer
 //! Stand. Je geändertem Blatt nur die Objekte, die neu, weg oder anders sind, und die Zeichenreihenfolge als Liste von
 //! Kennungen; dazu Blätter, die dazukamen oder wegfielen, und die Projektdatei, wenn sie sich geändert hat.
 //!
 //! `Delta::revert` führt vom späteren Stand zum früheren (Rückgängig), `Delta::apply` zurück (Wiederholen). Ein
 //! Rückgängig-Schritt hält damit nur, was er geändert hat, nicht eine Kopie jedes geänderten Blatts, und er kann sagen,
-//! was er zurücknimmt (`Delta::changes`). Die Kennungen sind fest (E2.1): Ein Objekt, das Rückgängig zurückbringt, hat
+//! was er zurücknimmt (`Delta::changes`). Die Kennungen sind fest: Ein Objekt, das Rückgängig zurückbringt, hat
 //! wieder seine Kennung, und keine neue Kennung trifft je eine alte.
 //!
-//! Rückgängig und Wiederholen führen zusammen (Etappe E2.3c-3, `merge`): Hat seither ein anderer am selben Blatt
+//! Rückgängig und Wiederholen führen zusammen (`merge`): Hat seither ein anderer am selben Blatt
 //! gearbeitet (der Vorschlag der KI neben der Arbeit des Nutzers), nimmt `revert` nur diese Änderung zurück und lässt
 //! die des anderen stehen. Was beide geändert haben, bleibt, wie es jetzt ist; `revert` und `apply` zählen es.
 
@@ -431,7 +431,7 @@ mod tests {
         assert_eq!(ids.iter().filter(|i| **i == n.as_u32()).count(), 1);
     }
 
-    /// E2.3c-3: Die KI ändert, danach arbeitet ein anderer am selben Blatt und an der Projektdatei weiter. Ihre Änderung
+    /// Die KI ändert, danach arbeitet ein anderer am selben Blatt und an der Projektdatei weiter. Ihre Änderung
     /// zurücknehmen lässt seine stehen.
     #[test]
     fn revert_takes_back_only_this_change() {

@@ -1,9 +1,9 @@
-//! Register der Werkzeuge der Agenten-Laufzeit (Etappe E3.1b): Ablauf, Typicals, Symbolbibliotheken, Artikelstamm und
+//! Register der Werkzeuge der Agenten-Laufzeit: Ablauf, Typicals, Symbolbibliotheken, Artikelstamm und
 //! Listen. Sie brauchen den ganzen Arbeitsbereich (Bibliotheken, Firmenordner, Vorschlag), nicht nur das Schema; darum
 //! liegen sie hier und nicht in `msproject::agent_tools`. Beide Register sind gleich gebaut (`msproject::sdk::Spec`):
 //! Werkzeugliste der KI, Recht, Name im Verlauf, Team und Ausführung kommen aus einer Stelle.
 //!
-//! `run_command` steht hier, die Befehle selbst im Register des Kerns (`crate::commands::COMMANDS`, Etappe E3.3); welche
+//! `run_command` steht hier, die Befehle selbst im Register des Kerns (`crate::commands::COMMANDS`); welche
 //! die KI nehmen darf, steht dort je Befehl. Noch ausserhalb: `run_agents` (nur der Leiter) und die Werkzeuge der
 //! Zentrale (`dispatch`).
 
@@ -30,7 +30,7 @@ pub(crate) struct Call<'w> {
 /// Die Werkzeuge der Laufzeit.
 pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
     vec![
-        // Ablauf (K2): Rückfrage und Plan haben alle Agenten, auch die, die nur lesen
+        // Ablauf: Rückfrage und Plan haben alle Agenten, auch die, die nur lesen
         Spec::new(
             "ask_user",
             "Fragt den Nutzer, wenn eine Angabe fehlt, die du weder aus dem Blatt, dem Firmenstandard noch einem Datenblatt ableiten kannst. Der Nutzer sieht die Frage als Karte mit Knöpfen; die Antwort kommt als Ergebnis zurück. Eine Frage zugleich, kurz und gezielt, mit 2–4 Antworten zur Auswahl, wenn es sie gibt.",
@@ -63,7 +63,7 @@ pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
             |c: &mut Call, a: BuildTypicals| c.w.ai_build_typicals(c.si, a),
         )
         .word("Typicals"),
-        // Symbolbibliotheken (S7); die Suche hier, weil sie Firmenordner, Begleitdatei und Blattart des Auftrags kennt
+        // Symbolbibliotheken; die Suche hier, weil sie Firmenordner, Begleitdatei und Blattart des Auftrags kennt
         Spec::new(
             "search_symbols",
             "Sucht Symbole nach Name, Kennung, Art oder Fachbegriff (z. B. 'motor', 'pumpe', 'ls', 'schütz', 'ETM005', '-M' für den Kennbuchstaben). Liefert bis zu 20 Treffer mit Fachgruppe; Symbole der eigenen Bibliotheken ('own': true) und der Blattart stehen vorne und gehen vor. Hat ein Symbol Varianten (Schütz -10/-01/-11, LS 1L/3L), steht die Familie einmal da, mit 'family' und 'variants' (Kennung und Name je Variante): wähle die passende Kennung daraus. Mehrere Begriffe in EINEM Aufruf mit 'queries' (je bis 8 Treffer unter 'results').",
@@ -102,7 +102,7 @@ pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
         )
         .reach(Reach::Lasting)
         .word("Symbole ausgeben"),
-        // Artikelstamm (S6): schreibt gleich, kein Vorschlag
+        // Artikelstamm: schreibt gleich, kein Vorschlag
         Spec::new(
             "search_article_master",
             "Sucht im Artikelstamm der Firma (Katalog) und in den Artikeldaten der Hersteller nach Wörtern in Hersteller, Typ, Artikelnummer, Bezeichnung, Artikelgruppe, Lieferant, ETIM. Liefert je Artikel 'id', Herkunft, Preis mit Stand, Status. Leere Suche: alle (höchstens 40).",
@@ -165,7 +165,7 @@ pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
         )
         .reach(Reach::Lasting)
         .word("Preisliste einlesen"),
-        // Listen (S5): was das Schema ändert, geht in den Vorschlag
+        // Listen: was das Schema ändert, geht in den Vorschlag
         Spec::new(
             "read_list",
             "Liest die Listen des Projekts. Ohne 'kind': Listenarten, Listenblätter und ob deren Zeilen für alle Einträge reichen. Mit 'kind' (geraete, stueck, klemmen, kabel, eingabe, bauteile, anlagen): Kopf, welche Spalten sich ändern lassen ('editable' mit 'field') und die Zeilen mit 'syms' (die Geräte der Zeile) und Blatt. 'query' filtert nach Wörtern in den Zellen (höchstens 60 Zeilen).",
@@ -194,7 +194,7 @@ pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
         .word("Listen ausgeben"),
         // Befehle des Programms; Beschreibung und erlaubte Ids je Recht setzt `prompt::tool_specs`
         Spec::new("run_command", "Führt einen Befehl des Programms aus.", Need::DrawOrTag, |c: &mut Call, a: RunCommand| c.w.ai_run_command(c.si, a)).word("Befehl"),
-        // Skripte (E4): viele gleichartige Schritte in einem Aufruf
+        // Skripte: viele gleichartige Schritte in einem Aufruf
         Spec::new(
             "run_script",
             "Führt ein kurzes TypeScript-Skript aus, in dem jedes deiner Werkzeuge kx.<name>(args) ist (gleiche Argumente, Ergebnis als Objekt, ein Fehler wirft eine Ausnahme). Nimm es, wenn ein Auftrag viele gleichartige Schritte hat: mehrere Blätter, Schleifen über Geräte, viele Verbindungen, Lesen und danach Handeln. Ein Skript ist ein Schritt: bricht es ab, ist nichts geändert, und die Meldung nennt die Zeile. Gib mit return zurück, was du wissen musst (z. B. Kennzeichen, Blätter), nicht ganze Blätter. Nicht im Skript: Rückfragen, Plan, Symbole einlesen, Artikelstamm, Ausgaben in Dateien. Grenzen: 120 s, 400 Aufrufe.",

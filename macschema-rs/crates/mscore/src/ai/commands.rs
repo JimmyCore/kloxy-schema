@@ -1,10 +1,10 @@
-//! Befehle als Werkzeug der KI (Z1, docs/ki-agenten-konzept.md 9.5): `run_command` ruft dieselben Befehle des Registers auf
+//! Befehle als Werkzeug der KI: `run_command` ruft dieselben Befehle des Registers auf
 //! wie Menüband, Befehlszeile und Strg+K (Entscheid E5), aber nur die, die im Register für die KI freigegeben sind
 //! (`crate::commands::COMMANDS`, `AiUse`). Wenige Aufrufe statt hunderte, und das Ergebnis ist das der geprüften Befehle,
 //! nicht von Hand gezeichnet.
 //!
 //! Regeln:
-//! - Die Angaben sind getippt (`RunCommand`, Etappe E3.3): Ziel, Startnummer, Stelle … statt `leiste=-X1;start=1`. Eine
+//! - Die Angaben sind getippt (`RunCommand`): Ziel, Startnummer, Stelle … statt `leiste=-X1;start=1`. Eine
 //!   Angabe, die der Befehl nicht kennt, ist ein Fehler, der sagt, was er nimmt.
 //! - Der Befehl läuft im Vorschlag des Auftrags (gibt es keinen, wird er angelegt). Seine Rückgängig-Schritte gehen darin
 //!   auf: Übernehmen ist weiter ein Schritt, Verwerfen nimmt alles zurück.

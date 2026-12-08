@@ -1,4 +1,4 @@
-//! Listen als Tabellen zum Bearbeiten (Plan `docs/symbolbibliothek-plan.md`, S5): Geräteliste, Stückliste, Klemmenplan,
+//! Listen als Tabellen zum Bearbeiten: Geräteliste, Stückliste, Klemmenplan,
 //! Kabelliste mit dem Verweis jeder Zeile auf ihre Geräte. Eine Liste ist eine Sicht auf das Projekt: eine Änderung in
 //! der Tabelle ruft dieselbe Kernfunktion wie die Eigenschaften im Blatt (`set_object_text`, `type_apply`), und die
 //! Listenblätter folgen (`refresh_lists`). Dazu: fehlende Listenblätter ergänzen, Excel-Ausgabe, Reihenfolge des

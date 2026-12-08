@@ -1,4 +1,4 @@
-//! Aggregat-Kette (P2): aus einem Fühler im Prinzipschema in einem Schritt Klemmen, Kabel und Feldgerät im Stromlaufplan,
+//! Aggregat-Kette: aus einem Fühler im Prinzipschema in einem Schritt Klemmen, Kabel und Feldgerät im Stromlaufplan,
 //! Gerät mit Anlage, Funktion und AKS, Prinzip-Symbol als Teilsymbol des Geräts. Ein Rückgängig-Schritt.
 
 use mscore::{exec, exec_arg, InputEv, Tool, Workspace};

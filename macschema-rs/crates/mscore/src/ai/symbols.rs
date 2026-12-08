@@ -1,4 +1,4 @@
-//! Symbole ein- und ausgeben als Werkzeuge der KI (Plan `docs/symbolbibliothek-plan.md`, S7). Dieselbe Logik wie das
+//! Symbole ein- und ausgeben als Werkzeuge der KI. Dieselbe Logik wie das
 //! Fenster „Symbole einlesen“ und das Kontextmenü des Explorers (`crate::symbol_io`); hier nur Eingabe und Antwort.
 //!
 //! - `list_symbol_libraries`: alle geladenen Bibliotheken in ihrer Reihenfolge mit Name, Ordner, Sektoren, Gruppen, Zahl,

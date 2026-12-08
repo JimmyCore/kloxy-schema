@@ -1,4 +1,4 @@
-//! Die Auswahl hält feste Kennungen (Etappe E2.2): Wird davor etwas gelöscht, bleibt dasselbe Gerät gewählt, nur
+//! Die Auswahl hält feste Kennungen: Wird davor etwas gelöscht, bleibt dasselbe Gerät gewählt, nur
 //! seine Plätze in der Zeichenreihenfolge rücken nach. Am Beispielprojekt Mehrzweckhalle Nord.
 
 use mscore::Workspace;

@@ -1,4 +1,4 @@
-//! Der Artikelstamm als Werkzeuge der KI (Plan `docs/symbolbibliothek-plan.md`, S6). Dieselben Funktionen wie der
+//! Der Artikelstamm als Werkzeuge der KI. Dieselben Funktionen wie der
 //! Reiter „Artikel“ (`crate::articles`); hier nur Eingabe und Antwort.
 //!
 //! - `search_article_master`: Artikel des Katalogs und der Artikeldaten nach Wörtern suchen (liest nur).

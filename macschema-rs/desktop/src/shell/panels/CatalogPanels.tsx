@@ -607,7 +607,7 @@ interface SaveState {
 const wordList = (t: string) => t.split(/[,;]/).map((w) => w.trim()).filter(Boolean);
 
 /** Einordnung eines Symbols: Fachgruppe im Explorer und eigene Suchwörter (Begleitdatei `Symbole/einordnung.json` im
- *  Firmenordner, Plan S8.1). Gilt für jedes Symbol, auch aus fremden Bibliotheken, deren Ordner unberührt bleibt. */
+ * Firmenordner). Gilt für jedes Symbol, auch aus fremden Bibliotheken, deren Ordner unberührt bleibt. */
 function PlaceEdit({ id }: { id: string }) {
   const [fach, setFach] = useState<FachInfo[]>([]);
   const [p, setP] = useState<SymPlace | null>(null);

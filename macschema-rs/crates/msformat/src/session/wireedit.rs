@@ -598,7 +598,7 @@ impl Session {
         self.move_with_wires_slots(num, &moved, d, route, auto_dots);
     }
 
-    /// Wie `move_with_wires`, mit Plätzen eben gesetzter Objekte (bis E2.3). Returns where every object index ends up
+    /// Wie `move_with_wires`, mit Plätzen eben gesetzter Objekte. Returns where every object index ends up
     /// (None = removed).
     pub fn move_with_wires_slots(&mut self, num: i64, moved: &[usize], d: P, route: &dyn Fn(P, P, bool) -> Vec<P>, auto_dots: bool) -> Vec<Option<usize>> {
         let plan = self.plan_move_attached_slots(num, moved, d, route);

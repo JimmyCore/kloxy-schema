@@ -1,4 +1,4 @@
-//! Verbinden nach Namen (Etappe E3.2): `-K1:13` → `-X1:5`, oder an eine Schiene (`L+`). Wer verbindet, nennt Anschlüsse, nicht Koordinaten; den Weg
+//! Verbinden nach Namen: `-K1:13` → `-X1:5`, oder an eine Schiene (`L+`). Wer verbindet, nennt Anschlüsse, nicht Koordinaten; den Weg
 //! legt die Engine ([`crate::linemode::route_clear`]): um Geräte herum, andere Leitungen nur kreuzend, fremde Anschlüsse
 //! und Punkte meidend, im Zeichenrahmen. Danach prüft sie am Modell, dass der neue Leiter genau die beiden Anschlüsse
 //! verbindet und kein anderes Netz berührt; sonst bleibt das Blatt, wie es war.

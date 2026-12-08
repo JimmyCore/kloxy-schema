@@ -2,7 +2,7 @@
 //!
 //! Klemmen-Werkzeug, Feldabgang, Einfügen auf Netzschienen, Bauteile-Leiste, Schnellauswahl und die KI-Werkzeuge
 //! fragen hier nach ihrem Symbol, statt selbst in den Bibliotheken zu suchen. So setzt jeder Weg dieselbe Klemme
-//! (Plan `docs/symbolbibliothek-plan.md`, Abschnitt 3.2).
+//!.
 //!
 //! Reihenfolge der Auflösung: die Wahl im Firmenstandard (`Standard::symbol_roles`, Rolle → Symbol-Id), dann die
 //! Vorgaben der Rolle (eigene Firmensymbole zuerst, dann Grundsymbole), dann ein Rückfall über Art und Wörter im Namen

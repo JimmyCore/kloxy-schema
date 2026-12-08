@@ -1,5 +1,4 @@
-//! EWF eigene SPS-Darstellung lesen (gemessen an einem echten Anwenderschema, docs/sps-plan.md
-//! „Umbau 2026-12-01“):
+//! EWF eigene SPS-Darstellung lesen (gemessen an einem echten Anwenderschema):
 //!
 //! * Karte = Hauptsymbol `MMod_D` mit Kennzeichen und Typ;
 //! * je Kanal eine Zeile `lMod_NNN` (NNN = Kanal), `mod` = Karte, `sym` = Box;

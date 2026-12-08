@@ -1,4 +1,4 @@
-//! Antwort auf Eingaben über die Brücke (Tempo-Plan P5, `mscore::wire::InputWire`): unveränderte grosse Felder kommen
+//! Antwort auf Eingaben über die Brücke (`mscore::wire::InputWire`): unveränderte grosse Felder kommen
 //! leer, die Oberfläche setzt sie aus der letzten Antwort ein. Eingesetzt ergibt sich genau die volle Antwort. Am
 //! Beispielprojekt: ganzes Blatt wählen und ziehen.
 

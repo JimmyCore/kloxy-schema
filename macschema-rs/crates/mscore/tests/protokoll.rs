@@ -1,4 +1,4 @@
-//! Etappe E2.3: Jedes ändernde Werkzeug der KI ist eine Transaktion. Sein Ergebnis nennt die Operationen (`changes`,
+//! Jedes ändernde Werkzeug der KI ist eine Transaktion. Sein Ergebnis nennt die Operationen (`changes`,
 //! je Zeile mit Handle), der Vorschlag zählt Neues, Gelöschtes und Geändertes aus den Operationen, und Verwerfen nimmt
 //! alles zurück. Am Beispielprojekt Mehrzweckhalle Nord, ohne Symbolbibliothek.
 

@@ -1,4 +1,4 @@
-//! Kennzeichnung „Nach Pfad“ (Plan `docs/eigenstaendig-durchgaengig-plan.md`, Etappe 3): das Kennzeichen eines Geräts
+//! Kennzeichnung „Nach Pfad“: das Kennzeichen eines Geräts
 //! und einer Klemmenleiste ergibt sich aus Blatt, Kennbuchstabe und Pfad, wie es im Elektroschema üblich ist:
 //! `-101M2` = Motor auf Blatt 101, Pfad 2; die Klemmenleiste darüber `-101X2`. Das Muster ist einstellbar
 //! ([`DEFAULT_PATTERN`], z.B. `{bk}{blatt}{pfad}` für `-M1012`). Stehen mehrere gleiche auf einem Pfad, bekommen sie

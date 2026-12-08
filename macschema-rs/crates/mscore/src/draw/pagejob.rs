@@ -1,4 +1,4 @@
-//! Das Bild eines Blatts ausserhalb des Kern-Threads (Tempo-Plan P2). Nach einer Änderung lädt die Oberfläche die
+//! Das Bild eines Blatts ausserhalb des Kern-Threads. Nach einer Änderung lädt die Oberfläche die
 //! geänderten Blätter neu; Zeichenliste und Kodierung kosten je Blatt 20–25 ms. Der Kern gibt dafür nur eine Lese-Kopie
 //! heraus (`Workspace::page_job`), gerechnet wird daneben, und die Zeichenliste kommt danach in den Zwischenspeicher
 //! (`Workspace::take_page`). Eingaben warten so nicht auf das Bild.

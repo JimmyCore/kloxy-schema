@@ -1,4 +1,4 @@
-//! Netze einmal je Stand (Tempo-Plan P4, `docs/tempo-plan.md`): ohne Änderung dieselben Potentiale und derselbe
+//! Netze einmal je Stand: ohne Änderung dieselben Potentiale und derselbe
 //! Kanalbericht, nach einer Änderung baut nur das geänderte Blatt sein Netz neu, und das Ergebnis ist dasselbe wie frisch
 //! gerechnet. Am Beispielprojekt Mehrzweckhalle Nord.
 

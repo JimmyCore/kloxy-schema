@@ -1,4 +1,4 @@
-//! Etappe E2.5, Regel M3: Gerät und Darstellung getrennt. Das Geräteverzeichnis des Projekts (`Session::devices`) und
+//! Gerät und Darstellung getrennt. Das Geräteverzeichnis des Projekts (`Session::devices`) und
 //! die Modelle der Blätter erzählen dieselbe Geschichte: Jede Darstellung auf einem Blatt steht im Verzeichnis, auf
 //! diesem Blatt; jedes Gerät hat so viele Darstellungen mit Kennzeichen, wie EWF zählt (`used`).
 

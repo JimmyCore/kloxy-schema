@@ -1,4 +1,4 @@
-//! Rollen der Symbole (`msproject::roles`, Plan `docs/symbolbibliothek-plan.md` S2): Klemmen-Werkzeug, Schnellauswahl,
+//! Rollen der Symbole (`msproject::roles`): Klemmen-Werkzeug, Schnellauswahl,
 //! Feldabgang und das KI-Werkzeug `place_field_feeder` setzen dieselbe Klemme, und zwar die, die der Firmenstandard
 //! für die Rolle gewählt hat. Am Beispielprojekt Mehrzweckhalle Nord, mit eigenem Firmenordner (eigener Prozess: der
 //! Firmenordner gilt für das ganze Programm).

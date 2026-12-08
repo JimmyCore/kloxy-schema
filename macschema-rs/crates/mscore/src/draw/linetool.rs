@@ -1,4 +1,4 @@
-//! Leitungswerkzeug und Hover, Etappe 4 (docs/zeichnen-komfort-plan.md):
+//! Leitungswerkzeug und Hover:
 //!
 //! - die Marken der Leitungsvorschau (Verbindungspunkt, Ende am Anschluss, Start, Kreuzung): sie kommen aus derselben Regel
 //!   wie das Zeichnen (`msformat::session::nets::plan_wires_on`, die Regel hinter `add_wire`), die Vorschau ist also genau der Klick;

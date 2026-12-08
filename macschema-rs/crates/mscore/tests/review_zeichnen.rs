@@ -1,4 +1,4 @@
-//! Regressionstests aus der zweiten Begutachtung (2026-11-27): Verschieben mit Schienen und Stichen, Anschluss auf Anschluss,
+//! Regressionstests aus der zweiten Begutachtung: Verschieben mit Schienen und Stichen, Anschluss auf Anschluss,
 //! Einbinden mit Abzweig, gemischte Auswahl, Abzweigpunkte, Knick ziehen, Hover an einem T, Doppelklick-Schutz.
 
 use mscore::{exec, exec_arg, InputEv, Workspace};

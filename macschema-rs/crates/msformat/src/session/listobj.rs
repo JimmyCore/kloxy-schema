@@ -1,4 +1,4 @@
-//! Eigene Listenblätter (Plan `docs/symbolbibliothek-plan.md`, B4): ein Listenobjekt (`Obj List`) wird hier selbst
+//! Eigene Listenblätter: ein Listenobjekt (`Obj List`) wird hier selbst
 //! gebaut, auf ein Blatt mit dem Formular der Firma gesetzt und füllt die Zeichenfläche über dem Schriftfeld. Keine
 //! fremde Vorlage nötig. Die Spalten sind die Schlüssel, die auch EWF kennt (`crate::lists`), mit eigenen Titeln und
 //! Breiten; die Zeilen setzt danach `refresh_lists`.

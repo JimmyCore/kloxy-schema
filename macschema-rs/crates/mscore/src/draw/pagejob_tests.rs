@@ -1,4 +1,4 @@
-//! Bild eines Blatts neben dem Kern (Tempo-Plan P2): auf einer Lese-Kopie in einem anderen Thread gerechnet, gleich wie
+//! Bild eines Blatts neben dem Kern: auf einer Lese-Kopie in einem anderen Thread gerechnet, gleich wie
 //! im Kern, und die Zeichenliste kommt nur in den Zwischenspeicher, solange sie zum Stand passt. Am Beispielprojekt.
 
 use crate::workspace::Workspace;

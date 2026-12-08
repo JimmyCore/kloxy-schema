@@ -1,4 +1,4 @@
-//! Arten der Symbole für den Symbol-Editor (Plan `docs/symbolbibliothek-plan.md` 4.2, B9): je Art die Objektart im
+//! Arten der Symbole für den Symbol-Editor (B9): je Art die Objektart im
 //! Format, der Kennbuchstabe, die Pflichtfelder und wie viele Anschlüsse sie hat. Dazu je Art eine Vorlage
 //! ([`template`]) mit Rahmen, Anschlüssen und Feldern an den Stellen, die Werkzeuge, Kontaktspiegel und Listen
 //! erwarten; der Zeichner ändert nur noch die Grafik.

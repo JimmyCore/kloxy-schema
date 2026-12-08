@@ -1,4 +1,4 @@
-//! The drawing of a symbol as a list of shapes (plan `docs/cad-kern-plan.md` C6, symbol editor).
+//! The drawing of a symbol as a list of shapes (symbol editor).
 //!
 //! The `stream` of a symbol is a sequence of drawing commands with *sticky* style lines (`lsize`,
 //! `lkind`, `fkind` … stay in effect until set again, see `style`). Shapes make it editable:

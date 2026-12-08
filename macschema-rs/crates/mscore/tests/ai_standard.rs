@@ -1,4 +1,4 @@
-//! Z0 (docs/ki-agenten-konzept.md): Die KI arbeitet mit dem Firmenstandard. Die Werkzeuge `check_standard` und `fix_standard`
+//! Die KI arbeitet mit dem Firmenstandard. Die Werkzeuge `check_standard` und `fix_standard`
 //! kennen ihn, das Prüf-Tor sperrt bei neuen Standard-Befunden, und `get_page` liest sparsam (Übersicht, Ausschnitt).
 //! Der Firmenordner gilt für den ganzen Prozess, darum läuft der Standard-Teil in einem Test.
 

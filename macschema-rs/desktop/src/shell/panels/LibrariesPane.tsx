@@ -1,4 +1,4 @@
-// Einstellungen › Bibliotheken (Plan S8.4): alle Symbolbibliotheken in ihrer Reihenfolge mit Name, ein/aus und Zahl.
+// Einstellungen › Bibliotheken: alle Symbolbibliotheken in ihrer Reihenfolge mit Name, ein/aus und Zahl.
 // Die Reihenfolge gilt in Suche, Explorer und KI; eine ausgeschaltete wird nirgends angeboten, ihre Symbole bleiben
 // gesetzt. Fremde Symbole mit eigener Fassung (gleiche Art, Anschlüsse und Name) blendet der Kern aus. Die Logik liegt im
 // Kern (`mscore::symlibs`); hier stehen Liste und Knöpfe. Das Fachgebiet (Elektro, Prinzip) gilt statt des Namens: so
