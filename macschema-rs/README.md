@@ -24,7 +24,7 @@ npm install
 npm run build                                   # Oberfläche
 cd ..
 cargo build --release -p msdesk --features tauri/custom-protocol
-target\release\msdesk.exe "C:\…\Schema.ewf"     # Projekt direkt öffnen (ohne Argument: leer starten)
+target\release\kloxy.exe "C:\…\Schema.ewf"     # Projekt direkt öffnen (ohne Argument: leer starten)
 
 cd desktop; npx tauri build --bundles msi       # Installer: target\release\bundle\msi\kloxy.ai_<Version>_x64_en-US.msi (unsigniert)
 cargo test --workspace                          # Kern- und Formattests
@@ -92,5 +92,5 @@ cargo run --release -p msformat --example render  -- "…\0011.ewd" out "…\mai
 cargo run --release -p msformat --example rewrite -- "…\0011.ewd"     # Round-Trip-Prüfung
 ```
 
-Prüfstand für die Oberfläche (Entwickler): `msdesk.exe <Projekt> --top --page N` mit WebView2-Debugport 9222, Skripte
+Prüfstand für die Oberfläche (Entwickler): `kloxy.exe <Projekt> --top --page N` mit WebView2-Debugport 9222, Skripte
 steuern über `window.__sg`.

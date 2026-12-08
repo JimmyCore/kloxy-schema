@@ -17,7 +17,7 @@ pub fn start_page(p: State<'_, StartPage>) -> Option<i64> {
     p.0
 }
 
-/// Ausgewertete Kommandozeile: `msdesk [Schema.ewf] [--bench Ergebnis.json] [--top] [--page N]`.
+/// Ausgewertete Kommandozeile: `kloxy [Schema.ewf] [--bench Ergebnis.json] [--top] [--page N]`.
 pub struct Cli {
     pub project: Option<PathBuf>,
     pub bench: Option<PathBuf>,

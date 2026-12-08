@@ -2,7 +2,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ALL_ID, activateTab, attachTab, closeTab, detachTab, docked, initialTabs, loadTabs, moveTab, openTab, pruneTabs, retargetTab, saveTabs, setTabRect, stepTab } from "../src/sheet/tabs.ts";
+import { ALL_ID, activateTab, attachTab, closeTab, detachTab, docked, duplicateTab, initialTabs, loadTabs, moveTab, openTab, pruneTabs, retargetTab, saveTabs, setTabRect, stepTab } from "../src/sheet/tabs.ts";
 
 const pages = (s: ReturnType<typeof initialTabs>) => s.tabs.map((t) => t.page);
 const activePage = (s: ReturnType<typeof initialTabs>) => s.tabs.find((t) => t.id === s.active)?.page;
@@ -15,7 +15,7 @@ test("Kennungen bleiben eindeutig, auch nach einem Wechsel des Blatts", () => {
   assert.equal(new Set(s.tabs.map((t) => t.id)).size, s.tabs.length);
 });
 
-test("öffnen: neben dem aktiven, aktiv; doppelt öffnen macht nur aktiv", () => {
+test("öffnen: neben dem aktiven, aktiv; ein Blatt darf zweimal offen sein", () => {
   let s = openTab(initialTabs(), 210);
   s = openTab(s, 101);
   assert.deepEqual(pages(s), [null, 210, 101]);
@@ -23,8 +23,13 @@ test("öffnen: neben dem aktiven, aktiv; doppelt öffnen macht nur aktiv", () =>
   s = openTab(s, 5);
   assert.deepEqual(pages(s), [null, 5, 210, 101], "neben dem aktiven Tab");
   s = openTab(s, 210);
-  assert.deepEqual(pages(s), [null, 5, 210, 101], "kein zweiter Tab");
-  assert.equal(activePage(s), 210);
+  assert.deepEqual(pages(s), [null, 5, 210, 210, 101], "zweiter Tab mit demselben Blatt");
+  assert.equal(s.active, s.tabs[2].id);
+  const first = s.tabs[3].id;
+  s = duplicateTab(s, first);
+  assert.deepEqual(pages(s), [null, 5, 210, 210, 210, 101], "duplizieren: gleich rechts daneben");
+  assert.equal(s.active, s.tabs[4].id);
+  assert.equal(duplicateTab(s, ALL_ID), s, "alle Blätter gibt es nur einmal");
 });
 
 test("schliessen: Nachbar wird aktiv, «alle Blätter» bleibt", () => {
@@ -61,19 +66,20 @@ test("verschieben: vor einen Tab oder ans Ende, «alle Blätter» bleibt vorne",
   assert.equal(moveTab(s, ALL_ID, null), s, "«alle Blätter» bleibt");
   assert.equal(moveTab(s, a, "x"), s, "unbekanntes Ziel");
   assert.equal(activePage(moveTab(s, a, null)), 3, "der aktive Tab bleibt aktiv");
-  assert.deepEqual(saveTabs(moveTab(s, a, null)).pages, [2, 3, 1], "Reihenfolge wird gemerkt");
+  assert.deepEqual(saveTabs(moveTab(s, a, null)).tabs.map((t) => t.page), [2, 3, 1], "Reihenfolge wird gemerkt");
 });
 
-test("Blatt-Tab springt auf ein anderes Blatt; hatte ein anderer Tab es, geht der zu", () => {
+test("Blatt-Tab springt auf ein anderes Blatt; die anderen Tabs bleiben", () => {
   let s = openTab(openTab(initialTabs(), 1), 2);
   const id = idOf(s, 2);
   s = retargetTab(s, id, 7);
   assert.deepEqual(pages(s), [null, 1, 7]);
   assert.equal(activePage(s), 7);
   assert.equal(idOf(s, 7), id, "derselbe Tab, dieselbe Ansicht");
-  s = retargetTab(s, idOf(s, 7), 1);
-  assert.deepEqual(pages(s), [null, 1]);
-  assert.equal(activePage(s), 1);
+  s = retargetTab(s, id, 1);
+  assert.deepEqual(pages(s), [null, 1, 1], "auch auf ein Blatt, das schon offen ist");
+  assert.equal(s.active, id);
+  assert.equal(retargetTab(s, id, 1), s, "dasselbe Blatt: derselbe Zustand");
   assert.deepEqual(retargetTab(s, ALL_ID, 3), s, "alle Blätter wechselt nie");
 });
 
@@ -89,7 +95,7 @@ test("speichern und laden je Projekt", () => {
   let s = openTab(openTab(openTab(initialTabs(), 4), 9), 2);
   s = activateTab(s, idOf(s, 9));
   const saved = JSON.parse(JSON.stringify(saveTabs(s)));
-  assert.deepEqual(saved, { pages: [4, 9, 2], active: 9 });
+  assert.deepEqual(saved, { tabs: [{ page: 4 }, { page: 9 }, { page: 2 }], active: 1 });
   const back = loadTabs(saved, [2, 4, 9]);
   assert.deepEqual(pages(back), [null, 4, 9, 2]);
   assert.equal(activePage(back), 9);
@@ -98,6 +104,11 @@ test("speichern und laden je Projekt", () => {
   assert.equal(fewer.active, ALL_ID);
   assert.deepEqual(loadTabs(null, [1]), initialTabs());
   assert.deepEqual(loadTabs({ pages: "x" }, [1]), initialTabs());
+  assert.deepEqual(loadTabs({ tabs: [null, { page: "x" }] }, [1]), initialTabs());
+  const twice = openTab(openTab(initialTabs(), 4), 4);
+  const back2 = loadTabs(JSON.parse(JSON.stringify(saveTabs(twice))), [4]);
+  assert.deepEqual(pages(back2), [null, 4, 4], "dasselbe Blatt zweimal");
+  assert.equal(back2.active, back2.tabs[2].id, "der zweite war aktiv");
 });
 
 test("lösen: Tab verlässt die Leiste, Nachbar wird aktiv; andocken macht ihn wieder aktiv", () => {
@@ -113,7 +124,6 @@ test("lösen: Tab verlässt die Leiste, Nachbar wird aktiv; andocken macht ihn w
   assert.equal(s.active, ALL_ID, "weiterschalten überspringt den gelösten Tab");
   s = closeTab(s, idOf(s, 1));
   assert.equal(s.active, ALL_ID);
-  assert.deepEqual(openTab(s, 2), s, "öffnen eines gelösten Blatts: Fenster nach vorne, Leiste bleibt");
   s = setTabRect(s, id, { x: 50, y: 60, w: 800, h: 600 });
   assert.equal(setTabRect(s, id, { x: 50, y: 60, w: 800, h: 600 }), s, "gleiche Lage: derselbe Zustand");
   s = attachTab(s, id);
@@ -122,14 +132,14 @@ test("lösen: Tab verlässt die Leiste, Nachbar wird aktiv; andocken macht ihn w
   assert.deepEqual(s.tabs.find((t) => t.id === id)!.rect, { x: 50, y: 60, w: 800, h: 600 }, "Lage bleibt für das nächste Lösen");
 });
 
-test("gelöster Tab springt auf ein Blatt, das in der Leiste aktiv war", () => {
+test("gelöster Tab springt auf ein Blatt, das in der Leiste aktiv ist: beide bleiben", () => {
   let s = openTab(openTab(initialTabs(), 1), 2);
   const id = idOf(s, 1);
   s = detachTab(s, id);
   assert.equal(activePage(s), 2);
   s = retargetTab(s, id, 2);
-  assert.deepEqual(pages(s), [null, 2]);
-  assert.equal(s.active, ALL_ID, "der aktive Tab ging zu, der gelöste wird nicht aktiv");
+  assert.deepEqual(pages(s), [null, 2, 2]);
+  assert.equal(activePage(s), 2, "der Tab der Leiste bleibt aktiv");
   assert.equal(s.tabs[1].win, true);
 });
 
@@ -137,10 +147,18 @@ test("gelöste Tabs und Fensterlage speichern und laden", () => {
   let s = openTab(openTab(initialTabs(), 4), 9);
   s = detachTab(s, idOf(s, 9), { x: 1, y: 2, w: 3, h: 4 });
   const saved = JSON.parse(JSON.stringify(saveTabs(s)));
-  assert.deepEqual(saved, { pages: [4, 9], active: 4, wins: [9], rects: { "9": { x: 1, y: 2, w: 3, h: 4 } } });
+  assert.deepEqual(saved, { tabs: [{ page: 4 }, { page: 9, win: true, rect: { x: 1, y: 2, w: 3, h: 4 } }], active: 0 });
   const back = loadTabs(saved, [4, 9]);
   assert.deepEqual(back.tabs.map((t) => [t.page, !!t.win]), [[null, false], [4, false], [9, true]]);
   assert.deepEqual(back.tabs[2].rect, { x: 1, y: 2, w: 3, h: 4 });
   assert.equal(activePage(back), 4);
-  assert.deepEqual(loadTabs({ pages: [9], active: 9, wins: [9], rects: { "9": { x: "a" } } }, [9]).tabs[1], { id: "t1", page: 9, win: true }, "aktiv gemerkt, aber gelöst; Lage unbrauchbar");
+  assert.deepEqual(loadTabs({ tabs: [{ page: 9, win: true, rect: { x: "a" } }], active: 0 }, [9]).tabs[1], { id: "t1", page: 9, win: true }, "aktiv gemerkt, aber gelöst; Lage unbrauchbar");
+});
+
+test("frühere Form (ein Blatt je Tab) lädt weiter", () => {
+  const old = { pages: [4, 9, 2], active: 2, wins: [9], rects: { "9": { x: 1, y: 2, w: 3, h: 4 } } };
+  const s = loadTabs(old, [2, 4, 9]);
+  assert.deepEqual(s.tabs.map((t) => [t.page, !!t.win]), [[null, false], [4, false], [9, true], [2, false]]);
+  assert.deepEqual(s.tabs[2].rect, { x: 1, y: 2, w: 3, h: 4 });
+  assert.equal(activePage(s), 2);
 });

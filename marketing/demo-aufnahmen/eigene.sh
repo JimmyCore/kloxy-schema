@@ -5,7 +5,7 @@ S=/c/Users/ANDRIN~1.WIT/AppData/Local/Temp/claude/f593cf91cd78d559/100b2bcc-1bc2
 R=/c/Users/andrin.witschi/Desktop/ki-eplanung/macschema-rs
 cd $S/rec
 node -e "import('./instanz.mjs').then(m=>m.beende())"
-cp $S/target/release/msdesk.exe $S/app/bin/msdesk.exe || exit 1
+cp $S/target/release/kloxy.exe $S/app/bin/msdesk.exe || exit 1
 node p2.mjs > p2.log 2>&1; tail -3 p2.log
 node staende.mjs > staende.log 2>&1; tail -2 staende.log
 echo "--- Symbole Stand 3 (nur FE, FH, SP erlaubt):"

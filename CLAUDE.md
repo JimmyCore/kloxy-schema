@@ -110,5 +110,5 @@ decided: [`docs/STATUS.md`](docs/STATUS.md), rules for docs: [`docs/README.md`](
 
 ## Building
 
-- Release: in `macschema-rs\desktop` run `npx tauri build` (gives `target\release\msdesk.exe` and the MSI). First check
-  whether `msdesk` is running; do not close the user's running app without asking.
+- Release: in `macschema-rs\desktop` run `npx tauri build` (gives `target\release\kloxy.exe` and the MSI). First check
+  whether `kloxy` (formerly `msdesk`) is running; do not close the user's running app without asking.

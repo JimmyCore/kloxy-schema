@@ -11,12 +11,12 @@
 import { emitTo, listen } from "@tauri-apps/api/event";
 import type { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { addPeer, handle, onPanelFocus, removePeer } from "../dock/bridge";
-import { createWindow, focusWindow, placeWindow } from "../dock/windows";
+import { createWindow, placeWindow } from "../dock/windows";
 import type { SheetController } from "../sheet";
 import type { WinRect } from "../sheet/tabs";
 import { store, view } from "../state";
 import { activate, activateDocked, wireSheet } from "./SheetArea";
-import { attachSheetTab, closeSheetTab, onTabFocusRequest, setSheetTabRect, SHEET_WIN_SIZE, sheetTabs } from "./sheetTabs";
+import { attachSheetTab, closeSheetTab, setSheetTabRect, SHEET_WIN_SIZE, sheetTabs } from "./sheetTabs";
 import { pack } from "./sheetWire";
 
 /** Nachricht ans Fenster: Methode der Ansicht aufrufen oder Feld setzen. */
@@ -215,10 +215,6 @@ export async function startSheetWindows() {
   onPanelFocus((label, focused) => {
     const w = byLabel(label);
     if (w && focused && view.sheet !== w.proxy) activate(w.proxy);
-  });
-  onTabFocusRequest((id) => {
-    const w = wins.get(id);
-    if (w) void focusWindow(w.label);
   });
   sheetTabs.subscribe(reconcile);
   reconcile();
