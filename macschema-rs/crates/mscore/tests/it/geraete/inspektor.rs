@@ -1,9 +1,12 @@
 //! Tests des Inspektors im Kern: Abschnitte zur Auswahl und die Änderungsbefehle mit je einem Rückgängig-Schritt.
 //! Arbeitet nur mit einer Kopie des Beispielprojekts Schema_A3 (Elektro 10–13, 15).
 
+use mscatalog::Author;
+use mscatalog::Catalog;
 use mscore::inspector::inspect_full;
 use mscore::{exec, exec_arg, InputEv, Workspace};
 use msformat::draw::Prim;
+use std::path::PathBuf;
 
 /// Arbeitskopie der Mehrzweckhalle Nord; als `proj` halten, beim Drop wird sie gelöscht.
 fn work_copy(tag: &str) -> kxtest::Projekt {
@@ -46,6 +49,20 @@ fn select_device(w: &mut Workspace, page: i64) {
 
 fn undo_all(w: &mut Workspace) {
     while exec(w, "edit.undo").ok {}
+}
+
+fn temp(tag: &str) -> PathBuf {
+    let d = std::env::temp_dir().join(format!("mscore-t8-t-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    d
+}
+
+fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
+    let proj = work_copy(tag);
+    let w = Workspace::open(proj.path());
+    assert!(w.is_open(), "{:?}", w.error);
+    (w, proj)
 }
 
 #[test]
@@ -296,4 +313,36 @@ fn changes_with_a_stale_selection_signature_are_refused() {
     assert!(!r.ok && r.message.contains("Auswahl hat sich geändert"), "{}", r.message);
     assert!(exec_arg(&mut w, "obj.text", Some(&format!("{i};seite=12\nNeu"))).ok);
     assert!(exec_arg(&mut w, "obj.style", Some(&format!("obj={i};seite=12;attr=tsize;wert=20"))).ok);
+}
+
+#[test]
+fn dev_type_with_a_stale_selection_signature_is_refused() {
+    let (mut w, _p) = open("devtype");
+    let cat = temp("devtype-cat").join("Katalog");
+    Catalog::init_with_seed(&cat, &Author("Test".into())).unwrap();
+    // Schütz -102Q4 gewählt; die Signatur nennt Kennungen, wie die Oberfläche sie bekommt
+    let id = |w: &Workspace, tag: &str| w.session.as_ref().unwrap().model(102).unwrap().devices.iter().find(|d| d.tag().trim_start_matches('-') == tag).expect(tag).symbol;
+    let (a, b, c) = (id(&w, "102Q2"), id(&w, "102Q4"), id(&w, "102Q6"));
+    w.select_ids(102, [b]);
+    let sym = w.device_detail().expect("Gerät gewählt").sym.as_i64();
+    let typ = move |w: &Workspace| w.session.as_ref().unwrap().project().and_then(|p| p.sym(sym)).and_then(|r| r.get_str("typ")).unwrap_or_default().trim().to_string();
+    let before = typ(&w);
+    // der Dialog sah eine andere Auswahl (Objekt) oder ein anderes Blatt
+    for sig in [format!("seite=102;obj={a}"), format!("seite=101;obj={b}"), format!("seite=102;obj={b},{c}")] {
+        let r = exec_arg(&mut w, "dev.type", Some(&format!("{sig};typ=STALE 1;katalog={}", cat.display())));
+        assert!(!r.ok && r.message.contains("Auswahl hat sich geändert"), "{sig}: {}", r.message);
+    }
+    assert_eq!(typ(&w), before, "nichts geändert");
+    assert!(!w.flags().can_undo);
+    // dev.article und dev.aux prüfen ebenfalls
+    let r = exec_arg(&mut w, "dev.article", Some(&format!("seite=102;obj=1;produkt=x;katalog={}", cat.display())));
+    assert!(!r.ok && r.message.contains("Auswahl hat sich geändert"), "{}", r.message);
+    // stimmt die Signatur (Reihenfolge egal), gilt der Befehl; ohne Signatur wie bisher
+    assert!(w.selection_matches(102, &[b]) && !w.selection_matches(102, &[a]) && !w.selection_matches(101, &[b]));
+    let r = exec_arg(&mut w, "dev.type", Some(&format!("seite=102;obj={b};typ=NEUTYP 1;katalog={}", cat.display())));
+    assert!(r.ok, "{}", r.message);
+    assert_eq!(typ(&w), "NEUTYP 1");
+    let r = exec_arg(&mut w, "dev.type", Some(&format!("typ=NEUTYP 2;katalog={}", cat.display())));
+    assert!(r.ok, "{}", r.message);
+    assert_eq!(typ(&w), "NEUTYP 2");
 }

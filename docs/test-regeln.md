@@ -74,10 +74,13 @@ Bereiche, jeder Bereich ist ein Ordner mit `mod.rs`, darin eine Datei je Funktio
 Kleinbuchstaben, deutsch, ein Begriff der Funktion (`klemmen.rs`, nicht `klemmen_fixes.rs` oder `review4.rs`); in
 `mod.rs` des Bereichs eintragen.
 
-Verboten sind Dateien nach Arbeitsrunde, Begutachtung, Datum oder Etappe. Es gibt noch solche aus früheren Runden,
-die nach Funktion aufgeteilt werden: `zeichnen/bugjagd.rs`, `zeichnen/review3.rs`, `zeichnen/review_zeichnen.rs`,
-`zeichnen/workspace.rs`, `kern/review_fixes2.rs`, `kern/hardening_t8.rs`. **Dort nichts Neues ablegen.** Wer einen
-Test daraus ändert, verschiebt ihn in die Datei seines Themas.
+Verboten sind Dateien nach Arbeitsrunde, Begutachtung, Datum oder Etappe. Übrig ist noch `zeichnen/workspace.rs`
+(Sammeldatei des Zeichnens, 1300 Zeilen): **dort nichts Neues ablegen**; wer einen Test daraus ändert, verschiebt ihn
+in die Datei seines Themas (`setzen`, `leitung`, `griffe`, `verschieben`, `hilfslinien`, `verbinden`, `auswahl`,
+`treffer`, `vorschau_klick` …).
+
+Gemeinsame Hilfen eines Bereichs stehen in einem eigenen Modul des Bereichs, z. B. `zeichnen/hilfe.rs` (Arbeitskopie
+mit vergrössertem Blatt 102, Ereignisse, Objekte des Testblatts; `use super::hilfe::*;`), nicht kopiert in jeder Datei.
 
 Ein Fehler, der behoben wird, bekommt seinen Test bei der Funktion, die fehlerhaft war (ein Fehler beim Einfügen in
 `zeichnen/zwischenablage.rs`), mit einem Satz zum Fehler im Kommentar. Der Ort richtet sich nicht nach der Runde, in der
@@ -182,9 +185,10 @@ Eine laufende App zum Testen bekommt eigenes `APPDATA` und `WEBVIEW2_USER_DATA_F
 - **Ablehnung testen.** Zu jedem Befehl und Werkzeug der KI auch der Fall, der abgelehnt wird, mit der Fachmeldung.
 - **Werkzeuge der KI** über das Register und den Weg des Programms aufrufen (`run_logged` bzw. die Hilfe `Fx` in
   `agent_tools_tests.rs`), nicht die innere Funktion. Jedes Werkzeug hat einen Test an der Mehrzweckhalle.
-- **Kein `thread::sleep`.** Auf einen Zustand warten, mit Frist. Zeitfenster (z. B. Pfeiltasten zu einem
-  Rückgängig-Schritt) wo möglich mit eingespeister Zeit prüfen statt mit echter Wartezeit. Unter Last laufen viele Tests
-  gleichzeitig.
+- **Kein `thread::sleep`.** Auf einen Zustand warten, mit Frist. Unter Last laufen viele Tests gleichzeitig: eine
+  Frist ist nur ein Schutz gegen Hänger und grosszügig (KI-Tests: `ki::ANSWER_TIMEOUT`, 120 s), nie eine Aussage.
+  Zeitfenster (z. B. Pfeiltasten zu einem Rückgängig-Schritt) mit gesetztem Alter prüfen
+  (`Workspace::set_nudge_age`), nie damit, dass zwei Aufrufe schnell genug hintereinander kommen.
 - **Meldungen in `assert!`** sagen, was erwartet war, und zeigen den Wert: `assert!(r.ok, "{}", r.message)`.
 - **Keine Ausgabe als Prüfung.** `println!` zum Messen ist erlaubt, ersetzt aber nie ein `assert!`.
 

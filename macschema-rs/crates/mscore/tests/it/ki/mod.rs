@@ -12,6 +12,7 @@ mod befehle;
 mod chat;
 mod listen;
 mod messlatte;
+mod pfade;
 mod protokoll;
 mod skripte;
 mod standard;

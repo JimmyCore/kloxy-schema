@@ -26,7 +26,7 @@ der Engine in `docs/kloxy-engine-plan.md`. Mit dem Nutzer Deutsch (Schweiz, ohne
   `-Schnell` ohne Tests. Erst wenn die Stufe vor dem Commit durchläuft, ist etwas fertig.
 - **Wer Tests schreibt oder ändert, liest zuerst `docs/test-regeln.md`** (verbindlich: Ablauf, Testarten, wohin ein Test
   gehört, Daten, Sperrklinken). Kurz: vorher suchen, ob es den Test gibt; ein Testprogramm je Crate
-  (`tests/it/<bereich>/<thema>.rs`), Datei nach Funktion, nie nach Runde (`review…`, `bugjagd` nichts Neues);
+  (`tests/it/<bereich>/<thema>.rs`), Datei nach Funktion, nie nach Runde (`review…`, `bugjagd`, `loop…`);
   Einstellungen nur mit `SettingsHere::enter()`; Fachtests auf der Mehrzweckhalle über
   `kxtest::Projekt::mehrzweckhalle(tag)` (als `_p` halten), `Schema_A3` nur für die EWF-Kompatibilität in `msformat`;
   fehlende Daten laut, nie still überspringen; Firmenordner nur mit `CompanyDirHere::enter`; über 5 s ist `tief_…`;

@@ -1,6 +1,7 @@
 //! Tests der Projekt-Gruppe (Modul `projdata`): Projektdaten, Firmenprofil, Übersetzen, Raster, Einstellungen.
 //! Arbeitet nur mit einer Kopie des Beispielprojekts; der Firmenordner liegt immer in einem Temp-Ordner.
 
+use mscore::exec;
 use mscore::projdata;
 use mscore::{CommandOut, InputEv, Workspace};
 use std::path::{Path, PathBuf};
@@ -68,6 +69,36 @@ fn check_undo_step(w: &mut Workspace, run: impl FnOnce(&mut Workspace) -> Comman
     assert!(w.redo());
     assert_eq!(after, all_bytes(w));
     r
+}
+
+fn temp(tag: &str) -> PathBuf {
+    let d = std::env::temp_dir().join(format!("mscore-rf2-t-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    d
+}
+
+/// Ein Punkt auf einem wählbaren Gerät (geschlossener Pfad mit Objekt) von Blatt `page`.
+fn device_point(w: &mut Workspace, page: i64) -> [f64; 2] {
+    use msformat::draw::Prim;
+    let items = w.page_items(page);
+    let ok = w.selectable(page);
+    for it in items.iter() {
+        if let (Some(o), Prim::Path { pts, closed: true, .. }) = (it.obj, &it.prim) {
+            if ok(o) && pts.len() >= 4 {
+                return pts[0];
+            }
+        }
+    }
+    panic!("kein Gerät auf Blatt {page}");
+}
+
+fn select_device(w: &mut Workspace, page: i64) -> [f64; 2] {
+    let p = device_point(w, page);
+    w.input(ev("down", page, p[0], p[1]));
+    w.input(ev("up", page, p[0], p[1]));
+    assert!(!w.selection.is_empty());
+    p
 }
 
 // ------------------------------------------------------------------ Projektdaten
@@ -409,4 +440,58 @@ fn commands_need_an_open_schema() {
         let r = f(&mut w, Some("anwenden"));
         assert!(!r.ok, "{}", r.message);
     }
+}
+
+#[test]
+fn an_unreadable_company_list_is_never_taken_over_and_stays_as_it_is() {
+    use mscore::articles::{article_table, migrate_company_list, ArtSources, MIGRATED};
+    let dir = temp("art-guard");
+    let src = ArtSources { company_dir: Some(dir.clone()), catalog_dir: Some(dir.join("Katalog")), ..Default::default() };
+    let file = dir.join("schemagpt-preise.csv");
+    // die Liste ist kaputt (keine Typ-Spalte): nichts übernommen, nichts gemerkt, die Tabelle meldet es
+    let broken = "Name;Wert\r\nx;1\r\n";
+    std::fs::write(&file, broken).unwrap();
+    let err = migrate_company_list(&src).unwrap_err();
+    assert!(err.contains("nicht lesbar"), "{err}");
+    let t = article_table(&src);
+    assert!(t.error.as_deref().unwrap_or("").contains("Typ"), "{:?}", t.error);
+    assert!(!dir.join("Katalog").join(MIGRATED).exists());
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), broken, "die Datei ist unverändert");
+    // repariert: einmal übernommen, danach nie wieder
+    std::fs::write(&file, "Typ;Preis\r\nZ1;5\r\n").unwrap();
+    assert!(migrate_company_list(&src).unwrap().unwrap().contains("1 neu"));
+    assert!(migrate_company_list(&src).unwrap().is_none());
+    assert!(file.is_file(), "die Datei bleibt als Sicherung");
+}
+
+#[test]
+fn save_as_keeps_going_when_the_extras_cannot_be_copied_and_spares_a_sibling_of_the_other_kind() {
+    let proj = work_copy("saveas2");
+    let orig = proj.path().to_path_buf();
+    let mut w = Workspace::open(&orig);
+    // Sperre, damit es Zusatzdaten gibt
+    select_device(&mut w, 102);
+    assert!(exec(&mut w, "mod.protect").ok);
+    let locked = w.locked_set(102).len();
+    let parent = orig.parent().unwrap().to_path_buf();
+    // Ziel A: am Ort des Zusatzordners liegt eine Datei, das Kopieren der Zusatzdaten schlägt fehl
+    let a = parent.join("KopieA.ewf");
+    std::fs::write(parent.join("KopieA.schemagpt"), "im Weg").unwrap();
+    let r = mscore::exec_arg(&mut w, "file.saveas", Some(a.to_str().unwrap()));
+    assert!(r.ok, "{}", r.message);
+    assert!(r.message.contains("Zusatzdaten"), "die Warnung steht in der Meldung: {}", r.message);
+    assert_eq!(w.path.as_deref(), Some(a.as_path()), "der Pfad zeigt auf die Kopie, nicht aufs Original");
+    assert_eq!(w.session.as_ref().and_then(msproject::kproject::schema_path), Some(a.clone()));
+    assert_eq!(w.locked_set(102).len(), locked, "die Sperren gelten weiter");
+    assert!(!w.flags().dirty);
+    // Ziel B: neben dem Ziel liegt ein gleichnamiges .ewd mit eigenen Zusatzdaten: die bleiben
+    let proj = work_copy("saveas3");
+    let (mut w, b) = (Workspace::open(proj.path()), parent.join("KopieB.ewf"));
+    let sibling_dir = parent.join("KopieB.schemagpt");
+    std::fs::create_dir_all(&sibling_dir).unwrap();
+    std::fs::write(sibling_dir.join("sperren.json"), "{\"pages\":{}}").unwrap();
+    std::fs::write(parent.join("KopieB.ewd"), "x").unwrap();
+    let r = mscore::exec_arg(&mut w, "file.saveas", Some(b.to_str().unwrap()));
+    assert!(r.ok, "{}", r.message);
+    assert_eq!(std::fs::read_to_string(sibling_dir.join("sperren.json")).unwrap(), "{\"pages\":{}}", "der Bestand des .ewd bleibt");
 }

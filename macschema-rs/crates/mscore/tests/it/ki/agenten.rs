@@ -317,6 +317,18 @@ fn open_copy(tag: &str) -> (Workspace, kxtest::Projekt) {
     (w, proj)
 }
 
+/// Arbeitskopie der Mehrzweckhalle Nord; als `proj` halten, beim Drop wird sie gelöscht.
+fn work_copy(tag: &str) -> kxtest::Projekt {
+    kxtest::Projekt::mehrzweckhalle(&format!("review-fixes2-{tag}"))
+}
+
+fn temp(tag: &str) -> PathBuf {
+    let d = std::env::temp_dir().join(format!("mscore-rf2-t-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    d
+}
+
 #[test]
 fn the_pointer_follows_the_tool_calls_of_a_working_agent() {
     let (mut w, _p) = open_copy("pointer");
@@ -377,4 +389,34 @@ fn the_pointer_marks_deleted_and_moved_objects() {
     // gelöscht: der Rahmen stammt von vorher (danach gibt es das Objekt nicht mehr)
     assert!(deleted.rect[2] > deleted.rect[0] && deleted.rect[3] > deleted.rect[1], "{:?}", deleted.rect);
     assert!(w.ai.sessions[0].pointer.shown(true));
+}
+
+#[test]
+fn a_duplicate_of_the_checker_can_be_saved_and_project_agents_follow_save_as() {
+    use mscore::ai::agents::Scope;
+    let proj = work_copy("agents");
+    let orig = proj.path().to_path_buf();
+    let mut w = Workspace::open(&orig);
+    w.ai.store_path = Some(temp("agents-store").join("agenten.json"));
+    // der Prüfer hat (aus einem älteren Speicherstand) keinen Auftrag
+    let pruefer = w.ai.agents.agents.iter().position(|a| a.builtin.is_some()).unwrap();
+    w.ai.agents.agents[pruefer].prompt = String::new();
+    let id = w.ai.agents.agents[pruefer].id;
+    let dup = w.agent_duplicate(id).unwrap();
+    let a = w.ai.agents.get(dup).unwrap().clone();
+    assert!(a.builtin.is_none() && !a.prompt.trim().is_empty(), "das Duplikat hat einen Auftrag: {:?}", a.prompt);
+    // und lässt sich speichern
+    let mut edited = a.clone();
+    edited.desc = "geändert".into();
+    w.agent_update(edited).unwrap();
+    // ein Projekt-Agent folgt dem Schema nach „Speichern unter“
+    let key = orig.to_string_lossy().to_string();
+    let pid = w.agent_create(mscore::ai::agents::Agent { name: "Nur hier".into(), prompt: "Prüfe.".into(), scope: Scope::Project(key.clone()), ..Default::default() }).unwrap();
+    let target = orig.parent().unwrap().join("AgentenKopie.ewf");
+    let r = mscore::exec_arg(&mut w, "file.saveas", Some(target.to_str().unwrap()));
+    assert!(r.ok, "{}", r.message);
+    let new_key = target.to_string_lossy().to_string();
+    assert_eq!(w.ai.agents.get(pid).unwrap().scope, Scope::Project(new_key.clone()));
+    assert!(w.ai.agents.visible(Some(&new_key)).iter().any(|a| a.id == pid), "im neuen Schema sichtbar");
+    assert!(!w.ai.agents.visible(Some(&key)).iter().any(|a| a.id == pid));
 }

@@ -468,6 +468,10 @@ fn block_sidecar_write(w: &Workspace) -> PathBuf {
     tmp
 }
 
+fn bytes(w: &mut Workspace, page: i64) -> Vec<u8> {
+    w.page_bytes(page).0
+}
+
 #[test]
 fn io_sheets_rollt_bei_fehler_der_projektdatei_alles_zurueck_und_legt_keine_doppelblaetter_an() {
     let (mut w, _p) = open_a3("io-sidecar-fail");
@@ -554,4 +558,48 @@ fn listenblaetter_folgen_einem_verschobenen_oder_entfernten_blatt() {
     assert!(!left.contains(&from), "{left:?}");
     assert!(w.undo());
     assert_eq!(w.kp.as_ref().unwrap().table_pages.get("io"), Some(&listed));
+}
+
+#[test]
+fn a_panic_in_a_job_is_caught_and_the_open_step_is_rolled_back() {
+    let proj = work_copy_a3("panic");
+    let mut w = Workspace::open(proj.path());
+    let n0 = count(&w, 12);
+    let before = bytes(&mut w, 12);
+    // zuerst ein ganz normaler, abgeschlossener Schritt: er bleibt
+    exec(&mut w, "tool.line");
+    w.input(ev("down", 12, 300.0, 300.0));
+    w.input(ev("down", 12, 360.0, 300.0));
+    w.input(ev("cancel", 12, 0.0, 0.0));
+    let n1 = count(&w, 12);
+    assert!(n1 > n0);
+    let with_line = bytes(&mut w, 12);
+    assert!(w.flags().can_undo);
+    // dann ein Auftrag, der nach dem Checkpoint etwas ändert und mitten drin abstürzt
+    let r: Result<(), String> = w.run_guarded(|c| {
+        c.checkpoint();
+        c.session.as_mut().unwrap().delete_objects_slots(12, &[3]);
+        panic!("Prüfstand-Absturz");
+    });
+    let msg = r.unwrap_err();
+    assert!(msg.contains("Prüfstand-Absturz") && msg.contains("zurückgenommen"), "{msg}");
+    assert_eq!(count(&w, 12), n1, "der halbfertige Schritt ist zurückgenommen");
+    assert_eq!(bytes(&mut w, 12), with_line, "Blatt neu gezeichnet und wie vorher");
+    // der Verlauf ist heil: ein Rückgängig nimmt die Linie weg, nicht einen halben Schritt
+    assert!(exec(&mut w, "edit.undo").ok);
+    assert_eq!(count(&w, 12), n0);
+    assert_eq!(bytes(&mut w, 12), before);
+    // ein Auftrag ohne Panik liefert sein Ergebnis
+    assert_eq!(w.run_guarded(|c| c.info().pages.len()).unwrap(), 13);
+    // Panik ohne Schritt: nichts zurückgenommen, die Meldung sagt es
+    let msg = w.run_guarded(|_| -> () { panic!("nur so") }).unwrap_err();
+    assert!(msg.contains("nur so") && !msg.contains("zurückgenommen"), "{msg}");
+    // die Wiederholen-Liste eines abgebrochenen Schritts kommt zurück
+    assert!(w.flags().can_redo);
+    let r = w.run_guarded(|c| {
+        c.checkpoint();
+        panic!("noch einmal");
+    });
+    assert!(r.is_err());
+    assert!(w.flags().can_redo, "die Wiederholen-Liste bleibt");
 }

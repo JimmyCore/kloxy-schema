@@ -1,7 +1,7 @@
 //! Tests der Zwischenablage und der Pfeiltasten: Kopieren, Ausschneiden, Einfügen (an der Zeigerstelle und an der
 //! Originalposition), Rückgängig, Pfeilschritte. Arbeitet mit einer Kopie des Beispielprojekts.
 
-use mscore::{exec, exec_arg, Workspace};
+use mscore::{exec, exec_arg, InputEv, Workspace};
 
 /// Fremd (Schema_A3): für die Tests, die die Mehrzweckhalle noch nicht abbildet (Testplan T4).
 fn work_copy_a3(tag: &str) -> kxtest::Projekt {
@@ -27,6 +27,31 @@ fn select_device(w: &mut Workspace, page: i64, tag: &str) {
     w.select(page, (a..=b).collect::<Vec<usize>>());
 }
 
+/// A point on a selectable device of sheet `page` (closed path with an object).
+fn device_point(w: &mut Workspace, page: i64) -> [f64; 2] {
+    use msformat::draw::Prim;
+    let items = w.page_items(page);
+    let ok = w.selectable(page);
+    for it in items.iter() {
+        if let (Some(o), Prim::Path { pts, closed: true, .. }) = (it.obj, &it.prim) {
+            if ok(o) && pts.len() >= 4 {
+                return pts[0];
+            }
+        }
+    }
+    panic!("kein Gerät auf Blatt {page}");
+}
+
+/// Selects some device of sheet `page` by clicking it.
+fn select_any_device(w: &mut Workspace, page: i64) -> [f64; 2] {
+    let p = device_point(w, page);
+    let ev = |kind: &str| InputEv { kind: kind.into(), page, x: p[0], y: p[1], tol: 3.0, shift: false, alt: false, ctrl: false };
+    w.input(ev("down"));
+    w.input(ev("up"));
+    assert!(!w.selection.is_empty());
+    p
+}
+
 fn tags(w: &Workspace, page: i64) -> Vec<String> {
     w.session.as_ref().unwrap().doc(page).unwrap().objects.iter().filter(|o| o.raw_kind() == "sKen").filter_map(|o| o.text()).collect()
 }
@@ -36,6 +61,11 @@ fn corner(w: &Workspace) -> [f64; 2] {
     let doc = w.session.as_ref().unwrap().doc(w.sel_page).unwrap();
     let bb = w.sel().iter().filter_map(|i| doc.objects[*i].bbox()).fold([f64::MAX, f64::MAX, f64::MIN, f64::MIN], |b, c| [b[0].min(c[0]), b[1].min(c[1]), b[2].max(c[2]), b[3].max(c[3])]);
     [bb[0], bb[1]]
+}
+
+/// Arbeitskopie der Mehrzweckhalle Nord; als `proj` halten, beim Drop wird sie gelöscht.
+fn work_copy(tag: &str) -> kxtest::Projekt {
+    kxtest::Projekt::mehrzweckhalle(&format!("review-fixes2-{tag}"))
 }
 
 #[test]
@@ -183,4 +213,28 @@ fn a_new_selection_starts_a_new_nudge_step() {
     assert!(exec_arg(&mut w, "edit.nudge", Some("dx=1")).ok);
     assert!(exec(&mut w, "edit.undo").ok);
     assert_eq!(bytes(&mut w, 11), b1, "anderer Auswahl, eigener Schritt");
+}
+
+#[test]
+fn switching_the_schema_keeps_the_clipboard_and_is_refused_while_the_ai_is_busy() {
+    let proj = work_copy("switch");
+    let mut w = Workspace::open(proj.path());
+    select_any_device(&mut w, 102);
+    assert!(exec(&mut w, "edit.copy").ok);
+    assert!(w.clip_info().is_some());
+    assert!(w.switch_blocker().is_none());
+    // Vorschlag offen oder Anfrage unterwegs: kein Wechsel
+    let zeichner = w.ai.agents.agents.first().unwrap().id;
+    let sid = w.ai_session_for(zeichner).unwrap();
+    w.ai.sessions.iter_mut().find(|s| s.id == sid).unwrap().status = mscore::ai::agents::Status::Running;
+    assert!(w.switch_blocker().unwrap().contains("KI-Anfrage"));
+    w.ai.sessions.iter_mut().find(|s| s.id == sid).unwrap().status = mscore::ai::agents::Status::Ready;
+    assert!(w.switch_blocker().is_none());
+    // Wechsel: die Zwischenablage zieht mit, die Sitzung bleibt
+    let proj = work_copy("switch2");
+    let other = Workspace::open(proj.path());
+    w.replace_with(other);
+    assert!(w.clip_info().is_some(), "die Zwischenablage bleibt");
+    assert!(w.ai.sessions.iter().any(|s| s.id == sid), "ruhende KI-Sitzungen bleiben");
+    assert!(!w.flags().can_undo, "das neue Schema hat einen eigenen Verlauf");
 }

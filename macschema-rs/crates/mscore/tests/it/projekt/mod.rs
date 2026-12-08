@@ -1,5 +1,6 @@
 //! Projekt als Ganzes: Daten, Einstellungen, Struktur, Kennzeichnung, Suche, Verweise, Prüfungen.
 
+mod csv;
 mod daten;
 mod einschalten;
 mod einstellungen;

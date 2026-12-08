@@ -1,11 +1,18 @@
 //! Zeichnen auf dem Blatt: Setzen, Leitungen, Auswahl, Verschieben, Einfügen, Treffer.
 
+mod anschlusspunkte;
 mod auswahl;
-mod bugjagd;
 mod einfuegen;
-mod review3;
-mod review_zeichnen;
+mod griffe;
+mod hilfe;
+mod hilfslinien;
+mod leitung;
+mod schriftfeld;
+mod setzen;
 mod treffer;
+mod verbinden;
+mod verschieben;
 mod vorschau;
+mod vorschau_klick;
 mod workspace;
 mod zwischenablage;

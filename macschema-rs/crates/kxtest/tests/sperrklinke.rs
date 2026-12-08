@@ -21,7 +21,7 @@ const COPY_DIR: usize = 13;
 /// Höchstzahl der Aufrufe von `set_company_dir` in Tests.
 const COMPANY_GLOBAL: usize = 2;
 /// Höchstzahl der Aufrufe `…_a3(` (Tests auf `Schema_A3`) ausserhalb von `msformat`.
-const FOREIGN: usize = 299;
+const FOREIGN: usize = 296;
 
 /// Alle Testdateien: `crates/*/tests/**/*.rs` und `crates/*/src/**/*_tests.rs` (ohne `kxtest` selbst).
 fn test_files() -> Vec<PathBuf> {

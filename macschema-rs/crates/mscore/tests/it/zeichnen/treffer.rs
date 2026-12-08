@@ -1,6 +1,7 @@
 //! Treffer über das Raster je Blatt (Etappe E2.5c): Klick, Hover und «Gerät in der Nähe» suchen in Eimern statt in
 //! allen Grundelementen und finden dasselbe. Am Beispielprojekt Mehrzweckhalle Nord (eigenes Projekt).
 
+use super::hilfe::*;
 use mscore::geometry::{hit, hit_near, item_grid, near, prim_dist};
 use mscore::Workspace;
 use std::path::PathBuf;
@@ -60,4 +61,16 @@ fn hits_through_the_grid_are_the_hits_of_the_full_search() {
     }
     assert!(found * 4 > probes, "die Zeiger treffen oft genug etwas ({found} von {probes})");
     let _ = std::fs::remove_dir_all(dir);
+}
+
+/// Hovering a stub that ends on a rail without a dot: only the stub, and its end on the rail counts as joined.
+#[test]
+fn hover_t_without_dot() {
+    let (mut w, _p) = open("p8");
+    put_line(&mut w, [6000.0, 6004.0], [6200.0, 6004.0]);
+    put_line(&mut w, [6100.0, 6004.0], [6100.0, 6104.0]);
+    let out = w.input(ev("move", 6100.0, 6054.0));
+    assert_eq!(out.hover.len(), 1, "{:?}", out.hover);
+    let marks: Vec<(P, String)> = out.hover_marks.iter().map(|m| (m.p, m.kind.to_string())).collect();
+    assert_eq!(marks, vec![([6100.0, 6004.0], "end_joined".to_string()), ([6100.0, 6104.0], "end_open".to_string())]);
 }
