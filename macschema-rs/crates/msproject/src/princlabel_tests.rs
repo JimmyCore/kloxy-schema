@@ -30,8 +30,8 @@ fn sym_of(s: &Session, range: Vec<kxmodel::ElementId>) -> kxmodel::PlacementId {
     d.objs(&range).into_iter().find_map(|o| (o.raw_kind() == "Symb").then(|| o.raw_int("sym")).flatten()).map(msformat::devices::placement_id).unwrap()
 }
 
-fn rig(name: &str) -> Option<Rig> {
-    let (scratch, dir) = setup(&format!("princlabel-{name}"))?;
+fn rig(name: &str) -> Rig {
+    let (scratch, dir) = setup(&format!("princlabel-{name}"));
     let hlk = Library::open(&vendor().join("MacSchema_Data/Bibliotheken/HLK-Technik.ewl"));
     let elk = Library::open(&vendor().join("MacSchema_Data/Bibliotheken/Elektrotechnik.ewl"));
     let mut s = Session::open(&dir).unwrap();
@@ -50,7 +50,7 @@ fn rig(name: &str) -> Option<Rig> {
     plant.add_numbered("L01", "PU", "001", "Heizgruppenpumpe", "", 0, BTreeMap::new()).unwrap();
     plant.add_numbered("L01", "TF", "021", "Vorlauffühler", "", 0, BTreeMap::new()).unwrap();
     let articles = vec![Article { group: "RNTC".into(), typ: "NTC10".into(), name: "Fühler NTC 10k".into(), maker: "Siemens".into(), fields: vec![] }];
-    Some(Rig { s, plant, articles, pump, sensor, dev, _scratch: scratch })
+    Rig { s, plant, articles, pump, sensor, dev, _scratch: scratch }
 }
 
 fn chan(r: &mut Rig) -> ChanReport {
@@ -79,7 +79,7 @@ fn set_field(r: &mut Rig, kind: &str, text: &str) {
 
 #[test]
 fn the_group_is_made_beside_the_symbol_and_skips_what_has_no_value() {
-    let Some(mut r) = rig("t1") else { return };
+    let mut r = rig("t1");
     let label = make(&mut r, true, "L01.PU01");
     assert_eq!(label.lines.len(), 4);
     assert_eq!(label.lines.iter().filter(|l| !l.text.is_empty()).count(), 2, "AKS and name; no BMK, no article yet");
@@ -93,7 +93,7 @@ fn the_group_is_made_beside_the_symbol_and_skips_what_has_no_value() {
 
 #[test]
 fn lines_follow_the_values_but_never_a_typed_text() {
-    let Some(mut r) = rig("t2") else { return };
+    let mut r = rig("t2");
     let mut labels = vec![make(&mut r, true, "L01.PU01")];
     let rep = follow_now(&mut r, &mut labels, &[]);
     assert_eq!((rep.changed, rep.notes.len()), (0, 0), "nothing to do right after making it: {rep:?}");
@@ -113,7 +113,7 @@ fn lines_follow_the_values_but_never_a_typed_text() {
 
 #[test]
 fn the_group_moves_with_the_symbol_and_lines_that_were_moved_away_are_let_go() {
-    let Some(mut r) = rig("t3") else { return };
+    let mut r = rig("t3");
     let mut labels = vec![make(&mut r, true, "L01.PU01")];
     let before = text_at(&r.s, "L01.PU01").unwrap();
     // move the symbol (with its group of objects)
@@ -149,7 +149,7 @@ fn the_group_moves_with_the_symbol_and_lines_that_were_moved_away_are_let_go() {
 
 #[test]
 fn bmk_and_article_appear_when_the_electrical_device_gets_its_aks() {
-    let Some(mut r) = rig("t4") else { return };
+    let mut r = rig("t4");
     let mut labels = vec![make(&mut r, false, "L01.TF21")];
     assert_eq!(labels[0].lines.iter().filter(|l| !l.text.is_empty()).count(), 2);
     // the electrical sensor gets the AKS and an article: BMK and article name come to the diagram
@@ -167,7 +167,7 @@ fn bmk_and_article_appear_when_the_electrical_device_gets_its_aks() {
 
 #[test]
 fn an_aks_rename_moves_the_group_to_the_new_aggregate_and_undo_is_accepted() {
-    let Some(mut r) = rig("t5") else { return };
+    let mut r = rig("t5");
     let mut labels = vec![make(&mut r, true, "L01.PU01")];
     // the AKS of the pump changes to L01.TF21 (its text was rewritten by the follow of the free texts)
     let idx = r.s.doc(50).unwrap().objects.iter().position(|o| o.text().as_deref() == Some("L01.PU01")).unwrap();
@@ -187,7 +187,7 @@ fn an_aks_rename_moves_the_group_to_the_new_aggregate_and_undo_is_accepted() {
 
 #[test]
 fn removing_and_a_missing_symbol() {
-    let Some(mut r) = rig("t6") else { return };
+    let mut r = rig("t6");
     let mut labels = vec![make(&mut r, true, "L01.PU01")];
     let n = texts(&r.s).len();
     assert_eq!(remove(&mut r.s, &labels[0]), 2);
@@ -245,7 +245,7 @@ fn templates_are_picked_by_symbol_and_old_records_still_read() {
 
 #[test]
 fn the_side_decides_where_the_group_stands_and_a_group_keeps_its_template() {
-    let Some(mut r) = rig("t7") else { return };
+    let mut r = rig("t7");
     let c = chan(&mut r);
     let vals = values_for(&r.s, &r.plant, &c, &r.articles, "L01.PU01");
     let (_, rect) = symb_geometry(&r.s, 50, r.pump).unwrap();
@@ -295,7 +295,7 @@ fn the_company_profile_keeps_the_group_templates() {
 
 #[test]
 fn a_symbol_without_aggregate_gets_a_placeholder_group_that_the_real_one_replaces() {
-    let Some(mut r) = rig("placeholder") else { return };
+    let mut r = rig("placeholder");
     let tpl = starter_template();
     let label = create_placeholder(&mut r.s, 50, r.pump, &tpl, "Pumpe").unwrap();
     assert_eq!(label.aks, "", "the record has no AKS");
@@ -327,7 +327,7 @@ fn a_symbol_without_aggregate_gets_a_placeholder_group_that_the_real_one_replace
 
 #[test]
 fn the_group_stays_clear_of_the_pipes() {
-    let Some(mut r) = rig("pipes") else { return };
+    let mut r = rig("pipes");
     // a company pump: connection points at the middle of the left and right edge
     let (_, spec) = crate::principle::symbols().into_iter().find(|(_, sp)| sp.id == "FHP001").unwrap();
     let file = SymbolFile::parse(&msformat::symwrite::symbol_bytes(&spec)).unwrap();
@@ -354,7 +354,7 @@ fn the_group_stays_clear_of_the_pipes() {
 
 #[test]
 fn the_group_says_where_the_electrical_device_stands() {
-    let Some(mut r) = rig("xref") else { return };
+    let mut r = rig("xref");
     let c = chan(&mut r);
     let v = values_for(&r.s, &r.plant, &c, &r.articles, "L01.PU01");
     assert!(!v.contains_key("verweis.elektro"), "no electrical device yet");

@@ -422,7 +422,7 @@ mod shipped {
     /// Die Grundsymbole von EWF landen fast alle in einer Fachgruppe; «Weitere» bleibt klein (ohne `vendor/` übersprungen).
     #[test]
     fn the_shipped_symbols_mostly_find_a_group() {
-        let Some(lib) = crate::testutil::library() else { return };
+        let lib = crate::testutil::library();
         let idx = crate::agent_tools::build_sym_index(&[lib]);
         let mut count: BTreeMap<&str, usize> = BTreeMap::new();
         for s in &idx {

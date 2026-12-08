@@ -394,7 +394,7 @@ mod tests {
 
     #[test]
     fn connect_units_reads_devices_and_wires_of_a_sheet() {
-        let Some((_b, s)) = crate::testutil::open("connect_units") else { return };
+        let (_b, s) = crate::testutil::open("connect_units");
         let doc = s.doc(11).unwrap();
         let groups = doc.groups();
         let Some(&(a, b)) = groups.iter().find(|(a, b)| (*a..=*b).any(|i| doc.objects[i].raw_kind() == "sAns")) else { return };
@@ -421,7 +421,7 @@ mod tests {
 
     #[test]
     fn arranging_devices_puts_connections_on_the_raster_and_is_stable() {
-        let Some((_b, mut s)) = crate::testutil::open("arrange_devices") else { return };
+        let (_b, mut s) = crate::testutil::open("arrange_devices");
         let none = BTreeSet::new();
         let Some(plan) = plan_arrange_devices(s.doc(11).unwrap(), &none) else { return };
         assert!(!plan.from_selection);

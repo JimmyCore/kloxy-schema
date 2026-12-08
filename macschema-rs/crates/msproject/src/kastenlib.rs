@@ -447,8 +447,9 @@ mod tests {
 
     #[test]
     fn library_keeps_every_pin_of_the_old_symbols() {
-        let (Some(lib), Some(tmp)) = (testutil::library(), Some(std::env::temp_dir().join(format!("sg-kasten-{}", std::process::id())))) else { return };
-        let _ = std::fs::remove_dir_all(&tmp);
+        let lib = testutil::library();
+        let t = kxtest::Temp::new("msproject-kasten");
+        let tmp = t.path().to_path_buf();
         let rep = build(&tmp, &lib).unwrap();
         assert!(rep.pairs.len() >= 10, "{:?}", rep.pairs.len());
         assert_eq!((rep.new_devices, rep.terminals, rep.cables), (8, 12, 7));
@@ -492,7 +493,7 @@ mod tests {
 
     #[test]
     fn a_device_of_the_sample_becomes_a_box_and_keeps_its_wires() {
-        let (Some((_b, dir)), Some(lib)) = (testutil::setup("kasten-swap"), testutil::library()) else { return };
+        let ((_b, dir), lib) = (testutil::sample("kasten-swap"), testutil::library());
         let tmp = std::env::temp_dir().join(format!("sg-kasten-swap-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
         let rep = build(&tmp, &lib).unwrap();

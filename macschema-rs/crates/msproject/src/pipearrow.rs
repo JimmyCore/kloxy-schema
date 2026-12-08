@@ -204,11 +204,10 @@ mod tests {
 
     #[test]
     fn a_pipe_between_two_points_has_right_angles_and_the_medium() {
-        use crate::testutil::setup;
-        let Some((_scratch, dir)) = setup("routepipe") else { return };
+        let (_scratch, dir) = crate::testutil::sample("routepipe");
         let mut s = Session::open(&dir).unwrap();
-        s.ensure_loaded(12).unwrap();
-        let mut doc = s.doc(12).unwrap().clone();
+        s.ensure_loaded(102).unwrap();
+        let mut doc = s.doc(102).unwrap().clone();
         doc.objects.retain(|o| o.raw_kind().ends_with("_lck"));
         s.add_page_doc(50, doc, "Prinzip").unwrap();
         let kw = MEDIA.iter().find(|m| m.short == "KW").unwrap();
@@ -257,14 +256,14 @@ mod tests {
     /// A placed three-way valve turns around its insertion point: ports, picture and the wire on its port.
     #[test]
     fn a_placed_symbol_turns_with_its_ports_and_wires() {
-        use crate::testutil::{setup, vendor};
+        use crate::testutil::vendor;
         use msformat::library::{Library, SymbolFile};
         use msformat::session::Transform;
-        let Some((_scratch, dir)) = setup("rotate-sym") else { return };
+        let (_scratch, dir) = crate::testutil::sample("rotate-sym");
         let hlk = Library::open(&vendor().join("MacSchema_Data/Bibliotheken/HLK-Technik.ewl"));
         let mut s = Session::open(&dir).unwrap();
-        s.ensure_loaded(12).unwrap();
-        let mut doc = s.doc(12).unwrap().clone();
+        s.ensure_loaded(102).unwrap();
+        let mut doc = s.doc(102).unwrap().clone();
         doc.objects.retain(|o| o.raw_kind().ends_with("_lck"));
         s.add_page_doc(50, doc, "Prinzip").unwrap();
         let sym = SymbolFile::load(&hlk.find("KTY003").unwrap()).unwrap();
@@ -331,11 +330,10 @@ mod tests {
 
     #[test]
     fn arrow_and_label_are_put_on_a_real_sheet() {
-        use crate::testutil::setup;
-        let Some((_scratch, dir)) = setup("pipearrow") else { return };
+        let (_scratch, dir) = crate::testutil::sample("pipearrow");
         let mut s = Session::open(&dir).unwrap();
-        s.ensure_loaded(12).unwrap();
-        let mut doc = s.doc(12).unwrap().clone();
+        s.ensure_loaded(102).unwrap();
+        let mut doc = s.doc(102).unwrap().clone();
         doc.objects.retain(|o| o.raw_kind().ends_with("_lck"));
         s.add_page_doc(50, doc, "Prinzip").unwrap();
         let hv = MEDIA.iter().find(|m| m.short == "HV").unwrap();

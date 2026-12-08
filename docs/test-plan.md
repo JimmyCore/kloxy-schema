@@ -91,7 +91,7 @@ Entstehung.
 | T1 | Stufen und gleichzeitiger Läufer | `check.ps1` mit `-Crate` (Stufe 1) und `-Tief` (Stufe 3); Testprogramme gleichzeitig, je eigenes `APPDATA`, langsame aufgeteilt; Prüfschritt «Testdaten vorhanden» (Inhalt, nicht nur Ordner); langsamste Proben als `tief_…` markiert | fertig, siehe 4 |
 | T2 | `kxtest` und globaler Zustand | gemeinsame Testhilfe nach 2.3; laute Meldung statt `return`; Sperrklinke zählt `copy_dir` und stilles Überspringen in Tests (darf nur sinken); Firmenordner nicht mehr global (siehe 4), dann fallen die Mutexe in `plc.rs`/`kette.rs` weg | fertig, siehe 4b; die übrigen 200 stillen Überspringer und 59 `copy_dir` sinken mit T3/T4 |
 | T3 | ein Programm je Crate | `tests/it/main.rs` je Crate, Dateien nach Funktion umbenannt und zusammengelegt (doppelte Tests fallen dabei auf) | offen, eigener Arbeitsbaum, nach dem Merge von e2-ops |
-| T4 | eigene Daten | Fachlogik-Tests von `Schema_A3` auf Mehrzweckhalle Nord oder Blätter im Speicher; `Schema_A3` nur noch in `msformat` Korpus | Schritt 1 fertig, siehe 4c; 32 Dateien offen (Sperrklinke) |
+| T4 | eigene Daten | Fachlogik-Tests von `Schema_A3` auf Mehrzweckhalle Nord oder Blätter im Speicher; `Schema_A3` nur noch in `msformat` Korpus | Schritt 1 und 2 fertig, siehe 4c; 32 Dateien offen (Sperrklinke) |
 | T5 | Regeln | CLAUDE.md: Stufen, wohin ein Test gehört, keine stillen Überspringer, kein `sleep`; Budget: Stufe 2 unter 4 min, ein Test unter 5 s (sonst `tief_`) | Stufen in T1, Rest offen |
 
 T3 berührt fast alle Testdateien und kollidiert mit laufenden Zweigen (e2-ops, p4-fakten). Erst nach deren Merge,
@@ -192,7 +192,16 @@ Beispiel der Aufnahmen und bleibt unverändert.
   oben, sieben Testmodule in `mscore/src` und `msproject/src/testutil.rs`). Die übrigen Grenzen sanken mit: eigene
   `copy_dir` 59 → 15, stilles Überspringen 200 → 194, `set_company_dir` 5 → 4.
 
-**Offen (Schritt 2 ff.):** je Datei die Fachtests auf die Mehrzweckhalle oder ein Blatt im Speicher stellen und die
+**Schritt 2, `msproject` (2026-12-08):** `testutil` bricht laut ab statt `None` zu geben (`setup`, `open`,
+`sample`, `library`, dazu `Fx::new`, `rig`, `pump_sheet`, `with_kasten`, `open_all`): stilles Überspringen 194 → 133.
+Die Kopien laufen über `kxtest` und verschwinden nach dem Test (`Scratch` = `kxtest::Projekt`). Neu
+`testutil::open_sample` (Mehrzweckhalle, Blatt 102). Probe aller `msproject`-Tests auf der Mehrzweckhalle: 179
+von 245 bestanden; umgestellt sind die, die mit der Blattzuordnung 12/11 → 102, 10 → 101 bestehen (30 Tests; zusammen
+jetzt 38 auf der Mehrzweckhalle). 52 Tests brauchen noch Schema_A3 aus `vendor/`: `agent_tools_tests` 26
+(Blatt 10/11 mit Symbolbibliothek), `princlabel_tests` 10 (Prinzipblatt aus Blatt 12 mit HLK-Symbolen), je 1–3 in
+`arrange`, `autolayout`, `devnav`, `feldabgang`, `kits`, `locks`, `pgraph`, `sheetkind`, `standard`, `symstyle`.
+
+**Offen (Schritt 3 ff.):** je Datei die Fachtests auf die Mehrzweckhalle oder ein Blatt im Speicher stellen und die
 Grenze senken. Wo die Mehrzweckhalle Inhalte nicht hat (Kontaktspiegel, Schaltkasten, Klemmenplan), baut der Test
 sie mit den Befehlen des Programms auf; geht das nicht, bleibt der Test begründet bei `Schema_A3`. `msproject`
 (`testutil::setup`, rund 25 Dateien) liest `Schema_A3` aus `vendor/` und überspringt still, wenn es fehlt: dort

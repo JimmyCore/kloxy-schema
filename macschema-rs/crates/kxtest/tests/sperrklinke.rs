@@ -13,7 +13,7 @@
 use std::path::{Path, PathBuf};
 
 /// Höchstzahl der stillen Überspringer in Tests.
-const SILENT: usize = 194;
+const SILENT: usize = 133;
 /// Höchstzahl der eigenen `fn copy_dir` in Tests.
 const COPY_DIR: usize = 15;
 /// Höchstzahl der Aufrufe von `set_company_dir` in Tests.

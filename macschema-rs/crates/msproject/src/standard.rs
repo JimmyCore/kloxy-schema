@@ -643,18 +643,25 @@ mod tests {
         vec![a, b]
     }
 
-    fn open_all(name: &str) -> Option<(testutil::Scratch, Session)> {
-        let (base, dir) = testutil::setup(name)?;
+    fn open_all(name: &str) -> (testutil::Scratch, Session) {
+        load_all(testutil::setup(name))
+    }
+
+    fn open_all_sample(name: &str) -> (testutil::Scratch, Session) {
+        load_all(testutil::sample(name))
+    }
+
+    fn load_all((base, dir): (testutil::Scratch, std::path::PathBuf)) -> (testutil::Scratch, Session) {
         let mut s = Session::open(&dir).unwrap();
         for (n, _) in s.page_list() {
             s.ensure_loaded(n).unwrap();
         }
-        Some((base, s))
+        (base, s)
     }
 
     #[test]
     fn learned_standard_fixes_its_own_findings() {
-        let Some((_b, mut s)) = open_all("std-learn") else { return };
+        let (_b, mut s) = open_all("std-learn");
         let std = learn(&Standard::default(), &s);
         assert_eq!(std.text("sAns").and_then(|t| t.size), Some(9.0));
         let f = check(&std, &s);
@@ -673,7 +680,7 @@ mod tests {
 
     #[test]
     fn device_off_grid_is_found_and_moved_back() {
-        let Some((_b, mut s)) = open_all("std-grid") else { return };
+        let (_b, mut s) = open_all("std-grid");
         let std = Standard::default();
         assert!(check(&std, &s).iter().all(|x| x.rule != StdRule::Grid), "Original liegt im Raster");
         // ein Gerät auf Blatt 12 um 3 pt nach rechts schieben
@@ -690,7 +697,7 @@ mod tests {
 
     #[test]
     fn wire_width_rule() {
-        let Some((_b, s)) = open_all("std-wire") else { return };
+        let (_b, s) = open_all_sample("std-wire");
         let std = Standard { wire_width: 2.0, check_texts: false, ..Default::default() };
         let f = check(&std, &s);
         assert!(f.iter().any(|x| x.rule == StdRule::Wire && x.text.contains("statt 2 pt")));

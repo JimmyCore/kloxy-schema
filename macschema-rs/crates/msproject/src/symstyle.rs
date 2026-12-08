@@ -174,7 +174,7 @@ mod tests {
 
     #[test]
     fn motor_becomes_a_box_and_keeps_its_wires() {
-        let (Some((_b, dir)), Some(lib)) = (testutil::setup("symstyle"), testutil::library()) else { return };
+        let ((_b, dir), lib) = (testutil::setup("symstyle"), testutil::library());
         let mut s = Session::open(&dir).unwrap();
         s.ensure_loaded(11).unwrap();
         let old = SymbolFile::load(&lib.find("ETM017").expect("Motor in der Bibliothek")).unwrap();
@@ -204,7 +204,7 @@ mod tests {
 
     #[test]
     fn different_pins_are_not_swapped() {
-        let (Some((_b, dir)), Some(lib)) = (testutil::setup("symstyle-pins"), testutil::library()) else { return };
+        let ((_b, dir), lib) = (testutil::setup("symstyle-pins"), testutil::library());
         let mut s = Session::open(&dir).unwrap();
         s.ensure_loaded(11).unwrap();
         let old = SymbolFile::load(&lib.find("ETM017").unwrap()).unwrap();
@@ -223,7 +223,7 @@ mod tests {
     #[test]
     fn standard_reports_and_fixes_the_old_style() {
         use crate::standard::{apply_fixes_with, check_with, Standard, StdFix, StdRule};
-        let (Some((_b, dir)), Some(lib)) = (testutil::setup("symstyle-std"), testutil::library()) else { return };
+        let ((_b, dir), lib) = (testutil::setup("symstyle-std"), testutil::library());
         let mut s = Session::open(&dir).unwrap();
         for (n, _) in s.page_list() {
             s.ensure_loaded(n).unwrap();

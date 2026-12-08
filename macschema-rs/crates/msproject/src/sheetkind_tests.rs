@@ -19,7 +19,7 @@ fn principle_sheet(s: &mut Session, num: i64, title: &str, n: usize) {
 
 #[test]
 fn a_sheet_is_guessed_chosen_and_left_out_of_the_checks() {
-    let Some((_scratch, dir)) = setup("sheetkind") else { return };
+    let (_scratch, dir) = setup("sheetkind");
     let mut s = Session::open(&dir).unwrap();
     // three pumps without a tag on a sheet with a neutral title: guessed as principle
     principle_sheet(&mut s, 60, "Heizgruppe", 3);

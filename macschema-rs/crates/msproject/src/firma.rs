@@ -187,7 +187,7 @@ mod tests {
 
     #[test]
     fn applying_writes_texts_and_text_logo_once() {
-        let Some((_b, mut s)) = crate::testutil::open("firma_apply") else { return };
+        let (_b, mut s) = crate::testutil::open_sample("firma_apply");
         let dir = temp("apply");
         let mut p = CompanyProfile { logo_lines: vec!["Muster AG".into(), "Haustechnik".into()], ..Default::default() };
         p.attributes.push(Attribute { label: "Zusatz".into(), value: "Test GmbH".into(), target: Target::Header(2) });

@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::princlabel::{create, starter_template, values_for};
-use crate::testutil::{setup, vendor};
+use crate::testutil::{sample, setup, vendor};
 use msformat::library::{Library, SymbolFile};
 use msformat::session::chantext::AksRule;
 use std::collections::BTreeMap as Map;
@@ -16,7 +16,7 @@ fn natural_order() {
 
 #[test]
 fn rows_show_where_a_device_is_represented_and_what_is_missing() {
-    let Some((_scratch, dir)) = setup("devnav") else { return };
+    let (_scratch, dir) = setup("devnav");
     let hlk = Library::open(&vendor().join("MacSchema_Data/Bibliotheken/HLK-Technik.ewl"));
     let elk = Library::open(&vendor().join("MacSchema_Data/Bibliotheken/Elektrotechnik.ewl"));
     let load = |l: &Library, id: &str| SymbolFile::load(&l.find(id).unwrap()).unwrap();
@@ -129,7 +129,7 @@ fn rows_show_where_a_device_is_represented_and_what_is_missing() {
 
 #[test]
 fn cabinet_mark_follows_the_cabinet_list() {
-    let Some((_scratch, dir)) = setup("devnav_cab") else { return };
+    let (_scratch, dir) = sample("devnav_cab");
     let mut s = Session::open(&dir).unwrap();
     for (n, _) in s.page_list() {
         s.ensure_loaded(n).unwrap();

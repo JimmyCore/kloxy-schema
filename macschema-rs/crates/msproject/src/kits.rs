@@ -428,7 +428,7 @@ mod tests {
 
     #[test]
     fn sample_sheet_rails_and_strips_are_read_without_trouble() {
-        let Some((_b, s)) = crate::testutil::open("kits_sheet") else { return };
+        let (_b, s) = crate::testutil::open("kits_sheet");
         let doc = s.doc(11).unwrap();
         let rails = rails_of(doc);
         // sorted from top to bottom
@@ -475,9 +475,9 @@ mod tests {
 
     #[test]
     fn rails_continue_over_junctions_in_the_sample() {
-        let Some((_b, mut s)) = crate::testutil::open("kits_junctions") else { return };
-        s.ensure_loaded(12).unwrap();
-        let rails = rails_of(s.doc(12).unwrap());
+        let (_b, mut s) = crate::testutil::open_sample("kits_junctions");
+        s.ensure_loaded(102).unwrap();
+        let rails = rails_of(s.doc(102).unwrap());
         assert!(!rails.is_empty());
         // EWF splits the rail at every junction: still one rail across the sheet
         // (N on this sheet really is a short piece that bends down)
@@ -490,7 +490,7 @@ mod tests {
 
     #[test]
     fn rail_geometry_falls_back_to_the_drawing_frame() {
-        let Some((_b, mut s)) = crate::testutil::open("kits_geometry") else { return };
+        let (_b, mut s) = crate::testutil::open_sample("kits_geometry");
         let (x0, x1, y) = rail_geometry(&mut s, 11);
         assert!(x0 < x1 && y > 0.0, "{x0} {x1} {y}");
     }
