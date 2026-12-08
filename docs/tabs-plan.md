@@ -79,6 +79,9 @@ Prüfstand der App.
   beiden); Neustart öffnet das Fenster wieder; Andocken bringt den Tab zurück und schliesst das Fenster; Klick ins
   Fenster macht es aktiv (Strg+− verkleinert dort, nicht im Hauptfenster), Klick ins Hauptfenster zurück; Strg+W im
   Fenster schliesst nur dieses; Herausziehen eines Tabs öffnet das Fenster.
+- Nach dem Zusammenführen mit E2: Der Vorschlag der KI trägt seine neuen Objekte als `Set`; Nachrichten ans Fenster
+  gehen darum über `shell/sheetWire.ts` (`pack`/`unpack`), sonst käme im Fenster `{}` an.
+- T2 in main (3358dff, 8.12.2026).
 
 ## Offen
 
