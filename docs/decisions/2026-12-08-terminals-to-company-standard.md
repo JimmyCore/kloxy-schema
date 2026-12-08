@@ -1,6 +1,7 @@
 ---
 title: Convert existing ETX terminals to the company standard?
-status: open
+status: superseded
+superseded-by: 2026-12-08-terminals-redrawn-in-place.md
 ---
 
 ## Options

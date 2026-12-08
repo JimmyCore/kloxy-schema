@@ -1,4 +1,4 @@
-// Befehle an den Kern (Tauri), von Hand geschrieben; die Namen entsprechen den `#[tauri::command]` in `src-tauri/src`.
+// Calls into the core (Tauri), written by hand; the names match the `#[tauri::command]` in `src-tauri/src`.
 
 import { invoke } from "@tauri-apps/api/core";
 
@@ -7,15 +7,15 @@ export interface PageInfo {
   title: string;
   paper: [number, number, number, number];
   gen: number;
-  /** "prinzip", "elektro" oder "liste" */
+  /** "prinzip", "elektro" or "liste" */
   kind: string;
-  /** Spalten des Formulars (Pfadeinteilung): Anfang, Breite, Zahl */
+  /** Columns of the form (path division): start, width, count */
   columns: [number, number, number] | null;
 }
 
 export type ToolId = "select" | "line" | "point" | "place" | "feeder" | "text" | "terminal" | "multi" | "shape" | "array" | "kit" | "move" | "pipe" | "typical";
 
-/** Zeile des Navigators: Gerät oder Aggregat mit seinen Blättern. */
+/** Navigator row: device or aggregate with its sheets. */
 export interface NavInfo {
   key: string;
   aks: string;
@@ -29,7 +29,7 @@ export interface NavInfo {
 }
 
 export interface Problem {
-  source: "Verbindung" | "Abgleich";
+  source: "Verbindung" | "Blattaufbau" | "Abgleich";
   severity: "fehler" | "warnung" | "hinweis";
   page: number;
   objs: number[];
@@ -60,12 +60,12 @@ export interface AiProvider {
   needs_key: boolean;
   is_default: boolean;
   kind_id: AiProviderKind;
-  /** eingetragene Adresse, leer = Vorgabe des Typs (`url`) */
+  /** entered address, empty = default of the kind (`url`) */
   base_url: string;
   enabled: boolean;
-  /** kann Sprache erkennen und sprechen */
+  /** can recognise and speak speech */
   voice: boolean;
-  /** Modell der Klasse „Stark“; leer = der Anbieter bearbeitet keine Aufträge */
+  /** model of the "strong" class; empty = the provider takes no tasks */
   strong_model: string;
 }
 
@@ -93,7 +93,7 @@ export interface FieldDevice {
   pins: number;
 }
 
-/** Was die Oberfläche nach jeder Eingabe und jedem Befehl wissen muss (kxcore::Flags). */
+/** What the UI needs to know after every input and command (kxcore::Flags). */
 export interface Flags {
   dirty: boolean;
   can_undo: boolean;
@@ -104,9 +104,9 @@ export interface Flags {
   line_mode: "90" | "auto" | "45" | "frei";
   tool: ToolId;
   sel_units: number;
-  /** Kennzeichnung nach Blatt und Pfad */
+  /** tags by sheet and path */
   tag_rule: boolean;
-  /** Muster der Pfadregel, z.B. „{blatt}{bk}{pfad}“ */
+  /** pattern of the path rule, e.g. "{blatt}{bk}{pfad}" */
   tag_pattern: string;
 }
 
@@ -126,9 +126,9 @@ export interface CommandOut {
   changed: number[];
   selection: number[];
   flags: Flags;
-  /** Symbol für das Schattenbild des Werkzeugs (Feldabgang: das Feldgerät) */
+  /** symbol for the tool's ghost (field feeder: the field device) */
   ghost?: string | null;
-  /** offene Verbindungsvorschläge: Blatt und Leitungen (Enter zieht sie) */
+  /** open connection proposals: sheet and wires (Enter draws them) */
   auto_links?: [number, [number, number, number, number][]] | null;
 }
 
@@ -139,18 +139,18 @@ export interface SymHit {
   principle: boolean;
   device: boolean;
   label: string;
-  /** Fachgruppe (`antriebe` …) */
+  /** subject group (`antriebe` …) */
   fach: string;
-  /** aus einer eigenen Bibliothek */
+  /** from an own library */
   own: boolean;
-  /** Bibliothek in Worten */
+  /** library in words */
   library: string;
-  /** Suchwort, über das der Treffer kam (Synonym, eigenes Suchwort) */
+  /** search word that produced the hit (synonym, own search word) */
   via: string;
   aside: boolean;
-  /** Name der Familie, leer, wenn das Symbol allein steht */
+  /** family name, empty when the symbol stands alone */
   family: string;
-  /** alle Varianten der Familie (dieses Symbol eingeschlossen) */
+  /** all variants of the family (this symbol included) */
   variants: { id: string; label: string }[];
 }
 
@@ -175,18 +175,18 @@ export interface AiSession {
   cost_unknown: boolean;
   model: string;
   pinned: boolean;
-  /** Sekunden seit 1970 */
+  /** seconds since 1970 */
   created: number;
   updated: number;
   mode: AiMode;
-  /** offene Karte, die auf dich wartet */
+  /** open card waiting for the user */
   card: AiCard | null;
-  /** vorgemerkte Nachrichten */
+  /** queued messages */
   queue: string[];
-  /** Kostengrenze in Dollar, 0 = keine */
+  /** cost limit in dollars, 0 = none */
   limit: number;
   plan: { text: string; done: boolean; page: number | null }[];
-  /** Unterauftrag von diesem Auftrag */
+  /** sub-task of this task */
   parent: number | null;
   area: [number, number, number, number] | null;
 }
@@ -205,12 +205,12 @@ export type AiAnswer =
   | { action: "continue" }
   | { action: "stop" };
 export type AiStatus = "bereit" | "arbeitet" | "wartet" | "fertig" | "unterbrochen";
-/** Eine Zeile der Liste „Aufträge“ (`kxcore::ai::tasks::TaskSummary`). */
+/** One row of the task list (`kxcore::ai::tasks::TaskSummary`). */
 export interface AiTask { id: number; agent: number; title: string; status: AiStatus; pinned: boolean; created: number; updated: number; cost: number; last: string; need: string; parent: number | null; mode: AiMode; steps: [number, number]; pages: string }
 export interface AiProposal { session: number; agent: string; page: number; new_objects: number; removed: number; modified: number; new: number[] }
-/** Ein Ort, an dem ein Agent mit einem Werkzeug gearbeitet hat (Blattkoordinaten, y nach oben). */
+/** A place where an agent worked with a tool (sheet coordinates, y up). */
 export interface AiPointerStep { seq: number; page: number; rect: [number, number, number, number]; point: [number, number]; path: [number, number][]; tool: string }
-/** Zeiger eines Agenten, der arbeitet oder eben fertig ist. */
+/** Pointer of an agent that is working or just finished. */
 export interface AiPointer { session: number; agent: number; name: string; color: number; active: boolean; thinking: boolean; steps: AiPointerStep[] }
 export interface AiSnapshot { rev: number; agents: AiAgent[]; sessions: AiSession[]; tasks: AiTask[]; day: { cost: number; limit: number }; notify: boolean; proposal: AiProposal | null; changed: number[]; pointers: AiPointer[]; gen: number; flags: Flags; voice_notes: string[]; goto: number | null; pages: boolean }
 
@@ -221,7 +221,7 @@ export interface InputEv {
   y: number;
   tol: number;
   shift?: boolean;
-  /** Alt gehalten (Fang kurz aus, ab) und Strg gehalten */
+  /** Alt held (snap briefly off) and Ctrl held */
   alt?: boolean;
   ctrl?: boolean;
 }
@@ -232,35 +232,35 @@ export interface DragOut {
   change: [number, [number, number, number, number]][];
   add: [[number, number, number, number], number][];
   dots: [number, [number, number]][];
-  /** Leitungsbearbeitung: gewählte Stücke nicht mitzeichnen */
+  /** wire editing: do not draw the selected pieces */
   wire?: boolean;
 }
 
-/** Symbol-Werkzeug: was ein Klick jetzt täte (`kxcore::draw::place::PlacePlan`). */
+/** Symbol tool: what a click would do now (`kxcore::draw::place::PlacePlan`). */
 export interface PlacePlan {
   id: string;
-  /** Drehung in Vierteln (0 bis 3) und Spiegelung: bestimmt das Schattenbild */
+  /** rotation in quarters (0 to 3) and mirroring: shape the ghost */
   rot: number;
   mirror: boolean;
-  /** Einfügepunkt (gefangen, mit Magnet) */
+  /** insertion point (snapped, with magnet) */
   at: [number, number];
   magnet: boolean;
-  /** ein Klick trennt Leitungen auf (Einbinden) */
+  /** a click splits wires (binding in) */
   bind: boolean;
   pins: { p: [number, number]; connected: boolean }[];
-  /** Leitungen, in die eingebunden wird, und die Strecken, die der Klick herausnimmt */
+  /** wires bound into, and the stretches the click removes */
   wires: [number, number, number, number][];
   gaps: [number, number, number, number][];
-  /** Kennzeichen des Geräts (leer: keines) */
+  /** device tag (empty: none) */
   tag: string;
   hint: string;
-  /** in der anderen Drehung würde es in eine Leitung passen */
+  /** in the other rotation it would fit into a wire */
   turn: boolean;
-  /** Verbindungsvorschläge für die freien Anschlüsse (erst wenn der Zeiger ruht) */
+  /** connection proposals for the free pins (only once the pointer rests) */
   auto: [number, number, number, number][];
 }
 
-/** Marke im Bild (`kxcore::draw::linetool::LineMark`): Leitungsvorschau (`dot`, `end`, `start`, `cross`) oder Hover (`end_open`, `end_joined`, `pin_open`, `pin_joined`). */
+/** Mark in the picture (`kxcore::draw::linetool::LineMark`): wire preview (`dot`, `end`, `start`, `cross`) or hover (`end_open`, `end_joined`, `pin_open`, `pin_joined`). */
 export interface LineMark {
   p: [number, number];
   kind: "dot" | "end" | "start" | "cross" | "end_open" | "end_joined" | "pin_open" | "pin_joined";
@@ -270,57 +270,57 @@ export interface InputOut {
   page: number;
   hover: number[];
   selection: number[];
-  /** Blatt der Auswahl (fehlt bei älteren Antworten: dann `page`) */
+  /** sheet of the selection (missing in older answers: then `page`) */
   sel_page?: number;
   drag: DragOut | null;
   rubber: [[number, number, number, number], boolean] | null;
   preview: [number, number, number, number][];
   snap: [number, number] | null;
-  /** Erworbene Spurpunkte auf diesem Blatt (der Zeiger ruhte darauf; von dort laufen Spuren) */
+  /** acquired track points on this sheet (the pointer rested there; tracks run from them) */
   acquired?: [number, number][];
-  /** Art des Fangpunkts, vom Kern (fehlt, wenn es keinen Fangpunkt gibt) */
+  /** kind of snap point, from the core (missing when there is none) */
   snap_kind?: import("./sheet/snapKind").SnapKind | null;
-  /** Symbol-Werkzeug: der Plan des Klicks */
+  /** symbol tool: the plan of the click */
   place_plan?: PlacePlan | null;
-  /** Feldabgang-Werkzeug: Einfügepunkt des Geräts, Klemmenlinie und Klemmen, die ein Klick setzte (Leitungen in `preview`) */
+  /** field feeder tool: device insertion point, terminal line and the terminals a click would set (wires in `preview`) */
   feeder?: { device: [number, number]; k: number; terms: [number, number][]; row: boolean } | null;
-  /** Text-Werkzeug: Stelle, an der die Oberfläche den Text erfragen soll */
+  /** text tool: where the UI asks for the text */
   ask_text: [number, number] | null;
-  /** Mehrfachleitung: markierte Anschlüsse */
+  /** multi-wire: marked pins */
   marks: [number, number][];
   tracks?: [number, number, number, number][];
-  /** Hilfslinien beim Setzen und Verschieben von Geräten (gleiche Höhe, gleiche Flucht, Pfadmitte) */
+  /** guide lines when placing and moving devices (same height, same alignment, path centre) */
   guides?: [number, number, number, number][];
   auto_links?: [number, number, number, number][];
   auto_page?: number;
-  /** Griffe der gewählten Leitungen: Punkt, Art (0 Ende oder Knick, 1 Mitte) */
+  /** grips of the selected wires: point, kind (0 end or bend, 1 middle) */
   handles: [[number, number], number][];
-  /** Griff unter dem Zeiger (ein Klick packt ihn) */
+  /** grip under the pointer (a click takes it) */
   grip_hover?: [number, number] | null;
-  /** Anhaltspunkte der gewählten Geräte: Punkt, Art (0 Anschluss, 1 Rahmenecke) */
+  /** handle points of the selected devices: point, kind (0 pin, 1 frame corner) */
   grips?: [[number, number], number][];
-  /** Zeiger im Auswahl-Werkzeug: move (ziehbar), grip (Griff), locked (gesperrt); fehlt: Pfeil */
+  /** cursor in the select tool: move (draggable), grip, locked; missing: arrow */
   cursor?: "move" | "grip" | "slide-x" | "slide-y" | "link" | "locked" | null;
-  /** Feld des Schriftfelds unter dem Zeiger (Datum, Projekt, Titel, Logo): Rahmen, Name, Wert, Befehl des Dialogs */
+  /** title block field under the pointer (date, project, title, logo): frame, name, value, dialog command */
   field?: { rect: [number, number, number, number]; label: string; value: string; cmd: string; key: string; obj_rect: [number, number, number, number]; editable: boolean } | null;
-  /** Klick auf ein Feld, das sich direkt ändern lässt: die Oberfläche öffnet ein Eingabefeld darüber (Befehl `form.field`) */
+  /** click on a field that can be changed directly: the UI opens an input over it (command `form.field`) */
   edit_field?: { rect: [number, number, number, number]; label: string; value: string; cmd: string; key: string; obj_rect: [number, number, number, number]; editable: boolean } | null;
-  /** Klick auf ein Feld des Schriftfelds: diesen Befehl ausführen (öffnet Blatt-Eigenschaften, Projektdaten oder Firmenprofil) */
+  /** click on a title block field: run this command (opens sheet properties, project data or company profile) */
   open_cmd?: string | null;
-  /** Reihe: Schritt und Anzahl der Kopien */
+  /** array: step and number of copies */
   array: [[number, number], number] | null;
-  /** Doppelklick auf einen freien Text: Objekt und Text für den Änderungsdialog */
+  /** double click on a free text: object and text for the edit dialog */
   edit_text: [number, string] | null;
-  /** Doppelklick oder Strg+Klick auf einen Verweis: wohin die Ansicht springt */
+  /** double click or Ctrl+click on a reference: where the view jumps */
   goto?: import("./ipc_edit").Goto | null;
-  /** Text neben dem Zeiger (Länge und Winkel, getippte Länge) */
+  /** text next to the pointer (length and angle, typed length) */
   hint: string | null;
-  /** Leitungswerkzeug: Marken der Vorschau (Anfang, Verbindungspunkt, Ende am Anschluss, Kreuzung) */
+  /** line tool: preview marks (start, junction, end at a pin, crossing) */
   line_marks?: LineMark[];
-  /** Auswahl-Werkzeug: Enden der Leitung und Anschlüsse des Geräts unter dem Zeiger, dazu eine Zeile Auskunft */
+  /** select tool: wire ends and device pins under the pointer, plus one line of information */
   hover_marks?: LineMark[];
   hover_text?: string | null;
-  /** die Vorschau reicht über die Seite hinaus: ein Klick oder Loslassen würde abgelehnt (nichts neben dem Blatt) */
+  /** the preview reaches beyond the page: a click or release would be refused (nothing next to the sheet) */
   off_sheet?: boolean;
   committed: number | null;
   message: string;
@@ -328,7 +328,7 @@ export interface InputOut {
   flags: Flags | null;
 }
 
-/** Wie die Binärantwort ankam (ArrayBuffer = schneller IPC-Kanal, Array = JSON-Rückfall). */
+/** How the binary answer arrived (ArrayBuffer = fast IPC channel, Array = JSON fallback). */
 export let pageTransport = "";
 
 async function pageBytes(num: number): Promise<ArrayBuffer> {
@@ -346,9 +346,9 @@ async function pageBytes(num: number): Promise<ArrayBuffer> {
 }
 
 /**
- * Schnelle Spur für kleine, häufige Aufträge: `window.__kxPost` aus dem Startskript des Hauptfensters
- * (`startup.rs`), ~0,5 statt ~3 ms je Aufruf. Fehlt sie (gelöstes Fenster) oder antwortet sie beim ersten Mal nicht
- * innert einer Sekunde, geht alles über `invoke`. Grosse Antworten bleiben bei `invoke`, dort ist Tauri schneller.
+ * Fast lane for small, frequent calls: `window.__kxPost` from the main window's start script (`startup.rs`),
+ * ~0.5 instead of ~3 ms per call. When it is missing (detached window) or does not answer the first call within a
+ * second, everything goes through `invoke`. Large answers stay with `invoke`, where Tauri is faster.
  */
 type Post = <T>(cmd: string, args: Record<string, unknown>) => Promise<T>;
 let fastLane: Promise<Post | null> | null = null;
@@ -367,15 +367,15 @@ async function quick<T>(cmd: string, args: Record<string, unknown>): Promise<T> 
 }
 
 /**
- * Antwort auf eine Eingabe über die Brücke (`kxcore::draw::wire::InputWire`): grosse Felder, die gleich
- * sind wie in der letzten Antwort, kommen leer und stehen in `same`. Hier werden sie aus der letzten Antwort eingesetzt,
- * die Oberfläche sieht immer die ganze Antwort. Der Kern lässt nur weg, wenn `have` seine letzte Antwort ist.
+ * Answer to an input over the bridge (`kxcore::draw::wire::InputWire`): large fields equal to the last answer come
+ * empty and are listed in `same`. They are filled in here from the last answer, so the UI always sees the whole
+ * answer. The core leaves fields out only when `have` is its last answer.
  */
 type InputWire = InputOut & { seq: number; same: string[] };
 let lastInput: InputWire | null = null;
 
 async function input(ev: InputEv): Promise<InputOut> {
-  // eingesetzt wird aus genau der Antwort, deren Nummer mitging (auch wenn inzwischen eine andere kam)
+  // fill in from exactly the answer whose number was sent (even if another came in the meantime)
   const prev = lastInput;
   const r = await quick<InputWire>("input", { ev, have: prev?.seq ?? 0 });
   if (prev) {
@@ -392,7 +392,7 @@ async function input(ev: InputEv): Promise<InputOut> {
 
 export const core = {
   workspace: () => invoke<Workspace>("workspace"),
-  /** Ergebnis des Nachlaufs nach dem Ereignis „follow“ (verknüpfte Texte, Verweise auf anderen Blättern). */
+  /** Result of the follow-up after the "follow" event (linked texts, references on other sheets). */
   takeFollow: () => quick<{ message: string; changed: number[]; gen: number; flags: Flags } | null>("take_follow", {}),
   page: pageBytes,
   input,
@@ -419,7 +419,7 @@ export const core = {
   aiProviderRemove: (id: string) => invoke<void>("ai_provider_remove", { id }),
   aiProviderDefault: (id: string) => invoke<void>("ai_provider_default", { id }),
   aiProviderUpdate: (id: string, patch: AiProviderPatch) => invoke<void>("ai_provider_update", { id, patch }),
-  /** Verbindung prüfen; `ok` und ein fertiger Satz */
+  /** Test the connection; `ok` and a finished sentence */
   aiProviderTest: (id: string) => invoke<{ ok: boolean; message: string }>("ai_provider_test", { id }),
   pageDefaults: () => invoke<[FormInfo[], number]>("page_defaults"),
   pageNew: (num: number, title: string, form: string) => invoke<PageOut>("page_new", { num, title, form }),

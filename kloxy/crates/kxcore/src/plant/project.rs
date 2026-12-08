@@ -1,40 +1,41 @@
-//! Projektsicht des Kerns: Anlagenmodell aus dem Sidecar, Navigatorzeilen („Zu platzieren“, Aggregate),
-//! Prüfbefunde (Verbindungen, Abgleich Modell ↔ Schema) und der Feldabgang.
-//! Alles nur lesend, außer dem Feldabgang (ein Rückgängig-Schritt).
+//! Project view of the core: plant model from the sidecar, navigator rows ("to place", aggregates),
+//! findings (connections, sheet layout, model ↔ schematic reconciliation) and the field feeder.
+//! Everything read only, except the field feeder (one undo step).
 
 use crate::workspace::Workspace;
 use kxewf::session::datapoints::{default_patterns, rows_for_csv, DataPoint};
 use kxewf::session::nets::Severity;
 use kxewf::session::Session;
 use kxsdk::devnav;
+use kxsdk::feldabgang;
 use kxsdk::kproject::{sidecar_path, KProject};
 use kxsdk::plant::PlantModel;
 use kxsdk::reconcile;
 use serde::Serialize;
 use std::path::Path;
 
-/// Eine Zeile des Navigators: ein Gerät/Aggregat mit seinen Darstellungen im Schema.
+/// One navigator row: a device/aggregate with its representations in the schematic.
 #[derive(Serialize, Clone, Debug)]
 pub struct NavInfo {
     pub key: String,
     pub aks: String,
     pub title: String,
-    /// "offen" (im Prinzip, noch nicht im Stromlauf), "platziert" oder "abweichend" (Stromlauf ohne Prinzip)
+    /// "offen" (in the principle diagram, not yet in the wiring diagram), "platziert" or "abweichend" (wiring without principle)
     pub state: &'static str,
     pub principle_pages: Vec<i64>,
     pub electrical_pages: Vec<i64>,
     pub channels: usize,
-    /// vorgeschlagenes AKS für ein Aggregat ohne Gerät
+    /// suggested AKS for an aggregate without a device
     pub suggest: String,
     pub anlage: String,
 }
 
-/// Ein Befund der Prüfung.
+/// One finding of the check.
 #[derive(Serialize, Clone, Debug)]
 pub struct Problem {
-    /// "Verbindung" oder "Abgleich"
+    /// "Verbindung", "Blattaufbau" or "Abgleich"
     pub source: &'static str,
-    /// "fehler", "warnung" oder "hinweis"
+    /// "fehler", "warnung" or "hinweis"
     pub severity: &'static str,
     pub page: i64,
     pub objs: Vec<kxmodel::ElementId>,
@@ -42,19 +43,19 @@ pub struct Problem {
     pub text: String,
 }
 
-/// Feldgeräte, die der Feldabgang kennt.
+/// Field devices the field feeder knows.
 #[derive(Serialize, Clone, Debug)]
 pub struct FieldDevice {
     pub name: String,
     pub pins: usize,
 }
 
-/// Eine Zeile der E/A-Liste: ein Datenpunkt eines Geräts an einem Kanal des Steuergeräts.
+/// One row of the I/O list: a data point of a device on a channel of the controller.
 #[derive(Serialize, Clone, Debug)]
 pub struct IoRow {
     pub anl: String,
     pub aggregate: String,
-    /// Datenpunkt, z. B. "A01"
+    /// data point, e.g. "A01"
     pub code: String,
     pub function: &'static str,
     pub device: String,
@@ -62,7 +63,7 @@ pub struct IoRow {
     pub page: i64,
     /// "DI", "DO", "AI", "AO"
     pub channel: &'static str,
-    /// Steuergerät und Anschluss, z. B. "-A1:DI3"
+    /// controller and pin, e.g. "-A1:DI3"
     pub controller: String,
     pub terminals: String,
 }
@@ -84,7 +85,7 @@ impl From<&DataPoint> for IoRow {
     }
 }
 
-/// Navigatorzeilen aus Sitzung und Anlagenmodell (Kern-Thread und Arbeiter rechnen dasselbe).
+/// Navigator rows from session and plant model (core thread and worker compute the same).
 fn nav_of(s: &mut Session, plant: &PlantModel) -> Vec<NavInfo> {
     if s.project().is_none() {
         return vec![];
@@ -120,7 +121,7 @@ fn nav_of(s: &mut Session, plant: &PlantModel) -> Vec<NavInfo> {
         .collect()
 }
 
-/// Befunde aus Sitzung und Anlagenmodell: Verbindungsprüfung über alle Blätter, Abgleich Modell ↔ Schema.
+/// Findings from session and plant model: connection check over all sheets, sheet layout, model ↔ schematic.
 fn problems_of(s: &mut Session, plant: &PlantModel) -> Vec<Problem> {
     let mut out: Vec<Problem> = Vec::new();
     if let Ok(found) = s.check_connections() {
@@ -139,6 +140,20 @@ fn problems_of(s: &mut Session, plant: &PlantModel) -> Vec<Problem> {
             });
         }
     }
+    // sheet layout from the index (the connection check above loaded every page)
+    for (page, m) in s.index().sheets() {
+        for f in feldabgang::above_terminal_line(m) {
+            let name = if f.tag.is_empty() { "Ein Feldgerät".to_string() } else { format!("Feldgerät {}", f.tag) };
+            out.push(Problem {
+                source: "Blattaufbau",
+                severity: "warnung",
+                page,
+                objs: vec![f.symbol],
+                at: Some(f.at),
+                text: format!("{name} steht über der Klemmenlinie (y {}): Feldgeräte gehören unter die Klemmen.", kxewf::num::fmt_num(f.line)),
+            });
+        }
+    }
     if s.project().is_some() {
         for f in reconcile::reconcile(s, plant, None, None) {
             out.push(Problem { source: "Abgleich", severity: if f.severity == reconcile::Severity::Warning { "warnung" } else { "hinweis" }, page: 0, objs: vec![], at: None, text: f.text });
@@ -147,13 +162,13 @@ fn problems_of(s: &mut Session, plant: &PlantModel) -> Vec<Problem> {
     out
 }
 
-/// E/A-Liste aus der Sitzung mit den Mustern der Steuergeräte.
+/// I/O list from the session with the controller patterns.
 fn io_of(s: &mut Session, pats: &[String]) -> Vec<IoRow> {
     s.data_points(pats).map(|p| p.iter().map(IoRow::from).collect()).unwrap_or_default()
 }
 
-/// Auftrag an den Arbeiter: Navigator, Befunde und E/A-Liste auf einer Lese-Kopie der Sitzung, sobald
-/// der Nachlauf durch ist. So holt die Oberfläche sie nach einer Änderung aus dem Zwischenspeicher.
+/// Job for the worker: navigator, findings and I/O list on a read copy of the session, once
+/// the follow-up is done. So the UI takes them from the cache after a change.
 pub struct ListsJob {
     view: Session,
     plant: PlantModel,
@@ -161,7 +176,7 @@ pub struct ListsJob {
     gen: u64,
 }
 
-/// Die drei Listen mit dem, woraus sie gerechnet sind.
+/// The three lists with what they were computed from.
 pub struct Lists {
     gen: u64,
     plant: PlantModel,
@@ -179,7 +194,7 @@ impl ListsJob {
 }
 
 impl Workspace {
-    /// Muster der Steuergeräte für die E/A-Liste: aus dem Projekt, sonst die üblichen.
+    /// Controller patterns for the I/O list: from the project, else the usual ones.
     fn patterns(&self) -> Vec<String> {
         match self.kp.as_ref().map(|k| k.controllers.clone()) {
             Some(c) if !c.is_empty() => c,
@@ -187,7 +202,7 @@ impl Workspace {
         }
     }
 
-    /// Für den Kern-Thread: der Auftrag an den Arbeiter, wenn kein Nachlauf aussteht und die Listen dieses Stands fehlen.
+    /// For the core thread: the job for the worker, when no follow-up is pending and the lists of this state are missing.
     pub fn lists_job(&mut self) -> Option<ListsJob> {
         if self.lists_ready() || self.lists_sent == Some(self.gen) || self.follow_due() {
             return None;
@@ -198,18 +213,18 @@ impl Workspace {
         Some(job)
     }
 
-    /// Liegen Navigator, Befunde und E/A-Liste für den jetzigen Stand im Zwischenspeicher?
+    /// Are navigator, findings and I/O list of the current state in the cache?
     pub fn lists_ready(&self) -> bool {
         let now = |c: Option<u64>| c == Some(self.gen);
         now(self.nav_cache.as_ref().map(|c| c.0)) && now(self.problems_cache.as_ref().map(|c| c.0)) && now(self.io_cache.as_ref().map(|c| c.0))
     }
 
-    /// Listen des Arbeiters übernehmen, wenn Stand, Anlagenmodell und Muster noch dieselben sind.
+    /// Take the worker's lists when state, plant model and patterns are still the same.
     pub fn take_lists(&mut self, l: Lists) {
         if l.gen != self.gen || l.plant != self.plant() || l.pats != self.patterns() {
             return;
         }
-        // was der Kern-Thread für diesen Stand schon selbst gerechnet hat, bleibt
+        // what the core thread already computed for this state stays
         let now = |c: Option<u64>| c == Some(l.gen);
         if !now(self.nav_cache.as_ref().map(|c| c.0)) {
             self.nav_cache = Some((l.gen, l.nav));
@@ -230,7 +245,7 @@ impl Workspace {
         }
     }
 
-    /// E/A-Liste des Projekts (Datenpunkte nach Steuergerät und Kanal). Zwischengespeichert nach Stand.
+    /// I/O list of the project (data points by controller and channel). Cached per state.
     pub fn io_rows(&mut self) -> Vec<IoRow> {
         if let Some((g, rows)) = &self.io_cache {
             if *g == self.gen {
@@ -243,10 +258,10 @@ impl Workspace {
         rows
     }
 
-    /// Schreibt die E/A-Liste als CSV (Semikolon, mit BOM, Excel-tauglich). Liefert die Zahl der Datenzeilen.
+    /// Writes the I/O list as CSV (semicolon, with BOM, for Excel). Returns the number of data rows.
     pub fn io_export(&mut self, path: &Path) -> Result<usize, String> {
         let rows = rows_for_csv(&self.points());
-        // Kennzeichen wie `-K1` liest Excel sonst als Formel
+        // Excel reads tags like `-K1` as a formula otherwise
         let esc = |s: &str| {
             let s = kxewf::pricelist::guard_cell(s);
             if s.contains([';', '"', '\n']) {
@@ -264,10 +279,10 @@ impl Workspace {
         Ok(rows.len().saturating_sub(1))
     }
 
-    /// Sidecar des Schemas (`<Name>.schemagpt.json`) lesen; fehlt er, bleibt das Modell leer.
+    /// Reads the schematic's sidecar (`<Name>.schemagpt.json`); without one the model stays empty.
     pub(crate) fn load_kproject(&mut self, schema: &Path) {
         self.kp = KProject::load(&sidecar_path(schema));
-        // die Blattart, die der Nutzer gewählt hat, gilt gleich nach dem Öffnen
+        // the sheet kind the user chose applies right after opening
         if let (Some(kp), Some(s)) = (self.kp.as_ref(), self.session.as_mut()) {
             kxsdk::sheetkind::apply(kp, s);
         }
@@ -277,7 +292,7 @@ impl Workspace {
         self.kp.as_ref().map(|k| k.plant.clone()).unwrap_or_default()
     }
 
-    /// Navigatorzeilen des Projekts. Einzelblätter haben keine.
+    /// Navigator rows of the project. Single sheets have none.
     pub fn nav_rows(&mut self) -> Vec<NavInfo> {
         if let Some((g, rows)) = &self.nav_cache {
             if *g == self.gen {
@@ -290,7 +305,7 @@ impl Workspace {
         out
     }
 
-    /// Alle Befunde: Verbindungsprüfung über alle Blätter, dazu der Abgleich des Anlagenmodells mit dem Schema.
+    /// All findings: connection check over all sheets, sheet layout, and the reconciliation of the plant model with the schematic.
     pub fn problems(&mut self) -> Vec<Problem> {
         if let Some((g, p)) = &self.problems_cache {
             if *g == self.gen {
@@ -303,7 +318,7 @@ impl Workspace {
         out
     }
 
-    /// Feldgeräte (Motoren, Pumpen, Fühler, Antriebe), die der Feldabgang setzen kann.
+    /// Field devices (motors, pumps, sensors, actuators) the field feeder can place.
     pub fn field_devices(&mut self) -> Vec<FieldDevice> {
         let idx = self.book.index();
         kxsdk::feldabgang::field_devices(&idx).into_iter().map(|s| FieldDevice { name: s.name.trim().to_string(), pins: s.pins.len() }).collect()
