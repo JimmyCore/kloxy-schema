@@ -1,8 +1,8 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Rechte des Hauptfensters und der gelösten Fenster (panel-*: Reiter als eigenes Fenster)",
-  "windows": ["main", "panel-*"],
+  "description": "Rechte des Hauptfensters und der gelösten Fenster (panel-*: Reiter als eigenes Fenster, blatt-*: Blatt-Tab als eigenes Fenster)",
+  "windows": ["main", "panel-*", "blatt-*"],
   "permissions": [
     "core:default",
     "dialog:default",

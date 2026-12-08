@@ -80,9 +80,21 @@ pub fn states(cli: &Cli) -> (Bench, StartPage, DevMode) {
 /// Das Hauptfenster schliesst: ab jetzt meldet kein gelöstes Fenster mehr sein Ende (es soll gelöst gemerkt bleiben).
 static MAIN_CLOSING: AtomicBool = AtomicBool::new(false);
 
-/// Fensterereignisse. Schliesst das Hauptfenster, endet das Programm, auch wenn gelöste Fenster offen sind (das Layout
-/// merkt sie als gelöst, beim nächsten Start kommen sie wieder). Ein gelöstes Fenster (`panel-…`, gleiche Oberfläche,
-/// gleicher Kern), das der Nutzer schliesst, meldet sich beim Hauptfenster ab: dessen Reiter docken wieder an.
+/// Ereignis an das Hauptfenster, wenn ein gelöstes Fenster endet: `panel-…` (Reiter docken wieder an) oder `blatt-…`
+/// (gelöster Blatt-Tab, der Tab geht zu).
+fn closed_event(label: &str) -> Option<&'static str> {
+    if label.starts_with("panel-") {
+        Some("panel-closed")
+    } else if label.starts_with("blatt-") {
+        Some("sheet-closed")
+    } else {
+        None
+    }
+}
+
+/// Fensterereignisse. Schliesst das Hauptfenster, endet das Programm, auch wenn gelöste Fenster offen sind (Layout und
+/// Tabs merken sie als gelöst, beim nächsten Start kommen sie wieder). Ein gelöstes Fenster (gleiche Oberfläche,
+/// gleicher Kern), das der Nutzer schliesst, meldet sich beim Hauptfenster ab (`closed_event`).
 pub fn window_event(w: &tauri::Window, e: &tauri::WindowEvent) {
     let label = w.label();
     match e {
@@ -91,8 +103,10 @@ pub fn window_event(w: &tauri::Window, e: &tauri::WindowEvent) {
             MAIN_CLOSING.store(true, Ordering::SeqCst);
             w.app_handle().exit(0);
         }
-        tauri::WindowEvent::Destroyed if label.starts_with("panel-") && !MAIN_CLOSING.load(Ordering::SeqCst) => {
-            let _ = w.app_handle().emit_to("main", "panel-closed", label);
+        tauri::WindowEvent::Destroyed if !MAIN_CLOSING.load(Ordering::SeqCst) => {
+            if let Some(event) = closed_event(label) {
+                let _ = w.app_handle().emit_to("main", event, label);
+            }
         }
         _ => {}
     }
@@ -144,5 +158,13 @@ mod tests {
         assert!(!s.contains("__KEY__"));
         assert!(s.contains("__TAURI_INVOKE_KEY__: key"));
         assert!(s.contains("window.ipc.postMessage"));
+    }
+
+    /// Gelöste Reiter docken an, gelöste Blatt-Tabs gehen zu; das Hauptfenster meldet nichts an sich selbst.
+    #[test]
+    fn ende_eines_fensters() {
+        assert_eq!(super::closed_event("panel-3"), Some("panel-closed"));
+        assert_eq!(super::closed_event("blatt-1"), Some("sheet-closed"));
+        assert_eq!(super::closed_event("main"), None);
     }
 }

@@ -65,6 +65,16 @@ textarea {
   position: absolute;
   inset: 0;
 }
+/* gelöster Blatt-Tab im eigenen Fenster (shell/SheetWindow.tsx): Kopf mit Titel und Andocken, darunter das Blatt */
+.sheet-window > .sheet-tabs {
+  flex: none;
+  height: 30px;
+  align-items: center;
+  padding-right: 6px;
+}
+.sheet-window > .sheet-panes {
+  flex: 1 1 0;
+}
 .sheet-tab {
   cursor: default;
   padding-right: 4px;
