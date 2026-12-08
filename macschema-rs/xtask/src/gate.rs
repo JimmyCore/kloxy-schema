@@ -2,7 +2,8 @@
 //!
 //! A git `reference-transaction` hook guards every update of `refs/heads/main` (commit, merge, reset, update-ref),
 //! in the main folder and in every worktree. Passed trees are marked in `.git/kloxy/passed/<tree>`. Changes that touch
-//! only Markdown files pass without a mark. After main moved, the hook pushes it to `origin` in the background
+//! only Markdown files pass without a mark, compared with the old main or with a passed parent (a merge of a docs
+//! commit into a passed branch needs no new deep check). After main moved, the hook pushes it to `origin` in the background
 //! (log in `.git/kloxy/push.log`), which starts CI.
 
 use crate::util::{self, Args};
@@ -28,6 +29,10 @@ fi
 [ "$state" = "prepared" ] || exit 0
 tree=$(git rev-parse "$new^{tree}") || exit 1
 [ -f "$common/kloxy/passed/$tree" ] && exit 0
+# a passed parent plus Markdown only, e.g. main merged into a passed branch after a docs commit
+for p in $(git rev-parse "$new^@"); do
+  [ -f "$common/kloxy/passed/$(git rev-parse "$p^{tree}")" ] && [ -z "$(git diff --name-only "$p" "$new" -- . ':(exclude)*.md')" ] && exit 0
+done
 if [ "$old" != "$zero" ] && [ -n "$old" ]; then
   # moving main back, or only Markdown changed
   git merge-base --is-ancestor "$new" "$old" && exit 0
@@ -103,5 +108,63 @@ pub fn ensure() {
     let path = dir.join("hooks").join("reference-transaction");
     if std::fs::read_to_string(&path).map(|t| t.replace("\r\n", "\n")).ok().as_deref() != Some(HOOK) {
         let _ = install();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+    use std::process::Command;
+
+    fn git(dir: &Path, args: &[&str]) -> bool {
+        Command::new("git").arg("-C").arg(dir).args(args).output().expect("git").status.success()
+    }
+
+    fn commit(dir: &Path, file: &str, msg: &str) -> bool {
+        std::fs::write(dir.join(file), msg).unwrap();
+        git(dir, &["add", file]) && git(dir, &["commit", "-q", "-m", msg])
+    }
+
+    fn pass(dir: &Path) {
+        let tree = crate::util::git_out(dir, &["rev-parse", "HEAD^{tree}"]).unwrap();
+        let passed = dir.join(".git").join("kloxy").join("passed");
+        std::fs::create_dir_all(&passed).unwrap();
+        std::fs::write(passed.join(tree), "").unwrap();
+    }
+
+    #[test]
+    fn hook_lets_main_move_only_to_passed_code() {
+        let dir = std::env::temp_dir().join(format!("kloxy-gate-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        assert!(git(&dir, &["init", "-q", "-b", "main"]));
+        for (k, v) in [("user.name", "t"), ("user.email", "t@t"), ("core.autocrlf", "false")] {
+            assert!(git(&dir, &["config", k, v]));
+        }
+        assert!(commit(&dir, "a.rs", "init"));
+        std::fs::write(dir.join(".git").join("hooks").join("reference-transaction"), super::HOOK).unwrap();
+
+        assert!(git(&dir, &["checkout", "-q", "-b", "feat"]) && commit(&dir, "a.rs", "code"));
+        pass(&dir);
+        assert!(git(&dir, &["checkout", "-q", "main"]));
+        assert!(commit(&dir, "doc.md", "docs"), "Markdown only may go to main");
+        assert!(!commit(&dir, "a.rs", "direct"), "code on main without a pass is blocked");
+        assert!(git(&dir, &["checkout", "-q", "HEAD", "--", "a.rs"]));
+
+        assert!(git(&dir, &["checkout", "-q", "feat"]) && git(&dir, &["merge", "-q", "--no-edit", "main"]));
+        assert!(git(&dir, &["checkout", "-q", "main"]) && git(&dir, &["merge", "-q", "--ff-only", "feat"]), "passed parent plus Markdown");
+
+        assert!(git(&dir, &["checkout", "-q", "feat"]) && commit(&dir, "a.rs", "code2"));
+        assert!(git(&dir, &["checkout", "-q", "main"]));
+        assert!(!git(&dir, &["merge", "-q", "--ff-only", "feat"]), "new code without a pass is blocked");
+        pass_head_of(&dir, "feat");
+        assert!(git(&dir, &["merge", "-q", "--ff-only", "feat"]), "passed code may go");
+        assert!(git(&dir, &["reset", "-q", "--hard", "HEAD~1"]), "moving main back is allowed");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn pass_head_of(dir: &Path, branch: &str) {
+        let tree = crate::util::git_out(dir, &["rev-parse", &format!("{branch}^{{tree}}")]).unwrap();
+        std::fs::write(dir.join(".git").join("kloxy").join("passed").join(tree), "").unwrap();
     }
 }

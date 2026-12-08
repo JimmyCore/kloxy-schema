@@ -50,6 +50,13 @@ pub fn run(args: &mut Args) -> Result<(), String> {
         }
         steps.run("typescript", || util::status(util::cmd("npx").current_dir(&desktop).args(["tsc", "--noEmit"])));
         steps.run("ui tests", || util::status(util::cmd("node").current_dir(&desktop).args(["--test", "tests/*.test.ts"])));
+        // the tooling itself; its own workspace, so not part of the steps above
+        let xtask = root.join("xtask");
+        steps.run("xtask", || {
+            util::status(util::cmd("cargo").current_dir(&xtask).args(["fmt", "--check"]))?;
+            util::status(util::cmd("cargo").current_dir(&xtask).args(["clippy", "--all-targets", "--quiet", "--", "-D", "warnings"]))?;
+            util::status(util::cmd("cargo").current_dir(&xtask).args(["test", "--quiet"]))
+        });
     }
 
     steps.print();
