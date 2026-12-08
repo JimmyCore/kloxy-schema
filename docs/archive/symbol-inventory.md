@@ -1,6 +1,11 @@
+---
+status: archived
+summary: Symbol inventory against the first typicals, generated once from the third-party libraries.
+---
+
 # Symbol-Inventar: was die ersten Typicals brauchen
 
-Stand: 2026-11-24 (nach den sechs ergänzten Symbolen). Teil von [cad-kern-plan.md](../archive/cad-kern-plan.md), Stufe C6.
+Stand: 2026-11-24 (nach den sechs ergänzten Symbolen). Teil von [cad-kern-plan.md](cad-kern-plan.md), Stufe C6.
 Erzeugt mit `kloxy-rs/tools/symbol-inventar.py` (liest alle Bibliotheken unter `MacSchema_Data/Bibliotheken`, 1400 Symbole in 9 Bibliotheken) gegen die Wunschliste der ersten Typicals (Heizgruppe, Pumpengruppe, Lüftung Zu/Ab mit WRG, WW-Ladung, Allgemein). Die Suche geht über die Symbolnamen. Ein Treffer heisst nur „es gibt ein Symbol dieses Namens“, nicht „es passt“.
 
 **Lesehilfe:** `sPnt` = Rohr-/Kanalanschlusspunkt, `sAns` = elektrischer Anschluss, `BMK` = hat ein Kennzeichenfeld. „nur Grafik ohne Felder“ heisst: kein BMK-, Text- oder Bezeichnungsfeld. Das gilt für fast alle Prinzip-Symbole (HLK-Technik `KT…`, Hydraulik/Fluid `FT…`, Verfahrenstechnik `VT…`). Die Texte (AKS, Bezeichnung, Artikel) kommen deshalb nicht aus dem Symbol, sondern als Textgruppe neben dem gesetzten Symbol (Plan E4).

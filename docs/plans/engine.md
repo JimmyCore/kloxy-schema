@@ -20,7 +20,7 @@ index) and stores (EWF, kloxy) → rendering (draw list, PDF, SVG, DXF).
 
 | Id | Stage | Done when | Status |
 |---|---|---|---|
-| ENG-E0 | Foundation: git, `check.ps1`, `CLAUDE.md`, AI benchmark | every stage is a branch; baseline measured | done |
+| ENG-E0 | Foundation: git, the check, `CLAUDE.md`, AI benchmark | every stage is a branch; baseline measured | done |
 | ENG-E1 | Read the model: typed `kxmodel` per sheet; domain logic without raw EWF access | ratchet counts 0 raw accesses outside `msformat` | done |
 | ENG-E2 | Operations and stable ids: transactions, undo as deltas, AI proposal as open transaction, rules in one place, conductors, devices and placements, grid index | undo, proposal and AI handles work on ids | done |
 | ENG-E3 | Domain interface: tool and command registry, functions without coordinates (`connect`, place by path, typicals by role) | benchmark better than E0 in rounds and findings | done |

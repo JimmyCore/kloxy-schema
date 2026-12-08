@@ -22,7 +22,7 @@ from the format. Measured on the reference schematic (173 sheets) and a generate
 
 | Id | Stage | Done when | Status |
 |---|---|---|---|
-| TEMPO-P0 | Measurement in the repository: replay of real input, timing of core commands, budget test on a generated 500-sheet project | baseline reproducible; budget test in `check.ps1` | open |
+| TEMPO-P0 | Measurement in the repository: replay of real input, timing of core commands, budget test on a generated 500-sheet project | baseline reproducible; budget test in `cargo xtask check` | open |
 | TEMPO-P1 | Project index instead of searching all sheets | navigator after a change < 30 ms | done |
 | TEMPO-P2 | Input never waits: readers on a published read copy in workers, sheet images beside the core | input block < 16 ms while navigator, checks and export run | done |
 | TEMPO-P3 | Answer on release without follow-up work | release to new picture < 30 ms | done |

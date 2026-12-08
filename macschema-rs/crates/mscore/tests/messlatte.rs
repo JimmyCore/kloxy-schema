@@ -1,6 +1,6 @@
 //! Selbsttest der Messlatte: Die Musterlösung jedes Auftrags, über die Werkzeuge der Agenten ausgeführt,
 //! muss alle Prüfungen bestehen und das Prüf-Tor passieren. Sonst misst die Messlatte falsch. Ohne Modell, ohne Kosten.
-//! Der Lauf mit echtem Modell: `tools/messlatte.ps1`.
+//! Der Lauf mit echtem Modell: `cargo xtask benchmark`.
 
 #[path = "../examples/messlatte/aufgaben.rs"]
 mod aufgaben;

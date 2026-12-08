@@ -12,7 +12,7 @@ opt-level = 3
 
 # Entwicklungs-Builds: nur Zeilennummern statt voller Debug-Information. Jede Testdatei und jedes Beispiel wird ein
 # eigenes Programm mit dem ganzen Kern; mit voller Debug-Information (PDB) wuchs target\debug auf ~100 GB je Arbeitsbaum.
-# Fehlermeldungen und Backtraces zeigen weiter Datei und Zeile. Aufräumen: tools\aufraeumen.ps1
+# Fehlermeldungen und Backtraces zeigen weiter Datei und Zeile. Aufräumen: cargo xtask clean
 [profile.dev]
 debug = "line-tables-only"
 

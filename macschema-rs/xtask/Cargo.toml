@@ -1,0 +1,14 @@
+[package]
+name = "xtask"
+description = "Project tasks: check, worktrees, cleanup, test data, merge gate, AI benchmark"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+# Own workspace and target folder: `cargo xtask clean` deletes the main build folder while xtask runs.
+[workspace]
+
+[dependencies]
+serde_json = "1"
+unicode-normalization = "0.1"
+zip = { version = "2", default-features = false, features = ["deflate"] }

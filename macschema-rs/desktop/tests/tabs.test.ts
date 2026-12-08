@@ -1,4 +1,4 @@
-// Tab-Modell der Blatt-Tabs (src/sheet/tabs.ts). Lauf: `node --test "tests/*.test.ts"` im Ordner desktop (check.ps1).
+// Tab-Modell der Blatt-Tabs (src/sheet/tabs.ts). Lauf: `node --test "tests/*.test.ts"` im Ordner desktop (cargo xtask check).
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

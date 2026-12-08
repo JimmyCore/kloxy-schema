@@ -10,7 +10,7 @@ Four kinds of knowledge, each with one place and one lifetime. Write in English.
 | Guide, reference | How do we work, how is it? | [`guides/`](guides/), [`reference/`](reference/), `CLAUDE.md` | maintained in place, never appended to |
 
 [`STATUS.md`](STATUS.md) is generated from the front matter of plans and decisions (`node macschema-rs/tools/docs.mjs
---write`). Never edit it by hand. `check.ps1` fails if it is out of date or if a rule below is broken.
+--write`). Never edit it by hand. `cargo xtask check` fails if it is out of date or if a rule below is broken.
 
 ## Rules
 

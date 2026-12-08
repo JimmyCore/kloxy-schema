@@ -20,21 +20,22 @@ harm than good.
 
 ### While working
 
-- `powershell -ExecutionPolicy Bypass -File macschema-rs\tools\check.ps1 -Crate <crate>` (level 1, under 1 min).
-  Several crates with commas: `-Crate msformat,msproject`. Never enough for a commit: dependent crates do not run.
+- `cargo xtask check --crate <crate>` in `macschema-rs/` (level 1, under 1 min).
+  Several crates with commas: `--crate msformat,msproject`. Never enough for a commit: dependent crates do not run.
 - Single tests by hand only with an own, empty `APPDATA` (section 4.5).
 
 ### Before every commit
 
-- `check.ps1` without switches (level 2, about 3–4 min): formatting, Clippy, all tests, TypeScript, UI tests, docs.
-- Only "Alles bestanden." means done. Red is red, even if the failure seems "not mine": find the cause, tell the user,
+- `cargo xtask check` (level 2, about 3–4 min): formatting, Clippy, all tests, TypeScript, UI tests, docs.
+- Only "All passed." means done. Red is red, even if the failure seems "not mine": find the cause, tell the user,
   do not commit.
 - A test that flickers under load (timing) is rerun alone and named in the report. It is not set to `#[ignore]` and
   its expectation is not weakened to get green.
 
 ### Before merging into main
 
-- `check.ps1 -Tief` (level 3): level 2 plus the deep probes `tief_…`.
+- Commit, then `cargo xtask check --deep` (level 3): level 2 plus the deep probes `tief_…`. On a clean, committed
+  worktree it records the pass; the merge gate lets main move only to such a commit.
 - Read the output. Only then, in a **separate** command, `git merge --ff-only <branch>` in the main folder. Never chain
   check and merge in one command.
 
@@ -136,7 +137,7 @@ if !path.exists() { return; }
 
 ### 4.5 User profile
 
-Tests never run with the real `APPDATA`. `check.ps1` gives every test binary its own empty profile. Running
+Tests never run with the real `APPDATA`. `cargo xtask check` gives every test binary its own empty profile. Running
 `cargo test` by hand, set one first:
 
 ```powershell
@@ -187,11 +188,12 @@ A new file contains none of these patterns. Whoever lowers a limit writes the ne
 
 ## 7. Check tool
 
-- The entry point is always `macschema-rs\tools\check.ps1`. No own full run with `cargo test --workspace`: it runs
-  sequentially, with the real profile and without the test data check.
-- The runner starts test binaries in parallel, slowest first. Times per binary are in `target\check-zeiten.json`.
-- Before every test run `check.ps1` checks that the test data exists (`vendor/` with content, `Schema_A3`,
-  Mehrzweckhalle). If it is missing: restore it ([test-data.md](test-data.md)), never adapt the tests.
+- The entry point is always `cargo xtask check` (source `macschema-rs/xtask/src/check.rs`), locally and in CI. No
+  own full run with `cargo test --workspace`: it runs sequentially, with the real profile and without the test data
+  check.
+- The runner starts test binaries in parallel, slowest first. Times per binary are in `target/check-times.json`.
+- Before every test run it checks that the test data exists (`vendor/` with content, `Schema_A3`, Mehrzweckhalle).
+  If it is missing: `cargo xtask testdata` ([test-data.md](test-data.md)), never adapt the tests.
 - In a worktree, `vendor/` and `Schema_A3` link to the main folder. Remove a worktree only with
-  `worktree.ps1 -Name … -Entfernen` (CLAUDE.md, "Git").
-- The AI benchmark (`tools\messlatte.ps1`) is no test. It costs money and runs only on request.
+  `cargo xtask worktree remove <name>` (CLAUDE.md, "Git").
+- The AI benchmark (`cargo xtask benchmark`) is no test. It costs money and runs only on request.

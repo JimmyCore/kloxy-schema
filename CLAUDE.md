@@ -14,7 +14,7 @@ decided: [`docs/STATUS.md`](docs/STATUS.md), rules for docs: [`docs/README.md`](
 
 - Short and plain: say what the code does and why, if that is not obvious. One line is often enough.
 - Never refer to plans, stages, rule numbers, docs files, dates, reviews or who asked for it. That belongs in the
-  commit message. `tools/docs.mjs` (in `check.ps1`) rejects such references.
+  commit message. `tools/docs.mjs` (part of `cargo xtask check`) rejects such references.
 
 ## Docs
 
@@ -27,12 +27,20 @@ decided: [`docs/STATUS.md`](docs/STATUS.md), rules for docs: [`docs/README.md`](
 
 ## Git
 
-- Local repository, main branch `main`. `main` is always green: commit nothing that fails `tools/check.ps1`.
-- **Never switch branches in the main folder**: other sessions work there and the user's app runs from it. Larger work
-  in its own worktree: `powershell -ExecutionPolicy Bypass -File macschema-rs\tools\worktree.ps1 -Name <name>`.
-- **Remove a worktree only with `worktree.ps1 -Name … -Entfernen`, never with `git worktree remove`**: the worktree
-  links `vendor/`, test data and `node_modules` of the main folder, and git on Windows deletes their content in the
-  main folder too.
+- All project tasks are `cargo xtask <task>`, run in `macschema-rs/` (source `macschema-rs/xtask/`). No other
+  scripts: a new recurring task becomes an xtask subcommand.
+- Main branch `main`, mirrored to GitHub (`origin`, private). `main` is always green. **The merge gate** (a git hook,
+  `cargo xtask gate install`) lets `main` move only to a commit whose tree passed `cargo xtask check --deep`, or that
+  changes only Markdown files. After `main` moved, the hook pushes it to `origin`, which runs CI
+  (`.github/workflows/check.yml`). Never bypass the gate.
+- **Never switch branches in the main folder**: other sessions work there and the user's app runs from it. Work in
+  your own worktree: `cargo xtask worktree new <name>`.
+- **Remove a worktree only with `cargo xtask worktree remove <name>`, never with `git worktree remove`**: the
+  worktree links `vendor/`, test data and `node_modules` of the main folder, and git on Windows deletes their content
+  in the main folder too.
+- Disk space is cleaned automatically: a session hook (`.claude/settings.json`) runs `cargo xtask clean --auto` at
+  most every 6 hours. It deletes idle build folders and removes worktrees whose branch is merged and that were
+  untouched for a day. By hand: `cargo xtask clean --dry-run`, then `cargo xtask clean`.
 - **Stage only your own files** (`git add <paths>`), never `git add -A` or `git add .` in the main folder: other
   sessions work in parallel in the same folder. Check `git diff --cached --stat` before committing.
 - One commit per finished, checked step. Message in English: first line what, then why, then measurements and findings.
@@ -41,10 +49,11 @@ decided: [`docs/STATUS.md`](docs/STATUS.md), rules for docs: [`docs/README.md`](
 
 ## Checking
 
-- `powershell -ExecutionPolicy Bypass -File macschema-rs\tools\check.ps1` in levels ([`docs/guides/testing.md`](docs/guides/testing.md)):
-  while working `-Crate msproject` (only these crates, under 1 min); before every commit without switches
-  (formatting, Clippy, docs, all tests, TypeScript, about 3 min); before merging into main `-Tief` (plus the deep
-  probes `tief_…`). `-Schnell` without tests. Something is done only when the pre-commit level passes.
+- `cargo xtask check` in levels ([`docs/guides/testing.md`](docs/guides/testing.md)): while working
+  `--crate msproject` (only these crates, under 1 min); before every commit without options (formatting, Clippy, docs,
+  all tests, TypeScript, about 3 min); before merging into main, after committing, `--deep` (plus the deep probes
+  `tief_…`; records the pass for the gate). `--fast` without tests. Something is done only when the pre-commit level
+  passes. Missing test data: `cargo xtask testdata`.
 - Tests: missing test data is an error, never skip silently; raster probes and "all sheets" are named `tief_…` with
   `#[ignore = "tief: …"]`; a test over 5 s is either a domain test (make it faster) or a deep probe. Before adding a
   test, search whether one exists.
@@ -52,9 +61,9 @@ decided: [`docs/STATUS.md`](docs/STATUS.md), rules for docs: [`docs/README.md`](
   `kxtest::vendor(…)` fails loudly when data is missing. Own company folder only with
   `mscore::projdata::CompanyDirHere::enter(dir)`, never `set_company_dir` in tests. The ratchet
   `kxtest/tests/sperrklinke.rs` counts silent skips and own `copy_dir`: convert test files you touch.
-- Tests and probes never run with the user's real `APPDATA` (check.ps1 sets an empty profile). A running app for
-  testing gets its own `APPDATA` and `WEBVIEW2_USER_DATA_FOLDER`.
-- AI benchmark: `tools\messlatte.ps1` runs fixed tasks with a real model and writes rounds, cost and findings to
+- Tests and probes never run with the user's real `APPDATA` (the check gives each test binary an empty profile). A
+  running app for testing gets its own `APPDATA` and `WEBVIEW2_USER_DATA_FOLDER`.
+- AI benchmark: `cargo xtask benchmark` runs fixed tasks with a real model and writes rounds, cost and findings to
   `docs/benchmarks/`. It costs money: only on request or after a stage.
 
 ## Code

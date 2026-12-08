@@ -1,0 +1,57 @@
+# The same check as locally (`cargo xtask check`) on a clean Windows machine. main is already guarded locally by the
+# merge gate; this run catches what only shows on a fresh checkout (missing files, untracked dependencies).
+name: check
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      deep:
+        description: Also run the deep probes (tief_)
+        type: boolean
+        default: false
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: windows-latest
+    timeout-minutes: 150
+    defaults:
+      run:
+        working-directory: macschema-rs
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: macschema-rs/desktop/package-lock.json
+
+      - name: Rust toolchain from rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            macschema-rs -> target
+            macschema-rs/xtask -> target
+
+      # third-party test data, public download; never in the repository
+      - uses: actions/cache@v4
+        with:
+          path: |
+            vendor
+            macschema-rs/testdata/Schema_A3.ewf
+          key: testdata-macschema-v1
+
+      - run: cargo xtask testdata
+
+      - run: npm ci
+        working-directory: macschema-rs/desktop
+
+      - run: cargo xtask check ${{ inputs.deep && '--deep' || '' }}

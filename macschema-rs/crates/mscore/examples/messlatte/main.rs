@@ -7,7 +7,7 @@
 //! mitgelieferten, Aufträge und Tageskosten liegen im Arbeitsordner.
 //!
 //! `cargo run -p mscore --example messlatte -- [--nur id,id] [--grenze 3] [--max-kosten 15] [--stand TEXT] [--ausgabe DIR] [--arbeit DIR]`
-//! Bequemer: `tools/messlatte.ps1`.
+//! Bequemer: `cargo xtask benchmark`.
 
 mod aufgaben;
 

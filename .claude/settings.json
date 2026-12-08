@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"$CLAUDE_PROJECT_DIR/macschema-rs\" && cargo xtask clean --auto",
+            "async": true,
+            "timeout": 900
+          }
+        ]
+      }
+    ]
+  }
+}
