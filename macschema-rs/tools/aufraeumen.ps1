@@ -9,16 +9,16 @@
   Ein Build-Ordner bleibt stehen, wenn
     - Cargo ihn gerade sperrt (.cargo-lock offen),
     - in den letzten -RuheMinuten etwas hineingeschrieben wurde (eine andere Sitzung arbeitet),
-    - ein Programm daraus läuft (Testlauf, msdesk.exe).
+    - ein Programm daraus läuft (Testlauf, kloxy.exe).
 
-  Andere Ordner unter target (Testprofile, Aufnahmen) bleiben immer unberührt. Der Release-Ordner (msdesk.exe, MSI)
+  Andere Ordner unter target (Testprofile, Aufnahmen) bleiben immer unberührt. Der Release-Ordner (kloxy.exe, MSI)
   nur mit -Release.
 
 .PARAMETER Probe
   Nur anzeigen, was gelöscht würde, mit Grösse. Nichts löschen.
 
 .PARAMETER Release
-  Auch target\release löschen (danach msdesk.exe und MSI neu bauen).
+  Auch target\release löschen (danach kloxy.exe und MSI neu bauen).
 
 .PARAMETER RuheMinuten
   So lange muss ein Build-Ordner unberührt sein, damit er gelöscht wird. Standard 15.

@@ -102,5 +102,5 @@ der Engine in `docs/kloxy-engine-plan.md`. Mit dem Nutzer Deutsch (Schweiz, ohne
 
 ## Bauen
 
-- Release: in `macschema-rs\desktop` `npx tauri build` (ergibt `target\release\msdesk.exe` und das MSI). Vorher
-  prüfen, ob `msdesk` läuft; die laufende App des Nutzers nicht ohne Rückfrage beenden.
+- Release: in `macschema-rs\desktop` `npx tauri build` (ergibt `target\release\kloxy.exe` und das MSI). Vorher
+  prüfen, ob `kloxy` (früher `msdesk`) läuft; die laufende App des Nutzers nicht ohne Rückfrage beenden.
