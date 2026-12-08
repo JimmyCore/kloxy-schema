@@ -65,7 +65,7 @@ fn the_preview_shows_what_the_rule_would_refuse() {
     // der zweite Klick dort: die Regel lehnt ab, das Gerät steht wie vorher
     let out = w.input_answer(ev("down", page, target));
     assert!(out.message.contains("ausserhalb des Blatts"), "{}", out.message);
-    assert!(!out.off_sheet && out.drag.is_none(), "nach der Ablehnung keine Vorschau mehr");
+    assert!(!out.off_sheet && out.drag.is_none() && out.hover_marks.is_empty(), "nach der Ablehnung keine Vorschau und kein Hover des abgelehnten Stands");
     assert!(!out.grips.is_empty() && out.grips.iter().all(|(p, _)| kxmodel::fits(area, [p[0], p[1], p[0], p[1]])), "Anhaltspunkte wieder an der alten Stelle: {:?}", out.grips);
     let m = w.session.as_ref().unwrap().model(page).unwrap();
     assert_eq!(m.extent(dev.id), Some(b), "das Gerät steht wie vorher");

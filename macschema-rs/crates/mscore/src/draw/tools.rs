@@ -445,6 +445,10 @@ impl Workspace {
             // Griffe und Anhaltspunkte wieder an der alten Stelle (nicht dort, wo der abgelehnte Schritt sie hatte)
             out.off_sheet = false;
             out.drag = None;
+            // der Hover galt dem abgelehnten Stand; die nächste Bewegung bestimmt ihn neu
+            out.hover.clear();
+            out.hover_marks.clear();
+            out.hover_text = None;
             (out.handles, out.grips) = if self.tool.tool == Tool::Select && self.sel_page == page { (self.wire_handles(tol), self.selection_grips(page)) } else { (vec![], vec![]) };
         }
         out
