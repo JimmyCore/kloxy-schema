@@ -245,7 +245,7 @@ mod tests {
     /// An den Grundsymbolen: was die eigene Elektro-Bibliothek ersetzt, und was bleibt.
     #[test]
     fn the_company_library_replaces_its_counterparts_among_the_shipped_symbols() {
-        let Some(lib) = crate::testutil::library() else { return };
+        let lib = crate::testutil::library();
         let dir = std::env::temp_dir().join(format!("kloxy-symlibs-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let fe = crate::elektrosymbols::create_electro_library(&dir).unwrap();

@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::media::{style, MEDIA};
-use crate::testutil::{setup, vendor};
+use crate::testutil::{sample, setup, vendor};
 use msformat::library::{Library, SymbolFile};
 
 fn medium(name: &str) -> msformat::style::Style {
@@ -11,14 +11,14 @@ fn medium(name: &str) -> msformat::style::Style {
 
 #[test]
 fn pipes_between_ports_make_nets_with_media_and_findings() {
-    let Some((_scratch, dir)) = setup("pgraph") else { return };
+    let (_scratch, dir) = sample("pgraph");
     let hlk = Library::open(&vendor().join("MacSchema_Data/Bibliotheken/HLK-Technik.ewl"));
     let pump = SymbolFile::load(&hlk.find("KTM003").unwrap()).unwrap();
     let table = MediaTable::default();
     let ports = PortTable::default();
     let mut s = Session::open(&dir).unwrap();
-    s.ensure_loaded(12).unwrap();
-    let mut doc = s.doc(12).unwrap().clone();
+    s.ensure_loaded(102).unwrap();
+    let mut doc = s.doc(102).unwrap().clone();
     doc.objects.retain(|o| o.raw_kind().ends_with("_lck"));
     s.add_page_doc(70, doc, "Prinzip Test").unwrap();
     for x in [300.0, 600.0] {
@@ -69,13 +69,13 @@ fn pipes_between_ports_make_nets_with_media_and_findings() {
 
 #[test]
 fn a_port_called_vorlauf_on_a_return_pipe_is_a_finding() {
-    let Some((_scratch, dir)) = setup("pgraph_role") else { return };
+    let (_scratch, dir) = sample("pgraph_role");
     let hlk = Library::open(&vendor().join("MacSchema_Data/Bibliotheken/HLK-Technik.ewl"));
     let pump = SymbolFile::load(&hlk.find("KTM003").unwrap()).unwrap();
     let table = MediaTable::default();
     let mut s = Session::open(&dir).unwrap();
-    s.ensure_loaded(12).unwrap();
-    let mut doc = s.doc(12).unwrap().clone();
+    s.ensure_loaded(102).unwrap();
+    let mut doc = s.doc(102).unwrap().clone();
     doc.objects.retain(|o| o.raw_kind().ends_with("_lck"));
     s.add_page_doc(71, doc, "Prinzip Rolle").unwrap();
     s.place_symbol(71, &pump, [300.0, 500.0], None).unwrap();
@@ -97,24 +97,24 @@ fn a_port_called_vorlauf_on_a_return_pipe_is_a_finding() {
     assert!(g.nets[0].ports[0].named);
 }
 
-fn pump_sheet(dir: &std::path::Path, num: i64) -> Option<(Session, Vec<[f64; 2]>)> {
+fn pump_sheet(dir: &std::path::Path, num: i64) -> (Session, Vec<[f64; 2]>) {
     let hlk = Library::open(&vendor().join("MacSchema_Data/Bibliotheken/HLK-Technik.ewl"));
     let pump = SymbolFile::load(&hlk.find("KTM003").unwrap()).unwrap();
-    let mut s = Session::open(dir).ok()?;
-    s.ensure_loaded(12).ok()?;
-    let mut doc = s.doc(12)?.clone();
+    let mut s = Session::open(dir).unwrap();
+    s.ensure_loaded(12).unwrap();
+    let mut doc = s.doc(12).unwrap().clone();
     doc.objects.retain(|o| o.raw_kind().ends_with("_lck"));
-    s.add_page_doc(num, doc, "Prinzip Pfeile").ok()?;
-    s.place_symbol(num, &pump, [300.0, 500.0], None)?;
+    s.add_page_doc(num, doc, "Prinzip Pfeile").unwrap();
+    s.place_symbol(num, &pump, [300.0, 500.0], None).expect("Pumpe gesetzt");
     let pts = s.port_points(num).into_iter().map(|p| p.0).collect();
-    Some((s, pts))
+    (s, pts)
 }
 
 #[test]
 fn flow_arrows_give_a_direction_and_are_checked() {
     use crate::pipearrow::place_arrow;
-    let Some((_scratch, dir)) = setup("pgraph_arrow") else { return };
-    let Some((mut s, pts)) = pump_sheet(&dir, 72) else { return };
+    let (_scratch, dir) = setup("pgraph_arrow");
+    let (mut s, pts) = pump_sheet(&dir, 72);
     let table = MediaTable::default();
     let hv = MEDIA.iter().find(|m| m.name == "Heizung Vorlauf").unwrap();
     let a = pts[0];
@@ -149,8 +149,8 @@ fn flow_arrows_give_a_direction_and_are_checked() {
 #[test]
 fn an_arrow_at_the_suction_port_must_point_to_the_pump_and_the_model_is_compared() {
     use crate::pipearrow::place_arrow;
-    let Some((_scratch, dir)) = setup("pgraph_inlet") else { return };
-    let Some((mut s, pts)) = pump_sheet(&dir, 73) else { return };
+    let (_scratch, dir) = setup("pgraph_inlet");
+    let (mut s, pts) = pump_sheet(&dir, 73);
     let table = MediaTable::default();
     let hv = MEDIA.iter().find(|m| m.name == "Heizung Vorlauf").unwrap();
     let kw = MEDIA.iter().find(|m| m.name == "Kaltwasser").unwrap();
@@ -202,7 +202,7 @@ fn an_arrow_at_the_suction_port_must_point_to_the_pump_and_the_model_is_compared
 
 #[test]
 fn a_pump_with_different_media_on_its_sides_and_an_aggregate_without_pipe_are_findings() {
-    let Some((_scratch, dir)) = setup("pgraph_model") else { return };
+    let (_scratch, dir) = sample("pgraph_model");
     let hlk = Library::open(&vendor().join("MacSchema_Data/Bibliotheken/HLK-Technik.ewl"));
     // a library symbol with two connection points
     let Some(two) = (1..40).map(|i| format!("KTM{i:03}")).filter_map(|id| hlk.find(&id).and_then(|p| SymbolFile::load(&p).ok())).find(|f| msformat::symwrite::spec_from_file(f).ports.len() >= 2)

@@ -232,13 +232,13 @@ mod tests {
     /// of them reads back as the medium.
     #[test]
     fn a_pipe_between_two_ports_snaps_and_reads_back() {
-        use crate::testutil::{setup, vendor};
+        use crate::testutil::{sample, vendor};
         use msformat::library::{Library, SymbolFile};
-        let Some((_scratch, dir)) = setup("media-pipe") else { return };
+        let (_scratch, dir) = sample("media-pipe");
         let hlk = Library::open(&vendor().join("MacSchema_Data/Bibliotheken/HLK-Technik.ewl"));
         let mut s = msformat::session::Session::open(&dir).unwrap();
-        s.ensure_loaded(12).unwrap();
-        let mut doc = s.doc(12).unwrap().clone();
+        s.ensure_loaded(102).unwrap();
+        let mut doc = s.doc(102).unwrap().clone();
         doc.objects.retain(|o| o.raw_kind().ends_with("_lck"));
         s.add_page_doc(50, doc, "Prinzip").unwrap();
         let load = |id: &str| SymbolFile::load(&hlk.find(id).unwrap()).unwrap();

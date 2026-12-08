@@ -3,7 +3,7 @@
 // Tabs von entfernten Blättern gehen zu.
 
 import { useSyncExternalStore } from "react";
-import { activateTab, attachTab, closeTab, detachTab, initialTabs, loadTabs, openTab, pruneTabs, retargetTab, saveTabs, setTabRect, stepTab, type TabsState, type WinRect } from "../sheet/tabs";
+import { activateTab, attachTab, closeTab, detachTab, initialTabs, loadTabs, moveTab, openTab, pruneTabs, retargetTab, saveTabs, setTabRect, stepTab, type TabsState, type WinRect } from "../sheet/tabs";
 import { cursorRect } from "../dock/windows";
 import { store } from "../state";
 
@@ -96,6 +96,8 @@ export function openSheetWindow(page: number, rect?: WinRect | null) {
 export const closeSheetTab = (id: string = state.active) => set(closeTab(state, id));
 export const activateSheetTab = (id: string) => set(activateTab(state, id));
 export const stepSheetTab = (delta: number) => set(stepTab(state, delta));
+/** Tab in der Leiste vor `before` verschieben (`null` = ans Ende). */
+export const moveSheetTab = (id: string, before: string | null) => set(moveTab(state, id, before));
 /** Tab in ein eigenes Fenster lösen (Vorgabe: der aktive). */
 export const detachSheetTab = (id: string = state.active, rect?: WinRect | null) => set(detachTab(state, id, rect));
 export const attachSheetTab = (id: string) => set(attachTab(state, id));

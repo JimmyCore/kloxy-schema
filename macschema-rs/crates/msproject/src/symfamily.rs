@@ -224,7 +224,7 @@ mod tests {
     /// An den Grundsymbolen: die bekannten Familien entstehen, keine wird unhandlich gross (ohne `vendor/` übersprungen).
     #[test]
     fn the_shipped_symbols_form_the_expected_families() {
-        let Some(lib) = crate::testutil::library() else { return };
+        let lib = crate::testutil::library();
         let idx = crate::agent_tools::build_sym_index(&[lib]);
         let ein = Einordnung::default();
         let fach: Vec<&str> = idx.iter().map(|s| ein.fach_of(s)).collect();

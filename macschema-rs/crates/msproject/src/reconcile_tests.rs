@@ -112,7 +112,7 @@ fn wired_rows_are_attributed_by_column_title_only() {
 
 #[test]
 fn schema_findings_view_missing_name_and_unknown_titles() {
-    let Some((_b, mut s)) = crate::testutil::open("reconcile_schema") else { return };
+    let (_b, mut s) = crate::testutil::open_sample("reconcile_schema");
     let (d, c) = catalog("schema");
     let page = s.page_list().iter().map(|p| p.0).find(|n| s.columns(*n).is_some()).expect("sample has a page with columns");
     let anl = plant_key(&s.page_settings(page).unwrap().anl);
@@ -139,7 +139,7 @@ fn schema_findings_view_missing_name_and_unknown_titles() {
 
 #[test]
 fn catalog_changes_deprecation_and_invalid_parameters_are_reported() {
-    let Some((_b, mut s)) = crate::testutil::open("reconcile_catalog") else { return };
+    let (_b, mut s) = crate::testutil::open_sample("reconcile_catalog");
     let (d, mut c) = catalog("link");
     let page = s.page_list().iter().map(|p| p.0).find(|n| s.columns(*n).is_some()).expect("sample has a page with columns");
     let anl = plant_key(&s.page_settings(page).unwrap().anl);

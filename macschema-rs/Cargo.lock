@@ -2819,6 +2819,7 @@ name = "msproject"
 version = "0.1.0"
 dependencies = [
  "kxmodel",
+ "kxtest",
  "mscatalog",
  "msformat",
  "msplc",

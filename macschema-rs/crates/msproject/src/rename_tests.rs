@@ -21,7 +21,7 @@ fn numbers_are_normalized() {
 
 #[test]
 fn refusals_need_no_schema() {
-    let Some((_b, s)) = crate::testutil::open("rename_refuse") else { return };
+    let (_b, s) = crate::testutil::open_sample("rename_refuse");
     let mut m = PlantModel::default();
     let t = pump_type();
     let a = m.add("H12", &t, "Pumpe", BTreeMap::new(), &[]); // PU001
@@ -42,7 +42,7 @@ fn refusals_need_no_schema() {
 
 #[test]
 fn renaming_rewrites_every_title_of_the_plant_and_the_model_once() {
-    let Some((_b, mut s)) = crate::testutil::open("rename_apply") else { return };
+    let (_b, mut s) = crate::testutil::open_sample("rename_apply");
     let pages: Vec<i64> = s.page_list().iter().map(|p| p.0).filter(|n| s.columns(*n).is_some()).collect();
     let page = pages[0];
     let anl = plant_key(&s.page_settings(page).unwrap().anl);
@@ -83,7 +83,7 @@ fn renaming_rewrites_every_title_of_the_plant_and_the_model_once() {
 
 #[test]
 fn a_tag_that_stands_in_the_schema_is_not_taken_and_a_name_only_change_keeps_foreign_names() {
-    let Some((_b, mut s)) = crate::testutil::open("rename_schema_clash") else { return };
+    let (_b, mut s) = crate::testutil::open_sample("rename_schema_clash");
     let page = s.page_list().iter().map(|p| p.0).find(|n| s.columns(*n).is_some()).unwrap();
     let anl = plant_key(&s.page_settings(page).unwrap().anl);
     let mut m = PlantModel::default();
@@ -102,7 +102,7 @@ fn a_tag_that_stands_in_the_schema_is_not_taken_and_a_name_only_change_keeps_for
 
 #[test]
 fn reset_titles_brings_the_model_name_back_into_the_schema() {
-    let Some((_b, mut s)) = crate::testutil::open("rename_reset") else { return };
+    let (_b, mut s) = crate::testutil::open_sample("rename_reset");
     let page = s.page_list().iter().map(|p| p.0).find(|n| s.columns(*n).is_some()).unwrap();
     let anl = plant_key(&s.page_settings(page).unwrap().anl);
     let mut m = PlantModel::default();
@@ -139,7 +139,7 @@ fn the_model_follows_the_schema_and_retires_the_old_number() {
 
 #[test]
 fn an_aggregate_that_is_not_in_the_schema_is_renamed_in_the_model_only() {
-    let Some((_b, mut s)) = crate::testutil::open("rename_model_only") else { return };
+    let (_b, mut s) = crate::testutil::open_sample("rename_model_only");
     let page = s.page_list().iter().map(|p| p.0).find(|n| s.columns(*n).is_some()).unwrap();
     let anl = plant_key(&s.page_settings(page).unwrap().anl);
     let mut m = PlantModel::default();

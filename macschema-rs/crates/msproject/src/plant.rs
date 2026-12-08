@@ -454,7 +454,7 @@ mod tests {
 
     #[test]
     fn scan_finds_titles_and_adopt_keeps_their_numbers() {
-        let Some((_b, mut s)) = crate::testutil::open("plant_scan") else { return };
+        let (_b, mut s) = crate::testutil::open_sample("plant_scan");
         let (d, c) = catalog("scan");
         // a plant with two aggregates, written the way the aggregate dialog does it
         let page = s.page_list().iter().map(|p| p.0).find(|n| s.columns(*n).is_some()).expect("sample has a page with columns");
@@ -486,7 +486,7 @@ mod tests {
 
     #[test]
     fn a_renamed_column_title_is_still_the_same_aggregate() {
-        let Some((_b, mut s)) = crate::testutil::open("plant_rename") else { return };
+        let (_b, mut s) = crate::testutil::open_sample("plant_rename");
         let page = s.page_list().iter().map(|p| p.0).find(|n| s.columns(*n).is_some()).expect("sample has a page with columns");
         let anl = plant_key(&s.page_settings(page).unwrap().anl);
         let mut m = PlantModel::default();

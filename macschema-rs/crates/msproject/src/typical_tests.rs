@@ -3,7 +3,6 @@
 use super::*;
 use crate::pgraph;
 use crate::ports::PortTable;
-use crate::testutil::setup;
 use mscatalog::Author;
 
 fn catalog(name: &str) -> (std::path::PathBuf, Catalog) {
@@ -34,11 +33,11 @@ fn the_typical_is_data_that_fits_together() {
 
 #[test]
 fn the_heating_group_is_placed_and_the_network_makes_sense() {
-    let Some((_scratch, dir)) = setup("typical") else { return };
+    let (_scratch, dir) = crate::testutil::sample("typical");
     let (cdir, cat) = catalog("heat");
     let mut s = Session::open(&dir).unwrap();
-    s.ensure_loaded(12).unwrap();
-    let mut doc = s.doc(12).unwrap().clone();
+    s.ensure_loaded(102).unwrap();
+    let mut doc = s.doc(102).unwrap().clone();
     doc.objects.retain(|o| o.raw_kind().ends_with("_lck"));
     s.add_page_doc(90, doc, "Prinzip Heizgruppe").unwrap();
     let mut plant = PlantModel::default();
@@ -91,13 +90,13 @@ fn the_heating_group_is_placed_and_the_network_makes_sense() {
 
 #[test]
 fn every_typical_makes_a_clean_network() {
-    let Some((_scratch, dir)) = setup("typical_all") else { return };
+    let (_scratch, dir) = crate::testutil::sample("typical_all");
     let (cdir, cat) = catalog("all");
     let table = MediaTable::default();
     for (k, t) in all().into_iter().enumerate() {
         let mut s = Session::open(&dir).unwrap();
-        s.ensure_loaded(12).unwrap();
-        let mut doc = s.doc(12).unwrap().clone();
+        s.ensure_loaded(102).unwrap();
+        let mut doc = s.doc(102).unwrap().clone();
         doc.objects.retain(|o| o.raw_kind().ends_with("_lck"));
         let page = 91 + k as i64;
         s.add_page_doc(page, doc, &format!("Prinzip {}", t.name)).unwrap();

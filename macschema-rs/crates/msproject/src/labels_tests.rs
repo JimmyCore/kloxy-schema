@@ -1,7 +1,7 @@
 //! Label templates on a real sheet (copy of the sample project).
 
 use super::*;
-use crate::testutil::{setup, vendor};
+use crate::testutil::{sample, vendor};
 use msformat::library::{Library, SymbolFile};
 use msformat::session::chantext::AksRule;
 
@@ -13,12 +13,12 @@ fn report(s: &mut Session, t: &[LabelTemplate]) -> LabelReport {
 
 #[test]
 fn templates_fill_follow_and_respect_typing() {
-    let Some((_scratch, dir)) = setup("labels") else { return };
+    let (_scratch, dir) = sample("labels");
     let lib = Library::open(&vendor().join("MacSchema_Data/Symbols.ewl"));
     let elib = Library::open(&vendor().join("MacSchema_Data/Bibliotheken/Elektrotechnik.ewl"));
     let mut s = Session::open(&dir).unwrap();
-    s.ensure_loaded(12).unwrap();
-    let mut doc = s.doc(12).unwrap().clone();
+    s.ensure_loaded(102).unwrap();
+    let mut doc = s.doc(102).unwrap().clone();
     doc.objects.retain(|o| o.raw_kind().ends_with("_lck"));
     s.add_page_doc(50, doc, "Beschriftung").unwrap();
     let templates = vec![

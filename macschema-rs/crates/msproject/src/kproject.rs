@@ -372,21 +372,21 @@ mod tests {
 
     #[test]
     fn defaults_and_apply_work_on_a_real_schema() {
-        let Some((_b, mut s)) = crate::testutil::open("kproject_apply") else { return };
+        let (_b, mut s) = crate::testutil::open_sample("kproject_apply");
         let first = s.page_list().first().map(|p| p.0).unwrap();
         let mut kp = KProject::defaults(&s, first);
         assert_eq!(kp.version, 1);
-        assert_eq!(kp.schema, "Test.ewf");
+        assert_eq!(kp.schema, "Mehrzweckhalle_Nord.ewf");
         assert!(kp.attributes.iter().any(|a| a.label == "Projektnummer" && a.target == Target::Header(0)));
         assert!(kp.attributes.iter().any(|a| a.label == "Kunde" && a.target == Target::None));
         // the header attributes take over what the schema shows now: applying changes nothing
         assert_eq!(kp.apply(&mut s).unwrap(), 0);
         // a new project name reaches the schema once
         let name = kp.attributes.iter_mut().find(|a| a.label == "Projektname").unwrap();
-        name.value = "Querschlepper Neu".into();
+        name.value = "Mehrzweckhalle Neu".into();
         assert_eq!(kp.apply(&mut s).unwrap(), 1);
-        assert_eq!(s.project_header()[1], "Querschlepper Neu");
+        assert_eq!(s.project_header()[1], "Mehrzweckhalle Neu");
         assert_eq!(kp.apply(&mut s).unwrap(), 0, "second time: nothing to change");
-        assert_eq!(schema_path(&s).and_then(|p| p.file_name().map(|n| n.to_string_lossy().to_string())).as_deref(), Some("Test.ewf"));
+        assert_eq!(schema_path(&s).and_then(|p| p.file_name().map(|n| n.to_string_lossy().to_string())).as_deref(), Some("Mehrzweckhalle_Nord.ewf"));
     }
 }

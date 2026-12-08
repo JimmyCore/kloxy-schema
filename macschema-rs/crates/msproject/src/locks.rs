@@ -98,7 +98,7 @@ mod tests {
 
     #[test]
     fn devices_and_wires_stay_locked_while_other_objects_come_and_go() {
-        let Some((_b, mut s)) = crate::testutil::open("locks") else { return };
+        let (_b, mut s) = crate::testutil::open("locks");
         s.ensure_loaded(11).unwrap();
         let doc = s.doc(11).unwrap().clone();
         let m = s.model(11).unwrap();

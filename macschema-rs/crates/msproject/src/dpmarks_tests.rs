@@ -1,7 +1,7 @@
 //! Data point marks on a real sheet (copy of the sample project).
 
 use super::*;
-use crate::testutil::{setup, vendor};
+use crate::testutil::{sample, vendor};
 use mscatalog::{Author, Catalog};
 use msformat::library::{Library, SymbolFile};
 use std::collections::{BTreeMap, HashMap};
@@ -15,14 +15,14 @@ fn catalog(name: &str) -> (std::path::PathBuf, Catalog) {
 
 #[test]
 fn marks_follow_the_symbol_and_the_data_points_of_the_aggregate() {
-    let Some((_scratch, dir)) = setup("dpmarks") else { return };
+    let (_scratch, dir) = sample("dpmarks");
     let (cdir, cat) = catalog("follow");
     let Some(ty) = cat.types.iter().find(|t| t.code == "PU" && !t.datapoints.is_empty()) else { return };
     let hlk = Library::open(&vendor().join("MacSchema_Data/Bibliotheken/HLK-Technik.ewl"));
     let pump = SymbolFile::load(&hlk.find("KTM003").unwrap()).unwrap();
     let mut s = Session::open(&dir).unwrap();
-    s.ensure_loaded(12).unwrap();
-    let mut doc = s.doc(12).unwrap().clone();
+    s.ensure_loaded(102).unwrap();
+    let mut doc = s.doc(102).unwrap().clone();
     doc.objects.retain(|o| o.raw_kind().ends_with("_lck"));
     s.add_page_doc(80, doc, "Prinzip Datenpunkte").unwrap();
     let r = s.place_symbol(80, &pump, [400.0, 500.0], None).unwrap();

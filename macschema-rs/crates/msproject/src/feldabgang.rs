@@ -460,7 +460,7 @@ mod tests {
 
     #[test]
     fn the_sample_sheet_already_follows_the_bands() {
-        let Some((_b, dir)) = testutil::setup("feldabgang") else { return };
+        let (_b, dir) = testutil::setup("feldabgang");
         let mut s = Session::open(&dir).unwrap();
         for (n, _) in s.page_list() {
             s.ensure_loaded(n).unwrap();
@@ -478,7 +478,7 @@ mod tests {
 
     #[test]
     fn a_cable_off_its_band_is_found_and_moved_back() {
-        let Some((_b, dir)) = testutil::setup("feldabgang-fix") else { return };
+        let (_b, dir) = testutil::setup("feldabgang-fix");
         let mut s = Session::open(&dir).unwrap();
         s.ensure_loaded(11).unwrap();
         // das Kabel -W2 (Teile bei x 320 … 380, y 414) um 10 pt nach unten schieben
