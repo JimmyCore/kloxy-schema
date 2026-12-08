@@ -162,6 +162,66 @@ impl Session {
         Ok(self.ids_in(num, r))
     }
 
+    /// Redraws the device containing object `id` of page `num` with `new`, in place: the project entry stays (tag,
+    /// strip, terminal number, article), only the drawing, the places of its texts and the library reference change.
+    /// Unlike [`Session::swap_symbol`] this also works for the first terminal of a strip. `new` must be of the same kind
+    /// and have its pins where the placed device has them, so every wire stays connected; otherwise nothing changes and
+    /// the error says why. Returns the ids of the new objects.
+    pub fn restyle_symbol(&mut self, num: i64, id: kxmodel::ElementId, new: &SymbolFile) -> Result<Vec<kxmodel::ElementId>, String> {
+        if self.project().is_none() {
+            return Err("Symbole umstellen gibt es nur in Projekten (.ewf).".into());
+        }
+        self.ensure_loaded(num).map_err(|e| e.to_string())?;
+        let doc = self.doc(num).ok_or("Blatt nicht geladen")?;
+        let idx = doc.slots_of(&[id]).first().copied().ok_or("Das Objekt gibt es nicht mehr.")?;
+        let (gs, ge) = doc.group_of(idx).ok_or("Das ist kein Gerät.")?;
+        let symb = doc.objects[gs..=ge].iter().find(|o| o.raw_kind() == "Symb").ok_or("Gerät ohne Symbol.")?;
+        let sym_id = symb.raw_int("sym").filter(|s| *s > 0).ok_or("Gerät ohne Eintrag im Projekt.")?;
+        let old_kind = symb.raw_get("kind").unwrap_or_default();
+        let typ = symb.raw_get("typ").filter(|t| !t.trim().is_empty() && !t.trim_start().starts_with('<'));
+        if old_kind.trim() != new.kind().trim() {
+            return Err(format!("{} kann nicht als {} gezeichnet werden (andere Art).", old_kind.trim(), new.kind().trim()));
+        }
+        if doc.objects[gs..=ge].iter().any(|o| o.raw_kind() == "sQue") || !super::xref::library_slots(new).is_empty() {
+            return Err("Geräte mit Kontaktspiegel werden nicht an Ort und Stelle umgestellt.".into());
+        }
+        let m = crate::model::sheet(doc);
+        let d = m.device_of(id).ok_or("Das ist kein Gerät.")?;
+        let at = d.at;
+        let old_pins: Vec<[f64; 2]> = d.pins.iter().map(|p| [p.at[0] - at[0], p.at[1] - at[1]]).collect();
+        let new_pins: Vec<[f64; 2]> = new.pins().iter().map(|p| p.1).collect();
+        let same = old_pins.len() == new_pins.len() && old_pins.iter().zip(&new_pins).all(|(a, b)| (a[0] - b[0]).abs() < 0.01 && (a[1] - b[1]).abs() < 0.01);
+        if !same {
+            return Err(format!("Die Anschlüsse von {} liegen anders als die des gesetzten Geräts.", new.name()));
+        }
+        // texts of the device, by kind in drawing order
+        let mut texts: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        for o in &doc.objects[gs..=ge] {
+            let k = o.raw_kind();
+            if k == "sKen" || k == "sTyp" || TEXT_KINDS.contains(&k.as_str()) {
+                texts.entry(k).or_default().push(o.text().unwrap_or_default());
+            }
+        }
+        let doc = self.doc_mut(num).ok_or("Blatt nicht geladen")?;
+        let ext_n = doc.intern_ext(super::xref::ext_with_pins(new));
+        let enc = doc.enc;
+        let mut group = super::symbols::device_group(new, sym_id, ext_n, at, enc, &|k, n| texts.get(k).and_then(|v| v.get(n)).cloned());
+        if let (Some(t), Some(s)) = (typ, group.iter_mut().find(|o| o.raw_kind() == "Symb")) {
+            s.rec.set("typ", t.trim());
+        }
+        let n = group.len();
+        doc.objects.splice(gs..=ge, group);
+        if let Some(p) = self.project_mut() {
+            if let Some(mut r) = p.sym(sym_id).cloned() {
+                r.set("sign", &new.id());
+                r.set("name", &new.name());
+                p.put_sym(r);
+            }
+            p.mark_modified();
+        }
+        Ok(self.ids_in(num, gs..gs + n))
+    }
+
     /// After a paste: devices whose tag is already used elsewhere get the
     /// next free number of their letter (a copied circuit becomes -K2 next
     /// to -K1). Contacts without their coil in the pasted part keep the tag

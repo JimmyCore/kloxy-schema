@@ -1,29 +1,28 @@
-//! Sperrklinke der Tests: Zahlen, die nur sinken dürfen. Wer eine Stelle auf `kxtest`
-//! umstellt, senkt die Grenze hier mit; der Test sagt, auf welchen Wert.
+//! Ratchet of the tests: numbers that may only fall. Whoever converts a place to `kxtest` lowers the limit here too;
+//! the test says to which value.
 //!
-//! * stilles Überspringen: `else { return }` und `if !….exists() { return }` in Tests. Fehlen Daten, gilt so ein Test
-//!   als bestanden, ohne etwas zu prüfen. Statt dessen `kxtest::mehrzweckhalle()` usw. (bricht laut ab) oder `expect`.
-//! * eigene `fn copy_dir` in Tests: `kxtest::copy_dir` bzw. `kxtest::Projekt`.
-//! * `set_company_dir` in Tests: gilt für das ganze Testprogramm, gleichzeitig laufende Tests stören sich. Statt dessen
-//!   `kxcore::projdata::CompanyDirHere::enter(ordner)` (gilt nur für den Thread des Tests).
-//! * fremde Daten: Stellen ausserhalb von `kxewf`, die `Schema_A3` öffnen. Fachtests laufen auf der
-//!   Mehrzweckhalle Nord (`kxtest::Projekt::mehrzweckhalle`) oder einem Blatt im Speicher; `Schema_A3` bleibt der
-//!   EWF-Kompatibilität in `kxewf` und einzelnen, begründeten Tests (Kommentar «fremd …» an der Stelle). Eine Hilfe,
-//!   die `Schema_A3` öffnet, heisst `…_a3` (`open_a3`, `setup_a3`); gezählt wird jeder Aufruf `…_a3(`, also etwa ein
-//!   Test je Aufruf.
+//! * silent skips: `else { return }` and `if !….exists() { return }` in tests. With data missing such a test counts
+//!   as passed without checking anything. Instead `kxtest::mehrzweckhalle()` etc. (fails loudly) or `expect`.
+//! * own `fn copy_dir` in tests: `kxtest::copy_dir` or `kxtest::Projekt`.
+//! * `set_company_dir` in tests: applies to the whole test binary, tests running at the same time disturb each other.
+//!   Instead `kxcore::projdata::CompanyDirHere::enter(dir)` (applies only to the test's thread).
+//! * foreign data: places outside `kxewf` that open `Schema_A3`. Domain tests run on Mehrzweckhalle Nord
+//!   (`kxtest::Projekt::mehrzweckhalle`) or a sheet in memory; `Schema_A3` stays for EWF compatibility in `kxewf` and
+//!   single justified tests (comment "fremd …" at the place). A helper that opens `Schema_A3` is named `…_a3`
+//!   (`open_a3`, `setup_a3`); every call `…_a3(` is counted, about one test per call.
 
 use std::path::{Path, PathBuf};
 
-/// Höchstzahl der stillen Überspringer in Tests.
+/// Most silent skips in tests.
 const SILENT: usize = 133;
-/// Höchstzahl der eigenen `fn copy_dir` in Tests.
-const COPY_DIR: usize = 13;
-/// Höchstzahl der Aufrufe von `set_company_dir` in Tests.
+/// Most own `fn copy_dir` in tests.
+const COPY_DIR: usize = 12;
+/// Most calls of `set_company_dir` in tests.
 const COMPANY_GLOBAL: usize = 2;
-/// Höchstzahl der Aufrufe `…_a3(` (Tests auf `Schema_A3`) ausserhalb von `kxewf`.
+/// Most calls `…_a3(` (tests on `Schema_A3`) outside `kxewf`.
 const FOREIGN: usize = 296;
 
-/// Alle Testdateien: `crates/*/tests/**/*.rs` und `crates/*/src/**/*_tests.rs` (ohne `kxtest` selbst).
+/// All test files: `crates/*/tests/**/*.rs` and `crates/*/src/**/*_tests.rs` (without `kxtest` itself).
 fn test_files() -> Vec<PathBuf> {
     fn walk(dir: &Path, only_tests: bool, out: &mut Vec<PathBuf>) {
         let Ok(rd) = std::fs::read_dir(dir) else { return };
@@ -104,20 +103,20 @@ fn global_company_dir_only_goes_down() {
 
 const A3_PATHS: [&str; 2] = ["testdata/Schema_A3.ewf", "01_Elektrotechnik/Schema_A3.ewf"];
 
-/// Aufrufe `…_a3(` (ohne die Definition `fn …_a3(`) und Pfade auf Schema_A3: etwa die Zahl der Tests auf fremden Daten.
+/// Calls `…_a3(` (without the definition `fn …_a3(`) and paths to Schema_A3: about the number of tests on foreign data.
 fn foreign_calls(text: &str) -> usize {
     let calls = text.match_indices("_a3(").filter(|(i, _)| !defines(text, *i)).count();
     calls + A3_PATHS.iter().map(|p| text.matches(p).count()).sum::<usize>()
 }
 
-/// Steht an `i` (dem `_a3(`) die Definition `fn name_a3(`?
+/// Is the `_a3(` at `i` the definition `fn name_a3(`?
 fn defines(text: &str, i: usize) -> bool {
     let start = text[..i].rfind(|c: char| !(c.is_alphanumeric() || c == '_')).map_or(0, |k| k + 1);
     text[..start].trim_end().ends_with("fn")
 }
 
-/// Funktionen, die Schema_A3 öffnen oder eine Hilfe `…_a3` rufen, ohne selbst `…_a3` zu heissen und ohne Test zu sein
-/// (sie verstecken die fremden Daten vor der Zählung: 26 Tests über `Fx::new` zählten sonst einmal).
+/// Functions that open Schema_A3 or call a helper `…_a3` without being named `…_a3` themselves and without being a
+/// test (they hide the foreign data from counting: 26 tests through `Fx::new` would count once).
 fn hidden_a3(text: &str) -> Vec<String> {
     let mut out = Vec::new();
     let calls = text.match_indices("_a3(").map(|m| m.0).filter(|i| !defines(text, *i));
@@ -164,7 +163,7 @@ fn foreign_data_only_goes_down() {
     }
 }
 
-/// Quelldateien mit einem Testmodul (`#[cfg(test)]`) und die Testhilfen `testutil.rs`.
+/// Source files with a test module (`#[cfg(test)]`) and the test helpers `testutil.rs`.
 fn src_test_modules() -> Vec<PathBuf> {
     fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
         let Ok(rd) = std::fs::read_dir(dir) else { return };

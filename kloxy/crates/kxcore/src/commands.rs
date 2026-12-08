@@ -1,5 +1,5 @@
-//! Befehle (Entscheid E5): eine Id, ein Ergebnis. Menüband, Befehlszeile, Tasten und später die KI rufen dasselbe auf.
-//! Die Ids stimmen mit dem Register der Oberfläche überein (`desktop/src/commands/registry.ts`).
+//! Commands: one id, one result. Ribbon, command line, keys and the AI call the same code.
+//! The ids match the UI's register (`desktop/src/commands/registry.ts`).
 
 use crate::draw::tools::{follow_route, Tool};
 pub use crate::out::CommandOut;
@@ -11,48 +11,48 @@ use kxsdk::linemode::LineMode;
 use serde::Serialize;
 use std::collections::BTreeSet;
 
-/// Wo ein Befehl wirkt.
+/// Where a command acts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub enum Scope {
-    /// auf dem Blatt oder der Auswahl darauf; geht auch neben einem offenen Vorschlag der KI
+    /// on the page or the selection on it; also works next to an open AI proposal
     Page,
-    /// auf dem ganzen Projekt, der Blattliste oder Projektdaten neben dem Schema, dazu Speichern (es schriebe den
-    /// Vorschlag mit): wartet, solange ein Vorschlag der KI offen ist
+    /// on the whole project, the page list or project data next to the schematic, and saving (it would write the
+    /// proposal too): waits while an AI proposal is open
     Project,
-    /// Einstellung des Programms: gehört keinem Schema, geht auch ohne offenes
+    /// program setting: belongs to no schematic, works without an open one
     App,
 }
 
-/// Wer einen Befehl aufruft.
+/// Who calls a command.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub enum Caller {
-    /// Menüband, Befehlszeile, Strg+K und Tasten: steht im Register der Oberfläche (`registry.ts`)
+    /// ribbon, command line, Ctrl+K and keys: listed in the UI's register (`registry.ts`)
     Menu,
-    /// nur Reiter, Eigenschaften und Kontextmenü, mit Argument (`core.execArg`); kein Eintrag im Menü
+    /// only panels, properties and context menu, with an argument (`core.execArg`); no menu entry
     Inner,
 }
 
-/// Ein Befehl im Register des Kerns: Id wie in `registry.ts`, Geltung und wer ihn aufruft. Ausgeführt wird er in
-/// `exec_core`; ein Test prüft, dass jeder Befehl des Registers dort ankommt und das Register zu `registry.ts` passt.
+/// A command in the core's register: id as in `registry.ts`, scope and who calls it. It runs in `exec_core`; a test
+/// checks that every command of the register arrives there and that the register matches `registry.ts`.
 #[derive(Clone, Copy, Debug, Serialize)]
 pub struct CommandSpec {
     pub id: &'static str,
     pub scope: Scope,
     pub caller: Caller,
-    /// wirkt auf das Blatt, das der Nutzer sieht, nicht auf das, auf dem zuletzt gewählt wurde
+    /// acts on the page the user sees, not on the one where something was selected last
     pub on_view: bool,
-    /// darf die KI ihn aufrufen (`run_command`)?
+    /// may the AI call it (`run_command`)?
     pub ai: Option<AiUse>,
 }
 
-/// Ein Befehl, den die KI mit `run_command` aufrufen darf. Datei-, Export-, Lösch- und Einstellungsbefehle nie.
+/// A command the AI may call with `run_command`. Never file, export, delete or settings commands.
 #[derive(Clone, Copy, Debug, Serialize)]
 pub struct AiUse {
-    /// Bedeutung und Angaben, für die Werkzeugbeschreibung
+    /// meaning and parameters, for the tool description
     pub doc: &'static str,
-    /// Name im Verlauf der KI (wie im Menüband)
+    /// name in the AI's history (as in the ribbon)
     pub word: &'static str,
-    /// ändert nur Nummern und Verweise: auch für Agenten, die Kennzeichen setzen, aber nicht zeichnen dürfen
+    /// changes only numbers and references: also for agents that may set tags but not draw
     pub numbering: bool,
 }
 
@@ -77,19 +77,19 @@ impl CommandSpec {
         self.on_view = true;
         self
     }
-    /// die KI darf ihn aufrufen, wenn sie zeichnen darf
+    /// the AI may call it when it may draw
     const fn ai(mut self, word: &'static str, doc: &'static str) -> Self {
         self.ai = Some(AiUse { doc, word, numbering: false });
         self
     }
-    /// die KI darf ihn auch aufrufen, wenn sie nur Kennzeichen setzen darf
+    /// the AI may call it also when it may only set tags
     const fn ai_numbers(mut self, word: &'static str, doc: &'static str) -> Self {
         self.ai = Some(AiUse { doc, word, numbering: true });
         self
     }
 }
 
-/// Befehle, die der Kern ausführen kann. Alles andere zeigt die Oberfläche als gesperrt.
+/// Commands the core can run. The UI shows everything else as disabled.
 pub const COMMANDS: &[CommandSpec] = &[
     CommandSpec::project("proj.plant.new"),
     CommandSpec::project("proj.plant.change"),
@@ -191,6 +191,10 @@ pub const COMMANDS: &[CommandSpec] = &[
     ),
     CommandSpec::project("term.plan"),
     CommandSpec::project("term.breaks").ai_numbers("Unterbrechungsstellen", "Verweise der Abbruchstellen (Gegenstücke gleichen Potentials) neu zuweisen."),
+    CommandSpec::project("term.standard").ai(
+        "Klemmen umgestellt",
+        "Klemmen aller Blätter mit den Klemmensymbolen des Firmenstandards zeichnen (erste der Leiste, folgende, N, PE). Leiste, Nummern und Leitungen bleiben. Kein Argument.",
+    ),
     CommandSpec::page("cable.cable"),
     CommandSpec::project("cable.number").ai_numbers("Adern nummeriert", "Adern eines Kabels durchnummerieren: 'target' = Kabel (z. B. '-W1'), dazu 'start'. Alle Kabel des Projekts nur mit 'all'."),
     CommandSpec::project("cable.wirenums").ai_numbers(
@@ -265,7 +269,7 @@ pub const COMMANDS: &[CommandSpec] = &[
     CommandSpec::page("ver.save"),
 ];
 
-/// Ein Befehl des Registers.
+/// A command of the register.
 pub fn spec(id: &str) -> Option<&'static CommandSpec> {
     COMMANDS.iter().find(|c| c.id == id)
 }
@@ -278,14 +282,14 @@ pub fn exec(w: &mut Workspace, id: &str) -> CommandOut {
     exec_arg(w, id, None)
 }
 
-/// Befehl mit Argument: `tool.place` (Symbol-Id), `dev.tag` (neues Kennzeichen des gewählten Geräts). Danach läuft der
-/// Nachlauf (`plant::follow`): was der Befehl an verknüpften Texten falsch gemacht hat, folgt im selben Schritt. Ein
-/// ausstehender Nachlauf einer Eingabe läuft vorher und bleibt in deren Schritt.
+/// Command with argument: `tool.place` (symbol id), `dev.tag` (new tag of the selected device). Afterwards the
+/// follow-up runs (`plant::follow`): linked texts the command left wrong follow in the same step. A pending follow-up
+/// of an input runs before and stays in that input's step.
 pub fn exec_arg(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
     w.settle_follow();
     let guard = w.rule_guard();
     let mut out = exec_core(w, id, arg);
-    // Regeln an einer Stelle: ein Befehl, der eine verletzt, ist ganz zurückgenommen
+    // rules in one place: a command that breaks one is taken back completely
     if let Some(msg) = w.enforce(guard) {
         out = failed(w, msg);
     }
@@ -307,7 +311,7 @@ pub fn exec_arg(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
 
 fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
     let spec = spec(id);
-    // Einstellungen des Programms gehören keinem Schema: auch ohne offenes Schema (heute nur `app.settings`)
+    // program settings belong to no schematic: also without an open one (today only `app.settings`)
     if spec.is_some_and(|c| c.scope == Scope::App) {
         return crate::base::settings::command(w, arg);
     }
@@ -315,8 +319,8 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
         return failed(w, "Kein Schema geöffnet.");
     }
     let page = w.sel_page;
-    // Ein offener KI-Vorschlag liegt neben der Arbeit des Nutzers: Zeichnen und Ändern auf den Blättern
-    // gehen weiter, Verwerfen nimmt nur die Änderungen der KI zurück. Warten müssen nur Befehle für das ganze Projekt.
+    // an open AI proposal lies next to the user's work: drawing and changing on the pages go on, discarding takes back
+    // only the AI's changes. Only commands for the whole project wait.
     if w.proposal_open() && !w.ai_command && spec.is_some_and(|c| c.scope == Scope::Project) {
         return failed(w, "Erst den Vorschlag der KI übernehmen oder verwerfen.");
     }
@@ -382,13 +386,13 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
             Err(e) => failed(w, format!("Speichern fehlgeschlagen: {e}")),
         },
         "edit.undo" => {
-            // mitten im Leitungzeichnen: wie Backspace, das letzte Stück zurück und von dessen Anfang weiter (sonst liefe die
-            // Leitung vom zurückgenommenen Punkt aus weiter und hinge frei in der Luft)
+            // while drawing a wire: like Backspace, take the last piece back and go on from its start (else the wire would
+            // go on from the point taken back and hang in the air)
             if w.tool.line_from.is_some() {
                 let mut tmp = crate::draw::tools::InputOut::default();
                 w.line_back(&mut tmp);
                 let pages = all_pages(w);
-                // die genauere Meldung von line_back („Letztes Stück zurückgenommen“, „Startpunkt entfernt“ …)
+                // the more precise message of line_back ("Letztes Stück zurückgenommen", "Startpunkt entfernt" …)
                 let msg = w.take_message();
                 return done(w, if msg.is_empty() { "Rückgängig." } else { &msg }, pages);
             }
@@ -401,7 +405,7 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
             }
         }
         "edit.redo" => {
-            // Wiederholen beendet eine laufende Leitung (ihr Startpunkt passte sonst nicht mehr zum Blatt)
+            // redo ends a running wire (its start would no longer fit the page)
             if w.tool.line_from.is_some() {
                 w.end_line();
             }
@@ -476,7 +480,7 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
         "view.track" => {
             let on = !w.track();
             w.set_track(on);
-            // die Wahl gilt auch beim nächsten Start (nur im Programm: ohne `settings::init` schreibt der Kern keine Datei)
+            // the choice also holds at the next start (only in the program: without `settings::init` the core writes no file)
             crate::base::settings::remember_track(on);
             done(w, format!("Fang-Spur: {}", if on { "an" } else { "aus" }), vec![])
         }
@@ -498,7 +502,7 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
                 crate::base::geometry::in_rect(&items, [f64::MIN / 4.0, f64::MIN / 4.0, f64::MAX / 4.0, f64::MAX / 4.0], false, &ok)
             };
             w.select_ids(page, ids);
-            // gezählt wie in Menüband und Eigenschaften: ein Gerät mit seinen Texten ist ein Objekt
+            // counted as in ribbon and properties: a device with its texts is one object
             let n = w.sel_units();
             done(w, format!("{n} {} gewählt", if n == 1 { "Objekt" } else { "Objekte" }), vec![])
         }
@@ -558,6 +562,7 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
         "term.number" => crate::docs::terms::term_number(w, arg),
         "term.plan" => crate::docs::terms::term_plan(w, arg),
         "term.breaks" => crate::docs::terms::term_breaks(w, arg),
+        "term.standard" => crate::docs::terms::term_standard(w, arg),
         "cable.cable" => crate::docs::terms::cable_cable(w, arg),
         "cable.number" => crate::docs::terms::cable_number(w, arg),
         "cable.wirenums" => crate::docs::terms::cable_wirenums(w, arg),
@@ -653,8 +658,8 @@ fn all_pages(w: &Workspace) -> Vec<i64> {
     w.session.as_ref().map(|s| s.pages.keys().copied().collect()).unwrap_or_default()
 }
 
-/// Einheiten (Geräte, einzelne Objekte) mit ihren Verschiebungen ausführen; folgt Leitungen mit.
-/// Die Kennungen bleiben beim Verschieben, die Auswahl und die übrigen Einheiten brauchen kein Nachführen.
+/// Moves units (devices, single objects) by their offsets; wires follow.
+/// Ids stay when moving, so the selection and the other units need no update.
 fn move_units(w: &mut Workspace, page: i64, moves: Vec<(Vec<kxmodel::ElementId>, f64, f64)>) -> usize {
     let mut moved = 0;
     for (ids, dx, dy) in moves {
@@ -707,7 +712,7 @@ fn distribute(w: &mut Workspace, horizontal: bool) -> CommandOut {
     done(w, format!("Gleichmässig verteilt: {n} verschoben."), vec![page])
 }
 
-/// Auswahl aufs Raster: jede Einheit mit ihrer linken unteren Ecke.
+/// Selection onto the grid: each unit by its lower left corner.
 fn to_grid(w: &mut Workspace) -> CommandOut {
     let page = w.sel_page;
     let units = units_of(w, page);
@@ -730,13 +735,13 @@ fn to_grid(w: &mut Workspace) -> CommandOut {
     done(w, format!("Am Raster: {n} verschoben."), vec![page])
 }
 
-/// Was der Eigenschaften-Kopf zur Auswahl zeigt.
+/// What the properties header shows for the selection.
 #[derive(Serialize, Default)]
 pub struct Inspect {
     pub count: usize,
     pub page: i64,
     pub device: Option<DeviceInfo>,
-    /// Abschnitte des Inspektors (nur von `inspector::inspect_full` gefüllt)
+    /// sections of the inspector (filled only by `inspector::inspect_full`)
     pub detail: Option<crate::plant::inspector::InspectDetail>,
 }
 
@@ -747,7 +752,7 @@ pub struct DeviceInfo {
     pub parts: usize,
 }
 
-/// Erstes gewähltes Gerät (Gruppe mit Kennzeichenfeld): Blatt, Gerät, Zahl der Teile, Kennzeichentext, Kennzeichen.
+/// First selected device (group with a tag field): page, device, number of parts, tag text, tag.
 fn selected_device(w: &Workspace) -> Option<(i64, kxmodel::ElementId, usize, kxmodel::ElementId, String)> {
     let page = w.sel_page;
     let m = w.session.as_ref()?.model(page)?;
@@ -766,10 +771,10 @@ pub fn inspect(w: &Workspace) -> Inspect {
     Inspect { count: w.selection.len(), page: w.sel_page, device, detail: None }
 }
 
-/// `proj.tagrule` (Kennzeichnung): `pfad` = Kennzeichen aus Blatt, Kennbuchstabe und Pfad (`-101M2`, mehrere im Pfad
-/// `-101X2.1`, `.2`), live nachgeführt, auch Klemmenleisten (eine Leiste je Pfad); `nummer` = fortlaufend wie bisher (die
-/// Kennzeichen bleiben, wie sie sind); `muster=…` stellt das Muster ein (`{blatt}`, `{bk}`, `{pfad}`; leer = Standard).
-/// Einschalten oder ein neues Muster benennt sofort um, ein Rückgängig-Schritt.
+/// `proj.tagrule` (Kennzeichnung): `pfad` = tags from page, letter and path (`-101M2`, several in one path `-101X2.1`,
+/// `.2`), kept up to date live, also terminal strips (one strip per path); `nummer` = consecutive as before (the tags
+/// stay as they are); `muster=…` sets the pattern (`{blatt}`, `{bk}`, `{pfad}`; empty = default).
+/// Switching on or a new pattern renames at once, one undo step.
 fn tag_rule(w: &mut Workspace, arg: &str) -> CommandOut {
     if let Some(p) = arg.trim().strip_prefix("muster=") {
         return tag_pattern(w, p.trim());
@@ -796,7 +801,7 @@ fn tag_rule(w: &mut Workspace, arg: &str) -> CommandOut {
     if let Some(k) = w.kp.as_mut() {
         k.tag_rule = want.to_string();
     }
-    // im Kopf wie EWF: bks (Blatt vorne, 101M2) oder kbs (M1012); aus = fortlaufend
+    // in the header as EWF has it: bks (page first, 101M2) or kbs (M1012); off = consecutive
     let mode = if want.is_empty() {
         "knn"
     } else if w.kp.as_ref().is_some_and(|k| k.tag_pattern.trim().starts_with("{bk}")) {
@@ -828,7 +833,7 @@ fn tag_rule(w: &mut Workspace, arg: &str) -> CommandOut {
     done(w, msg, pages)
 }
 
-/// `proj.tagrule muster=…`: Muster der Pfadregel setzen; läuft die Regel, gilt es sofort.
+/// `proj.tagrule muster=…`: sets the pattern of the path rule; while the rule runs it applies at once.
 fn tag_pattern(w: &mut Workspace, pattern: &str) -> CommandOut {
     let std = kxewf::session::pathtags::DEFAULT_PATTERN;
     let value = if pattern == std { "" } else { pattern };
@@ -867,7 +872,7 @@ fn tag_pattern(w: &mut Workspace, pattern: &str) -> CommandOut {
     done(w, msg, pages)
 }
 
-/// Nummerierungsart im Kopf `bmk` setzen (erster Teil; Zusätze wie `_pre_upr` bleiben). `false`: nichts geändert.
+/// Sets the numbering kind in the header `bmk` (first part; additions like `_pre_upr` stay). `false`: nothing changed.
 pub(crate) fn set_tag_mode_header(w: &mut Workspace, mode: &str) -> bool {
     let Some(p) = w.session.as_mut().and_then(|s| s.project_mut()) else { return false };
     let cur = p.header("bmk").unwrap_or_else(|| "knn_pre_upr".into());
@@ -887,8 +892,8 @@ pub(crate) fn set_tag_mode_header(w: &mut Workspace, mode: &str) -> bool {
     true
 }
 
-/// `proj.tagrule index=stabil|neu`, `leisten=ganz|aufteilen`, `kabel=pfad|fortlaufend`: wie die Pfadregel arbeitet
-/// (Projekt-Einstellungen). Läuft die Regel, gilt es sofort, ein Rückgängig-Schritt.
+/// `proj.tagrule index=stabil|neu`, `leisten=ganz|aufteilen`, `kabel=pfad|fortlaufend`: how the path rule works
+/// (project settings). While the rule runs it applies at once, one undo step.
 fn tag_option(w: &mut Workspace, key: &str, val: &str) -> CommandOut {
     let v = val.to_lowercase();
     let (field, on): (u8, bool) = match (key.to_lowercase().as_str(), v.as_str()) {
@@ -947,7 +952,7 @@ fn set_tag(w: &mut Workspace, tag: &str) -> CommandOut {
         return failed(w, "Kennzeichen darf nicht leer sein.");
     }
     let Some((page, _, _, k, _)) = selected_device(w) else { return failed(w, "Kein Gerät gewählt.") };
-    // mit der Pfadregel: ein von Hand gesetztes Kennzeichen bleibt (fixiert); „auto“ gibt es der Regel zurück
+    // with the path rule: a tag set by hand stays (fixed); "auto" gives it back to the rule
     if w.tag_rule_on() {
         let sym = w.session.as_ref().and_then(|s| s.model(page)).and_then(|m| m.device_of(k).and_then(|d| d.placement));
         let ken = sym.and_then(|s| kxsdk::xrefs::ken_of_sym(w.session.as_ref()?, s));
@@ -959,7 +964,7 @@ fn set_tag(w: &mut Workspace, tag: &str) -> CommandOut {
                 kp.fixed_tags.retain(|x| *x != ken);
             }
             let _ = crate::plant::io::save_kp(w);
-            // ein kleiner Stand-Sprung, damit der Nachlauf die Regel gleich anwendet
+            // a small jump of the state, so the follow-up applies the rule at once
             w.touch(page);
             return done(w, "Kennzeichen wieder automatisch (nach Pfad).", vec![page]);
         }
@@ -967,7 +972,7 @@ fn set_tag(w: &mut Workspace, tag: &str) -> CommandOut {
         w.mark_side();
         let tagtxt = if tag.starts_with(['-', '=', '+']) { tag.clone() } else { w.session.as_ref().expect("Schema offen").tag_text(&tag) };
         w.session.as_mut().expect("Schema offen").set_object_text(page, k, &tagtxt);
-        // der Datensatz nach dem Setzen (das Gerät kann einem anderen Kennzeichen zugeordnet worden sein)
+        // the record after setting (the device may now belong to another tag)
         let ken = sym.and_then(|s| kxsdk::xrefs::ken_of_sym(w.session.as_ref()?, s)).or(ken);
         if let (Some(ken), Some(kp)) = (ken, w.kp.as_mut()) {
             if !kp.fixed_tags.contains(&ken) {
@@ -989,7 +994,7 @@ fn set_tag(w: &mut Workspace, tag: &str) -> CommandOut {
 mod tests {
     use super::*;
 
-    /// Die Ids im Register der Oberfläche (`registry.ts`, Liste `COMMANDS`).
+    /// The ids in the UI's register (`registry.ts`, list `COMMANDS`).
     fn ui_ids() -> BTreeSet<String> {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../desktop/src/commands/registry.ts");
         let ts = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
@@ -1009,7 +1014,7 @@ mod tests {
                 Caller::Inner => assert!(!ui.contains(c.id), "{}: steht in registry.ts, also kein innerer Befehl", c.id),
             }
         }
-        // was das Ganze ändert, wartet auf den Vorschlag; Einstellungen gehen ohne Schema
+        // what changes the whole waits for the proposal; settings work without a schematic
         assert_eq!(spec("term.number").map(|c| c.scope), Some(Scope::Project));
         assert_eq!(spec("file.save").map(|c| c.scope), Some(Scope::Project));
         assert_eq!(spec("mod.delete").map(|c| c.scope), Some(Scope::Page));

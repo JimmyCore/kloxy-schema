@@ -1,7 +1,6 @@
-//! Klemmen, Kabel und Projekt-Nummerierung als Befehle (Logik aus `msedit`: sheet/special.rs, panels/wirelistui.rs,
-//! panels/checkui.rs; die Fachlogik liegt in `kxewf::session`). Jede Änderung ist ein Rückgängig-Schritt; bewirkt
-//! ein Befehl nichts, wird der Schritt wieder weggenommen. Parameter kommen als Text in `arg`:
-//! `schlüssel=wert` getrennt durch `;` (Schlüssel siehe je Funktion), Vorgaben wie im alten Dialog.
+//! Terminals, cables and project numbering as commands (the domain logic is in `kxewf::session`). Every change is one
+//! undo step; a command that changes nothing takes its step away again. Parameters come as text in `arg`:
+//! `key=value` separated by `;` (keys per function), defaults as in the old dialog.
 
 use crate::base::args::{get, norm_tag, parse_args, yes};
 use crate::commands::CommandOut;
@@ -11,7 +10,7 @@ use kxewf::session::nets::Severity;
 use kxewf::session::wirelist::{CableCore, Numbering};
 use std::collections::HashMap;
 
-/// Gemeinsamer Ablauf: Rückgängig-Punkt, Änderung, bei Fehler zurückrollen, bei 0 Änderungen Punkt wegnehmen.
+/// Common flow: undo point, change, roll back on error, take the point away when nothing changed.
 fn run_change(w: &mut Workspace, nothing: &str, f: impl FnOnce(&mut Workspace) -> std::io::Result<(usize, String)>) -> CommandOut {
     if w.session.as_ref().map(|s| s.project().is_none()).unwrap_or(true) {
         return out(w, false, "Das braucht ein Projekt mit Geräteliste (Projektschema).", vec![]);
@@ -34,11 +33,11 @@ fn run_change(w: &mut Workspace, nothing: &str, f: impl FnOnce(&mut Workspace) -
     }
 }
 
-// ------------------------------------------------------------------ Nummerieren
+// ------------------------------------------------------------------ numbering
 
 fn number_family(w: &mut Workspace, arg: Option<&str>, family: &'static str, what: &str, strip_word: &str) -> CommandOut {
     let args = parse_args(arg);
-    // `leiste=-X1`, `kabel=-W1` oder ein einzelner Teil ohne Schlüssel (Zahl = Start, sonst die Leiste); alle = leer, `*`
+    // `leiste=-X1`, `kabel=-W1` or a single part without key (number = start, else the strip); all = empty, `*`
     let mut strip_txt = get(&args, &["leiste", "kabel", "strip", "auswahl"]).map(str::to_string);
     let mut start_txt = get(&args, &["start", "startnummer", "von"]).map(str::to_string);
     for (k, v) in &args {
@@ -80,21 +79,21 @@ fn number_family(w: &mut Workspace, arg: Option<&str>, family: &'static str, wha
     })
 }
 
-/// `term.number` (Leiste nummerieren): Klemmen einer Leiste oder aller Leisten von oben nach unten, links nach rechts
-/// durchnummerieren. `arg`: `leiste=-X1;start=1;nur=ja;reserve=R` (alles optional; ohne Leiste alle Leisten;
-/// `nur=ja` lässt N, PE … stehen; Namen gleich `reserve` werden mitgezählt und bleiben). Kurzform: `-X1;5`.
+/// `term.number` (Leiste nummerieren): numbers the terminals of one strip or of all strips from top to bottom, left to
+/// right. `arg`: `leiste=-X1;start=1;nur=ja;reserve=R` (all optional; without a strip all strips; `nur=ja` keeps N,
+/// PE …; names equal to `reserve` are counted and kept). Short form: `-X1;5`.
 pub fn term_number(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     number_family(w, arg, "Kle_X", "Klemmen nummerieren", "Klemmenleiste")
 }
 
-/// `cable.number` (Kabel nummerieren): wie `term_number`, aber die Adern der Kabel. `arg`: `kabel=-W1;start=1;nur=ja;reserve=`.
+/// `cable.number` (Kabel nummerieren): like `term_number`, for the cores of cables. `arg`: `kabel=-W1;start=1;nur=ja;reserve=`.
 pub fn cable_number(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     number_family(w, arg, "Kab_W", "Kabel nummerieren", "Kabel")
 }
 
-/// `proj.number` (Nummerieren): alle Schaltgeräte pro Kennbuchstabe neu nummerieren (-K1, -K2 …), Reihenfolge
-/// Blatt → Strompfad → von oben nach unten. Klemmen, Kabel und Abbruchstellen bleiben. Kein Argument; wie im alten
-/// Programm gewarnt: bei bestehenden Anlagen stimmt die Beschriftung in der Anlage danach nicht mehr (ein Rückgängig-Schritt).
+/// `proj.number` (Nummerieren): renumbers all switching devices per letter (-K1, -K2 …), in the order page → path →
+/// top to bottom. Terminals, cables and breaks stay. No argument. As the old program warned: in existing plants the
+/// labels on site no longer match afterwards (one undo step).
 pub fn proj_number(w: &mut Workspace, _arg: Option<&str>) -> CommandOut {
     run_change(w, "Alle Kennzeichen sind schon fortlaufend nummeriert.", |w| {
         let n = w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").renumber_tags()?;
@@ -102,10 +101,10 @@ pub fn proj_number(w: &mut Workspace, _arg: Option<&str>) -> CommandOut {
     })
 }
 
-// ------------------------------------------------------------------ Klemmenplan, Abbruchstellen
+// ------------------------------------------------------------------ terminal plan, breaks, company standard
 
-/// `term.plan` (Klemmenplan aufbauen): Ziele innen/aussen und Kabeladern aller Klemmen aus der Verdrahtung neu
-/// bestimmen, danach die Listenblätter nachziehen. Kein Argument.
+/// `term.plan` (Klemmenplan aufbauen): determines the inner/outer targets and cable cores of all terminals from the
+/// wiring, then updates the list pages. No argument.
 pub fn term_plan(w: &mut Workspace, _arg: Option<&str>) -> CommandOut {
     run_change(w, "Klemmenplan ist schon aktuell.", |w| {
         let s = w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
@@ -115,7 +114,7 @@ pub fn term_plan(w: &mut Workspace, _arg: Option<&str>) -> CommandOut {
     })
 }
 
-/// `term.breaks` (Abbruchstellen): Verweise der Abbruchstellen (Gegenstücke gleichen Potentials) neu zuweisen. Kein Argument.
+/// `term.breaks` (Abbruchstellen): assigns the references of the breaks (counterparts of the same potential) anew. No argument.
 pub fn term_breaks(w: &mut Workspace, _arg: Option<&str>) -> CommandOut {
     run_change(w, "Die Verweise der Abbruchstellen stimmen schon.", |w| {
         let n = w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").reassign_breaks()?;
@@ -123,21 +122,101 @@ pub fn term_breaks(w: &mut Workspace, _arg: Option<&str>) -> CommandOut {
     })
 }
 
-// ------------------------------------------------------------------ Kabel, Leiternummern
+/// A terminal to redraw: page, the terminal, how the message names it, the symbol it gets.
+type Restyle = (i64, kxmodel::ElementId, String, std::rc::Rc<kxewf::library::SymbolFile>);
+
+/// Terminal roles of the company standard for the following terminals of a strip.
+const FOLLOWING_ROLES: [&str; 5] = ["klemme.folgende", "klemme.n", "klemme.pe", "klemme.trenn", "klemme.sicherung"];
+
+/// Terminals of all pages that are not drawn with a terminal symbol of the company standard, each with the symbol of
+/// its role (`kxsdk::roles::terminal_role`).
+fn foreign_terminals(w: &mut Workspace) -> std::io::Result<Vec<Restyle>> {
+    let first_id = w.book.role("klemme.erste").map(|i| i.id.to_uppercase());
+    let following_ids: Vec<String> = FOLLOWING_ROLES.iter().filter_map(|r| w.book.role(r).map(|i| i.id.to_uppercase())).collect();
+    let s = w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
+    // (placement, page, first of its strip, library symbol, symbol name, terminal name, tag of the strip)
+    let found: Vec<(kxmodel::PlacementId, i64, bool, String, String, String, String)> = s
+        .devices()
+        .placements()
+        .iter()
+        .filter(|p| p.class == kxmodel::Class::Terminal)
+        .map(|p| {
+            let tag = s.devices().device_of(p.id).map(|d| d.tag.clone()).unwrap_or_default();
+            (p.id, p.page, p.role == kxmodel::Role::Main, p.symbol.clone(), p.name.clone(), p.pins.first().cloned().unwrap_or_default(), tag)
+        })
+        .collect();
+    let mut wanted: HashMap<&'static str, Option<(String, std::rc::Rc<kxewf::library::SymbolFile>)>> = HashMap::new();
+    let mut out = Vec::new();
+    for (placement, page, first, symbol, name, number, tag) in found {
+        // already a terminal of the standard (a PE terminal numbered 4 stays the PE terminal)
+        let have = symbol.trim().to_uppercase();
+        if (first && first_id.as_deref() == Some(have.as_str())) || (!first && following_ids.contains(&have)) {
+            continue;
+        }
+        let mut role = kxsdk::roles::terminal_role(first, &symbol, &name, &number);
+        if !wanted.contains_key(role) {
+            let sym = w.book.role(role).and_then(|i| w.book.symbol(&i.path).map(|f| (i.id, f)));
+            wanted.insert(role, sym);
+        }
+        // no symbol for N or a special terminal: the following one
+        if wanted[role].is_none() && role != "klemme.erste" && role != "klemme.folgende" {
+            role = "klemme.folgende";
+            if !wanted.contains_key(role) {
+                let sym = w.book.role(role).and_then(|i| w.book.symbol(&i.path).map(|f| (i.id, f)));
+                wanted.insert(role, sym);
+            }
+        }
+        let Some((want, file)) = &wanted[role] else { continue };
+        if want.eq_ignore_ascii_case(symbol.trim()) {
+            continue;
+        }
+        let s = w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
+        s.ensure_loaded(page)?;
+        let Some(id) = s.model(page).and_then(|m| m.placement(placement).map(|d| d.symbol)) else { continue };
+        let label = if tag.trim().is_empty() { format!("Klemme {number}") } else { format!("-{} {number}", tag.trim()) };
+        out.push((page, id, format!("{label} (Blatt {page})"), file.clone()));
+    }
+    Ok(out)
+}
+
+/// `term.standard` (Klemmen auf Firmenstandard): draws the terminals of all pages with the company standard's
+/// terminal symbols (first of a strip, following, N, PE, disconnect, fuse). Strip, number, tag and wires stay; a
+/// terminal whose new symbol has its pin elsewhere stays as it is and is named in the message. No argument.
+pub fn term_standard(w: &mut Workspace, _arg: Option<&str>) -> CommandOut {
+    run_change(w, "Alle Klemmen sind schon im Firmenstandard gezeichnet.", |w| {
+        let todo = foreign_terminals(w)?;
+        let s = w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
+        let mut done = 0;
+        let mut kept: Vec<String> = Vec::new();
+        for (page, id, label, sym) in &todo {
+            match s.restyle_symbol(*page, *id, sym) {
+                Ok(_) => done += 1,
+                Err(e) => kept.push(format!("{label}: {e}")),
+            }
+        }
+        let tail = match kept.len() {
+            0 => String::new(),
+            n => format!(" {n} unverändert: {}{}", kept.iter().take(3).cloned().collect::<Vec<_>>().join("; "), if n > 3 { " …" } else { "" }),
+        };
+        Ok((done, format!("{done} Klemmen auf den Firmenstandard umgestellt.{tail}")))
+    })
+}
+
+// ------------------------------------------------------------------ cables, wire numbers
 
 fn core_overrides(w: &Workspace) -> HashMap<String, String> {
     w.kp.as_ref().map(|k| k.core_colors.iter().map(|(a, b)| (a.clone(), b.clone())).collect()).unwrap_or_default()
 }
 
-/// Alle Kabeladern des Projekts mit Farbe, Von/Nach und Potential (von Hand gesetzte Farben aus dem Sidecar gelten).
+/// All cable cores of the project with colour, from/to and potential (colours set by hand in the sidecar count).
 pub fn cable_cores(w: &mut Workspace) -> Vec<CableCore> {
     let ov = core_overrides(w);
     w.session.as_mut().and_then(|s| s.cable_cores(&ov).ok()).unwrap_or_default()
 }
 
-/// `cable.cable` (Kabel): Kabelübersicht als Meldung (ändert nichts). Je Kabel Typ, Querschnitt, Aderzahl.
-/// Die Aderliste selbst (Kabel, Typ, Querschnitt, Ader, Farbe, Von, Nach, Potential, Blatt) liefert `cable_cores`;
-/// die Oberfläche zeigt sie als Tabelle. `arg`: optional ein Filtertext (Kabelname, Typ, Von/Nach).
+/// `cable.cable` (Kabel): cable overview as a message (changes nothing): type, cross-section and core count per
+/// cable. The core list itself (cable, type, cross-section, core, colour, from, to, potential, page) comes from
+/// `cable_cores`; the UI shows it as a table. `arg`: optional filter text (cable name, type, from/to).
 pub fn cable_cable(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     if w.session.as_ref().map(|s| s.project().is_none()).unwrap_or(true) {
         return out(w, false, "Die Kabelliste braucht ein Projekt mit Geräteliste (Projektschema).", vec![]);
@@ -147,7 +226,7 @@ pub fn cable_cable(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     if cores.is_empty() {
         return out(w, true, if q.is_empty() { "Keine Kabel im Projekt." } else { "Keine Kabeladern zum Filter." }, vec![]);
     }
-    let mut cables: Vec<(String, String, String, usize, bool)> = Vec::new(); // Kabel, Typ, Querschnitt, Adern, alle Adern verbunden
+    let mut cables: Vec<(String, String, String, usize, bool)> = Vec::new(); // cable, type, cross-section, cores, all cores connected
     for c in &cores {
         let done = !c.from.is_empty() && !c.to.is_empty();
         match cables.iter_mut().find(|k| k.0 == c.cable) {
@@ -177,10 +256,10 @@ fn sidecar_save(w: &mut Workspace) {
     let _ = kp.save(&kxsdk::kproject::sidecar_path(path));
 }
 
-/// `cable.wirenums` (Leiternummern): Nummern als blaue Texte (Schrift 7) neben die Leitungen schreiben, eine je Leitung
-/// und Blatt; alte Nummern werden ersetzt. `arg`: `setzen` (Vorgabe) oder `entfernen`, dazu `vorsatz=W;start=1;
-/// namen=ja` (`namen=ja`: Potentiale wie L1, N, PE behalten ihren Namen). Fehlende Angaben kommen aus den Projekteinstellungen
-/// (Sidecar), sonst Vorsatz leer, Start 1. Die gewählten Einstellungen werden im Sidecar gemerkt.
+/// `cable.wirenums` (Leiternummern): writes numbers as blue texts (size 7) next to the wires, one per wire and page;
+/// old numbers are replaced. `arg`: `setzen` (default) or `entfernen`, plus `vorsatz=W;start=1;namen=ja`
+/// (`namen=ja`: potentials like L1, N, PE keep their name). Missing values come from the project settings (sidecar),
+/// else no prefix, start 1. The chosen settings are kept in the sidecar.
 pub fn cable_wirenums(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let args = parse_args(arg);
     let remove = args.iter().any(|(k, v)| k.is_empty() && matches!(v.to_lowercase().as_str(), "entfernen" | "löschen" | "loeschen" | "remove"))
@@ -212,10 +291,10 @@ pub fn cable_wirenums(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     })
 }
 
-// ------------------------------------------------------------------ Aktualisieren, Prüfen
+// ------------------------------------------------------------------ refresh, check
 
-/// `sheet.refresh` (Aktualisieren): Felder (Schriftkopf …), Querverweise, Kontaktspiegel, Unterbrechungsstellen-Nummern
-/// und Listenblätter neu berechnen. Kein Argument.
+/// `sheet.refresh` (Aktualisieren): recomputes fields (title block …), cross references, contact mirrors, break
+/// numbers and list pages. No argument.
 pub fn sheet_refresh(w: &mut Workspace, _arg: Option<&str>) -> CommandOut {
     run_change(w, "Alles ist schon aktuell.", |w| {
         let s = w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
@@ -229,10 +308,9 @@ pub fn sheet_refresh(w: &mut Workspace, _arg: Option<&str>) -> CommandOut {
     })
 }
 
-/// `check.connections` (Verbindungen prüfen): prüft alle Blätter (offene Leitungsenden, Abzweige ohne Verbindungspunkt,
-/// überbrückte Kontakte, übereinanderliegende Leitungen, Abbruchstellen ohne Gegenstück, nicht angeschlossene Anschlüsse).
-/// Ändert nichts; das Ergebnis steht als Meldung (Zahlen und die ersten Befunde). Die vollständige Liste mit Ort
-/// liefert `Workspace::problems`.
+/// `check.connections` (Verbindungen prüfen): checks all pages (open wire ends, branches without junction, bridged
+/// contacts, overlapping wires, breaks without counterpart, unconnected pins). Changes nothing; the result is a
+/// message (counts and the first findings). The full list with places comes from `Workspace::problems`.
 pub fn check_connections(w: &mut Workspace, _arg: Option<&str>) -> CommandOut {
     let Some(s) = w.session.as_mut() else { return out(w, false, "Kein Schema geöffnet.", vec![]) };
     let found = match s.check_connections() {

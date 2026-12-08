@@ -1,4 +1,4 @@
-// Symbole der Befehle (Phosphor, Strich „regular“). Ein Befehl hat überall dasselbe Symbol.
+// Icons of the commands (Phosphor, stroke "regular"). A command has the same icon everywhere.
 
 import type { Icon } from "@phosphor-icons/react";
 import {
@@ -63,6 +63,7 @@ export const ICONS: Record<string, Icon> = {
   "term.number": ListNumbers,
   "term.plan": Table,
   "term.breaks": Scissors,
+  "term.standard": Swap,
   "cable.cable": PlugsConnected,
   "cable.number": ListNumbers,
   "cable.wirenums": Hash,

@@ -2554,6 +2554,7 @@ name = "kxewf"
 version = "0.1.0"
 dependencies = [
  "kxmodel",
+ "kxtest",
  "miniz_oxide 0.8.9",
  "pdf-writer",
  "png 0.17.16",

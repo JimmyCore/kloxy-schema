@@ -21,3 +21,4 @@ windows = { version = "0.62", features = ["Data_Pdf", "Storage_Streams", "Founda
 
 [dev-dependencies]
 resvg = "0.44"
+kxtest = { path = "../kxtest" }

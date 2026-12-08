@@ -1,5 +1,5 @@
-// Aufbau des Menübands: Reiter je Arbeitsbereich, Gruppen, Knöpfe (Ids aus dem Befehlsregister).
-// Gemeinsame Reiter sind überall gleich; je Arbeitsbereich kommt ein eigener Reiter dazu (Designsystem, Baustein Ribbon).
+// Layout of the ribbon: tabs per workspace, groups, buttons (ids from the command register).
+// Shared tabs are the same everywhere; each workspace adds a tab of its own (design system, ribbon block).
 
 import { SHEET_THEMES } from "../sheet";
 import { SCHEMES } from "../commands/scheme";
@@ -8,16 +8,16 @@ import type { Workspace } from "../state";
 export type RibbonItem =
   | { big: string; menu?: boolean }
   | { stack: string[] }
-  /** kleine Knöpfe ohne Namen, drei Zeilen, spaltenweise gefüllt */
+  /** small buttons without names, three rows, filled by column */
   | { grid: string[] }
-  /** Bauteile als Schaltzeichen (Satz aus shell/parts.ts) */
+  /** parts as circuit symbols (set from shell/parts.ts) */
   | { parts: string };
 
-/** Ändern auf dem Reiter Start: Symbolraster (Namen im Reiter Ändern und im Kontext-Reiter Auswahl). */
+/** Modify on the start tab: icon grid (names on the modify tab and the selection context tab). */
 const MODIFY_GRID: RibbonItem = { grid: ["mod.move", "mod.copy", "mod.rotate", "mod.mirror", "mod.array", "mod.swap", "mod.delete", "mod.lock", "mod.unlock"] };
 const ALIGN_GRID: RibbonItem = { grid: ["align.left", "align.hcenter", "align.right", "align.top", "align.vcenter", "align.bottom", "align.hdist", "align.vdist"] };
 
-/** Aufklappmenüs: Befehl → Varianten (Ids aus dem Befehlsregister). Der Hauptteil des Knopfs führt den Befehl selbst aus. */
+/** Drop-down menus: command → variants (ids from the command register). The main part of the button runs the command itself. */
 export const MENUS: Record<string, string[]> = {
   "tool.line": ["linemode.90", "linemode.auto", "linemode.45", "linemode.frei", "-", "tool.multi"],
   "tool.shapes": ["tool.rect", "tool.rrect", "tool.oval", "tool.arc", "tool.poly", "tool.curve", "tool.arrow"],
@@ -109,7 +109,7 @@ const klemmenKabel: RibbonTab = {
   id: "klemmen",
   label: "Klemmen und Kabel",
   groups: [
-    { label: "Klemmen", items: [{ big: "tool.terminal" }, { stack: ["term.number", "term.plan", "term.breaks"] }] },
+    { label: "Klemmen", items: [{ big: "tool.terminal" }, { stack: ["term.number", "term.plan", "term.breaks"] }, { stack: ["term.standard"] }] },
     { label: "Kabel", items: [{ big: "cable.cable" }, { stack: ["cable.number", "cable.wirenums"] }] },
     { label: "Feldabgänge", items: [{ big: "insert.feeder" }, { stack: ["pr.reconcile"] }] },
     { label: "Auswertung", items: [{ big: "eval.lists" }, { big: "cab.view" }, { big: "art.list" }] },

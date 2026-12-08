@@ -1,4 +1,4 @@
-//! Bibliotheks-Symbole setzen: Platzierung, Hauptgerät, Klemmennummern und Betriebsmittelkennzeichen.
+//! Placing library symbols: placement, main device, terminal numbers and device tags.
 
 use super::*;
 
@@ -26,12 +26,12 @@ impl Session {
         Some(self.ids_in(num, r))
     }
 
-    /// Kennungen der Objekte im Platzbereich `r` von Blatt `num` (eben gesetzt oder eingefügt).
+    /// Ids of the objects in slot range `r` of page `num` (just placed or pasted).
     pub(crate) fn ids_in(&self, num: i64, r: std::ops::Range<usize>) -> Vec<kxmodel::ElementId> {
         self.doc(num).map(|d| d.ids_at(&r.collect::<Vec<_>>())).unwrap_or_default()
     }
 
-    /// Wie [`Session::place_symbol`], mit dem Platzbereich der neuen Objekte (nur innerhalb des Formats).
+    /// Like [`Session::place_symbol`], with the slot range of the new objects (only inside the format).
     pub(crate) fn place_symbol_range(&mut self, num: i64, sym: &SymbolFile, at: [f64; 2], bmk: Option<&str>) -> Option<std::ops::Range<usize>> {
         self.ensure_loaded(num).ok()?;
         let is_project = self.project().is_some();
@@ -87,70 +87,15 @@ impl Session {
         }
 
         // device group
-        let mut sbeg = Obj::new("SBeg", Style::initial());
-        sbeg.rec.lines.push(Line::new("bound 0 0 0 0"));
-        doc.objects.push(sbeg);
-        let mut st = Style::initial();
-        let mut ans = Vec::new();
-        // contact mirror slots: numbered kinds, `que` set by renumber_que
+        let term_text = term_no.filter(|_| kind.ends_with("Kle_X")).map(|n| n.to_string());
+        let group = device_group(sym, sym_id, ext_n, at, enc, &|k, _| match k {
+            "sKen" => tag.clone(),
+            "sAns" => term_text.clone(),
+            _ => None,
+        });
+        let ans: Vec<String> = group.iter().filter(|o| o.raw_kind() == "sAns").map(|o| o.text().unwrap_or_default()).collect();
+        doc.objects.extend(group);
         let slot_kinds = xref::numbered_slots(&xref::library_slots(sym));
-        let mut slot_i = 0usize;
-        for r in &sym.objects {
-            let k = r.head_value();
-            style::apply(r, &k, &mut st);
-            if k == "qPin" {
-                continue; // drawn as text of the stream (see ext_with_pins)
-            }
-            let mut rec = r.clone();
-            if k == "sQue" {
-                if let Some(sk) = slot_kinds.get(slot_i) {
-                    rec.set("kind", sk);
-                }
-                slot_i += 1;
-                rec.set_ordered("que", "0", &["kind", "que", "rect"]);
-            }
-            if k == "Symb" {
-                rec.lines.retain(|l| !(l.key() == b"typ" && l.value().starts_with(b"<")));
-                let pos = rec.lines.iter().position(|l| l.key() == b"rect").map(|p| p + 1).unwrap_or(rec.lines.len());
-                rec.lines.insert(pos, Line::new(format!("sym {sym_id}")));
-                rec.lines.insert(pos + 1, Line::new("ref 0"));
-                rec.lines.insert(pos + 2, Line::new(format!("ext {ext_n}")));
-            } else {
-                let pos = rec.lines.iter().position(|l| l.key() == b"rect").unwrap_or(rec.lines.len());
-                if !k.starts_with("sQue") {
-                    rec.lines.insert(pos, Line::new(format!("sym {sym_id}")));
-                }
-            }
-            let mut o = Obj::from_record(rec, st.clone());
-            if k == "sKen" {
-                if let Some(t) = &tag {
-                    o.set_text(t, enc);
-                    fit_rect(&mut o, t);
-                }
-            }
-            if k == "sAns" && kind.ends_with("Kle_X") {
-                if let Some(n) = term_no {
-                    o.set_text(&n.to_string(), enc);
-                    fit_rect(&mut o, &n.to_string());
-                }
-            }
-            if k == "sAns" {
-                ans.push(o.text().unwrap_or_default());
-            }
-            o.translate(at[0], at[1]);
-            doc.objects.push(o);
-        }
-        // SEnd + bound
-        doc.objects.push(Obj::new("SEnd", Style::initial()));
-        let mut bb = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
-        for o in &doc.objects[start + 1..doc.objects.len() - 1] {
-            if let Some(r) = o.raw_nums("rect").filter(|r| r.len() >= 4) {
-                bb = [bb[0].min(r[0].min(r[0] + r[2])), bb[1].min(r[1].min(r[1] + r[3])), bb[2].max(r[0].max(r[0] + r[2])), bb[3].max(r[1].max(r[1] + r[3]))];
-            }
-        }
-        if bb[0] <= bb[2] {
-            doc.objects[start].raw_set_nums("bound", &[bb[0].floor(), bb[1].floor(), (bb[2] - bb[0]).ceil(), (bb[3] - bb[1]).ceil()]);
-        }
         let end = doc.objects.len();
         if self.auto_break {
             self.break_wires(num, &(start..end).collect::<Vec<_>>());
@@ -343,6 +288,68 @@ impl Session {
             None => String::new(),
         })
     }
+}
+
+/// The objects of a device group for `sym` at `at`: SBeg with its bound, the symbol's objects, SEnd. All belong to the
+/// project entry `sym_id` and draw the embedded graphic `ext_n`. `text(kind, n)` gives the text of the n-th object of a
+/// text kind (`sKen`, `sAns` …); `None` keeps the library's.
+pub(super) fn device_group(sym: &SymbolFile, sym_id: i64, ext_n: i64, at: [f64; 2], enc: crate::text::Encoding, text: &dyn Fn(&str, usize) -> Option<String>) -> Vec<Obj> {
+    let mut out = Vec::new();
+    let mut sbeg = Obj::new("SBeg", Style::initial());
+    sbeg.rec.lines.push(Line::new("bound 0 0 0 0"));
+    out.push(sbeg);
+    let mut st = Style::initial();
+    // contact mirror slots: numbered kinds, `que` set by renumber_que
+    let slot_kinds = xref::numbered_slots(&xref::library_slots(sym));
+    let mut slot_i = 0usize;
+    let mut nth: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    for r in &sym.objects {
+        let k = r.head_value();
+        style::apply(r, &k, &mut st);
+        if k == "qPin" {
+            continue; // drawn as text of the stream (see ext_with_pins)
+        }
+        let mut rec = r.clone();
+        if k == "sQue" {
+            if let Some(sk) = slot_kinds.get(slot_i) {
+                rec.set("kind", sk);
+            }
+            slot_i += 1;
+            rec.set_ordered("que", "0", &["kind", "que", "rect"]);
+        }
+        if k == "Symb" {
+            rec.lines.retain(|l| !(l.key() == b"typ" && l.value().starts_with(b"<")));
+            let pos = rec.lines.iter().position(|l| l.key() == b"rect").map(|p| p + 1).unwrap_or(rec.lines.len());
+            rec.lines.insert(pos, Line::new(format!("sym {sym_id}")));
+            rec.lines.insert(pos + 1, Line::new("ref 0"));
+            rec.lines.insert(pos + 2, Line::new(format!("ext {ext_n}")));
+        } else {
+            let pos = rec.lines.iter().position(|l| l.key() == b"rect").unwrap_or(rec.lines.len());
+            if !k.starts_with("sQue") {
+                rec.lines.insert(pos, Line::new(format!("sym {sym_id}")));
+            }
+        }
+        let mut o = Obj::from_record(rec, st.clone());
+        let n = nth.entry(k.clone()).or_default();
+        if let Some(t) = text(&k, *n) {
+            o.set_text(&t, enc);
+            fit_rect(&mut o, &t);
+        }
+        *n += 1;
+        o.translate(at[0], at[1]);
+        out.push(o);
+    }
+    out.push(Obj::new("SEnd", Style::initial()));
+    let mut bb = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
+    for o in &out[1..out.len() - 1] {
+        if let Some(r) = o.raw_nums("rect").filter(|r| r.len() >= 4) {
+            bb = [bb[0].min(r[0].min(r[0] + r[2])), bb[1].min(r[1].min(r[1] + r[3])), bb[2].max(r[0].max(r[0] + r[2])), bb[3].max(r[1].max(r[1] + r[3]))];
+        }
+    }
+    if bb[0] <= bb[2] {
+        out[0].raw_set_nums("bound", &[bb[0].floor(), bb[1].floor(), (bb[2] - bb[0]).ceil(), (bb[3] - bb[1]).ceil()]);
+    }
+    out
 }
 
 pub(super) fn add_klemme(p: &mut Project, sym_id: i64) -> i64 {

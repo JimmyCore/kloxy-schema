@@ -1,29 +1,16 @@
-//! Rollen der Symbole (`kxsdk::roles`): Klemmen-Werkzeug, Schnellauswahl,
-//! Feldabgang und das KI-Werkzeug `place_field_feeder` setzen dieselbe Klemme, und zwar die, die der Firmenstandard
-//! für die Rolle gewählt hat. Am Beispielprojekt Mehrzweckhalle Nord, mit eigenem Firmenordner (eigener Prozess: der
-//! Firmenordner gilt für das ganze Programm).
+//! Symbol roles (`kxsdk::roles`): terminal tool, quick choice, field feeder and the AI tool `place_field_feeder` place
+//! the same terminal, the one the company standard chose for the role; `term.standard` redraws the terminals already
+//! placed with it. On the sample project Mehrzweckhalle Nord with an own company folder.
 
 use kxcore::ai::agents::Store;
 use kxcore::symbols::SymbolBook;
 use kxcore::Workspace;
+use kxmodel::{Class, Role};
 use serde_json::json;
 use std::path::{Path, PathBuf};
 
-fn copy_dir(src: &Path, dst: &Path) {
-    std::fs::create_dir_all(dst).unwrap();
-    for e in std::fs::read_dir(src).unwrap() {
-        let e = e.unwrap();
-        let to = dst.join(e.file_name());
-        if e.file_type().unwrap().is_dir() {
-            copy_dir(&e.path(), &to);
-        } else {
-            std::fs::copy(e.path(), to).unwrap();
-        }
-    }
-}
-
-/// Firmenbibliothek „Firma Probe“: dieselben Klemmen wie Firma Elektro, aber mit grösserem Rahmen (10 statt 8 pt),
-/// damit man auf dem Blatt sieht, welche Familie gesetzt wurde.
+/// Company library "Firma Probe": the terminals of Firma Elektro with a larger frame (10 instead of 8 pt), so the page
+/// shows which family was placed.
 fn probe_library(company: &Path) -> PathBuf {
     let mut groups: Vec<_> = kxsdk::elektrosymbols::groups().into_iter().filter(|g| g.code == "X").collect();
     for g in &mut groups {
@@ -35,73 +22,152 @@ fn probe_library(company: &Path) -> PathBuf {
     kxewf::symwrite::write_library(&company.join("Symbole"), "Firma Probe", ("PR", "Firma Probe"), &groups).unwrap()
 }
 
-fn mehrzweckhalle(company: &Path) -> Workspace {
-    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../marketing/demo-aufnahmen/projekt/stand-3");
-    let dir = company.join("projekt");
-    copy_dir(&src.join("Mehrzweckhalle_Nord.ewf"), &dir.join("Mehrzweckhalle_Nord.ewf"));
-    std::fs::copy(src.join("Mehrzweckhalle_Nord.schemagpt.json"), dir.join("Mehrzweckhalle_Nord.schemagpt.json")).unwrap();
-    let mut w = Workspace::open(&dir.join("Mehrzweckhalle_Nord.ewf"));
+/// Mehrzweckhalle Nord with the libraries Firma Elektro and Firma Probe in the project's own company folder (hold the
+/// mark and the copy for the whole test).
+fn open(tag: &str) -> (Workspace, kxcore::projdata::CompanyDirHere, kxtest::Projekt) {
+    let p = kxtest::Projekt::mehrzweckhalle(tag);
+    let company = p.firma();
+    let firma = kxcore::projdata::CompanyDirHere::enter(&company);
+    let elektro = kxsdk::elektrosymbols::create_electro_library(&company).unwrap();
+    let probe = probe_library(&company);
+    let mut w = Workspace::open(p.path());
     assert!(w.is_open(), "{:?}", w.error);
     w.ai.agents = Store::default();
     w.ai.store_path = None;
     w.ai.tasks_dir = None;
-    w
+    w.book = SymbolBook::load(&[elektro, probe]);
+    (w, firma, p)
 }
 
-/// Rahmenbreiten der Klemmen, die seit Objekt `from` auf dem Blatt gesetzt wurden.
+/// The company standard chooses the terminals of Firma Probe.
+fn choose_probe_terminals(w: &mut Workspace) {
+    let mut std = w.std_get().standard;
+    for (role, id) in [("klemme.erste", "PRX001"), ("klemme.folgende", "PRX002"), ("klemme.n", "PRX003"), ("klemme.pe", "PRX004")] {
+        std.symbol_roles.insert(role.into(), id.into());
+    }
+    w.std_save(std, "Klemmen Probe").unwrap();
+}
+
+/// Frame widths of the terminals placed on the page since object `from`.
 fn terminal_widths(w: &Workspace, page: i64, from: usize) -> Vec<f64> {
     let doc = w.session.as_ref().unwrap().doc(page).unwrap();
     doc.objects[from..].iter().filter(|o| o.raw_kind() == "Symb" && o.raw_get("kind").is_some_and(|k| k.trim().ends_with("Kle_X"))).filter_map(|o| o.raw_nums("rect").map(|r| r[2])).collect()
 }
 
+/// Library symbol, tag, terminal name and place of every terminal of the project.
+fn terminals(w: &mut Workspace) -> Vec<(String, String, String, [f64; 2])> {
+    let s = w.session.as_mut().unwrap();
+    let pages: Vec<i64> = s.page_list().iter().map(|p| p.0).collect();
+    let mut out = Vec::new();
+    for page in pages {
+        s.ensure_loaded(page).unwrap();
+        let m = s.model(page).unwrap();
+        for d in m.devices.iter().filter(|d| d.class == Class::Terminal) {
+            let symbol = d.placement.and_then(|p| s.devices().placement(p).map(|i| i.symbol.clone())).unwrap_or_default();
+            let first = if d.role == Role::Main { d.tag() } else { String::new() };
+            out.push((symbol, first, d.pins.first().map(|p| p.name.clone()).unwrap_or_default(), d.at));
+        }
+    }
+    out
+}
+
 #[test]
 fn terminal_tool_quick_choice_and_ai_feeder_set_the_terminal_of_the_standard() {
-    let company = std::env::temp_dir().join(format!("kxcore-rollen-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&company);
-    let _firma = kxcore::projdata::CompanyDirHere::enter(&company);
-    let elektro = kxsdk::elektrosymbols::create_electro_library(&company).unwrap();
-    let probe = probe_library(&company);
-    let mut w = mehrzweckhalle(&company);
-    w.book = SymbolBook::load(&[elektro, probe]);
+    let (mut w, _firma, _p) = open("rollen-werkzeuge");
 
-    // ohne Wahl: die Klemmen der Firma Elektro, überall dieselben
+    // without a choice: the terminals of Firma Elektro, the same everywhere
     let r = kxcore::exec(&mut w, "tool.terminal");
     assert!(r.ok, "{}", r.message);
-    assert_eq!(r.ghost.as_deref(), Some("FEX001"), "Klemmen-Werkzeug");
+    assert_eq!(r.ghost.as_deref(), Some("FEX001"), "terminal tool");
     assert!(kxcore::exec(&mut w, "tool.select").ok);
     let quick = w.book.quick(false);
-    assert_eq!(quick.iter().find(|h| h.label == "Klemme").map(|h| h.id.as_str()), Some("FEX001"), "Schnellauswahl");
+    assert_eq!(quick.iter().find(|h| h.label == "Klemme").map(|h| h.id.as_str()), Some("FEX001"), "quick choice");
     assert_eq!(w.book.role("klemme.pe").unwrap().id, "FEX004");
 
-    // der Firmenstandard wählt die Klemmen der Firma Probe
+    // the company standard chooses the terminals of Firma Probe
     let mut std = w.std_get().standard;
     std.symbol_roles.insert("klemme.erste".into(), "prx001".into());
     std.symbol_roles.insert("klemme.folgende".into(), "PRX002".into());
     std.symbol_roles.insert("gibt.es.nicht".into(), "PRX002".into());
     let saved = w.std_save(std, "Klemmen Probe").unwrap();
-    assert_eq!(saved.standard.symbol_roles.get("klemme.erste").map(String::as_str), Some("PRX001"), "in Grossschrift gespeichert");
-    assert!(!saved.standard.symbol_roles.contains_key("gibt.es.nicht"), "unbekannte Rollen fallen weg");
+    assert_eq!(saved.standard.symbol_roles.get("klemme.erste").map(String::as_str), Some("PRX001"), "saved in upper case");
+    assert!(!saved.standard.symbol_roles.contains_key("gibt.es.nicht"), "unknown roles are dropped");
 
     let r = kxcore::exec(&mut w, "tool.terminal");
-    assert_eq!(r.ghost.as_deref(), Some("PRX001"), "Klemmen-Werkzeug nach dem Standard");
+    assert_eq!(r.ghost.as_deref(), Some("PRX001"), "terminal tool after the standard");
     assert!(kxcore::exec(&mut w, "tool.select").ok);
     let quick = w.book.quick(false);
-    assert_eq!(quick.iter().find(|h| h.label == "Klemme").map(|h| h.id.as_str()), Some("PRX001"), "Schnellauswahl nach dem Standard");
-    // ein neu geladenes Symbolbuch liest die Wahl aus dem Firmenordner
+    assert_eq!(quick.iter().find(|h| h.label == "Klemme").map(|h| h.id.as_str()), Some("PRX001"), "quick choice after the standard");
+    // a newly loaded symbol book reads the choice from the company folder
     let paths: Vec<PathBuf> = w.book.libraries().iter().map(|l| l.root.clone()).collect();
     assert_eq!(SymbolBook::load(&paths).role("klemme.folgende").unwrap().id, "PRX002");
 
-    // die KI setzt einen Feldabgang: Klemmen der Firma Probe (Rahmen 10 pt)
+    // the AI places a field feeder: terminals of Firma Probe (frame 10 pt)
     let z = w.ai_new_task(1).unwrap();
     w.ai.sessions.iter_mut().find(|s| s.id == z).unwrap().ctx_page = 104;
     w.session.as_mut().unwrap().ensure_loaded(104).unwrap();
     let before = w.session.as_ref().unwrap().doc(104).unwrap().objects.len();
-    let (v, line) = w.ai_tool(z, "place_field_feeder", &json!({"device": "Fühler PT100", "x": 1160})).unwrap();
+    let (v, line) = w.ai_tool(z, "place_field_feeder", &json!({"device": "FÃ¼hler PT100", "x": 1160})).unwrap();
     assert!(line.starts_with("Feldabgang"), "{line}");
     let widths = terminal_widths(&w, 104, before);
     assert_eq!(widths.len(), v["terminals"].as_array().unwrap().len(), "{v}");
-    assert!(!widths.is_empty() && widths.iter().all(|x| *x == 10.0), "Klemmen der Firma Probe: {widths:?}");
+    assert!(!widths.is_empty() && widths.iter().all(|x| *x == 10.0), "terminals of Firma Probe: {widths:?}");
     w.discard_proposal();
+}
 
-    let _ = std::fs::remove_dir_all(&company);
+#[test]
+fn placed_terminals_are_redrawn_with_the_standard_in_one_undo_step() {
+    let (mut w, _firma, _p) = open("rollen-umstellen");
+    let before = terminals(&mut w);
+    assert!(before.iter().any(|t| !t.0.starts_with("PRX")), "the sample has terminals of another family: {before:?}");
+    let bytes: Vec<Vec<u8>> = {
+        let s = w.session.as_ref().unwrap();
+        s.page_list().iter().map(|p| s.doc(p.0).map(|d| d.to_bytes()).unwrap_or_default()).collect()
+    };
+    let open_before = w.session.as_mut().unwrap().check_connections().unwrap().len();
+    choose_probe_terminals(&mut w);
+
+    let r = kxcore::exec(&mut w, "term.standard");
+    assert!(r.ok, "{}", r.message);
+    assert!(r.message.contains(&format!("{} Klemmen", before.len())), "every terminal redrawn: {}", r.message);
+
+    let after = terminals(&mut w);
+    assert_eq!(after.len(), before.len());
+    for (b, a) in before.iter().zip(&after) {
+        assert_eq!((&b.1, &b.2, b.3), (&a.1, &a.2, a.3), "tag, terminal name and place stay");
+        // a known terminal (Firma Elektro, base library) becomes its counterpart in Firma Probe: a PE symbol stays PE,
+        // whatever its number
+        let known = ["FEX001", "FEX002", "FEX003", "FEX004", "ETX001", "ETX002", "ETX004"];
+        let want = match (b.1.is_empty(), a.2.as_str()) {
+            _ if known.contains(&b.0.as_str()) => format!("PRX{}", &b.0[3..]),
+            (false, _) => "PRX001".into(),
+            (true, "PE") => "PRX004".into(),
+            (true, "N") => "PRX003".into(),
+            _ => "PRX002".into(),
+        };
+        assert_eq!(a.0, want, "terminal {} {} ({}) gets the symbol of its role", b.1, b.2, b.0);
+    }
+    assert_eq!(w.session.as_mut().unwrap().check_connections().unwrap().len(), open_before, "every wire stays connected");
+
+    let again = kxcore::exec(&mut w, "term.standard");
+    assert!(again.ok && again.message.contains("schon"), "{}", again.message);
+
+    assert!(kxcore::exec(&mut w, "edit.undo").ok);
+    let s = w.session.as_ref().unwrap();
+    let undone: Vec<Vec<u8>> = s.page_list().iter().map(|p| s.doc(p.0).map(|d| d.to_bytes()).unwrap_or_default()).collect();
+    assert!(undone == bytes, "one undo step brings every page back");
+    assert_eq!(terminals(&mut w), before, "and the project entries");
+}
+
+#[test]
+fn the_ai_redraws_the_terminals_through_run_command() {
+    let (mut w, _firma, _p) = open("rollen-ki");
+    choose_probe_terminals(&mut w);
+    let z = w.ai_new_task(1).unwrap();
+    w.ai.sessions.iter_mut().find(|s| s.id == z).unwrap().ctx_page = 104;
+    let (_, line) = w.ai_tool(z, "run_command", &json!({"id": "term.standard"})).unwrap_or_else(|e| panic!("{e}"));
+    assert!(line.contains("Klemmen"), "{line}");
+    assert!(terminals(&mut w).iter().all(|t| t.0.starts_with("PRX")), "every terminal in the standard");
+    w.discard_proposal();
+    assert!(terminals(&mut w).iter().any(|t| !t.0.starts_with("PRX")), "discarding takes it back");
 }
