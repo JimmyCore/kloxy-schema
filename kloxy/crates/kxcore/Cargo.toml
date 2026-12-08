@@ -18,6 +18,7 @@ schemars = { version = "0.8", features = ["derive"] }
 kxai = { path = "../kxai" }
 kxagents = { path = "../kxagents" }
 kxdocs = { path = "../kxdocs" }
+kxplant = { path = "../kxplant" }
 ron = "0.8"
 miniz_oxide = "0.8"
 

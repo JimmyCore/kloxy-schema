@@ -1,22 +1,22 @@
-//! Tauri-Befehle für SPS-E/A und Prinzipschema: Daten für die Fenster „Modul“, „Kanal zuweisen“, „Aggregat“, „Abgleich“,
-//! „Datenpunkt“, „Katalog“ und die Medienwahl des Rohr-Werkzeugs. Geändert wird nichts hier: die Fenster führen ihre
-//! Aktionen über `exec_arg` (`io.*`, `pr.*`) aus; diese Befehle lesen nur.
+//! Tauri commands for PLC I/O and the principle schematic: data for the panels „Modul“, „Kanal zuweisen“, „Aggregat“,
+//! „Abgleich“, „Datenpunkt“, „Katalog“ and the media choice of the pipe tool. Nothing changes here: the panels run their
+//! actions through `exec_arg` (`io.*`, `pr.*`); these commands only read.
 
 use crate::kern::CoreHandle;
-use kxcore::io::ControllerInfo;
 use kxcore::principle::{AggregateChoice, AggregateDefaults, CatalogOverview, MediumInfo, ReconFinding};
 use kxcore::{io, principle};
+use kxplant::io::ControllerInfo;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use tauri::State;
 
-/// Steuergeräte des Projekts mit Kanälen und Belegung, dazu die geltenden Muster.
+/// Controllers of the project with channels and use, and the patterns that apply.
 #[derive(Serialize)]
 pub struct IoOverview {
     pub controllers: Vec<ControllerInfo>,
-    /// die geltenden Muster (eigene, sonst die Vorgaben)
+    /// the patterns that apply (own ones, otherwise the defaults)
     pub patterns: Vec<String>,
-    /// die eigenen Muster der Projektdatei (leer: es gelten die Vorgaben)
+    /// the own patterns of the project file (empty: the defaults apply)
     pub own: Vec<String>,
 }
 
@@ -34,7 +34,7 @@ fn dir(d: Option<String>) -> Option<PathBuf> {
     d.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).map(PathBuf::from)
 }
 
-/// Alle Aggregattypen und Produkte des Katalogs (`dir` leer = Katalogordner der Firma).
+/// All aggregate types and products of the catalog (`dir` empty = catalog folder of the company).
 #[tauri::command]
 pub async fn pr_catalog(dir_arg: Option<String>) -> Result<CatalogOverview, String> {
     Ok(principle::catalog_overview(dir(dir_arg).as_deref()))
@@ -43,47 +43,47 @@ pub async fn pr_catalog(dir_arg: Option<String>) -> Result<CatalogOverview, Stri
 #[derive(Serialize)]
 pub struct Choices {
     pub choices: Vec<AggregateChoice>,
-    /// die Typen kommen aus dem Katalog (sonst die eingebaute Liste)
+    /// the types come from the catalog (otherwise the built-in list)
     pub from_catalog: bool,
 }
 
-/// Typen, die der Dialog „Aggregat“ anbietet.
+/// Types the dialog „Aggregat“ offers.
 #[tauri::command]
 pub async fn pr_choices(dir_arg: Option<String>) -> Result<Choices, String> {
     let (choices, from_catalog) = principle::aggregate_choices(dir(dir_arg).as_deref());
     Ok(Choices { choices, from_catalog })
 }
 
-/// Vorschlag für ein Aggregat auf einem Blatt: Anlage, nächste freie Nummer, Spaltenzahl.
+/// Proposal for an aggregate on a sheet: plant, next free number, column count.
 #[tauri::command]
 pub async fn pr_defaults(core: State<'_, CoreHandle>, page: i64, code: String, name: String) -> Result<Option<AggregateDefaults>, String> {
     core.call(move |c| principle::aggregate_defaults(c, page, &code, &name)).await
 }
 
-/// Befunde des Abgleichs mit ihren Handlungen.
+/// Findings of the reconciliation with their actions.
 #[tauri::command]
 pub async fn pr_findings(core: State<'_, CoreHandle>, dir_arg: Option<String>) -> Result<Vec<ReconFinding>, String> {
     let d = dir(dir_arg);
     core.call(move |c| principle::reconcile_findings(c, d.as_deref().map(Path::new))).await
 }
 
-/// Medien für das Rohr-Werkzeug (Medientabelle der Firma, sonst die eingebaute Liste).
+/// Media for the pipe tool (media table of the company, otherwise the built-in list).
 #[tauri::command]
 pub async fn pr_media() -> Result<Vec<MediumInfo>, String> {
     Ok(principle::media(None))
 }
 
-/// Das gewählte Prinzip-Symbol für das Fenster „Datenpunkt“.
+/// The chosen principle symbol for the panel „Datenpunkt“.
 #[derive(Serialize)]
 pub struct DpInfo {
-    /// ein Symbol ist gewählt
+    /// a symbol is chosen
     pub symbol: Option<kxmodel::PlacementId>,
     pub page: i64,
-    /// Beschriftung (AKS) des Symbols, falls es eine hat
+    /// label (AKS) of the symbol, if it has one
     pub aks: Option<String>,
-    /// die Datenpunkte stehen schon am Symbol
+    /// the data points are at the symbol already
     pub shown: bool,
-    /// Soll-Datenpunkte (Kürzel, Text) des Aggregats
+    /// expected data points (code, text) of the aggregate
     pub targets: Vec<(String, String)>,
 }
 

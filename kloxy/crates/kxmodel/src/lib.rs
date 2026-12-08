@@ -19,7 +19,7 @@ pub mod op;
 mod sheet;
 
 pub use conductor::{Conductor, End, Net};
-pub use devices::{Device, Devices, PlacementInfo};
+pub use devices::{norm_tag, Device, Devices, PlacementInfo};
 pub use grid::Grid;
 pub use header::{fits, PageHeader};
 pub use id::{DeviceId, ElementId, PlacementId};

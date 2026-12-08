@@ -1,85 +1,85 @@
-//! Geräte des Projekts und ihre Darstellungen.
+//! Devices of the project and their placements.
 //!
-//! Ein Gerät (`Device`) ist ein Kennzeichen im Projekt: `-K1` mit Ort und Anlage. Es erscheint in Darstellungen
-//! (`PlacementInfo`) auf einem oder mehreren Blättern: die Spule im Stromlaufplan, ihre Kontakte als Teilsymbole, der
-//! Kasten im Prinzipschema, die Klemmen einer Leiste. Querverweise folgen daraus: Wer zu einem Kontakt die Spule sucht,
-//! fragt `master`; wer zu einem Gerät alle Blätter sucht, fragt `placements_of`. Was eine Darstellung auf ihrem Blatt
-//! genau zeigt (Symbol, Texte, Anschlüsse mit Lage), steht im Modell des Blatts (`crate::Placement`).
+//! A device (`Device`) is a tag in the project: `-K1` with place and plant. It appears in placements
+//! (`PlacementInfo`) on one or more sheets: the coil in the circuit diagram, its contacts as part symbols, the box in
+//! the principle schematic, the terminals of a strip. Cross references follow from it: who looks for the coil of a
+//! contact asks `master`; who looks for all sheets of a device asks `placements_of`. What a placement shows on its sheet
+//! (symbol, texts, pins with position) is in the model of the sheet (`crate::Placement`).
 
 use crate::{Class, DeviceId, PlacementId, Role};
 use std::collections::HashMap;
 
-/// Ein Gerät des Projekts.
+/// A device of the project.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Device {
     pub id: DeviceId,
-    /// Kennzeichen ohne Vorzeichen und ohne Anlage und Ort (`101Q1`, `K1`)
+    /// tag without prefix and without plant and place (`101Q1`, `K1`)
     pub tag: String,
     pub class: Class,
-    /// Anlage (`=`), leer wenn keine
+    /// plant (`=`), empty when none
     pub plant: String,
-    /// Ort (`+`), leer wenn keiner
+    /// place (`+`), empty when none
     pub place: String,
-    /// alle Darstellungen, nach Kennung
+    /// all placements, by id
     pub placements: Vec<PlacementId>,
 }
 
-/// Eine Darstellung, wie das Projekt sie kennt, ohne das Blatt zu laden.
+/// A placement as the project knows it, without loading the sheet.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PlacementInfo {
     pub id: PlacementId,
-    /// das Gerät, das sie zeigt; keines bei Verweisen, Grafik und Teilen ohne Kennzeichen (z. B. Klemmen einer Leiste
-    /// ausser der ersten, die das Gerät über ihr Hauptsymbol finden)
+    /// the device it shows; none for references, graphics and parts without a tag (e.g. terminals of a strip other than
+    /// the first, which find the device through their main symbol)
     pub device: Option<DeviceId>,
-    /// Blattnummer
+    /// sheet number
     pub page: i64,
-    /// Blatt und Pfad, wie gedruckt (`101.3`)
+    /// sheet and path as printed (`101.3`)
     pub location: String,
     pub class: Class,
     pub role: Role,
-    /// Kennbuchstabe der Art (`K`, `M`, `B`, `X`), leer wenn keiner
+    /// letter of the kind (`K`, `M`, `B`, `X`), empty when none
     pub letter: String,
-    /// Kennung des Symbols in der Bibliothek (`ETK003`), leer wenn keine
+    /// id of the symbol in the library (`ETK003`), empty when none
     pub symbol: String,
-    /// Name des Symbols
+    /// name of the symbol
     pub name: String,
-    /// Artikel (Typ), leer wenn keiner
+    /// article (type), empty when none
     pub article: String,
-    /// Bezeichnungen der Anschlüsse, in der Reihenfolge des Symbols
+    /// names of the pins, in the order of the symbol
     pub pins: Vec<String>,
-    /// Hauptsymbol eines Teilsymbols (Kontakt → Spule), Ziel eines Verweises, Darstellung im Stromlaufplan eines
-    /// Prinzipsymbols
+    /// main symbol of a part symbol (contact → coil), target of a reference, placement in the circuit diagram of a
+    /// principle symbol
     pub master: Option<PlacementId>,
-    /// Gegenstück eines Seitenverweises (Abbruch → Fortsetzung)
+    /// counterpart of a page reference (break → continuation)
     pub partner: Option<PlacementId>,
-    /// Plätze für Teilsymbole am Hauptsymbol (Kontaktspiegel, Kanäle): Art und die Darstellung, die ihn belegt
+    /// slots for part symbols at the main symbol (contact mirror, channels): kind and the placement that takes it
     pub slots: Vec<(String, Option<PlacementId>)>,
-    /// freie Texte des Symbols, nach Nummer (`1` = erster), leer wenn keiner
+    /// free texts of the symbol, by number (`1` = first), empty when none
     pub texts: Vec<(u8, String)>,
-    /// Karte einer SPS-Kanalzeile (die Zeile gehört zu ihrer Kartenübersicht)
+    /// card of a PLC channel row (the row belongs to its card overview)
     pub card: Option<PlacementId>,
 }
 
 impl PlacementInfo {
-    /// Freier Text Nummer `n` (ab 1), leer wenn keiner.
+    /// Free text number `n` (from 1), empty when none.
     pub fn text(&self, n: u8) -> &str {
         self.texts.iter().find(|t| t.0 == n).map(|t| t.1.as_str()).unwrap_or("")
     }
 }
 
-/// Alle Geräte und Darstellungen eines Projekts.
+/// All devices and placements of a project.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Devices {
     devices: Vec<Device>,
     placements: Vec<PlacementInfo>,
     device_index: HashMap<DeviceId, usize>,
     placement_index: HashMap<PlacementId, usize>,
-    /// Darstellungen je Hauptsymbol, die darauf verweisen
+    /// placements per main symbol that refer to it
     parts: HashMap<PlacementId, Vec<PlacementId>>,
 }
 
 impl Devices {
-    /// Aus Geräten und Darstellungen; ordnet beide nach Kennung und füllt `Device::placements`.
+    /// From devices and placements; orders both by id and fills `Device::placements`.
     pub fn new(mut devices: Vec<Device>, mut placements: Vec<PlacementInfo>) -> Devices {
         devices.sort_by_key(|d| d.id);
         placements.sort_by_key(|p| p.id);
@@ -116,8 +116,8 @@ impl Devices {
         self.placement_index.get(&id).map(|i| &self.placements[*i])
     }
 
-    /// Das Gerät, das eine Darstellung zeigt; ohne eigenes Kennzeichen (weitere Klemmen einer Leiste, Kontakt) das
-    /// ihres Hauptsymbols.
+    /// The device a placement shows; without an own tag (further terminals of a strip, contact) the one of its main
+    /// symbol.
     pub fn device_of(&self, id: PlacementId) -> Option<&Device> {
         let p = self.placement(id)?;
         match p.device {
@@ -126,30 +126,31 @@ impl Devices {
         }
     }
 
-    /// Die Darstellungen eines Geräts.
+    /// The placements of a device.
     pub fn placements_of(&self, id: DeviceId) -> impl Iterator<Item = &PlacementInfo> {
         self.device(id).into_iter().flat_map(|d| d.placements.iter()).filter_map(|p| self.placement(*p))
     }
 
-    /// Die Darstellungen, deren Hauptsymbol `master` ist: Kontakte einer Spule, weitere Klemmen einer Leiste, Kasten im
-    /// Prinzipschema; nach Kennung.
+    /// The placements whose main symbol is `master`: contacts of a coil, further terminals of a strip, box in the
+    /// principle schematic; by id.
     pub fn parts_of(&self, master: PlacementId) -> impl Iterator<Item = &PlacementInfo> {
         self.parts.get(&master).into_iter().flatten().filter_map(|p| self.placement(*p))
     }
 
-    /// Gerät nach Kennzeichen; Vorzeichen (`-`, `=`, `+`), Rand und Gross-/Kleinschreibung zählen nicht.
+    /// Device by tag; prefix (`-`, `=`, `+`), spaces and case do not count.
     pub fn by_tag(&self, tag: &str) -> Option<&Device> {
-        let want = norm(tag);
-        self.devices.iter().find(|d| norm(&d.tag) == want)
+        let want = norm_tag(tag);
+        self.devices.iter().find(|d| norm_tag(&d.tag) == want)
     }
 
-    /// Die Darstellungen auf einem Blatt.
+    /// The placements on a sheet.
     pub fn on_page(&self, page: i64) -> impl Iterator<Item = &PlacementInfo> {
         self.placements.iter().filter(move |p| p.page == page)
     }
 }
 
-fn norm(tag: &str) -> String {
+/// Tag compared without prefix and case: `-A1`, `a1` and `=A1` are the same.
+pub fn norm_tag(tag: &str) -> String {
     tag.trim().trim_start_matches(['-', '=', '+']).to_lowercase()
 }
 
@@ -182,7 +183,7 @@ mod tests {
     fn a_coil_with_its_contacts_and_a_box_in_the_principle_diagram() {
         let k1 = Device { id: DeviceId::from_i64(1), tag: "K1".into(), class: Class::Coil, plant: String::new(), place: String::new(), placements: vec![] };
         let p = PlacementId::from_i64;
-        // Spule auf 101, Kontakt auf 102 (eigenes Kennzeichen), Kontakt auf 103 ohne, Prinzipsymbol auf 100
+        // coil on 101, contact on 102 (own tag), contact on 103 without, principle symbol on 100
         let d = Devices::new(
             vec![k1],
             vec![pl(30, Some(1), Role::Linked, Some(10), 100), pl(12, None, Role::Part, Some(10), 103), pl(10, Some(1), Role::Main, None, 101), pl(11, Some(1), Role::Part, Some(10), 102)],

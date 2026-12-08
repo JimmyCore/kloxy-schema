@@ -1,0 +1,15 @@
+[package]
+name = "kxplant"
+description = "Plant, structure, principle schematic and PLC drawing without the workspace"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+kxewf = { path = "../kxewf" }
+kxmodel = { path = "../kxmodel", features = ["serde"] }
+kxsdk = { path = "../kxsdk" }
+serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+kxtest = { path = "../kxtest" }

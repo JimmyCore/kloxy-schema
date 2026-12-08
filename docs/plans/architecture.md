@@ -44,8 +44,8 @@ feature cannot be tested or used from the SDK without the whole core.
 | ARCH-2 | Guard rail: a test for layer direction (allowed crate edges as a table, read from `cargo metadata`) | the test runs in the check and fails on an upward edge | done |
 | ARCH-3 | `kxsdk` by domain: folders for wiring, symbols and library, principle schematic, PLC, forms and standard, agent tools, rules; each with a small API | no flat module list in `src/` | done |
 | ARCH-4a | `kxagents` out of the core: agents, tasks, modes and cards, cost ledger, providers, voice settings; the core keeps the agent loop and the tools on the workspace | `kxagents` has no dependency on `kxcore`; layer test passes | done |
-| ARCH-4b | `kxdocs` out of the core: lists, articles, revisions, versions, terms, cabinet, output on the session instead of the workspace | the docs logic takes a session and paths, the core only wires commands | open |
-| ARCH-4c | `kxplant` out of the core: plant, structure, principle and PLC drawing | as ARCH-4b for plant and PLC | open |
+| ARCH-4b | `kxdocs` out of the core: lists, articles, revisions, versions, terms, cabinet, output on the session instead of the workspace | the docs logic takes a session and paths, the core only wires commands | done |
+| ARCH-4c | `kxplant` out of the core: plant, structure, principle and PLC drawing | as ARCH-4b for plant and PLC | active |
 | ARCH-4d | `kxrender` out of the core: draw list, overlays, PDF/SVG/DXF output | the core hands a session to the renderer | open |
 | ARCH-5 | Split the workspace into parts by responsibility | no field of the workspace is used by more than one feature area without an accessor | open |
 | ARCH-6 | Mixed files: split files that mix concerns by responsibility, largest and most mixed first | each module has one responsibility; files that mix concerns are split by responsibility, not by size | open |
@@ -56,6 +56,9 @@ feature cannot be tested or used from the SDK without the whole core.
 - ARCH-1 waits for the running branches (engine, tests, CI gate) and runs in one step; the paths to update are
   listed in the decision. Data folder, keychain and sidecar files keep their `schemagpt` names.
 - The crate cut of ENG-E6 moves here (ARCH-4); ENG-E6 keeps speed (incremental derived data, parallel readers).
+- ARCH-4b leaves in the core what is only wiring: the terminal and cable commands (`terms`, the logic is in
+  `kxewf::session`), macros (company folder and saving the selection) and the AI path guard. PDF/DXF output moves
+  with ARCH-4d.
 - Each stage is a refactoring without new behaviour: tests stay green at every commit, and no stage changes the
   EWF bytes (corpus tests).
 - The program is already called `kloxy.exe` ([program name](../decisions/2026-12-08-program-named-kloxy.md)).
