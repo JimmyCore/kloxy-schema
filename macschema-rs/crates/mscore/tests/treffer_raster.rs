@@ -3,25 +3,12 @@
 
 use mscore::geometry::{hit, hit_near, item_grid, near, prim_dist};
 use mscore::Workspace;
-use std::path::{Path, PathBuf};
-
-fn copy_dir(src: &Path, dst: &Path) {
-    std::fs::create_dir_all(dst).unwrap();
-    for e in std::fs::read_dir(src).unwrap().flatten() {
-        let to = dst.join(e.file_name());
-        if e.file_type().unwrap().is_dir() {
-            copy_dir(&e.path(), &to);
-        } else {
-            std::fs::copy(e.path(), to).unwrap();
-        }
-    }
-}
+use std::path::PathBuf;
 
 fn demo() -> (Workspace, PathBuf) {
-    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../marketing/demo-aufnahmen/projekt/stand-3");
     let dir = std::env::temp_dir().join(format!("mscore-treffer-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
-    copy_dir(&src.join("Mehrzweckhalle_Nord.ewf"), &dir.join("Mehrzweckhalle_Nord.ewf"));
+    kxtest::copy_dir(&kxtest::mehrzweckhalle(), &dir.join("Mehrzweckhalle_Nord.ewf"));
     let w = Workspace::open(&dir.join("Mehrzweckhalle_Nord.ewf"));
     assert!(w.is_open(), "{:?}", w.error);
     (w, dir)

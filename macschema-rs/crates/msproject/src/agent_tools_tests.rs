@@ -308,7 +308,7 @@ fn locked_or_missing_handles_are_refused() {
 
 #[test]
 fn handles_stay_valid_when_objects_before_them_are_deleted() {
-    let Some(mut fx) = Fx::sample("at-ids", 102) else { return };
+    let mut fx = Fx::sample("at-ids", 102).expect("Blatt 102 im Beispielprojekt");
     let (v, _) = fx.ok("get_page", json!({}));
     let wires = v["wires"].as_array().unwrap().clone();
     assert!(wires.len() >= 3);
@@ -493,7 +493,7 @@ fn the_feeder_tool_draws_terminals_cable_and_device_in_their_bands() {
 /// Etappe E2.4: `get_page` nennt je Leitung, woran ihr Leiter hängt; am Beispielprojekt Mehrzweckhalle Nord.
 #[test]
 fn get_page_says_what_each_wire_connects() {
-    let Some(mut fx) = Fx::sample("at-ends", 101) else { return };
+    let mut fx = Fx::sample("at-ends", 101).expect("Blatt 101 im Beispielprojekt");
     let (v, _) = fx.ok("get_page", json!({}));
     let wires = v["wires"].as_array().unwrap();
     let ends = |w: &Value| w["ends"].as_array().map(|a| a.iter().map(|x| x.as_str().unwrap_or("").to_string()).collect::<Vec<_>>());

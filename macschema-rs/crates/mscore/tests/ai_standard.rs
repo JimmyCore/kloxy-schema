@@ -41,7 +41,7 @@ fn open_copy(tag: &str) -> Workspace {
 
 #[test]
 fn the_ai_works_with_the_company_standard() {
-    mscore::projdata::set_company_dir(Some(temp("firma")));
+    let _firma = mscore::projdata::CompanyDirHere::enter(temp("firma"));
     let mut w = open_copy("std");
     let sid = w.ai_session_for(1).unwrap();
     w.ai.sessions[0].ctx_page = 12;
@@ -75,7 +75,6 @@ fn the_ai_works_with_the_company_standard() {
     assert!(w.gate_state().is_ok(), "{:?}", w.gate_state());
     let msg = w.accept_proposal().unwrap();
     assert!(msg.contains("übernommen"), "{msg}");
-    mscore::projdata::set_company_dir(None);
 }
 
 #[test]

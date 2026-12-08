@@ -273,7 +273,7 @@ fn chain_into_reference_sheet_follows_path_rule() {
     let firm = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../target/testlauf/referenz-firma-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&firm);
     std::fs::create_dir_all(&firm).unwrap();
-    mscore::projdata::set_company_dir(Some(firm));
+    let _firma = mscore::projdata::CompanyDirHere::enter(firm);
     let free: Vec<(String, String, String)> = {
         let nat = w.session.as_ref().unwrap().native_plc();
         nat.cards.iter().flat_map(|c| c.channels.iter().filter(|x| x.boxed.is_none()).map(move |x| (c.tag.clone(), x.address.clone(), x.dp.clone()))).collect()
@@ -355,7 +355,6 @@ fn chain_into_reference_sheet_follows_path_rule() {
     let p = w.session.as_ref().unwrap().project().unwrap();
     assert!(p.sym(bx).is_none(), "Box weg");
     assert!(p.sym(row).unwrap().get_str("sym").is_none(), "Kanalzeile wieder frei");
-    mscore::projdata::set_company_dir(None);
 }
 
 /// Speiseadern (P2): ein aktiver Fühler der Firmenbibliothek (G, G0, U) in die Spalte rechts auf Blatt 260. G geht an
@@ -368,7 +367,7 @@ fn chain_feeds_active_sensor_from_the_rails() {
     let firm = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../target/testlauf/referenz-firma-speise-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&firm);
     std::fs::create_dir_all(&firm).unwrap();
-    mscore::projdata::set_company_dir(Some(firm.clone()));
+    let _firma = mscore::projdata::CompanyDirHere::enter(&firm);
     mscore::plc::ensure_symbols_now(&mut w);
     let vendor = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../vendor/ewf/referenz/MacSchema_Data/Symbols.ewl");
     if !vendor.exists() {
@@ -405,5 +404,4 @@ fn chain_feeds_active_sensor_from_the_rails() {
     assert!(!dots.contains(&(xu, 594.0)) && !dots.contains(&(xu, 674.0)) && !dots.contains(&(xg, 594.0)), "Kreuzungen ohne Punkt");
     assert!(w.undo());
     assert_eq!(w.session.as_ref().unwrap().doc(260).unwrap().objects.len(), n);
-    mscore::projdata::set_company_dir(None);
 }
