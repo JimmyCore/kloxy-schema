@@ -129,6 +129,19 @@ impl KProject {
     }
 }
 
+/// Controller patterns for the data point list: those of the project, else the usual ones.
+pub fn io_patterns(kp: Option<&KProject>) -> Vec<String> {
+    match kp.map(|k| k.controllers.clone()) {
+        Some(c) if !c.is_empty() => c,
+        _ => kxewf::session::datapoints::default_patterns(),
+    }
+}
+
+/// Core colours set by hand (cable:core → colour); without a project none.
+pub fn core_overrides(kp: Option<&KProject>) -> std::collections::HashMap<String, String> {
+    kp.map(|k| k.core_colors.iter().map(|(a, b)| (a.clone(), b.clone())).collect()).unwrap_or_default()
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Default)]
 pub struct NumberingCfg {
     pub prefix: String,
@@ -281,6 +294,16 @@ mod tests {
         kp.locations.insert("B1.E2".into(), "Haus 1".into());
         kp.table_pages.insert("devices".into(), vec![90, 91]);
         kp
+    }
+
+    #[test]
+    fn patterns_and_core_colours_come_from_the_project_or_the_defaults() {
+        let kp = sample();
+        assert_eq!(io_patterns(Some(&kp)), ["DDC1", "SPS2"]);
+        assert_eq!(io_patterns(None), kxewf::session::datapoints::default_patterns());
+        assert_eq!(io_patterns(Some(&KProject::default())), kxewf::session::datapoints::default_patterns());
+        assert_eq!(core_overrides(Some(&kp)).get("W1:1").map(String::as_str), Some("braun"));
+        assert!(core_overrides(None).is_empty());
     }
 
     #[test]

@@ -71,13 +71,6 @@ fn check_undo_step(w: &mut Workspace, run: impl FnOnce(&mut Workspace) -> Comman
     r
 }
 
-fn temp(tag: &str) -> PathBuf {
-    let d = std::env::temp_dir().join(format!("kxcore-rf2-t-{tag}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&d);
-    std::fs::create_dir_all(&d).unwrap();
-    d
-}
-
 /// Ein Punkt auf einem wählbaren Gerät (geschlossener Pfad mit Objekt) von Blatt `page`.
 fn device_point(w: &mut Workspace, page: i64) -> [f64; 2] {
     use kxewf::draw::Prim;
@@ -440,28 +433,6 @@ fn commands_need_an_open_schema() {
         let r = f(&mut w, Some("anwenden"));
         assert!(!r.ok, "{}", r.message);
     }
-}
-
-#[test]
-fn an_unreadable_company_list_is_never_taken_over_and_stays_as_it_is() {
-    use kxcore::articles::{article_table, migrate_company_list, ArtSources, MIGRATED};
-    let dir = temp("art-guard");
-    let src = ArtSources { company_dir: Some(dir.clone()), catalog_dir: Some(dir.join("Katalog")), ..Default::default() };
-    let file = dir.join("schemagpt-preise.csv");
-    // die Liste ist kaputt (keine Typ-Spalte): nichts übernommen, nichts gemerkt, die Tabelle meldet es
-    let broken = "Name;Wert\r\nx;1\r\n";
-    std::fs::write(&file, broken).unwrap();
-    let err = migrate_company_list(&src).unwrap_err();
-    assert!(err.contains("nicht lesbar"), "{err}");
-    let t = article_table(&src);
-    assert!(t.error.as_deref().unwrap_or("").contains("Typ"), "{:?}", t.error);
-    assert!(!dir.join("Katalog").join(MIGRATED).exists());
-    assert_eq!(std::fs::read_to_string(&file).unwrap(), broken, "die Datei ist unverändert");
-    // repariert: einmal übernommen, danach nie wieder
-    std::fs::write(&file, "Typ;Preis\r\nZ1;5\r\n").unwrap();
-    assert!(migrate_company_list(&src).unwrap().unwrap().contains("1 neu"));
-    assert!(migrate_company_list(&src).unwrap().is_none());
-    assert!(file.is_file(), "die Datei bleibt als Sicherung");
 }
 
 #[test]

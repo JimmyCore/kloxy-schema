@@ -3,9 +3,10 @@
 //! Spaltenzuordnung und abwählbaren Zeilen, die Tabelle ändert Zellen, Ausgabe als CSV, Excel und BMEcat. Am
 //! Beispielprojekt Mehrzweckhalle Nord (eigenes Projekt); Katalog und Firmenordner sind Temp-Ordner.
 
-use kxcore::articles::{self, ArtField, ArtOrigin, ArtSources, MIGRATED};
+use kxcore::articles::ArtSources;
 use kxcore::catalog_edit::{self as ce, ImportRequest};
 use kxcore::Workspace;
+use kxdocs::articles::{self, ArtField, ArtOrigin, MIGRATED};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -56,7 +57,7 @@ fn the_company_list_is_taken_over_once_with_line_breaks_quotes_and_windows_chara
     bytes.extend_from_slice(b"GV2P05;12,50;Elektro AG;ec42;\"Motorschutz\r\nschalter\";Schneider;\r\n");
     bytes.extend_from_slice(b"'-K1;1'250.50;;;Sch\xfctz 9 A;;Preis in \x80\r\n");
     std::fs::write(dir.join("schemagpt-preise.csv"), &bytes).unwrap();
-    let t = articles::article_table(&src);
+    let t = articles::article_table(&src.paths());
     assert!(t.migrated.as_deref().unwrap_or("").contains("2 neu"), "{:?} {:?}", t.migrated, t.error);
     let gv = item(&t, "GV2P05");
     assert_eq!((gv.origin, gv.price, gv.etim.as_str(), gv.name.as_str()), (ArtOrigin::Katalog, Some(12.5), "EC000042", "Motorschutz\r\nschalter"));
@@ -67,11 +68,11 @@ fn the_company_list_is_taken_over_once_with_line_breaks_quotes_and_windows_chara
     assert!(dir.join("Katalog").join(MIGRATED).is_file());
     assert_eq!(std::fs::read(dir.join("schemagpt-preise.csv")).unwrap(), bytes, "die Datei bleibt als Sicherung");
     // ein zweites Mal: nichts
-    let again = articles::article_table(&src);
+    let again = articles::article_table(&src.paths());
     assert!(again.migrated.is_none());
     assert_eq!(again.items.iter().filter(|i| i.origin == ArtOrigin::Katalog).count(), 2);
     // die Bauteilliste liest Preis und Lieferant aus dem Katalog
-    let prices = articles::price_map(&src);
+    let prices = articles::price_map(&src.paths());
     assert_eq!(prices["GV2P05"].supplier, "Elektro AG");
 }
 
@@ -79,29 +80,29 @@ fn the_company_list_is_taken_over_once_with_line_breaks_quotes_and_windows_chara
 fn cells_are_changed_in_the_table_and_an_ewf_article_is_taken_over_on_change() {
     let dir = temp("tabelle");
     let src = sources(&dir);
-    let it = articles::article_add(&src, "Schneider", "LC1D09").unwrap();
-    assert!(articles::article_add(&src, "schneider", "lc1d09").is_err(), "gibt es schon");
-    assert!(articles::article_add(&src, "", " ").is_err());
-    let p = articles::article_set(&src, ArtOrigin::Katalog, &it.id, it.version, ArtField::Price, "48,30").unwrap();
+    let it = articles::article_add(&src.paths(), "Schneider", "LC1D09").unwrap();
+    assert!(articles::article_add(&src.paths(), "schneider", "lc1d09").is_err(), "gibt es schon");
+    assert!(articles::article_add(&src.paths(), "", " ").is_err());
+    let p = articles::article_set(&src.paths(), ArtOrigin::Katalog, &it.id, it.version, ArtField::Price, "48,30").unwrap();
     assert_eq!(p.price, Some(48.3));
     assert_eq!(p.price_date.len(), 10, "neuer Preis, Stand heute");
-    assert!(articles::article_set(&src, ArtOrigin::Katalog, &it.id, it.version, ArtField::Note, "x").unwrap_err().contains("inzwischen"), "veralteter Stand");
-    assert!(articles::article_set(&src, ArtOrigin::Katalog, &it.id, 0, ArtField::Price, "auf Anfrage").is_err());
-    assert!(articles::article_set(&src, ArtOrigin::Katalog, &it.id, 0, ArtField::Etim, "ECX").is_err());
-    assert_eq!(articles::article_set(&src, ArtOrigin::Katalog, &it.id, 0, ArtField::Etim, "ec 66").unwrap().etim, "EC000066");
-    assert!(articles::article_set(&src, ArtOrigin::Katalog, &it.id, 0, ArtField::Typ, "").is_err());
-    let d = articles::article_set(&src, ArtOrigin::Katalog, &it.id, 0, ArtField::Status, "abgekündigt").unwrap();
+    assert!(articles::article_set(&src.paths(), ArtOrigin::Katalog, &it.id, it.version, ArtField::Note, "x").unwrap_err().contains("inzwischen"), "veralteter Stand");
+    assert!(articles::article_set(&src.paths(), ArtOrigin::Katalog, &it.id, 0, ArtField::Price, "auf Anfrage").is_err());
+    assert!(articles::article_set(&src.paths(), ArtOrigin::Katalog, &it.id, 0, ArtField::Etim, "ECX").is_err());
+    assert_eq!(articles::article_set(&src.paths(), ArtOrigin::Katalog, &it.id, 0, ArtField::Etim, "ec 66").unwrap().etim, "EC000066");
+    assert!(articles::article_set(&src.paths(), ArtOrigin::Katalog, &it.id, 0, ArtField::Typ, "").is_err());
+    let d = articles::article_set(&src.paths(), ArtOrigin::Katalog, &it.id, 0, ArtField::Status, "abgekündigt").unwrap();
     assert_eq!(d.status, kxcatalog::Status::Deprecated);
-    assert!(!articles::price_map(&src).contains_key("LC1D09"), "abgekündigt zählt nicht");
+    assert!(!articles::price_map(&src.paths()).contains_key("LC1D09"), "abgekündigt zählt nicht");
     // Artikeldaten (EWF): Ändern übernimmt den Artikel in den Katalog
     let arts = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/Artikeldaten");
     if arts.is_dir() {
         let src = ArtSources { articles_dir: Some(arts), ..sources(&dir) };
-        let t = articles::article_table(&src);
+        let t = articles::article_table(&src.paths());
         let ewf = t.items.iter().find(|i| i.origin == ArtOrigin::Artikeldaten).expect("Artikeldaten in der Tabelle").clone();
-        let p = articles::article_set(&src, ArtOrigin::Artikeldaten, &ewf.id, 0, ArtField::ArticleNo, "4711").unwrap();
+        let p = articles::article_set(&src.paths(), ArtOrigin::Artikeldaten, &ewf.id, 0, ArtField::ArticleNo, "4711").unwrap();
         assert_eq!((p.origin, p.typ.as_str(), p.article_no.as_str(), p.group.as_str()), (ArtOrigin::Katalog, ewf.typ.as_str(), "4711", ewf.group.as_str()));
-        let t = articles::article_table(&src);
+        let t = articles::article_table(&src.paths());
         assert_eq!(t.items.iter().filter(|i| i.typ == ewf.typ).count(), 1, "der Katalog übersteuert die Artikeldaten");
     }
 }
@@ -111,7 +112,7 @@ fn a_supplier_list_is_read_with_a_remembered_mapping_and_unchecked_rows_stay_out
     let dir = temp("lieferant");
     let src = sources(&dir);
     let cat = dir.join("Katalog");
-    articles::article_add(&src, "Schneider", "GV2P05").unwrap();
+    articles::article_add(&src.paths(), "Schneider", "GV2P05").unwrap();
     // Titel, die der Import nicht kennt, und eine Titelzeile über dem Kopf (B11: kein „enthält“ mehr)
     let f = dir.join("preise-elektro-ag.csv");
     std::fs::write(
@@ -132,7 +133,7 @@ fn a_supplier_list_is_read_with_a_remembered_mapping_and_unchecked_rows_stay_out
     let abb = p.rows.iter().find(|r| r.title.contains("S201")).unwrap().row;
     let done = ce::import_apply(Some(&cat), &ImportRequest { skip_rows: vec![abb], ..req.clone() }).unwrap();
     assert_eq!((done.added, done.updated, done.skipped), (1, 1, 1), "{}", done.message);
-    let t = articles::article_table(&src);
+    let t = articles::article_table(&src.paths());
     let gv = item(&t, "GV2P05");
     assert_eq!((gv.price, gv.price_date.as_str(), gv.article_no.as_str()), (Some(13.1), "2027-01-15", "101"));
     assert!(!t.items.iter().any(|i| i.typ == "S201-C16"));
@@ -149,21 +150,21 @@ fn articles_go_out_as_csv_excel_and_bmecat_and_read_back_unchanged() {
     let src = sources(&dir);
     let cat = dir.join("Katalog");
     for (m, t, price) in [("Schneider", "GV2P05", "12.50"), ("", "Klemme 2.5", "0.80")] {
-        let it = articles::article_add(&src, m, t).unwrap();
-        articles::article_set(&src, ArtOrigin::Katalog, &it.id, 0, ArtField::Price, price).unwrap();
-        articles::article_set(&src, ArtOrigin::Katalog, &it.id, 0, ArtField::Name, "Zeile; mit \"Zeichen\"").unwrap();
+        let it = articles::article_add(&src.paths(), m, t).unwrap();
+        articles::article_set(&src.paths(), ArtOrigin::Katalog, &it.id, 0, ArtField::Price, price).unwrap();
+        articles::article_set(&src.paths(), ArtOrigin::Katalog, &it.id, 0, ArtField::Name, "Zeile; mit \"Zeichen\"").unwrap();
     }
     for ext in ["csv", "xlsx"] {
         let f = dir.join(format!("artikel.{ext}"));
-        assert_eq!(articles::article_export(&src, &[], &f).unwrap(), 2);
+        assert_eq!(articles::article_export(&src.paths(), &[], &f).unwrap(), 2);
         let p = ce::import_preview(Some(&cat), &ImportRequest { file: f.display().to_string(), ..Default::default() }).unwrap();
         assert_eq!((p.counts.new, p.counts.changed, p.counts.unchanged), (0, 0, 2), "{ext}: {:?}", p.rows);
     }
     let x = dir.join("artikel.xml");
-    assert_eq!(articles::article_export(&src, &[], &x).unwrap(), 2);
+    assert_eq!(articles::article_export(&src.paths(), &[], &x).unwrap(), 2);
     let back = kxcatalog::etim::parse_bmecat(&std::fs::read_to_string(&x).unwrap()).unwrap();
     assert_eq!(back.iter().map(|a| (a.typ.as_str(), a.price)).collect::<Vec<_>>(), vec![("Klemme 2.5", Some(0.8)), ("GV2P05", Some(12.5))]);
-    assert!(articles::article_export(&src, &[], &dir.join("artikel.pdf")).is_err());
+    assert!(articles::article_export(&src.paths(), &[], &dir.join("artikel.pdf")).is_err());
 }
 
 #[test]
@@ -171,11 +172,11 @@ fn the_types_of_the_project_come_into_the_article_master_once() {
     let dir = temp("projekt");
     let src = sources(&dir);
     let w = demo("typen");
-    let n = articles::article_take_project(&w, &src).unwrap();
+    let n = articles::article_take_project(w.session.as_ref().unwrap(), &src.paths()).unwrap();
     assert!(n > 0, "Typen des Beispielprojekts");
-    let t = articles::article_table(&src);
+    let t = articles::article_table(&src.paths());
     assert_eq!(t.items.iter().filter(|i| i.origin == ArtOrigin::Katalog).count(), n);
-    assert_eq!(articles::article_take_project(&w, &src).unwrap(), 0, "schon alle im Katalog");
+    assert_eq!(articles::article_take_project(w.session.as_ref().unwrap(), &src.paths()).unwrap(), 0, "schon alle im Katalog");
 }
 
 #[test]
@@ -186,8 +187,8 @@ fn a_device_is_placed_from_an_article_with_its_symbol_type_and_terminal_names() 
     let mut w = demo("setzen");
     w.book = kxcore::symbols::SymbolBook::load(&[lib]);
     // ein Schütz mit Artikelgruppe (das Symbol kommt aus der Gruppe), ein Netzgerät mit Symbol und Anschlussbild
-    let k = articles::article_add(&src, "Schneider", "LC1D09").unwrap();
-    articles::article_set(&src, ArtOrigin::Katalog, &k.id, 0, ArtField::Group, "K3L-10").unwrap();
+    let k = articles::article_add(&src.paths(), "Schneider", "LC1D09").unwrap();
+    articles::article_set(&src.paths(), ArtOrigin::Katalog, &k.id, 0, ArtField::Group, "K3L-10").unwrap();
     let input = ce::ProductInput { maker: "Phoenix".into(), typ: "QUINT-PS 24".into(), symbol: "FET001".into(), terminals: "L, N, +24V, 0V".into(), ..Default::default() };
     ce::save_product(Some(&dir.join("Katalog")), &input).unwrap();
     assert_eq!(w.article_symbol("LC1D09", &src).unwrap(), "FEK001");
@@ -219,27 +220,27 @@ fn an_article_is_deleted_for_good_unless_the_open_project_uses_it_then_it_is_dep
     let w = demo("loeschen");
     // ein Typ, den das Projekt verwendet, und einer, den es nicht kennt
     let used = w.parts_overview(&src).unwrap().cabinets.iter().flat_map(|c| c.parts.iter()).find(|p| !p.typ.trim().is_empty()).map(|p| p.typ.clone()).expect("Projekt hat Typen");
-    let a = articles::article_add(&src, "Probe", &used).unwrap();
-    let b = articles::article_add(&src, "Probe", "Nie verwendet 1").unwrap();
-    let check = articles::article_delete_check(Some(&w), &src, &[a.id.clone(), b.id.clone()]).unwrap();
+    let a = articles::article_add(&src.paths(), "Probe", &used).unwrap();
+    let b = articles::article_add(&src.paths(), "Probe", "Nie verwendet 1").unwrap();
+    let check = articles::article_delete_check(w.session.as_ref(), &src.paths(), &[a.id.clone(), b.id.clone()]).unwrap();
     assert_eq!(check[0].action, articles::DeleteAction::Abkuendigen, "{check:?}");
     assert!(check[0].used > 0);
     assert_eq!(check[1].action, articles::DeleteAction::Loeschen);
-    let r = articles::article_delete(Some(&w), &src, &[a.id.clone(), b.id.clone()]).unwrap();
+    let r = articles::article_delete(w.session.as_ref(), &src.paths(), &[a.id.clone(), b.id.clone()]).unwrap();
     assert_eq!(r.deleted.len(), 1);
     assert_eq!(r.deprecated.len(), 1);
     assert!(r.message.contains("gelöscht") && r.message.contains("abgekündigt"), "{}", r.message);
-    let t = articles::article_table(&src);
+    let t = articles::article_table(&src.paths());
     assert!(!t.items.iter().any(|i| i.id == b.id), "gelöscht");
     assert_eq!(t.items.iter().find(|i| i.id == a.id).unwrap().status, kxcatalog::Status::Deprecated);
     assert!(!dir.join("Katalog").join("produkte").join(format!("{}.json", b.id)).exists());
     let log = std::fs::read_to_string(dir.join("Katalog").join("aenderungen.log")).unwrap();
     assert!(log.lines().any(|l| l.contains(&b.id) && l.contains("->v0") && l.contains("Artikel gelöscht")), "{log}");
     // ohne Projekt: alles endgültig; was es nicht gibt, ist ein Fehler
-    let r = articles::article_delete(None, &src, std::slice::from_ref(&a.id)).unwrap();
+    let r = articles::article_delete(None, &src.paths(), std::slice::from_ref(&a.id)).unwrap();
     assert_eq!(r.deleted.len(), 1);
-    assert!(articles::article_delete(None, &src, std::slice::from_ref(&a.id)).unwrap_err().contains("nicht im Katalog"));
-    assert!(articles::article_delete(None, &src, &[]).is_err());
+    assert!(articles::article_delete(None, &src.paths(), std::slice::from_ref(&a.id)).unwrap_err().contains("nicht im Katalog"));
+    assert!(articles::article_delete(None, &src.paths(), &[]).is_err());
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -251,15 +252,15 @@ fn the_symbol_search_finds_articles_by_type_number_and_maker_with_the_symbol_the
     let mut w = demo("suche");
     w.book = kxcore::symbols::SymbolBook::load(&[lib]);
     // Motorschutz über die Artikelgruppe (FEQ001 trägt <QMS3L>), Pumpe über die Gruppe des Motors, Netzgerät mit Symbol
-    let q = articles::article_add(&src, "Siemens", "3RV2011-1AA10").unwrap();
-    articles::article_set(&src, ArtOrigin::Katalog, &q.id, 0, ArtField::Group, "QMS3L").unwrap();
-    articles::article_set(&src, ArtOrigin::Katalog, &q.id, 0, ArtField::Name, "Motorschutzschalter 1,1-1,6 A").unwrap();
-    articles::article_set(&src, ArtOrigin::Katalog, &q.id, 0, ArtField::ArticleNo, "SIE-3RV2011").unwrap();
-    let p = articles::article_add(&src, "Grundfos", "MAGNA3 25-80").unwrap();
-    articles::article_set(&src, ArtOrigin::Katalog, &p.id, 0, ArtField::Group, "M3L").unwrap();
+    let q = articles::article_add(&src.paths(), "Siemens", "3RV2011-1AA10").unwrap();
+    articles::article_set(&src.paths(), ArtOrigin::Katalog, &q.id, 0, ArtField::Group, "QMS3L").unwrap();
+    articles::article_set(&src.paths(), ArtOrigin::Katalog, &q.id, 0, ArtField::Name, "Motorschutzschalter 1,1-1,6 A").unwrap();
+    articles::article_set(&src.paths(), ArtOrigin::Katalog, &q.id, 0, ArtField::ArticleNo, "SIE-3RV2011").unwrap();
+    let p = articles::article_add(&src.paths(), "Grundfos", "MAGNA3 25-80").unwrap();
+    articles::article_set(&src.paths(), ArtOrigin::Katalog, &p.id, 0, ArtField::Group, "M3L").unwrap();
     let input = ce::ProductInput { maker: "Phoenix".into(), typ: "QUINT-PS 24".into(), symbol: "FET001".into(), ..Default::default() };
     ce::save_product(Some(&dir.join("Katalog")), &input).unwrap();
-    articles::article_add(&src, "Brady", "Etikett 3RV").unwrap();
+    articles::article_add(&src.paths(), "Brady", "Etikett 3RV").unwrap();
     // «3RV2»: der Typ beginnt damit, das Symbol kommt aus der Artikelgruppe
     let h = w.find_articles("3RV2", 10, &src);
     assert_eq!((h[0].typ.as_str(), h[0].symbol.as_str(), h[0].source), ("3RV2011-1AA10", "FEQ001", "katalog"), "{h:?}");

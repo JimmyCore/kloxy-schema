@@ -9,9 +9,9 @@
 //!
 //! Was das Schema ändert, geht in den Vorschlag des Auftrags (`ai_in_proposal`): der Nutzer übernimmt oder verwirft.
 
-use crate::docs::listtable::ListField;
-use crate::lists::list_kinds;
 use crate::workspace::Workspace;
+use kxdocs::lists::list_kinds;
+use kxdocs::lists::ListField;
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{json, Value};

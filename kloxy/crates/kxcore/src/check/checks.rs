@@ -199,7 +199,7 @@ impl Workspace {
         if kp.plant.princ_labels.is_empty() && kxsdk::project::sheetkind::principle_pages(s).is_empty() {
             return vec![];
         }
-        let arts = crate::docs::articles::articles_data(&Default::default());
+        let arts = kxdocs::articles::articles_data(&crate::docs::articles::default_paths());
         let pvals = kxsdk::principle::label::collect_values(s, &kp.plant, chan, &arts, &kp.plant.princ_labels, &[]);
         let ptpls = crate::plant::plantcmd::princ_templates();
         kxsdk::principle::xrefs::findings(s, chan, &kp.plant.princ_labels, &kp.plant.elec_refs, &pvals, &ptpls)

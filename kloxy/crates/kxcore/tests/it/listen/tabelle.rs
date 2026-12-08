@@ -2,8 +2,8 @@
 //! denselben Kernfunktionen wie im Blatt, Klemmenplan nach Leiste und Nummer, eigene Listenblätter ohne fremde Vorlage,
 //! Blätter ergänzen, Excel. Am Beispielprojekt Mehrzweckhalle Nord (eigenes Projekt), mit eigenem Firmenordner.
 
-use kxcore::listtable::ListField;
 use kxcore::Workspace;
+use kxdocs::lists::ListField;
 use std::path::{Path, PathBuf};
 
 fn copy_dir(src: &Path, dst: &Path) {

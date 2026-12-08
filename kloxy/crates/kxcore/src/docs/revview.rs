@@ -386,7 +386,7 @@ impl Workspace {
         let lists = s.model(page).is_some_and(|m| !m.tables.is_empty());
         let svg = match s.project() {
             Some(p) if lists => {
-                let arts = crate::docs::articles::articles_data(&Default::default());
+                let arts = kxdocs::articles::articles_data(&crate::docs::articles::default_paths());
                 let lookup = |id: &str| s.symbol_lookup.as_ref().and_then(|f| f(id));
                 kxewf::svg::to_svg_with(doc, &s.logos(), &kxewf::lists::ProjectLists::new(p, &arts).with_symbols(&lookup))
             }

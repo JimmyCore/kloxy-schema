@@ -56,10 +56,7 @@ pub(crate) fn invalidate(w: &mut Workspace) {
 
 /// Muster der Steuergeräte, wie die E/A-Liste sie benutzt: die der Projektdatei, sonst die Vorgabe.
 pub fn patterns(w: &Workspace) -> Vec<String> {
-    match w.kp.as_ref().map(|k| k.controllers.clone()) {
-        Some(c) if !c.is_empty() => c,
-        _ => default_patterns(),
-    }
+    kxsdk::project::sidecar::io_patterns(w.kp.as_ref())
 }
 
 fn data_points(w: &mut Workspace) -> Result<Vec<DataPoint>, String> {

@@ -246,7 +246,7 @@ fn revision_command_wraps_the_functions() {
 
 #[test]
 fn list_kinds_and_overview() {
-    let kinds = lists::list_kinds();
+    let kinds = kxdocs::lists::list_kinds();
     for id in ["inhalt", "stueck", "klemmen", "kabel", "schrank", "geraete", "eingabe", "bauteile"] {
         assert!(kinds.iter().any(|k| k.id == id), "{id}");
     }

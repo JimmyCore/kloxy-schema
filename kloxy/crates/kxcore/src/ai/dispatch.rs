@@ -629,7 +629,7 @@ impl Workspace {
                     .map(|p| json!({ "id": p.id, "maker": p.maker, "type": p.typ, "article_no": p.article_no, "released": p.released, "connection": p.summary }))
                     .collect();
                 let words: Vec<String> = q.to_lowercase().split_whitespace().map(String::from).collect();
-                let data = crate::docs::articles::articles_data(&src);
+                let data = kxdocs::articles::articles_data(&src.paths());
                 let makers: Vec<Value> = data
                     .iter()
                     .filter(|a| {

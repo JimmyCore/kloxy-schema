@@ -73,7 +73,7 @@ fn items_of(s: &Session, num: i64) -> Vec<Item> {
     match s.project() {
         Some(p) if lists => {
             // Artikeldaten (Bilder und Masse der Schaltschrank-Ansicht) und Symbolbibliotheken (Gehäuse, Geräte)
-            let arts: Arc<Vec<Article>> = crate::docs::articles::articles_data(&Default::default());
+            let arts: Arc<Vec<Article>> = kxdocs::articles::articles_data(&crate::docs::articles::default_paths());
             let lookup = |id: &str| s.symbol_lookup.as_ref().and_then(|f| f(id));
             doc_items_with(d, &s.logos(), &kxewf::lists::ProjectLists::new(p, &arts).with_symbols(&lookup))
         }

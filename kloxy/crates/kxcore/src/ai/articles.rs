@@ -12,9 +12,10 @@
 //!
 //! Der Katalog ist keine Blattänderung: alles ausser der Suche schreibt gleich (kein Vorschlag zum Übernehmen).
 
-use crate::articles::{self as art, ArtField, ArtOrigin, ArtSources, ArticleItem};
+use crate::articles::ArtSources;
 use crate::catalog_edit::{self as ce, ImportPreview, ImportRequest};
 use crate::workspace::Workspace;
+use kxdocs::articles::{self as art, ArtField, ArtOrigin, ArticleItem};
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
@@ -144,7 +145,7 @@ fn fields_of(set: &Map<String, Value>) -> Result<Vec<(ArtField, String)>, String
 /// Setzt die Felder nacheinander; liefert den Artikel danach (im Katalog).
 fn apply(src: &ArtSources, mut a: ArticleItem, fields: &[(ArtField, String)]) -> Result<ArticleItem, String> {
     for (f, v) in fields {
-        a = art::article_set(src, a.origin, &a.id, a.version, *f, v)?;
+        a = art::article_set(&src.paths(), a.origin, &a.id, a.version, *f, v)?;
     }
     Ok(a)
 }
@@ -215,7 +216,7 @@ fn preview_json(p: &ImportPreview) -> Value {
 impl Workspace {
     /// `search_article_master`: Katalog und Artikeldaten nach Wörtern.
     pub(crate) fn ai_search_articles(&mut self, a: SearchArticles) -> Result<(Value, String), String> {
-        let t = art::article_table(&ArtSources::default());
+        let t = art::article_table(&ArtSources::default().paths());
         let words: Vec<String> = a.query.trim().to_lowercase().split_whitespace().map(str::to_string).collect();
         let hits: Vec<&ArticleItem> = t
             .items
@@ -237,7 +238,7 @@ impl Workspace {
     pub(crate) fn ai_add_article(&mut self, a: AddArticle) -> Result<(Value, String), String> {
         let src = ArtSources::default();
         let fields = fields_of(&a.set)?;
-        let art = art::article_add(&src, a.maker.trim(), a.typ.trim())?;
+        let art = art::article_add(&src.paths(), a.maker.trim(), a.typ.trim())?;
         let art = apply(&src, art, &fields)?;
         let line = format!("Artikel {} {} angelegt", art.maker, art.typ);
         Ok((json!({ "ok": true, "article": row(&art) }), line.replace("  ", " ")))
@@ -250,7 +251,7 @@ impl Workspace {
         if fields.is_empty() {
             return Err("Parameter 'set' fehlt: welche Felder auf welchen Wert?".into());
         }
-        let t = art::article_table(&src);
+        let t = art::article_table(&src.paths());
         let art = find(&t.items, a.id.trim())?;
         let taken = art.origin == ArtOrigin::Artikeldaten;
         let art = apply(&src, art, &fields)?;
@@ -261,7 +262,7 @@ impl Workspace {
     /// `delete_articles`: löschen; im Projekt verwendete werden abgekündigt.
     pub(crate) fn ai_delete_articles(&mut self, a: DeleteArticles) -> Result<(Value, String), String> {
         let src = ArtSources::default();
-        let t = art::article_table(&src);
+        let t = art::article_table(&src.paths());
         let keys: Vec<&str> = a.ids.iter().map(|s| s.trim()).filter(|s| !s.is_empty()).collect();
         if keys.is_empty() {
             return Err("Parameter 'ids' fehlt: Kennungen aus search_article_master.".into());
@@ -274,13 +275,13 @@ impl Workspace {
             }
             ids.push(a.id);
         }
-        let r = art::article_delete(Some(&*self), &src, &ids)?;
+        let r = art::article_delete(self.session.as_ref(), &src.paths(), &ids)?;
         Ok((json!({ "ok": true, "deleted": r.deleted, "deprecated": r.deprecated, "message": r.message }), r.message))
     }
 
     /// `take_project_articles`: die Typen des Projekts, die der Katalog nicht kennt.
     pub(crate) fn ai_take_project_articles(&mut self) -> Result<(Value, String), String> {
-        let n = art::article_take_project(self, &ArtSources::default())?;
+        let n = art::article_take_project(self.session.as_ref().ok_or(kxdocs::evaluations::NOT_A_PROJECT)?, &ArtSources::default().paths())?;
         let m = if n == 0 { "Alle Typen des Projekts stehen schon im Artikelstamm.".to_string() } else { format!("{n} Typen des Projekts als Artikel übernommen.") };
         Ok((json!({ "ok": true, "added": n, "message": m }), m))
     }
@@ -295,12 +296,12 @@ impl Workspace {
         if to.exists() {
             return Err(format!("{} gibt es schon: einen anderen Namen wählen.", to.display()));
         }
-        let t = art::article_table(&src);
+        let t = art::article_table(&src.paths());
         let mut ids = Vec::new();
         for k in &a.ids {
             ids.push(find(&t.items, k.trim())?.id);
         }
-        let n = art::article_export(&src, &ids, to)?;
+        let n = art::article_export(&src.paths(), &ids, to)?;
         let m = format!("{n} Artikel nach {} ausgegeben.", to.display());
         Ok((json!({ "ok": true, "articles": n, "path": to.display().to_string(), "message": m }), m))
     }

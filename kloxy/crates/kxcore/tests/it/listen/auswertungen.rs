@@ -2,9 +2,10 @@
 //! Tabellenblatt, Befehl `eval.list`, `list_data`/`list_write` für „bauteile“. Läuft auf einer Kopie des Beispielprojekts
 //! (Blatt 18 Schaltschrank, 20 Klemmenplan, 21 Kabelliste, 22 Stückliste, 23 Geräteliste); Preise in einem Temp-Ordner.
 
-use kxcore::articles::{self, ArtField, ArtOrigin, ArtSources};
-use kxcore::evaluations::eval_kinds;
+use kxcore::articles::ArtSources;
 use kxcore::{exec_arg, Workspace};
+use kxdocs::articles::{self, ArtField, ArtOrigin};
+use kxdocs::evaluations::eval_kinds;
 use std::path::PathBuf;
 
 /// Arbeitskopie der Mehrzweckhalle Nord; als `proj` halten, beim Drop wird sie gelöscht.
@@ -110,9 +111,9 @@ fn parts_per_cabinet_take_prices_from_the_company_list() {
     // Preis für einen Typ des Schranks: die Summe steigt um Anzahl x Preis, ein Preis weniger fehlt
     let part = cab.parts.iter().find(|p| p.price.is_none() && !p.typ.is_empty()).expect("ein Typ ohne Preis");
     let (typ, qty) = (part.typ.clone(), part.qty);
-    let it = articles::article_add(&src, "", &typ).unwrap();
+    let it = articles::article_add(&src.paths(), "", &typ).unwrap();
     for (f, v) in [(ArtField::Price, "100"), (ArtField::Supplier, "Elektro AG"), (ArtField::ArticleNo, "4711")] {
-        articles::article_set(&src, ArtOrigin::Katalog, &it.id, 0, f, v).unwrap();
+        articles::article_set(&src.paths(), ArtOrigin::Katalog, &it.id, 0, f, v).unwrap();
     }
     let ov2 = w.parts_overview(&src).unwrap();
     assert_eq!(ov2.price_entries, 1);
@@ -153,7 +154,7 @@ fn the_parts_list_is_written_as_a_table_sheet_in_one_step_and_replaced_next_time
     // über die Listen: Daten und Tabellenblatt der Art „bauteile“
     let d = w.list_data("bauteile").unwrap();
     assert_eq!(d.kind, "bauteile");
-    assert!(kxcore::lists::list_kinds().iter().any(|k| k.id == "bauteile" && k.has_data));
+    assert!(kxdocs::lists::list_kinds().iter().any(|k| k.id == "bauteile" && k.has_data));
     let r = w.list_write("bauteile");
     assert!(r.is_ok(), "{:?}", r.err());
 }

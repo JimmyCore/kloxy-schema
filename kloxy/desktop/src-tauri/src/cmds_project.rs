@@ -3,10 +3,10 @@
 //! ändern, tragen `gen` und `flags` (wie `CommandOut`), damit die Oberfläche Blätter und Statusleiste nachführt.
 
 use crate::kern::CoreHandle;
-use kxcore::lists::{ListData, ListKindInfo, ListOverview, SheetOut, TableOut};
-use kxcore::listtable::ListField;
+use kxcore::lists::{SheetOut, TableOut};
 use kxcore::projdata::{CompanyInfo, ProjectData, ProjectSettings, TransTable};
 use kxcore::{CommandOut, Flags, Workspace};
+use kxdocs::lists::{ListData, ListField, ListKindInfo, ListOverview};
 use kxdocs::revisions::{ChangeRec, RevEdit, RevInfo, RevOut, RevSettings};
 use kxdocs::versions::{VerInfo, VerOut};
 use kxsdk::project::sidecar::Attribute;
@@ -267,7 +267,7 @@ pub async fn rev_settings_set(core: State<'_, CoreHandle>, settings: RevSettings
 
 #[tauri::command]
 pub fn list_kinds() -> Vec<ListKindInfo> {
-    kxcore::lists::list_kinds()
+    kxdocs::lists::list_kinds()
 }
 
 #[tauri::command]

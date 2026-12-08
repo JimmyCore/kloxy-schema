@@ -2,10 +2,11 @@
 //! Hilfskontakte, Makros speichern und löschen. Der Artikelstamm selbst: `artikelstamm.rs`. Alles Schreiben geht in
 //! Temp-Ordner (Katalog, Makros); die Geräte-Befehle laufen auf einer Kopie des Beispielprojekts.
 
-use kxcore::articles::{self, ArtField, ArtOrigin, ArtSources};
+use kxcore::articles::ArtSources;
 use kxcore::catalog_edit::{self as ce, ProductInput};
 use kxcore::macros;
 use kxcore::{exec_arg, Workspace};
+use kxdocs::articles::{self, ArtField, ArtOrigin};
 use std::path::PathBuf;
 
 /// Arbeitskopie der Mehrzweckhalle Nord; als `proj` halten, beim Drop wird sie gelöscht.
@@ -119,9 +120,9 @@ fn type_candidates_come_from_the_manufacturer_data_and_the_article_master() {
     let (cat, _) = catalog_with_product("cand-cat", "1,2");
     let src = ArtSources { company_dir: Some(temp("cand-firma")), catalog_dir: Some(cat), ..Default::default() };
     // ein Elektroartikel der Firma mit Artikelgruppe
-    let it = articles::article_add(&src, "Eigen", "ZZ-FIRMA-1").unwrap();
-    articles::article_set(&src, ArtOrigin::Katalog, &it.id, 0, ArtField::Name, "Firmenschütz").unwrap();
-    articles::article_set(&src, ArtOrigin::Katalog, &it.id, 0, ArtField::Price, "7").unwrap();
+    let it = articles::article_add(&src.paths(), "Eigen", "ZZ-FIRMA-1").unwrap();
+    articles::article_set(&src.paths(), ArtOrigin::Katalog, &it.id, 0, ArtField::Name, "Firmenschütz").unwrap();
+    articles::article_set(&src.paths(), ArtOrigin::Katalog, &it.id, 0, ArtField::Price, "7").unwrap();
     let (mut w, _p) = open("cand");
     select(&mut w, PAGE, DEV);
     let all = w.type_candidates("gv2", None, 500, &src);
@@ -136,7 +137,7 @@ fn type_candidates_come_from_the_manufacturer_data_and_the_article_master() {
     // nur die Gruppe des Symbols: aus beiden Quellen
     let g = all.iter().find(|c| c.source == "artikeldaten" && !c.group.is_empty()).map(|c| c.group.clone());
     if let Some(g) = g {
-        articles::article_set(&src, ArtOrigin::Katalog, &it.id, 0, ArtField::Group, &g).unwrap();
+        articles::article_set(&src.paths(), ArtOrigin::Katalog, &it.id, 0, ArtField::Group, &g).unwrap();
         let only = w.type_candidates("", Some(&g), 1000, &src);
         assert!(!only.is_empty() && only.iter().all(|c| c.group == g));
         assert!(only.iter().any(|c| c.typ == "ZZ-FIRMA-1" && c.source == "katalog"), "der Artikel der Firma mit dieser Gruppe");

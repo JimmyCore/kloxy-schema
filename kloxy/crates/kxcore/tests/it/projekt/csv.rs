@@ -67,13 +67,13 @@ fn csv_cells_that_excel_would_read_as_formulas_are_protected_and_come_back_uncha
     // Artikel als CSV: geschützt, und der Import liest dieselben Werte zurück
     let adir = temp("csv-formula-artikel");
     let asrc = kxcore::articles::ArtSources { company_dir: Some(adir.clone()), catalog_dir: Some(adir.join("Katalog")), ..Default::default() };
-    let it = kxcore::articles::article_add(&asrc, "+Maker", "-K1").unwrap();
-    use kxcore::articles::{ArtField as F, ArtOrigin::Katalog};
+    let it = kxdocs::articles::article_add(&asrc.paths(), "+Maker", "-K1").unwrap();
+    use kxdocs::articles::{ArtField as F, ArtOrigin::Katalog};
     for (f, v) in [(F::Supplier, "=cmd|calc!A0"), (F::Name, "@Name"), (F::Note, "-"), (F::Price, "12.50")] {
-        kxcore::articles::article_set(&asrc, Katalog, &it.id, 0, f, v).unwrap();
+        kxdocs::articles::article_set(&asrc.paths(), Katalog, &it.id, 0, f, v).unwrap();
     }
     let csv = adir.join("artikel.csv");
-    kxcore::articles::article_export(&asrc, &[], &csv).unwrap();
+    kxdocs::articles::article_export(&asrc.paths(), &[], &csv).unwrap();
     let text = std::fs::read_to_string(&csv).unwrap();
     assert_no_formula_cells(&text, "Artikel");
     assert!(text.contains("'-K1") && text.contains("'=cmd"), "{text}");
@@ -86,7 +86,7 @@ fn csv_cells_that_excel_would_read_as_formulas_are_protected_and_come_back_uncha
     let src = kxcore::articles::ArtSources { company_dir: Some(temp("csv-formula-firma")), ..Default::default() };
     let out = temp("csv-formula-aus");
     let mut guarded = 0;
-    for k in kxcore::evaluations::eval_kinds() {
+    for k in kxdocs::evaluations::eval_kinds() {
         let f = out.join(format!("{}.csv", k.id));
         w.eval_export_csv(k.id, &f, &src).unwrap();
         guarded += assert_no_formula_cells(&std::fs::read_to_string(&f).unwrap(), k.id);

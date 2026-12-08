@@ -369,7 +369,7 @@ pub fn norm_typ(t: &str) -> String {
 
 /// Artikelgruppen: die der Artikeldaten und die, die Symbole der Bibliothek schon tragen.
 fn article_groups(root: &Path) -> Vec<String> {
-    let mut v: Vec<String> = crate::docs::articles::articles_data(&crate::docs::articles::ArtSources::default()).iter().map(|a| norm_typ(&a.group)).collect();
+    let mut v: Vec<String> = kxdocs::articles::articles_data(&crate::docs::articles::default_paths()).iter().map(|a| norm_typ(&a.group)).collect();
     let lib = Library::open(root);
     for s in &lib.sectors {
         for g in &s.groups {

@@ -225,7 +225,7 @@ impl Workspace {
 
 /// Artikel für die Platzhalter: Artikeldaten der Hersteller und, wenn ein Katalog da ist, seine Produkte.
 fn follow_articles(cat: Option<&kxcatalog::Catalog>) -> std::sync::Arc<Vec<kxewf::library::Article>> {
-    let base = crate::docs::articles::articles_data(&Default::default());
+    let base = kxdocs::articles::articles_data(&crate::docs::articles::default_paths());
     match cat {
         // nur mit Katalog eine eigene Liste (die Artikeldaten sind gross, sonst geteilt)
         Some(c) if !c.products.is_empty() => {

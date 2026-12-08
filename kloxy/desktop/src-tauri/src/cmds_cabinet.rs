@@ -3,10 +3,11 @@
 //! tragen `gen` und `flags` (wie `CommandOut`), damit die Oberfläche Blätter und Statusleiste nachführt.
 
 use crate::kern::CoreHandle;
-use kxcore::articles::{self, ArtField, ArtOrigin, ArtPlan, ArtSources, ArticleItem, ArticleTable, DeleteOut, DeleteRow, DeviceDetail, MasterCand, ProductChoice, TypeCand};
+use kxcore::articles::{ArtSources, DeviceDetail, MasterCand};
 use kxcore::cabinet::{CabGeo, CabHit, CabTarget, CabinetOut, CabinetOverview, HousingInfo, MovePlan, MoveReq};
 use kxcore::macros::MacroInfo;
 use kxcore::{CommandOut, Flags, Workspace};
+use kxdocs::articles::{self, ArtField, ArtOrigin, ArtPlan, ArticleItem, ArticleTable, DeleteOut, DeleteRow, ProductChoice, TypeCand};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use tauri::State;
@@ -106,39 +107,39 @@ pub async fn cabinet_target(core: State<'_, CoreHandle>, page: i64, ort: String,
 
 #[tauri::command(async)]
 pub fn article_table(dir: Option<String>) -> ArticleTable {
-    articles::article_table(&src_of(&dir))
+    articles::article_table(&src_of(&dir).paths())
 }
 
 #[tauri::command(async)]
 pub fn article_set(origin: ArtOrigin, id: String, version: u32, field: ArtField, value: String, dir: Option<String>) -> Result<ArticleItem, String> {
-    articles::article_set(&src_of(&dir), origin, &id, version, field, &value)
+    articles::article_set(&src_of(&dir).paths(), origin, &id, version, field, &value)
 }
 
 #[tauri::command(async)]
 pub fn article_add(maker: String, typ: String, dir: Option<String>) -> Result<ArticleItem, String> {
-    articles::article_add(&src_of(&dir), &maker, &typ)
+    articles::article_add(&src_of(&dir).paths(), &maker, &typ)
 }
 
 #[tauri::command(async)]
 pub fn article_export(path: String, ids: Vec<String>, dir: Option<String>) -> Result<usize, String> {
-    articles::article_export(&src_of(&dir), &ids, Path::new(&path))
+    articles::article_export(&src_of(&dir).paths(), &ids, Path::new(&path))
 }
 
 #[tauri::command]
 pub async fn article_take_project(core: State<'_, CoreHandle>, dir: Option<String>) -> Result<usize, String> {
-    core.call_r(move |c| articles::article_take_project(c, &src_of(&dir))).await
+    core.call_r(move |c| articles::article_take_project(c.session.as_ref().ok_or(kxdocs::evaluations::NOT_A_PROJECT)?, &src_of(&dir).paths())).await
 }
 
 /// Was Löschen mit den Artikeln täte (im offenen Projekt verwendet: abkündigen statt löschen).
 #[tauri::command]
 pub async fn article_delete_check(core: State<'_, CoreHandle>, ids: Vec<String>, dir: Option<String>) -> Result<Vec<DeleteRow>, String> {
-    core.call_r(move |c| articles::article_delete_check(Some(&*c), &src_of(&dir), &ids)).await
+    core.call_r(move |c| articles::article_delete_check(c.session.as_ref(), &src_of(&dir).paths(), &ids)).await
 }
 
 /// Artikel des Katalogs löschen (im offenen Projekt verwendete werden abgekündigt).
 #[tauri::command]
 pub async fn article_delete(core: State<'_, CoreHandle>, ids: Vec<String>, dir: Option<String>) -> Result<DeleteOut, String> {
-    core.call_r(move |c| articles::article_delete(Some(&*c), &src_of(&dir), &ids)).await
+    core.call_r(move |c| articles::article_delete(c.session.as_ref(), &src_of(&dir).paths(), &ids)).await
 }
 
 // ---------------------------------------------------------------- Gerät: Typ, Artikel, Hilfskontakt
