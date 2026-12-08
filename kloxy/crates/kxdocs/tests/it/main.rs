@@ -3,5 +3,6 @@
 mod articles;
 mod cabinet;
 mod lists;
+mod project;
 mod revisions;
 mod versions;

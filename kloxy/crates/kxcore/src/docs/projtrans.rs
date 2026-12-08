@@ -1,96 +1,32 @@
-//! Übersetzen (`proj.translate`): feste Texte mit einer Tabelle `Texte_xx.txt` ersetzen. Gehört zu `projdata.rs`;
-//! alle öffentlichen Namen gibt `projdata` weiter.
+//! Translating (`proj.translate`): replaces fixed texts with a table `Texte_xx.txt`. The tables are
+//! `kxdocs::project`; `projdata` passes the names of this module on.
 
 use crate::base::args::{get, parse_args};
 use crate::commands::CommandOut;
 use crate::docs::projdata::{ai_origin, company_dir, path_allowed, path_guard};
 use crate::out::{all_pages, out};
 use crate::workspace::Workspace;
+use kxdocs::project::{self as pd, TransResult, TransTable};
 use kxewf::session::tables::Translation;
-use serde::Serialize;
 use std::path::{Path, PathBuf};
 
-// ------------------------------------------------------------------ Übersetzen (proj.translate)
-
-/// Eine Übersetzungstabelle `Texte_xx.txt`.
-#[derive(Serialize, Clone, Debug)]
-pub struct TransTable {
-    /// Kürzel aus dem Dateinamen: `en` für `Texte_en.txt`
-    pub id: String,
-    pub path: String,
-    /// Sprache laut Datei, z. B. „Englisch“
-    pub language: String,
-    pub entries: usize,
-}
-
-/// Ergebnis von „Im Schema ersetzen“ für den Dialog.
-#[derive(Serialize, Clone, Debug)]
-pub struct TransResult {
-    pub replaced: usize,
-    pub unknown: usize,
-    /// die ersten unbekannten Texte
-    pub unknown_sample: Vec<String>,
-}
-
-fn table_of(path: &Path) -> Option<TransTable> {
-    let t = Translation::load(path).ok()?;
-    let name = path.file_stem()?.to_string_lossy().to_string();
-    Some(TransTable { id: name.strip_prefix("Texte_").unwrap_or(&name).to_string(), path: path.display().to_string(), language: t.language.clone(), entries: t.pairs.len() })
-}
-
 impl Workspace {
-    /// Alle Tabellen `Texte_*.txt` im Firmenordner und neben der Symbolbibliothek (`MacSchema_Package`).
+    /// All tables `Texte_*.txt` in the company folder and beside the symbol library (`MacSchema_Package`).
     pub fn translation_tables(&self) -> Vec<TransTable> {
-        let mut files: Vec<PathBuf> = Vec::new();
-        let mut roots: Vec<PathBuf> = vec![company_dir()];
-        if let Some(lib) = crate::base::symbols::library_paths().first() {
-            for anc in lib.ancestors().take(4) {
-                roots.push(anc.join("MacSchema_Package"));
-                roots.push(anc.join("MacSchema_Package").join("MacSchema_Pro"));
-            }
-        }
-        for r in roots {
-            if let Ok(rd) = std::fs::read_dir(&r) {
-                for e in rd.flatten() {
-                    let p = e.path();
-                    let n = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-                    if n.starts_with("Texte_") && n.ends_with(".txt") && !files.contains(&p) {
-                        files.push(p);
-                    }
-                }
-            }
-        }
-        files.sort();
-        files.iter().filter_map(|p| table_of(p)).collect()
+        let lib = crate::base::symbols::library_paths().first().cloned();
+        pd::tables_in(&pd::table_roots(&company_dir(), lib.as_deref()))
     }
 
-    /// Tabelle zu einer Eingabe: Dateipfad, Kürzel (`en`), Dateiname oder Sprache („Englisch“).
+    /// The table for an input: file path, short name (`en`), file name or language („Englisch“).
     pub fn translation_find(&self, which: &str) -> Result<(TransTable, Translation), String> {
         let q = which.trim();
-        // ein Dateipfad aus einem Aufruf der KI zählt nur in den erlaubten Ordnern (sonst: Suche nach Name)
-        let path = if Path::new(q).is_file() && path_guard(self, q).is_ok() {
-            PathBuf::from(q)
-        } else {
-            let tables = self.translation_tables();
-            let ql = q.to_lowercase();
-            let hit = tables
-                .iter()
-                .find(|t| t.id.to_lowercase() == ql || t.language.to_lowercase() == ql || Path::new(&t.path).file_name().map(|n| n.to_string_lossy().to_lowercase() == ql).unwrap_or(false));
-            match hit {
-                Some(t) => PathBuf::from(&t.path),
-                None => {
-                    let names: Vec<String> = tables.iter().map(|t| format!("{} ({})", t.id, t.language)).collect();
-                    return Err(format!("Keine Übersetzungstabelle „{q}“. Vorhanden: {}.", if names.is_empty() { "keine".to_string() } else { names.join(", ") }));
-                }
-            }
-        };
-        let t = Translation::load(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-        let info = table_of(&path).ok_or_else(|| format!("{}: nicht lesbar", path.display()))?;
-        Ok((info, t))
+        // a file path from an AI call counts only in the allowed folders (otherwise: search by name)
+        let path = (Path::new(q).is_file() && path_guard(self, q).is_ok()).then(|| Path::new(q));
+        pd::find_table(q, path, &self.translation_tables())
     }
 
-    /// Feste Texte (`Text`, `Text_lck`) mit der Tabelle ersetzen; `back` übersetzt mit der umgekehrten Tabelle zurück.
-    /// Ein Rückgängig-Schritt; ohne Treffer keiner.
+    /// Replaces fixed texts (`Text`, `Text_lck`) with the table; `back` translates back with the reversed table.
+    /// One undo step; without a hit none.
     pub fn translate_apply(&mut self, table: &Translation, back: bool) -> Result<TransResult, String> {
         if self.session.is_none() {
             return Err("Kein Schema geöffnet.".into());
@@ -103,11 +39,11 @@ impl Workspace {
         match self.session.as_mut().expect("Schema offen: weiter oben in dieser Funktion geprüft").translate_texts(&tr) {
             Ok((0, unknown)) => {
                 self.drop_checkpoint();
-                Ok(TransResult { replaced: 0, unknown: unknown.len(), unknown_sample: unknown.into_iter().take(5).collect() })
+                Ok(TransResult::new(0, unknown))
             }
             Ok((n, unknown)) => {
                 self.touch_all();
-                Ok(TransResult { replaced: n, unknown: unknown.len(), unknown_sample: unknown.into_iter().take(5).collect() })
+                Ok(TransResult::new(n, unknown))
             }
             Err(e) => {
                 self.rollback();
@@ -116,30 +52,18 @@ impl Workspace {
         }
     }
 
-    /// Texte der Blätter, die die Tabelle nicht kennt (zum Ergänzen der Tabelle).
+    /// Texts of the sheets the table does not know (to complete the table).
     pub fn translate_missing(&mut self, table: &Translation) -> Result<Vec<String>, String> {
         let s = self.session.as_mut().ok_or("Kein Schema geöffnet.")?;
         s.untranslated_texts(table).map_err(|e| e.to_string())
     }
 
-    /// PDF aller Blätter mit übersetzten Texten; das Schema bleibt unberührt. Liefert die Zahl der Blätter.
+    /// PDF of all sheets with translated texts; the schema stays untouched. Returns the number of sheets.
     pub fn translate_export_pdf(&mut self, table: &Translation, to: &Path) -> Result<usize, String> {
         let nums = all_pages(self);
         let mut pages = Vec::new();
         for n in nums {
-            let items: Vec<kxewf::draw::Item> = self
-                .page_items(n)
-                .iter()
-                .cloned()
-                .map(|mut it| {
-                    if let kxewf::draw::Prim::Text { text, .. } = &mut it.prim {
-                        if let Some(t) = table.get(&text.replace('\n', " ")) {
-                            *text = t.to_string();
-                        }
-                    }
-                    it
-                })
-                .collect();
+            let items = pd::translated_items(&self.page_items(n), table);
             let Some(h) = self.session.as_ref().and_then(|s| s.doc(n)).map(|d| d.header()) else { continue };
             pages.push(kxewf::pdf::PdfPage { width: h.paper[2], height: h.paper[3], items });
         }
@@ -148,11 +72,11 @@ impl Workspace {
     }
 }
 
-/// `proj.translate` (Übersetzen). Ohne Argument: die vorhandenen Tabellen als Meldung. Sonst
-/// `sprache=en` (Kürzel, Sprache, Dateiname oder Pfad) und `aktion=ersetzen` (Vorgabe, im Schema ersetzen),
-/// `zurück` (`richtung=zurück` oder `aktion=zurück`: mit der umgekehrten Tabelle), `fehlend` (Texte, die die Tabelle
-/// nicht kennt; mit `ziel=<Datei.csv>` als CSV für die Übersetzung) oder `pdf` (`ziel=<Datei.pdf>`, das Schema bleibt
-/// unverändert). Bauteilkennzeichen, Artikel und Anschlüsse bleiben, nur feste Texte werden ersetzt.
+/// `proj.translate` (translate). Without an argument: the tables there are as a message. Otherwise
+/// `sprache=en` (short name, language, file name or path) and `aktion=ersetzen` (default, replace in the schema),
+/// `zurück` (`richtung=zurück` or `aktion=zurück`: with the reversed table), `fehlend` (texts the table does not
+/// know; with `ziel=<file.csv>` as CSV for the translation) or `pdf` (`ziel=<file.pdf>`, the schema stays as it
+/// is). Device tags, articles and connections stay, only fixed texts are replaced.
 pub fn proj_translate(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     if w.session.is_none() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
@@ -169,7 +93,7 @@ pub fn proj_translate(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
             out(w, true, format!("Übersetzungstabellen: {}.", t.iter().map(|t| format!("{} ({}, {} Einträge)", t.id, t.language, t.entries)).collect::<Vec<_>>().join("; ")), vec![])
         };
     };
-    // Aufrufe der KI: Tabellen-Pfad und Ziel nur in erlaubten Ordnern (ein blosses Kürzel oder ein Name ist kein Pfad)
+    // AI calls: table path and target only in allowed folders (a bare short name or name is no path)
     if ai_origin() {
         let looks_like_path = which.contains(['/', '\\', ':']) || which.starts_with('.');
         let target = get(&args, &["ziel", "datei_aus", "nach"]);

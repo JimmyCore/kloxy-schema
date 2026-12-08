@@ -1,12 +1,13 @@
-//! Tauri-Befehle der Projekt-Fenster: Projektdaten, Firmenprofil, Übersetzen, Einstellungen, Revisionen, Listen.
-//! Dünne Hülle um `kxcore::projdata` und `kxcore::lists`; die Fachlogik steht im Kern. Antworten, die das Schema
-//! ändern, tragen `gen` und `flags` (wie `CommandOut`), damit die Oberfläche Blätter und Statusleiste nachführt.
+//! Tauri commands of the project panels: project data, company profile, translating, settings, revisions, lists.
+//! A thin shell around the core and `kxdocs`. Answers that change the schema carry `gen` and `flags` (like
+//! `CommandOut`), so the UI updates its sheets and status bar.
 
 use crate::kern::CoreHandle;
 use kxcore::lists::{SheetOut, TableOut};
-use kxcore::projdata::{CompanyInfo, ProjectData, ProjectSettings, TransTable};
+use kxcore::projdata::CompanyInfo;
 use kxcore::{CommandOut, Flags, Workspace};
 use kxdocs::lists::{ListData, ListField, ListKindInfo, ListOverview};
+use kxdocs::project::{ProjectData, ProjectSettings, TransTable};
 use kxdocs::revisions::{ChangeRec, RevEdit, RevInfo, RevOut, RevSettings};
 use kxdocs::versions::{VerInfo, VerOut};
 use kxsdk::project::sidecar::Attribute;
@@ -15,7 +16,7 @@ use serde::Serialize;
 use std::path::{Path, PathBuf};
 use tauri::State;
 
-/// Antwort eines Befehls, der das Schema ändern kann, mit dem Stand nach der Änderung.
+/// Answer of a command that can change the schema, with the state after the change.
 #[derive(Serialize)]
 pub struct Out<T: Serialize> {
     #[serde(flatten)]
@@ -36,7 +37,7 @@ fn dir_of(dir: &Option<String>) -> Option<PathBuf> {
     dir.as_ref().filter(|d| !d.trim().is_empty()).map(PathBuf::from)
 }
 
-// ---------------------------------------------------------------- Projektdaten
+// ---------------------------------------------------------------- project data
 
 #[tauri::command]
 pub async fn project_data(core: State<'_, CoreHandle>) -> Result<ProjectData, String> {
@@ -48,7 +49,7 @@ pub async fn project_data_set(core: State<'_, CoreHandle>, attrs: Vec<Attribute>
     core.call(move |c| c.project_data_set(attrs, apply)).await
 }
 
-// ---------------------------------------------------------------- Firmenprofil
+// ---------------------------------------------------------------- company profile
 
 #[tauri::command]
 pub async fn company_info(core: State<'_, CoreHandle>, dir: Option<String>) -> Result<CompanyInfo, String> {
@@ -70,13 +71,13 @@ pub async fn company_apply(core: State<'_, CoreHandle>, dir: Option<String>) -> 
     core.call(move |c| c.company_apply(dir_of(&dir).as_deref())).await
 }
 
-/// Firmenordner dauerhaft wechseln (leer: Standardordner). Die Oberfläche merkt ihn und ruft das beim Start.
+/// Changes the company folder for good (empty: default folder). The UI remembers it and calls this on start.
 #[tauri::command(async)]
 pub fn company_set_dir(dir: Option<String>) {
     kxcore::projdata::set_company_dir(dir_of(&dir));
 }
 
-// ---------------------------------------------------------------- Übersetzen
+// ---------------------------------------------------------------- translating
 
 #[tauri::command]
 pub async fn translation_tables(core: State<'_, CoreHandle>) -> Result<Vec<TransTable>, String> {
@@ -90,17 +91,17 @@ pub struct TransOut {
     replaced: usize,
     unknown: usize,
     unknown_sample: Vec<String>,
-    /// Texte, die die Tabelle nicht kennt (nur bei „fehlend“)
+    /// texts the table does not know (only with „fehlend“)
     missing: Vec<String>,
-    /// geschriebene Datei (CSV oder PDF)
+    /// written file (CSV or PDF)
     file: Option<String>,
     changed: Vec<i64>,
     gen: u64,
     flags: Flags,
 }
 
-/// `which`: Pfad, Kürzel oder Sprache der Tabelle. `action`: `ersetzen`, `zurueck`, `fehlend` (mit `target` als CSV
-/// speichern) oder `pdf` (`target` ist die PDF-Datei; das Schema bleibt unverändert).
+/// `which`: path, short name or language of the table. `action`: `ersetzen`, `zurueck`, `fehlend` (saved as CSV with
+/// `target`) or `pdf` (`target` is the PDF file; the schema stays as it is).
 #[tauri::command]
 pub async fn translate_run(core: State<'_, CoreHandle>, which: String, action: String, target: Option<String>) -> Result<TransOut, String> {
     core.call_r(move |c| -> Result<TransOut, String> {
@@ -162,7 +163,7 @@ pub async fn translate_run(core: State<'_, CoreHandle>, which: String, action: S
     .await
 }
 
-// ---------------------------------------------------------------- Einstellungen
+// ---------------------------------------------------------------- settings
 
 #[tauri::command]
 pub async fn project_settings(core: State<'_, CoreHandle>) -> Result<ProjectSettings, String> {
@@ -174,7 +175,7 @@ pub async fn project_settings_set(core: State<'_, CoreHandle>, changes: Vec<(Str
     core.call(move |c| c.project_settings_set(&changes)).await
 }
 
-// ---------------------------------------------------------------- Versionen (Revisionsbaum)
+// ---------------------------------------------------------------- versions (revision tree)
 
 #[tauri::command]
 pub async fn versions(core: State<'_, CoreHandle>) -> Result<VerInfo, String> {
@@ -191,7 +192,7 @@ pub async fn ver_restore(core: State<'_, CoreHandle>, id: String) -> Result<Out<
     core.call_r(move |c| c.ver_restore(&id).map(|r| stamp(c, r))).await
 }
 
-// ---------------------------------------------------------------- Revisionen
+// ---------------------------------------------------------------- revisions
 
 fn rev<F: FnOnce(&mut Workspace) -> Result<RevOut, String>>(c: &mut Workspace, f: F) -> Result<Out<RevOut>, String> {
     let r = f(c)?;
@@ -263,7 +264,7 @@ pub async fn rev_settings_set(core: State<'_, CoreHandle>, settings: RevSettings
     core.call_r(move |c| rev(c, |c| c.rev_settings_set(settings))).await
 }
 
-// ---------------------------------------------------------------- Listen
+// ---------------------------------------------------------------- lists
 
 #[tauri::command]
 pub fn list_kinds() -> Vec<ListKindInfo> {
@@ -312,7 +313,7 @@ pub async fn list_export_csv(core: State<'_, CoreHandle>, kind: String, path: St
     core.call_r(move |c| c.list_export_csv(&kind, Path::new(&path))).await
 }
 
-/// Eine Liste als Tabelle mit den Verweisen der Zeilen (Reiter „Listen“).
+/// A list as a table with the references of the rows (tab „Listen“).
 #[tauri::command]
 pub async fn list_table(core: State<'_, CoreHandle>, kind: String) -> Result<ListData, String> {
     core.call_r(move |c| c.table_data(&kind)).await
@@ -324,7 +325,7 @@ pub struct ListSetOut {
     changed: Vec<i64>,
 }
 
-/// Einen Wert in Zeilen einer Liste setzen (ein Rückgängig-Schritt).
+/// Sets a value in rows of a list (one undo step).
 #[tauri::command]
 pub async fn list_set(core: State<'_, CoreHandle>, field: ListField, syms: Vec<kxmodel::PlacementId>, value: String) -> Result<Out<ListSetOut>, String> {
     core.call_r(move |c| -> Result<Out<ListSetOut>, String> {
@@ -334,7 +335,7 @@ pub async fn list_set(core: State<'_, CoreHandle>, field: ListField, syms: Vec<k
     .await
 }
 
-/// Listenblätter anhängen, bis die Zeilen reichen.
+/// Appends list sheets until the rows fit.
 #[tauri::command]
 pub async fn list_fill(core: State<'_, CoreHandle>, kind: Option<String>) -> Result<Out<SheetOut>, String> {
     core.call_r(move |c| -> Result<Out<SheetOut>, String> {
@@ -344,13 +345,13 @@ pub async fn list_fill(core: State<'_, CoreHandle>, kind: Option<String>) -> Res
     .await
 }
 
-/// Listen als Excel-Datei, jede ein Arbeitsblatt.
+/// Lists as an Excel file, each one a worksheet.
 #[tauri::command]
 pub async fn list_export_xlsx(core: State<'_, CoreHandle>, kinds: Vec<String>, path: String) -> Result<usize, String> {
     core.call_r(move |c| c.list_export_xlsx(&kinds, Path::new(&path))).await
 }
 
-/// Klemmenplan nach Leiste und Nummer (`false`) oder wie eingefügt (`true`).
+/// Terminal plan by strip and number (`false`) or as inserted (`true`).
 #[tauri::command]
 pub async fn list_terminal_order(core: State<'_, CoreHandle>, ewf: bool) -> Result<Out<ListSetOut>, String> {
     core.call_r(move |c| -> Result<Out<ListSetOut>, String> {
@@ -360,7 +361,7 @@ pub async fn list_terminal_order(core: State<'_, CoreHandle>, ewf: bool) -> Resu
     .await
 }
 
-/// Ist der Klemmenplan nach Leiste und Nummer sortiert?
+/// Is the terminal plan sorted by strip and number?
 #[tauri::command]
 pub async fn list_terminals_sorted(core: State<'_, CoreHandle>) -> Result<bool, String> {
     core.call(|c| c.list_terminals_sorted()).await

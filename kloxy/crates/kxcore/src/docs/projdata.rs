@@ -1,25 +1,26 @@
-//! Projekt-Gruppe als Befehle und Kernfunktionen (Logik aus `msedit`: project/kproject.rs, project/firma.rs,
-//! panels/evalui.rs; die Fachlogik liegt in `kxsdk::project::sidecar`, `kxsdk::standard::company`, `kxewf::session`):
+//! Project commands in the workspace; the dialogs read and plan through `kxdocs::project`, the domain logic is in
+//! `kxsdk::project::sidecar`, `kxsdk::standard::company` and `kxewf::session`:
 //!
-//! * `proj.data` (Projektdaten): Attribute des Projekts (Projektnummer, Kunde, Bearbeiter …) lesen und setzen,
-//!   ins Schriftfeld des Schemas übernehmen.
-//! * `proj.company` (Firmenprofil): Firmentexte, Logo, Standardformular im Firmenordner; auf das Schema anwenden.
-//! * `proj.translate` (Übersetzen): feste Texte mit einer Tabelle `Texte_xx.txt` ersetzen (Datei `projtrans.rs`).
-//! * `view.grid` (Raster): nur die Schaltlogik (`grid_toggle`); den Zustand hält der Aufrufer.
-//! * Einstellungen des Projekts in `main.ewm` (Kopf: Norm, Kennzeichen-Format, Blattzahl, Optionen) lesen/schreiben.
+//! * `proj.data` (project data): read and set the attributes of the project (number, customer, author …) and write
+//!   them into the title block of the schema.
+//! * `proj.company` (company profile): company texts, logo, default form in the company folder; apply to the schema.
+//! * `proj.translate` (translate): replace fixed texts with a table `Texte_xx.txt` (in `projtrans.rs`).
+//! * `view.grid` (grid): only the switch (`grid_toggle`); the caller holds the state.
+//! * settings of the project in `main.ewm` (header: standard, tag format, sheet count, options).
 //!
-//! Die Pfadprüfung für Aufrufe der KI (`path_allowed`, `AiOrigin`) steht in `pathguard.rs`; sie und `projtrans.rs` gibt dieses
-//! Modul unter den alten Pfaden (`kxcore::projdata::…`) weiter.
+//! The path check for AI calls (`path_allowed`, `AiOrigin`) is in `pathguard.rs`; this module passes it and
+//! `projtrans.rs` on as `kxcore::projdata::…`.
 //!
-//! Änderungen am Schema sind ein Rückgängig-Schritt; bewirkt ein Befehl nichts, wird der Schritt wieder weggenommen.
-//! Sidecar (`<Name>.schemagpt.json`) und Firmenordner werden sofort gespeichert, ohne Schnappschuss. Parameter
-//! kommen als Text in `arg`: `schlüssel=wert` getrennt durch `;`.
+//! Changes to the schema are one undo step; when a command changes nothing, the step is taken away again.
+//! Sidecar (`<name>.schemagpt.json`) and company folder are saved at once, without a snapshot. Parameters come as
+//! text in `arg`: `key=value` separated by `;`.
 
 use crate::base::args::{get, parse_args, yes};
 use crate::commands::CommandOut;
 use crate::out::{all_pages, out};
 use crate::plant::pages::FormInfo;
 use crate::workspace::Workspace;
+use kxdocs::project::{self as pd, ProjectData, ProjectSettings};
 use kxsdk::project::sidecar::{sidecar_path, Attribute, KProject, Target, HEADER_NAMES};
 use kxsdk::standard::company::{self, CompanyProfile};
 use serde::Serialize;
@@ -35,7 +36,7 @@ pub(crate) fn sidecar_save(w: &mut Workspace) -> Result<(), String> {
     kp.save(&sidecar_path(path)).map_err(|e| format!("Projektdatei konnte nicht gespeichert werden: {e}"))
 }
 
-/// Das Anlagenmodell aus dem Sidecar; fehlt es, entsteht es aus den Vorgaben (wie im alten Programm beim Öffnen).
+/// The plant model of the sidecar; when it is missing, it is made from the defaults.
 pub(crate) fn ensure_kp(w: &mut Workspace) -> Option<&mut KProject> {
     if w.kp.is_none() {
         let s = w.session.as_ref()?;
@@ -45,119 +46,16 @@ pub(crate) fn ensure_kp(w: &mut Workspace) -> Option<&mut KProject> {
     w.kp.as_mut()
 }
 
-// ------------------------------------------------------------------ Projektdaten (proj.data)
-
-/// Ein freies Formularfeld des Blatts, das ein Attribut als Ziel haben kann.
-#[derive(Serialize, Clone, Debug)]
-pub struct FieldChoice {
-    pub rect: [f64; 4],
-    pub label: String,
-    pub text: String,
-    /// Beschriftung für die Auswahl, z. B. „Feld neben „Bearb.“ (424/105)“
-    pub describe: String,
-}
-
-/// Was der Dialog „Projektdaten“ braucht.
-#[derive(Serialize, Clone, Debug)]
-pub struct ProjectData {
-    /// Projekt (.ewf) mit Projektkopf, sonst ein Einzelblatt (dann gibt es die Ziele „Projektkopf“ nicht)
-    pub is_project: bool,
-    /// Pfad der Datei `<Name>.schemagpt.json`
-    pub sidecar: Option<String>,
-    /// die Datei gibt es schon (sonst sind es die Vorgaben, gespeichert wird beim ersten Übernehmen)
-    pub saved: bool,
-    /// Projektkopf (Pro_0 … Pro_2) wie im Schema
-    pub header: [String; 3],
-    pub header_names: Vec<String>,
-    pub attributes: Vec<Attribute>,
-    /// Ziel je Attribut als Text
-    pub target_texts: Vec<String>,
-    /// freie Formularfelder des aktuellen Blatts (Auswahl für „Ziel im Schema“)
-    pub fields: Vec<FieldChoice>,
-    /// Hinweise, z. B. zwei Attribute mit demselben Feld
-    pub warnings: Vec<String>,
-}
-
-fn target_text(t: &Target) -> String {
-    t.describe()
-}
-
-fn duplicate_targets(attrs: &[Attribute]) -> Vec<String> {
-    let mut seen: Vec<[f64; 4]> = Vec::new();
-    let mut out = Vec::new();
-    for a in attrs {
-        if let Target::Field { rect, .. } = &a.target {
-            if seen.iter().any(|r| kxewf::session::same_rect(r, rect)) {
-                out.push(format!("„{}“ hat dasselbe Feld wie ein anderes Attribut.", a.label));
-            }
-            seen.push(*rect);
-        }
-    }
-    out
-}
-
-fn alias_label(key: &str) -> Option<&'static str> {
-    Some(match key {
-        "nummer" | "projektnr" | "projektnummer" => "projektnummer",
-        "name" | "projekt" | "projektname" => "projektname",
-        "zusatz" | "web" => "zusatz / web",
-        "geprüft" | "geprueft" | "prüfer" | "pruefer" => "geprüft",
-        _ => return None,
-    })
-}
-
-fn find_attr(attrs: &[Attribute], key: &str) -> Option<usize> {
-    let k = key.trim().to_lowercase();
-    let want = alias_label(&k).unwrap_or(k.as_str()).to_string();
-    attrs.iter().position(|a| a.label.trim().to_lowercase() == want).or_else(|| attrs.iter().position(|a| a.label.trim().to_lowercase().starts_with(&want)))
-}
+// ------------------------------------------------------------------ project data (proj.data)
 
 impl Workspace {
-    /// Projektdaten für den Dialog: Attribute aus dem Sidecar (oder die Vorgaben, gefüllt aus dem Schema).
+    /// Project data for the dialog: attributes of the sidecar (or the defaults, filled from the schema).
     pub fn project_data(&self) -> ProjectData {
-        let Some(s) = self.session.as_ref() else {
-            return ProjectData {
-                is_project: false,
-                sidecar: None,
-                saved: false,
-                header: Default::default(),
-                header_names: HEADER_NAMES.iter().map(|s| s.to_string()).collect(),
-                attributes: vec![],
-                target_texts: vec![],
-                fields: vec![],
-                warnings: vec![],
-            };
-        };
-        let sidecar = self.path.as_ref().map(|p| sidecar_path(p));
-        let attributes = match &self.kp {
-            Some(k) => k.attributes.clone(),
-            None => KProject::defaults(s, s.page_list().first().map(|p| p.0).unwrap_or(0)).attributes,
-        };
-        let page = if self.sel_page > 0 { self.sel_page } else { s.page_list().first().map(|p| p.0).unwrap_or(0) };
-        let fields: Vec<FieldChoice> = s
-            .free_fields(page)
-            .into_iter()
-            .map(|f| {
-                let t = Target::Field { rect: f.rect, label: f.label.clone() };
-                let describe = if f.text.is_empty() { t.describe() } else { format!("{}  = „{}“", t.describe(), f.text) };
-                FieldChoice { rect: f.rect, label: f.label, text: f.text, describe }
-            })
-            .collect();
-        ProjectData {
-            is_project: s.project().is_some(),
-            saved: sidecar.as_ref().map(|p| p.is_file()).unwrap_or(false),
-            sidecar: sidecar.map(|p| p.display().to_string()),
-            header: s.project_header(),
-            header_names: HEADER_NAMES.iter().map(|s| s.to_string()).collect(),
-            target_texts: attributes.iter().map(|a| target_text(&a.target)).collect(),
-            warnings: duplicate_targets(&attributes),
-            attributes,
-            fields,
-        }
+        pd::project_data(self.session.as_ref(), self.kp.as_ref(), self.path.as_deref(), self.sel_page)
     }
 
-    /// Attribute ersetzen (der Dialog „Projektdaten“ schickt die ganze Tabelle), im Sidecar speichern und, mit
-    /// `apply`, ins Schema schreiben (ein Rückgängig-Schritt; „nichts geändert“ legt keinen Schritt an).
+    /// Replaces the attributes (the dialog „Projektdaten“ sends the whole table), saves them in the sidecar and, with
+    /// `apply`, writes them into the schema (one undo step; „nothing changed“ makes no step).
     pub fn project_data_set(&mut self, attributes: Vec<Attribute>, apply: bool) -> CommandOut {
         if self.session.is_none() {
             return out(self, false, "Kein Schema geöffnet.", vec![]);
@@ -165,15 +63,9 @@ impl Workspace {
         if self.proposal_open() {
             return out(self, false, "Erst den Vorschlag der KI übernehmen oder verwerfen.", vec![]);
         }
-        let had_project = self.session.as_ref().map(|s| s.project().is_some()).unwrap_or(false);
-        // Ziel „Projektkopf“ gibt es nur im Projekt
-        if !had_project {
-            if let Some(a) = attributes.iter().find(|a| matches!(a.target, Target::Header(_))) {
-                return out(self, false, format!("„{}“: den Projektkopf gibt es nur in Projekten (.ewf).", a.label), vec![]);
-            }
-        }
-        if let Some(a) = attributes.iter().find(|a| matches!(&a.target, Target::Header(i) if *i >= HEADER_NAMES.len())) {
-            return out(self, false, format!("„{}“: der Projektkopf hat nur drei Texte.", a.label), vec![]);
+        let is_project = self.session.as_ref().is_some_and(|s| s.project().is_some());
+        if let Err(e) = pd::check_targets(is_project, &attributes) {
+            return out(self, false, e, vec![]);
         }
         let Some(kp) = ensure_kp(self) else { return out(self, false, "Kein Schema geöffnet.", vec![]) };
         let changed_kp = kp.attributes != attributes;
@@ -207,11 +99,11 @@ impl Workspace {
     }
 }
 
-/// `proj.data` (Projektdaten). Ohne Argument (oder `lesen`): die Attribute als Meldung. Sonst `Attribut=Wert;…`
-/// (Bezeichnung wie im Dialog, Groß-/Kleinschreibung egal, auch ein Anfang genügt; Kurznamen `nummer`, `name`,
-/// `web`; `+Neues Attribut=Wert` legt ein Attribut ohne Ziel an), danach ins Schema schreiben (`anwenden=nein`
-/// speichert nur im Sidecar). Die Ziele (Projektkopf, Formularfeld) bleiben, wie sie sind; ändert man sie, geht das
-/// über `Workspace::project_data_set`.
+/// `proj.data` (project data). Without an argument (or `lesen`): the attributes as a message. Otherwise
+/// `attribute=value;…` (label as in the dialog, case ignored, a beginning is enough; short names `nummer`, `name`,
+/// `web`; `+New attribute=value` adds an attribute without a target), then written into the schema (`anwenden=nein`
+/// saves only in the sidecar). The targets (project header, form field) stay as they are; changing them goes through
+/// `Workspace::project_data_set`.
 pub fn proj_data(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     if w.session.is_none() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
@@ -221,8 +113,7 @@ pub fn proj_data(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let sets: Vec<&(String, String)> = args.iter().filter(|(k, _)| !k.is_empty() && !["anwenden", "übernehmen", "uebernehmen"].contains(&k.as_str())).collect();
     let d = w.project_data();
     if sets.is_empty() {
-        let list: Vec<String> = d.attributes.iter().map(|a| format!("{} = {}", a.label, if a.value.trim().is_empty() { "–" } else { a.value.trim() })).collect();
-        return out(w, true, format!("Projektdaten: {}", list.join("; ")), vec![]);
+        return out(w, true, format!("Projektdaten: {}", pd::attribute_list(&d.attributes)), vec![]);
     }
     let mut attrs = d.attributes;
     let mut added: Vec<String> = Vec::new();
@@ -232,7 +123,7 @@ pub fn proj_data(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
             if label.is_empty() || attrs.iter().any(|a| a.label.trim().eq_ignore_ascii_case(label)) {
                 return out(w, false, format!("„{label}“ gibt es schon oder hat keinen Namen."), vec![]);
             }
-            // Groß-/Kleinschreibung der Eingabe bleibt: der Schlüssel ist klein geschrieben, das Original steht in `arg`
+            // the case of the input stays: the key is lower case, the original is in `arg`
             let orig = arg
                 .unwrap_or("")
                 .split(';')
@@ -243,7 +134,7 @@ pub fn proj_data(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
             added.push(orig);
             continue;
         }
-        match find_attr(&attrs, k) {
+        match pd::find_attr(&attrs, k) {
             Some(i) => attrs[i].value = v.clone(),
             None => {
                 let names: Vec<&str> = attrs.iter().map(|a| a.label.trim()).collect();
@@ -258,7 +149,7 @@ pub fn proj_data(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     r
 }
 
-// ------------------------------------------------------------------ Firmenprofil (proj.company)
+// ------------------------------------------------------------------ company profile (proj.company)
 
 static COMPANY_DIR: Mutex<Option<PathBuf>> = Mutex::new(None);
 
@@ -266,27 +157,26 @@ thread_local! {
     static COMPANY_DIR_HERE: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
 }
 
-/// Firmenordner dauerhaft wechseln, für das ganze Programm (die Oberfläche merkt ihn in ihren Einstellungen und ruft
-/// das beim Start). `None`: wieder der Standardordner.
+/// Changes the company folder for the whole program (the UI remembers it in its settings and calls this on
+/// start). `None`: the default folder again.
 pub fn set_company_dir(dir: Option<PathBuf>) {
     if let Ok(mut g) = COMPANY_DIR.lock() {
         *g = dir;
     }
 }
 
-/// Der Firmenordner: der des Threads ([`CompanyDirHere`]), sonst der gesetzte, sonst `%APPDATA%\SchemaGPT\Firma`
+/// The company folder: the thread's ([`CompanyDirHere`]), otherwise the one set, otherwise `%APPDATA%\SchemaGPT\Firma`
 /// (`kxsdk::standard::company::default_dir`).
 pub fn company_dir() -> PathBuf {
     COMPANY_DIR_HERE.with(|c| c.borrow().clone()).or_else(|| COMPANY_DIR.lock().ok().and_then(|g| g.clone())).unwrap_or_else(company::default_dir)
 }
 
-/// Eigener Firmenordner für diesen Thread, solange die Marke lebt; danach gilt wieder der vorige. Der Kern läuft auf
-/// einem Thread, also sieht jeder Befehl auf diesem Thread den Ordner (wie [`AiOrigin`]). So arbeiten Tests mit je
-/// eigenem Firmenordner gleichzeitig, statt über den programmweiten Ordner nacheinander laufen zu müssen.
-///
+/// Own company folder for this thread while the marker lives; afterwards the previous one applies again. The core runs
+/// on one thread, so every command on it sees the folder (like [`AiOrigin`]). Tests with their own company folders
+/// run at the same time instead of one after the other through the program-wide folder.
 /// ```ignore
 /// let _firma = kxcore::projdata::CompanyDirHere::enter(temp.join("Firma"));
-/// kxcore::plc::ensure_symbols_now(&mut w); // schreibt nach temp/Firma
+/// kxcore::plc::ensure_symbols_now(&mut w); // writes to temp/Firma
 /// ```
 pub struct CompanyDirHere(Option<PathBuf>);
 
@@ -296,7 +186,7 @@ impl CompanyDirHere {
     }
 }
 
-/// Firmenordner des Threads setzen und den vorigen liefern (für [`crate::settings::SettingsHere`]).
+/// Sets the thread's company folder and returns the previous one (for [`crate::settings::SettingsHere`]).
 pub(crate) fn replace_company_dir_here(dir: Option<PathBuf>) -> Option<PathBuf> {
     COMPANY_DIR_HERE.with(|c| c.replace(dir))
 }
@@ -310,35 +200,28 @@ impl Drop for CompanyDirHere {
 
 pub use crate::docs::pathguard::*;
 
-/// Was der Dialog „Firmenprofil“ braucht.
+/// What the dialog „Firmenprofil“ needs.
 #[derive(Serialize, Clone, Debug)]
 pub struct CompanyInfo {
     pub dir: String,
-    /// im Ordner liegt schon ein Profil (sonst sind es die Vorgaben)
+    /// the folder has a profile already (otherwise these are the defaults)
     pub exists: bool,
     pub profile: CompanyProfile,
-    /// vollständiger Pfad des Logobilds, wenn eines gewählt ist
+    /// full path of the logo picture, when one is chosen
     pub logo_path: Option<String>,
-    /// Formulare zur Auswahl (Ordner „Formulare“ der Bibliothek)
+    /// forms to choose (folder „Formulare“ of the library)
     pub forms: Vec<FormInfo>,
-    /// Firmenmakros (`<Firma>/Makros/*.ewd`), Namen ohne Endung
+    /// company macros (`<company>/Makros/*.ewd`), names without extension
     pub macros: Vec<String>,
-    /// Ziele für die Firmentexte: Projektkopf 1–3
+    /// targets for the company texts: project header 1–3
     pub header_names: Vec<String>,
 }
 
-fn load_company(dir: &Path) -> (CompanyProfile, bool) {
-    match CompanyProfile::load(dir) {
-        Some(p) => (p, true),
-        None => (CompanyProfile::default(), false),
-    }
-}
-
 impl Workspace {
-    /// Firmenprofil des Firmenordners (`dir`, sonst der gesetzte) für den Dialog.
+    /// Company profile of the company folder (`dir`, otherwise the one set) for the dialog.
     pub fn company_info(&self, dir: Option<&Path>) -> CompanyInfo {
         let dir = dir.map(Path::to_path_buf).unwrap_or_else(company_dir);
-        let (profile, exists) = load_company(&dir);
+        let (profile, exists) = pd::load_company(&dir);
         let macros = crate::draw::insert::ewd_files(&dir.join("Makros")).iter().filter_map(|p| p.file_stem().map(|s| s.to_string_lossy().to_string())).collect();
         CompanyInfo {
             logo_path: profile.logo_image.as_ref().map(|f| dir.join(f).display().to_string()),
@@ -351,26 +234,17 @@ impl Workspace {
         }
     }
 
-    /// Profil im Firmenordner speichern (sofort, kein Rückgängig-Schritt).
+    /// Saves the profile in the company folder (at once, no undo step).
     pub fn company_save(&mut self, profile: &CompanyProfile, dir: Option<&Path>) -> Result<(), String> {
-        let dir = dir.map(Path::to_path_buf).unwrap_or_else(company_dir);
-        profile.save(&dir).map_err(|e| format!("Firmenprofil konnte nicht gespeichert werden ({}): {e}", dir.display()))
+        pd::save_company(profile, &dir.map(Path::to_path_buf).unwrap_or_else(company_dir))
     }
 
-    /// Ein PNG als Firmenlogo in den Firmenordner kopieren (`Logo.png`) und im Profil eintragen. Liefert den Dateinamen.
+    /// Copies a PNG as the company logo into the company folder (`Logo.png`) and enters it in the profile. Returns the file name.
     pub fn company_set_logo(&mut self, png: &Path, dir: Option<&Path>) -> Result<String, String> {
-        let dir = dir.map(Path::to_path_buf).unwrap_or_else(company_dir);
-        let data = std::fs::read(png).map_err(|e| format!("{}: {e}", png.display()))?;
-        kxewf::image::decode_png(&data).map_err(|e| format!("Bild kann nicht gelesen werden: {e}"))?;
-        std::fs::create_dir_all(&dir).map_err(|e| format!("Ordner {} nicht anlegbar: {e}", dir.display()))?;
-        std::fs::write(dir.join("Logo.png"), data).map_err(|e| format!("Logo konnte nicht kopiert werden: {e}"))?;
-        let (mut p, _) = load_company(&dir);
-        p.logo_image = Some("Logo.png".into());
-        p.save(&dir).map_err(|e| format!("Firmenprofil konnte nicht gespeichert werden: {e}"))?;
-        Ok("Logo.png".into())
+        pd::set_logo(png, &dir.map(Path::to_path_buf).unwrap_or_else(company_dir))
     }
 
-    /// Firmenprofil auf das Schema anwenden: Logo und Firmentexte ins Schema (ein Rückgängig-Schritt).
+    /// Applies the company profile to the schema: logo and company texts (one undo step).
     pub fn company_apply(&mut self, dir: Option<&Path>) -> CommandOut {
         if self.session.is_none() {
             return out(self, false, "Kein Schema geöffnet.", vec![]);
@@ -379,7 +253,7 @@ impl Workspace {
             return out(self, false, "Erst den Vorschlag der KI übernehmen oder verwerfen.", vec![]);
         }
         let dir = dir.map(Path::to_path_buf).unwrap_or_else(company_dir);
-        let (cp, _) = load_company(&dir);
+        let (cp, _) = pd::load_company(&dir);
         self.checkpoint();
         match cp.apply(self.session.as_mut().expect("Schema offen: weiter oben in dieser Funktion geprüft"), &dir) {
             Ok(0) => {
@@ -399,16 +273,16 @@ impl Workspace {
     }
 }
 
-/// `proj.company` (Firmenprofil). `arg` (alles optional, ohne Argument zeigt die Meldung das Profil):
-/// `ordner=<Pfad>` (nur für diesen Aufruf), `firmenordner=<Pfad>` (wechselt den Firmenordner dauerhaft, leer = Standard),
-/// `<Text-Bezeichnung>=<Wert>` für die Firmentexte (`firma`, `adresse`, `telefon`, `web` oder eigene; `+Neu=Wert` legt
-/// einen an), `logo=Zeile1|Zeile2` (Text-Logo, leer = Logo des Schemas behalten), `logogroesse=24`, `logofett=ja`,
-/// `logobild=<PNG-Pfad>` (kopiert nach `Logo.png` im Firmenordner; `logobild=kein` entfernt es),
-/// `formular=<Pfad>` (leer = aus dem Formular-Ordner), `auto=ja` (beim Speichern anwenden), `anwenden` (danach auf das
-/// offene Schema anwenden, ein Rückgängig-Schritt). Das Profil wird sofort im Firmenordner gespeichert.
+/// `proj.company` (company profile). `arg` (all optional, without an argument the message shows the profile):
+/// `ordner=<path>` (only for this call), `firmenordner=<path>` (changes the company folder for good, empty = default),
+/// `<text label>=<value>` for the company texts (`firma`, `adresse`, `telefon`, `web` or own ones; `+New=value` adds
+/// one), `logo=line1|line2` (text logo, empty = keep the logo of the schema), `logogroesse=24`, `logofett=ja`,
+/// `logobild=<PNG path>` (copied to `Logo.png` in the company folder; `logobild=kein` removes it),
+/// `formular=<path>` (empty = from the forms folder), `auto=ja` (apply on saving), `anwenden` (then apply to the open
+/// schema, one undo step). The profile is saved in the company folder at once.
 pub fn proj_company(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let args = parse_args(arg);
-    // Aufrufe der KI: jeder Pfad (Ordner, Logo, Formular) muss in einem erlaubten Ordner liegen
+    // AI calls: every path (folder, logo, form) must be in an allowed folder
     if ai_origin() {
         for (k, v) in &args {
             let is_path = match k.as_str() {
@@ -427,7 +301,7 @@ pub fn proj_company(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         set_company_dir(if d.trim().is_empty() { None } else { Some(PathBuf::from(d.trim())) });
     }
     let dir = get(&args, &["ordner", "dir"]).filter(|d| !d.trim().is_empty()).map(PathBuf::from).unwrap_or_else(company_dir);
-    let (mut cp, _) = load_company(&dir);
+    let (mut cp, _) = pd::load_company(&dir);
     let before = cp.clone();
     let mut notes: Vec<String> = Vec::new();
     for (k, v) in &args {
@@ -443,19 +317,11 @@ pub fn proj_company(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
                 if v.is_empty() || matches!(v.to_lowercase().as_str(), "kein" | "keins" | "keines" | "entfernen") {
                     cp.logo_image = None;
                 } else {
-                    // Bild in den Firmenordner kopieren; das Profil wird unten mit allem anderen gespeichert
-                    let png = PathBuf::from(v);
-                    let data = match std::fs::read(&png)
-                        .map_err(|e| format!("{}: {e}", png.display()))
-                        .and_then(|d| kxewf::image::decode_png(&d).map(|_| d).map_err(|e| format!("Bild kann nicht gelesen werden: {e}")))
-                    {
-                        Ok(d) => d,
+                    // copy the picture into the company folder; the profile is saved below with everything else
+                    match pd::copy_logo(Path::new(v), &dir) {
+                        Ok(name) => cp.logo_image = Some(name),
                         Err(e) => return out(w, false, e, vec![]),
-                    };
-                    if let Err(e) = std::fs::create_dir_all(&dir).and_then(|_| std::fs::write(dir.join("Logo.png"), data)) {
-                        return out(w, false, format!("Logo konnte nicht kopiert werden: {e}"), vec![]);
                     }
-                    cp.logo_image = Some("Logo.png".into());
                 }
             }
             "formular" | "form" => cp.form = if v.is_empty() { None } else { Some(PathBuf::from(v)) },
@@ -474,7 +340,7 @@ pub fn proj_company(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
                     cp.attributes.push(Attribute { label: orig.clone(), value: v.clone(), target: Target::None });
                     notes.push(format!("neu {orig}"));
                 } else {
-                    match find_attr(&cp.attributes, other) {
+                    match pd::find_attr(&cp.attributes, other) {
                         Some(i) => cp.attributes[i].value = v.clone(),
                         None => {
                             let names: Vec<&str> = cp.attributes.iter().map(|a| a.label.trim()).collect();
@@ -500,13 +366,7 @@ pub fn proj_company(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         }
         msg = format!("Firmenprofil gespeichert in {}.", dir.display());
     } else if args.iter().all(|(k, _)| matches!(k.as_str(), "ordner" | "dir" | "firmenordner" | "anwenden") || k.is_empty()) {
-        let texts: Vec<String> = cp.attributes.iter().map(|a| format!("{} = {}", a.label, if a.value.trim().is_empty() { "–" } else { a.value.trim() })).collect();
-        let logo = match (&cp.logo_image, cp.logo_lines.is_empty()) {
-            (Some(f), _) => format!("Logo: Bild {f}"),
-            (None, false) => format!("Logo: Text „{}“", cp.logo_lines.join(" / ")),
-            (None, true) => "Logo: das des Schemas".to_string(),
-        };
-        msg = format!("Firmenprofil ({}): {}; {logo}", dir.display(), texts.join("; "));
+        msg = pd::company_summary(&cp, &dir);
     } else {
         msg = "Firmenprofil: nichts geändert.".into();
     }
@@ -523,10 +383,10 @@ pub fn proj_company(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
 
 pub use crate::docs::projtrans::*;
 
-// ------------------------------------------------------------------ Raster (view.grid)
+// ------------------------------------------------------------------ grid (view.grid)
 
-/// Schaltlogik von `view.grid`: `current` ist der Zustand jetzt, `arg` `an`/`aus` (sonst umschalten).
-/// Liefert den neuen Zustand und die Meldung. Der Zustand (`ToolState.show_grid`) liegt beim Aufrufer.
+/// Switch of `view.grid`: `current` is the state now, `arg` `an`/`aus` (otherwise toggle).
+/// Returns the new state and the message. The state (`ToolState.show_grid`) is the caller's.
 pub fn grid_toggle(current: bool, arg: Option<&str>) -> (bool, String) {
     let on = match arg.map(|a| a.trim().to_lowercase()).as_deref() {
         Some("an" | "ein" | "1" | "ja" | "true") => true,
@@ -536,107 +396,16 @@ pub fn grid_toggle(current: bool, arg: Option<&str>) -> (bool, String) {
     (on, format!("Raster: {}", if on { "an" } else { "aus" }))
 }
 
-// ------------------------------------------------------------------ Einstellungen (main.ewm)
-
-/// Wörter der Zeile `option` im Projektkopf von `main.ewm` (Ansicht-Optionen von EWF).
-pub const OPTION_WORDS: [&str; 7] = ["snap", "grid", "lines", "trace", "color", "frame", "memos"];
-
-/// Projekt-Einstellungen aus dem Kopf von `main.ewm` (und das Kennzeichen-Profil aus dem Sidecar).
-#[derive(Serialize, Clone, Debug)]
-pub struct ProjectSettings {
-    pub is_project: bool,
-    pub created: String,
-    pub modified: String,
-    /// Projektkopf 1–3 (Pro_0 … Pro_2); gehört zu den Projektdaten, steht hier der Vollständigkeit halber
-    pub header: [String; 3],
-    /// Norm, z. B. „DIN 40719-2“
-    pub norm: String,
-    /// Kennzeichen-Format roh (`bmk`), z. B. „knn_pre_anl_upr_din“
-    pub tag_format: String,
-    /// Nummerierung der Kennzeichen: `man` von Hand, `knn` fortlaufend, `nrm` je Anlage
-    pub tag_mode: String,
-    pub tag_prefix: bool,
-    pub tag_upper: bool,
-    pub tag_per_anl: bool,
-    /// höchste Blattnummer (`pages`)
-    pub max_pages: i64,
-    /// eingeschaltete Optionen aus `OPTION_WORDS`
-    pub options: Vec<String>,
-    /// alle möglichen Optionen
-    pub option_words: Vec<&'static str>,
-    pub hide: String,
-    /// Logo-Kennung (`logo`), ändert man mit dem Firmenprofil
-    pub logo: String,
-    /// Kennzeichen-Buchstaben (Sidecar): `din40719`, `81346-2009`, `81346-2020`
-    pub tag_profile: String,
-    pub tag_profiles: Vec<(String, String)>,
-    /// Pfadregel (bei `bks`/`kbs`): eigenes Muster (leer = nach Kopf), Index neu ordnen, Leisten aufteilen, Kabel fortlaufend
-    pub tag_pattern: String,
-    pub tag_reorder: bool,
-    pub tag_split_strips: bool,
-    pub tag_cables_serial: bool,
-}
+// ------------------------------------------------------------------ settings (main.ewm)
 
 impl Workspace {
-    /// Einstellungen des Projekts (Kopf von `main.ewm`). Einzelblätter haben keine: dann ist alles leer.
+    /// Settings of the project (header of `main.ewm`). Single sheets have none: then everything is empty.
     pub fn project_settings(&self) -> ProjectSettings {
-        let profiles = kxewf::session::designation::Profile::ALL.iter().map(|p| (p.id().to_string(), p.name().to_string())).collect();
-        let Some(s) = self.session.as_ref() else {
-            return ProjectSettings {
-                is_project: false,
-                created: String::new(),
-                modified: String::new(),
-                header: Default::default(),
-                norm: String::new(),
-                tag_format: String::new(),
-                tag_mode: String::new(),
-                tag_prefix: false,
-                tag_upper: false,
-                tag_per_anl: false,
-                max_pages: 0,
-                options: vec![],
-                option_words: OPTION_WORDS.to_vec(),
-                hide: String::new(),
-                logo: String::new(),
-                tag_profile: String::new(),
-                tag_profiles: profiles,
-                tag_pattern: String::new(),
-                tag_reorder: false,
-                tag_split_strips: false,
-                tag_cables_serial: false,
-            };
-        };
-        let p = s.project();
-        let h = |k: &str| p.and_then(|p| p.header(k)).unwrap_or_default().trim().to_string();
-        let f = s.tag_format();
-        ProjectSettings {
-            is_project: p.is_some(),
-            created: h("create"),
-            modified: h("modify"),
-            header: s.project_header(),
-            norm: h("norm"),
-            tag_format: h("bmk"),
-            tag_mode: f.mode,
-            tag_prefix: f.prefix,
-            tag_upper: f.upper,
-            tag_per_anl: f.per_anl,
-            max_pages: h("pages").parse().unwrap_or(0),
-            options: h("option").split_whitespace().map(str::to_string).collect(),
-            option_words: OPTION_WORDS.to_vec(),
-            hide: h("hide"),
-            logo: h("logo"),
-            tag_profile: self.kp.as_ref().map(|k| k.tag_profile.clone()).filter(|t| !t.is_empty()).unwrap_or_else(|| s.tag_profile.id().to_string()),
-            tag_profiles: profiles,
-            tag_pattern: self.kp.as_ref().map(|k| k.tag_pattern.clone()).unwrap_or_default(),
-            tag_reorder: self.kp.as_ref().is_some_and(|k| k.tag_reorder),
-            tag_split_strips: self.kp.as_ref().is_some_and(|k| k.tag_split_strips),
-            tag_cables_serial: self.kp.as_ref().is_some_and(|k| k.tag_cables_serial),
-        }
+        pd::settings(self.session.as_ref(), self.kp.as_ref())
     }
 
-    /// Einstellungen setzen: Paare (Schlüssel, Wert), Schlüssel `norm`, `kennzeichen` (oder `bmk`), `blattzahl` (oder
-    /// `pages`), `optionen` (Wörter aus `OPTION_WORDS`, durch Leerzeichen oder Komma getrennt), `hide`, `profil`
-    /// (Kennzeichen-Buchstaben, im Sidecar). Alles zusammen ist ein Rückgängig-Schritt; ändert sich nichts, keiner.
+    /// Sets settings: pairs (key, value) as `kxdocs::project::plan_settings` checks them. Together they are one undo
+    /// step; when nothing changes, none.
     pub fn project_settings_set(&mut self, changes: &[(String, String)]) -> CommandOut {
         let Some(s) = self.session.as_ref() else { return out(self, false, "Kein Schema geöffnet.", vec![]) };
         if s.project().is_none() {
@@ -645,97 +414,15 @@ impl Workspace {
         if self.proposal_open() {
             return out(self, false, "Erst den Vorschlag der KI übernehmen oder verwerfen.", vec![]);
         }
-        // erst prüfen, dann ändern: eine falsche Eingabe lässt alles wie es war
-        let mut header: Vec<(&'static str, String)> = Vec::new();
-        let mut profile: Option<String> = None;
-        let mut pattern: Option<String> = None;
-        let mut opts: Vec<(u8, bool)> = Vec::new();
-        for (k, v) in changes {
-            let v = v.trim();
-            match k.trim().to_lowercase().as_str() {
-                "norm" => header.push(("norm", v.to_string())),
-                "kennzeichen" | "bmk" | "kennzeichenformat" => {
-                    if v.is_empty() || v.contains(char::is_whitespace) {
-                        return out(self, false, format!("Kennzeichen-Format „{v}“: Teile mit „_“ verbunden, ohne Leerzeichen (z. B. knn_pre_upr_din)."), vec![]);
-                    }
-                    if !matches!(v.split('_').next(), Some("man" | "knn" | "nrm" | "bks" | "kbs")) {
-                        return out(
-                            self,
-                            false,
-                            format!("Kennzeichen-Format „{v}“ muss mit man, knn, nrm, bks oder kbs beginnen (von Hand, fortlaufend, je Anlage, nach Blatt und Pfad 101M2, nach Pfad M1012)."),
-                            vec![],
-                        );
-                    }
-                    header.push(("bmk", v.to_string()));
-                }
-                "blattzahl" | "pages" | "seiten" => match v.parse::<i64>() {
-                    Ok(n) if (1..=9999).contains(&n) => header.push(("pages", n.to_string())),
-                    _ => return out(self, false, format!("Blattzahl „{v}“: eine Zahl von 1 bis 9999."), vec![]),
-                },
-                "optionen" | "option" => {
-                    let words: Vec<String> = v.split([' ', ',', ';']).map(str::trim).filter(|w| !w.is_empty()).map(str::to_lowercase).collect();
-                    if let Some(bad) = words.iter().find(|w| !OPTION_WORDS.contains(&w.as_str())) {
-                        return out(self, false, format!("Option „{bad}“ gibt es nicht. Möglich: {}.", OPTION_WORDS.join(", ")), vec![]);
-                    }
-                    // Reihenfolge wie EWF sie schreibt
-                    let ordered: Vec<&str> = OPTION_WORDS.iter().copied().filter(|o| words.iter().any(|w| w == o)).collect();
-                    header.push(("option", ordered.join(" ")));
-                }
-                "hide" => header.push(("hide", v.to_string())),
-                "muster" => {
-                    let std = kxewf::session::pathtags::DEFAULT_PATTERN;
-                    let val = if v == std { "" } else { v };
-                    if !val.is_empty() {
-                        if let Err(e) = kxewf::session::pathtags::check_pattern(val) {
-                            return out(self, false, e, vec![]);
-                        }
-                    }
-                    pattern = Some(val.to_string());
-                }
-                "index" | "leisten" | "kabel" => {
-                    let on = match (k.trim().to_lowercase().as_str(), v.to_lowercase().as_str()) {
-                        ("index", "stabil") | ("leisten", "ganz") | ("kabel", "pfad") => false,
-                        ("index", "neu") | ("leisten", "aufteilen") | ("kabel", "fortlaufend") => true,
-                        _ => return out(self, false, format!("„{k}={v}“ unbekannt: index=stabil|neu, leisten=ganz|aufteilen, kabel=pfad|fortlaufend."), vec![]),
-                    };
-                    let field = match k.trim().to_lowercase().as_str() {
-                        "index" => 0,
-                        "leisten" => 1,
-                        _ => 2,
-                    };
-                    opts.push((field, on));
-                }
-                "profil" | "kennzeichenprofil" => {
-                    let id = kxewf::session::designation::Profile::ALL.iter().find(|p| p.id() == v || p.name().eq_ignore_ascii_case(v)).map(|p| p.id());
-                    match id {
-                        Some(id) => profile = Some(id.to_string()),
-                        None => {
-                            return out(
-                                self,
-                                false,
-                                format!("Profil „{v}“ gibt es nicht. Möglich: {}.", kxewf::session::designation::Profile::ALL.iter().map(|p| p.id()).collect::<Vec<_>>().join(", ")),
-                                vec![],
-                            )
-                        }
-                    }
-                }
-                other => {
-                    return out(self, false, format!("Einstellung „{other}“ gibt es nicht. Möglich: norm, kennzeichen, blattzahl, optionen, hide, profil, muster, index, leisten, kabel."), vec![])
-                }
-            }
-        }
-        // ändert sich im Kopf etwas?
-        let differs = {
-            let p = self.session.as_ref().and_then(|s| s.project()).expect("Projekt offen: weiter oben in dieser Funktion geprüft");
-            header.iter().any(|(k, v)| p.header(k).unwrap_or_default().trim() != v.trim())
+        // check first, then change: a wrong input leaves everything as it was
+        let plan = match pd::plan_settings(changes) {
+            Ok(p) => p,
+            Err(e) => return out(self, false, e, vec![]),
         };
-        let profile_differs = profile
-            .as_ref()
-            .map(|id| self.session.as_ref().map(|s| s.tag_profile.id() != id.as_str()).unwrap_or(false) || self.kp.as_ref().map(|k| k.tag_profile != *id).unwrap_or(true))
-            .unwrap_or(false);
-        let kp_flags = |k: &kxsdk::project::sidecar::KProject| [k.tag_reorder, k.tag_split_strips, k.tag_cables_serial];
-        let rule_differs = pattern.as_ref().is_some_and(|p| self.kp.as_ref().map(|k| k.tag_pattern != *p).unwrap_or(!p.is_empty()))
-            || opts.iter().any(|(f, on)| self.kp.as_ref().map(|k| kp_flags(k)[*f as usize]).unwrap_or(false) != *on);
+        let s = self.session.as_ref().expect("schema open: checked above");
+        let differs = plan.header_differs(s.project().expect("project open: checked above"));
+        let profile_differs = plan.profile_differs(s, self.kp.as_ref());
+        let rule_differs = plan.rule_differs(self.kp.as_ref());
         if !differs && !profile_differs && !rule_differs {
             return out(self, true, "Einstellungen: nichts zu ändern.", vec![]);
         }
@@ -743,45 +430,30 @@ impl Workspace {
         if differs || rule_differs {
             self.checkpoint();
         }
-        if rule_differs || (differs && header.iter().any(|(k, _)| *k == "bmk")) {
-            // Pfadregel-Teile im Sidecar gehören zum selben Schritt
+        if rule_differs || (differs && plan.sets_format()) {
+            // parts of the path rule in the sidecar belong to the same step
             ensure_kp(self);
             self.mark_side();
             if let Some(kp) = self.kp.as_mut() {
-                if let Some(p) = &pattern {
-                    kp.tag_pattern = p.clone();
-                }
-                for (f, on) in &opts {
-                    match f {
-                        0 => kp.tag_reorder = *on,
-                        1 => kp.tag_split_strips = *on,
-                        _ => kp.tag_cables_serial = *on,
-                    }
-                }
+                plan.apply_rule(kp);
             }
         }
         if differs {
-            let p = self.session.as_mut().and_then(|s| s.project_mut()).expect("Projekt offen: weiter oben in dieser Funktion geprüft");
-            if let Some(h) = p.main_mut().section_mut("HEADER") {
-                for (k, v) in &header {
-                    h.set(k, v);
-                }
-            }
-            p.mark_modified();
+            plan.apply_header(self.session.as_mut().and_then(|s| s.project_mut()).expect("project open: checked above"));
             self.touch_all();
         }
-        // Kopf `bmk` und Schalter der Pfadregel stimmen überein; ändert sich die Regel, gilt sie gleich
+        // header `bmk` and the switch of the path rule agree; when the rule changes, it applies at once
         let mut renamed = 0;
         if differs || rule_differs {
-            // ein eigenes Muster bestimmt, welche Art im Kopf steht (Buchstabe vorne = kbs), damit EWF dasselbe liest
-            if let Some(p) = pattern.as_ref().filter(|p| !p.is_empty()) {
+            // an own pattern decides the kind in the header (letter first = kbs), so EWF reads the same
+            if let Some(p) = plan.pattern.as_ref().filter(|p| !p.is_empty()) {
                 if kxewf::session::pathtags::mode_pattern(&self.tag_mode()).is_some() {
                     crate::commands::set_tag_mode_header(self, if p.starts_with("{bk}") { "kbs" } else { "bks" });
                 }
             }
             let on = kxewf::session::pathtags::mode_pattern(&self.tag_mode()).is_some();
             if let Some(kp) = self.kp.as_mut() {
-                if header.iter().any(|(k, _)| *k == "bmk") {
+                if plan.sets_format() {
                     kp.tag_rule = if on { "pfad".into() } else { String::new() };
                 }
             }
@@ -797,7 +469,7 @@ impl Workspace {
                 }
             }
         }
-        if let Some(id) = profile {
+        if let Some(id) = plan.profile.clone() {
             if let Some(s) = self.session.as_mut() {
                 s.tag_profile = kxewf::session::designation::Profile::from_id(&id);
             }
@@ -809,7 +481,7 @@ impl Workspace {
             }
         }
         let ch = if differs || rule_differs { all_pages(self) } else { vec![] };
-        let mut names: Vec<String> = header.iter().map(|(k, v)| format!("{k} = {}", if v.is_empty() { "–" } else { v })).collect();
+        let mut names = plan.names();
         if rule_differs {
             names.push(format!("Pfadregel {}", self.tag_pattern()));
         }
@@ -818,8 +490,8 @@ impl Workspace {
     }
 }
 
-/// Einstellungen als Befehl (die Befehlszeile und die KI rufen es auf; kein Menüband-Befehl). Ohne Argument die
-/// Werte als Meldung, sonst `norm=DIN EN 61346;kennzeichen=knn_pre_upr_din;blattzahl=999;optionen=snap grid;hide=;profil=81346-2009`.
+/// Settings as a command (the command line and the AI call it; no ribbon command). Without an argument the values
+/// as a message, otherwise `norm=DIN EN 61346;kennzeichen=knn_pre_upr_din;blattzahl=999;optionen=snap grid;hide=;profil=81346-2009`.
 pub fn proj_settings(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     if w.session.is_none() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
@@ -827,28 +499,9 @@ pub fn proj_settings(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let args = parse_args(arg);
     if args.is_empty() {
         let s = w.project_settings();
-        let tag = match s.tag_mode.as_str() {
-            "knn" => "fortlaufend",
-            "nrm" => "je Anlage",
-            "bks" | "kbs" => "nach Blatt und Pfad",
-            _ => "von Hand",
-        };
-        return out(
-            w,
-            true,
-            format!(
-                "Einstellungen: Norm {}, Kennzeichen {} ({tag}), höchstes Blatt {}, Optionen {}, Buchstaben {}",
-                if s.norm.is_empty() { "–" } else { &s.norm },
-                s.tag_format,
-                s.max_pages,
-                s.options.join(" "),
-                s.tag_profile
-            ),
-            vec![],
-        );
+        return out(w, true, pd::settings_summary(&s), vec![]);
     }
-    if let Some((k, _)) = args.iter().find(|(k, _)| k.is_empty()) {
-        let _ = k;
+    if args.iter().any(|(k, _)| k.is_empty()) {
         return out(w, false, "Einstellungen: Angaben als „schlüssel=wert“, durch „;“ getrennt.", vec![]);
     }
     w.project_settings_set(&args)
