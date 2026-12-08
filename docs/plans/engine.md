@@ -26,7 +26,7 @@ index) and stores (EWF, kloxy) → rendering (draw list, PDF, SVG, DXF).
 | ENG-E3 | Domain interface: tool and command registry, functions without coordinates (`connect`, place by path, typicals by role) | benchmark better than E0 in rounds and findings | done |
 | ENG-E4 | Scripts: `kxscript` (QuickJS), `run_script`, generated type file, `open_page` | multi-step tasks in one round | done; benchmark run with task 9 open |
 | ENG-E5 | Own format: `kxstore` with EWF and kloxy, choose on create, convert both ways, parity tests | same operations give the same model and picture in both formats | open (after DAY and ENG-E6) |
-| ENG-E6 | Speed and crate cut: incremental derived data, parallel readers, `msrender` split, generated UI interface | performance budgets met | open |
+| ENG-E6 | Speed: incremental derived data, parallel readers, generated UI interface (crate cut moves to ARCH-4) | performance budgets met | open |
 
 ## Parity tests
 
