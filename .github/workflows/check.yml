@@ -1,10 +1,9 @@
 # The same check as locally (`cargo xtask check`) on a clean Windows machine. main is already guarded locally by the
 # merge gate; this run catches what only shows on a fresh checkout (missing files, untracked dependencies).
+# Started by hand only (Actions tab or `gh workflow run check`): runs cost GitHub minutes.
 name: check
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
     inputs:
       deep:

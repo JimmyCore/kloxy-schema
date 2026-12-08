@@ -1,6 +1,7 @@
 ---
 title: One task runner, a merge gate, CI on GitHub and automatic cleanup
-status: accepted
+status: superseded
+superseded-by: 2026-12-08-ci-on-request.md
 ---
 
 ## Context
