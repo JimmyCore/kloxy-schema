@@ -2,6 +2,7 @@
 
 use super::agents::{Agent, Item, Status, Who};
 use super::flow::{Card, Mode};
+use super::register::{self, tool_word};
 use crate::workspace::Workspace;
 use msai::{Message, Part};
 use msproject::agent_tools::{self as tools, ToolCtx};
@@ -558,7 +559,7 @@ impl Workspace {
     /// Handles neuer Leitungen und Punkte, ohne das Blatt neu zu lesen. Das Protokoll eines Auftrags (`conversation`)
     /// ist damit die Liste seiner Operationen.
     pub(crate) fn run_logged(&mut self, si: usize, name: &str, input: &serde_json::Value) -> Result<(serde_json::Value, String), String> {
-        let tx = if super::flow::READ_TOOLS.contains(&name) { None } else { self.session.as_ref().map(|s| s.begin()) };
+        let tx = if register::reads(name) { None } else { self.session.as_ref().map(|s| s.begin()) };
         // der laufende Schritt des Nutzers endet hier: die Änderung der KI gehört nicht hinein (Etappe E2.3c-3)
         let paused = if tx.is_some() { self.pause_step() } else { None };
         let had_proposal = self.ai.proposal.is_some();
@@ -598,42 +599,22 @@ impl Workspace {
     }
 
     pub(crate) fn run_tool(&mut self, si: usize, name: &str, input: &serde_json::Value) -> Result<(serde_json::Value, String), String> {
-        match name {
-            "make_plan" => {
-                let steps = super::plan::parse_steps_paged(input)?;
-                let n = steps.len();
-                let s = &mut self.ai.sessions[si];
-                s.plan_pages = steps.iter().map(|(_, p)| *p).collect();
-                s.plan = steps.into_iter().map(|(t, _)| (t, false)).collect();
-                return Ok((serde_json::json!({"ok": true, "steps": n, "next": "Hake erledigte Schritte mit plan_step ab."}), format!("Plan mit {n} Schritten")));
+        if super::dispatch::DISPATCH_TOOLS.contains(&name) {
+            let may = self.ai.agents.get(self.ai.sessions[si].agent).is_some_and(|a| a.perms.dispatch);
+            if !may {
+                return Err("Dieses Werkzeug hat nur die Zentrale.".into());
             }
-            "ask_user" => return Err("ask_user läuft über den Ablauf (Karte), nicht als Werkzeug.".into()),
-            "list_typicals" => return self.ai_list_typicals(si),
-            n if super::dispatch::DISPATCH_TOOLS.contains(&n) => {
-                let may = self.ai.agents.get(self.ai.sessions[si].agent).is_some_and(|a| a.perms.dispatch);
-                if !may {
-                    return Err("Dieses Werkzeug hat nur die Zentrale.".into());
-                }
-                return self.dispatch_tool(si, n, input);
+            return self.dispatch_tool(si, name, input);
+        }
+        // Ablauf (Rückfrage, Plan, Typicals lesen): in jedem Modus und jedem Bereich
+        if register::info(name).is_some_and(|i| i.need == msproject::sdk::Need::Any) {
+            if let Some(r) = register::run(self, si, name, input) {
+                return r;
             }
-            "plan_step" => {
-                let step = input.get("step").and_then(|v| v.as_u64()).ok_or("Parameter 'step' fehlt (Nummer ab 1)")? as usize;
-                let done = input.get("status").and_then(|v| v.as_str()).map(|v| v != "offen").unwrap_or(true);
-                let s = &mut self.ai.sessions[si];
-                let line = super::plan::mark(&mut s.plan, step, done)?;
-                let (d, n) = super::plan::progress(&s.plan);
-                let text = super::plan::text(&s.plan);
-                if let Some(m) = s.msgs.iter_mut().rev().find(|m| m.who == Who::Agent && m.text.starts_with("Plan:\n")) {
-                    m.text = text;
-                }
-                let next = if d == n { "Alle Schritte erledigt: prüfe mit check_consistency und schliesse mit dem Bericht." } else { "Weiter mit dem nächsten offenen Schritt." };
-                return Ok((serde_json::json!({"ok": true, "done": d, "steps": n, "next": next}), line));
-            }
-            _ => {}
         }
         // Fragen und Planen ändern nichts am Schema
         let mode = self.ai.sessions[si].mode;
-        if !mode.draws() && !super::flow::READ_TOOLS.contains(&name) {
+        if !mode.draws() && !register::reads(name) {
             let hint = if mode == Mode::Plan { "Schreibe den Plan mit make_plan; nach der Freigabe darfst du zeichnen." } else { "Antworte nur; der Nutzer kann den Modus umstellen." };
             return Err(format!("Im Modus „{}“ wird nichts gezeichnet. {hint}", mode.label()));
         }
@@ -643,20 +624,13 @@ impl Workspace {
         if name == "run_command" {
             return self.ai_run_command(si, input);
         }
-        if name == "build_typicals" {
-            return self.ai_build_typicals(si, input);
-        }
+        // die Suche mit Firmenordner und Begleitdatei statt der in msproject (gleiche Eingabe)
         if name == "search_symbols" {
             return self.ai_search_symbols(si, input);
         }
-        if super::symbols::SYMBOL_TOOLS.contains(&name) {
-            return self.ai_symbol_tool(name, input);
-        }
-        if super::articles::ARTICLE_TOOLS.contains(&name) {
-            return self.ai_article_tool(name, input);
-        }
-        if super::lists::LIST_TOOLS.contains(&name) {
-            return self.ai_list_tool(si, name, input);
+        // Werkzeuge der Laufzeit (Typicals, Bibliotheken, Artikel, Listen), sonst die auf dem Schema
+        if let Some(r) = register::run(self, si, name, input) {
+            return r;
         }
         let session_id = self.owner_of(si);
         let s = &self.ai.sessions[si];
@@ -905,55 +879,4 @@ fn web_steps(m: &Message) -> Vec<Item> {
         v.push(Item { warn: false, text: line });
     }
     v
-}
-
-/// Name eines Werkzeugs der KI im Verlauf (der Nutzer liest Deutsch, nicht die Namen der Schnittstelle).
-pub(crate) fn tool_word(name: &str) -> &str {
-    match name {
-        "list_pages" => "Blätter",
-        "get_page" => "Blatt lesen",
-        "add_page" => "Neues Blatt",
-        "build_typicals" => "Typicals",
-        "list_typicals" => "Typicals lesen",
-        "list_plants" => "Anlagen lesen",
-        "list_symbol_libraries" => "Bibliotheken",
-        "preview_symbol_import" => "Einlesen prüfen",
-        "import_symbols" => "Symbole einlesen",
-        "export_symbols" => "Symbole ausgeben",
-        "search_article_master" => "Artikel suchen",
-        "add_article" => "Artikel anlegen",
-        "edit_article" => "Artikel ändern",
-        "delete_articles" => "Artikel löschen",
-        "take_project_articles" => "Artikel aus Projekt",
-        "export_articles" => "Artikel ausgeben",
-        "preview_price_list" => "Preisliste ansehen",
-        "import_price_list" => "Preisliste einlesen",
-        "read_list" => "Liste lesen",
-        "set_list_cells" => "Liste ändern",
-        "add_list_sheets" => "Listenblatt",
-        "export_lists" => "Listen ausgeben",
-        "copy_pages" => "Blätter kopieren",
-        "delete_pages" => "Blätter löschen",
-        "search_symbols" => "Symbole suchen",
-        "get_symbol" => "Symbol",
-        "place_symbol" => "Symbol setzen",
-        "draw_wire" => "Leitung",
-        "connect" => "Verbinden",
-        "add_junction" => "Verbindungspunkt",
-        "add_text" | "set_text" => "Text",
-        "add_link" => "Verweis",
-        "set_device_tag" => "Kennzeichen",
-        "move_objects" => "Verschieben",
-        "delete_objects" => "Löschen",
-        "list_field_devices" => "Feldgeräte",
-        "place_field_feeder" => "Feldabgang",
-        "check_consistency" => "Prüfung",
-        "check_standard" => "Firmenstandard",
-        "fix_standard" => "Firmenstandard korrigieren",
-        "make_plan" | "plan_step" => "Plan",
-        "ask_user" => "Rückfrage",
-        "run_agents" => "Unteraufträge",
-        "run_command" => "Befehl",
-        _ => name,
-    }
 }

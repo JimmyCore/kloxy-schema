@@ -109,37 +109,26 @@ impl Card {
     }
 }
 
-/// Werkzeuge, die nur lesen oder den Ablauf steuern; alle anderen ändern das Schema.
-pub(crate) const READ_TOOLS: [&str; 18] = [
-    "page_styles",
-    "list_pages",
-    "get_page",
-    "search_symbols",
-    "get_symbol",
-    "check_consistency",
-    "check_standard",
-    "list_field_devices",
-    "make_plan",
-    "plan_step",
-    "ask_user",
-    "list_typicals",
-    "list_plants",
-    "list_symbol_libraries",
-    "preview_symbol_import",
-    "search_article_master",
-    "preview_price_list",
-    "read_list",
-];
+/// Eingabe von `ask_user`.
+#[derive(Deserialize, schemars::JsonSchema)]
+pub(crate) struct AskUser {
+    /// die Frage, kurz und gezielt
+    pub question: String,
+    /// mögliche Antworten, z. B. ['1~', '3~']
+    #[serde(default)]
+    #[schemars(length(max = 6))]
+    pub options: Vec<String>,
+    /// mehrere Antworten erlaubt
+    #[serde(default)]
+    pub multi: bool,
+}
 
 /// Rückfrage aus der Eingabe von `ask_user`.
 pub(crate) fn parse_question(id: &str, input: &Value) -> Result<Card, String> {
-    let q = input.get("question").and_then(|v| v.as_str()).map(str::trim).filter(|t| !t.is_empty()).ok_or("Parameter 'question' fehlt")?;
-    let options: Vec<String> = input
-        .get("options")
-        .and_then(|v| v.as_array())
-        .map(|a| a.iter().filter_map(|o| o.as_str()).map(|o| o.trim().chars().take(60).collect::<String>()).filter(|o| !o.is_empty()).take(6).collect())
-        .unwrap_or_default();
-    Ok(Card::Question { id: id.to_string(), question: q.chars().take(500).collect(), options, multi: input.get("multi").and_then(|v| v.as_bool()).unwrap_or(false) })
+    let a: AskUser = msproject::sdk::read_args(input)?;
+    let q = Some(a.question.trim()).filter(|t| !t.is_empty()).ok_or("Parameter 'question' fehlt")?;
+    let options: Vec<String> = a.options.iter().map(|o| o.trim().chars().take(60).collect::<String>()).filter(|o| !o.is_empty()).take(6).collect();
+    Ok(Card::Question { id: id.to_string(), question: q.chars().take(500).collect(), options, multi: a.multi })
 }
 
 /// Antwort des Nutzers auf eine Karte.
@@ -345,9 +334,10 @@ mod tests {
 
     #[test]
     fn questions_are_read_and_limited() {
-        let c = parse_question("t1", &json!({"question": " 1~ oder 3~? ", "options": ["1~", " 3~ ", "", 4]})).unwrap();
+        let c = parse_question("t1", &json!({"question": " 1~ oder 3~? ", "options": ["1~", " 3~ ", ""]})).unwrap();
         assert_eq!(c, Card::Question { id: "t1".into(), question: "1~ oder 3~?".into(), options: vec!["1~".into(), "3~".into()], multi: false });
         assert!(parse_question("t", &json!({"question": "  "})).is_err());
+        assert_eq!(parse_question("t", &json!({"question": "?", "options": [4]})).unwrap_err(), "Falscher Wert (integer `4`), erwartet ein Text");
         assert_eq!(c.need(), "Rückfrage");
     }
 

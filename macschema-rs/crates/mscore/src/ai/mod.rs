@@ -21,6 +21,7 @@ pub mod lists;
 pub mod plan;
 pub mod pointer;
 pub mod prompt;
+pub(crate) mod register;
 pub mod runner;
 pub mod snapshot;
 pub mod symbols;
@@ -28,25 +29,6 @@ pub mod tasks;
 pub mod team;
 pub mod typicals;
 pub mod voice;
-
-pub(crate) mod parallel {
-    /// Was ein Helfer darf: lesen und hinzufügen (nur der Systemprompt-Teil „Helfer“ nutzt das).
-    pub(crate) const HELPER_TOOLS: [&str; 13] = [
-        "get_page",
-        "search_symbols",
-        "get_symbol",
-        "place_symbol",
-        "draw_wire",
-        "connect",
-        "add_junction",
-        "add_text",
-        "add_link",
-        "set_device_tag",
-        "list_field_devices",
-        "place_field_feeder",
-        "check_standard",
-    ];
-}
 
 use agents::{ChatSession, Store};
 use msproject::agent_tools::Proposal;

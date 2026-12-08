@@ -2,24 +2,69 @@
 //! steht, und hakt Schritte mit `plan_step` ab. Der Plan ändert nichts am Dokument; er macht die Arbeit des
 //! Agenten für den Nutzer sichtbar und zeigt am Ende, was offen blieb.
 
-use serde_json::Value;
+use schemars::JsonSchema;
+use serde::Deserialize;
 
 pub(crate) const MIN_STEPS: usize = 2;
 pub(crate) const MAX_STEPS: usize = 10;
 
-/// Schritte aus `{"steps": ["…", …]}` oder `{"steps": [{"text": "…", "page": 12}, …]}`: 2 bis 10, nicht leer,
-/// höchstens 200 Zeichen; das Blatt ist freiwillig.
-pub(crate) fn parse_steps_paged(input: &Value) -> Result<Vec<(String, Option<i64>)>, String> {
-    let arr = input.get("steps").and_then(|s| s.as_array()).ok_or("Parameter 'steps' fehlt (Liste von Schritten)")?;
-    if arr.len() < MIN_STEPS || arr.len() > MAX_STEPS {
-        return Err(format!("{MIN_STEPS} bis {MAX_STEPS} Schritte angeben (es waren {}). Ein Plan für einen einzigen Schritt ist unnötig.", arr.len()));
+/// Eingabe von `make_plan`.
+#[derive(Deserialize, JsonSchema)]
+pub(crate) struct MakePlan {
+    #[schemars(with = "Vec<StepSchema>", length(min = 2, max = 10))]
+    pub steps: Vec<StepIn>,
+}
+
+/// Ein Schritt: als Text oder mit Blatt (Modelle schreiben beides).
+#[derive(Deserialize)]
+#[serde(untagged)]
+pub(crate) enum StepIn {
+    Text(String),
+    Paged {
+        text: String,
+        #[serde(default)]
+        page: Option<i64>,
+    },
+}
+
+// So sieht das Modell einen Schritt. (nur Schema; Kommentar mit // geht nicht ins Schema)
+#[derive(JsonSchema)]
+#[allow(dead_code)] // nur Schema
+struct StepSchema {
+    /// z. B. 'Vorlaufpumpe 1~ als Abgang bei x=400 setzen'
+    text: String,
+    /// Blatt des Schritts
+    page: Option<i64>,
+}
+
+/// Eingabe von `plan_step`.
+#[derive(Deserialize, JsonSchema)]
+pub(crate) struct PlanStep {
+    /// Nummer des Schritts ab 1
+    pub step: usize,
+    /// ohne Angabe: erledigt
+    #[serde(default)]
+    pub status: Option<StepStatus>,
+}
+
+#[derive(Deserialize, JsonSchema, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum StepStatus {
+    Erledigt,
+    Offen,
+}
+
+/// Die Schritte des Plans: 2 bis 10, nicht leer, höchstens 200 Zeichen; das Blatt ist freiwillig.
+pub(crate) fn steps_of(a: &MakePlan) -> Result<Vec<(String, Option<i64>)>, String> {
+    let n = a.steps.len();
+    if !(MIN_STEPS..=MAX_STEPS).contains(&n) {
+        return Err(format!("{MIN_STEPS} bis {MAX_STEPS} Schritte angeben (es waren {n}). Ein Plan für einen einzigen Schritt ist unnötig."));
     }
     let mut out = Vec::new();
-    for (i, s) in arr.iter().enumerate() {
+    for (i, s) in a.steps.iter().enumerate() {
         let (text, page) = match s {
-            Value::String(t) => (t.as_str(), None),
-            Value::Object(o) => (o.get("text").and_then(|v| v.as_str()).unwrap_or(""), o.get("page").and_then(|v| v.as_i64())),
-            _ => ("", None),
+            StepIn::Text(t) => (t.as_str(), None),
+            StepIn::Paged { text, page } => (text.as_str(), *page),
         };
         let t = Some(text.trim()).filter(|t| !t.is_empty()).ok_or_else(|| format!("Schritt {} ist leer", i + 1))?;
         out.push((t.chars().take(200).collect(), page));
@@ -33,21 +78,6 @@ pub(crate) fn pages_named(pages: &[Option<i64>]) -> usize {
     v.sort_unstable();
     v.dedup();
     v.len()
-}
-
-/// Schritte ohne Blatt (für ältere Aufrufe und Tests).
-#[allow(dead_code)]
-pub(crate) fn parse_steps(input: &Value) -> Result<Vec<String>, String> {
-    let arr = input.get("steps").and_then(|s| s.as_array()).ok_or("Parameter 'steps' fehlt (Liste von Schritten)")?;
-    if arr.len() < MIN_STEPS || arr.len() > MAX_STEPS {
-        return Err(format!("{MIN_STEPS} bis {MAX_STEPS} Schritte angeben (es waren {}). Ein Plan für einen einzigen Schritt ist unnötig.", arr.len()));
-    }
-    let mut out = Vec::new();
-    for (i, s) in arr.iter().enumerate() {
-        let t = s.as_str().map(str::trim).filter(|t| !t.is_empty()).ok_or_else(|| format!("Schritt {} ist leer", i + 1))?;
-        out.push(t.chars().take(200).collect());
-    }
-    Ok(out)
 }
 
 /// Der Plan als Chat-Text: ☐ offen, ✓ erledigt.
@@ -80,13 +110,17 @@ mod tests {
 
     #[test]
     fn steps_are_checked() {
-        assert_eq!(parse_steps(&json!({"steps": ["A", " B "]})).unwrap(), vec!["A", "B"]);
-        assert!(parse_steps(&json!({})).unwrap_err().contains("'steps'"));
-        assert!(parse_steps(&json!({"steps": ["nur einer"]})).unwrap_err().contains("2 bis 10"));
-        assert!(parse_steps(&json!({"steps": (0..11).map(|i| i.to_string()).collect::<Vec<_>>()})).is_err());
-        assert_eq!(parse_steps(&json!({"steps": ["A", "  "]})).unwrap_err(), "Schritt 2 ist leer");
+        let parse = |v: serde_json::Value| msproject::sdk::read_args::<MakePlan>(&v).and_then(|a| steps_of(&a));
+        assert_eq!(parse(json!({"steps": ["A", {"text": " B ", "page": 12}]})).unwrap(), vec![("A".to_string(), None), ("B".to_string(), Some(12))]);
+        assert_eq!(parse(json!({})).unwrap_err(), "Parameter 'steps' fehlt");
+        assert!(parse(json!({"steps": ["nur einer"]})).unwrap_err().contains("2 bis 10"));
+        assert!(parse(json!({"steps": (0..11).map(|i| i.to_string()).collect::<Vec<_>>()})).is_err());
+        assert_eq!(parse(json!({"steps": ["A", "  "]})).unwrap_err(), "Schritt 2 ist leer");
         let long = "x".repeat(300);
-        assert_eq!(parse_steps(&json!({"steps": [long, "B"]})).unwrap()[0].chars().count(), 200);
+        assert_eq!(parse(json!({"steps": [long, "B"]})).unwrap()[0].0.chars().count(), 200);
+        let s = msproject::sdk::schema_of::<MakePlan>();
+        assert_eq!(s["properties"]["steps"]["items"]["required"], json!(["text"]), "{s}");
+        assert_eq!(s["properties"]["steps"]["maxItems"], 10, "{s}");
     }
 
     #[test]

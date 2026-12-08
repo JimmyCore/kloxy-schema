@@ -10,16 +10,14 @@
 //!   auf Schreibrecht“) statt einen Fehler zu bekommen; nach Übernehmen oder Verwerfen laufen seine Aufrufe weiter.
 
 use super::agents::{ChatSession, Status, Who};
-use super::flow::{Card, Mode, READ_TOOLS};
+use super::flow::{Card, Mode};
+use super::register;
 use crate::workspace::Workspace;
 use msai::{Message, Part};
 use serde_json::{json, Value};
 
 /// Höchstens so viele Unteraufträge in einem Aufruf.
 pub(crate) const MAX_CHILDREN: usize = 4;
-/// Was ein Unterauftrag mit Bereich ausser Lesen tun darf: nur hinzufügen.
-/// `connect` nennt keine Koordinaten: sein Weg bleibt nahe an den beiden Anschlüssen und meidet, was schon steht.
-pub(crate) const ADD_TOOLS: [&str; 8] = ["place_symbol", "draw_wire", "connect", "add_junction", "add_text", "add_link", "set_device_tag", "place_field_feeder"];
 /// Platz eines Feldabgangs um seine Klemmenlinie: links, unten, rechts, oben (aus der egui-App).
 const FEEDER_SPACE: [f64; 4] = [40.0, 150.0, 170.0, 30.0];
 
@@ -34,12 +32,13 @@ pub(crate) struct Sub {
 
 /// Werkzeuge, die das Schema nicht ändern und den Ablauf nicht anhalten.
 pub(crate) fn writes(name: &str) -> bool {
-    !READ_TOOLS.contains(&name) && !matches!(name, "run_agents" | "ask_user") && !super::dispatch::DISPATCH_TOOLS.contains(&name)
+    !register::reads(name) && name != "run_agents" && !super::dispatch::DISPATCH_TOOLS.contains(&name)
 }
 
-/// Ein Aufruf eines Unterauftrags mit Bereich: nur lesen und hinzufügen, nur im Bereich.
+/// Ein Aufruf eines Unterauftrags mit Bereich: nur lesen und hinzufügen (`Team::Add` im Register; `connect` nennt
+/// keine Koordinaten, sein Weg bleibt nahe an den beiden Anschlüssen und meidet, was schon steht), nur im Bereich.
 pub(crate) fn check_area_call(area: [f64; 4], name: &str, input: &Value) -> Result<(), String> {
-    if !READ_TOOLS.contains(&name) && !ADD_TOOLS.contains(&name) {
+    if !register::in_area(name) {
         return Err("Mit eigenem Bereich darfst du nur lesen und hinzufügen. Löschen, Verschieben, Befehle und neue Blätter macht der Auftraggeber; schreib es in deinen Bericht.".into());
     }
     // ein Pfad allein lässt sich hier nicht gegen den Bereich prüfen

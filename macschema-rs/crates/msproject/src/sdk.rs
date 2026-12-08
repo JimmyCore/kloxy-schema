@@ -29,12 +29,27 @@ pub enum Need {
     DrawOrTag,
 }
 
+/// Was Helfer eines Teams (`run_agents`) mit einem Werkzeug dürfen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Team {
+    /// nur der Hauptagent
+    #[default]
+    No,
+    /// auch Helfer (lesen)
+    Read,
+    /// auch Helfer, und mit eigenem Bereich: es fügt nur hinzu (geprüft gegen den Bereich)
+    Add,
+}
+
 /// Ein Werkzeug im Register.
 pub struct Spec<'c, C: ?Sized> {
     pub name: &'static str,
     /// Beschreibung für das Modell (Was, wann nehmen, was es liefert)
     pub doc: String,
     pub need: Need,
+    /// Name im Verlauf, den der Nutzer liest („Leitung“, „Symbole suchen“)
+    pub word: &'static str,
+    pub team: Team,
     schema: fn() -> Value,
     run: Run<'c, C>,
 }
@@ -45,7 +60,29 @@ type Run<'c, C> = Box<dyn Fn(&mut C, &Value) -> ToolResult + 'c>;
 impl<'c, C: ?Sized + 'c> Spec<'c, C> {
     /// Ein Werkzeug mit Argumenttyp `A`: Schema und Lesen der Argumente kommen aus dem Typ.
     pub fn new<A: DeserializeOwned + JsonSchema + 'static>(name: &'static str, doc: impl Into<String>, need: Need, run: fn(&mut C, A) -> ToolResult) -> Self {
-        Spec { name, doc: doc.into(), need, schema: schema_of::<A>, run: Box::new(move |c, v| run(c, read_args::<A>(v)?)) }
+        Spec { name, doc: doc.into(), need, word: name, team: Team::No, schema: schema_of::<A>, run: Box::new(move |c, v| run(c, read_args::<A>(v)?)) }
+    }
+
+    /// Name im Verlauf.
+    pub fn word(mut self, word: &'static str) -> Self {
+        self.word = word;
+        self
+    }
+
+    /// Was Helfer damit dürfen.
+    pub fn team(mut self, team: Team) -> Self {
+        self.team = team;
+        self
+    }
+
+    /// Liest es nur (oder steuert den Ablauf)? Dann braucht es keinen Vorschlag und geht auch im Modus Fragen.
+    pub fn reads(&self) -> bool {
+        matches!(self.need, Need::Any | Need::Read)
+    }
+
+    /// Das Wesentliche ohne Ausführung, für Listen, die nur nachschlagen.
+    pub fn info(&self) -> Info {
+        Info { name: self.name, need: self.need, word: self.word, team: self.team }
     }
 
     /// Eigenschaften und Pflichtfelder der Argumente, wie die Anbieter sie erwarten (`properties`, `required`).
@@ -66,6 +103,21 @@ impl<'c, C: ?Sized + 'c> Spec<'c, C> {
             Need::Draw => draw,
             Need::DrawOrTag => draw || tag,
         }
+    }
+}
+
+/// Name, Recht, Wort und Team eines Werkzeugs (ohne Ausführung, `'static`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Info {
+    pub name: &'static str,
+    pub need: Need,
+    pub word: &'static str,
+    pub team: Team,
+}
+
+impl Info {
+    pub fn reads(&self) -> bool {
+        matches!(self.need, Need::Any | Need::Read)
     }
 }
 

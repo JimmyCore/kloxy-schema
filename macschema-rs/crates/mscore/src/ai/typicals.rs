@@ -35,6 +35,41 @@ pub struct Part {
     pub feldgeraet: String,
 }
 
+/// Eingabe von `build_typicals`.
+#[derive(Deserialize, schemars::JsonSchema)]
+pub(crate) struct BuildTypicals {
+    #[schemars(with = "Vec<ItemSchema>", length(min = 1, max = 16))]
+    pub items: Vec<ItemIn>,
+    /// Titel eines neuen Blatts, auf das gezeichnet wird
+    #[serde(default)]
+    pub new_page: Option<String>,
+    /// bestehendes Blatt; ohne Angabe das des Auftrags
+    #[serde(default)]
+    pub page: Option<i64>,
+}
+
+/// Ein Typical der Liste: nur der Name oder mit Zweck (Modelle schreiben beides).
+#[derive(Deserialize)]
+#[serde(untagged)]
+pub(crate) enum ItemIn {
+    Name(String),
+    Full {
+        typical: String,
+        #[serde(default)]
+        label: String,
+    },
+}
+
+// So sieht das Modell ein Typical der Liste. (nur Schema; Kommentar mit // geht nicht ins Schema)
+#[derive(schemars::JsonSchema)]
+#[allow(dead_code)] // nur Schema
+struct ItemSchema {
+    /// Name aus list_typicals, z. B. 'Pumpe 3~' oder 'Fühler PT100'
+    typical: String,
+    /// wofür, z. B. 'Vorlaufpumpe'
+    label: Option<String>,
+}
+
 fn t(name: &str, desc: &str, alias: &[&str], kit: &str) -> Typical {
     Typical { name: name.into(), beschreibung: desc.into(), alias: alias.iter().map(|a| a.to_string()).collect(), teile: vec![Part { paket: kit.into(), feldgeraet: String::new() }] }
 }
@@ -153,16 +188,14 @@ impl Workspace {
         ))
     }
 
-    /// `build_typicals {items: [{typical, label?}], new_page?, page?}`: siehe Modulkopf.
-    pub(crate) fn ai_build_typicals(&mut self, si: usize, input: &Value) -> Result<(Value, String), String> {
-        let items: Vec<(String, String)> = input
-            .get("items")
-            .and_then(|v| v.as_array())
-            .ok_or("Parameter 'items' fehlt (Liste von Typicals)")?
+    /// `build_typicals`: siehe Modulkopf.
+    pub(crate) fn ai_build_typicals(&mut self, si: usize, a: BuildTypicals) -> Result<(Value, String), String> {
+        let items: Vec<(String, String)> = a
+            .items
             .iter()
             .map(|it| match it {
-                Value::String(s) => (s.trim().to_string(), String::new()),
-                _ => (it.get("typical").and_then(|v| v.as_str()).unwrap_or("").trim().to_string(), it.get("label").and_then(|v| v.as_str()).unwrap_or("").trim().to_string()),
+                ItemIn::Name(s) => (s.trim().to_string(), String::new()),
+                ItemIn::Full { typical, label } => (typical.trim().to_string(), label.trim().to_string()),
             })
             .filter(|(t, _)| !t.is_empty())
             .collect();
@@ -204,10 +237,10 @@ impl Workspace {
         }
         // neues Blatt (Formular wie das Blatt des Auftrags)
         let mut lines: Vec<String> = Vec::new();
-        if let Some(title) = input.get("new_page").and_then(|v| v.as_str()).map(str::trim).filter(|t| !t.is_empty()) {
+        if let Some(title) = a.new_page.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
             let (_, l) = self.run_tool(si, "add_page", &json!({ "title": title }))?;
             lines.push(l);
-        } else if let Some(p) = input.get("page").and_then(|v| v.as_i64()) {
+        } else if let Some(p) = a.page {
             if self.session.as_ref().and_then(|s| s.doc(p)).is_none() && self.session.as_mut().is_some_and(|s| s.ensure_loaded(p).is_err()) {
                 return Err(format!("Blatt {p} gibt es nicht."));
             }

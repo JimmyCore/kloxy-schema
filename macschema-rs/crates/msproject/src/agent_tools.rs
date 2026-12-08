@@ -65,7 +65,7 @@ pub fn sym_hit_json(s: &SymInfo, fach: &str, own: bool, family: Option<&crate::s
 }
 
 pub use crate::sdk::ToolResult;
-use crate::sdk::{Need, NoArgs, Spec};
+use crate::sdk::{Need, NoArgs, Spec, Team};
 
 fn r1(x: f64) -> f64 {
     (x * 10.0).round() / 10.0
@@ -107,127 +107,127 @@ impl ToolCtx<'_> {
 /// (`args`) und Ausführung. Die Werkzeugliste der KI entsteht daraus.
 pub fn tools<'a>() -> Vec<Spec<'a, ToolCtx<'a>>> {
     vec![
-        Spec::new("list_pages", "Listet alle Blätter des Projekts (Nummer und Titel).", Need::Read, list_pages),
+        Spec::new("list_pages", "Listet alle Blätter des Projekts (Nummer und Titel).", Need::Read, list_pages).word("Blätter"),
         Spec::new(
             "get_page",
             "Liefert den Inhalt eines Blatts: Papier, Zeichenrahmen ('frame'), gesperrte Formularteile ('locked'), Geräte mit Handle, Kennzeichen, Rahmen und Anschlusspunkten, Leitungen und Texte. Jede Leitung nennt unter 'ends', woran ihr Leiter an beiden Enden hängt ('-K1:13', 'Punkt', 'Durchgang', 'Stoss'); 'frei' oder 'auf Leitung ohne Punkt' heisst: dort ist nichts verbunden. Ohne page das Blatt des Nutzers. Ein volles Blatt ist gross: lies zuerst mit overview=true (Geräte ohne Anschlüsse, Leitungen und Texte nur gezählt) und dann mit 'area' nur den Bereich, in dem du arbeitest.",
             Need::Read,
             get_page,
-        ),
+        ).word("Blatt lesen").team(Team::Read),
         Spec::new(
             "search_symbols",
             "Sucht Symbole nach Name, Kennung, Art oder Fachbegriff (z. B. 'motor', 'pumpe', 'ls', 'schütz', 'ETM005', '-M' für den Kennbuchstaben). Liefert bis zu 20 Treffer mit Fachgruppe; Symbole der eigenen Bibliotheken ('own': true) und der Blattart stehen vorne und gehen vor. Hat ein Symbol Varianten (Schütz -10/-01/-11, LS 1L/3L), steht die Familie einmal da, mit 'family' und 'variants' (Kennung und Name je Variante): wähle die passende Kennung daraus. Mehrere Begriffe in EINEM Aufruf mit 'queries' (je bis 8 Treffer unter 'results').",
             Need::Read,
             search_symbols,
-        ),
-        Spec::new("get_symbol", "Liefert Details eines Symbols: Name, Art, Rahmen und Anschlusspunkte relativ zum Einfügepunkt.", Need::Read, get_symbol),
+        ).word("Symbole suchen").team(Team::Read),
+        Spec::new("get_symbol", "Liefert Details eines Symbols: Name, Art, Rahmen und Anschlusspunkte relativ zum Einfügepunkt.", Need::Read, get_symbol).word("Symbol").team(Team::Read),
         Spec::new(
             "check_consistency",
             "Prüft, ob dein Vorschlag übernommen werden darf: Konsistenz (Geräte gegen die Projektdatenbank), Verbindungen und Firmenstandard, einschliesslich deiner ungespeicherten Änderungen. Liefert die neuen Befunde seit Beginn des Vorschlags. Übernehmen ist nur ohne neue Befunde möglich.",
             Need::Read,
             check_consistency,
-        ),
+        ).word("Prüfung"),
         Spec::new(
             "list_field_devices",
             "Listet die Feldgeräte, für die place_field_feeder einen Abgang setzen kann (Pumpe, Motor, Ventilator, Fühler, Stellantrieb): Name, Anschlüsse mit Abstand von der linken Ader und die Abstände der Bänder unter der Klemmenlinie.",
             Need::Read,
             list_field_devices,
-        ),
+        ).word("Feldgeräte").team(Team::Read),
         Spec::new(
             "page_styles",
             "Wie ein Blatt aussieht: je Textart (Kennzeichen, Typ, Bezeichnung, Anschlüsse, freier Text …) die übliche Schriftgrösse, fett und Schriftart, was davon abweicht, und die Strichstärke der Leitungen. Nimm das, wenn der Nutzer sich auf das Aussehen eines Blatts bezieht („wie auf Blatt 130“) oder nach Schriftgrössen fragt.",
             Need::Read,
             page_styles,
-        ),
+        ).word("Schriften lesen"),
         Spec::new(
             "check_standard",
             "Prüft ein Blatt gegen den Firmenstandard (Textgrössen, Leitungsstärke, Raster, Klemmen auf einer Linie, Kabel unter der Klemmenlinie, Symbolstil). Liefert je Abweichung Regel, Text, Handles und ob fix_standard sie korrigieren kann.",
             Need::Read,
             check_standard,
-        ),
+        ).word("Firmenstandard").team(Team::Read),
         Spec::new(
             "place_symbol",
             "Platziert ein Symbol auf dem Blatt des Auftrags (Vorschlag), im Raster des Blatts. Nenne den Pfad ('path') statt x. Klemmen, Kabel, Feldgeräte, Schutz, Schütze und SPS-Kanäle kommen auf die Höhe ihrer Art nach dem Blattaufbau: y weglassen (ein anderes y gilt nicht, 'moved' im Ergebnis sagt es); y nur für Arten ohne feste Höhe (Kontakte, Kästen). Gibt Handle, Kennzeichen, Rahmen und die absoluten Anschlusspunkte zurück: schliesse immer dort an.",
             Need::Draw,
             place_symbol,
-        ),
+        ).word("Symbol setzen").team(Team::Add),
         Spec::new(
             "draw_wire",
             "Zeichnet eine Leitung als Linienzug durch die Punkte. Nur waagrechte oder senkrechte Segmente. Enden müssen exakt auf Anschlusspunkten liegen.",
             Need::Draw,
             draw_wire,
-        ),
+        ).word("Leitung").team(Team::Add),
         Spec::new(
             "connect",
             "Verbindet Anschlüsse nach Namen, mehrere in EINEM Aufruf: je Verbindung 'from' und 'to' als Kennzeichen:Anschluss wie in get_page ('-K1:13', '-X1:5'); ein Ende darf eine Schiene des Blatts sein ('L+', 'M', 'PE'): die Leitung trifft sie senkrecht, mit Verbindungspunkt. Den Weg legt das Programm: rechtwinklig um Geräte herum, andere Leitungen nur kreuzend, ohne fremde Anschlüsse zu berühren. Nimm das statt draw_wire mit Koordinaten. Was keinen freien Weg findet, steht in 'failed' (dann draw_wire).",
             Need::Draw,
             connect,
-        ),
-        Spec::new("add_junction", "Setzt einen Verbindungspunkt (Abzweig) auf eine Leitung.", Need::Draw, add_junction),
-        Spec::new("add_text", "Setzt einen freien Text.", Need::Draw, add_text),
+        ).word("Verbinden").team(Team::Add),
+        Spec::new("add_junction", "Setzt einen Verbindungspunkt (Abzweig) auf eine Leitung.", Need::Draw, add_junction).word("Verbindungspunkt").team(Team::Add),
+        Spec::new("add_text", "Setzt einen freien Text.", Need::Draw, add_text).word("Text").team(Team::Add),
         Spec::new(
             "place_field_feeder",
             "Setzt einen Feldabgang in einem Zug: Leitungen, Klemmen (setzen die Leiste des Blatts fort, nummeriert), Kabel (Adern 1…n) und das Feldgerät, übereinander auf den Höhen des Blattaufbaus (Klemmenlinie, Kabel, Feldgerät). Du nennst nur Gerät und x. Die Leitungen enden 20 pt über den Klemmen (stub_top_y): schliesse sie mit connect an, mit der Klemme als Ende ('-X5:1'); connect setzt am offenen Ende an. Bevorzuge dies gegenüber einzelnen place_symbol-Aufrufen für Klemmen, Kabel und Gerät.",
             Need::Draw,
             place_field_feeder,
-        ),
+        ).word("Feldabgang").team(Team::Add),
         Spec::new(
             "fix_standard",
             "Korrigiert die Abweichungen vom Firmenstandard auf dem Blatt des Nutzers (Texte, Leitungen, Raster, Klemmenlinie, Kabelbänder, Symbolstil) als Teil des Vorschlags. Mit rule nur eine Regel (z. B. 'Leitungen'). Ersetzte Symbole (Symbolstil) bekommen dabei neue Handles; die übrigen bleiben gültig.",
             Need::Draw,
             fix_standard,
-        ),
+        ).word("Firmenstandard korrigieren"),
         Spec::new(
             "delete_objects",
             "Löscht Objekte des Blatts (Vorschlag): Geräte komplett mit Kennzeichen-Nachführung, Leitungen, Texte, Verbindungspunkte. Die Handles der übrigen Objekte bleiben gültig.",
             Need::Draw,
             delete_objects,
-        ),
-        Spec::new("move_objects", "Verschiebt Objekte um dx/dy (auf Raster 10 gerundet). Angeschlossene Leitungen werden nachgezogen.", Need::Draw, move_objects),
+        ).word("Löschen"),
+        Spec::new("move_objects", "Verschiebt Objekte um dx/dy (auf Raster 10 gerundet). Angeschlossene Leitungen werden nachgezogen.", Need::Draw, move_objects).word("Verschieben"),
         Spec::new(
             "match_style",
             "Macht Blätter im Aussehen gleich wie ein Vorbild-Blatt, in EINEM Aufruf: Schriftgrösse, fett und Schriftart der Gerätetexte je Textart (Kennzeichen, Typ, Bezeichnung, Anschlüsse …) und die Strichstärke der Leitungen. Für „mach die Schrift wie auf Blatt 130“, „gleiche Schriftgrösse wie …“, „sieht anders aus als Blatt …“. Das Ergebnis nennt, was das Vorbild hat und was geändert wurde.",
             Need::Draw,
             match_style,
-        ),
+        ).word("Angleichen"),
         Spec::new(
             "set_style",
             "Ändert die Schrift einzelner Texte: freie Texte (Handle aus get_page 'texts') oder die Texte eines Geräts (Handle des Geräts; mit 'kind' nur eine Textart). Für ganze Blätter nimm match_style.",
             Need::Draw,
             set_style,
-        ),
-        Spec::new("set_text", "Ändert einen freien Text (Handle aus get_page 'texts').", Need::Draw, set_text),
+        ).word("Schrift"),
+        Spec::new("set_text", "Ändert einen freien Text (Handle aus get_page 'texts').", Need::Draw, set_text).word("Text"),
         Spec::new(
             "list_plants",
             "Listet die Anlagen des Projekts nach den Blatttiteln (z. B. H12 Gruppe FBH: Blätter 130, 131, 132). Eine Anlage umfasst alle Blätter, deren Titel mit ihrem Kürzel beginnt.",
             Need::Any,
             list_plants,
-        ),
+        ).word("Anlagen lesen"),
         Spec::new(
             "add_page",
             "Legt ein neues, leeres Blatt an (Vorschlag) – mit dem Formular (Rahmen, Schriftfeld) eines bestehenden Blatts. Danach arbeiten alle Zeichenwerkzeuge auf dem neuen Blatt. Liefert Nummer, Papier und Zeichenrahmen.",
             Need::Draw,
             add_page,
-        ),
+        ).word("Neues Blatt"),
         Spec::new(
             "copy_pages",
             "Kopiert ganze Blätter in EINEM Aufruf (Vorschlag): eine ganze Anlage ('plant': 'H12', 'new_plant': 'H13') oder einzelne Blätter ('pages'). Alle Texte, AKS und Titel bekommen den neuen Namen, Kennzeichen folgen den neuen Blattnummern, Netzschienen werden verknüpft. Ziel: der nächste freie Zehnerblock oder 'start'. Nimm das für 'mach H13 gleich wie H12' statt nachzuzeichnen.",
             Need::Draw,
             copy_pages,
-        ),
+        ).word("Blätter kopieren"),
         Spec::new(
             "delete_pages",
             "Löscht ganze Blätter mit allem darauf (Vorschlag; Verweise dorthin werden gelöst). Nur wenn der Auftrag das verlangt.",
             Need::Draw,
             delete_pages,
-        ),
+        ).word("Blätter löschen"),
         Spec::new(
             "add_link",
             "Setzt einen Link als Text, z. B. auf ein Datenblatt. Im Editor (Doppelklick, Strg+Klick) und im PDF öffnet er die Adresse.",
             Need::Draw,
             add_link,
-        ),
-        Spec::new("set_device_tag", "Setzt das Kennzeichen eines Geräts (auch vorhandener Geräte, Handle aus get_page).", Need::DrawOrTag, set_device_tag),
+        ).word("Verweis").team(Team::Add),
+        Spec::new("set_device_tag", "Setzt das Kennzeichen eines Geräts (auch vorhandener Geräte, Handle aus get_page).", Need::DrawOrTag, set_device_tag).word("Kennzeichen").team(Team::Add),
     ]
 }
 
