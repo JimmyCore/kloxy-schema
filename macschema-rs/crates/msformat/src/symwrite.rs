@@ -1,5 +1,4 @@
-//! Writing symbols (`.ews`) and symbol libraries (`.ewl` folders) in EWF's own format
-//! (plan `docs/cad-kern-plan.md` C6).
+//! Writing symbols (`.ews`) and symbol libraries (`.ewl` folders) in EWF's own format.
 //!
 //! Format as read from EWF's libraries (EWF 6):
 //! * 256 byte header: `\0\0\x01\0xSymv100STRP\n` + date, number, author, program, copyright,

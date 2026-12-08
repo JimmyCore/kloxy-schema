@@ -1,4 +1,4 @@
-//! Ablauf eines Auftrags (K2, docs/ki-agenten-konzept.md 3.3–3.7): Modus, Karten, Warteschlange, Kostengrenze.
+//! Ablauf eines Auftrags: Modus, Karten, Warteschlange, Kostengrenze.
 //!
 //! - **Modus**: Fragen und Planen lesen nur; zeichnende Werkzeuge lehnt der Kern mit einer Begründung ab. Die Werkzeugliste
 //!   bleibt dabei gleich (ein Gespräch mit Werkzeugaufrufen braucht die Werkzeuge), der Modus steht im Kontext jeder Nachricht.
@@ -82,7 +82,7 @@ pub enum Card {
     Question { id: String, question: String, options: Vec<String>, multi: bool },
     /// Plan zur Freigabe (`make_plan`); die Schritte stehen im Plan der Sitzung
     Plan { id: String },
-    /// Kostengrenze erreicht; `day` = die Tagesgrenze über alle Aufträge (K4), sonst die des Auftrags
+    /// Kostengrenze erreicht; `day` = die Tagesgrenze über alle Aufträge, sonst die des Auftrags
     Budget {
         limit: f64,
         #[serde(default)]

@@ -1,4 +1,4 @@
-//! SPS zeichnen in EWF eigener Darstellung (docs/sps-plan.md, Umbau Etappe 4):
+//! SPS zeichnen in EWF eigener Darstellung:
 //!
 //! * Karte setzen = Kartenblatt: Kartenkörper `MMod_D` und je Kanal eine Kanalzeile `lMod_NNN` (`mod` = Karte, Adresse
 //!   `AS<Station>.Slot<nn>.<DI|DO|AI|AO><nn>`, Klemmen), Bibliothek „Firma SPS“ (Gruppen M und Z);

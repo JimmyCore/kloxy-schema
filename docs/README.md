@@ -1,0 +1,60 @@
+# Documentation
+
+Four kinds of knowledge, each with one place and one lifetime. Write in English.
+
+| Kind | Question | Place | Lifetime |
+|---|---|---|---|
+| Log | What happened? | git history (commit messages) | written by every commit, never by hand |
+| Decision | What holds, and why? | [`decisions/`](decisions/), one file per decision | fixed once accepted; replaced only by a newer decision |
+| Plan | What are we building? | [`plans/`](plans/), one file per initiative | lives until done, then moves to [`archive/`](archive/) |
+| Guide, reference | How do we work, how is it? | [`guides/`](guides/), [`reference/`](reference/), `CLAUDE.md` | maintained in place, never appended to |
+
+[`STATUS.md`](STATUS.md) is generated from the front matter of plans and decisions (`node macschema-rs/tools/docs.mjs
+--write`). Never edit it by hand. `check.ps1` fails if it is out of date or if a rule below is broken.
+
+## Rules
+
+1. **No logbooks.** No "Status 2026-12-05" sections, no appended progress notes. Measurements, findings and what a
+   step did go into the commit message. A plan holds only goal, scope and a stage table with one line per stage.
+2. **A decision is a new file**, never an edit of an old one. To change a decision, write a new one with
+   `supersedes:` and set `superseded-by:` and `status: superseded` on the old one (the only allowed edit).
+3. **Open questions are decisions with `status: open`**, not lists inside plans.
+4. **Stage ids are global**: `<PLAN>-<stage>`, e.g. `ENG-E5`, `TEST-T4`. The prefix is the plan's `id`.
+5. **One owner per plan.** A session writes only to its own plan (the one whose `branch:` it works on) and creates new
+   decision files. Shared files (`CLAUDE.md`, guides) change only in small, separate commits.
+6. **When a plan is done**, set `status: done` and `git mv` it to `archive/` in the merge to `main`.
+7. **Code comments never point here.** No plan names, stage ids, rule numbers or dates in comments.
+8. **The archive is history.** Agents do not read it unless a plan or decision links to it. Archived files keep their
+   original language.
+
+## Front matter
+
+Plan (`plans/<name>.md`):
+
+```yaml
+---
+id: ENG            # stage prefix, unique
+title: kloxy engine
+status: active     # active (someone works on it) | ready (next, nobody on it) | idea | done
+branch: e5-format  # branch working on it, if any
+---
+```
+
+Then `## Goal`, `## Stages` (table `| Id | Stage | Done when | Status |`, status `done`, `active`, `open`,
+`dropped` or `unclear`) and, if needed, `## Notes` with links to decisions.
+
+Decision (`decisions/YYYY-MM-DD-<slug>.md`, date of the decision):
+
+```yaml
+---
+title: One engine, two storage formats
+status: accepted   # accepted | open | superseded | rejected
+supersedes: 2026-11-17-catalog.md       # optional
+superseded-by: 2026-12-02-own-symbols.md # required when superseded
+---
+```
+
+Then `## Context`, `## Decision` (or `## Options` and `## Recommendation` while open) and `## Consequences`.
+Keep it under a screen.
+
+Archive (`archive/*.md`) starts with `status: archived` and a one-line English `summary:`.

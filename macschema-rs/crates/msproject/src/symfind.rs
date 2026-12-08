@@ -1,4 +1,4 @@
-//! Symbolsuche (Plan `docs/symbolbibliothek-plan.md` 3.4, S8.2): eine Logik für den Symbol-Explorer, das Schnelleinfügen
+//! Symbolsuche: eine Logik für den Symbol-Explorer, das Schnelleinfügen
 //! am Zeiger (Einfg), den Symbol-Wähler und das Werkzeug `search_symbols` der KI.
 //!
 //! - **Alle Wörter müssen passen**, jedes über das Beste aus: Kennung, Name (ganz, Wortanfang, irgendwo), eigene
@@ -46,7 +46,9 @@ const SYNONYMS: &[(&str, &[&str])] = &[
     ("kabel", &["kabel", "leiter"]),
     ("leitung", &["kabel", "leiter", "leitung"]),
     ("hauptschalter", &["trennschalter", "hauptschalter", "lasttrenn"]),
-    ("notaus", &["not-aus", "notaus", "nothalt"]),
+    ("notaus", &["not-aus", "notaus", "nothalt", "not-halt"]),
+    ("nothalt", &["not-aus", "notaus", "nothalt", "not-halt"]),
+    ("notstopp", &["not-aus", "notaus", "nothalt", "not-halt"]),
     ("schuetz", &["schuetz"]),
     ("sps", &["sps", "karte", "kanal"]),
     ("heizung", &["heizung", "heiz", "erhitzer"]),

@@ -1,4 +1,4 @@
-//! Projektsicht des Kerns (T6): Anlagenmodell aus dem Sidecar, Navigatorzeilen („Zu platzieren“, Aggregate),
+//! Projektsicht des Kerns: Anlagenmodell aus dem Sidecar, Navigatorzeilen („Zu platzieren“, Aggregate),
 //! Prüfbefunde (Verbindungen, Abgleich Modell ↔ Schema) und der Feldabgang.
 //! Alles nur lesend, außer dem Feldabgang (ein Rückgängig-Schritt).
 
@@ -152,7 +152,7 @@ fn io_of(s: &mut Session, pats: &[String]) -> Vec<IoRow> {
     s.data_points(pats).map(|p| p.iter().map(IoRow::from).collect()).unwrap_or_default()
 }
 
-/// Auftrag an den Arbeiter (Tempo-Plan P2): Navigator, Befunde und E/A-Liste auf einer Lese-Kopie der Sitzung, sobald
+/// Auftrag an den Arbeiter: Navigator, Befunde und E/A-Liste auf einer Lese-Kopie der Sitzung, sobald
 /// der Nachlauf durch ist. So holt die Oberfläche sie nach einer Änderung aus dem Zwischenspeicher.
 pub struct ListsJob {
     view: Session,

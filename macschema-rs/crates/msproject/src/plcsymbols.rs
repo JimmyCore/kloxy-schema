@@ -1,7 +1,6 @@
 //! Company library „Firma SPS“: PLC symbols generated from the manufacturer records (`msplc`), drawn like the
 //! representation of distributed devices in IEC 61082-1: one **main representation** per device with the
-//! cross-references to its parts, and **secondary representations** where the parts are used (docs/sps-plan.md,
-//! Nachtrag 2026-11-29, rework after the user's review).
+//! cross-references to its parts, and **secondary representations** where the parts are used.
 //!
 //! - Group C, station: one symbol per CPU and module holder type ([`MAIN_KIND`]). A row per slot; every row is a
 //!   contact slot of type [`msformat::session::xref::CARD_SLOT`] that points to the overview of the card in that
@@ -406,7 +405,7 @@ pub fn station_symbol(id: &str, m: &ModuleType) -> SymbolSpec {
 }
 
 // ------------------------------------------------------------------ Darstellung wie EWF eigene SPS-Arten
-// (Umbau 2026-12-01, docs/sps-plan.md): Masse aus einem echten Anwenderschema, eigene Zeichnungen.
+// Masse aus einem echten Anwenderschema, eigene Zeichnungen.
 // Box `LAbb_inp`, Kanalzeile `lMod_000`, Karte `MMod_D`, Kartenverweis `LGer`, CPU/Träger `MMod_K`/`MGer_K`.
 // Koordinaten wie dort: y nach oben, Ursprung der Box = Klemme unten Mitte, der Kanalzeile = linke obere Ecke.
 

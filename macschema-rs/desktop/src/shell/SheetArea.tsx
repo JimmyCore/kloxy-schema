@@ -1,4 +1,4 @@
-// Blattfläche mit Tabs (docs/tabs-plan.md): oben die Tab-Leiste, darunter je Tab eine eigene Blattansicht. Der erste Tab
+// Blattfläche mit Tabs: oben die Tab-Leiste, darunter je Tab eine eigene Blattansicht. Der erste Tab
 // zeigt alle Blätter, jeder weitere ein Blatt. Sichtbar ist nur der aktive Tab; er ist `view.sheet`, auf ihn beziehen
 // sich Befehle. Was für alle gilt (geänderte Blätter, Blattliste, Auswahl, Vorlage), geht an `view.all`. Ein gelöster
 // Tab steht nicht in der Leiste; ihn vertritt in `view.all` die Ansicht seines Fensters (shell/sheetWindows.ts).
@@ -18,7 +18,7 @@ import { applyFlags, refreshSheets, store, useUi, view, workspaceOf } from "../s
 import { openContextMenu, openLocalMenu } from "./ContextMenu";
 import { HScroll } from "./HScroll";
 import { syncPage } from "./panels/projectUi";
-import { activateSheetTab, closeSheetTab, detachAtCursor, moveSheetTab, retargetSheetTab, sheetTabs, useSheetTabs } from "./sheetTabs";
+import { activateSheetTab, closeSheetTab, detachAtCursor, duplicateSheetTab, moveSheetTab, retargetSheetTab, sheetTabs, useSheetTabs } from "./sheetTabs";
 
 /** Formularfeld direkt auf dem Blatt bearbeiten (Eingabe über der Ansicht, Ergebnis über den Kernbefehl `form.field`). */
 export const fieldEditor = (c: SheetController) => (f: Parameters<SheetController["onEditField"]>[0], page: number) =>
@@ -260,6 +260,7 @@ export function SheetArea({ boot }: { boot: (c: SheetController) => () => void }
     openLocalMenu(
       title(tab),
       [
+        { label: "Duplizieren", run: () => duplicateSheetTab(tab.id) },
         { label: "In neuem Fenster", run: () => void detachAtCursor(tab.id) },
         { sep: true, label: "" },
         { label: "Schliessen", run: () => closeSheetTab(tab.id) },

@@ -1,4 +1,4 @@
-//! Channel texts (plan `docs/cad-kern-plan.md` 0a, C3a): the text of an I/O box against the device wired to it.
+//! Channel texts: the text of an I/O box against the device wired to it.
 
 use crate::common::*;
 use msformat::library::{Library, SymbolFile};

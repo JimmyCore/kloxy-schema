@@ -1,4 +1,4 @@
-//! Werkzeuge der KI für Symbole ein- und ausgeben (S7), ohne Modell, am Beispielprojekt Mehrzweckhalle Nord (eigenes
+//! Werkzeuge der KI für Symbole ein- und ausgeben, ohne Modell, am Beispielprojekt Mehrzweckhalle Nord (eigenes
 //! Projekt): die Symbole des Projekts in eine neue Bibliothek, auflisten, eine Gruppe als Paket ausgeben, wieder einlesen
 //! (gleich = überspringen, ersetzen nur auf Verlangen), und im Modus „Fragen“ nur die Vorschau.
 

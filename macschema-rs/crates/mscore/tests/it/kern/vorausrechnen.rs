@@ -1,4 +1,4 @@
-//! Vorausrechnen im Arbeiter (Tempo-Plan P2, `docs/tempo-plan.md`): Nach einer Änderung rechnet ein anderer Thread die
+//! Vorausrechnen im Arbeiter: Nach einer Änderung rechnet ein anderer Thread die
 //! Berichte für den Nachlauf auf einer Lese-Kopie. Der Nachlauf nimmt sie, wenn der Stand noch derselbe ist, und kommt
 //! zum selben Ergebnis wie ohne Arbeiter. Am Beispielprojekt: Kennzeichen nach Pfad, -101Q1 wandert in Pfad 2.
 

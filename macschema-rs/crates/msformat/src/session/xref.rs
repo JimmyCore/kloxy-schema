@@ -472,6 +472,30 @@ impl Session {
         (!txt.is_empty()).then_some(txt)
     }
 
+    /// Unterbrechungsstellen des Potentials `ans` im ganzen Projekt: (Blatt, nach rechts `>`), nach Blatt geordnet. Aus
+    /// der Projektdatei, ohne Blätter zu laden.
+    pub fn break_pages(&self, ans: &str) -> Vec<(i64, bool)> {
+        let Some(p) = self.project() else { return Vec::new() };
+        let page_num: HashMap<i64, i64> = p.pages.iter().map(|x| (x.index, x.num)).collect();
+        let ans = ans.trim();
+        let mut out: Vec<(i64, bool)> = p
+            .symbols()
+            .filter_map(|s| {
+                let next = match s.get_str("kind").unwrap_or_default().trim().to_ascii_lowercase().as_str() {
+                    "labb_nxt" => true,
+                    "labb_prv" => false,
+                    _ => return None,
+                };
+                let page = s.get_str("pge").and_then(|v| v.trim().parse::<i64>().ok()).and_then(|i| page_num.get(&i).copied())?;
+                let a = s.get_all("ans").next().map(|l| l.value_str().trim().to_string()).unwrap_or_default();
+                (a == ans).then_some((page, next))
+            })
+            .collect();
+        out.sort();
+        out.dedup();
+        out
+    }
+
     /// Interruption points that came onto page `num` with the objects
     /// `ids` (an own net layout, a pasted rail) take the tag of their
     /// counterparts on the neighbouring sheets, so they pair; then all points

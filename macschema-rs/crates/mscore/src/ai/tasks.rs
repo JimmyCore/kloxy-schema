@@ -1,4 +1,4 @@
-//! Aufträge (K1 in docs/ki-agenten-konzept.md): Sitzungen bleiben, bis der Nutzer sie löscht, auch über einen Neustart.
+//! Aufträge: Sitzungen bleiben, bis der Nutzer sie löscht, auch über einen Neustart.
 //!
 //! Ablage nur lokal: `%APPDATA%\SchemaGPT\auftraege\<Projektordner>\` mit `index.json` (was die Liste braucht) und je
 //! Auftrag `<id>.json` (Verlauf, Gespräch für das Modell, Plan, Kosten, Wahl). Nie im `.ewf`-Ordner.

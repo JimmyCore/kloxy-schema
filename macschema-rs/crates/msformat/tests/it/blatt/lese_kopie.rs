@@ -1,4 +1,4 @@
-//! Lese-Kopie für den Arbeiter (Tempo-Plan P2, `docs/tempo-plan.md`): eine Kopie der Sitzung rechnet in einem anderen
+//! Lese-Kopie für den Arbeiter: eine Kopie der Sitzung rechnet in einem anderen
 //! Thread, und das Original findet ihre Ergebnisse, solange es denselben Stand hat. Am Beispielprojekt Mehrzweckhalle
 //! Nord.
 

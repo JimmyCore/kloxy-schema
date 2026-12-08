@@ -32,6 +32,8 @@ pub struct Kit {
     pub extras: &'static [&'static str],
     /// load / outgoing symbol below the terminals: name, kind, x offset
     pub load: (&'static str, &'static str, f64),
+    /// the load sits in the field: a cable (one core per conductor) runs from the terminals to it, as in a field feeder
+    pub cable: bool,
 }
 
 pub const KITS: &[Kit] = &[
@@ -42,6 +44,7 @@ pub const KITS: &[Kit] = &[
         protect: ("LS 1L", "MGer_F", 0.0, 40.0),
         extras: &["N", "PE"],
         load: ("Abgang (3 Anschlüsse)", "LGer", 0.0),
+        cable: false,
     },
     Kit {
         name: "Abgang 3~",
@@ -50,22 +53,25 @@ pub const KITS: &[Kit] = &[
         protect: ("LS 3L", "MGer_F", 20.0, 40.0),
         extras: &["N", "PE"],
         load: ("Abgang (5 Anschlüsse)", "LGer", 0.0),
+        cable: false,
     },
     Kit {
         name: "Motorabgang 3~",
-        tip: "Motorschutzschalter, Klemmen U V W PE, Drehstrommotor",
+        tip: "Motorschutzschalter, Klemmen U V W PE, Kabel, Drehstrommotor",
         phases: &["L1", "L2", "L3"],
         protect: ("Motorschutzschalter", "MKon_Q", 20.0, 70.0),
         extras: &["PE"],
         load: ("Drehstrom-Motor 3~", "MGer_M", 20.0),
+        cable: true,
     },
     Kit {
         name: "Heizung 3~",
-        tip: "Leitungsschutz 3-polig, Klemmen, Heizung 3PE",
+        tip: "Leitungsschutz 3-polig, Klemmen, Kabel, Heizung 3PE",
         phases: &["L1", "L2", "L3"],
         protect: ("LS 3L", "MGer_F", 20.0, 40.0),
         extras: &["PE"],
         load: ("Heizung 3PE", "MGer_E", 20.0),
+        cable: true,
     },
 ];
 
@@ -277,6 +283,8 @@ pub struct KitGeometry {
     pub protect: (&'static str, &'static str, P),
     /// load / outgoing symbol: library name, kind, insertion point
     pub load: (&'static str, &'static str, P),
+    /// cable cores between terminals and load, one per conductor from left to right (the first carries the cable)
+    pub cores: Vec<P>,
 }
 
 /// Geometry of package `k` hanging from `rails`, its first conductor at `x0`.
@@ -326,6 +334,12 @@ pub fn kit_geometry_at(k: usize, rails: &[Rail], x0: f64, line: Option<(f64, f64
         }
         let name = kit.phases.iter().chain(kit.extras.iter()).nth(i).copied().unwrap_or("");
         g.terms.push((name.to_string(), [x, yt]));
+    }
+    // das Kabel im Band des Feldabgangs (40 unter den Klemmen); ist der Verbraucher näher, in der Mitte dazwischen
+    let gap = yt - yend;
+    if kit.cable && gap >= 20.0 {
+        let cy = if gap >= crate::feldabgang::CABLE_DY + 20.0 { yt - crate::feldabgang::CABLE_DY } else { yt - (gap / 2.0 / 10.0).round() * 10.0 };
+        g.cores = (0..ys.len()).map(|i| [x0 + RAIL_STEP * i as f64, cy]).collect();
     }
     Ok(g)
 }

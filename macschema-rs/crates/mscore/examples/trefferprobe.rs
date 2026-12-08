@@ -1,4 +1,4 @@
-//! Treffer je Blatt (Etappe E2.5c): wie lange Zeichenliste, Modell und Trefferraster nach einer Änderung neu brauchen,
+//! Treffer je Blatt: wie lange Zeichenliste, Modell und Trefferraster nach einer Änderung neu brauchen,
 //! und ob der Treffer über das Raster dasselbe findet wie die Suche über alle Grundelemente, und wie schnell.
 //! `cargo run --release -p mscore --example trefferprobe -- <Schema.ewf>`
 use mscore::geometry::{hit, hit_near, item_grid};

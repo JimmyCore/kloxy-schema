@@ -1,4 +1,4 @@
-//! Channel texts ("Kanaltexte", plan `docs/cad-kern-plan.md` 0a, stage C3a): does the data point
+//! Channel texts ("Kanaltexte"): does the data point
 //! text in an SPS I/O box (`L01.TF21.MW01`) still name the device that is actually wired to it?
 //!
 //! Today these texts are typed by hand. Copying an I/O box four times and forgetting to adapt the

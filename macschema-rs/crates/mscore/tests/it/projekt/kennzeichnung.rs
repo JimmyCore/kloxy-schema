@@ -58,6 +58,23 @@ fn header_mode_switches_the_rule() {
     assert_eq!(tags(&w), now);
 }
 
+/// Ein Klick, der Geräte setzt (Feldabgang), meldet auch, was die Pfadregel danach umbenannt hat: die Kennzeichen in der
+/// Meldung des Werkzeugs sind die vor der Regel (früher blieb nur «Klemmen -X5 …» stehen, gesetzt war 102X…).
+#[test]
+fn a_click_reports_the_tags_after_the_path_rule() {
+    let (mut w, _p) = open("klick");
+    assert!(w.tag_rule_on(), "die Mehrzweckhalle ist nach Pfad gekennzeichnet: {}", header(&w));
+    let devs = w.field_devices();
+    let name = devs.first().map(|d| d.name.clone()).expect("Feldgeräte in den Bibliotheken (vendor/)");
+    let paper = w.info().pages.iter().find(|p| p.num == 102).expect("Blatt 102").paper;
+    assert!(exec_arg(&mut w, "tool.feeder", Some(&name)).ok);
+    let (x, y) = (paper[0] + paper[2] * 0.75, paper[1] + paper[3] * 0.4);
+    let ev = |kind: &str| mscore::InputEv { kind: kind.into(), page: 102, x, y, tol: 3.0, shift: false, alt: false, ctrl: false };
+    let out = w.input(ev("down"));
+    assert!(out.committed.is_some(), "{}", out.message);
+    assert!(out.message.contains("gesetzt") && out.message.contains("Nachgeführt") && out.message.contains("→ 102"), "{}", out.message);
+}
+
 #[test]
 fn ribbon_switch_writes_the_header_and_options_apply() {
     let (mut w, _p) = open("schalter");

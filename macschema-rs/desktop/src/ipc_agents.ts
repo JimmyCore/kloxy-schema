@@ -13,7 +13,7 @@ export interface Perms {
   tag: boolean;
   save: boolean;
   web: boolean;
-  /** Unteraufträge an andere Agenten vergeben (K3) */
+  /** Unteraufträge an andere Agenten vergeben */
   delegate: boolean;
 }
 

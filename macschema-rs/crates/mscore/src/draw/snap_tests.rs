@@ -1,4 +1,4 @@
-//! Tests des Fangs von Etappe 2: Fangordnung, Magnet, Auf-Leitung, Schnittpunkt, erworbene Spurpunkte, Alt, absolutes Ziehen.
+//! Tests des Fangs: Fangordnung, Magnet, Auf-Leitung, Schnittpunkt, erworbene Spurpunkte, Alt, absolutes Ziehen.
 
 use super::snap::{SnapKind, MAX_ACQUIRED};
 use super::tools::{Drag, InputEv, Tool};

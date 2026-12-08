@@ -56,7 +56,7 @@ impl Workspace {
             }
             text = "Siehe Anhang.".into();
         }
-        // arbeitet der Agent, kommt die Nachricht in die Warteschlange (K2)
+        // arbeitet der Agent, kommt die Nachricht in die Warteschlange
         if self.ai.sessions[i].pending.is_some() {
             let s = &mut self.ai.sessions[i];
             if s.queue.len() >= 5 {
@@ -553,13 +553,13 @@ impl Workspace {
         r
     }
 
-    /// Ein Werkzeug als Transaktion (Etappe E2.3): Hat es das Schema geändert, steht im Ergebnis unter `changes`, was es
+    /// Ein Werkzeug als Transaktion: Hat es das Schema geändert, steht im Ergebnis unter `changes`, was es
     /// getan hat, als Operationen mit Handle (neu, gelöscht, verschoben, Text geändert). So sieht das Modell auch, was
     /// nebenbei geschah (Leitungen, die beim Verschieben mitgehen; Kennzeichen, die nachgeführt werden), und hat die
     /// Handles neuer Leitungen und Punkte, ohne das Blatt neu zu lesen. Das Protokoll eines Auftrags (`conversation`)
     /// ist damit die Liste seiner Operationen.
     pub(crate) fn run_logged(&mut self, si: usize, name: &str, input: &serde_json::Value) -> Result<(serde_json::Value, String), String> {
-        // der laufende Schritt des Nutzers endet hier: die Änderung der KI gehört nicht hinein (Etappe E2.3c-3)
+        // der laufende Schritt des Nutzers endet hier: die Änderung der KI gehört nicht hinein
         let paused = if register::reads(name) { None } else { self.pause_step() };
         let (r, tx) = self.run_ruled(si, name, input);
         // was das Werkzeug getan hat, gehört zum Vorschlag dieses Auftrags (Verwerfen nimmt genau das zurück)
@@ -573,7 +573,7 @@ impl Workspace {
         r
     }
 
-    /// Ein Werkzeug mit den Regeln (Etappe E2.3c-2): verletzt es eine, ist es ganz zurückgenommen und meldet die Regel.
+    /// Ein Werkzeug mit den Regeln: verletzt es eine, ist es ganz zurückgenommen und meldet die Regel.
     /// Hat es das Schema geändert, steht im Ergebnis unter `changes`, was. Liefert dazu die Transaktion, wenn es eine
     /// gab und das Werkzeug blieb. Ein einzelner Aufruf (`run_logged`) und jeder Aufruf in einem Skript gehen hier durch.
     pub(crate) fn run_ruled(&mut self, si: usize, name: &str, input: &serde_json::Value) -> (Result<(serde_json::Value, String), String>, Option<msformat::session::Tx>) {
@@ -798,7 +798,7 @@ impl Workspace {
         Ok(format!("Vorschlag von {agent} übernommen ({n} neu{extra}).{forced} Rückgängig mit Strg+Z.{}", note.map(|n| format!(" {n}")).unwrap_or_default()))
     }
 
-    /// Verwerfen: nimmt nur die Änderungen der KI zurück (Etappe E2.3c-3); was der Nutzer daneben gezeichnet hat, bleibt,
+    /// Verwerfen: nimmt nur die Änderungen der KI zurück; was der Nutzer daneben gezeichnet hat, bleibt,
     /// auch auf denselben Blättern. Hat er Objekte der KI selbst weiterbearbeitet, bleiben sie, wie er sie hinterliess.
     pub fn discard_proposal(&mut self) -> Option<String> {
         let p = self.ai.proposal.take()?;

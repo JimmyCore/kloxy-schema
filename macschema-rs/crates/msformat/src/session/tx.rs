@@ -1,4 +1,4 @@
-//! Transaktion (Etappe E2.3): der Stand vor einer Reihe von Änderungen. Was seither geschah, liefert `Tx::changes` als
+//! Transaktion: der Stand vor einer Reihe von Änderungen. Was seither geschah, liefert `Tx::changes` als
 //! Operationen des Modells (`kxmodel::op`); `Tx::rollback` nimmt alles zurück (alles oder nichts).
 //!
 //! Der Vorschlag der KI ist eine offene Transaktion: Neu, gelöscht und geändert ergeben sich aus den Operationen, nicht

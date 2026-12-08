@@ -203,7 +203,7 @@ export function applyFlags(f: Flags | null | undefined) {
 
 /**
  * Die Blattansichten: `sheet` ist die aktive (der sichtbare Blatt-Tab, auf sie beziehen sich Befehle), `all` alle Tabs
- * (docs/tabs-plan.md). Was für alle gilt (geänderte Blätter, Blattliste, Auswahl, Raster, Vorlage), geht an `all`.
+ *. Was für alle gilt (geänderte Blätter, Blattliste, Auswahl, Raster, Vorlage), geht an `all`.
  */
 export const view: { sheet: SheetController | null; all: SheetController[] } = { sheet: null, all: [] };
 

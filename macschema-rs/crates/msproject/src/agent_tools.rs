@@ -103,7 +103,7 @@ impl ToolCtx<'_> {
     }
 }
 
-/// Die Werkzeuge auf dem Schema im Register (Etappe E3.1): Name, Beschreibung für das Modell, Recht, Argumenttyp
+/// Die Werkzeuge auf dem Schema im Register: Name, Beschreibung für das Modell, Recht, Argumenttyp
 /// (`args`) und Ausführung. Die Werkzeugliste der KI entsteht daraus.
 pub fn tools<'a>() -> Vec<Spec<'a, ToolCtx<'a>>> {
     vec![

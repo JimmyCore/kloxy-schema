@@ -15,7 +15,7 @@ Lastenheft → Anforderungs-Agent → Anlagenmodell (eigene Wahrheit)
 
 | Pfad | Inhalt |
 |---|---|
-| `docs/ewf-dateiformat.md` | Analyse des EWF-Dateiformats und offene Fragen |
+| `docs/` | Pläne, Entscheide, Anleitungen und Referenz (`docs/README.md`), u. a. `docs/reference/ewf-format.md` |
 | `kloxy-rs/` | Rust: verlustfreier Reader/Writer (`msformat`) + lokaler Schema-Editor (`msedit`), siehe dortige README |
 | `vendor/ewf/downloads/` | Original-Downloads von macschema.ch (Version 7.1, Data, Package) |
 | `vendor/ewf/referenz/MacSchema_Data/` | Symbolbibliotheken, Artikelstamm, Artikeldaten, Formulare |

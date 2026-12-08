@@ -1,7 +1,7 @@
 //! Baum der Symbolbibliotheken für den Symbol-Explorer (linke Spalte, Reiter „Symbole“):
 //! Bibliothek › Gruppe (Sektor der Bibliothek) › Untergruppe › Symbol, mit Anzahl je Knoten. Jedes Symbol trägt seine
-//! Fachgruppe (`msproject::symgroups`, Plan S8.1): der Explorer zeigt die Fachgruppen, die Bibliotheken nur als Ablage.
-//! Symbole einer Familie (`msproject::symfamily`, S8.3) tragen deren erste Kennung: der Explorer zeigt sie als eine Zeile.
+//! Fachgruppe (`msproject::symgroups`): der Explorer zeigt die Fachgruppen, die Bibliotheken nur als Ablage.
+//! Symbole einer Familie (`msproject::symfamily`) tragen deren erste Kennung: der Explorer zeigt sie als eine Zeile.
 //! Die Bibliotheken stehen in der Reihenfolge der Einstellung (`msproject::symlibs`; ohne sie: Firma Elektro, andere
 //! eigene, fremde), mit ihrem eigenen Namen; ausgeschaltete fehlen. Fremde Symbole mit eigener Fassung tragen `shadowed`:
 //! die Fachgruppen zeigen nur das eigene, die Ablage alle. Favoriten und Zuletzt verwendet liefert [`lists`] (aus den Einstellungen `symbols.favs/recent`

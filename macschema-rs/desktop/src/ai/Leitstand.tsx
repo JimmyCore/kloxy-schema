@@ -1,4 +1,4 @@
-// Leitstand (K4, docs/ki-agenten-konzept.md 3.6): Reiter „Aufträge“ im unteren Bereich. Alle Aufträge des Schemas als
+// Leitstand: Reiter „Aufträge“ im unteren Bereich. Alle Aufträge des Schemas als
 // Tabelle mit Baum (Unteraufträge eingerückt), Werkzeugleiste (Öffnen, Anhalten, Übernehmen, Verwerfen) und Tagessumme rechts
 // in derselben Leiste (der untere Bereich ist niedrig, jede Zeile zählt).
 // Klick wählt, Doppelklick oder Enter öffnet den Auftrag in der KI-Spalte. Zustand als Zeichen und Wort, keine Farbpunkte.

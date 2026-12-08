@@ -1,5 +1,4 @@
-//! Prinzip-Symbol als Teilsymbol eines Elektro-Geräts, so wie EWF es speichert (Plan
-//! `docs/bmk-verlinkung-referenz.md`, P1).
+//! Prinzip-Symbol als Teilsymbol eines Elektro-Geräts, so wie EWF es speichert.
 //!
 //! Im Referenzprojekt ist ein Fühler im Prinzipschema ein Symbol der Art `LGer`, dessen `Sym` auf das Hauptsymbol
 //! zeigt (`sym 1535`), dessen Kennzeichen teilt (`ken 82`) und die Texte `tx1`–`tx3` des Geräts trägt. Auf dem Blatt

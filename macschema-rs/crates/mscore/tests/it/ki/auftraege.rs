@@ -1,4 +1,4 @@
-//! K1 (docs/ki-agenten-konzept.md): Aufträge bleiben. Speichern, Liste, Neustart, Fortsetzen, Umbenennen, Anheften,
+//! Aufträge bleiben. Speichern, Liste, Neustart, Fortsetzen, Umbenennen, Anheften,
 //! Löschen. Anfragen gehen an einen Mini-Server auf 127.0.0.1; die Ablage ist ein Wegwerf-Ordner.
 
 use msai::{AiConfig, ProviderConfig, ProviderKind};

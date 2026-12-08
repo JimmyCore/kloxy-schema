@@ -1,10 +1,10 @@
-//! Blatt-Fakten (Tempo-Plan P4): was Kanalbericht, Beschriftungen und Verweise von einem Blatt lesen, einmal je
+//! Blatt-Fakten: was Kanalbericht, Beschriftungen und Verweise von einem Blatt lesen, einmal je
 //! Blatt-Stand. Vorher durchsuchte jeder Bericht nach jeder Änderung alle Objekte aller Blätter; jetzt liest nur das
 //! geänderte Blatt neu, die Projektsicht (`SymTexts`) wird aus den Fakten der Blätter zusammengesetzt.
 //!
 //! Die Regeln sind die der früheren Suchen, damit die Berichte gleich bleiben: ein Objekt gehört zur Darstellung in
 //! seinem eigenen `sym`, auch ausserhalb einer Gruppe; das erste `Symb` einer Darstellung gilt; Gruppen wie
-//! `Doc::groups` (offen) und `Doc::all_groups` (auch gesperrt). Nach aussen nur Kennungen und Textarten (Regel M1).
+//! `Doc::groups` (offen) und `Doc::all_groups` (auch gesperrt). Nach aussen nur Kennungen und Textarten.
 
 use super::Session;
 use crate::devices::placement_id;

@@ -1,4 +1,4 @@
-//! SPS-Hardware als Befehle (docs/sps-plan.md): Stationen anlegen, Module stecken, Kanäle zuweisen, Brücken setzen,
+//! SPS-Hardware als Befehle: Stationen anlegen, Module stecken, Kanäle zuweisen, Brücken setzen,
 //! automatisch belegen. Daten und Prüfungen kommen aus `msplc`; hier wird nur gelesen, verglichen und im Sidecar
 //! (`KProject::plc`) gespeichert.
 //!
@@ -511,7 +511,6 @@ fn edit(w: &mut Workspace, f: impl FnOnce(&Catalog, &mut PlcProject) -> Result<S
     }
     let cat = plc_catalog();
     // Schema mit Kartenblättern in EWF Darstellung: die Zeichnung gilt, das Datenmodell ist nur abgeleitet
-    // (Bearbeiten über die Tabelle folgt mit Etappe 2 des Umbaus, docs/sps-plan.md)
     if let Some(d) = super::plcnative::derive(w, &cat) {
         let mut proj = d.proj.clone();
         return match f(&cat, &mut proj) {

@@ -1,4 +1,4 @@
-//! Skripte der KI (Etappe E4): `run_script` an Kopien von Mehrzweckhalle Nord, ohne Modell. Ein Skript liest und
+//! Skripte der KI: `run_script` an Kopien von Mehrzweckhalle Nord, ohne Modell. Ein Skript liest und
 //! zeichnet in einem Aufruf, ist ein Schritt des Vorschlags, nimmt bei einem Abbruch alles zurück und nennt die Zeile.
 
 use kxtest::Projekt;
@@ -136,11 +136,11 @@ fn a_script_only_has_tools_that_stay_in_the_proposal() {
     assert!(specs.iter().any(|s| s.name == "run_script"));
 }
 
-/// Die Typdatei der Skripte steht in `docs/kloxy.d.ts` und folgt den Registern. Neu schreiben:
+/// Die Typdatei der Skripte steht in `docs/reference/kloxy.d.ts` und folgt den Registern. Neu schreiben:
 /// `KX_TYPEN_SCHREIBEN=1 cargo test -p mscore --test ai_script`.
 #[test]
 fn the_type_file_follows_the_registers() {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../docs/kloxy.d.ts");
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../docs/reference/kloxy.d.ts");
     let now = mscore::ai::script::script_types();
     assert!(now.contains("  connect(args: {\n") && now.contains("  run_command(args: {\n"), "{now}");
     assert!(!now.contains("import_symbols(") && !now.contains("run_script(") && !now.contains("ask_user("));
@@ -148,5 +148,5 @@ fn the_type_file_follows_the_registers() {
         std::fs::write(&path, &now).unwrap();
     }
     let file = std::fs::read_to_string(&path).unwrap_or_default().replace("\r\n", "\n");
-    assert!(file == now, "docs/kloxy.d.ts ist veraltet: KX_TYPEN_SCHREIBEN=1 cargo test -p mscore --test ai_script");
+    assert!(file == now, "docs/reference/kloxy.d.ts ist veraltet: KX_TYPEN_SCHREIBEN=1 cargo test -p mscore --test ai_script");
 }

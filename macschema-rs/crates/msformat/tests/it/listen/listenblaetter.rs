@@ -1,4 +1,4 @@
-//! Eigene Listenblätter und Klemmenplan nach Leiste und Nummer (Plan `docs/symbolbibliothek-plan.md`, S5: B4, B16), am
+//! Eigene Listenblätter und Klemmenplan nach Leiste und Nummer (S5: B4, B16), am
 //! Beispielprojekt Mehrzweckhalle Nord (eigenes Projekt, ohne fremde Vorlage).
 
 use crate::common::copy_dir;

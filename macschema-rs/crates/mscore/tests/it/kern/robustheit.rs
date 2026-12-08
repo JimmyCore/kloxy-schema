@@ -19,12 +19,12 @@ fn open(tag: &str) -> (Workspace, (kxtest::Projekt, mscore::projdata::CompanyDir
     (w, (proj, firma))
 }
 
-/// Fremd (Schema_A3): für die Tests, die die Mehrzweckhalle noch nicht abbildet (Testplan T4).
+/// Foreign data (Schema_A3): for the tests the Mehrzweckhalle cannot express yet.
 fn work_copy_a3(tag: &str) -> kxtest::Projekt {
     kxtest::Projekt::schema_a3(&format!("robust-core-{tag}"))
 }
 
-/// Fremd (Schema_A3): für die Tests, die die Mehrzweckhalle noch nicht abbildet (Testplan T4).
+/// Foreign data (Schema_A3): for the tests the Mehrzweckhalle cannot express yet.
 /// Firmenordner neben der Kopie, gilt für diesen Thread, solange `_p` lebt (Kopie und Marke).
 fn open_a3(tag: &str) -> (Workspace, (kxtest::Projekt, mscore::projdata::CompanyDirHere)) {
     let proj = work_copy_a3(tag);

@@ -1,9 +1,9 @@
-//! Operationen (Etappe E2.3, Abschnitt 3.2 in `docs/kloxy-engine-plan.md`): was eine Änderung am Schema getan hat, als
+//! Operationen: was eine Änderung am Schema getan hat, als
 //! Datensatz statt als Schnappschuss.
 //!
 //! Eine Operation nennt das Element mit seiner festen Kennung, was es im Modell ist (Gerät mit Kennzeichen und Klasse,
 //! Leitung mit Enden …) und was geschah (neu, gelöscht, verschoben, Text geändert). `diff` leitet die Operationen aus
-//! zwei Ständen eines Blatts ab; weil die Kennungen fest sind (E2.1), bleibt ein verschobenes Gerät dasselbe Gerät und
+//! zwei Ständen eines Blatts ab; weil die Kennungen fest sind, bleibt ein verschobenes Gerät dasselbe Gerät und
 //! erscheint nicht als gelöscht und neu. Daraus entstehen das Protokoll der Agenten, die Zählung eines Vorschlags der KI
 //! und später Rückgängig ohne Schnappschuss.
 

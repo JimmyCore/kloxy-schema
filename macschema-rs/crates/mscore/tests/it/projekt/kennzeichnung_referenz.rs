@@ -357,7 +357,7 @@ fn chain_into_reference_sheet_follows_path_rule() {
     assert!(p.sym(row).unwrap().get_str("sym").is_none(), "Kanalzeile wieder frei");
 }
 
-/// Speiseadern (P2): ein aktiver Fühler der Firmenbibliothek (G, G0, U) in die Spalte rechts auf Blatt 260. G geht an
+/// Speiseadern: ein aktiver Fühler der Firmenbibliothek (G, G0, U) in die Spalte rechts auf Blatt 260. G geht an
 /// die Schiene „+“ (674), G0 an „−“ (594), beide mit Punkt; das Potential steht nur an den Verweisen am Schienenende
 /// (`55F5/4/+`, `55F5/-`). U geht an die SPS-Box (814). Ein Rückgängig-Schritt nimmt alles zurück.
 #[test]

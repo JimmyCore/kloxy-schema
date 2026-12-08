@@ -1,4 +1,4 @@
-//! Etappe E2.4, Regel M4: Leiter mit ihren Enden im Modell. Prüfschalter aus dem Plan: Die Netze, die sich allein aus
+//! Leiter mit ihren Enden im Modell. Prüfschalter: Die Netze, die sich allein aus
 //! den Enden der Leiter ergeben (Anschluss, Verbindungspunkt, Durchgang, Stoss verbinden; «auf einer Leitung» und «frei»
 //! nicht), sind genau die Netze der bisherigen Netzlogik, auf jedem Blatt des Beispielprojekts und von EWFs eigenem
 //! Schema.

@@ -23,12 +23,12 @@ fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
     (w, proj)
 }
 
-/// Fremd (Schema_A3): für die Tests, die die Mehrzweckhalle noch nicht abbildet (Testplan T4).
+/// Foreign data (Schema_A3): for the tests the Mehrzweckhalle cannot express yet.
 fn work_copy_a3(tag: &str) -> kxtest::Projekt {
     kxtest::Projekt::schema_a3(&format!("projdata-{tag}"))
 }
 
-/// Fremd (Schema_A3): für die Tests, die die Mehrzweckhalle noch nicht abbildet (Testplan T4).
+/// Foreign data (Schema_A3): for the tests the Mehrzweckhalle cannot express yet.
 fn open_a3(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = work_copy_a3(tag);
     let w = Workspace::open(proj.path());
@@ -278,7 +278,7 @@ fn company_dir_switch_is_global() {
 }
 
 /// Eigener Firmenordner je Thread: gilt nur, solange die Marke lebt, geschachtelt, und andere Threads sehen ihn nicht.
-/// Damit laufen Tests mit eigenem Firmenordner gleichzeitig (Testplan T2).
+/// Damit laufen Tests mit eigenem Firmenordner gleichzeitig.
 #[test]
 fn company_dir_here_is_per_thread_and_ends_with_the_mark() {
     let t = kxtest::Temp::new("firma-hier");

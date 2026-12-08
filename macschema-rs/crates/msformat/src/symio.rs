@@ -1,4 +1,4 @@
-//! Symbol files between libraries, packages and projects (plan `docs/symbolbibliothek-plan.md`, S7).
+//! Symbol files between libraries, packages and projects.
 //!
 //! - [`renumber`] gives a symbol file another id, everything else stays byte for byte;
 //! - [`add_symbol_file`] puts a symbol file into a library folder and keeps the three index files in step

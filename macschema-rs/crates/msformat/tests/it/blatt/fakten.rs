@@ -1,4 +1,4 @@
-//! Blatt-Fakten (Tempo-Plan P4, `docs/tempo-plan.md`): ohne Änderung dieselben Fakten, nach einer Änderung liest nur das
+//! Blatt-Fakten: ohne Änderung dieselben Fakten, nach einer Änderung liest nur das
 //! geänderte Blatt neu, und das Ergebnis ist dasselbe wie frisch gelesen. Am Beispielprojekt Mehrzweckhalle Nord.
 
 use crate::common::copy_dir;

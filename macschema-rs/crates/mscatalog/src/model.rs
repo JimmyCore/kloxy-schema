@@ -1,6 +1,6 @@
 //! Catalog entries. One JSON file per entry, English keys, German values.
 //!
-//! Rules (see `docs/katalog-prinzipschema-plan.md`, section 2):
+//! Rules:
 //! * an entry is never deleted, only `Deprecated` (projects link to it directly),
 //! * every save raises `version` by one,
 //! * only `Released` entries are offered for new work.

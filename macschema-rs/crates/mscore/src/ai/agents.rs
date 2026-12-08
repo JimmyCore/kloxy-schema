@@ -1,7 +1,7 @@
 //! Agents (templates) and chat sessions (one task in one project).
 //!
 //! Agents are stored in the app data folder, never inside a `.ewf` project, so EWF never finds foreign files.
-//! Sessions are the user's tasks („Aufträge“, K1 in docs/ki-agenten-konzept.md): they stay until the user deletes them
+//! Sessions are the user's tasks („Aufträge“): they stay until the user deletes them
 //! and are stored in the app data folder too (`tasks.rs`).
 
 use crate::workspace::Workspace;
@@ -54,7 +54,7 @@ pub struct Agent {
     pub id: u64,
     pub name: String,
     pub desc: String,
-    /// „Wann einsetzen“: ein Satz für den Leiter, wofür er diesen Agenten nimmt (K3)
+    /// „Wann einsetzen“: ein Satz für den Leiter, wofür er diesen Agenten nimmt
     pub when: String,
     pub prompt: String,
     pub scope: Scope,
@@ -177,7 +177,7 @@ impl Store {
             self.version = 4;
         }
         if self.version < 5 {
-            // Plan A3: der Leiter plant, fragt nach, verteilt und berichtet
+            // Der Leiter plant, fragt nach, verteilt und berichtet
             if !self.agents.iter().any(|a| a.id == 7) {
                 self.agents.push(lead_agent());
             }
@@ -185,7 +185,7 @@ impl Store {
             self.version = 5;
         }
         if self.version < 6 {
-            // Z0: der Leiter liest Blätter sparsam und verteilt nicht an Helfer, bis der Kern `delegate` anbietet (K3).
+            // Der Leiter liest Blätter sparsam und verteilt nicht an Helfer, bis der Kern `delegate` anbietet.
             // Nur eine unveränderte Standardanweisung wird ersetzt; Änderungen des Nutzers bleiben.
             if let Some(a) = self.agents.iter_mut().find(|a| a.id == 7) {
                 if a.prompt == LEAD_V5 {
@@ -594,7 +594,7 @@ pub struct ChatSession {
     pub updated: u64,
     /// oben in der Liste angeheftet
     pub pinned: bool,
-    /// Modus (K2): Fragen, Planen, Mit Freigabe, Automatisch
+    /// Modus: Fragen, Planen, Mit Freigabe, Automatisch
     pub mode: super::flow::Mode,
     /// offene Karte, die den Auftrag anhält (Rückfrage, Plan, Kostengrenze)
     pub card: Option<super::flow::Card>,
@@ -606,7 +606,7 @@ pub struct ChatSession {
     pub limit: f64,
     /// Blatt je Planschritt (gleich lang wie `plan`)
     pub plan_pages: Vec<Option<i64>>,
-    /// Unterauftrag von diesem Auftrag (K3); er schreibt in dessen Vorschlag
+    /// Unterauftrag von diesem Auftrag; er schreibt in dessen Vorschlag
     pub parent: Option<u64>,
     /// Bereich [x0, y0, x1, y1], in dem ein Unterauftrag nur hinzufügen darf; `None` = ohne Einschränkung
     pub area: Option<[f64; 4]>,

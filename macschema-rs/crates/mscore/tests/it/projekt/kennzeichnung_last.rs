@@ -1,4 +1,4 @@
-//! Belastung der Kennzeichnung „Nach Pfad“ (Etappe 3): mit eingeschalteter Regel viele Symbole setzen, verschieben,
+//! Belastung der Kennzeichnung „Nach Pfad“: mit eingeschalteter Regel viele Symbole setzen, verschieben,
 //! löschen, rückgängig und wiederholen. Nichts darf abstürzen (ein Absturz im Kern lässt danach jedes Setzen hängen),
 //! jedes Setzen muss ein Gerät ergeben, und die Kennzeichen bleiben eindeutig.
 

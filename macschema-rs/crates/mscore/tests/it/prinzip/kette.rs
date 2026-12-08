@@ -1,4 +1,4 @@
-//! Aggregat-Kette (P2): aus einem Fühler im Prinzipschema in einem Schritt Klemmen, Kabel und Feldgerät im Stromlaufplan,
+//! Aggregat-Kette: aus einem Fühler im Prinzipschema in einem Schritt Klemmen, Kabel und Feldgerät im Stromlaufplan,
 //! Gerät mit Anlage, Funktion und AKS, Prinzip-Symbol als Teilsymbol des Geräts. Ein Rückgängig-Schritt.
 
 use mscore::{exec, exec_arg, InputEv, Tool, Workspace};
@@ -31,7 +31,7 @@ fn rig(tag: &str) -> (Workspace, i64, kxtest::Projekt) {
     (w, sensor, p)
 }
 
-/// Fremd (Schema_A3): für die Tests, die die Mehrzweckhalle noch nicht abbildet (Testplan T4).
+/// Foreign data (Schema_A3): for the tests the Mehrzweckhalle cannot express yet.
 /// Fühlers und die Arbeitskopie (als `_p` halten: fällt sie, ist der Ordner weg).
 fn rig_a3(tag: &str) -> (Workspace, i64, kxtest::Projekt) {
     let hlk = kxtest::vendor("MacSchema_Data/Bibliotheken/HLK-Technik.ewl");
@@ -59,7 +59,7 @@ fn rig_a3(tag: &str) -> (Workspace, i64, kxtest::Projekt) {
     (w, sensor, p)
 }
 
-/// Fassung mit den Blättern von Schema_A3 (für die Tests dort, Testplan T4).
+/// Variant with the sheets of Schema_A3, for the tests there.
 fn with_plc_fremd(w: &mut Workspace, tag: &str) -> (Vec<msformat::session::plcnative::NatChannel>, mscore::projdata::CompanyDirHere) {
     let firm = std::env::temp_dir().join(format!("mscore-kette-firma-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&firm);

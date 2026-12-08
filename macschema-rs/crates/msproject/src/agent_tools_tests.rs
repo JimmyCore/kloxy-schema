@@ -479,7 +479,7 @@ fn the_feeder_tool_draws_terminals_cable_and_device_in_their_bands() {
     let _ = std::fs::remove_dir_all(&tmp);
 }
 
-/// Etappe E2.4: `get_page` nennt je Leitung, woran ihr Leiter hängt; am Beispielprojekt Mehrzweckhalle Nord.
+/// `get_page` nennt je Leitung, woran ihr Leiter hängt; am Beispielprojekt Mehrzweckhalle Nord.
 #[test]
 fn get_page_says_what_each_wire_connects() {
     let mut fx = Fx::sample("at-ends", 101);
@@ -683,7 +683,7 @@ fn the_feeders_texts_follow_the_standard_sizes() {
     let _ = std::fs::remove_dir_all(&tmp);
 }
 
-/// Das Register (E3.1): jedes Werkzeug einmal, Schema aus dem Argumenttyp, Rechte wie bisher, Aufruf über den Namen.
+/// Das Register: jedes Werkzeug einmal, Schema aus dem Argumenttyp, Rechte wie bisher, Aufruf über den Namen.
 #[test]
 fn every_tool_is_registered_once_with_its_schema() {
     let all = tools();
@@ -717,7 +717,7 @@ fn every_tool_is_registered_once_with_its_schema() {
     assert_eq!(fx.err("gibts_nicht", json!({})), "Unbekanntes Werkzeug 'gibts_nicht'");
 }
 
-/// E3.2: Verbinden nach Namen am Beispielprojekt. Ein Leiter von Anschluss zu Anschluss wird gelöscht und nach Namen
+/// Verbinden nach Namen am Beispielprojekt. Ein Leiter von Anschluss zu Anschluss wird gelöscht und nach Namen
 /// wieder gezogen; das Modell sagt, dass er genau diese beiden verbindet.
 #[test]
 fn connect_draws_by_names_and_checks_the_ends() {
@@ -765,7 +765,7 @@ fn connect_draws_by_names_and_checks_the_ends() {
     assert_eq!(fx.objects(), n);
 }
 
-/// E3.2: an eine Schiene verbinden. Ein freier Anschluss der SPS-Karte auf Blatt 103 kommt an M: senkrecht auf die
+/// An eine Schiene verbinden. Ein freier Anschluss der SPS-Karte auf Blatt 103 kommt an M: senkrecht auf die
 /// Schiene, mit Verbindungspunkt, im Netz der Schiene.
 #[test]
 fn connect_reaches_a_rail_with_a_junction() {
@@ -814,7 +814,7 @@ fn connect_takes_the_tap_with_the_fewest_bends() {
     let _ = std::fs::remove_dir_all(&tmp);
 }
 
-/// E3.2: eine Klemme mit offener Leitung darüber (Feldabgang) wird am offenen Ende angeschlossen, nicht an der Klemme.
+/// Eine Klemme mit offener Leitung darüber (Feldabgang) wird am offenen Ende angeschlossen, nicht an der Klemme.
 #[test]
 fn connect_continues_the_open_end_above_a_terminal() {
     use kxmodel::End;

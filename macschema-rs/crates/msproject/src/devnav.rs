@@ -1,4 +1,4 @@
-//! Device navigator (plan `docs/cad-kern-plan.md` C1): one row per AKS with everything that
+//! Device navigator: one row per AKS with everything that
 //! represents the device in the schema.
 //!
 //! * **Elektro**: the electrical devices that carry the AKS (a text field such as Text 1),

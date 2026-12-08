@@ -1,4 +1,4 @@
-//! Fachgruppen, Symbolsuche und Familien (Plan `docs/symbolbibliothek-plan.md` 3.4, S8.1 bis S8.3) am Beispielprojekt
+//! Fachgruppen, Symbolsuche und Familien am Beispielprojekt
 //! Mehrzweckhalle Nord (eigenes Projekt): der Baum trägt Fachgruppe und Familie je Symbol, die Suche stellt eigene
 //! Symbole vor die Grundsymbole, findet über Synonyme und eigene Suchwörter (Begleitdatei im Firmenordner), zählt
 //! gesetzte Symbole und nennt eine Familie einmal mit ihren Varianten; Tab wechselt am Zeiger die Variante; das
@@ -15,15 +15,14 @@ use serde_json::json;
 fn groups_and_search_put_own_symbols_first_and_learn_words() {
     let _einst = mscore::settings::SettingsHere::enter();
     let p = kxtest::Projekt::mehrzweckhalle("symbolsuche");
-    let dir = p.dir().to_path_buf();
-    let firma = dir.join("Firma");
+    let firma = p.firma();
     // über die Einstellungen wie in der App: Setzen schreibt die Zählung dorthin und gilt dann weiter
     mscore::settings::update(&json!({ "paths": { "company_dir": firma.display().to_string() } })).unwrap();
     msproject::elektrosymbols::create_electro_library(&firma).unwrap();
-    let mut w = Workspace::open(&dir.join("Mehrzweckhalle_Nord.ewf"));
+    let mut w = Workspace::open(p.path());
     w.ai.agents = Store::default();
     w.ai.store_path = None;
-    w.ai.tasks_dir = Some(dir.join("auftraege"));
+    w.ai.tasks_dir = Some(p.dir().join("auftraege"));
     let with_base = w.book.find("ETM019").is_some();
 
     // Baum: Fachgruppen in fester Reihenfolge, jedes Symbol mit seiner
@@ -50,6 +49,14 @@ fn groups_and_search_put_own_symbols_first_and_learn_words() {
     let p = w.book.find_symbols("Pumpe", Some(false), 5);
     assert_eq!((p[0].id.as_str(), p[0].via.as_str()), ("FEM001", "pumpe"));
     assert_eq!(w.book.find_symbols("ls", Some(false), 1)[0].fach, "schutz");
+    // Sicherheitskette: Not-Halt unter jedem üblichen Wort, der Rauchmelder als Feldgerät mit Anschlüssen
+    for q in ["Not-Halt", "nothalt", "Notaus", "not halt"] {
+        let h = w.book.find_symbols(q, Some(false), 3);
+        assert_eq!(h.first().map(|h| h.id.as_str()), Some("FES003"), "{q}: {:?}", h.iter().map(|h| &h.id).collect::<Vec<_>>());
+    }
+    assert_eq!(w.book.find_symbols("rauchmelder", Some(false), 1)[0].id, "FEB001");
+    let rm = w.field_devices().into_iter().find(|d| d.name == "Rauchmelder").expect("Rauchmelder als Feldgerät");
+    assert_eq!(rm.pins, 4, "Speisung +/− und Alarmkontakt 11/12");
 
     // gesetzt wird gezählt: bei gleich gutem Treffer vorne, bleibt in den Einstellungen
     // «-m» (Kennbuchstabe) passt bei allen Motoren gleich gut: der zuletzt genannte fremde rückt nach dreimal Setzen vor
@@ -77,7 +84,7 @@ fn groups_and_search_put_own_symbols_first_and_learn_words() {
     w.book.set_einordnung("FEH001", &Entry::default()).unwrap();
     assert_eq!(w.book.find_symbols("leuchtmelder", None, 1)[0].fach, "melder");
 
-    // Familien (S8.3): Schütz -10/-11 ist ein Eintrag, im Baum mit der ersten Kennung und dem Namen der Variante
+    // Familien: Schütz -10/-11 ist ein Eintrag, im Baum mit der ersten Kennung und dem Namen der Variante
     let t = symtree::tree(&mut w.book);
     let all: Vec<&symtree::TreeSym> = t.libs.iter().flat_map(|l| &l.sectors).flat_map(|s| &s.groups).flat_map(|g| &g.syms).collect();
     let k2 = all.iter().find(|s| s.id == "FEK002").unwrap();
@@ -124,7 +131,7 @@ fn groups_and_search_put_own_symbols_first_and_learn_words() {
     let (v, _) = w.ai_tool(z, "search_symbols", &json!({ "query": "schütz" })).unwrap();
     assert_eq!((v[0]["id"].as_str(), v[0]["family"].as_str()), (Some("FEK001"), Some("Schütz")), "{v}");
     assert_eq!(v[0]["variants"][1], json!({ "id": "FEK002", "variant": "-11" }));
-    // mehrere Begriffe in einem Aufruf (E3.2): je Begriff dieselben ersten Treffer, höchstens 8
+    // mehrere Begriffe in einem Aufruf: je Begriff dieselben ersten Treffer, höchstens 8
     let (v, line) = w.ai_tool(z, "search_symbols", &json!({ "queries": ["Pumpe", "schütz", "pumpe", " "] })).unwrap();
     assert!(line.starts_with("Symbole gesucht: 2 Begriffe"), "{line}");
     let r = v["results"].as_array().unwrap();

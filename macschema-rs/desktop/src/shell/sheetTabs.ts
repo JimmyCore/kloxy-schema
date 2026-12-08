@@ -1,9 +1,9 @@
-// Speicher der Blatt-Tabs (docs/tabs-plan.md): Zustand nach `sheet/tabs.ts`, gemerkt je Projekt im Browserspeicher
+// Speicher der Blatt-Tabs: Zustand nach `sheet/tabs.ts`, gemerkt je Projekt im Browserspeicher
 // (`sg.tabs`, Schlüssel = Pfad des Schemas). Folgt der Blattliste: ein neues Projekt bringt seine gemerkten Tabs,
 // Tabs von entfernten Blättern gehen zu.
 
 import { useSyncExternalStore } from "react";
-import { activateTab, attachTab, closeTab, detachTab, initialTabs, loadTabs, moveTab, openTab, pruneTabs, retargetTab, saveTabs, setTabRect, stepTab, type TabsState, type WinRect } from "../sheet/tabs";
+import { activateTab, attachTab, closeTab, detachTab, duplicateTab, initialTabs, loadTabs, moveTab, openTab, pruneTabs, retargetTab, saveTabs, setTabRect, stepTab, type TabsState, type WinRect } from "../sheet/tabs";
 import { cursorRect } from "../dock/windows";
 import { store } from "../state";
 
@@ -67,32 +67,19 @@ export const sheetTabs = {
 
 export const useSheetTabs = () => useSyncExternalStore(sheetTabs.subscribe, sheetTabs.get);
 
-const focusHooks = new Set<(id: string) => void>();
-/** Das Fenster eines gelösten Tabs soll nach vorne (shell/sheetWindows.ts). */
-export function onTabFocusRequest(f: (id: string) => void) {
-  focusHooks.add(f);
-  return () => focusHooks.delete(f);
-}
-const tabOf = (page: number) => state.tabs.find((t) => t.page === page);
-
-/** Blatt in einem neuen Tab öffnen (ist es schon offen: dorthin, auch in sein Fenster). */
+/** Blatt in einem neuen Tab öffnen, auch wenn es schon offen ist (wie im Browser). */
 export function openSheetTab(page: number) {
-  if (!pageNums().includes(page)) return;
-  const have = tabOf(page);
-  if (have?.win) for (const f of focusHooks) f(have.id);
-  else set(openTab(state, page));
+  if (pageNums().includes(page)) set(openTab(state, page));
 }
 
-/** Blatt in einem eigenen Fenster öffnen (an `rect`); der aktive Tab der Leiste bleibt. */
+/** Blatt in einem eigenen, neuen Fenster öffnen (an `rect`); der aktive Tab der Leiste bleibt. */
 export function openSheetWindow(page: number, rect?: WinRect | null) {
   if (!pageNums().includes(page)) return;
-  const have = tabOf(page);
-  if (have?.win) return void focusHooks.forEach((f) => f(have.id));
-  const before = state.active;
-  const opened = have ? state : openTab(state, page);
-  const s = detachTab(opened, opened.tabs.find((t) => t.page === page)!.id, rect);
-  set(s.tabs.some((t) => t.id === before && !t.win) ? { ...s, active: before } : s);
+  const opened = openTab(state, page);
+  set({ ...detachTab(opened, opened.active, rect), active: state.active });
 }
+/** Zweiter Tab mit demselben Blatt, gleich daneben. */
+export const duplicateSheetTab = (id: string = state.active) => set(duplicateTab(state, id));
 export const closeSheetTab = (id: string = state.active) => set(closeTab(state, id));
 export const activateSheetTab = (id: string) => set(activateTab(state, id));
 export const stepSheetTab = (delta: number) => set(stepTab(state, delta));

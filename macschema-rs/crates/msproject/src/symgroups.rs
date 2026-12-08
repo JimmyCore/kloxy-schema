@@ -1,4 +1,4 @@
-//! Fachgruppen der Symbole (Plan `docs/symbolbibliothek-plan.md` 3.4, S8.1): wer zeichnet, sucht einen Motor unter
+//! Fachgruppen der Symbole: wer zeichnet, sucht einen Motor unter
 //! «Motoren und Antriebe», nicht in einer Bibliothek. Die Bibliotheken bleiben die Ablage (EWF-Format, Ordner im
 //! Firmenordner), die Fachgruppe ist die Sicht beim Zeichnen.
 //!

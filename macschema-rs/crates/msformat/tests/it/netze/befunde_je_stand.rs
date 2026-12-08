@@ -1,4 +1,4 @@
-//! Befunde je Blatt-Stand (Tempo-Plan P4, `docs/tempo-plan.md`): die Verbindungsprüfung eines Blatts gilt, bis sich
+//! Befunde je Blatt-Stand: die Verbindungsprüfung eines Blatts gilt, bis sich
 //! das Blatt ändert; nach einer Änderung gleicht das Ergebnis einer frischen Sitzung. Am Beispielprojekt Mehrzweckhalle
 //! Nord.
 

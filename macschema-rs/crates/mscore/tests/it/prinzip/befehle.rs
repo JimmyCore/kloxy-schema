@@ -9,7 +9,7 @@ use mscore::Workspace;
 use mscore::{InputEv, Tool};
 use std::path::PathBuf;
 
-/// Arbeitskopie von Schema_A3 (fremd: diese Tests bildet die Mehrzweckhalle noch nicht ab, Testplan T4); als `proj` halten, beim Drop wird sie gelöscht.
+/// Arbeitskopie von Schema_A3 (foreign: the Mehrzweckhalle cannot express these tests yet); als `proj` halten, beim Drop wird sie gelöscht.
 fn work_copy_a3(tag: &str) -> kxtest::Projekt {
     kxtest::Projekt::schema_a3(&format!("principle-{tag}"))
 }

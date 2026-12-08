@@ -1,4 +1,4 @@
-//! Sperrklinke der Tests (Testplan T2, `docs/test-plan.md`): Zahlen, die nur sinken dürfen. Wer eine Stelle auf `kxtest`
+//! Sperrklinke der Tests: Zahlen, die nur sinken dürfen. Wer eine Stelle auf `kxtest`
 //! umstellt, senkt die Grenze hier mit; der Test sagt, auf welchen Wert.
 //!
 //! * stilles Überspringen: `else { return }` und `if !….exists() { return }` in Tests. Fehlen Daten, gilt so ein Test
@@ -6,7 +6,7 @@
 //! * eigene `fn copy_dir` in Tests: `kxtest::copy_dir` bzw. `kxtest::Projekt`.
 //! * `set_company_dir` in Tests: gilt für das ganze Testprogramm, gleichzeitig laufende Tests stören sich. Statt dessen
 //!   `mscore::projdata::CompanyDirHere::enter(ordner)` (gilt nur für den Thread des Tests).
-//! * fremde Daten (Testplan T4): Stellen ausserhalb von `msformat`, die `Schema_A3` öffnen. Fachtests laufen auf der
+//! * fremde Daten: Stellen ausserhalb von `msformat`, die `Schema_A3` öffnen. Fachtests laufen auf der
 //!   Mehrzweckhalle Nord (`kxtest::Projekt::mehrzweckhalle`) oder einem Blatt im Speicher; `Schema_A3` bleibt der
 //!   EWF-Kompatibilität in `msformat` und einzelnen, begründeten Tests (Kommentar «fremd …» an der Stelle). Eine Hilfe,
 //!   die `Schema_A3` öffnet, heisst `…_a3` (`open_a3`, `setup_a3`); gezählt wird jeder Aufruf `…_a3(`, also etwa ein

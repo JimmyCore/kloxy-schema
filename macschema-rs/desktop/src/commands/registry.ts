@@ -39,7 +39,7 @@ export interface Command {
   /** Tastenkürzel zur Anzeige */
   keys?: string;
   desc?: string;
-  /** noch nicht im neuen Kern: Etappe, in der der Befehl kommt */
+  /** noch nicht im neuen Kern: Hinweis, wann der Befehl kommt */
   stage?: string;
   run?: () => void;
   /** Umschalter: an oder aus */

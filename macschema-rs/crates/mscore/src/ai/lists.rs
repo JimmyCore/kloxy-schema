@@ -1,4 +1,4 @@
-//! Listen als Werkzeuge der KI (Plan `docs/symbolbibliothek-plan.md`, S5). Dieselben Funktionen wie der Reiter
+//! Listen als Werkzeuge der KI. Dieselben Funktionen wie der Reiter
 //! „Listen“ (`crate::lists`, `crate::listtable`); hier nur Eingabe und Antwort.
 //!
 //! - `read_list`: ohne Art die Listenarten, Listenblätter und ob ihre Zeilen reichen; mit Art die Tabelle (Kopf, welche

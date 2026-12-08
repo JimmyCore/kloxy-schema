@@ -1,4 +1,4 @@
-//! Raster je Blatt für Fang und Treffer (Etappe E2.5c, Zielbild «Index» im Tempo-Plan): Rechtecke in Eimern fester
+//! Raster je Blatt für Fang und Treffer: Rechtecke in Eimern fester
 //! Kantenlänge. Eine Abfrage liefert die Nummern der Rechtecke, die das Suchrechteck berühren können (Obermenge, nach
 //! Nummer geordnet, ohne Doppelte); den genauen Abstand prüft der Aufrufer.
 //!

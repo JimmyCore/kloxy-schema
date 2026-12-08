@@ -1,4 +1,4 @@
-//! Nachlauf nach jeder Änderung (Plan `docs/eigenstaendig-durchgaengig-plan.md`, A1): Texte, die sich aus etwas anderem
+//! Nachlauf nach jeder Änderung: Texte, die sich aus etwas anderem
 //! ergeben, folgen von selbst, im selben Rückgängig-Schritt wie die Änderung.
 //!
 //! Nach jedem Befehl (`commands::exec_arg`) und jeder Zeiger-Eingabe (`Workspace::input`) schaut [`Workspace::follow_after`],
@@ -12,13 +12,13 @@
 //! Der Nachlauf legt keinen eigenen Schritt an: der Schnappschuss des Schritts stammt von vor der Änderung, Rückgängig nimmt
 //! also beides zurück. Während gezogen wird (Gerät, Leitungsgriff) wartet er bis zum Loslassen.
 //!
-//! **Wann** (Tempo-Plan P3, `docs/tempo-plan.md`): Befehle (`exec_arg`) und [`Workspace::input`] laufen ihn gleich danach.
+//! **Wann**: Befehle (`exec_arg`) und [`Workspace::input`] laufen ihn gleich danach.
 //! Die Oberfläche nimmt [`Workspace::input_answer`]: die Antwort auf das Loslassen kommt ohne Nachlauf, der Kern-Thread
 //! holt ihn nach, sobald er frei ist ([`Workspace::follow_due`], [`Workspace::follow_pending`]), und meldet das Ergebnis
 //! als Ereignis. Steht er noch aus, läuft er vor dem nächsten Befehl und vor jeder Eingabe ausser Bewegungen
 //! ([`Workspace::settle_follow`]): so gehört er zum Schritt seiner Änderung, und wer Objekte wählt, sieht seinen Stand.
 //!
-//! **Vorausrechnen** (Tempo-Plan P2): Die Berichte, die der Nachlauf liest (Netze, Kanalbericht, Beschriftungsbericht),
+//! **Vorausrechnen**: Die Berichte, die der Nachlauf liest (Netze, Kanalbericht, Beschriftungsbericht),
 //! rechnet ein Arbeiter-Thread auf einer Lese-Kopie der Sitzung, sobald eine Änderung da ist ([`Workspace::follow_ahead_job`],
 //! [`AheadJob::run`]). Der Nachlauf im Kern-Thread nimmt sie, wenn die Sitzung noch denselben Stand hat (dieselben
 //! Potentiale), und schreibt nur noch. Kommt die Kopie zu spät oder hat sich der Stand geändert, rechnet er selbst.
@@ -289,7 +289,7 @@ impl Workspace {
             return res;
         }
         let edit = have && self.follow.navs == self.navs && self.can_undo();
-        // vom Arbeiter vorausgerechnet (Tempo-Plan P2), sonst hier
+        // vom Arbeiter vorausgerechnet, sonst hier
         let ahead = self.ahead_for_now();
         let (inputs, reports) = match ahead {
             Some(a) => (a.inputs, Some((a.chan, a.labels))),
@@ -762,7 +762,7 @@ mod tests {
         s.locate(d).unwrap()
     }
 
-    /// Etappe 3: Kennzeichnung nach Blatt und Pfad einschalten, Rückgängig; Gerät verschieben ändert sein Kennzeichen;
+    /// Kennzeichnung nach Blatt und Pfad einschalten, Rückgängig; Gerät verschieben ändert sein Kennzeichen;
     /// ein von Hand gesetztes bleibt.
     #[test]
     fn tag_rule_by_path_live() {

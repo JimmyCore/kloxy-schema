@@ -17,7 +17,7 @@ pub fn start_page(p: State<'_, StartPage>) -> Option<i64> {
     p.0
 }
 
-/// Ausgewertete Kommandozeile: `msdesk [Schema.ewf] [--bench Ergebnis.json] [--top] [--page N]`.
+/// Ausgewertete Kommandozeile: `kloxy [Schema.ewf] [--bench Ergebnis.json] [--top] [--page N]`.
 pub struct Cli {
     pub project: Option<PathBuf>,
     pub bench: Option<PathBuf>,
@@ -112,7 +112,7 @@ pub fn window_event(w: &tauri::Window, e: &tauri::WindowEvent) {
     }
 }
 
-/// Schnelle Spur für kleine, häufige Aufträge (Tempo-Plan P5): Tauri schickt `invoke` über ein eigenes Protokoll
+/// Schnelle Spur für kleine, häufige Aufträge: Tauri schickt `invoke` über ein eigenes Protokoll
 /// (`fetch` an `ipc.localhost`), das unter WebView2 je Aufruf 2,5–3,5 ms kostet. Dieselbe Nachricht über
 /// `window.ipc.postMessage` (der Weg, den Tauri selbst nimmt, wenn das Protokoll fehlt) kostet 0,5 ms; die Antwort kommt
 /// per `eval`. Für grosse Antworten (Blattbilder, Listen) ist das Protokoll schneller, sie bleiben bei `invoke`.

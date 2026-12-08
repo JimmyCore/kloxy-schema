@@ -1,4 +1,4 @@
-//! Selbsttest der Messlatte (Etappe E0): Die Musterlösung jedes Auftrags, über die Werkzeuge der Agenten ausgeführt,
+//! Selbsttest der Messlatte: Die Musterlösung jedes Auftrags, über die Werkzeuge der Agenten ausgeführt,
 //! muss alle Prüfungen bestehen und das Prüf-Tor passieren. Sonst misst die Messlatte falsch. Ohne Modell, ohne Kosten.
 //! Der Lauf mit echtem Modell: `tools/messlatte.ps1`.
 

@@ -133,7 +133,7 @@ pub struct SymbolSettings {
 /// So viele Symbole zählt `SymbolSettings::uses` höchstens (die meistgesetzten bleiben).
 pub const USES_MAX: usize = 400;
 
-/// KI-Aufträge (K2, docs/ki-agenten-konzept.md 3.3): Vorgaben für neue Aufträge, im Auftrag änderbar.
+/// KI-Aufträge: Vorgaben für neue Aufträge, im Auftrag änderbar.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(default)]
 pub struct TaskSettings {
@@ -252,7 +252,7 @@ thread_local! {
 /// Eigene Einstellungen für diesen Thread, solange die Marke lebt: beginnt mit den Vorgaben, ohne Datei und ohne alte
 /// `app.ron` (bis `set_file`/`set_legacy_file` im selben Thread); auch der Firmenordner aus den Einstellungen gilt nur
 /// hier. Danach gilt wieder der vorige Stand. Wie [`crate::projdata::CompanyDirHere`]: so ändern Tests Einstellungen,
-/// während andere Tests im selben Prozess gleichzeitig laufen (Testplan T3, ein Testprogramm je Crate).
+/// während andere Tests im selben Prozess gleichzeitig laufen (ein Testprogramm je Crate).
 ///
 /// ```ignore
 /// let _einst = mscore::settings::SettingsHere::enter();

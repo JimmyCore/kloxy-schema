@@ -55,7 +55,7 @@ impl Session {
         }
     }
 
-    /// Wie `set_object_text`, mit dem Platz eines eben gesetzten Objekts (bis E2.3 das Setzen Kennungen liefert).
+    /// Wie `set_object_text`, mit dem Platz eines eben gesetzten Objekts (bis das Setzen Kennungen liefert).
     pub fn set_object_text_slots(&mut self, num: i64, idx: usize, text: &str) {
         let Some(doc) = self.doc_mut(num) else { return };
         let enc = doc.enc;
@@ -137,7 +137,7 @@ impl Session {
         self.move_objects_slots(num, &idx, dx, dy);
     }
 
-    /// Wie `move_objects`, mit Plätzen eben gesetzter Objekte (bis E2.3).
+    /// Wie `move_objects`, mit Plätzen eben gesetzter Objekte.
     pub fn move_objects_slots(&mut self, num: i64, idx: &[usize], dx: f64, dy: f64) {
         let pins_before = if self.follow_wires { self.doc(num).map(|d| wires::pins(d, idx)).unwrap_or_default() } else { vec![] };
         self.follow_wires(num, &pins_before, idx, dx, dy);
@@ -197,7 +197,7 @@ impl Session {
         self.delete_objects_slots(num, &idx);
     }
 
-    /// Wie `delete_objects`, mit Plätzen eben gesetzter Objekte (bis E2.3).
+    /// Wie `delete_objects`, mit Plätzen eben gesetzter Objekte.
     pub fn delete_objects_slots(&mut self, num: i64, idx: &[usize]) {
         let all = self.expand_groups_slots(num, idx);
         let removed_pins = if self.auto_break { self.doc(num).map(|d| wires::pins(d, &all)).unwrap_or_default() } else { vec![] };
@@ -442,7 +442,7 @@ impl Session {
         }
     }
 
-    /// Wie `set_obj_style`, mit dem Platz eines eben gesetzten Objekts (bis E2.3).
+    /// Wie `set_obj_style`, mit dem Platz eines eben gesetzten Objekts.
     pub fn set_obj_style_slots(&mut self, num: i64, idx: usize, attr: Attr, value: &str) {
         let Some(doc) = self.doc_mut(num) else { return };
         let Some(o) = doc.objects.get_mut(idx) else { return };

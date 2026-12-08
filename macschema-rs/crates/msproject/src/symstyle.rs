@@ -1,4 +1,4 @@
-//! Symbolstil (Plan F3): alte Symbole eines Schemas gegen die Symbole der Firma tauschen, z.B. den
+//! Symbolstil: alte Symbole eines Schemas gegen die Symbole der Firma tauschen, z.B. den
 //! Motor als Kreis gegen einen Gerätekasten.
 //!
 //! Warum das ohne Bruch geht: Jede Seite bettet die Grafik ihrer Symbole ein (`Ext`, darin

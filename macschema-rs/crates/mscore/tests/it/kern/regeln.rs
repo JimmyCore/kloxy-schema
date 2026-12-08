@@ -1,4 +1,4 @@
-//! Etappe E2.3c-2: Regeln an einer Stelle. Ein gesperrtes Element bleibt, wo und wie es ist, gleich ob die Maus, ein
+//! Regeln an einer Stelle. Ein gesperrtes Element bleibt, wo und wie es ist, gleich ob die Maus, ein
 //! Menübefehl oder ein Werkzeug der KI es ändern würde: der ganze Schritt wird zurückgenommen, alle bekommen dieselbe
 //! Fachmeldung. Am Beispielprojekt Mehrzweckhalle Nord.
 

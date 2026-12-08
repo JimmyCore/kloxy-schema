@@ -2,7 +2,7 @@
 //! den Rohzeilen bekommt: Objektarten (`Symb`, `sAns`, `Line` …), Schlüssel (`pt`, `line`, `rect`, `kind`, `sym`) und
 //! Gruppen (`SBeg` … `SEnd`) werden hier gelesen, darüber nur noch das Modell.
 //!
-//! Was EWF ist, bleibt hier (Regel M2, `docs/kloxy-engine-plan.md` 3.6): Symbolart (`KindCode`) und ihre Klasse, Namen der
+//! Was EWF ist, bleibt hier: Symbolart (`KindCode`) und ihre Klasse, Namen der
 //! Objektarten (`kind_name`, `field_kind`), Rahmen wie in der Datei und Verweise auf Zeichnungen stehen in der
 //! Seitentabelle `Ewf` zu einem Blatt, nicht im Modell. Wer sie braucht, schreibt EWF; Fachlogik fragt `Class` und
 //! `Role`.
@@ -156,7 +156,7 @@ pub struct EwfDevice {
     pub bound: Option<kxmodel::Rect>,
 }
 
-/// Seitentabelle eines Blatts: was EWF-Schreibwege brauchen, das Modell aber nicht kennt (Regel M2).
+/// Seitentabelle eines Blatts: was EWF-Schreibwege brauchen, das Modell aber nicht kennt.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Ewf {
     devices: HashMap<ElementId, EwfDevice>,

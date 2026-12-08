@@ -1,4 +1,4 @@
-//! Artikelstamm (Plan `docs/symbolbibliothek-plan.md`, S6): der Katalog ist der Artikelstamm der Firma. Die alte
+//! Artikelstamm: der Katalog ist der Artikelstamm der Firma. Die alte
 //! Firmenliste wird einmal übernommen, Preislisten (CSV, Excel, BMEcat) gehen durch einen Leser mit gemerkter
 //! Spaltenzuordnung und abwählbaren Zeilen, die Tabelle ändert Zellen, Ausgabe als CSV, Excel und BMEcat. Am
 //! Beispielprojekt Mehrzweckhalle Nord (eigenes Projekt); Katalog und Firmenordner sind Temp-Ordner.

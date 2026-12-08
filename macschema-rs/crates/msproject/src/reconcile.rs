@@ -1,7 +1,7 @@
 //! Reconciliation ("Abgleich"): does the plant model, the catalog and the schema still say the same?
 //!
 //! Changes nothing. It lists **findings**; the person decides per finding (take over into the model
-//! or reset the schema, see `docs/katalog-prinzipschema-plan.md` 7.1). Nothing is overwritten silently.
+//! or reset the schema). Nothing is overwritten silently.
 //!
 //! What is compared:
 //!

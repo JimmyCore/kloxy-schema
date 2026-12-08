@@ -1,4 +1,4 @@
-//! Aggregat-Kette (Plan `docs/bmk-verlinkung-referenz.md`, P2): aus einem Aggregat im Prinzipschema in einem Schritt den
+//! Aggregat-Kette: aus einem Aggregat im Prinzipschema in einem Schritt den
 //! Strang im Stromlaufplan zeichnen, so wie im Referenzprojekt pro Fühler eine Spalte:
 //!
 //! ```text

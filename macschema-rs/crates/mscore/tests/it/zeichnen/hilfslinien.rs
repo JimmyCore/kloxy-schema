@@ -27,7 +27,7 @@ fn guides_while_placing_are_everywhere_and_long() {
         }
     }
     eprintln!("Hilfslinien an {with} von {total} Stellen, längste {longest:.0} pt, {long} länger als 400 pt");
-    // seit 2026-11-27 gewollt (Nutzer: „zu fein“): die Hilfslinien rasten kräftig ein und reichen übers ganze Blatt (Motor unten,
+    // gewollt: die Hilfslinien rasten kräftig ein und reichen übers ganze Blatt (Motor unten,
     // Sicherung oben); geprüft wird nur noch, dass sie waagrecht oder senkrecht sind und nicht länger als das Blatt
     assert!(longest <= 2000.0, "Hilfslinie länger als ein Blatt ({longest:.0} pt, {with}/{total} Stellen, {long} über 400 pt)");
 }

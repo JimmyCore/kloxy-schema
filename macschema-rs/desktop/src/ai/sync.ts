@@ -56,7 +56,7 @@ export async function syncAi() {
   }
 }
 
-/** Windows-Benachrichtigung, wenn ein Auftrag fertig wird oder dich braucht, solange das Fenster nicht vorne ist (K4).
+/** Windows-Benachrichtigung, wenn ein Auftrag fertig wird oder dich braucht, solange das Fenster nicht vorne ist.
  *  Nur Aufträge, keine Unteraufträge (die meldet ihr Auftrag). Mehrere auf einmal: eine Meldung. */
 function notifyChanges(before: AiSnapshot, now: AiSnapshot) {
   if (!now.notify || document.hasFocus() || anyPanelFocused()) return;

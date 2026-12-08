@@ -1,4 +1,4 @@
-//! Etappe E2.3c-3: Der Vorschlag der KI liegt neben der Arbeit des Nutzers. Der Nutzer zeichnet weiter, auch auf dem
+//! Der Vorschlag der KI liegt neben der Arbeit des Nutzers. Der Nutzer zeichnet weiter, auch auf dem
 //! Blatt des Vorschlags; Verwerfen nimmt nur die Änderungen der KI zurück, Rückgängig nur seine. Am Beispielprojekt
 //! Mehrzweckhalle Nord.
 

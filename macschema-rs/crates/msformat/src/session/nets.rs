@@ -11,7 +11,7 @@
 //! (`…Kle…`), two-pole cable cores (`…Kab…`) and interruption points
 //! (`lAbb_*`, joined with their counterpart).
 //!
-//! **Einmal je Stand** (Tempo-Plan P4): `Session::potentials` hält die Blattnetze je Blatt und Blatt-Stand und die
+//! **Einmal je Stand**: `Session::potentials` hält die Blattnetze je Blatt und Blatt-Stand und die
 //! Potentiale je Projektstand. Nach einer Änderung baut nur das geänderte Blatt sein Netz neu; wer danach fragt
 //! (Nachlauf, Navigator, Befunde, E/A-Liste), bekommt dieselben Potentiale.
 
@@ -299,7 +299,7 @@ fn build_nets(g: &mut PageGraph) {
     }
 }
 
-/// Leiter und Netze eines Blatts aus seinem Graphen (Regel M4): Die Stücke eines Leiters stossen an glatten Knicken
+/// Leiter und Netze eines Blatts aus seinem Graphen: Die Stücke eines Leiters stossen an glatten Knicken
 /// aneinander (genau zwei Enden, kein Anschluss, kein Punkt, kein Durchgangspunkt, keine Leitung, die dort durchläuft);
 /// an jedem anderen Punkt endet ein Leiter, und was dort ist, sagt sein Ende. Netze und ihre Teile sind die des Graphen.
 pub fn conductors(g: &PageGraph) -> (Vec<kxmodel::Conductor>, Vec<kxmodel::Net>, HashMap<ElementId, usize>) {
@@ -571,14 +571,6 @@ impl Session {
         let looks = looks_principle(doc);
         cache.looks.insert(num, (doc.gen(), looks));
         looks
-    }
-
-    /// Das nächste Schema-Blatt nach `num` in der Reihenfolge des Projekts: kein Prinzip-, Schaltschrank- oder
-    /// Listenblatt. `None` auf dem letzten (dort führen Schienen nicht weiter).
-    pub fn schema_page_after(&self, num: i64) -> Option<i64> {
-        let pages: Vec<i64> = self.page_list().into_iter().map(|p| p.0).collect();
-        let at = pages.iter().position(|p| *p == num)?;
-        pages[at + 1..].iter().copied().find(|&n| !self.is_principle_sheet(n) && self.model(n).is_some_and(|m| m.tables.is_empty() && m.works().next().is_none()))
     }
 
     /// Nets of all pages joined to potentials. Loads all pages. Principle diagrams get an empty graph.

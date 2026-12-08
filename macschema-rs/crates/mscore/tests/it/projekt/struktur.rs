@@ -17,12 +17,12 @@ fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
     (w, proj)
 }
 
-/// Fremd (Schema_A3): für die Tests, die die Mehrzweckhalle noch nicht abbildet (Testplan T4).
+/// Foreign data (Schema_A3): for the tests the Mehrzweckhalle cannot express yet.
 fn work_copy_a3(tag: &str) -> kxtest::Projekt {
     kxtest::Projekt::schema_a3(&format!("structure-{tag}"))
 }
 
-/// Fremd (Schema_A3): für die Tests, die die Mehrzweckhalle noch nicht abbildet (Testplan T4).
+/// Foreign data (Schema_A3): for the tests the Mehrzweckhalle cannot express yet.
 fn open_a3(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = work_copy_a3(tag);
     let w = Workspace::open(proj.path());
@@ -30,7 +30,7 @@ fn open_a3(tag: &str) -> (Workspace, kxtest::Projekt) {
     (w, proj)
 }
 
-/// Fassung mit den Blättern von Schema_A3 (für die Tests dort, Testplan T4).
+/// Variant with the sheets of Schema_A3, for the tests there.
 fn form_from_page_fremd(w: &Workspace, tag: &str) -> String {
     let f = std::env::temp_dir().join(format!("mscore-form-{tag}-{}.ewd", std::process::id()));
     let _ = std::fs::remove_file(&f);

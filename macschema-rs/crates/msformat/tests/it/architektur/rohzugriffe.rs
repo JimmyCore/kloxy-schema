@@ -1,21 +1,21 @@
-//! Sperrklinke der Etappe E1 (`docs/kloxy-engine-plan.md`): Die Fachlogik fragt das Modell (`msformat::model`,
+//! Sperrklinke: Die Fachlogik fragt das Modell (`msformat::model`,
 //! `kxmodel`), nicht die Rohzeilen eines EWF-Blatts. Rohzugriffe heissen darum `raw_get`, `raw_nums`, `raw_int`,
 //! `raw_kind`, `raw_set_nums`, und dieser Test zählt sie ausserhalb von `msformat`. Seit Dezember 2026 ist die Zahl 0
 //! und bleibt es: Fehlt dem Modell etwas, das Modell ergänzen.
 //!
-//! Zweite Sperrklinke (Regel M1, Abschnitt 3.6): Wo ein Werkzeug zwischen Listenplatz und fester Kennung umrechnet
+//! Zweite Sperrklinke (Abschnitt 3.6): Wo ein Werkzeug zwischen Listenplatz und fester Kennung umrechnet
 //! (`h.eid(&m)`, `id.slot_in(&m)`, `slot_of_handle`, `handle_at`), führt es noch Listenplätze. Seit E2 sind Kennungen fest, Plätze nicht; auch diese Zahl darf nur
 //! sinken. Seit E2.2b zählen auch die Schreibwege der `Session` mit Plätzen (`delete_objects_slots` …) und die Auswahl als
-//! Plätze (`sel()`, `select(`). Seit E2.3c liefern `place_symbol`, `paste` und alle `add_…` Kennungen: Ausserhalb von
+//! Plätze (`sel `, `select (`). Seit E2.3c liefern `place_symbol`, `paste` und alle `add_…` Kennungen: Ausserhalb von
 //! Tests gibt es keine Schreibwege mit Plätzen mehr. Seit E2.4 führen auch die Netze Kennungen, seit E2.5 gibt es
 //! keine Umrechnung Symboldatensatz/Gerät mehr (`PlacementId` und `DeviceId` gehen durch).
 //!
-//! Dritte Sperrklinke (Regel M2): EWF-Begriffe ausserhalb von `msformat`, also Symbolarten (`KindCode`), Namen der
+//! Dritte Sperrklinke: EWF-Begriffe ausserhalb von `msformat`, also Symbolarten (`KindCode`), Namen der
 //! Objektarten (`kind_name`, `field_kind`, `field_from_kind`), Listenfamilien (`list_of`) und die EWF-Seitentabelle
 //! (`ewf(`, `model::read(`). Sie gehören an den Rand: Schreibwege für EWF, Anzeige der Objektart, Werkzeuge der KI.
 //! Fachlogik fragt `Class` und `Role`.
 //!
-//! Vierte Sperrklinke (Regel M3, Etappe E2.5): Geräte und Darstellungen stehen im Verzeichnis (`Session::devices`,
+//! Vierte Sperrklinke: Geräte und Darstellungen stehen im Verzeichnis (`Session::devices`,
 //! `kxmodel::Devices`). Wer ausserhalb von `msformat` die Datensätze der Projektdatei liest (`kens()`, `symbols()`,
 //! `.sym(`, `.ken(`) oder Zahlen zu Kennungen macht (`from_i64`, `placement_id(`, `device_id(`),
 //! umgeht es. Auch diese Zahl darf nur sinken.
@@ -31,7 +31,7 @@ const EWF_LIMIT: usize = 31;
 /// Die Fachlogik über dem Format.
 const LOGIC: [&str; 3] = ["msproject/src", "mscore/src", "../desktop/src-tauri/src"];
 
-/// Höchstzahl der Aufrufe von `page_list()` in der Fachlogik (Tempo-Plan P1, `docs/tempo-plan.md`). Eine Schleife über
+/// Höchstzahl der Aufrufe von `page_list ` in der Fachlogik. Eine Schleife über
 /// alle Blätter je Gerät machte den Navigator 3 s langsam; projektweit nachschlagen heisst `Session::index()`.
 const PAGE_LOOPS: usize = 59;
 
@@ -81,13 +81,13 @@ fn count_bridges(text: &str) -> usize {
     count_of(text, &["eid(", "slot_in("]) + count_of(text, &SLOT_PATHS) + ["model::slot_of_handle(", "model::handle_at(", "model::slot_of("].iter().map(|k| code.matches(k).count()).sum::<usize>()
 }
 
-/// EWF-Begriffe ausserhalb des Formats (Regel M2).
+/// EWF-Begriffe ausserhalb des Formats.
 fn count_ewf(text: &str) -> usize {
     let code = text.split("#[cfg(test)]").next().unwrap_or("");
     ["KindCode", "model::kind_name(", "model::field_kind(", "model::field_from_kind(", "model::list_of(", ".ewf(", "model::ewf(", "model::read("].iter().map(|k| code.matches(k).count()).sum()
 }
 
-/// Datensätze der Projektdatei statt Geräteverzeichnis, Kennungen als Zahl (Regel M3).
+/// Datensätze der Projektdatei statt Geräteverzeichnis, Kennungen als Zahl.
 fn count_records(text: &str) -> usize {
     let code = text.split("#[cfg(test)]").next().unwrap_or("");
     count_of(text, &["kens()", "symbols()", "sym(", "ken(", "from_i64("]) + ["placement_id(", "device_id("].iter().map(|k| code.matches(&format!("::{k}")).count()).sum::<usize>()
@@ -163,7 +163,7 @@ fn ewf_terms_outside_the_format_only_go_down() {
 }
 
 /// Lesewege an den Projektdatensätzen vorbei und Umwandlungen Kennung/Zahl gibt es ausserhalb von `msformat` keine mehr
-/// (ohne Tests und Proben, Etappe E2.5b): Fachlogik fragt `Session::devices`.
+/// (ohne Tests und Proben): Fachlogik fragt `Session::devices`.
 #[test]
 fn no_project_records_outside_the_format() {
     let files = tally_by(&["msproject/src", "mscore/src", "../desktop/src-tauri/src"], count_records);

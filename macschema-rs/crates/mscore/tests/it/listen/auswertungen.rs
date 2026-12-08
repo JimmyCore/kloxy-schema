@@ -55,7 +55,7 @@ fn every_evaluation_is_a_table_with_a_header_and_rows() {
     assert!(w.eval_data("gibtsnicht", &src).is_err());
 }
 
-/// Reiter «Listen» (Auswertungen darin, Plan S5): jede Art des Reiters liefert eine Tabelle, die Auswertungen ohne
+/// Reiter «Listen» (Auswertungen darin): jede Art des Reiters liefert eine Tabelle, die Auswertungen ohne
 /// Listenblatt dieselbe wie `eval_data`; CSV und Excel schreiben sie auch.
 #[test]
 fn the_lists_tab_shows_lists_and_evaluations_alike() {

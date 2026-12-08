@@ -1,4 +1,4 @@
-//! Ein Testprogramm je Crate (Testplan T3, docs/test-regeln.md): Module nach Bereich, Dateien nach Funktion.
+//! One test binary per crate: modules by area, files by function.
 
 mod common;
 

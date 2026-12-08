@@ -6,10 +6,10 @@
 //! einen Fehlertext, ein angefangener Rückgängig-Schritt wird zurückgenommen (`Workspace::run_guarded`).
 //!
 //! Nachlauf (verknüpfte Texte, Verweise, SPS; `mscore::plant::follow`) nach Aufträgen, die etwas geändert haben: nicht vor
-//! der Antwort, sondern wenn der Kern frei ist (Tempo-Plan P3). So kommen Antwort und neues Blatt nach dem Loslassen
+//! der Antwort, sondern wenn der Kern frei ist. So kommen Antwort und neues Blatt nach dem Loslassen
 //! zuerst; das Ergebnis meldet das Ereignis „follow“.
 //!
-//! Arbeiter (Tempo-Plan P2): Steht ein Nachlauf aus, rechnet ein zweiter Thread seine Berichte auf einer Lese-Kopie der
+//! Arbeiter: Steht ein Nachlauf aus, rechnet ein zweiter Thread seine Berichte auf einer Lese-Kopie der
 //! Sitzung voraus (`Workspace::follow_ahead_job`) und schickt sie als Auftrag zurück. Der Kern-Thread bleibt in der Zeit
 //! frei für Eingaben; der Nachlauf läuft, sobald die Berichte da sind, und schreibt nur noch. Bleibt der Arbeiter aus,
 //! rechnet der Nachlauf nach `FOLLOW_FALLBACK` selbst. Ist der Nachlauf durch, rechnet der Arbeiter Navigator, Befunde
@@ -148,7 +148,7 @@ pub fn spawn(project: Option<PathBuf>, emit: impl Fn(&'static str) + Send + 'sta
                         if w.ai_busy() {
                             w.poll_ai();
                         }
-                        // Aufträge bleiben (K1): was sich geändert hat, kommt in die Ablage
+                        // Aufträge bleiben: was sich geändert hat, kommt in die Ablage
                         if w.ai.rev != seen {
                             for e in w.ai_persist() {
                                 eprintln!("{e}");

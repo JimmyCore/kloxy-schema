@@ -1,4 +1,4 @@
-//! Bibliotheken verwalten (Plan `docs/symbolbibliothek-plan.md` S8.4) am Beispielprojekt Mehrzweckhalle Nord (eigenes
+//! Bibliotheken verwalten am Beispielprojekt Mehrzweckhalle Nord (eigenes
 //! Projekt): die Liste nennt die Bibliotheken in ihrer Reihenfolge; Grundsymbole mit eigener Fassung (der Drehstrommotor)
 //! werden nicht angeboten, ausser man will es; Umbenennen, Umordnen und Ausschalten wirken auf Suche, Explorer und KI,
 //! Kennungen gelten weiter; ein Bibliotheksordner lässt sich hinzufügen und wieder entfernen. Eine Datei, ein Test: die

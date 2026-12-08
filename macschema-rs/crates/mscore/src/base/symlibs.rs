@@ -1,4 +1,4 @@
-//! Bibliotheken verwalten (Einstellungen › Bibliotheken, Plan `docs/symbolbibliothek-plan.md` S8.4): alle geladenen
+//! Bibliotheken verwalten (Einstellungen › Bibliotheken): alle geladenen
 //! Bibliotheken in ihrer Reihenfolge mit Name, ein/aus, Zahl der Symbole und der ausgeblendeten Doppel; Reihenfolge,
 //! Namen und ein/aus setzen; einen Bibliotheksordner hinzufügen oder wieder entfernen. Die Regeln stehen in
 //! `msproject::symlibs`, das Symbolbuch wendet sie an (Suche, Explorer, KI, Nachschlagen).

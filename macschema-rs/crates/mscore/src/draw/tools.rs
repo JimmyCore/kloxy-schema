@@ -245,7 +245,7 @@ pub struct InputEv {
     pub tol: f64,
     #[serde(default)]
     pub shift: bool,
-    /// Alt gehalten: Fang kurz aus (Etappe 2)
+    /// Alt gehalten: Fang kurz aus
     #[serde(default)]
     pub alt: bool,
     #[serde(default)]
@@ -410,14 +410,16 @@ impl Workspace {
             out.committed = Some(self.gen);
             out.flags = Some(self.flags());
         }
-        if !f.message.is_empty() && out.message.is_empty() {
-            out.message = f.message;
+        // wie bei Befehlen (`exec_arg`): was nachgeführt wurde, steht hinter der Meldung des Werkzeugs (die Kennzeichen
+        // darin sind die vor der Pfadregel)
+        if !f.message.is_empty() {
+            out.message = if out.message.is_empty() { f.message } else { format!("{} {}", out.message, f.message) };
         }
         out.core_us = t.elapsed().as_micros() as u64;
         out
     }
 
-    /// Eine Eingabe des Zeigers ohne Nachlauf danach (Tempo-Plan P3): die Antwort auf das Loslassen wartet nicht auf
+    /// Eine Eingabe des Zeigers ohne Nachlauf danach: die Antwort auf das Loslassen wartet nicht auf
     /// verknüpfte Texte und Verweise, der Kern-Thread holt sie nach (`plant::follow`). Steht noch ein Nachlauf aus, läuft
     /// er vor jeder Eingabe ausser Bewegungen. `core_us` zählt alles bis zur Antwort.
     pub fn input_answer(&mut self, ev: InputEv) -> InputOut {
@@ -430,7 +432,7 @@ impl Workspace {
         out
     }
 
-    /// Eine Eingabe unter den Regeln (Etappe E2.3c-2), für beide Wege (`input` und `input_answer`, den der Oberfläche):
+    /// Eine Eingabe unter den Regeln, für beide Wege (`input` und `input_answer`, den der Oberfläche):
     /// eine Eingabe, die eine Regel verletzt (Sperre, neben dem Blatt), ist ganz zurückgenommen, die Fachmeldung steht in
     /// der Antwort. Bewegungen legen keinen Schritt an, dort kostet die Prüfung nur den Zeiger auf die Blätter.
     fn input_ruled(&mut self, ev: InputEv) -> InputOut {

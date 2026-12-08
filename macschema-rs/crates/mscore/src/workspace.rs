@@ -44,7 +44,7 @@ pub(crate) struct Side {
     plc: msplc::PlcProject,
 }
 
-/// Teil eines Rückgängig-Schritts (Etappe E2.3b): offen, solange der Schritt läuft (der Stand davor), danach die
+/// Teil eines Rückgängig-Schritts: offen, solange der Schritt läuft (der Stand davor), danach die
 /// Änderung selbst (`Delta`: nur was neu, weg oder anders ist, nach Kennungen).
 enum Part {
     Open(Snapshot),
@@ -168,7 +168,7 @@ pub struct Workspace {
     checkpoints: u64,
     /// was der letzte Rückgängig- oder Wiederholen-Schritt getan hat (`take_step_note`)
     step_note: String,
-    /// Auswahl auf `sel_page` als feste Kennungen: sie bleibt gültig, wenn davor gelöscht oder eingefügt wird (E2.2).
+    /// Auswahl auf `sel_page` als feste Kennungen: sie bleibt gültig, wenn davor gelöscht oder eingefügt wird.
     /// Plätze für die Schreibwege der Sitzung liefert `sel()`, setzen aus Plätzen `set_sel()`.
     pub selection: Vec<kxmodel::ElementId>,
     pub sel_page: i64,
@@ -342,7 +342,7 @@ impl Workspace {
         (out.bytes, out.us)
     }
 
-    /// Auftrag für das Bild eines Blatts (Tempo-Plan P2): auf einer Lese-Kopie, damit es ausserhalb des Kern-Threads
+    /// Auftrag für das Bild eines Blatts: auf einer Lese-Kopie, damit es ausserhalb des Kern-Threads
     /// gerechnet werden kann. Die Zeichenliste aus dem Zwischenspeicher fährt mit, wenn sie zum Stand passt.
     pub fn page_job(&self, num: i64) -> PageJob {
         let gen = self.items_gen(num);
@@ -427,7 +427,7 @@ impl Workspace {
         }
     }
 
-    /// Der übernommene Vorschlag der KI als ein Rückgängig-Schritt: ihre Änderungen, wie sie geschahen (Etappe E2.3c-3).
+    /// Der übernommene Vorschlag der KI als ein Rückgängig-Schritt: ihre Änderungen, wie sie geschahen.
     /// Was das Übernehmen danach noch nachführt (Kennzeichen nach Pfad), gehört zum selben Schritt.
     pub(crate) fn push_done(&mut self, done: Vec<Delta>) {
         let Some(snap) = self.session.as_ref().map(|s| s.snapshot()) else { return };
@@ -442,7 +442,7 @@ impl Workspace {
         self.redo.clear();
     }
 
-    /// Vor einem Werkzeug der KI (Etappe E2.3c-3): Der laufende Schritt des Nutzers endet hier, damit die Änderung der KI
+    /// Vor einem Werkzeug der KI: Der laufende Schritt des Nutzers endet hier, damit die Änderung der KI
     /// nicht hineinfällt (Rückgängig nimmt sonst ihre mit). Liefert den Schritt, der danach weiterläuft.
     pub(crate) fn pause_step(&mut self) -> Option<u64> {
         let snap = self.session.as_ref()?.snapshot();
@@ -595,7 +595,7 @@ impl Workspace {
         }
     }
 
-    /// Befehl der KI (Z1): die Schritte, die er seit `mark` angelegt hat, gehen im offenen Vorschlag auf (dessen Schnappschuss
+    /// Befehl der KI: die Schritte, die er seit `mark` angelegt hat, gehen im offenen Vorschlag auf (dessen Schnappschuss
     /// deckt sie ab). Hat einer davon Projektdaten neben dem Schema geändert (Sperren, Blattarten …), deckt das der Vorschlag
     /// beim Verwerfen nicht: dann wird alles seit `mark` zurückgenommen und `false` geliefert.
     pub(crate) fn fold_steps_since(&mut self, mark: u64) -> bool {
@@ -663,7 +663,7 @@ impl Workspace {
         Guard { seq: self.step_seq, made: self.checkpoints, before: self.session.as_ref().map(|s| s.before()) }
     }
 
-    /// Regeln an einer Stelle (Etappe E2.3c-2): Hat die Eingabe oder der Befehl seit `g` einen Schritt angelegt, prüft
+    /// Regeln an einer Stelle: Hat die Eingabe oder der Befehl seit `g` einen Schritt angelegt, prüft
     /// `msproject::rules` den neuen Stand. Bei einem Verstoss geht alles seit `g` zurück; die Fachmeldung kommt zurück.
     /// Rückgängig und Wiederholen legen keinen Schritt an: sie stellen Stände her, die schon geprüft waren.
     pub(crate) fn enforce(&mut self, g: Guard) -> Option<String> {

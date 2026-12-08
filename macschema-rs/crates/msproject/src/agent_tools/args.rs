@@ -1,4 +1,4 @@
-//! Argumente der Werkzeuge auf dem Schema (Etappe E3.1): je Werkzeug ein Typ. Die Kommentare der Felder sind die
+//! Argumente der Werkzeuge auf dem Schema: je Werkzeug ein Typ. Die Kommentare der Felder sind die
 //! Beschreibung, die das Modell sieht (`crate::sdk::schema_of`); Felder mit `#[schemars(skip)]` setzen nur Abläufe im
 //! Programm (Typicals), das Modell sieht sie nicht.
 
