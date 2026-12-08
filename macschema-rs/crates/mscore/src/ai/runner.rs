@@ -584,7 +584,7 @@ impl Workspace {
         let sid = self.ai.sessions.get(si).map(|s| s.id);
         if let (Some(tx), Some(s)) = (&tx, self.session.as_ref()) {
             if let Some(p) = self.ai.proposal.as_mut().filter(|p| Some(p.session_id) == sid) {
-                p.record(tx.delta(s));
+                p.record(tx, s);
             }
         }
         self.resume_step(paused);

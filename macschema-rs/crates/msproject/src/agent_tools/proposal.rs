@@ -11,7 +11,7 @@ use super::find_symbol;
 use kxmodel::op::{self, Change, Count};
 use kxmodel::ElementId;
 use msformat::library::Library;
-use msformat::session::{Delta, Session, Tx};
+use msformat::session::{Delta, Session, Snapshot, Tx};
 use std::collections::{HashMap, HashSet};
 
 /// Open AI proposal: the transaction since its first drawing tool.
@@ -30,6 +30,10 @@ pub struct Proposal {
     pub copied: Vec<(i64, i64)>,
     /// die Änderungen der KI, je Werkzeug eine, älteste zuerst (ohne das, was der Nutzer dazwischen tat)
     pub ai: Vec<Delta>,
+    /// der Stand nach dem letzten Werkzeug der KI: weicht der Stand davon ab, hat der Nutzer seither gearbeitet
+    pub last: Option<Snapshot>,
+    /// der Nutzer hat zwischen zwei Werkzeugen der KI gearbeitet
+    pub user_worked: bool,
 }
 
 /// The gate before accepting (plan A2): consistency findings, connection findings (errors and warnings)
@@ -58,11 +62,40 @@ fn standard_counts(s: &Session, std: &crate::standard::Standard, libs: &[Library
 }
 
 impl Proposal {
-    /// Ein Werkzeug der KI hat `d` getan: gehört zum Vorschlag.
-    pub fn record(&mut self, d: Delta) {
+    /// Ein Vorschlag ab dem Stand von `s` (Ausgangsbefunde des Tors dazu).
+    pub fn new(session_id: u64, agent: String, page: i64, s: &mut Session, std: Option<&crate::standard::Standard>, libs: &[Library]) -> Proposal {
+        let (base_findings, base_standard) = gate_snapshot(s, std, libs);
+        Proposal { session_id, agent, page, tx: s.begin(), base_findings, base_standard, copied: Vec::new(), ai: Vec::new(), last: None, user_worked: false }
+    }
+
+    /// Ein Werkzeug der KI ist gelaufen (`tx` ab seinem Beginn): was es tat, gehört zum Vorschlag. War der Stand zu seinem
+    /// Beginn nicht mehr der nach dem letzten Werkzeug der KI, hat der Nutzer dazwischen gearbeitet.
+    pub fn record(&mut self, tx: &Tx, s: &Session) {
+        if self.last.as_ref().is_some_and(|l| !l.same_as(tx.start())) {
+            self.user_worked = true;
+        }
+        let d = tx.delta(s);
         if !d.is_empty() {
             self.ai.push(d);
         }
+        self.last = Some(s.snapshot());
+    }
+
+    /// Hat der Nutzer neben dem Vorschlag gearbeitet (zwischen den Werkzeugen der KI oder seit dem letzten)?
+    pub fn user_worked(&self, s: &Session) -> bool {
+        self.user_worked || self.last.as_ref().is_some_and(|l| !s.unchanged_since(l))
+    }
+
+    /// Befunde des Stands ohne die KI: die Änderungen der KI kurz zurückgenommen (neueste zuerst, was der Nutzer daneben
+    /// tat, bleibt), geprüft, dann genau der jetzige Stand wieder.
+    fn findings_without_ai(&self, s: &mut Session, std: Option<&crate::standard::Standard>, libs: &[Library]) -> (HashSet<String>, HashMap<String, usize>) {
+        let now = s.snapshot();
+        for d in self.ai.iter().rev() {
+            d.revert(s);
+        }
+        let base = gate_snapshot(s, std, libs);
+        s.restore_exact(now);
+        base
     }
 
     /// Was die KI angefasst hat, je Blatt.
@@ -113,10 +146,18 @@ impl Proposal {
         s.doc(page).map(|d| d.ids().into_iter().map(ElementId::from_u32).filter(|i| *i >= from && set.contains(i)).collect()).unwrap_or_default()
     }
 
-    /// Findings that did not exist before the proposal; accepting is blocked while there are some.
-    /// Consistency and connection findings count by text, standard deviations by number per rule and sheet
-    /// (fixing a few of many does not count as new).
+    /// Befunde, die der Vorschlag gebracht hat; solange es welche gibt, ist Übernehmen gesperrt. Verglichen wird mit dem
+    /// Stand ohne die KI: zu Beginn, oder, wenn der Nutzer daneben gearbeitet hat, der jetzige Stand ohne die Änderungen
+    /// der KI (Befunde aus seiner Arbeit zählen nicht). Konsistenz- und Verbindungsbefunde zählen nach Text,
+    /// Abweichungen vom Standard nach Zahl je Regel und Blatt (ein paar von vielen behoben zählt nicht als neu).
     pub fn new_findings(&self, s: &mut Session, std: Option<&crate::standard::Standard>, libs: &[Library]) -> Vec<String> {
+        let own;
+        let (base_findings, base_standard) = if self.user_worked(s) {
+            own = self.findings_without_ai(s, std, libs);
+            (&own.0, &own.1)
+        } else {
+            (&self.base_findings, &self.base_standard)
+        };
         let (set, _) = gate_snapshot(s, None, libs);
         // Netzschienen auf einem Blatt, das der Vorschlag neu anlegt: ihre Unterbrechungsstellen haben noch kein Gegenstück
         // (das Folgeblatt fehlt), das sperrt nicht. Auf bestehenden Blättern schon.
@@ -132,17 +173,17 @@ impl Proposal {
         let from_copy = |f: &str| {
             self.copied.iter().any(|(o, n)| {
                 f.strip_prefix(&format!("Verbindung Blatt {n}: "))
-                    .is_some_and(|rest| self.base_findings.contains(&format!("Verbindung Blatt {o}: {rest}")) || (rest.starts_with("Unterbrechungsstelle ") && rest.ends_with(" ohne Gegenstück")))
+                    .is_some_and(|rest| base_findings.contains(&format!("Verbindung Blatt {o}: {rest}")) || (rest.starts_with("Unterbrechungsstelle ") && rest.ends_with(" ohne Gegenstück")))
             })
         };
-        let mut out: Vec<String> = set.into_iter().filter(|f| !self.base_findings.contains(f) && !rail_on_new_page(f) && !from_copy(f)).collect();
+        let mut out: Vec<String> = set.into_iter().filter(|f| !base_findings.contains(f) && !rail_on_new_page(f) && !from_copy(f)).collect();
         out.sort();
         if let Some(st) = std {
             let (now, ex) = standard_counts(s, st, libs);
             let mut keys: Vec<&String> = now.keys().collect();
             keys.sort();
             for k in keys {
-                let (n, b) = (now[k], self.base_standard.get(k).copied().unwrap_or(0));
+                let (n, b) = (now[k], base_standard.get(k).copied().unwrap_or(0));
                 if n > b {
                     out.push(format!("Standard {k}: {n} statt {b} Abweichungen, z. B. {}", ex.get(k).cloned().unwrap_or_default()));
                 }

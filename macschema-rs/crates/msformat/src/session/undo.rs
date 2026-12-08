@@ -1,6 +1,21 @@
 //! Rückgängig-Zustände: Schnappschuss erstellen und wiederherstellen.
 
 use super::*;
+use std::sync::Arc;
+
+impl Snapshot {
+    /// Derselbe Stand wie `later`? Ein Blatt, das in `later` nur dazugeladen ist (nicht bearbeitet), zählt nicht als
+    /// Änderung; ein bearbeitetes, ein weggefallenes Blatt und eine andere Projektdatei schon.
+    pub fn same_as(&self, later: &Snapshot) -> bool {
+        let same_main = match (&self.main, &later.main) {
+            (Some(a), Some(b)) => Arc::ptr_eq(a, b) || a == b,
+            (a, b) => a.is_none() == b.is_none(),
+        };
+        let same_pages = self.pages.iter().all(|(n, d, _)| later.pages.iter().any(|(m, e, _)| m == n && (Arc::ptr_eq(d, e) || d.gen() == e.gen())))
+            && later.pages.iter().all(|(m, _, dirty)| !dirty || self.pages.iter().any(|(n, _, _)| n == m));
+        same_main && same_pages && self.removed == later.removed && self.delete_files == later.delete_files
+    }
+}
 
 impl Session {
     // ------------------------------------------------------------ undo
@@ -39,6 +54,11 @@ impl Session {
             .collect();
         self.removed_syms = s.removed;
         self.delete_files = s.delete_files;
+    }
+
+    /// Ist der Stand noch der von `snap`? Blätter, die seither nur geladen (nicht bearbeitet) wurden, zählen nicht.
+    pub fn unchanged_since(&self, snap: &Snapshot) -> bool {
+        snap.same_as(&self.snapshot())
     }
 
     /// Restores a snapshot of the *same* project state (same pages), including the

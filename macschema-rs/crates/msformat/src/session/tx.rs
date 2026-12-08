@@ -93,6 +93,11 @@ impl Tx {
         self.pages.iter().any(|p| p.0 == page)
     }
 
+    /// Der Stand zu Beginn.
+    pub fn start(&self) -> &Snapshot {
+        &self.base
+    }
+
     /// Nummern der Blätter zu Beginn.
     pub fn base_pages(&self) -> impl Iterator<Item = i64> + '_ {
         self.pages.iter().map(|p| p.0)

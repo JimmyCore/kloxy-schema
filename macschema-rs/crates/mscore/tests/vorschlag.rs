@@ -160,6 +160,58 @@ fn accepted_the_proposal_is_one_step_of_its_own() {
     assert_eq!(device(&w, mine.id).at, shifted(mine.at, STEP, 0.0));
 }
 
+/// Das Prüf-Tor zählt nur, was der Vorschlag gebracht hat: Überbrückt der Nutzer daneben selbst ein Gerät, sperrt das
+/// das Übernehmen nicht; die Überbrückung der KI schon. Das Tor ändert dabei nichts am Stand.
+#[test]
+fn the_gate_counts_only_what_the_proposal_brought() {
+    let mut w = mehrzweckhalle("tor");
+    // Schutzschalter: Pol 1–2 senkrecht, noch nicht überbrückt
+    let m = model(&w);
+    let pin = |d: &Placement, n: &str| d.pins.iter().find(|p| p.name == n).map(|p| p.at);
+    let pole = |d: &Placement| pin(d, "1").zip(pin(d, "2")).filter(|(a, b)| (a[0] - b[0]).abs() < 0.01);
+    let mut two = m.devices.iter().filter(|d| !d.tag().is_empty() && pole(d).is_some());
+    let (ki, mine) = (two.next().expect("Gerät für die KI").clone(), two.next().expect("Gerät für den Nutzer").clone());
+    let short = |w: &mut Workspace, d: &Placement| {
+        let f = w.session.as_mut().unwrap().check_connections().unwrap();
+        f.iter().any(|x| x.page == PAGE && x.text.starts_with("Kurzschluss") && x.text.contains(&format!("{} ", d.tag())))
+    };
+    assert!(!short(&mut w, &ki) && !short(&mut w, &mine));
+    let z = ai_task(&mut w);
+
+    // die KI überbrückt ihr Gerät
+    let (a, b) = pole(&ki).unwrap();
+    w.ai_tool(z, "draw_wire", &json!({"points": [a, b]})).unwrap();
+    assert!(short(&mut w, &ki), "die Leitung der KI überbrückt das Gerät");
+
+    // der Nutzer überbrückt daneben seines, mit der Maus
+    assert!(exec(&mut w, "tool.line").ok);
+    let ev = |kind: &str, p: kxmodel::P| InputEv { kind: kind.into(), page: PAGE, x: p[0], y: p[1], tol: 3.0, shift: false, alt: false, ctrl: false };
+    let (a, b) = pole(&mine).unwrap();
+    w.input_answer(ev("down", a));
+    w.input_answer(ev("down", b));
+    w.input_answer(ev("cancel", [0.0, 0.0]));
+    assert!(exec(&mut w, "tool.select").ok);
+    assert!(short(&mut w, &mine), "die Leitung des Nutzers überbrückt sein Gerät");
+
+    let gate = |w: &mut Workspace| w.gate_state().err().unwrap_or_default();
+    let before = (model(&w), w.session.as_ref().unwrap().is_dirty());
+    let found = gate(&mut w);
+    assert!(found.iter().any(|f| f.contains(&format!("{} ", ki.tag()))), "der Kurzschluss der KI sperrt: {found:?}");
+    assert!(!found.iter().any(|f| f.contains(&format!("{} ", mine.tag()))), "der des Nutzers nicht: {found:?}");
+    assert_eq!((model(&w), w.session.as_ref().unwrap().is_dirty()), before, "das Tor ändert nichts am Stand");
+
+    // die KI arbeitet weiter (der Nutzer hat zwischen zwei Werkzeugen gearbeitet): gleiches Ergebnis
+    w.ai_tool(z, "add_text", &json!({"x": 300, "y": 300, "text": "Text der KI"})).unwrap();
+    assert_eq!(gate(&mut w), found);
+    // Übernehmen geht erst, wenn die KI ihre Überbrückung wegnimmt
+    assert!(w.accept_proposal().is_err());
+    let bridge = w.ai_snapshot().proposal.expect("Vorschlag offen").new.into_iter().find(|h| model(&w).wires.iter().any(|x| msformat::model::handle(x.id) == *h)).expect("Leitung der KI");
+    w.ai_tool(z, "delete_objects", &json!({"handles": [bridge]})).unwrap();
+    assert!(w.gate_state().is_ok(), "{:?}", w.gate_state());
+    assert!(w.accept_proposal().is_ok());
+    assert!(short(&mut w, &mine), "die Arbeit des Nutzers bleibt");
+}
+
 #[test]
 fn what_the_user_reworked_stays_when_the_proposal_goes() {
     let mut w = mehrzweckhalle("nacharbeit");

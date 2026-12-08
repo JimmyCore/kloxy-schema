@@ -73,7 +73,7 @@ impl Fx {
         }
         if let (Some(tx), Some(p), Some(s)) = (tx, self.proposal.as_mut(), self.session.as_ref()) {
             if p.session_id == session_id {
-                p.record(tx.delta(s));
+                p.record(&tx, s);
             }
         }
         r
@@ -651,11 +651,12 @@ fn standard_tools_find_and_fix_and_the_gate_counts_new_deviations() {
     let f = v["findings"].as_array().unwrap();
     assert!(!f.is_empty() && f[0]["rule"] == "Leitungen" && f[0]["fixable"] == true, "{v}");
     assert!(line.contains("Abweichung"), "{line}");
-    // a proposal starts; one more 1 pt wire is a new deviation, the gate says so
+    // a proposal starts; one more 1 pt wire of the AI is a new deviation, the gate says so (drawn by the tool: what
+    // happens beside the AI's tools is the user's work and does not count)
     fx.ok("place_symbol", json!({"symbol_id": "ETK001", "x": 300, "y": 400}));
+    fx.ok("draw_wire", json!({"points": [[100, 100], [100, 160]]}));
     let std = fx.standard.clone();
     let s = fx.session.as_mut().unwrap();
-    s.add_line(10, [100.0, 100.0], [100.0, 160.0], &default_line_style());
     let p = fx.proposal.take().unwrap();
     let nf = p.new_findings(s, std.as_ref(), &fx.libs);
     assert!(nf.iter().any(|x| x.starts_with("Standard Leitungen Blatt 10: ") && x.contains("statt")), "{nf:?}");
