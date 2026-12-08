@@ -1,0 +1,337 @@
+//! Befehle als Werkzeug der KI: `run_command` ruft dieselben Befehle des Registers auf
+//! wie Menüband, Befehlszeile und Strg+K (Entscheid E5), aber nur die, die im Register für die KI freigegeben sind
+//! (`crate::commands::COMMANDS`, `AiUse`). Wenige Aufrufe statt hunderte, und das Ergebnis ist das der geprüften Befehle,
+//! nicht von Hand gezeichnet.
+//!
+//! Regeln:
+//! - Die Angaben sind getippt (`RunCommand`): Ziel, Startnummer, Stelle … statt `leiste=-X1;start=1`. Eine
+//!   Angabe, die der Befehl nicht kennt, ist ein Fehler, der sagt, was er nimmt.
+//! - Der Befehl läuft im Vorschlag des Auftrags (gibt es keinen, wird er angelegt). Seine Rückgängig-Schritte gehen darin
+//!   auf: Übernehmen ist weiter ein Schritt, Verwerfen nimmt alles zurück.
+//! - Ändert ein Befehl Projektdaten neben dem Schema (Sperren, Blattarten, Anlagen …), deckt das der Vorschlag nicht ab:
+//!   dann wird er sofort zurückgenommen und die KI bekommt einen Fehler (`Workspace::fold_steps_since`).
+//! - Er läuft auf dem Blatt des Auftrags, mit der Auswahl, die die KI angibt (`handles`), und mit `AiOrigin` (Pfadschutz).
+
+use crate::commands::{CommandSpec, COMMANDS};
+use crate::workspace::Workspace;
+use kxsdk::agent_tools::ToolCtx;
+use schemars::JsonSchema;
+use serde::Deserialize;
+use serde_json::{json, Value};
+
+/// Eingabe von `run_command`.
+#[derive(Deserialize, JsonSchema, Default)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct RunCommand {
+    /// Befehl (Liste in der Beschreibung)
+    pub id: String,
+    /// Auswahl vor dem Befehl (Handles aus get_page)
+    #[serde(default)]
+    pub handles: Vec<u64>,
+    /// Ziel: Leiste (term.number, z. B. '-X1'), Kabel (cable.number, '-W1'), Schienensatz (insert.net), Paket (insert.kit)
+    #[serde(default)]
+    pub target: Option<String>,
+    /// alle Leisten bzw. Kabel des Projekts statt 'target' (term.number, cable.number); nur, wenn der Auftrag das verlangt
+    #[serde(default)]
+    pub all: bool,
+    /// erste Nummer (term.number, cable.number, cable.wirenums)
+    #[serde(default)]
+    pub start: Option<i64>,
+    /// nur Klemmen und Adern mit Nummer; N, PE und andere Namen bleiben (term.number, cable.number; ohne Angabe ja)
+    #[serde(default)]
+    pub only_numbers: Option<bool>,
+    /// Stelle im Blatt (insert.kit)
+    #[serde(default)]
+    pub x: Option<f64>,
+    /// 'target' ist ein Firmennetz (insert.net)
+    #[serde(default)]
+    pub own: bool,
+    /// Vorsatz der Leiternummern, z. B. 'W' (cable.wirenums)
+    #[serde(default)]
+    pub prefix: Option<String>,
+    /// benannte Leitungen behalten ihren Namen (cable.wirenums)
+    #[serde(default)]
+    pub names: Option<bool>,
+    /// Leiternummern entfernen statt setzen (cable.wirenums)
+    #[serde(default)]
+    pub remove: bool,
+}
+
+impl RunCommand {
+    /// Die gesetzten Angaben (ausser Befehl und Auswahl).
+    fn given(&self) -> Vec<&'static str> {
+        let mut v = Vec::new();
+        let mut put = |on: bool, name| {
+            if on {
+                v.push(name)
+            }
+        };
+        put(self.target.is_some(), "target");
+        put(self.all, "all");
+        put(self.start.is_some(), "start");
+        put(self.only_numbers.is_some(), "only_numbers");
+        put(self.x.is_some(), "x");
+        put(self.own, "own");
+        put(self.prefix.is_some(), "prefix");
+        put(self.names.is_some(), "names");
+        put(self.remove, "remove");
+        v
+    }
+
+    /// Das Argument des Befehls (wie es Befehlszeile und Menüband übergeben) aus den getippten Angaben.
+    fn arg(&self) -> Result<Option<String>, String> {
+        let id = self.id.trim();
+        let takes: &[&str] = match id {
+            "term.number" | "cable.number" => &["target", "all", "start", "only_numbers"],
+            "cable.wirenums" => &["prefix", "start", "names", "remove"],
+            "insert.net" => &["target", "own"],
+            "insert.kit" => &["target", "x"],
+            _ => &[],
+        };
+        let wrong: Vec<&str> = self.given().into_iter().filter(|g| !takes.contains(g)).collect();
+        if !wrong.is_empty() {
+            let can = if takes.is_empty() { "nur 'handles'".to_string() } else { takes.iter().map(|t| format!("'{t}'")).collect::<Vec<_>>().join(", ") };
+            return Err(format!("„{id}“ nimmt {can}, nicht {}.", wrong.iter().map(|t| format!("'{t}'")).collect::<Vec<_>>().join(", ")));
+        }
+        let target = self.target.as_deref().map(str::trim).filter(|t| !t.is_empty());
+        let yes = |b: bool| if b { "ja" } else { "nein" };
+        Ok(match id {
+            "term.number" | "cable.number" => {
+                let key = if id == "term.number" { "leiste" } else { "kabel" };
+                let mut parts = Vec::new();
+                match (target, self.all) {
+                    (Some(_), true) => return Err("Entweder 'target' oder 'all', nicht beides.".into()),
+                    (Some(t), false) => parts.push(format!("{key}={t}")),
+                    (None, true) => {}
+                    // Nummerieren ohne Ziel trifft alle Leisten oder Kabel des Projekts: die KI muss das ausdrücklich sagen
+                    (None, false) => {
+                        return Err(format!(
+                            "„{id}“ ohne Ziel nummeriert das ganze Projekt neu. Nenne das Ziel in 'target' (Kennzeichen aus get_page) oder setze 'all', wenn der Auftrag wirklich alle verlangt."
+                        ))
+                    }
+                }
+                if let Some(n) = self.start {
+                    parts.push(format!("start={n}"));
+                }
+                if let Some(o) = self.only_numbers {
+                    parts.push(format!("nur={}", yes(o)));
+                }
+                Some(parts.join(";")).filter(|p| !p.is_empty())
+            }
+            "cable.wirenums" if self.remove => Some("entfernen".into()),
+            "cable.wirenums" => {
+                let mut parts = vec!["setzen".to_string()];
+                if let Some(p) = &self.prefix {
+                    parts.push(format!("vorsatz={}", p.trim()));
+                }
+                if let Some(n) = self.start {
+                    parts.push(format!("start={n}"));
+                }
+                if let Some(n) = self.names {
+                    parts.push(format!("namen={}", yes(n)));
+                }
+                Some(parts.join(";"))
+            }
+            "insert.net" => match (target, self.own) {
+                (Some(t), true) => Some(format!("own:{t}")),
+                (None, true) => return Err("Mit 'own' den Namen des Firmennetzes in 'target' nennen.".into()),
+                (t, false) => t.map(str::to_string),
+            },
+            "insert.kit" => {
+                let t = target.ok_or("Paket in 'target' nennen, z. B. 'Motorabgang 3~'.")?;
+                Some(match self.x {
+                    Some(x) => format!("{t}@{x}"),
+                    None => t.to_string(),
+                })
+            }
+            _ => None,
+        })
+    }
+}
+
+/// Die Befehle der KI im Register.
+fn ai_commands() -> impl Iterator<Item = &'static CommandSpec> {
+    COMMANDS.iter().filter(|c| c.ai.is_some())
+}
+
+/// Befehle, die ein Agent mit diesen Rechten aufrufen darf: Id und Bedeutung.
+pub fn allowed_for(draw: bool) -> Vec<(&'static str, &'static str)> {
+    ai_commands().filter_map(|c| c.ai.filter(|a| draw || a.numbering).map(|a| (c.id, a.doc))).collect()
+}
+
+/// Name eines Befehls im Verlauf der KI (wie im Menüband).
+pub fn command_word(id: &str) -> &str {
+    crate::commands::spec(id).and_then(|c| c.ai).map(|a| a.word).unwrap_or(id)
+}
+
+/// Beschreibung für die Werkzeugliste.
+pub fn tool_description(draw: bool) -> String {
+    let list: Vec<String> = allowed_for(draw).iter().map(|(id, d)| format!("{id}: {d}")).collect();
+    format!(
+        "Führt einen Befehl des Programms aus, so wie ihn der Nutzer im Menü aufruft, als Teil deines Vorschlags. Bevorzuge Befehle gegenüber vielen Einzelwerkzeugen (z. B. eine Leiste mit term.number statt Klemme für Klemme). Er wirkt auf dem Blatt des Auftrags; handles setzt vorher die Auswahl (Handles aus get_page). Erlaubt:\n{}",
+        list.join("\n")
+    )
+}
+
+impl Workspace {
+    /// `run_command` für die Sitzung an Stelle `si`.
+    pub(crate) fn ai_run_command(&mut self, si: usize, a: RunCommand) -> Result<(Value, String), String> {
+        let id = a.id.trim();
+        let Some(ai) = crate::commands::spec(id).and_then(|c| c.ai) else {
+            let ids: Vec<&str> = ai_commands().map(|c| c.id).collect();
+            return Err(format!("Befehl „{id}“ ist für die KI nicht freigegeben. Erlaubt: {}", ids.join(", ")));
+        };
+        let draw = self.ai.agents.get(self.ai.sessions[si].agent).is_some_and(|a| a.perms.draw);
+        if !draw && !ai.numbering {
+            let ids: Vec<&str> = allowed_for(false).iter().map(|(k, _)| *k).collect();
+            return Err(format!("Dieser Agent darf nur Nummern ändern: {}.", ids.join(", ")));
+        }
+        let page = self.ai.sessions[si].ctx_page;
+        let Some(s) = self.session.as_mut() else { return Err("Kein Schema geöffnet.".into()) };
+        // Handles sind feste Kennungen (get_page), wie die Auswahl
+        let handles: Vec<kxmodel::ElementId> = if a.handles.is_empty() {
+            Vec::new()
+        } else {
+            s.ensure_loaded(page).map_err(|e| e.to_string())?;
+            let m = s.model(page).ok_or("Blatt nicht gefunden")?;
+            a.handles.iter().map(|h| kxewf::model::from_handle(*h).filter(|id| m.has(*id)).ok_or_else(|| format!("Handle {h} gibt es auf Blatt {page} nicht"))).collect::<Result<_, _>>()?
+        };
+        self.ai_foreign_proposal(si)?;
+        let arg = a.arg()?;
+        let out = self.ai_in_proposal(si, id, |w| {
+            // Blatt und Auswahl des Auftrags; die Ansicht des Nutzers kommt danach zurück
+            let view = w.view_page;
+            w.select_ids(page, handles);
+            w.view_page = page;
+            let out = crate::commands::exec_arg(w, id, arg.as_deref());
+            w.view_page = view;
+            w.selection.clear();
+            if out.ok {
+                Ok(out)
+            } else {
+                Err(if out.message.is_empty() { format!("„{id}“ ging nicht.") } else { out.message })
+            }
+        })?;
+        // die Meldung des Befehls sagt selbst, was geschah (erster Satz; Bedienhinweise wie „Weiter klicken …“ fallen weg)
+        let first = out.message.trim().split(". ").next().unwrap_or("").trim().trim_end_matches('.').to_string();
+        let line = if first.is_empty() { ai.word.to_string() } else { first };
+        Ok((json!({ "ok": true, "command": id, "message": out.message, "next": "Lies das Blatt bei Bedarf neu (neue oder ersetzte Objekte haben neue Handles, die übrigen bleiben gültig)." }), line))
+    }
+
+    /// Fehler, wenn der Vorschlag eines anderen Auftrags offen ist (der Nutzer muss ihn erst übernehmen oder verwerfen).
+    fn ai_foreign_proposal(&self, si: usize) -> Result<(), String> {
+        match &self.ai.proposal {
+            Some(p) if p.session_id != self.owner_of(si) => Err(format!("Ein anderer Vorschlag ({}) ist offen. Der Nutzer muss ihn zuerst übernehmen oder verwerfen.", p.agent)),
+            _ => Ok(()),
+        }
+    }
+
+    /// Eine Änderung der KI im Vorschlag ihres Auftrags (anlegen, falls es keinen gibt): die Schritte, die `f` anlegt,
+    /// gehen im Vorschlag auf (der Nutzer übernimmt oder verwirft ihn als Ganzes), `ai_command` lässt die Sperren für
+    /// offene Vorschläge durch. Ändert `f` Projektdaten neben dem Schema, wird alles zurückgenommen; schlägt `f` fehl
+    /// und war der Vorschlag eben erst angelegt, geht er still auf den Ausgangsstand zurück, damit er den Nutzer nicht
+    /// sperrt. `what` nennt den Schritt in der Meldung. Alle Blätter gelten danach als geändert.
+    pub(crate) fn ai_in_proposal<T>(&mut self, si: usize, what: &str, f: impl FnOnce(&mut Workspace) -> Result<T, String>) -> Result<T, String> {
+        let (session_id, page) = (self.owner_of(si), self.ai.sessions[si].ctx_page);
+        if self.session.is_none() {
+            return Err("Kein Schema geöffnet.".into());
+        }
+        self.ai_foreign_proposal(si)?;
+        let fresh = match &self.ai.proposal {
+            Some(_) => false,
+            None => {
+                let agent = self.ai.agents.get(self.ai.sessions[si].agent).map(|a| a.name.clone()).unwrap_or_default();
+                let standard = self.std_load();
+                let mut ctx = ToolCtx {
+                    session: &mut self.session,
+                    libs: &self.book.libs,
+                    symbols: &mut self.book.cache,
+                    index: &mut self.book.index,
+                    proposal: &mut self.ai.proposal,
+                    session_id,
+                    agent,
+                    page,
+                    grid: 10.0,
+                    changed: false,
+                    clear_selection: false,
+                    switched_page: None,
+                    standard,
+                    layout: None,
+                };
+                ctx.ensure_proposal()?;
+                true
+            }
+        };
+        let mark = self.step_mark();
+        self.ai_command = true;
+        let r = {
+            let _ki = crate::docs::projdata::AiOrigin::enter();
+            f(self)
+        };
+        self.ai_command = false;
+        let folded = self.fold_steps_since(mark);
+        // alle Blätter neu holen: Nummerieren, Aktualisieren und Listen wirken projektweit
+        let pages: Vec<i64> = self.session.as_ref().map(|s| s.pages.keys().copied().collect()).unwrap_or_default();
+        self.ai.changed_pages.extend(pages);
+        if !folded {
+            return Err(format!("„{what}“ ändert Projektdaten neben dem Schema und wurde deshalb zurückgenommen. Bitte den Nutzer, ihn selbst aufzurufen."));
+        }
+        if r.is_err() && fresh {
+            // ein eben für diesen Schritt angelegter Vorschlag enthält nur ihn: still auf den Ausgangsstand zurück, damit
+            // er den Nutzer nicht sperrt (ohne Meldung ins Gespräch, die Runde läuft noch)
+            if let Some(p) = self.ai.proposal.take() {
+                if let Some(s) = self.session.as_mut() {
+                    p.rollback_fresh(s);
+                }
+                self.touch_all();
+            }
+        }
+        r
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::workspace::Workspace;
+    use std::path::Path;
+
+    fn copy_dir(src: &Path, dst: &Path) {
+        std::fs::create_dir_all(dst).unwrap();
+        for e in std::fs::read_dir(src).unwrap() {
+            let e = e.unwrap();
+            let to = dst.join(e.file_name());
+            if e.file_type().unwrap().is_dir() {
+                copy_dir(&e.path(), &to);
+            } else {
+                std::fs::copy(e.path(), to).unwrap();
+            }
+        }
+    }
+
+    /// Ein Schritt, der Projektdaten neben dem Schema ändert, geht nicht im Vorschlag auf: alles seit der Marke zurück.
+    #[test]
+    fn steps_that_change_project_data_are_rolled_back() {
+        let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/Schema_A3.ewf");
+        let dst = std::env::temp_dir().join(format!("kxcore-fold-{}", std::process::id())).join("Schema_A3.ewf");
+        let _ = std::fs::remove_dir_all(dst.parent().unwrap());
+        copy_dir(&src, &dst);
+        let mut w = Workspace::open(&dst);
+        // ohne Sidecar neben der Kopie: leere Projektdaten
+        if w.kp.is_none() {
+            w.kp = Some(Default::default());
+        }
+        let kinds = w.kp.as_ref().unwrap().sheet_kinds.clone();
+        let mark = w.step_mark();
+        // nur das Schema: geht auf, kein Rückgängig-Schritt bleibt
+        w.checkpoint();
+        assert!(w.fold_steps_since(mark));
+        assert_eq!(w.step_mark(), mark);
+        // mit Projektdaten (Blattart): zurückgenommen
+        w.checkpoint();
+        w.mark_side();
+        w.kp.as_mut().unwrap().sheet_kinds.insert(12, kxsdk::sheetkind::SheetKind::Principle);
+        assert!(!w.fold_steps_since(mark));
+        assert_eq!(w.kp.as_ref().unwrap().sheet_kinds, kinds);
+        assert_eq!(w.step_mark(), mark);
+    }
+}

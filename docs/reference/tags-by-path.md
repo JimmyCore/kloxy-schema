@@ -48,12 +48,12 @@ Nach Rückgängig behalten unberührte Blätter ihren Zustand: Speichern schreib
 
 ## 4. Tests
 
-- `msformat` `pathtags`: altes Verhalten als Option, neues Standardverhalten (`stable_index_keeps_fitting_tags`), Kopf-Arten.
-- `mscore/tests/kennzeichnung_einstellungen.rs`: Kopf schaltet die Regel, Rückgängig, `kbs`, Muster stellt Kopf um.
-- `mscore/tests/referenz_bmk.rs` (nur mit `SG_REF_EWF`): Referenz bleibt beim Öffnen unverändert; Fühler verschieben →
+- `kxewf` `pathtags`: altes Verhalten als Option, neues Standardverhalten (`stable_index_keeps_fitting_tags`), Kopf-Arten.
+- `kxcore/tests/kennzeichnung_einstellungen.rs`: Kopf schaltet die Regel, Rückgängig, `kbs`, Muster stellt Kopf um.
+- `kxcore/tests/referenz_bmk.rs` (nur mit `SG_REF_EWF`): Referenz bleibt beim Öffnen unverändert; Fühler verschieben →
   `-262B2` überall samt `/262.2`; Spulen mit Kontakten auf anderen Blättern und Fühler im Prinzip folgen; neue Geräte
   `-262M7`, `-262M7.1`; Sprung Prinzip ↔ Gerät.
-- Probe ohne Schreiben: `cargo run -p msformat --release --example pathprobe -- <Kopie.ewf>`.
+- Probe ohne Schreiben: `cargo run -p kxewf --release --example pathprobe -- <Kopie.ewf>`.
 
 ## 5. Nächste Schritte: so ein Schema schnell zeichnen (Prinzip und Kette der Aggregate)
 
@@ -71,7 +71,7 @@ Verkettung Anlage → Aggregat → Gerät → SPS-Kanal → Klemme → Kabel sch
 
 ## 6. P1 umgesetzt: Prinzip-Symbol als Teilsymbol des Geräts
 
-Befund an der Referenz (Blatt 40, Probe `cargo run -p msformat --release --example princlink -- <Kopie.ewf> 40`):
+Befund an der Referenz (Blatt 40, Probe `cargo run -p kxewf --release --example princlink -- <Kopie.ewf> 40`):
 
 | | verknüpft | frei |
 |---|---|---|
@@ -81,7 +81,7 @@ Befund an der Referenz (Blatt 40, Probe `cargo run -p msformat --release --examp
 
 Umsetzung:
 
-- **Kern** (`msformat/src/session/sublink.rs`): `link_sub` macht ein Symbol zum Teilsymbol (ein Symbol ohne Art aus der
+- **Kern** (`kxewf/src/session/sublink.rs`): `link_sub` macht ein Symbol zum Teilsymbol (ein Symbol ohne Art aus der
   HLK-Bibliothek wird `LGer`), `add_sub_fields` setzt fehlende Felder in die Gruppe, `refresh_sub_texts`,
   `set_sym_text`, `unlink_sub` wie ein freies `LGer` der Referenz. Kennzeichen und Lage folgen danach über dieselben
   Wege wie bei Kontakten.
@@ -110,12 +110,12 @@ Aggregate im Anlagenmodell erkennen ein nativ verknüpftes Symbol noch nicht üb
 
 ## 7. P2 erster Schritt: Aggregat-Kette (`pr.chain`)
 
-Befund an der Referenz (Blatt 260, Probe `cargo run -p msformat --release --example chainprobe -- <Kopie.ewf> 260`): je
+Befund an der Referenz (Blatt 260, Probe `cargo run -p kxewf --release --example chainprobe -- <Kopie.ewf> 260`): je
 Fühler eine Spalte. Oben die SPS-Box (`LAbb_inp`, verknüpft mit der Kanalzeile der Karte `-832D2`, Adresse
 `AS2.Slot02.AI04`, Datenpunkt `L01.TF11.MW01`), darunter Speiseschienen, Klemmenleiste `-260X1` (1 2 3), Kabel `-260W1`,
 Fühler `-260B1` mit `tx1` Anlage, `tx2` Funktion, `tx3` AKS. Im Prinzip das `LGer` als Teilsymbol.
 
-Umgesetzt (`mscore/src/plant/chain.rs`):
+Umgesetzt (`kxcore/src/plant/chain.rs`):
 
 - **Bedienung:** Rechtsklick auf ein unverknüpftes Prinzip-Symbol › „Im Stromlaufplan zeichnen“ › Feldgerät (die zum
   Kennbuchstaben des Symbols passenden zuerst: `KTB…`/`S3B…` = Fühler), oder im Reiter „Zu platzieren“ Klick auf ein
@@ -132,7 +132,7 @@ Umgesetzt (`mscore/src/plant/chain.rs`):
   zeigt `-260B7 /260.7`.
 - **KI und Tests:** `pr.chain prinzip=40:1975;aks=…;geraet=Fühler;blatt=260;x=…;y=…` setzt sofort.
 
-Tests: `mscore/tests/kette.rs` (Schema_A3: sofort und per Klick, Rückgängig, schon verknüpft), `referenz_bmk::chain_into_reference_sheet_follows_path_rule`.
+Tests: `kxcore/tests/kette.rs` (Schema_A3: sofort und per Klick, Rückgängig, schon verknüpft), `referenz_bmk::chain_into_reference_sheet_follows_path_rule`.
 
 ### 7.1 SPS-Box in der Kette (2026-12-02)
 

@@ -5,8 +5,8 @@ import { cpSync, rmSync, mkdirSync, readFileSync, writeFileSync, existsSync } fr
 import { execSync } from 'node:child_process';
 
 const S = 'C:/Users/ANDRIN~1.WIT/AppData/Local/Temp/claude/f593cf91cd78d559/100b2bcc-1bc2-4ea9-9a37-ff8baabc0c0b/scratchpad';
-export const EXE = 'C:/Users/ANDRIN~1.WIT/AppData/Local/Temp/claude/f593cf91cd78d559/100b2bcc-1bc2-4ea9-9a37-ff8baabc0c0b/scratchpad/app/bin/msdesk.exe';
-export const DEMO = 'C:/Users/andrin.witschi/Desktop/ki-eplanung/macschema-rs/testdata/Lueftung_Buero.ewf';
+export const EXE = 'C:/Users/ANDRIN~1.WIT/AppData/Local/Temp/claude/f593cf91cd78d559/100b2bcc-1bc2-4ea9-9a37-ff8baabc0c0b/scratchpad/app/bin/kxdesk.exe';
+export const DEMO = 'C:/Users/andrin.witschi/Desktop/ki-eplanung/kloxy/testdata/Lueftung_Buero.ewf';
 
 /** Nur die zuletzt gestartete Testinstanz beenden (PID in app/pid-rec.txt), nie eine andere. */
 export function beende() {

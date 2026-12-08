@@ -24,7 +24,7 @@ Produktvideo gesetzt:
 Jeder Stand trägt seine Versionen mit (Ordner `<Name>.schemagpt/versionen`, Reiter «Versionen» im Programm): Formular,
 Lüftungsgerät, Motorabgänge, ein Zweig «Variante Elektro-Nachheizung», Temperaturfühler.
 
-Das eigene Formular `projekt/kloxy.ai A3 Band 1-8.ewp` erzeugt `cargo run -p mscore --example formtausch -- <ausgabe.ewp> [<Schema.ewf>]`
+Das eigene Formular `projekt/kloxy.ai A3 Band 1-8.ewp` erzeugt `cargo run -p kxcore --example formtausch -- <ausgabe.ewp> [<Schema.ewf>]`
 (mit Schema: setzt es auf allen Blättern ein).
 
 ## Ablauf

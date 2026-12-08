@@ -1,0 +1,375 @@
+//! Tauri-Befehle der Projekt-Fenster: Projektdaten, Firmenprofil, Übersetzen, Einstellungen, Revisionen, Listen.
+//! Dünne Hülle um `kxcore::projdata` und `kxcore::lists`; die Fachlogik steht im Kern. Antworten, die das Schema
+//! ändern, tragen `gen` und `flags` (wie `CommandOut`), damit die Oberfläche Blätter und Statusleiste nachführt.
+
+use crate::kern::CoreHandle;
+use kxcore::lists::{ChangeRec, ListData, ListKindInfo, ListOverview, RevEdit, RevInfo, RevOut, RevSettings, SheetOut, TableOut};
+use kxcore::listtable::ListField;
+use kxcore::projdata::{CompanyInfo, ProjectData, ProjectSettings, TransTable};
+use kxcore::versions::{VerInfo, VerOut};
+use kxcore::{CommandOut, Flags, Workspace};
+use kxsdk::firma::CompanyProfile;
+use kxsdk::kproject::Attribute;
+use serde::Serialize;
+use std::path::{Path, PathBuf};
+use tauri::State;
+
+/// Antwort eines Befehls, der das Schema ändern kann, mit dem Stand nach der Änderung.
+#[derive(Serialize)]
+pub struct Out<T: Serialize> {
+    #[serde(flatten)]
+    val: T,
+    gen: u64,
+    flags: Flags,
+}
+
+fn stamp<T: Serialize>(w: &Workspace, val: T) -> Out<T> {
+    Out { val, gen: w.gen, flags: w.flags() }
+}
+
+fn all_pages(w: &Workspace) -> Vec<i64> {
+    w.session.as_ref().map(|s| s.page_list().into_iter().map(|p| p.0).collect()).unwrap_or_default()
+}
+
+fn dir_of(dir: &Option<String>) -> Option<PathBuf> {
+    dir.as_ref().filter(|d| !d.trim().is_empty()).map(PathBuf::from)
+}
+
+// ---------------------------------------------------------------- Projektdaten
+
+#[tauri::command]
+pub async fn project_data(core: State<'_, CoreHandle>) -> Result<ProjectData, String> {
+    core.call(|c| c.project_data()).await
+}
+
+#[tauri::command]
+pub async fn project_data_set(core: State<'_, CoreHandle>, attrs: Vec<Attribute>, apply: bool) -> Result<CommandOut, String> {
+    core.call(move |c| c.project_data_set(attrs, apply)).await
+}
+
+// ---------------------------------------------------------------- Firmenprofil
+
+#[tauri::command]
+pub async fn company_info(core: State<'_, CoreHandle>, dir: Option<String>) -> Result<CompanyInfo, String> {
+    core.call(move |c| c.company_info(dir_of(&dir).as_deref())).await
+}
+
+#[tauri::command]
+pub async fn company_save(core: State<'_, CoreHandle>, profile: CompanyProfile, dir: Option<String>) -> Result<(), String> {
+    core.call_r(move |c| c.company_save(&profile, dir_of(&dir).as_deref())).await
+}
+
+#[tauri::command]
+pub async fn company_set_logo(core: State<'_, CoreHandle>, png: String, dir: Option<String>) -> Result<String, String> {
+    core.call_r(move |c| c.company_set_logo(Path::new(&png), dir_of(&dir).as_deref())).await
+}
+
+#[tauri::command]
+pub async fn company_apply(core: State<'_, CoreHandle>, dir: Option<String>) -> Result<CommandOut, String> {
+    core.call(move |c| c.company_apply(dir_of(&dir).as_deref())).await
+}
+
+/// Firmenordner dauerhaft wechseln (leer: Standardordner). Die Oberfläche merkt ihn und ruft das beim Start.
+#[tauri::command(async)]
+pub fn company_set_dir(dir: Option<String>) {
+    kxcore::projdata::set_company_dir(dir_of(&dir));
+}
+
+// ---------------------------------------------------------------- Übersetzen
+
+#[tauri::command]
+pub async fn translation_tables(core: State<'_, CoreHandle>) -> Result<Vec<TransTable>, String> {
+    core.call(|c| c.translation_tables()).await
+}
+
+#[derive(Serialize)]
+pub struct TransOut {
+    message: String,
+    language: String,
+    replaced: usize,
+    unknown: usize,
+    unknown_sample: Vec<String>,
+    /// Texte, die die Tabelle nicht kennt (nur bei „fehlend“)
+    missing: Vec<String>,
+    /// geschriebene Datei (CSV oder PDF)
+    file: Option<String>,
+    changed: Vec<i64>,
+    gen: u64,
+    flags: Flags,
+}
+
+/// `which`: Pfad, Kürzel oder Sprache der Tabelle. `action`: `ersetzen`, `zurueck`, `fehlend` (mit `target` als CSV
+/// speichern) oder `pdf` (`target` ist die PDF-Datei; das Schema bleibt unverändert).
+#[tauri::command]
+pub async fn translate_run(core: State<'_, CoreHandle>, which: String, action: String, target: Option<String>) -> Result<TransOut, String> {
+    core.call_r(move |c| -> Result<TransOut, String> {
+        let (info, table) = c.translation_find(&which)?;
+        let mut o = TransOut {
+            message: String::new(),
+            language: info.language.clone(),
+            replaced: 0,
+            unknown: 0,
+            unknown_sample: vec![],
+            missing: vec![],
+            file: None,
+            changed: vec![],
+            gen: 0,
+            flags: c.flags(),
+        };
+        match action.as_str() {
+            "ersetzen" | "zurueck" => {
+                let back = action == "zurueck";
+                let r = c.translate_apply(&table, back)?;
+                o.replaced = r.replaced;
+                o.unknown = r.unknown;
+                o.unknown_sample = r.unknown_sample;
+                if r.replaced > 0 {
+                    o.changed = all_pages(c);
+                    o.message = format!("{} Texte {} ({}), {} Texte unbekannt.", r.replaced, if back { "zurückübersetzt" } else { "übersetzt" }, info.language, r.unknown);
+                } else {
+                    o.message = format!("Übersetzen ({}): nichts zu ersetzen, {} Texte unbekannt.", info.language, r.unknown);
+                }
+            }
+            "fehlend" => {
+                let list = c.translate_missing(&table)?;
+                if let Some(f) = target.as_ref().filter(|t| !t.trim().is_empty()) {
+                    let mut text = String::from("\u{feff}");
+                    for r in std::iter::once(vec!["Deutsch".to_string(), info.language.clone()]).chain(list.iter().map(|t| vec![t.clone(), String::new()])) {
+                        text.push_str(&r.iter().map(|x| kxewf::pricelist::csv_field(x)).collect::<Vec<_>>().join(";"));
+                        text.push_str("\r\n");
+                    }
+                    std::fs::write(f, text).map_err(|e| format!("CSV konnte nicht geschrieben werden: {e}"))?;
+                    o.file = Some(f.clone());
+                    o.message = format!("{} fehlende Texte nach {f} geschrieben.", list.len());
+                } else {
+                    o.message = format!("{} Texte kennt die Tabelle {} nicht.", list.len(), info.language);
+                }
+                o.missing = list;
+            }
+            "pdf" => {
+                let f = target.filter(|t| !t.trim().is_empty()).ok_or("Für das PDF fehlt die Zieldatei.")?;
+                let n = c.translate_export_pdf(&table, Path::new(&f))?;
+                o.message = format!("PDF ({}) exportiert: {n} Blätter nach {f}.", info.language);
+                o.file = Some(f);
+            }
+            other => return Err(format!("Unbekannte Aktion „{other}“.")),
+        }
+        o.gen = c.gen;
+        o.flags = c.flags();
+        Ok(o)
+    })
+    .await
+}
+
+// ---------------------------------------------------------------- Einstellungen
+
+#[tauri::command]
+pub async fn project_settings(core: State<'_, CoreHandle>) -> Result<ProjectSettings, String> {
+    core.call(|c| c.project_settings()).await
+}
+
+#[tauri::command]
+pub async fn project_settings_set(core: State<'_, CoreHandle>, changes: Vec<(String, String)>) -> Result<CommandOut, String> {
+    core.call(move |c| c.project_settings_set(&changes)).await
+}
+
+// ---------------------------------------------------------------- Versionen (Revisionsbaum)
+
+#[tauri::command]
+pub async fn versions(core: State<'_, CoreHandle>) -> Result<VerInfo, String> {
+    core.call(|c| c.versions()).await
+}
+
+#[tauri::command]
+pub async fn ver_save(core: State<'_, CoreHandle>, message: String) -> Result<Out<VerOut>, String> {
+    core.call_r(move |c| c.ver_save(&message).map(|r| stamp(c, r))).await
+}
+
+#[tauri::command]
+pub async fn ver_restore(core: State<'_, CoreHandle>, id: String) -> Result<Out<VerOut>, String> {
+    core.call_r(move |c| c.ver_restore(&id).map(|r| stamp(c, r))).await
+}
+
+// ---------------------------------------------------------------- Revisionen
+
+fn rev<F: FnOnce(&mut Workspace) -> Result<RevOut, String>>(c: &mut Workspace, f: F) -> Result<Out<RevOut>, String> {
+    let r = f(c)?;
+    Ok(stamp(c, r))
+}
+
+#[tauri::command]
+pub async fn revisions(core: State<'_, CoreHandle>) -> Result<RevInfo, String> {
+    core.call(|c| c.revisions()).await
+}
+
+#[tauri::command]
+pub async fn rev_entries(core: State<'_, CoreHandle>, id: String) -> Result<Vec<ChangeRec>, String> {
+    core.call(move |c| c.rev_entries(&id)).await
+}
+
+#[tauri::command]
+pub async fn rev_start(core: State<'_, CoreHandle>) -> Result<Out<RevOut>, String> {
+    core.call_r(|c| rev(c, |c| c.rev_start())).await
+}
+
+#[tauri::command]
+pub async fn rev_new(core: State<'_, CoreHandle>, title: String, date: Option<String>, author: Option<String>) -> Result<Out<RevOut>, String> {
+    core.call_r(move |c| rev(c, |c| c.rev_new(&title, date.as_deref(), author.as_deref()))).await
+}
+
+#[tauri::command]
+pub async fn rev_recover(core: State<'_, CoreHandle>) -> Result<Out<RevOut>, String> {
+    core.call_r(|c| rev(c, |c| c.rev_recover())).await
+}
+
+#[tauri::command]
+pub async fn rev_reopen(core: State<'_, CoreHandle>) -> Result<Out<RevOut>, String> {
+    core.call_r(|c| rev(c, |c| c.rev_reopen())).await
+}
+
+#[tauri::command]
+pub async fn rev_advance(core: State<'_, CoreHandle>) -> Result<Out<RevOut>, String> {
+    core.call_r(|c| rev(c, |c| c.rev_advance())).await
+}
+
+#[tauri::command]
+pub async fn rev_refresh(core: State<'_, CoreHandle>) -> Result<Out<RevOut>, String> {
+    core.call_r(|c| rev(c, |c| c.rev_refresh())).await
+}
+
+#[tauri::command]
+pub async fn rev_release(core: State<'_, CoreHandle>) -> Result<Out<RevOut>, String> {
+    core.call_r(|c| rev(c, |c| c.rev_release())).await
+}
+
+#[tauri::command]
+pub async fn rev_write_fields(core: State<'_, CoreHandle>, include_open: bool) -> Result<Out<RevOut>, String> {
+    core.call_r(move |c| rev(c, |c| c.rev_write_fields(include_open))).await
+}
+
+#[tauri::command]
+pub async fn rev_add_manual(core: State<'_, CoreHandle>, page: i64, text: String) -> Result<Out<RevOut>, String> {
+    core.call_r(move |c| rev(c, |c| c.rev_add_manual(page, &text, None))).await
+}
+
+#[tauri::command]
+pub async fn rev_edit(core: State<'_, CoreHandle>, id: String, edit: RevEdit) -> Result<Out<RevOut>, String> {
+    core.call_r(move |c| rev(c, |c| c.rev_edit(&id, edit))).await
+}
+
+#[tauri::command]
+pub async fn rev_settings_set(core: State<'_, CoreHandle>, settings: RevSettings) -> Result<Out<RevOut>, String> {
+    core.call_r(move |c| rev(c, |c| c.rev_settings_set(settings))).await
+}
+
+// ---------------------------------------------------------------- Listen
+
+#[tauri::command]
+pub fn list_kinds() -> Vec<ListKindInfo> {
+    kxcore::lists::list_kinds()
+}
+
+#[tauri::command]
+pub async fn list_overview(core: State<'_, CoreHandle>) -> Result<ListOverview, String> {
+    core.call(|c| c.list_overview()).await
+}
+
+#[derive(Serialize)]
+pub struct RebuildOut {
+    message: String,
+    changed: Vec<i64>,
+    overview: ListOverview,
+}
+
+#[tauri::command]
+pub async fn list_rebuild(core: State<'_, CoreHandle>) -> Result<Out<RebuildOut>, String> {
+    core.call_r(|c| -> Result<Out<RebuildOut>, String> {
+        let (n, overview) = c.list_rebuild()?;
+        let changed = if n > 0 { all_pages(c) } else { vec![] };
+        let message = if n > 0 { format!("Listen neu aufgebaut ({n} Änderungen).") } else { "Listen: die Zeilen stimmen schon.".to_string() };
+        Ok(stamp(c, RebuildOut { message, changed, overview }))
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn list_templates(core: State<'_, CoreHandle>, family: String) -> Result<Vec<String>, String> {
+    core.call(move |c| c.list_templates(&family).into_iter().map(|p| p.display().to_string()).collect()).await
+}
+
+#[tauri::command]
+pub async fn list_add_sheet(core: State<'_, CoreHandle>, kind: String, num: Option<i64>, title: Option<String>, template: Option<String>) -> Result<Out<SheetOut>, String> {
+    core.call_r(move |c| -> Result<Out<SheetOut>, String> {
+        let r = c.list_add_sheet(&kind, num, title.as_deref(), dir_of(&template).as_deref())?;
+        Ok(stamp(c, r))
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn list_export_csv(core: State<'_, CoreHandle>, kind: String, path: String) -> Result<usize, String> {
+    core.call_r(move |c| c.list_export_csv(&kind, Path::new(&path))).await
+}
+
+/// Eine Liste als Tabelle mit den Verweisen der Zeilen (Reiter „Listen“).
+#[tauri::command]
+pub async fn list_table(core: State<'_, CoreHandle>, kind: String) -> Result<ListData, String> {
+    core.call_r(move |c| c.table_data(&kind)).await
+}
+
+#[derive(Serialize)]
+pub struct ListSetOut {
+    message: String,
+    changed: Vec<i64>,
+}
+
+/// Einen Wert in Zeilen einer Liste setzen (ein Rückgängig-Schritt).
+#[tauri::command]
+pub async fn list_set(core: State<'_, CoreHandle>, field: ListField, syms: Vec<kxmodel::PlacementId>, value: String) -> Result<Out<ListSetOut>, String> {
+    core.call_r(move |c| -> Result<Out<ListSetOut>, String> {
+        let message = c.list_set(field, &syms, &value)?;
+        Ok(stamp(c, ListSetOut { message, changed: all_pages(c) }))
+    })
+    .await
+}
+
+/// Listenblätter anhängen, bis die Zeilen reichen.
+#[tauri::command]
+pub async fn list_fill(core: State<'_, CoreHandle>, kind: Option<String>) -> Result<Out<SheetOut>, String> {
+    core.call_r(move |c| -> Result<Out<SheetOut>, String> {
+        let r = c.list_fill(kind.as_deref())?;
+        Ok(stamp(c, r))
+    })
+    .await
+}
+
+/// Listen als Excel-Datei, jede ein Arbeitsblatt.
+#[tauri::command]
+pub async fn list_export_xlsx(core: State<'_, CoreHandle>, kinds: Vec<String>, path: String) -> Result<usize, String> {
+    core.call_r(move |c| c.list_export_xlsx(&kinds, Path::new(&path))).await
+}
+
+/// Klemmenplan nach Leiste und Nummer (`false`) oder wie eingefügt (`true`).
+#[tauri::command]
+pub async fn list_terminal_order(core: State<'_, CoreHandle>, ewf: bool) -> Result<Out<ListSetOut>, String> {
+    core.call_r(move |c| -> Result<Out<ListSetOut>, String> {
+        let message = c.list_set_terminal_order(ewf)?;
+        Ok(stamp(c, ListSetOut { message, changed: all_pages(c) }))
+    })
+    .await
+}
+
+/// Ist der Klemmenplan nach Leiste und Nummer sortiert?
+#[tauri::command]
+pub async fn list_terminals_sorted(core: State<'_, CoreHandle>) -> Result<bool, String> {
+    core.call(|c| c.list_terminals_sorted()).await
+}
+
+#[tauri::command]
+pub async fn list_write(core: State<'_, CoreHandle>, kind: String) -> Result<Out<TableOut>, String> {
+    core.call_r(move |c| -> Result<Out<TableOut>, String> {
+        let r = c.list_write(&kind)?;
+        Ok(stamp(c, r))
+    })
+    .await
+}

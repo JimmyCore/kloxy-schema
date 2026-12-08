@@ -1,0 +1,16 @@
+[package]
+name = "kxai"
+description = "Provider-neutral LLM access (Anthropic, OpenAI, OpenAI-compatible), credentials and voice interfaces"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+# Layer rule: no UI (egui) and no schematic format (kxewf) in here.
+# The editor talks to every model through `Backend` and the neutral types in `chat`.
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.22"
+ureq = { version = "3.5.2", default-features = false, features = ["json", "native-tls", "platform-verifier", "gzip", "win-system-proxy"] }
+keyring = { version = "3", features = ["windows-native", "apple-native", "linux-native"] }

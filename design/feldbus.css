@@ -1,9 +1,9 @@
 /* Feldbus: Farben und Schriften von kloxy Schema, gemeinsam für Webseite und Programm.
 
    Quelle ist diese Datei (design/feldbus.css). Nach jeder Änderung `node design/sync.mjs` ausführen.
-   Die Kopien in website/src/styles/feldbus.css und kloxy-rs/desktop/src/design/feldbus.css nicht von Hand ändern.
+   Die Kopien in website/src/styles/feldbus.css und kloxy/desktop/src/design/feldbus.css nicht von Hand ändern.
    Diese Datei setzt nur Grundwerte (--fb-*). Welche Fläche welchen Wert bekommt, legen
-   website/src/styles/seite.css und kloxy-rs/desktop/src/design/tokens.css fest.
+   website/src/styles/seite.css und kloxy/desktop/src/design/tokens.css fest.
 
    Drei Akzente mit festen Rollen:
      Grün       Hauptaktion: Knöpfe, aktiver Reiter, Fokus, Fang

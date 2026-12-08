@@ -10,7 +10,7 @@ const quelle = readFileSync(join(hier, 'feldbus.css'), 'utf8');
 const kopf = '/* GENERIERT aus design/feldbus.css mit `node design/sync.mjs`. Nicht von Hand ändern. */\n';
 const inhalt = kopf + quelle;
 
-const ziele = ['website/src/styles/feldbus.css', 'kloxy-rs/desktop/src/design/feldbus.css'];
+const ziele = ['website/src/styles/feldbus.css', 'kloxy/desktop/src/design/feldbus.css'];
 const pruefen = process.argv.includes('--pruefen');
 let veraltet = 0;
 for (const z of ziele) {

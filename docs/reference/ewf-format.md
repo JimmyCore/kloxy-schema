@@ -42,7 +42,7 @@ Exportiert bzw. importiert werden außerdem DXF, SVG, PDF und Text.
 6. **Zahlen** werden durch ein Leerzeichen getrennt, aber ohne Leerzeichen vor einem Minus: `frame -4-4 20 8`, `Line 15 3 15-3`.
    Höchstens 4 Nachkommastellen, `fkind` rechtsbündig mit Breite 2 (`fkind  8`).
 
-Ein verlustfreier Reader/Writer steht in `kloxy-rs/crates/msformat`. Alle 11 319 Textdateien werden byte-identisch zurückgeschrieben.
+Ein verlustfreier Reader/Writer steht in `kloxy/crates/kxewf`. Alle 11 319 Textdateien werden byte-identisch zurückgeschrieben.
 
 ## Stil-Attribute gelten weiter („sticky“)
 

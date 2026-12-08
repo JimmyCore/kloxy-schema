@@ -1,7 +1,6 @@
 # kloxy.ai: rules for every session
 
-Electrical schematic editor with AI agents (building automation). Code in `macschema-rs/` (`kloxy-rs/` is a junction
-to the same folder; use one path only). Layers in [`docs/reference/architecture.md`](docs/reference/architecture.md). What is being built and what is
+Electrical schematic editor with AI agents (building automation). Code in `kloxy/`. Layers in [`docs/reference/architecture.md`](docs/reference/architecture.md). What is being built and what is
 decided: [`docs/STATUS.md`](docs/STATUS.md), rules for docs: [`docs/README.md`](docs/README.md).
 
 ## Language
@@ -21,13 +20,13 @@ decided: [`docs/STATUS.md`](docs/STATUS.md), rules for docs: [`docs/README.md`](
 - git is the log. Plans in `docs/plans/` (one per initiative, stage table, no progress notes), decisions in
   `docs/decisions/` (one file each, never edited except to mark them superseded), guides and reference next to them.
 - Write only to the plan of your own branch; add decisions as new files. After changing plans or decisions run
-  `node macschema-rs/tools/docs.mjs --write` (regenerates `docs/STATUS.md`).
+  `node kloxy/tools/docs.mjs --write` (regenerates `docs/STATUS.md`).
 - When a plan is done, set `status: done` and `git mv` it to `docs/archive/` with the merge. Do not read the archive
   unless a plan or decision links to it.
 
 ## Git
 
-- All project tasks are `cargo xtask <task>`, run in `macschema-rs/` (source `macschema-rs/xtask/`). No other
+- All project tasks are `cargo xtask <task>`, run in `kloxy/` (source `kloxy/xtask/`). No other
   scripts: a new recurring task becomes an xtask subcommand.
 - Main branch `main`, mirrored to GitHub (`origin`, private). `main` is always green. **The merge gate** (a git hook,
   `cargo xtask gate install`) lets `main` move only to a commit whose tree passed `cargo xtask check --deep`, or that
@@ -50,19 +49,19 @@ decided: [`docs/STATUS.md`](docs/STATUS.md), rules for docs: [`docs/README.md`](
 ## Checking
 
 - `cargo xtask check` in levels ([`docs/guides/testing.md`](docs/guides/testing.md)): while working
-  `--crate msproject` (only these crates, under 1 min); before every commit without options (formatting, Clippy, docs,
+  `--crate kxsdk` (only these crates, under 1 min); before every commit without options (formatting, Clippy, docs,
   all tests, TypeScript, about 3 min); before merging into main, after committing, `--deep` (plus the deep probes
   `tief_…`; records the pass for the gate). `--fast` without tests. Something is done only when the pre-commit level
   passes. Missing test data: `cargo xtask testdata`.
 - **Whoever writes or changes tests reads [`docs/guides/testing.md`](docs/guides/testing.md) first.** In short: search
   whether the test exists; one test binary per crate (`tests/it/<area>/<topic>.rs`), files by function, never by round
   (`review…`, `bugjagd`, `loop…`); all tests of a binary share one process, so no global state: settings only with
-  `mscore::settings::SettingsHere::enter()`. Missing test data is an error, never skip silently; raster probes and
+  `kxcore::settings::SettingsHere::enter()`. Missing test data is an error, never skip silently; raster probes and
   "all sheets" are named `tief_…` with `#[ignore = "tief: …"]`; a test over 5 s is either a domain test (make it
   faster) or a deep probe.
 - Test helper `kxtest` (dev-dependency): `kxtest::Projekt::mehrzweckhalle(tag)` as a working copy (hold it as `_p`),
   `kxtest::vendor(…)` fails loudly when data is missing. Own company folder only with
-  `mscore::projdata::CompanyDirHere::enter(dir)`, never `set_company_dir` in tests. The ratchet
+  `kxcore::projdata::CompanyDirHere::enter(dir)`, never `set_company_dir` in tests. The ratchet
   `kxtest/tests/sperrklinke.rs` counts silent skips, own `copy_dir` and calls on `Schema_A3`: convert test files you
   touch and lower the limits.
 - Tests and probes never run with the user's real `APPDATA` (the check gives each test binary an empty profile). A
@@ -72,16 +71,16 @@ decided: [`docs/STATUS.md`](docs/STATUS.md), rules for docs: [`docs/README.md`](
 
 ## Code
 
-- Dependencies point down only ([`docs/reference/architecture.md`](docs/reference/architecture.md)). `msformat` stays byte-exact compatible with EWF.
-- **Domain logic reads the model, not raw lines.** `session.model(page)` (cached) or `msformat::model::sheet(doc)`
+- Dependencies point down only ([`docs/reference/architecture.md`](docs/reference/architecture.md)). `kxewf` stays byte-exact compatible with EWF.
+- **Domain logic reads the model, not raw lines.** `session.model(page)` (cached) or `kxewf::model::sheet(doc)`
   gives a `kxmodel::Sheet` with devices (class, pins, texts), wires, junctions, free texts, lists, form and `what(obj)`
   per object. Raw access to an EWF object (`raw_get`, `raw_nums`, `raw_int`, `raw_kind`, `raw_set_nums`) belongs in
-  `msformat`; elsewhere it is forbidden (`msformat/tests/it/architektur/rohzugriffe.rs`). If the model lacks something, extend it
-  (`kxmodel`, `msformat/src/model.rs`). Two counts there may only fall: conversions list position/id (`eid(m)`,
-  `slot_in(m)`, `sym()`, `dev()`, `slot_of_handle`, `handle_at`) and EWF terms outside `msformat` (`KindCode`,
+  `kxewf`; elsewhere it is forbidden (`kxewf/tests/it/architektur/rohzugriffe.rs`). If the model lacks something, extend it
+  (`kxmodel`, `kxewf/src/model.rs`). Two counts there may only fall: conversions list position/id (`eid(m)`,
+  `slot_in(m)`, `sym()`, `dev()`, `slot_of_handle`, `handle_at`) and EWF terms outside `kxewf` (`KindCode`,
   `kind_name`, `field_kind` …).
 - **Ids are stable, positions are not.** An `ElementId` stays with its element while the sheet is open, even when
-  things before it are deleted or inserted. New tools carry ids; AI handles are ids (`msformat::model::handle`,
+  things before it are deleted or inserted. New tools carry ids; AI handles are ids (`kxewf::model::handle`,
   `from_handle`). Drawing order through `Sheet::pos_of`, never through the order of ids. The selection
   (`Workspace::selection`) holds ids: set with `select_ids`, read with `sel_ids()` (`select`/`sel()` with positions only
   in tests). `Session` write paths take `ElementId`; `place_symbol`, `paste`, `swap_symbol` and all `add_…` return the
@@ -90,24 +89,24 @@ decided: [`docs/STATUS.md`](docs/STATUS.md), rules for docs: [`docs/README.md`](
   (drawing, selection, findings, hits) are ids; the UI sends them back unchanged (`obj=`, `ids=`, `objekt=`, read with
   `obj_of`).
 - **Operations say what a change did.** `kxmodel::op` (`Op`, `Change`, `diff`, `count`, `lines`) and
-  `msformat::session::Tx` (`Session::begin`, `changes`, `new_from`, `rollback`). Nothing counts new, deleted or changed
+  `kxewf::session::Tx` (`Session::begin`, `changes`, `new_from`, `rollback`). Nothing counts new, deleted or changed
   things by itself, and nothing detects new things by position; the AI proposal is an open `Tx`. Undo steps hold a
-  `msformat::session::Delta` (only what changed, by id); a new way to change session state must appear in `Snapshot`
+  `kxewf::session::Delta` (only what changed, by id); a new way to change session state must appear in `Snapshot`
   and `Delta`, or undo misses it.
-- **Rules in one place.** `msproject::rules::check` compares the state before a step (`msformat::session::Before`)
+- **Rules in one place.** `kxsdk::rules::check` compares the state before a step (`kxewf::session::Before`)
   with the current one and rejects with a domain message. Mouse input is checked through `exec_arg`/`input`
   (`Workspace::rule_guard`, `enforce`, only when a new step was created), the AI per tool in `run_logged`; the whole
   step is rolled back. A new rule goes there, not into single tools.
 - **AI proposal next to the user's work.** The proposal holds one `Delta` per AI tool (`Proposal::ai`, recorded in
   `run_logged`; the user's step pauses around it, `pause_step`/`resume_step`). `Delta::revert`/`apply` merge
-  (`msformat::session::merge`): only the own change; what someone else did since stays; what both changed stays as it
+  (`kxewf::session::merge`): only the own change; what someone else did since stays; what both changed stays as it
   is now and is counted. Discard and undo work this way. While a proposal is open only saving and project-wide commands
   wait (`PROJECT_WIDE` in `commands.rs`).
 - **Conductors are elements.** `Sheet::conductors` (pieces, route, ends `kxmodel::End`: pin, junction, pass-through,
   butt joint, on a wire without junction, free) and `Sheet::nets` (`net_of`, `conductor_of`, `conductors_at`). For EWF,
-  `msformat::session::nets::conductors` reads them from the geometry with the same rules as the nets;
-  `msformat/tests/it/netze/leiter.rs` compares both. Read what a wire connects from its ends, not from distances.
-- Change a sheet only through `doc_mut` or `msformat::doc::edit_doc` (bumps the revision for the cache).
+  `kxewf::session::nets::conductors` reads them from the geometry with the same rules as the nets;
+  `kxewf/tests/it/netze/leiter.rs` compares both. Read what a wire connects from its ends, not from distances.
+- Change a sheet only through `doc_mut` or `kxewf::doc::edit_doc` (bumps the revision for the cache).
 - Types, not text: no new arguments as `key=value`, no object kind as a string.
 - One logic per function: menu command, agent tool and typical call the same code.
 - Every new function has a test; AI tools also one on the sample project
@@ -123,5 +122,5 @@ decided: [`docs/STATUS.md`](docs/STATUS.md), rules for docs: [`docs/README.md`](
 
 ## Building
 
-- Release: in `macschema-rs\desktop` run `npx tauri build` (gives `target\release\kloxy.exe` and the MSI). First check
-  whether `kloxy` (formerly `msdesk`) is running; do not close the user's running app without asking.
+- Release: in `kloxy\desktop` run `npx tauri build` (gives `target\release\kloxy.exe` and the MSI). First check
+  whether `kloxy` (formerly `kxdesk`) is running; do not close the user's running app without asking.

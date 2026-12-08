@@ -1,0 +1,21 @@
+[workspace]
+resolver = "2"
+members = ["crates/kxmodel", "crates/kxscript", "crates/kxtest", "crates/kxewf", "crates/kxai", "crates/kxcatalog", "crates/kxplc", "crates/kxsdk", "crates/kxcore", "desktop/src-tauri"]
+
+[workspace.package]
+edition = "2021"
+version = "0.1.0"
+publish = false
+
+[profile.release]
+opt-level = 3
+
+# Entwicklungs-Builds: nur Zeilennummern statt voller Debug-Information. Jede Testdatei und jedes Beispiel wird ein
+# eigenes Programm mit dem ganzen Kern; mit voller Debug-Information (PDB) wuchs target\debug auf ~100 GB je Arbeitsbaum.
+# Fehlermeldungen und Backtraces zeigen weiter Datei und Zeile. Aufräumen: cargo xtask clean
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+opt-level = 2
+debug = false

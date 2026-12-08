@@ -12,16 +12,16 @@ harm than good.
 ### Before writing
 
 1. **Search whether the test exists.** Search for the command, tool or function, not a file name:
-   `rg -l "dev.aux|fn aux_" macschema-rs/crates/*/tests macschema-rs/crates/*/src`. Extend an existing test of the
+   `rg -l "dev.aux|fn aux_" kloxy/crates/*/tests kloxy/crates/*/src`. Extend an existing test of the
    same function instead of adding one next to it.
-2. **Pick the lowest layer that can show it.** A rule in the model (`kxmodel`) before `msformat::Session` before
-   `mscore::Workspace`. An in-memory unit test runs in milliseconds, a test through the whole core in seconds.
+2. **Pick the lowest layer that can show it.** A rule in the model (`kxmodel`) before `kxewf::Session` before
+   `kxcore::Workspace`. An in-memory unit test runs in milliseconds, a test through the whole core in seconds.
 3. **Pick the place** (section 3).
 
 ### While working
 
-- `cargo xtask check --crate <crate>` in `macschema-rs/` (level 1, under 1 min).
-  Several crates with commas: `--crate msformat,msproject`. Never enough for a commit: dependent crates do not run.
+- `cargo xtask check --crate <crate>` in `kloxy/` (level 1, under 1 min).
+  Several crates with commas: `--crate kxewf,kxsdk`. Never enough for a commit: dependent crates do not run.
 - Single tests by hand only with an own, empty `APPDATA` (section 4.5).
 
 ### Before every commit
@@ -50,9 +50,9 @@ harm than good.
 |---|---|---|---|
 | Unit | in the source file `#[cfg(test)] mod tests`, or next to it `<module>_tests.rs` (in `src/`) | built in memory | levels 1–3 |
 | Domain (integration) | `crates/<crate>/tests/it/<area>/<topic>.rs` (section 3) | Mehrzweckhalle Nord or a sheet in memory | levels 1–3 |
-| AI tool | with the tools (`msproject/src/agent_tools_tests.rs`, `mscore/tests/it/ki/<topic>.rs`) | Mehrzweckhalle Nord (required) | levels 1–3 |
-| EWF compatibility | `crates/msformat/tests/it/korpus/` (read and write byte-exact) | `vendor/`, `Schema_A3` | levels 1–3 |
-| Ratchet | `msformat/tests/it/architektur/rohzugriffe.rs`, `kxtest/tests/sperrklinke.rs` | source code | levels 1–3 |
+| AI tool | with the tools (`kxsdk/src/agent_tools_tests.rs`, `kxcore/tests/it/ki/<topic>.rs`) | Mehrzweckhalle Nord (required) | levels 1–3 |
+| EWF compatibility | `crates/kxewf/tests/it/korpus/` (read and write byte-exact) | `vendor/`, `Schema_A3` | levels 1–3 |
+| Ratchet | `kxewf/tests/it/architektur/rohzugriffe.rs`, `kxtest/tests/sperrklinke.rs` | source code | levels 1–3 |
 | Deep probe | name `tief_…`, `#[ignore = "tief: <what and how long>"]` | grids, all sheets, all wires | level 3 only |
 | Tool for humans | `#[ignore = "<reason>"]` **without** `tief_` | real customer schematic, keychain, company folder | never automatically |
 
@@ -67,8 +67,8 @@ would be a binary of its own to build and start). Exception: `kxtest/tests/sperr
 
 | Crate | Areas under `tests/it/` |
 |---|---|
-| `mscore` | `ki`, `zeichnen`, `geraete`, `projekt`, `listen`, `symbole`, `prinzip`, `sps`, `kern` |
-| `msformat` | `korpus`, `netze`, `leitungen`, `geraete`, `blatt`, `listen`, `architektur`; shared helpers in `common.rs` |
+| `kxcore` | `ki`, `zeichnen`, `geraete`, `projekt`, `listen`, `symbole`, `prinzip`, `sps`, `kern` |
+| `kxewf` | `korpus`, `netze`, `leitungen`, `geraete`, `blatt`, `listen`, `architektur`; shared helpers in `common.rs` |
 
 **By function, never by origin.** The file is named after what it checks: `zeichnen/einfuegen.rs`,
 `zeichnen/griffe.rs`, `geraete/artikel.rs`, `sps/station.rs`, `projekt/csv.rs`.
@@ -82,8 +82,8 @@ Helpers shared by an area live in a module of that area, e.g. `zeichnen/hilfe.rs
 sheet 102, input events, objects of the test sheet; `use super::hilfe::*;`), not copied into every file.
 
 **All tests of a binary run in one process, at the same time.** A test that needs process-wide state takes the mark
-for its thread: company folder `mscore::projdata::CompanyDirHere::enter(dir)`, settings
-`mscore::settings::SettingsHere::enter()` (then `settings::update` and `set_file` only affect this test). Never
+for its thread: company folder `kxcore::projdata::CompanyDirHere::enter(dir)`, settings
+`kxcore::settings::SettingsHere::enter()` (then `settings::update` and `set_file` only affect this test). Never
 `set_company_dir` or settings without the mark: they would apply to every test of the binary.
 
 A fixed bug gets its test with the function that was wrong (a paste bug in `clipboard.rs`), with one sentence about
@@ -100,11 +100,11 @@ Domain logic and AI tools are tested on **Mehrzweckhalle Nord**, as a working co
 
 ```rust
 let p = kxtest::Projekt::mehrzweckhalle("move"); // copy in temp, removed on drop
-let mut w = mscore::Workspace::open(p.path());
-let _firm = mscore::projdata::CompanyDirHere::enter(p.firma()); // only if the test needs a company folder
+let mut w = kxcore::Workspace::open(p.path());
+let _firm = kxcore::projdata::CompanyDirHere::enter(p.firma()); // only if the test needs a company folder
 ```
 
-`msproject` has `testutil::sample(name)` and `testutil::open_sample(name)` (sheet 102 loaded).
+`kxsdk` has `testutil::sample(name)` and `testutil::open_sample(name)` (sheet 102 loaded).
 
 | Sheet | Content |
 |---|---|
@@ -124,7 +124,7 @@ own commands, or works on a new sheet of the copy.
 
 ### 4.2 Foreign data
 
-- `Schema_A3` only for EWF compatibility in `msformat`. Domain tests still using it are legacy (ratchet "foreign
+- `Schema_A3` only for EWF compatibility in `kxewf`. Domain tests still using it are legacy (ratchet "foreign
   data"). No new domain test on `Schema_A3`. Every helper that opens `Schema_A3`, or calls one that does, is named
   `…_a3` (`work_copy_a3`, `open_a3`, `Fx::new_a3`), so each use is visible and counted.
 - `vendor/` (public download, symbol libraries) only through `kxtest::vendor("…")`.
@@ -157,7 +157,7 @@ Tests never run with the real `APPDATA`. `cargo xtask check` gives every test bi
 
 ```powershell
 $env:APPDATA = "$env:TEMP\kx-profil-$PID"; New-Item -ItemType Directory -Force $env:APPDATA | Out-Null
-cargo test -p mscore --test it zeichnen::zwischenablage
+cargo test -p kxcore --test it zeichnen::zwischenablage
 ```
 
 A running app for testing gets its own `APPDATA` and `WEBVIEW2_USER_DATA_FOLDER`.
@@ -194,18 +194,18 @@ Numbers that may only fall. If one rises, the check is red.
 
 | What | Where | Counts |
 |---|---|---|
-| Raw access to EWF objects outside `msformat` | `msformat/tests/it/architektur/rohzugriffe.rs` | `raw_get`, `raw_nums` … and EWF terms (CLAUDE.md, "Code") |
+| Raw access to EWF objects outside `kxewf` | `kxewf/tests/it/architektur/rohzugriffe.rs` | `raw_get`, `raw_nums` … and EWF terms (CLAUDE.md, "Code") |
 | Silent skips in tests | `kxtest/tests/sperrklinke.rs`, `SILENT` | `else { return }`, `if !…exists() { return }` |
 | Own `copy_dir` | there, `COPY_DIR` | `fn copy_dir` in test files |
 | Global company folder | there, `COMPANY_GLOBAL` | `set_company_dir` in tests |
-| Foreign data | there, `FOREIGN` | calls of `…_a3(` helpers and `Schema_A3` paths outside `msformat` (about one per test); a helper opening `Schema_A3` without the `_a3` name fails |
+| Foreign data | there, `FOREIGN` | calls of `…_a3(` helpers and `Schema_A3` paths outside `kxewf` (about one per test); a helper opening `Schema_A3` without the `_a3` name fails |
 | References in comments | `tools/docs.mjs` | plan names, stages, docs paths and dates in comments: 0 |
 
 A new file contains none of these patterns. Whoever lowers a limit writes the new number into the constant.
 
 ## 7. Check tool
 
-- The entry point is always `cargo xtask check` (source `macschema-rs/xtask/src/check.rs`), locally and in CI. No
+- The entry point is always `cargo xtask check` (source `kloxy/xtask/src/check.rs`), locally and in CI. No
   own full run with `cargo test --workspace`: it runs sequentially, with the real profile and without the test data
   check.
 - The runner starts test binaries in parallel, slowest first. Times per binary are in `target/check-times.json`.

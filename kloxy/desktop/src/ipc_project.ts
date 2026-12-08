@@ -1,0 +1,305 @@
+// Befehle der Projekt-Fenster (Projektdaten, Firmenprofil, Übersetzen, Einstellungen, Revisionen, Listen).
+// Typen entsprechen den Serialize-Strukturen in `crates/kxcore/src/{projdata,lists}.rs`; die Tauri-Seite steht in
+// `src-tauri/src/cmds_project.rs`.
+
+import { invoke } from "@tauri-apps/api/core";
+import type { CommandOut, Flags, FormInfo, Workspace } from "./ipc";
+import type { ListData, ListField } from "./ipc_cabinet";
+
+/** Stand nach einer Änderung am Schema (wie `CommandOut`). */
+export interface Stamp {
+  gen: number;
+  flags: Flags;
+}
+
+// ---------------------------------------------------------------- Projektdaten und Firmenprofil
+
+export type Target = "None" | { Header: number } | { Field: { rect: [number, number, number, number]; label: string } };
+
+export interface Attribute {
+  label: string;
+  value: string;
+  target: Target;
+}
+
+export interface FieldChoice {
+  rect: [number, number, number, number];
+  label: string;
+  text: string;
+  describe: string;
+}
+
+export interface ProjectData {
+  is_project: boolean;
+  sidecar: string | null;
+  saved: boolean;
+  header: [string, string, string];
+  header_names: string[];
+  attributes: Attribute[];
+  target_texts: string[];
+  fields: FieldChoice[];
+  warnings: string[];
+}
+
+/** Das Firmenprofil wird unverändert zurückgeschickt; nur die hier genannten Felder bearbeitet die Oberfläche. */
+export interface CompanyProfile {
+  version: number;
+  attributes: Attribute[];
+  logo_lines: string[];
+  logo_size: number;
+  logo_bold: boolean;
+  logo_image: string | null;
+  form: string | null;
+  auto_apply: boolean;
+  [rest: string]: unknown;
+}
+
+export interface CompanyInfo {
+  dir: string;
+  exists: boolean;
+  profile: CompanyProfile;
+  logo_path: string | null;
+  forms: FormInfo[];
+  macros: string[];
+  header_names: string[];
+}
+
+// ---------------------------------------------------------------- Übersetzen
+
+export interface TransTable {
+  id: string;
+  path: string;
+  language: string;
+  entries: number;
+}
+
+export interface TransOut extends Stamp {
+  message: string;
+  language: string;
+  replaced: number;
+  unknown: number;
+  unknown_sample: string[];
+  missing: string[];
+  file: string | null;
+  changed: number[];
+}
+
+export type TransAction = "ersetzen" | "zurueck" | "fehlend" | "pdf";
+
+// ---------------------------------------------------------------- Einstellungen
+
+export interface ProjectSettings {
+  is_project: boolean;
+  created: string;
+  modified: string;
+  header: [string, string, string];
+  norm: string;
+  tag_format: string;
+  tag_mode: string;
+  tag_prefix: boolean;
+  tag_upper: boolean;
+  tag_per_anl: boolean;
+  max_pages: number;
+  options: string[];
+  option_words: string[];
+  hide: string;
+  logo: string;
+  tag_profile: string;
+  tag_profiles: [string, string][];
+  /** Pfadregel (bks/kbs): eigenes Muster (leer = nach Art), Index neu ordnen, Leisten aufteilen, Kabel fortlaufend */
+  tag_pattern: string;
+  tag_reorder: boolean;
+  tag_split_strips: boolean;
+  tag_cables_serial: boolean;
+}
+
+// ---------------------------------------------------------------- Revisionen
+
+export interface RevSettings {
+  scheme: "letters" | "numbers" | "list";
+  width: number;
+  list: string;
+  statuses: string[];
+  base_index: string;
+  index_changed_only: boolean;
+  sheet_enabled: boolean;
+  title_block: boolean;
+  clouds: boolean;
+  sheet_page: number | null;
+  sheet_title: string;
+  author: string;
+}
+
+export interface ChangeRec {
+  page: number;
+  kind: string;
+  what: string;
+  key: string;
+  new_box: [number, number, number, number] | null;
+  old_box: [number, number, number, number] | null;
+  manual: boolean;
+  excluded: boolean;
+  edited: boolean;
+  new_objs: number[];
+  old_objs: number[];
+}
+
+export interface RevRow {
+  id: string;
+  index: string;
+  date: string;
+  author: string;
+  title: string;
+  status: string;
+  frozen: boolean;
+  changes: number;
+  pages: number[];
+}
+
+export interface RevInfo {
+  tracking: boolean;
+  available: boolean;
+  dir: string | null;
+  settings: RevSettings;
+  revisions: RevRow[];
+  open: string | null;
+  next_index: string;
+  current_index: string;
+  sheet_page: number | null;
+  /** eine Freigabe wurde unterbrochen (Reste in snapshots/): wiederherstellen */
+  interrupted?: boolean;
+}
+
+export type RevOut = Stamp & { message: string; changed: number[]; info: RevInfo };
+
+// ---------------------------------------------------------------- Versionen (Revisionsbaum, `kxcore::versions`)
+
+export type VerKind = "start" | "stand" | "ki" | "verworfen" | "freigabe" | "auto";
+
+/** Eine Zeile des Baums, neueste oben. Spuren wie `git log --graph`. */
+export interface VerRow {
+  id: string;
+  kind: VerKind;
+  message: string;
+  author: string;
+  ai: boolean;
+  /** Sekunden seit 1970 */
+  time: number;
+  pages: number[];
+  project: boolean;
+  tag: string | null;
+  head: boolean;
+  lane: number;
+  through: number[];
+  joins: number[];
+  up: boolean;
+  down: boolean;
+}
+
+export interface VerInfo {
+  available: boolean;
+  message: string;
+  head: string | null;
+  dirty: boolean;
+  lanes: number;
+  rows: VerRow[];
+}
+
+export type VerOut = Stamp & { message: string; changed: number[]; info: VerInfo };
+
+// ---------------------------------------------------------------- Listen
+
+export interface ListKindInfo {
+  id: string;
+  title: string;
+  /** "objekt" (Listenobjekt), "tabelle" (Blatt aus Text und Linien) oder "csv" */
+  how: string;
+  family: string;
+  table_key: string;
+  can_create: boolean;
+  has_data: boolean;
+  description: string;
+}
+
+export interface ListObj {
+  obj: number;
+  kind: string;
+  first: number;
+  rows: number;
+  filled: number;
+}
+
+export interface ListSheet {
+  page: number;
+  title: string;
+  kind: string;
+  kind_title: string;
+  how: string;
+  lists: ListObj[];
+}
+
+export interface FamilyStat {
+  kind: string;
+  title: string;
+  needed: number;
+  capacity: number;
+  fits: boolean;
+}
+
+export interface ListOverview {
+  sheets: ListSheet[];
+  stats: FamilyStat[];
+}
+
+export type RebuildOut = Stamp & { message: string; changed: number[]; overview: ListOverview };
+export type SheetOut = Stamp & { message: string; page: number; changed: number[]; info: Workspace };
+export type ListSetOut = Stamp & { message: string; changed: number[] };
+export type TableOut = Stamp & { message: string; pages: number[]; rows: number; changed: number[]; info: Workspace };
+
+export const proj = {
+  data: () => invoke<ProjectData>("project_data"),
+  dataSet: (attrs: Attribute[], apply: boolean) => invoke<CommandOut>("project_data_set", { attrs, apply }),
+
+  companyInfo: (dir?: string) => invoke<CompanyInfo>("company_info", { dir }),
+  companySave: (profile: CompanyProfile, dir?: string) => invoke<void>("company_save", { profile, dir }),
+  companySetLogo: (png: string, dir?: string) => invoke<string>("company_set_logo", { png, dir }),
+  companyApply: (dir?: string) => invoke<CommandOut>("company_apply", { dir }),
+  companySetDir: (dir: string | null) => invoke<void>("company_set_dir", { dir }),
+
+  translationTables: () => invoke<TransTable[]>("translation_tables"),
+  translate: (which: string, action: TransAction, target?: string) => invoke<TransOut>("translate_run", { which, action, target }),
+
+  settings: () => invoke<ProjectSettings>("project_settings"),
+  settingsSet: (changes: [string, string][]) => invoke<CommandOut>("project_settings_set", { changes }),
+
+  versions: () => invoke<VerInfo>("versions"),
+  verSave: (message: string) => invoke<VerOut>("ver_save", { message }),
+  verRestore: (id: string) => invoke<VerOut>("ver_restore", { id }),
+  revisions: () => invoke<RevInfo>("revisions"),
+  revEntries: (id: string) => invoke<ChangeRec[]>("rev_entries", { id }),
+  revStart: () => invoke<RevOut>("rev_start"),
+  revNew: (title: string, date?: string, author?: string) => invoke<RevOut>("rev_new", { title, date, author }),
+  revReopen: () => invoke<RevOut>("rev_reopen"),
+  revRecover: () => invoke<RevOut>("rev_recover"),
+  revAdvance: () => invoke<RevOut>("rev_advance"),
+  revRefresh: () => invoke<RevOut>("rev_refresh"),
+  revRelease: () => invoke<RevOut>("rev_release"),
+  revWriteFields: (includeOpen: boolean) => invoke<RevOut>("rev_write_fields", { includeOpen }),
+  revAddManual: (page: number, text: string) => invoke<RevOut>("rev_add_manual", { page, text }),
+  revEdit: (id: string, edit: { title?: string; date?: string; author?: string; entries?: ChangeRec[] }) => invoke<RevOut>("rev_edit", { id, edit }),
+  revSettingsSet: (settings: RevSettings) => invoke<RevOut>("rev_settings_set", { settings }),
+
+  listKinds: () => invoke<ListKindInfo[]>("list_kinds"),
+  listOverview: () => invoke<ListOverview>("list_overview"),
+  listRebuild: () => invoke<RebuildOut>("list_rebuild"),
+  listTemplates: (family: string) => invoke<string[]>("list_templates", { family }),
+  listAddSheet: (kind: string, num?: number, title?: string, template?: string) => invoke<SheetOut>("list_add_sheet", { kind, num, title, template }),
+  listExportCsv: (kind: string, path: string) => invoke<number>("list_export_csv", { kind, path }),
+  listWrite: (kind: string) => invoke<TableOut>("list_write", { kind }),
+  listTable: (kind: string) => invoke<ListData>("list_table", { kind }),
+  listSet: (field: ListField, syms: number[], value: string) => invoke<ListSetOut>("list_set", { field, syms, value }),
+  listFill: (kind?: string) => invoke<SheetOut>("list_fill", { kind }),
+  listExportXlsx: (kinds: string[], path: string) => invoke<number>("list_export_xlsx", { kinds, path }),
+  listTerminalOrder: (ewf: boolean) => invoke<ListSetOut>("list_terminal_order", { ewf }),
+  listTerminalsSorted: () => invoke<boolean>("list_terminals_sorted"),
+};

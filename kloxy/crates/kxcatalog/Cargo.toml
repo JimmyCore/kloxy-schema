@@ -1,0 +1,16 @@
+[package]
+name = "kxcatalog"
+description = "Company catalog of the schematic editor: aggregate types, data point templates, products. Files in the company folder, no UI"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+# Layer rule (L1): knows neither kxewf nor kxai nor egui.
+# kxsdk (L2) links the catalog to the plant model and the schema.
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# reading .xlsx product lists (ZIP + XML); both are already in the build through kxewf and the fonts
+miniz_oxide = "0.8"
+roxmltree = "0.20"

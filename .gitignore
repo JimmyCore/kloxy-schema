@@ -7,15 +7,12 @@ dist/
 .astro/
 *.tsbuildinfo
 
-# --- Doppelt: kloxy-rs ist eine Verknüpfung (Junction) auf macschema-rs
-kloxy-rs
-
 # --- Eigenes Repository
 website/
 
 # --- Fremde Daten (Straumann/MacSchema): bleiben lokal, werden nie weitergegeben
 vendor/
-macschema-rs/testdata/Schema_A3.ewf/
+kloxy/testdata/Schema_A3.ewf/
 projekte/
 *.backup-*
 

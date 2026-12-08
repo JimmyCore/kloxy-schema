@@ -16,7 +16,7 @@ Lastenheft → Anforderungs-Agent → Anlagenmodell (eigene Wahrheit)
 | Pfad | Inhalt |
 |---|---|
 | `docs/` | Pläne, Entscheide, Anleitungen und Referenz (`docs/README.md`), u. a. `docs/reference/ewf-format.md` |
-| `kloxy-rs/` | Rust: verlustfreier Reader/Writer (`msformat`) + lokaler Schema-Editor (`msedit`), siehe dortige README |
+| `kloxy/` | Rust-Crates (`crates/`), Desktop-App (`desktop/`), Werkzeuge (`xtask/`), siehe dortige README |
 | `vendor/ewf/downloads/` | Original-Downloads von macschema.ch (Version 7.1, Data, Package) |
 | `vendor/ewf/referenz/MacSchema_Data/` | Symbolbibliotheken, Artikelstamm, Artikeldaten, Formulare |
 | `vendor/ewf/referenz/MacSchema_Package/` | Installationspaket mit Beispielschema (`…/01_Schemas/01_Elektrotechnik/Schema_A3.ewf`) und Makros |

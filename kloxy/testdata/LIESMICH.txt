@@ -1,0 +1,5 @@
+Fester Teststand fuer die Kern-Tests (crates/kxcore): Kopie von projekte/Schema_A3.ewf vom 27.11.2026 10:36
+(Sicherung Schema_A3.ewf.backup-20261127-103618). Die Tests lesen nur diese Kopie, damit Arbeit im
+Beispielprojekt die Erwartungen der Tests nicht verschiebt. Nicht von Hand aendern.
+
+Lueftung_Buero.ewf: eigenes HLKS-Demo (Lueftung Buero 2. OG) vom 27.11.2026, fuer die Pfadregel (Leiste ueber mehrere Pfade).
