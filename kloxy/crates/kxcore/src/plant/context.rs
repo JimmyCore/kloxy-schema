@@ -458,7 +458,7 @@ impl Workspace {
             let devs = kxsdk::wiring::feeder::field_devices(&self.book.index()).into_iter().map(|d| (d.name.trim().to_string(), d.kind.trim().to_string())).collect::<Vec<_>>();
             if !devs.is_empty() {
                 let (sign, name) = self.session.as_ref().and_then(|s| s.devices().placement(sym).map(|p| (p.symbol.clone(), p.name.clone()))).unwrap_or_default();
-                let letter = crate::plant::chain::device_letter(&sign, &name);
+                let letter = kxplant::chain::device_letter(&sign, &name);
                 let fits = |k: &str| letter.is_some_and(|c| k.ends_with(&format!("_{c}")));
                 let mut list: Vec<MenuItem> = Vec::new();
                 for first in [true, false] {

@@ -89,7 +89,7 @@ pub struct ToolState {
     /// symbols of this field device from the library (searched once per device, not per move)
     pub(crate) feeder_paths: Option<(String, std::rc::Rc<kxsdk::wiring::feeder::FieldPaths>)>,
     /// unit chain: the next field branch becomes a device of this principle symbol (`pr.chain`)
-    pub(crate) chain: Option<crate::plant::chain::ChainSrc>,
+    pub(crate) chain: Option<kxplant::chain::ChainSrc>,
     /// spot where the next text is inserted
     pub text_at: Option<(i64, P)>,
     /// multi-wire: marked pins and drag frame

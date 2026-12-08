@@ -1,215 +1,36 @@
-//! Aggregat-Kette: aus einem Aggregat im Prinzipschema in einem Schritt den
-//! Strang im Stromlaufplan zeichnen, so wie im Referenzprojekt pro Fühler eine Spalte:
+//! Unit chain: from a unit in the principle diagram draw its branch in the circuit diagram in one step, as in the
+//! reference project one column per sensor:
 //!
 //! ```text
-//!   Klemmen  -260X1 1 2 3        (Feldabgang: Klemmenlinie, Kabel, Feldgerät, Leitungen)
-//!   Kabel    -260W1
-//!   Gerät    -260B1  tx1 Anlage „Lüftung Sporthalle“, tx2 Funktion „AUL Temperatur“, tx3 AKS „L01.TF11“
-//!   Prinzip  Symbol auf dem Prinzipblatt wird Teilsymbol von -260B1 (Kennzeichen, Lage, Typ, AKS in seinen Feldern)
+//!   terminals  -260X1 1 2 3      (field branch: terminal line, cable, field device, wires)
+//!   cable      -260W1
+//!   device     -260B1  tx1 plant "Lüftung Sporthalle", tx2 function "AUL Temperatur", tx3 AKS "L01.TF11"
+//!   principle  the symbol on the principle page becomes a part symbol of -260B1 (tag, location, type, AKS in its fields)
 //! ```
 //!
-//! Bedienung: Prinzip-Symbol wählen (oder ein offenes Aggregat in „Zu platzieren“), `pr.chain` startet das
-//! Feldabgang-Werkzeug mit dem passenden Feldgerät (Kennbuchstabe des Prinzip-Symbols, `geraet=` wählt ein anderes);
-//! der Klick auf dem Elektroblatt setzt alles als einen Rückgängig-Schritt. Die Kennzeichen vergibt danach die Regel
-//! des Projekts (nach Pfad: `-12B3`), das Prinzip-Symbol zeigt sie mit.
+//! Use: select a principle symbol (or an open unit in "Zu platzieren"), `pr.chain` starts the field branch tool with
+//! the fitting field device (letter of the principle symbol, `geraet=` picks another); the click on the electrical page
+//! places everything as one undo step. The project's rule gives the tags afterwards (by path: `-12B3`), the principle
+//! symbol shows them too.
 //!
-//! Mit `blatt=;x=;y=` setzt `pr.chain` die Kette sofort (KI, Tests).
+//! With `blatt=;x=;y=` `pr.chain` places the chain right away (AI, tests).
 //!
-//! SPS-Box: hat das Schema SPS-Karten in EWF eigener Darstellung (`MMod_D` mit Kanalzeilen), setzt die Kette
-//! über dem Abgang eine Box (`LAbb_inp`) und verknüpft sie mit einer freien Kanalzeile passender Art (Fühler AI,
-//! Stellantrieb AO, Motor DO). Wie im Referenzprojekt (Blatt 260) geht die Signalader ohne Umweg senkrecht hoch zur
-//! Box-Klemme 0; liegen Speiseschienen über den Klemmen, steht die Box 140 pt über der obersten. Die Kanalzeile
-//! bekommt Anlage und Beschreibung des Geräts, wenn sie noch keine hat. `kanal=AS2.Slot02.AI04` wählt den Kanal,
-//! `sps=nein` lässt die Box weg.
+//! PLC box: if the schematic has PLC cards in EWF's own representation (`MMod_D` with channel rows), the chain places a
+//! box (`LAbb_inp`) above the branch and links it with a free channel row of the fitting kind (sensor AI, actuator AO,
+//! motor DO); `kanal=AS2.Slot02.AI04` picks the channel, `sps=nein` leaves the box out. The drawing steps are in
+//! `kxplant::chain`.
 
 use crate::base::args::{get, parse_args};
 use crate::commands::CommandOut;
 use crate::out::out;
 use crate::workspace::Workspace;
 use kxewf::draw::P;
+use kxplant::chain::{self as ch, ChainSrc};
 use kxsdk::principle::label;
 
-/// Woher die Kette kommt: das Prinzip-Symbol und was das Gerät tragen soll.
-#[derive(Clone, Debug, PartialEq)]
-pub struct ChainSrc {
-    pub page: i64,
-    pub sym: kxmodel::PlacementId,
-    pub aks: String,
-    /// `tx1` Anlage, `tx2` Funktion, `tx3` AKS
-    pub texts: [String; 3],
-    /// Name des Feldgeräts in der Bibliothek
-    pub device: String,
-    /// SPS-Box mitsetzen (`sps=nein` schaltet ab)
-    pub plc: bool,
-    /// gewünschter Kanal (Adresse), sonst der erste freie passende
-    pub channel: Option<String>,
-}
-
-/// Abstand der SPS-Box über der obersten Speiseschiene (Referenz: Schiene 674, Box 814) bzw. über der Klemmenlinie.
-pub const BOX_ABOVE: f64 = 140.0;
-
-/// Kanalart der SPS zum Kennbuchstaben des Geräts: Fühler AI, Stellantrieb AO, Motor DO.
-pub fn channel_kind(letter: char) -> &'static str {
-    match letter {
-        'Y' => "AO",
-        'M' => "DO",
-        _ => "AI",
-    }
-}
-
-/// Speiseanschluss eines Feldgeräts (UB+, 24V, GND, 0V, PE, N, L …), kein Signal.
-#[cfg(test)]
-pub fn is_supply(pin: &str) -> bool {
-    supply_of(pin).is_some()
-}
-
-/// Potential einer Speiseschiene oder eines Speiseanschlusses.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Supply {
-    /// +24 V (UB+, 24V, G, L+, „+“)
-    Plus,
-    /// Bezug (GND, 0V, G0, M, „-“)
-    Minus,
-    L,
-    N,
-    PE,
-}
-
-/// Potential eines Namens. Schienen tragen es am Verweis am Ende („55F5/4/+“, „55F5/-“, „L1“), Geräte am Anschluss
-/// („UB+“, „GND“, Belimo „G“/„G0“). Bei zusammengesetzten Namen zählt der letzte Teil.
-pub fn supply_of(name: &str) -> Option<Supply> {
-    let one = |t: &str| -> Option<Supply> {
-        let u = t.trim().to_ascii_uppercase().replace(' ', "");
-        Some(match u.as_str() {
-            "+" | "L+" | "UB+" | "UB" | "U+" | "V+" | "G" | "24V" | "+24V" | "24V+" | "24VDC" | "24VAC" | "AC24V" | "DC24V" => Supply::Plus,
-            "-" | "L-" | "UB-" | "M" | "0V" | "GND" | "G0" | "-24V" => Supply::Minus,
-            "L" | "L1" | "L2" | "L3" => Supply::L,
-            "N" => Supply::N,
-            "PE" => Supply::PE,
-            _ if u.starts_with("GND") => Supply::Minus,
-            _ if u.starts_with("UB+") || u.starts_with("24V") => Supply::Plus,
-            _ => return None,
-        })
-    };
-    one(name).or_else(|| name.rsplit(['/', ':']).next().and_then(one))
-}
-
-/// Hat das Gerät eine eigene Speisung (UB+, 24V, G, L)? Dann gehört sein GND an die Schiene (3-Leiter-Fühler der
-/// Referenz: UB+ und GND an die Schienen, AOU1 an die Box); sonst ist `M`/GND der Bezug des Signals (passiver Fühler
-/// `B`/`M`) und geht mit ihm an die Box.
-fn has_feed(names: &[String]) -> bool {
-    names.iter().any(|n| matches!(supply_of(n), Some(Supply::Plus | Supply::L)))
-}
-
-/// Leistungsanschluss eines Motors (U1, V2, W1 …): geht über das Schütz, nie an eine SPS-Box.
-fn is_power(name: &str) -> bool {
-    let u = name.trim().to_ascii_uppercase();
-    let mut c = u.chars();
-    matches!(c.next(), Some('U' | 'V' | 'W')) && c.next().is_some_and(|d| d.is_ascii_digit())
-}
-
-/// Adern an die Speiseschienen: Index und Potential.
-pub fn rail_cores(names: &[String]) -> Vec<(usize, Supply)> {
-    let feed = has_feed(names);
-    names.iter().enumerate().filter_map(|(i, n)| supply_of(n).filter(|s| *s != Supply::Minus || feed).map(|s| (i, s))).collect()
-}
-
-/// x-Lagen der Adern, die an die Box gehen, in der Reihenfolge der Box-Klemmen: die letzte Signalader an Klemme 0; zwei
-/// Signaladern (2-Leiter-Fühler, `B`/`M`) an einer Box mit zwei Klemmen: das Signal an 0, der Bezug an 1. Leer, wenn das
-/// Gerät keine Signalader hat (Motor).
-pub fn signal_cores(names: &[String], xs: &[f64], box_pins: usize) -> Vec<f64> {
-    let feed = has_feed(names);
-    let name = |i: usize| names.get(i).map(String::as_str).unwrap_or("");
-    let sig: Vec<usize> = (0..xs.len())
-        .filter(|i| {
-            !is_power(name(*i))
-                && match supply_of(name(*i)) {
-                    None => true,
-                    Some(Supply::Minus) => !feed,
-                    _ => false,
-                }
-        })
-        .collect();
-    let main = sig.iter().rev().find(|i| supply_of(name(**i)) != Some(Supply::Minus)).or(sig.last()).copied();
-    match main {
-        // zwei Signaladern an einer Box mit zwei Klemmen: das Signal an Klemme 0, der Bezug (oder die zweite Ader) an 1
-        Some(m) if box_pins >= 2 && sig.len() == 2 => {
-            let other = if sig[0] == m { sig[1] } else { sig[0] };
-            // zwei gleichwertige Adern (1, 2): von links nach rechts, so kreuzt keine die andere
-            if supply_of(name(other)) == Some(Supply::Minus) {
-                vec![xs[m], xs[other]]
-            } else {
-                vec![xs[sig[0]], xs[sig[1]]]
-            }
-        }
-        Some(m) => vec![xs[m]],
-        None => vec![],
-    }
-}
-
-/// Freie Kanalzeile für die Box: zuerst eine mit dem Datenpunkt der AKS (`L01.TF11.…`), dann die erste freie ohne
-/// Belegung der passenden Art, dabei Karten und Stationen zuerst, die schon Boxen auf diesem Blatt oder für diese
-/// Anlage haben (`page`, `plant`). `want`: Adresse eines bestimmten Kanals.
-pub fn pick_channel(nat: &kxewf::session::plcnative::NativePlc, kind: &str, aks: &str, page: i64, plant: &str, want: Option<&str>) -> Result<Option<kxewf::session::plcnative::NatChannel>, String> {
-    use kxewf::session::plcnative::parse_address;
-    let station = |a: &str| parse_address(a).map(|x| x.0);
-    let near = |c: &kxewf::session::plcnative::NatChannel| c.boxed.as_ref().is_some_and(|b| b.page == page) || (!plant.trim().is_empty() && c.plant.trim().eq_ignore_ascii_case(plant.trim()));
-    let cards: Vec<kxmodel::PlacementId> = nat.cards.iter().filter(|c| c.channels.iter().any(near)).map(|c| c.sym).collect();
-    let stations: Vec<u32> = nat.cards.iter().flat_map(|c| c.channels.iter()).filter(|c| near(c)).filter_map(|c| station(&c.address)).collect();
-    let rank = |card: kxmodel::PlacementId, addr: &str| {
-        if cards.contains(&card) {
-            0
-        } else if station(addr).is_some_and(|s| stations.contains(&s)) {
-            1
-        } else {
-            2
-        }
-    };
-    let mut ordered: Vec<(usize, &kxewf::session::plcnative::NatChannel)> =
-        nat.cards.iter().flat_map(|c| c.channels.iter().map(move |x| (c.sym, x))).map(|(card, x)| (rank(card, &x.address), x)).collect();
-    ordered.sort_by_key(|x| x.0);
-    let chans = || ordered.iter().map(|x| x.1);
-    if let Some(w) = want.map(str::trim).filter(|w| !w.is_empty()) {
-        let c = chans().find(|c| c.address.eq_ignore_ascii_case(w)).ok_or_else(|| format!("Kanal {w} gibt es nicht."))?;
-        if let Some(b) = &c.boxed {
-            return Err(format!("Kanal {w} ist schon gezeichnet (/{}).", b.lage));
-        }
-        return Ok(Some(c.clone()));
-    }
-    let free = || chans().filter(|c| c.boxed.is_none());
-    let of_kind = |c: &&kxewf::session::plcnative::NatChannel| parse_address(&c.address).is_some_and(|a| a.2 == kind);
-    let pre = format!("{}.", aks.trim().to_uppercase());
-    if !aks.trim().is_empty() {
-        if let Some(c) = free().filter(of_kind).find(|c| c.dp.to_uppercase().starts_with(&pre)).or_else(|| free().find(|c| c.dp.to_uppercase().starts_with(&pre))) {
-            return Ok(Some(c.clone()));
-        }
-    }
-    Ok(free().filter(of_kind).find(|c| c.dp.is_empty() && c.text.is_empty()).cloned())
-}
-
-/// Kennbuchstabe des Geräts zu einem Prinzip-Symbol: aus dem Zeichen der Bibliothek (`KTB002`, `S3Y016`: dritte Stelle),
-/// sonst aus dem Namen (Fühler, Klappe, Pumpe …).
-pub fn device_letter(sign: &str, name: &str) -> Option<char> {
-    let c = sign.trim().chars().nth(2).filter(|c| c.is_ascii_uppercase());
-    if let Some(c) = c.filter(|c| matches!(c, 'B' | 'M' | 'Y')) {
-        return Some(c);
-    }
-    let n = name.to_lowercase();
-    let any = |w: &[&str]| w.iter().any(|x| n.contains(x));
-    if any(&["fühler", "fuehler", "sensor", "temp", "druck", "feuchte", "thermostat", "wächter", "messung"]) {
-        Some('B')
-    } else if any(&["klappe", "ventil", "antrieb", "stell"]) {
-        Some('Y')
-    } else if any(&["pumpe", "ventilator", "motor", "lüfter", "verdichter"]) {
-        Some('M')
-    } else {
-        c
-    }
-}
-
 impl Workspace {
-    /// Das Prinzip-Symbol der Kette: `prinzip=Blatt:Sym`, `aks=` (Symbol mit dieser AKS auf einem Prinzipblatt), sonst die
-    /// Auswahl.
+    /// The principle symbol of the chain: `prinzip=page:sym`, `aks=` (symbol with this AKS on a principle page), else the
+    /// selection.
     fn chain_symbol(&mut self, args: &[(String, String)]) -> Result<(i64, kxmodel::PlacementId), String> {
         if let Some(v) = get(args, &["prinzip", "symbol"]) {
             let (a, b) = v.split_once(':').ok_or("prinzip=Blatt:Symbol (z.B. prinzip=40:41).")?;
@@ -232,8 +53,8 @@ impl Workspace {
         Ok((d.page, d.sym))
     }
 
-    /// Kette vorbereiten: Prinzip-Symbol, AKS, Texte und Feldgerät bestimmen und das Feldabgang-Werkzeug starten. Liefert
-    /// Meldung und Symbol-Id des Schattenbilds.
+    /// Prepares the chain: determines principle symbol, AKS, texts and field device and starts the field branch tool. Returns
+    /// the message and the symbol id of the ghost.
     pub fn start_chain(&mut self, arg: Option<&str>) -> Result<(String, String), String> {
         let args = parse_args(arg);
         crate::plant::io::ensure_kp(self);
@@ -259,8 +80,8 @@ impl Workspace {
             .filter(|a| !a.is_empty())
             .or_else(|| label.map(|l| l.aks.trim().to_string()).filter(|a| !a.is_empty()))
             .unwrap_or_else(|| r.text(3).to_string());
-        // Anlage: vom Symbol, sonst von einem Gerät derselben Anlage (gleicher AKS-Anfang), sonst der Name der Anlage im
-        // Projekt („Neue Anlage“: L01 = Lüftung Halle), sonst der Titel des Prinzipblatts
+        // plant: from the symbol, else from a device of the same plant (same AKS start), else the plant's name in the
+        // project ("Neue Anlage": L01 = Lüftung Halle), else the title of the principle page
         let anl = aks.split('.').next().unwrap_or("").to_string();
         let tx1 = Some(r.text(1).to_string())
             .filter(|t| !t.is_empty())
@@ -276,7 +97,7 @@ impl Workspace {
             .or_else(|| s.page_list().into_iter().find(|x| x.0 == page).map(|x| x.1.trim().to_string()).filter(|t| !t.is_empty()))
             .unwrap_or_default();
         let tx2 = Some(r.text(2).to_string()).filter(|t| !t.is_empty()).or_else(|| label::aggregate_for(&plant, &aks).map(|a| a.name.trim().to_string())).unwrap_or_default();
-        // Feldgerät
+        // field device
         let idx = self.book.index();
         let devs = kxsdk::wiring::feeder::field_devices(&idx);
         if devs.is_empty() {
@@ -285,7 +106,7 @@ impl Workspace {
         let device = match get(&args, &["geraet", "gerät", "device"]).map(str::trim).filter(|d| !d.is_empty()) {
             Some(d) => d.to_string(),
             None => {
-                let letter = device_letter(&r.symbol, &r.name);
+                let letter = ch::device_letter(&r.symbol, &r.name);
                 let pick = letter.and_then(|c| devs.iter().find(|d| d.kind.trim().ends_with(&format!("_{c}"))));
                 pick.or(devs.first()).map(|d| d.name.trim().to_string()).unwrap_or_default()
             }
@@ -299,19 +120,19 @@ impl Workspace {
         Ok((format!("KETTE {what}: {device}, auf dem Elektroblatt die Klemmenlinie wählen und klicken (Esc beendet)"), ghost))
     }
 
-    /// Setzt die vorbereitete Kette an `at` auf Blatt `page`: Feldabgang, Texte am Gerät, Prinzip-Symbol als Teilsymbol des
-    /// Geräts. Ein Rückgängig-Schritt; danach ist wieder das Auswahlwerkzeug aktiv.
+    /// Places the prepared chain at `at` on page `page`: field branch, texts on the device, principle symbol as part symbol of the
+    /// device. One undo step; afterwards the select tool is active again.
     pub(crate) fn place_chain(&mut self, page: i64, at: P) -> Result<String, String> {
         let src = self.tool.chain.clone().ok_or("Keine Kette vorbereitet.")?;
         if self.session.as_ref().is_some_and(|s| s.is_principle_sheet(page)) {
             return Err("Auf einem Blatt des Stromlaufplans klicken, nicht im Prinzipschema.".into());
         }
-        // Lage prüfen, bevor es einen Rückgängig-Schritt gibt
+        // check the position before there is an undo step
         self.feeder_layout(page, &src.device, at)?;
         if !crate::plant::io::ensure_kp(self) {
             return Err("Das braucht ein geöffnetes Schema.".into());
         }
-        // SPS-Symbole (Box) vor dem Rückgängig-Schritt bereitstellen: das lädt die Bibliotheken neu
+        // provide the PLC symbols (box) before the undo step: that reloads the libraries
         if src.plc && self.session.as_ref().is_some_and(|s| !s.native_plc().cards.is_empty()) {
             if let Err(e) = crate::plant::plcdraw::ensure_symbols(self) {
                 self.set_message(e);
@@ -345,7 +166,7 @@ impl Workspace {
     }
 
     fn chain_steps(&mut self, page: i64, at: P, src: &ChainSrc) -> Result<String, String> {
-        // Adern des Abgangs mit ihren Anschlussnamen (dieselbe Lage wie `place_feeder`)
+        // cores of the branch with their pin names (the same layout as `place_feeder`)
         let lay = self.feeder_layout(page, &src.device, at)?;
         let cores: Vec<(f64, String)> =
             lay.plan.xs.iter().map(|px| (*px, lay.paths.pins.iter().find(|q| ((lay.plan.device[0] + q.1[0]) - px).abs() < 0.01).map(|q| q.0.trim().to_string()).unwrap_or_default())).collect();
@@ -359,22 +180,23 @@ impl Workspace {
                 .iter()
                 .filter(|g| placed.objects.contains(&g.symbol))
                 .filter_map(|g| g.placement)
-                .find(|y| devs.placement(*y).is_some_and(field_device))
+                .find(|y| devs.placement(*y).is_some_and(ch::field_device))
                 .ok_or("Das Feldgerät fehlt im Abgang.")?
         };
-        // Texte am Gerät: Anlage, Funktion, AKS; fehlende Felder unter die vorhandenen Texte
-        for (i, t) in src.texts.iter().enumerate() {
-            s.set_sym_text(dev, &format!("tx{}", i + 1), t);
-        }
-        let fields = device_text_fields(s, page, dev, src);
-        s.add_sub_fields(dev, &fields);
-        // Prinzip-Symbol als Teilsymbol des Geräts
+        ch::label_device(s, page, dev, src);
+        // principle symbol as part symbol of the device
         let kp = self.kp.as_mut().ok_or("Kein Anlagenmodell.")?;
         let s = self.session.as_mut().ok_or("Kein Schema geöffnet.")?;
         crate::plant::context::link_native(s, &mut kp.plant, src.page, src.sym, dev)?;
         let what = if src.aks.is_empty() { String::new() } else { format!("{} ", src.aks) };
-        let supply = self.chain_supply(page, k, &cores);
-        let plc = if src.plc { self.chain_box(page, k, &cores, dev, src)? } else { String::new() };
+        let supply = ch::supply(s, page, k, &cores);
+        let plc = if src.plc {
+            let book = &mut self.book;
+            let s = self.session.as_mut().ok_or("Kein Schema geöffnet.")?;
+            ch::plc_box(s, page, k, &cores, dev, src, |id| book.find(id).and_then(|info| book.symbol(&info.path)))?
+        } else {
+            String::new()
+        };
         Ok(format!(
             "Kette {what}gesetzt: Gerät {}, Kabel {}, Klemmen {} {}; mit dem Prinzip-Symbol (Blatt {}) verknüpft{supply}{plc}",
             placed.device_tag,
@@ -384,179 +206,9 @@ impl Workspace {
             src.page
         ))
     }
-
-    /// Speiseadern (UB+, GND, L, N, PE) von über den Klemmen hoch an die Schiene ihres Potentials, mit Verbindungspunkt.
-    /// Schienen sind waagrechte Leitungen über den Klemmen, die die Ader kreuzen; ihr Potential steht am Verweis an ihrem
-    /// Ende (Referenz: `55F5/4/+` oben, `55F5/-` unten). Von mehreren passenden die nächste. Liefert den Teil der Meldung.
-    fn chain_supply(&mut self, page: i64, k: f64, cores: &[(f64, String)]) -> String {
-        use kxsdk::wiring::feeder::STUB;
-        let Some(s) = self.session.as_mut() else { return String::new() };
-        let (Some(d), Some(m)) = (s.doc(page), s.model(page)) else { return String::new() };
-        let devs = s.devices();
-        let g = kxewf::session::nets::page_graph(d);
-        // Schienen: (y, x von, x bis, Potential)
-        let mut rails: Vec<(f64, f64, f64, Option<Supply>)> = Vec::new();
-        for w in &m.wires {
-            let v = [w.a[0], w.a[1], w.b[0], w.b[1]];
-            if !((v[1] - v[3]).abs() < 0.01 && v[1] > k + STUB + 0.5) {
-                continue;
-            }
-            let pot = g.net_of_obj.get(&w.id).and_then(|n| g.nets.get(*n)).and_then(|net| {
-                net.pins
-                    .iter()
-                    .filter(|pin| devs.placement(pin.sym).is_some_and(|p| p.role == kxmodel::Role::LinkedPart && matches!(p.class, kxmodel::Class::Break | kxmodel::Class::PlcChannel)))
-                    .find_map(|pin| supply_of(&pin.name))
-            });
-            rails.push((v[1], v[0].min(v[2]), v[0].max(v[2]), pot));
-        }
-        let mut new = Vec::new();
-        let mut missing = Vec::new();
-        let style = kxewf::session::default_line_style();
-        let names: Vec<String> = cores.iter().map(|c| c.1.clone()).collect();
-        for (i, want) in rail_cores(&names) {
-            let (x, name) = (&cores[i].0, &cores[i].1);
-            let crossing = rails.iter().filter(|r| r.1 <= *x && r.2 >= *x);
-            match crossing.clone().filter(|r| r.3 == Some(want)).map(|r| r.0).min_by(f64::total_cmp) {
-                Some(y) => new.extend(s.add_line(page, [*x, k + STUB], [*x, y], &style)),
-                None if crossing.count() > 0 => missing.push(name.clone()),
-                None => {}
-            }
-        }
-        if !new.is_empty() {
-            s.auto_junctions(page, &new);
-        }
-        let mut msg = String::new();
-        if !new.is_empty() {
-            msg.push_str(&format!("; {} Speiseader{} an die Schienen", new.len(), if new.len() == 1 { "" } else { "n" }));
-        }
-        if !missing.is_empty() {
-            msg.push_str(&format!("; keine Schiene für {} gefunden (Potential am Verweis fehlt)", missing.join(", ")));
-        }
-        msg
-    }
-
-    /// SPS-Box über dem Abgang setzen, mit einer freien Kanalzeile verknüpfen und die Signalader hochziehen. Ohne
-    /// SPS-Karten im Schema nichts; ohne freien Kanal oder Platz eine Meldung statt der Box (die Kette bleibt).
-    /// Liefert den Teil der Meldung.
-    fn chain_box(&mut self, page: i64, k: f64, cores: &[(f64, String)], dev: kxmodel::PlacementId, src: &ChainSrc) -> Result<String, String> {
-        use kxsdk::library::plc as ps;
-        use kxsdk::wiring::feeder::STUB;
-        let s = self.session.as_ref().ok_or("Kein Schema geöffnet.")?;
-        let nat = s.native_plc();
-        if nat.cards.is_empty() {
-            return Ok(String::new());
-        }
-        s.project().ok_or("Kein Projekt.")?;
-        let devs = s.devices();
-        let letter = devs.placement(dev).filter(|p| field_device(p)).and_then(|p| p.letter.chars().next()).unwrap_or('B');
-        let ckind = channel_kind(letter);
-        let Some(ch) = pick_channel(&nat, ckind, &src.aks, page, &src.texts[0], src.channel.as_deref())? else {
-            return Ok(format!("; keine freie SPS-Kanalzeile {ckind}, Box nicht gesetzt"));
-        };
-        let pins = devs.placement(ch.row).map(|p| p.pins.len()).unwrap_or(1).max(1);
-        let id = if pins >= 2 { ps::BOX_DOWN_TWO } else { ps::BOX_DOWN };
-        let info = self.book.find(id).ok_or("SPS-Box fehlt in den Bibliotheken.")?;
-        let file = self.book.symbol(&info.path).ok_or("SPS-Box nicht lesbar.")?;
-        let bpins = file.pins();
-        let p0 = bpins.iter().find(|q| q.0.trim() == "0").or(bpins.first()).map(|q| q.1).unwrap_or([0.0, 0.0]);
-        let names: Vec<String> = cores.iter().map(|c| c.1.clone()).collect();
-        let xs: Vec<f64> = cores.iter().map(|c| c.0).collect();
-        let up = signal_cores(&names, &xs, bpins.len());
-        let Some(&sx) = up.first() else { return Ok("; das Gerät hat keine Signalader für die SPS (Motor über Schütz), Box nicht gesetzt".into()) };
-        // Höhe: über der obersten Speiseschiene, die die Signalader kreuzt, sonst über der Klemmenlinie
-        let s = self.session.as_ref().ok_or("Kein Schema geöffnet.")?;
-        let (d, x) = s.model(page).zip(s.ewf(page)).ok_or("Blatt nicht geladen.")?;
-        let paper = d.header.paper;
-        let rail = d
-            .lines()
-            .into_iter()
-            .map(|(_, a, b)| [a[0], a[1], b[0], b[1]])
-            .filter(|v| (v[1] - v[3]).abs() < 0.01 && v[1] > k + STUB + 0.5 && v[0].min(v[2]) <= sx && v[0].max(v[2]) >= sx)
-            .map(|v| v[1])
-            .fold(f64::NEG_INFINITY, f64::max);
-        let by = if rail.is_finite() { rail } else { k } + BOX_ABOVE;
-        let at = [sx - p0[0], by - p0[1]];
-        let fr = file.frame();
-        let rect = [at[0] + fr[0], at[1] + fr[1], fr[2], fr[3]];
-        if rect[1] + rect[3] > paper[1] + paper[3] - 10.0 {
-            return Ok("; kein Platz für die SPS-Box über dem Abgang (Blatt zu niedrig)".into());
-        }
-        let hit = |r: &[f64]| r.len() >= 4 && r[0] < rect[0] + rect[2] && rect[0] < r[0] + r[2] && r[1] < rect[1] + rect[3] && rect[1] < r[1] + r[3];
-        if d.devices.iter().any(|g| x.rect(g.symbol).is_some_and(|r| hit(&r))) {
-            return Ok("; über dem Abgang ist kein Platz für die SPS-Box".into());
-        }
-        // Kanalzeile: Anlage und Beschreibung vom Gerät, wenn sie keine hat (die Box übernimmt sie beim Verknüpfen)
-        let s = self.session.as_mut().ok_or("Kein Schema geöffnet.")?;
-        if ch.plant.is_empty() && !src.texts[0].is_empty() {
-            s.plc_set_text(ch.row, "tx2", &src.texts[0]);
-        }
-        if ch.text.is_empty() && !src.texts[1].is_empty() {
-            s.plc_set_text(ch.row, "tx3", &src.texts[1]);
-        }
-        let r = s.place_symbol(page, &file, at, None).ok_or("SPS-Box konnte nicht gesetzt werden.")?;
-        let bx = {
-            let d = s.model(page).ok_or("Blatt nicht geladen.")?;
-            d.placement_of(r.iter().copied()).ok_or("SPS-Box ohne Symbolnummer.")?
-        };
-        s.plc_link(bx, ch.row)?;
-        // Signalader(n) von über den Klemmen bis an die Box-Klemmen
-        let style = kxewf::session::default_line_style();
-        // (Klemme 1 nicht genau über ihrer Ader: hoch bis 20 pt unter die Box, waagrecht hinüber, hoch an die Klemme)
-        for (n, x) in up.iter().enumerate() {
-            let pin = bpins.iter().find(|q| q.0.trim() == n.to_string()).or(bpins.get(n)).map(|q| [at[0] + q.1[0], at[1] + q.1[1]]).unwrap_or([*x, by]);
-            if (pin[0] - x).abs() < 0.01 {
-                s.add_line(page, [*x, k + STUB], [*x, pin[1]], &style);
-            } else {
-                let knee = pin[1] - 20.0;
-                s.add_line(page, [*x, k + STUB], [*x, knee], &style);
-                s.add_line(page, [*x, knee], [pin[0], knee], &style);
-                s.add_line(page, [pin[0], knee], pin, &style);
-            }
-        }
-        let card = nat.cards.iter().find(|c| c.channels.iter().any(|x| x.row == ch.row)).map(|c| c.tag.clone()).unwrap_or_default();
-        Ok(format!("; SPS-Box {card} {} verknüpft", ch.address))
-    }
 }
 
-/// Neue Textfelder des Geräts für Anlage, Funktion und AKS, die es nicht hat (nur mit Text): untereinander unter dem
-/// untersten vorhandenen Text, bündig mit dem Kennzeichen, Schrift wie das vorhandene Textfeld.
-fn device_text_fields(s: &kxewf::session::Session, page: i64, dev: kxmodel::PlacementId, src: &ChainSrc) -> Vec<(&'static str, [f64; 2], f64)> {
-    use kxmodel::Field;
-    let (Some(d), Some(x)) = (s.model(page), s.ewf(page)) else { return vec![] };
-    let mut own: Vec<&kxmodel::DevText> = d.texts_of(dev).filter(|t| t.field != Field::Pin && t.field != Field::Label).collect();
-    own.sort_by_key(|t| (d.pos_of(t.id), t.id));
-    let missing: Vec<&'static str> =
-        ["sTx1", "sTx2", "sTx3"].into_iter().enumerate().filter(|(i, _)| !src.texts[*i].is_empty() && !own.iter().any(|t| t.field == Field::Text(*i as u8 + 1))).map(|(_, k)| k).collect();
-    if missing.is_empty() {
-        return vec![];
-    }
-    let rects: Vec<(&Field, [f64; 4])> = own.iter().filter_map(|t| x.rect(t.id).map(|r| (&t.field, r))).collect();
-    let size = own.iter().find(|t| matches!(t.field, Field::Text(_))).map(|t| t.size).filter(|v| *v > 0.0).unwrap_or(9.0);
-    let x = rects.iter().find(|r| *r.0 == Field::Tag).or(rects.first()).map(|r| r.1[0]);
-    let low = rects.iter().map(|r| r.1[1]).fold(f64::INFINITY, f64::min);
-    let (x, low) = match (x, low.is_finite()) {
-        (Some(x), true) => (x, low),
-        _ => {
-            let Some((origin, rect)) = princlabel_geometry(s, page, dev) else { return vec![] };
-            (rect[0] + rect[2] + 4.0, origin[1])
-        }
-    };
-    let step = size.max(9.0) + 3.0;
-    missing.into_iter().enumerate().map(|(i, k)| (k, [x, low - step * (i as f64 + 1.0)], size)).collect()
-}
-
-/// Feldgerät im Stromlaufplan (`MGer_*`): Hauptsymbol eines Fühlers, Antriebs, Motors oder sonstigen Geräts.
-fn field_device(p: &kxmodel::PlacementInfo) -> bool {
-    p.role == kxmodel::Role::Main && matches!(p.class, kxmodel::Class::Field(_) | kxmodel::Class::Equipment)
-}
-
-fn princlabel_geometry(s: &kxewf::session::Session, page: i64, sym: kxmodel::PlacementId) -> Option<([f64; 2], [f64; 4])> {
-    let m = s.model(page)?;
-    let d = m.placement(sym)?;
-    Some((d.at, s.ewf(page)?.rect(d.symbol)?))
-}
-
-/// `pr.chain`: Kette vorbereiten (Werkzeug mit Schattenbild) oder mit `blatt=;x=;y=` gleich setzen.
+/// `pr.chain`: prepare the chain (tool with ghost) or place it right away with `blatt=;x=;y=`.
 pub fn command(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     if !w.is_open() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
@@ -582,53 +234,4 @@ pub fn command(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let mut r = out(w, true, msg, vec![]);
     r.ghost = Some(ghost);
     r
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn letters_from_sign_and_name() {
-        assert_eq!(device_letter("KTB002", ""), Some('B'));
-        assert_eq!(device_letter("S3Y016", "Luftklappe oben"), Some('Y'));
-        assert_eq!(device_letter("S3M016", "Ventilator rechts"), Some('M'));
-        assert_eq!(device_letter("FHP006", "Umwälzpumpe"), Some('M'));
-        assert_eq!(device_letter("", "Temp oben"), Some('B'));
-        assert_eq!(device_letter("", "Rechenwerk"), None);
-    }
-
-    #[test]
-    fn signal_core_goes_to_the_box() {
-        let n = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
-        // 3-Leiter-Fühler wie im Referenzprojekt: nur AOU1 an die Box, UB+ und GND an die Schienen
-        assert_eq!(signal_cores(&n(&["UB+", "GND", "AOU1"]), &[230.0, 250.0, 270.0], 2), vec![270.0]);
-        assert_eq!(rail_cores(&n(&["UB+", "GND", "AOU1"])), vec![(0, Supply::Plus), (1, Supply::Minus)]);
-        // 2-Leiter-Fühler an einer Box mit zwei Klemmen: beide Adern, keine an die Schiene
-        assert_eq!(signal_cores(&n(&["1", "2"]), &[100.0, 120.0], 2), vec![100.0, 120.0]);
-        assert_eq!(signal_cores(&n(&["1", "2"]), &[100.0, 120.0], 1), vec![120.0]);
-        // Bibliotheks-Fühler: B und M 40 pt auseinander, M dennoch an Klemme 1; Signal immer an Klemme 0
-        assert_eq!(signal_cores(&n(&["B", "M"]), &[100.0, 140.0], 2), vec![100.0, 140.0]);
-        assert_eq!(signal_cores(&n(&["M", "B"]), &[100.0, 120.0], 2), vec![120.0, 100.0]);
-        // passiver Fühler B/M: M ist der Bezug des Signals
-        assert_eq!(signal_cores(&n(&["B", "M"]), &[100.0, 120.0], 2), vec![100.0, 120.0]);
-        assert_eq!(signal_cores(&n(&["B", "M"]), &[100.0, 120.0], 1), vec![100.0]);
-        assert!(rail_cores(&n(&["B", "M"])).is_empty());
-        // Stellantrieb 24 V (Belimo G, G0, Y): Signal Y, G und G0 an die Schienen
-        assert_eq!(signal_cores(&n(&["G", "G0", "Y"]), &[0.0, 20.0, 40.0], 1), vec![40.0]);
-        assert_eq!(rail_cores(&n(&["G", "G0", "Y"])), vec![(0, Supply::Plus), (1, Supply::Minus)]);
-        // Stellantrieb 0–10 V der Firmenbibliothek (G0, G, Y)
-        assert_eq!(signal_cores(&n(&["G0", "G", "Y"]), &[0.0, 20.0, 40.0], 1), vec![40.0]);
-        assert_eq!(rail_cores(&n(&["G0", "G", "Y"])), vec![(0, Supply::Minus), (1, Supply::Plus)]);
-        // Motor: keine Signalader, PE an die Schiene
-        assert!(signal_cores(&n(&["U1", "V1", "W1", "PE"]), &[0.0, 20.0, 40.0, 60.0], 1).is_empty());
-        assert_eq!(rail_cores(&n(&["U1", "V1", "W1", "PE"])), vec![(3, Supply::PE)]);
-        assert!(is_supply("UB+") && is_supply("gnd") && is_supply("PE") && !is_supply("AOU1") && !is_supply("Y"));
-        // Potential der Schienen am Verweis
-        assert_eq!(supply_of("55F5/4/+"), Some(Supply::Plus));
-        assert_eq!(supply_of("55F5/-"), Some(Supply::Minus));
-        assert_eq!(supply_of("-X0:L1"), Some(Supply::L));
-        assert_eq!(supply_of("1/0"), None);
-        assert_eq!((channel_kind('B'), channel_kind('Y'), channel_kind('M')), ("AI", "AO", "DO"));
-    }
 }
