@@ -216,6 +216,12 @@ pub fn tools<'a>() -> Vec<Spec<'a, ToolCtx<'a>>> {
             delete_pages,
         ).word("Blätter löschen"),
         Spec::new(
+            "open_page",
+            "Wechselt auf ein bestehendes Blatt: danach arbeiten alle Zeichenwerkzeuge dort. Nimm das, wenn der Auftrag ein anderes Blatt betrifft als das, auf dem du stehst; für dieselbe Änderung auf vielen Blättern in einem Skript (run_script) je Blatt.",
+            Need::DrawOrTag,
+            open_page,
+        ).word("Blatt wechseln"),
+        Spec::new(
             "add_link",
             "Setzt einen Link als Text, z. B. auf ein Datenblatt. Im Editor (Doppelklick, Strg+Klick) und im PDF öffnet er die Adresse.",
             Need::Draw,
@@ -743,6 +749,17 @@ fn delete_pages(ctx: &mut ToolCtx, a: args::DeletePages) -> ToolResult {
     }
     ctx.changed = true;
     Ok((json!({"deleted": list, "ok": true}), format!("Blätter gelöscht: {}", msformat::session::pages::compact_pages(&list))))
+}
+
+fn open_page(ctx: &mut ToolCtx, a: args::OpenPage) -> ToolResult {
+    let s = ctx.session.as_mut().ok_or("Kein Dokument geöffnet")?;
+    let num = a.page;
+    let missing = || format!("Blatt {num} gibt es nicht (list_pages nennt die Blätter).");
+    s.ensure_loaded(num).map_err(|_| missing())?;
+    let h = s.doc(num).map(|d| d.header()).ok_or_else(missing)?;
+    ctx.page = num;
+    ctx.switched_page = Some(num);
+    Ok((json!({"page": num, "paper": h.paper.map(r1), "frame": h.frame.map(r1), "note": format!("Alle weiteren Zeichenwerkzeuge arbeiten auf Blatt {num}.")}), format!("Auf Blatt {num}")))
 }
 
 fn add_link(ctx: &mut ToolCtx, a: args::AddLink) -> ToolResult {

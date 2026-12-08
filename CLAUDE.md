@@ -85,6 +85,7 @@ der Engine in `docs/kloxy-engine-plan.md`. Mit dem Nutzer Deutsch (Schweiz, ohne
 - **Skripte der KI** (Etappe E4): `run_script` führt TypeScript aus (`kxscript`: oxc entfernt die Typen, QuickJS
   führt aus, Zeit-, Speicher- und Aufrufgrenze). Jedes Werkzeug mit `Reach::Sheet` ist darin `kx.<name>(args)` und geht
   über `run_ruled` (Modus, Bereich, Regeln); das Skript ist ein Schritt des Vorschlags, ein Abbruch nimmt alles zurück.
+  Zeichenwerkzeuge wirken auf dem Blatt des Auftrags; auf ein anderes bestehendes Blatt wechselt `open_page`.
   Ein neues Werkzeug, das sofort ausserhalb des Vorschlags schreibt (Datei, Bibliothek, Artikelstamm), bekommt
   `.reach(Reach::Lasting)`. Die Typdatei `docs/kloxy.d.ts` entsteht aus den Registern
   (`KX_TYPEN_SCHREIBEN=1 cargo test -p mscore --test ai_script`).

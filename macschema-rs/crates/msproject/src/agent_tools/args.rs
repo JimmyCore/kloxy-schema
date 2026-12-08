@@ -220,6 +220,12 @@ pub struct DeletePages {
 }
 
 #[derive(Deserialize, JsonSchema)]
+pub struct OpenPage {
+    /// Nummer eines bestehenden Blatts (wie in list_pages)
+    pub page: i64,
+}
+
+#[derive(Deserialize, JsonSchema)]
 pub struct AddLink {
     pub x: f64,
     pub y: f64,

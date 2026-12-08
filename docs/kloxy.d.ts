@@ -280,6 +280,15 @@ declare const kx: {
     pages: number[];
   }): any;
   /**
+   * Wechselt auf ein bestehendes Blatt: danach arbeiten alle Zeichenwerkzeuge dort. Nimm das, wenn der Auftrag ein anderes Blatt betrifft als das, auf dem du stehst; für dieselbe Änderung auf vielen Blättern in einem Skript (run_script) je Blatt.
+   */
+  open_page(args: {
+    /**
+     * Nummer eines bestehenden Blatts (wie in list_pages)
+     */
+    page: number;
+  }): any;
+  /**
    * Setzt einen Link als Text, z. B. auf ein Datenblatt. Im Editor (Doppelklick, Strg+Klick) und im PDF öffnet er die Adresse.
    */
   add_link(args: {

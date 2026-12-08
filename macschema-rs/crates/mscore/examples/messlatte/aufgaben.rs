@@ -488,6 +488,37 @@ fn plant_checks(w: &mut Workspace, b: &Before) -> Vec<Check> {
     ]
 }
 
+// --- 9 dieselbe Änderung auf allen Blättern einer Anlage (legt ein Skript nahe, Etappe E4)
+
+const NOTE: &str = "Rev. B geprüft";
+
+fn note_ref(w: &mut Workspace, sid: u64) -> Result<(), String> {
+    let code = format!(
+        r#"
+for (const p of {pages:?}) {{
+  const r = kx.open_page({{ page: p }}) as {{ frame: number[] }};
+  kx.add_text({{ text: "{NOTE}", x: r.frame[0] + 20, y: r.frame[3] - 20 }});
+}}
+"#,
+        pages = L01_PAGES
+    );
+    tool(w, sid, "run_script", json!({ "code": code }))?;
+    Ok(())
+}
+
+fn note_checks(w: &mut Workspace, b: &Before) -> Vec<Check> {
+    let missing: Vec<i64> = L01_PAGES.iter().copied().filter(|p| !texts(w, *p).iter().any(|t| t.contains("Rev. B"))).collect();
+    let others: Vec<i64> = b.pages.iter().map(|p| p.0).filter(|p| !L01_PAGES.contains(p)).filter(|p| texts(w, *p).iter().any(|t| t.contains("Rev. B"))).collect();
+    let devs_same = b.pages.iter().all(|p| devices(w, p.0).len() == b.devices.get(&p.0).copied().unwrap_or(0));
+    let new_findings: i64 = L01_PAGES.iter().map(|p| findings(w, *p).len() as i64 - b.findings_base.get(p).copied().unwrap_or(0) as i64).filter(|n| *n > 0).sum();
+    vec![
+        ck("Vermerk auf allen sechs Blättern", missing.is_empty(), if missing.is_empty() { "ok".to_string() } else { format!("fehlt auf Blatt {missing:?}") }),
+        ck("nur auf der Anlage L01", others.is_empty(), if others.is_empty() { "ok".to_string() } else { format!("auch auf Blatt {others:?}") }),
+        ck("sonst nichts geändert", devs_same && b.new_pages(w).is_empty(), format!("neue Blätter: {:?}", b.new_pages(w))),
+        ck("keine neuen Befunde", new_findings == 0, format!("{new_findings} neue Befunde")),
+    ]
+}
+
 /// Alle Aufträge, in fester Reihenfolge.
 pub fn tasks() -> Vec<Task> {
     vec![
@@ -499,6 +530,7 @@ pub fn tasks() -> Vec<Task> {
         Task { id: "befund-beheben", page: 101, prompt: "Auf Blatt 101 stimmt etwas mit den Leitungen nicht. Schau es dir an und flick es.", setup: broken_setup, reference: Some(broken_ref), checks: broken_checks },
         Task { id: "sicherheitskette", page: 105, prompt: "Zeichne auf Blatt 105 die Sicherheitskette mit 24 V: Not-Halt, Frostschutzthermostat und Rauchmelder in Reihe auf ein Hilfsrelais.", setup: no_setup, reference: None, checks: chain_checks },
         Task { id: "anlage-mehrere-blaetter", page: 102, prompt: "Erstelle die Anlage L02 Lüftung Garderobe auf zwei neuen Blättern: ein Leistungsteil mit Zuluft- und Abluftventilator dreiphasig und ein Blatt Feldgeräte mit Zuluft- und Ablufttemperaturfühler PT100.", setup: no_setup, reference: Some(plant_ref), checks: plant_checks },
+        Task { id: "vermerk-alle-blaetter", page: 102, prompt: "Schreib auf jedes Blatt der Anlage L01 oben links im Zeichenrahmen den Vermerk «Rev. B geprüft».", setup: no_setup, reference: Some(note_ref), checks: note_checks },
     ]
 }
 

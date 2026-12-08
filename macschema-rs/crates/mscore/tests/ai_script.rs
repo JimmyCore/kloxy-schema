@@ -96,6 +96,34 @@ fn a_failing_script_changes_nothing_and_names_the_line() {
 }
 
 #[test]
+fn a_script_walks_several_sheets_with_open_page() {
+    let (_p, mut w, z, last) = open("blaetter");
+    let pages: Vec<i64> = w.session.as_ref().unwrap().page_list().iter().map(|p| p.0).filter(|p| (102..=104).contains(p)).collect();
+    assert_eq!(pages.len(), 3, "Mehrzweckhalle hat die Blätter 102 bis 104");
+    let before: Vec<usize> = pages.iter().map(|p| objects(&w, *p)).collect();
+    let code = format!(
+        "for (const p of {pages:?}) {{\n  const r = kx.open_page({{ page: p }}) as {{ frame: number[] }};\n  kx.add_text({{ text: `Rev. B ${{p}}`, x: r.frame[0] + 20, y: r.frame[3] - 20 }});\n}}\nreturn kx.open_page({{ page: 1 }});"
+    );
+    let (v, _) = w.ai_tool(z, "run_script", &json!({ "code": code })).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(v["calls"], 7, "{v}");
+    for (p, n) in pages.iter().zip(&before) {
+        let m = w.session.as_ref().unwrap().model(*p).unwrap();
+        assert_eq!(m.order.len(), n + 1, "ein Text mehr auf Blatt {p}");
+    }
+    // der Auftrag steht danach auf dem Blatt, das das Skript zuletzt geöffnet hat
+    assert_eq!(w.ai.sessions.iter().find(|s| s.id == z).unwrap().ctx_page, 1);
+    // Verwerfen nimmt alle drei Blätter zurück
+    w.discard_proposal();
+    assert_eq!(pages.iter().map(|p| objects(&w, *p)).collect::<Vec<_>>(), before);
+
+    // ein Blatt, das es nicht gibt: das Skript bricht ab, der Auftrag bleibt, wo er war
+    w.ai.sessions.iter_mut().find(|s| s.id == z).unwrap().ctx_page = last;
+    let e = w.ai_tool(z, "run_script", &json!({ "code": "kx.open_page({ page: 102 });\nkx.open_page({ page: 9999 });" })).unwrap_err();
+    assert!(e.contains("Zeile 2: open_page: Blatt 9999 gibt es nicht"), "{e}");
+    assert_eq!(w.ai.sessions.iter().find(|s| s.id == z).unwrap().ctx_page, last);
+}
+
+#[test]
 fn a_script_only_has_tools_that_stay_in_the_proposal() {
     let (_p, mut w, z, _) = open("werkzeuge");
     let code = "return [typeof kx.connect, typeof kx.run_command, typeof kx.import_symbols, typeof kx.export_lists, typeof kx.ask_user, typeof kx.run_script];";

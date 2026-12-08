@@ -56,6 +56,8 @@ impl Workspace {
         let refs: Vec<&str> = names.iter().map(String::as_str).collect();
         let tx = self.session.as_ref().map(|s| s.begin());
         let had_proposal = self.ai.proposal.is_some();
+        // ein abgebrochenes Skript lässt den Auftrag auch auf seinem Blatt (open_page, add_page)
+        let page = self.ai.sessions[si].ctx_page;
         let mut steps: Vec<String> = Vec::new();
         let r = kxscript::run(&a.code, &refs, &kxscript::Limits::default(), |name, args| {
             let (r, _) = self.run_ruled(si, name, &args);
@@ -81,6 +83,7 @@ impl Workspace {
                 if !had_proposal {
                     self.ai.proposal = None;
                 }
+                self.ai.sessions[si].ctx_page = page;
                 self.touch_all();
                 let log = if f.log.is_empty() { String::new() } else { format!(" Ausgaben bis dahin: {}", f.log.join(" | ")) };
                 Err(format!("Skript abgebrochen, nichts geändert. {f}.{log}"))
