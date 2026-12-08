@@ -11,174 +11,267 @@ use msproject::linemode::LineMode;
 use serde::Serialize;
 use std::collections::BTreeSet;
 
+/// Wo ein Befehl wirkt (Etappe E3.3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub enum Scope {
+    /// auf dem Blatt oder der Auswahl darauf; geht auch neben einem offenen Vorschlag der KI (Etappe E2.3c-3)
+    Page,
+    /// auf dem ganzen Projekt, der Blattliste oder Projektdaten neben dem Schema, dazu Speichern (es schriebe den
+    /// Vorschlag mit): wartet, solange ein Vorschlag der KI offen ist
+    Project,
+    /// Einstellung des Programms: gehört keinem Schema, geht auch ohne offenes
+    App,
+}
+
+/// Wer einen Befehl aufruft.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub enum Caller {
+    /// Menüband, Befehlszeile, Strg+K und Tasten: steht im Register der Oberfläche (`registry.ts`)
+    Menu,
+    /// nur Reiter, Eigenschaften und Kontextmenü, mit Argument (`core.execArg`); kein Eintrag im Menü
+    Inner,
+}
+
+/// Ein Befehl im Register des Kerns: Id wie in `registry.ts`, Geltung und wer ihn aufruft. Ausgeführt wird er in
+/// `exec_core`; ein Test prüft, dass jeder Befehl des Registers dort ankommt und das Register zu `registry.ts` passt.
+#[derive(Clone, Copy, Debug, Serialize)]
+pub struct CommandSpec {
+    pub id: &'static str,
+    pub scope: Scope,
+    pub caller: Caller,
+    /// wirkt auf das Blatt, das der Nutzer sieht, nicht auf das, auf dem zuletzt gewählt wurde
+    pub on_view: bool,
+    /// darf die KI ihn aufrufen (`run_command`)?
+    pub ai: Option<AiUse>,
+}
+
+/// Ein Befehl, den die KI mit `run_command` aufrufen darf. Datei-, Export-, Lösch- und Einstellungsbefehle nie.
+#[derive(Clone, Copy, Debug, Serialize)]
+pub struct AiUse {
+    /// Bedeutung und Angaben, für die Werkzeugbeschreibung
+    pub doc: &'static str,
+    /// Name im Verlauf der KI (wie im Menüband)
+    pub word: &'static str,
+    /// ändert nur Nummern und Verweise: auch für Agenten, die Kennzeichen setzen, aber nicht zeichnen dürfen
+    pub numbering: bool,
+}
+
+impl CommandSpec {
+    const fn new(id: &'static str, scope: Scope) -> Self {
+        CommandSpec { id, scope, caller: Caller::Menu, on_view: false, ai: None }
+    }
+    const fn page(id: &'static str) -> Self {
+        Self::new(id, Scope::Page)
+    }
+    const fn project(id: &'static str) -> Self {
+        Self::new(id, Scope::Project)
+    }
+    const fn app(id: &'static str) -> Self {
+        Self::new(id, Scope::App)
+    }
+    const fn inner(mut self) -> Self {
+        self.caller = Caller::Inner;
+        self
+    }
+    const fn on_view(mut self) -> Self {
+        self.on_view = true;
+        self
+    }
+    /// die KI darf ihn aufrufen, wenn sie zeichnen darf
+    const fn ai(mut self, word: &'static str, doc: &'static str) -> Self {
+        self.ai = Some(AiUse { doc, word, numbering: false });
+        self
+    }
+    /// die KI darf ihn auch aufrufen, wenn sie nur Kennzeichen setzen darf
+    const fn ai_numbers(mut self, word: &'static str, doc: &'static str) -> Self {
+        self.ai = Some(AiUse { doc, word, numbering: true });
+        self
+    }
+}
+
 /// Befehle, die der Kern ausführen kann. Alles andere zeigt die Oberfläche als gesperrt mit Etappe.
-pub const IMPLEMENTED: &[&str] = &[
-    "proj.plant.new",
-    "proj.plant.change",
-    "proj.levels",
-    "sheet.props",
-    "sheet.kind",
-    "sheet.template",
-    "sel.set",
-    "obj.text",
-    "obj.style",
-    "obj.pos",
-    "obj.size",
-    "cab.new",
-    "cab.update",
-    "cab.move",
-    "dev.type",
-    "dev.article",
-    "dev.aux",
-    "eval.list",
-    "insert.macro.save",
-    "edit.copy",
-    "edit.cut",
-    "edit.paste",
-    "edit.paste.orig",
-    "edit.nudge",
-    "edit.find",
-    "edit.replace",
-    "xlink.follow",
-    "xlink.goto",
-    "nav.back",
-    "nav.forward",
-    "file.save",
-    "file.saveas",
-    "edit.undo",
-    "edit.redo",
-    "tool.select",
-    "tool.line",
-    "tool.point",
-    "mod.delete",
-    "mod.copy",
-    "arr.grid",
-    "align.left",
-    "align.hcenter",
-    "align.right",
-    "align.hdist",
-    "align.top",
-    "align.vcenter",
-    "align.bottom",
-    "align.vdist",
-    "view.snap",
-    "view.track",
-    "tool.place",
-    "tool.place.rotate",
-    "tool.place.mirror",
-    "tool.place.variant",
-    "tool.place.variant.back",
-    "tool.place.article",
-    "tool.feeder",
-    "tool.text",
-    "tool.text.commit",
-    "tool.terminal",
-    "tool.multi",
-    "mod.array",
-    "text.set",
-    "tool.shapes",
-    "tool.rect",
-    "tool.rrect",
-    "tool.oval",
-    "tool.arc",
-    "tool.poly",
-    "tool.curve",
-    "tool.arrow",
-    "dev.tag",
-    "linemode.90",
-    "linemode.auto",
-    "linemode.45",
-    "linemode.frei",
-    "edit.selectall",
-    "mod.rotate",
-    "mod.rotate.left",
-    "mod.rotate.180",
-    "mod.mirror",
-    "mod.flip",
-    "mod.front",
-    "mod.back",
-    "arr.connect",
-    "arr.wires",
-    "arr.devices",
-    "auto.accept",
-    "auto.page",
-    "form.field",
-    "mod.lock",
-    "mod.unlock",
-    "mod.unlock.page",
-    "mod.protect",
-    "auto.accept",
-    "term.number",
-    "term.plan",
-    "term.breaks",
-    "cable.cable",
-    "cable.number",
-    "cable.wirenums",
-    "proj.number",
-    "sheet.refresh",
-    "check.connections",
-    "insert.net",
-    "insert.kit",
-    "insert.macro",
-    "insert.date",
-    "mod.swap",
-    "proj.data",
-    "proj.company",
-    "proj.translate",
-    "view.grid",
-    "io.module",
-    "io.assign",
-    "io.sheets",
-    "io.excel",
-    "plc.station",
-    "plc.module",
-    "plc.assign",
-    "plc.config",
-    "plc.auto",
-    "plc.setting",
-    "plc.place",
-    "plc.sheet",
-    "plc.link",
-    "plc.refresh",
-    "plc.card",
-    "plc.select",
-    "plc.plug",
-    "plc.unlink",
-    "tpl.save",
-    "mod.move",
-    "pr.aggregate",
-    "pr.pipe",
-    "pr.datapoint",
-    "pr.catalog",
-    "pr.reconcile",
-    "cat.edit",
-    "sym.edit",
-    "app.settings",
-    "pr.typical",
-    "tool.typical",
-    "pr.rename",
-    "proj.folders",
-    "pr.assign",
-    "pr.medium",
-    "pr.arrow",
-    "pr.label",
-    "pr.link",
-    "pr.chain",
-    "proj.tagrule",
-    "check.designations",
-    "proj.designations.apply",
-    "check.standard",
-    "check.texts",
-    "check.pipes",
-    "sim.toggle",
-    "sim.reset",
-    "out.svg",
-    "out.revpdf",
-    "ver.save",
+pub const COMMANDS: &[CommandSpec] = &[
+    CommandSpec::project("proj.plant.new"),
+    CommandSpec::project("proj.plant.change"),
+    CommandSpec::page("proj.levels"),
+    CommandSpec::project("sheet.props"),
+    CommandSpec::project("sheet.kind"),
+    CommandSpec::page("sheet.template"),
+    CommandSpec::page("sel.set").inner(),
+    CommandSpec::page("obj.text").inner(),
+    CommandSpec::page("obj.style").inner(),
+    CommandSpec::page("obj.pos").inner(),
+    CommandSpec::page("obj.size").inner(),
+    CommandSpec::project("cab.new").inner(),
+    CommandSpec::project("cab.update"),
+    CommandSpec::project("cab.move").inner(),
+    CommandSpec::project("dev.type"),
+    CommandSpec::project("dev.article"),
+    CommandSpec::project("dev.aux"),
+    CommandSpec::page("eval.list").inner(),
+    CommandSpec::page("insert.macro.save"),
+    CommandSpec::page("edit.copy"),
+    CommandSpec::page("edit.cut"),
+    CommandSpec::page("edit.paste"),
+    CommandSpec::page("edit.paste.orig"),
+    CommandSpec::page("edit.nudge").inner(),
+    CommandSpec::page("edit.find"),
+    CommandSpec::project("edit.replace"),
+    CommandSpec::page("xlink.follow"),
+    CommandSpec::page("xlink.goto").inner(),
+    CommandSpec::page("nav.back"),
+    CommandSpec::page("nav.forward"),
+    CommandSpec::project("file.save"),
+    CommandSpec::project("file.saveas"),
+    CommandSpec::page("edit.undo"),
+    CommandSpec::page("edit.redo"),
+    CommandSpec::page("tool.select"),
+    CommandSpec::page("tool.line"),
+    CommandSpec::page("tool.point"),
+    CommandSpec::page("mod.delete"),
+    CommandSpec::page("mod.copy"),
+    CommandSpec::page("arr.grid"),
+    CommandSpec::page("align.left").ai("Ausgerichtet", "Auswahl an der linken Kante ausrichten. Braucht handles."),
+    CommandSpec::page("align.hcenter").ai("Ausgerichtet", "Auswahl waagrecht mittig ausrichten. Braucht handles."),
+    CommandSpec::page("align.right").ai("Ausgerichtet", "Auswahl an der rechten Kante ausrichten. Braucht handles."),
+    CommandSpec::page("align.hdist").ai("Ausgerichtet", "Auswahl waagrecht gleichmässig verteilen. Braucht handles."),
+    CommandSpec::page("align.top").ai("Ausgerichtet", "Auswahl an der oberen Kante ausrichten. Braucht handles."),
+    CommandSpec::page("align.vcenter").ai("Ausgerichtet", "Auswahl senkrecht mittig ausrichten. Braucht handles."),
+    CommandSpec::page("align.bottom").ai("Ausgerichtet", "Auswahl an der unteren Kante ausrichten. Braucht handles."),
+    CommandSpec::page("align.vdist").ai("Ausgerichtet", "Auswahl senkrecht gleichmässig verteilen. Braucht handles."),
+    CommandSpec::page("view.snap"),
+    CommandSpec::page("view.track"),
+    CommandSpec::page("tool.place"),
+    CommandSpec::page("tool.place.rotate"),
+    CommandSpec::page("tool.place.mirror"),
+    CommandSpec::page("tool.place.variant"),
+    CommandSpec::page("tool.place.variant.back"),
+    CommandSpec::page("tool.place.article").inner(),
+    CommandSpec::page("tool.feeder"),
+    CommandSpec::page("tool.text"),
+    CommandSpec::page("tool.text.commit").inner(),
+    CommandSpec::page("tool.terminal"),
+    CommandSpec::page("tool.multi"),
+    CommandSpec::page("mod.array"),
+    CommandSpec::page("text.set").inner(),
+    CommandSpec::page("tool.shapes"),
+    CommandSpec::page("tool.rect"),
+    CommandSpec::page("tool.rrect"),
+    CommandSpec::page("tool.oval"),
+    CommandSpec::page("tool.arc"),
+    CommandSpec::page("tool.poly"),
+    CommandSpec::page("tool.curve"),
+    CommandSpec::page("tool.arrow"),
+    CommandSpec::page("dev.tag"),
+    CommandSpec::page("linemode.90"),
+    CommandSpec::page("linemode.auto"),
+    CommandSpec::page("linemode.45"),
+    CommandSpec::page("linemode.frei"),
+    CommandSpec::page("edit.selectall"),
+    CommandSpec::page("mod.rotate"),
+    CommandSpec::page("mod.rotate.left"),
+    CommandSpec::page("mod.rotate.180"),
+    CommandSpec::page("mod.mirror"),
+    CommandSpec::page("mod.flip"),
+    CommandSpec::page("mod.front"),
+    CommandSpec::page("mod.back"),
+    CommandSpec::page("arr.connect").ai("Verbunden", "Gewählte Geräte untereinander verbinden (freie Anschlüsse in Flucht). Braucht handles."),
+    CommandSpec::page("arr.wires").ai("Leitungen geordnet", "Leitungen der Auswahl ordnen (rechtwinklig, Abstände). Braucht handles."),
+    CommandSpec::page("arr.devices").ai("Geräte geordnet", "Gewählte Geräte ordnen und verbinden. Braucht handles."),
+    CommandSpec::page("auto.accept"),
+    CommandSpec::page("auto.page"),
+    CommandSpec::page("form.field").inner(),
+    CommandSpec::page("mod.lock"),
+    CommandSpec::page("mod.unlock"),
+    CommandSpec::page("mod.unlock.page"),
+    CommandSpec::page("mod.protect"),
+    CommandSpec::project("term.number").ai_numbers(
+        "Klemmen nummeriert",
+        "Klemmen einer Leiste durchnummerieren: 'target' = Leiste (z. B. '-X1'), dazu 'start' und 'only_numbers'. Alle Leisten des Projekts nur mit 'all' und nur, wenn der Auftrag das verlangt.",
+    ),
+    CommandSpec::project("term.plan"),
+    CommandSpec::project("term.breaks").ai_numbers("Unterbrechungsstellen", "Verweise der Abbruchstellen (Gegenstücke gleichen Potentials) neu zuweisen."),
+    CommandSpec::page("cable.cable"),
+    CommandSpec::project("cable.number").ai_numbers("Adern nummeriert", "Adern eines Kabels durchnummerieren: 'target' = Kabel (z. B. '-W1'), dazu 'start'. Alle Kabel des Projekts nur mit 'all'."),
+    CommandSpec::project("cable.wirenums").ai_numbers(
+        "Leiternummern",
+        "Leiternummern als Texte neben die Leitungen schreiben: 'prefix' (z. B. 'W'), 'start', 'names' (benannte Leitungen behalten ihren Namen); mit 'remove' entfernen.",
+    ),
+    CommandSpec::project("proj.number").ai_numbers(
+        "Geräte nummeriert",
+        "Alle Schaltgeräte je Kennbuchstabe neu nummerieren (-K1, -K2 …), Reihenfolge Blatt, Strompfad, oben nach unten. Nur auf ausdrücklichen Wunsch: bestehende Nummern ändern sich.",
+    ),
+    CommandSpec::project("sheet.refresh").ai_numbers("Blatt aktualisiert", "Felder, Querverweise, Kontaktspiegel, Unterbrechungsstellen-Nummern und Listenblätter neu berechnen."),
+    CommandSpec::page("check.connections"),
+    CommandSpec::project("insert.net")
+        .on_view()
+        .ai("Netzschienen gesetzt", "Netzschienen ins Blatt setzen: 'target' = Nummer oder Name des Schienensatzes (leer = erster); mit 'own' ein Firmennetz dieses Namens."),
+    CommandSpec::project("insert.kit").on_view().ai("Paket gesetzt", "Paket unter die Schienen setzen: 'target' = Paket (Abgang 1~, Abgang 3~, Motorabgang 3~, Heizung 3~), 'x' = Stelle im Blatt."),
+    CommandSpec::project("insert.macro").on_view(),
+    CommandSpec::page("insert.date").on_view(),
+    CommandSpec::page("mod.swap"),
+    CommandSpec::project("proj.data"),
+    CommandSpec::project("proj.company"),
+    CommandSpec::project("proj.translate"),
+    CommandSpec::page("view.grid"),
+    CommandSpec::project("io.module"),
+    CommandSpec::project("io.assign"),
+    CommandSpec::project("io.sheets").on_view(),
+    CommandSpec::page("io.excel"),
+    CommandSpec::page("plc.station").inner(),
+    CommandSpec::page("plc.module").inner(),
+    CommandSpec::page("plc.assign").inner(),
+    CommandSpec::page("plc.config").inner(),
+    CommandSpec::page("plc.auto").inner(),
+    CommandSpec::page("plc.setting").inner(),
+    CommandSpec::page("plc.place").inner(),
+    CommandSpec::page("plc.sheet").inner(),
+    CommandSpec::page("plc.link").inner(),
+    CommandSpec::page("plc.refresh"),
+    CommandSpec::page("plc.card").inner(),
+    CommandSpec::page("plc.select").inner(),
+    CommandSpec::page("plc.plug").inner(),
+    CommandSpec::page("plc.unlink").inner(),
+    CommandSpec::page("tpl.save").inner(),
+    CommandSpec::project("mod.move"),
+    CommandSpec::project("pr.aggregate"),
+    CommandSpec::project("pr.pipe"),
+    CommandSpec::project("pr.datapoint"),
+    CommandSpec::page("pr.catalog"),
+    CommandSpec::project("pr.reconcile"),
+    CommandSpec::page("cat.edit"),
+    CommandSpec::page("sym.edit"),
+    CommandSpec::app("app.settings"),
+    CommandSpec::project("pr.typical"),
+    CommandSpec::project("tool.typical").inner(),
+    CommandSpec::project("pr.rename"),
+    CommandSpec::page("proj.folders"),
+    CommandSpec::project("pr.assign").inner(),
+    CommandSpec::project("pr.medium").inner(),
+    CommandSpec::project("pr.arrow").inner(),
+    CommandSpec::project("pr.label").inner(),
+    CommandSpec::project("pr.link").inner(),
+    CommandSpec::project("pr.chain").inner(),
+    CommandSpec::project("proj.tagrule"),
+    CommandSpec::page("check.designations"),
+    CommandSpec::project("proj.designations.apply"),
+    CommandSpec::page("check.standard"),
+    CommandSpec::page("check.texts"),
+    CommandSpec::page("check.pipes"),
+    CommandSpec::page("sim.toggle"),
+    CommandSpec::page("sim.reset"),
+    CommandSpec::page("out.svg"),
+    CommandSpec::page("out.revpdf"),
+    CommandSpec::page("ver.save"),
 ];
 
+/// Ein Befehl des Registers.
+pub fn spec(id: &str) -> Option<&'static CommandSpec> {
+    COMMANDS.iter().find(|c| c.id == id)
+}
+
 pub fn implemented() -> Vec<&'static str> {
-    IMPLEMENTED.to_vec()
+    COMMANDS.iter().map(|c| c.id).collect()
 }
 
 pub fn exec(w: &mut Workspace, id: &str) -> CommandOut {
@@ -213,8 +306,9 @@ pub fn exec_arg(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
 }
 
 fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
-    // Einstellungen des Programms gehören keinem Schema: auch ohne offenes Schema
-    if id == "app.settings" {
+    let spec = spec(id);
+    // Einstellungen des Programms gehören keinem Schema: auch ohne offenes Schema (heute nur `app.settings`)
+    if spec.is_some_and(|c| c.scope == Scope::App) {
         return crate::base::settings::command(w, arg);
     }
     if !w.is_open() {
@@ -222,60 +316,12 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
     }
     let page = w.sel_page;
     // Ein offener KI-Vorschlag liegt neben der Arbeit des Nutzers (Etappe E2.3c-3): Zeichnen und Ändern auf den Blättern
-    // gehen weiter, Verwerfen nimmt nur die Änderungen der KI zurück. Warten müssen nur Befehle, die das ganze Projekt,
-    // die Blattliste oder Projektdaten neben dem Schema ändern, und das Speichern (es schriebe den Vorschlag mit).
-    const PROJECT_WIDE: &[&str] = &[
-        "edit.replace",
-        "file.save",
-        "file.saveas",
-        "term.number",
-        "term.plan",
-        "term.breaks",
-        "cable.number",
-        "cable.wirenums",
-        "proj.number",
-        "sheet.refresh",
-        "insert.net",
-        "insert.kit",
-        "insert.macro",
-        "proj.data",
-        "proj.company",
-        "proj.translate",
-        "io.module",
-        "io.assign",
-        "io.sheets",
-        "pr.aggregate",
-        "pr.pipe",
-        "pr.datapoint",
-        "pr.reconcile",
-        "mod.move",
-        "proj.designations.apply",
-        "pr.typical",
-        "tool.typical",
-        "pr.rename",
-        "pr.assign",
-        "pr.medium",
-        "pr.arrow",
-        "pr.label",
-        "pr.link",
-        "pr.chain",
-        "proj.tagrule",
-        "proj.plant.new",
-        "proj.plant.change",
-        "sheet.props",
-        "sheet.kind",
-        "cab.new",
-        "cab.update",
-        "cab.move",
-        "dev.type",
-        "dev.article",
-        "dev.aux",
-    ];
-    if w.proposal_open() && !w.ai_command && PROJECT_WIDE.contains(&id) {
+    // gehen weiter, Verwerfen nimmt nur die Änderungen der KI zurück. Warten müssen nur Befehle für das ganze Projekt.
+    if w.proposal_open() && !w.ai_command && spec.is_some_and(|c| c.scope == Scope::Project) {
         return failed(w, "Erst den Vorschlag der KI übernehmen oder verwerfen.");
     }
     // page-wide commands act on the page the user sees, not on where the selection happens to be
-    if matches!(id, "insert.net" | "insert.kit" | "insert.macro" | "insert.date" | "io.sheets") && w.view_page != 0 && w.sel_page != w.view_page {
+    if spec.is_some_and(|c| c.on_view) && w.view_page != 0 && w.sel_page != w.view_page {
         w.selection.clear();
         w.sel_page = w.view_page;
     }
@@ -937,4 +983,38 @@ fn set_tag(w: &mut Workspace, tag: &str) -> CommandOut {
     w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").set_object_text(page, k, &tag);
     w.touch(page);
     done(w, format!("Kennzeichen {tag}"), vec![page])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Die Ids im Register der Oberfläche (`registry.ts`, Liste `COMMANDS`).
+    fn ui_ids() -> BTreeSet<String> {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../desktop/src/commands/registry.ts");
+        let ts = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        let list = &ts[ts.find("export const COMMANDS").expect("COMMANDS in registry.ts")..];
+        list.split("{ id: \"").skip(1).filter_map(|r| r.split('"').next()).map(str::to_string).collect()
+    }
+
+    #[test]
+    fn the_register_matches_the_one_of_the_ui() {
+        let ui = ui_ids();
+        assert!(ui.len() > 150, "registry.ts nicht gelesen: {}", ui.len());
+        let mut seen = BTreeSet::new();
+        for c in COMMANDS {
+            assert!(seen.insert(c.id), "{} doppelt im Register", c.id);
+            match c.caller {
+                Caller::Menu => assert!(ui.contains(c.id), "{}: im Menü, aber nicht in registry.ts (sonst .inner())", c.id),
+                Caller::Inner => assert!(!ui.contains(c.id), "{}: steht in registry.ts, also kein innerer Befehl", c.id),
+            }
+        }
+        // was das Ganze ändert, wartet auf den Vorschlag; Einstellungen gehen ohne Schema
+        assert_eq!(spec("term.number").map(|c| c.scope), Some(Scope::Project));
+        assert_eq!(spec("file.save").map(|c| c.scope), Some(Scope::Project));
+        assert_eq!(spec("mod.delete").map(|c| c.scope), Some(Scope::Page));
+        assert_eq!(spec("app.settings").map(|c| c.scope), Some(Scope::App));
+        assert!(spec("insert.kit").is_some_and(|c| c.on_view) && spec("obj.text").is_some_and(|c| c.caller == Caller::Inner));
+        assert!(spec("gibt.es.nicht").is_none());
+    }
 }

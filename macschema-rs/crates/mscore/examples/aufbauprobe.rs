@@ -66,7 +66,7 @@ fn main() {
         Err(e) => println!("place_field_feeder: {e}"),
     }
     // 4. Nummerieren ohne Ziel
-    println!("== term.number ohne Ziel ==\n{}", w.ai_tool(z, "run_command", &json!({"id": "term.number", "arg": "start=1"})).unwrap_err());
+    println!("== term.number ohne Ziel ==\n{}", w.ai_tool(z, "run_command", &json!({"id": "term.number", "start": 1})).unwrap_err());
 
     println!("\n== Blatt {page} ==");
     for (y, x, k, t) in rows(&w, page) {

@@ -404,7 +404,7 @@ fn terms_setup(w: &mut Workspace) -> Result<(), String> {
 }
 
 fn terms_ref(w: &mut Workspace, sid: u64) -> Result<(), String> {
-    tool(w, sid, "run_command", json!({"id": "term.number", "arg": "leiste=-102X2;start=1"}))?;
+    tool(w, sid, "run_command", json!({"id": "term.number", "target": "-102X2", "start": 1}))?;
     Ok(())
 }
 

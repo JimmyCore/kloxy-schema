@@ -120,7 +120,7 @@ fn verworfener_vorschlag_bleibt_als_zweig() {
         s.title = "Setze links einen Abgang 1~ unter die Sch…".into();
         s.push(mscore::ai::agents::Who::User, "Setze links einen Abgang 1~ unter die Schienen. Prüfe danach alles.", vec![]);
     }
-    w.ai_tool(sid, "run_command", &json!({"id": "insert.kit", "arg": "Abgang 1~@300"})).unwrap();
+    w.ai_tool(sid, "run_command", &json!({"id": "insert.kit", "target": "Abgang 1~", "x": 300})).unwrap();
     assert!(count(&w, page) > n0);
     w.discard_proposal().unwrap();
     assert_eq!(count(&w, page), n0);

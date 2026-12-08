@@ -353,7 +353,7 @@ fn the_command_does_everything_by_text() {
     assert!(!run(&mut w, "aktion=anlegen;hersteller=A;typ=B;aggregat=PU;preis=viel").ok);
     assert_eq!(w.gen, before);
     assert!(!w.flags().dirty, "Katalogpflege ändert das Schema nicht");
-    assert!(mscore::commands::IMPLEMENTED.contains(&"cat.edit"));
+    assert!(mscore::commands::spec("cat.edit").is_some());
 }
 
 #[test]

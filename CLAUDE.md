@@ -69,12 +69,17 @@ der Engine in `docs/kloxy-engine-plan.md`. Mit dem Nutzer Deutsch (Schweiz, ohne
   (`Proposal::ai`, aufgezeichnet in `run_logged`; der Schritt des Nutzers pausiert darum, `pause_step`/`resume_step`).
   `Delta::revert`/`apply` führen zusammen (`msformat::session::merge`): nur die eigene Änderung, was ein anderer seither
   tat, bleibt; was beide änderten, bleibt wie jetzt und wird gezählt. Verwerfen und Rückgängig laufen so. Bei offenem
-  Vorschlag warten nur Speichern und Befehle für das ganze Projekt (`PROJECT_WIDE` in `commands.rs`).
+  Vorschlag warten nur Speichern und Befehle für das ganze Projekt (Geltung `Scope::Project` im Befehlsregister
+  `mscore::commands::COMMANDS`).
 - **Leiter sind Elemente** (Etappe E2.4, Regel M4): `Sheet::conductors` (Stücke, Verlauf, Enden `kxmodel::End`:
   Anschluss, Verbindungspunkt, Durchgang, Stoss, auf Leitung ohne Punkt, frei) und `Sheet::nets` (`net_of`,
   `conductor_of`, `conductors_at`). Bei EWF liest `msformat::session::nets::conductors` sie aus der Geometrie, nach
   denselben Regeln wie die Netze; `msformat/tests/conductors.rs` vergleicht beide. Was eine Leitung verbindet, aus den
   Enden lesen, nicht aus Abständen zwischen Punkten.
+- **Werkzeuge und Befehle stehen in Registern** (Etappe E3): ein Werkzeug der KI in `msproject::agent_tools::tools()`
+  (auf dem Schema) oder `mscore::ai::register::tools()` (Laufzeit), mit getipptem Argument (`serde` + `schemars`,
+  Feldkommentare sind die Beschreibung fürs Modell), Recht, Wort und Team; ein Befehl in `mscore::commands::COMMANDS`
+  (Geltung, Aufrufer, Freigabe für die KI) und, wenn er im Menü steht, in `registry.ts`. Keine Namenslisten daneben.
 - Ein Blatt nur über `doc_mut` oder `msformat::doc::edit_doc` ändern (zählt den Stand für den Zwischenspeicher weiter).
 - Typen statt Text: keine neuen Argumente als `schlüssel=wert`, keine Objektart als Zeichenkette.
 - Eine Logik je Funktion: Menübefehl, Agenten-Werkzeug und Typical rufen denselben Code.

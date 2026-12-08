@@ -1,67 +1,167 @@
 //! Befehle als Werkzeug der KI (Z1, docs/ki-agenten-konzept.md 9.5): `run_command` ruft dieselben Befehle des Registers auf
-//! wie Menüband, Befehlszeile und Strg+K (Entscheid E5), aber nur die aus [`ALLOWED`]. Wenige Aufrufe statt hunderte, und
-//! das Ergebnis ist das der geprüften Befehle, nicht von Hand gezeichnet.
+//! wie Menüband, Befehlszeile und Strg+K (Entscheid E5), aber nur die, die im Register für die KI freigegeben sind
+//! (`crate::commands::COMMANDS`, `AiUse`). Wenige Aufrufe statt hunderte, und das Ergebnis ist das der geprüften Befehle,
+//! nicht von Hand gezeichnet.
 //!
 //! Regeln:
+//! - Die Angaben sind getippt (`RunCommand`, Etappe E3.3): Ziel, Startnummer, Stelle … statt `leiste=-X1;start=1`. Eine
+//!   Angabe, die der Befehl nicht kennt, ist ein Fehler, der sagt, was er nimmt.
 //! - Der Befehl läuft im Vorschlag des Auftrags (gibt es keinen, wird er angelegt). Seine Rückgängig-Schritte gehen darin
 //!   auf: Übernehmen ist weiter ein Schritt, Verwerfen nimmt alles zurück.
 //! - Ändert ein Befehl Projektdaten neben dem Schema (Sperren, Blattarten, Anlagen …), deckt das der Vorschlag nicht ab:
 //!   dann wird er sofort zurückgenommen und die KI bekommt einen Fehler (`Workspace::fold_steps_since`).
 //! - Er läuft auf dem Blatt des Auftrags, mit der Auswahl, die die KI angibt (`handles`), und mit `AiOrigin` (Pfadschutz).
-//! - Datei-, Export-, Lösch- und Einstellungsbefehle stehen nicht in der Liste.
 
+use crate::commands::{CommandSpec, COMMANDS};
 use crate::workspace::Workspace;
 use msproject::agent_tools::ToolCtx;
+use schemars::JsonSchema;
+use serde::Deserialize;
 use serde_json::{json, Value};
 
-/// Befehle, die die KI aufrufen darf: Id, Bedeutung und Argument (für die Werkzeugbeschreibung).
-pub const ALLOWED: &[(&str, &str)] = &[
-    ("proj.number", "Alle Schaltgeräte je Kennbuchstabe neu nummerieren (-K1, -K2 …), Reihenfolge Blatt, Strompfad, oben nach unten. Kein Argument. Nur auf ausdrücklichen Wunsch: bestehende Nummern ändern sich."),
-    ("term.number", "Klemmen einer Leiste durchnummerieren. Argument: 'leiste=-X1;start=1;nur=ja' (leiste ist Pflicht; nur=ja lässt N, PE stehen). Alle Leisten des Projekts nur mit 'alle=ja' und nur, wenn der Auftrag das verlangt."),
-    ("cable.number", "Adern eines Kabels durchnummerieren. Argument: 'kabel=-W1;start=1' (kabel ist Pflicht). Alle Kabel des Projekts nur mit 'alle=ja'."),
-    ("cable.wirenums", "Leiternummern als Texte neben die Leitungen schreiben (oder 'entfernen'). Argument: 'setzen;vorsatz=W;start=1;namen=ja'."),
-    ("term.breaks", "Verweise der Abbruchstellen (Gegenstücke gleichen Potentials) neu zuweisen. Kein Argument."),
-    ("sheet.refresh", "Felder, Querverweise, Kontaktspiegel, Unterbrechungsstellen-Nummern und Listenblätter neu berechnen. Kein Argument."),
-    ("insert.net", "Netzschienen ins Blatt setzen. Argument: Nummer oder Name des Schienensatzes (leer = erster) oder 'own:<Name>' für ein Firmennetz."),
-    ("insert.kit", "Paket unter die Schienen setzen. Argument: 'Name@x', z. B. 'Motorabgang 3~@400' (Pakete: Abgang 1~, Abgang 3~, Motorabgang 3~, Heizung 3~)."),
-    ("arr.connect", "Gewählte Geräte untereinander verbinden (freie Anschlüsse in Flucht). Braucht handles."),
-    ("arr.wires", "Leitungen der Auswahl ordnen (rechtwinklig, Abstände). Braucht handles."),
-    ("arr.devices", "Gewählte Geräte ordnen und verbinden. Braucht handles."),
-    ("align.left", "Auswahl an der linken Kante ausrichten. Braucht handles."),
-    ("align.right", "Auswahl an der rechten Kante ausrichten. Braucht handles."),
-    ("align.top", "Auswahl an der oberen Kante ausrichten. Braucht handles."),
-    ("align.bottom", "Auswahl an der unteren Kante ausrichten. Braucht handles."),
-    ("align.hcenter", "Auswahl waagrecht mittig ausrichten. Braucht handles."),
-    ("align.vcenter", "Auswahl senkrecht mittig ausrichten. Braucht handles."),
-    ("align.hdist", "Auswahl waagrecht gleichmässig verteilen. Braucht handles."),
-    ("align.vdist", "Auswahl senkrecht gleichmässig verteilen. Braucht handles."),
-];
+/// Eingabe von `run_command`.
+#[derive(Deserialize, JsonSchema, Default)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct RunCommand {
+    /// Befehl (Liste in der Beschreibung)
+    pub id: String,
+    /// Auswahl vor dem Befehl (Handles aus get_page)
+    #[serde(default)]
+    pub handles: Vec<u64>,
+    /// Ziel: Leiste (term.number, z. B. '-X1'), Kabel (cable.number, '-W1'), Schienensatz (insert.net), Paket (insert.kit)
+    #[serde(default)]
+    pub target: Option<String>,
+    /// alle Leisten bzw. Kabel des Projekts statt 'target' (term.number, cable.number); nur, wenn der Auftrag das verlangt
+    #[serde(default)]
+    pub all: bool,
+    /// erste Nummer (term.number, cable.number, cable.wirenums)
+    #[serde(default)]
+    pub start: Option<i64>,
+    /// nur Klemmen und Adern mit Nummer; N, PE und andere Namen bleiben (term.number, cable.number; ohne Angabe ja)
+    #[serde(default)]
+    pub only_numbers: Option<bool>,
+    /// Stelle im Blatt (insert.kit)
+    #[serde(default)]
+    pub x: Option<f64>,
+    /// 'target' ist ein Firmennetz (insert.net)
+    #[serde(default)]
+    pub own: bool,
+    /// Vorsatz der Leiternummern, z. B. 'W' (cable.wirenums)
+    #[serde(default)]
+    pub prefix: Option<String>,
+    /// benannte Leitungen behalten ihren Namen (cable.wirenums)
+    #[serde(default)]
+    pub names: Option<bool>,
+    /// Leiternummern entfernen statt setzen (cable.wirenums)
+    #[serde(default)]
+    pub remove: bool,
+}
 
-/// Name eines Befehls im Verlauf der KI (wie im Menüband).
-pub fn command_word(id: &str) -> &str {
-    match id {
-        "proj.number" => "Geräte nummeriert",
-        "term.number" => "Klemmen nummeriert",
-        "cable.number" => "Adern nummeriert",
-        "cable.wirenums" => "Leiternummern",
-        "term.breaks" => "Unterbrechungsstellen",
-        "sheet.refresh" => "Blatt aktualisiert",
-        "insert.net" => "Netzschienen gesetzt",
-        "insert.kit" => "Paket gesetzt",
-        "arr.connect" => "Verbunden",
-        "arr.wires" => "Leitungen geordnet",
-        "arr.devices" => "Geräte geordnet",
-        a if a.starts_with("align.") => "Ausgerichtet",
-        _ => id,
+impl RunCommand {
+    /// Die gesetzten Angaben (ausser Befehl und Auswahl).
+    fn given(&self) -> Vec<&'static str> {
+        let mut v = Vec::new();
+        let mut put = |on: bool, name| {
+            if on {
+                v.push(name)
+            }
+        };
+        put(self.target.is_some(), "target");
+        put(self.all, "all");
+        put(self.start.is_some(), "start");
+        put(self.only_numbers.is_some(), "only_numbers");
+        put(self.x.is_some(), "x");
+        put(self.own, "own");
+        put(self.prefix.is_some(), "prefix");
+        put(self.names.is_some(), "names");
+        put(self.remove, "remove");
+        v
+    }
+
+    /// Das Argument des Befehls (wie es Befehlszeile und Menüband übergeben) aus den getippten Angaben.
+    fn arg(&self) -> Result<Option<String>, String> {
+        let id = self.id.trim();
+        let takes: &[&str] = match id {
+            "term.number" | "cable.number" => &["target", "all", "start", "only_numbers"],
+            "cable.wirenums" => &["prefix", "start", "names", "remove"],
+            "insert.net" => &["target", "own"],
+            "insert.kit" => &["target", "x"],
+            _ => &[],
+        };
+        let wrong: Vec<&str> = self.given().into_iter().filter(|g| !takes.contains(g)).collect();
+        if !wrong.is_empty() {
+            let can = if takes.is_empty() { "nur 'handles'".to_string() } else { takes.iter().map(|t| format!("'{t}'")).collect::<Vec<_>>().join(", ") };
+            return Err(format!("„{id}“ nimmt {can}, nicht {}.", wrong.iter().map(|t| format!("'{t}'")).collect::<Vec<_>>().join(", ")));
+        }
+        let target = self.target.as_deref().map(str::trim).filter(|t| !t.is_empty());
+        let yes = |b: bool| if b { "ja" } else { "nein" };
+        Ok(match id {
+            "term.number" | "cable.number" => {
+                let key = if id == "term.number" { "leiste" } else { "kabel" };
+                let mut parts = Vec::new();
+                match (target, self.all) {
+                    (Some(_), true) => return Err("Entweder 'target' oder 'all', nicht beides.".into()),
+                    (Some(t), false) => parts.push(format!("{key}={t}")),
+                    (None, true) => {}
+                    // Nummerieren ohne Ziel trifft alle Leisten oder Kabel des Projekts: die KI muss das ausdrücklich sagen
+                    (None, false) => {
+                        return Err(format!(
+                            "„{id}“ ohne Ziel nummeriert das ganze Projekt neu. Nenne das Ziel in 'target' (Kennzeichen aus get_page) oder setze 'all', wenn der Auftrag wirklich alle verlangt."
+                        ))
+                    }
+                }
+                if let Some(n) = self.start {
+                    parts.push(format!("start={n}"));
+                }
+                if let Some(o) = self.only_numbers {
+                    parts.push(format!("nur={}", yes(o)));
+                }
+                Some(parts.join(";")).filter(|p| !p.is_empty())
+            }
+            "cable.wirenums" if self.remove => Some("entfernen".into()),
+            "cable.wirenums" => {
+                let mut parts = vec!["setzen".to_string()];
+                if let Some(p) = &self.prefix {
+                    parts.push(format!("vorsatz={}", p.trim()));
+                }
+                if let Some(n) = self.start {
+                    parts.push(format!("start={n}"));
+                }
+                if let Some(n) = self.names {
+                    parts.push(format!("namen={}", yes(n)));
+                }
+                Some(parts.join(";"))
+            }
+            "insert.net" => match (target, self.own) {
+                (Some(t), true) => Some(format!("own:{t}")),
+                (None, true) => return Err("Mit 'own' den Namen des Firmennetzes in 'target' nennen.".into()),
+                (t, false) => t.map(str::to_string),
+            },
+            "insert.kit" => {
+                let t = target.ok_or("Paket in 'target' nennen, z. B. 'Motorabgang 3~'.")?;
+                Some(match self.x {
+                    Some(x) => format!("{t}@{x}"),
+                    None => t.to_string(),
+                })
+            }
+            _ => None,
+        })
     }
 }
 
-/// Befehle, die nur Nummern und Verweise ändern: auch für Agenten, die Kennzeichen ändern, aber nicht zeichnen dürfen.
-pub const NUMBERING: [&str; 6] = ["proj.number", "term.number", "cable.number", "cable.wirenums", "term.breaks", "sheet.refresh"];
+/// Die Befehle der KI im Register.
+fn ai_commands() -> impl Iterator<Item = &'static CommandSpec> {
+    COMMANDS.iter().filter(|c| c.ai.is_some())
+}
 
-/// Befehle, die ein Agent mit diesen Rechten aufrufen darf.
+/// Befehle, die ein Agent mit diesen Rechten aufrufen darf: Id und Bedeutung.
 pub fn allowed_for(draw: bool) -> Vec<(&'static str, &'static str)> {
-    ALLOWED.iter().copied().filter(|(k, _)| draw || NUMBERING.contains(k)).collect()
+    ai_commands().filter_map(|c| c.ai.filter(|a| draw || a.numbering).map(|a| (c.id, a.doc))).collect()
+}
+
+/// Name eines Befehls im Verlauf der KI (wie im Menüband).
+pub fn command_word(id: &str) -> &str {
+    crate::commands::spec(id).and_then(|c| c.ai).map(|a| a.word).unwrap_or(id)
 }
 
 /// Beschreibung für die Werkzeugliste.
@@ -74,48 +174,30 @@ pub fn tool_description(draw: bool) -> String {
 }
 
 impl Workspace {
-    /// `run_command {id, arg?, handles?}` für die Sitzung an Stelle `si`.
-    pub(crate) fn ai_run_command(&mut self, si: usize, input: &Value) -> Result<(Value, String), String> {
-        let id = input.get("id").and_then(|v| v.as_str()).map(str::trim).ok_or("Parameter 'id' fehlt (z. B. 'term.number')")?;
-        if !ALLOWED.iter().any(|(k, _)| *k == id) {
-            let ids: Vec<&str> = ALLOWED.iter().map(|(k, _)| *k).collect();
+    /// `run_command` für die Sitzung an Stelle `si`.
+    pub(crate) fn ai_run_command(&mut self, si: usize, a: RunCommand) -> Result<(Value, String), String> {
+        let id = a.id.trim();
+        let Some(ai) = crate::commands::spec(id).and_then(|c| c.ai) else {
+            let ids: Vec<&str> = ai_commands().map(|c| c.id).collect();
             return Err(format!("Befehl „{id}“ ist für die KI nicht freigegeben. Erlaubt: {}", ids.join(", ")));
-        }
+        };
         let draw = self.ai.agents.get(self.ai.sessions[si].agent).is_some_and(|a| a.perms.draw);
-        if !draw && !NUMBERING.contains(&id) {
-            return Err(format!("Dieser Agent darf nur Nummern ändern: {}.", NUMBERING.join(", ")));
+        if !draw && !ai.numbering {
+            let ids: Vec<&str> = allowed_for(false).iter().map(|(k, _)| *k).collect();
+            return Err(format!("Dieser Agent darf nur Nummern ändern: {}.", ids.join(", ")));
         }
-        let arg = input.get("arg").and_then(|v| v.as_str()).map(str::trim).filter(|a| !a.is_empty()).map(String::from);
-        let handles: Vec<u64> = input.get("handles").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|h| h.as_u64()).collect()).unwrap_or_default();
         let page = self.ai.sessions[si].ctx_page;
         let Some(s) = self.session.as_mut() else { return Err("Kein Schema geöffnet.".into()) };
         // Handles sind feste Kennungen (get_page), wie die Auswahl
-        let handles: Vec<kxmodel::ElementId> = if handles.is_empty() {
+        let handles: Vec<kxmodel::ElementId> = if a.handles.is_empty() {
             Vec::new()
         } else {
             s.ensure_loaded(page).map_err(|e| e.to_string())?;
             let m = s.model(page).ok_or("Blatt nicht gefunden")?;
-            handles.iter().map(|h| msformat::model::from_handle(*h).filter(|id| m.has(*id)).ok_or_else(|| format!("Handle {h} gibt es auf Blatt {page} nicht"))).collect::<Result<_, _>>()?
+            a.handles.iter().map(|h| msformat::model::from_handle(*h).filter(|id| m.has(*id)).ok_or_else(|| format!("Handle {h} gibt es auf Blatt {page} nicht"))).collect::<Result<_, _>>()?
         };
         self.ai_foreign_proposal(si)?;
-        // Nummerieren ohne Ziel trifft alle Leisten oder Kabel des Projekts: die KI muss das ausdrücklich sagen
-        let (id_all, target) = match id {
-            "term.number" => (true, "leiste="),
-            "cable.number" => (true, "kabel="),
-            _ => (false, ""),
-        };
-        let mut arg = arg;
-        if id_all {
-            let parts: Vec<String> = arg.as_deref().unwrap_or("").split(';').map(|p| p.trim().to_string()).filter(|p| !p.is_empty()).collect();
-            let all = parts.iter().any(|p| p.eq_ignore_ascii_case("alle=ja"));
-            if !all && !parts.iter().any(|p| p.to_lowercase().starts_with(target)) {
-                return Err(format!(
-                    "„{id}“ ohne Ziel nummeriert das ganze Projekt neu. Nenne das Ziel ('{target}…', Kennzeichen aus get_page) oder schreib 'alle=ja', wenn der Auftrag wirklich alle verlangt."
-                ));
-            }
-            let rest: Vec<String> = parts.into_iter().filter(|p| !p.eq_ignore_ascii_case("alle=ja")).collect();
-            arg = if rest.is_empty() { None } else { Some(rest.join(";")) };
-        }
+        let arg = a.arg()?;
         let out = self.ai_in_proposal(si, id, |w| {
             // Blatt und Auswahl des Auftrags; die Ansicht des Nutzers kommt danach zurück
             let view = w.view_page;
@@ -130,10 +212,9 @@ impl Workspace {
                 Err(if out.message.is_empty() { format!("„{id}“ ging nicht.") } else { out.message })
             }
         })?;
-        let label = command_word(id);
         // die Meldung des Befehls sagt selbst, was geschah (erster Satz; Bedienhinweise wie „Weiter klicken …“ fallen weg)
         let first = out.message.trim().split(". ").next().unwrap_or("").trim().trim_end_matches('.').to_string();
-        let line = if first.is_empty() { label.to_string() } else { first };
+        let line = if first.is_empty() { ai.word.to_string() } else { first };
         Ok((json!({ "ok": true, "command": id, "message": out.message, "next": "Lies das Blatt bei Bedarf neu (neue oder ersetzte Objekte haben neue Handles, die übrigen bleiben gültig)." }), line))
     }
 

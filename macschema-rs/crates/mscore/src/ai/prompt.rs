@@ -130,17 +130,10 @@ fn base_tool_specs(p: &Perms) -> Vec<ToolSpec> {
     // Werkzeuge auf dem Schema und der Laufzeit: Name, Beschreibung, Recht und Argumente aus den Registern
     let mut v: Vec<ToolSpec> = msproject::agent_tools::tools().iter().filter(|t| t.allowed(p.read, p.draw, p.tag)).map(registered).collect();
     v.extend(super::register::tools().iter().filter(|t| t.allowed(p.read, p.draw, p.tag)).map(registered));
-    if p.draw || p.tag {
-        v.push(tool(
-            "run_command",
-            &super::commands::tool_description(p.draw),
-            json!({
-                "id": { "type": "string", "enum": super::commands::allowed_for(p.draw).iter().map(|(k, _)| *k).collect::<Vec<_>>() },
-                "arg": { "type": "string", "description": "Argument des Befehls (siehe Liste), leer wenn keines" },
-                "handles": { "type": "array", "items": { "type": "integer" }, "description": "Auswahl vor dem Befehl (Handles aus get_page)" }
-            }),
-            &["id"],
-        ));
+    // Befehle: welche, hängt vom Recht ab (zeichnen oder nur Nummern)
+    if let Some(t) = v.iter_mut().find(|t| t.name == "run_command") {
+        t.description = super::commands::tool_description(p.draw);
+        t.parameters["properties"]["id"]["enum"] = json!(super::commands::allowed_for(p.draw).iter().map(|(k, _)| *k).collect::<Vec<_>>());
     }
     v
 }

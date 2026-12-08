@@ -222,5 +222,5 @@ fn commands_cab_update_and_cab_move() {
     assert!(!r.ok && r.message.contains("Wohin"));
     let r = exec_arg(&mut w, "cab.update", None);
     assert!(r.ok, "{}", r.message);
-    assert!(mscore::commands::IMPLEMENTED.contains(&"cab.move") && mscore::commands::IMPLEMENTED.contains(&"cab.new"));
+    assert!(mscore::commands::spec("cab.move").is_some() && mscore::commands::spec("cab.new").is_some());
 }

@@ -295,7 +295,7 @@ impl Workspace {
             for st in steps {
                 match st {
                     Step::Kit(k) => {
-                        match self.ai_run_command(si, &json!({ "id": "insert.kit", "arg": format!("{}@{x}", KITS[k].name) })) {
+                        match self.ai_run_command(si, super::commands::RunCommand { id: "insert.kit".into(), target: Some(KITS[k].name.to_string()), x: Some(x), ..Default::default() }) {
                             Ok((_, l)) => done.push(l),
                             Err(e) => errors.push(format!("{name}: {e}")),
                         }

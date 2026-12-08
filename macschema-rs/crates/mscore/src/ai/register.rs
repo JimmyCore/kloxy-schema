@@ -3,10 +3,12 @@
 //! liegen sie hier und nicht in `msproject::agent_tools`. Beide Register sind gleich gebaut (`msproject::sdk::Spec`):
 //! Werkzeugliste der KI, Recht, Name im Verlauf, Team und Ausführung kommen aus einer Stelle.
 //!
-//! Noch ausserhalb: `run_command` (die Befehle bekommen ihr Register mit E3.3), `run_agents` (nur der Leiter) und die
-//! Werkzeuge der Zentrale (`dispatch`).
+//! `run_command` steht hier, die Befehle selbst im Register des Kerns (`crate::commands::COMMANDS`, Etappe E3.3); welche
+//! die KI nehmen darf, steht dort je Befehl. Noch ausserhalb: `run_agents` (nur der Leiter) und die Werkzeuge der
+//! Zentrale (`dispatch`).
 
 use super::articles::{AddArticle, DeleteArticles, EditArticle, ExportArticles, PriceList, SearchArticles};
+use super::commands::RunCommand;
 use super::flow::AskUser;
 use super::lists::{AddListSheets, ExportLists, ReadList, SetListCells};
 use super::plan::{MakePlan, PlanStep, StepStatus};
@@ -168,6 +170,8 @@ pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
             c.w.ai_export_lists(a)
         })
         .word("Listen ausgeben"),
+        // Befehle des Programms; Beschreibung und erlaubte Ids je Recht setzt `prompt::tool_specs`
+        Spec::new("run_command", "Führt einen Befehl des Programms aus.", Need::DrawOrTag, |c: &mut Call, a: RunCommand| c.w.ai_run_command(c.si, a)).word("Befehl"),
     ]
 }
 
@@ -229,11 +233,8 @@ pub(crate) fn in_area(name: &str) -> bool {
 pub(crate) fn tool_word(name: &str) -> &str {
     match info(name) {
         Some(i) => i.word,
-        None => match name {
-            "run_agents" => "Unteraufträge",
-            "run_command" => "Befehl",
-            _ => name,
-        },
+        None if name == "run_agents" => "Unteraufträge",
+        None => name,
     }
 }
 

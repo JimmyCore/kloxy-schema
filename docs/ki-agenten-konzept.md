@@ -563,7 +563,7 @@ Wireframes zu Teil A (grau, 1280×800, 5 Flächen): https://claude.ai/artifact/H
 
 ### 9.7b Stand Z1 (26.11.2026): umgesetzt
 
-- Werkzeug `run_command {id, arg?, handles?}` (`crates/mscore/src/ai/commands.rs`) ruft Befehle des Registers auf (`commands::exec_arg`, wie
+- Werkzeug `run_command {id, handles?, target?, all?, start? …}` (Angaben getippt seit E3.3) (`crates/mscore/src/ai/commands.rs`) ruft Befehle des Registers auf (`commands::exec_arg`, wie
   Menü und Befehlszeile), nur aus `ALLOWED`: Nummerieren (`proj.number`, `term.number`, `cable.number`, `cable.wirenums`), `term.breaks`,
   `sheet.refresh`, `insert.net`, `insert.kit` (`Name@x`), `arr.connect`/`arr.wires`/`arr.devices`, `align.*`. Datei-, Export-, Lösch- und
   Einstellungsbefehle nicht.

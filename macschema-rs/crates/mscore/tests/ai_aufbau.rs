@@ -183,9 +183,9 @@ fn numbering_without_a_target_needs_an_explicit_all() {
     let page = circuit_page(&mut w);
     let z = w.ai_new_task(1).unwrap();
     w.ai.sessions.iter_mut().find(|s| s.id == z).unwrap().ctx_page = page;
-    for (id, key) in [("term.number", "leiste="), ("cable.number", "kabel=")] {
-        let e = w.ai_tool(z, "run_command", &json!({"id": id, "arg": "start=1"})).unwrap_err();
-        assert!(e.contains("ganze Projekt") && e.contains(key) && e.contains("alle=ja"), "{e}");
+    for id in ["term.number", "cable.number"] {
+        let e = w.ai_tool(z, "run_command", &json!({"id": id, "start": 1})).unwrap_err();
+        assert!(e.contains("ganze Projekt") && e.contains("'target'") && e.contains("'all'"), "{e}");
         assert!(w.ai.proposal.is_none(), "die Ablehnung lässt keinen leeren Vorschlag zurück");
     }
 }

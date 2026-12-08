@@ -284,7 +284,7 @@ fn the_command_saves_edits_and_deletes_by_text() {
     assert!(!run(&mut w, "aktion=quatsch").ok);
     assert!(!run(&mut w, "aktion=loeschen;id=FHE102").ok);
     // der Befehl ist im Kern bekannt; Symbole speichern ändert das Schema nicht
-    assert!(mscore::commands::IMPLEMENTED.contains(&"sym.edit"));
+    assert!(mscore::commands::spec("sym.edit").is_some());
 }
 
 /// Zeichenfläche: Zeichnung lesen, verschieben, ergänzen, löschen, mit Anschlüssen speichern; neues Symbol aus der Leere.
