@@ -7,20 +7,6 @@ use mscore::ai::agents::Store;
 use mscore::ai::flow::Mode;
 use mscore::Workspace;
 use serde_json::{json, Value};
-use std::path::Path;
-
-fn copy_dir(src: &Path, dst: &Path) {
-    std::fs::create_dir_all(dst).unwrap();
-    for e in std::fs::read_dir(src).unwrap() {
-        let e = e.unwrap();
-        let to = dst.join(e.file_name());
-        if e.file_type().unwrap().is_dir() {
-            copy_dir(&e.path(), &to);
-        } else {
-            std::fs::copy(e.path(), to).unwrap();
-        }
-    }
-}
 
 fn rows(v: &Value) -> &Vec<Value> {
     v["rows"].as_array().unwrap()
@@ -28,15 +14,11 @@ fn rows(v: &Value) -> &Vec<Value> {
 
 #[test]
 fn the_agent_reads_and_edits_lists_in_its_proposal_and_exports_them() {
-    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../marketing/demo-aufnahmen/projekt/stand-3");
-    let dir = std::env::temp_dir().join(format!("mscore-ai-lists-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    copy_dir(&src.join("Mehrzweckhalle_Nord.ewf"), &dir.join("Mehrzweckhalle_Nord.ewf"));
-    std::fs::copy(src.join("Mehrzweckhalle_Nord.schemagpt.json"), dir.join("Mehrzweckhalle_Nord.schemagpt.json")).unwrap();
-    let firma = dir.join("Firma");
-    std::fs::create_dir_all(&firma).unwrap();
+    let _p = kxtest::Projekt::mehrzweckhalle("ai-lists");
+    let dir = _p.dir().to_path_buf();
+    let firma = _p.firma();
     let _firma = mscore::projdata::CompanyDirHere::enter(&firma);
-    let mut w = Workspace::open(&dir.join("Mehrzweckhalle_Nord.ewf"));
+    let mut w = Workspace::open(_p.path());
     w.ai.agents = Store::default();
     w.ai.store_path = None;
     w.ai.tasks_dir = Some(dir.join("auftraege"));
@@ -67,12 +49,25 @@ fn the_agent_reads_and_edits_lists_in_its_proposal_and_exports_them() {
     let (gone, _) = w.ai_tool(z, "read_list", &json!({ "kind": "stueck", "query": "PROBE-TYP-1" })).unwrap();
     assert_eq!(gone["found"], 0);
 
-    // Geräteliste: die Symbole des Beispiels haben kein Feld Bezeichnung; der Fehler lässt keinen leeren Vorschlag offen
+    // Geräteliste: die Symbole des Beispiels haben kein Feld Bezeichnung; es entsteht unter dem Kennzeichen, im
+    // Vorschlag, verwerfen nimmt es zurück (Messlatte: viermal «kein Gerät mit diesem Feld», dann freie Texte)
     let (dev, _) = w.ai_tool(z, "read_list", &json!({ "kind": "geraete" })).unwrap();
     let d = rows(&dev)[0].clone();
-    let e = w.ai_tool(z, "set_list_cells", &json!({ "field": "bezeichnung", "syms": d["syms"], "value": "Probe" })).unwrap_err();
-    assert!(e.contains("kein Gerät mit diesem Feld"), "{e}");
-    assert!(!w.proposal_open());
+    assert_eq!(d["cells"][3], "", "{d}");
+    let (r, line) = w.ai_tool(z, "set_list_cells", &json!({ "field": "bezeichnung", "syms": d["syms"], "value": "Probe Bezeichnung" })).unwrap();
+    assert!(line.contains("Geräten"), "{line} {r}");
+    assert!(w.proposal_open());
+    let (hit, _) = w.ai_tool(z, "read_list", &json!({ "kind": "geraete", "query": "Probe Bezeichnung" })).unwrap();
+    assert_eq!(hit["found"], 1, "{hit}");
+    assert_eq!(rows(&hit)[0]["cells"][0], d["cells"][0]);
+    // ein zweites Mal setzt dasselbe Feld, kein zweites
+    w.ai_tool(z, "set_list_cells", &json!({ "field": "bezeichnung", "syms": d["syms"], "value": "Probe neu" })).unwrap();
+    let (hit, _) = w.ai_tool(z, "read_list", &json!({ "kind": "geraete", "query": "Probe" })).unwrap();
+    assert_eq!(hit["found"], 1, "{hit}");
+    assert_eq!(rows(&hit)[0]["cells"][3], "Probe neu", "{hit}");
+    w.discard_proposal();
+    let (gone, _) = w.ai_tool(z, "read_list", &json!({ "kind": "geraete", "query": "Probe" })).unwrap();
+    assert_eq!(gone["found"], 0, "verworfen: {gone}");
     // ein Fühler der Firma HLK hat das Feld Bezeichnung: setzen (im Vorschlag), lesen, verwerfen nimmt es zurück
     let hlk = msproject::fieldsymbols::create_company_library(&firma).unwrap();
     let mut libs = mscore::symbols::library_paths();
@@ -146,5 +141,4 @@ fn the_agent_reads_and_edits_lists_in_its_proposal_and_exports_them() {
     for t in ["read_list", "set_list_cells", "add_list_sheets", "export_lists"] {
         assert!(specs.iter().any(|s| s.name == t), "{t} fehlt");
     }
-    let _ = std::fs::remove_dir_all(&dir);
 }

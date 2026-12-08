@@ -190,7 +190,7 @@ Beispiel der Aufnahmen und bleibt unverändert.
   `workspace`, `xlink`; dazu `kette`, `plc` und der Hilfskontakt-Test in `articles` (Kommentar «fremd …»).
 - Sperrklinke «fremde Daten»: Testdateien ausserhalb von `msformat`, die `Schema_A3` öffnen, höchstens 32 (die 24
   oben, sieben Testmodule in `mscore/src` und `msproject/src/testutil.rs`). Die übrigen Grenzen sanken mit: eigene
-  `copy_dir` 59 → 16, stilles Überspringen 200 → 195, `set_company_dir` 5 → 4.
+  `copy_dir` 59 → 15, stilles Überspringen 200 → 194, `set_company_dir` 5 → 4.
 
 **Offen (Schritt 2 ff.):** je Datei die Fachtests auf die Mehrzweckhalle oder ein Blatt im Speicher stellen und die
 Grenze senken. Wo die Mehrzweckhalle Inhalte nicht hat (Kontaktspiegel, Schaltkasten, Klemmenplan), baut der Test

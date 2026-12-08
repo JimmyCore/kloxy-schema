@@ -114,12 +114,6 @@ pub fn tools<'a>() -> Vec<Spec<'a, ToolCtx<'a>>> {
             Need::Read,
             get_page,
         ).word("Blatt lesen").team(Team::Read),
-        Spec::new(
-            "search_symbols",
-            "Sucht Symbole nach Name, Kennung, Art oder Fachbegriff (z. B. 'motor', 'pumpe', 'ls', 'schütz', 'ETM005', '-M' für den Kennbuchstaben). Liefert bis zu 20 Treffer mit Fachgruppe; Symbole der eigenen Bibliotheken ('own': true) und der Blattart stehen vorne und gehen vor. Hat ein Symbol Varianten (Schütz -10/-01/-11, LS 1L/3L), steht die Familie einmal da, mit 'family' und 'variants' (Kennung und Name je Variante): wähle die passende Kennung daraus. Mehrere Begriffe in EINEM Aufruf mit 'queries' (je bis 8 Treffer unter 'results').",
-            Need::Read,
-            search_symbols,
-        ).word("Symbole suchen").team(Team::Read),
         Spec::new("get_symbol", "Liefert Details eines Symbols: Name, Art, Rahmen und Anschlusspunkte relativ zum Einfügepunkt.", Need::Read, get_symbol).word("Symbol").team(Team::Read),
         Spec::new(
             "check_consistency",
@@ -256,21 +250,7 @@ fn get_page(ctx: &mut ToolCtx, a: args::GetPage) -> ToolResult {
     page_view(ctx.session.as_mut(), p, &view).map(|v| (v, format!("Blatt {p} {what}")))
 }
 
-fn search_symbols(ctx: &mut ToolCtx, a: args::SearchSymbols) -> ToolResult {
-    let terms = a.terms()?;
-    let idx = ctx.index();
-    if idx.is_empty() {
-        return Err("Keine Symbolbibliothek geladen (Datei > Symbolbibliothek hinzufügen)".into());
-    }
-    // dieselbe Suche wie Explorer und Einfg; ohne Firmenordner gelten Bibliotheken «Firma …» als eigene
-    let prep = crate::symfind::prepare(&idx, &Default::default(), &crate::symfind::own_by_name);
-    Ok(symbol_search(&terms, |q, max| {
-        let found = crate::symfind::search(&idx, &prep, &crate::symfind::Query { text: q, principle: None, max, uses: None });
-        found.iter().map(|f| sym_hit_json(&idx[f.i], prep[f.i].fach, prep[f.i].own, prep[f.i].family.as_ref(), &crate::symfind::variant_list(&idx, &prep, f.i))).collect()
-    }))
-}
-
-/// Ergebnis von `search_symbols` (hier und in der Laufzeit der Agenten): ein Begriff die Trefferliste (bis 20), mehrere
+/// Ergebnis von `search_symbols` (Werkzeug der Laufzeit, `mscore::ai::register`): ein Begriff die Trefferliste (bis 20), mehrere
 /// je Begriff bis 8 Treffer unter `results`. `each(begriff, höchstens)` sucht.
 pub fn symbol_search(terms: &[String], mut each: impl FnMut(&str, usize) -> Vec<Value>) -> (Value, String) {
     if let [q] = terms {
