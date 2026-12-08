@@ -1,9 +1,9 @@
 //! Tests der Agentenverwaltung und des Agenten-Zeigers ohne Fenster und ohne Netzwerk.
 //! Die Agenten liegen in einer Wegwerf-Datei, nie in den echten Einstellungen des Nutzers.
 
+use kxagents::agents::{Agent, Memory, Perms, Scope, Status, Store};
+use kxagents::runtime::{load_agents_file, save_agents_file};
 use kxai::{AiConfig, ProviderKind, Tier};
-use kxcore::ai::agents::{Agent, Memory, Perms, Scope, Status, Store};
-use kxcore::ai::{load_agents_file, save_agents_file};
 use kxcore::Workspace;
 use serde_json::json;
 use std::path::{Path, PathBuf};
@@ -300,7 +300,7 @@ fn finished_sessions_stay() {
     let (mut w, _) = fresh("stay");
     assert_eq!(w.ai.agents.get(1).unwrap().memory, Memory::Reset);
     w.ai_session_for(1).unwrap();
-    w.ai.sessions[0].push(kxcore::ai::agents::Who::User, "Zeichne", vec![]);
+    w.ai.sessions[0].push(kxagents::agents::Who::User, "Zeichne", vec![]);
     w.ai.sessions[0].status = Status::Done;
     w.ai.sessions[0].done_at = Instant::now().checked_sub(Duration::from_secs(3600));
     w.poll_ai();
@@ -393,7 +393,7 @@ fn the_pointer_marks_deleted_and_moved_objects() {
 
 #[test]
 fn a_duplicate_of_the_checker_can_be_saved_and_project_agents_follow_save_as() {
-    use kxcore::ai::agents::Scope;
+    use kxagents::agents::Scope;
     let proj = work_copy("agents");
     let orig = proj.path().to_path_buf();
     let mut w = Workspace::open(&orig);
@@ -411,7 +411,7 @@ fn a_duplicate_of_the_checker_can_be_saved_and_project_agents_follow_save_as() {
     w.agent_update(edited).unwrap();
     // ein Projekt-Agent folgt dem Schema nach „Speichern unter“
     let key = orig.to_string_lossy().to_string();
-    let pid = w.agent_create(kxcore::ai::agents::Agent { name: "Nur hier".into(), prompt: "Prüfe.".into(), scope: Scope::Project(key.clone()), ..Default::default() }).unwrap();
+    let pid = w.agent_create(kxagents::agents::Agent { name: "Nur hier".into(), prompt: "Prüfe.".into(), scope: Scope::Project(key.clone()), ..Default::default() }).unwrap();
     let target = orig.parent().unwrap().join("AgentenKopie.ewf");
     let r = kxcore::exec_arg(&mut w, "file.saveas", Some(target.to_str().unwrap()));
     assert!(r.ok, "{}", r.message);

@@ -4,7 +4,7 @@
 //! gesetzte Symbole und nennt eine Familie einmal mit ihren Varianten; Tab wechselt am Zeiger die Variante; das
 //! KI-Werkzeug `search_symbols` liefert dasselbe. Eine Datei, ein Test: der Firmenordner gilt für den ganzen Ablauf.
 
-use kxcore::ai::agents::Store;
+use kxagents::agents::Store;
 use kxcore::symtree;
 use kxcore::Workspace;
 use kxcore::{exec, exec_arg, InputEv};

@@ -1,7 +1,7 @@
 //! Befehle des Programms als Werkzeug der KI (`run_command`). Sie laufen im Vorschlag:
 //! Übernehmen ist ein Rückgängig-Schritt, Verwerfen stellt alles wieder her. Nur freigegebene Befehle, nur mit Recht.
 
-use kxcore::ai::agents::Store;
+use kxagents::agents::Store;
 use kxcore::{exec, Workspace};
 use kxtest::Projekt;
 use serde_json::json;
@@ -94,7 +94,7 @@ fn only_allowed_commands_with_the_right_permission() {
     assert!(w.ai_tool(sid, "run_command", &json!({"id": "term.number"})).unwrap_err().contains("Modus"));
     // der Kennzeichner (darf Kennzeichen ändern, nicht zeichnen): Nummern ja, Pakete nein
     let k = w.ai_new_task(3).unwrap();
-    assert_eq!(w.ai.sessions.iter().find(|s| s.id == k).unwrap().mode, kxcore::ai::flow::Mode::Approve, "Kennzeichen ändern zählt als Ändern");
+    assert_eq!(w.ai.sessions.iter().find(|s| s.id == k).unwrap().mode, kxagents::flow::Mode::Approve, "Kennzeichen ändern zählt als Ändern");
     w.ai.sessions.iter_mut().find(|s| s.id == k).unwrap().ctx_page = page;
     assert!(w.ai_tool(k, "run_command", &json!({"id": "insert.kit", "target": "Abgang 1~", "x": 300})).unwrap_err().contains("nur Nummern"));
     w.ai_tool(k, "run_command", &json!({"id": "sheet.refresh"})).unwrap();
@@ -124,7 +124,7 @@ fn the_tools_offer_commands_by_permission() {
     assert!(all.len() > tag.len() && tag.iter().all(|(k, _)| kxcore::commands::spec(k).and_then(|c| c.ai).is_some_and(|a| a.numbering)));
     assert!(kxcore::ai::commands::tool_description(false).contains("term.number") && !kxcore::ai::commands::tool_description(false).contains("insert.kit"));
     // die Werkzeugliste nennt je Recht nur die erlaubten Befehle, mit getippten Angaben statt eines Textarguments
-    let perms = |draw| kxcore::ai::agents::Perms { read: true, draw, tag: true, ..Default::default() };
+    let perms = |draw| kxagents::agents::Perms { read: true, draw, tag: true, ..Default::default() };
     for (draw, n) in [(true, all.len()), (false, tag.len())] {
         let specs = kxcore::ai::prompt::tool_specs(&perms(draw), kxcore::ai::prompt::Role::Solo);
         let t = specs.iter().find(|t| t.name == "run_command").expect("run_command");

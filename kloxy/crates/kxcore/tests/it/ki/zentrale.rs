@@ -1,8 +1,8 @@
 //! Zentrale „kloxy“ ohne Modell und ohne Netz: Aufträge starten, Stand lesen, Meldungen an das Echtzeit-Gespräch,
 //! Sitzung des Echtzeit-Gesprächs (Anweisung und Werkzeuge). Die Ablage ist ein Wegwerf-Ordner.
 
+use kxagents::agents::{Status, Store, Who};
 use kxai::AiConfig;
-use kxcore::ai::agents::{Status, Store, Who};
 use kxcore::Workspace;
 use serde_json::json;
 

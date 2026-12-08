@@ -1,0 +1,18 @@
+[package]
+name = "kxagents"
+description = "AI agents without UI: agents and their store, tasks and their files, modes and cards, cost ledger, providers, voice settings"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+kxai = { path = "../kxai" }
+kxcatalog = { path = "../kxcatalog" }
+kxsdk = { path = "../kxsdk" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+schemars = { version = "0.8", features = ["derive"] }
+ron = "0.8"
+
+[dev-dependencies]
+kxtest = { path = "../kxtest" }

@@ -1,6 +1,6 @@
 //! Typicals: eine Gruppe in einem Werkzeugaufruf, an Kopien von Mehrzweckhalle Nord, ohne Modell.
 
-use kxcore::ai::agents::Store;
+use kxagents::agents::Store;
 use kxcore::Workspace;
 use kxtest::Projekt;
 use serde_json::json;

@@ -11,9 +11,9 @@
 //!   (`realtime_session`) und ruft sie über `ai_dispatch_call` auf. Was gesagt wurde, steht im Verlauf der Zentrale
 //!   (`ai_dispatch_log`), damit das getippte Gespräch daran anschliesst.
 
-use super::agents::{ChatSession, Status, Who};
-use super::flow::Card;
 use crate::workspace::Workspace;
+use kxagents::agents::{ChatSession, Status, Who};
+use kxagents::flow::Card;
 use kxai::{Message, ToolSpec};
 use serde_json::{json, Value};
 
@@ -206,7 +206,7 @@ impl Workspace {
     pub(crate) fn dispatch_team(&self) -> String {
         let key = self.task_key();
         let main = self.main_agent().map(|a| a.id);
-        let mut list: Vec<&super::agents::Agent> = self.ai.agents.visible(key.as_deref()).into_iter().filter(|a| !a.perms.dispatch).collect();
+        let mut list: Vec<&kxagents::agents::Agent> = self.ai.agents.visible(key.as_deref()).into_iter().filter(|a| !a.perms.dispatch).collect();
         // der Hauptagent steht zuoberst
         list.sort_by_key(|a| Some(a.id) != main);
         list.into_iter()
@@ -230,9 +230,9 @@ impl Workspace {
 
     /// Der Hauptagent: bekommt die Aufträge der Zentrale, wenn kein Agent genannt ist. Der erste sichtbare Agent, der
     /// zeichnen und Unteraufträge vergeben darf (mitgeliefert: der Leiter), sonst der erste, der zeichnet.
-    pub fn main_agent(&self) -> Option<super::agents::Agent> {
+    pub fn main_agent(&self) -> Option<kxagents::agents::Agent> {
         let key = self.task_key();
-        let list: Vec<&super::agents::Agent> = self.ai.agents.visible(key.as_deref()).into_iter().filter(|a| !a.perms.dispatch && a.builtin.is_none()).collect();
+        let list: Vec<&kxagents::agents::Agent> = self.ai.agents.visible(key.as_deref()).into_iter().filter(|a| !a.perms.dispatch && a.builtin.is_none()).collect();
         list.iter().find(|a| a.perms.draw && a.perms.delegate).or_else(|| list.iter().find(|a| a.perms.draw)).map(|a| (*a).clone())
     }
 
@@ -240,7 +240,7 @@ impl Workspace {
     /// gestartet, kein Unterauftrag, in den letzten 45 Minuten benutzt und noch nicht zu lang.
     fn open_conversation(&self, agent: u64, origin: u64) -> Option<u64> {
         let key = self.task_key();
-        let now = super::agents::now_secs();
+        let now = kxagents::agents::now_secs();
         self.ai
             .sessions
             .iter()
@@ -297,7 +297,7 @@ impl Workspace {
     /// Modell und Schlüssel setzt die Hülle (`EndpointRealtime`).
     pub fn ai_realtime_session(&mut self) -> Value {
         let title = self.session.as_ref().map(|s| s.title()).unwrap_or_default();
-        let prompt = self.ai_dispatcher().and_then(|id| self.ai.agents.get(id)).map(|a| a.prompt.clone()).unwrap_or_else(|| super::agents::DISPATCH_PROMPT.into());
+        let prompt = self.ai_dispatcher().and_then(|id| self.ai.agents.get(id)).map(|a| a.prompt.clone()).unwrap_or_else(|| kxagents::agents::DISPATCH_PROMPT.into());
         let team = self.dispatch_team();
         let tasks = self.dispatch_tasks_text();
         let page = self.view_page;
@@ -325,7 +325,7 @@ impl Workspace {
         let id = self.ai_dispatch_session().ok_or("Die Zentrale „kloxy“ fehlt in der Agentenliste.")?;
         let i = self.session_index(id).ok_or("Gespräch nicht geladen.")?;
         let (v, line) = self.dispatch_tool(i, name, input)?;
-        self.ai.sessions[i].push(Who::Agent, String::new(), vec![super::agents::Item { warn: false, text: line }]);
+        self.ai.sessions[i].push(Who::Agent, String::new(), vec![kxagents::agents::Item { warn: false, text: line }]);
         self.ai.bump();
         Ok(v)
     }
@@ -341,7 +341,7 @@ impl Workspace {
         let i = self.session_index(id).ok_or("Gespräch nicht geladen.")?;
         let s = &mut self.ai.sessions[i];
         if s.msgs.is_empty() && user {
-            s.title = super::tasks::title_from(t);
+            s.title = kxagents::tasks::title_from(t);
         }
         s.push(if user { Who::User } else { Who::Agent }, t.to_string(), vec![]);
         // das Gespräch für das Textmodell: Rollen wechseln sich ab, Gleiches hängt an
@@ -428,19 +428,19 @@ impl Workspace {
                                 .unwrap_or_default();
                             return Ok((
                                 json!({ "ok": true, "task_id": open, "agent": agent.name, "title": t, "page": page, "continued": true, "next": "Sag dem Nutzer in einem Satz, dass es läuft. Du bekommst eine [Meldung], wenn der Auftrag fertig ist oder ihn braucht." }),
-                                format!("Weiter an {}: {}", agent.name, super::tasks::title_from(&task)),
+                                format!("Weiter an {}: {}", agent.name, kxagents::tasks::title_from(&task)),
                             ));
                         }
                     }
                 }
                 let id = self.new_task_id_pub();
                 let title = self.session.as_ref().map(|s| s.title()).unwrap_or_default();
-                let mut s = ChatSession::new(id, &agent, key, title);
+                let mut s = ChatSession::new(id, &agent, key, title, super::agents::task_defaults());
                 s.origin = Some(origin);
                 // selbständig: zeichnende Agenten übernehmen selbst, wenn die Prüfung nichts Neues findet (wenn erlaubt)
                 let approve = input.get("approve").and_then(|v| v.as_bool()).unwrap_or(false);
                 if (agent.perms.draw || agent.perms.tag) && !approve && crate::base::settings::with(|x| x.tasks.allow_auto) {
-                    s.mode = super::flow::Mode::Auto;
+                    s.mode = kxagents::flow::Mode::Auto;
                 }
                 self.ai.sessions.push(s);
                 if let Err(e) = self.ai_send(id, &task, page) {
@@ -480,7 +480,7 @@ impl Workspace {
                     Some(c) => json!({ "kind": c.need() }),
                     None => Value::Null,
                 };
-                let summary = super::tasks::summary_of(s);
+                let summary = kxagents::tasks::summary_of(s);
                 let proposal = self.ai.proposal.as_ref().filter(|p| p.session_id == id).map(|p| p.page);
                 let gate = if proposal.is_some() { Some(self.gate_state().err().map(|v| v.into_iter().take(5).collect::<Vec<_>>()).unwrap_or_default()) } else { None };
                 Ok((
@@ -498,7 +498,7 @@ impl Workspace {
                 let run = input.get("run_plan").and_then(|v| v.as_bool()).unwrap_or(false);
                 let pg = self.ai.sessions[i].ctx_page;
                 match (&self.ai.sessions[i].card, run) {
-                    (Some(Card::Plan { .. }), true) => self.ai_answer(id, super::flow::Answer::Run, pg)?,
+                    (Some(Card::Plan { .. }), true) => self.ai_answer(id, kxagents::flow::Answer::Run, pg)?,
                     _ if text.is_empty() => return Err("Parameter 'text' fehlt.".into()),
                     _ => self.ai_send(id, &text, pg)?,
                 }
@@ -667,7 +667,7 @@ impl Workspace {
                 let path = problem_file().ok_or("Kein Ordner für den Fehlerbericht (APPDATA fehlt).")?;
                 let entry = format!(
                     "\n## {} {}\n\n{}\n{}{}\n",
-                    super::agents::now_secs(),
+                    kxagents::agents::now_secs(),
                     if title.is_empty() { String::new() } else { format!("Auftrag „{title}“") },
                     text,
                     if self.view_page > 0 { format!("\nBlatt: {}\n", self.view_page) } else { String::new() },
@@ -738,7 +738,7 @@ impl Workspace {
             if s.parent.is_some() || s.pending.is_some() {
                 continue;
             }
-            let summary = super::tasks::summary_of(s);
+            let summary = kxagents::tasks::summary_of(s);
             let state = match s.status {
                 Status::Done => "fertig".to_string(),
                 Status::Waiting if !summary.need.is_empty() && !summary.need.starts_with("wartet auf") => format!("braucht den Nutzer: {}", summary.need),

@@ -3,7 +3,7 @@
 //! Schlüssel kommen hier nie vor: sie liegen im Schlüsselbund (`ai_set_key`).
 
 use crate::kern::CoreHandle;
-use kxcore::ai::agents::{Agent, AgentsOverview};
+use kxagents::agents::{Agent, AgentsOverview};
 use tauri::State;
 
 /// Alle Agenten mit Modell, Zustand und Löschgrund, dazu die Anbieter für die Modellwahl.

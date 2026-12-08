@@ -1,8 +1,6 @@
-//! Agenten-Zeiger (aus `swarm.rs` von msedit, ohne Oberfläche): wo ein Agent mit seinem letzten Werkzeugaufruf gearbeitet hat.
-//!
-//! Der Kern führt Werkzeuge sofort aus. Er merkt sich je Sitzung die letzten Orte (Blatt, Rahmen, Punkt, Leitungsweg) und
-//! liefert sie im Zustandsbild; die Oberfläche lässt den Zeiger der Reihe nach dorthin gleiten und zeichnet Rahmen und Namen.
-//! Lesende Werkzeuge haben keinen Ort und bewegen den Zeiger nicht.
+//! Agent pointer: where an agent worked with its last tool call. The core runs tools at once and keeps the last places
+//! per session (sheet, frame, point, wire route); the UI moves the pointer there in order and draws frame and name.
+//! Reading tools have no place and do not move the pointer.
 
 use serde::Serialize;
 use serde_json::Value;

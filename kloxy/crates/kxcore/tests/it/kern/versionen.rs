@@ -1,6 +1,6 @@
 //! Versionen (Revisionsbaum wie Git): festhalten, zurückholen, Zweig, verworfener Vorschlag der KI als Seitenzweig.
 
-use kxcore::ai::agents::Store;
+use kxagents::agents::Store;
 use kxcore::versions::VerKind;
 use kxcore::{exec, exec_arg, Workspace};
 use serde_json::json;
@@ -100,7 +100,7 @@ fn verworfener_vorschlag_bleibt_als_zweig() {
         let s = w.ai.sessions.iter_mut().find(|s| s.id == sid).unwrap();
         s.ctx_page = page;
         s.title = "Setze links einen Abgang 1~ unter die Sch…".into();
-        s.push(kxcore::ai::agents::Who::User, "Setze links einen Abgang 1~ unter die Schienen. Prüfe danach alles.", vec![]);
+        s.push(kxagents::agents::Who::User, "Setze links einen Abgang 1~ unter die Schienen. Prüfe danach alles.", vec![]);
     }
     w.ai_tool(sid, "run_command", &json!({"id": "insert.kit", "target": "Abgang 1~", "x": 300})).unwrap();
     assert!(count(&w, page) > n0);

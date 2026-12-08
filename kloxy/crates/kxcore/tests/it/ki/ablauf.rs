@@ -1,9 +1,9 @@
 //! Modi, Rückfrage- und Plan-Karte, Kostengrenze, Warteschlange, Automatisch.
 //! Anfragen gehen an einen Mini-Server auf 127.0.0.1, der nacheinander feste Antworten gibt und die Anfragen zurückmeldet.
 
+use kxagents::agents::{Agent, Perms, Status, Store, Who};
+use kxagents::flow::{Answer, Card, Mode};
 use kxai::{AiConfig, ProviderConfig, ProviderKind};
-use kxcore::ai::agents::{Agent, Perms, Status, Store, Who};
-use kxcore::ai::flow::{Answer, Card, Mode};
 use kxcore::Workspace;
 use serde_json::{json, Value};
 use std::io::{Read, Write};
@@ -96,7 +96,7 @@ fn wait_idle(w: &mut Workspace) {
     w.poll_ai();
 }
 
-fn sess(w: &Workspace, id: u64) -> &kxcore::ai::agents::ChatSession {
+fn sess(w: &Workspace, id: u64) -> &kxagents::agents::ChatSession {
     w.ai.sessions.iter().find(|s| s.id == id).unwrap()
 }
 

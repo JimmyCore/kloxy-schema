@@ -1,8 +1,8 @@
 //! Zustandsbild der KI für die Oberfläche: Agenten, Sitzungen mit Nachrichten, offener Vorschlag.
 
-use super::agents::{Status, Who};
-use super::pointer::PointerInfo;
 use crate::workspace::Workspace;
+use kxagents::agents::{Status, Who};
+use kxagents::pointer::PointerInfo;
 use serde::Serialize;
 
 #[derive(Serialize)]
@@ -35,7 +35,7 @@ pub struct MsgInfo {
     /// angehängte Dateien („Name (Grösse)“)
     pub files: Vec<String>,
     /// Quellen der Antwort (Websuche)
-    pub sources: Vec<super::agents::Source>,
+    pub sources: Vec<kxagents::agents::Source>,
 }
 
 #[derive(Serialize)]
@@ -53,7 +53,7 @@ pub struct SessionInfo {
     pub cost_unknown: bool,
     pub model: String,
     /// Dateien, die mit der nächsten Nachricht gehen (Chips über der Eingabe)
-    pub files: Vec<super::chat::FileInfo>,
+    pub files: Vec<kxagents::chat::FileInfo>,
     /// „Anbieter / Modell“, mit dem die nächste Anfrage geht (Agent, übersteuert durch die Wahl im Chat)
     pub effective: String,
     /// der Nutzer hat Modell, Denkstufe oder Internet für diese Sitzung geändert
@@ -65,7 +65,7 @@ pub struct SessionInfo {
     /// Modus: `fragen`, `planen`, `freigabe`, `automatisch`
     pub mode: &'static str,
     /// offene Karte (Rückfrage, Plan zur Freigabe, Kostengrenze)
-    pub card: Option<super::flow::Card>,
+    pub card: Option<kxagents::flow::Card>,
     /// vorgemerkte Nachrichten
     pub queue: Vec<String>,
     /// Kostengrenze in Dollar (0 = keine)
@@ -103,16 +103,16 @@ pub struct AiSnapshot {
     pub agents: Vec<AgentInfo>,
     pub sessions: Vec<SessionInfo>,
     /// Liste „Aufträge“ des geöffneten Projekts (geladene und gespeicherte), neueste zuerst
-    pub tasks: Vec<super::tasks::TaskSummary>,
+    pub tasks: Vec<kxagents::tasks::TaskSummary>,
     /// Tagessumme und Tagesgrenze über alle Aufträge
-    pub day: super::day::DayInfo,
+    pub day: kxagents::day::DayInfo,
     /// Einstellung „Benachrichtigen, wenn ein Auftrag fertig ist oder etwas braucht“
     pub notify: bool,
     pub proposal: Option<ProposalInfo>,
     /// Blätter, die sich seit der letzten Abfrage geändert haben
     pub changed: Vec<i64>,
     /// Zeiger der Agenten, die gerade arbeiten (oder eben fertig sind)
-    pub pointers: Vec<super::pointer::PointerInfo>,
+    pub pointers: Vec<kxagents::pointer::PointerInfo>,
     pub gen: u64,
     pub flags: crate::workspace::Flags,
     /// Meldungen der Zentrale für das laufende Echtzeit-Gespräch (einmal abgeholt)
@@ -220,7 +220,7 @@ impl Workspace {
                     session: s.id,
                     agent: s.agent,
                     name: agent.map(|a| a.name.clone()).unwrap_or_else(|| "Agent".into()),
-                    color: (s.agent as usize) % super::pointer::COLORS,
+                    color: (s.agent as usize) % kxagents::pointer::COLORS,
                     active: s.status == Status::Running,
                     thinking: s.pending.is_some(),
                     steps: s.pointer.steps.iter().cloned().collect(),

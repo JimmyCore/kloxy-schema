@@ -2,8 +2,8 @@
 //! Projekt): die Symbole des Projekts in eine neue Bibliothek, auflisten, eine Gruppe als Paket ausgeben, wieder einlesen
 //! (gleich = überspringen, ersetzen nur auf Verlangen), und im Modus „Fragen“ nur die Vorschau.
 
-use kxcore::ai::agents::Store;
-use kxcore::ai::flow::Mode;
+use kxagents::agents::Store;
+use kxagents::flow::Mode;
 use kxcore::Workspace;
 use serde_json::{json, Value};
 use std::path::Path;

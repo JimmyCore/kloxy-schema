@@ -2,7 +2,7 @@
 //! je Zeile mit Handle), der Vorschlag zählt Neues, Gelöschtes und Geändertes aus den Operationen, und Verwerfen nimmt
 //! alles zurück. Am Beispielprojekt Mehrzweckhalle Nord, ohne Symbolbibliothek.
 
-use kxcore::ai::agents::Store;
+use kxagents::agents::Store;
 use kxcore::{exec, Workspace};
 use serde_json::{json, Value};
 

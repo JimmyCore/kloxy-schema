@@ -2,11 +2,12 @@
 //! Anfragen gehen an einen Mini-Server auf 127.0.0.1, der eine feste Antwort gibt und die Anfrage zurückmeldet.
 //! Die Einstellungen liegen in Wegwerf-Dateien, nie in den echten Einstellungen des Nutzers.
 
+use kxagents::agents::{Agent, Perms, Status, Store};
+use kxagents::chat;
+use kxagents::chat::{ChatChoice, MAX_FILES};
+use kxagents::voice as kv;
 use kxai::voice::{Audio, VoiceConfig};
 use kxai::{AiConfig, Message, Part, ProviderConfig, ProviderKind};
-use kxcore::ai::agents::{Agent, Perms, Status, Store};
-use kxcore::ai::chat::{self, ChatChoice, MAX_FILES};
-use kxcore::ai::voice as kv;
 use kxcore::Workspace;
 use serde_json::json;
 use std::io::{Read, Write};

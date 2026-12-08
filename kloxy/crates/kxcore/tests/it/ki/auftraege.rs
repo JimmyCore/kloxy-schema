@@ -1,9 +1,9 @@
 //! Aufträge bleiben. Speichern, Liste, Neustart, Fortsetzen, Umbenennen, Anheften,
 //! Löschen. Anfragen gehen an einen Mini-Server auf 127.0.0.1; die Ablage ist ein Wegwerf-Ordner.
 
+use kxagents::agents::{Agent, Perms, Status, Store, Who};
+use kxagents::tasks::project_folder;
 use kxai::{AiConfig, ProviderConfig, ProviderKind};
-use kxcore::ai::agents::{Agent, Perms, Status, Store, Who};
-use kxcore::ai::tasks::project_folder;
 use kxcore::Workspace;
 use serde_json::{json, Value};
 use std::io::{Read, Write};
@@ -214,7 +214,7 @@ fn every_project_has_its_own_folder() {
 
 #[test]
 fn titles_come_from_the_first_line() {
-    use kxcore::ai::tasks::title_from;
+    use kxagents::tasks::title_from;
     assert_eq!(title_from("Nochmals prüfen nach Änderung"), "Nochmals prüfen nach Änderung");
     assert_eq!(title_from("\n  Erste Zeile\nzweite Zeile"), "Erste Zeile");
     let long = "Fussbodenheizung Gruppe 1 mit Vorlaufpumpe, Vorlauffühler und Mischventil 0–10 V, Klemmen in +ZS1";

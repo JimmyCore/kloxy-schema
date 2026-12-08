@@ -7,7 +7,7 @@
 
 #![allow(dead_code)]
 
-use kxcore::ai::agents::Store;
+use kxagents::agents::Store;
 use kxcore::Workspace;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;

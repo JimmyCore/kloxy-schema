@@ -2,7 +2,7 @@
 //! Menübefehl oder ein Werkzeug der KI es ändern würde: der ganze Schritt wird zurückgenommen, alle bekommen dieselbe
 //! Fachmeldung. Am Beispielprojekt Mehrzweckhalle Nord.
 
-use kxcore::ai::agents::Store;
+use kxagents::agents::Store;
 use kxcore::{exec, exec_arg, InputEv, Workspace};
 use kxewf::draw::Prim;
 use serde_json::json;

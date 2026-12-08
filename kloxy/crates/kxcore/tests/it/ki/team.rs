@@ -1,9 +1,9 @@
 //! Unteraufträge (`run_agents`), Bereiche, ein gemeinsamer Vorschlag, Warten auf
 //! Schreibrecht. Anfragen gehen an einen Mini-Server auf 127.0.0.1, der nacheinander feste Antworten gibt.
 
+use kxagents::agents::{Status, Store};
+use kxagents::flow::{Answer, Card};
 use kxai::{AiConfig, ProviderConfig, ProviderKind};
-use kxcore::ai::agents::{Status, Store};
-use kxcore::ai::flow::{Answer, Card};
 use kxcore::Workspace;
 use serde_json::{json, Value};
 use std::io::{Read, Write};
@@ -81,7 +81,7 @@ fn wait_idle(w: &mut Workspace) {
     }
 }
 
-fn sess(w: &Workspace, id: u64) -> &kxcore::ai::agents::ChatSession {
+fn sess(w: &Workspace, id: u64) -> &kxagents::agents::ChatSession {
     w.ai.sessions.iter().find(|s| s.id == id).unwrap()
 }
 

@@ -6,7 +6,8 @@
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{FromSample, Sample, SampleFormat, SizedSample};
-use kxcore::ai::voice::{downmix_into, resample, rms, Audio, TARGET_RATE};
+use kxagents::voice::Audio;
+use kxagents::voice::{downmix_into, resample, rms, TARGET_RATE};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};

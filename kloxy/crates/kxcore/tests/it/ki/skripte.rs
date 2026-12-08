@@ -1,8 +1,8 @@
 //! Skripte der KI: `run_script` an Kopien von Mehrzweckhalle Nord, ohne Modell. Ein Skript liest und
 //! zeichnet in einem Aufruf, ist ein Schritt des Vorschlags, nimmt bei einem Abbruch alles zurück und nennt die Zeile.
 
-use kxcore::ai::agents::Store;
-use kxcore::ai::flow::Mode;
+use kxagents::agents::Store;
+use kxagents::flow::Mode;
 use kxcore::Workspace;
 use kxtest::Projekt;
 use serde_json::json;

@@ -1,44 +1,8 @@
-//! Tagessumme und Tagesgrenze der KI-Kosten.
-//!
-//! Der Zähler läuft über alle Aufträge und Projekte und steht in `%APPDATA%\SchemaGPT\auftraege\heute.json`. Ein Tag
-//! beginnt um Mitternacht Ortszeit: die Oberfläche meldet den Versatz zur UTC ([`Workspace::ai_set_clock`]), der Kern hat
-//! selbst keine Zeitzone. Gelesen wird beim ersten Gebrauch, geschrieben in [`Workspace::ai_persist`].
+//! Workspace side of the cost ledger: read on first use, count each answer, write after every visible change.
 
 use crate::workspace::Workspace;
-use serde::{Deserialize, Serialize};
+use kxagents::day::*;
 use std::path::PathBuf;
-
-const FILE: &str = "heute.json";
-
-/// Kosten des laufenden Tages.
-#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
-#[serde(default)]
-pub struct Ledger {
-    /// Tage seit 1970 (Ortszeit)
-    pub day: i64,
-    /// Kosten in Dollar seit Mitternacht
-    pub cost: f64,
-    /// für heute angehobene Grenze („Weiter“ an der Tagesgrenze), 0 = die Einstellung gilt
-    pub raised: f64,
-    #[serde(skip)]
-    pub loaded: bool,
-    #[serde(skip)]
-    pub dirty: bool,
-    /// Versatz Ortszeit − UTC in Minuten
-    #[serde(skip)]
-    pub tz_min: i32,
-}
-
-/// Für die Oberfläche: Tagessumme und gültige Grenze (0 = keine).
-#[derive(Serialize, Clone, Debug, Default, PartialEq)]
-pub struct DayInfo {
-    pub cost: f64,
-    pub limit: f64,
-}
-
-fn today(tz_min: i32) -> i64 {
-    (super::agents::now_secs() as i64 + tz_min as i64 * 60).div_euclid(86_400)
-}
 
 impl Workspace {
     fn ledger_file(&self) -> Option<PathBuf> {
@@ -96,7 +60,7 @@ impl Workspace {
     pub(crate) fn raise_day_limit(&mut self) -> f64 {
         let l = self.day_limit();
         let cost = self.ledger().cost;
-        let r = super::flow::raised(l, cost);
+        let r = kxagents::flow::raised(l, cost);
         let led = self.ledger();
         led.raised = r;
         led.dirty = true;
@@ -127,7 +91,7 @@ impl Workspace {
         }
         let file = self.ledger_file()?;
         let text = serde_json::to_string(&self.ai.day).unwrap_or_default();
-        match super::tasks::write_atomic(&file, &text) {
+        match kxagents::tasks::write_atomic(&file, &text) {
             Ok(()) => {
                 self.ai.day.dirty = false;
                 None

@@ -5,8 +5,14 @@ use crate::util;
 use std::path::Path;
 
 /// Layers from top to bottom. Crates in the same layer do not know each other.
-const LAYERS: &[(&str, &[&str])] =
-    &[("app", &["kxdesk"]), ("core", &["kxcore"]), ("features", &[]), ("domain", &["kxsdk"]), ("format and data", &["kxewf", "kxplc"]), ("base", &["kxmodel", "kxcatalog", "kxai", "kxscript"])];
+const LAYERS: &[(&str, &[&str])] = &[
+    ("app", &["kxdesk"]),
+    ("core", &["kxcore"]),
+    ("features", &["kxagents"]),
+    ("domain", &["kxsdk"]),
+    ("format and data", &["kxewf", "kxplc"]),
+    ("base", &["kxmodel", "kxcatalog", "kxai", "kxscript"]),
+];
 
 /// The shared test helper: outside the layers, only a dev-dependency and itself without workspace crates.
 const TEST_HELPER: &str = "kxtest";

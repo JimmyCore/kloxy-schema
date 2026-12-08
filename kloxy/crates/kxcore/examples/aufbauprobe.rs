@@ -24,7 +24,7 @@ fn rows(w: &kxcore::Workspace, page: i64) -> Vec<(f64, f64, String, String)> {
 fn main() {
     let a: Vec<String> = std::env::args().collect();
     let mut w = kxcore::Workspace::open(std::path::Path::new(&a[1]));
-    w.ai.agents = kxcore::ai::agents::Store::default();
+    w.ai.agents = kxagents::agents::Store::default();
     w.ai.store_path = None;
     w.ai.tasks_dir = Some(std::env::temp_dir().join("aufbauprobe-auftraege"));
     let user_page: i64 = a.get(2).and_then(|x| x.parse().ok()).unwrap_or(1);

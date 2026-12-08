@@ -2,8 +2,8 @@
 //! welcher Höhe was liegt, und die Werkzeuge halten es ein. Kein Motor mitten im Blatt, kein neues Blatt mit dem
 //! Formular des Deckblatts, kein Nummerieren des ganzen Projekts aus Versehen.
 
+use kxagents::agents::Store;
 use kxai::{AiConfig, ProviderConfig, ProviderKind};
-use kxcore::ai::agents::Store;
 use kxcore::Workspace;
 use kxsdk::standard::sheet_layout::Band;
 use serde_json::{json, Value};

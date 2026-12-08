@@ -4,8 +4,10 @@
 
 use crate::kern::CoreHandle;
 use crate::voice_rec::Recorder;
-use kxcore::ai::chat::{ChatChoice, ChatOptions, FileInfo};
-use kxcore::ai::voice::{self as kvoice, VoiceConfig, VoiceInfo};
+use kxagents::chat::{ChatChoice, ChatOptions, FileInfo};
+use kxagents::voice as kvoice;
+use kxagents::voice::VoiceConfig;
+use kxagents::voice::VoiceInfo;
 use serde::Serialize;
 use std::path::PathBuf;
 use std::sync::Mutex;

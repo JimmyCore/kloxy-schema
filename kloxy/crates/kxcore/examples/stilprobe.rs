@@ -28,7 +28,7 @@ fn show(v: &Value) -> String {
 fn main() {
     let a: Vec<String> = std::env::args().collect();
     let mut w = kxcore::Workspace::open(std::path::Path::new(&a[1]));
-    w.ai.agents = kxcore::ai::agents::Store::default();
+    w.ai.agents = kxagents::agents::Store::default();
     w.ai.store_path = None;
     w.ai.tasks_dir = Some(std::env::temp_dir().join("stilprobe-auftraege"));
     let (page, like): (i64, i64) = (a[2].parse().unwrap(), a[3].parse().unwrap());

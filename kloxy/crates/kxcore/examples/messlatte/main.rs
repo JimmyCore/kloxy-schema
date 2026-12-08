@@ -12,8 +12,8 @@
 mod aufgaben;
 
 use aufgaben::{Check, Task};
-use kxcore::ai::agents::{Status, Who};
-use kxcore::ai::flow::{Answer, Card, Mode};
+use kxagents::agents::{Status, Who};
+use kxagents::flow::{Answer, Card, Mode};
 use kxcore::Workspace;
 use serde_json::{json, Value};
 use std::path::PathBuf;

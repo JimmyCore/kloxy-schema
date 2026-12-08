@@ -2,7 +2,7 @@
 id: ARCH
 title: Clean layers and small modules
 status: active
-branch: arch-3
+branch: arch-4
 ---
 
 ## Goal
@@ -40,7 +40,10 @@ Today: 92 Rust and 22 TypeScript source files over 400 lines (27 and 5 over 800)
 | ARCH-1 | Rename: `macschema-rs/` → `kloxy/` (junction `kloxy-rs` removed), crates to `kx…` per [kx names](../decisions/2026-12-08-kx-names-one-folder.md), all paths in scripts, ratchets, `CLAUDE.md`, docs and tests | no `macschema-rs`, `kloxy-rs` or `ms…` crate name outside `docs/archive/`; deep check green; running branches merged first and every session branched off again | done |
 | ARCH-2 | Guard rail: a test for layer direction (allowed crate edges as a table, read from `cargo metadata`) | the test runs in the check and fails on an upward edge | done |
 | ARCH-3 | `kxsdk` by domain: folders for wiring, symbols and library, principle schematic, PLC, forms and standard, agent tools, rules; each with a small API | no flat module list in `src/` | done |
-| ARCH-4 | Cut `kxcore`: `kxrender`, `kxdocs`, `kxagents`, `kxplant` out of the core; `kxcore` keeps workspace and registry | layer test passes with the new edges; core under 15k lines | open |
+| ARCH-4a | `kxagents` out of the core: agents, tasks, modes and cards, cost ledger, providers, voice settings; the core keeps the agent loop and the tools on the workspace | `kxagents` has no dependency on `kxcore`; layer test passes | done |
+| ARCH-4b | `kxdocs` out of the core: lists, articles, revisions, versions, terms, cabinet, output on the session instead of the workspace | the docs logic takes a session and paths, the core only wires commands | open |
+| ARCH-4c | `kxplant` out of the core: plant, structure, principle and PLC drawing | as ARCH-4b for plant and PLC | open |
+| ARCH-4d | `kxrender` out of the core: draw list, overlays, PDF/SVG/DXF output | the core hands a session to the renderer; core under 15k lines | open |
 | ARCH-5 | Split the workspace into parts by responsibility | no field of the workspace is used by more than one feature area without an accessor | open |
 | ARCH-6 | Mixed files: split files that mix concerns by responsibility, largest and most mixed first | each module has one responsibility; none of today's files over 800 lines is left unsplit without a reason | open |
 | ARCH-7 | Frontend by feature: `desktop/src` with the same rules (`Chat.tsx`, `controller.ts`, catalog panels, symbol explorer) | folders by feature with small entry modules | open |

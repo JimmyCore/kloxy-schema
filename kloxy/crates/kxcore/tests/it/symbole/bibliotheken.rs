@@ -4,7 +4,7 @@
 //! Kennungen gelten weiter; ein Bibliotheksordner lässt sich hinzufügen und wieder entfernen. Eine Datei, ein Test: die
 //! Einstellungen gelten für den ganzen Ablauf. Das Fachgebiet einer Bibliothek (Elektro, Prinzip) gilt statt des Namens.
 
-use kxcore::ai::agents::Store;
+use kxagents::agents::Store;
 use kxcore::symlibs;
 use kxcore::symtree;
 use kxcore::Workspace;

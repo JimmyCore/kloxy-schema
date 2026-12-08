@@ -3,8 +3,8 @@
 //! ergänzen, als Excel ausgeben, und im Modus „Fragen“ nur lesen. Eine Datei, ein Test: der Firmenordner gilt für den
 //! ganzen Ablauf.
 
-use kxcore::ai::agents::Store;
-use kxcore::ai::flow::Mode;
+use kxagents::agents::Store;
+use kxagents::flow::Mode;
 use kxcore::Workspace;
 use serde_json::{json, Value};
 

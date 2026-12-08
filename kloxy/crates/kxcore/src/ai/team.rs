@@ -9,10 +9,10 @@
 //! - **Schreibrecht**: Will ein Auftrag zeichnen, während der Vorschlag eines anderen offen ist, wartet er (Karte „wartet
 //!   auf Schreibrecht“) statt einen Fehler zu bekommen; nach Übernehmen oder Verwerfen laufen seine Aufrufe weiter.
 
-use super::agents::{ChatSession, Status, Who};
-use super::flow::{Card, Mode};
 use super::register;
 use crate::workspace::Workspace;
+use kxagents::agents::{ChatSession, Status, Who};
+use kxagents::flow::{Card, Mode};
 use kxai::{Message, Part};
 use serde_json::{json, Value};
 
@@ -232,12 +232,12 @@ impl Workspace {
             let Some(agent) = self.ai.agents.get(sub.agent).cloned() else { continue };
             let id = self.new_task_id_pub();
             let page = sub.page.unwrap_or(lead_page);
-            let mut s = ChatSession::new(id, &agent, project.clone(), project_title.clone());
+            let mut s = ChatSession::new(id, &agent, project.clone(), project_title.clone(), super::agents::task_defaults());
             s.parent = Some(lead_id);
             s.area = sub.area;
             s.limit = 0.0;
             s.mode = if agent.perms.draw || agent.perms.tag { Mode::Approve } else { Mode::Ask };
-            s.title = format!("{}: {}", agent.name, super::tasks::title_from(&sub.task));
+            s.title = format!("{}: {}", agent.name, kxagents::tasks::title_from(&sub.task));
             self.ai.sessions.push(s);
             ids.push(id);
             let area = sub.area.map(|a| format!(" Dein Bereich: x {}…{}, y {}…{} auf Blatt {page}; zeichne nur darin und füge nur hinzu.", a[0], a[2], a[1], a[3])).unwrap_or_default();
@@ -308,7 +308,7 @@ impl Workspace {
     }
 
     /// Führt Werkzeugaufrufe einer Antwort aus (nach dem Warten auf Schreibrecht) und schickt die Ergebnisse weiter.
-    fn run_calls(&mut self, i: usize, calls: Vec<(String, String, Value)>, mut items: Vec<super::agents::Item>) {
+    fn run_calls(&mut self, i: usize, calls: Vec<(String, String, Value)>, mut items: Vec<kxagents::agents::Item>) {
         let mut results = std::mem::take(&mut self.ai.sessions[i].held);
         for (k, (id, name, input)) in calls.iter().enumerate() {
             if writes(name) {

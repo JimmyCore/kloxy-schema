@@ -6,7 +6,7 @@ use tauri::State;
 
 /// KI-Anbieter mit Herkunft des Schlüssels.
 #[tauri::command]
-pub async fn ai_providers(core: State<'_, CoreHandle>) -> Result<Vec<kxcore::ai::access::ProviderInfo>, String> {
+pub async fn ai_providers(core: State<'_, CoreHandle>) -> Result<Vec<kxagents::access::ProviderInfo>, String> {
     core.call(|c| c.ai_providers()).await
 }
 
@@ -24,7 +24,7 @@ pub async fn ai_remove_key(core: State<'_, CoreHandle>, provider: String) -> Res
 
 /// Neuer Anbieter (`Anthropic`, `OpenAi`, `OpenAiCompatible`); liefert seine id.
 #[tauri::command]
-pub async fn ai_provider_add(core: State<'_, CoreHandle>, kind: kxcore::ai::access::ProviderKind) -> Result<String, String> {
+pub async fn ai_provider_add(core: State<'_, CoreHandle>, kind: kxagents::access::ProviderKind) -> Result<String, String> {
     core.call_r(move |c| c.ai_provider_add(kind)).await
 }
 
@@ -42,13 +42,13 @@ pub async fn ai_provider_default(core: State<'_, CoreHandle>, id: String) -> Res
 
 /// Name, Adresse, ein/aus oder starkes Modell eines Anbieters ändern.
 #[tauri::command]
-pub async fn ai_provider_update(core: State<'_, CoreHandle>, id: String, patch: kxcore::ai::access::ProviderPatch) -> Result<(), String> {
+pub async fn ai_provider_update(core: State<'_, CoreHandle>, id: String, patch: kxagents::access::ProviderPatch) -> Result<(), String> {
     core.call_r(move |c| c.ai_provider_update(&id, patch)).await
 }
 
 /// Verbindung prüfen (Modellliste abfragen, kostet nichts); merkt sich die Modelle für die Auswahl.
 #[tauri::command]
-pub async fn ai_provider_test(core: State<'_, CoreHandle>, id: String) -> Result<kxcore::ai::access::ProviderTest, String> {
+pub async fn ai_provider_test(core: State<'_, CoreHandle>, id: String) -> Result<kxagents::access::ProviderTest, String> {
     let pid = id.clone();
     let job = core.call_r(move |c| c.ai_provider_test_job(&pid)).await?;
     let (test, models) = tauri::async_runtime::spawn_blocking(move || job.run()).await.map_err(|e| e.to_string())?;
@@ -137,7 +137,7 @@ pub async fn ai_queue_remove(core: State<'_, CoreHandle>, session: u64, index: u
 
 /// Antwort auf die offene Karte (Rückfrage, Plan, Kostengrenze).
 #[tauri::command]
-pub async fn ai_answer(core: State<'_, CoreHandle>, session: u64, answer: kxcore::ai::flow::Answer, page: i64) -> Result<(), String> {
+pub async fn ai_answer(core: State<'_, CoreHandle>, session: u64, answer: kxagents::flow::Answer, page: i64) -> Result<(), String> {
     core.call_r(move |c| c.ai_answer(session, answer, page)).await
 }
 

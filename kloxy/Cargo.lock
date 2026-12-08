@@ -2490,6 +2490,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "kxagents"
+version = "0.1.0"
+dependencies = [
+ "kxai",
+ "kxcatalog",
+ "kxsdk",
+ "kxtest",
+ "ron",
+ "schemars 0.8.22",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "kxai"
 version = "0.1.0"
 dependencies = [
@@ -2514,6 +2528,7 @@ dependencies = [
 name = "kxcore"
 version = "0.1.0"
 dependencies = [
+ "kxagents",
  "kxai",
  "kxcatalog",
  "kxewf",
@@ -2534,6 +2549,7 @@ name = "kxdesk"
 version = "0.1.0"
 dependencies = [
  "cpal",
+ "kxagents",
  "kxcore",
  "kxewf",
  "kxmodel",

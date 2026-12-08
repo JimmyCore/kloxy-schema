@@ -1,9 +1,9 @@
 //! Agentenschleife: senden (streamend oder am Stück), Werkzeuge ausführen, weiter bis fertig. Dazu Vorschlag übernehmen/verwerfen.
 
-use super::agents::{Agent, Item, Status, Who};
-use super::flow::{Card, Mode};
 use super::register::{self, tool_word};
 use crate::workspace::Workspace;
+use kxagents::agents::{Agent, Item, Status, Who};
+use kxagents::flow::{Card, Mode};
 use kxai::{Message, Part};
 use kxsdk::tools::{self as tools, ToolCtx};
 use std::sync::mpsc::TryRecvError;
@@ -68,8 +68,8 @@ impl Workspace {
         }
         // eine offene Karte: der Text ist die Antwort darauf
         match self.ai.sessions[i].card.clone() {
-            Some(Card::Question { .. }) => return self.ai_answer(session_id, super::flow::Answer::Reply { text }, page),
-            Some(Card::Plan { .. }) => return self.ai_answer(session_id, super::flow::Answer::Change { text }, page),
+            Some(Card::Question { .. }) => return self.ai_answer(session_id, kxagents::flow::Answer::Reply { text }, page),
+            Some(Card::Plan { .. }) => return self.ai_answer(session_id, kxagents::flow::Answer::Change { text }, page),
             Some(Card::Budget { limit, day }) => return Err(format!("{} von {limit:.2} $ erreicht: erst „Weiter“ oder „Anhalten“ wählen.", if day { "Tagesgrenze" } else { "Kostengrenze" })),
             Some(Card::Children { .. }) => return Err("Der Auftrag wartet auf seine Unteraufträge. Anhalten über die Karte.".into()),
             Some(Card::Lock { owner, .. }) => return Err(format!("Der Auftrag wartet auf Schreibrecht (Vorschlag von {owner} ist offen). Abbrechen über die Karte.")),
@@ -88,7 +88,7 @@ impl Workspace {
         {
             let s = &mut self.ai.sessions[i];
             if s.msgs.is_empty() {
-                s.title = super::tasks::title_from(&text);
+                s.title = kxagents::tasks::title_from(&text);
             }
             s.push(Who::User, text.clone(), vec![]);
         }
@@ -353,7 +353,7 @@ impl Workspace {
         let text = reply.message.text();
         let uses = reply.message.tool_calls();
         let web_items = web_steps(&reply.message);
-        let sources = super::chat::sources_of(&reply.message);
+        let sources = kxagents::chat::sources_of(&reply.message);
 
         // lange Websuche unterbrochen: dieselbe Anfrage erneut, der Anbieter macht weiter
         if reply.stop == kxai::Stop::Pause {
@@ -417,7 +417,7 @@ impl Workspace {
                 }
                 if name == "ask_user" {
                     // eine Rückfrage hält an; eine zweite in derselben Antwort bekommt sofort Bescheid
-                    match (card.is_none(), super::flow::parse_question(&id, &input)) {
+                    match (card.is_none(), kxagents::flow::parse_question(&id, &input)) {
                         (true, Ok(c)) => {
                             items.push(Item { warn: false, text: "Rückfrage an dich".into() });
                             card = Some(c);
@@ -527,7 +527,7 @@ impl Workspace {
         match s.mode {
             Mode::Plan => true,
             Mode::Ask => false,
-            Mode::Approve | Mode::Auto => crate::base::settings::with(|x| x.tasks.plan_multi) && super::plan::pages_named(&s.plan_pages) > 1,
+            Mode::Approve | Mode::Auto => crate::base::settings::with(|x| x.tasks.plan_multi) && kxagents::plan::pages_named(&s.plan_pages) > 1,
         }
     }
 
@@ -658,7 +658,7 @@ impl Workspace {
         };
         let aim = {
             let doc = ctx.session.as_ref().and_then(|s| s.doc(page));
-            super::pointer::target(|h| doc.and_then(|d| d.obj(kxewf::model::from_handle(h as u64)?)).and_then(|o| o.bbox()), name, input)
+            kxagents::pointer::target(|h| doc.and_then(|d| d.obj(kxewf::model::from_handle(h as u64)?)).and_then(|o| o.bbox()), name, input)
         };
         let r = tools::run_tool(&mut ctx, name, input);
         let (changed, clear, switched) = (ctx.changed, ctx.clear_selection, ctx.switched_page);
@@ -680,7 +680,7 @@ impl Workspace {
         }
         // Agenten-Zeiger: wo das gelungene Werkzeug gewirkt hat
         if let (Some(mut t), Ok((v, _))) = (aim, &r) {
-            super::pointer::refine(&mut t, name, v);
+            kxagents::pointer::refine(&mut t, name, v);
             self.ai.sessions[si].pointer.push(page, t, name);
         }
         if let Some(p) = switched {
@@ -735,7 +735,7 @@ impl Workspace {
     }
 
     fn gate_note(&mut self, session: usize) -> String {
-        let plan = super::plan::progress(&self.ai.sessions[session].plan);
+        let plan = kxagents::plan::progress(&self.ai.sessions[session].plan);
         let plan_line = if plan.1 > 0 && plan.0 < plan.1 { format!(" Vom Plan sind {} von {} Schritten erledigt.", plan.0, plan.1) } else { String::new() };
         let std_part = if self.std_load().is_some() { ", Firmenstandard" } else { "" };
         match self.gate_state() {

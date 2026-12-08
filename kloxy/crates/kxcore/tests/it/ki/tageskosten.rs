@@ -1,11 +1,11 @@
 //! Tagessumme, Tagesgrenze, Angaben je Auftrag für den Leitstand.
 //! Anfragen gehen an einen Mini-Server auf 127.0.0.1, der nacheinander feste Antworten gibt und die Anfragen zurückmeldet.
 
+use kxagents::agents::{Status, Store, Who};
+use kxagents::day::Ledger;
+use kxagents::flow::{Answer, Card};
+use kxagents::tasks::pages_text;
 use kxai::{AiConfig, ProviderConfig, ProviderKind};
-use kxcore::ai::agents::{Status, Store, Who};
-use kxcore::ai::day::Ledger;
-use kxcore::ai::flow::{Answer, Card};
-use kxcore::ai::tasks::pages_text;
 use kxcore::{settings, Workspace};
 use serde_json::{json, Value};
 use std::io::{Read, Write};
@@ -95,7 +95,7 @@ fn wait_idle(w: &mut Workspace) {
     w.poll_ai();
 }
 
-fn sess(w: &Workspace, id: u64) -> &kxcore::ai::agents::ChatSession {
+fn sess(w: &Workspace, id: u64) -> &kxagents::agents::ChatSession {
     w.ai.sessions.iter().find(|s| s.id == id).unwrap()
 }
 /// Kern mit einer Arbeitskopie der Mehrzweckhalle Nord (als `_p` halten: beim Drop wird sie gelöscht).
@@ -194,7 +194,7 @@ fn the_list_knows_mode_steps_and_pages() {
     assert_eq!(t.steps, (1, 3));
     assert_eq!(t.pages, "12–13");
     // die Liste im Index liest die neuen Felder auch ohne sie (ältere Dateien)
-    let old: kxcore::ai::tasks::TaskSummary = serde_json::from_value(json!({"id": 1, "agent": 7, "title": "alt"})).unwrap();
+    let old: kxagents::tasks::TaskSummary = serde_json::from_value(json!({"id": 1, "agent": 7, "title": "alt"})).unwrap();
     assert_eq!((old.steps, old.pages.as_str()), ((0, 0), ""));
     let _ = Value::Null;
 }

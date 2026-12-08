@@ -226,9 +226,9 @@ fn switching_the_schema_keeps_the_clipboard_and_is_refused_while_the_ai_is_busy(
     // Vorschlag offen oder Anfrage unterwegs: kein Wechsel
     let zeichner = w.ai.agents.agents.first().unwrap().id;
     let sid = w.ai_session_for(zeichner).unwrap();
-    w.ai.sessions.iter_mut().find(|s| s.id == sid).unwrap().status = kxcore::ai::agents::Status::Running;
+    w.ai.sessions.iter_mut().find(|s| s.id == sid).unwrap().status = kxagents::agents::Status::Running;
     assert!(w.switch_blocker().unwrap().contains("KI-Anfrage"));
-    w.ai.sessions.iter_mut().find(|s| s.id == sid).unwrap().status = kxcore::ai::agents::Status::Ready;
+    w.ai.sessions.iter_mut().find(|s| s.id == sid).unwrap().status = kxagents::agents::Status::Ready;
     assert!(w.switch_blocker().is_none());
     // Wechsel: die Zwischenablage zieht mit, die Sitzung bleibt
     let proj = work_copy("switch2");

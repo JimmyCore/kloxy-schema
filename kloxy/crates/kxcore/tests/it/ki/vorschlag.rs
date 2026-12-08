@@ -2,7 +2,7 @@
 //! Blatt des Vorschlags; Verwerfen nimmt nur die Änderungen der KI zurück, Rückgängig nur seine. Am Beispielprojekt
 //! Mehrzweckhalle Nord.
 
-use kxcore::ai::agents::Store;
+use kxagents::agents::Store;
 use kxcore::{exec, exec_arg, InputEv, Workspace};
 use kxmodel::{ElementId, Placement, Sheet};
 use serde_json::json;

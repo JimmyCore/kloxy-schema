@@ -3,8 +3,8 @@
 //! „Fragen“ nur suchen. Der Firmenordner (und damit der Katalog) ist ein Temp-Ordner; eine Datei, ein Test, weil der
 //! Firmenordner für den ganzen Ablauf gilt.
 
-use kxcore::ai::agents::Store;
-use kxcore::ai::flow::Mode;
+use kxagents::agents::Store;
+use kxagents::flow::Mode;
 use kxcore::Workspace;
 use serde_json::{json, Value};
 use std::path::Path;

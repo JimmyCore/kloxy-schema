@@ -9,13 +9,13 @@
 
 use super::articles::{AddArticle, DeleteArticles, EditArticle, ExportArticles, PriceList, SearchArticles};
 use super::commands::RunCommand;
-use super::flow::AskUser;
 use super::lists::{AddListSheets, ExportLists, ReadList, SetListCells};
-use super::plan::{MakePlan, PlanStep, StepStatus};
 use super::script::RunScript;
 use super::symbols::{ExportSymbols, ImportSymbols};
 use super::typicals::BuildTypicals;
 use crate::workspace::Workspace;
+use kxagents::flow::AskUser;
+use kxagents::plan::{MakePlan, PlanStep, StepStatus};
 use kxsdk::tools::args::SearchSymbols;
 use kxsdk::tools::registry::{Info, Need, NoArgs, Reach, Spec, Team, ToolResult};
 use serde_json::json;
@@ -206,7 +206,7 @@ pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
 }
 
 fn make_plan(c: &mut Call<'_>, a: MakePlan) -> ToolResult {
-    let steps = super::plan::steps_of(&a)?;
+    let steps = kxagents::plan::steps_of(&a)?;
     let n = steps.len();
     let s = &mut c.w.ai.sessions[c.si];
     s.plan_pages = steps.iter().map(|(_, p)| *p).collect();
@@ -217,10 +217,10 @@ fn make_plan(c: &mut Call<'_>, a: MakePlan) -> ToolResult {
 fn plan_step(c: &mut Call<'_>, a: PlanStep) -> ToolResult {
     let done = a.status != Some(StepStatus::Offen);
     let s = &mut c.w.ai.sessions[c.si];
-    let line = super::plan::mark(&mut s.plan, a.step, done)?;
-    let (d, n) = super::plan::progress(&s.plan);
-    let text = super::plan::text(&s.plan);
-    if let Some(m) = s.msgs.iter_mut().rev().find(|m| m.who == super::agents::Who::Agent && m.text.starts_with("Plan:\n")) {
+    let line = kxagents::plan::mark(&mut s.plan, a.step, done)?;
+    let (d, n) = kxagents::plan::progress(&s.plan);
+    let text = kxagents::plan::text(&s.plan);
+    if let Some(m) = s.msgs.iter_mut().rev().find(|m| m.who == kxagents::agents::Who::Agent && m.text.starts_with("Plan:\n")) {
         m.text = text;
     }
     let next = if d == n { "Alle Schritte erledigt: prüfe mit check_consistency und schliesse mit dem Bericht." } else { "Weiter mit dem nächsten offenen Schritt." };

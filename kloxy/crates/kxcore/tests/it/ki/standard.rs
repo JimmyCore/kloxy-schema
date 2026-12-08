@@ -2,7 +2,7 @@
 //! kennen ihn, das Prüf-Tor sperrt bei neuen Standard-Befunden, und `get_page` liest sparsam (Übersicht, Ausschnitt).
 //! Der Firmenordner gilt für den ganzen Prozess, darum läuft der Standard-Teil in einem Test.
 
-use kxcore::ai::agents::Store;
+use kxagents::agents::Store;
 use kxcore::Workspace;
 use serde_json::json;
 use std::path::PathBuf;

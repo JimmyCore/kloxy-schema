@@ -1,7 +1,7 @@
 //! Was die Agenten wissen und dürfen: Systemprompt und Werkzeugliste.
 //! Anbieterneutral (`kxai::ToolSpec`); jeder Adapter übersetzt sie selbst.
 
-use super::agents::Perms;
+use kxagents::agents::Perms;
 use kxai::ToolSpec;
 use serde_json::{json, Value};
 

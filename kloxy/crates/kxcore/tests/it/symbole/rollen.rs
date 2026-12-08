@@ -2,7 +2,7 @@
 //! the same terminal, the one the company standard chose for the role; `term.standard` redraws the terminals already
 //! placed with it. On the sample project Mehrzweckhalle Nord with an own company folder.
 
-use kxcore::ai::agents::Store;
+use kxagents::agents::Store;
 use kxcore::symbols::SymbolBook;
 use kxcore::Workspace;
 use kxmodel::{Class, Role};
