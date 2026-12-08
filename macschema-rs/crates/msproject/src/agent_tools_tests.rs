@@ -190,7 +190,7 @@ fn place_symbol_opens_the_proposal_and_snaps_to_the_grid() {
 #[test]
 fn place_symbol_checks_its_input() {
     let Some(mut fx) = Fx::new("at-place-err") else { return };
-    assert_eq!(fx.err("place_symbol", json!({"symbol_id": "ETK001", "y": 400})), "Parameter 'x' fehlt");
+    assert_eq!(fx.err("place_symbol", json!({"symbol_id": "ETK001", "y": 400})), "Parameter 'path' oder 'x' fehlt");
     assert_eq!(fx.err("place_symbol", json!({"x": 1, "y": 400})), "Parameter 'symbol_id' fehlt");
     assert_eq!(fx.err("place_symbol", json!({"symbol_id": "NOPE", "x": 300, "y": 400})), "Symbol 'NOPE' nicht gefunden. Erst search_symbols verwenden.");
     assert_eq!(fx.err("place_symbol", json!({"symbol_id": "ETK001", "x": 5000, "y": 400})), "Punkt (5000, 404) liegt ausserhalb des Blatts (x 0..1680, y 0..1188)");
@@ -774,6 +774,49 @@ fn connect_draws_by_names_and_checks_the_ends() {
     let tag = from.rsplit_once(':').unwrap().0;
     let e = fx.err("connect", json!({"links": [{"from": format!("{tag}:ZZ"), "to": to}]}));
     assert!(e.contains("hat keinen Anschluss 'ZZ'. Anschlüsse: "), "{e}");
-    assert_eq!(fx.err("connect", json!({"links": [{"from": "K1", "to": to}]})), "'K1': Anschluss als Kennzeichen:Anschluss angeben, z. B. '-K1:13'");
+    let e = fx.err("connect", json!({"links": [{"from": "K1", "to": to}]}));
+    assert!(e.starts_with("'K1' ist weder ein Anschluss (Kennzeichen:Anschluss, z. B. '-K1:13') noch eine Schiene des Blatts"), "{e}");
     assert_eq!(fx.objects(), n);
+}
+
+/// E3.2: an eine Schiene verbinden. Ein freier Anschluss der SPS-Karte auf Blatt 103 kommt an M: senkrecht auf die
+/// Schiene, mit Verbindungspunkt, im Netz der Schiene.
+#[test]
+fn connect_reaches_a_rail_with_a_junction() {
+    use kxmodel::End;
+    let page = 103;
+    let mut fx = Fx::sample("connect-rail", page).expect("Blatt 103 im Beispielprojekt");
+    let rails: Vec<String> = crate::kits::rails_of(fx.session.as_ref().unwrap().doc(page).unwrap()).into_iter().map(|r| format!("{} y {} x {}..{}", r.name, r.y, r.x0, r.x1)).collect();
+    let (v, line) = fx.call("connect", json!({"links": [{"from": "-103A2:21", "to": "M"}]})).unwrap_or_else(|e| panic!("{e}; Schienen {rails:?}"));
+    assert_eq!(line, "1 verbunden");
+    let path = v["connected"][0]["path"].as_array().unwrap().clone();
+    let last = path.last().unwrap();
+    let before = &path[path.len() - 2];
+    assert_eq!(last[0], before[0], "senkrecht auf die Schiene: {v}");
+    let m = fx.session.as_ref().unwrap().model(page).unwrap();
+    let first = msformat::model::from_handle(v["connected"][0]["handles"][0].as_u64().unwrap()).unwrap();
+    let c = m.conductor_of(first).unwrap();
+    assert!([c.a, c.b].iter().any(|e| matches!(e, End::Junction(_))), "endet an einem Punkt: {v}");
+    assert_eq!(v["connected"][0]["to"], "M");
+    // derselbe Anschluss an dieselbe Schiene: schon verbunden; unbekannte Schiene: welche es gibt
+    assert!(fx.err("connect", json!({"links": [{"from": "-103A2:21", "to": "M"}]})).contains("schon verbunden"));
+    let e = fx.err("connect", json!({"links": [{"from": "-103A2:20", "to": "L9"}]}));
+    assert!(e.contains("(Schienen: ") && e.contains('M'), "{e}");
+    assert!(fx.err("connect", json!({"links": [{"from": "M", "to": "L+"}]})).starts_with("Zwei Schienen"));
+}
+
+/// E3.2: eine Klemme mit offener Leitung darüber (Feldabgang) wird am offenen Ende angeschlossen, nicht an der Klemme.
+#[test]
+fn connect_continues_the_open_end_above_a_terminal() {
+    use kxmodel::End;
+    let page = 104;
+    let mut fx = Fx::sample("connect-open", page).expect("Blatt 104 im Beispielprojekt");
+    let (v, _) = fx.ok("connect", json!({"links": [{"from": "-104X2:1", "to": "-104X4:1"}]}));
+    let path = v["connected"][0]["path"].as_array().unwrap();
+    assert_eq!(path.first().unwrap(), &json!([380.0, 784.0]), "am offenen Ende über -104X2:1: {v}");
+    assert_eq!(path.last().unwrap(), &json!([780.0, 784.0]), "am offenen Ende über -104X4:1: {v}");
+    let m = fx.session.as_ref().unwrap().model(page).unwrap();
+    let first = msformat::model::from_handle(v["connected"][0]["handles"][0].as_u64().unwrap()).unwrap();
+    let c = m.conductor_of(first).unwrap();
+    assert!(![c.a, c.b].contains(&End::Free), "kein offenes Ende mehr: {:?}", (c.a, c.b));
 }

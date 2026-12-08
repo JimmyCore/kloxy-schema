@@ -64,10 +64,16 @@ pub struct OnPage {
 #[derive(Deserialize, JsonSchema)]
 pub struct PlaceSymbol {
     pub symbol_id: String,
-    /// x im Pfad des Stromkreises
-    pub x: f64,
-    /// Höhe nach dem Blattaufbau; für Arten ohne feste Höhe (Kontakte, Kästen) frei
-    pub y: f64,
+    /// Pfad des Stromkreises (Nummer wie im Blattrand); das Symbol kommt in seine Mitte. Statt 'x'.
+    #[serde(default)]
+    pub path: Option<i64>,
+    /// x im Pfad des Stromkreises, wenn nicht die Mitte des Pfads
+    #[serde(default)]
+    pub x: Option<f64>,
+    /// Höhe; weglassen für Arten mit fester Höhe nach dem Blattaufbau (Klemmen, Kabel, Feldgeräte, Schutz, Schütze,
+    /// SPS-Kanäle). Nötig für Arten ohne feste Höhe (Kontakte, Kästen).
+    #[serde(default)]
+    pub y: Option<f64>,
     /// Kennzeichen, z. B. K2. Weglassen für automatische Vergabe.
     #[serde(default)]
     pub tag: Option<String>,
@@ -87,7 +93,7 @@ pub struct DrawWire {
 pub struct Link {
     /// ein Ende: Kennzeichen:Anschluss wie in get_page, z. B. '-K1:13'
     pub from: String,
-    /// das andere Ende, z. B. '-X1:5'
+    /// das andere Ende, z. B. '-X1:5', oder eine Schiene des Blatts, z. B. 'L+'
     pub to: String,
 }
 

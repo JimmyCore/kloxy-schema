@@ -42,6 +42,10 @@ pub(crate) fn check_area_call(area: [f64; 4], name: &str, input: &Value) -> Resu
     if !READ_TOOLS.contains(&name) && !ADD_TOOLS.contains(&name) {
         return Err("Mit eigenem Bereich darfst du nur lesen und hinzufügen. Löschen, Verschieben, Befehle und neue Blätter macht der Auftraggeber; schreib es in deinen Bericht.".into());
     }
+    // ein Pfad allein lässt sich hier nicht gegen den Bereich prüfen
+    if input.get("path").is_some_and(|p| !p.is_null()) && input.get("x").is_none_or(|x| x.is_null()) {
+        return Err("Mit eigenem Bereich nenne x (in deinem Bereich) statt 'path'.".into());
+    }
     let inside = |x: f64, y: f64| x >= area[0] - 0.5 && x <= area[2] + 0.5 && y >= area[1] - 0.5 && y <= area[3] + 0.5;
     let outside = |x: f64, y: f64| {
         format!("({x}, {y}) liegt ausserhalb deines Bereichs x {}…{}, y {}…{}. Dort arbeiten andere; schreib Verbindungen über die Grenze in deinen Bericht.", area[0], area[2], area[1], area[3])
@@ -357,6 +361,9 @@ mod tests {
         assert!(check_area_call(area, "place_symbol", &json!({"x": 200, "y": 300})).is_ok());
         assert!(check_area_call(area, "place_symbol", &json!({"x": 500, "y": 300})).unwrap_err().contains("ausserhalb"));
         assert!(check_area_call(area, "draw_wire", &json!({"points": [[200, 300], [200, 700]]})).is_err());
+        // ein Pfad allein lässt sich nicht gegen den Bereich prüfen; mit x schon
+        assert!(check_area_call(area, "place_symbol", &json!({"symbol_id": "X", "path": 3})).unwrap_err().contains("statt 'path'"));
+        assert!(check_area_call(area, "connect", &json!({"links": [{"from": "-K1:13", "to": "-X1:5"}]})).is_ok());
         assert!(check_area_call(area, "place_field_feeder", &json!({"x": 120, "y": 300})).unwrap_err().contains("Abgang"));
         for t in ["delete_objects", "move_objects", "run_command", "add_page", "fix_standard"] {
             assert!(check_area_call(area, t, &json!({})).unwrap_err().contains("nur lesen und hinzufügen"), "{t}");

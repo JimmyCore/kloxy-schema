@@ -159,7 +159,19 @@ fn the_drawing_tools_keep_to_the_layout_whatever_height_the_model_names() {
     let (v, line) = w.ai_tool(z, "place_symbol", &json!({"symbol_id": motor, "x": 700, "y": wrong})).unwrap();
     assert!(line.ends_with(&format!(", {field})")), "{line} (erwartet y {field})");
     assert!(v["moved"].as_str().is_some_and(|m| m.contains("Feldgeräte")), "{v}");
-    // die Prüfung hat am neuen Motor nichts auszusetzen
+    // E3.2: ohne Koordinaten, nur der Pfad; die Höhe kommt aus dem Blattaufbau
+    let (mid, last) = {
+        let h = w.session.as_ref().unwrap().doc(page).unwrap().header();
+        (h.path_mid(h.first_path() + 2), h.last_path())
+    };
+    let first = w.session.as_ref().unwrap().doc(page).unwrap().header().first_path();
+    let (v, line) = w.ai_tool(z, "place_symbol", &json!({"symbol_id": motor, "path": first + 2})).unwrap();
+    assert!(line.ends_with(&format!("({mid}, {field})")), "{line} (erwartet Mitte von Pfad {} auf y {field})", first + 2);
+    assert!(v.get("moved").is_none(), "keine Höhe genannt, nichts verschoben: {v}");
+    let e = w.ai_tool(z, "place_symbol", &json!({"symbol_id": motor, "path": last + 1})).unwrap_err();
+    assert_eq!(e, format!("Pfad {} gibt es nicht; Blatt {page} hat die Pfade {first} bis {last}", last + 1));
+    assert_eq!(w.ai_tool(z, "place_symbol", &json!({"symbol_id": motor})).unwrap_err(), "Parameter 'path' oder 'x' fehlt");
+    // die Prüfung hat an den neuen Motoren nichts auszusetzen
     let (v, _) = w.ai_tool(z, "check_consistency", &json!({})).unwrap();
     assert!(v.get("layout_findings").is_none(), "{v}");
     w.discard_proposal().unwrap();

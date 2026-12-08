@@ -147,7 +147,7 @@ pub fn tools<'a>() -> Vec<Spec<'a, ToolCtx<'a>>> {
         ),
         Spec::new(
             "place_symbol",
-            "Platziert ein Symbol auf dem Blatt des Auftrags (Vorschlag), im Raster des Blatts. Klemmen, Kabel, Feldgeräte, Schutz, Schütze und SPS-Kanäle kommen dabei auf die Höhe ihrer Art nach dem Blattaufbau, auch wenn du ein anderes y nennst ('moved' im Ergebnis sagt es). Gibt Handle, Kennzeichen, Rahmen und die absoluten Anschlusspunkte zurück: schliesse immer dort an.",
+            "Platziert ein Symbol auf dem Blatt des Auftrags (Vorschlag), im Raster des Blatts. Nenne den Pfad ('path') statt x. Klemmen, Kabel, Feldgeräte, Schutz, Schütze und SPS-Kanäle kommen auf die Höhe ihrer Art nach dem Blattaufbau: y weglassen (ein anderes y gilt nicht, 'moved' im Ergebnis sagt es); y nur für Arten ohne feste Höhe (Kontakte, Kästen). Gibt Handle, Kennzeichen, Rahmen und die absoluten Anschlusspunkte zurück: schliesse immer dort an.",
             Need::Draw,
             place_symbol,
         ),
@@ -159,7 +159,7 @@ pub fn tools<'a>() -> Vec<Spec<'a, ToolCtx<'a>>> {
         ),
         Spec::new(
             "connect",
-            "Verbindet Anschlüsse nach Namen, mehrere in EINEM Aufruf: je Verbindung 'from' und 'to' als Kennzeichen:Anschluss wie in get_page ('-K1:13', '-X1:5'). Den Weg legt das Programm: rechtwinklig um Geräte herum, andere Leitungen nur kreuzend, ohne fremde Anschlüsse zu berühren. Nimm das statt draw_wire mit Koordinaten. Was keinen freien Weg findet, steht in 'failed' (dann draw_wire).",
+            "Verbindet Anschlüsse nach Namen, mehrere in EINEM Aufruf: je Verbindung 'from' und 'to' als Kennzeichen:Anschluss wie in get_page ('-K1:13', '-X1:5'); ein Ende darf eine Schiene des Blatts sein ('L+', 'M', 'PE'): die Leitung trifft sie senkrecht, mit Verbindungspunkt. Den Weg legt das Programm: rechtwinklig um Geräte herum, andere Leitungen nur kreuzend, ohne fremde Anschlüsse zu berühren. Nimm das statt draw_wire mit Koordinaten. Was keinen freien Weg findet, steht in 'failed' (dann draw_wire).",
             Need::Draw,
             connect,
         ),
@@ -167,7 +167,7 @@ pub fn tools<'a>() -> Vec<Spec<'a, ToolCtx<'a>>> {
         Spec::new("add_text", "Setzt einen freien Text.", Need::Draw, add_text),
         Spec::new(
             "place_field_feeder",
-            "Setzt einen Feldabgang in einem Zug: Leitungen, Klemmen (setzen die Leiste des Blatts fort, nummeriert), Kabel (Adern 1…n) und das Feldgerät, übereinander auf den Höhen des Blattaufbaus (Klemmenlinie, Kabel, Feldgerät). Du nennst nur Gerät und x. Die Leitungen enden 20 pt über den Klemmen (stub_top_y): schliesse sie dort mit draw_wire an. Bevorzuge dies gegenüber einzelnen place_symbol-Aufrufen für Klemmen, Kabel und Gerät.",
+            "Setzt einen Feldabgang in einem Zug: Leitungen, Klemmen (setzen die Leiste des Blatts fort, nummeriert), Kabel (Adern 1…n) und das Feldgerät, übereinander auf den Höhen des Blattaufbaus (Klemmenlinie, Kabel, Feldgerät). Du nennst nur Gerät und x. Die Leitungen enden 20 pt über den Klemmen (stub_top_y): schliesse sie mit connect an, mit der Klemme als Ende ('-X5:1'); connect setzt am offenen Ende an. Bevorzuge dies gegenüber einzelnen place_symbol-Aufrufen für Klemmen, Kabel und Gerät.",
             Need::Draw,
             place_field_feeder,
         ),
@@ -404,7 +404,7 @@ fn place_field_feeder(ctx: &mut ToolCtx, a: args::PlaceFieldFeeder) -> ToolResul
             "handle": handle,
             "terminal_line_y": r1(k), "terminals": placed.terminals, "terminal_strip": placed.strip_tag, "cable": placed.cable_tag, "device_tag": placed.device_tag,
             "conductors": conductors,
-            "note": "Die Leitungen enden oben auf stub_top_y. Mit draw_wire bis dorthin anschliessen (Ende exakt auf x der Ader und stub_top_y). Klemmen, Kabel, Gerät und Leitungen stehen schon und sind nummeriert.",
+            "note": "Die Leitungen enden oben auf stub_top_y. Mit connect anschliessen, die Klemme als Ende (z. B. '-X5:1'): connect setzt am offenen Ende an. Klemmen, Kabel, Gerät und Leitungen stehen schon und sind nummeriert.",
         }),
         line,
     ))
@@ -461,24 +461,26 @@ fn place_symbol(ctx: &mut ToolCtx, a: args::PlaceSymbol) -> ToolResult {
     let idx = ctx.index();
     let info = idx.iter().find(|s| s.id.eq_ignore_ascii_case(&id)).ok_or_else(|| format!("Symbol '{id}' nicht gefunden. Erst search_symbols verwenden."))?;
     // Raster des Blatts: ab seinem Nullpunkt (wie die Pakete und Feldabgänge), sonst liegen Anschlüsse 4 pt daneben
-    let zero = ctx.session.as_ref().and_then(|s| s.doc(page)).map(|d| d.header().zero).ok_or("Blatt nicht gefunden")?;
+    let h = ctx.session.as_ref().and_then(|s| s.doc(page)).map(|d| d.header()).ok_or("Blatt nicht gefunden")?;
+    let zero = h.zero;
     let snap = |v: f64, z: f64| z + ((v - z) / grid).round() * grid;
-    let (x, mut y) = (snap(a.x, zero[0]), snap(a.y, zero[1]));
+    let x = snap(x_of(&h, page, a.x, a.path)?, zero[0]);
     // Blattaufbau: Symbole mit fester Höhe (Klemmen, Kabel, Feldgeräte, Schutz, Schütze, SPS-Kanäle) kommen auf
-    // die Höhe ihrer Art, egal welche das Modell nennt; free=true lässt die genannte Höhe
+    // die Höhe ihrer Art, egal welche das Modell nennt (oder ob es eine nennt); free=true lässt die genannte Höhe
+    let want = match (ctx.layout.as_ref(), ctx.session.as_ref().and_then(|s| s.doc(page))) {
+        (Some(l), Some(d)) if !a.free => l.place_y(d, &info.kind, a.y.unwrap_or(f64::NAN)),
+        _ => None,
+    };
     let mut moved: Option<String> = None;
-    if !a.free {
-        let want = match (ctx.layout.as_ref(), ctx.session.as_ref().and_then(|s| s.doc(page))) {
-            (Some(l), Some(d)) => l.place_y(d, &info.kind, y),
-            _ => None,
-        };
-        if let Some((w, band)) = want {
-            if (w - y).abs() > 0.5 {
-                moved = Some(format!("y {} → {}: {} liegen nach dem Blattaufbau auf y {}. Schliesse an den zurückgegebenen Anschlusspunkten an.", r1(y), r1(w), band.name(), r1(w)));
-                y = w;
-            }
+    let y = match (a.y.map(|y| snap(y, zero[1])), want) {
+        (Some(y), Some((w, band))) if (w - y).abs() > 0.5 => {
+            moved = Some(format!("y {} → {}: {} liegen nach dem Blattaufbau auf y {}. Schliesse an den zurückgegebenen Anschlusspunkten an.", r1(y), r1(w), band.name(), r1(w)));
+            w
         }
-    }
+        (_, Some((w, _))) => w,
+        (Some(y), None) => y,
+        (None, None) => return Err(format!("Parameter 'y' fehlt: Symbole der Art '{}' haben keine feste Höhe nach dem Blattaufbau", info.kind.trim())),
+    };
     ctx.within_paper(x, y)?;
     let sym = cached_symbol(ctx.symbols, &info.path).ok_or_else(|| format!("Symbol '{id}' ist defekt"))?;
     let tag = a.tag.map(|t| t.trim().to_string()).filter(|t| !t.is_empty());
@@ -525,6 +527,21 @@ fn draw_wire(ctx: &mut ToolCtx, a: args::DrawWire) -> ToolResult {
     }
     ctx.changed = true;
     Ok((json!({"segments": n}), format!("Leitung gezeichnet ({n} Segmente)")))
+}
+
+/// x aus `x` oder der Mitte von Pfad `path` (Nummer wie im Blattrand); ein Pfad ausserhalb des Blatts ist ein Fehler.
+fn x_of(h: &kxmodel::PageHeader, page: i64, x: Option<f64>, path: Option<i64>) -> Result<f64, String> {
+    match (x, path) {
+        (Some(x), _) => Ok(x),
+        (None, Some(p)) => {
+            let (first, last) = (h.first_path(), h.last_path());
+            if !h.has_frame() || p < first || p > last {
+                return Err(format!("Pfad {p} gibt es nicht; Blatt {page} hat die Pfade {first} bis {last}"));
+            }
+            Ok(h.path_mid(p))
+        }
+        (None, None) => Err("Parameter 'path' oder 'x' fehlt".into()),
+    }
 }
 
 fn connect(ctx: &mut ToolCtx, a: args::Connect) -> ToolResult {
