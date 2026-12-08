@@ -12,11 +12,12 @@ use super::commands::RunCommand;
 use super::flow::AskUser;
 use super::lists::{AddListSheets, ExportLists, ReadList, SetListCells};
 use super::plan::{MakePlan, PlanStep, StepStatus};
+use super::script::RunScript;
 use super::symbols::{ExportSymbols, ImportSymbols};
 use super::typicals::BuildTypicals;
 use crate::workspace::Workspace;
 use msproject::agent_tools::args::SearchSymbols;
-use msproject::sdk::{Info, Need, NoArgs, Spec, Team, ToolResult};
+use msproject::sdk::{Info, Need, NoArgs, Reach, Spec, Team, ToolResult};
 use serde_json::json;
 use std::sync::OnceLock;
 
@@ -36,6 +37,7 @@ pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
             Need::Any,
             |_: &mut Call, _: AskUser| Err("ask_user läuft über den Ablauf (Karte), nicht als Werkzeug.".into()),
         )
+        .reach(Reach::Talk)
         .word("Rückfrage"),
         Spec::new(
             "make_plan",
@@ -43,8 +45,10 @@ pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
             Need::Any,
             make_plan,
         )
+        .reach(Reach::Talk)
         .word("Plan"),
-        Spec::new("plan_step", "Hakt einen Schritt des Plans ab (Nummer ab 1) oder öffnet ihn wieder (status 'offen').", Need::Any, plan_step).word("Plan"),
+        Spec::new("plan_step", "Hakt einen Schritt des Plans ab (Nummer ab 1) oder öffnet ihn wieder (status 'offen').", Need::Any, plan_step).reach(Reach::Talk)
+        .word("Plan"),
         Spec::new(
             "list_typicals",
             "Listet die Typicals (fertige Abgänge wie Pumpe 3~, Heizung 3~, Abgang 1~, und alle Feldgeräte wie Fühler PT100 oder Stellantriebe), die build_typicals setzen kann.",
@@ -88,6 +92,7 @@ pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
             Need::Draw,
             |c: &mut Call, a: ImportSymbols| c.w.ai_import_symbols(a),
         )
+        .reach(Reach::Lasting)
         .word("Symbole einlesen"),
         Spec::new(
             "export_symbols",
@@ -95,6 +100,7 @@ pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
             Need::Draw,
             |c: &mut Call, a: ExportSymbols| c.w.ai_export_symbols(a),
         )
+        .reach(Reach::Lasting)
         .word("Symbole ausgeben"),
         // Artikelstamm (S6): schreibt gleich, kein Vorschlag
         Spec::new(
@@ -110,6 +116,7 @@ pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
             Need::Draw,
             |c: &mut Call, a: AddArticle| c.w.ai_add_article(a),
         )
+        .reach(Reach::Lasting)
         .word("Artikel anlegen"),
         Spec::new(
             "edit_article",
@@ -117,6 +124,7 @@ pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
             Need::Draw,
             |c: &mut Call, a: EditArticle| c.w.ai_edit_article(a),
         )
+        .reach(Reach::Lasting)
         .word("Artikel ändern"),
         Spec::new(
             "delete_articles",
@@ -124,6 +132,7 @@ pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
             Need::Draw,
             |c: &mut Call, a: DeleteArticles| c.w.ai_delete_articles(a),
         )
+        .reach(Reach::Lasting)
         .word("Artikel löschen"),
         Spec::new(
             "take_project_articles",
@@ -131,6 +140,7 @@ pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
             Need::Draw,
             |c: &mut Call, _: NoArgs| c.w.ai_take_project_articles(),
         )
+        .reach(Reach::Lasting)
         .word("Artikel aus Projekt"),
         Spec::new(
             "export_articles",
@@ -138,6 +148,7 @@ pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
             Need::Draw,
             |c: &mut Call, a: ExportArticles| c.w.ai_export_articles(a),
         )
+        .reach(Reach::Lasting)
         .word("Artikel ausgeben"),
         Spec::new(
             "preview_price_list",
@@ -152,6 +163,7 @@ pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
             Need::Draw,
             |c: &mut Call, a: PriceList| c.w.ai_import_price_list(a),
         )
+        .reach(Reach::Lasting)
         .word("Preisliste einlesen"),
         // Listen (S5): was das Schema ändert, geht in den Vorschlag
         Spec::new(
@@ -178,9 +190,18 @@ pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
         Spec::new("export_lists", "Gibt Listen als Excel-Datei aus, jede Art ein Arbeitsblatt ('kinds' wie bei read_list). Überschreibt nie.", Need::Draw, |c: &mut Call, a: ExportLists| {
             c.w.ai_export_lists(a)
         })
+        .reach(Reach::Lasting)
         .word("Listen ausgeben"),
         // Befehle des Programms; Beschreibung und erlaubte Ids je Recht setzt `prompt::tool_specs`
         Spec::new("run_command", "Führt einen Befehl des Programms aus.", Need::DrawOrTag, |c: &mut Call, a: RunCommand| c.w.ai_run_command(c.si, a)).word("Befehl"),
+        // Skripte (E4): viele gleichartige Schritte in einem Aufruf
+        Spec::new(
+            "run_script",
+            "Führt ein kurzes TypeScript-Skript aus, in dem jedes deiner Werkzeuge kx.<name>(args) ist (gleiche Argumente, Ergebnis als Objekt, ein Fehler wirft eine Ausnahme). Nimm es, wenn ein Auftrag viele gleichartige Schritte hat: mehrere Blätter, Schleifen über Geräte, viele Verbindungen, Lesen und danach Handeln. Ein Skript ist ein Schritt: bricht es ab, ist nichts geändert, und die Meldung nennt die Zeile. Gib mit return zurück, was du wissen musst (z. B. Kennzeichen, Blätter), nicht ganze Blätter. Nicht im Skript: Rückfragen, Plan, Symbole einlesen, Artikelstamm, Ausgaben in Dateien. Grenzen: 120 s, 400 Aufrufe.",
+            Need::DrawOrTag,
+            |c: &mut Call, a: RunScript| c.w.ai_run_script(c.si, a),
+        )
+        .word("Skript"),
     ]
 }
 

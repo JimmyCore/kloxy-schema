@@ -50,6 +50,7 @@ pub struct Spec<'c, C: ?Sized> {
     /// Name im Verlauf, den der Nutzer liest („Leitung“, „Symbole suchen“)
     pub word: &'static str,
     pub team: Team,
+    pub reach: Reach,
     schema: fn() -> Value,
     run: Run<'c, C>,
 }
@@ -60,7 +61,7 @@ type Run<'c, C> = Box<dyn Fn(&mut C, &Value) -> ToolResult + 'c>;
 impl<'c, C: ?Sized + 'c> Spec<'c, C> {
     /// Ein Werkzeug mit Argumenttyp `A`: Schema und Lesen der Argumente kommen aus dem Typ.
     pub fn new<A: DeserializeOwned + JsonSchema + 'static>(name: &'static str, doc: impl Into<String>, need: Need, run: fn(&mut C, A) -> ToolResult) -> Self {
-        Spec { name, doc: doc.into(), need, word: name, team: Team::No, schema: schema_of::<A>, run: Box::new(move |c, v| run(c, read_args::<A>(v)?)) }
+        Spec { name, doc: doc.into(), need, word: name, team: Team::No, reach: Reach::Sheet, schema: schema_of::<A>, run: Box::new(move |c, v| run(c, read_args::<A>(v)?)) }
     }
 
     /// Name im Verlauf.
@@ -75,6 +76,12 @@ impl<'c, C: ?Sized + 'c> Spec<'c, C> {
         self
     }
 
+    /// Wo es wirkt, wenn nicht nur im Vorschlag.
+    pub fn reach(mut self, reach: Reach) -> Self {
+        self.reach = reach;
+        self
+    }
+
     /// Liest es nur (oder steuert den Ablauf)? Dann braucht es keinen Vorschlag und geht auch im Modus Fragen.
     pub fn reads(&self) -> bool {
         matches!(self.need, Need::Any | Need::Read)
@@ -82,7 +89,7 @@ impl<'c, C: ?Sized + 'c> Spec<'c, C> {
 
     /// Das Wesentliche ohne Ausführung, für Listen, die nur nachschlagen.
     pub fn info(&self) -> Info {
-        Info { name: self.name, need: self.need, word: self.word, team: self.team }
+        Info { name: self.name, need: self.need, word: self.word, team: self.team, reach: self.reach }
     }
 
     /// Eigenschaften und Pflichtfelder der Argumente, wie die Anbieter sie erwarten (`properties`, `required`).
@@ -113,6 +120,18 @@ pub struct Info {
     pub need: Need,
     pub word: &'static str,
     pub team: Team,
+    pub reach: Reach,
+}
+
+/// Wo ein Werkzeug wirkt (Etappe E4: Skripte nehmen nur, was im Vorschlag bleibt).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Reach {
+    /// im Schema, als Teil des Vorschlags: Verwerfen nimmt es zurück (oder es liest nur)
+    Sheet,
+    /// schreibt sofort ausserhalb des Vorschlags (Bibliothek, Artikelstamm, Datei): Verwerfen nimmt es nicht zurück
+    Lasting,
+    /// gehört zum Gespräch (Rückfrage, Plan)
+    Talk,
 }
 
 impl Info {

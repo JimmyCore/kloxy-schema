@@ -58,6 +58,10 @@ pub fn system_prompt(agent_prompt: &str, project_title: &str, page: i64, a: Abil
         extra.push_str("Feldabgänge: Für Pumpen, Motoren, Ventilatoren, Fühler und Stellantriebe nimmst du place_field_feeder (Geräte siehe Bausteine), statt Klemmen, Kabel und Gerät einzeln zu zeichnen. Du nennst nur das Gerät und x im Pfad; er setzt alles auf die Höhen des Blattaufbaus und nummeriert Klemmen und Adern; die Leitungen enden 20 pt über den Klemmen, dort schliesst du mit connect an (die Klemme als Ende, z. B. '-X5:1'). Firmenstandard: check_standard zeigt die Abweichungen des Blatts, fix_standard korrigiert sie. Übernehmen kann der Nutzer deinen Vorschlag nur, wenn check_consistency keine neuen Befunde meldet (Konsistenz, Verbindungen, Standard): prüfe darum vor dem Bericht, behebe neue Befunde und nenne verbleibende.\n");
     }
     if a.draw {
+        extra.push_str("Skripte: Hat ein Auftrag viele gleichartige Schritte (mehrere Blätter, dieselbe Änderung an vielen Geräten, viele Verbindungen, erst lesen und dann je nach Befund handeln), schreibe EIN kurzes Skript mit run_script statt vieler Einzelaufrufe; jedes deiner Werkzeuge heisst darin kx.<name>(args). Typicals und Befehle bleiben der erste Weg; das Skript verbindet sie.
+");
+    }
+    if a.draw {
         extra.push_str("Befehle: Netzschienen, Pakete unter den Schienen, Nummerieren (Klemmen, Kabel, Geräte), Verbinden, Ordnen, Ausrichten und Aktualisieren gibt es als Befehle des Programms (run_command). Nimm sie statt vieler Einzelwerkzeuge: sie zeichnen wie das Programm und treffen den Standard.\n");
     }
     if a.draw {

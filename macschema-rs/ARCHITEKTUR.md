@@ -26,6 +26,7 @@ arbeiten (auch parallele Claude-Sitzungen).
  L2  msproject   Anwendungslogik ohne UI: Pläne für Ausrichten, Autolayout, Linienführung, Bausätze; Projektdatei, Firmenprofil
         │
  L1  msformat    EWF-Format und Schema-Domäne      msai   KI-Transport, Schlüssel, Sprache      mscatalog   Firmenkatalog
+     kxscript    Skripte der KI (TypeScript ohne Typen in QuickJS, Grenzen, Fehlerzeile; kennt keine andere Kiste)
 ```
 
 **Regeln**

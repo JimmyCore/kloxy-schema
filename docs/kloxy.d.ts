@@ -1,0 +1,518 @@
+// Werkzeuge der Skripte von kloxy.ai: erzeugt aus den Registern der Werkzeuge, nicht von Hand ändern.
+// Jedes Werkzeug ist eine Funktion von `kx`; das Ergebnis ist das JSON, das das Werkzeug liefert. Ein Fehler des
+// Werkzeugs wirft eine Ausnahme mit seiner Meldung. Das Ergebnis des Skripts gibt `return`.
+
+declare const kx: {
+  /**
+   * Listet alle Blätter des Projekts (Nummer und Titel).
+   */
+  list_pages(args?: Record<string, unknown>): any;
+  /**
+   * Liefert den Inhalt eines Blatts: Papier, Zeichenrahmen ('frame'), gesperrte Formularteile ('locked'), Geräte mit Handle, Kennzeichen, Rahmen und Anschlusspunkten, Leitungen und Texte. Jede Leitung nennt unter 'ends', woran ihr Leiter an beiden Enden hängt ('-K1:13', 'Punkt', 'Durchgang', 'Stoss'); 'frei' oder 'auf Leitung ohne Punkt' heisst: dort ist nichts verbunden. Ohne page das Blatt des Nutzers. Ein volles Blatt ist gross: lies zuerst mit overview=true (Geräte ohne Anschlüsse, Leitungen und Texte nur gezählt) und dann mit 'area' nur den Bereich, in dem du arbeitest.
+   */
+  get_page(args?: {
+    /**
+     * Nur dieser Bereich [x0, y0, x1, y1]: Geräte, Leitungen, Punkte und Texte, die ihn berühren
+     */
+    area?: number[];
+    /**
+     * Übersicht: Geräte mit Kennzeichen und Rahmen, ohne Einzelheiten
+     */
+    overview?: boolean;
+    /**
+     * Blattnummer
+     */
+    page?: number;
+  }): any;
+  /**
+   * Liefert Details eines Symbols: Name, Art, Rahmen und Anschlusspunkte relativ zum Einfügepunkt.
+   */
+  get_symbol(args: {
+    symbol_id: string;
+  }): any;
+  /**
+   * Prüft, ob dein Vorschlag übernommen werden darf: Konsistenz (Geräte gegen die Projektdatenbank), Verbindungen und Firmenstandard, einschliesslich deiner ungespeicherten Änderungen. Liefert die neuen Befunde seit Beginn des Vorschlags. Übernehmen ist nur ohne neue Befunde möglich.
+   */
+  check_consistency(args?: Record<string, unknown>): any;
+  /**
+   * Listet die Feldgeräte, für die place_field_feeder einen Abgang setzen kann (Pumpe, Motor, Ventilator, Fühler, Stellantrieb): Name, Anschlüsse mit Abstand von der linken Ader und die Abstände der Bänder unter der Klemmenlinie.
+   */
+  list_field_devices(args?: Record<string, unknown>): any;
+  /**
+   * Wie ein Blatt aussieht: je Textart (Kennzeichen, Typ, Bezeichnung, Anschlüsse, freier Text …) die übliche Schriftgrösse, fett und Schriftart, was davon abweicht, und die Strichstärke der Leitungen. Nimm das, wenn der Nutzer sich auf das Aussehen eines Blatts bezieht („wie auf Blatt 130“) oder nach Schriftgrössen fragt.
+   */
+  page_styles(args?: {
+    /**
+     * Blattnummer; ohne Angabe das Blatt des Auftrags
+     */
+    page?: number;
+  }): any;
+  /**
+   * Prüft ein Blatt gegen den Firmenstandard (Textgrössen, Leitungsstärke, Raster, Klemmen auf einer Linie, Kabel unter der Klemmenlinie, Symbolstil). Liefert je Abweichung Regel, Text, Handles und ob fix_standard sie korrigieren kann.
+   */
+  check_standard(args?: {
+    /**
+     * Blattnummer; ohne Angabe das Blatt des Auftrags
+     */
+    page?: number;
+  }): any;
+  /**
+   * Platziert ein Symbol auf dem Blatt des Auftrags (Vorschlag), im Raster des Blatts. Nenne den Pfad ('path') statt x. Klemmen, Kabel, Feldgeräte, Schutz, Schütze und SPS-Kanäle kommen auf die Höhe ihrer Art nach dem Blattaufbau: y weglassen (ein anderes y gilt nicht, 'moved' im Ergebnis sagt es); y nur für Arten ohne feste Höhe (Kontakte, Kästen). Gibt Handle, Kennzeichen, Rahmen und die absoluten Anschlusspunkte zurück: schliesse immer dort an.
+   */
+  place_symbol(args: {
+    /**
+     * true = genau auf y setzen, neben dem Blattaufbau. Nur wenn der Auftrag diese Lage ausdrücklich verlangt.
+     */
+    free?: boolean;
+    /**
+     * Pfad des Stromkreises (Nummer wie im Blattrand); das Symbol kommt in seine Mitte. Statt 'x'.
+     */
+    path?: number;
+    symbol_id: string;
+    /**
+     * Kennzeichen, z. B. K2. Weglassen für automatische Vergabe.
+     */
+    tag?: string;
+    /**
+     * x im Pfad des Stromkreises, wenn nicht die Mitte des Pfads
+     */
+    x?: number;
+    /**
+     * Höhe; weglassen für Arten mit fester Höhe nach dem Blattaufbau (Klemmen, Kabel, Feldgeräte, Schutz, Schütze, SPS-Kanäle). Nötig für Arten ohne feste Höhe (Kontakte, Kästen).
+     */
+    y?: number;
+  }): any;
+  /**
+   * Zeichnet eine Leitung als Linienzug durch die Punkte. Nur waagrechte oder senkrechte Segmente. Enden müssen exakt auf Anschlusspunkten liegen.
+   */
+  draw_wire(args: {
+    /**
+     * Punkte [x, y] des Linienzugs, das erste und das letzte auf Anschlusspunkten
+     */
+    points: number[][];
+  }): any;
+  /**
+   * Verbindet Anschlüsse nach Namen, mehrere in EINEM Aufruf: je Verbindung 'from' und 'to' als Kennzeichen:Anschluss wie in get_page ('-K1:13', '-X1:5'); ein Ende darf eine Schiene des Blatts sein ('L+', 'M', 'PE'): die Leitung trifft sie senkrecht, mit Verbindungspunkt. Den Weg legt das Programm: rechtwinklig um Geräte herum, andere Leitungen nur kreuzend, ohne fremde Anschlüsse zu berühren. Nimm das statt draw_wire mit Koordinaten. Was keinen freien Weg findet, steht in 'failed' (dann draw_wire).
+   */
+  connect(args: {
+    /**
+     * Verbindungen auf dem Blatt des Auftrags, je von Anschluss zu Anschluss
+     */
+    links: {
+      /**
+       * ein Ende: Kennzeichen:Anschluss wie in get_page, z. B. '-K1:13'
+       */
+      from: string;
+      /**
+       * das andere Ende, z. B. '-X1:5', oder eine Schiene des Blatts, z. B. 'L+'
+       */
+      to: string;
+    }[];
+  }): any;
+  /**
+   * Setzt einen Verbindungspunkt (Abzweig) auf eine Leitung.
+   */
+  add_junction(args: {
+    x: number;
+    y: number;
+  }): any;
+  /**
+   * Setzt einen freien Text.
+   */
+  add_text(args: {
+    /**
+     * Schriftgrösse, Standard 10
+     */
+    size?: number;
+    text: string;
+    x: number;
+    y: number;
+  }): any;
+  /**
+   * Setzt einen Feldabgang in einem Zug: Leitungen, Klemmen (setzen die Leiste des Blatts fort, nummeriert), Kabel (Adern 1…n) und das Feldgerät, übereinander auf den Höhen des Blattaufbaus (Klemmenlinie, Kabel, Feldgerät). Du nennst nur Gerät und x. Die Leitungen enden 20 pt über den Klemmen (stub_top_y): schliesse sie mit connect an, mit der Klemme als Ende ('-X5:1'); connect setzt am offenen Ende an. Bevorzuge dies gegenüber einzelnen place_symbol-Aufrufen für Klemmen, Kabel und Gerät.
+   */
+  place_field_feeder(args: {
+    /**
+     * Name eines Feldgeräts, z. B. 'Fühler PT100', oder seine Rolle ('Stellventil', 'Umwälzpumpe')
+     */
+    device: string;
+    /**
+     * true = eigene Klemmenreihe auf y, wenn der Auftrag das ausdrücklich verlangt
+     */
+    free?: boolean;
+    /**
+     * x-Lage der linken Ader im Pfad (Raster 10 vom Blattnullpunkt)
+     */
+    x: number;
+    /**
+     * Weglassen: die Klemmenlinie des Blattaufbaus. Eine andere Höhe gilt nur mit free=true.
+     */
+    y?: number;
+  }): any;
+  /**
+   * Korrigiert die Abweichungen vom Firmenstandard auf dem Blatt des Nutzers (Texte, Leitungen, Raster, Klemmenlinie, Kabelbänder, Symbolstil) als Teil des Vorschlags. Mit rule nur eine Regel (z. B. 'Leitungen'). Ersetzte Symbole (Symbolstil) bekommen dabei neue Handles; die übrigen bleiben gültig.
+   */
+  fix_standard(args?: {
+    /**
+     * Texte, Leitungen, Raster, Klemmen, Feldabgänge oder Symbolstil; ohne Angabe alle
+     */
+    rule?: string;
+  }): any;
+  /**
+   * Löscht Objekte des Blatts (Vorschlag): Geräte komplett mit Kennzeichen-Nachführung, Leitungen, Texte, Verbindungspunkte. Die Handles der übrigen Objekte bleiben gültig.
+   */
+  delete_objects(args: {
+    /**
+     * Handles aus get_page (Gerät, Leitung, Text, Verbindungspunkt)
+     */
+    handles: number[];
+  }): any;
+  /**
+   * Verschiebt Objekte um dx/dy (auf Raster 10 gerundet). Angeschlossene Leitungen werden nachgezogen.
+   */
+  move_objects(args: {
+    dx: number;
+    dy: number;
+    /**
+     * Handles aus get_page (Gerät, Leitung, Text, Verbindungspunkt)
+     */
+    handles: number[];
+  }): any;
+  /**
+   * Macht Blätter im Aussehen gleich wie ein Vorbild-Blatt, in EINEM Aufruf: Schriftgrösse, fett und Schriftart der Gerätetexte je Textart (Kennzeichen, Typ, Bezeichnung, Anschlüsse …) und die Strichstärke der Leitungen. Für „mach die Schrift wie auf Blatt 130“, „gleiche Schriftgrösse wie …“, „sieht anders aus als Blatt …“. Das Ergebnis nennt, was das Vorbild hat und was geändert wurde.
+   */
+  match_style(args?: {
+    /**
+     * das Vorbild, z. B. 130
+     */
+    like_page?: number;
+    /**
+     * Blätter, die angeglichen werden; ohne Angabe das Blatt des Auftrags
+     */
+    pages?: number[];
+    /**
+     * ohne Angabe beides
+     */
+    what?: ("texte" | "leitungen")[];
+  }): any;
+  /**
+   * Ändert die Schrift einzelner Texte: freie Texte (Handle aus get_page 'texts') oder die Texte eines Geräts (Handle des Geräts; mit 'kind' nur eine Textart). Für ganze Blätter nimm match_style.
+   */
+  set_style(args: {
+    bold?: boolean;
+    /**
+     * Schriftart, z. B. Helvetica
+     */
+    font?: string;
+    /**
+     * Handles aus get_page (Gerät, Leitung, Text, Verbindungspunkt)
+     */
+    handles: number[];
+    /**
+     * nur diese Textart eines Geräts: sKen Kennzeichen, sTyp Typ, sBez Bezeichnung, sTx1 Text 1/AKS, sOrt Ort, sLge Lage/Verweis, sAns Anschlüsse
+     */
+    kind?: "sKen" | "sTyp" | "sBez" | "sTx1" | "sOrt" | "sLge" | "sAns";
+    /**
+     * Schriftgrösse in pt
+     */
+    size?: number;
+  }): any;
+  /**
+   * Ändert einen freien Text (Handle aus get_page 'texts').
+   */
+  set_text(args: {
+    handle: number;
+    text: string;
+  }): any;
+  /**
+   * Listet die Anlagen des Projekts nach den Blatttiteln (z. B. H12 Gruppe FBH: Blätter 130, 131, 132). Eine Anlage umfasst alle Blätter, deren Titel mit ihrem Kürzel beginnt.
+   */
+  list_plants(args?: Record<string, unknown>): any;
+  /**
+   * Legt ein neues, leeres Blatt an (Vorschlag) – mit dem Formular (Rahmen, Schriftfeld) eines bestehenden Blatts. Danach arbeiten alle Zeichenwerkzeuge auf dem neuen Blatt. Liefert Nummer, Papier und Zeichenrahmen.
+   */
+  add_page(args: {
+    /**
+     * Formular von diesem Blatt; Standard: Blatt des Nutzers
+     */
+    like_page?: number;
+    /**
+     * Blattnummer; weglassen = nächste freie nach like_page
+     */
+    number?: number;
+    /**
+     * Blatttitel, z. B. 'Klappenantriebe'
+     */
+    title: string;
+  }): any;
+  /**
+   * Kopiert ganze Blätter in EINEM Aufruf (Vorschlag): eine ganze Anlage ('plant': 'H12', 'new_plant': 'H13') oder einzelne Blätter ('pages'). Alle Texte, AKS und Titel bekommen den neuen Namen, Kennzeichen folgen den neuen Blattnummern, Netzschienen werden verknüpft. Ziel: der nächste freie Zehnerblock oder 'start'. Nimm das für 'mach H13 gleich wie H12' statt nachzuzeichnen.
+   */
+  copy_pages(args?: {
+    /**
+     * neues Kürzel, z. B. 'H13'
+     */
+    new_plant?: string;
+    /**
+     * einzelne Blätter (statt oder zusätzlich zu 'plant')
+     */
+    pages?: number[];
+    /**
+     * Kürzel der Anlage, deren Blätter kopiert werden, z. B. 'H12'
+     */
+    plant?: string;
+    /**
+     * weitere Wörter ersetzen, z. B. Gruppe FBH → Gruppe Halle
+     */
+    replace?: {
+      from: string;
+      to: string;
+    }[];
+    /**
+     * Nummer des ersten neuen Blatts; ohne Angabe der nächste freie Zehnerblock
+     */
+    start?: number;
+  }): any;
+  /**
+   * Löscht ganze Blätter mit allem darauf (Vorschlag; Verweise dorthin werden gelöst). Nur wenn der Auftrag das verlangt.
+   */
+  delete_pages(args: {
+    pages: number[];
+  }): any;
+  /**
+   * Setzt einen Link als Text, z. B. auf ein Datenblatt. Im Editor (Doppelklick, Strg+Klick) und im PDF öffnet er die Adresse.
+   */
+  add_link(args: {
+    /**
+     * Zeile über der Adresse, z. B. 'Datenblatt NV24A-MP-TPC'
+     */
+    label?: string;
+    /**
+     * Schriftgrösse, Standard 8
+     */
+    size?: number;
+    /**
+     * vollständige Adresse mit https://
+     */
+    url: string;
+    x: number;
+    y: number;
+  }): any;
+  /**
+   * Setzt das Kennzeichen eines Geräts (auch vorhandener Geräte, Handle aus get_page).
+   */
+  set_device_tag(args: {
+    handle: number;
+    tag: string;
+  }): any;
+  /**
+   * Listet die Typicals (fertige Abgänge wie Pumpe 3~, Heizung 3~, Abgang 1~, und alle Feldgeräte wie Fühler PT100 oder Stellantriebe), die build_typicals setzen kann.
+   */
+  list_typicals(args?: Record<string, unknown>): any;
+  /**
+   * Zeichnet eine ganze Gruppe in EINEM Aufruf: setzt die genannten Typicals von links nach rechts in freie Pfade (Schutz, Klemmen, Kabel, Geräte nach Firmenstandard, fehlende Schienen dazu), auf Wunsch zuerst ein neues Blatt. Nimm das für jede Anlage oder Gruppe (z. B. Heizgruppe: Pumpe 3~, Fühler PT100, Stellantrieb) statt einzelner Symbole. Was nicht mehr passt, steht in 'no_room'.
+   */
+  build_typicals(args: {
+    items: {
+      /**
+       * wofür, z. B. 'Vorlaufpumpe'
+       */
+      label?: string;
+      /**
+       * Name aus list_typicals, z. B. 'Pumpe 3~' oder 'Fühler PT100'; ein Feldgerät auch nach Rolle ('Stellventil', 'Frostschutzthermostat')
+       */
+      typical: string;
+    }[];
+    /**
+     * Titel eines neuen Blatts, auf das gezeichnet wird
+     */
+    new_page?: string;
+    /**
+     * bestehendes Blatt; ohne Angabe das des Auftrags
+     */
+    page?: number;
+  }): any;
+  /**
+   * Sucht Symbole nach Name, Kennung, Art oder Fachbegriff (z. B. 'motor', 'pumpe', 'ls', 'schütz', 'ETM005', '-M' für den Kennbuchstaben). Liefert bis zu 20 Treffer mit Fachgruppe; Symbole der eigenen Bibliotheken ('own': true) und der Blattart stehen vorne und gehen vor. Hat ein Symbol Varianten (Schütz -10/-01/-11, LS 1L/3L), steht die Familie einmal da, mit 'family' und 'variants' (Kennung und Name je Variante): wähle die passende Kennung daraus. Mehrere Begriffe in EINEM Aufruf mit 'queries' (je bis 8 Treffer unter 'results').
+   */
+  search_symbols(args?: {
+    /**
+     * mehrere Suchbegriffe in einem Aufruf (statt 'query'), z. B. ['not-halt', 'thermostat', 'relais']
+     */
+    queries?: string[];
+    /**
+     * ein Suchbegriff
+     */
+    query?: string;
+  }): any;
+  /**
+   * Listet die geladenen Symbolbibliotheken in der Reihenfolge des Nutzers: Name, Ordner, Zahl der Symbole, ob ausgeschaltet (off: nicht angeboten), wie viele Doppel ausgeblendet sind, Sektoren mit Gruppen (Code, Name, Zahl) und ob sie beschreibbar sind (Firmenbibliotheken ja, Grundbibliotheken nein). Für Fragen zu Bibliotheken und vor export_symbols oder import_symbols.
+   */
+  list_symbol_libraries(args?: Record<string, unknown>): any;
+  /**
+   * Zeigt, was import_symbols täte, ohne zu schreiben: je Symbol Kennung, Name, Art, ob die Kennung im Ziel besetzt oder das Symbol dort gleich ist, die Handlung und die Kennung im Ziel. Nimm das vor jedem Einlesen in eine bestehende Bibliothek.
+   */
+  preview_symbol_import(args: {
+    /**
+     * Gruppe im Ziel (1–3 Grossbuchstaben/Ziffern, z. B. 'IK'); leer = die Gruppen der Quelle
+     */
+    group?: string;
+    /**
+     * Name einer neuen Gruppe, z. B. 'Import Kunde'
+     */
+    group_name?: string;
+    /**
+     * Ziel: Name einer beschreibbaren Bibliothek (z. B. 'Firma Elektro'), ein neuer Name (neue Bibliothek im Firmenordner, Kennungen bleiben) oder ein Ordner; leer = neue Bibliothek mit dem Namen der Quelle
+     */
+    library?: string;
+    /**
+     * nur diese Kennungen der Quelle
+     */
+    only?: string[];
+    /**
+     * diese Kennungen im Ziel ersetzen. Nur, wenn der Nutzer das Ersetzen ausdrücklich verlangt.
+     */
+    replace?: string[];
+    /**
+     * diese Kennungen nicht einlesen
+     */
+    skip?: string[];
+    /**
+     * ganzer Pfad zu einem Paket (.kloxysym), einem Bibliotheksordner (.ewl) oder einem Symbol (.ews); 'projekt' = die Symbole, die im offenen Projekt stecken (Kundenschema ohne Bibliothek)
+     */
+    source: string;
+  }): any;
+  /**
+   * Sucht im Artikelstamm der Firma (Katalog) und in den Artikeldaten der Hersteller nach Wörtern in Hersteller, Typ, Artikelnummer, Bezeichnung, Artikelgruppe, Lieferant, ETIM. Liefert je Artikel 'id', Herkunft, Preis mit Stand, Status. Leere Suche: alle (höchstens 40).
+   */
+  search_article_master(args?: {
+    /**
+     * z. B. 'Siemens 3RT', 'Schütz', 'Belimo NV24'
+     */
+    query?: string;
+  }): any;
+  /**
+   * Liest eine Preisliste (Excel, CSV oder BMEcat .xml) und sagt, was ein Import täte, ohne zu schreiben: Tabellenblätter, Kopfzeile, je Spalte Titel, geratene Bedeutung und Beispielwerte, dazu je Zeile neu, geändert, unverändert oder übersprungen. Prüfe die Bedeutungen an den Beispielwerten (z. B. Netto- statt Bruttopreis, Artikelnummer des Lieferanten statt Typ) und gib sie mit 'columns' neu an, bis die Vorschau stimmt.
+   */
+  preview_price_list(args: {
+    /**
+     * Spaltennummer ('col') → Bedeutung ('key' aus meanings, z. B. hersteller, typ, artikelnr, bezeichnung, preis, lieferant, skip). Fehlt = gemerkte oder nach Titel geratene Zuordnung
+     */
+    columns?: Record<string, string>;
+    /**
+     * Aggregattyp (AKS-Code) für Zeilen ohne eigenen; meist leer
+     */
+    default_code?: string;
+    /**
+     * ganzer Pfad der Preisliste
+     */
+    file: string;
+    /**
+     * Zeile mit den Spaltentiteln (0-basiert im Blatt); fehlt = geraten
+     */
+    header_row?: number;
+    /**
+     * Stand der Preise, z. B. 2027-01-15; fehlt = Datum der Datei
+     */
+    price_date?: string;
+    /**
+     * Tabellenblatt, 0 = erstes
+     */
+    sheet?: number;
+    /**
+     * Zeilen ('row' der Vorschau), die nicht übernommen werden
+     */
+    skip_rows?: number[];
+  }): any;
+  /**
+   * Liest die Listen des Projekts. Ohne 'kind': Listenarten, Listenblätter und ob deren Zeilen für alle Einträge reichen. Mit 'kind' (geraete, stueck, klemmen, kabel, eingabe, bauteile, anlagen): Kopf, welche Spalten sich ändern lassen ('editable' mit 'field') und die Zeilen mit 'syms' (die Geräte der Zeile) und Blatt. 'query' filtert nach Wörtern in den Zellen (höchstens 60 Zeilen).
+   */
+  read_list(args?: {
+    /**
+     * Listenart: geraete, stueck, klemmen, kabel, eingabe, bauteile, anlagen; leer = Übersicht
+     */
+    kind?: string;
+    /**
+     * z. B. '-X1', 'Schütz', '3RT2015'
+     */
+    query?: string;
+  }): any;
+  /**
+   * Setzt in Zeilen einer Liste einen Wert, wie im Reiter Listen: 'typ' (Artikel: Geräteliste, Stückliste mit allen Geräten des Typs, Klemmenplan), 'bezeichnung' (Geräteliste) oder 'klemme' (Klemmennummer im Klemmenplan). Alle Geräte aus 'syms' bekommen denselben Wert; die Listenblätter folgen. Geht in den Vorschlag.
+   */
+  set_list_cells(args: {
+    field: "typ" | "bezeichnung" | "klemme";
+    /**
+     * 'syms' der Zeilen aus read_list
+     */
+    syms: number[];
+    value: string;
+  }): any;
+  /**
+   * Legt ein Listenblatt an ('kind': inhalt, stueck, klemmen, kabel; mit Vorlage der Firma) oder hängt mit 'fill': true Blätter an, bis die Zeilen aller Listen reichen (read_list ohne 'kind' zeigt, wo sie fehlen). Geht in den Vorschlag.
+   */
+  add_list_sheets(args?: {
+    /**
+     * Blätter anhängen, bis die Zeilen aller Listen reichen
+     */
+    fill?: boolean;
+    /**
+     * inhalt, stueck, klemmen oder kabel
+     */
+    kind?: string;
+    /**
+     * Blattnummer; fehlt = nächste freie
+     */
+    page?: number;
+    title?: string;
+  }): any;
+  /**
+   * Führt einen Befehl des Programms aus.
+   */
+  run_command(args: {
+    /**
+     * alle Leisten bzw. Kabel des Projekts statt 'target' (term.number, cable.number); nur, wenn der Auftrag das verlangt
+     */
+    all?: boolean;
+    /**
+     * Auswahl vor dem Befehl (Handles aus get_page)
+     */
+    handles?: number[];
+    /**
+     * Befehl (Liste in der Beschreibung)
+     */
+    id: string;
+    /**
+     * benannte Leitungen behalten ihren Namen (cable.wirenums)
+     */
+    names?: boolean;
+    /**
+     * nur Klemmen und Adern mit Nummer; N, PE und andere Namen bleiben (term.number, cable.number; ohne Angabe ja)
+     */
+    only_numbers?: boolean;
+    /**
+     * 'target' ist ein Firmennetz (insert.net)
+     */
+    own?: boolean;
+    /**
+     * Vorsatz der Leiternummern, z. B. 'W' (cable.wirenums)
+     */
+    prefix?: string;
+    /**
+     * Leiternummern entfernen statt setzen (cable.wirenums)
+     */
+    remove?: boolean;
+    /**
+     * erste Nummer (term.number, cable.number, cable.wirenums)
+     */
+    start?: number;
+    /**
+     * Ziel: Leiste (term.number, z. B. '-X1'), Kabel (cable.number, '-W1'), Schienensatz (insert.net), Paket (insert.kit)
+     */
+    target?: string;
+    /**
+     * Stelle im Blatt (insert.kit)
+     */
+    x?: number;
+  }): any;
+};

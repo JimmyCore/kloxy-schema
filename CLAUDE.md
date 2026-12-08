@@ -82,6 +82,12 @@ der Engine in `docs/kloxy-engine-plan.md`. Mit dem Nutzer Deutsch (Schweiz, ohne
   (auf dem Schema) oder `mscore::ai::register::tools()` (Laufzeit), mit getipptem Argument (`serde` + `schemars`,
   Feldkommentare sind die Beschreibung fürs Modell), Recht, Wort und Team; ein Befehl in `mscore::commands::COMMANDS`
   (Geltung, Aufrufer, Freigabe für die KI) und, wenn er im Menü steht, in `registry.ts`. Keine Namenslisten daneben.
+- **Skripte der KI** (Etappe E4): `run_script` führt TypeScript aus (`kxscript`: oxc entfernt die Typen, QuickJS
+  führt aus, Zeit-, Speicher- und Aufrufgrenze). Jedes Werkzeug mit `Reach::Sheet` ist darin `kx.<name>(args)` und geht
+  über `run_ruled` (Modus, Bereich, Regeln); das Skript ist ein Schritt des Vorschlags, ein Abbruch nimmt alles zurück.
+  Ein neues Werkzeug, das sofort ausserhalb des Vorschlags schreibt (Datei, Bibliothek, Artikelstamm), bekommt
+  `.reach(Reach::Lasting)`. Die Typdatei `docs/kloxy.d.ts` entsteht aus den Registern
+  (`KX_TYPEN_SCHREIBEN=1 cargo test -p mscore --test ai_script`).
 - Ein Blatt nur über `doc_mut` oder `msformat::doc::edit_doc` ändern (zählt den Stand für den Zwischenspeicher weiter).
 - Typen statt Text: keine neuen Argumente als `schlüssel=wert`, keine Objektart als Zeichenkette.
 - Eine Logik je Funktion: Menübefehl, Agenten-Werkzeug und Typical rufen denselben Code.

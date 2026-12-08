@@ -1,0 +1,18 @@
+[package]
+name = "kxscript"
+description = "Skripte der KI: TypeScript ohne Typen (oxc) in QuickJS, mit Grenzen und Fehlerzeile (ARCHITEKTUR: Schicht L1, kennt keine andere Kiste)"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[dependencies]
+rquickjs = "0.15"
+# 0.120: die letzte Fassung, die mit rustc 1.93 baut (0.133 gibt 1.93 an, braucht aber `if let`-Wächter); im
+# Cargo.lock dazu oxc-browserslist 3.0.9 (3.0.13 verlangt rustc 1.95)
+oxc_allocator = "=0.120.0"
+oxc_parser = "=0.120.0"
+oxc_semantic = "=0.120.0"
+oxc_span = "=0.120.0"
+oxc_transformer = "=0.120.0"
+oxc_codegen = "=0.120.0"
+serde_json = "1"

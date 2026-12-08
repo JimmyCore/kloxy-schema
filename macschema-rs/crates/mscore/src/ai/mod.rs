@@ -23,6 +23,7 @@ pub mod pointer;
 pub mod prompt;
 pub(crate) mod register;
 pub mod runner;
+pub mod script;
 pub mod snapshot;
 pub mod symbols;
 pub mod tasks;

@@ -559,9 +559,25 @@ impl Workspace {
     /// Handles neuer Leitungen und Punkte, ohne das Blatt neu zu lesen. Das Protokoll eines Auftrags (`conversation`)
     /// ist damit die Liste seiner Operationen.
     pub(crate) fn run_logged(&mut self, si: usize, name: &str, input: &serde_json::Value) -> Result<(serde_json::Value, String), String> {
-        let tx = if register::reads(name) { None } else { self.session.as_ref().map(|s| s.begin()) };
         // der laufende Schritt des Nutzers endet hier: die Änderung der KI gehört nicht hinein (Etappe E2.3c-3)
-        let paused = if tx.is_some() { self.pause_step() } else { None };
+        let paused = if register::reads(name) { None } else { self.pause_step() };
+        let (r, tx) = self.run_ruled(si, name, input);
+        // was das Werkzeug getan hat, gehört zum Vorschlag dieses Auftrags (Verwerfen nimmt genau das zurück)
+        let sid = self.ai.sessions.get(si).map(|s| s.id);
+        if let (Some(tx), Some(s)) = (&tx, self.session.as_ref()) {
+            if let Some(p) = self.ai.proposal.as_mut().filter(|p| Some(p.session_id) == sid) {
+                p.record(tx, s);
+            }
+        }
+        self.resume_step(paused);
+        r
+    }
+
+    /// Ein Werkzeug mit den Regeln (Etappe E2.3c-2): verletzt es eine, ist es ganz zurückgenommen und meldet die Regel.
+    /// Hat es das Schema geändert, steht im Ergebnis unter `changes`, was. Liefert dazu die Transaktion, wenn es eine
+    /// gab und das Werkzeug blieb. Ein einzelner Aufruf (`run_logged`) und jeder Aufruf in einem Skript gehen hier durch.
+    pub(crate) fn run_ruled(&mut self, si: usize, name: &str, input: &serde_json::Value) -> (Result<(serde_json::Value, String), String>, Option<msformat::session::Tx>) {
+        let tx = if register::reads(name) { None } else { self.session.as_ref().map(|s| s.begin()) };
         let had_proposal = self.ai.proposal.is_some();
         let mut r = self.run_tool(si, name, input);
         // Regeln an einer Stelle, wie für die Maus: ein Werkzeug, das eine verletzt, ist ganz zurückgenommen
@@ -578,24 +594,15 @@ impl Workspace {
                 self.ai.proposal = None;
             }
             self.touch_all();
-            self.resume_step(paused);
-            return Err(refusal.text);
+            return (Err(refusal.text), None);
         }
-        // was das Werkzeug getan hat, gehört zum Vorschlag dieses Auftrags (Verwerfen nimmt genau das zurück)
-        let sid = self.ai.sessions.get(si).map(|s| s.id);
-        if let (Some(tx), Some(s)) = (&tx, self.session.as_ref()) {
-            if let Some(p) = self.ai.proposal.as_mut().filter(|p| Some(p.session_id) == sid) {
-                p.record(tx, s);
-            }
-        }
-        self.resume_step(paused);
-        if let (Ok((serde_json::Value::Object(o), _)), Some(tx), Some(s)) = (&mut r, tx, self.session.as_ref()) {
+        if let (Ok((serde_json::Value::Object(o), _)), Some(tx), Some(s)) = (&mut r, &tx, self.session.as_ref()) {
             let changes = tx.changes(s);
             if !changes.is_empty() {
                 o.insert("changes".into(), serde_json::json!(kxmodel::op::lines(&changes, CHANGE_LINES)));
             }
         }
-        r
+        (r, tx)
     }
 
     pub(crate) fn run_tool(&mut self, si: usize, name: &str, input: &serde_json::Value) -> Result<(serde_json::Value, String), String> {
