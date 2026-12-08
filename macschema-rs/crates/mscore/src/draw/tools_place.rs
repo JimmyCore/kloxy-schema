@@ -185,8 +185,7 @@ impl Workspace {
         let new_strip = self.tag_rule_on();
         let s = self.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug");
         let placed = fd::place(s, page, &pl, &names, &syms, true, new_strip);
-        self.selection = placed.range.clone().collect();
-        self.sel_page = page;
+        self.select_ids(page, placed.objects.clone());
         Ok((format!("Feldabgang {} gesetzt: Klemmen {} {}, Kabel {}, Gerät {}", fp.name, placed.strip_tag, placed.terminals.join(" "), placed.cable_tag, placed.device_tag), placed))
     }
 
@@ -261,20 +260,19 @@ impl Workspace {
 
     /// Doppelklick auf einen freien Text: wählt ihn und meldet Text und Objekt für den Dialog. `true` = übernommen.
     pub(crate) fn edit_text_at(&mut self, ev: &InputEv, out: &mut InputOut) -> bool {
-        if self.proposal_open() {
-            return false;
-        }
         let items = self.page_items(ev.page);
         let found = {
-            let doc = self.session.as_ref().and_then(|s| s.doc(ev.page));
-            let Some(doc) = doc else { return false };
+            let Some(m) = self.session.as_ref().and_then(|s| s.model(ev.page)) else { return false };
             let locked = self.locked_set(ev.page);
-            let ok = |o: usize| doc.objects.get(o).map(|x| x.raw_kind() == "Text" && !x.is_locked() && !locked.contains(&o) && x.text().is_some()).unwrap_or(false);
-            hit(&items, [ev.x, ev.y], ev.tol * 1.5, ok).and_then(|o| doc.objects[o].text().map(|t| (o, t)))
+            let text_of = |o: kxmodel::ElementId| match m.what(o) {
+                kxmodel::What::Text(k) => m.texts.get(*k).map(|t| t.text.clone()),
+                _ => None,
+            };
+            let ok = |o: kxmodel::ElementId| !locked.contains(&o) && text_of(o).is_some();
+            hit(&items, [ev.x, ev.y], ev.tol * 1.5, ok).and_then(|o| text_of(o).map(|t| (o, t)))
         };
         let Some((o, text)) = found else { return false };
-        self.selection = vec![o];
-        self.sel_page = ev.page;
+        self.select_ids(ev.page, vec![o]);
         out.edit_text = Some((o, text));
         true
     }
@@ -282,22 +280,25 @@ impl Workspace {
     /// Text eines freien Textobjekts ändern. `arg`: erste Zeile die Objektnummer, danach der neue Text.
     pub fn commit_text_edit(&mut self, arg: &str) -> Result<i64, String> {
         let (idx, text) = arg.split_once('\n').ok_or("Kein Text angegeben.")?;
-        let idx: usize = idx.trim().parse().map_err(|_| "Ungültiges Textobjekt.".to_string())?;
+        let idx = crate::plant::inspector::obj_of(idx).ok_or("Ungültiges Textobjekt.")?;
         let page = self.sel_page;
         if text.trim().is_empty() {
             return Err("Der Text ist leer. Zum Entfernen den Text löschen (Entf).".into());
         }
         let old = {
-            let doc = self.session.as_ref().and_then(|s| s.doc(page)).ok_or("Kein Blatt gewählt.")?;
-            let o = doc.objects.get(idx).filter(|o| o.raw_kind() == "Text" && !o.is_locked() && !self.locked_set(page).contains(&idx)).ok_or("Dieses Objekt ist kein änderbarer Text.")?;
-            o.text().unwrap_or_default()
+            let m = self.session.as_ref().and_then(|s| s.model(page)).ok_or("Kein Blatt gewählt.")?;
+            let t = match m.what(idx) {
+                kxmodel::What::Text(k) if !self.locked_set(page).contains(&idx) => m.texts.get(*k),
+                _ => None,
+            };
+            t.ok_or("Dieses Objekt ist kein änderbarer Text.")?.text.clone()
         };
         if old == text.trim_end() {
             return Err("Der Text ist unverändert.".into());
         }
         self.checkpoint();
         self.session.as_mut().expect("Schema offen: weiter oben in dieser Funktion geprüft").set_object_text(page, idx, text.trim_end());
-        self.selection = vec![idx];
+        self.select_ids(page, vec![idx]);
         self.touch(page);
         Ok(page)
     }

@@ -90,7 +90,7 @@ fn a_panic_in_a_job_is_caught_and_the_open_step_is_rolled_back() {
     // dann ein Auftrag, der nach dem Checkpoint etwas ändert und mitten drin abstürzt
     let r: Result<(), String> = w.run_guarded(|c| {
         c.checkpoint();
-        c.session.as_mut().unwrap().delete_objects(12, &[3]);
+        c.session.as_mut().unwrap().delete_objects_slots(12, &[3]);
         panic!("Prüfstand-Absturz");
     });
     let msg = r.unwrap_err();
@@ -209,21 +209,21 @@ fn template_target_is_checked_with_its_extension_and_macro_names_are_safe() {
     // Makros: Windows-Gerätenamen werden abgewiesen
     let macros = dir.join("Makros");
     w.sel_page = 12;
-    w.selection = vec![154];
+    w.set_sel(vec![154]);
     for bad in ["CON", "con", "PRN", "AUX", "NUL", "COM1", "lpt9", "Nul.txt", "Name."] {
         let r = mscore::macros::macro_save(&mut w, "makro", bad, Some(&macros), None);
         assert!(!r.ok, "{bad:?} muss abgelehnt werden");
     }
     assert!(!macros.join("CON.ewd").exists());
     for good in ["COM", "COM0", "Console", "LPT10", "Mein Makro"] {
-        w.selection = vec![154];
+        w.set_sel(vec![154]);
         let r = mscore::macros::macro_save(&mut w, "makro", good, Some(&macros), None);
         assert!(r.ok, "{good:?}: {}", r.message);
     }
     // ein gleichnamiges Makro wird nur mit ueberschreiben=ja ersetzt
     let f = macros.join("Mein Makro.ewd");
     std::fs::write(&f, "alt").unwrap();
-    w.selection = vec![154];
+    w.set_sel(vec![154]);
     let r = mscore::macros::macro_save(&mut w, "makro", "Mein Makro", Some(&macros), None);
     assert!(!r.ok && r.message.contains("ueberschreiben=ja"), "{}", r.message);
     assert_eq!(std::fs::read_to_string(&f).unwrap(), "alt");
@@ -298,6 +298,7 @@ fn a_closed_contact_between_a_phase_and_a_return_is_a_short_circuit_and_no_coil_
     use msformat::session::nets::Potentials;
     use msformat::session::sim::{simulate, SimState};
     use std::collections::BTreeSet;
+    let id = msformat::devices::placement_id;
     let mut pot = Potentials::default();
     // zwei Potentiale auf Blatt 1: Netz 0 = L+, Netz 1 = 0V
     pot.of_net.insert((1, 0), 0);
@@ -305,31 +306,31 @@ fn a_closed_contact_between_a_phase_and_a_return_is_a_short_circuit_and_no_coil_
     pot.names.insert(0, BTreeSet::from(["L+".to_string()]));
     pot.names.insert(1, BTreeSet::from(["0V".to_string()]));
     // Schliesser -S1 (Taster) zwischen den beiden Netzen
-    pot.kinds.insert(10, "SKon_T".into());
-    pot.sym_names.insert(10, "Schliesser".into());
-    pot.sym_pins.insert(10, vec![(1, 0, "13".into()), (1, 1, "14".into())]);
+    pot.kinds.insert(id(10), "SKon_T".into());
+    pot.sym_names.insert(id(10), "Schliesser".into());
+    pot.sym_pins.insert(id(10), vec![(1, 0, "13".into()), (1, 1, "14".into())]);
     // Spule -K1 zwischen L+ und 0V
-    pot.kinds.insert(20, "SKon_K".into());
-    pot.sym_names.insert(20, "Spule".into());
-    pot.sym_pins.insert(20, vec![(1, 0, "A1".into()), (1, 1, "A2".into())]);
+    pot.kinds.insert(id(20), "SKon_K".into());
+    pot.sym_names.insert(id(20), "Spule".into());
+    pot.sym_pins.insert(id(20), vec![(1, 0, "A1".into()), (1, 1, "A2".into())]);
     // Spule -K2 mit beiden Anschlüssen am selben Netz (L+)
-    pot.kinds.insert(30, "SKon_K".into());
-    pot.sym_names.insert(30, "Spule".into());
-    pot.sym_pins.insert(30, vec![(1, 0, "A1".into()), (1, 0, "A2".into())]);
+    pot.kinds.insert(id(30), "SKon_K".into());
+    pot.sym_names.insert(id(30), "Spule".into());
+    pot.sym_pins.insert(id(30), vec![(1, 0, "A1".into()), (1, 0, "A2".into())]);
 
     // Taster offen: kein Kurzschluss, -K1 zieht an, -K2 (beide Seiten am selben Netz) nicht
     let r = simulate(&pot, &SimState::default());
     assert!(r.shorts.is_empty());
-    assert!(r.energized.contains(&20) && !r.energized.contains(&30), "{:?}", r.energized);
+    assert!(r.energized.contains(&id(20)) && !r.energized.contains(&id(30)), "{:?}", r.energized);
     // Taster betätigt: L+ und 0V sind verbunden
     let mut st = SimState::default();
-    st.actuated.insert(10);
+    st.actuated.insert(id(10));
     let r = simulate(&pot, &st);
     assert_eq!(r.shorts.len(), 1, "{:?}", r.shorts);
     let s = &r.shorts[0];
     assert_eq!(s.potentials, vec!["0V".to_string(), "L+".to_string()]);
-    assert_eq!(s.contacts, vec![(10, "13".to_string(), "14".to_string())]);
-    assert!(!r.energized.contains(&20) && !r.energized.contains(&30), "im Kurzschluss zieht keine Spule an: {:?}", r.energized);
+    assert_eq!(s.contacts, vec![(id(10), "13".to_string(), "14".to_string())]);
+    assert!(!r.energized.contains(&id(20)) && !r.energized.contains(&id(30)), "im Kurzschluss zieht keine Spule an: {:?}", r.energized);
     assert!(r.stable);
 }
 
@@ -339,12 +340,12 @@ fn the_simulation_view_lists_short_circuits_of_the_schema_with_wires_and_a_messa
     w.sim_set(true).unwrap();
     assert!(w.sim_view().unwrap().shorts.is_empty(), "das Beispiel ist im Ruhezustand kurzschlussfrei");
     // jedes Schaltglied einmal von Hand umschalten: wo daraus ein Kurzschluss wird, muss die Ansicht ihn zeigen
-    let mut syms: Vec<(i64, i64)> = Vec::new();
+    let mut syms: Vec<(i64, kxmodel::PlacementId)> = Vec::new();
     for p in [10i64, 11, 12, 13, 15] {
         let doc = w.session.as_ref().unwrap().doc(p).unwrap();
         for (a, b) in doc.groups() {
             if let Some(id) = doc.objects[a..=b].iter().find(|o| o.raw_kind() == "Symb").and_then(|o| o.raw_int("sym")) {
-                syms.push((p, id));
+                syms.push((p, msformat::devices::placement_id(id)));
             }
         }
     }
@@ -399,7 +400,7 @@ fn history_entries_are_checked_before_they_are_taken_and_stale_selections_drop()
     let d = w.session.as_ref().unwrap().doc(10).unwrap();
     let obj = d.objects.iter().position(|o| o.raw_kind() == "sLge" && o.text().as_deref() == Some("/11.1")).expect("Verweis auf Blatt 10");
     w.sel_page = 10;
-    w.selection = vec![obj];
+    w.set_sel(vec![obj]);
     assert!(exec(&mut w, "xlink.follow").ok);
     assert_eq!(w.sel_page, 11);
     assert_eq!(w.nav_depth(), (1, 0));
@@ -413,18 +414,18 @@ fn history_entries_are_checked_before_they_are_taken_and_stale_selections_drop()
     // Nummern nach Löschen: die Auswahl im Verlauf zeigt nur auf Objekte der gleichen Art
     let mut w = Workspace::open(&work_copy("nav2"));
     w.sel_page = 10;
-    w.selection = vec![obj];
+    w.set_sel(vec![obj]);
     assert!(exec(&mut w, "xlink.follow").ok);
     // alle Objekte vor dem gemerkten löschen: seine Nummer zeigt nun auf etwas anderes oder ins Leere
     w.checkpoint();
     let n_before = w.session.as_ref().unwrap().doc(10).unwrap().objects.len();
     let victims: Vec<usize> = (0..obj).filter(|i| !w.session.as_ref().unwrap().doc(10).unwrap().objects[*i].is_locked()).take(3).collect();
-    w.session.as_mut().unwrap().delete_objects(10, &victims);
+    w.session.as_mut().unwrap().delete_objects_slots(10, &victims);
     assert!(w.session.as_ref().unwrap().doc(10).unwrap().objects.len() < n_before);
     assert!(exec(&mut w, "nav.back").ok);
     assert_eq!(w.sel_page, 10);
     let doc = w.session.as_ref().unwrap().doc(10).unwrap();
-    assert!(w.selection.iter().all(|i| doc.objects.get(*i).map(|o| o.raw_kind() == "sLge").unwrap_or(false)), "Auswahl {:?}", w.selection);
+    assert!(w.sel().iter().all(|i| doc.objects.get(*i).map(|o| o.raw_kind() == "sLge").unwrap_or(false)), "Auswahl {:?}", w.selection);
 }
 
 // ================================================================== 7. Speichern unter
@@ -521,7 +522,7 @@ fn an_abandoned_choice_between_targets_does_not_poison_a_later_goto_from_the_com
         let s = w.session.as_ref().unwrap();
         s.page_list().iter().find_map(|(n, _)| {
             let d = s.doc(*n)?;
-            (0..d.objects.len()).find_map(|i| (s.link_targets(*n, i).len() >= 2).then_some((*n, i)))
+            (0..d.objects.len()).find_map(|i| (s.link_targets_slots(*n, i).len() >= 2).then_some((*n, i)))
         })
     };
     let Some((page, obj)) = found else {
@@ -529,7 +530,7 @@ fn an_abandoned_choice_between_targets_does_not_poison_a_later_goto_from_the_com
         return;
     };
     w.sel_page = page;
-    w.selection = vec![obj];
+    w.set_sel(vec![obj]);
     assert!(exec(&mut w, "xlink.follow").ok);
     let g = w.take_goto().unwrap();
     assert!(g.choices.len() >= 2);

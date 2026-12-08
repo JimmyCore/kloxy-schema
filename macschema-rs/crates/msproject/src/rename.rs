@@ -54,8 +54,8 @@ impl std::fmt::Display for RenameError {
 #[derive(Clone, Debug, PartialEq)]
 pub struct TitleEdit {
     pub page: i64,
-    /// object index of the text on the page
-    pub obj: usize,
+    /// the title text on the page
+    pub obj: kxmodel::ElementId,
     pub old: String,
     pub new: String,
 }

@@ -79,7 +79,7 @@ fn tag_operations() {
     s.ensure_loaded(11).unwrap();
     let doc = s.doc(11).unwrap();
     let (gs, ge) = doc.groups().into_iter().find(|(a, b)| doc.objects[*a..=*b].iter().any(|o| o.raw_kind() == "sTyp")).unwrap();
-    s.set_device_type(11, gs + 1, "3RT20 15-1AP01");
+    s.set_device_type_slots(11, gs + 1, "3RT20 15-1AP01");
     let doc = s.doc(11).unwrap();
     let g = &doc.objects[gs..=ge];
     let symb = g.iter().find(|o| o.raw_kind() == "Symb").unwrap();

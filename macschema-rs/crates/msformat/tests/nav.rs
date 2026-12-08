@@ -12,15 +12,15 @@ fn follow_links() {
     // interruption point "Verweis >" (Sym 7) on page 10 leads to its counterpart on page 11
     let doc = s.doc(10).unwrap();
     let i = doc.objects.iter().position(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(7)).unwrap();
-    let t = s.link_targets(10, i);
+    let t = s.link_targets_slots(10, i);
     assert_eq!(t.len(), 1, "{t:?}");
     assert_eq!(t[0].page, 11);
-    let (pg, objs) = s.locate_sym(t[0].sym).unwrap();
+    let (pg, objs) = s.locate(t[0].placement).unwrap();
     assert_eq!(pg, 11);
     assert!(!objs.is_empty());
     // and back
     let back = s.link_targets(11, objs[0]);
-    assert!(back.iter().any(|b| b.sym == 7 && b.page == 10), "{back:?}");
+    assert!(back.iter().any(|b| b.placement == msformat::devices::placement_id(7) && b.page == 10), "{back:?}");
     // every contact mirror slot with an assigned contact leads to that contact
     let mut slots = 0;
     for n in s.page_list().iter().map(|p| p.0).collect::<Vec<_>>() {
@@ -31,7 +31,7 @@ fn follow_links() {
                 continue;
             }
             let txt = o.text().unwrap_or_default();
-            let t = s.link_targets(n, k);
+            let t = s.link_targets_slots(n, k);
             if txt.trim().starts_with('/') {
                 assert_eq!(t.len(), 1, "slot {txt} on page {n}");
                 assert!(t[0].label.ends_with(txt.trim()), "{} vs {}", t[0].label, txt);

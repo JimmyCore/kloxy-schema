@@ -13,6 +13,7 @@ use crate::commands::CommandOut;
 use crate::out::out;
 use crate::plant::io::{ensure_kp, invalidate, save_kp};
 use crate::workspace::Workspace;
+use kxmodel::Field;
 use msplc::catalog::{family, Filter, FAMILIES};
 use msplc::check::{check, CheckContext, Finding, Severity};
 use msplc::layout::layout;
@@ -467,15 +468,15 @@ pub fn overview(w: &Workspace) -> PlcOverview {
 /// E/A-Belegung eines Schemas mit Kartenblättern: Datenpunkt und Funktionstext stehen in der Kanalzeile (`sTx1`, `sTx3`);
 /// die Box zieht mit (`Session::set_object_text`). Ein Rückgängig-Schritt.
 fn assign_native(w: &mut Workspace, d: &super::plcnative::Derived, args: &[(String, String)]) -> CommandOut {
-    let plan = (|| -> Result<(i64, &'static str, String, String), String> {
+    let plan = (|| -> Result<(kxmodel::PlacementId, Field, String, String), String> {
         let id = station_id(&d.proj, args)?;
         let slot = slot_arg(args, &["steckplatz", "slot", "platz"])?.unwrap_or(0);
         let channel = get(args, &["kanal", "channel"]).map(str::trim).unwrap_or("").to_ascii_uppercase();
         let feld = get(args, &["feld", "field"]).map(|s| s.trim().to_lowercase()).ok_or("Feld angeben (feld=dp, text).")?;
         let wert = get(args, &["wert", "value"]).unwrap_or("").trim().to_string();
         let field = match feld.as_str() {
-            "dp" | "datenpunkt" => "sTx1",
-            "text" | "funktionstext" => "sTx3",
+            "dp" | "datenpunkt" => Field::Text(1),
+            "text" | "funktionstext" => Field::Text(3),
             _ => return Err("Gerät und Signal stehen in diesem Schema nicht an der Kanalzeile.".into()),
         };
         let row = *d.rows.get(&(id, slot, channel.clone())).ok_or_else(|| format!("{channel} hat keine Kanalzeile im Schema."))?;
@@ -487,10 +488,11 @@ fn assign_native(w: &mut Workspace, d: &super::plcnative::Derived, args: &[(Stri
         Err(e) => return out(w, false, e, vec![]),
     };
     let found = w.session.as_mut().and_then(|s| {
-        let (pg, objs) = s.sym_objects(row)?;
-        let doc = s.doc(pg)?;
-        let i = objs.into_iter().find(|i| doc.objects[*i].raw_kind() == field && doc.objects[*i].raw_int("sym") == Some(row))?;
-        Some((pg, i))
+        let (pg, _) = s.locate(row)?;
+        let m = s.model(pg)?;
+        // die Kanalzeile steht meist in einer gesperrten Gruppe
+        let t = m.dev_texts().chain(m.locked_devices.iter().flat_map(|d| &d.texts)).filter(|t| t.placement == Some(row) && t.field == field).min_by_key(|t| (m.pos_of(t.id), t.id))?;
+        Some((pg, t.id))
     });
     let Some((pg, i)) = found else { return out(w, false, "Die Kanalzeile hat dieses Feld nicht.", vec![]) };
     w.checkpoint();

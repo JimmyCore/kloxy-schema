@@ -91,12 +91,10 @@ impl ToolCtx<'_> {
         let page = self.page;
         let s = self.session.as_mut().ok_or("Kein Dokument geöffnet")?;
         s.ensure_loaded(page).map_err(|e| e.to_string())?;
-        let base_len = s.doc(page).map(|d| d.objects.len()).ok_or("Blatt nicht gefunden")?;
-        let base = s.snapshot();
+        s.doc(page).ok_or("Blatt nicht gefunden")?;
         let (base_findings, base_standard) = gate_snapshot(s, self.standard.as_ref(), self.libs);
-        let base_pages = s.page_list().into_iter().map(|p| p.0).collect();
-        *self.proposal =
-            Some(Proposal { session_id: self.session_id, agent: self.agent.clone(), page, base, base_len, base_findings, base_standard, base_pages, copied: Vec::new(), removed: 0, modified: 0 });
+        let tx = s.begin();
+        *self.proposal = Some(Proposal { session_id: self.session_id, agent: self.agent.clone(), page, tx, base_findings, base_standard, copied: Vec::new(), ai: Vec::new() });
         Ok(())
     }
 
@@ -156,7 +154,10 @@ pub fn run_tool(ctx: &mut ToolCtx, name: &str, input: &Value) -> ToolResult {
             // Blattaufbau: was der Vorschlag neu gezeichnet hat und nicht auf der Höhe seiner Art liegt (sperrt nicht,
             // gehört aber korrigiert)
             let layout: Vec<Value> = match (ctx.layout.as_ref(), ctx.proposal.as_ref()) {
-                (Some(l), Some(p)) => s.doc(p.page).map(|d| crate::aufbau::check(l, d, p.base_len)).unwrap_or_default().into_iter().take(12).map(|(h, t)| json!({"handle": h, "text": t})).collect(),
+                (Some(l), Some(p)) => s
+                    .doc(p.page)
+                    .map(|d| crate::aufbau::check(l, d, p.new_from(s, p.page)).into_iter().take(12).map(|(id, t)| json!({"handle": msformat::model::handle(id), "text": t})).collect())
+                    .unwrap_or_default(),
                 _ => Vec::new(),
             };
             let mut line =
@@ -246,13 +247,14 @@ pub fn run_tool(ctx: &mut ToolCtx, name: &str, input: &Value) -> ToolResult {
             let names: Vec<String> = pl.xs.iter().map(|px| fp.pins.iter().find(|p| ((pl.device[0] + p.1[0]) - px).abs() < 0.01).map(|p| p.0.trim().to_string()).unwrap_or_default()).collect();
             let syms = crate::feldabgang::FieldSyms { device: &sym_device, term_first: &sf, term_next: &sn, term_pe: sp.as_deref(), term_n: sno.as_deref(), cab_first: &cf, cab_next: &cn };
             let placed = crate::feldabgang::place(s, page, &pl, &names, &syms, true, false);
+            let handle = placed.objects.first().map(|id| msformat::model::handle(*id));
             ctx.changed = true;
             let conductors: Vec<Value> = pl.xs.iter().zip(&names).map(|(px, n)| json!({"name": n, "x": r1(*px), "stub_top_y": r1(k + crate::feldabgang::STUB)})).collect();
             let line =
                 format!("Feldabgang {} gesetzt (Klemmenlinie y {}): {} {}, Kabel {}, Gerät {}", fp.name, r1(k), placed.strip_tag, placed.terminals.join(" "), placed.cable_tag, placed.device_tag);
             Ok((
                 json!({
-                    "handle": placed.range.start, "end": placed.range.end,
+                    "handle": handle,
                     "terminal_line_y": r1(k), "terminals": placed.terminals, "terminal_strip": placed.strip_tag, "cable": placed.cable_tag, "device_tag": placed.device_tag,
                     "conductors": conductors,
                     "note": "Die Leitungen enden oben auf stub_top_y. Mit draw_wire bis dorthin anschliessen (Ende exakt auf x der Ader und stub_top_y). Klemmen, Kabel, Gerät und Leitungen stehen schon und sind nummeriert.",
@@ -266,10 +268,13 @@ pub fn run_tool(ctx: &mut ToolCtx, name: &str, input: &Value) -> ToolResult {
             let s = ctx.session.as_mut().ok_or("Kein Dokument geöffnet")?;
             s.ensure_loaded(p).map_err(|e| e.to_string())?;
             let find = |id: &str| find_symbol(ctx.libs, id);
-            let f: Vec<Value> = crate::standard::check_with(&std, s, &find)
+            let found: Vec<crate::standard::StdFinding> = crate::standard::check_with(&std, s, &find).into_iter().filter(|f| f.page == p).collect();
+            let f: Vec<Value> = found
                 .into_iter()
-                .filter(|f| f.page == p)
-                .map(|f| json!({"rule": f.rule.name(), "text": f.text, "fixable": matches!(f.fix, Some(crate::standard::StdFix::Styles { .. }) | Some(crate::standard::StdFix::Moves { .. }) | Some(crate::standard::StdFix::SymbolStyle { .. })), "handles": f.objs}))
+                .map(|f| {
+                    let handles: Vec<u64> = f.objs.iter().map(|i| msformat::model::handle(*i)).collect();
+                    json!({"rule": f.rule.name(), "text": f.text, "fixable": matches!(f.fix, Some(crate::standard::StdFix::Styles { .. }) | Some(crate::standard::StdFix::Moves { .. }) | Some(crate::standard::StdFix::SymbolStyle { .. })), "handles": handles})
+                })
                 .collect();
             let n = f.len();
             Ok((
@@ -293,12 +298,9 @@ pub fn run_tool(ctx: &mut ToolCtx, name: &str, input: &Value) -> ToolResult {
                 return Ok((json!({"applied": 0}), "Standard: nichts zu korrigieren".into()));
             }
             let (n, errors) = crate::standard::apply_fixes_with(s, &fixes, &crate::standard::follow_route, true, &find).map_err(|e| e.to_string())?;
-            if let Some(p) = ctx.proposal.as_mut() {
-                p.modified += n;
-            }
             ctx.changed = true;
             ctx.clear_selection = true;
-            Ok((json!({"applied": n, "not_applied": errors, "note": "Handles können sich verschoben haben. get_page erneut lesen."}), format!("Standard angewendet: {n} Änderungen")))
+            Ok((json!({"applied": n, "not_applied": errors, "note": "Ersetzte Symbole haben neue Handles, die übrigen bleiben gültig."}), format!("Standard angewendet: {n} Änderungen")))
         }
         "place_symbol" => {
             ctx.ensure_proposal()?;
@@ -334,12 +336,13 @@ pub fn run_tool(ctx: &mut ToolCtx, name: &str, input: &Value) -> ToolResult {
             let tag = tag.map(|t| if t.starts_with(['-', '=', '+']) { t } else { s.tag_text(&t) });
             let range = s.place_symbol(page, &sym, [x, y], tag.as_deref()).ok_or("Symbol konnte nicht platziert werden")?;
             let doc = s.doc(page).ok_or("Blatt nicht gefunden")?;
-            let dev = msformat::model::sheet(doc).devices.into_iter().find(|d| d.first == range.start).ok_or("Symbol konnte nicht platziert werden")?;
+            let m = msformat::model::sheet(doc);
+            let dev = m.devices.iter().find(|d| range.first() == Some(&d.id)).cloned().ok_or("Symbol konnte nicht platziert werden")?;
             let pins: Vec<Value> = dev.pins.iter().map(|p| json!({"text": p.name, "x": r1(p.at[0]), "y": r1(p.at[1])})).collect();
             let (ken, bb) = (dev.tag(), dev.bbox);
             ctx.changed = true;
             let line = format!("{} {} platziert ({}, {})", info.id, ken, x, y);
-            let mut v = json!({"handle": range.start, "tag": ken, "bbox": bb.map(|b| b.map(r1)), "pins": pins});
+            let mut v = json!({"handle": msformat::model::handle(dev.id), "tag": ken, "bbox": bb.map(|b| b.map(r1)), "pins": pins});
             if let Some(m) = moved {
                 v["moved"] = json!(m);
             }
@@ -400,68 +403,53 @@ pub fn run_tool(ctx: &mut ToolCtx, name: &str, input: &Value) -> ToolResult {
         }
         "set_device_tag" => {
             ctx.ensure_proposal()?;
-            let handle = input.get("handle").and_then(|h| h.as_u64()).ok_or("Parameter 'handle' fehlt")? as usize;
+            let handle = input.get("handle").and_then(|h| h.as_u64()).ok_or("Parameter 'handle' fehlt")?;
             let tag = text_of(input, "tag")?;
             let s = ctx.session.as_mut().ok_or("Kein Dokument geöffnet")?;
             let tag = if tag.starts_with(['-', '=', '+']) { tag } else { s.tag_text(&tag) };
             let doc = s.doc(page).ok_or("Blatt nicht gefunden")?;
             let m = msformat::model::sheet(doc);
-            let dev = m.device_of(handle).ok_or("Handle ist kein Gerät")?;
-            let idx = dev.text(&kxmodel::Field::Tag).map(|t| t.obj).ok_or("Gerät hat kein Kennzeichenfeld")?;
-            s.set_object_text(page, idx, &tag);
+            let dev = msformat::model::from_handle(handle).and_then(|id| m.device_of(id)).ok_or("Handle ist kein Gerät")?;
+            let id = dev.text(&kxmodel::Field::Tag).map(|t| t.id).ok_or("Gerät hat kein Kennzeichenfeld")?;
+            s.set_object_text(page, id, &tag);
             ctx.changed = true;
             Ok((json!({"ok": true}), format!("Kennzeichen {tag}")))
         }
         "delete_objects" => {
             ctx.ensure_proposal()?;
-            let handles = handles_of(ctx.session.as_ref(), page, input)?;
+            let handles = ids_of(ctx.session.as_ref(), page, input)?;
             let s = ctx.session.as_mut().ok_or("Kein Dokument geöffnet")?;
             let before = s.doc(page).map(|d| d.objects.len()).unwrap_or(0);
-            let all = s.expand_groups(page, &handles);
-            let base_len = ctx.proposal.as_ref().map(|p| p.base_len).unwrap_or(0);
-            let new_before = before.saturating_sub(base_len);
-            let new_removed = all.iter().filter(|i| **i >= base_len).count();
-            let s = ctx.session.as_mut().unwrap();
             s.delete_objects(page, &handles);
             let after = s.doc(page).map(|d| d.objects.len()).unwrap_or(0);
-            // new objects stay at the end: keep the green highlight on them
-            if let Some(p) = ctx.proposal.as_mut() {
-                p.base_len = after.saturating_sub(new_before.saturating_sub(new_removed));
-                p.removed += before.saturating_sub(after).saturating_sub(new_removed);
-            }
             ctx.clear_selection = true;
             ctx.changed = true;
             let n = before.saturating_sub(after);
-            Ok((json!({"removed_objects": n, "note": "Handles haben sich verschoben. Vor weiteren Änderungen get_page erneut aufrufen."}), format!("{} gelöscht ({n} Objekte)", handles.len())))
+            Ok((json!({"removed_objects": n}), format!("{} gelöscht ({n} Objekte)", handles.len())))
         }
         "move_objects" => {
             ctx.ensure_proposal()?;
-            let handles = handles_of(ctx.session.as_ref(), page, input)?;
+            let handles = ids_of(ctx.session.as_ref(), page, input)?;
             let (dx, dy) = (num(input, "dx")?, num(input, "dy")?);
             let grid = ctx.grid;
             let (dx, dy) = ((dx / grid).round() * grid, (dy / grid).round() * grid);
             let s = ctx.session.as_mut().ok_or("Kein Dokument geöffnet")?;
             let all = s.expand_groups(page, &handles);
             s.move_objects(page, &all, dx, dy);
-            if let Some(p) = ctx.proposal.as_mut() {
-                p.modified += handles.len();
-            }
             ctx.changed = true;
             Ok((json!({"ok": true, "dx": dx, "dy": dy}), format!("{} verschoben ({dx}, {dy})", handles.len())))
         }
         "set_text" => {
             ctx.ensure_proposal()?;
-            let handle = input.get("handle").and_then(|h| h.as_u64()).ok_or("Parameter 'handle' fehlt")? as usize;
+            let h = input.get("handle").and_then(|h| h.as_u64()).ok_or("Parameter 'handle' fehlt")?;
             let text = text_of(input, "text")?;
             let s = ctx.session.as_mut().ok_or("Kein Dokument geöffnet")?;
-            let o = s.doc(page).and_then(|d| d.objects.get(handle)).ok_or("Handle gibt es nicht")?;
+            let doc = s.doc(page).ok_or("Blatt nicht gefunden")?;
+            let (id, o) = msformat::model::from_handle(h).and_then(|id| Some((id, doc.obj(id)?))).ok_or_else(|| format!("Handle {h} gibt es auf Blatt {page} nicht"))?;
             if o.is_locked() || o.text().is_none() {
                 return Err("Das ist kein änderbarer Text (Formularteile sind gesperrt)".into());
             }
-            s.set_object_text(page, handle, &text);
-            if let Some(p) = ctx.proposal.as_mut() {
-                p.modified += 1;
-            }
+            s.set_object_text(page, id, &text);
             ctx.changed = true;
             Ok((json!({"ok": true}), format!("Text geändert: „{}“", text.replace('\n', " "))))
         }
@@ -491,10 +479,8 @@ pub fn run_tool(ctx: &mut ToolCtx, name: &str, input: &Value) -> ToolResult {
             let mut doc = s.doc(like).ok_or("Blatt nicht gefunden")?.clone();
             doc.objects.retain(|o| o.is_locked());
             s.add_page_doc(num, doc, &title).map_err(|e| e.to_string())?;
-            let base_len = s.doc(num).map(|d| d.objects.len()).unwrap_or(0);
             if let Some(p) = ctx.proposal.as_mut() {
                 p.page = num;
-                p.base_len = base_len;
             }
             ctx.page = num;
             ctx.switched_page = Some(num);
@@ -537,15 +523,12 @@ pub fn run_tool(ctx: &mut ToolCtx, name: &str, input: &Value) -> ToolResult {
             let have: Vec<i64> = list.iter().map(|p| p.0).collect();
             let map = msformat::session::pages::copy_targets(&have, &src, input.get("start").and_then(|v| v.as_i64()))?;
             let n = s.copy_pages(&map, &swaps).map_err(|e| e.to_string())?;
-            let boxes: usize = map
-                .iter()
-                .map(|(_, p)| s.doc(*p).map(|d| msformat::model::sheet(d).devices.iter().filter(|x| x.code.role == kxmodel::Role::Linked && x.code.family == "Abb").count()).unwrap_or(0))
-                .sum();
+            let boxes: usize =
+                map.iter().map(|(_, p)| s.doc(*p).map(|d| msformat::model::sheet(d).devices.iter().filter(|x| x.role == kxmodel::Role::Linked && x.class.is_reference()).count()).unwrap_or(0)).sum();
             let first = map[0].1;
             if let Some(p) = ctx.proposal.as_mut() {
                 p.copied.extend(map.iter().copied());
                 p.page = first;
-                p.base_len = 0;
             }
             ctx.page = first;
             ctx.switched_page = Some(first);
@@ -578,12 +561,8 @@ pub fn run_tool(ctx: &mut ToolCtx, name: &str, input: &Value) -> ToolResult {
             }
             let rest: Vec<i64> = s.page_list().iter().map(|p| p.0).collect();
             let at = rest.iter().copied().find(|n| *n > list[0]).or(rest.last().copied()).unwrap_or(1);
-            if let Some(p) = ctx.proposal.as_mut() {
-                if list.contains(&p.page) {
-                    p.page = at;
-                    p.base_len = s.doc(at).map(|d| d.objects.len()).unwrap_or(0);
-                }
-                p.removed += list.len();
+            if let Some(p) = ctx.proposal.as_mut().filter(|p| list.contains(&p.page)) {
+                p.page = at;
             }
             if list.contains(&ctx.page) {
                 ctx.page = at;
@@ -619,7 +598,8 @@ pub fn run_tool(ctx: &mut ToolCtx, name: &str, input: &Value) -> ToolResult {
                 ));
             }
             let s = ctx.session.as_mut().ok_or("Kein Dokument geöffnet")?;
-            let handle = s.add_text(page, [x, y], &text, size).ok_or("Text konnte nicht gesetzt werden")?;
+            let id = s.add_text(page, [x, y], &text, size).ok_or("Text konnte nicht gesetzt werden")?;
+            let handle = msformat::model::handle(id);
             ctx.changed = true;
             Ok((json!({"handle": handle, "text": text}), format!("Link {}", label.unwrap_or(&url))))
         }
@@ -703,15 +683,15 @@ pub fn run_tool(ctx: &mut ToolCtx, name: &str, input: &Value) -> ToolResult {
             let mut fixes: Vec<crate::standard::StdFix> = Vec::new();
             let mut changed: Vec<Value> = Vec::new();
             for t in &targets {
-                let Some(doc) = s.doc(*t) else { continue };
-                for f in crate::standard::check_page(&std, *t, doc, &|_| None, &|_| String::new()) {
+                let (Some(doc), Some(m)) = (s.doc(*t), s.model(*t)) else { continue };
+                for f in crate::standard::check_page(&std, *t, doc, &m, &|_| None, &|_| String::new()) {
                     if let Some(fix @ crate::standard::StdFix::Styles { .. }) = f.fix {
                         changed.push(json!({"page": t, "what": f.text, "objects": f.objs.len()}));
                         fixes.push(fix);
                     }
                 }
                 if texts && !free_model.is_empty() {
-                    let mut changes: Vec<(usize, msformat::style::Attr, String)> = Vec::new();
+                    let mut changes: Vec<(kxmodel::ElementId, msformat::style::Attr, String)> = Vec::new();
                     let (mut n, mut left) = (0, 0);
                     for (i, pos, sz, face, font) in free_texts_at(doc) {
                         // Gegenstück: der nächste freie Text des Vorbilds, höchstens 60 pt entfernt
@@ -750,7 +730,7 @@ pub fn run_tool(ctx: &mut ToolCtx, name: &str, input: &Value) -> ToolResult {
             }
             // nur Neues: was der Vorschlag auf seinem Blatt gezeichnet hat (Bestehendes behält sein Aussehen)
             if input.get("only_new").and_then(|v| v.as_bool()).unwrap_or(false) {
-                if let Some((pp, from)) = ctx.proposal.as_ref().map(|p| (p.page, p.base_len)) {
+                if let Some((pp, from)) = ctx.proposal.as_ref().map(|p| (p.page, p.new_from(s, p.page))) {
                     for f in fixes.iter_mut() {
                         if let crate::standard::StdFix::Styles { page, changes } = f {
                             if *page == pp {
@@ -772,9 +752,6 @@ pub fn run_tool(ctx: &mut ToolCtx, name: &str, input: &Value) -> ToolResult {
                 return Ok((json!({"applied": 0, "model": model, "left": changed, "note": note}), format!("Stil wie Blatt {like}: nichts zu ändern")));
             }
             let n = crate::standard::apply_fixes(s, &fixes, &crate::standard::follow_route, true).map_err(|e| e.to_string())?;
-            if let Some(p) = ctx.proposal.as_mut() {
-                p.modified += n;
-            }
             ctx.changed = true;
             Ok((
                 json!({"applied": n, "like_page": like, "pages": targets, "model": model, "changed": changed, "note": "model = was das Vorbild hat, changed = was auf welchem Blatt angeglichen wurde. Nenne dem Nutzer die Grössen."}),
@@ -783,7 +760,7 @@ pub fn run_tool(ctx: &mut ToolCtx, name: &str, input: &Value) -> ToolResult {
         }
         "set_style" => {
             ctx.ensure_proposal()?;
-            let handles = handles_of(ctx.session.as_ref(), page, input)?;
+            let ids = ids_of(ctx.session.as_ref(), page, input)?;
             let size = input.get("size").and_then(|v| v.as_f64());
             let bold = input.get("bold").and_then(|v| v.as_bool());
             let font = input.get("font").and_then(|v| v.as_str()).map(str::trim).filter(|f| !f.is_empty()).map(String::from);
@@ -798,29 +775,29 @@ pub fn run_tool(ctx: &mut ToolCtx, name: &str, input: &Value) -> ToolResult {
             let doc = s.doc(page).ok_or("Blatt nicht gefunden")?;
             // Ziele: ein Text selbst, oder bei einem Gerät seine Texte (alle, oder nur die Art `kind`)
             let m = msformat::model::sheet(doc);
-            let face = |i: usize| doc.objects[i].style.tface();
-            let wanted = |field: &kxmodel::Field| kind.as_ref().is_none_or(|k| field.code().eq_ignore_ascii_case(k));
-            let mut targets: Vec<(usize, i32)> = Vec::new();
-            let add = |i: usize, targets: &mut Vec<(usize, i32)>| {
-                if !targets.iter().any(|t| t.0 == i) {
-                    targets.push((i, face(i)));
+            let wanted = |field: &kxmodel::Field| kind.as_ref().is_none_or(|k| msformat::model::field_kind(field).eq_ignore_ascii_case(k));
+            let mut ids_to: Vec<kxmodel::ElementId> = Vec::new();
+            let add = |i: kxmodel::ElementId, to: &mut Vec<kxmodel::ElementId>| {
+                if !to.contains(&i) {
+                    to.push(i);
                 }
             };
-            for h in handles {
-                match m.device_of(h) {
+            for id in ids {
+                match m.device_of(id) {
                     Some(d) => {
                         // ein Text des Geräts selbst (nicht ein Anschluss), ohne Textart: nur er; sonst die Texte des Geräts
-                        let own = d.texts.iter().find(|t| t.obj == h && t.field != kxmodel::Field::Pin && !t.text.trim().is_empty());
+                        let own = d.texts.iter().find(|t| t.id == id && t.field != kxmodel::Field::Pin && !t.text.trim().is_empty());
                         match own {
-                            Some(t) if kind.is_none() => add(t.obj, &mut targets),
-                            _ => d.texts.iter().filter(|t| !t.text.trim().is_empty() && wanted(&t.field)).for_each(|t| add(t.obj, &mut targets)),
+                            Some(t) if kind.is_none() => add(t.id, &mut ids_to),
+                            _ => d.texts.iter().filter(|t| !t.text.trim().is_empty() && wanted(&t.field)).for_each(|t| add(t.id, &mut ids_to)),
                         }
                     }
                     // ein freier Text (eine Textart gilt nur für Gerätetexte)
-                    None if kind.is_none() && m.texts.iter().any(|t| t.obj == h && !t.text.trim().is_empty()) => add(h, &mut targets),
+                    None if kind.is_none() && m.texts.iter().any(|t| t.id == id && !t.text.trim().is_empty()) => add(id, &mut ids_to),
                     None => {}
                 }
             }
+            let targets: Vec<(kxmodel::ElementId, i32)> = ids_to.iter().map(|id| (*id, doc.obj(*id).map_or(0, |o| o.style.tface()))).collect();
             if targets.is_empty() {
                 return Err("Unter diesen Handles ist kein Text. Texte der Geräte erreichst du über das Handle des Geräts (mit 'kind', z. B. 'sKen' für Kennzeichen).".into());
             }
@@ -836,9 +813,6 @@ pub fn run_tool(ctx: &mut ToolCtx, name: &str, input: &Value) -> ToolResult {
                 }
             }
             let n = targets.len();
-            if let Some(p) = ctx.proposal.as_mut() {
-                p.modified += n;
-            }
             ctx.changed = true;
             Ok((json!({"changed_texts": n}), format!("Schrift geändert ({n} Texte)")))
         }
@@ -847,8 +821,9 @@ pub fn run_tool(ctx: &mut ToolCtx, name: &str, input: &Value) -> ToolResult {
 }
 
 /// Freie Texte eines Blatts (nicht gesperrt, nicht leer, nicht Teil eines Geräts): Handle, Ort, Grösse, Schnitt, Schriftart.
-fn free_texts_at(doc: &msformat::doc::Doc) -> Vec<(usize, [f64; 2], f64, i32, String)> {
-    msformat::model::sheet(doc).texts.into_iter().filter(|t| !t.text.trim().is_empty()).map(|t| (t.obj, t.at, t.size, doc.objects[t.obj].style.tface(), t.font)).collect()
+fn free_texts_at(doc: &msformat::doc::Doc) -> Vec<(kxmodel::ElementId, [f64; 2], f64, i32, String)> {
+    let m = msformat::model::sheet(doc);
+    m.texts.iter().filter(|t| !t.text.trim().is_empty()).map(|t| (t.id, t.at, t.size, doc.obj(t.id).map_or(0, |o| o.style.tface()), t.font.clone())).collect()
 }
 
 fn free_texts(doc: &msformat::doc::Doc) -> Vec<([f64; 2], f64, i32, String)> {
@@ -864,7 +839,7 @@ fn style_summary(doc: &msformat::doc::Doc, page: i64) -> Value {
     let m = msformat::model::sheet(doc);
     let mut add = |key: String, size: f64, bold: bool, font: &str| *texts.entry(key).or_default().entry(((size * 100.0).round() as i64, bold, font.to_string())).or_default() += 1;
     for t in m.devices.iter().flat_map(|d| d.texts.iter()).filter(|t| !t.text.trim().is_empty()) {
-        let code = t.field.code();
+        let code = msformat::model::field_kind(&t.field);
         if crate::standard::TEXT_KINDS.iter().any(|k| k.0 == code) {
             add(code, t.size, t.bold, &t.font);
         }
@@ -911,18 +886,18 @@ fn within_paper(session: Option<&Session>, page: i64, x: f64, y: f64) -> Result<
     Ok(())
 }
 
-/// Validated object handles of a page (`handles: [..]`); form parts refused.
-fn handles_of(session: Option<&Session>, page: i64, input: &Value) -> Result<Vec<usize>, String> {
+/// Elemente zu den Handles der KI (`handles: [..]`, feste Kennungen aus `get_page`); Formularteile abgelehnt.
+fn ids_of(session: Option<&Session>, page: i64, input: &Value) -> Result<Vec<kxmodel::ElementId>, String> {
     let arr = input.get("handles").and_then(|h| h.as_array()).ok_or("Parameter 'handles' fehlt")?;
-    let doc = session.and_then(|s| s.doc(page)).ok_or("Blatt nicht gefunden")?;
+    let m = session.and_then(|s| s.model(page)).ok_or("Blatt nicht gefunden")?;
     let mut v = Vec::new();
     for h in arr {
-        let i = h.as_u64().ok_or("Handles sind ganze Zahlen")? as usize;
-        let o = doc.objects.get(i).ok_or_else(|| format!("Handle {i} gibt es nicht (get_page neu lesen)"))?;
-        if o.is_locked() {
-            return Err(format!("Handle {i} ist ein gesperrtes Formularteil und darf nicht geändert werden"));
+        let h = h.as_u64().ok_or("Handles sind ganze Zahlen")?;
+        let id = msformat::model::from_handle(h).filter(|id| m.has(*id)).ok_or_else(|| format!("Handle {h} gibt es auf Blatt {page} nicht (gelöscht oder von einem anderen Blatt)"))?;
+        if m.is_form(id) {
+            return Err(format!("Handle {h} ist ein gesperrtes Formularteil und darf nicht geändert werden"));
         }
-        v.push(i);
+        v.push(id);
     }
     if v.is_empty() {
         return Err("Keine Handles angegeben".into());

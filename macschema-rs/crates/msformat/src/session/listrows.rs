@@ -60,6 +60,13 @@ pub fn terminal_of(p: &Project, kle: &crate::raw::Record) -> Option<(String, Str
     Some((strip.trim().to_string(), num.trim().to_string()))
 }
 
+/// Die Klemme (ihre Darstellung, `kle`) eines `Kle`-Eintrags; `None` ohne Eintrag oder Klemme.
+pub fn terminal_placement(p: &Project, entry: i64) -> Option<kxmodel::PlacementId> {
+    let rec = p.main.section("KLEMMEN")?.records().find(|r| rec_index(r) == entry)?;
+    let kle = rec.get("kle").and_then(|l| crate::num::parse_nums(l.value()).first().copied())? as i64;
+    (kle > 0).then(|| crate::devices::placement_id(kle))
+}
+
 /// `Kle`-Indizes des Projekts in der gewünschten Reihenfolge.
 pub fn terminal_entries(p: &Project, order: TerminalOrder) -> Vec<i64> {
     let Some(sec) = p.main.section("KLEMMEN") else { return vec![] };

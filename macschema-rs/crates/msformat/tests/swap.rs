@@ -46,9 +46,9 @@ fn swap_motor_keeps_tag_and_wires() {
     let before_findings = s.check();
     assert!(before_findings.is_empty());
     let i = tag_group(&s, 11, "-M1");
-    let r = s.swap_symbol(11, i, other).unwrap();
+    let r = s.swap_symbol(11, eid(&s, 11, i), other).unwrap();
     let doc = s.doc(11).unwrap();
-    let tags: Vec<String> = doc.objects[r.clone()].iter().filter(|o| o.raw_kind() == "sKen").filter_map(|o| o.text()).collect();
+    let tags: Vec<String> = doc.objs(&r).into_iter().filter(|o| o.raw_kind() == "sKen").filter_map(|o| o.text()).collect();
     assert_eq!(tags, vec!["-M1".to_string()], "tag kept");
     s.save().unwrap();
     verify(&dir, 0);
@@ -66,7 +66,7 @@ fn swap_motor_keeps_tag_and_wires() {
     s3.ensure_loaded(11).unwrap();
     let i = tag_group(&s3, 11, "-M1");
     let contactor = lib_symbols("MKon_K").remove(0);
-    assert!(s3.swap_symbol(11, i, &contactor).is_err());
+    assert!(s3.swap_symbol(11, eid(&s3, 11, i), &contactor).is_err());
 }
 
 #[test]
@@ -104,11 +104,11 @@ fn swap_contactor_coil_keeps_contacts() {
     // a coil with fewer contacts than are assigned is refused, nothing changes
     let fewer = coils.iter().find(|c| c.id() != old_sign.trim() && msformat::session::xref::library_slots(c).len() < 4).unwrap();
     let n0 = s.doc(12).unwrap().objects.len();
-    assert!(s.swap_symbol(12, i, fewer).is_err());
+    assert!(s.swap_symbol(12, eid(&s, 12, i), fewer).is_err());
     assert_eq!(s.doc(12).unwrap().objects.len(), n0, "refused before anything was changed");
     // the same symbol again: fresh Sym, same tag, contacts re-linked
     let same = coils.iter().find(|c| c.id() == old_sign.trim()).unwrap();
-    match s.swap_symbol(12, i, same) {
+    match s.swap_symbol(12, eid(&s, 12, i), same) {
         Ok(_) => {}
         Err(e) => panic!("{e}"),
     }
@@ -123,14 +123,14 @@ fn paste_gets_new_tags() {
     let mut s = Session::open(&dir).unwrap();
     s.ensure_loaded(11).unwrap();
     let i = tag_group(&s, 11, "-M1");
-    let clip = s.copy(11, &[i]).unwrap();
+    let clip = s.copy(11, &[eid(&s, 11, i)]).unwrap();
     let r = s.paste(11, &clip, 0.0, -150.0).unwrap();
     // plain paste keeps the tag (EWF behaviour)
-    let t0: Vec<String> = s.doc(11).unwrap().objects[r.clone()].iter().filter(|o| o.raw_kind() == "sKen").filter_map(|o| o.text()).collect();
+    let t0: Vec<String> = s.doc(11).unwrap().objs(&r).into_iter().filter(|o| o.raw_kind() == "sKen").filter_map(|o| o.text()).collect();
     assert_eq!(t0, vec!["-M1".to_string()]);
-    let n = s.retag_pasted(11, r.clone());
+    let n = s.retag_pasted(11, &r);
     assert_eq!(n, 1);
-    let t1: Vec<String> = s.doc(11).unwrap().objects[r.clone()].iter().filter(|o| o.raw_kind() == "sKen").filter_map(|o| o.text()).collect();
+    let t1: Vec<String> = s.doc(11).unwrap().objs(&r).into_iter().filter(|o| o.raw_kind() == "sKen").filter_map(|o| o.text()).collect();
     assert_eq!(t1, vec!["-M3".to_string()], "next free number of the letter (-M2 exists): {t1:?}");
     // the original keeps its tag
     assert!(s.doc(11).unwrap().objects.iter().any(|o| o.raw_kind() == "sKen" && o.text().as_deref() == Some("-M1")));
@@ -146,8 +146,8 @@ fn other_kind_gets_its_own_tag() {
     // a lamp (-H1, MGer_H) replaced by a motor symbol (MGer_M) of the same group: letter M, not H
     let motor = lib_symbols("MGer_M").remove(0);
     let i = tag_group(&s, 13, "-H1");
-    let r = s.swap_symbol(13, i, &motor).unwrap();
-    let t: Vec<String> = s.doc(13).unwrap().objects[r].iter().filter(|o| o.raw_kind() == "sKen").filter_map(|o| o.text()).collect();
+    let r = s.swap_symbol(13, eid(&s, 13, i), &motor).unwrap();
+    let t: Vec<String> = s.doc(13).unwrap().objs(&r).into_iter().filter(|o| o.raw_kind() == "sKen").filter_map(|o| o.text()).collect();
     assert_eq!(t.len(), 1);
     assert!(t[0].starts_with("-M"), "{t:?}");
     s.save().unwrap();
@@ -163,7 +163,7 @@ fn new_devices_follow_the_tag_profile() {
     let lamp = lib_symbols("MGer_H").remove(0);
     // DIN: letter H
     let r = s.place_symbol(13, &lamp, [1000.0, 300.0], None).unwrap();
-    let t = |s: &Session, r: std::ops::Range<usize>| s.doc(13).unwrap().objects[r].iter().find(|o| o.raw_kind() == "sKen").and_then(|o| o.text()).unwrap();
+    let t = |s: &Session, r: Vec<kxmodel::ElementId>| s.doc(13).unwrap().objs(&r).into_iter().find(|o| o.raw_kind() == "sKen").and_then(|o| o.text()).unwrap();
     assert!(t(&s, r).starts_with("-H"));
     // IEC 81346-2: PF, numbered per code
     s.tag_profile = Profile::Iec81346_2009;
@@ -178,4 +178,9 @@ fn new_devices_follow_the_tag_profile() {
     assert_eq!(t(&s, rq), "-QA1");
     s.save().unwrap();
     verify(&dir, 0);
+}
+
+/// Kennung des Objekts an Platz `i` (die Tests zählen Plätze).
+fn eid(s: &msformat::session::Session, page: i64, i: usize) -> kxmodel::ElementId {
+    kxmodel::ElementId::from_u32(s.doc(page).unwrap().ids()[i])
 }

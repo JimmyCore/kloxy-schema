@@ -79,7 +79,7 @@ fn befehlsargumente_mit_nan_und_inf_werden_abgelehnt_und_aendern_nichts() {
     // Auswahl, damit Befehle, die eine brauchen, nicht schon daran scheitern
     let doc = w.session.as_ref().unwrap().doc(page).unwrap();
     let sym = (0..doc.objects.len()).find(|i| doc.objects[*i].raw_kind() == "Symb").expect("Symb");
-    w.selection = vec![sym];
+    w.set_sel(vec![sym]);
     let typ = msproject::typical::all().first().expect("Typical").id;
     for bad in BAD {
         for (id, arg) in [
@@ -277,7 +277,7 @@ fn prinzip_beschriftungen_gehoeren_zum_rueckgaengig_schritt() {
     // Symbol wählen: das Gerät mit seiner Nummer
     let doc = w.session.as_ref().unwrap().doc(page).unwrap();
     let sym = (0..doc.objects.len()).find(|i| doc.objects[*i].raw_kind() == "Symb").expect("Symb");
-    w.selection = vec![sym];
+    w.set_sel(vec![sym]);
     let labels = |w: &Workspace| w.kp.as_ref().unwrap().plant.princ_labels.len();
     let r = exec_arg(&mut w, "pr.assign", Some("aks=H12.PU001"));
     assert!(r.ok, "{}", r.message);
@@ -291,7 +291,7 @@ fn prinzip_beschriftungen_gehoeren_zum_rueckgaengig_schritt() {
     assert!(w.redo());
     assert_eq!(labels(&w), 1);
     // Entfernen und zurück
-    w.selection = vec![sym];
+    w.set_sel(vec![sym]);
     let r = exec_arg(&mut w, "pr.assign", Some("aktion=entfernen"));
     assert!(r.ok, "{}", r.message);
     assert_eq!(labels(&w), 0);

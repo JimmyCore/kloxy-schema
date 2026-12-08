@@ -29,15 +29,17 @@ fn rows_show_where_a_device_is_represented_and_what_is_missing() {
     let r = s.place_symbol(50, &load(&elk, "ETR016"), [400.0, 400.0], None).unwrap();
     let (sp, st, sty) = {
         let d = s.doc(50).unwrap();
-        let pins: Vec<[f64; 2]> = r.clone().filter(|i| d.objects[*i].raw_kind() == "sAns").filter_map(|i| d.objects[i].raw_nums("pt")).map(|v| [v[0], v[1]]).collect();
-        (pins, r.clone().find(|i| d.objects[*i].raw_kind() == "sTx1").unwrap(), r.clone().find(|i| d.objects[*i].raw_kind() == "sTyp").unwrap())
+        let pins: Vec<[f64; 2]> = d.objs(&r).into_iter().filter(|o| o.raw_kind() == "sAns").filter_map(|o| o.raw_nums("pt")).map(|v| [v[0], v[1]]).collect();
+        let find = |k: &str| r.iter().copied().find(|i| d.obj(*i).unwrap().raw_kind() == k).unwrap();
+        (pins, find("sTx1"), find("sTyp"))
     };
     s.set_object_text(50, st, "L01.TF21");
     s.set_object_text(50, sty, "NTC10");
     let rb = s.place_symbol(50, &load(&elk, "ETD013"), [400.0, 800.0], None).unwrap();
     let (bp, btx) = {
         let d = s.doc(50).unwrap();
-        (d.objects[rb.clone().find(|i| d.objects[*i].raw_kind() == "sAns").unwrap()].raw_nums("pt").unwrap(), rb.clone().find(|i| d.objects[*i].raw_kind() == "sTx1").unwrap())
+        let o = d.objs(&rb).into_iter().find(|o| o.raw_kind() == "sAns").unwrap();
+        (o.raw_nums("pt").unwrap(), rb.iter().copied().find(|i| d.obj(*i).unwrap().raw_kind() == "sTx1").unwrap())
     };
     s.set_object_text(50, btx, "L01.TF21.MW01");
     let top = sp.iter().copied().fold(sp[0], |a, b| if b[1] > a[1] { b } else { a });
@@ -49,7 +51,7 @@ fn rows_show_where_a_device_is_represented_and_what_is_missing() {
     let rp = s.place_symbol(50, &load(&hlk, "KTM003"), [200.0, 600.0], None).unwrap();
     let pump = {
         let d = s.doc(50).unwrap();
-        rp.filter_map(|i| (d.objects[i].raw_kind() == "Symb").then(|| d.objects[i].raw_int("sym")).flatten()).next().unwrap()
+        d.objs(&rp).into_iter().find_map(|o| (o.raw_kind() == "Symb").then(|| o.raw_int("sym")).flatten()).map(msformat::devices::placement_id).unwrap()
     };
     let mut plant = PlantModel::default();
     plant.add_numbered("L01", "PU", "001", "Heizgruppenpumpe", "", 0, Map::new()).unwrap();
@@ -122,7 +124,7 @@ fn rows_show_where_a_device_is_represented_and_what_is_missing() {
     assert!(after.iter().any(|r| r.title.starts_with("TF021") && r.suggest.ends_with("TF021")), "{after:#?}");
     assert!(after.iter().any(|r| r.title.starts_with("PU001")), "{after:#?}");
     // the pump symbol of the diagram itself is still on the sheet
-    assert!(s.doc(50).unwrap().objects.iter().any(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(pump)));
+    assert!(s.doc(50).unwrap().objects.iter().any(|o| o.raw_kind() == "Symb" && o.raw_int("sym").map(msformat::devices::placement_id) == Some(pump)));
 }
 
 #[test]
@@ -135,10 +137,10 @@ fn cabinet_mark_follows_the_cabinet_list() {
     let orts = s.cabinet_orts();
     let Some(ort) = orts.first().cloned() else { return };
     // the devices of the cabinet list are in the cabinet
-    let listed: Vec<i64> = {
+    let listed: Vec<kxmodel::PlacementId> = {
         let p = s.project().unwrap();
         let bx = p.main.section("CABINET").unwrap().records().find(|r| r.head_value().trim() == ort).unwrap();
-        bx.lines.iter().filter(|l| l.key() == b"sym").filter_map(|l| l.value_str().trim().parse().ok()).collect()
+        bx.lines.iter().filter(|l| l.key() == b"sym").filter_map(|l| l.value_str().trim().parse().ok()).map(msformat::devices::placement_id).collect()
     };
     assert!(!listed.is_empty());
     let mut found = 0;
@@ -150,18 +152,19 @@ fn cabinet_mark_follows_the_cabinet_list() {
     }
     assert!(found > 0, "no device of the list has an Ort of its own");
     // a device of the project that is not in the list is not listed
-    let other = {
-        let p = s.project().unwrap();
-        p.symbols().map(msformat::project::rec_index).find(|i| !listed.contains(i) && cabinet_of(&s, *i).is_some_and(|c| c.ort == ort))
-    };
+    let other = s.devices().placements().iter().map(|p| p.id).find(|i| !listed.contains(i) && cabinet_of(&s, *i).is_some_and(|c| c.ort == ort));
     if let Some(o) = other {
         let c = cabinet_of(&s, o).unwrap();
         assert!(!c.listed || c.sym != o);
     }
     // a row is expected in the cabinet only when the Ort has a view; "no cabinet" shows only then
-    let row = NavRow { cabinet: vec![CabRef { sym: 1, ort: "X".into(), view: None, listed: false }], electrical: vec![DevRef { page: 1, sym: 1, tag: String::new() }], ..Default::default() };
+    let row = NavRow {
+        cabinet: vec![CabRef { sym: msformat::devices::placement_id(1), ort: "X".into(), view: None, listed: false }],
+        electrical: vec![DevRef { page: 1, sym: msformat::devices::placement_id(1), tag: String::new() }],
+        ..Default::default()
+    };
     assert!(!row.cabinet_expected() && !NavFilter::NoCabinet.keeps(&row));
-    let row2 = NavRow { cabinet: vec![CabRef { sym: 1, ort: "X".into(), view: Some((2, 0)), listed: false }], ..row };
+    let row2 = NavRow { cabinet: vec![CabRef { sym: msformat::devices::placement_id(1), ort: "X".into(), view: Some((2, kxmodel::ElementId::from_u32(1))), listed: false }], ..row };
     assert!(row2.cabinet_expected() && NavFilter::NoCabinet.keeps(&row2) && !row2.has_cabinet());
 }
 

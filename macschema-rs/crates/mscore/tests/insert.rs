@@ -63,8 +63,7 @@ fn select_device(w: &mut Workspace, page: i64, tag: &str) {
         .into_iter()
         .find(|(a, b)| doc.objects[*a..=*b].iter().any(|o| o.raw_kind() == "sKen" && o.text().as_deref() == Some(tag)))
         .unwrap_or_else(|| panic!("{tag} nicht auf Blatt {page}"));
-    w.selection = (a..=b).collect();
-    w.sel_page = page;
+    w.select(page, (a..=b).collect::<Vec<usize>>());
 }
 
 #[test]
@@ -182,7 +181,7 @@ fn date_text_opens_text_tool_or_inserts_at_a_point() {
     assert!(r.ok, "{}", r.message);
     assert_eq!(count(&w, page), n0 + 1);
     let doc = w.session.as_ref().unwrap().doc(page).unwrap();
-    assert_eq!(doc.objects[w.selection[0]].text().as_deref(), Some(d.as_str()));
+    assert_eq!(doc.objects[w.sel()[0]].text().as_deref(), Some(d.as_str()));
     assert!(exec(&mut w, "edit.undo").ok);
     assert_eq!(bytes(&mut w, page), b0);
     assert!(!insert::insert_date(&mut w, Some("abc")).ok);
@@ -226,13 +225,13 @@ fn swap_replaces_the_device_keeping_tag_with_one_undo_step() {
     assert!(cands.len() >= 2, "{cands:?}");
     let old = {
         let doc = w.session.as_ref().unwrap().doc(11).unwrap();
-        doc.objects[w.selection[0]..=*w.selection.last().unwrap()].iter().find(|o| o.raw_kind() == "Symb").and_then(|o| o.raw_get("sign")).unwrap_or_default().trim().to_string()
+        doc.objects[w.sel()[0]..=*w.sel().last().unwrap()].iter().find(|o| o.raw_kind() == "Symb").and_then(|o| o.raw_get("sign")).unwrap_or_default().trim().to_string()
     };
     let other = cands.iter().find(|c| c.id != "ETM017" && c.id != old).unwrap();
     let r = insert::swap(&mut w, Some(&other.id));
     assert!(r.ok, "{}", r.message);
     let doc = w.session.as_ref().unwrap().doc(11).unwrap();
-    let tags: Vec<String> = w.selection.iter().filter(|i| doc.objects[**i].raw_kind() == "sKen").filter_map(|i| doc.objects[*i].text()).collect();
+    let tags: Vec<String> = w.sel().iter().filter(|i| doc.objects[**i].raw_kind() == "sKen").filter_map(|i| doc.objects[*i].text()).collect();
     assert_eq!(tags, vec!["-M1".to_string()]);
     assert_ne!(bytes(&mut w, 11), b0);
     let _ = n0;
@@ -258,7 +257,7 @@ fn swap_reports_problems_without_changing_anything() {
     assert_eq!(w.flags().can_undo, can_undo_before);
     // mehrere Geräte gewählt
     let doc = w.session.as_ref().unwrap().doc(11).unwrap();
-    w.selection = (0..doc.objects.len()).filter(|i| !doc.objects[*i].is_locked()).collect();
+    w.set_sel((0..doc.objects.len()).filter(|i| !doc.objects[*i].is_locked()).collect::<Vec<usize>>());
     assert!(!insert::swap(&mut w, Some(&contactor)).ok);
 }
 

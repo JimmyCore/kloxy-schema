@@ -33,7 +33,7 @@ use msproject::princlabel;
 #[derive(Clone, Debug, PartialEq)]
 pub struct ChainSrc {
     pub page: i64,
-    pub sym: i64,
+    pub sym: kxmodel::PlacementId,
     pub aks: String,
     /// `tx1` Anlage, `tx2` Funktion, `tx3` AKS
     pub texts: [String; 3],
@@ -161,9 +161,9 @@ pub fn pick_channel(
     use msformat::session::plcnative::parse_address;
     let station = |a: &str| parse_address(a).map(|x| x.0);
     let near = |c: &msformat::session::plcnative::NatChannel| c.boxed.as_ref().is_some_and(|b| b.page == page) || (!plant.trim().is_empty() && c.plant.trim().eq_ignore_ascii_case(plant.trim()));
-    let cards: Vec<i64> = nat.cards.iter().filter(|c| c.channels.iter().any(near)).map(|c| c.sym).collect();
+    let cards: Vec<kxmodel::PlacementId> = nat.cards.iter().filter(|c| c.channels.iter().any(near)).map(|c| c.sym).collect();
     let stations: Vec<u32> = nat.cards.iter().flat_map(|c| c.channels.iter()).filter(|c| near(c)).filter_map(|c| station(&c.address)).collect();
-    let rank = |card: i64, addr: &str| {
+    let rank = |card: kxmodel::PlacementId, addr: &str| {
         if cards.contains(&card) {
             0
         } else if station(addr).is_some_and(|s| stations.contains(&s)) {
@@ -214,14 +214,10 @@ pub fn device_letter(sign: &str, name: &str) -> Option<char> {
     }
 }
 
-fn trimmed(r: &msformat::raw::Record, key: &str) -> String {
-    r.get_str(key).map(|v| v.trim().to_string()).unwrap_or_default()
-}
-
 impl Workspace {
     /// Das Prinzip-Symbol der Kette: `prinzip=Blatt:Sym`, `aks=` (Symbol mit dieser AKS auf einem Prinzipblatt), sonst die
     /// Auswahl.
-    fn chain_symbol(&mut self, args: &[(String, String)]) -> Result<(i64, i64), String> {
+    fn chain_symbol(&mut self, args: &[(String, String)]) -> Result<(i64, kxmodel::PlacementId), String> {
         if let Some(v) = get(args, &["prinzip", "symbol"]) {
             let (a, b) = v.split_once(':').ok_or("prinzip=Blatt:Symbol (z.B. prinzip=40:41).")?;
             return Ok((a.trim().parse().map_err(|_| "Blattnummer fehlt.")?, b.trim().parse().map_err(|_| "Symbolnummer fehlt.")?));
@@ -231,14 +227,10 @@ impl Workspace {
             if let Some(l) = self.kp.as_ref().and_then(|k| k.plant.princ_labels.iter().find(|l| !l.native && l.aks.eq_ignore_ascii_case(aks))) {
                 return Ok((l.page, l.sym));
             }
-            let p = s.project().ok_or("Das braucht ein Projekt mit Blättern.")?;
-            for r in p.symbols() {
-                if trimmed(r, "tx3").eq_ignore_ascii_case(aks) {
-                    let sym = msformat::project::rec_index(r);
-                    let pg = princlabel::page_of_sym(s, sym);
-                    if pg != 0 && s.is_principle_sheet(pg) {
-                        return Ok((pg, sym));
-                    }
+            s.project().ok_or("Das braucht ein Projekt mit Blättern.")?;
+            for p in s.devices().placements() {
+                if p.text(3).eq_ignore_ascii_case(aks) && p.page != 0 && s.is_principle_sheet(p.page) {
+                    return Ok((p.page, p.id));
                 }
             }
             return Err(format!("Kein Prinzip-Symbol mit der AKS {aks}."));
@@ -257,13 +249,14 @@ impl Workspace {
         if !s.is_principle_sheet(page) {
             return Err("Das Symbol steht nicht auf einem Prinzipblatt.".into());
         }
-        if let Some(m) = s.master_sym(sym) {
-            let tag = s.tag_of_sym(m, princlabel::page_of_sym(s, m));
+        s.project().ok_or("Das braucht ein Projekt mit Blättern.")?;
+        let devs = s.devices();
+        let r = devs.placement(sym).ok_or("Symbol nicht gefunden.")?;
+        if let Some(m) = r.master {
+            let tag = s.tag_of(m, princlabel::page_of_sym_pub(s, m));
             return Err(format!("Das Symbol gehört schon zu {tag}."));
         }
-        let p = s.project().ok_or("Das braucht ein Projekt mit Blättern.")?;
-        let r = p.sym(sym).ok_or("Symbol nicht gefunden.")?;
-        if trimmed(r, "kind").starts_with('M') {
+        if r.role == kxmodel::Role::Main {
             return Err("Das ist ein Gerät, kein Prinzip-Symbol.".into());
         }
         let plant = self.kp.as_ref().map(|k| k.plant.clone()).unwrap_or_default();
@@ -272,15 +265,15 @@ impl Workspace {
             .map(|a| a.trim().to_string())
             .filter(|a| !a.is_empty())
             .or_else(|| label.map(|l| l.aks.trim().to_string()).filter(|a| !a.is_empty()))
-            .unwrap_or_else(|| trimmed(r, "tx3"));
+            .unwrap_or_else(|| r.text(3).to_string());
         // Anlage: vom Symbol, sonst von einem Gerät derselben Anlage (gleicher AKS-Anfang), sonst der Name der Anlage im
         // Projekt („Neue Anlage“: L01 = Lüftung Halle), sonst der Titel des Prinzipblatts
         let anl = aks.split('.').next().unwrap_or("").to_string();
-        let tx1 = Some(trimmed(r, "tx1"))
+        let tx1 = Some(r.text(1).to_string())
             .filter(|t| !t.is_empty())
             .or_else(|| {
                 (!anl.is_empty())
-                    .then(|| p.symbols().filter(|x| trimmed(x, "tx3").to_uppercase().starts_with(&format!("{}.", anl.to_uppercase()))).map(|x| trimmed(x, "tx1")).find(|t| !t.is_empty()))
+                    .then(|| devs.placements().iter().filter(|x| x.text(3).to_uppercase().starts_with(&format!("{}.", anl.to_uppercase()))).map(|x| x.text(1).to_string()).find(|t| !t.is_empty()))
                     .flatten()
             })
             .or_else(|| {
@@ -289,7 +282,7 @@ impl Workspace {
             })
             .or_else(|| s.page_list().into_iter().find(|x| x.0 == page).map(|x| x.1.trim().to_string()).filter(|t| !t.is_empty()))
             .unwrap_or_default();
-        let tx2 = Some(trimmed(r, "tx2")).filter(|t| !t.is_empty()).or_else(|| princlabel::aggregate_for(&plant, &aks).map(|a| a.name.trim().to_string())).unwrap_or_default();
+        let tx2 = Some(r.text(2).to_string()).filter(|t| !t.is_empty()).or_else(|| princlabel::aggregate_for(&plant, &aks).map(|a| a.name.trim().to_string())).unwrap_or_default();
         // Feldgerät
         let idx = self.book.index();
         let devs = msproject::feldabgang::field_devices(&idx);
@@ -299,12 +292,12 @@ impl Workspace {
         let device = match get(&args, &["geraet", "gerät", "device"]).map(str::trim).filter(|d| !d.is_empty()) {
             Some(d) => d.to_string(),
             None => {
-                let letter = device_letter(&trimmed(r, "sign"), &trimmed(r, "name"));
+                let letter = device_letter(&r.symbol, &r.name);
                 let pick = letter.and_then(|c| devs.iter().find(|d| d.kind.trim().ends_with(&format!("_{c}"))));
                 pick.or(devs.first()).map(|d| d.name.trim().to_string()).unwrap_or_default()
             }
         };
-        let what = if aks.is_empty() { trimmed(r, "name") } else { aks.clone() };
+        let what = if aks.is_empty() { r.name.clone() } else { aks.clone() };
         let (_, ghost) = self.start_feeder(&device)?;
         let device = self.tool.feeder.clone().unwrap_or(device);
         let plc = !get(&args, &["sps", "plc"]).is_some_and(|v| matches!(v.trim().to_lowercase().as_str(), "nein" | "no" | "0" | "aus" | "false"));
@@ -367,13 +360,13 @@ impl Workspace {
         let (_, placed) = self.place_feeder(page, &src.device, at, false)?;
         let s = self.session.as_mut().ok_or("Kein Schema geöffnet.")?;
         let dev = {
-            let d = s.doc(page).ok_or("Blatt nicht geladen.")?;
-            let p = s.project().ok_or("Kein Projekt.")?;
-            placed
-                .range
-                .clone()
-                .filter_map(|i| d.objects.get(i).filter(|o| o.raw_kind() == "Symb").and_then(|o| o.raw_int("sym")))
-                .find(|y| p.sym(*y).is_some_and(|r| trimmed(r, "kind").starts_with("MGer")))
+            let d = s.model(page).ok_or("Blatt nicht geladen.")?;
+            let devs = s.devices();
+            d.devices
+                .iter()
+                .filter(|g| placed.objects.contains(&g.symbol))
+                .filter_map(|g| g.placement)
+                .find(|y| devs.placement(*y).is_some_and(field_device))
                 .ok_or("Das Feldgerät fehlt im Abgang.")?
         };
         // Texte am Gerät: Anlage, Funktion, AKS; fehlende Felder unter die vorhandenen Texte
@@ -405,21 +398,22 @@ impl Workspace {
     fn chain_supply(&mut self, page: i64, k: f64, cores: &[(f64, String)]) -> String {
         use msproject::feldabgang::STUB;
         let Some(s) = self.session.as_mut() else { return String::new() };
-        let Some(d) = s.doc(page) else { return String::new() };
-        let Some(p) = s.project() else { return String::new() };
+        let (Some(d), Some(m)) = (s.doc(page), s.model(page)) else { return String::new() };
+        let devs = s.devices();
         let g = msformat::session::nets::page_graph(d);
         // Schienen: (y, x von, x bis, Potential)
         let mut rails: Vec<(f64, f64, f64, Option<Supply>)> = Vec::new();
-        for (i, o) in d.objects.iter().enumerate() {
-            if !msformat::session::nets::is_wire(o) {
+        for w in &m.wires {
+            let v = [w.a[0], w.a[1], w.b[0], w.b[1]];
+            if !((v[1] - v[3]).abs() < 0.01 && v[1] > k + STUB + 0.5) {
                 continue;
             }
-            let Some(v) = o.raw_nums("line").filter(|v| v.len() >= 4 && (v[1] - v[3]).abs() < 0.01 && v[1] > k + STUB + 0.5) else { continue };
-            let pot = g
-                .net_of_obj
-                .get(&i)
-                .and_then(|n| g.nets.get(*n))
-                .and_then(|net| net.pins.iter().filter(|pin| p.sym(pin.sym).is_some_and(|r| trimmed(r, "kind").starts_with("lAbb"))).find_map(|pin| supply_of(&pin.name)));
+            let pot = g.net_of_obj.get(&w.id).and_then(|n| g.nets.get(*n)).and_then(|net| {
+                net.pins
+                    .iter()
+                    .filter(|pin| devs.placement(pin.sym).is_some_and(|p| p.role == kxmodel::Role::LinkedPart && matches!(p.class, kxmodel::Class::Break | kxmodel::Class::PlcChannel)))
+                    .find_map(|pin| supply_of(&pin.name))
+            });
             rails.push((v[1], v[0].min(v[2]), v[0].max(v[2]), pot));
         }
         let mut new = Vec::new();
@@ -451,7 +445,7 @@ impl Workspace {
     /// SPS-Box über dem Abgang setzen, mit einer freien Kanalzeile verknüpfen und die Signalader hochziehen. Ohne
     /// SPS-Karten im Schema nichts; ohne freien Kanal oder Platz eine Meldung statt der Box (die Kette bleibt).
     /// Liefert den Teil der Meldung.
-    fn chain_box(&mut self, page: i64, k: f64, cores: &[(f64, String)], dev: i64, src: &ChainSrc) -> Result<String, String> {
+    fn chain_box(&mut self, page: i64, k: f64, cores: &[(f64, String)], dev: kxmodel::PlacementId, src: &ChainSrc) -> Result<String, String> {
         use msproject::feldabgang::STUB;
         use msproject::plcsymbols as ps;
         let s = self.session.as_ref().ok_or("Kein Schema geöffnet.")?;
@@ -459,14 +453,14 @@ impl Workspace {
         if nat.cards.is_empty() {
             return Ok(String::new());
         }
-        let p = s.project().ok_or("Kein Projekt.")?;
-        let kind = p.sym(dev).map(|r| trimmed(r, "kind")).unwrap_or_default();
-        let letter = kind.strip_prefix("MGer_").and_then(|r| r.chars().next()).unwrap_or('B');
+        s.project().ok_or("Kein Projekt.")?;
+        let devs = s.devices();
+        let letter = devs.placement(dev).filter(|p| field_device(p)).and_then(|p| p.letter.chars().next()).unwrap_or('B');
         let ckind = channel_kind(letter);
         let Some(ch) = pick_channel(&nat, ckind, &src.aks, page, &src.texts[0], src.channel.as_deref())? else {
             return Ok(format!("; keine freie SPS-Kanalzeile {ckind}, Box nicht gesetzt"));
         };
-        let pins = p.sym(ch.row).map(|r| r.get_all("ans").count()).unwrap_or(1).max(1);
+        let pins = devs.placement(ch.row).map(|p| p.pins.len()).unwrap_or(1).max(1);
         let id = if pins >= 2 { ps::BOX_DOWN_TWO } else { ps::BOX_DOWN };
         let info = self.book.find(id).ok_or("SPS-Box fehlt in den Bibliotheken.")?;
         let file = self.book.symbol(&info.path).ok_or("SPS-Box nicht lesbar.")?;
@@ -478,13 +472,12 @@ impl Workspace {
         let Some(&sx) = up.first() else { return Ok("; das Gerät hat keine Signalader für die SPS (Motor über Schütz), Box nicht gesetzt".into()) };
         // Höhe: über der obersten Speiseschiene, die die Signalader kreuzt, sonst über der Klemmenlinie
         let s = self.session.as_ref().ok_or("Kein Schema geöffnet.")?;
-        let d = s.doc(page).ok_or("Blatt nicht geladen.")?;
-        let paper = d.header().paper;
+        let (d, x) = s.model(page).zip(s.ewf(page)).ok_or("Blatt nicht geladen.")?;
+        let paper = d.header.paper;
         let rail = d
-            .objects
-            .iter()
-            .filter(|o| o.raw_kind() == "Line")
-            .filter_map(|o| o.raw_nums("line").filter(|v| v.len() >= 4))
+            .lines()
+            .into_iter()
+            .map(|(_, a, b)| [a[0], a[1], b[0], b[1]])
             .filter(|v| (v[1] - v[3]).abs() < 0.01 && v[1] > k + STUB + 0.5 && v[0].min(v[2]) <= sx && v[0].max(v[2]) >= sx)
             .map(|v| v[1])
             .fold(f64::NEG_INFINITY, f64::max);
@@ -496,7 +489,7 @@ impl Workspace {
             return Ok("; kein Platz für die SPS-Box über dem Abgang (Blatt zu niedrig)".into());
         }
         let hit = |r: &[f64]| r.len() >= 4 && r[0] < rect[0] + rect[2] && rect[0] < r[0] + r[2] && r[1] < rect[1] + rect[3] && rect[1] < r[1] + r[3];
-        if d.objects.iter().any(|o| o.raw_kind() == "Symb" && o.raw_nums("rect").is_some_and(|r| hit(&r))) {
+        if d.devices.iter().any(|g| x.rect(g.symbol).is_some_and(|r| hit(&r))) {
             return Ok("; über dem Abgang ist kein Platz für die SPS-Box".into());
         }
         // Kanalzeile: Anlage und Beschreibung vom Gerät, wenn sie keine hat (die Box übernimmt sie beim Verknüpfen)
@@ -509,8 +502,8 @@ impl Workspace {
         }
         let r = s.place_symbol(page, &file, at, None).ok_or("SPS-Box konnte nicht gesetzt werden.")?;
         let bx = {
-            let d = s.doc(page).ok_or("Blatt nicht geladen.")?;
-            r.clone().find_map(|i| (d.objects[i].raw_kind() == "Symb").then(|| d.objects[i].raw_int("sym")).flatten()).ok_or("SPS-Box ohne Symbolnummer.")?
+            let d = s.model(page).ok_or("Blatt nicht geladen.")?;
+            d.placement_of(r.iter().copied()).ok_or("SPS-Box ohne Symbolnummer.")?
         };
         s.plc_link(bx, ch.row)?;
         // Signalader(n) von über den Klemmen bis an die Box-Klemmen
@@ -534,16 +527,19 @@ impl Workspace {
 
 /// Neue Textfelder des Geräts für Anlage, Funktion und AKS, die es nicht hat (nur mit Text): untereinander unter dem
 /// untersten vorhandenen Text, bündig mit dem Kennzeichen, Schrift wie das vorhandene Textfeld.
-fn device_text_fields(s: &msformat::session::Session, page: i64, dev: i64, src: &ChainSrc) -> Vec<(&'static str, [f64; 2], f64)> {
-    let Some(d) = s.doc(page) else { return vec![] };
-    let own: Vec<&msformat::doc::Obj> = d.objects.iter().filter(|o| o.raw_int("sym") == Some(dev) && o.raw_kind().starts_with('s') && o.raw_kind() != "sAns").collect();
-    let missing: Vec<&'static str> = ["sTx1", "sTx2", "sTx3"].into_iter().enumerate().filter(|(i, k)| !src.texts[*i].is_empty() && !own.iter().any(|o| o.raw_kind() == *k)).map(|(_, k)| k).collect();
+fn device_text_fields(s: &msformat::session::Session, page: i64, dev: kxmodel::PlacementId, src: &ChainSrc) -> Vec<(&'static str, [f64; 2], f64)> {
+    use kxmodel::Field;
+    let (Some(d), Some(x)) = (s.model(page), s.ewf(page)) else { return vec![] };
+    let mut own: Vec<&kxmodel::DevText> = d.texts_of(dev).filter(|t| t.field != Field::Pin && t.field != Field::Label).collect();
+    own.sort_by_key(|t| (d.pos_of(t.id), t.id));
+    let missing: Vec<&'static str> =
+        ["sTx1", "sTx2", "sTx3"].into_iter().enumerate().filter(|(i, _)| !src.texts[*i].is_empty() && !own.iter().any(|t| t.field == Field::Text(*i as u8 + 1))).map(|(_, k)| k).collect();
     if missing.is_empty() {
         return vec![];
     }
-    let rects: Vec<(String, Vec<f64>)> = own.iter().filter_map(|o| o.raw_nums("rect").filter(|r| r.len() >= 4).map(|r| (o.raw_kind(), r))).collect();
-    let size = own.iter().find(|o| o.raw_kind().starts_with("sTx")).map(|o| o.style.tsize()).filter(|v| *v > 0.0).unwrap_or(9.0);
-    let x = rects.iter().find(|r| r.0 == "sKen").or(rects.first()).map(|r| r.1[0]);
+    let rects: Vec<(&Field, [f64; 4])> = own.iter().filter_map(|t| x.rect(t.id).map(|r| (&t.field, r))).collect();
+    let size = own.iter().find(|t| matches!(t.field, Field::Text(_))).map(|t| t.size).filter(|v| *v > 0.0).unwrap_or(9.0);
+    let x = rects.iter().find(|r| *r.0 == Field::Tag).or(rects.first()).map(|r| r.1[0]);
     let low = rects.iter().map(|r| r.1[1]).fold(f64::INFINITY, f64::min);
     let (x, low) = match (x, low.is_finite()) {
         (Some(x), true) => (x, low),
@@ -556,12 +552,15 @@ fn device_text_fields(s: &msformat::session::Session, page: i64, dev: i64, src: 
     missing.into_iter().enumerate().map(|(i, k)| (k, [x, low - step * (i as f64 + 1.0)], size)).collect()
 }
 
-fn princlabel_geometry(s: &msformat::session::Session, page: i64, sym: i64) -> Option<([f64; 2], [f64; 4])> {
-    let doc = s.doc(page)?;
-    let o = doc.objects.iter().find(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(sym))?;
-    let p = o.raw_nums("pt").filter(|v| v.len() >= 2)?;
-    let r = o.raw_nums("rect").filter(|v| v.len() >= 4)?;
-    Some(([p[0], p[1]], [r[0], r[1], r[2], r[3]]))
+/// Feldgerät im Stromlaufplan (`MGer_*`): Hauptsymbol eines Fühlers, Antriebs, Motors oder sonstigen Geräts.
+fn field_device(p: &kxmodel::PlacementInfo) -> bool {
+    p.role == kxmodel::Role::Main && matches!(p.class, kxmodel::Class::Field(_) | kxmodel::Class::Equipment)
+}
+
+fn princlabel_geometry(s: &msformat::session::Session, page: i64, sym: kxmodel::PlacementId) -> Option<([f64; 2], [f64; 4])> {
+    let m = s.model(page)?;
+    let d = m.placement(sym)?;
+    Some((d.at, s.ewf(page)?.rect(d.symbol)?))
 }
 
 /// `pr.chain`: Kette vorbereiten (Werkzeug mit Schattenbild) oder mit `blatt=;x=;y=` gleich setzen.

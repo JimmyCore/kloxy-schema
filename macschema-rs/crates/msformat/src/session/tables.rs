@@ -87,7 +87,7 @@ impl Session {
             self.ensure_loaded(*num)?;
             let doc = self.doc(*num).ok_or_else(|| std::io::Error::other("Blatt nicht geladen"))?;
             let stale: Vec<usize> = doc.objects.iter().enumerate().filter(|(_, o)| !o.is_locked()).map(|(i, _)| i).collect();
-            self.delete_objects(*num, &stale);
+            self.delete_objects_slots(*num, &stale);
             let mut y = first_y;
             for (c, hd) in spec.headers.iter().enumerate() {
                 if let Some(i) = self.add_text(*num, [xs[c], y], &clip(hd, 10.0, xs[c + 1] - xs[c] - 6.0), 10.0) {

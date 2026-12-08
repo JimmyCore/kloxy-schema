@@ -92,7 +92,7 @@ pub fn rails_of(doc: &msformat::doc::Doc) -> Vec<Rail> {
     let m = msformat::model::sheet(doc);
     let lines = horizontal_lines(&m);
     // Unterbrechungsstellen (und SPS-Kanäle, die ebenso Verweise sind) mit benanntem Anschluss
-    for d in m.devices.iter().filter(|d| d.code.family == "Abb") {
+    for d in m.devices.iter().filter(|d| d.class.is_reference()) {
         for p in &d.pins {
             let (name, pt) = (p.name.clone(), p.at);
             if name.is_empty() {
@@ -239,11 +239,11 @@ pub fn crossed_by(doc: &Doc, rails: &[Rail]) -> usize {
             Some(a) => [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])],
         })
     };
-    let m = msformat::model::sheet(doc);
+    let (m, x) = msformat::model::read(doc);
     let mut n = 0;
     // Geräte (ohne die Verweise der Schienen selbst): ihr Umriss samt Gruppenrahmen
-    for d in m.devices.iter().filter(|d| d.code.family != "Abb") {
-        let bb = [d.bbox, d.bound].into_iter().flatten().fold(None, union);
+    for d in m.devices.iter().filter(|d| !d.class.is_reference()) {
+        let bb = [d.bbox, x.device(d.id).and_then(|e| e.bound)].into_iter().flatten().fold(None, union);
         if bb.map(hits).unwrap_or(false) {
             n += 1;
         }
@@ -340,7 +340,7 @@ pub fn strip_context(d: &Doc, at: P) -> (bool, Option<String>) {
         if (t.at[1] - at[1]).abs() < 0.5 && t.at[0] < at[0] {
             left = true;
         }
-        if tag.is_none() && t.code.role == kxmodel::Role::Main {
+        if tag.is_none() && t.role == kxmodel::Role::Main {
             tag = Some(t.tag()).filter(|x| !x.is_empty());
         }
     }

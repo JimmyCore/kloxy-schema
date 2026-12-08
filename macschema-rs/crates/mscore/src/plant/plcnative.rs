@@ -17,13 +17,13 @@ pub struct Derived {
     /// Lage der CPU je Station
     pub cpus: HashMap<u32, String>,
     /// Symbole der Träger je Station, in der Reihenfolge von `Station::holders`
-    pub holder_syms: HashMap<u32, Vec<i64>>,
+    pub holder_syms: HashMap<u32, Vec<kxmodel::PlacementId>>,
     /// Lage des Kartenblatts je (Station, Steckplatz)
     pub cards: HashMap<(u32, u16), String>,
     /// Lage der Box je (Station, Steckplatz, Kanal)
     pub boxes: HashMap<(u32, u16, String), String>,
     /// Kanalzeile (`Sym`) je (Station, Steckplatz, Kanal)
-    pub rows: HashMap<(u32, u16, String), i64>,
+    pub rows: HashMap<(u32, u16, String), kxmodel::PlacementId>,
     /// Kanalzeilen und Boxen, deren Blatt einen alten Text zeigt
     pub mismatches: Vec<Mismatch>,
 }
@@ -36,7 +36,7 @@ pub struct Mismatch {
     pub slot: u16,
     pub channel: String,
     /// das Symbol mit dem alten Text
-    pub sym: i64,
+    pub sym: kxmodel::PlacementId,
     pub lage: String,
     /// „Kanalzeile“ oder „Box“
     pub side: &'static str,
@@ -68,8 +68,8 @@ fn catalog_channel<'a>(m: &'a ModuleType, ch: &NatChannel) -> Option<&'a msplc::
 
 /// Ob eine CPU oder ein Träger aus der neuen Bibliothek (`SPR…`) gezeichnet ist.
 pub fn has_native_cpu(w: &Workspace, nat: &NativePlc) -> bool {
-    let Some(p) = w.session.as_ref().and_then(|s| s.project()) else { return false };
-    nat.devices.iter().any(|d| p.sym(d.sym).and_then(|r| r.get_str("sign")).is_some_and(|g| g.trim().starts_with("SPR")))
+    let Some(devs) = w.session.as_ref().map(|s| s.devices()) else { return false };
+    nat.devices.iter().any(|d| devs.placement(d.sym).is_some_and(|p| p.symbol.starts_with("SPR")))
 }
 
 /// SPS-Daten aus dem Schema, wenn es Karten (oder eine CPU der neuen Bibliothek) in EWF Darstellung enthält.

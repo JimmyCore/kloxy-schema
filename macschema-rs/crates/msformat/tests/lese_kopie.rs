@@ -68,5 +68,6 @@ fn a_change_in_the_copy_does_not_reach_the_original() {
     assert!(v.sym_texts().texts.values().flatten().any(|f| f.text == "nur in der Kopie"));
     assert_eq!(*s.sym_texts(), *before, "das Original bleibt");
     assert!(!s.sym_texts().texts.values().flatten().any(|f| f.text == "nur in der Kopie"));
-    assert_eq!(s.doc(t.page).unwrap().objects[t.obj].text().unwrap_or_default(), t.text);
+    let doc = s.doc(t.page).unwrap();
+    assert_eq!(doc.objects[msformat::model::slot_of(doc, t.obj).unwrap()].text().unwrap_or_default(), t.text);
 }

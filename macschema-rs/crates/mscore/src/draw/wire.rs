@@ -32,10 +32,10 @@ pub struct InputWire {
 #[derive(Default)]
 pub struct InputSent {
     seq: u64,
-    selection: Vec<usize>,
+    selection: Vec<kxmodel::ElementId>,
     grips: Vec<(P, u8)>,
     handles: Vec<(P, u8)>,
-    hidden: Option<Vec<usize>>,
+    hidden: Option<Vec<kxmodel::ElementId>>,
 }
 
 /// Ein Feld leeren, wenn es gleich ist wie zuletzt gesendet (und nicht leer); sonst als zuletzt gesendet merken.
@@ -103,7 +103,7 @@ pub fn encode_page(h: &PageHeader, items: &[Item]) -> Vec<u8> {
     w.f(h.grid);
     w.u32(items.len() as u32);
     for it in items {
-        let obj = it.obj.map(|o| o as i32).unwrap_or(-1);
+        let obj = it.obj.map(|o| msformat::model::handle(o) as i32).unwrap_or(-1);
         match &it.prim {
             Prim::Path { pts, closed, stroke, fill } => {
                 w.u8(0);

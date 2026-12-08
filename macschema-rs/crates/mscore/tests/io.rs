@@ -54,7 +54,7 @@ fn free_pin(w: &mut Workspace, page: i64, tag: &str, pin: &str) {
         for o in &doc.objects {
             if o.raw_kind() == "sAns" && o.text().unwrap_or_default().trim().eq_ignore_ascii_case(pin) {
                 if let (Some(sym), Some(p)) = (o.raw_int("sym").filter(|x| *x > 0), o.raw_nums("pt")) {
-                    if s.tag_of_sym(sym, page).trim_start_matches('-').to_lowercase() == want {
+                    if s.tag_of(msformat::devices::placement_id(sym), page).trim_start_matches('-').to_lowercase() == want {
                         pt = Some([p[0], p[1]]);
                     }
                 }
@@ -74,7 +74,7 @@ fn free_pin(w: &mut Workspace, page: i64, tag: &str, pin: &str) {
         (pt, wires)
     };
     assert!(!wires.is_empty(), "keine Leitung an {tag}:{pin} bei {pt:?}");
-    w.session.as_mut().unwrap().delete_objects(page, &wires);
+    w.session.as_mut().unwrap().delete_objects_slots(page, &wires);
     w.touch(page);
 }
 
@@ -205,13 +205,13 @@ fn assign_to_a_device_on_another_sheet_draws_nothing() {
     let (tag, page) = {
         let s = w.session.as_mut().unwrap();
         let pot = s.potentials().unwrap();
-        let mut syms: Vec<i64> = pot.sym_pins.keys().copied().collect();
+        let mut syms: Vec<kxmodel::PlacementId> = pot.sym_pins.keys().copied().collect();
         syms.sort();
         let tags_of = |s: &msformat::session::Session, only: Option<i64>| -> Vec<(String, i64)> {
             syms.iter()
                 .filter_map(|sym| {
                     let pg = pot.sym_pins[sym][0].0;
-                    let t = s.tag_of_sym(*sym, pg);
+                    let t = s.tag_of(*sym, pg);
                     let kind = pot.kinds.get(sym).map(|k| k.as_str()).unwrap_or("");
                     (!t.starts_with("Sym ") && !kind.contains("Kle") && !kind.contains("Abb") && only.map(|o| o == pg).unwrap_or(true)).then_some((t, pg))
                 })

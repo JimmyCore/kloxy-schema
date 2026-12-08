@@ -59,13 +59,13 @@ pub struct LineRec {
 pub struct PrincipleLabel {
     pub page: i64,
     /// `Sym` number of the symbol
-    pub sym: i64,
+    pub sym: kxmodel::PlacementId,
     /// the AKS of the aggregate (`L01.TF21`); in [`crate::xrefs`] records the key of the electrical device
     pub aks: String,
     /// das verknüpfte Elektro-Gerät (`Ken`-Datensatz), wenn die Verknüpfung nicht über die AKS läuft (Fühler „-B7“ ohne
     /// AKS). Der Datensatz bleibt beim Umbenennen gleich, aus -B7 wird -B12 und die Verknüpfung hält
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub ken: Option<i64>,
+    pub ken: Option<kxmodel::DeviceId>,
     /// native Verknüpfung: das Symbol ist Teilsymbol des Geräts (`LGer` mit `sym`, wie EWF), Kennzeichen, Lage,
     /// Typ und AKS zeigen seine eigenen Felder. Der Datensatz hat keine Zeilen; er sagt nur, dass am Gerät der Verweis
     /// ins Prinzip steht ([`crate::xrefs`]).
@@ -143,24 +143,22 @@ pub fn is_principle_symbol(sym: &msformat::library::SymbolFile) -> bool {
 }
 
 /// The page position and frame of a placed symbol: (origin, `[x y w h]`).
-pub(crate) fn symb_geometry(s: &Session, page: i64, sym: i64) -> Option<([f64; 2], [f64; 4])> {
-    let doc = s.doc(page)?;
-    let o = doc.objects.iter().find(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(sym))?;
-    let p = o.raw_nums("pt").filter(|v| v.len() >= 2)?;
-    let r = o.raw_nums("rect").filter(|v| v.len() >= 4).map(|v| [v[0], v[1], v[2], v[3]]).unwrap_or([p[0] - 10.0, p[1] - 10.0, 20.0, 20.0]);
-    Some(([p[0], p[1]], r))
+pub(crate) fn symb_geometry(s: &Session, page: i64, sym: kxmodel::PlacementId) -> Option<([f64; 2], [f64; 4])> {
+    let m = s.model(page)?;
+    let d = m.placement(sym)?;
+    let p = d.at;
+    let r = s.ewf(page)?.rect(d.symbol).unwrap_or([p[0] - 10.0, p[1] - 10.0, 20.0, 20.0]);
+    Some((p, r))
 }
 
 /// A free text whose lower left corner is at `p`.
-fn find_text(s: &Session, page: i64, p: [f64; 2]) -> Option<usize> {
-    let doc = s.doc(page)?;
-    doc.objects.iter().position(|o| {
-        o.raw_kind() == "Text" && o.raw_int("sym").filter(|x| *x > 0).is_none() && o.raw_nums("rect").map(|r| r.len() >= 2 && (r[0] - p[0]).abs() <= TOL && (r[1] - p[1]).abs() <= TOL).unwrap_or(false)
-    })
+fn find_text(s: &Session, page: i64, p: [f64; 2]) -> Option<kxmodel::ElementId> {
+    let m = s.model(page)?;
+    m.texts.iter().find(|t| t.placement.is_none() && (t.at[0] - p[0]).abs() <= TOL && (t.at[1] - p[1]).abs() <= TOL).map(|t| t.id)
 }
 
-fn text_of(s: &Session, page: i64, idx: usize) -> String {
-    s.doc(page).and_then(|d| d.objects.get(idx)).and_then(|o| o.text()).unwrap_or_default()
+fn text_of(s: &Session, page: i64, id: kxmodel::ElementId) -> String {
+    s.model(page).and_then(|m| m.texts.iter().find(|t| t.id == id).map(|t| t.text.clone())).unwrap_or_default()
 }
 
 /// Letters and digits of an AKS level (`TF21` → "TF", 21).
@@ -174,17 +172,20 @@ fn split_level(l: &str) -> Option<(String, u64)> {
 }
 
 /// Kennzeichen (leer, wenn das Gerät keines hat) und Typ des Elektro-Geräts `dev`.
-fn tag_and_type(s: &Session, dev: i64) -> (String, String) {
+fn tag_and_type(s: &Session, dev: kxmodel::PlacementId) -> (String, String) {
     let ix = s.index();
-    let tag = s.tag_of_sym(dev, ix.page_of(dev).unwrap_or(0));
+    let tag = s.tag_of(dev, page_of_sym(s, dev));
     let tag = if tag.starts_with("Sym ") { String::new() } else { tag };
     (tag, ix.text(dev, &Field::Type).unwrap_or_default().trim().to_string())
 }
 
-/// Blatt, auf dem das Symbol `sym` steht (0: nirgends). Schlägt im Projekt-Index nach; wer viele Symbole sucht, holt
-/// den Index einmal (`Session::index`).
-pub fn page_of_sym(s: &Session, sym: i64) -> i64 {
-    s.index().page_of(sym).unwrap_or(0)
+/// Blatt, auf dem das Symbol `sym` steht (0: nirgends), aus dem Geräteverzeichnis.
+pub fn page_of_sym_pub(s: &Session, sym: kxmodel::PlacementId) -> i64 {
+    page_of_sym(s, sym)
+}
+
+pub(crate) fn page_of_sym(s: &Session, sym: kxmodel::PlacementId) -> i64 {
+    s.devices().placement(sym).map(|p| p.page).unwrap_or(0)
 }
 
 /// The aggregate of the plant model an AKS names: the plant is the level before the last, code and
@@ -223,12 +224,8 @@ pub fn values_for(s: &Session, plant: &PlantModel, chan: &ChanReport, articles: 
         }
     }
     // where the electrical devices with this AKS stand: "→ 12.3" (sheet.column of the device)
-    let mut places: Vec<String> = chan
-        .devices
-        .iter()
-        .filter(|(_, a)| a.eq_ignore_ascii_case(aks))
-        .filter_map(|(d, _)| s.project().and_then(|p| p.sym(*d)).and_then(|r| r.get_str("lage")).map(|l| l.trim().to_string()).filter(|l| !l.is_empty()))
-        .collect();
+    let mut places: Vec<String> =
+        chan.devices.iter().filter(|(_, a)| a.eq_ignore_ascii_case(aks)).filter_map(|(d, _)| s.devices().placement(*d).map(|p| p.location.clone()).filter(|l| !l.is_empty())).collect();
     places.sort();
     places.dedup();
     if !places.is_empty() {
@@ -260,7 +257,7 @@ pub fn device_aks(chan: &ChanReport) -> Vec<String> {
 }
 
 /// Puts a group beside the symbol `sym` of `page`.
-pub fn create(s: &mut Session, page: i64, sym: i64, aks: &str, tpl: &PrincipleTemplate, vals: &HashMap<String, String>) -> Result<PrincipleLabel, String> {
+pub fn create(s: &mut Session, page: i64, sym: kxmodel::PlacementId, aks: &str, tpl: &PrincipleTemplate, vals: &HashMap<String, String>) -> Result<PrincipleLabel, String> {
     if aks.trim().is_empty() {
         return Err("Ohne AKS lässt sich keine Beschriftung anlegen.".into());
     }
@@ -270,7 +267,7 @@ pub fn create(s: &mut Session, page: i64, sym: i64, aks: &str, tpl: &PrincipleTe
 /// A group for a symbol that has no aggregate yet: "AKS?" and the name of the symbol. It stays as it
 /// is (no value follows) until an aggregate is assigned; assigning makes the real group in its place
 /// (`create` removes the old one first). The record has an empty AKS.
-pub fn create_placeholder(s: &mut Session, page: i64, sym: i64, tpl: &PrincipleTemplate, name: &str) -> Result<PrincipleLabel, String> {
+pub fn create_placeholder(s: &mut Session, page: i64, sym: kxmodel::PlacementId, tpl: &PrincipleTemplate, name: &str) -> Result<PrincipleLabel, String> {
     let mut vals = HashMap::new();
     vals.insert("aks".to_string(), "AKS?".to_string());
     vals.insert("aggregat.name".to_string(), name.trim().to_string());
@@ -280,9 +277,9 @@ pub fn create_placeholder(s: &mut Session, page: i64, sym: i64, tpl: &PrincipleT
 /// The template for this symbol with the side changed when a connection point (pipe) sits where the
 /// group would stand: a pipe through the middle of the text is never wanted. Order: the asked side,
 /// then above, then below, then right.
-pub fn clear_of_pipes(s: &Session, page: i64, sym: i64, tpl: &PrincipleTemplate) -> PrincipleTemplate {
+pub fn clear_of_pipes(s: &Session, page: i64, sym: kxmodel::PlacementId, tpl: &PrincipleTemplate) -> PrincipleTemplate {
     let Some((_, rect)) = symb_geometry(s, page, sym) else { return tpl.clone() };
-    let ports: Vec<[f64; 2]> = s.port_points(page).into_iter().filter(|p| p.1 == sym).map(|p| p.0).collect();
+    let ports: Vec<[f64; 2]> = s.port_points(page).into_iter().filter(|p| p.1 == Some(sym)).map(|p| p.0).collect();
     let near = 3.0;
     let blocked = |side: Side| match side {
         Side::Right => ports.iter().any(|p| p[0] >= rect[0] + rect[2] - near && p[1] > rect[1] + rect[3] * 0.2 && p[1] < rect[1] + rect[3] * 0.8),
@@ -299,7 +296,7 @@ pub fn clear_of_pipes(s: &Session, page: i64, sym: i64, tpl: &PrincipleTemplate)
     out
 }
 
-fn build(s: &mut Session, page: i64, sym: i64, aks: &str, tpl: &PrincipleTemplate, vals: &HashMap<String, String>) -> Result<PrincipleLabel, String> {
+fn build(s: &mut Session, page: i64, sym: kxmodel::PlacementId, aks: &str, tpl: &PrincipleTemplate, vals: &HashMap<String, String>) -> Result<PrincipleLabel, String> {
     let (origin, rect) = symb_geometry(s, page, sym).ok_or_else(|| "Das Symbol steht nicht auf diesem Blatt.".to_string())?;
     let total = tpl.lines.len() as f64 * LINE_H;
     let texts: Vec<String> = tpl.lines.iter().map(|p| render(p, vals)).collect();
@@ -324,7 +321,7 @@ fn build(s: &mut Session, page: i64, sym: i64, aks: &str, tpl: &PrincipleTemplat
 }
 
 /// Datensatz einer nativen Verknüpfung (ohne Zeilen): das Symbol `sym` auf `page` ist Teilsymbol des Geräts `ken`.
-pub fn native_marker(page: i64, sym: i64, ken: i64) -> PrincipleLabel {
+pub fn native_marker(page: i64, sym: kxmodel::PlacementId, ken: kxmodel::DeviceId) -> PrincipleLabel {
     PrincipleLabel { page, sym, aks: String::new(), ken: Some(ken), native: true, template: String::new(), at: [0, 0], lines: vec![] }
 }
 
@@ -332,14 +329,14 @@ pub fn native_marker(page: i64, sym: i64, ken: i64) -> PrincipleLabel {
 /// Textgruppe: auf der Seite der Vorlage, die kein Rohr kreuzt; von oben AKS (`sTx3`), Kennzeichen mit Lage dahinter
 /// in einer Zeile („-260B1 /260.1“), Typ. `fields`: Art und Text der Felder, die fehlen. Ein vorhandenes Kennzeichen
 /// bleibt, wo es ist: die Lage kommt dann gleich dahinter.
-pub fn native_layout(s: &Session, page: i64, sym: i64, fields: &[(&'static str, String)]) -> Vec<(&'static str, [f64; 2], f64)> {
+pub fn native_layout(s: &Session, page: i64, sym: kxmodel::PlacementId, fields: &[(&'static str, String)]) -> Vec<(&'static str, [f64; 2], f64)> {
     const KEN_SIZE: f64 = 10.0;
     const SIZE: f64 = 9.0;
     let Some((_, rect)) = symb_geometry(s, page, sym) else { return vec![] };
     let has = |k: &str| fields.iter().any(|f| f.0 == k);
     let text = |k: &str| fields.iter().find(|f| f.0 == k).map(|f| f.1.clone()).unwrap_or_default();
     // ein Kennzeichen, das schon dasteht
-    let ken_rect = s.doc(page).and_then(|d| d.objects.iter().find(|o| o.raw_kind() == "sKen" && o.raw_int("sym") == Some(sym)).and_then(|o| o.raw_nums("rect")).filter(|r| r.len() >= 4));
+    let ken_rect = s.model(page).and_then(|m| m.texts_of(sym).find(|t| t.field == kxmodel::Field::Tag).and_then(|t| s.ewf(page)?.rect(t.id)));
     let mut out = Vec::new();
     let mut rows: Vec<Vec<&'static str>> = Vec::new();
     if has("sTx3") {
@@ -389,21 +386,20 @@ pub fn native_layout(s: &Session, page: i64, sym: i64, fields: &[(&'static str, 
 /// Kennzeichen und Lage eines nativ verknüpften Prinzip-Symbols stehen in einer Zeile („-104B2 /104.2“). Ändert sich das
 /// Kennzeichen (Kennzeichnung nach Pfad macht aus „-B1“ „-104B2“), rückt die Lage so nach, dass sie gleich dahinter steht,
 /// statt darüber zu liegen. Steht die Lage nicht in derselben Zeile rechts davon, bleibt sie. `true`, wenn verschoben.
-pub fn align_native_row(s: &mut Session, page: i64, sym: i64) -> bool {
-    let Some(doc) = s.doc(page) else { return false };
-    let find = |k: &str| doc.objects.iter().position(|o| o.raw_kind() == k && o.raw_int("sym") == Some(sym));
-    let (Some(ki), Some(li)) = (find("sKen"), find("sLge")) else { return false };
-    let (ken, lge) = (&doc.objects[ki], &doc.objects[li]);
-    let (Some(kr), Some(lr)) = (ken.raw_nums("rect").filter(|r| r.len() >= 2), lge.raw_nums("rect").filter(|r| r.len() >= 2)) else { return false };
+pub fn align_native_row(s: &mut Session, page: i64, sym: kxmodel::PlacementId) -> bool {
+    let Some(m) = s.model(page) else { return false };
+    let find = |f: kxmodel::Field| m.texts_of(sym).find(|t| t.field == f).cloned();
+    let (Some(ken), Some(lge)) = (find(kxmodel::Field::Tag), find(kxmodel::Field::Location)) else { return false };
+    let (Some(kr), Some(lr)) = s.ewf(page).map(|x| (x.rect(ken.id), x.rect(lge.id))).unwrap_or_default() else { return false };
     if (kr[1] - lr[1]).abs() > 1.0 || lr[0] <= kr[0] {
         return false;
     }
-    let text = ken.text().unwrap_or_default().replace('\n', " ");
-    let want = kr[0] + text_width(text.trim(), ken.style.tsize()).ceil() + 4.0;
+    let text = ken.text.replace('\n', " ");
+    let want = kr[0] + text_width(text.trim(), ken.size).ceil() + 4.0;
     if (lr[0] - want).abs() < 0.5 {
         return false;
     }
-    s.move_objects(page, &[li], want - lr[0], 0.0);
+    s.move_objects(page, &[lge.id], want - lr[0], 0.0);
     true
 }
 
@@ -441,8 +437,10 @@ pub fn collect_values(s: &Session, plant: &PlantModel, chan: &ChanReport, articl
     for aks in labels.iter().filter(|l| l.ken.is_none() && !l.native).map(|l| l.aks.as_str()).chain(renames.iter().map(|r| r.1.as_str())) {
         out.entry(aks.to_ascii_uppercase()).or_insert_with(|| values_for(s, plant, chan, articles, aks));
     }
-    for l in labels.iter().filter(|l| l.ken.is_some() && !l.native) {
-        out.entry(label_key(l)).or_insert_with(|| values_for_ken(s, plant, chan, articles, &l.aks, l.ken.unwrap_or(0)));
+    for l in labels.iter().filter(|l| !l.native) {
+        if let Some(ken) = l.ken {
+            out.entry(label_key(l)).or_insert_with(|| values_for_ken(s, plant, chan, articles, &l.aks, ken));
+        }
     }
     out
 }
@@ -457,7 +455,7 @@ pub fn label_key(l: &PrincipleLabel) -> String {
 
 /// Werte einer Gruppe, die über das Gerät (`Ken`) verknüpft ist: wie [`values_for`] mit der AKS (wenn eine da ist), dazu
 /// Kennzeichen, Typ und Verweis aus dem Gerät selbst.
-pub fn values_for_ken(s: &Session, plant: &PlantModel, chan: &ChanReport, articles: &[Article], aks: &str, ken: i64) -> HashMap<String, String> {
+pub fn values_for_ken(s: &Session, plant: &PlantModel, chan: &ChanReport, articles: &[Article], aks: &str, ken: kxmodel::DeviceId) -> HashMap<String, String> {
     let mut v = if aks.trim().is_empty() { HashMap::new() } else { values_for(s, plant, chan, articles, aks) };
     let syms = crate::xrefs::syms_of_ken(s, ken);
     let Some(&dev) = syms.first() else {
@@ -475,7 +473,8 @@ pub fn values_for_ken(s: &Session, plant: &PlantModel, chan: &ChanReport, articl
         }
         v.insert("typ".into(), typ);
     }
-    let mut places: Vec<String> = syms.iter().filter_map(|d| s.project().and_then(|p| p.sym(*d)).and_then(|r| r.get_str("lage")).map(|l| l.trim().to_string())).filter(|l| !l.is_empty()).collect();
+    let devs = s.devices();
+    let mut places: Vec<String> = syms.iter().filter_map(|d| devs.placement(*d).map(|p| p.location.clone())).filter(|l| !l.is_empty()).collect();
     places.sort();
     places.dedup();
     let r = crate::labels::place_refs(&places);
@@ -488,7 +487,15 @@ pub fn values_for_ken(s: &Session, plant: &PlantModel, chan: &ChanReport, articl
 }
 
 /// Eine Gruppe für ein Symbol, das über das Gerät `ken` verknüpft wird (mit oder ohne AKS).
-pub fn create_linked(s: &mut Session, page: i64, sym: i64, aks: &str, ken: i64, tpl: &PrincipleTemplate, vals: &HashMap<String, String>) -> Result<PrincipleLabel, String> {
+pub fn create_linked(
+    s: &mut Session,
+    page: i64,
+    sym: kxmodel::PlacementId,
+    aks: &str,
+    ken: kxmodel::DeviceId,
+    tpl: &PrincipleTemplate,
+    vals: &HashMap<String, String>,
+) -> Result<PrincipleLabel, String> {
     let mut l = build(s, page, sym, aks, tpl, vals)?;
     l.ken = Some(ken);
     Ok(l)

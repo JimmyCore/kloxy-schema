@@ -92,12 +92,18 @@ pub fn ext_symbol(doc: &Doc, n: i64) -> Option<(String, String)> {
     Some((id, e.get_str("name").map(|s| s.trim().to_string()).unwrap_or_default()))
 }
 
+/// Library id and name of the drawing a placed device was set from (its symbol's `Ext`).
+pub fn device_symbol(doc: &Doc, dev: &kxmodel::Placement) -> Option<(String, String)> {
+    ext_symbol(doc, doc.objects[doc.slot_of(dev.symbol.as_u32())?].raw_int("ext")?)
+}
+
 /// A symbol file rebuilt from a device of a sheet: the drawing from the sheet's `Ext` (with the connection names
 /// drawn in it), the objects of the group (symbol, connections, text fields, contact slots) relative to the insertion
 /// point, with their full style and without what belongs to the placed device (project links, tag, type, texts).
 /// `None` when the device has no drawing or the result is no readable symbol file.
-pub fn symbol_from_device(doc: &Doc, dev: &kxmodel::Device) -> Option<Vec<u8>> {
-    let ext = doc.ext(dev.ext?)?;
+pub fn symbol_from_device(doc: &Doc, dev: &kxmodel::Placement) -> Option<Vec<u8>> {
+    let (first, last) = (doc.slot_of(dev.id.as_u32())?, doc.slot_of(dev.last().as_u32())?);
+    let ext = doc.ext(doc.objects[doc.slot_of(dev.symbol.as_u32())?].raw_int("ext")?)?;
     let at = dev.at;
     let (_, date) = now();
     let mut out = header(&date);
@@ -109,7 +115,7 @@ pub fn symbol_from_device(doc: &Doc, dev: &kxmodel::Device) -> Option<Vec<u8>> {
     let mut recs = Vec::new();
     let mut running = Style::initial();
     let mut typ = None;
-    for o in doc.objects.get(dev.first + 1..dev.last)? {
+    for o in doc.objects.get(first + 1..last)? {
         let kind = o.raw_kind();
         let base = style::base_kind(&kind).to_string();
         if matches!(base.as_str(), "SBeg" | "SEnd") {

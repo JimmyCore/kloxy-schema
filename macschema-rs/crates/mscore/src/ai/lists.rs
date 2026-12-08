@@ -82,7 +82,8 @@ impl Workspace {
             }
             "set_list_cells" => {
                 let field: ListField = serde_json::from_value(json!(text(input, "field"))).map_err(|_| "Parameter 'field': typ, bezeichnung oder klemme.".to_string())?;
-                let syms: Vec<i64> = input.get("syms").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|v| v.as_i64()).collect()).unwrap_or_default();
+                let syms: Vec<kxmodel::PlacementId> =
+                    input.get("syms").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|v| serde_json::from_value(v.clone()).ok()).collect()).unwrap_or_default();
                 if syms.is_empty() {
                     return Err("Parameter 'syms' fehlt: die 'syms' der Zeilen aus read_list.".into());
                 }

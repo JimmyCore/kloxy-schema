@@ -26,8 +26,8 @@ fn shape(pot: &Potentials) -> BTreeSet<String> {
     let mut by: std::collections::BTreeMap<usize, Vec<String>> = Default::default();
     for ((page, k), id) in &pot.of_net {
         let net = &pot.graphs[page].nets[*k];
-        let sorted = |v: &[usize]| v.iter().copied().collect::<BTreeSet<_>>();
-        let pins: BTreeSet<(usize, &str)> = net.pins.iter().map(|p| (p.obj, p.name.as_str())).collect();
+        let sorted = |v: &[kxmodel::ElementId]| v.iter().copied().collect::<BTreeSet<_>>();
+        let pins: BTreeSet<(kxmodel::ElementId, &str)> = net.pins.iter().map(|p| (p.obj, p.name.as_str())).collect();
         by.entry(*id).or_default().push(format!("{page}:{:?}{:?}{pins:?}", sorted(&net.wires), sorted(&net.dots)));
     }
     by.into_iter()
@@ -39,9 +39,9 @@ fn shape(pot: &Potentials) -> BTreeSet<String> {
 }
 
 /// Zwei Anschlüsse auf Blatt `page`, die auf verschiedenen Potentialen liegen: (Objekt, Ort) je Anschluss.
-fn two_pins(pot: &Potentials, page: i64) -> Option<[(usize, [f64; 2]); 2]> {
+fn two_pins(pot: &Potentials, page: i64) -> Option<[(kxmodel::ElementId, [f64; 2]); 2]> {
     let g = pot.graphs.get(&page)?;
-    let mut found: Vec<(usize, [f64; 2])> = Vec::new();
+    let mut found: Vec<(kxmodel::ElementId, [f64; 2])> = Vec::new();
     let mut seen = BTreeSet::new();
     for (k, net) in g.nets.iter().enumerate() {
         let Some(p) = net.pins.first() else { continue };

@@ -84,7 +84,7 @@ pub struct KProject {
     pub tag_rule: String,
     /// von Hand vergebene Kennzeichen (`Ken`-Nummern), die die Pfadregel nicht anfasst
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub fixed_tags: Vec<i64>,
+    pub fixed_tags: Vec<kxmodel::DeviceId>,
     /// Muster der Pfadregel mit `{blatt}`, `{bk}` (Kennbuchstabe), `{pfad}`; leer = Standard „{blatt}{bk}{pfad}“ (101M2)
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub tag_pattern: String,

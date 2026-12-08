@@ -255,7 +255,7 @@ mod tests {
         let valve_in = ports.iter().filter(|(p, _)| p[0] > 400.0).map(|(p, _)| *p).min_by(|a, b| a[0].total_cmp(&b[0])).unwrap();
         let hv = MEDIA.iter().find(|m| m.short == "HV").unwrap();
         let i = s.add_line(50, pump_out, valve_in, &style(hv)).unwrap();
-        let o = &s.doc(50).unwrap().objects[i];
+        let o = s.doc(50).unwrap().obj(i).unwrap();
         assert_eq!(medium_of(&o.style).map(|m| m.short.as_ref()), Some("HV"));
         assert_eq!(o.raw_nums("line").unwrap(), vec![pump_out[0], pump_out[1], valve_in[0], valve_in[1]]);
     }

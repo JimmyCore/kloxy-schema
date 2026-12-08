@@ -325,7 +325,7 @@ pub struct ListSetOut {
 
 /// Einen Wert in Zeilen einer Liste setzen (ein Rückgängig-Schritt).
 #[tauri::command]
-pub async fn list_set(core: State<'_, CoreHandle>, field: ListField, syms: Vec<i64>, value: String) -> Result<Out<ListSetOut>, String> {
+pub async fn list_set(core: State<'_, CoreHandle>, field: ListField, syms: Vec<kxmodel::PlacementId>, value: String) -> Result<Out<ListSetOut>, String> {
     core.call_r(move |c| -> Result<Out<ListSetOut>, String> {
         let message = c.list_set(field, &syms, &value)?;
         Ok(stamp(c, ListSetOut { message, changed: all_pages(c) }))

@@ -44,8 +44,7 @@ fn select_device(w: &mut Workspace, page: i64, tag: &str) {
         .into_iter()
         .find(|(a, b)| doc.objects[*a..=*b].iter().any(|o| o.raw_kind() == "sKen" && o.text().as_deref() == Some(tag)))
         .unwrap_or_else(|| panic!("{tag} nicht auf Blatt {page}"));
-    w.selection = (a..=b).collect();
-    w.sel_page = page;
+    w.select(page, (a..=b).collect::<Vec<usize>>());
 }
 
 fn tags(w: &Workspace, page: i64) -> Vec<String> {
@@ -55,7 +54,7 @@ fn tags(w: &Workspace, page: i64) -> Vec<String> {
 /// Linke untere Ecke der Auswahl.
 fn corner(w: &Workspace) -> [f64; 2] {
     let doc = w.session.as_ref().unwrap().doc(w.sel_page).unwrap();
-    let bb = w.selection.iter().filter_map(|i| doc.objects[*i].bbox()).fold([f64::MAX, f64::MAX, f64::MIN, f64::MIN], |b, c| [b[0].min(c[0]), b[1].min(c[1]), b[2].max(c[2]), b[3].max(c[3])]);
+    let bb = w.sel().iter().filter_map(|i| doc.objects[*i].bbox()).fold([f64::MAX, f64::MAX, f64::MIN, f64::MIN], |b, c| [b[0].min(c[0]), b[1].min(c[1]), b[2].max(c[2]), b[3].max(c[3])]);
     [bb[0], bb[1]]
 }
 

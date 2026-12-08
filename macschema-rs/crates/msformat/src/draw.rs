@@ -86,8 +86,9 @@ pub enum Prim {
 #[derive(Clone, Debug)]
 pub struct Item {
     pub prim: Prim,
-    /// Index of the owning object in `Doc::objects` (None for form/extension graphics).
-    pub obj: Option<usize>,
+    /// Feste Kennung des Objekts, zu dem die Grafik gehört (None für Formular- und Zusatzgrafik). Den Platz in
+    /// `Doc::objects` nennt `Doc::slot_of`.
+    pub obj: Option<kxmodel::ElementId>,
 }
 
 fn dash_of(lkind: &str) -> Vec<f64> {
@@ -674,7 +675,7 @@ pub fn symbol_prims_ops(sym: &crate::library::SymbolFile, at: P, ops: &[crate::s
     out
 }
 
-/// All primitives of a document, tagged with their object index.
+/// All primitives of a document, tagged with the fixed id of their object.
 pub fn doc_items(doc: &Doc, logos: &dyn LogoResolver) -> Vec<Item> {
     doc_items_with(doc, logos, &())
 }
@@ -686,14 +687,16 @@ pub fn doc_items(doc: &Doc, logos: &dyn LogoResolver) -> Vec<Item> {
 /// in the middle) thus sits *in* the wire instead of the wire running across it.
 pub fn doc_items_with(doc: &Doc, logos: &dyn LogoResolver, lists: &dyn crate::lists::ListSource) -> Vec<Item> {
     let mut items = Vec::new();
+    let ids = doc.ids();
     for pass in [true, false] {
-        for (i, o) in doc.objects.iter().enumerate() {
+        for (o, id) in doc.objects.iter().zip(&ids) {
             if crate::session::nets::is_wire(o) != pass {
                 continue;
             }
             let mut v = Vec::new();
             object_prims_with(doc, o, logos, lists, &mut v);
-            items.extend(v.into_iter().map(|p| Item { prim: p, obj: Some(i) }));
+            let id = kxmodel::ElementId::from_u32(*id);
+            items.extend(v.into_iter().map(|p| Item { prim: p, obj: Some(id) }));
         }
     }
     items

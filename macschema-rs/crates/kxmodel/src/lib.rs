@@ -8,15 +8,24 @@
 //! Regel für die Schichten darüber: Fachlogik fragt das Modell, nicht die Rohzeilen einer Datei (`get("kind")`,
 //! `nums("pt")`, `kind() == "Symb"`). Ein Test in `msformat` zählt die verbleibenden Rohzugriffe.
 
+mod conductor;
+mod devices;
+mod grid;
 mod header;
+mod id;
 mod index;
 mod kind;
+pub mod op;
 mod sheet;
 
-pub use header::PageHeader;
+pub use conductor::{Conductor, End, Net};
+pub use devices::{Device, Devices, PlacementInfo};
+pub use grid::Grid;
+pub use header::{fits, PageHeader};
+pub use id::{DeviceId, ElementId, PlacementId};
 pub use index::{DevAt, ProjectIndex};
-pub use kind::{Class, Field, FieldKind, KindCode, Role};
-pub use sheet::{CabinetView, DevPart, DevText, Device, FreeText, Junction, Pin, Shape, ShapeKind, Sheet, What, Wire};
+pub use kind::{Align, Class, Field, FieldKind, Role};
+pub use sheet::{DevPart, DevText, FormItem, FormKind, FreeText, Junction, ListOf, Pin, Placement, Shape, ShapeKind, Sheet, Table, TableKind, What, Wire};
 
 /// Punkt in Seiteneinheiten (x nach rechts, y nach oben, Ursprung unten links).
 pub type P = [f64; 2];

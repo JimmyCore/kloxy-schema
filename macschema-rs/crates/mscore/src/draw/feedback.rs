@@ -6,7 +6,7 @@
 //! über einem Leitungsstück (Ziehen verschiebt es seitlich, senkrechtes Stück waagrecht und umgekehrt); `locked` über einem
 //! gesperrten Objekt. Ohne Angabe der gewöhnliche Pfeil (auch mit Umschalt: der Klick wählt dann nur dazu oder ab).
 
-use crate::base::geometry::hit;
+use crate::base::geometry::hit_near;
 use crate::draw::tools::{InputEv, InputOut};
 use crate::draw::wires::Grab;
 use crate::workspace::Workspace;
@@ -153,7 +153,7 @@ fn field_meaning(key: &str) -> (String, &'static str) {
 }
 
 /// Zwischenspeicher der Anhaltspunkte: Blatt, Stand, Auswahl, Punkte.
-pub(crate) type GripCache = RefCell<Option<(i64, u64, Vec<usize>, Vec<(P, u8)>)>>;
+pub(crate) type GripCache = RefCell<Option<(i64, u64, Vec<kxmodel::ElementId>, Vec<(P, u8)>)>>;
 
 /// Höchstens so viele Geräte bekommen Anhaltspunkte (eine riesige Auswahl wäre nur Lärm).
 const MAX_GROUPS: usize = 60;
@@ -173,7 +173,7 @@ impl Workspace {
     /// (`pick`), sonst ein gesperrtes Objekt.
     pub(crate) fn select_hover(&mut self, ev: &InputEv, out: &mut InputOut) {
         let p = [ev.x, ev.y];
-        let editing = !ev.shift && !self.proposal_open();
+        let editing = !ev.shift;
         // ein Griff der gewählten Leitungen geht vor (so greift ihn auch der Klick, `wire_grab`)
         if editing && self.sel_page == ev.page {
             if let Some((idx, grab)) = self.wire_handle_at(p, ev.tol) {
@@ -222,8 +222,8 @@ impl Workspace {
         // gesperrt (vom Nutzer): kein Ziehen möglich, das sagt der Zeiger und eine Zeile Auskunft
         let locked = self.locked_set(ev.page);
         if !locked.is_empty() {
-            let items = self.page_items(ev.page);
-            if hit(&items, p, ev.tol, |o| locked.contains(&o)).is_some() {
+            let (items, grid) = self.page_hits(ev.page);
+            if hit_near(&items, &grid, p, ev.tol, |o| locked.contains(&o)).is_some() {
                 out.cursor = Some("locked");
                 out.hover_text = Some("Gesperrt, Entsperren: Strg+Umschalt+L".into());
             }
@@ -234,24 +234,26 @@ impl Workspace {
     /// kleinste, das den Punkt enthält.
     pub(crate) fn form_field_at(&mut self, page: i64, p: P, tol: f64) -> Option<FormField> {
         let items = self.page_items(page);
-        let doc = self.session.as_ref().and_then(|s| s.doc(page))?;
+        let (m, x) = self.session.as_ref().and_then(|s| Some((s.model(page)?, s.ewf(page)?)))?;
+        let forms: std::collections::HashMap<kxmodel::ElementId, &kxmodel::FormItem> = m.form_items.iter().map(|f| (f.id, f)).collect();
         let mut best: Option<(f64, FormField)> = None;
         for it in items.iter() {
             let Some(o) = it.obj else { continue };
-            let Some(obj) = doc.objects.get(o) else { continue };
-            if !obj.is_locked() {
-                continue;
-            }
+            let Some(obj) = forms.get(&o) else { continue };
             // das Firmenlogo (Objekt `Logo`, gezeichnet als Bild oder als Symbol mit Text wie „Firma AG“)
-            let image = obj.raw_kind().starts_with("Logo") || matches!(it.prim, msformat::draw::Prim::Image { .. });
-            let key = obj.raw_get("kind").unwrap_or_default();
+            let logo = obj.kind == kxmodel::FormKind::Logo;
+            let image = logo || matches!(it.prim, msformat::draw::Prim::Image { .. });
+            let key = match &obj.kind {
+                kxmodel::FormKind::Field(k) => k.clone(),
+                _ => String::new(),
+            };
             // Datenfelder mit Kennung, dazu freie Felder (Kennung 0, z.B. der Bearbeiter): sie stehen in den Projektdaten
-            let field = obj.raw_kind().starts_with("Feld") && !key.trim().is_empty();
+            let field = matches!(obj.kind, kxmodel::FormKind::Field(_)) && !key.is_empty();
             if !(field || image) {
                 continue;
             }
             // das Logo als Ganzes (sein Rahmen), nicht jeder Strich darin
-            let r = match obj.raw_nums("rect").filter(|v| v.len() >= 4 && obj.raw_kind().starts_with("Logo")) {
+            let r = match x.rect(obj.id).filter(|_| logo) {
                 Some(v) => [v[0], v[1], v[0] + v[2], v[1] + v[3]],
                 None => msproject::geom::prim_bbox(&it.prim),
             };
@@ -263,8 +265,8 @@ impl Workspace {
                 continue;
             }
             let (label, cmd) = if image && !field { ("Logo".to_string(), "proj.company") } else { field_meaning(&key) };
-            let value = if image && !field { String::new() } else { obj.text().unwrap_or_default().replace('\n', " ").trim().to_string() };
-            let obj_rect = obj.raw_nums("rect").filter(|v| v.len() >= 4).map(|v| [v[0], v[1], v[2], v[3]]).unwrap_or(r);
+            let value = if image && !field { String::new() } else { obj.text.clone().unwrap_or_default().replace('\n', " ").trim().to_string() };
+            let obj_rect = x.rect(obj.id).unwrap_or(r);
             let editable = field && editable_key(&key);
             best = Some((area, FormField { rect: r, label, value, cmd, key: if field { key.trim().to_string() } else { String::new() }, obj_rect, editable }));
         }
@@ -299,22 +301,17 @@ impl Workspace {
 
     fn grips_compute(&mut self, page: i64) -> Vec<(P, u8)> {
         let items = self.page_items(page);
-        let Some(doc) = self.session.as_ref().and_then(|s| s.doc(page)) else { return vec![] };
-        let sel: std::collections::HashSet<usize> = self.selection.iter().copied().collect();
-        let groups: Vec<(usize, usize)> = doc.groups().into_iter().filter(|(a, b)| (*a..=*b).any(|i| sel.contains(&i))).take(MAX_GROUPS).collect();
+        let Some(m) = self.session.as_ref().and_then(|s| s.model(page)) else { return vec![] };
+        let sel: std::collections::HashSet<kxmodel::ElementId> = self.sel_ids().into_iter().collect();
         let mut out: Vec<(P, u8)> = Vec::new();
-        for (a, b) in groups {
-            let pins: Vec<P> = (a..=b)
-                .filter_map(|i| doc.objects.get(i))
-                .filter(|o| o.raw_kind() == "sAns")
-                .filter_map(|o| o.raw_nums("pt").filter(|v| v.len() >= 2 && v[0].is_finite() && v[1].is_finite()).map(|v| [v[0], v[1]]))
-                .collect();
+        for d in m.devices.iter().filter(|d| d.members.iter().any(|i| sel.contains(i))).take(MAX_GROUPS) {
+            let pins: Vec<P> = d.pins.iter().map(|p| p.at).filter(|p| p[0].is_finite() && p[1].is_finite()).collect();
             if pins.is_empty() {
                 continue;
             }
             // Rahmen: was das Gerät zeichnet (Striche und Flächen, ohne Texte), damit die Ecken am Bild sitzen
             let mut f = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
-            for it in items.iter().filter(|it| it.obj.is_some_and(|o| o >= a && o <= b) && matches!(it.prim, msformat::draw::Prim::Path { .. })) {
+            for it in items.iter().filter(|it| it.obj.is_some_and(|o| d.contains(o)) && matches!(it.prim, msformat::draw::Prim::Path { .. })) {
                 let r = msproject::geom::prim_bbox(&it.prim);
                 if r.iter().all(|v| v.is_finite()) && r[0] <= r[2] {
                     f = [f[0].min(r[0]), f[1].min(r[1]), f[2].max(r[2]), f[3].max(r[3])];

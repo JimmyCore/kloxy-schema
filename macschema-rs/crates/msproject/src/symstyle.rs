@@ -11,6 +11,7 @@
 //! der Anschlüsse, denn so gibt der Tausch die Anschlusstexte zurück). Sonst wird das Gerät nicht
 //! angefasst und erscheint als Befund.
 
+use kxmodel::Placement;
 use msformat::doc::Doc;
 use msformat::library::SymbolFile;
 use msformat::session::swap::compatible;
@@ -54,7 +55,7 @@ impl Skip {
 pub struct Hit {
     pub page: i64,
     /// Symb-Objekt (zum Auswählen und als Ziel des Tauschs)
-    pub obj: usize,
+    pub obj: kxmodel::ElementId,
     pub at: [f64; 2],
     pub tag: String,
     pub from: String,
@@ -63,19 +64,15 @@ pub struct Hit {
     pub skip: Option<Skip>,
 }
 
-/// Symbol-Id eines platzierten Geräts (aus der eingebetteten Grafik).
-pub fn placed_id(doc: &Doc, symb: usize) -> Option<String> {
-    let n = doc.objects.get(symb)?.raw_int("ext").filter(|n| *n > 0)? as usize;
+/// Symbol-Id eines platzierten Geräts (aus der eingebetteten Grafik `Ext n`, `Placement::ext`).
+pub fn placed_id(doc: &Doc, ext: Option<i64>) -> Option<String> {
+    let n = ext.filter(|n| *n > 0)? as usize;
     doc.exts.get(n - 1)?.get_str("symbol").map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
 }
 
 /// Anschlüsse eines platzierten Geräts relativ zum Einfügepunkt, in Objektreihenfolge.
-fn placed_pins(doc: &Doc, a: usize, b: usize, at: [f64; 2]) -> Vec<(String, [f64; 2])> {
-    (a..=b)
-        .map(|i| &doc.objects[i])
-        .filter(|o| o.raw_kind() == "sAns")
-        .filter_map(|o| o.raw_nums("pt").filter(|v| v.len() >= 2).map(|v| (o.text().unwrap_or_default().trim().to_string(), [v[0] - at[0], v[1] - at[1]])))
-        .collect()
+fn placed_pins(d: &Placement) -> Vec<(String, [f64; 2])> {
+    d.pins.iter().map(|p| (p.name.clone(), [p.at[0] - d.at[0], p.at[1] - d.at[1]])).collect()
 }
 
 /// Vergleicht die Lage der Anschlüsse (Reihenfolge zählt). `None` = gleich.
@@ -102,25 +99,21 @@ pub fn scan_page(doc: &Doc, page: i64, map: &[StyleMap], find: &dyn Fn(&str) -> 
     if map.is_empty() {
         return out;
     }
-    for (a, b) in doc.groups() {
-        let Some(si) = (a..=b).find(|i| doc.objects[*i].raw_kind() == "Symb") else { continue };
-        let o = &doc.objects[si];
-        if o.is_locked() {
-            continue;
-        }
-        let Some(id) = placed_id(doc, si) else { continue };
+    let (sheet, x) = msformat::model::read(doc);
+    for d in &sheet.devices {
+        let Some(id) = placed_id(doc, x.device(d.id).and_then(|e| e.ext)) else { continue };
         let Some(m) = map.iter().find(|m| m.from.trim().eq_ignore_ascii_case(&id) && !m.to.trim().is_empty()) else { continue };
-        let Some(at) = o.raw_nums("pt").filter(|v| v.len() >= 2).map(|v| [v[0], v[1]]) else { continue };
-        let tag = (a..=b).map(|i| &doc.objects[i]).find(|x| x.raw_kind() == "sKen").and_then(|x| x.text()).map(|t| t.trim().to_string()).unwrap_or_default();
+        let (si, at) = (d.symbol, d.at);
+        let tag = d.tag();
         let skip = match find(m.to.trim()) {
-            _ if o.raw_int("ref").is_some_and(|r| r > 0) => Some(Skip::Part),
+            _ if d.master.is_some() => Some(Skip::Part),
             None => Some(Skip::Missing),
             Some(new) => {
-                let old_kind = o.raw_get("kind").unwrap_or_default().trim().to_string();
+                let old_kind = x.kind(d.id).to_string();
                 if !compatible(&old_kind, &new.kind()) {
                     Some(Skip::Incompatible { old: old_kind, new: new.kind().trim().to_string() })
                 } else {
-                    pin_difference(&placed_pins(doc, a, b, at), &new.pins()).map(Skip::Pins)
+                    pin_difference(&placed_pins(d), &new.pins()).map(Skip::Pins)
                 }
             }
         };
@@ -198,15 +191,10 @@ mod tests {
         // nichts mehr im alten Stil, Kennzeichen und Verbindungen wie vorher
         let doc = s.doc(11).unwrap();
         assert!(scan_page(doc, 11, &map, &find).is_empty());
-        let now: Vec<String> = doc
-            .groups()
-            .iter()
-            .filter_map(|(a, b)| {
-                let si = (*a..=*b).find(|i| doc.objects[*i].raw_kind() == "Symb")?;
-                (placed_id(doc, si).as_deref() == Some("FAM101"))
-                    .then(|| (*a..=*b).map(|i| &doc.objects[i]).find(|x| x.raw_kind() == "sKen").and_then(|x| x.text()).unwrap_or_default().trim().to_string())
-            })
-            .collect();
+        let now: Vec<String> = {
+            let (m, x) = msformat::model::read(doc);
+            m.devices.iter().filter(|d| placed_id(doc, x.device(d.id).and_then(|e| e.ext)).as_deref() == Some("FAM101")).map(|d| d.tag()).collect()
+        };
         assert_eq!(now.len(), tags.len());
         for t in &tags {
             assert!(now.contains(t), "Kennzeichen {t} fehlt nach dem Tausch: {now:?}");

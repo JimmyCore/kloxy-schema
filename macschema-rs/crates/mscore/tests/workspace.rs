@@ -56,6 +56,16 @@ fn device_point(w: &mut Workspace, page: i64) -> [f64; 2] {
     panic!("kein Gerät auf Blatt {page}");
 }
 
+/// Die Fälle zeichnen auch auf einer Testfläche weit neben dem Formular und dicht am Rand. Das Blatt ist die Seite (Regel
+/// `OffSheet` in `msproject::rules`, dort an der echten Seite geprüft); das Testblatt bekommt darum eine Seite, die
+/// Formular und Testfläche fasst.
+fn big_page(w: &mut Workspace, page: i64) {
+    let s = w.session.as_mut().expect("Projekt offen");
+    s.ensure_loaded(page).expect("Blatt");
+    s.doc_mut(page).expect("Blatt").set_header("paper", "-10000 -10000 30000 30000");
+    w.touch(page);
+}
+
 #[test]
 fn opens_with_page_kinds() {
     let w = Workspace::open(&work_copy("open"));
@@ -74,7 +84,7 @@ fn click_selects_and_shift_adds() {
     w.input(ev("down", 12, p[0], p[1]));
     w.input(ev("up", 12, p[0], p[1]));
     assert!(!w.selection.is_empty());
-    let first = w.selection.clone();
+    let first = w.sel();
     // Klick ins Leere (ausserhalb des Rahmens) räumt die Auswahl auf
     w.input(ev("down", 12, 2.0, 2.0));
     w.input(ev("up", 12, 2.0, 2.0));
@@ -85,7 +95,7 @@ fn click_selects_and_shift_adds() {
     let mut s = ev("down", 12, p[0], p[1]);
     s.shift = true;
     w.input(s);
-    assert!(w.selection.iter().all(|i| !first.contains(i)) || w.selection.is_empty(), "Umschalt auf Gewähltes nimmt es weg");
+    assert!(w.sel().iter().all(|i| !first.contains(i)) || w.selection.is_empty(), "Umschalt auf Gewähltes nimmt es weg");
 }
 
 #[test]
@@ -97,7 +107,7 @@ fn rubber_band_window_and_crossing_skip_the_form() {
     let out = w.input(ev("up", 12, 1600.0, 1100.0));
     assert!(out.selection.len() > 20, "Fensterauswahl: {}", out.selection.len());
     let ok = w.selectable(12);
-    assert!(w.selection.iter().all(|o| ok(*o)), "Formular darf nicht gewählt werden");
+    assert!(w.sel_ids().iter().all(|o| ok(*o)), "Formular darf nicht gewählt werden");
 }
 
 #[test]
@@ -271,6 +281,7 @@ fn symbol_book_finds_libraries_and_searches() {
 #[test]
 fn place_tool_sets_a_device_with_a_tag_and_undo_removes_it() {
     let mut w = Workspace::open(&work_copy("place"));
+    big_page(&mut w, 12);
     let n0 = count(&w, 12);
     let id = w.book.search("schütz", false, 5).first().expect("Schütz").id.clone();
     let r = exec_arg(&mut w, "tool.place", Some(&id));
@@ -300,6 +311,7 @@ fn place_tool_sets_a_device_with_a_tag_and_undo_removes_it() {
 #[test]
 fn device_tag_can_be_changed_with_undo() {
     let mut w = Workspace::open(&work_copy("tag"));
+    big_page(&mut w, 12);
     let id = w.book.search("schütz", false, 5).first().unwrap().id.clone();
     exec_arg(&mut w, "tool.place", Some(&id));
     w.input(ev("down", 12, 130.0, 90.0));
@@ -349,13 +361,15 @@ fn proposal_can_be_accepted_as_one_undo_step() {
     assert!(w.proposal_open());
     let snap = w.ai_snapshot();
     let p = snap.proposal.expect("Vorschlag im Zustandsbild");
-    assert_eq!((p.page, p.new_from), (12, n0));
+    // grün sind die neuen Objekte (sie stehen ab Platz n0)
+    let m = w.session.as_ref().unwrap().model(12).unwrap();
+    let mut new: Vec<u64> = m.order[n0..].iter().map(|i| msformat::model::handle(*i)).collect();
+    new.sort();
+    assert_eq!((p.page, p.new), (12, new));
     assert!(p.new_objects > 0);
     assert!(snap.changed.contains(&12), "das Blatt gilt als geändert");
-    // der Nutzer darf währenddessen nicht speichern, zeichnen oder rückgängig machen
+    // der Nutzer darf währenddessen nicht speichern (zeichnen schon: tests/vorschlag.rs)
     assert!(!exec(&mut w, "file.save").ok);
-    assert!(!exec(&mut w, "edit.undo").ok);
-    assert!(!exec(&mut w, "tool.line").ok);
     // übernehmen: ein Rückgängig-Schritt
     let r = w.accept_proposal();
     assert!(r.is_ok(), "{r:?}");
@@ -381,6 +395,7 @@ fn proposal_can_be_discarded_and_leaves_nothing_to_save() {
     assert_eq!(count(&w, 12), n0);
     assert_eq!(bytes(&mut w, 12), before, "Verwerfen stellt das Blatt wieder her");
     assert!(!w.info().can_undo, "Verwerfen ist kein Rückgängig-Schritt");
+    assert!(!w.info().dirty, "nichts zu speichern");
     assert!(w.discard_proposal().is_none());
 }
 
@@ -500,7 +515,7 @@ fn feeder_preview_is_where_the_click_places() {
     let out = w.input(ev("down", 12, x, y));
     assert!(out.committed.is_some(), "{}", out.message);
     let doc = w.session.as_ref().unwrap().doc(12).unwrap();
-    let pts: Vec<[f64; 2]> = w.selection.iter().filter_map(|i| doc.objects.get(*i)).filter(|o| o.raw_kind() == "Symb").filter_map(|o| o.raw_nums("pt")).map(|v| [v[0], v[1]]).collect();
+    let pts: Vec<[f64; 2]> = w.sel().iter().filter_map(|i| doc.objects.get(*i)).filter(|o| o.raw_kind() == "Symb").filter_map(|o| o.raw_nums("pt")).map(|v| [v[0], v[1]]).collect();
     assert!(pts.iter().any(|p| (p[0] - fp.device[0]).abs() < 1e-6 && (p[1] - fp.device[1]).abs() < 1e-6), "Gerät gesetzt bei {pts:?}, Vorschau {:?}", fp.device);
     for t in &fp.terms {
         assert!(pts.iter().any(|p| (p[0] - t[0]).abs() < 1e-6 && (p[1] - t[1]).abs() < 1e-6), "Klemme {t:?} fehlt in {pts:?}");
@@ -733,11 +748,12 @@ fn wire_handles_select_the_run_and_drag_ends_and_segments_with_undo() {
     let s = {
         let sess = w.session.as_ref().unwrap();
         let doc = sess.doc(12).unwrap();
+        let m = sess.model(12).unwrap();
         doc.objects
             .iter()
-            .enumerate()
-            .filter(|(_, o)| o.raw_kind() == "Line")
-            .filter_map(|(i, o)| o.raw_nums("line").filter(|v| v.len() >= 4).map(|v| (i, [v[0], v[1], v[2], v[3]])))
+            .zip(m.order.iter().copied())
+            .filter(|(o, _)| o.raw_kind() == "Line")
+            .filter_map(|(o, i)| o.raw_nums("line").filter(|v| v.len() >= 4).map(|v| (i, [v[0], v[1], v[2], v[3]])))
             .find(|(i, l)| (l[1] - l[3]).abs() > 60.0 && (l[0] - l[2]).abs() < 0.01 && (sess.wire_end_free(12, *i, 0) || sess.wire_end_free(12, *i, 1)))
             .expect("keine Leitung mit freiem Ende")
     };
@@ -747,7 +763,7 @@ fn wire_handles_select_the_run_and_drag_ends_and_segments_with_undo() {
     // Klick wählt den Leitungszug und zeigt Griffe
     w.input(ev("down", 12, mid[0], mid[1]));
     let out = w.input(ev("up", 12, mid[0], mid[1]));
-    assert!(w.selection.contains(&idx), "Leitung nicht gewählt");
+    assert!(w.sel_ids().contains(&idx), "Leitung nicht gewählt");
     assert!(!out.handles.is_empty(), "keine Griffe");
     // Mitte ziehen: seitlich verschieben
     let before = bytes(&mut w, 12);
@@ -867,7 +883,7 @@ fn double_click_on_free_text_asks_and_changes_it_with_one_undo_step() {
     let out = w.input(ev("double", 12, at[0], at[1]));
     let (idx, text) = out.edit_text.expect("kein Änderungsdialog angefordert");
     assert_eq!(text, "Alt");
-    assert!(w.selection.contains(&idx));
+    assert!(w.sel_ids().contains(&idx));
     let before = bytes(&mut w, 12);
     assert!(!exec_arg(&mut w, "text.set", Some(&format!("{idx}\n  "))).ok, "leerer Text");
     assert!(!exec_arg(&mut w, "text.set", Some(&format!("{idx}\nAlt"))).ok, "unverändert");
@@ -945,6 +961,7 @@ fn snap_track_pulls_pointer_onto_axis_of_start_point() {
 #[test]
 fn autoconnect_proposes_links_for_a_placed_device_and_enter_draws_them_in_one_step() {
     let mut w = Workspace::open(&work_copy("autocon"));
+    big_page(&mut w, 12);
     let id = w.book.search("schütz", false, 5).first().expect("Schütz").id.clone();
     exec_arg(&mut w, "tool.place", Some(&id));
     let before: Vec<[f64; 2]> = w.pin_marks(12).into_iter().map(|m| m.0).collect();
@@ -998,6 +1015,7 @@ fn autoconnect_proposes_links_for_a_placed_device_and_enter_draws_them_in_one_st
 #[test]
 fn autoconnect_app_scenario_draws_visible_wire() {
     let mut w = Workspace::open(&work_copy("autoapp"));
+    big_page(&mut w, 12);
     exec(&mut w, "tool.line");
     w.input(ev("down", 12, 160.0, 154.0));
     w.input(ev("down", 12, 130.0, 154.0));
@@ -1009,7 +1027,8 @@ fn autoconnect_app_scenario_draws_visible_wire() {
     let c0 = count(&w, 12);
     assert!(exec(&mut w, "auto.accept").ok);
     let img = w.page_items(12);
-    let n = img.iter().filter(|i| i.obj.map(|o| o >= c0).unwrap_or(false)).count();
+    let m = w.session.as_ref().unwrap().model(12).unwrap();
+    let n = img.iter().filter(|i| i.obj.and_then(|o| m.pos_of(o)).is_some_and(|o| o >= c0)).count();
     assert_eq!(n, 1, "die neue Leitung muss in der Zeichenliste stehen");
 }
 
@@ -1021,7 +1040,7 @@ fn locked_objects_cannot_be_selected_or_moved_and_are_remembered_in_the_file() {
     w.input(ev("down", 12, p[0], p[1]));
     w.input(ev("up", 12, p[0], p[1]));
     assert!(!w.selection.is_empty());
-    let sel = w.selection.clone();
+    let sel = w.sel();
     let r = exec(&mut w, "mod.protect");
     assert!(r.ok, "{}", r.message);
     assert!(w.selection.is_empty(), "Gesperrtes wird abgewählt");
@@ -1033,7 +1052,7 @@ fn locked_objects_cannot_be_selected_or_moved_and_are_remembered_in_the_file() {
     assert!(out.message.contains("Gesperrt"), "{}", out.message);
     // Aufziehrahmen über das ganze Blatt nimmt es nicht mit
     exec(&mut w, "edit.selectall");
-    assert!(sel.iter().all(|i| !w.selection.contains(i)), "alles wählen lässt Gesperrtes aus");
+    assert!(sel.iter().all(|i| !w.sel().contains(i)), "alles wählen lässt Gesperrtes aus");
     w.selection.clear();
     // Sperren stehen in der Datei und gelten nach dem Neuöffnen
     let w2 = Workspace::open(&path);
@@ -1252,6 +1271,7 @@ fn input_reports_the_kind_of_the_snap_point() {
 fn a_rotated_device_bound_into_a_wire_survives_save_and_reopen() {
     let orig = work_copy("placeroundtrip");
     let mut w = Workspace::open(&orig);
+    big_page(&mut w, 12);
     let id = w.book.search("schliesser", false, 5).first().expect("Schliesser").id.clone();
     assert!(exec_arg(&mut w, "tool.place", Some(&id)).ok);
     assert!(exec(&mut w, "tool.place.rotate").ok);

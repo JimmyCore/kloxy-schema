@@ -466,16 +466,13 @@ pub fn aggregate(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
                 let tx = ((x0 + (column - 1) as f64 * dx + 20.0) / 10.0).round() * 10.0;
                 let ty = ((top - 100.0) / 10.0).round() * 10.0;
                 let r = s.paste(pg, &clip, tx - clip.bbox[0], ty - clip.bbox[3]).ok_or_else(|| d("Das Makro liess sich nicht einsetzen.".into()))?;
-                s.retag_pasted(pg, r.clone());
-                s.number_pasted_terminals(pg, r);
+                s.retag_pasted(pg, &r);
+                s.number_pasted_terminals(pg, &r);
                 parts.push("Makro eingesetzt".into());
             }
             if let Some((file, at, sname)) = &sym {
                 let range = s.place_symbol(pg, file, *at, None).ok_or_else(|| d("Das Symbol liess sich nicht setzen.".into()))?;
-                let sn = s
-                    .doc(pg)
-                    .and_then(|dc| range.clone().find(|i| dc.objects[*i].raw_kind() == "Symb").and_then(|i| dc.objects[i].raw_int("sym")))
-                    .ok_or_else(|| d("Das Symbol hat keine Nummer.".into()))?;
+                let sn = range.first().and_then(|i| s.placement_of_object(pg, *i)).ok_or_else(|| d("Das Symbol hat keine Nummer.".into()))?;
                 let aks = aks_arg.clone().unwrap_or_else(|| format!("{anl}.{tag}"));
                 let chan = s.channel_report().map_err(|e| d(e.to_string()))?;
                 let vals = princlabel::values_for(s, m, &chan, &[], &aks);
@@ -538,11 +535,11 @@ pub fn datapoint(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         Err(e) => return out(w, false, e, vec![]),
     };
     let sym = match get(&args, &["symbol", "sym"]).map(str::trim).filter(|s| !s.is_empty()) {
-        Some(s) => match s.parse::<i64>() {
+        Some(s) => match s.parse::<kxmodel::PlacementId>() {
             Ok(n) => Some(n),
             Err(_) => return out(w, false, format!("Symbolnummer „{s}“ ist keine Zahl."), vec![]),
         },
-        None => w.selection.iter().find_map(|i| w.session.as_ref().and_then(|s| s.sym_of_object(page, *i))),
+        None => w.sel_ids().into_iter().find_map(|i| w.session.as_ref().and_then(|s| s.placement_of_object(page, i))),
     };
     let Some(sym) = sym else { return out(w, false, "Zuerst ein Symbol im Prinzipschema wählen.", vec![]) };
     if !ensure_kp(w) {

@@ -192,12 +192,12 @@ impl Session {
             let typ = name.split(':').next().unwrap_or("").trim().to_string();
             format!("-{} {typ}", tag.trim())
         };
-        let mut wanted: Vec<(i64, Vec<(usize, String)>)> = Vec::new();
+        let mut wanted: Vec<(i64, Vec<(kxmodel::ElementId, String)>)> = Vec::new();
         for pn in nums {
             let Some(facts) = self.page_facts(pn) else { continue };
-            let mut upd: Vec<(usize, String)> = Vec::new();
+            let mut upd: Vec<(kxmodel::ElementId, String)> = Vec::new();
             for g in &facts.groups {
-                let Some(list) = g.sym.and_then(|id| slots.get(&id)) else { continue };
+                let Some(list) = g.sym.and_then(|id| slots.get(&id.as_i64())) else { continue };
                 for ((i, text), (k, c)) in g.que.iter().zip(list.iter()) {
                     let at = c.and_then(|c| lage.get(&c)).map(|l| format!("/{l}"));
                     let want = match (at, slot_type(k) == CARD_SLOT) {
@@ -219,7 +219,8 @@ impl Session {
             let doc = self.doc_mut(pn).unwrap();
             let enc = doc.enc;
             for (i, t) in upd {
-                doc.objects[i].set_text(&t, enc);
+                let Some(k) = doc.slot_of(i.as_u32()) else { continue };
+                doc.objects[k].set_text(&t, enc);
                 changed += 1;
             }
         }
@@ -230,20 +231,22 @@ impl Session {
     /// of the coil with the same tag. Terminal numbers are taken from the
     /// coil's library symbol when `self.symbol_lookup` finds it.
     /// Returns the coil Sym id.
-    pub fn assign_contact(&mut self, sym: i64) -> Option<i64> {
+    pub(crate) fn assign_contact(&mut self, sym: i64) -> Option<i64> {
         self.assign_contact_pick(sym, None)
     }
 
     /// Like [`Session::assign_contact`], into slot `slot` (index among the coil's `que` blocks) of the coil with the same
     /// tag: a PLC channel goes to the row of its channel, not to the first free one. The contact leaves its old slot first.
-    pub fn assign_contact_at(&mut self, sym: i64, slot: usize) -> Option<i64> {
+    pub fn assign_contact_at(&mut self, sym: kxmodel::PlacementId, slot: usize) -> Option<kxmodel::PlacementId> {
+        let sym = sym.as_i64();
         self.unassign_contact(sym);
-        self.assign_contact_pick(sym, Some(slot))
+        self.assign_contact_pick(sym, Some(slot)).map(crate::devices::placement_id)
     }
 
     /// Links slot `slot` of `coil` to `target` (or frees it) without the tag rule: a PLC station lists the overviews of
     /// its cards (slot type [`CARD_SLOT`]). Returns whether something changed.
-    pub fn set_que_link(&mut self, coil: i64, slot: usize, target: Option<i64>) -> bool {
+    pub fn set_que_link(&mut self, coil: kxmodel::PlacementId, slot: usize, target: Option<kxmodel::PlacementId>) -> bool {
+        let (coil, target) = (coil.as_i64(), target.map(|t| t.as_i64()));
         let Some(p) = self.project_mut() else { return false };
         let Some(mut r) = p.sym(coil).cloned() else { return false };
         if que_slots(&r).get(slot).map(|(_, a)| *a) == Some(target) || que_slots(&r).len() <= slot {
@@ -397,7 +400,7 @@ impl Session {
     }
 
     /// Removes a contact from its coil (slot becomes free).
-    pub fn unassign_contact(&mut self, sym: i64) {
+    pub(crate) fn unassign_contact(&mut self, sym: i64) {
         let Some(p) = self.project_mut() else { return };
         let Some(m) = p.sym(sym).and_then(master_of) else { return };
         if let Some(mut coil) = p.sym(m).cloned() {
@@ -470,15 +473,16 @@ impl Session {
     }
 
     /// Interruption points that came onto page `num` with the objects
-    /// `range` (an own net layout, a pasted rail) take the tag of their
+    /// `ids` (an own net layout, a pasted rail) take the tag of their
     /// counterparts on the neighbouring sheets, so they pair; then all points
     /// are linked again. Returns the number of points that got another tag.
-    pub fn fit_breaks(&mut self, num: i64, range: std::ops::Range<usize>) -> std::io::Result<usize> {
+    pub fn fit_breaks(&mut self, num: i64, ids: &[kxmodel::ElementId]) -> std::io::Result<usize> {
         let Some(doc) = self.doc(num) else { return Ok(0) };
+        let range = doc.slots_of(ids);
         let Some(p) = self.project() else { return Ok(0) };
         // (sym, next, connection name, index of the sKen object)
         let mut pts: Vec<(i64, bool, String, Option<usize>)> = Vec::new();
-        for i in range.clone() {
+        for &i in &range {
             let Some(o) = doc.objects.get(i) else { break };
             if o.raw_kind() != "Symb" {
                 continue;
@@ -494,7 +498,7 @@ impl Session {
             if ans.is_empty() {
                 continue;
             }
-            let ken = range.clone().find(|j| doc.objects.get(*j).map(|x| x.raw_kind() == "sKen" && x.raw_int("sym") == Some(id)).unwrap_or(false));
+            let ken = range.iter().copied().find(|j| doc.objects.get(*j).map(|x| x.raw_kind() == "sKen" && x.raw_int("sym") == Some(id)).unwrap_or(false));
             pts.push((id, next, ans, ken));
         }
         let mut changed = 0;
@@ -512,7 +516,7 @@ impl Session {
                 continue;
             }
             match ken {
-                Some(i) => self.set_object_text(num, i, &tag),
+                Some(i) => self.set_object_text_slots(num, i, &tag),
                 None => {
                     let _ = self.retag_symbol(num, id, &tag);
                 }
@@ -539,7 +543,7 @@ impl Session {
             None => Vec::new(),
         };
         for i in lone {
-            self.set_object_text(num, i, "");
+            self.set_object_text_slots(num, i, "");
         }
         Ok(changed)
     }

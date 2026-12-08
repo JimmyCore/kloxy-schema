@@ -205,7 +205,7 @@ fn the_symbols_of_a_project_become_a_library_with_their_ids_and_connections() {
         let m = s.model(page).unwrap();
         let doc = s.doc(page).unwrap();
         for d in m.devices.iter().filter(|d| d.pins.len() >= 2) {
-            let Some((id, _)) = d.ext.and_then(|n| msformat::symio::ext_symbol(doc, n)) else { continue };
+            let Some((id, _)) = msformat::symio::device_symbol(doc, d) else { continue };
             let Some(p) = lib.find(&id) else { continue };
             let sym = SymbolFile::load(&p).unwrap();
             let pins = sym.pins();

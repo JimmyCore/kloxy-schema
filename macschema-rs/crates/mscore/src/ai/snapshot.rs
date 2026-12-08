@@ -93,8 +93,8 @@ pub struct ProposalInfo {
     pub new_objects: usize,
     pub removed: usize,
     pub modified: usize,
-    /// ab diesem Objektindex ist auf `page` alles neu (grün zeichnen)
-    pub new_from: usize,
+    /// was die KI auf `page` neu gesetzt hat (grün zeichnen), als Handles; Neues des Nutzers daneben gehört nicht dazu
+    pub new: Vec<u64>,
 }
 
 #[derive(Serialize)]
@@ -196,7 +196,16 @@ impl Workspace {
             .collect();
         let proposal = match (&self.ai.proposal, &self.session) {
             (Some(p), Some(sess)) => {
-                Some(ProposalInfo { session: p.session_id, agent: p.agent.clone(), page: p.page, new_objects: p.new_objects(sess), removed: p.removed, modified: p.modified, new_from: p.base_len })
+                let c = p.count(sess);
+                Some(ProposalInfo {
+                    session: p.session_id,
+                    agent: p.agent.clone(),
+                    page: p.page,
+                    new_objects: c.added,
+                    removed: c.removed,
+                    modified: c.changed,
+                    new: p.new_ids(sess, p.page).into_iter().map(msformat::model::handle).collect(),
+                })
             }
             _ => None,
         };

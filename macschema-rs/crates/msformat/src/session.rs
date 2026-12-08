@@ -62,6 +62,12 @@ type Shared<T> = std::sync::Arc<std::sync::Mutex<T>>;
 /// Sucht ein Bibliothekssymbol nach seiner Kennung (`ETK003`).
 pub type SymbolLookupFn = std::sync::Arc<dyn Fn(&str) -> Option<SymbolFile> + Send + Sync>;
 
+/// Stand des Blatts, Modell und EWF-Seitentabelle, aus diesem Stand gebaut.
+type CachedModel = (u64, std::sync::Arc<kxmodel::Sheet>, std::sync::Arc<crate::model::Ewf>);
+
+/// Stand der Projektdatei und das Geräteverzeichnis daraus.
+type CachedDevices = (u64, std::sync::Arc<kxmodel::Devices>);
+
 pub struct Session {
     pub container: Container,
     pub pages: BTreeMap<i64, PageState>,
@@ -73,7 +79,9 @@ pub struct Session {
     /// Finds a library symbol by its id (`ETK003`), set by the application.
     pub symbol_lookup: Option<SymbolLookupFn>,
     /// Modell je Blatt mit dem Stand des Blatts, aus dem es gebaut ist (`Session::model`)
-    model_cache: Shared<std::collections::HashMap<i64, (u64, std::sync::Arc<kxmodel::Sheet>)>>,
+    model_cache: Shared<std::collections::HashMap<i64, CachedModel>>,
+    /// Geräteverzeichnis mit dem Stand der Projektdatei, aus dem es gebaut ist (`Session::devices`)
+    devices_cache: Shared<Option<CachedDevices>>,
     /// Projekt-Index mit den Blättern und ihren Ständen, aus denen er gebaut ist (`Session::index`)
     index_cache: Shared<Option<IndexStamp>>,
     /// Blattnetze und Potentiale mit ihren Ständen (`Session::potentials`)
@@ -98,12 +106,14 @@ pub struct Session {
     pub tag_profile: designation::Profile,
     /// Renumbering of Sym records by the last save (old → new); the application takes it to follow its own
     /// references (sidecar data that names symbols).
-    pub sym_renumbered: Option<std::collections::HashMap<i64, i64>>,
+    pub sym_renumbered: Option<std::collections::HashMap<kxmodel::PlacementId, kxmodel::PlacementId>>,
     /// Reihenfolge der Klemmen in Klemmenplänen (`Kle`-Listen); die Anwendung setzt sie aus der Projektdatei.
     pub terminal_order: listrows::TerminalOrder,
 }
 
 mod clipboard;
+mod delta;
+mod merge;
 mod objects;
 mod pagenew;
 pub mod pages;
@@ -111,8 +121,11 @@ pub(crate) mod rotate;
 mod save;
 mod symbols;
 mod textsearch;
+mod tx;
 mod undo;
+pub use delta::Delta;
 pub use rotate::{box_centre_ops, graphic_ops, ops_of, transform_point};
+pub use tx::{Before, Tx};
 pub mod pathtags;
 mod tags;
 mod wires;
@@ -223,6 +236,7 @@ impl Session {
                 backup_done: false,
                 symbol_lookup: None,
                 model_cache: Default::default(),
+                devices_cache: Default::default(),
                 index_cache: Default::default(),
                 nets_cache: Default::default(),
                 facts_cache: Default::default(),
@@ -247,6 +261,7 @@ impl Session {
                     backup_done: false,
                     symbol_lookup: None,
                     model_cache: Default::default(),
+                    devices_cache: Default::default(),
                     index_cache: Default::default(),
                     nets_cache: Default::default(),
                     facts_cache: Default::default(),
@@ -321,6 +336,7 @@ impl Session {
             backup_done: true,
             symbol_lookup: self.symbol_lookup.clone(),
             model_cache: self.model_cache.clone(),
+            devices_cache: self.devices_cache.clone(),
             index_cache: self.index_cache.clone(),
             nets_cache: self.nets_cache.clone(),
             facts_cache: self.facts_cache.clone(),
@@ -387,16 +403,41 @@ impl Session {
     /// Das Modell eines geladenen Blatts (`crate::model`), aus dem Zwischenspeicher, solange sich das Blatt nicht
     /// geändert hat. Für Fang, Vorschau und alles, was oft nach demselben Blatt fragt.
     pub fn model(&self, num: i64) -> Option<std::sync::Arc<kxmodel::Sheet>> {
-        let doc = self.doc(num)?;
-        if let Some((gen, m)) = self.model_cache.lock().unwrap_or_else(|e| e.into_inner()).get(&num) {
-            if *gen == doc.gen() {
-                return Some(m.clone());
+        self.cached_model(num).map(|m| m.0)
+    }
+
+    /// Die EWF-Seitentabelle eines geladenen Blatts (`crate::model::Ewf`), aus demselben Zwischenspeicher wie `model`.
+    pub fn ewf(&self, num: i64) -> Option<std::sync::Arc<crate::model::Ewf>> {
+        self.cached_model(num).map(|m| m.1)
+    }
+
+    /// Geräte und Darstellungen des Projekts (Regel M3), aus dem Zwischenspeicher, solange die Projektdatei denselben
+    /// Stand hat (`main_gen`). Leer für ein einzelnes Blatt.
+    pub fn devices(&self) -> std::sync::Arc<kxmodel::Devices> {
+        let Some(p) = self.project() else { return Default::default() };
+        if let Some((gen, d)) = self.devices_cache.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+            if *gen == self.main_gen {
+                return d.clone();
             }
         }
         // ausserhalb der Sperre rechnen (geteilt mit Lese-Kopien, `read_view`)
-        let m = std::sync::Arc::new(crate::model::sheet(doc));
-        self.model_cache.lock().unwrap_or_else(|e| e.into_inner()).insert(num, (doc.gen(), m.clone()));
-        Some(m)
+        let d = std::sync::Arc::new(crate::devices::read(p));
+        *self.devices_cache.lock().unwrap_or_else(|e| e.into_inner()) = Some((self.main_gen, d.clone()));
+        d
+    }
+
+    fn cached_model(&self, num: i64) -> Option<(std::sync::Arc<kxmodel::Sheet>, std::sync::Arc<crate::model::Ewf>)> {
+        let doc = self.doc(num)?;
+        if let Some((gen, m, e)) = self.model_cache.lock().unwrap_or_else(|e| e.into_inner()).get(&num) {
+            if *gen == doc.gen() {
+                return Some((m.clone(), e.clone()));
+            }
+        }
+        // ausserhalb der Sperre rechnen (geteilt mit Lese-Kopien, `read_view`)
+        let (m, e) = crate::model::read(doc);
+        let (m, e) = (std::sync::Arc::new(m), std::sync::Arc::new(e));
+        self.model_cache.lock().unwrap_or_else(|e| e.into_inner()).insert(num, (doc.gen(), m.clone(), e.clone()));
+        Some((m, e))
     }
 
     /// Index über alle geladenen Blätter (`kxmodel::ProjectIndex`): wo ein Gerät steht, was es zeigt. Aus dem
@@ -494,10 +535,10 @@ mod tests {
         assert_eq!(ix.sheets().count(), s.page_list().len());
         let m = s.model(102).unwrap();
         let d = m.devices.iter().find(|d| d.tag() == "-102Q2").expect("Motorschutz -102Q2");
-        let sym = d.sym.unwrap();
+        let sym = d.placement.unwrap();
         assert_eq!((ix.page_of(sym), ix.text(sym, &kxmodel::Field::Tag).map(str::trim)), (Some(102), Some("-102Q2")));
         // das Gerät gelöscht: der Index folgt, ohne dass jemand ihn verwirft
-        s.delete_objects(102, &(d.first..=d.last).collect::<Vec<_>>());
+        s.delete_objects(102, &d.members);
         let after = s.index();
         assert!(!std::sync::Arc::ptr_eq(&ix, &after));
         assert_eq!(after.page_of(sym), None);

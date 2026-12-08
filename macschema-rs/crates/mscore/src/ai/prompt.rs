@@ -78,7 +78,7 @@ Koordinaten: Seiteneinheiten, x nach rechts, y nach OBEN, Ursprung unten links, 
 Symbole: Suche zuerst mit search_symbols, lies dann get_symbol (Anschlusspunkte relativ zum Einfügepunkt). place_symbol gibt die absoluten Anschlusspunkte zurück. Verwende ausschliesslich Symbol-IDs, die search_symbols geliefert hat, und erfinde keine.\n\
 Leitungen: draw_wire von Anschlusspunkt zu Anschlusspunkt, mit exakt den Koordinaten aus place_symbol bzw. get_page, nur waagrechte und senkrechte Segmente. Abzweige mit add_junction.\n\
 Kennzeichen: Setze tag nur, wenn der Nutzer eines nennt oder es sich eindeutig ergibt. Sonst vergibt der Editor das nächste freie.\n\
-Ändern: Vorhandene Geräte, Leitungen, Texte und Verbindungspunkte darfst du löschen (delete_objects), verschieben (move_objects), Texte ändern (set_text) und Kennzeichen setzen (set_device_tag) – aber nur, wenn der Auftrag das verlangt. Benenne vorher kurz, was du löschst. Handles stehen in get_page; nach delete_objects verschieben sie sich, lies dann get_page neu. Formularteile ('locked') sind gesperrt.\n\
+Ändern: Vorhandene Geräte, Leitungen, Texte und Verbindungspunkte darfst du löschen (delete_objects), verschieben (move_objects), Texte ändern (set_text) und Kennzeichen setzen (set_device_tag) – aber nur, wenn der Auftrag das verlangt. Benenne vorher kurz, was du löschst. Handles stehen in get_page und bleiben gültig, auch nach delete_objects (nur ein gelöschtes Objekt hat keins mehr). Ändernde Werkzeuge melden unter 'changes', was sich geändert hat, je Zeile mit dem Handle in eckigen Klammern (auch was nebenbei mitgeht, etwa Leitungen beim Verschieben). Formularteile ('locked') sind gesperrt.\n\
 \n\
 {extra}\
 \n\
@@ -155,7 +155,7 @@ fn base_tool_specs(p: &Perms) -> Vec<ToolSpec> {
         v.push(tool("list_pages", "Listet alle Blätter des Projekts (Nummer und Titel).", json!({}), &[]));
         v.push(tool(
             "get_page",
-            "Liefert den Inhalt eines Blatts: Papier, Zeichenrahmen ('frame'), gesperrte Formularteile ('locked'), Geräte mit Handle, Kennzeichen, Rahmen und Anschlusspunkten, Leitungen und Texte. Ohne page das Blatt des Nutzers. Ein volles Blatt ist gross: lies zuerst mit overview=true (Geräte ohne Anschlüsse, Leitungen und Texte nur gezählt) und dann mit 'area' nur den Bereich, in dem du arbeitest.",
+            "Liefert den Inhalt eines Blatts: Papier, Zeichenrahmen ('frame'), gesperrte Formularteile ('locked'), Geräte mit Handle, Kennzeichen, Rahmen und Anschlusspunkten, Leitungen und Texte. Jede Leitung nennt unter 'ends', woran ihr Leiter an beiden Enden hängt ('-K1:13', 'Punkt', 'Durchgang', 'Stoss'); 'frei' oder 'auf Leitung ohne Punkt' heisst: dort ist nichts verbunden. Ohne page das Blatt des Nutzers. Ein volles Blatt ist gross: lies zuerst mit overview=true (Geräte ohne Anschlüsse, Leitungen und Texte nur gezählt) und dann mit 'area' nur den Bereich, in dem du arbeitest.",
             json!({
                 "page": { "type": "integer", "description": "Blattnummer" },
                 "area": { "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4, "description": "Nur dieser Bereich [x0, y0, x1, y1]: Geräte, Leitungen, Punkte und Texte, die ihn berühren" },
@@ -236,7 +236,7 @@ fn base_tool_specs(p: &Perms) -> Vec<ToolSpec> {
         ));
         v.push(tool(
             "fix_standard",
-            "Korrigiert die Abweichungen vom Firmenstandard auf dem Blatt des Nutzers (Texte, Leitungen, Raster, Klemmenlinie, Kabelbänder, Symbolstil) als Teil des Vorschlags. Mit rule nur eine Regel (z. B. 'Leitungen'). Danach können Handles verschoben sein: get_page neu lesen.",
+            "Korrigiert die Abweichungen vom Firmenstandard auf dem Blatt des Nutzers (Texte, Leitungen, Raster, Klemmenlinie, Kabelbänder, Symbolstil) als Teil des Vorschlags. Mit rule nur eine Regel (z. B. 'Leitungen'). Ersetzte Symbole (Symbolstil) bekommen dabei neue Handles; die übrigen bleiben gültig.",
             json!({ "rule": { "type": "string", "description": "Texte, Leitungen, Raster, Klemmen, Feldabgänge oder Symbolstil; ohne Angabe alle" } }),
             &[],
         ));
@@ -245,7 +245,7 @@ fn base_tool_specs(p: &Perms) -> Vec<ToolSpec> {
         let handles = json!({ "type": "array", "minItems": 1, "items": { "type": "integer" }, "description": "Handles aus get_page (Gerät, Leitung, Text, Verbindungspunkt)" });
         v.push(tool(
             "delete_objects",
-            "Löscht Objekte des Blatts (Vorschlag): Geräte komplett mit Kennzeichen-Nachführung, Leitungen, Texte, Verbindungspunkte. Danach ändern sich die Handles.",
+            "Löscht Objekte des Blatts (Vorschlag): Geräte komplett mit Kennzeichen-Nachführung, Leitungen, Texte, Verbindungspunkte. Die Handles der übrigen Objekte bleiben gültig.",
             json!({ "handles": handles }),
             &["handles"],
         ));

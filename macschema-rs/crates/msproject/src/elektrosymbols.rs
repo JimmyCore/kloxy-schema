@@ -735,7 +735,7 @@ mod tests {
         let mut s = msformat::session::Session::open(&dir).unwrap();
         let page = 104;
         s.ensure_loaded(page).unwrap();
-        let sym_of = |s: &msformat::session::Session, r: std::ops::Range<usize>| s.doc(page).unwrap().objects[r].iter().find(|o| o.raw_kind() == "Symb").and_then(|o| o.raw_int("sym")).unwrap();
+        let sym_of = |s: &msformat::session::Session, ids: Vec<kxmodel::ElementId>| s.model(page).unwrap().placement_of(ids).unwrap().as_i64();
         let mut place = |id: &str, x: f64, tag: &str| {
             let r = s.place_symbol(page, &load(id), [x, 600.0], Some(tag)).unwrap_or_else(|| panic!("{id} nicht gesetzt"));
             sym_of(&s, r)

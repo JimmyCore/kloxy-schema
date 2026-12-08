@@ -352,6 +352,10 @@ export interface SheetPalette {
   /** Kasten des Hinweises am Fangpunkt */
   hintBg: string;
   hintFg: string;
+  /** Vorschau, die abgelehnt würde (neben dem Blatt); wie `--danger` der Oberfläche */
+  danger: string;
+  /** Grund neben dem Blatt: schräge Schraffur, der Bereich ist gesperrt */
+  hatch: string;
 }
 
 export interface ThemeOptions {
@@ -397,6 +401,8 @@ export function resolveSheetTheme(t: SheetTheme, o: ThemeOptions): SheetPalette 
     glow: glowOn ? t.glow.blur : 0,
     hintBg: "rgba(20,24,28,0.92)",
     hintFg: "#f0f0f0",
+    danger: t.dark ? "#ff6b5e" : "#c4291c",
+    hatch: t.dark ? "rgba(150,156,164,0.16)" : "rgba(96,102,110,0.16)",
   };
 }
 

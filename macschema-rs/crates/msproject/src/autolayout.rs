@@ -32,25 +32,24 @@ pub struct End {
 
 /// The things in the selection that can be connected: device groups and wire runs.
 /// `connected` tells whether a connection point already has a wire.
-pub fn connect_units(s: &Session, page: i64, selection: &BTreeSet<usize>, connected: &dyn Fn(P) -> bool) -> Vec<ConnUnit> {
-    let Some(doc) = s.doc(page) else { return vec![] };
-    let groups = doc.groups();
+pub fn connect_units(s: &Session, page: i64, selection: &BTreeSet<kxmodel::ElementId>, connected: &dyn Fn(P) -> bool) -> Vec<ConnUnit> {
+    let (Some(m), Some(x)) = (s.model(page), s.ewf(page)) else { return vec![] };
     let sel = selection;
     let mut units = Vec::new();
     let mut done_groups = BTreeSet::new();
     let mut done_lines = BTreeSet::new();
     let all_segs: Vec<[f64; 4]> = s.wire_segments(page);
-    let all_pins: Vec<P> = doc.objects.iter().filter(|o| o.raw_kind() == "sAns").filter_map(|o| o.raw_nums("pt")).filter(|v| v.len() >= 2).map(|v| [v[0], v[1]]).collect();
+    let all_pins: Vec<P> = m.devices.iter().chain(&m.locked_devices).flat_map(|d| d.pins.iter().map(|p| p.at)).collect();
     for &i in sel {
-        if let Some((a, b)) = groups.iter().copied().find(|(a, b)| *a <= i && i <= *b) {
-            if !done_groups.insert(a) {
+        if let Some(d) = m.device_of(i) {
+            if !done_groups.insert(d.id) {
                 continue;
             }
-            let pins: Vec<P> = (a..=b).filter(|k| doc.objects[*k].raw_kind() == "sAns").filter_map(|k| doc.objects[k].raw_nums("pt")).filter(|v| v.len() >= 2).map(|v| [v[0], v[1]]).collect();
+            let pins: Vec<P> = d.pins.iter().map(|p| p.at).collect();
             if pins.is_empty() {
                 continue;
             }
-            let frame = doc.objects[a].raw_nums("bound").filter(|v| v.len() >= 4).map(|v| [v[0], v[1], v[0] + v[2], v[1] + v[3]]).unwrap_or_else(|| {
+            let frame = x.device(d.id).and_then(|e| e.bound).unwrap_or_else(|| {
                 let xs = pins.iter().map(|p| p[0]);
                 let ys = pins.iter().map(|p| p[1]);
                 [xs.clone().fold(f64::MAX, f64::min), ys.clone().fold(f64::MAX, f64::min), xs.fold(f64::MIN, f64::max), ys.fold(f64::MIN, f64::max)]
@@ -59,13 +58,12 @@ pub fn connect_units(s: &Session, page: i64, selection: &BTreeSet<usize>, connec
             units.push(ConnUnit::Device { pins, free, frame });
             continue;
         }
-        let Some(o) = doc.objects.get(i) else { continue };
-        if o.raw_kind() != "Line" || done_lines.contains(&i) {
+        if !m.is_line(i) || done_lines.contains(&i) {
             continue;
         }
         let chain = s.wire_chain(page, i);
         done_lines.extend(chain.iter().copied());
-        let segs: Vec<[f64; 4]> = chain.iter().filter_map(|k| doc.objects.get(*k)).filter_map(|o| o.raw_nums("line")).filter(|v| v.len() >= 4).map(|v| [v[0], v[1], v[2], v[3]]).collect();
+        let segs: Vec<[f64; 4]> = chain.iter().filter_map(|k| m.line_ends(*k)).map(|(a, b)| [a[0], a[1], b[0], b[1]]).collect();
         // open ends: one line end only, no connection point, not branching off another wire
         let mut ends = Vec::new();
         for l in &segs {
@@ -197,41 +195,41 @@ pub fn connect_path(mode: LineMode, grid: f64, a: End, b: End, obstacles: &[[f64
     linemode::route(mode, flip, a.p, b.p, obstacles, grid)
 }
 
-/// Where "Geräte ordnen" moves devices to: (group start, offset). Devices on the
+/// Where "Geräte ordnen" moves devices to: (device, offset). Devices on the
 /// grid, almost-rows lined up, gaps in a row made equal when they are nearly equal
 /// already. Terminals and interruption points stay where they are (they sit on wires).
 /// `None`: no devices to arrange (empty sheet).
 pub struct DevicePlan {
-    pub moves: Vec<(usize, P)>,
+    pub moves: Vec<(kxmodel::ElementId, P)>,
     /// the plan covers the selected devices only (at least two were selected)
     pub from_selection: bool,
 }
 
-pub fn plan_arrange_devices(doc: &Doc, selection: &BTreeSet<usize>) -> Option<DevicePlan> {
+pub fn plan_arrange_devices(doc: &Doc, selection: &BTreeSet<kxmodel::ElementId>) -> Option<DevicePlan> {
     // library symbols have their connections on a 10 pt raster, counted
     // from the zero point of the sheet
     let g = 10.0;
-    let zero = doc.header().zero;
+    let (m, x) = msformat::model::read(doc);
+    let zero = m.header.zero;
     let sel = selection;
     struct U {
-        start: usize,
+        /// Symbolgruppe und Symbol (eines davon ausgewÃ¤hlt)
+        ids: [kxmodel::ElementId; 2],
         /// reference: the first connection point (else the insertion point)
         pt: P,
         frame: [f64; 4],
     }
     let mut units: Vec<U> = Vec::new();
-    for (a, b) in doc.groups() {
-        let Some(sy) = (a..=b).map(|i| &doc.objects[i]).find(|o| o.raw_kind() == "Symb") else { continue };
-        let kind = sy.raw_get("kind").unwrap_or_default();
-        if kind.contains("Kle") || kind.contains("Abb") || sy.is_locked() {
+    for d in &m.devices {
+        // Klemmen und Abbildungen (SPS-Boxen) stehen fest in ihrer Reihe
+        if d.class == kxmodel::Class::Terminal || d.class.is_reference() {
             continue;
         }
-        let pin = (a..=b).map(|i| &doc.objects[i]).find(|o| o.raw_kind() == "sAns").and_then(|o| o.raw_nums("pt"));
-        let Some(pt) = pin.or_else(|| sy.raw_nums("pt")).filter(|v| v.len() >= 2) else { continue };
-        let frame = doc.objects[a].raw_nums("bound").filter(|v| v.len() >= 4).map(|v| [v[0], v[1], v[0] + v[2], v[1] + v[3]]).unwrap_or([pt[0], pt[1], pt[0], pt[1]]);
-        units.push(U { start: a, pt: [pt[0], pt[1]], frame });
+        let pt = d.pins.first().map(|p| p.at).unwrap_or(d.at);
+        let frame = x.device(d.id).and_then(|e| e.bound).unwrap_or([pt[0], pt[1], pt[0], pt[1]]);
+        units.push(U { ids: [d.id, d.symbol], pt, frame });
     }
-    let picked: Vec<&U> = units.iter().filter(|u| (u.start..=u.start + 1).any(|i| sel.contains(&i))).collect();
+    let picked: Vec<&U> = units.iter().filter(|u| u.ids.iter().any(|i| sel.contains(i))).collect();
     let use_sel = picked.len() >= 2;
     let units: Vec<&U> = if use_sel { picked } else { units.iter().collect() };
     if units.is_empty() {
@@ -291,11 +289,11 @@ pub fn plan_arrange_devices(doc: &Doc, selection: &BTreeSet<usize>) -> Option<De
             target[k] = [snap_x(units[k].pt[0]), snap_y(units[k].pt[1])];
         }
     }
-    let moves: Vec<(usize, P)> = units.iter().zip(&target).map(|(u, t)| (u.start, [t[0] - u.pt[0], t[1] - u.pt[1]])).filter(|(_, d)| d[0].abs() > 0.01 || d[1].abs() > 0.01).collect();
+    let moves: Vec<(kxmodel::ElementId, P)> = units.iter().zip(&target).map(|(u, t)| (u.ids[0], [t[0] - u.pt[0], t[1] - u.pt[1]])).filter(|(_, d)| d[0].abs() > 0.01 || d[1].abs() > 0.01).collect();
     if std::env::var("MSEDIT_DEBUG").is_ok() {
         for (st, d) in &moves {
-            let u = units.iter().find(|u| u.start == *st).unwrap();
-            eprintln!("move group {st} pt {:?} by {:?}", u.pt, d);
+            let u = units.iter().find(|u| u.ids[0] == *st).unwrap();
+            eprintln!("move group {st:?} pt {:?} by {:?}", u.pt, d);
         }
     }
 
@@ -400,7 +398,8 @@ mod tests {
         let doc = s.doc(11).unwrap();
         let groups = doc.groups();
         let Some(&(a, b)) = groups.iter().find(|(a, b)| (*a..=*b).any(|i| doc.objects[i].raw_kind() == "sAns")) else { return };
-        let sel: BTreeSet<usize> = (a..=b).collect();
+        let ids = doc.ids();
+        let sel: BTreeSet<kxmodel::ElementId> = (a..=b).map(|i| kxmodel::ElementId::from_u32(ids[i])).collect();
         let units = connect_units(&s, 11, &sel, &|_| false);
         assert_eq!(units.len(), 1);
         match &units[0] {
@@ -438,24 +437,18 @@ mod tests {
         {
             let doc = s.doc(11).unwrap();
             for (st, d) in &plan.moves {
-                let r = reference(doc, *st);
+                let r = reference(doc, doc.slot_of(st.as_u32()).unwrap());
                 for k in 0..2 {
                     let v = r[k] + d[k];
                     let snapped = ((v - zero[k]) / 10.0).round() * 10.0 + zero[k];
-                    assert!((v - snapped).abs() < 0.011, "group {st} axis {k}: {v} not on raster");
+                    assert!((v - snapped).abs() < 0.011, "group {st:?} axis {k}: {v} not on raster");
                 }
             }
         }
         // move them: a second plan has nothing more to do
-        let groups: Vec<(Vec<usize>, P)> = {
-            let doc = s.doc(11).unwrap();
-            plan.moves
-                .iter()
-                .map(|(st, d)| {
-                    let (a, b) = doc.group_of(*st).unwrap();
-                    ((a..=b).collect(), *d)
-                })
-                .collect()
+        let groups: Vec<(Vec<kxmodel::ElementId>, P)> = {
+            let m = s.model(11).unwrap();
+            plan.moves.iter().map(|(st, d)| (m.device_of(*st).unwrap().members.clone(), *d)).collect()
         };
         for (g, d) in groups {
             s.move_objects(11, &g, d[0], d[1]);

@@ -19,9 +19,20 @@ impl Session {
         }
     }
 
-    /// Places a library symbol with insertion point `at` and returns the
-    /// object index range. `bmk` overrides the automatic device tag.
-    pub fn place_symbol(&mut self, num: i64, sym: &SymbolFile, at: [f64; 2], bmk: Option<&str>) -> Option<std::ops::Range<usize>> {
+    /// Places a library symbol with insertion point `at` and returns the ids of the new objects (in drawing order).
+    /// `bmk` overrides the automatic device tag.
+    pub fn place_symbol(&mut self, num: i64, sym: &SymbolFile, at: [f64; 2], bmk: Option<&str>) -> Option<Vec<kxmodel::ElementId>> {
+        let r = self.place_symbol_range(num, sym, at, bmk)?;
+        Some(self.ids_in(num, r))
+    }
+
+    /// Kennungen der Objekte im Platzbereich `r` von Blatt `num` (eben gesetzt oder eingefügt).
+    pub(crate) fn ids_in(&self, num: i64, r: std::ops::Range<usize>) -> Vec<kxmodel::ElementId> {
+        self.doc(num).map(|d| d.ids_at(&r.collect::<Vec<_>>())).unwrap_or_default()
+    }
+
+    /// Wie [`Session::place_symbol`], mit dem Platzbereich der neuen Objekte (nur innerhalb des Formats).
+    pub(crate) fn place_symbol_range(&mut self, num: i64, sym: &SymbolFile, at: [f64; 2], bmk: Option<&str>) -> Option<std::ops::Range<usize>> {
         self.ensure_loaded(num).ok()?;
         let is_project = self.project().is_some();
         let kind = sym.kind();
@@ -110,7 +121,7 @@ impl Session {
                     rec.lines.insert(pos, Line::new(format!("sym {sym_id}")));
                 }
             }
-            let mut o = Obj { rec, style: st.clone() };
+            let mut o = Obj::from_record(rec, st.clone());
             if k == "sKen" {
                 if let Some(t) = &tag {
                     o.set_text(t, enc);

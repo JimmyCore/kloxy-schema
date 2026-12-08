@@ -46,7 +46,7 @@ pub struct Station {
     /// symbol in the schematic that is this station (Sym record; RIO: the module's overview). The drawing is the
     /// truth for the designation: the tag follows the symbol.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub sym: Option<i64>,
+    pub sym: Option<kxmodel::PlacementId>,
 }
 
 /// A module in a slot.
@@ -65,7 +65,7 @@ pub struct Placed {
     pub settings: BTreeMap<String, String>,
     /// card overview in the schematic that is this module (Sym record); its designation is the module's tag
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub sym: Option<i64>,
+    pub sym: Option<kxmodel::PlacementId>,
 }
 
 /// A data point on a channel.

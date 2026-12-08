@@ -12,7 +12,7 @@ use crate::draw::snap::SnapKind;
 use crate::draw::tools::InputOut;
 use crate::workspace::Workspace;
 use msformat::draw::P;
-use msformat::session::nets::{is_wire, plan_wires_on, wire_geometry, PageGraph};
+use msformat::session::nets::{plan_wires_on, wire_geometry, PageGraph};
 use msformat::style::Style;
 use serde::Serialize;
 use std::cell::RefCell;
@@ -29,7 +29,7 @@ pub struct LineMark {
 }
 
 /// Zuletzt berechnete Hover-Auskunft: Blatt, Stand, Objekte, Marken, Text.
-pub(crate) type HoverCache = RefCell<Option<(i64, u64, Vec<usize>, Vec<LineMark>, Option<String>)>>;
+pub(crate) type HoverCache = RefCell<Option<(i64, u64, Vec<kxmodel::ElementId>, Vec<LineMark>, Option<String>)>>;
 
 /// Zwischenspeicher der Leitungsgeometrie: Blatt → (Änderungszähler, Zahl der Objekte, Geometrie ohne Netze).
 pub(crate) type GeomCache = RefCell<HashMap<i64, (u64, usize, Rc<PageGraph>)>>;
@@ -70,8 +70,8 @@ impl Workspace {
         if segs.is_empty() {
             return v;
         }
-        if let (Some(g), Some(n)) = (self.wire_geom(page), self.session.as_ref().and_then(|s| s.doc(page)).map(|d| d.objects.len())) {
-            let plan = plan_wires_on(&g, n, segs, crate::base::settings::auto_dots());
+        if let Some(g) = self.wire_geom(page) {
+            let plan = plan_wires_on(&g, segs, crate::base::settings::auto_dots());
             v.extend(plan.dots.into_iter().map(|p| LineMark { p, kind: "dot" }));
             v.extend(plan.crossings.into_iter().map(|p| LineMark { p, kind: "cross" }));
         }
@@ -89,19 +89,16 @@ impl Workspace {
         if !matches!(kind, SnapKind::End | SnapKind::OnLine) {
             return None;
         }
-        let doc = self.session.as_ref().and_then(|s| s.doc(page))?;
-        for o in &doc.objects {
-            if o.raw_kind() != "Line" || !is_wire(o) {
-                continue;
-            }
-            let Some(v) = o.raw_nums("line").filter(|v| v.len() >= 4) else { continue };
-            let (a, b) = ([v[0], v[1]], [v[2], v[3]]);
+        let s = self.session.as_ref()?;
+        let (doc, m) = (s.doc(page)?, s.model(page)?);
+        for w in &m.wires {
+            let (a, b) = (w.a, w.b);
             let hit = match kind {
                 SnapKind::End => same(a, p) || same(b, p),
                 _ => on_inside(a, b, p),
             };
             if hit {
-                return Some(o.style.clone());
+                return doc.obj(w.id).map(|o| o.style.clone());
             }
         }
         None
@@ -173,7 +170,7 @@ impl Workspace {
 
     /// Auskunft zum Hover im Auswahl-Werkzeug: Marken (Enden der Leitung, Anschlüsse des Geräts) und eine Zeile Text.
     /// Die Antwort bleibt, solange Blatt, Stand und Objekte gleich sind (der Zeiger wandert über dasselbe Objekt).
-    pub(crate) fn hover_info(&self, page: i64, ids: &[usize]) -> (Vec<LineMark>, Option<String>) {
+    pub(crate) fn hover_info(&self, page: i64, ids: &[kxmodel::ElementId]) -> (Vec<LineMark>, Option<String>) {
         // eine Gruppe von mehr als ein paar Hundert Objekten ist kein Gerät und keine Leitung
         if ids.is_empty() || ids.len() > 400 {
             return (vec![], None);
@@ -189,16 +186,17 @@ impl Workspace {
         (marks, text)
     }
 
-    fn hover_compute(&self, page: i64, ids: &[usize]) -> (Vec<LineMark>, Option<String>) {
-        let (Some(doc), Some(g)) = (self.session.as_ref().and_then(|s| s.doc(page)), self.wire_geom(page)) else { return (vec![], None) };
+    fn hover_compute(&self, page: i64, ids: &[kxmodel::ElementId]) -> (Vec<LineMark>, Option<String>) {
+        let (Some(m), Some(g)) = (self.session.as_ref().and_then(|s| s.model(page)), self.wire_geom(page)) else { return (vec![], None) };
         let mut marks = Vec::new();
         // eine Leitung oder ein Leitungszug: die Enden des Zugs (Punkte, die nur ein Stück des Zugs berühren), offen oder verbunden
         // (ein weiteres Leitungsende, ein Punkt oder ein Anschluss darauf), und die Länge
         let segs: Vec<[f64; 4]> = ids
             .iter()
-            .filter_map(|i| doc.objects.get(*i))
-            .filter(|o| o.raw_kind() == "Line" && is_wire(o))
-            .filter_map(|o| o.raw_nums("line").filter(|v| v.len() >= 4).map(|v| [v[0], v[1], v[2], v[3]]))
+            .filter_map(|i| match m.what(*i) {
+                kxmodel::What::Wire(k) => m.wires.get(*k).map(|w| [w.a[0], w.a[1], w.b[0], w.b[1]]),
+                _ => None,
+            })
             .collect();
         if !segs.is_empty() && segs.len() == ids.len() {
             let mut open = 0;
@@ -221,22 +219,23 @@ impl Workspace {
         }
         // ein Gerät: Anschlüsse (belegt, wenn eine Leitung sie berührt oder ein zweiter Anschluss darauf liegt) und Kennzeichen
         let (mut pins, mut joined, mut tag) = (0usize, 0usize, String::new());
-        let mut syms: std::collections::BTreeSet<i64> = Default::default();
-        for id in ids {
-            let Some(o) = doc.objects.get(*id) else { continue };
-            match o.raw_kind().as_str() {
-                "sAns" => {
-                    let Some(v) = o.raw_nums("pt").filter(|v| v.len() >= 2) else { continue };
-                    let p = [v[0], v[1]];
-                    // der Anschluss selbst steht im Graphen, wenn er zu einem Symbol gehört
-                    let own = o.raw_int("sym").is_some_and(|s| s > 0) as usize;
-                    syms.extend(o.raw_int("sym").filter(|s| *s > 0));
+        let mut syms: std::collections::BTreeSet<kxmodel::PlacementId> = Default::default();
+        for &id in ids {
+            let Some(d) = m.device_of(id) else { continue };
+            match m.what(id) {
+                kxmodel::What::Device { part: kxmodel::DevPart::Text(kxmodel::Field::Pin), .. } => {
+                    let Some(pin) = d.pins.iter().find(|p| p.id == id) else { continue };
+                    let p = pin.at;
+                    // der Anschluss selbst steht im Graphen, wenn er zu einem Symbol gehört (er trägt den Verweis seines Geräts)
+                    let sym = d.placement;
+                    let own = sym.is_some() as usize;
+                    syms.extend(sym);
                     let conn = g.wire_ends_at(p) + g.wires_through(p) > 0 || g.pins_at(p) > own;
                     pins += 1;
                     joined += conn as usize;
                     marks.push(LineMark { p, kind: if conn { "pin_joined" } else { "pin_open" } });
                 }
-                "sKen" if tag.is_empty() => tag = o.text().unwrap_or_default().trim().to_string(),
+                kxmodel::What::Device { part: kxmodel::DevPart::Text(kxmodel::Field::Tag), .. } if tag.is_empty() => tag = d.tag(),
                 _ => {}
             }
         }
@@ -257,12 +256,12 @@ impl Workspace {
     /// Das nächste wählbare Objekt, das keine Leitung ist, höchstens `reach` weg: Objekt und Abstand. `texts`: auch Texte zählen
     /// (Kennzeichen, Anschlussnamen; für Klick und Hover), sonst nur Striche und Flächen (Anschlüsse eines Geräts im
     /// Leitungswerkzeug). Erst der Abstand, dann die Art: die teure Prüfung nur für Kandidaten in Reichweite.
-    pub(crate) fn device_near(&mut self, page: i64, p: P, reach: f64, texts: bool) -> Option<(usize, f64)> {
-        let items = self.page_items(page);
-        let doc = self.session.as_ref().and_then(|s| s.doc(page))?;
+    pub(crate) fn device_near(&mut self, page: i64, p: P, reach: f64, texts: bool) -> Option<(kxmodel::ElementId, f64)> {
+        let (items, grid) = self.page_hits(page);
+        let m = self.session.as_ref().and_then(|s| s.model(page))?;
         let ok = self.selectable(page);
-        let mut best: Option<(usize, f64)> = None;
-        for it in items.iter() {
+        let mut best: Option<(kxmodel::ElementId, f64)> = None;
+        for it in crate::base::geometry::near(&items, &grid, p, reach) {
             let Some(o) = it.obj else { continue };
             if !texts && !matches!(it.prim, msformat::draw::Prim::Path { .. }) {
                 continue;
@@ -273,7 +272,7 @@ impl Workspace {
             }
             // Leitungen und Verbindungspunkte zählen nicht: auf einem Abzweig gilt die Leitung (ein Punkt allein liesse sich
             // sonst von ihr wegziehen)
-            if ok(o) && doc.objects.get(o).is_some_and(|x| !matches!(x.raw_kind().as_str(), "Line" | "Point")) {
+            if ok(o) && !m.is_line(o) && !matches!(m.what(o), kxmodel::What::Junction(_)) {
                 best = Some((o, d));
             }
         }

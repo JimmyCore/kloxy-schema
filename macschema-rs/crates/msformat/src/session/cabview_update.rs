@@ -88,8 +88,8 @@ pub(super) fn cab_item(p: &crate::project::Project, id: i64) -> Option<CabItem> 
         h: num("hig"),
         montage: rec.get_str("mon").unwrap_or_default().trim().to_string(),
         picture: None,
-        sym: id,
-        master_sym: id,
+        sym: crate::devices::placement_id(id),
+        master_sym: crate::devices::placement_id(id),
     })
 }
 

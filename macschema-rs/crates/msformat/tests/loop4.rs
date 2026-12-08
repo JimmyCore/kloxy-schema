@@ -38,7 +38,7 @@ fn coil_and_contacts() {
     let coil76_before = que_slots(s.project().unwrap().sym(76).unwrap());
     let doc = s.doc(12).unwrap();
     let g = doc.groups().into_iter().find(|(a, b)| doc.objects[*a..=*b].iter().any(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(81))).unwrap();
-    s.delete_objects(12, &[g.0]);
+    s.delete_objects_slots(12, &[g.0]);
     let after = que_slots(s.project().unwrap().sym(76).unwrap());
     let linked_before = coil76_before.iter().filter(|(_, c)| c.is_some()).count();
     let linked_after = after.iter().filter(|(_, c)| c.is_some()).count();
@@ -46,10 +46,10 @@ fn coil_and_contacts() {
 
     // new coil K20 + NO contact + 3-pole main contact with the same tag
     let coil = s.place_symbol(12, &load("ETK003"), [1300.0, 600.0], Some("-K20")).unwrap();
-    let coil_id = s.doc(12).unwrap().objects[coil.clone()].iter().find(|o| o.raw_kind() == "Symb").unwrap().raw_int("sym").unwrap();
+    let coil_id = s.doc(12).unwrap().objs(&coil).into_iter().find(|o| o.raw_kind() == "Symb").unwrap().raw_int("sym").unwrap();
     assert!(!que_slots(s.project().unwrap().sym(coil_id).unwrap()).is_empty(), "coil has slots");
     let no = s.place_symbol(12, &load("ET1002"), [1400.0, 900.0], Some("-K20")).unwrap();
-    let no_id = s.doc(12).unwrap().objects[no].iter().find(|o| o.raw_kind() == "Symb").unwrap().raw_int("sym").unwrap();
+    let no_id = s.doc(12).unwrap().objs(&no).into_iter().find(|o| o.raw_kind() == "Symb").unwrap().raw_int("sym").unwrap();
     s.place_symbol(11, &load("ET1007"), [1400.0, 700.0], Some("-K20")).unwrap();
     let p = s.project().unwrap();
     assert_eq!(master_of(p.sym(no_id).unwrap()), Some(coil_id));
@@ -63,7 +63,7 @@ fn coil_and_contacts() {
     // delete an existing coil (que numbers behind it shift)
     let doc = s.doc(12).unwrap();
     let g = doc.groups().into_iter().find(|(a, b)| doc.objects[*a..=*b].iter().any(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(76))).unwrap();
-    s.delete_objects(12, &[g.0]);
+    s.delete_objects_slots(12, &[g.0]);
 
     s.save().unwrap();
     let p = verify(&dir, 0);
@@ -90,21 +90,20 @@ fn wires_break_follow_close() {
     let lines = |s: &Session| -> Vec<Vec<f64>> { s.doc(30).unwrap().objects.iter().filter(|o| o.raw_kind() == "Line").filter_map(|o| o.raw_nums("line")).collect() };
     // contact pins (relative): first and last sAns pt of the symbol
     let r = s.place_symbol(30, &contact, [400.0, 700.0], Some("-K9")).unwrap();
-    let pins: Vec<Vec<f64>> = s.doc(30).unwrap().objects[r.clone()].iter().filter(|o| o.raw_kind() == "sAns").filter_map(|o| o.raw_nums("pt")).collect();
+    let pins: Vec<Vec<f64>> = s.doc(30).unwrap().objs(&r).into_iter().filter(|o| o.raw_kind() == "sAns").filter_map(|o| o.raw_nums("pt")).collect();
     assert_eq!(pins.len(), 2, "{pins:?}");
     let l = lines(&s);
     assert_eq!(l.len(), 2, "wire split in two: {l:?}");
     // move device right by 100: wire ends follow
-    let idx: Vec<usize> = r.clone().collect();
-    s.move_objects(30, &idx, 100.0, 0.0);
+    s.move_objects(30, &r, 100.0, 0.0);
     let l = lines(&s);
     for p in &pins {
         let moved = [p[0] + 100.0, p[1]];
         assert!(l.iter().any(|v| (v[0] == moved[0] && v[1] == moved[1]) || (v[2] == moved[0] && v[3] == moved[1])), "end follows {moved:?}: {l:?}");
     }
     // move back, delete: wire joined again
-    s.move_objects(30, &idx, -100.0, 0.0);
-    s.delete_objects(30, &[r.start]);
+    s.move_objects(30, &r, -100.0, 0.0);
+    s.delete_objects(30, &[r[0]]);
     let l = lines(&s);
     assert_eq!(l.len(), 1, "joined: {l:?}");
     let v = &l[0];

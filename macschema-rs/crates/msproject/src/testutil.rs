@@ -41,6 +41,19 @@ pub fn setup(name: &str) -> Option<(Scratch, PathBuf)> {
     Some((Scratch(base), dir))
 }
 
+/// Frische Kopie des eigenen Beispielprojekts Mehrzweckhalle Nord (im Repository, braucht kein `vendor/`).
+pub fn sample(name: &str) -> Option<(Scratch, PathBuf)> {
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../marketing/demo-aufnahmen/projekt/stand-3/Mehrzweckhalle_Nord.ewf");
+    if !src.exists() {
+        return None;
+    }
+    let base = std::env::temp_dir().join(format!("msproject-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    let dir = base.join("Mehrzweckhalle_Nord.ewf");
+    copy_dir(&src, &dir);
+    Some((Scratch(base), dir))
+}
+
 /// Opened copy with page 11 loaded.
 pub fn open(name: &str) -> Option<(Scratch, Session)> {
     let (base, dir) = setup(name)?;

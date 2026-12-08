@@ -17,11 +17,29 @@ pub struct Obj {
     pub rec: Record,
     /// Style in effect for this object (after its own style lines).
     pub style: Style,
+    /// Feste Kennung im Blatt, solange es offen ist (nicht in der Datei; `kxmodel::ElementId`). 0 = noch keine: das
+    /// Blatt vergibt sie (`Doc::ids`, `Doc::fix_ids`), ebenso für eine Kopie, deren Kennung es schon gibt.
+    pub id: u32,
 }
 
 impl Obj {
     pub fn new(kind: &str, style: Style) -> Obj {
-        Obj { rec: Record::new(format!("Obj {kind}")), style }
+        Obj { rec: Record::new(format!("Obj {kind}")), style, id: 0 }
+    }
+
+    /// Ein Objekt aus einem Datensatz, ohne Kennung.
+    pub fn from_record(rec: Record, style: Style) -> Obj {
+        Obj { rec, style, id: 0 }
+    }
+
+    /// Setzt Anfang und Ende einer Linie (`line x1 y1 x2 y2`).
+    pub fn set_line(&mut self, a: [f64; 2], b: [f64; 2]) {
+        self.raw_set_nums("line", &[a[0], a[1], b[0], b[1]]);
+    }
+
+    /// Setzt den Rahmen (`rect x y w h`: linke untere Ecke, Breite, Höhe) eines Texts, Felds oder einer Fläche.
+    pub fn set_rect(&mut self, at: [f64; 2], w: f64, h: f64) {
+        self.raw_set_nums("rect", &[at[0], at[1], w, h]);
     }
 
     /// Objektart, wie sie in der Datei steht (`Symb`, `Line` …). Nur fürs Format: Fachlogik fragt `crate::model`.
@@ -167,6 +185,18 @@ pub struct Doc {
     /// Stand des Inhalts: bei jeder Änderung ein neuer, nie wiederkehrender Wert (Schlüssel für das Modell im
     /// Zwischenspeicher der Sitzung). Eine Kopie behält ihn, bis sie selbst geändert wird.
     gen: u64,
+    /// nächste freie Kennung (`Obj::id`); Kennungen werden im Blatt nie wieder vergeben
+    next_id: u32,
+}
+
+/// Was ein Blatt neben seinen Objekten hat (Kopf, Vorschau, Symbolzeichnungen, Zustand); für `session::delta`.
+#[derive(Clone)]
+pub(crate) struct DocRest {
+    raw: RawFile,
+    exts: Vec<Record>,
+    enc: Encoding,
+    orig_bytes_len: usize,
+    modified: bool,
 }
 
 /// Nächster Stand für [`Doc::gen`] (und den Stand der Projektdatei der Sitzung), über alle Blätter eindeutig.
@@ -175,10 +205,13 @@ pub(crate) fn next_gen() -> u64 {
     GEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }
 
-/// Ein geteiltes Blatt zum Ändern holen (Copy-on-Write) und seinen Stand weiterzählen.
+/// Ein geteiltes Blatt zum Ändern holen (Copy-on-Write) und seinen Stand weiterzählen. Objekte, die die letzte Änderung
+/// neu oder als Kopie eingefügt hat, bekommen dabei ihre Kennung (`Doc::fix_ids`); bis dahin liefert `Doc::ids` schon
+/// dieselben.
 pub fn edit_doc(doc: &mut std::sync::Arc<Doc>) -> &mut Doc {
     let d = std::sync::Arc::make_mut(doc);
     d.gen = next_gen();
+    d.fix_ids();
     d
 }
 
@@ -203,13 +236,119 @@ impl Doc {
             for r in sec.records() {
                 let kind = r.head_value();
                 style::apply(r, &kind, &mut st);
-                objects.push(Obj { rec: r.clone(), style: st.clone() });
+                objects.push(Obj { rec: r.clone(), style: st.clone(), id: objects.len() as u32 + 1 });
                 // styles set inside tables carry on to later objects
                 style::apply_inner(r, &kind, &mut st);
             }
         }
         let exts = raw.section("EXTENSION").map(|s| s.records().cloned().collect()).unwrap_or_default();
-        Ok(Doc { raw, objects, exts, enc, orig_bytes_len: data.len(), modified: false, gen: next_gen() })
+        let next_id = objects.len() as u32 + 1;
+        Ok(Doc { raw, objects, exts, enc, orig_bytes_len: data.len(), modified: false, gen: next_gen(), next_id })
+    }
+
+    /// Kennungen aller Objekte in Listenreihenfolge, so wie `fix_ids` sie vergibt: Ein Objekt ohne Kennung, mit einer
+    /// fremden (aus einem anderen Blatt) oder einer, die weiter vorn schon steht (Kopie), bekommt die nächste freie.
+    pub fn ids(&self) -> Vec<u32> {
+        let mut seen = vec![false; self.next_id as usize];
+        let mut next = self.next_id;
+        self.objects
+            .iter()
+            .map(|o| match seen.get_mut(o.id as usize) {
+                Some(s) if o.id != 0 && !*s => {
+                    *s = true;
+                    o.id
+                }
+                _ => {
+                    next += 1;
+                    next - 1
+                }
+            })
+            .collect()
+    }
+
+    /// Jedem Objekt seine Kennung geben (siehe `ids`). Läuft vor jeder Bearbeitung (`edit_doc`); dazwischen ergibt
+    /// `ids` aus demselben Stand dieselben Kennungen, darum sehen Modell und Werkzeuge sie schon vorher.
+    pub fn fix_ids(&mut self) {
+        let ids = self.ids();
+        for (o, id) in self.objects.iter_mut().zip(&ids) {
+            o.id = *id;
+        }
+        self.next_id = ids.iter().copied().max().map_or(self.next_id, |m| self.next_id.max(m + 1));
+    }
+
+    /// Alles ausser den Objekten.
+    pub(crate) fn rest(&self) -> DocRest {
+        DocRest { raw: self.raw.clone(), exts: self.exts.clone(), enc: self.enc, orig_bytes_len: self.orig_bytes_len, modified: self.modified }
+    }
+
+    /// Gleich bis auf die Objekte?
+    pub(crate) fn same_rest(&self, o: &Doc) -> bool {
+        self.modified == o.modified && self.enc == o.enc && self.orig_bytes_len == o.orig_bytes_len && self.exts == o.exts && self.raw == o.raw
+    }
+
+    /// Ist alles ausser den Objekten wie in `r`?
+    pub(crate) fn same_rest_as(&self, r: &DocRest) -> bool {
+        self.modified == r.modified && self.enc == r.enc && self.orig_bytes_len == r.orig_bytes_len && self.exts == r.exts && self.raw == r.raw
+    }
+
+    /// Setzt alles ausser den Objekten (Kennungen und Stand bleiben).
+    pub(crate) fn set_rest(&mut self, r: DocRest) {
+        self.raw = r.raw;
+        self.exts = r.exts;
+        self.enc = r.enc;
+        self.orig_bytes_len = r.orig_bytes_len;
+        self.modified = r.modified;
+    }
+
+    /// Hängt ein neues Objekt an (zuoberst) und gibt ihm die nächste freie Kennung.
+    pub(crate) fn push_obj(&mut self, mut o: Obj) -> kxmodel::ElementId {
+        o.id = self.next_free_id();
+        self.next_id = o.id + 1;
+        self.objects.push(o);
+        kxmodel::ElementId::from_u32(self.next_id - 1)
+    }
+
+    /// Die nächste Kennung, die das Blatt vergibt: alle Objekte haben kleinere, jedes neue bekommt mindestens diese.
+    pub fn next_free_id(&self) -> u32 {
+        self.ids().into_iter().max().map_or(self.next_id, |m| self.next_id.max(m + 1))
+    }
+
+    /// Das Objekt mit der Kennung `id`.
+    pub fn obj(&self, id: kxmodel::ElementId) -> Option<&Obj> {
+        self.objects.get(self.slot_of(id.as_u32())?)
+    }
+
+    /// Die Objekte mit den Kennungen `ids`, in derselben Reihenfolge; was es nicht (mehr) gibt, fällt weg.
+    pub fn objs(&self, ids: &[kxmodel::ElementId]) -> Vec<&Obj> {
+        self.slots_of(ids).into_iter().map(|i| &self.objects[i]).collect()
+    }
+
+    /// Plätze der Objekte mit den Kennungen `ids`, in derselben Reihenfolge; was es nicht (mehr) gibt, fällt weg.
+    pub(crate) fn slots_of(&self, ids: &[kxmodel::ElementId]) -> Vec<usize> {
+        if ids.len() <= 4 {
+            return ids.iter().filter_map(|id| self.slot_of(id.as_u32())).collect();
+        }
+        let at: std::collections::HashMap<u32, usize> = self.ids().into_iter().enumerate().map(|(i, id)| (id, i)).collect();
+        ids.iter().filter_map(|id| at.get(&id.as_u32()).copied()).collect()
+    }
+
+    /// Kennungen der Objekte an den Plätzen `slots` (was es nicht gibt, fällt weg).
+    pub(crate) fn ids_at(&self, slots: &[usize]) -> Vec<kxmodel::ElementId> {
+        let ids = self.ids();
+        slots.iter().filter_map(|i| ids.get(*i).map(|id| kxmodel::ElementId::from_u32(*id))).collect()
+    }
+
+    /// Platz des Objekts mit Kennung `id` in der Objektliste.
+    pub fn slot_of(&self, id: u32) -> Option<usize> {
+        if id == 0 {
+            return None;
+        }
+        if id < self.next_id {
+            // die erste mit dieser Kennung (eine spätere ist eine Kopie und bekommt eine neue)
+            return self.objects.iter().position(|o| o.id == id);
+        }
+        // neu seit der letzten Änderung: noch ohne Kennung im Objekt
+        self.ids().iter().position(|x| *x == id)
     }
 
     pub fn load(path: &std::path::Path) -> std::io::Result<Doc> {
@@ -338,6 +477,33 @@ impl Doc {
     /// Group containing object `i`, if any.
     pub fn group_of(&self, i: usize) -> Option<(usize, usize)> {
         self.groups().into_iter().find(|(s, e)| *s <= i && i <= *e)
+    }
+
+    /// Bleibende Schlüssel aller Objekte (siehe `object_key`) mit ihrer Kennung, in Zeichenreihenfolge.
+    pub fn object_keys(&self) -> Vec<(kxmodel::ElementId, String)> {
+        let groups = self.groups();
+        self.ids().into_iter().enumerate().filter_map(|(i, id)| Some((kxmodel::ElementId::from_u32(id), self.object_key(i, &groups)?))).collect()
+    }
+
+    /// Bleibender Schlüssel von Objekt `idx`, wie es in der Datei steht: ein Gerät (aus `groups`) an Symbolart und
+    /// Einfügepunkt (`dev|MGer_M|x|y`), sonst Objektart, Umriss und Text (`obj|Line|x0|y0|x1|y1|`). Gespeichert (die
+    /// Sperren der Objekte), darum unverändert lassen.
+    pub fn object_key(&self, idx: usize, groups: &[(usize, usize)]) -> Option<String> {
+        fn r(v: f64) -> String {
+            let t = (v * 10.0).round() / 10.0;
+            // „-0.0“ und „0.0“ sind dieselbe Lage
+            format!("{:.1}", if t == 0.0 { 0.0 } else { t })
+        }
+        let o = self.objects.get(idx)?;
+        if let Some((a, b)) = groups.iter().find(|(a, b)| (*a..=*b).contains(&idx)) {
+            let s = self.objects[*a..=*b].iter().find(|x| x.raw_kind() == "Symb")?;
+            let pt = s.raw_nums("pt").filter(|v| v.len() >= 2)?;
+            let kind = s.raw_get("kind").unwrap_or_default().trim().to_string();
+            return Some(format!("dev|{kind}|{}|{}", r(pt[0]), r(pt[1])));
+        }
+        let bb = o.bbox()?;
+        let text = o.text().unwrap_or_default().trim().to_string();
+        Some(format!("obj|{}|{}|{}|{}|{}|{text}", o.raw_kind(), r(bb[0]), r(bb[1]), r(bb[2]), r(bb[3])))
     }
 
     /// Serialises the document. Untouched documents are byte identical

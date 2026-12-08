@@ -193,7 +193,7 @@ fn devices_move_on_and_between_rails() {
     s.save().unwrap();
     verify(&dir, 0);
     // unknown device / rail
-    assert!(s.move_cabinet_device("3E2", 999, CabMove::Left).is_err());
+    assert!(s.move_cabinet_device("3E2", msformat::devices::placement_id(999), CabMove::Left).is_err());
     assert!(s.move_cabinet_device("3E2", q3, CabMove::ToRail(9)).is_err());
     // and the view shows Q3 on the second rail now
     let p = Project::open(&dir).unwrap();
@@ -264,7 +264,7 @@ fn rebuilt_view_places_all_devices_sensibly() {
     // remove the existing view: Work object of page 18 and the box of +3E2
     s.ensure_loaded(18).unwrap();
     let wi = s.doc(18).unwrap().objects.iter().position(|o| o.raw_kind() == "Work").unwrap();
-    s.delete_objects(18, &[wi]);
+    s.delete_objects_slots(18, &[wi]);
     {
         let p = s.project_mut().unwrap();
         let sec = p.main_mut().section_mut("CABINET").unwrap();

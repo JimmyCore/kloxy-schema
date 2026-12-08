@@ -8,6 +8,7 @@
 use crate::commands::CommandOut;
 use crate::out::out;
 use crate::workspace::Workspace;
+use kxmodel::ElementId;
 use msformat::session::nets::Potentials;
 use msformat::session::sim::{self, simulate, Operator, Phase, SimResult, SimState, TimerKind};
 use serde::Serialize;
@@ -34,7 +35,7 @@ pub struct SimGroup {
     pub live: Vec<String>,
     /// `#rrggbb`
     pub color: String,
-    pub objs: Vec<usize>,
+    pub objs: Vec<ElementId>,
     pub focus: bool,
 }
 
@@ -42,7 +43,7 @@ pub struct SimGroup {
 #[derive(Serialize, Clone, Debug)]
 pub struct SimMark {
     pub color: String,
-    pub objs: Vec<usize>,
+    pub objs: Vec<ElementId>,
 }
 
 #[derive(Serialize, Clone, Debug, Default)]
@@ -64,7 +65,7 @@ pub struct SimFocus {
 #[derive(Serialize, Clone, Debug)]
 pub struct SimShortPage {
     pub page: i64,
-    pub objs: Vec<usize>,
+    pub objs: Vec<ElementId>,
 }
 
 /// Ein Kurzschluss: Quellen verschiedener Potentiale (Phase und Rückleiter, zwei Phasen) sind über geschlossene Schaltglieder
@@ -96,7 +97,7 @@ pub struct SimView {
 /// Ein Gerät im Bereich oder auf dem Blatt: Zustand und Farbe.
 #[derive(Serialize, Clone, Debug)]
 pub struct SimDevice {
-    pub sym: i64,
+    pub sym: kxmodel::PlacementId,
     pub page: i64,
     pub tag: String,
     pub state: String,
@@ -109,7 +110,7 @@ pub struct SimDevice {
 
 #[derive(Serialize, Clone, Debug)]
 pub struct SimTimer {
-    pub sym: i64,
+    pub sym: kxmodel::PlacementId,
     pub tag: String,
     /// "an" (anzugsverzögert) oder "aus" (abfallverzögert)
     pub kind: &'static str,
@@ -226,12 +227,12 @@ impl Workspace {
         self.chk.sim.focus = None;
     }
 
-    fn tag(&self, sym: i64, page: i64) -> String {
-        self.session.as_ref().map(|s| s.tag_of_sym(sym, page)).unwrap_or_default()
+    fn tag(&self, sym: kxmodel::PlacementId, page: i64) -> String {
+        self.session.as_ref().map(|s| s.tag_of(sym, page)).unwrap_or_default()
     }
 
     /// Das Potential einer Leitung (Name, Speisung, Blätter) und merken, damit die Ansicht es über alle Blätter zeigt.
-    pub fn sim_focus(&mut self, page: i64, obj: usize) -> Result<Option<SimFocus>, String> {
+    pub fn sim_focus(&mut self, page: i64, obj: ElementId) -> Result<Option<SimFocus>, String> {
         let (pot, r) = self.sim_result()?;
         let Some(id) = pot.of_object(page, obj) else {
             self.chk.sim.focus = None;
@@ -251,7 +252,7 @@ impl Workspace {
 
     /// Gerät `sym` bedienen: Taster betätigen oder loslassen, Wahlschalter weiterdrehen, Schutzgerät aus/ein; mit
     /// `force` den Kontakt von Hand umschalten. Liefert, ob etwas bedient wurde, und die Meldung (was anzieht und abfällt).
-    pub fn sim_operate(&mut self, sym: i64, page: i64, force: bool) -> Result<SimClick, String> {
+    pub fn sim_operate(&mut self, sym: kxmodel::PlacementId, page: i64, force: bool) -> Result<SimClick, String> {
         let (pot, before) = {
             let (pot, r) = self.sim_result()?;
             (pot, r.coils_on.clone())
@@ -301,12 +302,12 @@ impl Workspace {
         }
         let (_, r) = self.sim_result()?;
         let mut parts: Vec<String> = Vec::new();
-        let mut on: Vec<i64> = r.coils_on.difference(&before).copied().collect();
+        let mut on: Vec<kxmodel::PlacementId> = r.coils_on.difference(&before).copied().collect();
         on.sort();
         for c in on {
             parts.push(format!("{} zieht an", self.tag(c, page)));
         }
-        let mut off: Vec<i64> = before.difference(&r.coils_on).copied().collect();
+        let mut off: Vec<kxmodel::PlacementId> = before.difference(&r.coils_on).copied().collect();
         off.sort();
         for c in off {
             parts.push(format!("{} fällt ab", self.tag(c, page)));
@@ -333,7 +334,7 @@ impl Workspace {
             self.chk.sim.focus = None;
             return Ok(SimClick::default());
         };
-        if let Some(sym) = self.session.as_ref().and_then(|s| s.sym_of_object(page, obj)) {
+        if let Some(sym) = self.session.as_ref().and_then(|s| s.placement_of_object(page, obj)) {
             let r = self.sim_operate(sym, page, force)?;
             if r.handled {
                 return Ok(r);
@@ -350,7 +351,7 @@ impl Workspace {
     }
 
     /// Zeitrelais: die Zeit ist abgelaufen.
-    pub fn sim_timer_elapsed(&mut self, coil: i64) -> Result<(), String> {
+    pub fn sim_timer_elapsed(&mut self, coil: kxmodel::PlacementId) -> Result<(), String> {
         self.sim_result()?;
         let cur = self.chk.sim.state.timers.get(&coil).copied().unwrap_or(Phase::Idle);
         self.chk.sim.state.timers.insert(coil, cur.elapsed());
@@ -399,10 +400,11 @@ impl Workspace {
         let mut pages = Vec::new();
         for page in nums {
             let g = &pot.graphs[&page];
-            let mut by_pot: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+            let model = self.session.as_ref().and_then(|s| s.model(page));
+            let mut by_pot: BTreeMap<usize, Vec<ElementId>> = BTreeMap::new();
             for (k, net) in g.nets.iter().enumerate() {
                 if let Some(&id) = pot.of_net.get(&(page, k)) {
-                    by_pot.entry(id).or_default().extend(net.wires.iter().chain(net.dots.iter()).copied());
+                    by_pot.entry(id).or_default().extend(net.wires.iter().chain(net.dots.iter()));
                 }
             }
             let wires = by_pot
@@ -421,10 +423,10 @@ impl Workspace {
                     SimGroup { pot: id, name, live, color, objs, focus: focus == Some(id) }
                 })
                 .collect();
-            let mut marks: BTreeMap<&'static str, Vec<usize>> = BTreeMap::new();
-            if let Some(doc) = self.session.as_ref().and_then(|s| s.doc(page)) {
-                for (s, e) in doc.groups() {
-                    let Some(id) = doc.objects[s..=e].iter().find(|o| o.raw_kind() == "Symb").and_then(|o| o.raw_int("sym")) else { continue };
+            let mut marks: BTreeMap<&'static str, Vec<ElementId>> = BTreeMap::new();
+            if let Some(m) = model {
+                for d in &m.devices {
+                    let Some(id) = d.placement else { continue };
                     let root = sim::root_of(&pot, id);
                     let c = if r.energized.contains(&id) {
                         Some(ENERGIZED)
@@ -438,7 +440,7 @@ impl Workspace {
                         None
                     };
                     if let Some(c) = c {
-                        marks.entry(c).or_default().extend(s..=e);
+                        marks.entry(c).or_default().extend(d.members.iter().copied());
                     }
                 }
             }
@@ -459,7 +461,7 @@ impl Workspace {
                 let mut nums: Vec<i64> = pot.graphs.keys().copied().collect();
                 nums.sort();
                 for page in nums {
-                    let mut objs: Vec<usize> = Vec::new();
+                    let mut objs: Vec<ElementId> = Vec::new();
                     for (id, grp) in &r.group {
                         if *grp == sh.group {
                             objs.extend(pot.objects_on(*id, page));
@@ -488,15 +490,12 @@ impl Workspace {
     pub fn sim_devices(&mut self, page: i64, area: Option<[f64; 4]>) -> Result<Vec<SimDevice>, String> {
         let (pot, r) = self.sim_result()?;
         let state = self.chk.sim.state.clone();
-        let Some(doc) = self.session.as_ref().and_then(|s| s.doc(page)) else { return Ok(vec![]) };
-        let mut syms: Vec<i64> = Vec::new();
-        for o in &doc.objects {
-            if o.raw_kind() != "Symb" {
-                continue;
-            }
-            let Some(id) = o.raw_int("sym") else { continue };
-            let Some(pt) = o.raw_nums("pt") else { continue };
-            let inside = area.map(|b| pt.len() >= 2 && pt[0] >= b[0] && pt[0] <= b[2] && pt[1] >= b[1] && pt[1] <= b[3]).unwrap_or(true);
+        let Some(m) = self.session.as_ref().and_then(|s| s.model(page)) else { return Ok(vec![]) };
+        let mut syms: Vec<kxmodel::PlacementId> = Vec::new();
+        for d in &m.devices {
+            let Some(id) = d.placement else { continue };
+            let pt = d.at;
+            let inside = area.map(|b| pt[0] >= b[0] && pt[0] <= b[2] && pt[1] >= b[1] && pt[1] <= b[3]).unwrap_or(true);
             if inside && !syms.contains(&id) {
                 syms.push(id);
             }
@@ -542,7 +541,7 @@ impl Workspace {
         }
         let page = self.sel_page;
         let items = self.page_items(page);
-        let sel: std::collections::HashSet<usize> = self.selection.iter().copied().collect();
+        let sel: std::collections::HashSet<ElementId> = self.sel_ids().into_iter().collect();
         let mut b = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
         for it in items.iter() {
             if it.obj.map(|o| sel.contains(&o)).unwrap_or(false) {

@@ -196,19 +196,20 @@ fn a_device_is_placed_from_an_article_with_its_symbol_type_and_terminal_names() 
     // setzen: ein Schritt, das Gerät hat Typ und Anschlussnamen des Artikels
     let page = w.session.as_ref().unwrap().page_list()[0].0;
     w.start_place_article("QUINT-PS 24", &src).unwrap();
-    let before = w.session.as_ref().unwrap().doc(page).unwrap().objects.len();
-    let ev = |kind: &str| mscore::InputEv { kind: kind.into(), page, x: 37.0, y: -233.0, tol: 3.0, shift: false, alt: true, ctrl: false };
+    let len = w.session.as_ref().unwrap().doc(page).unwrap().objects.len();
+    let before: std::collections::HashSet<_> = w.session.as_ref().unwrap().model(page).unwrap().devices.iter().map(|d| d.symbol).collect();
+    let ev = |kind: &str| mscore::InputEv { kind: kind.into(), page, x: 1237.0, y: 704.0, tol: 3.0, shift: false, alt: true, ctrl: false };
     w.input(ev("move"));
     let out = w.input(ev("down"));
     assert!(out.committed.is_some(), "{:?}", w.flags());
     let m = w.session.as_ref().unwrap().model(page).unwrap();
-    let d = m.devices.iter().find(|d| d.symbol >= before).expect("neues Gerät");
-    let typ = w.session.as_ref().unwrap().project().and_then(|p| p.sym(d.sym.unwrap())).and_then(|r| r.get_str("typ")).unwrap_or_default().trim().to_string();
+    let d = m.devices.iter().find(|d| !before.contains(&d.symbol)).expect("neues Gerät");
+    let typ = w.session.as_ref().unwrap().project().and_then(|p| p.sym(d.placement.unwrap().as_i64())).and_then(|r| r.get_str("typ")).unwrap_or_default().trim().to_string();
     assert_eq!(typ, "QUINT-PS 24");
     // die Anschlüsse des Artikels der Reihe nach (das Symbol hat einen mehr, der bleibt)
     assert_eq!(d.pins.iter().take(4).map(|p| p.name.as_str()).collect::<Vec<_>>(), ["L", "N", "+24V", "0V"]);
     assert!(w.undo());
-    assert_eq!(w.session.as_ref().unwrap().doc(page).unwrap().objects.len(), before, "ein Rückgängig-Schritt");
+    assert_eq!(w.session.as_ref().unwrap().doc(page).unwrap().objects.len(), len, "ein Rückgängig-Schritt");
 }
 
 #[test]

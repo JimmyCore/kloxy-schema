@@ -46,7 +46,7 @@ fn main() {
     if let Some(doc) = s.doc(near) {
         println!("{}", a.for_page(doc).brief(&doc.header()));
         println!("Stand Blatt {near}: {}", msproject::aufbau::page_state(doc));
-        for (h, m) in msproject::aufbau::check(&a, doc, 0).into_iter().take(8) {
+        for (h, m) in msproject::aufbau::check(&a, doc, kxmodel::ElementId::from_u32(0)).into_iter().take(8) {
             println!("  Befund {h}: {m}");
         }
     }

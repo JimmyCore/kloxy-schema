@@ -83,9 +83,8 @@ fn a_port_called_vorlauf_on_a_return_pipe_is_a_finding() {
     s.add_line(71, a, [a[0] + 90.0, a[1]], &medium("Heizung Rücklauf")).unwrap();
     // the port table calls the first point of the pump "Vorlauf"
     let sign = {
-        let p = s.project().unwrap();
-        let sym = s.port_points(71)[0].1;
-        p.sym(sym).and_then(|r| r.get_str("sign")).unwrap().trim().to_string()
+        let sym = s.port_points(71)[0].1.unwrap();
+        s.devices().placement(sym).unwrap().symbol.clone()
     };
     let mut ports = PortTable::default();
     let file = pump.clone();
@@ -162,8 +161,8 @@ fn an_arrow_at_the_suction_port_must_point_to_the_pump_and_the_model_is_compared
     place_arrow(&mut s, 73, hv, far, a, [a[0] - 75.0, a[1]], false).unwrap();
     // the port table calls the point "Saug"
     let sign = {
-        let sym = s.port_points(73)[0].1;
-        s.project().unwrap().sym(sym).and_then(|r| r.get_str("sign")).unwrap().trim().to_string()
+        let sym = s.port_points(73)[0].1.unwrap();
+        s.devices().placement(sym).unwrap().symbol.clone()
     };
     let hlk = Library::open(&vendor().join("MacSchema_Data/Bibliotheken/HLK-Technik.ewl"));
     let file = SymbolFile::load(&hlk.find("KTM003").unwrap()).unwrap();
@@ -186,7 +185,7 @@ fn an_arrow_at_the_suction_port_must_point_to_the_pump_and_the_model_is_compared
     // the model: the pump has a text group; a pump with a flow pipe on one side and a cold water pipe on the other
     let mut plant = PlantModel::default();
     plant.add_numbered("L01", "PU", "001", "Pumpe", "", 0, Default::default()).unwrap();
-    let sym = s.port_points(73)[0].1;
+    let sym = s.port_points(73)[0].1.unwrap();
     plant.princ_labels.push(crate::princlabel::PrincipleLabel { page: 73, sym, aks: "L01.PU01".into(), ken: None, native: false, template: "x".into(), at: [0, 0], lines: vec![] });
     assert!(check_model(&g, &plant).is_empty(), "{:?}", check_model(&g, &plant));
     // a second port of the pump with another kind of medium (only if the symbol has a second port)
@@ -216,11 +215,11 @@ fn a_pump_with_different_media_on_its_sides_and_an_aggregate_without_pipe_are_fi
     doc.objects.retain(|o| o.raw_kind().ends_with("_lck"));
     s.add_page_doc(74, doc, "Prinzip Modell").unwrap();
     s.place_symbol(74, &two, [300.0, 500.0], None).unwrap();
-    let ports: Vec<([f64; 2], i64)> = s.port_points(74);
+    let ports: Vec<([f64; 2], Option<kxmodel::PlacementId>)> = s.port_points(74);
     let table = MediaTable::default();
     let hv = MEDIA.iter().find(|m| m.name == "Heizung Vorlauf").unwrap();
     let kw = MEDIA.iter().find(|m| m.name == "Kaltwasser").unwrap();
-    let sym = ports[0].1;
+    let sym = ports[0].1.unwrap();
     let mut plant = PlantModel::default();
     plant.add_numbered("L01", "PU", "001", "Pumpe", "", 0, Default::default()).unwrap();
     plant.princ_labels.push(crate::princlabel::PrincipleLabel { page: 74, sym, aks: "L01.PU01".into(), ken: None, native: false, template: "x".into(), at: [0, 0], lines: vec![] });
@@ -242,7 +241,7 @@ fn a_pump_with_different_media_on_its_sides_and_an_aggregate_without_pipe_are_fi
     let rl = MEDIA.iter().find(|m| m.name == "Heizung Rücklauf").unwrap();
     let mut s2 = s;
     let idx = s2.doc(74).unwrap().objects.iter().rposition(|o| o.raw_kind() == "Line").unwrap();
-    s2.delete_objects(74, &[idx]);
+    s2.delete_objects_slots(74, &[idx]);
     s2.add_line(74, b, [b[0] + 80.0, b[1]], &style(rl)).unwrap();
     let g = build(&s2, 74, &table, &PortTable::default(), &none);
     assert!(check_model(&g, &plant).is_empty(), "{:?}", check_model(&g, &plant));

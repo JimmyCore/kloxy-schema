@@ -420,7 +420,7 @@ fn read_project(w: &mut Workspace) -> Result<Source, String> {
         let Some(m) = s.model(page) else { continue };
         let Some(doc) = s.doc(page) else { continue };
         for d in &m.devices {
-            let Some((id, _)) = d.ext.and_then(|n| symio::ext_symbol(doc, n)) else { continue };
+            let Some((id, _)) = symio::device_symbol(doc, d) else { continue };
             if seen.contains_key(&id) {
                 continue;
             }

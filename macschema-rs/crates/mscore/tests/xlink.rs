@@ -39,7 +39,7 @@ fn center(w: &Workspace, page: i64, obj: usize) -> [f64; 2] {
 
 fn select(w: &mut Workspace, page: i64, objs: &[usize]) {
     w.sel_page = page;
-    w.selection = objs.to_vec();
+    w.set_sel(objs.to_vec());
 }
 
 /// Erstes Objekt auf `page` mit dem Text `text` und der Art `kind`.
@@ -60,15 +60,15 @@ fn j_follows_an_interruption_point_to_its_counterpart_and_back_and_forward() {
     let g = w.take_goto().expect("Sprungbitte");
     assert_eq!(g.page, 11);
     assert!(!g.selection.is_empty() && g.focus.is_some() && g.flash.is_some() && g.scroll);
-    assert_eq!((w.sel_page, w.selection.clone()), (11, g.selection.clone()));
+    assert_eq!((w.sel_page, w.sel_ids()), (11, g.selection.clone()));
     assert_eq!(w.nav_depth(), (1, 0));
     // das Ziel ist das Gerät mit der Gegenstelle ("Verweis >" auf Blatt 11, Lage /10.x)
     let doc = w.session.as_ref().unwrap().doc(11).unwrap();
-    assert!(g.selection.iter().any(|i| doc.objects[*i].raw_kind() == "Symb"));
+    assert!(g.selection.iter().any(|i| doc.obj(*i).unwrap().raw_kind() == "Symb"));
     // zurück: Blatt 10 mit der alten Auswahl
     let r = exec(&mut w, "nav.back");
     assert!(r.ok, "{}", r.message);
-    assert_eq!((w.sel_page, w.selection.clone()), (10, vec![obj]));
+    assert_eq!((w.sel_page, w.sel()), (10, vec![obj]));
     let g = w.take_goto().unwrap();
     assert_eq!(g.page, 10);
     assert_eq!(w.nav_depth(), (0, 1));
@@ -153,7 +153,7 @@ fn j_without_a_link_says_so_and_changes_nothing() {
 fn a_web_address_in_a_text_is_handed_to_the_surface() {
     let mut w = Workspace::open(&work_copy("url"));
     let obj = find_obj(&w, 23, "Text", "Drehstrommotor");
-    w.session.as_mut().unwrap().set_object_text(23, obj, "Datenblatt https://example.com/motor.pdf, Seite 2");
+    w.session.as_mut().unwrap().set_object_text_slots(23, obj, "Datenblatt https://example.com/motor.pdf, Seite 2");
     select(&mut w, 23, &[obj]);
     let r = exec(&mut w, "xlink.follow");
     assert!(r.ok, "{}", r.message);
@@ -170,7 +170,7 @@ fn several_targets_are_offered_for_a_choice_and_the_choice_jumps() {
         let s = w.session.as_ref().unwrap();
         s.page_list().iter().find_map(|(n, _)| {
             let d = s.doc(*n)?;
-            (0..d.objects.len()).find_map(|i| (s.link_targets(*n, i).len() >= 2).then_some((*n, i)))
+            (0..d.objects.len()).find_map(|i| (s.link_targets_slots(*n, i).len() >= 2).then_some((*n, i)))
         })
     };
     let Some((page, obj)) = found else {

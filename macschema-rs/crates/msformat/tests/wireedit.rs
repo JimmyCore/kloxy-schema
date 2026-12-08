@@ -24,7 +24,7 @@ fn free(a: [f64; 2], c: [f64; 2]) -> Vec<[f64; 2]> {
 }
 
 /// L-shaped chain in an empty corner of the sheet: horizontal then vertical.
-fn chain(s: &mut Session) -> (usize, usize) {
+fn chain(s: &mut Session) -> (kxmodel::ElementId, kxmodel::ElementId) {
     let st = default_line_style();
     let h = s.add_line(11, [1000.0, 700.0], [1100.0, 700.0], &st).unwrap();
     let v = s.add_line(11, [1100.0, 700.0], [1100.0, 760.0], &st).unwrap();
@@ -124,9 +124,9 @@ fn ends_on_device_connections_are_fixed() {
             continue;
         }
         for end in 0..2 {
-            if !s.wire_end_free(11, i, end) {
+            if !s.wire_end_free(11, eid(&s, 11, i), end) {
                 found_fixed = true;
-                assert!(s.plan_wire_end(11, i, end, [0.0, 0.0], &free).is_none());
+                assert!(s.plan_wire_end(11, eid(&s, 11, i), end, [0.0, 0.0], &free).is_none());
             }
         }
     }
@@ -160,11 +160,11 @@ fn moving_one_segment_drags_the_attached_one_along() {
     // moved sideways – the horizontal piece must stay connected
     let Some((_b, mut s)) = open("we_move_attached") else { return };
     let (_h, v) = chain(&mut s);
-    let map = s.move_with_wires(11, &[v], [30.0, 0.0], &ortho_route, false);
+    s.move_with_wires(11, &[v], [30.0, 0.0], &ortho_route, false);
     let l = lines(&s, 11);
     assert!(l.contains(&[1130.0, 700.0, 1130.0, 760.0]), "vertical moved: {l:?}");
     assert!(l.iter().any(|x| (*x == [1000.0, 700.0, 1130.0, 700.0]) || (*x == [1130.0, 700.0, 1000.0, 700.0])), "horizontal stretched, still connected: {l:?}");
-    assert!(map[v].is_some(), "moved line keeps an index");
+    assert!(s.doc(11).unwrap().obj(v).is_some(), "moved line keeps its id");
 }
 
 #[test]
@@ -186,7 +186,7 @@ fn moving_perpendicular_keeps_right_angles() {
             idx = Some(i);
         }
     }
-    let run = s.wire_chain(11, idx.unwrap());
+    let run = s.wire_chain(11, eid(&s, 11, idx.unwrap()));
     let (a, b) = s.chain_ends(11, &run).unwrap();
     assert!([a, b].contains(&[1000.0, 720.0]) && [a, b].contains(&[1130.0, 780.0]), "{a:?} {b:?}");
 }
@@ -247,4 +247,9 @@ fn reroute_chain_direct_and_eckig() {
     let e = s.plan_reroute_chain(11, &run, &|a, c| ortho_route(a, c, true)).unwrap();
     let new = s.apply_wire_edit(11, &e, false);
     assert_eq!(new.len(), 2, "eckig = two segments");
+}
+
+/// Kennung des Objekts an Platz `i` (die Tests zählen Plätze).
+fn eid(s: &msformat::session::Session, page: i64, i: usize) -> kxmodel::ElementId {
+    kxmodel::ElementId::from_u32(s.doc(page).unwrap().ids()[i])
 }

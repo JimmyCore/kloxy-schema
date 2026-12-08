@@ -116,14 +116,14 @@ fn forced_contacts_and_selector_switch_and_coils() {
     let mut w = open("force");
     w.sim_set(true).unwrap();
     // Kontakt von Hand umschalten (Alt+Klick) und zurück
-    let r = w.sim_operate(80, 12, true).unwrap();
+    let r = w.sim_operate(msformat::devices::placement_id(80), 12, true).unwrap();
     assert!(r.handled && r.message.contains("von Hand umgeschaltet"), "{}", r.message);
     assert!(w.sim_view().unwrap().stable);
-    let r = w.sim_operate(80, 12, true).unwrap();
+    let r = w.sim_operate(msformat::devices::placement_id(80), 12, true).unwrap();
     assert!(r.message.contains("wieder normal"), "{}", r.message);
     // Wahlschalter S1 (Sym 77): 0 → 1 → 2 → 0
     for want in [1, 2, 0] {
-        let r = w.sim_operate(77, 12, false).unwrap();
+        let r = w.sim_operate(msformat::devices::placement_id(77), 12, false).unwrap();
         assert!(r.handled && r.message.contains(&format!("Stellung {want}")), "{}", r.message);
     }
     // eine Spule bedient man nicht: sie folgt dem Stromkreis
@@ -196,12 +196,13 @@ fn pointer_click_operates_a_device_or_shows_the_potential_over_all_sheets() {
         let doc = w.session.as_ref().unwrap().doc(f2.page).unwrap();
         doc.groups().into_iter().find_map(|(s, e)| {
             let id = doc.objects[s..=e].iter().find(|o| o.raw_kind() == "Symb").and_then(|o| o.raw_int("sym"))?;
-            (id == f2.sym).then_some((s, e))
+            (msformat::devices::placement_id(id) == f2.sym).then_some((s, e))
         })
     };
     let (s, e) = doc_obj.expect("Gruppe von -F2");
     let items = w.page_items(f2.page);
-    let p = items.iter().find_map(|it| match (&it.prim, it.obj) {
+    let m = w.session.as_ref().unwrap().model(f2.page).unwrap();
+    let p = items.iter().find_map(|it| match (&it.prim, it.obj.and_then(|o| m.pos_of(o))) {
         (msformat::draw::Prim::Path { pts, closed: true, .. }, Some(o)) if o >= s && o <= e && pts.len() >= 3 => Some(pts[0]),
         _ => None,
     });
@@ -250,8 +251,7 @@ fn commands_toggle_the_simulation_and_the_view_follows_edits() {
     // eine Änderung am Schema (Leitung gelöscht): die Färbung folgt dem neuen Stand
     let v0 = w.sim_view().unwrap();
     let wire = v0.pages.iter().find(|p| p.page == 12).and_then(|p| p.wires.iter().find(|g| !g.live.is_empty())).and_then(|g| g.objs.first().copied()).unwrap();
-    w.selection = vec![wire];
-    w.sel_page = 12;
+    w.select_ids(12, vec![wire]);
     assert!(exec(&mut w, "mod.delete").ok);
     let v1 = w.sim_view().unwrap();
     assert_eq!(v1.gen, w.gen);

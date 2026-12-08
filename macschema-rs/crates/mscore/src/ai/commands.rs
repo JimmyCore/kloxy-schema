@@ -86,11 +86,17 @@ impl Workspace {
             return Err(format!("Dieser Agent darf nur Nummern ändern: {}.", NUMBERING.join(", ")));
         }
         let arg = input.get("arg").and_then(|v| v.as_str()).map(str::trim).filter(|a| !a.is_empty()).map(String::from);
-        let handles: Vec<usize> = input.get("handles").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|h| h.as_u64()).map(|h| h as usize).collect()).unwrap_or_default();
+        let handles: Vec<u64> = input.get("handles").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|h| h.as_u64()).collect()).unwrap_or_default();
         let page = self.ai.sessions[si].ctx_page;
-        if self.session.is_none() {
-            return Err("Kein Schema geöffnet.".into());
-        }
+        let Some(s) = self.session.as_mut() else { return Err("Kein Schema geöffnet.".into()) };
+        // Handles sind feste Kennungen (get_page), wie die Auswahl
+        let handles: Vec<kxmodel::ElementId> = if handles.is_empty() {
+            Vec::new()
+        } else {
+            s.ensure_loaded(page).map_err(|e| e.to_string())?;
+            let m = s.model(page).ok_or("Blatt nicht gefunden")?;
+            handles.iter().map(|h| msformat::model::from_handle(*h).filter(|id| m.has(*id)).ok_or_else(|| format!("Handle {h} gibt es auf Blatt {page} nicht"))).collect::<Result<_, _>>()?
+        };
         self.ai_foreign_proposal(si)?;
         // Nummerieren ohne Ziel trifft alle Leisten oder Kabel des Projekts: die KI muss das ausdrücklich sagen
         let (id_all, target) = match id {
@@ -113,8 +119,7 @@ impl Workspace {
         let out = self.ai_in_proposal(si, id, |w| {
             // Blatt und Auswahl des Auftrags; die Ansicht des Nutzers kommt danach zurück
             let view = w.view_page;
-            w.selection = handles;
-            w.sel_page = page;
+            w.select_ids(page, handles);
             w.view_page = page;
             let out = crate::commands::exec_arg(w, id, arg.as_deref());
             w.view_page = view;
@@ -129,7 +134,7 @@ impl Workspace {
         // die Meldung des Befehls sagt selbst, was geschah (erster Satz; Bedienhinweise wie „Weiter klicken …“ fallen weg)
         let first = out.message.trim().split(". ").next().unwrap_or("").trim().trim_end_matches('.').to_string();
         let line = if first.is_empty() { label.to_string() } else { first };
-        Ok((json!({ "ok": true, "command": id, "message": out.message, "next": "Lies das Blatt bei Bedarf neu (Handles können sich verschoben haben)." }), line))
+        Ok((json!({ "ok": true, "command": id, "message": out.message, "next": "Lies das Blatt bei Bedarf neu (neue oder ersetzte Objekte haben neue Handles, die übrigen bleiben gültig)." }), line))
     }
 
     /// Fehler, wenn der Vorschlag eines anderen Auftrags offen ist (der Nutzer muss ihn erst übernehmen oder verwerfen).
@@ -191,9 +196,11 @@ impl Workspace {
             return Err(format!("„{what}“ ändert Projektdaten neben dem Schema und wurde deshalb zurückgenommen. Bitte den Nutzer, ihn selbst aufzurufen."));
         }
         if r.is_err() && fresh {
+            // ein eben für diesen Schritt angelegter Vorschlag enthält nur ihn: still auf den Ausgangsstand zurück, damit
+            // er den Nutzer nicht sperrt (ohne Meldung ins Gespräch, die Runde läuft noch)
             if let Some(p) = self.ai.proposal.take() {
                 if let Some(s) = self.session.as_mut() {
-                    p.restore(s);
+                    p.rollback_fresh(s);
                 }
                 self.touch_all();
             }

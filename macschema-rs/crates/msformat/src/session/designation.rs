@@ -115,7 +115,7 @@ pub struct DesignationIssue {
     pub tag: String,
     pub expected: String,
     pub page: i64,
-    pub sym: i64,
+    pub sym: kxmodel::PlacementId,
 }
 
 impl Session {
@@ -153,7 +153,7 @@ impl Session {
             let want = code_for(profile, &info);
             if letters != want {
                 let page = p.sym(sym).and_then(|s| s.get_str("pge")).and_then(|i| i.trim().parse().ok()).and_then(|i| p.page_by_index(i)).map(|x| x.num).unwrap_or(0);
-                out.push(DesignationIssue { ken: k, tag: txt.trim().to_string(), expected: want, page, sym });
+                out.push(DesignationIssue { ken: k, tag: txt.trim().to_string(), expected: want, page, sym: crate::devices::placement_id(sym) });
             }
         }
         out.sort_by(|a, b| (a.page, a.tag.as_str()).cmp(&(b.page, b.tag.as_str())));

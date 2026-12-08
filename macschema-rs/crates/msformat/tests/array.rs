@@ -44,15 +44,15 @@ fn pasted_terminals_count_on() {
     let (page, idx, id) = find_terminal(&mut s).expect("a numbered terminal in the sample");
     let ken: i64 = s.project().unwrap().sym(id).unwrap().get_str("ken").unwrap().trim().parse().unwrap();
     let max = strip_max(&s, ken);
-    let clip = s.copy(page, &[idx]).unwrap();
+    let clip = s.copy(page, &[eid(&s, page, idx)]).unwrap();
     // three copies in a row, each numbered right after pasting
     let mut names = Vec::new();
     for k in 1..=3 {
         let r = s.paste(page, &clip, 0.0, -40.0 * k as f64).unwrap();
-        assert_eq!(s.number_pasted_terminals(page, r.clone()), 1);
+        assert_eq!(s.number_pasted_terminals(page, &r), 1);
         let doc = s.doc(page).unwrap();
-        let new_id = doc.objects[r.clone()].iter().find(|o| o.raw_kind() == "Symb").and_then(|o| o.raw_int("sym")).unwrap();
-        let on_page = doc.objects[r].iter().find(|o| o.raw_kind() == "sAns").and_then(|o| o.text()).unwrap();
+        let new_id = doc.objs(&r).into_iter().find(|o| o.raw_kind() == "Symb").and_then(|o| o.raw_int("sym")).unwrap();
+        let on_page = doc.objs(&r).into_iter().find(|o| o.raw_kind() == "sAns").and_then(|o| o.text()).unwrap();
         let in_main = s.project().unwrap().symbols().find(|r| rec_index(r) == new_id).and_then(|r| r.get_all("ans").next().map(|l| l.value_str().trim().to_string())).unwrap();
         assert_eq!(on_page.trim(), in_main, "page and main.ewm agree");
         names.push(in_main);
@@ -60,4 +60,9 @@ fn pasted_terminals_count_on() {
     assert_eq!(names, vec![(max + 1).to_string(), (max + 2).to_string(), (max + 3).to_string()]);
     s.save().unwrap();
     verify(&dir, 0);
+}
+
+/// Kennung des Objekts an Platz `i` (die Tests zählen Plätze).
+fn eid(s: &msformat::session::Session, page: i64, i: usize) -> kxmodel::ElementId {
+    kxmodel::ElementId::from_u32(s.doc(page).unwrap().ids()[i])
 }

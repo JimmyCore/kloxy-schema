@@ -24,8 +24,21 @@ fn open(tag: &str) -> Workspace {
     let _ = std::fs::remove_dir_all(&dir);
     let dst = dir.join("Schema_A3.ewf");
     copy_dir(&src, &dst);
-    Workspace::open(&dst)
+    let mut w = Workspace::open(&dst);
+    big_page(&mut w, PAGE);
+    w
 }
+
+/// Die Fälle zeichnen auch auf einer Testfläche weit neben dem Formular und dicht am Rand. Das Blatt ist die Seite (Regel
+/// `OffSheet` in `msproject::rules`, dort an der echten Seite geprüft); das Testblatt bekommt darum eine Seite, die
+/// Formular und Testfläche fasst.
+fn big_page(w: &mut Workspace, page: i64) {
+    let s = w.session.as_mut().expect("Projekt offen");
+    s.ensure_loaded(page).expect("Blatt");
+    s.doc_mut(page).expect("Blatt").set_header("paper", "-10000 -10000 30000 30000");
+    w.touch(page);
+}
+
 fn ev(kind: &str, x: f64, y: f64) -> InputEv {
     InputEv { kind: kind.into(), page: PAGE, x, y, tol: 3.0, shift: false, alt: false, ctrl: false }
 }
@@ -188,8 +201,7 @@ fn grid_step_beside_a_flight() {
     eprintln!("Raster {grid:?} A {pa:?} B {pb:?}");
     // B packen (an seinem Anschluss) und so ziehen, dass sein Anschluss genau eine Rasterweite rechts neben A steht
     let grab = pb[0];
-    w.selection = b.clone();
-    w.sel_page = PAGE;
+    w.select(PAGE, b.clone());
     w.input(ev("down", grab[0], grab[1]));
     let g = if grid > 0.0 { grid } else { 4.0 };
     let mut reached = vec![];
@@ -221,8 +233,8 @@ fn connect_all_stacked_plain() {
     assert!(!mine.is_empty(), "Geräte übereinander bekommen eine Verbindung vorgeschlagen");
     // Rahmen der Geräte (mit Texten)
     let items = w.page_items(PAGE);
-    let doc = w.session.as_ref().unwrap().doc(PAGE).unwrap();
-    let fr = msproject::geom::device_frames(doc, &items);
+    let m = w.session.as_ref().unwrap().model(PAGE).unwrap();
+    let fr = msproject::geom::device_frames(&m, &items);
     eprintln!("Rahmen am Probe-Ort: {:?}", fr.iter().filter(|f| f[0] > 5800.0 && f[1] > 5800.0).collect::<Vec<_>>());
 }
 
@@ -232,7 +244,8 @@ fn schliesser_items_bbox() {
     start_place(&mut w, "schliesser");
     let a = place_at(&mut w, FAR);
     let items = w.page_items(PAGE);
-    for it in items.iter().filter(|it| it.obj.is_some_and(|o| a.contains(&o))) {
+    let m = w.session.as_ref().unwrap().model(PAGE).unwrap();
+    for it in items.iter().filter(|it| it.obj.and_then(|o| m.pos_of(o)).is_some_and(|o| a.contains(&o))) {
         let b = msproject::geom::prim_bbox(&it.prim);
         let k = match &it.prim {
             msformat::draw::Prim::Path { .. } => "Path".to_string(),

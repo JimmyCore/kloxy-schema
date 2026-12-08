@@ -70,7 +70,7 @@ fn changing_a_terminal_number_in_the_table_changes_the_sheet_and_is_one_undo_ste
     assert_eq!(after.rows[j][1], "99", "Tabelle zeigt die neue Nummer");
     // im Blatt: der Anschlusstext der Klemme
     let m = w.session.as_ref().unwrap().model(r.page).unwrap();
-    let dev = m.devices.iter().find(|x| x.sym == Some(r.syms[0])).unwrap();
+    let dev = m.devices.iter().find(|x| x.placement == Some(r.syms[0])).unwrap();
     assert_eq!(dev.pins[0].name, "99");
     w.undo();
     assert_eq!(w.list_data("klemmen").unwrap().rows, d.rows, "ein Rückgängig-Schritt");
@@ -82,7 +82,7 @@ fn setting_the_article_of_several_devices_at_once_updates_device_list_and_parts_
     let (mut w, _d) = demo("typ");
     let d = w.list_data("geraete").unwrap();
     assert_eq!(d.edit[4], Some(ListField::Typ));
-    let syms: Vec<i64> = d.refs.iter().take(3).map(|r| r.syms[0]).collect();
+    let syms: Vec<kxmodel::PlacementId> = d.refs.iter().take(3).map(|r| r.syms[0]).collect();
     assert_eq!(syms.len(), 3);
     w.list_set(ListField::Typ, &syms, "KX-TEST-1").unwrap();
     let st = w.list_data("stueck").unwrap();

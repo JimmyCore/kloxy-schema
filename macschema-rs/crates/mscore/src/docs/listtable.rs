@@ -11,18 +11,17 @@ use crate::docs::articles::ArtSources;
 use crate::docs::lists::{ListData, SheetOut};
 use crate::out::all_pages;
 use crate::workspace::Workspace;
-use kxmodel::Field;
+use kxmodel::{Class, Devices, Field, PlacementId, Role};
 use msformat::lists::{ListSource, ProjectLists};
-use msformat::project::{rec_index, Project};
-use msformat::session::listrows::{terminal_entries, TerminalOrder};
+use msformat::session::listrows::{terminal_entries, terminal_placement, TerminalOrder};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 
 /// Wohin eine Zeile zeigt: ihre Geräte (Sym-Nummern, das Hauptgerät zuerst) und das Blatt des ersten.
 #[derive(Serialize, Clone, Debug, Default, PartialEq)]
 pub struct RowRef {
-    pub syms: Vec<i64>,
+    pub syms: Vec<PlacementId>,
     pub page: i64,
 }
 
@@ -48,19 +47,14 @@ impl ListField {
     }
 }
 
-/// Blattnummer eines Geräts (`pge` der Projektdaten ist der Index des Blatts).
-fn sym_page(p: &Project, sym: i64) -> i64 {
-    let idx = p.sym(sym).and_then(|r| r.get_str("pge")).and_then(|v| v.trim().parse::<i64>().ok()).unwrap_or(0);
-    p.pages.iter().find(|x| x.index == idx).map(|x| x.num).unwrap_or(0)
+/// Blattnummer einer Darstellung (0, wenn das Verzeichnis sie nicht kennt).
+fn sym_page(devs: &Devices, sym: PlacementId) -> i64 {
+    devs.placement(sym).map(|p| p.page).unwrap_or(0)
 }
 
-fn row_ref(p: &Project, syms: Vec<i64>) -> RowRef {
-    let page = syms.first().map(|s| sym_page(p, *s)).unwrap_or(0);
+fn row_ref(devs: &Devices, syms: Vec<PlacementId>) -> RowRef {
+    let page = syms.first().map(|s| sym_page(devs, *s)).unwrap_or(0);
     RowRef { syms, page }
-}
-
-fn str_of(r: &msformat::raw::Record, k: &str) -> String {
-    r.get_str(k).unwrap_or_default().trim().to_string()
 }
 
 fn label(txt: &str) -> String {
@@ -71,25 +65,15 @@ fn label(txt: &str) -> String {
     }
 }
 
-fn category(kind: &str) -> usize {
-    match kind.get(1..4).unwrap_or("") {
-        "Ger" => 0,
-        "Abb" => 1,
-        "Kle" => 2,
-        "Kab" => 3,
-        _ => 4,
-    }
-}
-
 impl Workspace {
     /// Bezeichnung (`sBez`) je Gerät aus den Modellen der Blätter.
-    fn descriptions(&self) -> BTreeMap<i64, String> {
-        let mut out = BTreeMap::new();
+    fn descriptions(&self) -> HashMap<PlacementId, String> {
+        let mut out = HashMap::new();
         let Some(s) = self.session.as_ref() else { return out };
         for (num, _) in s.page_list() {
             let Some(m) = s.model(num) else { continue };
             for d in &m.devices {
-                if let (Some(id), Some(t)) = (d.sym, d.text(&Field::Desc)) {
+                if let (Some(id), Some(t)) = (d.placement, d.text(&Field::Desc)) {
                     let t = t.text.trim().replace('\n', " ");
                     if !t.is_empty() {
                         out.insert(id, t);
@@ -104,6 +88,7 @@ impl Workspace {
     pub(crate) fn list_table(&self, kind: &str, title: &str) -> Option<ListData> {
         let s = self.session.as_ref()?;
         let p = s.project()?;
+        let devs = s.devices();
         let h = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<String>>();
         let mut rows: Vec<Vec<String>> = Vec::new();
         let mut refs: Vec<RowRef> = Vec::new();
@@ -111,28 +96,20 @@ impl Workspace {
             "geraete" | "kabel" => {
                 let want_cables = kind == "kabel";
                 let bez = self.descriptions();
-                let mut own: BTreeMap<i64, Vec<&msformat::raw::Record>> = BTreeMap::new();
-                for r in p.symbols() {
-                    if let Some(k) = r.get_str("ken").and_then(|v| v.trim().parse::<i64>().ok()) {
-                        own.entry(k).or_default().push(r);
-                    }
-                }
-                for k in p.kens() {
-                    let id = rec_index(k);
-                    let c = category(&str_of(k, "kind"));
-                    if (c == 3) != want_cables || c == 2 {
+                for d in devs.devices() {
+                    // Klemmen haben ihren eigenen Plan, Kabel ihre eigene Liste
+                    if (d.class == Class::Cable) != want_cables || d.class == Class::Terminal {
                         continue;
                     }
-                    let Some(list) = own.get(&id) else { continue };
-                    let mut ids: Vec<i64> = list.iter().map(|r| rec_index(r)).collect();
-                    let m = list.iter().find(|r| str_of(r, "kind").starts_with('M')).copied().unwrap_or(list[0]);
-                    let mid = rec_index(m);
-                    ids.retain(|i| *i != mid);
-                    ids.insert(0, mid);
-                    let lagen: Vec<String> = list.iter().map(|r| str_of(r, "lage")).filter(|l| !l.is_empty()).collect();
+                    let list: Vec<&kxmodel::PlacementInfo> = d.placements.iter().filter_map(|x| devs.placement(*x)).collect();
+                    let Some(first) = list.first() else { continue };
+                    let m = list.iter().find(|x| x.role == Role::Main).unwrap_or(first);
+                    let mut ids: Vec<PlacementId> = list.iter().map(|x| x.id).filter(|i| *i != m.id).collect();
+                    ids.insert(0, m.id);
+                    let lagen: Vec<&str> = list.iter().map(|x| x.location.as_str()).filter(|l| !l.is_empty()).collect();
                     let desc = ids.iter().find_map(|i| bez.get(i).cloned()).unwrap_or_default();
-                    rows.push(vec![label(&str_of(k, "txt")), str_of(k, "anl"), str_of(k, "ort"), desc, str_of(m, "typ"), lagen.join(", "), str_of(m, "name"), list.len().to_string()]);
-                    refs.push(row_ref(p, ids));
+                    rows.push(vec![label(&d.tag), d.plant.clone(), d.place.clone(), desc, m.article.clone(), lagen.join(", "), m.name.clone(), list.len().to_string()]);
+                    refs.push(row_ref(&devs, ids));
                 }
                 (
                     h(&["Kennzeichen", "Anlage", "Ort", "Bezeichnung", "Artikel", "Lage", "Symbol", "Teile"]),
@@ -140,12 +117,12 @@ impl Workspace {
                 )
             }
             "stueck" => {
-                let mut by_typ: BTreeMap<String, (String, Vec<i64>, Vec<String>)> = BTreeMap::new();
-                for r in p.symbols().filter(|r| str_of(r, "kind").starts_with('M') && !str_of(r, "typ").is_empty()) {
-                    let e = by_typ.entry(str_of(r, "typ")).or_insert((str_of(r, "name"), Vec::new(), Vec::new()));
-                    e.1.push(rec_index(r));
-                    if let Some(t) = r.get_str("ken").and_then(|v| v.trim().parse::<i64>().ok()).and_then(|k| p.ken(k)) {
-                        let l = label(&str_of(t, "txt"));
+                let mut by_typ: BTreeMap<String, (String, Vec<PlacementId>, Vec<String>)> = BTreeMap::new();
+                for x in devs.placements().iter().filter(|x| x.role == Role::Main && !x.article.is_empty()) {
+                    let e = by_typ.entry(x.article.clone()).or_insert((x.name.clone(), Vec::new(), Vec::new()));
+                    e.1.push(x.id);
+                    if let Some(d) = x.device.and_then(|k| devs.device(k)) {
+                        let l = label(&d.tag);
                         if !l.is_empty() && !e.2.contains(&l) {
                             e.2.push(l);
                         }
@@ -153,20 +130,17 @@ impl Workspace {
                 }
                 for (typ, (name, ids, tags)) in by_typ {
                     rows.push(vec![typ, ids.len().to_string(), name, tags.join(", ")]);
-                    refs.push(row_ref(p, ids));
+                    refs.push(row_ref(&devs, ids));
                 }
                 (h(&["Artikel", "Anzahl", "Benennung", "Kennzeichen"]), vec![Some(ListField::Typ), None, None, None])
             }
             "klemmen" => {
                 let lists = ProjectLists::new(p, &[]);
                 let cols = ["kle_ken", "kle_ans", "kle_typ", "int_ken", "int_ans", "ext_ken", "ext_ans", "kab_ken", "kab_ans", "kle_lge"];
-                let sec = p.main.section("KLEMMEN");
                 // Folgeklemmen ohne eigenes Kennzeichen zeigen die Leiste der Klemme davor (im Blatt bleibt die Zelle leer
                 // wie bei EWF): so lassen sie sich nach Leiste wählen
                 let mut strip = String::new();
                 for i in terminal_entries(p, s.terminal_order) {
-                    let Some(rec) = sec.and_then(|sec| sec.records().find(|r| rec_index(r) == i)) else { continue };
-                    let sym = rec.get("kle").and_then(|l| msformat::num::parse_nums(l.value()).first().copied()).map(|v| v as i64).unwrap_or(0);
                     let mut row: Vec<String> = cols.iter().map(|c| lists.cell("Kle_box", i, c).unwrap_or_default()).collect();
                     if row[0].is_empty() {
                         row[0].clone_from(&strip);
@@ -174,7 +148,7 @@ impl Workspace {
                         strip.clone_from(&row[0]);
                     }
                     rows.push(row);
-                    refs.push(row_ref(p, vec![sym]));
+                    refs.push(row_ref(&devs, terminal_placement(p, i).into_iter().collect()));
                 }
                 (
                     h(&["Leiste", "Klemme", "Typ", "Ziel innen", "Anschluss", "Ziel aussen", "Anschluss", "Kabel", "Ader", "Lage"]),
@@ -189,7 +163,7 @@ impl Workspace {
 
     /// Einen Wert in Zeilen einer Liste setzen: für jedes Gerät dieselbe Kernfunktion wie in den Eigenschaften, alles
     /// in einem Rückgängig-Schritt; danach folgen die Listenblätter. Liefert die Meldung.
-    pub fn list_set(&mut self, field: ListField, syms: &[i64], value: &str) -> Result<String, String> {
+    pub fn list_set(&mut self, field: ListField, syms: &[PlacementId], value: &str) -> Result<String, String> {
         if self.session.as_ref().map(|s| s.project().is_none()).unwrap_or(true) {
             return Err("Listen gibt es nur in Projekten (.ewf).".into());
         }
@@ -202,28 +176,28 @@ impl Workspace {
             return Err("Eine Klemmennummer darf nicht leer sein.".into());
         }
         // Gerät je Sym: Blatt und die Objekte, die das Feld tragen
-        let mut todo: Vec<(i64, i64, usize, Option<usize>)> = Vec::new();
+        let mut todo: Vec<(kxmodel::PlacementId, i64, kxmodel::ElementId, Option<kxmodel::ElementId>)> = Vec::new();
         let mut missing = 0usize;
         {
             let s = self.session.as_ref().expect("Projekt offen: oben geprüft");
-            let p = s.project().expect("Projekt offen: oben geprüft");
+            let devs = s.devices();
             for &id in syms {
-                let page = sym_page(p, id);
-                let dev = s.model(page).and_then(|m| m.devices.iter().find(|d| d.sym == Some(id)).cloned());
+                let page = sym_page(&devs, id);
+                let dev = s.model(page).and_then(|m| m.devices.iter().find(|d| d.placement == Some(id)).cloned());
                 let Some(d) = dev else {
                     missing += 1;
                     continue;
                 };
                 let target = match field {
-                    ListField::Typ => d.text(&Field::Type).map(|t| t.obj),
-                    ListField::Bezeichnung => d.text(&Field::Desc).map(|t| t.obj),
-                    ListField::Klemme => d.pins.first().map(|p| p.obj),
+                    ListField::Typ => d.text(&Field::Type).map(|t| t.id),
+                    ListField::Bezeichnung => d.text(&Field::Desc).map(|t| t.id),
+                    ListField::Klemme => d.pins.first().map(|p| p.id),
                 };
                 if target.is_none() && field != ListField::Typ {
                     missing += 1;
                     continue;
                 }
-                todo.push((id, page, d.first, target));
+                todo.push((id, page, d.id, target));
             }
         }
         if todo.is_empty() {

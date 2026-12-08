@@ -573,7 +573,7 @@ impl Workspace {
                 let (out, map) = self.pages_copy(&src, start, &swaps)?;
                 let boxes: usize = {
                     let s = self.session.as_ref();
-                    map.iter().map(|(_, p)| s.and_then(|s| s.model(*p)).map(|m| m.devices.iter().filter(|d| d.code.role == kxmodel::Role::Linked && d.code.family == "Abb").count()).unwrap_or(0)).sum()
+                    map.iter().map(|(_, p)| s.and_then(|s| s.model(*p)).map(|m| m.devices.iter().filter(|d| d.role == kxmodel::Role::Linked && d.class.is_reference()).count()).unwrap_or(0)).sum()
                 };
                 for (_, n) in &map {
                     self.ai.changed_pages.insert(*n);
@@ -689,12 +689,13 @@ impl Workspace {
                 let tag = input.get("tag").and_then(|v| v.as_str()).map(str::trim).filter(|t| !t.is_empty()).ok_or("Parameter 'tag' fehlt")?;
                 let art = input.get("article").and_then(|v| v.as_str()).map(str::trim).filter(|t| !t.is_empty()).ok_or("Parameter 'article' fehlt")?.to_string();
                 let obj = self.device_by_tag(p, tag).ok_or_else(|| format!("Auf Blatt {p} gibt es kein Gerät {tag}."))?;
-                let (sel, sel_page) = (std::mem::replace(&mut self.selection, vec![obj]), std::mem::replace(&mut self.sel_page, p));
+                // die Auswahl des Nutzers (feste Kennungen) bleibt über die Änderung gültig
+                let (sel, sel_page) = (std::mem::take(&mut self.selection), self.sel_page);
+                self.select_ids(p, [obj]);
                 let src = crate::docs::articles::ArtSources::default();
                 let in_catalog = !self.article_products(&art, 1, &src).is_empty();
                 let r = if in_catalog { self.device_assign_article(&art, &src) } else { self.device_set_type(&art, &src) };
-                self.selection = sel;
-                self.sel_page = sel_page;
+                (self.selection, self.sel_page) = (sel, sel_page);
                 let msg = r?;
                 self.ai.changed_pages.insert(p);
                 self.ai.goto = Some(p);
@@ -720,12 +721,12 @@ impl Workspace {
     }
 
     /// Objekt (Symbol) des Geräts mit diesem Kennzeichen auf dem Blatt; „-M9“ und „M9“ gelten gleich.
-    pub(crate) fn device_by_tag(&mut self, page: i64, tag: &str) -> Option<usize> {
+    pub(crate) fn device_by_tag(&mut self, page: i64, tag: &str) -> Option<kxmodel::ElementId> {
         let want = tag.trim().trim_start_matches(['-', '=', '+']).to_lowercase();
         let s = self.session.as_mut()?;
         s.ensure_loaded(page).ok()?;
         let m = s.model(page)?;
-        m.devices.iter().find(|d| d.sym.filter(|x| *x > 0).is_some_and(|sym| s.tag_of_sym(sym, page).trim().trim_start_matches(['-', '=', '+']).to_lowercase() == want)).map(|d| d.symbol)
+        m.devices.iter().find(|d| d.placement.is_some_and(|sym| s.tag_of(sym, page).trim().trim_start_matches(['-', '=', '+']).to_lowercase() == want)).map(|d| d.symbol)
     }
 
     /// Aufträge der Zentrale beobachten: Fertig, Halt oder „braucht dich“ geht einmal als Meldung an die Zentrale (Text-

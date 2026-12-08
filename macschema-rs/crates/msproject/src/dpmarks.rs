@@ -34,7 +34,7 @@ const TOL: f64 = 1.2;
 pub struct DpMarks {
     pub page: i64,
     /// symbol number
-    pub sym: i64,
+    pub sym: kxmodel::PlacementId,
     pub aks: String,
     /// where the symbol was when the marks were made (to see that it moved), in 1/100 pt
     pub at: [i64; 2],
@@ -82,16 +82,19 @@ pub fn wanted(plant: &PlantModel, cat: &Catalog, aks: &str) -> Vec<(String, Stri
     t.expected_points(&a.params).into_iter().map(|p| (p.code, p.template.text.clone())).collect()
 }
 
-fn find_oval(s: &Session, page: i64, p: [f64; 2]) -> Option<usize> {
-    let doc = s.doc(page)?;
-    doc.objects.iter().position(|o| {
-        o.raw_kind() == "Oval" && o.raw_nums("rect").is_some_and(|r| r.len() >= 4 && (r[0] - p[0]).abs() <= TOL && (r[1] - p[1]).abs() <= TOL && (r[2] - W).abs() <= TOL && (r[3] - H).abs() <= TOL)
-    })
+fn near(a: f64, b: f64) -> bool {
+    (a - b).abs() <= TOL
 }
 
-fn find_text(s: &Session, page: i64, p: [f64; 2]) -> Option<usize> {
-    let doc = s.doc(page)?;
-    doc.objects.iter().position(|o| o.raw_kind() == "Text" && o.raw_nums("rect").is_some_and(|r| r.len() >= 2 && (r[0] - p[0]).abs() <= TOL && (r[1] - p[1]).abs() <= TOL))
+fn find_oval(s: &Session, page: i64, p: [f64; 2]) -> Option<kxmodel::ElementId> {
+    let m = s.model(page)?;
+    let fits = |b: [f64; 4]| near(b[0], p[0]) && near(b[1], p[1]) && near(b[2] - b[0], W) && near(b[3] - b[1], H);
+    m.shapes.iter().find(|x| x.kind == kxmodel::ShapeKind::Oval && x.bbox.is_some_and(fits)).map(|x| x.id)
+}
+
+fn find_text(s: &Session, page: i64, p: [f64; 2]) -> Option<kxmodel::ElementId> {
+    let m = s.model(page)?;
+    m.texts.iter().find(|t| near(t.at[0], p[0]) && near(t.at[1], p[1])).map(|t| t.id)
 }
 
 /// Where the text of the mark at `slot` stands: centred in the oval.
@@ -111,7 +114,7 @@ fn draw(s: &mut Session, page: i64, rect: [f64; 4], codes: &[String]) -> Result<
 }
 
 /// Shows the marks below the symbol `sym` of `page`.
-pub fn create(s: &mut Session, page: i64, sym: i64, aks: &str, points: &[(String, String)]) -> Result<DpMarks, String> {
+pub fn create(s: &mut Session, page: i64, sym: kxmodel::PlacementId, aks: &str, points: &[(String, String)]) -> Result<DpMarks, String> {
     let (origin, rect) = symb_geometry(s, page, sym).ok_or_else(|| "Das Symbol steht nicht auf diesem Blatt.".to_string())?;
     if points.is_empty() {
         return Err("Zu dieser AKS gibt es keine Soll-Datenpunkte (Aggregat mit Katalogtyp nötig).".into());
@@ -122,7 +125,7 @@ pub fn create(s: &mut Session, page: i64, sym: i64, aks: &str, points: &[(String
 }
 
 /// The object indices of the marks (oval and text) at the symbol's frame `rect`; `None` if one is missing.
-fn objects_at(s: &Session, page: i64, rect: [f64; 4], codes: &[String]) -> Option<Vec<usize>> {
+fn objects_at(s: &Session, page: i64, rect: [f64; 4], codes: &[String]) -> Option<Vec<kxmodel::ElementId>> {
     let mut out = Vec::new();
     for (i, code) in codes.iter().enumerate() {
         let at = slot(rect, i);

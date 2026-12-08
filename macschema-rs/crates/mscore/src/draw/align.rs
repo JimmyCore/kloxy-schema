@@ -109,18 +109,14 @@ fn nearest_row(ix: &SnapIndex, pins: &[P], own: &HashSet<(i64, i64)>, axis: usiz
 impl Workspace {
     /// Anschlüsse und Rahmen der Objekte `ids` (für das Verschieben; ohne Anschlüsse keine Hilfslinien). Höchstens ein paar
     /// Tausend Objekte, sonst nichts (eine riesige Auswahl richtet man nicht an einem Anschluss aus).
-    pub(crate) fn drag_pins(&mut self, page: i64, ids: &[usize]) -> (Vec<P>, Option<[f64; 4]>) {
+    pub(crate) fn drag_pins(&mut self, page: i64, ids: &[kxmodel::ElementId]) -> (Vec<P>, Option<[f64; 4]>) {
         if ids.is_empty() || ids.len() > 3000 || !crate::base::settings::align_guides() {
             return (vec![], None);
         }
-        let set: std::collections::HashSet<usize> = ids.iter().copied().collect();
+        let set: std::collections::HashSet<kxmodel::ElementId> = ids.iter().copied().collect();
         let pins: Vec<P> = {
-            let Some(doc) = self.session.as_ref().and_then(|s| s.doc(page)) else { return (vec![], None) };
-            ids.iter()
-                .filter_map(|i| doc.objects.get(*i))
-                .filter(|o| o.raw_kind() == "sAns")
-                .filter_map(|o| o.raw_nums("pt").filter(|v| v.len() >= 2 && v[0].is_finite() && v[1].is_finite()).map(|v| [v[0], v[1]]))
-                .collect()
+            let Some(m) = self.session.as_ref().and_then(|s| s.model(page)) else { return (vec![], None) };
+            ids.iter().filter_map(|i| m.pin_at(*i)).map(|p| p.at).filter(|p| p[0].is_finite() && p[1].is_finite()).collect()
         };
         if pins.is_empty() {
             return (vec![], None);

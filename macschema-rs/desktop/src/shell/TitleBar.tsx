@@ -70,7 +70,7 @@ export function TitleBar({ onSearch }: { onSearch: () => void }) {
             if (w.length === 1) {
               store.set({ aiTask: w[0].id, agent: w[0].agent, aiList: false });
               const p = ai?.proposal;
-              if (p && p.session === w[0].id) void view.sheet?.focusProposal(p.page, p.new_from);
+              if (p && p.session === w[0].id) void view.sheet?.focusProposal(p.page, p.new);
             } else store.set({ aiList: true });
           }}
         >

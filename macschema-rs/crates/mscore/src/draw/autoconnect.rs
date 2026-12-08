@@ -7,7 +7,7 @@ use crate::out::{no, out};
 use crate::workspace::Workspace;
 use msformat::draw::Prim;
 use msformat::session::default_line_style;
-use msformat::session::nets::{is_wire, page_graph};
+use msformat::session::nets::page_graph;
 use msproject::autoconnect::propose_links_with;
 use msproject::geom::{dist, foot, prim_bbox, same};
 use std::collections::HashSet;
@@ -150,9 +150,12 @@ impl Workspace {
         }
         let items = self.page_items(page);
         let pins = self.pin_marks(page);
-        let Some(doc) = self.session.as_ref().and_then(|s| s.doc(page)) else { return vec![] };
-        let groups = doc.groups();
-        let group_of = |o: usize| groups.iter().position(|(a, b)| *a <= o && o <= *b);
+        let Some(m) = self.session.as_ref().and_then(|s| s.model(page)) else { return vec![] };
+        // Gruppe = Platz des Geräts im Modell (gleiche Reihenfolge wie die Gruppen des Blatts)
+        let group_of = |o: kxmodel::ElementId| match m.what(o) {
+            kxmodel::What::Device { dev, .. } => Some(*dev),
+            _ => None,
+        };
         // Rahmen je Gerät (Striche und Flächen) und die Hindernisse
         let mut frames: std::collections::HashMap<usize, [f64; 4]> = Default::default();
         for it in items.iter() {
@@ -165,27 +168,15 @@ impl Workspace {
             let f = frames.entry(gi).or_insert(r);
             *f = [f[0].min(r[0]), f[1].min(r[1]), f[2].max(r[2]), f[3].max(r[3])];
         }
-        let mut obstacles = msproject::geom::device_frames(doc, &items);
+        let mut obstacles = msproject::geom::device_frames(&m, &items);
         // Anschlüsse mit ihrem Gerät, Leitungen mit den Geräten an ihrem Netz
-        let mut pin_dev: Vec<(P, usize)> = Vec::new();
-        for (i, o) in doc.objects.iter().enumerate() {
-            if o.raw_kind() == "sAns" {
-                if let (Some(v), Some(g)) = (o.raw_nums("pt").filter(|v| v.len() >= 2), group_of(i)) {
-                    pin_dev.push(([v[0], v[1]], g));
-                }
-            }
-        }
+        let mut pin_dev: Vec<(P, usize)> = m.devices.iter().enumerate().flat_map(|(g, d)| d.pins.iter().map(move |p| (p.at, g))).collect();
         let graph = self.net_graph(page);
         let net_devs: Vec<HashSet<usize>> = graph.nets.iter().map(|n| n.pins.iter().filter_map(|p| group_of(p.obj)).collect()).collect();
         let mut wire_segs: Vec<([f64; 4], HashSet<usize>)> = Vec::new();
-        for (i, o) in doc.objects.iter().enumerate() {
-            if !is_wire(o) {
-                continue;
-            }
-            if let Some(v) = o.raw_nums("line").filter(|v| v.len() >= 4) {
-                let devs = graph.net_of_obj.get(&i).and_then(|k| net_devs.get(*k)).cloned().unwrap_or_default();
-                wire_segs.push(([v[0], v[1], v[2], v[3]], devs));
-            }
+        for w in &m.wires {
+            let devs = graph.net_of_obj.get(&w.id).and_then(|k| net_devs.get(*k)).cloned().unwrap_or_default();
+            wire_segs.push(([w.a[0], w.a[1], w.b[0], w.b[1]], devs));
         }
         let mut all_pins: Vec<P> = pins.iter().map(|m| m.0).collect();
         if let Some((vp, vf)) = virt {
@@ -219,15 +210,14 @@ impl Workspace {
     /// Sucht Vorschläge für die freien Anschlüsse der Auswahl (nach einer Änderung auf `page` aufrufen).
     pub fn propose_autoconnect(&mut self, page: i64) {
         self.tool.auto = None;
-        if self.selection.is_empty() || self.sel_page != page || self.proposal_open() {
+        if self.selection.is_empty() || self.sel_page != page {
             return;
         }
         let pins = self.pin_marks(page);
-        let Some(doc) = self.session.as_ref().and_then(|s| s.doc(page)) else { return };
+        let Some(m) = self.session.as_ref().and_then(|s| s.model(page)) else { return };
         // freie Anschlüsse der gewählten Objekte; Ziele nicht an der Auswahl selbst
-        let sel: HashSet<usize> = self.selection.iter().copied().collect();
-        let own: Vec<P> =
-            doc.objects.iter().enumerate().filter(|(i, o)| sel.contains(i) && o.raw_kind() == "sAns").filter_map(|(_, o)| o.raw_nums("pt").filter(|v| v.len() >= 2).map(|v| [v[0], v[1]])).collect();
+        let sel: HashSet<kxmodel::ElementId> = self.sel_ids().into_iter().collect();
+        let own: Vec<P> = m.pins().filter(|(_, p)| sel.contains(&p.id)).map(|(_, p)| p.at).collect();
         let sources: Vec<P> = pins.iter().filter(|m| !m.1 && own.iter().any(|q| same(*q, m.0))).map(|m| m.0).collect();
         let exclude = |p: P| own.iter().any(|q| same(*q, p));
         let links = self.plan_links(page, &sources, &exclude, None);
@@ -241,9 +231,6 @@ impl Workspace {
     /// Esc verwirft. Liefert die Zahl.
     pub fn propose_page(&mut self, page: i64) -> usize {
         self.tool.auto = None;
-        if self.proposal_open() {
-            return 0;
-        }
         let sources: Vec<P> = self.pin_marks(page).into_iter().filter(|m| !m.1).map(|m| m.0).collect();
         let links = self.plan_links(page, &sources, &|_| false, None);
         let n = links.len();

@@ -383,7 +383,7 @@ impl Workspace {
         s.ensure_loaded(page).map_err(|e| format!("Blatt {page}: {e}"))?;
         let s = self.session.as_ref().expect("Schema offen: oben mit ok_or geprüft");
         let doc = s.doc(page).ok_or("Blatt nicht gefunden.")?;
-        let lists = doc.objects.iter().any(|o| matches!(o.raw_kind().as_str(), "List" | "Work"));
+        let lists = s.model(page).is_some_and(|m| !m.tables.is_empty());
         let svg = match s.project() {
             Some(p) if lists => {
                 let arts = crate::docs::articles::articles_data(&Default::default());
