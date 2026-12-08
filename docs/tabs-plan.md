@@ -90,7 +90,10 @@ Prüfstand der App.
 - Geprüft in einer getrennten Instanz mit echten Mausereignissen: vor einen Tab, ans Ende, Klick ordnet nicht um, vor
   «Alle Blätter» landet er dahinter, die Reihenfolge kommt nach dem Neustart wieder.
 
-## Offen
+### Zweimal offen (8.12.2026, Zweig `tabs-t4`)
 
-- Doppelt öffnen: Heute wird der vorhandene Tab aktiv. Soll ein Blatt auch zweimal offen sein können (z. B. zwei
-  Ausschnitte desselben Blatts)? Nicht in T1.
+- Entscheid des Nutzers: Ein Blatt darf in mehreren Tabs offen sein (zwei Ausschnitte). Wie im Browser legen «In neuem
+  Tab öffnen», «In neuem Fenster öffnen» und TABNEU immer einen neuen Tab an; Rechtsklick auf einen Tab «Duplizieren»
+  setzt einen zweiten gleich daneben. Springt ein Tab auf ein Blatt, das schon offen ist, bleiben beide.
+- Gespeichert wird je Tab (`SavedTabs.tabs`: Blatt, gelöst, Lage; aktiv als Stelle), nicht mehr je Blattnummer. Die
+  frühere Form lädt weiter.
