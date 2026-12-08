@@ -28,10 +28,13 @@ Code rules (see [clean code by judgement](../decisions/2026-12-08-clean-code-by-
   when it mixes concerns.
 - A crate is a set of folders by domain; each folder exposes a small API in `mod.rs`, the rest is private.
 - No object that holds everything: state is split by responsibility (document, selection, tool, AI, settings).
+- Domain features live in feature crates and work on the session and paths, not on the workspace. Per feature the
+  core keeps only the wiring: take the command, call the feature, book the result for undo and display. Success is
+  measured by these boundaries, not by line counts.
 - Dependencies point down only; the allowed edges are a table in a test.
 
-Today: 92 Rust and 22 TypeScript source files over 400 lines (27 and 5 over 800), the biggest 1781 lines;
-`kxcore` (44k lines) depends on every other crate.
+Today: `kxcore` holds most domain features as `impl Workspace` blocks and depends on every other crate, so a
+feature cannot be tested or used from the SDK without the whole core.
 
 ## Stages
 
@@ -43,9 +46,9 @@ Today: 92 Rust and 22 TypeScript source files over 400 lines (27 and 5 over 800)
 | ARCH-4a | `kxagents` out of the core: agents, tasks, modes and cards, cost ledger, providers, voice settings; the core keeps the agent loop and the tools on the workspace | `kxagents` has no dependency on `kxcore`; layer test passes | done |
 | ARCH-4b | `kxdocs` out of the core: lists, articles, revisions, versions, terms, cabinet, output on the session instead of the workspace | the docs logic takes a session and paths, the core only wires commands | open |
 | ARCH-4c | `kxplant` out of the core: plant, structure, principle and PLC drawing | as ARCH-4b for plant and PLC | open |
-| ARCH-4d | `kxrender` out of the core: draw list, overlays, PDF/SVG/DXF output | the core hands a session to the renderer; core under 15k lines | open |
+| ARCH-4d | `kxrender` out of the core: draw list, overlays, PDF/SVG/DXF output | the core hands a session to the renderer | open |
 | ARCH-5 | Split the workspace into parts by responsibility | no field of the workspace is used by more than one feature area without an accessor | open |
-| ARCH-6 | Mixed files: split files that mix concerns by responsibility, largest and most mixed first | each module has one responsibility; none of today's files over 800 lines is left unsplit without a reason | open |
+| ARCH-6 | Mixed files: split files that mix concerns by responsibility, largest and most mixed first | each module has one responsibility; files that mix concerns are split by responsibility, not by size | open |
 | ARCH-7 | Frontend by feature: `desktop/src` with the same rules (`Chat.tsx`, `controller.ts`, catalog panels, symbol explorer) | folders by feature with small entry modules | open |
 
 ## Notes
