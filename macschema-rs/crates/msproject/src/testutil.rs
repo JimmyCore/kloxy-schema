@@ -14,7 +14,7 @@ pub fn vendor() -> PathBuf {
 
 /// Frische Kopie von Schema_A3 aus `vendor/` (fremd, bis die Tests auf die Mehrzweckhalle umgestellt sind):
 /// (Kopie, `.ewf`-Ordner).
-pub fn setup(name: &str) -> (Scratch, PathBuf) {
+pub fn setup_a3(name: &str) -> (Scratch, PathBuf) {
     let src = kxtest::vendor("MacSchema_Package/Inhalt in “Dokumente” bewegen/01_Schemas/01_Elektrotechnik/Schema_A3.ewf");
     let p = kxtest::Projekt::copy_of(&src, &format!("msproject-{name}"));
     let dir = p.path().to_path_buf();
@@ -29,8 +29,8 @@ pub fn sample(name: &str) -> (Scratch, PathBuf) {
 }
 
 /// Geöffnete Kopie von Schema_A3 mit geladenem Blatt 11.
-pub fn open(name: &str) -> (Scratch, Session) {
-    let (base, dir) = setup(name);
+pub fn open_a3(name: &str) -> (Scratch, Session) {
+    let (base, dir) = setup_a3(name);
     let mut s = Session::open(&dir).unwrap();
     s.ensure_loaded(11).unwrap();
     (base, s)

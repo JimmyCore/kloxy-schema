@@ -1,0 +1,24 @@
+//! Werkzeuge und Abläufe der KI (ohne Modell und ohne Netz).
+
+/// Guard against a hanging answer from the local test server; generous, because the parallel run can load the machine fully.
+pub(super) const ANSWER_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(120);
+
+mod ablauf;
+mod agenten;
+mod artikel;
+mod aufbau;
+mod auftraege;
+mod befehle;
+mod chat;
+mod listen;
+mod messlatte;
+mod pfade;
+mod protokoll;
+mod skripte;
+mod standard;
+mod symbole;
+mod tageskosten;
+mod team;
+mod typicals;
+mod vorschlag;
+mod zentrale;

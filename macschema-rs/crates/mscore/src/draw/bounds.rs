@@ -1,7 +1,7 @@
 //! Die Vorschau sagt schon vor dem Klick, ob ein Schritt neben das Blatt reichte. Das Blatt ist die Seite (Regel
 //! `OffSheet` in `msproject::rules`): was die Regel nach dem Loslassen ablehnte, zeigt die Vorschau rot, mit Sperrzeiger.
 //! Dieselbe Grenze (`kxmodel::fits` an der Seite des Blatts), dieselben Umrisse (`Sheet::extent`).
-//! Test: `tests/vorschau_blatt.rs` (am Beispielprojekt).
+//! Test: `tests/it/zeichnen/vorschau.rs` (am Beispielprojekt).
 
 use crate::draw::tools::{InputOut, Tool};
 use crate::workspace::Workspace;

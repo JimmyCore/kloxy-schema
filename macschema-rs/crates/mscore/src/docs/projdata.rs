@@ -296,6 +296,11 @@ impl CompanyDirHere {
     }
 }
 
+/// Firmenordner des Threads setzen und den vorigen liefern (für [`crate::settings::SettingsHere`]).
+pub(crate) fn replace_company_dir_here(dir: Option<PathBuf>) -> Option<PathBuf> {
+    COMPANY_DIR_HERE.with(|c| c.replace(dir))
+}
+
 impl Drop for CompanyDirHere {
     fn drop(&mut self) {
         let prev = self.0.take();

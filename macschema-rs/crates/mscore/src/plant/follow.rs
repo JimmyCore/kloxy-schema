@@ -570,7 +570,7 @@ mod tests {
     use crate::workspace::Workspace;
     use std::path::PathBuf;
 
-    fn sample() -> Option<Workspace> {
+    fn sample_a3() -> Option<Workspace> {
         let src = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../testdata/Schema_A3.ewf");
         if !src.exists() {
             return None;
@@ -599,7 +599,7 @@ mod tests {
     /// Ohne Änderung schreibt der Nachlauf nichts, und er bleibt schnell.
     #[test]
     fn follow_without_edit_changes_nothing() {
-        let Some(mut w) = sample() else { return };
+        let Some(mut w) = sample_a3() else { return };
         let r = w.follow_after();
         assert!(r.pages.is_empty(), "{r:?}");
         let g = w.gen;
@@ -631,7 +631,7 @@ mod tests {
     /// nach dem Verschieben von -M1 zeigt das Prinzip die neue Spalte. Rückgängig nimmt alles zurück, Lösen auch.
     #[test]
     fn principle_symbol_linked_to_device_without_aks() {
-        let Some(mut w) = sample() else { return };
+        let Some(mut w) = sample_a3() else { return };
         let hlk = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../vendor/ewf/referenz/MacSchema_Data/Bibliotheken/HLK-Technik.ewl");
         if !hlk.exists() {
             return;
@@ -719,7 +719,7 @@ mod tests {
     /// T5: altes Prinzipblatt mit freiem Text „-M1“ neben dem Symbol: Vorschlag in der Prüfung, ein Klick verknüpft.
     #[test]
     fn free_tag_text_beside_principle_symbol_is_suggested() {
-        let Some(mut w) = sample() else { return };
+        let Some(mut w) = sample_a3() else { return };
         let hlk = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../vendor/ewf/referenz/MacSchema_Data/Bibliotheken/HLK-Technik.ewl");
         if !hlk.exists() {
             return;
@@ -766,7 +766,7 @@ mod tests {
     /// ein von Hand gesetztes bleibt.
     #[test]
     fn tag_rule_by_path_live() {
-        let Some(mut w) = sample() else { return };
+        let Some(mut w) = sample_a3() else { return };
         w.follow_pending();
         assert!(has_tag(&w, "M1"));
         let r = crate::commands::exec_arg(&mut w, "proj.tagrule", Some("pfad"));
@@ -809,7 +809,7 @@ mod tests {
     /// Rückgängig nimmt beides zurück.
     #[test]
     fn moved_contact_updates_mirror_in_same_undo_step() {
-        let Some(mut w) = sample() else { return };
+        let Some(mut w) = sample_a3() else { return };
         w.follow_after();
         // ein Kontakt mit Spule: Sym mit `sym` (Spule) und Kontaktart
         let (page, sym, coil) = {

@@ -3,7 +3,7 @@
 //!
 //! Entry format: `kle <Sym> <c>`, `kab <Sym> <c>`, `ext <Sym> <c>`,
 //! `int <Sym> <c>` (`c` = index of the connection among the symbol's `ans`).
-//! Rule (checked against EWF's own entries, see tests/terminals.rs):
+//! Rule (checked against EWF's own entries, see tests/it/listen/klemmen.rs):
 //! * `int` = first device connection reached from the terminal going up,
 //!   `ext` = going down (cabinet above, field below);
 //! * cable cores (`…Kab_…`) on the way are passed through; the one below

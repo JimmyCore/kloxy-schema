@@ -442,7 +442,7 @@ mod tests {
 
     #[test]
     fn sample_sheet_rails_and_strips_are_read_without_trouble() {
-        let (_b, s) = crate::testutil::open("kits_sheet");
+        let (_b, s) = crate::testutil::open_a3("kits_sheet");
         let doc = s.doc(11).unwrap();
         let rails = rails_of(doc);
         // sorted from top to bottom

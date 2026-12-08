@@ -146,7 +146,7 @@ mod tests {
 
     #[test]
     fn units_follow_device_groups_and_skip_loose_wires() {
-        let (_b, s) = crate::testutil::open("arrange_units");
+        let (_b, s) = crate::testutil::open_a3("arrange_units");
         let doc = s.doc(11).unwrap();
         let m = s.model(11).unwrap();
         let items = msformat::draw::doc_items(doc, &s.logos());

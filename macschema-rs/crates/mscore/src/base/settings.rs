@@ -238,18 +238,72 @@ static FILE: Mutex<Option<PathBuf>> = Mutex::new(None);
 static LEGACY: Mutex<Option<PathBuf>> = Mutex::new(None);
 static CURRENT: RwLock<Option<Settings>> = RwLock::new(None);
 
-/// Ablageort der Datei ändern (Tests, Sonderfälle). `None`: `%APPDATA%\SchemaGPT\einstellungen.json`.
+/// Einstellungen eines Threads ([`SettingsHere`]): Stand und Ablageorte gelten nur dort.
+struct Scope {
+    settings: Option<Settings>,
+    file: Option<PathBuf>,
+    legacy: Option<PathBuf>,
+}
+
+thread_local! {
+    static HERE: std::cell::RefCell<Option<Scope>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Eigene Einstellungen für diesen Thread, solange die Marke lebt: beginnt mit den Vorgaben, ohne Datei und ohne alte
+/// `app.ron` (bis `set_file`/`set_legacy_file` im selben Thread); auch der Firmenordner aus den Einstellungen gilt nur
+/// hier. Danach gilt wieder der vorige Stand. Wie [`crate::projdata::CompanyDirHere`]: so ändern Tests Einstellungen,
+/// während andere Tests im selben Prozess gleichzeitig laufen (ein Testprogramm je Crate).
+///
+/// ```ignore
+/// let _einst = mscore::settings::SettingsHere::enter();
+/// mscore::settings::update(&json!({ "sheet": { "grid": 25.0 } })).unwrap(); // nur dieser Test sieht es
+/// ```
+pub struct SettingsHere {
+    prev: Option<Scope>,
+    prev_company: Option<PathBuf>,
+}
+
+impl SettingsHere {
+    pub fn enter() -> SettingsHere {
+        let prev = HERE.with(|h| h.replace(Some(Scope { settings: None, file: None, legacy: None })));
+        let prev_company = crate::docs::projdata::replace_company_dir_here(None);
+        crate::docs::projdata::replace_company_dir_here(prev_company.clone());
+        SettingsHere { prev, prev_company }
+    }
+}
+
+impl Drop for SettingsHere {
+    fn drop(&mut self) {
+        let prev = self.prev.take();
+        HERE.with(|h| *h.borrow_mut() = prev);
+        crate::docs::projdata::replace_company_dir_here(self.prev_company.take());
+    }
+}
+
+/// `Some(f(scope))`, wenn dieser Thread eigene Einstellungen hat.
+fn in_scope<R>(f: impl FnOnce(&mut Scope) -> R) -> Option<R> {
+    HERE.with(|h| h.borrow_mut().as_mut().map(f))
+}
+
+/// Ablageort der Datei ändern (Tests, Sonderfälle). `None`: `%APPDATA%\SchemaGPT\einstellungen.json`, in einem Thread
+/// mit [`SettingsHere`] keine Datei.
 pub fn set_file(file: Option<PathBuf>) {
+    let Some(file) = in_scope(|sc| sc.file = file.clone()).map_or(Some(file), |_| None) else { return };
     *FILE.lock().unwrap_or_else(|e| e.into_inner()) = file;
 }
 
-/// Ablageort der alten `app.ron` ändern (Tests). `None`: `%APPDATA%\Schema-Editor\data\app.ron`.
+/// Ablageort der alten `app.ron` ändern (Tests). `None`: `%APPDATA%\Schema-Editor\data\app.ron`, in einem Thread mit
+/// [`SettingsHere`] keine.
 pub fn set_legacy_file(file: Option<PathBuf>) {
+    let Some(file) = in_scope(|sc| sc.legacy = file.clone()).map_or(Some(file), |_| None) else { return };
     *LEGACY.lock().unwrap_or_else(|e| e.into_inner()) = file;
 }
 
 /// Die Einstellungsdatei, wenn es einen Nutzerordner gibt.
 pub fn settings_file() -> Option<PathBuf> {
+    if let Some(f) = in_scope(|sc| sc.file.clone()) {
+        return f;
+    }
     if let Some(f) = FILE.lock().unwrap_or_else(|e| e.into_inner()).clone() {
         return Some(f);
     }
@@ -257,6 +311,9 @@ pub fn settings_file() -> Option<PathBuf> {
 }
 
 fn legacy_file() -> Option<PathBuf> {
+    if let Some(f) = in_scope(|sc| sc.legacy.clone()) {
+        return f;
+    }
     if let Some(f) = LEGACY.lock().unwrap_or_else(|e| e.into_inner()).clone() {
         return Some(f);
     }
@@ -447,11 +504,20 @@ fn default_settings() -> &'static Settings {
 
 /// Der aktuelle Stand (ohne `init` die Vorgaben).
 pub fn current() -> Settings {
+    if let Some(s) = in_scope(|sc| sc.settings.clone().unwrap_or_else(|| default_settings().clone())) {
+        return s;
+    }
     CURRENT.read().ok().and_then(|g| g.clone()).unwrap_or_else(|| default_settings().clone())
 }
 
 /// Kleiner Lesezugriff ohne Kopie.
 pub fn with<R>(f: impl FnOnce(&Settings) -> R) -> R {
+    let mut f = Some(f);
+    let here = HERE.with(|h| h.borrow().as_ref().map(|sc| (f.take().expect("einmal"))(sc.settings.as_ref().unwrap_or_else(|| default_settings()))));
+    if let Some(r) = here {
+        return r;
+    }
+    let f = f.expect("einmal");
     match CURRENT.read() {
         Ok(g) => match g.as_ref() {
             Some(s) => f(s),
@@ -468,6 +534,12 @@ fn apply(s: &Settings) {
 }
 
 fn store(s: Settings) {
+    let dir = s.paths.company_dir.trim().to_string();
+    let here = in_scope(|sc| sc.settings = Some(s.clone()));
+    if here.is_some() {
+        crate::docs::projdata::replace_company_dir_here((!dir.is_empty()).then(|| PathBuf::from(dir)));
+        return;
+    }
     apply(&s);
     if let Ok(mut g) = CURRENT.write() {
         *g = Some(s);
@@ -519,6 +591,10 @@ pub fn update(patch: &Value) -> Result<Settings, String> {
 
 /// Nur für Tests: wieder die Vorgaben, ohne Datei.
 pub fn reset_for_tests() {
+    if in_scope(|sc| sc.settings = None).is_some() {
+        crate::docs::projdata::replace_company_dir_here(None);
+        return;
+    }
     if let Ok(mut g) = CURRENT.write() {
         *g = None;
     }
@@ -605,6 +681,9 @@ impl crate::workspace::Workspace {
 /// Die Einstellungen sind geladen (`init`) oder wurden geändert: erst dann merkt sich der Kern Wahlen wie F11 in der Datei.
 /// Die Einstellungen sind in Gebrauch (Programm gestartet oder geändert); sonst schreiben Merk-Funktionen nichts.
 pub(crate) fn started() -> bool {
+    if let Some(here) = in_scope(|sc| sc.settings.is_some()) {
+        return here;
+    }
     CURRENT.read().map(|g| g.is_some()).unwrap_or(false)
 }
 

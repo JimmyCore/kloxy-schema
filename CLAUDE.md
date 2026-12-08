@@ -54,13 +54,17 @@ decided: [`docs/STATUS.md`](docs/STATUS.md), rules for docs: [`docs/README.md`](
   all tests, TypeScript, about 3 min); before merging into main, after committing, `--deep` (plus the deep probes
   `tief_…`; records the pass for the gate). `--fast` without tests. Something is done only when the pre-commit level
   passes. Missing test data: `cargo xtask testdata`.
-- Tests: missing test data is an error, never skip silently; raster probes and "all sheets" are named `tief_…` with
-  `#[ignore = "tief: …"]`; a test over 5 s is either a domain test (make it faster) or a deep probe. Before adding a
-  test, search whether one exists.
+- **Whoever writes or changes tests reads [`docs/guides/testing.md`](docs/guides/testing.md) first.** In short: search
+  whether the test exists; one test binary per crate (`tests/it/<area>/<topic>.rs`), files by function, never by round
+  (`review…`, `bugjagd`, `loop…`); all tests of a binary share one process, so no global state: settings only with
+  `mscore::settings::SettingsHere::enter()`. Missing test data is an error, never skip silently; raster probes and
+  "all sheets" are named `tief_…` with `#[ignore = "tief: …"]`; a test over 5 s is either a domain test (make it
+  faster) or a deep probe.
 - Test helper `kxtest` (dev-dependency): `kxtest::Projekt::mehrzweckhalle(tag)` as a working copy (hold it as `_p`),
   `kxtest::vendor(…)` fails loudly when data is missing. Own company folder only with
   `mscore::projdata::CompanyDirHere::enter(dir)`, never `set_company_dir` in tests. The ratchet
-  `kxtest/tests/sperrklinke.rs` counts silent skips and own `copy_dir`: convert test files you touch.
+  `kxtest/tests/sperrklinke.rs` counts silent skips, own `copy_dir` and calls on `Schema_A3`: convert test files you
+  touch and lower the limits.
 - Tests and probes never run with the user's real `APPDATA` (the check gives each test binary an empty profile). A
   running app for testing gets its own `APPDATA` and `WEBVIEW2_USER_DATA_FOLDER`.
 - AI benchmark: `cargo xtask benchmark` runs fixed tasks with a real model and writes rounds, cost and findings to
@@ -72,7 +76,7 @@ decided: [`docs/STATUS.md`](docs/STATUS.md), rules for docs: [`docs/README.md`](
 - **Domain logic reads the model, not raw lines.** `session.model(page)` (cached) or `msformat::model::sheet(doc)`
   gives a `kxmodel::Sheet` with devices (class, pins, texts), wires, junctions, free texts, lists, form and `what(obj)`
   per object. Raw access to an EWF object (`raw_get`, `raw_nums`, `raw_int`, `raw_kind`, `raw_set_nums`) belongs in
-  `msformat`; elsewhere it is forbidden (`msformat/tests/raw_access.rs`). If the model lacks something, extend it
+  `msformat`; elsewhere it is forbidden (`msformat/tests/it/architektur/rohzugriffe.rs`). If the model lacks something, extend it
   (`kxmodel`, `msformat/src/model.rs`). Two counts there may only fall: conversions list position/id (`eid(m)`,
   `slot_in(m)`, `sym()`, `dev()`, `slot_of_handle`, `handle_at`) and EWF terms outside `msformat` (`KindCode`,
   `kind_name`, `field_kind` …).
@@ -102,7 +106,7 @@ decided: [`docs/STATUS.md`](docs/STATUS.md), rules for docs: [`docs/README.md`](
 - **Conductors are elements.** `Sheet::conductors` (pieces, route, ends `kxmodel::End`: pin, junction, pass-through,
   butt joint, on a wire without junction, free) and `Sheet::nets` (`net_of`, `conductor_of`, `conductors_at`). For EWF,
   `msformat::session::nets::conductors` reads them from the geometry with the same rules as the nets;
-  `msformat/tests/conductors.rs` compares both. Read what a wire connects from its ends, not from distances.
+  `msformat/tests/it/netze/leiter.rs` compares both. Read what a wire connects from its ends, not from distances.
 - Change a sheet only through `doc_mut` or `msformat::doc::edit_doc` (bumps the revision for the cache).
 - Types, not text: no new arguments as `key=value`, no object kind as a string.
 - One logic per function: menu command, agent tool and typical call the same code.

@@ -10,7 +10,7 @@ const PAGE: i64 = 12;
 /// Weit ausserhalb des Blatts: nichts vom Blatt stört.
 const FAR: P = [6000.0, 6000.0];
 
-fn open_sample() -> Workspace {
+fn open_a3() -> Workspace {
     let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/Schema_A3.ewf");
     let mut w = Workspace::open(&p);
     super::big_test_page(&mut w, PAGE);
@@ -84,7 +84,7 @@ fn wire_through_pins(w: &mut Workspace, at0: P, skew: f64) -> (usize, P) {
 /// Ein Schliesser auf einer Leitung: die Vorschau nennt Leitung, Lücke und Anschlüsse; der Klick tut genau das; Rückgängig ist ein Schritt.
 #[test]
 fn preview_equals_the_click_for_a_device_on_a_wire() {
-    let mut w = open_sample();
+    let mut w = open_a3();
     start(&mut w, "schliesser");
     let at0 = [FAR[0] + 100.0, FAR[1]];
     // die Leitung liegt 3 pt neben dem Raster: der Magnet muss das Gerät auf sie ziehen
@@ -129,7 +129,7 @@ fn preview_equals_the_click_for_a_device_on_a_wire() {
 /// Alt: ohne Fang und ohne Einbinden. Der Klick setzt das Gerät frei und lässt die Leitung heil.
 #[test]
 fn alt_places_without_binding() {
-    let mut w = open_sample();
+    let mut w = open_a3();
     start(&mut w, "schliesser");
     let at0 = [FAR[0] + 300.0, FAR[1]];
     let (wi, raw) = wire_through_pins(&mut w, at0, 0.0);
@@ -149,7 +149,7 @@ fn alt_places_without_binding() {
 /// gesetzten Geräts liegen genau dort, wo der Plan sie zeigt (in allen vier Drehungen und gespiegelt).
 #[test]
 fn turning_makes_it_fit_and_the_plan_pins_equal_the_placed_pins() {
-    let mut w = open_sample();
+    let mut w = open_a3();
     start(&mut w, "schliesser");
     let at0 = [FAR[0] + 500.0, FAR[1]];
     // Leitung quer zur Achse: Anschlüsse senkrecht, Leitung waagrecht (oder umgekehrt)
@@ -169,7 +169,7 @@ fn turning_makes_it_fit_and_the_plan_pins_equal_the_placed_pins() {
     assert!(plan.bind, "gedreht passt es: {plan:?}");
     // alle Stellungen: Plan == gesetztes Gerät
     for (rot, mirror) in [(0u8, false), (1, false), (2, false), (3, false), (0, true), (1, true), (2, true), (3, true)] {
-        let mut w = open_sample();
+        let mut w = open_a3();
         start(&mut w, "schliesser");
         w.tool.place_rot = rot;
         w.tool.place_mirror = mirror;
@@ -190,7 +190,7 @@ fn turning_makes_it_fit_and_the_plan_pins_equal_the_placed_pins() {
 /// Spiegeln nach Drehen ist die Stellung „spiegeln, dann Gegendrehung“: R, R, R, dann Spiegeln und wieder Spiegeln ergibt die alte.
 #[test]
 fn rotate_and_mirror_commands_keep_a_consistent_state() {
-    let mut w = open_sample();
+    let mut w = open_a3();
     start(&mut w, "schliesser");
     assert!(exec(&mut w, "tool.place.rotate").ok);
     assert_eq!((w.tool.place_rot, w.tool.place_mirror), (1, false));
@@ -206,7 +206,7 @@ fn rotate_and_mirror_commands_keep_a_consistent_state() {
 /// Ein dreipoliges Gerät (Motorschutzschalter) auf mehreren Leitungen: jede Leitung mit zwei Anschlüssen des Geräts wird aufgetrennt.
 #[test]
 fn a_three_pole_device_binds_into_all_wires_under_its_poles() {
-    let mut w = open_sample();
+    let mut w = open_a3();
     let at0 = [FAR[0] + 700.0, FAR[1]];
     // ein Symbol mit mindestens drei Achsen, auf denen je zwei Anschlüsse liegen (drei Pole)
     let mut found: Option<(Vec<P>, Vec<f64>)> = None;
@@ -246,7 +246,7 @@ fn a_three_pole_device_binds_into_all_wires_under_its_poles() {
 #[test]
 fn deleting_a_bound_device_rejoins_the_wire() {
     for cut in [false, true] {
-        let mut w = open_sample();
+        let mut w = open_a3();
         start(&mut w, "schliesser");
         let at0 = [FAR[0] + 900.0, FAR[1]];
         let (wi, raw) = wire_through_pins(&mut w, at0, 0.0);
@@ -278,7 +278,7 @@ fn deleting_a_bound_device_rejoins_the_wire() {
 /// Das Kennzeichen der Vorschau ist das, das das Gerät beim Setzen bekommt.
 #[test]
 fn the_tag_in_the_preview_is_the_tag_the_device_gets() {
-    let mut w = open_sample();
+    let mut w = open_a3();
     start(&mut w, "schütz");
     let at = [FAR[0] + 1100.0, FAR[1]];
     let plan = w.input(ev("move", at[0], at[1], false)).place_plan.expect("Plan");
@@ -291,7 +291,7 @@ fn the_tag_in_the_preview_is_the_tag_the_device_gets() {
 /// Der Magnet legt einen Anschluss auf ein offenes Leitungsende in der Nähe (Verbindung ohne Auftrennen).
 #[test]
 fn pins_snap_onto_open_wire_ends() {
-    let mut w = open_sample();
+    let mut w = open_a3();
     start(&mut w, "schliesser");
     let at0 = [FAR[0] + 1300.0, FAR[1]];
     let g = w.ensure_place_geom().expect("Symbolgeometrie");
@@ -309,7 +309,7 @@ fn pins_snap_onto_open_wire_ends() {
 /// Verbindungsvorschläge schon in der Vorschau (der Zeiger ruht): dieselben wie die, die nach dem Setzen kommen.
 #[test]
 fn resting_pointer_previews_the_links_the_click_will_propose() {
-    let mut w = open_sample();
+    let mut w = open_a3();
     start(&mut w, "schliesser");
     let at = [FAR[0] + 1500.0, FAR[1]];
     // ohne Ruhe keine Vorschläge
@@ -355,7 +355,7 @@ fn resting_pointer_previews_the_links_the_click_will_propose() {
 /// ohne Leitung zurück). Eine freie Leitung daneben wird weiter aufgetrennt.
 #[test]
 fn a_locked_wire_is_neither_offered_nor_cut() {
-    let mut w = open_sample();
+    let mut w = open_a3();
     start(&mut w, "schliesser");
     let at0 = [FAR[0] + 2000.0, FAR[1]];
     let (wi, raw) = wire_through_pins(&mut w, at0, 0.0);
@@ -380,7 +380,7 @@ fn a_locked_wire_is_neither_offered_nor_cut() {
 /// einfache Vorschau zurück, bis sich der Zeiger bewegt.
 #[test]
 fn the_plan_stays_after_the_click_and_the_release() {
-    let mut w = open_sample();
+    let mut w = open_a3();
     start(&mut w, "schütz");
     let at = [FAR[0] + 2400.0, FAR[1]];
     let before = w.input(ev("move", at[0], at[1], false)).place_plan.expect("Plan");
@@ -398,7 +398,7 @@ fn the_plan_stays_after_the_click_and_the_release() {
 /// bleibt es dort (beide erreichbar). Der Klick setzt es, wo die Vorschau es zeigt. Alt: keine Hilfslinie.
 #[test]
 fn guides_show_the_same_height_and_pull_to_an_off_grid_row() {
-    let mut w = open_sample();
+    let mut w = open_a3();
     start(&mut w, "schliesser");
     let (grid, zero) = w.grid_of(PAGE);
     let row = |v: f64, z: f64| z + ((v - z) / grid).round() * grid;
@@ -431,7 +431,7 @@ fn guides_show_the_same_height_and_pull_to_an_off_grid_row() {
 /// Ein Anschluss, der schon auf einem Leitungsende liegt, bleibt dort: eine Hilfslinie zieht das Gerät nicht von der Verbindung weg.
 #[test]
 fn guides_never_pull_a_device_off_a_connection() {
-    let mut w = open_sample();
+    let mut w = open_a3();
     start(&mut w, "schliesser");
     let (grid, zero) = w.grid_of(PAGE);
     let row = |v: f64, z: f64| z + ((v - z) / grid).round() * grid;
@@ -452,7 +452,7 @@ fn guides_never_pull_a_device_off_a_connection() {
 /// der weitere Fang der Leitungen zuerst, und das Gerät liess sich so kaum anfassen).
 #[test]
 fn click_on_a_bound_device_near_its_pin_selects_the_device() {
-    let mut w = open_sample();
+    let mut w = open_a3();
     start(&mut w, "schliesser");
     let at0 = [FAR[0] + 100.0, FAR[1]];
     let (_, raw) = wire_through_pins(&mut w, at0, 0.0);

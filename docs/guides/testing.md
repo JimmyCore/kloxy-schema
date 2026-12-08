@@ -49,10 +49,10 @@ harm than good.
 | Kind | Where | Data | Runs |
 |---|---|---|---|
 | Unit | in the source file `#[cfg(test)] mod tests`, or next to it `<module>_tests.rs` (in `src/`) | built in memory | levels 1–3 |
-| Domain (integration) | `crates/<crate>/tests/<topic>.rs` | Mehrzweckhalle Nord or a sheet in memory | levels 1–3 |
-| AI tool | with the tools (`msproject/src/agent_tools_tests.rs`, `mscore/tests/ai_<topic>.rs`) | Mehrzweckhalle Nord (required) | levels 1–3 |
-| EWF compatibility | `crates/msformat/tests/` (corpus, read and write byte-exact) | `vendor/`, `Schema_A3` | levels 1–3 |
-| Ratchet | `msformat/tests/raw_access.rs`, `kxtest/tests/sperrklinke.rs`, architecture tests | source code | levels 1–3 |
+| Domain (integration) | `crates/<crate>/tests/it/<area>/<topic>.rs` (section 3) | Mehrzweckhalle Nord or a sheet in memory | levels 1–3 |
+| AI tool | with the tools (`msproject/src/agent_tools_tests.rs`, `mscore/tests/it/ki/<topic>.rs`) | Mehrzweckhalle Nord (required) | levels 1–3 |
+| EWF compatibility | `crates/msformat/tests/it/korpus/` (read and write byte-exact) | `vendor/`, `Schema_A3` | levels 1–3 |
+| Ratchet | `msformat/tests/it/architektur/rohzugriffe.rs`, `kxtest/tests/sperrklinke.rs` | source code | levels 1–3 |
 | Deep probe | name `tief_…`, `#[ignore = "tief: <what and how long>"]` | grids, all sheets, all wires | level 3 only |
 | Tool for humans | `#[ignore = "<reason>"]` **without** `tief_` | real customer schematic, keychain, company folder | never automatically |
 
@@ -61,22 +61,36 @@ Level 2 stays under 4 min.
 
 ## 3. Where a new test goes
 
-**By function, never by origin.** The file is named after what it checks: `insert.rs`, `clipboard.rs`, `articles.rs`,
-`plc.rs`, `terms.rs`.
+**One test binary per crate.** Domain and integration tests live in `crates/<crate>/tests/it/`: `main.rs` names the
+areas, every area is a folder with `mod.rs`, in it one file per function. No new file directly under `tests/` (each
+would be a binary of its own to build and start). Exception: `kxtest/tests/sperrklinke.rs`.
 
-New files named after a work round, review, date or stage are forbidden. Older ones still exist: `bugjagd.rs`,
-`review3.rs`, `review_fixes2.rs`, `review_zeichnen.rs`, `hardening_t8.rs`, `nachlauf_danach.rs`, `vorausrechnen.rs`
-(mscore) and `loop1.rs`–`loop5.rs`, `lists2.rs` (msformat). They will be split by function (stage TEST-T3). **Add
-nothing there.** Whoever changes a test in them moves it to the file of its topic.
+| Crate | Areas under `tests/it/` |
+|---|---|
+| `mscore` | `ki`, `zeichnen`, `geraete`, `projekt`, `listen`, `symbole`, `prinzip`, `sps`, `kern` |
+| `msformat` | `korpus`, `netze`, `leitungen`, `geraete`, `blatt`, `listen`, `architektur`; shared helpers in `common.rs` |
+
+**By function, never by origin.** The file is named after what it checks: `zeichnen/einfuegen.rs`,
+`zeichnen/griffe.rs`, `geraete/artikel.rs`, `sps/station.rs`, `projekt/csv.rs`.
+
+New files named after a work round, review, date or stage are forbidden. One collection is left:
+`zeichnen/workspace.rs` (1300 lines). **Add nothing there.** Whoever changes a test in it moves it to the file of its
+topic (`setzen`, `leitung`, `griffe`, `verschieben`, `hilfslinien`, `verbinden`, `auswahl`, `treffer`,
+`vorschau_klick` …).
+
+Helpers shared by an area live in a module of that area, e.g. `zeichnen/hilfe.rs` (working copy with an enlarged
+sheet 102, input events, objects of the test sheet; `use super::hilfe::*;`), not copied into every file.
+
+**All tests of a binary run in one process, at the same time.** A test that needs process-wide state takes the mark
+for its thread: company folder `mscore::projdata::CompanyDirHere::enter(dir)`, settings
+`mscore::settings::SettingsHere::enter()` (then `settings::update` and `set_file` only affect this test). Never
+`set_company_dir` or settings without the mark: they would apply to every test of the binary.
 
 A fixed bug gets its test with the function that was wrong (a paste bug in `clipboard.rs`), with one sentence about
 the bug in a comment. The place does not depend on the round in which it was found.
 
-If no file exists for the topic, create one named after it: lower case, one term of the function (`terminals.rs`, not
-`terminals_fixes.rs` or `review4.rs`).
-
-Target (TEST-T3, open): one test binary per crate `crates/<crate>/tests/it/main.rs` with modules by area. Until then:
-one file per topic in `tests/`.
+If no file exists for the topic, create one named after it: lower case, German, one term of the function
+(`klemmen.rs`, not `klemmen_fixes.rs` or `review4.rs`), and add it to the area's `mod.rs`.
 
 ## 4. Data
 
@@ -111,7 +125,8 @@ own commands, or works on a new sheet of the copy.
 ### 4.2 Foreign data
 
 - `Schema_A3` only for EWF compatibility in `msformat`. Domain tests still using it are legacy (ratchet "foreign
-  data", stage TEST-T4). No new domain test on `Schema_A3`.
+  data"). No new domain test on `Schema_A3`. Every helper that opens `Schema_A3`, or calls one that does, is named
+  `…_a3` (`work_copy_a3`, `open_a3`, `Fx::new_a3`), so each use is visible and counted.
 - `vendor/` (public download, symbol libraries) only through `kxtest::vendor("…")`.
 - The customer schematic never in tests, test data or output.
 
@@ -142,7 +157,7 @@ Tests never run with the real `APPDATA`. `cargo xtask check` gives every test bi
 
 ```powershell
 $env:APPDATA = "$env:TEMP\kx-profil-$PID"; New-Item -ItemType Directory -Force $env:APPDATA | Out-Null
-cargo test -p mscore --test clipboard
+cargo test -p mscore --test it zeichnen::zwischenablage
 ```
 
 A running app for testing gets its own `APPDATA` and `WEBVIEW2_USER_DATA_FOLDER`.
@@ -166,8 +181,10 @@ A running app for testing gets its own `APPDATA` and `WEBVIEW2_USER_DATA_FOLDER`
 - **Test the rejection.** For every command and AI tool also the rejected case, with its domain message.
 - **AI tools** are called through the registry and the app's path (`run_logged`, or the helper `Fx` in
   `agent_tools_tests.rs`), not the inner function. Every tool has a test on Mehrzweckhalle Nord.
-- **No `thread::sleep`.** Wait for a state, with a deadline. Test time windows (e.g. arrow keys merging into one undo
-  step) with injected time where possible. Many tests run at once under load.
+- **No `thread::sleep`.** Wait for a state, with a deadline. Many tests run at once under full load: a deadline only
+  guards against hangs and is generous (AI tests: `ki::ANSWER_TIMEOUT`, 120 s), never a claim. Test time windows
+  (e.g. arrow keys merging into one undo step) by setting the age (`Workspace::set_nudge_age`), never by relying on
+  two calls coming quickly enough.
 - **Messages in `assert!`** say what was expected and show the value: `assert!(r.ok, "{}", r.message)`.
 - **Output is no check.** `println!` for measuring is fine but never replaces an `assert!`.
 
@@ -177,11 +194,11 @@ Numbers that may only fall. If one rises, the check is red.
 
 | What | Where | Counts |
 |---|---|---|
-| Raw access to EWF objects outside `msformat` | `msformat/tests/raw_access.rs` | `raw_get`, `raw_nums` … and EWF terms (CLAUDE.md, "Code") |
+| Raw access to EWF objects outside `msformat` | `msformat/tests/it/architektur/rohzugriffe.rs` | `raw_get`, `raw_nums` … and EWF terms (CLAUDE.md, "Code") |
 | Silent skips in tests | `kxtest/tests/sperrklinke.rs`, `SILENT` | `else { return }`, `if !…exists() { return }` |
 | Own `copy_dir` | there, `COPY_DIR` | `fn copy_dir` in test files |
 | Global company folder | there, `COMPANY_GLOBAL` | `set_company_dir` in tests |
-| Foreign data | there, `FOREIGN_FILES` | test files outside `msformat` that open `Schema_A3` |
+| Foreign data | there, `FOREIGN` | calls of `…_a3(` helpers and `Schema_A3` paths outside `msformat` (about one per test); a helper opening `Schema_A3` without the `_a3` name fails |
 | References in comments | `tools/docs.mjs` | plan names, stages, docs paths and dates in comments: 0 |
 
 A new file contains none of these patterns. Whoever lowers a limit writes the new number into the constant.

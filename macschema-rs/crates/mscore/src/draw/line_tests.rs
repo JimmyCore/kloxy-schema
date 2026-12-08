@@ -9,7 +9,7 @@ use msformat::draw::P;
 
 const PAGE: i64 = 12;
 
-fn open_sample() -> Workspace {
+fn open_a3() -> Workspace {
     let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/Schema_A3.ewf");
     let mut w = Workspace::open(&p);
     super::big_test_page(&mut w, PAGE);
@@ -21,8 +21,8 @@ fn ev(kind: &str, x: f64, y: f64) -> InputEv {
 }
 
 /// Werkzeug „Leitung“ ohne Raster (die Punkte stehen genau dort, wo der Test sie setzt).
-fn line_tool() -> Workspace {
-    let mut w = open_sample();
+fn line_tool_a3() -> Workspace {
+    let mut w = open_a3();
     w.set_grid_snap(false);
     w.set_track(false);
     assert!(exec(&mut w, "tool.line").ok);
@@ -71,7 +71,7 @@ fn down(w: &mut Workspace, x: f64, y: f64) -> InputOut {
 /// Ein Abzweig, der auf der Mitte einer Leitung endet: die Vorschau zeigt den Verbindungspunkt, der Klick setzt genau den.
 #[test]
 fn preview_dot_equals_the_click_on_a_branch() {
-    let mut w = line_tool();
+    let mut w = line_tool_a3();
     put_line(&mut w, [6100.0, 6000.0], [6100.0, 6100.0]);
     down(&mut w, 6000.0, 6050.0);
     let out = w.input(ev("move", 6100.0, 6050.0));
@@ -88,7 +88,7 @@ fn preview_dot_equals_the_click_on_a_branch() {
 /// Ein Weg mit Knick, dessen Ecke und Ende auf einer Leitung liegen: beide Punkte stehen in der Vorschau und danach in der Datei.
 #[test]
 fn preview_of_an_elbow_matches_the_click() {
-    let mut w = line_tool();
+    let mut w = line_tool_a3();
     put_line(&mut w, [6100.0, 6000.0], [6100.0, 6200.0]);
     down(&mut w, 6000.0, 6050.0);
     let out = w.input(ev("move", 6100.0, 6150.0));
@@ -103,7 +103,7 @@ fn preview_of_an_elbow_matches_the_click() {
 /// Die Leitung endet an einem Geräteanschluss: Ring „endet hier“ in der Vorschau; der Klick beendet die Leitung.
 #[test]
 fn end_at_a_pin_shows_a_ring_and_the_click_ends_the_wire() {
-    let mut w = line_tool();
+    let mut w = line_tool_a3();
     let ix = w.snap_index(PAGE).unwrap();
     // ein Anschluss mit freiem Raum links davon
     let pin = ix
@@ -132,7 +132,7 @@ fn end_at_a_pin_shows_a_ring_and_the_click_ends_the_wire() {
 /// Kreuzt die neue Leitung eine andere ohne Verbindung, steht dort die Kreuzungsmarke; nach dem Klick sind beide nicht verbunden.
 #[test]
 fn a_crossing_is_marked_and_stays_unconnected() {
-    let mut w = line_tool();
+    let mut w = line_tool_a3();
     let a = put_line(&mut w, [6000.0, 6050.0], [6100.0, 6050.0]);
     down(&mut w, 6050.0, 6000.0);
     let out = w.input(ev("move", 6050.0, 6100.0));
@@ -150,7 +150,7 @@ fn a_crossing_is_marked_and_stays_unconnected() {
 /// Rückschritt: ein Stück, mehrere, bis zum Startpunkt; jedes Mal vom vorherigen Punkt weiter. Mit getippter Länge löscht Backspace nur die Ziffer.
 #[test]
 fn backspace_takes_back_the_last_piece() {
-    let mut w = line_tool();
+    let mut w = line_tool_a3();
     let n0 = count(&w);
     let a = [6000.0, 6400.0];
     let pts = [a, [6050.0, 6400.0], [6100.0, 6400.0], [6100.0, 6450.0]];
@@ -185,7 +185,7 @@ fn backspace_takes_back_the_last_piece() {
 /// Backspace hat zwei Bedeutungen: mit getippter Länge löscht es eine Ziffer, ohne nimmt es das Stück zurück.
 #[test]
 fn backspace_with_a_typed_length_only_deletes_the_digit() {
-    let mut w = line_tool();
+    let mut w = line_tool_a3();
     let n0 = count(&w);
     down(&mut w, 6000.0, 6500.0);
     down(&mut w, 6050.0, 6500.0);
@@ -205,7 +205,7 @@ fn backspace_with_a_typed_length_only_deletes_the_digit() {
 /// Rückschritt ist ein Rückgängig-Schritt: danach geht Wiederholen (Strg+Y) und Rückgängig (Strg+Z) gilt für das davor.
 #[test]
 fn back_is_one_undo_step_and_redo_brings_the_piece_back() {
-    let mut w = line_tool();
+    let mut w = line_tool_a3();
     let n0 = count(&w);
     down(&mut w, 6000.0, 6600.0);
     down(&mut w, 6050.0, 6600.0);
@@ -223,7 +223,7 @@ fn back_is_one_undo_step_and_redo_brings_the_piece_back() {
 /// Hat sich zwischendurch etwas anderes geändert (Rückgängig von aussen), nimmt der Rückschritt kein falsches Stück zurück.
 #[test]
 fn back_does_not_take_back_a_foreign_step() {
-    let mut w = line_tool();
+    let mut w = line_tool_a3();
     let n0 = count(&w);
     down(&mut w, 6000.0, 6700.0);
     down(&mut w, 6050.0, 6700.0);
@@ -238,7 +238,7 @@ fn back_does_not_take_back_a_foreign_step() {
 /// Doppelklick beendet die Leitung, ohne einen zusätzlichen Punkt zu setzen.
 #[test]
 fn double_click_ends_the_wire_without_an_extra_point() {
-    let mut w = line_tool();
+    let mut w = line_tool_a3();
     let n0 = count(&w);
     down(&mut w, 6000.0, 6800.0);
     down(&mut w, 6050.0, 6800.0);
@@ -260,7 +260,7 @@ fn double_click_ends_the_wire_without_an_extra_point() {
 /// Fortsetzen am Ende einer Leitung hat deren Stil (hier dicker), ein Anfang im freien Raum den Standardstil.
 #[test]
 fn continuing_a_wire_takes_its_style() {
-    let mut w = line_tool();
+    let mut w = line_tool_a3();
     let thick = put_styled(&mut w, [6000.0, 7000.0], [6100.0, 7000.0], &style("2"));
     assert!((w.session.as_ref().unwrap().doc(PAGE).unwrap().objects[thick].style.lsize() - 2.0).abs() < 1e-9);
     let n = count(&w);
@@ -296,7 +296,7 @@ fn continuing_a_wire_takes_its_style() {
 /// Hover auf einer Leitung: beide Enden als Marke, offen oder verbunden; Auskunft „Leitung, Länge“.
 #[test]
 fn hover_on_a_wire_marks_its_ends() {
-    let mut w = open_sample();
+    let mut w = open_a3();
     let a = put_line(&mut w, [6000.0, 7500.0], [6100.0, 7500.0]);
     // eine zweite Leitung beginnt am rechten Ende der ersten: dieses Ende ist verbunden
     put_line(&mut w, [6100.0, 7500.0], [6100.0, 7600.0]);
@@ -323,7 +323,7 @@ fn hover_on_a_wire_marks_its_ends() {
 /// Hover auf einem Gerät: seine Anschlüsse als Marken (belegt oder offen) wie die Anschlusspunkte des Blatts, dazu Kennzeichen und Zähler.
 #[test]
 fn hover_on_a_device_marks_its_pins() {
-    let w = open_sample();
+    let w = open_a3();
     let s = w.session.as_ref().unwrap();
     let doc = s.doc(PAGE).unwrap();
     let pin_marks = w.pin_marks(PAGE);
@@ -354,7 +354,7 @@ fn hover_on_a_device_marks_its_pins() {
 /// Rückschritt nach einem Abzweig nimmt auch den Verbindungspunkt zurück (ein Rückgängig-Schritt, nichts bleibt liegen).
 #[test]
 fn back_removes_the_junction_dot_too() {
-    let mut w = line_tool();
+    let mut w = line_tool_a3();
     put_line(&mut w, [6100.0, 6000.0], [6100.0, 6100.0]);
     let n = count(&w);
     down(&mut w, 6000.0, 6050.0);
@@ -373,7 +373,7 @@ fn back_removes_the_junction_dot_too() {
 #[test]
 fn double_click_takes_back_the_piece_of_its_second_click() {
     // mit Raster: der erste Klick liegt kurz vor der Mitte zwischen zwei Rasterpunkten, der zweite 3 Einheiten daneben dahinter
-    let mut w = line_tool();
+    let mut w = line_tool_a3();
     w.set_grid_snap(true);
     let n0 = count(&w);
     let s0 = down(&mut w, 6000.0, 6800.0).snap.unwrap();
@@ -398,7 +398,7 @@ fn double_click_takes_back_the_piece_of_its_second_click() {
 /// Zwei Klicks weiter auseinander (kein Doppelklick im Sinn der 4 Pixel) oder ein Doppelklick gleich nach dem Anfang lassen alles stehen.
 #[test]
 fn double_click_keeps_far_pieces_and_the_first_piece_after_the_start() {
-    let mut w = line_tool();
+    let mut w = line_tool_a3();
     let n0 = count(&w);
     down(&mut w, 6000.0, 6900.0);
     down(&mut w, 6050.0, 6900.0);
@@ -418,7 +418,7 @@ fn double_click_keeps_far_pieces_and_the_first_piece_after_the_start() {
 /// Hover auf einer Gruppe mehrerer Geräte nennt kein einzelnes Kennzeichen.
 #[test]
 fn hover_on_several_devices_counts_them() {
-    let w = open_sample();
+    let w = open_a3();
     let s = w.session.as_ref().unwrap();
     let doc = s.doc(PAGE).unwrap();
     let mut ids: Vec<kxmodel::ElementId> = Vec::new();

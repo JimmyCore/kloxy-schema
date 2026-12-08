@@ -615,7 +615,7 @@ mod tests {
         }
     }
 
-    fn open_sample() -> Workspace {
+    fn open_a3() -> Workspace {
         let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/Schema_A3.ewf");
         Workspace::open(&p)
     }
@@ -623,7 +623,7 @@ mod tests {
     /// Zufallsvergleich: Index und frühere Suche liefern dieselben Punkte, Anschlussmerker, Spuren.
     #[test]
     fn index_matches_the_old_search_on_random_pointers() {
-        let mut w = open_sample();
+        let mut w = open_a3();
         let pages: Vec<i64> = w.session.as_ref().unwrap().page_list().iter().map(|p| p.0).collect();
         let mut r = Rng(0x2545F4914F6CDD1D);
         let mut checked = 0;
@@ -659,7 +659,7 @@ mod tests {
     /// hat der Fang etwas Stärkeres als Raster gepackt, gibt es keine Spur.
     #[test]
     fn track_matches_the_reference_with_start_and_acquired_points() {
-        let mut w = open_sample();
+        let mut w = open_a3();
         w.set_grid_snap(false);
         w.set_track(true);
         let pages: Vec<i64> = w.session.as_ref().unwrap().page_list().iter().map(|p| p.0).collect();
@@ -710,7 +710,7 @@ mod tests {
 
     #[test]
     fn kinds_are_reported() {
-        let mut w = open_sample();
+        let mut w = open_a3();
         w.set_grid_snap(true);
         let page = 12;
         let doc = w.session.as_ref().and_then(|s| s.doc(page)).unwrap();
@@ -753,7 +753,7 @@ mod tests {
     /// Rückgängig und Wiederholen: der Fang sieht sofort den Stand danach (kein veralteter Index).
     #[test]
     fn index_follows_undo_and_redo() {
-        let mut w = open_sample();
+        let mut w = open_a3();
         let page = 12;
         let at = [3333.0, 3333.0];
         assert_ne!(w.snap_point(page, at, 3.0).0, at);
@@ -787,7 +787,7 @@ mod tests {
 
     #[test]
     fn index_follows_changes() {
-        let mut w = open_sample();
+        let mut w = open_a3();
         let page = 12;
         let n0 = w.snap_index(page).unwrap().pts.len();
         // gleicher Stand: derselbe Index (kein Neubau)
