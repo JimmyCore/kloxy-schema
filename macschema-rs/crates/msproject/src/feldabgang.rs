@@ -98,6 +98,36 @@ pub fn field_devices(index: &[crate::agent_tools::SymInfo]) -> Vec<&crate::agent
     v
 }
 
+/// Die Rollen, die ein Wort für ein Feldgerät meinen kann, als Kennbuchstabe der Art (`MGer_Y`: Ventile und Antriebe,
+/// `MGer_M`: Motoren, `MGer_R`/`MGer_B`: Fühler, `MGer_B`: Schalter und Wächter). Ventil vor Motor, weil
+/// „Stellantrieb“ ein Ventil meint.
+const ROLE_WORDS: [(&[&str], &[char]); 4] = [
+    (&["ventil", "klappe", "antrieb", "stellglied", "schieber", "magnet"], &['Y']),
+    (&["pumpe", "motor", "ventilator", "lüfter", "luefter", "gebläse", "geblaese", "verdichter"], &['M']),
+    (&["fühler", "fuehler", "sensor", "temperatur", "feuchte", "pt100", "ni1000", "ntc"], &['R', 'B']),
+    (&["thermostat", "pressostat", "wächter", "waechter", "schalter", "melder", "schwimmer"], &['B']),
+];
+
+/// Feldgerät zu einem Wunsch, wenn der Name nicht passt: nach der Rolle, die das Wort meint („Stellventil“ → das Ventil
+/// der Bibliothek, „Umwälzpumpe“ → ein Motor). Unter den Geräten der Rolle das mit den meisten gemeinsamen Wörtern, sonst
+/// das erste. `devs`: Name und Art (`MGer_Y` …).
+pub fn by_role<'a>(devs: &[(&'a str, &str)], want: &str) -> Option<&'a str> {
+    let w = want.to_lowercase();
+    let letters = ROLE_WORDS.iter().find(|(words, _)| words.iter().any(|x| w.contains(x))).map(|(_, l)| *l)?;
+    let letter = |kind: &str| kind.trim().strip_prefix("MGer_").and_then(|r| r.chars().next());
+    let words: Vec<&str> = w.split(|c: char| !c.is_alphanumeric()).filter(|x| x.chars().count() >= 3).collect();
+    let shared = |name: &str| {
+        let n = name.to_lowercase();
+        words.iter().filter(|x| n.contains(**x)).count() + n.split(|c: char| !c.is_alphanumeric()).filter(|x| x.chars().count() >= 3 && w.contains(x)).count()
+    };
+    // die Reihenfolge der Rollen zählt (PT100 vor allgemeinem Fühler), dann die gemeinsamen Wörter, dann der Name
+    letters.iter().find_map(|l| {
+        let mut of: Vec<&(&'a str, &str)> = devs.iter().filter(|(_, k)| letter(k) == Some(*l)).collect();
+        of.sort_by_key(|(n, _)| std::cmp::Reverse(shared(n)));
+        of.first().map(|(n, _)| *n)
+    })
+}
+
 /// Dateien der Symbole eines Feldabgangs.
 #[derive(Clone, Debug)]
 pub struct FieldPaths {
@@ -126,6 +156,10 @@ pub fn resolve(index: &[crate::agent_tools::SymInfo], chosen: &std::collections:
         .iter()
         .find(|s| s.name.trim().to_lowercase() == want)
         .or_else(|| devs.iter().find(|s| s.name.to_lowercase().contains(&want)))
+        .or_else(|| {
+            let pairs: Vec<(&str, &str)> = devs.iter().map(|s| (s.name.as_str(), s.kind.as_str())).collect();
+            by_role(&pairs, &want).and_then(|n| devs.iter().find(|s| s.name == n))
+        })
         .ok_or_else(|| format!("Feldgerät '{device}' gibt es nicht. Verfügbar: {}", devs.iter().map(|s| s.name.trim()).collect::<Vec<_>>().join(", ")))?;
     let role = |key: &str| crate::roles::resolve(index, chosen, key);
     let tf = role("klemme.erste").ok_or("Kein Klemmensymbol (MKle_X) in der Bibliothek.")?;
@@ -460,5 +494,17 @@ mod tests {
         let fixes = crate::standard::StdFix::Moves { page: 11, moves: f[0].moves.clone() };
         crate::standard::apply_fixes(&mut s, &[fixes], &|p, q, _| vec![p, q], false).unwrap();
         assert!(check_bands(s.doc(11).unwrap(), &Bands::default()).is_empty());
+    }
+
+    #[test]
+    fn a_device_is_found_by_its_role() {
+        let devs = [("Drehstrommotor", "MGer_M"), ("Fühler", "MGer_B"), ("Fühler PT100", "MGer_R"), ("Magnetventil ext.", "MGer_Y"), ("Thermostat extern", "MGer_B")];
+        assert_eq!(by_role(&devs, "Stellventil"), Some("Magnetventil ext."));
+        assert_eq!(by_role(&devs, "Stellantrieb 0-10 V"), Some("Magnetventil ext."), "Antrieb ist ein Ventil, kein Motor");
+        assert_eq!(by_role(&devs, "Umwälzpumpe"), Some("Drehstrommotor"));
+        assert_eq!(by_role(&devs, "Vorlauftemperatur PT100"), Some("Fühler PT100"), "Messwiderstand vor allgemeinem Fühler");
+        assert_eq!(by_role(&devs, "Frostschutzthermostat"), Some("Thermostat extern"));
+        assert_eq!(by_role(&devs, "Kaffeemaschine"), None);
+        assert_eq!(by_role(&[("Drehstrommotor", "MGer_M")], "Stellventil"), None, "ohne Ventil in der Bibliothek kein Ersatz");
     }
 }

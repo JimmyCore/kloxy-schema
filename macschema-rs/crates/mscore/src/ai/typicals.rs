@@ -64,7 +64,7 @@ pub(crate) enum ItemIn {
 #[derive(schemars::JsonSchema)]
 #[allow(dead_code)] // nur Schema
 struct ItemSchema {
-    /// Name aus list_typicals, z. B. 'Pumpe 3~' oder 'Fühler PT100'
+    /// Name aus list_typicals, z. B. 'Pumpe 3~' oder 'Fühler PT100'; ein Feldgerät auch nach Rolle ('Stellventil', 'Frostschutzthermostat')
     typical: String,
     /// wofür, z. B. 'Vorlaufpumpe'
     label: Option<String>,
@@ -159,9 +159,14 @@ enum Step {
 
 impl Workspace {
     pub(crate) fn field_device_names(&mut self, si: usize) -> Vec<String> {
+        self.field_devices_kinds(si).into_iter().map(|(n, _)| n).collect()
+    }
+
+    /// Feldgeräte der Bibliotheken mit ihrer Art (für die Wahl nach Rolle).
+    fn field_devices_kinds(&mut self, si: usize) -> Vec<(String, String)> {
         self.run_tool(si, "list_field_devices", &json!({}))
             .ok()
-            .and_then(|(v, _)| v["devices"].as_array().map(|a| a.iter().filter_map(|d| d["device"].as_str().map(String::from)).collect()))
+            .and_then(|(v, _)| v["devices"].as_array().map(|a| a.iter().filter_map(|d| Some((d["device"].as_str()?.to_string(), d["kind"].as_str().unwrap_or("").to_string()))).collect()))
             .unwrap_or_default()
     }
 
@@ -204,7 +209,11 @@ impl Workspace {
         }
         // alles auflösen, bevor etwas gezeichnet wird
         let list = all_in(&company_typicals_dir());
-        let devices = self.field_device_names(si);
+        let kinds = self.field_devices_kinds(si);
+        let devices: Vec<String> = kinds.iter().map(|(n, _)| n.clone()).collect();
+        let pairs: Vec<(&str, &str)> = kinds.iter().map(|(n, k)| (n.as_str(), k.as_str())).collect();
+        // ein Feldgerät nach Namen, sonst nach der Rolle, die das Wort meint („Stellventil“ → das Ventil der Bibliothek)
+        let device = |want: &str| best_device(&devices, want).cloned().or_else(|| msproject::feldabgang::by_role(&pairs, want).map(str::to_string));
         let mut plan: Vec<(String, Vec<Step>)> = Vec::new();
         let mut unknown = Vec::new();
         for (want, label) in &items {
@@ -212,18 +221,17 @@ impl Workspace {
                 Some(t) => t
                     .teile
                     .iter()
-                    .map(|p| {
-                        if !p.paket.trim().is_empty() {
-                            KITS.iter().position(|k| k.name.eq_ignore_ascii_case(p.paket.trim())).map(Step::Kit)
-                        } else {
-                            best_device(&devices, &p.feldgeraet).cloned().map(Step::Feeder)
-                        }
-                    })
+                    .map(|p| if !p.paket.trim().is_empty() { KITS.iter().position(|k| k.name.eq_ignore_ascii_case(p.paket.trim())).map(Step::Kit) } else { device(&p.feldgeraet).map(Step::Feeder) })
                     .collect(),
-                None => best_device(&devices, want).cloned().map(|d| vec![Step::Feeder(d)]),
+                None => device(want).map(|d| vec![Step::Feeder(d)]),
+            };
+            // nach Rolle gewählt: sagen, welches Gerät es wurde
+            let chosen = match steps.as_deref() {
+                Some([Step::Feeder(d)]) if find(&list, want).is_none() && !d.eq_ignore_ascii_case(want) => format!(" → {d}"),
+                _ => String::new(),
             };
             match steps {
-                Some(s) => plan.push((if label.is_empty() { want.clone() } else { format!("{want} ({label})") }, s)),
+                Some(s) => plan.push((if label.is_empty() { format!("{want}{chosen}") } else { format!("{want} ({label}){chosen}") }, s)),
                 None => unknown.push(want.clone()),
             }
         }

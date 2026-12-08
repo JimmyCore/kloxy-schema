@@ -1,37 +1,26 @@
-//! Typicals (Z2): eine Gruppe in einem Werkzeugaufruf, an einer Kopie von testdata/Schema_A3.ewf, ohne Modell.
+//! Typicals (Z2): eine Gruppe in einem Werkzeugaufruf, an Kopien von Schema_A3 und Mehrzweckhalle Nord, ohne Modell.
 
+use kxtest::Projekt;
 use mscore::ai::agents::Store;
 use mscore::Workspace;
 use serde_json::json;
 
-fn copy_dir(src: &std::path::Path, dst: &std::path::Path) {
-    std::fs::create_dir_all(dst).unwrap();
-    for e in std::fs::read_dir(src).unwrap() {
-        let e = e.unwrap();
-        let to = dst.join(e.file_name());
-        if e.file_type().unwrap().is_dir() {
-            copy_dir(&e.path(), &to);
-        } else {
-            std::fs::copy(e.path(), to).unwrap();
-        }
-    }
-}
-
-fn open(tag: &str) -> Workspace {
-    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/Schema_A3.ewf");
-    let dst = std::env::temp_dir().join(format!("mscore-typicals-{tag}-{}", std::process::id())).join("Schema_A3.ewf");
-    let _ = std::fs::remove_dir_all(dst.parent().unwrap());
-    copy_dir(&src, &dst);
-    let mut w = Workspace::open(&dst);
+/// Arbeitskopie (als `_p` halten) und der Kern darauf, mit den mitgelieferten Agenten.
+fn open_copy(p: Projekt) -> (Projekt, Workspace) {
+    let mut w = Workspace::open(p.path());
     w.ai.agents = Store::default();
     w.ai.store_path = None;
-    w.ai.tasks_dir = Some(dst.parent().unwrap().join("auftraege"));
-    w
+    w.ai.tasks_dir = Some(p.dir().join("auftraege"));
+    (p, w)
+}
+
+fn open(tag: &str) -> (Projekt, Workspace) {
+    open_copy(Projekt::schema_a3(&format!("typicals-{tag}")))
 }
 
 #[test]
 fn a_heating_group_on_a_new_page_in_one_call() {
-    let mut w = open("group");
+    let (_p, mut w) = open("group");
     let first = w.session.as_ref().unwrap().page_list()[0].0;
     let z = w.ai_new_task(1).unwrap();
     w.ai.sessions.iter_mut().find(|s| s.id == z).unwrap().ctx_page = first;
@@ -59,7 +48,7 @@ fn a_heating_group_on_a_new_page_in_one_call() {
 
 #[test]
 fn a_drafter_copies_and_deletes_sheets_in_one_call() {
-    let mut w = open("copy");
+    let (_p, mut w) = open("copy");
     let pages = w.session.as_ref().unwrap().page_list();
     let src = pages.iter().find(|p| p.0 >= 10).unwrap().0;
     let z = w.ai_new_task(1).unwrap();
@@ -78,4 +67,25 @@ fn a_drafter_copies_and_deletes_sheets_in_one_call() {
     // verwerfen bringt alles zurück
     w.discard_proposal();
     assert_eq!(w.session.as_ref().unwrap().page_list(), pages);
+}
+
+/// Ein Feldgerät nach Rolle (Etappe E3.2): „Stellventil“ heisst in der Bibliothek anders, build_typicals nimmt das Ventil
+/// und sagt, welches (Messlatte Heizgruppe: bisher 13 Einzelsymbole von Hand).
+#[test]
+fn a_field_device_is_found_by_its_role() {
+    let (_p, mut w) = open_copy(Projekt::mehrzweckhalle("typicals-rolle"));
+    let z = w.ai_new_task(1).unwrap();
+    w.ai.sessions.iter_mut().find(|s| s.id == z).unwrap().ctx_page = 1;
+    let (v, line) = w
+        .ai_tool(
+            z,
+            "build_typicals",
+            &json!({ "new_page": "H01 Heizgruppe", "items": [{ "typical": "Pumpe 3~", "label": "Umwälzpumpe" }, { "typical": "Vorlauffühler PT100" }, { "typical": "Stellventil" }] }),
+        )
+        .unwrap();
+    assert_eq!(v["placed"].as_array().map(|a| a.len()), Some(3), "{v}");
+    assert!(v["errors"].as_array().is_some_and(|a| a.is_empty()), "{v}");
+    assert_eq!(v["placed"][2]["typical"], "Stellventil → Magnetventil ext.", "das Modell sieht, welches Gerät es wurde: {v}");
+    assert!(line.contains("3 Typicals"), "{line}");
+    assert!(w.gate_state().is_ok(), "{:?}", w.gate_state());
 }

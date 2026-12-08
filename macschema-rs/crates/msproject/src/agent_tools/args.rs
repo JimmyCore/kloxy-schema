@@ -122,7 +122,7 @@ pub struct AddText {
 
 #[derive(Deserialize, JsonSchema)]
 pub struct PlaceFieldFeeder {
-    /// Name eines Feldgeräts, z. B. 'Fühler PT100'
+    /// Name eines Feldgeräts, z. B. 'Fühler PT100', oder seine Rolle ('Stellventil', 'Umwälzpumpe')
     pub device: String,
     /// x-Lage der linken Ader im Pfad (Raster 10 vom Blattnullpunkt)
     pub x: f64,
