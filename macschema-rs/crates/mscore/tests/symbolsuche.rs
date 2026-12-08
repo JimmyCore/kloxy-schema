@@ -66,6 +66,14 @@ fn groups_and_search_put_own_symbols_first_and_learn_words() {
     let p = w.book.find_symbols("Pumpe", Some(false), 5);
     assert_eq!((p[0].id.as_str(), p[0].via.as_str()), ("FEM001", "pumpe"));
     assert_eq!(w.book.find_symbols("ls", Some(false), 1)[0].fach, "schutz");
+    // Sicherheitskette: Not-Halt unter jedem üblichen Wort, der Rauchmelder als Feldgerät mit Anschlüssen
+    for q in ["Not-Halt", "nothalt", "Notaus", "not halt"] {
+        let h = w.book.find_symbols(q, Some(false), 3);
+        assert_eq!(h.first().map(|h| h.id.as_str()), Some("FES003"), "{q}: {:?}", h.iter().map(|h| &h.id).collect::<Vec<_>>());
+    }
+    assert_eq!(w.book.find_symbols("rauchmelder", Some(false), 1)[0].id, "FEB001");
+    let rm = w.field_devices().into_iter().find(|d| d.name == "Rauchmelder").expect("Rauchmelder als Feldgerät");
+    assert_eq!(rm.pins, 4, "Speisung +/− und Alarmkontakt 11/12");
 
     // gesetzt wird gezählt: bei gleich gutem Treffer vorne, bleibt in den Einstellungen
     // «-m» (Kennbuchstabe) passt bei allen Motoren gleich gut: der zuletzt genannte fremde rückt nach dreimal Setzen vor

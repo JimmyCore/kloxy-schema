@@ -58,6 +58,8 @@ impl Probe {
 }
 
 fn main() {
+    // wie beim Programmstart: die eigene Elektro-Bibliothek im Firmenordner (des Prüfprofils) anlegen
+    mscore::symbols::ensure_own_libraries();
     let p = kxtest::Projekt::mehrzweckhalle("alltag");
     let mut w = Workspace::open(p.path());
     assert!(w.info().error.is_none(), "{:?}", w.info().error);
@@ -111,6 +113,19 @@ fn main() {
             pr.click(&format!("Feldabgang {name} setzen"), page, paper[0] + paper[2] * 0.7, paper[1] + paper[3] * 0.5);
         }
     }
+    // Sicherheitskette: Rauchmelder als Feldabgang, Not-Halt aus der Suche
+    if pr.cmd("tool.feeder", Some("Rauchmelder")) {
+        pr.click("Feldabgang Rauchmelder setzen", page, paper[0] + paper[2] * 0.82, paper[1] + paper[3] * 0.5);
+    }
+    let stop = pr.w.book.find_symbols("Not-Halt", Some(false), 1).first().map(|h| h.id.clone());
+    println!("     Not-Halt: {stop:?}");
+    if let Some(id) = stop {
+        if pr.cmd("tool.place", Some(&id)) {
+            pr.click("Not-Halt setzen", page, paper[0] + paper[2] * 0.68, paper[1] + paper[3] * 0.75);
+        }
+        exec(&mut pr.w, "tool.select");
+    }
+    pdf(&mut pr.w, "4-feld");
 
     // 3b Handarbeit: Schütz setzen, Spule an L1 und N ziehen, verschieben, kopieren, löschen
     let ev = |kind: &str, x: f64, y: f64| InputEv { kind: kind.into(), page, x, y, tol: 3.0, shift: false, alt: false, ctrl: false };
