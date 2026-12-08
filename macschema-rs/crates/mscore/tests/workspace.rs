@@ -3,30 +3,11 @@
 
 use mscore::{exec, InputEv, Tool, Workspace};
 use msformat::draw::Prim;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-fn copy_dir(src: &Path, dst: &Path) {
-    std::fs::create_dir_all(dst).unwrap();
-    for e in std::fs::read_dir(src).unwrap() {
-        let e = e.unwrap();
-        let to = dst.join(e.file_name());
-        if e.file_type().unwrap().is_dir() {
-            copy_dir(&e.path(), &to);
-        } else {
-            std::fs::copy(e.path(), to).unwrap();
-        }
-    }
-}
-
-/// Arbeitskopie von Schema_A3.ewf in einem frischen Ordner.
-fn work_copy(tag: &str) -> PathBuf {
-    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/Schema_A3.ewf");
-    assert!(src.is_dir(), "Beispielprojekt fehlt: {}", src.display());
-    let dir = std::env::temp_dir().join(format!("mscore-test-{tag}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let dst = dir.join("Schema_A3.ewf");
-    copy_dir(&src, &dst);
-    dst
+/// Arbeitskopie von Schema_A3 (fremd, T4 offen: Fachtests auf die Mehrzweckhalle); als `proj` halten, beim Drop wird sie gelöscht.
+fn work_copy(tag: &str) -> kxtest::Projekt {
+    kxtest::Projekt::schema_a3(&format!("workspace-{tag}"))
 }
 
 fn ev(kind: &str, page: i64, x: f64, y: f64) -> InputEv {
@@ -68,7 +49,8 @@ fn big_page(w: &mut Workspace, page: i64) {
 
 #[test]
 fn opens_with_page_kinds() {
-    let w = Workspace::open(&work_copy("open"));
+    let proj = work_copy("open");
+    let w = Workspace::open(proj.path());
     let info = w.info();
     assert!(info.error.is_none(), "{:?}", info.error);
     assert_eq!(info.pages.len(), 13);
@@ -79,7 +61,8 @@ fn opens_with_page_kinds() {
 
 #[test]
 fn click_selects_and_shift_adds() {
-    let mut w = Workspace::open(&work_copy("click"));
+    let proj = work_copy("click");
+    let mut w = Workspace::open(proj.path());
     let p = device_point(&mut w, 12);
     w.input(ev("down", 12, p[0], p[1]));
     w.input(ev("up", 12, p[0], p[1]));
@@ -100,7 +83,8 @@ fn click_selects_and_shift_adds() {
 
 #[test]
 fn rubber_band_window_and_crossing_skip_the_form() {
-    let mut w = Workspace::open(&work_copy("rubber"));
+    let proj = work_copy("rubber");
+    let mut w = Workspace::open(proj.path());
     // von links nach rechts über das ganze Blatt: alles Umschlossene, aber nicht das gesperrte Formular
     w.input(ev("down", 12, 1.0, 1.0));
     w.input(ev("move", 12, 1600.0, 1100.0));
@@ -112,7 +96,8 @@ fn rubber_band_window_and_crossing_skip_the_form() {
 
 #[test]
 fn drag_moves_device_and_undo_restores_exactly() {
-    let mut w = Workspace::open(&work_copy("drag"));
+    let proj = work_copy("drag");
+    let mut w = Workspace::open(proj.path());
     let before = bytes(&mut w, 12);
     let p = device_point(&mut w, 12);
     w.input(ev("down", 12, p[0], p[1]));
@@ -131,7 +116,8 @@ fn drag_moves_device_and_undo_restores_exactly() {
 
 #[test]
 fn click_without_movement_changes_nothing() {
-    let mut w = Workspace::open(&work_copy("noop"));
+    let proj = work_copy("noop");
+    let mut w = Workspace::open(proj.path());
     let p = device_point(&mut w, 12);
     w.input(ev("down", 12, p[0], p[1]));
     let up = w.input(ev("up", 12, p[0], p[1]));
@@ -141,7 +127,8 @@ fn click_without_movement_changes_nothing() {
 
 #[test]
 fn line_tool_draws_wire_chain_and_undo_removes_it() {
-    let mut w = Workspace::open(&work_copy("line"));
+    let proj = work_copy("line");
+    let mut w = Workspace::open(proj.path());
     let n0 = count(&w, 12);
     assert!(exec(&mut w, "tool.line").ok);
     assert_eq!(w.tool(), Tool::Line);
@@ -164,7 +151,8 @@ fn line_tool_draws_wire_chain_and_undo_removes_it() {
 
 #[test]
 fn line_modes_change_the_route() {
-    let mut w = Workspace::open(&work_copy("modes"));
+    let proj = work_copy("modes");
+    let mut w = Workspace::open(proj.path());
     exec(&mut w, "tool.line");
     w.input(ev("down", 12, 120.0, 80.0));
     exec(&mut w, "linemode.frei");
@@ -185,7 +173,8 @@ fn line_modes_change_the_route() {
 
 #[test]
 fn point_tool_adds_a_point() {
-    let mut w = Workspace::open(&work_copy("point"));
+    let proj = work_copy("point");
+    let mut w = Workspace::open(proj.path());
     let n0 = count(&w, 12);
     exec(&mut w, "tool.point");
     let out = w.input(ev("down", 12, 150.0, 100.0));
@@ -195,7 +184,8 @@ fn point_tool_adds_a_point() {
 
 #[test]
 fn delete_and_copy_with_undo() {
-    let mut w = Workspace::open(&work_copy("delcopy"));
+    let proj = work_copy("delcopy");
+    let mut w = Workspace::open(proj.path());
     let n0 = count(&w, 12);
     let p = device_point(&mut w, 12);
     w.input(ev("down", 12, p[0], p[1]));
@@ -214,7 +204,8 @@ fn delete_and_copy_with_undo() {
 
 #[test]
 fn align_and_distribute_move_devices_and_undo() {
-    let mut w = Workspace::open(&work_copy("align"));
+    let proj = work_copy("align");
+    let mut w = Workspace::open(proj.path());
     let before = bytes(&mut w, 11);
     w.sel_page = 11;
     exec(&mut w, "edit.selectall");
@@ -232,7 +223,8 @@ fn align_and_distribute_move_devices_and_undo() {
 
 #[test]
 fn save_roundtrip_keeps_the_change_and_original_is_untouched() {
-    let path = work_copy("save");
+    let proj = work_copy("save");
+    let path = proj.path().to_path_buf();
     let mut w = Workspace::open(&path);
     let n0 = count(&w, 12);
     exec(&mut w, "tool.point");
@@ -243,13 +235,15 @@ fn save_roundtrip_keeps_the_change_and_original_is_untouched() {
     let w2 = Workspace::open(&path);
     assert_eq!(count(&w2, 12), n0 + 1, "gespeicherte Änderung fehlt nach dem Neuöffnen");
     // das Beispielprojekt selbst wurde nie angefasst: gleicher Blattumfang wie in einer frischen Kopie
-    let fresh = Workspace::open(&work_copy("fresh"));
+    let proj = work_copy("fresh");
+    let fresh = Workspace::open(proj.path());
     assert_eq!(count(&fresh, 12), n0);
 }
 
 #[test]
 fn unknown_commands_are_reported_not_panicking() {
-    let mut w = Workspace::open(&work_copy("unknown"));
+    let proj = work_copy("unknown");
+    let mut w = Workspace::open(proj.path());
     let r = exec(&mut w, "tool.symbol");
     assert!(!r.ok);
     assert!(r.message.contains("noch nicht"));
@@ -261,7 +255,8 @@ use mscore::commands::{exec_arg, inspect};
 
 #[test]
 fn symbol_book_finds_libraries_and_searches() {
-    let mut w = Workspace::open(&work_copy("book"));
+    let proj = work_copy("book");
+    let mut w = Workspace::open(proj.path());
     assert!(!w.book.is_empty(), "keine Symbolbibliothek gefunden");
     let quick = w.book.quick(false);
     assert!(quick.len() >= 5, "Alltags-Symbole: {}", quick.len());
@@ -280,7 +275,8 @@ fn symbol_book_finds_libraries_and_searches() {
 
 #[test]
 fn place_tool_sets_a_device_with_a_tag_and_undo_removes_it() {
-    let mut w = Workspace::open(&work_copy("place"));
+    let proj = work_copy("place");
+    let mut w = Workspace::open(proj.path());
     big_page(&mut w, 12);
     let n0 = count(&w, 12);
     let id = w.book.search("schütz", false, 5).first().expect("Schütz").id.clone();
@@ -310,7 +306,8 @@ fn place_tool_sets_a_device_with_a_tag_and_undo_removes_it() {
 
 #[test]
 fn device_tag_can_be_changed_with_undo() {
-    let mut w = Workspace::open(&work_copy("tag"));
+    let proj = work_copy("tag");
+    let mut w = Workspace::open(proj.path());
     big_page(&mut w, 12);
     let id = w.book.search("schütz", false, 5).first().unwrap().id.clone();
     exec_arg(&mut w, "tool.place", Some(&id));
@@ -339,7 +336,8 @@ fn zeichner(w: &mut Workspace) -> u64 {
 
 #[test]
 fn agents_and_sessions_exist() {
-    let mut w = Workspace::open(&work_copy("aiagents"));
+    let proj = work_copy("aiagents");
+    let mut w = Workspace::open(proj.path());
     let snap = w.ai_snapshot();
     assert!(snap.agents.iter().any(|a| a.name == "Zeichner" && a.draw), "{:?}", snap.agents.iter().map(|a| &a.name).collect::<Vec<_>>());
     assert!(snap.agents.iter().any(|a| a.name == "Prüfer"));
@@ -350,7 +348,8 @@ fn agents_and_sessions_exist() {
 
 #[test]
 fn proposal_can_be_accepted_as_one_undo_step() {
-    let mut w = Workspace::open(&work_copy("aiaccept"));
+    let proj = work_copy("aiaccept");
+    let mut w = Workspace::open(proj.path());
     let id = zeichner(&mut w);
     let n0 = count(&w, 12);
     let sym = w.book.search("schütz -11", false, 3).first().unwrap().id.clone();
@@ -382,7 +381,8 @@ fn proposal_can_be_accepted_as_one_undo_step() {
 
 #[test]
 fn proposal_can_be_discarded_and_leaves_nothing_to_save() {
-    let mut w = Workspace::open(&work_copy("aidiscard"));
+    let proj = work_copy("aidiscard");
+    let mut w = Workspace::open(proj.path());
     let id = zeichner(&mut w);
     let before = bytes(&mut w, 12);
     let n0 = count(&w, 12);
@@ -401,7 +401,8 @@ fn proposal_can_be_discarded_and_leaves_nothing_to_save() {
 
 #[test]
 fn tools_report_errors_to_the_model_not_the_ui() {
-    let mut w = Workspace::open(&work_copy("aierr"));
+    let proj = work_copy("aierr");
+    let mut w = Workspace::open(proj.path());
     let id = zeichner(&mut w);
     w.ai.sessions[0].ctx_page = 12;
     let e = w.ai_tool(id, "place_symbol", &json!({"symbol_id": "NOPE", "x": 300, "y": 400})).unwrap_err();
@@ -417,7 +418,8 @@ fn tools_report_errors_to_the_model_not_the_ui() {
 
 #[test]
 fn sending_without_a_key_explains_instead_of_hanging() {
-    let mut w = Workspace::open(&work_copy("aikey"));
+    let proj = work_copy("aikey");
+    let mut w = Workspace::open(proj.path());
     // ein Anbieter ohne Schlüssel: der Test hängt nicht, sondern bekommt sofort eine Systemmeldung oder startet
     let id = zeichner(&mut w);
     let r = w.ai_send(id, "Zeichne eine Pumpe", 12);
@@ -439,7 +441,8 @@ fn sending_without_a_key_explains_instead_of_hanging() {
 
 #[test]
 fn navigator_rows_have_valid_states_and_pages() {
-    let mut w = Workspace::open(&work_copy("nav"));
+    let proj = work_copy("nav");
+    let mut w = Workspace::open(proj.path());
     let rows = w.nav_rows();
     let pages: Vec<i64> = w.info().pages.iter().map(|p| p.num).collect();
     for r in &rows {
@@ -455,7 +458,8 @@ fn navigator_rows_have_valid_states_and_pages() {
 
 #[test]
 fn problems_are_listed_with_severity_and_source() {
-    let mut w = Workspace::open(&work_copy("problems"));
+    let proj = work_copy("problems");
+    let mut w = Workspace::open(proj.path());
     let list = w.problems();
     for p in &list {
         assert!(["fehler", "warnung", "hinweis"].contains(&p.severity));
@@ -466,7 +470,8 @@ fn problems_are_listed_with_severity_and_source() {
 
 #[test]
 fn feeder_tool_sets_a_field_feeder_as_one_undo_step() {
-    let mut w = Workspace::open(&work_copy("feeder"));
+    let proj = work_copy("feeder");
+    let mut w = Workspace::open(proj.path());
     let devs = w.field_devices();
     if devs.is_empty() {
         eprintln!("keine Feldgeräte in den Bibliotheken – Test übersprungen");
@@ -496,7 +501,8 @@ fn feeder_tool_sets_a_field_feeder_as_one_undo_step() {
 /// vorhandene Klemmenreihe einrastet (früher stand es 60 pt unter dem Zeiger und sprang beim Klick).
 #[test]
 fn feeder_preview_is_where_the_click_places() {
-    let mut w = Workspace::open(&work_copy("feederpv"));
+    let proj = work_copy("feederpv");
+    let mut w = Workspace::open(proj.path());
     let devs = w.field_devices();
     if devs.is_empty() {
         eprintln!("keine Feldgeräte in den Bibliotheken – Test übersprungen");
@@ -529,7 +535,8 @@ fn feeder_preview_is_where_the_click_places() {
 
 #[test]
 fn navigator_lists_model_aggregates_without_devices_as_open() {
-    let mut w = Workspace::open(&work_copy("navagg"));
+    let proj = work_copy("navagg");
+    let mut w = Workspace::open(proj.path());
     let agg: msproject::plant::Aggregate = serde_json::from_value(json!({"id": 1, "anl": "H12", "code": "PU", "num": "001", "name": "Heizkreispumpe"})).expect("Aggregat");
     let mut kp = msproject::kproject::KProject::default();
     kp.plant.aggregates.push(agg);
@@ -542,7 +549,8 @@ fn navigator_lists_model_aggregates_without_devices_as_open() {
 
 #[test]
 fn io_list_rows_are_consistent_and_export_writes_csv() {
-    let mut w = Workspace::open(&work_copy("io"));
+    let proj = work_copy("io");
+    let mut w = Workspace::open(proj.path());
     // das Beispiel hat keine SPS: Schütz -K11 gilt als Steuergerät
     let kp = msproject::kproject::KProject { controllers: vec!["-K11".into()], ..Default::default() };
     w.kp = Some(kp);
@@ -563,7 +571,8 @@ fn io_list_rows_are_consistent_and_export_writes_csv() {
 
 #[test]
 fn pdf_and_dxf_export_write_files() {
-    let mut w = Workspace::open(&work_copy("out"));
+    let proj = work_copy("out");
+    let mut w = Workspace::open(proj.path());
     let dir = std::env::temp_dir().join(format!("out-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let all = dir.join("alle.pdf");
@@ -581,7 +590,8 @@ fn pdf_and_dxf_export_write_files() {
 
 #[test]
 fn page_management_new_move_remove_with_undo_and_errors() {
-    let mut w = Workspace::open(&work_copy("pages"));
+    let proj = work_copy("pages");
+    let mut w = Workspace::open(proj.path());
     let n0 = w.info().pages.len();
     let forms = w.forms();
     let Some(form) = forms.first() else {
@@ -612,7 +622,8 @@ fn page_management_new_move_remove_with_undo_and_errors() {
 
 #[test]
 fn new_project_creates_a_openable_schema() {
-    let src = work_copy("newproj");
+    let proj = work_copy("newproj");
+    let src = proj.path().to_path_buf();
     let dir = std::env::temp_dir().join(format!("np-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
@@ -627,7 +638,8 @@ fn new_project_creates_a_openable_schema() {
 
 #[test]
 fn rotate_mirror_order_change_the_page_with_one_undo_step_each() {
-    let mut w = Workspace::open(&work_copy("rotate"));
+    let proj = work_copy("rotate");
+    let mut w = Workspace::open(proj.path());
     assert!(!exec(&mut w, "mod.rotate").ok, "ohne Auswahl nichts zu drehen");
     let p = device_point(&mut w, 12);
     w.input(ev("down", 12, p[0], p[1]));
@@ -656,7 +668,8 @@ fn rotate_mirror_order_change_the_page_with_one_undo_step_each() {
 
 #[test]
 fn connect_and_tidy_report_instead_of_failing_silently() {
-    let mut w = Workspace::open(&work_copy("tidy"));
+    let proj = work_copy("tidy");
+    let mut w = Workspace::open(proj.path());
     w.sel_page = 11;
     // nichts gewählt: Verbinden erklärt, was zu tun ist
     let r = exec(&mut w, "arr.connect");
@@ -671,7 +684,8 @@ fn connect_and_tidy_report_instead_of_failing_silently() {
 
 #[test]
 fn text_tool_asks_then_inserts_one_undo_step() {
-    let mut w = Workspace::open(&work_copy("text"));
+    let proj = work_copy("text");
+    let mut w = Workspace::open(proj.path());
     assert!(!exec_arg(&mut w, "tool.text.commit", Some("12\nHallo")).ok, "ohne gewählte Stelle");
     assert!(exec(&mut w, "tool.text").ok);
     let n0 = count(&w, 12);
@@ -688,7 +702,8 @@ fn text_tool_asks_then_inserts_one_undo_step() {
 
 #[test]
 fn terminal_tool_sets_terminals_on_wires_with_undo() {
-    let mut w = Workspace::open(&work_copy("terminal"));
+    let proj = work_copy("terminal");
+    let mut w = Workspace::open(proj.path());
     let r = exec(&mut w, "tool.terminal");
     assert!(r.ok, "{}", r.message);
     assert!(r.ghost.is_some());
@@ -716,7 +731,8 @@ fn terminal_tool_sets_terminals_on_wires_with_undo() {
 
 #[test]
 fn multi_wire_marks_points_then_sets_parallel_wires_as_one_step() {
-    let mut w = Workspace::open(&work_copy("multi"));
+    let proj = work_copy("multi");
+    let mut w = Workspace::open(proj.path());
     assert!(exec(&mut w, "tool.multi").ok);
     // Rahmen über das ganze Blatt
     w.input(ev("down", 12, 0.0, 0.0));
@@ -742,7 +758,8 @@ fn multi_wire_marks_points_then_sets_parallel_wires_as_one_step() {
 
 #[test]
 fn wire_handles_select_the_run_and_drag_ends_and_segments_with_undo() {
-    let mut w = Workspace::open(&work_copy("grips"));
+    let proj = work_copy("grips");
+    let mut w = Workspace::open(proj.path());
     let segs = w.session.as_ref().unwrap().wire_segments(12);
     // eine lange senkrechte Leitung mit einem freien Ende suchen
     let s = {
@@ -790,7 +807,8 @@ fn wire_handles_select_the_run_and_drag_ends_and_segments_with_undo() {
 
 #[test]
 fn shape_tool_draws_all_kinds_with_preview_and_one_undo_step_each() {
-    let mut w = Workspace::open(&work_copy("shapes"));
+    let proj = work_copy("shapes");
+    let mut w = Workspace::open(proj.path());
     // Zwei-Klick-Formen
     for id in ["tool.rect", "tool.rrect", "tool.oval", "tool.arc", "tool.arrow"] {
         assert!(exec(&mut w, id).ok, "{id}");
@@ -830,7 +848,8 @@ fn shape_tool_draws_all_kinds_with_preview_and_one_undo_step_each() {
 
 #[test]
 fn array_copies_the_selection_with_preview_typed_count_and_one_undo_step() {
-    let mut w = Workspace::open(&work_copy("array"));
+    let proj = work_copy("array");
+    let mut w = Workspace::open(proj.path());
     // ohne Auswahl
     let r = exec(&mut w, "mod.array");
     assert!(!r.ok && r.message.contains("auswählen"), "{}", r.message);
@@ -869,7 +888,8 @@ fn array_copies_the_selection_with_preview_typed_count_and_one_undo_step() {
 
 #[test]
 fn double_click_on_free_text_asks_and_changes_it_with_one_undo_step() {
-    let mut w = Workspace::open(&work_copy("textedit"));
+    let proj = work_copy("textedit");
+    let mut w = Workspace::open(proj.path());
     // freien Text setzen
     assert!(exec(&mut w, "tool.text").ok);
     w.input(ev("down", 12, 305.0, 405.0));
@@ -900,7 +920,8 @@ fn double_click_on_free_text_asks_and_changes_it_with_one_undo_step() {
 
 #[test]
 fn typed_length_draws_the_wire_in_the_direction_of_the_pointer() {
-    let mut w = Workspace::open(&work_copy("typelen"));
+    let proj = work_copy("typelen");
+    let mut w = Workspace::open(proj.path());
     assert!(exec(&mut w, "tool.line").ok);
     let dig = |w: &mut Workspace, d: u8| {
         let mut e = ev("digit", 12, d as f64, 0.0);
@@ -941,7 +962,8 @@ fn typed_length_draws_the_wire_in_the_direction_of_the_pointer() {
 
 #[test]
 fn snap_track_pulls_pointer_onto_axis_of_start_point() {
-    let mut w = Workspace::open(&work_copy("track"));
+    let proj = work_copy("track");
+    let mut w = Workspace::open(proj.path());
     assert!(exec(&mut w, "tool.line").ok);
     let start = w.input(ev("down", 12, 100.0, 100.0)).snap.unwrap();
     // Zeiger fast waagrecht zum Startpunkt, Fang aus dem Raster heraus: Spur zieht ihn auf y = 100
@@ -960,7 +982,8 @@ fn snap_track_pulls_pointer_onto_axis_of_start_point() {
 
 #[test]
 fn autoconnect_proposes_links_for_a_placed_device_and_enter_draws_them_in_one_step() {
-    let mut w = Workspace::open(&work_copy("autocon"));
+    let proj = work_copy("autocon");
+    let mut w = Workspace::open(proj.path());
     big_page(&mut w, 12);
     let id = w.book.search("schütz", false, 5).first().expect("Schütz").id.clone();
     exec_arg(&mut w, "tool.place", Some(&id));
@@ -1014,7 +1037,8 @@ fn autoconnect_proposes_links_for_a_placed_device_and_enter_draws_them_in_one_st
 
 #[test]
 fn autoconnect_app_scenario_draws_visible_wire() {
-    let mut w = Workspace::open(&work_copy("autoapp"));
+    let proj = work_copy("autoapp");
+    let mut w = Workspace::open(proj.path());
     big_page(&mut w, 12);
     exec(&mut w, "tool.line");
     w.input(ev("down", 12, 160.0, 154.0));
@@ -1034,7 +1058,8 @@ fn autoconnect_app_scenario_draws_visible_wire() {
 
 #[test]
 fn locked_objects_cannot_be_selected_or_moved_and_are_remembered_in_the_file() {
-    let path = work_copy("locks");
+    let proj = work_copy("locks");
+    let path = proj.path().to_path_buf();
     let mut w = Workspace::open(&path);
     let p = device_point(&mut w, 12);
     w.input(ev("down", 12, p[0], p[1]));
@@ -1077,7 +1102,8 @@ fn locked_objects_cannot_be_selected_or_moved_and_are_remembered_in_the_file() {
 
 #[test]
 fn save_as_writes_a_copy_with_the_unsaved_changes_and_leaves_the_original_alone() {
-    let orig = work_copy("saveas");
+    let proj = work_copy("saveas");
+    let orig = proj.path().to_path_buf();
     let mut w = Workspace::open(&orig);
     let page_file = orig.join("0012.ewd");
     let before = std::fs::read(&page_file).unwrap();
@@ -1121,7 +1147,8 @@ fn save_as_writes_a_copy_with_the_unsaved_changes_and_leaves_the_original_alone(
 
 #[test]
 fn terminal_and_cable_commands_are_reachable_through_exec() {
-    let mut w = Workspace::open(&work_copy("termcmds"));
+    let proj = work_copy("termcmds");
+    let mut w = Workspace::open(proj.path());
     for id in ["check.connections", "cable.cable", "sheet.refresh", "term.plan", "term.breaks", "proj.number", "term.number", "cable.number"] {
         let r = exec(&mut w, id);
         assert!(!r.message.contains("gibt es im Kern noch nicht"), "{id}: {}", r.message);
@@ -1133,7 +1160,8 @@ fn terminal_and_cable_commands_are_reachable_through_exec() {
 
 #[test]
 fn review_fixes_locks_follow_pages_save_as_inside_itself_is_refused_ordering_keeps_locks() {
-    let orig = work_copy("reviewfix");
+    let proj = work_copy("reviewfix");
+    let orig = proj.path().to_path_buf();
     let mut w = Workspace::open(&orig);
     // Ziel im Schema selbst wird abgelehnt, nichts bleibt liegen, der Pfad bleibt
     let inside = orig.join("Kopie.ewf");
@@ -1163,7 +1191,8 @@ fn review_fixes_locks_follow_pages_save_as_inside_itself_is_refused_ordering_kee
 
 #[test]
 fn move_command_takes_base_and_target_clicks_and_is_one_undo_step() {
-    let mut w = Workspace::open(&work_copy("movecmd"));
+    let proj = work_copy("movecmd");
+    let mut w = Workspace::open(proj.path());
     // ohne Auswahl abgelehnt
     assert!(!exec(&mut w, "mod.move").ok);
     let p = device_point(&mut w, 12);
@@ -1197,7 +1226,8 @@ fn move_command_takes_base_and_target_clicks_and_is_one_undo_step() {
 
 #[test]
 fn every_implemented_command_is_reachable_and_a_noop_keeps_the_redo_list() {
-    let mut w = Workspace::open(&work_copy("allcmds"));
+    let proj = work_copy("allcmds");
+    let mut w = Workspace::open(proj.path());
     for id in mscore::commands::implemented() {
         let r = mscore::exec_arg(&mut w, id, None);
         assert!(!r.message.contains("gibt es im Kern noch nicht"), "{id}: {}", r.message);
@@ -1210,7 +1240,8 @@ fn every_implemented_command_is_reachable_and_a_noop_keeps_the_redo_list() {
         }
     }
     // ein Schritt, Rueckgaengig, dann ein wirkungsloser Befehl: Wiederholen bleibt
-    let mut w = Workspace::open(&work_copy("redokeep"));
+    let proj = work_copy("redokeep");
+    let mut w = Workspace::open(proj.path());
     // das Beispielprojekt aus EWF ist in dessen Klemmenreihenfolge aktuell (sonst ordnet sheet.refresh den Klemmenplan)
     w.list_set_terminal_order(true).unwrap();
     let p = device_point(&mut w, 12);
@@ -1229,7 +1260,8 @@ fn every_implemented_command_is_reachable_and_a_noop_keeps_the_redo_list() {
 
 #[test]
 fn odd_revision_dates_do_not_panic() {
-    let mut w = Workspace::open(&work_copy("revdate"));
+    let proj = work_copy("revdate");
+    let mut w = Workspace::open(proj.path());
     for d in ["€a-1-2", "2026-11-x", "", "--", "ä-ö-ü", "99999-1-1"] {
         let _ = mscore::exec_arg(&mut w, "proj.data", Some(&format!("datum={d}")));
         let _ = mscore::lists::revision(&mut w, Some(&format!("neu;text=t;datum={d}")));
@@ -1239,7 +1271,8 @@ fn odd_revision_dates_do_not_panic() {
 #[test]
 fn input_reports_the_kind_of_the_snap_point() {
     use mscore::snap::SnapKind;
-    let mut w = Workspace::open(&work_copy("snapkind"));
+    let proj = work_copy("snapkind");
+    let mut w = Workspace::open(proj.path());
     assert!(exec(&mut w, "tool.line").ok);
     // Raster: weit weg von allem
     w.set_grid_snap(true);
@@ -1269,7 +1302,8 @@ fn input_reports_the_kind_of_the_snap_point() {
 /// aufgetrennte Leitung), und die Datei meldet beim Öffnen keinen Fehler.
 #[test]
 fn a_rotated_device_bound_into_a_wire_survives_save_and_reopen() {
-    let orig = work_copy("placeroundtrip");
+    let proj = work_copy("placeroundtrip");
+    let orig = proj.path().to_path_buf();
     let mut w = Workspace::open(&orig);
     big_page(&mut w, 12);
     let id = w.book.search("schliesser", false, 5).first().expect("Schliesser").id.clone();

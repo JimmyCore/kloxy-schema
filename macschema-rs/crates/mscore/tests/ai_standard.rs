@@ -5,20 +5,7 @@
 use mscore::ai::agents::Store;
 use mscore::Workspace;
 use serde_json::json;
-use std::path::{Path, PathBuf};
-
-fn copy_dir(src: &Path, dst: &Path) {
-    std::fs::create_dir_all(dst).unwrap();
-    for e in std::fs::read_dir(src).unwrap() {
-        let e = e.unwrap();
-        let to = dst.join(e.file_name());
-        if e.file_type().unwrap().is_dir() {
-            copy_dir(&e.path(), &to);
-        } else {
-            std::fs::copy(e.path(), to).unwrap();
-        }
-    }
-}
+use std::path::PathBuf;
 
 fn temp(tag: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("mscore-aistd-{tag}-{}", std::process::id()));
@@ -27,24 +14,21 @@ fn temp(tag: &str) -> PathBuf {
     dir
 }
 
-fn open_copy(tag: &str) -> Workspace {
-    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/Schema_A3.ewf");
-    assert!(src.is_dir(), "Beispielprojekt fehlt: {}", src.display());
-    let dst = temp(tag).join("Schema_A3.ewf");
-    copy_dir(&src, &dst);
-    let mut w = Workspace::open(&dst);
+fn open_copy(tag: &str) -> (Workspace, kxtest::Projekt) {
+    let proj = kxtest::Projekt::mehrzweckhalle(&format!("aistd-{tag}"));
+    let mut w = Workspace::open(proj.path());
     assert!(w.is_open(), "{:?}", w.error);
     w.ai.agents = Store::default();
     w.ai.store_path = None;
-    w
+    (w, proj)
 }
 
 #[test]
 fn the_ai_works_with_the_company_standard() {
     let _firma = mscore::projdata::CompanyDirHere::enter(temp("firma"));
-    let mut w = open_copy("std");
+    let (mut w, _p) = open_copy("std");
     let sid = w.ai_session_for(1).unwrap();
-    w.ai.sessions[0].ctx_page = 12;
+    w.ai.sessions[0].ctx_page = 102;
 
     // ohne Standard: das Werkzeug sagt es, das Tor prüft nur Konsistenz und Verbindungen
     let e = w.ai_tool(sid, "check_standard", &json!({})).unwrap_err();
@@ -61,7 +45,7 @@ fn the_ai_works_with_the_company_standard() {
     // jetzt kennt das Werkzeug den Standard (vorher übergab der Kern `standard: None`)
     let (v, line) = w.ai_tool(sid, "check_standard", &json!({})).unwrap();
     assert!(v["standard"].as_str().unwrap().contains("Version 1"), "{v}");
-    assert!(!v["findings"].as_array().unwrap().is_empty(), "Blatt 12 hat dünnere Leitungen: {line}");
+    assert!(!v["findings"].as_array().unwrap().is_empty(), "Blatt 102 hat dünnere Leitungen: {line}");
 
     // eine neue Leitung in der Strichstärke des Blatts ist eine neue Abweichung: das Tor sperrt
     w.ai_tool(sid, "draw_wire", &json!({"points": [[300, 400], [300, 500], [340, 500]]})).unwrap();
@@ -79,10 +63,10 @@ fn the_ai_works_with_the_company_standard() {
 
 #[test]
 fn get_page_reads_an_overview_and_an_area() {
-    let mut w = open_copy("page");
+    let (mut w, _p) = open_copy("page");
     let sid = w.ai_session_for(1).unwrap();
-    let (full, _) = w.ai_tool(sid, "get_page", &json!({"page": 12})).unwrap();
-    let (over, line) = w.ai_tool(sid, "get_page", &json!({"page": 12, "overview": true})).unwrap();
+    let (full, _) = w.ai_tool(sid, "get_page", &json!({"page": 102})).unwrap();
+    let (over, line) = w.ai_tool(sid, "get_page", &json!({"page": 102, "overview": true})).unwrap();
     assert!(line.contains("Übersicht"), "{line}");
     assert_eq!(over["devices"].as_array().unwrap().len(), full["devices"].as_array().unwrap().len(), "die Übersicht zeigt alle Geräte");
     assert!(over.get("wires").is_none() && over["wires_total"] == full["wires_total"]);
@@ -91,13 +75,13 @@ fn get_page_reads_an_overview_and_an_area() {
     // Ausschnitt um das erste Gerät: es ist dabei, weit entfernte nicht
     let devs = full["devices"].as_array().unwrap();
     let b: Vec<f64> = devs[0]["bbox"].as_array().unwrap().iter().map(|x| x.as_f64().unwrap()).collect();
-    let (part, line) = w.ai_tool(sid, "get_page", &json!({"page": 12, "area": [b[0], b[1], b[2], b[3]]})).unwrap();
+    let (part, line) = w.ai_tool(sid, "get_page", &json!({"page": 102, "area": [b[0], b[1], b[2], b[3]]})).unwrap();
     assert!(line.contains("Ausschnitt"), "{line}");
     let got = part["devices"].as_array().unwrap();
     assert!(got.iter().any(|d| d["handle"] == devs[0]["handle"]));
     assert!(got.len() < devs.len(), "{} von {}", got.len(), devs.len());
     assert!(part["wires"].as_array().unwrap().len() <= full["wires"].as_array().unwrap().len());
 
-    let e = w.ai_tool(sid, "get_page", &json!({"page": 12, "area": [1, 2, 3]})).unwrap_err();
+    let e = w.ai_tool(sid, "get_page", &json!({"page": 102, "area": [1, 2, 3]})).unwrap_err();
     assert_eq!(e, "Falsche Anzahl (3), erwartet 4 Werte");
 }

@@ -8,7 +8,6 @@ use mscore::Workspace;
 use msproject::aufbau::Band;
 use serde_json::{json, Value};
 use std::io::{Read, Write};
-use std::path::Path;
 use std::time::{Duration, Instant};
 
 fn text(t: &str) -> Value {
@@ -49,26 +48,9 @@ fn serve(replies: Vec<Value>) -> (String, std::thread::JoinHandle<Vec<Value>>) {
     (base, h)
 }
 
-fn copy_dir(src: &Path, dst: &Path) {
-    std::fs::create_dir_all(dst).unwrap();
-    for e in std::fs::read_dir(src).unwrap() {
-        let e = e.unwrap();
-        let to = dst.join(e.file_name());
-        if e.file_type().unwrap().is_dir() {
-            copy_dir(&e.path(), &to);
-        } else {
-            std::fs::copy(e.path(), to).unwrap();
-        }
-    }
-}
-
-fn kern(tag: &str, base: &str) -> Workspace {
-    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/Schema_A3.ewf");
-    let dir = std::env::temp_dir().join(format!("mscore-aufbau-{tag}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let dst = dir.join("Schema_A3.ewf");
-    copy_dir(&src, &dst);
-    let mut w = Workspace::open(&dst);
+fn kern(tag: &str, base: &str) -> (Workspace, kxtest::Projekt) {
+    let proj = kxtest::Projekt::mehrzweckhalle(&format!("aufbau-{tag}"));
+    let mut w = Workspace::open(proj.path());
     assert!(w.is_open(), "{:?}", w.error);
     w.ai.agents = Store::default();
     w.ai.store_path = None;
@@ -81,7 +63,7 @@ fn kern(tag: &str, base: &str) -> Workspace {
     }
     p.stream = false;
     w.ai.config = AiConfig { providers: vec![p], default_provider: "lokal".into(), ..AiConfig::default() };
-    w
+    (w, proj)
 }
 
 fn wait_idle(w: &mut Workspace) {
@@ -106,7 +88,7 @@ fn circuit_page(w: &mut Workspace) -> i64 {
 #[test]
 fn a_drawing_agent_starts_with_the_sheet_layout_and_the_state_of_its_sheet() {
     let (base, h) = serve(vec![text("Verstanden."), text("Geprüft.")]);
-    let mut w = kern("brief", &base);
+    let (mut w, _p) = kern("brief", &base);
     let page = circuit_page(&mut w);
     // der Zeichner: Blattaufbau im Systemprompt, Stand des Blatts in der Nachricht
     let z = w.ai_new_task(1).unwrap();
@@ -137,8 +119,9 @@ fn a_drawing_agent_starts_with_the_sheet_layout_and_the_state_of_its_sheet() {
 
 #[test]
 fn the_drawing_tools_keep_to_the_layout_whatever_height_the_model_names() {
-    let mut w = kern("tools", "http://127.0.0.1:9/v1");
-    let page = circuit_page(&mut w);
+    let (mut w, _p) = kern("tools", "http://127.0.0.1:9/v1");
+    // Leistungsteil: Klemmen über den Motoren, darüber viel Platz
+    let page = 102;
     let z = w.ai_new_task(1).unwrap();
     w.ai.sessions.iter_mut().find(|s| s.id == z).unwrap().ctx_page = page;
     // was das Blatt verlangt
@@ -179,7 +162,7 @@ fn the_drawing_tools_keep_to_the_layout_whatever_height_the_model_names() {
 
 #[test]
 fn numbering_without_a_target_needs_an_explicit_all() {
-    let mut w = kern("num", "http://127.0.0.1:9/v1");
+    let (mut w, _p) = kern("num", "http://127.0.0.1:9/v1");
     let page = circuit_page(&mut w);
     let z = w.ai_new_task(1).unwrap();
     w.ai.sessions.iter_mut().find(|s| s.id == z).unwrap().ctx_page = page;
@@ -192,7 +175,7 @@ fn numbering_without_a_target_needs_an_explicit_all() {
 
 #[test]
 fn helpers_share_a_sheet_by_paths_and_need_none_on_sheets_of_their_own() {
-    let mut w = kern("paths", "http://127.0.0.1:9/v1");
+    let (mut w, _p) = kern("paths", "http://127.0.0.1:9/v1");
     let page = circuit_page(&mut w);
     let other = w.session.as_ref().unwrap().page_list().iter().map(|p| p.0).find(|n| *n != page).unwrap();
     let lead = w.ai_new_task(7).unwrap();
@@ -217,7 +200,7 @@ fn helpers_share_a_sheet_by_paths_and_need_none_on_sheets_of_their_own() {
 #[test]
 fn the_dispatcher_hands_everything_to_one_main_agent_in_one_running_conversation() {
     let (base, h) = serve(vec![text("Erledigt."), text("Auch erledigt."), text("Neues Thema erledigt.")]);
-    let mut w = kern("haupt", &base);
+    let (mut w, _p) = kern("haupt", &base);
     let page = circuit_page(&mut w);
     let other = w.session.as_ref().unwrap().page_list().iter().map(|p| p.0).find(|n| *n != page).unwrap();
     // Echtzeit-Gespräch: Meldungen gehen an die Oberfläche, nicht an ein Textmodell
@@ -254,18 +237,14 @@ fn the_dispatcher_hands_everything_to_one_main_agent_in_one_running_conversation
 }
 
 /// Beispielprojekt Mehrzweckhalle Nord (eigenes Projekt, uneinheitlich aufgebaut: jedes Blatt hat seine Klemmenreihe).
-fn mehrzweckhalle(tag: &str) -> Workspace {
-    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../marketing/demo-aufnahmen/projekt/stand-3");
-    let dir = std::env::temp_dir().join(format!("mscore-aufbau-mzh-{tag}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    copy_dir(&src.join("Mehrzweckhalle_Nord.ewf"), &dir.join("Mehrzweckhalle_Nord.ewf"));
-    std::fs::copy(src.join("Mehrzweckhalle_Nord.schemagpt.json"), dir.join("Mehrzweckhalle_Nord.schemagpt.json")).unwrap();
-    let mut w = Workspace::open(&dir.join("Mehrzweckhalle_Nord.ewf"));
+fn mehrzweckhalle(tag: &str) -> (Workspace, kxtest::Projekt) {
+    let proj = kxtest::Projekt::mehrzweckhalle(&format!("aufbau-mzh-{tag}"));
+    let mut w = Workspace::open(proj.path());
     assert!(w.is_open(), "{:?}", w.error);
     w.ai.agents = Store::default();
     w.ai.store_path = None;
     w.ai.tasks_dir = None;
-    w
+    (w, proj)
 }
 
 /// Die Zahl nach `key` (z. B. „Klemmen: y “) im Text.
@@ -278,7 +257,7 @@ fn height_in(text: &str, key: &str) -> f64 {
 fn what_the_brief_says_is_what_the_tools_draw_on_a_new_sheet() {
     // Messlatte 4.12.: die Mappe nannte Klemmen auf 734 (vom Blatt 102), build_typicals setzte sie auf 454; der Agent
     // sah den Widerspruch und brauchte 105 Werkzeugaufrufe. Beide Zahlen müssen aus derselben Quelle kommen.
-    let mut w = mehrzweckhalle("quelle");
+    let (mut w, _p) = mehrzweckhalle("quelle");
     let z = w.ai_new_task(1).unwrap();
     w.ai.sessions.iter_mut().find(|s| s.id == z).unwrap().ctx_page = 102;
     let (brief, state) = w.ai_brief(z, 102).unwrap();

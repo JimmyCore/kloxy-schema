@@ -2,35 +2,16 @@
 //! (Prinzip 24, Elektro 10–13, 15, Listen 2, 18, 20–23).
 
 use mscore::{exec_arg, Workspace};
-use std::path::{Path, PathBuf};
 
-fn copy_dir(src: &Path, dst: &Path) {
-    std::fs::create_dir_all(dst).unwrap();
-    for e in std::fs::read_dir(src).unwrap() {
-        let e = e.unwrap();
-        let to = dst.join(e.file_name());
-        if e.file_type().unwrap().is_dir() {
-            copy_dir(&e.path(), &to);
-        } else {
-            std::fs::copy(e.path(), to).unwrap();
-        }
-    }
-}
-
-/// Arbeitskopie von Schema_A3.ewf in einem frischen Ordner.
-fn work_copy(tag: &str) -> PathBuf {
-    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/Schema_A3.ewf");
-    assert!(src.is_dir(), "Beispielprojekt fehlt: {}", src.display());
-    let dir = std::env::temp_dir().join(format!("mscore-test-{tag}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let dst = dir.join("Schema_A3.ewf");
-    copy_dir(&src, &dst);
-    dst
+/// Arbeitskopie der Mehrzweckhalle Nord; als `proj` halten, beim Drop wird sie gelöscht.
+fn work_copy(tag: &str) -> kxtest::Projekt {
+    kxtest::Projekt::mehrzweckhalle(&format!("devtree-{tag}"))
 }
 
 #[test]
 fn device_tree_is_grouped_by_kind_then_tag_and_sorted_naturally() {
-    let w = Workspace::open(&work_copy("tree"));
+    let proj = work_copy("tree");
+    let w = Workspace::open(proj.path());
     let t = w.device_tree();
     assert!(t.is_project && t.total > 0);
     let titles: Vec<&str> = t.groups.iter().map(|g| g.title).collect();
@@ -63,7 +44,8 @@ fn device_tree_is_grouped_by_kind_then_tag_and_sorted_naturally() {
 
 #[test]
 fn a_symbol_of_the_tree_is_found_on_its_sheet_and_nowhere_else() {
-    let w = Workspace::open(&work_copy("locate"));
+    let proj = work_copy("locate");
+    let w = Workspace::open(proj.path());
     let t = w.device_tree();
     let mut checked = 0;
     for r in t.groups.iter().flat_map(|g| &g.tags).flat_map(|t| &t.rows).filter(|r| r.page.is_some()).take(40) {
@@ -84,20 +66,21 @@ fn a_symbol_of_the_tree_is_found_on_its_sheet_and_nowhere_else() {
     }
     assert!(checked >= 5, "nur {checked} Symbole gefunden");
     assert!(w.locate_symbol(999, msformat::devices::placement_id(1)).is_empty());
-    assert!(w.locate_symbol(12, msformat::devices::placement_id(-5)).is_empty());
+    assert!(w.locate_symbol(102, msformat::devices::placement_id(-5)).is_empty());
 }
 
 #[test]
 fn page_objects_list_devices_wires_and_texts_with_clickable_ids() {
-    let mut w = Workspace::open(&work_copy("objects"));
-    let o = w.page_objects(12);
-    assert_eq!(o.page, 12);
+    let proj = work_copy("objects");
+    let mut w = Workspace::open(proj.path());
+    let o = w.page_objects(102);
+    assert_eq!(o.page, 102);
     let kinds: Vec<&str> = o.groups.iter().map(|g| g.kind).collect();
     assert!(kinds.contains(&"device") && kinds.contains(&"wire"), "{kinds:?}");
     let dev = o.groups.iter().find(|g| g.kind == "device").unwrap();
     assert!(dev.total >= dev.rows.len() && !dev.rows.is_empty());
     // jede Zeile nennt ihre Objekte; ein Klick darauf wählt sie
-    let m = w.session.as_ref().unwrap().model(12).unwrap();
+    let m = w.session.as_ref().unwrap().model(102).unwrap();
     for g in &o.groups {
         for r in &g.rows {
             assert!(!r.ids.is_empty() && r.ids.iter().all(|i| m.has(*i)));
@@ -109,9 +92,9 @@ fn page_objects_list_devices_wires_and_texts_with_clickable_ids() {
     }
     let first = &dev.rows[0];
     let ids = first.ids.iter().map(|i| msformat::model::handle(*i).to_string()).collect::<Vec<_>>().join(",");
-    let r = exec_arg(&mut w, "sel.set", Some(&format!("blatt=12;ids={ids}")));
+    let r = exec_arg(&mut w, "sel.set", Some(&format!("blatt=102;ids={ids}")));
     assert!(r.ok, "{}", r.message);
-    assert_eq!(w.sel_page, 12);
+    assert_eq!(w.sel_page, 102);
     assert!(first.ids.iter().all(|i| w.sel_ids().contains(i)));
     // kein Objekt kommt in zwei Zeilen vor
     let mut all: Vec<kxmodel::ElementId> = o.groups.iter().flat_map(|g| g.rows.iter().flat_map(|r| r.ids.clone())).collect();
@@ -123,12 +106,13 @@ fn page_objects_list_devices_wires_and_texts_with_clickable_ids() {
 
 #[test]
 fn page_objects_skip_the_form_and_handle_empty_and_unknown_pages() {
-    let w = Workspace::open(&work_copy("objects2"));
+    let proj = work_copy("objects2");
+    let w = Workspace::open(proj.path());
     // Formularteile (Rahmen, Schriftfeld) sind gesperrt und fehlen
-    let doc = w.session.as_ref().unwrap().doc(12).unwrap();
+    let doc = w.session.as_ref().unwrap().doc(102).unwrap();
     let locked: Vec<kxmodel::ElementId> = doc.objects.iter().zip(doc.ids()).filter(|(o, _)| o.is_locked()).map(|(_, i)| kxmodel::ElementId::from_u32(i)).collect();
     assert!(!locked.is_empty());
-    let o = w.page_objects(12);
+    let o = w.page_objects(102);
     assert!(o.groups.iter().flat_map(|g| g.rows.iter().flat_map(|r| &r.ids)).all(|i| !locked.contains(i)));
     // Blatt, das es nicht gibt: leer
     assert!(w.page_objects(999).groups.is_empty());
@@ -146,7 +130,8 @@ fn page_objects_skip_the_form_and_handle_empty_and_unknown_pages() {
 
 #[test]
 fn nav_rows_give_the_aks_view_and_one_device_per_row() {
-    let mut w = Workspace::open(&work_copy("nav"));
+    let proj = work_copy("nav");
+    let mut w = Workspace::open(proj.path());
     let rows = w.nav_rows();
     // die Zeilen kommen aus dem Anlagenmodell; hat das Beispiel keines, bleibt die Liste leer, ohne Fehler
     for r in &rows {

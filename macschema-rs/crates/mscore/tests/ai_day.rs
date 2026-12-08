@@ -9,7 +9,7 @@ use mscore::ai::tasks::pages_text;
 use mscore::{settings, Workspace};
 use serde_json::{json, Value};
 use std::io::{Read, Write};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 fn temp_dir(tag: &str) -> PathBuf {
@@ -79,11 +79,11 @@ fn setup(w: &mut Workspace, base: &str) {
     w.ai.config = AiConfig { providers: vec![p], default_provider: "lokal".into(), ..AiConfig::default() };
 }
 
-fn kern(tag: &str, base: &str) -> (Workspace, u64) {
-    let mut w = open_copy(tag);
+fn kern(tag: &str, base: &str) -> (Workspace, u64, kxtest::Projekt) {
+    let (mut w, p) = open_copy(tag);
     setup(&mut w, base);
     let sid = w.ai_new_task(7).unwrap();
-    (w, sid)
+    (w, sid, p)
 }
 fn wait_idle(w: &mut Workspace) {
     let t = Instant::now();
@@ -98,26 +98,12 @@ fn wait_idle(w: &mut Workspace) {
 fn sess(w: &Workspace, id: u64) -> &mscore::ai::agents::ChatSession {
     w.ai.sessions.iter().find(|s| s.id == id).unwrap()
 }
-fn open_copy(tag: &str) -> Workspace {
-    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/Schema_A3.ewf");
-    let dst = temp_dir(tag).join("Schema_A3.ewf");
-    copy_dir(&src, &dst);
-    let w = Workspace::open(&dst);
+/// Kern mit einer Arbeitskopie der Mehrzweckhalle Nord (als `_p` halten: beim Drop wird sie gelöscht).
+fn open_copy(tag: &str) -> (Workspace, kxtest::Projekt) {
+    let p = kxtest::Projekt::mehrzweckhalle(&format!("day-{tag}"));
+    let w = Workspace::open(p.path());
     assert!(w.is_open(), "{:?}", w.error);
-    w
-}
-
-fn copy_dir(src: &Path, dst: &Path) {
-    std::fs::create_dir_all(dst).unwrap();
-    for e in std::fs::read_dir(src).unwrap() {
-        let e = e.unwrap();
-        let to = dst.join(e.file_name());
-        if e.file_type().unwrap().is_dir() {
-            copy_dir(&e.path(), &to);
-        } else {
-            std::fs::copy(e.path(), to).unwrap();
-        }
-    }
+    (w, p)
 }
 
 #[test]
@@ -134,7 +120,7 @@ fn the_day_limit_stops_and_can_be_raised_for_today() {
     settings::set_file(Some(dir.join("einstellungen.json")));
     settings::update(&json!({"tasks": {"day_limit": 1.0}})).unwrap();
     let (base, h) = serve(vec![call("c1", "list_pages", json!({})), text("weiter")], Duration::from_millis(200));
-    let (mut w, sid) = kern("limit", &base);
+    let (mut w, sid, _p) = kern("limit", &base);
     assert_eq!(w.ai_day().limit, 1.0);
     w.ai_send(sid, "Lies", 0).unwrap();
     // der Test-Server hat keinen Preis: die Tagessumme setzt der Test (andere Aufträge haben sie verbraucht)
@@ -168,7 +154,7 @@ fn the_day_limit_stops_and_can_be_raised_for_today() {
 #[test]
 fn the_day_total_is_kept_and_starts_new_each_day() {
     let dir = temp_dir("ledger");
-    let mut w = open_copy("ledger");
+    let (mut w, _p) = open_copy("ledger");
     w.ai.tasks_dir = Some(dir.join("auftraege"));
     w.ai_set_clock(60);
     assert_eq!(w.ai_day().cost, 0.0);
@@ -179,13 +165,13 @@ fn the_day_total_is_kept_and_starts_new_each_day() {
     let saved: Ledger = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
     assert_eq!(saved.cost, 0.75);
     // nächster Start am selben Tag: die Summe ist wieder da
-    let mut w2 = open_copy("ledger2");
+    let (mut w2, _p2) = open_copy("ledger2");
     w2.ai.tasks_dir = Some(dir.join("auftraege"));
     w2.ai_set_clock(60);
     assert_eq!(w2.ai_day().cost, 0.75);
     // ein Zähler von gestern gilt nicht mehr
     std::fs::write(&file, json!({"day": saved.day - 1, "cost": 9.0, "raised": 20.0}).to_string()).unwrap();
-    let mut w3 = open_copy("ledger3");
+    let (mut w3, _p3) = open_copy("ledger3");
     w3.ai.tasks_dir = Some(dir.join("auftraege"));
     w3.ai_set_clock(60);
     assert_eq!(w3.ai_day().cost, 0.0);
@@ -193,7 +179,7 @@ fn the_day_total_is_kept_and_starts_new_each_day() {
 
 #[test]
 fn the_list_knows_mode_steps_and_pages() {
-    let mut w = open_copy("summary");
+    let (mut w, _p) = open_copy("summary");
     setup(&mut w, "http://127.0.0.1:9/v1");
     let sid = w.ai_new_task(7).unwrap();
     {

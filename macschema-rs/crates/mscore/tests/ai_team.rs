@@ -7,7 +7,6 @@ use mscore::ai::flow::{Answer, Card};
 use mscore::Workspace;
 use serde_json::{json, Value};
 use std::io::{Read, Write};
-use std::path::Path;
 use std::time::{Duration, Instant};
 
 fn text(t: &str) -> Value {
@@ -52,26 +51,9 @@ fn serve(replies: Vec<Value>) -> (String, std::thread::JoinHandle<Vec<Value>>) {
     (base, h)
 }
 
-fn copy_dir(src: &Path, dst: &Path) {
-    std::fs::create_dir_all(dst).unwrap();
-    for e in std::fs::read_dir(src).unwrap() {
-        let e = e.unwrap();
-        let to = dst.join(e.file_name());
-        if e.file_type().unwrap().is_dir() {
-            copy_dir(&e.path(), &to);
-        } else {
-            std::fs::copy(e.path(), to).unwrap();
-        }
-    }
-}
-
-fn kern(tag: &str, base: &str) -> Workspace {
-    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/Schema_A3.ewf");
-    let dir = std::env::temp_dir().join(format!("mscore-team-{tag}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let dst = dir.join("Schema_A3.ewf");
-    copy_dir(&src, &dst);
-    let mut w = Workspace::open(&dst);
+fn kern(tag: &str, base: &str) -> (Workspace, kxtest::Projekt) {
+    let proj = kxtest::Projekt::mehrzweckhalle(&format!("team-{tag}"));
+    let mut w = Workspace::open(proj.path());
     assert!(w.is_open(), "{:?}", w.error);
     w.ai.agents = Store::default();
     w.ai.store_path = None;
@@ -84,7 +66,7 @@ fn kern(tag: &str, base: &str) -> Workspace {
     }
     p.stream = false;
     w.ai.config = AiConfig { providers: vec![p], default_provider: "lokal".into(), ..AiConfig::default() };
-    w
+    (w, proj)
 }
 
 fn wait_idle(w: &mut Workspace) {
@@ -110,13 +92,13 @@ fn tool_results(req: &Value) -> Vec<String> {
 #[test]
 fn the_lead_waits_for_its_sub_tasks_and_gets_their_reports() {
     let (base, h) = serve(vec![
-        call("r1", "run_agents", json!({"tasks": [{"agent": "Standard", "task": "Prüfe Blatt 12 gegen den Standard"}, {"agent": "Prüfer", "task": "Projekt prüfen"}]})),
-        text("Blatt 12 entspricht dem Standard."),
+        call("r1", "run_agents", json!({"tasks": [{"agent": "Standard", "task": "Prüfe Blatt 102 gegen den Standard"}, {"agent": "Prüfer", "task": "Projekt prüfen"}]})),
+        text("Blatt 102 entspricht dem Standard."),
         text("Alles erledigt."),
     ]);
-    let mut w = kern("lead", &base);
+    let (mut w, _p) = kern("lead", &base);
     let lead = w.ai_new_task(7).unwrap();
-    w.ai_send(lead, "Prüfe alles", 12).unwrap();
+    w.ai_send(lead, "Prüfe alles", 102).unwrap();
     // die erste Antwort des Leiters startet die Unteraufträge
     let t = Instant::now();
     while !matches!(sess(&w, lead).card, Some(Card::Children { .. })) {
@@ -139,7 +121,7 @@ fn the_lead_waits_for_its_sub_tasks_and_gets_their_reports() {
     assert!(reqs[1].to_string().contains("[Unterauftrag von Leiter]"));
     let r = tool_results(&reqs[2]);
     assert_eq!(r.len(), 1);
-    assert!(r[0].contains("Blatt 12 entspricht dem Standard") && r[0].contains("Blätter geprüft"), "{}", r[0]);
+    assert!(r[0].contains("Blatt 102 entspricht dem Standard") && r[0].contains("Blätter geprüft"), "{}", r[0]);
     // der Leiter hat die Agentenliste mit „Wann einsetzen“ im Systemprompt
     assert!(reqs[0].to_string().contains("Agenten, die du einsetzen kannst") && reqs[0].to_string().contains("Firmenstandard prüfen"));
     // ein Agent ohne das Recht bekommt das Werkzeug nicht
@@ -148,9 +130,9 @@ fn the_lead_waits_for_its_sub_tasks_and_gets_their_reports() {
 
 #[test]
 fn sub_tasks_are_checked_before_they_start() {
-    let mut w = kern("parse", "http://127.0.0.1:9/v1");
+    let (mut w, _p) = kern("parse", "http://127.0.0.1:9/v1");
     let lead = w.ai_new_task(7).unwrap();
-    w.ai.sessions.iter_mut().find(|s| s.id == lead).unwrap().ctx_page = 12;
+    w.ai.sessions.iter_mut().find(|s| s.id == lead).unwrap().ctx_page = 102;
     let i = w.ai.sessions.iter().position(|s| s.id == lead).unwrap();
     let parse = |w: &mut Workspace, v: Value| mscore_parse(w, i, &v);
     assert!(parse(&mut w, json!({"tasks": []})).unwrap_err().contains("1 bis 4"));
@@ -170,16 +152,16 @@ fn mscore_parse(w: &mut Workspace, i: usize, v: &Value) -> Result<usize, String>
 
 #[test]
 fn a_sub_task_with_an_area_only_adds_inside_it_and_writes_into_the_leads_proposal() {
-    let mut w = kern("area", "http://127.0.0.1:9/v1");
+    let (mut w, _p) = kern("area", "http://127.0.0.1:9/v1");
     let lead = w.ai_new_task(7).unwrap();
     let child = w.ai_new_task(1).unwrap();
     {
         let c = w.ai.sessions.iter_mut().find(|s| s.id == child).unwrap();
         c.parent = Some(lead);
         c.area = Some([100.0, 100.0, 400.0, 600.0]);
-        c.ctx_page = 12;
+        c.ctx_page = 102;
     }
-    w.ai.sessions.iter_mut().find(|s| s.id == lead).unwrap().ctx_page = 12;
+    w.ai.sessions.iter_mut().find(|s| s.id == lead).unwrap().ctx_page = 102;
     assert!(w.ai_tool(child, "add_text", &json!({"x": 500, "y": 300, "text": "x"})).unwrap_err().contains("ausserhalb"));
     assert!(w.ai_tool(child, "delete_objects", &json!({"handles": [1]})).unwrap_err().contains("hinzufügen"));
     w.ai_tool(child, "add_text", &json!({"x": 200, "y": 300, "text": "Hinweis"})).unwrap();
@@ -191,10 +173,10 @@ fn a_sub_task_with_an_area_only_adds_inside_it_and_writes_into_the_leads_proposa
 #[test]
 fn a_task_waits_for_write_access_and_continues_afterwards() {
     let (base, h) = serve(vec![call("w1", "add_text", json!({"x": 300, "y": 300, "text": "B"})), text("Gesetzt.")]);
-    let mut w = kern("lock", &base);
+    let (mut w, _p) = kern("lock", &base);
     // A hat einen offenen Vorschlag
     let a = w.ai_new_task(1).unwrap();
-    w.ai.sessions.iter_mut().find(|s| s.id == a).unwrap().ctx_page = 12;
+    w.ai.sessions.iter_mut().find(|s| s.id == a).unwrap().ctx_page = 102;
     w.ai_tool(a, "add_text", &json!({"x": 200, "y": 200, "text": "A"})).unwrap();
     // B will zeichnen: wartet statt Fehler
     let b = w.ai_new_task(7).unwrap();
@@ -226,8 +208,8 @@ fn a_task_waits_for_write_access_and_continues_afterwards() {
 
 #[test]
 fn waiting_for_sub_tasks_does_not_survive_a_restart() {
-    let (base, h) = serve(vec![call("r9", "run_agents", json!({"tasks": [{"agent": "Standard", "task": "Prüfe Blatt 12"}]}))]);
-    let mut w = kern("restart", &base);
+    let (base, h) = serve(vec![call("r9", "run_agents", json!({"tasks": [{"agent": "Standard", "task": "Prüfe Blatt 102"}]}))]);
+    let (mut w, _p) = kern("restart", &base);
     let dir = std::env::temp_dir().join(format!("mscore-team-restart-tasks-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     w.ai.tasks_dir = Some(dir.clone());

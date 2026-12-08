@@ -309,38 +309,22 @@ fn finished_sessions_stay() {
 
 // ------------------------------------------------------------------ Agenten-Zeiger
 
-fn copy_dir(src: &Path, dst: &Path) {
-    std::fs::create_dir_all(dst).unwrap();
-    for e in std::fs::read_dir(src).unwrap() {
-        let e = e.unwrap();
-        let to = dst.join(e.file_name());
-        if e.file_type().unwrap().is_dir() {
-            copy_dir(&e.path(), &to);
-        } else {
-            std::fs::copy(e.path(), to).unwrap();
-        }
-    }
-}
-
-fn open_copy(tag: &str) -> Workspace {
-    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/Schema_A3.ewf");
-    assert!(src.is_dir(), "Beispielprojekt fehlt: {}", src.display());
-    let dst = temp_dir(tag).join("Schema_A3.ewf");
-    copy_dir(&src, &dst);
-    let mut w = Workspace::open(&dst);
+fn open_copy(tag: &str) -> (Workspace, kxtest::Projekt) {
+    let proj = kxtest::Projekt::mehrzweckhalle(&format!("agents-{tag}"));
+    let mut w = Workspace::open(proj.path());
     w.ai.agents = Store::default();
     w.ai.store_path = None;
-    w
+    (w, proj)
 }
 
 #[test]
 fn the_pointer_follows_the_tool_calls_of_a_working_agent() {
-    let mut w = open_copy("pointer");
+    let (mut w, _p) = open_copy("pointer");
     let sid = w.ai_session_for(1).unwrap();
-    w.ai.sessions[0].ctx_page = 12;
+    w.ai.sessions[0].ctx_page = 102;
     assert!(w.ai_snapshot().pointers.is_empty(), "ohne Werkzeug kein Zeiger");
     // lesen bewegt den Zeiger nicht
-    w.ai_tool(sid, "get_page", &json!({"page": 12})).unwrap();
+    w.ai_tool(sid, "get_page", &json!({"page": 102})).unwrap();
     assert!(w.ai.sessions[0].pointer.steps.is_empty());
     // setzen: Blatt, Rahmen um das Symbol, Punkt der Einfügestelle
     let sym = w.book.search("schütz -11", false, 3).first().unwrap().id.clone();
@@ -358,7 +342,7 @@ fn the_pointer_follows_the_tool_calls_of_a_working_agent() {
     assert_eq!(p.steps.iter().map(|s| s.tool.as_str()).collect::<Vec<_>>(), ["place_symbol", "draw_wire", "add_text"]);
     assert!(p.steps.windows(2).all(|w| w[1].seq == w[0].seq + 1));
     let place = &p.steps[0];
-    assert_eq!((place.page, place.point), (12, [300.0, 400.0]));
+    assert_eq!((place.page, place.point), (102, [300.0, 400.0]));
     assert!(place.rect[0] < 300.0 && place.rect[2] > 300.0 && place.rect[1] < place.rect[3], "Rahmen des Symbols: {:?}", place.rect);
     let wire = &p.steps[1];
     assert_eq!(wire.path.len(), 3);
@@ -378,9 +362,9 @@ fn the_pointer_follows_the_tool_calls_of_a_working_agent() {
 
 #[test]
 fn the_pointer_marks_deleted_and_moved_objects() {
-    let mut w = open_copy("pointer-del");
+    let (mut w, _p) = open_copy("pointer-del");
     let sid = w.ai_session_for(1).unwrap();
-    w.ai.sessions[0].ctx_page = 12;
+    w.ai.sessions[0].ctx_page = 102;
     let sym = w.book.search("schütz -11", false, 3).first().unwrap().id.clone();
     let (v, _) = w.ai_tool(sid, "place_symbol", &json!({"symbol_id": sym, "x": 300, "y": 400})).unwrap();
     let h = v["handle"].as_u64().unwrap();

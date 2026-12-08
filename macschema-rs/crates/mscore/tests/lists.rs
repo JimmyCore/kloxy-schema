@@ -4,28 +4,9 @@ use mscore::lists::{self, RevEdit};
 use mscore::{CommandOut, InputEv, Workspace};
 use std::path::{Path, PathBuf};
 
-fn copy_dir(src: &Path, dst: &Path) {
-    std::fs::create_dir_all(dst).unwrap();
-    for e in std::fs::read_dir(src).unwrap() {
-        let e = e.unwrap();
-        let to = dst.join(e.file_name());
-        if e.file_type().unwrap().is_dir() {
-            copy_dir(&e.path(), &to);
-        } else {
-            std::fs::copy(e.path(), to).unwrap();
-        }
-    }
-}
-
-/// Arbeitskopie von Schema_A3.ewf in einem frischen Ordner.
-fn work_copy(tag: &str) -> PathBuf {
-    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/Schema_A3.ewf");
-    assert!(src.is_dir(), "Beispielprojekt fehlt: {}", src.display());
-    let dir = std::env::temp_dir().join(format!("mscore-lists-{tag}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let dst = dir.join("Schema_A3.ewf");
-    copy_dir(&src, &dst);
-    dst
+/// Arbeitskopie von Schema_A3 (fremd, T4 offen: Fachtests auf die Mehrzweckhalle); als `proj` halten, beim Drop wird sie gelöscht.
+fn work_copy(tag: &str) -> kxtest::Projekt {
+    kxtest::Projekt::schema_a3(&format!("lists-{tag}"))
 }
 
 #[allow(dead_code)]
@@ -33,10 +14,11 @@ fn ev(kind: &str, page: i64, x: f64, y: f64) -> InputEv {
     InputEv { kind: kind.into(), page, x, y, tol: 3.0, shift: false, alt: false, ctrl: false }
 }
 
-fn open(tag: &str) -> Workspace {
-    let w = Workspace::open(&work_copy(tag));
+fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
+    let proj = work_copy(tag);
+    let w = Workspace::open(proj.path());
     assert!(w.is_open(), "{:?}", w.error);
-    w
+    (w, proj)
 }
 
 fn pages(w: &Workspace) -> Vec<i64> {
@@ -66,7 +48,7 @@ fn field_texts(w: &Workspace, page: i64) -> Vec<String> {
 
 #[test]
 fn revisions_start_new_refresh_release() {
-    let mut w = open("rev");
+    let (mut w, _p) = open("rev");
     let info = w.revisions();
     assert!(info.available && !info.tracking && info.revisions.is_empty());
     // Neue Revision ohne laufende Verwaltung: Fehler
@@ -139,7 +121,7 @@ fn revisions_start_new_refresh_release() {
 
 #[test]
 fn revisions_second_revision_edit_and_reopen() {
-    let mut w = open("rev2");
+    let (mut w, _p) = open("rev2");
     w.rev_start().unwrap();
     w.rev_new("Erste", Some("2026-01-05"), Some("AW")).unwrap();
     edit_page(&mut w, 12, "Erste Änderung");
@@ -184,7 +166,7 @@ fn revisions_second_revision_edit_and_reopen() {
 
 #[test]
 fn revisions_number_scheme_and_settings() {
-    let mut w = open("rev-set");
+    let (mut w, _p) = open("rev-set");
     w.rev_start().unwrap();
     let mut st = w.revisions().settings;
     st.scheme = "numbers".into();
@@ -207,7 +189,7 @@ fn revisions_number_scheme_and_settings() {
 
 #[test]
 fn revisions_write_fields_on_demand() {
-    let mut w = open("rev-fields");
+    let (mut w, _p) = open("rev-fields");
     w.rev_start().unwrap();
     w.rev_new("Feldtest", Some("2026-03-04"), Some("andrin.witschi")).unwrap();
     edit_page(&mut w, 12, "Feld");
@@ -226,7 +208,7 @@ fn revisions_write_fields_on_demand() {
 
 #[test]
 fn revision_command_wraps_the_functions() {
-    let mut w = open("rev-cmd");
+    let (mut w, _p) = open("rev-cmd");
     let r = lists::revision(&mut w, None);
     assert!(r.ok && r.message.contains("noch nicht"), "{}", r.message);
     let r = lists::revision(&mut w, Some("neu;text=Per Befehl;datum=2026-05-06;name=KI"));
@@ -254,7 +236,7 @@ fn list_kinds_and_overview() {
     for id in ["inhalt", "stueck", "klemmen", "kabel", "schrank", "geraete", "eingabe", "bauteile"] {
         assert!(kinds.iter().any(|k| k.id == id), "{id}");
     }
-    let w = open("lists");
+    let (w, _p) = open("lists");
     let ov = w.list_overview();
     let kind_of = |p: i64| ov.sheets.iter().find(|s| s.page == p).map(|s| s.kind.clone());
     assert_eq!(kind_of(2).as_deref(), Some("inhalt"));
@@ -279,7 +261,7 @@ fn list_kinds_and_overview() {
 
 #[test]
 fn list_data_and_csv() {
-    let mut w = open("list-data");
+    let (mut w, _p) = open("list-data");
     let dev = w.list_data("geraete").unwrap();
     assert_eq!(dev.headers[0], "Kennzeichen");
     assert!(dev.rows.len() > 10 && dev.rows.iter().all(|r| r.len() == dev.headers.len()));
@@ -314,7 +296,7 @@ fn list_data_and_csv() {
 
 #[test]
 fn table_sheet_is_written_replaced_and_undone() {
-    let mut w = open("table");
+    let (mut w, _p) = open("table");
     let before_pages = pages(&w);
     let before = all_bytes(&mut w);
     let o = w.list_write("geraete").unwrap();
@@ -351,7 +333,7 @@ fn table_sheet_is_written_replaced_and_undone() {
 
 #[test]
 fn list_sheet_is_added_continues_and_undone() {
-    let mut w = open("list-add");
+    let (mut w, _p) = open("list-add");
     let before_pages = pages(&w);
     let before = all_bytes(&mut w);
     // Stückliste noch einmal: neues Blatt, die Liste beginnt hinter den 40 Zeilen des ersten
@@ -371,7 +353,8 @@ fn list_sheet_is_added_continues_and_undone() {
     assert_eq!(before, all_bytes(&mut w));
     assert!(!w.flags().can_undo, "ein Schritt");
     // mit eigener Nummer und Titel, Vorlage aus dem Beispielprojekt
-    let tpl = work_copy("list-tpl");
+    let proj = work_copy("list-tpl");
+    let tpl = proj.path().to_path_buf();
     let o = w.list_add_sheet("kabel", Some(30), Some("Kabel Teil 2"), Some(&tpl)).unwrap();
     assert_eq!(o.page, 30);
     assert_eq!(w.session.as_ref().unwrap().page_list().iter().find(|p| p.0 == 30).unwrap().1, "Kabel Teil 2");
@@ -392,7 +375,7 @@ fn list_sheet_is_added_continues_and_undone() {
 
 #[test]
 fn list_templates_found_for_every_family() {
-    let w = open("list-tpl2");
+    let (w, _p) = open("list-tpl2");
     for fam in ["Pge", "Stk", "Kle", "Kab"] {
         assert!(!w.list_templates(fam).is_empty(), "{fam}");
     }
@@ -400,7 +383,7 @@ fn list_templates_found_for_every_family() {
 
 #[test]
 fn list_rebuild_follows_the_project_and_is_quiet_when_current() {
-    let mut w = open("list-rebuild");
+    let (mut w, _p) = open("list-rebuild");
     // EWF zeigt den Klemmenplan in der Reihenfolge des Einfügens: so ist das Beispielprojekt aktuell
     w.list_set_terminal_order(true).unwrap();
     let (n, ov) = w.list_rebuild().unwrap();

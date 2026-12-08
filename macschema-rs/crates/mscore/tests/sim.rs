@@ -1,36 +1,17 @@
 //! Tests von „Schema einschalten“ und „Bereich prüfen“ (Modul `sim`). Arbeitet nur mit einer Kopie des Beispielprojekts.
 
 use mscore::{exec, exec_arg, Workspace};
-use std::path::{Path, PathBuf};
 
-fn copy_dir(src: &Path, dst: &Path) {
-    std::fs::create_dir_all(dst).unwrap();
-    for e in std::fs::read_dir(src).unwrap() {
-        let e = e.unwrap();
-        let to = dst.join(e.file_name());
-        if e.file_type().unwrap().is_dir() {
-            copy_dir(&e.path(), &to);
-        } else {
-            std::fs::copy(e.path(), to).unwrap();
-        }
-    }
+/// Arbeitskopie von Schema_A3 (fremd, T4 offen: Fachtests auf die Mehrzweckhalle); als `proj` halten, beim Drop wird sie gelöscht.
+fn work_copy(tag: &str) -> kxtest::Projekt {
+    kxtest::Projekt::schema_a3(&format!("sim-{tag}"))
 }
 
-/// Arbeitskopie von Schema_A3.ewf in einem frischen Ordner.
-fn work_copy(tag: &str) -> PathBuf {
-    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/Schema_A3.ewf");
-    assert!(src.is_dir(), "Beispielprojekt fehlt: {}", src.display());
-    let dir = std::env::temp_dir().join(format!("mscore-sim-{tag}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let dst = dir.join("Schema_A3.ewf");
-    copy_dir(&src, &dst);
-    dst
-}
-
-fn open(tag: &str) -> Workspace {
-    let w = Workspace::open(&work_copy(tag));
+fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
+    let proj = work_copy(tag);
+    let w = Workspace::open(proj.path());
     assert!(w.is_open(), "{:?}", w.error);
-    w
+    (w, proj)
 }
 
 const ELEKTRO: [i64; 5] = [10, 11, 12, 13, 15];
@@ -49,7 +30,7 @@ fn devices(w: &mut Workspace) -> Vec<mscore::sim::SimDevice> {
 
 #[test]
 fn switching_on_colours_wires_by_potential() {
-    let mut w = open("colour");
+    let (mut w, _p) = open("colour");
     // aus: nichts zu färben
     let v = w.sim_view().unwrap();
     assert!(!v.on && v.pages.is_empty());
@@ -78,7 +59,7 @@ fn switching_on_colours_wires_by_potential() {
 
 #[test]
 fn operating_devices_changes_the_potentials_and_reset_restores_them() {
-    let mut w = open("operate");
+    let (mut w, _p) = open("operate");
     w.sim_set(true).unwrap();
     let idle = w.sim_view().unwrap();
     let devs = devices(&mut w);
@@ -113,7 +94,7 @@ fn operating_devices_changes_the_potentials_and_reset_restores_them() {
 
 #[test]
 fn forced_contacts_and_selector_switch_and_coils() {
-    let mut w = open("force");
+    let (mut w, _p) = open("force");
     w.sim_set(true).unwrap();
     // Kontakt von Hand umschalten (Alt+Klick) und zurück
     let r = w.sim_operate(msformat::devices::placement_id(80), 12, true).unwrap();
@@ -135,7 +116,7 @@ fn forced_contacts_and_selector_switch_and_coils() {
 
 #[test]
 fn pointer_click_operates_a_device_or_shows_the_potential_over_all_sheets() {
-    let mut w = open("pointer");
+    let (mut w, _p) = open("pointer");
     // ausgeschaltet: ein Klick tut nichts
     let r = w.sim_pointer(12, 100.0, 100.0, 5.0, false).unwrap();
     assert!(!r.handled);
@@ -215,7 +196,7 @@ fn pointer_click_operates_a_device_or_shows_the_potential_over_all_sheets() {
 
 #[test]
 fn area_of_the_selection_lists_the_devices_inside() {
-    let mut w = open("area");
+    let (mut w, _p) = open("area");
     // ohne Auswahl kein Bereich
     assert!(w.sim_area_of_selection().is_none());
     w.sim_set(true).unwrap();
@@ -240,7 +221,7 @@ fn area_of_the_selection_lists_the_devices_inside() {
 
 #[test]
 fn commands_toggle_the_simulation_and_the_view_follows_edits() {
-    let mut w = open("cmds");
+    let (mut w, _p) = open("cmds");
     let r = exec(&mut w, "sim.toggle");
     assert!(r.ok && w.sim_on(), "{}", r.message);
     let r = exec_arg(&mut w, "sim.toggle", Some("ein"));

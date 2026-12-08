@@ -4,33 +4,16 @@ use mscore::ai::agents::Store;
 use mscore::versions::VerKind;
 use mscore::{exec, exec_arg, Workspace};
 use serde_json::json;
-use std::path::{Path, PathBuf};
 
-fn copy_dir(src: &Path, dst: &Path) {
-    std::fs::create_dir_all(dst).unwrap();
-    for e in std::fs::read_dir(src).unwrap() {
-        let e = e.unwrap();
-        let to = dst.join(e.file_name());
-        if e.file_type().unwrap().is_dir() {
-            copy_dir(&e.path(), &to);
-        } else {
-            std::fs::copy(e.path(), to).unwrap();
-        }
-    }
-}
-
-fn open_copy(tag: &str) -> (Workspace, PathBuf) {
-    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/Schema_A3.ewf");
-    let dir: PathBuf = std::env::temp_dir().join(format!("mscore-versionen-{tag}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let dst = dir.join("Schema_A3.ewf");
-    copy_dir(&src, &dst);
-    let mut w = Workspace::open(&dst);
+/// Kern auf einer Arbeitskopie der Mehrzweckhalle Nord; die Kopie verschwindet mit dem `Projekt`.
+fn open_copy(tag: &str) -> (Workspace, kxtest::Projekt) {
+    let p = kxtest::Projekt::mehrzweckhalle(&format!("versionen-{tag}"));
+    let mut w = Workspace::open(p.path());
     assert!(w.is_open(), "{:?}", w.error);
     w.ai.agents = Store::default();
     w.ai.store_path = None;
     w.ai.tasks_dir = None;
-    (w, dir)
+    (w, p)
 }
 
 fn free_page(w: &Workspace) -> i64 {
@@ -50,7 +33,7 @@ fn put_kit(w: &mut Workspace, page: i64, x: i32) {
 
 #[test]
 fn festhalten_zurueckholen_und_zweig() {
-    let (mut w, dir) = open_copy("baum");
+    let (mut w, _p) = open_copy("baum");
     assert!(w.versions().available);
     assert!(w.versions().rows.is_empty());
     let page = free_page(&w);
@@ -105,12 +88,11 @@ fn festhalten_zurueckholen_und_zweig() {
     let auto = w.versions().rows.into_iter().find(|r| r.kind == VerKind::Auto).expect("Sicherungsversion");
     w.ver_restore(&auto.id).unwrap();
     assert_eq!(count(&w, page), n_dirty);
-    let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]
 fn verworfener_vorschlag_bleibt_als_zweig() {
-    let (mut w, dir) = open_copy("ki");
+    let (mut w, _p) = open_copy("ki");
     let page = free_page(&w);
     let n0 = count(&w, page);
     let sid = w.ai_new_task(1).unwrap();
@@ -137,5 +119,4 @@ fn verworfener_vorschlag_bleibt_als_zweig() {
     w.ver_restore(&x.id).unwrap();
     assert!(count(&w, page) > n0);
     assert!(exec(&mut w, "file.save").ok);
-    let _ = std::fs::remove_dir_all(dir);
 }
