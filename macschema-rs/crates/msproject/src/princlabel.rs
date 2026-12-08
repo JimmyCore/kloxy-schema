@@ -1,4 +1,4 @@
-//! Text group at a principle symbol (plan `docs/cad-kern-plan.md` E4): the lines beside a pump,
+//! Text group at a principle symbol: the lines beside a pump,
 //! valve or sensor in the principle diagram (AKS, designation, BMK, article) are made from the
 //! aggregate and the electrical device and stay current.
 //!

@@ -1,4 +1,4 @@
-//! Elektro-Typicals (Z2, docs/ki-agenten-konzept.md 9): eine Gruppe in einem Werkzeugaufruf statt Symbol für Symbol.
+//! Elektro-Typicals: eine Gruppe in einem Werkzeugaufruf statt Symbol für Symbol.
 //!
 //! - **Typical** = benanntes Rezept aus Teilen: ein Paket unter den Schienen (`insert.kit`: Schutz, Klemmen, Verbraucher)
 //!   und/oder ein Feldabgang (Klemmen, Kabel, Feldgerät in den Bändern des Firmenstandards). Mitgeliefert sind die

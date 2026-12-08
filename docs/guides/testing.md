@@ -1,0 +1,197 @@
+# Testing
+
+Binding for every session, human or agent, that changes code or tests. This is **how** we test; why, and what is
+still being rebuilt, is in [plans/testing.md](../plans/testing.md).
+
+A test has three jobs: it proves a function does what it should, it fails loudly when it no longer does, and the next
+agent finds it before writing a second one. A test that checks nothing, skips silently or cannot be found does more
+harm than good.
+
+## 1. Workflow
+
+### Before writing
+
+1. **Search whether the test exists.** Search for the command, tool or function, not a file name:
+   `rg -l "dev.aux|fn aux_" macschema-rs/crates/*/tests macschema-rs/crates/*/src`. Extend an existing test of the
+   same function instead of adding one next to it.
+2. **Pick the lowest layer that can show it.** A rule in the model (`kxmodel`) before `msformat::Session` before
+   `mscore::Workspace`. An in-memory unit test runs in milliseconds, a test through the whole core in seconds.
+3. **Pick the place** (section 3).
+
+### While working
+
+- `powershell -ExecutionPolicy Bypass -File macschema-rs\tools\check.ps1 -Crate <crate>` (level 1, under 1 min).
+  Several crates with commas: `-Crate msformat,msproject`. Never enough for a commit: dependent crates do not run.
+- Single tests by hand only with an own, empty `APPDATA` (section 4.5).
+
+### Before every commit
+
+- `check.ps1` without switches (level 2, about 3–4 min): formatting, Clippy, all tests, TypeScript, UI tests, docs.
+- Only "Alles bestanden." means done. Red is red, even if the failure seems "not mine": find the cause, tell the user,
+  do not commit.
+- A test that flickers under load (timing) is rerun alone and named in the report. It is not set to `#[ignore]` and
+  its expectation is not weakened to get green.
+
+### Before merging into main
+
+- `check.ps1 -Tief` (level 3): level 2 plus the deep probes `tief_…`.
+- Read the output. Only then, in a **separate** command, `git merge --ff-only <branch>` in the main folder. Never chain
+  check and merge in one command.
+
+### After touching a test file
+
+- The ratchets (section 6) count old patterns. Whoever touches a file converts it and **lowers the limit** in
+  `crates/kxtest/tests/sperrklinke.rs` to the new count. It may never rise.
+
+## 2. Kinds of tests
+
+| Kind | Where | Data | Runs |
+|---|---|---|---|
+| Unit | in the source file `#[cfg(test)] mod tests`, or next to it `<module>_tests.rs` (in `src/`) | built in memory | levels 1–3 |
+| Domain (integration) | `crates/<crate>/tests/<topic>.rs` | Mehrzweckhalle Nord or a sheet in memory | levels 1–3 |
+| AI tool | with the tools (`msproject/src/agent_tools_tests.rs`, `mscore/tests/ai_<topic>.rs`) | Mehrzweckhalle Nord (required) | levels 1–3 |
+| EWF compatibility | `crates/msformat/tests/` (corpus, read and write byte-exact) | `vendor/`, `Schema_A3` | levels 1–3 |
+| Ratchet | `msformat/tests/raw_access.rs`, `kxtest/tests/sperrklinke.rs`, architecture tests | source code | levels 1–3 |
+| Deep probe | name `tief_…`, `#[ignore = "tief: <what and how long>"]` | grids, all sheets, all wires | level 3 only |
+| Tool for humans | `#[ignore = "<reason>"]` **without** `tief_` | real customer schematic, keychain, company folder | never automatically |
+
+A test over 5 s is either a domain test (make it faster: fewer sheets, smaller sheet, shared fixture) or a deep probe.
+Level 2 stays under 4 min.
+
+## 3. Where a new test goes
+
+**By function, never by origin.** The file is named after what it checks: `insert.rs`, `clipboard.rs`, `articles.rs`,
+`plc.rs`, `terms.rs`.
+
+New files named after a work round, review, date or stage are forbidden. Older ones still exist: `bugjagd.rs`,
+`review3.rs`, `review_fixes2.rs`, `review_zeichnen.rs`, `hardening_t8.rs`, `nachlauf_danach.rs`, `vorausrechnen.rs`
+(mscore) and `loop1.rs`–`loop5.rs`, `lists2.rs` (msformat). They will be split by function (stage TEST-T3). **Add
+nothing there.** Whoever changes a test in them moves it to the file of its topic.
+
+A fixed bug gets its test with the function that was wrong (a paste bug in `clipboard.rs`), with one sentence about
+the bug in a comment. The place does not depend on the round in which it was found.
+
+If no file exists for the topic, create one named after it: lower case, one term of the function (`terminals.rs`, not
+`terminals_fixes.rs` or `review4.rs`).
+
+Target (TEST-T3, open): one test binary per crate `crates/<crate>/tests/it/main.rs` with modules by area. Until then:
+one file per topic in `tests/`.
+
+## 4. Data
+
+### 4.1 Domain tests on the own sample project
+
+Domain logic and AI tools are tested on **Mehrzweckhalle Nord**, as a working copy through `kxtest`:
+
+```rust
+let p = kxtest::Projekt::mehrzweckhalle("move"); // copy in temp, removed on drop
+let mut w = mscore::Workspace::open(p.path());
+let _firm = mscore::projdata::CompanyDirHere::enter(p.firma()); // only if the test needs a company folder
+```
+
+`msproject` has `testutil::sample(name)` and `testutil::open_sample(name)` (sheet 102 loaded).
+
+| Sheet | Content |
+|---|---|
+| 1 | cover sheet |
+| 100 | principle diagram (plant L01, location TZ01), linked to the sensors `-104R2/R4` |
+| 101 | supply: `-101X1`, `-101Q1`, `-101F2`, `-101T2` |
+| 102 | fan power section: contactors `-102Q2/Q4/Q6` (MKon_Q), terminals `-102X2`, motors `-102M2/M4/M6` |
+| 103 | PLC station `-103A2` |
+| 104 | field devices: terminals `-104X2/X4`, cables `-104W2/W4`, sensors `-104R2/R4` |
+| 105 | safety chain |
+
+Header: tags by path (`bmk bks…`), plant L01, location TZ01.
+
+**The original stays unchanged.** It is the sample of recordings and website. If a test needs something it lacks
+(contact mirror, auxiliary switch, cabinet, terminal plan, list sheet), the test builds it on its copy with the app's
+own commands, or works on a new sheet of the copy.
+
+### 4.2 Foreign data
+
+- `Schema_A3` only for EWF compatibility in `msformat`. Domain tests still using it are legacy (ratchet "foreign
+  data", stage TEST-T4). No new domain test on `Schema_A3`.
+- `vendor/` (public download, symbol libraries) only through `kxtest::vendor("…")`.
+- The customer schematic never in tests, test data or output.
+
+### 4.3 Missing data is an error
+
+A missing file makes the test fail loudly. `kxtest::mehrzweckhalle()`, `kxtest::vendor(…)` and `kxtest::require(…)` do
+that with restore instructions ([test-data.md](test-data.md)). Forbidden:
+
+```rust
+let Some(dir) = find_data() else { return };   // counts as passed and checks nothing
+if !path.exists() { return; }
+```
+
+### 4.4 Temp and company folders
+
+- Own folders only through `kxtest::Temp::new(tag)` or `kxtest::Projekt`. No own `copy_dir`, no hand-made
+  `std::env::temp_dir().join(…)`. Hold the copy as `_p`, not `_`, or it is deleted at once. A helper that opens a
+  `Workspace` returns the `Projekt` too: `fn open(tag) -> (Workspace, kxtest::Projekt)`.
+- Company folder only through `CompanyDirHere::enter(dir)`, never `set_company_dir` (global, breaks parallel tests).
+- Build large shared fixtures (e.g. the PLC library) once per test binary and only read them (`shared_firm()` in
+  `plc.rs`). Creating files is expensive on Windows.
+- `KXTEST_BEHALTEN=1` keeps the copies for inspection.
+
+### 4.5 User profile
+
+Tests never run with the real `APPDATA`. `check.ps1` gives every test binary its own empty profile. Running
+`cargo test` by hand, set one first:
+
+```powershell
+$env:APPDATA = "$env:TEMP\kx-profil-$PID"; New-Item -ItemType Directory -Force $env:APPDATA | Out-Null
+cargo test -p mscore --test clipboard
+```
+
+A running app for testing gets its own `APPDATA` and `WEBVIEW2_USER_DATA_FOLDER`.
+
+## 5. Writing a test
+
+- **One claim per test.** The name states it as a sentence in `snake_case`: `pasting_twice_offsets_the_second_copy`,
+  not `test_paste_2`.
+- **Ids, not positions and numbers.** Find devices through the model (tag, role) and keep working with ids
+  (`select_ids`, `ElementId`). No fixed object positions ("object 154", "sym 76"), no guessed coordinates. Derive
+  coordinates for mouse tests from the model (pin, device frame).
+  ```rust
+  let m = s.model(102);
+  let q2 = m.devices.iter().find(|d| d.tag().trim_start_matches('-') == "102Q2").expect("contactor -102Q2");
+  w.select_ids(102, [q2.symbol]);
+  ```
+- **Check the effect through operations.** What a change did is told by `Session::begin`/`changes` and `kxmodel::op`,
+  not by comparing object counts.
+- **Undo belongs to it.** A command that changes the project is one step, and after `edit.undo` the state is equal
+  again (compare the sheet bytes).
+- **Test the rejection.** For every command and AI tool also the rejected case, with its domain message.
+- **AI tools** are called through the registry and the app's path (`run_logged`, or the helper `Fx` in
+  `agent_tools_tests.rs`), not the inner function. Every tool has a test on Mehrzweckhalle Nord.
+- **No `thread::sleep`.** Wait for a state, with a deadline. Test time windows (e.g. arrow keys merging into one undo
+  step) with injected time where possible. Many tests run at once under load.
+- **Messages in `assert!`** say what was expected and show the value: `assert!(r.ok, "{}", r.message)`.
+- **Output is no check.** `println!` for measuring is fine but never replaces an `assert!`.
+
+## 6. Ratchets
+
+Numbers that may only fall. If one rises, the check is red.
+
+| What | Where | Counts |
+|---|---|---|
+| Raw access to EWF objects outside `msformat` | `msformat/tests/raw_access.rs` | `raw_get`, `raw_nums` … and EWF terms (CLAUDE.md, "Code") |
+| Silent skips in tests | `kxtest/tests/sperrklinke.rs`, `SILENT` | `else { return }`, `if !…exists() { return }` |
+| Own `copy_dir` | there, `COPY_DIR` | `fn copy_dir` in test files |
+| Global company folder | there, `COMPANY_GLOBAL` | `set_company_dir` in tests |
+| Foreign data | there, `FOREIGN_FILES` | test files outside `msformat` that open `Schema_A3` |
+| References in comments | `tools/docs.mjs` | plan names, stages, docs paths and dates in comments: 0 |
+
+A new file contains none of these patterns. Whoever lowers a limit writes the new number into the constant.
+
+## 7. Check tool
+
+- The entry point is always `macschema-rs\tools\check.ps1`. No own full run with `cargo test --workspace`: it runs
+  sequentially, with the real profile and without the test data check.
+- The runner starts test binaries in parallel, slowest first. Times per binary are in `target\check-zeiten.json`.
+- Before every test run `check.ps1` checks that the test data exists (`vendor/` with content, `Schema_A3`,
+  Mehrzweckhalle). If it is missing: restore it ([test-data.md](test-data.md)), never adapt the tests.
+- In a worktree, `vendor/` and `Schema_A3` link to the main folder. Remove a worktree only with
+  `worktree.ps1 -Name … -Entfernen` (CLAUDE.md, "Git").
+- The AI benchmark (`tools\messlatte.ps1`) is no test. It costs money and runs only on request.

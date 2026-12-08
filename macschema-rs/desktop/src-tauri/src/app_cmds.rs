@@ -260,7 +260,7 @@ pub fn implemented() -> Vec<&'static str> {
 }
 
 /// Zeichenliste eines Blatts als ArrayBuffer; die letzten 8 Byte sind die Rechenzeit (µs, u64). Gerechnet wird
-/// ausserhalb des Kern-Threads auf einer Lese-Kopie (Tempo-Plan P2), die Zeichenliste geht danach in seinen
+/// ausserhalb des Kern-Threads auf einer Lese-Kopie, die Zeichenliste geht danach in seinen
 /// Zwischenspeicher.
 #[tauri::command]
 pub async fn page(core: State<'_, CoreHandle>, num: i64) -> Result<Response, String> {
@@ -280,7 +280,7 @@ pub async fn take_follow(core: State<'_, CoreHandle>) -> Result<Option<mscore::F
 
 #[tauri::command]
 /// Eingabe des Zeigers. `have`: Nummer der letzten Antwort, die die Oberfläche hat; unveränderte grosse Felder kommen
-/// dann leer (`mscore::draw::wire::InputWire`, Tempo-Plan P5).
+/// dann leer (`mscore::draw::wire::InputWire`).
 pub async fn input(core: State<'_, CoreHandle>, ev: InputEv, have: Option<u64>) -> Result<mscore::wire::InputWire, String> {
     core.call(move |c| c.input_wire(ev, have.unwrap_or(0))).await
 }

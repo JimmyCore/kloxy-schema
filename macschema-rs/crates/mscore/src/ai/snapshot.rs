@@ -104,7 +104,7 @@ pub struct AiSnapshot {
     pub sessions: Vec<SessionInfo>,
     /// Liste „Aufträge“ des geöffneten Projekts (geladene und gespeicherte), neueste zuerst
     pub tasks: Vec<super::tasks::TaskSummary>,
-    /// Tagessumme und Tagesgrenze über alle Aufträge (K4)
+    /// Tagessumme und Tagesgrenze über alle Aufträge
     pub day: super::day::DayInfo,
     /// Einstellung „Benachrichtigen, wenn ein Auftrag fertig ist oder etwas braucht“
     pub notify: bool,

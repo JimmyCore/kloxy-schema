@@ -1,4 +1,4 @@
-//! Tests des Leitungswerkzeugs von Etappe 4: die Marken der Vorschau sind genau das, was der Klick tut (Verbindungspunkte,
+//! Tests des Leitungswerkzeugs: die Marken der Vorschau sind genau das, was der Klick tut (Verbindungspunkte,
 //! Ende am Anschluss, Kreuzungen), Rückschritt, Doppelklick, Fortsetzen mit dem Stil der bestehenden Leitung und der Hover.
 
 use super::linetool::LineMark;

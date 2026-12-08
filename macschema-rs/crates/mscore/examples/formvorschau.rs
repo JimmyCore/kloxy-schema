@@ -1,4 +1,4 @@
-//! Vorschau der eigenen Blattformulare (Etappe 4): setzt jede Variante auf eine Kopie des Lüftungs-Demos und schreibt
+//! Vorschau der eigenen Blattformulare: setzt jede Variante auf eine Kopie des Lüftungs-Demos und schreibt
 //! je Variante ein PDF der Blätter 100 und 101, dazu die Formulare selbst als `.ewp`.
 //! `cargo run -p mscore --example formvorschau -- <Ausgabeordner>`
 use msproject::forms::{build, bytes, Division, FormSpec, TitleStyle};

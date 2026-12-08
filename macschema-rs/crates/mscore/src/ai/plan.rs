@@ -1,4 +1,4 @@
-//! Plan des Leiters (Plan A3): Der Agent schreibt zu Beginn mit `make_plan` einen kurzen Plan, der im Chat
+//! Plan des Leiters: Der Agent schreibt zu Beginn mit `make_plan` einen kurzen Plan, der im Chat
 //! steht, und hakt Schritte mit `plan_step` ab. Der Plan ändert nichts am Dokument; er macht die Arbeit des
 //! Agenten für den Nutzer sichtbar und zeigt am Ende, was offen blieb.
 

@@ -1,0 +1,35 @@
+---
+id: TEMPO
+title: Smooth on large schematics
+status: ready
+---
+
+## Goal
+
+Input never waits, in both formats. Speed comes from the shared layers (model, index, derived data, rendering), never
+from the format. Measured on the reference schematic (173 sheets) and a generated 500-sheet project.
+
+| Budget | Target |
+|---|---|
+| Longest input block after a change | < 16 ms |
+| Release to new picture | < 30 ms |
+| Follow-up work after a change | < 16 ms, < 50 ms with 500 sheets |
+| Pointer to answer, p95 | < 4 ms |
+| Open until usable | < 1 s |
+| Saving | in the background, input never blocked |
+
+## Stages
+
+| Id | Stage | Done when | Status |
+|---|---|---|---|
+| TEMPO-P0 | Measurement in the repository: replay of real input, timing of core commands, budget test on a generated 500-sheet project | baseline reproducible; budget test in `check.ps1` | open |
+| TEMPO-P1 | Project index instead of searching all sheets | navigator after a change < 30 ms | done |
+| TEMPO-P2 | Input never waits: readers on a published read copy in workers, sheet images beside the core | input block < 16 ms while navigator, checks and export run | done |
+| TEMPO-P3 | Answer on release without follow-up work | release to new picture < 30 ms | done |
+| TEMPO-P4 | Compute only what changed: nets, sheet facts, findings per sheet revision | follow-up < 16 ms on the reference | done |
+| TEMPO-P5 | Lean bridge: binary input channel, answers with changed parts only | pointer to answer p95 < 4 ms | done |
+| TEMPO-P6 | Open and save: read sheets in parallel, model on first access, save changed sheets in the background | open < 1 s; saving never blocks | open |
+
+## Notes
+
+Whether the budget test fails the check: [open decision](../decisions/2026-12-05-hard-performance-budget.md).

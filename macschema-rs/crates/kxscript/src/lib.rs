@@ -1,4 +1,4 @@
-//! Skripte der KI (Etappe E4, `docs/kloxy-engine-plan.md` 3.5): Ein Agent schreibt ein kurzes TypeScript-Skript gegen
+//! Skripte der KI: Ein Agent schreibt ein kurzes TypeScript-Skript gegen
 //! die Werkzeuge, statt jedes einzeln über das Modell aufzurufen; Schleifen über Blätter, Bedingungen und
 //! Zwischenergebnisse laufen im Skript. Hier fallen die Typen weg (oxc), und QuickJS führt es aus.
 //!

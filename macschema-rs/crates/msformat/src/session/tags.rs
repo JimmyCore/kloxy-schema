@@ -45,7 +45,7 @@ impl Session {
         }
     }
 
-    /// Like [`Session::set_device_type`] with the place in the object list (freshly placed objects, until E2.3).
+    /// Like [`Session::set_device_type`] with the place in the object list (freshly placed objects, until).
     pub fn set_device_type_slots(&mut self, num: i64, idx: usize, typ: &str) {
         let typ = typ.trim().to_string();
         let Some(doc) = self.doc(num) else { return };

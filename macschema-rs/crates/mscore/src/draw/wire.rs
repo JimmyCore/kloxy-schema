@@ -14,7 +14,7 @@ use msformat::doc::PageHeader;
 use msformat::draw::{Color, Fill, Item, Prim, P};
 use serde::Serialize;
 
-/// Antwort auf eine Eingabe für die Brücke (Tempo-Plan P5): grosse Felder, die sich seit der letzten Antwort nicht
+/// Antwort auf eine Eingabe für die Brücke: grosse Felder, die sich seit der letzten Antwort nicht
 /// geändert haben (Auswahl, Anhaltspunkte, Griffe, beim Ziehen die versteckten Objekte), kommen leer und stehen in
 /// `same`; die Oberfläche (`core.input` in `ipc.ts`) setzt sie aus ihrer letzten Antwort ein. Beim Ziehen eines Blocks
 /// sind das 8,6 statt 1,5 kB je Bewegung. Weggelassen wird nur, wenn die Oberfläche die letzte Antwort hat (`have`).

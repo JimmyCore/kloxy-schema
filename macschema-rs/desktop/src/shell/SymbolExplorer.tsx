@@ -1,7 +1,7 @@
 // Symbol-Explorer: linke Spalte, Reiter „Symbole“. Oben Favoriten und Zuletzt verwendet, dann die Fachgruppen (Motoren und
 // Antriebe, Schutz …, `msproject::symgroups`, Plan S8.1): darin zuerst die Symbole der eigenen Bibliotheken, die fremden
 // (Grundsymbole …) zugeklappt je Bibliothek. Ganz unten „Bibliotheken“: die Ablage (Bibliothek › Gruppe › Untergruppe) zum
-// Ausgeben und Einlesen. Das Suchfeld fragt die Suche des Kerns (`symbols_find`, dieselbe wie Einfg, Wähler und KI, S8.2):
+// Ausgeben und Einlesen. Das Suchfeld fragt die Suche des Kerns (`symbols_find`, dieselbe wie Einfg, Wähler und KI):
 // Treffer nach Fachgruppe, eigene zuerst, fremde und andere Blattart zugeklappt am Ende.
 // Klick oder Enter stellt das Symbol-Werkzeug scharf (wie der Symbol-Wähler), Ziehen aufs Blatt setzt das Symbol dort: dabei
 // gilt der Plan des Symbol-Werkzeugs (`tool.place`, `place_plan`), die Vorschau unter dem Zeiger ist also das, was gesetzt wird.
@@ -116,7 +116,7 @@ async function arm(id: string) {
   void loadSymbol(id).then((d) => store.get().tool === "place" && view.sheet?.seedGhost(id, d?.items ?? null));
 }
 
-/** Artikel setzen (Plan S8.5): sein Symbol hängt am Zeiger, das Gerät bekommt Typ und Anschlussnamen
+/** Artikel setzen: sein Symbol hängt am Zeiger, das Gerät bekommt Typ und Anschlussnamen
  * (`tool.place.article`, wie «Setzen» im Reiter Artikel). Ohne Symbol sagt die Statuszeile warum. */
 export async function armArticle(a: ArtHit) {
   if (!a.symbol) {
@@ -662,7 +662,7 @@ export function SymbolExplorer() {
   };
 
   /** Rechtsklick auf ein Symbol: Setzen, Favorit, Im Projekt suchen, Bearbeiten, Kopie in die Firmenbibliothek, für eine
-   *  Rolle verwenden (nur eine eigene Fassung des Symbols einer Rolle, Plan 3.1). */
+   * Rolle verwenden (nur eine eigene Fassung des Symbols einer Rolle). */
   const menuOnSym = (ev: React.MouseEvent, r: Extract<Row, { t: "sym" }>) => {
     ev.preventDefault();
     hideHover();

@@ -97,7 +97,7 @@ pub struct KProject {
     /// Pfadregel: Kabel fortlaufend lassen (sonst nach Pfad wie Geräte, `290W5`)
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub tag_cables_serial: bool,
-    /// SPS-Hardware: Stationen, Module in Steckplätzen, Kanalbelegung (`msplc`, docs/sps-plan.md)
+    /// SPS-Hardware: Stationen, Module in Steckplätzen, Kanalbelegung (`msplc`)
     #[serde(default, skip_serializing_if = "msplc::PlcProject::is_empty")]
     pub plc: msplc::PlcProject,
     /// Klemmenplan in der Reihenfolge des Einfügens (wie EWF) statt nach Leiste und Nummer

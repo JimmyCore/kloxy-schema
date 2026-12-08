@@ -234,7 +234,7 @@ fn company_dir_switch_is_global() {
 }
 
 /// Eigener Firmenordner je Thread: gilt nur, solange die Marke lebt, geschachtelt, und andere Threads sehen ihn nicht.
-/// Damit laufen Tests mit eigenem Firmenordner gleichzeitig (Testplan T2).
+/// Damit laufen Tests mit eigenem Firmenordner gleichzeitig.
 #[test]
 fn company_dir_here_is_per_thread_and_ends_with_the_mark() {
     let t = kxtest::Temp::new("firma-hier");

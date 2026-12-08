@@ -1,4 +1,4 @@
-//! Geräteverzeichnis eines EWF-Projekts (Regel M3): Kennzeichen (`KENNZEICHEN`, `Ken i`) werden Geräte,
+//! Geräteverzeichnis eines EWF-Projekts: Kennzeichen (`KENNZEICHEN`, `Ken i`) werden Geräte,
 //! Symboldatensätze (`SYMBOLS`, `Sym i`) ihre Darstellungen. Was EWF dazu wissen muss (Schlüssel `ken`, `sym`, `abb`,
 //! `que`, `lage`, `pge` …), steht nur hier; die Fachlogik fragt `kxmodel::Devices`.
 

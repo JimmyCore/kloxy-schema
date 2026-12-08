@@ -1,7 +1,7 @@
-//! Messlatte der KI mit echtem Modell (Etappe E0, `docs/kloxy-engine-plan.md`): jeder Auftrag aus `aufgaben.rs` auf
+//! Messlatte der KI mit echtem Modell: jeder Auftrag aus `aufgaben.rs` auf
 //! einer frischen Kopie des Beispielprojekts, an den Hauptagenten im Modus «Automatisch», wie ihn die Zentrale startet.
 //! Gemessen werden Runden, Werkzeugaufrufe, Fehler, Rückfragen, Token, Kosten, Zeit und ob das Ergebnis die Prüfungen
-//! besteht. Ergebnis als Markdown und JSON nach `docs/messlatte/`, Verläufe in den Arbeitsordner.
+//! besteht. Ergebnis als Markdown und JSON nach `docs/benchmarks/`, Verläufe in den Arbeitsordner.
 //!
 //! Nutzt die KI-Anbieter und Schlüssel des Nutzers (echtes Profil), schreibt aber nichts hinein: Agenten sind die
 //! mitgelieferten, Aufträge und Tageskosten liegen im Arbeitsordner.
@@ -70,7 +70,7 @@ fn args() -> Args {
         limit: get("--grenze").and_then(|v| v.parse().ok()).unwrap_or(3.0),
         max_cost: get("--max-kosten").and_then(|v| v.parse().ok()).unwrap_or(15.0),
         stand: get("--stand").unwrap_or_else(|| "ohne Angabe".into()),
-        out: get("--ausgabe").map(PathBuf::from).unwrap_or_else(|| root.join("docs").join("messlatte")),
+        out: get("--ausgabe").map(PathBuf::from).unwrap_or_else(|| root.join("docs").join("benchmarks")),
         work: get("--arbeit").map(PathBuf::from).unwrap_or_else(|| root.join("macschema-rs").join("target").join("messlatte")),
     }
 }

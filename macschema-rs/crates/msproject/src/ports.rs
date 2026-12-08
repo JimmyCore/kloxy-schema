@@ -1,4 +1,4 @@
-//! Port names of principle symbols (plan `docs/cad-kern-plan.md` C6, E4): which connection point of a
+//! Port names of principle symbols: which connection point of a
 //! symbol is "Saug", which "Druck", "A", "B", "AB" …
 //!
 //! EWF's `sPnt` (pipe/duct connection point of an HVAC symbol) has a position but no text. The

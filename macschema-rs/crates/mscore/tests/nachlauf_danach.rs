@@ -1,4 +1,4 @@
-//! Nachlauf nach dem Loslassen (Tempo-Plan P3, `docs/tempo-plan.md`): die Antwort auf das Loslassen kommt ohne Nachlauf,
+//! Nachlauf nach dem Loslassen: die Antwort auf das Loslassen kommt ohne Nachlauf,
 //! der Kern holt ihn nach. Steht er noch aus, läuft er vor dem nächsten Klick oder Befehl, nicht vor Bewegungen, und
 //! bleibt im Rückgängig-Schritt seiner Änderung. Am Beispielprojekt: Kennzeichen nach Pfad, -101Q1 wandert in Pfad 2.
 

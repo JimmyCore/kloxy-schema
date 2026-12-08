@@ -1,4 +1,4 @@
-//! Symbolsuche (Plan `docs/symbolbibliothek-plan.md` 3.4, S8.2): eine Logik für den Symbol-Explorer, das Schnelleinfügen
+//! Symbolsuche: eine Logik für den Symbol-Explorer, das Schnelleinfügen
 //! am Zeiger (Einfg), den Symbol-Wähler und das Werkzeug `search_symbols` der KI.
 //!
 //! - **Alle Wörter müssen passen**, jedes über das Beste aus: Kennung, Name (ganz, Wortanfang, irgendwo), eigene

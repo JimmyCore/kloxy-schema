@@ -7,7 +7,7 @@
 //! (`KProject::controllers`) und dessen Anschlüsse wie `DI3`, `AO2`, `E4` heissen; die E/A-Liste entsteht aus der
 //! Verdrahtung. `io_module` pflegt diese Muster (anlegen, ändern, entfernen); `io_assign` zeichnet die Leitung vom
 //! freien Kanal zum Gerät. Eigene Modulartikel mit Kanalliste und der Kanalspiegel am Modul brauchen die Referenzdatei
-//! R9 (Format `MMod_D`, docs/cad-kern-plan.md) und sind nicht enthalten.
+//! R9 (Format `MMod_D`) und sind nicht enthalten.
 //!
 //! Änderungen am Schema sind ein Rückgängig-Schritt (bei Fehler zurückgerollt, bei 0 Änderungen weggenommen). Änderungen
 //! nur an der Projektdatei (Sidecar `<Name>.schemagpt.json`) sind kein Schritt, werden aber sofort gespeichert.

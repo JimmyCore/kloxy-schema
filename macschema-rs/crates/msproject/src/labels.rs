@@ -1,4 +1,4 @@
-//! Label templates ("Beschriftungsvorlagen", plan `docs/cad-kern-plan.md` E/C3): per kind of symbol,
+//! Label templates ("Beschriftungsvorlagen", plan E/C3): per kind of symbol,
 //! which text stands in which free field, made from the device's properties
 //! (`{aggregat.name}`, `{artikel.bezeichnung}`, `{geraet.aks}` …).
 //!

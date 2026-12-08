@@ -1,4 +1,4 @@
-//! K3 (docs/ki-agenten-konzept.md 5): Unteraufträge (`run_agents`), Bereiche, ein gemeinsamer Vorschlag, Warten auf
+//! Unteraufträge (`run_agents`), Bereiche, ein gemeinsamer Vorschlag, Warten auf
 //! Schreibrecht. Anfragen gehen an einen Mini-Server auf 127.0.0.1, der nacheinander feste Antworten gibt.
 
 use msai::{AiConfig, ProviderConfig, ProviderKind};

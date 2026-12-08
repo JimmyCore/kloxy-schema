@@ -1,4 +1,4 @@
-//! `mscore`: der Editor-Kern ohne Oberfläche (docs/tauri-umbau-plan.md, T1/T2).
+//! `mscore`: der Editor-Kern ohne Oberfläche.
 //!
 //! Ein Kern besitzt Dokument, Auswahl, Rückgängig und Werkzeug-Zustand. Oberflächen (Tauri, Tests, später
 //! die KI) schicken Eingaben und Befehle und bekommen Zeichenlisten, Überlagerungen und Meldungen zurück.

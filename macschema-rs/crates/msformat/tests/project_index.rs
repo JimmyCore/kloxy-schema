@@ -1,4 +1,4 @@
-//! Der Projekt-Index (Tempo-Plan P1, `docs/tempo-plan.md`) gibt dieselben Antworten wie die Suche über alle Blätter, die
+//! Der Projekt-Index gibt dieselben Antworten wie die Suche über alle Blätter, die
 //! er ersetzt: das Blatt eines Symbols und die Texte seines Geräts. Die Suche ist hier in einem Durchgang nachgebildet
 //! (erstes Blatt in Projektreihenfolge, erstes Objekt auf dem Blatt).
 

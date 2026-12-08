@@ -115,7 +115,7 @@ export class SheetController {
   onRefreshed: (changed: number[], gen: number) => void = () => {};
   /** Blatt-Tab: zeigt jetzt dieses Blatt (Sprung, Bild ab) */
   onOnly: (num: number) => void = () => {};
-  /** alle Blätter des Projekts; ein Blatt-Tab zeigt davon nur `only` (docs/tabs-plan.md) */
+  /** alle Blätter des Projekts; ein Blatt-Tab zeigt davon nur `only` */
   catalog: PageInfo[] = [];
   only: number | null = null;
   onAskText: () => void = () => {};

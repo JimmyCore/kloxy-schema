@@ -1,4 +1,4 @@
-//! Gemeinsame Testhilfe (Testplan T2, `docs/test-plan.md` Abschnitt 2.3).
+//! Gemeinsame Testhilfe.
 //!
 //! * Testdaten finden: [`mehrzweckhalle`], [`schema_a3`], [`vendor`]. Fehlen sie, bricht der Test **laut** ab und sagt,
 //!   wie man sie wiederherstellt. Ein Test, der bei fehlenden Daten still zurückkehrt, gilt als bestanden und prüft
@@ -26,11 +26,7 @@ pub fn repo() -> PathBuf {
 /// Datei oder Ordner muss da sein (ein Ordner mit Inhalt), sonst bricht der Test mit einer Anleitung ab.
 pub fn require(path: PathBuf, what: &str) -> PathBuf {
     let ok = if path.is_dir() { std::fs::read_dir(&path).map(|mut r| r.next().is_some()).unwrap_or(false) } else { path.is_file() };
-    assert!(
-        ok,
-        "Testdaten fehlen: {what}\n  erwartet: {}\n  Wiederherstellen: docs/test-plan.md, Abschnitt 5 «Testdaten wiederherstellen».\n  Ein Test kehrt bei fehlenden Daten nicht still zurück.",
-        path.display()
-    );
+    assert!(ok, "Testdaten fehlen: {what}\n  erwartet: {}\n  Wiederherstellen: docs/guides/test-data.md.\n  Ein Test kehrt bei fehlenden Daten nicht still zurück.", path.display());
     path
 }
 

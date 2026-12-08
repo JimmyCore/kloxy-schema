@@ -1,106 +1,114 @@
-# kloxy.ai: Regeln für alle Sitzungen
+# kloxy.ai: rules for every session
 
-Elektroschema-Editor mit KI-Agenten (Gebäudeautomation). Code in `macschema-rs/` (`kloxy-rs/` ist eine Verknüpfung
-auf denselben Ordner, nur ein Pfad verwenden). Pläne in `docs/`, Schichten in `macschema-rs/ARCHITEKTUR.md`, Zielbild
-der Engine in `docs/kloxy-engine-plan.md`. Mit dem Nutzer Deutsch (Schweiz, ohne ß).
+Electrical schematic editor with AI agents (building automation). Code in `macschema-rs/` (`kloxy-rs/` is a junction
+to the same folder; use one path only). Layers in [`docs/reference/architecture.md`](docs/reference/architecture.md). What is being built and what is
+decided: [`docs/STATUS.md`](docs/STATUS.md), rules for docs: [`docs/README.md`](docs/README.md).
+
+## Language
+
+- Everything developed is **English**: identifiers, comments, tests, commit messages, docs, this file.
+- UI texts and messages to the user are German (Swiss, no ß). Talk to the user in German (Swiss, no ß).
+- Existing German code is converted gradually: when you edit a file, convert its comments. No mass renames.
+
+## Comments
+
+- Short and plain: say what the code does and why, if that is not obvious. One line is often enough.
+- Never refer to plans, stages, rule numbers, docs files, dates, reviews or who asked for it. That belongs in the
+  commit message. `tools/docs.mjs` (in `check.ps1`) rejects such references.
+
+## Docs
+
+- git is the log. Plans in `docs/plans/` (one per initiative, stage table, no progress notes), decisions in
+  `docs/decisions/` (one file each, never edited except to mark them superseded), guides and reference next to them.
+- Write only to the plan of your own branch; add decisions as new files. After changing plans or decisions run
+  `node macschema-rs/tools/docs.mjs --write` (regenerates `docs/STATUS.md`).
+- When a plan is done, set `status: done` and `git mv` it to `docs/archive/` with the merge. Do not read the archive
+  unless a plan or decision links to it.
 
 ## Git
 
-- Repository lokal, Hauptzweig `main`. `main` ist immer grün: nichts committen, das `tools/check.ps1` nicht besteht.
-- **Im Hauptordner nie den Zweig wechseln**: dort arbeiten andere Sitzungen und läuft die App des Nutzers. Grössere
-  Umbauten (Etappen) in einem eigenen Arbeitsbaum: `powershell -ExecutionPolicy Bypass -File macschema-rs\tools\worktree.ps1 -Name e1-modell`.
-- **Arbeitsbaum nur mit `worktree.ps1 -Name … -Entfernen` abbauen, nie mit `git worktree remove`**: Der Arbeitsbaum
-  hängt `vendor/`, Testdaten und `node_modules` des Hauptordners als Verknüpfung ein, und git löscht unter Windows deren
-  Inhalt im Hauptordner mit (am 4.12.2026 ist so `vendor/` verloren gegangen).
-- **Nur eigene Dateien stagen** (`git add <pfade>`), nie `git add -A` oder `git add .` im Hauptordner: andere Sitzungen
-  arbeiten parallel im selben Ordner. Vor dem Commit `git diff --cached --stat` ansehen.
-- Ein Commit je fertigem, geprüftem Schritt. Nachricht deutsch: erste Zeile was, danach warum.
-- Nie ins Repository: `vendor/` und `Schema_A3` (Straumann/MacSchema), das Kundenschema auf dem Desktop, Schlüssel,
-  Mediendateien. Die `.gitignore` regelt das; nicht umgehen. `website/` hat ein eigenes Repository.
+- Local repository, main branch `main`. `main` is always green: commit nothing that fails `tools/check.ps1`.
+- **Never switch branches in the main folder**: other sessions work there and the user's app runs from it. Larger work
+  in its own worktree: `powershell -ExecutionPolicy Bypass -File macschema-rs\tools\worktree.ps1 -Name <name>`.
+- **Remove a worktree only with `worktree.ps1 -Name … -Entfernen`, never with `git worktree remove`**: the worktree
+  links `vendor/`, test data and `node_modules` of the main folder, and git on Windows deletes their content in the
+  main folder too.
+- **Stage only your own files** (`git add <paths>`), never `git add -A` or `git add .` in the main folder: other
+  sessions work in parallel in the same folder. Check `git diff --cached --stat` before committing.
+- One commit per finished, checked step. Message in English: first line what, then why, then measurements and findings.
+- Never in the repository: `vendor/` and `Schema_A3` (third-party), the customer schematic on the desktop, keys, media
+  files. `.gitignore` handles this; do not work around it. `website/` has its own repository.
 
-## Prüfen
+## Checking
 
-- `powershell -ExecutionPolicy Bypass -File macschema-rs\tools\check.ps1` in Stufen (`docs/test-plan.md`):
-  während der Arbeit `-Crate msproject` (nur diese Crates, unter 1 min); vor jedem Commit ohne Schalter (Formatierung,
-  Clippy, alle Tests, TypeScript, ~3 min); vor dem Merge nach main `-Tief` (dazu die tiefen Proben `tief_…`).
-  `-Schnell` ohne Tests. Erst wenn die Stufe vor dem Commit durchläuft, ist etwas fertig.
-- **Wer Tests schreibt oder ändert, liest zuerst `docs/test-regeln.md`** (verbindlich: Ablauf, Testarten, wohin ein
-  Test gehört, Daten, Sperrklinken). Kurz: vorher suchen, ob es den Test gibt; Datei nach Funktion, nie nach Runde
-  (`review…`, `bugjagd`, `loop…` nichts Neues); Fachtests auf der Mehrzweckhalle über
-  `kxtest::Projekt::mehrzweckhalle(tag)` (als `_p` halten), `Schema_A3` nur für die EWF-Kompatibilität in `msformat`;
-  fehlende Daten laut, nie still überspringen; Firmenordner nur mit `CompanyDirHere::enter`; über 5 s ist `tief_…`;
-  angefasste Dateien umstellen und die Grenzen in `kxtest/tests/sperrklinke.rs` senken.
-- Tests und Proben laufen nie mit dem echten `APPDATA` des Nutzers (check.ps1 setzt ein leeres Profil). Eine laufende
-  App zum Testen bekommt eigenes `APPDATA` und `WEBVIEW2_USER_DATA_FOLDER`.
-- Messlatte der KI (Etappe E0): `tools\messlatte.ps1` führt feste Aufträge mit echtem Modell aus und schreibt Runden,
-  Kosten und Befunde nach `docs/messlatte/`. Kostet Geld: nur auf Wunsch oder nach einer Etappe laufen lassen.
+- `powershell -ExecutionPolicy Bypass -File macschema-rs\tools\check.ps1` in levels ([`docs/guides/testing.md`](docs/guides/testing.md)):
+  while working `-Crate msproject` (only these crates, under 1 min); before every commit without switches
+  (formatting, Clippy, docs, all tests, TypeScript, about 3 min); before merging into main `-Tief` (plus the deep
+  probes `tief_…`). `-Schnell` without tests. Something is done only when the pre-commit level passes.
+- Tests: missing test data is an error, never skip silently; raster probes and "all sheets" are named `tief_…` with
+  `#[ignore = "tief: …"]`; a test over 5 s is either a domain test (make it faster) or a deep probe. Before adding a
+  test, search whether one exists.
+- Test helper `kxtest` (dev-dependency): `kxtest::Projekt::mehrzweckhalle(tag)` as a working copy (hold it as `_p`),
+  `kxtest::vendor(…)` fails loudly when data is missing. Own company folder only with
+  `mscore::projdata::CompanyDirHere::enter(dir)`, never `set_company_dir` in tests. The ratchet
+  `kxtest/tests/sperrklinke.rs` counts silent skips and own `copy_dir`: convert test files you touch.
+- Tests and probes never run with the user's real `APPDATA` (check.ps1 sets an empty profile). A running app for
+  testing gets its own `APPDATA` and `WEBVIEW2_USER_DATA_FOLDER`.
+- AI benchmark: `tools\messlatte.ps1` runs fixed tasks with a real model and writes rounds, cost and findings to
+  `docs/benchmarks/`. It costs money: only on request or after a stage.
 
 ## Code
 
-- Abhängigkeiten zeigen nur nach unten (`ARCHITEKTUR.md`). `msformat` bleibt byte-genau kompatibel mit EWF.
-- **Fachlogik liest das Modell, nicht die Rohzeilen** (Etappe E1): `session.model(page)` (zwischengespeichert) oder
-  `msformat::model::sheet(doc)` liefert ein `kxmodel::Sheet` mit Geräten (Klasse, Anschlüsse, Texte), Leitungen,
-  Verbindungspunkten, freien Texten, Listen, Formular und `what(obj)` je Objekt. Die Rohzugriffe auf ein EWF-Objekt
-  heissen `raw_get`, `raw_nums`, `raw_int`, `raw_kind`, `raw_set_nums` und gehören nach `msformat`; ausserhalb sind
-  sie verboten (`msformat/tests/raw_access.rs`). Fehlt dem Modell etwas, das Modell ergänzen (`kxmodel`,
-  `msformat/src/model.rs`). Ebendort zwei Zahlen, die nur sinken dürfen: Umrechnungen Listenplatz/Kennung (`eid(m)`,
-  `slot_in(m)`, `sym()`, `dev()`, `slot_of_handle`, `handle_at`) und EWF-Begriffe ausserhalb `msformat` (`KindCode`,
+- Dependencies point down only ([`docs/reference/architecture.md`](docs/reference/architecture.md)). `msformat` stays byte-exact compatible with EWF.
+- **Domain logic reads the model, not raw lines.** `session.model(page)` (cached) or `msformat::model::sheet(doc)`
+  gives a `kxmodel::Sheet` with devices (class, pins, texts), wires, junctions, free texts, lists, form and `what(obj)`
+  per object. Raw access to an EWF object (`raw_get`, `raw_nums`, `raw_int`, `raw_kind`, `raw_set_nums`) belongs in
+  `msformat`; elsewhere it is forbidden (`msformat/tests/raw_access.rs`). If the model lacks something, extend it
+  (`kxmodel`, `msformat/src/model.rs`). Two counts there may only fall: conversions list position/id (`eid(m)`,
+  `slot_in(m)`, `sym()`, `dev()`, `slot_of_handle`, `handle_at`) and EWF terms outside `msformat` (`KindCode`,
   `kind_name`, `field_kind` …).
-- **Kennungen sind fest, Plätze nicht** (Etappe E2): Eine `ElementId` bleibt dem Element, solange das Blatt offen ist,
-  auch wenn davor gelöscht oder eingefügt wird; der Platz in der Objektliste verschiebt sich. Neue Werkzeuge führen
-  Kennungen, Handles der KI sind Kennungen (`msformat::model::handle`, `from_handle`). Zeichenreihenfolge über
-  `Sheet::pos_of`, nie über die Ordnung der Kennungen. Die Auswahl (`Workspace::selection`) hält Kennungen: setzen mit
-  `select_ids`, lesen mit `sel_ids()` (`select`/`sel()` mit Plätzen nur in Tests). Schreibwege der `Session` nehmen
-  `ElementId`; `place_symbol`, `paste`, `swap_symbol` und alle `add_…` liefern die Kennungen des Neuen, `next_id` und
-  `added_since` sagen, was ein Ablauf neu gesetzt hat. Die Fassungen `…_slots` gibt es nur noch für Tests und sie zählen
-  in der Sperrklinke; auch Netze, Befunde und Leitungspläne (`WireEdit`) führen Kennungen. Was zur Oberfläche geht (Zeichnung, Auswahl, Befunde, Treffer),
-  sind Kennungen; die Oberfläche schickt sie unverändert zurück (`obj=`, `ids=`, `objekt=`, gelesen mit `obj_of`).
-- **Was eine Änderung getan hat, sagen Operationen** (Etappe E2.3): `kxmodel::op` (`Op`, `Change`, `diff`, `count`,
-  `lines`) und `msformat::session::Tx` (`Session::begin`, `changes`, `new_from`, `rollback`). Nichts zählt Neues,
-  Gelöschtes oder Geändertes selbst mit und nichts erkennt Neues an Plätzen; der Vorschlag der KI ist eine offene `Tx`.
-  Rückgängig-Schritte halten `msformat::session::Delta` (nur was sich geändert hat, nach Kennungen); ein neuer Weg,
-  den Stand der Sitzung zu ändern, muss in `Snapshot` und `Delta` vorkommen, sonst nimmt Rückgängig ihn nicht mit.
-- **Regeln an einer Stelle** (Etappe E2.3c-2): `msproject::rules::check` vergleicht nach jedem Schritt den Stand davor
-  (`msformat::session::Before`) mit dem jetzigen und lehnt mit einer Fachmeldung ab. Die Maus prüft über
-  `exec_arg`/`input` (`Workspace::rule_guard`, `enforce`, nur wenn ein neuer Schritt entstand), die KI je Werkzeug in
-  `run_logged`; der ganze Schritt geht zurück. Eine neue Regel gehört dorthin, nicht in einzelne Werkzeuge.
-- **Vorschlag neben der Arbeit des Nutzers** (Etappe E2.3c-3): Der Vorschlag hält je Werkzeug der KI ein `Delta`
-  (`Proposal::ai`, aufgezeichnet in `run_logged`; der Schritt des Nutzers pausiert darum, `pause_step`/`resume_step`).
-  `Delta::revert`/`apply` führen zusammen (`msformat::session::merge`): nur die eigene Änderung, was ein anderer seither
-  tat, bleibt; was beide änderten, bleibt wie jetzt und wird gezählt. Verwerfen und Rückgängig laufen so. Bei offenem
-  Vorschlag warten nur Speichern und Befehle für das ganze Projekt (Geltung `Scope::Project` im Befehlsregister
-  `mscore::commands::COMMANDS`).
-- **Leiter sind Elemente** (Etappe E2.4, Regel M4): `Sheet::conductors` (Stücke, Verlauf, Enden `kxmodel::End`:
-  Anschluss, Verbindungspunkt, Durchgang, Stoss, auf Leitung ohne Punkt, frei) und `Sheet::nets` (`net_of`,
-  `conductor_of`, `conductors_at`). Bei EWF liest `msformat::session::nets::conductors` sie aus der Geometrie, nach
-  denselben Regeln wie die Netze; `msformat/tests/conductors.rs` vergleicht beide. Was eine Leitung verbindet, aus den
-  Enden lesen, nicht aus Abständen zwischen Punkten.
-- **Werkzeuge und Befehle stehen in Registern** (Etappe E3): ein Werkzeug der KI in `msproject::agent_tools::tools()`
-  (auf dem Schema) oder `mscore::ai::register::tools()` (Laufzeit), mit getipptem Argument (`serde` + `schemars`,
-  Feldkommentare sind die Beschreibung fürs Modell), Recht, Wort und Team; ein Befehl in `mscore::commands::COMMANDS`
-  (Geltung, Aufrufer, Freigabe für die KI) und, wenn er im Menü steht, in `registry.ts`. Keine Namenslisten daneben.
-- **Skripte der KI** (Etappe E4): `run_script` führt TypeScript aus (`kxscript`: oxc entfernt die Typen, QuickJS
-  führt aus, Zeit-, Speicher- und Aufrufgrenze). Jedes Werkzeug mit `Reach::Sheet` ist darin `kx.<name>(args)` und geht
-  über `run_ruled` (Modus, Bereich, Regeln); das Skript ist ein Schritt des Vorschlags, ein Abbruch nimmt alles zurück.
-  Zeichenwerkzeuge wirken auf dem Blatt des Auftrags; auf ein anderes bestehendes Blatt wechselt `open_page`.
-  Ein neues Werkzeug, das sofort ausserhalb des Vorschlags schreibt (Datei, Bibliothek, Artikelstamm), bekommt
-  `.reach(Reach::Lasting)`. Die Typdatei `docs/kloxy.d.ts` entsteht aus den Registern
-  (`KX_TYPEN_SCHREIBEN=1 cargo test -p mscore --test ai_script`).
-- Ein Blatt nur über `doc_mut` oder `msformat::doc::edit_doc` ändern (zählt den Stand für den Zwischenspeicher weiter).
-- Typen statt Text: keine neuen Argumente als `schlüssel=wert`, keine Objektart als Zeichenkette.
-- Eine Logik je Funktion: Menübefehl, Agenten-Werkzeug und Typical rufen denselben Code.
-- Jede neue Funktion hat einen Test; Werkzeuge der KI zusätzlich einen am Beispielprojekt
-  `marketing/demo-aufnahmen/projekt/stand-3/Mehrzweckhalle_Nord.ewf` (eigenes Projekt, darf gezeigt werden).
-- Formatierung `cargo fmt` (`rustfmt.toml`: Breite 200).
+- **Ids are stable, positions are not.** An `ElementId` stays with its element while the sheet is open, even when
+  things before it are deleted or inserted. New tools carry ids; AI handles are ids (`msformat::model::handle`,
+  `from_handle`). Drawing order through `Sheet::pos_of`, never through the order of ids. The selection
+  (`Workspace::selection`) holds ids: set with `select_ids`, read with `sel_ids()` (`select`/`sel()` with positions only
+  in tests). `Session` write paths take `ElementId`; `place_symbol`, `paste`, `swap_symbol` and all `add_…` return the
+  ids of what is new; `next_id` and `added_since` tell what a sequence added. The `…_slots` variants exist only for
+  tests and count in the ratchet; nets, findings and wire plans (`WireEdit`) carry ids too. What goes to the UI
+  (drawing, selection, findings, hits) are ids; the UI sends them back unchanged (`obj=`, `ids=`, `objekt=`, read with
+  `obj_of`).
+- **Operations say what a change did.** `kxmodel::op` (`Op`, `Change`, `diff`, `count`, `lines`) and
+  `msformat::session::Tx` (`Session::begin`, `changes`, `new_from`, `rollback`). Nothing counts new, deleted or changed
+  things by itself, and nothing detects new things by position; the AI proposal is an open `Tx`. Undo steps hold a
+  `msformat::session::Delta` (only what changed, by id); a new way to change session state must appear in `Snapshot`
+  and `Delta`, or undo misses it.
+- **Rules in one place.** `msproject::rules::check` compares the state before a step (`msformat::session::Before`)
+  with the current one and rejects with a domain message. Mouse input is checked through `exec_arg`/`input`
+  (`Workspace::rule_guard`, `enforce`, only when a new step was created), the AI per tool in `run_logged`; the whole
+  step is rolled back. A new rule goes there, not into single tools.
+- **AI proposal next to the user's work.** The proposal holds one `Delta` per AI tool (`Proposal::ai`, recorded in
+  `run_logged`; the user's step pauses around it, `pause_step`/`resume_step`). `Delta::revert`/`apply` merge
+  (`msformat::session::merge`): only the own change; what someone else did since stays; what both changed stays as it
+  is now and is counted. Discard and undo work this way. While a proposal is open only saving and project-wide commands
+  wait (`PROJECT_WIDE` in `commands.rs`).
+- **Conductors are elements.** `Sheet::conductors` (pieces, route, ends `kxmodel::End`: pin, junction, pass-through,
+  butt joint, on a wire without junction, free) and `Sheet::nets` (`net_of`, `conductor_of`, `conductors_at`). For EWF,
+  `msformat::session::nets::conductors` reads them from the geometry with the same rules as the nets;
+  `msformat/tests/conductors.rs` compares both. Read what a wire connects from its ends, not from distances.
+- Change a sheet only through `doc_mut` or `msformat::doc::edit_doc` (bumps the revision for the cache).
+- Types, not text: no new arguments as `key=value`, no object kind as a string.
+- One logic per function: menu command, agent tool and typical call the same code.
+- Every new function has a test; AI tools also one on the sample project
+  `marketing/demo-aufnahmen/projekt/stand-3/Mehrzweckhalle_Nord.ewf` (own project, may be shown).
+- Formatting `cargo fmt` (`rustfmt.toml`: width 200).
 
-## Daten
+## Data
 
-- Das Kundenschema (`Desktop\wetransfer_schema_…\2601-01 2454.ewf`) nur als Kopie im Scratchpad bearbeiten, nie
-  zeigen, nie in Aufnahmen, Website oder externe Dienste. `Schema_A3` nie in Aufnahmen.
-- Aufträge des Nutzers liegen in `%APPDATA%\SchemaGPT\auftraege\` (Feld `conversation` = alle Werkzeugaufrufe):
-  gute Quelle, um Fehler der Agenten nachzuvollziehen. Nur lesen.
+- Edit the customer schematic (`Desktop\wetransfer_schema_…\2601-01 2454.ewf`) only as a copy in the scratchpad; never
+  show it, never use it in recordings, website or external services. Never show `Schema_A3` in recordings.
+- The user's AI tasks are in `%APPDATA%\SchemaGPT\auftraege\` (field `conversation` = all tool calls): a good source to
+  trace agent errors. Read only.
 
-## Bauen
+## Building
 
-- Release: in `macschema-rs\desktop` `npx tauri build` (ergibt `target\release\kloxy.exe` und das MSI). Vorher
-  prüfen, ob `kloxy` (früher `msdesk`) läuft; die laufende App des Nutzers nicht ohne Rückfrage beenden.
+- Release: in `macschema-rs\desktop` run `npx tauri build` (gives `target\release\kloxy.exe` and the MSI). First check
+  whether `kloxy` (formerly `msdesk`) is running; do not close the user's running app without asking.

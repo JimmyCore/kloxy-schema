@@ -1,0 +1,19 @@
+---
+id: DAY
+title: Everyday use of the CAD
+status: ready
+---
+
+## Goal
+
+The app works in daily drawing: typical workflows run without friction, the libraries have what they need, and the
+known rule gaps are closed. Priority: [everyday use first](../decisions/2026-12-08-everyday-use-first.md).
+
+## Stages
+
+| Id | Stage | Done when | Status |
+|---|---|---|---|
+| DAY-1 | Play through typical workflows in a separate app instance and fix what sticks: sheet, typical, field feeder, connect, terminals, lists, AI task | each workflow runs without workaround | open |
+| DAY-2 | Library gaps: emergency stop symbol, smoke detector with pins | both placeable and connectable | open |
+| DAY-3 | Existing ETX terminals to the company standard | [decision](../decisions/2026-12-08-terminals-to-company-standard.md) taken and built | open |
+| DAY-4 | Missing rules: field device above the terminal line, wire without end (with exceptions while drawing) | both rejected for mouse and AI | open |

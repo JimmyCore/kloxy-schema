@@ -1,4 +1,4 @@
-//! Unteraufträge und Schreibrecht (K3, docs/ki-agenten-konzept.md 5).
+//! Unteraufträge und Schreibrecht.
 //!
 //! - **`run_agents`**: Ein Agent mit dem Recht „Unteraufträge vergeben“ (der Leiter) startet 1–4 andere Agenten als
 //!   Unteraufträge. Er hält an (Karte „wartet auf Unteraufträge“), bis alle fertig sind, und bekommt dann ihre Berichte und

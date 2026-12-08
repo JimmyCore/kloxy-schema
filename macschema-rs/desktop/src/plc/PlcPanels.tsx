@@ -1,4 +1,4 @@
-// SPS-Reiter (docs/sps-plan.md): Steuerung (Stationen, Steckplätze, Kanäle), SPS-Katalog (Herstellermodule suchen und
+// SPS-Reiter: Steuerung (Stationen, Steckplätze, Kanäle), SPS-Katalog (Herstellermodule suchen und
 // ziehen), SPS-Datenpunkte (Datenpunkte des Anlagenmodells auf Kanäle ziehen, automatisch belegen), SPS-Prüfung (Befunde).
 // Alles Schreiben geht über den Kern (`plc.*`): er lehnt falsche Zuweisungen ab und meldet warum.
 

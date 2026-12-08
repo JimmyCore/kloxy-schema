@@ -1,4 +1,4 @@
-//! Projektweiter Index (Tempo-Plan P1, `docs/tempo-plan.md`): Wo steht eine Darstellung, was zeigt sie, welches Blatt
+//! Projektweiter Index: Wo steht eine Darstellung, was zeigt sie, welches Blatt
 //! zeigt einen Schrank. Ein Nachschlagen statt einer Suche über alle Blätter je Gerät.
 //!
 //! Gebaut aus den Blattmodellen, kennt kein Format: EWF und kloxy haben denselben Index. Wer ihn zwischenspeichert,

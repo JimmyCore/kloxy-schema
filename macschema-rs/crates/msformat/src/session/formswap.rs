@@ -1,4 +1,4 @@
-//! Formular eines Blatts tauschen (Plan `docs/eigenstaendig-durchgaengig-plan.md`, Etappe 4, C2): die gesperrten
+//! Formular eines Blatts tauschen: die gesperrten
 //! Formularobjekte (`…_lck`) werden ersetzt, der Inhalt bleibt, wo er ist. Papier, Rahmen und Pfadeinteilung kommen aus
 //! dem neuen Formular, der Nullpunkt (Raster) bleibt der des Blatts. Ändert sich die Pfadeinteilung, bekommen die Geräte
 //! des Blatts ihre neue Lage (`12.3`); Verweise darauf folgen im Nachlauf.

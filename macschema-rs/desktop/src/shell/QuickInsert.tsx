@@ -111,7 +111,7 @@ function build(q: string, idx: { all: SymEntry[]; byId: Map<string, SymEntry> } 
       for (const h of hs) out.push({ t: "sym", key: `s:${h.id}`, e: idx.byId.get(h.id.toUpperCase())!, via: h.via, variants: h.variants.length });
     }
   }
-  // Artikel (Plan S8.5): «3RV2», «Grundfos»; Enter setzt das Symbol mit Typ und Anschlussnamen
+  // Artikel: «3RV2», «Grundfos»; Enter setzt das Symbol mit Typ und Anschlussnamen
   if (ws.length && arts.length) {
     out.push({ t: "head", key: "h:art", label: `Artikel (${arts.length})` });
     for (const a of arts) out.push({ t: "art", key: `a:${a.source}:${a.typ}`, a });

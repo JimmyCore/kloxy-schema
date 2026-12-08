@@ -1,9 +1,9 @@
-//! Offener KI-Vorschlag: eine offene Transaktion (Etappe E2.3) und das Tor vor dem Übernehmen (neue Befunde).
+//! Offener KI-Vorschlag: eine offene Transaktion und das Tor vor dem Übernehmen (neue Befunde).
 //!
 //! Was der Vorschlag neu gezeichnet, gelöscht und geändert hat, sagen die Operationen der Transaktion
 //! (`msformat::session::Tx::changes`); kein Werkzeug zählt dafür selbst mit.
 //!
-//! Der Vorschlag liegt neben der Arbeit des Nutzers (Etappe E2.3c-3): Je Werkzeug der KI hält er die Änderung
+//! Der Vorschlag liegt neben der Arbeit des Nutzers: Je Werkzeug der KI hält er die Änderung
 //! (`Proposal::ai`, aufgezeichnet um jedes Werkzeug herum). Was der Nutzer dazwischen tut, gehört nicht dazu: Verwerfen
 //! nimmt nur die Änderungen der KI zurück, das Grün und die Zahlen zeigen nur ihre.
 

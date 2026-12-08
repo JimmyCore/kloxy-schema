@@ -1,4 +1,4 @@
-//! Fachgruppen, Symbolsuche und Familien (Plan `docs/symbolbibliothek-plan.md` 3.4, S8.1 bis S8.3) am Beispielprojekt
+//! Fachgruppen, Symbolsuche und Familien am Beispielprojekt
 //! Mehrzweckhalle Nord (eigenes Projekt): der Baum trägt Fachgruppe und Familie je Symbol, die Suche stellt eigene
 //! Symbole vor die Grundsymbole, findet über Synonyme und eigene Suchwörter (Begleitdatei im Firmenordner), zählt
 //! gesetzte Symbole und nennt eine Familie einmal mit ihren Varianten; Tab wechselt am Zeiger die Variante; das
@@ -83,7 +83,7 @@ fn groups_and_search_put_own_symbols_first_and_learn_words() {
     w.book.set_einordnung("FEH001", &Entry::default()).unwrap();
     assert_eq!(w.book.find_symbols("leuchtmelder", None, 1)[0].fach, "melder");
 
-    // Familien (S8.3): Schütz -10/-11 ist ein Eintrag, im Baum mit der ersten Kennung und dem Namen der Variante
+    // Familien: Schütz -10/-11 ist ein Eintrag, im Baum mit der ersten Kennung und dem Namen der Variante
     let t = symtree::tree(&mut w.book);
     let all: Vec<&symtree::TreeSym> = t.libs.iter().flat_map(|l| &l.sectors).flat_map(|s| &s.groups).flat_map(|g| &g.syms).collect();
     let k2 = all.iter().find(|s| s.id == "FEK002").unwrap();
@@ -130,7 +130,7 @@ fn groups_and_search_put_own_symbols_first_and_learn_words() {
     let (v, _) = w.ai_tool(z, "search_symbols", &json!({ "query": "schütz" })).unwrap();
     assert_eq!((v[0]["id"].as_str(), v[0]["family"].as_str()), (Some("FEK001"), Some("Schütz")), "{v}");
     assert_eq!(v[0]["variants"][1], json!({ "id": "FEK002", "variant": "-11" }));
-    // mehrere Begriffe in einem Aufruf (E3.2): je Begriff dieselben ersten Treffer, höchstens 8
+    // mehrere Begriffe in einem Aufruf: je Begriff dieselben ersten Treffer, höchstens 8
     let (v, line) = w.ai_tool(z, "search_symbols", &json!({ "queries": ["Pumpe", "schütz", "pumpe", " "] })).unwrap();
     assert!(line.starts_with("Symbole gesucht: 2 Begriffe"), "{line}");
     let r = v["results"].as_array().unwrap();

@@ -1,4 +1,4 @@
-//! Demo sheet for the company field symbols (C6) with linked texts (C3): writes the company
+//! Demo sheet for the company field symbols with linked texts: writes the company
 //! library into `<company>`, adds sheet 51 to a project copy with an active sensor, an actuator,
 //! a switch and two I/O boxes, wires them, and lets channel texts and labels follow like the editor.
 //!

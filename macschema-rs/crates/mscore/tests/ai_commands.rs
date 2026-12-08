@@ -1,4 +1,4 @@
-//! Z1 (docs/ki-agenten-konzept.md 9.5): Befehle des Programms als Werkzeug der KI (`run_command`). Sie laufen im Vorschlag:
+//! Befehle des Programms als Werkzeug der KI (`run_command`). Sie laufen im Vorschlag:
 //! Übernehmen ist ein Rückgängig-Schritt, Verwerfen stellt alles wieder her. Nur freigegebene Befehle, nur mit Recht.
 
 use kxtest::Projekt;

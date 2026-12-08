@@ -14,7 +14,7 @@ desktop/           Oberfläche: Tauri 2 (src-tauri = Hülle `msdesk`) + Vite/Rea
 ```
 
 Das frühere egui-Programm (`msedit`) ist abgelöst und liegt unverändert in `../archiv/msedit-2026-11-26/`.
-Aufbau und Entscheide: `ARCHITEKTUR.md` und `../docs/tauri-umbau-plan.md`.
+Aufbau und Entscheide: `../docs/reference/architecture.md` und `../docs/decisions/`.
 
 ## Bauen und starten
 
@@ -93,4 +93,4 @@ cargo run --release -p msformat --example rewrite -- "…\0011.ewd"     # Round-
 ```
 
 Prüfstand für die Oberfläche (Entwickler): `kloxy.exe <Projekt> --top --page N` mit WebView2-Debugport 9222, Skripte
-steuern über `window.__sg` (siehe `../docs/tauri-umbau-plan.md`).
+steuern über `window.__sg`.

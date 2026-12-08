@@ -1,4 +1,4 @@
-//! Sheet kind: electrical schematic or principle diagram (plan `docs/cad-kern-plan.md`, E4).
+//! Sheet kind: electrical schematic or principle diagram.
 //!
 //! A principle diagram shows pipes and ducts with symbols that carry no tag. Wires, nets, the
 //! connection check, wire lists and the terminal plan do not apply to it. Whether a sheet is one is

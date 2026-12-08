@@ -1,4 +1,4 @@
-//! Register der Werkzeuge (Etappe E3.1): eine Quelle für Name, Beschreibung, Recht, Argumente und Ausführung.
+//! Register der Werkzeuge: eine Quelle für Name, Beschreibung, Recht, Argumente und Ausführung.
 //!
 //! Die Argumente eines Werkzeugs sind ein Rust-Typ (`serde` zum Lesen, `schemars` für das Schema); die Kommentare der
 //! Felder sind die Beschreibung, die das Modell sieht. Die Werkzeugliste der KI entsteht daraus (`Spec::schema`), nicht
@@ -123,7 +123,7 @@ pub struct Info {
     pub reach: Reach,
 }
 
-/// Wo ein Werkzeug wirkt (Etappe E4: Skripte nehmen nur, was im Vorschlag bleibt).
+/// Wo ein Werkzeug wirkt (Skripte nehmen nur, was im Vorschlag bleibt).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reach {
     /// im Schema, als Teil des Vorschlags: Verwerfen nimmt es zurück (oder es liest nur)

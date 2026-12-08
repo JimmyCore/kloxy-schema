@@ -2,7 +2,7 @@
 //!
 //! Jedes Element trägt seine feste Kennung (`ElementId`); die Darstellung eines Geräts (`Placement`) dazu die Kennungen
 //! ihrer Teile (`members`) und ihre Kennung im Projekt (`PlacementId`), die auch ihre Texte tragen. Welches Gerät sie
-//! zeigt, sagt das Geräteverzeichnis des Projekts (`crate::Devices`, Regel M3).
+//! zeigt, sagt das Geräteverzeichnis des Projekts (`crate::Devices`).
 
 use crate::{Align, Class, ElementId, Field, PageHeader, PlacementId, Rect, Role, P};
 
@@ -273,7 +273,7 @@ pub struct Sheet {
     pub locked_devices: Vec<Placement>,
     pub wires: Vec<Wire>,
     pub junctions: Vec<Junction>,
-    /// Leiter: Züge von Leitungsstücken mit ihren Enden (Regel M4)
+    /// Leiter: Züge von Leitungsstücken mit ihren Enden
     pub conductors: Vec<crate::Conductor>,
     /// Netze: was auf dem Blatt leitend zusammenhängt
     pub nets: Vec<crate::Net>,

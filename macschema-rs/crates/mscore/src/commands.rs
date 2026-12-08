@@ -11,10 +11,10 @@ use msproject::linemode::LineMode;
 use serde::Serialize;
 use std::collections::BTreeSet;
 
-/// Wo ein Befehl wirkt (Etappe E3.3).
+/// Wo ein Befehl wirkt.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub enum Scope {
-    /// auf dem Blatt oder der Auswahl darauf; geht auch neben einem offenen Vorschlag der KI (Etappe E2.3c-3)
+    /// auf dem Blatt oder der Auswahl darauf; geht auch neben einem offenen Vorschlag der KI
     Page,
     /// auf dem ganzen Projekt, der Blattliste oder Projektdaten neben dem Schema, dazu Speichern (es schriebe den
     /// Vorschlag mit): wartet, solange ein Vorschlag der KI offen ist
@@ -89,7 +89,7 @@ impl CommandSpec {
     }
 }
 
-/// Befehle, die der Kern ausführen kann. Alles andere zeigt die Oberfläche als gesperrt mit Etappe.
+/// Befehle, die der Kern ausführen kann. Alles andere zeigt die Oberfläche als gesperrt.
 pub const COMMANDS: &[CommandSpec] = &[
     CommandSpec::project("proj.plant.new"),
     CommandSpec::project("proj.plant.change"),
@@ -315,7 +315,7 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
         return failed(w, "Kein Schema geöffnet.");
     }
     let page = w.sel_page;
-    // Ein offener KI-Vorschlag liegt neben der Arbeit des Nutzers (Etappe E2.3c-3): Zeichnen und Ändern auf den Blättern
+    // Ein offener KI-Vorschlag liegt neben der Arbeit des Nutzers: Zeichnen und Ändern auf den Blättern
     // gehen weiter, Verwerfen nimmt nur die Änderungen der KI zurück. Warten müssen nur Befehle für das ganze Projekt.
     if w.proposal_open() && !w.ai_command && spec.is_some_and(|c| c.scope == Scope::Project) {
         return failed(w, "Erst den Vorschlag der KI übernehmen oder verwerfen.");

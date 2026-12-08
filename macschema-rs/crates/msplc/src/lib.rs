@@ -1,4 +1,4 @@
-//! PLC hardware (layer L1, no UI, no `msformat`). Plan: `docs/sps-plan.md`.
+//! PLC hardware (layer L1, no UI, no `msformat`).
 //!
 //! One data record per manufacturer model is the single source for terminals, channels, signals,
 //! configuration, bus current, addressing and manufacturer rules. Everything else (symbols, lists,

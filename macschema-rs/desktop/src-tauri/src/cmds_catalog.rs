@@ -121,7 +121,7 @@ pub async fn sym_delete(core: State<'_, CoreHandle>, id: String, library: Option
     core.call_r(move |c| symbol_edit::delete_symbol(c, &id, library.as_deref().unwrap_or(""), force)).await
 }
 
-// ---------------------------------------------------------------- Symbole ein- und ausgeben (S7)
+// ---------------------------------------------------------------- Symbole ein- und ausgeben
 
 /// Bibliothek, Sektor, Gruppe oder Symbol als Paket (`.kloxysym`) oder `.ewl`-Ordner ausgeben.
 #[tauri::command]

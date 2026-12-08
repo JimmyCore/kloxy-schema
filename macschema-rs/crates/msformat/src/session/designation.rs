@@ -3,7 +3,7 @@
 //! EWF derives the letter of a tag from the symbol kind (`MKon_K` →
 //! `K`, DIN 40719). Other profiles map the same devices to the letter codes
 //! of IEC/EN 81346-2 (2009 and 2020). The table is a proposal from public
-//! secondary sources (see docs/schema-aufbau-norm.md); the standards
+//! secondary sources; the standards
 //! themselves are not freely available. Check before binding use.
 //!
 //! The tag stays what EWF stores: `Ken txt` = letters + number.

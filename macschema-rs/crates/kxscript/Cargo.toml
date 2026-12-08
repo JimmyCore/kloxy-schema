@@ -1,6 +1,6 @@
 [package]
 name = "kxscript"
-description = "Skripte der KI: TypeScript ohne Typen (oxc) in QuickJS, mit Grenzen und Fehlerzeile (ARCHITEKTUR: Schicht L1, kennt keine andere Kiste)"
+description = "AI scripts: TypeScript with types stripped (oxc) run in QuickJS, with limits and error lines"
 version.workspace = true
 edition.workspace = true
 publish = false

@@ -553,10 +553,10 @@ fn deleting_the_symbol_deletes_the_plc() {
     assert!(plc::overview(&w).stations.is_empty(), "nichts mehr gezeichnet, nichts mehr in den Daten");
 }
 
-// ------------------------------------------------------------------ Fehleranalyse 2026-12-01: je ein Test
+// ------------------------------------------------------------------ Fehleranalyse: je ein Test
 
 /// Firmenordner mit fertiger SPS-Bibliothek, einmal je Testprogramm erzeugt und von allen Tests nur gelesen: die
-/// Bibliothek sind 254 Dateien, sie je Test neu zu schreiben kostete 2–15 s (Testplan T2). Gilt für den Thread des
+/// Bibliothek sind 254 Dateien, sie je Test neu zu schreiben kostete 2–15 s. Gilt für den Thread des
 /// Tests, solange die Marke lebt. Eigene Dateien (Formular) legt ein Test neben seine Projektkopie, nicht hierher.
 fn shared_firm() -> mscore::projdata::CompanyDirHere {
     static DIR: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
@@ -770,7 +770,7 @@ fn native_real_schema() {
     assert!(!o.stations.is_empty());
 }
 
-// ------------------------------------------------------------------ EWF eigene SPS-Darstellung (Umbau Etappe 1–2)
+// ------------------------------------------------------------------ EWF eigene SPS-Darstellung
 
 /// Ein Kartenblatt wie im echten Schema, von Hand gebaut: CPU PCD2.M4560 mit Träger C2000, Karte -841D3 PCD2.E165
 /// (`MMod_D`) mit Kanalzeile E0 (`lMod_000`) auf dem ersten Blatt, Box (`LAbb_inp`) auf dem zweiten.
@@ -949,7 +949,7 @@ fn native_row_shows_where_the_box_moved() {
     assert_eq!(field_text(&w, cp, row, "sLge"), format!("/{after}"), "die Kanalzeile zeigt die neue Lage der Box");
 }
 
-/// Etappe 4: Karte setzen zeichnet das Kartenblatt (Körper + Kanalzeilen mit Adresse und Klemmen), eine Box aus der
+/// Karte setzen zeichnet das Kartenblatt (Körper + Kanalzeilen mit Adresse und Klemmen), eine Box aus der
 /// Bibliothek wird mit einer Kanalzeile verknüpft (Form passt sich an), Rückgängig und Lösen nehmen beides zurück.
 #[test]
 fn native_card_sheet_and_box_link() {
@@ -1045,7 +1045,7 @@ fn native_card_sheet_and_box_link() {
     assert_eq!(field_text(&w, 991, row, "sLge"), "");
 }
 
-/// Etappe 4: eine CPU in der neuen Darstellung, aus der Bibliothek gesetzt, macht die Station mit ihren Steckplätzen.
+/// Eine CPU in der neuen Darstellung, aus der Bibliothek gesetzt, macht die Station mit ihren Steckplätzen.
 #[test]
 fn native_cpu_from_the_library_heads_the_station() {
     let (mut w, p) = open_copy("native-cpu");
@@ -1065,7 +1065,7 @@ fn native_cpu_from_the_library_heads_the_station() {
     assert!(o.stations[0].slots.iter().find(|s| s.slot == 2).and_then(|s| s.module.as_ref()).is_some());
 }
 
-/// Etappe 5: die SPS-Befehle arbeiten auf dem Abbild der Zeichnung und schreiben in sie zurück: zuweisen, lösen,
+/// Die SPS-Befehle arbeiten auf dem Abbild der Zeichnung und schreiben in sie zurück: zuweisen, lösen,
 /// umstecken (Adressen folgen, auch an der Box), entfernen (Box gelöst, Kartenblatt leer). Brücken gibt es dort nicht.
 #[test]
 fn native_commands_write_into_the_drawing() {
@@ -1115,7 +1115,7 @@ fn native_commands_write_into_the_drawing() {
     assert_eq!(w.session.as_ref().unwrap().native_plc().cards.len(), 1);
 }
 
-/// Etappe 6: eine Box aus einer Vorlage trägt schon ihre Beschreibung („Betrieb“). Verknüpft mit einem freien Kanal
+/// Eine Box aus einer Vorlage trägt schon ihre Beschreibung („Betrieb“). Verknüpft mit einem freien Kanal
 /// übernimmt die Kanalzeile sie, auch wenn die Box dabei auf die andere Klemmenzahl getauscht wird.
 #[test]
 fn native_box_text_fills_an_empty_channel() {
@@ -1152,7 +1152,7 @@ fn native_box_text_fills_an_empty_channel() {
     assert_eq!(field_text(&w, 12, nb, "sBez"), "AS1.Slot00.DI00");
 }
 
-/// Etappe 6: eine CPU der neuen Bibliothek (z.B. aus der Vorlage „SPS-Station“) ist schon ohne Karte eine Station;
+/// Eine CPU der neuen Bibliothek (z.B. aus der Vorlage „SPS-Station“) ist schon ohne Karte eine Station;
 /// „Stecken“ zeichnet dann das Kartenblatt.
 #[test]
 fn native_cpu_alone_is_a_station() {
@@ -1187,7 +1187,7 @@ fn slot_refs(w: &Workspace) -> Vec<(kxmodel::PlacementId, String)> {
         .collect()
 }
 
-/// Offene Punkte aus Etappe 4: Kartenverweis im Steckplatz der CPU (folgt beim Umstecken, fällt beim Entfernen weg),
+/// Kartenverweis im Steckplatz der CPU (folgt beim Umstecken, fällt beim Entfernen weg),
 /// Speiseschienen L+ / M auf dem Kartenblatt, Kanalzeilen wandern mit dem Kartenkörper.
 #[test]
 fn native_slot_refs_supply_and_rows_move_with_the_card() {

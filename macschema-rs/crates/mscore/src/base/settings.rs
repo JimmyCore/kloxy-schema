@@ -133,7 +133,7 @@ pub struct SymbolSettings {
 /// So viele Symbole zählt `SymbolSettings::uses` höchstens (die meistgesetzten bleiben).
 pub const USES_MAX: usize = 400;
 
-/// KI-Aufträge (K2, docs/ki-agenten-konzept.md 3.3): Vorgaben für neue Aufträge, im Auftrag änderbar.
+/// KI-Aufträge: Vorgaben für neue Aufträge, im Auftrag änderbar.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(default)]
 pub struct TaskSettings {

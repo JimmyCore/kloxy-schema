@@ -2,7 +2,7 @@
 //! wie ein Anschluss eines anderen Geräts, oder das Gerät steht in der **Mitte eines Pfads** (Spalte des Formulars).
 //!
 //! Der Kern entscheidet und meldet die Linien (`InputOut::guides`), die Oberfläche zeichnet sie nur. Die Hilfslinien rasten
-//! kräftig ein (drei Viertel einer Rasterweite um den Zeiger, Rückmeldung des Nutzers 2026-11-27: „zu fein“); Alt setzt frei. Vorschau
+//! kräftig ein (drei Viertel einer Rasterweite um den Zeiger); Alt setzt frei. Vorschau
 //! und Klick rechnen mit derselben Funktion.
 
 use crate::draw::snap::SnapIndex;

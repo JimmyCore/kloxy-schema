@@ -1,4 +1,4 @@
-// Gelöster Blatt-Tab (docs/tabs-plan.md, T2), Seite des Fensters `blatt-…`: eine eigene Blattansicht, voll bearbeitbar.
+// Gelöster Blatt-Tab, Seite des Fensters `blatt-…`: eine eigene Blattansicht, voll bearbeitbar.
 // Zeiger und Blattbilder gehen direkt an den Kern (er ist für alle Fenster derselbe). Zustand der Oberfläche, Befehle
 // und Dialoge gehören dem Hauptfenster (dock/bridge.ts); die Rückrufe der Ansicht laufen dort durch dieselbe
 // Verdrahtung wie die Tabs der Leiste (shell/sheetWindows.ts). Kontextmenü und Feldeingabe bleiben im Fenster.

@@ -1,4 +1,4 @@
-//! Reiter „Listen“ (Plan `docs/symbolbibliothek-plan.md`, S5): Tabellen mit Verweisen, Bearbeiten in der Tabelle mit
+//! Reiter „Listen“: Tabellen mit Verweisen, Bearbeiten in der Tabelle mit
 //! denselben Kernfunktionen wie im Blatt, Klemmenplan nach Leiste und Nummer, eigene Listenblätter ohne fremde Vorlage,
 //! Blätter ergänzen, Excel. Am Beispielprojekt Mehrzweckhalle Nord (eigenes Projekt), mit eigenem Firmenordner.
 

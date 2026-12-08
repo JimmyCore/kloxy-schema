@@ -1,4 +1,4 @@
-//! Company library with HVAC field devices (plan `docs/cad-kern-plan.md` C6): sensors, switches,
+//! Company library with HVAC field devices: sensors, switches,
 //! actuators and an I/O box with two text lines, each with the fields the linked texts need
 //! (BMK, Text 1 = AKS, Bezeichnung, Typ, Text 2, Bemerkung, Ort) and named connections.
 //! Group P holds the principle symbols (`principle`).

@@ -1,8 +1,8 @@
-//! Feste Kennungen (Regel M1 in `docs/kloxy-engine-plan.md`, Abschnitt 3.6).
+//! Feste Kennungen.
 //!
 //! Die Fachlogik vergleicht, speichert und sortiert Kennungen, rechnet aber nie mit ihnen. Was die Zahl bedeutet, weiss
 //! nur der Adapter eines Formats. Eine `ElementId` bleibt dem Element, solange das Blatt offen ist, auch wenn davor
-//! Elemente gelöscht oder eingefügt werden (Etappe E2); den Platz in der Zeichenreihenfolge nennt `Sheet::pos_of`.
+//! Elemente gelöscht oder eingefügt werden; den Platz in der Zeichenreihenfolge nennt `Sheet::pos_of`.
 //! Eine `PlacementId` ist in EWF der Symboldatensatz (`Sym`), eine `DeviceId` das Kennzeichen (`Ken`).
 
 /// Kennung eines Elements auf einem Blatt (Gerät, Text, Leitung, Verbindungspunkt …). Die Ordnung ist die Reihenfolge, in
@@ -49,7 +49,7 @@ impl PlacementId {
     }
 }
 
-/// Kennung eines Geräts im Projekt (Regel M3): ein Kennzeichen mit allen seinen Darstellungen auf allen Blättern.
+/// Kennung eines Geräts im Projekt: ein Kennzeichen mit allen seinen Darstellungen auf allen Blättern.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize), serde(transparent))]
 pub struct DeviceId(i64);

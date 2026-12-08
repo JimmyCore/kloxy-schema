@@ -1,4 +1,4 @@
-//! Leiter und Netze eines Blatts (Regel M4, `docs/kloxy-engine-plan.md`): Ein Leiter ist ein Zug von Leitungsstücken
+//! Leiter und Netze eines Blatts: Ein Leiter ist ein Zug von Leitungsstücken
 //! zwischen zwei Enden; was an einem Ende hängt, ist Wissen im Modell, kein Abstand zwischen Punkten. Bei EWF liest der
 //! Adapter die Enden aus der Geometrie (dieselben Regeln wie die Netze bisher), ein eigenes Format speichert sie.
 

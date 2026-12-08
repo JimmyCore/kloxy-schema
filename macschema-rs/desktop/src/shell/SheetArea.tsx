@@ -1,4 +1,4 @@
-// Blattfläche mit Tabs (docs/tabs-plan.md): oben die Tab-Leiste, darunter je Tab eine eigene Blattansicht. Der erste Tab
+// Blattfläche mit Tabs: oben die Tab-Leiste, darunter je Tab eine eigene Blattansicht. Der erste Tab
 // zeigt alle Blätter, jeder weitere ein Blatt. Sichtbar ist nur der aktive Tab; er ist `view.sheet`, auf ihn beziehen
 // sich Befehle. Was für alle gilt (geänderte Blätter, Blattliste, Auswahl, Vorlage), geht an `view.all`. Ein gelöster
 // Tab steht nicht in der Leiste; ihn vertritt in `view.all` die Ansicht seines Fensters (shell/sheetWindows.ts).

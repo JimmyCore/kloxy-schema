@@ -1,6 +1,6 @@
 [package]
 name = "kxtest"
-description = "Gemeinsame Testhilfe: Testdaten finden (laut, wenn sie fehlen), Arbeitskopien im Temp, die sich selbst löschen. Nur als dev-dependency."
+description = "Shared test helper: finds test data (loudly when missing), temporary working copies that clean up. Dev-dependency only."
 version.workspace = true
 edition.workspace = true
 publish.workspace = true

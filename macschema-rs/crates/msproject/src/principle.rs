@@ -1,4 +1,4 @@
-//! Principle symbols of the company library (plan `docs/cad-kern-plan.md` C6, E4): pump, valves,
+//! Principle symbols of the company library: pump, valves,
 //! damper and expansion vessel as they are drawn in heating and ventilation principle diagrams, with
 //! named connection points.
 //!

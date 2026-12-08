@@ -1,6 +1,6 @@
-//! Die Auswahl: Klick und Ziehen treffen ein Gerät auch im Inneren seines Symbols; die Auswahl hält feste Kennungen
-//! (Etappe E2.2): Wird davor etwas gelöscht, bleibt dasselbe Gerät gewählt, nur seine Plätze in der Zeichenreihenfolge
-//! rücken nach. Am Beispielprojekt Mehrzweckhalle Nord.
+//! Die Auswahl: Klick und Ziehen treffen ein Gerät auch im Inneren seines Symbols; die Auswahl hält feste Kennungen:
+//! Wird davor etwas gelöscht, bleibt dasselbe Gerät gewählt, nur seine Plätze in der Zeichenreihenfolge rücken nach.
+//! Am Beispielprojekt Mehrzweckhalle Nord.
 
 use mscore::{exec, InputEv, Workspace};
 use msformat::draw::Prim;

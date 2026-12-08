@@ -1,4 +1,4 @@
-//! Tests des Symbol-Werkzeugs von Etappe 3: der Plan der Vorschau ist genau das, was der Klick tut (Einbinden in Leitungen,
+//! Tests des Symbol-Werkzeugs: der Plan der Vorschau ist genau das, was der Klick tut (Einbinden in Leitungen,
 //! Magnet, Drehen und Spiegeln, Alt, Rückgängig, Löschen schliesst die Leitung wieder).
 
 use super::tools::{InputEv, Tool};

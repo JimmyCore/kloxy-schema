@@ -1,4 +1,4 @@
-// Blatt-Tabs (docs/tabs-plan.md): welche Tabs offen sind und welcher aktiv ist. Nur Daten und reine Funktionen, ohne
+// Blatt-Tabs: welche Tabs offen sind und welcher aktiv ist. Nur Daten und reine Funktionen, ohne
 // React und ohne Blattansicht; die Leiste (shell/SheetArea.tsx) und die Fenster (shell/sheetWindows.ts) bauen darauf. Zur
 // Laufzeit ohne Importe, damit `node --test` es direkt prüfen kann (desktop/tests/tabs.test.ts).
 //

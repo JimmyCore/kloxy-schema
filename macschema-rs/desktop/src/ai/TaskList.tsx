@@ -1,4 +1,4 @@
-// Liste „Aufträge“ der KI-Spalte (K1, docs/ki-agenten-konzept.md 3.1): Gruppen in fester Reihenfolge (Braucht dich, Läuft,
+// Liste „Aufträge“ der KI-Spalte: Gruppen in fester Reihenfolge (Braucht dich, Läuft,
 // Angeheftet, Heute, Früher), Suche, Filter nach Agent. Klick öffnet, Rechtsklick: Umbenennen, Anheften, Löschen.
 // Der Zustand steht als Zeichen in einem Kästchen und als Wort (keine Farbpunkte, Layout-Regel).
 

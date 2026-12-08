@@ -1,4 +1,4 @@
-//! Zusammenführen (Etappe E2.3c-3): eine Änderung zurücknehmen oder wiederholen, auch wenn seither ein anderer am
+//! Zusammenführen: eine Änderung zurücknehmen oder wiederholen, auch wenn seither ein anderer am
 //! selben Blatt oder an der Projektdatei gearbeitet hat. Der Vorschlag der KI liegt neben der Arbeit des Nutzers:
 //! Verwerfen nimmt nur die Änderungen der KI zurück, Rückgängig nur die des Nutzers.
 //!

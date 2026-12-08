@@ -1,4 +1,4 @@
-//! Eigene Blattformulare (Plan `docs/eigenstaendig-durchgaengig-plan.md`, Etappe 4, C1): vom Programm gezeichnet, nichts
+//! Eigene Blattformulare: vom Programm gezeichnet, nichts
 //! übernommen. Das Ergebnis ist ein gewöhnliches Formular (`.ewp`) aus gesperrten Objekten (`Line_lck`, `Rect_lck`,
 //! `Text_lck`, `Feld_lck`, `Logo_lck`), damit auch das andere Programm die Felder selbst füllt.
 //!
