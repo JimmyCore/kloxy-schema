@@ -1,7 +1,8 @@
 //! Tests der Revisionen und Listen (Modul `lists`). Arbeitet nur mit einer Kopie des Beispielprojekts.
 
-use kxcore::lists::{self, RevEdit};
+use kxcore::lists;
 use kxcore::{CommandOut, InputEv, Workspace};
+use kxdocs::revisions::RevEdit;
 use std::path::{Path, PathBuf};
 
 /// Arbeitskopie der Mehrzweckhalle Nord; als `proj` halten, beim Drop wird sie gelöscht.

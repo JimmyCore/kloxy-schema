@@ -2531,6 +2531,7 @@ dependencies = [
  "kxagents",
  "kxai",
  "kxcatalog",
+ "kxdocs",
  "kxewf",
  "kxmodel",
  "kxplc",
@@ -2551,6 +2552,7 @@ dependencies = [
  "cpal",
  "kxagents",
  "kxcore",
+ "kxdocs",
  "kxewf",
  "kxmodel",
  "kxplc",
@@ -2563,6 +2565,18 @@ dependencies = [
  "tauri-plugin-notification",
  "tokio",
  "webbrowser",
+]
+
+[[package]]
+name = "kxdocs"
+version = "0.1.0"
+dependencies = [
+ "kxewf",
+ "kxmodel",
+ "kxsdk",
+ "kxtest",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

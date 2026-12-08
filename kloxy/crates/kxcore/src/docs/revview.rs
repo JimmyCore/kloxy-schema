@@ -7,9 +7,9 @@
 //! Änderungsliste der offenen Revision in `revisions.json`.
 
 use crate::base::args::{get, parse_args};
-use crate::docs::revisions::{open_index, ChangeRec, Revision};
 use crate::out::out;
 use crate::workspace::Workspace;
+use kxdocs::revisions::{open_index, ChangeRec, Revision};
 use kxewf::draw::{doc_items, Color, Item, Prim};
 use kxewf::project::Project;
 use kxewf::raw::Record;
@@ -113,7 +113,7 @@ impl Workspace {
     }
 
     /// Revision `id` (oder die offene, sonst die letzte) und ihr Platz im Speicher.
-    fn rev_pick(st: &crate::docs::revisions::Store, id: Option<&str>) -> Option<usize> {
+    fn rev_pick(st: &kxdocs::revisions::Store, id: Option<&str>) -> Option<usize> {
         match id {
             Some(id) => st.revisions.iter().position(|r| r.id == id),
             None => open_index(st).or_else(|| st.revisions.iter().rposition(|r| r.frozen)),
@@ -146,7 +146,7 @@ impl Workspace {
         if self.rev_dir().is_none() {
             return none("Revisionen gibt es nur in Projekten (.ewf).".into());
         }
-        let st = match self.rev_read() {
+        let st = match self.rev_folder().map_or(Ok(None), |f| f.read()) {
             Ok(Some(st)) => st,
             Ok(None) => return none("Die Revisionsverwaltung läuft noch nicht.".into()),
             Err(e) => return none(e),
@@ -170,7 +170,7 @@ impl Workspace {
 
     /// Änderungen der offenen Revision `i` frisch gegen den letzten freigegebenen Stand; Handeinträge, Ausnahmen und
     /// umformulierte Texte der gespeicherten Liste bleiben (wie `rev_refresh_in`, ohne zu schreiben).
-    fn rev_fresh_changes(&mut self, st: &crate::docs::revisions::Store, i: usize) -> Result<Vec<ChangeRec>, String> {
+    fn rev_fresh_changes(&mut self, st: &kxdocs::revisions::Store, i: usize) -> Result<Vec<ChangeRec>, String> {
         let base = st.revisions[..i].iter().rev().find(|r| r.frozen).map(|r| r.id.clone()).ok_or("Kein freigegebener Stand zum Vergleichen.")?;
         self.rev_old(&base)?;
         let skip: Vec<i64> = st.settings.sheet_page.into_iter().collect();
@@ -209,7 +209,7 @@ impl Workspace {
     fn rev_old(&mut self, id: &str) -> Result<&OldState, String> {
         if self.chk.rev.old.as_ref().map(|o| o.id != id).unwrap_or(true) {
             self.chk.rev.old = None;
-            let st = self.rev_store()?;
+            let st = self.rev_required()?.store()?;
             if !st.revisions.iter().any(|r| r.id == id && r.frozen) {
                 return Err(format!("Revision „{id}“ ist nicht freigegeben: es gibt keinen gesicherten Stand."));
             }
@@ -246,7 +246,7 @@ impl Workspace {
     /// Änderungen des Blatts `page` zwischen dem Stand `id` und heute.
     pub fn rev_compare(&mut self, id: &str, page: i64) -> Result<RevCompare, String> {
         let (index, date) = {
-            let st = self.rev_store()?;
+            let st = self.rev_required()?.store()?;
             let r = st.revisions.iter().find(|r| r.id == id).ok_or_else(|| format!("Revision „{id}“ gibt es nicht."))?;
             (r.index.clone(), r.date.clone())
         };
@@ -271,7 +271,7 @@ impl Workspace {
     /// Ist das Schema freigegeben (die letzte Revision ist freigegeben, keine ist offen), soll die Oberfläche fragen, ob
     /// eine neue Revision beginnt. `differs` zählt die Änderungen seit der Freigabe.
     pub fn rev_open_ask(&mut self) -> RevOpenAsk {
-        let Ok(Some(st)) = self.rev_read() else { return RevOpenAsk::default() };
+        let Ok(Some(st)) = self.rev_folder().map_or(Ok(None), |f| f.read()) else { return RevOpenAsk::default() };
         if open_index(&st).is_some() {
             return RevOpenAsk::default();
         }
@@ -279,7 +279,7 @@ impl Workspace {
         let next_index = st.settings.scheme().next(&last.index);
         let (last_index, last_date, last_id) = (last.index.clone(), last.date.clone(), last.id.clone());
         let skip: Vec<i64> = st.settings.sheet_page.into_iter().collect();
-        let differs = match self.rev_old_project(&last_id) {
+        let differs = match self.rev_required().and_then(|f| f.old_project(&last_id)) {
             Ok((old, tmp)) => {
                 let r = self.session.as_mut().map(|s| s.diff_against(&old, &skip));
                 let _ = std::fs::remove_dir_all(&tmp);
@@ -298,10 +298,10 @@ impl Workspace {
     pub fn rev_pdf(&mut self, path: &Path, id: Option<&str>) -> Result<(usize, String), String> {
         use kxewf::pdf::PdfPage;
         self.rev_guard_pub()?;
-        let mut st = self.rev_store()?;
+        let mut st = self.rev_required()?.store()?;
         if id.is_none() && open_index(&st).is_some() {
             self.rev_refresh_in(&mut st)?;
-            self.rev_write(&st)?;
+            self.rev_required()?.write(&st)?;
         }
         let i = Self::rev_pick(&st, id).ok_or("Keine Revision vorhanden.")?;
         let rev: Revision = st.revisions[i].clone();
@@ -360,7 +360,7 @@ impl Workspace {
     pub fn rev_pdf_name(&self, id: Option<&str>) -> String {
         let t = self.session.as_ref().map(|s| s.title()).unwrap_or_else(|| "Schema".into());
         let t = t.trim_end_matches(".ewf").trim_end_matches(".ewd").to_string();
-        let index = self.rev_read().ok().flatten().and_then(|st| Self::rev_pick(&st, id).map(|i| st.revisions[i].index.clone()));
+        let index = self.rev_folder().map_or(Ok(None), |f| f.read()).ok().flatten().and_then(|st| Self::rev_pick(&st, id).map(|i| st.revisions[i].index.clone()));
         match index {
             Some(i) => format!("{t}_Index_{i}.pdf"),
             None => format!("{t}_Revision.pdf"),

@@ -24,6 +24,7 @@ kxewf = { path = "../../crates/kxewf" }
 kxsdk = { path = "../../crates/kxsdk" }
 kxcore = { path = "../../crates/kxcore" }
 kxagents = { path = "../../crates/kxagents" }
+kxdocs = { path = "../../crates/kxdocs" }
 kxmodel = { path = "../../crates/kxmodel", features = ["serde"] }
 kxplc = { path = "../../crates/kxplc" }
 cpal = "0.18.2"

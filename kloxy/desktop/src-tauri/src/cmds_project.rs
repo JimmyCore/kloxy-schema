@@ -3,11 +3,12 @@
 //! ändern, tragen `gen` und `flags` (wie `CommandOut`), damit die Oberfläche Blätter und Statusleiste nachführt.
 
 use crate::kern::CoreHandle;
-use kxcore::lists::{ChangeRec, ListData, ListKindInfo, ListOverview, RevEdit, RevInfo, RevOut, RevSettings, SheetOut, TableOut};
+use kxcore::lists::{ListData, ListKindInfo, ListOverview, SheetOut, TableOut};
 use kxcore::listtable::ListField;
 use kxcore::projdata::{CompanyInfo, ProjectData, ProjectSettings, TransTable};
 use kxcore::versions::{VerInfo, VerOut};
 use kxcore::{CommandOut, Flags, Workspace};
+use kxdocs::revisions::{ChangeRec, RevEdit, RevInfo, RevOut, RevSettings};
 use kxsdk::project::sidecar::Attribute;
 use kxsdk::standard::company::CompanyProfile;
 use serde::Serialize;

@@ -1,0 +1,16 @@
+[package]
+name = "kxdocs"
+description = "Project documents without the workspace: revisions, versions, lists and other output derived from a project"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+kxewf = { path = "../kxewf" }
+kxmodel = { path = "../kxmodel", features = ["serde"] }
+kxsdk = { path = "../kxsdk" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[dev-dependencies]
+kxtest = { path = "../kxtest" }

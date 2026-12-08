@@ -9,7 +9,7 @@
 use crate::base::args::{get, parse_args};
 use crate::commands::CommandOut;
 use crate::docs::projdata::sidecar_save;
-pub use crate::docs::revisions::{revision, ChangeRec, RevEdit, RevInfo, RevOut, RevRow, RevSettings, Revision, Store};
+pub use crate::docs::revisions::revision;
 use crate::out::{all_pages, out};
 use crate::workspace::Workspace;
 use kxewf::project::Project;

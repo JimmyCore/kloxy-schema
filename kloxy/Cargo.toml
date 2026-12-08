@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/kxmodel", "crates/kxscript", "crates/kxtest", "crates/kxewf", "crates/kxai", "crates/kxcatalog", "crates/kxplc", "crates/kxsdk", "crates/kxagents", "crates/kxcore", "desktop/src-tauri"]
+members = ["crates/kxmodel", "crates/kxscript", "crates/kxtest", "crates/kxewf", "crates/kxai", "crates/kxcatalog", "crates/kxplc", "crates/kxsdk", "crates/kxagents", "crates/kxdocs", "crates/kxcore", "desktop/src-tauri"]
 
 [workspace.package]
 edition = "2021"
