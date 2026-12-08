@@ -1,7 +1,8 @@
 ---
 id: ARCH
 title: Clean layers and small modules
-status: ready
+status: active
+branch: arch-2
 ---
 
 ## Goal
@@ -18,9 +19,8 @@ Target layers (top to bottom), building on the engine's target in [plans/engine.
 | Core | `kxcore` | workspace, command registry, tool state machines; no rendering, lists or AI runtime of its own |
 | Features | `kxrender`, `kxdocs`, `kxagents`, `kxplant` | draw list and PDF/SVG/DXF; lists, articles, revisions; AI runtime; plant, structure and PLC drawing |
 | Domain | `kxsdk` | domain interface and logic: rules, connect, typicals, company standard, agent tools |
-| Format | `kxewf` (later `kxstore` beside it) | EWF read/write, session, transactions, deltas |
-| Model | `kxmodel` | typed model, stable ids, operations |
-| Leaf | `kxplc`, `kxcatalog`, `kxai`, `kxscript` | PLC data, catalog, LLM access, scripts |
+| Format and data | `kxewf` (later `kxstore` beside it), `kxplc` | EWF read/write, session, transactions, deltas; PLC data |
+| Base | `kxmodel`, `kxcatalog`, `kxai`, `kxscript` | typed model, stable ids, operations; catalog; LLM access; scripts |
 
 Code rules (see [clean code by judgement](../decisions/2026-12-08-clean-code-by-judgement.md)):
 
@@ -38,7 +38,7 @@ Today: 92 Rust and 22 TypeScript source files over 400 lines (27 and 5 over 800)
 | Id | Stage | Done when | Status |
 |---|---|---|---|
 | ARCH-1 | Rename: `macschema-rs/` â†’ `kloxy/` (junction `kloxy-rs` removed), crates to `kxâ€¦` per [kx names](../decisions/2026-12-08-kx-names-one-folder.md), all paths in scripts, ratchets, `CLAUDE.md`, docs and tests | no `macschema-rs`, `kloxy-rs` or `msâ€¦` crate name outside `docs/archive/`; deep check green; running branches merged first and every session branched off again | done |
-| ARCH-2 | Guard rail: a test for layer direction (allowed crate edges as a table, read from `cargo metadata`) | the test runs in the check and fails on an upward edge | open |
+| ARCH-2 | Guard rail: a test for layer direction (allowed crate edges as a table, read from `cargo metadata`) | the test runs in the check and fails on an upward edge | done |
 | ARCH-3 | `kxsdk` by domain: folders for wiring, symbols and library, principle schematic, PLC, forms and standard, agent tools, rules; each with a small API | no flat module list in `src/` | open |
 | ARCH-4 | Cut `kxcore`: `kxrender`, `kxdocs`, `kxagents`, `kxplant` out of the core; `kxcore` keeps workspace and registry | layer test passes with the new edges; core under 15k lines | open |
 | ARCH-5 | Split the workspace into parts by responsibility | no field of the workspace is used by more than one feature area without an accessor | open |

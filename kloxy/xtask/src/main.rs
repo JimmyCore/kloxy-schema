@@ -13,6 +13,7 @@
 mod check;
 mod clean;
 mod gate;
+mod layers;
 mod testdata;
 mod util;
 mod worktree;

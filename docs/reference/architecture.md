@@ -13,16 +13,18 @@ layers above it. Decisions behind this: [Tauri UI](../decisions/2026-11-25-tauri
 | App | `desktop/` (`kxdesk`) | Tauri shell and React UI; draws sheets from the core's draw list | `kxcore`, `kxsdk`, `kxewf`, `kxplc`, `kxmodel` |
 | Core | `kxcore` | workspace without UI: document, undo, tools as state machines, command registry, AI agents and their tool registry | all crates below |
 | Domain | `kxsdk` | domain logic without UI: layout, routing, field feeders, typicals, company standard, rules, agent tools | `kxewf`, `kxmodel`, `kxcatalog`, `kxplc` |
-| Format | `kxewf` | EWF read and write (byte-exact), `Session` (editing, transactions, deltas), nets, cross references, lists, PDF/DXF/SVG | `kxmodel` |
-| Model | `kxmodel` | typed model of a schematic: sheets, devices and placements, conductors and nets, stable ids, operations, index, grid | nothing |
-| Leaf | `kxplc` | PLC hardware data: modules, terminals, channels, station layout | `kxmodel` |
-| Leaf | `kxcatalog` | company catalog: aggregate types, data point templates, products, article master | nothing |
-| Leaf | `kxai` | provider-neutral LLM access, credentials, voice | nothing |
-| Leaf | `kxscript` | TypeScript scripts for the AI in QuickJS, with limits | nothing |
+| Format and data | `kxewf` | EWF read and write (byte-exact), `Session` (editing, transactions, deltas), nets, cross references, lists, PDF/DXF/SVG | `kxmodel` |
+| Format and data | `kxplc` | PLC hardware data: modules, terminals, channels, station layout | `kxmodel` |
+| Base | `kxmodel` | typed model of a schematic: sheets, devices and placements, conductors and nets, stable ids, operations, index, grid | nothing |
+| Base | `kxcatalog` | company catalog: aggregate types, data point templates, products, article master | nothing |
+| Base | `kxai` | provider-neutral LLM access, credentials, voice | nothing |
+| Base | `kxscript` | TypeScript scripts for the AI in QuickJS, with limits | nothing |
 | Test | `kxtest` | shared test helper (dev-dependency only) | nothing |
 
 ## Rules
 
+- A crate depends only on crates in a lower layer, never on one in its own layer. `cargo xtask check` enforces this
+  from `cargo metadata` (`kloxy/xtask/src/layers.rs`); a new crate gets a layer there first.
 - One state owner: the core thread. The UI holds copies and sends commands; parallel work runs on read-only copies.
 - Domain logic reads the typed model, never raw EWF lines; EWF terms stay in `kxewf` (ratchet in
   `kxewf/tests/raw_access.rs`).

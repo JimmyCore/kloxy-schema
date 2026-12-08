@@ -1,9 +1,9 @@
 //! `cargo xtask check`: the one way to check the code, locally and in CI.
 //!
-//!   --crate a,b   formatting, Clippy and tests of these crates only, while working (not enough for a commit)
-//!   (none)        formatting, Clippy, docs, all tests, TypeScript, UI tests: before every commit
+//!   --crate a,b   formatting, Clippy, layers and tests of these crates only, while working (not enough for a commit)
+//!   (none)        formatting, Clippy, docs, layers, all tests, TypeScript, UI tests: before every commit
 //!   --deep        also the deep probes (`tief_…`); before merging into main, records the pass for the gate
-//!   --fast        formatting, Clippy, docs and TypeScript, without tests
+//!   --fast        formatting, Clippy, docs, layers and TypeScript, without tests
 
 use crate::util::{self, Args};
 use std::collections::{BTreeMap, VecDeque};
@@ -34,6 +34,7 @@ pub fn run(args: &mut Args) -> Result<(), String> {
     steps.run("formatting", || util::status(util::cmd("cargo").current_dir(&root).arg("fmt").args(&fmt_scope).arg("--check")));
     steps.run("clippy", || util::status(util::cmd("cargo").current_dir(&root).arg("clippy").args(&scope).args(["--all-targets", "--quiet", "--", "-D", "warnings"])));
     steps.run("docs", || util::status(util::cmd("node").current_dir(&repo).arg("kloxy/tools/docs.mjs")));
+    steps.run("layers", || crate::layers::check(&root));
 
     if !fast {
         steps.run("test data", || missing_testdata(&repo));
