@@ -17,6 +17,7 @@ import type { WinRect } from "../sheet/tabs";
 import { store, view } from "../state";
 import { activate, activateDocked, wireSheet } from "./SheetArea";
 import { attachSheetTab, closeSheetTab, onTabFocusRequest, setSheetTabRect, SHEET_WIN_SIZE, sheetTabs } from "./sheetTabs";
+import { pack } from "./sheetWire";
 
 /** Nachricht ans Fenster: Methode der Ansicht aufrufen oder Feld setzen. */
 export type SheetMsg = { call: string; args: unknown[] } | { set: string; value: unknown };
@@ -59,7 +60,7 @@ function titleOf(page: number) {
 
 /** Stellvertreter der Ansicht im Fenster `label`. Werte, die das Hauptfenster synchron liest, spiegelt `mirror`. */
 function windowSheet(label: string, page: number): { proxy: SheetController; mirror: Record<string, unknown> } {
-  const send = (m: SheetMsg) => void emitTo(label, "ui-sheet", m).catch(() => undefined);
+  const send = (m: SheetMsg) => void emitTo(label, "ui-sheet", pack(m)).catch(() => undefined);
   const callbacks: Record<string, unknown> = {};
   const mirror: Record<string, unknown> = { only: page, zoom: 1, selection: [], page, tool: store.get().tool, autoLinks: [], autoPage: -1, lastClient: undefined };
   const local: Record<string, (...a: never[]) => unknown> = {

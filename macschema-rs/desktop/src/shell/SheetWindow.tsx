@@ -20,6 +20,7 @@ import { ContextMenuHost, openContextMenu } from "./ContextMenu";
 import { sheetKey } from "./keys";
 import { fieldEditor, SheetPane } from "./SheetArea";
 import type { SheetMirror, SheetMsg, SheetWinInfo } from "./sheetWindows";
+import { unpack } from "./sheetWire";
 
 /** Rückrufe, die im Fenster bleiben (Pop-up und Eingabe über der eigenen Ansicht). */
 const LOCAL = new Set(["onContext", "onEditField"]);
@@ -97,7 +98,7 @@ export function SheetWindow() {
       ),
     );
     void (async () => {
-      offs.push(await listen<SheetMsg>("ui-sheet", (e) => apply(e.payload), { target: WINDOW_LABEL }));
+      offs.push(await listen("ui-sheet", (e) => apply(unpack<SheetMsg>(e.payload)), { target: WINDOW_LABEL }));
       await startPanelBridge();
       bindKernel(await core.implemented().catch(() => [] as string[]));
       await loadSettings();
