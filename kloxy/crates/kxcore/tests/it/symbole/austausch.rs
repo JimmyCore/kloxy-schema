@@ -16,7 +16,7 @@ fn temp(tag: &str) -> PathBuf {
 }
 
 fn elektro(dir: &Path) -> PathBuf {
-    kxsdk::elektrosymbols::create_electro_library(dir).unwrap()
+    kxsdk::library::electrical::create_electro_library(dir).unwrap()
 }
 
 fn file(path: &Path) -> ImportSource {

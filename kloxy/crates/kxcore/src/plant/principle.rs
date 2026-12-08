@@ -9,7 +9,7 @@
 //! fehlt“). Ein Befehl, der nur das Modell ändert, legt keinen Schritt an. Schlägt ein Befehl fehl, werden Schema und Modell
 //! zurückgesetzt.
 //!
-//! Der Katalog liegt im Firmenordner (`<Firma>/Katalog`, `kxsdk::firma::default_dir`); `katalog=<Ordner>` im `arg`
+//! Der Katalog liegt im Firmenordner (`<Firma>/Katalog`, `kxsdk::standard::company::default_dir`); `katalog=<Ordner>` im `arg`
 //! überschreibt das, ebenso `firma=<Ordner>` für die Medientabelle.
 
 use crate::base::args::{bare, get, parse_args};
@@ -20,8 +20,8 @@ use crate::workspace::Workspace;
 use kxcatalog::{AggregateType, Author, Catalog, ParamDef, Product};
 use kxewf::session::chantext::{parse_aks, AksRule};
 use kxewf::session::Session;
-use kxsdk::plant::{self, plant_key, PlantModel};
-use kxsdk::{dpmarks, princlabel, rename};
+use kxsdk::plant::aggregates::{self, plant_key, PlantModel};
+use kxsdk::{plant::rename, principle::label, principle::marks};
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -281,7 +281,7 @@ pub struct AggregateDefaults {
 pub fn aggregate_defaults(w: &Workspace, page: i64, code: &str, name: &str) -> Option<AggregateDefaults> {
     let s = w.session.as_ref()?;
     let anl = plant_key(&s.page_settings(page)?.anl);
-    let tags = plant::schema_tags(s, &anl);
+    let tags = aggregates::schema_tags(s, &anl);
     let num = w.kp.as_ref().map(|k| k.plant.next_num(&anl, code, &tags)).unwrap_or_else(|| PlantModel::default().next_num(&anl, code, &tags));
     Some(AggregateDefaults { anl, num, name: name.to_string(), columns: s.columns(page).map(|c| c.2).unwrap_or(0) })
 }
@@ -417,7 +417,7 @@ pub fn aggregate(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
             };
             let Some(info) = w.book.find(&id) else { return out(w, false, format!("Symbol „{id}“ gibt es in den Bibliotheken nicht."), vec![]) };
             let Some(file) = w.book.symbol(&info.path) else { return out(w, false, format!("Symbol „{id}“ lässt sich nicht lesen."), vec![]) };
-            if !princlabel::is_principle_symbol(&file) {
+            if !label::is_principle_symbol(&file) {
                 return out(w, false, format!("„{id}“ ist kein Prinzip-Symbol (ohne Geräteart, mit Rohranschlüssen)."), vec![]);
             }
             let at = match xy_pair(&args) {
@@ -434,7 +434,7 @@ pub fn aggregate(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let code = choice.code.clone();
     let cat2 = cat.clone();
     plant_edit(w, move |s, m| {
-        let tags = plant::schema_tags(s, &anl);
+        let tags = aggregates::schema_tags(s, &anl);
         let num = match &want_num {
             Some(n) => {
                 let tag = format!("{code}{n}");
@@ -475,15 +475,15 @@ pub fn aggregate(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
                 let sn = range.first().and_then(|i| s.placement_of_object(pg, *i)).ok_or_else(|| d("Das Symbol hat keine Nummer.".into()))?;
                 let aks = aks_arg.clone().unwrap_or_else(|| format!("{anl}.{tag}"));
                 let chan = s.channel_report().map_err(|e| d(e.to_string()))?;
-                let vals = princlabel::values_for(s, m, &chan, &[], &aks);
-                let tpl = princlabel::clear_of_pipes(s, pg, sn, &princlabel::starter_template());
-                let label = princlabel::create(s, pg, sn, &aks, &tpl, &vals).map_err(d)?;
+                let vals = label::values_for(s, m, &chan, &[], &aks);
+                let tpl = label::clear_of_pipes(s, pg, sn, &label::starter_template());
+                let label = label::create(s, pg, sn, &aks, &tpl, &vals).map_err(d)?;
                 m.princ_labels.retain(|l| !(l.page == pg && l.sym == sn));
                 m.princ_labels.push(label);
                 parts.push(format!("{sname} mit Beschriftung {aks}"));
                 if marks {
-                    let want = dpmarks::wanted(m, &cat2, &aks);
-                    let mk = dpmarks::create(s, pg, sn, &aks, &want).map_err(d)?;
+                    let want = marks::wanted(m, &cat2, &aks);
+                    let mk = marks::create(s, pg, sn, &aks, &want).map_err(d)?;
                     parts.push(format!("{} Datenpunkte", mk.codes.len()));
                     m.dp_marks.push(mk);
                 }
@@ -511,7 +511,7 @@ pub(crate) fn xy_pair(args: &[(String, String)]) -> Result<Option<P>, String> {
 /// Soll-Datenpunkte (Kürzel, Text) des Aggregats mit dieser AKS, aus dem Katalogtyp und den Parametern des Aggregats.
 pub fn datapoint_targets(w: &Workspace, aks: &str, katalog: Option<&Path>) -> Vec<(String, String)> {
     let (_, cat) = open_catalog(katalog.map(|p| p.to_str().unwrap_or("")));
-    w.kp.as_ref().map(|k| dpmarks::wanted(&k.plant, &cat, aks)).unwrap_or_default()
+    w.kp.as_ref().map(|k| marks::wanted(&k.plant, &cat, aks)).unwrap_or_default()
 }
 
 /// `pr.datapoint` (Datenpunkt): zeigt die Soll-Datenpunkte eines Aggregats als kleine Kreise mit Kürzel (`B01`, `S01` …)
@@ -560,7 +560,7 @@ pub fn datapoint(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         return plant_edit(w, move |s, m| {
             let Some(i) = m.dp_marks.iter().position(|d| d.page == page && d.sym == sym) else { return Err("Keine Datenpunkte am Symbol.".into()) };
             let old = m.dp_marks.remove(i);
-            let n = dpmarks::remove(s, &old);
+            let n = marks::remove(s, &old);
             Ok((format!("Datenpunkte {} ausgeblendet ({n} Objekte).", old.aks), Touch::Pages(vec![page])))
         });
     }
@@ -569,12 +569,12 @@ pub fn datapoint(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     }
     let Some(aks) = aks else { return out(w, false, "Das Symbol hat noch keine Beschriftung mit AKS (Aggregat zuweisen) – oder aks=… angeben.", vec![]) };
     let (_, cat) = open_catalog(get(&args, &["katalog", "dir"]));
-    let want = dpmarks::wanted(&w.kp.as_ref().expect("Anlagenmodell vorhanden: ensure_kp weiter oben").plant, &cat, &aks);
+    let want = marks::wanted(&w.kp.as_ref().expect("Anlagenmodell vorhanden: ensure_kp weiter oben").plant, &cat, &aks);
     if want.is_empty() {
         return out(w, false, format!("Zu {aks} gibt es keine Soll-Datenpunkte: das Aggregat braucht einen Katalogtyp mit Datenpunkten."), vec![]);
     }
     plant_edit(w, move |s, m| {
-        let mk = dpmarks::create(s, page, sym, &aks, &want).map_err(dirty)?;
+        let mk = marks::create(s, page, sym, &aks, &want).map_err(dirty)?;
         let n = mk.codes.len();
         m.dp_marks.push(mk);
         Ok((format!("Datenpunkte {aks} angezeigt ({n} Kreise). Sie folgen dem Symbol und dem Aggregat."), Touch::Pages(vec![page])))

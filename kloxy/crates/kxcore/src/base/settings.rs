@@ -124,8 +124,8 @@ pub struct SymbolSettings {
     pub recent: Vec<String>,
     /// wie oft ein Symbol gesetzt wurde (Kennung gross): die Suche zieht oft gesetzte bei gleich gutem Treffer vor
     pub uses: std::collections::BTreeMap<String, u32>,
-    /// Bibliotheken in ihrer Reihenfolge, mit eigenem Namen und ein/aus (`kxsdk::symlibs`, Einstellungen › Bibliotheken)
-    pub libraries: Vec<kxsdk::symlibs::LibPref>,
+    /// Bibliotheken in ihrer Reihenfolge, mit eigenem Namen und ein/aus (`kxsdk::symbols::libs`, Einstellungen › Bibliotheken)
+    pub libraries: Vec<kxsdk::symbols::libs::LibPref>,
     /// fremde Symbole mit eigener Fassung trotzdem anbieten (sonst nur das eigene)
     pub show_duplicates: bool,
 }

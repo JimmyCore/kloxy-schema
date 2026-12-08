@@ -9,7 +9,7 @@ use kxcore::revview::{RevCompare, RevMarks, RevOpenAsk};
 use kxcore::sim::{SimClick, SimDevice, SimTimer, SimView};
 use kxcore::standard::{StdEdit, StdInfo, StdRun};
 use kxcore::CommandOut;
-use kxsdk::standard::Standard;
+use kxsdk::standard::drawing::Standard;
 use serde::Serialize;
 use std::path::Path;
 use tauri::ipc::Response;

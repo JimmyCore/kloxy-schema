@@ -8,9 +8,9 @@ use crate::plant::io::patterns;
 use crate::plant::principle::*;
 use crate::workspace::Workspace;
 use kxcatalog::Catalog;
-use kxsdk::plant::{self, plant_key, PlantModel};
-use kxsdk::reconcile::{self, Finding, Kind, Severity};
-use kxsdk::rename;
+use kxsdk::plant::aggregates::{self, plant_key, PlantModel};
+use kxsdk::plant::reconcile::{self, Finding, Kind, Severity};
+use kxsdk::plant::rename;
 use serde::Serialize;
 use std::path::Path;
 
@@ -44,7 +44,7 @@ pub struct ReconFinding {
 
 struct Run {
     findings: Vec<Finding>,
-    props: Vec<plant::Proposal>,
+    props: Vec<aggregates::Proposal>,
     cat: Option<Catalog>,
 }
 
@@ -58,7 +58,7 @@ fn run_reconcile(w: &mut Workspace, katalog: Option<&str>) -> Option<Run> {
     let points = s.potentials().ok().map(|p| s.data_points_with(&p, &pats)).unwrap_or_default();
     let wired = reconcile::wired_from(&points);
     let findings = reconcile::reconcile(s, &plant, cat.as_ref(), Some(&wired));
-    let props = plant::scan(s, &plant, cat.as_ref());
+    let props = aggregates::scan(s, &plant, cat.as_ref());
     Some(Run { findings, props, cat })
 }
 
@@ -73,11 +73,13 @@ fn kind_pages(k: &Kind) -> Vec<i64> {
     }
 }
 
-fn recon_finding(f: &Finding, all: &[Finding], plant: &PlantModel, props: &[plant::Proposal], cat: Option<&Catalog>) -> ReconFinding {
+fn recon_finding(f: &Finding, all: &[Finding], plant: &PlantModel, props: &[aggregates::Proposal], cat: Option<&Catalog>) -> ReconFinding {
     let agg = f.aggregate.and_then(|id| plant.get(id));
     let code = f.tag.get(..2).unwrap_or("");
     let mut actions: Vec<ReconAction> = Vec::new();
-    let follow = |a: &kxsdk::plant::Aggregate, p: &plant::Proposal| format!("aktion=nachfuehren;id={};nummer={};name={}", a.id, p.num, if p.name.is_empty() { a.name.clone() } else { p.name.clone() });
+    let follow = |a: &kxsdk::plant::aggregates::Aggregate, p: &aggregates::Proposal| {
+        format!("aktion=nachfuehren;id={};nummer={};name={}", a.id, p.num, if p.name.is_empty() { a.name.clone() } else { p.name.clone() })
+    };
     match &f.kind {
         Kind::ViewMissing => {
             if let Some(a) = agg {
@@ -198,10 +200,10 @@ pub fn reconcile(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
             let (_, cat) = open_catalog(katalog.as_deref());
             plant_edit(w, move |s, m| {
                 let cat = (!cat.types.is_empty()).then_some(&cat);
-                let Some(p) = plant::scan(s, m, cat).into_iter().find(|p| p.anl == anl && format!("{}{}", p.code, p.num) == tag) else {
+                let Some(p) = aggregates::scan(s, m, cat).into_iter().find(|p| p.anl == anl && format!("{}{}", p.code, p.num) == tag) else {
                     return Err(format!("{tag} steht in keinem Spaltentitel der Anlage ={anl} (oder ist schon im Modell).").into());
                 };
-                if plant::adopt(m, cat, std::slice::from_ref(&p)) == 1 {
+                if aggregates::adopt(m, cat, std::slice::from_ref(&p)) == 1 {
                     Ok((format!("{tag} {} ins Anlagenmodell übernommen.", p.name), Touch::Nothing))
                 } else {
                     Err(format!("{tag} ist schon im Modell.").into())
@@ -212,8 +214,8 @@ pub fn reconcile(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
             let (_, cat) = open_catalog(katalog.as_deref());
             plant_edit(w, move |s, m| {
                 let cat = (!cat.types.is_empty()).then_some(&cat);
-                let props = plant::scan(s, m, cat);
-                let n = plant::adopt(m, cat, &props);
+                let props = aggregates::scan(s, m, cat);
+                let n = aggregates::adopt(m, cat, &props);
                 if n == 0 {
                     return Err("Keine neuen Aggregate in den Spaltentiteln gefunden.".into());
                 }

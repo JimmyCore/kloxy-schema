@@ -131,7 +131,7 @@ fn project_data_sets_writes_the_header_and_is_one_undo_step() {
     let d = w.project_data();
     assert!(d.saved);
     assert_eq!(d.attributes.iter().find(|a| a.label == "Kunde").unwrap().value, "Muster AG");
-    let kp: kxsdk::kproject::KProject = serde_json::from_str(&std::fs::read_to_string(d.sidecar.unwrap()).unwrap()).unwrap();
+    let kp: kxsdk::project::sidecar::KProject = serde_json::from_str(&std::fs::read_to_string(d.sidecar.unwrap()).unwrap()).unwrap();
     assert_eq!(kp.attributes.iter().find(|a| a.label == "Projektnummer").unwrap().value, "E-2026-07");
     // dieselben Werte noch einmal: im Schema ändert sich nichts, kein zweiter Schritt
     assert!(w.undo());
@@ -182,17 +182,17 @@ fn project_data_set_full_table_with_field_target() {
     let mut attrs = d.attributes.clone();
     let a = attrs.iter_mut().find(|a| a.label == "Bearbeiter").unwrap();
     a.value = "T. Muster".into();
-    a.target = kxsdk::kproject::Target::Field { rect: f.rect, label: f.label.clone() };
+    a.target = kxsdk::project::sidecar::Target::Field { rect: f.rect, label: f.label.clone() };
     let r = w.project_data_set(attrs.clone(), true);
     assert!(r.ok && !r.changed.is_empty(), "{}", r.message);
     let first = w.session.as_ref().unwrap().page_list()[0].0;
     assert!(w.session.as_ref().unwrap().free_fields(first).iter().any(|x| x.text == "T. Muster"), "das Feld trägt den Wert");
     // zwei Attribute auf demselben Feld: Hinweis
-    attrs.push(kxsdk::kproject::Attribute { label: "Doppelt".into(), value: String::new(), target: attrs.iter().find(|a| a.label == "Bearbeiter").unwrap().target.clone() });
+    attrs.push(kxsdk::project::sidecar::Attribute { label: "Doppelt".into(), value: String::new(), target: attrs.iter().find(|a| a.label == "Bearbeiter").unwrap().target.clone() });
     assert!(w.project_data_set(attrs.clone(), false).ok);
     assert_eq!(w.project_data().warnings.len(), 1);
     // Projektkopf-Ziel über 3 geht nicht
-    attrs.last_mut().unwrap().target = kxsdk::kproject::Target::Header(7);
+    attrs.last_mut().unwrap().target = kxsdk::project::sidecar::Target::Header(7);
     assert!(!w.project_data_set(attrs, true).ok);
 }
 
@@ -206,7 +206,7 @@ fn company_profile_reads_writes_and_applies() {
     // ohne Angaben: Zusammenfassung, nichts geschrieben
     let r = projdata::proj_company(&mut w, Some(&format!("ordner={dirs}")));
     assert!(r.ok && r.message.contains("Firmenprofil"), "{}", r.message);
-    assert!(!dir.join(kxsdk::firma::FILE).exists());
+    assert!(!dir.join(kxsdk::standard::company::FILE).exists());
     assert!(!w.company_info(Some(&dir)).exists);
     // Texte und Logo speichern (sofort, ohne Schritt)
     let r = projdata::proj_company(&mut w, Some(&format!("ordner={dirs};firma=Muster AG;telefon=044 111 22 33;logo=Muster AG|Haustechnik;logogroesse=30;logofett=nein;auto=ja")));
@@ -221,8 +221,8 @@ fn company_profile_reads_writes_and_applies() {
     let r = projdata::proj_company(&mut w, Some(&format!("ordner={dirs};firma=Muster AG")));
     assert!(r.ok && r.message.contains("nichts geändert"), "{}", r.message);
     // Anwenden: Text-Logo und Zusatz-Ziel ins Schema, ein Rückgängig-Schritt
-    let mut cp = kxsdk::firma::CompanyProfile::load(&dir).unwrap();
-    cp.attributes.push(kxsdk::kproject::Attribute { label: "Zusatz".into(), value: "Muster GmbH".into(), target: kxsdk::kproject::Target::Header(2) });
+    let mut cp = kxsdk::standard::company::CompanyProfile::load(&dir).unwrap();
+    cp.attributes.push(kxsdk::project::sidecar::Attribute { label: "Zusatz".into(), value: "Muster GmbH".into(), target: kxsdk::project::sidecar::Target::Header(2) });
     w.company_save(&cp, Some(&dir)).unwrap();
     let r = check_undo_step(&mut w, |w| projdata::proj_company(w, Some(&format!("ordner={dirs};anwenden"))));
     assert!(r.message.contains("Firmenprofil angewendet"), "{}", r.message);
@@ -246,7 +246,7 @@ fn company_profile_errors_and_picture_logo() {
     assert!(!r.ok && r.message.contains("Firma"), "{}", r.message);
     assert!(!projdata::proj_company(&mut w, Some(&format!("ordner={dirs};logogroesse=abc"))).ok);
     assert!(!projdata::proj_company(&mut w, Some(&format!("ordner={dirs};logobild={}", dir.join("fehlt.png").display()))).ok);
-    assert!(!dir.join(kxsdk::firma::FILE).exists(), "Fehler schreiben nichts");
+    assert!(!dir.join(kxsdk::standard::company::FILE).exists(), "Fehler schreiben nichts");
     // ein PNG ins Profil: es wird in den Firmenordner kopiert
     let png = kxewf::image::encode_png(&kxewf::image::Raster { w: 2, h: 2, rgba: vec![0, 120, 200, 255, 255, 255, 255, 255, 40, 40, 40, 255, 90, 90, 90, 255] });
     let src = dir.join("quelle.png");
@@ -271,7 +271,7 @@ fn company_dir_switch_is_global() {
     assert_eq!(projdata::company_dir(), dir);
     let r = projdata::proj_company(&mut w, Some("firma=Global AG"));
     assert!(r.ok, "{}", r.message);
-    assert_eq!(kxsdk::firma::CompanyProfile::load(&dir).unwrap().attributes[0].value, "Global AG");
+    assert_eq!(kxsdk::standard::company::CompanyProfile::load(&dir).unwrap().attributes[0].value, "Global AG");
     projdata::set_company_dir(None);
     assert!(projdata::company_dir().ends_with("Firma"));
     let _ = std::fs::remove_dir_all(&dir);
@@ -426,7 +426,7 @@ fn settings_tag_profile_goes_to_the_sidecar() {
     assert!(!w.flags().can_undo, "das Profil liegt im Sidecar, nicht im Schema");
     assert_eq!(w.project_settings().tag_profile, "81346-2009");
     assert_eq!(w.session.as_ref().unwrap().tag_profile.id(), "81346-2009");
-    let kp: kxsdk::kproject::KProject = serde_json::from_str(&std::fs::read_to_string(w.project_data().sidecar.unwrap()).unwrap()).unwrap();
+    let kp: kxsdk::project::sidecar::KProject = serde_json::from_str(&std::fs::read_to_string(w.project_data().sidecar.unwrap()).unwrap()).unwrap();
     assert_eq!(kp.tag_profile, "81346-2009");
     let r = projdata::proj_settings(&mut w, Some("profil=81346-2009"));
     assert!(r.message.contains("nichts zu ändern"), "{}", r.message);
@@ -481,7 +481,7 @@ fn save_as_keeps_going_when_the_extras_cannot_be_copied_and_spares_a_sibling_of_
     assert!(r.ok, "{}", r.message);
     assert!(r.message.contains("Zusatzdaten"), "die Warnung steht in der Meldung: {}", r.message);
     assert_eq!(w.path.as_deref(), Some(a.as_path()), "der Pfad zeigt auf die Kopie, nicht aufs Original");
-    assert_eq!(w.session.as_ref().and_then(kxsdk::kproject::schema_path), Some(a.clone()));
+    assert_eq!(w.session.as_ref().and_then(kxsdk::project::sidecar::schema_path), Some(a.clone()));
     assert_eq!(w.locked_set(102).len(), locked, "die Sperren gelten weiter");
     assert!(!w.flags().dirty);
     // Ziel B: neben dem Ziel liegt ein gleichnamiges .ewd mit eigenen Zusatzdaten: die bleiben

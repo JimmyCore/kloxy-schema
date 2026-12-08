@@ -14,7 +14,7 @@ fn main() {
         .iter()
         .map(|d| {
             let e = x.device(d.id).cloned().unwrap_or_default();
-            (d.at[1], d.at[0], e.code.raw, d.tag(), kxsdk::symstyle::placed_id(doc, e.ext).unwrap_or_default(), e.bound)
+            (d.at[1], d.at[0], e.code.raw, d.tag(), kxsdk::symbols::style::placed_id(doc, e.ext).unwrap_or_default(), e.bound)
         })
         .collect();
     rows.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.total_cmp(&b.1)));

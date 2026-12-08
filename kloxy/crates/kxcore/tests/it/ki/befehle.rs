@@ -19,7 +19,7 @@ fn open_copy(p: Projekt) -> (Projekt, Workspace) {
 /// Elektro-Blatt ohne Netzschienen (ein Paket bringt sie mit).
 fn page_without_rails(w: &Workspace) -> i64 {
     let pages: Vec<i64> = w.info().pages.iter().filter(|p| p.kind == "elektro").map(|p| p.num).collect();
-    pages.into_iter().find(|p| w.session.as_ref().unwrap().doc(*p).map(|d| kxsdk::kits::rails_of(d).is_empty()).unwrap_or(false)).expect("ein Blatt ohne Schienen")
+    pages.into_iter().find(|p| w.session.as_ref().unwrap().doc(*p).map(|d| kxsdk::wiring::kits::rails_of(d).is_empty()).unwrap_or(false)).expect("ein Blatt ohne Schienen")
 }
 
 fn all_bytes(w: &mut Workspace) -> Vec<Vec<u8>> {

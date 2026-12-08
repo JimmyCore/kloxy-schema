@@ -27,8 +27,8 @@
 
 use crate::workspace::Workspace;
 use kxewf::session::chantext::{AksRule, ChanBaseline, ChanReport, TextFix};
-use kxsdk::labels::{LabelBaseline, LabelReport, LabelTemplate};
-use kxsdk::princlabel::{self, PrincipleTemplate};
+use kxsdk::principle::label::{self, PrincipleTemplate};
+use kxsdk::symbols::labels::{LabelBaseline, LabelReport, LabelTemplate};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -76,7 +76,7 @@ impl FollowInputs {
 pub struct AheadJob {
     view: kxewf::session::Session,
     need_cat: bool,
-    princ_labels: Vec<princlabel::PrincipleLabel>,
+    princ_labels: Vec<label::PrincipleLabel>,
     gen: u64,
     navs: u64,
 }
@@ -87,7 +87,7 @@ pub struct Ahead {
     navs: u64,
     pot: Arc<kxewf::session::nets::Potentials>,
     need_cat: bool,
-    princ_labels: Vec<princlabel::PrincipleLabel>,
+    princ_labels: Vec<label::PrincipleLabel>,
     inputs: FollowInputs,
     chan: Arc<ChanReport>,
     labels: LabelReport,
@@ -103,7 +103,7 @@ impl AheadJob {
         let prinz = principle_places(&s, &self.princ_labels);
         let pot = s.potentials().ok()?;
         let chan = s.channel_report().ok()?;
-        let labels = kxsdk::labels::label_report_with(&s, &pot, &chan, &inputs.templates, &inputs.articles, &|aks| prinz.get(&aks.to_ascii_uppercase()).cloned().unwrap_or_default());
+        let labels = kxsdk::symbols::labels::label_report_with(&s, &pot, &chan, &inputs.templates, &inputs.articles, &|aks| prinz.get(&aks.to_ascii_uppercase()).cloned().unwrap_or_default());
         let _ = s.check_connections();
         let _ = s.index();
         Some(Ahead { gen: self.gen, navs: self.navs, pot, need_cat: self.need_cat, princ_labels: self.princ_labels, inputs, chan, labels })
@@ -128,7 +128,7 @@ pub struct FollowOut {
 
 /// Beschriftungsvorlagen der Firma, sonst die Startvorlagen.
 pub(crate) fn label_templates() -> Vec<LabelTemplate> {
-    kxsdk::firma::CompanyProfile::load(&crate::base::settings::company_dir()).and_then(|c| c.labels).filter(|t| !t.is_empty()).unwrap_or_else(kxsdk::labels::starter_templates)
+    kxsdk::standard::company::CompanyProfile::load(&crate::base::settings::company_dir()).and_then(|c| c.labels).filter(|t| !t.is_empty()).unwrap_or_else(kxsdk::symbols::labels::starter_templates)
 }
 
 fn princ_templates() -> Vec<PrincipleTemplate> {
@@ -136,7 +136,7 @@ fn princ_templates() -> Vec<PrincipleTemplate> {
 }
 
 /// Verweis vom Elektro-Gerät ins Prinzipschema: „/3.4“ (Blatt.Spalte des Prinzip-Symbols, IEC 61082), je AKS.
-fn principle_places(s: &kxewf::session::Session, princ_labels: &[princlabel::PrincipleLabel]) -> HashMap<String, String> {
+fn principle_places(s: &kxewf::session::Session, princ_labels: &[label::PrincipleLabel]) -> HashMap<String, String> {
     let mut out: HashMap<String, Vec<String>> = HashMap::new();
     let devs = s.devices();
     for l in princ_labels.iter().filter(|l| !l.aks.trim().is_empty()) {
@@ -150,7 +150,7 @@ fn principle_places(s: &kxewf::session::Session, princ_labels: &[princlabel::Pri
     out.into_iter()
         .map(|(k, mut v)| {
             v.sort();
-            (k, kxsdk::labels::place_refs(&v))
+            (k, kxsdk::symbols::labels::place_refs(&v))
         })
         .collect()
 }
@@ -165,7 +165,7 @@ impl Workspace {
         s.project()?;
         let pot = s.potentials().ok()?;
         let chan = s.channel_report().ok()?;
-        let labels = kxsdk::labels::label_report_with(s, &pot, &chan, templates, articles, &|aks| prinz.get(&aks.to_ascii_uppercase()).cloned().unwrap_or_default());
+        let labels = kxsdk::symbols::labels::label_report_with(s, &pot, &chan, templates, articles, &|aks| prinz.get(&aks.to_ascii_uppercase()).cloned().unwrap_or_default());
         Some((chan, labels))
     }
 
@@ -207,7 +207,7 @@ impl Workspace {
         self.kp.as_ref().is_some_and(|k| !k.plant.princ_labels.is_empty() || !k.plant.dp_marks.is_empty())
     }
 
-    fn princ_labels(&self) -> Vec<princlabel::PrincipleLabel> {
+    fn princ_labels(&self) -> Vec<label::PrincipleLabel> {
         self.kp.as_ref().map(|k| k.plant.princ_labels.clone()).unwrap_or_default()
     }
 
@@ -230,7 +230,7 @@ fn follow_articles(cat: Option<&kxcatalog::Catalog>) -> std::sync::Arc<Vec<kxewf
         // nur mit Katalog eine eigene Liste (die Artikeldaten sind gross, sonst geteilt)
         Some(c) if !c.products.is_empty() => {
             let mut v: Vec<kxewf::library::Article> = base.as_ref().clone();
-            v.extend(kxsdk::articleconn::as_articles(&c.products));
+            v.extend(kxsdk::plant::article::as_articles(&c.products));
             std::sync::Arc::new(v)
         }
         _ => base,
@@ -362,13 +362,13 @@ impl Workspace {
                 let ptpls = princ_templates();
                 let mut side_changed = false;
                 let wanted: HashMap<String, Vec<(String, String)>> = match (self.kp.as_ref(), cat.as_ref()) {
-                    (Some(k), Some(c)) => k.plant.dp_marks.iter().map(|m| (m.aks.to_ascii_uppercase(), kxsdk::dpmarks::wanted(&k.plant, c, &m.aks))).collect(),
+                    (Some(k), Some(c)) => k.plant.dp_marks.iter().map(|m| (m.aks.to_ascii_uppercase(), kxsdk::principle::marks::wanted(&k.plant, c, &m.aks))).collect(),
                     _ => HashMap::new(),
                 };
                 if let (Some(s), Some(kp)) = (self.session.as_mut(), self.kp.as_mut()) {
                     if !kp.plant.dp_marks.is_empty() {
                         let before = kp.plant.dp_marks.clone();
-                        let rep = kxsdk::dpmarks::follow(s, &mut kp.plant.dp_marks, &wanted);
+                        let rep = kxsdk::principle::marks::follow(s, &mut kp.plant.dp_marks, &wanted);
                         side_changed |= kp.plant.dp_marks != before;
                         changed |= rep.changed > 0;
                         stale |= rep.changed > 0;
@@ -377,8 +377,8 @@ impl Workspace {
                     if !kp.plant.princ_labels.is_empty() {
                         let before = kp.plant.princ_labels.clone();
                         let mut labs = std::mem::take(&mut kp.plant.princ_labels);
-                        let vals = princlabel::collect_values(s, &kp.plant, &chan, &articles, &labs, &renames);
-                        let rep = princlabel::follow(s, &mut labs, &ptpls, &vals, &renames);
+                        let vals = label::collect_values(s, &kp.plant, &chan, &articles, &labs, &renames);
+                        let rep = label::follow(s, &mut labs, &ptpls, &vals, &renames);
                         side_changed |= labs != before;
                         if rep.changed > 0 {
                             changed = true;
@@ -387,12 +387,12 @@ impl Workspace {
                         }
                         note = rep.notes.first().cloned().or(note);
                         // Verweistexte am Elektro-Gerät („/3.4“): ein Datensatz je verknüpftem Gerät, dann nachführen
-                        let links = kxsdk::xrefs::links(s, &chan, &labs);
+                        let links = kxsdk::principle::xrefs::links(s, &chan, &labs);
                         let before = kp.plant.elec_refs.clone();
                         let mut recs = std::mem::take(&mut kp.plant.elec_refs);
-                        kxsdk::xrefs::sync_elec(s, &links, &mut recs);
-                        let evals = kxsdk::xrefs::elec_values(s, &links);
-                        let rep = princlabel::follow(s, &mut recs, &[kxsdk::xrefs::elec_template()], &evals, &[]);
+                        kxsdk::principle::xrefs::sync_elec(s, &links, &mut recs);
+                        let evals = kxsdk::principle::xrefs::elec_values(s, &links);
+                        let rep = label::follow(s, &mut recs, &[kxsdk::principle::xrefs::elec_template()], &evals, &[]);
                         side_changed |= recs != before;
                         kp.plant.elec_refs = recs;
                         if rep.changed > 0 {
@@ -438,13 +438,13 @@ impl Workspace {
     /// Wohin ein Verweistext Prinzip ↔ Elektro zeigt (Blatt, `Sym`). Leer, wenn das Objekt keiner ist.
     pub(crate) fn xref_text_targets(&mut self, page: i64, id: kxmodel::ElementId) -> Vec<(i64, kxmodel::PlacementId)> {
         let has = self.kp.as_ref().is_some_and(|k| !k.plant.princ_labels.is_empty());
-        let is_text = self.session.as_ref().and_then(|s| s.model(page)).is_some_and(|m| m.texts.iter().any(|t| t.id == id && kxsdk::xrefs::is_place_text(&t.text)));
+        let is_text = self.session.as_ref().and_then(|s| s.model(page)).is_some_and(|m| m.texts.iter().any(|t| t.id == id && kxsdk::principle::xrefs::is_place_text(&t.text)));
         if !has || !is_text {
             return vec![];
         }
         let Some(chan) = self.session.as_mut().and_then(|s| s.channel_report().ok()) else { return vec![] };
         let (Some(s), Some(kp)) = (self.session.as_ref(), self.kp.as_ref()) else { return vec![] };
-        kxsdk::xrefs::text_targets(s, &chan, &kp.plant.princ_labels, &kp.plant.elec_refs, page, id)
+        kxsdk::principle::xrefs::text_targets(s, &chan, &kp.plant.princ_labels, &kp.plant.elec_refs, page, id)
     }
 
     /// Verweistexte Prinzip ↔ Elektro der Blätter `nums` mit Rahmen und Ziel (für die PDF-Links).
@@ -456,7 +456,7 @@ impl Workspace {
         let Some(chan) = self.session.as_mut().and_then(|s| s.channel_report().ok()) else { return out };
         let (Some(s), Some(kp)) = (self.session.as_ref(), self.kp.as_ref()) else { return out };
         for &n in nums {
-            let v: Vec<([f64; 4], i64, kxmodel::PlacementId)> = kxsdk::xrefs::page_texts(s, &chan, &kp.plant.princ_labels, &kp.plant.elec_refs, n)
+            let v: Vec<([f64; 4], i64, kxmodel::PlacementId)> = kxsdk::principle::xrefs::page_texts(s, &chan, &kp.plant.princ_labels, &kp.plant.elec_refs, n)
                 .into_iter()
                 .filter_map(|(i, (pg, sym))| {
                     let bb = s.doc(n)?.obj(i)?.bbox()?;
@@ -659,7 +659,7 @@ mod tests {
         let (m1, m1_lage) = {
             let s = w.session.as_ref().unwrap();
             let k = crate::plant::context::ken_for_tag(s, "-M1").unwrap();
-            let d = kxsdk::xrefs::syms_of_ken(s, k)[0];
+            let d = kxsdk::principle::xrefs::syms_of_ken(s, k)[0];
             (d, s.devices().placement(d).unwrap().location.clone())
         };
         // nativ: Teilsymbol von -M1 (Art LGer, sym, ken), Felder Kennzeichen und Lage, keine freien Texte
@@ -758,7 +758,7 @@ mod tests {
     fn sym_with_tag(w: &mut Workspace, txt: &str) -> (i64, Vec<kxmodel::ElementId>) {
         let s = w.session.as_mut().unwrap();
         let k = crate::plant::context::ken_for_tag(s, txt).unwrap();
-        let d = kxsdk::xrefs::syms_of_ken(s, k)[0];
+        let d = kxsdk::principle::xrefs::syms_of_ken(s, k)[0];
         s.locate(d).unwrap()
     }
 

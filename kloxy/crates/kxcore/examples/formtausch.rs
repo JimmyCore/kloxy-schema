@@ -1,7 +1,7 @@
 //! Eigenes Blattformular (Band, Pfade 1–8) als `.ewp` schreiben und optional auf allen Blättern eines Schemas einsetzen.
 //! Für das Beispielprojekt der Demo-Aufnahmen: Firmenvorlagen bringen ihr Formular mit, danach tragen alle Blätter dasselbe.
 //! `cargo run -p kxcore --example formtausch -- <ausgabe.ewp> [<Schema.ewf>]`
-use kxsdk::forms::{build, bytes, Division, FormSpec, TitleStyle};
+use kxsdk::standard::forms::{build, bytes, Division, FormSpec, TitleStyle};
 use std::path::PathBuf;
 
 fn main() {

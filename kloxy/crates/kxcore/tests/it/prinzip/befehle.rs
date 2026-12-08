@@ -1,6 +1,6 @@
 //! Tests der Prinzip-Befehle (Modul `principle`): Aggregat, Datenpunkte, Rohr, Katalog, Abgleich. Arbeitet mit einer Kopie des
 //! Beispielprojekts (Prinzip-Blatt 24) und einem eigenen Katalog in einem Temp-Ordner. Das Beispiel hat keine Prinzip-Symbole;
-//! die Tests schreiben eine kleine Bibliothek (`kxsdk::principle::symbols`) und hängen sie an `Workspace::book`.
+//! die Tests schreiben eine kleine Bibliothek (`kxsdk::library::principle::symbols`) und hängen sie an `Workspace::book`.
 
 use kxcatalog::{Author, Catalog};
 use kxcore::principle;
@@ -43,7 +43,7 @@ fn all_bytes(w: &mut Workspace) -> Vec<Vec<u8>> {
 }
 
 fn sidecar(w: &Workspace) -> PathBuf {
-    kxsdk::kproject::sidecar_path(w.path.as_ref().unwrap())
+    kxsdk::project::sidecar::sidecar_path(w.path.as_ref().unwrap())
 }
 
 fn titles(w: &Workspace, page: i64) -> Vec<(i64, String)> {
@@ -59,7 +59,7 @@ fn with_symbols(w: &mut Workspace, tag: &str) {
     let dir = std::env::temp_dir().join(format!("kxcore-pr-lib-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let group = kxewf::symwrite::GroupSpec { code: "P".into(), name: "Prinzip".into(), symbols: kxsdk::principle::symbols().into_iter().map(|(i, s)| (i.to_string(), s)).collect() };
+    let group = kxewf::symwrite::GroupSpec { code: "P".into(), name: "Prinzip".into(), symbols: kxsdk::library::principle::symbols().into_iter().map(|(i, s)| (i.to_string(), s)).collect() };
     let root = kxewf::symwrite::write_library(&dir, "Firma HLK", ("FH", "HLK"), &[group]).unwrap();
     w.book = SymbolBook::load(&[root]);
 }
@@ -330,7 +330,7 @@ fn pipe_draws_a_medium_line_between_ports_as_one_undo_step() {
         let doc = w.session.as_ref().unwrap().doc(24).unwrap();
         assert!(doc.objects.len() >= n0 + 3, "Linie, Pfeil, Text");
         let line = doc.objects.iter().skip(n0).find(|o| o.raw_kind() == "Line").expect("neue Linie");
-        assert_eq!(kxsdk::media::medium_of(&line.style).map(|m| m.name.as_ref()), Some("Heizung Vorlauf"), "die Linie trägt den Stil des Mediums");
+        assert_eq!(kxsdk::principle::media::medium_of(&line.style).map(|m| m.name.as_ref()), Some("Heizung Vorlauf"), "die Linie trägt den Stil des Mediums");
         assert!(doc.objects.iter().skip(n0).any(|o| o.raw_kind() == "Poly"), "Fliesspfeil");
         assert!(doc.objects.iter().skip(n0).any(|o| o.text().as_deref() == Some("HV")), "Kürzel");
     }
@@ -628,7 +628,7 @@ fn pipe_tool_previews_sets_the_start_and_draws_with_the_second_click_as_one_step
     {
         let doc = w.session.as_ref().unwrap().doc(24).unwrap();
         let line = doc.objects.iter().skip(n0).find(|o| o.raw_kind() == "Line").expect("neue Linie");
-        assert_eq!(kxsdk::media::medium_of(&line.style).map(|m| m.name.as_ref()), Some("Heizung Vorlauf"));
+        assert_eq!(kxsdk::principle::media::medium_of(&line.style).map(|m| m.name.as_ref()), Some("Heizung Vorlauf"));
         assert!(doc.objects.iter().skip(n0).any(|o| o.text().as_deref() == Some("HV")));
     }
     assert_eq!(w.tool(), Tool::Pipe, "das Werkzeug bleibt für das nächste Rohr");

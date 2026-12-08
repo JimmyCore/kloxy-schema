@@ -6,16 +6,16 @@ use crate::draw::tools::*;
 use crate::workspace::Workspace;
 use kxewf::draw::P;
 use kxewf::session::default_line_style;
-use kxsdk::linemode::LineMode;
+use kxsdk::wiring::linemode::LineMode;
 
 /// Lage eines Feldabgangs (siehe `Workspace::feeder_layout`).
 pub(crate) struct FeederLayout {
     /// gefangener Zeiger: erste Ader auf der Klemmenlinie
     pub at: P,
-    pub plan: kxsdk::feldabgang::Plan,
+    pub plan: kxsdk::wiring::feeder::Plan,
     /// die Klemmenlinie ist eine vorhandene Klemmenreihe
     pub row: bool,
-    pub paths: std::rc::Rc<kxsdk::feldabgang::FieldPaths>,
+    pub paths: std::rc::Rc<kxsdk::wiring::feeder::FieldPaths>,
 }
 
 /// Feldabgang-Werkzeug: was ein Klick jetzt setzte (Leitungen stehen in `InputOut::preview`).
@@ -56,7 +56,7 @@ impl Workspace {
     pub fn start_feeder(&mut self, device: &str) -> Result<(String, String), String> {
         let roles = self.book.chosen_roles().clone();
         let idx = self.book.index();
-        let fp = kxsdk::feldabgang::resolve(&idx, &roles, device)?;
+        let fp = kxsdk::wiring::feeder::resolve(&idx, &roles, device)?;
         let ghost = idx.iter().find(|s| s.path == fp.device).map(|s| s.id.clone()).unwrap_or_default();
         self.tool.cancel();
         self.tool.tool = Tool::Feeder;
@@ -121,7 +121,7 @@ impl Workspace {
     /// Lage eines Feldabgangs für den Zeiger `at`: die Klemmenlinie rastet auf eine vorhandene Klemmenreihe nahe `at` ein
     /// (höchstens 60 pt daneben), die erste Ader auf das 10-pt-Raster der Bibliotheksgeräte. Vorschau und Klick rechnen hiermit.
     pub(crate) fn feeder_layout(&mut self, page: i64, device: &str, at: P) -> Result<FeederLayout, String> {
-        use kxsdk::feldabgang as fd;
+        use kxsdk::wiring::feeder as fd;
         let fp = match &self.tool.feeder_paths {
             Some((n, fp)) if n == device => fp.clone(),
             _ => {
@@ -162,8 +162,8 @@ impl Workspace {
     /// Setzt einen Feldabgang nach `feeder_layout` (dieselbe Lage wie die Vorschau).
     /// Prüft alles vor dem Zeichnen, erst dann gibt es den Rückgängig-Schritt.
     /// `checkpoint`: eigener Rückgängig-Schritt (sonst gehört der Abgang zum Schritt des Aufrufers).
-    pub(crate) fn place_feeder(&mut self, page: i64, device: &str, at: P, checkpoint: bool) -> Result<(String, kxsdk::feldabgang::Placed), String> {
-        use kxsdk::feldabgang as fd;
+    pub(crate) fn place_feeder(&mut self, page: i64, device: &str, at: P, checkpoint: bool) -> Result<(String, kxsdk::wiring::feeder::Placed), String> {
+        use kxsdk::wiring::feeder as fd;
         let FeederLayout { plan: pl, paths: fp, .. } = self.feeder_layout(page, device, at)?;
         let mut load = |p: &std::path::Path| self.book.symbol(p).ok_or_else(|| format!("Symbol {} ist defekt", p.display()));
         let dev = load(&fp.device)?;

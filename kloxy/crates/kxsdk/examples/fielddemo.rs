@@ -7,8 +7,8 @@
 use kxewf::library::{Library, SymbolFile};
 use kxewf::session::chantext::{AksRule, ChanBaseline};
 use kxewf::session::Session;
-use kxsdk::fieldsymbols::create_company_library;
-use kxsdk::labels::{label_report, starter_templates, LabelBaseline};
+use kxsdk::library::field::create_company_library;
+use kxsdk::symbols::labels::{label_report, starter_templates, LabelBaseline};
 use std::path::Path;
 
 /// Pins des gesetzten Symbols und die Objektbereiche seiner Texte.

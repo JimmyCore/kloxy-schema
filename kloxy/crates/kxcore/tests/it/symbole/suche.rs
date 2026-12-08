@@ -8,7 +8,7 @@ use kxcore::ai::agents::Store;
 use kxcore::symtree;
 use kxcore::Workspace;
 use kxcore::{exec, exec_arg, InputEv};
-use kxsdk::symgroups::Entry;
+use kxsdk::symbols::groups::Entry;
 use serde_json::json;
 
 #[test]
@@ -18,7 +18,7 @@ fn groups_and_search_put_own_symbols_first_and_learn_words() {
     let firma = p.firma();
     // über die Einstellungen wie in der App: Setzen schreibt die Zählung dorthin und gilt dann weiter
     kxcore::settings::update(&json!({ "paths": { "company_dir": firma.display().to_string() } })).unwrap();
-    kxsdk::elektrosymbols::create_electro_library(&firma).unwrap();
+    kxsdk::library::electrical::create_electro_library(&firma).unwrap();
     let mut w = Workspace::open(p.path());
     w.ai.agents = Store::default();
     w.ai.store_path = None;
@@ -77,7 +77,7 @@ fn groups_and_search_put_own_symbols_first_and_learn_words() {
     w.book.set_einordnung("FEX002", &Entry { woerter: vec!["Reihenklemme".into()], ..Default::default() }).unwrap();
     let r = w.book.find_symbols("reihenkl", Some(false), 0);
     assert_eq!((r[0].id.as_str(), r[0].via.as_str()), ("FEX002", "reihenkl"));
-    assert!(firma.join("Symbole").join(kxsdk::symgroups::FILE).is_file());
+    assert!(firma.join("Symbole").join(kxsdk::symbols::groups::FILE).is_file());
     w.book.set_einordnung("FEH001", &Entry { fach: "verbraucher".into(), ..Default::default() }).unwrap();
     assert_eq!(w.book.find_symbols("leuchtmelder", None, 1)[0].fach, "verbraucher");
     assert!(w.book.set_einordnung("FEH001", &Entry { fach: "quatsch".into(), ..Default::default() }).unwrap_err().contains("melder"));

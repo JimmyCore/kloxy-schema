@@ -132,7 +132,7 @@ pub fn tool_specs(p: &Perms, role: Role) -> Vec<ToolSpec> {
 
 fn base_tool_specs(p: &Perms) -> Vec<ToolSpec> {
     // Werkzeuge auf dem Schema und der Laufzeit: Name, Beschreibung, Recht und Argumente aus den Registern
-    let mut v: Vec<ToolSpec> = kxsdk::agent_tools::tools().iter().filter(|t| t.allowed(p.read, p.draw, p.tag)).map(registered).collect();
+    let mut v: Vec<ToolSpec> = kxsdk::tools::tools().iter().filter(|t| t.allowed(p.read, p.draw, p.tag)).map(registered).collect();
     v.extend(super::register::tools().iter().filter(|t| t.allowed(p.read, p.draw, p.tag)).map(registered));
     // Befehle: welche, hängt vom Recht ab (zeichnen oder nur Nummern)
     if let Some(t) = v.iter_mut().find(|t| t.name == "run_command") {
@@ -143,7 +143,7 @@ fn base_tool_specs(p: &Perms) -> Vec<ToolSpec> {
 }
 
 /// Ein Werkzeug des Registers, wie die Anbieter es erwarten.
-pub fn registered<C: ?Sized>(t: &kxsdk::sdk::Spec<'_, C>) -> ToolSpec {
+pub fn registered<C: ?Sized>(t: &kxsdk::tools::registry::Spec<'_, C>) -> ToolSpec {
     let s = t.schema();
     let required: Vec<&str> = s["required"].as_array().map(|a| a.iter().filter_map(|x| x.as_str()).collect()).unwrap_or_default();
     ToolSpec::new(t.name, &t.doc, s["properties"].clone(), &required)

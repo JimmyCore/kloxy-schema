@@ -330,7 +330,7 @@ impl Workspace {
     /// Ordner `<Name>.schemagpt` neben dem Schema (nur für Projekte).
     pub(crate) fn rev_dir(&self) -> Option<PathBuf> {
         self.session.as_ref()?.project()?;
-        Some(kxsdk::locks::locks_path(self.path.as_ref()?).parent()?.to_path_buf())
+        Some(kxsdk::editing::locks::locks_path(self.path.as_ref()?).parent()?.to_path_buf())
     }
 
     pub(crate) fn rev_read(&self) -> Result<Option<Store>, String> {
@@ -693,7 +693,7 @@ impl Workspace {
 
     /// Die Vorlage für neue Blätter: Formular der Firma, sonst das erste `.ewp` der Formulare.
     pub fn default_form(&self) -> Option<PathBuf> {
-        if let Some(f) = kxsdk::firma::CompanyProfile::load(&crate::docs::projdata::company_dir()).and_then(|c| c.form).filter(|f| f.exists()) {
+        if let Some(f) = kxsdk::standard::company::CompanyProfile::load(&crate::docs::projdata::company_dir()).and_then(|c| c.form).filter(|f| f.exists()) {
             return Some(f);
         }
         self.forms()
@@ -701,7 +701,7 @@ impl Workspace {
             .map(|f| PathBuf::from(f.path))
             .find(|p| p.extension().map(|e| e.eq_ignore_ascii_case("ewp")).unwrap_or(false))
             // ohne Formularordner (z.B. ohne Grundsymbole) das eigene Formular im Firmenordner
-            .or_else(|| kxsdk::forms::ensure_default(&crate::docs::projdata::company_dir().join("Formulare")).ok())
+            .or_else(|| kxsdk::standard::forms::ensure_default(&crate::docs::projdata::company_dir().join("Formulare")).ok())
     }
 
     /// Änderungsblatt aus allen freigegebenen Revisionen (und `current`) schreiben; merkt sich die Blattnummer.

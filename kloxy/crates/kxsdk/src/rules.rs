@@ -8,7 +8,7 @@
 //! Die Regeln vergleichen den Stand davor ([`Before`]) mit dem jetzigen, über die festen Kennungen der Elemente
 //! (`kxmodel::op::diff`).
 
-use crate::locks::Locks;
+use crate::editing::locks::Locks;
 use kxewf::session::{Before, Session};
 use kxmodel::op::{self, Act, Elem};
 use kxmodel::{ElementId, Placement, Sheet};

@@ -24,13 +24,13 @@ use crate::workspace::Workspace;
 use kxewf::library::{Library, SymbolFile};
 use kxewf::symdraw::Shape;
 use kxewf::symwrite::{read_groups, save_symbol, spec_from_file, FieldSpec, PinSpec, SymbolSpec};
-use kxsdk::fieldsymbols::{create_company_library, LIB_NAME, SECTOR};
-use kxsdk::ports::PortTable;
-use kxsdk::symkinds::{self, KINDS};
+use kxsdk::library::field::{create_company_library, LIB_NAME, SECTOR};
+use kxsdk::principle::ports::PortTable;
+use kxsdk::symbols::kinds::{self, KINDS};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
-/// Eine Art für das Fenster (Tabelle `kxsdk::symkinds`).
+/// Eine Art für das Fenster (Tabelle `kxsdk::symbols::kinds`).
 #[derive(Serialize, Clone, Debug)]
 pub struct KindRow {
     pub key: String,
@@ -352,7 +352,7 @@ pub fn overview(w: &Workspace, library: Option<&str>, query: &str, named_editabl
         total,
         selection: selection_info(w),
         kinds: kind_rows(),
-        field_kinds: symkinds::FIELD_KINDS.iter().map(|k| (k.to_string(), symkinds::field_label(k).to_string())).collect(),
+        field_kinds: kinds::FIELD_KINDS.iter().map(|k| (k.to_string(), kinds::field_label(k).to_string())).collect(),
         article_groups: article_groups(&chosen),
     }
 }
@@ -403,7 +403,7 @@ const PIN_GRID: f64 = 2.5;
 pub fn check_spec(spec: &SymbolSpec, sizes: &[(String, f64)]) -> Vec<Finding> {
     let mut out = Vec::new();
     let mut err = |e: bool, t: String| out.push(Finding { error: e, text: t });
-    let def = symkinds::of(&spec.kind);
+    let def = kinds::of(&spec.kind);
     match def {
         Some((d, _)) => {
             let n = spec.pins.len();
@@ -417,7 +417,7 @@ pub fn check_spec(spec: &SymbolSpec, sizes: &[(String, f64)]) -> Vec<Finding> {
             }
             for f in d.fields {
                 if !spec.fields.iter().any(|x| x.kind == *f) {
-                    err(true, format!("Feld „{}“ fehlt ({} braucht es).", symkinds::field_label(f), d.label));
+                    err(true, format!("Feld „{}“ fehlt ({} braucht es).", kinds::field_label(f), d.label));
                 }
             }
         }
@@ -445,11 +445,11 @@ pub fn check_spec(spec: &SymbolSpec, sizes: &[(String, f64)]) -> Vec<Finding> {
     let mut kinds = std::collections::BTreeSet::new();
     for f in &spec.fields {
         if !kinds.insert(f.kind.as_str()) {
-            err(false, format!("Feld „{}“ gibt es mehrmals.", symkinds::field_label(&f.kind)));
+            err(false, format!("Feld „{}“ gibt es mehrmals.", kinds::field_label(&f.kind)));
         }
         if let Some((_, want)) = sizes.iter().find(|(k, _)| *k == f.kind) {
             if (f.size - want).abs() > 0.01 {
-                err(false, format!("Feld „{}“: Grösse {} pt, der Firmenstandard will {} pt.", symkinds::field_label(&f.kind), kxewf::num::fmt_num(f.size), kxewf::num::fmt_num(*want)));
+                err(false, format!("Feld „{}“: Grösse {} pt, der Firmenstandard will {} pt.", kinds::field_label(&f.kind), kxewf::num::fmt_num(f.size), kxewf::num::fmt_num(*want)));
             }
         }
     }
@@ -467,7 +467,7 @@ pub fn check_spec(spec: &SymbolSpec, sizes: &[(String, f64)]) -> Vec<Finding> {
 
 /// Textgrössen des Firmenstandards je Feldart.
 fn standard_sizes() -> Vec<(String, f64)> {
-    kxsdk::standard::Standard::load(&company_dir()).map(|s| s.texts.iter().filter_map(|t| t.size.map(|z| (t.kind.clone(), z))).collect()).unwrap_or_default()
+    kxsdk::standard::drawing::Standard::load(&company_dir()).map(|s| s.texts.iter().filter_map(|t| t.size.map(|z| (t.kind.clone(), z))).collect()).unwrap_or_default()
 }
 
 /// Felder aus der Zeichenfläche: Art, Lage, Grösse, Ausrichtung, Mustertext; `src` behält den Stil des alten Felds.
@@ -476,11 +476,11 @@ fn apply_fields(spec: &mut SymbolSpec, boxes: &[DrawField]) -> Result<(), String
     spec.fields = boxes
         .iter()
         .map(|b| {
-            if !symkinds::FIELD_KINDS.contains(&b.kind.as_str()) {
+            if !kinds::FIELD_KINDS.contains(&b.kind.as_str()) {
                 return Err(format!("Unbekanntes Feld „{}“.", b.kind));
             }
             if b.rect.iter().any(|v| !v.is_finite()) || !b.size.is_finite() || b.rect[2] <= 0.0 || b.rect[3] <= 0.0 {
-                return Err(format!("Feld „{}“: Lage oder Grösse ungültig.", symkinds::field_label(&b.kind)));
+                return Err(format!("Feld „{}“: Lage oder Grösse ungültig.", kinds::field_label(&b.kind)));
             }
             let mut f = b.src.and_then(|i| old.get(i)).cloned().unwrap_or_default();
             f.kind = b.kind.clone();
@@ -682,8 +682,8 @@ fn prepare_save(w: &mut Workspace, input: &SaveInput) -> Result<(PathBuf, String
     };
     let mut spec = match device {
         None if !template.is_empty() => {
-            let letter = input.kind.as_deref().and_then(symkinds::of).map(|(_, l)| l).unwrap_or_default();
-            symkinds::template(template, &letter).ok_or_else(|| format!("Unbekannte Vorlage „{template}“."))?
+            let letter = input.kind.as_deref().and_then(kinds::of).map(|(_, l)| l).unwrap_or_default();
+            kinds::template(template, &letter).ok_or_else(|| format!("Unbekannte Vorlage „{template}“."))?
         }
         Some(id) => {
             let mut s = spec_of_source(w, &id)?;
@@ -780,7 +780,7 @@ pub fn copy_symbol(w: &mut Workspace, id: &str, library: Option<&str>) -> Result
         None => crate::base::symbols::own_electro_library(&company_dir()),
     };
     if !root.join("_index.txt").is_file() && same_path(&root, &crate::base::symbols::own_electro_library(&company_dir())) {
-        kxsdk::elektrosymbols::create_electro_library(&company_dir()).map_err(|e| format!("Firmenbibliothek konnte nicht angelegt werden: {e}"))?;
+        kxsdk::library::electrical::create_electro_library(&company_dir()).map_err(|e| format!("Firmenbibliothek konnte nicht angelegt werden: {e}"))?;
     }
     ensure_library(&root)?;
     let mut spec = spec_of_source(w, id)?;
@@ -803,16 +803,16 @@ pub fn copy_symbol(w: &mut Workspace, id: &str, library: Option<&str>) -> Result
 pub fn use_for_roles(w: &mut Workspace, id: &str, keys: &[String]) -> Result<String, String> {
     let id = id.trim().to_uppercase();
     let sym = w.book.find(&id).ok_or_else(|| format!("Symbol «{id}» nicht gefunden."))?;
-    let defs: Vec<&kxsdk::roles::RoleDef> = keys.iter().map(|k| kxsdk::roles::def(k.trim()).ok_or_else(|| format!("Rolle «{k}» gibt es nicht."))).collect::<Result<_, _>>()?;
+    let defs: Vec<&kxsdk::symbols::roles::RoleDef> = keys.iter().map(|k| kxsdk::symbols::roles::def(k.trim()).ok_or_else(|| format!("Rolle «{k}» gibt es nicht."))).collect::<Result<_, _>>()?;
     if defs.is_empty() {
         return Err("Keine Rolle gewählt.".into());
     }
     for d in &defs {
-        if !kxsdk::roles::kind_fits(d, &sym) {
+        if !kxsdk::symbols::roles::kind_fits(d, &sym) {
             return Err(format!("{id} passt nicht zur Rolle «{}»: Art {} statt {}.", d.label, sym.kind.trim(), d.kind));
         }
     }
-    let mut std = kxsdk::standard::Standard::load(&company_dir()).unwrap_or_default();
+    let mut std = kxsdk::standard::drawing::Standard::load(&company_dir()).unwrap_or_default();
     for d in &defs {
         std.symbol_roles.insert(d.key.to_string(), id.clone());
     }

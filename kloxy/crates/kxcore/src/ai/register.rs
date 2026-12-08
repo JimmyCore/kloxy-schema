@@ -1,6 +1,6 @@
 //! Register der Werkzeuge der Agenten-Laufzeit: Ablauf, Typicals, Symbolbibliotheken, Artikelstamm und
 //! Listen. Sie brauchen den ganzen Arbeitsbereich (Bibliotheken, Firmenordner, Vorschlag), nicht nur das Schema; darum
-//! liegen sie hier und nicht in `kxsdk::agent_tools`. Beide Register sind gleich gebaut (`kxsdk::sdk::Spec`):
+//! liegen sie hier und nicht in `kxsdk::tools`. Beide Register sind gleich gebaut (`kxsdk::tools::registry::Spec`):
 //! Werkzeugliste der KI, Recht, Name im Verlauf, Team und Ausführung kommen aus einer Stelle.
 //!
 //! `run_command` steht hier, die Befehle selbst im Register des Kerns (`crate::commands::COMMANDS`); welche
@@ -16,8 +16,8 @@ use super::script::RunScript;
 use super::symbols::{ExportSymbols, ImportSymbols};
 use super::typicals::BuildTypicals;
 use crate::workspace::Workspace;
-use kxsdk::agent_tools::args::SearchSymbols;
-use kxsdk::sdk::{Info, Need, NoArgs, Reach, Spec, Team, ToolResult};
+use kxsdk::tools::args::SearchSymbols;
+use kxsdk::tools::registry::{Info, Need, NoArgs, Reach, Spec, Team, ToolResult};
 use serde_json::json;
 use std::sync::OnceLock;
 
@@ -236,7 +236,7 @@ pub(crate) fn run(w: &mut Workspace, si: usize, name: &str, input: &serde_json::
 /// Name, Recht, Wort und Team aller Werkzeuge beider Register (einmal gebaut).
 pub(crate) fn infos() -> &'static [Info] {
     static ALL: OnceLock<Vec<Info>> = OnceLock::new();
-    ALL.get_or_init(|| kxsdk::agent_tools::tools().iter().map(|t| t.info()).chain(tools().iter().map(|t| t.info())).collect())
+    ALL.get_or_init(|| kxsdk::tools::tools().iter().map(|t| t.info()).chain(tools().iter().map(|t| t.info())).collect())
 }
 
 /// Ein Werkzeug eines der beiden Register.

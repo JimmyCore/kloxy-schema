@@ -110,7 +110,7 @@ mod tests {
 
     #[test]
     fn steps_are_checked() {
-        let parse = |v: serde_json::Value| kxsdk::sdk::read_args::<MakePlan>(&v).and_then(|a| steps_of(&a));
+        let parse = |v: serde_json::Value| kxsdk::tools::registry::read_args::<MakePlan>(&v).and_then(|a| steps_of(&a));
         assert_eq!(parse(json!({"steps": ["A", {"text": " B ", "page": 12}]})).unwrap(), vec![("A".to_string(), None), ("B".to_string(), Some(12))]);
         assert_eq!(parse(json!({})).unwrap_err(), "Parameter 'steps' fehlt");
         assert!(parse(json!({"steps": ["nur einer"]})).unwrap_err().contains("2 bis 10"));
@@ -118,7 +118,7 @@ mod tests {
         assert_eq!(parse(json!({"steps": ["A", "  "]})).unwrap_err(), "Schritt 2 ist leer");
         let long = "x".repeat(300);
         assert_eq!(parse(json!({"steps": [long, "B"]})).unwrap()[0].0.chars().count(), 200);
-        let s = kxsdk::sdk::schema_of::<MakePlan>();
+        let s = kxsdk::tools::registry::schema_of::<MakePlan>();
         assert_eq!(s["properties"]["steps"]["items"]["required"], json!(["text"]), "{s}");
         assert_eq!(s["properties"]["steps"]["maxItems"], 10, "{s}");
     }

@@ -17,7 +17,7 @@ use crate::workspace::Workspace;
 use kxmodel::Field;
 use kxplc::layout::layout;
 use kxplc::{Catalog, Channel, ModuleKind, ModuleType};
-use kxsdk::plcsymbols as ps;
+use kxsdk::library::plc as ps;
 
 /// Eine Einheit einer Station, wie sie gezeichnet wird: Typ, Symbol, Einfügepunkt, Steckplatz.
 type PlacedUnit<'a> = (&'a ModuleType, i64, [f64; 2], u16);

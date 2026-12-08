@@ -6,8 +6,8 @@ pub use crate::out::CommandOut;
 use crate::out::{no as failed, ok as done};
 use crate::workspace::Workspace;
 use kxewf::session::Transform;
-use kxsdk::arrange::{align_plan, arrange_units, distribute_plan, Align};
-use kxsdk::linemode::LineMode;
+use kxsdk::editing::arrange::{align_plan, arrange_units, distribute_plan, Align};
+use kxsdk::wiring::linemode::LineMode;
 use serde::Serialize;
 use std::collections::BTreeSet;
 
@@ -673,7 +673,7 @@ fn move_units(w: &mut Workspace, page: i64, moves: Vec<(Vec<kxmodel::ElementId>,
     moved
 }
 
-fn units_of(w: &mut Workspace, page: i64) -> Vec<kxsdk::arrange::Unit> {
+fn units_of(w: &mut Workspace, page: i64) -> Vec<kxsdk::editing::arrange::Unit> {
     let items = w.page_items(page);
     let sel: BTreeSet<kxmodel::ElementId> = w.sel_ids().into_iter().collect();
     match w.session.as_ref().and_then(|s| s.model(page)) {
@@ -955,7 +955,7 @@ fn set_tag(w: &mut Workspace, tag: &str) -> CommandOut {
     // with the path rule: a tag set by hand stays (fixed); "auto" gives it back to the rule
     if w.tag_rule_on() {
         let sym = w.session.as_ref().and_then(|s| s.model(page)).and_then(|m| m.device_of(k).and_then(|d| d.placement));
-        let ken = sym.and_then(|s| kxsdk::xrefs::ken_of_sym(w.session.as_ref()?, s));
+        let ken = sym.and_then(|s| kxsdk::principle::xrefs::ken_of_sym(w.session.as_ref()?, s));
         if tag.eq_ignore_ascii_case("auto") {
             let Some(ken) = ken else { return failed(w, "Das Gerät hat kein Kennzeichen.") };
             w.checkpoint();
@@ -973,7 +973,7 @@ fn set_tag(w: &mut Workspace, tag: &str) -> CommandOut {
         let tagtxt = if tag.starts_with(['-', '=', '+']) { tag.clone() } else { w.session.as_ref().expect("Schema offen").tag_text(&tag) };
         w.session.as_mut().expect("Schema offen").set_object_text(page, k, &tagtxt);
         // the record after setting (the device may now belong to another tag)
-        let ken = sym.and_then(|s| kxsdk::xrefs::ken_of_sym(w.session.as_ref()?, s)).or(ken);
+        let ken = sym.and_then(|s| kxsdk::principle::xrefs::ken_of_sym(w.session.as_ref()?, s)).or(ken);
         if let (Some(ken), Some(kp)) = (ken, w.kp.as_mut()) {
             if !kp.fixed_tags.contains(&ken) {
                 kp.fixed_tags.push(ken);

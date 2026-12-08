@@ -1,5 +1,5 @@
 //! Firmenstandard (Paket D): Schema gegen die Firmenregeln prüfen, Befunde einzeln oder alle korrigieren, Regeln
-//! bearbeiten. Logik aus `msedit::panels::standardui` ohne Oberfläche; die Fachlogik liegt in `kxsdk::standard`.
+//! bearbeiten. Logik aus `msedit::panels::standardui` ohne Oberfläche; die Fachlogik liegt in `kxsdk::standard::drawing`.
 //! Der Standard liegt im Firmenordner (`<Firma>/Standard/standard.json`, siehe `projdata::company_dir`). Geprüft wird
 //! nur lesend (und die geprüfte Version wird im Projekt vermerkt: `<Name>.schemagpt/standard.json`); Korrigieren ist ein
 //! Rückgängig-Schritt, Befunde werden nach Nummer der Prüfung angesprochen (`gen` muss noch stimmen).
@@ -9,7 +9,7 @@ use crate::commands::CommandOut;
 use crate::out::{all_pages, out};
 use crate::workspace::Workspace;
 use kxewf::library::SymbolFile;
-use kxsdk::standard::{self, ProjectStamp, Standard, StdFinding, StdFix, StdRule, TEXT_KINDS};
+use kxsdk::standard::drawing::{self, ProjectStamp, Standard, StdFinding, StdFix, StdRule, TEXT_KINDS};
 use serde::Serialize;
 use std::collections::HashMap;
 
@@ -90,7 +90,7 @@ impl Workspace {
     }
 
     fn std_stamp_path(&self) -> Option<std::path::PathBuf> {
-        self.session.as_ref().and_then(kxsdk::kproject::schema_path).map(|p| standard::project_stamp_path(&p))
+        self.session.as_ref().and_then(kxsdk::project::sidecar::schema_path).map(|p| drawing::project_stamp_path(&p))
     }
 
     /// Stand des Standards (und womit dieses Projekt zuletzt geprüft wurde).
@@ -98,8 +98,8 @@ impl Workspace {
         let dir = crate::docs::projdata::company_dir();
         let checked_with = self.std_stamp_path().map(|p| ProjectStamp::load(&p).checked).unwrap_or(0);
         match Standard::load(&dir) {
-            Some(s) => StdInfo { exists: true, dir: standard::standard_dir(&dir).display().to_string(), name: s.name.clone(), version: s.version, checked_with, rules: rule_names(&s) },
-            None => StdInfo { exists: false, dir: standard::standard_dir(&dir).display().to_string(), checked_with, ..Default::default() },
+            Some(s) => StdInfo { exists: true, dir: drawing::standard_dir(&dir).display().to_string(), name: s.name.clone(), version: s.version, checked_with, rules: rule_names(&s) },
+            None => StdInfo { exists: false, dir: drawing::standard_dir(&dir).display().to_string(), checked_with, ..Default::default() },
         }
     }
 
@@ -109,7 +109,7 @@ impl Workspace {
         for (n, _) in s.page_list() {
             s.ensure_loaded(n).map_err(|e| format!("Blatt {n}: {e}"))?;
         }
-        Ok(standard::check_with(std, s, &|id| syms.get(id.trim()).cloned()))
+        Ok(drawing::check_with(std, s, &|id| syms.get(id.trim()).cloned()))
     }
 
     /// Schema gegen den Firmenstandard prüfen; vermerkt die geprüfte Version im Projekt.
@@ -164,9 +164,8 @@ impl Workspace {
         }
         let syms = self.std_symbols(&std);
         self.checkpoint();
-        let r = standard::apply_fixes_with(self.session.as_mut().expect("Schema offen: weiter oben in dieser Funktion geprüft"), &fixes, &standard::follow_route, true, &|id| {
-            syms.get(id.trim()).cloned()
-        });
+        let r =
+            drawing::apply_fixes_with(self.session.as_mut().expect("Schema offen: weiter oben in dieser Funktion geprüft"), &fixes, &drawing::follow_route, true, &|id| syms.get(id.trim()).cloned());
         match r {
             Ok((0, errors)) => {
                 self.drop_checkpoint();
@@ -196,7 +195,7 @@ impl Workspace {
         let loaded = Standard::load(&dir);
         StdEdit {
             exists: loaded.is_some(),
-            dir: standard::standard_dir(&dir).display().to_string(),
+            dir: drawing::standard_dir(&dir).display().to_string(),
             standard: loaded.unwrap_or_default(),
             text_kinds: TEXT_KINDS.iter().map(|(k, n)| (k.to_string(), n.to_string())).collect(),
             profiles: kxewf::session::designation::Profile::ALL.iter().map(|p| (p.id().to_string(), p.name().to_string())).collect(),
@@ -222,7 +221,7 @@ impl Workspace {
             m.to = m.to.trim().to_uppercase();
         }
         // Rollen: nur bekannte, leere Wahl = Vorgabe
-        std.symbol_roles = std.symbol_roles.iter().filter(|(k, v)| kxsdk::roles::def(k).is_some() && !v.trim().is_empty()).map(|(k, v)| (k.clone(), v.trim().to_uppercase())).collect();
+        std.symbol_roles = std.symbol_roles.iter().filter(|(k, v)| kxsdk::symbols::roles::def(k).is_some() && !v.trim().is_empty()).map(|(k, v)| (k.clone(), v.trim().to_uppercase())).collect();
         let expected = std.version;
         std.save_new_version(&crate::docs::projdata::company_dir(), expected, note, &kxewf::session::today()).map_err(|e| e.to_string())?;
         self.book.set_roles(std.symbol_roles.clone());
@@ -236,7 +235,7 @@ impl Workspace {
         for (n, _) in s.page_list() {
             s.ensure_loaded(n).map_err(|e| format!("Blatt {n}: {e}"))?;
         }
-        Ok(standard::learn(&base, s))
+        Ok(drawing::learn(&base, s))
     }
 }
 

@@ -3,8 +3,8 @@
 
 use kxewf::library::{Library, SymbolFile};
 use kxewf::session::Session;
-use kxsdk::fieldsymbols::create_company_library;
-use kxsdk::ports::PortTable;
+use kxsdk::library::field::create_company_library;
+use kxsdk::principle::ports::PortTable;
 use std::path::Path;
 
 fn main() {

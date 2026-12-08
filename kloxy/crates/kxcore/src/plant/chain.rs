@@ -27,7 +27,7 @@ use crate::commands::CommandOut;
 use crate::out::out;
 use crate::workspace::Workspace;
 use kxewf::draw::P;
-use kxsdk::princlabel;
+use kxsdk::principle::label;
 
 /// Woher die Kette kommt: das Prinzip-Symbol und was das Gerät tragen soll.
 #[derive(Clone, Debug, PartialEq)]
@@ -246,7 +246,7 @@ impl Workspace {
         let devs = s.devices();
         let r = devs.placement(sym).ok_or("Symbol nicht gefunden.")?;
         if let Some(m) = r.master {
-            let tag = s.tag_of(m, princlabel::page_of_sym_pub(s, m));
+            let tag = s.tag_of(m, label::page_of_sym_pub(s, m));
             return Err(format!("Das Symbol gehört schon zu {tag}."));
         }
         if r.role == kxmodel::Role::Main {
@@ -275,10 +275,10 @@ impl Workspace {
             })
             .or_else(|| s.page_list().into_iter().find(|x| x.0 == page).map(|x| x.1.trim().to_string()).filter(|t| !t.is_empty()))
             .unwrap_or_default();
-        let tx2 = Some(r.text(2).to_string()).filter(|t| !t.is_empty()).or_else(|| princlabel::aggregate_for(&plant, &aks).map(|a| a.name.trim().to_string())).unwrap_or_default();
+        let tx2 = Some(r.text(2).to_string()).filter(|t| !t.is_empty()).or_else(|| label::aggregate_for(&plant, &aks).map(|a| a.name.trim().to_string())).unwrap_or_default();
         // Feldgerät
         let idx = self.book.index();
-        let devs = kxsdk::feldabgang::field_devices(&idx);
+        let devs = kxsdk::wiring::feeder::field_devices(&idx);
         if devs.is_empty() {
             return Err("Keine Feldgeräte in den Bibliotheken.".into());
         }
@@ -389,7 +389,7 @@ impl Workspace {
     /// Schienen sind waagrechte Leitungen über den Klemmen, die die Ader kreuzen; ihr Potential steht am Verweis an ihrem
     /// Ende (Referenz: `55F5/4/+` oben, `55F5/-` unten). Von mehreren passenden die nächste. Liefert den Teil der Meldung.
     fn chain_supply(&mut self, page: i64, k: f64, cores: &[(f64, String)]) -> String {
-        use kxsdk::feldabgang::STUB;
+        use kxsdk::wiring::feeder::STUB;
         let Some(s) = self.session.as_mut() else { return String::new() };
         let (Some(d), Some(m)) = (s.doc(page), s.model(page)) else { return String::new() };
         let devs = s.devices();
@@ -439,8 +439,8 @@ impl Workspace {
     /// SPS-Karten im Schema nichts; ohne freien Kanal oder Platz eine Meldung statt der Box (die Kette bleibt).
     /// Liefert den Teil der Meldung.
     fn chain_box(&mut self, page: i64, k: f64, cores: &[(f64, String)], dev: kxmodel::PlacementId, src: &ChainSrc) -> Result<String, String> {
-        use kxsdk::feldabgang::STUB;
-        use kxsdk::plcsymbols as ps;
+        use kxsdk::library::plc as ps;
+        use kxsdk::wiring::feeder::STUB;
         let s = self.session.as_ref().ok_or("Kein Schema geöffnet.")?;
         let nat = s.native_plc();
         if nat.cards.is_empty() {

@@ -23,7 +23,7 @@ fn all_bytes(w: &mut Workspace) -> Vec<Vec<u8>> {
 }
 
 fn sidecar(w: &Workspace) -> PathBuf {
-    kxsdk::kproject::sidecar_path(w.path.as_ref().unwrap())
+    kxsdk::project::sidecar::sidecar_path(w.path.as_ref().unwrap())
 }
 
 /// Löst alle Leitungen am Anschluss `pin` des Geräts `tag` auf Blatt `page` (der Kanal ist danach frei).

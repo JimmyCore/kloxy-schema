@@ -3,7 +3,7 @@
 fn main() {
     let a: Vec<String> = std::env::args().collect();
     let old = kxewf::library::Library::open(std::path::Path::new(&a[1]));
-    let rep = kxsdk::kastenlib::build(std::path::Path::new(&a[2]), &old).unwrap();
+    let rep = kxsdk::library::boxes::build(std::path::Path::new(&a[2]), &old).unwrap();
     println!("{} Paare, {} neu, {} Klemmen, Wurzel {}", rep.pairs.len(), rep.new_devices, rep.terminals, rep.root.display());
     for s in &rep.skipped {
         println!("übersprungen {}: {}", s.0, s.1);

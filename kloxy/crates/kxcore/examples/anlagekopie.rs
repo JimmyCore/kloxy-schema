@@ -6,7 +6,7 @@ fn main() {
     let (from, to) = (a[2].clone(), a[3].clone());
     println!("Anlagen: {:?}", w.plants_by_title());
     let src: Vec<i64> = w.plant_page_list(&from);
-    let gate = |w: &mut kxcore::Workspace| kxsdk::agent_tools::gate_snapshot(w.session.as_mut().unwrap(), None, &[]).0;
+    let gate = |w: &mut kxcore::Workspace| kxsdk::tools::gate_snapshot(w.session.as_mut().unwrap(), None, &[]).0;
     let before = gate(&mut w);
     println!("vorher 131/132: {:?}", before.iter().filter(|f| f.contains("Blatt 131") || f.contains("Blatt 132")).collect::<Vec<_>>());
     let t = std::time::Instant::now();

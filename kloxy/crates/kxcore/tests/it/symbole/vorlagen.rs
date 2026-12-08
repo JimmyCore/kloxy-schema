@@ -49,7 +49,7 @@ fn pins_dump() {
     }
     let lib = kxcore::projdata::company_dir();
     for t in ["PCD2.M5560", "PCD2.E110", "PCD2.A400", "PCD2.A200", "PCD2.W340", "PCD2.W610", "PCD2.W605"] {
-        match kxsdk::plcsymbols::overview_id(&lib, t).and_then(|id| w.book.find(&id).map(|e| (id, e.path.clone()))) {
+        match kxsdk::library::plc::overview_id(&lib, t).and_then(|id| w.book.find(&id).map(|e| (id, e.path.clone()))) {
             Some((id, p)) => {
                 let f = w.book.symbol(&p).unwrap();
                 println!("SPS {t} {id} frame {:?} pins {:?}", f.frame(), f.pins());
@@ -68,7 +68,7 @@ fn pins_dump() {
     }
     // Verweis-Symbole der Schienen und die Blattgeometrie
     let s = w.session.as_mut().unwrap();
-    println!("rail geometry {:?}", kxsdk::kits::rail_geometry(s, 12));
+    println!("rail geometry {:?}", kxsdk::wiring::kits::rail_geometry(s, 12));
     let d = s.doc(12).unwrap();
     let h = d.header();
     println!("paper {:?} frame {:?} paths {:?}", h.paper, h.frame, h.paths);

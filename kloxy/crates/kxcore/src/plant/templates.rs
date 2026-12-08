@@ -145,7 +145,7 @@ mod firm_templates {
         /// Bibliothekssymbol setzen, nach Id oder Rolle (`klemme.erste`); gibt die Anschlüsse im Blatt zurück (Text,
         /// Punkt, Objekt).
         fn sym(&mut self, id: &str, p: P, tag: Option<&str>) -> Pins {
-            let info = if kxsdk::roles::def(id).is_some() { self.w.book.role(id) } else { self.w.book.find(id) };
+            let info = if kxsdk::symbols::roles::def(id).is_some() { self.w.book.role(id) } else { self.w.book.find(id) };
             let path = info.unwrap_or_else(|| panic!("Symbol {id} fehlt")).path;
             let f = self.w.book.symbol(&path).unwrap();
             let s = self.w.session.as_mut().unwrap();
@@ -241,7 +241,7 @@ mod firm_templates {
         let f = b.sym("FEF003", [360.0, 880.0], Some("-F1"));
         b.wire(&[[360.0, 1000.0], at(&f, "1")]);
         b.wire(&[[380.0, 940.0], at(&f, "3")]);
-        let t = b.sym(kxsdk::plcsymbols::SUPPLY, [340.0, 820.0], Some("-T1"));
+        let t = b.sym(kxsdk::library::plc::SUPPLY, [340.0, 820.0], Some("-T1"));
         b.wire(&[at(&f, "2"), at(&t, "L")]);
         b.wire(&[at(&f, "4"), at(&t, "N")]);
         let pe = at(&t, "PE");
@@ -262,7 +262,7 @@ mod firm_templates {
         b.rail("L+", 1054.0, 100.0, 1560.0, true);
         b.rail("M", 1034.0, 100.0, 1560.0, true);
         let typ = "PCD2.M4560";
-        let id = kxsdk::plcsymbols::native_id(lib, typ).unwrap_or_else(|| panic!("Symbol für {typ}"));
+        let id = kxsdk::library::plc::native_id(lib, typ).unwrap_or_else(|| panic!("Symbol für {typ}"));
         let cpu = b.sym(&id, [300.0, 990.0], Some("-A1"));
         let m = crate::plant::plc::module_detail(typ).unwrap();
         let label = |name: &str| m.terminal(name).map(|t| t.label.trim().to_string()).unwrap_or_default();
@@ -316,7 +316,7 @@ mod firm_templates {
             b.wire(&[xs[k], at(&m, n)]);
         }
         // Steuerung: Freigabe über einen Relais-Ausgang der SPS (Box oben, 2 Klemmen) auf die Schützspule
-        let r = b.box_with(kxsdk::plcsymbols::BOX_UP_TWO, [720.0, 880.0], "Freigabe");
+        let r = b.box_with(kxsdk::library::plc::BOX_UP_TWO, [720.0, 880.0], "Freigabe");
         b.wire(&[[at(&r, "0")[0], 934.0], at(&r, "0")]);
         let (no, a1) = (at(&r, "1"), at(&coil, "A1"));
         b.wire(&[no, [no[0], 904.0], [a1[0], 904.0], a1]);
@@ -326,7 +326,7 @@ mod firm_templates {
         for (x, id, tag, what) in [(1020.0, "schliesser", "-K1", "Betrieb"), (1220.0, "hilfskontakt.ueberstrom", "-Q1", "Störung")] {
             let c = b.sym(id, [x, 880.0], Some(tag));
             b.wire(&[[x, 934.0], c[0].1]);
-            let di = b.box_with(kxsdk::plcsymbols::BOX_UP, [x, 800.0], what);
+            let di = b.box_with(kxsdk::library::plc::BOX_UP, [x, 800.0], what);
             b.wire(&[c[1].1, at(&di, "0")]);
         }
         b.finish();
@@ -340,7 +340,7 @@ mod firm_templates {
         let out = PathBuf::from(std::env::var("VORLAGEN_PROJEKT").expect("VORLAGEN_PROJEKT"));
         crate::docs::projdata::set_company_dir(Some(firm.clone()));
         // die eigene Elektro-Bibliothek muss vor dem Öffnen da sein (Bibliotheksliste)
-        kxsdk::elektrosymbols::create_electro_library(&firm).unwrap();
+        kxsdk::library::electrical::create_electro_library(&firm).unwrap();
         let nur: Option<Vec<i64>> = std::env::var("VORLAGEN_NUR").ok().map(|v| v.split(',').filter_map(|n| n.trim().parse().ok()).collect());
         let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/Schema_A3.ewf");
         let _ = std::fs::remove_dir_all(&out);

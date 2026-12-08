@@ -399,7 +399,7 @@ impl Workspace {
                     return;
                 }
                 // SPS-Symbole sind Geräte: auf einem Prinzipblatt wären sie nur Bild (kein Kennzeichen, kein Verweis, keine Karte)
-                if kxsdk::plcsymbols::is_plc_symbol(&id) && self.session.as_ref().is_some_and(|s| s.is_principle_sheet(ev.page)) {
+                if kxsdk::library::plc::is_plc_symbol(&id) && self.session.as_ref().is_some_and(|s| s.is_principle_sheet(ev.page)) {
                     self.set_message(format!(
                         "Nicht gesetzt: Blatt {} ist ein Prinzipschema. SPS-Karten und Kanal-Boxen gehören auf ein Elektroblatt (dort werden sie Geräte mit Kennzeichen und Verweis).",
                         ev.page
@@ -422,7 +422,7 @@ impl Workspace {
                         let plc_note = match self.tool.plc_bind.take() {
                             Some(b) => Some(crate::plant::plc::apply_bind(self, ev.page, &range, &b)),
                             // Station oder Karte aus der Bibliothek: das Symbol ist das Gerät, die Daten folgen
-                            None if kxsdk::plcsymbols::is_plc_symbol(&id) => crate::plant::plcdraw::adopt_placed(self),
+                            None if kxsdk::library::plc::is_plc_symbol(&id) => crate::plant::plcdraw::adopt_placed(self),
                             None => None,
                         };
                         // «Gerät setzen aus Artikel»: Typ und Anschlussnamen des Artikels, im selben Schritt
@@ -480,7 +480,7 @@ impl Workspace {
 }
 
 /// Befehl `tool.place.variant` (Tab) und `tool.place.variant.back` (Umschalt+Tab): das schwebende Symbol gegen die
-/// nächste (vorige) Variante seiner Familie tauschen (`kxsdk::symfamily`, Schütz -10 → -01 → -11). Drehung und
+/// nächste (vorige) Variante seiner Familie tauschen (`kxsdk::symbols::family`, Schütz -10 → -01 → -11). Drehung und
 /// Spiegelung bleiben.
 pub fn variant(w: &mut Workspace, back: bool) -> CommandOut {
     let Some(id) = w.tool.place.clone().filter(|_| w.tool.tool == Tool::Place) else {

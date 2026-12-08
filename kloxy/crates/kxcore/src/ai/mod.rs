@@ -32,7 +32,7 @@ pub mod typicals;
 pub mod voice;
 
 use agents::{ChatSession, Store};
-use kxsdk::agent_tools::Proposal;
+use kxsdk::tools::Proposal;
 use serde::Deserialize;
 use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
@@ -78,7 +78,7 @@ pub struct AiRuntime {
     /// Löschen, das kloxy angekündigt hat: Blätter und wann (erst nach einer Antwort des Nutzers ausgeführt)
     pub pending_delete: Option<(Vec<i64>, std::time::Instant)>,
     /// Blattaufbau des Projekts (Schlüssel = Projektpfad), einmal abgelesen (`brief.rs`)
-    pub layout: Option<(Option<String>, kxsdk::aufbau::Aufbau)>,
+    pub layout: Option<(Option<String>, kxsdk::standard::sheet_layout::Aufbau)>,
 }
 
 #[derive(Deserialize, Default)]

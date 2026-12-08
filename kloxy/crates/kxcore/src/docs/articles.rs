@@ -22,7 +22,7 @@ use kxcatalog::import::{self, ImportOptions, RowOutcome, Table};
 use kxcatalog::{Catalog, Meta, Product, Status};
 use kxewf::library::{load_articles, symbol_article_group, Article};
 use kxewf::pricelist;
-use kxsdk::articleconn;
+use kxsdk::plant::article;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -803,7 +803,7 @@ impl Workspace {
         let devs = s.devices();
         let info = devs.placement(sym);
         let name = info.map(|p| p.name.clone()).unwrap_or_default();
-        let typ = articleconn::typ_of(s, page, sym);
+        let typ = article::typ_of(s, page, sym);
         let master = info.and_then(|p| p.master);
         let aux = info.is_some_and(|p| p.role == kxmodel::Role::Part);
         Some(DeviceDetail { page, sym, obj, tag: s.tag_of(sym, page), aux, kind: s.kind_label(sym), typ, name, group, master })
@@ -840,10 +840,10 @@ impl Workspace {
     /// Objekt der Gruppe. Kennt der Katalog den Typ mit Anschlussbild, bekommen die Pins die Anschlussbezeichnungen.
     pub(crate) fn type_apply(&mut self, page: i64, sym: kxmodel::PlacementId, obj: kxmodel::ElementId, typ: &str, src: &ArtSources) -> String {
         let typ = typ.trim();
-        let product = if typ.is_empty() { None } else { articleconn::find_product(&catalog_of(src), typ).cloned().filter(|p| p.connection.is_some()) };
+        let product = if typ.is_empty() { None } else { article::find_product(&catalog_of(src), typ).cloned().filter(|p| p.connection.is_some()) };
         let Some(s) = self.session.as_mut() else { return String::new() };
         match product {
-            Some(p) => articleconn::apply(s, page, sym, &p).text(typ),
+            Some(p) => article::apply(s, page, sym, &p).text(typ),
             None => {
                 s.set_device_type(page, obj, typ);
                 if typ.is_empty() {
@@ -858,7 +858,7 @@ impl Workspace {
     /// Produkte des Katalogs zur Auswahl (Wörter der Suche in Hersteller, Typ, Artikelnummer; Entwürfe und Freigegebene).
     pub fn article_products(&self, query: &str, limit: usize, src: &ArtSources) -> Vec<ProductChoice> {
         let cat = catalog_of(src);
-        articleconn::products_for(&cat, None, query)
+        article::products_for(&cat, None, query)
             .into_iter()
             .take(limit.max(1))
             .map(|p| ProductChoice {
@@ -868,14 +868,14 @@ impl Workspace {
                 article_no: p.article_no.clone(),
                 price: p.price,
                 released: p.meta.status == Status::Released,
-                summary: p.connection.as_ref().map(articleconn::summary).unwrap_or_default(),
+                summary: p.connection.as_ref().map(article::summary).unwrap_or_default(),
             })
             .collect()
     }
 
     fn find_product(src: &ArtSources, id_or_typ: &str) -> Option<Product> {
         let cat = catalog_of(src);
-        cat.product(id_or_typ.trim()).cloned().or_else(|| articleconn::find_product(&cat, id_or_typ).cloned())
+        cat.product(id_or_typ.trim()).cloned().or_else(|| article::find_product(&cat, id_or_typ).cloned())
     }
 
     /// Vorher/nachher, wenn das gewählte Gerät das Produkt bekäme.
@@ -883,11 +883,11 @@ impl Workspace {
         let d = self.device_detail().ok_or("Kein Gerät gewählt.")?;
         let new = Self::find_product(src, product).ok_or_else(|| format!("Produkt „{product}“ gibt es im Katalog nicht."))?;
         let cat = catalog_of(src);
-        let old = articleconn::find_product(&cat, &d.typ).cloned();
+        let old = article::find_product(&cat, &d.typ).cloned();
         let s = self.session.as_ref().expect("Schema offen: device_detail lieferte ein Gerät");
-        let pins = articleconn::pin_texts(s, d.page, d.sym);
-        let sign = articleconn::sign_of(s, d.sym);
-        let p = articleconn::plan(old.as_ref(), &d.typ, &new, &pins, &sign, 0);
+        let pins = article::pin_texts(s, d.page, d.sym);
+        let sign = article::sign_of(s, d.sym);
+        let p = article::plan(old.as_ref(), &d.typ, &new, &pins, &sign, 0);
         Ok(ArtPlan { rows: p.rows.iter().map(|r| (r.what.to_string(), r.from.clone(), r.to.clone())).collect(), pins: p.pins, warnings: p.warnings })
     }
 
@@ -899,7 +899,7 @@ impl Workspace {
         let d = self.device_detail().ok_or("Kein Gerät gewählt.")?;
         let p = Self::find_product(src, product).ok_or_else(|| format!("Produkt „{product}“ gibt es im Katalog nicht."))?;
         self.checkpoint();
-        let a = articleconn::apply(self.session.as_mut().expect("Schema offen: device_detail lieferte ein Gerät"), d.page, d.sym, &p);
+        let a = article::apply(self.session.as_mut().expect("Schema offen: device_detail lieferte ein Gerät"), d.page, d.sym, &p);
         if !a.found {
             self.rollback();
             return Err("Das Gerät wurde nicht gefunden.".into());

@@ -1,5 +1,5 @@
 //! Typical einfügen, Aggregat umbenennen und der Ordnerbaum der Blätter als Kernbefehle (Paket E). Die Fachlogik liegt in
-//! `kxsdk::{typical, rename, folders}`; hier stehen Auswahl der Daten für die Fenster, Argumente und die Rückgängig-Regeln.
+//! `kxsdk::{principle::typical, plant::rename, project::folders}`; hier stehen Auswahl der Daten für die Fenster, Argumente und die Rückgängig-Regeln.
 //!
 //! * `pr.typical`: `typ=<Kennung>;anlage=H12;blatt=24` und die Stelle: `x=..;y=..` (Ursprung unten links) oder `mitte=x,y`
 //!   (der Zeiger ist die Mitte). Ohne Stelle sitzt es unten links bei (90, 260). Ein Rückgängig-Schritt für Blatt und Modell,
@@ -15,11 +15,11 @@ use crate::out::{current_page, out};
 use crate::plant::principle::{plant_edit, Touch};
 use crate::workspace::Workspace;
 use kxcatalog::Catalog;
-use kxsdk::folders::{folders_path, Folders, PageInfo, Rule, DEFAULT_TREE};
-use kxsdk::media::MediaTable;
-use kxsdk::plant::{parse_title, plant_key};
-use kxsdk::rename::{self, RenameRequest};
-use kxsdk::typical;
+use kxsdk::plant::aggregates::{parse_title, plant_key};
+use kxsdk::plant::rename::{self, RenameRequest};
+use kxsdk::principle::media::MediaTable;
+use kxsdk::principle::typical;
+use kxsdk::project::folders::{folders_path, Folders, PageInfo, Rule, DEFAULT_TREE};
 use serde::Serialize;
 
 // ================================================================== Typical
@@ -80,8 +80,11 @@ fn point(v: &str) -> Option<[f64; 2]> {
     (p.len() == 2 && v.split(',').count() == 2).then(|| [p[0], p[1]])
 }
 
-pub(crate) fn princ_templates() -> Vec<kxsdk::princlabel::PrincipleTemplate> {
-    kxsdk::firma::CompanyProfile::load(&crate::base::settings::company_dir()).and_then(|c| c.princ_templates).filter(|t| !t.is_empty()).unwrap_or_else(kxsdk::princlabel::starter_templates)
+pub(crate) fn princ_templates() -> Vec<kxsdk::principle::label::PrincipleTemplate> {
+    kxsdk::standard::company::CompanyProfile::load(&crate::base::settings::company_dir())
+        .and_then(|c| c.princ_templates)
+        .filter(|t| !t.is_empty())
+        .unwrap_or_else(kxsdk::principle::label::starter_templates)
 }
 
 /// `pr.typical`: ein Typical aufs Blatt setzen (siehe Modulkopf).
@@ -401,7 +404,7 @@ impl Workspace {
     fn folders_file(&self) -> Option<std::path::PathBuf> {
         let s = self.session.as_ref()?;
         s.project()?;
-        kxsdk::kproject::schema_path(s).map(|p| folders_path(&p))
+        kxsdk::project::sidecar::schema_path(s).map(|p| folders_path(&p))
     }
 
     fn folder_pages(&self) -> Vec<PageInfo> {

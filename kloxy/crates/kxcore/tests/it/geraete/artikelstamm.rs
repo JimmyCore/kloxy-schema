@@ -182,7 +182,7 @@ fn the_types_of_the_project_come_into_the_article_master_once() {
 fn a_device_is_placed_from_an_article_with_its_symbol_type_and_terminal_names() {
     let dir = temp("setzen");
     let src = sources(&dir);
-    let lib = kxsdk::elektrosymbols::create_electro_library(&dir).unwrap();
+    let lib = kxsdk::library::electrical::create_electro_library(&dir).unwrap();
     let mut w = demo("setzen");
     w.book = kxcore::symbols::SymbolBook::load(&[lib]);
     // ein Schütz mit Artikelgruppe (das Symbol kommt aus der Gruppe), ein Netzgerät mit Symbol und Anschlussbild
@@ -247,7 +247,7 @@ fn an_article_is_deleted_for_good_unless_the_open_project_uses_it_then_it_is_dep
 fn the_symbol_search_finds_articles_by_type_number_and_maker_with_the_symbol_they_place() {
     let dir = temp("suche");
     let src = sources(&dir);
-    let lib = kxsdk::elektrosymbols::create_electro_library(&dir).unwrap();
+    let lib = kxsdk::library::electrical::create_electro_library(&dir).unwrap();
     let mut w = demo("suche");
     w.book = kxcore::symbols::SymbolBook::load(&[lib]);
     // Motorschutz über die Artikelgruppe (FEQ001 trägt <QMS3L>), Pumpe über die Gruppe des Motors, Netzgerät mit Symbol

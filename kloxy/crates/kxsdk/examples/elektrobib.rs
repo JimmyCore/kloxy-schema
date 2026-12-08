@@ -2,6 +2,6 @@
 //! `cargo run -p kxsdk --example elektrobib -- <Firmenordner>`
 fn main() {
     let dir = std::env::args().nth(1).expect("Firmenordner");
-    let root = kxsdk::elektrosymbols::create_electro_library(std::path::Path::new(&dir)).unwrap();
+    let root = kxsdk::library::electrical::create_electro_library(std::path::Path::new(&dir)).unwrap();
     println!("{}", root.display());
 }

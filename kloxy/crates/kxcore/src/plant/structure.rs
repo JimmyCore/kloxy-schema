@@ -1,5 +1,5 @@
 //! Anlage, Blatt und Ebenen im Kern (Logik aus `msedit`: shell/structui.rs, panels/evalui.rs, sheet/special.rs,
-//! shell/pagesui.rs; die Fachlogik liegt in `kxewf::session::{structure, tags, pages}` und `kxsdk::sheetkind`):
+//! shell/pagesui.rs; die Fachlogik liegt in `kxewf::session::{structure, tags, pages}` und `kxsdk::project::sheetkind`):
 //!
 //! * `proj.plant.new` (Neue Anlage): Blätter einer Anlage `=H12` (mit Ort `+SGK01`) nach Gewerk anlegen.
 //! * `proj.plant.change` (Anlage/Ort ändern): `=Anlage` und `+Ort` für Blätter von bis; die Geräte folgen.
@@ -19,8 +19,8 @@ use crate::out::{all_pages, current_page, out};
 use crate::plant::pages::FormInfo;
 use crate::workspace::{Workspace, WorkspaceInfo};
 use kxewf::session::PageSettings;
-use kxsdk::firma::CompanyProfile;
-use kxsdk::sheetkind::{self, SheetKind};
+use kxsdk::project::sheetkind::{self, SheetKind};
+use kxsdk::standard::company::CompanyProfile;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;

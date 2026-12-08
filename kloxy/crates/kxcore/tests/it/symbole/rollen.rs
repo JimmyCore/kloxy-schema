@@ -1,4 +1,4 @@
-//! Symbol roles (`kxsdk::roles`): terminal tool, quick choice, field feeder and the AI tool `place_field_feeder` place
+//! Symbol roles (`kxsdk::symbols::roles`): terminal tool, quick choice, field feeder and the AI tool `place_field_feeder` place
 //! the same terminal, the one the company standard chose for the role; `term.standard` redraws the terminals already
 //! placed with it. On the sample project Mehrzweckhalle Nord with an own company folder.
 
@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 /// Company library "Firma Probe": the terminals of Firma Elektro with a larger frame (10 instead of 8 pt), so the page
 /// shows which family was placed.
 fn probe_library(company: &Path) -> PathBuf {
-    let mut groups: Vec<_> = kxsdk::elektrosymbols::groups().into_iter().filter(|g| g.code == "X").collect();
+    let mut groups: Vec<_> = kxsdk::library::electrical::groups().into_iter().filter(|g| g.code == "X").collect();
     for g in &mut groups {
         for (_, s) in &mut g.symbols {
             s.id = s.id.replacen("FE", "PR", 1);
@@ -28,7 +28,7 @@ fn open(tag: &str) -> (Workspace, kxcore::projdata::CompanyDirHere, kxtest::Proj
     let p = kxtest::Projekt::mehrzweckhalle(tag);
     let company = p.firma();
     let firma = kxcore::projdata::CompanyDirHere::enter(&company);
-    let elektro = kxsdk::elektrosymbols::create_electro_library(&company).unwrap();
+    let elektro = kxsdk::library::electrical::create_electro_library(&company).unwrap();
     let probe = probe_library(&company);
     let mut w = Workspace::open(p.path());
     assert!(w.is_open(), "{:?}", w.error);

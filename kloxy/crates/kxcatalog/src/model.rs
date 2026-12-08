@@ -168,7 +168,7 @@ pub struct Electrical {
     /// company macro (`Makros/<name>.ewd`) placed in the column
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub company_macro: Option<String>,
-    /// built-in package of the editor (`kxsdk::kits`)
+    /// built-in package of the editor (`kxsdk::wiring::kits`)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kit: Option<String>,
 }

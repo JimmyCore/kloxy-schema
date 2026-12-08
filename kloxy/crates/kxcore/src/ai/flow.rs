@@ -125,7 +125,7 @@ pub(crate) struct AskUser {
 
 /// Rückfrage aus der Eingabe von `ask_user`.
 pub(crate) fn parse_question(id: &str, input: &Value) -> Result<Card, String> {
-    let a: AskUser = kxsdk::sdk::read_args(input)?;
+    let a: AskUser = kxsdk::tools::registry::read_args(input)?;
     let q = Some(a.question.trim()).filter(|t| !t.is_empty()).ok_or("Parameter 'question' fehlt")?;
     let options: Vec<String> = a.options.iter().map(|o| o.trim().chars().take(60).collect::<String>()).filter(|o| !o.is_empty()).take(6).collect();
     Ok(Card::Question { id: id.to_string(), question: q.chars().take(500).collect(), options, multi: a.multi })

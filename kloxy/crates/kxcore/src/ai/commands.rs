@@ -14,7 +14,7 @@
 
 use crate::commands::{CommandSpec, COMMANDS};
 use crate::workspace::Workspace;
-use kxsdk::agent_tools::ToolCtx;
+use kxsdk::tools::ToolCtx;
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -329,7 +329,7 @@ mod tests {
         // mit Projektdaten (Blattart): zurückgenommen
         w.checkpoint();
         w.mark_side();
-        w.kp.as_mut().unwrap().sheet_kinds.insert(12, kxsdk::sheetkind::SheetKind::Principle);
+        w.kp.as_mut().unwrap().sheet_kinds.insert(12, kxsdk::project::sheetkind::SheetKind::Principle);
         assert!(!w.fold_steps_since(mark));
         assert_eq!(w.kp.as_ref().unwrap().sheet_kinds, kinds);
         assert_eq!(w.step_mark(), mark);

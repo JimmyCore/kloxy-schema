@@ -405,7 +405,7 @@ fn folders_tree_is_kept_next_to_the_schema_and_follows_the_pages() {
     let t = w.folders_tree();
     assert!(t.available && t.roots.is_empty());
     assert_eq!(t.unsorted.len(), t.pages.len(), "ohne Ordner liegt alles ausserhalb");
-    let file = kxsdk::folders::folders_path(w.path.as_ref().unwrap());
+    let file = kxsdk::project::folders::folders_path(w.path.as_ref().unwrap());
     assert!(!file.exists());
     assert!(exec_arg(&mut w, "proj.folders", Some("aktion=standard")).ok);
     assert!(!exec_arg(&mut w, "proj.folders", Some("aktion=standard")).ok, "nur in eine leere Liste");

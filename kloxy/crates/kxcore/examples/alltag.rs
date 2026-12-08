@@ -10,7 +10,7 @@ use std::collections::BTreeSet;
 fn findings(w: &mut Workspace) -> BTreeSet<String> {
     let libs = w.book.libraries().to_vec();
     let Some(s) = w.session.as_mut() else { return BTreeSet::new() };
-    kxsdk::agent_tools::gate_snapshot(s, None, &libs).0.into_iter().collect()
+    kxsdk::tools::gate_snapshot(s, None, &libs).0.into_iter().collect()
 }
 
 struct Probe {
@@ -141,7 +141,7 @@ fn main() {
             println!("     gesetzt: {} Anschlüsse {:?}", k.tag(), k.pins.iter().map(|p| (p.name.clone(), p.at)).collect::<Vec<_>>());
             // Leitung von A1 senkrecht nach oben bis zur Schiene L1
             let a1 = k.pins.iter().find(|p| p.name.trim() == "A1").map(|p| p.at);
-            let rails = pr.w.session.as_ref().and_then(|s| s.doc(page)).map(kxsdk::kits::rails_of).unwrap_or_default();
+            let rails = pr.w.session.as_ref().and_then(|s| s.doc(page)).map(kxsdk::wiring::kits::rails_of).unwrap_or_default();
             if let (Some(a1), Some(l1)) = (a1, rails.iter().find(|r| r.name == "L1")) {
                 exec(&mut pr.w, "tool.line");
                 for (kind, x, y) in [("move", a1[0], a1[1]), ("down", a1[0], a1[1]), ("up", a1[0], a1[1]), ("move", a1[0], l1.y), ("down", a1[0], l1.y), ("up", a1[0], l1.y)] {

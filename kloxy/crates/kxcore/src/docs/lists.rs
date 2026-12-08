@@ -276,7 +276,7 @@ impl Workspace {
     fn designation(&self, anl: &str, ort: &str, tag: &str) -> String {
         match &self.kp {
             Some(k) => k.full_designation(anl, ort, tag),
-            None => kxsdk::kproject::KProject::default().full_designation(anl, ort, tag),
+            None => kxsdk::project::sidecar::KProject::default().full_designation(anl, ort, tag),
         }
     }
 
@@ -347,7 +347,7 @@ impl Workspace {
         // Gibt es noch kein Anlagenmodell, entsteht es jetzt aus den Vorgaben, BEVOR der Schritt seinen Stand merkt: sonst
         // hielte der Schritt leere Blattarten/Anlagen/Kennzeichenprofile fest, und Rückgängig leerte die Vorgaben des neuen Modells.
         let kp_was_none = self.kp.is_none();
-        let sidecar_file = self.path.as_ref().map(|p| kxsdk::kproject::sidecar_path(p));
+        let sidecar_file = self.path.as_ref().map(|p| kxsdk::project::sidecar::sidecar_path(p));
         let sidecar_existed = sidecar_file.as_ref().map(|p| p.exists()).unwrap_or(false);
         if kp_was_none {
             crate::docs::projdata::ensure_kp(self);

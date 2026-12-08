@@ -374,8 +374,8 @@ fn chain_feeds_active_sensor_from_the_rails() {
         return;
     }
     let old = kxewf::library::Library::open(&vendor);
-    let kasten = kxsdk::kastenlib::build(&kxsdk::kastenlib::library_dir(&firm), &old).unwrap().root;
-    w.book = kxcore::symbols::SymbolBook::load(&[kasten, kxsdk::plcsymbols::library_root(&firm), vendor]);
+    let kasten = kxsdk::library::boxes::build(&kxsdk::library::boxes::library_dir(&firm), &old).unwrap().root;
+    w.book = kxcore::symbols::SymbolBook::load(&[kasten, kxsdk::library::plc::library_root(&firm), vendor]);
     let n = w.session.as_ref().unwrap().doc(260).unwrap().objects.len();
     let r = exec_arg(&mut w, "pr.chain", Some("prinzip=40:1975;aks=L01.TF51;geraet=Fühler 3-Leiter aktiv;blatt=260;x=1190;y=434"));
     assert!(r.ok, "{}", r.message);

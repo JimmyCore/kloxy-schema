@@ -1,6 +1,6 @@
 //! Autoconnect: nach Verschieben oder Setzen eines Geräts gerade Leitungen von seinen freien Anschlüssen zu freien
 //! Punkten in gerader Flucht vorschlagen. Enter (`auto.accept`) zieht sie als ein Rückgängig-Schritt, Esc oder jede
-//! andere Änderung verwirft. Plan: `kxsdk::autoconnect`; Vorbild: `msedit::sheet::autoconnect`.
+//! andere Änderung verwirft. Plan: `kxsdk::wiring::autoconnect`; Vorbild: `msedit::sheet::autoconnect`.
 
 use crate::commands::CommandOut;
 use crate::out::{no, out};
@@ -8,8 +8,8 @@ use crate::workspace::Workspace;
 use kxewf::draw::Prim;
 use kxewf::session::default_line_style;
 use kxewf::session::nets::page_graph;
-use kxsdk::autoconnect::propose_links_with;
 use kxsdk::geom::{dist, foot, prim_bbox, same};
+use kxsdk::wiring::autoconnect::propose_links_with;
 use std::collections::HashSet;
 
 type P = [f64; 2];

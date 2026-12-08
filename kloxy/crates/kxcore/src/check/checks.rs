@@ -1,6 +1,6 @@
 //! Prüfen (Paket D): Kennbuchstaben nach Profil, Kanaltexte der E/A-Boxen und das Rohrnetz der Prinzipblätter.
 //! Logik aus `msedit` (panels/designationui.rs, panels/chantextui.rs, panels/checkui.rs); die Fachlogik liegt in
-//! `kxewf::session::{designation, chantext}` und `kxsdk::pgraph`. Prüfen ändert nichts; nur das Umstellen und
+//! `kxewf::session::{designation, chantext}` und `kxsdk::principle::graph`. Prüfen ändert nichts; nur das Umstellen und
 //! das Korrigieren sind je ein Rückgängig-Schritt. Korrigiert wird nach Nummer der Prüfung (`gen` muss noch stimmen:
 //! hat sich das Schema inzwischen geändert, bleibt alles stehen und die Oberfläche prüft erneut).
 
@@ -193,16 +193,16 @@ impl Workspace {
         s.channel_report().map_err(|e| format!("Potentiale konnten nicht berechnet werden: {e}"))
     }
 
-    /// Befunde der Verweise Prinzip ↔ Elektro (`kxsdk::xrefs`), leer ohne Prinzip-Beschriftungen.
-    fn xref_findings(&mut self, chan: &kxewf::session::chantext::ChanReport) -> Vec<kxsdk::xrefs::XrefFinding> {
+    /// Befunde der Verweise Prinzip ↔ Elektro (`kxsdk::principle::xrefs`), leer ohne Prinzip-Beschriftungen.
+    fn xref_findings(&mut self, chan: &kxewf::session::chantext::ChanReport) -> Vec<kxsdk::principle::xrefs::XrefFinding> {
         let (Some(s), Some(kp)) = (self.session.as_ref(), self.kp.as_ref()) else { return vec![] };
-        if kp.plant.princ_labels.is_empty() && kxsdk::sheetkind::principle_pages(s).is_empty() {
+        if kp.plant.princ_labels.is_empty() && kxsdk::project::sheetkind::principle_pages(s).is_empty() {
             return vec![];
         }
         let arts = crate::docs::articles::articles_data(&Default::default());
-        let pvals = kxsdk::princlabel::collect_values(s, &kp.plant, chan, &arts, &kp.plant.princ_labels, &[]);
+        let pvals = kxsdk::principle::label::collect_values(s, &kp.plant, chan, &arts, &kp.plant.princ_labels, &[]);
         let ptpls = crate::plant::plantcmd::princ_templates();
-        kxsdk::xrefs::findings(s, chan, &kp.plant.princ_labels, &kp.plant.elec_refs, &pvals, &ptpls)
+        kxsdk::principle::xrefs::findings(s, chan, &kp.plant.princ_labels, &kp.plant.elec_refs, &pvals, &ptpls)
     }
 
     /// Kanaltexte der E/A-Boxen prüfen (Datenpunkt-Text gegen das angeschlossene Gerät), dazu die Verweise Prinzip ↔ Elektro.
@@ -225,7 +225,7 @@ impl Workspace {
             .collect::<Vec<_>>();
         let base = items.len();
         for (i, f) in self.xref_findings(&r).into_iter().enumerate() {
-            use kxsdk::xrefs::{XrefFix, XrefKind};
+            use kxsdk::principle::xrefs::{XrefFix, XrefKind};
             let (rule, severity) = match f.kind {
                 XrefKind::TypedOver => ("Verweis geändert", "warnung"),
                 XrefKind::Orphan => ("Verweis ohne Gegenstück", "warnung"),
@@ -262,7 +262,7 @@ impl Workspace {
         let xf = self.xref_findings(&r);
         let base = r.findings.len();
         if let Some(i) = idx.filter(|i| *i >= base) {
-            use kxsdk::xrefs::XrefFix;
+            use kxsdk::principle::xrefs::XrefFix;
             let Some(fix) = xf.get(i - base).and_then(|f| f.fix.clone()) else { return out(self, false, "Dieser Befund lässt sich nicht automatisch korrigieren.", vec![]) };
             return match fix {
                 XrefFix::Link { page, sym, ken } => crate::plant::context::link_at(self, page, sym, Some(ken)),
@@ -310,8 +310,8 @@ impl Workspace {
     /// Rohrnetz aller Prinzipblätter prüfen: offene Anschlüsse, Medien, Abgleich mit dem Anlagenmodell.
     /// Medien und Anschlusstabelle stammen aus dem Firmenordner.
     pub fn pipe_check(&mut self) -> Result<Findings, String> {
-        use kxsdk::media::MediaTable;
-        use kxsdk::ports::PortTable;
+        use kxsdk::principle::media::MediaTable;
+        use kxsdk::principle::ports::PortTable;
         let company = crate::docs::projdata::company_dir();
         let table = MediaTable::load(&company);
         let ports = PortTable::load(&company.join("Symbole"));
@@ -319,11 +319,11 @@ impl Workspace {
         let find = |id: &str| find_symbol(&libs, id);
         let plant = self.kp.as_ref().map(|k| k.plant.clone());
         let Some(s) = self.session.as_ref() else { return Err("Kein Schema geöffnet.".into()) };
-        let pages = kxsdk::sheetkind::principle_pages(s);
+        let pages = kxsdk::project::sheetkind::principle_pages(s);
         let mut items: Vec<Finding> = Vec::new();
         for page in &pages {
-            let g = kxsdk::pgraph::build(s, *page, &table, &ports, &find);
-            let model = plant.as_ref().map(|p| kxsdk::pgraph::check_model(&g, p)).unwrap_or_default();
+            let g = kxsdk::principle::graph::build(s, *page, &table, &ports, &find);
+            let model = plant.as_ref().map(|p| kxsdk::principle::graph::check_model(&g, p)).unwrap_or_default();
             for f in g.findings.into_iter().chain(model) {
                 items.push(Finding { idx: items.len(), rule: "Rohrnetz".into(), severity: sev(f.severity), page: *page, objs: f.objs, at: f.at, text: f.text, fix: None });
             }

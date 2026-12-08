@@ -267,7 +267,7 @@ impl Workspace {
         }
         let side = match (&self.kp, &self.path) {
             (Some(kp), _) => serde_json::to_string_pretty(kp).ok().map(String::into_bytes),
-            (None, Some(path)) => std::fs::read(kxsdk::kproject::sidecar_path(path)).ok(),
+            (None, Some(path)) => std::fs::read(kxsdk::project::sidecar::sidecar_path(path)).ok(),
             _ => None,
         };
         if let Some(b) = side {
@@ -297,7 +297,7 @@ impl Workspace {
         out.insert("main.ewm".into(), raw.to_bytes());
         let side = match (&self.kp, &self.path) {
             (Some(kp), _) => serde_json::to_string_pretty(kp).ok().map(String::into_bytes),
-            (None, Some(path)) => std::fs::read(kxsdk::kproject::sidecar_path(path)).ok(),
+            (None, Some(path)) => std::fs::read(kxsdk::project::sidecar::sidecar_path(path)).ok(),
             _ => None,
         };
         if let Some(b) = side {
@@ -455,7 +455,7 @@ impl Workspace {
         let dir = self.proj_dir().ok_or("Versionen gibt es nur in Projekten (.ewf).")?;
         let path = self.path.clone().ok_or("Kein Schema geöffnet.")?;
         for (name, d) in &data {
-            let target = if name == SIDECAR { kxsdk::kproject::sidecar_path(&path) } else { dir.join(name) };
+            let target = if name == SIDECAR { kxsdk::project::sidecar::sidecar_path(&path) } else { dir.join(name) };
             write_atomic(&target, d).map_err(|e| format!("{}: {e}", target.display()))?;
         }
         if let Ok(rd) = std::fs::read_dir(&dir) {

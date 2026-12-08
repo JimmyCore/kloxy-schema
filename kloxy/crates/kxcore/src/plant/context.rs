@@ -13,7 +13,7 @@
 //! * `pr.arrow`: `obj=N;x=..;y=..;weg=1|0`: Fliesspfeil auf der Leitung (in oder gegen ihre Richtung).
 //! * `pr.label`: `obj=N;x=..;y=..`: Kürzel des Mediums neben die Leitung.
 //! * `pr.link`: `bmk=-B7` verknüpft das gewählte Prinzip-Symbol mit dem Elektro-Gerät (auch ohne AKS); im Prinzip steht dann
-//!   „-B7“ und „/12.3“, am Gerät „/3.4“ (`kxsdk::xrefs`). `aktion=entfernen` löst die Verknüpfung.
+//!   „-B7“ und „/12.3“, am Gerät „/3.4“ (`kxsdk::principle::xrefs`). `aktion=entfernen` löst die Verknüpfung.
 
 use crate::base::args::{get, parse_args};
 use crate::base::geometry::hit;
@@ -24,8 +24,8 @@ use crate::plant::principle::{dirty, pick_medium, plant_edit, Touch};
 use crate::workspace::Workspace;
 use kxewf::session::chantext::{parse_aks, AksRule};
 use kxewf::style::Attr;
-use kxsdk::media::{self, MediaTable};
-use kxsdk::{devnav, pipearrow, princlabel};
+use kxsdk::principle::media::{self, MediaTable};
+use kxsdk::{plant::navigator, principle::arrows, principle::label};
 use serde::Serialize;
 
 type P = [f64; 2];
@@ -101,7 +101,7 @@ pub struct ContextMenu {
 }
 
 /// Beschriftung einer Zeile: AKS (bei einem Aggregat ohne Gerät die vorgeschlagene) und Titel.
-fn aks_label(r: &devnav::NavRow) -> String {
+fn aks_label(r: &navigator::NavRow) -> String {
     let aks = r.target_aks().unwrap_or_default();
     if r.title.is_empty() || r.title == aks {
         aks.to_string()
@@ -226,14 +226,14 @@ impl Workspace {
     }
 
     /// Das Navigatorbild des Projekts mit Gerätenummern (die Zeilen von `nav_rows` kennen sie nicht). Leer ohne Projekt.
-    fn nav_full(&mut self) -> Vec<devnav::NavRow> {
+    fn nav_full(&mut self) -> Vec<navigator::NavRow> {
         let plant = self.kp.as_ref().map(|k| k.plant.clone()).unwrap_or_default();
         let Some(s) = self.session.as_mut() else { return vec![] };
         if s.project().is_none() {
             return vec![];
         }
         let Ok(chan) = s.channel_report() else { return vec![] };
-        devnav::build(s, &plant, &chan, &[])
+        navigator::build(s, &plant, &chan, &[])
     }
 
     fn device_menu(&mut self, page: i64, principle: bool, has_links: bool) -> Vec<MenuItem> {
@@ -421,7 +421,7 @@ impl Workspace {
         });
         let linked = native.as_ref().map(|n| n.0).or_else(|| label.as_ref().and_then(|l| l.ken));
         let label = match (&native, label) {
-            (Some((ken, aks)), _) => Some(kxsdk::princlabel::PrincipleLabel { aks: aks.clone(), ..kxsdk::princlabel::native_marker(page, sym, *ken) }),
+            (Some((ken, aks)), _) => Some(kxsdk::principle::label::PrincipleLabel { aks: aks.clone(), ..kxsdk::principle::label::native_marker(page, sym, *ken) }),
             (None, l) => l,
         };
         match label {
@@ -454,7 +454,7 @@ impl Workspace {
         }
         // Kette: Klemmen, Kabel und Feldgerät im Stromlaufplan zeichnen, das Symbol wird Teil des Geräts
         if linked.is_none() {
-            let devs = kxsdk::feldabgang::field_devices(&self.book.index()).into_iter().map(|d| (d.name.trim().to_string(), d.kind.trim().to_string())).collect::<Vec<_>>();
+            let devs = kxsdk::wiring::feeder::field_devices(&self.book.index()).into_iter().map(|d| (d.name.trim().to_string(), d.kind.trim().to_string())).collect::<Vec<_>>();
             if !devs.is_empty() {
                 let (sign, name) = self.session.as_ref().and_then(|s| s.devices().placement(sym).map(|p| (p.symbol.clone(), p.name.clone()))).unwrap_or_default();
                 let letter = crate::plant::chain::device_letter(&sign, &name);
@@ -532,7 +532,7 @@ impl Workspace {
             let table = MediaTable::load(&crate::base::settings::media_dir());
             let medium = line.as_ref().and_then(|l| table.medium_of(&l.3).cloned());
             if let (Some(m), Some((o, a, b, _))) = (&medium, &line) {
-                let (w1, w2) = pipearrow::way_names(*a, *b);
+                let (w1, w2) = arrows::way_names(*a, *b);
                 let at = format!("obj={};x={};y={}", kxewf::model::handle(*o), fmt(p[0]), fmt(p[1]));
                 v.push(MenuItem::note(m.name.to_string()));
                 v.push(MenuItem::with_arg(format!("Fliesspfeil {w1}"), "pr.arrow", format!("{at};weg=1")));
@@ -652,7 +652,7 @@ pub(crate) fn ken_for_tag(s: &kxewf::session::Session, input: &str) -> Result<kx
         .filter(|d| anl.as_deref().is_none_or(|a| d.plant.trim_matches('=').eq_ignore_ascii_case(a.trim().trim_matches('='))))
         .filter(|d| ort.as_deref().is_none_or(|o| d.place.trim_matches('+').eq_ignore_ascii_case(o.trim().trim_matches('+'))))
         .map(|d| d.id)
-        .filter(|k| !kxsdk::xrefs::syms_of_ken(s, *k).iter().all(|d| s.is_principle_sheet(kxsdk::princlabel::page_of_sym_pub(s, *d))))
+        .filter(|k| !kxsdk::principle::xrefs::syms_of_ken(s, *k).iter().all(|d| s.is_principle_sheet(kxsdk::principle::label::page_of_sym_pub(s, *d))))
         .collect();
     hits.sort();
     match hits.len() {
@@ -703,23 +703,23 @@ pub(crate) fn link_at(w: &mut Workspace, page: i64, sym: kxmodel::PlacementId, k
             if l.ken.is_none() {
                 return Err("Das Symbol ist nur über die AKS verknüpft: dort die AKS ändern.".into());
             }
-            princlabel::remove(s, &l);
+            label::remove(s, &l);
             m.princ_labels.retain(|x| !(x.page == page && x.sym == sym));
             if !l.aks.trim().is_empty() {
                 // die Beschriftung über die AKS bleibt
                 let chan = s.channel_report().map_err(|e| dirty(e.to_string()))?;
-                let vals = princlabel::values_for(s, m, &chan, &[], &l.aks);
-                let tpl = tpls.iter().find(|t| t.name == l.template).cloned().unwrap_or_else(princlabel::starter_template);
-                let nl = princlabel::create(s, page, sym, &l.aks, &tpl, &vals).map_err(dirty)?;
+                let vals = label::values_for(s, m, &chan, &[], &l.aks);
+                let tpl = tpls.iter().find(|t| t.name == l.template).cloned().unwrap_or_else(label::starter_template);
+                let nl = label::create(s, page, sym, &l.aks, &tpl, &vals).map_err(dirty)?;
                 m.princ_labels.push(nl);
             }
             return Ok(("Verknüpfung gelöst.".to_string(), Touch::All));
         };
         // das Hauptsymbol des Geräts im Stromlaufplan
-        let master = kxsdk::xrefs::syms_of_ken(s, ken)
+        let master = kxsdk::principle::xrefs::syms_of_ken(s, ken)
             .into_iter()
             .find(|d| {
-                let pg = princlabel::page_of_sym_pub(s, *d);
+                let pg = label::page_of_sym_pub(s, *d);
                 pg != 0 && !s.is_principle_sheet(pg)
             })
             .ok_or("Das Gerät hat kein Symbol im Stromlaufplan.")?;
@@ -734,31 +734,31 @@ pub(crate) fn link_at(w: &mut Workspace, page: i64, sym: kxmodel::PlacementId, k
 /// Das Prinzip-Symbol (`page`, `sym`) nativ zum Teilsymbol des Hauptsymbols `master` machen (siehe [`link_at`]): eine
 /// Textgruppe weicht den Feldern (ihre AKS bleibt), fehlende Felder kommen dazu, die Zusatzdatei bekommt den Datensatz
 /// für den Verweis am Gerät. Liefert das Kennzeichen, das das Symbol jetzt zeigt.
-pub(crate) fn link_native(s: &mut kxewf::session::Session, m: &mut kxsdk::plant::PlantModel, page: i64, sym: kxmodel::PlacementId, master: kxmodel::PlacementId) -> Result<String, String> {
+pub(crate) fn link_native(s: &mut kxewf::session::Session, m: &mut kxsdk::plant::aggregates::PlantModel, page: i64, sym: kxmodel::PlacementId, master: kxmodel::PlacementId) -> Result<String, String> {
     let old = m.princ_labels.iter().find(|l| l.page == page && l.sym == sym).cloned();
     let native = s.devices().placement(sym).and_then(|p| p.master);
     let ken = s.devices().placement(master).and_then(|p| p.device).ok_or("Das Gerät hat kein Kennzeichen.")?;
     let aks = old.as_ref().filter(|l| !l.native).map(|l| l.aks.trim().to_string()).filter(|a| !a.is_empty());
     if let Some(l) = old.as_ref().filter(|l| !l.native) {
-        princlabel::remove(s, l);
+        label::remove(s, l);
     }
     let missing = s.link_sub(sym, master, aks.as_deref())?;
     let fields: Vec<(&'static str, String)> = missing.iter().map(|k| (*k, s.sub_field_text(sym, k))).collect();
-    let at = princlabel::native_layout(s, page, sym, &fields);
+    let at = label::native_layout(s, page, sym, &fields);
     s.add_sub_fields(sym, &at);
     if let Some(dev) = native.filter(|d| *d != master) {
         drop_elec_ref(s, m, dev);
     }
     m.princ_labels.retain(|x| !(x.page == page && x.sym == sym));
-    m.princ_labels.push(princlabel::native_marker(page, sym, ken));
+    m.princ_labels.push(label::native_marker(page, sym, ken));
     Ok(s.sub_field_text(sym, "sKen"))
 }
 
 /// Den Verweistext ins Prinzip am Gerät `dev` entfernen (Text und Datensatz). Zeigt noch ein anderes Prinzip-Symbol auf
 /// das Gerät, setzt ihn der Nachlauf wieder.
-fn drop_elec_ref(s: &mut kxewf::session::Session, m: &mut kxsdk::plant::PlantModel, dev: kxmodel::PlacementId) {
+fn drop_elec_ref(s: &mut kxewf::session::Session, m: &mut kxsdk::plant::aggregates::PlantModel, dev: kxmodel::PlacementId) {
     for r in m.elec_refs.iter().filter(|r| r.sym == dev) {
-        princlabel::remove(s, r);
+        label::remove(s, r);
     }
     m.elec_refs.retain(|r| r.sym != dev);
 }
@@ -774,7 +774,7 @@ fn assign_native(w: &mut Workspace, page: i64, sym: kxmodel::PlacementId, master
         let has = s.model(page).is_some_and(|m| m.texts_of(sym).any(|t| t.field == kxmodel::Field::Text(3)));
         if !has {
             let fields = vec![("sTx3", aks.clone())];
-            let at = princlabel::native_layout(s, page, sym, &fields);
+            let at = label::native_layout(s, page, sym, &fields);
             s.add_sub_fields(sym, &at);
         }
         Ok((format!("AKS {aks} bei Symbol und Gerät eingetragen."), Touch::All))
@@ -820,30 +820,26 @@ fn assign(w: &mut Workspace, args: &[(String, String)]) -> CommandOut {
         let old = m.princ_labels.iter().find(|l| l.page == page && l.sym == sym).cloned();
         if remove {
             let l = old.ok_or("Das Symbol hat keine Beschriftung.")?;
-            let n = princlabel::remove(s, &l);
+            let n = label::remove(s, &l);
             m.princ_labels.retain(|x| !(x.page == page && x.sym == sym));
             return Ok((format!("Beschriftung entfernt ({n} Texte)."), Touch::Pages(vec![page])));
         }
         if let Some(l) = &old {
-            princlabel::remove(s, l);
+            label::remove(s, l);
         }
         let chan = s.channel_report().map_err(|e| dirty(e.to_string()))?;
         // eine Verknüpfung mit dem Elektro-Gerät bleibt bestehen
         let ken = old.as_ref().and_then(|l| l.ken);
         let vals = match ken {
-            Some(k) => princlabel::values_for_ken(s, m, &chan, &[], &aks, k),
-            None => princlabel::values_for(s, m, &chan, &[], &aks),
+            Some(k) => label::values_for_ken(s, m, &chan, &[], &aks, k),
+            None => label::values_for(s, m, &chan, &[], &aks),
         };
         let (sign, name) = s.devices().placement(sym).map(|p| (p.symbol.clone(), p.name.clone())).unwrap_or_default();
-        let tpl = old
-            .as_ref()
-            .and_then(|l| tpls.iter().find(|t| t.name == l.template).cloned())
-            .or_else(|| princlabel::pick_template(&tpls, &sign, &name).cloned())
-            .unwrap_or_else(princlabel::starter_template);
-        let tpl = princlabel::clear_of_pipes(s, page, sym, &tpl);
+        let tpl = old.as_ref().and_then(|l| tpls.iter().find(|t| t.name == l.template).cloned()).or_else(|| label::pick_template(&tpls, &sign, &name).cloned()).unwrap_or_else(label::starter_template);
+        let tpl = label::clear_of_pipes(s, page, sym, &tpl);
         let label = match ken {
-            Some(k) => princlabel::create_linked(s, page, sym, &aks, k, &tpl, &vals).map_err(dirty)?,
-            None => princlabel::create(s, page, sym, &aks, &tpl, &vals).map_err(dirty)?,
+            Some(k) => label::create_linked(s, page, sym, &aks, k, &tpl, &vals).map_err(dirty)?,
+            None => label::create(s, page, sym, &aks, &tpl, &vals).map_err(dirty)?,
         };
         m.princ_labels.retain(|x| !(x.page == page && x.sym == sym));
         m.princ_labels.push(label);
@@ -910,7 +906,7 @@ fn decor(w: &mut Workspace, args: &[(String, String)], arrow: bool) -> CommandOu
     let Some((a, b, medium)) = found else { return out(w, false, "Diese Leitung hat kein Medium (erst „Als Medium zeichnen“).", vec![]) };
     w.checkpoint();
     let s = w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
-    let new = if arrow { pipearrow::place_arrow(s, page, &medium, a, b, [x, y], along) } else { pipearrow::place_label(s, page, &medium, a, b, [x, y]) };
+    let new = if arrow { arrows::place_arrow(s, page, &medium, a, b, [x, y], along) } else { arrows::place_label(s, page, &medium, a, b, [x, y]) };
     if new.is_none() {
         w.drop_checkpoint();
         return out(w, false, "Hier lässt sich nichts setzen.", vec![]);

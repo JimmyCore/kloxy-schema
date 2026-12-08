@@ -7,8 +7,8 @@ use crate::out::out;
 use crate::plant::principle::*;
 use crate::workspace::Workspace;
 use kxewf::session::Session;
-use kxsdk::linemode::LineMode;
-use kxsdk::media::{self, MediaTable, Medium};
+use kxsdk::principle::media::{self, MediaTable, Medium};
+use kxsdk::wiring::linemode::LineMode;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 
@@ -114,9 +114,9 @@ pub fn pipe_plan(w: &mut Workspace, page: i64, from: P, to: P, medium: Option<&s
     let mode = w.line_mode();
     let (grid, _) = w.grid_of(page);
     let s = w.session.as_ref().expect("Schema offen: weiter oben in dieser Funktion geprüft");
-    let facing = |p: P, sym: Option<kxmodel::PlacementId>| sym.and_then(|sy| sym_frame(s, page, sy)).and_then(|b| kxsdk::pipearrow::facing_of(b, p, 3.0));
+    let facing = |p: P, sym: Option<kxmodel::PlacementId>| sym.and_then(|sy| sym_frame(s, page, sy)).and_then(|b| kxsdk::principle::arrows::facing_of(b, p, 3.0));
     let path = match (facing(a, sa), facing(c, sc)) {
-        (Some(da), Some(dc)) if mode != LineMode::Free => kxsdk::pipearrow::route_ports(a, da, c, dc, grid),
+        (Some(da), Some(dc)) if mode != LineMode::Free => kxsdk::principle::arrows::route_ports(a, da, c, dc, grid),
         _ => {
             let obstacles = if mode == LineMode::Auto {
                 let items = w.page_items(page);
@@ -124,7 +124,7 @@ pub fn pipe_plan(w: &mut Workspace, page: i64, from: P, to: P, medium: Option<&s
             } else {
                 Vec::new()
             };
-            kxsdk::linemode::route(mode, false, a, c, &obstacles, grid)
+            kxsdk::wiring::linemode::route(mode, false, a, c, &obstacles, grid)
         }
     };
     Ok(PipePlan { page, medium: m.map(|m| m.name.to_string()), path, from_port: sa.is_some(), to_port: sc.is_some() })
@@ -167,12 +167,12 @@ pub fn apply_pipe(w: &mut Workspace, plan: &PipePlan, arrow: Option<bool>, label
     let mid = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0];
     let mut extra = Vec::new();
     if let (Some(m), Some(along)) = (medium.as_ref(), arrow) {
-        if kxsdk::pipearrow::place_arrow(s, plan.page, m, a, b, mid, along).is_some() {
+        if kxsdk::principle::arrows::place_arrow(s, plan.page, m, a, b, mid, along).is_some() {
             extra.push("Fliesspfeil");
         }
     }
     if let (Some(m), true) = (medium.as_ref(), label) {
-        if kxsdk::pipearrow::place_label(s, plan.page, m, a, b, mid).is_some() {
+        if kxsdk::principle::arrows::place_label(s, plan.page, m, a, b, mid).is_some() {
             extra.push("Kürzel");
         }
     }

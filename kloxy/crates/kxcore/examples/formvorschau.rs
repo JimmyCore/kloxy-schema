@@ -1,7 +1,7 @@
 //! Vorschau der eigenen Blattformulare: setzt jede Variante auf eine Kopie des Lüftungs-Demos und schreibt
 //! je Variante ein PDF der Blätter 100 und 101, dazu die Formulare selbst als `.ewp`.
 //! `cargo run -p kxcore --example formvorschau -- <Ausgabeordner>`
-use kxsdk::forms::{build, bytes, Division, FormSpec, TitleStyle};
+use kxsdk::standard::forms::{build, bytes, Division, FormSpec, TitleStyle};
 use std::path::{Path, PathBuf};
 
 fn copy_demo(dst: &Path) {

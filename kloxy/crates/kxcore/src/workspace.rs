@@ -22,8 +22,8 @@ pub const NUDGE_WINDOW: std::time::Duration = std::time::Duration::from_millis(8
 /// und die Verknüpfungen von Texten und Datenpunkt-Marken mit Prinzip-Symbolen; alles, was an Blatt- und Objektnummern hängt).
 #[derive(Clone)]
 pub(crate) struct Side {
-    locks: kxsdk::locks::Locks,
-    sheet_kinds: std::collections::BTreeMap<i64, kxsdk::sheetkind::SheetKind>,
+    locks: kxsdk::editing::locks::Locks,
+    sheet_kinds: std::collections::BTreeMap<i64, kxsdk::project::sheetkind::SheetKind>,
     anlagen: std::collections::BTreeMap<String, String>,
     /// Kennbuchstaben-Profil im Sidecar und in der Session
     tag_profile: String,
@@ -31,10 +31,10 @@ pub(crate) struct Side {
     /// Blätter der Listenblätter je Art (`table_pages`)
     table_pages: std::collections::BTreeMap<String, Vec<i64>>,
     /// Textgruppen an Prinzip-Symbolen (Blatt, Symbolnummer) und Datenpunkt-Marken: hängen an Objekten des Schemas
-    princ_labels: Vec<kxsdk::princlabel::PrincipleLabel>,
-    dp_marks: Vec<kxsdk::dpmarks::DpMarks>,
-    /// Verweistexte am Elektro-Gerät ins Prinzip (`kxsdk::xrefs`)
-    elec_refs: Vec<kxsdk::princlabel::PrincipleLabel>,
+    princ_labels: Vec<kxsdk::principle::label::PrincipleLabel>,
+    dp_marks: Vec<kxsdk::principle::marks::DpMarks>,
+    /// Verweistexte am Elektro-Gerät ins Prinzip (`kxsdk::principle::xrefs`)
+    elec_refs: Vec<kxsdk::principle::label::PrincipleLabel>,
     /// Kennzeichnungsregel und von Hand fixierte Kennzeichen
     tag_rule: String,
     tag_pattern: String,
@@ -180,7 +180,7 @@ pub struct Workspace {
     /// the page the interface shows (page-wide commands act on it)
     pub(crate) view_page: i64,
     /// Sperren des Nutzers (`<Name>.schemagpt/sperren.json`)
-    pub(crate) locks: kxsdk::locks::Locks,
+    pub(crate) locks: kxsdk::editing::locks::Locks,
     pub(crate) lock_cache: LockCache,
     pub(crate) message: String,
     /// Zwischenablage (Kopieren, Ausschneiden, Einfügen)
@@ -196,7 +196,7 @@ pub struct Workspace {
     pub book: SymbolBook,
     pub ai: crate::ai::AiRuntime,
     /// Anlagenmodell aus dem Sidecar (`<Name>.schemagpt.json`)
-    pub kp: Option<kxsdk::kproject::KProject>,
+    pub kp: Option<kxsdk::project::sidecar::KProject>,
     pub(crate) nav_cache: Option<(u64, Vec<crate::plant::project::NavInfo>)>,
     pub(crate) io_cache: Option<(u64, Vec<crate::plant::project::IoRow>)>,
     pub(crate) problems_cache: Option<(u64, Vec<crate::plant::project::Problem>)>,
@@ -216,7 +216,7 @@ pub struct Workspace {
 struct MediaCache {
     dir: PathBuf,
     stamp: Option<(std::time::SystemTime, u64)>,
-    table: Rc<kxsdk::media::MediaTable>,
+    table: Rc<kxsdk::principle::media::MediaTable>,
 }
 
 impl Workspace {
@@ -252,16 +252,16 @@ impl Workspace {
 
     /// Medientabelle des Firmenordners `firma` (`None` = Standardordner), aus dem Zwischenspeicher, solange `Medien.json`
     /// unverändert ist (Änderungszeit und Grösse). Das Rohr-Werkzeug fragt sie bei jeder Mausbewegung.
-    pub(crate) fn media_table(&self, firma: Option<&Path>) -> Rc<kxsdk::media::MediaTable> {
+    pub(crate) fn media_table(&self, firma: Option<&Path>) -> Rc<kxsdk::principle::media::MediaTable> {
         let dir = firma.map(Path::to_path_buf).unwrap_or_else(crate::base::settings::media_dir);
-        let stamp = std::fs::metadata(kxsdk::media::table_path(&dir)).ok().and_then(|m| m.modified().ok().map(|t| (t, m.len())));
+        let stamp = std::fs::metadata(kxsdk::principle::media::table_path(&dir)).ok().and_then(|m| m.modified().ok().map(|t| (t, m.len())));
         if let Some(c) = self.media_cache.borrow().as_ref() {
             if c.dir == dir && c.stamp == stamp {
                 return c.table.clone();
             }
         }
         self.media_loads.set(self.media_loads.get() + 1);
-        let table = Rc::new(kxsdk::media::MediaTable::load(&dir));
+        let table = Rc::new(kxsdk::principle::media::MediaTable::load(&dir));
         *self.media_cache.borrow_mut() = Some(MediaCache { dir, stamp, table: table.clone() });
         table
     }
@@ -516,7 +516,7 @@ impl Workspace {
             self.io_cache = None;
             self.problems_cache = None;
             if let Some(s) = self.session.as_mut() {
-                kxsdk::sheetkind::apply(kp, s);
+                kxsdk::project::sheetkind::apply(kp, s);
             }
         }
         if let (Some(id), Some(s)) = (side.profile_id.as_deref(), self.session.as_mut()) {
@@ -803,7 +803,7 @@ impl Workspace {
             n.push(".ewf");
             target = PathBuf::from(n);
         }
-        let old = self.session.as_ref().and_then(kxsdk::kproject::schema_path).ok_or("Kein Schema geöffnet")?;
+        let old = self.session.as_ref().and_then(kxsdk::project::sidecar::schema_path).ok_or("Kein Schema geöffnet")?;
         let s = self.session.as_mut().expect("Schema offen: schema_path weiter oben gelesen");
         s.save_as(&target).map_err(|e| e.to_string())?;
         crate::plant::plcdraw::follow_renumbering(self);
@@ -829,8 +829,8 @@ impl Workspace {
             };
             other.map(|o| target.with_extension(o).exists()).unwrap_or(false)
         };
-        let (so, sn) = (kxsdk::kproject::sidecar_path(&old), kxsdk::kproject::sidecar_path(&target));
-        let (od, nd) = (kxsdk::locks::locks_path(&old).parent().map(|p| p.to_path_buf()), kxsdk::locks::locks_path(&target).parent().map(|p| p.to_path_buf()));
+        let (so, sn) = (kxsdk::project::sidecar::sidecar_path(&old), kxsdk::project::sidecar::sidecar_path(&target));
+        let (od, nd) = (kxsdk::editing::locks::locks_path(&old).parent().map(|p| p.to_path_buf()), kxsdk::editing::locks::locks_path(&target).parent().map(|p| p.to_path_buf()));
         if shared {
             warn.push("Neben dem Ziel liegt ein gleichnamiges Schema der anderen Art (.ewd/.ewf): dessen Projektdatei und Sperren bleiben unverändert, die Kopie hat keine eigenen.".to_string());
         } else {
@@ -916,10 +916,10 @@ impl Workspace {
             track: self.track(),
             show_grid: self.show_grid(),
             line_mode: match self.line_mode() {
-                kxsdk::linemode::LineMode::Ortho => "90",
-                kxsdk::linemode::LineMode::Auto => "auto",
-                kxsdk::linemode::LineMode::Deg45 => "45",
-                kxsdk::linemode::LineMode::Free => "frei",
+                kxsdk::wiring::linemode::LineMode::Ortho => "90",
+                kxsdk::wiring::linemode::LineMode::Auto => "auto",
+                kxsdk::wiring::linemode::LineMode::Deg45 => "45",
+                kxsdk::wiring::linemode::LineMode::Free => "frei",
             },
             tool: self.tool(),
             sel_units: self.sel_units(),

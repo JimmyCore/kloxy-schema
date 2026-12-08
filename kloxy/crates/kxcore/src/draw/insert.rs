@@ -1,6 +1,6 @@
 //! Einfügen und Tauschen als Befehle: Netz (Schienen, eigene Netze), Paket (Bausatz unter den Schienen), Makro,
 //! Datum und Symbol tauschen. Jeder Befehl ist ein Rückgängig-Schritt; bewirkt er nichts, wird der Schritt wieder
-//! weggenommen. Die Fachlogik liegt in `kxsdk::kits` und `kxewf::session` (swap, paste, xref); hier steht nur
+//! weggenommen. Die Fachlogik liegt in `kxsdk::wiring::kits` und `kxewf::session` (swap, paste, xref); hier steht nur
 //! die Verdrahtung mit Bibliothek, Auswahl und Rückgängig.
 //!
 //! Platzieren per Zeiger (Paket, Makro): der Kern liefert Plan (`kit_plan`) und Anwendung (`apply_kit_at`,
@@ -13,7 +13,7 @@ use crate::workspace::Workspace;
 use kxewf::library::SymbolFile;
 use kxewf::session::swap::compatible;
 use kxewf::session::{default_line_style, Session};
-use kxsdk::kits::{busy_heights, crossed_by, plan_missing, rail_geometry, rails_of, strip_context, Rail, KITS, RAIL_SETS};
+use kxsdk::wiring::kits::{busy_heights, crossed_by, plan_missing, rail_geometry, rails_of, strip_context, Rail, KITS, RAIL_SETS};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -22,7 +22,7 @@ type P = [f64; 2];
 
 // -------------------------------------------------------------------- Ablage (Firmenordner)
 
-/// Ordner der Firmenmakros (`<Firma>/Makros`). Der Firmenordner ist der Standardordner (`kxsdk::firma::default_dir`).
+/// Ordner der Firmenmakros (`<Firma>/Makros`). Der Firmenordner ist der Standardordner (`kxsdk::standard::company::default_dir`).
 pub fn macro_dir() -> PathBuf {
     crate::base::settings::company_dir().join("Makros")
 }
@@ -65,13 +65,13 @@ impl Workspace {
         let idx = self.book.index();
         // in der Reihenfolge der Bibliotheken (ohne Einstellung: die eigenen zuerst), angebotene vor ausgeblendeten
         let prep = self.book.prepared();
-        let pick = |f: &dyn Fn(&kxsdk::agent_tools::SymInfo) -> bool| {
+        let pick = |f: &dyn Fn(&kxsdk::tools::SymInfo) -> bool| {
             idx.iter().enumerate().filter(|(_, s)| f(s)).min_by_key(|(i, _)| (prep[*i].off || prep[*i].shadowed_by.is_some(), prep[*i].rank)).map(|(_, s)| s)
         };
         pick(&|s| s.name.trim() == name && s.kind.trim() == kind).or_else(|| pick(&|s| s.name.trim() == name)).map(|s| (s.id.clone(), s.path.clone()))
     }
 
-    /// Symbol einer Rolle (`kxsdk::roles`) samt Datei.
+    /// Symbol einer Rolle (`kxsdk::symbols::roles`) samt Datei.
     pub(crate) fn role_symbol(&mut self, key: &str) -> Option<Rc<SymbolFile>> {
         let info = self.book.role(key)?;
         self.book.symbol(&info.path)
@@ -406,7 +406,7 @@ pub fn kit_plan(w: &mut Workspace, page: i64, k: usize, x0: f64) -> Result<KitPl
     if rails.is_empty() {
         let set = kit.rail_set_for(0);
         let g = rail_geometry(w.session.as_mut().ok_or("Kein Schema offen.")?, page);
-        rails = kxsdk::kits::plan_rails(set, g);
+        rails = kxsdk::wiring::kits::plan_rails(set, g);
         plan.new_rails = Some(set);
         plan.rails_preview = rails.iter().map(|r| (r.name.clone(), r.y, r.x0, r.x1)).collect();
     }
@@ -414,7 +414,7 @@ pub fn kit_plan(w: &mut Workspace, page: i64, k: usize, x0: f64) -> Result<KitPl
     // der Schutz auf seine Höhe
     let line = w.terminal_line(page);
     let protect = w.protect_line(page);
-    let g = kxsdk::kits::kit_geometry_at(k, &rails, x0, line, protect)?;
+    let g = kxsdk::wiring::kits::kit_geometry_at(k, &rails, x0, line, protect)?;
     plan.wires = g.wires;
     plan.terms = g.terms;
     plan.cores = g.cores;
@@ -519,7 +519,7 @@ pub fn apply_kit_at(w: &mut Workspace, page: i64, pt: P, k: usize) -> CommandOut
             s.place_symbol(page, sym, *at, None);
         }
         if let Some((first, next)) = &cable {
-            kxsdk::feldabgang::place_cable(s, page, &plan.cores, first, next);
+            kxsdk::wiring::feeder::place_cable(s, page, &plan.cores, first, next);
         }
     }
     // Klemmen: links auf gleicher Höhe setzt sie fort; die erste einer neuen Gruppe trägt das Kennzeichen der Leiste

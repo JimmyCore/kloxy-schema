@@ -150,7 +150,7 @@ pub fn symbol_draw(w: &mut Workspace, id: &str, library: Option<&str>) -> Result
 
 /// Vorlage einer Art für die Zeichenfläche (Menü «Neu»): Zeichnung, Anschlüsse und Felder, ohne Kennung.
 pub fn template_draw(key: &str, letter: &str) -> Result<SymbolDraw, String> {
-    let spec = kxsdk::symkinds::template(key, letter).ok_or_else(|| format!("Unbekannte Vorlage „{key}“."))?;
+    let spec = kxsdk::symbols::kinds::template(key, letter).ok_or_else(|| format!("Unbekannte Vorlage „{key}“."))?;
     Ok(draw_of_spec("", &spec))
 }
 

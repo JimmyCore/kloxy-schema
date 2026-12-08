@@ -372,7 +372,7 @@ pub(crate) fn detail(w: &mut Workspace) -> Option<InspectDetail> {
         let mut line_sub = None;
         if k == "Line" {
             if let Some((a, b)) = m.line_ends(i) {
-                let (len, ang) = kxsdk::linemode::length_angle(a, b);
+                let (len, ang) = kxsdk::wiring::linemode::length_angle(a, b);
                 d.line = Some(LineDetail { obj: i, line: [a[0], a[1], b[0], b[1]], free: [sess.wire_end_free(page, i, 0), sess.wire_end_free(page, i, 1)], length: len, angle: ang });
                 line_sub = Some(format!("{} pt, {}°", (len * 10.0).round() / 10.0, (ang * 10.0).round() / 10.0));
             }

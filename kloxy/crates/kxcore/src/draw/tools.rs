@@ -7,7 +7,7 @@ use kxewf::draw::P;
 use kxewf::session::default_line_style;
 use kxewf::session::wireedit::WireEdit;
 use kxsdk::geom::device_frames;
-use kxsdk::linemode::{self, LineMode};
+use kxsdk::wiring::linemode::{self, LineMode};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::time::Instant;
@@ -87,7 +87,7 @@ pub struct ToolState {
     /// etwa ein Doppelklick, setzt kein zweites Gerät darauf)
     pub(crate) place_last: Option<PlaceLast>,
     /// Symbole dieses Feldgeräts aus der Bibliothek (einmal je Gerät gesucht, nicht je Bewegung)
-    pub(crate) feeder_paths: Option<(String, std::rc::Rc<kxsdk::feldabgang::FieldPaths>)>,
+    pub(crate) feeder_paths: Option<(String, std::rc::Rc<kxsdk::wiring::feeder::FieldPaths>)>,
     /// Aggregat-Kette: der nächste Feldabgang wird Gerät dieses Prinzip-Symbols (`pr.chain`)
     pub(crate) chain: Option<crate::plant::chain::ChainSrc>,
     /// Stelle, an der der nächste Text eingefügt wird

@@ -1,5 +1,5 @@
 //! Sperren: gesperrte Objekte lassen sich nicht mehr wählen, verschieben oder löschen, bis sie wieder frei sind.
-//! Die Sperren liegen in `<Name>.schemagpt/sperren.json` neben dem Schema (Plan: `kxsdk::locks`), das Schema
+//! Die Sperren liegen in `<Name>.schemagpt/sperren.json` neben dem Schema (Plan: `kxsdk::editing::locks`), das Schema
 //! selbst bleibt unverändert. Sperren gehören nicht zum Rückgängig-Verlauf; Formularteile (`_lck`) bleiben wie sie sind.
 
 use crate::base::geometry::GroupBox;
@@ -14,11 +14,11 @@ use std::rc::Rc;
 impl Workspace {
     /// Wo die Sperren des offenen Schemas liegen.
     pub(crate) fn locks_file(&self) -> Option<PathBuf> {
-        self.session.as_ref().and_then(kxsdk::kproject::schema_path).map(|p| kxsdk::locks::locks_path(&p))
+        self.session.as_ref().and_then(kxsdk::project::sidecar::schema_path).map(|p| kxsdk::editing::locks::locks_path(&p))
     }
 
     pub(crate) fn load_locks(&mut self) {
-        self.locks = self.locks_file().map(|p| kxsdk::locks::Locks::load(&p)).unwrap_or_default();
+        self.locks = self.locks_file().map(|p| kxsdk::editing::locks::Locks::load(&p)).unwrap_or_default();
         *self.lock_cache.borrow_mut() = None;
         self.tool.locked_click = None;
     }

@@ -44,7 +44,7 @@ fn all_bytes(w: &mut Workspace) -> Vec<Vec<u8>> {
 }
 
 fn rev_dir(w: &Workspace) -> PathBuf {
-    kxsdk::locks::locks_path(w.path.as_ref().unwrap()).parent().unwrap().to_path_buf()
+    kxsdk::editing::locks::locks_path(w.path.as_ref().unwrap()).parent().unwrap().to_path_buf()
 }
 
 /// Fügt dem Blatt einen Text hinzu (eine echte Änderung gegenüber dem gesicherten Stand).
@@ -317,7 +317,7 @@ fn table_sheet_is_written_replaced_and_undone() {
     assert!(!o.pages.is_empty() && o.pages[0] > *before_pages.last().unwrap(), "hinter dem letzten Blatt: {:?}", o.pages);
     assert!(w.flags().can_undo);
     // Sidecar merkt die Blätter, die Übersicht nennt sie als Tabellenblätter
-    let kp: kxsdk::kproject::KProject = serde_json::from_str(&std::fs::read_to_string(kxsdk::kproject::sidecar_path(w.path.as_ref().unwrap())).unwrap()).unwrap();
+    let kp: kxsdk::project::sidecar::KProject = serde_json::from_str(&std::fs::read_to_string(kxsdk::project::sidecar::sidecar_path(w.path.as_ref().unwrap())).unwrap()).unwrap();
     assert_eq!(kp.table_pages.get("devices"), Some(&o.pages));
     let ov = w.list_overview();
     assert!(ov.sheets.iter().any(|s| s.how == "tabelle" && s.kind == "geraete" && s.page == o.pages[0]));

@@ -57,7 +57,7 @@ fn principle_page(w: &Workspace) -> i64 {
 fn page_without_rails(w: &mut Workspace) -> i64 {
     let cands: Vec<i64> = w.info().pages.iter().filter(|p| p.kind == "elektro").map(|p| p.num).collect();
     for p in cands {
-        if kxsdk::kits::rails_of(w.session.as_ref().unwrap().doc(p).unwrap()).is_empty() {
+        if kxsdk::wiring::kits::rails_of(w.session.as_ref().unwrap().doc(p).unwrap()).is_empty() {
             w.sel_page = p;
             return p;
         }
@@ -79,7 +79,7 @@ fn befehlsargumente_mit_nan_und_inf_werden_abgelehnt_und_aendern_nichts() {
     let doc = w.session.as_ref().unwrap().doc(page).unwrap();
     let sym = (0..doc.objects.len()).find(|i| doc.objects[*i].raw_kind() == "Symb").expect("Symb");
     w.set_sel(vec![sym]);
-    let typ = kxsdk::typical::all().first().expect("Typical").id;
+    let typ = kxsdk::principle::typical::all().first().expect("Typical").id;
     for bad in BAD {
         for (id, arg) in [
             ("edit.nudge", format!("dx={bad};dy=0")),
@@ -219,7 +219,7 @@ fn rohr_werkzeug_liest_die_medientabelle_nicht_bei_jeder_mausbewegung() {
     }
     assert_eq!(w.media_loads(), loads0, "die Tabelle bleibt im Zwischenspeicher");
     // eine Änderung der Datei wird bemerkt
-    let mut t2 = kxsdk::media::MediaTable::load(&dir);
+    let mut t2 = kxsdk::principle::media::MediaTable::load(&dir);
     let n = t2.media.len();
     t2.media.truncate(n.saturating_sub(1).max(1));
     t2.save(&dir).unwrap();
@@ -244,7 +244,7 @@ fn listenblaetter_gehoeren_zum_rueckgaengig_schritt() {
     // Rückgängig: Blatt weg UND Eintrag in der Projektdatei weg (auch auf der Platte)
     assert!(w.undo());
     assert!(!w.kp.as_ref().unwrap().table_pages.contains_key("io"), "Blattnummern bleiben nicht als Leiche stehen");
-    let sidecar = kxsdk::kproject::sidecar_path(w.path.as_ref().unwrap());
+    let sidecar = kxsdk::project::sidecar::sidecar_path(w.path.as_ref().unwrap());
     let text = std::fs::read_to_string(&sidecar).unwrap();
     assert!(!text.contains("\"io\""), "{text}");
     // Wiederholen bringt beides zurück
@@ -281,7 +281,7 @@ fn prinzip_beschriftungen_gehoeren_zum_rueckgaengig_schritt() {
     let r = exec_arg(&mut w, "pr.assign", Some("aks=H12.PU001"));
     assert!(r.ok, "{}", r.message);
     assert_eq!(labels(&w), 1);
-    let sidecar = kxsdk::kproject::sidecar_path(w.path.as_ref().unwrap());
+    let sidecar = kxsdk::project::sidecar::sidecar_path(w.path.as_ref().unwrap());
     assert!(std::fs::read_to_string(&sidecar).unwrap().contains("princ_labels"));
     // Rückgängig nimmt die Textgruppe im Blatt UND die Verknüpfung im Modell zurück
     assert!(w.undo());
@@ -304,7 +304,7 @@ fn prinzip_beschriftungen_gehoeren_zum_rueckgaengig_schritt() {
 // ------------------------------------------------------------------ 5. Revision atomar freigeben
 
 fn rev_dir(w: &Workspace) -> PathBuf {
-    kxsdk::locks::locks_path(w.path.as_ref().unwrap()).parent().unwrap().to_path_buf()
+    kxsdk::editing::locks::locks_path(w.path.as_ref().unwrap()).parent().unwrap().to_path_buf()
 }
 
 fn project_files(w: &Workspace) -> Vec<(String, Vec<u8>)> {
@@ -463,7 +463,7 @@ fn unvollstaendige_sicherung_einer_unterbrochenen_freigabe_spielt_nichts_zurueck
 // ------------------------------------------------------------------ 7. Listenblätter: Projektdatei schlägt fehl
 
 fn block_sidecar_write(w: &Workspace) -> PathBuf {
-    let tmp = kxsdk::kproject::sidecar_path(w.path.as_ref().unwrap()).with_extension("json.tmp~");
+    let tmp = kxsdk::project::sidecar::sidecar_path(w.path.as_ref().unwrap()).with_extension("json.tmp~");
     std::fs::create_dir_all(&tmp).unwrap();
     tmp
 }

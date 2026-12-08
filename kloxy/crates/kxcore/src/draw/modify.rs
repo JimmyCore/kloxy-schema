@@ -5,9 +5,9 @@ use crate::commands::CommandOut;
 use crate::out::{no, out};
 use crate::workspace::Workspace;
 use kxewf::session::{default_line_style, Transform};
-use kxsdk::autolayout::{connect_path, connect_units, plan_arrange_devices, plan_connections, ConnectIssue};
 use kxsdk::geom::same;
-use kxsdk::linemode::LineMode;
+use kxsdk::wiring::autolayout::{connect_path, connect_units, plan_arrange_devices, plan_connections, ConnectIssue};
+use kxsdk::wiring::linemode::LineMode;
 use std::collections::BTreeSet;
 
 type P = [f64; 2];

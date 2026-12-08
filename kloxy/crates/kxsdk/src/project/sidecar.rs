@@ -1,0 +1,392 @@
+//! kloxy.ai project: data around the EWF schema (project attributes).
+//!
+//! Stored next to the schema as `<Name>.schemagpt.json` (formerly `.kloxy.json`, taken over automatically), never inside the
+//! `.ewf` folder. Attributes reach the schema only through EWF's own
+//! mechanisms (project header `txt/tx1/tx2` and free form fields), so the
+//! schema stays a normal EWF project.
+
+use kxewf::session::{Container, Session};
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+
+pub const HEADER_NAMES: [&str; 3] = ["Projektkopf 1 (Pro_0)", "Projektkopf 2 (Pro_1)", "Projektkopf 3 (Pro_2)"];
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Default)]
+pub enum Target {
+    /// kept in the kloxy.ai project only
+    #[default]
+    None,
+    /// project header text 0..2 (`txt`, `tx1`, `tx2`)
+    Header(usize),
+    /// free form field at this position on all pages with that form
+    Field { rect: [f64; 4], label: String },
+}
+
+impl Target {
+    pub fn describe(&self) -> String {
+        match self {
+            Target::None => "nur im Projekt".into(),
+            Target::Header(i) => HEADER_NAMES.get(*i).copied().unwrap_or("Projektkopf").into(),
+            Target::Field { rect, label } => {
+                let l = if label.is_empty() { "Feld".to_string() } else { format!("Feld neben „{label}“") };
+                format!("{l} ({:.0}/{:.0})", rect[0], rect[1])
+            }
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Attribute {
+    pub label: String,
+    pub value: String,
+    #[serde(default)]
+    pub target: Target,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Default)]
+pub struct KProject {
+    pub version: u32,
+    /// schema file/folder name (relative to this file)
+    pub schema: String,
+    pub attributes: Vec<Attribute>,
+    /// plant designations: code (e.g. "H12") -> name ("Heizgruppe Nord")
+    #[serde(default)]
+    pub anlagen: std::collections::BTreeMap<String, String>,
+    /// controllers (DDC / PLC) for the data point list: names or tags
+    #[serde(default)]
+    pub controllers: Vec<String>,
+    /// letter profile of the device tags (see `session::designation`)
+    #[serde(default)]
+    pub tag_profile: String,
+    /// hand-set core colours by "cable:core"
+    #[serde(default)]
+    pub core_colors: std::collections::BTreeMap<String, String>,
+    /// wire number settings
+    #[serde(default)]
+    pub numbering: NumberingCfg,
+    /// higher-level function per plant ("0100" → shown as ==0100)
+    #[serde(default)]
+    pub functions: std::collections::BTreeMap<String, String>,
+    /// higher-level location per location ("B1.E2" → shown as ++B1.E2)
+    #[serde(default)]
+    pub locations: std::collections::BTreeMap<String, String>,
+    /// pages written as list sheets, by kind ("devices", "io", "parts")
+    #[serde(default)]
+    pub table_pages: std::collections::BTreeMap<String, Vec<i64>>,
+    /// aggregates of the project (identity + link to the catalog), see `plant`
+    #[serde(default)]
+    pub plant: crate::plant::aggregates::PlantModel,
+    /// the person's choice of the sheet kind by page number (only the pages that are not guessed)
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub sheet_kinds: std::collections::BTreeMap<i64, crate::project::sheetkind::SheetKind>,
+    /// Kennzeichnung: "pfad" = nach Blatt und Pfad, live nachgeführt (`Session::apply_path_tags`); leer = fortlaufend
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub tag_rule: String,
+    /// von Hand vergebene Kennzeichen (`Ken`-Nummern), die die Pfadregel nicht anfasst
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fixed_tags: Vec<kxmodel::DeviceId>,
+    /// Muster der Pfadregel mit `{blatt}`, `{bk}` (Kennbuchstabe), `{pfad}`; leer = Standard „{blatt}{bk}{pfad}“ (101M2)
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub tag_pattern: String,
+    /// Pfadregel: alle Indizes je Pfad in Lesereihenfolge neu vergeben (sonst bleiben passende Kennzeichen wie `714W4.2`)
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub tag_reorder: bool,
+    /// Pfadregel: abgesetzte Klemmen in einem anderen Pfad werden eine eigene Leiste
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub tag_split_strips: bool,
+    /// Pfadregel: Kabel fortlaufend lassen (sonst nach Pfad wie Geräte, `290W5`)
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub tag_cables_serial: bool,
+    /// SPS-Hardware: Stationen, Module in Steckplätzen, Kanalbelegung (`kxplc`)
+    #[serde(default, skip_serializing_if = "kxplc::PlcProject::is_empty")]
+    pub plc: kxplc::PlcProject,
+    /// Klemmenplan in der Reihenfolge des Einfügens (wie EWF) statt nach Leiste und Nummer
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub terminals_ewf_order: bool,
+}
+
+impl KProject {
+    /// Full reference designation in the order of IEC 81346:
+    /// `==function =plant ++location +place -tag`.
+    pub fn full_designation(&self, anl: &str, ort: &str, tag: &str) -> String {
+        let clean = |s: &str| s.trim().trim_matches(|c| c == '=' || c == '+' || c == '-').to_string();
+        let (anl, ort) = (clean(anl), clean(ort));
+        let mut s = String::new();
+        if let Some(f) = self.functions.get(&anl).map(|f| clean(f)).filter(|f| !f.is_empty()) {
+            s.push_str(&format!("=={f}"));
+        }
+        if !anl.is_empty() {
+            s.push_str(&format!("={anl}"));
+        }
+        if let Some(l) = self.locations.get(&ort).map(|l| clean(l)).filter(|l| !l.is_empty()) {
+            s.push_str(&format!("++{l}"));
+        }
+        if !ort.is_empty() {
+            s.push_str(&format!("+{ort}"));
+        }
+        s.push_str(tag.trim());
+        s
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Default)]
+pub struct NumberingCfg {
+    pub prefix: String,
+    pub start: i64,
+    pub no_names: bool,
+}
+
+/// `<parent>/<name>.schemagpt.json` for `<parent>/<name>.ewf` (or a document).
+pub fn sidecar_path(schema: &Path) -> PathBuf {
+    let name = schema.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "Schema".into());
+    let stem = name.trim_end_matches(".ewf").to_string();
+    let dir = schema.parent().unwrap_or(Path::new("."));
+    let new = dir.join(format!("{stem}.schemagpt.json"));
+    // take over the file of the former name (kloxy.ai)
+    let old = dir.join(format!("{stem}.kloxy.json"));
+    if !new.exists() && old.exists() {
+        let _ = std::fs::rename(&old, &new);
+    }
+    new
+}
+
+pub fn schema_path(s: &Session) -> Option<PathBuf> {
+    match &s.container {
+        Container::Project(p) => Some(p.dir.clone()),
+        Container::Single(f) => Some(f.clone()),
+    }
+}
+
+impl KProject {
+    pub fn load(path: &Path) -> Option<KProject> {
+        let d = std::fs::read_to_string(path).ok()?;
+        serde_json::from_str(&d).ok()
+    }
+
+    pub fn save(&self, path: &Path) -> std::io::Result<()> {
+        let d = serde_json::to_string_pretty(self).map_err(std::io::Error::other)?;
+        let tmp = path.with_extension("json.tmp~");
+        std::fs::write(&tmp, d)?;
+        std::fs::rename(&tmp, path)
+    }
+
+    /// Default attributes, filled with what the schema already shows.
+    pub fn defaults(s: &Session, first_page: i64) -> KProject {
+        let h = s.project_header();
+        let mut attributes = vec![
+            Attribute { label: "Projektnummer".into(), value: h[0].clone(), target: Target::Header(0) },
+            Attribute { label: "Projektname".into(), value: h[1].clone(), target: Target::Header(1) },
+            Attribute { label: "Zusatz / Web".into(), value: h[2].clone(), target: Target::Header(2) },
+            Attribute { label: "Kunde".into(), value: String::new(), target: Target::None },
+        ];
+        let ff = s.free_fields(first_page);
+        for (label, keys) in [("Bearbeiter", &["Bearb.", "Bearbeitet"][..]), ("Geprüft", &["Gepr.", "Geprüft"][..]), ("Norm", &["Norm"][..])] {
+            let f = ff.iter().find(|f| keys.contains(&f.label.as_str()));
+            attributes.push(Attribute {
+                label: label.into(),
+                value: f.map(|f| f.text.clone()).unwrap_or_default(),
+                target: f.map(|f| Target::Field { rect: f.rect, label: f.label.clone() }).unwrap_or_default(),
+            });
+        }
+        if s.project().is_none() {
+            for a in attributes.iter_mut() {
+                if matches!(a.target, Target::Header(_)) {
+                    a.target = Target::None;
+                }
+            }
+        }
+        KProject {
+            version: 1,
+            anlagen: Default::default(),
+            controllers: Vec::new(),
+            tag_profile: String::new(),
+            core_colors: Default::default(),
+            numbering: Default::default(),
+            functions: Default::default(),
+            locations: Default::default(),
+            table_pages: Default::default(),
+            plant: Default::default(),
+            sheet_kinds: Default::default(),
+            tag_rule: String::new(),
+            fixed_tags: Vec::new(),
+            tag_pattern: String::new(),
+            tag_reorder: false,
+            tag_split_strips: false,
+            tag_cables_serial: false,
+            plc: Default::default(),
+            terminals_ewf_order: false,
+            schema: schema_path(s).and_then(|p| p.file_name().map(|n| n.to_string_lossy().to_string())).unwrap_or_default(),
+            attributes,
+        }
+    }
+
+    /// Writes all attributes into the schema. Returns changed texts.
+    pub fn apply(&self, s: &mut Session) -> std::io::Result<usize> {
+        crate::project::sheetkind::apply(self, s);
+        apply_attributes(&self.attributes, s)
+    }
+}
+
+/// Writes attributes (project or company) into the schema.
+pub fn apply_attributes(attributes: &[Attribute], s: &mut Session) -> std::io::Result<usize> {
+    {
+        let mut n = 0;
+        for a in attributes {
+            if let Target::Header(i) = a.target {
+                if s.set_project_header(i, a.value.trim())? {
+                    n += 1;
+                }
+            }
+        }
+        let fields: Vec<([f64; 4], String)> = attributes
+            .iter()
+            .filter_map(|a| match &a.target {
+                Target::Field { rect, .. } => Some((*rect, a.value.trim().to_string())),
+                _ => None,
+            })
+            .collect();
+        n += s.apply_field_values(&fields)?;
+        Ok(n)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("kxsdk-kp-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    fn sample() -> KProject {
+        let mut kp = KProject {
+            version: 1,
+            schema: "Anlage.ewf".into(),
+            attributes: vec![
+                Attribute { label: "Projektname".into(), value: "Querschlepper".into(), target: Target::Header(1) },
+                Attribute { label: "Bearbeiter".into(), value: "A. Muster".into(), target: Target::Field { rect: [10.0, 20.0, 30.0, 8.0], label: "Bearb.".into() } },
+                Attribute { label: "Kunde".into(), value: "Äpfel & Söhne".into(), target: Target::None },
+            ],
+            ..Default::default()
+        };
+        kp.anlagen.insert("H12".into(), "Heizgruppe Nord".into());
+        kp.controllers = vec!["DDC1".into(), "SPS2".into()];
+        kp.tag_profile = "iec".into();
+        kp.core_colors.insert("W1:1".into(), "braun".into());
+        kp.numbering = NumberingCfg { prefix: "W".into(), start: 100, no_names: true };
+        kp.functions.insert("0100".into(), "Heizung".into());
+        kp.locations.insert("B1.E2".into(), "Haus 1".into());
+        kp.table_pages.insert("devices".into(), vec![90, 91]);
+        kp
+    }
+
+    #[test]
+    fn save_and_load_roundtrip_in_a_temp_folder() {
+        let d = temp("roundtrip");
+        let path = d.join("Anlage.schemagpt.json");
+        let kp = sample();
+        kp.save(&path).unwrap();
+        assert!(path.exists());
+        assert!(!d.join("Anlage.schemagpt.json.tmp~").exists(), "temp file is renamed away");
+        assert!(!path.with_extension("json.tmp~").exists());
+        assert_eq!(KProject::load(&path), Some(kp.clone()));
+        // saving again replaces the file
+        let mut kp2 = kp;
+        kp2.attributes.pop();
+        kp2.save(&path).unwrap();
+        assert_eq!(KProject::load(&path).unwrap().attributes.len(), 2);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn missing_or_broken_files_load_as_none() {
+        let d = temp("broken");
+        assert!(KProject::load(&d.join("nicht-da.json")).is_none());
+        let bad = d.join("kaputt.json");
+        std::fs::write(&bad, "{ das ist kein json").unwrap();
+        assert!(KProject::load(&bad).is_none());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn old_files_without_the_newer_fields_still_load() {
+        let d = temp("old");
+        let path = d.join("alt.schemagpt.json");
+        std::fs::write(&path, r#"{"version":1,"schema":"X.ewf","attributes":[{"label":"Kunde","value":"K"}]}"#).unwrap();
+        let kp = KProject::load(&path).unwrap();
+        assert_eq!(kp.attributes[0].target, Target::None, "target defaults to none");
+        assert!(kp.anlagen.is_empty() && kp.controllers.is_empty() && kp.table_pages.is_empty());
+        assert_eq!(kp.numbering, NumberingCfg::default());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn sidecar_sits_next_to_the_schema_and_takes_over_the_old_name() {
+        let d = temp("sidecar");
+        let ewf = d.join("Anlage.ewf");
+        assert_eq!(sidecar_path(&ewf), d.join("Anlage.schemagpt.json"));
+        // file of the former name (kloxy.ai) is renamed on first access
+        std::fs::write(d.join("Alt.kloxy.json"), "{}").unwrap();
+        let p = sidecar_path(&d.join("Alt.ewf"));
+        assert_eq!(p, d.join("Alt.schemagpt.json"));
+        assert!(p.exists() && !d.join("Alt.kloxy.json").exists());
+        // a document file keeps its name as the stem
+        assert_eq!(sidecar_path(&d.join("Blatt.ewd")), d.join("Blatt.ewd.schemagpt.json"));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn existing_new_file_wins_over_the_old_one() {
+        let d = temp("both");
+        std::fs::write(d.join("A.kloxy.json"), "alt").unwrap();
+        std::fs::write(d.join("A.schemagpt.json"), "neu").unwrap();
+        let p = sidecar_path(&d.join("A.ewf"));
+        assert_eq!(std::fs::read_to_string(&p).unwrap(), "neu");
+        assert!(d.join("A.kloxy.json").exists(), "old file is left alone");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn targets_describe_themselves() {
+        assert_eq!(Target::None.describe(), "nur im Projekt");
+        assert_eq!(Target::Header(1).describe(), HEADER_NAMES[1]);
+        assert_eq!(Target::Header(9).describe(), "Projektkopf");
+        assert_eq!(Target::Field { rect: [12.4, 99.6, 1.0, 1.0], label: "Bearb.".into() }.describe(), "Feld neben „Bearb.“ (12/100)");
+        assert!(Target::Field { rect: [0.0, 0.0, 1.0, 1.0], label: String::new() }.describe().starts_with("Feld ("));
+    }
+
+    #[test]
+    fn full_designation_follows_iec_81346() {
+        let mut kp = KProject::default();
+        assert_eq!(kp.full_designation("H12", "B1.E2", "-K1"), "=H12+B1.E2-K1");
+        kp.functions.insert("0100".into(), "Heizung".into());
+        kp.locations.insert("B1.E2".into(), "Haus 1".into());
+        assert_eq!(kp.full_designation("0100", "B1.E2", "-K1"), "==Heizung=0100++Haus 1+B1.E2-K1");
+        // leading signs of the inputs are ignored, empty parts are left out
+        assert_eq!(kp.full_designation("=0100", "", "-K1"), "==Heizung=0100-K1");
+        assert_eq!(kp.full_designation("", "", " K2 "), "K2");
+    }
+
+    #[test]
+    fn defaults_and_apply_work_on_a_real_schema() {
+        let (_b, mut s) = crate::testutil::open_sample("kproject_apply");
+        let first = s.page_list().first().map(|p| p.0).unwrap();
+        let mut kp = KProject::defaults(&s, first);
+        assert_eq!(kp.version, 1);
+        assert_eq!(kp.schema, "Mehrzweckhalle_Nord.ewf");
+        assert!(kp.attributes.iter().any(|a| a.label == "Projektnummer" && a.target == Target::Header(0)));
+        assert!(kp.attributes.iter().any(|a| a.label == "Kunde" && a.target == Target::None));
+        // the header attributes take over what the schema shows now: applying changes nothing
+        assert_eq!(kp.apply(&mut s).unwrap(), 0);
+        // a new project name reaches the schema once
+        let name = kp.attributes.iter_mut().find(|a| a.label == "Projektname").unwrap();
+        name.value = "Mehrzweckhalle Neu".into();
+        assert_eq!(kp.apply(&mut s).unwrap(), 1);
+        assert_eq!(s.project_header()[1], "Mehrzweckhalle Neu");
+        assert_eq!(kp.apply(&mut s).unwrap(), 0, "second time: nothing to change");
+        assert_eq!(schema_path(&s).and_then(|p| p.file_name().map(|n| n.to_string_lossy().to_string())).as_deref(), Some("Mehrzweckhalle_Nord.ewf"));
+    }
+}

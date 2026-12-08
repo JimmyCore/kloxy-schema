@@ -1,5 +1,5 @@
 //! Projekt-Gruppe als Befehle und Kernfunktionen (Logik aus `msedit`: project/kproject.rs, project/firma.rs,
-//! panels/evalui.rs; die Fachlogik liegt in `kxsdk::kproject`, `kxsdk::firma`, `kxewf::session`):
+//! panels/evalui.rs; die Fachlogik liegt in `kxsdk::project::sidecar`, `kxsdk::standard::company`, `kxewf::session`):
 //!
 //! * `proj.data` (Projektdaten): Attribute des Projekts (Projektnummer, Kunde, Bearbeiter …) lesen und setzen,
 //!   ins Schriftfeld des Schemas übernehmen.
@@ -20,8 +20,8 @@ use crate::commands::CommandOut;
 use crate::out::{all_pages, out};
 use crate::plant::pages::FormInfo;
 use crate::workspace::Workspace;
-use kxsdk::firma::{self, CompanyProfile};
-use kxsdk::kproject::{sidecar_path, Attribute, KProject, Target, HEADER_NAMES};
+use kxsdk::project::sidecar::{sidecar_path, Attribute, KProject, Target, HEADER_NAMES};
+use kxsdk::standard::company::{self, CompanyProfile};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -275,9 +275,9 @@ pub fn set_company_dir(dir: Option<PathBuf>) {
 }
 
 /// Der Firmenordner: der des Threads ([`CompanyDirHere`]), sonst der gesetzte, sonst `%APPDATA%\SchemaGPT\Firma`
-/// (`kxsdk::firma::default_dir`).
+/// (`kxsdk::standard::company::default_dir`).
 pub fn company_dir() -> PathBuf {
-    COMPANY_DIR_HERE.with(|c| c.borrow().clone()).or_else(|| COMPANY_DIR.lock().ok().and_then(|g| g.clone())).unwrap_or_else(firma::default_dir)
+    COMPANY_DIR_HERE.with(|c| c.borrow().clone()).or_else(|| COMPANY_DIR.lock().ok().and_then(|g| g.clone())).unwrap_or_else(company::default_dir)
 }
 
 /// Eigener Firmenordner für diesen Thread, solange die Marke lebt; danach gilt wieder der vorige. Der Kern läuft auf
@@ -733,7 +733,7 @@ impl Workspace {
             .as_ref()
             .map(|id| self.session.as_ref().map(|s| s.tag_profile.id() != id.as_str()).unwrap_or(false) || self.kp.as_ref().map(|k| k.tag_profile != *id).unwrap_or(true))
             .unwrap_or(false);
-        let kp_flags = |k: &kxsdk::kproject::KProject| [k.tag_reorder, k.tag_split_strips, k.tag_cables_serial];
+        let kp_flags = |k: &kxsdk::project::sidecar::KProject| [k.tag_reorder, k.tag_split_strips, k.tag_cables_serial];
         let rule_differs = pattern.as_ref().is_some_and(|p| self.kp.as_ref().map(|k| k.tag_pattern != *p).unwrap_or(!p.is_empty()))
             || opts.iter().any(|(f, on)| self.kp.as_ref().map(|k| kp_flags(k)[*f as usize]).unwrap_or(false) != *on);
         if !differs && !profile_differs && !rule_differs {

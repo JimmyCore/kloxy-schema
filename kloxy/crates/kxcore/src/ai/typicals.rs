@@ -11,7 +11,7 @@
 //!   Vorschlag. Was nicht mehr aufs Blatt passt, steht im Ergebnis (der Agent nimmt ein weiteres Blatt).
 
 use crate::workspace::Workspace;
-use kxsdk::kits::{rails_of, KITS, RAIL_STEP};
+use kxsdk::wiring::kits::{rails_of, KITS, RAIL_STEP};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::path::Path;
@@ -29,7 +29,7 @@ pub struct Typical {
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
 #[serde(default)]
 pub struct Part {
-    /// Paket unter den Schienen (Name aus `kxsdk::kits::KITS`)
+    /// Paket unter den Schienen (Name aus `kxsdk::wiring::kits::KITS`)
     pub paket: String,
     /// Feldgerät der Bibliothek (Name oder Teil davon)
     pub feldgeraet: String,
@@ -178,7 +178,7 @@ impl Workspace {
         let Some(s) = self.session.as_mut() else { return Vec::new() };
         let mut nums: Vec<i64> = s.page_list().iter().map(|p| p.0).filter(|n| *n != page && before.as_ref().is_none_or(|b| b.contains(n))).collect();
         nums.sort_by_key(|n| ((*n - page).abs(), *n > page));
-        nums.into_iter().take(60).filter(|n| s.ensure_loaded(*n).is_ok() && s.doc(*n).is_some_and(|d| !kxsdk::feldabgang::terminal_rows(d).is_empty())).take(12).collect()
+        nums.into_iter().take(60).filter(|n| s.ensure_loaded(*n).is_ok() && s.doc(*n).is_some_and(|d| !kxsdk::wiring::feeder::terminal_rows(d).is_empty())).take(12).collect()
     }
 
     /// `list_typicals`: was es gibt (eigene, mitgelieferte, Feldgeräte).
@@ -213,7 +213,7 @@ impl Workspace {
         let devices: Vec<String> = kinds.iter().map(|(n, _)| n.clone()).collect();
         let pairs: Vec<(&str, &str)> = kinds.iter().map(|(n, k)| (n.as_str(), k.as_str())).collect();
         // ein Feldgerät nach Namen, sonst nach der Rolle, die das Wort meint („Stellventil“ → das Ventil der Bibliothek)
-        let device = |want: &str| best_device(&devices, want).cloned().or_else(|| kxsdk::feldabgang::by_role(&pairs, want).map(str::to_string));
+        let device = |want: &str| best_device(&devices, want).cloned().or_else(|| kxsdk::wiring::feeder::by_role(&pairs, want).map(str::to_string));
         let mut plan: Vec<(String, Vec<Step>)> = Vec::new();
         let mut unknown = Vec::new();
         for (want, label) in &items {
@@ -275,7 +275,7 @@ impl Workspace {
             let start = if used > f64::MIN { used + 40.0 } else { f[0] + 60.0 };
             // Pakete hängen an den Schienen: nicht links von deren Anfang (vorhandene oder die, die das erste Paket anlegt)
             let rail_x0 = rails_of(doc).iter().map(|r| r.x0).fold(f64::MAX, f64::min);
-            let rail_x0 = if rail_x0 < f64::MAX { rail_x0 } else { kxsdk::kits::rail_geometry(s, page).0 };
+            let rail_x0 = if rail_x0 < f64::MAX { rail_x0 } else { kxsdk::wiring::kits::rail_geometry(s, page).0 };
             let start = start.max(rail_x0 + 20.0);
             // Pfad 0 ist der Rand (Verweise der Schienen): Geräte erst ab dem ersten nummerierten Pfad, sonst bekommen sie
             // kein Kennzeichen nach Pfad

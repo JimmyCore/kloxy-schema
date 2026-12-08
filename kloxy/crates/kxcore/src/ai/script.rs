@@ -8,7 +8,7 @@
 
 use super::register;
 use crate::workspace::Workspace;
-use kxsdk::sdk::{Reach, ToolResult};
+use kxsdk::tools::registry::{Reach, ToolResult};
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -33,7 +33,7 @@ pub(crate) fn in_scripts(name: &str) -> bool {
 
 /// Die Typdatei der Skripte (`docs/reference/kloxy.d.ts`) für alle Werkzeuge, die ein Skript nehmen kann.
 pub fn script_types() -> String {
-    let specs: Vec<(&'static str, String, Value)> = kxsdk::agent_tools::tools()
+    let specs: Vec<(&'static str, String, Value)> = kxsdk::tools::tools()
         .iter()
         .map(|t| (t.name, t.doc.clone(), t.schema()))
         .chain(register::tools().iter().map(|t| (t.name, t.doc.clone(), t.schema())))

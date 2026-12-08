@@ -91,7 +91,7 @@ pub struct SymbolSpec {
     /// other objects taken over verbatim (contact slots …)
     pub extra: Vec<Record>,
     /// pipe/duct connection points (`Obj sPnt`, principle symbols); names are kept apart
-    /// (`kxsdk::ports`), the format has no text for them
+    /// (`kxsdk::principle::ports`), the format has no text for them
     pub ports: Vec<[f64; 2]>,
 }
 

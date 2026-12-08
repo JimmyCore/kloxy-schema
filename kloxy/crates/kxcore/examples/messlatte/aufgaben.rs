@@ -149,7 +149,7 @@ pub fn findings(w: &mut Workspace, page: i64) -> Vec<String> {
     let on_page = |f: &str| f.match_indices(&want).any(|(i, _)| !f[i + want.len()..].starts_with(|c: char| c.is_ascii_digit()));
     let libs = w.book.libraries().to_vec();
     let Some(s) = w.session.as_mut() else { return Vec::new() };
-    let mut v: Vec<String> = kxsdk::agent_tools::gate_snapshot(s, None, &libs).0.into_iter().filter(|f| on_page(f)).collect();
+    let mut v: Vec<String> = kxsdk::tools::gate_snapshot(s, None, &libs).0.into_iter().filter(|f| on_page(f)).collect();
     v.sort();
     v
 }
@@ -167,7 +167,7 @@ pub fn has_code(text: &str, code: &str) -> bool {
 pub fn layout_findings(w: &mut Workspace, page: i64, from: kxmodel::ElementId) -> Vec<String> {
     let lay = w.ai_sheet_layout(page);
     let Some(doc) = w.session.as_ref().and_then(|s| s.doc(page)) else { return Vec::new() };
-    kxsdk::aufbau::check(&lay, doc, from).into_iter().map(|f| f.1).collect()
+    kxsdk::standard::sheet_layout::check(&lay, doc, from).into_iter().map(|f| f.1).collect()
 }
 
 pub fn page_list(w: &Workspace) -> Vec<(i64, String)> {

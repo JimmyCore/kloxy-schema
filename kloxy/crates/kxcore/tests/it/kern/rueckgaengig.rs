@@ -50,7 +50,7 @@ fn locks_sheet_kinds_and_plant_names_follow_undo_and_redo() {
     assert!(exec(&mut w, "mod.protect").ok);
     let n = w.locked_set(102).len();
     assert!(n > 0);
-    let locks_file = kxsdk::locks::locks_path(&orig);
+    let locks_file = kxsdk::editing::locks::locks_path(&orig);
     assert!(locks_file.is_file());
     // Blatt mit Sperren verschieben: die Sperren wandern mit, Rückgängig bringt sie zurück
     w.page_move(102, 90).unwrap();

@@ -129,7 +129,7 @@ type Restyle = (i64, kxmodel::ElementId, String, std::rc::Rc<kxewf::library::Sym
 const FOLLOWING_ROLES: [&str; 5] = ["klemme.folgende", "klemme.n", "klemme.pe", "klemme.trenn", "klemme.sicherung"];
 
 /// Terminals of all pages that are not drawn with a terminal symbol of the company standard, each with the symbol of
-/// its role (`kxsdk::roles::terminal_role`).
+/// its role (`kxsdk::symbols::roles::terminal_role`).
 fn foreign_terminals(w: &mut Workspace) -> std::io::Result<Vec<Restyle>> {
     let first_id = w.book.role("klemme.erste").map(|i| i.id.to_uppercase());
     let following_ids: Vec<String> = FOLLOWING_ROLES.iter().filter_map(|r| w.book.role(r).map(|i| i.id.to_uppercase())).collect();
@@ -153,7 +153,7 @@ fn foreign_terminals(w: &mut Workspace) -> std::io::Result<Vec<Restyle>> {
         if (first && first_id.as_deref() == Some(have.as_str())) || (!first && following_ids.contains(&have)) {
             continue;
         }
-        let mut role = kxsdk::roles::terminal_role(first, &symbol, &name, &number);
+        let mut role = kxsdk::symbols::roles::terminal_role(first, &symbol, &name, &number);
         if !wanted.contains_key(role) {
             let sym = w.book.role(role).and_then(|i| w.book.symbol(&i.path).map(|f| (i.id, f)));
             wanted.insert(role, sym);
@@ -253,7 +253,7 @@ pub fn cable_cable(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
 
 fn sidecar_save(w: &mut Workspace) {
     let (Some(kp), Some(path)) = (w.kp.as_ref(), w.path.as_ref()) else { return };
-    let _ = kp.save(&kxsdk::kproject::sidecar_path(path));
+    let _ = kp.save(&kxsdk::project::sidecar::sidecar_path(path));
 }
 
 /// `cable.wirenums` (Leiternummern): writes numbers as blue texts (size 7) next to the wires, one per wire and page;
@@ -280,7 +280,7 @@ pub fn cable_wirenums(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let num = Numbering { prefix, start, keep_names };
     if !remove {
         if let Some(kp) = w.kp.as_mut() {
-            kp.numbering = kxsdk::kproject::NumberingCfg { prefix: num.prefix.clone(), start: num.start, no_names: !num.keep_names };
+            kp.numbering = kxsdk::project::sidecar::NumberingCfg { prefix: num.prefix.clone(), start: num.start, no_names: !num.keep_names };
         }
         sidecar_save(w);
     }

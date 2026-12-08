@@ -69,7 +69,7 @@ export interface StdText {
   bold: boolean | null;
 }
 
-/** Die Regeln (Serde-Form von `kxsdk::standard::Standard`); unveränderte Felder gehen so zurück. */
+/** The rules (serde form of `kxsdk::standard::drawing::Standard`); unchanged fields are sent back as they are. */
 export interface Standard {
   version: number;
   name: string;

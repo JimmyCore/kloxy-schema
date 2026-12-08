@@ -19,8 +19,8 @@ use crate::workspace::Workspace;
 use kxewf::session::datapoints::{channel_of, default_patterns, Channel, DataPoint};
 use kxewf::session::nets::page_graph;
 use kxewf::session::tables::TableSpec;
-use kxsdk::kproject::{sidecar_path, KProject};
-use kxsdk::linemode::LineMode;
+use kxsdk::project::sidecar::{sidecar_path, KProject};
+use kxsdk::wiring::linemode::LineMode;
 use serde::Serialize;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -438,7 +438,7 @@ pub fn io_assign(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     } else {
         Vec::new()
     };
-    let path = kxsdk::linemode::route(mode, false, a, b, &obstacles, grid);
+    let path = kxsdk::wiring::linemode::route(mode, false, a, b, &obstacles, grid);
     w.checkpoint();
     let st = kxewf::session::default_line_style();
     let s = w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");

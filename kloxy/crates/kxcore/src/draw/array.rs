@@ -1,4 +1,4 @@
-//! Reihe: die Auswahl mehrfach im gleichen Abstand einfügen (Logik aus `msedit::sheet::array`, Plan in `kxsdk::array`).
+//! Reihe: die Auswahl mehrfach im gleichen Abstand einfügen (Logik aus `msedit::sheet::array`, Plan in `kxsdk::editing::array`).
 //! Zeiger vom Gerät wegziehen zeigt die Kopien, die Entfernung bestimmt die Anzahl, eine getippte Zahl legt sie fest,
 //! Umschalt macht den Abstand frei (der Zeiger ist der Schritt), Klick oder Enter fügt ein. Geräte bekommen neue Kennzeichen,
 //! Klemmen die nächsten Nummern ihrer Leiste.
@@ -6,7 +6,7 @@
 use crate::draw::tools::{InputEv, InputOut, Tool};
 use crate::workspace::Workspace;
 use kxewf::draw::P;
-use kxsdk::array::array_plan;
+use kxsdk::editing::array::array_plan;
 
 /// Laufende Reihe.
 pub struct ArrayState {

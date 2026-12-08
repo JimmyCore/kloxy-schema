@@ -140,7 +140,7 @@ impl Workspace {
     /// Werkzeuge der KI für Symbolbibliotheken (siehe Modulkopf).
     /// `search_symbols`: dieselbe Suche wie Explorer und Einfg (`SymbolBook::find_symbols`), mit Firmenordner,
     /// Begleitdatei und Zählung; Symbole der Blattart des Auftrags zuerst.
-    pub(crate) fn ai_search_symbols(&mut self, si: usize, a: kxsdk::agent_tools::args::SearchSymbols) -> Result<(Value, String), String> {
+    pub(crate) fn ai_search_symbols(&mut self, si: usize, a: kxsdk::tools::args::SearchSymbols) -> Result<(Value, String), String> {
         let terms = a.terms()?;
         if self.book.index().is_empty() {
             return Err("Keine Symbolbibliothek geladen (Datei > Symbolbibliothek hinzufügen)".into());
@@ -148,14 +148,14 @@ impl Workspace {
         let page = self.ai.sessions[si].ctx_page;
         let principle = self.session.as_ref().map(|s| s.is_principle_sheet(page)).unwrap_or(false);
         let idx = self.book.index();
-        Ok(kxsdk::agent_tools::symbol_search(&terms, |q, max| {
+        Ok(kxsdk::tools::symbol_search(&terms, |q, max| {
             let mut hits: Vec<Value> = Vec::new();
             for h in &self.book.find_symbols(q, Some(principle), max) {
                 let Some(s) = idx.iter().find(|s| s.id == h.id) else { continue };
                 // Familie: die übrigen Varianten mit Kennung (Schütz -10/-01/-11)
                 let fam = self.book.family(&h.id);
                 let variants: Vec<(String, String)> = h.variants.iter().map(|v| (v.id.clone(), v.label.clone())).collect();
-                hits.push(kxsdk::agent_tools::sym_hit_json(s, &h.fach, h.own, fam.as_ref(), &variants));
+                hits.push(kxsdk::tools::sym_hit_json(s, &h.fach, h.own, fam.as_ref(), &variants));
             }
             hits
         }))

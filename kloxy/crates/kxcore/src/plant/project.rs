@@ -6,11 +6,11 @@ use crate::workspace::Workspace;
 use kxewf::session::datapoints::{default_patterns, rows_for_csv, DataPoint};
 use kxewf::session::nets::Severity;
 use kxewf::session::Session;
-use kxsdk::devnav;
-use kxsdk::feldabgang;
-use kxsdk::kproject::{sidecar_path, KProject};
-use kxsdk::plant::PlantModel;
-use kxsdk::reconcile;
+use kxsdk::plant::aggregates::PlantModel;
+use kxsdk::plant::navigator;
+use kxsdk::plant::reconcile;
+use kxsdk::project::sidecar::{sidecar_path, KProject};
+use kxsdk::wiring::feeder;
 use serde::Serialize;
 use std::path::Path;
 
@@ -91,7 +91,7 @@ fn nav_of(s: &mut Session, plant: &PlantModel) -> Vec<NavInfo> {
         return vec![];
     }
     let Ok(chan) = s.channel_report() else { return vec![] };
-    devnav::build(s, plant, &chan, &[])
+    navigator::build(s, plant, &chan, &[])
         .iter()
         .map(|r| {
             let planned = r.has_principle() || r.aggregate.is_some();
@@ -142,7 +142,7 @@ fn problems_of(s: &mut Session, plant: &PlantModel) -> Vec<Problem> {
     }
     // sheet layout from the index (the connection check above loaded every page)
     for (page, m) in s.index().sheets() {
-        for f in feldabgang::above_terminal_line(m) {
+        for f in feeder::above_terminal_line(m) {
             let name = if f.tag.is_empty() { "Ein Feldgerät".to_string() } else { format!("Feldgerät {}", f.tag) };
             out.push(Problem {
                 source: "Blattaufbau",
@@ -284,7 +284,7 @@ impl Workspace {
         self.kp = KProject::load(&sidecar_path(schema));
         // the sheet kind the user chose applies right after opening
         if let (Some(kp), Some(s)) = (self.kp.as_ref(), self.session.as_mut()) {
-            kxsdk::sheetkind::apply(kp, s);
+            kxsdk::project::sheetkind::apply(kp, s);
         }
     }
 
@@ -321,6 +321,6 @@ impl Workspace {
     /// Field devices (motors, pumps, sensors, actuators) the field feeder can place.
     pub fn field_devices(&mut self) -> Vec<FieldDevice> {
         let idx = self.book.index();
-        kxsdk::feldabgang::field_devices(&idx).into_iter().map(|s| FieldDevice { name: s.name.trim().to_string(), pins: s.pins.len() }).collect()
+        kxsdk::wiring::feeder::field_devices(&idx).into_iter().map(|s| FieldDevice { name: s.name.trim().to_string(), pins: s.pins.len() }).collect()
     }
 }

@@ -1,15 +1,15 @@
 //! Baum der Symbolbibliotheken für den Symbol-Explorer (linke Spalte, Reiter „Symbole“):
 //! Bibliothek › Gruppe (Sektor der Bibliothek) › Untergruppe › Symbol, mit Anzahl je Knoten. Jedes Symbol trägt seine
-//! Fachgruppe (`kxsdk::symgroups`): der Explorer zeigt die Fachgruppen, die Bibliotheken nur als Ablage.
-//! Symbole einer Familie (`kxsdk::symfamily`) tragen deren erste Kennung: der Explorer zeigt sie als eine Zeile.
-//! Die Bibliotheken stehen in der Reihenfolge der Einstellung (`kxsdk::symlibs`; ohne sie: Firma Elektro, andere
+//! Fachgruppe (`kxsdk::symbols::groups`): der Explorer zeigt die Fachgruppen, die Bibliotheken nur als Ablage.
+//! Symbole einer Familie (`kxsdk::symbols::family`) tragen deren erste Kennung: der Explorer zeigt sie als eine Zeile.
+//! Die Bibliotheken stehen in der Reihenfolge der Einstellung (`kxsdk::symbols::libs`; ohne sie: Firma Elektro, andere
 //! eigene, fremde), mit ihrem eigenen Namen; ausgeschaltete fehlen. Fremde Symbole mit eigener Fassung tragen `shadowed`:
 //! die Fachgruppen zeigen nur das eigene, die Ablage alle. Favoriten und Zuletzt verwendet liefert [`lists`] (aus den Einstellungen `symbols.favs/recent`
 //! und den in dieser Sitzung gesetzten Symbolen).
 
 use super::symbols::SymbolBook;
-use kxsdk::agent_tools::SymInfo;
-use kxsdk::symfind::Prepared;
+use kxsdk::symbols::find::Prepared;
+use kxsdk::tools::SymInfo;
 use serde::Serialize;
 use std::collections::HashMap;
 use std::path::Path;
@@ -188,7 +188,7 @@ pub fn tree(book: &mut SymbolBook) -> SymTree {
     libs.sort_by_key(|(rank, _)| *rank);
     let libs: Vec<TreeLib> = libs.into_iter().map(|(_, l)| l).collect();
     let total = libs.iter().map(|l| l.count).sum();
-    let fach = kxsdk::symgroups::FACH.iter().map(|f| FachInfo { key: f.key.into(), title: f.title.into(), principle: f.principle, hint: f.hint.into(), aside: f.aside }).collect();
+    let fach = kxsdk::symbols::groups::FACH.iter().map(|f| FachInfo { key: f.key.into(), title: f.title.into(), principle: f.principle, hint: f.hint.into(), aside: f.aside }).collect();
     SymTree { libs, fach, total }
 }
 
@@ -262,7 +262,7 @@ fn role_sym(s: &SymInfo) -> RoleSym {
 
 /// Alle Rollen mit ihrem Symbol nach der Wahl des Firmenstandards; mit `choices` auch die Auswahl je Rolle.
 pub fn roles(book: &mut SymbolBook, choices: bool) -> Vec<RoleRow> {
-    use kxsdk::roles::{choices as candidates, resolve, ROLES};
+    use kxsdk::symbols::roles::{choices as candidates, resolve, ROLES};
     let chosen = book.chosen_roles().clone();
     let none = Default::default();
     let idx = book.index();
@@ -288,7 +288,7 @@ mod tests {
     fn roles_follow_the_standard_and_offer_terminals_of_the_same_kind() {
         let dir = std::env::temp_dir().join(format!("kloxy-roles-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        let lib = kxsdk::elektrosymbols::create_electro_library(&dir).unwrap();
+        let lib = kxsdk::library::electrical::create_electro_library(&dir).unwrap();
         let mut book = SymbolBook::load(&[lib]);
         book.set_roles(Default::default());
         let rows = roles(&mut book, true);
@@ -337,7 +337,7 @@ mod tests {
     }
 
     fn lib(dir: &Path, name: &str, sector: (&str, &str)) -> std::path::PathBuf {
-        let syms = kxsdk::principle::symbols().into_iter().map(|(i, s)| (i.to_string(), s)).collect::<Vec<_>>();
+        let syms = kxsdk::library::principle::symbols().into_iter().map(|(i, s)| (i.to_string(), s)).collect::<Vec<_>>();
         let (a, b) = syms.split_at(3);
         let groups = [GroupSpec { code: "A".into(), name: "Armaturen".into(), symbols: a.to_vec() }, GroupSpec { code: "B".into(), name: "".into(), symbols: b.to_vec() }];
         write_library(dir, name, sector, &groups).unwrap()
@@ -349,19 +349,19 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let other = lib(&dir, "Andere", ("AN", "Andere Technik"));
-        let kasten = lib(&dir, kxsdk::kastenlib::LIB_NAME, ("FK", "Firma Kasten"));
+        let kasten = lib(&dir, kxsdk::library::boxes::LIB_NAME, ("FK", "Firma Kasten"));
         let mut book = SymbolBook::load(&[other.clone(), kasten.clone()]);
         let t = tree(&mut book);
         assert_eq!(t.libs.len(), 2);
         assert_eq!(t.libs[0].name, "Firma Kasten");
         assert!(t.libs[0].company && !t.libs[1].company);
         // Firma Elektro steht vor allen anderen
-        let elektro = kxsdk::elektrosymbols::create_electro_library(&dir).unwrap();
+        let elektro = kxsdk::library::electrical::create_electro_library(&dir).unwrap();
         let mut all = SymbolBook::load(&[other, kasten, elektro]);
         let order = |b: &mut SymbolBook| tree(b).libs.iter().map(|l| l.label.clone()).collect::<Vec<_>>();
         assert_eq!(order(&mut all), ["Firma Elektro", "Firma Kasten", "Andere"]);
         // Einstellung: «Andere» zuerst und umbenannt, die alte Kasten-Bibliothek aus (fehlt im Baum)
-        let pref = |key: &str, name: &str, off: bool| kxsdk::symlibs::LibPref { key: key.into(), name: name.into(), off, ..Default::default() };
+        let pref = |key: &str, name: &str, off: bool| kxsdk::symbols::libs::LibPref { key: key.into(), name: name.into(), off, ..Default::default() };
         all.set_library_prefs(vec![pref("andere.ewl", "Kunde", false), pref("firma kasten.ewl", "", true)], false);
         assert_eq!(order(&mut all), ["Kunde", "Firma Elektro"]);
         // jede Ebene zählt ihre Symbole, alles zusammen = Index

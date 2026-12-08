@@ -69,7 +69,7 @@ fn the_agent_reads_and_edits_lists_in_its_proposal_and_exports_them() {
     let (gone, _) = w.ai_tool(z, "read_list", &json!({ "kind": "geraete", "query": "Probe" })).unwrap();
     assert_eq!(gone["found"], 0, "verworfen: {gone}");
     // ein Fühler der Firma HLK hat das Feld Bezeichnung: setzen (im Vorschlag), lesen, verwerfen nimmt es zurück
-    let hlk = kxsdk::fieldsymbols::create_company_library(&firma).unwrap();
+    let hlk = kxsdk::library::field::create_company_library(&firma).unwrap();
     let mut libs = kxcore::symbols::library_paths();
     libs.push(hlk);
     w.reload_libraries(&libs);

@@ -8,8 +8,8 @@ use kxcore::ai::agents::Store;
 use kxcore::symlibs;
 use kxcore::symtree;
 use kxcore::Workspace;
-use kxsdk::symgroups::Field;
-use kxsdk::symlibs::LibPref;
+use kxsdk::symbols::groups::Field;
+use kxsdk::symbols::libs::LibPref;
 use serde_json::json;
 use std::path::Path;
 
@@ -24,7 +24,7 @@ fn libraries_are_ordered_renamed_switched_off_and_duplicates_hidden() {
     let dir = p.dir().to_path_buf();
     let firma = dir.join("Firma");
     kxcore::settings::update(&json!({ "paths": { "company_dir": firma.display().to_string() } })).unwrap();
-    kxsdk::elektrosymbols::create_electro_library(&firma).unwrap();
+    kxsdk::library::electrical::create_electro_library(&firma).unwrap();
     let mut w = Workspace::open(&dir.join("Mehrzweckhalle_Nord.ewf"));
     w.ai.agents = Store::default();
     w.ai.store_path = None;
@@ -96,7 +96,7 @@ fn libraries_are_ordered_renamed_switched_off_and_duplicates_hidden() {
     symlibs::set(&mut w, vec![], false).unwrap();
 
     // einen Bibliotheksordner hinzufügen und wieder entfernen
-    let mut spec = kxsdk::elektrosymbols::groups().remove(0);
+    let mut spec = kxsdk::library::electrical::groups().remove(0);
     spec.symbols.truncate(1);
     let extra = kxewf::symwrite::write_library(&dir.join("Kunde"), "Kunde Spezial", ("KS", "Kunde Spezial"), &[spec]).unwrap();
     assert!(symlibs::add(&mut w, &dir.join("gibt-es-nicht.ewl")).is_err());
@@ -123,11 +123,11 @@ fn libraries_are_ordered_renamed_switched_off_and_duplicates_hidden() {
     assert!(msg.contains(&copy.id), "{msg}");
     assert_eq!(w.book.role("klemme.erste").unwrap().id, copy.id);
     assert!(w.book.role_offers(&copy.id).is_empty());
-    let std = kxsdk::standard::Standard::load(&firma).unwrap();
+    let std = kxsdk::standard::drawing::Standard::load(&firma).unwrap();
     assert_eq!(std.symbol_roles.get("klemme.erste"), Some(&copy.id), "im Firmenstandard gespeichert");
 
     // Fachgebiet: eine Kundenbibliothek mit Prinzipsymbolen, deren Name kein «HLK» enthält
-    let mut spec = kxsdk::elektrosymbols::groups().remove(0);
+    let mut spec = kxsdk::library::electrical::groups().remove(0);
     spec.symbols.truncate(1);
     let sym = &mut spec.symbols[0].1;
     (sym.name, sym.kind) = ("Lüftungsklappe".into(), String::new());

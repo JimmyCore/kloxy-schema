@@ -11,7 +11,7 @@ use crate::workspace::Workspace;
 use kxewf::draw::P;
 use kxewf::session::wireedit::WireEdit;
 use kxmodel::ElementId;
-use kxsdk::linemode::{self, LineMode};
+use kxsdk::wiring::linemode::{self, LineMode};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Grab {

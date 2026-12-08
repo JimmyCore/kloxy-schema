@@ -3,10 +3,10 @@
 
 use kxewf::draw::{symbol_prims, Item};
 use kxewf::library::{Library, SymbolFile};
-use kxsdk::agent_tools::{sym_index, SymInfo};
-use kxsdk::symfind::{self, Origin, Prepared, Query};
-use kxsdk::symgroups::{self, Einordnung, Entry};
-use kxsdk::symlibs::{self, Arranged, Lib, LibPref};
+use kxsdk::symbols::find::{self, Origin, Prepared, Query};
+use kxsdk::symbols::groups::{self, Einordnung, Entry};
+use kxsdk::symbols::libs::{self, Arranged, Lib, LibPref};
+use kxsdk::tools::{sym_index, SymInfo};
 use serde::Serialize;
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
@@ -23,7 +23,7 @@ pub struct SymHit {
     pub device: bool,
     /// Beschriftung der Schnellauswahl, sonst leer
     pub label: String,
-    /// Fachgruppe (`kxsdk::symgroups::FACH`, `antriebe`)
+    /// Fachgruppe (`kxsdk::symbols::groups::FACH`, `antriebe`)
     pub fach: String,
     /// aus einer eigenen Bibliothek (Firmenordner)
     pub own: bool,
@@ -39,7 +39,7 @@ pub struct SymHit {
     pub variants: Vec<SymVariant>,
 }
 
-/// Eine Variante einer Familie (`kxsdk::symfamily`).
+/// Eine Variante einer Familie (`kxsdk::symbols::family`).
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct SymVariant {
     pub id: String,
@@ -71,9 +71,9 @@ pub struct SymbolBook {
 }
 
 /// Bibliothek eines Symbols in Worten ohne eigenen Namen: der Ordnername ohne `.ewl`, die mitgelieferte heisst
-/// «Grundsymbole» (`symlibs::default_name`).
+/// «Grundsymbole» (`libs::default_name`).
 pub fn library_label(path: &Path) -> String {
-    symlibs::default_name(path)
+    libs::default_name(path)
 }
 
 /// Ordner der Symbole im Firmenordner (Bibliotheken, `ports.json`, `einordnung.json`).
@@ -132,7 +132,7 @@ pub fn library_paths() -> Vec<PathBuf> {
     // stehen hinter den gewählten Bibliotheken, weil die erste Bibliothek Formular- und Artikelordner bestimmt; beim
     // Nachschlagen gehen die eigenen trotzdem vor (`is_own_library`)
     let company = crate::base::settings::company_dir();
-    let plc = kxsdk::plcsymbols::library_root(&company);
+    let plc = kxsdk::library::plc::library_root(&company);
     for p in company_libraries(&company) {
         if !same_dir(&p, &plc) {
             add(p);
@@ -169,20 +169,20 @@ pub fn company_libraries(company: &Path) -> Vec<PathBuf> {
 
 /// Ordner der eigenen Elektro-Bibliothek im Firmenordner.
 pub fn own_electro_library(company: &Path) -> PathBuf {
-    company.join("Symbole").join(format!("{}.ewl", kxsdk::elektrosymbols::LIB_NAME))
+    company.join("Symbole").join(format!("{}.ewl", kxsdk::library::electrical::LIB_NAME))
 }
 
 /// Beim Programmstart: die eigene Elektro-Bibliothek in den Firmenordner schreiben (erneuert die eigenen Symbole,
 /// lässt Symbole, die jemand dazugelegt hat, stehen). Fehler (Ordner schreibgeschützt) sind still: dann gilt,
 /// was schon da ist.
 pub fn ensure_own_libraries() {
-    let _ = kxsdk::elektrosymbols::create_electro_library(&crate::base::settings::company_dir());
+    let _ = kxsdk::library::electrical::create_electro_library(&crate::base::settings::company_dir());
 }
 
 /// Gehört das Symbol (oder die Bibliothek) zu einer eigenen: im Firmenordner oder eine «Firma …». Die gehen ohne
 /// Einstellung beim Nachschlagen und in der Suche vor.
 pub fn is_own_library(path: &Path) -> bool {
-    path.starts_with(company_symbols_dir()) || symlibs::key_of(path).starts_with("firma")
+    path.starts_with(company_symbols_dir()) || libs::key_of(path).starts_with("firma")
 }
 
 fn same_dir(a: &Path, b: &Path) -> bool {
@@ -192,7 +192,7 @@ fn same_dir(a: &Path, b: &Path) -> bool {
     }
 }
 
-/// Eine Rolle (`kxsdk::roles`), die ein Symbol bedient.
+/// Eine Rolle (`kxsdk::symbols::roles`), die ein Symbol bedient.
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct RoleUse {
     /// Schlüssel im Firmenstandard (`klemme.erste`)
@@ -248,7 +248,7 @@ impl SymbolBook {
 
     /// Wahl des Firmenstandards je Rolle (Rolle → Symbol-Id); beim ersten Gebrauch aus dem Firmenordner gelesen.
     pub fn chosen_roles(&mut self) -> &BTreeMap<String, String> {
-        self.roles.get_or_insert_with(|| kxsdk::standard::Standard::load(&crate::docs::projdata::company_dir()).map(|s| s.symbol_roles).unwrap_or_default())
+        self.roles.get_or_insert_with(|| kxsdk::standard::drawing::Standard::load(&crate::docs::projdata::company_dir()).map(|s| s.symbol_roles).unwrap_or_default())
     }
 
     /// Wahl je Rolle setzen (nach dem Speichern des Firmenstandards, in Tests).
@@ -257,25 +257,25 @@ impl SymbolBook {
         bump_rev();
     }
 
-    /// Das Symbol einer Rolle (`kxsdk::roles`): Wahl des Firmenstandards, sonst Vorgabe, sonst Art und Name.
+    /// Das Symbol einer Rolle (`kxsdk::symbols::roles`): Wahl des Firmenstandards, sonst Vorgabe, sonst Art und Name.
     pub fn role(&mut self, key: &str) -> Option<SymInfo> {
         let chosen = self.chosen_roles().clone();
-        kxsdk::roles::resolve(&self.index(), &chosen, key).cloned()
+        kxsdk::symbols::roles::resolve(&self.index(), &chosen, key).cloned()
     }
 
     /// Die Rollen, deren Symbol heute dieses ist (Wahl des Firmenstandards oder Vorgabe).
     pub fn roles_served_by(&mut self, id: &str) -> Vec<RoleUse> {
-        kxsdk::roles::ROLES.iter().filter(|r| self.role(r.key).is_some_and(|s| s.id.eq_ignore_ascii_case(id.trim()))).map(|r| RoleUse { key: r.key.into(), label: r.label.into() }).collect()
+        kxsdk::symbols::roles::ROLES.iter().filter(|r| self.role(r.key).is_some_and(|s| s.id.eq_ignore_ascii_case(id.trim()))).map(|r| RoleUse { key: r.key.into(), label: r.label.into() }).collect()
     }
 
-    /// Rollen, für die ein Symbol eine eigene Fassung des heutigen Symbols ist (`symlibs::is_version_of`, Art passt zur
+    /// Rollen, für die ein Symbol eine eigene Fassung des heutigen Symbols ist (`libs::is_version_of`, Art passt zur
     /// Rolle): nach «Kopie in Firmenbibliothek» lässt sich die Kopie so mit einem Klick für die Rolle verwenden.
     pub fn role_offers(&mut self, id: &str) -> Vec<RoleUse> {
         let Some(s) = self.find(id) else { return vec![] };
-        kxsdk::roles::ROLES
+        kxsdk::symbols::roles::ROLES
             .iter()
-            .filter(|r| kxsdk::roles::kind_fits(r, &s))
-            .filter(|r| self.role(r.key).is_some_and(|c| !c.id.eq_ignore_ascii_case(&s.id) && symlibs::is_version_of(&s, &c)))
+            .filter(|r| kxsdk::symbols::roles::kind_fits(r, &s))
+            .filter(|r| self.role(r.key).is_some_and(|c| !c.id.eq_ignore_ascii_case(&s.id) && libs::is_version_of(&s, &c)))
             .map(|r| RoleUse { key: r.key.into(), label: r.label.into() })
             .collect()
     }
@@ -321,13 +321,13 @@ impl SymbolBook {
     /// Reihenfolge, Name und ein/aus je geladener Bibliothek (in der Reihenfolge von [`Self::libraries`]).
     pub fn arranged(&self) -> Vec<Arranged> {
         let libs: Vec<Lib> = self.libs.iter().map(|l| Lib { root: &l.root, own: is_own_library(&l.root) }).collect();
-        symlibs::arrange(&libs, &self.library_prefs().0)
+        libs::arrange(&libs, &self.library_prefs().0)
     }
 
     /// Prinzip-Symbol nach dem Fachgebiet seiner Bibliothek (Einstellungen › Bibliotheken; ohne Wahl am Namen der Gruppe).
     pub fn principle_of(&self, s: &SymInfo) -> bool {
         let field = self.library_of(&s.path).and_then(|l| self.arranged().get(l).map(|a| a.field)).unwrap_or_default();
-        kxsdk::symgroups::principle_in(s, field)
+        kxsdk::symbols::groups::principle_in(s, field)
     }
 
     /// Stelle der Bibliothek eines Symbols in [`Self::libraries`].
@@ -361,7 +361,7 @@ impl SymbolBook {
                 return prep.clone();
             }
         }
-        let prep = Rc::new(symfind::prepare_with(&idx, &self.einordnung(), &self.origins(&idx)));
+        let prep = Rc::new(find::prepare_with(&idx, &self.einordnung(), &self.origins(&idx)));
         self.prep = Some((key.0, key.1, prep.clone()));
         prep
     }
@@ -389,7 +389,7 @@ impl SymbolBook {
     }
 
     /// Herkunft je Symbol des Index: Bibliothek (eigen, Stelle, Name, aus) und ob eine eigene Fassung es ersetzt
-    /// (`symlibs::own_versions`; nur eigene Bibliotheken, die angeboten werden, ersetzen, und nur ohne die Einstellung
+    /// (`libs::own_versions`; nur eigene Bibliotheken, die angeboten werden, ersetzen, und nur ohne die Einstellung
     /// «doppelte zeigen»).
     fn origins(&self, idx: &[SymInfo]) -> Vec<Origin> {
         let arr = self.arranged();
@@ -403,7 +403,7 @@ impl SymbolBook {
             .collect();
         if !show {
             let mine: Vec<bool> = out.iter().map(|o| o.own && !o.off).collect();
-            for (o, by) in out.iter_mut().zip(symlibs::own_versions(idx, &mine)) {
+            for (o, by) in out.iter_mut().zip(libs::own_versions(idx, &mine)) {
                 o.shadowed_by = by;
             }
         }
@@ -416,18 +416,18 @@ impl SymbolBook {
         let idx = self.index();
         let prep = self.prepared();
         let Some(i) = idx.iter().position(|s| s.id.eq_ignore_ascii_case(id.trim())) else { return vec![] };
-        symfind::variant_list(&idx, &prep, i).into_iter().map(|(id, label)| SymVariant { id, label }).collect()
+        find::variant_list(&idx, &prep, i).into_iter().map(|(id, label)| SymVariant { id, label }).collect()
     }
 
     /// Familie eines Symbols (`None`: steht allein).
-    pub fn family(&mut self, id: &str) -> Option<kxsdk::symfamily::Member> {
+    pub fn family(&mut self, id: &str) -> Option<kxsdk::symbols::family::Member> {
         let idx = self.index();
         let prep = self.prepared();
         idx.iter().position(|s| s.id.eq_ignore_ascii_case(id.trim())).and_then(|i| prep[i].family.clone())
     }
 
     fn hit_at(idx: &[SymInfo], prep: &[Prepared], i: usize, label: &str) -> SymHit {
-        let variants = symfind::variant_list(idx, prep, i).into_iter().map(|(id, label)| SymVariant { id, label }).collect();
+        let variants = find::variant_list(idx, prep, i).into_iter().map(|(id, label)| SymVariant { id, label }).collect();
         SymHit { family: prep[i].family.as_ref().map(|m| m.title.clone()).unwrap_or_default(), variants, ..Self::hit(&idx[i], &prep[i], label) }
     }
 
@@ -449,7 +449,7 @@ impl SymbolBook {
         }
     }
 
-    /// Suche (`kxsdk::symfind`, dieselbe für Explorer, Einfg, Wähler und KI): eigene Bibliotheken vor fremden,
+    /// Suche (`kxsdk::symbols::find`, dieselbe für Explorer, Einfg, Wähler und KI): eigene Bibliotheken vor fremden,
     /// Symbole der Blattart vor den anderen, dann wie gut die Wörter passen und wie oft das Symbol gesetzt wurde.
     pub fn search(&mut self, query: &str, principle: bool, max: usize) -> Vec<SymHit> {
         self.find_symbols(query, Some(principle), max)
@@ -460,10 +460,7 @@ impl SymbolBook {
         let idx = self.index();
         let prep = self.prepared();
         let uses = self.uses_mut().clone();
-        symfind::search(&idx, &prep, &Query { text: query, principle, max, uses: Some(&uses) })
-            .into_iter()
-            .map(|f| SymHit { via: f.via, aside: f.aside, ..Self::hit_at(&idx, &prep, f.i, "") })
-            .collect()
+        find::search(&idx, &prep, &Query { text: query, principle, max, uses: Some(&uses) }).into_iter().map(|f| SymHit { via: f.via, aside: f.aside, ..Self::hit_at(&idx, &prep, f.i, "") }).collect()
     }
 
     /// Ohne Suchtext: zuletzt gesetzte, dann die Alltags-Symbole der Blattart.
@@ -481,8 +478,8 @@ impl SymbolBook {
         }
         // die Rollen der Blattart: dasselbe Symbol wie Klemmen-Werkzeug, Bauteile-Leiste und Feldabgang
         let chosen = self.chosen_roles().clone();
-        for r in kxsdk::roles::ROLES.iter().filter(|r| r.principle == principle && !r.short.is_empty()) {
-            if let Some(s) = kxsdk::roles::resolve(&idx, &chosen, r.key) {
+        for r in kxsdk::symbols::roles::ROLES.iter().filter(|r| r.principle == principle && !r.short.is_empty()) {
+            if let Some(s) = kxsdk::symbols::roles::resolve(&idx, &chosen, r.key) {
                 if let Some(p) = at(s).filter(|_| !out.iter().any(|h| h.id == s.id)) {
                     out.push(Self::hit(s, &p, if principle { "Häufig" } else { r.short }));
                 }
@@ -519,7 +516,7 @@ impl SymbolBook {
 /// Elektro-Symbole der Firmenbibliotheken (Klemmen in „Firma Elektro“, Fühler und Antriebe in „Firma HLK“ mit
 /// Anschlüssen) sind keine Prinzip-Symbole, auch wenn „Firma“ im Namen steht.
 pub fn is_principle(s: &SymInfo) -> bool {
-    symgroups::is_principle(s)
+    groups::is_principle(s)
 }
 
 #[cfg(test)]
@@ -556,10 +553,10 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("kxcore-firmenlibs-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let sym = dir.join("Symbole");
-        for name in ["Zeta.ewl", "Firma HLK.ewl", &format!("{}.ewl", kxsdk::elektrosymbols::LIB_NAME), "ohne Index.ewl", "Ordner"] {
+        for name in ["Zeta.ewl", "Firma HLK.ewl", &format!("{}.ewl", kxsdk::library::electrical::LIB_NAME), "ohne Index.ewl", "Ordner"] {
             std::fs::create_dir_all(sym.join(name)).unwrap();
         }
-        for name in ["Zeta.ewl", "Firma HLK.ewl", &format!("{}.ewl", kxsdk::elektrosymbols::LIB_NAME), "Ordner"] {
+        for name in ["Zeta.ewl", "Firma HLK.ewl", &format!("{}.ewl", kxsdk::library::electrical::LIB_NAME), "Ordner"] {
             std::fs::write(sym.join(name).join("_index.txt"), "SECTORS 0\nEND\nEOF\n").unwrap();
         }
         let names: Vec<String> = company_libraries(&dir).iter().map(|p| p.file_name().unwrap().to_string_lossy().to_string()).collect();

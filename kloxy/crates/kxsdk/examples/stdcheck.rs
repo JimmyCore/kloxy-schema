@@ -8,15 +8,15 @@ fn main() {
     for (n, _) in s.page_list() {
         let _ = s.ensure_loaded(n);
     }
-    let base = a.get(2).filter(|x| !x.starts_with("--")).and_then(|d| kxsdk::standard::Standard::load(std::path::Path::new(d))).unwrap_or_default();
-    let std = if a.iter().any(|x| x == "--learn") { kxsdk::standard::learn(&base, &s) } else { base };
+    let base = a.get(2).filter(|x| !x.starts_with("--")).and_then(|d| kxsdk::standard::drawing::Standard::load(std::path::Path::new(d))).unwrap_or_default();
+    let std = if a.iter().any(|x| x == "--learn") { kxsdk::standard::drawing::learn(&base, &s) } else { base };
     if a.iter().any(|x| x == "--learn") {
         for t in &std.texts {
             println!("gelernt {}: {:?} {:?} {:?}", t.kind, t.size, t.font, t.bold);
         }
         println!("gelernt Leitung: {} pt", std.wire_width);
     }
-    let f = kxsdk::standard::check(&std, &s);
+    let f = kxsdk::standard::drawing::check(&std, &s);
     for x in &f {
         println!("{:>4} {:<13} {}", x.page, x.rule.name(), x.text);
     }

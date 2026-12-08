@@ -6,7 +6,7 @@ use crate::draw::tools::{InputEv, InputOut, Tool};
 use crate::workspace::Workspace;
 use kxewf::draw::P;
 use kxewf::session::default_line_style;
-use kxsdk::linemode::curve_polyline;
+use kxsdk::wiring::linemode::curve_polyline;
 
 pub const KINDS: &[(&str, &str)] = &[("Rect", "Rechteck"), ("RRect", "Rundeck"), ("Oval", "Oval"), ("Arc", "Bogen"), ("Poly", "Vieleck"), ("Curve", "Kurve"), ("Line_arr", "Pfeillinie")];
 

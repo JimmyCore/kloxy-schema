@@ -1,11 +1,11 @@
-//! Auftragsmappe und Blattaufbau (`ai/brief.rs`, `kxsdk::aufbau`): Jeder zeichnende Agent weiss von Anfang an, auf
+//! Auftragsmappe und Blattaufbau (`ai/brief.rs`, `kxsdk::standard::sheet_layout`): Jeder zeichnende Agent weiss von Anfang an, auf
 //! welcher Höhe was liegt, und die Werkzeuge halten es ein. Kein Motor mitten im Blatt, kein neues Blatt mit dem
 //! Formular des Deckblatts, kein Nummerieren des ganzen Projekts aus Versehen.
 
 use kxai::{AiConfig, ProviderConfig, ProviderKind};
 use kxcore::ai::agents::Store;
 use kxcore::Workspace;
-use kxsdk::aufbau::Band;
+use kxsdk::standard::sheet_layout::Band;
 use serde_json::{json, Value};
 use std::io::{Read, Write};
 use std::time::{Duration, Instant};
@@ -82,7 +82,7 @@ fn wait_idle(w: &mut Workspace) {
 fn circuit_page(w: &mut Workspace) -> i64 {
     let nums: Vec<i64> = w.session.as_ref().unwrap().page_list().iter().map(|p| p.0).collect();
     let s = w.session.as_mut().unwrap();
-    nums.into_iter().find(|n| s.ensure_loaded(*n).is_ok() && s.doc(*n).is_some_and(|d| !kxsdk::feldabgang::terminal_rows(d).is_empty())).expect("ein Blatt mit Klemmen")
+    nums.into_iter().find(|n| s.ensure_loaded(*n).is_ok() && s.doc(*n).is_some_and(|d| !kxsdk::wiring::feeder::terminal_rows(d).is_empty())).expect("ein Blatt mit Klemmen")
 }
 
 #[test]
@@ -111,7 +111,7 @@ fn a_drawing_agent_starts_with_the_sheet_layout_and_the_state_of_its_sheet() {
     assert!(!other.contains("Blattaufbau (") && !reqs[1]["messages"][1].to_string().contains("Freie Pfade"));
     // ob abgelesen oder Vorgabe (die Blätter des Beispiels sind nicht einheitlich): Schrank oben, Feld unten
     let s = w.session.as_mut().unwrap();
-    let a = kxsdk::aufbau::learn(s, page);
+    let a = kxsdk::standard::sheet_layout::learn(s, page);
     assert!(a.sheets >= 2, "{a:?}");
     assert!(a.rails > a.protect && a.protect > a.terminals && a.terminals > a.cable && a.cable > a.field && a.field > 0.0, "{a:?}");
     assert_eq!(sys.contains("abgelesen aus"), a.is_learned(Band::Terminals), "die Mappe sagt ehrlich, woher die Höhen stammen");
@@ -127,7 +127,7 @@ fn the_drawing_tools_keep_to_the_layout_whatever_height_the_model_names() {
     // was das Blatt verlangt
     let (field, terminals, top) = {
         let s = w.session.as_mut().unwrap();
-        let a = kxsdk::aufbau::learn(s, page);
+        let a = kxsdk::standard::sheet_layout::learn(s, page);
         let doc = s.doc(page).unwrap();
         let h = doc.header();
         let a = a.for_page(doc);
@@ -269,7 +269,7 @@ fn what_the_brief_says_is_what_the_tools_draw_on_a_new_sheet() {
     // auf einem neuen Blatt setzt das Werkzeug die Klemmen genau dorthin, wo die Mappe es sagt
     let (v, _) = w.ai_tool(z, "build_typicals", &json!({"new_page": "L02 Probe", "items": [{"typical": "Fühler PT100"}]})).unwrap();
     let page = v["page"].as_i64().unwrap();
-    let rows = kxsdk::feldabgang::terminal_rows(w.session.as_ref().unwrap().doc(page).unwrap());
+    let rows = kxsdk::wiring::feeder::terminal_rows(w.session.as_ref().unwrap().doc(page).unwrap());
     assert_eq!(rows.iter().map(|r| r.0).collect::<Vec<_>>(), vec![said], "Mappe: Klemmen auf {said}");
     // auf einem bestehenden Blatt die Höhe, die der Kontext nennt
     w.discard_proposal();

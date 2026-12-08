@@ -1,0 +1,9 @@
+//! Wiring the electrical schematic: line modes and path search, connecting by name, automatic wires, supply rails
+//! and ready circuits, field feeders.
+
+pub mod autoconnect;
+pub mod autolayout;
+pub mod connect;
+pub mod feeder;
+pub mod kits;
+pub mod linemode;

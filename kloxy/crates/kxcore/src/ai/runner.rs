@@ -5,7 +5,7 @@ use super::flow::{Card, Mode};
 use super::register::{self, tool_word};
 use crate::workspace::Workspace;
 use kxai::{Message, Part};
-use kxsdk::agent_tools::{self as tools, ToolCtx};
+use kxsdk::tools::{self as tools, ToolCtx};
 use std::sync::mpsc::TryRecvError;
 use std::time::Instant;
 
@@ -614,7 +614,7 @@ impl Workspace {
             return self.dispatch_tool(si, name, input);
         }
         // Ablauf (Rückfrage, Plan, Typicals lesen): in jedem Modus und jedem Bereich
-        if register::info(name).is_some_and(|i| i.need == kxsdk::sdk::Need::Any) {
+        if register::info(name).is_some_and(|i| i.need == kxsdk::tools::registry::Need::Any) {
             if let Some(r) = register::run(self, si, name, input) {
                 return r;
             }

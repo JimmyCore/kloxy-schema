@@ -542,8 +542,8 @@ fn feeder_preview_is_where_the_click_places() {
 fn navigator_lists_model_aggregates_without_devices_as_open() {
     let proj = work_copy("navagg");
     let mut w = Workspace::open(proj.path());
-    let agg: kxsdk::plant::Aggregate = serde_json::from_value(json!({"id": 1, "anl": "H12", "code": "PU", "num": "001", "name": "Heizkreispumpe"})).expect("Aggregat");
-    let mut kp = kxsdk::kproject::KProject::default();
+    let agg: kxsdk::plant::aggregates::Aggregate = serde_json::from_value(json!({"id": 1, "anl": "H12", "code": "PU", "num": "001", "name": "Heizkreispumpe"})).expect("Aggregat");
+    let mut kp = kxsdk::project::sidecar::KProject::default();
     kp.plant.aggregates.push(agg);
     w.kp = Some(kp);
     let rows = w.nav_rows();
@@ -557,7 +557,7 @@ fn io_list_rows_are_consistent_and_export_writes_csv() {
     let proj = work_copy_a3("io");
     let mut w = Workspace::open(proj.path());
     // das Beispiel hat keine SPS: Schütz -K11 gilt als Steuergerät
-    let kp = kxsdk::kproject::KProject { controllers: vec!["-K11".into()], ..Default::default() };
+    let kp = kxsdk::project::sidecar::KProject { controllers: vec!["-K11".into()], ..Default::default() };
     w.kp = Some(kp);
     let rows = w.io_rows();
     assert!(!rows.is_empty(), "Datenpunkte am Steuergerät");

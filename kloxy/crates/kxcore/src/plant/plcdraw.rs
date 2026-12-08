@@ -25,7 +25,7 @@ use crate::workspace::Workspace;
 use kxmodel::{ElementId, Field};
 use kxplc::layout::layout;
 use kxplc::{Catalog, ModuleType, PlcProject, Station};
-use kxsdk::plcsymbols::{self as ps, PlcRole};
+use kxsdk::library::plc::{self as ps, PlcRole};
 use serde::Serialize;
 use std::collections::HashMap;
 
@@ -624,7 +624,7 @@ fn bind_identity(w: &mut Workspace) -> usize {
     // 3. Kennzeichen, die frühere Fassungen fest gemacht haben (-A1, -A1.2): wieder frei für die Pfadregel
     let plc_kens: Vec<kxmodel::DeviceId> = {
         let s = w.session.as_ref();
-        all.iter().filter(|d| d.role != PlcRole::Channel && auto_tag(&d.txt)).filter_map(|d| s.and_then(|s| kxsdk::xrefs::ken_of_sym(s, d.sym))).collect()
+        all.iter().filter(|d| d.role != PlcRole::Channel && auto_tag(&d.txt)).filter_map(|d| s.and_then(|s| kxsdk::principle::xrefs::ken_of_sym(s, d.sym))).collect()
     };
     let unfix = w.kp.as_ref().is_some_and(|k| k.fixed_tags.iter().any(|f| plc_kens.contains(f)));
     if proj == before && !unfix {
