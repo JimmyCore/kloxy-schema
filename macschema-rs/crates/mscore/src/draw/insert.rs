@@ -131,10 +131,35 @@ impl Workspace {
         Ok(())
     }
 
-    /// Folgt auf `page` noch ein Schema-Blatt? Sonst führt eine Schiene nicht weiter: auf dem letzten Blatt endet sie
-    /// ohne Unterbrechungsstelle nach rechts (die hätte kein Gegenstück).
-    fn schema_page_after(&self, page: i64) -> bool {
-        self.session.as_ref().is_some_and(|s| s.schema_page_after(page).is_some())
+    /// Trägt ein späteres Blatt die Schiene `name` (hat es eine Unterbrechungsstelle dieses Potentials)? Nur dann führt
+    /// sie nach rechts weiter; sonst hätte die Stelle kein Gegenstück.
+    fn later_carrier(&self, page: i64, name: &str) -> bool {
+        self.session.as_ref().is_some_and(|s| s.break_pages(name).iter().any(|(p, _)| *p > page))
+    }
+
+    /// Das nächste frühere Blatt mit der Schiene `name`, das noch nicht nach rechts weiterführt (es war bisher das
+    /// letzte mit diesem Netz): bekommt dort, wo die Schiene frei endet, seine Unterbrechungsstelle nach rechts.
+    fn extend_earlier(&mut self, page: i64, name: &str, sn: &Rc<SymbolFile>) {
+        let Some(s) = self.session.as_mut() else { return };
+        let pts = s.break_pages(name);
+        let Some(e) = pts.iter().filter(|(p, _)| *p < page).map(|(p, _)| *p).max() else { return };
+        if pts.contains(&(e, true)) || s.ensure_loaded(e).is_err() {
+            return;
+        }
+        let Some(r) = s.doc(e).map(rails_of).and_then(|v| v.into_iter().find(|r| r.name == name)) else { return };
+        let end = [r.x1, r.y];
+        // frei: kein Anschluss eines Geräts am Ende der Schiene
+        let taken = s.model(e).is_some_and(|m| m.devices.iter().any(|d| d.pins.iter().any(|p| kxmodel::same(p.at, end))));
+        if taken {
+            return;
+        }
+        let tag = s.break_tag_for(e, name, true);
+        if let Some(range) = s.place_symbol(e, sn, end, tag.as_deref()) {
+            let pin = s.model(e).and_then(|m| m.device_of(*range.first()?)?.texts.iter().find(|t| t.field == kxmodel::Field::Pin || t.field == kxmodel::Field::Label).map(|t| t.id));
+            if let Some(i) = pin {
+                s.set_object_text(e, i, name);
+            }
+        }
     }
 
     /// Zeichnet die fehlenden Schienen von `set` ins Blatt (kein Rückgängig-Schritt, der Aufrufer macht ihn).
@@ -149,10 +174,14 @@ impl Workspace {
             return Ok(missing);
         }
         let (sp, sn) = self.break_symbols().ok_or("Keine Unterbrechungsstellen (Verweis < / >) in der Bibliothek gefunden.")?;
-        let onward = self.schema_page_after(page);
+        // vorher fragen: die neuen Stellen dieses Blatts zählen sonst schon mit
+        let onward: Vec<bool> = missing.iter().map(|r| self.later_carrier(page, &r.name)).collect();
+        for r in &missing {
+            self.extend_earlier(page, &r.name, &sn);
+        }
         let s = self.session.as_mut().ok_or("Kein Schema offen.")?;
         let st = default_line_style();
-        for r in &missing {
+        for (r, onward) in missing.iter().zip(onward) {
             s.add_line(page, [r.x0, r.y], [r.x1, r.y], &st);
             for (sym, x, next) in [(&sp, r.x0, false), (&sn, r.x1, true)] {
                 if next && !onward {
@@ -223,7 +252,8 @@ pub fn insert_net(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
             w.touch_all();
             let crossed = w.session.as_ref().and_then(|s| s.doc(page)).map(|d| crossed_by(d, &new)).unwrap_or(0);
             let names: Vec<&str> = new.iter().map(|r| r.name.as_str()).collect();
-            let refs = if w.schema_page_after(page) { "mit Verweisen auf die Nachbarblätter" } else { "letztes Schema-Blatt: ohne Weiterführung nach rechts" };
+            let refs =
+                if new.iter().all(|r| w.later_carrier(page, &r.name)) { "mit Verweisen auf die Nachbarblätter" } else { "ohne Weiterführung nach rechts: kein späteres Blatt hat dieses Netz" };
             let mut m = format!("Netz {}: {} eingefügt ({refs}).", RAIL_SETS[set].0, names.join(" "));
             if crossed > 0 {
                 m.push_str(&format!(" Achtung: Die neuen Schienen laufen durch {crossed} Objekte (Geräte, Texte, Zeichnungen) – Rückgängig nimmt sie zurück."));
@@ -338,6 +368,8 @@ pub struct KitPlan {
     pub syms: Vec<(String, P)>,
     /// Klemmen in Reihenfolge: Leiter, Punkt
     pub terms: Vec<(String, P)>,
+    /// Kabeladern zum Verbraucher im Feld, von links nach rechts (die erste trägt das Kabel); leer ohne Kabel
+    pub cores: Vec<P>,
     /// Schienensatz, der zuerst eingefügt wird (das Blatt hat noch keine Schienen)
     pub new_rails: Option<usize>,
     /// Schienen, die dabei entstehen: Name, Höhe, links, rechts
@@ -385,6 +417,7 @@ pub fn kit_plan(w: &mut Workspace, page: i64, k: usize, x0: f64) -> Result<KitPl
     let g = msproject::kits::kit_geometry_at(k, &rails, x0, line, protect)?;
     plan.wires = g.wires;
     plan.terms = g.terms;
+    plan.cores = g.cores;
     let (pname, pkind, pat) = g.protect;
     let p = w.lib_info(pname, pkind).ok_or_else(|| format!("Symbol „{pname}“ nicht in der Bibliothek."))?;
     plan.syms.push((p.0, pat));
@@ -457,6 +490,15 @@ pub fn apply_kit_at(w: &mut Workspace, page: i64, pt: P, k: usize) -> CommandOut
         let Some(sym) = w.book.symbol(&info.path) else { return no(w, format!("Symbol „{id}“ ist defekt.")) };
         syms.push((sym, *at));
     }
+    // das Kabel zum Verbraucher im Feld: dieselben Adern wie beim Feldabgang (Rollen des Firmenstandards)
+    let cable = if plan.cores.is_empty() {
+        None
+    } else {
+        match (w.role_symbol("leiter.erste"), w.role_symbol("leiter.folgende")) {
+            (Some(a), Some(b)) => Some((a, b)),
+            _ => return no(w, format!("{}: kein Kabelsymbol (Rollen «leiter.erste» und «leiter.folgende») in den Bibliotheken.", KITS[k].name)),
+        }
+    };
     w.checkpoint();
     if let Some(set) = plan.new_rails {
         if let Err(e) = w.put_rails(page, set) {
@@ -475,6 +517,9 @@ pub fn apply_kit_at(w: &mut Workspace, page: i64, pt: P, k: usize) -> CommandOut
         s.auto_junctions(page, &new);
         for (sym, at) in &syms {
             s.place_symbol(page, sym, *at, None);
+        }
+        if let Some((first, next)) = &cable {
+            msproject::feldabgang::place_cable(s, page, &plan.cores, first, next);
         }
     }
     // Klemmen: links auf gleicher Höhe setzt sie fort; die erste einer neuen Gruppe trägt das Kennzeichen der Leiste

@@ -216,6 +216,27 @@ fn pin_in(doc: &Doc, r: &[kxmodel::ElementId]) -> String {
     placed(doc, r).and_then(|d| d.pins.first().map(|p| p.name.clone())).unwrap_or_default()
 }
 
+/// Setzt ein Kabel mit einer Ader je Punkt in `cores` (die erste `first` trägt das Kabel, die übrigen sind Teilsymbole
+/// `next`) und nummeriert die Adern 1…n. Gibt die Objekte der ersten Ader zurück. Für Feldabgang und Pakete.
+pub fn place_cable(s: &mut Session, page: i64, cores: &[P], first: &SymbolFile, next: &SymbolFile) -> Option<Vec<kxmodel::ElementId>> {
+    let mut master = None;
+    for (n, at) in cores.iter().enumerate() {
+        let r = s.place_symbol(page, if n == 0 { first } else { next }, *at, None);
+        if n == 0 {
+            master = r;
+        }
+    }
+    let ken = master.clone().and_then(|r| {
+        let d = s.doc(page)?;
+        let sym_id = placed(d, &r)?.placement?;
+        s.devices().placement(sym_id)?.device
+    });
+    if let Some(k) = ken {
+        let _ = s.number_terminals("Kab_W", Some(k), 1, false, "");
+    }
+    master
+}
+
 /// Zeichnet den Abgang nach `pl`: Leitungen, Gerät, Kabel (Adern 1…n nummeriert), zuletzt die Klemmen auf
 /// die Leitungen (sie setzen die Leiste des Blatts fort, die erste beginnt einen Abschnitt mit dem
 /// Leistenkennzeichen des Blatts). `names`: Anschlussname je Ader, PE und N bekommen eigene Klemmen. `new_strip`: der Abgang
@@ -230,21 +251,7 @@ pub fn place(s: &mut Session, page: i64, pl: &Plan, names: &[String], y: &FieldS
         s.auto_junctions(page, &new);
     }
     let dev_range = s.place_symbol(page, y.device, pl.device, None);
-    let mut master = None;
-    for (n, at) in pl.cores.iter().enumerate() {
-        let r = s.place_symbol(page, if n == 0 { y.cab_first } else { y.cab_next }, *at, None);
-        if n == 0 {
-            master = r;
-        }
-    }
-    let ken = master.clone().and_then(|r| {
-        let d = s.doc(page)?;
-        let sym_id = placed(d, &r)?.placement?;
-        s.devices().placement(sym_id)?.device
-    });
-    if let Some(k) = ken {
-        let _ = s.number_terminals("Kab_W", Some(k), 1, false, "");
-    }
+    let master = place_cable(s, page, &pl.cores, y.cab_first, y.cab_next);
     let mut out = Placed::default();
     for (n, at) in pl.terms.iter().enumerate() {
         let (left, strip_tag) = if new_strip { (false, None) } else { s.doc(page).map(|d| crate::kits::strip_context(d, *at)).unwrap_or((false, None)) };

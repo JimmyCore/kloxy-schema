@@ -410,8 +410,10 @@ impl Workspace {
             out.committed = Some(self.gen);
             out.flags = Some(self.flags());
         }
-        if !f.message.is_empty() && out.message.is_empty() {
-            out.message = f.message;
+        // wie bei Befehlen (`exec_arg`): was nachgeführt wurde, steht hinter der Meldung des Werkzeugs (die Kennzeichen
+        // darin sind die vor der Pfadregel)
+        if !f.message.is_empty() {
+            out.message = if out.message.is_empty() { f.message } else { format!("{} {}", out.message, f.message) };
         }
         out.core_us = t.elapsed().as_micros() as u64;
         out
