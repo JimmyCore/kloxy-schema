@@ -30,8 +30,8 @@ decided: [`docs/STATUS.md`](docs/STATUS.md), rules for docs: [`docs/README.md`](
   scripts: a new recurring task becomes an xtask subcommand.
 - Main branch `main`, mirrored to GitHub (`origin`, private). `main` is always green. **The merge gate** (a git hook,
   `cargo xtask gate install`) lets `main` move only to a commit whose tree passed `cargo xtask check --deep`, or that
-  changes only Markdown files. After `main` moved, the hook pushes it to `origin`, which runs CI
-  (`.github/workflows/check.yml`). Never bypass the gate.
+  changes only Markdown files. After `main` moved, the hook pushes it to `origin`. CI
+  (`.github/workflows/check.yml`) runs only when the user starts it; never start it yourself. Never bypass the gate.
 - **Never switch branches in the main folder**: other sessions work there and the user's app runs from it. Work in
   your own worktree: `cargo xtask worktree new <name>`.
 - **Remove a worktree only with `cargo xtask worktree remove <name>`, never with `git worktree remove`**: the

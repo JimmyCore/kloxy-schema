@@ -4,7 +4,7 @@
 //! in the main folder and in every worktree. Passed trees are marked in `.git/kloxy/passed/<tree>`. Changes that touch
 //! only Markdown files pass without a mark, compared with the old main or with a passed parent (a merge of a docs
 //! commit into a passed branch needs no new deep check). After main moved, the hook pushes it to `origin` in the background
-//! (log in `.git/kloxy/push.log`), which starts CI.
+//! (log in `.git/kloxy/push.log`); CI runs only when started by hand.
 
 use crate::util::{self, Args};
 
