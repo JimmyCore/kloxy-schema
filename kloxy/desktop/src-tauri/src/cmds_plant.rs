@@ -3,9 +3,10 @@
 //! actions through `exec_arg` (`io.*`, `pr.*`); these commands only read.
 
 use crate::kern::CoreHandle;
-use kxcore::principle::{AggregateChoice, AggregateDefaults, CatalogOverview, MediumInfo, ReconFinding};
+use kxcore::principle::{AggregateChoice, AggregateDefaults, CatalogOverview, MediumInfo};
 use kxcore::{io, principle};
 use kxplant::io::ControllerInfo;
+use kxplant::principle::recon::ReconFinding;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use tauri::State;

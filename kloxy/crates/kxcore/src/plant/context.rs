@@ -1,61 +1,62 @@
-//! Kontextmenü im Blatt (Rechtsklick im Auswahl-Werkzeug, Paket E). Der Kern sagt, was unter dem Zeiger liegt und welche
-//! Einträge es dazu gibt; die Oberfläche zeigt sie nur an und ruft den Befehl eines Eintrags (`cmd`, bei `arg` mit dessen
-//! Argument). Ein Eintrag mit `cmd` `ui.…` ist eine Handlung der Oberfläche (Fenster öffnen, Potential zeigen).
+//! Context menu on the page (right click in the select tool). The core says what is under the pointer and which
+//! entries go with it; the UI only shows them and calls the command of an entry (`cmd`, with `arg` with its
+//! argument). An entry with `cmd` `ui.…` is a UI action (open a window, show a potential).
 //!
-//! Der Rechtsklick wählt das Objekt unter dem Zeiger, wenn es noch nicht gewählt ist (ein Gerät mit allen Teilen), wie ein
-//! Linksklick. Auf der leeren Fläche bleibt die Auswahl. Ein gesperrtes Objekt (nicht wählbar) bietet „Entsperren“.
+//! The right click selects the object under the pointer if it is not selected yet (a device with all parts), like a
+//! left click. On the empty area the selection stays. A locked object (not selectable) offers "Entsperren".
 //!
-//! Eigene Befehle dieses Moduls (Prinzip-Blätter), jeder ein Rückgängig-Schritt:
-//! * `pr.assign`: `aks=H12.PU001` beschriftet das gewählte Prinzip-Symbol mit dem Aggregat (die alte Beschriftung wird ersetzt);
-//!   `aktion=entfernen` nimmt die Beschriftung weg; `ziel=text1;aks=…` schreibt die AKS in das Textfeld 1 des gewählten Geräts.
-//! * `pr.medium`: `medium=<Name|Kürzel|Nummer|leitung>`: die gewählten Leitungen (samt ihrem Zug) bekommen Farbe, Stärke und
-//!   Strichart des Mediums.
-//! * `pr.arrow`: `obj=N;x=..;y=..;weg=1|0`: Fliesspfeil auf der Leitung (in oder gegen ihre Richtung).
-//! * `pr.label`: `obj=N;x=..;y=..`: Kürzel des Mediums neben die Leitung.
-//! * `pr.link`: `bmk=-B7` verknüpft das gewählte Prinzip-Symbol mit dem Elektro-Gerät (auch ohne AKS); im Prinzip steht dann
-//!   „-B7“ und „/12.3“, am Gerät „/3.4“ (`kxsdk::principle::xrefs`). `aktion=entfernen` löst die Verknüpfung.
+//! Own commands of this module (principle pages), each one undo step:
+//! * `pr.assign`: `aks=H12.PU001` labels the selected principle symbol with the unit (the old label is replaced);
+//!   `aktion=entfernen` takes the label away; `ziel=text1;aks=…` writes the AKS into text field 1 of the selected device.
+//! * `pr.medium`: `medium=<name|code|number|leitung>`: the selected wires (with their run) get colour, width and
+//!   line style of the medium.
+//! * `pr.arrow`: `obj=N;x=..;y=..;weg=1|0`: flow arrow on the wire (with or against its direction).
+//! * `pr.label`: `obj=N;x=..;y=..`: code of the medium next to the wire.
+//! * `pr.link`: `bmk=-B7` links the selected principle symbol with the electrical device (also without AKS); the principle then shows
+//!   "-B7" and "/12.3", the device "/3.4" (`kxsdk::principle::xrefs`). `aktion=entfernen` removes the link.
 
 use crate::base::args::{get, parse_args};
 use crate::base::geometry::hit;
 use crate::commands::CommandOut;
 use crate::out::out;
 use crate::plant::inspector::detail;
-use crate::plant::principle::{dirty, pick_medium, plant_edit, Touch};
+use crate::plant::principle::{pick_medium, plant_edit};
 use crate::workspace::Workspace;
 use kxewf::session::chantext::{parse_aks, AksRule};
 use kxewf::style::Attr;
+use kxplant::principle::{dirty, Touch};
 use kxsdk::principle::media::{self, MediaTable};
 use kxsdk::{plant::navigator, principle::arrows, principle::label};
 use serde::Serialize;
 
 type P = [f64; 2];
 
-/// Eingabe, die ein Eintrag von der Person verlangt (die Oberfläche zeigt ein kleines Fenster mit einem Textfeld).
+/// Input an entry asks of the person (the UI shows a small window with a text field).
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct Prompt {
     pub title: String,
-    /// Schlüssel im Argument: `schlüssel=Eingabe`
+    /// key in the argument: `key=input`
     pub key: String,
     pub label: String,
     pub value: String,
     pub action: String,
 }
 
-/// Ein Eintrag des Menüs.
+/// An entry of the menu.
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct MenuItem {
-    /// `item`, `sep`, `note` (nur Text), `sub` (Untermenü)
+    /// `item`, `sep`, `note` (text only), `sub` (submenu)
     pub kind: &'static str,
     pub label: String,
-    /// Befehl-Id (Register der Oberfläche und des Kerns), `ui.…` = Handlung der Oberfläche
+    /// command id (registry of UI and core), `ui.…` = UI action
     pub cmd: String,
-    /// Argument des Befehls
+    /// argument of the command
     pub arg: Option<String>,
-    /// Tastenkürzel zur Anzeige
+    /// shortcut to show
     pub keys: String,
     pub enabled: bool,
     pub items: Vec<MenuItem>,
-    /// Eingabe, bevor der Befehl läuft
+    /// input before the command runs
     pub prompt: Option<Prompt>,
 }
 
@@ -88,19 +89,19 @@ impl MenuItem {
     }
 }
 
-/// Das Menü zu einer Stelle des Blatts.
+/// The menu for a spot on the page.
 #[derive(Serialize, Clone, Debug)]
 pub struct ContextMenu {
     /// `device`, `principle`, `wire`, `text`, `shape`, `point`, `many`, `locked`, `empty`
     pub target: &'static str,
     pub title: String,
     pub page: i64,
-    /// Auswahl nach dem Rechtsklick (die Oberfläche zeichnet sie nach)
+    /// selection after the right click (the UI redraws it)
     pub selection: Vec<kxmodel::ElementId>,
     pub items: Vec<MenuItem>,
 }
 
-/// Beschriftung einer Zeile: AKS (bei einem Aggregat ohne Gerät die vorgeschlagene) und Titel.
+/// Label of a row: AKS (for a unit without a device the proposed one) and title.
 fn aks_label(r: &navigator::NavRow) -> String {
     let aks = r.target_aks().unwrap_or_default();
     if r.title.is_empty() || r.title == aks {
@@ -111,7 +112,7 @@ fn aks_label(r: &navigator::NavRow) -> String {
 }
 
 impl Workspace {
-    /// Wählt, was unter dem Zeiger liegt, und liefert die Einträge dazu (siehe Modulkopf). Ohne Schema ein leeres Menü.
+    /// Selects what is under the pointer and returns the entries for it (see the module head). Without a schematic an empty menu.
     pub fn context_items(&mut self, page: i64, p: P, tol: f64) -> ContextMenu {
         let mut m = ContextMenu { target: "empty", title: String::new(), page, selection: self.sel_ids(), items: vec![] };
         if self.session.as_ref().and_then(|s| s.doc(page)).is_none() {
@@ -126,7 +127,7 @@ impl Workspace {
         match found {
             Some(o) => {
                 let group = self.session.as_ref().map(|s| s.expand_groups(page, &[o])).unwrap_or_default();
-                // schon gewählt (auch als Teil einer grösseren Auswahl): die Auswahl bleibt
+                // already selected (also as part of a larger selection): the selection stays
                 let sel = self.sel_ids();
                 let already = self.sel_page == page && (sel.contains(&o) || group.iter().all(|i| sel.contains(i)));
                 if !already {
@@ -202,7 +203,7 @@ impl Workspace {
 
     fn empty_menu(&mut self, page: i64, p: P) -> Vec<MenuItem> {
         let has_clip = self.clip.is_some();
-        // Symbol an dieser Stelle suchen und setzen: die Oberfläche öffnet ein Suchfenster am Zeiger
+        // search and place a symbol at this spot: the UI opens a search window at the pointer
         let at = format!("{page},{},{}", fmt(p[0]), fmt(p[1]));
         let mut v = vec![
             MenuItem { keys: "Einfg".into(), ..MenuItem::with_arg("Symbol hier einfügen …", "ui.symbol", at) },
@@ -225,7 +226,7 @@ impl Workspace {
         v
     }
 
-    /// Das Navigatorbild des Projekts mit Gerätenummern (die Zeilen von `nav_rows` kennen sie nicht). Leer ohne Projekt.
+    /// The navigator picture of the project with device numbers (the rows of `nav_rows` do not know them). Empty without a project.
     fn nav_full(&mut self) -> Vec<navigator::NavRow> {
         let plant = self.kp.as_ref().map(|k| k.plant.clone()).unwrap_or_default();
         let Some(s) = self.session.as_mut() else { return vec![] };
@@ -248,7 +249,7 @@ impl Workspace {
             v.push(MenuItem::item("Datenpunkte …", "pr.datapoint", ""));
             v.push(MenuItem::sep());
         } else {
-            // SPS: Kanal-Box einem Kanal zuweisen, Karte in eine SPS stecken (alles hier, ohne Reiter)
+            // PLC: assign a channel box to a channel, plug a card into a PLC (all here, without a tab)
             if let Some(sel) = crate::plant::plcdraw::selection(self) {
                 let plc = self.plc_menu(&sel, dv.as_ref().map(|d| d.sym));
                 if !plc.is_empty() {
@@ -268,7 +269,7 @@ impl Workspace {
             if has_links {
                 v.push(MenuItem::item("Verweis folgen", "xlink.follow", "J"));
             }
-            // Gegenstück im Prinzipschema, wenn das Gerät eine AKS hat
+            // counterpart in the principle diagram if the device has an AKS
             if let Some(d) = &dv {
                 if project && (self.kp.as_ref().map(|k| !k.plant.aggregates.is_empty()).unwrap_or(false)) {
                     let rows = self.nav_full();
@@ -279,7 +280,7 @@ impl Workspace {
                             None => v.push(MenuItem::note(format!("{}: noch nicht im Prinzipschema", r.aks))),
                         },
                         Some(_) | None => {
-                            // ohne AKS: aus den Aggregaten ohne Stromlaufgerät eine übernehmen
+                            // without AKS: take one of the units without a circuit device
                             let list: Vec<MenuItem> = rows
                                 .iter()
                                 .filter(|r| r.target_aks().is_some() && !r.has_electrical())
@@ -299,7 +300,7 @@ impl Workspace {
         }
         v.extend(common_edit(true));
         v.push(MenuItem::sep());
-        // Symbol-Editor: das Symbol des Geräts öffnen, das Gerät als neues Symbol speichern
+        // symbol editor: open the device's symbol, save the device as a new symbol
         if let Some((id, lib)) = crate::symbol_edit::selected_symbol(self) {
             v.push(MenuItem::with_arg(format!("Symbol {id} bearbeiten …"), "ui.symedit", format!("{id}|{}", lib.display())));
         }
@@ -310,7 +311,7 @@ impl Workspace {
         v
     }
 
-    /// Einträge für ein SPS-Symbol: Kanal (Box), In SPS stecken / Umstecken / Aus SPS nehmen (Karte).
+    /// Entries for a PLC symbol: channel (box), plug into PLC / move / take out of PLC (card).
     fn plc_menu(&self, sel: &crate::plant::plcdraw::PlcSelection, sym: Option<kxmodel::PlacementId>) -> Vec<MenuItem> {
         let mut v = Vec::new();
         match sel.role.as_str() {
@@ -337,7 +338,7 @@ impl Workspace {
                 }
                 match cards.len() {
                     0 => {
-                        // gezeichnete Karten, die in keiner SPS stecken: sagen, woran es liegt
+                        // drawn cards not plugged into any PLC: say why
                         let open: Vec<String> = crate::plant::plcdraw::loose(self).into_iter().filter(|b| b.card).map(|b| format!("{} {}: {}", b.tag, b.typ, b.why)).collect();
                         if open.is_empty() {
                             v.push(MenuItem::note("Keine passende Karte"));
@@ -368,7 +369,7 @@ impl Workspace {
                             free.into_iter().map(|s| MenuItem::with_arg(format!("Steckplatz {s}"), "plc.module", format!("aktion=umstecken;station={st};steckplatz={slot};nach={s}"))).collect(),
                         ));
                     }
-                    // in eine andere passende SPS (die Belegung zieht mit); herausnehmen heisst: Symbol löschen
+                    // into another fitting PLC (the assignment moves along); taking out means: delete the symbol
                     let other: Vec<MenuItem> = sym
                         .map(|s| crate::plant::plcdraw::plug_targets(self, s))
                         .unwrap_or_default()
@@ -409,11 +410,11 @@ impl Workspace {
         self.session.as_ref().and_then(|s| s.model(self.sel_page)).is_some_and(|m| self.selection.iter().any(|i| m.field_of(*i) == Some(field)))
     }
 
-    /// Einträge für ein Prinzip-Symbol: Aggregat zuweisen oder ändern.
+    /// Entries for a principle symbol: assign or change the unit.
     fn principle_entries(&mut self, page: i64, sym: kxmodel::PlacementId) -> Vec<MenuItem> {
         let label = self.kp.as_ref().and_then(|k| k.plant.princ_labels.iter().find(|l| l.page == page && l.sym == sym)).cloned();
         let mut v = Vec::new();
-        // native Verknüpfung (Teilsymbol des Geräts, auch aus EWF): AKS steht im Feld des Symbols
+        // native link (part symbol of the device, also from EWF): the AKS is in the symbol's field
         let native = self.session.as_ref().and_then(|s| {
             let devs = s.devices();
             let ken = devs.placement(devs.placement(sym)?.master?)?.device?;
@@ -438,7 +439,7 @@ impl Workspace {
                 }
                 let rows = self.nav_full();
                 let mut list: Vec<MenuItem> = Vec::new();
-                // Aggregate ohne Prinzip-Symbol zuerst
+                // units without a principle symbol first
                 for without in [true, false] {
                     for r in rows.iter().filter(|r| r.target_aks().is_some() && r.has_principle() != without) {
                         list.push(MenuItem::with_arg(aks_label(r), "pr.assign", format!("aks={}", r.target_aks().unwrap_or_default())));
@@ -452,7 +453,7 @@ impl Workspace {
                 v.push(MenuItem::item("Andere AKS …", "pr.assign", "").asks("AKS zuweisen", "aks", "AKS", "", "Zuweisen"));
             }
         }
-        // Kette: Klemmen, Kabel und Feldgerät im Stromlaufplan zeichnen, das Symbol wird Teil des Geräts
+        // chain: draw terminals, cable and field device in the circuit diagram, the symbol becomes part of the device
         if linked.is_none() {
             let devs = kxsdk::wiring::feeder::field_devices(&self.book.index()).into_iter().map(|d| (d.name.trim().to_string(), d.kind.trim().to_string())).collect::<Vec<_>>();
             if !devs.is_empty() {
@@ -472,7 +473,7 @@ impl Workspace {
                 v.push(MenuItem::sub("Im Stromlaufplan zeichnen", list));
             }
         }
-        // Verknüpfung mit dem Elektro-Gerät (auch ohne AKS): Verweis „/12.3“ im Prinzip und „/3.4“ am Gerät
+        // link with the electrical device (also without AKS): reference "/12.3" in the principle and "/3.4" at the device
         v.push(MenuItem::sep());
         if let Some(k) = linked {
             let shown = self.session.as_ref().map(|s| s.device_tag(k, page)).unwrap_or_default();
@@ -488,8 +489,8 @@ impl Workspace {
         v
     }
 
-    /// Geräte im Stromlaufplan, die man mit einem Prinzip-Symbol verknüpft: Fühler, Antriebe, Ventile, Motoren (Kennbuchstabe
-    /// B, M, Y, R oder Gerät ohne Kontakte), nach Kennzeichen; höchstens 40. Kennzeichen und Lage.
+    /// Devices in the circuit diagram one links with a principle symbol: sensors, actuators, valves, motors (letter
+    /// B, M, Y, R or a device without contacts), by tag; at most 40. Tag and location.
     fn link_candidates(&self, page: i64) -> Vec<(String, String)> {
         let Some(s) = self.session.as_ref() else { return vec![] };
         let devs = s.devices();
@@ -520,7 +521,7 @@ impl Workspace {
     fn wire_menu(&mut self, page: i64, p: P) -> Vec<MenuItem> {
         let principle = self.session.as_ref().map(|s| s.is_principle_sheet(page)).unwrap_or(false);
         let mut v: Vec<MenuItem> = Vec::new();
-        // genau ein gewöhnliches Leitungsstück: Medium, Pfeil, Kürzel
+        // exactly one ordinary wire piece: medium, arrow, code
         let one = if self.selection.len() == 1 { self.sel_ids().first().copied() } else { None };
         let line = one.and_then(|o| {
             let s = self.session.as_ref()?;
@@ -572,7 +573,7 @@ fn fmt(v: f64) -> String {
     }
 }
 
-/// Kopieren, Ausschneiden, Duplizieren, Löschen, Sperren (`front`: auch nach vorne/hinten).
+/// Copy, cut, duplicate, delete, lock (`front`: also to front/back).
 fn common_edit(front: bool) -> Vec<MenuItem> {
     let mut v = vec![
         MenuItem::item("Kopieren", "edit.copy", "Strg+C"),
@@ -614,14 +615,14 @@ fn many_menu() -> Vec<MenuItem> {
     v
 }
 
-// ================================================================== Befehle
+// ================================================================== Commands
 
-/// Das einzelne gewählte Gerät: (Blatt, Symbolnummer).
+/// The single selected device: (page, symbol number).
 fn selected_symbol(w: &mut Workspace) -> Option<(i64, kxmodel::PlacementId)> {
     w.device_detail().map(|d| (d.page, d.sym))
 }
 
-/// `pr.assign`, `pr.medium`, `pr.arrow`, `pr.label` (siehe Modulkopf).
+/// `pr.assign`, `pr.medium`, `pr.arrow`, `pr.label` (see the module head).
 pub fn action(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
     if !w.is_open() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
@@ -636,7 +637,7 @@ pub fn action(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
     }
 }
 
-/// Das Kennzeichen-Datum (`Ken`) zu einer Eingabe wie „-B7“, „B7“ oder „=L01-B7“: nur Geräte ausserhalb der Prinzipblätter.
+/// The tag record (`Ken`) for an input like "-B7", "B7" or "=L01-B7": only devices outside the principle pages.
 pub(crate) fn ken_for_tag(s: &kxewf::session::Session, input: &str) -> Result<kxmodel::DeviceId, String> {
     let (anl, ort, txt) = s.parse_tag_input(input.trim());
     let txt = txt.trim().trim_start_matches('-').to_string();
@@ -662,7 +663,7 @@ pub(crate) fn ken_for_tag(s: &kxewf::session::Session, input: &str) -> Result<kx
     }
 }
 
-/// `pr.link`: Prinzip-Symbol mit einem Elektro-Gerät verknüpfen oder die Verknüpfung lösen (siehe Modulkopf).
+/// `pr.link`: link a principle symbol with an electrical device or remove the link (see the module head).
 fn link(w: &mut Workspace, args: &[(String, String)]) -> CommandOut {
     let Some((page, sym)) = selected_symbol(w) else { return out(w, false, "Kein Prinzip-Symbol gewählt.", vec![]) };
     if !w.session.as_ref().map(|s| s.is_principle_sheet(page)).unwrap_or(false) {
@@ -682,11 +683,11 @@ fn link(w: &mut Workspace, args: &[(String, String)]) -> CommandOut {
     link_at(w, page, sym, ken)
 }
 
-/// Prinzip-Symbol (`page`, `sym`) mit dem Gerät `ken` verknüpfen, `None` löst die Verknüpfung. Ein Rückgängig-Schritt.
+/// Links the principle symbol (`page`, `sym`) with the device `ken`, `None` removes the link. One undo step.
 ///
-/// Nativ wie EWF: das Symbol wird Teilsymbol des Geräts (`LGer` mit `sym`, `ken`, `tx1`–`tx3`, Felder Kennzeichen,
-/// Lage, Typ, AKS). Eine frühere Textgruppe weicht den Feldern; ihre AKS kommt ins Feld. Die Zusatzdatei merkt sich nur,
-/// dass am Gerät der Verweis ins Prinzip steht.
+/// Native like EWF: the symbol becomes a part symbol of the device (`LGer` with `sym`, `ken`, `tx1`–`tx3`, fields tag,
+/// location, type, AKS). An earlier text group gives way to the fields; its AKS goes into the field. The side file only notes
+/// that the device shows the reference into the principle.
 pub(crate) fn link_at(w: &mut Workspace, page: i64, sym: kxmodel::PlacementId, ken: Option<kxmodel::DeviceId>) -> CommandOut {
     let tpls = crate::plant::plantcmd::princ_templates();
     plant_edit(w, move |s, m| {
@@ -706,7 +707,7 @@ pub(crate) fn link_at(w: &mut Workspace, page: i64, sym: kxmodel::PlacementId, k
             label::remove(s, &l);
             m.princ_labels.retain(|x| !(x.page == page && x.sym == sym));
             if !l.aks.trim().is_empty() {
-                // die Beschriftung über die AKS bleibt
+                // the label through the AKS stays
                 let chan = s.channel_report().map_err(|e| dirty(e.to_string()))?;
                 let vals = label::values_for(s, m, &chan, &[], &l.aks);
                 let tpl = tpls.iter().find(|t| t.name == l.template).cloned().unwrap_or_else(label::starter_template);
@@ -715,7 +716,7 @@ pub(crate) fn link_at(w: &mut Workspace, page: i64, sym: kxmodel::PlacementId, k
             }
             return Ok(("Verknüpfung gelöst.".to_string(), Touch::All));
         };
-        // das Hauptsymbol des Geräts im Stromlaufplan
+        // the main symbol of the device in the circuit diagram
         let master = kxsdk::principle::xrefs::syms_of_ken(s, ken)
             .into_iter()
             .find(|d| {
@@ -731,9 +732,9 @@ pub(crate) fn link_at(w: &mut Workspace, page: i64, sym: kxmodel::PlacementId, k
     })
 }
 
-/// Das Prinzip-Symbol (`page`, `sym`) nativ zum Teilsymbol des Hauptsymbols `master` machen (siehe [`link_at`]): eine
-/// Textgruppe weicht den Feldern (ihre AKS bleibt), fehlende Felder kommen dazu, die Zusatzdatei bekommt den Datensatz
-/// für den Verweis am Gerät. Liefert das Kennzeichen, das das Symbol jetzt zeigt.
+/// Makes the principle symbol (`page`, `sym`) natively a part symbol of the main symbol `master` (see [`link_at`]): a
+/// text group gives way to the fields (its AKS stays), missing fields are added, the side file gets the record
+/// for the reference at the device. Returns the tag the symbol now shows.
 pub(crate) fn link_native(s: &mut kxewf::session::Session, m: &mut kxsdk::plant::aggregates::PlantModel, page: i64, sym: kxmodel::PlacementId, master: kxmodel::PlacementId) -> Result<String, String> {
     let old = m.princ_labels.iter().find(|l| l.page == page && l.sym == sym).cloned();
     let native = s.devices().placement(sym).and_then(|p| p.master);
@@ -754,8 +755,8 @@ pub(crate) fn link_native(s: &mut kxewf::session::Session, m: &mut kxsdk::plant:
     Ok(s.sub_field_text(sym, "sKen"))
 }
 
-/// Den Verweistext ins Prinzip am Gerät `dev` entfernen (Text und Datensatz). Zeigt noch ein anderes Prinzip-Symbol auf
-/// das Gerät, setzt ihn der Nachlauf wieder.
+/// Removes the reference text into the principle at device `dev` (text and record). If another principle symbol still points to
+/// the device, the follow-up sets it again.
 fn drop_elec_ref(s: &mut kxewf::session::Session, m: &mut kxsdk::plant::aggregates::PlantModel, dev: kxmodel::PlacementId) {
     for r in m.elec_refs.iter().filter(|r| r.sym == dev) {
         label::remove(s, r);
@@ -763,14 +764,14 @@ fn drop_elec_ref(s: &mut kxewf::session::Session, m: &mut kxsdk::plant::aggregat
     m.elec_refs.retain(|r| r.sym != dev);
 }
 
-/// AKS eines nativ verknüpften Prinzip-Symbols: in `tx3` von Teilsymbol und Gerät (beide tragen dieselben Texte).
+/// AKS of a natively linked principle symbol: in `tx3` of part symbol and device (both carry the same texts).
 fn assign_native(w: &mut Workspace, page: i64, sym: kxmodel::PlacementId, master: kxmodel::PlacementId, aks: String) -> CommandOut {
     plant_edit(w, move |s, _m| {
         let n = s.set_sym_text(sym, "tx3", &aks) + s.set_sym_text(master, "tx3", &aks);
         if s.sub_field_text(sym, "sTx3").is_empty() || n == 0 {
             return Ok((format!("AKS {aks} steht schon da."), Touch::Nothing));
         }
-        // ein Symbol ohne Feld für die AKS bekommt eines
+        // a symbol without a field for the AKS gets one
         let has = s.model(page).is_some_and(|m| m.texts_of(sym).any(|t| t.field == kxmodel::Field::Text(3)));
         if !has {
             let fields = vec![("sTx3", aks.clone())];
@@ -783,7 +784,7 @@ fn assign_native(w: &mut Workspace, page: i64, sym: kxmodel::PlacementId, master
 
 fn assign(w: &mut Workspace, args: &[(String, String)]) -> CommandOut {
     let aks = get(args, &["aks"]).unwrap_or("").trim().to_string();
-    // AKS in das Textfeld 1 eines Geräts schreiben
+    // write the AKS into text field 1 of a device
     if get(args, &["ziel"]).map(|z| z.eq_ignore_ascii_case("text1")).unwrap_or(false) {
         if aks.is_empty() {
             return out(w, false, "Keine AKS angegeben.", vec![]);
@@ -828,7 +829,7 @@ fn assign(w: &mut Workspace, args: &[(String, String)]) -> CommandOut {
             label::remove(s, l);
         }
         let chan = s.channel_report().map_err(|e| dirty(e.to_string()))?;
-        // eine Verknüpfung mit dem Elektro-Gerät bleibt bestehen
+        // a link with the electrical device stays
         let ken = old.as_ref().and_then(|l| l.ken);
         let vals = match ken {
             Some(k) => label::values_for_ken(s, m, &chan, &[], &aks, k),
@@ -859,7 +860,7 @@ fn set_medium(w: &mut Workspace, args: &[(String, String)]) -> CommandOut {
         None => kxewf::session::default_line_style(),
     };
     let page = w.sel_page;
-    // die gewählten Leitungen samt ihrem Zug (ein Rohr besteht aus mehreren Stücken)
+    // the selected wires with their run (a pipe consists of several pieces)
     let lines: Vec<kxmodel::ElementId> = {
         let Some(s) = w.session.as_ref() else { return out(w, false, "Kein Schema geöffnet.", vec![]) };
         let Some(d) = s.model(page) else { return out(w, false, "Kein Blatt gewählt.", vec![]) };

@@ -2610,6 +2610,7 @@ dependencies = [
 name = "kxplant"
 version = "0.1.0"
 dependencies = [
+ "kxcatalog",
  "kxewf",
  "kxmodel",
  "kxplc",

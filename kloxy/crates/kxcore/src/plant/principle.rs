@@ -1,16 +1,16 @@
-//! Prinzipschema als Befehle: Aggregat aus dem Katalog, Rohr, Datenpunkte am Symbol, Katalog (Daten für die Oberfläche)
-//! und der Abgleich Prinzip ↔ Stromlauf ↔ Katalog. Fachlogik aus `msedit` (shell/structui.rs, shell/catalogui.rs,
-//! panels/chantextui.rs, panels/reconcileui.rs, sheet/mediaui.rs) und `kxsdk` (`plant`, `reconcile`, `princlabel`,
-//! `dpmarks`, `media`, `pipearrow`). Parameter kommen als Text in `arg`: `schlüssel=wert` getrennt durch `;`.
+//! Principle diagram as commands: unit from the catalog, pipe, data points at the symbol, catalog (data for the UI)
+//! and the reconciliation principle ↔ circuit diagram ↔ catalog. Domain logic in `kxplant::principle` and
+//! `kxsdk` (`plant`, `reconcile`, `princlabel`,
+//! `dpmarks`, `media`, `pipearrow`). Parameters come as text in `arg`: `key=value` separated by `;`.
 //!
-//! Das Anlagenmodell liegt in der Projektdatei (`Workspace::kp`, `<Name>.schemagpt.json`) und wird nach jeder Änderung
-//! sofort gespeichert. Der Rückgängig-Speicher des Kerns kennt nur das Schema: ein Befehl, der Schema und Modell ändert,
-//! legt einen Schritt an, der das Schema zurücknimmt; das Modell bleibt dabei stehen (der Abgleich zeigt dann „Ansicht
-//! fehlt“). Ein Befehl, der nur das Modell ändert, legt keinen Schritt an. Schlägt ein Befehl fehl, werden Schema und Modell
-//! zurückgesetzt.
+//! The plant model is in the project file (`Workspace::kp`, `<Name>.schemagpt.json`) and is saved right after every
+//! change. The core's undo store knows only the schematic: a command that changes schematic and model
+//! creates a step that takes back the schematic; the model stays (the reconciliation then shows "Ansicht
+//! fehlt"). A command that only changes the model creates no step. If a command fails, schematic and model
+//! are reset.
 //!
-//! Der Katalog liegt im Firmenordner (`<Firma>/Katalog`, `kxsdk::standard::company::default_dir`); `katalog=<Ordner>` im `arg`
-//! überschreibt das, ebenso `firma=<Ordner>` für die Medientabelle.
+//! The catalog is in the company folder (`<company>/Katalog`, `kxsdk::standard::company::default_dir`); `katalog=<folder>` in `arg`
+//! overrides that, as does `firma=<folder>` for the media table.
 
 use crate::base::args::{bare, get, parse_args};
 use crate::commands::CommandOut;
@@ -20,6 +20,7 @@ use crate::workspace::Workspace;
 use kxcatalog::{AggregateType, Author, Catalog, ParamDef, Product};
 use kxewf::session::chantext::{parse_aks, AksRule};
 use kxewf::session::Session;
+use kxplant::principle::{dirty, Fail, Touch};
 use kxsdk::plant::aggregates::{self, plant_key, PlantModel};
 use kxsdk::{plant::rename, principle::label, principle::marks};
 use serde::Serialize;
@@ -28,9 +29,9 @@ use std::path::{Path, PathBuf};
 
 pub(crate) type P = [f64; 2];
 
-// ------------------------------------------------------------------ Katalog
+// ------------------------------------------------------------------ Catalog
 
-/// Katalogordner: `<Firma>/Katalog`.
+/// Catalog folder: `<company>/Katalog`.
 pub fn catalog_dir() -> PathBuf {
     crate::base::settings::catalog_dir()
 }
@@ -41,22 +42,22 @@ pub(crate) fn open_catalog(katalog: Option<&str>) -> (PathBuf, Catalog) {
     (dir, cat)
 }
 
-/// Der Katalog für die Oberfläche: alle Aggregattypen und Produkte mit ihren Daten (Parameter, Soll-Datenpunkte,
-/// Anschlussbild). Die Typen sind `Serialize`, die Oberfläche zeigt Liste, Suche und „Als Aggregat einfügen“ daraus.
+/// The catalog for the UI: all unit types and products with their data (parameters, required data points,
+/// connection picture). The types are `Serialize`, the UI shows list, search and "Als Aggregat einfügen" from them.
 #[derive(Serialize, Clone, Debug)]
 pub struct CatalogOverview {
     pub dir: String,
-    /// der Ordner ist da (sonst ist der Katalog leer, `Startkatalog anlegen` bietet sich an)
+    /// the folder exists (else the catalog is empty, `Startkatalog anlegen` is offered)
     pub exists: bool,
-    /// Zeitpunkt der lokalen Kopie, wenn der Ordner nicht erreichbar war (schreibgeschützt)
+    /// time of the local copy if the folder was not reachable (read only)
     pub offline: Option<String>,
     pub types: Vec<AggregateType>,
     pub products: Vec<Product>,
-    /// Dateien, die sich nicht lesen liessen
+    /// files that could not be read
     pub problems: Vec<String>,
 }
 
-/// Liest den Katalog (`None` = Katalogordner der Firma).
+/// Reads the catalog (`None` = the company's catalog folder).
 pub fn catalog_overview(dir: Option<&Path>) -> CatalogOverview {
     let (d, cat) = open_catalog(dir.map(|p| p.to_str().unwrap_or("")));
     CatalogOverview {
@@ -69,16 +70,16 @@ pub fn catalog_overview(dir: Option<&Path>) -> CatalogOverview {
     }
 }
 
-/// Ein Aggregattyp, den der Dialog „Aggregat“ anbietet: aus dem Katalog, sonst aus der eingebauten Liste (ohne Typbindung).
+/// A unit type the dialog "Aggregat" offers: from the catalog, else from the built-in list (without type binding).
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct AggregateChoice {
     pub code: String,
     pub name: String,
-    /// Katalogeintrag (`None` = eingebaute Liste)
+    /// catalog entry (`None` = built-in list)
     pub type_id: Option<String>,
     pub version: u32,
     pub params: Vec<ParamDef>,
-    /// Prinzip-Symbol des Typs (Bibliotheks-Kennung), falls der Katalog eins nennt
+    /// principle symbol of the type (library id), if the catalog names one
     pub symbol: Option<String>,
 }
 
@@ -86,8 +87,8 @@ fn rank(code: &str) -> usize {
     kxcatalog::seed::default_types().iter().position(|t| t.code == code).unwrap_or(usize::MAX)
 }
 
-/// Typen für neue Aggregate: die freigegebenen des Katalogs (ohne Freigabe die Entwürfe), in der gewohnten Reihenfolge
-/// (Pumpe, Ventilator, Klappe …); gibt es keinen Katalog, die eingebauten 18 Codes. Zweiter Wert: aus dem Katalog.
+/// Types for new units: the released ones of the catalog (without release the drafts), in the usual order
+/// (pump, fan, damper …); without a catalog the 18 built-in codes. Second value: from the catalog.
 pub fn aggregate_choices(dir: Option<&Path>) -> (Vec<AggregateChoice>, bool) {
     let (_, cat) = open_catalog(dir.map(|p| p.to_str().unwrap_or("")));
     choices_of(&cat)
@@ -107,10 +108,10 @@ fn choices_of(cat: &Catalog) -> (Vec<AggregateChoice>, bool) {
     (v, true)
 }
 
-/// `pr.catalog` (Katalog öffnen): der Katalog selbst ist eine Oberflächenaktion; der Kern liefert die Daten
-/// (`catalog_overview`, `aggregate_choices`) und diese Übersicht als Meldung. `arg`: `katalog=<Ordner>`, `suche=<Text>`
-/// (Wörter in beliebiger Reihenfolge, Umlaute und Gross/Klein egal), `aktion=startkatalog` (legt den Ordner mit den 18
-/// Aggregattypen als Entwurf an, nur wenn es noch keine Typen gibt). Ändert das Schema nicht.
+/// `pr.catalog` (open the catalog): the catalog itself is a UI action; the core delivers the data
+/// (`catalog_overview`, `aggregate_choices`) and this overview as a message. `arg`: `katalog=<folder>`, `suche=<text>`
+/// (words in any order, umlauts and case do not matter), `aktion=startkatalog` (creates the folder with the 18
+/// unit types as drafts, only if there are no types yet). Does not change the schematic.
 pub fn catalog(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let args = parse_args(arg);
     let (dir, mut cat) = open_catalog(get(&args, &["katalog", "dir", "ordner"]));
@@ -144,40 +145,10 @@ pub fn catalog(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     out(w, true, format!("Katalog {}: {} Aggregattypen ({released} freigegeben, {drafts} Entwurf), {} Produkte{off}{prob}.", dir.display(), cat.types.len(), cat.products.len()), vec![])
 }
 
-// ------------------------------------------------------------------ Änderungen am Anlagenmodell
+// ------------------------------------------------------------------ Changes to the plant model
 
-/// Was ein Befehl am Schema berührt hat.
-pub(crate) enum Touch {
-    Nothing,
-    All,
-    Pages(Vec<i64>),
-}
-
-/// Fehler eines Schritts. `dirty`: das Schema ist vielleicht schon angefasst (zurückrollen); sonst ist nichts geschehen
-/// und der Rückgängig-Punkt wird einfach weggenommen. `String` und `&str` gelten als „nichts geschehen“.
-pub(crate) struct Fail {
-    pub(crate) msg: String,
-    pub(crate) dirty: bool,
-}
-
-impl From<String> for Fail {
-    fn from(msg: String) -> Fail {
-        Fail { msg, dirty: false }
-    }
-}
-
-impl From<&str> for Fail {
-    fn from(msg: &str) -> Fail {
-        Fail { msg: msg.to_string(), dirty: false }
-    }
-}
-
-pub(crate) fn dirty(msg: impl Into<String>) -> Fail {
-    Fail { msg: msg.into(), dirty: true }
-}
-
-/// Ein Schritt am Modell (und vielleicht am Schema): Rückgängig-Punkt, `f`, bei Fehler das Modell zurück (das Schema nur,
-/// wenn `Fail::dirty`), ohne Schemaänderung den Punkt wieder weg. Das Modell wird danach gespeichert.
+/// A step on the model (and maybe on the schematic): undo point, `f`, on error the model back (the schematic only
+/// if `Fail::dirty`), without a schematic change the point is dropped again. The model is saved afterwards.
 pub(crate) fn plant_edit(w: &mut Workspace, f: impl FnOnce(&mut Session, &mut PlantModel) -> Result<(String, Touch), Fail>) -> CommandOut {
     if !w.is_open() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
@@ -190,7 +161,7 @@ pub(crate) fn plant_edit(w: &mut Workspace, f: impl FnOnce(&mut Session, &mut Pl
     }
     let before = w.kp.as_ref().expect("Anlagenmodell vorhanden: ensure_kp weiter oben").plant.clone();
     w.checkpoint();
-    // Beschriftungen und Datenpunkt-Marken hängen an Symbolen des Schemas: Rückgängig nimmt sie mit
+    // labels and data point marks hang on symbols of the schematic: undo takes them along
     w.mark_side();
     let r = {
         let (Some(s), Some(kp)) = (w.session.as_mut(), w.kp.as_mut()) else { return out(w, false, "Kein Schema geöffnet.", vec![]) };
@@ -198,7 +169,7 @@ pub(crate) fn plant_edit(w: &mut Workspace, f: impl FnOnce(&mut Session, &mut Pl
     };
     match r {
         Err(e) => {
-            // zuerst das Modell zurück: der Rollback schreibt den Sidecar, und dort darf der halbe Stand nicht landen
+            // the model back first: the rollback writes the sidecar, and the half state must not land there
             w.kp.as_mut().expect("Anlagenmodell vorhanden: ensure_kp weiter oben").plant = before.clone();
             if e.dirty {
                 w.rollback();
@@ -240,7 +211,7 @@ pub(crate) fn plant_edit(w: &mut Workspace, f: impl FnOnce(&mut Session, &mut Pl
     }
 }
 
-/// Blatt, auf das ein Befehl wirkt: `blatt=` aus dem `arg`, sonst `None`.
+/// Page a command acts on: `blatt=` from `arg`, else `None`.
 pub(crate) fn page_arg(w: &Workspace, args: &[(String, String)]) -> Result<Option<i64>, String> {
     match get(args, &["blatt", "seite", "page"]).map(str::trim).filter(|s| !s.is_empty()) {
         None => Ok(None),
@@ -264,20 +235,20 @@ pub(crate) fn xy(args: &[(String, String)], keys: &[&str]) -> Result<Option<P>, 
     }
 }
 
-// ------------------------------------------------------------------ Aggregat
+// ------------------------------------------------------------------ Unit
 
-/// Vorschlag für den Dialog „Aggregat“ auf einem Blatt: Anlage, nächste freie Nummer, Bezeichnung des Typs.
+/// Proposal for the dialog "Aggregat" on a page: plant, next free number, name of the type.
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct AggregateDefaults {
     pub anl: String,
     pub num: String,
     pub name: String,
-    /// Spalten des Blatts (für „Spalte“)
+    /// columns of the page (for "Spalte")
     pub columns: i64,
 }
 
-/// Anlage des Blatts, nächste freie Nummer für `code` (über das Modell, alle je vergebenen und die Spaltentitel der Anlage)
-/// und die Anzahl Spalten. `None`, wenn es das Blatt nicht gibt.
+/// Plant of the page, next free number for `code` (through the model, all ever given and the column titles of the plant)
+/// and the number of columns. `None` if the page does not exist.
 pub fn aggregate_defaults(w: &Workspace, page: i64, code: &str, name: &str) -> Option<AggregateDefaults> {
     let s = w.session.as_ref()?;
     let anl = plant_key(&s.page_settings(page)?.anl);
@@ -296,20 +267,20 @@ fn user_macro(name: &str) -> Option<PathBuf> {
     f.is_file().then_some(f)
 }
 
-/// `pr.aggregate` (Aggregat aus dem Katalog): legt ein Aggregat im Anlagenmodell an (Typ aus dem Katalog, nächste freie
-/// Nummer, Parameter) und schreibt auf Wunsch den Spaltentitel `PU001 Pumpe` aufs Blatt, ein Firmenmakro darunter und ein
-/// Prinzip-Symbol mit Beschriftung. Ohne `blatt` ändert sich nur das Modell.
+/// `pr.aggregate` (unit from the catalog): creates a unit in the plant model (type from the catalog, next free
+/// number, parameters) and on request writes the column title `PU001 Pumpe` on the page, a company macro below and a
+/// principle symbol with label. Without `blatt` only the model changes.
 ///
-/// `arg` (alles ausser `typ` optional):
-/// * `typ=PU` (AKS-Code oder Katalog-Kennung `aggr.pu`), `name=Heizgruppenpumpe` (sonst Name des Typs)
-/// * `anlage=H12` (sonst die Anlage des Blatts), `nummer=003` (sonst die nächste freie; belegte werden abgelehnt)
-/// * `param.drive=fu` (oder `param=drive:fu`, mehrmals; nur Abweichungen vom Vorgabewert werden gespeichert)
-/// * `produkt=<Katalog-Produkt>`, `katalog=<Ordner>`
-/// * `blatt=24;spalte=2` (Spaltentitel), `makro=<Name|Pfad>` (Firmenmakro unter dem Titel)
-/// * `symbol=<Kennung|auto>;x=..;y=..` (Prinzip-Symbol an der Stelle; `auto` = das Symbol des Katalogtyps) mit Textgruppe
-///   (`aks=<AKS>`, sonst `<Anlage>.<Kennzeichen>`); `datenpunkte=ja` zeigt dazu die Soll-Datenpunkte als Kreise
+/// `arg` (all optional except `typ`):
+/// * `typ=PU` (AKS code or catalog id `aggr.pu`), `name=Heizgruppenpumpe` (else the type's name)
+/// * `anlage=H12` (else the page's plant), `nummer=003` (else the next free one; taken ones are rejected)
+/// * `param.drive=fu` (or `param=drive:fu`, several times; only deviations from the default are saved)
+/// * `produkt=<catalog product>`, `katalog=<folder>`
+/// * `blatt=24;spalte=2` (column title), `makro=<name|path>` (company macro below the title)
+/// * `symbol=<id|auto>;x=..;y=..` (principle symbol at the spot; `auto` = the catalog type's symbol) with text group
+///   (`aks=<AKS>`, else `<plant>.<tag>`); `datenpunkte=ja` also shows the required data points as circles
 ///
-/// Dialog: Typen und Parameter aus `aggregate_choices`, Vorschlag aus `aggregate_defaults`, Produkte aus `catalog_overview`.
+/// Dialog: types and parameters from `aggregate_choices`, proposal from `aggregate_defaults`, products from `catalog_overview`.
 pub fn aggregate(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     if !w.is_open() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
@@ -331,7 +302,7 @@ pub fn aggregate(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     if page.is_none() && get(&args, &["makro", "macro", "symbol", "sym"]).is_some() {
         return out(w, false, "Makro und Symbol brauchen ein Blatt (blatt=…).", vec![]);
     }
-    // Anlage
+    // plant
     let page_anl = page.or(Some(w.sel_page)).and_then(|p| w.session.as_ref().and_then(|s| s.page_settings(p))).map(|p| plant_key(&p.anl)).unwrap_or_default();
     let anl = get(&args, &["anlage", "anl"]).map(plant_key).filter(|a| !a.is_empty()).unwrap_or_else(|| page_anl.clone());
     if anl.is_empty() {
@@ -348,7 +319,7 @@ pub fn aggregate(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
             None => return out(w, false, format!("Nummer „{n}“ ist keine Zahl mit 1 bis 4 Ziffern."), vec![]),
         },
     };
-    // Parameter: nur Abweichungen vom Vorgabewert, und nur erlaubte Werte
+    // parameters: only deviations from the default, and only allowed values
     let mut raw: Vec<(String, String)> = Vec::new();
     for (k, v) in &args {
         if let Some(key) = k.strip_prefix("param.").or_else(|| k.strip_prefix("p.")) {
@@ -374,14 +345,14 @@ pub fn aggregate(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         }
         params.insert(def.key.clone(), val);
     }
-    // Produkt
+    // product
     let product = get(&args, &["produkt", "product"]).map(str::trim).filter(|p| !p.is_empty()).map(str::to_string);
     if let Some(p) = &product {
         if from_catalog && cat.product(p).is_none() {
             return out(w, false, format!("Das Produkt „{p}“ gibt es im Katalog nicht."), vec![]);
         }
     }
-    // Blatt und Spalte
+    // page and column
     let column = match get(&args, &["spalte", "column"]).map(str::trim).filter(|s| !s.is_empty()) {
         None => 1,
         Some(s) => match s.parse::<i64>() {
@@ -395,7 +366,7 @@ pub fn aggregate(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
             return out(w, false, format!("Blatt {p} hat {n} Spalten, Spalte {column} gibt es nicht."), vec![]);
         }
     }
-    // Makro
+    // macro
     let macro_file = match get(&args, &["makro", "macro"]).map(str::trim).filter(|m| !m.is_empty()) {
         None => None,
         Some(m) => match user_macro(m) {
@@ -403,7 +374,7 @@ pub fn aggregate(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
             None => return out(w, false, format!("Makro „{m}“ nicht gefunden (Ordner {}).", crate::base::settings::company_dir().join("Makros").display()), vec![]),
         },
     };
-    // Symbol (muss vor dem Schritt aus der Bibliothek geholt werden)
+    // symbol (must be fetched from the library before the step)
     let sym = match get(&args, &["symbol", "sym"]).map(str::trim).filter(|m| !m.is_empty()) {
         None => None,
         Some(id) => {
@@ -456,7 +427,7 @@ pub fn aggregate(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         if let Some(pg) = page {
             s.add_function_title(pg, column, &title).ok_or("Der Spaltentitel konnte nicht gesetzt werden.")?;
             pages.push(pg);
-            // ab hier ist das Blatt angefasst: Fehler rollen es zurück
+            // from here the page is touched: errors roll it back
             let d = |e: String| dirty(e);
             parts.push(format!("Titel in Spalte {column} von Blatt {pg}"));
             if let Some(f) = &macro_file {
@@ -506,21 +477,21 @@ pub(crate) fn xy_pair(args: &[(String, String)]) -> Result<Option<P>, String> {
     }
 }
 
-// ------------------------------------------------------------------ Datenpunkte am Symbol
+// ------------------------------------------------------------------ Data points at the symbol
 
-/// Soll-Datenpunkte (Kürzel, Text) des Aggregats mit dieser AKS, aus dem Katalogtyp und den Parametern des Aggregats.
+/// Required data points (short code, text) of the unit with this AKS, from the catalog type and the unit's parameters.
 pub fn datapoint_targets(w: &Workspace, aks: &str, katalog: Option<&Path>) -> Vec<(String, String)> {
     let (_, cat) = open_catalog(katalog.map(|p| p.to_str().unwrap_or("")));
     w.kp.as_ref().map(|k| marks::wanted(&k.plant, &cat, aks)).unwrap_or_default()
 }
 
-/// `pr.datapoint` (Datenpunkt): zeigt die Soll-Datenpunkte eines Aggregats als kleine Kreise mit Kürzel (`B01`, `S01` …)
-/// unter seinem Prinzip-Symbol, oder blendet sie aus. Die Kreise folgen dem Symbol und dem Aggregat (`dpmarks`, im Modell
-/// vermerkt). Ein Rückgängig-Schritt für das Schema.
+/// `pr.datapoint` (data point): shows the required data points of a unit as small circles with short code (`B01`, `S01` …)
+/// below its principle symbol, or hides them. The circles follow the symbol and the unit (`dpmarks`, noted in the
+/// model). One undo step for the schematic.
 ///
-/// `arg`: `aktion=zeigen|ausblenden|umschalten` (Vorgabe `umschalten`); das Symbol aus der Auswahl auf dem Blatt der Auswahl
-/// oder `blatt=24;symbol=<Symbolnummer>`; `aks=<AKS>` (sonst die der Textgruppe des Symbols), `katalog=<Ordner>`.
-/// Das Symbol braucht eine Textgruppe mit AKS (oder `aks=`) und das Aggregat einen Katalogtyp mit Datenpunkten.
+/// `arg`: `aktion=zeigen|ausblenden|umschalten` (default `umschalten`); the symbol from the selection on the selection's page
+/// or `blatt=24;symbol=<symbol number>`; `aks=<AKS>` (else the one of the symbol's text group), `katalog=<folder>`.
+/// The symbol needs a text group with AKS (or `aks=`) and the unit a catalog type with data points.
 pub fn datapoint(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     if !w.is_open() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
@@ -584,7 +555,7 @@ pub fn datapoint(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
 pub use crate::plant::pipecmd::*;
 pub use crate::plant::recon::*;
 
-/// AKS-Teile eines Texts wie `H12.PU001` (Hilfe für Oberflächen): Ebenen, oder leer wenn es keine AKS ist.
+/// AKS parts of a text like `H12.PU001` (help for UIs): levels, or empty if it is no AKS.
 pub fn aks_levels(aks: &str) -> Vec<String> {
     parse_aks(aks, &AksRule::default()).map(|a| a.levels).unwrap_or_default()
 }

@@ -3,4 +3,5 @@
 
 pub mod io;
 pub mod plc;
+pub mod principle;
 pub mod structure;

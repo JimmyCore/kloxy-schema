@@ -1,20 +1,21 @@
-//! Typical einfügen, Aggregat umbenennen und der Ordnerbaum der Blätter als Kernbefehle (Paket E). Die Fachlogik liegt in
-//! `kxsdk::{principle::typical, plant::rename, project::folders}`; hier stehen Auswahl der Daten für die Fenster, Argumente und die Rückgängig-Regeln.
+//! Insert a typical, rename a unit and the folder tree of the pages as core commands. The domain logic is in
+//! `kxsdk::{principle::typical, plant::rename, project::folders}`; here are the data for the windows, the arguments and the undo rules.
 //!
-//! * `pr.typical`: `typ=<Kennung>;anlage=H12;blatt=24` und die Stelle: `x=..;y=..` (Ursprung unten links) oder `mitte=x,y`
-//!   (der Zeiger ist die Mitte). Ohne Stelle sitzt es unten links bei (90, 260). Ein Rückgängig-Schritt für Blatt und Modell,
-//!   danach ist das Typical gewählt (verschiebbar). Nur auf Prinzip-Blättern.
-//! * `pr.rename`: `id=<Aggregat>;nummer=5;name=Umwälzpumpe`. Ein Rückgängig-Schritt für Spaltentitel und Modell; die alte
-//!   Nummer wird nicht noch einmal vergeben.
-//! * `proj.folders`: Ordner der Blätter (`<Name>.schemagpt/ordner.json`, nicht im Schema, nicht im Rückgängig-Verlauf),
+//! * `pr.typical`: `typ=<id>;anlage=H12;blatt=24` and the spot: `x=..;y=..` (origin lower left) or `mitte=x,y`
+//!   (the pointer is the middle). Without a spot it sits lower left at (90, 260). One undo step for page and model,
+//!   afterwards the typical is selected (movable). Only on principle pages.
+//! * `pr.rename`: `id=<unit>;nummer=5;name=Umwälzpumpe`. One undo step for column titles and model; the old
+//!   number is not given again.
+//! * `proj.folders`: folders of the pages (`<Name>.schemagpt/ordner.json`, not in the schematic, not in the undo history),
 //!   `aktion=neu|intelligent|umbenennen|loeschen|verschieben|blatt_dazu|blatt_weg|blatt_umlegen|regel|standard|abgleich`.
 
 use crate::base::args::{get, parse_args, yes};
 use crate::commands::CommandOut;
 use crate::out::{current_page, out};
-use crate::plant::principle::{plant_edit, Touch};
+use crate::plant::principle::plant_edit;
 use crate::workspace::Workspace;
 use kxcatalog::Catalog;
+use kxplant::principle::Touch;
 use kxsdk::plant::aggregates::{parse_title, plant_key};
 use kxsdk::plant::rename::{self, RenameRequest};
 use kxsdk::principle::media::MediaTable;
@@ -29,27 +30,27 @@ pub struct TypicalInfo {
     pub id: String,
     pub name: String,
     pub description: String,
-    /// Aggregate, die entstehen: „PU Pumpe“
+    /// units that come about: "PU Pumpe"
     pub aggregates: Vec<String>,
     pub pipes: usize,
-    /// Breite und Höhe des Typicals in Punkten
+    /// width and height of the typical in points
     pub size: [f64; 2],
 }
 
 #[derive(Serialize, Clone, Debug)]
 pub struct TypicalList {
     pub typicals: Vec<TypicalInfo>,
-    /// Anlagen, die das Projekt kennt
+    /// plants the project knows
     pub plants: Vec<String>,
-    /// Vorschlag für die Anlage: die des gezeigten Blatts
+    /// proposal for the plant: the one of the shown page
     pub default_plant: String,
-    /// das gezeigte Blatt
+    /// the shown page
     pub page: i64,
     pub page_is_principle: bool,
     pub is_project: bool,
 }
 
-/// Was das Fenster „Typical einfügen“ braucht.
+/// What the window "Typical einfügen" needs.
 pub fn typical_list(w: &Workspace) -> TypicalList {
     let typicals = typical::all()
         .iter()
@@ -87,7 +88,7 @@ pub(crate) fn princ_templates() -> Vec<kxsdk::principle::label::PrincipleTemplat
         .unwrap_or_else(kxsdk::principle::label::starter_templates)
 }
 
-/// `pr.typical`: ein Typical aufs Blatt setzen (siehe Modulkopf).
+/// `pr.typical`: place a typical on the page (see the module head).
 pub fn typical_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     if !w.is_open() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
@@ -111,9 +112,9 @@ pub fn typical_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     if anlage.is_empty() {
         return out(w, false, "Welche Anlage? Die Aggregate bekommen ihre Nummern in einer Anlage (anlage=H12).", vec![]);
     }
-    // die Stelle: Ursprung oder Mitte, auf das Raster gelegt
+    // the spot: origin or middle, put on the grid
     let (grid, zero) = w.grid_of(page);
-    // eine angegebene, aber unlesbare Stelle (Text, nan, inf) wird abgelehnt, nicht durch die Vorgabe ersetzt
+    // a given but unreadable spot (text, nan, inf) is rejected, not replaced by the default
     for k in ["x", "y"] {
         if let Some(v) = get(&args, &[k]).map(str::trim).filter(|v| !v.is_empty()) {
             if let Err(e) = crate::base::num::parse_f64_for(&format!("Stelle {k}"), v) {
@@ -142,7 +143,7 @@ pub fn typical_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let name = t.name;
     let mut placed: Option<Vec<kxmodel::ElementId>> = None;
     let r = plant_edit(w, |s, m| {
-        let p = typical::place(s, page, origin, &t, &anlage, m, &cat, &table, &tpl).map_err(crate::plant::principle::dirty)?;
+        let p = typical::place(s, page, origin, &t, &anlage, m, &cat, &table, &tpl).map_err(kxplant::principle::dirty)?;
         let msg = format!("{name} eingefügt: {} Rohre, Aggregate {}.", p.pipes, p.aggregates.join(", "));
         placed = Some(p.objects);
         Ok((msg, Touch::Pages(vec![page])))
@@ -156,7 +157,7 @@ pub fn typical_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     r
 }
 
-/// Stelle (Ursprung) des Typicals, wenn seine Mitte bei `m` liegt, aufs Raster gelegt.
+/// Spot (origin) of the typical if its middle is at `m`, put on the grid.
 fn typical_origin(w: &Workspace, page: i64, t: &typical::Typical, m: [f64; 2]) -> [f64; 2] {
     let (grid, zero) = w.grid_of(page);
     let b = typical::preview(t).bounds;
@@ -164,8 +165,8 @@ fn typical_origin(w: &Workspace, page: i64, t: &typical::Typical, m: [f64; 2]) -
     crate::base::geometry::snap_grid([m[0] - mid[0], m[1] - mid[1]], zero, grid)
 }
 
-/// `tool.typical`: das Typical-Werkzeug einschalten. Argument: Kennung (`typ=…` oder bare) und auf Wunsch `anlage=…`.
-/// Die Vorschau hängt am Zeiger, ein Klick setzt das Typical (wie `pr.typical` mit `mitte=`), Esc beendet.
+/// `tool.typical`: switch on the typical tool. Argument: id (`typ=…` or bare) and optionally `anlage=…`.
+/// The preview hangs on the pointer, a click places the typical (like `pr.typical` with `mitte=`), Esc ends.
 pub fn tool_typical(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     if !w.is_open() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
@@ -185,7 +186,7 @@ pub fn tool_typical(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
 }
 
 impl Workspace {
-    /// Typical-Werkzeug: Vorschau (Umrisse der Aggregate und die Rohre) am Zeiger, Klick setzt, Esc beendet.
+    /// Typical tool: preview (outlines of the units and the pipes) at the pointer, a click places, Esc ends.
     pub(crate) fn input_typical(&mut self, ev: &crate::draw::tools::InputEv, out: &mut crate::draw::tools::InputOut) {
         let Some(spec) = self.tool.typical.clone() else { return };
         let id = spec.split(';').next().unwrap_or("").to_string();
@@ -233,7 +234,7 @@ impl Workspace {
     }
 }
 
-// ================================================================== Aggregat umbenennen
+// ================================================================== Renaming a unit
 
 #[derive(Serialize, Clone, Debug)]
 pub struct AggRow {
@@ -248,12 +249,12 @@ pub struct AggRow {
 #[derive(Serialize, Clone, Debug)]
 pub struct RenameInfo {
     pub rows: Vec<AggRow>,
-    /// das Aggregat, dessen Spaltentitel gewählt ist, sonst das erste der Anlage des Blatts
+    /// the unit whose column title is selected, else the first of the page's plant
     pub selected: Option<u32>,
     pub is_project: bool,
 }
 
-/// Was das Fenster „Aggregat umbenennen“ braucht.
+/// What the window "Aggregat umbenennen" needs.
 pub fn rename_info(w: &Workspace) -> RenameInfo {
     let Some(kp) = w.kp.as_ref() else { return RenameInfo { rows: vec![], selected: None, is_project: w.session.as_ref().map(|s| s.project().is_some()).unwrap_or(false) } };
     let mut rows: Vec<AggRow> = kp.plant.aggregates.iter().map(|a| AggRow { id: a.id, anl: a.anl.clone(), tag: a.tag(), code: a.code.clone(), num: a.num.clone(), name: a.name.clone() }).collect();
@@ -283,11 +284,11 @@ pub struct RenameEdit {
     pub new: String,
 }
 
-/// Was die Umbenennung ändern würde (nichts wird verändert).
+/// What the renaming would change (nothing is changed).
 #[derive(Serialize, Clone, Debug)]
 pub struct RenamePreview {
     pub ok: bool,
-    /// bei `ok == false` der Grund
+    /// with `ok == false` the reason
     pub message: String,
     pub old_tag: String,
     pub old_name: String,
@@ -310,7 +311,7 @@ pub fn rename_preview(w: &Workspace, id: u32, num: Option<String>, name: Option<
     };
     let (Some(s), Some(kp)) = (w.session.as_ref(), w.kp.as_ref()) else { return blank("Umbenennen geht nur in einem Projekt.".into()) };
     let Some(a) = kp.plant.get(id) else { return blank("Das Aggregat gibt es nicht (mehr).".into()) };
-    // ein Name zählt nur, wenn er sich unterscheidet: sonst behalten die Titel ihre Namen
+    // a name counts only if it differs: else the titles keep their names
     let new_name = name.filter(|n| n.split_whitespace().collect::<Vec<_>>().join(" ") != a.name);
     match rename::plan_rename(s, &kp.plant, &RenameRequest { id, new_num: num, new_name }) {
         Ok(p) => RenamePreview {
@@ -332,7 +333,7 @@ pub fn rename_preview(w: &Workspace, id: u32, num: Option<String>, name: Option<
     }
 }
 
-/// `pr.rename`: Nummer und Bezeichnung eines Aggregats in Modell und Spaltentiteln ändern.
+/// `pr.rename`: change number and name of a unit in the model and the column titles.
 pub fn rename_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let args = parse_args(arg);
     let Some(id) = get(&args, &["id", "aggregat"]).and_then(|v| v.trim().parse::<u32>().ok()) else { return out(w, false, "Kein Aggregat angegeben (id=…).", vec![]) };
@@ -351,13 +352,13 @@ pub fn rename_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     })
 }
 
-// ================================================================== Ordner der Blätter
+// ================================================================== Folders of the pages
 
 #[derive(Serialize, Clone, Debug)]
 pub struct FolderPage {
     pub num: i64,
     pub title: String,
-    /// das Blatt gibt es nicht mehr
+    /// the page no longer exists
     pub missing: bool,
 }
 
@@ -365,7 +366,7 @@ pub struct FolderPage {
 pub struct FolderNode {
     pub id: u64,
     pub name: String,
-    /// intelligenter Ordner (Regel statt Blätter)
+    /// smart folder (rule instead of pages)
     pub smart: bool,
     pub rule: Option<Rule>,
     pub rule_text: String,
@@ -375,28 +376,28 @@ pub struct FolderNode {
 
 #[derive(Serialize, Clone, Debug)]
 pub struct FolderTree {
-    /// Ordner gibt es nur in Projekten
+    /// folders exist only in projects
     pub available: bool,
     pub roots: Vec<FolderNode>,
-    /// Blätter, die in keinem gewöhnlichen Ordner liegen
+    /// pages that are in no ordinary folder
     pub unsorted: Vec<FolderPage>,
-    /// alle Blätter (zum Hinzufügen)
+    /// all pages (for adding)
     pub pages: Vec<FolderPage>,
     pub missing: usize,
 }
 
 impl Workspace {
-    /// Was das Fenster „Typical einfügen“ braucht.
+    /// What the window "Typical einfügen" needs.
     pub fn typical_list(&self) -> TypicalList {
         typical_list(self)
     }
 
-    /// Was das Fenster „Aggregat umbenennen“ braucht.
+    /// What the window "Aggregat umbenennen" needs.
     pub fn rename_info(&self) -> RenameInfo {
         rename_info(self)
     }
 
-    /// Was eine Umbenennung ändern würde (nichts wird verändert).
+    /// What a renaming would change (nothing is changed).
     pub fn rename_preview(&self, id: u32, num: Option<String>, name: Option<String>) -> RenamePreview {
         rename_preview(self, id, num, name)
     }
@@ -412,7 +413,7 @@ impl Workspace {
         nums.into_iter().filter_map(|n| self.page_props(n)).map(|p| PageInfo { num: p.num, title: p.title, anl: p.anl, ort: p.ort }).collect()
     }
 
-    /// Der Ordnerbaum, abgeglichen mit den Blättern (umnummerierte Blätter werden über den Titel wiedergefunden).
+    /// The folder tree, matched with the pages (renumbered pages are found again by title).
     pub fn folders_tree(&mut self) -> FolderTree {
         let pages = self.folder_pages();
         let pairs: Vec<(i64, String)> = pages.iter().map(|p| (p.num, p.title.clone())).collect();
@@ -462,7 +463,7 @@ fn rule_of(args: &[(String, String)]) -> Result<Rule, String> {
     })
 }
 
-/// `proj.folders`: Ordner der Blätter pflegen (siehe Modulkopf). Wirkt nur auf die Datei neben dem Schema.
+/// `proj.folders`: maintain the folders of the pages (see the module head). Acts only on the file next to the schematic.
 pub fn folders_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let Some(file) = w.folders_file() else { return out(w, false, "Ordner für Blätter gibt es nur in Projekten (.ewf).", vec![]) };
     let args = parse_args(arg);

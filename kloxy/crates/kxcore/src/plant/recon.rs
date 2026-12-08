@@ -1,162 +1,36 @@
-//! Abgleich Prinzip ↔ Stromlauf ↔ Katalog: Befunde für die Oberfläche und der Befehl `pr.reconcile`. Gehört zu
-//! `principle.rs`; alle öffentlichen Namen gibt `principle` weiter aus.
+//! Reconciliation principle ↔ circuit diagram ↔ catalog: findings for the UI and the command `pr.reconcile`. The
+//! findings and actions are in `kxplant::principle::recon`; here the workspace wiring.
 
 use crate::base::args::{bare, get, parse_args};
 use crate::commands::CommandOut;
 use crate::out::out;
 use crate::plant::io::patterns;
-use crate::plant::principle::*;
+use crate::plant::principle::{open_catalog, plant_edit};
 use crate::workspace::Workspace;
-use kxcatalog::Catalog;
-use kxsdk::plant::aggregates::{self, plant_key, PlantModel};
-use kxsdk::plant::reconcile::{self, Finding, Kind, Severity};
-use kxsdk::plant::rename;
-use serde::Serialize;
+use kxplant::principle::recon::{self as rc, ReconFinding};
+use kxsdk::plant::aggregates::plant_key;
 use std::path::Path;
 
-// ------------------------------------------------------------------ Abgleich
-
-/// Eine Handlung zu einem Befund: Beschriftung und das `arg`, das an `pr.reconcile` geht.
-#[derive(Serialize, Clone, Debug, PartialEq)]
-pub struct ReconAction {
-    pub label: String,
-    pub arg: String,
-    pub primary: bool,
-}
-
-/// Ein Befund des Abgleichs für die Oberfläche (Liste nach Anlage und Aggregat, unten die Handlungen).
-#[derive(Serialize, Clone, Debug, PartialEq)]
-pub struct ReconFinding {
-    pub anl: String,
-    /// `PU001`
-    pub tag: String,
-    /// Aggregat im Modell (`None` bei Titeln, die das Modell nicht kennt)
-    pub aggregate: Option<u32>,
-    /// "warnung" oder "hinweis"
-    pub severity: &'static str,
-    /// kurzes Wort: „Ansicht fehlt“, „Name abweichend“ …
-    pub kind: &'static str,
-    pub text: String,
-    /// Blätter, auf denen der Befund steht (Titel im Schema)
-    pub pages: Vec<i64>,
-    pub actions: Vec<ReconAction>,
-}
-
-struct Run {
-    findings: Vec<Finding>,
-    props: Vec<aggregates::Proposal>,
-    cat: Option<Catalog>,
-}
-
-fn run_reconcile(w: &mut Workspace, katalog: Option<&str>) -> Option<Run> {
+fn run(w: &mut Workspace, katalog: Option<&Path>) -> Option<rc::Run> {
     let pats = patterns(w);
     let plant = w.kp.as_ref().map(|k| k.plant.clone()).unwrap_or_default();
-    let (_, cat) = open_catalog(katalog);
-    let cat = (!cat.types.is_empty()).then_some(cat);
-    let s = w.session.as_mut()?;
-    s.project()?;
-    let points = s.potentials().ok().map(|p| s.data_points_with(&p, &pats)).unwrap_or_default();
-    let wired = reconcile::wired_from(&points);
-    let findings = reconcile::reconcile(s, &plant, cat.as_ref(), Some(&wired));
-    let props = aggregates::scan(s, &plant, cat.as_ref());
-    Some(Run { findings, props, cat })
+    let (_, cat) = open_catalog(katalog.map(|p| p.to_str().unwrap_or("")));
+    rc::run(w.session.as_mut()?, &plant, cat, &pats)
 }
 
-fn act(label: impl Into<String>, arg: impl Into<String>, primary: bool) -> ReconAction {
-    ReconAction { label: label.into(), arg: arg.into(), primary }
-}
-
-fn kind_pages(k: &Kind) -> Vec<i64> {
-    match k {
-        Kind::UnknownTitle { pages } | Kind::NameDiffers { pages, .. } => pages.clone(),
-        _ => vec![],
-    }
-}
-
-fn recon_finding(f: &Finding, all: &[Finding], plant: &PlantModel, props: &[aggregates::Proposal], cat: Option<&Catalog>) -> ReconFinding {
-    let agg = f.aggregate.and_then(|id| plant.get(id));
-    let code = f.tag.get(..2).unwrap_or("");
-    let mut actions: Vec<ReconAction> = Vec::new();
-    let follow = |a: &kxsdk::plant::aggregates::Aggregate, p: &aggregates::Proposal| {
-        format!("aktion=nachfuehren;id={};nummer={};name={}", a.id, p.num, if p.name.is_empty() { a.name.clone() } else { p.name.clone() })
-    };
-    match &f.kind {
-        Kind::ViewMissing => {
-            if let Some(a) = agg {
-                for p in props.iter().filter(|p| p.anl == f.anl && p.code == code).take(3) {
-                    actions.push(act(format!("Ist {}{} {}", p.code, p.num, p.name).trim().to_string(), follow(a, p), true));
-                }
-                actions.push(act("Aus dem Modell entfernen", format!("aktion=entfernen;id={}", a.id), false));
-            }
-        }
-        Kind::UnknownTitle { .. } => {
-            actions.push(act("Ins Modell übernehmen", format!("aktion=uebernehmen;anlage={};tag={}", f.anl, f.tag), true));
-            if let Some(p) = props.iter().find(|p| p.anl == f.anl && format!("{}{}", p.code, p.num) == f.tag) {
-                let lost = all.iter().filter(|x| x.kind == Kind::ViewMissing && x.anl == f.anl).filter_map(|x| x.aggregate.and_then(|id| plant.get(id)));
-                for a in lost.filter(|a| a.code == code).take(2) {
-                    actions.push(act(format!("Ist {} {} (umnummeriert)", a.tag(), a.name), follow(a, p), false));
-                }
-            }
-        }
-        Kind::NameDiffers { schema, .. } => {
-            if let Some(a) = agg {
-                actions.push(act("Ins Modell übernehmen", format!("aktion=nachfuehren;id={};name={schema}", a.id), true));
-                actions.push(act("Schema zurücksetzen", format!("aktion=zuruecksetzen;id={}", a.id), false));
-            }
-        }
-        Kind::CatalogNewer { .. } => {
-            if let Some(a) = agg {
-                actions.push(act("Als gesehen markieren", format!("aktion=gesehen;id={}", a.id), true));
-            }
-        }
-        Kind::Unlinked => {
-            if let (Some(a), Some(t)) = (agg, cat.and_then(|c| c.type_for_code(code))) {
-                actions.push(act(format!("Mit „{} {}“ verknüpfen", t.code, t.name), format!("aktion=verknuepfen;id={};typ={}", a.id, t.meta.id), true));
-            }
-        }
-        Kind::ParamInvalid { key, .. } => {
-            if let Some(a) = agg {
-                actions.push(act("Wert entfernen", format!("aktion=parameter_entfernen;id={};key={key}", a.id), false));
-            }
-        }
-        _ => {}
-    }
-    ReconFinding {
-        anl: f.anl.clone(),
-        tag: f.tag.clone(),
-        aggregate: f.aggregate,
-        severity: if f.severity == Severity::Warning { "warnung" } else { "hinweis" },
-        kind: f.label(),
-        text: f.text.clone(),
-        pages: kind_pages(&f.kind),
-        actions,
-    }
-}
-
-/// Alle Befunde des Abgleichs Modell ↔ Katalog ↔ Schema ↔ verdrahtete Datenpunkte, mit den Handlungen zu jedem. Ohne
-/// Katalog (leerer Ordner) fallen die Katalogbefunde weg. Ändert nichts. Die Datenpunkte werden mit den Steuergeräten
-/// des Projekts gebildet (`io::patterns`).
+/// All findings of the reconciliation model ↔ catalog ↔ schematic ↔ wired data points, with the actions for each.
+/// Without a catalog (empty folder) the catalog findings are left out. Changes nothing. The data points are formed with
+/// the controllers of the project (`io::patterns`).
 pub fn reconcile_findings(w: &mut Workspace, katalog: Option<&Path>) -> Vec<ReconFinding> {
     let plant = w.kp.as_ref().map(|k| k.plant.clone()).unwrap_or_default();
-    let Some(run) = run_reconcile(w, katalog.map(|p| p.to_str().unwrap_or(""))) else { return vec![] };
-    run.findings.iter().map(|f| recon_finding(f, &run.findings, &plant, &run.props, run.cat.as_ref())).collect()
+    run(w, katalog).map(|r| rc::findings(&r, &plant)).unwrap_or_default()
 }
 
-/// Dieselben Befunde als Zeilen der Befundtabelle (`Workspace::problems` kennt nur die Befunde ohne Katalog und
-/// ohne verdrahtete Datenpunkte; diese Liste ersetzt dort den Teil „Abgleich“).
+/// The same findings as rows of the findings table (`Workspace::problems` knows only the findings without catalog
+/// and without wired data points; this list replaces the part "Abgleich" there).
 pub fn reconcile_problems(w: &mut Workspace, katalog: Option<&Path>) -> Vec<crate::plant::project::Problem> {
-    let Some(run) = run_reconcile(w, katalog.map(|p| p.to_str().unwrap_or(""))) else { return vec![] };
-    run.findings
-        .iter()
-        .map(|f| crate::plant::project::Problem {
-            source: "Abgleich",
-            severity: if f.severity == Severity::Warning { "warnung" } else { "hinweis" },
-            page: 0,
-            objs: vec![],
-            at: None,
-            text: f.text.clone(),
-        })
-        .collect()
+    let Some(r) = run(w, katalog) else { return vec![] };
+    r.findings.iter().map(|f| crate::plant::project::Problem { source: "Abgleich", severity: rc::severity_word(f.severity), page: 0, objs: vec![], at: None, text: f.text.clone() }).collect()
 }
 
 fn id_arg(args: &[(String, String)]) -> Result<u32, String> {
@@ -164,16 +38,17 @@ fn id_arg(args: &[(String, String)]) -> Result<u32, String> {
     s.trim().parse().map_err(|_| format!("Aggregat-Nummer „{s}“ ist keine Zahl."))
 }
 
-/// `pr.reconcile` (Abgleich Prinzip ↔ Stromlauf): ohne `aktion` (oder `aktion=pruefen`) wird verglichen und das Ergebnis als
-/// Meldung gegeben (Warnungen, Hinweise, die ersten Befunde); geändert wird nichts. Die Liste mit Handlungen liefert
-/// `reconcile_findings` (jede Handlung trägt ihr `arg`). Handlungen, jede ein Schritt (Modell, bei `zuruecksetzen` auch Schema):
-/// * `aktion=uebernehmen;anlage=H12;tag=PU005` – Spaltentitel ins Modell übernehmen; `aktion=alle_uebernehmen`
-/// * `aktion=nachfuehren;id=3[;nummer=005][;name=…]` – das Modell folgt dem Schema (umnummeriert, umbenannt)
-/// * `aktion=zuruecksetzen;id=3` – die Spaltentitel im Schema auf Nummer und Name des Modells zurücksetzen
-/// * `aktion=entfernen;id=3` – Aggregat aus dem Modell (die Nummer bleibt gesperrt)
-/// * `aktion=gesehen;id=3` – Katalogstand als gesehen; `aktion=verknuepfen;id=3;typ=aggr.pu`; `aktion=parameter_entfernen;id=3;key=drive`
+/// `pr.reconcile` (reconciliation principle ↔ circuit diagram): without `aktion` (or `aktion=pruefen`) it compares and
+/// gives the result as a message (warnings, hints, the first findings); nothing changes. The list with actions comes
+/// from `reconcile_findings` (each action carries its `arg`). Actions, each one step (model, with `zuruecksetzen` also
+/// the schematic):
+/// * `aktion=uebernehmen;anlage=H12;tag=PU005` – adopt a column title into the model; `aktion=alle_uebernehmen`
+/// * `aktion=nachfuehren;id=3[;nummer=005][;name=…]` – the model follows the schematic (renumbered, renamed)
+/// * `aktion=zuruecksetzen;id=3` – reset the column titles in the schematic to number and name of the model
+/// * `aktion=entfernen;id=3` – remove a unit from the model (its number stays taken)
+/// * `aktion=gesehen;id=3` – catalog version seen; `aktion=verknuepfen;id=3;typ=aggr.pu`; `aktion=parameter_entfernen;id=3;key=drive`
 ///
-/// Jede Handlung kennt `katalog=<Ordner>`.
+/// Every action takes `katalog=<folder>`.
 pub fn reconcile(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     if !w.is_open() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
@@ -184,6 +59,7 @@ pub fn reconcile(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let args = parse_args(arg);
     let action = get(&args, &["aktion", "action"]).or_else(|| bare(&args)).unwrap_or("pruefen").to_lowercase();
     let katalog = get(&args, &["katalog", "dir"]).map(str::to_string);
+    let id = || id_arg(&args);
     match action.as_str() {
         "pruefen" | "prüfen" | "" => {
             let list = reconcile_findings(w, katalog.as_deref().map(Path::new));
@@ -198,112 +74,53 @@ pub fn reconcile(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         "uebernehmen" | "übernehmen" => {
             let (anl, tag) = (get(&args, &["anlage", "anl"]).map(plant_key).unwrap_or_default(), get(&args, &["tag"]).unwrap_or("").trim().to_string());
             let (_, cat) = open_catalog(katalog.as_deref());
-            plant_edit(w, move |s, m| {
-                let cat = (!cat.types.is_empty()).then_some(&cat);
-                let Some(p) = aggregates::scan(s, m, cat).into_iter().find(|p| p.anl == anl && format!("{}{}", p.code, p.num) == tag) else {
-                    return Err(format!("{tag} steht in keinem Spaltentitel der Anlage ={anl} (oder ist schon im Modell).").into());
-                };
-                if aggregates::adopt(m, cat, std::slice::from_ref(&p)) == 1 {
-                    Ok((format!("{tag} {} ins Anlagenmodell übernommen.", p.name), Touch::Nothing))
-                } else {
-                    Err(format!("{tag} ist schon im Modell.").into())
-                }
-            })
+            plant_edit(w, move |s, m| rc::adopt(s, m, &cat, &anl, &tag))
         }
         "alle_uebernehmen" | "alle_übernehmen" => {
             let (_, cat) = open_catalog(katalog.as_deref());
-            plant_edit(w, move |s, m| {
-                let cat = (!cat.types.is_empty()).then_some(&cat);
-                let props = aggregates::scan(s, m, cat);
-                let n = aggregates::adopt(m, cat, &props);
-                if n == 0 {
-                    return Err("Keine neuen Aggregate in den Spaltentiteln gefunden.".into());
+            plant_edit(w, move |s, m| rc::adopt_all(s, m, &cat))
+        }
+        "nachfuehren" | "nachführen" => match id() {
+            Ok(id) => {
+                let num = get(&args, &["nummer", "num"]).map(str::to_string);
+                let name = get(&args, &["name"]).map(str::to_string);
+                plant_edit(w, move |_, m| rc::follow(m, id, num.as_deref(), name.as_deref()))
+            }
+            Err(e) => out(w, false, e, vec![]),
+        },
+        "zuruecksetzen" | "zurücksetzen" => match id() {
+            Ok(id) => plant_edit(w, move |s, m| rc::reset_titles(s, m, id)),
+            Err(e) => out(w, false, e, vec![]),
+        },
+        "entfernen" => match id() {
+            Ok(id) => plant_edit(w, move |_, m| rc::remove(m, id)),
+            Err(e) => out(w, false, e, vec![]),
+        },
+        "gesehen" => match id() {
+            Ok(id) => {
+                let (_, cat) = open_catalog(katalog.as_deref());
+                plant_edit(w, move |_, m| rc::mark_seen(m, id, &cat))
+            }
+            Err(e) => out(w, false, e, vec![]),
+        },
+        "verknuepfen" | "verknüpfen" => match id() {
+            Ok(id) => {
+                let typ = get(&args, &["typ", "type"]).unwrap_or("").trim().to_string();
+                let (_, cat) = open_catalog(katalog.as_deref());
+                if cat.aggregate_type(&typ).is_none() {
+                    return out(w, false, format!("Den Katalogtyp „{typ}“ gibt es nicht."), vec![]);
                 }
-                Ok((format!("{n} Aggregate ins Anlagenmodell übernommen."), Touch::Nothing))
-            })
-        }
-        "nachfuehren" | "nachführen" => {
-            let id = match id_arg(&args) {
-                Ok(i) => i,
-                Err(e) => return out(w, false, e, vec![]),
-            };
-            let num = get(&args, &["nummer", "num"]).map(str::to_string);
-            let name = get(&args, &["name"]).map(str::to_string);
-            plant_edit(w, move |_, m| {
-                let a = m.get(id).ok_or("Das Aggregat gibt es nicht mehr.")?;
-                let (old, name) = (a.tag(), name.unwrap_or_else(|| a.name.clone()));
-                rename::follow_schema(m, id, num.as_deref(), &name).map_err(|e| e.to_string())?;
-                let a = m.get(id).expect("noch da");
-                Ok((format!("Modell nachgeführt: {old} → {} {}.", a.tag(), a.name), Touch::Nothing))
-            })
-        }
-        "zuruecksetzen" | "zurücksetzen" => {
-            let id = match id_arg(&args) {
-                Ok(i) => i,
-                Err(e) => return out(w, false, e, vec![]),
-            };
-            plant_edit(w, move |s, m| {
-                let p = match rename::plan_reset_titles(s, m, id) {
-                    Ok(p) => p,
-                    Err(rename::RenameError::NothingToDo) => return Ok(("Die Spaltentitel stimmen schon.".into(), Touch::Nothing)),
-                    Err(e) => return Err(e.to_string().into()),
-                };
-                let n = rename::apply_rename(s, m, &p);
-                Ok((format!("{n} Spaltentitel auf „{} {}“ zurückgesetzt.", p.new_tag(), p.new_name), Touch::All))
-            })
-        }
-        "entfernen" => {
-            let id = match id_arg(&args) {
-                Ok(i) => i,
-                Err(e) => return out(w, false, e, vec![]),
-            };
-            plant_edit(w, move |_, m| match m.remove(id) {
-                Some(a) => Ok((format!("{} {} aus dem Anlagenmodell entfernt (die Nummer bleibt gesperrt).", a.tag(), a.name), Touch::Nothing)),
-                None => Err("Das Aggregat gibt es nicht mehr.".into()),
-            })
-        }
-        "gesehen" => {
-            let id = match id_arg(&args) {
-                Ok(i) => i,
-                Err(e) => return out(w, false, e, vec![]),
-            };
-            let (_, cat) = open_catalog(katalog.as_deref());
-            plant_edit(w, move |_, m| {
-                m.get(id).ok_or("Das Aggregat gibt es nicht mehr.")?;
-                m.mark_seen(id, &cat);
-                Ok(("Katalogstand als gesehen markiert.".into(), Touch::Nothing))
-            })
-        }
-        "verknuepfen" | "verknüpfen" => {
-            let id = match id_arg(&args) {
-                Ok(i) => i,
-                Err(e) => return out(w, false, e, vec![]),
-            };
-            let typ = get(&args, &["typ", "type"]).unwrap_or("").trim().to_string();
-            let (_, cat) = open_catalog(katalog.as_deref());
-            let Some(t) = cat.aggregate_type(&typ) else { return out(w, false, format!("Den Katalogtyp „{typ}“ gibt es nicht."), vec![]) };
-            let version = t.meta.version;
-            plant_edit(w, move |_, m| {
-                let a = m.get_mut(id).ok_or("Das Aggregat gibt es nicht mehr.")?;
-                a.type_id = typ.clone();
-                a.type_seen = version;
-                Ok((format!("{} ist jetzt mit dem Katalogtyp „{typ}“ verknüpft.", a.tag()), Touch::Nothing))
-            })
-        }
-        "parameter_entfernen" => {
-            let id = match id_arg(&args) {
-                Ok(i) => i,
-                Err(e) => return out(w, false, e, vec![]),
-            };
-            let key = get(&args, &["key", "schluessel", "schlüssel"]).unwrap_or("").trim().to_string();
-            plant_edit(w, move |_, m| {
-                let a = m.get_mut(id).ok_or("Das Aggregat gibt es nicht mehr.")?;
-                if a.params.remove(&key).is_none() {
-                    return Err(format!("{}: Parameter „{key}“ gibt es nicht.", a.tag()).into());
-                }
-                Ok((format!("{}: Parameter „{key}“ entfernt.", a.tag()), Touch::Nothing))
-            })
-        }
+                plant_edit(w, move |_, m| rc::link(m, id, &cat, &typ))
+            }
+            Err(e) => out(w, false, e, vec![]),
+        },
+        "parameter_entfernen" => match id() {
+            Ok(id) => {
+                let key = get(&args, &["key", "schluessel", "schlüssel"]).unwrap_or("").trim().to_string();
+                plant_edit(w, move |_, m| rc::remove_param(m, id, &key))
+            }
+            Err(e) => out(w, false, e, vec![]),
+        },
         other => {
             out(w, false, format!("Unbekannte Aktion „{other}“ (pruefen, uebernehmen, alle_uebernehmen, nachfuehren, zuruecksetzen, entfernen, gesehen, verknuepfen, parameter_entfernen)."), vec![])
         }
