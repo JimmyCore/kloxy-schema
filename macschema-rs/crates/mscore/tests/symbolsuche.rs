@@ -10,36 +10,18 @@ use mscore::Workspace;
 use mscore::{exec, exec_arg, InputEv};
 use msproject::symgroups::Entry;
 use serde_json::json;
-use std::path::Path;
-
-fn copy_dir(src: &Path, dst: &Path) {
-    std::fs::create_dir_all(dst).unwrap();
-    for e in std::fs::read_dir(src).unwrap() {
-        let e = e.unwrap();
-        let to = dst.join(e.file_name());
-        if e.file_type().unwrap().is_dir() {
-            copy_dir(&e.path(), &to);
-        } else {
-            std::fs::copy(e.path(), to).unwrap();
-        }
-    }
-}
 
 #[test]
 fn groups_and_search_put_own_symbols_first_and_learn_words() {
-    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../marketing/demo-aufnahmen/projekt/stand-3");
-    let dir = std::env::temp_dir().join(format!("mscore-symbolsuche-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    copy_dir(&src.join("Mehrzweckhalle_Nord.ewf"), &dir.join("Mehrzweckhalle_Nord.ewf"));
-    std::fs::copy(src.join("Mehrzweckhalle_Nord.schemagpt.json"), dir.join("Mehrzweckhalle_Nord.schemagpt.json")).unwrap();
-    let firma = dir.join("Firma");
+    let p = kxtest::Projekt::mehrzweckhalle("symbolsuche");
+    let firma = p.firma();
     // über die Einstellungen wie in der App: Setzen schreibt die Zählung dorthin und gilt dann weiter
     mscore::settings::update(&json!({ "paths": { "company_dir": firma.display().to_string() } })).unwrap();
     msproject::elektrosymbols::create_electro_library(&firma).unwrap();
-    let mut w = Workspace::open(&dir.join("Mehrzweckhalle_Nord.ewf"));
+    let mut w = Workspace::open(p.path());
     w.ai.agents = Store::default();
     w.ai.store_path = None;
-    w.ai.tasks_dir = Some(dir.join("auftraege"));
+    w.ai.tasks_dir = Some(p.dir().join("auftraege"));
     let with_base = w.book.find("ETM019").is_some();
 
     // Baum: Fachgruppen in fester Reihenfolge, jedes Symbol mit seiner
@@ -158,5 +140,4 @@ fn groups_and_search_put_own_symbols_first_and_learn_words() {
     assert!(w.ai_tool(z, "search_symbols", &json!({ "queries": [] })).unwrap_err().contains("query"));
 
     mscore::settings::update(&json!({ "paths": { "company_dir": "" } })).unwrap();
-    let _ = std::fs::remove_dir_all(&dir);
 }
