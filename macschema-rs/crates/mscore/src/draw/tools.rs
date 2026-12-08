@@ -404,15 +404,7 @@ impl Workspace {
     /// neuen Stand zurück. Die Oberfläche nimmt [`input_answer`](Self::input_answer).
     pub fn input(&mut self, ev: InputEv) -> InputOut {
         let t = Instant::now();
-        let guard = self.rule_guard();
-        let mut out = self.input_core(ev);
-        // Regeln an einer Stelle: eine Eingabe, die eine verletzt, ist ganz zurückgenommen
-        if let Some(msg) = self.enforce(guard) {
-            out.message = msg;
-            out.committed = Some(self.gen);
-            out.selection = self.sel_ids();
-            out.flags = Some(self.flags());
-        }
+        let mut out = self.input_ruled(ev);
         let f = self.follow_after();
         if !f.pages.is_empty() {
             out.committed = Some(self.gen);
@@ -433,8 +425,23 @@ impl Workspace {
         if !matches!(ev.kind.as_str(), "move" | "leave" | "dwell") {
             self.settle_follow();
         }
-        let mut out = self.input_core(ev);
+        let mut out = self.input_ruled(ev);
         out.core_us = t.elapsed().as_micros() as u64;
+        out
+    }
+
+    /// Eine Eingabe unter den Regeln (Etappe E2.3c-2), für beide Wege (`input` und `input_answer`, den der Oberfläche):
+    /// eine Eingabe, die eine Regel verletzt (Sperre, neben dem Blatt), ist ganz zurückgenommen, die Fachmeldung steht in
+    /// der Antwort. Bewegungen legen keinen Schritt an, dort kostet die Prüfung nur den Zeiger auf die Blätter.
+    fn input_ruled(&mut self, ev: InputEv) -> InputOut {
+        let guard = self.rule_guard();
+        let mut out = self.input_core(ev);
+        if let Some(msg) = self.enforce(guard) {
+            out.message = msg;
+            out.committed = Some(self.gen);
+            out.selection = self.sel_ids();
+            out.flags = Some(self.flags());
+        }
         out
     }
 

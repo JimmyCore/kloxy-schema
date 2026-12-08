@@ -54,16 +54,16 @@ fn the_preview_shows_what_the_rule_would_refuse() {
     w.select_ids(page, dev.members.iter().copied());
     w.start_move().expect("Verschieben");
     let base = dev.at;
-    w.input(ev("down", page, base));
-    let out = w.input(ev("move", page, [base[0] + 20.0, base[1]]));
+    w.input_answer(ev("down", page, base));
+    let out = w.input_answer(ev("move", page, [base[0] + 20.0, base[1]]));
     assert!(out.drag.is_some(), "das Gerät folgt dem Zeiger");
     assert!(!out.off_sheet, "auf dem Blatt ist die Vorschau frei");
     // so weit nach rechts, dass der Umriss über die Seite ragt
     let target = [base[0] + (area[2] - b[0]) + 40.0, base[1]];
-    let out = w.input(ev("move", page, target));
+    let out = w.input_answer(ev("move", page, target));
     assert!(out.off_sheet, "über den Rand ist die Vorschau gesperrt");
     // der zweite Klick dort: die Regel lehnt ab, das Gerät steht wie vorher
-    let out = w.input(ev("down", page, target));
+    let out = w.input_answer(ev("down", page, target));
     assert!(out.message.contains("ausserhalb des Blatts"), "{}", out.message);
     let m = w.session.as_ref().unwrap().model(page).unwrap();
     assert_eq!(m.extent(dev.id), Some(b), "das Gerät steht wie vorher");
@@ -72,9 +72,15 @@ fn the_preview_shows_what_the_rule_would_refuse() {
     let id = w.book.search("schütz -11", false, 3).first().expect("Schütz").id.clone();
     w.start_place(&id).expect("Symbol setzen");
     let mid = [(area[0] + area[2]) / 2.0, (area[1] + area[3]) / 2.0];
-    let out = w.input(ev("move", page, mid));
+    let out = w.input_answer(ev("move", page, mid));
     assert!(out.place_plan.is_some() && !out.off_sheet, "in der Mitte frei");
-    let out = w.input(ev("move", page, [area[2] - 1.0, mid[1]]));
+    let out = w.input_answer(ev("move", page, [area[2] - 1.0, mid[1]]));
     assert!(out.place_plan.is_some() && out.off_sheet, "am rechten Rand ragt das Symbol hinaus");
+    // der Klick dort: abgelehnt, auf dem Blatt kommt kein Gerät dazu
+    let count = |w: &Workspace| w.session.as_ref().unwrap().model(page).unwrap().devices.len();
+    let n = count(&w);
+    let out = w.input_answer(ev("down", page, [area[2] - 1.0, mid[1]]));
+    assert!(out.message.contains("ausserhalb des Blatts"), "{}", out.message);
+    assert_eq!(count(&w), n, "kein Gerät neben dem Blatt");
     let _ = std::fs::remove_dir_all(dir);
 }
