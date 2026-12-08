@@ -19,9 +19,9 @@ const TITLE_BAND: f64 = 90.0;
 #[derive(Clone, Debug, PartialEq)]
 pub struct PageFunction {
     pub title: String,
-    /// column (1-based) and object index of the title text
+    /// column (1-based) and the title text
     pub column: i64,
-    pub obj: usize,
+    pub obj: kxmodel::ElementId,
     /// centre of the title (page coordinates)
     pub at: [f64; 2],
 }
@@ -47,6 +47,9 @@ impl Session {
 
     /// Functions (column titles) of a page, left to right.
     pub fn page_functions(&self, num: i64) -> Vec<PageFunction> {
+        if self.columns(num).is_none() {
+            return vec![];
+        }
         self.page_facts(num).map(|f| f.functions.clone()).unwrap_or_default()
     }
 
@@ -104,7 +107,7 @@ impl Session {
 
     /// Writes a function / aggregate title at the top of `column` (like the
     /// column titles in EWF sheets). Returns the text object.
-    pub fn add_function_title(&mut self, num: i64, column: i64, title: &str) -> Option<usize> {
+    pub fn add_function_title(&mut self, num: i64, column: i64, title: &str) -> Option<kxmodel::ElementId> {
         let (x0, dx, _) = self.columns(num)?;
         let h = self.doc(num)?.header();
         let top = h.frame[1] + h.frame[3];
@@ -113,7 +116,8 @@ impl Session {
         self.set_obj_style(num, i, Attr::Tface, "2");
         self.set_obj_style(num, i, Attr::Tjust, "1");
         let doc = self.doc_mut(num)?;
-        doc.objects[i].raw_set_nums("rect", &[x, top - 66.0, dx - 40.0, 12.0]);
+        let k = doc.slot_of(i.as_u32())?;
+        doc.objects[k].raw_set_nums("rect", &[x, top - 66.0, dx - 40.0, 12.0]);
         Some(i)
     }
 }
@@ -131,10 +135,12 @@ fn clean(s: &str) -> String {
 pub fn functions_of(doc: &Doc) -> Vec<PageFunction> {
     let h = doc.header();
     let top = h.frame[1] + h.frame[3];
+    let ids = doc.ids();
     let mut v: Vec<PageFunction> = doc
         .objects
         .iter()
-        .enumerate()
+        .zip(ids.into_iter().map(kxmodel::ElementId::from_u32))
+        .map(|(o, i)| (i, o))
         .filter(|(_, o)| o.raw_kind() == "Text")
         .filter_map(|(i, o)| {
             let r = o.raw_nums("rect").filter(|r| r.len() >= 4)?;

@@ -28,6 +28,24 @@ impl Fx {
         Some(Fx { _base: base, session: Some(s), libs: vec![lib], symbols: HashMap::new(), index: None, proposal: None, page: 10, changed: false, cleared: false, standard: None, layout: None })
     }
 
+    /// Am eigenen Beispielprojekt Mehrzweckhalle Nord, Blatt `page`, ohne Symbolbibliothek.
+    fn sample(name: &str, page: i64) -> Option<Fx> {
+        let (base, dir) = testutil::sample(name)?;
+        let mut s = Session::open(&dir).unwrap();
+        s.ensure_loaded(page).unwrap();
+        Some(Fx { _base: base, session: Some(s), libs: vec![], symbols: HashMap::new(), index: None, proposal: None, page, changed: false, cleared: false, standard: None, layout: None })
+    }
+
+    /// Handle (feste Kennung) des Objekts an Platz `slot` des Blatts.
+    fn handle_at(&self, slot: usize) -> u64 {
+        msformat::model::handle_at(self.session.as_ref().unwrap().doc(self.page).unwrap(), slot).unwrap()
+    }
+
+    /// Platz des Objekts mit Handle `h` im Blatt.
+    fn slot(&self, h: u64) -> usize {
+        msformat::model::slot_of_handle(self.session.as_ref().unwrap().doc(self.page).unwrap(), h).unwrap()
+    }
+
     fn call_as(&mut self, session_id: u64, agent: &str, name: &str, input: Value) -> ToolResult {
         let mut ctx = ToolCtx {
             session: &mut self.session,
@@ -45,11 +63,18 @@ impl Fx {
             standard: self.standard.clone(),
             layout: self.layout.clone(),
         };
+        // wie im Programm (`run_logged`): die Änderung des Werkzeugs gehört zum Vorschlag
+        let tx = ctx.session.as_ref().map(|s| s.begin());
         let r = run_tool(&mut ctx, name, &input);
         self.changed = ctx.changed;
         self.cleared = ctx.clear_selection;
         if let Some(p) = ctx.switched_page {
             self.page = p;
+        }
+        if let (Some(tx), Some(p), Some(s)) = (tx, self.proposal.as_mut(), self.session.as_ref()) {
+            if p.session_id == session_id {
+                p.record(tx.delta(s));
+            }
         }
         r
     }
@@ -146,16 +171,18 @@ fn place_symbol_opens_the_proposal_and_snaps_to_the_grid() {
     // Raster des Blatts: 10 pt ab seinem Nullpunkt (40, 114), wie die Geräte, die schon im Schema stehen
     assert_eq!(line, "ETK001 -Q5 platziert (300, 394)");
     assert_eq!(v["tag"], "-Q5");
-    assert_eq!(v["handle"], before);
+    assert_eq!(v["handle"], fx.handle_at(before));
     assert_eq!(v["pins"][0], json!({"text": "A1", "x": 300.0, "y": 394.0}));
     assert_eq!(v["pins"][1], json!({"text": "A2", "x": 300.0, "y": 354.0}));
     assert!(v.get("moved").is_none(), "ohne Blattaufbau bleibt die genannte Höhe");
     let p = fx.proposal.take().expect("proposal opened");
-    assert_eq!((p.session_id, p.agent.as_str(), p.page, p.base_len), (1, "Zeichner", 10, before));
+    assert_eq!((p.session_id, p.agent.as_str(), p.page), (1, "Zeichner", 10));
     assert!(fx.objects() > before);
-    let n = fx.objects();
     let s = fx.session.as_mut().unwrap();
-    assert_eq!(p.new_objects(s), n - before);
+    assert!(v["handle"].as_u64().unwrap() >= msformat::model::handle(p.new_from(s, 10)), "the new device is new for the proposal");
+    // one device, however many objects it has
+    let adds: Vec<kxmodel::op::Op> = p.tx.page_ops(s, 10).into_iter().filter(|o| o.act == kxmodel::op::Act::Add).collect();
+    assert_eq!(adds.iter().filter(|o| matches!(&o.elem, kxmodel::op::Elem::Device { tag, .. } if tag == "-Q5")).count(), 1, "{adds:?}");
     assert!(p.new_findings(s, None, &fx.libs).is_empty(), "a clean placement is acceptable");
 }
 
@@ -168,7 +195,7 @@ fn place_symbol_checks_its_input() {
     assert_eq!(fx.err("place_symbol", json!({"symbol_id": "ETK001", "x": 5000, "y": 400})), "Punkt (5000, 404) liegt ausserhalb des Blatts (x 0..1680, y 0..1188)");
     assert!(!fx.changed);
     // the failed calls still opened the proposal (as before): nothing was drawn
-    assert_eq!(fx.proposal.as_ref().unwrap().new_objects(fx.session.as_ref().unwrap()), 0);
+    assert!(fx.proposal.as_ref().unwrap().count(fx.session.as_ref().unwrap()).is_empty());
 }
 
 #[test]
@@ -211,14 +238,16 @@ fn junction_and_text_are_added() {
     assert_eq!(fx.err("add_junction", json!({"x": -5, "y": 500})), "Punkt (-5, 500) liegt ausserhalb des Blatts (x 0..1680, y 0..1188)");
     assert_eq!(fx.err("add_text", json!({"x": 5, "y": 5, "text": "  "})), "Parameter 'text' fehlt oder ist leer");
     // the added text is the object right after the junction and can be changed
-    let h = n + 1;
+    let h = fx.handle_at(n + 1);
     let (_, line) = fx.ok("set_text", json!({"handle": h, "text": "Neu\nText"}));
     assert_eq!(line, "Text geändert: „Neu Text“");
-    assert_eq!(fx.proposal.as_ref().unwrap().modified, 1);
-    assert_eq!(fx.session.as_ref().unwrap().doc(10).unwrap().objects[h].text().as_deref(), Some("Neu\nText"));
-    assert_eq!(fx.err("set_text", json!({"handle": 99999, "text": "x"})), "Handle gibt es nicht");
-    assert_eq!(fx.err("set_text", json!({"handle": 0, "text": "x"})), "Das ist kein änderbarer Text (Formularteile sind gesperrt)");
-    assert_eq!(fx.err("set_text", json!({"handle": n, "text": "x"})), "Das ist kein änderbarer Text (Formularteile sind gesperrt)");
+    // a text the proposal added and then changed is still just new
+    assert_eq!(fx.proposal.as_ref().unwrap().count(fx.session.as_ref().unwrap()), kxmodel::op::Count { added: 2, ..Default::default() });
+    assert_eq!(fx.session.as_ref().unwrap().doc(10).unwrap().objects[n + 1].text().as_deref(), Some("Neu\nText"));
+    assert_eq!(fx.err("set_text", json!({"handle": 99999, "text": "x"})), "Handle 99999 gibt es auf Blatt 10 nicht");
+    let (form, junction) = (fx.handle_at(0), fx.handle_at(n));
+    assert_eq!(fx.err("set_text", json!({"handle": form, "text": "x"})), "Das ist kein änderbarer Text (Formularteile sind gesperrt)");
+    assert_eq!(fx.err("set_text", json!({"handle": junction, "text": "x"})), "Das ist kein änderbarer Text (Formularteile sind gesperrt)");
 }
 
 #[test]
@@ -227,23 +256,23 @@ fn existing_objects_move_snapped_and_delete_with_counts() {
     let (v, _) = fx.ok("get_page", json!({}));
     let wire = |i: usize| v["wires"][i]["handle"].as_u64().unwrap();
     let (w0, w1) = (wire(0), wire(1));
-    let before_line = fx.session.as_ref().unwrap().doc(10).unwrap().objects[w0 as usize].raw_nums("line").unwrap();
+    let before_line = fx.session.as_ref().unwrap().doc(10).unwrap().objects[fx.slot(w0)].raw_nums("line").unwrap();
     let (v, line) = fx.ok("move_objects", json!({"handles": [w0], "dx": 13, "dy": -7}));
     assert_eq!((v, line.as_str()), (json!({"ok": true, "dx": 10.0, "dy": -10.0}), "1 verschoben (10, -10)"));
-    let after_line = fx.session.as_ref().unwrap().doc(10).unwrap().objects[w0 as usize].raw_nums("line").unwrap();
+    let after_line = fx.session.as_ref().unwrap().doc(10).unwrap().objects[fx.slot(w0)].raw_nums("line").unwrap();
     assert_eq!((after_line[0], after_line[1]), (before_line[0] + 10.0, before_line[1] - 10.0));
-    assert_eq!(fx.proposal.as_ref().unwrap().modified, 1);
+    assert_eq!(fx.proposal.as_ref().unwrap().count(fx.session.as_ref().unwrap()).changed, 1);
     assert!(fx.changed && !fx.cleared);
 
     let n = fx.objects();
     let (v, line) = fx.ok("delete_objects", json!({"handles": [w1]}));
     assert_eq!(line, "1 gelöscht (1 Objekte)");
     assert_eq!(v["removed_objects"], 1);
-    assert!(v["note"].as_str().unwrap().starts_with("Handles haben sich verschoben."));
+    assert!(v.get("note").is_none(), "die anderen Handles bleiben gültig");
     assert_eq!(fx.objects(), n - 1);
     assert!(fx.cleared && fx.changed);
-    let p = fx.proposal.as_ref().unwrap();
-    assert_eq!((p.removed, p.base_len), (1, n - 1), "existing object gone: the new-object boundary moves down");
+    let c = fx.proposal.as_ref().unwrap().count(fx.session.as_ref().unwrap());
+    assert_eq!((c.removed, c.changed, c.added), (1, 1, 0), "one wire moved, one deleted");
 }
 
 #[test]
@@ -257,22 +286,51 @@ fn deleting_new_objects_keeps_the_boundary_and_counts_no_removal() {
     assert_eq!(v["removed_objects"], size);
     assert_eq!(line, format!("1 gelöscht ({size} Objekte)"));
     assert_eq!(fx.objects(), n);
-    let p = fx.proposal.as_ref().unwrap();
-    assert_eq!((p.removed, p.base_len, p.new_objects(fx.session.as_ref().unwrap())), (0, n, 0));
+    let c = fx.proposal.as_ref().unwrap().count(fx.session.as_ref().unwrap());
+    assert_eq!((c.added, c.removed), (0, 0), "placed and deleted again: nothing new, nothing gone");
 }
 
 #[test]
 fn locked_or_missing_handles_are_refused() {
     let Some(mut fx) = Fx::new("at-locked") else { return };
     let n = fx.objects();
-    assert_eq!(fx.err("move_objects", json!({"handles": [0], "dx": 10, "dy": 0})), "Handle 0 ist ein gesperrtes Formularteil und darf nicht geändert werden");
+    let form = fx.handle_at(0);
+    assert_eq!(fx.err("move_objects", json!({"handles": [form], "dx": 10, "dy": 0})), format!("Handle {form} ist ein gesperrtes Formularteil und darf nicht geändert werden"));
     assert_eq!(fx.err("move_objects", json!({"handles": [], "dx": 10, "dy": 0})), "Keine Handles angegeben");
-    assert_eq!(fx.err("move_objects", json!({"handles": [99999], "dx": 10, "dy": 0})), "Handle 99999 gibt es nicht (get_page neu lesen)");
+    assert_eq!(fx.err("move_objects", json!({"handles": [99999], "dx": 10, "dy": 0})), "Handle 99999 gibt es auf Blatt 10 nicht (gelöscht oder von einem anderen Blatt)");
+    assert_eq!(fx.err("move_objects", json!({"handles": [0], "dx": 10, "dy": 0})), "Handle 0 gibt es auf Blatt 10 nicht (gelöscht oder von einem anderen Blatt)");
     assert_eq!(fx.err("move_objects", json!({"handles": ["a"], "dx": 10, "dy": 0})), "Handles sind ganze Zahlen");
     assert_eq!(fx.err("delete_objects", json!({})), "Parameter 'handles' fehlt");
-    assert_eq!(fx.err("delete_objects", json!({"handles": [0]})), "Handle 0 ist ein gesperrtes Formularteil und darf nicht geändert werden");
+    assert_eq!(fx.err("delete_objects", json!({"handles": [form]})), format!("Handle {form} ist ein gesperrtes Formularteil und darf nicht geändert werden"));
     assert_eq!(fx.objects(), n);
     assert!(!fx.changed && !fx.cleared);
+}
+
+#[test]
+fn handles_stay_valid_when_objects_before_them_are_deleted() {
+    let mut fx = Fx::sample("at-ids", 102).expect("Blatt 102 im Beispielprojekt");
+    let (v, _) = fx.ok("get_page", json!({}));
+    let wires = v["wires"].as_array().unwrap().clone();
+    assert!(wires.len() >= 3);
+    let (first, last) = (wires[0]["handle"].as_u64().unwrap(), wires[wires.len() - 1]["handle"].as_u64().unwrap());
+    let x0 = wires[wires.len() - 1]["line"][0].as_f64().unwrap();
+    let dev = v["devices"][0]["handle"].as_u64().unwrap();
+    let tag = v["devices"][0]["tag"].clone();
+    // eine Leitung weiter vorn im Blatt löschen: die übrigen Objekte rücken nach, ihre Handles bleiben
+    fx.ok("delete_objects", json!({"handles": [first]}));
+    fx.ok("move_objects", json!({"handles": [last], "dx": 10, "dy": 0}));
+    let (v, _) = fx.ok("get_page", json!({}));
+    let w = v["wires"].as_array().unwrap().iter().find(|w| w["handle"] == last).expect("dieselbe Leitung unter demselben Handle");
+    assert_eq!(w["line"][0].as_f64().unwrap(), x0 + 10.0);
+    assert!(v["devices"].as_array().unwrap().iter().any(|d| d["handle"] == dev && d["tag"] == tag));
+    assert!(!v["wires"].as_array().unwrap().iter().any(|w| w["handle"] == first));
+    assert_eq!(fx.err("delete_objects", json!({"handles": [first]})), format!("Handle {first} gibt es auf Blatt 102 nicht (gelöscht oder von einem anderen Blatt)"));
+    // ein neuer Text bekommt ein neues Handle, das es vorher nicht gab
+    fx.ok("add_link", json!({"x": 200, "y": 300, "url": "https://example.com"}));
+    let (v, _) = fx.ok("get_page", json!({}));
+    let link = v["texts"].as_array().unwrap().iter().find(|t| t["text"] == "https://example.com").expect("der Link")["handle"].as_u64().unwrap();
+    assert!(wires.iter().all(|w| w["handle"].as_u64() != Some(link)));
+    fx.ok("set_text", json!({"handle": link, "text": "https://example.org"}));
 }
 
 #[test]
@@ -307,13 +365,14 @@ fn discarding_restores_the_document_exactly() {
     let Some(mut fx) = Fx::new("at-discard") else { return };
     let n = fx.objects();
     let before = fx.ok("get_page", json!({})).0;
+    let (a, b) = (fx.handle_at(120), fx.handle_at(121));
     fx.ok("place_symbol", json!({"symbol_id": "ETK001", "x": 300, "y": 400, "tag": "-Q1"}));
     fx.ok("draw_wire", json!({"points": [[300, 400], [300, 500]]}));
-    fx.ok("move_objects", json!({"handles": [120], "dx": 20, "dy": 0}));
-    fx.ok("delete_objects", json!({"handles": [121]}));
+    fx.ok("move_objects", json!({"handles": [a], "dx": 20, "dy": 0}));
+    fx.ok("delete_objects", json!({"handles": [b]}));
     assert_ne!(fx.ok("get_page", json!({})).0, before);
     let p = fx.proposal.take().unwrap();
-    p.restore(fx.session.as_mut().unwrap());
+    assert_eq!(p.discard(fx.session.as_mut().unwrap()), 0);
     assert_eq!(fx.objects(), n);
     assert_eq!(fx.ok("get_page", json!({})).0, before);
 }
@@ -334,17 +393,18 @@ fn add_page_takes_the_form_and_the_agent_draws_there() {
     assert_eq!(d.objects.len(), form_parts, "only the form, no devices or wires");
     assert_eq!(d.groups().len(), 0);
     let p = fx.proposal.as_ref().unwrap();
-    assert_eq!((p.page, p.base_len), (n, form_parts));
+    assert_eq!((p.page, p.new_from(s, n)), (n, kxmodel::ElementId::from_u32(0)), "on a new page everything is new");
     // drawing goes to the new page and counts as new there
     fx.ok("place_symbol", json!({"symbol_id": "ETK001", "x": 300, "y": 400}));
     fx.ok("add_link", json!({"x": 300, "y": 300, "url": "https://www.belimo.com/datenblatt.pdf", "label": "Datenblatt NV24A"}));
     let p = fx.proposal.as_ref().unwrap();
-    assert!(p.new_objects(fx.session.as_ref().unwrap()) > 1);
+    let c = p.count(fx.session.as_ref().unwrap());
+    assert!(c.pages == 1 && c.added >= 2, "the page, the device and the link: {c:?}");
     let texts = fx.ok("get_page", json!({})).0["texts"].clone();
     assert!(texts.as_array().unwrap().iter().any(|t| t["text"] == "Datenblatt NV24A https://www.belimo.com/datenblatt.pdf"));
     // discarding removes the page again
     let p = fx.proposal.take().unwrap();
-    p.restore(fx.session.as_mut().unwrap());
+    assert_eq!(p.discard(fx.session.as_mut().unwrap()), 0);
     assert!(!fx.session.as_ref().unwrap().page_list().iter().any(|(p, _)| *p == n));
 }
 
@@ -428,6 +488,26 @@ fn the_feeder_tool_draws_terminals_cable_and_device_in_their_bands() {
     // not on the sheet
     assert!(fx.err("place_field_feeder", json!({"device": "Pumpe 3~", "x": 5000, "y": 704})).contains("ausserhalb"));
     let _ = std::fs::remove_dir_all(&tmp);
+}
+
+/// Etappe E2.4: `get_page` nennt je Leitung, woran ihr Leiter hängt; am Beispielprojekt Mehrzweckhalle Nord.
+#[test]
+fn get_page_says_what_each_wire_connects() {
+    let mut fx = Fx::sample("at-ends", 101).expect("Blatt 101 im Beispielprojekt");
+    let (v, _) = fx.ok("get_page", json!({}));
+    let wires = v["wires"].as_array().unwrap();
+    let ends = |w: &Value| w["ends"].as_array().map(|a| a.iter().map(|x| x.as_str().unwrap_or("").to_string()).collect::<Vec<_>>());
+    // die Einspeisung: Klemme L1 zum Motorschutzschalter
+    assert!(wires.iter().any(|w| ends(w).is_some_and(|e| e.contains(&"-101X1:L1".to_string()) && e.contains(&"-101Q1:1".to_string()))), "{v}");
+    // ein geknickter Leiter: jedes seiner Stücke nennt dieselben Enden
+    let mut seen: HashMap<Vec<String>, usize> = HashMap::new();
+    for e in wires.iter().filter_map(ends) {
+        *seen.entry(e).or_default() += 1;
+    }
+    assert!(seen.iter().any(|(e, n)| *n >= 2 && e.iter().any(|x| x.contains(':'))), "{seen:?}");
+    // jede Leitung des Stromlaufs nennt zwei Enden
+    assert!(wires.iter().filter(|w| w["ends"].is_null()).count() < wires.len() / 4, "{v}");
+    assert!(wires.iter().filter_map(ends).all(|e| e.len() == 2 && e.iter().all(|x| !x.is_empty())));
 }
 
 #[test]
@@ -521,11 +601,12 @@ fn with_a_sheet_layout_the_feeder_needs_no_height() {
     assert_eq!(v["terminal_line_y"], 834.0);
     let s = fx.session.as_ref().unwrap();
     let doc = s.doc(11).unwrap();
+    let (ids, from) = (doc.ids(), fx.proposal.as_ref().unwrap().new_from(s, 11).as_u32());
     let ys = |want: &str| -> Vec<f64> {
         let mut v: Vec<f64> = doc
             .groups()
             .into_iter()
-            .filter(|(a, _)| *a >= fx.proposal.as_ref().unwrap().base_len)
+            .filter(|(a, _)| ids[*a] >= from)
             .filter_map(|(a, b)| (a..=b).map(|i| &doc.objects[i]).find(|o| o.raw_kind() == "Symb"))
             .filter(|o| o.raw_get("kind").unwrap_or_default().contains(want))
             .filter_map(|o| o.raw_nums("pt").map(|p| p[1]))

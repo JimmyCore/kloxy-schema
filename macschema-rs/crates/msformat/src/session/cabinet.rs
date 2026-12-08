@@ -99,6 +99,18 @@ fn field(a: Option<&Article>, col: &str) -> String {
 }
 
 impl Session {
+    /// Die Schrankliste (Kopf des Abschnitts `CABINET`), in der die Darstellung `p` oder ihr Hauptsymbol steht.
+    pub fn cabinet_listing(&self, p: kxmodel::PlacementId) -> Option<String> {
+        let pr = self.project()?;
+        let master = self.devices().placement(p).and_then(|x| x.master).unwrap_or(p).as_i64();
+        let sym = p.as_i64();
+        pr.main.section("CABINET").and_then(|sec| {
+            sec.records()
+                .find(|bx| bx.lines.iter().filter(|l| l.key() == b"sym").filter_map(|l| l.value_str().trim().parse::<i64>().ok()).any(|id| id == sym || id == master))
+                .map(|bx| bx.head_value().trim().to_string())
+        })
+    }
+
     /// Parts per cabinet.
     pub fn cabinet_parts(&self, articles: &[Article], prices: &HashMap<String, PriceEntry>) -> Vec<CabinetParts> {
         let Some(p) = self.project() else { return vec![] };
@@ -158,7 +170,8 @@ impl Session {
 
     /// Devices of the kind family that could be the master of the auxiliary
     /// block `sub` (same family: `mKon_K` → `MKon_K`), as (Sym, tag, page).
-    pub fn master_candidates(&self, sub: i64) -> Vec<(i64, String, i64)> {
+    pub fn master_candidates(&self, sub: kxmodel::PlacementId) -> Vec<(kxmodel::PlacementId, String, i64)> {
+        let sub = sub.as_i64();
         let Some(p) = self.project() else { return vec![] };
         let Some(r) = p.sym(sub) else { return vec![] };
         let kind = r.get_str("kind").unwrap_or_default();
@@ -170,7 +183,7 @@ impl Session {
                 continue;
             }
             let page = s.get_str("pge").and_then(|g| g.trim().parse::<i64>().ok()).and_then(|g| p.page_by_index(g)).map(|x| x.num).unwrap_or(0);
-            out.push((rec_index(s), self.tag_of_sym(rec_index(s), page), page));
+            out.push((crate::devices::placement_id(rec_index(s)), self.tag_of_sym(rec_index(s), page), page));
         }
         out
     }
@@ -178,7 +191,8 @@ impl Session {
     /// Hands the auxiliary block `sub` (lower-case kind, e.g. `mKon_K`) to
     /// another master device of the same family. The block and the contacts
     /// assigned to it take over the master's tag.
-    pub fn assign_master(&mut self, sub: i64, master: i64) -> Result<(), String> {
+    pub fn assign_master(&mut self, sub: kxmodel::PlacementId, master: kxmodel::PlacementId) -> Result<(), String> {
+        let (sub, master) = (sub.as_i64(), master.as_i64());
         let p = self.project().ok_or("Das gibt es nur in Projekten.")?;
         let sr = p.sym(sub).ok_or("Teilsymbol nicht gefunden.")?.clone();
         let mr = p.sym(master).ok_or("Gerät nicht gefunden.")?.clone();

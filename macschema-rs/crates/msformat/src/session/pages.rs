@@ -205,7 +205,7 @@ impl Session {
             self.ensure_loaded(*n)?;
         }
         let p = self.project().unwrap();
-        let lages: HashMap<i64, String> = p.symbols().filter_map(|r| Some((rec_index(r), r.get_str("lage")?.trim().to_string()))).collect();
+        let lages: HashMap<kxmodel::PlacementId, String> = p.symbols().filter_map(|r| Some((crate::devices::placement_id(rec_index(r)), r.get_str("lage")?.trim().to_string()))).collect();
         let mut updates = Vec::new();
         for n in nums {
             let Some(facts) = self.page_facts(n) else { continue };

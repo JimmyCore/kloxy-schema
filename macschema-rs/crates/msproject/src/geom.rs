@@ -1,6 +1,5 @@
 //! Small geometry helpers shared by the planning modules.
 
-use msformat::doc::Doc;
 use msformat::draw::{Item, Prim};
 
 /// A point on the page (x, y in points, y up).
@@ -53,15 +52,15 @@ pub fn prim_bbox(p: &Prim) -> [f64; 4] {
 
 /// Frames of all devices of a page: obstacles for the automatic path. Only what a device draws (strokes and fills), not its
 /// texts: a connection name next to a pin would otherwise put the pin inside the frame and block every wire leaving it.
-pub fn device_frames(doc: &Doc, items: &[Item]) -> Vec<[f64; 4]> {
-    let groups = doc.groups();
-    let mut boxes: Vec<Option<[f64; 4]>> = vec![None; groups.len()];
+pub fn device_frames(m: &kxmodel::Sheet, items: &[Item]) -> Vec<[f64; 4]> {
+    let index: std::collections::HashMap<kxmodel::ElementId, usize> = m.devices.iter().enumerate().map(|(i, d)| (d.id, i)).collect();
+    let mut boxes: Vec<Option<[f64; 4]>> = vec![None; m.devices.len()];
     for it in items {
         let Some(o) = it.obj else { continue };
         if matches!(it.prim, Prim::Text { .. }) {
             continue;
         }
-        let Some(gi) = groups.iter().position(|(a, b)| *a <= o && o <= *b) else { continue };
+        let Some(&gi) = m.device_of(o).and_then(|d| index.get(&d.id)) else { continue };
         let b = prim_bbox(&it.prim);
         if !(b[0].is_finite() && b[1].is_finite() && b[2].is_finite() && b[3].is_finite()) {
             continue;

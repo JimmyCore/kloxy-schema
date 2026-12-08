@@ -305,7 +305,7 @@ impl Session {
             }
         }
         self.removed_syms.clear();
-        self.sym_renumbered = Some(renumbered);
+        self.sym_renumbered = Some(renumbered.into_iter().map(|(a, b)| (crate::devices::placement_id(a), crate::devices::placement_id(b))).collect());
         Ok(())
     }
 }

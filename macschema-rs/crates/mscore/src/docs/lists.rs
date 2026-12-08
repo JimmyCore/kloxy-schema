@@ -12,6 +12,7 @@ use crate::docs::projdata::sidecar_save;
 pub use crate::docs::revisions::{revision, ChangeRec, RevEdit, RevInfo, RevOut, RevRow, RevSettings, Revision, Store};
 use crate::out::{all_pages, out};
 use crate::workspace::Workspace;
+use kxmodel::ListOf;
 use msformat::project::Project;
 use msformat::session::tables::TableSpec;
 use serde::Serialize;
@@ -53,6 +54,11 @@ pub fn list_kinds() -> Vec<ListKindInfo> {
     ]
 }
 
+/// Die Listenart der Listenobjekte, die `of` aufzählen.
+fn kind_of(kinds: &[ListKindInfo], of: ListOf) -> Option<&ListKindInfo> {
+    kinds.iter().find(|k| k.how == "objekt" && !k.family.is_empty() && msformat::model::list_of(k.family) == of)
+}
+
 fn kind_by_id(id: &str) -> Option<ListKindInfo> {
     let q = id.trim().to_lowercase();
     let alias = match q.as_str() {
@@ -70,16 +76,12 @@ fn kind_by_id(id: &str) -> Option<ListKindInfo> {
     list_kinds().into_iter().find(|k| k.id == alias)
 }
 
-fn family_of(kind: &str) -> &str {
-    kind.trim().split('_').next().unwrap_or("")
-}
-
 /// Ein Listenobjekt auf einem Blatt.
 #[derive(Serialize, Clone, Debug)]
 pub struct ListObj {
-    /// Index des Objekts im Blatt
-    pub obj: usize,
-    /// `kind` roh, z. B. `Kle_box_col_row`
+    /// Kennung des Objekts im Blatt
+    pub obj: kxmodel::ElementId,
+    /// Art der Liste wie in `list_kinds` (`klemmen` …), leer für eine unbekannte
     pub kind: String,
     /// erster Eintrag der Familie, den diese Liste zeigt
     pub first: usize,
@@ -159,10 +161,10 @@ fn entries_needed(s: &msformat::session::Session, family: &str) -> Option<usize>
         "Stk" => p.main.section("TYPES").map(|t| t.records().filter(|r| r.get_str("cnt").and_then(|v| v.trim().parse::<i64>().ok()).unwrap_or(0) > 0).count()).unwrap_or(0),
         "Kle" => p.main.section("KLEMMEN").map(|t| t.records().count()).unwrap_or(0),
         "Kab" => {
-            let mut keys: std::collections::BTreeSet<String> = Default::default();
-            for r in p.symbols().filter(|r| r.get_str("kind").map(|k| k.trim().starts_with("MKab")).unwrap_or(false)) {
-                keys.insert(r.get_str("ken").unwrap_or_else(|| format!("sym{}", msformat::project::rec_index(r))));
-            }
+            // je Kabel eine Zeile: Hauptsymbole der Kabel nach Gerät, ohne Gerät jedes für sich
+            let devs = s.devices();
+            let keys: std::collections::BTreeSet<Result<kxmodel::DeviceId, kxmodel::PlacementId>> =
+                devs.placements().iter().filter(|x| x.class == kxmodel::Class::Cable && x.role == kxmodel::Role::Main).map(|x| x.device.ok_or(x.id)).collect();
             keys.len()
         }
         _ => return None,
@@ -176,24 +178,17 @@ impl Workspace {
         let kinds = list_kinds();
         let mut sheets: Vec<ListSheet> = Vec::new();
         for (num, title) in s.page_list() {
-            let Some(doc) = s.doc(num) else { continue };
-            let mut lists: Vec<ListObj> = Vec::new();
-            for (i, o) in doc.objects.iter().enumerate().filter(|(_, o)| o.raw_kind() == "List") {
-                let rows: Vec<i64> = o.rec.lines.iter().filter(|l| l.key() == b"row").map(|l| l.value_str().trim().parse().unwrap_or(0)).collect();
-                lists.push(ListObj {
-                    obj: i,
-                    kind: o.raw_get("kind").unwrap_or_default().trim().to_string(),
-                    first: o.raw_int("first").unwrap_or(1).max(1) as usize,
-                    rows: rows.len(),
-                    filled: rows.iter().filter(|r| **r != 0).count(),
-                });
-            }
-            let has_work = doc.objects.iter().any(|o| o.raw_kind() == "Work");
-            if lists.is_empty() && !has_work {
+            let Some(m) = s.model(num) else { continue };
+            let lists: Vec<ListObj> =
+                m.lists().map(|(t, of)| ListObj { obj: t.id, kind: kind_of(&kinds, of).map(|k| k.id).unwrap_or("").to_string(), first: t.first, rows: t.rows, filled: t.filled }).collect();
+            if lists.is_empty() && m.works().next().is_none() {
                 continue;
             }
-            let fam = lists.first().map(|l| family_of(&l.kind).to_string()).unwrap_or_else(|| "Dev".into());
-            let k = kinds.iter().find(|k| k.how == "objekt" && k.family == fam);
+            // nur Arbeitsfelder: die Schaltschrank-Ansicht
+            let k = match m.lists().next() {
+                Some((_, of)) => kind_of(&kinds, of),
+                None => kind_of(&kinds, ListOf::Cabinet),
+            };
             sheets.push(ListSheet { page: num, title, kind: k.map(|k| k.id).unwrap_or("unbekannt").to_string(), kind_title: k.map(|k| k.title).unwrap_or("Liste").to_string(), how: "objekt", lists });
         }
         if let Some(kp) = &self.kp {
@@ -532,7 +527,7 @@ fn template_page(project: &Path, family: &str) -> Option<(i64, String)> {
     let p = Project::open(project).ok()?;
     for info in &p.pages {
         let Ok(doc) = p.load_page(info.num) else { continue };
-        if doc.objects.iter().any(|o| o.raw_kind() == "List" && family_of(&o.raw_get("kind").unwrap_or_default()) == family) {
+        if msformat::model::sheet(&doc).lists().any(|(_, of)| of == msformat::model::list_of(family)) {
             return Some((info.num, info.txt.trim().to_string()));
         }
     }

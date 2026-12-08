@@ -68,7 +68,8 @@ pub(crate) fn pick_medium(table: &MediaTable, key: &str) -> Result<Option<Medium
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct PipePort {
     pub pt: P,
-    pub sym: i64,
+    /// Darstellung, zu der der Anschluss gehört (keine: nicht gefunden)
+    pub sym: Option<kxmodel::PlacementId>,
 }
 
 /// Rohranschlüsse der Prinzip-Symbole auf einem Blatt (das Rohr rastet hier ein).
@@ -77,11 +78,8 @@ pub fn pipe_ports(w: &Workspace, page: i64) -> Vec<PipePort> {
 }
 
 /// Rahmen `[x0 y0 x1 y1]` des Symbols `sym` auf dem Blatt.
-fn sym_frame(s: &Session, page: i64, sym: i64) -> Option<[f64; 4]> {
-    let doc = s.doc(page)?;
-    let o = doc.objects.iter().find(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(sym))?;
-    let r = o.raw_nums("rect").filter(|v| v.len() >= 4)?;
-    Some([r[0], r[1], r[0] + r[2], r[1] + r[3]])
+fn sym_frame(s: &Session, page: i64, sym: kxmodel::PlacementId) -> Option<[f64; 4]> {
+    s.model(page)?.placement(sym)?.frame
 }
 
 /// Der Weg eines Rohrs, bevor es gezeichnet wird.
@@ -108,21 +106,21 @@ pub fn pipe_plan(w: &mut Workspace, page: i64, from: P, to: P, medium: Option<&s
     let m = pick_medium(&table, medium.unwrap_or(""))?;
     let ports = s.port_points(page);
     let snap = |p: P| ports.iter().find(|(q, _)| (q[0] - p[0]).abs() <= 2.0 && (q[1] - p[1]).abs() <= 2.0).map(|(q, sym)| (*q, *sym));
-    let (a, sa) = snap(from).map(|(q, sym)| (q, Some(sym))).unwrap_or((from, None));
-    let (c, sc) = snap(to).map(|(q, sym)| (q, Some(sym))).unwrap_or((to, None));
+    let (a, sa) = snap(from).unwrap_or((from, None));
+    let (c, sc) = snap(to).unwrap_or((to, None));
     if (a[0] - c[0]).abs() < 0.01 && (a[1] - c[1]).abs() < 0.01 {
         return Err("Anfang und Ende des Rohrs liegen übereinander.".into());
     }
     let mode = w.line_mode();
     let (grid, _) = w.grid_of(page);
     let s = w.session.as_ref().expect("Schema offen: weiter oben in dieser Funktion geprüft");
-    let facing = |p: P, sym: Option<i64>| sym.and_then(|sy| sym_frame(s, page, sy)).and_then(|b| msproject::pipearrow::facing_of(b, p, 3.0));
+    let facing = |p: P, sym: Option<kxmodel::PlacementId>| sym.and_then(|sy| sym_frame(s, page, sy)).and_then(|b| msproject::pipearrow::facing_of(b, p, 3.0));
     let path = match (facing(a, sa), facing(c, sc)) {
         (Some(da), Some(dc)) if mode != LineMode::Free => msproject::pipearrow::route_ports(a, da, c, dc, grid),
         _ => {
             let obstacles = if mode == LineMode::Auto {
                 let items = w.page_items(page);
-                w.session.as_ref().and_then(|s| s.doc(page)).map(|d| msproject::geom::device_frames(d, &items)).unwrap_or_default()
+                w.session.as_ref().and_then(|s| s.model(page)).map(|m| msproject::geom::device_frames(&m, &items)).unwrap_or_default()
             } else {
                 Vec::new()
             };

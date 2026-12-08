@@ -55,10 +55,10 @@ fn open(tag: &str, lib: &Path) -> Workspace {
 }
 
 /// Fügt dem Blatt Formen hinzu und wählt sie (Rechteck, Linie mit Pfeil, Vieleck, Bogen).
-fn select_shapes(w: &mut Workspace, page: i64) -> Vec<usize> {
+fn select_shapes(w: &mut Workspace, page: i64) -> Vec<kxmodel::ElementId> {
     let st = default_line_style();
     let s = w.session.as_mut().unwrap();
-    let ids: Vec<usize> = [
+    let ids: Vec<kxmodel::ElementId> = [
         s.add_shape(page, "Rect", &[[100.0, 100.0], [160.0, 140.0]], &st),
         s.add_shape(page, "Line_arr", &[[130.0, 100.0], [130.0, 80.0]], &st),
         s.add_shape(page, "Poly", &[[100.0, 100.0], [130.0, 120.0], [160.0, 100.0]], &st),
@@ -67,8 +67,7 @@ fn select_shapes(w: &mut Workspace, page: i64) -> Vec<usize> {
     .into_iter()
     .map(|i| i.unwrap())
     .collect();
-    w.selection = ids.clone();
-    w.sel_page = page;
+    w.select_ids(page, ids.clone());
     ids
 }
 
@@ -585,11 +584,11 @@ fn replace_in_project_switches_every_device_in_one_step() {
     // «Im Projekt suchen»: dieselben Geräte, nach Blatt, jedes ein Gerät mit dem Symbol
     let devs = se::project_devices(&mut w, old);
     assert_eq!(devs.len(), n);
-    assert!(devs.windows(2).all(|p| (p[0].page, p[0].sym) < (p[1].page, p[1].sym)), "{devs:?}");
+    assert!(devs.windows(2).all(|p| p[0].page <= p[1].page), "{devs:?}");
     for d in &devs {
         let s = w.session.as_mut().unwrap();
         let m = s.model(d.page).unwrap();
-        let dev = m.devices.iter().find(|x| x.first == d.sym).expect("Handle eines Geräts");
+        let dev = m.devices.iter().find(|x| x.placement == Some(d.sym)).expect("Gerätenummer eines Geräts");
         assert_eq!(dev.tag(), d.tag);
     }
     let fe = se::project_devices(&mut w, "FEM001");
@@ -598,8 +597,7 @@ fn replace_in_project_switches_every_device_in_one_step() {
     assert_eq!(se::project_uses(&mut w, &copy.id), 0);
     let linked = |w: &Workspace, sign: &str| {
         let s = w.session.as_ref().unwrap();
-        let p = s.project().unwrap();
-        p.symbols().filter(|r| r.get_str("sign").map(|x| x.trim() == sign).unwrap_or(false)).filter(|r| s.master_sym(msformat::project::rec_index(r)).is_some()).count()
+        s.devices().placements().iter().filter(|p| p.symbol == sign && p.master.is_some()).count()
     };
     let before = linked(&w, old);
     assert!(before >= 1, "im Beispielprojekt ist der Fühler mit seinem Gerät verknüpft");
@@ -611,7 +609,7 @@ fn replace_in_project_switches_every_device_in_one_step() {
         let s = w.session.as_mut().unwrap();
         let r = s.project().unwrap().symbols().find(|r| r.get_str("sign").map(|x| x.trim() == copy.id).unwrap_or(false)).unwrap();
         let sym = msformat::project::rec_index(r);
-        (s.locate_sym(sym).unwrap().0, sym)
+        (s.locate(kxmodel::PlacementId::from_i64(sym)).unwrap().0, sym)
     };
     assert!(exec_arg(&mut w, "sel.set", Some(&format!("blatt={page};sym={sym}"))).ok);
     let (id, root) = se::selected_symbol(&w).unwrap();

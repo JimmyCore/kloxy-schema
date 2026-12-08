@@ -11,6 +11,8 @@ use std::time::Instant;
 const MAX_ROUNDS: u32 = 40;
 /// Raster für Koordinaten der Werkzeuge (wie msedit)
 const GRID: f64 = 10.0;
+/// Höchstens so viele Zeilen `changes` je Werkzeugergebnis (der Rest als Zahl).
+const CHANGE_LINES: usize = 25;
 
 pub struct Access {
     pub provider: msai::ProviderConfig,
@@ -133,8 +135,9 @@ impl Workspace {
         let resumed = self.ai.sessions[i].status == Status::Interrupted;
         let page = self.ai.sessions[i].ctx_page;
         // Handles gewählter Geräte helfen dem Agenten, sie zu nennen
-        let handles: Vec<usize> =
-            self.session.as_ref().and_then(|s| s.doc(page)).map(|d| d.groups().into_iter().filter(|(a, _)| self.selection.contains(a)).map(|(a, _)| a).collect()).unwrap_or_default();
+        let sel = self.sel_ids();
+        let handles: Vec<u64> =
+            self.session.as_ref().and_then(|s| s.model(page)).map(|m| m.devices.iter().filter(|d| sel.contains(&d.id)).map(|d| msformat::model::handle(d.id)).collect()).unwrap_or_default();
         let mut ctx = if resumed {
             "[System] kloxy.ai wurde neu gestartet. Ein Vorschlag von vorher ist nicht mehr im Blatt; lies das Blatt neu, bevor du weiterarbeitest.\n".to_string()
         } else {
@@ -529,7 +532,7 @@ impl Workspace {
 
     /// Ein Werkzeugaufruf: Ergebnis für das Modell und Zeile für den Chat.
     pub(crate) fn tool_step(&mut self, i: usize, id: String, name: &str, input: &serde_json::Value, results: &mut Vec<Part>, items: &mut Vec<Item>) {
-        match self.run_tool(i, name, input) {
+        match self.run_logged(i, name, input) {
             Ok((v, line)) => {
                 results.push(Part::ToolResult { id, content: v.to_string(), is_error: false });
                 items.push(Item { warn: false, text: line });
@@ -544,8 +547,53 @@ impl Workspace {
     /// Ein Werkzeug des Agenten ohne Modell ausführen (Tests, `--tool-script`). Gleiche Wege wie im Lauf.
     pub fn ai_tool(&mut self, session_id: u64, name: &str, input: &serde_json::Value) -> Result<(serde_json::Value, String), String> {
         let i = self.session_index(session_id).ok_or("Sitzung gibt es nicht.")?;
-        let r = self.run_tool(i, name, input);
+        let r = self.run_logged(i, name, input);
         self.ai.bump();
+        r
+    }
+
+    /// Ein Werkzeug als Transaktion (Etappe E2.3): Hat es das Schema geändert, steht im Ergebnis unter `changes`, was es
+    /// getan hat, als Operationen mit Handle (neu, gelöscht, verschoben, Text geändert). So sieht das Modell auch, was
+    /// nebenbei geschah (Leitungen, die beim Verschieben mitgehen; Kennzeichen, die nachgeführt werden), und hat die
+    /// Handles neuer Leitungen und Punkte, ohne das Blatt neu zu lesen. Das Protokoll eines Auftrags (`conversation`)
+    /// ist damit die Liste seiner Operationen.
+    pub(crate) fn run_logged(&mut self, si: usize, name: &str, input: &serde_json::Value) -> Result<(serde_json::Value, String), String> {
+        let tx = if super::flow::READ_TOOLS.contains(&name) { None } else { self.session.as_ref().map(|s| s.begin()) };
+        // der laufende Schritt des Nutzers endet hier: die Änderung der KI gehört nicht hinein (Etappe E2.3c-3)
+        let paused = if tx.is_some() { self.pause_step() } else { None };
+        let had_proposal = self.ai.proposal.is_some();
+        let mut r = self.run_tool(si, name, input);
+        // Regeln an einer Stelle, wie für die Maus: ein Werkzeug, das eine verletzt, ist ganz zurückgenommen
+        let refusal = match (&tx, self.session.as_ref()) {
+            (Some(tx), Some(s)) => msproject::rules::check(s, tx.before(), &self.locks).err(),
+            _ => None,
+        };
+        if let Some(refusal) = refusal {
+            if let (Some(tx), Some(s)) = (tx, self.session.as_mut()) {
+                tx.rollback(s);
+            }
+            // ein eben für dieses Werkzeug angelegter Vorschlag ist wieder leer
+            if !had_proposal {
+                self.ai.proposal = None;
+            }
+            self.touch_all();
+            self.resume_step(paused);
+            return Err(refusal.text);
+        }
+        // was das Werkzeug getan hat, gehört zum Vorschlag dieses Auftrags (Verwerfen nimmt genau das zurück)
+        let sid = self.ai.sessions.get(si).map(|s| s.id);
+        if let (Some(tx), Some(s)) = (&tx, self.session.as_ref()) {
+            if let Some(p) = self.ai.proposal.as_mut().filter(|p| Some(p.session_id) == sid) {
+                p.record(tx.delta(s));
+            }
+        }
+        self.resume_step(paused);
+        if let (Ok((serde_json::Value::Object(o), _)), Some(tx), Some(s)) = (&mut r, tx, self.session.as_ref()) {
+            let changes = tx.changes(s);
+            if !changes.is_empty() {
+                o.insert("changes".into(), serde_json::json!(kxmodel::op::lines(&changes, CHANGE_LINES)));
+            }
+        }
         r
     }
 
@@ -636,7 +684,7 @@ impl Workspace {
         };
         let aim = {
             let doc = ctx.session.as_ref().and_then(|s| s.doc(page));
-            super::pointer::target(|h| doc.and_then(|d| d.objects.get(h)).and_then(|o| o.bbox()), name, input)
+            super::pointer::target(|h| doc.and_then(|d| d.obj(msformat::model::from_handle(h as u64)?)).and_then(|o| o.bbox()), name, input)
         };
         let r = tools::run_tool(&mut ctx, name, input);
         let (changed, clear, switched) = (ctx.changed, ctx.clear_selection, ctx.switched_page);
@@ -752,15 +800,16 @@ impl Workspace {
             self.ai.bump();
             return Err(msg);
         }
-        let n = self.session.as_ref().map(|s| p.new_objects(s)).unwrap_or(0);
+        let c = self.session.as_ref().map(|s| p.count(s)).unwrap_or_default();
         let page = p.page;
-        let (agent, session_id, removed, modified) = (p.agent.clone(), p.session_id, p.removed, p.modified);
-        self.push_undo(p.base);
+        let (agent, session_id) = (p.agent.clone(), p.session_id);
+        self.push_done(p.ai);
         // Kennzeichen nach Pfad (wenn eingeschaltet und nicht eingefroren): das Neue bekommt sie gleich mit, im selben Schritt
         if self.apply_tag_rule().is_some_and(|r| !r.renamed.is_empty()) {
             self.touch_all();
         }
-        let extra = match (removed, modified) {
+        let n = c.added;
+        let extra = match (c.removed, c.changed) {
             (0, 0) => String::new(),
             (r, m) => format!(", {r} gelöscht, {m} geändert"),
         };
@@ -775,15 +824,18 @@ impl Workspace {
         Ok(format!("Vorschlag von {agent} übernommen ({n} neu{extra}).{forced} Rückgängig mit Strg+Z.{}", note.map(|n| format!(" {n}")).unwrap_or_default()))
     }
 
+    /// Verwerfen: nimmt nur die Änderungen der KI zurück (Etappe E2.3c-3); was der Nutzer daneben gezeichnet hat, bleibt,
+    /// auch auf denselben Blättern. Hat er Objekte der KI selbst weiterbearbeitet, bleiben sie, wie er sie hinterliess.
     pub fn discard_proposal(&mut self) -> Option<String> {
         let p = self.ai.proposal.take()?;
         let (agent, session_id, page) = (p.agent.clone(), p.session_id, p.page);
         // Versionen: der verworfene Vorschlag bleibt als Seitenzweig stehen (aus dem Speicher, die Datei bleibt unberührt)
         let title = self.task_title(session_id);
         let warn = self.ver_note(crate::docs::versions::VerKind::Verworfen, &title, &agent, true, None, false).map(|n| format!(" {n}"));
-        if let Some(s) = self.session.as_mut() {
-            p.restore(s);
-        }
+        // das Zurücknehmen ist kein Schritt des Nutzers
+        let paused = self.pause_step();
+        let kept = self.session.as_mut().map(|s| p.discard(s)).unwrap_or(0);
+        self.resume_step(paused);
         self.selection.clear();
         self.finish_proposal_session(session_id, "Vorschlag verworfen.");
         // der Rückschritt kann jedes Blatt betreffen (z. B. neue Blätter des Agenten)
@@ -795,7 +847,12 @@ impl Workspace {
         let _ = page;
         self.ai.bump();
         self.release_write_waiters();
-        Some(format!("Vorschlag von {agent} verworfen.{}", warn.unwrap_or_default()))
+        let kept = match kept {
+            0 => String::new(),
+            1 => " Ein Teil, den du danach selbst geändert hast, bleibt, wie du ihn hinterlassen hast.".into(),
+            n => format!(" {n} Teile, die du danach selbst geändert hast, bleiben, wie du sie hinterlassen hast."),
+        };
+        Some(format!("Vorschlag von {agent} verworfen.{kept}{}", warn.unwrap_or_default()))
     }
 
     /// Titel des Auftrags (für die Version), sonst „Vorschlag der KI“.

@@ -23,7 +23,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
 /// Text fields of a symbol that can hold an AKS (the sheet text objects with `sym`).
-const FIELDS: &[&str] = &["sTx1", "sTx2", "sTx3", "sTx4", "sBez", "sBem"];
+const FIELDS: &[kxmodel::Field] = &[kxmodel::Field::Text(1), kxmodel::Field::Text(2), kxmodel::Field::Text(3), kxmodel::Field::Text(4), kxmodel::Field::Desc, kxmodel::Field::Note];
 
 /// How AKS addresses look (until the AKS profile of the catalog exists, plan E1).
 #[derive(Clone, Debug, PartialEq)]
@@ -150,7 +150,7 @@ pub enum ChanKind {
 #[derive(Clone, Debug, PartialEq)]
 pub struct TextFix {
     pub page: i64,
-    pub obj: usize,
+    pub obj: kxmodel::ElementId,
     pub text: String,
 }
 
@@ -160,13 +160,13 @@ pub struct ChanFinding {
     pub kind: ChanKind,
     pub page: i64,
     /// objects to select (the box and its text)
-    pub objs: Vec<usize>,
+    pub objs: Vec<kxmodel::ElementId>,
     pub at: Option<[f64; 2]>,
     pub text: String,
     /// label of the repair button and the changes it makes (none: cannot be repaired here)
     pub fix: Option<(String, Vec<TextFix>)>,
     /// the channel (Sym), its data point text and the AKS of the wired device (for [`ChanBaseline`])
-    pub sym: i64,
+    pub sym: kxmodel::PlacementId,
     pub token: Option<String>,
     pub device: Option<String>,
 }
@@ -175,20 +175,20 @@ pub struct ChanFinding {
 #[derive(Clone, Debug, Default)]
 pub struct ChanReport {
     pub findings: Vec<ChanFinding>,
-    pub tokens: HashMap<i64, Option<String>>,
+    pub tokens: HashMap<kxmodel::PlacementId, Option<String>>,
     /// AKS of every device that has one (main symbol → `L01.TF21`)
-    pub devices: HashMap<i64, String>,
+    pub devices: HashMap<kxmodel::PlacementId, String>,
     /// channel → the (first) device wired to it
-    pub wired: HashMap<i64, i64>,
+    pub wired: HashMap<kxmodel::PlacementId, kxmodel::PlacementId>,
 }
 
 /// A text field of a placed symbol (from the sheet facts).
 use super::facts::SymText as Field;
 
 struct ChannelInfo {
-    sym: i64,
+    sym: kxmodel::PlacementId,
     page: i64,
-    symb: Option<usize>,
+    symb: Option<kxmodel::ElementId>,
     at: Option<[f64; 2]>,
     /// channel type from the address field (`DE1.1`, `AI3`) or the kind (input/output)
     channel: Option<Channel>,
@@ -198,7 +198,7 @@ struct ChannelInfo {
     /// field for a new text (an empty `sTx1`)
     free: Option<Field>,
     /// wired devices (main symbols)
-    devices: Vec<i64>,
+    devices: Vec<kxmodel::PlacementId>,
 }
 
 impl Session {
@@ -232,17 +232,17 @@ impl Session {
         // text fields and box position of every symbol on the sheets (sheet facts, once per state)
         let st = self.sym_texts();
         let symb = &st.symb;
-        let fields: HashMap<i64, Vec<&Field>> = st
+        let fields: HashMap<kxmodel::PlacementId, Vec<&Field>> = st
             .texts
             .iter()
             .filter_map(|(s, v)| {
-                let v: Vec<&Field> = v.iter().filter(|f| FIELDS.contains(&f.kind.as_str())).collect();
+                let v: Vec<&Field> = v.iter().filter(|f| FIELDS.contains(&f.field)).collect();
                 (!v.is_empty()).then_some((*s, v))
             })
             .collect();
-        let kind_of = |s: i64| pot.kinds.get(&s).map(|k| k.as_str()).unwrap_or("");
+        let kind_of = |s: kxmodel::PlacementId| pot.kinds.get(&s).map(|k| k.as_str()).unwrap_or("");
         // who is on which potential
-        let mut by_pot: HashMap<usize, Vec<i64>> = HashMap::new();
+        let mut by_pot: HashMap<usize, Vec<kxmodel::PlacementId>> = HashMap::new();
         for (sym, pins) in &pot.sym_pins {
             for (pg, net, _) in pins {
                 if let Some(p) = pot.of_net.get(&(*pg, *net)) {
@@ -251,14 +251,14 @@ impl Session {
             }
         }
         // the AKS of a device: its own fields, then those of its sub-symbols
-        let mut subs: HashMap<i64, Vec<i64>> = HashMap::new();
+        let mut subs: HashMap<kxmodel::PlacementId, Vec<kxmodel::PlacementId>> = HashMap::new();
         for s in pot.kinds.keys() {
             let r = super::sim::root_of(pot, *s);
             if r != *s {
                 subs.entry(r).or_default().push(*s);
             }
         }
-        let device_aks = |d: i64| -> Option<Aks> {
+        let device_aks = |d: kxmodel::PlacementId| -> Option<Aks> {
             let mut syms = vec![d];
             let mut more = subs.get(&d).cloned().unwrap_or_default();
             more.sort();
@@ -270,13 +270,13 @@ impl Session {
         };
 
         // the channels
-        let mut chans: Vec<i64> = pot.kinds.iter().filter(|(_, k)| is_channel_kind(k)).map(|(s, _)| *s).collect();
+        let mut chans: Vec<kxmodel::PlacementId> = pot.kinds.iter().filter(|(_, k)| is_channel_kind(k)).map(|(s, _)| *s).collect();
         chans.sort();
         let mut infos: Vec<ChannelInfo> = Vec::new();
         for c in chans {
             let Some(&(page, obj, at)) = symb.get(&c) else { continue };
             let fs = fields.get(&c).cloned().unwrap_or_default();
-            let channel = fs.iter().filter(|f| f.kind == "sBez").find_map(|f| f.text.split_whitespace().next().and_then(channel_of));
+            let channel = fs.iter().filter(|f| f.field == kxmodel::Field::Desc).find_map(|f| f.text.split_whitespace().next().and_then(channel_of));
             let k = kind_of(c).to_ascii_lowercase();
             let input = channel.map(|ch| matches!(ch, Channel::Di | Channel::Ai)).or(if k.contains("inp") {
                 Some(true)
@@ -286,9 +286,9 @@ impl Session {
                 None
             });
             let point = fs.iter().find_map(|f| find_aks(&f.text, rule, true).map(|(a, t)| (*f, a, t)));
-            let free = fs.iter().find(|f| f.kind == "sTx1" && f.text.trim().is_empty()).cloned();
+            let free = fs.iter().find(|f| f.field == kxmodel::Field::Text(1) && f.text.trim().is_empty()).cloned();
             // wired devices
-            let mut devices: Vec<i64> = Vec::new();
+            let mut devices: Vec<kxmodel::PlacementId> = Vec::new();
             for (pg, net, _) in pot.sym_pins.get(&c).into_iter().flatten() {
                 let Some(p) = pot.of_net.get(&(*pg, *net)) else { continue };
                 for s in by_pot.get(p).into_iter().flatten() {
@@ -330,12 +330,12 @@ impl Session {
             n
         };
 
-        let tag = |s: i64| self.tag_of_sym(s, symb.get(&s).map(|x| x.0).unwrap_or(0));
+        let tag = |s: kxmodel::PlacementId| self.tag_of(s, symb.get(&s).map(|x| x.0).unwrap_or(0));
         let chan_name = |i: &ChannelInfo| -> String {
-            let addr = fields.get(&i.sym).and_then(|fs| fs.iter().find(|f| f.kind == "sBez")).map(|f| f.text.split_whitespace().next().unwrap_or("").to_string()).unwrap_or_default();
+            let addr = fields.get(&i.sym).and_then(|fs| fs.iter().find(|f| f.field == kxmodel::Field::Desc)).map(|f| f.text.split_whitespace().next().unwrap_or("").to_string()).unwrap_or_default();
             if addr.is_empty() || addr.contains('#') {
                 // no channel address: name it by its place (sheet.path)
-                let lage = self.project().and_then(|p| p.sym(i.sym)).and_then(|r| r.get_str("lage")).map(|l| l.trim().to_string()).filter(|l| !l.is_empty());
+                let lage = self.devices().placement(i.sym).map(|p| p.location.clone()).filter(|l| !l.is_empty());
                 match lage {
                     Some(l) => format!("Kanal bei {l}"),
                     None => format!("Kanal auf Blatt {}", i.page),
@@ -349,11 +349,11 @@ impl Session {
         let mut out: Vec<ChanFinding> = Vec::new();
         let mut correct: HashMap<String, Vec<usize>> = HashMap::new();
         for (ix, i) in infos.iter().enumerate() {
-            let mut objs: Vec<usize> = i.symb.into_iter().collect();
+            let mut objs: Vec<kxmodel::ElementId> = i.symb.into_iter().collect();
             if let Some((f, _, _)) = &i.point {
                 objs.push(f.obj);
             }
-            let with_aks: Vec<(i64, Aks)> = i.devices.iter().filter_map(|d| device_aks(*d).map(|a| (*d, a))).collect();
+            let with_aks: Vec<(kxmodel::PlacementId, Aks)> = i.devices.iter().filter_map(|d| device_aks(*d).map(|a| (*d, a))).collect();
             let token = i.point.as_ref().map(|p| p.2.clone());
             let device = with_aks.first().map(|(_, a)| a.prefix(sep));
             let mk =
@@ -380,7 +380,7 @@ impl Session {
                     if with_aks.is_empty() {
                         let d = i.devices[0];
                         // offer to write the channel's address onto the device
-                        let target = fields.get(&d).and_then(|fs| fs.iter().find(|x| x.kind == "sTx1" && x.text.trim().is_empty()));
+                        let target = fields.get(&d).and_then(|fs| fs.iter().find(|x| x.field == kxmodel::Field::Text(1) && x.text.trim().is_empty()));
                         let fix = target.map(|t| (format!("AKS {} an {} schreiben", a.prefix(sep), tag(d)), vec![TextFix { page: t.page, obj: t.obj, text: a.prefix(sep) }]));
                         out.push(mk(Severity::Info, ChanKind::DeviceWithoutAks, format!("{}: angeschlossen ist {}, es hat keine AKS – „{token}“ ungeprüft", chan_name(i), tag(d)), fix));
                         continue;
@@ -476,7 +476,7 @@ impl Session {
         let mut out = Vec::new();
         for (num, _) in self.page_list() {
             let Some(doc) = self.doc(num) else { continue };
-            for (i, obj) in doc.objects.iter().enumerate() {
+            for (i, obj) in doc.ids().into_iter().map(kxmodel::ElementId::from_u32).zip(&doc.objects) {
                 if obj.raw_kind() != "Text" || obj.raw_int("sym").is_some_and(|s| s > 0) {
                     continue;
                 }
@@ -502,7 +502,7 @@ impl Session {
     pub fn apply_text_fixes(&mut self, fixes: &[TextFix]) -> usize {
         let mut n = 0;
         for f in fixes {
-            if self.doc(f.page).and_then(|d| d.objects.get(f.obj)).is_some() {
+            if self.doc(f.page).and_then(|d| d.obj(f.obj)).is_some() {
                 self.set_object_text(f.page, f.obj, &f.text);
                 n += 1;
             }
@@ -526,8 +526,8 @@ impl Session {
 #[derive(Clone, Debug, Default)]
 pub struct ChanBaseline {
     seen: HashSet<(i64, ChanKind, Option<String>, Option<String>)>,
-    tokens: HashMap<i64, Option<String>>,
-    devices: HashMap<i64, String>,
+    tokens: HashMap<kxmodel::PlacementId, Option<String>>,
+    devices: HashMap<kxmodel::PlacementId, String>,
 }
 
 impl ChanBaseline {

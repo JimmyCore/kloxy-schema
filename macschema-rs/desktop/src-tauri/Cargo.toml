@@ -18,6 +18,7 @@ serde_json = "1"
 msformat = { path = "../../crates/msformat" }
 msproject = { path = "../../crates/msproject" }
 mscore = { path = "../../crates/mscore" }
+kxmodel = { path = "../../crates/kxmodel", features = ["serde"] }
 msplc = { path = "../../crates/msplc" }
 cpal = "0.18.2"
 webbrowser = "1"

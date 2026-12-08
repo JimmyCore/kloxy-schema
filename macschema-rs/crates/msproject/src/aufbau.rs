@@ -12,7 +12,7 @@
 //! Höhen sind Abstände vom unteren Rand des Zeichenrahmens (Einfügepunkt der Symbole), damit sie für jedes Blatt mit
 //! demselben Formular gelten.
 
-use kxmodel::{Class, KindCode, Role};
+use kxmodel::{Class, Role};
 use msformat::doc::{Doc, PageHeader};
 use msformat::model;
 use msformat::session::Session;
@@ -63,26 +63,26 @@ impl Band {
     /// Band einer Symbolart (`kind` des Symbols, z. B. `MGer_M`); `None`: die Art hat keine feste Höhe (Kontakte,
     /// Kästen, Verweise).
     pub fn of_kind(kind: &str) -> Option<Band> {
-        Band::of_code(&KindCode::parse(kind))
+        let c = model::KindCode::parse(kind);
+        Band::of(c.class(), c.role)
     }
 
-    /// Band eines Geräts nach seiner Symbolart: Klemmen und Kabel in jeder Rolle, SPS-Kanäle als Darstellung (`LAbb_inp`,
-    /// `LAbb_out`), Schutz, Schütze und Feldgeräte nur als Haupt- oder Teilsymbol (nicht ihre Darstellungen anderswo).
-    pub fn of_code(c: &KindCode) -> Option<Band> {
-        let (f, l) = (c.family.as_str(), c.letter.as_str());
-        match (f, l) {
-            ("Kle", "X") => return Some(Band::Terminals),
-            ("Kab", "W") => return Some(Band::Cable),
-            ("Abb", "inp") | ("Abb", "out") if c.role == Role::Linked => return Some(Band::Plc),
+    /// Band eines Geräts nach Klasse und Rolle: Klemmen und Kabel in jeder Rolle, SPS-Kanäle als Darstellung, Schutz,
+    /// Schütze und Feldgeräte nur als Haupt- oder Teilsymbol (nicht ihre Darstellungen anderswo).
+    pub fn of(class: Class, role: Role) -> Option<Band> {
+        match class {
+            Class::Terminal => return Some(Band::Terminals),
+            Class::Cable => return Some(Band::Cable),
+            Class::PlcChannel if role == Role::Linked => return Some(Band::Plc),
             _ => {}
         }
-        if !matches!(c.role, Role::Main | Role::Part) {
+        if !matches!(role, Role::Main | Role::Part) {
             return None;
         }
-        match (f, l) {
-            ("Ger", "F") | ("Kon", "Q") | ("Kon", "F") => Some(Band::Protect),
-            ("Kon", "K") => Some(Band::Switch),
-            ("Ger", "M" | "B" | "Y" | "E" | "R") => Some(Band::Field),
+        match class {
+            Class::Protection => Some(Band::Protect),
+            Class::Coil => Some(Band::Switch),
+            Class::Field(_) => Some(Band::Field),
             _ => None,
         }
     }
@@ -328,7 +328,7 @@ fn sample(doc: &Doc, h: &PageHeader) -> Vec<(Band, f64)> {
     let mut out = Vec::new();
     let base = h.frame[1];
     for d in &model::sheet(doc).devices {
-        let Some(band) = Band::of_code(&d.code) else { continue };
+        let Some(band) = Band::of(d.class, d.role) else { continue };
         let p = d.at;
         // nur was im Zeichenrahmen liegt (Legenden und Abgelegtes daneben zählen nicht)
         if p[1] < base - 0.5 || p[1] > base + h.frame[3] + 0.5 {
@@ -487,7 +487,7 @@ pub fn page_state(doc: &Doc) -> String {
     let mut strips: Vec<String> = Vec::new();
     for d in &model::sheet(doc).devices {
         // Verweise der Schienen am Rand belegen keinen Pfad
-        if d.code.family == "Abb" && matches!(d.code.letter.as_str(), "prv" | "nxt") {
+        if d.class == Class::Break {
             continue;
         }
         let i = ((d.at[0] - h.zero[0]) / pw).floor() as i64;
@@ -495,7 +495,7 @@ pub fn page_state(doc: &Doc) -> String {
             used[i as usize] = true;
         }
         devices += 1;
-        if d.class == Class::Terminal && d.code.role == Role::Main {
+        if d.class == Class::Terminal && d.role == Role::Main {
             let t = d.tag();
             if !t.is_empty() && !strips.contains(&t) {
                 strips.push(t);
@@ -534,9 +534,9 @@ pub fn page_state(doc: &Doc) -> String {
     s
 }
 
-/// Symbole (ab Objekt `from`), die nicht auf der Höhe ihrer Art liegen: (Handle, Meldung). Für das Prüfen eines
-/// Vorschlags: `from` = erstes neues Objekt.
-pub fn check(aufbau: &Aufbau, doc: &Doc, from: usize) -> Vec<(usize, String)> {
+/// Geräte (ab Kennung `from`), die nicht auf der Höhe ihrer Art liegen: (Kennung, Meldung). Für das Prüfen eines
+/// Vorschlags: `from` = kleinste neue Kennung (`Tx::new_from`).
+pub fn check(aufbau: &Aufbau, doc: &Doc, from: kxmodel::ElementId) -> Vec<(kxmodel::ElementId, String)> {
     let h = doc.header();
     if h.frame[3] <= 200.0 {
         return Vec::new();
@@ -544,8 +544,9 @@ pub fn check(aufbau: &Aufbau, doc: &Doc, from: usize) -> Vec<(usize, String)> {
     let rows: Vec<f64> = crate::feldabgang::terminal_rows(doc).into_iter().filter(|r| r.1.len() >= 2).map(|r| r.0).collect();
     let page = aufbau.for_page(doc);
     let mut out = Vec::new();
-    for d in model::sheet(doc).devices.iter().filter(|d| d.first >= from) {
-        let Some(band) = Band::of_code(&d.code) else { continue };
+    let m = model::sheet(doc);
+    for d in m.devices.iter().filter(|d| d.id >= from) {
+        let Some(band) = Band::of(d.class, d.role) else { continue };
         if band == Band::Rails {
             continue;
         }
@@ -554,7 +555,7 @@ pub fn check(aufbau: &Aufbau, doc: &Doc, from: usize) -> Vec<(usize, String)> {
         let ok = (p[1] - want).abs() < 0.5 || (band == Band::Terminals && rows.iter().any(|r| (r - p[1]).abs() < 0.5));
         if !ok {
             let tag = Some(d.tag()).filter(|t| !t.is_empty()).unwrap_or_else(|| "ohne Kennzeichen".into());
-            out.push((d.first, format!("Blattaufbau, {}: {tag} liegt auf y {:.0}, richtig ist y {:.0}", band.name(), p[1], want)));
+            out.push((d.id, format!("Blattaufbau, {}: {tag} liegt auf y {:.0}, richtig ist y {:.0}", band.name(), p[1], want)));
         }
     }
     out
@@ -571,7 +572,7 @@ pub fn deviations(aufbau: &Aufbau, doc: &Doc) -> Option<String> {
     let page = aufbau.for_page(doc);
     let mut by: BTreeMap<Band, Vec<f64>> = BTreeMap::new();
     for d in &model::sheet(doc).devices {
-        let Some(band) = Band::of_code(&d.code) else { continue };
+        let Some(band) = Band::of(d.class, d.role) else { continue };
         let p = d.at;
         if p[1] < h.frame[1] || p[1] > h.frame[1] + h.frame[3] {
             continue;

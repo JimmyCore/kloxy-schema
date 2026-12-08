@@ -12,7 +12,9 @@ const FAR: P = [6000.0, 6000.0];
 
 fn open_sample() -> Workspace {
     let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/Schema_A3.ewf");
-    Workspace::open(&p)
+    let mut w = Workspace::open(&p);
+    super::big_test_page(&mut w, PAGE);
+    w
 }
 
 fn ev(kind: &str, x: f64, y: f64, alt: bool) -> InputEv {
@@ -359,9 +361,9 @@ fn a_locked_wire_is_neither_offered_nor_cut() {
     let (wi, raw) = wire_through_pins(&mut w, at0, 0.0);
     let whole = line(&w, wi);
     let doc = w.session.as_ref().unwrap().doc(PAGE).unwrap();
-    assert_eq!(w.locks.set(PAGE, doc, &[wi], true), 1);
+    assert_eq!(w.locks.set(PAGE, doc, &[w.id_at(PAGE, wi)], true), 1);
     w.touch(PAGE);
-    assert!(w.locked_set(PAGE).contains(&wi));
+    assert!(w.locked_set(PAGE).contains(&w.id_at(PAGE, wi)));
     let n0 = count(&w);
     let plan = w.input(ev("move", raw[0], raw[1], false)).place_plan.expect("Plan");
     assert!(!plan.bind && plan.wires.is_empty() && plan.gaps.is_empty(), "gesperrt: nichts wird eingebunden: {plan:?}");
@@ -370,7 +372,7 @@ fn a_locked_wire_is_neither_offered_nor_cut() {
     assert!(out.committed.is_some(), "{}", out.message);
     assert_eq!(line(&w, wi), whole, "die gesperrte Leitung bleibt ganz");
     assert!(lines(&w).iter().filter(|(i, _)| *i >= n0).count() == 0, "kein zweites Stück");
-    assert!(w.locks_intact(PAGE), "die Sperre findet ihre Leitung noch");
+    assert!(w.locked_set(PAGE).contains(&w.id_at(PAGE, wi)), "die Sperre findet ihre Leitung noch");
     assert!(!out.message.contains("eingebunden"), "{}", out.message);
 }
 
@@ -466,7 +468,10 @@ fn click_on_a_bound_device_near_its_pin_selects_the_device() {
     let doc_kind = |w: &Workspace, i: usize| w.session.as_ref().unwrap().doc(PAGE).unwrap().objects[i].raw_kind();
     let hit_dev = {
         let items = w.page_items(PAGE);
-        items.iter().any(|it| it.obj.is_some_and(|o| o >= n0) && matches!(it.prim, msformat::draw::Prim::Path { .. }) && crate::base::geometry::prim_dist(&it.prim, p) <= 2.0 + 1e-9)
+        let m = w.session.as_ref().unwrap().model(PAGE).unwrap();
+        items
+            .iter()
+            .any(|it| it.obj.and_then(|o| m.pos_of(o)).is_some_and(|o| o >= n0) && matches!(it.prim, msformat::draw::Prim::Path { .. }) && crate::base::geometry::prim_dist(&it.prim, p) <= 2.0 + 1e-9)
     };
     if !hit_dev {
         eprintln!("das Symbol zeichnet an dieser Stelle nichts – Test übersprungen");
@@ -475,5 +480,5 @@ fn click_on_a_bound_device_near_its_pin_selects_the_device() {
     w.input(ev("down", p[0], p[1], false));
     w.input(ev("up", p[0], p[1], false));
     assert!(!w.selection.is_empty(), "etwas gewählt");
-    assert!(w.selection.iter().all(|i| *i >= n0 && doc_kind(&w, *i) != "Line"), "das Gerät, keine Leitung: {:?}", w.selection.iter().map(|i| doc_kind(&w, *i)).collect::<Vec<_>>());
+    assert!(w.sel().iter().all(|i| *i >= n0 && doc_kind(&w, *i) != "Line"), "das Gerät, keine Leitung: {:?}", w.sel().iter().map(|i| doc_kind(&w, *i)).collect::<Vec<_>>());
 }

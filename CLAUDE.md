@@ -27,6 +27,10 @@ der Engine in `docs/kloxy-engine-plan.md`. Mit dem Nutzer Deutsch (Schweiz, ohne
 - Tests: fehlende Testdaten sind ein Fehler, nicht still überspringen; Rasterproben und «alle Blätter» heissen
   `tief_…` mit `#[ignore = "tief: …"]`; ein Test über 5 s ist entweder Fach (dann schneller machen) oder eine tiefe
   Probe. Vor einem neuen Test im Bereich suchen, ob es schon einen gibt.
+- Testhilfe `kxtest` (dev-dependency): `kxtest::Projekt::mehrzweckhalle(tag)` als Arbeitskopie (als `_p` halten),
+  `kxtest::vendor(…)` bricht laut ab, wenn Daten fehlen. Eigener Firmenordner nur mit
+  `mscore::projdata::CompanyDirHere::enter(ordner)`, nie `set_company_dir` in Tests. Die Sperrklinke
+  `kxtest/tests/sperrklinke.rs` zählt stille Überspringer und eigene `copy_dir`: angefasste Testdateien umstellen.
 - Tests und Proben laufen nie mit dem echten `APPDATA` des Nutzers (check.ps1 setzt ein leeres Profil). Eine laufende
   App zum Testen bekommt eigenes `APPDATA` und `WEBVIEW2_USER_DATA_FOLDER`.
 - Messlatte der KI (Etappe E0): `tools\messlatte.ps1` führt feste Aufträge mit echtem Modell aus und schreibt Runden,
@@ -37,10 +41,40 @@ der Engine in `docs/kloxy-engine-plan.md`. Mit dem Nutzer Deutsch (Schweiz, ohne
 - Abhängigkeiten zeigen nur nach unten (`ARCHITEKTUR.md`). `msformat` bleibt byte-genau kompatibel mit EWF.
 - **Fachlogik liest das Modell, nicht die Rohzeilen** (Etappe E1): `session.model(page)` (zwischengespeichert) oder
   `msformat::model::sheet(doc)` liefert ein `kxmodel::Sheet` mit Geräten (Klasse, Anschlüsse, Texte), Leitungen,
-  Verbindungspunkten, freien Texten, Formular und `what(obj)` je Objekt. Die Rohzugriffe auf ein EWF-Objekt heissen
-  `raw_get`, `raw_nums`, `raw_int`, `raw_kind`, `raw_set_nums` und gehören nach `msformat`. Ausserhalb zählt sie
-  `msformat/tests/raw_access.rs` (Sperrklinke): Die Zahl darf nur sinken, keine neuen. Fehlt dem Modell etwas, das
-  Modell ergänzen (`kxmodel`, `msformat/src/model.rs`).
+  Verbindungspunkten, freien Texten, Listen, Formular und `what(obj)` je Objekt. Die Rohzugriffe auf ein EWF-Objekt
+  heissen `raw_get`, `raw_nums`, `raw_int`, `raw_kind`, `raw_set_nums` und gehören nach `msformat`; ausserhalb sind
+  sie verboten (`msformat/tests/raw_access.rs`). Fehlt dem Modell etwas, das Modell ergänzen (`kxmodel`,
+  `msformat/src/model.rs`). Ebendort zwei Zahlen, die nur sinken dürfen: Umrechnungen Listenplatz/Kennung (`eid(m)`,
+  `slot_in(m)`, `sym()`, `dev()`, `slot_of_handle`, `handle_at`) und EWF-Begriffe ausserhalb `msformat` (`KindCode`,
+  `kind_name`, `field_kind` …).
+- **Kennungen sind fest, Plätze nicht** (Etappe E2): Eine `ElementId` bleibt dem Element, solange das Blatt offen ist,
+  auch wenn davor gelöscht oder eingefügt wird; der Platz in der Objektliste verschiebt sich. Neue Werkzeuge führen
+  Kennungen, Handles der KI sind Kennungen (`msformat::model::handle`, `from_handle`). Zeichenreihenfolge über
+  `Sheet::pos_of`, nie über die Ordnung der Kennungen. Die Auswahl (`Workspace::selection`) hält Kennungen: setzen mit
+  `select_ids`, lesen mit `sel_ids()` (`select`/`sel()` mit Plätzen nur in Tests). Schreibwege der `Session` nehmen
+  `ElementId`; `place_symbol`, `paste`, `swap_symbol` und alle `add_…` liefern die Kennungen des Neuen, `next_id` und
+  `added_since` sagen, was ein Ablauf neu gesetzt hat. Die Fassungen `…_slots` gibt es nur noch für Tests und sie zählen
+  in der Sperrklinke; auch Netze, Befunde und Leitungspläne (`WireEdit`) führen Kennungen. Was zur Oberfläche geht (Zeichnung, Auswahl, Befunde, Treffer),
+  sind Kennungen; die Oberfläche schickt sie unverändert zurück (`obj=`, `ids=`, `objekt=`, gelesen mit `obj_of`).
+- **Was eine Änderung getan hat, sagen Operationen** (Etappe E2.3): `kxmodel::op` (`Op`, `Change`, `diff`, `count`,
+  `lines`) und `msformat::session::Tx` (`Session::begin`, `changes`, `new_from`, `rollback`). Nichts zählt Neues,
+  Gelöschtes oder Geändertes selbst mit und nichts erkennt Neues an Plätzen; der Vorschlag der KI ist eine offene `Tx`.
+  Rückgängig-Schritte halten `msformat::session::Delta` (nur was sich geändert hat, nach Kennungen); ein neuer Weg,
+  den Stand der Sitzung zu ändern, muss in `Snapshot` und `Delta` vorkommen, sonst nimmt Rückgängig ihn nicht mit.
+- **Regeln an einer Stelle** (Etappe E2.3c-2): `msproject::rules::check` vergleicht nach jedem Schritt den Stand davor
+  (`msformat::session::Before`) mit dem jetzigen und lehnt mit einer Fachmeldung ab. Die Maus prüft über
+  `exec_arg`/`input` (`Workspace::rule_guard`, `enforce`, nur wenn ein neuer Schritt entstand), die KI je Werkzeug in
+  `run_logged`; der ganze Schritt geht zurück. Eine neue Regel gehört dorthin, nicht in einzelne Werkzeuge.
+- **Vorschlag neben der Arbeit des Nutzers** (Etappe E2.3c-3): Der Vorschlag hält je Werkzeug der KI ein `Delta`
+  (`Proposal::ai`, aufgezeichnet in `run_logged`; der Schritt des Nutzers pausiert darum, `pause_step`/`resume_step`).
+  `Delta::revert`/`apply` führen zusammen (`msformat::session::merge`): nur die eigene Änderung, was ein anderer seither
+  tat, bleibt; was beide änderten, bleibt wie jetzt und wird gezählt. Verwerfen und Rückgängig laufen so. Bei offenem
+  Vorschlag warten nur Speichern und Befehle für das ganze Projekt (`PROJECT_WIDE` in `commands.rs`).
+- **Leiter sind Elemente** (Etappe E2.4, Regel M4): `Sheet::conductors` (Stücke, Verlauf, Enden `kxmodel::End`:
+  Anschluss, Verbindungspunkt, Durchgang, Stoss, auf Leitung ohne Punkt, frei) und `Sheet::nets` (`net_of`,
+  `conductor_of`, `conductors_at`). Bei EWF liest `msformat::session::nets::conductors` sie aus der Geometrie, nach
+  denselben Regeln wie die Netze; `msformat/tests/conductors.rs` vergleicht beide. Was eine Leitung verbindet, aus den
+  Enden lesen, nicht aus Abständen zwischen Punkten.
 - Ein Blatt nur über `doc_mut` oder `msformat::doc::edit_doc` ändern (zählt den Stand für den Zwischenspeicher weiter).
 - Typen statt Text: keine neuen Argumente als `schlüssel=wert`, keine Objektart als Zeichenkette.
 - Eine Logik je Funktion: Menübefehl, Agenten-Werkzeug und Typical rufen denselben Code.

@@ -222,7 +222,7 @@ impl Session {
     }
 
     /// Saves objects of a page as company macro (standalone `.ewd`).
-    pub fn save_macro(&self, num: i64, idx: &[usize], path: &Path) -> std::io::Result<usize> {
+    pub fn save_macro(&self, num: i64, idx: &[kxmodel::ElementId], path: &Path) -> std::io::Result<usize> {
         let clip = self.copy(num, idx).ok_or_else(|| std::io::Error::other("nichts ausgewählt"))?;
         let doc = self.doc(num).ok_or_else(|| std::io::Error::other("Blatt nicht geladen"))?;
         let mut m: Doc = doc.clone();

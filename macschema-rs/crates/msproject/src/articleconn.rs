@@ -6,6 +6,7 @@
 //! the labels of the rest; a device with fewer pins takes the first terminals. The result says
 //! which of both happened, so that the person sees a symbol that does not fit the article.
 
+use kxmodel::PlacementId;
 use mscatalog::{Catalog, Connection, Product, Status};
 use msformat::session::Session;
 
@@ -50,24 +51,16 @@ impl Applied {
     }
 }
 
-/// The group (object range) of the device with this symbol number on a page.
-fn device_group(s: &Session, page: i64, sym: i64) -> Option<(usize, usize)> {
-    let doc = s.doc(page)?;
-    doc.groups().into_iter().find(|(a, b)| doc.objects[*a..=*b].iter().any(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(sym)))
-}
-
-/// Object indices of the pins (`sAns`) of a device, in the order of the symbol.
-pub fn pins_of(s: &Session, page: i64, sym: i64) -> Vec<usize> {
-    let (Some(doc), Some((a, b))) = (s.doc(page), device_group(s, page, sym)) else { return vec![] };
-    (a..=b).filter(|i| doc.objects[*i].raw_kind() == "sAns").collect()
+/// The pins (`sAns`) of a device, in the order of the symbol.
+pub fn pins_of(s: &Session, page: i64, sym: PlacementId) -> Vec<kxmodel::ElementId> {
+    s.device_pins(page, sym)
 }
 
 /// Sets the article type of a device and writes the terminal labels of the article on its pins.
 /// One call changes the session only; the caller takes the undo point before.
-pub fn apply(s: &mut Session, page: i64, sym: i64, product: &Product) -> Applied {
+pub fn apply(s: &mut Session, page: i64, sym: PlacementId, product: &Product) -> Applied {
     let mut out = Applied::default();
-    let Some((a, b)) = device_group(s, page, sym) else { return out };
-    let Some(symb) = s.doc(page).and_then(|d| (a..=b).find(|i| d.objects[*i].raw_kind() == "Symb")) else { return out };
+    let Some(symb) = s.device_symbol(page, sym) else { return out };
     out.found = true;
     s.set_device_type(page, symb, product.typ.trim());
     let pins = pins_of(s, page, sym);
@@ -250,32 +243,30 @@ pub fn plan(old: Option<&Product>, old_typ: &str, new: &Product, pins_now: &[Str
 }
 
 /// Labels of the pins of a device, in the order of the symbol.
-pub fn pin_texts(s: &Session, page: i64, sym: i64) -> Vec<String> {
+pub fn pin_texts(s: &Session, page: i64, sym: PlacementId) -> Vec<String> {
     let Some(doc) = s.doc(page) else { return vec![] };
-    pins_of(s, page, sym).iter().map(|i| doc.objects[*i].text().unwrap_or_default()).collect()
+    pins_of(s, page, sym).iter().map(|i| doc.obj(*i).and_then(|o| o.text()).unwrap_or_default()).collect()
 }
 
 /// The article type of a device (`typ` of its symbol), empty if it has none.
-pub fn typ_of(s: &Session, page: i64, sym: i64) -> String {
-    let (Some(doc), Some((a, b))) = (s.doc(page), device_group(s, page, sym)) else { return String::new() };
-    doc.objects[a..=b].iter().find(|o| o.raw_kind() == "Symb").and_then(|o| o.raw_get("typ")).map(|t| t.trim().to_string()).unwrap_or_default()
+pub fn typ_of(s: &Session, page: i64, sym: PlacementId) -> String {
+    s.model(page).and_then(|m| m.placement(sym).map(|d| d.article.clone())).unwrap_or_default()
 }
 
 /// The library symbol id of a device (`ETR016`).
-pub fn sign_of(s: &Session, sym: i64) -> String {
-    s.project().and_then(|p| p.sym(sym)).and_then(|r| r.get_str("sign")).map(|v| v.trim().to_string()).unwrap_or_default()
+pub fn sign_of(s: &Session, sym: PlacementId) -> String {
+    s.devices().placement(sym).map(|p| p.symbol.clone()).unwrap_or_default()
 }
 
 /// Swaps the article of a device: with `new_symbol` the device first gets that library symbol
 /// ("Symbol tauschen": tag, place, article texts and wires stay), then the article and its terminal
 /// labels are written. The caller takes the undo point before. The device keeps its symbol number.
-pub fn swap(s: &mut Session, page: i64, sym: i64, new: &Product, new_symbol: Option<&msformat::library::SymbolFile>) -> Result<Applied, String> {
+pub fn swap(s: &mut Session, page: i64, sym: PlacementId, new: &Product, new_symbol: Option<&msformat::library::SymbolFile>) -> Result<Applied, String> {
     let mut sym = sym;
     if let Some(f) = new_symbol {
-        let (a, b) = device_group(s, page, sym).ok_or("Gerät nicht gefunden.")?;
-        let idx = s.doc(page).and_then(|d| (a..=b).find(|i| d.objects[*i].raw_kind() == "Symb")).ok_or("Gerät ohne Symbol.")?;
-        let r = s.swap_symbol(page, idx, f)?;
-        sym = s.doc(page).and_then(|d| r.clone().find_map(|i| (d.objects[i].raw_kind() == "Symb").then(|| d.objects[i].raw_int("sym")).flatten())).unwrap_or(sym);
+        let id = s.device_symbol(page, sym).ok_or("Gerät nicht gefunden.")?;
+        let r = s.swap_symbol(page, id, f)?;
+        sym = r.first().and_then(|i| s.placement_of_object(page, *i)).unwrap_or(sym);
     }
     Ok(apply(s, page, sym, new))
 }

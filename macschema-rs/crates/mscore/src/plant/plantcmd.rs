@@ -137,7 +137,7 @@ pub fn typical_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let table = MediaTable::load(&crate::base::settings::media_dir());
     let tpl = princ_templates().into_iter().next().unwrap_or_else(typical::default_template);
     let name = t.name;
-    let mut placed: Option<std::ops::Range<usize>> = None;
+    let mut placed: Option<Vec<kxmodel::ElementId>> = None;
     let r = plant_edit(w, |s, m| {
         let p = typical::place(s, page, origin, &t, &anlage, m, &cat, &table, &tpl).map_err(crate::plant::principle::dirty)?;
         let msg = format!("{name} eingefügt: {} Rohre, Aggregate {}.", p.pipes, p.aggregates.join(", "));
@@ -145,9 +145,8 @@ pub fn typical_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         Ok((msg, Touch::Pages(vec![page])))
     });
     if r.ok {
-        if let Some(range) = placed {
-            w.selection = range.collect();
-            w.sel_page = page;
+        if let Some(ids) = placed {
+            w.select_ids(page, ids);
         }
         return out(w, true, r.message, r.changed);
     }

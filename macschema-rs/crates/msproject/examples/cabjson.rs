@@ -31,6 +31,7 @@ fn main() {
                 .collect()
         })
         .unwrap_or_default();
+    let devices = s.devices();
     let mut out = Vec::new();
     for n in &pages {
         for g in s.cabinet_geometry(*n) {
@@ -38,9 +39,9 @@ fn main() {
                 .devices
                 .iter()
                 .map(|d| {
-                    let sym = p.sym(d.sym);
-                    let typ = sym.and_then(|r| r.get_str("typ")).unwrap_or_default().trim().to_string();
-                    let name = sym.and_then(|r| r.get_str("name")).unwrap_or_default().trim().to_string();
+                    let info = devices.placement(d.sym);
+                    let typ = info.map(|i| i.article.clone()).unwrap_or_default();
+                    let name = info.map(|i| i.name.clone()).unwrap_or_default();
                     let t = types.iter().find(|t| t.0 == typ);
                     serde_json::json!({
                         "sym": d.sym, "master": d.master, "tag": d.tag, "rail": d.rail, "rect": d.rect,
@@ -50,11 +51,11 @@ fn main() {
                 })
                 .collect();
             // Hauptgeräte mit Massen im Artikeltyp, die in keinem Schrankbild stehen
-            let placed: std::collections::HashSet<i64> = g.devices.iter().flat_map(|d| [d.sym, d.master]).collect();
+            let placed: std::collections::HashSet<kxmodel::PlacementId> = g.devices.iter().flat_map(|d| [d.sym, d.master]).collect();
             let missing: Vec<serde_json::Value> = p
                 .symbols()
                 .filter(|r| r.get_str("kind").map(|k| k.trim().starts_with('M') && !k.contains("Kle") && !k.contains("Kab")).unwrap_or(false))
-                .filter(|r| !placed.contains(&msformat::project::rec_index(r)))
+                .filter(|r| !placed.contains(&msformat::devices::placement_id(msformat::project::rec_index(r))))
                 .filter_map(|r| {
                     let typ = r.get_str("typ").unwrap_or_default().trim().to_string();
                     let t = types.iter().find(|t| t.0 == typ && t.1.is_some())?;

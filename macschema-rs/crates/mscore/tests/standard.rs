@@ -38,7 +38,7 @@ fn company_standard_check_fix_and_edit() {
     let company = std::env::temp_dir().join(format!("mscore-std-firma-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&company);
     std::fs::create_dir_all(&company).unwrap();
-    mscore::projdata::set_company_dir(Some(company.clone()));
+    let _firma = mscore::projdata::CompanyDirHere::enter(&company);
     let mut w = Workspace::open(&work_copy("std"));
     assert!(w.is_open(), "{:?}", w.error);
 
@@ -157,6 +157,4 @@ fn company_standard_check_fix_and_edit() {
     assert!(w.proposal_open());
     let r = exec_arg(&mut w, "check.standard", Some("korrigieren"));
     assert!(!r.ok && r.message.contains("Vorschlag"), "{}", r.message);
-
-    mscore::projdata::set_company_dir(None);
 }

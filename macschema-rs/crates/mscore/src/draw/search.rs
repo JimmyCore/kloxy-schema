@@ -32,7 +32,7 @@ pub struct SearchQuery {
 #[derive(Serialize, Clone, Debug)]
 pub struct SearchHit {
     pub page: i64,
-    pub obj: usize,
+    pub obj: kxmodel::ElementId,
     pub kind: String,
     /// ganzer Text des Objekts
     pub text: String,
@@ -56,7 +56,7 @@ pub struct SearchResult {
 pub struct RenameTarget {
     /// "text" oder "tag"
     pub kind: &'static str,
-    pub idx: usize,
+    pub idx: kxmodel::ElementId,
     pub text: String,
 }
 
@@ -112,11 +112,11 @@ fn replaced(text: &str, q: &SearchQuery, repl: &str) -> Option<String> {
 }
 
 /// Treffer auf einem Blatt vor der Auswertung: Objekt, Art, Text, Beginn und Länge des Treffers, Mitte des Objekts.
-type FoundText = (usize, String, String, usize, usize, Option<[f64; 2]>);
+type FoundText = (kxmodel::ElementId, String, String, usize, usize, Option<[f64; 2]>);
 
 impl Workspace {
-    fn text_replaceable(&self, page: i64, obj: usize, kind: &str) -> bool {
-        !kind.starts_with("Feld") && !self.locked_set(page).contains(&obj) && !self.session.as_ref().and_then(|s| s.doc(page)).and_then(|d| d.objects.get(obj)).map(|o| o.is_locked()).unwrap_or(true)
+    fn text_replaceable(&self, page: i64, obj: kxmodel::ElementId, kind: &str) -> bool {
+        !kind.starts_with("Feld") && !self.locked_set(page).contains(&obj) && !self.session.as_ref().and_then(|s| s.doc(page)).and_then(|d| d.obj(obj)).map(|o| o.is_locked()).unwrap_or(true)
     }
 
     /// Trefferliste über alle Blätter (Reihenfolge: Blatt, Objekt).
@@ -133,16 +133,16 @@ impl Workspace {
             let found: Vec<FoundText> = self
                 .session
                 .as_ref()
-                .and_then(|s| s.doc(n))
-                .map(|d| {
+                .and_then(|s| Some((s.doc(n)?, s.model(n)?)))
+                .map(|(d, m)| {
                     d.objects
                         .iter()
-                        .enumerate()
-                        .filter_map(|(i, o)| {
+                        .zip(&m.order)
+                        .filter_map(|(o, &i)| {
                             let t = o.text()?;
                             let (start, len) = locate(&t, q)?;
                             let at = o.bbox().map(|b| [(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0]);
-                            Some((i, o.raw_kind(), t, start, len, at))
+                            Some((i, msformat::model::kind_name(&m, i), t, start, len, at))
                         })
                         .collect()
                 })
@@ -160,10 +160,9 @@ impl Workspace {
     }
 
     /// Objekt `obj` von `page` wählen und die Ansicht dorthin bitten.
-    fn show_hit(&mut self, page: i64, obj: usize, message: String) {
-        let b = self.session.as_ref().and_then(|s| s.doc(page)).and_then(|d| d.objects.get(obj)).and_then(|o| o.bbox());
-        self.selection = vec![obj];
-        self.sel_page = page;
+    fn show_hit(&mut self, page: i64, obj: kxmodel::ElementId, message: String) {
+        let b = self.session.as_ref().and_then(|s| s.doc(page)).and_then(|d| d.obj(obj)).and_then(|o| o.bbox());
+        self.select_ids(page, vec![obj]);
         self.goto = Some(crate::draw::xlink::Goto {
             page,
             selection: vec![obj],
@@ -177,24 +176,25 @@ impl Workspace {
 
     /// Was F2 ändert: das Kennzeichen des ersten gewählten Geräts, sonst der erste gewählte freie Text.
     pub fn rename_target(&self) -> Option<RenameTarget> {
-        let doc = self.session.as_ref()?.doc(self.sel_page)?;
+        let m = self.session.as_ref()?.model(self.sel_page)?;
         let mut text = None;
-        for &i in &self.selection {
-            let Some(o) = doc.objects.get(i) else { continue };
-            if o.raw_kind() == "sKen" {
-                return Some(RenameTarget { kind: "tag", idx: i, text: o.text().unwrap_or_default().replace('\n', " ") });
-            }
-            if text.is_none() && o.raw_kind() == "Text" && !o.is_locked() && !self.locked_set(self.sel_page).contains(&i) {
-                text = o.text().map(|t| RenameTarget { kind: "text", idx: i, text: t });
+        for i in self.sel_ids() {
+            match m.what(i) {
+                kxmodel::What::Device { dev, part: kxmodel::DevPart::Text(kxmodel::Field::Tag) } => {
+                    let t = m.devices[*dev].texts.iter().find(|t| t.id == i).map(|t| t.text.replace('\n', " ")).unwrap_or_default();
+                    return Some(RenameTarget { kind: "tag", idx: i, text: t });
+                }
+                kxmodel::What::Text(k) if text.is_none() && !self.locked_set(self.sel_page).contains(&i) => {
+                    text = m.texts.get(*k).map(|t| RenameTarget { kind: "text", idx: i, text: t.text.clone() });
+                }
+                _ => {}
             }
         }
         // ein Gerät ohne gewähltes Kennzeichenfeld: das Feld seiner Gruppe
         if text.is_none() {
-            for &i in &self.selection {
-                if let Some((a, b)) = doc.group_of(i) {
-                    if let Some(k) = (a..=b).find(|j| doc.objects[*j].raw_kind() == "sKen") {
-                        return Some(RenameTarget { kind: "tag", idx: k, text: doc.objects[k].text().unwrap_or_default().replace('\n', " ") });
-                    }
+            for i in self.sel_ids() {
+                if let Some(t) = m.device_of(i).and_then(|d| d.text(&kxmodel::Field::Tag)) {
+                    return Some(RenameTarget { kind: "tag", idx: t.id, text: t.text.replace('\n', " ") });
                 }
             }
         }
@@ -208,7 +208,7 @@ struct Args {
     query: SearchQuery,
     repl: String,
     page: Option<i64>,
-    obj: Option<usize>,
+    obj: Option<kxmodel::ElementId>,
     nr: Option<usize>,
 }
 
@@ -222,7 +222,7 @@ fn parse(arg: Option<&str>) -> Result<Args, String> {
             "gross" => a.query.case = v.trim() == "ja",
             "ganz" => a.query.whole = v.trim() == "ja",
             "seite" => a.page = Some(v.trim().parse().map_err(|_| "Ungültige Seite.".to_string())?),
-            "objekt" => a.obj = Some(v.trim().parse().map_err(|_| "Ungültiges Objekt.".to_string())?),
+            "objekt" => a.obj = Some(crate::plant::inspector::obj_of(v).ok_or_else(|| "Ungültiges Objekt.".to_string())?),
             "nr" => a.nr = Some(v.trim().parse().map_err(|_| "Ungültige Trefferzahl.".to_string())?),
             other => return Err(format!("Unbekannte Angabe „{other}“.")),
         }
@@ -238,11 +238,11 @@ pub fn find(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     };
     // genau dieser Treffer
     if let (Some(p), Some(o)) = (a.page, a.obj) {
-        let exists = w.session.as_ref().and_then(|s| s.doc(p)).and_then(|d| d.objects.get(o)).map(|o| o.text().is_some()).unwrap_or(false);
+        let exists = w.session.as_ref().and_then(|s| s.doc(p)).and_then(|d| d.obj(o)).map(|o| o.text().is_some()).unwrap_or(false);
         if !exists {
             return out(w, false, "Der Treffer gibt es nicht mehr.", vec![]);
         }
-        w.show_hit(p, o, format!("Blatt {p}, Objekt {o}"));
+        w.show_hit(p, o, format!("Blatt {p}, Objekt {}", msformat::model::handle(o)));
         return out(w, true, format!("Blatt {p}"), vec![]);
     }
     if a.query.text.is_empty() {
@@ -272,7 +272,7 @@ pub fn replace(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         return out(w, false, "Suchtext und Ersatz sind gleich.", vec![]);
     }
     // Kandidaten: ein Objekt oder alle Treffer
-    let targets: Vec<(i64, usize)> = match (a.page, a.obj) {
+    let targets: Vec<(i64, kxmodel::ElementId)> = match (a.page, a.obj) {
         (Some(p), Some(o)) => vec![(p, o)],
         _ => w.search(&a.query).hits.into_iter().filter(|h| h.replaceable).map(|h| (h.page, h.obj)).collect(),
     };
@@ -283,8 +283,8 @@ pub fn replace(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let mut count = 0;
     let mut last = None;
     for (p, o) in targets {
-        let Some(obj) = w.session.as_ref().and_then(|s| s.doc(p)).and_then(|d| d.objects.get(o)) else { continue };
-        let kind = obj.raw_kind();
+        let Some(obj) = w.session.as_ref().and_then(|s| s.doc(p)).and_then(|d| d.obj(o)) else { continue };
+        let kind = w.session.as_ref().and_then(|s| s.model(p)).map(|m| msformat::model::kind_name(&m, o)).unwrap_or_default();
         // der Text kann sich durch ein früheres Ersetzen schon geändert haben (Kennzeichen erscheinen mehrfach)
         let Some(cur) = obj.text() else { continue };
         if !w.text_replaceable(p, o, &kind) {

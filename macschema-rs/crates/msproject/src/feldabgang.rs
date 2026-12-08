@@ -159,8 +159,8 @@ pub struct FieldSyms<'a> {
 /// Was gesetzt wurde.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Placed {
-    /// Objekte des Abgangs auf dem Blatt (von … bis, ohne Ende)
-    pub range: std::ops::Range<usize>,
+    /// Objekte des Abgangs auf dem Blatt, in Zeichenreihenfolge
+    pub objects: Vec<kxmodel::ElementId>,
     pub device_tag: String,
     pub cable_tag: String,
     /// Klemmenleiste und Nummern der Klemmen, von links nach rechts
@@ -168,16 +168,17 @@ pub struct Placed {
     pub terminals: Vec<String>,
 }
 
-/// Das Gerät, das an Objekt `start` beginnt (eben gesetzt), aus dem Modell des Blatts.
-fn placed(doc: &Doc, r: &std::ops::Range<usize>) -> Option<kxmodel::Device> {
-    msformat::model::sheet(doc).devices.into_iter().find(|d| d.first == r.start)
+/// Das eben gesetzte Gerät (Objekte `r`) aus dem Modell des Blatts.
+fn placed(doc: &Doc, r: &[kxmodel::ElementId]) -> Option<kxmodel::Placement> {
+    let m = msformat::model::sheet(doc);
+    m.devices.iter().find(|d| r.first() == Some(&d.id)).cloned()
 }
 
-fn tag_in(doc: &Doc, r: &std::ops::Range<usize>) -> String {
+fn tag_in(doc: &Doc, r: &[kxmodel::ElementId]) -> String {
     placed(doc, r).map(|d| d.tag()).unwrap_or_default()
 }
 
-fn pin_in(doc: &Doc, r: &std::ops::Range<usize>) -> String {
+fn pin_in(doc: &Doc, r: &[kxmodel::ElementId]) -> String {
     placed(doc, r).and_then(|d| d.pins.first().map(|p| p.name.clone())).unwrap_or_default()
 }
 
@@ -186,7 +187,7 @@ fn pin_in(doc: &Doc, r: &std::ops::Range<usize>) -> String {
 /// Leistenkennzeichen des Blatts). `names`: Anschlussname je Ader, PE und N bekommen eigene Klemmen. `new_strip`: der Abgang
 /// beginnt eine eigene Leiste mit Klemme 1 (Kennzeichnung nach Pfad: eine Leiste je Pfad wie `-260X1` im Referenzprojekt).
 pub fn place(s: &mut Session, page: i64, pl: &Plan, names: &[String], y: &FieldSyms, auto_dots: bool, new_strip: bool) -> Placed {
-    let start = s.doc(page).map(|d| d.objects.len()).unwrap_or(0);
+    let from = s.next_id(page);
     let mut new = Vec::new();
     for (a, b) in &pl.wires {
         new.extend(s.add_line(page, *a, *b, &msformat::session::default_line_style()));
@@ -204,8 +205,8 @@ pub fn place(s: &mut Session, page: i64, pl: &Plan, names: &[String], y: &FieldS
     }
     let ken = master.clone().and_then(|r| {
         let d = s.doc(page)?;
-        let sym_id = placed(d, &r)?.sym?;
-        s.project()?.sym(sym_id)?.get_str("ken")?.trim().parse::<i64>().ok()
+        let sym_id = placed(d, &r)?.placement?;
+        s.devices().placement(sym_id)?.device
     });
     if let Some(k) = ken {
         let _ = s.number_terminals("Kab_W", Some(k), 1, false, "");
@@ -234,8 +235,7 @@ pub fn place(s: &mut Session, page: i64, pl: &Plan, names: &[String], y: &FieldS
             }
         }
     }
-    let end = s.doc(page).map(|d| d.objects.len()).unwrap_or(start);
-    out.range = start..end;
+    out.objects = s.added_since(page, from);
     if let Some(d) = s.doc(page) {
         if let Some(r) = &dev_range {
             out.device_tag = tag_in(d, r);
@@ -262,12 +262,15 @@ pub fn layout_of(doc: &Doc) -> Option<(f64, Option<Bands>)> {
     let mut cab: Vec<f64> = Vec::new();
     let mut dev: Vec<f64> = Vec::new();
     for x in &xs {
-        let below = |want: &dyn Fn(&kxmodel::KindCode) -> bool| {
-            m.devices.iter().filter(|d| want(&d.code) && (d.at[0] - x).abs() < 0.5 && d.at[1] < k - 0.5 && d.at[1] > k - 400.0).map(|d| k - d.at[1]).fold(f64::MAX, f64::min)
+        let below = |want: &dyn Fn(&kxmodel::Placement) -> bool| {
+            m.devices.iter().filter(|d| want(d) && (d.at[0] - x).abs() < 0.5 && d.at[1] < k - 0.5 && d.at[1] > k - 400.0).map(|d| k - d.at[1]).fold(f64::MAX, f64::min)
         };
-        let c = below(&|c| c.family == "Kab" && c.letter == "W");
+        let c = below(&|d| d.class == kxmodel::Class::Cable);
         // Feldgerät: Gerät (ausser Schutz) oder Schaltgerät als Hauptsymbol, oder ein Kasten als Darstellung
-        let d = below(&|c| (c.role == Role::Main && ((c.family == "Ger" && c.letter != "F") || c.family == "Kon")) || (c.role == Role::Linked && c.family == "Ger"));
+        let d = below(&|d| {
+            use kxmodel::Class;
+            (d.role == Role::Main && matches!(d.class, Class::Field(_) | Class::Equipment | Class::Coil | Class::Switch)) || (d.role == Role::Linked && d.class == Class::Equipment)
+        });
         if c < f64::MAX {
             cab.push(c);
         }
@@ -334,11 +337,11 @@ pub fn snap_line(doc: &Doc, near: P) -> f64 {
 #[derive(Clone, Debug, PartialEq)]
 pub struct BandFinding {
     /// Symb-Objekte der Kabelteile (zum Auswählen)
-    pub objs: Vec<usize>,
+    pub objs: Vec<kxmodel::ElementId>,
     pub at: P,
     pub text: String,
-    /// Verschiebungen: (Gruppenanfang, Versatz)
-    pub moves: Vec<(usize, P)>,
+    /// Verschiebungen: (Gerät, Versatz)
+    pub moves: Vec<(kxmodel::ElementId, P)>,
 }
 
 /// Mehradrige Kabel unter den Klemmen: Kabelteile (`…Kab_W`) einer Höhe, die im Abstand von höchstens
@@ -349,16 +352,16 @@ pub fn check_bands(doc: &Doc, b: &Bands) -> Vec<BandFinding> {
     let rows = terminal_rows(doc);
     // Kabelteile nach Höhe, dann nach x zu Gruppen zusammenhängender Teile
     let m = msformat::model::sheet(doc);
-    let mut parts: Vec<(f64, f64, usize, usize)> = m.devices.iter().filter(|d| d.code.family == "Kab" && d.code.letter == "W").map(|d| (d.at[1], d.at[0], d.first, d.symbol)).collect();
+    let mut parts: Vec<(f64, f64, kxmodel::ElementId, kxmodel::ElementId)> = m.devices.iter().filter(|d| d.class == kxmodel::Class::Cable).map(|d| (d.at[1], d.at[0], d.id, d.symbol)).collect();
     parts.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.total_cmp(&b.1)));
-    let mut clusters: Vec<Vec<(f64, f64, usize, usize)>> = Vec::new();
+    let mut clusters: Vec<Vec<(f64, f64, kxmodel::ElementId, kxmodel::ElementId)>> = Vec::new();
     for p in parts {
         match clusters.last_mut() {
             Some(c) if (c[0].0 - p.0).abs() < 0.5 && p.1 - c.last().unwrap().1 <= 20.5 => c.push(p),
             _ => clusters.push(vec![p]),
         }
     }
-    type RowCables = (f64, Vec<(usize, usize, f64)>);
+    type RowCables = (f64, Vec<(kxmodel::ElementId, kxmodel::ElementId, f64)>);
     let mut by_row: Vec<RowCables> = Vec::new();
     for c in clusters.into_iter().filter(|c| c.len() >= 3) {
         let cy = c[0].0;
@@ -445,12 +448,11 @@ mod tests {
         let mut s = Session::open(&dir).unwrap();
         s.ensure_loaded(11).unwrap();
         // das Kabel -W2 (Teile bei x 320 … 380, y 414) um 10 pt nach unten schieben
-        let ids: Vec<usize> = msformat::model::sheet(s.doc(11).unwrap()).of_class(kxmodel::Class::Cable).filter(|d| d.at[0] < 400.0).map(|d| d.first).collect();
-        assert_eq!(ids.len(), 4, "Kabel und drei Adern");
-        for a in ids {
-            let (a, z) = s.doc(11).unwrap().group_of(a).unwrap();
-            let all: Vec<usize> = (a..=z).collect();
-            s.move_with_wires(11, &all, [0.0, -10.0], &|p, q, _| vec![p, q], false);
+        let m = msformat::model::sheet(s.doc(11).unwrap());
+        let devs: Vec<_> = m.of_class(kxmodel::Class::Cable).filter(|d| d.at[0] < 400.0).collect();
+        assert_eq!(devs.len(), 4, "Kabel und drei Adern");
+        for d in devs {
+            s.move_with_wires(11, &d.members, [0.0, -10.0], &|p, q, _| vec![p, q], false);
         }
         let f = check_bands(s.doc(11).unwrap(), &Bands::default());
         assert_eq!(f.len(), 1, "{f:#?}");

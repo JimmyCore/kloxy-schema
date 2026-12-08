@@ -12,7 +12,6 @@ use super::Session;
 use crate::library::SymbolFile;
 use crate::project::{rec_index, split_tag, SYM_ORDER};
 use std::collections::{BTreeMap, BTreeSet};
-use std::ops::Range;
 
 const TEXT_KINDS: &[&str] = &["sAns", "sBez", "sTx1", "sTx2", "sTx3", "sTx4", "sOrt"];
 
@@ -28,14 +27,15 @@ pub fn compatible(old_kind: &str, new_kind: &str) -> bool {
 }
 
 impl Session {
-    /// Replaces the device containing object `idx` of page `num` by `new`.
-    /// Returns the object range of the new device.
-    pub fn swap_symbol(&mut self, num: i64, idx: usize, new: &SymbolFile) -> Result<Range<usize>, String> {
+    /// Replaces the device containing object `id` of page `num` by `new`.
+    /// Returns the ids of the objects of the new device.
+    pub fn swap_symbol(&mut self, num: i64, id: kxmodel::ElementId, new: &SymbolFile) -> Result<Vec<kxmodel::ElementId>, String> {
         if self.project().is_none() {
             return Err("Symbol tauschen gibt es nur in Projekten (.ewf).".into());
         }
         self.ensure_loaded(num).map_err(|e| e.to_string())?;
         let doc = self.doc(num).ok_or("Blatt nicht geladen")?;
+        let idx = doc.slots_of(&[id]).first().copied().ok_or("Das Objekt gibt es nicht mehr.")?;
         let (gs, ge) = doc.group_of(idx).ok_or("Das ist kein Gerät.")?;
         let symb = doc.objects[gs..=ge].iter().find(|o| o.raw_kind() == "Symb").ok_or("Gerät ohne Symbol.")?;
         let old_id = symb.raw_int("sym").filter(|s| *s > 0).ok_or("Gerät ohne Eintrag im Projekt.")?;
@@ -110,8 +110,8 @@ impl Session {
         let kens_before: Vec<(i64, i64)> = rec.get_str("ken").and_then(|k| k.trim().parse::<i64>().ok()).into_iter().map(|k| (k, 0)).collect();
         let _ = kens_before;
         // swap
-        self.delete_objects(num, &(gs..=ge).collect::<Vec<_>>());
-        let r = self.place_symbol(num, new, at, tag.as_deref()).ok_or("Das neue Symbol konnte nicht gesetzt werden.")?;
+        self.delete_objects_slots(num, &(gs..=ge).collect::<Vec<_>>());
+        let r = self.place_symbol_range(num, new, at, tag.as_deref()).ok_or("Das neue Symbol konnte nicht gesetzt werden.")?;
         // texts back (same kinds in the same order)
         let mut by_kind: BTreeMap<String, Vec<String>> = BTreeMap::new();
         for (k, t) in texts {
@@ -136,18 +136,19 @@ impl Session {
             v
         };
         for (i, t) in targets {
-            self.set_object_text(num, i, &t);
+            self.set_object_text_slots(num, i, &t);
         }
         // article type
         if !typ_old.trim().is_empty() {
             let doc = self.doc(num).ok_or("Blatt nicht geladen")?;
             if let Some(si) = r.clone().find(|i| doc.objects[*i].raw_kind() == "Symb") {
-                self.set_device_type(num, si, typ_old.trim());
+                self.set_device_type_slots(num, si, typ_old.trim());
             }
         }
         if let Some(master) = sub_master {
             let new_sym = self.doc(num).and_then(|d| r.clone().find_map(|i| (d.objects[i].raw_kind() == "Symb").then(|| d.objects[i].raw_int("sym")).flatten()));
             if let Some(sub) = new_sym {
+                let (sub, master) = (crate::devices::placement_id(sub), crate::devices::placement_id(master));
                 let missing = self.link_sub(sub, master, None)?;
                 let add: Vec<_> = sub_fields.into_iter().filter(|f| missing.contains(&f.0)).collect();
                 self.add_sub_fields(sub, &add);
@@ -158,7 +159,7 @@ impl Session {
             self.assign_contact(c);
         }
         let _ = self.renumber_que();
-        Ok(r)
+        Ok(self.ids_in(num, r))
     }
 
     /// After a paste: devices whose tag is already used elsewhere get the
@@ -166,9 +167,9 @@ impl Session {
     /// to -K1). Contacts without their coil in the pasted part keep the tag
     /// (they belong to the original coil), as do terminals and cables.
     /// Returns the number of new tags.
-    pub fn retag_pasted(&mut self, num: i64, range: Range<usize>) -> usize {
+    pub fn retag_pasted(&mut self, num: i64, ids: &[kxmodel::ElementId]) -> usize {
         let Some(doc) = self.doc(num) else { return 0 };
-        let pasted: BTreeSet<i64> = doc.objects[range.clone()].iter().filter(|o| o.raw_kind() == "Symb").filter_map(|o| o.raw_int("sym")).filter(|s| *s > 0).collect();
+        let pasted: BTreeSet<i64> = doc.slots_of(ids).into_iter().map(|i| &doc.objects[i]).filter(|o| o.raw_kind() == "Symb").filter_map(|o| o.raw_int("sym")).filter(|s| *s > 0).collect();
         let Some(p) = self.project() else { return 0 };
         // old Ken -> pasted symbols
         let mut by_ken: BTreeMap<i64, Vec<i64>> = BTreeMap::new();
@@ -248,7 +249,7 @@ impl Session {
             let Some(doc) = self.doc(num) else { return count };
             let Some(p) = self.project() else { return count };
             let mut v = Vec::new();
-            for i in range {
+            for i in doc.slots_of(ids) {
                 let o = &doc.objects[i];
                 if o.raw_kind() != "sKen" {
                     continue;

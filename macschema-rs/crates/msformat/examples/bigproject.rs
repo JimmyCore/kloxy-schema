@@ -71,11 +71,11 @@ fn main() {
     // a small edit, then save (only dirty pages + main are written)
     let p = pages[pages.len() / 2];
     if let Some(i) = s.doc(p).unwrap().objects.iter().position(|o| o.raw_kind() == "Text") {
-        s.set_object_text(p, i, "geändert");
+        s.set_object_text_slots(p, i, "geändert");
     }
     time("save after one edit", || s.save().unwrap());
     if let Some(i) = s.doc(p).unwrap().objects.iter().position(|o| o.raw_kind() == "Text") {
-        s.set_object_text(p, i, "nochmals");
+        s.set_object_text_slots(p, i, "nochmals");
     }
     s.update_previews = false;
     time("save after one edit, no previews", || s.save().unwrap());
@@ -92,4 +92,11 @@ fn main() {
     let d = s.doc(p).unwrap().clone();
     time("svg of one page", || msformat::svg::to_svg(&d, &()).len());
     time("page graph of one page", || msformat::session::nets::page_graph(&d).nets.len());
+    time("conductors of one page", || msformat::session::nets::conductors(&msformat::session::nets::page_graph(&d)).0.len());
+    time("model of one page (with conductors)", || msformat::model::sheet(&d).conductors.len());
+    // das grösste Blatt
+    let big = pages.iter().filter_map(|n| s.doc(*n)).max_by_key(|d| d.objects.len()).unwrap().clone();
+    println!("           largest page: {} objects", big.objects.len());
+    time("model of the largest page (with conductors)", || msformat::model::sheet(&big).conductors.len());
+    time("conductors of the largest page", || msformat::session::nets::conductors(&msformat::session::nets::page_graph(&big)).0.len());
 }

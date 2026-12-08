@@ -1,10 +1,11 @@
 //! Werkzeuge als Zustandsautomaten (Entscheid E4). Eingabe: Zeiger in Blattkoordinaten; Ausgabe: Änderung
 //! und/oder Überlagerung (Vorschau, Fangpunkt, Aufziehrahmen). Die Oberfläche zeichnet nur, was hier herauskommt.
 
-use crate::base::geometry::{hit, in_rect, snap_grid};
+use crate::base::geometry::{hit_near, in_rect, snap_grid};
 use crate::workspace::Workspace;
 use msformat::draw::P;
 use msformat::session::default_line_style;
+use msformat::session::wireedit::WireEdit;
 use msproject::geom::device_frames;
 use msproject::linemode::{self, LineMode};
 use serde::{Deserialize, Serialize};
@@ -58,7 +59,7 @@ pub struct ToolState {
     /// Autoconnect: offene Vorschläge
     pub auto: Option<crate::draw::autoconnect::AutoLinks>,
     /// zuletzt angeklicktes gesperrtes Objekt: Blatt, Stand, Objekt
-    pub locked_click: Option<(i64, u64, usize)>,
+    pub locked_click: Option<(i64, u64, kxmodel::ElementId)>,
     flip: bool,
     pub(crate) drag: Option<Drag>,
     rubber: Option<(i64, P, P)>,
@@ -123,7 +124,7 @@ pub struct ToolState {
     /// Alt gehalten (nur während einer Eingabe): der Fang ist aus, der Zeiger bleibt frei
     pub(crate) snap_free: std::cell::Cell<bool>,
     /// diese Objekte sind kein Fangziel (die Leitungen und Punkte am Ende oder Knick, der gerade gezogen wird)
-    pub(crate) snap_skip_obj: std::cell::RefCell<Vec<u32>>,
+    pub(crate) snap_skip_obj: std::cell::RefCell<Vec<kxmodel::ElementId>>,
     /// Magnet: der zuletzt gepackte Fangpunkt (verworfen bei Werkzeugwechsel, Abbruch, anderem Blatt, Stand oder Zoom)
     pub(crate) snap_hold: std::cell::Cell<Option<crate::draw::snap::Hold>>,
     /// Erworbene Spurpunkte (Blatt, Punkt): der Zeiger ruhte darauf; von dort laufen Spuren
@@ -220,7 +221,7 @@ pub(crate) type PlaceLast = (i64, P, u64, (String, u8, bool));
 pub(crate) struct Drag {
     pub(crate) page: i64,
     pub(crate) start: P,
-    pub(crate) moved: Vec<usize>,
+    pub(crate) moved: Vec<kxmodel::ElementId>,
     pub(crate) d: P,
     /// Bezugspunkt der Auswahl (erster Anschluss, sonst linke untere Ecke): er landet beim Ziehen auf dem Raster
     pub(crate) anchor: Option<P>,
@@ -255,20 +256,32 @@ pub struct InputEv {
 pub struct DragOut {
     pub d: P,
     /// Objekte, die die Grundebene während des Ziehens weglässt
-    pub hidden: Vec<usize>,
-    pub change: Vec<(usize, [f64; 4])>,
-    /// neue Leitungsstücke mit dem Objekt, dessen Stil sie übernehmen (-1 = keins)
-    pub add: Vec<([f64; 4], i64)>,
-    pub dots: Vec<(usize, P)>,
+    pub hidden: Vec<kxmodel::ElementId>,
+    pub change: Vec<(kxmodel::ElementId, [f64; 4])>,
+    /// neue Leitungsstücke mit dem Objekt, dessen Stil sie übernehmen (keins: `null`)
+    pub add: Vec<([f64; 4], Option<kxmodel::ElementId>)>,
+    pub dots: Vec<(kxmodel::ElementId, P)>,
     /// Leitungsbearbeitung: die gewählten Stücke nicht mitziehen (der Plan ersetzt sie)
     pub wire: bool,
+}
+
+impl DragOut {
+    /// Vorschau aus einem Plan der Sitzung; `moved` sind die mitgezogenen Objekte.
+    pub(crate) fn of_plan(d: P, moved: &[kxmodel::ElementId], plan: &WireEdit, wire: bool) -> DragOut {
+        let mut hidden: BTreeSet<kxmodel::ElementId> = moved.iter().copied().collect();
+        hidden.extend(plan.change.iter().map(|c| c.0));
+        hidden.extend(plan.remove.iter().copied());
+        hidden.extend(plan.dots.iter().map(|c| c.0));
+        let add = plan.add.iter().enumerate().map(|(k, seg)| (*seg, plan.add_from.get(k).copied().or(plan.style_from))).collect();
+        DragOut { d, hidden: hidden.into_iter().collect(), change: plan.change.clone(), add, dots: plan.dots.clone(), wire }
+    }
 }
 
 #[derive(Serialize, Default)]
 pub struct InputOut {
     pub page: i64,
-    pub hover: Vec<usize>,
-    pub selection: Vec<usize>,
+    pub hover: Vec<kxmodel::ElementId>,
+    pub selection: Vec<kxmodel::ElementId>,
     /// Blatt der Auswahl (nicht unbedingt das Blatt unter dem Zeiger, `page`)
     pub sel_page: i64,
     pub drag: Option<DragOut>,
@@ -315,7 +328,7 @@ pub struct InputOut {
     /// Reihe: Schritt und Anzahl der Kopien
     pub array: Option<(P, usize)>,
     /// Doppelklick auf einen freien Text: Objekt und Text, die Oberfläche öffnet den Änderungsdialog
-    pub edit_text: Option<(usize, String)>,
+    pub edit_text: Option<(kxmodel::ElementId, String)>,
     /// Doppelklick oder Strg+Klick auf einen Verweis: wohin die Ansicht springt (siehe `xlink`)
     pub goto: Option<crate::draw::xlink::Goto>,
     /// Text neben dem Zeiger: Länge und Winkel der Leitung oder die getippte Länge
@@ -325,6 +338,8 @@ pub struct InputOut {
     /// Auswahl-Werkzeug: Enden der Leitung und Anschlüsse des Geräts unter dem Zeiger (offen oder belegt) und eine Zeile Auskunft
     pub hover_marks: Vec<crate::draw::linetool::LineMark>,
     pub hover_text: Option<String>,
+    /// die Vorschau reicht über die Seite hinaus: ein Klick oder Loslassen würde abgelehnt (Regel `OffSheet`, siehe `draw::bounds`)
+    pub off_sheet: bool,
     /// nach einer Änderung: neuer Stand
     pub committed: Option<u64>,
     pub message: String,
@@ -389,7 +404,7 @@ impl Workspace {
     /// neuen Stand zurück. Die Oberfläche nimmt [`input_answer`](Self::input_answer).
     pub fn input(&mut self, ev: InputEv) -> InputOut {
         let t = Instant::now();
-        let mut out = self.input_core(ev);
+        let mut out = self.input_ruled(ev);
         let f = self.follow_after();
         if !f.pages.is_empty() {
             out.committed = Some(self.gen);
@@ -410,8 +425,32 @@ impl Workspace {
         if !matches!(ev.kind.as_str(), "move" | "leave" | "dwell") {
             self.settle_follow();
         }
-        let mut out = self.input_core(ev);
+        let mut out = self.input_ruled(ev);
         out.core_us = t.elapsed().as_micros() as u64;
+        out
+    }
+
+    /// Eine Eingabe unter den Regeln (Etappe E2.3c-2), für beide Wege (`input` und `input_answer`, den der Oberfläche):
+    /// eine Eingabe, die eine Regel verletzt (Sperre, neben dem Blatt), ist ganz zurückgenommen, die Fachmeldung steht in
+    /// der Antwort. Bewegungen legen keinen Schritt an, dort kostet die Prüfung nur den Zeiger auf die Blätter.
+    fn input_ruled(&mut self, ev: InputEv) -> InputOut {
+        let (page, tol) = (ev.page, ev.tol);
+        let guard = self.rule_guard();
+        let mut out = self.input_core(ev);
+        if let Some(msg) = self.enforce(guard) {
+            out.message = msg;
+            out.committed = Some(self.gen);
+            out.selection = self.sel_ids();
+            out.flags = Some(self.flags());
+            // Griffe und Anhaltspunkte wieder an der alten Stelle (nicht dort, wo der abgelehnte Schritt sie hatte)
+            out.off_sheet = false;
+            out.drag = None;
+            // der Hover galt dem abgelehnten Stand; die nächste Bewegung bestimmt ihn neu
+            out.hover.clear();
+            out.hover_marks.clear();
+            out.hover_text = None;
+            (out.handles, out.grips) = if self.tool.tool == Tool::Select && self.sel_page == page { (self.wire_handles(tol), self.selection_grips(page)) } else { (vec![], vec![]) };
+        }
         out
     }
 
@@ -436,11 +475,6 @@ impl Workspace {
             out.flags = Some(self.flags());
             out.core_us = t.elapsed().as_micros() as u64;
             return out;
-        }
-        // ein offener KI-Vorschlag: nur wählen, nichts zeichnen
-        if self.proposal_open() && self.tool.tool != Tool::Select {
-            self.set_tool(Tool::Select);
-            self.set_message("Erst den Vorschlag der KI übernehmen oder verwerfen.");
         }
         self.prune_acquired();
         // „dwell“: der Zeiger ruht (Oberfläche, nach etwa 300 ms). Der Punkt darunter wird als Spurpunkt erworben, sonst wie „move“.
@@ -485,7 +519,7 @@ impl Workspace {
             out.acquired = self.tool.acquired.iter().filter(|a| a.0 == ev.page).map(|a| a.1).collect();
         }
         // die Auswahl immer mit ihrem eigenen Blatt: über einem anderen Blatt bleibt sie, wo sie ist
-        out.selection = self.selection.clone();
+        out.selection = self.sel_ids();
         out.sel_page = self.sel_page;
         if self.tool.tool == Tool::Select && self.sel_page == ev.page {
             out.handles = self.wire_handles(ev.tol);
@@ -507,6 +541,10 @@ impl Workspace {
             out.auto_links = l;
             out.auto_page = p;
         }
+        // die Vorschau zeigt schon vor dem Klick, was die Regel ablehnte (nichts neben dem Blatt)
+        if out.drag.is_some() || out.place_plan.is_some() || !out.preview.is_empty() {
+            out.off_sheet = self.preview_off_sheet(&out);
+        }
         out.goto = self.take_goto();
         out.message = self.take_message();
         out.flags = Some(self.flags());
@@ -516,7 +554,7 @@ impl Workspace {
 
     // ---------------------------------------------------------------- Auswahl
 
-    pub(crate) fn expand(&self, page: i64, ids: &[usize]) -> Vec<usize> {
+    pub(crate) fn expand(&self, page: i64, ids: &[kxmodel::ElementId]) -> Vec<kxmodel::ElementId> {
         let v = self.session.as_ref().map(|s| s.expand_groups(page, ids)).unwrap_or_default();
         crate::plant::plcnatdraw::with_rows(self, page, v)
     }
@@ -577,12 +615,7 @@ impl Workspace {
                     }
                     let s = self.session.as_ref().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug");
                     let plan = s.plan_move_attached(page, &moved, d, &follow_route);
-                    let mut hidden: BTreeSet<usize> = moved.iter().copied().collect();
-                    hidden.extend(plan.change.iter().map(|c| c.0));
-                    hidden.extend(plan.remove.iter().copied());
-                    hidden.extend(plan.dots.iter().map(|c| c.0));
-                    let add = plan.add.iter().enumerate().map(|(k, seg)| (*seg, plan.add_from.get(k).copied().or(plan.style_from).map(|v| v as i64).unwrap_or(-1))).collect();
-                    out.drag = Some(DragOut { d, hidden: hidden.into_iter().collect(), change: plan.change.clone(), add, dots: plan.dots.clone(), wire: false });
+                    out.drag = Some(DragOut::of_plan(d, &moved, &plan, false));
                     out.page = page;
                     if let Some(dr) = &mut self.tool.drag {
                         dr.d = d;
@@ -598,14 +631,14 @@ impl Workspace {
                 }
             }
             "down" => {
-                if !ev.shift && !self.proposal_open() && self.wire_grab(ev) {
+                if !ev.shift && self.wire_grab(ev) {
                     out.page = ev.page;
                     return;
                 }
-                let items = self.page_items(ev.page);
+                let (items, grid) = self.page_hits(ev.page);
                 // dieselbe Wahl wie der Hover und der Leitungsgriff (`pick`)
                 let found = self.pick(ev.page, p, ev.tol).map(|x| x.0);
-                let is_line = |w: &Self, o: usize| w.session.as_ref().and_then(|s| s.doc(ev.page)).and_then(|d| d.objects.get(o)).is_some_and(|x| x.raw_kind() == "Line");
+                let is_line = |w: &Self, o: kxmodel::ElementId| w.session.as_ref().and_then(|s| s.model(ev.page)).is_some_and(|m| m.is_line(o));
                 match found {
                     Some(o) => {
                         // eine Leitung: der ganze Zug wie beim gewöhnlichen Klick (`wire_grab`), auch mit Umschalt
@@ -614,27 +647,24 @@ impl Workspace {
                         // beim Ziehen ganz; mit Umschalt schaltet die ganze Gruppe um
                         let already = self.sel_page == ev.page && if ev.shift { group.iter().all(|i| self.selection.contains(i)) } else { self.selection.contains(&o) };
                         if ev.shift {
-                            if self.sel_page != ev.page {
-                                self.selection.clear();
-                            }
+                            let mut cur = if self.sel_page == ev.page { self.sel_ids() } else { Vec::new() };
                             if already {
-                                self.selection.retain(|i| !group.contains(i));
+                                cur.retain(|i| !group.contains(i));
                             } else {
                                 for g in group {
-                                    if !self.selection.contains(&g) {
-                                        self.selection.push(g);
+                                    if !cur.contains(&g) {
+                                        cur.push(g);
                                     }
                                 }
                             }
-                            self.sel_page = ev.page;
+                            self.select_ids(ev.page, cur);
                             self.tool.drag = None;
                         } else {
                             if !already {
-                                self.selection = group;
-                                self.sel_page = ev.page;
+                                self.select_ids(ev.page, group);
                             }
-                            let anchor = self.drag_anchor(ev.page, &self.selection);
-                            let sel = self.selection.clone();
+                            let sel = self.sel_ids();
+                            let anchor = self.drag_anchor(ev.page, &sel);
                             let (pins, frame) = self.drag_pins(ev.page, &sel);
                             self.tool.drag = Some(Drag { page: ev.page, start: p, moved: sel, d: [0.0, 0.0], anchor, active: false, exact: false, pins, frame });
                         }
@@ -645,8 +675,8 @@ impl Workspace {
                         let touched = if locked.is_empty() {
                             None
                         } else {
-                            let ok = |o: usize| locked.contains(&o);
-                            hit(&items, p, ev.tol, ok)
+                            let ok = |o: kxmodel::ElementId| locked.contains(&o);
+                            hit_near(&items, &grid, p, ev.tol, ok)
                         };
                         self.tool.locked_click = touched.map(|o| (ev.page, self.gen, o));
                         if touched.is_some() {
@@ -666,19 +696,12 @@ impl Workspace {
                     self.wire_drag_end(out);
                 } else if let Some(dr) = self.tool.drag.take() {
                     out.page = dr.page;
-                    if self.proposal_open() {
-                        self.set_message("Erst den Vorschlag der KI übernehmen oder verwerfen.");
-                    } else if dr.d[0].abs() > 1e-9 || dr.d[1].abs() > 1e-9 {
-                        let intact = self.locks_intact(dr.page);
+                    if dr.d[0].abs() > 1e-9 || dr.d[1].abs() > 1e-9 {
                         self.checkpoint();
                         let s = self.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug");
-                        let map = s.move_with_wires(dr.page, &dr.moved, dr.d, &follow_route, true);
-                        if intact && !self.locks_intact(dr.page) {
-                            self.rollback();
-                            self.set_message("Verschieben nicht möglich: eine gesperrte Leitung hängt daran. Erst entsperren.");
-                            return;
-                        }
-                        self.selection = dr.moved.iter().filter_map(|i| map.get(*i).copied().flatten()).collect();
+                        s.move_with_wires(dr.page, &dr.moved, dr.d, &follow_route, true);
+                        // die Kennungen bleiben beim Verschieben: die Auswahl auch
+                        self.select_ids(dr.page, dr.moved.iter().copied());
                         self.touch(dr.page);
                         out.committed = Some(self.gen);
                         self.propose_autoconnect(dr.page);
@@ -709,15 +732,12 @@ impl Workspace {
                         };
                         let ids = self.expand(page, &ids);
                         if ev.shift {
-                            for i in ids {
-                                if !self.selection.contains(&i) {
-                                    self.selection.push(i);
-                                }
-                            }
+                            let mut cur = if self.sel_page == page { self.sel_ids() } else { Vec::new() };
+                            cur.extend(ids);
+                            self.select_ids(page, cur);
                         } else {
-                            self.selection = ids;
+                            self.select_ids(page, ids);
                         }
-                        self.sel_page = page;
                     }
                 }
             }
@@ -733,7 +753,7 @@ impl Workspace {
         let mode = self.tool.line_mode;
         let obstacles = if mode == LineMode::Auto {
             let items = self.page_items(page);
-            self.session.as_ref().and_then(|s| s.doc(page)).map(|d| device_frames(d, &items)).unwrap_or_default()
+            self.session.as_ref().and_then(|s| s.model(page)).map(|m| device_frames(&m, &items)).unwrap_or_default()
         } else {
             vec![]
         };

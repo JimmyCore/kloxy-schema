@@ -122,7 +122,7 @@ impl Workspace {
     /// Netz und Pakete machen auf einem Schaltschrank-Blatt keinen Sinn (sie liefen durch das Bild).
     fn rails_allowed(&self, page: i64) -> Result<(), String> {
         let doc = self.session.as_ref().and_then(|s| s.doc(page)).ok_or("Kein Blatt gewählt.")?;
-        if doc.objects.iter().any(|o| o.raw_kind() == "Work") {
+        if msformat::model::sheet(doc).works().next().is_some() {
             return Err("Auf einem Schaltschrank-Blatt gibt es keine Netzschienen und Pakete – bitte ein Schema-Blatt wählen.".into());
         }
         if self.session.as_ref().map(|s| s.is_principle_sheet(page)).unwrap_or(false) {
@@ -151,7 +151,8 @@ impl Workspace {
                 // das Kennzeichen des Gegenstücks auf dem Nachbarblatt, damit die Stellen sich paaren
                 let tag = s.break_tag_for(page, &r.name, next);
                 if let Some(range) = s.place_symbol(page, sym, [x, r.y], tag.as_deref()) {
-                    let pin = s.doc(page).and_then(|d| range.clone().find(|i| d.objects[*i].raw_kind() == "sAns" || d.objects[*i].raw_kind() == "Text"));
+                    // der Name der Unterbrechungsstelle steht in ihrem Anschluss (oder einem Text im Symbol)
+                    let pin = s.model(page).and_then(|m| m.device_of(*range.first()?)?.texts.iter().find(|t| t.field == kxmodel::Field::Pin || t.field == kxmodel::Field::Label).map(|t| t.id));
                     if let Some(i) = pin {
                         s.set_object_text(page, i, &r.name);
                     }
@@ -253,11 +254,10 @@ fn insert_own_net(w: &mut Workspace, page: i64, name_or_path: &str) -> CommandOu
         return no(w, "Einfügen nicht möglich.");
     };
     let s = w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
-    let tags = s.retag_pasted(page, r.clone());
-    s.number_pasted_terminals(page, r.clone());
-    let fitted = s.fit_breaks(page, r.clone());
-    w.selection = r.collect();
-    w.sel_page = page;
+    let tags = s.retag_pasted(page, &r);
+    s.number_pasted_terminals(page, &r);
+    let fitted = s.fit_breaks(page, &r);
+    w.select_ids(page, r);
     w.touch_all();
     let mut m = format!("Netz „{name}“ eingesetzt");
     if tags > 0 {
@@ -294,10 +294,11 @@ pub fn save_objects_with(w: &mut Workspace, dir: &Path, name: &str, whole_page_i
     if reserved_name(&safe_name(name)) || safe_name(name).ends_with(['.', ' ']) || safe_name(name).chars().any(|c| c.is_control()) || safe_name(name).chars().count() > 100 {
         return no(w, format!("Der Name „{}“ ist als Dateiname nicht möglich (Windows-Gerätename, Punkt oder Leerzeichen am Ende, Steuerzeichen oder zu lang).", safe_name(name)));
     }
-    let objs: Vec<usize> = if !w.selection.is_empty() {
-        w.selection.clone()
+    let objs: Vec<kxmodel::ElementId> = if !w.selection.is_empty() {
+        w.sel_ids()
     } else if whole_page_if_empty {
-        w.session.as_ref().and_then(|s| s.doc(page)).map(|d| (0..d.objects.len()).filter(|i| !d.objects[*i].is_locked()).collect()).unwrap_or_default()
+        let s = w.session.as_ref();
+        s.and_then(|s| s.doc(page).zip(s.model(page))).map(|(d, m)| d.objects.iter().zip(&m.order).filter(|(o, _)| !o.is_locked()).map(|(_, id)| *id).collect()).unwrap_or_default()
     } else {
         vec![]
     };
@@ -420,8 +421,8 @@ fn kit_already_there(w: &Workspace, page: i64, plan: &KitPlan) -> bool {
     if plan.wires.is_empty() {
         return false;
     }
-    let Some(doc) = w.session.as_ref().and_then(|s| s.doc(page)) else { return false };
-    let lines: Vec<[f64; 4]> = doc.objects.iter().filter(|o| o.raw_kind() == "Line").filter_map(|o| o.raw_nums("line").filter(|v| v.len() >= 4).map(|v| [v[0], v[1], v[2], v[3]])).collect();
+    let Some(m) = w.session.as_ref().and_then(|s| s.model(page)) else { return false };
+    let lines: Vec<[f64; 4]> = m.lines().into_iter().map(|(_, a, b)| [a[0], a[1], b[0], b[1]]).collect();
     let near = |a: P, b: P| (a[0] - b[0]).abs() < 0.01 && (a[1] - b[1]).abs() < 0.01;
     plan.wires.iter().all(|(a, b)| lines.iter().any(|l| (near(*a, [l[0], l[1]]) && near(*b, [l[2], l[3]])) || (near(*a, [l[2], l[3]]) && near(*b, [l[0], l[1]]))))
 }
@@ -452,7 +453,7 @@ pub fn apply_kit_at(w: &mut Workspace, page: i64, pt: P, k: usize) -> CommandOut
             return no(w, e);
         }
     }
-    let start = w.session.as_ref().and_then(|s| s.doc(page)).map(|d| d.objects.len()).unwrap_or(0);
+    let start = w.session.as_ref().map(|s| s.next_id(page)).unwrap_or(kxmodel::ElementId::from_u32(1));
     // zuerst die Leitungen (mit Punkten an den Schienen), dann die Geräte, dann die Klemmen auf die Leitungen
     {
         let s = w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
@@ -473,9 +474,8 @@ pub fn apply_kit_at(w: &mut Workspace, page: i64, pt: P, k: usize) -> CommandOut
         let Some(sym) = sym else { continue };
         w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").place_symbol(page, &sym, *at, bmk.as_deref());
     }
-    let end = w.session.as_ref().and_then(|s| s.doc(page)).map(|d| d.objects.len()).unwrap_or(start);
-    w.selection = (start..end).collect();
-    w.sel_page = page;
+    let new = w.session.as_ref().map(|s| s.added_since(page, start)).unwrap_or_default();
+    w.select_ids(page, new);
     w.touch_all();
     ok(w, format!("{} gesetzt. Weiter klicken setzt den nächsten, Esc beendet.", KITS[k].name), all_pages(w))
 }
@@ -532,10 +532,9 @@ pub fn apply_macro_at(w: &mut Workspace, page: i64, path: &Path, at: Option<P>) 
         return no(w, "Einfügen nicht möglich.");
     };
     let s = w.session.as_mut().expect("Schema offen: der Plan weiter oben kam aus derselben Sitzung");
-    let tags = s.retag_pasted(page, r.clone());
-    let terms = s.number_pasted_terminals(page, r.clone());
-    w.selection = r.collect();
-    w.sel_page = page;
+    let tags = s.retag_pasted(page, &r);
+    let terms = s.number_pasted_terminals(page, &r);
+    w.select_ids(page, r);
     w.touch_all();
     let mut m = format!("Makro {name} eingesetzt");
     if tags > 0 {
@@ -582,8 +581,7 @@ pub fn insert_date(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         w.drop_checkpoint();
         return no(w, "Datum einfügen nicht möglich.");
     };
-    w.selection = vec![i];
-    w.sel_page = page;
+    w.select_ids(page, [i]);
     w.touch(page);
     ok(w, format!("Datum {d} eingefügt."), vec![page])
 }
@@ -600,23 +598,24 @@ pub struct SwapCandidate {
 }
 
 /// Das einzelne gewählte Gerät: (Blatt, erstes Objekt der Gruppe, Art, Name, Kennzeichen).
-fn selected_device(w: &Workspace) -> Result<(i64, usize, String, String, String), String> {
+fn selected_device(w: &Workspace) -> Result<(i64, kxmodel::ElementId, String, String, String), String> {
     let page = w.sel_page;
     let s = w.session.as_ref().ok_or("Kein Schema geöffnet.")?;
     if s.project().is_none() {
         return Err("Symbol tauschen gibt es nur in Projekten.".into());
     }
-    let doc = s.doc(page).ok_or("Kein Blatt gewählt.")?;
+    let (m, x) = s.model(page).zip(s.ewf(page)).ok_or("Kein Blatt gewählt.")?;
     let first = *w.selection.first().ok_or("Symbol tauschen: genau ein Gerät auswählen.")?;
-    let (a, b) = doc.group_of(first).ok_or("Symbol tauschen: genau ein Gerät auswählen.")?;
-    if w.selection.iter().any(|i| *i < a || *i > b) {
+    let d = m.device_of(first).ok_or("Symbol tauschen: genau ein Gerät auswählen.")?;
+    if w.selection.iter().any(|i| !d.contains(*i)) {
         return Err("Symbol tauschen: genau ein Gerät auswählen.".into());
     }
-    let symb = doc.objects[a..=b].iter().find(|o| o.raw_kind() == "Symb").ok_or("Das ist kein Gerät.")?;
-    let kind = symb.raw_get("kind").ok_or("Gerät ohne Art.")?;
-    let tag = doc.objects[a..=b].iter().find(|o| o.raw_kind() == "sKen").and_then(|o| o.text()).unwrap_or_default();
-    let name = symb.raw_int("sym").and_then(|id| s.project()?.sym(id)?.get_str("name")).unwrap_or_default();
-    Ok((page, a, kind, name, tag))
+    if x.kind(d.id).is_empty() {
+        return Err("Gerät ohne Art.".into());
+    }
+    let tag = d.text(&kxmodel::Field::Tag).map(|t| t.text.clone()).unwrap_or_default();
+    let name = d.placement.and_then(|id| s.devices().placement(id).map(|p| p.name.clone())).unwrap_or_default();
+    Ok((page, d.id, x.kind(d.id).to_string(), name, tag))
 }
 
 /// Symbole, die das gewählte Gerät ersetzen können: dieselbe Gruppe; `wide` = auch andere Geräteart derselben Gruppe
@@ -658,7 +657,7 @@ pub fn swap(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let r = w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").swap_symbol(page, idx, &sym);
     match r {
         Ok(range) => {
-            w.selection = range.collect();
+            w.select_ids(page, range);
             w.touch(page);
             w.book.remember(&info.id);
             ok(w, format!("{} ersetzt durch {}.", tag.trim(), sym.name()), vec![page])

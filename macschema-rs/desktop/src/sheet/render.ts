@@ -100,8 +100,6 @@ export interface DrawOpts {
   map?: (css: string) => string;
   /** diese Objekte weglassen (z. B. während sie gezogen werden) */
   hidden?: Set<number>;
-  /** nur Objekte mit diesem Index oder höher zeichnen (neue Objekte eines KI-Vorschlags) */
-  minObj?: number;
   /** nur diese Objekte zeichnen */
   only?: Set<number>;
   /** alle Farben ersetzen (Auswahl, Hover) */
@@ -166,7 +164,6 @@ export function drawItems(ctx: Ctx, items: Item[], cam: Cam, opts: DrawOpts = {}
   for (const it of items) {
     if (opts.hidden && opts.hidden.has(it.obj)) continue;
     if (opts.only && !opts.only.has(it.obj)) continue;
-    if (opts.minObj !== undefined && it.obj < opts.minObj) continue;
     if (halo && (it.k !== 0 || !it.stroke)) continue;
     drawn++;
     if (it.k === 0) {

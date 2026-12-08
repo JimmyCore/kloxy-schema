@@ -2330,6 +2330,13 @@ dependencies = [
 [[package]]
 name = "kxmodel"
 version = "0.1.0"
+dependencies = [
+ "serde",
+]
+
+[[package]]
+name = "kxtest"
+version = "0.1.0"
 
 [[package]]
 name = "libappindicator"
@@ -2573,6 +2580,7 @@ name = "mscore"
 version = "0.1.0"
 dependencies = [
  "kxmodel",
+ "kxtest",
  "miniz_oxide 0.8.9",
  "msai",
  "mscatalog",
@@ -2589,6 +2597,7 @@ name = "msdesk"
 version = "0.1.0"
 dependencies = [
  "cpal",
+ "kxmodel",
  "mscore",
  "msformat",
  "msplc",
@@ -2622,6 +2631,7 @@ dependencies = [
 name = "msplc"
 version = "0.1.0"
 dependencies = [
+ "kxmodel",
  "serde",
  "serde_json",
 ]

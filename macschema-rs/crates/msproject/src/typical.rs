@@ -295,8 +295,8 @@ pub fn preview(t: &Typical) -> Preview {
 pub struct Placed {
     /// AKS of the aggregates made, in the order of the parts
     pub aggregates: Vec<String>,
-    /// objects added to the sheet (first index, count): to select them
-    pub objects: std::ops::Range<usize>,
+    /// objects added to the sheet, in drawing order: to select them
+    pub objects: Vec<kxmodel::ElementId>,
     pub pipes: usize,
 }
 
@@ -332,18 +332,19 @@ pub fn place(
         return Err("Ohne Anlage lassen sich die Aggregate nicht anlegen.".into());
     }
     s.ensure_loaded(page).map_err(|e| e.to_string())?;
-    let first = s.doc(page).map(|d| d.objects.len()).ok_or("Das Blatt ist nicht geladen.")?;
+    s.doc(page).ok_or("Das Blatt ist nicht geladen.")?;
+    let first = s.next_id(page);
     let at = |rel: [f64; 2]| [origin[0] + rel[0], origin[1] + rel[1]];
     let mut staged = plant.clone();
     let mut out = Placed::default();
 
     // symbols
-    let mut syms: HashMap<&str, (i64, [f64; 2])> = HashMap::new();
-    let mut made: Vec<(i64, String, Option<Side>)> = Vec::new();
+    let mut syms: HashMap<&str, (kxmodel::PlacementId, [f64; 2])> = HashMap::new();
+    let mut made: Vec<(kxmodel::PlacementId, String, Option<Side>)> = Vec::new();
     for part in &t.parts {
         let file = company_symbol(part.symbol).ok_or_else(|| format!("Das Firmensymbol {} gibt es nicht.", part.symbol))?;
         let range = s.place_symbol(page, &file, at(part.at), None).ok_or_else(|| format!("{} konnte nicht gesetzt werden.", part.symbol))?;
-        let sym = s.doc(page).and_then(|d| range.clone().find_map(|i| (d.objects[i].raw_kind() == "Symb").then(|| d.objects[i].raw_int("sym")).flatten())).ok_or("Symbol ohne Eintrag im Projekt.")?;
+        let sym = range.first().and_then(|i| s.placement_of_object(page, *i)).ok_or("Symbol ohne Eintrag im Projekt.")?;
         syms.insert(part.key, (sym, at(part.at)));
         if let Some((code, name)) = part.aggregate {
             let ty = cat.type_for_code(code);
@@ -377,8 +378,8 @@ pub fn place(
         }
         out.pipes += 1;
         // the longest leg carries the arrow and the short code
-        let geom = |i: usize| s.doc(page).and_then(|d| d.objects.get(i)).and_then(|o| o.raw_nums("line")).filter(|v| v.len() >= 4).map(|v| ([v[0], v[1]], [v[2], v[3]]));
-        let leg = new.iter().filter_map(|i| geom(*i)).max_by(|x, y| len(x).total_cmp(&len(y)));
+        let sheet = s.model(page);
+        let leg = new.iter().filter_map(|i| sheet.as_ref().and_then(|m| m.line_ends(*i))).max_by(|x, y| len(x).total_cmp(&len(y)));
         if let Some((p, q)) = leg {
             let mid = [(p[0] + q[0]) / 2.0, (p[1] + q[1]) / 2.0];
             if pipe.arrow {
@@ -415,7 +416,7 @@ pub fn place(
         out.aggregates.push(aks.clone());
     }
     *plant = staged;
-    out.objects = first..s.doc(page).map(|d| d.objects.len()).unwrap_or(first);
+    out.objects = s.added_since(page, first);
     Ok(out)
 }
 

@@ -36,8 +36,8 @@ pub struct CabItem {
     /// id of the article's cabinet picture (`ESK003`)
     pub picture: Option<String>,
     /// the list entry (Sym) and the main device it belongs to
-    pub sym: i64,
-    pub master_sym: i64,
+    pub sym: kxmodel::PlacementId,
+    pub master_sym: kxmodel::PlacementId,
 }
 
 /// Provides cell texts for list objects.
@@ -206,8 +206,8 @@ impl ListSource for ProjectLists<'_> {
                 h: num("hig", "H [mm]"),
                 montage: from("mon", "Montage").trim().to_string(),
                 picture: Some(pic.trim().to_string()).filter(|p| !p.is_empty()),
-                sym: id,
-                master_sym: crate::session::xref::master_of(s).unwrap_or(id),
+                sym: crate::devices::placement_id(id),
+                master_sym: crate::devices::placement_id(crate::session::xref::master_of(s).unwrap_or(id)),
                 typ,
             });
         }

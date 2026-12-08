@@ -10,6 +10,7 @@
 //! text; a device by its symbol and insertion point): a locked object does
 //! not move, so this stays valid while other objects come and go.
 
+use kxmodel::ElementId;
 use msformat::doc::Doc;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
@@ -27,26 +28,6 @@ pub fn locks_path(schema: &Path) -> PathBuf {
     let name = schema.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "Schema".into());
     let stem = name.trim_end_matches(".ewf").trim_end_matches(".ewd").to_string();
     schema.parent().unwrap_or(Path::new(".")).join(format!("{stem}.schemagpt")).join("sperren.json")
-}
-
-fn r(v: f64) -> String {
-    let t = (v * 10.0).round() / 10.0;
-    // „-0.0“ und „0.0“ sind dieselbe Lage
-    format!("{:.1}", if t == 0.0 { 0.0 } else { t })
-}
-
-/// Key of object `idx`: the device it belongs to, or the object itself.
-pub fn key(doc: &Doc, idx: usize, groups: &[(usize, usize)]) -> Option<String> {
-    let o = doc.objects.get(idx)?;
-    if let Some((a, b)) = groups.iter().find(|(a, b)| (*a..=*b).contains(&idx)) {
-        let s = doc.objects[*a..=*b].iter().find(|x| x.raw_kind() == "Symb")?;
-        let pt = s.raw_nums("pt").filter(|v| v.len() >= 2)?;
-        let kind = s.raw_get("kind").unwrap_or_default().trim().to_string();
-        return Some(format!("dev|{kind}|{}|{}", r(pt[0]), r(pt[1])));
-    }
-    let bb = o.bbox()?;
-    let text = o.text().unwrap_or_default().trim().to_string();
-    Some(format!("obj|{}|{}|{}|{}|{}|{text}", o.raw_kind(), r(bb[0]), r(bb[1]), r(bb[2]), r(bb[3])))
 }
 
 impl Locks {
@@ -73,17 +54,16 @@ impl Locks {
         self.pages.get(&page).map(|s| s.is_empty()).unwrap_or(true)
     }
 
-    /// Indices of the locked objects of a page (all parts of a locked device).
-    pub fn locked_on(&self, page: i64, doc: &Doc) -> HashSet<usize> {
+    /// The locked objects of a page (all parts of a locked device). The file keys objects by what they are and where
+    /// they lie (`Doc::object_keys`), the session by their ids.
+    pub fn locked_on(&self, page: i64, doc: &Doc) -> HashSet<ElementId> {
         let Some(keys) = self.pages.get(&page).filter(|k| !k.is_empty()) else { return HashSet::new() };
-        let groups = doc.groups();
-        (0..doc.objects.len()).filter(|i| key(doc, *i, &groups).map(|k| keys.contains(&k)).unwrap_or(false)).collect()
+        doc.object_keys().into_iter().filter(|(_, k)| keys.contains(k)).map(|(id, _)| id).collect()
     }
 
-    /// Locks (`on`) or unlocks the objects `idx` of a page. Returns how many keys changed.
-    pub fn set(&mut self, page: i64, doc: &Doc, idx: &[usize], on: bool) -> usize {
-        let groups = doc.groups();
-        let keys: BTreeSet<String> = idx.iter().filter_map(|i| key(doc, *i, &groups)).collect();
+    /// Locks (`on`) or unlocks the objects `ids` of a page. Returns how many keys changed.
+    pub fn set(&mut self, page: i64, doc: &Doc, ids: &[ElementId], on: bool) -> usize {
+        let keys: BTreeSet<String> = doc.object_keys().into_iter().filter(|(id, _)| ids.contains(id)).map(|(_, k)| k).collect();
         let set = self.pages.entry(page).or_default();
         let n = keys.iter().filter(|k| set.contains(*k) != on).count();
         for k in keys {
@@ -121,27 +101,27 @@ mod tests {
         let Some((_b, mut s)) = crate::testutil::open("locks") else { return };
         s.ensure_loaded(11).unwrap();
         let doc = s.doc(11).unwrap().clone();
-        let groups = doc.groups();
-        let (a, b) = groups[0];
-        let wire = (0..doc.objects.len()).find(|i| doc.objects[*i].raw_kind() == "Line" && !groups.iter().any(|(a, b)| (*a..=*b).contains(i))).unwrap();
+        let m = s.model(11).unwrap();
+        let dev = m.devices[0].clone();
+        let wire = m.wires.iter().find(|w| m.device_of(w.id).is_none()).unwrap().id;
         let mut l = Locks::default();
         // one part of a device locks the whole device
-        assert!(l.set(11, &doc, &[a + 1, wire], true) > 0);
+        assert!(l.set(11, &doc, &[dev.members[1], wire], true) > 0);
         let on = l.locked_on(11, &doc);
-        assert!((a..=b).all(|i| on.contains(&i)) && on.contains(&wire));
-        assert_eq!(on.len(), b - a + 2);
-        // an object before them goes away: the indices shift, the locks stay
-        let first_free = (0..doc.objects.len()).find(|i| !on.contains(i) && !groups.iter().any(|(a, b)| (*a..=*b).contains(i))).unwrap();
+        assert!(dev.members.iter().all(|i| on.contains(i)) && on.contains(&wire));
+        assert_eq!(on.len(), dev.members.len() + 1);
+        // an object before them goes away: the places shift, the locks stay
+        let first_free = m.wires.iter().map(|w| w.id).find(|i| !on.contains(i) && m.pos_of(*i) < m.pos_of(dev.id)).or_else(|| m.texts.first().map(|t| t.id)).unwrap();
         s.delete_objects(11, &[first_free]);
         let doc2 = s.doc(11).unwrap();
-        assert_eq!(l.locked_on(11, doc2).len(), on.len());
+        assert_eq!(l.locked_on(11, doc2), on);
         // saved and read again
         let dir = std::env::temp_dir().join(format!("msproject-locks-{}", std::process::id()));
         let p = locks_path(&dir.join("X.ewf"));
         l.save(&p).unwrap();
         assert_eq!(Locks::load(&p), l);
         // unlocked: the file goes away
-        l.set(11, &doc, &[wire, a], false);
+        l.set(11, &doc, &[wire, dev.id], false);
         assert!(l.is_empty(11));
         l.save(&p).unwrap();
         assert!(!p.exists());

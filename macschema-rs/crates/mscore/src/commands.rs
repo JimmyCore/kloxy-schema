@@ -190,7 +190,12 @@ pub fn exec(w: &mut Workspace, id: &str) -> CommandOut {
 /// ausstehender Nachlauf einer Eingabe läuft vorher und bleibt in deren Schritt.
 pub fn exec_arg(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
     w.settle_follow();
+    let guard = w.rule_guard();
     let mut out = exec_core(w, id, arg);
+    // Regeln an einer Stelle: ein Befehl, der eine verletzt, ist ganz zurückgenommen
+    if let Some(msg) = w.enforce(guard) {
+        out = failed(w, msg);
+    }
     let f = w.follow_after();
     if !f.pages.is_empty() {
         for p in f.pages {
@@ -216,63 +221,13 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
         return failed(w, "Kein Schema geöffnet.");
     }
     let page = w.sel_page;
-    // ein offener KI-Vorschlag hat den Vorrang: erst übernehmen oder verwerfen
-    const BLOCKED: &[&str] = &[
-        "edit.cut",
-        "edit.paste",
-        "edit.paste.orig",
-        "edit.nudge",
+    // Ein offener KI-Vorschlag liegt neben der Arbeit des Nutzers (Etappe E2.3c-3): Zeichnen und Ändern auf den Blättern
+    // gehen weiter, Verwerfen nimmt nur die Änderungen der KI zurück. Warten müssen nur Befehle, die das ganze Projekt,
+    // die Blattliste oder Projektdaten neben dem Schema ändern, und das Speichern (es schriebe den Vorschlag mit).
+    const PROJECT_WIDE: &[&str] = &[
         "edit.replace",
         "file.save",
         "file.saveas",
-        "edit.undo",
-        "edit.redo",
-        "mod.delete",
-        "mod.copy",
-        "arr.grid",
-        "tool.line",
-        "tool.point",
-        "tool.place",
-        "tool.place.rotate",
-        "tool.place.mirror",
-        "tool.place.variant",
-        "tool.place.variant.back",
-        "tool.place.article",
-        "tool.feeder",
-        "tool.text",
-        "tool.text.commit",
-        "tool.terminal",
-        "tool.multi",
-        "mod.array",
-        "text.set",
-        "tool.shapes",
-        "tool.rect",
-        "tool.rrect",
-        "tool.oval",
-        "tool.arc",
-        "tool.poly",
-        "tool.curve",
-        "tool.arrow",
-        "dev.tag",
-        "align.left",
-        "align.hcenter",
-        "align.right",
-        "align.hdist",
-        "align.top",
-        "align.vcenter",
-        "align.bottom",
-        "align.vdist",
-        "mod.rotate",
-        "mod.rotate.left",
-        "mod.rotate.180",
-        "mod.mirror",
-        "mod.flip",
-        "mod.front",
-        "mod.back",
-        "arr.connect",
-        "arr.wires",
-        "arr.devices",
-        "auto.accept",
         "term.number",
         "term.plan",
         "term.breaks",
@@ -283,8 +238,6 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
         "insert.net",
         "insert.kit",
         "insert.macro",
-        "insert.date",
-        "mod.swap",
         "proj.data",
         "proj.company",
         "proj.translate",
@@ -307,12 +260,18 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
         "pr.link",
         "pr.chain",
         "proj.tagrule",
+        "proj.plant.new",
+        "proj.plant.change",
+        "sheet.props",
+        "sheet.kind",
+        "cab.new",
+        "cab.update",
+        "cab.move",
+        "dev.type",
+        "dev.article",
+        "dev.aux",
     ];
-    if w.proposal_open() && !w.ai_command && (BLOCKED.contains(&id) || matches!(id, "cab.new" | "cab.update" | "cab.move" | "dev.type" | "dev.article" | "dev.aux")) {
-        return failed(w, "Erst den Vorschlag der KI übernehmen oder verwerfen.");
-    }
-    // Anlage, Blatt und Inspektor: Änderungen am Schema warten ebenfalls auf die Entscheidung
-    if w.proposal_open() && !w.ai_command && matches!(id, "proj.plant.new" | "proj.plant.change" | "sheet.props" | "sheet.kind" | "obj.text" | "obj.style" | "obj.pos" | "obj.size") {
+    if w.proposal_open() && !w.ai_command && PROJECT_WIDE.contains(&id) {
         return failed(w, "Erst den Vorschlag der KI übernehmen oder verwerfen.");
     }
     // page-wide commands act on the page the user sees, not on where the selection happens to be
@@ -389,7 +348,8 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
             }
             if w.undo() {
                 let pages = all_pages(w);
-                done(w, "Rückgängig.", pages)
+                let note = w.take_step_note();
+                done(w, if note.is_empty() { "Rückgängig.".to_string() } else { format!("Rückgängig: {note}.") }, pages)
             } else {
                 failed(w, "Nichts zum Rückgängigmachen.")
             }
@@ -401,7 +361,8 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
             }
             if w.redo() {
                 let pages = all_pages(w);
-                done(w, "Wiederholt.", pages)
+                let note = w.take_step_note();
+                done(w, if note.is_empty() { "Wiederholt.".to_string() } else { format!("Wiederholt: {note}.") }, pages)
             } else {
                 failed(w, "Nichts zum Wiederholen.")
             }
@@ -490,8 +451,7 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
                 let ok = w.selectable(page);
                 crate::base::geometry::in_rect(&items, [f64::MIN / 4.0, f64::MIN / 4.0, f64::MAX / 4.0, f64::MAX / 4.0], false, &ok)
             };
-            w.selection = ids;
-            w.sel_page = page;
+            w.select_ids(page, ids);
             // gezählt wie in Menüband und Eigenschaften: ein Gerät mit seinen Texten ist ein Objekt
             let n = w.sel_units();
             done(w, format!("{n} {} gewählt", if n == 1 { "Objekt" } else { "Objekte" }), vec![])
@@ -500,7 +460,7 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
             if w.selection.is_empty() {
                 return failed(w, "Nichts gewählt.");
             }
-            let sel = w.selection.clone();
+            let sel = w.sel_ids();
             w.checkpoint();
             w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").delete_objects(page, &sel);
             w.selection.clear();
@@ -511,13 +471,13 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
             if w.selection.is_empty() {
                 return failed(w, "Nichts gewählt.");
             }
-            let sel = w.selection.clone();
+            let sel = w.sel_ids();
             let clip = w.session.as_ref().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").copy(page, &sel);
             let Some(clip) = clip else { return failed(w, "Kopieren nicht möglich.") };
             w.checkpoint();
             match w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").paste(page, &clip, 20.0, -20.0) {
                 Some(range) => {
-                    w.selection = range.collect();
+                    w.select_ids(page, range);
                     w.touch(page);
                     done(w, "Kopie eingefügt (20 pt versetzt).", vec![page])
                 }
@@ -648,30 +608,25 @@ fn all_pages(w: &Workspace) -> Vec<i64> {
 }
 
 /// Einheiten (Geräte, einzelne Objekte) mit ihren Verschiebungen ausführen; folgt Leitungen mit.
-fn move_units(w: &mut Workspace, page: i64, moves: Vec<(Vec<usize>, f64, f64)>) -> usize {
-    let mut moves = moves;
+/// Die Kennungen bleiben beim Verschieben, die Auswahl und die übrigen Einheiten brauchen kein Nachführen.
+fn move_units(w: &mut Workspace, page: i64, moves: Vec<(Vec<kxmodel::ElementId>, f64, f64)>) -> usize {
     let mut moved = 0;
-    for k in 0..moves.len() {
-        let (ids, dx, dy) = moves[k].clone();
+    for (ids, dx, dy) in moves {
         if dx.abs() < 1e-9 && dy.abs() < 1e-9 {
             continue;
         }
-        let map = w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").move_with_wires(page, &ids, [dx, dy], &follow_route, true);
+        let s = w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
+        s.move_with_wires(page, &ids, [dx, dy], &follow_route, true);
         moved += 1;
-        // Nummern der übrigen Einheiten und der Auswahl nach dem Umbau der Leitungen nachführen
-        for m in moves.iter_mut().skip(k + 1) {
-            m.0 = m.0.iter().filter_map(|i| map.get(*i).copied().flatten()).collect();
-        }
-        w.selection = w.selection.iter().filter_map(|i| map.get(*i).copied().flatten()).collect();
     }
     moved
 }
 
 fn units_of(w: &mut Workspace, page: i64) -> Vec<msproject::arrange::Unit> {
     let items = w.page_items(page);
-    let sel: BTreeSet<usize> = w.selection.iter().copied().collect();
-    match w.session.as_ref().and_then(|s| s.doc(page)) {
-        Some(d) => arrange_units(d, &items, &sel),
+    let sel: BTreeSet<kxmodel::ElementId> = w.sel_ids().into_iter().collect();
+    match w.session.as_ref().and_then(|s| s.model(page)) {
+        Some(m) => arrange_units(&m, &items, &sel),
         None => vec![],
     }
 }
@@ -742,18 +697,18 @@ pub struct Inspect {
 #[derive(Serialize)]
 pub struct DeviceInfo {
     pub tag: String,
-    pub handle: usize,
+    pub handle: kxmodel::ElementId,
     pub parts: usize,
 }
 
-/// Erstes gewähltes Gerät (Gruppe mit Kennzeichenfeld) und sein Kennzeichen.
-fn selected_device(w: &Workspace) -> Option<(i64, usize, usize, usize, String)> {
+/// Erstes gewähltes Gerät (Gruppe mit Kennzeichenfeld): Blatt, Gerät, Zahl der Teile, Kennzeichentext, Kennzeichen.
+fn selected_device(w: &Workspace) -> Option<(i64, kxmodel::ElementId, usize, kxmodel::ElementId, String)> {
     let page = w.sel_page;
     let m = w.session.as_ref()?.model(page)?;
-    for &i in &w.selection {
+    for i in w.sel_ids() {
         if let Some(d) = m.device_of(i) {
             if let Some(t) = d.text(&kxmodel::Field::Tag) {
-                return Some((page, d.first, d.last, t.obj, t.text.replace('\n', " ")));
+                return Some((page, d.id, d.members.len(), t.id, t.text.replace('\n', " ")));
             }
         }
     }
@@ -761,7 +716,7 @@ fn selected_device(w: &Workspace) -> Option<(i64, usize, usize, usize, String)> 
 }
 
 pub fn inspect(w: &Workspace) -> Inspect {
-    let device = selected_device(w).map(|(_, a, b, _, tag)| DeviceInfo { tag, handle: a, parts: b - a + 1 });
+    let device = selected_device(w).map(|(_, a, b, _, tag)| DeviceInfo { tag, handle: a, parts: b });
     Inspect { count: w.selection.len(), page: w.sel_page, device, detail: None }
 }
 
@@ -948,7 +903,7 @@ fn set_tag(w: &mut Workspace, tag: &str) -> CommandOut {
     let Some((page, _, _, k, _)) = selected_device(w) else { return failed(w, "Kein Gerät gewählt.") };
     // mit der Pfadregel: ein von Hand gesetztes Kennzeichen bleibt (fixiert); „auto“ gibt es der Regel zurück
     if w.tag_rule_on() {
-        let sym = w.session.as_ref().and_then(|s| s.model(page)).and_then(|m| m.device_of(k).and_then(|d| d.sym));
+        let sym = w.session.as_ref().and_then(|s| s.model(page)).and_then(|m| m.device_of(k).and_then(|d| d.placement));
         let ken = sym.and_then(|s| msproject::xrefs::ken_of_sym(w.session.as_ref()?, s));
         if tag.eq_ignore_ascii_case("auto") {
             let Some(ken) = ken else { return failed(w, "Das Gerät hat kein Kennzeichen.") };

@@ -58,7 +58,7 @@ fn terminal_widths(w: &Workspace, page: i64, from: usize) -> Vec<f64> {
 fn terminal_tool_quick_choice_and_ai_feeder_set_the_terminal_of_the_standard() {
     let company = std::env::temp_dir().join(format!("mscore-rollen-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&company);
-    mscore::projdata::set_company_dir(Some(company.clone()));
+    let _firma = mscore::projdata::CompanyDirHere::enter(&company);
     let elektro = msproject::elektrosymbols::create_electro_library(&company).unwrap();
     let probe = probe_library(&company);
     let mut w = mehrzweckhalle(&company);
@@ -103,6 +103,5 @@ fn terminal_tool_quick_choice_and_ai_feeder_set_the_terminal_of_the_standard() {
     assert!(!widths.is_empty() && widths.iter().all(|x| *x == 10.0), "Klemmen der Firma Probe: {widths:?}");
     w.discard_proposal();
 
-    mscore::projdata::set_company_dir(None);
     let _ = std::fs::remove_dir_all(&company);
 }

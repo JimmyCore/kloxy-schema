@@ -17,7 +17,7 @@ use std::collections::HashMap;
 /// Box im Feldschema.
 #[derive(Clone, Debug, PartialEq)]
 pub struct NatBox {
-    pub sym: i64,
+    pub sym: kxmodel::PlacementId,
     pub page: i64,
     /// „210.2“
     pub lage: String,
@@ -30,7 +30,7 @@ pub struct NatBox {
 /// Ein Kanal einer Karte (eine Zeile auf dem Kartenblatt).
 #[derive(Clone, Debug, PartialEq)]
 pub struct NatChannel {
-    pub row: i64,
+    pub row: kxmodel::PlacementId,
     /// Kanal (aus `lMod_NNN`)
     pub index: u16,
     pub address: String,
@@ -49,7 +49,7 @@ pub struct NatChannel {
 /// Eine Karte mit ihren Kanalzeilen (nach Kanal sortiert).
 #[derive(Clone, Debug, PartialEq)]
 pub struct NatCard {
-    pub sym: i64,
+    pub sym: kxmodel::PlacementId,
     pub tag: String,
     pub typ: String,
     pub name: String,
@@ -61,7 +61,7 @@ pub struct NatCard {
 /// Ein Hauptsymbol mit Typ (CPU, Träger, Steckkarte …), für die Zuordnung zu Stationen.
 #[derive(Clone, Debug, PartialEq)]
 pub struct NatDevice {
-    pub sym: i64,
+    pub sym: kxmodel::PlacementId,
     pub kind: String,
     pub tag: String,
     pub typ: String,
@@ -157,11 +157,19 @@ impl Session {
             let id = rec_index(r);
             if kind == "MMod_D" {
                 card_at.insert(id, cards.len());
-                cards.push(NatCard { sym: id, tag: tag_of(p, r), typ: field(r, "typ"), name: field(r, "name"), page: page_of(r), lage: field(r, "lage"), channels: Vec::new() });
+                cards.push(NatCard {
+                    sym: crate::devices::placement_id(id),
+                    tag: tag_of(p, r),
+                    typ: field(r, "typ"),
+                    name: field(r, "name"),
+                    page: page_of(r),
+                    lage: field(r, "lage"),
+                    channels: Vec::new(),
+                });
             } else if let Some(n) = kind.strip_prefix("lMod_") {
                 let name = field(r, "name");
                 let ch = NatChannel {
-                    row: id,
+                    row: crate::devices::placement_id(id),
                     index: n.trim().parse().unwrap_or(0),
                     address: field(r, "txt"),
                     dp: field(r, "tx1"),
@@ -170,12 +178,12 @@ impl Session {
                     terminals: r.get_all("ans").map(|l| l.value_str().trim().to_string()).collect(),
                     lage: field(r, "lage"),
                     potential_free: name.to_ascii_lowercase().contains("pot"),
-                    boxed: num(r, "sym").map(|b| NatBox { sym: b, page: 0, lage: String::new(), name: String::new(), stale: Vec::new() }),
+                    boxed: num(r, "sym").map(|b| NatBox { sym: crate::devices::placement_id(b), page: 0, lage: String::new(), name: String::new(), stale: Vec::new() }),
                     stale: Vec::new(),
                 };
                 rows.push((num(r, "mod").unwrap_or(0), ch));
             } else if kind.starts_with("LAbb_") {
-                boxes.insert(id, NatBox { sym: id, page: page_of(r), lage: field(r, "lage"), name: field(r, "name"), stale: Vec::new() });
+                boxes.insert(id, NatBox { sym: crate::devices::placement_id(id), page: page_of(r), lage: field(r, "lage"), name: field(r, "name"), stale: Vec::new() });
             } else if kind.starts_with('M') {
                 // Typ im `Sym`-Satz, sonst am Symbol auf dem Blatt (aus der Bibliothek gesetzt)
                 let typ = Some(field(r, "typ")).filter(|t| !t.is_empty()).or_else(|| {
@@ -188,28 +196,28 @@ impl Session {
                         .filter(|t| !t.is_empty() && !t.starts_with('<'))
                 });
                 if let Some(typ) = typ {
-                    devices.push(NatDevice { sym: id, kind, tag: tag_of(p, r), typ, page: page_of(r), lage: field(r, "lage") });
+                    devices.push(NatDevice { sym: crate::devices::placement_id(id), kind, tag: tag_of(p, r), typ, page: page_of(r), lage: field(r, "lage") });
                 }
             }
         }
         // Die Texte stehen im `Sym`-Satz; Kanalzeile und Box teilen sie (im echten Schema in allen 700 Feldern gleich).
         // Das Blatt zeigt sie, aber nicht immer den neuesten Stand (dort 111 alte Feldtexte): das wird gemeldet.
-        let (stale, only_page) = self.stale_plc_fields(rows.iter().map(|(_, c)| c.row).chain(boxes.keys().copied()));
+        let (stale, only_page) = self.stale_plc_fields(rows.iter().map(|(_, c)| c.row.as_i64()).chain(boxes.keys().copied()));
         for (_, ch) in &mut rows {
-            ch.stale = stale.get(&ch.row).cloned().unwrap_or_default();
+            ch.stale = stale.get(&ch.row.as_i64()).cloned().unwrap_or_default();
             // ohne Eintrag im `Sym`-Satz gilt das Blatt
             for (k, slot) in [&mut ch.address, &mut ch.dp, &mut ch.plant, &mut ch.text].into_iter().enumerate() {
-                if let Some(v) = only_page.get(&(ch.row, TEXT_KEYS[k])) {
+                if let Some(v) = only_page.get(&(ch.row.as_i64(), TEXT_KEYS[k])) {
                     *slot = v.clone();
                 }
             }
         }
         for b in boxes.values_mut() {
-            b.stale = stale.get(&b.sym).cloned().unwrap_or_default();
+            b.stale = stale.get(&b.sym.as_i64()).cloned().unwrap_or_default();
         }
         let mut used = std::collections::HashSet::new();
         for (card, mut ch) in rows {
-            ch.boxed = ch.boxed.and_then(|b| boxes.get(&b.sym).cloned());
+            ch.boxed = ch.boxed.and_then(|b| boxes.get(&b.sym.as_i64()).cloned());
             if let Some(b) = &ch.boxed {
                 used.insert(b.sym);
             }
@@ -231,8 +239,8 @@ impl Session {
 impl Session {
     /// Blatt und Objekte (Symbol und Felder) mit `sym` = `sym`. Anders als `locate_sym` auch in gesperrten Gruppen
     /// (`SBeg_lck`, so stehen die Kanalzeilen im echten Schema).
-    pub fn sym_objects(&mut self, sym: i64) -> Option<(i64, Vec<usize>)> {
-        let (pg, _) = self.locate_sym(sym)?;
+    pub(crate) fn sym_objects(&mut self, sym: i64) -> Option<(i64, Vec<usize>)> {
+        let (pg, _) = self.locate_sym_slots(sym)?;
         let doc = self.doc(pg)?;
         Some((pg, doc.objects.iter().enumerate().filter(|(_, o)| o.raw_int("sym") == Some(sym)).map(|(i, _)| i).collect()))
     }
@@ -264,7 +272,8 @@ impl Session {
 
     /// Blattfelder des Symbols `sym` (Kanalzeile oder Box) auf den Text des `Sym`-Satzes bringen. Gibt die Zahl geänderter
     /// Felder zurück.
-    pub fn plc_show_sym_texts(&mut self, sym: i64) -> usize {
+    pub fn plc_show_sym_texts(&mut self, sym: kxmodel::PlacementId) -> usize {
+        let sym = sym.as_i64();
         let Some(r) = self.project().and_then(|p| p.sym(sym)).cloned() else { return 0 };
         let Some((pg, objs)) = self.sym_objects(sym) else { return 0 };
         let todo: Vec<(usize, String)> = match self.doc(pg) {
@@ -331,7 +340,8 @@ impl Session {
     /// aufeinander (`sym`), die Box bekommt Kennzeichen (das der Karte), Adresse, Texte und Klemmen der Zeile, auf den
     /// Blättern zeigt `Symb ref` den Partner und `sLge` seine Lage. Frühere Partner beider Seiten werden gelöst.
     /// Teil der laufenden Änderung (ein Rückgängig-Schritt beim Aufrufer).
-    pub fn plc_link(&mut self, bx: i64, row: i64) -> Result<(), String> {
+    pub fn plc_link(&mut self, bx: kxmodel::PlacementId, row: kxmodel::PlacementId) -> Result<(), String> {
+        let (bx, row) = (bx.as_i64(), row.as_i64());
         let p = self.project().ok_or("Kein Projekt.")?;
         let r = p.sym(row).cloned().ok_or("Kanalzeile nicht gefunden.")?;
         let b = p.sym(bx).cloned().ok_or("Box nicht gefunden.")?;
@@ -343,10 +353,10 @@ impl Session {
         }
         let link = |x: &Record| x.get_str("sym").and_then(|v| v.trim().parse::<i64>().ok()).filter(|v| *v > 0);
         if let Some(old) = link(&r).filter(|o| *o != bx) {
-            self.plc_unlink(old);
+            self.plc_unlink(crate::devices::placement_id(old));
         }
         if let Some(old) = link(&b).filter(|o| *o != row) {
-            self.plc_unlink(old);
+            self.plc_unlink(crate::devices::placement_id(old));
         }
         let ken = r.get_str("ken").and_then(|v| v.trim().parse::<i64>().ok());
         // Texte: die der Zeile; ein leerer Datenpunkt/Text der Zeile nimmt den der Box (z.B. „Betrieb“ aus einer Vorlage)
@@ -399,7 +409,8 @@ impl Session {
 
     /// Kanaltext (`txt`, `tx1`–`tx3`) einer Kanalzeile oder Box setzen: eigenes Blatt, beide `Sym`-Sätze und das Blatt
     /// der Gegenseite. Teil der laufenden Änderung.
-    pub fn plc_set_text(&mut self, sym: i64, key: &str, text: &str) {
+    pub fn plc_set_text(&mut self, sym: kxmodel::PlacementId, key: &str, text: &str) {
+        let sym = sym.as_i64();
         let Some(fk) = ["sBez", "sTx1", "sTx2", "sTx3"].into_iter().find(|k| text_key(k) == Some(key)) else { return };
         if let Some((pg, objs)) = self.sym_objects(sym) {
             if let Some(doc) = self.doc_mut(pg) {
@@ -421,7 +432,8 @@ impl Session {
     }
 
     /// Eine eben gesetzte Karte (`MMod_D`) bekommt ihren Typ in `Sym`-Satz und Blatt-Symbol.
-    pub fn plc_setup_card(&mut self, card: i64, typ: &str) {
+    pub fn plc_setup_card(&mut self, card: kxmodel::PlacementId, typ: &str) {
+        let card = card.as_i64();
         if let Some(p) = self.project_mut() {
             if let Some(mut r) = p.sym(card).cloned() {
                 r.set_ordered("typ", typ, SYM_ORDER);
@@ -439,7 +451,8 @@ impl Session {
 
     /// Eine eben gesetzte Kanalzeile gehört zur Karte `card`: Kanal `index` (`lMod_NNN` in `Sym`-Satz und Blatt), `mod` =
     /// Karte, Adresse und Klemmen.
-    pub fn plc_setup_row(&mut self, row: i64, card: i64, index: u16, address: &str, ans: &[String]) {
+    pub fn plc_setup_row(&mut self, row: kxmodel::PlacementId, card: kxmodel::PlacementId, index: u16, address: &str, ans: &[String]) {
+        let (row, card) = (row.as_i64(), card.as_i64());
         let kind = format!("lMod_{index:03}");
         if let Some(p) = self.project_mut() {
             if let Some(mut r) = p.sym(row).cloned() {
@@ -465,7 +478,8 @@ impl Session {
 
     /// Verknüpfung einer Kanalzeile oder Box lösen (beide Seiten). Die Box verliert Kennzeichen, Adresse, Texte und
     /// Klemmen (sie gehören dem Kanal), die Kanalzeile behält ihre. Gibt die Zahl gelöster Partner zurück.
-    pub fn plc_unlink(&mut self, sym: i64) -> usize {
+    pub fn plc_unlink(&mut self, sym: kxmodel::PlacementId) -> usize {
+        let sym = sym.as_i64();
         let Some(r) = self.project().and_then(|p| p.sym(sym)).cloned() else { return 0 };
         let partner = r.get_str("sym").and_then(|v| v.trim().parse::<i64>().ok()).filter(|v| *v > 0);
         let mut n = 0usize;

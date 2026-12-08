@@ -35,7 +35,7 @@ fn the_agent_reads_and_edits_lists_in_its_proposal_and_exports_them() {
     std::fs::copy(src.join("Mehrzweckhalle_Nord.schemagpt.json"), dir.join("Mehrzweckhalle_Nord.schemagpt.json")).unwrap();
     let firma = dir.join("Firma");
     std::fs::create_dir_all(&firma).unwrap();
-    mscore::projdata::set_company_dir(Some(firma.clone()));
+    let _firma = mscore::projdata::CompanyDirHere::enter(&firma);
     let mut w = Workspace::open(&dir.join("Mehrzweckhalle_Nord.ewf"));
     w.ai.agents = Store::default();
     w.ai.store_path = None;
@@ -146,6 +146,5 @@ fn the_agent_reads_and_edits_lists_in_its_proposal_and_exports_them() {
     for t in ["read_list", "set_list_cells", "add_list_sheets", "export_lists"] {
         assert!(specs.iter().any(|s| s.name == t), "{t} fehlt");
     }
-    mscore::projdata::set_company_dir(None);
     let _ = std::fs::remove_dir_all(&dir);
 }

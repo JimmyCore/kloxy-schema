@@ -221,6 +221,8 @@ export class SheetController {
   arrayPlan: [[number, number], number] | null = null;
   /** Hinweis neben dem Fangpunkt: Länge und Winkel der Leitung */
   hint = "";
+  /** die Vorschau reicht über die Seite hinaus (vom Kern): rot, Sperrzeiger, ein Klick würde abgelehnt */
+  offSheet = false;
   /** Marken der Leitungsvorschau (Anfang, Verbindungspunkt, Ende am Anschluss, Kreuzung) auf `overlayPage` */
   lineMarks: LineMark[] = [];
   /** Hover im Auswahl-Werkzeug: Enden der Leitung und Anschlüsse des Geräts (offen oder belegt) und eine Zeile Auskunft */
@@ -749,6 +751,13 @@ export class SheetController {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = this.theme.bg;
     ctx.fillRect(0, 0, this.base.width, this.base.height);
+    // neben dem Blatt gibt es keinen Platz: der Grund ist grau schraffiert (läuft mit dem Blatt mit, die Blätter decken ihn zu)
+    const hatch = this.hatchPattern(ctx);
+    if (hatch) {
+      hatch.setTransform(new DOMMatrix().translateSelf(-this.scrollX * this.dpr, -this.scrollY * this.dpr));
+      ctx.fillStyle = hatch;
+      ctx.fillRect(0, 0, this.base.width, this.base.height);
+    }
     let budget = this.rendersPerFrame;
     let missing = false;
     for (const s of this.layout()) {
@@ -812,6 +821,33 @@ export class SheetController {
     return missing;
   }
 
+  private hatch: { key: string; pat: CanvasPattern | null } | null = null;
+
+  /** Schraffur des Grunds neben dem Blatt: feine Schräge alle 8 px, in der Farbe der Vorlage; je Vorlage und Pixeldichte einmal. */
+  private hatchPattern(ctx: CanvasRenderingContext2D): CanvasPattern | null {
+    const key = `${this.theme.hatch}|${this.dpr}`;
+    if (this.hatch?.key === key) return this.hatch.pat;
+    const n = Math.max(4, Math.round(8 * this.dpr));
+    const tile = document.createElement("canvas");
+    tile.width = tile.height = n;
+    const t = tile.getContext("2d");
+    let pat: CanvasPattern | null = null;
+    if (t) {
+      t.strokeStyle = this.theme.hatch;
+      t.lineWidth = Math.max(1, this.dpr);
+      t.beginPath();
+      // von unten links nach oben rechts, über die Kacheln nahtlos (die Ecken mitgezeichnet)
+      for (const o of [-n, 0, n]) {
+        t.moveTo(o, n);
+        t.lineTo(o + n, 0);
+      }
+      t.stroke();
+      pat = ctx.createPattern(tile, "repeat");
+    }
+    this.hatch = { key, pat };
+    return pat;
+  }
+
   drawOverlay() {
     paintOverlay(this);
   }
@@ -851,8 +887,9 @@ export class SheetController {
 
   // ---------- Eingabe ----------
 
-  /** Rahmen aller Objekte ab Nummer `from` auf Blatt `page` (der Vorschlag der KI); `null`, wenn es keine gibt. */
-  proposalBox(page: number, from: number): [number, number, number, number] | null {
+  /** Rahmen der Objekte `ids` auf Blatt `page` (das Neue eines Vorschlags der KI); `null`, wenn es keine gibt. */
+  proposalBox(page: number, ids: number[]): [number, number, number, number] | null {
+    const want = new Set(ids);
     const items = this.pages.find((q) => q.info.num === page)?.data?.items;
     if (!items) return null;
     let b: [number, number, number, number] | null = null;
@@ -860,7 +897,7 @@ export class SheetController {
       b = b ? [Math.min(b[0], x0), Math.min(b[1], y0), Math.max(b[2], x1), Math.max(b[3], y1)] : [x0, y0, x1, y1];
     };
     for (const it of items) {
-      if (it.obj < from) continue;
+      if (!want.has(it.obj)) continue;
       if (it.k === 0) {
         for (let i = 0; i + 1 < it.pts.length; i += 2) add(it.pts[i], it.pts[i + 1], it.pts[i], it.pts[i + 1]);
       } else if (it.k === 1) add(it.ox, it.oy, it.ox + it.w, it.oy + it.h);
@@ -870,9 +907,9 @@ export class SheetController {
   }
 
   /** Zum Vorschlag der KI springen: das Blatt laden, die Ansicht auf seine Objekte legen, den Bereich aufleuchten lassen. */
-  async focusProposal(page: number, from: number): Promise<boolean> {
+  async focusProposal(page: number, ids: number[]): Promise<boolean> {
     await this.load(page);
-    const b = this.proposalBox(page, from);
+    const b = this.proposalBox(page, ids);
     if (!b) {
       this.scrollToPage(page);
       return false;
@@ -885,10 +922,10 @@ export class SheetController {
   /** Blatt, auf dem das Ziehen begann (-1: keines) */
   downPage = -1;
 
-  /** Vorschlag der KI: auf diesem Blatt ist ab Objekt `from` alles neu und wird grün gezeichnet. */
-  proposal: { page: number; from: number } | null = null;
+  /** Vorschlag der KI: diese Objekte auf diesem Blatt hat sie neu gesetzt, sie werden grün gezeichnet (Neues des Nutzers daneben nicht). */
+  proposal: { page: number; ids: Set<number> } | null = null;
 
-  setProposal(p: { page: number; from: number } | null) {
+  setProposal(p: { page: number; ids: Set<number> } | null) {
     this.proposal = p;
     this.overDirty = true;
     this.kick();
@@ -1113,7 +1150,9 @@ export class SheetController {
   /** Windows-Zeiger über dem Blatt ein- oder ausblenden: aus nur, solange das Fadenkreuz ihn ersetzt. */
   updateCursor(now: number) {
     if (this.pan) return;
-    const want = this.crosshairShown(now) ? "none" : this.baseCursor;
+    // neben dem Blatt gibt es keinen Platz: die Vorschau reicht hinaus, oder ein Zeichenwerkzeug steht neben jeder Seite
+    const blocked = this.offSheet || (this.tool !== "select" && this.inside && this.overPage < 0 && !this.sim.active);
+    const want = blocked ? "not-allowed" : this.crosshairShown(now) ? "none" : this.baseCursor;
     if (this.over.style.cursor !== want) this.over.style.cursor = want;
   }
 

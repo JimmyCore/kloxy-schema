@@ -21,7 +21,7 @@ use std::collections::BTreeMap;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DevRef {
     pub page: i64,
-    pub sym: i64,
+    pub sym: kxmodel::PlacementId,
     /// BMK of an electrical device (`-B1`), empty otherwise
     pub tag: String,
 }
@@ -30,10 +30,10 @@ pub struct DevRef {
 /// in the device list of the cabinet.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CabRef {
-    pub sym: i64,
+    pub sym: kxmodel::PlacementId,
     pub ort: String,
-    /// page and object index of the cabinet view (`Work`) of this Ort, if the project has one
-    pub view: Option<(i64, usize)>,
+    /// page and object of the cabinet view (`Work`) of this Ort, if the project has one
+    pub view: Option<(i64, kxmodel::ElementId)>,
     /// the device (or the main device it belongs to) is in the cabinet list
     pub listed: bool,
 }
@@ -42,7 +42,7 @@ pub struct CabRef {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChanRef {
     pub page: i64,
-    pub sym: i64,
+    pub sym: kxmodel::PlacementId,
     pub text: String,
 }
 
@@ -140,42 +140,19 @@ fn natural_key(s: &str) -> Vec<(bool, String, u64)> {
     out
 }
 
-/// The main device of a symbol record (the `sym` line outside `que` blocks).
-fn master_of(r: &msformat::raw::Record) -> Option<i64> {
-    let mut in_que = false;
-    for l in &r.lines {
-        match l.key() {
-            b"que" => in_que = true,
-            b"end" => in_que = false,
-            b"sym" if !in_que => return l.value_str().trim().parse().ok(),
-            _ => {}
-        }
-    }
-    None
-}
-
 /// The cabinet of a device: the cabinet list that has it (or its main device), else the cabinet of
 /// the Ort of its tag or page. `None` without both.
-pub fn cabinet_of(s: &Session, sym: i64) -> Option<CabRef> {
-    cabinet_in(s, &s.index(), sym)
+pub fn cabinet_of(s: &Session, sym: kxmodel::PlacementId) -> Option<CabRef> {
+    cabinet_in(s, &s.index(), &s.devices(), sym)
 }
 
-fn cabinet_in(s: &Session, ix: &ProjectIndex, sym: i64) -> Option<CabRef> {
-    let p = s.project()?;
-    let rec = p.sym(sym)?;
-    let master = master_of(rec).unwrap_or(sym);
-    let in_list = p.main.section("CABINET").and_then(|sec| {
-        sec.records()
-            .find(|bx| bx.lines.iter().filter(|l| l.key() == b"sym").filter_map(|l| l.value_str().trim().parse::<i64>().ok()).any(|id| id == sym || id == master))
-            .map(|bx| bx.head_value().trim().to_string())
-    });
-    let clean = |o: String| o.trim().trim_matches('-').to_string();
+fn cabinet_in(s: &Session, ix: &ProjectIndex, devs: &kxmodel::Devices, sym: kxmodel::PlacementId) -> Option<CabRef> {
+    let info = devs.placement(sym)?;
+    let in_list = s.cabinet_listing(sym);
+    let clean = |o: &str| o.trim().trim_matches('-').to_string();
     let own = || {
-        let ken_ort = rec.get_str("ken").and_then(|k| k.trim().parse::<i64>().ok()).and_then(|k| p.ken(k)).and_then(|k| k.get_str("ort")).map(clean).filter(|o| !o.is_empty());
-        ken_ort.or_else(|| {
-            let pge = rec.get_str("pge").and_then(|g| g.trim().parse::<i64>().ok())?;
-            p.main.section("PAGES")?.records().find(|r| msformat::project::rec_index(r) == pge).and_then(|r| r.get_str("ort")).map(clean).filter(|o| !o.is_empty())
-        })
+        let ken_ort = info.device.and_then(|d| devs.device(d)).map(|d| clean(&d.place)).filter(|o| !o.is_empty());
+        ken_ort.or_else(|| s.page_settings(info.page).map(|ps| clean(&ps.ort)).filter(|o| !o.is_empty()))
     };
     let listed = in_list.is_some();
     let ort = in_list.or_else(own)?;
@@ -188,15 +165,16 @@ pub fn build(s: &Session, plant: &PlantModel, chan: &ChanReport, articles: &[Art
     let mut rows: BTreeMap<String, NavRow> = BTreeMap::new();
     let key = |aks: &str| aks.trim().to_ascii_uppercase();
     let ix = s.index();
-    let page_of = |sym: i64| ix.page_of(sym).unwrap_or(0);
-    let text = |sym: i64, f: Field| ix.text(sym, &f).unwrap_or_default().trim().to_string();
+    let devs = s.devices();
+    let page_of = |sym: kxmodel::PlacementId| ix.page_of(sym).unwrap_or(0);
+    let text = |sym: kxmodel::PlacementId, f: Field| ix.text(sym, &f).unwrap_or_default().trim().to_string();
     for (dev, aks) in &chan.devices {
         let page = page_of(*dev);
-        let tag = s.tag_of_sym(*dev, page);
+        let tag = s.tag_of(*dev, page);
         let tag = if tag.starts_with("Sym ") { String::new() } else { tag };
         let r = rows.entry(key(aks)).or_insert_with(|| NavRow { aks: aks.clone(), ..Default::default() });
         r.electrical.push(DevRef { page, sym: *dev, tag });
-        if let Some(c) = cabinet_in(s, &ix, *dev) {
+        if let Some(c) = cabinet_in(s, &ix, &devs, *dev) {
             r.cabinet.push(c);
         }
     }
@@ -279,12 +257,8 @@ pub struct Deleted {
 pub fn delete_representations(s: &mut Session, plant: &mut PlantModel, electrical: &[DevRef], principle: &[DevRef]) -> Deleted {
     let mut out = Deleted::default();
     for d in electrical {
-        // the group is looked up again each time: earlier deletions move the indices
-        let idx = s.doc(d.page).and_then(|doc| {
-            doc.groups().into_iter().find(|(a, b)| doc.objects[*a..=*b].iter().any(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(d.sym))).map(|(a, b)| (a..=b).collect::<Vec<_>>())
-        });
-        if let Some(idx) = idx {
-            s.delete_objects(d.page, &idx);
+        if let Some(ids) = s.device_objects(d.page, d.sym) {
+            s.delete_objects(d.page, &ids);
             out.symbols += 1;
         }
     }

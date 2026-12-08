@@ -22,13 +22,13 @@ fn sheet(name: &str) -> Option<(std::path::PathBuf, Session, Library)> {
 }
 
 /// Places a symbol and returns (object range, pin positions, index of field `kind`).
-fn place(s: &mut Session, lib: &Library, id: &str, at: [f64; 2]) -> (Vec<[f64; 2]>, Option<usize>, Option<usize>) {
+fn place(s: &mut Session, lib: &Library, id: &str, at: [f64; 2]) -> (Vec<[f64; 2]>, Option<kxmodel::ElementId>, Option<kxmodel::ElementId>) {
     let sym = SymbolFile::load(&lib.find(id).unwrap()).unwrap();
     let r = s.place_symbol(50, &sym, at, None).unwrap();
     let doc = s.doc(50).unwrap();
-    let pins = r.clone().filter(|i| doc.objects[*i].raw_kind() == "sAns").filter_map(|i| doc.objects[i].raw_nums("pt")).map(|v| [v[0], v[1]]).collect();
-    let tx1 = r.clone().find(|i| doc.objects[*i].raw_kind() == "sTx1");
-    let bez = r.clone().find(|i| doc.objects[*i].raw_kind() == "sBez");
+    let pins = doc.objs(&r).into_iter().filter(|o| o.raw_kind() == "sAns").filter_map(|o| o.raw_nums("pt")).map(|v| [v[0], v[1]]).collect();
+    let tx1 = r.iter().copied().find(|i| doc.obj(*i).unwrap().raw_kind() == "sTx1");
+    let bez = r.iter().copied().find(|i| doc.obj(*i).unwrap().raw_kind() == "sBez");
     (pins, tx1, bez)
 }
 
@@ -64,7 +64,7 @@ fn copied_io_boxes_are_found_and_repaired() {
     // repair all
     let fixes: Vec<_> = f.iter().filter_map(|x| x.fix.as_ref()).flat_map(|x| x.1.clone()).collect();
     assert_eq!(s.apply_text_fixes(&fixes), 3);
-    let texts: Vec<String> = boxes.iter().map(|i| s.doc(50).unwrap().objects[*i].text().unwrap_or_default()).collect();
+    let texts: Vec<String> = boxes.iter().map(|i| s.doc(50).unwrap().obj(*i).unwrap().text().unwrap_or_default()).collect();
     assert_eq!(texts, ["L01.TF21.MW01", "L01.TF22.MW01", "L01.TF23.MW01", "L01.TF24.MW01"]);
     let f = s.check_channel_texts(&rule).unwrap();
     assert!(f.iter().all(|x| x.severity != msformat::session::nets::Severity::Warning), "{f:#?}");
@@ -158,7 +158,7 @@ fn texts_follow_edits_but_not_old_errors_or_typing() {
     assert_eq!(auto.len(), 1, "{:#?}", r.findings);
     let fixes: Vec<_> = auto.iter().flat_map(|i| r.findings[*i].fix.clone().unwrap().1).collect();
     s.apply_text_fixes(&fixes);
-    let text = |s: &Session, i: usize| s.doc(50).unwrap().objects[i].text().unwrap_or_default();
+    let text = |s: &Session, i: kxmodel::ElementId| s.doc(50).unwrap().obj(i).unwrap().text().unwrap_or_default();
     assert_eq!(text(&s, new_tx.unwrap()), "L01.TF25.MW01");
     assert_eq!(text(&s, old_tx.unwrap()), "L01.TF21.MW01", "the old error is still there");
     let baseline = ChanBaseline::new(&report(&mut s));
@@ -203,7 +203,7 @@ fn renamed_aks_reaches_free_texts() {
     let fixes = s.aks_text_fixes(&ren[0].0, &ren[0].1, &rule);
     assert_eq!(fixes.len(), 2, "{fixes:?}");
     s.apply_text_fixes(&fixes);
-    let text = |s: &Session, i: usize| s.doc(50).unwrap().objects[i].text().unwrap_or_default();
+    let text = |s: &Session, i: kxmodel::ElementId| s.doc(50).unwrap().obj(i).unwrap().text().unwrap_or_default();
     assert_eq!(text(&s, label), "L01.TF26");
     assert_eq!(text(&s, note), "Fühler L01.TF26.MW01 prüfen");
     assert_eq!(text(&s, other), "L01.TF250");

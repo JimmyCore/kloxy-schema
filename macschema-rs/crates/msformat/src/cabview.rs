@@ -138,9 +138,9 @@ fn on_rail(it: &CabItem) -> bool {
 #[derive(Clone, Debug, PartialEq)]
 pub struct DevBox {
     /// the list entry (Sym)
-    pub sym: i64,
+    pub sym: kxmodel::PlacementId,
     /// the main device it belongs to (itself for a main device)
-    pub master: i64,
+    pub master: kxmodel::PlacementId,
     pub tag: String,
     /// rail number, 0-based
     pub rail: usize,

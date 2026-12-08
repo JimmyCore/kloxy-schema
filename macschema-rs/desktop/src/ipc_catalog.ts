@@ -349,7 +349,7 @@ export interface SymDraw {
 /** Ein Gerät des Projekts mit einem Bibliothekssymbol (`mscore::symbol_edit::SymUse`). */
 export interface SymUse {
   page: number;
-  /** Handle des Geräts */
+  /** Gerätenummer (zum Springen, `sym=`) */
   sym: number;
   /** Kennzeichen; leer bei Teilsymbolen */
   tag: string;

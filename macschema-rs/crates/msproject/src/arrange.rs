@@ -5,7 +5,7 @@
 //! they follow the devices (connected wire ends are pulled along).
 
 use crate::geom::prim_bbox;
-use msformat::doc::Doc;
+use kxmodel::{ElementId, Sheet, What};
 use msformat::draw::Item;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -59,27 +59,27 @@ pub fn distribute_plan(boxes: &[[f64; 4]], horizontal: bool) -> Vec<(f64, f64)> 
 
 /// One thing that is moved as a whole: all objects of a device group, or a single object.
 pub struct Unit {
-    pub ids: Vec<usize>,
+    pub ids: Vec<ElementId>,
     pub b: [f64; 4],
 }
 
-/// Selected devices / objects with their bounding boxes.
-pub fn arrange_units(doc: &Doc, items: &[Item], selection: &BTreeSet<usize>) -> Vec<Unit> {
-    let groups = doc.groups();
+/// Selected devices / objects with their bounding boxes (`m` is the model of the page of `items`).
+pub fn arrange_units(m: &Sheet, items: &[Item], selection: &BTreeSet<ElementId>) -> Vec<Unit> {
     let sel = selection;
-    let only_wires = sel.iter().all(|i| matches!(doc.objects.get(*i).map(|o| o.raw_kind()).as_deref(), Some("Line") | Some("Point")));
-    // unit key: group start, or the object itself
-    let mut boxes: BTreeMap<usize, (Vec<usize>, [f64; 4])> = BTreeMap::new();
+    // freie Leitung, Linie oder Verbindungspunkt (nicht Teil eines Geräts)
+    let loose = |i: ElementId| m.is_line(i) || matches!(m.what(i), What::Junction(_));
+    let only_wires = sel.iter().all(|i| loose(*i));
+    // Einheit: das Gerät (seine Kennung) oder das Objekt selbst
+    let mut boxes: BTreeMap<ElementId, (Vec<ElementId>, [f64; 4])> = BTreeMap::new();
     for it in items.iter() {
         let Some(o) = it.obj else { continue };
         if !sel.contains(&o) {
             continue;
         }
-        let kind = doc.objects[o].raw_kind();
-        if !only_wires && matches!(kind.as_str(), "Line" | "Point") && doc.group_of(o).is_none() {
+        if !only_wires && loose(o) {
             continue;
         }
-        let key = groups.iter().find(|(s, e)| *s <= o && o <= *e).map(|g| g.0).unwrap_or(o);
+        let key = m.device_of(o).map(|d| d.id).unwrap_or(o);
         let b = prim_bbox(&it.prim);
         if !(b[0].is_finite() && b[2].is_finite()) || b[0] > b[2] {
             continue;
@@ -88,8 +88,8 @@ pub fn arrange_units(doc: &Doc, items: &[Item], selection: &BTreeSet<usize>) -> 
         e.1 = [e.1[0].min(b[0]), e.1[1].min(b[1]), e.1[2].max(b[2]), e.1[3].max(b[3])];
     }
     for (key, e) in boxes.iter_mut() {
-        e.0 = match groups.iter().find(|g| g.0 == *key) {
-            Some((s, en)) => (*s..=*en).collect(),
+        e.0 = match m.device_of(*key).filter(|d| d.id == *key) {
+            Some(d) => d.members.clone(),
             None => vec![*key],
         };
     }
@@ -148,25 +148,25 @@ mod tests {
     fn units_follow_device_groups_and_skip_loose_wires() {
         let Some((_b, s)) = crate::testutil::open("arrange_units") else { return };
         let doc = s.doc(11).unwrap();
+        let m = s.model(11).unwrap();
         let items = msformat::draw::doc_items(doc, &s.logos());
-        let groups = doc.groups();
-        let Some(&(a, b)) = groups.first() else { return };
-        let lines: Vec<usize> = doc.objects.iter().enumerate().filter(|(i, o)| o.raw_kind() == "Line" && doc.group_of(*i).is_none()).map(|(i, _)| i).take(2).collect();
+        let Some(dev) = m.devices.first() else { return };
+        let lines: Vec<ElementId> = m.wires.iter().map(|l| l.id).take(2).collect();
         // device selected: one unit with the whole group, loose wires are not units
-        let mut sel: BTreeSet<usize> = (a..=b).collect();
+        let mut sel: BTreeSet<ElementId> = dev.members.iter().copied().collect();
         sel.extend(lines.iter().copied());
-        let units = arrange_units(doc, &items, &sel);
+        let units = arrange_units(&m, &items, &sel);
         assert_eq!(units.len(), 1, "only the device");
-        assert_eq!(units[0].ids, (a..=b).collect::<Vec<_>>());
+        assert_eq!(units[0].ids, dev.members);
         assert!(units[0].b[0] <= units[0].b[2] && units[0].b[1] <= units[0].b[3]);
         // only wires selected: each wire is its own unit
         if lines.len() == 2 {
-            let sel: BTreeSet<usize> = lines.iter().copied().collect();
-            let units = arrange_units(doc, &items, &sel);
+            let sel: BTreeSet<ElementId> = lines.iter().copied().collect();
+            let units = arrange_units(&m, &items, &sel);
             assert_eq!(units.len(), 2);
             assert!(units.iter().all(|u| u.ids.len() == 1));
         }
         // nothing selected, nothing to arrange
-        assert!(arrange_units(doc, &items, &BTreeSet::new()).is_empty());
+        assert!(arrange_units(&m, &items, &BTreeSet::new()).is_empty());
     }
 }

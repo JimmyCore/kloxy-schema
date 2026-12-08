@@ -37,7 +37,7 @@ pub struct Problem {
     /// "fehler", "warnung" oder "hinweis"
     pub severity: &'static str,
     pub page: i64,
-    pub objs: Vec<usize>,
+    pub objs: Vec<kxmodel::ElementId>,
     pub at: Option<[f64; 2]>,
     pub text: String,
 }

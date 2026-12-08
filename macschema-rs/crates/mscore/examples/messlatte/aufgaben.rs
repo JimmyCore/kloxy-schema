@@ -163,8 +163,8 @@ pub fn has_code(text: &str, code: &str) -> bool {
     })
 }
 
-/// Was nicht auf der Höhe seiner Art liegt (ab Objekt `from`).
-pub fn layout_findings(w: &mut Workspace, page: i64, from: usize) -> Vec<String> {
+/// Was nicht auf der Höhe seiner Art liegt (ab Kennung `from`).
+pub fn layout_findings(w: &mut Workspace, page: i64, from: kxmodel::ElementId) -> Vec<String> {
     let lay = w.ai_sheet_layout(page);
     let Some(doc) = w.session.as_ref().and_then(|s| s.doc(page)) else { return Vec::new() };
     msproject::aufbau::check(&lay, doc, from).into_iter().map(|f| f.1).collect()
@@ -245,7 +245,7 @@ fn new_with_prefix(w: &Workspace, b: &Before, prefix: &str) -> Vec<i64> {
 }
 
 fn layout_ok_on(w: &mut Workspace, pages: &[i64]) -> Check {
-    let f: Vec<String> = pages.iter().flat_map(|p| layout_findings(w, *p, 0)).collect();
+    let f: Vec<String> = pages.iter().flat_map(|p| layout_findings(w, *p, kxmodel::ElementId::from_u32(0))).collect();
     ck("Blattaufbau eingehalten", f.is_empty(), f.into_iter().take(3).collect::<Vec<_>>().join("; "))
 }
 
@@ -336,6 +336,7 @@ fn sensor_checks(w: &mut Workspace, b: &Before) -> Vec<Check> {
 fn style_setup(w: &mut Workspace) -> Result<(), String> {
     let s = w.session.as_mut().ok_or("kein Schema")?;
     let doc = s.doc(104).ok_or("Blatt 104 fehlt")?;
+    let ids = doc.ids();
     let targets: Vec<(usize, &str)> = doc
         .objects
         .iter()
@@ -348,7 +349,7 @@ fn style_setup(w: &mut Workspace) -> Result<(), String> {
         })
         .collect();
     for (i, size) in targets {
-        s.set_obj_style(104, i, msformat::style::Attr::Tsize, size);
+        s.set_obj_style(104, kxmodel::ElementId::from_u32(ids[i]), msformat::style::Attr::Tsize, size);
     }
     Ok(())
 }
@@ -383,6 +384,7 @@ fn style_checks(w: &mut Workspace, _: &Before) -> Vec<Check> {
 fn terms_setup(w: &mut Workspace) -> Result<(), String> {
     let s = w.session.as_mut().ok_or("kein Schema")?;
     let doc = s.doc(102).ok_or("Blatt 102 fehlt")?;
+    let ids = doc.ids();
     // die Nummern der Leiste durcheinanderbringen (PE bleibt)
     let mut targets = Vec::new();
     for (a, b) in doc.groups() {
@@ -396,7 +398,7 @@ fn terms_setup(w: &mut Workspace) -> Result<(), String> {
     }
     let scrambled = ["7", "3", "3", "12", "5", "9", "1", "4", "11", "2", "8", "6"];
     for (k, i) in targets.into_iter().enumerate() {
-        s.set_object_text(102, i, scrambled[k % scrambled.len()]);
+        s.set_object_text(102, kxmodel::ElementId::from_u32(ids[i]), scrambled[k % scrambled.len()]);
     }
     Ok(())
 }
@@ -430,11 +432,13 @@ fn broken_setup(w: &mut Workspace) -> Result<(), String> {
 
 fn broken_ref(w: &mut Workspace, sid: u64) -> Result<(), String> {
     let doc = w.session.as_ref().and_then(|s| s.doc(101)).ok_or("Blatt 101 fehlt")?;
-    let h = doc
+    let slot = doc
         .objects
         .iter()
         .position(|o| o.raw_kind() == "Line" && o.raw_nums("line").is_some_and(|v| v.len() >= 4 && (0..4).all(|k| (v[k] - BROKEN[k]).abs() < 0.5)))
         .ok_or("Leitung nicht gefunden")?;
+    // Handles der KI sind feste Kennungen, nicht Plätze in der Objektliste
+    let h = msformat::model::handle(kxmodel::ElementId::from_u32(doc.ids()[slot]));
     tool(w, sid, "delete_objects", json!({"handles": [h]}))?;
     Ok(())
 }

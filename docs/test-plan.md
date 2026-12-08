@@ -89,7 +89,7 @@ Entstehung.
 | # | Schritt | Inhalt | Stand |
 |---|---|---|---|
 | T1 | Stufen und gleichzeitiger Läufer | `check.ps1` mit `-Crate` (Stufe 1) und `-Tief` (Stufe 3); Testprogramme gleichzeitig, je eigenes `APPDATA`, langsame aufgeteilt; Prüfschritt «Testdaten vorhanden» (Inhalt, nicht nur Ordner); langsamste Proben als `tief_…` markiert | fertig, siehe 4 |
-| T2 | `kxtest` und globaler Zustand | gemeinsame Testhilfe nach 2.3; laute Meldung statt `return`; Sperrklinke zählt `copy_dir` und stilles Überspringen in Tests (darf nur sinken); Firmenordner nicht mehr global (siehe 4), dann fallen die Mutexe in `plc.rs`/`kette.rs` weg | offen |
+| T2 | `kxtest` und globaler Zustand | gemeinsame Testhilfe nach 2.3; laute Meldung statt `return`; Sperrklinke zählt `copy_dir` und stilles Überspringen in Tests (darf nur sinken); Firmenordner nicht mehr global (siehe 4), dann fallen die Mutexe in `plc.rs`/`kette.rs` weg | fertig, siehe 4b; die übrigen 200 stillen Überspringer und 59 `copy_dir` sinken mit T3/T4 |
 | T3 | ein Programm je Crate | `tests/it/main.rs` je Crate, Dateien nach Funktion umbenannt und zusammengelegt (doppelte Tests fallen dabei auf) | offen, eigener Arbeitsbaum, nach dem Merge von e2-ops |
 | T4 | eigene Daten | Fachlogik-Tests von `Schema_A3` auf Mehrzweckhalle Nord oder Blätter im Speicher; `Schema_A3` nur noch in `msformat` Korpus | offen, schrittweise mit T3 |
 | T5 | Regeln | CLAUDE.md: Stufen, wohin ein Test gehört, keine stillen Überspringer, kein `sleep`; Budget: Stufe 2 unter 4 min, ein Test unter 5 s (sonst `tief_`) | Stufen in T1, Rest offen |
@@ -130,6 +130,40 @@ weil der Firmenordner im Kern global ist (`mscore::projdata::set_company_dir`). 
 3–17 s, und `plc` bestimmt die Dauer der ganzen Prüfung. Der Firmenordner gehört an den `Workspace` (oder in seine
 Dienste, Architektur-Plan), dann laufen die Tests gleichzeitig und der Läufer muss nicht aufteilen. Dazu prüfen,
 warum ein einzelner SPS-Test 3–17 s braucht (`ensure_symbols_now` je Test?).
+
+## 4b. Stand T2 (2026-12-08, fertig)
+
+**Umgesetzt:**
+
+- **Firmenordner je Thread:** `mscore::projdata::CompanyDirHere::enter(ordner)` setzt einen eigenen Firmenordner für
+  den Thread, solange die Marke lebt (geschachtelt, danach wieder der vorige); `company_dir()` fragt zuerst ihn, dann
+  den programmweiten (`set_company_dir`, den die Oberfläche beim Start setzt). Der Kern läuft auf einem Thread, also
+  gilt die Marke für jeden Befehl des Tests (Vorbild `AiOrigin`). Die Mutexe `FIRM` in `plc.rs` und `kette.rs` sind
+  weg; `ai_articles`, `ai_lists`, `ai_standard`, `rollen`, `standard`, `referenz_bmk` nutzen die Marke statt des
+  programmweiten Ordners (zwei davon setzten ihn ohne Sperre und hätten sich gegenseitig stören können).
+  Nicht gewählt: den Firmenordner an den `Workspace` zu hängen. 47 Stellen lesen ihn ohne `Workspace` (Bibliotheken,
+  Vorlagen, Prüfungen); das gehört zum Kern-Umbau im Architektur-Plan, nicht zu den Tests.
+- **`crates/kxtest`** (nur `dev-dependency`, hängt von keiner Programm-Crate ab): `mehrzweckhalle()`, `schema_a3()`,
+  `vendor(rel)` finden die Testdaten oder brechen mit Anleitung ab (ein leerer Ordner gilt als fehlend);
+  `Projekt::mehrzweckhalle(tag)` / `schema_a3(tag)` kopieren in einen eigenen Temp-Ordner (eindeutig je Prozess und
+  Aufruf, mit Begleitdatei) und löschen ihn beim Drop (`KXTEST_BEHALTEN=1` lässt ihn liegen); `Temp`, `copy_dir`.
+  Die Kopie als `_p` halten, nicht `_`, sonst ist der Ordner sofort weg.
+- **Sperrklinke** `kxtest/tests/sperrklinke.rs` (darf nur sinken): stille Überspringer in Tests 200, eigene
+  `fn copy_dir` 59, `set_company_dir` in Tests 5. Wer eine Testdatei anfasst, stellt sie auf `kxtest` um und senkt
+  die Grenze.
+- `plc.rs` und `kette.rs` auf `kxtest` umgestellt (kein eigenes `copy_dir`, kein `else { return }` mehr).
+- **SPS-Bibliothek einmal je Testprogramm:** Die Ursache der langsamen SPS-Tests war nicht die Sperre allein, sondern
+  die Bibliothek «Firma SPS»: 254 Dateien, die jeder Test neu in seinen Firmenordner schrieb (erzeugen 1,6–2,3 s,
+  allein das Kopieren 0,7–1,7 s, unter Last bis 15 s; harte Verknüpfungen statt Kopien sind kaum schneller). Jetzt
+  erzeugt `shared_firm()` sie einmal je Programm, die Tests lesen sie nur; ihr Formular legen sie neben die
+  Projektkopie.
+
+**Gemessen** (`plc`, ein Prozess, Rechner von anderen Sitzungen zu 50–100 % belegt):
+
+| | vorher | nachher |
+|---|---|---|
+| 14 Threads | 68 s (mit 4 Threads ebenso: nacheinander) | 32 s bei 100 % Last |
+| 1 Thread | – | 202 s bei 100 % Last |
 
 ## 5. Testdaten wiederherstellen
 

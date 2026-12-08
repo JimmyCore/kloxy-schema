@@ -6,6 +6,7 @@ use crate::base::geometry::GroupBox;
 use crate::commands::CommandOut;
 use crate::out::out;
 use crate::workspace::Workspace;
+use kxmodel::ElementId;
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -23,7 +24,7 @@ impl Workspace {
     }
 
     /// Objekte des Blatts, die der Nutzer gesperrt hat (alle Teile eines gesperrten Geräts).
-    pub fn locked_set(&self, page: i64) -> Rc<HashSet<usize>> {
+    pub fn locked_set(&self, page: i64) -> Rc<HashSet<ElementId>> {
         if let Some((p, g, s)) = self.lock_cache.borrow().as_ref() {
             if *p == page && *g == self.gen {
                 return s.clone();
@@ -47,16 +48,6 @@ impl Workspace {
         }
     }
 
-    /// Alle Sperren des Blatts finden ihr Objekt noch (der Schlüssel eines Objekts hängt von seiner Lage ab:
-    /// wird ein gesperrtes Objekt verändert, fiele seine Sperre sonst stillschweigend weg).
-    pub(crate) fn locks_intact(&self, page: i64) -> bool {
-        let Some(keys) = self.locks.pages.get(&page).filter(|k| !k.is_empty()) else { return true };
-        let Some(doc) = self.session.as_ref().and_then(|s| s.doc(page)) else { return true };
-        let groups = doc.groups();
-        let have: HashSet<String> = (0..doc.objects.len()).filter_map(|i| msproject::locks::key(doc, i, &groups)).collect();
-        keys.iter().all(|k| have.contains(k))
-    }
-
     pub fn has_locks(&self, page: i64) -> bool {
         !self.locks.is_empty(page)
     }
@@ -65,7 +56,7 @@ impl Workspace {
 /// Sperren (`on`) oder Entsperren der Auswahl; ohne Auswahl entsperrt es das zuletzt angeklickte gesperrte Objekt.
 pub fn protect(w: &mut Workspace, on: bool) -> CommandOut {
     let page = w.sel_page;
-    let mut v: Vec<usize> = w.selection.clone();
+    let mut v: Vec<ElementId> = w.sel_ids();
     if v.is_empty() && !on {
         if let Some((p, g, i)) = w.tool.locked_click {
             if g == w.gen {
@@ -82,7 +73,7 @@ pub fn protect(w: &mut Workspace, on: bool) -> CommandOut {
     let Some(doc) = w.session.as_ref().and_then(|s| s.doc(page)) else { return out(w, false, "Kein Blatt gewählt.", vec![]) };
     let n = w.locks.set(page, doc, &v, on);
     // Zeichnungsteile, die EWF selbst sperrt (`_lck`, etwa das Formular), werden beim Entsperren ebenfalls frei
-    let native: Vec<usize> = if on { Vec::new() } else { v.iter().copied().filter(|i| doc.objects.get(*i).map(|o| o.is_locked()).unwrap_or(false)).collect() };
+    let native: Vec<ElementId> = if on { Vec::new() } else { v.iter().copied().filter(|i| doc.obj(*i).is_some_and(|o| o.is_locked())).collect() };
     if !native.is_empty() {
         w.checkpoint();
         if let Some(s) = w.session.as_mut() {
@@ -138,8 +129,7 @@ impl Workspace {
             return vec![];
         }
         let items = self.page_items(page);
-        let Some(doc) = self.session.as_ref().and_then(|s| s.doc(page)) else { return vec![] };
-        let groups = doc.groups();
+        let Some(model) = self.session.as_ref().and_then(|s| s.model(page)) else { return vec![] };
         let mut boxes: Vec<GroupBox> = Vec::new();
         for it in items.iter() {
             let Some(o) = it.obj else { continue };
@@ -150,9 +140,9 @@ impl Workspace {
             if !(b[0].is_finite() && b[1].is_finite() && b[2].is_finite() && b[3].is_finite()) {
                 continue;
             }
-            let g = groups.iter().find(|(s, e)| *s <= o && o <= *e).copied();
+            let g = model.device_of(o).map(|d| d.id);
             // bei Geräten zählt nur das Symbol selbst, nicht seine Texte und Querverweise
-            if g.is_some() && doc.objects.get(o).map(|x| x.raw_kind() != "Symb").unwrap_or(true) {
+            if g.is_some() && !matches!(model.what(o), kxmodel::What::Device { part: kxmodel::DevPart::Symbol, .. }) {
                 continue;
             }
             // Einzelobjekte (ohne Gruppe) behalten je ihren eigenen Rahmen

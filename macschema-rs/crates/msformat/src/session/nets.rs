@@ -19,6 +19,7 @@ use super::xref::master_of;
 use super::Session;
 use crate::doc::Doc;
 use crate::project::rec_index;
+use kxmodel::ElementId;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
@@ -89,32 +90,44 @@ impl Dsu {
 /// A device connection on a page.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PinRef {
-    /// `sAns` object index
-    pub obj: usize,
-    pub sym: i64,
+    /// the connection (`sAns`, or the `sPnt` of a terminal's second side)
+    pub obj: ElementId,
+    pub sym: kxmodel::PlacementId,
     pub name: String,
     pub pt: [f64; 2],
+    /// the second side of a terminal (it may stay free)
+    pub side: bool,
 }
 
 /// Wires, dots and device connections of one page that belong together.
 #[derive(Clone, Debug, Default)]
 pub struct PageNet {
-    pub wires: Vec<usize>,
-    pub dots: Vec<usize>,
+    pub wires: Vec<ElementId>,
+    pub dots: Vec<ElementId>,
     pub pins: Vec<PinRef>,
+}
+
+/// A wire of a page with its ends (0.1 pt precision).
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Seg {
+    id: ElementId,
+    a: Pt,
+    b: Pt,
+    /// line width in pt
+    width: f64,
 }
 
 /// Nets of one page.
 #[derive(Clone, Debug, Default)]
 pub struct PageGraph {
     pub nets: Vec<PageNet>,
-    pub net_of_obj: HashMap<usize, usize>,
+    pub net_of_obj: HashMap<ElementId, usize>,
     /// raw geometry for the checks
-    segs: Vec<(usize, Pt, Pt)>,
-    dots: HashMap<Pt, usize>,
+    segs: Vec<Seg>,
+    dots: HashMap<Pt, ElementId>,
     pins: HashMap<Pt, Vec<PinRef>>,
     /// Durchgangspunkte (`sPnt` eines Symbols, das keine Klemme ist): hier endet eine Leitung, ohne offen zu sein
-    ports: HashSet<Pt>,
+    ports: HashMap<Pt, ElementId>,
     /// je zwei Durchgangspunkte auf einer Achse: die Leitung läuft hinter dem Symbol (oder seiner Beschriftung) weiter
     links: Vec<(Pt, Pt)>,
 }
@@ -123,13 +136,13 @@ impl PageGraph {
     /// Number of wires that end at `p` (0.1 pt precision, like the nets).
     pub fn wire_ends_at(&self, p: [f64; 2]) -> usize {
         let k = key(p);
-        self.segs.iter().filter(|(_, a, b)| a != b && (*a == k || *b == k)).count()
+        self.segs.iter().filter(|s| s.a != s.b && (s.a == k || s.b == k)).count()
     }
 
     /// Number of wires that run through `p` (not at their ends).
     pub fn wires_through(&self, p: [f64; 2]) -> usize {
         let k = key(p);
-        self.segs.iter().filter(|(_, a, b)| on_segment(k, *a, *b)).count()
+        self.segs.iter().filter(|s| on_segment(k, s.a, s.b)).count()
     }
 
     /// A junction dot lies at `p`.
@@ -162,22 +175,23 @@ pub fn page_graph(doc: &Doc) -> PageGraph {
 /// Wires, junction dots and device connections of a page (the raw geometry of a graph).
 fn collect(doc: &Doc, g: &mut PageGraph) {
     let mut pnt = false;
+    let ids: Vec<ElementId> = doc.ids().into_iter().map(ElementId::from_u32).collect();
     for (i, o) in doc.objects.iter().enumerate() {
         match o.raw_kind().as_str() {
             "sPnt" => pnt = true,
             "sAns" => {
                 let (Some(s), Some(p)) = (o.raw_int("sym").filter(|s| *s > 0), o.raw_nums("pt").filter(|v| v.len() >= 2)) else { continue };
                 let pt = [p[0], p[1]];
-                g.pins.entry(key(pt)).or_default().push(PinRef { obj: i, sym: s, name: o.text().unwrap_or_default().trim().to_string(), pt });
+                g.pins.entry(key(pt)).or_default().push(PinRef { obj: ids[i], sym: crate::devices::placement_id(s), name: o.text().unwrap_or_default().trim().to_string(), pt, side: false });
             }
             "Line" if is_wire(o) => {
                 if let Some(v) = o.raw_nums("line").filter(|v| v.len() >= 4) {
-                    g.segs.push((i, key([v[0], v[1]]), key([v[2], v[3]])));
+                    g.segs.push(Seg { id: ids[i], a: key([v[0], v[1]]), b: key([v[2], v[3]]), width: o.style.lsize() });
                 }
             }
             "Point" => {
                 if let Some(v) = o.raw_nums("pt").filter(|v| v.len() >= 2) {
-                    g.dots.insert(key([v[0], v[1]]), i);
+                    g.dots.insert(key([v[0], v[1]]), ids[i]);
                 }
             }
             _ => {}
@@ -201,12 +215,14 @@ fn collect(doc: &Doc, g: &mut PageGraph) {
         let mut ans = objs.iter().filter(|o| o.raw_kind() == "sAns").filter_map(|o| Some((o.raw_int("sym").filter(|s| *s > 0)?, o.text().unwrap_or_default().trim().to_string())));
         if let (true, Some((sym, name)), None) = (terminal, ans.next(), ans.next()) {
             for (i, pt) in pnts {
-                g.pins.entry(key(pt)).or_default().push(PinRef { obj: i, sym, name: name.clone(), pt });
+                g.pins.entry(key(pt)).or_default().push(PinRef { obj: ids[i], sym: crate::devices::placement_id(sym), name: name.clone(), pt, side: true });
             }
             continue;
         }
         let keys: Vec<Pt> = pnts.iter().map(|(_, p)| key(*p)).collect();
-        g.ports.extend(keys.iter().copied());
+        for (k, (i, _)) in keys.iter().zip(&pnts) {
+            g.ports.entry(*k).or_insert(ids[*i]);
+        }
         let mut used = vec![false; keys.len()];
         for a in 0..keys.len() {
             if used[a] {
@@ -231,7 +247,7 @@ fn build_nets(g: &mut PageGraph) {
     let mut dsu = Dsu::new(0);
     let mut id = |p: Pt, dsu: &mut Dsu| *ids.entry(p).or_insert_with(|| dsu.push());
     let cut: Vec<Pt> = g.pins.keys().chain(g.dots.keys()).copied().collect();
-    for &(_, a, b) in &g.segs {
+    for &Seg { a, b, .. } in &g.segs {
         let ia = id(a, &mut dsu);
         let ib = id(b, &mut dsu);
         dsu.union(ia, ib);
@@ -259,13 +275,16 @@ fn build_nets(g: &mut PageGraph) {
             nets.len() - 1
         })
     };
-    for &(i, a, _) in &g.segs {
+    for &Seg { id: i, a, .. } in &g.segs {
         let n = net(a, &mut dsu, &mut g.nets);
         g.nets[n].wires.push(i);
         g.net_of_obj.insert(i, n);
     }
-    for (p, &i) in &g.dots {
-        let n = net(*p, &mut dsu, &mut g.nets);
+    // in fester Reihenfolge (das Modell trägt die Netze und wird verglichen)
+    let mut dots: Vec<(Pt, ElementId)> = g.dots.iter().map(|(p, i)| (*p, *i)).collect();
+    dots.sort();
+    for (p, i) in dots {
+        let n = net(p, &mut dsu, &mut g.nets);
         g.nets[n].dots.push(i);
         g.net_of_obj.insert(i, n);
     }
@@ -278,6 +297,121 @@ fn build_nets(g: &mut PageGraph) {
             g.nets[n].pins.push(pin);
         }
     }
+}
+
+/// Leiter und Netze eines Blatts aus seinem Graphen (Regel M4): Die Stücke eines Leiters stossen an glatten Knicken
+/// aneinander (genau zwei Enden, kein Anschluss, kein Punkt, kein Durchgangspunkt, keine Leitung, die dort durchläuft);
+/// an jedem anderen Punkt endet ein Leiter, und was dort ist, sagt sein Ende. Netze und ihre Teile sind die des Graphen.
+pub fn conductors(g: &PageGraph) -> (Vec<kxmodel::Conductor>, Vec<kxmodel::Net>, HashMap<ElementId, usize>) {
+    use kxmodel::{Conductor, End, Net};
+    let mut ends: HashMap<Pt, Vec<(usize, bool)>> = HashMap::new();
+    for (k, s) in g.segs.iter().enumerate() {
+        if s.a != s.b {
+            ends.entry(s.a).or_default().push((k, false));
+            ends.entry(s.b).or_default().push((k, true));
+        }
+    }
+    let through = |p: Pt| g.segs.iter().find(|s| on_segment(p, s.a, s.b)).map(|s| s.id);
+    let bend = |p: Pt| ends.get(&p).is_some_and(|v| v.len() == 2) && !g.pins.contains_key(&p) && !g.dots.contains_key(&p) && !g.ports.contains_key(&p) && through(p).is_none();
+    let link = |p: Pt| {
+        g.links
+            .iter()
+            .find_map(|(a, b)| {
+                if *a == p {
+                    Some(*b)
+                } else if *b == p {
+                    Some(*a)
+                } else {
+                    None
+                }
+            })
+            .and_then(|q| g.ports.get(&q).copied())
+    };
+    let end_at = |p: Pt| {
+        if let Some(pin) = g.pins.get(&p).and_then(|v| v.first()) {
+            End::Pin(pin.obj)
+        } else if let Some(d) = g.dots.get(&p) {
+            End::Junction(*d)
+        } else if let Some(port) = g.ports.get(&p) {
+            End::Through { port: *port, to: link(p) }
+        } else if ends.get(&p).is_some_and(|v| v.len() >= 2) {
+            End::Joint
+        } else if let Some(w) = through(p) {
+            End::OnWire(w)
+        } else {
+            End::Free
+        }
+    };
+    let mut seen = vec![false; g.segs.len()];
+    let mut out: Vec<Conductor> = Vec::new();
+    for k in 0..g.segs.len() {
+        if seen[k] {
+            continue;
+        }
+        seen[k] = true;
+        let s = g.segs[k];
+        // vom Stück aus nach beiden Seiten über glatte Knicke weiter
+        let mut wires = std::collections::VecDeque::from([s.id]);
+        let mut path = std::collections::VecDeque::from([s.a, s.b]);
+        for forward in [true, false] {
+            loop {
+                let p = if forward { *path.back().unwrap() } else { *path.front().unwrap() };
+                if s.a == s.b || !bend(p) {
+                    break;
+                }
+                let Some(&(n, at_b)) = ends[&p].iter().find(|(n, _)| !seen[*n]) else { break };
+                seen[n] = true;
+                let t = g.segs[n];
+                let far = if at_b { t.a } else { t.b };
+                if forward {
+                    wires.push_back(t.id);
+                    path.push_back(far);
+                } else {
+                    wires.push_front(t.id);
+                    path.push_front(far);
+                }
+            }
+        }
+        let path: Vec<Pt> = path.into();
+        let wires: Vec<ElementId> = wires.into();
+        // was mitten auf einem Stück anschliesst
+        let mut taps: Vec<End> = Vec::new();
+        for w in path.windows(2) {
+            for (p, v) in &g.pins {
+                if on_segment(*p, w[0], w[1]) {
+                    taps.extend(v.iter().map(|x| End::Pin(x.obj)));
+                }
+            }
+            for (p, d) in &g.dots {
+                if on_segment(*p, w[0], w[1]) {
+                    taps.push(End::Junction(*d));
+                }
+            }
+        }
+        taps.sort_by_key(|t| match t {
+            End::Pin(x) | End::Junction(x) => *x,
+            _ => ElementId::default(),
+        });
+        let (first, last) = (path[0], path[path.len() - 1]);
+        let net = g.net_of_obj.get(&s.id).copied().unwrap_or(0);
+        out.push(Conductor { id: wires[0], wires, path: path.iter().map(|p| unkey(*p)).collect(), a: end_at(first), b: end_at(last), taps, net });
+    }
+    let mut nets: Vec<Net> = g
+        .nets
+        .iter()
+        .map(|n| {
+            let mut pins: Vec<ElementId> = n.pins.iter().map(|p| p.obj).collect();
+            pins.sort();
+            pins.dedup();
+            Net { conductors: Vec::new(), wires: n.wires.clone(), junctions: n.dots.clone(), pins }
+        })
+        .collect();
+    for (i, c) in out.iter().enumerate() {
+        if let Some(n) = nets.get_mut(c.net) {
+            n.conductors.push(i);
+        }
+    }
+    (out, nets, g.net_of_obj.clone())
 }
 
 /// How serious a finding is.
@@ -294,7 +428,7 @@ pub struct Finding {
     pub severity: Severity,
     pub page: i64,
     /// objects concerned (to select)
-    pub objs: Vec<usize>,
+    pub objs: Vec<ElementId>,
     /// place on the page (marker)
     pub at: Option<[f64; 2]>,
     pub text: String,
@@ -310,23 +444,23 @@ pub struct Potentials {
     /// names per potential (connection names of interruption points, e.g. "L1")
     pub names: HashMap<usize, BTreeSet<String>>,
     /// connections of every symbol: sym -> [(page, page net, connection name)]
-    pub sym_pins: HashMap<i64, Vec<(i64, usize, String)>>,
+    pub sym_pins: HashMap<kxmodel::PlacementId, Vec<(i64, usize, String)>>,
     /// symbol kind and master link per sym
-    pub kinds: HashMap<i64, String>,
-    pub masters: HashMap<i64, i64>,
+    pub kinds: HashMap<kxmodel::PlacementId, String>,
+    pub masters: HashMap<kxmodel::PlacementId, kxmodel::PlacementId>,
     /// library name of every symbol ("Schliesser", "Öffner", "Schütz -11" …)
-    pub sym_names: HashMap<i64, String>,
+    pub sym_names: HashMap<kxmodel::PlacementId, String>,
 }
 
 impl Potentials {
     /// Potential of object `obj` (wire, dot or connection) on page `page`.
-    pub fn of_object(&self, page: i64, obj: usize) -> Option<usize> {
+    pub fn of_object(&self, page: i64, obj: ElementId) -> Option<usize> {
         let n = *self.graphs.get(&page)?.net_of_obj.get(&obj)?;
         self.of_net.get(&(page, n)).copied()
     }
 
     /// Wires and dots of potential `pot` on page `page`.
-    pub fn objects_on(&self, pot: usize, page: i64) -> Vec<usize> {
+    pub fn objects_on(&self, pot: usize, page: i64) -> Vec<ElementId> {
         let Some(g) = self.graphs.get(&page) else { return vec![] };
         let mut v = Vec::new();
         for (n, net) in g.nets.iter().enumerate() {
@@ -476,10 +610,12 @@ impl Session {
         }
         let index: HashMap<(i64, usize), usize> = keys.iter().enumerate().map(|(i, k)| (*k, i)).collect();
         let mut dsu = Dsu::new(keys.len());
-        let kinds: HashMap<i64, String> = self.project().map(|p| p.symbols().map(|s| (rec_index(s), s.get_str("kind").unwrap_or_default().trim().to_string())).collect()).unwrap_or_default();
-        let masters: HashMap<i64, i64> = self.project().map(|p| p.symbols().filter_map(|s| Some((rec_index(s), master_of(s)?))).collect()).unwrap_or_default();
+        let kinds: HashMap<kxmodel::PlacementId, String> =
+            self.project().map(|p| p.symbols().map(|s| (crate::devices::placement_id(rec_index(s)), s.get_str("kind").unwrap_or_default().trim().to_string())).collect()).unwrap_or_default();
+        let masters: HashMap<kxmodel::PlacementId, kxmodel::PlacementId> =
+            self.project().map(|p| p.symbols().filter_map(|s| Some((crate::devices::placement_id(rec_index(s)), crate::devices::placement_id(master_of(s)?)))).collect()).unwrap_or_default();
         // where each symbol's connections are: sym -> [(page, net, name)]
-        let mut sym_pins: HashMap<i64, Vec<(i64, usize, String)>> = HashMap::new();
+        let mut sym_pins: HashMap<kxmodel::PlacementId, Vec<(i64, usize, String)>> = HashMap::new();
         for n in &nums {
             for (k, net) in pot.graphs[n].nets.iter().enumerate() {
                 for p in &net.pins {
@@ -520,7 +656,8 @@ impl Session {
         pot.sym_pins = sym_pins;
         pot.kinds = kinds;
         pot.masters = masters;
-        pot.sym_names = self.project().map(|p| p.symbols().map(|s| (rec_index(s), s.get_str("name").unwrap_or_default().trim().to_string())).collect()).unwrap_or_default();
+        pot.sym_names =
+            self.project().map(|p| p.symbols().map(|s| (crate::devices::placement_id(rec_index(s)), s.get_str("name").unwrap_or_default().trim().to_string())).collect()).unwrap_or_default();
         let pot = Arc::new(pot);
         let mut cache = self.nets_cache.lock().unwrap_or_else(|e| e.into_inner());
         // nur die Blätter dieses Stands behalten (gelöschte fallen weg)
@@ -552,14 +689,14 @@ impl Session {
             };
             out.extend(check.fixed.iter().cloned());
             // Kurzschluss und offene Anschlüsse hängen von der Geräteart (Projektdatei) ab: hier gefiltert
-            let kind = |s: i64| kinds.get(&s).map(|k| k.as_str()).unwrap_or("");
-            let mut tags: HashMap<i64, String> = HashMap::new();
+            let kind = |s: kxmodel::PlacementId| kinds.get(&s).map(|k| k.as_str()).unwrap_or("");
+            let mut tags: HashMap<kxmodel::PlacementId, String> = HashMap::new();
             for c in &check.shorts {
                 let k = kind(c.sym);
                 if k.contains("Kle") || k.contains("Kab") || is_break(k) {
                     continue;
                 }
-                let tag = tags.entry(c.sym).or_insert_with(|| self.tag_of_sym(c.sym, *n));
+                let tag = tags.entry(c.sym).or_insert_with(|| self.tag_of(c.sym, *n));
                 out.push(Finding {
                     severity: Severity::Error,
                     page: *n,
@@ -572,7 +709,7 @@ impl Session {
                 if is_break(kind(c.sym)) {
                     continue;
                 }
-                let tag = tags.entry(c.sym).or_insert_with(|| self.tag_of_sym(c.sym, *n));
+                let tag = tags.entry(c.sym).or_insert_with(|| self.tag_of(c.sym, *n));
                 out.push(Finding { severity: Severity::Info, page: *n, objs: c.objs.clone(), at: Some(c.at), text: format!("Anschluss {} von {tag} ist nicht angeschlossen", c.names.0) });
             }
         }
@@ -617,7 +754,7 @@ impl Session {
                 }
             }
             for (page, id, ans) in list {
-                let objs = self.locate_sym(id).map(|(_, o)| o).unwrap_or_default();
+                let objs = self.locate(crate::devices::placement_id(id)).map(|(_, o)| o).unwrap_or_default();
                 out.push(Finding { severity: Severity::Warning, page, objs, at: None, text: format!("Unterbrechungsstelle {} ohne Gegenstück", ans.trim()) });
             }
         }
@@ -625,8 +762,19 @@ impl Session {
         Ok(out)
     }
 
+    /// Kennzeichen der Darstellung `p` für Meldungen ("-K1", oder "Sym 12", wenn sie keines hat).
+    pub fn tag_of(&self, p: kxmodel::PlacementId, page: i64) -> String {
+        self.tag_of_sym(p.as_i64(), page)
+    }
+
+    /// Kennzeichen des Geräts `d`, wie es auf Blatt `page` steht, in einer Zeile (`=Anlage` und `+Ort` nur, wo sie vom
+    /// Blatt abweichen); leer, wenn es das Gerät nicht gibt.
+    pub fn device_tag(&self, d: kxmodel::DeviceId, page: i64) -> String {
+        self.project().and_then(|p| p.ken(d.as_i64())).map(|k| self.display_tag(k, page).replace('\n', "")).unwrap_or_default()
+    }
+
     /// "-K1" (or "Sym 12") for messages.
-    pub fn tag_of_sym(&self, sym: i64, page: i64) -> String {
+    pub(crate) fn tag_of_sym(&self, sym: i64, page: i64) -> String {
         let p = match self.project() {
             Some(p) => p,
             None => return format!("Sym {sym}"),
@@ -649,8 +797,8 @@ impl Session {
 /// Ein Anschluss-Befund, bevor die Geräteart bekannt ist: Kurzschluss (zwei Anschlüsse) oder offener Anschluss.
 #[derive(Clone, Debug)]
 struct PinCheck {
-    sym: i64,
-    objs: Vec<usize>,
+    sym: kxmodel::PlacementId,
+    objs: Vec<ElementId>,
     at: [f64; 2],
     names: (String, String),
 }
@@ -668,10 +816,10 @@ pub(crate) struct PageCheck {
 /// Kurzschluss und offene Anschlüsse.
 fn page_check(page: i64, g: &PageGraph, doc: &Doc) -> PageCheck {
     let mut pc = PageCheck::default();
-    let mut f = |sev: Severity, objs: Vec<usize>, at: Option<[f64; 2]>, text: String| pc.fixed.push(Finding { severity: sev, page, objs, at, text });
+    let mut f = |sev: Severity, objs: Vec<ElementId>, at: Option<[f64; 2]>, text: String| pc.fixed.push(Finding { severity: sev, page, objs, at, text });
     // how many wire ends meet at each point
-    let mut ends: HashMap<Pt, Vec<usize>> = HashMap::new();
-    for &(i, a, b) in &g.segs {
+    let mut ends: HashMap<Pt, Vec<ElementId>> = HashMap::new();
+    for &Seg { id: i, a, b, .. } in &g.segs {
         if a == b {
             f(Severity::Warning, vec![i], Some(unkey(a)), "Leitung ohne Länge".into());
             continue;
@@ -694,16 +842,16 @@ fn page_check(page: i64, g: &PageGraph, doc: &Doc) -> PageCheck {
     end_keys.sort();
     for p in end_keys {
         let wires = &ends[p];
-        if g.pins.contains_key(p) || g.dots.contains_key(p) || g.ports.contains(p) || on_mark(*p) {
+        if g.pins.contains_key(p) || g.dots.contains_key(p) || g.ports.contains_key(p) || on_mark(*p) {
             continue;
         }
-        let middle: Vec<usize> = g.segs.iter().filter(|(_, a, b)| on_segment(*p, *a, *b)).map(|(i, _, _)| *i).collect();
+        let through: Vec<&Seg> = g.segs.iter().filter(|s| on_segment(*p, s.a, s.b)).collect();
         // Bündel-Darstellung: Einzelleitungen münden in eine dicke Sammelleitung (lsize ≥ 2), ohne Abzweig
-        let bundle = |i: &usize| doc.objects.get(*i).is_some_and(|o| o.style.lsize() >= 1.9);
-        if !middle.is_empty() && middle.iter().all(bundle) {
+        if !through.is_empty() && through.iter().all(|s| s.width >= 1.9) {
             continue;
         }
-        let has_pins = |w: &usize| g.net_of_obj.get(w).map(|k| !g.nets[*k].pins.is_empty()).unwrap_or(false);
+        let middle: Vec<ElementId> = through.iter().map(|s| s.id).collect();
+        let has_pins = |w: &ElementId| g.net_of_obj.get(w).map(|k| !g.nets[*k].pins.is_empty()).unwrap_or(false);
         if !middle.is_empty() && (wires.iter().any(has_pins) || middle.iter().any(has_pins)) {
             let mut objs = wires.clone();
             objs.extend(middle);
@@ -715,7 +863,7 @@ fn page_check(page: i64, g: &PageGraph, doc: &Doc) -> PageCheck {
     }
     // dots that join nothing
     for (p, &i) in &g.dots {
-        let branches = ends.get(p).map(|v| v.len()).unwrap_or(0) + g.segs.iter().filter(|(_, a, b)| on_segment(*p, *a, *b)).count() * 2;
+        let branches = ends.get(p).map(|v| v.len()).unwrap_or(0) + g.segs.iter().filter(|s| on_segment(*p, s.a, s.b)).count() * 2;
         if branches == 0 {
             f(Severity::Warning, vec![i], Some(unkey(*p)), "Verbindungspunkt liegt auf keiner Leitung".into());
         } else if branches < 3 && !g.pins.contains_key(p) {
@@ -723,8 +871,8 @@ fn page_check(page: i64, g: &PageGraph, doc: &Doc) -> PageCheck {
         }
     }
     // overlapping wires on the same axis
-    for (x, &(i, a, b)) in g.segs.iter().enumerate() {
-        for &(j, c, d) in &g.segs[x + 1..] {
+    for (x, &Seg { id: i, a, b, .. }) in g.segs.iter().enumerate() {
+        for &Seg { id: j, a: c, b: d, .. } in &g.segs[x + 1..] {
             let horiz = a.1 == b.1 && c.1 == d.1 && a.1 == c.1 && a.0 != b.0 && c.0 != d.0;
             let vert = a.0 == b.0 && c.0 == d.0 && a.0 == c.0 && a.1 != b.1 && c.1 != d.1;
             let ov = if horiz {
@@ -740,13 +888,13 @@ fn page_check(page: i64, g: &PageGraph, doc: &Doc) -> PageCheck {
         }
     }
     // device with two connections on the same net (bridged / short circuit)
-    let mut per_sym: HashMap<i64, Vec<(usize, &PinRef)>> = HashMap::new();
+    let mut per_sym: HashMap<kxmodel::PlacementId, Vec<(usize, &PinRef)>> = HashMap::new();
     for (k, net) in g.nets.iter().enumerate() {
         for p in &net.pins {
             per_sym.entry(p.sym).or_default().push((k, p));
         }
     }
-    let mut syms: Vec<&i64> = per_sym.keys().collect();
+    let mut syms: Vec<&kxmodel::PlacementId> = per_sym.keys().collect();
     syms.sort();
     for s in syms {
         let pins = &per_sym[s];
@@ -765,7 +913,7 @@ fn page_check(page: i64, g: &PageGraph, doc: &Doc) -> PageCheck {
         }
         let p = &net.pins[0];
         // die zweite Seite einer Klemme (`sPnt`) darf frei bleiben
-        if doc.objects.get(p.obj).is_some_and(|o| o.raw_kind() == "sPnt") {
+        if p.side {
             continue;
         }
         let wired = per_sym.get(&p.sym).map(|v| v.iter().any(|(k2, _)| *k2 != k && !g.nets[*k2].wires.is_empty())).unwrap_or(false);
@@ -794,13 +942,13 @@ pub fn wire_geometry(doc: &Doc) -> PageGraph {
 }
 
 /// What drawing the wires `segs` (in this order, each as `add_wire` with `auto_dots`, else as `add_line`) does to the page
-/// whose geometry is `g` (`n_objects` = its number of objects): the junction dots that get set and the places where a new
-/// wire crosses another one without connecting. The same rules as `auto_junctions`: the preview of the wire tool is exactly
-/// the click. The page itself is not touched.
-pub fn plan_wires_on(g: &PageGraph, n_objects: usize, segs: &[[f64; 4]], auto_dots: bool) -> WirePlan {
+/// whose geometry is `g`: the junction dots that get set and the places where a new wire crosses another one without
+/// connecting. The same rules as `auto_junctions`: the preview of the wire tool is exactly the click. The page itself is not
+/// touched.
+pub fn plan_wires_on(g: &PageGraph, segs: &[[f64; 4]], auto_dots: bool) -> WirePlan {
     let mut plan = WirePlan::default();
-    // new wires get indices behind the objects of the page; every set dot is remembered for the next wire
-    let mut extra: Vec<(usize, Pt, Pt)> = Vec::new();
+    // new wires get stand-in ids no page hands out; every set dot is remembered for the next wire
+    let mut extra: Vec<Seg> = Vec::new();
     let mut dots: HashSet<Pt> = HashSet::new();
     for (k, s) in segs.iter().enumerate() {
         let (a, b) = (key([s[0], s[1]]), key([s[2], s[3]]));
@@ -812,8 +960,8 @@ pub fn plan_wires_on(g: &PageGraph, n_objects: usize, segs: &[[f64; 4]], auto_do
                 plan.crossings.push(c);
             }
         }
-        let i = n_objects + k;
-        extra.push((i, a, b));
+        let i = ElementId::from_u32(u32::MAX - k as u32);
+        extra.push(Seg { id: i, a, b, width: 1.0 });
         if auto_dots {
             for p in junction_points(g, &extra, &dots, &[i]) {
                 dots.insert(p);
@@ -828,23 +976,23 @@ pub fn plan_wires_on(g: &PageGraph, n_objects: usize, segs: &[[f64; 4]], auto_do
 
 /// Junction points for the wires `new` among the wires of the graph plus `extra` (sorted, without doubles); the rule
 /// behind `auto_junctions`. `extra_dots`: dots set in the meantime.
-fn junction_points(g: &PageGraph, extra: &[(usize, Pt, Pt)], extra_dots: &HashSet<Pt>, new: &[usize]) -> Vec<Pt> {
+fn junction_points(g: &PageGraph, extra: &[Seg], extra_dots: &HashSet<Pt>, new: &[ElementId]) -> Vec<Pt> {
     let all = || g.segs.iter().chain(extra.iter());
     // wire ends at a point (counted only for the few ends of the new wires, no map of the whole page)
-    let ends_at = |p: Pt| all().filter(|(_, a, b)| a != b && (*a == p || *b == p)).count();
+    let ends_at = |p: Pt| all().filter(|s| s.a != s.b && (s.a == p || s.b == p)).count();
     let free = |p: &Pt| !g.dots.contains_key(p) && !extra_dots.contains(p) && !g.pins.contains_key(p);
     let mut add: Vec<Pt> = Vec::new();
-    for &(i, a, b) in all().filter(|(i, _, _)| new.contains(i)) {
+    for &Seg { id: i, a, b, .. } in all().filter(|s| new.contains(&s.id)) {
         if a == b {
             continue;
         }
         for e in [a, b] {
-            let t = all().any(|(j, c, d)| *j != i && on_segment(e, *c, *d));
+            let t = all().any(|s| s.id != i && on_segment(e, s.a, s.b));
             if free(&e) && (t || ends_at(e) >= 3) {
                 add.push(e);
             }
         }
-        for &(j, c, d) in all() {
+        for &Seg { id: j, a: c, b: d, .. } in all() {
             if j == i {
                 continue;
             }
@@ -862,11 +1010,11 @@ fn junction_points(g: &PageGraph, extra: &[(usize, Pt, Pt)], extra_dots: &HashSe
 
 /// Where the segment a–b crosses wires (of the graph and `extra`) in the inside of both (no end touches the other wire) and
 /// nothing connects there (no dot, no device connection).
-fn crossings_of(g: &PageGraph, extra: &[(usize, Pt, Pt)], extra_dots: &HashSet<Pt>, a: Pt, b: Pt) -> Vec<[f64; 2]> {
+fn crossings_of(g: &PageGraph, extra: &[Seg], extra_dots: &HashSet<Pt>, a: Pt, b: Pt) -> Vec<[f64; 2]> {
     let o = |p: Pt, q: Pt, r: Pt| (q.0 as i128 - p.0 as i128) * (r.1 as i128 - p.1 as i128) - (q.1 as i128 - p.1 as i128) * (r.0 as i128 - p.0 as i128);
     let mut out: Vec<[f64; 2]> = Vec::new();
     let (lo, hi) = ((a.0.min(b.0), a.1.min(b.1)), (a.0.max(b.0), a.1.max(b.1)));
-    for &(_, c, d) in g.segs.iter().chain(extra.iter()) {
+    for &Seg { a: c, b: d, .. } in g.segs.iter().chain(extra.iter()) {
         // bounding boxes apart: no crossing (cheap test first)
         if c == d || c.0.max(d.0) < lo.0 || c.0.min(d.0) > hi.0 || c.1.max(d.1) < lo.1 || c.1.min(d.1) > hi.1 {
             continue;
@@ -891,8 +1039,8 @@ fn crossings_of(g: &PageGraph, extra: &[(usize, Pt, Pt)], extra_dots: &HashSet<P
 
 impl Session {
     /// Draws a wire and sets the junction dots it needs (see
-    /// [`Session::auto_junctions`]). Returns the line index and the dots added.
-    pub fn add_wire(&mut self, num: i64, a: [f64; 2], b: [f64; 2], style: &crate::style::Style) -> Option<(usize, usize)> {
+    /// [`Session::auto_junctions`]). Returns the line and the dots added.
+    pub fn add_wire(&mut self, num: i64, a: [f64; 2], b: [f64; 2], style: &crate::style::Style) -> Option<(kxmodel::ElementId, usize)> {
         let i = self.add_line(num, a, b, style)?;
         let dots = self.auto_junctions(num, &[i]);
         Some((i, dots))
@@ -902,7 +1050,7 @@ impl Session {
     /// the middle of another wire, where an existing wire ends on the middle
     /// of a new wire, and where three or more wire ends meet. Never on a
     /// device connection (those connect anyway). Returns the dots added.
-    pub fn auto_junctions(&mut self, num: i64, new: &[usize]) -> usize {
+    pub fn auto_junctions(&mut self, num: i64, new: &[kxmodel::ElementId]) -> usize {
         let Some(doc) = self.doc(num) else { return 0 };
         let add = junction_points(&page_graph(doc), &[], &HashSet::new(), new);
         for p in &add {
@@ -914,7 +1062,7 @@ impl Session {
     /// What drawing the wires `segs` one after the other would do to page `num` (see [`plan_wires_on`]); nothing is changed.
     pub fn plan_wires(&self, num: i64, segs: &[[f64; 4]], auto_dots: bool) -> WirePlan {
         match self.doc(num) {
-            Some(doc) => plan_wires_on(&wire_geometry(doc), doc.objects.len(), segs, auto_dots),
+            Some(doc) => plan_wires_on(&wire_geometry(doc), segs, auto_dots),
             None => WirePlan::default(),
         }
     }
@@ -924,9 +1072,9 @@ impl Session {
         let Some(doc) = self.doc(num) else { return vec![] };
         let g = page_graph(doc);
         let mut v: Vec<Pt> = g.pins.keys().chain(g.dots.keys()).copied().collect();
-        for &(_, a, b) in &g.segs {
-            v.push(a);
-            v.push(b);
+        for s in &g.segs {
+            v.push(s.a);
+            v.push(s.b);
         }
         // pipe and duct connections of principle symbols (`sPnt`) attract the wire tool as well
         v.extend(self.port_points(num).into_iter().map(|(p, _)| key(p)));
@@ -938,7 +1086,7 @@ impl Session {
 
 impl Session {
     /// Pipe and duct connections (`sPnt`) of the symbols on a page: point and symbol id (0 = none).
-    pub fn port_points(&self, num: i64) -> Vec<([f64; 2], i64)> {
+    pub fn port_points(&self, num: i64) -> Vec<([f64; 2], Option<kxmodel::PlacementId>)> {
         let Some(doc) = self.doc(num) else { return vec![] };
         doc.objects
             .iter()
@@ -946,7 +1094,7 @@ impl Session {
             .filter(|(_, o)| o.raw_kind() == "sPnt")
             .filter_map(|(i, o)| {
                 let p = o.raw_nums("pt").filter(|v| v.len() >= 2)?;
-                Some(([p[0], p[1]], self.sym_of_object(num, i).unwrap_or(0)))
+                Some(([p[0], p[1]], self.sym_of_object_slots(num, i).map(crate::devices::placement_id)))
             })
             .collect()
     }
@@ -964,9 +1112,9 @@ impl PageGraph {
         let Some(net) = self.nets.get(k) else { return vec![] };
         self.segs
             .iter()
-            .filter(|(i, _, _)| net.wires.contains(i))
-            .map(|(_, a, b)| {
-                let (a, b) = (unkey(*a), unkey(*b));
+            .filter(|s| net.wires.contains(&s.id))
+            .map(|s| {
+                let (a, b) = (unkey(s.a), unkey(s.b));
                 [a[0], a[1], b[0], b[1]]
             })
             .collect()

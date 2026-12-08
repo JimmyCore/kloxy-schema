@@ -134,7 +134,7 @@ impl Workspace {
     /// dem Vorschlag da waren (nicht das Blatt selbst). Mehrere, damit ein einzelnes verzeichnetes Blatt nicht den Ton
     /// angibt: es gilt je Textart der häufigste Stil über alle. Leer: das Projekt hat keine.
     fn style_model(&mut self, page: i64) -> Vec<i64> {
-        let before: Option<Vec<i64>> = self.ai.proposal.as_ref().map(|p| p.base_pages.iter().copied().collect());
+        let before: Option<Vec<i64>> = self.ai.proposal.as_ref().map(|p| p.tx.base_pages().collect());
         let Some(s) = self.session.as_mut() else { return Vec::new() };
         let mut nums: Vec<i64> = s.page_list().iter().map(|p| p.0).filter(|n| *n != page && before.as_ref().is_none_or(|b| b.contains(n))).collect();
         nums.sort_by_key(|n| ((*n - page).abs(), *n > page));

@@ -617,9 +617,9 @@ pub fn article_take_project(w: &Workspace, src: &ArtSources) -> Result<usize, St
 pub struct DeviceDetail {
     pub page: i64,
     /// Gerätenummer
-    pub sym: i64,
-    /// Objekt des Symbols im Blatt
-    pub obj: usize,
+    pub sym: kxmodel::PlacementId,
+    /// Symbol des Geräts im Blatt
+    pub obj: kxmodel::ElementId,
     pub tag: String,
     /// Art im Projekt (`MKon_K`, `mKon_K`, …)
     pub kind: String,
@@ -630,7 +630,7 @@ pub struct DeviceDetail {
     /// Teilsymbol (Kleinbuchstabe in der Art): kann einem anderen Gerät zugeordnet werden
     pub aux: bool,
     /// Hauptgerät, zu dem es gehört (Teilsymbole)
-    pub master: Option<i64>,
+    pub master: Option<kxmodel::PlacementId>,
 }
 
 /// Ein Typ zur Auswahl.
@@ -771,7 +771,7 @@ pub struct ArtPlan {
 /// Ein Kandidat für das Hauptgerät eines Hilfskontaktblocks.
 #[derive(Serialize, Clone, Debug)]
 pub struct MasterCand {
-    pub sym: i64,
+    pub sym: kxmodel::PlacementId,
     pub tag: String,
     pub page: i64,
 }
@@ -779,37 +779,34 @@ pub struct MasterCand {
 impl Workspace {
     /// Stimmt die Auswahl noch mit dem überein, was ein Dialog beim Öffnen sah (Blatt und Objekte)? Für Aufrufer ausserhalb
     /// der Befehle (Tauri `device_set_type` …): bei `false` den Aufruf ablehnen („Auswahl hat sich geändert“).
-    pub fn selection_matches(&self, page: i64, obj: &[usize]) -> bool {
-        let want: std::collections::BTreeSet<usize> = obj.iter().copied().collect();
-        self.sel_page == page && self.selection.iter().copied().collect::<std::collections::BTreeSet<usize>>() == want
+    pub fn selection_matches(&self, page: i64, obj: &[kxmodel::ElementId]) -> bool {
+        let want: std::collections::BTreeSet<kxmodel::ElementId> = obj.iter().copied().collect();
+        self.sel_page == page && self.sel_ids().into_iter().collect::<std::collections::BTreeSet<_>>() == want
     }
 
     /// Gerät, das gerade gewählt ist (das erste der Auswahl, das ein Gerät ist).
     pub fn device_detail(&mut self) -> Option<DeviceDetail> {
         let page = self.sel_page;
-        let sel = self.selection.clone();
+        let sel = self.sel_ids();
         let (sym, obj, group_name) = {
             let s = self.session.as_ref()?;
-            let doc = s.doc(page)?;
-            let mut found = None;
-            for i in sel {
-                let Some((a, b)) = doc.group_of(i) else { continue };
-                let Some(si) = (a..=b).find(|j| doc.objects[*j].raw_kind() == "Symb") else { continue };
-                let Some(sym) = doc.objects[si].raw_int("sym").filter(|x| *x > 0) else { continue };
-                let id = doc.objects[si].raw_int("ext").and_then(|e| doc.ext(e)).and_then(|x| x.get_str("symbol")).map(|x| x.trim().to_string());
-                found = Some((sym, si, id));
-                break;
-            }
+            let m = s.model(page)?;
+            let found = sel.iter().find_map(|i| {
+                let d = m.device_of(*i)?;
+                let sym = d.placement?;
+                Some((sym, d.symbol, Some(d.symbol_name.clone()).filter(|n| !n.is_empty())))
+            });
             found?
         };
         let group = group_name.and_then(|id| self.book.find(&id)).and_then(|info| self.book.symbol(&info.path)).and_then(|f| symbol_article_group(&f));
         let s = self.session.as_ref()?;
-        let rec = s.project().and_then(|p| p.sym(sym));
-        let kind = rec.and_then(|r| r.get_str("kind")).unwrap_or_default().trim().to_string();
-        let name = rec.and_then(|r| r.get_str("name")).unwrap_or_default().trim().to_string();
+        let devs = s.devices();
+        let info = devs.placement(sym);
+        let name = info.map(|p| p.name.clone()).unwrap_or_default();
         let typ = articleconn::typ_of(s, page, sym);
-        let master = rec.and_then(msformat::session::xref::master_of);
-        Some(DeviceDetail { page, sym, obj, tag: s.tag_of_sym(sym, page), aux: kind.starts_with('m'), kind, typ, name, group, master })
+        let master = info.and_then(|p| p.master);
+        let aux = info.is_some_and(|p| p.role == kxmodel::Role::Part);
+        Some(DeviceDetail { page, sym, obj, tag: s.tag_of(sym, page), aux, kind: s.kind_label(sym), typ, name, group, master })
     }
 
     /// Typen zur Auswahl für das gewählte Gerät: die Artikeldaten der Hersteller und der Artikelstamm (Katalog). Alle
@@ -841,7 +838,7 @@ impl Workspace {
 
     /// Artikeltyp eines Geräts setzen, ohne eigenen Rückgängig-Schritt (Eigenschaften und Listen rufen dies). `obj`: ein
     /// Objekt der Gruppe. Kennt der Katalog den Typ mit Anschlussbild, bekommen die Pins die Anschlussbezeichnungen.
-    pub(crate) fn type_apply(&mut self, page: i64, sym: i64, obj: usize, typ: &str, src: &ArtSources) -> String {
+    pub(crate) fn type_apply(&mut self, page: i64, sym: kxmodel::PlacementId, obj: kxmodel::ElementId, typ: &str, src: &ArtSources) -> String {
         let typ = typ.trim();
         let product = if typ.is_empty() { None } else { articleconn::find_product(&catalog_of(src), typ).cloned().filter(|p| p.connection.is_some()) };
         let Some(s) = self.session.as_mut() else { return String::new() };
@@ -933,7 +930,7 @@ impl Workspace {
         let cands = self.aux_candidates()?;
         let want = master.trim();
         let norm = |t: &str| t.trim().trim_start_matches(['-', '=', '+']).to_lowercase();
-        let hit = match want.parse::<i64>() {
+        let hit = match want.parse::<kxmodel::PlacementId>() {
             Ok(n) => cands.iter().find(|c| c.sym == n),
             Err(_) => cands.iter().find(|c| norm(&c.tag) == norm(want)),
         }
@@ -1018,11 +1015,11 @@ impl Workspace {
         Ok(format!("{m}; Typ {}", typ.trim()))
     }
 
-    /// Typ für ein eben gesetztes Gerät (Objekte `range` des Blatts). Meldung, oder `None` ohne Gerät.
-    pub(crate) fn type_placed(&mut self, page: i64, range: std::ops::Range<usize>, typ: &str, src: &ArtSources) -> Option<String> {
+    /// Typ für ein eben gesetztes Gerät (Objekte `ids` des Blatts). Meldung, oder `None` ohne Gerät.
+    pub(crate) fn type_placed(&mut self, page: i64, ids: &[kxmodel::ElementId], typ: &str, src: &ArtSources) -> Option<String> {
         let m = self.session.as_ref()?.model(page)?;
-        let d = m.devices.iter().find(|d| range.contains(&d.symbol) && d.sym.is_some())?;
-        let (sym, obj) = (d.sym?, d.symbol);
+        let d = m.devices.iter().find(|d| ids.contains(&d.symbol) && d.placement.is_some())?;
+        let (sym, obj) = (d.placement?, d.symbol);
         Some(self.type_apply(page, sym, obj, typ, src))
     }
 }

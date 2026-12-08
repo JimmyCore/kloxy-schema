@@ -48,15 +48,15 @@ fn open(tag: &str) -> Workspace {
 /// Wählt das Objekt (Symbol des Geräts) auf dem Blatt.
 fn select(w: &mut Workspace, page: i64, obj: usize) {
     w.sel_page = page;
-    w.selection = vec![obj];
+    w.set_sel(vec![obj]);
 }
 
 fn sym_typ(w: &Workspace, sym: i64) -> String {
     w.session.as_ref().unwrap().project().and_then(|p| p.sym(sym)).and_then(|r| r.get_str("typ")).unwrap_or_default().trim().to_string()
 }
 
-fn sym_master(w: &Workspace, sym: i64) -> Option<i64> {
-    w.session.as_ref().unwrap().project().and_then(|p| p.sym(sym)).and_then(msformat::session::xref::master_of)
+fn sym_master(w: &Workspace, sym: i64) -> Option<kxmodel::PlacementId> {
+    w.session.as_ref().unwrap().project().and_then(|p| p.sym(sym)).and_then(msformat::session::xref::master_of).map(msformat::devices::placement_id)
 }
 
 // ================================================================== Gerät
@@ -88,7 +88,7 @@ fn the_type_of_the_selected_device_is_set_in_one_undo_step() {
     // Schütz auf Blatt 12 (Sym 76, Typ CA2KN31P7)
     select(&mut w, 12, 154);
     let d = w.device_detail().expect("Gerät gewählt");
-    assert_eq!((d.page, d.sym, d.typ.as_str(), d.aux), (12, 76, "CA2KN31P7", false));
+    assert_eq!((d.page, d.sym.as_i64(), d.typ.as_str(), d.aux), (12, 76, "CA2KN31P7", false));
     assert!(d.kind.starts_with("MKon"));
     let (cat, _) = catalog_with_product("type-cat", "1, 2");
     let r = exec_arg(&mut w, "dev.type", Some(&format!("typ=NEUTYP 1;katalog={}", cat.display())));
@@ -176,7 +176,7 @@ fn an_auxiliary_block_is_handed_to_another_master_in_one_undo_step() {
     // Teilsymbol mKon_S (Sym 78 auf Blatt 12), Hauptgeräte MKon_S: 77 (Blatt 12) und 66 (Blatt 11)
     select(&mut w, 12, 176);
     let d = w.device_detail().unwrap();
-    assert_eq!((d.sym, d.aux), (78, true), "{d:?}");
+    assert_eq!((d.sym.as_i64(), d.aux), (78, true), "{d:?}");
     let master0 = d.master.expect("das Teilsymbol gehört zu einem Hauptgerät");
     let cands = w.aux_candidates().unwrap();
     assert!(cands.iter().any(|c| c.sym == master0) && cands.len() >= 2, "{cands:?}");

@@ -22,10 +22,7 @@ use crate::docs::projdata::company_dir;
 use crate::out::out_plain as out;
 use crate::workspace::Workspace;
 use msformat::library::{Library, SymbolFile};
-use msformat::num::key_nums;
-use msformat::raw::Line;
-use msformat::style::{base_kind, Attr};
-use msformat::symdraw::{Pen, Shape, ShapeKind};
+use msformat::symdraw::Shape;
 use msformat::symwrite::{read_groups, save_symbol, spec_from_file, FieldSpec, PinSpec, SymbolSpec};
 use msproject::fieldsymbols::{create_company_library, LIB_NAME, SECTOR};
 use msproject::ports::PortTable;
@@ -263,9 +260,8 @@ fn list_library(root: &Path, query: &str) -> (Vec<SymbolRow>, usize) {
 /// Kennung des gewählten Geräts (Bibliotheks-Kennung des Symbols im Projekt).
 fn selected_device(w: &Workspace) -> Option<String> {
     let s = w.session.as_ref()?;
-    let doc = s.doc(w.sel_page)?;
-    let sym = w.selection.iter().filter_map(|i| doc.objects.get(*i)).find_map(|o| o.raw_int("sym").filter(|x| *x > 0))?;
-    s.project()?.sym(sym)?.get_str("sign").map(|v| v.trim().to_string()).filter(|v| !v.is_empty())
+    let sym = w.sel_ids().into_iter().find_map(|i| s.placement_of_object(w.sel_page, i))?;
+    s.devices().placement(sym).map(|p| p.symbol.clone()).filter(|v| !v.is_empty())
 }
 
 /// Symbol des gewählten Geräts und die Bibliothek, in der es liegt (für „Symbol bearbeiten“ im Kontextmenü).
@@ -277,46 +273,16 @@ pub fn selected_symbol(w: &Workspace) -> Option<(String, PathBuf)> {
 
 /// Gewählte freie Zeichenobjekte als Symbolformen; zweiter Wert: übersprungene (Geräteteile, Bögen, Bilder …).
 fn selected_shapes(w: &Workspace) -> (Vec<Shape>, usize) {
-    let Some(doc) = w.session.as_ref().and_then(|s| s.doc(w.sel_page)) else { return (vec![], 0) };
-    let groups = doc.groups();
+    let s = w.session.as_ref();
+    let (Some(doc), Some(m)) = (s.and_then(|s| s.doc(w.sel_page)), s.and_then(|s| s.model(w.sel_page))) else { return (vec![], 0) };
     let (mut shapes, mut skipped) = (Vec::new(), 0);
-    for &i in &w.selection {
-        let Some(o) = doc.objects.get(i) else { continue };
-        if groups.iter().any(|(a, b)| *a <= i && i <= *b) {
+    for i in w.sel_ids() {
+        let Some(o) = doc.obj(i) else { continue };
+        if m.group_of(i).is_some() {
             skipped += 1;
             continue;
         }
-        let kind = o.raw_kind();
-        let base = base_kind(&kind);
-        let st = &o.style;
-        let pen = Pen {
-            width: st.num(Attr::Lsize).unwrap_or(1.0),
-            dashed: st.get(Attr::Lkind).map(|v| v.trim() != "0" && !v.trim().is_empty()).unwrap_or(false),
-            filled: st.get(Attr::Fkind).map(|v| v.trim() != "0" && !v.trim().is_empty()).unwrap_or(false),
-        };
-        let shape = match base {
-            "Line" => o.raw_nums("line").filter(|n| n.len() >= 4).map(|n| Shape::line([n[0], n[1]], [n[2], n[3]], pen)),
-            "Rect" => o.raw_nums("rect").filter(|n| n.len() >= 4).map(|n| Shape::rect([n[0], n[1]], [n[0] + n[2], n[1] + n[3]], pen)),
-            "Oval" => o.raw_nums("rect").filter(|n| n.len() >= 4).map(|n| Shape::oval([n[0], n[1]], [n[0] + n[2], n[1] + n[3]], pen)),
-            "Text" => match (o.text(), o.raw_nums("rect")) {
-                (Some(t), Some(n)) if n.len() >= 2 && !t.trim().is_empty() => Some(Shape::text([n[0], n[1]], &t, st.num(Attr::Tsize).unwrap_or(12.0))),
-                _ => None,
-            },
-            "Poly" => {
-                let pts: Vec<Vec<f64>> = o.rec.lines.iter().filter(|l| l.key_str() == "pt").map(|l| msformat::num::parse_nums(l.value())).filter(|n| n.len() >= 2).collect();
-                (pts.len() >= 2).then(|| {
-                    let mut lines = vec![Line::new(format!("Poly {}", pts.len()))];
-                    lines.extend(pts.iter().map(|p| Line::new(key_nums("pt", &[p[0], p[1]]))));
-                    lines.push(Line::new("end"));
-                    let mut s = Shape::line([0.0, 0.0], [0.0, 0.0], pen);
-                    s.kind = ShapeKind::Other("Poly".into());
-                    s.lines = lines;
-                    s
-                })
-            }
-            _ => None,
-        };
-        match shape {
+        match Shape::from_obj(o) {
             Some(s) => shapes.push(s),
             None => skipped += 1,
         }
@@ -998,7 +964,7 @@ fn remove_files(w: &mut Workspace, root: &Path, sector: &str, group: &str, item:
 
 /// Wie oft das Schema das Symbol benutzt (Geräte mit dieser Bibliotheks-Kennung).
 fn used_in_project(w: &Workspace, id: &str) -> usize {
-    w.session.as_ref().and_then(|s| s.project()).map(|p| p.symbols().filter(|r| r.get_str("sign").map(|v| v.trim() == id).unwrap_or(false)).count()).unwrap_or(0)
+    w.session.as_ref().map(|s| s.devices().placements().iter().filter(|p| p.symbol == id).count()).unwrap_or(0)
 }
 
 /// Wie viele Geräte im Projekt das Bibliothekssymbol `id` zeigen.
@@ -1010,26 +976,24 @@ pub fn project_uses(w: &mut Workspace, id: &str) -> usize {
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct SymUse {
     pub page: i64,
-    /// erstes Objekt des Geräts (Handle)
-    pub sym: usize,
+    /// Gerätenummer (zum Springen, `sym=`)
+    pub sym: kxmodel::PlacementId,
     /// Kennzeichen; leer bei Teilsymbolen
     pub tag: String,
 }
 
 /// Die Geräte des Projekts mit dem Bibliothekssymbol `id`, nach Blatt und Lage im Blatt.
 pub fn project_devices(w: &mut Workspace, id: &str) -> Vec<SymUse> {
-    devices_with(w, id).into_iter().map(|(page, sym, tag)| SymUse { page, sym, tag }).collect()
+    devices_with(w, id).into_iter().map(|(page, _, sym, tag)| SymUse { page, sym, tag }).collect()
 }
 
-/// Geräte des Projekts, die das Bibliothekssymbol `id` benutzen: (Blatt, erstes Objekt), je Blatt von hinten nach vorn.
-fn devices_using(w: &mut Workspace, id: &str) -> Vec<(i64, usize)> {
-    let mut v: Vec<(i64, usize)> = devices_with(w, id).into_iter().map(|(p, f, _)| (p, f)).collect();
-    v.sort_by(|a, b| a.0.cmp(&b.0).then(b.1.cmp(&a.1)));
-    v
+/// Geräte des Projekts, die das Bibliothekssymbol `id` benutzen: (Blatt, Symbol im Blatt).
+fn devices_using(w: &mut Workspace, id: &str) -> Vec<(i64, kxmodel::ElementId)> {
+    devices_with(w, id).into_iter().map(|(page, obj, _, _)| (page, obj)).collect()
 }
 
-/// Geräte mit dem Bibliothekssymbol `id`: (Blatt, erstes Objekt, Kennzeichen), nach Blatt und Objekt.
-fn devices_with(w: &mut Workspace, id: &str) -> Vec<(i64, usize, String)> {
+/// Geräte mit dem Bibliothekssymbol `id`: (Blatt, Symbol im Blatt, Gerätenummer, Kennzeichen), nach Blatt und Lage im Blatt.
+fn devices_with(w: &mut Workspace, id: &str) -> Vec<(i64, kxmodel::ElementId, kxmodel::PlacementId, String)> {
     let pages = crate::out::all_pages(w);
     let Some(s) = w.session.as_mut() else { return vec![] };
     let mut out = Vec::new();
@@ -1038,11 +1002,11 @@ fn devices_with(w: &mut Workspace, id: &str) -> Vec<(i64, usize, String)> {
             continue;
         }
         let Some(m) = s.model(page) else { continue };
-        let Some(p) = s.project() else { continue };
-        let mut found: Vec<(usize, String)> =
-            m.devices.iter().filter(|d| d.sym.and_then(|k| p.sym(k)).and_then(|r| r.get_str("sign")).is_some_and(|v| v.trim().eq_ignore_ascii_case(id.trim()))).map(|d| (d.first, d.tag())).collect();
-        found.sort_by_key(|f| f.0);
-        out.extend(found.into_iter().map(|(f, t)| (page, f, t)));
+        let devs = s.devices();
+        let mut found: Vec<_> =
+            m.devices.iter().filter_map(|d| d.placement.filter(|k| devs.placement(*k).is_some_and(|x| x.symbol.trim().eq_ignore_ascii_case(id.trim()))).map(|k| (d.id, k, d.tag()))).collect();
+        found.sort_by_key(|f| (m.pos_of(f.0), f.0));
+        out.extend(found.into_iter().map(|(e, k, t)| (page, e, k, t)));
     }
     out
 }

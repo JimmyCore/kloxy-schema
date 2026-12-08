@@ -38,8 +38,15 @@ impl Session {
         TagFormat { mode: parts.first().copied().unwrap_or("man").to_string(), prefix: parts.contains(&"pre"), upper: parts.contains(&"upr"), per_anl: parts.first() == Some(&"nrm") }
     }
 
-    /// Sets the article type of the device containing object `idx`.
-    pub fn set_device_type(&mut self, num: i64, idx: usize, typ: &str) {
+    /// Sets the article type of the device containing element `id`.
+    pub fn set_device_type(&mut self, num: i64, id: kxmodel::ElementId, typ: &str) {
+        if let Some(i) = self.doc(num).and_then(|d| d.slot_of(id.as_u32())) {
+            self.set_device_type_slots(num, i, typ);
+        }
+    }
+
+    /// Like [`Session::set_device_type`] with the place in the object list (freshly placed objects, until E2.3).
+    pub fn set_device_type_slots(&mut self, num: i64, idx: usize, typ: &str) {
         let typ = typ.trim().to_string();
         let Some(doc) = self.doc(num) else { return };
         let Some((s, e)) = doc.group_of(idx) else { return };
@@ -287,7 +294,8 @@ impl Session {
     /// one strip/cable (`ken`) or all, in order page / height / left to right.
     /// Names that are not numbers (N, PE …) are skipped when `only_numbered`.
     /// `reserve`: names equal to it are counted but kept.
-    pub fn number_terminals(&mut self, family: &str, ken: Option<i64>, start: i64, only_numbered: bool, reserve: &str) -> std::io::Result<usize> {
+    pub fn number_terminals(&mut self, family: &str, ken: Option<kxmodel::DeviceId>, start: i64, only_numbered: bool, reserve: &str) -> std::io::Result<usize> {
+        let ken = ken.map(|k| k.as_i64());
         let nums: Vec<i64> = self.page_list().iter().map(|p| p.0).collect();
         for n in &nums {
             self.ensure_loaded(*n)?;
@@ -336,14 +344,15 @@ impl Session {
         Ok(count)
     }
 
-    /// Terminals pasted into `range` of page `num` that repeat a number of
+    /// Terminals pasted onto page `num` (objects `ids`) that repeat a number of
     /// their strip get the next free numbers of that strip (left to right,
     /// top to bottom). Names that are not numbers (N, PE …) stay.
-    pub fn number_pasted_terminals(&mut self, num: i64, range: std::ops::Range<usize>) -> usize {
+    pub fn number_pasted_terminals(&mut self, num: i64, ids: &[kxmodel::ElementId]) -> usize {
         let Some(doc) = self.doc(num) else { return 0 };
-        let end = range.end.min(doc.objects.len());
-        let pasted: Vec<(i64, f64, f64)> = doc.objects[range.start.min(end)..end]
-            .iter()
+        let pasted: Vec<(i64, f64, f64)> = doc
+            .slots_of(ids)
+            .into_iter()
+            .map(|i| &doc.objects[i])
             .filter(|o| o.raw_kind() == "Symb")
             .filter_map(|o| Some((o.raw_int("sym").filter(|s| *s > 0)?, o.raw_nums("pt").filter(|v| v.len() >= 2)?)))
             .map(|(s, pt)| (s, pt[0], pt[1]))
@@ -434,9 +443,10 @@ impl Session {
     }
 
     /// Tags (Ken) of terminal strips / cables: (ken index, text).
-    pub fn strips(&self, family: &str) -> Vec<(i64, String)> {
+    pub fn strips(&self, family: &str) -> Vec<(kxmodel::DeviceId, String)> {
         let Some(p) = self.project() else { return vec![] };
-        let mut v: Vec<(i64, String)> = p.kens().filter(|r| r.get_str("kind").map(|k| k.ends_with(family)).unwrap_or(false)).map(|r| (rec_index(r), r.get_str("txt").unwrap_or_default())).collect();
+        let mut v: Vec<(kxmodel::DeviceId, String)> =
+            p.kens().filter(|r| r.get_str("kind").map(|k| k.ends_with(family)).unwrap_or(false)).map(|r| (crate::devices::device_id(rec_index(r)), r.get_str("txt").unwrap_or_default())).collect();
         v.sort_by(|a, b| a.1.cmp(&b.1));
         v
     }

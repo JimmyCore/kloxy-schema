@@ -8,13 +8,13 @@ use msformat::session::chantext::AksRule;
 use msformat::session::Session;
 use std::path::Path;
 
-fn place(s: &mut Session, lib: &Library, id: &str, at: [f64; 2]) -> (Vec<[f64; 2]>, Option<usize>, Option<usize>) {
+fn place(s: &mut Session, lib: &Library, id: &str, at: [f64; 2]) -> (Vec<[f64; 2]>, Option<kxmodel::ElementId>, Option<kxmodel::ElementId>) {
     let sym = SymbolFile::load(&lib.find(id).expect("symbol")).unwrap();
     let r = s.place_symbol(50, &sym, at, None).unwrap();
     let doc = s.doc(50).unwrap();
-    let pins = r.clone().filter(|i| doc.objects[*i].raw_kind() == "sAns").filter_map(|i| doc.objects[i].raw_nums("pt")).map(|v| [v[0], v[1]]).collect();
-    let tx1 = r.clone().find(|i| doc.objects[*i].raw_kind() == "sTx1");
-    let bez = r.clone().find(|i| doc.objects[*i].raw_kind() == "sBez");
+    let pins = doc.objs(&r).into_iter().filter(|o| o.raw_kind() == "sAns").filter_map(|o| o.raw_nums("pt")).map(|v| [v[0], v[1]]).collect();
+    let tx1 = r.iter().copied().find(|i| doc.obj(*i).unwrap().raw_kind() == "sTx1");
+    let bez = r.iter().copied().find(|i| doc.obj(*i).unwrap().raw_kind() == "sBez");
     (pins, tx1, bez)
 }
 

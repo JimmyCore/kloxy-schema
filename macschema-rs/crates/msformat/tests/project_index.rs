@@ -3,6 +3,8 @@
 //! (erstes Blatt in Projektreihenfolge, erstes Objekt auf dem Blatt).
 
 use kxmodel::{Field, What};
+use msformat::devices::placement_id;
+use msformat::model::field_from_kind;
 use msformat::session::Session;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -28,7 +30,7 @@ fn old_search(s: &Session) -> Search {
             let kind = o.raw_kind();
             if kind == "Symb" {
                 page.entry(sym).or_insert(num);
-            } else if Field::of(&kind).is_some() {
+            } else if kind.starts_with('s') && field_from_kind(&kind).is_some() {
                 text.entry((sym, kind)).or_insert((num, i));
             }
         }
@@ -48,19 +50,20 @@ fn the_index_answers_like_the_search_over_all_sheets() {
         let ix = s.index();
         let (pages, texts) = old_search(&s);
         for (sym, page) in &pages {
-            assert_eq!(ix.page_of(*sym), Some(*page), "{}: Blatt von Sym {sym}", p.display());
+            assert_eq!(ix.page_of(placement_id(*sym)), Some(*page), "{}: Blatt von Sym {sym}", p.display());
         }
         let mut stray = 0;
         for ((sym, kind), (page, obj)) in &texts {
-            let field = Field::of(kind).unwrap();
+            let field: Field = field_from_kind(kind).unwrap();
             let old = s.doc(*page).unwrap().objects[*obj].text().unwrap_or_default();
-            let new = ix.text(*sym, &field).unwrap_or_default();
+            let new = ix.text(placement_id(*sym), &field).unwrap_or_default();
             if old == new {
                 continue;
             }
             // anders nur, wo die Suche einen losen Text fand, der zu keinem Gerät gehört: der Index nennt die Texte
             // des Geräts selbst
-            let what = s.model(*page).unwrap().what(*obj).clone();
+            let m = s.model(*page).unwrap();
+            let what = m.what(m.at_pos(*obj).unwrap()).clone();
             assert!(!matches!(what, What::Device { .. }), "{}: {kind} von Sym {sym}: Suche {old:?}, Index {new:?}", p.display());
             stray += 1;
         }

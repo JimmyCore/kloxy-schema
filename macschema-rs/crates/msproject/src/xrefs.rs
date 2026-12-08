@@ -12,7 +12,6 @@
 
 use crate::labels::place_refs;
 use crate::princlabel::{page_of_sym, symb_geometry, LineRec, PrincipleLabel, PrincipleTemplate, Side};
-use msformat::project::rec_index;
 use msformat::session::chantext::ChanReport;
 use msformat::session::Session;
 use std::collections::HashMap;
@@ -39,29 +38,24 @@ fn pt(v: i64) -> f64 {
     v as f64 / 10.0
 }
 
-/// `Ken` eines platzierten Symbols.
-pub fn ken_of_sym(s: &Session, sym: i64) -> Option<i64> {
-    s.project()?.sym(sym)?.get_str("ken")?.trim().parse().ok()
+/// Das Gerät (Kennzeichen), das eine Darstellung selbst trägt.
+pub fn ken_of_sym(s: &Session, sym: kxmodel::PlacementId) -> Option<kxmodel::DeviceId> {
+    s.devices().placement(sym)?.device
 }
 
-/// Hauptsymbole (Art `M…`) des Kennzeichens `ken`, nach Nummer; ohne Hauptsymbol alle mit diesem Kennzeichen.
-pub fn syms_of_ken(s: &Session, ken: i64) -> Vec<i64> {
-    let Some(p) = s.project() else { return vec![] };
-    let all: Vec<(i64, bool)> = p
-        .symbols()
-        .filter(|r| r.get_str("ken").and_then(|k| k.trim().parse::<i64>().ok()) == Some(ken))
-        .map(|r| (rec_index(r), r.get_str("kind").map(|k| k.trim().starts_with('M')).unwrap_or(false)))
-        .collect();
-    let mut v: Vec<i64> = if all.iter().any(|x| x.1) { all.iter().filter(|x| x.1).map(|x| x.0).collect() } else { all.iter().map(|x| x.0).collect() };
-    v.sort();
-    v
+/// Hauptsymbole des Geräts `ken`, nach Kennung; ohne Hauptsymbol alle seine Darstellungen.
+pub fn syms_of_ken(s: &Session, ken: kxmodel::DeviceId) -> Vec<kxmodel::PlacementId> {
+    let devs = s.devices();
+    let all: Vec<&kxmodel::PlacementInfo> = devs.placements_of(ken).collect();
+    let main = all.iter().any(|p| p.role == kxmodel::Role::Main);
+    all.iter().filter(|p| !main || p.role == kxmodel::Role::Main).map(|p| p.id).collect()
 }
 
 /// Die Elektro-Hauptsymbole, die eine Prinzip-Gruppe meint (nie Symbole auf Prinzipblättern).
-pub fn elec_syms_of(s: &Session, chan: &ChanReport, l: &PrincipleLabel) -> Vec<i64> {
-    let mut v: Vec<i64> = match l.ken {
+pub fn elec_syms_of(s: &Session, chan: &ChanReport, l: &PrincipleLabel) -> Vec<kxmodel::PlacementId> {
+    let mut v: Vec<kxmodel::PlacementId> = match l.ken {
         // native: das Hauptsymbol, zu dem das Teilsymbol gehört (auch wenn es in EWF neu verknüpft wurde)
-        _ if l.native => s.master_sym(l.sym).into_iter().collect(),
+        _ if l.native => s.devices().placement(l.sym).and_then(|p| p.master).into_iter().collect(),
         Some(k) => syms_of_ken(s, k),
         None if !l.aks.trim().is_empty() => chan.devices.iter().filter(|(_, a)| a.eq_ignore_ascii_case(l.aks.trim())).map(|(d, _)| *d).collect(),
         None => vec![],
@@ -79,8 +73,8 @@ pub fn elec_syms_of(s: &Session, chan: &ChanReport, l: &PrincipleLabel) -> Vec<i
 #[derive(Clone, Debug, PartialEq)]
 pub struct Link {
     pub princ_page: i64,
-    pub princ_sym: i64,
-    pub elec: Vec<i64>,
+    pub princ_sym: kxmodel::PlacementId,
+    pub elec: Vec<kxmodel::PlacementId>,
 }
 
 /// Alle Verknüpfungen der Prinzip-Gruppen.
@@ -88,17 +82,17 @@ pub fn links(s: &Session, chan: &ChanReport, labels: &[PrincipleLabel]) -> Vec<L
     labels.iter().map(|l| Link { princ_page: l.page, princ_sym: l.sym, elec: elec_syms_of(s, chan, l) }).filter(|k| !k.elec.is_empty()).collect()
 }
 
-fn key_of(sym: i64) -> String {
+fn key_of(sym: kxmodel::PlacementId) -> String {
     format!("#SYM{sym}")
 }
 
-fn lage_of(s: &Session, sym: i64) -> Option<String> {
-    s.project()?.sym(sym)?.get_str("lage").map(|l| l.trim().to_string()).filter(|l| !l.is_empty())
+fn lage_of(s: &Session, sym: kxmodel::PlacementId) -> Option<String> {
+    s.devices().placement(sym).map(|p| p.location.clone()).filter(|l| !l.is_empty())
 }
 
 /// Werte der Verweistexte am Elektro-Gerät: `#SYM<n>` → `verweis.prinzip` („/3.4“, mehrere Prinzip-Darstellungen „/3.4, /5.1“).
 pub fn elec_values(s: &Session, links: &[Link]) -> HashMap<String, HashMap<String, String>> {
-    let mut places: HashMap<i64, Vec<String>> = HashMap::new();
+    let mut places: HashMap<kxmodel::PlacementId, Vec<String>> = HashMap::new();
     for k in links {
         let Some(l) = lage_of(s, k.princ_sym) else { continue };
         for d in &k.elec {
@@ -122,15 +116,14 @@ pub fn elec_values(s: &Session, links: &[Link]) -> HashMap<String, HashMap<Strin
 /// Wo der Verweistext am Gerät steht: unter der untersten Zeile der Gerätetexte (Kennzeichen, Typ …), bündig mit dem
 /// Kennzeichen; ohne Texte rechts unter dem Symbol. Liefert Ursprung des Symbols, Lage relativ dazu (0,1 pt) und die
 /// Schriftgrösse: vier Fünftel des Kennzeichens (Höhe seines Rahmens), damit der Verweis auf Papier gut lesbar ist.
-fn place_for(s: &Session, page: i64, sym: i64) -> Option<([f64; 2], [i64; 2], f64)> {
+fn place_for(s: &Session, page: i64, sym: kxmodel::PlacementId) -> Option<([f64; 2], [i64; 2], f64)> {
     let (origin, rect) = symb_geometry(s, page, sym)?;
-    let doc = s.doc(page)?;
+    let (m, x) = (s.model(page)?, s.ewf(page)?);
     // Rahmen, ob Kennzeichen, ob rechtsbündig (`tjust 2`)
-    let texts: Vec<([f64; 4], bool, bool)> = doc
-        .objects
-        .iter()
-        .filter(|o| o.raw_int("sym") == Some(sym) && o.raw_kind().starts_with('s') && o.raw_kind() != "sAns" && o.text().is_some_and(|t| !t.trim().is_empty()))
-        .filter_map(|o| o.raw_nums("rect").filter(|r| r.len() >= 4).map(|r| ([r[0], r[1], r[2], r[3]], o.raw_kind() == "sKen", o.raw_int("tjust") == Some(2))))
+    let texts: Vec<([f64; 4], bool, bool)> = m
+        .texts_of(sym)
+        .filter(|t| t.field != kxmodel::Field::Pin && t.field != kxmodel::Field::Label && !t.text.trim().is_empty())
+        .filter_map(|t| x.rect(t.id).map(|r| (r, t.field == kxmodel::Field::Tag, t.align == Some(kxmodel::Align::Right))))
         .collect();
     let size = texts.iter().find(|t| t.1).map(|t| (t.0[3] * 0.8).round().clamp(SIZE, 18.0)).unwrap_or(SIZE);
     // eine Zeile tiefer: so viel, wie die Schrift hoch ist, mindestens die gewohnte Zeilenhöhe
@@ -156,7 +149,7 @@ fn place_for(s: &Session, page: i64, sym: i64) -> Option<([f64; 2], [i64; 2], f6
 /// ihr Text wird nicht still gelöscht (Prüfung „Verweise“). Liefert die Zahl neuer Datensätze.
 pub fn sync_elec(s: &Session, links: &[Link], recs: &mut Vec<PrincipleLabel>) -> usize {
     let mut n = 0;
-    let mut wanted: Vec<i64> = links.iter().flat_map(|k| k.elec.iter().copied()).collect();
+    let mut wanted: Vec<kxmodel::PlacementId> = links.iter().flat_map(|k| k.elec.iter().copied()).collect();
     wanted.sort();
     wanted.dedup();
     for d in wanted {
@@ -185,14 +178,13 @@ pub fn sync_elec(s: &Session, links: &[Link], recs: &mut Vec<PrincipleLabel>) ->
 }
 
 /// Liegt die Zeile eines Datensatzes an Objekt `idx` (freier Text, linke untere Ecke an der gemerkten Stelle)?
-fn line_at(s: &Session, l: &PrincipleLabel, idx: usize) -> bool {
-    let Some(o) = s.doc(l.page).and_then(|d| d.objects.get(idx)) else { return false };
-    if o.raw_kind() != "Text" {
-        return false;
-    }
-    let Some(r) = o.raw_nums("rect").filter(|r| r.len() >= 2) else { return false };
+fn line_at(s: &Session, l: &PrincipleLabel, id: kxmodel::ElementId) -> bool {
+    let Some(m) = s.model(l.page) else { return false };
+    let kxmodel::What::Text(k) = m.what(id) else { return false };
+    let Some(t) = m.texts.get(*k) else { return false };
+    let r = t.at;
     let Some((origin, _)) = symb_geometry(s, l.page, l.sym) else { return false };
-    let text = o.text().unwrap_or_default();
+    let text = t.text.clone();
     l.lines.iter().filter(|x| !x.text.is_empty()).any(|x| {
         let p = [origin[0] + pt(x.rel[0]), origin[1] + pt(x.rel[1])];
         (r[0] - p[0]).abs() <= TOL && (r[1] - p[1]).abs() <= TOL && is_place_text(&text)
@@ -207,20 +199,20 @@ pub fn is_place_text(t: &str) -> bool {
 
 /// Wohin der Text `idx` auf Blatt `page` zeigt (Klick, PDF-Link): Blatt und `Sym` der Gegenseite. Leer, wenn es kein
 /// Verweistext einer Verknüpfung ist.
-pub fn text_targets(s: &Session, chan: &ChanReport, labels: &[PrincipleLabel], elec: &[PrincipleLabel], page: i64, idx: usize) -> Vec<(i64, i64)> {
-    if let Some(l) = labels.iter().find(|l| l.page == page && line_at(s, l, idx)) {
+pub fn text_targets(s: &Session, chan: &ChanReport, labels: &[PrincipleLabel], elec: &[PrincipleLabel], page: i64, id: kxmodel::ElementId) -> Vec<(i64, kxmodel::PlacementId)> {
+    if let Some(l) = labels.iter().find(|l| l.page == page && line_at(s, l, id)) {
         return elec_syms_of(s, chan, l).into_iter().map(|d| (page_of_sym(s, d), d)).collect();
     }
-    if let Some(r) = elec.iter().find(|r| r.page == page && line_at(s, r, idx)) {
+    if let Some(r) = elec.iter().find(|r| r.page == page && line_at(s, r, id)) {
         return links(s, chan, labels).into_iter().filter(|k| k.elec.contains(&r.sym)).map(|k| (k.princ_page, k.princ_sym)).collect();
     }
     vec![]
 }
 
 /// Alle Verweistexte eines Blatts mit Ziel (für die PDF-Links): Objekt und (Blatt, `Sym`) des ersten Ziels.
-pub fn page_texts(s: &Session, chan: &ChanReport, labels: &[PrincipleLabel], elec: &[PrincipleLabel], page: i64) -> Vec<(usize, (i64, i64))> {
-    let Some(doc) = s.doc(page) else { return vec![] };
-    let cand: Vec<usize> = (0..doc.objects.len()).filter(|i| doc.objects[*i].raw_kind() == "Text" && doc.objects[*i].text().is_some_and(|t| is_place_text(&t))).collect();
+pub fn page_texts(s: &Session, chan: &ChanReport, labels: &[PrincipleLabel], elec: &[PrincipleLabel], page: i64) -> Vec<(kxmodel::ElementId, (i64, kxmodel::PlacementId))> {
+    let Some(m) = s.model(page) else { return vec![] };
+    let cand: Vec<kxmodel::ElementId> = m.texts.iter().filter(|t| is_place_text(&t.text)).map(|t| t.id).collect();
     let mut out = Vec::new();
     for i in cand {
         if let Some(t) = text_targets(s, chan, labels, elec, page, i).into_iter().next() {
@@ -248,18 +240,18 @@ pub enum XrefKind {
 pub enum XrefFix {
     SetText {
         page: i64,
-        obj: usize,
+        obj: kxmodel::ElementId,
         text: String,
     },
     Delete {
         page: i64,
-        obj: usize,
+        obj: kxmodel::ElementId,
     },
     /// Prinzip-Symbol (`page`, `sym`) mit dem Gerät `ken` verknüpfen
     Link {
         page: i64,
-        sym: i64,
-        ken: i64,
+        sym: kxmodel::PlacementId,
+        ken: kxmodel::DeviceId,
     },
 }
 
@@ -267,17 +259,15 @@ pub enum XrefFix {
 pub struct XrefFinding {
     pub kind: XrefKind,
     pub page: i64,
-    pub objs: Vec<usize>,
+    pub objs: Vec<kxmodel::ElementId>,
     pub at: Option<[f64; 2]>,
     pub text: String,
     pub fix: Option<XrefFix>,
 }
 
-fn text_at(s: &Session, page: i64, p: [f64; 2]) -> Option<usize> {
-    let doc = s.doc(page)?;
-    doc.objects.iter().position(|o| {
-        o.raw_kind() == "Text" && o.raw_int("sym").filter(|x| *x > 0).is_none() && o.raw_nums("rect").is_some_and(|r| r.len() >= 2 && (r[0] - p[0]).abs() <= TOL && (r[1] - p[1]).abs() <= TOL)
-    })
+fn text_at(s: &Session, page: i64, p: [f64; 2]) -> Option<kxmodel::ElementId> {
+    let m = s.model(page)?;
+    m.texts.iter().find(|t| t.placement.is_none() && (t.at[0] - p[0]).abs() <= TOL && (t.at[1] - p[1]).abs() <= TOL).map(|t| t.id)
 }
 
 /// Verweistexte prüfen. `pvals`: Werte der Prinzip-Gruppen ([`crate::princlabel::collect_values`]).
@@ -296,7 +286,7 @@ pub fn findings(s: &Session, chan: &ChanReport, labels: &[PrincipleLabel], elec:
             }
             let p = [origin[0] + pt(rec.rel[0]), origin[1] + pt(rec.rel[1])];
             let Some(obj) = text_at(s, l.page, p) else { continue };
-            let cur = s.doc(l.page).and_then(|d| d.objects.get(obj)).and_then(|o| o.text()).unwrap_or_default();
+            let cur = s.doc(l.page).and_then(|d| d.obj(obj)).and_then(|o| o.text()).unwrap_or_default();
             let wanted = vals.map(|v| crate::labels::render(pattern, v)).unwrap_or_default();
             if orphan && is_place_text(&cur) {
                 out.push(XrefFinding {
@@ -319,7 +309,7 @@ pub fn findings(s: &Session, chan: &ChanReport, labels: &[PrincipleLabel], elec:
             }
         }
     };
-    let linked: Vec<i64> = lk.iter().flat_map(|k| k.elec.iter().copied()).collect();
+    let linked: Vec<kxmodel::PlacementId> = lk.iter().flat_map(|k| k.elec.iter().copied()).collect();
     for r in elec {
         check(r, &etpl, evals.get(&r.aks), !linked.contains(&r.sym), &mut out);
     }
@@ -328,7 +318,11 @@ pub fn findings(s: &Session, chan: &ChanReport, labels: &[PrincipleLabel], elec:
         if let Some(tpl) = tpl {
             check(l, tpl, pvals.get(&crate::princlabel::label_key(l)), false, &mut out);
         }
-        let gone = if l.native { s.master_sym(l.sym).and_then(|m| s.project()?.sym(m)).is_none() } else { l.ken.is_some_and(|k| syms_of_ken(s, k).is_empty()) };
+        let gone = if l.native {
+            s.devices().placement(l.sym).and_then(|p| p.master).and_then(|m| s.devices().placement(m).map(|_| ())).is_none()
+        } else {
+            l.ken.is_some_and(|k| syms_of_ken(s, k).is_empty())
+        };
         {
             if gone {
                 let at = symb_geometry(s, l.page, l.sym).map(|g| g.0);
@@ -344,11 +338,17 @@ pub fn findings(s: &Session, chan: &ChanReport, labels: &[PrincipleLabel], elec:
         }
     }
     // Vorschläge: Prinzip-Symbol ohne Gruppe, daneben ein freier Text mit dem Kennzeichen eines Elektro-Geräts („B7“, „-B7“)
-    let Some(p) = s.project() else { return out };
-    let mut tags: HashMap<String, Vec<i64>> = HashMap::new();
-    for k in p.kens() {
-        let Some(txt) = k.get_str("txt").map(|t| t.trim().to_ascii_uppercase()).filter(|t| !t.is_empty()) else { continue };
-        let ken = rec_index(k);
+    if s.project().is_none() {
+        return out;
+    }
+    let devs = s.devices();
+    let mut tags: HashMap<String, Vec<kxmodel::DeviceId>> = HashMap::new();
+    for k in devs.devices() {
+        let txt = k.tag.to_ascii_uppercase();
+        if txt.is_empty() {
+            continue;
+        }
+        let ken = k.id;
         if syms_of_ken(s, ken).iter().any(|d| !s.is_principle_sheet(page_of_sym(s, *d))) {
             tags.entry(txt).or_default().push(ken);
         }
@@ -357,19 +357,19 @@ pub fn findings(s: &Session, chan: &ChanReport, labels: &[PrincipleLabel], elec:
         if !s.is_principle_sheet(page) {
             continue;
         }
-        let Some(doc) = s.doc(page) else { continue };
-        for o in doc.objects.iter().filter(|o| o.raw_kind() == "Symb") {
-            let Some(sym) = o.raw_int("sym").filter(|x| *x > 0) else { continue };
-            if labels.iter().any(|l| l.page == page && l.sym == sym) || s.master_sym(sym).is_some() {
+        let (Some(m), Some(x)) = (s.model(page), s.ewf(page)) else { continue };
+        for d in &m.devices {
+            let Some(sym) = d.placement else { continue };
+            if labels.iter().any(|l| l.page == page && l.sym == sym) || devs.placement(sym).is_some_and(|p| p.master.is_some()) {
                 continue;
             }
             let Some((origin, rect)) = symb_geometry(s, page, sym) else { continue };
             let c = [rect[0] + rect[2] / 2.0, rect[1] + rect[3] / 2.0];
-            let near = doc.objects.iter().filter(|t| t.raw_kind() == "Text").filter_map(|t| {
-                let r = t.raw_nums("rect").filter(|r| r.len() >= 4)?;
+            let near = m.texts.iter().filter_map(|t| {
+                let r = x.rect(t.id)?;
                 let tc = [r[0] + r[2] / 2.0, r[1] + r[3] / 2.0];
                 let d = ((tc[0] - c[0]).powi(2) + (tc[1] - c[1]).powi(2)).sqrt();
-                (d <= 80.0).then(|| (d, t.text().unwrap_or_default()))
+                (d <= 80.0).then(|| (d, t.text.clone()))
             });
             let best = near
                 .filter_map(|(d, txt)| {

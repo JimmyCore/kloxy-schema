@@ -74,15 +74,17 @@ fn a_symbol_of_the_tree_is_found_on_its_sheet_and_nowhere_else() {
         }
         checked += 1;
         let doc = w.session.as_ref().unwrap().doc(page).unwrap();
-        assert!(ids.windows(2).all(|p| p[1] == p[0] + 1), "eine Gruppe liegt am Stück");
-        assert!(ids.iter().any(|i| doc.objects[*i].raw_kind() == "Symb" && doc.objects[*i].raw_int("sym") == Some(r.sym)));
+        let m = w.session.as_ref().unwrap().model(page).unwrap();
+        let pos: Vec<usize> = ids.iter().map(|i| m.pos_of(*i).unwrap()).collect();
+        assert!(pos.windows(2).all(|p| p[1] == p[0] + 1), "eine Gruppe liegt am Stück");
+        assert!(ids.iter().filter_map(|i| doc.obj(*i)).any(|o| o.raw_kind() == "Symb" && o.raw_int("sym").map(msformat::devices::placement_id) == Some(r.sym)));
         // auf einem anderen Blatt gibt es dieses Symbol nicht
         let other = w.session.as_ref().unwrap().page_list().iter().map(|p| p.0).find(|n| *n != page).unwrap();
         assert!(w.locate_symbol(other, r.sym).is_empty());
     }
     assert!(checked >= 5, "nur {checked} Symbole gefunden");
-    assert!(w.locate_symbol(999, 1).is_empty());
-    assert!(w.locate_symbol(12, -5).is_empty());
+    assert!(w.locate_symbol(999, msformat::devices::placement_id(1)).is_empty());
+    assert!(w.locate_symbol(12, msformat::devices::placement_id(-5)).is_empty());
 }
 
 #[test]
@@ -95,10 +97,10 @@ fn page_objects_list_devices_wires_and_texts_with_clickable_ids() {
     let dev = o.groups.iter().find(|g| g.kind == "device").unwrap();
     assert!(dev.total >= dev.rows.len() && !dev.rows.is_empty());
     // jede Zeile nennt ihre Objekte; ein Klick darauf wählt sie
-    let doc_len = w.session.as_ref().unwrap().doc(12).unwrap().objects.len();
+    let m = w.session.as_ref().unwrap().model(12).unwrap();
     for g in &o.groups {
         for r in &g.rows {
-            assert!(!r.ids.is_empty() && r.ids.iter().all(|i| *i < doc_len));
+            assert!(!r.ids.is_empty() && r.ids.iter().all(|i| m.has(*i)));
             assert!(r.at[0].is_finite() && r.at[1].is_finite());
         }
         // von oben nach unten (y wächst nach oben): runde y fallen
@@ -106,13 +108,13 @@ fn page_objects_list_devices_wires_and_texts_with_clickable_ids() {
         assert!(ys.windows(2).all(|p| p[0] >= p[1]), "{}", g.title);
     }
     let first = &dev.rows[0];
-    let ids = first.ids.iter().map(|i| i.to_string()).collect::<Vec<_>>().join(",");
+    let ids = first.ids.iter().map(|i| msformat::model::handle(*i).to_string()).collect::<Vec<_>>().join(",");
     let r = exec_arg(&mut w, "sel.set", Some(&format!("blatt=12;ids={ids}")));
     assert!(r.ok, "{}", r.message);
     assert_eq!(w.sel_page, 12);
-    assert!(first.ids.iter().all(|i| w.selection.contains(i)));
+    assert!(first.ids.iter().all(|i| w.sel_ids().contains(i)));
     // kein Objekt kommt in zwei Zeilen vor
-    let mut all: Vec<usize> = o.groups.iter().flat_map(|g| g.rows.iter().flat_map(|r| r.ids.clone())).collect();
+    let mut all: Vec<kxmodel::ElementId> = o.groups.iter().flat_map(|g| g.rows.iter().flat_map(|r| r.ids.clone())).collect();
     let n = all.len();
     all.sort();
     all.dedup();
@@ -124,7 +126,7 @@ fn page_objects_skip_the_form_and_handle_empty_and_unknown_pages() {
     let w = Workspace::open(&work_copy("objects2"));
     // Formularteile (Rahmen, Schriftfeld) sind gesperrt und fehlen
     let doc = w.session.as_ref().unwrap().doc(12).unwrap();
-    let locked: Vec<usize> = doc.objects.iter().enumerate().filter(|(_, o)| o.is_locked()).map(|(i, _)| i).collect();
+    let locked: Vec<kxmodel::ElementId> = doc.objects.iter().zip(doc.ids()).filter(|(o, _)| o.is_locked()).map(|(_, i)| kxmodel::ElementId::from_u32(i)).collect();
     assert!(!locked.is_empty());
     let o = w.page_objects(12);
     assert!(o.groups.iter().flat_map(|g| g.rows.iter().flat_map(|r| &r.ids)).all(|i| !locked.contains(i)));

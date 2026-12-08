@@ -55,4 +55,18 @@ impl PageHeader {
     pub fn has_frame(&self) -> bool {
         self.frame[2] > 200.0 && self.frame[3] > 200.0
     }
+
+    /// Die Seite (Papier) als x0, y0, x1, y1: das Blatt, daneben gibt es keinen Platz (Regel `OffSheet`). `None` ohne
+    /// Papier im Kopf.
+    pub fn page_area(&self) -> Option<crate::Rect> {
+        let p = self.paper;
+        (p[2] > 0.0 && p[3] > 0.0).then(|| [p[0], p[1], p[0] + p[2], p[1] + p[3]])
+    }
+}
+
+/// Liegt das Rechteck `r` (x0, y0, x1, y1, in beliebiger Ordnung) ganz in `area`, bis auf 0,5 pt? Dieselbe Grenze für
+/// die Regel nach einem Schritt und die Vorschau davor.
+pub fn fits(area: crate::Rect, r: crate::Rect) -> bool {
+    const SLACK: f64 = 0.5;
+    r[0].min(r[2]) >= area[0] - SLACK && r[1].min(r[3]) >= area[1] - SLACK && r[0].max(r[2]) <= area[2] + SLACK && r[1].max(r[3]) <= area[3] + SLACK
 }

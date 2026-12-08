@@ -43,7 +43,7 @@ fn ev(kind: &str, x: f64, y: f64) -> InputEv {
 }
 
 fn tag(w: &Workspace) -> String {
-    w.session.as_ref().unwrap().index().text(SYM, &Field::Tag).unwrap_or_default().to_string()
+    w.session.as_ref().unwrap().index().text(kxmodel::PlacementId::from_i64(SYM), &Field::Tag).unwrap_or_default().to_string()
 }
 
 /// Gerät um `dx` ziehen, wie die Oberfläche: Antworten ohne Nachlauf.

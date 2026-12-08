@@ -855,7 +855,7 @@ export function ChatPanel() {
         {prop && (
           <div className="vv-act">
             <span className="t" title={`Vorschlag von ${prop.agent}`}>Vorschlag Blatt {prop.page}</span>
-            <button type="button" className="sg-btn" onClick={() => void view.sheet?.focusProposal(prop.page, prop.new_from)}>Zeigen</button>
+            <button type="button" className="sg-btn" onClick={() => void view.sheet?.focusProposal(prop.page, prop.new)}>Zeigen</button>
             {blocked === prop.session ? (
               <button type="button" className="sg-btn sg-btn--ai" title="Die Prüfung meldet neue Befunde; sie bleiben in der Prüfung stehen" onClick={() => void decide(true, true)}>Trotzdem</button>
             ) : (
@@ -1005,7 +1005,7 @@ export function ChatPanel() {
                 <button type="button" className="sg-btn sg-btn--ai" disabled={working} onClick={() => void decide(true)}>Übernehmen</button>
               )}
               <button type="button" className="sg-btn" disabled={working} onClick={() => void decide(false)}>Verwerfen</button>
-              <button type="button" className="sg-btn" title="Zum Blatt springen und den Bereich des Vorschlags markieren" onClick={() => void view.sheet?.focusProposal(proposal.page, proposal.new_from)}>Im Blatt zeigen</button>
+              <button type="button" className="sg-btn" title="Zum Blatt springen und den Bereich des Vorschlags markieren" onClick={() => void view.sheet?.focusProposal(proposal.page, proposal.new)}>Im Blatt zeigen</button>
             </div>
           </div>
         )}

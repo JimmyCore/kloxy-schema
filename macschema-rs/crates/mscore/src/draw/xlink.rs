@@ -13,6 +13,7 @@ use crate::commands::CommandOut;
 use crate::draw::tools::InputEv;
 use crate::out::{no, out_plain};
 use crate::workspace::Workspace;
+use kxmodel::ElementId;
 use msformat::session::nav::{column_x, LinkTarget};
 use serde::Serialize;
 
@@ -20,7 +21,7 @@ use serde::Serialize;
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct LinkChoice {
     pub label: String,
-    pub sym: i64,
+    pub sym: kxmodel::PlacementId,
 }
 
 /// Bitte an die Oberfläche: Auswahl zeigen, Ansicht verschieben, Fenster öffnen.
@@ -28,7 +29,7 @@ pub struct LinkChoice {
 pub struct Goto {
     /// Blatt der Auswahl
     pub page: i64,
-    pub selection: Vec<usize>,
+    pub selection: Vec<ElementId>,
     /// Blattpunkt, auf den die Ansicht springt (Mitte der Auswahl oder der Spalte)
     pub focus: Option<[f64; 2]>,
     /// Rahmen, der kurz aufleuchtet (x0, y0, x1, y1)
@@ -46,9 +47,9 @@ pub struct Goto {
 #[derive(Clone, Debug)]
 pub struct NavPoint {
     pub page: i64,
-    pub selection: Vec<usize>,
-    /// Art der gewählten Objekte zur Zeit des Merkens (parallel zu `selection`): nach Rückgängig oder Löschen können die
-    /// Nummern auf andere Objekte zeigen, dann fällt die Auswahl dort weg
+    pub selection: Vec<ElementId>,
+    /// Art der gewählten Objekte zur Zeit des Merkens (parallel zu `selection`): nach Rückgängig kann eine Kennung ein
+    /// anderes Objekt tragen, dann fällt die Auswahl dort weg
     pub kinds: Vec<String>,
 }
 
@@ -72,16 +73,16 @@ impl Workspace {
     }
 
     /// Mitte und Rahmen der Objekte `objs` von Blatt `page`.
-    fn box_of(&self, page: i64, objs: &[usize]) -> Option<[f64; 4]> {
+    fn box_of(&self, page: i64, objs: &[ElementId]) -> Option<[f64; 4]> {
         let doc = self.session.as_ref()?.doc(page)?;
-        objs.iter().filter_map(|i| doc.objects.get(*i)?.bbox()).fold(None, |b: Option<[f64; 4]>, c| Some(b.map_or(c, |b| [b[0].min(c[0]), b[1].min(c[1]), b[2].max(c[2]), b[3].max(c[3])])))
+        objs.iter().filter_map(|i| doc.obj(*i)?.bbox()).fold(None, |b: Option<[f64; 4]>, c| Some(b.map_or(c, |b| [b[0].min(c[0]), b[1].min(c[1]), b[2].max(c[2]), b[3].max(c[3])])))
     }
 
     /// Die Stelle, von der aus gesprungen wird (Blatt und Auswahl dort).
     fn here(&self, page: i64) -> NavPoint {
-        let selection: Vec<usize> = if self.sel_page == page { self.selection.clone() } else { vec![] };
-        let doc = self.session.as_ref().and_then(|s| s.doc(page));
-        let kinds = selection.iter().map(|i| doc.and_then(|d| d.objects.get(*i)).map(|o| o.raw_kind().to_string()).unwrap_or_default()).collect();
+        let selection: Vec<ElementId> = if self.sel_page == page { self.sel_ids() } else { vec![] };
+        let m = self.session.as_ref().and_then(|s| s.model(page));
+        let kinds = selection.iter().map(|i| m.as_ref().map(|m| msformat::model::kind_name(m, *i)).unwrap_or_default()).collect();
         NavPoint { page, selection, kinds }
     }
 
@@ -95,10 +96,9 @@ impl Workspace {
     }
 
     /// Auswahl und Sprungbitte für `objs` auf `page`.
-    fn show(&mut self, page: i64, objs: Vec<usize>, message: String) {
+    fn show(&mut self, page: i64, objs: Vec<ElementId>, message: String) {
         let b = self.box_of(page, &objs);
-        self.selection = objs.clone();
-        self.sel_page = page;
+        self.select_ids(page, objs.clone());
         self.goto = Some(Goto {
             page,
             selection: objs,
@@ -112,10 +112,10 @@ impl Workspace {
     }
 
     /// Zum Gerät `sym` springen (Verlauf: `from` ist das Blatt, von dem aus gesprungen wird).
-    pub(crate) fn jump_to_sym(&mut self, from: i64, sym: i64, label: &str) -> bool {
+    pub(crate) fn jump_to_sym(&mut self, from: i64, sym: kxmodel::PlacementId, label: &str) -> bool {
         // die Wahl aus mehreren Zielen ist mit diesem Sprung (oder seinem Misserfolg) erledigt
         self.xfrom = 0;
-        let Some((page, objs)) = self.session.as_mut().and_then(|s| s.locate_sym(sym)) else {
+        let Some((page, objs)) = self.session.as_mut().and_then(|s| s.locate(sym)) else {
             self.set_message(format!("Ziel {label} nicht gefunden."));
             return false;
         };
@@ -126,7 +126,7 @@ impl Workspace {
 
     /// Wohin zeigt das Objekt `o`? `any_device`: jedes Gerät gilt (Strg+Klick, J), sonst nur Verweisobjekte
     /// (Doppelklick). `true` = übernommen (gesprungen, Wahl angeboten oder Adresse gemeldet).
-    pub(crate) fn follow_object(&mut self, page: i64, o: usize, any_device: bool) -> bool {
+    pub(crate) fn follow_object(&mut self, page: i64, o: ElementId, any_device: bool) -> bool {
         // eine frühere, nicht zu Ende gebrachte Wahl aus mehreren Zielen gilt nicht mehr
         self.xfrom = 0;
         let Some(s) = self.session.as_ref() else { return false };
@@ -143,18 +143,18 @@ impl Workspace {
             let targets: Vec<LinkTarget> = xt
                 .iter()
                 .filter_map(|(pg, sym)| {
-                    let r = s.project()?.sym(*sym)?;
-                    Some(LinkTarget { label: s.sym_label(r, *pg), page: *pg, sym: *sym, pt: None })
+                    let label = s.placement_label(*sym, *pg);
+                    (!label.is_empty()).then_some(LinkTarget { label, page: *pg, placement: *sym, pt: None })
                 })
                 .collect();
             match targets.len() {
                 0 => self.set_message("Verweis ohne Ziel (das verknüpfte Gerät fehlt)."),
                 1 => {
                     let t = targets[0].clone();
-                    self.jump_to_sym(page, t.sym, &t.label);
+                    self.jump_to_sym(page, t.placement, &t.label);
                 }
                 _ => {
-                    let choices = targets.iter().map(|t| LinkChoice { label: t.label.clone(), sym: t.sym }).collect();
+                    let choices = targets.iter().map(|t| LinkChoice { label: t.label.clone(), sym: t.placement }).collect();
                     self.xfrom = page;
                     self.goto = Some(Goto { page, choices, message: "Springen zu …".into(), ..Default::default() });
                     self.set_message("Mehrere Ziele: bitte eins wählen.");
@@ -195,11 +195,11 @@ impl Workspace {
             }
             1 => {
                 let t = targets[0].clone();
-                self.jump_to_sym(page, t.sym, &t.label);
+                self.jump_to_sym(page, t.placement, &t.label);
                 true
             }
             _ => {
-                let choices = targets.iter().map(|t: &LinkTarget| LinkChoice { label: t.label.clone(), sym: t.sym }).collect();
+                let choices = targets.iter().map(|t: &LinkTarget| LinkChoice { label: t.label.clone(), sym: t.placement }).collect();
                 self.xfrom = page;
                 self.goto = Some(Goto { page, choices, message: "Springen zu …".into(), ..Default::default() });
                 self.set_message("Mehrere Ziele: bitte eins wählen.");
@@ -213,7 +213,7 @@ impl Workspace {
         let items = self.page_items(ev.page);
         let found = {
             let Some(doc) = self.session.as_ref().and_then(|s| s.doc(ev.page)) else { return false };
-            hit(&items, [ev.x, ev.y], ev.tol * 1.5, |o| doc.objects.get(o).is_some())
+            hit(&items, [ev.x, ev.y], ev.tol * 1.5, |o| doc.obj(o).is_some())
         };
         match found {
             Some(o) => self.follow_object(ev.page, o, any_device),
@@ -227,20 +227,15 @@ impl Workspace {
         let empty = if back { "Kein vorheriger Verweis." } else { "Kein nächster Verweis." };
         // erst prüfen, dann entnehmen: Einträge, deren Blatt es nicht mehr gibt, fallen weg; der Verlauf und die jetzige
         // Stelle bleiben sonst unberührt
-        let mut found: Option<(NavPoint, Vec<usize>)> = None;
+        let mut found: Option<(NavPoint, Vec<ElementId>)> = None;
         let mut dropped = false;
         while let Some(p) = if back { self.xnav.back.pop() } else { self.xnav.fwd.pop() } {
-            let Some(doc) = self.session.as_ref().and_then(|s| s.doc(p.page)) else {
+            let Some(m) = self.session.as_ref().and_then(|s| s.model(p.page)) else {
                 dropped = true;
                 continue;
             };
-            let sel: Vec<usize> = p
-                .selection
-                .iter()
-                .enumerate()
-                .filter(|(k, i)| doc.objects.get(**i).map(|o| p.kinds.get(*k).map(|kd| *kd == o.raw_kind()).unwrap_or(false)).unwrap_or(false))
-                .map(|(_, i)| *i)
-                .collect();
+            let sel: Vec<ElementId> =
+                p.selection.iter().enumerate().filter(|(k, i)| m.has(**i) && p.kinds.get(*k).is_some_and(|kd| *kd == msformat::model::kind_name(&m, **i))).map(|(_, i)| *i).collect();
             found = Some((p, sel));
             break;
         }
@@ -268,7 +263,7 @@ pub fn follow_selection(w: &mut Workspace) -> CommandOut {
         return no(w, "Nichts gewählt.");
     }
     let page = w.sel_page;
-    let sel = w.selection.clone();
+    let sel = w.sel_ids();
     for o in sel {
         if w.follow_object(page, o, true) {
             let m = w.take_message();
@@ -280,18 +275,9 @@ pub fn follow_selection(w: &mut Workspace) -> CommandOut {
 
 /// `xlink.goto`: Argument `sym=12` (Wahl aus mehreren Zielen).
 pub fn goto_sym(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
-    let sym = arg.unwrap_or("").split(';').find_map(|p| p.trim().strip_prefix("sym=")).and_then(|v| v.trim().parse::<i64>().ok());
+    let sym = arg.unwrap_or("").split(';').find_map(|p| p.trim().strip_prefix("sym=")).and_then(|v| v.parse::<kxmodel::PlacementId>().ok());
     let Some(sym) = sym else { return no(w, "Kein Ziel angegeben.") };
-    let label = {
-        let s = w.session.as_ref();
-        s.and_then(|s| {
-            let p = s.project()?;
-            let r = p.sym(sym)?;
-            let page = p.page_by_index(r.get_str("pge")?.trim().parse().ok()?)?.num;
-            Some(s.sym_label(r, page))
-        })
-        .unwrap_or_else(|| format!("Symbol {sym}"))
-    };
+    let label = w.session.as_ref().and_then(|s| s.devices().placement(sym).map(|p| s.placement_label(sym, p.page))).filter(|l| !l.is_empty()).unwrap_or_else(|| format!("Symbol {sym}"));
     // das Blatt der Wahl gilt nur, solange die Ansicht noch dort ist (sonst wurde die Wahl abgebrochen)
     let from = if w.xfrom > 0 && (w.view_page == 0 || w.view_page == w.xfrom) {
         w.xfrom

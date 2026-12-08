@@ -57,7 +57,7 @@ pub struct CableCore {
     pub to: String,
     pub potential: String,
     pub page: i64,
-    pub sym: i64,
+    pub sym: kxmodel::PlacementId,
 }
 
 impl CableCore {
@@ -115,11 +115,11 @@ fn main_name(pot: &Potentials, id: usize) -> Option<String> {
 }
 
 impl Session {
-    fn pin_label(&self, pot: &Potentials, sym: i64, name: &str, page: i64) -> String {
+    fn pin_label(&self, pot: &Potentials, sym: kxmodel::PlacementId, name: &str, page: i64) -> String {
         let root = super::sim::root_of(pot, sym);
-        let mut tag = self.tag_of_sym(root, page);
+        let mut tag = self.tag_of(root, page);
         if tag.starts_with("Sym ") {
-            tag = self.tag_of_sym(sym, page);
+            tag = self.tag_of(sym, page);
         }
         if name.trim().is_empty() {
             tag
@@ -149,16 +149,16 @@ impl Session {
     pub fn cable_cores_with(&self, pot: &Potentials, overrides: &HashMap<String, String>) -> Vec<CableCore> {
         let Some(proj) = self.project() else { return vec![] };
         let mut out: Vec<CableCore> = Vec::new();
-        let mut ids: Vec<i64> = pot.sym_pins.keys().copied().filter(|s| pot.kinds.get(s).map(|k| is_core(k)).unwrap_or(false)).collect();
+        let mut ids: Vec<kxmodel::PlacementId> = pot.sym_pins.keys().copied().filter(|s| pot.kinds.get(s).map(|k| is_core(k)).unwrap_or(false)).collect();
         ids.sort();
         for id in ids {
             let pins = &pot.sym_pins[&id];
             let Some((page, net, name)) = pins.first().cloned() else { continue };
             let master = super::sim::root_of(pot, id);
-            let mrec = proj.sym(master);
+            let mrec = proj.sym(master.as_i64());
             let section = mrec.and_then(|r| r.get_str("txt")).unwrap_or_default().trim().to_string();
             let typ = mrec.and_then(|r| r.get_str("typ")).unwrap_or_default().trim().to_string();
-            let cable = self.tag_of_sym(master, page);
+            let cable = self.tag_of(master, page);
             let Some(g) = pot.graphs.get(&page) else { continue };
             let Some(pin) = g.nets[net].pins.iter().find(|p| p.sym == id).map(|p| p.pt) else { continue };
             let mut above: Option<(f64, String)> = None;
@@ -298,7 +298,7 @@ impl Session {
                     .pins
                     .iter()
                     .filter(|p| pot.kinds.get(&p.sym).map(|x| is_core(x)).unwrap_or(false))
-                    .map(|p| format!("{}:{}", self.tag_of_sym(super::sim::root_of(pot, p.sym), pg), p.name.trim()))
+                    .map(|p| format!("{}:{}", self.tag_of(super::sim::root_of(pot, p.sym), pg), p.name.trim()))
                     .collect();
                 for (p0, p1) in pairs {
                     let (a, b) = (self.pin_label(pot, p0.sym, &p0.name, pg), self.pin_label(pot, p1.sym, &p1.name, pg));
@@ -330,7 +330,7 @@ impl Session {
                 n += ids.len();
                 let old = self.auto_break;
                 self.auto_break = false;
-                self.delete_objects(pg, &ids);
+                self.delete_objects_slots(pg, &ids);
                 self.auto_break = old;
             }
         }

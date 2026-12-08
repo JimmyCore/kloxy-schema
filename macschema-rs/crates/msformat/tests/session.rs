@@ -55,7 +55,7 @@ fn edit_project_and_reopen() {
     // delete first device on page 12
     let doc12 = s.doc(12).unwrap();
     let (gs, _) = doc12.groups()[0];
-    s.delete_objects(12, &[gs]);
+    s.delete_objects_slots(12, &[gs]);
 
     // new page from form
     let form = vendor().join("MacSchema_Data/Formulare/A3-Formular_1.ewp");

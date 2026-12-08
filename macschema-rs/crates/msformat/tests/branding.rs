@@ -16,7 +16,7 @@ fn logo_and_macro() {
     let doc = s.doc(11).unwrap();
     let (gs, _) = doc.groups().into_iter().find(|(a, b)| doc.objects[*a..=*b].iter().any(|o| o.text().as_deref() == Some("-M1"))).unwrap();
     let mpath = base.join("Motor.ewd");
-    assert!(s.save_macro(11, &[gs], &mpath).unwrap() > 3);
+    assert!(s.save_macro(11, &[eid(&s, 11, gs)], &mpath).unwrap() > 3);
     let clip = Session::macro_clipboard(&mpath).unwrap();
     let n0 = s.project().unwrap().symbols().count();
     s.paste(12, &clip, 0.0, -200.0).unwrap();
@@ -67,4 +67,9 @@ fn image_logo() {
     let s3 = Session::open(&dir).unwrap();
     assert_eq!(s3.logo_id().as_deref(), Some("EIA001"));
     assert_eq!(s3.text_logo().unwrap().lines, vec!["Firma AG".to_string()]);
+}
+
+/// Kennung des Objekts an Platz `i` (die Tests zählen Plätze).
+fn eid(s: &msformat::session::Session, page: i64, i: usize) -> kxmodel::ElementId {
+    kxmodel::ElementId::from_u32(s.doc(page).unwrap().ids()[i])
 }

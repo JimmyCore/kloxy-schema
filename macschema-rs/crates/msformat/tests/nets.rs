@@ -5,6 +5,10 @@ use common::*;
 use msformat::session::nets::Severity;
 use msformat::session::Session;
 
+fn sid(n: i64) -> kxmodel::PlacementId {
+    msformat::devices::placement_id(n)
+}
+
 #[test]
 fn potentials_and_check() {
     let Some((_base, dir)) = setup("nets") else { return };
@@ -13,13 +17,14 @@ fn potentials_and_check() {
     // the L1 interruption point on page 10 and its counterpart on page 11 share one potential
     s.ensure_loaded(10).unwrap();
     let doc = s.doc(10).unwrap();
-    let ans = doc.objects.iter().position(|o| o.raw_kind() == "sAns" && o.raw_int("sym") == Some(7)).unwrap();
+    let id = |i: usize| kxmodel::ElementId::from_u32(doc.ids()[i]);
+    let ans = id(doc.objects.iter().position(|o| o.raw_kind() == "sAns" && o.raw_int("sym") == Some(7)).unwrap());
     let p = pot.of_object(10, ans).expect("pin in a net");
     let pages = pot.pages_of(p);
     assert!(pages.contains(&10) && pages.contains(&11), "{pages:?}");
     assert!(pot.name(p).contains("L1"), "{}", pot.name(p));
     // N and L1 are different potentials
-    let n_ans = doc.objects.iter().position(|o| o.raw_kind() == "sAns" && o.raw_int("sym") == Some(10)).unwrap();
+    let n_ans = id(doc.objects.iter().position(|o| o.raw_kind() == "sAns" && o.raw_int("sym") == Some(10)).unwrap());
     assert_ne!(pot.of_object(10, n_ans), Some(p));
     let f = s.check_connections().unwrap();
     for x in &f {
@@ -81,7 +86,7 @@ fn switching_simulation() {
     println!("idle energized {:?}", idle.energized);
     assert!(!idle.energized.is_empty(), "control voltage reaches something");
     // control fuse -F2 (LS 1L) off: nothing on the control side is energized any more
-    let f2 = *pot.kinds.iter().find(|(id, k)| k.as_str() == "MGer_F" && s.tag_of_sym(**id, 12).ends_with("F2")).unwrap().0;
+    let f2 = *pot.kinds.iter().find(|(id, k)| k.as_str() == "MGer_F" && s.tag_of(**id, 12).ends_with("F2")).unwrap().0;
     let mut st = SimState::default();
     st.tripped.insert(f2);
     let off = simulate(&pot, &st);
@@ -89,7 +94,7 @@ fn switching_simulation() {
     assert!(off.energized.len() < idle.energized.len());
     // forcing the break contact of the external interlock in "Ansteuerung" (Sym 80) closed keeps the result stable
     let mut st = SimState { coils_on: idle.coils_on.clone(), ..Default::default() };
-    st.forced.insert(80);
+    st.forced.insert(sid(80));
     assert!(simulate(&pot, &st).stable);
 }
 
@@ -104,11 +109,11 @@ fn selector_switch() {
     for p in 0u8..3 {
         let mut st = SimState::default();
         // the interlock contact of the external control (Sym 80) is open at rest: force it closed
-        st.forced.insert(80);
-        st.position.insert(77, p);
+        st.forced.insert(sid(80));
+        st.position.insert(sid(77), p);
         let r = simulate(&pot, &st);
         assert!(r.stable);
-        let mut c: Vec<i64> = r.coils_on.iter().copied().collect();
+        let mut c: Vec<kxmodel::PlacementId> = r.coils_on.iter().copied().collect();
         c.sort();
         println!("position {p}: coils {c:?}");
         results.push(c);
@@ -170,8 +175,9 @@ fn terminal_on_wire() {
     // the terminal's connection lies on the wire: same potential as the wire
     let pot = s.potentials().unwrap();
     let doc = s.doc(12).unwrap();
-    let ans = r.clone().find(|i| doc.objects[*i].raw_kind() == "sAns").expect("connection");
+    let ans = r.iter().copied().find(|i| doc.obj(*i).is_some_and(|o| o.raw_kind() == "sAns")).expect("connection");
     let wire = doc.objects.iter().position(|o| o.raw_kind() == "Line" && o.raw_nums("line").map(|v| v[0] == w[0] && v[1].min(v[3]) <= y && v[1].max(v[3]) >= y).unwrap_or(false)).expect("wire");
+    let wire = kxmodel::ElementId::from_u32(doc.ids()[wire]);
     assert_eq!(pot.of_object(12, ans), pot.of_object(12, wire));
     // the terminal is connected on both sides
     let f = s.check_connections().unwrap();
@@ -189,27 +195,27 @@ fn time_relay_off_delay() {
     // K13 (Sym 115, "Relais Ausschaltv."): coil fed through the make contact of K11 (103) and a break contact (105)
     let mut st = SimState::default();
     let r0 = simulate(&pot, &st);
-    assert!(!r0.coils_on.contains(&115));
-    assert_eq!(r0.timers.get(&115), Some(&Phase::Idle));
-    st.forced.insert(103); // make contact of K11 closed; the break contact 105 stays closed at rest
+    assert!(!r0.coils_on.contains(&sid(115)));
+    assert_eq!(r0.timers.get(&sid(115)), Some(&Phase::Idle));
+    st.forced.insert(sid(103)); // make contact of K11 closed; the break contact 105 stays closed at rest
     st.coils_on = r0.coils_on.clone();
     st.timers = r0.timers.clone();
     let r1 = simulate(&pot, &st);
-    assert!(r1.coils_on.contains(&115), "coil energized");
-    assert_eq!(r1.timers.get(&115), Some(&Phase::Active), "off-delay: contacts switch at once");
+    assert!(r1.coils_on.contains(&sid(115)), "coil energized");
+    assert_eq!(r1.timers.get(&sid(115)), Some(&Phase::Active), "off-delay: contacts switch at once");
     // power off: contacts stay for the delay
     let mut st2 = SimState { coils_on: r1.coils_on.clone(), timers: r1.timers.clone(), ..Default::default() };
     let r2 = simulate(&pot, &st2);
-    assert!(!r2.coils_on.contains(&115));
-    assert_eq!(r2.timers.get(&115), Some(&Phase::Releasing), "contacts still switched while the time runs");
+    assert!(!r2.coils_on.contains(&sid(115)));
+    assert_eq!(r2.timers.get(&sid(115)), Some(&Phase::Releasing), "contacts still switched while the time runs");
     // the contact (Sym 107, 15-16 of the changeover) is still in the switched position
-    let closed_107 = |r: &msformat::session::sim::SimResult| r.closed.iter().filter(|c| c.0 == 107).map(|c| format!("{}-{}", c.1, c.2)).collect::<Vec<_>>();
+    let closed_107 = |r: &msformat::session::sim::SimResult| r.closed.iter().filter(|c| c.0 == sid(107)).map(|c| format!("{}-{}", c.1, c.2)).collect::<Vec<_>>();
     assert_eq!(closed_107(&r2), closed_107(&r1), "same contact state during Releasing");
     // time is up
     st2.timers = r2.timers.iter().map(|(k, v)| (*k, v.elapsed())).collect();
     st2.coils_on = r2.coils_on.clone();
     let r3 = simulate(&pot, &st2);
-    assert_eq!(r3.timers.get(&115), Some(&Phase::Idle));
+    assert_eq!(r3.timers.get(&sid(115)), Some(&Phase::Idle));
     assert_ne!(closed_107(&r3), closed_107(&r1), "contacts fell back");
 }
 

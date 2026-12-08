@@ -12,7 +12,7 @@ use msproject::labels::{label_report, starter_templates, LabelBaseline};
 use std::path::Path;
 
 /// Pins des gesetzten Symbols und die Objektbereiche seiner Texte.
-type PlacedPins = (Vec<(String, [f64; 2])>, Option<usize>, Option<usize>);
+type PlacedPins = (Vec<(String, [f64; 2])>, Option<kxmodel::ElementId>, Option<kxmodel::ElementId>);
 
 fn main() {
     let a: Vec<String> = std::env::args().collect();
@@ -45,7 +45,7 @@ fn main() {
         let r = s.place_symbol(51, &sym, at, None).unwrap();
         let d = s.doc(51).unwrap();
         let pins = sym.pins().into_iter().map(|(n, p)| (n, [at[0] + p[0], at[1] + p[1]])).collect();
-        (pins, r.clone().find(|i| d.objects[*i].raw_kind() == "sTx1"), r.clone().find(|i| d.objects[*i].raw_kind() == "sBez"))
+        (pins, r.iter().copied().find(|i| d.obj(*i).unwrap().raw_kind() == "sTx1"), r.iter().copied().find(|i| d.obj(*i).unwrap().raw_kind() == "sBez"))
     };
     let pin = |p: &[(String, [f64; 2])], n: &str| p.iter().find(|x| x.0 == n).unwrap().1;
     // sensor TF21 (active), its signal U to an I/O box; actuator RV21 control 3 to a second box; switch

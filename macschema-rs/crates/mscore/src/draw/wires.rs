@@ -5,9 +5,10 @@
 //! - Doppelklick auf einen Knick legt ihn um, Doppelklick auf ein Stück fügt einen Knick ein.
 //!   Enden an Geräteanschlüssen werden nie abgerissen.
 
-use crate::base::geometry::hit;
+use crate::base::geometry::hit_near;
 use crate::draw::tools::{DragOut, InputEv, InputOut};
 use crate::workspace::Workspace;
+use kxmodel::ElementId;
 use msformat::draw::P;
 use msformat::session::wireedit::WireEdit;
 use msproject::linemode::{self, LineMode};
@@ -21,7 +22,7 @@ pub enum Grab {
 /// Laufendes Ziehen an einer Leitung.
 pub struct WireDrag {
     pub page: i64,
-    pub idx: usize,
+    pub idx: ElementId,
     pub grab: Grab,
     pub start: P,
     pub to: P,
@@ -48,35 +49,33 @@ fn mid_translation(l: [f64; 4], start: P, to: P) -> P {
 }
 
 impl Workspace {
-    pub(crate) fn line_geom(&self, page: i64, i: usize) -> Option<[f64; 4]> {
-        let o = self.session.as_ref()?.doc(page)?.objects.get(i)?;
-        let v = o.raw_nums("line")?;
-        (o.raw_kind() == "Line" && v.len() >= 4).then(|| [v[0], v[1], v[2], v[3]])
+    pub(crate) fn line_geom(&self, page: i64, i: ElementId) -> Option<[f64; 4]> {
+        let (a, b) = self.session.as_ref()?.model(page)?.line_ends(i)?;
+        Some([a[0], a[1], b[0], b[1]])
     }
 
     /// Gewählte Leitungsstücke, wenn die Auswahl nur aus Leitungen (und Punkten) besteht.
-    pub(crate) fn selected_lines(&self) -> Vec<(usize, [f64; 4])> {
-        if self.selection.is_empty() || self.proposal_open() {
+    pub(crate) fn selected_lines(&self) -> Vec<(ElementId, [f64; 4])> {
+        if self.selection.is_empty() {
             return vec![];
         }
-        let Some(doc) = self.session.as_ref().and_then(|s| s.doc(self.sel_page)) else { return vec![] };
+        let Some(m) = self.session.as_ref().and_then(|s| s.model(self.sel_page)) else { return vec![] };
         let mut out = Vec::new();
-        for &i in &self.selection {
-            let Some(o) = doc.objects.get(i) else { return vec![] };
-            match o.raw_kind().as_str() {
-                "Line" => {
-                    if let Some(v) = o.raw_nums("line").filter(|v| v.len() >= 4) {
-                        out.push((i, [v[0], v[1], v[2], v[3]]));
+        for i in self.sel_ids() {
+            match m.what(i) {
+                kxmodel::What::Wire(_) | kxmodel::What::Line(_) => {
+                    if let Some((a, b)) = m.line_ends(i) {
+                        out.push((i, [a[0], a[1], b[0], b[1]]));
                     }
                 }
-                "Point" => {}
+                kxmodel::What::Junction(_) => {}
                 _ => return vec![],
             }
         }
         out
     }
 
-    fn wire_end_ok(&self, page: i64, idx: usize, end: usize) -> bool {
+    fn wire_end_ok(&self, page: i64, idx: ElementId, end: usize) -> bool {
         self.session.as_ref().map(|s| s.wire_end_free(page, idx, end)).unwrap_or(false)
     }
 
@@ -104,7 +103,7 @@ impl Workspace {
     }
 
     /// Griff einer gewählten Leitung bei `p`: Knicke und freie Enden zuerst, dann die Mitten.
-    pub(crate) fn wire_handle_at(&self, p: P, tol: f64) -> Option<(usize, Grab)> {
+    pub(crate) fn wire_handle_at(&self, p: P, tol: f64) -> Option<(ElementId, Grab)> {
         let r = tol * 2.2;
         let near = |q: P| (p[0] - q[0]).abs() <= r && (p[1] - q[1]).abs() <= r;
         let lines = self.selected_lines();
@@ -127,33 +126,33 @@ impl Workspace {
     }
 
     /// Leitungsstück unter dem Zeiger (weiterer Fang als bei anderen Objekten).
-    fn line_at(&mut self, page: i64, p: P, tol: f64) -> Option<usize> {
-        let items = self.page_items(page);
-        let doc = self.session.as_ref()?.doc(page)?;
+    fn line_at(&mut self, page: i64, p: P, tol: f64) -> Option<ElementId> {
+        let (items, grid) = self.page_hits(page);
+        let m = self.session.as_ref()?.model(page)?;
         let locked = self.locked_set(page);
-        let ok = |o: usize| doc.objects.get(o).map(|x| x.raw_kind() == "Line" && !x.is_locked() && !locked.contains(&o)).unwrap_or(false);
-        hit(&items, p, tol * 1.5, ok)
+        let ok = |o: ElementId| m.is_line(o) && !locked.contains(&o);
+        hit_near(&items, &grid, p, tol * 1.5, ok)
     }
 
     /// Liegt ein wählbares Objekt, das keine Leitung ist, in `tol` um `p` und mindestens so nah wie die Leitung `line`?
     /// Was ein Klick bei `p` packt, und dasselbe zeigt der Hover: eine Leitung (zweiter Wert `true`: Leitungsgriff, der ganze Zug)
     /// in 1,5-facher Toleranz, ausser ein anderes Objekt (Gerät, Text, Kennzeichen) liegt mindestens so nah; sonst das nächste
     /// wählbare Objekt in der Toleranz.
-    pub(crate) fn pick(&mut self, page: i64, p: P, tol: f64) -> Option<(usize, bool)> {
+    pub(crate) fn pick(&mut self, page: i64, p: P, tol: f64) -> Option<(ElementId, bool)> {
         if let Some(line) = self.line_at(page, p, tol) {
-            let items = self.page_items(page);
-            let dl = items.iter().filter(|it| it.obj == Some(line)).map(|it| crate::base::geometry::prim_dist(&it.prim, p)).fold(f64::MAX, f64::min);
+            let (items, grid) = self.page_hits(page);
+            let dl = crate::base::geometry::near(&items, &grid, p, tol * 1.5).filter(|it| it.obj == Some(line)).map(|it| crate::base::geometry::prim_dist(&it.prim, p)).fold(f64::MAX, f64::min);
             return match self.device_near(page, p, tol, true) {
                 Some((dev, d)) if d <= dl + 1e-9 => Some((dev, false)),
                 _ => Some((line, true)),
             };
         }
-        let items = self.page_items(page);
+        let (items, grid) = self.page_hits(page);
         let ok = self.selectable(page);
-        hit(&items, p, tol, &ok).map(|o| (o, false))
+        hit_near(&items, &grid, p, tol, &ok).map(|o| (o, false))
     }
 
-    pub(crate) fn grab_on_line(&self, page: i64, idx: usize, p: P, tol: f64) -> Grab {
+    pub(crate) fn grab_on_line(&self, page: i64, idx: ElementId, p: P, tol: f64) -> Grab {
         if let Some(l) = self.line_geom(page, idx) {
             let r = tol * 2.0;
             for end in 0..2 {
@@ -166,7 +165,7 @@ impl Workspace {
         Grab::Mid
     }
 
-    fn chain_style(&self, page: i64, idx: usize) -> LineMode {
+    fn chain_style(&self, page: i64, idx: ElementId) -> LineMode {
         let chain = self.session.as_ref().map(|s| s.wire_chain(page, idx)).unwrap_or_default();
         let ls: Vec<[f64; 4]> = chain.iter().filter_map(|i| self.line_geom(page, *i)).collect();
         if ls.iter().all(is_axis) {
@@ -197,8 +196,7 @@ impl Workspace {
         }
         let grab = self.grab_on_line(page, o, start, ev.tol);
         if !(self.selection.contains(&o) && self.sel_page == page) {
-            self.selection = self.session.as_ref().map(|s| s.wire_chain(page, o)).unwrap_or_else(|| vec![o]);
-            self.sel_page = page;
+            self.select_ids(page, self.session.as_ref().map(|s| s.wire_chain(page, o)).unwrap_or_else(|| vec![o]));
         }
         self.tool.wdrag = Some(WireDrag { page, idx: o, grab, start, to: start, plan: None });
         true
@@ -227,29 +225,22 @@ impl Workspace {
         let (to, snapped) = match d.grab {
             Grab::End(end) => {
                 // am gezogenen Ende oder Knick: alle Leitungen, die dort enden, und ein Punkt dort sind kein Ziel
-                let skip: Vec<u32> = match self.line_geom(d.page, d.idx) {
+                let skip: Vec<ElementId> = match self.line_geom(d.page, d.idx) {
                     Some(l) => {
                         let p = if end == 0 { [l[0], l[1]] } else { [l[2], l[3]] };
                         let at = |q: P| (q[0] - p[0]).abs() < 1e-6 && (q[1] - p[1]).abs() < 1e-6;
-                        let doc = self.session.as_ref().and_then(|s| s.doc(d.page));
-                        let mut v: Vec<u32> = doc
-                            .map(|doc| {
-                                doc.objects
-                                    .iter()
-                                    .enumerate()
-                                    .filter(|(_, o)| match o.raw_kind().as_str() {
-                                        "Line" => o.raw_nums("line").filter(|v| v.len() >= 4).is_some_and(|v| at([v[0], v[1]]) || at([v[2], v[3]])),
-                                        "Point" => o.raw_nums("pt").filter(|v| v.len() >= 2).is_some_and(|v| at([v[0], v[1]])),
-                                        _ => false,
-                                    })
-                                    .map(|(i, _)| i as u32)
-                                    .collect()
+                        let model = self.session.as_ref().and_then(|s| s.model(d.page));
+                        let mut v: Vec<ElementId> = model
+                            .map(|m| {
+                                let lines = m.lines().into_iter().filter(|(_, a, b)| at(*a) || at(*b)).map(|l| l.0);
+                                let dots = m.junctions.iter().filter(|j| at(j.at)).map(|j| j.id);
+                                lines.chain(dots).collect()
                             })
                             .unwrap_or_default();
-                        v.push(d.idx as u32);
+                        v.push(d.idx);
                         v
                     }
-                    None => vec![d.idx as u32],
+                    None => vec![d.idx],
                 };
                 *self.tool.snap_skip_obj.borrow_mut() = skip;
                 let r = self.snap_point(d.page, raw, ev.tol);
@@ -265,11 +256,7 @@ impl Workspace {
         d.plan = self.wire_plan(&d, ev.shift);
         out.page = d.page;
         if let Some(plan) = &d.plan {
-            let mut hidden: std::collections::BTreeSet<usize> = plan.remove.iter().copied().collect();
-            hidden.extend(plan.change.iter().map(|c| c.0));
-            hidden.extend(plan.dots.iter().map(|c| c.0));
-            let add = plan.add.iter().enumerate().map(|(k, seg)| (*seg, plan.add_from.get(k).copied().or(plan.style_from).map(|v| v as i64).unwrap_or(-1))).collect();
-            out.drag = Some(DragOut { d: [0.0, 0.0], hidden: hidden.into_iter().collect(), change: plan.change.clone(), add, dots: plan.dots.clone(), wire: true });
+            out.drag = Some(DragOut::of_plan([0.0, 0.0], &[], plan, true));
         }
         self.tool.wdrag = Some(d);
     }
@@ -279,10 +266,6 @@ impl Workspace {
         let Some(d) = self.tool.wdrag.take() else { return };
         out.page = d.page;
         let Some(plan) = d.plan.clone() else { return };
-        if self.proposal_open() {
-            self.set_message("Erst den Vorschlag der KI übernehmen oder verwerfen.");
-            return;
-        }
         let pick = match (d.grab, self.line_geom(d.page, d.idx)) {
             (Grab::Mid, Some(l)) => {
                 let t = mid_translation(l, d.start, d.to);
@@ -301,8 +284,7 @@ impl Workspace {
     fn reselect_run(&mut self, page: i64, pick: P) {
         let s = self.session.as_ref().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug");
         let first = s.lines_through(page, pick).into_iter().next();
-        self.selection = first.map(|i| s.wire_chain(page, i)).unwrap_or_default();
-        self.sel_page = page;
+        self.select_ids(page, first.map(|i| s.wire_chain(page, i)).unwrap_or_default());
     }
 
     /// Doppelklick: Knick umlegen oder Knick einfügen.
@@ -320,7 +302,7 @@ impl Workspace {
         }
     }
 
-    fn insert_bend(&mut self, page: i64, idx: usize, p: P, tol: f64, out: &mut InputOut) {
+    fn insert_bend(&mut self, page: i64, idx: ElementId, p: P, tol: f64, out: &mut InputOut) {
         let Some(l) = self.line_geom(page, idx) else { return };
         let (a, b) = ([l[0], l[1]], [l[2], l[3]]);
         let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
@@ -341,8 +323,7 @@ impl Workspace {
         }
         self.checkpoint();
         if self.session.as_mut().and_then(|s| s.split_wire(page, idx, q)).is_some() {
-            self.selection = self.session.as_ref().map(|s| s.wire_chain(page, idx)).unwrap_or_default();
-            self.sel_page = page;
+            self.select_ids(page, self.session.as_ref().map(|s| s.wire_chain(page, idx)).unwrap_or_default());
             self.touch(page);
             out.committed = Some(self.gen);
             self.set_message("Knick eingefügt, am Griff ziehen.");
@@ -352,7 +333,7 @@ impl Workspace {
     }
 
     /// Legt einen rechtwinkligen Knick auf die gegenüberliegende Ecke seines Rechtecks.
-    fn flip_corner(&mut self, page: i64, idx: usize, end: usize, out: &mut InputOut) {
+    fn flip_corner(&mut self, page: i64, idx: ElementId, end: usize, out: &mut InputOut) {
         let Some(partner) = self.session.as_ref().and_then(|s| s.wire_corner_partner(page, idx, end)) else {
             self.set_message("Nur ein Knick zwischen zwei Leitungen lässt sich umlegen.");
             return;

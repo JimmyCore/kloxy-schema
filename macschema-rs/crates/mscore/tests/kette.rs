@@ -2,38 +2,14 @@
 //! Gerät mit Anlage, Funktion und AKS, Prinzip-Symbol als Teilsymbol des Geräts. Ein Rückgängig-Schritt.
 
 use mscore::{exec, exec_arg, InputEv, Tool, Workspace};
-use std::path::{Path, PathBuf};
 
-/// Der Firmenordner (SPS-Bibliothek) gilt für den ganzen Prozess: Tests, die ihn setzen, laufen nacheinander.
-static FIRM: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
-fn copy_dir(src: &Path, dst: &Path) {
-    std::fs::create_dir_all(dst).unwrap();
-    for e in std::fs::read_dir(src).unwrap().flatten() {
-        let to = dst.join(e.file_name());
-        if e.file_type().unwrap().is_dir() {
-            copy_dir(&e.path(), &to);
-        } else {
-            std::fs::copy(e.path(), to).unwrap();
-        }
-    }
-}
-
-/// Schema_A3 mit einem Prinzipblatt 50 und einem HLK-Fühler darauf (AKS L01.TF11). Liefert Arbeitsbereich und Sym des Fühlers.
-fn rig(tag: &str) -> Option<(Workspace, i64)> {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let hlk = root.join("../../../vendor/ewf/referenz/MacSchema_Data/Bibliotheken/HLK-Technik.ewl");
-    if !hlk.exists() {
-        return None;
-    }
-    let dir: PathBuf = std::env::temp_dir().join(format!("mscore-kette-{tag}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let dst = dir.join("Schema_A3.ewf");
-    copy_dir(&root.join("../../testdata/Schema_A3.ewf"), &dst);
-    let mut w = Workspace::open(&dst);
-    if w.field_devices().is_empty() {
-        return None;
-    }
+/// Schema_A3 mit einem Prinzipblatt 50 und einem HLK-Fühler darauf (AKS L01.TF11). Liefert Arbeitsbereich, Sym des
+/// Fühlers und die Arbeitskopie (als `_p` halten: fällt sie, ist der Ordner weg).
+fn rig(tag: &str) -> (Workspace, i64, kxtest::Projekt) {
+    let hlk = kxtest::vendor("MacSchema_Data/Bibliotheken/HLK-Technik.ewl");
+    let p = kxtest::Projekt::schema_a3(&format!("kette-{tag}"));
+    let mut w = Workspace::open(p.path());
+    assert!(!w.field_devices().is_empty(), "Schema_A3 ohne Feldgeräte: {:?}", w.error);
     let lib = msformat::library::Library::open(&hlk);
     let file = msformat::library::SymbolFile::load(&lib.find("KTB002").unwrap()).unwrap();
     let sensor = {
@@ -43,7 +19,7 @@ fn rig(tag: &str) -> Option<(Workspace, i64)> {
         doc.objects.retain(|o| o.raw_kind().ends_with("_lck"));
         s.add_page_doc(50, doc, "Prinzip Lüftung").unwrap();
         let r = s.place_symbol(50, &file, [300.0, 800.0], None).unwrap();
-        s.doc(50).unwrap().objects[r].iter().find(|o| o.raw_kind() == "Symb").and_then(|o| o.raw_int("sym")).unwrap()
+        s.doc(50).unwrap().objs(&r).into_iter().find(|o| o.raw_kind() == "Symb").and_then(|o| o.raw_int("sym")).unwrap()
     };
     w.touch(50);
     w.follow_after();
@@ -52,7 +28,7 @@ fn rig(tag: &str) -> Option<(Workspace, i64)> {
     let r = exec_arg(&mut w, "pr.assign", Some("aks=L01.TF11"));
     assert!(r.ok, "{}", r.message);
     w.follow_pending();
-    Some((w, sensor))
+    (w, sensor, p)
 }
 
 fn field(w: &Workspace, page: i64, sym: i64, kind: &str) -> Option<String> {
@@ -70,8 +46,7 @@ fn paper(w: &Workspace, page: i64) -> [f64; 4] {
 
 #[test]
 fn chain_from_principle_symbol_in_one_step() {
-    let _firm = FIRM.lock().unwrap_or_else(|e| e.into_inner());
-    let Some((mut w, sensor)) = rig("sofort") else { return };
+    let (mut w, sensor, _p) = rig("sofort");
     let p = paper(&w, 12);
     let n12 = count(&w, 12);
     let (x, y) = (p[0] + p[2] * 0.5, p[1] + p[3] * 0.7);
@@ -79,20 +54,20 @@ fn chain_from_principle_symbol_in_one_step() {
     assert!(r.ok, "{}", r.message);
     w.follow_pending();
     assert!(count(&w, 12) > n12 + 4, "Klemmen, Kabel, Gerät und Leitungen fehlen");
-    let dev = w.session.as_ref().unwrap().master_sym(sensor).expect("Prinzip-Symbol gehört zum neuen Gerät");
+    let dev = master_of(&w, sensor).expect("Prinzip-Symbol gehört zum neuen Gerät");
     eprintln!("Kette: {}", r.message);
     {
         let s = w.session.as_ref().unwrap();
-        let rec = s.project().unwrap().sym(dev).unwrap();
+        let rec = s.project().unwrap().sym(dev.as_i64()).unwrap();
         assert!(rec.get_str("kind").unwrap().trim().starts_with("MGer_B"), "Fühler erwartet: {:?}", rec.get_str("kind"));
         assert_eq!(rec.get_str("tx3").unwrap().trim(), "L01.TF11");
         assert_eq!(rec.get_str("tx1").unwrap().trim(), "Prinzip Lüftung", "Anlage aus dem Titel des Prinzipblatts");
     }
     // AKS steht am Gerät (Feld), Anlage auch
-    assert_eq!(field(&w, 12, dev, "sTx3").as_deref(), Some("L01.TF11"));
-    assert_eq!(field(&w, 12, dev, "sTx1").as_deref(), Some("Prinzip Lüftung"));
+    assert_eq!(field(&w, 12, dev.as_i64(), "sTx3").as_deref(), Some("L01.TF11"));
+    assert_eq!(field(&w, 12, dev.as_i64(), "sTx1").as_deref(), Some("Prinzip Lüftung"));
     // das Prinzip-Symbol zeigt Kennzeichen, Lage und AKS des Geräts
-    let tag = w.session.as_ref().unwrap().tag_of_sym(dev, 12);
+    let tag = w.session.as_ref().unwrap().tag_of(dev, 12);
     assert_eq!(field(&w, 50, sensor, "sKen").as_deref(), Some(tag.as_str()));
     assert!(field(&w, 50, sensor, "sLge").is_some_and(|l| l.starts_with("/12.")), "{:?}", field(&w, 50, sensor, "sLge"));
     assert_eq!(field(&w, 50, sensor, "sTx3").as_deref(), Some("L01.TF11"));
@@ -104,7 +79,7 @@ fn chain_from_principle_symbol_in_one_step() {
     assert!(exec(&mut w, "edit.undo").ok);
     w.follow_pending();
     assert_eq!(count(&w, 12), n12);
-    assert_eq!(w.session.as_ref().unwrap().master_sym(sensor), None);
+    assert_eq!(master_of(&w, sensor), None);
     // noch einmal: schon verknüpft geht nicht
     let r = exec_arg(&mut w, "pr.chain", Some(&format!("prinzip=50:{sensor};blatt=12;x={x};y={y}")));
     assert!(r.ok, "{}", r.message);
@@ -114,8 +89,7 @@ fn chain_from_principle_symbol_in_one_step() {
 
 #[test]
 fn chain_tool_places_on_click() {
-    let _firm = FIRM.lock().unwrap_or_else(|e| e.into_inner());
-    let Some((mut w, sensor)) = rig("klick") else { return };
+    let (mut w, sensor, _p) = rig("klick");
     let r = exec_arg(&mut w, "pr.chain", Some("aks=L01.TF11"));
     assert!(r.ok, "{}", r.message);
     assert!(r.ghost.is_some(), "Schattenbild des Feldgeräts");
@@ -124,25 +98,31 @@ fn chain_tool_places_on_click() {
     let p = paper(&w, 50);
     let out = w.input(InputEv { kind: "down".into(), page: 50, x: p[0] + p[2] * 0.5, y: p[1] + p[3] * 0.5, tol: 3.0, shift: false, alt: false, ctrl: false });
     assert!(out.committed.is_none());
-    assert_eq!(w.session.as_ref().unwrap().master_sym(sensor), None);
+    assert_eq!(master_of(&w, sensor), None);
     // der Klick auf dem Elektroblatt setzt die Kette
     let p = paper(&w, 12);
     let out = w.input(InputEv { kind: "down".into(), page: 12, x: p[0] + p[2] * 0.4, y: p[1] + p[3] * 0.7, tol: 3.0, shift: false, alt: false, ctrl: false });
     assert!(out.committed.is_some(), "{}", out.message);
-    assert!(w.session.as_ref().unwrap().master_sym(sensor).is_some());
+    assert!(master_of(&w, sensor).is_some());
     assert_eq!(w.tool(), Tool::Select, "nach der Kette wieder Auswahl");
+}
+
+/// Hauptsymbol eines Teilsymbols (Symboldatensatz `sym`).
+fn master_of(w: &Workspace, sym: i64) -> Option<kxmodel::PlacementId> {
+    w.session.as_ref().unwrap().devices().placement(msformat::devices::placement_id(sym)).and_then(|p| p.master)
 }
 
 fn sym_field(w: &Workspace, sym: i64, key: &str) -> String {
     w.session.as_ref().unwrap().project().unwrap().sym(sym).and_then(|r| r.get_str(key)).map(|v| v.trim().to_string()).unwrap_or_default()
 }
 
-/// Schema mit einer AI-Karte (PCD2.W380, Kartenblatt 990) und einem leeren Elektroblatt 60. Liefert die Kanalzeilen.
-fn with_plc(w: &mut Workspace, tag: &str) -> Vec<msformat::session::plcnative::NatChannel> {
+/// Schema mit einer AI-Karte (PCD2.W380, Kartenblatt 990) und einem leeren Elektroblatt 60. Liefert die Kanalzeilen
+/// und den eigenen Firmenordner des Tests (gilt, solange die Marke lebt).
+fn with_plc(w: &mut Workspace, tag: &str) -> (Vec<msformat::session::plcnative::NatChannel>, mscore::projdata::CompanyDirHere) {
     let firm = std::env::temp_dir().join(format!("mscore-kette-firma-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&firm);
     std::fs::create_dir_all(&firm).unwrap();
-    mscore::projdata::set_company_dir(Some(firm.clone()));
+    let firma = mscore::projdata::CompanyDirHere::enter(&firm);
     let form = firm.join("form.ewd");
     w.save_template(12, &form).expect("Formular aus Blatt 12");
     let r = exec_arg(w, "plc.sheet", Some(&format!("typ=PCD2.W380;station=1;steckplatz=1;blatt=990;formular={}", form.display())));
@@ -156,16 +136,15 @@ fn with_plc(w: &mut Workspace, tag: &str) -> Vec<msformat::session::plcnative::N
     w.touch(60);
     w.follow_after();
     let nat = w.session.as_ref().unwrap().native_plc();
-    nat.cards.iter().find(|c| c.typ == "PCD2.W380").expect("W380").channels.clone()
+    (nat.cards.iter().find(|c| c.typ == "PCD2.W380").expect("W380").channels.clone(), firma)
 }
 
 /// Mit SPS-Karte: die Kette setzt über dem Abgang die Box, verknüpft sie mit dem ersten freien AI-Kanal und zieht die
 /// Signalader hoch. Der nächste Fühler nimmt den nächsten Kanal; `sps=nein` lässt die Box weg. Ein Rückgängig-Schritt.
 #[test]
 fn chain_sets_plc_box_on_free_channel() {
-    let _firm = FIRM.lock().unwrap_or_else(|e| e.into_inner());
-    let Some((mut w, sensor)) = rig("sps") else { return };
-    let chans = with_plc(&mut w, "sps");
+    let (mut w, sensor, _p) = rig("sps");
+    let (chans, _firma) = with_plc(&mut w, "sps");
     assert!(chans.len() >= 2 && chans.iter().all(|c| c.boxed.is_none()));
     let p = paper(&w, 60);
     let (x, y) = (p[0] + p[2] * 0.3, p[1] + p[3] * 0.4);
@@ -176,13 +155,13 @@ fn chain_sets_plc_box_on_free_channel() {
     assert!(r.message.contains("SPS-Box"), "{}", r.message);
     w.follow_pending();
     let row = chans[0].row;
-    let bx: i64 = sym_field(&w, row, "sym").parse().expect("Kanalzeile mit Box verknüpft");
+    let bx: i64 = sym_field(&w, row.as_i64(), "sym").parse().expect("Kanalzeile mit Box verknüpft");
     assert!(sym_field(&w, bx, "kind").starts_with("LAbb_"));
     assert_eq!(sym_field(&w, bx, "sym"), row.to_string());
     assert_eq!(field(&w, 60, bx, "sBez").as_deref(), Some(chans[0].address.as_str()), "Adresse an der Box");
-    assert_eq!(sym_field(&w, row, "tx2"), "Prinzip Lüftung", "Anlage in der Kanalzeile");
+    assert_eq!(sym_field(&w, row.as_i64(), "tx2"), "Prinzip Lüftung", "Anlage in der Kanalzeile");
     assert_eq!(field(&w, 60, bx, "sTx2").as_deref(), Some("Prinzip Lüftung"));
-    assert_eq!(field(&w, 990, row, "sLge"), Some(format!("/{}", sym_field(&w, bx, "lage"))), "Kanalzeile zeigt die Box");
+    assert_eq!(field(&w, 990, row.as_i64(), "sLge"), Some(format!("/{}", sym_field(&w, bx, "lage"))), "Kanalzeile zeigt die Box");
     // Box über den Klemmen, die Signalader reicht bis an ihre Klemme 0
     let (bpt, lines) = {
         let d = w.session.as_ref().unwrap().doc(60).unwrap();
@@ -200,13 +179,13 @@ fn chain_sets_plc_box_on_free_channel() {
         assert!(reaches(pin0 + 20.0) && knee(pin0 + 20.0), "Bezug M an Box-Klemme 1: {lines:?}");
     }
     // das Prinzip-Symbol ist weiter mit dem Gerät verknüpft
-    assert!(w.session.as_ref().unwrap().master_sym(sensor).is_some());
+    assert!(master_of(&w, sensor).is_some());
     // ein Rückgängig-Schritt nimmt auch Box und Verknüpfung zurück
     assert!(exec(&mut w, "edit.undo").ok);
     w.follow_pending();
     assert_eq!(count(&w, 60), n60);
-    assert_eq!(sym_field(&w, row, "sym"), "");
-    assert_eq!(sym_field(&w, row, "tx2"), "", "Kanaltext auch zurück");
+    assert_eq!(sym_field(&w, row.as_i64(), "sym"), "");
+    assert_eq!(sym_field(&w, row.as_i64(), "tx2"), "", "Kanaltext auch zurück");
     // wieder setzen, dann ein zweiter Fühler ohne Prinzip-Symbol daneben: der nächste freie Kanal
     assert!(exec_arg(&mut w, "pr.chain", Some(&format!("prinzip=50:{sensor};blatt=60;x={x};y={y}"))).ok);
     let r = exec_arg(&mut w, "pr.chain", Some(&format!("prinzip=50:{sensor}")));
@@ -214,19 +193,16 @@ fn chain_sets_plc_box_on_free_channel() {
     let nat = w.session.as_ref().unwrap().native_plc();
     let used: Vec<String> = nat.cards.iter().flat_map(|c| c.channels.iter()).filter(|c| c.boxed.is_some()).map(|c| c.address.clone()).collect();
     assert_eq!(used, vec![chans[0].address.clone()]);
-    mscore::projdata::set_company_dir(None);
 }
 
 /// `sps=nein`: nur der Abgang, keine Box.
 #[test]
 fn chain_without_plc_box_on_request() {
-    let _firm = FIRM.lock().unwrap_or_else(|e| e.into_inner());
-    let Some((mut w, sensor)) = rig("ohne-sps") else { return };
-    let chans = with_plc(&mut w, "ohne-sps");
+    let (mut w, sensor, _p) = rig("ohne-sps");
+    let (chans, _firma) = with_plc(&mut w, "ohne-sps");
     let p = paper(&w, 60);
     let r = exec_arg(&mut w, "pr.chain", Some(&format!("prinzip=50:{sensor};sps=nein;blatt=60;x={};y={}", p[0] + p[2] * 0.3, p[1] + p[3] * 0.4)));
     assert!(r.ok, "{}", r.message);
     assert!(!r.message.contains("SPS-Box"), "{}", r.message);
-    assert!(chans.iter().all(|c| sym_field(&w, c.row, "sym").is_empty()));
-    mscore::projdata::set_company_dir(None);
+    assert!(chans.iter().all(|c| sym_field(&w, c.row.as_i64(), "sym").is_empty()));
 }
