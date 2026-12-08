@@ -5,11 +5,26 @@
 use mscore::{exec, exec_arg, insert, io, InputEv, Tool, Workspace};
 use std::path::PathBuf;
 
-/// Arbeitskopie von Schema_A3 (fremd: diese Tests bildet die Mehrzweckhalle noch nicht ab, Testplan T4); als `proj` halten, beim Drop wird sie gelöscht.
+/// Arbeitskopie der Mehrzweckhalle Nord; als `proj` halten, beim Drop wird sie gelöscht.
+fn work_copy(tag: &str) -> kxtest::Projekt {
+    kxtest::Projekt::mehrzweckhalle(&format!("robust-core-{tag}"))
+}
+
+/// Firmenordner neben der Kopie, gilt für diesen Thread, solange `_p` lebt (Kopie und Marke).
+fn open(tag: &str) -> (Workspace, (kxtest::Projekt, mscore::projdata::CompanyDirHere)) {
+    let proj = work_copy(tag);
+    let firma = mscore::projdata::CompanyDirHere::enter(proj.firma());
+    let w = Workspace::open(proj.path());
+    assert!(w.is_open(), "{:?}", w.error);
+    (w, (proj, firma))
+}
+
+/// Fremd (Schema_A3): für die Tests, die die Mehrzweckhalle noch nicht abbildet (Testplan T4).
 fn work_copy_a3(tag: &str) -> kxtest::Projekt {
     kxtest::Projekt::schema_a3(&format!("robust-core-{tag}"))
 }
 
+/// Fremd (Schema_A3): für die Tests, die die Mehrzweckhalle noch nicht abbildet (Testplan T4).
 /// Firmenordner neben der Kopie, gilt für diesen Thread, solange `_p` lebt (Kopie und Marke).
 fn open_a3(tag: &str) -> (Workspace, (kxtest::Projekt, mscore::projdata::CompanyDirHere)) {
     let proj = work_copy_a3(tag);
@@ -56,7 +71,7 @@ const BAD: [&str; 5] = ["nan", "NaN", "inf", "-inf", "1e999"];
 
 #[test]
 fn befehlsargumente_mit_nan_und_inf_werden_abgelehnt_und_aendern_nichts() {
-    let (mut w, _p) = open_a3("nan-args");
+    let (mut w, _p) = open("nan-args");
     let page = principle_page(&w);
     w.sel_page = page;
     let (before, gen) = (all_bytes(&mut w), w.gen);
@@ -99,7 +114,7 @@ fn befehlsargumente_mit_nan_und_inf_werden_abgelehnt_und_aendern_nichts() {
 
 #[test]
 fn zeigereingaben_mit_nan_und_inf_kommen_nie_ins_dokument() {
-    let (mut w, _p) = open_a3("nan-input");
+    let (mut w, _p) = open("nan-input");
     let page = w.info().pages.iter().find(|p| p.kind == "elektro").map(|p| p.num).unwrap();
     w.sel_page = page;
     let before = all_bytes(&mut w);
@@ -128,7 +143,7 @@ fn zeigereingaben_mit_nan_und_inf_kommen_nie_ins_dokument() {
 
 #[test]
 fn textgroesse_nan_wird_abgelehnt() {
-    let (mut w, _p) = open_a3("nan-size");
+    let (mut w, _p) = open("nan-size");
     let page = w.info().pages.iter().find(|p| p.kind == "elektro").map(|p| p.num).unwrap();
     w.sel_page = page;
     assert!(exec(&mut w, "tool.text").ok);
@@ -148,7 +163,7 @@ fn textgroesse_nan_wird_abgelehnt() {
 
 #[test]
 fn paket_werkzeug_setzt_am_gleichen_ort_nicht_doppelt() {
-    let (mut w, _p) = open_a3("kit-twice");
+    let (mut w, _p) = open("kit-twice");
     let page = page_without_rails(&mut w);
     let b0 = all_bytes(&mut w);
     assert!(exec_arg(&mut w, "insert.kit", Some("Abgang 1~")).ok);
@@ -186,7 +201,7 @@ fn paket_werkzeug_setzt_am_gleichen_ort_nicht_doppelt() {
 
 #[test]
 fn rohr_werkzeug_liest_die_medientabelle_nicht_bei_jeder_mausbewegung() {
-    let (mut w, _p) = open_a3("pipe-cache");
+    let (mut w, _p) = open("pipe-cache");
     let page = principle_page(&w);
     w.sel_page = page;
     // eigener Firmenordner für die Tabelle (die globale Einstellung teilen sich die Tests dieser Datei)
@@ -307,11 +322,11 @@ fn project_files(w: &Workspace) -> Vec<(String, Vec<u8>)> {
 
 #[test]
 fn revision_freigabe_ist_atomar_bei_fehler_bleibt_alles_wie_es_war() {
-    let (mut w, _p) = open_a3("rev-atomic");
+    let (mut w, _p) = open("rev-atomic");
     w.rev_start().unwrap();
     w.rev_new("Test", Some("2026-01-05"), Some("AW")).unwrap();
-    w.session.as_mut().unwrap().add_text(12, [120.0, 60.0], "Änderung", 9.0).expect("Text");
-    w.touch(12);
+    w.session.as_mut().unwrap().add_text(102, [120.0, 60.0], "Änderung", 9.0).expect("Text");
+    w.touch(102);
     w.rev_refresh().unwrap();
     let files0 = project_files(&w);
     let store0 = std::fs::read_to_string(rev_dir(&w).join("revisions.json")).unwrap();
@@ -349,11 +364,11 @@ fn revision_freigabe_ist_atomar_bei_fehler_bleibt_alles_wie_es_war() {
 
 #[test]
 fn revision_freigabe_ohne_sicherungsordner_aendert_nichts() {
-    let (mut w, _p) = open_a3("rev-nosnap");
+    let (mut w, _p) = open("rev-nosnap");
     w.rev_start().unwrap();
     w.rev_new("Test", None, None).unwrap();
-    w.session.as_mut().unwrap().add_text(12, [120.0, 60.0], "x", 9.0).unwrap();
-    w.touch(12);
+    w.session.as_mut().unwrap().add_text(102, [120.0, 60.0], "x", 9.0).unwrap();
+    w.touch(102);
     let files0 = project_files(&w);
     let mem0 = all_bytes(&mut w);
     // der Platz für die Sicherung des Plattenstands ist durch eine Datei belegt: nichts lässt sich sichern
@@ -373,7 +388,7 @@ fn revision_freigabe_ohne_sicherungsordner_aendert_nichts() {
 
 #[test]
 fn unterbrochene_freigabe_wird_nicht_ueberschrieben_und_laesst_sich_wiederherstellen() {
-    let (mut w, _p) = open_a3("rev-recover");
+    let (mut w, _p) = open("rev-recover");
     w.rev_start().unwrap();
     w.rev_new("Test", Some("2026-01-05"), Some("AW")).unwrap();
     let proj_dir = w.session.as_ref().unwrap().project().unwrap().dir.clone();
@@ -384,8 +399,8 @@ fn unterbrochene_freigabe_wird_nicht_ueberschrieben_und_laesst_sich_wiederherste
     // neuer Stand schon eingesetzt, Zwischenordner liegt noch da
     msformat::revision::write_snapshot(&proj_dir, &snaps.join("r002.vor~")).unwrap();
     std::fs::write(snaps.join("r002.vor~").join("fertig.txt"), "alt=nein").unwrap();
-    w.session.as_mut().unwrap().add_text(12, [120.0, 60.0], "Halbe Freigabe", 9.0).expect("Text");
-    w.touch(12);
+    w.session.as_mut().unwrap().add_text(102, [120.0, 60.0], "Halbe Freigabe", 9.0).expect("Text");
+    w.touch(102);
     w.save().unwrap();
     let files1 = project_files(&w);
     assert_ne!(files0, files1, "die Platte ist nach dem Absturz verändert");
@@ -411,23 +426,23 @@ fn unterbrochene_freigabe_wird_nicht_ueberschrieben_und_laesst_sich_wiederherste
     assert_eq!(pages(&w).len(), n_pages0);
     assert!(!mscore::lists::revision(&mut w, Some("wiederherstellen")).ok, "nichts mehr wiederherzustellen");
     // jetzt geht die Freigabe durch
-    w.session.as_mut().unwrap().add_text(12, [120.0, 60.0], "Änderung", 9.0).expect("Text");
-    w.touch(12);
+    w.session.as_mut().unwrap().add_text(102, [120.0, 60.0], "Änderung", 9.0).expect("Text");
+    w.touch(102);
     let o = w.rev_release().expect("Freigabe");
     assert!(o.message.contains("freigegeben"), "{}", o.message);
     // Rest einer abgeschlossenen Freigabe (Revision ist freigegeben) ist harmlos und wird weggeräumt
     std::fs::create_dir_all(snaps.join("r002.vor~")).unwrap();
     assert!(!w.revisions().interrupted);
     w.rev_new("Zwei", None, None).unwrap();
-    w.session.as_mut().unwrap().add_text(12, [140.0, 60.0], "Zwei", 9.0).expect("Text");
-    w.touch(12);
+    w.session.as_mut().unwrap().add_text(102, [140.0, 60.0], "Zwei", 9.0).expect("Text");
+    w.touch(102);
     w.rev_release().expect("zweite Freigabe trotz altem Rest");
     assert!(!snaps.join("r002.vor~").exists());
 }
 
 #[test]
 fn unvollstaendige_sicherung_einer_unterbrochenen_freigabe_spielt_nichts_zurueck() {
-    let (mut w, _p) = open_a3("rev-recover-partial");
+    let (mut w, _p) = open("rev-recover-partial");
     w.rev_start().unwrap();
     w.rev_new("Test", None, None).unwrap();
     let proj_dir = w.session.as_ref().unwrap().project().unwrap().dir.clone();

@@ -4,11 +4,24 @@
 use mscore::{exec, exec_arg, Workspace};
 use std::path::PathBuf;
 
-/// Arbeitskopie von Schema_A3 (fremd: diese Tests bildet die Mehrzweckhalle noch nicht ab, Testplan T4); als `proj` halten, beim Drop wird sie gelöscht.
+/// Arbeitskopie der Mehrzweckhalle Nord; als `proj` halten, beim Drop wird sie gelöscht.
+fn work_copy(tag: &str) -> kxtest::Projekt {
+    kxtest::Projekt::mehrzweckhalle(&format!("checks-{tag}"))
+}
+
+fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
+    let proj = work_copy(tag);
+    let w = Workspace::open(proj.path());
+    assert!(w.is_open(), "{:?}", w.error);
+    (w, proj)
+}
+
+/// Fremd (Schema_A3): für die Tests, die die Mehrzweckhalle noch nicht abbildet (Testplan T4).
 fn work_copy_a3(tag: &str) -> kxtest::Projekt {
     kxtest::Projekt::schema_a3(&format!("checks-{tag}"))
 }
 
+/// Fremd (Schema_A3): für die Tests, die die Mehrzweckhalle noch nicht abbildet (Testplan T4).
 fn open_a3(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = work_copy_a3(tag);
     let w = Workspace::open(proj.path());
@@ -93,7 +106,7 @@ fn designations_apply_with_nothing_to_change_makes_no_undo_step() {
 
 #[test]
 fn channel_texts_check_runs_and_fixes_in_one_step_only_when_the_schema_is_unchanged() {
-    let (mut w, _p) = open_a3("chan");
+    let (mut w, _p) = open("chan");
     let f = w.chan_check().expect("Prüfung");
     println!("Kanaltexte: {} Befunde, Hinweis „{}“", f.items.len(), f.note);
     assert_eq!(f.gen, w.gen);
@@ -124,7 +137,7 @@ fn channel_texts_check_runs_and_fixes_in_one_step_only_when_the_schema_is_unchan
 
 #[test]
 fn pipe_check_reads_the_principle_sheets() {
-    let (mut w, _p) = open_a3("pipes");
+    let (mut w, _p) = open("pipes");
     let f = w.pipe_check().expect("Rohrnetz");
     println!("Rohrnetz: {} Befunde", f.items.len());
     assert!(f.note.is_empty(), "Blatt 24 ist ein Prinzipblatt: {}", f.note);
@@ -221,7 +234,7 @@ fn revision_compare_renders_the_old_page_and_lists_the_changes() {
 
 #[test]
 fn revision_open_ask_only_when_the_last_revision_is_released() {
-    let (mut w, _p) = open_a3("ask");
+    let (mut w, _p) = open("ask");
     assert!(!w.rev_open_ask().ask, "ohne Verwaltung keine Rückfrage");
     w.rev_start().unwrap();
     let a = w.rev_open_ask();

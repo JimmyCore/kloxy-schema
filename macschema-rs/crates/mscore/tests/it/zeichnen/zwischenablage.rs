@@ -3,7 +3,7 @@
 
 use mscore::{exec, exec_arg, Workspace};
 
-/// Arbeitskopie von Schema_A3 (fremd: diese Tests bildet die Mehrzweckhalle noch nicht ab, Testplan T4); als `proj` halten, beim Drop wird sie gelöscht.
+/// Fremd (Schema_A3): für die Tests, die die Mehrzweckhalle noch nicht abbildet (Testplan T4).
 fn work_copy_a3(tag: &str) -> kxtest::Projekt {
     kxtest::Projekt::schema_a3(&format!("clipboard-{tag}"))
 }
@@ -155,6 +155,7 @@ fn nudge_moves_the_selection_by_grid_steps_and_a_held_key_is_one_undo_step() {
     assert!((c[0] - from[0] - 10.0).abs() < 0.01 && (c[1] - from[1]).abs() < 0.01, "{c:?} gegen {from:?}");
     // Umschalt: fünf Schritte, nach unten; gehaltene Taste = derselbe Schritt
     for _ in 0..3 {
+        w.set_nudge_age(std::time::Duration::ZERO);
         assert!(exec_arg(&mut w, "edit.nudge", Some("dx=0;dy=-5")).ok);
     }
     let c = corner(&w);

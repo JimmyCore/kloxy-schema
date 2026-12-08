@@ -3,7 +3,12 @@
 
 use mscore::{exec, exec_arg, InputEv, Workspace};
 
-/// Arbeitskopie von Schema_A3 (fremd: diese Tests bildet die Mehrzweckhalle noch nicht ab, Testplan T4); als `proj` halten, beim Drop wird sie gelöscht.
+/// Arbeitskopie der Mehrzweckhalle Nord; als `proj` halten, beim Drop wird sie gelöscht.
+fn work_copy(tag: &str) -> kxtest::Projekt {
+    kxtest::Projekt::mehrzweckhalle(&format!("xlink-{tag}"))
+}
+
+/// Fremd (Schema_A3): für die Tests, die die Mehrzweckhalle noch nicht abbildet (Testplan T4).
 fn work_copy_a3(tag: &str) -> kxtest::Projekt {
     kxtest::Projekt::schema_a3(&format!("xlink-{tag}"))
 }
@@ -118,12 +123,12 @@ fn a_place_text_without_counterpart_leads_to_the_column_it_names() {
 
 #[test]
 fn j_without_a_link_says_so_and_changes_nothing() {
-    let proj = work_copy_a3("nolink");
+    let proj = work_copy("nolink");
     let mut w = Workspace::open(proj.path());
     assert!(!exec(&mut w, "xlink.follow").ok, "ohne Auswahl");
     // eine Leitung hat keinen Verweis
-    let line = w.session.as_ref().unwrap().doc(12).unwrap().objects.iter().position(|o| o.raw_kind() == "Line").unwrap();
-    select(&mut w, 12, &[line]);
+    let line = w.session.as_ref().unwrap().doc(102).unwrap().objects.iter().position(|o| o.raw_kind() == "Line").unwrap();
+    select(&mut w, 102, &[line]);
     let r = exec(&mut w, "xlink.follow");
     assert!(!r.ok && r.message.contains("keinen Verweis"), "{}", r.message);
     assert_eq!(w.nav_depth(), (0, 0));
@@ -149,7 +154,7 @@ fn a_web_address_in_a_text_is_handed_to_the_surface() {
 
 #[test]
 fn several_targets_are_offered_for_a_choice_and_the_choice_jumps() {
-    let proj = work_copy_a3("choice");
+    let proj = work_copy("choice");
     let mut w = Workspace::open(proj.path());
     // ein Objekt mit mehr als einem Ziel suchen (Spule mit mehreren Kontakten)
     let found = {

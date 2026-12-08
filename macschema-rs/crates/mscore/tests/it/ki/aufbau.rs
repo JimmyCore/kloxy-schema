@@ -73,7 +73,7 @@ fn wait_idle(w: &mut Workspace) {
         if !w.ai_busy() {
             break;
         }
-        assert!(t.elapsed() < Duration::from_secs(20), "die Antwort kam nicht");
+        assert!(t.elapsed() < super::ANSWER_TIMEOUT, "die Antwort kam nicht");
         std::thread::sleep(Duration::from_millis(10));
     }
 }

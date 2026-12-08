@@ -4,15 +4,15 @@
 use mscore::{exec, exec_arg, InputEv, Workspace};
 use msformat::draw::P;
 
-const PAGE: i64 = 12;
+const PAGE: i64 = 102;
 
-/// Arbeitskopie von Schema_A3 (fremd: diese Tests bildet die Mehrzweckhalle noch nicht ab, Testplan T4); als `proj` halten, beim Drop wird sie gelöscht.
-fn work_copy_a3(tag: &str) -> kxtest::Projekt {
-    kxtest::Projekt::schema_a3(&format!("bugjagd-{tag}"))
+/// Arbeitskopie der Mehrzweckhalle Nord; als `proj` halten, beim Drop wird sie gelöscht.
+fn work_copy(tag: &str) -> kxtest::Projekt {
+    kxtest::Projekt::mehrzweckhalle(&format!("bugjagd-{tag}"))
 }
 
-fn open_a3(tag: &str) -> (Workspace, kxtest::Projekt) {
-    let proj = work_copy_a3(tag);
+fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
+    let proj = work_copy(tag);
     let mut w = Workspace::open(proj.path());
     big_page(&mut w, PAGE);
     (w, proj)
@@ -93,7 +93,7 @@ const FAR: P = [6000.0, 6000.0];
 
 #[test]
 fn info_page12() {
-    let (w, _p) = open_a3("info");
+    let (w, _p) = open("info");
     let doc = w.session.as_ref().unwrap().doc(PAGE).unwrap();
     let h = doc.header();
     eprintln!("paper {:?} grid {} zero {:?} objects {}", h.paper, h.grid, h.zero, doc.objects.len());
@@ -127,7 +127,7 @@ fn rnd(s: &[f64; 4]) -> [i64; 4] {
 /// B1: ein Doppelklick (zwei "down" an derselben Stelle) mit dem Symbol-Werkzeug setzt zwei Geräte genau übereinander.
 #[test]
 fn b1_place_double_click_stacks_two_devices() {
-    let (mut w, _p) = open_a3("b1");
+    let (mut w, _p) = open("b1");
     start_place(&mut w, "schliesser");
     let at = [FAR[0], FAR[1]];
     let n0 = symb_count(&w);
@@ -141,25 +141,25 @@ fn b1_place_double_click_stacks_two_devices() {
     assert_eq!(n, 1, "Doppelklick setzt {n} Geräte deckungsgleich übereinander");
 }
 
-/// B2: Auswahl auf Blatt 12, Zeiger über Blatt 13: der Kern meldet die Auswahl (Nummern von Blatt 12) mit `page` = 13.
+/// B2: Auswahl auf Blatt 102, Zeiger über Blatt 103: der Kern meldet die Auswahl (Nummern von Blatt 102) mit `page` = 103.
 /// Die Oberfläche setzt `selPage = out.page` (pointer.ts applyInput) und zeichnet die Auswahl auf dem falschen Blatt.
 #[test]
 fn b2_selection_is_reported_for_the_hovered_page() {
-    let (mut w, _p) = open_a3("b2");
+    let (mut w, _p) = open("b2");
     let devs = devices(&mut w, 1);
     let (_, p) = devs[0];
     w.input(ev("down", p[0], p[1]));
     w.input(ev("up", p[0], p[1]));
     assert!(!w.selection.is_empty());
-    let out = w.input(evp("move", 13, 300.0, 300.0));
+    let out = w.input(evp("move", 103, 300.0, 300.0));
     eprintln!("out.page {} selection {:?} (Kern sel_page {})", out.page, out.selection.len(), w.sel_page);
-    assert!(out.selection.is_empty() || out.sel_page == 12, "Auswahl von Blatt 12 wird als Auswahl von Blatt {} gemeldet", out.sel_page);
+    assert!(out.selection.is_empty() || out.sel_page == 102, "Auswahl von Blatt 102 wird als Auswahl von Blatt {} gemeldet", out.sel_page);
 }
 
 /// B3: Umschalt+Klick auf eine Leitung nimmt nur das eine Stück auf, ein gewöhnlicher Klick den ganzen Leitungszug.
 #[test]
 fn b3_shift_click_on_wire_takes_one_piece_only() {
-    let (mut w, _p) = open_a3("b3");
+    let (mut w, _p) = open("b3");
     let a = [FAR[0], FAR[1]];
     let b = [FAR[0] + 100.0, FAR[1]];
     let c = [FAR[0] + 100.0, FAR[1] + 100.0];
@@ -197,7 +197,7 @@ fn wire_probe_points(w: &Workspace, max: usize) -> Vec<P> {
 #[test]
 #[ignore = "tief: Raster über Blatt 12"]
 fn tief_b4_place_preview_equals_click_on_page12() {
-    let (mut w, _p) = open_a3("b4");
+    let (mut w, _p) = open("b4");
     let mut fails: Vec<String> = Vec::new();
     let mut checked = 0;
     for name in ["schliesser", "schütz", "motor", "leistungsschalter"] {
@@ -321,7 +321,7 @@ fn pin_links(w: &Workspace, pins: &[P]) -> Vec<bool> {
 #[test]
 #[ignore = "vergleicht Stücke statt Bild; siehe Kommentar"]
 fn b5_drag_preview_equals_result_and_keeps_links() {
-    let (mut w, _p) = open_a3("b5");
+    let (mut w, _p) = open("b5");
     let devs = devices(&mut w, 40);
     eprintln!("{} Geräte", devs.len());
     let mut fails: Vec<String> = Vec::new();
@@ -391,45 +391,11 @@ fn b5_drag_preview_equals_result_and_keeps_links() {
     assert!(fails.is_empty(), "{} Abweichungen", fails.len());
 }
 
-/// B5b: Einzelfall aus B5 genauer ansehen (Gerät 205, 80 nach oben).
-#[test]
-fn b5b_drag_up_loses_a_link() {
-    let (mut w, _p) = open_a3("b5b");
-    let devs = devices(&mut w, 40);
-    for want in [205usize, 328] {
-        let (first, p) = *devs.iter().find(|d| d.0 == want).expect("Gerät");
-        w.input(ev("down", p[0], p[1]));
-        let sel = w.sel();
-        let pins0 = pins_in(&w, &sel);
-        let lines0 = lines(&w);
-        for q in &pins0 {
-            let at: Vec<_> = lines0.iter().filter(|(_, l)| near([l[0], l[1]], *q, 0.01) || near([l[2], l[3]], *q, 0.01)).collect();
-            eprintln!("Gerät {first} Anschluss {q:?}: Leitungen {at:?}");
-        }
-        let mv = w.input(ev("move", p[0], p[1] + 80.0));
-        let dr = mv.drag.unwrap();
-        eprintln!("d {:?} hidden {:?} change {:?} add {:?}", dr.d, dr.hidden.iter().map(|i| pos(&w, *i)).filter(|i| !sel.contains(i)).collect::<Vec<_>>(), dr.change, dr.add);
-        w.input(ev("up", p[0], p[1] + 80.0));
-        let sel1 = w.sel();
-        let pins1 = pins_in(&w, &sel1);
-        let lines1 = lines(&w);
-        for q in &pins1 {
-            let at: Vec<_> = lines1.iter().filter(|(_, l)| near([l[0], l[1]], *q, 0.01) || near([l[2], l[3]], *q, 0.01)).collect();
-            eprintln!("  nachher Anschluss {q:?}: Leitungen {at:?}");
-        }
-        let other: Vec<P> = all_pins(&w).into_iter().filter(|q| pins1.iter().any(|r| near(*q, *r, 0.01))).collect();
-        eprintln!("  Anschlüsse an denselben Stellen (alle Geräte): {}", other.len());
-        assert!(w.undo());
-        w.input(ev("down", -3000.0, -3000.0));
-        w.input(ev("up", -3000.0, -3000.0));
-    }
-}
-
 fn ev_tol(kind: &str, x: f64, y: f64, tol: f64) -> InputEv {
     InputEv { tol, ..ev(kind, x, y) }
 }
 
-/// Raster von Blatt 12: Weite 10, Nullpunkt (40, 94): Rasterzeilen bei y = …4.
+/// Raster des Blatts: Weite 10, Nullpunkt (40, 94): Rasterzeilen bei y = …4.
 fn on_page_grid(p: P) -> bool {
     let f = |v: f64, z: f64| (((v - z) / 10.0) - ((v - z) / 10.0).round()).abs() < 1e-6;
     f(p[0], 40.0) && f(p[1], 94.0)
@@ -438,7 +404,7 @@ fn on_page_grid(p: P) -> bool {
 /// B7: Leitungsende ziehen und an eine senkrechte Leitung anlegen: `attach` rundet ohne Nullpunkt des Blatts (y auf …0 statt …4).
 #[test]
 fn b7_wire_end_drag_attaches_off_the_page_grid() {
-    let (mut w, _p) = open_a3("b7");
+    let (mut w, _p) = open("b7");
     let x = 6000.0;
     put_line(&mut w, [x, 6004.0], [x, 6204.0]);
     let i = put_line(&mut w, [5800.0, 6104.0], [5900.0, 6104.0]);
@@ -456,13 +422,15 @@ fn b7_wire_end_drag_attaches_off_the_page_grid() {
     assert!(ends.iter().all(|p| on_page_grid(*p)), "Ende neben dem Raster des Blatts: {ends:?}");
 }
 
-/// B8: Doppelklick auf eine senkrechte Leitung von Blatt 12 fügt einen Knick neben dem Raster des Blatts ein.
+/// B8: Doppelklick auf eine senkrechte Leitung fügt einen Knick neben dem Raster des Blatts ein.
 #[test]
 fn b8_insert_bend_off_the_page_grid() {
-    let (mut w, _p) = open_a3("b8");
-    // Leitung 238 [520, 834 -> 520, 414] liegt auf dem Raster (x = 40 + 48*10)
+    let (mut w, _p) = open("b8");
+    // senkrechte Leitung auf dem Raster des Blatts (Nullpunkt 40, 94), Doppelklick zwischen zwei Rasterzeilen
+    let x = 6000.0;
+    put_line(&mut w, [x, 6004.0], [x, 6404.0]);
     let ls0 = lines(&w);
-    w.input(ev("double", 520.0, 601.0));
+    w.input(ev("double", x, 6191.0));
     let ls1 = lines(&w);
     let new_ends: Vec<P> = ls1.iter().filter(|l| !ls0.contains(l)).flat_map(|(_, l)| [[l[0], l[1]], [l[2], l[3]]]).collect();
     eprintln!("neue Enden {new_ends:?}");
@@ -473,7 +441,7 @@ fn b8_insert_bend_off_the_page_grid() {
 /// B9: Ende einer Leitung um eine Rasterzeile quer verschieben (Zoom 100 %: tol 5): das Ende klebt an der eigenen Leitung.
 #[test]
 fn b9_wire_end_sticks_to_its_own_wire() {
-    let (mut w, _p) = open_a3("b9");
+    let (mut w, _p) = open("b9");
     let i = put_line(&mut w, [5800.0, 6104.0], [5900.0, 6104.0]);
     let t = 5.0;
     w.input(ev_tol("down", 5850.0, 6104.0, t));
@@ -493,7 +461,7 @@ fn b9_wire_end_sticks_to_its_own_wire() {
 /// (`attach`, 3·tol) geht vor dem Anschluss.
 #[test]
 fn b10_wire_end_drag_prefers_a_passing_wire_over_a_pin() {
-    let (mut w, _p) = open_a3("b10");
+    let (mut w, _p) = open("b10");
     start_place(&mut w, "schliesser");
     w.input(ev("move", FAR[0], FAR[1]));
     w.input(ev("down", FAR[0], FAR[1]));
@@ -519,7 +487,7 @@ fn b10_wire_end_drag_prefers_a_passing_wire_over_a_pin() {
 /// oder verändert die Leitung.
 #[test]
 fn b11_jitter_click_on_a_wire_handle_changes_nothing() {
-    let (mut w, _p) = open_a3("b11");
+    let (mut w, _p) = open("b11");
     let i = put_line(&mut w, [5800.0, 6104.0], [5900.0, 6104.0]);
     w.input(ev("down", 5850.0, 6104.0));
     w.input(ev("up", 5850.0, 6104.0));
@@ -535,12 +503,12 @@ fn b11_jitter_click_on_a_wire_handle_changes_nothing() {
     assert_eq!(bytes(&mut w), before, "ein Klick mit Zittern hat die Leitung verändert");
 }
 
-/// B12: Leitung zeichnen, Vorschau == Klick, systematisch: Start an Anschlüssen von Blatt 12, Ende an anderen Anschlüssen und
+/// B12: Leitung zeichnen, Vorschau == Klick, systematisch: Start an Anschlüssen von Blatt 102, Ende an anderen Anschlüssen und
 /// mitten auf Leitungen. Geprüft: Stücke der Vorschau == neue Leitungen, Marken "dot" == neue Punkte.
 #[test]
 #[ignore = "tief: alle Anschlusspaare von Blatt 12"]
 fn tief_b12_line_preview_equals_click_on_page12() {
-    let (mut w, _p) = open_a3("b12");
+    let (mut w, _p) = open("b12");
     let pins = all_pins(&w);
     let probes = wire_probe_points(&w, 30);
     let mut fails = Vec::new();
@@ -619,7 +587,7 @@ fn stroke_point(w: &mut Workspace, sel: &[usize], avoid: &[P]) -> P {
 /// folgt, die Verbindung ist still weg.
 #[test]
 fn b13_direct_pin_to_pin_link_is_torn_off_by_dragging() {
-    let (mut w, _p) = open_a3("b13");
+    let (mut w, _p) = open("b13");
     start_place(&mut w, "schliesser");
     w.input(ev("move", FAR[0], FAR[1]));
     w.input(ev("down", FAR[0], FAR[1]));
@@ -652,7 +620,7 @@ fn b13_direct_pin_to_pin_link_is_torn_off_by_dragging() {
 /// B14: Hilfslinien beim Setzen: wie oft und wie lang? Auf Blatt 12 an Rasterstellen zwischen den Geräten.
 #[test]
 fn b14_guides_while_placing_are_everywhere_and_long() {
-    let (mut w, _p) = open_a3("b14");
+    let (mut w, _p) = open("b14");
     start_place(&mut w, "schliesser");
     let (mut with, mut total, mut longest, mut long) = (0, 0, 0.0f64, 0);
     for gx in 0..30 {
@@ -679,11 +647,11 @@ fn b14_guides_while_placing_are_everywhere_and_long() {
     assert!(longest <= 2000.0, "Hilfslinie länger als ein Blatt ({longest:.0} pt, {with}/{total} Stellen, {long} über 400 pt)");
 }
 
-/// B15: Aufziehrahmen über einen Teil von Blatt 12, dann die Auswahl ziehen: keine schrägen Leitungen, keine Stücke der Länge null,
+/// B15: Aufziehrahmen über einen Teil von Blatt 102, dann die Auswahl ziehen: keine schrägen Leitungen, keine Stücke der Länge null,
 /// keine deckungsgleich doppelten Stücke, vorher verbundene Anschlüsse bleiben verbunden.
 #[test]
 fn b15_drag_a_rubber_band_selection() {
-    let (mut w, _p) = open_a3("b15");
+    let (mut w, _p) = open("b15");
     let slanted = |w: &Workspace| lines(w).iter().filter(|(_, l)| (l[0] - l[2]).abs() > 0.01 && (l[1] - l[3]).abs() > 0.01).count();
     let dup = |w: &Workspace| {
         let mut v: Vec<[i64; 4]> = lines(w).iter().map(|(_, l)| rnd(l)).collect();
@@ -735,7 +703,7 @@ fn b15_drag_a_rubber_band_selection() {
 /// Stück hängt frei in der Luft.
 #[test]
 fn b16_undo_while_drawing_a_line_leaves_a_dangling_start() {
-    let (mut w, _p) = open_a3("b16");
+    let (mut w, _p) = open("b16");
     exec(&mut w, "tool.line");
     let a = [FAR[0], FAR[1] + 4.0];
     let b = [FAR[0] + 100.0, FAR[1] + 4.0];
@@ -756,7 +724,7 @@ fn b16_undo_while_drawing_a_line_leaves_a_dangling_start() {
 /// B17: Verschieben-Werkzeug: Basispunkt und Zielpunkt gefangen; die Hilfslinien ziehen den Versatz trotzdem vom Zielpunkt weg.
 #[test]
 fn b17_move_tool_vector_is_changed_by_guides() {
-    let (mut w, _p) = open_a3("b17");
+    let (mut w, _p) = open("b17");
     // erstes Gerät 3 pt neben dem Raster (Alt), zweites auf dem Raster daneben
     start_place(&mut w, "schliesser");
     w.input(InputEv { alt: true, ..ev("down", FAR[0], FAR[1] + 3.0) });
@@ -783,7 +751,7 @@ fn b17_move_tool_vector_is_changed_by_guides() {
 #[test]
 #[ignore = "tief: Raster 12600 Punkte"]
 fn tief_b18_hover_equals_click() {
-    let (mut w, _p) = open_a3("b18");
+    let (mut w, _p) = open("b18");
     let (mut dev_vs_wire, mut seg_vs_chain, mut none_vs_some, mut some_vs_none, mut other, mut n) = (0, 0, 0, 0, 0, 0);
     let mut examples: Vec<String> = Vec::new();
     for gx in 0..140 {
@@ -844,7 +812,7 @@ fn tief_b18_hover_equals_click() {
 #[test]
 #[ignore = "tief: alle Leitungen von Blatt 12"]
 fn tief_b19_drag_wire_middle_on_page12() {
-    let (mut w, _p) = open_a3("b19");
+    let (mut w, _p) = open("b19");
     let slanted = |w: &Workspace| lines(w).iter().filter(|(_, l)| (l[0] - l[2]).abs() > 0.01 && (l[1] - l[3]).abs() > 0.01).count();
     let linked = |w: &Workspace| {
         let ps = all_pins(w);
@@ -897,7 +865,7 @@ fn tief_b19_drag_wire_middle_on_page12() {
 /// der Klick (`bind = !alt`, `place_symbol_ops` prüft nur `auto_break`) trennt die Leitung trotzdem auf?
 #[test]
 fn b20_non_device_symbol_cuts_wires_the_plan_does_not_show() {
-    let (mut w, _p) = open_a3("b20");
+    let (mut w, _p) = open("b20");
     let idx = w.book.index();
     let mut found = Vec::new();
     for s in idx.iter() {
@@ -906,7 +874,7 @@ fn b20_non_device_symbol_cuts_wires_the_plan_does_not_show() {
             found.push((s.id.clone(), s.name.clone(), sym.pins().len()));
         }
     }
-    eprintln!("{} Symbole mit Anschlüssen ohne Gerät: {:?}", found.len(), found.iter().take(10).collect::<Vec<_>>());
+    eprintln!("{} Symbole mit Anschlüssen ohne Gerät: {:?}", found.len(), found.iter().take(101).collect::<Vec<_>>());
     let mut bad = Vec::new();
     for (id, name, _) in found.iter().take(15) {
         let r = exec_arg(&mut w, "tool.place", Some(id));
@@ -951,7 +919,7 @@ fn b20_non_device_symbol_cuts_wires_the_plan_does_not_show() {
 /// frei im Gerät, ohne Hinweis in der Vorschau.
 #[test]
 fn b21_binding_cuts_off_a_branch_inside_the_device() {
-    let (mut w, _p) = open_a3("b21");
+    let (mut w, _p) = open("b21");
     start_place(&mut w, "schliesser");
     let plan = w.input(ev("move", FAR[0], FAR[1])).place_plan.unwrap();
     let ps: Vec<P> = plan.pins.iter().map(|p| p.p).collect();
@@ -988,7 +956,7 @@ fn b21_binding_cuts_off_a_branch_inside_the_device() {
 /// an einer waagrechten Schiene; seitlich weiter verschieben, als der Stich lang ist.
 #[test]
 fn b6_follow_route_runs_along_the_busbar() {
-    let (mut w, _p) = open_a3("b6");
+    let (mut w, _p) = open("b6");
     start_place(&mut w, "schliesser");
     let at = [FAR[0], FAR[1]];
     w.input(ev("move", at[0], at[1]));

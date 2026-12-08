@@ -587,10 +587,11 @@ impl Workspace {
         self.touch_all();
     }
 
-    /// Den letzten Pfeiltasten-Schritt um `by` älter machen (Prüfhaken für Tests, ohne zu warten).
-    pub fn age_nudge(&mut self, by: std::time::Duration) {
+    /// Test hook: the last arrow step is `age` old, whatever the machine took for the steps since.
+    pub fn set_nudge_age(&mut self, age: std::time::Duration) {
         if let Some(n) = self.nudged.as_mut() {
-            n.3 = n.3.checked_sub(by).unwrap_or(n.3);
+            let now = Instant::now();
+            n.3 = now.checked_sub(age).unwrap_or(now);
         }
     }
 

@@ -89,7 +89,7 @@ fn wait_idle(w: &mut Workspace) {
     let t = Instant::now();
     while w.ai_busy() {
         w.poll_ai();
-        assert!(t.elapsed() < Duration::from_secs(20), "die Antwort kam nicht");
+        assert!(t.elapsed() < super::ANSWER_TIMEOUT, "die Antwort kam nicht");
         std::thread::sleep(Duration::from_millis(10));
     }
     w.poll_ai();

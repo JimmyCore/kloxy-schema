@@ -76,7 +76,7 @@ fn wait_idle(w: &mut Workspace) {
         if !w.ai_busy() {
             break;
         }
-        assert!(t.elapsed() < Duration::from_secs(20), "die Antwort kam nicht");
+        assert!(t.elapsed() < super::ANSWER_TIMEOUT, "die Antwort kam nicht");
         std::thread::sleep(Duration::from_millis(10));
     }
 }
@@ -103,7 +103,7 @@ fn the_lead_waits_for_its_sub_tasks_and_gets_their_reports() {
     let t = Instant::now();
     while !matches!(sess(&w, lead).card, Some(Card::Children { .. })) {
         w.poll_ai();
-        assert!(t.elapsed() < Duration::from_secs(20));
+        assert!(t.elapsed() < super::ANSWER_TIMEOUT);
         std::thread::sleep(Duration::from_millis(10));
     }
     let Some(Card::Children { children, .. }) = sess(&w, lead).card.clone() else { unreachable!() };
@@ -218,7 +218,7 @@ fn waiting_for_sub_tasks_does_not_survive_a_restart() {
     let t = Instant::now();
     while !matches!(sess(&w, lead).card, Some(Card::Children { .. })) {
         w.poll_ai();
-        assert!(t.elapsed() < Duration::from_secs(20));
+        assert!(t.elapsed() < super::ANSWER_TIMEOUT);
         std::thread::sleep(Duration::from_millis(10));
     }
     w.ai_persist();

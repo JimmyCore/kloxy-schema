@@ -90,7 +90,7 @@ fn wait_idle(w: &mut Workspace) {
     let t = Instant::now();
     while w.ai_busy() {
         w.poll_ai();
-        assert!(t.elapsed() < Duration::from_secs(20), "die Antwort kam nicht");
+        assert!(t.elapsed() < super::ANSWER_TIMEOUT, "die Antwort kam nicht");
         std::thread::sleep(Duration::from_millis(10));
     }
     w.poll_ai();
@@ -239,7 +239,7 @@ fn messages_sent_while_working_wait_in_the_queue() {
     let t = Instant::now();
     while sess(&w, sid).msgs.iter().filter(|m| m.who == Who::Agent).count() < 2 {
         w.poll_ai();
-        assert!(t.elapsed() < Duration::from_secs(20));
+        assert!(t.elapsed() < super::ANSWER_TIMEOUT);
         std::thread::sleep(Duration::from_millis(10));
     }
     assert!(sess(&w, sid).queue.is_empty());

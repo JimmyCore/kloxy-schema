@@ -21,9 +21,9 @@ fn guard(tag: &str) -> (Guard, PathBuf) {
     (g, dir)
 }
 
-/// Arbeitskopie von Schema_A3 (fremd: diese Tests bildet die Mehrzweckhalle noch nicht ab, Testplan T4); als `proj` halten, beim Drop wird sie gelöscht.
-fn work_copy_a3(tag: &str) -> kxtest::Projekt {
-    kxtest::Projekt::schema_a3(&format!("settings-{tag}"))
+/// Arbeitskopie der Mehrzweckhalle Nord; als `proj` halten, beim Drop wird sie gelöscht.
+fn work_copy(tag: &str) -> kxtest::Projekt {
+    kxtest::Projekt::mehrzweckhalle(&format!("settings-{tag}"))
 }
 
 fn ev(kind: &str, page: i64, x: f64, y: f64) -> InputEv {
@@ -159,20 +159,20 @@ fn app_settings_command_works_without_a_schema() {
 #[test]
 fn grid_width_from_the_settings_rules_the_snapping() {
     let (_g, _dir) = guard("grid");
-    let proj = work_copy_a3("settings-grid");
+    let proj = work_copy("settings-grid");
     let mut w = Workspace::open(proj.path());
     assert!(exec(&mut w, "tool.line").ok);
     assert!(exec(&mut w, "view.track").ok, "Fang-Spur aus: nur das Raster zählt");
-    let zero = w.session.as_ref().unwrap().doc(12).unwrap().header().zero;
+    let zero = w.session.as_ref().unwrap().doc(102).unwrap().header().zero;
     let pure = |p: [f64; 2], g: f64| [zero[0] + ((p[0] - zero[0]) / g).round() * g, zero[1] + ((p[1] - zero[1]) / g).round() * g];
     // eine Stelle, an der nichts ausser dem Raster fängt (Anschlüsse und Leitungsenden liegen weit weg)
     let mut spot = None;
     'scan: for ix in 0..40 {
         for iy in 0..30 {
             let raw = [103.0 + ix as f64 * 37.0, 53.0 + iy as f64 * 41.0];
-            if w.input(ev("move", 12, raw[0], raw[1])).snap == Some(pure(raw, 10.0)) {
+            if w.input(ev("move", 102, raw[0], raw[1])).snap == Some(pure(raw, 10.0)) {
                 settings::update(&serde_json::json!({ "sheet": { "grid": 25.0 } })).unwrap();
-                let s25 = w.input(ev("move", 12, raw[0], raw[1])).snap;
+                let s25 = w.input(ev("move", 102, raw[0], raw[1])).snap;
                 settings::update(&serde_json::json!({ "sheet": { "grid": 0.0 } })).unwrap();
                 if s25 == Some(pure(raw, 25.0)) && pure(raw, 25.0) != pure(raw, 10.0) {
                     spot = Some(raw);
@@ -183,30 +183,30 @@ fn grid_width_from_the_settings_rules_the_snapping() {
     }
     let raw = spot.expect("freie Stelle auf dem Blatt");
     // Vorgabe: das Raster des Blatts (10)
-    assert_eq!(w.input(ev("move", 12, raw[0], raw[1])).snap, Some(pure(raw, 10.0)));
+    assert_eq!(w.input(ev("move", 102, raw[0], raw[1])).snap, Some(pure(raw, 10.0)));
     // gewählte Rasterweite
     settings::update(&serde_json::json!({ "sheet": { "grid": 25.0 } })).unwrap();
-    assert_eq!(w.input(ev("move", 12, raw[0], raw[1])).snap, Some(pure(raw, 25.0)));
+    assert_eq!(w.input(ev("move", 102, raw[0], raw[1])).snap, Some(pure(raw, 25.0)));
     // und die Leitung folgt ihr
-    w.input(ev("down", 12, raw[0], raw[1]));
-    let r = w.input(ev("down", 12, raw[0] + 200.0, raw[1]));
+    w.input(ev("down", 102, raw[0], raw[1]));
+    let r = w.input(ev("down", 102, raw[0] + 200.0, raw[1]));
     assert!(r.committed.is_some());
-    let line = w.session.as_ref().unwrap().doc(12).unwrap().objects.iter().rev().find(|o| o.raw_kind() == "Line").and_then(|o| o.raw_nums("line")).unwrap();
+    let line = w.session.as_ref().unwrap().doc(102).unwrap().objects.iter().rev().find(|o| o.raw_kind() == "Line").and_then(|o| o.raw_nums("line")).unwrap();
     assert_eq!([line[0], line[1]], pure(raw, 25.0));
     // zurück auf das Raster des Blatts
     settings::update(&serde_json::json!({ "sheet": { "grid": 0.0 } })).unwrap();
-    assert_eq!(w.input(ev("move", 12, raw[0], raw[1])).snap, Some(pure(raw, 10.0)));
+    assert_eq!(w.input(ev("move", 102, raw[0], raw[1])).snap, Some(pure(raw, 10.0)));
 }
 
 #[test]
 fn snapping_to_device_pins_can_be_switched_off() {
     let (_g, _dir) = guard("pins");
-    let proj = work_copy_a3("settings-pins");
+    let proj = work_copy("settings-pins");
     let mut w = Workspace::open(proj.path());
     assert!(exec(&mut w, "tool.line").ok);
     assert!(exec(&mut w, "view.track").ok);
     let pins: Vec<[f64; 2]> =
-        w.session.as_ref().unwrap().doc(12).unwrap().objects.iter().filter(|o| o.raw_kind() == "sAns").filter_map(|o| o.raw_nums("pt").filter(|v| v.len() >= 2).map(|v| [v[0], v[1]])).collect();
+        w.session.as_ref().unwrap().doc(102).unwrap().objects.iter().filter(|o| o.raw_kind() == "sAns").filter_map(|o| o.raw_nums("pt").filter(|v| v.len() >= 2).map(|v| [v[0], v[1]])).collect();
     assert!(!pins.is_empty());
     // ein Raster, das nicht auf den Anschlüssen liegt (7 pt), damit „aus“ etwas anderes ergibt als der Anschluss
     settings::update(&serde_json::json!({ "sheet": { "grid": 7.0 } })).unwrap();
@@ -215,9 +215,9 @@ fn snapping_to_device_pins_can_be_switched_off() {
     for p in pins {
         let raw = [p[0] + 2.5, p[1] + 2.5];
         settings::update(&serde_json::json!({ "sheet": { "pin_snap": true } })).unwrap();
-        let on = w.input(ev("move", 12, raw[0], raw[1])).snap;
+        let on = w.input(ev("move", 102, raw[0], raw[1])).snap;
         settings::update(&serde_json::json!({ "sheet": { "pin_snap": false } })).unwrap();
-        let off = w.input(ev("move", 12, raw[0], raw[1])).snap;
+        let off = w.input(ev("move", 102, raw[0], raw[1])).snap;
         if on == Some(p) && off != on {
             found = Some((p, raw, off));
             break;
@@ -226,7 +226,7 @@ fn snapping_to_device_pins_can_be_switched_off() {
     let (p, raw, off) = found.expect("ein Anschluss, der nur als Anschluss fängt");
     assert_ne!(off, Some(p), "aus: der Zeiger rastet nicht mehr am Anschluss ein");
     settings::update(&serde_json::json!({ "sheet": { "pin_snap": true } })).unwrap();
-    assert_eq!(w.input(ev("move", 12, raw[0], raw[1])).snap, Some(p));
+    assert_eq!(w.input(ev("move", 102, raw[0], raw[1])).snap, Some(p));
 }
 
 #[test]
@@ -263,26 +263,31 @@ fn pasted_devices_keep_their_tag_when_new_tags_are_switched_off() {
 }
 
 /// Zwei Leitungen als T: die zweite endet in der Mitte der ersten. Ergebnis: Zahl der neuen Verbindungspunkte.
-fn t_junction_a3(tag: &str) -> usize {
-    let proj = work_copy_a3(tag);
+fn t_junction(tag: &str) -> usize {
+    let proj = work_copy(tag);
     let mut w = Workspace::open(proj.path());
-    let p0 = count_kind(&w, 12, "Point");
+    let p0 = count_kind(&w, 102, "Point");
     assert!(exec(&mut w, "tool.line").ok);
-    w.input(ev("down", 12, 120.0, 80.0));
-    assert!(w.input(ev("down", 12, 200.0, 80.0)).committed.is_some());
-    w.input(ev("cancel", 12, 0.0, 0.0));
-    w.input(ev("down", 12, 160.0, 130.0));
-    assert!(w.input(ev("down", 12, 160.0, 80.0)).committed.is_some());
-    w.input(ev("cancel", 12, 0.0, 0.0));
-    count_kind(&w, 12, "Point") - p0
+    w.input(ev("down", 102, 120.0, 80.0));
+    assert!(w.input(ev("down", 102, 200.0, 80.0)).committed.is_some());
+    w.input(ev("cancel", 102, 0.0, 0.0));
+    w.input(ev("down", 102, 160.0, 130.0));
+    assert!(w.input(ev("down", 102, 160.0, 80.0)).committed.is_some());
+    w.input(ev("cancel", 102, 0.0, 0.0));
+    count_kind(&w, 102, "Point") - p0
+}
+
+/// Fremd (Schema_A3): für die Tests, die die Mehrzweckhalle noch nicht abbildet (Testplan T4).
+fn work_copy_a3(tag: &str) -> kxtest::Projekt {
+    kxtest::Projekt::schema_a3(&format!("settings-{tag}"))
 }
 
 #[test]
 fn junction_dots_are_set_automatically_unless_switched_off() {
     let (_g, _dir) = guard("dots");
-    assert_eq!(t_junction_a3("settings-dots-on"), 1, "Vorgabe: ein Verbindungspunkt am T");
+    assert_eq!(t_junction("settings-dots-on"), 1, "Vorgabe: ein Verbindungspunkt am T");
     settings::update(&serde_json::json!({ "sheet": { "auto_dots": false } })).unwrap();
-    assert_eq!(t_junction_a3("settings-dots-off"), 0, "ausgeschaltet: kein Punkt");
+    assert_eq!(t_junction("settings-dots-off"), 0, "ausgeschaltet: kein Punkt");
 }
 
 #[test]
@@ -360,9 +365,9 @@ fn dot_on_wire(w: &Workspace, page: i64) -> Option<([f64; 2], usize, usize)> {
 #[test]
 fn rubber_band_around_a_dot_leaves_the_wire_alone() {
     let (_g, _dir) = guard("rubber");
-    let proj = work_copy_a3("settings-rubber");
+    let proj = work_copy("settings-rubber");
     let mut w = Workspace::open(proj.path());
-    let (page, (p, wire, dot)) = [12, 11, 13, 14, 10].into_iter().find_map(|pg| dot_on_wire(&w, pg).map(|d| (pg, d))).expect("ein Punkt auf einer Leitung im Beispiel");
+    let (page, (p, wire, dot)) = [101, 102, 103, 104, 105].into_iter().find_map(|pg| dot_on_wire(&w, pg).map(|d| (pg, d))).expect("ein Punkt auf einer Leitung im Beispiel");
     let band = |w: &mut Workspace, from: f64, to: f64| {
         w.input(ev("down", page, p[0] + from, p[1] - 8.0));
         w.input(ev("move", page, p[0] + to, p[1] + 8.0));

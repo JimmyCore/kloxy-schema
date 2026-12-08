@@ -4,11 +4,24 @@
 use mscore::cabinet::{CabinetOverview, MoveReq};
 use mscore::{exec_arg, Workspace};
 
-/// Arbeitskopie von Schema_A3 (fremd: diese Tests bildet die Mehrzweckhalle noch nicht ab, Testplan T4); als `proj` halten, beim Drop wird sie gelöscht.
+/// Arbeitskopie der Mehrzweckhalle Nord; als `proj` halten, beim Drop wird sie gelöscht.
+fn work_copy(tag: &str) -> kxtest::Projekt {
+    kxtest::Projekt::mehrzweckhalle(&format!("cabinet-{tag}"))
+}
+
+fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
+    let proj = work_copy(tag);
+    let w = Workspace::open(proj.path());
+    assert!(w.is_open(), "{:?}", w.error);
+    (w, proj)
+}
+
+/// Fremd (Schema_A3): für die Tests, die die Mehrzweckhalle noch nicht abbildet (Testplan T4).
 fn work_copy_a3(tag: &str) -> kxtest::Projekt {
     kxtest::Projekt::schema_a3(&format!("cabinet-{tag}"))
 }
 
+/// Fremd (Schema_A3): für die Tests, die die Mehrzweckhalle noch nicht abbildet (Testplan T4).
 fn open_a3(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = work_copy_a3(tag);
     let w = Workspace::open(proj.path());
@@ -160,7 +173,7 @@ fn update_adds_nothing_twice_and_new_view_needs_a_known_housing() {
 
 #[test]
 fn a_new_cabinet_view_is_created_in_one_step() {
-    let (mut w, _p) = open_a3("new");
+    let (mut w, _p) = open("new");
     let housings = w.cabinet_housings();
     let Some(h) = housings.first().cloned() else { return };
     let pages_before = w.session.as_ref().unwrap().page_list().len();

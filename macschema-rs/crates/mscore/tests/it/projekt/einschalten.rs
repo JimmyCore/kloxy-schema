@@ -2,11 +2,24 @@
 
 use mscore::{exec, exec_arg, Workspace};
 
-/// Arbeitskopie von Schema_A3 (fremd: diese Tests bildet die Mehrzweckhalle noch nicht ab, Testplan T4); als `proj` halten, beim Drop wird sie gelöscht.
+/// Arbeitskopie der Mehrzweckhalle Nord; als `proj` halten, beim Drop wird sie gelöscht.
+fn work_copy(tag: &str) -> kxtest::Projekt {
+    kxtest::Projekt::mehrzweckhalle(&format!("sim-{tag}"))
+}
+
+fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
+    let proj = work_copy(tag);
+    let w = Workspace::open(proj.path());
+    assert!(w.is_open(), "{:?}", w.error);
+    (w, proj)
+}
+
+/// Fremd (Schema_A3): für die Tests, die die Mehrzweckhalle noch nicht abbildet (Testplan T4).
 fn work_copy_a3(tag: &str) -> kxtest::Projekt {
     kxtest::Projekt::schema_a3(&format!("sim-{tag}"))
 }
 
+/// Fremd (Schema_A3): für die Tests, die die Mehrzweckhalle noch nicht abbildet (Testplan T4).
 fn open_a3(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = work_copy_a3(tag);
     let w = Workspace::open(proj.path());
@@ -14,23 +27,29 @@ fn open_a3(tag: &str) -> (Workspace, kxtest::Projekt) {
     (w, proj)
 }
 
-const ELEKTRO: [i64; 5] = [10, 11, 12, 13, 15];
+const ELEKTRO: [i64; 5] = [101, 102, 103, 104, 105];
+/// Die Elektro-Blätter von Schema_A3 (für den Test, der noch dort läuft).
+const ELEKTRO_A3: [i64; 5] = [10, 11, 12, 13, 15];
 
 fn live_groups(v: &mscore::sim::SimView) -> usize {
     v.pages.iter().flat_map(|p| p.wires.iter()).filter(|g| !g.live.is_empty()).count()
 }
 
 fn devices(w: &mut Workspace) -> Vec<mscore::sim::SimDevice> {
+    devices_on(w, &ELEKTRO)
+}
+
+fn devices_on(w: &mut Workspace, pages: &[i64]) -> Vec<mscore::sim::SimDevice> {
     let mut v = Vec::new();
-    for p in ELEKTRO {
-        v.extend(w.sim_devices(p, None).unwrap());
+    for p in pages {
+        v.extend(w.sim_devices(*p, None).unwrap());
     }
     v
 }
 
 #[test]
 fn switching_on_colours_wires_by_potential() {
-    let (mut w, _p) = open_a3("colour");
+    let (mut w, _p) = open("colour");
     // aus: nichts zu färben
     let v = w.sim_view().unwrap();
     assert!(!v.on && v.pages.is_empty());
@@ -59,7 +78,7 @@ fn switching_on_colours_wires_by_potential() {
 
 #[test]
 fn operating_devices_changes_the_potentials_and_reset_restores_them() {
-    let (mut w, _p) = open_a3("operate");
+    let (mut w, _p) = open("operate");
     w.sim_set(true).unwrap();
     let idle = w.sim_view().unwrap();
     let devs = devices(&mut w);
@@ -108,7 +127,7 @@ fn forced_contacts_and_selector_switch_and_coils() {
         assert!(r.handled && r.message.contains(&format!("Stellung {want}")), "{}", r.message);
     }
     // eine Spule bedient man nicht: sie folgt dem Stromkreis
-    let devs = devices(&mut w);
+    let devs = devices_on(&mut w, &ELEKTRO_A3);
     let coil = devs.iter().find(|d| d.kind == "spule").expect("eine Spule");
     let r = w.sim_operate(coil.sym, coil.page, false).unwrap();
     assert!(r.handled && r.message.contains("folgen dem Stromkreis"), "{}", r.message);
@@ -116,9 +135,9 @@ fn forced_contacts_and_selector_switch_and_coils() {
 
 #[test]
 fn pointer_click_operates_a_device_or_shows_the_potential_over_all_sheets() {
-    let (mut w, _p) = open_a3("pointer");
+    let (mut w, _p) = open("pointer");
     // ausgeschaltet: ein Klick tut nichts
-    let r = w.sim_pointer(12, 100.0, 100.0, 5.0, false).unwrap();
+    let r = w.sim_pointer(102, 100.0, 100.0, 5.0, false).unwrap();
     assert!(!r.handled);
     w.sim_set(true).unwrap();
     // eine Leitung, die über mehrere Blätter geht (die Netzschiene)
@@ -196,22 +215,22 @@ fn pointer_click_operates_a_device_or_shows_the_potential_over_all_sheets() {
 
 #[test]
 fn area_of_the_selection_lists_the_devices_inside() {
-    let (mut w, _p) = open_a3("area");
+    let (mut w, _p) = open("area");
     // ohne Auswahl kein Bereich
     assert!(w.sim_area_of_selection().is_none());
     w.sim_set(true).unwrap();
-    let all = w.sim_devices(12, None).unwrap();
+    let all = w.sim_devices(102, None).unwrap();
     assert!(!all.is_empty());
     // alles wählen: der Bereich deckt das Blatt ab
-    w.set_view_page(12);
+    w.set_view_page(102);
     assert!(exec(&mut w, "edit.selectall").ok);
     let (page, b) = w.sim_area_of_selection().expect("Bereich");
-    assert_eq!(page, 12);
+    assert_eq!(page, 102);
     assert!(b[0] < b[2] && b[1] < b[3]);
-    let inside = w.sim_devices(12, Some(b)).unwrap();
+    let inside = w.sim_devices(102, Some(b)).unwrap();
     assert_eq!(inside.len(), all.len());
     // ein winziger Bereich ohne Geräte
-    assert!(w.sim_devices(12, Some([-100.0, -100.0, -90.0, -90.0])).unwrap().is_empty());
+    assert!(w.sim_devices(102, Some([-100.0, -100.0, -90.0, -90.0])).unwrap().is_empty());
     // Zeitrelais (falls vorhanden) lassen sich ablaufen lassen
     let timers = w.sim_timers().unwrap();
     for t in &timers {
@@ -221,7 +240,7 @@ fn area_of_the_selection_lists_the_devices_inside() {
 
 #[test]
 fn commands_toggle_the_simulation_and_the_view_follows_edits() {
-    let (mut w, _p) = open_a3("cmds");
+    let (mut w, _p) = open("cmds");
     let r = exec(&mut w, "sim.toggle");
     assert!(r.ok && w.sim_on(), "{}", r.message);
     let r = exec_arg(&mut w, "sim.toggle", Some("ein"));
@@ -231,15 +250,15 @@ fn commands_toggle_the_simulation_and_the_view_follows_edits() {
     exec(&mut w, "sim.toggle");
     // eine Änderung am Schema (Leitung gelöscht): die Färbung folgt dem neuen Stand
     let v0 = w.sim_view().unwrap();
-    let wire = v0.pages.iter().find(|p| p.page == 12).and_then(|p| p.wires.iter().find(|g| !g.live.is_empty())).and_then(|g| g.objs.first().copied()).unwrap();
-    w.select_ids(12, vec![wire]);
+    let wire = v0.pages.iter().find(|p| p.page == 102).and_then(|p| p.wires.iter().find(|g| !g.live.is_empty())).and_then(|g| g.objs.first().copied()).unwrap();
+    w.select_ids(102, vec![wire]);
     assert!(exec(&mut w, "mod.delete").ok);
     let v1 = w.sim_view().unwrap();
     assert_eq!(v1.gen, w.gen);
     assert!(v1.gen > v0.gen);
     assert_ne!(
-        v0.pages.iter().find(|p| p.page == 12).map(|p| p.wires.iter().map(|g| g.objs.len()).sum::<usize>()),
-        v1.pages.iter().find(|p| p.page == 12).map(|p| p.wires.iter().map(|g| g.objs.len()).sum::<usize>())
+        v0.pages.iter().find(|p| p.page == 102).map(|p| p.wires.iter().map(|g| g.objs.len()).sum::<usize>()),
+        v1.pages.iter().find(|p| p.page == 102).map(|p| p.wires.iter().map(|g| g.objs.len()).sum::<usize>())
     );
     // rückgängig: wie vorher
     assert!(exec(&mut w, "edit.undo").ok);

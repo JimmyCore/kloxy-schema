@@ -3,10 +3,10 @@
 
 use mscore::{exec, exec_arg, InputEv, Workspace};
 use msformat::draw::P;
-const PAGE: i64 = 12;
+const PAGE: i64 = 102;
 const FAR: P = [6000.0, 6000.0];
-fn open_a3(tag: &str) -> (Workspace, kxtest::Projekt) {
-    let proj = kxtest::Projekt::schema_a3(&format!("zeichnen-{tag}"));
+fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
+    let proj = kxtest::Projekt::mehrzweckhalle(&format!("zeichnen-{tag}"));
     let mut w = Workspace::open(proj.path());
     big_page(&mut w, PAGE);
     (w, proj)
@@ -69,7 +69,7 @@ fn symb_count(w: &Workspace) -> usize {
 /// P1: Abzweig auf einem Stich: der Stich gleitet, der Abzweig bleibt am alten Ort hängen
 #[test]
 fn p1_branch_on_slid_stub() {
-    let (mut w, _p) = open_a3("p1");
+    let (mut w, _p) = open("p1");
     let _a = put_line(&mut w, [6000.0, 6004.0], [6400.0, 6004.0]);
     let _b = put_line(&mut w, [6200.0, 6004.0], [6200.0, 6204.0]);
     let m1 = put_line(&mut w, [6200.0, 6204.0], [6100.0, 6204.0]);
@@ -91,7 +91,7 @@ fn p1_branch_on_slid_stub() {
 /// P4: Schiene selbst wird neu gelegt (ihr Ende hängt an etwas Bewegtem), der Stich gleitet auf der alten Lage
 #[test]
 fn p4_rail_rerouted_and_stub() {
-    let (mut w, _p) = open_a3("p4");
+    let (mut w, _p) = open("p4");
     let _a = put_line(&mut w, [6000.0, 6004.0], [6100.0, 6004.0]);
     let m0 = put_line(&mut w, [6100.0, 6004.0], [6100.0, 5904.0]);
     let _b = put_line(&mut w, [6050.0, 6004.0], [6050.0, 6104.0]);
@@ -106,7 +106,7 @@ fn p4_rail_rerouted_and_stub() {
 /// P2: Anschluss auf Anschluss, dazu eine Leitung am selben Punkt: Gerät wegziehen
 #[test]
 fn p2_pin_on_pin_with_wire() {
-    let (mut w, _p) = open_a3("p2");
+    let (mut w, _p) = open("p2");
     start_place(&mut w, "schliesser");
     w.input(ev("move", FAR[0], FAR[1]));
     w.input(ev("down", FAR[0], FAR[1]));
@@ -133,7 +133,7 @@ fn p2_pin_on_pin_with_wire() {
 /// P3: gesetzt, R gedrückt, an derselben Stelle klicken
 #[test]
 fn p3_rotate_then_click_same_spot() {
-    let (mut w, _p) = open_a3("p3");
+    let (mut w, _p) = open("p3");
     start_place(&mut w, "schliesser");
     let n0 = symb_count(&w);
     w.input(ev("move", FAR[0], FAR[1]));
@@ -149,7 +149,7 @@ fn p3_rotate_then_click_same_spot() {
 /// P5: gemischte Auswahl (Gerät + ein Stück eines Zugs), Klick auf das gewählte Stück zum Ziehen
 #[test]
 fn p5_click_on_partly_selected_chain_keeps_selection() {
-    let (mut w, _p) = open_a3("p5");
+    let (mut w, _p) = open("p5");
     start_place(&mut w, "schliesser");
     w.input(ev("move", FAR[0], FAR[1]));
     w.input(ev("down", FAR[0], FAR[1]));
@@ -170,7 +170,7 @@ fn p5_click_on_partly_selected_chain_keeps_selection() {
 /// P6: Kreuzung mit Punkt: Klick genau auf den Punkt und ziehen
 #[test]
 fn p6_drag_on_junction_dot() {
-    let (mut w, _p) = open_a3("p6");
+    let (mut w, _p) = open("p6");
     exec(&mut w, "tool.line");
     // waagrechte Leitung, dann eine senkrechte, die mitten darauf beginnt (Punkt kommt)
     let y = 6004.0;
@@ -201,7 +201,7 @@ fn p6_drag_on_junction_dot() {
 /// P7: Knick ziehen (zwei Leitungen), eine Rasterzeile quer, tol 5
 #[test]
 fn p7_corner_drag_one_grid_line() {
-    let (mut w, _p) = open_a3("p7");
+    let (mut w, _p) = open("p7");
     let t = 5.0;
     let evt = |k: &str, x: f64, y: f64| InputEv { tol: t, ..ev(k, x, y) };
     put_line(&mut w, [5800.0, 6104.0], [5900.0, 6104.0]);
@@ -221,7 +221,7 @@ fn p7_corner_drag_one_grid_line() {
 /// P8: Hover auf einem Stich, der mitten auf einer Schiene endet (T ohne Punkt)
 #[test]
 fn p8_hover_t_without_dot() {
-    let (mut w, _p) = open_a3("p8");
+    let (mut w, _p) = open("p8");
     put_line(&mut w, [6000.0, 6004.0], [6200.0, 6004.0]);
     put_line(&mut w, [6100.0, 6004.0], [6100.0, 6104.0]);
     let out = w.input(ev("move", 6100.0, 6054.0));
@@ -231,7 +231,7 @@ fn p8_hover_t_without_dot() {
 /// P9: Stich quer über die Schiene hinaus verschieben (Nulllänge)
 #[test]
 fn p9_slide_zero_length() {
-    let (mut w, _p) = open_a3("p9");
+    let (mut w, _p) = open("p9");
     put_line(&mut w, [6000.0, 6004.0], [6200.0, 6004.0]);
     put_line(&mut w, [6100.0, 6004.0], [6100.0, 6104.0]);
     let m = put_line(&mut w, [6100.0, 6104.0], [6150.0, 6104.0]);
@@ -246,7 +246,7 @@ fn p9_slide_zero_length() {
 /// P10: Einbinden mit Abzweig zwischen den Anschlüssen: die Leitung bleibt ganz, das Gerät sitzt darauf
 #[test]
 fn p10_keep_bridges_device() {
-    let (mut w, _p) = open_a3("p10");
+    let (mut w, _p) = open("p10");
     start_place(&mut w, "schliesser");
     let plan = w.input(ev("move", FAR[0], FAR[1])).place_plan.unwrap();
     let ps: Vec<P> = plan.pins.iter().map(|p| p.p).collect();
@@ -283,7 +283,7 @@ fn p10_keep_bridges_device() {
 /// (auto.accept) zieht ihn mit Verbindungspunkt.
 #[test]
 fn connect_all_proposes_a_branch_to_the_rail() {
-    let (mut w, _p) = open_a3("connectall");
+    let (mut w, _p) = open("connectall");
     start_place(&mut w, "schliesser");
     let n0 = count(&w);
     w.input(InputEv { alt: true, ..ev("down", FAR[0], FAR[1]) });
@@ -312,7 +312,7 @@ fn connect_all_proposes_a_branch_to_the_rail() {
 /// ist damit verbunden; gezeichnet wird sie über der Leitung, auch wenn die Leitung später kommt (die Füllung deckt sie ab).
 #[test]
 fn terminal_tool_sits_in_the_wire_and_covers_it() {
-    let (mut w, _p) = open_a3("termbind");
+    let (mut w, _p) = open("termbind");
     let r = exec(&mut w, "tool.terminal");
     assert!(r.ok, "{}", r.message);
     let x = FAR[0];
@@ -336,7 +336,7 @@ fn terminal_tool_sits_in_the_wire_and_covers_it() {
 #[test]
 #[ignore]
 fn probe_terminal_symbol_prims() {
-    let (mut w, _p) = open_a3("termprobe");
+    let (mut w, _p) = open("termprobe");
     for id in ["ETX001", "ETX002"] {
         if let Some(info) = w.book.find(id) {
             let sym = w.book.symbol(&info.path).unwrap();
@@ -351,7 +351,7 @@ fn probe_terminal_symbol_prims() {
 #[test]
 #[ignore]
 fn probe_term_plan() {
-    let (mut w, _p) = open_a3("termplanprobe");
+    let (mut w, _p) = open("termplanprobe");
     let r = mscore::terms::term_plan(&mut w, None);
     eprintln!("term.plan: {} changed {:?}", r.message, r.changed);
 }
@@ -359,7 +359,7 @@ fn probe_term_plan() {
 /// Schriftfeld: Hover über ein Feld (Projekt, Blatttitel …) zeigt es mit Namen und Wert, ein Klick öffnet die passende Angabe.
 #[test]
 fn title_block_fields_show_and_open_their_dialog() {
-    let (mut w, _p) = open_a3("formfields");
+    let (mut w, _p) = open("formfields");
     let doc = w.session.as_ref().unwrap().doc(PAGE).unwrap();
     let find = |key: &str| doc.objects.iter().position(|o| o.raw_kind().starts_with("Feld") && o.raw_get("kind").is_some_and(|k| k.trim() == key)).expect(key);
     let (pro, tit) = (find("Pro_1"), find("Pge_tit_0"));
@@ -385,10 +385,10 @@ fn title_block_fields_show_and_open_their_dialog() {
     }
 }
 
-/// Schriftfeld direkt ändern: das Datum (Erstellt am) des Blatts und ein freies Feld wie „Gepr.“ (auf allen Blättern).
+/// Schriftfeld direkt ändern (Formular der Mehrzweckhalle: Datum mit vierstelligem Jahr): das Datum (Erstellt am) des Blatts und ein freies Feld wie „Gepr.“ (auf allen Blättern).
 #[test]
 fn title_block_date_and_free_field_can_be_changed() {
-    let (mut w, _p) = open_a3("formedit");
+    let (mut w, _p) = open("formedit");
     let field = |w: &Workspace, page: i64, key: &str| {
         let doc = w.session.as_ref().unwrap().doc(page).unwrap();
         doc.objects
@@ -398,22 +398,22 @@ fn title_block_date_and_free_field_can_be_changed() {
             .collect::<Vec<_>>()
     };
     // Datum: Klick auf das Feld meldet es als änderbar
-    let (r, _) = field(&w, PAGE, "Pge_cre_dd.MM.yy")[0].clone();
+    let (r, _) = field(&w, PAGE, "Pge_cre_dd.MM.yyyy")[0].clone();
     let c = [r[0] + r[2] / 2.0, r[1] + r[3] / 2.0];
     w.input(ev("down", c[0], c[1]));
     let up = w.input(ev("up", c[0], c[1]));
     let f = up.edit_field.expect("Datum lässt sich direkt ändern");
     assert!(f.key.starts_with("Pge_cre"));
-    let res = mscore::exec_arg(&mut w, "form.field", Some(&format!("blatt={PAGE};feld={};wert=01.02.25", f.key)));
+    let res = mscore::exec_arg(&mut w, "form.field", Some(&format!("blatt={PAGE};feld={};wert=01.02.2025", f.key)));
     assert!(res.ok, "{}", res.message);
-    assert_eq!(field(&w, PAGE, "Pge_cre_dd.MM.yy")[0].1, "01.02.25");
+    assert_eq!(field(&w, PAGE, "Pge_cre_dd.MM.yyyy")[0].1, "01.02.2025");
     assert!(!mscore::exec_arg(&mut w, "form.field", Some(&format!("blatt={PAGE};feld={};wert=gestern", f.key))).ok, "kein Datum: Fehler");
     // freies Feld (Kennung 0): alle Blätter mit diesem Feld bekommen den Wert
     let free = field(&w, PAGE, "0");
     let (fr, _) = free.iter().find(|(_, t)| t.trim().is_empty()).cloned().expect("ein leeres freies Feld (z. B. Gepr.)");
     let res = mscore::exec_arg(&mut w, "form.field", Some(&format!("blatt={PAGE};feld=0;rect={},{},{},{};wert=AW", fr[0], fr[1], fr[2], fr[3])));
     assert!(res.ok, "{}", res.message);
-    for pg in [10, 11, 12] {
+    for pg in [101, 102, 103] {
         assert!(field(&w, pg, "0").iter().any(|(r, t)| (r[0] - fr[0]).abs() < 0.6 && (r[1] - fr[1]).abs() < 0.6 && t == "AW"), "Blatt {pg}");
     }
     assert!(mscore::exec(&mut w, "edit.undo").ok);

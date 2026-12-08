@@ -5,7 +5,12 @@ use mscore::{exec, InputEv, Tool, Workspace};
 use msformat::draw::Prim;
 use std::path::Path;
 
-/// Arbeitskopie von Schema_A3 (fremd: diese Tests bildet die Mehrzweckhalle noch nicht ab, Testplan T4); als `proj` halten, beim Drop wird sie gelöscht.
+/// Arbeitskopie der Mehrzweckhalle Nord; als `proj` halten, beim Drop wird sie gelöscht.
+fn work_copy(tag: &str) -> kxtest::Projekt {
+    kxtest::Projekt::mehrzweckhalle(&format!("workspace-{tag}"))
+}
+
+/// Fremd (Schema_A3): für die Tests, die die Mehrzweckhalle noch nicht abbildet (Testplan T4).
 fn work_copy_a3(tag: &str) -> kxtest::Projekt {
     kxtest::Projekt::schema_a3(&format!("workspace-{tag}"))
 }
@@ -61,21 +66,21 @@ fn opens_with_page_kinds() {
 
 #[test]
 fn click_selects_and_shift_adds() {
-    let proj = work_copy_a3("click");
+    let proj = work_copy("click");
     let mut w = Workspace::open(proj.path());
-    let p = device_point(&mut w, 12);
-    w.input(ev("down", 12, p[0], p[1]));
-    w.input(ev("up", 12, p[0], p[1]));
+    let p = device_point(&mut w, 102);
+    w.input(ev("down", 102, p[0], p[1]));
+    w.input(ev("up", 102, p[0], p[1]));
     assert!(!w.selection.is_empty());
     let first = w.sel();
     // Klick ins Leere (ausserhalb des Rahmens) räumt die Auswahl auf
-    w.input(ev("down", 12, 2.0, 2.0));
-    w.input(ev("up", 12, 2.0, 2.0));
+    w.input(ev("down", 102, 2.0, 2.0));
+    w.input(ev("up", 102, 2.0, 2.0));
     assert!(w.selection.is_empty());
     // Umschalt-Klick fügt hinzu
-    w.input(ev("down", 12, p[0], p[1]));
-    w.input(ev("up", 12, p[0], p[1]));
-    let mut s = ev("down", 12, p[0], p[1]);
+    w.input(ev("down", 102, p[0], p[1]));
+    w.input(ev("up", 102, p[0], p[1]));
+    let mut s = ev("down", 102, p[0], p[1]);
     s.shift = true;
     w.input(s);
     assert!(w.sel().iter().all(|i| !first.contains(i)) || w.selection.is_empty(), "Umschalt auf Gewähltes nimmt es weg");
@@ -83,122 +88,122 @@ fn click_selects_and_shift_adds() {
 
 #[test]
 fn rubber_band_window_and_crossing_skip_the_form() {
-    let proj = work_copy_a3("rubber");
+    let proj = work_copy("rubber");
     let mut w = Workspace::open(proj.path());
     // von links nach rechts über das ganze Blatt: alles Umschlossene, aber nicht das gesperrte Formular
-    w.input(ev("down", 12, 1.0, 1.0));
-    w.input(ev("move", 12, 1600.0, 1100.0));
-    let out = w.input(ev("up", 12, 1600.0, 1100.0));
+    w.input(ev("down", 102, 1.0, 1.0));
+    w.input(ev("move", 102, 1600.0, 1100.0));
+    let out = w.input(ev("up", 102, 1600.0, 1100.0));
     assert!(out.selection.len() > 20, "Fensterauswahl: {}", out.selection.len());
-    let ok = w.selectable(12);
+    let ok = w.selectable(102);
     assert!(w.sel_ids().iter().all(|o| ok(*o)), "Formular darf nicht gewählt werden");
 }
 
 #[test]
 fn drag_moves_device_and_undo_restores_exactly() {
-    let proj = work_copy_a3("drag");
+    let proj = work_copy("drag");
     let mut w = Workspace::open(proj.path());
-    let before = bytes(&mut w, 12);
-    let p = device_point(&mut w, 12);
-    w.input(ev("down", 12, p[0], p[1]));
-    let mv = w.input(ev("move", 12, p[0] + 40.0, p[1] + 20.0));
+    let before = bytes(&mut w, 102);
+    let p = device_point(&mut w, 102);
+    w.input(ev("down", 102, p[0], p[1]));
+    let mv = w.input(ev("move", 102, p[0] + 40.0, p[1] + 20.0));
     assert!(mv.drag.is_some(), "Zieh-Vorschau fehlt");
-    let up = w.input(ev("up", 12, p[0] + 40.0, p[1] + 20.0));
+    let up = w.input(ev("up", 102, p[0] + 40.0, p[1] + 20.0));
     assert!(up.committed.is_some());
     assert!(w.info().dirty && w.info().can_undo);
-    let after = bytes(&mut w, 12);
+    let after = bytes(&mut w, 102);
     assert_ne!(before, after, "Blatt hat sich nicht geändert");
     assert!(exec(&mut w, "edit.undo").ok);
-    assert_eq!(bytes(&mut w, 12), before, "Rückgängig muss das Blatt wiederherstellen");
+    assert_eq!(bytes(&mut w, 102), before, "Rückgängig muss das Blatt wiederherstellen");
     assert!(exec(&mut w, "edit.redo").ok);
-    assert_eq!(bytes(&mut w, 12), after);
+    assert_eq!(bytes(&mut w, 102), after);
 }
 
 #[test]
 fn click_without_movement_changes_nothing() {
-    let proj = work_copy_a3("noop");
+    let proj = work_copy("noop");
     let mut w = Workspace::open(proj.path());
-    let p = device_point(&mut w, 12);
-    w.input(ev("down", 12, p[0], p[1]));
-    let up = w.input(ev("up", 12, p[0], p[1]));
+    let p = device_point(&mut w, 102);
+    w.input(ev("down", 102, p[0], p[1]));
+    let up = w.input(ev("up", 102, p[0], p[1]));
     assert!(up.committed.is_none());
     assert!(!w.info().can_undo, "ein Klick ist kein Rückgängig-Schritt");
 }
 
 #[test]
 fn line_tool_draws_wire_chain_and_undo_removes_it() {
-    let proj = work_copy_a3("line");
+    let proj = work_copy("line");
     let mut w = Workspace::open(proj.path());
-    let n0 = count(&w, 12);
+    let n0 = count(&w, 102);
     assert!(exec(&mut w, "tool.line").ok);
     assert_eq!(w.tool(), Tool::Line);
     // zwei Klicks in einer freien Ecke des Blatts, zweite Position schräg: 90°-Modus legt einen Knick
     let a = [120.0, 80.0];
     let b = [200.0, 140.0];
-    w.input(ev("down", 12, a[0], a[1]));
-    let mv = w.input(ev("move", 12, b[0], b[1]));
+    w.input(ev("down", 102, a[0], a[1]));
+    let mv = w.input(ev("move", 102, b[0], b[1]));
     assert_eq!(mv.preview.len(), 2, "Vorschau im 90°-Modus: zwei Stücke, ist {:?}", mv.preview);
-    let up = w.input(ev("down", 12, b[0], b[1]));
+    let up = w.input(ev("down", 102, b[0], b[1]));
     assert!(up.committed.is_some());
-    assert_eq!(count(&w, 12), n0 + 2, "zwei Leitungsstücke");
+    assert_eq!(count(&w, 102), n0 + 2, "zwei Leitungsstücke");
     // Esc beendet die Kette
-    w.input(ev("cancel", 12, 0.0, 0.0));
-    let n1 = count(&w, 12);
+    w.input(ev("cancel", 102, 0.0, 0.0));
+    let n1 = count(&w, 102);
     assert!(exec(&mut w, "edit.undo").ok);
-    assert_eq!(count(&w, 12), n0);
+    assert_eq!(count(&w, 102), n0);
     assert!(n1 > n0);
 }
 
 #[test]
 fn line_modes_change_the_route() {
-    let proj = work_copy_a3("modes");
+    let proj = work_copy("modes");
     let mut w = Workspace::open(proj.path());
     exec(&mut w, "tool.line");
-    w.input(ev("down", 12, 120.0, 80.0));
+    w.input(ev("down", 102, 120.0, 80.0));
     exec(&mut w, "linemode.frei");
-    let free = w.input(ev("move", 12, 200.0, 140.0));
+    let free = w.input(ev("move", 102, 200.0, 140.0));
     assert_eq!(free.preview.len(), 1, "Frei: eine gerade Leitung");
     exec(&mut w, "linemode.45");
-    let d45 = w.input(ev("move", 12, 200.0, 140.0));
+    let d45 = w.input(ev("move", 102, 200.0, 140.0));
     assert!(!d45.preview.is_empty());
     exec(&mut w, "linemode.90");
-    let ortho = w.input(ev("move", 12, 200.0, 140.0));
+    let ortho = w.input(ev("move", 102, 200.0, 140.0));
     assert_eq!(ortho.preview.len(), 2);
     // Tab wechselt, welche Richtung zuerst läuft
     let first = ortho.preview[0];
-    w.input(ev("flip", 12, 0.0, 0.0));
-    let flipped = w.input(ev("move", 12, 200.0, 140.0));
+    w.input(ev("flip", 102, 0.0, 0.0));
+    let flipped = w.input(ev("move", 102, 200.0, 140.0));
     assert_ne!(first, flipped.preview[0]);
 }
 
 #[test]
 fn point_tool_adds_a_point() {
-    let proj = work_copy_a3("point");
+    let proj = work_copy("point");
     let mut w = Workspace::open(proj.path());
-    let n0 = count(&w, 12);
+    let n0 = count(&w, 102);
     exec(&mut w, "tool.point");
-    let out = w.input(ev("down", 12, 150.0, 100.0));
+    let out = w.input(ev("down", 102, 150.0, 100.0));
     assert!(out.committed.is_some());
-    assert_eq!(count(&w, 12), n0 + 1);
+    assert_eq!(count(&w, 102), n0 + 1);
 }
 
 #[test]
 fn delete_and_copy_with_undo() {
-    let proj = work_copy_a3("delcopy");
+    let proj = work_copy("delcopy");
     let mut w = Workspace::open(proj.path());
-    let n0 = count(&w, 12);
-    let p = device_point(&mut w, 12);
-    w.input(ev("down", 12, p[0], p[1]));
-    w.input(ev("up", 12, p[0], p[1]));
+    let n0 = count(&w, 102);
+    let p = device_point(&mut w, 102);
+    w.input(ev("down", 102, p[0], p[1]));
+    w.input(ev("up", 102, p[0], p[1]));
     let k = w.selection.len();
     assert!(exec(&mut w, "mod.copy").ok);
-    assert_eq!(count(&w, 12), n0 + k, "Kopie fügt die Auswahl ein");
+    assert_eq!(count(&w, 102), n0 + k, "Kopie fügt die Auswahl ein");
     assert!(exec(&mut w, "mod.delete").ok);
-    assert_eq!(count(&w, 12), n0, "Kopie wieder gelöscht");
+    assert_eq!(count(&w, 102), n0, "Kopie wieder gelöscht");
     assert!(exec(&mut w, "edit.undo").ok);
-    assert_eq!(count(&w, 12), n0 + k);
+    assert_eq!(count(&w, 102), n0 + k);
     assert!(exec(&mut w, "edit.undo").ok);
-    assert_eq!(count(&w, 12), n0);
+    assert_eq!(count(&w, 102), n0);
     assert!(!exec(&mut w, "mod.delete").ok, "ohne Auswahl nichts zu löschen");
 }
 
@@ -223,26 +228,26 @@ fn align_and_distribute_move_devices_and_undo() {
 
 #[test]
 fn save_roundtrip_keeps_the_change_and_original_is_untouched() {
-    let proj = work_copy_a3("save");
+    let proj = work_copy("save");
     let path = proj.path().to_path_buf();
     let mut w = Workspace::open(&path);
-    let n0 = count(&w, 12);
+    let n0 = count(&w, 102);
     exec(&mut w, "tool.point");
-    w.input(ev("down", 12, 150.0, 100.0));
+    w.input(ev("down", 102, 150.0, 100.0));
     let r = exec(&mut w, "file.save");
     assert!(r.ok, "{}", r.message);
     assert!(!w.info().dirty);
     let w2 = Workspace::open(&path);
-    assert_eq!(count(&w2, 12), n0 + 1, "gespeicherte Änderung fehlt nach dem Neuöffnen");
+    assert_eq!(count(&w2, 102), n0 + 1, "gespeicherte Änderung fehlt nach dem Neuöffnen");
     // das Beispielprojekt selbst wurde nie angefasst: gleicher Blattumfang wie in einer frischen Kopie
-    let proj = work_copy_a3("fresh");
+    let proj = work_copy("fresh");
     let fresh = Workspace::open(proj.path());
-    assert_eq!(count(&fresh, 12), n0);
+    assert_eq!(count(&fresh, 102), n0);
 }
 
 #[test]
 fn unknown_commands_are_reported_not_panicking() {
-    let proj = work_copy_a3("unknown");
+    let proj = work_copy("unknown");
     let mut w = Workspace::open(proj.path());
     let r = exec(&mut w, "tool.symbol");
     assert!(!r.ok);
@@ -255,18 +260,18 @@ use mscore::commands::{exec_arg, inspect};
 
 #[test]
 fn symbol_book_finds_libraries_and_searches() {
-    let proj = work_copy_a3("book");
+    let proj = work_copy("book");
     let mut w = Workspace::open(proj.path());
     assert!(!w.book.is_empty(), "keine Symbolbibliothek gefunden");
     let quick = w.book.quick(false);
     assert!(quick.len() >= 5, "Alltags-Symbole: {}", quick.len());
     assert!(quick.iter().any(|h| h.label == "Klemme"));
-    let motors = w.book.search("motor", false, 10);
+    let motors = w.book.search("motor", false, 101);
     assert!(!motors.is_empty());
     assert!(motors.iter().take(3).any(|h| h.name.to_lowercase().contains("motor")), "{motors:?}");
     // Suche ohne Treffer und leere Suche
-    assert!(w.book.search("qqqxyz", false, 10).is_empty());
-    assert!(w.book.search("   ", false, 10).is_empty());
+    assert!(w.book.search("qqqxyz", false, 101).is_empty());
+    assert!(w.book.search("   ", false, 101).is_empty());
     // Vorschau eines Symbols hat Zeichenelemente
     let id = motors[0].id.clone();
     let bytes = w.symbol_bytes(&id).expect("Vorschau");
@@ -275,44 +280,44 @@ fn symbol_book_finds_libraries_and_searches() {
 
 #[test]
 fn place_tool_sets_a_device_with_a_tag_and_undo_removes_it() {
-    let proj = work_copy_a3("place");
+    let proj = work_copy("place");
     let mut w = Workspace::open(proj.path());
-    big_page(&mut w, 12);
-    let n0 = count(&w, 12);
+    big_page(&mut w, 102);
+    let n0 = count(&w, 102);
     let id = w.book.search("schütz", false, 5).first().expect("Schütz").id.clone();
     let r = exec_arg(&mut w, "tool.place", Some(&id));
     assert!(r.ok, "{}", r.message);
     assert_eq!(w.tool(), Tool::Place);
-    let mv = w.input(ev("move", 12, 130.0, 90.0));
+    let mv = w.input(ev("move", 102, 130.0, 90.0));
     assert!(mv.snap.is_some());
-    let out = w.input(ev("down", 12, 130.0, 90.0));
+    let out = w.input(ev("down", 102, 130.0, 90.0));
     assert!(out.committed.is_some(), "{}", out.message);
-    assert!(count(&w, 12) > n0, "Gerät fehlt");
+    assert!(count(&w, 102) > n0, "Gerät fehlt");
     assert!(!w.selection.is_empty(), "das gesetzte Gerät ist gewählt");
     assert_eq!(w.flags().sel_units, 1, "ein Gerät mit allen Teilen zählt einmal");
     let info = inspect(&w);
     let dev = info.device.expect("Gerät mit Kennzeichen");
     assert!(!dev.tag.is_empty());
     // Werkzeug bleibt aktiv: zweites Symbol
-    w.input(ev("down", 12, 220.0, 90.0));
-    assert!(count(&w, 12) > n0 + 2);
+    w.input(ev("down", 102, 220.0, 90.0));
+    assert!(count(&w, 102) > n0 + 2);
     // Esc beendet das Werkzeug
-    w.input(ev("cancel", 12, 0.0, 0.0));
+    w.input(ev("cancel", 102, 0.0, 0.0));
     assert_eq!(w.tool(), Tool::Select);
     assert!(exec(&mut w, "edit.undo").ok);
     assert!(exec(&mut w, "edit.undo").ok);
-    assert_eq!(count(&w, 12), n0);
+    assert_eq!(count(&w, 102), n0);
 }
 
 #[test]
 fn device_tag_can_be_changed_with_undo() {
-    let proj = work_copy_a3("tag");
+    let proj = work_copy("tag");
     let mut w = Workspace::open(proj.path());
-    big_page(&mut w, 12);
+    big_page(&mut w, 102);
     let id = w.book.search("schütz", false, 5).first().unwrap().id.clone();
     exec_arg(&mut w, "tool.place", Some(&id));
-    w.input(ev("down", 12, 130.0, 90.0));
-    w.input(ev("cancel", 12, 0.0, 0.0));
+    w.input(ev("down", 102, 130.0, 90.0));
+    w.input(ev("cancel", 102, 0.0, 0.0));
     let before = inspect(&w).device.unwrap().tag;
     let r = exec_arg(&mut w, "dev.tag", Some("K77"));
     assert!(r.ok, "{}", r.message);
@@ -336,7 +341,7 @@ fn zeichner(w: &mut Workspace) -> u64 {
 
 #[test]
 fn agents_and_sessions_exist() {
-    let proj = work_copy_a3("aiagents");
+    let proj = work_copy("aiagents");
     let mut w = Workspace::open(proj.path());
     let snap = w.ai_snapshot();
     assert!(snap.agents.iter().any(|a| a.name == "Zeichner" && a.draw), "{:?}", snap.agents.iter().map(|a| &a.name).collect::<Vec<_>>());
@@ -418,11 +423,11 @@ fn tools_report_errors_to_the_model_not_the_ui() {
 
 #[test]
 fn sending_without_a_key_explains_instead_of_hanging() {
-    let proj = work_copy_a3("aikey");
+    let proj = work_copy("aikey");
     let mut w = Workspace::open(proj.path());
     // ein Anbieter ohne Schlüssel: der Test hängt nicht, sondern bekommt sofort eine Systemmeldung oder startet
     let id = zeichner(&mut w);
-    let r = w.ai_send(id, "Zeichne eine Pumpe", 12);
+    let r = w.ai_send(id, "Zeichne eine Pumpe", 102);
     let snap = w.ai_snapshot();
     let s = &snap.sessions[0];
     assert!(s.msgs.iter().any(|m| m.who == "du" && m.text.contains("Pumpe")));
@@ -441,7 +446,7 @@ fn sending_without_a_key_explains_instead_of_hanging() {
 
 #[test]
 fn navigator_rows_have_valid_states_and_pages() {
-    let proj = work_copy_a3("nav");
+    let proj = work_copy("nav");
     let mut w = Workspace::open(proj.path());
     let rows = w.nav_rows();
     let pages: Vec<i64> = w.info().pages.iter().map(|p| p.num).collect();
@@ -458,7 +463,7 @@ fn navigator_rows_have_valid_states_and_pages() {
 
 #[test]
 fn problems_are_listed_with_severity_and_source() {
-    let proj = work_copy_a3("problems");
+    let proj = work_copy("problems");
     let mut w = Workspace::open(proj.path());
     let list = w.problems();
     for p in &list {
@@ -470,7 +475,7 @@ fn problems_are_listed_with_severity_and_source() {
 
 #[test]
 fn feeder_tool_sets_a_field_feeder_as_one_undo_step() {
-    let proj = work_copy_a3("feeder");
+    let proj = work_copy("feeder");
     let mut w = Workspace::open(proj.path());
     let devs = w.field_devices();
     if devs.is_empty() {
@@ -479,19 +484,19 @@ fn feeder_tool_sets_a_field_feeder_as_one_undo_step() {
     }
     let name = devs[0].name.clone();
     let info = w.info();
-    let pg = info.pages.iter().find(|p| p.num == 12).expect("Blatt 12");
+    let pg = info.pages.iter().find(|p| p.num == 102).expect("Blatt 12");
     let paper = pg.paper;
-    let n0 = count(&w, 12);
+    let n0 = count(&w, 102);
     let r = exec_arg(&mut w, "tool.feeder", Some(&name));
     assert!(r.ok, "{}", r.message);
     assert!(r.ghost.is_some());
     assert_eq!(w.tool(), Tool::Feeder);
-    let out = w.input(ev("down", 12, paper[0] + paper[2] * 0.5, paper[1] + paper[3] * 0.7));
+    let out = w.input(ev("down", 102, paper[0] + paper[2] * 0.5, paper[1] + paper[3] * 0.7));
     assert!(out.committed.is_some(), "{}", out.message);
-    assert!(count(&w, 12) > n0 + 4, "Klemmen, Kabel, Gerät und Leitungen fehlen");
+    assert!(count(&w, 102) > n0 + 4, "Klemmen, Kabel, Gerät und Leitungen fehlen");
     assert!(!w.selection.is_empty());
     assert!(exec(&mut w, "edit.undo").ok);
-    assert_eq!(count(&w, 12), n0, "ein Rückgängig-Schritt nimmt den ganzen Abgang zurück");
+    assert_eq!(count(&w, 102), n0, "ein Rückgängig-Schritt nimmt den ganzen Abgang zurück");
     // unbekanntes Gerät: Fehler mit Liste, nichts gesetzt
     let bad = exec_arg(&mut w, "tool.feeder", Some("Gibt es nicht"));
     assert!(!bad.ok && bad.message.contains("Verfügbar"));
@@ -501,7 +506,7 @@ fn feeder_tool_sets_a_field_feeder_as_one_undo_step() {
 /// vorhandene Klemmenreihe einrastet (früher stand es 60 pt unter dem Zeiger und sprang beim Klick).
 #[test]
 fn feeder_preview_is_where_the_click_places() {
-    let proj = work_copy_a3("feederpv");
+    let proj = work_copy("feederpv");
     let mut w = Workspace::open(proj.path());
     let devs = w.field_devices();
     if devs.is_empty() {
@@ -510,24 +515,24 @@ fn feeder_preview_is_where_the_click_places() {
     }
     let name = devs[0].name.clone();
     let info = w.info();
-    let pg = info.pages.iter().find(|p| p.num == 12).expect("Blatt 12");
+    let pg = info.pages.iter().find(|p| p.num == 102).expect("Blatt 12");
     let paper = pg.paper;
     assert!(exec_arg(&mut w, "tool.feeder", Some(&name)).ok);
     let (x, y) = (paper[0] + paper[2] * 0.5 + 3.0, paper[1] + paper[3] * 0.7 + 4.0);
-    let mv = w.input(ev("move", 12, x, y));
+    let mv = w.input(ev("move", 102, x, y));
     let fp = mv.feeder.clone().expect("Vorschau des Feldabgangs");
     assert!(!mv.preview.is_empty(), "Leitungen der Vorschau");
     assert_eq!(mv.snap.map(|s| s[1]), Some(fp.k), "die Marke steht auf der Klemmenlinie");
-    let out = w.input(ev("down", 12, x, y));
+    let out = w.input(ev("down", 102, x, y));
     assert!(out.committed.is_some(), "{}", out.message);
-    let doc = w.session.as_ref().unwrap().doc(12).unwrap();
+    let doc = w.session.as_ref().unwrap().doc(102).unwrap();
     let pts: Vec<[f64; 2]> = w.sel().iter().filter_map(|i| doc.objects.get(*i)).filter(|o| o.raw_kind() == "Symb").filter_map(|o| o.raw_nums("pt")).map(|v| [v[0], v[1]]).collect();
     assert!(pts.iter().any(|p| (p[0] - fp.device[0]).abs() < 1e-6 && (p[1] - fp.device[1]).abs() < 1e-6), "Gerät gesetzt bei {pts:?}, Vorschau {:?}", fp.device);
     for t in &fp.terms {
         assert!(pts.iter().any(|p| (p[0] - t[0]).abs() < 1e-6 && (p[1] - t[1]).abs() < 1e-6), "Klemme {t:?} fehlt in {pts:?}");
     }
     // zweiter Abgang 25 pt über der neuen Klemmenreihe: die Vorschau rastet auf die Reihe ein, wie der Klick
-    let mv = w.input(ev("move", 12, x + 300.0, fp.k + 25.0));
+    let mv = w.input(ev("move", 102, x + 300.0, fp.k + 25.0));
     let fp2 = mv.feeder.expect("Vorschau");
     assert!(fp2.row, "an einer Klemmenreihe ausgerichtet");
     assert!((fp2.k - (fp.k + 25.0)).abs() <= 60.0 && (fp2.k - (fp.k + 25.0)).abs() > 0.5, "die Reihe, nicht der Zeiger: {}", fp2.k);
@@ -535,7 +540,7 @@ fn feeder_preview_is_where_the_click_places() {
 
 #[test]
 fn navigator_lists_model_aggregates_without_devices_as_open() {
-    let proj = work_copy_a3("navagg");
+    let proj = work_copy("navagg");
     let mut w = Workspace::open(proj.path());
     let agg: msproject::plant::Aggregate = serde_json::from_value(json!({"id": 1, "anl": "H12", "code": "PU", "num": "001", "name": "Heizkreispumpe"})).expect("Aggregat");
     let mut kp = msproject::kproject::KProject::default();
@@ -590,7 +595,7 @@ fn pdf_and_dxf_export_write_files() {
 
 #[test]
 fn page_management_new_move_remove_with_undo_and_errors() {
-    let proj = work_copy_a3("pages");
+    let proj = work_copy("pages");
     let mut w = Workspace::open(proj.path());
     let n0 = w.info().pages.len();
     let forms = w.forms();
@@ -622,7 +627,7 @@ fn page_management_new_move_remove_with_undo_and_errors() {
 
 #[test]
 fn new_project_creates_a_openable_schema() {
-    let proj = work_copy_a3("newproj");
+    let proj = work_copy("newproj");
     let src = proj.path().to_path_buf();
     let dir = std::env::temp_dir().join(format!("np-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -668,7 +673,7 @@ fn rotate_mirror_order_change_the_page_with_one_undo_step_each() {
 
 #[test]
 fn connect_and_tidy_report_instead_of_failing_silently() {
-    let proj = work_copy_a3("tidy");
+    let proj = work_copy("tidy");
     let mut w = Workspace::open(proj.path());
     w.sel_page = 11;
     // nichts gewählt: Verbinden erklärt, was zu tun ist
@@ -684,44 +689,44 @@ fn connect_and_tidy_report_instead_of_failing_silently() {
 
 #[test]
 fn text_tool_asks_then_inserts_one_undo_step() {
-    let proj = work_copy_a3("text");
+    let proj = work_copy("text");
     let mut w = Workspace::open(proj.path());
     assert!(!exec_arg(&mut w, "tool.text.commit", Some("12\nHallo")).ok, "ohne gewählte Stelle");
     assert!(exec(&mut w, "tool.text").ok);
-    let n0 = count(&w, 12);
-    let out = w.input(ev("down", 12, 305.0, 405.0));
+    let n0 = count(&w, 102);
+    let out = w.input(ev("down", 102, 305.0, 405.0));
     assert!(out.ask_text.is_some(), "der Kern verlangt den Text");
-    assert_eq!(count(&w, 12), n0, "bis zur Eingabe ändert sich nichts");
+    assert_eq!(count(&w, 102), n0, "bis zur Eingabe ändert sich nichts");
     assert!(!exec_arg(&mut w, "tool.text.commit", Some("12\n  ")).ok, "leerer Text");
     let r = exec_arg(&mut w, "tool.text.commit", Some("10\nHallo\nWelt"));
     assert!(r.ok, "{}", r.message);
-    assert_eq!(count(&w, 12), n0 + 1);
+    assert_eq!(count(&w, 102), n0 + 1);
     assert!(exec(&mut w, "edit.undo").ok);
-    assert_eq!(count(&w, 12), n0);
+    assert_eq!(count(&w, 102), n0);
 }
 
 #[test]
 fn terminal_tool_sets_terminals_on_wires_with_undo() {
-    let proj = work_copy_a3("terminal");
+    let proj = work_copy("terminal");
     let mut w = Workspace::open(proj.path());
     let r = exec(&mut w, "tool.terminal");
     assert!(r.ok, "{}", r.message);
     assert!(r.ghost.is_some());
     // Klick ins Leere: Hinweis, nichts geändert
-    let n0 = count(&w, 12);
-    w.input(ev("down", 12, 1.0, 1.0));
-    assert_eq!(count(&w, 12), n0);
+    let n0 = count(&w, 102);
+    w.input(ev("down", 102, 1.0, 1.0));
+    assert_eq!(count(&w, 102), n0);
     // lange Leitungen des Blatts ausprobieren, bis eine Klemme passt
-    let segs = w.session.as_ref().unwrap().wire_segments(12);
+    let segs = w.session.as_ref().unwrap().wire_segments(102);
     let mut placed = false;
     for s in segs.iter().filter(|s| (s[0] - s[2]).abs() < 1e-6 && (s[1] - s[3]).abs() > 60.0).take(40) {
         let (x, y) = (s[0], (s[1] + s[3]) / 2.0);
-        let before = count(&w, 12);
-        let out = w.input(ev("down", 12, x, y));
+        let before = count(&w, 102);
+        let out = w.input(ev("down", 102, x, y));
         if out.committed.is_some() {
-            assert!(count(&w, 12) > before, "Klemme fehlt im Blatt");
+            assert!(count(&w, 102) > before, "Klemme fehlt im Blatt");
             assert!(exec(&mut w, "edit.undo").ok);
-            assert_eq!(count(&w, 12), before, "Rückgängig nimmt die Klemme weg");
+            assert_eq!(count(&w, 102), before, "Rückgängig nimmt die Klemme weg");
             placed = true;
             break;
         }
@@ -731,119 +736,119 @@ fn terminal_tool_sets_terminals_on_wires_with_undo() {
 
 #[test]
 fn multi_wire_marks_points_then_sets_parallel_wires_as_one_step() {
-    let proj = work_copy_a3("multi");
+    let proj = work_copy("multi");
     let mut w = Workspace::open(proj.path());
     assert!(exec(&mut w, "tool.multi").ok);
     // Rahmen über das ganze Blatt
-    w.input(ev("down", 12, 0.0, 0.0));
-    let out = w.input(ev("up", 12, 3000.0, 3000.0));
+    w.input(ev("down", 102, 0.0, 0.0));
+    let out = w.input(ev("up", 102, 3000.0, 3000.0));
     assert!(!out.marks.is_empty(), "keine Anschlüsse markiert: {}", out.message);
-    let n0 = count(&w, 12);
+    let n0 = count(&w, 102);
     // einen einzelnen Punkt behalten: Esc löscht die Markierung
-    let out = w.input(ev("cancel", 12, 0.0, 0.0));
+    let out = w.input(ev("cancel", 102, 0.0, 0.0));
     assert!(out.marks.is_empty());
     // wieder markieren, dann Ziel weit unten klicken
-    w.input(ev("down", 12, 0.0, 0.0));
-    let out = w.input(ev("up", 12, 3000.0, 3000.0));
+    w.input(ev("down", 102, 0.0, 0.0));
+    let out = w.input(ev("up", 102, 3000.0, 3000.0));
     let first = out.marks[0];
-    let out = w.input(ev("move", 12, first[0] + 3.0, first[1] - 200.0));
+    let out = w.input(ev("move", 102, first[0] + 3.0, first[1] - 200.0));
     assert!(!out.marks.is_empty());
     let _ = out.preview;
-    let out = w.input(ev("down", 12, first[0] + 3.0, first[1] - 200.0));
+    let out = w.input(ev("down", 102, first[0] + 3.0, first[1] - 200.0));
     assert!(out.committed.is_some(), "Mehrfachleitung hat nichts gesetzt: {}", out.message);
-    assert!(count(&w, 12) > n0);
+    assert!(count(&w, 102) > n0);
     assert!(exec(&mut w, "edit.undo").ok);
-    assert_eq!(count(&w, 12), n0, "alle Leitungen mit einem Schritt zurück");
+    assert_eq!(count(&w, 102), n0, "alle Leitungen mit einem Schritt zurück");
 }
 
 #[test]
 fn wire_handles_select_the_run_and_drag_ends_and_segments_with_undo() {
-    let proj = work_copy_a3("grips");
+    let proj = work_copy("grips");
     let mut w = Workspace::open(proj.path());
-    let segs = w.session.as_ref().unwrap().wire_segments(12);
+    let segs = w.session.as_ref().unwrap().wire_segments(102);
     // eine lange senkrechte Leitung mit einem freien Ende suchen
     let s = {
         let sess = w.session.as_ref().unwrap();
-        let doc = sess.doc(12).unwrap();
-        let m = sess.model(12).unwrap();
+        let doc = sess.doc(102).unwrap();
+        let m = sess.model(102).unwrap();
         doc.objects
             .iter()
             .zip(m.order.iter().copied())
             .filter(|(o, _)| o.raw_kind() == "Line")
             .filter_map(|(o, i)| o.raw_nums("line").filter(|v| v.len() >= 4).map(|v| (i, [v[0], v[1], v[2], v[3]])))
-            .find(|(i, l)| (l[1] - l[3]).abs() > 60.0 && (l[0] - l[2]).abs() < 0.01 && (sess.wire_end_free(12, *i, 0) || sess.wire_end_free(12, *i, 1)))
+            .find(|(i, l)| (l[1] - l[3]).abs() > 60.0 && (l[0] - l[2]).abs() < 0.01 && (sess.wire_end_free(102, *i, 0) || sess.wire_end_free(102, *i, 1)))
             .expect("keine Leitung mit freiem Ende")
     };
     let _ = segs;
     let (idx, l) = s;
     let mid = [l[0], (l[1] + l[3]) / 2.0];
     // Klick wählt den Leitungszug und zeigt Griffe
-    w.input(ev("down", 12, mid[0], mid[1]));
-    let out = w.input(ev("up", 12, mid[0], mid[1]));
+    w.input(ev("down", 102, mid[0], mid[1]));
+    let out = w.input(ev("up", 102, mid[0], mid[1]));
     assert!(w.sel_ids().contains(&idx), "Leitung nicht gewählt");
     assert!(!out.handles.is_empty(), "keine Griffe");
     // Mitte ziehen: seitlich verschieben
-    let before = bytes(&mut w, 12);
-    w.input(ev("down", 12, mid[0], mid[1]));
-    let out = w.input(ev("move", 12, mid[0] + 40.0, mid[1]));
+    let before = bytes(&mut w, 102);
+    w.input(ev("down", 102, mid[0], mid[1]));
+    let out = w.input(ev("move", 102, mid[0] + 40.0, mid[1]));
     assert!(out.drag.as_ref().map(|d| d.wire && !d.change.is_empty()).unwrap_or(false), "keine Vorschau");
-    let out = w.input(ev("up", 12, mid[0] + 40.0, mid[1]));
+    let out = w.input(ev("up", 102, mid[0] + 40.0, mid[1]));
     assert!(out.committed.is_some(), "nichts übernommen");
-    assert_ne!(bytes(&mut w, 12), before);
+    assert_ne!(bytes(&mut w, 102), before);
     assert!(exec(&mut w, "edit.undo").ok);
-    assert_eq!(bytes(&mut w, 12), before, "Rückgängig stellt nicht her");
+    assert_eq!(bytes(&mut w, 102), before, "Rückgängig stellt nicht her");
     // Klick ohne Ziehen ändert nichts
-    w.input(ev("down", 12, mid[0], mid[1]));
-    let out = w.input(ev("up", 12, mid[0], mid[1]));
+    w.input(ev("down", 102, mid[0], mid[1]));
+    let out = w.input(ev("up", 102, mid[0], mid[1]));
     assert!(out.committed.is_none());
-    assert_eq!(bytes(&mut w, 12), before);
+    assert_eq!(bytes(&mut w, 102), before);
     // Doppelklick auf das Stück fügt einen Knick ein
-    let n0 = count(&w, 12);
-    let out = w.input(ev("double", 12, mid[0], mid[1]));
-    assert!(out.committed.is_some() && count(&w, 12) == n0 + 1, "kein Knick eingefügt: {}", out.message);
+    let n0 = count(&w, 102);
+    let out = w.input(ev("double", 102, mid[0], mid[1]));
+    assert!(out.committed.is_some() && count(&w, 102) == n0 + 1, "kein Knick eingefügt: {}", out.message);
     assert!(exec(&mut w, "edit.undo").ok);
-    assert_eq!(count(&w, 12), n0);
+    assert_eq!(count(&w, 102), n0);
 }
 
 #[test]
 fn shape_tool_draws_all_kinds_with_preview_and_one_undo_step_each() {
-    let proj = work_copy_a3("shapes");
+    let proj = work_copy("shapes");
     let mut w = Workspace::open(proj.path());
     // Zwei-Klick-Formen
     for id in ["tool.rect", "tool.rrect", "tool.oval", "tool.arc", "tool.arrow"] {
         assert!(exec(&mut w, id).ok, "{id}");
-        let n0 = count(&w, 12);
-        w.input(ev("down", 12, 100.0, 100.0));
-        let out = w.input(ev("move", 12, 180.0, 160.0));
+        let n0 = count(&w, 102);
+        w.input(ev("down", 102, 100.0, 100.0));
+        let out = w.input(ev("move", 102, 180.0, 160.0));
         assert!(!out.preview.is_empty(), "{id}: keine Vorschau");
-        let out = w.input(ev("down", 12, 180.0, 160.0));
+        let out = w.input(ev("down", 102, 180.0, 160.0));
         assert!(out.committed.is_some(), "{id}: nichts gesetzt");
-        assert_eq!(count(&w, 12), n0 + 1, "{id}");
+        assert_eq!(count(&w, 102), n0 + 1, "{id}");
         assert!(exec(&mut w, "edit.undo").ok);
-        assert_eq!(count(&w, 12), n0, "{id}: Rückgängig");
+        assert_eq!(count(&w, 102), n0, "{id}: Rückgängig");
     }
     // Vieleck: drei Punkte, Doppelklick beendet; Kurve: Enter-Ersatz "finish"
     for (id, end) in [("tool.poly", "double"), ("tool.curve", "finish")] {
         assert!(exec(&mut w, id).ok);
-        let n0 = count(&w, 12);
+        let n0 = count(&w, 102);
         for (x, y) in [(100.0, 100.0), (160.0, 140.0), (200.0, 100.0)] {
-            w.input(ev("down", 12, x, y));
+            w.input(ev("down", 102, x, y));
         }
-        let out = w.input(ev("move", 12, 230.0, 130.0));
+        let out = w.input(ev("move", 102, 230.0, 130.0));
         assert!(!out.preview.is_empty());
-        let out = w.input(ev(end, 12, 230.0, 130.0));
+        let out = w.input(ev(end, 102, 230.0, 130.0));
         assert!(out.committed.is_some(), "{id}: nichts gesetzt");
-        assert_eq!(count(&w, 12), n0 + 1);
+        assert_eq!(count(&w, 102), n0 + 1);
         assert!(exec(&mut w, "edit.undo").ok);
-        assert_eq!(count(&w, 12), n0);
+        assert_eq!(count(&w, 102), n0);
     }
     // ein Punkt allein ergibt kein Vieleck
     assert!(exec(&mut w, "tool.poly").ok);
-    let n0 = count(&w, 12);
-    w.input(ev("down", 12, 100.0, 100.0));
-    let out = w.input(ev("finish", 12, 100.0, 100.0));
+    let n0 = count(&w, 102);
+    w.input(ev("down", 102, 100.0, 100.0));
+    let out = w.input(ev("finish", 102, 100.0, 100.0));
     assert!(out.committed.is_none());
-    assert_eq!(count(&w, 12), n0);
+    assert_eq!(count(&w, 102), n0);
 }
 
 #[test]
@@ -888,33 +893,33 @@ fn array_copies_the_selection_with_preview_typed_count_and_one_undo_step() {
 
 #[test]
 fn double_click_on_free_text_asks_and_changes_it_with_one_undo_step() {
-    let proj = work_copy_a3("textedit");
+    let proj = work_copy("textedit");
     let mut w = Workspace::open(proj.path());
     // freien Text setzen
     assert!(exec(&mut w, "tool.text").ok);
-    w.input(ev("down", 12, 305.0, 405.0));
+    w.input(ev("down", 102, 305.0, 405.0));
     assert!(exec_arg(&mut w, "tool.text.commit", Some("12\nAlt")).ok);
     assert!(exec(&mut w, "tool.select").ok);
     // Doppelklick mitten auf den Text
-    let items = w.page_items(12);
+    let items = w.page_items(102);
     let last = items.iter().rev().find(|i| matches!(i.prim, Prim::Text { .. })).expect("Text nicht gezeichnet");
     let b = msproject::geom::prim_bbox(&last.prim);
     let at = [(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0];
-    let out = w.input(ev("double", 12, at[0], at[1]));
+    let out = w.input(ev("double", 102, at[0], at[1]));
     let (idx, text) = out.edit_text.expect("kein Änderungsdialog angefordert");
     assert_eq!(text, "Alt");
     assert!(w.sel_ids().contains(&idx));
-    let before = bytes(&mut w, 12);
+    let before = bytes(&mut w, 102);
     assert!(!exec_arg(&mut w, "text.set", Some(&format!("{idx}\n  "))).ok, "leerer Text");
     assert!(!exec_arg(&mut w, "text.set", Some(&format!("{idx}\nAlt"))).ok, "unverändert");
-    assert_eq!(bytes(&mut w, 12), before);
+    assert_eq!(bytes(&mut w, 102), before);
     let r = exec_arg(&mut w, "text.set", Some(&format!("{idx}\nNeuer Text\nzweite Zeile")));
     assert!(r.ok, "{}", r.message);
-    assert_ne!(bytes(&mut w, 12), before);
+    assert_ne!(bytes(&mut w, 102), before);
     assert!(exec(&mut w, "edit.undo").ok);
-    assert_eq!(bytes(&mut w, 12), before, "Rückgängig stellt den alten Text her");
+    assert_eq!(bytes(&mut w, 102), before, "Rückgängig stellt den alten Text her");
     // Doppelklick ins Leere fragt nichts
-    let out = w.input(ev("double", 12, 1.0, 1.0));
+    let out = w.input(ev("double", 102, 1.0, 1.0));
     assert!(out.edit_text.is_none());
 }
 
@@ -962,19 +967,19 @@ fn typed_length_draws_the_wire_in_the_direction_of_the_pointer() {
 
 #[test]
 fn snap_track_pulls_pointer_onto_axis_of_start_point() {
-    let proj = work_copy_a3("track");
+    let proj = work_copy("track");
     let mut w = Workspace::open(proj.path());
     assert!(exec(&mut w, "tool.line").ok);
-    let start = w.input(ev("down", 12, 100.0, 100.0)).snap.unwrap();
+    let start = w.input(ev("down", 102, 100.0, 100.0)).snap.unwrap();
     // Zeiger fast waagrecht zum Startpunkt, Fang aus dem Raster heraus: Spur zieht ihn auf y = 100
     w.set_grid_snap(false);
     // eine Stelle ohne Anschluss in der Nähe suchen
-    let x = (0..40).map(|k| 130.0 + k as f64 * 7.0).find(|x| w.input(ev("move", 12, *x, start[1] + 2.0)).snap.map(|p| p[1]) == Some(start[1])).expect("keine freie Stelle");
-    let out = w.input(ev("move", 12, x, start[1] + 2.0));
+    let x = (0..40).map(|k| 130.0 + k as f64 * 7.0).find(|x| w.input(ev("move", 102, *x, start[1] + 2.0)).snap.map(|p| p[1]) == Some(start[1])).expect("keine freie Stelle");
+    let out = w.input(ev("move", 102, x, start[1] + 2.0));
     assert!(!out.tracks.is_empty());
     // Spur aus: der Zeiger bleibt, wo er ist
     assert!(exec(&mut w, "view.track").ok);
-    let out = w.input(ev("move", 12, x, start[1] + 2.0));
+    let out = w.input(ev("move", 102, x, start[1] + 2.0));
     assert_eq!(out.snap.map(|p| p[1]), Some(start[1] + 2.0));
     assert!(out.tracks.is_empty());
     assert!(!w.flags().track);
@@ -982,56 +987,56 @@ fn snap_track_pulls_pointer_onto_axis_of_start_point() {
 
 #[test]
 fn autoconnect_proposes_links_for_a_placed_device_and_enter_draws_them_in_one_step() {
-    let proj = work_copy_a3("autocon");
+    let proj = work_copy("autocon");
     let mut w = Workspace::open(proj.path());
-    big_page(&mut w, 12);
+    big_page(&mut w, 102);
     let id = w.book.search("schütz", false, 5).first().expect("Schütz").id.clone();
     exec_arg(&mut w, "tool.place", Some(&id));
-    let before: Vec<[f64; 2]> = w.pin_marks(12).into_iter().map(|m| m.0).collect();
-    let out = w.input(ev("down", 12, 130.0, 90.0));
+    let before: Vec<[f64; 2]> = w.pin_marks(102).into_iter().map(|m| m.0).collect();
+    let out = w.input(ev("down", 102, 130.0, 90.0));
     assert!(out.committed.is_some(), "{}", out.message);
     // freie Anschlüsse des neuen Geräts
-    let pins: Vec<[f64; 2]> = w.pin_marks(12).into_iter().filter(|m| !m.1 && !before.contains(&m.0)).map(|m| m.0).collect();
+    let pins: Vec<[f64; 2]> = w.pin_marks(102).into_iter().filter(|m| !m.1 && !before.contains(&m.0)).map(|m| m.0).collect();
     assert!(!pins.is_empty(), "keine freien Anschlüsse am neuen Gerät");
     assert!(out.auto_links.is_empty(), "ohne Ziele kein Vorschlag");
     // ein offenes Leitungsende in Flucht, nach oben oder unten, bis eines frei von Hindernissen ist
-    let n_before = count(&w, 12);
+    let n_before = count(&w, 102);
     let mut found = false;
     for s in &pins {
         for dy in [60.0, -60.0] {
             let t = [s[0], s[1] + dy];
             let st = msformat::session::default_line_style();
-            w.session.as_mut().unwrap().add_wire(12, t, [t[0] + 30.0, t[1]], &st);
-            w.touch(12);
-            w.propose_autoconnect(12);
+            w.session.as_mut().unwrap().add_wire(102, t, [t[0] + 30.0, t[1]], &st);
+            w.touch(102);
+            w.propose_autoconnect(102);
             if w.auto_links().map(|(_, l)| !l.is_empty()).unwrap_or(false) {
                 found = true;
                 break;
             }
             // wieder weg
-            let n = count(&w, 12);
-            w.session.as_mut().unwrap().doc_mut(12).unwrap().objects.truncate(n - 1);
-            w.touch(12);
+            let n = count(&w, 102);
+            w.session.as_mut().unwrap().doc_mut(102).unwrap().objects.truncate(n - 1);
+            w.touch(102);
         }
         if found {
             break;
         }
     }
     assert!(found, "kein Vorschlag gefunden");
-    let gen = w.input(ev("move", 12, 500.0, 500.0));
+    let gen = w.input(ev("move", 102, 500.0, 500.0));
     assert!(!gen.auto_links.is_empty(), "Vorschläge kommen mit jeder Eingabe mit");
-    let c0 = count(&w, 12);
+    let c0 = count(&w, 102);
     let r = exec(&mut w, "auto.accept");
     assert!(r.ok, "{}", r.message);
-    assert!(count(&w, 12) > c0, "Leitung fehlt");
+    assert!(count(&w, 102) > c0, "Leitung fehlt");
     assert!(w.auto_links().is_none());
     assert!(!exec(&mut w, "auto.accept").ok, "zweimal Enter zieht nichts");
     assert!(exec(&mut w, "edit.undo").ok);
-    assert_eq!(count(&w, 12), c0, "Rückgängig nimmt alle Leitungen mit einem Schritt");
+    assert_eq!(count(&w, 102), c0, "Rückgängig nimmt alle Leitungen mit einem Schritt");
     let _ = n_before;
     // Esc verwirft Vorschläge
-    w.propose_autoconnect(12);
-    w.input(ev("cancel", 12, 0.0, 0.0));
+    w.propose_autoconnect(102);
+    w.input(ev("cancel", 102, 0.0, 0.0));
     assert!(w.auto_links().is_none());
 }
 
@@ -1147,7 +1152,7 @@ fn save_as_writes_a_copy_with_the_unsaved_changes_and_leaves_the_original_alone(
 
 #[test]
 fn terminal_and_cable_commands_are_reachable_through_exec() {
-    let proj = work_copy_a3("termcmds");
+    let proj = work_copy("termcmds");
     let mut w = Workspace::open(proj.path());
     for id in ["check.connections", "cable.cable", "sheet.refresh", "term.plan", "term.breaks", "proj.number", "term.number", "cable.number"] {
         let r = exec(&mut w, id);
@@ -1160,7 +1165,7 @@ fn terminal_and_cable_commands_are_reachable_through_exec() {
 
 #[test]
 fn review_fixes_locks_follow_pages_save_as_inside_itself_is_refused_ordering_keeps_locks() {
-    let proj = work_copy_a3("reviewfix");
+    let proj = work_copy("reviewfix");
     let orig = proj.path().to_path_buf();
     let mut w = Workspace::open(&orig);
     // Ziel im Schema selbst wird abgelehnt, nichts bleibt liegen, der Pfad bleibt
@@ -1169,59 +1174,59 @@ fn review_fixes_locks_follow_pages_save_as_inside_itself_is_refused_ordering_kee
     assert!(!r.ok, "{}", r.message);
     assert!(!inside.exists());
     assert_eq!(w.path.as_deref(), Some(orig.as_path()));
-    // Sperre auf Blatt 12, Blatt verschieben: die Sperre wandert mit
-    let p = device_point(&mut w, 12);
-    w.input(ev("down", 12, p[0], p[1]));
-    w.input(ev("up", 12, p[0], p[1]));
+    // Sperre auf Blatt 102, Blatt verschieben: die Sperre wandert mit
+    let p = device_point(&mut w, 102);
+    w.input(ev("down", 102, p[0], p[1]));
+    w.input(ev("up", 102, p[0], p[1]));
     assert!(exec(&mut w, "mod.protect").ok);
-    let n = w.locked_set(12).len();
+    let n = w.locked_set(102).len();
     assert!(n > 0);
     // Geräte und Leitungen ordnen: Sperren bleiben heil (Befehl wirkt oder wird abgelehnt, nie halb)
     for id in ["arr.wires", "arr.devices"] {
         exec(&mut w, id);
-        assert_eq!(w.locked_set(12).len(), n, "{id}");
+        assert_eq!(w.locked_set(102).len(), n, "{id}");
     }
     let free = 90;
-    let r = w.page_move(12, free);
+    let r = w.page_move(102, free);
     if r.is_ok() {
         assert_eq!(w.locked_set(free).len(), n, "Sperren wandern mit dem Blatt");
-        assert!(w.locked_set(12).is_empty());
+        assert!(w.locked_set(102).is_empty());
     }
 }
 
 #[test]
 fn move_command_takes_base_and_target_clicks_and_is_one_undo_step() {
-    let proj = work_copy_a3("movecmd");
+    let proj = work_copy("movecmd");
     let mut w = Workspace::open(proj.path());
     // ohne Auswahl abgelehnt
     assert!(!exec(&mut w, "mod.move").ok);
-    let p = device_point(&mut w, 12);
-    w.input(ev("down", 12, p[0], p[1]));
-    w.input(ev("up", 12, p[0], p[1]));
+    let p = device_point(&mut w, 102);
+    w.input(ev("down", 102, p[0], p[1]));
+    w.input(ev("up", 102, p[0], p[1]));
     assert!(!w.selection.is_empty());
-    let before = bytes(&mut w, 12);
+    let before = bytes(&mut w, 102);
     assert!(exec(&mut w, "mod.move").ok);
     assert_eq!(w.tool(), Tool::Move);
     assert!(!w.selection.is_empty(), "die Auswahl bleibt für das Verschieben");
     // Basispunkt, dann Vorschau, dann Ziel 30 pt weiter rechts
-    w.input(ev("down", 12, p[0], p[1]));
-    let out = w.input(ev("move", 12, p[0] + 30.0, p[1]));
+    w.input(ev("down", 102, p[0], p[1]));
+    let out = w.input(ev("move", 102, p[0] + 30.0, p[1]));
     assert!(out.drag.is_some(), "Vorschau wie beim Ziehen");
-    let out = w.input(ev("down", 12, p[0] + 30.0, p[1]));
+    let out = w.input(ev("down", 102, p[0] + 30.0, p[1]));
     assert!(out.committed.is_some(), "{}", out.message);
     assert_eq!(w.tool(), Tool::Select);
-    assert_ne!(bytes(&mut w, 12), before);
+    assert_ne!(bytes(&mut w, 102), before);
     assert!(exec(&mut w, "edit.undo").ok);
-    assert_eq!(bytes(&mut w, 12), before);
+    assert_eq!(bytes(&mut w, 102), before);
     // Esc bricht ab, nichts bewegt sich
-    w.input(ev("down", 12, p[0], p[1]));
-    w.input(ev("up", 12, p[0], p[1]));
+    w.input(ev("down", 102, p[0], p[1]));
+    w.input(ev("up", 102, p[0], p[1]));
     assert!(exec(&mut w, "mod.move").ok);
-    w.input(ev("down", 12, p[0], p[1]));
-    w.input(ev("move", 12, p[0] + 30.0, p[1]));
-    w.input(ev("cancel", 12, 0.0, 0.0));
+    w.input(ev("down", 102, p[0], p[1]));
+    w.input(ev("move", 102, p[0] + 30.0, p[1]));
+    w.input(ev("cancel", 102, 0.0, 0.0));
     assert_eq!(w.tool(), Tool::Select);
-    assert_eq!(bytes(&mut w, 12), before);
+    assert_eq!(bytes(&mut w, 102), before);
 }
 
 #[test]
@@ -1260,7 +1265,7 @@ fn every_implemented_command_is_reachable_and_a_noop_keeps_the_redo_list() {
 
 #[test]
 fn odd_revision_dates_do_not_panic() {
-    let proj = work_copy_a3("revdate");
+    let proj = work_copy("revdate");
     let mut w = Workspace::open(proj.path());
     for d in ["€a-1-2", "2026-11-x", "", "--", "ä-ö-ü", "99999-1-1"] {
         let _ = mscore::exec_arg(&mut w, "proj.data", Some(&format!("datum={d}")));
@@ -1271,30 +1276,30 @@ fn odd_revision_dates_do_not_panic() {
 #[test]
 fn input_reports_the_kind_of_the_snap_point() {
     use mscore::snap::SnapKind;
-    let proj = work_copy_a3("snapkind");
+    let proj = work_copy("snapkind");
     let mut w = Workspace::open(proj.path());
     assert!(exec(&mut w, "tool.line").ok);
     // Raster: weit weg von allem
     w.set_grid_snap(true);
-    let out = w.input(ev("move", 12, -4000.0, -4000.0));
+    let out = w.input(ev("move", 102, -4000.0, -4000.0));
     assert!(out.snap.is_some());
     assert_eq!(out.snap_kind, Some(SnapKind::Grid));
     // ohne Raster: frei
     w.set_grid_snap(false);
-    let out = w.input(ev("move", 12, -4000.5, -4000.5));
+    let out = w.input(ev("move", 102, -4000.5, -4000.5));
     assert_eq!(out.snap_kind, Some(SnapKind::Free));
     // an einem Anschluss
     w.set_grid_snap(true);
-    let pin = w.pin_marks(12).into_iter().next().expect("Anschluss").0;
-    let out = w.input(ev("move", 12, pin[0] + 0.4, pin[1] - 0.3));
+    let pin = w.pin_marks(102).into_iter().next().expect("Anschluss").0;
+    let out = w.input(ev("move", 102, pin[0] + 0.4, pin[1] - 0.3));
     assert_eq!(out.snap, Some(pin));
     assert_eq!(out.snap_kind, Some(SnapKind::Pin));
     // Werkzeug ohne Fangpunkt: keine Art
     assert!(exec(&mut w, "tool.select").ok);
-    let out = w.input(ev("move", 12, -4000.0, -4000.0));
+    let out = w.input(ev("move", 102, -4000.0, -4000.0));
     assert!(out.snap.is_none() && out.snap_kind.is_none());
     // in der Antwort als Text: klein geschrieben
-    let json = serde_json::to_string(&w.input(ev("move", 12, 1.0, 1.0))).unwrap();
+    let json = serde_json::to_string(&w.input(ev("move", 102, 1.0, 1.0))).unwrap();
     assert!(json.contains("\"snap_kind\":null"), "{json}");
 }
 
@@ -1302,28 +1307,28 @@ fn input_reports_the_kind_of_the_snap_point() {
 /// aufgetrennte Leitung), und die Datei meldet beim Öffnen keinen Fehler.
 #[test]
 fn a_rotated_device_bound_into_a_wire_survives_save_and_reopen() {
-    let proj = work_copy_a3("placeroundtrip");
+    let proj = work_copy("placeroundtrip");
     let orig = proj.path().to_path_buf();
     let mut w = Workspace::open(&orig);
-    big_page(&mut w, 12);
+    big_page(&mut w, 102);
     let id = w.book.search("schliesser", false, 5).first().expect("Schliesser").id.clone();
     assert!(exec_arg(&mut w, "tool.place", Some(&id)).ok);
     assert!(exec(&mut w, "tool.place.rotate").ok);
     // Leitung so legen, dass das gedrehte Gerät einbindet: Achse aus den Anschlüssen des Plans lesen
-    let probe = w.input(ev("move", 12, 6000.0, 6000.0));
+    let probe = w.input(ev("move", 102, 6000.0, 6000.0));
     let plan = probe.place_plan.expect("Plan");
     let (p0, p1) = (plan.pins[0].p, plan.pins[1].p);
     let st = msformat::session::default_line_style();
     let (a, b) = if (p0[0] - p1[0]).abs() < 1e-6 { ([p0[0], p0[1].min(p1[1]) - 50.0], [p0[0], p0[1].max(p1[1]) + 50.0]) } else { ([p0[0].min(p1[0]) - 50.0, p0[1]], [p0[0].max(p1[0]) + 50.0, p0[1]]) };
-    w.session.as_mut().unwrap().add_line(12, a, b, &st).expect("Leitung");
-    w.touch(12);
-    let n0 = count(&w, 12);
-    let plan = w.input(ev("move", 12, 6000.0, 6000.0)).place_plan.expect("Plan");
+    w.session.as_mut().unwrap().add_line(102, a, b, &st).expect("Leitung");
+    w.touch(102);
+    let n0 = count(&w, 102);
+    let plan = w.input(ev("move", 102, 6000.0, 6000.0)).place_plan.expect("Plan");
     assert!(plan.bind, "{plan:?}");
-    assert!(w.input(ev("down", 12, 6000.0, 6000.0)).committed.is_some());
-    w.input(ev("cancel", 12, 0.0, 0.0));
+    assert!(w.input(ev("down", 102, 6000.0, 6000.0)).committed.is_some());
+    w.input(ev("cancel", 102, 0.0, 0.0));
     let doc_pins = |w: &Workspace| -> Vec<[f64; 2]> {
-        let doc = w.session.as_ref().unwrap().doc(12).unwrap();
+        let doc = w.session.as_ref().unwrap().doc(102).unwrap();
         doc.objects[n0..].iter().filter(|o| o.raw_kind() == "sAns").filter_map(|o| o.raw_nums("pt").map(|v| [v[0], v[1]])).collect()
     };
     let pins = doc_pins(&w);
@@ -1334,10 +1339,10 @@ fn a_rotated_device_bound_into_a_wire_survives_save_and_reopen() {
     assert!(r.ok, "{}", r.message);
     let w2 = Workspace::open(&target);
     assert!(w2.info().error.is_none(), "{:?}", w2.info().error);
-    assert_eq!(count(&w2, 12), count(&w, 12), "gleiche Zahl Objekte nach dem Öffnen");
+    assert_eq!(count(&w2, 102), count(&w, 102), "gleiche Zahl Objekte nach dem Öffnen");
     assert_eq!(doc_pins(&w2), pins, "Anschlüsse des gedrehten Geräts bleiben");
     let lines = |w: &Workspace| -> Vec<[f64; 4]> {
-        let doc = w.session.as_ref().unwrap().doc(12).unwrap();
+        let doc = w.session.as_ref().unwrap().doc(102).unwrap();
         doc.objects.iter().filter(|o| o.raw_kind() == "Line").filter_map(|o| o.raw_nums("line").map(|v| [v[0], v[1], v[2], v[3]])).collect()
     };
     assert_eq!(lines(&w2), lines(&w), "die aufgetrennte Leitung bleibt");

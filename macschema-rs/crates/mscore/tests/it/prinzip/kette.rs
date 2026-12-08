@@ -5,6 +5,34 @@ use mscore::{exec, exec_arg, InputEv, Tool, Workspace};
 
 /// Schema_A3 mit einem Prinzipblatt 50 und einem HLK-Fühler darauf (AKS L01.TF11). Liefert Arbeitsbereich, Sym des
 /// Fühlers und die Arbeitskopie (als `_p` halten: fällt sie, ist der Ordner weg).
+fn rig(tag: &str) -> (Workspace, i64, kxtest::Projekt) {
+    let hlk = kxtest::vendor("MacSchema_Data/Bibliotheken/HLK-Technik.ewl");
+    let p = kxtest::Projekt::mehrzweckhalle(&format!("kette-{tag}"));
+    let mut w = Workspace::open(p.path());
+    assert!(!w.field_devices().is_empty(), "Schema_A3 ohne Feldgeräte: {:?}", w.error);
+    let lib = msformat::library::Library::open(&hlk);
+    let file = msformat::library::SymbolFile::load(&lib.find("KTB002").unwrap()).unwrap();
+    let sensor = {
+        let s = w.session.as_mut().unwrap();
+        s.ensure_loaded(102).unwrap();
+        let mut doc = s.doc(102).unwrap().clone();
+        doc.objects.retain(|o| o.raw_kind().ends_with("_lck"));
+        s.add_page_doc(50, doc, "Prinzip Lüftung").unwrap();
+        let r = s.place_symbol(50, &file, [300.0, 800.0], None).unwrap();
+        s.doc(50).unwrap().objs(&r).into_iter().find(|o| o.raw_kind() == "Symb").and_then(|o| o.raw_int("sym")).unwrap()
+    };
+    w.touch(50);
+    w.follow_after();
+    let r = exec_arg(&mut w, "sel.set", Some(&format!("blatt=50;sym={sensor}")));
+    assert!(r.ok, "{}", r.message);
+    let r = exec_arg(&mut w, "pr.assign", Some("aks=L01.TF11"));
+    assert!(r.ok, "{}", r.message);
+    w.follow_pending();
+    (w, sensor, p)
+}
+
+/// Fremd (Schema_A3): für die Tests, die die Mehrzweckhalle noch nicht abbildet (Testplan T4).
+/// Fühlers und die Arbeitskopie (als `_p` halten: fällt sie, ist der Ordner weg).
 fn rig_a3(tag: &str) -> (Workspace, i64, kxtest::Projekt) {
     let hlk = kxtest::vendor("MacSchema_Data/Bibliotheken/HLK-Technik.ewl");
     let p = kxtest::Projekt::schema_a3(&format!("kette-{tag}"));
@@ -29,6 +57,28 @@ fn rig_a3(tag: &str) -> (Workspace, i64, kxtest::Projekt) {
     assert!(r.ok, "{}", r.message);
     w.follow_pending();
     (w, sensor, p)
+}
+
+/// Fassung mit den Blättern von Schema_A3 (für die Tests dort, Testplan T4).
+fn with_plc_fremd(w: &mut Workspace, tag: &str) -> (Vec<msformat::session::plcnative::NatChannel>, mscore::projdata::CompanyDirHere) {
+    let firm = std::env::temp_dir().join(format!("mscore-kette-firma-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&firm);
+    std::fs::create_dir_all(&firm).unwrap();
+    let firma = mscore::projdata::CompanyDirHere::enter(&firm);
+    let form = firm.join("form.ewd");
+    w.save_template(12, &form).expect("Formular aus Blatt 12");
+    let r = exec_arg(w, "plc.sheet", Some(&format!("typ=PCD2.W380;station=1;steckplatz=1;blatt=990;formular={}", form.display())));
+    assert!(r.ok, "{}", r.message);
+    {
+        let s = w.session.as_mut().unwrap();
+        let mut doc = s.doc(12).unwrap().clone();
+        doc.objects.retain(|o| o.raw_kind().ends_with("_lck"));
+        s.add_page_doc(60, doc, "Feldgeräte Lüftung").unwrap();
+    }
+    w.touch(60);
+    w.follow_after();
+    let nat = w.session.as_ref().unwrap().native_plc();
+    (nat.cards.iter().find(|c| c.typ == "PCD2.W380").expect("W380").channels.clone(), firma)
 }
 
 fn field(w: &Workspace, page: i64, sym: i64, kind: &str) -> Option<String> {
@@ -89,7 +139,7 @@ fn chain_from_principle_symbol_in_one_step() {
 
 #[test]
 fn chain_tool_places_on_click() {
-    let (mut w, sensor, _p) = rig_a3("klick");
+    let (mut w, sensor, _p) = rig("klick");
     let r = exec_arg(&mut w, "pr.chain", Some("aks=L01.TF11"));
     assert!(r.ok, "{}", r.message);
     assert!(r.ghost.is_some(), "Schattenbild des Feldgeräts");
@@ -100,8 +150,8 @@ fn chain_tool_places_on_click() {
     assert!(out.committed.is_none());
     assert_eq!(master_of(&w, sensor), None);
     // der Klick auf dem Elektroblatt setzt die Kette
-    let p = paper(&w, 12);
-    let out = w.input(InputEv { kind: "down".into(), page: 12, x: p[0] + p[2] * 0.4, y: p[1] + p[3] * 0.7, tol: 3.0, shift: false, alt: false, ctrl: false });
+    let p = paper(&w, 102);
+    let out = w.input(InputEv { kind: "down".into(), page: 102, x: p[0] + p[2] * 0.4, y: p[1] + p[3] * 0.7, tol: 3.0, shift: false, alt: false, ctrl: false });
     assert!(out.committed.is_some(), "{}", out.message);
     assert!(master_of(&w, sensor).is_some());
     assert_eq!(w.tool(), Tool::Select, "nach der Kette wieder Auswahl");
@@ -124,12 +174,12 @@ fn with_plc(w: &mut Workspace, tag: &str) -> (Vec<msformat::session::plcnative::
     std::fs::create_dir_all(&firm).unwrap();
     let firma = mscore::projdata::CompanyDirHere::enter(&firm);
     let form = firm.join("form.ewd");
-    w.save_template(12, &form).expect("Formular aus Blatt 12");
+    w.save_template(102, &form).expect("Formular aus Blatt 12");
     let r = exec_arg(w, "plc.sheet", Some(&format!("typ=PCD2.W380;station=1;steckplatz=1;blatt=990;formular={}", form.display())));
     assert!(r.ok, "{}", r.message);
     {
         let s = w.session.as_mut().unwrap();
-        let mut doc = s.doc(12).unwrap().clone();
+        let mut doc = s.doc(102).unwrap().clone();
         doc.objects.retain(|o| o.raw_kind().ends_with("_lck"));
         s.add_page_doc(60, doc, "Feldgeräte Lüftung").unwrap();
     }
@@ -144,7 +194,7 @@ fn with_plc(w: &mut Workspace, tag: &str) -> (Vec<msformat::session::plcnative::
 #[test]
 fn chain_sets_plc_box_on_free_channel() {
     let (mut w, sensor, _p) = rig_a3("sps");
-    let (chans, _firma) = with_plc(&mut w, "sps");
+    let (chans, _firma) = with_plc_fremd(&mut w, "sps");
     assert!(chans.len() >= 2 && chans.iter().all(|c| c.boxed.is_none()));
     let p = paper(&w, 60);
     let (x, y) = (p[0] + p[2] * 0.3, p[1] + p[3] * 0.4);
@@ -198,7 +248,7 @@ fn chain_sets_plc_box_on_free_channel() {
 /// `sps=nein`: nur der Abgang, keine Box.
 #[test]
 fn chain_without_plc_box_on_request() {
-    let (mut w, sensor, _p) = rig_a3("ohne-sps");
+    let (mut w, sensor, _p) = rig("ohne-sps");
     let (chans, _firma) = with_plc(&mut w, "ohne-sps");
     let p = paper(&w, 60);
     let r = exec_arg(&mut w, "pr.chain", Some(&format!("prinzip=50:{sensor};sps=nein;blatt=60;x={};y={}", p[0] + p[2] * 0.3, p[1] + p[3] * 0.4)));

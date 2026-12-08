@@ -5,16 +5,37 @@ use mscore::structure::{recent_add_to, recent_read, recent_remove_from, PagePatc
 use mscore::{exec_arg, Workspace};
 use std::path::Path;
 
-/// Arbeitskopie von Schema_A3 (fremd: diese Tests bildet die Mehrzweckhalle noch nicht ab, Testplan T4); als `proj` halten, beim Drop wird sie gelöscht.
+/// Arbeitskopie der Mehrzweckhalle Nord; als `proj` halten, beim Drop wird sie gelöscht.
+fn work_copy(tag: &str) -> kxtest::Projekt {
+    kxtest::Projekt::mehrzweckhalle(&format!("structure-{tag}"))
+}
+
+fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
+    let proj = work_copy(tag);
+    let w = Workspace::open(proj.path());
+    assert!(w.info().error.is_none(), "{:?}", w.info().error);
+    (w, proj)
+}
+
+/// Fremd (Schema_A3): für die Tests, die die Mehrzweckhalle noch nicht abbildet (Testplan T4).
 fn work_copy_a3(tag: &str) -> kxtest::Projekt {
     kxtest::Projekt::schema_a3(&format!("structure-{tag}"))
 }
 
+/// Fremd (Schema_A3): für die Tests, die die Mehrzweckhalle noch nicht abbildet (Testplan T4).
 fn open_a3(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = work_copy_a3(tag);
     let w = Workspace::open(proj.path());
     assert!(w.info().error.is_none(), "{:?}", w.info().error);
     (w, proj)
+}
+
+/// Fassung mit den Blättern von Schema_A3 (für die Tests dort, Testplan T4).
+fn form_from_page_fremd(w: &Workspace, tag: &str) -> String {
+    let f = std::env::temp_dir().join(format!("mscore-form-{tag}-{}.ewd", std::process::id()));
+    let _ = std::fs::remove_file(&f);
+    w.save_template(12, &f).expect("Vorlage sichern");
+    f.display().to_string()
 }
 
 fn all_bytes(w: &mut Workspace) -> Vec<Vec<u8>> {
@@ -26,7 +47,7 @@ fn all_bytes(w: &mut Workspace) -> Vec<Vec<u8>> {
 fn form_from_page(w: &Workspace, tag: &str) -> String {
     let f = std::env::temp_dir().join(format!("mscore-form-{tag}-{}.ewd", std::process::id()));
     let _ = std::fs::remove_file(&f);
-    w.save_template(12, &f).expect("Vorlage sichern");
+    w.save_template(102, &f).expect("Vorlage sichern");
     f.display().to_string()
 }
 
@@ -37,7 +58,7 @@ fn plant(anl: &str, ort: &str, first: i64, titles: &[&str], form: &str) -> Plant
 #[test]
 fn new_plant_creates_the_sheets_with_plant_and_place_as_one_undo_step() {
     let (mut w, _p) = open_a3("plant-new");
-    let form = form_from_page(&w, "plant-new");
+    let form = form_from_page_fremd(&w, "plant-new");
     let before_pages = w.info().pages.len();
     let before = all_bytes(&mut w);
     let info = w.structure_info();
@@ -64,12 +85,12 @@ fn new_plant_creates_the_sheets_with_plant_and_place_as_one_undo_step() {
 
 #[test]
 fn new_plant_takes_the_next_free_numbers_and_rejects_bad_input_without_a_trace() {
-    let (mut w, _p) = open_a3("plant-bad");
+    let (mut w, _p) = open("plant-bad");
     let form = form_from_page(&w, "plant-bad");
     // Blatt 12 und 13 gibt es schon: die neue Anlage weicht auf freie Nummern aus
-    let r = w.plant_new(plant("H20", "", 12, &["A", "B"], &form)).expect("weicht aus");
+    let r = w.plant_new(plant("H20", "", 102, &["A", "B"], &form)).expect("weicht aus");
     assert_eq!(r.pages.len(), 2);
-    assert!(r.pages.iter().all(|n| *n != 12 && *n != 13 && *n != 10 && *n != 11));
+    assert!(r.pages.iter().all(|n| !(100..=105).contains(n)), "nicht auf vorhandenen Blättern: {:?}", r.pages);
     assert!(w.undo());
     let n = w.info().pages.len();
     let bytes = all_bytes(&mut w);
@@ -211,17 +232,17 @@ fn page_properties_change_title_index_plant_and_place_in_one_step() {
 
 #[test]
 fn sheet_kind_is_chosen_saved_and_follows_the_page() {
-    let proj = work_copy_a3("sheet-kind");
+    let proj = work_copy("sheet-kind");
     let path = proj.path().to_path_buf();
     let mut w = Workspace::open(&path);
-    assert_eq!(w.info().pages.iter().find(|p| p.num == 12).unwrap().kind, "elektro");
-    let r = w.sheet_kind_set(12, "prinzip").unwrap();
-    assert_eq!(r.info.pages.iter().find(|p| p.num == 12).unwrap().kind, "prinzip");
-    assert_eq!(w.page_props(12).unwrap().kind, "prinzip");
+    assert_eq!(w.info().pages.iter().find(|p| p.num == 102).unwrap().kind, "elektro");
+    let r = w.sheet_kind_set(102, "prinzip").unwrap();
+    assert_eq!(r.info.pages.iter().find(|p| p.num == 102).unwrap().kind, "prinzip");
+    assert_eq!(w.page_props(102).unwrap().kind, "prinzip");
     // erneut dasselbe: nichts zu tun
-    assert!(w.sheet_kind_set(12, "prinzip").unwrap().message.contains("schon"));
+    assert!(w.sheet_kind_set(102, "prinzip").unwrap().message.contains("schon"));
     // Blatt verschieben: die Wahl wandert mit
-    w.page_move(12, 60).unwrap();
+    w.page_move(102, 60).unwrap();
     assert_eq!(w.page_props(60).unwrap().kind, "prinzip");
     assert!(!w.kp.as_ref().unwrap().sheet_kinds.contains_key(&12));
     // gespeichert und beim Öffnen angewendet
@@ -245,16 +266,16 @@ fn sheet_kind_is_chosen_saved_and_follows_the_page() {
 
 #[test]
 fn page_as_template_writes_a_document_and_refuses_bad_targets() {
-    let (w, _p) = open_a3("template");
+    let (w, _p) = open("template");
     let dir = std::env::temp_dir().join(format!("mscore-tpl-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     // ohne Endung wird .ewd ergänzt
-    let p = w.save_template(12, &dir.join("Vorlage_12")).unwrap();
+    let p = w.save_template(102, &dir.join("Vorlage_12")).unwrap();
     assert!(p.extension().unwrap() == "ewd" && p.is_file());
     let doc = msformat::doc::Doc::load(&p).expect("die Vorlage lässt sich wieder lesen");
-    assert_eq!(doc.objects.len(), w.session.as_ref().unwrap().doc(12).unwrap().objects.len());
-    assert!(w.save_template(12, &dir.join("gibt-es-nicht").join("x.ewd")).is_err());
+    assert_eq!(doc.objects.len(), w.session.as_ref().unwrap().doc(102).unwrap().objects.len());
+    assert!(w.save_template(102, &dir.join("gibt-es-nicht").join("x.ewd")).is_err());
     assert!(w.save_template(999, &dir.join("y.ewd")).is_err());
 
     // als Befehl: ein vorhandenes Ziel wird nicht überschrieben
@@ -268,7 +289,7 @@ fn page_as_template_writes_a_document_and_refuses_bad_targets() {
 
 #[test]
 fn new_plant_runs_as_command_with_trade_defaults() {
-    let (mut w, _p) = open_a3("plant-cmd");
+    let (mut w, _p) = open("plant-cmd");
     let form = form_from_page(&w, "plant-cmd");
     let n = w.info().pages.len();
     let o = exec_arg(&mut w, "proj.plant.new", Some(&format!("anl=L03;ort=SGK02;name=Lüftung Ost;gewerk=L;erstes=200;formular={form}")));

@@ -59,7 +59,7 @@ const STEP: f64 = 10.0;
 
 /// Der Nutzer schiebt `d` mit der Pfeiltaste um `dx` Rasterschritte (ein eigener Rückgängig-Schritt).
 fn nudge(w: &mut Workspace, d: &Placement, dx: f64) {
-    w.age_nudge(Duration::from_secs(60));
+    w.set_nudge_age(Duration::from_secs(60));
     w.select_ids(PAGE, d.members.iter().copied());
     let r = exec_arg(w, "edit.nudge", Some(&format!("dx={dx};dy=0")));
     assert!(r.ok, "{}", r.message);

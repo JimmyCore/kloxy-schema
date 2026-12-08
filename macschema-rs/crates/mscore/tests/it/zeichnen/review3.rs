@@ -3,10 +3,10 @@
 
 use mscore::{exec, exec_arg, InputEv, Workspace};
 use msformat::draw::P;
-const PAGE: i64 = 12;
+const PAGE: i64 = 102;
 const FAR: P = [6000.0, 6000.0];
-fn open_a3(tag: &str) -> (Workspace, kxtest::Projekt) {
-    let proj = kxtest::Projekt::schema_a3(&format!("review3-{tag}"));
+fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
+    let proj = kxtest::Projekt::mehrzweckhalle(&format!("review3-{tag}"));
     let mut w = Workspace::open(proj.path());
     big_page(&mut w, PAGE);
     (w, proj)
@@ -53,7 +53,7 @@ fn place_at(w: &mut Workspace, at: P) -> Vec<usize> {
 
 #[test]
 fn etx001_items() {
-    let (mut w, _p) = open_a3("etx");
+    let (mut w, _p) = open("etx");
     let Some(info) = w.book.find("ETX001") else {
         eprintln!("ETX001 fehlt");
         return;
@@ -83,7 +83,7 @@ fn etx001_items() {
 /// oberen (oder unteren) Anschlüssen vor?
 #[test]
 fn connect_all_bridges_neighbours() {
-    let (mut w, _p) = open_a3("bridge");
+    let (mut w, _p) = open("bridge");
     start_place(&mut w, "schliesser");
     let a = place_at(&mut w, FAR);
     let b = place_at(&mut w, [FAR[0] + 40.0, FAR[1]]);
@@ -110,7 +110,7 @@ fn connect_all_bridges_neighbours() {
 /// (zwei Stücke, die sich genau auf der Flucht treffen). Bekommt die Fuge nach Enter einen Verbindungspunkt (Kurzschluss)?
 #[test]
 fn connect_all_through_wire_joint() {
-    let (mut w, _p) = open_a3("joint");
+    let (mut w, _p) = open("joint");
     start_place(&mut w, "schliesser");
     let a = place_at(&mut w, FAR);
     let pa = pins_in(&w, &a);
@@ -146,7 +146,7 @@ fn connect_all_through_wire_joint() {
 /// Alles anschliessen: Abzweig auf eine Leitung, an der das Gerät schon mit dem anderen Anschluss hängt (überbrückt das Gerät).
 #[test]
 fn connect_all_branch_on_own_wire() {
-    let (mut w, _p) = open_a3("ownwire");
+    let (mut w, _p) = open("ownwire");
     start_place(&mut w, "schliesser");
     let a = place_at(&mut w, FAR);
     let pa = pins_in(&w, &a);
@@ -173,7 +173,7 @@ fn connect_all_branch_on_own_wire() {
 /// Hilfslinien: Gerät ziehen, eine Rasterweite neben der Flucht eines fremden Anschlusses. Erreichbar?
 #[test]
 fn grid_step_beside_a_flight() {
-    let (mut w, _p) = open_a3("beside");
+    let (mut w, _p) = open("beside");
     start_place(&mut w, "schliesser");
     let a = place_at(&mut w, FAR);
     let b = place_at(&mut w, [FAR[0] + 200.0, FAR[1] + 300.0]);
@@ -201,7 +201,7 @@ fn grid_step_beside_a_flight() {
 /// Alles anschliessen: zwei Schliesser genau übereinander (ohne weitere Leitung) – wird der Stich vorgeschlagen?
 #[test]
 fn connect_all_stacked_plain() {
-    let (mut w, _p) = open_a3("stacked");
+    let (mut w, _p) = open("stacked");
     start_place(&mut w, "schliesser");
     let a = place_at(&mut w, FAR);
     let pa = pins_in(&w, &a);
@@ -223,7 +223,7 @@ fn connect_all_stacked_plain() {
 
 #[test]
 fn schliesser_items_bbox() {
-    let (mut w, _p) = open_a3("sbox");
+    let (mut w, _p) = open("sbox");
     start_place(&mut w, "schliesser");
     let a = place_at(&mut w, FAR);
     let items = w.page_items(PAGE);
@@ -242,7 +242,7 @@ fn schliesser_items_bbox() {
 /// Zeiger: Hover nahe dem Ende einer NICHT gewählten Leitung meldet „move“ (ganzer Zug); was packt der Klick?
 #[test]
 fn cursor_near_end_of_unselected_wire() {
-    let (mut w, _p) = open_a3("cursor");
+    let (mut w, _p) = open("cursor");
     exec(&mut w, "tool.select");
     let l = put_line(&mut w, [6000.0, 6000.0], [6100.0, 6000.0]);
     let _m = put_line(&mut w, [6100.0, 6000.0], [6100.0, 6100.0]);
@@ -263,7 +263,7 @@ fn cursor_near_end_of_unselected_wire() {
 /// Symbol-Werkzeug: Vorschau der Verbindungen (Zeiger ruht) gegen die Vorschläge nach dem Klick, unter einer Schiene.
 #[test]
 fn place_preview_vs_click_proposals() {
-    let (mut w, _p) = open_a3("pvc");
+    let (mut w, _p) = open("pvc");
     // Geometrie des Schliessers: oberer Anschluss bei FAR (siehe andere Proben)
     let rail_y = FAR[1] + 40.0;
     put_line(&mut w, [FAR[0] - 200.0, rail_y], [FAR[0] + 200.0, rail_y]);

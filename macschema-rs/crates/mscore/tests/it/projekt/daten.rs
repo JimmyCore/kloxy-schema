@@ -5,9 +5,9 @@ use mscore::projdata;
 use mscore::{CommandOut, InputEv, Workspace};
 use std::path::{Path, PathBuf};
 
-/// Arbeitskopie von Schema_A3 (fremd: diese Tests bildet die Mehrzweckhalle noch nicht ab, Testplan T4); als `proj` halten, beim Drop wird sie gelöscht.
-fn work_copy_a3(tag: &str) -> kxtest::Projekt {
-    kxtest::Projekt::schema_a3(&format!("projdata-{tag}"))
+/// Arbeitskopie der Mehrzweckhalle Nord; als `proj` halten, beim Drop wird sie gelöscht.
+fn work_copy(tag: &str) -> kxtest::Projekt {
+    kxtest::Projekt::mehrzweckhalle(&format!("projdata-{tag}"))
 }
 
 #[allow(dead_code)]
@@ -15,6 +15,19 @@ fn ev(kind: &str, page: i64, x: f64, y: f64) -> InputEv {
     InputEv { kind: kind.into(), page, x, y, tol: 3.0, shift: false, alt: false, ctrl: false }
 }
 
+fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
+    let proj = work_copy(tag);
+    let w = Workspace::open(proj.path());
+    assert!(w.is_open(), "{:?}", w.error);
+    (w, proj)
+}
+
+/// Fremd (Schema_A3): für die Tests, die die Mehrzweckhalle noch nicht abbildet (Testplan T4).
+fn work_copy_a3(tag: &str) -> kxtest::Projekt {
+    kxtest::Projekt::schema_a3(&format!("projdata-{tag}"))
+}
+
+/// Fremd (Schema_A3): für die Tests, die die Mehrzweckhalle noch nicht abbildet (Testplan T4).
 fn open_a3(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = work_copy_a3(tag);
     let w = Workspace::open(proj.path());
@@ -116,7 +129,7 @@ fn project_data_rejects_unknown_labels_and_can_add_new_ones() {
 
 #[test]
 fn project_data_apply_no_only_saves() {
-    let (mut w, _p) = open_a3("pd-noapply");
+    let (mut w, _p) = open("pd-noapply");
     let before = header(&w);
     let r = projdata::proj_data(&mut w, Some("projektnummer=X-1;anwenden=nein"));
     assert!(r.ok && r.changed.is_empty(), "{}", r.message);
@@ -158,7 +171,7 @@ fn project_data_set_full_table_with_field_target() {
 fn company_profile_reads_writes_and_applies() {
     let dir = tmp_dir("co");
     let dirs = dir.display().to_string();
-    let (mut w, _p) = open_a3("co");
+    let (mut w, _p) = open("co");
     // ohne Angaben: Zusammenfassung, nichts geschrieben
     let r = projdata::proj_company(&mut w, Some(&format!("ordner={dirs}")));
     assert!(r.ok && r.message.contains("Firmenprofil"), "{}", r.message);
@@ -197,7 +210,7 @@ fn company_profile_reads_writes_and_applies() {
 fn company_profile_errors_and_picture_logo() {
     let dir = tmp_dir("co-err");
     let dirs = dir.display().to_string();
-    let (mut w, _p) = open_a3("co-err");
+    let (mut w, _p) = open("co-err");
     let r = projdata::proj_company(&mut w, Some(&format!("ordner={dirs};gibtesnicht=1")));
     assert!(!r.ok && r.message.contains("Firma"), "{}", r.message);
     assert!(!projdata::proj_company(&mut w, Some(&format!("ordner={dirs};logogroesse=abc"))).ok);
@@ -222,7 +235,7 @@ fn company_profile_errors_and_picture_logo() {
 #[test]
 fn company_dir_switch_is_global() {
     let dir = tmp_dir("co-global");
-    let (mut w, _p) = open_a3("co-global");
+    let (mut w, _p) = open("co-global");
     projdata::set_company_dir(Some(dir.clone()));
     assert_eq!(projdata::company_dir(), dir);
     let r = projdata::proj_company(&mut w, Some("firma=Global AG"));
@@ -257,7 +270,7 @@ fn company_dir_here_is_per_thread_and_ends_with_the_mark() {
 
 #[test]
 fn translate_lists_tables_and_replaces_texts() {
-    let (mut w, _p) = open_a3("tr");
+    let (mut w, _p) = open("tr");
     let r = projdata::proj_translate(&mut w, None);
     assert!(r.ok && r.message.contains("en (Englisch"), "{}", r.message);
     let tables = w.translation_tables();
@@ -265,12 +278,12 @@ fn translate_lists_tables_and_replaces_texts() {
 
     let r = check_undo_step(&mut w, |w| projdata::proj_translate(w, Some("sprache=en")));
     assert!(r.message.contains("übersetzt") && r.message.contains("Englisch"), "{}", r.message);
-    let texts: Vec<String> = w.session.as_ref().unwrap().doc(12).unwrap().objects.iter().filter(|o| o.raw_kind() == "Text_lck").filter_map(|o| o.text()).collect();
+    let texts: Vec<String> = w.session.as_ref().unwrap().doc(102).unwrap().objects.iter().filter(|o| o.raw_kind() == "Text_lck").filter_map(|o| o.text()).collect();
     assert!(texts.iter().any(|t| t == "Date") && texts.iter().any(|t| t == "Page"), "{texts:?}");
     // zurück mit der umgekehrten Tabelle
     let r = projdata::proj_translate(&mut w, Some("sprache=Englisch;richtung=zurück"));
     assert!(r.ok && r.message.contains("zurückübersetzt"), "{}", r.message);
-    let texts: Vec<String> = w.session.as_ref().unwrap().doc(12).unwrap().objects.iter().filter(|o| o.raw_kind() == "Text_lck").filter_map(|o| o.text()).collect();
+    let texts: Vec<String> = w.session.as_ref().unwrap().doc(102).unwrap().objects.iter().filter(|o| o.raw_kind() == "Text_lck").filter_map(|o| o.text()).collect();
     assert!(texts.iter().any(|t| t == "Datum"), "{texts:?}");
     // unbekannte Sprache: Fehler mit den vorhandenen
     let r = projdata::proj_translate(&mut w, Some("sprache=Klingonisch"));
@@ -350,7 +363,7 @@ fn settings_read_and_write_the_project_header() {
 
 #[test]
 fn settings_survive_save_and_reopen() {
-    let proj = work_copy_a3("set-save");
+    let proj = work_copy("set-save");
     let path = proj.path().to_path_buf();
     let mut w = Workspace::open(&path);
     assert!(projdata::proj_settings(&mut w, Some("norm=IEC 61346;blattzahl=300")).ok);
@@ -362,7 +375,7 @@ fn settings_survive_save_and_reopen() {
 
 #[test]
 fn settings_reject_bad_input_without_a_step() {
-    let (mut w, _p) = open_a3("set-bad");
+    let (mut w, _p) = open("set-bad");
     for bad in ["blattzahl=0", "blattzahl=abc", "optionen=snap blau", "kennzeichen=xyz_pre", "kennzeichen=knn pre", "profil=iso", "gibtes=nicht", "ohne gleich"] {
         let r = projdata::proj_settings(&mut w, Some(bad));
         assert!(!r.ok, "{bad}: {}", r.message);
@@ -376,7 +389,7 @@ fn settings_reject_bad_input_without_a_step() {
 
 #[test]
 fn settings_tag_profile_goes_to_the_sidecar() {
-    let (mut w, _p) = open_a3("set-prof");
+    let (mut w, _p) = open("set-prof");
     let r = projdata::proj_settings(&mut w, Some("profil=81346-2009"));
     assert!(r.ok, "{}", r.message);
     assert!(!w.flags().can_undo, "das Profil liegt im Sidecar, nicht im Schema");

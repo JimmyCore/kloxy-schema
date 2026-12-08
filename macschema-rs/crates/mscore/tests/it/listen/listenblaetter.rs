@@ -4,9 +4,9 @@ use mscore::lists::{self, RevEdit};
 use mscore::{CommandOut, InputEv, Workspace};
 use std::path::{Path, PathBuf};
 
-/// Arbeitskopie von Schema_A3 (fremd: diese Tests bildet die Mehrzweckhalle noch nicht ab, Testplan T4); als `proj` halten, beim Drop wird sie gelöscht.
-fn work_copy_a3(tag: &str) -> kxtest::Projekt {
-    kxtest::Projekt::schema_a3(&format!("lists-{tag}"))
+/// Arbeitskopie der Mehrzweckhalle Nord; als `proj` halten, beim Drop wird sie gelöscht.
+fn work_copy(tag: &str) -> kxtest::Projekt {
+    kxtest::Projekt::mehrzweckhalle(&format!("lists-{tag}"))
 }
 
 #[allow(dead_code)]
@@ -14,6 +14,19 @@ fn ev(kind: &str, page: i64, x: f64, y: f64) -> InputEv {
     InputEv { kind: kind.into(), page, x, y, tol: 3.0, shift: false, alt: false, ctrl: false }
 }
 
+fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
+    let proj = work_copy(tag);
+    let w = Workspace::open(proj.path());
+    assert!(w.is_open(), "{:?}", w.error);
+    (w, proj)
+}
+
+/// Fremd (Schema_A3): für die Tests, die die Mehrzweckhalle noch nicht abbildet (Testplan T4).
+fn work_copy_a3(tag: &str) -> kxtest::Projekt {
+    kxtest::Projekt::schema_a3(&format!("lists-{tag}"))
+}
+
+/// Fremd (Schema_A3): für die Tests, die die Mehrzweckhalle noch nicht abbildet (Testplan T4).
 fn open_a3(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = work_copy_a3(tag);
     let w = Workspace::open(proj.path());
@@ -166,7 +179,7 @@ fn revisions_second_revision_edit_and_reopen() {
 
 #[test]
 fn revisions_number_scheme_and_settings() {
-    let (mut w, _p) = open_a3("rev-set");
+    let (mut w, _p) = open("rev-set");
     w.rev_start().unwrap();
     let mut st = w.revisions().settings;
     st.scheme = "numbers".into();
@@ -177,11 +190,11 @@ fn revisions_number_scheme_and_settings() {
     w.rev_settings_set(st.clone()).unwrap();
     let o = w.rev_new("Zahl", None, None).unwrap();
     assert_eq!(o.info.next_index, "01");
-    edit_page(&mut w, 12, "x");
+    edit_page(&mut w, 102, "x");
     let o = w.rev_release().unwrap();
     assert_eq!(o.info.current_index, "01");
     assert!(o.info.sheet_page.is_none(), "Änderungsblatt ausgeschaltet");
-    assert!(!field_texts(&w, 12).iter().any(|t| t.starts_with("01 –")), "Schriftfeld ausgeschaltet");
+    assert!(!field_texts(&w, 102).iter().any(|t| t.starts_with("01 –")), "Schriftfeld ausgeschaltet");
     let mut bad = st;
     bad.statuses.clear();
     assert!(w.rev_settings_set(bad).is_err());
@@ -189,10 +202,10 @@ fn revisions_number_scheme_and_settings() {
 
 #[test]
 fn revisions_write_fields_on_demand() {
-    let (mut w, _p) = open_a3("rev-fields");
+    let (mut w, _p) = open("rev-fields");
     w.rev_start().unwrap();
     w.rev_new("Feldtest", Some("2026-03-04"), Some("andrin.witschi")).unwrap();
-    edit_page(&mut w, 12, "Feld");
+    edit_page(&mut w, 102, "Feld");
     // nur freigegebene: nichts einzutragen
     let o = w.rev_write_fields(false).unwrap();
     assert!(o.message.contains("nichts einzutragen"), "{}", o.message);
@@ -200,10 +213,10 @@ fn revisions_write_fields_on_demand() {
     // mit der offenen Revision: Blatt 12 bekommt die Zeile, ein Schritt
     let o = w.rev_write_fields(true).unwrap();
     assert!(o.message.contains("1 Blättern"), "{}", o.message);
-    let f = field_texts(&w, 12);
+    let f = field_texts(&w, 102);
     assert!(f.iter().any(|t| t == "A – Feldtest") && f.iter().any(|t| t == "04.03.26") && f.iter().any(|t| t == "AW"), "{f:?}");
     assert!(w.undo());
-    assert!(!field_texts(&w, 12).iter().any(|t| t == "A – Feldtest"));
+    assert!(!field_texts(&w, 102).iter().any(|t| t == "A – Feldtest"));
 }
 
 #[test]

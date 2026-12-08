@@ -5,7 +5,12 @@ use mscore::inspector::inspect_full;
 use mscore::{exec, exec_arg, InputEv, Workspace};
 use msformat::draw::Prim;
 
-/// Arbeitskopie von Schema_A3 (fremd: diese Tests bildet die Mehrzweckhalle noch nicht ab, Testplan T4); als `proj` halten, beim Drop wird sie gelöscht.
+/// Arbeitskopie der Mehrzweckhalle Nord; als `proj` halten, beim Drop wird sie gelöscht.
+fn work_copy(tag: &str) -> kxtest::Projekt {
+    kxtest::Projekt::mehrzweckhalle(&format!("inspector-{tag}"))
+}
+
+/// Fremd (Schema_A3): für die Tests, die die Mehrzweckhalle noch nicht abbildet (Testplan T4).
 fn work_copy_a3(tag: &str) -> kxtest::Projekt {
     kxtest::Projekt::schema_a3(&format!("inspector-{tag}"))
 }
@@ -133,17 +138,17 @@ fn position_sets_the_lower_left_corner_and_undo_restores_the_page() {
 
 #[test]
 fn free_text_has_size_alignment_and_frame_sections() {
-    let proj = work_copy_a3("insp-free");
+    let proj = work_copy("insp-free");
     let mut w = Workspace::open(proj.path());
-    let i = w.session.as_mut().unwrap().add_text(12, [200.0, 300.0], "Hallo Welt", 12.0).expect("Text");
-    w.touch(12);
-    w.select_ids(12, vec![i]);
+    let i = w.session.as_mut().unwrap().add_text(102, [200.0, 300.0], "Hallo Welt", 12.0).expect("Text");
+    w.touch(102);
+    w.select_ids(102, vec![i]);
     let d = inspect_full(&mut w).detail.unwrap();
     assert_eq!(d.kind, "text");
     let t = d.text.expect("Textabschnitt");
     assert_eq!((t.text.as_str(), t.size, t.just), ("Hallo Welt", 12.0, 0));
     assert!(d.rect.is_some(), "Texte haben einen Rahmen");
-    let before = bytes(&mut w, 12);
+    let before = bytes(&mut w, 102);
 
     assert!(exec_arg(&mut w, "obj.style", Some("attr=tsize;wert=18")).ok);
     assert!(exec_arg(&mut w, "obj.style", Some("attr=tjust;wert=1")).ok);
@@ -164,7 +169,7 @@ fn free_text_has_size_alignment_and_frame_sections() {
         n += 1;
     }
     assert_eq!(n, 4);
-    assert_eq!(bytes(&mut w, 12), before);
+    assert_eq!(bytes(&mut w, 102), before);
 
     // ungültige Werte
     for bad in ["attr=tsize;wert=3", "attr=tsize;wert=100", "attr=tsize;wert=abc", "attr=tjust;wert=5", "attr=quatsch;wert=1", "attr=tsize"] {
@@ -197,20 +202,20 @@ fn locked_text_cannot_be_changed_from_the_inspector() {
 
 #[test]
 fn wires_show_geometry_and_take_line_style_for_the_whole_selection() {
-    let proj = work_copy_a3("insp-wire");
+    let proj = work_copy("insp-wire");
     let mut w = Workspace::open(proj.path());
     let line = {
-        let doc = w.session.as_ref().unwrap().doc(12).unwrap();
+        let doc = w.session.as_ref().unwrap().doc(102).unwrap();
         doc.objects.iter().position(|o| o.raw_kind() == "Line").expect("eine Leitung auf Blatt 12")
     };
-    let run = w.session.as_ref().unwrap().wire_chain_slots(12, line);
-    w.select(12, run.clone());
+    let run = w.session.as_ref().unwrap().wire_chain_slots(102, line);
+    w.select(102, run.clone());
     let d = inspect_full(&mut w).detail.unwrap();
     assert_eq!(d.kind, "wire");
     assert_eq!(d.wire.as_ref().unwrap().runs, 1);
     let st = d.stroke.expect("Darstellung");
     assert!(!st.fill, "Leitungen haben keine Füllung");
-    let before = bytes(&mut w, 12);
+    let before = bytes(&mut w, 102);
     assert!(exec_arg(&mut w, "obj.style", Some("attr=lsize;wert=0,5")).ok);
     assert!(exec_arg(&mut w, "obj.style", Some("attr=lcolor;wert=&00C00000")).ok);
     assert!(exec_arg(&mut w, "obj.style", Some("attr=lkind;wert=13_3")).ok);
@@ -221,9 +226,9 @@ fn wires_show_geometry_and_take_line_style_for_the_whole_selection() {
     assert!(!exec_arg(&mut w, "obj.style", Some("attr=lcolor;wert=pink")).ok);
     assert!(!exec_arg(&mut w, "obj.style", Some("attr=lsize;wert=0.1")).ok);
     undo_all(&mut w);
-    assert_eq!(bytes(&mut w, 12), before);
+    assert_eq!(bytes(&mut w, 102), before);
     // ein einzelnes Stück zeigt die Geometrie
-    w.select(12, vec![line]);
+    w.select(102, vec![line]);
     let d = inspect_full(&mut w).detail.unwrap();
     let l = d.line.expect("Stück");
     assert!(l.length >= 0.0 && d.sub.contains("pt"));

@@ -12,9 +12,9 @@ use msformat::symdraw::parse_shapes;
 use msformat::symwrite::{read_groups, spec_from_file};
 use std::path::{Path, PathBuf};
 
-/// Arbeitskopie von Schema_A3 (fremd: diese Tests bildet die Mehrzweckhalle noch nicht ab, Testplan T4); als `proj` halten, beim Drop wird sie gelöscht.
-fn work_copy_a3(tag: &str) -> kxtest::Projekt {
-    kxtest::Projekt::schema_a3(&format!("symbol-edit-{tag}"))
+/// Arbeitskopie der Mehrzweckhalle Nord; als `proj` halten, beim Drop wird sie gelöscht.
+fn work_copy(tag: &str) -> kxtest::Projekt {
+    kxtest::Projekt::mehrzweckhalle(&format!("symbol-edit-{tag}"))
 }
 
 /// Firmenbibliothek („Firma HLK.ewl“ mit den mitgelieferten Symbolen) in einem frischen Temp-Ordner; Rückgabe: Ordner der
@@ -26,8 +26,8 @@ fn library(tag: &str) -> PathBuf {
 }
 
 /// Projekt, dessen Symbolbuch die Temp-Bibliothek kennt (und die echten, soweit vorhanden).
-fn open_a3(tag: &str, lib: &Path) -> (Workspace, kxtest::Projekt) {
-    let proj = work_copy_a3(tag);
+fn open(tag: &str, lib: &Path) -> (Workspace, kxtest::Projekt) {
+    let proj = work_copy(tag);
     let mut w = Workspace::open(proj.path());
     assert!(w.is_open(), "{:?}", w.error);
     let mut paths = library_paths();
@@ -65,7 +65,7 @@ fn input(name: &str) -> SaveInput {
 #[test]
 fn the_overview_lists_the_library_and_the_selection() {
     let lib = library("overview");
-    let (mut w, _p) = open_a3("overview", &lib);
+    let (mut w, _p) = open("overview", &lib);
     let o = se::overview(&w, Some(lib.to_str().unwrap()), "", true);
     assert!(o.editable, "die genannte Bibliothek lässt sich bearbeiten");
     assert_eq!(o.symbols.len(), o.total);
@@ -83,7 +83,7 @@ fn the_overview_lists_the_library_and_the_selection() {
     assert_eq!((f.total, f.symbols[0].id.as_str()), (1, "FHB002"));
     assert_eq!(se::overview(&w, Some(lib.to_str().unwrap()), "gibt es nicht", true).total, 0);
     // Auswahl: Formen
-    select_shapes(&mut w, 12);
+    select_shapes(&mut w, 102);
     let s = se::overview(&w, Some(lib.to_str().unwrap()), "", true).selection;
     assert_eq!((s.kind.as_str(), s.shapes, s.skipped), ("formen", 3, 1), "{}", s.text);
 }
@@ -91,11 +91,11 @@ fn the_overview_lists_the_library_and_the_selection() {
 #[test]
 fn saves_the_selected_shapes_as_a_company_symbol() {
     let lib = library("save");
-    let (mut w, _p) = open_a3("save", &lib);
+    let (mut w, _p) = open("save", &lib);
     let before = std::fs::read_dir(lib.join("FH")).unwrap().count();
     // ohne Auswahl und ohne Namen: Fehler, nichts geschrieben
     assert!(se::save_selection(&mut w, &SaveInput { library: lib.display().to_string(), ..input("X") }).unwrap_err().contains("Nichts zum Speichern"));
-    select_shapes(&mut w, 12);
+    select_shapes(&mut w, 102);
     assert!(se::save_selection(&mut w, &SaveInput { library: lib.display().to_string(), ..input("") }).unwrap_err().contains("Namen"));
 
     let pins = vec![PinInput { name: "1".into(), x: 0.0, y: 0.0, src: None }, PinInput { name: "2".into(), x: 20.0, y: 0.0, src: None }];
@@ -124,7 +124,7 @@ fn saves_the_selected_shapes_as_a_company_symbol() {
     assert_eq!(std::fs::read_dir(lib.join("FH")).unwrap().count(), before + 1);
 
     // das nächste Symbol: nächste Nummer; Mitte als Anker; ohne Anschlüsse und Felder eine Grafik
-    select_shapes(&mut w, 12);
+    select_shapes(&mut w, 102);
     let second = se::save_selection(&mut w, &SaveInput { library: lib.display().to_string(), group: "E".into(), anchor: "mitte".into(), ..input("Nur Grafik") }).unwrap();
     assert_eq!(second.id, "FHE102");
     let g = load(&lib, "FHE102");
@@ -134,14 +134,14 @@ fn saves_the_selected_shapes_as_a_company_symbol() {
         parse_shapes(&spec_from_file(&g).raw_stream).iter().map(|s| s.bbox()).fold([f64::MAX, f64::MAX, f64::MIN, f64::MIN], |b, c| [b[0].min(c[0]), b[1].min(c[1]), b[2].max(c[2]), b[3].max(c[3])]);
     assert!(((b2[1] + b2[3]) / 2.0).abs() <= 0.5, "Mitte bei y = 0: {b2:?}");
     // schlechte Gruppe
-    select_shapes(&mut w, 12);
+    select_shapes(&mut w, 102);
     assert!(se::save_selection(&mut w, &SaveInput { library: lib.display().to_string(), group: "a b".into(), ..input("X") }).unwrap_err().contains("Gruppe"));
 }
 
 #[test]
 fn a_selected_device_or_a_template_becomes_a_copy() {
     let lib = library("copy");
-    let (mut w, _p) = open_a3("copy", &lib);
+    let (mut w, _p) = open("copy", &lib);
     // Vorlage per Kennung: Kopie des mitgelieferten Fühlers mit eigenem Namen und Gruppe
     let s = se::save_selection(&mut w, &SaveInput { library: lib.display().to_string(), source: "FHB002".into(), group: "B".into(), ..input("Fühler 0-10 V mit Bemerkung") }).unwrap();
     assert_eq!(s.id, "FHB101");
@@ -153,15 +153,15 @@ fn a_selected_device_or_a_template_becomes_a_copy() {
 
     // ein Gerät im Blatt wählen: die Auswahl nennt dessen Symbol; ist es in einer Bibliothek, wird es kopiert
     let p = {
-        let items = w.page_items(12);
-        let ok = w.selectable(12);
+        let items = w.page_items(102);
+        let ok = w.selectable(102);
         items.iter().find_map(|it| match (&it.obj, &it.prim) {
             (Some(o), Prim::Path { pts, closed: true, .. }) if ok(*o) && pts.len() >= 4 => Some(pts[0]),
             _ => None,
         })
     };
     let p = p.expect("ein Gerät im Beispielprojekt");
-    let ev = |k: &str| InputEv { kind: k.into(), page: 12, x: p[0], y: p[1], tol: 3.0, shift: false, alt: false, ctrl: false };
+    let ev = |k: &str| InputEv { kind: k.into(), page: 102, x: p[0], y: p[1], tol: 3.0, shift: false, alt: false, ctrl: false };
     w.input(ev("down"));
     w.input(ev("up"));
     let sel = se::overview(&w, Some(lib.to_str().unwrap()), "", true).selection;
@@ -184,7 +184,7 @@ fn a_selected_device_or_a_template_becomes_a_copy() {
 #[test]
 fn edits_name_kind_pins_and_group_and_deletes() {
     let lib = library("edit");
-    let (mut w, _p) = open_a3("edit", &lib);
+    let (mut w, _p) = open("edit", &lib);
     let lib_s = lib.display().to_string();
     let base = EditInput { library: lib_s.clone(), ..Default::default() };
 
@@ -237,7 +237,7 @@ fn edits_name_kind_pins_and_group_and_deletes() {
 #[test]
 fn the_command_saves_edits_and_deletes_by_text() {
     let lib = library("cmd");
-    let (mut w, _p) = open_a3("cmd", &lib);
+    let (mut w, _p) = open("cmd", &lib);
     let b = format!("bibliothek={}", lib.display());
     let run = |w: &mut Workspace, a: &str| exec_arg(w, "sym.edit", Some(&format!("{b};{a}")));
 
@@ -247,7 +247,7 @@ fn the_command_saves_edits_and_deletes_by_text() {
     let r = run(&mut w, "aktion=speichern;name=Nichts");
     assert!(!r.ok && r.message.contains("Nichts zum Speichern"), "{}", r.message);
 
-    select_shapes(&mut w, 12);
+    select_shapes(&mut w, 102);
     let r = run(&mut w, "aktion=speichern;name=Ventil;gruppe=E;anschluesse=A:0:0,B:20:0;felder=ja");
     assert!(r.ok && r.message.contains("FHE101"), "{}", r.message);
     assert_eq!(load(&lib, "FHE101").pins().len(), 2);
@@ -273,7 +273,7 @@ fn the_command_saves_edits_and_deletes_by_text() {
 #[test]
 fn the_drawing_is_read_edited_and_saved_from_the_canvas() {
     let lib = library("draw");
-    let (mut w, _p) = open_a3("draw", &lib);
+    let (mut w, _p) = open("draw", &lib);
     let lib_s = lib.display().to_string();
 
     let d = se::symbol_draw(&mut w, "FHB002", Some(&lib_s)).unwrap();
@@ -356,7 +356,7 @@ fn the_drawing_is_read_edited_and_saved_from_the_canvas() {
 #[test]
 fn a_hairline_stays_zero_and_an_unchanged_symbol_stays_byte_equal() {
     let lib = library("hair");
-    let (mut w, _p) = open_a3("hair", &lib);
+    let (mut w, _p) = open("hair", &lib);
     let lib_s = lib.display().to_string();
     // eine Linie des Symbols FHB002 auf Breite 0 setzen (gleiche Länge: `lsize 1` → `lsize 0`)
     let path = Library::open(&lib).find("FHB002").unwrap();
@@ -379,7 +379,7 @@ fn a_hairline_stays_zero_and_an_unchanged_symbol_stays_byte_equal() {
 #[test]
 fn pins_keep_their_data_by_identity_after_a_middle_one_is_deleted() {
     let lib = library("pins");
-    let (mut w, _p) = open_a3("pins", &lib);
+    let (mut w, _p) = open("pins", &lib);
     let lib_s = lib.display().to_string();
     let d = se::symbol_draw(&mut w, "FHB002", Some(&lib_s)).unwrap();
     assert_eq!(d.pins.len(), 3);
@@ -407,7 +407,7 @@ fn pins_keep_their_data_by_identity_after_a_middle_one_is_deleted() {
 #[test]
 fn the_ai_may_not_use_libraries_outside_the_allowed_folders() {
     let lib = library("guard");
-    let (mut w, _p) = open_a3("guard", &lib);
+    let (mut w, _p) = open("guard", &lib);
     let lib_s = lib.display().to_string();
     {
         let _ki = mscore::projdata::AiOrigin::enter();
@@ -429,7 +429,7 @@ fn a_symbol_is_copied_into_its_group_and_survives_the_refresh() {
     let _ = std::fs::remove_dir_all(&company);
     let elektro = msproject::elektrosymbols::create_electro_library(&company).unwrap();
     let hlk = msproject::fieldsymbols::create_company_library(&company).unwrap();
-    let (mut w, _p) = open_a3("kopie", &hlk);
+    let (mut w, _p) = open("kopie", &hlk);
     let mut paths = library_paths();
     paths.extend([elektro.clone(), hlk.clone()]);
     w.book = SymbolBook::load(&paths);
@@ -461,7 +461,7 @@ fn a_symbol_is_copied_into_its_group_and_survives_the_refresh() {
 #[test]
 fn a_new_symbol_from_a_kind_template_brings_pins_fields_and_the_contact_mirror() {
     let lib = library("vorlage");
-    let (mut w, _p) = open_a3("vorlage", &lib);
+    let (mut w, _p) = open("vorlage", &lib);
     let l = lib.display().to_string();
     let s = se::save_selection(
         &mut w,
@@ -516,7 +516,7 @@ fn a_new_symbol_from_a_kind_template_brings_pins_fields_and_the_contact_mirror()
 #[test]
 fn polygons_and_arcs_are_drawn_and_read_back() {
     let lib = library("vieleck");
-    let (mut w, _p) = open_a3("vieleck", &lib);
+    let (mut w, _p) = open("vieleck", &lib);
     let l = lib.display().to_string();
     let draw = vec![
         DrawShape { kind: "poly".into(), pts: vec![[0.0, 0.0], [10.0, 0.0], [5.0, 10.0]], closed: true, filled: true, width: 1.0, ..Default::default() },

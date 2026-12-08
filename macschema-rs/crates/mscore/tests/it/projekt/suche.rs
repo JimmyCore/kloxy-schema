@@ -3,7 +3,12 @@
 use mscore::search::SearchQuery;
 use mscore::{exec, exec_arg, Workspace};
 
-/// Arbeitskopie von Schema_A3 (fremd: diese Tests bildet die Mehrzweckhalle noch nicht ab, Testplan T4); als `proj` halten, beim Drop wird sie gelöscht.
+/// Arbeitskopie der Mehrzweckhalle Nord; als `proj` halten, beim Drop wird sie gelöscht.
+fn work_copy(tag: &str) -> kxtest::Projekt {
+    kxtest::Projekt::mehrzweckhalle(&format!("search-{tag}"))
+}
+
+/// Fremd (Schema_A3): für die Tests, die die Mehrzweckhalle noch nicht abbildet (Testplan T4).
 fn work_copy_a3(tag: &str) -> kxtest::Projekt {
     kxtest::Projekt::schema_a3(&format!("search-{tag}"))
 }
@@ -121,7 +126,7 @@ fn replace_one_and_all_are_single_undo_steps_and_respect_case() {
 
 #[test]
 fn replace_without_effect_leaves_no_undo_step() {
-    let proj = work_copy_a3("noop");
+    let proj = work_copy("noop");
     let mut w = Workspace::open(proj.path());
     let b0 = bytes(&mut w, 23);
     for arg in ["suche=gibtesnicht-xyz\nersatz=a", "suche=motor\nersatz=motor", "ersatz=a", "suche=motor\nersatz=a\nseite=23\nobjekt=99999"] {
