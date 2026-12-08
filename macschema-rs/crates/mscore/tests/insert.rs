@@ -283,3 +283,29 @@ fn kit_tool_previews_under_the_pointer_places_on_click_and_esc_ends_it() {
     assert!(mscore::exec(&mut w, "edit.undo").ok);
     assert_eq!(bytes(&mut w, page), b0);
 }
+
+/// Auf dem letzten Schema-Blatt endet ein Netz ohne Unterbrechungsstelle nach rechts (sie hätte kein Gegenstück; in
+/// der Messlatte meldete die Prüfung sie, und der Agent räumte sie von Hand weg). Auf einem Blatt davor hat es sie.
+#[test]
+fn a_net_on_the_last_sheet_does_not_lead_onward() {
+    let _p = kxtest::Projekt::mehrzweckhalle("insert-last");
+    let mut w = Workspace::open(_p.path());
+    let breaks = |w: &Workspace, page: i64| w.session.as_ref().unwrap().model(page).unwrap().devices.iter().filter(|d| d.class == kxmodel::Class::Break).count();
+    let pages = elektro_pages(&w);
+    let last = *pages.last().unwrap();
+    assert!(!has_rails(&w, last), "das letzte Blatt des Beispiels ist leer");
+    w.sel_page = last;
+    let r = insert::insert_net(&mut w, Some("24 V DC (L+ / M)"));
+    assert!(r.ok && r.message.contains("ohne Weiterführung"), "{}", r.message);
+    assert_eq!(breaks(&w, last), 2, "L+ und M nur vom Blatt davor");
+    // die Schienen enden rechts frei: das meldet die Verbindungsprüfung nicht
+    let found: Vec<String> = w.session.as_mut().unwrap().check_connections().unwrap().into_iter().filter(|f| f.page == last).map(|f| f.text).collect();
+    assert!(found.is_empty(), "{found:?}");
+    assert!(exec(&mut w, "edit.undo").ok);
+    // ein Blatt davor ohne dieses Netz: Verweise nach beiden Seiten
+    let before = pages.iter().rev().copied().find(|p| *p != last && !has_rails(&w, *p) && breaks(&w, *p) == 0).expect("ein Blatt ohne Schienen vor dem letzten");
+    w.sel_page = before;
+    let r = insert::insert_net(&mut w, Some("24 V DC (L+ / M)"));
+    assert!(r.ok && r.message.contains("Nachbarblätter"), "{}", r.message);
+    assert_eq!(breaks(&w, before), 4, "L+ und M nach beiden Seiten");
+}

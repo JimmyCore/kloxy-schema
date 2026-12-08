@@ -573,6 +573,14 @@ impl Session {
         looks
     }
 
+    /// Das nächste Schema-Blatt nach `num` in der Reihenfolge des Projekts: kein Prinzip-, Schaltschrank- oder
+    /// Listenblatt. `None` auf dem letzten (dort führen Schienen nicht weiter).
+    pub fn schema_page_after(&self, num: i64) -> Option<i64> {
+        let pages: Vec<i64> = self.page_list().into_iter().map(|p| p.0).collect();
+        let at = pages.iter().position(|p| *p == num)?;
+        pages[at + 1..].iter().copied().find(|&n| !self.is_principle_sheet(n) && self.model(n).is_some_and(|m| m.tables.is_empty() && m.works().next().is_none()))
+    }
+
     /// Nets of all pages joined to potentials. Loads all pages. Principle diagrams get an empty graph.
     /// Einmal je Stand: ohne Änderung seit der letzten Frage dieselben Potentiale, nach einer Änderung bauen nur
     /// geänderte Blätter ihr Netz neu (siehe Modulbeschreibung).
@@ -837,6 +845,16 @@ fn page_check(page: i64, g: &PageGraph, doc: &Doc) -> PageCheck {
         .filter(|(a, b)| a.0 != b.0 && a.1 != b.1)
         .collect();
     let on_mark = |p: Pt| marks.iter().any(|(a, b)| near_segment(p, *a, *b, 10.0));
+    // Schiene, die hier aufhört: eine waagrechte Leitung, die an einer Unterbrechungsstelle «vom Blatt davor» beginnt,
+    // darf am anderen Ende frei enden (letztes Schema-Blatt, `insert.net` setzt dort keine Weiterführung)
+    let from_prev: HashSet<i64> =
+        doc.objects.iter().filter(|o| o.raw_kind() == "Symb" && o.raw_get("kind").is_some_and(|k| k.trim().eq_ignore_ascii_case("lAbb_prv"))).filter_map(|o| o.raw_int("sym")).collect();
+    let rail_end = |p: Pt, w: ElementId| {
+        g.segs.iter().find(|s| s.id == w).is_some_and(|s| {
+            let other = if s.a == p { s.b } else { s.a };
+            s.a.1 == s.b.1 && g.pins.get(&other).is_some_and(|v| v.iter().any(|r| from_prev.contains(&r.sym.as_i64())))
+        })
+    };
     let mut reported: HashSet<Pt> = HashSet::new();
     let mut end_keys: Vec<&Pt> = ends.keys().collect();
     end_keys.sort();
@@ -857,7 +875,7 @@ fn page_check(page: i64, g: &PageGraph, doc: &Doc) -> PageCheck {
             objs.extend(middle);
             f(Severity::Error, objs, Some(unkey(*p)), "Abzweig ohne Verbindungspunkt: die Leitung endet auf einer anderen, ist aber nicht verbunden".into());
             reported.insert(*p);
-        } else if wires.len() == 1 && g.net_of_obj.get(&wires[0]).map(|k| !g.nets[*k].pins.is_empty()).unwrap_or(false) {
+        } else if wires.len() == 1 && !rail_end(*p, wires[0]) && g.net_of_obj.get(&wires[0]).map(|k| !g.nets[*k].pins.is_empty()).unwrap_or(false) {
             f(Severity::Warning, wires.clone(), Some(unkey(*p)), "Offenes Leitungsende".into());
         }
     }
