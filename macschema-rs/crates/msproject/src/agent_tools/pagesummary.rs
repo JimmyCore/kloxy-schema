@@ -21,19 +21,9 @@ pub struct View {
 }
 
 impl View {
-    /// From the input of `get_page`: `area` (4 numbers, any corner order) and `overview`.
-    pub fn from_input(input: &Value) -> Result<View, String> {
-        let area = match input.get("area") {
-            None | Some(Value::Null) => None,
-            Some(v) => {
-                let n: Vec<f64> = v.as_array().map(|a| a.iter().filter_map(|x| x.as_f64()).collect()).unwrap_or_default();
-                if n.len() != 4 {
-                    return Err("'area' braucht vier Zahlen [x0, y0, x1, y1]".into());
-                }
-                Some([n[0].min(n[2]), n[1].min(n[3]), n[0].max(n[2]), n[1].max(n[3])])
-            }
-        };
-        Ok(View { area, overview: input.get("overview").and_then(|v| v.as_bool()).unwrap_or(false) })
+    /// Bereich in beliebiger Eckenfolge (wie `get_page` ihn bekommt) und Übersicht.
+    pub fn new(area: Option<[f64; 4]>, overview: bool) -> View {
+        View { area: area.map(|n| [n[0].min(n[2]), n[1].min(n[3]), n[0].max(n[2]), n[1].max(n[3])]), overview }
     }
 
     fn hits(&self, b: [f64; 4]) -> bool {

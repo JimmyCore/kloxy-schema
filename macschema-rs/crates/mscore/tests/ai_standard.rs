@@ -99,5 +99,5 @@ fn get_page_reads_an_overview_and_an_area() {
     assert!(part["wires"].as_array().unwrap().len() <= full["wires"].as_array().unwrap().len());
 
     let e = w.ai_tool(sid, "get_page", &json!({"page": 12, "area": [1, 2, 3]})).unwrap_err();
-    assert!(e.contains("vier Zahlen"), "{e}");
+    assert_eq!(e, "Falsche Anzahl (3), erwartet 4 Werte");
 }

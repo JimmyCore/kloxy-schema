@@ -151,140 +151,8 @@ fn base_tool_specs(p: &Perms) -> Vec<ToolSpec> {
         json!({ "step": { "type": "integer" }, "status": { "type": "string", "enum": ["erledigt", "offen"] } }),
         &["step"],
     ));
-    if p.read {
-        v.push(tool("list_pages", "Listet alle Blätter des Projekts (Nummer und Titel).", json!({}), &[]));
-        v.push(tool(
-            "get_page",
-            "Liefert den Inhalt eines Blatts: Papier, Zeichenrahmen ('frame'), gesperrte Formularteile ('locked'), Geräte mit Handle, Kennzeichen, Rahmen und Anschlusspunkten, Leitungen und Texte. Jede Leitung nennt unter 'ends', woran ihr Leiter an beiden Enden hängt ('-K1:13', 'Punkt', 'Durchgang', 'Stoss'); 'frei' oder 'auf Leitung ohne Punkt' heisst: dort ist nichts verbunden. Ohne page das Blatt des Nutzers. Ein volles Blatt ist gross: lies zuerst mit overview=true (Geräte ohne Anschlüsse, Leitungen und Texte nur gezählt) und dann mit 'area' nur den Bereich, in dem du arbeitest.",
-            json!({
-                "page": { "type": "integer", "description": "Blattnummer" },
-                "area": { "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4, "description": "Nur dieser Bereich [x0, y0, x1, y1]: Geräte, Leitungen, Punkte und Texte, die ihn berühren" },
-                "overview": { "type": "boolean", "description": "Übersicht: Geräte mit Kennzeichen und Rahmen, ohne Einzelheiten" }
-            }),
-            &[],
-        ));
-        v.push(tool(
-            "search_symbols",
-            "Sucht Symbole nach Name, Kennung, Art oder Fachbegriff (z. B. 'motor', 'pumpe', 'ls', 'schütz', 'ETM005', '-M' für den Kennbuchstaben). Liefert bis zu 20 Treffer mit Fachgruppe; Symbole der eigenen Bibliotheken ('own': true) und der Blattart stehen vorne und gehen vor. Hat ein Symbol Varianten (Schütz -10/-01/-11, LS 1L/3L), steht die Familie einmal da, mit 'family' und 'variants' (Kennung und Name je Variante): wähle die passende Kennung daraus.",
-            json!({ "query": { "type": "string" } }),
-            &["query"],
-        ));
-        v.push(tool("get_symbol", "Liefert Details eines Symbols: Name, Art, Rahmen und Anschlusspunkte relativ zum Einfügepunkt.", json!({ "symbol_id": { "type": "string" } }), &["symbol_id"]));
-        v.push(tool(
-            "check_consistency",
-            "Prüft, ob dein Vorschlag übernommen werden darf: Konsistenz (Geräte gegen die Projektdatenbank), Verbindungen und Firmenstandard, einschliesslich deiner ungespeicherten Änderungen. Liefert die neuen Befunde seit Beginn des Vorschlags. Übernehmen ist nur ohne neue Befunde möglich.",
-            json!({}),
-            &[],
-        ));
-        v.push(tool(
-            "list_field_devices",
-            "Listet die Feldgeräte, für die place_field_feeder einen Abgang setzen kann (Pumpe, Motor, Ventilator, Fühler, Stellantrieb): Name, Anschlüsse mit Abstand von der linken Ader und die Abstände der Bänder unter der Klemmenlinie.",
-            json!({}),
-            &[],
-        ));
-        v.push(tool(
-            "page_styles",
-            "Wie ein Blatt aussieht: je Textart (Kennzeichen, Typ, Bezeichnung, Anschlüsse, freier Text …) die übliche Schriftgrösse, fett und Schriftart, was davon abweicht, und die Strichstärke der Leitungen. Nimm das, wenn der Nutzer sich auf das Aussehen eines Blatts bezieht („wie auf Blatt 130“) oder nach Schriftgrössen fragt.",
-            json!({ "page": { "type": "integer", "description": "Blattnummer; ohne Angabe das Blatt des Auftrags" } }),
-            &[],
-        ));
-        v.push(tool(
-            "check_standard",
-            "Prüft ein Blatt gegen den Firmenstandard (Textgrössen, Leitungsstärke, Raster, Klemmen auf einer Linie, Kabel unter der Klemmenlinie, Symbolstil). Liefert je Abweichung Regel, Text, Handles und ob fix_standard sie korrigieren kann.",
-            json!({ "page": { "type": "integer", "description": "Blattnummer; ohne Angabe das Blatt des Nutzers" } }),
-            &[],
-        ));
-    }
-    if p.draw {
-        v.push(tool(
-            "place_symbol",
-            "Platziert ein Symbol auf dem Blatt des Auftrags (Vorschlag), im Raster des Blatts. Klemmen, Kabel, Feldgeräte, Schutz, Schütze und SPS-Kanäle kommen dabei auf die Höhe ihrer Art nach dem Blattaufbau, auch wenn du ein anderes y nennst ('moved' im Ergebnis sagt es). Gibt Handle, Kennzeichen, Rahmen und die absoluten Anschlusspunkte zurück: schliesse immer dort an.",
-            json!({
-                "symbol_id": { "type": "string" },
-                "x": { "type": "number", "description": "x im Pfad des Stromkreises" },
-                "y": { "type": "number", "description": "Höhe nach dem Blattaufbau; für Arten ohne feste Höhe (Kontakte, Kästen) frei" },
-                "tag": { "type": "string", "description": "Kennzeichen, z. B. K2. Weglassen für automatische Vergabe." },
-                "free": { "type": "boolean", "description": "true = genau auf y setzen, neben dem Blattaufbau. Nur wenn der Auftrag diese Lage ausdrücklich verlangt." }
-            }),
-            &["symbol_id", "x", "y"],
-        ));
-        v.push(tool(
-            "draw_wire",
-            "Zeichnet eine Leitung als Linienzug durch die Punkte. Nur waagrechte oder senkrechte Segmente. Enden müssen exakt auf Anschlusspunkten liegen.",
-            json!({ "points": { "type": "array", "minItems": 2, "items": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number" } } } }),
-            &["points"],
-        ));
-        v.push(tool("add_junction", "Setzt einen Verbindungspunkt (Abzweig) auf eine Leitung.", json!({ "x": { "type": "number" }, "y": { "type": "number" } }), &["x", "y"]));
-        v.push(tool(
-            "add_text",
-            "Setzt einen freien Text.",
-            json!({ "x": { "type": "number" }, "y": { "type": "number" }, "text": { "type": "string" }, "size": { "type": "number", "description": "Schriftgrösse, Standard 10" } }),
-            &["x", "y", "text"],
-        ));
-    }
-    if p.draw {
-        v.push(tool(
-            "place_field_feeder",
-            "Setzt einen Feldabgang in einem Zug: Leitungen, Klemmen (setzen die Leiste des Blatts fort, nummeriert), Kabel (Adern 1…n) und das Feldgerät, übereinander auf den Höhen des Blattaufbaus (Klemmenlinie, Kabel, Feldgerät). Du nennst nur Gerät und x. Die Leitungen enden 20 pt über den Klemmen (stub_top_y): schliesse sie dort mit draw_wire an. Bevorzuge dies gegenüber einzelnen place_symbol-Aufrufen für Klemmen, Kabel und Gerät.",
-            json!({
-                "device": { "type": "string", "description": "Name eines Feldgeräts, z. B. 'Fühler PT100'" },
-                "x": { "type": "number", "description": "x-Lage der linken Ader im Pfad (Raster 10 vom Blattnullpunkt)" },
-                "y": { "type": "number", "description": "Weglassen: die Klemmenlinie des Blattaufbaus. Eine andere Höhe gilt nur mit free=true." },
-                "free": { "type": "boolean", "description": "true = eigene Klemmenreihe auf y, wenn der Auftrag das ausdrücklich verlangt" }
-            }),
-            &["device", "x"],
-        ));
-        v.push(tool(
-            "fix_standard",
-            "Korrigiert die Abweichungen vom Firmenstandard auf dem Blatt des Nutzers (Texte, Leitungen, Raster, Klemmenlinie, Kabelbänder, Symbolstil) als Teil des Vorschlags. Mit rule nur eine Regel (z. B. 'Leitungen'). Ersetzte Symbole (Symbolstil) bekommen dabei neue Handles; die übrigen bleiben gültig.",
-            json!({ "rule": { "type": "string", "description": "Texte, Leitungen, Raster, Klemmen, Feldabgänge oder Symbolstil; ohne Angabe alle" } }),
-            &[],
-        ));
-    }
-    if p.draw {
-        let handles = json!({ "type": "array", "minItems": 1, "items": { "type": "integer" }, "description": "Handles aus get_page (Gerät, Leitung, Text, Verbindungspunkt)" });
-        v.push(tool(
-            "delete_objects",
-            "Löscht Objekte des Blatts (Vorschlag): Geräte komplett mit Kennzeichen-Nachführung, Leitungen, Texte, Verbindungspunkte. Die Handles der übrigen Objekte bleiben gültig.",
-            json!({ "handles": handles }),
-            &["handles"],
-        ));
-        v.push(tool(
-            "move_objects",
-            "Verschiebt Objekte um dx/dy (auf Raster 10 gerundet). Angeschlossene Leitungen werden nachgezogen.",
-            json!({ "handles": handles, "dx": { "type": "number" }, "dy": { "type": "number" } }),
-            &["handles", "dx", "dy"],
-        ));
-        v.push(tool(
-            "match_style",
-            "Macht Blätter im Aussehen gleich wie ein Vorbild-Blatt, in EINEM Aufruf: Schriftgrösse, fett und Schriftart der Gerätetexte je Textart (Kennzeichen, Typ, Bezeichnung, Anschlüsse …) und die Strichstärke der Leitungen. Für „mach die Schrift wie auf Blatt 130“, „gleiche Schriftgrösse wie …“, „sieht anders aus als Blatt …“. Das Ergebnis nennt, was das Vorbild hat und was geändert wurde.",
-            json!({
-                "like_page": { "type": "integer", "description": "das Vorbild, z. B. 130" },
-                "pages": { "type": "array", "items": { "type": "integer" }, "description": "Blätter, die angeglichen werden; ohne Angabe das Blatt des Auftrags" },
-                "what": { "type": "array", "items": { "type": "string", "enum": ["texte", "leitungen"] }, "description": "ohne Angabe beides" }
-            }),
-            &["like_page"],
-        ));
-        v.push(tool(
-            "set_style",
-            "Ändert die Schrift einzelner Texte: freie Texte (Handle aus get_page 'texts') oder die Texte eines Geräts (Handle des Geräts; mit 'kind' nur eine Textart). Für ganze Blätter nimm match_style.",
-            json!({
-                "handles": handles,
-                "size": { "type": "number", "description": "Schriftgrösse in pt" },
-                "bold": { "type": "boolean" },
-                "font": { "type": "string", "description": "Schriftart, z. B. Helvetica" },
-                "kind": { "type": "string", "enum": ["sKen", "sTyp", "sBez", "sTx1", "sOrt", "sLge", "sAns"], "description": "nur diese Textart eines Geräts: sKen Kennzeichen, sTyp Typ, sBez Bezeichnung, sTx1 Text 1/AKS, sOrt Ort, sLge Lage/Verweis, sAns Anschlüsse" }
-            }),
-            &["handles"],
-        ));
-        v.push(tool("set_text", "Ändert einen freien Text (Handle aus get_page 'texts').", json!({ "handle": { "type": "integer" }, "text": { "type": "string" } }), &["handle", "text"]));
-    }
-    v.push(tool(
-        "list_plants",
-        "Listet die Anlagen des Projekts nach den Blatttiteln (z. B. H12 Gruppe FBH: Blätter 130, 131, 132). Eine Anlage umfasst alle Blätter, deren Titel mit ihrem Kürzel beginnt.",
-        json!({}),
-        &[],
-    ));
+    // Werkzeuge auf dem Schema: Name, Beschreibung, Recht und Argumente aus dem Register
+    v.extend(msproject::agent_tools::tools().iter().filter(|t| t.allowed(p.read, p.draw, p.tag)).map(registered));
     v.push(tool(
         "list_typicals",
         "Listet die Typicals (fertige Abgänge wie Pumpe 3~, Heizung 3~, Abgang 1~, und alle Feldgeräte wie Fühler PT100 oder Stellantriebe), die build_typicals setzen kann.",
@@ -301,46 +169,6 @@ fn base_tool_specs(p: &Perms) -> Vec<ToolSpec> {
                 "page": { "type": "integer", "description": "bestehendes Blatt; ohne Angabe das des Auftrags" }
             }),
             &["items"],
-        ));
-        v.push(tool(
-            "add_page",
-            "Legt ein neues, leeres Blatt an (Vorschlag) – mit dem Formular (Rahmen, Schriftfeld) eines bestehenden Blatts. Danach arbeiten alle Zeichenwerkzeuge auf dem neuen Blatt. Liefert Nummer, Papier und Zeichenrahmen.",
-            json!({
-                "title": { "type": "string", "description": "Blatttitel, z. B. 'Klappenantriebe'" },
-                "number": { "type": "integer", "description": "Blattnummer; weglassen = nächste freie nach like_page" },
-                "like_page": { "type": "integer", "description": "Formular von diesem Blatt; Standard: Blatt des Nutzers" }
-            }),
-            &["title"],
-        ));
-        v.push(tool(
-            "copy_pages",
-            "Kopiert ganze Blätter in EINEM Aufruf (Vorschlag): eine ganze Anlage ('plant': 'H12', 'new_plant': 'H13') oder einzelne Blätter ('pages'). Alle Texte, AKS und Titel bekommen den neuen Namen, Kennzeichen folgen den neuen Blattnummern, Netzschienen werden verknüpft. Ziel: der nächste freie Zehnerblock oder 'start'. Nimm das für 'mach H13 gleich wie H12' statt nachzuzeichnen.",
-            json!({
-                "plant": { "type": "string", "description": "Kürzel der Anlage, deren Blätter kopiert werden, z. B. 'H12'" },
-                "new_plant": { "type": "string", "description": "neues Kürzel, z. B. 'H13'" },
-                "pages": { "type": "array", "items": { "type": "integer" }, "description": "einzelne Blätter (statt oder zusätzlich zu 'plant')" },
-                "start": { "type": "integer", "description": "Nummer des ersten neuen Blatts; ohne Angabe der nächste freie Zehnerblock" },
-                "replace": { "type": "array", "items": { "type": "object", "properties": { "from": { "type": "string" }, "to": { "type": "string" } }, "required": ["from", "to"] }, "description": "weitere Wörter ersetzen, z. B. Gruppe FBH → Gruppe Halle" }
-            }),
-            &[],
-        ));
-        v.push(tool(
-            "delete_pages",
-            "Löscht ganze Blätter mit allem darauf (Vorschlag; Verweise dorthin werden gelöst). Nur wenn der Auftrag das verlangt.",
-            json!({ "pages": { "type": "array", "items": { "type": "integer" } } }),
-            &["pages"],
-        ));
-        v.push(tool(
-            "add_link",
-            "Setzt einen Link als Text, z. B. auf ein Datenblatt. Im Editor (Doppelklick, Strg+Klick) und im PDF öffnet er die Adresse.",
-            json!({
-                "x": { "type": "number" },
-                "y": { "type": "number" },
-                "url": { "type": "string", "description": "vollständige Adresse mit https://" },
-                "label": { "type": "string", "description": "Zeile über der Adresse, z. B. 'Datenblatt NV24A-MP-TPC'" },
-                "size": { "type": "number", "description": "Schriftgrösse, Standard 8" }
-            }),
-            &["x", "y", "url"],
         ));
     }
     if p.read {
@@ -488,14 +316,15 @@ fn base_tool_specs(p: &Perms) -> Vec<ToolSpec> {
             }),
             &["id"],
         ));
-        v.push(tool(
-            "set_device_tag",
-            "Setzt das Kennzeichen eines Geräts (auch vorhandener Geräte, Handle aus get_page).",
-            json!({ "handle": { "type": "integer" }, "tag": { "type": "string" } }),
-            &["handle", "tag"],
-        ));
     }
     v
+}
+
+/// Ein Werkzeug des Registers, wie die Anbieter es erwarten.
+pub fn registered<C: ?Sized>(t: &msproject::sdk::Spec<'_, C>) -> ToolSpec {
+    let s = t.schema();
+    let required: Vec<&str> = s["required"].as_array().map(|a| a.iter().filter_map(|x| x.as_str()).collect()).unwrap_or_default();
+    ToolSpec::new(t.name, &t.doc, s["properties"].clone(), &required)
 }
 
 /// Eingabe von `preview_price_list` und `import_price_list` (gleich, damit die Vorschau genau das zeigt, was übernommen wird).

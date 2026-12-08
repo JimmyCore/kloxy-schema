@@ -34,6 +34,7 @@
 //! - [`symfind`]    Symbolsuche für Explorer, Einfg, Wähler und KI: Synonyme, Rangfolge
 //! - [`symfamily`]  Symbolfamilien (Schütz -10/-11, LS 1L/3L): ein Eintrag, Variante am Zeiger wechseln
 //! - [`symlibs`]  Bibliotheken verwalten: Reihenfolge, ein/aus, Name; fremde Symbole mit eigener Fassung
+//! - [`sdk`]      Register der Werkzeuge: Name, Beschreibung, Recht, getypte Argumente mit Schema
 
 pub mod agent_tools;
 pub mod arrange;
@@ -70,6 +71,7 @@ pub mod reconcile;
 pub mod rename;
 pub mod roles;
 pub mod rules;
+pub mod sdk;
 pub mod sheetkind;
 pub mod standard;
 pub mod symfamily;

@@ -13,5 +13,6 @@ kxmodel = { path = "../kxmodel", features = ["serde"] }
 msformat = { path = "../msformat" }
 mscatalog = { path = "../mscatalog" }
 msplc = { path = "../msplc" }
+schemars = { version = "0.8", features = ["derive"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

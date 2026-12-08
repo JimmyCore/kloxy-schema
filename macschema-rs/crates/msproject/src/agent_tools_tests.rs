@@ -134,7 +134,8 @@ fn symbols_are_found_and_described() {
     assert_eq!(v["kind"], "MKon_K");
     assert_eq!(v["pins"][1], json!({"text": "A2", "dx": 0.0, "dy": -40.0}));
     assert_eq!(fx.err("get_symbol", json!({"symbol_id": "NOPE"})), "Symbol 'NOPE' nicht gefunden");
-    assert_eq!(fx.err("search_symbols", json!({})), "Parameter 'query' fehlt oder ist leer");
+    assert_eq!(fx.err("search_symbols", json!({})), "Parameter 'query' fehlt");
+    assert_eq!(fx.err("search_symbols", json!({"query": " "})), "Parameter 'query' fehlt oder ist leer");
     assert!(fx.index.is_some(), "the symbol index is built once and kept");
 }
 
@@ -189,8 +190,8 @@ fn place_symbol_opens_the_proposal_and_snaps_to_the_grid() {
 #[test]
 fn place_symbol_checks_its_input() {
     let Some(mut fx) = Fx::new("at-place-err") else { return };
-    assert_eq!(fx.err("place_symbol", json!({"symbol_id": "ETK001", "y": 400})), "Parameter 'x' fehlt oder ist keine Zahl");
-    assert_eq!(fx.err("place_symbol", json!({"x": 1, "y": 400})), "Parameter 'symbol_id' fehlt oder ist leer");
+    assert_eq!(fx.err("place_symbol", json!({"symbol_id": "ETK001", "y": 400})), "Parameter 'x' fehlt");
+    assert_eq!(fx.err("place_symbol", json!({"x": 1, "y": 400})), "Parameter 'symbol_id' fehlt");
     assert_eq!(fx.err("place_symbol", json!({"symbol_id": "NOPE", "x": 300, "y": 400})), "Symbol 'NOPE' nicht gefunden. Erst search_symbols verwenden.");
     assert_eq!(fx.err("place_symbol", json!({"symbol_id": "ETK001", "x": 5000, "y": 400})), "Punkt (5000, 404) liegt ausserhalb des Blatts (x 0..1680, y 0..1188)");
     assert!(!fx.changed);
@@ -220,8 +221,8 @@ fn draw_wire_accepts_orthogonal_paths_only() {
     assert_eq!(fx.err("draw_wire", json!({})), "Parameter 'points' fehlt");
     assert_eq!(fx.err("draw_wire", json!({"points": [[300, 400]]})), "Mindestens zwei Punkte nötig");
     assert_eq!(fx.err("draw_wire", json!({"points": [[300, 400], [400, 500]]})), "Segment (300, 400) → (400, 500) ist nicht rechtwinklig");
-    assert_eq!(fx.err("draw_wire", json!({"points": [[300, 400], [300]]})), "Jeder Punkt braucht genau [x, y]");
-    assert_eq!(fx.err("draw_wire", json!({"points": [[300, 400], [300, "a"]]})), "Koordinate keine Zahl");
+    assert_eq!(fx.err("draw_wire", json!({"points": [[300, 400], [300]]})), "Falsche Anzahl (1), erwartet 2 Werte");
+    assert_eq!(fx.err("draw_wire", json!({"points": [[300, 400], [300, "a"]]})), "Falscher Wert (string \"a\"), erwartet eine Zahl");
     assert_eq!(fx.err("draw_wire", json!({"points": [[300, 400], [300, 5000]]})), "Punkt (300, 5000) liegt ausserhalb des Blatts (x 0..1680, y 0..1188)");
 }
 
@@ -234,7 +235,7 @@ fn junction_and_text_are_added() {
     let (_, line) = fx.ok("add_text", json!({"x": 500, "y": 500, "text": "Gross\nZwei", "size": 100}));
     assert_eq!(line, "Text „Gross Zwei“");
     assert_eq!(fx.objects(), n + 2);
-    assert_eq!(fx.err("add_junction", json!({"x": 300})), "Parameter 'y' fehlt oder ist keine Zahl");
+    assert_eq!(fx.err("add_junction", json!({"x": 300})), "Parameter 'y' fehlt");
     assert_eq!(fx.err("add_junction", json!({"x": -5, "y": 500})), "Punkt (-5, 500) liegt ausserhalb des Blatts (x 0..1680, y 0..1188)");
     assert_eq!(fx.err("add_text", json!({"x": 5, "y": 5, "text": "  "})), "Parameter 'text' fehlt oder ist leer");
     // the added text is the object right after the junction and can be changed
@@ -299,7 +300,7 @@ fn locked_or_missing_handles_are_refused() {
     assert_eq!(fx.err("move_objects", json!({"handles": [], "dx": 10, "dy": 0})), "Keine Handles angegeben");
     assert_eq!(fx.err("move_objects", json!({"handles": [99999], "dx": 10, "dy": 0})), "Handle 99999 gibt es auf Blatt 10 nicht (gelöscht oder von einem anderen Blatt)");
     assert_eq!(fx.err("move_objects", json!({"handles": [0], "dx": 10, "dy": 0})), "Handle 0 gibt es auf Blatt 10 nicht (gelöscht oder von einem anderen Blatt)");
-    assert_eq!(fx.err("move_objects", json!({"handles": ["a"], "dx": 10, "dy": 0})), "Handles sind ganze Zahlen");
+    assert_eq!(fx.err("move_objects", json!({"handles": ["a"], "dx": 10, "dy": 0})), "Falscher Wert (string \"a\"), erwartet eine ganze Zahl");
     assert_eq!(fx.err("delete_objects", json!({})), "Parameter 'handles' fehlt");
     assert_eq!(fx.err("delete_objects", json!({"handles": [form]})), format!("Handle {form} ist ein gesperrtes Formularteil und darf nicht geändert werden"));
     assert_eq!(fx.objects(), n);
@@ -412,7 +413,8 @@ fn add_page_takes_the_form_and_the_agent_draws_there() {
 fn add_page_and_link_check_their_input() {
     let Some(mut fx) = Fx::new("at-page-err") else { return };
     assert_eq!(fx.err("add_page", json!({"title": "X", "number": 10})), "Blatt 10 gibt es schon. Eine freie Nummer wählen oder 'number' weglassen.");
-    assert_eq!(fx.err("add_page", json!({})), "Parameter 'title' fehlt oder ist leer");
+    assert_eq!(fx.err("add_page", json!({})), "Parameter 'title' fehlt");
+    assert_eq!(fx.err("add_page", json!({"title": ""})), "Parameter 'title' fehlt oder ist leer");
     assert_eq!(fx.err("add_link", json!({"x": 300, "y": 300, "url": "www.belimo.com"})), "'url' muss eine vollständige Adresse mit https:// sein");
     assert!(fx
         .err("add_link", json!({"x": 1500, "y": 300, "url": "https://www.belimo.com/mam/general-documents/datasheets/de-ch/belimo_NV24A-MP-TPC_datasheet_de-ch.pdf"}))
@@ -693,4 +695,38 @@ fn the_feeders_texts_follow_the_standard_sizes() {
     let (v, _) = fx.ok("check_consistency", json!({}));
     assert_eq!(v["new_findings"], json!([]), "{v}");
     let _ = std::fs::remove_dir_all(&tmp);
+}
+
+/// Das Register (E3.1): jedes Werkzeug einmal, Schema aus dem Argumenttyp, Rechte wie bisher, Aufruf über den Namen.
+#[test]
+fn every_tool_is_registered_once_with_its_schema() {
+    let all = tools();
+    let mut names: Vec<&str> = all.iter().map(|t| t.name).collect();
+    names.sort();
+    let n = names.len();
+    names.dedup();
+    assert_eq!(names.len(), n, "doppelt im Register");
+    for t in &all {
+        let s = t.schema();
+        let props = s["properties"].as_object().unwrap_or_else(|| panic!("{}: ohne properties", t.name));
+        for r in s["required"].as_array().unwrap() {
+            assert!(props.contains_key(r.as_str().unwrap()), "{}: Pflicht '{r}' ohne Eigenschaft", t.name);
+        }
+        let text = s.to_string();
+        assert!(!text.contains("$ref") && !text.contains("\"default\"") && !text.contains("\"format\""), "{}: {text}", t.name);
+        assert!(!t.doc.trim().is_empty(), "{}: ohne Beschreibung", t.name);
+    }
+    let need = |n: &str| all.iter().find(|t| t.name == n).unwrap().need;
+    assert_eq!(need("get_page"), Need::Read);
+    assert_eq!(need("draw_wire"), Need::Draw);
+    assert_eq!(need("list_plants"), Need::Any);
+    assert_eq!(need("set_device_tag"), Need::DrawOrTag);
+    // nur lesen: kein Werkzeug, das zeichnet
+    assert!(all.iter().filter(|t| t.allowed(true, false, false)).all(|t| matches!(t.need, Need::Read | Need::Any)));
+    // Typicals setzen Felder, die das Modell nicht sieht
+    assert!(tools().iter().find(|t| t.name == "place_field_feeder").unwrap().schema()["properties"].get("stub").is_none());
+    assert!(tools().iter().find(|t| t.name == "add_page").unwrap().schema()["required"] == json!(["title"]));
+
+    let mut fx = Fx::sample("register", 101).expect("Blatt 101 im Beispielprojekt");
+    assert_eq!(fx.err("gibts_nicht", json!({})), "Unbekanntes Werkzeug 'gibts_nicht'");
 }
