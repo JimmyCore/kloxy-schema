@@ -12,7 +12,8 @@ import { store, view } from "../state";
 import { openTypical } from "../settings/SettingsPanels";
 import { Thumb } from "../shell/Ribbon";
 import { onSymbolsChanged } from "./symbolCache";
-import { armArticle, armSymbol, articleTip, Marked, openSymbolExplorer, symbolIndex, words, type SymEntry } from "./SymbolExplorer";
+import { armArticle, armSymbol, articleTip, Marked, openSymbolExplorer, symbolIndex } from "./SymbolExplorer";
+import { words, type SymEntry } from "./explorerRows";
 
 // ---------------------------------------------------------------- Zustand
 
