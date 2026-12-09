@@ -46,12 +46,12 @@ fn tmp_file(tag: &str, name: &str) -> PathBuf {
 fn designations_check_lists_deviations_and_apply_is_one_undo_step() {
     let (mut w, _p) = open_a3("desig");
     // DIN 40719 ist das Profil von EWF: nichts weicht ab
-    let din = w.designation_check(Some("din40719"));
+    let din = w.doc.designation_check(Some("din40719"));
     assert!(din.is_project);
     assert_eq!(din.profiles.len(), 3);
     assert!(din.issues.is_empty(), "{:?}", din.issues);
     // IEC 81346: Schütze heissen QA/KF, Leuchtmelder PF …
-    let iec = w.designation_check(Some("81346-2009"));
+    let iec = w.doc.designation_check(Some("81346-2009"));
     assert!(!iec.issues.is_empty(), "das Beispielprojekt hat Geräte, deren Buchstaben abweichen");
     assert!(iec.issues.iter().all(|i| !i.expected.is_empty() && i.tag != i.expected && i.page > 0), "{:?}", iec.issues);
     let before = all_bytes(&mut w);
@@ -64,7 +64,7 @@ fn designations_check_lists_deviations_and_apply_is_one_undo_step() {
     assert!(r.ok, "{}", r.message);
     assert!(r.message.contains(&format!("{n} Kennzeichen")), "{}", r.message);
     assert!(!r.changed.is_empty());
-    assert!(w.designation_check(Some("81346-2009")).issues.is_empty(), "nach dem Umstellen entspricht alles dem Profil");
+    assert!(w.doc.designation_check(Some("81346-2009")).issues.is_empty(), "nach dem Umstellen entspricht alles dem Profil");
     assert_eq!(w.doc.project_settings().tag_profile, "81346-2009", "das Profil ist im Projekt gemerkt");
     assert!(w.info().dirty && w.info().can_undo);
     assert_ne!(all_bytes(&mut w), before);

@@ -1,8 +1,8 @@
-//! Firmenstandard (Paket D): Schema gegen die Firmenregeln prüfen, Befunde einzeln oder alle korrigieren, Regeln
-//! bearbeiten. Logik aus `msedit::panels::standardui` ohne Oberfläche; die Fachlogik liegt in `kxsdk::standard::drawing`.
-//! Der Standard liegt im Firmenordner (`<Firma>/Standard/standard.json`, siehe `projdata::company_dir`). Geprüft wird
-//! nur lesend (und die geprüfte Version wird im Projekt vermerkt: `<Name>.schemagpt/standard.json`); Korrigieren ist ein
-//! Rückgängig-Schritt, Befunde werden nach Nummer der Prüfung angesprochen (`gen` muss noch stimmen).
+//! Company standard: check the schematic against the company rules, correct findings one by one or all, edit the
+//! rules. The domain logic is in `kxsdk::standard::drawing`.
+//! The standard is in the company folder (`<company>/Standard/standard.json`, see `projdata::company_dir`). Checking
+//! only reads (and notes the checked version in the project: `<Name>.schemagpt/standard.json`); correcting is one undo
+//! step; findings are addressed by the number of the check (`gen` must still match).
 
 use crate::check::checks::{find_symbol, Finding};
 use crate::commands::CommandOut;
@@ -13,16 +13,16 @@ use kxsdk::standard::drawing::{self, ProjectStamp, Standard, StdFinding, StdFix,
 use serde::Serialize;
 use std::collections::HashMap;
 
-/// Stand des Standards für die Oberfläche.
+/// State of the standard for the UI.
 #[derive(Serialize, Clone, Debug, Default)]
 pub struct StdInfo {
     pub exists: bool,
     pub dir: String,
     pub name: String,
     pub version: u32,
-    /// Version, mit der dieses Projekt zuletzt geprüft wurde (0 = nie)
+    /// version this project was last checked with (0 = never)
     pub checked_with: u32,
-    /// Namen der eingeschalteten Regeln
+    /// names of the rules that are switched on
     pub rules: Vec<String>,
 }
 
@@ -31,21 +31,21 @@ pub struct StdRun {
     pub info: StdInfo,
     pub gen: u64,
     pub findings: Vec<Finding>,
-    /// Befunde mit Korrektur im Block „alle korrigieren“ (ohne Kennbuchstaben)
+    /// findings with a correction in the block "correct all" (without designation letters)
     pub fixable: usize,
-    /// Zahl der Befunde je Regel
+    /// number of findings per rule
     pub by_rule: Vec<(String, usize)>,
 }
 
-/// Der Standard zum Bearbeiten: die Regeln selbst und was die Oberfläche zum Beschriften braucht.
+/// The standard for editing: the rules themselves and what the UI needs for the labels.
 #[derive(Serialize, Clone, Debug)]
 pub struct StdEdit {
     pub exists: bool,
     pub dir: String,
     pub standard: Standard,
-    /// (Textart, Anzeigename)
+    /// (text kind, display name)
     pub text_kinds: Vec<(String, String)>,
-    /// (Profil-Id, Name)
+    /// (profile id, name)
     pub profiles: Vec<(String, String)>,
 }
 
@@ -78,12 +78,12 @@ fn to_finding(i: usize, f: &StdFinding) -> Finding {
 }
 
 impl Workspace {
-    /// Der Firmenstandard aus dem Firmenordner; `None`, wenn keiner eingerichtet ist. Auch für die KI (Werkzeuge, Prüf-Tor).
+    /// The company standard from the company folder; `None` when none is set up. Also for the AI (tools, check gate).
     pub(crate) fn std_load(&self) -> Option<Standard> {
         Standard::load(&crate::docs::projdata::company_dir())
     }
 
-    /// Schema gegen den Firmenstandard prüfen; vermerkt die geprüfte Version im Projekt.
+    /// Checks the schematic against the company standard; notes the checked version in the project.
     pub fn std_run(&mut self) -> Result<StdRun, String> {
         let Some(std) = self.std_load() else { return Ok(StdRun { info: self.doc.std_info(), gen: self.doc.gen, ..Default::default() }) };
         let found = self.doc.std_findings(&std)?;
@@ -107,7 +107,7 @@ impl Workspace {
         Ok(StdRun { info: self.doc.std_info(), gen: self.doc.gen, findings, fixable, by_rule })
     }
 
-    /// Befunde korrigieren: einen (`idx`) oder alle ausser den Kennbuchstaben. Ein Rückgängig-Schritt.
+    /// Corrects findings: one (`idx`) or all except the designation letters. One undo step.
     pub fn std_fix(&mut self, gen: u64, idx: Option<usize>) -> CommandOut {
         if self.doc.session.is_none() {
             return out(self, false, "Kein Schema geöffnet.", vec![]);
@@ -159,23 +159,10 @@ impl Workspace {
         }
     }
 
-    // -------------------------------------------------------------- Regeln bearbeiten
+    // -------------------------------------------------------------- edit rules
 
-    /// Der gespeicherte Standard (ohne Datei die Vorgabe) mit den Beschriftungen für das Bearbeiten.
-    pub fn std_get(&self) -> StdEdit {
-        let dir = crate::docs::projdata::company_dir();
-        let loaded = Standard::load(&dir);
-        StdEdit {
-            exists: loaded.is_some(),
-            dir: drawing::standard_dir(&dir).display().to_string(),
-            standard: loaded.unwrap_or_default(),
-            text_kinds: TEXT_KINDS.iter().map(|(k, n)| (k.to_string(), n.to_string())).collect(),
-            profiles: kxewf::session::designation::Profile::ALL.iter().map(|p| (p.id().to_string(), p.name().to_string())).collect(),
-        }
-    }
-
-    /// Regeln als neue Version mit Notiz speichern. `std.version` ist die Version, die beim Laden gelesen wurde: hat
-    /// inzwischen jemand anderes gespeichert, wird abgelehnt.
+    /// Saves the rules as a new version with a note. `std.version` is the version read when loading: when someone else
+    /// saved meanwhile, it is rejected.
     pub fn std_save(&mut self, mut std: Standard, note: &str) -> Result<StdEdit, String> {
         if std.wire_width < 1.0 {
             return Err("Strichstärke mindestens 1 pt – dünnere Linien gelten nicht als Leitung.".into());
@@ -192,17 +179,17 @@ impl Workspace {
             m.from = m.from.trim().to_uppercase();
             m.to = m.to.trim().to_uppercase();
         }
-        // Rollen: nur bekannte, leere Wahl = Vorgabe
+        // roles: only known ones, an empty choice = default
         std.symbol_roles = std.symbol_roles.iter().filter(|(k, v)| kxsdk::symbols::roles::def(k).is_some() && !v.trim().is_empty()).map(|(k, v)| (k.clone(), v.trim().to_uppercase())).collect();
         let expected = std.version;
         std.save_new_version(&crate::docs::projdata::company_dir(), expected, note, &kxewf::session::today()).map_err(|e| e.to_string())?;
         self.doc.book.set_roles(std.symbol_roles.clone());
-        Ok(self.std_get())
+        Ok(self.doc.std_get())
     }
 }
 
 impl Document {
-    /// Stand des Standards (und womit dieses Projekt zuletzt geprüft wurde).
+    /// State of the standard (and what this project was last checked with).
     pub fn std_info(&self) -> StdInfo {
         let dir = crate::docs::projdata::company_dir();
         let checked_with = self.std_stamp_path().map(|p| ProjectStamp::load(&p).checked).unwrap_or(0);
@@ -221,8 +208,8 @@ impl Document {
         Ok(drawing::check_with(std, s, &|id| syms.get(id.trim()).cloned()))
     }
 
-    /// Häufigste Textgrössen, Schriften und Strichstärke des geöffneten Schemas in die Regeln übernehmen (nur Vorschlag,
-    /// gespeichert wird erst mit `std_save`).
+    /// Takes the most common text sizes, fonts and line width of the open schematic into the rules (a proposal only,
+    /// saved with `std_save`).
     pub fn std_learn(&mut self, base: Standard) -> Result<Standard, String> {
         let s = self.session.as_mut().ok_or("Kein Schema geöffnet.")?;
         for (n, _) in s.page_list() {
@@ -231,7 +218,7 @@ impl Document {
         Ok(drawing::learn(&base, s))
     }
 
-    /// Die neuen Symbole der Zuordnung, einmal geladen (für `check_with` und `apply_fixes_with`).
+    /// The new symbols of the mapping, loaded once (for `check_with` and `apply_fixes_with`).
     fn std_symbols(&self, std: &Standard) -> HashMap<String, SymbolFile> {
         let libs = self.book.libraries();
         std.symbol_map.iter().filter_map(|m| find_symbol(libs, &m.to).map(|s| (m.to.trim().to_string(), s))).collect()
@@ -240,10 +227,23 @@ impl Document {
     fn std_stamp_path(&self) -> Option<std::path::PathBuf> {
         self.session.as_ref().and_then(kxsdk::project::sidecar::schema_path).map(|p| drawing::project_stamp_path(&p))
     }
+
+    /// The saved standard (the default without a file) with the labels for editing.
+    pub fn std_get(&self) -> StdEdit {
+        let dir = crate::docs::projdata::company_dir();
+        let loaded = Standard::load(&dir);
+        StdEdit {
+            exists: loaded.is_some(),
+            dir: drawing::standard_dir(&dir).display().to_string(),
+            standard: loaded.unwrap_or_default(),
+            text_kinds: TEXT_KINDS.iter().map(|(k, n)| (k.to_string(), n.to_string())).collect(),
+            profiles: kxewf::session::designation::Profile::ALL.iter().map(|p| (p.id().to_string(), p.name().to_string())).collect(),
+        }
+    }
 }
 
-/// `check.standard`: ohne Argument prüfen (Meldung mit der Zahl der Befunde), mit `korrigieren` alle Befunde korrigieren
-/// (ohne Kennbuchstaben).
+/// `check.standard`: without an argument check (message with the number of findings), with `korrigieren` correct all
+/// findings (without designation letters).
 pub fn check_standard_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     if w.doc.session.is_none() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
