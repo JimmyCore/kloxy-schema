@@ -194,7 +194,7 @@ impl Standard {
     }
 }
 
-// ---------------------------------------------------------------------------------------- Prüfen
+// ---------------------------------------------------------------------------------------- Check
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum StdRule {
@@ -357,7 +357,7 @@ pub fn check_page(
         let mut objs = Vec::new();
         let mut moved: Vec<&Placement> = Vec::new();
         for dev in &m.devices {
-            // Klemmen richtet die Klemmenprüfung aus, Verweise stehen am Rand
+            // the terminal check lines up terminals, cross references stand at the margin
             if dev.class == Class::Terminal || dev.class.is_reference() || doc.obj(dev.symbol).is_none_or(|o| o.is_locked()) {
                 continue;
             }
@@ -377,10 +377,10 @@ pub fn check_page(
             out.push(StdFinding { rule: StdRule::Grid, page, text: format!("{} Geräte nicht im {}-pt-Raster{list}", moves.len(), num(g)), objs, at, fix: Some(StdFix::Moves { page, moves }) });
         }
     }
-    // ---- Klemmen einer Leiste auf einer Linie
+    // ---- terminals of a strip on one line
     if std.check_terminals {
-        // Leiste (Gerät; ohne Gerät jede Klemme für sich) → Klemmen: (Gruppenanfang, Symb, Bezugspunkt); erste
-        // Darstellung je Leiste für den Namen
+        // strip (device; without a device each terminal on its own) → terminals: (group start, symbol, reference point);
+        // first placement per strip for the name
         type Strip = Result<kxmodel::DeviceId, ElementId>;
         let mut strips: BTreeMap<Strip, Vec<(ElementId, ElementId, [f64; 2])>> = BTreeMap::new();
         let mut strip_sym: BTreeMap<Strip, kxmodel::PlacementId> = BTreeMap::new();
@@ -398,7 +398,7 @@ pub fn check_page(
             }
         }
         for (strip, list) in strips.into_iter().filter(|s| s.1.len() >= 3) {
-            // Linie = häufigste Höhe (auf 0.1 pt)
+            // line = most frequent height (to 0.1 pt)
             let mut counts: BTreeMap<i64, usize> = BTreeMap::new();
             for t in &list {
                 *counts.entry((t.2[1] * 10.0).round() as i64).or_default() += 1;
@@ -423,7 +423,7 @@ pub fn check_page(
             });
         }
     }
-    // ---- Feldabgänge: Kabel unter der Klemmenlinie
+    // ---- field outlets: cables below the terminal line
     if std.check_bands {
         for f in crate::wiring::feeder::check_bands(doc, &std.bands) {
             out.push(StdFinding { rule: StdRule::Band, page, objs: f.objs, at: Some(f.at), text: f.text, fix: Some(StdFix::Moves { page, moves: f.moves }) });
@@ -520,7 +520,7 @@ pub fn check_with(std: &Standard, s: &Session, find: &dyn Fn(&str) -> Option<Sym
 /// fonts and bold per text kind, line width of the wires. The switches of the rules stay.
 pub fn learn(base: &Standard, s: &Session) -> Standard {
     let mut out = learn_pages(base, s, None);
-    // Blattaufbau: auf welcher Höhe Schienen, Schutz, Klemmen, Kabel und Feldgeräte liegen (ab zwei Stromlaufblättern)
+    // sheet layout: at which height rails, protection, terminals, cables and field devices lie (from two wiring sheets on)
     let docs: Vec<&Doc> = s.page_list().iter().filter_map(|(n, _)| s.doc(*n)).collect();
     let layout = crate::standard::sheet_layout::learn_docs(&docs, None, 200);
     if layout.sheets >= 2 {
@@ -619,8 +619,8 @@ fn apply_geometry(s: &mut Session, fixes: &[StdFix], route: Option<&Route>, auto
             match route {
                 Some(route) => s.move_with_wires(page, &ids, d, route, auto_dots),
                 None => {
-                    let router = crate::wiring::follow::FollowRouter::of_session(s, page, &ids, d, s.doc(page).map(|doc| doc.header().grid).filter(|g| *g > 0.0).unwrap_or(10.0));
-                    s.move_with_wires(page, &ids, d, &|a, c, axis| router.route(a, c, axis), auto_dots);
+                    let grid = s.doc(page).map(|doc| doc.header().grid).filter(|g| *g > 0.0).unwrap_or(10.0);
+                    crate::wiring::follow::move_following(s, page, &ids, d, grid, auto_dots);
                 }
             }
             n += 1;
@@ -665,7 +665,7 @@ mod tests {
         assert!(apply_fixes(&mut s, &fixes, Some(&straight), false).unwrap() > 0);
         let again = check(&std, &s);
         assert!(again.iter().all(|x| x.rule != StdRule::Text), "{again:#?}");
-        // die Datei bleibt lesbar und zeigt die neuen Grössen
+        // the file stays readable and shows the new sizes
         let dir = s.project().unwrap().dir.clone();
         s.save().unwrap();
         let mut s2 = Session::open(&dir).unwrap();
@@ -678,7 +678,7 @@ mod tests {
         let (_b, mut s) = open_all_a3("std-grid");
         let std = Standard::default();
         assert!(check(&std, &s).iter().all(|x| x.rule != StdRule::Grid), "Original liegt im Raster");
-        // ein Gerät auf Blatt 12 um 3 pt nach rechts schieben
+        // move a device on sheet 12 by 3 pt to the right
         let m = s.model(12).unwrap();
         let d = m.devices.iter().find(|d| d.role == kxmodel::Role::Main && d.class != Class::Terminal && !d.class.is_reference() && ref_point(d).is_some()).unwrap();
         s.move_with_wires(12, &d.members, [3.0, 0.0], &straight, false);
@@ -696,7 +696,7 @@ mod tests {
         let std = Standard { wire_width: 2.0, check_texts: false, ..Default::default() };
         let f = check(&std, &s);
         assert!(f.iter().any(|x| x.rule == StdRule::Wire && x.text.contains("statt 2 pt")));
-        // dünner als 1 pt wäre keine Leitung mehr: Regel greift dann nicht
+        // thinner than 1 pt would be no wire any more: then the rule does not apply
         let thin = Standard { wire_width: 0.5, ..Default::default() };
         assert!(check(&thin, &s).iter().all(|x| x.rule != StdRule::Wire));
     }

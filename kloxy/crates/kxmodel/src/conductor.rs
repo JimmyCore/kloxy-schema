@@ -2,7 +2,8 @@
 //! knowledge in the model, not a distance between points. For EWF the adapter reads the ends from the geometry (the same
 //! rules as the nets), an own format stores them.
 
-use crate::{ConductorAttrs, ElementId, Potential, P};
+use crate::{ConductorAttrs, ElementId, Potential, Sheet, P};
+use std::collections::HashMap;
 
 /// What an end of a conductor hangs on (or a point in the middle of it, `Conductor::taps`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -69,4 +70,30 @@ pub struct Net {
     pub pins: Vec<ElementId>,
     /// the potential the net carries, if known on this sheet
     pub potential: Option<Potential>,
+}
+
+/// Pins that share a net in `after` though their nets were apart in `before`: per net of `after`, a pin of the first
+/// former net it holds paired with the first pin of each further one. A pin without a net counts as a net of its own;
+/// pins that are not on both sheets do not count.
+pub fn joined_pins(before: &Sheet, after: &Sheet) -> Vec<(ElementId, ElementId)> {
+    #[derive(PartialEq)]
+    enum Was {
+        Net(usize),
+        Alone(ElementId),
+    }
+    let mut seen: HashMap<usize, Vec<(Was, ElementId)>> = HashMap::new();
+    let mut out = Vec::new();
+    for pin in before.devices.iter().flat_map(|d| d.pins.iter()) {
+        let Some(now) = after.net_of(pin.id) else { continue };
+        let was = before.net_of(pin.id).map(Was::Net).unwrap_or(Was::Alone(pin.id));
+        let groups = seen.entry(now).or_default();
+        if groups.iter().any(|g| g.0 == was) {
+            continue;
+        }
+        if let Some(first) = groups.first() {
+            out.push((first.1, pin.id));
+        }
+        groups.push((was, pin.id));
+    }
+    out
 }

@@ -57,11 +57,11 @@ fn two_devices_and_a_wire(w: &Workspace) -> (Placement, Placement, ElementId) {
 /// An arrow key moves by one grid step.
 const STEP: f64 = 10.0;
 
-/// The user moves `d` by `dx` grid steps with the arrow key (an undo step of its own).
-fn nudge(w: &mut Workspace, d: &Placement, dx: f64) {
+/// The user moves `d` by `dx`, `dy` grid steps with the arrow keys (an undo step of its own).
+fn nudge(w: &mut Workspace, d: &Placement, dx: f64, dy: f64) {
     w.set_nudge_age(Duration::from_secs(60));
     w.select_ids(PAGE, d.members.iter().copied());
-    let r = exec_arg(w, "edit.nudge", Some(&format!("dx={dx};dy=0")));
+    let r = exec_arg(w, "edit.nudge", Some(&format!("dx={dx};dy={dy}")));
     assert!(r.ok, "{}", r.message);
     w.view.clear_selection();
 }
@@ -84,13 +84,13 @@ fn the_user_draws_next_to_the_proposal_and_discard_keeps_the_users_work() {
     let z = ai_task(&mut w);
 
     // the AI moves its device and places a text
-    w.ai_tool(z, "move_objects", &json!({"handles": [kxewf::model::handle(ai_dev.id)], "dx": 20, "dy": 0})).unwrap();
+    w.ai_tool(z, "move_objects", &json!({"handles": [kxewf::model::handle(ai_dev.id)], "dx": 0, "dy": -20})).unwrap();
     let (v, _) = w.ai_tool(z, "add_text", &json!({"x": 300, "y": 300, "text": "Text der KI"})).unwrap();
     let ai_text = v["handle"].as_u64().or_else(|| v["handles"][0].as_u64());
     assert!(w.proposal_open());
 
     // the user keeps working next to it, on the same sheet: move, delete, place a text
-    nudge(&mut w, &mine, 1.0);
+    nudge(&mut w, &mine, 1.0, 0.0);
     w.select_ids(PAGE, [wire]);
     assert!(exec(&mut w, "mod.delete").ok, "deleting works while a proposal is open");
     assert!(exec(&mut w, "tool.text").ok, "drawing works while a proposal is open");
@@ -101,9 +101,9 @@ fn the_user_draws_next_to_the_proposal_and_discard_keeps_the_users_work() {
     let user_text = model(&w).texts.iter().find(|t| t.text == "Text des Nutzers").expect("text of the user").id;
     assert!(exec(&mut w, "tool.select").ok);
 
-    // the AI keeps working, the user too
-    w.ai_tool(z, "move_objects", &json!({"handles": [kxewf::model::handle(ai_dev.id)], "dx": 0, "dy": 10})).unwrap();
-    nudge(&mut w, &mine, 1.0);
+    // the AI keeps working, the user too (downwards: a second step right would put a pin on the wire of the AI's device)
+    w.ai_tool(z, "move_objects", &json!({"handles": [kxewf::model::handle(ai_dev.id)], "dx": 0, "dy": -10})).unwrap();
+    nudge(&mut w, &mine, 0.0, 1.0);
 
     // only what the AI made new is green, only its changes are counted
     let p = w.ai_snapshot().proposal.expect("proposal open");
@@ -117,7 +117,7 @@ fn the_user_draws_next_to_the_proposal_and_discard_keeps_the_users_work() {
     // undo takes back the user's last step, not the AI's
     assert!(exec(&mut w, "edit.undo").ok);
     assert_eq!(device(&w, mine.id).at, shifted(mine.at, STEP, 0.0), "only the second nudge is back");
-    assert_eq!(device(&w, ai_dev.id).at, shifted(ai_dev.at, 20.0, 10.0), "the AI moved its device further");
+    assert_eq!(device(&w, ai_dev.id).at, shifted(ai_dev.at, 0.0, -30.0), "the AI moved its device further");
 
     // discarding: gone is only what the AI did
     let msg = w.discard_proposal().expect("proposal open");
@@ -144,8 +144,8 @@ fn accepted_the_proposal_is_one_step_of_its_own() {
     let original = model(&w);
     let (ai_dev, mine, _) = two_devices_and_a_wire(&w);
     let z = ai_task(&mut w);
-    w.ai_tool(z, "move_objects", &json!({"handles": [kxewf::model::handle(ai_dev.id)], "dx": 20, "dy": 0})).unwrap();
-    nudge(&mut w, &mine, 1.0);
+    w.ai_tool(z, "move_objects", &json!({"handles": [kxewf::model::handle(ai_dev.id)], "dx": 0, "dy": -20})).unwrap();
+    nudge(&mut w, &mine, 1.0, 0.0);
     w.accept_proposal_with(true).unwrap();
 
     // the accepted proposal is the top step; below it the user's nudge
@@ -156,7 +156,7 @@ fn accepted_the_proposal_is_one_step_of_its_own() {
     assert!(same_but_next_id(&model(&w), &original));
     // and again
     assert!(exec(&mut w, "edit.redo").ok && exec(&mut w, "edit.redo").ok);
-    assert_eq!(device(&w, ai_dev.id).at, shifted(ai_dev.at, 20.0, 0.0));
+    assert_eq!(device(&w, ai_dev.id).at, shifted(ai_dev.at, 0.0, -20.0));
     assert_eq!(device(&w, mine.id).at, shifted(mine.at, STEP, 0.0));
 }
 
@@ -217,10 +217,10 @@ fn what_the_user_reworked_stays_when_the_proposal_goes() {
     let (mut w, _p) = mehrzweckhalle("nacharbeit");
     let (ai_dev, _, _) = two_devices_and_a_wire(&w);
     let z = ai_task(&mut w);
-    w.ai_tool(z, "move_objects", &json!({"handles": [kxewf::model::handle(ai_dev.id)], "dx": 20, "dy": 0})).unwrap();
+    w.ai_tool(z, "move_objects", &json!({"handles": [kxewf::model::handle(ai_dev.id)], "dx": 0, "dy": -20})).unwrap();
     // the user moves the AI's device further
-    nudge(&mut w, &ai_dev, 1.0);
+    nudge(&mut w, &ai_dev, 1.0, 0.0);
     let msg = w.discard_proposal().unwrap();
     assert!(msg.contains("selbst geändert"), "{msg}");
-    assert_eq!(device(&w, ai_dev.id).at, shifted(ai_dev.at, 20.0 + STEP, 0.0), "it stays where the user left it");
+    assert_eq!(device(&w, ai_dev.id).at, shifted(ai_dev.at, STEP, -20.0), "it stays where the user left it");
 }

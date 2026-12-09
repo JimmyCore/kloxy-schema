@@ -14,7 +14,7 @@
 use std::path::{Path, PathBuf};
 
 /// Most silent skips in tests.
-const SILENT: usize = 129;
+const SILENT: usize = 128;
 /// Most own `fn copy_dir` in tests.
 const COPY_DIR: usize = 11;
 /// Most calls of `set_company_dir` in tests.

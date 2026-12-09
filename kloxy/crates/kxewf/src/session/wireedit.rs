@@ -296,7 +296,7 @@ impl Session {
         if auto_dots && !new.is_empty() {
             self.auto_junctions(num, &new);
         }
-        // Kennungen vor dem Aufräumen, um zu wissen, welche Linie in welche verschmolzen ist
+        // ids before tidying up, to know which line merged into which
         let mut cur = self.doc(num).map(|d| d.ids()).unwrap_or_default();
         let mut into: HashMap<u32, Option<u32>> = HashMap::new();
         for (r, repl) in self.tidy_wires_at(num, &touched) {
@@ -306,7 +306,7 @@ impl Session {
                 into.insert(gone, repl.map(|k| if k > r { k - 1 } else { k }).and_then(|k| cur.get(k).copied()));
             }
         }
-        // eine neue Linie, die in eine andere verschmolzen ist, ist jetzt diese; eine gelöschte fällt weg
+        // a new line merged into another one is now that one; a deleted one falls away
         let follow = |mut id: u32| {
             while let Some(next) = into.get(&id) {
                 id = (*next)?;
@@ -401,7 +401,7 @@ impl Session {
         doc.ids_at(&self.wire_chain_slots(num, idx))
     }
 
-    /// Wie `wire_chain`, mit Plätzen (für die Pläne der Leitungsgriffe, die mit Plätzen rechnen).
+    /// Like `wire_chain`, with places in the object list (for the plans of the wire handles, which work with places).
     pub fn wire_chain_slots(&self, num: i64, idx: usize) -> Vec<usize> {
         let Some(doc) = self.doc(num) else { return vec![] };
         if line_of(doc, idx).is_none() {
@@ -506,11 +506,11 @@ impl Session {
                 e.change.push((*i, [na[0], na[1], nb[0], nb[1]]));
             } else if am || bm {
                 let (far, near) = if am { (b, a) } else { (a, b) };
-                // ein Stich von einer Schiene (das feste Ende ist ein Abzweig mitten auf einer festen Leitung, quer zu ihr, und
-                // sonst hängt dort nichts): der Abzweig gleitet mit entlang der Schiene, der Stich bleibt gerade. Sonst liefe der
-                // neue Weg ein Stück deckungsgleich auf der Schiene.
-                // nur wenn auf dem Stich selbst nichts hängt (Leitungsende, Punkt, Anschluss: sie blieben sonst zurück) und die Schiene
-                // selbst sich nicht ändert (keines ihrer Enden geht mit)
+                // a stub from a rail (the fixed end is a branch in the middle of a fixed wire, across it, and nothing else
+                // hangs there): the branch slides along the rail, the stub stays straight. Otherwise the new path would run a
+                // stretch on top of the rail.
+                // only when nothing hangs on the stub itself (wire end, dot, pin: they would stay behind) and the rail itself
+                // does not change (none of its ends moves)
                 let stub_clear = !lines.iter().any(|(k, o)| *k != *i && (interior([o[0], o[1]], l) || interior([o[2], o[3]], l)))
                     && !doc.objects.iter().any(|o| (o.raw_kind() == "Point" || o.raw_kind() == "sAns") && o.raw_nums("pt").filter(|v| v.len() >= 2).is_some_and(|v| interior([v[0], v[1]], l)));
                 let rails: Vec<(usize, [f64; 4])> = fixed_lines.iter().filter(|(_, r)| !moving([r[0], r[1]]) && !moving([r[2], r[3]])).copied().collect();
@@ -526,12 +526,16 @@ impl Session {
                         continue;
                     }
                 }
-                e.remove.push(*i);
-                for s in route(far, shift(near), axis(l)).windows(2) {
-                    if !same(s[0], s[1]) {
-                        e.add.push([s[0][0], s[0][1], s[1][0], s[1][1]]);
-                        e.add_from.push(*i);
-                    }
+                // the piece at the fixed end keeps the wire and its id; the rest of the new path is added
+                let pieces: Vec<[f64; 4]> = route(far, shift(near), axis(l)).windows(2).filter(|s| !same(s[0], s[1])).map(|s| [s[0][0], s[0][1], s[1][0], s[1][1]]).collect();
+                let Some((first, rest)) = pieces.split_first() else {
+                    e.remove.push(*i);
+                    continue;
+                };
+                e.change.push((*i, *first));
+                for s in rest {
+                    e.add.push(*s);
+                    e.add_from.push(*i);
                 }
             }
         }
@@ -554,17 +558,17 @@ impl Session {
                 }
             }
         }
-        // 3b. Anschluss auf Anschluss ohne Leitung dazwischen: eine Leitung vom festen Anschluss zur neuen Lage (sonst ginge die
-        // Verbindung beim Verschieben still verloren)
-        // (eine bewegte Leitung an dieser Stelle verbindet schon, Schritt 2; feste Leitungen bleiben am festen Anschluss)
+        // 3b. pin on pin without a wire between: a wire from the fixed pin to the new place (else moving would lose the
+        // connection silently)
+        // (a moved wire at this point connects already, step 2; fixed wires stay at the fixed pin)
         let moved_end_at = |p: P| moved_lines.iter().any(|(_, l)| same([l[0], l[1]], p) || same([l[2], l[3]], p));
         let style_of = |p: P| fixed_lines.iter().find(|(_, l)| same([l[0], l[1]], p) || same([l[2], l[3]], p)).or(moved_lines.first()).or(fixed_lines.first()).map(|x| x.0);
         let mut linked: Vec<P> = Vec::new();
         for p in &moved_pins {
             if on_fixed_pin(*p) && !moved_end_at(*p) && !linked.iter().any(|q| same(*q, *p)) {
                 linked.push(*p);
-                // Stil der Leitung am festen Anschluss (add_from bleibt deckungsgleich mit add: ohne jede Leitung auf dem Blatt
-                // fehlt er bei allen diesen Stücken, dann gilt der Standard)
+                // style of the wire at the fixed pin (add_from stays in step with add: with no wire on the sheet at all it is
+                // missing for all these pieces, then the default applies)
                 for s in route(*p, shift(*p), true).windows(2) {
                     if !same(s[0], s[1]) {
                         e.add.push([s[0][0], s[0][1], s[1][0], s[1][1]]);
@@ -591,14 +595,15 @@ impl Session {
         e
     }
 
-    /// Moves objects by `d` and lets attached wires follow (see [`Session::plan_move_attached`]). Die Kennungen der
-    /// verschobenen Objekte bleiben; Leitungen, die dabei in einer anderen aufgehen, verschwinden.
+    /// Moves objects by `d` and lets attached wires follow (see [`Session::plan_move_attached`]). The moved
+    /// objects keep their ids, and so does a following wire (its piece at the fixed end); wires that merge into another one
+    /// disappear.
     pub fn move_with_wires(&mut self, num: i64, ids: &[kxmodel::ElementId], d: P, route: &dyn Fn(P, P, bool) -> Vec<P>, auto_dots: bool) {
         let moved = self.doc(num).map(|doc| doc.slots_of(ids)).unwrap_or_default();
         self.move_with_wires_slots(num, &moved, d, route, auto_dots);
     }
 
-    /// Wie `move_with_wires`, mit Plätzen eben gesetzter Objekte. Returns where every object index ends up
+    /// Like `move_with_wires`, with places of objects just added. Returns where every object index ends up
     /// (None = removed).
     pub fn move_with_wires_slots(&mut self, num: i64, moved: &[usize], d: P, route: &dyn Fn(P, P, bool) -> Vec<P>, auto_dots: bool) -> Vec<Option<usize>> {
         let plan = self.plan_move_attached_slots(num, moved, d, route);
@@ -610,8 +615,8 @@ impl Session {
     }
 }
 
-/// Neue Lage des festen Endes `far` eines Stichs (Leitung `idx` von `far` nach `near`), wenn `far` mitten auf einer festen,
-/// achsenparallelen Schiene quer zum Stich liegt und nach dem Gleiten um den Anteil von `d` entlang der Schiene noch darauf.
+/// New place of the fixed end `far` of a stub (wire `idx` from `far` to `near`), when `far` lies in the middle of a fixed,
+/// axis-parallel rail across the stub and is still on it after sliding by the part of `d` along the rail.
 fn slide_on_rail(fixed: &[(usize, [f64; 4])], idx: usize, far: P, near: P, d: P, interior: &dyn Fn(P, &[f64; 4]) -> bool) -> Option<P> {
     let stub_vertical = (far[0] - near[0]).abs() < EPS;
     let stub_horizontal = (far[1] - near[1]).abs() < EPS;
@@ -631,8 +636,8 @@ fn slide_on_rail(fixed: &[(usize, [f64; 4])], idx: usize, far: P, near: P, d: P,
         } else {
             return None;
         };
-        // der Stich bleibt auf seiner Seite der Schiene und behält eine Länge (sonst schrumpfte er auf null oder kippte über die
-        // Schiene), und das neue Ende bleibt auf der Schiene
+        // the stub stays on its side of the rail and keeps a length (else it would shrink to nothing or tip over the rail),
+        // and the new end stays on the rail
         let axis = if rail_horizontal { 1 } else { 0 };
         let (before, after) = (near[axis] - far[axis], near[axis] + d[axis] - far[axis]);
         (interior(nf, r) && before * after > 0.0 && after.abs() > EPS).then_some(nf)

@@ -259,6 +259,7 @@ fn tief_moving_devices_on_the_sample_joins_no_nets() {
     let (mut w, _p) = open("alle-geraete");
     let pages: Vec<i64> = w.info().pages.iter().filter(|p| p.kind == "elektro").map(|p| p.num).collect();
     let (mut moved, mut refused, mut joined, mut landed) = (0, 0, Vec::new(), 0);
+    let (mut slowest_move, mut slowest_refusal) = (std::time::Duration::ZERO, std::time::Duration::ZERO);
     for page in pages {
         w.doc.session.as_mut().unwrap().ensure_loaded(page).unwrap();
         let m = w.doc.session.as_ref().unwrap().model(page).unwrap();
@@ -268,8 +269,15 @@ fn tief_moving_devices_on_the_sample_joins_no_nets() {
             for step in ["dx=2;dy=0", "dx=0;dy=2", "dx=-2;dy=0", "dx=0;dy=-2", "dx=3;dy=5"] {
                 let before = w.doc.session.as_ref().unwrap().model(page).unwrap();
                 w.select_ids(page, members.iter().copied());
+                let t = std::time::Instant::now();
                 let r = exec_arg(&mut w, "edit.nudge", Some(step));
+                let took = t.elapsed();
                 let after = w.doc.session.as_ref().unwrap().model(page).unwrap();
+                if !r.ok {
+                    slowest_refusal = slowest_refusal.max(took);
+                } else {
+                    slowest_move = slowest_move.max(took);
+                }
                 if !r.ok {
                     refused += 1;
                     assert_eq!(after, before, "a refused step changes nothing ({})", r.message);
@@ -294,7 +302,11 @@ fn tief_moving_devices_on_the_sample_joins_no_nets() {
             }
         }
     }
-    eprintln!("moved {moved}, refused {refused}, joined {} (pin landed on foreign pin or wire: {landed}, following wire: {})", joined.len(), joined.len() - landed);
+    eprintln!(
+        "moved {moved}, refused {refused}, joined {} (pin landed on foreign pin or wire: {landed}, following wire: {}); slowest move {slowest_move:?}, slowest refusal {slowest_refusal:?}",
+        joined.len(),
+        joined.len() - landed
+    );
     for j in joined.iter().take(30) {
         eprintln!("  {j}");
     }

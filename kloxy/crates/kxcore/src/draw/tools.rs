@@ -400,9 +400,9 @@ impl Workspace {
 
     /// Moves `moved` by `d`; the wires attached to them follow around the other nets.
     pub(crate) fn move_following(&mut self, page: i64, moved: &[kxmodel::ElementId], d: P) {
-        let router = self.follow_router(page, moved, d);
+        let grid = self.grid_of(page).0;
         let s = self.doc.session.as_mut().expect("Schema offen: der Aufrufer prüft die Sitzung");
-        s.move_with_wires(page, moved, d, &|a, c, axis| router.route(a, c, axis), true);
+        kxsdk::wiring::follow::move_following(s, page, moved, d, grid, true);
     }
 
     pub fn tool(&self) -> Tool {

@@ -26,6 +26,9 @@ pub enum Rule {
     /// be seen; either they stay apart though they look joined, or the overlap joins two nets. A fold within one net
     /// is allowed, and so are overlaps an old file already has.
     Overlap,
+    /// Moving, turning or mirroring a device joins no nets: no pin lands on a foreign pin or wire, no following wire
+    /// runs over one. Connecting is done with the wire tool.
+    JoinsNets,
 }
 
 /// A refused step: which rule, where, and the domain message for user and AI.
@@ -42,15 +45,14 @@ pub struct Refusal {
 pub fn check(s: &Session, before: &Before, locks: &Locks) -> Result<(), Refusal> {
     for page in before.changed_pages(s) {
         let Some(now) = s.model(page) else { continue };
-        if let Some(r) = off_sheet(s, before, page, &now) {
+        // the sheet as it was, read once and only when a rule needs it
+        let cell = std::cell::OnceCell::new();
+        let was = || cell.get_or_init(|| before.model(s, page)).as_deref();
+        if let Some(r) = off_sheet(page, &was, &now) {
             return Err(r);
         }
-        // the sheet as it was, read once and only when a rule needs it
-        let old = before.doc(s, page);
-        let cell = std::cell::OnceCell::new();
-        let was = || cell.get_or_init(|| old.as_ref().map(|d| kxewf::model::sheet(d))).as_ref();
-        if let Some(old) = old.as_ref().filter(|_| !locks.is_empty(page)) {
-            let locked = locks.locked_on(page, old);
+        if let Some(old) = Some(page).filter(|p| !locks.is_empty(*p)).and_then(|p| before.doc(s, p)) {
+            let locked = locks.locked_on(page, &old);
             if let Some(r) = was().filter(|_| !locked.is_empty()).and_then(|w| locked_change(page, w, &now, &locked)) {
                 return Err(r);
             }
@@ -58,20 +60,23 @@ pub fn check(s: &Session, before: &Before, locks: &Locks) -> Result<(), Refusal>
         if let Some(r) = overlap(page, &was, &now) {
             return Err(r);
         }
+        if let Some(r) = was().and_then(|w| joins_nets(s, page, w, &now)) {
+            return Err(r);
+        }
     }
     Ok(())
 }
 
 /// The first element the step put beside the page (new, moved or grown).
-fn off_sheet(s: &Session, before: &Before, page: i64, now: &Sheet) -> Option<Refusal> {
+fn off_sheet<'a>(page: i64, was: &dyn Fn() -> Option<&'a Sheet>, now: &Sheet) -> Option<Refusal> {
     let p = now.header.paper;
     let out = now.outside(now.header.page_area()?);
     if out.is_empty() {
         return None;
     }
     // read the state before only if something lies beside: there exactly like this before means not from this step
-    let was = before.doc(s, page).map(|d| kxewf::model::sheet(&d));
-    let id = out.into_iter().find(|id| !was.as_ref().is_some_and(|w| w.extent(*id).is_some() && w.extent(*id) == now.extent(*id)))?;
+    let was = was();
+    let id = out.into_iter().find(|id| !was.is_some_and(|w| w.extent(*id).is_some() && w.extent(*id) == now.extent(*id)))?;
     let elem = op::elem_of(now, id);
     let r1 = |v: f64| (v * 10.0).round() / 10.0;
     Some(Refusal {
@@ -108,6 +113,34 @@ fn overlap<'a>(page: i64, was: &dyn Fn() -> Option<&'a Sheet>, now: &Sheet) -> O
         page,
         ids: vec![a.id, b.id],
         text: format!("{ea} läge auf {eb}, die zu einem anderen Netz gehört. Zwei Leitungen übereinander sieht man als eine, und ob sie verbunden sind, ist nicht zu erkennen."),
+    })
+}
+
+/// Nets the step joined while it moved, turned or mirrored a device: a pin landed on a foreign pin or wire, or a
+/// following wire ran over one. Drawing a wire or placing a symbol on one connects on purpose and stays allowed.
+fn joins_nets(s: &Session, page: i64, was: &Sheet, now: &Sheet) -> Option<Refusal> {
+    let pins_moved =
+        now.devices.iter().any(|d| was.devices.iter().find(|o| o.id == d.id).is_some_and(|o| o.pins.len() == d.pins.len() && o.pins.iter().zip(&d.pins).any(|(a, b)| !kxmodel::same(a.at, b.at))));
+    if !pins_moved {
+        return None;
+    }
+    let (a, b) = kxmodel::joined_pins(was, now).into_iter().next()?;
+    let name = |id: ElementId| {
+        now.devices
+            .iter()
+            .find_map(|d| {
+                let p = d.pins.iter().find(|p| p.id == id)?;
+                // a terminal of a strip has no tag of its own: the device it belongs to has
+                let tag = Some(d.tag()).filter(|t| !t.is_empty()).or_else(|| s.devices().device_of(d.placement?).map(|x| x.tag.trim().to_string())).unwrap_or_default();
+                Some(if tag.is_empty() { format!("Anschluss {}", p.name.trim()) } else { format!("{tag}:{}", p.name.trim()) })
+            })
+            .unwrap_or_else(|| "ein Anschluss".into())
+    };
+    Some(Refusal {
+        rule: Rule::JoinsNets,
+        page,
+        ids: vec![a, b],
+        text: format!("Das Verschieben verbände {} mit {}, die in verschiedenen Netzen sind. Verbinden geht mit dem Leitungswerkzeug.", name(a), name(b)),
     })
 }
 
@@ -232,6 +265,45 @@ mod tests {
         let before = s.before();
         s.move_objects(page, &[old], 10.0, 0.0);
         assert_eq!(check(&s, &before, &locks).map_err(|r| r.ids), Err(vec![old]));
+    }
+
+    /// Moving a device so that a pin lands on a neighbour's pin joins two nets: refused, naming both pins. Drawing a wire
+    /// between two nets connects on purpose and stays allowed.
+    #[test]
+    fn moving_a_device_joins_no_nets() {
+        let mut s = demo();
+        let page = 101;
+        s.ensure_loaded(page).unwrap();
+        let locks = Locks::default();
+        let m = s.model(page).unwrap();
+        let x1 = m.devices.iter().find(|d| d.tag() == "-101X1").expect("terminal -101X1").clone();
+        let l1 = x1.pins.iter().find(|p| p.name.trim() == "L1").expect("pin L1").clone();
+        let l2 = m.devices.iter().flat_map(|d| d.pins.iter()).find(|p| p.name.trim() == "L2" && kxmodel::same(p.at, [l1.at[0] + 20.0, l1.at[1]])).expect("the L2 terminal beside").clone();
+        assert_ne!(m.net_of(l1.id), m.net_of(l2.id));
+
+        // pushed onto its neighbour: L1 on L2
+        let before = s.before();
+        s.move_objects(page, &x1.members, 20.0, 0.0);
+        let r = check(&s, &before, &locks).unwrap_err();
+        assert_eq!((r.rule, r.page), (Rule::JoinsNets, page));
+        assert!(r.ids.contains(&l1.id) && r.ids.contains(&l2.id), "{r:?}");
+        assert!(r.text.contains("-101X1:L1") && r.text.contains("L2") && r.text.ends_with("Verbinden geht mit dem Leitungswerkzeug."), "{}", r.text);
+        before.restore_pages(&mut s);
+
+        // moved where nothing foreign is: fine
+        let before = s.before();
+        s.move_objects(page, &x1.members, 0.0, 30.0);
+        assert_eq!(check(&s, &before, &locks).map_err(|r| r.rule), Ok(()));
+        before.restore_pages(&mut s);
+
+        // a wire drawn between the two nets connects on purpose
+        let before = s.before();
+        let st = kxewf::session::default_line_style();
+        s.add_line(page, l1.at, [l1.at[0], l1.at[1] + 10.0], &st);
+        s.add_line(page, [l1.at[0], l1.at[1] + 10.0], [l2.at[0], l2.at[1] + 10.0], &st);
+        s.add_line(page, [l2.at[0], l2.at[1] + 10.0], l2.at, &st);
+        assert_eq!(s.model(page).unwrap().net_of(l1.id), s.model(page).unwrap().net_of(l2.id), "the wire joins them");
+        assert_eq!(check(&s, &before, &locks).map_err(|r| r.rule), Ok(()));
     }
 
     /// Wires must not lie on top of each other: a new or moved piece along another one is refused; touching, a T and

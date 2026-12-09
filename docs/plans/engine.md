@@ -16,7 +16,8 @@ the model is the source and the formats are stores below it. See the decisions
 [objects with attributes](../decisions/2026-12-09-objects-with-attributes.md),
 [EWF does what EWF can](../decisions/2026-12-09-ewf-does-what-ewf-can.md),
 [.kxp project format](../decisions/2026-12-09-kxp-project-format.md),
-[persistent ids](../decisions/2026-12-09-persistent-ids.md) and
+[persistent ids](../decisions/2026-12-09-persistent-ids.md),
+[model operations and store](../decisions/2026-12-09-model-operations-and-store.md) and
 [format before speed](../decisions/2026-12-09-format-before-speed.md).
 
 Target layers, top to bottom: UI, agents and scripts → domain interface (one command and tool registry) → operations
@@ -33,7 +34,9 @@ index) and stores (EWF, kloxy) → rendering (draw list, PDF, SVG, DXF).
 | ENG-E3 | Domain interface: tool and command registry, functions without coordinates (`connect`, place by path, typicals by role) | benchmark better than E0 in rounds and findings | done |
 | ENG-E4 | Scripts: `kxscript` (QuickJS), `run_script`, generated type file, `open_page` | multi-step tasks in one round | done; benchmark run with task 9 open |
 | ENG-E5.1 | Object model with attributes: persistent ids, conductor (kind, cross-section, colour), potential, cable and core (shield), signal kind, terminal strip, sheet (kind, terminal line, bands); every fact read from EWF carries its origin (stored, EWF rule, estimated) | the EWF import fills the model of the sample project; all estimates live in one module | done |
-| ENG-E5.2 | Model as source: operations change model objects; EWF becomes an adapter that writes what EWF can express; wire routing that keeps clear of other nets (wires dragged along with a moved device join no nets, no piece laid on a piece of the same net), then the rule that a step joins no nets unless the user connects | drawing, undo, proposal and AI run on model operations; EWF bytes unchanged; moving devices on the sample project joins no nets | open |
+| ENG-E5.2a | Moving joins no nets: the rule that moving, turning or mirroring a device joins no nets (connecting is the wire tool's job); wires that follow a moved device are routed clear of other nets (no piece along a foreign wire or over a foreign pin, none on a piece of the same net) | moving every device of the sample project joins no nets; following wires cause no refusals | done |
+| ENG-E5.2b | Model operations: one typed operation set in `kxmodel` (add device, wire with its junctions, junction, text, shape; move with or without following wires; turn and mirror; delete; set tag, article, pin name, device text, free text, style; link devices; page operations) and a store interface; the EWF session implements it; lists, cross references, contact mirrors and form fields are derived by the store instead of refreshed by callers | domain crates write only through operations (a ratchet counts direct session writes); EWF bytes unchanged | open |
+| ENG-E5.2c | Undo, proposal and AI on operations: undo steps and the AI proposal hold operations by id instead of sheet deltas; the merge of a proposal with the user's work works on operations | drawing, undo, proposal and AI run on model operations; EWF bytes unchanged | open |
 | ENG-E5.3 | kloxy store: `.kxp` folder of JSON Lines, canonical, atomic, sheets on demand, generated JSON schema | write, read and write again gives the same bytes | open |
 | ENG-E5.4 | Conversion: EWF → kloxy with a report of the estimates, kloxy → EWF with a list of what is lost; "In kloxy umwandeln" in the app | sample project converts both ways with the same model | open |
 | ENG-E5.5 | Checks on attributes: potentials carried through nets, PE on N, voltage mix, signal on the wrong input; disabled with a hint in EWF projects | each check finds a seeded fault on the sample project | open |

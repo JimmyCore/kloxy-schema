@@ -249,8 +249,10 @@ fn existing_objects_move_snapped_and_delete_with_counts() {
     let (v, line) = fx.ok("move_objects", json!({"handles": [w0], "dx": 13, "dy": -7}));
     assert_eq!((v, line.as_str()), (json!({"ok": true, "dx": 10.0, "dy": -10.0}), "1 verschoben (10, -10)"));
     let after_line = fx.session.as_ref().unwrap().doc(10).unwrap().objects[fx.slot(w0)].raw_nums("line").unwrap();
-    assert_eq!((after_line[0], after_line[1]), (before_line[0] + 10.0, before_line[1] - 10.0));
-    assert_eq!(fx.proposal.as_ref().unwrap().count(fx.session.as_ref().unwrap()).changed, 1);
+    // moved like the arrow keys move it: snapped down by one grid step, its ends stay connected by following pieces
+    assert_eq!((after_line[1], after_line[3]), (before_line[1] - 10.0, before_line[3] - 10.0));
+    let count = fx.proposal.as_ref().unwrap().count(fx.session.as_ref().unwrap());
+    assert!(count.changed >= 1 && count.added >= 1, "{count:?}");
     assert!(fx.changed && !fx.cleared);
 
     let n = fx.objects();

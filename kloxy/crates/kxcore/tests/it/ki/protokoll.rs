@@ -48,9 +48,9 @@ fn every_changing_tool_reports_its_operations_and_the_proposal_counts_them() {
     assert!(m.wires.iter().any(|x| kxewf::model::handle(x.id) == wire), "the handle is the new wire");
 
     // moving a device: the device as one operation, the wires dragged along with it
-    let (v, _) = w.ai_tool(z, "move_objects", &json!({"handles": [dh], "dx": 20, "dy": 0})).unwrap();
+    let (v, _) = w.ai_tool(z, "move_objects", &json!({"handles": [dh], "dx": 0, "dy": 20})).unwrap();
     let lines = changes(&v);
-    assert!(lines.iter().any(|l| l.starts_with(&format!("verschoben um (20, 0): Gerät {tag}")) && handle_in(l) == dh), "{lines:?}");
+    assert!(lines.iter().any(|l| l.starts_with(&format!("verschoben um (0, 20): Gerät {tag}")) && handle_in(l) == dh), "{lines:?}");
 
     // a text: old and new stand in the report
     let (v, _) = w.ai_tool(z, "add_text", &json!({"x": 300, "y": 300, "text": "Probe"})).unwrap();

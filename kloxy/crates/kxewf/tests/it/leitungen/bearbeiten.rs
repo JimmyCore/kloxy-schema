@@ -190,23 +190,42 @@ fn moving_perpendicular_keeps_right_angles() {
     assert!([a, b].contains(&[1000.0, 720.0]) && [a, b].contains(&[1130.0, 780.0]), "{a:?} {b:?}");
 }
 
-/// Wie `moving_perpendicular_keeps_right_angles`, aber in einem wirklich leeren Bereich (kein Abzweig am festen Ende): der
-/// waagrechte Nachbar wird eckig neu gelegt und der Zug hängt weiter am alten Anfang.
+/// Like `moving_perpendicular_keeps_right_angles`, but in a really empty area (no branch at the fixed end): the
+/// horizontal neighbour is laid again with right angles and the run still hangs at its old start. The neighbour keeps its
+/// id: its piece at the fixed end is the same wire, only the rest of the new path is new.
 #[test]
 fn moving_perpendicular_in_an_empty_area_relays_the_neighbour() {
-    let Some((_b, mut s)) = open("we_move_perp_empty") else { return };
+    let (_b, mut s) = open("we_move_perp_empty").expect("test data Schema_A3 (cargo xtask testdata)");
     let st = default_line_style();
-    s.add_line(11, [5000.0, 700.0], [5100.0, 700.0], &st).unwrap();
+    let h = s.add_line(11, [5000.0, 700.0], [5100.0, 700.0], &st).unwrap();
     let v = s.add_line(11, [5100.0, 700.0], [5100.0, 760.0], &st).unwrap();
     s.move_with_wires(11, &[v], [30.0, 20.0], &ortho_route, false);
     let l: Vec<[f64; 4]> = lines(&s, 11).into_iter().filter(|l| l[0] >= 4900.0).collect();
     assert!(l.iter().all(|l| l[0] == l[2] || l[1] == l[3]), "diagonal segment {l:?}");
     assert!(l.iter().any(|x| [x[0], x[1]] == [5000.0, 700.0] || [x[2], x[3]] == [5000.0, 700.0]), "still starts at (5000, 700): {l:?}");
     assert!(l.iter().any(|x| [x[0], x[1]] == [5130.0, 780.0] || [x[2], x[3]] == [5130.0, 780.0]), "{l:?}");
+    let m = s.model(11).unwrap();
+    let kept = m.wires.iter().find(|x| x.id == h).expect("the neighbour keeps its id");
+    assert!(kxmodel::same(kept.a, [5000.0, 700.0]) || kxmodel::same(kept.b, [5000.0, 700.0]), "{kept:?}");
 }
 
-/// Ein Stich von einer Schiene, dessen unteres Ende mitgeht: der Abzweig gleitet entlang der Schiene, der Stich bleibt gerade,
-/// nichts liegt doppelt auf der Schiene. Hängt etwas auf dem Stich, gleitet er nicht (die Verbindung bliebe sonst zurück).
+/// A following wire that stays straight is only stretched: same wire, same id, no new piece.
+#[test]
+fn a_straight_following_wire_is_stretched_not_replaced() {
+    let (_b, mut s) = open("we_stretch").expect("test data Schema_A3 (cargo xtask testdata)");
+    let st = default_line_style();
+    let h = s.add_line(11, [5000.0, 700.0], [5100.0, 700.0], &st).unwrap();
+    let v = s.add_line(11, [5100.0, 700.0], [5100.0, 760.0], &st).unwrap();
+    let before = s.model(11).unwrap().wires.len();
+    s.move_with_wires(11, &[v], [30.0, 0.0], &ortho_route, false);
+    let m = s.model(11).unwrap();
+    assert_eq!(m.wires.len(), before, "no piece added");
+    let w = m.wires.iter().find(|x| x.id == h).expect("same id");
+    assert!(kxmodel::same(w.a, [5000.0, 700.0]) && kxmodel::same(w.b, [5130.0, 700.0]), "{w:?}");
+}
+
+/// A stub from a rail whose lower end moves along: the branch slides along the rail, the stub stays straight, nothing lies
+/// twice on the rail. If something hangs on the stub, it does not slide (the connection would stay behind).
 #[test]
 fn a_stub_slides_along_its_rail_unless_something_hangs_on_it() {
     let Some((_b, mut s)) = open("we_slide") else { return };
@@ -224,7 +243,7 @@ fn a_stub_slides_along_its_rail_unless_something_hangs_on_it() {
     s.add_line(11, [5000.0, 704.0], [5400.0, 704.0], &st).unwrap();
     s.add_line(11, [5200.0, 704.0], [5200.0, 804.0], &st).unwrap();
     let m = s.add_line(11, [5200.0, 804.0], [5100.0, 804.0], &st).unwrap();
-    // ein Abzweig mitten auf dem Stich; der Weg wie im Programm (`kxcore::tools::follow_route`): längerer Schenkel zuerst
+    // a branch in the middle of the stub; the path as the blind L-shape (`kxcore::tools::follow_route`): longer leg first
     s.add_line(11, [5200.0, 754.0], [5300.0, 754.0], &st).unwrap();
     let longer_first = |a: [f64; 2], c: [f64; 2], _axis: bool| if (c[1] - a[1]).abs() >= (c[0] - a[0]).abs() { vec![a, [a[0], c[1]], c] } else { vec![a, [c[0], a[1]], c] };
     s.move_with_wires(11, &[m], [30.0, 0.0], &longer_first, false);
@@ -248,7 +267,7 @@ fn reroute_chain_direct_and_eckig() {
     assert_eq!(new.len(), 2, "eckig = two segments");
 }
 
-/// Kennung des Objekts an Platz `i` (die Tests zählen Plätze).
+/// Id of the object at place `i` (the tests count places).
 fn eid(s: &kxewf::session::Session, page: i64, i: usize) -> kxmodel::ElementId {
     kxmodel::ElementId::from_u32(s.doc(page).unwrap().ids()[i])
 }

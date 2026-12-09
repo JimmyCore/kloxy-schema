@@ -35,8 +35,8 @@ pub struct FollowRouter {
     wires: Vec<Piece>,
     /// pins, junctions and wire ends after the move
     points: Vec<(P, Net)>,
-    /// device frames after the move
-    frames: Vec<[f64; 4]>,
+    /// device frames after the move, with the nets of the device's pins
+    frames: Vec<([f64; 4], Vec<Net>)>,
     bounds: Option<[f64; 4]>,
     grid: f64,
     /// pieces and ends of the paths laid so far
@@ -92,7 +92,8 @@ impl FollowRouter {
             let frame_moves = mv.contains(&dev.symbol) || mv.contains(&dev.id);
             if let Some(f) = dev.frame.or(dev.bbox) {
                 let f = norm(f);
-                r.frames.push(if frame_moves { [f[0] + d[0], f[1] + d[1], f[2] + d[0], f[3] + d[1]] } else { f });
+                let nets = dev.pins.iter().map(|p| m.net_of(p.id)).collect();
+                r.frames.push((if frame_moves { [f[0] + d[0], f[1] + d[1], f[2] + d[0], f[3] + d[1]] } else { f }, nets));
             }
             for p in &dev.pins {
                 let net = m.net_of(p.id);
@@ -139,7 +140,8 @@ impl FollowRouter {
 
     /// The net a wire that starts at `a` (its fixed end, before the move) belongs to.
     fn net_at(&self, a: P) -> Net {
-        self.anchors.iter().filter(|(p, _, _)| same(*p, a)).min_by_key(|(_, rank, _)| *rank).and_then(|(_, _, n)| *n)
+        // a pin without a net (connected to nothing else in the model) says nothing: then the wire end decides
+        self.anchors.iter().filter(|(p, _, n)| n.is_some() && same(*p, a)).min_by_key(|(_, rank, _)| *rank).and_then(|(_, _, n)| *n)
     }
 
     /// Path of a following wire from `a` to `c`. `axis`: the wire was axis-parallel (then it stays so); otherwise
@@ -168,7 +170,8 @@ impl FollowRouter {
             .chain(laid.pieces.iter().filter(|w| foreign(w.2) && near(w.0, w.1)).map(|w| (w.0, w.1)))
             .collect();
         let points: Vec<P> = self.points.iter().chain(laid.ends.iter()).filter(|(p, n)| foreign(*n) && near(*p, *p) && !same(*p, a) && !same(*p, c)).map(|(p, _)| *p).collect();
-        let frames: Vec<[f64; 4]> = self.frames.iter().filter(|f| near([f[0], f[1]], [f[2], f[3]])).copied().collect();
+        // a wire may pass a device without pins (a marker on the wire) and one that sits in its own net
+        let frames: Vec<[f64; 4]> = self.frames.iter().filter(|(f, nets)| !nets.is_empty() && !nets.contains(&own) && near([f[0], f[1]], [f[2], f[3]])).map(|(f, _)| *f).collect();
         drop(laid);
 
         let keep = Keep { wires: &wires, points: &points, bounds: self.bounds };
@@ -187,6 +190,13 @@ impl FollowRouter {
         laid.ends.extend([(a, own), (c, own)]);
         path
     }
+}
+
+/// Moves `ids` on `page` by `d`; the wires attached to them follow around the other nets. Mouse, menu and AI move
+/// this way.
+pub fn move_following(s: &mut Session, page: i64, ids: &[ElementId], d: P, grid: f64, auto_dots: bool) {
+    let router = FollowRouter::of_session(s, page, ids, d, grid);
+    s.move_with_wires(page, ids, d, &|a, c, axis| router.route(a, c, axis), auto_dots);
 }
 
 /// Does the path stay inside `bounds`, off the frames of other devices, and touch nothing in `wires` and `points`?

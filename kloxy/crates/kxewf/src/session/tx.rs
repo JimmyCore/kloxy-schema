@@ -1,26 +1,28 @@
-//! Transaktion: der Stand vor einer Reihe von Änderungen. Was seither geschah, liefert `Tx::changes` als
-//! Operationen des Modells (`kxmodel::op`); `Tx::rollback` nimmt alles zurück (alles oder nichts).
+//! Transaction: the state before a series of changes. What happened since, `Tx::changes` gives as operations of the
+//! model (`kxmodel::op`); `Tx::rollback` takes everything back (all or nothing).
 //!
-//! Der Vorschlag der KI ist eine offene Transaktion: Neu, gelöscht und geändert ergeben sich aus den Operationen, nicht
-//! aus Zählern der einzelnen Werkzeuge oder aus Plätzen in der Objektliste.
+//! The AI proposal is an open transaction: new, deleted and changed follow from the operations, not from counters of
+//! the single tools or from places in the object list.
 //!
-//! `Before` ist der leichte Teil davon: nur die Zeiger auf die geladenen Blätter, ohne Projektdatei. Er kostet kaum etwas
-//! und darf darum vor jeder Eingabe der Maus entstehen; die Regeln (`kxsdk::rules`) lesen daraus, was ein Schritt
-//! geändert hat und wie es davor war.
+//! `Before` is the light part of it: only the pointers to the loaded sheets and their models as far as they were
+//! built, without the project file. It costs hardly anything and may therefore be taken before every mouse input; the
+//! rules (`kxsdk::rules`) read from it what a step changed and how it was before.
 
 use super::*;
 use kxmodel::op::{self, Change};
 use kxmodel::{ElementId, Sheet};
 use std::sync::{Arc, Mutex};
 
-/// Die geladenen Blätter zu Beginn eines Schritts, nur als geteilte Zeiger (kein Kopieren).
+/// The loaded sheets at the start of a step, only as shared pointers (no copying).
 #[derive(Clone, Default)]
 pub struct Before {
     pages: Vec<(i64, Arc<Doc>, bool)>,
+    /// models of these sheets that were already built at the start
+    models: Vec<(i64, Arc<Sheet>)>,
 }
 
 impl Before {
-    /// Blatt `page` zu Beginn: geladen aus dem Stand, sonst wie gespeichert; `None` für ein Blatt, das es nicht gab.
+    /// Sheet `page` at the start: loaded from the state, else as saved; `None` for a sheet that did not exist.
     pub fn doc(&self, s: &Session, page: i64) -> Option<Arc<Doc>> {
         if let Some((_, d, _)) = self.pages.iter().find(|p| p.0 == page) {
             return Some(d.clone());
@@ -28,23 +30,31 @@ impl Before {
         s.project().and_then(|p| p.load_page(page).ok()).map(Arc::new)
     }
 
-    /// Hat sich Blatt `page` seit Beginn geändert?
+    /// Model of sheet `page` at the start: the one built then, else read from the sheet as it was.
+    pub fn model(&self, s: &Session, page: i64) -> Option<Arc<Sheet>> {
+        if let Some((_, m)) = self.models.iter().find(|m| m.0 == page) {
+            return Some(m.clone());
+        }
+        self.doc(s, page).map(|d| Arc::new(crate::model::sheet(&d)))
+    }
+
+    /// Did sheet `page` change since the start?
     pub fn changed(&self, s: &Session, page: i64) -> bool {
         let Some(cur) = s.pages.get(&page) else { return false };
         match self.pages.iter().find(|p| p.0 == page) {
             Some((_, d, _)) => !Arc::ptr_eq(d, &cur.doc) && d.gen() != cur.doc.gen(),
-            // zu Beginn nicht geladen: geändert, wenn es seither bearbeitet wurde
+            // not loaded at the start: changed if it was edited since
             None => cur.dirty,
         }
     }
 
-    /// Geladene Blätter, die sich seit Beginn geändert haben, aufsteigend.
+    /// Loaded sheets that changed since the start, ascending.
     pub fn changed_pages(&self, s: &Session) -> Vec<i64> {
         s.pages.keys().copied().filter(|p| self.changed(s, *p)).collect()
     }
 
-    /// Die geänderten Blätter auf den Stand zu Beginn (nur die Blätter, nicht die Projektdatei): für Schritte ohne
-    /// Rückgängig-Punkt. Ein Blatt, das zu Beginn nicht geladen war, kommt wieder von der Platte.
+    /// The changed sheets back to the start (only the sheets, not the project file): for steps without an undo point. A
+    /// sheet that was not loaded at the start comes from disk again.
     pub fn restore_pages(&self, s: &mut Session) {
         for page in self.changed_pages(s) {
             match self.pages.iter().find(|p| p.0 == page) {
@@ -63,53 +73,54 @@ impl Before {
 }
 
 impl Session {
-    /// Die geladenen Blätter jetzt, als Zeiger (siehe [`Before`]).
+    /// The loaded sheets now, as pointers, with the models already built for them (see [`Before`]).
     pub fn before(&self) -> Before {
-        Before { pages: self.pages.iter().map(|(n, p)| (*n, p.doc.clone(), p.dirty)).collect() }
+        let cache = self.model_cache.lock().unwrap_or_else(|e| e.into_inner());
+        let models = self.pages.iter().filter_map(|(n, p)| cache.get(n).filter(|c| c.0 == p.doc.gen()).map(|c| (*n, c.1.clone()))).collect();
+        Before { pages: self.pages.iter().map(|(n, p)| (*n, p.doc.clone(), p.dirty)).collect(), models }
     }
 }
 
-/// Eine offene Transaktion.
+/// An open transaction.
 pub struct Tx {
     base: Snapshot,
-    /// die geladenen Blätter zu Beginn (dieselben Zeiger wie in `base`)
+    /// the loaded sheets at the start (the same pointers as in `base`)
     before: Before,
-    /// Blätter (Nummer, Titel) zu Beginn
+    /// sheets (number, title) at the start
     pages: Vec<(i64, String)>,
-    /// Modelle der Blätter zu Beginn, einmal gebaut (der Stand ändert sich nicht mehr)
+    /// models of the sheets at the start, built once (that state does not change any more)
     models: Mutex<HashMap<i64, Option<Arc<Sheet>>>>,
 }
 
 impl Session {
-    /// Beginnt eine Transaktion: merkt den jetzigen Stand (Zeiger auf die geteilten Blätter, kaum Kosten).
+    /// Starts a transaction: keeps the state now (pointers to the shared sheets, hardly any cost).
     pub fn begin(&self) -> Tx {
         Tx { base: self.snapshot(), before: self.before(), pages: self.page_list(), models: Mutex::new(HashMap::new()) }
     }
 }
 
 impl Tx {
-    /// Gab es das Blatt zu Beginn?
+    /// Did the sheet exist at the start?
     pub fn had_page(&self, page: i64) -> bool {
         self.pages.iter().any(|p| p.0 == page)
     }
 
-    /// Der Stand zu Beginn.
+    /// The state at the start.
     pub fn start(&self) -> &Snapshot {
         &self.base
     }
 
-    /// Nummern der Blätter zu Beginn.
+    /// Numbers of the sheets at the start.
     pub fn base_pages(&self) -> impl Iterator<Item = i64> + '_ {
         self.pages.iter().map(|p| p.0)
     }
 
-    /// Die geladenen Blätter zu Beginn.
+    /// The loaded sheets at the start.
     pub fn before(&self) -> &Before {
         &self.before
     }
 
-    /// Das Blatt zu Beginn: aus dem Stand, sonst von der Platte (ein Blatt, das zu Beginn nicht geladen war, ist das
-    /// gespeicherte).
+    /// The sheet at the start: from the state, else from disk (a sheet not loaded at the start is the saved one).
     fn base_doc(&self, s: &Session, page: i64) -> Option<Arc<Doc>> {
         if !self.had_page(page) {
             return None;
@@ -119,16 +130,16 @@ impl Tx {
 
     fn base_model(&self, s: &Session, page: i64) -> Option<Arc<Sheet>> {
         let mut m = self.models.lock().unwrap_or_else(|e| e.into_inner());
-        m.entry(page).or_insert_with(|| self.base_doc(s, page).map(|d| Arc::new(crate::model::sheet(&d)))).clone()
+        m.entry(page).or_insert_with(|| if self.had_page(page) { self.before.model(s, page) } else { None }).clone()
     }
 
-    /// Ab dieser Kennung ist auf `page` alles neu: Kennungen werden nie wieder vergeben, neue sind grösser als alle zu
-    /// Beginn. Auf einem neuen Blatt ist alles neu.
+    /// From this id on everything on `page` is new: ids are never given again, new ones are larger than all at the
+    /// start. On a new sheet everything is new.
     pub fn new_from(&self, s: &Session, page: i64) -> ElementId {
         ElementId::from_u32(self.base_doc(s, page).map(|d| d.next_free_id()).unwrap_or(0))
     }
 
-    /// Operationen auf Blatt `page` seit Beginn (leer, wenn es das Blatt nicht mehr gibt).
+    /// Operations on sheet `page` since the start (empty if the sheet is gone).
     pub fn page_ops(&self, s: &Session, page: i64) -> Vec<op::Op> {
         if !self.before.changed(s, page) {
             return Vec::new();
@@ -140,7 +151,7 @@ impl Tx {
         }
     }
 
-    /// Alles, was seit Beginn geschah: Blätter neu, gelöscht, umbenannt, und die Operationen je geändertem Blatt.
+    /// Everything that happened since the start: sheets new, deleted, renamed, and the operations per changed sheet.
     pub fn changes(&self, s: &Session) -> Vec<Change> {
         let now = s.page_list();
         let mut out = Vec::new();
@@ -163,19 +174,19 @@ impl Tx {
         out
     }
 
-    /// Nimmt alles seit Beginn zurück; die Blätter sind danach genau wie zu Beginn (auch nicht als geändert markiert).
+    /// Takes everything since the start back; the sheets are exactly as at the start afterwards (not marked changed
+    /// either).
     pub fn rollback(self, s: &mut Session) {
         s.restore_exact(self.base);
     }
 
-    /// Was seit Beginn geschah, als umkehrbare Änderung (für den Vorschlag der KI: je Werkzeug eine).
+    /// What happened since the start, as a reversible change (for the AI proposal: one per tool).
     pub fn delta(&self, s: &Session) -> Delta {
         Delta::between(&self.base, &s.snapshot())
     }
 
-    /// Blätter und Projektdatei, die wieder genau wie zu Beginn sind, gelten nicht mehr als geändert (nach dem Verwerfen
-    /// eines Vorschlags; solange er offen ist, wird nicht gespeichert, der Stand auf der Platte ist also noch der von
-    /// Beginn).
+    /// Sheets and project file that are exactly as at the start again no longer count as changed (after discarding a
+    /// proposal; while it is open nothing is saved, so the state on disk is still the one of the start).
     pub fn settle(&self, s: &mut Session) {
         for (n, d, dirty) in &self.base.pages {
             if let Some(p) = s.pages.get_mut(n) {
@@ -197,10 +208,10 @@ mod tests {
     use super::*;
     use kxmodel::op::{Act, Elem};
 
-    /// Beispielprojekt Mehrzweckhalle Nord (nur im Speicher geändert, nie gespeichert).
+    /// Sample project Mehrzweckhalle Nord (changed in memory only, never saved).
     fn demo() -> Session {
         let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../marketing/demo-aufnahmen/projekt/stand-3/Mehrzweckhalle_Nord.ewf");
-        Session::open(&p).expect("Beispielprojekt Mehrzweckhalle Nord")
+        Session::open(&p).expect("sample project Mehrzweckhalle Nord")
     }
 
     #[test]
@@ -212,7 +223,7 @@ mod tests {
         let dev = m.devices.iter().find(|d| !d.tag().is_empty() && d.role == kxmodel::Role::Main).unwrap().clone();
         let wire = m.wires[0].id;
         let tx = s.begin();
-        assert!(tx.changes(&s).is_empty(), "noch nichts geändert");
+        assert!(tx.changes(&s).is_empty(), "nothing changed yet");
         s.move_objects(page, &dev.members, 20.0, 0.0);
         s.delete_objects(page, &[wire]);
         s.add_point(page, [33.0, 44.0]);
@@ -220,17 +231,29 @@ mod tests {
         let acts: Vec<(&Elem, &Act)> = ops.iter().map(|o| (&o.elem, &o.act)).collect();
         assert!(acts.iter().any(|(e, a)| matches!(e, Elem::Device { tag, .. } if *tag == dev.tag()) && **a == Act::Move { by: [20.0, 0.0] }), "{ops:?}");
         assert!(ops.iter().any(|o| o.id == wire && o.act == Act::Remove), "{ops:?}");
-        let new = ops.iter().find(|o| o.act == Act::Add).expect("neuer Verbindungspunkt");
+        let new = ops.iter().find(|o| o.act == Act::Add).expect("new junction");
         assert_eq!(new.elem, Elem::Junction { at: [33.0, 44.0] });
-        assert!(new.id >= tx.new_from(&s, page), "neue Kennungen liegen über allen alten");
+        assert!(new.id >= tx.new_from(&s, page), "new ids lie above all old ones");
         let c = op::count(&tx.changes(&s));
-        // das Gerät und die Leitungen, deren Enden an seinen Anschlüssen mitgehen
+        // the device and the wires whose ends go along at its pins
         let stretched = ops.iter().filter(|o| matches!(o.elem, Elem::Wire { .. }) && o.act == Act::Change).count();
         assert!(stretched > 0, "{ops:?}");
         assert_eq!((c.added, c.removed, c.changed, c.pages), (1, 1, 1 + stretched, 0));
         tx.rollback(&mut s);
-        assert!(!s.pages[&page].dirty, "zurückgenommen ist nichts zu speichern");
-        assert_eq!(*s.model(page).unwrap(), *m, "alles zurück");
+        assert!(!s.pages[&page].dirty, "taken back there is nothing to save");
+        assert_eq!(*s.model(page).unwrap(), *m, "all back");
+    }
+
+    #[test]
+    fn before_keeps_the_models_built_so_far() {
+        let mut s = demo();
+        s.ensure_loaded(102).unwrap();
+        s.ensure_loaded(103).unwrap();
+        let built = s.model(102).unwrap();
+        let before = s.before();
+        s.add_point(102, [33.0, 44.0]);
+        assert!(Arc::ptr_eq(&before.model(&s, 102).unwrap(), &built), "the model built before the step, not read again");
+        assert_eq!(*before.model(&s, 103).unwrap(), *s.model(103).unwrap(), "not built yet: read from the sheet as it was");
     }
 
     #[test]
@@ -246,8 +269,8 @@ mod tests {
         s.add_point(num, [100.0, 100.0]);
         let ch = tx.changes(&s);
         assert!(ch.contains(&Change::AddPage { page: num, title: "Neu".into() }), "{ch:?}");
-        assert_eq!(tx.new_from(&s, num), ElementId::from_u32(0), "auf einem neuen Blatt ist alles neu");
-        assert_eq!(op::count(&ch).added, 1, "das Formular zählt nicht, der Punkt schon: {ch:?}");
+        assert_eq!(tx.new_from(&s, num), ElementId::from_u32(0), "on a new sheet everything is new");
+        assert_eq!(op::count(&ch).added, 1, "the form does not count, the point does: {ch:?}");
         tx.rollback(&mut s);
         assert!(!s.page_list().iter().any(|p| p.0 == num));
     }

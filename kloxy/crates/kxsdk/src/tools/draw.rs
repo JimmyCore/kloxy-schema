@@ -175,7 +175,7 @@ pub(super) fn move_objects(ctx: &mut ToolCtx, a: args::MoveObjects) -> ToolResul
     let (dx, dy) = ((a.dx / grid).round() * grid, (a.dy / grid).round() * grid);
     let s = ctx.session.as_mut().ok_or("Kein Dokument geöffnet")?;
     let all = s.expand_groups(page, &handles);
-    s.move_objects(page, &all, dx, dy);
+    crate::wiring::follow::move_following(s, page, &all, [dx, dy], grid, true);
     ctx.changed = true;
     Ok((json!({"ok": true, "dx": dx, "dy": dy}), format!("{} verschoben ({dx}, {dy})", handles.len())))
 }

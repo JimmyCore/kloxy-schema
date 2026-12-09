@@ -21,7 +21,7 @@ mod sheet;
 mod signal;
 
 pub use attr::{volts_in, CableAttrs, ChannelAttrs, ConductorAttrs, CoreColor, Known, Origin, Potential, PotentialKind, SheetBands, SheetKind, TerminalKind};
-pub use conductor::{Conductor, End, Net};
+pub use conductor::{joined_pins, Conductor, End, Net};
 pub use devices::{norm_tag, Device, Devices, PlacementInfo};
 pub use grid::Grid;
 pub use header::{fits, PageHeader};
