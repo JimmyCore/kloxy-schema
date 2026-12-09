@@ -1,7 +1,8 @@
 ---
 title: kloxy format is a folder of JSON Lines text files
-status: accepted
+status: superseded
 supersedes: 2026-12-04-kloxy-format-text-files.md
+superseded-by: 2026-12-09-kxp-project-format.md
 ---
 
 ## Context
