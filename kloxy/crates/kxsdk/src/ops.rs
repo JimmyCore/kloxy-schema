@@ -1,11 +1,14 @@
-//! Model operations for callers that address a sheet by its number: the sheet id lookup, and the few writes where a
-//! caller holds something no operation names yet (a second text of a field, a wire style that a stroke cannot carry).
+//! Model operations for callers that address a sheet by its number: the sheet id lookup, placing a symbol file the
+//! caller holds, and the few writes where a caller holds something no operation names yet (a second text of a field, a
+//! wire style that a stroke cannot carry).
 
-use kxewf::session::store::{stroke_of_style, style_of_stroke};
+use kxewf::library::SymbolFile;
+use kxewf::session::store::{definition, stroke_of_style, style_of_stroke};
 use kxewf::session::Session;
 use kxewf::style::Style;
-use kxmodel::edit::{Applied, Edit, EditError, Store};
+use kxmodel::edit::{Applied, Edit, EditError, Store, Symbol};
 use kxmodel::{DevPart, ElementId, Field, SheetId, What, P};
+use std::sync::Arc;
 
 /// Applies the operation that `make` builds for sheet `page`.
 pub fn apply(s: &mut Session, page: i64, make: impl FnOnce(SheetId) -> Edit) -> Result<Applied, EditError> {
@@ -67,6 +70,15 @@ pub fn add_wires(s: &mut Session, page: i64, pieces: &[(P, P)], style: Option<&S
         s.auto_junctions(page, &lines);
     }
     s.added_since(page, from)
+}
+
+/// Places a device from the symbol file the caller holds. Its definition goes along with the operation, so the project
+/// keeps the symbol without the library. Returns the parts of the new device.
+pub fn place(s: &mut Session, page: i64, file: &SymbolFile, at: P, tag: Option<&str>) -> Result<Vec<ElementId>, EditError> {
+    // a sheet nobody opened yet has no id
+    let _ = s.ensure_loaded(page);
+    let symbol = Symbol::Defined(Arc::new(definition(file, None)));
+    apply(s, page, |sheet| Edit::Place { sheet, symbol, at, tag: tag.map(str::to_string) }).map(|done| done.new)
 }
 
 /// Deletes the elements that are still there (a device with all its parts); one that is gone is skipped.
