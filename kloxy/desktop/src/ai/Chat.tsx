@@ -1,37 +1,42 @@
 // AI column (design system: AiProposal). Always visible. Two views with a header of the same height: one task or the list
-// of tasks. Agent choice at the top as before: it shows the agent's last task, "+" creates
-// a new one, nothing is cleared automatically any more. Messages without avatars, the proposal as a card
-// with an AI border, input at the bottom (Enter sends, Shift+Enter new line, Ctrl+L focuses).
-// Input: attachments (paper clip, paste, drag), model/effort/internet for the session (menu at the model name),
-// microphone (F8 or hold the button; a short click records until the next click). A status line of fixed height shows model and cost, recording or notes.
+// of tasks. Agent choice at the top: it shows the agent's last task, "+" creates a new one, nothing is cleared
+// automatically. Messages without avatars, the proposal as a card with an AI border, input at the bottom (Enter sends,
+// Shift+Enter new line, Ctrl+L focuses). Input: attachments (paper clip, paste, drag), model/effort/internet for the
+// session (menu at the model name), microphone (F8 or hold the button; a short click records until the next click).
+// A status line of fixed height shows model and cost, recording or notes.
+// This module holds the state of the panel and the actions on it; the parts are in `chat/`, the voice input is the
+// hook `chat/useVoiceInput`.
 
-import { Check, Stop, CaretDown, CaretLeft, ArrowUp, Warning, Paperclip, Plus, X, Globe, Microphone } from "@phosphor-icons/react";
-import { open } from "@tauri-apps/plugin-dialog";
-import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { syncAi } from "./sync";
-import { speak, stopSpeaking, useSpeaking } from "./speech";
-import { Rich } from "./markdown";
+import { stopSpeaking, useSpeaking } from "./speech";
 import { VoiceDialog } from "./VoiceDialog";
 import { VoiceStage } from "./VoiceStage";
-import { setInputLevel, type OrbMode } from "./voiceLevel";
-import { TaskList, needsYou } from "./TaskList";
-import { Talk, type TalkState } from "./realtime";
-import { VAD_TICK, appendDictation, micRelease, routeHeard, vadStart, vadStep } from "./voiceFlow";
-import { CardView, ModeMenu, PlanBar, StepItems, SubTaskRows, SuggestList, modeLabel, modesFor, suggestionsFor, type Suggestion } from "./Cards";
+import type { OrbMode } from "./voiceLevel";
+import { TaskList } from "./TaskList";
+import type { TalkState } from "./realtime";
+import { ModeMenu, PlanBar, SuggestList, modesFor, type Suggestion } from "./Cards";
 import { getSettings, onSettings } from "../commands/settings";
 import { openPanel } from "../shell/panels/index";
 import "./chat.css";
-import { core, type AiAgent, type AiAnswer, type AiMode, type AiSession, type AiTask } from "../ipc";
-import { chat, dispatch, voice, type ChatChoice, type ChatOptions, type ChatSession, type VoiceInfo } from "./ipc_chat";
+import { core, type AiAnswer, type AiMode, type AiTask } from "../ipc";
+import { chat, voice, type ChatChoice, type ChatOptions, type ChatSession, type VoiceInfo } from "./ipc_chat";
 import { showTab } from "../dock/actions";
 import { isFloat } from "../dock/model";
-import { store, useUi, view } from "../state";
+import { store, useUi } from "../state";
+import { ChatHeader, ParentLink } from "./chat/ChatHeader";
+import { MessageList } from "./chat/MessageList";
+import { OptionsMenu } from "./chat/OptionsMenu";
+import { VoiceActions } from "./chat/VoiceActions";
+import { ComposerInput, type SuggState } from "./chat/ComposerInput";
+import { ComposerFooter } from "./chat/ComposerFooter";
+import { FileChips, QueueChips } from "./chat/ComposerChips";
+import { money, statusLine } from "./chat/status";
+import { toggleTaskList } from "./chat/taskListToggle";
+import { useAttachments } from "./chat/useAttachments";
+import { useVoiceInput } from "./chat/useVoiceInput";
 
-/** Longest recording (core `voice::MAX_SECONDS`); after it `RecStatus.full` reports and the recording is recognised. */
-const REC_MAX = 60;
-/** From this many seconds left the status line shows the time limit note. */
-const REC_WARN = 10;
+export { toggleTaskList };
 
 const chatRef: { input: HTMLTextAreaElement | null } = { input: null };
 
@@ -47,129 +52,19 @@ export function focusChatInput() {
   chatRef.input?.focus();
 }
 
-function money(s: AiSession): string {
-  if (!s.tokens[0] && !s.tokens[1]) return "";
-  const t = s.tokens[0] + s.tokens[1];
-  const tok = t >= 1000 ? `${(t / 1000).toFixed(1)}k Token` : `${t} Token`;
-  if (s.cost_unknown) return s.cost > 0 ? `${tok}, mind. ${s.cost.toFixed(2)} $` : `${tok}, Kosten unbekannt`;
-  return `${tok}, ca. ${s.cost.toFixed(2)} $`;
-}
-
-/** Only the model of "provider / model" (older tasks: "provider · model"). */
-/** Short model name: without provider, Claude ids as name with version («claude-haiku-5-5» → «Haiku 5.5»). */
-function shortModel(label: string): string {
-  const i = Math.max(label.lastIndexOf(" / "), label.lastIndexOf(" · "));
-  const id = i >= 0 ? label.slice(i + 3) : label;
-  const m = /^claude-([a-z]+)-(\d+)-(\d+)/.exec(id);
-  return m ? `${m[1][0].toUpperCase()}${m[1].slice(1)} ${m[2]}.${m[3]}` : id;
-}
-
-const EFFORT_NAME: Record<string, string> = { low: "niedrig", medium: "mittel", high: "hoch", xhigh: "sehr hoch", max: "maximal" };
-const FILE_FILTER = ["pdf", "png", "jpg", "jpeg", "gif", "webp", "txt", "csv", "tsv", "md", "json", "xml", "xlsx"];
-const MAX_BLOB = 20 * 1024 * 1024;
-
-function AgentMenu({ agents, cur, onPick }: { agents: AiAgent[]; cur: AiAgent | undefined; onPick: (id: number) => void }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: MouseEvent) => {
-      if (!ref.current?.contains(e.target as Node)) setOpen(false);
-    };
-    window.addEventListener("mousedown", close);
-    return () => window.removeEventListener("mousedown", close);
-  }, [open]);
-  return (
-    <div ref={ref} style={{ position: "relative", display: "flex", alignItems: "center", height: "100%" }}>
-      <button type="button" className="sg-btn" aria-haspopup="menu" aria-expanded={open} style={{ fontWeight: 600 }} onClick={() => setOpen(!open)}>
-        {cur?.name ?? "Agent"}
-        <CaretDown size={8} weight="bold" aria-hidden="true" />
-      </button>
-      {open && (
-        <div className="sg-menu" role="menu" style={{ position: "absolute", top: 30, left: 0, zIndex: 20, width: 296 }}>
-          {agents.map((a) => (
-            <div key={a.id} role="menuitemradio" aria-checked={a.id === cur?.id} className={`sg-mi${a.id === cur?.id ? " is-checked" : ""}`} onClick={() => { onPick(a.id); setOpen(false); }}>
-              {a.id === cur?.id ? <Check size={16} /> : <span />}
-              <div>
-                {a.name}
-                <small>{a.problem ? "nicht bereit" : a.desc}</small>
-              </div>
-              <span />
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-/** Menu at the model name: model, effort and internet for this session; the voice setting below. */
-function OptionsMenu({ opts, onChoice, onVoice, onClose }: { opts: ChatOptions; onChoice: (p: Partial<ChatChoice>) => void; onVoice: () => void; onClose: () => void }) {
-  const locked = opts.working;
-  const c = opts.choice;
-  const multi = new Set(opts.models.map((m) => m.provider)).size > 1;
-  const item = (key: string, checked: boolean, title: string, sub: string, pick: () => void) => (
-    <div key={key} role="menuitemradio" aria-checked={checked} aria-disabled={locked} className={`sg-mi${checked ? " is-checked" : ""}`} onClick={() => { if (!locked) pick(); }}>
-      {checked ? <Check size={16} /> : <span />}
-      <div>
-        {title}
-        {sub && <small>{sub}</small>}
-      </div>
-      <span />
-    </div>
-  );
-  return (
-    <div className="sg-menu ch-menu" role="menu" onMouseDown={(e) => e.stopPropagation()}>
-      {locked && <div className="sec">Der Agent arbeitet. Die Wahl gilt erst danach.</div>}
-      <div className="sec">Modell</div>
-      {item("agent", c.model === "", "Wie der Agent", opts.agent_model, () => onChoice({ provider: "", model: "" }))}
-      {opts.models.map((m) =>
-        item(`${m.provider}/${m.model}`, c.provider === m.provider && c.model === m.model, m.model, [multi ? m.provider_name : "", m.tier].filter(Boolean).join(" / "), () => onChoice({ provider: m.provider, model: m.model })),
-      )}
-      <div className="sec">Denkstufe</div>
-      <div className="ch-efforts" role="radiogroup" aria-label="Denkstufe">
-        {["", ...opts.efforts].map((e) => (
-          <button key={e || "agent"} type="button" role="radio" aria-checked={c.effort === e} aria-disabled={locked} className={`sg-toggle${c.effort === e ? " is-on" : ""}`} title={e === "" ? `Wie der Agent${opts.agent_effort ? ` (${EFFORT_NAME[opts.agent_effort] ?? opts.agent_effort})` : ""}` : e} onClick={() => { if (!locked) onChoice({ effort: e }); }}>
-            {e === "" ? "Agent" : (EFFORT_NAME[e] ?? e)}
-          </button>
-        ))}
-      </div>
-      <div className="sep" />
-      <div role="menuitemcheckbox" aria-checked={opts.web.on} aria-disabled={!opts.web.available || locked} className={`sg-mi${opts.web.on ? " is-checked" : ""}`} onClick={() => { if (opts.web.available && !locked) onChoice({ web: opts.web.on ? false : null }); }}>
-        {opts.web.on ? <Check size={16} /> : <span />}
-        <div>
-          Internet
-          {opts.web.note && <small>{opts.web.note}</small>}
-        </div>
-        <span />
-      </div>
-      <div className="sep" />
-      <div role="menuitem" className="sg-mi" onClick={() => { onClose(); onVoice(); }}>
-        <Microphone size={16} />
-        <div>Sprache …</div>
-        <span />
-      </div>
-    </div>
-  );
-}
-
-/** Ctrl+Shift+A: shows or hides the task list. */
-export function toggleTaskList() {
-  showTab("chat");
-  store.set({ aiList: !store.get().aiList });
-}
-
 /** Text with which "Fortsetzen" lets an interrupted task go on. */
 const RESUME = "Bitte mach dort weiter, wo du aufgehört hast.";
+
+const TALK_MODE: Record<TalkState, OrbMode> = { connecting: "think", listen: "listen", hear: "listen", think: "think", speak: "speak" };
+const TALK_WORD: Record<TalkState, string> = { connecting: "Verbindet", listen: "Hört zu", hear: "Hört zu", think: "Denkt nach", speak: "Spricht" };
 
 export function ChatPanel() {
   const ai = useUi((s) => s.ai);
   const agentId = useUi((s) => s.agent);
   const taskId = useUi((s) => s.aiTask);
   const listOpen = useUi((s) => s.aiList);
-  const [renaming, setRenaming] = useState<string | null>(null);
   const [modeMenu, setModeMenu] = useState(false);
-  const [sugg, setSugg] = useState<{ from: number; items: Suggestion[]; active: number } | null>(null);
+  const [sugg, setSugg] = useState<SuggState | null>(null);
   const [answerHint, setAnswerHint] = useState("");
   const [allowAuto, setAllowAuto] = useState(() => getSettings()?.tasks?.allow_auto ?? true);
   useEffect(() => onSettings(() => setAllowAuto(getSettings()?.tasks?.allow_auto ?? true)), []);
@@ -181,12 +76,8 @@ export function ChatPanel() {
   const [err, setErr] = useState("");
   const [opts, setOpts] = useState<ChatOptions | null>(null);
   const [menu, setMenu] = useState(false);
-  const [dragging, setDragging] = useState(false);
   const [vinfo, setVinfo] = useState<VoiceInfo | null>(null);
   const [voiceDlg, setVoiceDlg] = useState(false);
-  const [phase, setPhaseState] = useState<"idle" | "recording" | "recognizing">("idle");
-  const [level, setLevel] = useState(0);
-  const [secs, setSecs] = useState(0);
   const [note, setNote] = useState("");
   // voice mode: the cloud instead of the history, answers are always spoken
   const [voiceView, setVoiceViewState] = useState(false);
@@ -195,36 +86,12 @@ export function ChatPanel() {
     voiceViewRef.current = v;
     setVoiceViewState(v);
   };
-  const [heard, setHeard] = useState("");
-  // realtime conversation with kloxy (OpenAI Realtime): state and what she is saying
-  const talk = useRef<Talk | null>(null);
-  const [talkState, setTalkStateRaw] = useState<TalkState | null>(null);
-  const talkStateRef = useRef<TalkState | null>(null);
-  const setTalkState = (s: TalkState | null) => {
-    talkStateRef.current = s;
-    setTalkStateRaw(s);
-  };
-  const [saying, setSaying] = useState("");
   const speaking = useSpeaking();
-  const speakingRef = useRef(false);
-  speakingRef.current = speaking;
   const list = useRef<HTMLDivElement>(null);
   const area = useRef<HTMLTextAreaElement>(null);
   const composer = useRef<HTMLDivElement>(null);
   const root = useRef<HTMLDivElement>(null);
   const sending = useRef(false);
-  const phaseRef = useRef<"idle" | "recording" | "recognizing">("idle");
-  const holdRef = useRef(false);
-  // latched: the recording runs without holding until the next click
-  const latch = useRef(false);
-  const ignoreUp = useRef(false);
-  const downAt = useRef(0);
-  const [latched, setLatched] = useState(false);
-  const timer = useRef<number | undefined>(undefined);
-  const setPhase = (p: "idle" | "recording" | "recognizing") => {
-    phaseRef.current = p;
-    setPhaseState(p);
-  };
   useEffect(() => {
     chatRef.input = area.current;
     return () => {
@@ -277,7 +144,7 @@ export function ChatPanel() {
     void loadVoice();
   }, [loadVoice]);
 
-  // ------------------------------------------------------------ Senden
+  // ------------------------------------------------------------ Sending
 
   const send = async (override?: string) => {
     const t = (override ?? text).trim();
@@ -397,100 +264,10 @@ export function ChatPanel() {
     void syncAi();
     area.current?.focus();
   };
-  const renameTo = async (id: number) => {
-    const t = renaming;
-    setRenaming(null);
-    if (t === null || !t.trim()) return;
-    try {
-      await core.aiTaskRename(id, t);
-    } catch (e) {
-      setErr(String(e));
-    }
-    void syncAi();
-  };
 
   // ------------------------------------------------------------ Attachments
 
-  const attachPaths = async (paths: string[]) => {
-    if (!session || paths.length === 0) return;
-    try {
-      const r = await chat.attachPaths(session.id, paths);
-      setErr(r.errors.join("\n"));
-    } catch (e) {
-      setErr(String(e));
-    }
-    void syncAi();
-  };
-  const attachBlobs = async (blobs: File[]) => {
-    if (!session) return;
-    const errs: string[] = [];
-    for (const f of blobs) {
-      if (f.size > MAX_BLOB) {
-        errs.push(`„${f.name || "Datei"}“ ist zu gross (${(f.size / 1048576).toFixed(1)} MB, höchstens 20 MB).`);
-        continue;
-      }
-      try {
-        await chat.attachBytes(session.id, f.name || "Bild aus der Zwischenablage.png", new Uint8Array(await f.arrayBuffer()));
-      } catch (e) {
-        errs.push(String(e));
-      }
-    }
-    setErr(errs.join("\n"));
-    void syncAi();
-  };
-  const pickFiles = async () => {
-    try {
-      const sel = await open({ multiple: true, title: "Datei anhängen", filters: [{ name: "Datenblätter, Bilder, Listen", extensions: FILE_FILTER }, { name: "Alle Dateien", extensions: ["*"] }] });
-      await attachPaths(Array.isArray(sel) ? sel : sel ? [sel] : []);
-    } catch (e) {
-      setErr(String(e));
-    }
-  };
-  const detach = (i: number) => {
-    if (!session) return;
-    void chat.detach(session.id, i).catch((e) => setErr(String(e))).finally(() => void syncAi());
-  };
-  // files dragged into the window (Tauri gives the paths); the latest `attachPaths` through a ref
-  const attachRef = useRef(attachPaths);
-  attachRef.current = attachPaths;
-  const canAttach = !!opts?.attachments;
-  const canAttachRef = useRef(canAttach);
-  canAttachRef.current = canAttach;
-  useEffect(() => {
-    let un: (() => void) | undefined;
-    let dead = false;
-    try {
-      void getCurrentWebview()
-        .onDragDropEvent((ev) => {
-          const p = ev.payload;
-          // only over the chat area and without an open window (dialog, panel); otherwise the drop belongs to the window behind
-          const over = () => {
-            const r = root.current?.getBoundingClientRect();
-            if (!r || !("position" in p)) return false;
-            const x = p.position.x / window.devicePixelRatio;
-            const y = p.position.y / window.devicePixelRatio;
-            const s = store.get();
-            return !s.dialog && !s.panel && !document.querySelector('[role="dialog"]') && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
-          };
-          if (p.type === "enter" || p.type === "over") setDragging(over());
-          else if (p.type === "leave") setDragging(false);
-          else {
-            setDragging(false);
-            if (!over()) return;
-            if (!canAttachRef.current) setErr("Anhänge sind hier nicht möglich (Agent ohne KI oder in den Einstellungen ausgeschaltet).");
-            else void attachRef.current(p.paths);
-          }
-        })
-        .then((u) => (dead ? u() : (un = u)))
-        .catch(() => undefined);
-    } catch {
-      // without Tauri (preview in the browser) there is no dragging of files
-    }
-    return () => {
-      dead = true;
-      un?.();
-    };
-  }, []);
+  const { dragging, canAttach, attachBlobs, pickFiles, detach } = useAttachments(session, opts, root, setErr);
 
   // ------------------------------------------------------------ Choice for the session
 
@@ -517,344 +294,16 @@ export function ChatPanel() {
     return () => window.removeEventListener("mousedown", close);
   }, [menu, modeMenu]);
 
-  // ------------------------------------------------------------ Sprache
+  // ------------------------------------------------------------ Voice
 
-  // values of the last render: the end of a recording runs from a timer and would otherwise see an old state
-  const fresh = useRef({ vinfo, session, working, proposal, send, decide });
-  fresh.current = { vinfo, session, working, proposal, send, decide };
-  // conversation: detect the end of a sentence at the speech pause (the noise floor follows), Esc stops listening again
-  const vad = useRef(vadStart(0));
-  const hush = useRef(false);
-  const starting = useRef(false);
-  const deliver = (t: string) => {
-    setHeard(t);
-    const { vinfo, session, working, proposal, send, decide } = fresh.current;
-    const route = routeHeard(t, { conversation: !!vinfo?.config.conversation, autoSend: !!vinfo?.config.auto_send, session: !!session, working, proposal: !!proposal });
-    if (route === "accept" || route === "discard") return void decide(route === "accept");
-    if (route === "send") return void send(t);
-    // dictated: the text belongs in the input field, so back to the history
-    setVoiceView(false);
-    setText((old) => appendDictation(old, t));
-    area.current?.focus();
-  };
-  /** Voice mode talks to the dispatcher kloxy: show its conversation task. */
-  const toDispatcher = async () => {
-    const d = store.get().ai?.agents.find((a) => a.dispatch);
-    if (!d) return;
-    try {
-      const id = await dispatch.session();
-      store.set({ agent: d.id, aiTask: id, aiList: false });
-      void syncAi();
-    } catch {
-      // without a dispatcher the chosen task stays
-    }
-  };
-  /** Realtime possible: voice on, conversation (not dictation), OpenAI access. */
-  const realtimeOn = () => {
-    const v = fresh.current.vinfo;
-    return !!v && v.config.enabled && v.config.conversation && v.realtime_ready;
-  };
-  const closeTalk = () => {
-    talk.current?.close();
-    talk.current = null;
-    setTalkState(null);
-  };
-  const openTalk = async () => {
-    if (talk.current) return;
-    stopSpeaking();
-    setNote("");
-    setHeard("");
-    setSaying("");
-    setVoiceView(true);
-    void toDispatcher();
-    const t: Talk = new Talk(
-      {
-      state: (s) => talk.current === t && setTalkState(s),
-      heard: (x) => talk.current === t && (setHeard(x), setSaying("")),
-      saying: (x) => talk.current === t && setSaying(x),
-      failed: (m, closed) => {
-        if (talk.current !== t) return;
-        setNote(m);
-        if (closed) {
-          talk.current = null;
-          setTalkState(null);
-        }
-      },
-      },
-      fresh.current.vinfo?.config.ai_voice ? (fresh.current.vinfo.config.tts_fx ?? "") : "",
-    );
-    talk.current = t;
-    setTalkState("connecting");
-    try {
-      await t.start();
-    } catch (e) {
-      if (talk.current === t) {
-        closeTalk();
-        setNote(String(e).replace(/^Error: /, ""));
-      }
-    }
-  };
-  const endRec = async (full = false) => {
-    if (phaseRef.current !== "recording") return;
-    window.clearInterval(timer.current);
-    latch.current = false;
-    setLatched(false);
-    setPhase("recognizing");
-    try {
-      setInputLevel(0);
-      deliver(await voice.stop());
-      if (full) setNote(`Zeitlimit von ${REC_MAX} s erreicht: die Aufnahme wurde beendet und erkannt.`);
-    } catch (e) {
-      setNote(String(e));
-    }
-    setInputLevel(0);
-    setLevel(0);
-    setPhase("idle");
-  };
-  const abortRec = async (msg: string) => {
-    window.clearInterval(timer.current);
-    latch.current = false;
-    setLatched(false);
-    await voice.cancel().catch(() => undefined);
-    setInputLevel(0);
-    setLevel(0);
-    setPhase("idle");
-    if (msg) setNote(msg);
-  };
-  const pressMic = async () => {
-    // realtime: F8 or the microphone opens the conversation, a second time closes it
-    if (realtimeOn()) {
-      if (talk.current) {
-        closeTalk();
-        setVoiceView(false);
-      } else void openTalk();
-      return;
-    }
-    if (phaseRef.current !== "idle" || starting.current || !session || agent?.problem) return;
-    if (vinfo && !vinfo.config.enabled) {
-      setVoiceDlg(true);
-      return;
-    }
-    // conversation through the chain: here too the user talks to kloxy
-    if (vinfo?.config.conversation && !voiceViewRef.current) void toDispatcher();
-    holdRef.current = true;
-    hush.current = false;
-    stopSpeaking();
-    setNote("");
-    starting.current = true;
-    try {
-      await voice.start();
-    } catch (e) {
-      starting.current = false;
-      holdRef.current = false;
-      latch.current = false;
-      setLatched(false);
-      const m = String(e);
-      if (m.includes("ausgeschaltet")) setVoiceDlg(true);
-      else setNote(m);
-      return;
-    }
-    starting.current = false;
-    setPhase("recording");
-    setSecs(0);
-    setHeard("");
-    setVoiceView(true);
-    vad.current = vadStart(performance.now());
-    // level every 50 ms for the cloud; the display (time, bar) only every second time, so the chat stays calm
-    let tick = 0;
-    timer.current = window.setInterval(() => {
-      void voice.status().then((s) => {
-        if (phaseRef.current !== "recording") return;
-        setInputLevel(s.level);
-        if (tick++ % 2 === 0) {
-          setLevel(s.level);
-          setSecs(s.seconds);
-        }
-        if (s.error) void abortRec(s.error);
-        else if (s.full) void endRec(true);
-        else if (latch.current && fresh.current.vinfo?.config.conversation) {
-          // hands-free: a pause after the sentence ends the recording; without speech it stops quietly
-          const verdict = vadStep(vad.current, s.level, performance.now());
-          if (verdict === "end") void endRec();
-          else if (verdict === "abort") void abortRec("");
-        }
-      });
-    }, VAD_TICK);
-    // released before the microphone was open: end at once (reports "too short")
-    if (!holdRef.current) void endRec();
-  };
-  const releaseMic = () => {
-    holdRef.current = false;
-    void endRec();
-  };
-  // button: hold = speak until release; short click = latched: the recording runs until the next click
-  const micDown = (e: React.PointerEvent<HTMLButtonElement>) => {
-    if (e.button !== 0) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
-    if (latch.current && phaseRef.current === "recording") {
-      ignoreUp.current = true;
-      releaseMic();
-      return;
-    }
-    downAt.current = Date.now();
-    void pressMic();
-  };
-  const micUp = () => {
-    if (ignoreUp.current) {
-      ignoreUp.current = false;
-      return;
-    }
-    const r = micRelease(Date.now() - downAt.current, holdRef.current || phaseRef.current === "recording", latch.current);
-    if (r === "latch") {
-      latch.current = true;
-      setLatched(true);
-    } else if (r === "release") releaseMic();
-  };
-  // listen without holding (click, or in conversation by itself after the answer)
-  const listen = () =>
-    void pressMic().then(() => {
-      if (phaseRef.current === "recording") {
-        latch.current = true;
-        setLatched(true);
-      }
-    });
-  const listenRef = useRef(listen);
-  listenRef.current = listen;
-  // click on the cloud: speak, done speaking, or interrupt the voice (in conversation it listens afterwards)
-  const toggleTalk = () => {
-    if (talk.current) {
-      // realtime always listens: a click only interrupts her
-      if (talkStateRef.current === "speak" || talkStateRef.current === "think") talk.current.interrupt();
-      return;
-    }
-    if (phaseRef.current === "recording") return releaseMic();
-    if (speakingRef.current) return stopSpeaking();
-    if (phaseRef.current !== "idle") return;
-    listen();
-  };
-  // hold F8 = speak; Esc stops recording and output, after that it closes voice mode
-  const micApi = useRef({ pressMic, releaseMic, abortRec, closeTalk });
-  micApi.current = { pressMic, releaseMic, abortRec, closeTalk };
-  useEffect(() => {
-    const down = (e: KeyboardEvent) => {
-      if (e.ctrlKey && e.shiftKey && !e.altKey && (e.key === "A" || e.key === "a")) {
-        e.preventDefault();
-        toggleTaskList();
-        return;
-      }
-      if (e.key === "F8") {
-        e.preventDefault();
-        if (!e.repeat) void micApi.current.pressMic();
-      } else if (e.key === "Escape" && talk.current) {
-        // Echtzeit: erst ins Wort fallen, dann schliessen
-        if (talkStateRef.current === "speak") talk.current.interrupt();
-        else {
-          micApi.current.closeTalk();
-          setVoiceView(false);
-        }
-      } else if (e.key === "Escape") {
-        hush.current = true;
-        if (phaseRef.current === "recording") {
-          holdRef.current = false;
-          void micApi.current.abortRec("Aufnahme abgebrochen.");
-        } else if (!speakingRef.current && voiceViewRef.current) {
-          setVoiceView(false);
-        }
-        stopSpeaking();
-      }
-    };
-    const up = (e: KeyboardEvent) => {
-      if (e.key === "F8") {
-        e.preventDefault();
-        micApi.current.releaseMic();
-      }
-    };
-    window.addEventListener("keydown", down);
-    window.addEventListener("keyup", up);
-    return () => {
-      window.removeEventListener("keydown", down);
-      window.removeEventListener("keyup", up);
-      window.clearInterval(timer.current);
-      talk.current?.close();
-      talk.current = null;
-    };
-  }, []);
-  // reports of the dispatcher (task done, needs you) go into the realtime conversation: kloxy says it by herself
-  const notes = ai?.voice_notes;
-  useEffect(() => {
-    if (notes?.length) for (const n of notes) talk.current?.note(n);
-  }, [notes]);
-  // voice notes disappear by themselves
-  useEffect(() => {
-    if (!note) return;
-    const t = window.setTimeout(() => setNote(""), 12000);
-    return () => window.clearTimeout(t);
-  }, [note]);
-  // read the answer aloud when the agent is done (only with the setting on)
-  const wasWorking = useRef(false);
-  useEffect(() => {
-    if (wasWorking.current && !working && session && !talk.current && (vinfo?.config.speak_replies || voiceViewRef.current)) {
-      const last = [...session.msgs].reverse().find((m) => m.who === "agent" && m.text.trim());
-      const spoken = last ? speak(last.text).then((n) => void (n && setNote(n))) : Promise.resolve();
-      // conversation: listen again by itself after the answer (not after Esc, not when voice mode is closed)
-      if (voiceViewRef.current && vinfo?.config.conversation) {
-        void spoken.then(() =>
-          window.setTimeout(() => {
-            if (!hush.current && voiceViewRef.current && phaseRef.current === "idle") listenRef.current();
-          }, 300),
-        );
-      }
-    }
-    wasWorking.current = working;
-  }, [working]);
+  const mic = useVoiceInput({ vinfo, session, agent, working, proposal, speaking, notes: ai?.voice_notes, note, setNote, voiceViewRef, setVoiceView, setVoiceDlg, setText, area, send, decide });
+  const { phase, talkState, closeTalk } = mic;
 
-  // ------------------------------------------------------------ Anzeige
+  // ------------------------------------------------------------ Display
 
-  const statusLine = (): { text: string; now: boolean; meter: boolean } => {
-    if (phase === "recording") {
-      const left = Math.ceil(REC_MAX - secs);
-      const t = `${Math.floor(secs / 60)}:${String(Math.floor(secs % 60)).padStart(2, "0")}`;
-      const hint = left <= REC_WARN ? `noch ${Math.max(left, 0)} s bis zum Zeitlimit` : latched ? (vinfo?.config.conversation ? "eine Pause beendet den Satz" : "Knopf erneut klicken zum Erkennen") : "loslassen zum Erkennen";
-      return { text: `Aufnahme ${t}: ${hint}, Esc bricht ab`, now: true, meter: true };
-    }
-    if (phase === "recognizing") return { text: "Erkenne …", now: true, meter: false };
-    if (note) return { text: note, now: true, meter: false };
-    if (dragging) return { text: "Loslassen zum Anhängen …", now: true, meter: false };
-    if (speaking) return { text: "Spricht, Esc oder Stopp unterbricht", now: true, meter: false };
-    const m = session ? `${money(session)}${session.limit > 0 && money(session) ? ` von ${session.limit.toFixed(2)} $` : ""}` : "";
-    return { text: m, now: false, meter: false };
-  };
-  const st = statusLine();
-  const TALK_MODE: Record<TalkState, OrbMode> = { connecting: "think", listen: "listen", hear: "listen", think: "think", speak: "speak" };
-  const TALK_WORD: Record<TalkState, string> = { connecting: "Verbindet", listen: "Hört zu", hear: "Hört zu", think: "Denkt nach", speak: "Spricht" };
+  const st = statusLine({ phase, secs: mic.secs, latched: mic.latched, conversation: !!vinfo?.config.conversation, note, dragging, speaking, session });
   const orbMode: OrbMode = talkState ? TALK_MODE[talkState] : phase === "recording" ? "listen" : phase === "recognizing" || working ? "think" : speaking ? "speak" : "idle";
   const orbWord = talkState ? TALK_WORD[talkState] : phase === "recognizing" ? "Versteht" : undefined;
-  // in voice mode: what waits for you, done in one click (proposal of any task, questions, plans)
-  const prop = ai?.proposal ?? null;
-  const waitingTasks = (ai?.tasks ?? []).filter((t) => t.parent == null && needsYou(t) && t.id !== prop?.session).slice(0, 3);
-  const pending =
-    prop || waitingTasks.length ? (
-      <>
-        {prop && (
-          <div className="vv-act">
-            <span className="t" title={`Vorschlag von ${prop.agent}`}>Vorschlag Blatt {prop.page}</span>
-            <button type="button" className="sg-btn" onClick={() => void view.sheet?.focusProposal(prop.page, prop.new)}>Zeigen</button>
-            {blocked === prop.session ? (
-              <button type="button" className="sg-btn sg-btn--ai" title="Die Prüfung meldet neue Befunde; sie bleiben in der Prüfung stehen" onClick={() => void decide(true, true)}>Trotzdem</button>
-            ) : (
-              <button type="button" className="sg-btn sg-btn--ai" onClick={() => void decide(true)}>Übernehmen</button>
-            )}
-            <button type="button" className="sg-btn" onClick={() => void decide(false)}>Verwerfen</button>
-          </div>
-        )}
-        {waitingTasks.map((t) => (
-          <div key={t.id} className="vv-act">
-            <span className="t" title={t.title}>{t.title}: {t.need}</span>
-            <button type="button" className="sg-btn" onClick={() => { closeTalk(); setVoiceView(false); openTask(t.id); }}>Öffnen</button>
-          </div>
-        ))}
-      </>
-    ) : null;
   const builtin = !!opts?.builtin;
   const voiceOn = !!vinfo?.config.enabled;
 
@@ -882,127 +331,45 @@ export function ChatPanel() {
         />
       )}
       <div style={{ flex: 1, minHeight: 0, display: listOpen ? "none" : "flex", flexDirection: "column" }}>
-      <div className="ch-head">
-        <button type="button" className="sg-btn sg-btn--icon" aria-label="Liste der Aufträge" title="Liste der Aufträge (Strg+Umschalt+A)" onClick={() => store.set({ aiList: true })}>
-          <CaretLeft size={14} weight="bold" />
-        </button>
-        {ai && <AgentMenu agents={ai.agents} cur={agent} onPick={(id) => store.set({ agent: id, aiTask: null })} />}
-        {renaming !== null && session ? (
-          <input
-            className="sg-input ttl-in"
-            value={renaming}
-            autoFocus
-            aria-label="Titel des Auftrags"
-            onChange={(e) => setRenaming(e.target.value)}
-            onBlur={() => void renameTo(session.id)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") void renameTo(session.id);
-              else if (e.key === "Escape") setRenaming(null);
-            }}
-          />
-        ) : (
-          <span className="ttl" title={session && session.msgs.length > 0 ? `${session.title}\nDoppelklick: umbenennen` : undefined} onDoubleClick={() => session && session.msgs.length > 0 && setRenaming(session.title)}>
-            {session && session.msgs.length > 0 ? session.title : <span className="sg-muted">Neuer Auftrag</span>}
-          </span>
-        )}
-        <button type="button" className="sg-btn sg-btn--icon" aria-label="Neuer Auftrag" title="Neuer Auftrag" disabled={!session || session.msgs.length === 0} onClick={() => void newTask()}>
-          <Plus size={16} />
-        </button>
-      </div>
+      <ChatHeader agents={ai?.agents} agent={agent} session={session} onNew={() => void newTask()} onError={setErr} />
 
-      {session?.parent != null && ai && (
-        <button type="button" className="ch-parent" title="Zum Auftrag, der diesen Unterauftrag vergeben hat" onClick={() => openTask(session.parent!)}>
-          ↑ Unterauftrag von „{ai.tasks.find((t) => t.id === session.parent)?.title ?? ai.sessions.find((s) => s.id === session.parent)?.title ?? "Auftrag"}“
-        </button>
-      )}
+      {session?.parent != null && ai && <ParentLink ai={ai} session={session} onOpen={openTask} />}
       {session && session.plan.length > 0 && session.card?.kind !== "plan" && <PlanBar plan={session.plan} />}
-      {voiceView && <VoiceStage mode={orbMode} word={orbWord} heard={heard} said={saying} actions={pending} onOrb={toggleTalk} onClose={() => { closeTalk(); stopSpeaking(); setVoiceView(false); }} />}
-      <div ref={list} style={{ flex: 1, minHeight: 0, overflowY: "auto", display: voiceView ? "none" : undefined }}>
-        {agent?.problem && (
-          <div className="sg-muted" style={{ padding: 12, lineHeight: "18px", display: "grid", gap: 8, justifyItems: "start" }}>
-            {agent.problem}
-            <button type="button" className="sg-btn sg-btn--primary" onClick={() => store.set({ dialog: "access" })}>KI-Zugang einrichten …</button>
-          </div>
-        )}
-        {session && session.msgs.length === 0 && !agent?.problem && (
-          <div className="sg-muted" style={{ padding: 12, lineHeight: "18px" }}>
-            {agent?.desc}
-          </div>
-        )}
-        {session?.msgs.map((m, i) => (
-          <div key={i} className={`sg-msg${m.who === "du" ? " is-me" : ""}`} style={m.who === "system" ? { color: "var(--ink-muted)", fontSize: 11, lineHeight: "15px" } : undefined}>
-            {m.who !== "system" && <span className="who">{m.who === "du" ? "Du" : agent?.name}</span>}
-            <span style={{ whiteSpace: "pre-wrap", userSelect: "text" }}>{m.who === "agent" ? <Rich text={m.text} /> : m.text}</span>
-            {m.files && m.files.length > 0 && (
-              <div className="ch-files">
-                {m.files.map((f, k) => (
-                  <span key={k} className="ch-chip is-sent"><Paperclip size={11} aria-hidden="true" />{f}</span>
-                ))}
-              </div>
-            )}
-            {m.items.length > 0 && <StepItems items={m.items} />}
-            {m.sources && m.sources.length > 0 && (
-              <div className="ch-src">
-                <span className="head">Quellen</span>
-                {m.sources.map((s, k) => (
-                  <button key={k} type="button" title={s.url} onClick={() => void chat.openUrl(s.url).catch((e) => setErr(String(e)))}>
-                    <span className="n">{k + 1} </span>{s.title}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-        ))}
-        {working && (
-          <div className="sg-msg">
-            <span className="who">{agent?.name}</span>
-            <span style={{ whiteSpace: "pre-wrap", color: session?.live ? "var(--ink)" : "var(--ink-muted)" }}>{session?.live ? <Rich text={session.live} /> : "arbeitet …"}</span>
-          </div>
-        )}
-        {session && ai && <SubTaskRows tasks={ai.tasks.filter((t) => t.parent === session.id)} agentName={(id) => ai.agents.find((a) => a.id === id)?.name ?? "Agent"} onOpen={(t) => openTask(t.id)} />}
-        {session?.card && (
-          <CardView
-            card={session.card}
-            plan={session.plan}
-            busy={working}
-            onAnswer={(a) => void answer(a)}
-            onWrite={(hint) => {
-              setAnswerHint(hint);
-              area.current?.focus();
-            }}
-          />
-        )}
-        {proposal && (
-          <div className="sg-proposal">
-            <div className="head">Vorschlag für Blatt {proposal.page}</div>
-            <ul>
-              <li>{proposal.new_objects} neue Objekte</li>
-              {proposal.removed > 0 && <li>{proposal.removed} gelöscht</li>}
-              {proposal.modified > 0 && <li>{proposal.modified} geändert</li>}
-            </ul>
-            <div className="checks">Im Blatt grün. Übernehmen erst nach bestandener Prüfung.</div>
-            <div className="acts">
-              {blocked === proposal.session ? (
-                <button type="button" className="sg-btn sg-btn--ai" disabled={working} title="Die Prüfung meldet neue Befunde; sie bleiben in der Prüfung stehen" onClick={() => void decide(true, true)}>Trotzdem übernehmen</button>
-              ) : (
-                <button type="button" className="sg-btn sg-btn--ai" disabled={working} onClick={() => void decide(true)}>Übernehmen</button>
-              )}
-              <button type="button" className="sg-btn" disabled={working} onClick={() => void decide(false)}>Verwerfen</button>
-              <button type="button" className="sg-btn" title="Zum Blatt springen und den Bereich des Vorschlags markieren" onClick={() => void view.sheet?.focusProposal(proposal.page, proposal.new)}>Im Blatt zeigen</button>
-            </div>
-          </div>
-        )}
-        {session?.status === "unterbrochen" && !working && (
-          <div className="ch-resume">
-            <button type="button" className="sg-btn sg-btn--primary" disabled={!!agent?.problem} onClick={() => void send(RESUME)}>Fortsetzen</button>
-          </div>
-        )}
-        {err && <div className="sg-msg" style={{ color: "var(--danger)", whiteSpace: "pre-wrap" }}>{err}</div>}
-      </div>
+      {voiceView && (
+        <VoiceStage
+          mode={orbMode}
+          word={orbWord}
+          heard={mic.heard}
+          said={mic.saying}
+          actions={<VoiceActions ai={ai} blocked={blocked} decide={decide} onOpenTask={(id) => { closeTalk(); setVoiceView(false); openTask(id); }} />}
+          onOrb={mic.toggleTalk}
+          onClose={() => { closeTalk(); stopSpeaking(); setVoiceView(false); }}
+        />
+      )}
+      <MessageList
+        listRef={list}
+        hidden={voiceView}
+        ai={ai}
+        agent={agent}
+        session={session}
+        working={working}
+        proposal={proposal}
+        blocked={blocked}
+        err={err}
+        onError={setErr}
+        onOpenTask={openTask}
+        onAnswer={(a) => void answer(a)}
+        onWrite={(hint) => {
+          setAnswerHint(hint);
+          area.current?.focus();
+        }}
+        decide={decide}
+        onResume={() => void send(RESUME)}
+      />
 
       <div className="ch-strip" aria-live="polite">
         <span className={`txt${st.now ? " is-now" : ""}`} title={st.text}>{st.text}</span>
-        {st.meter && !voiceView && <span className="ch-meter" aria-hidden="true"><i style={{ width: `${Math.round(level * 100)}%` }} /></span>}
+        {st.meter && !voiceView && <span className="ch-meter" aria-hidden="true"><i style={{ width: `${Math.round(mic.level * 100)}%` }} /></span>}
       </div>
 
       <div ref={composer} className="sg-input-ki" style={{ flexDirection: "column", gap: 4, alignItems: "stretch", position: "relative", marginTop: 2 }}>
@@ -1026,177 +393,67 @@ export function ChatPanel() {
           />
         )}
         {sugg && <SuggestList items={sugg.items} active={sugg.active} onPick={(x) => pickSuggestion(x)} />}
-        {((session?.queue.length ?? 0) > 0 || selCount > 0) && (
-          <div className="ch-files">
-            {selCount > 0 && (
-              <span className="ch-chip" title="Die gewählten Geräte gehen als Bezug mit der Nachricht">
-                <span className="name">Auswahl: {selCount} {selCount === 1 ? "Objekt" : "Objekte"}</span>
-                <button type="button" aria-label="Auswahl aufheben" title="Auswahl aufheben" onClick={() => view.sheet?.setSelection([], store.get().page)}><X size={10} weight="bold" /></button>
-              </span>
-            )}
-            {session?.queue.map((q, i) => (
-              <span key={`q${i}`} className="ch-chip is-queue" title={`Wartet, bis der Agent fertig ist:\n${q}\nKlick: zurück ins Eingabefeld`}>
-                <span
-                  className="name"
-                  onClick={() =>
-                    void core.aiQueueRemove(session.id, i).then((t) => {
-                      setText((old) => (old.trim() ? `${old.trimEnd()}\n${t}` : t));
-                      area.current?.focus();
-                      return syncAi();
-                    })
-                  }
-                >
-                  wartet: {q}
-                </span>
-                <button type="button" aria-label="Nicht senden" title="Nicht senden" onClick={() => void core.aiQueueRemove(session.id, i).then(syncAi)}><X size={10} weight="bold" /></button>
-              </span>
-            ))}
-          </div>
-        )}
-        {files.length > 0 && (
-          <div className="ch-files">
-            {files.map((f, i) => (
-              <span key={`${f.name}-${i}`} className="ch-chip" title={f.note || f.name}>
-                {f.note && <Warning size={11} aria-label="Hinweis" />}
-                <span className="name">{f.name}</span>
-                <span className="size">{f.size}</span>
-                <button type="button" aria-label={`${f.name} entfernen`} title="Entfernen" onClick={() => detach(i)}><X size={10} weight="bold" /></button>
-              </span>
-            ))}
-          </div>
-        )}
-        <textarea
-          ref={area}
-          id="ai-input"
-          rows={2}
-          value={text}
-          disabled={!!agent?.problem || isChild}
-          placeholder={agent?.problem ? "Nicht bereit" : isChild ? "Unterauftrag: schreibe dem Auftrag, der ihn vergeben hat (↑ oben)" : answerHint || (session?.card?.kind === "question" ? "Antwort an den Agenten …" : session?.card?.kind === "plan" ? "Änderung am Plan … (Enter schickt sie)" : working ? "Wird nach der laufenden Arbeit gesendet …" : "Auftrag an die KI …")}
-          aria-label="Auftrag an die KI"
-          onChange={(e) => {
-            setText(e.target.value);
-            const sg = suggestionsFor(e.target.value, e.target.selectionStart ?? e.target.value.length, pages.map((p) => ({ num: p.num, title: p.title })));
-            setSugg(sg ? { ...sg, active: 0 } : null);
-          }}
-          onBlur={() => setSugg(null)}
-          onFocus={() => phaseRef.current === "idle" && !talk.current && setVoiceView(false)}
-          onPaste={(e) => {
-            const fl = Array.from(e.clipboardData.files);
-            if (fl.length === 0) return;
-            e.preventDefault();
-            if (canAttach) void attachBlobs(fl);
-            else setErr("Anhänge sind hier nicht möglich (Agent ohne KI oder in den Einstellungen ausgeschaltet).");
-          }}
-          onKeyDown={(e) => {
-            if (sugg) {
-              if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-                e.preventDefault();
-                const n = sugg.items.length;
-                setSugg({ ...sugg, active: (sugg.active + (e.key === "ArrowDown" ? 1 : n - 1)) % n });
-                return;
-              }
-              if (e.key === "Enter" || e.key === "Tab") {
-                e.preventDefault();
-                pickSuggestion(sugg.items[sugg.active]);
-                return;
-              }
-              if (e.key === "Escape") {
-                e.preventDefault();
-                setSugg(null);
-                return;
-              }
-            }
-            if (e.key === "Tab" && e.shiftKey && session && modes.length > 1) {
-              // Shift+Tab: next mode (like Claude Code)
-              e.preventDefault();
-              void setMode(modes[(modes.indexOf(session.mode) + 1) % modes.length]);
-            } else if (e.key === "Enter" && !e.shiftKey) {
-              e.preventDefault();
-              void send();
-            } else if (e.key === "Escape") {
-              // Esc stops a working agent; otherwise it leaves the field
-              if (working && session) {
-                e.preventDefault();
-                e.stopPropagation();
-                void core.aiStop(session.id).then(syncAi);
-              } else e.currentTarget.blur();
-            }
-          }}
-          style={{ resize: "none", background: "transparent", border: 0, outline: 0, color: "var(--ink)", font: "inherit", width: "100%" }}
+        <QueueChips
+          selCount={selCount}
+          queue={session?.queue ?? []}
+          onBack={(i) =>
+            void core.aiQueueRemove(session!.id, i).then((t) => {
+              setText((old) => (old.trim() ? `${old.trimEnd()}\n${t}` : t));
+              area.current?.focus();
+              return syncAi();
+            })
+          }
+          onDrop={(i) => void core.aiQueueRemove(session!.id, i).then(syncAi)}
         />
-        <div className="ch-footer">
-          <button type="button" className="sg-btn sg-btn--icon" aria-label="Datei anhängen" title="Datei anhängen (auch Strg+V oder hineinziehen)" disabled={!canAttach || !!agent?.problem} onClick={() => void pickFiles()}>
-            <Paperclip size={16} />
-          </button>
-          {!builtin && session && (
-            <button type="button" className="sg-btn ch-mode" aria-haspopup="menu" aria-expanded={modeMenu} title="Modus und Kostengrenze (Umschalt+Tab)" onClick={() => { setMenu(false); setModeMenu(!modeMenu); }}>
-              {modeLabel(session.mode)}
-              <CaretDown size={8} weight="bold" aria-hidden="true" />
-            </button>
-          )}
-          {builtin ? (
-            <span className="sg-muted" style={{ flex: 1, padding: "0 6px" }}>ohne KI</span>
-          ) : (
-            <button type="button" className="sg-btn ch-model" aria-haspopup="menu" aria-expanded={menu} title={`${opts?.effective ?? "Modell"}${opts?.choice.effort ? `, Denkstufe ${EFFORT_NAME[opts.choice.effort] ?? opts.choice.effort}` : ""}`} disabled={!opts} onClick={() => { setModeMenu(false); setMenu(!menu); }}>
-              <span className="t">{shortModel(opts?.effective ?? session?.effective ?? agent?.model ?? "Modell")}</span>
-              <CaretDown size={8} weight="bold" aria-hidden="true" />
-            </button>
-          )}
-          {!builtin && (
-            <button
-              type="button"
-              className={`sg-btn sg-btn--icon${opts?.web.on ? " is-on" : ""}`}
-              aria-label="Internet"
-              aria-pressed={!!opts?.web.on}
-              title={opts ? `Internet ${opts.web.on ? "an" : "aus"}${opts.web.note ? `: ${opts.web.note}` : ""}` : "Internet"}
-              disabled={!opts?.web.available || opts.working}
-              onClick={() => opts && void choose({ web: opts.web.on ? false : null })}
-            >
-              <Globe size={16} />
-            </button>
-          )}
-          {!builtin && (speaking ? (
-            <button type="button" className="sg-btn sg-btn--icon" aria-label="Ausgabe unterbrechen" title="Ausgabe unterbrechen (Esc)" onClick={stopSpeaking}>
-              <Stop size={14} weight="fill" />
-            </button>
-          ) : (
-            <button
-              type="button"
-              className={`sg-btn sg-btn--icon${phase === "recording" ? " is-hot" : ""}`}
-              aria-label="Sprechen"
-              aria-pressed={phase === "recording"}
-              title={voiceOn ? (latched ? "Aufnahme läuft (Klick erkennt, Esc bricht ab)" : "Sprechen (gedrückt halten oder F8)") : "Sprache einrichten"}
-              disabled={!!agent?.problem || phase === "recognizing"}
-              onPointerDown={micDown}
-              onPointerUp={micUp}
-              onPointerCancel={() => !latch.current && releaseMic()}
-              onKeyDown={(e) => {
-                if ((e.key === "Enter" || e.key === " ") && !e.repeat) {
-                  e.preventDefault();
-                  if (phaseRef.current === "recording") releaseMic();
-                  else
-                    void pressMic().then(() => {
-                      if (phaseRef.current === "recording") {
-                        latch.current = true;
-                        setLatched(true);
-                      }
-                    });
-                }
-              }}
-            >
-              {latched ? <Stop size={14} weight="fill" /> : <Microphone size={16} weight={voiceOn ? "regular" : "light"} />}
-            </button>
-          ))}
-          {working ? (
-            <button type="button" className="sg-btn sg-btn--icon" aria-label="Stoppen" title="Stoppen" onClick={() => session && void core.aiStop(session.id).then(syncAi)}>
-              <Stop size={14} weight="fill" />
-            </button>
-          ) : (
-            <button type="button" className="sg-btn sg-btn--icon sg-btn--primary" aria-label="Senden" title="Senden (Enter)" disabled={(!text.trim() && files.length === 0) || !!agent?.problem} onClick={() => void send()}>
-              <ArrowUp size={14} weight="bold" />
-            </button>
-          )}
-        </div>
+        <FileChips files={files} onDetach={detach} />
+        <ComposerInput
+          areaRef={area}
+          text={text}
+          onText={setText}
+          session={session}
+          problem={agent?.problem}
+          isChild={isChild}
+          answerHint={answerHint}
+          working={working}
+          pages={pages}
+          sugg={sugg}
+          setSugg={setSugg}
+          pickSuggestion={pickSuggestion}
+          onFocus={mic.inputFocused}
+          canAttach={canAttach}
+          attachBlobs={attachBlobs}
+          onError={setErr}
+          modes={modes}
+          setMode={setMode}
+          send={send}
+        />
+        <ComposerFooter
+          agent={agent}
+          session={session}
+          opts={opts}
+          builtin={builtin}
+          working={working}
+          speaking={speaking}
+          canAttach={canAttach}
+          canSend={(!!text.trim() || files.length > 0) && !agent?.problem}
+          menu={menu}
+          modeMenu={modeMenu}
+          onPickFiles={() => void pickFiles()}
+          onToggleMode={() => { setMenu(false); setModeMenu(!modeMenu); }}
+          onToggleMenu={() => { setModeMenu(false); setMenu(!menu); }}
+          onChoose={(p) => void choose(p)}
+          onSend={() => void send()}
+          mic={{
+            recording: phase === "recording",
+            latched: mic.latched,
+            voiceOn,
+            disabled: !!agent?.problem || phase === "recognizing",
+            onDown: mic.micDown,
+            onUp: mic.micUp,
+            onCancel: mic.micCancel,
+            onKeyDown: mic.micKey,
+          }}
+        />
       </div>
       </div>
       {voiceDlg && <VoiceDialog onClose={() => { setVoiceDlg(false); void loadVoice(); }} />}
