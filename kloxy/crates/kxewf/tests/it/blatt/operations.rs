@@ -3,8 +3,9 @@
 
 use kxewf::library::{Library, SymbolFile};
 use kxewf::session::Session;
-use kxmodel::edit::{Edit, EditError, Rgb, Router, Store, Stroke, Turn, Wires};
-use kxmodel::{Class, ElementId, Field, Rect, Sheet, SheetId, What, P};
+use kxewf::style::Attr;
+use kxmodel::edit::{Edit, EditError, Figure, Fill, Look, Rgb, Router, Store, Stroke, Turn, Wires};
+use kxmodel::{Align, Class, ElementId, Field, Rect, ShapeKind, Sheet, SheetId, What, P};
 use std::sync::{Arc, Mutex};
 
 const PAGE: i64 = 102;
@@ -181,6 +182,77 @@ fn texts_are_set_by_what_they_are() {
     assert!(matches!(s.apply(&Edit::SetFreeText { sheet, text: pin, to: "x".into() }), Err(EditError::WrongElement(_, "kein freier Text"))));
     assert!(matches!(s.apply(&Edit::SetTag { sheet, device: t, tag: "-K1".into() }), Err(EditError::WrongElement(..))));
     assert!(matches!(s.apply(&Edit::SetDeviceText { sheet, device: dev.id, field: Field::Tag, text: "-K1".into() }), Err(EditError::Refused(_))));
+}
+
+fn style(s: &Session, id: ElementId) -> kxewf::style::Style {
+    s.doc(PAGE).unwrap().obj(id).unwrap().style.clone()
+}
+
+#[test]
+fn figures_are_drawn_with_their_stroke_and_fill() {
+    let (mut s, sheet, _p) = open("figures");
+    let o = free_spot(&model(&s));
+    let blue = Stroke { width: 1.0, color: Rgb(0, 0x66, 0xCC), dash: vec![] };
+    let tri = vec![o, [o[0] + 40.0, o[1]], [o[0] + 20.0, o[1] + 30.0], o];
+    let poly = s.apply(&Edit::AddShape { sheet, figure: Figure::Polygon(tri), stroke: blue.clone(), fill: Fill::Color(Rgb(0, 0x66, 0xCC)) }).unwrap().new[0];
+    let oval = s
+        .apply(&Edit::AddShape { sheet, figure: Figure::Oval { a: [o[0], o[1] + 60.0], b: [o[0] + 30.0, o[1] + 75.0] }, stroke: Stroke { width: 0.5, ..Stroke::default() }, fill: Fill::Paper })
+        .unwrap()
+        .new[0];
+    let arrow = s.apply(&Edit::AddShape { sheet, figure: Figure::Arrow { from: [o[0], o[1] + 100.0], to: [o[0] + 80.0, o[1] + 100.0] }, stroke: Stroke::default(), fill: Fill::None }).unwrap().new[0];
+    let m = model(&s);
+    let kind = |id| m.shapes.iter().find(|x| x.id == id).map(|x| (x.kind.clone(), x.filled));
+    assert_eq!(kind(poly), Some((ShapeKind::Poly, true)));
+    assert_eq!(kind(oval).map(|k| k.0), Some(ShapeKind::Oval));
+    assert_eq!(kind(arrow).map(|k| k.0), Some(ShapeKind::Arrow));
+    assert!(m.wires.iter().all(|w| w.id != arrow), "an arrow is no wire");
+    let st = style(&s, poly);
+    assert_eq!((st.get(Attr::Lcolor), st.get(Attr::Fkind), st.get(Attr::Fcolor)), (Some("&000066CC"), Some("1"), Some("&000066CC")));
+    assert_eq!(style(&s, oval).get(Attr::Fkind), Some("8"), "paper fill");
+    assert!(matches!(s.apply(&Edit::AddShape { sheet, figure: Figure::Polygon(vec![o]), stroke: Stroke::default(), fill: Fill::None }), Err(EditError::Refused(_))));
+}
+
+#[test]
+fn a_look_changes_what_an_element_takes_and_keeps_the_rest() {
+    let (mut s, sheet, _p) = open("look");
+    let o = free_spot(&model(&s));
+    let t = s.apply(&Edit::AddText { sheet, at: o, text: "Titel".into(), size: 3.5 }).unwrap().new[0];
+    let l = s.apply(&Edit::AddLine { sheet, from: [o[0], o[1] + 40.0], to: [o[0] + 80.0, o[1] + 40.0], stroke: Stroke { width: 0.5, ..Stroke::default() } }).unwrap().new[0];
+    let both = vec![t, l];
+    s.apply(&Edit::Restyle { sheet, ids: both.clone(), look: Look::Italic(true) }).unwrap();
+    s.apply(&Edit::Restyle { sheet, ids: both.clone(), look: Look::Bold(true) }).unwrap();
+    assert_eq!(style(&s, t).tface(), 3, "bold keeps italic");
+    s.apply(&Edit::Restyle { sheet, ids: both.clone(), look: Look::Italic(false) }).unwrap();
+    assert_eq!(style(&s, t).tface(), 1);
+    s.apply(&Edit::Restyle { sheet, ids: both.clone(), look: Look::Align(Align::Center) }).unwrap();
+    s.apply(&Edit::Restyle { sheet, ids: both.clone(), look: Look::Dash(vec![13.0, 3.0]) }).unwrap();
+    s.apply(&Edit::Restyle { sheet, ids: both, look: Look::LineColor(Rgb(0xC0, 0, 0)) }).unwrap();
+    let (ts, ls) = (style(&s, t), style(&s, l));
+    assert_eq!(ts.tjust(), 1);
+    assert_eq!((ls.lkind(), ls.get(Attr::Lcolor)), ("13_3", Some("&00C00000")));
+    assert_eq!((ls.tface(), ls.tjust()), (0, 0), "a line takes no text face");
+    assert_eq!(ts.get(Attr::Lcolor), Some("0"), "a text keeps its line colour");
+    assert!(matches!(model(&s).what(l), What::Line(_)), "still a drawn line");
+}
+
+#[test]
+fn drawn_elements_turn_about_their_middle_and_order_changes_the_drawing_order() {
+    let (mut s, sheet, _p) = open("graphics");
+    let o = free_spot(&model(&s));
+    let a = s.apply(&Edit::AddLine { sheet, from: o, to: [o[0] + 100.0, o[1]], stroke: Stroke { width: 0.5, ..Stroke::default() } }).unwrap().new[0];
+    s.apply(&Edit::Turn { sheet, ids: vec![a], turn: Turn::Left }).unwrap();
+    let m = model(&s);
+    let ends = m.shapes.iter().find(|x| x.id == a).and_then(|x| x.ends).expect("the line");
+    let (xs, ys) = ([ends.0[0], ends.1[0]], [ends.0[1], ends.1[1]]);
+    assert!((xs[0] - xs[1]).abs() < 0.01 && (xs[0] - (o[0] + 50.0)).abs() < 0.01, "upright through the middle: {ends:?}");
+    assert!(((ys[0] - ys[1]).abs() - 100.0).abs() < 0.01, "{ends:?}");
+
+    let b = s.apply(&Edit::AddText { sheet, at: [o[0], o[1] + 120.0], text: "B".into(), size: 3.5 }).unwrap().new[0];
+    assert!(m.pos_of(a) < model(&s).pos_of(b));
+    s.apply(&Edit::Order { sheet, ids: vec![b], front: false }).unwrap();
+    let now = model(&s);
+    assert!(now.pos_of(b) < now.pos_of(a), "the text went to the back");
+    assert!(now.has(a) && now.has(b), "ids stay");
 }
 
 #[test]

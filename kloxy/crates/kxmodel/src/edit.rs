@@ -8,7 +8,7 @@
 //! Rules (nothing beside the sheet, no nets joined by moving …) are not checked here: the layer above checks the whole
 //! step after it ran and rolls it back.
 
-use crate::{ElementId, Field, Sheet, SheetId, P};
+use crate::{Align, ElementId, Field, Sheet, SheetId, P};
 
 /// Colour as red, green, blue.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -43,7 +43,71 @@ pub enum Wires {
     Stay,
 }
 
-/// Turning and mirroring, about the insertion point of each device.
+/// What the area of a figure is filled with.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub enum Fill {
+    /// not filled: what lies below shows through
+    #[default]
+    None,
+    /// the colour of the paper: covers what lies below
+    Paper,
+    Color(Rgb),
+}
+
+/// A drawn figure without electrical meaning. `a` and `b` are opposite corners of its box.
+#[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub enum Figure {
+    Rect {
+        a: P,
+        b: P,
+    },
+    /// rectangle with round corners
+    RoundRect {
+        a: P,
+        b: P,
+    },
+    /// ellipse in the box
+    Oval {
+        a: P,
+        b: P,
+    },
+    /// quarter circle from `from` to `to`, its centre at the corner below or above `from` on the height of `to`
+    Arc {
+        from: P,
+        to: P,
+    },
+    /// corners in order
+    Polygon(Vec<P>),
+    /// a line with an arrow head at `to`
+    Arrow {
+        from: P,
+        to: P,
+    },
+}
+
+/// One property of the look of elements. Lines, wires and figures take the line and fill properties, texts the text
+/// properties; an element without the property is left as it is.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Look {
+    /// line width in pt
+    LineWidth(f64),
+    LineColor(Rgb),
+    /// dash and gap lengths in pt, alternating; empty for solid
+    Dash(Vec<f64>),
+    Fill(Fill),
+    /// text height in pt
+    TextSize(f64),
+    TextColor(Rgb),
+    Font(String),
+    Bold(bool),
+    Italic(bool),
+    Align(Align),
+}
+
+/// Turning and mirroring: devices about their insertion point, other drawn elements about the middle of their common
+/// box.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Turn {
@@ -75,8 +139,14 @@ pub enum Edit {
     Place { sheet: SheetId, symbol: String, at: P, tag: Option<String> },
     /// Moves elements by `by`; a device moves as a whole when one of its parts is named.
     Move { sheet: SheetId, ids: Vec<ElementId>, by: P, wires: Wires },
-    /// Turns or mirrors the devices among `ids`.
+    /// A drawn figure.
+    AddShape { sheet: SheetId, figure: Figure, stroke: Stroke, fill: Fill },
+    /// Turns or mirrors elements (see [`Turn`]); wires on the pins of a turned device follow.
     Turn { sheet: SheetId, ids: Vec<ElementId>, turn: Turn },
+    /// Changes one property of the look of elements.
+    Restyle { sheet: SheetId, ids: Vec<ElementId>, look: Look },
+    /// Brings elements to the front or sends them to the back of the drawing order; a device goes as a whole.
+    Order { sheet: SheetId, ids: Vec<ElementId>, front: bool },
     /// Deletes elements; a device goes as a whole when one of its parts is named.
     Delete { sheet: SheetId, ids: Vec<ElementId> },
     /// The tag of the device `device` (any of its parts); the store keeps the tag record and the contacts of a coil.
@@ -101,7 +171,10 @@ impl Edit {
             | Edit::AddText { sheet, .. }
             | Edit::Place { sheet, .. }
             | Edit::Move { sheet, .. }
+            | Edit::AddShape { sheet, .. }
             | Edit::Turn { sheet, .. }
+            | Edit::Restyle { sheet, .. }
+            | Edit::Order { sheet, .. }
             | Edit::Delete { sheet, .. }
             | Edit::SetTag { sheet, .. }
             | Edit::SetArticle { sheet, .. }
@@ -191,7 +264,10 @@ mod tests {
             Edit::AddText { sheet: s, at: [0.0, 0.0], text: "a".into(), size: 3.5 },
             Edit::Place { sheet: s, symbol: "ETR016".into(), at: [0.0, 0.0], tag: None },
             Edit::Move { sheet: s, ids: vec![e], by: [10.0, 0.0], wires: Wires::Follow },
+            Edit::AddShape { sheet: s, figure: Figure::Oval { a: [0.0, 0.0], b: [10.0, 5.0] }, stroke: Stroke::default(), fill: Fill::None },
             Edit::Turn { sheet: s, ids: vec![e], turn: Turn::Left },
+            Edit::Restyle { sheet: s, ids: vec![e], look: Look::Bold(true) },
+            Edit::Order { sheet: s, ids: vec![e], front: true },
             Edit::Delete { sheet: s, ids: vec![e] },
             Edit::SetTag { sheet: s, device: e, tag: "-K1".into() },
             Edit::SetArticle { sheet: s, device: e, article: "A9F".into() },

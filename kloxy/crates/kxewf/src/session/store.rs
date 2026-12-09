@@ -7,18 +7,88 @@
 
 use super::{default_line_style, Session, Transform};
 use crate::style::{Attr, Style};
-use kxmodel::edit::{plain_follow, Applied, Edit, EditError, Rgb, Store, Stroke, Turn, Wires};
-use kxmodel::{DevPart, ElementId, Field, Sheet, SheetId, What, P};
+use kxmodel::edit::{plain_follow, Applied, Edit, EditError, Figure, Fill, Look, Rgb, Store, Stroke, Turn, Wires};
+use kxmodel::{Align, DevPart, ElementId, Field, Sheet, SheetId, What, P};
 use std::sync::Arc;
+
+/// EWF colour value: `0` for black, `&00RRGGBB` otherwise.
+fn color_code(Rgb(r, g, b): Rgb) -> String {
+    if (r, g, b) == (0, 0, 0) {
+        "0".to_string()
+    } else {
+        format!("&00{r:02X}{g:02X}{b:02X}")
+    }
+}
+
+/// EWF line kind: `0` for solid, the dash lengths joined by `_` otherwise.
+fn dash_code(dash: &[f64]) -> String {
+    if dash.is_empty() {
+        "0".to_string()
+    } else {
+        dash.iter().map(|d| crate::num::fmt_num(*d)).collect::<Vec<_>>().join("_")
+    }
+}
 
 /// EWF style of a stroke (the defaults of new drawing objects otherwise).
 pub fn style_of_stroke(s: &Stroke) -> Style {
     let mut st = default_line_style();
     st.set(Attr::Lsize, &crate::num::fmt_num(s.width));
-    let Rgb(r, g, b) = s.color;
-    st.set(Attr::Lcolor, &if (r, g, b) == (0, 0, 0) { "0".to_string() } else { format!("&00{r:02X}{g:02X}{b:02X}") });
-    st.set(Attr::Lkind, &if s.dash.is_empty() { "0".to_string() } else { s.dash.iter().map(|d| crate::num::fmt_num(*d)).collect::<Vec<_>>().join("_") });
+    st.set(Attr::Lcolor, &color_code(s.color));
+    st.set(Attr::Lkind, &dash_code(&s.dash));
     st
+}
+
+/// Sets the fill of a style: kind 0 none, 8 paper, 1 colour.
+fn set_fill(st: &mut Style, fill: Fill) {
+    match fill {
+        Fill::None => st.set(Attr::Fkind, "0"),
+        Fill::Paper => st.set(Attr::Fkind, "8"),
+        Fill::Color(c) => {
+            st.set(Attr::Fkind, "1");
+            st.set(Attr::Fcolor, &color_code(c));
+        }
+    }
+}
+
+/// EWF kind and points of a figure.
+fn figure(f: &Figure) -> (&'static str, Vec<P>) {
+    match f {
+        Figure::Rect { a, b } => ("Rect", vec![*a, *b]),
+        Figure::RoundRect { a, b } => ("RRect", vec![*a, *b]),
+        Figure::Oval { a, b } => ("Oval", vec![*a, *b]),
+        Figure::Arc { from, to } => ("Arc", vec![*from, *to]),
+        Figure::Polygon(pts) => ("Poly", pts.clone()),
+        Figure::Arrow { from, to } => ("Line_arr", vec![*from, *to]),
+    }
+}
+
+/// The style values a look sets on an object with style `st`: a bold or italic flag keeps the other face bits.
+fn look_values(look: &Look, st: &Style) -> Vec<(Attr, String)> {
+    let face = |bit: i32, on: bool| (Attr::Tface, (if on { st.tface() | bit } else { st.tface() & !bit }).to_string());
+    match look {
+        Look::LineWidth(w) => vec![(Attr::Lsize, crate::num::fmt_num(*w))],
+        Look::LineColor(c) => vec![(Attr::Lcolor, color_code(*c))],
+        Look::Dash(d) => vec![(Attr::Lkind, dash_code(d))],
+        Look::Fill(f) => {
+            let mut s = Style::default();
+            set_fill(&mut s, *f);
+            [Attr::Fkind, Attr::Fcolor].into_iter().filter_map(|a| s.get(a).map(|v| (a, v.to_string()))).collect()
+        }
+        Look::TextSize(z) => vec![(Attr::Tsize, crate::num::fmt_num(*z))],
+        Look::TextColor(c) => vec![(Attr::Tcolor, color_code(*c))],
+        Look::Font(f) => vec![(Attr::Tfont, f.clone())],
+        Look::Bold(on) => vec![face(1, *on)],
+        Look::Italic(on) => vec![face(2, *on)],
+        Look::Align(a) => vec![(
+            Attr::Tjust,
+            match a {
+                Align::Left => "0",
+                Align::Center => "1",
+                Align::Right => "2",
+            }
+            .to_string(),
+        )],
+    }
 }
 
 /// Stroke of an EWF style.
@@ -125,9 +195,35 @@ impl Store for Session {
                 self.place_symbol(num, &file, *at, tag.as_deref()).ok_or_else(|| EditError::Refused(format!("Das Symbol «{symbol}» liess sich nicht setzen.")))?;
             }
             Edit::Move { ids, by, wires, .. } => self.moved(num, sheet, ids, *by, *wires)?,
+            Edit::AddShape { figure: f, stroke, fill, .. } => {
+                let (kind, pts) = figure(f);
+                let mut st = style_of_stroke(stroke);
+                set_fill(&mut st, *fill);
+                self.add_shape(num, kind, &pts, &st).ok_or_else(|| EditError::Refused("Die Figur braucht mindestens zwei Punkte.".into()))?;
+            }
             Edit::Turn { ids, turn, .. } => {
                 self.all_there(num, ids)?;
+                let symbols = self.symbol_objects(num, ids);
+                let rest: Vec<ElementId> = ids.iter().copied().filter(|i| !symbols.contains(i)).collect();
                 self.rotate_symbols(num, ids, transform(*turn));
+                self.transform_graphics(num, &rest, transform(*turn));
+            }
+            Edit::Restyle { ids, look, .. } => {
+                self.all_there(num, ids)?;
+                let doc = self.doc(num).ok_or(EditError::NoSheet(sheet))?;
+                let mut set = Vec::new();
+                for id in ids {
+                    let o = doc.obj(*id).ok_or(EditError::NoElement(*id))?;
+                    let takes = crate::style::relevant(&o.raw_kind());
+                    set.extend(look_values(look, &o.style).into_iter().filter(|(a, _)| takes.contains(a)).map(|(a, v)| (*id, a, v)));
+                }
+                for (id, a, v) in set {
+                    self.set_obj_style(num, id, a, &v);
+                }
+            }
+            Edit::Order { ids, front, .. } => {
+                self.all_there(num, ids)?;
+                self.reorder(num, ids, *front);
             }
             Edit::Delete { ids, .. } => {
                 self.all_there(num, ids)?;
