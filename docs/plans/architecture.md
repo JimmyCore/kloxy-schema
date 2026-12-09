@@ -48,8 +48,8 @@ feature cannot be tested or used from the SDK without the whole core.
 | ARCH-4c | `kxplant` out of the core: plant, structure, principle and PLC drawing | as ARCH-4b for plant and PLC | done |
 | ARCH-4d | `kxrender` out of the core: draw list, overlays, PDF/SVG/DXF output | the core hands a session to the renderer | done |
 | ARCH-5 | Split the workspace into parts by responsibility | no field of the workspace is used by more than one feature area without an accessor | active |
-| ARCH-6 | Mixed files: split files that mix concerns by responsibility, largest and most mixed first | each module has one responsibility; files that mix concerns are split by responsibility, not by size | open |
-| ARCH-7 | Frontend by feature: `desktop/src` with the same rules (`Chat.tsx`, `controller.ts`, catalog panels, symbol explorer) | folders by feature with small entry modules | open |
+| ARCH-6 | Mixed files: split files that mix concerns by responsibility, largest and most mixed first | each module has one responsibility; files that mix concerns are split by responsibility, not by size | active |
+| ARCH-7 | Frontend by feature: `desktop/src` with the same rules (`Chat.tsx`, `controller.ts`, catalog panels, symbol explorer) | folders by feature with small entry modules | active |
 
 ## Notes
 
