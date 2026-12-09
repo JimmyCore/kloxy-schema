@@ -23,9 +23,9 @@ use crate::out::out;
 use crate::plant::plc::{plc_catalog, slot_arg, station_id};
 use crate::workspace::Workspace;
 use kxmodel::{ElementId, Field};
-use kxplant::plc::drawn::{self as pdr, already_msg, card_of, full_tag, home, plain_tag, takes, Drawn, LooseBox};
+use kxplant::plc::drawn::{self as pdr, already_msg, full_tag, home, plain_tag, takes, Drawn, LooseBox};
+use kxplant::plc::follow as pf;
 use kxplant::plc::plug::{plan_plug, plug, plug_auto, symbol_for, PlcBind, Plug};
-use kxplant::plc::texts::{card_texts, channel_texts};
 use kxplant::plc::view::{self as pv, PlcSelection};
 use kxplc::layout::layout;
 use kxplc::{Catalog, ModuleType, PlcProject, Station};
@@ -40,10 +40,6 @@ fn drawn(w: &Workspace) -> Vec<Drawn> {
 
 fn parts(w: &Workspace, page: i64, sym: kxmodel::PlacementId) -> (HashMap<Field, ElementId>, Vec<ElementId>) {
     w.session.as_ref().map(|s| pdr::parts(s, page, sym)).unwrap_or_default()
-}
-
-fn text_of(w: &Workspace, page: i64, i: ElementId) -> String {
-    w.session.as_ref().map(|s| pdr::text_of(s, page, i)).unwrap_or_default()
 }
 
 fn already(w: &Workspace, st: &Station, b: &PlcBind, skip: Option<kxmodel::PlacementId>) -> Option<String> {
@@ -202,15 +198,11 @@ pub fn place(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
 
 /// Sets a text only if it differs. Returns whether something changed.
 fn put(w: &mut Workspace, page: i64, i: Option<ElementId>, t: &str) -> bool {
-    let Some(i) = i else { return false };
-    if text_of(w, page, i) == t {
-        return false;
+    let changed = w.session.as_mut().is_some_and(|s| pf::put(s, page, i, t));
+    if changed {
+        w.touch(page);
     }
-    if let Some(s) = w.session.as_mut() {
-        s.set_object_text(page, i, t);
-    }
-    w.touch(page);
-    true
+    changed
 }
 
 // ------------------------------------------------------------------ Texts from the data
@@ -252,139 +244,31 @@ pub fn on_open(w: &mut Workspace) {
     }
 }
 
-/// Card or PLC whose symbol is no longer in the schematic: the card is dropped (with its assignment). A PLC is
-/// dropped when none of its cards is drawn any more; else it stays without a symbol (placing it again binds it). Never
-/// drawn data (AI, table) stays. If the symbol shows another type (swapped in the schematic), the type follows;
-/// `strict` (on opening): then the number belongs to another symbol (drawing not saved), so drop it.
-fn drop_deleted(w: &mut Workspace, strict: bool) -> usize {
-    let Some(before) = w.kp.as_ref().map(|k| k.plc.clone()) else { return 0 };
-    let types = symbol_types();
-    let cat = plc_catalog();
-    let here: HashMap<kxmodel::PlacementId, (PlcRole, String)> = drawn(w).into_iter().map(|d| (d.sym, (d.role, types.get(&d.sign).cloned().unwrap_or_default()))).collect();
-    let valid = |sym: kxmodel::PlacementId, role: PlcRole, typ: &str| here.get(&sym).is_some_and(|(r, t)| *r == role && (!strict || t.is_empty() || t == typ));
-    let mut proj = before.clone();
-    // swapped in the schematic: the type follows the symbol
-    if !strict {
-        for st in proj.stations.iter_mut() {
-            if let Some((_, t)) = st.sym.and_then(|s| here.get(&s)).filter(|(_, t)| !t.is_empty() && cat.get(t).is_some()) {
-                st.head = t.clone();
-            }
-            for p in st.modules.iter_mut() {
-                if let Some((PlcRole::Card, t)) = p.sym.and_then(|s| here.get(&s)).filter(|(_, t)| !t.is_empty() && cat.get(t).is_some()) {
-                    p.typ = t.clone();
-                }
-            }
-        }
-    }
-    // a PLC that is (also) in the schematic through drawn cards: dropped with the last one if it has no symbol
-    let drawn_cards: std::collections::HashSet<u32> = proj.stations.iter().filter(|st| st.modules.iter().any(|p| p.sym.is_some())).map(|st| st.id).collect();
-    for st in proj.stations.iter_mut() {
-        let lost: Vec<u16> = st.modules.iter().filter(|p| p.sym.is_some_and(|s| !valid(s, PlcRole::Card, &p.typ))).map(|p| p.slot).collect();
-        st.modules.retain(|p| !lost.contains(&p.slot));
-        st.uses.retain(|u| !lost.contains(&u.slot));
-    }
-    proj.stations.retain_mut(|st| {
-        let role = if layout(&cat, st).rio { PlcRole::Card } else { PlcRole::Station };
-        let still = st.modules.iter().any(|p| p.sym.is_some());
-        match st.sym {
-            Some(s) if !valid(s, role, &st.head) => {
-                st.sym = None;
-                // an RIO station is its symbol; a PLC stays while cards of it are drawn
-                role == PlcRole::Station && still
-            }
-            None if drawn_cards.contains(&st.id) && !still => false,
-            _ => true,
-        }
-    });
-    if proj == before {
-        return 0;
-    }
+/// New PLC data into the sidecar (part of the current undo step).
+fn set_plc(w: &mut Workspace, proj: PlcProject) {
     w.mark_side();
     if let Some(kp) = w.kp.as_mut() {
         kp.plc = proj;
     }
     let _ = crate::plant::io::save_kp(w);
+}
+
+/// Cards and PLCs whose symbol is gone are dropped (`kxplant::plc::follow::drop_deleted`).
+fn drop_deleted(w: &mut Workspace, strict: bool) -> usize {
+    let (Some(s), Some(kp)) = (w.session.as_ref(), w.kp.as_ref()) else { return 0 };
+    let Some(proj) = pf::drop_deleted(s, &kp.plc, &plc_catalog(), &symbol_types(), strict) else { return 0 };
+    set_plc(w, proj);
     1
 }
 
-/// Station and card are bound to their symbol (`sym`): the tag on the page (by hand, by path) rules, the
-/// data follows. Deleted symbols release the binding (the data stays). Unbound ones are bound through the tag
-/// (older projects). Tags of PLC symbols are not fixed (the path rule may change them).
-/// Returns the number of changes.
+/// Stations and cards stay bound to their symbol (`kxplant::plc::follow::bind_identity`). Returns the number of changes.
 fn bind_identity(w: &mut Workspace) -> usize {
-    let Some(before) = w.kp.as_ref().map(|k| k.plc.clone()) else { return 0 };
-    let cat = plc_catalog();
-    let all = drawn(w);
-    let mut proj = before.clone();
-    let role_of_station = |st: &Station| if layout(&cat, st).rio { PlcRole::Card } else { PlcRole::Station };
-    // 1. bound ones: tag from the page
-    for st in proj.stations.iter_mut() {
-        let role = role_of_station(st);
-        if let Some(s) = st.sym {
-            match all.iter().find(|d| d.sym == s && d.role == role) {
-                Some(d) if !d.txt.is_empty() && plain_tag(&st.tag) != d.txt => st.tag = format!("-{}", d.txt),
-                Some(_) => {}
-                None => st.sym = None,
-            }
-        }
-        for p in st.modules.iter_mut() {
-            if let Some(s) = p.sym {
-                match all.iter().find(|d| d.sym == s && d.role == PlcRole::Card) {
-                    Some(d) if !d.txt.is_empty() && plain_tag(&p.tag) != d.txt => p.tag = format!("-{}", d.txt),
-                    Some(_) => {}
-                    None => p.sym = None,
-                }
-            }
-        }
-    }
-    // 2. unbound ones through the tag (before and after step 1), only with the same type: an inserted "-A1" is
-    //    not the old PLC "-A1" of another type
-    let types = symbol_types();
-    let same_typ = |d: &Drawn, typ: &str| types.get(&d.sign).is_none_or(|t| t == typ);
-    let mut bound: std::collections::HashSet<kxmodel::PlacementId> = proj.stations.iter().flat_map(|st| st.sym.into_iter().chain(st.modules.iter().filter_map(|p| p.sym))).collect();
-    for (k, st) in proj.stations.iter_mut().enumerate() {
-        let role = role_of_station(st);
-        let old = before.stations.get(k).filter(|o| o.id == st.id);
-        if st.sym.is_none() {
-            let names: Vec<String> = [Some(plain_tag(&st.tag)), old.map(|o| plain_tag(&o.tag))].into_iter().flatten().collect();
-            if let Some(d) = all.iter().find(|d| d.role == role && !bound.contains(&d.sym) && names.contains(&d.txt) && same_typ(d, &st.head)) {
-                st.sym = Some(d.sym);
-                bound.insert(d.sym);
-            }
-        }
-        let tags: Vec<(usize, Vec<String>)> = st
-            .modules
-            .iter()
-            .enumerate()
-            .filter(|(_, p)| p.sym.is_none())
-            .map(|(i, p)| (i, [Some(plain_tag(&st.module_tag(p.slot))), old.map(|o| plain_tag(&o.module_tag(p.slot)))].into_iter().flatten().collect()))
-            .collect();
-        for (i, names) in tags {
-            let typ = st.modules[i].typ.clone();
-            if let Some(d) = all.iter().find(|d| d.role == PlcRole::Card && !bound.contains(&d.sym) && names.contains(&d.txt) && same_typ(d, &typ)) {
-                st.modules[i].sym = Some(d.sym);
-                if st.modules[i].tag.is_empty() {
-                    st.modules[i].tag = format!("-{}", d.txt);
-                }
-                bound.insert(d.sym);
-            }
-        }
-    }
-    // 3. tags that earlier versions fixed (-A1, -A1.2): free again for the path rule
-    let plc_kens: Vec<kxmodel::DeviceId> = {
-        let s = w.session.as_ref();
-        all.iter().filter(|d| d.role != PlcRole::Channel && auto_tag(&d.txt)).filter_map(|d| s.and_then(|s| kxsdk::principle::xrefs::ken_of_sym(s, d.sym))).collect()
-    };
-    let unfix = w.kp.as_ref().is_some_and(|k| k.fixed_tags.iter().any(|f| plc_kens.contains(f)));
-    if proj == before && !unfix {
-        return 0;
-    }
-    w.mark_side();
+    let (Some(s), Some(kp)) = (w.session.as_ref(), w.kp.as_ref()) else { return 0 };
+    let Some((proj, unfix)) = pf::bind_identity(s, &kp.plc, &kp.fixed_tags, &plc_catalog(), &symbol_types()) else { return 0 };
     if let Some(kp) = w.kp.as_mut() {
-        kp.plc = proj;
-        kp.fixed_tags.retain(|f| !plc_kens.contains(f));
+        kp.fixed_tags.retain(|f| !unfix.contains(f));
     }
-    let _ = crate::plant::io::save_kp(w);
+    set_plc(w, proj);
     1
 }
 
@@ -393,171 +277,35 @@ fn bind_identity(w: &mut Workspace) -> usize {
 pub(crate) fn follow_renumbering(w: &mut Workspace) {
     let Some(map) = w.session.as_mut().and_then(|s| s.sym_renumbered.take()) else { return };
     let Some(kp) = w.kp.as_mut() else { return };
-    let mut changed = false;
-    let mut remap = |v: &mut Option<kxmodel::PlacementId>| {
-        if let Some(old) = *v {
-            let new = map.get(&old).copied();
-            if new != Some(old) {
-                *v = new;
-                changed = true;
-            }
-        }
-    };
-    for st in kp.plc.stations.iter_mut() {
-        remap(&mut st.sym);
-        for p in st.modules.iter_mut() {
-            remap(&mut p.sym);
-        }
-    }
-    if changed {
+    if pf::renumber(&mut kp.plc, &map) {
         let _ = crate::plant::io::save_kp(w);
     }
 }
 
-/// "A1" or "A1.2": how an earlier version named station and card and fixed the tag.
-fn auto_tag(txt: &str) -> bool {
-    let Some(rest) = txt.strip_prefix('A') else { return false };
-    let mut parts = rest.split('.');
-    let num = |x: Option<&str>| x.is_some_and(|v| !v.is_empty() && v.chars().all(|c| c.is_ascii_digit()));
-    let (a, b, c) = (parts.next(), parts.next(), parts.next());
-    num(a) && (b.is_none() || num(b)) && c.is_none()
-}
-
-/// Channel boxes follow their card through the contact slot (not only through the text): if a box is in the slot of a
-/// channel of the card overview, it gets the tag (with plant and place) of the card and the channel of the slot.
+/// Channel boxes follow their card through the contact slot (`kxplant::plc::follow::boxes_follow_cards`).
 fn boxes_follow_cards(w: &mut Workspace) -> usize {
-    let cat = plc_catalog();
     let Some(proj) = w.kp.as_ref().map(|k| k.plc.clone()) else { return 0 };
-    let all = drawn(w);
-    let mut jobs: Vec<(i64, kxmodel::PlacementId, String, String)> = Vec::new();
-    for c in all.iter().filter(|d| d.role == PlcRole::Card && !d.txt.is_empty()) {
-        let Some((id, slot)) = card_of(&cat, &proj, &c.txt) else { continue };
-        let st = proj.station(id).expect("card_of liefert Stationen des Projekts");
-        let Some(m) = kxplc::assign::module_type(&cat, st, &layout(&cat, st), slot) else { continue };
-        let slots = w.session.as_ref().and_then(|s| s.devices().placement(c.sym).map(|p| p.slots.clone())).unwrap_or_default();
-        for (i, (_, b)) in slots.iter().enumerate() {
-            let (Some(b), Some(ch)) = (b, ps::slot_channel(m, i)) else { continue };
-            let Some(bd) = all.iter().find(|d| d.sym == *b && d.role == PlcRole::Channel) else { continue };
-            if bd.txt != c.txt || bd.anl != c.anl || bd.ort != c.ort {
-                jobs.push((bd.page, bd.sym, full_tag(&c.anl, &c.ort, &c.txt), ch.name.clone()));
-            }
-        }
+    let Some(s) = w.session.as_mut() else { return 0 };
+    let pages = pf::boxes_follow_cards(s, &proj, &plc_catalog());
+    for p in &pages {
+        w.touch(*p);
     }
-    let mut n = 0;
-    for (page, sym, tag, ch) in jobs {
-        let _ = w.session.as_mut().map(|s| s.ensure_loaded(page));
-        let (f, _) = parts(w, page, sym);
-        n += put(w, page, f.get(&Field::Desc).copied(), &ch) as usize;
-        n += put(w, page, f.get(&Field::Tag).copied(), &tag) as usize;
-    }
-    n
+    pages.len()
 }
 
-/// Updates all PLC symbols to the PLC data: tag (plant and place of the card), slot of the channel on the
-/// card overview, terminals, texts, slot rows of the station. Returns the number of changes. Without an undo step
-/// of its own (runs in the caller's step).
+/// Updates all PLC symbols to the PLC data: first the bindings and the boxes, then the texts, slots and rows
+/// (`kxplant::plc::follow::sync`). Returns the number of changes. Without an undo step of its own (runs in the
+/// caller's step).
 pub fn sync(w: &mut Workspace) -> usize {
-    let cat = plc_catalog();
-    // the drawing rules: tags of station and card follow their symbol, boxes follow their card
     let mut n = bind_identity(w);
     n += boxes_follow_cards(w);
     let Some(proj) = w.kp.as_ref().map(|k| k.plc.clone()) else { return n };
-    let mut all = drawn(w);
-    if all.is_empty() {
-        return n;
-    }
-    for p in all.iter().map(|d| d.page).collect::<std::collections::BTreeSet<_>>() {
-        let _ = w.session.as_mut().map(|s| s.ensure_loaded(p));
-    }
-    // 1. channel boxes: tag like the card overview (plant, place), so they belong together
-    for d in all.clone().iter().filter(|d| d.role == PlcRole::Channel && !d.txt.is_empty()) {
-        let card = all.iter().find(|c| c.role == PlcRole::Card && c.txt == d.txt).cloned();
-        let want = match card {
-            Some(c) => (c.anl, c.ort),
-            None => match card_of(&cat, &proj, &d.txt).and_then(|(id, _)| proj.station(id)).and_then(|st| home(&all, st, &[])) {
-                Some(h) => h,
-                None => continue,
-            },
-        };
-        if (d.anl.clone(), d.ort.clone()) != want {
-            let (f, _) = parts(w, d.page, d.sym);
-            if put(w, d.page, f.get(&Field::Tag).copied(), &full_tag(&want.0, &want.1, &d.txt)) {
-                n += 1;
-            }
-        }
-    }
-    all = drawn(w);
-    // 2. contents
-    for d in &all {
-        let (f, pins) = parts(w, d.page, d.sym);
-        match d.role {
-            PlcRole::Channel => {
-                let Some((id, slot)) = card_of(&cat, &proj, &d.txt) else { continue };
-                let st = proj.station(id).expect("card_of liefert Stationen des Projekts");
-                let l = layout(&cat, st);
-                let Some(m) = kxplc::assign::module_type(&cat, st, &l, slot) else { continue };
-                let name = f.get(&Field::Desc).map(|i| text_of(w, d.page, *i)).unwrap_or_default();
-                let Some(ch) = m.channel(name.trim()) else { continue };
-                let [sig, addr, dp, txt] = channel_texts(&cat, st, slot, ch);
-                for (k, t) in [(Field::Desc, ch.name.clone()), (Field::Text(4), addr), (Field::Text(3), sig), (Field::Text(1), dp), (Field::Text(2), txt)] {
-                    n += put(w, d.page, f.get(&k).copied(), &t) as usize;
-                }
-                // into the slot of the channel on the card overview (brings terminals and reference)
-                let card = all.iter().find(|c| c.role == PlcRole::Card && c.txt == d.txt && c.anl == d.anl && c.ort == d.ort);
-                let want = ps::channel_slot(m, &ch.name);
-                if let (Some(c), Some(i)) = (card, want) {
-                    let here = w.session.as_ref().and_then(|s| s.devices().placement(c.sym).map(|p| p.slots.get(i).map(|x| x.1) == Some(Some(d.sym)))).unwrap_or(false);
-                    if !here {
-                        let s = w.session.as_mut().expect("Schema offen");
-                        if s.assign_contact_at(d.sym, i).is_some() {
-                            n += 1;
-                        }
-                        w.touch_all();
-                    }
-                }
-                // terminal numbers from the data (the same as in the slot of the overview; also without an overview)
-                let (_, terms) = ps::tile_for(m, ch);
-                for (p, t) in pins.iter().zip(&terms) {
-                    n += put(w, d.page, Some(*p), t) as usize;
-                }
-            }
-            PlcRole::Card => {
-                let Some((id, slot)) = card_of(&cat, &proj, &d.txt) else { continue };
-                let st = proj.station(id).expect("card_of liefert Stationen des Projekts");
-                let l = layout(&cat, st);
-                let Some(m) = kxplc::assign::module_type(&cat, st, &l, slot) else { continue };
-                let (head, foot) = card_texts(&cat, st, slot, m);
-                let at = all.iter().find(|s| s.role == PlcRole::Station && s.txt == plain_tag(&st.tag)).map(|s| format!("Station /{}", s.lage)).unwrap_or_default();
-                for (k, t) in [(Field::Text(4), head), (Field::Note, foot), (Field::Location, at)] {
-                    n += put(w, d.page, f.get(&k).copied(), &t) as usize;
-                }
-            }
-            PlcRole::Station => {
-                let Some(st) = proj.stations.iter().find(|s| plain_tag(&s.tag) == d.txt) else { continue };
-                let bus = st.bus_addr.map(|a| format!("Bus-Adr {a}")).unwrap_or_default();
-                n += put(w, d.page, f.get(&Field::Desc).copied(), &st.name) as usize;
-                n += put(w, d.page, f.get(&Field::Text(4)).copied(), &bus) as usize;
-                // row k = slot k of the CPU: points to the overview of the card there
-                let rows = w.session.as_ref().and_then(|s| s.devices().placement(d.sym).map(|p| p.slots.len())).unwrap_or(0);
-                for k in 0..rows {
-                    let tag = plain_tag(&st.module_tag(k as u16));
-                    let filled = st.module_at(k as u16).is_some();
-                    let target = all.iter().find(|c| filled && c.role == PlcRole::Card && c.txt == tag).map(|c| c.sym);
-                    if w.session.as_mut().is_some_and(|s| s.set_que_link(d.sym, k, target)) {
-                        n += 1;
-                        w.touch_all();
-                    }
-                }
-            }
-        }
-    }
-    if n > 0 {
-        if let Some(s) = w.session.as_mut() {
-            let _ = s.refresh_contact_mirror();
-        }
+    let Some(s) = w.session.as_mut() else { return n };
+    let (m, all) = pf::sync(s, &proj, &plc_catalog());
+    if all {
         w.touch_all();
     }
-    n
+    n + m
 }
 
 /// After placing a PLC symbol: tag (with plant and place where the station is drawn), then
@@ -735,130 +483,28 @@ pub fn select(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     out(w, true, format!("/{}", d.lage), vec![])
 }
 
-/// Adopts drawn PLC and card symbols without data (placed from the library, pasted, copied). PLC:
-/// one per symbol (or the PLC without a symbol of the same type). Card: a known unbound card of the same type,
-/// else the slot from the tag ("-A1.3"), else the single fitting PLC; else it stays unplugged.
-/// Returns the adopted ones. Without an undo step of its own.
+/// Adopts drawn PLC and card symbols without data (`kxplant::plc::follow::adopt`) and writes their tags. Returns the
+/// adopted ones. Without an undo step of its own.
 pub(crate) fn adopt(w: &mut Workspace) -> Vec<String> {
-    let cat = plc_catalog();
-    let types = symbol_types();
-    let mut took = Vec::new();
     if drawn(w).iter().all(|d| d.role == PlcRole::Channel) {
-        return took;
+        return Vec::new();
     }
     if w.kp.is_none() && !crate::plant::io::ensure_kp(w) {
-        return took;
+        return Vec::new();
     }
     bind_identity(w);
-    let all = drawn(w);
-    let mut proj = w.kp.as_ref().expect("ensure_kp").plc.clone();
-    let bound: std::collections::HashSet<kxmodel::PlacementId> = proj.stations.iter().flat_map(|st| st.sym.into_iter().chain(st.modules.iter().filter_map(|p| p.sym))).collect();
-    let mut retag: Vec<(i64, kxmodel::PlacementId, String, String, String)> = Vec::new();
-    // 1. station symbols: one station per symbol, tag from the page
-    for d in all.iter().filter(|d| d.role == PlcRole::Station && !bound.contains(&d.sym)) {
-        let Some(m) = types.get(&d.sign).and_then(|t| cat.get(t)) else { continue };
-        // a PLC without a symbol of the same type (symbol deleted and placed again, cut and pasted): bind
-        let free: Vec<u32> = proj.stations.iter().filter(|s| s.sym.is_none() && s.head == m.typ).map(|s| s.id).collect();
-        if let [id] = free[..] {
-            let st = proj.station_mut(id).expect("eben gelesen");
-            st.sym = Some(d.sym);
-            if !d.txt.is_empty() {
-                st.tag = format!("-{}", d.txt);
-            }
-            took.push(format!("{} {} verbunden", st.tag, m.typ));
-            continue;
-        }
-        let taken = proj.stations.iter().any(|s| plain_tag(&s.tag) == d.txt);
-        let tag = if d.txt.is_empty() || taken { proj.next_tag() } else { format!("-{}", d.txt) };
-        let id = proj.next_id();
-        proj.stations.push(Station { id, tag: tag.clone(), family: m.family.clone(), head: m.typ.clone(), sym: Some(d.sym), ..Default::default() });
-        if plain_tag(&tag) != d.txt {
-            retag.push((d.page, d.sym, d.anl.clone(), d.ort.clone(), plain_tag(&tag)));
-        }
-        took.push(format!("{tag} {}", m.typ));
+    let (Some(s), Some(kp)) = (w.session.as_ref(), w.kp.as_ref()) else { return Vec::new() };
+    let a = pf::adopt(s, &kp.plc, &plc_catalog(), &symbol_types());
+    if a.took.is_empty() {
+        return a.took;
     }
-    // 2. card overviews: into the PLC from the tag ("-A1.3") or into the single fitting one; else unplugged
-    //    (right click: plug into PLC). Never create a PLC by itself.
-    for d in all.iter().filter(|d| d.role == PlcRole::Card && !bound.contains(&d.sym)) {
-        let Some(m) = types.get(&d.sign).and_then(|t| cat.get(t)).cloned() else { continue };
-        if m.kind == kxplc::ModuleKind::Rio {
-            // an E-Line module is the station itself
-            let taken = proj.stations.iter().any(|s| plain_tag(&s.tag) == d.txt);
-            let tag = if d.txt.is_empty() || taken { proj.next_tag() } else { format!("-{}", d.txt) };
-            let id = proj.next_id();
-            proj.stations.push(Station { id, tag: tag.clone(), family: m.family.clone(), head: m.typ.clone(), sym: Some(d.sym), ..Default::default() });
-            if plain_tag(&tag) != d.txt {
-                retag.push((d.page, d.sym, d.anl.clone(), d.ort.clone(), plain_tag(&tag)));
-            }
-            took.push(format!("{tag} {}", m.typ));
-            continue;
-        }
-        // the data already knows the card (same type, bound to no symbol): bind instead of plugging anew
-        let known: Vec<(u32, u16)> = proj.stations.iter().flat_map(|st| st.modules.iter().filter(|p| p.sym.is_none() && p.typ == m.typ).map(move |p| (st.id, p.slot))).collect();
-        if let [(id, slot)] = known[..] {
-            let st = proj.station_mut(id).expect("eben gelesen");
-            if let Some(p) = st.module_at_mut(slot) {
-                p.sym = Some(d.sym);
-                if !d.txt.is_empty() {
-                    p.tag = format!("-{}", d.txt);
-                }
-            }
-            let tag = st.module_tag(slot);
-            if plain_tag(&tag) != d.txt {
-                retag.push((d.page, d.sym, d.anl.clone(), d.ort.clone(), plain_tag(&tag)));
-            }
-            took.push(format!("{tag} {} verbunden", m.typ));
-            continue;
-        }
-        let mut placed: Option<(u32, u16)> = None;
-        let wish = d.txt.rsplit_once('.').and_then(|(st, sl)| Some((proj.stations.iter().find(|s| plain_tag(&s.tag) == st && takes(s, &m))?.id, sl.parse::<u16>().ok()?)));
-        if let Some((id, slot)) = wish {
-            let mut p = proj.clone();
-            if plug(&cat, &mut p, id, &m.typ, Some(slot), "", false).is_ok() {
-                proj = p;
-                placed = Some((id, slot));
-            }
-        }
-        if placed.is_none() {
-            let fit: Vec<u32> = proj.stations.iter().filter(|s| takes(s, &m) && !layout(&cat, s).rio).map(|s| s.id).collect();
-            if let [id] = fit[..] {
-                let mut p = proj.clone();
-                if let Ok((slot, _)) = plug_auto(&cat, &mut p, id, &m.typ) {
-                    proj = p;
-                    placed = Some((id, slot));
-                }
-            }
-        }
-        let Some((id, slot)) = placed else { continue };
-        // the tag from the page, unless it already belongs to another card (inserted template, copy) or
-        // is a "-A1.2" of another PLC: then the PLC's ("-A2.0")
-        let stag = plain_tag(&proj.station(id).expect("eben gesteckt").tag);
-        let taken = proj.stations.iter().any(|s| s.modules.iter().any(|p| !(s.id == id && p.slot == slot) && plain_tag(&s.module_tag(p.slot)) == d.txt));
-        let foreign = auto_tag(&d.txt) && !d.txt.starts_with(&format!("{stag}."));
-        let own = !d.txt.is_empty() && !taken && !foreign;
-        let st = proj.station_mut(id).expect("eben gesteckt");
-        if let Some(p) = st.module_at_mut(slot) {
-            p.sym = Some(d.sym);
-            p.tag = if own { format!("-{}", d.txt) } else { String::new() };
-        }
-        let tag = st.module_tag(slot);
-        if plain_tag(&tag) != d.txt {
-            retag.push((d.page, d.sym, d.anl.clone(), d.ort.clone(), plain_tag(&tag)));
-        }
-        took.push(format!("{tag} {} in {}", m.typ, st.tag));
-    }
-    if took.is_empty() {
-        return took;
-    }
-    w.mark_side();
-    w.kp.as_mut().expect("ensure_kp").plc = proj;
-    let _ = crate::plant::io::save_kp(w);
-    for (page, sym, anl, ort, txt) in retag {
+    set_plc(w, a.proj);
+    for (page, sym, tag) in a.retag {
         let _ = w.session.as_mut().map(|s| s.ensure_loaded(page));
         let (f, _) = parts(w, page, sym);
-        put(w, page, f.get(&Field::Tag).copied(), &full_tag(&anl, &ort, &txt));
+        put(w, page, f.get(&Field::Tag).copied(), &tag);
     }
-    took
+    a.took
 }
 
 // ------------------------------------------------------------------ Right click: plug card, unlink box
