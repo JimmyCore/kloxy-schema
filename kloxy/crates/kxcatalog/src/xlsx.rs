@@ -243,3 +243,53 @@ pub(crate) mod testzip {
         zip(&[("_rels/.rels", root), ("xl/workbook.xml", &book), ("xl/_rels/workbook.xml.rels", rels), ("xl/sharedStrings.xml", &sst), ("xl/worksheets/sheet1.xml", &sheet)])
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::testzip;
+    use crate::import::{guess_header, read_sheets, Table};
+
+    #[test]
+    fn an_excel_workbook_is_read_with_shared_and_inline_strings_numbers_and_gaps() {
+        // row 1 title, row 2 empty (not stored), row 3 header, row 4 data with a skipped column C
+        let data = r#"<row r="1"><c r="A1" t="s"><v>0</v></c></row>
+<row r="3"><c r="A3" t="s"><v>1</v></c><c r="B3" t="s"><v>2</v></c><c r="D3" t="inlineStr"><is><t>Preis</t></is></c></row>
+<row r="4"><c r="A4" t="s"><v>3</v></c><c r="B4" t="str"><v>Magna3 32-80</v></c><c r="D4"><v>1250.5000000000002</v></c><c r="E4" t="b"><v>1</v></c><c r="F4"><v>4</v></c></row>"#;
+        let bytes = testzip::workbook(data, &["Preisliste 2026", "Hersteller", "Typ", "Grundfos &amp; Co"]);
+        let sheets = read_sheets("liste.xlsx", &bytes).unwrap();
+        assert_eq!(sheets.len(), 1);
+        assert_eq!(sheets[0].name, "Preise");
+        let r = &sheets[0].rows;
+        assert_eq!(r.len(), 4);
+        assert_eq!(r[0], vec!["Preisliste 2026"]);
+        assert!(r[1].is_empty());
+        assert_eq!(r[2], vec!["Hersteller", "Typ", "", "Preis"]);
+        assert_eq!(r[3], vec!["Grundfos & Co", "Magna3 32-80", "", "1250.5", "WAHR", "4"]);
+        // the header is found below the title line
+        assert_eq!(guess_header(r), 2);
+        let t = Table::from_rows(r.clone(), 2);
+        assert_eq!((t.headers.len(), t.rows.len(), t.line(0)), (4, 1, 4));
+        // too many rows (also a single one far down) and too wide parts are refused, not cut off
+        let far = testzip::workbook(r#"<row r="1"><c r="A1"><v>1</v></c></row><row r="300000"><c r="A300000"><v>1</v></c></row>"#, &[]);
+        assert!(read_sheets("x.xlsx", &far).unwrap_err().contains("Zeilen"));
+        let many: String = (1..=super::MAX_ROWS + 1).map(|i| format!(r#"<row><c><v>{i}</v></c></row>"#)).collect();
+        assert!(read_sheets("x.xlsx", &testzip::workbook(&many, &[])).unwrap_err().contains("Zeilen"));
+        let wide = testzip::workbook(r#"<row r="1"><c r="A1"><v>1</v></c><c r="XFE1"><v>2</v></c></row>"#, &[]);
+        assert_eq!(read_sheets("x.xlsx", &wide).unwrap()[0].rows[0], vec!["1"]);
+        // not a workbook, old format
+        assert!(read_sheets("x.xlsx", b"nonsense").is_err());
+        assert!(read_sheets("x.xls", b"").unwrap_err().contains(".xlsx"));
+        // CSV: one sheet named after the file, all rows kept for the header choice
+        let csv = read_sheets(
+            "Preise Wilo.csv",
+            "Liste
+
+Hersteller;Typ
+Wilo;Stratos
+"
+            .as_bytes(),
+        )
+        .unwrap();
+        assert_eq!((csv[0].name.as_str(), csv[0].rows.len(), guess_header(&csv[0].rows)), ("Preise Wilo", 4, 2));
+    }
+}

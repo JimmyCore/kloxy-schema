@@ -350,3 +350,16 @@ pub(crate) fn iso_from_unix(secs: i64) -> String {
     let y = if m <= 2 { y + 1 } else { y };
     format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z", rem / 3600, rem % 3600 / 60, rem % 60)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::iso_from_unix;
+
+    #[test]
+    fn iso_time_is_correct() {
+        assert_eq!(iso_from_unix(0), "1970-01-01T00:00:00Z");
+        assert_eq!(iso_from_unix(951_782_400), "2000-02-29T00:00:00Z");
+        assert_eq!(iso_from_unix(1_794_000_000 + 3_661), iso_from_unix(1_794_003_661));
+        assert_eq!(iso_from_unix(1_700_000_000), "2023-11-14T22:13:20Z");
+    }
+}

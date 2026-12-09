@@ -1,24 +1,23 @@
-// Fenster für SPS-E/A und Prinzipschema: Modul, Kanal zuweisen, E/A-Blätter, Excel, Aggregat, Abgleich, Datenpunkt,
-// Katalog und die Medienwahl des Rohr-Werkzeugs. Gelesen wird über `plant/ipc_plant.ts`, geändert nur über Kernbefehle
-// (`execKernel("io.*" | "pr.*", "schlüssel=wert;…")`); Fehler des Kerns stehen im Fenster, nichts ändert sich dann.
+// Windows for PLC I/O and the principle schematic: module, assign channel, I/O sheets, Excel, aggregate, reconciliation,
+// data point, catalog and the medium choice of the pipe tool. Reading goes through `plant/ipc_plant.ts`, changing only
+// through core commands (`execKernel("io.*" | "pr.*", "key=value;…")`); errors of the core show in the window and nothing
+// changes then. The argument strings and validation are in `ioLogic.ts`.
 
 import { save } from "@tauri-apps/plugin-dialog";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { applyPages } from "../commands/open";
 import { execKernel } from "../commands/registry";
 import { core, type CommandOut } from "../ipc";
-import { plant, type AggregateChoice, type AggregateDefaults, type CatalogOverview, type CatStatus, type ControllerInfo, type DpInfo, type IoOverview, type MediumInfo, type Product, type ReconFinding } from "./ipc_plant";
+import { plant, type AggregateChoice, type AggregateDefaults, type CatalogOverview, type ControllerInfo, type DpInfo, type IoOverview, type MediumInfo, type Product, type ReconFinding } from "./ipc_plant";
 import { refreshProject } from "../project/sync";
 import { useUi, view } from "../state";
 import { Modal, PathPick, Row } from "../project/PageDialogs";
 import { closePanel, openPanel } from "../shell/panels/index";
+import { STATUS, aggregateArg, aggregateBlocked, assignArg, channelHint, channelLabel, channelOption, columnBad, controllerOption, countsText, csvName, datapointLine, defaultParams, excelArg, filterProducts, filterTypes, firstBad, firstFreePin, firstSheet, initialChannel, initialPage, mediaGroups, moduleArg, numberBad, paramLabel, paramLine, pickCode, pipeArg, productTypeLabel, productsOf, reconCounts, refPage, sampleBorder, sheetsArg } from "./ioLogic";
 
-// ------------------------------------------------------------------ Bausteine
+// ------------------------------------------------------------------ Building blocks
 
-/** Wert für ein Befehlsargument: `;` trennt die Teile und darf im Wert nicht vorkommen. */
-const val = (s: string) => s.replace(/;/g, ",").trim();
-
-/** Befehl ausführen und danach Navigator, Befunde und E/A-Liste neu laden. */
+/** Runs a command, then reloads navigator, findings and the I/O list. */
 async function run(cmd: string, arg: string): Promise<CommandOut> {
   const r = await execKernel(cmd, arg);
   refreshProject();
@@ -27,14 +26,7 @@ async function run(cmd: string, arg: string): Promise<CommandOut> {
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-/** Gross-/Kleinschreibung, Umlaute und Akzente egal (wie die Katalogsuche im Kern). */
-const fold = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/ß/g, "ss");
-const matches = (query: string, text: string) => {
-  const t = fold(text);
-  return fold(query).split(/\s+/).filter(Boolean).every((w) => t.includes(w));
-};
-
-/** Fenster ohne Hauptaktion (Listen, Abgleich): feste Breite, Inhalt scrollt, unten „Schliessen“. */
+/** Window without a main action (lists, reconciliation): fixed width, content scrolls, "Schliessen" at the bottom. */
 function Win({ title, width = 720, children, footer, onClose = closePanel }: { title: string; width?: number; children: ReactNode; footer?: ReactNode; onClose?: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => ref.current?.focus(), []);
@@ -63,7 +55,7 @@ function Win({ title, width = 720, children, footer, onClose = closePanel }: { t
   );
 }
 
-/** Meldungszeile unter dem Inhalt: Ergebnis des letzten Befehls oder Fehler (feste Höhe, nichts springt). */
+/** Message line under the content: result of the last command or an error (fixed height, nothing jumps). */
 function Status({ message, error }: { message: string; error: string }) {
   return (
     <div style={{ minHeight: 32, padding: "6px var(--form-pad)", borderTop: "1px solid var(--line)", lineHeight: "18px", userSelect: "text", color: error ? "var(--danger)" : "var(--ink-muted)" }}>
@@ -76,19 +68,16 @@ const Section = ({ children }: { children: ReactNode }) => (
   <div style={{ padding: "10px var(--form-pad) 4px", fontSize: 11, fontWeight: 600, color: "var(--ink-muted)" }}>{children}</div>
 );
 
-const STATUS: Record<CatStatus, string> = { draft: "Entwurf", released: "freigegeben", deprecated: "abgekündigt" };
-const FUNCTION: Record<string, string> = { A: "Alarm / Störung", B: "Betriebsmeldung", R: "Rückmeldung", S: "Schaltbefehl", X: "Messwert", Y: "Stellbefehl" };
-
 const goPage = (p: number) => {
   view.sheet?.scrollToPage(p);
   closePanel();
 };
 
-// Vorgaben, die ein Fenster dem nächsten mitgibt (werden beim Öffnen gelesen und gelöscht)
+// presets one window hands to the next (read and cleared on opening)
 let assignPreset: { ctrl: string; pin: string } | null = null;
 let aggregatePreset: string | null = null;
 
-// ------------------------------------------------------------------ Modul (io.module)
+// ------------------------------------------------------------------ Module (io.module)
 
 function ModulePanel() {
   const [ov, setOv] = useState<IoOverview | null>(null);
@@ -125,21 +114,21 @@ function ModulePanel() {
                   aria-label="Neues Muster"
                   onChange={(e) => setEdit({ from: p, to: e.target.value })}
                   onKeyDown={(e) => {
-                    if (e.key === "Enter" && edit.to.trim()) void act(`aktion=aendern;name=${val(p)};neu=${val(edit.to)}`).then((ok) => ok && setEdit(null));
+                    if (e.key === "Enter" && edit.to.trim()) void act(moduleArg("aendern", p, edit.to)).then((ok) => ok && setEdit(null));
                     if (e.key === "Escape") {
                       e.stopPropagation();
                       setEdit(null);
                     }
                   }}
                 />
-                <button type="button" className="sg-btn sg-btn--secondary" disabled={!edit.to.trim()} onClick={() => void act(`aktion=aendern;name=${val(p)};neu=${val(edit.to)}`).then((ok) => ok && setEdit(null))}>Übernehmen</button>
+                <button type="button" className="sg-btn sg-btn--secondary" disabled={!edit.to.trim()} onClick={() => void act(moduleArg("aendern", p, edit.to)).then((ok) => ok && setEdit(null))}>Übernehmen</button>
                 <button type="button" className="sg-btn sg-btn--secondary" onClick={() => setEdit(null)}>Abbrechen</button>
               </div>
             ) : (
               <div key={p} style={{ display: "flex", gap: 8, alignItems: "center", height: 28 }}>
                 <span className="sg-mono" style={{ minWidth: 180 }}>{p}</span>
                 <button type="button" className="sg-btn sg-btn--secondary" onClick={() => setEdit({ from: p, to: p })}>Ändern</button>
-                <button type="button" className="sg-btn sg-btn--secondary" onClick={() => void act(`aktion=entfernen;name=${val(p)}`)}>Entfernen</button>
+                <button type="button" className="sg-btn sg-btn--secondary" onClick={() => void act(moduleArg("entfernen", p))}>Entfernen</button>
               </div>
             ),
           )
@@ -154,10 +143,10 @@ function ModulePanel() {
           aria-label="Neues Muster"
           onChange={(e) => setName(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && name.trim()) void act(`aktion=anlegen;name=${val(name)}`).then((ok) => ok && setName(""));
+            if (e.key === "Enter" && name.trim()) void act(moduleArg("anlegen", name)).then((ok) => ok && setName(""));
           }}
         />
-        <button type="button" className="sg-btn sg-btn--primary" disabled={!name.trim()} onClick={() => void act(`aktion=anlegen;name=${val(name)}`).then((ok) => ok && setName(""))}>Festlegen</button>
+        <button type="button" className="sg-btn sg-btn--primary" disabled={!name.trim()} onClick={() => void act(moduleArg("anlegen", name)).then((ok) => ok && setName(""))}>Festlegen</button>
       </div>
       <Section>Geräte mit Kanal-Anschlüssen (DI, DO, AI, AO)</Section>
       {ov && ov.controllers.length === 0 ? (
@@ -175,10 +164,10 @@ function ModulePanel() {
                   <td className="mono">{c.tag}</td>
                   <td>{c.name}{c.matched && <span className="sg-muted">, Steuergerät</span>}</td>
                   <td className="mono sg-muted">{c.page}</td>
-                  <td className="mono sg-muted">{c.counts.map((k) => `${k.kind} ${k.used}/${k.total}`).join("  ")}</td>
+                  <td className="mono sg-muted">{countsText(c)}</td>
                   <td style={{ textAlign: "right" }}>
                     {!c.matched && (
-                      <button type="button" className="sg-btn sg-btn--secondary" title="Dieses Gerät als Steuergerät festlegen" onClick={(e) => { e.stopPropagation(); void act(`aktion=anlegen;name=${val(c.tag)}`); }}>Festlegen</button>
+                      <button type="button" className="sg-btn sg-btn--secondary" title="Dieses Gerät als Steuergerät festlegen" onClick={(e) => { e.stopPropagation(); void act(moduleArg("anlegen", c.tag)); }}>Festlegen</button>
                     )}
                   </td>
                 </tr>,
@@ -194,7 +183,7 @@ function ModulePanel() {
   );
 }
 
-/** Kanäle eines Steuergeräts: frei oder belegt (mit Gerät). Ein freier Kanal öffnet „Kanal zuweisen“. */
+/** Channels of a controller: free or used (with the device). A free channel opens "Kanal zuweisen". */
 function Channels({ c }: { c: ControllerInfo }) {
   return (
     <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
@@ -204,21 +193,21 @@ function Channels({ c }: { c: ControllerInfo }) {
           type="button"
           className="sg-btn sg-btn--secondary sg-mono"
           style={k.used ? { background: "var(--surface-2)", color: "var(--ink-muted)", cursor: "default" } : undefined}
-          title={k.used ? `belegt${k.device ? `: ${k.device}` : ""}` : "frei: Kanal zuweisen"}
+          title={channelHint(k)}
           onClick={() => {
             if (k.used) return;
             assignPreset = { ctrl: c.tag, pin: k.pin };
             openPanel("io.assign");
           }}
         >
-          {k.pin}{k.used && k.device ? ` ${k.device}` : ""}
+          {channelLabel(k)}
         </button>
       ))}
     </div>
   );
 }
 
-// ------------------------------------------------------------------ Kanal zuweisen (io.assign)
+// ------------------------------------------------------------------ Assign channel (io.assign)
 
 function AssignPanel() {
   const [ov, setOv] = useState<IoOverview | null>(null);
@@ -232,19 +221,18 @@ function AssignPanel() {
     assignPreset = null;
     void plant.ioOverview().then((o) => {
       setOv(o);
-      const first = o.controllers.find((c) => c.matched && c.channels.some((k) => !k.used)) ?? o.controllers.find((c) => c.channels.some((k) => !k.used));
-      const c = (pre && o.controllers.find((x) => x.tag === pre.ctrl)) || first;
-      setCtrl(c?.tag ?? "");
-      setPin(pre?.pin ?? c?.channels.find((k) => !k.used)?.pin ?? "");
+      const start = initialChannel(o.controllers, pre);
+      setCtrl(start.ctrl);
+      setPin(start.pin);
     }).catch((e) => setErr(msg(e)));
   }, []);
   const c = ov?.controllers.find((x) => x.tag === ctrl);
   const pick = (tag: string) => {
     setCtrl(tag);
-    setPin(ov?.controllers.find((x) => x.tag === tag)?.channels.find((k) => !k.used)?.pin ?? "");
+    setPin(firstFreePin(ov?.controllers ?? [], tag));
   };
   const go = async () => {
-    const r = await run("io.assign", `kanal=${val(ctrl)}:${val(pin)};geraet=${val(dev)}${dpin.trim() ? `;anschluss=${val(dpin)}` : ""}`);
+    const r = await run("io.assign", assignArg(ctrl, pin, dev, dpin));
     if (!r.ok) return setErr(r.message);
     closePanel();
   };
@@ -254,14 +242,14 @@ function AssignPanel() {
         <select className="sg-input" value={ctrl} onChange={(e) => pick(e.target.value)} aria-label="Steuergerät">
           {ov?.controllers.length === 0 && <option value="">Keines vorhanden</option>}
           {ov?.controllers.map((x) => (
-            <option key={`${x.page}:${x.tag}`} value={x.tag}>{x.tag}, {x.name} (Blatt {x.page}){x.matched ? "" : ", nicht festgelegt"}</option>
+            <option key={`${x.page}:${x.tag}`} value={x.tag}>{controllerOption(x)}</option>
           ))}
         </select>
       </Row>
       <Row label="Kanal">
         <select className="sg-input" value={pin} onChange={(e) => setPin(e.target.value)} aria-label="Kanal">
           {c?.channels.map((k) => (
-            <option key={k.pin} value={k.pin} disabled={k.used}>{k.pin}{k.used ? `, belegt${k.device ? `: ${k.device}` : ""}` : ""}</option>
+            <option key={k.pin} value={k.pin} disabled={k.used}>{channelOption(k)}</option>
           ))}
         </select>
       </Row>
@@ -271,7 +259,7 @@ function AssignPanel() {
   );
 }
 
-// ------------------------------------------------------------------ E/A-Blätter (io.sheets)
+// ------------------------------------------------------------------ I/O sheets (io.sheets)
 
 function SheetsPanel() {
   const [forms, setForms] = useState<{ name: string; path: string }[]>([]);
@@ -285,14 +273,11 @@ function SheetsPanel() {
       setNext(n);
     }).catch((e) => setErr(msg(e)));
   }, []);
-  const bad = first.trim() !== "" && !/^\d+$/.test(first.trim());
+  const bad = firstBad(first);
   const go = async () => {
-    const parts: string[] = [];
-    if (form) parts.push(`form=${val(form)}`);
-    if (first.trim()) parts.push(`erstes=${first.trim()}`);
-    const r = await run("io.sheets", parts.join(";"));
+    const r = await run("io.sheets", sheetsArg(form, first));
     if (!r.ok) return setErr(r.message);
-    applyPages(await core.workspace(), first.trim() ? parseInt(first, 10) : next);
+    applyPages(await core.workspace(), firstSheet(first, next));
     closePanel();
   };
   return (
@@ -318,9 +303,9 @@ function ExcelPanel() {
   const pick = async () => {
     let def = "E-A-Liste.csv";
     try {
-      def = (await core.outputName(0, "csv")).replace(/\.[^.\\/]+$/, "") + "_E-A-Liste.csv";
+      def = csvName(await core.outputName(0, "csv"));
     } catch {
-      /* Vorschlag ist nur eine Hilfe */
+      /* the suggestion is only a help */
     }
     try {
       const p = await save({ title: "E/A-Liste speichern", defaultPath: def, filters: [{ name: "CSV (Excel)", extensions: ["csv"] }] });
@@ -330,7 +315,7 @@ function ExcelPanel() {
     }
   };
   const go = async () => {
-    const r = await run("io.excel", path ? `pfad=${path.replace(/;/g, ",")}` : "");
+    const r = await run("io.excel", excelArg(path));
     if (!r.ok) return setErr(r.message);
     closePanel();
   };
@@ -341,7 +326,7 @@ function ExcelPanel() {
   );
 }
 
-// ------------------------------------------------------------------ Aggregat (pr.aggregate)
+// ------------------------------------------------------------------ Aggregate (pr.aggregate)
 
 function AggregatePanel() {
   const pages = useUi((s) => s.pages);
@@ -353,7 +338,7 @@ function AggregatePanel() {
   const [code, setCode] = useState("");
   const [name, setName] = useState("");
   const nameSet = useRef(false);
-  const [page, setPage] = useState(() => (prPages.some((p) => p.num === cur) ? String(cur) : ""));
+  const [page, setPage] = useState(() => initialPage(prPages, cur));
   const [column, setColumn] = useState("1");
   const [anl, setAnl] = useState("");
   const [num, setNum] = useState("");
@@ -368,17 +353,17 @@ function AggregatePanel() {
     void plant.choices().then((c) => {
       setChoices(c.choices);
       setFromCat(c.from_catalog);
-      setCode((pre && c.choices.find((x) => x.code === pre)?.code) || c.choices[0]?.code || "");
+      setCode(pickCode(c.choices, pre));
     }).catch((e) => setErr(msg(e)));
     void plant.catalog().then((c: CatalogOverview) => setProducts(c.products)).catch(() => undefined);
   }, []);
   const choice = choices.find((c) => c.code === code);
-  const refPage = page ? parseInt(page, 10) : pages.some((p) => p.num === cur) ? cur : (pages[0]?.num ?? 0);
-  // Vorschlag: Anlage und nächste freie Nummer hängen am Blatt und am Typ
+  const ref = refPage(page, pages, cur);
+  // proposal: plant and next free number depend on the sheet and the type
   useEffect(() => {
     if (!choice) return;
     let alive = true;
-    void plant.defaults(refPage, choice.code, choice.name).then((d) => {
+    void plant.defaults(ref, choice.code, choice.name).then((d) => {
       if (!alive) return;
       setDef(d);
       if (d) {
@@ -389,27 +374,19 @@ function AggregatePanel() {
     return () => {
       alive = false;
     };
-  }, [choice, refPage, numSet]);
+  }, [choice, ref, numSet]);
   useEffect(() => {
     if (!choice) return;
     if (!nameSet.current) setName(choice.name);
-    setParams(Object.fromEntries(choice.params.map((p) => [p.key, p.default ?? ""])));
+    setParams(defaultParams(choice));
     setProduct("");
   }, [choice]);
-  const mine = products.filter((p) => choice?.type_id && p.aggregate_type === choice.type_id);
-  const col = parseInt(column, 10);
-  const colBad = !!page && (isNaN(col) || col < 1 || (def ? col > def.columns : false));
-  const numBad = num.trim() !== "" && !/^\d{1,4}$/.test(num.trim());
+  const mine = productsOf(products, choice);
+  const colIsBad = columnBad(page, column, def ? def.columns : null);
+  const numIsBad = numberBad(num);
   const go = async () => {
     if (!choice) return;
-    const parts = [`typ=${val(choice.type_id ?? choice.code)}`];
-    if (name.trim()) parts.push(`name=${val(name)}`);
-    if (!page && anl.trim()) parts.push(`anlage=${val(anl)}`);
-    if (numSet && num.trim()) parts.push(`nummer=${num.trim()}`);
-    for (const p of choice.params) if ((params[p.key] ?? "").trim()) parts.push(`param.${p.key}=${val(params[p.key])}`);
-    if (product) parts.push(`produkt=${val(product)}`);
-    if (page) parts.push(`blatt=${page}`, `spalte=${col}`);
-    const r = await run("pr.aggregate", parts.join(";"));
+    const r = await run("pr.aggregate", aggregateArg({ choice, name, page, column, anl, num, numSet, params, product }));
     if (!r.ok) return setErr(r.message);
     closePanel();
   };
@@ -419,7 +396,7 @@ function AggregatePanel() {
       hint={fromCat ? "Typ und Parameter kommen aus dem Katalog. Mit Blatt steht der Spaltentitel auf dem Prinzip-Blatt; ohne Blatt ändert sich nur das Anlagenmodell." : "Kein Katalog gefunden: es gilt die eingebaute Typliste (ohne Parameter und Produkte). Der Katalog legt Parameter, Datenpunkte und Produkte fest."}
       action={() => void go()}
       actionLabel="Anlegen"
-      disabled={!choice || !def || colBad || numBad || (!page && !anl.trim())}
+      disabled={aggregateBlocked({ hasChoice: !!choice, def, colBad: colIsBad, numBad: numIsBad, page, anl })}
       error={err}
       onClose={closePanel}
     >
@@ -443,7 +420,7 @@ function AggregatePanel() {
       <Row label="Anlage"><input className="sg-input sg-mono" value={anl} disabled={!!page} title={page ? "Die Anlage ist die des Blatts" : undefined} onChange={(e) => setAnl(e.target.value)} aria-label="Anlage" /></Row>
       <Row label="Nummer"><input className="sg-input sg-mono" value={num} placeholder="nächste freie" onChange={(e) => { setNum(e.target.value); setNumSet(true); }} aria-label="Nummer" /></Row>
       {choice?.params.map((p) => (
-        <Row key={p.key} label={p.unit ? `${p.label} (${p.unit})` : p.label}>
+        <Row key={p.key} label={paramLabel(p)}>
           {p.choices && p.choices.length > 0 ? (
             <select className="sg-input" value={params[p.key] ?? ""} onChange={(e) => setParams({ ...params, [p.key]: e.target.value })} aria-label={p.label}>
               {!p.default && <option value="">–</option>}
@@ -470,7 +447,7 @@ function AggregatePanel() {
   );
 }
 
-// ------------------------------------------------------------------ Abgleich (pr.reconcile)
+// ------------------------------------------------------------------ Reconciliation (pr.reconcile)
 
 function ReconcilePanel() {
   const [list, setList] = useState<ReconFinding[] | null>(null);
@@ -496,14 +473,14 @@ function ReconcilePanel() {
       setBusy(false);
     }
   };
-  const warn = list?.filter((f) => f.severity === "warnung").length ?? 0;
+  const counts = list ? reconCounts(list) : null;
   return (
     <Win
       title="Abgleich Prinzip ↔ Stromlauf ↔ Katalog"
       width={780}
       footer={
         <>
-          <span className="sg-muted" style={{ marginRight: "auto" }}>{list ? `${warn} Warnungen, ${list.length - warn} Hinweise` : "Prüft …"}</span>
+          <span className="sg-muted" style={{ marginRight: "auto" }}>{counts ? `${counts.warn} Warnungen, ${counts.notes} Hinweise` : "Prüft …"}</span>
           <button type="button" className="sg-btn sg-btn--secondary" disabled={busy} onClick={() => void load()}>Neu prüfen</button>
           <button type="button" className="sg-btn sg-btn--secondary" disabled={busy} title="Alle Spaltentitel, die das Modell nicht kennt, ins Modell übernehmen" onClick={() => void act("aktion=alle_uebernehmen")}>Alle Titel übernehmen</button>
         </>
@@ -539,7 +516,7 @@ function ReconcilePanel() {
   );
 }
 
-// ------------------------------------------------------------------ Datenpunkt (pr.datapoint)
+// ------------------------------------------------------------------ Data point (pr.datapoint)
 
 function DatapointPanel() {
   const [info, setInfo] = useState<DpInfo | null>(null);
@@ -589,7 +566,7 @@ function DatapointPanel() {
   );
 }
 
-// ------------------------------------------------------------------ Katalog (pr.catalog)
+// ------------------------------------------------------------------ Catalog (pr.catalog)
 
 function CatalogPanel() {
   const [cat, setCat] = useState<CatalogOverview | null>(null);
@@ -606,9 +583,8 @@ function CatalogPanel() {
     setMessage(r.ok ? r.message : "");
     load();
   };
-  const types = useMemo(() => (cat?.types ?? []).filter((t) => matches(q, `${t.code} ${t.name} ${t.category ?? ""} ${t.trades.join(" ")} ${t.note ?? ""} ${t.params.map((p) => p.label).join(" ")} ${t.datapoints.map((d) => d.text).join(" ")}`)), [cat, q]);
-  const products = useMemo(() => (cat?.products ?? []).filter((p) => matches(q, `${p.maker} ${p.typ} ${p.article_no ?? ""} ${p.supplier ?? ""} ${p.etim ?? ""} ${p.aggregate_type}`)), [cat, q]);
-  const typeOf = (id: string) => cat?.types.find((t) => t.id === id);
+  const types = useMemo(() => filterTypes(cat?.types ?? [], q), [cat, q]);
+  const products = useMemo(() => filterProducts(cat?.products ?? [], q), [cat, q]);
   const empty = !!cat && cat.types.length === 0 && cat.products.length === 0;
   return (
     <Win
@@ -657,7 +633,7 @@ function CatalogPanel() {
                         <div style={{ marginBottom: 6 }}>
                           <b>Parameter</b>
                           {t.params.map((p) => (
-                            <div key={p.key} className="sg-muted">{p.label}{p.unit ? ` (${p.unit})` : ""}: {p.choices && p.choices.length ? p.choices.join(", ") : "freie Eingabe"}{p.default ? `, Vorgabe ${p.default}` : ""}</div>
+                            <div key={p.key} className="sg-muted">{paramLine(p)}</div>
                           ))}
                         </div>
                       )}
@@ -665,7 +641,7 @@ function CatalogPanel() {
                         <div style={{ marginBottom: 6 }}>
                           <b>Soll-Datenpunkte</b>
                           {t.datapoints.map((d, i) => (
-                            <div key={i} className="sg-muted"><span className="sg-mono">{d.function} {d.channel}</span>, {FUNCTION[d.function]}: {d.text}{d.required ? ", erforderlich" : ""}</div>
+                            <div key={i} className="sg-muted"><span className="sg-mono">{d.function} {d.channel}</span>, {datapointLine(d)}</div>
                           ))}
                         </div>
                       )}
@@ -687,7 +663,7 @@ function CatalogPanel() {
             {products.map((p) => (
               <tr key={p.id}>
                 <td>{p.maker}</td><td>{p.typ}</td><td className="mono sg-muted">{p.article_no}</td>
-                <td className="sg-muted">{typeOf(p.aggregate_type) ? `${typeOf(p.aggregate_type)!.code} ${typeOf(p.aggregate_type)!.name}` : p.aggregate_type}</td>
+                <td className="sg-muted">{productTypeLabel(p, cat?.types ?? [])}</td>
                 <td className="sg-muted">{STATUS[p.status]}</td>
               </tr>
             ))}
@@ -700,7 +676,7 @@ function CatalogPanel() {
   );
 }
 
-// ------------------------------------------------------------------ Rohr (pr.pipe): Medium wählen
+// ------------------------------------------------------------------ Pipe (pr.pipe): choose a medium
 
 function PipePanel() {
   const [media, setMedia] = useState<MediumInfo[] | null>(null);
@@ -712,15 +688,12 @@ function PipePanel() {
     void plant.media().then(setMedia).catch((e) => setErr(msg(e)));
   }, []);
   const go = async (name = pick) => {
-    const parts = [`medium=${val(name)}`];
-    if (name && arrow) parts.push(`pfeil=${arrow}`);
-    if (name && label) parts.push("kuerzel=ja");
-    const r = await execKernel("pr.pipe", parts.join(";"));
+    const r = await execKernel("pr.pipe", pipeArg(name, arrow, label));
     if (!r.ok) return setErr(r.message);
     closePanel();
   };
-  const groups = [...new Set((media ?? []).map((m) => m.group))];
-  const sample = (m: MediumInfo) => <span style={{ width: 28, flex: "none", borderTop: `${Math.max(2, Math.min(4, m.size))}px ${m.dash && m.dash !== "solid" ? "dashed" : "solid"} ${m.color}` }} aria-hidden />;
+  const groups = mediaGroups(media ?? []);
+  const sample = (m: MediumInfo) => <span style={{ width: 28, flex: "none", borderTop: sampleBorder(m) }} aria-hidden />;
   return (
     <Modal title="Rohr zeichnen" hint="Medium wählen, dann Anfang und Ende klicken (Esc beendet)." action={() => void go()} actionLabel="Starten" error={err} onClose={closePanel}>
       <div style={{ maxHeight: 280, overflow: "auto" }}>
@@ -750,7 +723,7 @@ function PipePanel() {
   );
 }
 
-// ------------------------------------------------------------------ Eintrag in die Fenstertabelle
+// ------------------------------------------------------------------ Entry in the window table
 
 export const IO_PRINCIPLE_PANELS = {
   "io.module": ModulePanel,
