@@ -17,7 +17,6 @@ use crate::geom::P;
 use kxewf::doc::Doc;
 use kxewf::library::SymbolFile;
 use kxewf::session::Session;
-use kxmodel::edit::Edit;
 use kxmodel::Role;
 use serde::{Deserialize, Serialize};
 
@@ -244,14 +243,8 @@ pub fn place_cable(s: &mut Session, page: i64, cores: &[P], first: &SymbolFile, 
 /// starts its own strip with terminal 1 (tags by path: one strip per path like `-260X1` in the reference project).
 pub fn place(s: &mut Session, page: i64, pl: &Plan, names: &[String], y: &FieldSyms, auto_dots: bool, new_strip: bool) -> Placed {
     let from = s.next_id(page);
-    // with dots the wires are conductors that set their junctions; without, plain lines
-    for (a, b) in &pl.wires {
-        if auto_dots {
-            let _ = crate::ops::apply(s, page, |sheet| Edit::AddWire { sheet, from: *a, to: *b, stroke: None });
-        } else {
-            s.add_line(page, *a, *b, &kxewf::session::default_line_style());
-        }
-    }
+    // with dots the junctions are set once after the last wire; without, none
+    crate::ops::add_wires(s, page, &pl.wires, None, auto_dots);
     let dev_range = s.place_symbol(page, y.device, pl.device, None);
     let master = place_cable(s, page, &pl.cores, y.cab_first, y.cab_next);
     let mut out = Placed::default();

@@ -316,7 +316,7 @@ fn ports_of(id: &str) -> Vec<[f64; 2]> {
 /// `plant` for the plant `anlage` (next free numbers) with their catalog type, a text group (template
 /// `tpl`) and data point marks. On an error nothing in `plant` changes; the sheet may hold what was
 /// drawn until then (the caller takes the undo point before and takes it back on an error).
-// Mehrere Argumente: öffentliche Schnittstelle (kxcore ruft sie so auf); jedes ist ein eigener Kontext (Blatt, Anlage, Katalog ...).
+// Many arguments: public interface (kxcore calls it this way); each is a context of its own (sheet, plant, catalog ...).
 #[allow(clippy::too_many_arguments)]
 pub fn place(
     s: &mut Session,

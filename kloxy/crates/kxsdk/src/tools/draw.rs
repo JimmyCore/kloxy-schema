@@ -68,13 +68,9 @@ pub(super) fn draw_wire(ctx: &mut ToolCtx, a: args::DrawWire) -> ToolResult {
         ctx.within_paper(p[0], p[1])?;
     }
     let s = ctx.session.as_mut().ok_or("Kein Dokument geöffnet")?;
-    let mut n = 0;
-    for w in pts.windows(2) {
-        if w[0] != w[1] {
-            s.add_line(page, w[0], w[1], &default_line_style());
-            n += 1;
-        }
-    }
+    let pieces: Vec<(kxmodel::P, kxmodel::P)> = pts.windows(2).filter(|w| w[0] != w[1]).map(|w| (w[0], w[1])).collect();
+    let n = pieces.len();
+    crate::ops::add_wires(s, page, &pieces, None, false);
     ctx.changed = true;
     Ok((json!({"segments": n}), format!("Leitung gezeichnet ({n} Segmente)")))
 }

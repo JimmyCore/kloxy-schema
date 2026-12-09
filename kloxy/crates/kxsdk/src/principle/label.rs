@@ -336,7 +336,7 @@ pub fn native_layout(s: &Session, page: i64, sym: kxmodel::PlacementId, fields: 
     let Some((_, rect)) = symb_geometry(s, page, sym) else { return vec![] };
     let has = |k: &str| fields.iter().any(|f| f.0 == k);
     let text = |k: &str| fields.iter().find(|f| f.0 == k).map(|f| f.1.clone()).unwrap_or_default();
-    // ein Kennzeichen, das schon dasteht
+    // a tag that is already there
     let ken_rect = s.model(page).and_then(|m| m.texts_of(sym).find(|t| t.field == kxmodel::Field::Tag).and_then(|t| s.ewf(page)?.rect(t.id)));
     let mut out = Vec::new();
     let mut rows: Vec<Vec<&'static str>> = Vec::new();
@@ -508,7 +508,7 @@ pub fn follow(s: &mut Session, labels: &mut [PrincipleLabel], tpls: &[PrincipleT
     let mut rep = FollowReport::default();
     for label in labels.iter_mut() {
         if label.native {
-            // die Felder des Teilsymbols folgen von selbst (Kennzeichen, Lage); nur die Lage rückt dem Kennzeichen nach
+            // the fields of the part symbol follow by themselves (tag, position); only the position has to follow the tag
             if align_native_row(s, label.page, label.sym) {
                 rep.changed += 1;
             }

@@ -127,7 +127,7 @@ pub fn connect(s: &mut Session, page: i64, from: &str, to: &str, style: &kxewf::
     let m = s.model(page).ok_or("Blatt nicht gefunden")?;
     let rails = s.doc(page).map(crate::wiring::kits::rails_of).unwrap_or_default();
     let (ea, ec) = (named(s, page, &m, &rails, from)?, named(s, page, &m, &rails, to)?);
-    // (Anschluss, Ziele, Ziel steht vorne?)
+    // (pin, targets, target listed first?)
     let (pins, targets, flipped): (Vec<PinAt>, Vec<Target>, bool) = match (ea, ec) {
         (Named::Pins(a), Named::Pins(c)) => (a, c.into_iter().map(|p| Target { at: p.at, name: p.name, pin: Some(p.id), net: m.net_of(p.id), junction: false }).collect(), false),
         (Named::Pins(a), Named::Rail(r)) => {
@@ -140,7 +140,7 @@ pub fn connect(s: &mut Session, page: i64, from: &str, to: &str, style: &kxewf::
         }
         (Named::Rail(_), Named::Rail(_)) => return Err("Zwei Schienen verbindet connect nicht; nenne mindestens einen Anschluss.".into()),
     };
-    // die nächsten Paare zuerst (Klemmen oben/unten, Abgriffe neben dem Anschluss)
+    // the nearest pairs first (terminals above/below, taps beside the pin)
     let mut pairs: Vec<(&PinAt, &Target)> = pins.iter().flat_map(|a| targets.iter().map(move |t| (a, t))).collect();
     pairs.sort_by(|p, q| dist(p.0.at, p.1.at).total_cmp(&dist(q.0.at, q.1.at)));
     let (a0, c0) = *pairs.first().ok_or("Kein Anschluss")?;
@@ -153,14 +153,14 @@ pub fn connect(s: &mut Session, page: i64, from: &str, to: &str, style: &kxewf::
         let (f, t) = names(a0, c0);
         return Err(format!("{f} und {t} sind schon verbunden"));
     }
-    // was der neue Leiter danach verbinden darf: die Anschlüsse beider Netze
+    // what the new conductor may connect afterwards: the pins of both nets
     let pins_of = |n: Option<usize>, own: Option<ElementId>| n.and_then(|n| m.nets.get(n)).map(|n| n.pins.clone()).unwrap_or_else(|| own.into_iter().collect());
     let frames: Vec<[f64; 4]> = m.devices.iter().filter_map(|d| d.frame).collect();
     let wires: Vec<(P, P)> = m.wires.iter().map(|w| (w.a, w.b)).collect();
     let h = &m.header;
     let bounds = if h.has_frame() { Some([h.frame[0], h.frame[1], h.frame[0] + h.frame[2], h.frame[1] + h.frame[3]]) } else { h.page_area() };
-    // erst alle Paare durchrechnen, dann der Weg mit den wenigsten Knicken zuerst, bei Gleichstand der kürzere (ein
-    // Abgriff ein Raster neben dem Anschluss kann den Bogen um das eigene Gerät sparen)
+    // route all pairs first, then try the path with the fewest bends first, the shorter one on a tie (a tap one grid
+    // step beside the pin can save the detour round the own device)
     let mut routed: Vec<(&PinAt, &Target, Vec<ElementId>, Vec<P>)> = Vec::new();
     for (a, c) in pairs {
         let mut allowed = pins_of(m.net_of(a.id), Some(a.id));
@@ -180,18 +180,14 @@ pub fn connect(s: &mut Session, page: i64, from: &str, to: &str, style: &kxewf::
     routed.sort_by(|p, q| p.3.len().cmp(&q.3.len()).then(length(&p.3).total_cmp(&length(&q.3))));
     for (a, c, allowed, path) in routed {
         let tx = s.begin();
-        let mut ids = Vec::new();
-        for w in path.windows(2) {
-            if let Some(id) = s.add_line(page, w[0], w[1], style) {
-                ids.push(id);
-            }
-        }
+        let pieces: Vec<(P, P)> = path.windows(2).map(|w| (w[0], w[1])).collect();
+        let mut ids = crate::ops::add_wires(s, page, &pieces, Some(style), false);
         if c.junction {
             if let Ok(dot) = crate::ops::apply(s, page, |sheet| Edit::AddJunction { sheet, at: c.at }) {
                 ids.extend(dot.new);
             }
         }
-        // am Modell prüfen: der Leiter beginnt am Anschluss, endet am Ziel, und sein Netz hat nur die erlaubten Anschlüsse
+        // check on the model: the conductor starts at the pin, ends at the target, and its net has only the allowed pins
         let after = s.model(page).ok_or("Blatt nicht gefunden")?;
         let ok = ids.first().and_then(|w| after.conductor_of(*w)).is_some_and(|k| {
             let ends = [k.a, k.b];
@@ -226,7 +222,7 @@ fn taps(m: &Sheet, pins: &[PinAt], r: &crate::wiring::kits::Rail, grid: f64) -> 
             }
             let Some(w) = rail_wire(x) else { continue };
             let at = [x, r.y];
-            // am Ende der Schiene oder auf einem Punkt braucht es keinen neuen
+            // at the end of the rail or on a junction no new one is needed
             let end = m.wires.iter().any(|w| same(w.a, at) || same(w.b, at));
             let dot = m.junctions.iter().any(|j| same(j.at, at));
             out.push(Target { at, name: r.name.trim().to_string(), pin: None, net: m.net_of(w.id), junction: !end && !dot });
