@@ -212,7 +212,7 @@ pub async fn rev_start(core: State<'_, CoreHandle>) -> Result<Out<RevOut>, Strin
 
 #[tauri::command]
 pub async fn rev_new(core: State<'_, CoreHandle>, title: String, date: Option<String>, author: Option<String>) -> Result<Out<RevOut>, String> {
-    core.call_r(move |c| rev(c, |c| c.rev_new(&title, date.as_deref(), author.as_deref()))).await
+    core.call_r(move |c| rev(c, |c| c.doc.rev_new(&title, date.as_deref(), author.as_deref()))).await
 }
 
 #[tauri::command]
@@ -222,17 +222,17 @@ pub async fn rev_recover(core: State<'_, CoreHandle>) -> Result<Out<RevOut>, Str
 
 #[tauri::command]
 pub async fn rev_reopen(core: State<'_, CoreHandle>) -> Result<Out<RevOut>, String> {
-    core.call_r(|c| rev(c, |c| c.rev_reopen())).await
+    core.call_r(|c| rev(c, |c| c.doc.rev_reopen())).await
 }
 
 #[tauri::command]
 pub async fn rev_advance(core: State<'_, CoreHandle>) -> Result<Out<RevOut>, String> {
-    core.call_r(|c| rev(c, |c| c.rev_advance())).await
+    core.call_r(|c| rev(c, |c| c.doc.rev_advance())).await
 }
 
 #[tauri::command]
 pub async fn rev_refresh(core: State<'_, CoreHandle>) -> Result<Out<RevOut>, String> {
-    core.call_r(|c| rev(c, |c| c.rev_refresh())).await
+    core.call_r(|c| rev(c, |c| c.doc.rev_refresh())).await
 }
 
 #[tauri::command]
@@ -247,7 +247,7 @@ pub async fn rev_write_fields(core: State<'_, CoreHandle>, include_open: bool) -
 
 #[tauri::command]
 pub async fn rev_add_manual(core: State<'_, CoreHandle>, page: i64, text: String) -> Result<Out<RevOut>, String> {
-    core.call_r(move |c| rev(c, |c| c.rev_add_manual(page, &text, None))).await
+    core.call_r(move |c| rev(c, |c| c.doc.rev_add_manual(page, &text, None))).await
 }
 
 #[tauri::command]
@@ -257,7 +257,7 @@ pub async fn rev_edit(core: State<'_, CoreHandle>, id: String, edit: RevEdit) ->
 
 #[tauri::command]
 pub async fn rev_settings_set(core: State<'_, CoreHandle>, settings: RevSettings) -> Result<Out<RevOut>, String> {
-    core.call_r(move |c| rev(c, |c| c.rev_settings_set(settings))).await
+    core.call_r(move |c| rev(c, |c| c.doc.rev_settings_set(settings))).await
 }
 
 // ---------------------------------------------------------------- lists
@@ -325,7 +325,7 @@ pub struct ListSetOut {
 #[tauri::command]
 pub async fn list_set(core: State<'_, CoreHandle>, field: ListField, syms: Vec<kxmodel::PlacementId>, value: String) -> Result<Out<ListSetOut>, String> {
     core.call_r(move |c| -> Result<Out<ListSetOut>, String> {
-        let message = c.list_set(field, &syms, &value)?;
+        let message = c.doc.list_set(field, &syms, &value)?;
         Ok(stamp(c, ListSetOut { message, changed: c.doc.page_nums() }))
     })
     .await

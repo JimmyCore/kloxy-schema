@@ -115,7 +115,7 @@ impl Workspace {
         };
         let r = self.page_op(msg, move |s| s.copy_pages(&m2, &sw).map(|_| ()))?;
         // tags by path (if switched on): the copies get their own
-        if self.apply_tag_rule().is_some() {
+        if self.doc.apply_tag_rule().is_some() {
             self.doc.touch_all();
         }
         for (o, n) in &map {
@@ -135,11 +135,6 @@ impl Workspace {
         }
         Ok(r)
     }
-
-    /// Pages of another schematic (number, title) for "Blatt einsetzen".
-    pub fn pages_of(path: &Path) -> Result<Vec<(i64, String)>, String> {
-        Session::open(path).map(|s| s.page_list().into_iter().map(|p| (p.0, p.1)).collect()).map_err(|e| format!("{}: {e}", path.display()))
-    }
 }
 
 impl Document {
@@ -156,6 +151,11 @@ impl Document {
     /// Plants of the schematic by page titles: code, name, pages.
     pub fn plants_by_title(&self) -> Vec<(String, String, Vec<i64>)> {
         plants_of(&self.session.as_ref().map(|s| s.page_list()).unwrap_or_default())
+    }
+
+    /// Pages of another schematic (number, title) for "Blatt einsetzen".
+    pub fn pages_of(path: &Path) -> Result<Vec<(i64, String)>, String> {
+        Session::open(path).map(|s| s.page_list().into_iter().map(|p| (p.0, p.1)).collect()).map_err(|e| format!("{}: {e}", path.display()))
     }
 }
 

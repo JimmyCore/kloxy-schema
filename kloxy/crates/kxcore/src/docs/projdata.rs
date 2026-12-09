@@ -417,7 +417,7 @@ impl Workspace {
                 }
             }
             if (self.doc.tag_rule_on(), self.doc.tag_options()) != rule_before {
-                if let Some(rep) = self.apply_tag_rule() {
+                if let Some(rep) = self.doc.apply_tag_rule() {
                     renamed = rep.renamed.len();
                 }
                 self.doc.touch_all();

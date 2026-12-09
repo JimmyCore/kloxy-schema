@@ -35,29 +35,13 @@ pub struct StructOut {
 }
 
 impl Workspace {
-    fn guard(&self) -> Result<(), String> {
-        if self.doc.session.is_none() {
-            return Err("Kein Schema geöffnet.".into());
-        }
-        self.doc.proposal.guard()?;
-        Ok(())
-    }
-
-    fn guard_project(&self) -> Result<(), String> {
-        self.guard()?;
-        if self.doc.session.as_ref().and_then(|s| s.project()).is_none() {
-            return Err("Anlagen und Orte gibt es nur in Projekten (.ewf), nicht im Einzelblatt.".into());
-        }
-        Ok(())
-    }
-
     fn done_out(&self, message: impl Into<String>, pages: Vec<i64>, changed: Vec<i64>) -> StructOut {
         StructOut { message: message.into(), pages, changed, info: self.info() }
     }
 
     /// Creates the pages of a new plant (one undo step). The plant name goes into the plant model.
     pub fn plant_new(&mut self, p: PlantNew) -> Result<StructOut, String> {
-        self.guard_project()?;
+        self.doc.guard_project()?;
         let p = st::check_plant_new(&p)?;
         self.doc.checkpoint();
         match self.doc.session.as_mut().expect("guard_project checked the project").create_plant(&p.anl, &p.ort, p.first, &p.titles, &p.form) {
@@ -88,7 +72,7 @@ impl Workspace {
 
     /// Changes `=plant` and/or `+place` for the pages `from..=to`; the tags of the devices on them follow.
     pub fn plant_change(&mut self, from: i64, to: i64, anl: Option<String>, ort: Option<String>) -> Result<StructOut, String> {
-        self.guard_project()?;
+        self.doc.guard_project()?;
         let s = self.doc.session.as_ref().expect("guard_project checked the project");
         let c = st::check_plant_change(s, from, to, anl.as_deref(), ort.as_deref())?;
         let before = st::settings_of(s, &c.targets);
@@ -116,7 +100,7 @@ impl Workspace {
 
     /// Sets the levels: empty values remove the entry. Plant model, no undo step.
     pub fn levels_set(&mut self, plants: &[PlantLevel], places: &[PlaceLevel]) -> Result<String, String> {
-        self.guard()?;
+        self.doc.guard()?;
         st::check_levels(plants, places)?;
         let Some(kp) = self.doc.ensure_kp() else { return Err("Kein Schema geöffnet.".into()) };
         if !st::set_levels(kp, plants, places) {
@@ -130,7 +114,7 @@ impl Workspace {
     /// Changes title, `=plant`, `+place` and index of a page (one undo step). If plant or place change, the tags of
     /// the devices on the page follow.
     pub fn page_props_set(&mut self, num: i64, patch: &PagePatch) -> Result<StructOut, String> {
-        self.guard_project()?;
+        self.doc.guard_project()?;
         let cur = self.doc.page_props(num).ok_or_else(|| format!("Blatt {num} gibt es nicht."))?;
         let c = st::plan_props(&cur, patch)?;
         if c.is_empty() {
@@ -152,7 +136,7 @@ impl Workspace {
 
     /// Chooses the page kind: `auto`, `elektro` or `prinzip`. Kept in the plant model, no undo step.
     pub fn sheet_kind_set(&mut self, num: i64, kind: &str) -> Result<StructOut, String> {
-        self.guard()?;
+        self.doc.guard()?;
         let k = st::parse_kind(kind)?;
         if self.doc.session.as_ref().and_then(|s| s.doc(num)).is_none() {
             return Err(format!("Blatt {num} gibt es nicht."));
@@ -235,6 +219,22 @@ impl Document {
     pub fn structure_info(&self) -> StructureInfo {
         let (forms, default_form) = if self.session.is_some() { (crate::plant::pages::forms(), self.default_form_path()) } else { (vec![], String::new()) };
         st::structure_info(self.session.as_ref(), self.kp.as_ref(), forms, default_form)
+    }
+
+    fn guard(&self) -> Result<(), String> {
+        if self.session.is_none() {
+            return Err("Kein Schema geöffnet.".into());
+        }
+        self.proposal.guard()?;
+        Ok(())
+    }
+
+    fn guard_project(&self) -> Result<(), String> {
+        self.guard()?;
+        if self.session.as_ref().and_then(|s| s.project()).is_none() {
+            return Err("Anlagen und Orte gibt es nur in Projekten (.ewf), nicht im Einzelblatt.".into());
+        }
+        Ok(())
     }
 }
 

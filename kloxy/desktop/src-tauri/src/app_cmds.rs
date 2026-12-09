@@ -159,7 +159,7 @@ pub async fn page_insert(core: State<'_, CoreHandle>, num: i64, src: String, src
 /// Pages of another schematic (for inserting).
 #[tauri::command]
 pub async fn pages_of(path: String) -> Result<Vec<(i64, String)>, String> {
-    kxcore::Workspace::pages_of(std::path::Path::new(&path))
+    kxcore::workspace::Document::pages_of(std::path::Path::new(&path))
 }
 
 /// Creates and opens a new project. With unsaved changes it does not switch.
