@@ -230,12 +230,12 @@ impl Document {
         if let Some(f) = CompanyProfile::load(&company_dir()).and_then(|p| p.form).filter(|f| f.is_file()) {
             return f.display().to_string();
         }
-        let forms = self.forms();
+        let forms = crate::plant::pages::forms();
         forms.iter().find(|f| f.name.ends_with(".ewp")).or_else(|| forms.first()).map(|f| f.path.clone()).unwrap_or_default()
     }
 
     pub fn structure_info(&self) -> StructureInfo {
-        let (forms, default_form) = if self.session.is_some() { (self.forms(), self.default_form_path()) } else { (vec![], String::new()) };
+        let (forms, default_form) = if self.session.is_some() { (crate::plant::pages::forms(), self.default_form_path()) } else { (vec![], String::new()) };
         st::structure_info(self.session.as_ref(), self.kp.as_ref(), forms, default_form)
     }
 }

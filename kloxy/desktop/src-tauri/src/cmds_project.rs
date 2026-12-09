@@ -54,12 +54,12 @@ pub async fn company_info(core: State<'_, CoreHandle>, dir: Option<String>) -> R
 
 #[tauri::command]
 pub async fn company_save(core: State<'_, CoreHandle>, profile: CompanyProfile, dir: Option<String>) -> Result<(), String> {
-    core.call_r(move |c| c.doc.company_save(&profile, dir_of(&dir).as_deref())).await
+    core.call_r(move |_| kxcore::projdata::company_save(&profile, dir_of(&dir).as_deref())).await
 }
 
 #[tauri::command]
 pub async fn company_set_logo(core: State<'_, CoreHandle>, png: String, dir: Option<String>) -> Result<String, String> {
-    core.call_r(move |c| c.doc.company_set_logo(Path::new(&png), dir_of(&dir).as_deref())).await
+    core.call_r(move |_| kxcore::projdata::company_set_logo(Path::new(&png), dir_of(&dir).as_deref())).await
 }
 
 #[tauri::command]
@@ -77,7 +77,7 @@ pub fn company_set_dir(dir: Option<String>) {
 
 #[tauri::command]
 pub async fn translation_tables(core: State<'_, CoreHandle>) -> Result<Vec<TransTable>, String> {
-    core.call(|c| c.doc.translation_tables()).await
+    core.call(|_| kxcore::projtrans::translation_tables()).await
 }
 
 #[derive(Serialize)]

@@ -197,13 +197,6 @@ impl Document {
         }
         self.book.symbol_of_group(group).ok_or_else(|| format!("Kein Symbol der Artikelgruppe {} in den Bibliotheken.", group.trim()))
     }
-
-    /// Types to choose for the selected device: the EWF article data and the article master (catalog). All
-    /// words of the search must occur in type, name, maker, group or article number. `only_group`: only
-    /// articles of this group (that of the symbol), from both sources.
-    pub fn type_candidates(&mut self, query: &str, only_group: Option<&str>, limit: usize, src: &ArtSources) -> Vec<TypeCand> {
-        art::type_candidates(query, only_group, limit, &src.paths())
-    }
 }
 
 impl Workspace {
@@ -248,6 +241,13 @@ impl Workspace {
             }
         }
     }
+}
+
+/// Types to choose for the selected device: the EWF article data and the article master (catalog). All
+/// words of the search must occur in type, name, maker, group or article number. `only_group`: only
+/// articles of this group (that of the symbol), from both sources.
+pub fn type_candidates(query: &str, only_group: Option<&str>, limit: usize, src: &ArtSources) -> Vec<TypeCand> {
+    art::type_candidates(query, only_group, limit, &src.paths())
 }
 
 // ================================================================== place a device from an article

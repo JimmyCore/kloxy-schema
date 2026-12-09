@@ -1,5 +1,5 @@
-//! Listen, Auswertungen, Revisionen und Projektdaten: alles, was aus dem Projekt Dokumente, Tabellen und
-//! Stammdaten der Firma ableitet (Listen, Revisionen, Makros, Schrank, Artikel, Begriffe, Ausgabe).
+//! Lists, evaluations, revisions and project data: everything that derives documents, tables and company master
+//! data from the project (lists, revisions, macros, cabinet, articles, terms, output).
 
 pub mod articles;
 pub mod cabinet;
@@ -10,7 +10,7 @@ pub mod macros;
 pub mod output;
 pub(crate) mod pathguard;
 pub mod projdata;
-pub(crate) mod projtrans;
+pub mod projtrans;
 pub mod revisions;
 pub(crate) mod revrelease;
 pub mod revview;

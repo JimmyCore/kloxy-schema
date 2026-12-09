@@ -16,7 +16,7 @@ impl Workspace {
         let q = which.trim();
         // a file path from an AI call counts only in the allowed folders (otherwise: search by name)
         let path = (Path::new(q).is_file() && path_guard(self, q).is_ok()).then(|| Path::new(q));
-        pd::find_table(q, path, &self.doc.translation_tables())
+        pd::find_table(q, path, &crate::docs::projtrans::translation_tables())
     }
 
     /// Replaces fixed texts (`Text`, `Text_lck`) with the table; `back` translates back with the reversed table.
@@ -54,12 +54,6 @@ impl Document {
         s.untranslated_texts(table).map_err(|e| e.to_string())
     }
 
-    /// All tables `Texte_*.txt` in the company folder and beside the symbol library (`MacSchema_Package`).
-    pub fn translation_tables(&self) -> Vec<TransTable> {
-        let lib = crate::base::symbols::library_paths().first().cloned();
-        pd::tables_in(&pd::table_roots(&company_dir(), lib.as_deref()))
-    }
-
     /// PDF of all sheets with translated texts; the schema stays untouched. Returns the number of sheets.
     pub fn translate_export_pdf(&mut self, table: &Translation, to: &Path) -> Result<usize, String> {
         let nums = self.page_nums();
@@ -72,6 +66,12 @@ impl Document {
         std::fs::write(to, kxewf::pdf::to_pdf(&pages)).map_err(|e| format!("PDF konnte nicht geschrieben werden: {e}"))?;
         Ok(pages.len())
     }
+}
+
+/// All tables `Texte_*.txt` in the company folder and beside the symbol library (`MacSchema_Package`).
+pub fn translation_tables() -> Vec<TransTable> {
+    let lib = crate::base::symbols::library_paths().first().cloned();
+    pd::tables_in(&pd::table_roots(&company_dir(), lib.as_deref()))
 }
 
 /// `proj.translate` (translate). Without an argument: the tables there are as a message. Otherwise
@@ -88,7 +88,7 @@ pub fn proj_translate(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         .map(str::to_string)
         .or_else(|| args.iter().find(|(k, v)| k.is_empty() && !["zurück", "zurueck", "fehlend", "pdf", "ersetzen"].contains(&v.to_lowercase().as_str())).map(|(_, v)| v.clone()));
     let Some(which) = which else {
-        let t = w.doc.translation_tables();
+        let t = crate::docs::projtrans::translation_tables();
         return if t.is_empty() {
             out(w, true, "Keine Übersetzungstabellen (Texte_xx.txt) gefunden. Eine Datei kann mit „sprache=<Pfad>“ gewählt werden.", vec![])
         } else {

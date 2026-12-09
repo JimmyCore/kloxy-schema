@@ -209,9 +209,9 @@ fn the_symbol_search_finds_articles_by_type_number_and_maker_with_the_symbol_the
     // one click places: the same tool as «Setzen» in the tab Artikel
     assert!(w.start_place_article("MAGNA3 25-80", &src).unwrap().contains("Typ MAGNA3 25-80"));
     // the type choice at the device uses the same hits (by type), without a search word all
-    let t = w.doc.type_candidates("", None, 100_000, &src);
+    let t = kxcore::articles::type_candidates("", None, 100_000, &src);
     assert!(t.iter().any(|c| c.typ == "QUINT-PS 24") && t.len() >= 4);
-    let m3l = w.doc.type_candidates("", Some("M3L"), 500, &src);
+    let m3l = kxcore::articles::type_candidates("", Some("M3L"), 500, &src);
     assert_eq!(m3l.iter().filter(|c| c.source == "katalog").map(|c| c.typ.as_str()).collect::<Vec<_>>(), ["MAGNA3 25-80"]);
     assert!(m3l.iter().all(|c| c.group.eq_ignore_ascii_case("M3L")));
     let _ = std::fs::remove_dir_all(&dir);

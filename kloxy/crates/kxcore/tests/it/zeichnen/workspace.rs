@@ -611,7 +611,7 @@ fn page_management_new_move_remove_with_undo_and_errors() {
     let proj = work_copy("pages");
     let mut w = Workspace::open(proj.path());
     let n0 = w.info().pages.len();
-    let forms = w.doc.forms();
+    let forms = kxcore::pages::forms();
     let Some(form) = forms.first() else {
         eprintln!("keine Formulare gefunden – Test übersprungen");
         return;
@@ -645,8 +645,7 @@ fn new_project_creates_a_openable_schema() {
     let dir = std::env::temp_dir().join(format!("np-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let w = Workspace::open(&src);
-    let Some(form) = w.doc.forms().into_iter().next() else { return };
+    let Some(form) = kxcore::pages::forms().into_iter().next() else { return };
     let target = kxcore::pages::new_project("Neu_Test", &dir, &src, Path::new(&form.path), "Deckblatt").expect("Projekt");
     let w2 = Workspace::open(&target);
     assert!(w2.doc.error.is_none(), "{:?}", w2.doc.error);

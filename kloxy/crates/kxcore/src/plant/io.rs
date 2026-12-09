@@ -219,7 +219,7 @@ fn list_form(w: &Workspace, wanted: Option<&str>) -> Result<PathBuf, String> {
         let p = PathBuf::from(f);
         return if p.is_file() { Ok(p) } else { Err(format!("Formular „{f}“ gibt es nicht.")) };
     }
-    if let Some(f) = w.doc.forms().first() {
+    if let Some(f) = crate::plant::pages::forms().first() {
         return Ok(PathBuf::from(&f.path));
     }
     let s = w.doc.session.as_ref().ok_or("Kein Schema geöffnet.")?;

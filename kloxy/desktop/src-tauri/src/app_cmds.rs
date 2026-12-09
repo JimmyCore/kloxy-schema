@@ -128,7 +128,7 @@ pub async fn print_pdf(core: State<'_, CoreHandle>, page: i64) -> Result<String,
 /// Forms and page templates, next free number.
 #[tauri::command]
 pub async fn page_defaults(core: State<'_, CoreHandle>) -> Result<(Vec<kxplant::structure::FormInfo>, i64), String> {
-    core.call(|c| (c.doc.forms(), c.doc.next_page_num())).await
+    core.call(|c| (kxcore::pages::forms(), c.doc.next_page_num())).await
 }
 
 #[tauri::command]

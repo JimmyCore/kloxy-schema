@@ -187,7 +187,7 @@ impl Document {
         if let Some(f) = kxsdk::standard::company::CompanyProfile::load(&crate::docs::projdata::company_dir()).and_then(|c| c.form).filter(|f| f.exists()) {
             return Some(f);
         }
-        self.forms()
+        crate::plant::pages::forms()
             .into_iter()
             .map(|f| PathBuf::from(f.path))
             .find(|p| p.extension().map(|e| e.eq_ignore_ascii_case("ewp")).unwrap_or(false))

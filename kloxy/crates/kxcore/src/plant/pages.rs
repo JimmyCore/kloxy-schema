@@ -159,12 +159,6 @@ impl Document {
     pub fn plants_by_title(&self) -> Vec<(String, String, Vec<i64>)> {
         plants_of(&self.session.as_ref().map(|s| s.page_list()).unwrap_or_default())
     }
-
-    /// Forms next to the symbol libraries (folder "Formulare"), sorted by name.
-    pub fn forms(&self) -> Vec<FormInfo> {
-        let dir = crate::base::settings::forms_dir().or_else(|| library_paths().first().and_then(|l| l.parent().map(|p| p.join("Formulare"))));
-        forms_in(dir.as_deref())
-    }
 }
 
 /// New project: header data, logo and settings from the template (an existing `.ewf`), a first page.
@@ -180,4 +174,10 @@ pub fn new_project(name: &str, folder: &Path, template: &Path, form: &Path, titl
     let mut s = Session::new_project(template, &target, form, 1, title).map_err(|e| e.to_string())?;
     s.save().map_err(|e| e.to_string())?;
     Ok(target)
+}
+
+/// Forms next to the symbol libraries (folder "Formulare"), sorted by name.
+pub fn forms() -> Vec<FormInfo> {
+    let dir = crate::base::settings::forms_dir().or_else(|| library_paths().first().and_then(|l| l.parent().map(|p| p.join("Formulare"))));
+    forms_in(dir.as_deref())
 }
