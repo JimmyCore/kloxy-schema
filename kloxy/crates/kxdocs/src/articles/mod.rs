@@ -1,0 +1,178 @@
+//! The article master: the company catalog (`kxcatalog`) holds aggregates with their aggregate type and electrical
+//! articles without one. Price with date, supplier, article number, name, group and note sit on the product. The EWF
+//! article data (`Artikeldaten/*.txt`) stay a read source: they appear in the table and the search with their origin;
+//! changing a cell takes the article into the catalog. The old company list (`schemagpt-preise.csv`) is taken into the
+//! catalog once, the file stays as a backup.
+//!
+//! Every function takes the resolved folders ([`ArtPaths`]); the core fills in the defaults from its settings.
+
+use crate::evaluations::parts_overview;
+use kxcatalog::import::{self, ImportOptions, RowOutcome, Table};
+use kxcatalog::{Author, Catalog, Meta, Product, Status};
+use kxewf::library::{load_articles, Article};
+use kxewf::pricelist;
+use kxewf::session::Session;
+use kxmodel::{ElementId, PlacementId};
+use kxsdk::plant::article;
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+
+mod device;
+mod search;
+mod table;
+
+pub use device::*;
+pub use search::*;
+pub use table::*;
+
+/// Where the articles come from, defaults resolved.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ArtPaths {
+    /// EWF article data; `None`: no such folder
+    pub articles: Option<PathBuf>,
+    pub catalog: PathBuf,
+    pub company: PathBuf,
+}
+
+/// Who saves (name in the change log of the catalog).
+pub fn author() -> Author {
+    Author(std::env::var("USERNAME").or_else(|_| std::env::var("USER")).unwrap_or_else(|_| "kloxy.ai".into()))
+}
+
+/// Change date of a file as `YYYY-MM-DD` (today when it cannot be read).
+pub fn file_date(file: &str) -> String {
+    let t = std::fs::metadata(file).and_then(|m| m.modified()).unwrap_or_else(|_| std::time::SystemTime::now());
+    let days = t.duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() / 86400).unwrap_or(0) as i64;
+    // days since 1970 → date (Howard Hinnant, civil_from_days)
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    format!("{y:04}-{m:02}-{d:02}")
+}
+
+pub(super) type ArticleCache = Option<(PathBuf, std::time::SystemTime, Arc<Vec<Article>>)>;
+pub(super) static ARTICLES: Mutex<ArticleCache> = Mutex::new(None);
+
+/// Newest change time of the files in a folder (tells whether the article data must be read again).
+pub(super) fn stamp(dir: &Path) -> std::time::SystemTime {
+    std::fs::read_dir(dir).map(|r| r.flatten().filter_map(|e| e.metadata().ok().and_then(|m| m.modified().ok())).max().unwrap_or(std::time::UNIX_EPOCH)).unwrap_or(std::time::UNIX_EPOCH)
+}
+
+/// Manufacturers' article data (`Artikeldaten/*.txt`), cached until a file changes.
+pub fn articles_data(src: &ArtPaths) -> Arc<Vec<Article>> {
+    let Some(dir) = src.articles.clone() else { return Arc::new(vec![]) };
+    let st = stamp(&dir);
+    if let Ok(g) = ARTICLES.lock() {
+        if let Some((d, s, v)) = g.as_ref() {
+            if *d == dir && *s == st {
+                return v.clone();
+            }
+        }
+    }
+    let v = Arc::new(load_articles(&dir));
+    if let Ok(mut g) = ARTICLES.lock() {
+        *g = Some((dir, st, v.clone()));
+    }
+    v
+}
+
+// ================================================================== company list → catalog (once)
+
+/// The company's old article list (`schemagpt-preise.csv` in the company folder).
+pub fn price_file(company: &Path) -> PathBuf {
+    company.join("schemagpt-preise.csv")
+}
+
+/// Marker in the catalog: the company list has been taken over.
+pub const MIGRATED: &str = "firmenliste-uebernommen.txt";
+
+/// Takes the old company list into the catalog once: each row becomes a product (released; without aggregate type
+/// where the list names none), existing products of the same type are completed. Read with the reader of the
+/// catalog import (separators, quotes, line breaks in cells, UTF-8/UTF-16/Windows-1252). The file
+/// stays. `Ok(None)`: nothing to do (already taken over or no list).
+pub fn migrate_company_list(src: &ArtPaths) -> Result<Option<String>, String> {
+    let root = src.catalog.clone();
+    let file = price_file(&src.company);
+    if root.join(MIGRATED).is_file() || !file.is_file() {
+        return Ok(None);
+    }
+    let bytes = std::fs::read(&file).map_err(|e| format!("Firmenliste {} nicht lesbar: {e}", file.display()))?;
+    let mut rows = import::parse_rows(&import::decode_text(&bytes));
+    for r in rows.iter_mut() {
+        for c in r.iter_mut() {
+            *c = pricelist::unguard_cell(c);
+        }
+    }
+    let header = import::guess_header(&rows);
+    let table = Table::from_rows(rows, header);
+    let mapping = import::auto_mapping(&table.headers);
+    // a list without a type column is broken: take nothing, mark nothing, the file stays as it is
+    if !mapping.fields.values().any(|f| *f == import::Field::Typ) {
+        return Err(format!("Firmenliste {} nicht lesbar: keine Spalte „Typ“ (Spalten: {}).", file.display(), table.headers.join(", ")));
+    }
+    let mut cat = Catalog::open(&root);
+    let date = file_date(&file.display().to_string());
+    let mut plan = import::plan(&cat, &table, &ImportOptions { mapping, default_code: None, price_date: Some(date) });
+    // the list is in use: new articles are released right away
+    for o in plan.outcomes.iter_mut() {
+        if let RowOutcome::New { product, .. } = o {
+            product.meta.status = Status::Released;
+            product.etim = pricelist::tidy_etim(&product.etim);
+        }
+    }
+    let (_, _, unchanged, skipped) = plan.counts();
+    let r = import::apply(&mut cat, &plan, &author(), "Firmenliste");
+    if !r.failed.is_empty() {
+        return Err(format!("Firmenliste nicht ganz übernommen: {}", r.failed.iter().map(|(id, e)| format!("{id}: {e}")).collect::<Vec<_>>().join("; ")));
+    }
+    let msg = format!(
+        "Firmenliste {} in den Katalog übernommen: {} neu, {} ergänzt, {} schon vorhanden, {} übersprungen. Die Datei bleibt als Sicherung liegen.",
+        file.display(),
+        r.added,
+        r.updated,
+        unchanged,
+        skipped
+    );
+    std::fs::create_dir_all(&root).map_err(|e| e.to_string())?;
+    std::fs::write(root.join(MIGRATED), &msg).map_err(|e| format!("Merker nicht schreibbar: {e}"))?;
+    Ok(Some(msg))
+}
+
+/// Opens the catalog; the company list is taken over first (errors there do not stop reading).
+pub fn catalog_of(src: &ArtPaths) -> Catalog {
+    let _ = migrate_company_list(src);
+    Catalog::open(&src.catalog)
+}
+
+/// Prices, suppliers and article numbers of the article master by type (for the parts list). Deprecated ones do not count.
+pub fn price_map(src: &ArtPaths) -> std::collections::HashMap<String, kxewf::session::cabinet::PriceEntry> {
+    let cat = catalog_of(src);
+    let mut m = std::collections::HashMap::new();
+    for p in cat.products.iter().filter(|p| p.meta.status != Status::Deprecated && !p.typ.trim().is_empty()) {
+        // when two makers share a type, the released one wins
+        let e = kxewf::session::cabinet::PriceEntry {
+            price: p.price,
+            supplier: p.supplier.trim().to_string(),
+            etim: p.etim.trim().to_string(),
+            article_no: p.article_no.trim().to_string(),
+            name: p.name.trim().to_string(),
+            maker: p.maker.trim().to_string(),
+        };
+        let released = p.meta.status == Status::Released;
+        m.entry(p.typ.trim().to_string())
+            .and_modify(|x: &mut (bool, _)| {
+                if released && !x.0 {
+                    *x = (true, e.clone())
+                }
+            })
+            .or_insert((released, e));
+    }
+    m.into_iter().map(|(k, (_, e))| (k, e)).collect()
+}
