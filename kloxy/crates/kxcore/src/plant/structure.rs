@@ -72,7 +72,7 @@ impl Workspace {
                     if let Some(kp) = self.doc.ensure_kp() {
                         kp.anlagen.insert(p.anl.clone(), p.name.clone());
                     }
-                    if let Err(e) = sidecar_save(self) {
+                    if let Err(e) = sidecar_save(&self.doc) {
                         note = format!(" ({e})");
                     }
                 }
@@ -122,7 +122,7 @@ impl Workspace {
         if !st::set_levels(kp, plants, places) {
             return Ok("Ebenen unverändert.".into());
         }
-        sidecar_save(self)?;
+        sidecar_save(&self.doc)?;
         self.doc.gen += 1;
         Ok("Ebenen gespeichert: erscheinen in Geräteliste, Bauteilliste und Datenpunktliste.".into())
     }
@@ -163,7 +163,7 @@ impl Workspace {
             return Ok(self.done_out(format!("Blatt {num}: Blattart war schon {}.", k.label()), vec![num], vec![]));
         }
         sheetkind::set_kind(kp, s, num, k);
-        sidecar_save(self)?;
+        sidecar_save(&self.doc)?;
         self.doc.touch(num);
         Ok(self.done_out(format!("Blatt {num}: Blattart {}.", k.label()), vec![num], vec![num]))
     }
@@ -178,7 +178,7 @@ impl Workspace {
         if let Some(s) = self.doc.session.as_mut() {
             sheetkind::apply(kp, s);
         }
-        let _ = sidecar_save(self);
+        let _ = sidecar_save(&self.doc);
     }
 
     /// The copy of a page gets the same page kind as the original (if set by hand there).
@@ -189,7 +189,7 @@ impl Workspace {
         if let Some(s) = self.doc.session.as_mut() {
             sheetkind::apply(kp, s);
         }
-        let _ = sidecar_save(self);
+        let _ = sidecar_save(&self.doc);
     }
 
     /// Page numbers of the plant model follow a moved (`to`) or removed (`None`) page. Belongs to the same undo step
@@ -197,7 +197,7 @@ impl Workspace {
     pub(crate) fn plant_pages_follow(&mut self, from: i64, to: Option<i64>) {
         let Some(kp) = self.doc.kp.as_mut() else { return };
         if st::pages_follow(kp, from, to) {
-            let _ = sidecar_save(self);
+            let _ = sidecar_save(&self.doc);
         }
     }
 }

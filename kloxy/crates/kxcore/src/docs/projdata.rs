@@ -31,8 +31,8 @@ fn has_flag(args: &[(String, String)], keys: &[&str]) -> bool {
     args.iter().any(|(k, v)| (k.is_empty() && keys.contains(&v.to_lowercase().as_str())) || (keys.contains(&k.as_str()) && !matches!(v.to_lowercase().as_str(), "nein" | "n" | "0" | "false" | "aus")))
 }
 
-pub(crate) fn sidecar_save(w: &mut Workspace) -> Result<(), String> {
-    let (Some(kp), Some(path)) = (w.doc.kp.as_ref(), w.doc.path.as_ref()) else { return Ok(()) };
+pub(crate) fn sidecar_save(doc: &Document) -> Result<(), String> {
+    let (Some(kp), Some(path)) = (doc.kp.as_ref(), doc.path.as_ref()) else { return Ok(()) };
     kp.save(&sidecar_path(path)).map_err(|e| format!("Projektdatei konnte nicht gespeichert werden: {e}"))
 }
 
@@ -60,7 +60,7 @@ impl Workspace {
         let Some(kp) = self.doc.ensure_kp() else { return out(self, false, "Kein Schema geöffnet.", vec![]) };
         let changed_kp = kp.attributes != attributes;
         kp.attributes = attributes;
-        if let Err(e) = sidecar_save(self) {
+        if let Err(e) = sidecar_save(&self.doc) {
             return out(self, false, e, vec![]);
         }
         if !apply {
@@ -423,7 +423,7 @@ impl Workspace {
                 self.doc.touch_all();
             }
             if self.doc.kp.is_some() {
-                if let Err(e) = sidecar_save(self) {
+                if let Err(e) = sidecar_save(&self.doc) {
                     return out(self, false, e, vec![]);
                 }
             }
@@ -435,7 +435,7 @@ impl Workspace {
             if let Some(kp) = self.doc.ensure_kp() {
                 kp.tag_profile = id;
             }
-            if let Err(e) = sidecar_save(self) {
+            if let Err(e) = sidecar_save(&self.doc) {
                 return out(self, false, e, vec![]);
             }
         }

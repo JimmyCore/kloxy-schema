@@ -213,8 +213,16 @@ impl Workspace {
         self.view.set_message(m);
     }
 
+    /// The message for the user, with the notes of the document after it.
     pub fn take_message(&mut self) -> String {
-        self.view.take_message()
+        let mut m = self.view.take_message();
+        for n in self.doc.notes.drain(..) {
+            if !m.is_empty() {
+                m.push(' ');
+            }
+            m.push_str(&n);
+        }
+        m
     }
 }
 
@@ -228,5 +236,22 @@ impl Document {
 
     pub fn is_open(&self) -> bool {
         self.session.is_some()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Workspace;
+
+    /// Notes of the document (side files that could not be written) follow the message of the view, once.
+    #[test]
+    fn take_message_hands_on_the_notes_of_the_document() {
+        let mut w = Workspace::default();
+        w.doc.notes.push("Sperren konnten nicht gespeichert werden: x".into());
+        w.set_message("Fertig.");
+        assert_eq!(w.take_message(), "Fertig. Sperren konnten nicht gespeichert werden: x");
+        assert_eq!(w.take_message(), "");
+        w.doc.notes.push("a".into());
+        assert_eq!(w.take_message(), "a");
     }
 }

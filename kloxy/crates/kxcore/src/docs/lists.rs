@@ -63,7 +63,7 @@ impl Workspace {
                 }
                 // the sheets are written: if only the project file fails, that is a warning, not a failure
                 // (the step stays, undo takes back sheets and entry together)
-                let warn = match sidecar_save(self) {
+                let warn = match sidecar_save(&self.doc) {
                     Ok(()) => String::new(),
                     Err(e) => format!(" Warnung: {e}. Die Blätter sind geschrieben, die Blattnummern fehlen noch in der Projektdatei – erneut ausführen schreibt sie nach."),
                 };

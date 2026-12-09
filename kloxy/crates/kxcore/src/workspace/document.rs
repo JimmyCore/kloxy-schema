@@ -51,6 +51,9 @@ pub struct Document {
     pub(crate) lists: crate::plant::project::ListsCache,
     /// check, simulation and revision view
     pub(crate) chk: crate::check::checks::CheckRt,
+    /// messages of work on the document for the user (side files that could not be written); `Workspace::take_message`
+    /// hands them on
+    pub(crate) notes: Vec<String>,
     /// the open AI proposal and the guard for project-wide work
     pub proposal: super::proposal_slot::ProposalSlot,
 }
