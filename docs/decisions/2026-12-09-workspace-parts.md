@@ -1,6 +1,7 @@
 ---
 title: The workspace is split into document, view, tool and AI
-status: accepted
+status: superseded
+superseded-by: 2026-12-09-document-part-visible-in-core.md
 ---
 
 ## Context
