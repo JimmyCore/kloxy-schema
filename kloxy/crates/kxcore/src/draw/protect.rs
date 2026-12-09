@@ -55,7 +55,7 @@ impl Workspace {
 
 /// Sperren (`on`) oder Entsperren der Auswahl; ohne Auswahl entsperrt es das zuletzt angeklickte gesperrte Objekt.
 pub fn protect(w: &mut Workspace, on: bool) -> CommandOut {
-    let page = w.sel_page;
+    let page = w.view.sel_page();
     let mut v: Vec<ElementId> = w.sel_ids();
     if v.is_empty() && !on {
         if let Some((p, g, i)) = w.tool.locked_click {
@@ -69,7 +69,7 @@ pub fn protect(w: &mut Workspace, on: bool) -> CommandOut {
         return out(w, false, if on { "Erst die Objekte auswählen, die gesperrt werden sollen." } else { "Erst auf ein gesperrtes Objekt klicken, dann entsperren." }, vec![]);
     }
     // ohne Auswahl gilt das Blatt, auf dem zuletzt geklickt wurde
-    let page = if w.selection.is_empty() { w.tool.locked_click.map(|c| c.0).unwrap_or(page) } else { page };
+    let page = if w.view.selection().is_empty() { w.tool.locked_click.map(|c| c.0).unwrap_or(page) } else { page };
     let Some(doc) = w.session.as_ref().and_then(|s| s.doc(page)) else { return out(w, false, "Kein Blatt gewählt.", vec![]) };
     let n = w.locks.set(page, doc, &v, on);
     // Zeichnungsteile, die EWF selbst sperrt (`_lck`, etwa das Formular), werden beim Entsperren ebenfalls frei
@@ -88,7 +88,7 @@ pub fn protect(w: &mut Workspace, on: bool) -> CommandOut {
     }
     w.tool.locked_click = None;
     if on {
-        w.selection.clear();
+        w.view.clear_selection();
     }
     w.touch(page);
     let m = if on {
@@ -103,7 +103,7 @@ pub fn protect(w: &mut Workspace, on: bool) -> CommandOut {
 
 /// Alle Sperren des Blatts aufheben.
 pub fn unlock_page(w: &mut Workspace) -> CommandOut {
-    let page = if w.selection.is_empty() { w.tool.locked_click.map(|c| c.0).unwrap_or(w.sel_page) } else { w.sel_page };
+    let page = if w.view.selection().is_empty() { w.tool.locked_click.map(|c| c.0).unwrap_or(w.view.sel_page()) } else { w.view.sel_page() };
     let n = w.locks.clear(page);
     if let Err(e) = w.save_locks() {
         return out(w, false, format!("Sperren konnten nicht gespeichert werden: {e}"), vec![]);
@@ -117,7 +117,7 @@ pub fn unlock_page(w: &mut Workspace) -> CommandOut {
 
 /// Strg+Umschalt+L: Auswahl sperren, ohne Auswahl das zuletzt angeklickte gesperrte Objekt freigeben.
 pub fn toggle(w: &mut Workspace) -> CommandOut {
-    let on = !w.selection.is_empty();
+    let on = !w.view.selection().is_empty();
     protect(w, on)
 }
 

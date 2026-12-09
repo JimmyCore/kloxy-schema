@@ -192,7 +192,7 @@ impl Workspace {
         match li::add_sheet(s, k.family, num, &title, &src, taken) {
             Ok(()) => {
                 self.touch_all();
-                self.selection.clear();
+                self.view.clear_selection();
                 let first = if taken > 0 { format!(", beginnt bei Eintrag {}", taken + 1) } else { String::new() };
                 Ok(SheetOut { message: format!("{} als Blatt {num} angelegt{first}.", k.title), page: num, changed: all_pages(self), info: self.info() })
             }

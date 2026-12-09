@@ -156,8 +156,8 @@ fn with_open_revision(w: &mut Workspace) -> i64 {
     // eine Änderung auf Blatt 12: ein Text wird eingefügt
     let page = 12;
     w.set_view_page(page);
-    w.selection.clear();
-    w.sel_page = page;
+    w.view.clear_selection();
+    w.view.set_sel_page(page);
     let r = w.rev_add_manual(page, "Handeintrag", Some([100.0, 100.0, 200.0, 160.0])).expect("Handeintrag");
     assert!(r.message.contains("eingetragen"));
     page

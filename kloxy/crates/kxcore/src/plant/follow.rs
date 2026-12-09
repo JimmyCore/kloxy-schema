@@ -590,7 +590,7 @@ mod tests {
             w.select_ids(50, r);
             sym
         };
-        w.sel_page = 50;
+        w.view.set_sel_page(50);
         w.touch_all();
         assert!(crate::plant::io::ensure_kp(&mut w));
         w.follow_after();

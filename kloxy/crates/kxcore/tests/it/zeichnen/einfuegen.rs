@@ -28,7 +28,7 @@ fn has_rails(w: &Workspace, page: i64) -> bool {
 fn page_for_rails(w: &mut Workspace) -> i64 {
     for p in elektro_pages(w) {
         if !has_rails(w, p) {
-            w.sel_page = p;
+            w.view.set_sel_page(p);
             return p;
         }
     }
@@ -80,7 +80,7 @@ fn own_net_roundtrip_saves_the_page_and_inserts_it_elsewhere() {
     let page = page_for_rails(&mut w);
     assert!(insert::insert_net(&mut w, Some("3L + PE")).ok);
     // Auswahl leer: ganzes Blatt ohne Formular speichern
-    w.selection.clear();
+    w.view.clear_selection();
     let dir = std::env::temp_dir().join(format!("kxcore-insert-netdir-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let r = insert::save_objects(&mut w, &dir, "Testnetz", true);
@@ -93,7 +93,7 @@ fn own_net_roundtrip_saves_the_page_and_inserts_it_elsewhere() {
     assert!(r.message.contains("schon"), "{}", r.message);
     // ein Blatt ohne Schienen nimmt das Netz
     let other = elektro_pages(&w).into_iter().find(|p| *p != page && !has_rails(&w, *p)).expect("zweites Blatt ohne Schienen");
-    w.sel_page = other;
+    w.view.set_sel_page(other);
     let n0 = count(&w, other);
     let r = insert::insert_net(&mut w, Some(&format!("own:{}", file.display())));
     assert!(r.ok, "{}", r.message);
@@ -123,7 +123,7 @@ fn kit_plan_then_apply_sets_wires_devices_terminals_as_one_step() {
     assert!(r.ok, "{}", r.message);
     let n1 = count(&w, page);
     assert!(n1 > n0 + 10, "{n0} -> {n1}");
-    assert!(!w.selection.is_empty());
+    assert!(!w.view.selection().is_empty());
     assert!(w.session.as_ref().unwrap().doc(page).unwrap().objects.iter().any(|o| o.raw_kind() == "Symb"));
     // ein Rückgängig-Schritt für alles, auch die neuen Schienen
     assert!(exec(&mut w, "edit.undo").ok);
@@ -172,7 +172,7 @@ fn kit_is_refused_on_principle_sheets() {
     let proj = work_copy("kitno");
     let mut w = Workspace::open(proj.path());
     let p = w.info().pages.iter().find(|p| p.kind == "prinzip").map(|p| p.num).unwrap();
-    w.sel_page = p;
+    w.view.set_sel_page(p);
     assert!(!insert::insert_kit(&mut w, Some("Abgang 1~")).ok);
     assert!(!insert::insert_net(&mut w, None).ok);
 }
@@ -182,7 +182,7 @@ fn date_text_opens_text_tool_or_inserts_at_a_point() {
     let proj = work_copy("date");
     let mut w = Workspace::open(proj.path());
     let page = elektro_pages(&w)[0];
-    w.sel_page = page;
+    w.view.set_sel_page(page);
     let d = insert::date_text(&w, page);
     assert!(!d.is_empty() && d.contains('.'), "{d}");
     let r = insert::insert_date(&mut w, None);
@@ -213,10 +213,10 @@ fn macro_save_and_insert_gives_new_tags_with_one_undo_step() {
     assert!(file.is_file());
     assert_eq!(insert::ewd_files(&dir), vec![file.clone()]);
     // ohne Auswahl wird nichts gespeichert
-    w.selection.clear();
+    w.view.clear_selection();
     assert!(!insert::save_objects(&mut w, &dir, "Leer", false).ok);
     let (n0, b0) = (count(&w, 102), bytes(&mut w, 102));
-    w.sel_page = 102;
+    w.view.set_sel_page(102);
     let r = insert::insert_macro(&mut w, Some(&format!("{}@600,200", file.display())));
     assert!(r.ok, "{}", r.message);
     assert!(count(&w, 102) > n0);
@@ -283,7 +283,7 @@ fn kit_tool_previews_under_the_pointer_places_on_click_and_esc_ends_it() {
     let proj = work_copy("kittool");
     let mut w = Workspace::open(proj.path());
     let page = page_for_rails(&mut w);
-    w.sel_page = page;
+    w.view.set_sel_page(page);
     let (n0, b0) = (count(&w, page), bytes(&mut w, page));
     let r = kxcore::exec_arg(&mut w, "insert.kit", Some("Abgang 1~"));
     assert!(r.ok, "{}", r.message);
@@ -325,13 +325,13 @@ fn a_net_leads_onward_only_to_a_later_sheet_with_that_net() {
     let before = pages.iter().rev().copied().find(|p| *p != last && !has_rails(&w, *p) && breaks(&w, *p) == 0).expect("ein Blatt ohne Schienen vor dem letzten");
     assert!(!has_rails(&w, last), "das letzte Blatt des Beispiels ist leer");
     // zuerst das frühere Blatt: kein späteres hat 24 V, also nur die Stellen nach links
-    w.sel_page = before;
+    w.view.set_sel_page(before);
     let r = insert::insert_net(&mut w, Some("24 V DC (L+ / M)"));
     assert!(r.ok && r.message.contains("ohne Weiterführung"), "{}", r.message);
     assert_eq!(breaks(&w, before), 2, "L+ und M nur vom Blatt davor");
     assert_eq!(lone(&mut w, &[before]), Vec::<String>::new());
     // dann das letzte: es nimmt die Stellen nach links, das frühere führt jetzt nach rechts weiter
-    w.sel_page = last;
+    w.view.set_sel_page(last);
     let r = insert::insert_net(&mut w, Some("24 V DC (L+ / M)"));
     assert!(r.ok && r.message.contains("ohne Weiterführung"), "{}", r.message);
     assert_eq!((breaks(&w, before), breaks(&w, last)), (4, 2), "das frühere Blatt nach beiden Seiten, das letzte nach links");
@@ -344,9 +344,9 @@ fn a_net_leads_onward_only_to_a_later_sheet_with_that_net() {
     assert_eq!((breaks(&w, before), breaks(&w, last)), (2, 0));
     // jetzt mit einem späteren Blatt, das das Netz schon hat: Verweise nach beiden Seiten
     assert!(exec(&mut w, "edit.undo").ok);
-    w.sel_page = last;
+    w.view.set_sel_page(last);
     assert!(insert::insert_net(&mut w, Some("24 V DC (L+ / M)")).ok);
-    w.sel_page = before;
+    w.view.set_sel_page(before);
     let r = insert::insert_net(&mut w, Some("24 V DC (L+ / M)"));
     assert!(r.ok && r.message.contains("Nachbarblätter"), "{}", r.message);
     assert_eq!(breaks(&w, before), 4, "L+ und M nach beiden Seiten");

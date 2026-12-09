@@ -281,7 +281,7 @@ impl Workspace {
     pub fn commit_text_edit(&mut self, arg: &str) -> Result<i64, String> {
         let (idx, text) = arg.split_once('\n').ok_or("Kein Text angegeben.")?;
         let idx = crate::plant::inspector::obj_of(idx).ok_or("Ungültiges Textobjekt.")?;
-        let page = self.sel_page;
+        let page = self.view.sel_page();
         if text.trim().is_empty() {
             return Err("Der Text ist leer. Zum Entfernen den Text löschen (Entf).".into());
         }

@@ -31,7 +31,7 @@ fn units_of(w: &mut Workspace, page: i64) -> Vec<kxsdk::editing::arrange::Unit> 
 }
 
 pub(super) fn align(w: &mut Workspace, a: Align, what: &str) -> CommandOut {
-    let page = w.sel_page;
+    let page = w.view.sel_page();
     let units = units_of(w, page);
     if units.len() < 2 {
         return failed(w, "Ausrichten: mindestens zwei Geräte oder Objekte wählen.");
@@ -46,7 +46,7 @@ pub(super) fn align(w: &mut Workspace, a: Align, what: &str) -> CommandOut {
 }
 
 pub(super) fn distribute(w: &mut Workspace, horizontal: bool) -> CommandOut {
-    let page = w.sel_page;
+    let page = w.view.sel_page();
     let units = units_of(w, page);
     if units.len() < 3 {
         return failed(w, "Verteilen: mindestens drei Geräte oder Objekte wählen.");
@@ -62,7 +62,7 @@ pub(super) fn distribute(w: &mut Workspace, horizontal: bool) -> CommandOut {
 
 /// Selection onto the grid: each unit by its lower left corner.
 pub(super) fn to_grid(w: &mut Workspace) -> CommandOut {
-    let page = w.sel_page;
+    let page = w.view.sel_page();
     let units = units_of(w, page);
     if units.is_empty() {
         return failed(w, "Am Raster: Objekte wählen.");

@@ -75,12 +75,12 @@ impl Workspace {
     /// commands (Tauri `device_set_type` …): on `false` refuse the call.
     pub fn selection_matches(&self, page: i64, obj: &[kxmodel::ElementId]) -> bool {
         let want: std::collections::BTreeSet<kxmodel::ElementId> = obj.iter().copied().collect();
-        self.sel_page == page && self.sel_ids().into_iter().collect::<std::collections::BTreeSet<_>>() == want
+        self.view.sel_page() == page && self.sel_ids().into_iter().collect::<std::collections::BTreeSet<_>>() == want
     }
 
     /// The selected device (the first of the selection that is a device).
     pub fn device_detail(&mut self) -> Option<DeviceDetail> {
-        let page = self.sel_page;
+        let page = self.view.sel_page();
         let sel = self.sel_ids();
         let (sym, obj, group_name) = {
             let s = self.session.as_ref()?;

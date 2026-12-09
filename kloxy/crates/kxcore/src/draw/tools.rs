@@ -448,7 +448,7 @@ impl Workspace {
             out.hover.clear();
             out.hover_marks.clear();
             out.hover_text = None;
-            (out.handles, out.grips) = if self.tool.tool == Tool::Select && self.sel_page == page { (self.wire_handles(tol), self.selection_grips(page)) } else { (vec![], vec![]) };
+            (out.handles, out.grips) = if self.tool.tool == Tool::Select && self.view.sel_page() == page { (self.wire_handles(tol), self.selection_grips(page)) } else { (vec![], vec![]) };
         }
         out
     }
@@ -462,7 +462,7 @@ impl Workspace {
 
     fn input_core(&mut self, ev: InputEv) -> InputOut {
         let t = Instant::now();
-        let mut out = InputOut { page: ev.page, sel_page: self.sel_page, ..Default::default() };
+        let mut out = InputOut { page: ev.page, sel_page: self.view.sel_page(), ..Default::default() };
         if self.session.is_none() {
             return out;
         }
@@ -519,8 +519,8 @@ impl Workspace {
         }
         // the selection always with its own page: over another page it stays where it is
         out.selection = self.sel_ids();
-        out.sel_page = self.sel_page;
-        if self.tool.tool == Tool::Select && self.sel_page == ev.page {
+        out.sel_page = self.view.sel_page();
+        if self.tool.tool == Tool::Select && self.view.sel_page() == ev.page {
             out.handles = self.wire_handles(ev.tol);
             out.grips = self.selection_grips(ev.page);
         }

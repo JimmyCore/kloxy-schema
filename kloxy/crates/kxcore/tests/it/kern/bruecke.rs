@@ -79,7 +79,7 @@ fn plain(mut v: Value) -> Value {
 #[test]
 fn eingesetzt_gleich_wie_die_volle_antwort() {
     let (Some(mut wire), Some(mut full)) = (open("wire"), open("voll")) else { return };
-    assert!(wire.selection.len() > 3, "Blatt gewählt");
+    assert!(wire.view.selection().len() > 3, "Blatt gewählt");
     let mut prev: Option<Value> = None;
     let (mut sent, mut whole, mut stripped) = (0usize, 0usize, Vec::new());
     for (e, f) in events().into_iter().zip(events()) {

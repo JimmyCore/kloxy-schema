@@ -142,7 +142,7 @@ pub(super) fn list_library(root: &Path, query: &str) -> (Vec<SymbolRow>, usize) 
 /// Id of the selected device (library id of the symbol in the project).
 pub(super) fn selected_device(w: &Workspace) -> Option<String> {
     let s = w.session.as_ref()?;
-    let sym = w.sel_ids().into_iter().find_map(|i| s.placement_of_object(w.sel_page, i))?;
+    let sym = w.sel_ids().into_iter().find_map(|i| s.placement_of_object(w.view.sel_page(), i))?;
     s.devices().placement(sym).map(|p| p.symbol.clone()).filter(|v| !v.is_empty())
 }
 
@@ -156,7 +156,7 @@ pub fn selected_symbol(w: &Workspace) -> Option<(String, PathBuf)> {
 /// Selected free drawing objects as symbol shapes; second value: skipped ones (device parts, arcs, pictures …).
 pub(super) fn selected_shapes(w: &Workspace) -> (Vec<Shape>, usize) {
     let s = w.session.as_ref();
-    let (Some(doc), Some(m)) = (s.and_then(|s| s.doc(w.sel_page)), s.and_then(|s| s.model(w.sel_page))) else { return (vec![], 0) };
+    let (Some(doc), Some(m)) = (s.and_then(|s| s.doc(w.view.sel_page())), s.and_then(|s| s.model(w.view.sel_page()))) else { return (vec![], 0) };
     let (mut shapes, mut skipped) = (Vec::new(), 0);
     for i in w.sel_ids() {
         let Some(o) = doc.obj(i) else { continue };
@@ -173,7 +173,7 @@ pub(super) fn selected_shapes(w: &Workspace) -> (Vec<Shape>, usize) {
 }
 
 pub(super) fn selection_info(w: &Workspace) -> SelectionInfo {
-    if w.selection.is_empty() {
+    if w.view.selection().is_empty() {
         return SelectionInfo {
             kind: "nichts".into(),
             symbol_id: None,

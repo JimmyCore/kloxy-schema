@@ -3,9 +3,9 @@
 use super::*;
 
 pub(super) fn selected_sym(w: &Workspace) -> Option<(i64, kxmodel::PlacementId)> {
-    let m = w.session.as_ref()?.model(w.sel_page)?;
-    let sym = m.device_of(*w.selection.first()?)?.placement?;
-    Some((w.sel_page, sym))
+    let m = w.session.as_ref()?.model(w.view.sel_page())?;
+    let sym = m.device_of(*w.view.selection().first()?)?.placement?;
+    Some((w.view.sel_page(), sym))
 }
 
 /// Box of an EWF channel row (`LAbb_*`): linked representation of a reference or channel.

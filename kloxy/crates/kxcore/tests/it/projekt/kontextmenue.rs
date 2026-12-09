@@ -140,7 +140,7 @@ fn right_click_selects_the_device_and_keeps_a_selection_it_belongs_to() {
     assert!(m.title.starts_with('-'), "Kennzeichen als Titel: {}", m.title);
     // alles gewählt, Rechtsklick auf ein gewähltes Gerät: die Auswahl bleibt
     assert!(exec(&mut w, "edit.selectall").ok);
-    let all = w.selection.len();
+    let all = w.view.selection().len();
     let m = w.context_items(12, p, 2.0);
     assert_eq!((m.target, m.selection.len()), ("many", all));
     assert!(has(&m, "align.left") || m.items.iter().any(|i| i.kind == "sub" && i.items.iter().any(|j| j.cmd == "align.left")));
@@ -317,7 +317,7 @@ fn typical_is_placed_on_a_principle_sheet_as_one_undo_step() {
     assert!(r.ok, "{}", r.message);
     assert!(r.message.contains("eingefügt"), "{}", r.message);
     assert!(count(&w, 24) > n0 + 10);
-    assert_eq!(w.selection.len(), count(&w, 24) - n0, "das Ergebnis ist gewählt");
+    assert_eq!(w.view.selection().len(), count(&w, 24) - n0, "das Ergebnis ist gewählt");
     let tags: Vec<String> = w.kp.as_ref().unwrap().plant.aggregates.iter().map(|a| a.tag()).collect();
     assert!(!tags.is_empty() && list.typicals[0].aggregates.len() == tags.len(), "{tags:?}");
     // der Mittelpunkt lag auf dem Zeiger: das Typical sitzt dort (Rahmen der Auswahl umschliesst ihn)

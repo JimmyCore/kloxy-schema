@@ -262,10 +262,10 @@ pub fn rename_info(w: &Workspace) -> RenameInfo {
     let page = current_page(w);
     let s = w.session.as_ref();
     let anl = s.and_then(|s| s.page_settings(page)).map(|p| plant_key(&p.anl)).unwrap_or_default();
-    let picked = if w.sel_page > 0 && !w.selection.is_empty() {
+    let picked = if w.view.sel_page() > 0 && !w.view.selection().is_empty() {
         s.and_then(|s| {
-            let a = plant_key(&s.page_settings(w.sel_page)?.anl);
-            s.page_functions(w.sel_page).into_iter().filter(|f| w.selection.contains(&f.obj)).find_map(|f| {
+            let a = plant_key(&s.page_settings(w.view.sel_page())?.anl);
+            s.page_functions(w.view.sel_page()).into_iter().filter(|f| w.view.selection().contains(&f.obj)).find_map(|f| {
                 let (c, n, _) = parse_title(&f.title)?;
                 kp.plant.find_tag(&a, &format!("{c}{n}")).map(|x| x.id)
             })

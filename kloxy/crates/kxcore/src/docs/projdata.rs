@@ -51,7 +51,7 @@ pub(crate) fn ensure_kp(w: &mut Workspace) -> Option<&mut KProject> {
 impl Workspace {
     /// Project data for the dialog: attributes of the sidecar (or the defaults, filled from the schema).
     pub fn project_data(&self) -> ProjectData {
-        pd::project_data(self.session.as_ref(), self.kp.as_ref(), self.path.as_deref(), self.sel_page)
+        pd::project_data(self.session.as_ref(), self.kp.as_ref(), self.path.as_deref(), self.view.sel_page())
     }
 
     /// Replaces the attributes (the dialog „Projektdaten“ sends the whole table), saves them in the sidecar and, with

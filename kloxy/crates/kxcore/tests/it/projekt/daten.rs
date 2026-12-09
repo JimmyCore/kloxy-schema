@@ -90,7 +90,7 @@ fn select_device(w: &mut Workspace, page: i64) -> [f64; 2] {
     let p = device_point(w, page);
     w.input(ev("down", page, p[0], p[1]));
     w.input(ev("up", page, p[0], p[1]));
-    assert!(!w.selection.is_empty());
+    assert!(!w.view.selection().is_empty());
     p
 }
 

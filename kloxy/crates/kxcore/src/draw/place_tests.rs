@@ -479,6 +479,6 @@ fn click_on_a_bound_device_near_its_pin_selects_the_device() {
     }
     w.input(ev("down", p[0], p[1], false));
     w.input(ev("up", p[0], p[1], false));
-    assert!(!w.selection.is_empty(), "etwas gewählt");
+    assert!(!w.view.selection().is_empty(), "etwas gewählt");
     assert!(w.sel().iter().all(|i| *i >= n0 && doc_kind(&w, *i) != "Line"), "das Gerät, keine Leitung: {:?}", w.sel().iter().map(|i| doc_kind(&w, *i)).collect::<Vec<_>>());
 }

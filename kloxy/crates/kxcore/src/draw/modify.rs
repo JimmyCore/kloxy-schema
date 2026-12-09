@@ -56,8 +56,8 @@ impl Workspace {
 /// Drehen (90° links, 90° rechts, 180°) und Spiegeln (waagrecht, senkrecht) der Auswahl.
 /// Symbole drehen um ihren Einfügepunkt, freie Zeichnungsobjekte um die Mitte ihres Rahmens.
 pub fn transform(w: &mut Workspace, op: Transform, what: &str) -> CommandOut {
-    let page = w.sel_page;
-    if w.selection.is_empty() {
+    let page = w.view.sel_page();
+    if w.view.selection().is_empty() {
         return no(w, "Nichts gewählt.");
     }
     let sel = w.sel_ids();
@@ -77,8 +77,8 @@ pub fn transform(w: &mut Workspace, op: Transform, what: &str) -> CommandOut {
 
 /// Auswahl nach vorne oder nach hinten in der Zeichenreihenfolge.
 pub fn order(w: &mut Workspace, front: bool) -> CommandOut {
-    let page = w.sel_page;
-    if w.selection.is_empty() {
+    let page = w.view.sel_page();
+    if w.view.selection().is_empty() {
         return no(w, "Nichts gewählt.");
     }
     let sel = w.sel_ids();
@@ -91,7 +91,7 @@ pub fn order(w: &mut Workspace, front: bool) -> CommandOut {
 
 /// Verbinden: die gewählten Dinge mit der kürzesten Leitung im aktuellen Linienmodus.
 pub fn connect(w: &mut Workspace) -> CommandOut {
-    let page = w.sel_page;
+    let page = w.view.sel_page();
     let marks = w.pin_marks(page);
     let sel: BTreeSet<kxmodel::ElementId> = w.sel_ids().into_iter().collect();
     let connected = |p: P| marks.iter().any(|(pt, c)| same(*pt, p) && *c);
@@ -101,8 +101,8 @@ pub fn connect(w: &mut Workspace) -> CommandOut {
         // keine passende Auswahl für ein direktes Verbinden: Vorschläge zeigen (für die gewählten Geräte, sonst das ganze Blatt);
         // Enter zieht sie, Esc verwirft
         Err(issue) => {
-            let (n, wo) = if w.selection.is_empty() {
-                let page = if w.session.as_ref().and_then(|s| s.doc(w.view_page)).is_some() { w.view_page } else { page };
+            let (n, wo) = if w.view.selection().is_empty() {
+                let page = if w.session.as_ref().and_then(|s| s.doc(w.view.page())).is_some() { w.view.page() } else { page };
                 (w.propose_page(page), "auf dem Blatt")
             } else {
                 w.propose_autoconnect(page);
@@ -149,7 +149,7 @@ pub fn connect(w: &mut Workspace) -> CommandOut {
 
 /// Leitungen ordnen: die gewählten Leitungen, sonst alle Leitungen des Blatts.
 pub fn tidy_wires(w: &mut Workspace) -> CommandOut {
-    let page = w.sel_page;
+    let page = w.view.sel_page();
     let locked = w.locked_set(page);
     let mut lines: Vec<kxmodel::ElementId> = {
         let m = w.session.as_ref().and_then(|s| s.model(page));
@@ -173,7 +173,7 @@ pub fn tidy_wires(w: &mut Workspace) -> CommandOut {
         w.drop_checkpoint();
         return no(w, "Leitungen ordnen: alles schon sauber.");
     }
-    w.selection.clear();
+    w.view.clear_selection();
     w.touch(page);
     let mut parts = Vec::new();
     if r.straightened > 0 {
@@ -193,7 +193,7 @@ pub fn tidy_wires(w: &mut Workspace) -> CommandOut {
 
 /// Geräte ordnen: aufs Raster, fast gleiche Reihen ausrichten; Leitungen folgen.
 pub fn arrange_devices(w: &mut Workspace) -> CommandOut {
-    let page = w.sel_page;
+    let page = w.view.sel_page();
     let sel: BTreeSet<kxmodel::ElementId> = w.sel_ids().into_iter().collect();
     let Some(plan) = w.session.as_ref().and_then(|s| s.doc(page)).and_then(|d| plan_arrange_devices(d, &sel)) else {
         return no(w, "Geräte ordnen: keine Geräte auf dem Blatt.");
@@ -213,7 +213,7 @@ pub fn arrange_devices(w: &mut Workspace) -> CommandOut {
         let Some(ids) = s.model(page).and_then(|m| m.device_of(*dev).map(|x| x.members.clone())) else { continue };
         s.move_with_wires(page, &ids, *d, &crate::draw::tools::follow_route, true);
     }
-    w.selection.clear();
+    w.view.clear_selection();
     w.touch(page);
     ok(w, format!("Geräte geordnet: {n} verschoben{}.", if from_sel { " (Auswahl)" } else { "" }), page)
 }

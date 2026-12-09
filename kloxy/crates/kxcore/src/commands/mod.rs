@@ -148,16 +148,16 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
     if !w.is_open() {
         return failed(w, "Kein Schema geöffnet.");
     }
-    let page = w.sel_page;
+    let page = w.view.sel_page();
     // an open AI proposal lies next to the user's work: drawing and changing on the pages go on, discarding takes back
     // only the AI's changes. Only commands for the whole project wait.
     if w.proposal_open() && !w.ai_command && spec.is_some_and(|c| c.scope == Scope::Project) {
         return failed(w, "Erst den Vorschlag der KI übernehmen oder verwerfen.");
     }
     // page-wide commands act on the page the user sees, not on where the selection happens to be
-    if spec.is_some_and(|c| c.on_view) && w.view_page != 0 && w.sel_page != w.view_page {
-        w.selection.clear();
-        w.sel_page = w.view_page;
+    if spec.is_some_and(|c| c.on_view) && w.view.page() != 0 && w.view.sel_page() != w.view.page() {
+        w.view.clear_selection();
+        w.view.set_sel_page(w.view.page());
     }
     match id {
         "edit.copy" => crate::draw::clipboard::copy(w),
@@ -337,18 +337,18 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
             done(w, format!("{n} {} gewählt", if n == 1 { "Objekt" } else { "Objekte" }), vec![])
         }
         "mod.delete" => {
-            if w.selection.is_empty() {
+            if w.view.selection().is_empty() {
                 return failed(w, "Nichts gewählt.");
             }
             let sel = w.sel_ids();
             w.checkpoint();
             w.session.as_mut().expect("schematic open: exec_arg checks is_open before every command").delete_objects(page, &sel);
-            w.selection.clear();
+            w.view.clear_selection();
             w.touch(page);
             done(w, format!("{} Objekte gelöscht.", sel.len()), vec![page])
         }
         "mod.copy" => {
-            if w.selection.is_empty() {
+            if w.view.selection().is_empty() {
                 return failed(w, "Nichts gewählt.");
             }
             let sel = w.sel_ids();

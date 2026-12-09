@@ -27,7 +27,7 @@ fn title_block_fields_show_and_open_their_dialog() {
         let up = w.input(ev("up", c[0], c[1]));
         // Projekt und Blatttitel lassen sich direkt am Feld ändern: der Klick öffnet dort ein Eingabefeld (sonst den Dialog)
         assert!(up.edit_field.as_ref().is_some_and(|e| e.cmd == cmd && e.editable) || up.open_cmd == Some(cmd), "Klick öffnet die Angabe");
-        assert!(w.selection.is_empty(), "das Formular wird nicht gewählt");
+        assert!(w.view.selection().is_empty(), "das Formular wird nicht gewählt");
     }
 }
 

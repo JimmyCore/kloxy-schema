@@ -225,7 +225,7 @@ fn rail_set_index(arg: &str) -> Option<usize> {
 /// Argument: Nummer oder Name eines Schienensatzes (`RAIL_SETS`, leer = erster) oder `own:<Name|Pfad>` für ein eigenes Netz
 /// aus `<Firma>/Netze/<Name>.ewd`.
 pub fn insert_net(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
-    let page = w.sel_page;
+    let page = w.view.sel_page();
     if !w.is_open() {
         return no(w, "Kein Schema geöffnet.");
     }
@@ -328,14 +328,14 @@ fn reserved_name(name: &str) -> bool {
 
 /// Wie [`save_objects`]; `overwrite`: eine gleichnamige Datei im Ordner wird ersetzt (sonst abgelehnt).
 pub fn save_objects_with(w: &mut Workspace, dir: &Path, name: &str, whole_page_if_empty: bool, overwrite: bool) -> CommandOut {
-    let page = w.sel_page;
+    let page = w.view.sel_page();
     if safe_name(name).is_empty() {
         return no(w, "Kein Name angegeben.");
     }
     if reserved_name(&safe_name(name)) || safe_name(name).ends_with(['.', ' ']) || safe_name(name).chars().any(|c| c.is_control()) || safe_name(name).chars().count() > 100 {
         return no(w, format!("Der Name „{}“ ist als Dateiname nicht möglich (Windows-Gerätename, Punkt oder Leerzeichen am Ende, Steuerzeichen oder zu lang).", safe_name(name)));
     }
-    let objs: Vec<kxmodel::ElementId> = if !w.selection.is_empty() {
+    let objs: Vec<kxmodel::ElementId> = if !w.view.selection().is_empty() {
         w.sel_ids()
     } else if whole_page_if_empty {
         let s = w.session.as_ref();
@@ -431,7 +431,7 @@ pub fn kit_plan(w: &mut Workspace, page: i64, k: usize, x0: f64) -> Result<KitPl
 /// möglich ist; gesetzt wird per Zeiger über `apply_kit_at`. `Name@x` setzt das Paket sofort mit der ersten Leitung bei x
 /// (für Tests und die KI).
 pub fn insert_kit(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
-    let page = w.sel_page;
+    let page = w.view.sel_page();
     if !w.is_open() {
         return no(w, "Kein Schema geöffnet.");
     }
@@ -561,7 +561,7 @@ pub fn insert_macro(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         None => (a, None),
     };
     let Some(path) = resolve_file(&macro_dir(), name) else { return no(w, format!("Makro „{name}“ nicht gefunden (Ordner {}).", macro_dir().display())) };
-    let page = w.sel_page;
+    let page = w.view.sel_page();
     apply_macro_at(w, page, &path, at)
 }
 
@@ -616,7 +616,7 @@ pub fn insert_date(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     if !w.is_open() {
         return no(w, "Kein Schema geöffnet.");
     }
-    let page = w.sel_page;
+    let page = w.view.sel_page();
     let d = date_text(w, page);
     if d.trim().is_empty() {
         return no(w, "Das Datum ist nicht verfügbar.");
@@ -655,15 +655,15 @@ pub struct SwapCandidate {
 
 /// Das einzelne gewählte Gerät: (Blatt, erstes Objekt der Gruppe, Art, Name, Kennzeichen).
 fn selected_device(w: &Workspace) -> Result<(i64, kxmodel::ElementId, String, String, String), String> {
-    let page = w.sel_page;
+    let page = w.view.sel_page();
     let s = w.session.as_ref().ok_or("Kein Schema geöffnet.")?;
     if s.project().is_none() {
         return Err("Symbol tauschen gibt es nur in Projekten.".into());
     }
     let (m, x) = s.model(page).zip(s.ewf(page)).ok_or("Kein Blatt gewählt.")?;
-    let first = *w.selection.first().ok_or("Symbol tauschen: genau ein Gerät auswählen.")?;
+    let first = *w.view.selection().first().ok_or("Symbol tauschen: genau ein Gerät auswählen.")?;
     let d = m.device_of(first).ok_or("Symbol tauschen: genau ein Gerät auswählen.")?;
-    if w.selection.iter().any(|i| !d.contains(*i)) {
+    if w.view.selection().iter().any(|i| !d.contains(*i)) {
         return Err("Symbol tauschen: genau ein Gerät auswählen.".into());
     }
     if x.kind(d.id).is_empty() {

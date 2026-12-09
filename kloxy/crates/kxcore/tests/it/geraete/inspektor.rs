@@ -44,7 +44,7 @@ fn select_device(w: &mut Workspace, page: i64) {
     let p = device_point(w, page);
     w.input(ev("down", page, p[0], p[1]));
     w.input(ev("up", page, p[0], p[1]));
-    assert!(!w.selection.is_empty());
+    assert!(!w.view.selection().is_empty());
 }
 
 fn undo_all(w: &mut Workspace) {
@@ -71,7 +71,7 @@ fn a_device_shows_fields_pins_position_and_palette() {
     let mut w = Workspace::open(proj.path());
     select_device(&mut w, 12);
     let i = inspect_full(&mut w);
-    assert_eq!(i.count, w.selection.len());
+    assert_eq!(i.count, w.view.selection().len());
     let d = i.detail.expect("Abschnitte");
     assert_eq!(d.kind, "device");
     assert_eq!(d.units, 1);
@@ -84,7 +84,7 @@ fn a_device_shows_fields_pins_position_and_palette() {
     assert_eq!(d.palette.dashes.len(), 4);
     assert!(d.palette.colors.iter().any(|c| c.1 == "Rot"));
     // ohne Auswahl keine Abschnitte, und die alte Sicht bleibt wie sie war
-    w.selection.clear();
+    w.view.clear_selection();
     assert!(inspect_full(&mut w).detail.is_none());
     select_device(&mut w, 12);
     let old = kxcore::inspect(&w);
@@ -149,7 +149,7 @@ fn position_sets_the_lower_left_corner_and_undo_restores_the_page() {
     assert!(!exec(&mut w, "edit.undo").ok, "keine Bewegung, kein Schritt");
     assert!(!exec_arg(&mut w, "obj.pos", Some("")).ok);
     assert!(!exec_arg(&mut w, "obj.pos", Some("x=1000000")).ok);
-    w.selection.clear();
+    w.view.clear_selection();
     assert!(!exec_arg(&mut w, "obj.pos", Some("x=5")).ok, "nichts gewählt");
 }
 
@@ -263,10 +263,10 @@ fn sel_set_selects_whole_devices_by_symbol_and_by_ids() {
     assert!(!ids.is_empty());
     let got = w.sel_ids();
     assert!(ids.iter().all(|i| got.contains(i)));
-    assert_eq!(w.sel_page, 12);
+    assert_eq!(w.view.sel_page(), 12);
     assert_eq!(inspect_full(&mut w).detail.unwrap().kind, "device");
     // über eine Objektnummer wird das ganze Gerät gewählt
-    w.selection.clear();
+    w.view.clear_selection();
     let r = exec_arg(&mut w, "sel.set", Some(&format!("blatt=12;ids={}", ids[0])));
     assert!(r.ok);
     assert!(ids.iter().all(|i| w.sel_ids().contains(i)));

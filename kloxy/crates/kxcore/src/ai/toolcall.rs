@@ -148,7 +148,7 @@ impl Workspace {
             self.ai.pages_dirty = true;
         }
         if clear {
-            self.selection.clear();
+            self.view.clear_selection();
         }
         if changed {
             self.touch(page);
@@ -167,7 +167,7 @@ impl Workspace {
         }
         if let Some(p) = switched {
             self.ai.sessions[si].ctx_page = p;
-            self.selection.clear();
+            self.view.clear_selection();
             self.touch(p);
             self.ai.changed_pages.insert(p);
         }

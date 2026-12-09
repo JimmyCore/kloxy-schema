@@ -63,7 +63,7 @@ fn nudge(w: &mut Workspace, d: &Placement, dx: f64) {
     w.select_ids(PAGE, d.members.iter().copied());
     let r = exec_arg(w, "edit.nudge", Some(&format!("dx={dx};dy=0")));
     assert!(r.ok, "{}", r.message);
-    w.selection.clear();
+    w.view.clear_selection();
 }
 
 fn shifted(p: kxmodel::P, dx: f64, dy: f64) -> kxmodel::P {

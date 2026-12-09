@@ -42,11 +42,11 @@ impl Workspace {
 
     /// Befehl `mod.move`: ohne Auswahl abgelehnt, sonst Werkzeug einschalten.
     pub fn start_move(&mut self) -> Result<String, String> {
-        if self.selection.is_empty() {
+        if self.view.selection().is_empty() {
             return Err("Verschieben: erst die Objekte wählen.".into());
         }
         let sel = self.sel_ids();
-        let page = self.sel_page;
+        let page = self.view.sel_page();
         self.tool.cancel();
         self.tool.tool = Tool::Move;
         self.select_ids(page, sel);
@@ -69,7 +69,7 @@ impl Workspace {
             "down" => {
                 let (c, _) = self.snap_point(ev.page, [ev.x, ev.y], ev.tol);
                 out.snap = Some(c);
-                if self.sel_page != ev.page {
+                if self.view.sel_page() != ev.page {
                     self.set_message("Verschieben: auf dem Blatt der Auswahl klicken.");
                     return;
                 }
@@ -122,22 +122,22 @@ pub fn nudge(w: &mut Workspace, arg: Option<&str>) -> crate::commands::CommandOu
     if sx == 0.0 && sy == 0.0 {
         return fail(w, "Kein Schritt angegeben.");
     }
-    if w.selection.is_empty() {
+    if w.view.selection().is_empty() {
         return fail(w, "Nichts gewählt.");
     }
-    let page = w.sel_page;
+    let page = w.view.sel_page();
     let (grid, _) = w.grid_of(page);
     let d = [sx * grid, sy * grid];
     let sel = w.sel_ids();
     let locks = w.has_locks(page);
-    let merge = !locks && w.nudged.as_ref().map(|(g, p, s, t)| *g == w.gen && *p == page && *s == sel && t.elapsed() <= crate::workspace::NUDGE_WINDOW).unwrap_or(false);
+    let merge = !locks && w.view.nudged().map(|(g, p, s, t)| *g == w.gen && *p == page && *s == sel && t.elapsed() <= crate::workspace::NUDGE_WINDOW).unwrap_or(false);
     if !merge {
         w.checkpoint();
     }
     w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").move_with_wires(page, &sel, d, &crate::draw::tools::follow_route, true);
     w.select_ids(page, sel.iter().copied());
     w.touch(page);
-    w.nudged = Some((w.gen, page, w.sel_ids(), std::time::Instant::now()));
+    w.view.set_nudged((w.gen, page, w.sel_ids(), std::time::Instant::now()));
     let n = (sx.abs() + sy.abs()).round() as i64;
     out(w, true, format!("Um {n} Rasterschritt(e) verschoben."), vec![page])
 }

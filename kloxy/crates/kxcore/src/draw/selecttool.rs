@@ -97,9 +97,9 @@ impl Workspace {
                         let group = if is_line(self, o) { self.session.as_ref().map(|s| s.wire_chain(ev.page, o)).unwrap_or_else(|| vec![o]) } else { self.expand(ev.page, &[o]) };
                         // without Shift the hit object is enough: a mixed selection (device and a piece of a run) stays
                         // whole when dragging; with Shift the whole group toggles
-                        let already = self.sel_page == ev.page && if ev.shift { group.iter().all(|i| self.selection.contains(i)) } else { self.selection.contains(&o) };
+                        let already = self.view.sel_page() == ev.page && if ev.shift { group.iter().all(|i| self.view.selection().contains(i)) } else { self.view.selection().contains(&o) };
                         if ev.shift {
-                            let mut cur = if self.sel_page == ev.page { self.sel_ids() } else { Vec::new() };
+                            let mut cur = if self.view.sel_page() == ev.page { self.sel_ids() } else { Vec::new() };
                             if already {
                                 cur.retain(|i| !group.contains(i));
                             } else {
@@ -135,11 +135,11 @@ impl Workspace {
                             self.set_message("Gesperrt, Entsperren: Strg+Umschalt+L");
                         }
                         if !ev.shift {
-                            self.selection.clear();
+                            self.view.clear_selection();
                         }
                         self.tool.drag = None;
                         self.tool.rubber = Some((ev.page, p, p));
-                        self.sel_page = ev.page;
+                        self.view.set_sel_page(ev.page);
                     }
                 }
             }
@@ -184,7 +184,7 @@ impl Workspace {
                         };
                         let ids = self.expand(page, &ids);
                         if ev.shift {
-                            let mut cur = if self.sel_page == page { self.sel_ids() } else { Vec::new() };
+                            let mut cur = if self.view.sel_page() == page { self.sel_ids() } else { Vec::new() };
                             cur.extend(ids);
                             self.select_ids(page, cur);
                         } else {

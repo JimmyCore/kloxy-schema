@@ -17,7 +17,7 @@ fn work_copy(tag: &str) -> kxtest::Projekt {
 /// Selects contactor -102Q2 on sheet 102.
 fn select_q2(w: &mut Workspace) {
     let ids = w.session.as_ref().unwrap().model(102).unwrap().devices.iter().find(|d| d.tag().trim_start_matches('-') == "102Q2").expect("102Q2").members.clone();
-    w.sel_page = 102;
+    w.view.set_sel_page(102);
     w.select_ids(102, ids);
 }
 

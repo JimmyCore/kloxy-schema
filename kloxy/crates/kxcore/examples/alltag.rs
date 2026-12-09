@@ -84,7 +84,7 @@ fn main() {
     let paper = pr.w.info().pages.iter().find(|p| p.num == page).map(|p| p.paper).unwrap();
     println!("     arbeite auf Blatt {page}, Papier {paper:?}");
     pr.w.set_view_page(page);
-    pr.w.sel_page = page;
+    pr.w.view.set_sel_page(page);
 
     // 2 Netzschienen, Motorabgang, Abgang 1~
     let out = std::env::var("ALLTAG_PDF").ok().map(std::path::PathBuf::from);

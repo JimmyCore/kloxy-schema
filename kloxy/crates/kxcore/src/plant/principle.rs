@@ -303,7 +303,7 @@ pub fn aggregate(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         return out(w, false, "Makro und Symbol brauchen ein Blatt (blatt=…).", vec![]);
     }
     // plant
-    let page_anl = page.or(Some(w.sel_page)).and_then(|p| w.session.as_ref().and_then(|s| s.page_settings(p))).map(|p| plant_key(&p.anl)).unwrap_or_default();
+    let page_anl = page.or(Some(w.view.sel_page())).and_then(|p| w.session.as_ref().and_then(|s| s.page_settings(p))).map(|p| plant_key(&p.anl)).unwrap_or_default();
     let anl = get(&args, &["anlage", "anl"]).map(plant_key).filter(|a| !a.is_empty()).unwrap_or_else(|| page_anl.clone());
     if anl.is_empty() {
         return out(w, false, "Welche Anlage? Das Blatt hat keine Anlage (anlage=H12 angeben).", vec![]);
@@ -502,7 +502,7 @@ pub fn datapoint(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         return out(w, false, format!("Unbekannte Aktion „{act}“ (zeigen, ausblenden, umschalten)."), vec![]);
     }
     let page = match page_arg(w, &args) {
-        Ok(p) => p.unwrap_or(w.sel_page),
+        Ok(p) => p.unwrap_or(w.view.sel_page()),
         Err(e) => return out(w, false, e, vec![]),
     };
     let sym = match get(&args, &["symbol", "sym"]).map(str::trim).filter(|s| !s.is_empty()) {

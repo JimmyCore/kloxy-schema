@@ -210,7 +210,7 @@ impl Workspace {
     /// Looks for proposals for the free connections of the selection (call after a change on `page`).
     pub fn propose_autoconnect(&mut self, page: i64) {
         self.tool.auto = None;
-        if self.selection.is_empty() || self.sel_page != page {
+        if self.view.selection().is_empty() || self.view.sel_page() != page {
             return;
         }
         let pins = self.pin_marks(page);
@@ -247,7 +247,7 @@ pub fn propose_page_cmd(w: &mut Workspace) -> CommandOut {
         return no(w, "Kein Schema geöffnet.");
     }
     // the page shown (the UI reports it before every command), else that of the selection
-    let page = if w.session.as_ref().and_then(|s| s.doc(w.view_page)).is_some() { w.view_page } else { w.sel_page };
+    let page = if w.session.as_ref().and_then(|s| s.doc(w.view.page())).is_some() { w.view.page() } else { w.view.sel_page() };
     match w.propose_page(page) {
         0 => no(w, "Alles anschliessen: keine geraden Verbindungen gefunden (freie Anschlüsse ohne Gegenstück in Flucht)."),
         n => out(w, true, format!("Alles anschliessen: {n} Verbindung(en) vorgeschlagen – Enter zieht sie, Esc verwirft."), vec![]),

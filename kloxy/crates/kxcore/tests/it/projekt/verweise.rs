@@ -23,7 +23,7 @@ fn center(w: &Workspace, page: i64, obj: usize) -> [f64; 2] {
 }
 
 fn select(w: &mut Workspace, page: i64, objs: &[usize]) {
-    w.sel_page = page;
+    w.view.set_sel_page(page);
     w.set_sel(objs.to_vec());
 }
 
@@ -46,7 +46,7 @@ fn j_follows_an_interruption_point_to_its_counterpart_and_back_and_forward() {
     let g = w.take_goto().expect("Sprungbitte");
     assert_eq!(g.page, 11);
     assert!(!g.selection.is_empty() && g.focus.is_some() && g.flash.is_some() && g.scroll);
-    assert_eq!((w.sel_page, w.sel_ids()), (11, g.selection.clone()));
+    assert_eq!((w.view.sel_page(), w.sel_ids()), (11, g.selection.clone()));
     assert_eq!(w.nav_depth(), (1, 0));
     // das Ziel ist das Gerät mit der Gegenstelle ("Verweis >" auf Blatt 11, Lage /10.x)
     let doc = w.session.as_ref().unwrap().doc(11).unwrap();
@@ -54,14 +54,14 @@ fn j_follows_an_interruption_point_to_its_counterpart_and_back_and_forward() {
     // zurück: Blatt 10 mit der alten Auswahl
     let r = exec(&mut w, "nav.back");
     assert!(r.ok, "{}", r.message);
-    assert_eq!((w.sel_page, w.sel()), (10, vec![obj]));
+    assert_eq!((w.view.sel_page(), w.sel()), (10, vec![obj]));
     let g = w.take_goto().unwrap();
     assert_eq!(g.page, 10);
     assert_eq!(w.nav_depth(), (0, 1));
     assert!(!exec(&mut w, "nav.back").ok, "nichts mehr zurück");
     // vor: wieder auf Blatt 11
     assert!(exec(&mut w, "nav.forward").ok);
-    assert_eq!(w.sel_page, 11);
+    assert_eq!(w.view.sel_page(), 11);
     assert!(!exec(&mut w, "nav.forward").ok);
     // ein neuer Sprung leert den Vorwärts-Verlauf
     assert!(exec(&mut w, "nav.back").ok);
@@ -118,7 +118,7 @@ fn a_place_text_without_counterpart_leads_to_the_column_it_names() {
     assert!(x0 < col && col < x1, "Spalte 2 liegt im Rahmen: {x0} < {col} < {x1}");
     assert!(r.message.contains("Blatt 13"), "{}", r.message);
     assert!(exec(&mut w, "nav.back").ok);
-    assert_eq!(w.sel_page, 12);
+    assert_eq!(w.view.sel_page(), 12);
 }
 
 #[test]
@@ -181,7 +181,7 @@ fn several_targets_are_offered_for_a_choice_and_the_choice_jumps() {
     assert!(!g.selection.is_empty());
     assert_eq!(w.nav_depth(), (1, 0));
     assert!(exec(&mut w, "nav.back").ok);
-    assert_eq!(w.sel_page, page);
+    assert_eq!(w.view.sel_page(), page);
 }
 
 #[test]
@@ -190,10 +190,10 @@ fn history_entries_are_checked_before_they_are_taken_and_stale_selections_drop()
     let mut w = Workspace::open(proj.path());
     let d = w.session.as_ref().unwrap().doc(10).unwrap();
     let obj = d.objects.iter().position(|o| o.raw_kind() == "sLge" && o.text().as_deref() == Some("/11.1")).expect("Verweis auf Blatt 10");
-    w.sel_page = 10;
+    w.view.set_sel_page(10);
     w.set_sel(vec![obj]);
     assert!(exec(&mut w, "xlink.follow").ok);
-    assert_eq!(w.sel_page, 11);
+    assert_eq!(w.view.sel_page(), 11);
     assert_eq!(w.nav_depth(), (1, 0));
     // das Ausgangsblatt verschwindet: Zurück sagt es, der Verlauf bleibt heil und „vor“ bekommt keine Leiche
     w.page_remove(10).unwrap();
@@ -205,7 +205,7 @@ fn history_entries_are_checked_before_they_are_taken_and_stale_selections_drop()
     // Nummern nach Löschen: die Auswahl im Verlauf zeigt nur auf Objekte der gleichen Art
     let proj = work_copy_a3("nav2");
     let mut w = Workspace::open(proj.path());
-    w.sel_page = 10;
+    w.view.set_sel_page(10);
     w.set_sel(vec![obj]);
     assert!(exec(&mut w, "xlink.follow").ok);
     // alle Objekte vor dem gemerkten löschen: seine Nummer zeigt nun auf etwas anderes oder ins Leere
@@ -215,9 +215,9 @@ fn history_entries_are_checked_before_they_are_taken_and_stale_selections_drop()
     w.session.as_mut().unwrap().delete_objects_slots(10, &victims);
     assert!(w.session.as_ref().unwrap().doc(10).unwrap().objects.len() < n_before);
     assert!(exec(&mut w, "nav.back").ok);
-    assert_eq!(w.sel_page, 10);
+    assert_eq!(w.view.sel_page(), 10);
     let doc = w.session.as_ref().unwrap().doc(10).unwrap();
-    assert!(w.sel().iter().all(|i| doc.objects.get(*i).map(|o| o.raw_kind() == "sLge").unwrap_or(false)), "Auswahl {:?}", w.selection);
+    assert!(w.sel().iter().all(|i| doc.objects.get(*i).map(|o| o.raw_kind() == "sLge").unwrap_or(false)), "Auswahl {:?}", w.view.selection());
 }
 
 #[test]
@@ -235,7 +235,7 @@ fn an_abandoned_choice_between_targets_does_not_poison_a_later_goto_from_the_com
         eprintln!("kein Objekt mit mehreren Zielen im Beispielprojekt: nicht geprüft");
         return;
     };
-    w.sel_page = page;
+    w.view.set_sel_page(page);
     w.set_sel(vec![obj]);
     assert!(exec(&mut w, "xlink.follow").ok);
     let g = w.take_goto().unwrap();
@@ -247,8 +247,8 @@ fn an_abandoned_choice_between_targets_does_not_poison_a_later_goto_from_the_com
     assert!(r.ok, "{}", r.message);
     // ein zweiter Sprung braucht die Wahl nicht mehr: der Verlauf kennt das Blatt, von dem aus er ging
     assert_eq!(w.nav_depth(), (1, 0));
-    let landed = w.sel_page;
+    let landed = w.view.sel_page();
     w.set_view_page(landed);
     assert!(exec(&mut w, "nav.back").ok);
-    assert_eq!(w.sel_page, other, "zurück führt dorthin, wo der Nutzer wirklich war, nicht zum Blatt der verlassenen Wahl");
+    assert_eq!(w.view.sel_page(), other, "zurück führt dorthin, wo der Nutzer wirklich war, nicht zum Blatt der verlassenen Wahl");
 }

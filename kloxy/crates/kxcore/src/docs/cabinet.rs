@@ -66,7 +66,7 @@ impl Workspace {
         match r {
             Ok(u) => {
                 self.touch_all();
-                self.selection.clear();
+                self.view.clear_selection();
                 let ch = all_pages(self);
                 Ok(self.cab_out(cab::added_message(&ort, num, &u), ch, Some(num)))
             }

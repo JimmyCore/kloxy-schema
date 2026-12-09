@@ -112,7 +112,7 @@ impl Workspace {
                 let group = self.session.as_ref().map(|s| s.expand_groups(page, &[o])).unwrap_or_default();
                 // already selected (also as part of a larger selection): the selection stays
                 let sel = self.sel_ids();
-                let already = self.sel_page == page && (sel.contains(&o) || group.iter().all(|i| sel.contains(i)));
+                let already = self.view.sel_page() == page && (sel.contains(&o) || group.iter().all(|i| sel.contains(i)));
                 if !already {
                     self.select_ids(page, group);
                 }
@@ -122,9 +122,9 @@ impl Workspace {
                 let locked = self.locked_set(page);
                 let touched = if locked.is_empty() { None } else { hit(&items, p, tol, |o| locked.contains(&o)) };
                 self.tool.locked_click = touched.map(|o| (page, self.gen, o));
-                if self.sel_page != page {
-                    self.selection.clear();
-                    self.sel_page = page;
+                if self.view.sel_page() != page {
+                    self.view.clear_selection();
+                    self.view.set_sel_page(page);
                 }
                 if touched.is_some() {
                     m.target = "locked";
@@ -185,7 +185,7 @@ impl Workspace {
     }
 
     fn empty_menu(&mut self, page: i64, p: P) -> Vec<MenuItem> {
-        let has_clip = self.clip.is_some();
+        let has_clip = self.view.clip().is_some();
         // search and place a symbol at this spot: the UI opens a search window at the pointer
         let at = format!("{page},{},{}", fmt(p[0]), fmt(p[1]));
         let mut v = vec![
@@ -390,7 +390,7 @@ impl Workspace {
     }
 
     fn selection_has_field(&self, field: &kxmodel::Field) -> bool {
-        self.session.as_ref().and_then(|s| s.model(self.sel_page)).is_some_and(|m| self.selection.iter().any(|i| m.field_of(*i) == Some(field)))
+        self.session.as_ref().and_then(|s| s.model(self.view.sel_page())).is_some_and(|m| self.view.selection().iter().any(|i| m.field_of(*i) == Some(field)))
     }
 
     /// Entries for a principle symbol: assign or change the unit.
@@ -505,7 +505,7 @@ impl Workspace {
         let principle = self.session.as_ref().map(|s| s.is_principle_sheet(page)).unwrap_or(false);
         let mut v: Vec<MenuItem> = Vec::new();
         // exactly one ordinary wire piece: medium, arrow, code
-        let one = if self.selection.len() == 1 { self.sel_ids().first().copied() } else { None };
+        let one = if self.view.selection().len() == 1 { self.sel_ids().first().copied() } else { None };
         let line = one.and_then(|o| {
             let s = self.session.as_ref()?;
             let ob = s.doc(page)?.obj(o)?;

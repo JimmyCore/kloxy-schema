@@ -173,7 +173,7 @@ impl Workspace {
                 out(self, true, format!("Standard: nichts geändert.{more}"), vec![])
             }
             Ok((n, errors)) => {
-                self.selection.clear();
+                self.view.clear_selection();
                 self.touch_all();
                 let what = if idx.is_some() { "Befund korrigiert" } else { "Standard angewendet" };
                 let more = if errors.is_empty() { String::new() } else { format!(" Nicht getauscht: {}", errors.join("; ")) };

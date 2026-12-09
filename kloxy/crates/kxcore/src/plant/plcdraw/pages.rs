@@ -124,7 +124,7 @@ pub fn sheet(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let skipped = before - jobs.len();
     let placed = put_symbols(w, num, jobs);
     w.touch(num);
-    w.view_page = num;
+    w.view.set_page(num);
     let note = match skipped {
         0 => String::new(),
         1 => " 1 Symbol war schon gezeichnet und ist verknüpft.".to_string(),

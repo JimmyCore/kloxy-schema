@@ -40,7 +40,7 @@ impl Workspace {
         let r = f(self.session.as_mut().expect("Schema offen: weiter oben in dieser Funktion geprüft"));
         match r {
             Ok(()) => {
-                self.selection.clear();
+                self.view.clear_selection();
                 self.touch_all();
                 Ok(PageOut { message: ok_msg, info: self.info() })
             }

@@ -227,10 +227,10 @@ fn card_is_a_device_and_boxes_pick_their_channel() {
     let tile = w.book.find("SPK001").unwrap();
     let file = w.book.symbol(&tile.path).unwrap();
     let range = w.session.as_mut().unwrap().place_symbol(12, &file, [600.0, 400.0], None).unwrap();
-    w.sel_page = 12;
-    w.select_ids(w.sel_page, range);
+    w.view.set_sel_page(12);
+    w.select_ids(w.view.sel_page(), range);
     // Doppelklick mitten in die Box: gewählt, die Oberfläche öffnet die Auswahl
-    w.selection.clear();
+    w.view.clear_selection();
     let o = w.input(kxcore::InputEv { kind: "double".into(), page: 12, x: 660.0, y: 380.0, tol: 3.0, shift: false, alt: false, ctrl: false });
     assert_eq!(o.open_cmd, Some("plc.pick"), "Box bei 600/400, Doppelklick in die Mitte");
     let sel = plc::selection(&w).unwrap();
@@ -643,8 +643,8 @@ fn f3_inserted_plc_symbols_are_taken_over() {
     let range = w.session.as_mut().unwrap().place_symbol(12, &file, [300.0, 1200.0], None).unwrap();
     assert!(plc::overview(&w).stations.is_empty());
     // irgendeine Bearbeitung (hier: das Symbol ein Stück schieben)
-    w.sel_page = 12;
-    w.select_ids(w.sel_page, range);
+    w.view.set_sel_page(12);
+    w.select_ids(w.view.sel_page(), range);
     assert!(exec_arg(&mut w, "edit.nudge", Some("dx=1;dy=0")).ok);
     let ov = plc::overview(&w);
     assert_eq!(ov.stations.len(), 1);
@@ -987,7 +987,7 @@ fn native_card_sheet_and_box_link() {
         let d = w.session.as_ref().unwrap().doc(12).unwrap();
         let i = d.objects.iter().position(|o| o.raw_kind() == "Symb" && o.raw_int("sym").map(kxewf::devices::placement_id) == Some(sym)).unwrap();
         let (a, b) = d.group_of(i).unwrap();
-        w.sel_page = 12;
+        w.view.set_sel_page(12);
         w.set_sel((a..=b).collect::<Vec<usize>>());
     };
     sel(&mut w, bx);
@@ -1090,7 +1090,7 @@ fn native_commands_write_into_the_drawing() {
     let d = w.session.as_ref().unwrap().doc(12).unwrap();
     let i = d.objects.iter().position(|o| o.raw_kind() == "Symb" && o.raw_int("sym").map(kxewf::devices::placement_id) == Some(bx)).unwrap();
     let (a, b) = d.group_of(i).unwrap();
-    w.sel_page = 12;
+    w.view.set_sel_page(12);
     w.set_sel((a..=b).collect::<Vec<usize>>());
     assert!(exec_arg(&mut w, "plc.link", Some("station=1;steckplatz=0;kanal=E0")).ok);
     assert_eq!(field_text(&w, 12, bx, "sTx1"), "L01.VE21.SM01");
@@ -1132,7 +1132,7 @@ fn native_box_text_fills_an_empty_channel() {
     let d = w.session.as_ref().unwrap().doc(12).unwrap();
     let k = d.objects.iter().position(|o| o.raw_kind() == "Symb" && o.raw_int("sym").map(kxewf::devices::placement_id) == Some(bx)).unwrap();
     let (a, b) = d.group_of(k).unwrap();
-    w.sel_page = 12;
+    w.view.set_sel_page(12);
     w.set_sel((a..=b).collect::<Vec<usize>>());
     let r = exec_arg(&mut w, "plc.link", Some("station=1;steckplatz=0;kanal=E0"));
     assert!(r.ok, "{}", r.message);
@@ -1236,7 +1236,7 @@ fn native_slot_refs_supply_and_rows_move_with_the_card() {
     assert!(
         w.sel().contains(&row_i),
         "Zeile in der Auswahl: {:?} {:?}",
-        w.sel_page,
+        w.view.sel_page(),
         w.sel().iter().map(|i| (d.objects[*i].raw_kind(), d.objects[*i].raw_get("kind"), d.objects[*i].raw_int("sym"))).collect::<Vec<_>>()
     );
     assert!(exec_arg(&mut w, "edit.nudge", Some("dx=2;dy=0")).ok);

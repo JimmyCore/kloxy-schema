@@ -47,5 +47,5 @@ pub(crate) fn all_pages(w: &Workspace) -> Vec<i64> {
 
 /// Das Blatt, auf das sich ein Befehl ohne Blattangabe bezieht: das gezeigte, sonst das der Auswahl, sonst das erste.
 pub(crate) fn current_page(w: &Workspace) -> i64 {
-    [w.view_page, w.sel_page].into_iter().find(|n| *n > 0).or_else(|| w.session.as_ref().and_then(|s| s.page_list().first().map(|p| p.0))).unwrap_or(0)
+    [w.view.page(), w.view.sel_page()].into_iter().find(|n| *n > 0).or_else(|| w.session.as_ref().and_then(|s| s.page_list().first().map(|p| p.0))).unwrap_or(0)
 }

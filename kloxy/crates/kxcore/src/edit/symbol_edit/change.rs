@@ -224,7 +224,7 @@ pub fn replace_in_project(w: &mut Workspace, old: &str, new: &str) -> Result<Str
     for p in &pages {
         w.touch(*p);
     }
-    w.selection.clear();
+    w.view.clear_selection();
     let what = if old.eq_ignore_ascii_case(new) { format!("zeigen jetzt die geänderte Zeichnung von {new}") } else { format!("benutzen jetzt {new} statt {old}") };
     let mut msg = format!("{done} Geräte auf {} Blättern {what}.", pages.len());
     if !failed.is_empty() {

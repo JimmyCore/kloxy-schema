@@ -114,7 +114,7 @@ fn a_failing_command_leaves_no_proposal_behind() {
     assert!(w.ai.proposal.is_none(), "ein leerer Vorschlag würde den Nutzer sperren");
     assert_eq!(all_bytes(&mut w), before);
     // die Auswahl der KI bleibt nicht als Auswahl des Nutzers stehen
-    assert!(w.selection.is_empty());
+    assert!(w.view.selection().is_empty());
 }
 
 #[test]

@@ -98,7 +98,7 @@ impl Workspace {
         let paused = self.pause_step();
         let kept = self.session.as_mut().map(|s| p.discard(s)).unwrap_or(0);
         self.resume_step(paused);
-        self.selection.clear();
+        self.view.clear_selection();
         self.finish_proposal_session(session_id, "Vorschlag verworfen.");
         // taking back can touch any page (e.g. new pages of the agent)
         let nums: Vec<i64> = self.session.as_ref().map(|s| s.pages.keys().copied().collect()).unwrap_or_default();

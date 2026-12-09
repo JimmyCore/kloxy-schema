@@ -59,22 +59,22 @@ fn parse_at(arg: Option<&str>) -> Result<At, String> {
 impl Workspace {
     /// Does the clipboard hold something?
     pub fn clip_info(&self) -> Option<usize> {
-        self.clip.as_ref().map(|c| c.clip.objs.len())
+        self.view.clip().map(|c| c.clip.objs.len())
     }
 
     /// Selection into the clipboard; devices come along complete. `Err` = message.
     fn take_copy(&mut self, cut: bool) -> Result<usize, String> {
-        if self.selection.is_empty() {
+        if self.view.selection().is_empty() {
             return Err("Nichts gewählt.".into());
         }
-        let page = self.sel_page;
+        let page = self.view.sel_page();
         let sel = self.sel_ids();
         let clip = self.session.as_ref().ok_or("Kein Schema geöffnet.")?.copy(page, &sel).ok_or("Kopieren nicht möglich.")?;
         let n = clip.objs.len();
         if n == 0 {
             return Err("Nichts gewählt.".into());
         }
-        self.clip = Some(ClipState { clip, from: page, cut });
+        self.view.set_clip(ClipState { clip, from: page, cut });
         Ok(n)
     }
 }
@@ -89,7 +89,7 @@ pub fn copy(w: &mut Workspace) -> CommandOut {
 
 /// `edit.cut`: copy and delete the selection (one undo step).
 pub fn cut(w: &mut Workspace) -> CommandOut {
-    let page = w.sel_page;
+    let page = w.view.sel_page();
     let n = match w.take_copy(true) {
         Ok(n) => n,
         Err(e) => return no(w, e),
@@ -97,7 +97,7 @@ pub fn cut(w: &mut Workspace) -> CommandOut {
     let sel = w.sel_ids();
     w.checkpoint();
     w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").delete_objects(page, &sel);
-    w.selection.clear();
+    w.view.clear_selection();
     w.touch_all();
     ok(w, format!("{n} Objekte ausgeschnitten."), all_pages(w))
 }
@@ -105,13 +105,13 @@ pub fn cut(w: &mut Workspace) -> CommandOut {
 /// `edit.paste` and `edit.paste.orig`. `original`: same coordinates, else at the pointer (argument) or
 /// offset by two grid steps. New devices get fresh tags, terminals the next numbers.
 pub fn paste(w: &mut Workspace, arg: Option<&str>, original: bool) -> CommandOut {
-    let Some(state) = w.clip.as_ref() else { return no(w, "Die Zwischenablage ist leer (erst Strg+C oder Strg+X).") };
+    let Some(state) = w.view.clip() else { return no(w, "Die Zwischenablage ist leer (erst Strg+C oder Strg+X).") };
     let clip = state.clip.clone();
     let at = match parse_at(arg) {
         Ok(a) => a,
         Err(e) => return no(w, e),
     };
-    let page = at.page.filter(|p| *p > 0).or(Some(w.view_page).filter(|p| *p > 0)).unwrap_or(w.sel_page);
+    let page = at.page.filter(|p| *p > 0).or(Some(w.view.page()).filter(|p| *p > 0)).unwrap_or(w.view.sel_page());
     if w.session.as_ref().and_then(|s| s.doc(page)).is_none() {
         return no(w, "Kein Blatt zum Einfügen gewählt.");
     }
@@ -145,6 +145,6 @@ pub fn paste(w: &mut Workspace, arg: Option<&str>, original: bool) -> CommandOut
     }
     m.push('.');
     let pages = all_pages(w);
-    w.jumps.goto = Some(crate::draw::xlink::Goto { page, selection: w.sel_ids(), message: m.clone(), ..Default::default() });
+    w.view.go_to(crate::draw::xlink::Goto { page, selection: w.sel_ids(), message: m.clone(), ..Default::default() });
     ok(w, m, pages)
 }

@@ -116,8 +116,8 @@ pub fn out_svg_cmd(w: &mut Workspace, arg: Option<&str>) -> crate::commands::Com
             Err(_) => return out(w, false, format!("Blatt „{p}“ ist keine Zahl."), vec![]),
         },
         None => {
-            if w.view_page != 0 {
-                w.view_page
+            if w.view.page() != 0 {
+                w.view.page()
             } else {
                 w.session.as_ref().and_then(|s| s.page_list().first().map(|p| p.0)).unwrap_or(0)
             }

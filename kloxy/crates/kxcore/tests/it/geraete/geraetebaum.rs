@@ -94,7 +94,7 @@ fn page_objects_list_devices_wires_and_texts_with_clickable_ids() {
     let ids = first.ids.iter().map(|i| kxewf::model::handle(*i).to_string()).collect::<Vec<_>>().join(",");
     let r = exec_arg(&mut w, "sel.set", Some(&format!("blatt=102;ids={ids}")));
     assert!(r.ok, "{}", r.message);
-    assert_eq!(w.sel_page, 102);
+    assert_eq!(w.view.sel_page(), 102);
     assert!(first.ids.iter().all(|i| w.sel_ids().contains(i)));
     // kein Objekt kommt in zwei Zeilen vor
     let mut all: Vec<kxmodel::ElementId> = o.groups.iter().flat_map(|g| g.rows.iter().flat_map(|r| r.ids.clone())).collect();

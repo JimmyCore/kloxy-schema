@@ -225,7 +225,7 @@ pub fn pipe(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     }
     let args = parse_args(arg);
     let page = match page_arg(w, &args) {
-        Ok(p) => p.unwrap_or(w.sel_page),
+        Ok(p) => p.unwrap_or(w.view.sel_page()),
         Err(e) => return out(w, false, e, vec![]),
     };
     let firma = get(&args, &["firma", "company"]).map(str::trim).filter(|f| !f.is_empty()).map(PathBuf::from);

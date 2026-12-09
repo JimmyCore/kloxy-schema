@@ -91,7 +91,7 @@ impl Workspace {
                         note = format!(" ({e})");
                     }
                 }
-                self.selection.clear();
+                self.view.clear_selection();
                 self.touch_all();
                 let list = nums.iter().map(|n| n.to_string()).collect::<Vec<_>>().join(", ");
                 let place = if p.ort.is_empty() { String::new() } else { format!(" +{}", p.ort) };
@@ -120,7 +120,7 @@ impl Workspace {
                     self.drop_checkpoint();
                     return Ok(self.done_out("Anlage/Ort: alles stand schon so.", vec![], vec![]));
                 }
-                self.selection.clear();
+                self.view.clear_selection();
                 self.touch_all();
                 let n = before.iter().zip(&after).filter(|(a, b)| a != b).count();
                 let ch = all_pages(self);

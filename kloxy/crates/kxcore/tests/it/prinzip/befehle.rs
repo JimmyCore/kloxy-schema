@@ -149,7 +149,7 @@ fn aggregate_goes_into_the_model_numbers_run_and_params_are_checked() {
         assert_eq!(agg_tags(&w).len(), n, "{arg}: nichts angelegt");
     }
     // without plant and page: the plant of the selected page (sample: LC31.D2), dots in the name are allowed
-    w.sel_page = 24;
+    w.view.set_sel_page(24);
     let r = principle::aggregate(&mut w, Some(&format!("typ=VE;{ca}")));
     assert!(r.ok && r.message.contains("=H12"), "{}", r.message);
     // proposal for the dialog
@@ -551,7 +551,7 @@ fn aggregate_puts_a_company_macro_under_the_title() {
     let dir = std::env::temp_dir().join(format!("kxcore-pr-macros-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     assert!(kxcore::insert::save_objects(&mut w, &dir, "Motor", false).ok);
-    w.selection.clear();
+    w.view.clear_selection();
     let file = dir.join("Motor.ewd");
     let before = all_bytes(&mut w);
     let n0 = w.session.as_ref().unwrap().doc(11).unwrap().objects.len();

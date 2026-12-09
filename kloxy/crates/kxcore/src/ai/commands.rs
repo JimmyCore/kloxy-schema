@@ -200,12 +200,12 @@ impl Workspace {
         let arg = a.arg()?;
         let out = self.ai_in_proposal(si, id, |w| {
             // Blatt und Auswahl des Auftrags; die Ansicht des Nutzers kommt danach zurück
-            let view = w.view_page;
+            let view = w.view.page();
             w.select_ids(page, handles);
-            w.view_page = page;
+            w.view.set_page(page);
             let out = crate::commands::exec_arg(w, id, arg.as_deref());
-            w.view_page = view;
-            w.selection.clear();
+            w.view.set_page(view);
+            w.view.clear_selection();
             if out.ok {
                 Ok(out)
             } else {

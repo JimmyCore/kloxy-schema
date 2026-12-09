@@ -63,7 +63,7 @@ pub fn form_field_cmd(w: &mut Workspace, arg: Option<&str>) -> crate::commands::
     let get = |k: &str| a.iter().find(|(x, _)| x == k).map(|(_, v)| v.clone());
     let Some(key) = get("feld") else { return out(w, false, "Kein Feld angegeben.", vec![]) };
     let value = get("wert").unwrap_or_default().trim().to_string();
-    let num = get("blatt").and_then(|v| v.trim().parse::<i64>().ok()).unwrap_or(w.sel_page);
+    let num = get("blatt").and_then(|v| v.trim().parse::<i64>().ok()).unwrap_or(w.view.sel_page());
     if w.session.as_ref().and_then(|s| s.project()).is_none() {
         return out(w, false, "Felder des Schriftfelds gibt es nur in einem Projekt.", vec![]);
     }
@@ -175,7 +175,7 @@ impl Workspace {
         let p = [ev.x, ev.y];
         let editing = !ev.shift;
         // a grip of the selected wires comes first (the click grabs it too, `wire_grab`)
-        if editing && self.sel_page == ev.page {
+        if editing && self.view.sel_page() == ev.page {
             if let Some((idx, grab)) = self.wire_handle_at(p, ev.tol) {
                 if let Some(l) = self.line_geom(ev.page, idx) {
                     out.grip_hover = Some(match grab {
@@ -194,7 +194,7 @@ impl Workspace {
             (out.hover_marks, out.hover_text) = self.hover_info(ev.page, &out.hover);
             out.cursor = if !editing {
                 None
-            } else if wire && !(self.selection.contains(&o) && self.sel_page == ev.page && self.selected_lines().is_empty()) {
+            } else if wire && !(self.view.selection().contains(&o) && self.view.sel_page() == ev.page && self.selected_lines().is_empty()) {
                 // a wire: the click grabs an end (reroute) or the piece (sideways), like `wire_grab`
                 let grab = self.grab_on_line(ev.page, o, p, ev.tol);
                 if let (Grab::End(e), Some(l)) = (grab, self.line_geom(ev.page, o)) {
@@ -285,17 +285,17 @@ impl Workspace {
     /// Anchor points of the selection on `page`: per selected device (group with pins) its pins (kind 0) and the four
     /// corners of its frame (kind 1). Wires show their grips (`wire_handles`), no anchor points.
     pub(crate) fn selection_grips(&mut self, page: i64) -> Vec<(P, u8)> {
-        if self.sel_page != page || self.selection.is_empty() {
+        if self.view.sel_page() != page || self.view.selection().is_empty() {
             return vec![];
         }
         let gen = self.page_gen.get(&page).copied().unwrap_or(0);
         if let Some((pg, g, sel, grips)) = self.caches.grip.borrow().as_ref() {
-            if *pg == page && *g == gen && *sel == self.selection {
+            if *pg == page && *g == gen && *sel == self.view.selection() {
                 return grips.clone();
             }
         }
         let grips = self.grips_compute(page);
-        *self.caches.grip.borrow_mut() = Some((page, gen, self.selection.clone(), grips.clone()));
+        *self.caches.grip.borrow_mut() = Some((page, gen, self.view.selection().to_vec(), grips.clone()));
         grips
     }
 

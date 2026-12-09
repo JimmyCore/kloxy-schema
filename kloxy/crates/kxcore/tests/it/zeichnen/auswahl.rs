@@ -102,14 +102,14 @@ fn selection_stays_on_the_device_when_objects_before_it_are_deleted() {
     let mut before: Vec<usize> = dev.members.iter().filter_map(|id| m.pos_of(*id)).collect();
     before.sort_unstable();
     w.select(page, before.clone());
-    let ids = w.selection.clone();
+    let ids = w.view.selection().to_vec();
     assert_eq!(ids.len(), before.len());
     assert_eq!(w.sel(), before);
 
     w.session.as_mut().unwrap().delete_objects(page, &[wire]);
     w.touch(page);
 
-    assert_eq!(w.selection, ids, "die Kennungen der Auswahl bleiben");
+    assert_eq!(w.view.selection(), ids, "die Kennungen der Auswahl bleiben");
     let after = w.sel();
     assert_eq!(after, before.iter().map(|p| p - 1).collect::<Vec<_>>(), "die Plätze rücken um eins nach vorn");
     let m2 = w.session.as_ref().unwrap().model(page).unwrap();
@@ -139,9 +139,9 @@ fn selection_is_reported_for_the_hovered_page() {
     let (_, p) = devs[0];
     w.input(ev("down", p[0], p[1]));
     w.input(ev("up", p[0], p[1]));
-    assert!(!w.selection.is_empty());
+    assert!(!w.view.selection().is_empty());
     let out = w.input(evp("move", 103, 300.0, 300.0));
-    eprintln!("out.page {} selection {:?} (Kern sel_page {})", out.page, out.selection.len(), w.sel_page);
+    eprintln!("out.page {} selection {:?} (Kern sel_page {})", out.page, out.selection.len(), w.view.sel_page());
     assert!(out.selection.is_empty() || out.sel_page == 102, "Auswahl von Blatt 102 wird als Auswahl von Blatt {} gemeldet", out.sel_page);
 }
 
@@ -156,13 +156,13 @@ fn shift_click_on_wire_takes_one_piece_only() {
     put_line(&mut w, b, c);
     w.input(ev("down", FAR[0] + 50.0, FAR[1]));
     w.input(ev("up", FAR[0] + 50.0, FAR[1]));
-    assert_eq!(w.selection.len(), 2, "Klick wählt den Zug");
+    assert_eq!(w.view.selection().len(), 2, "Klick wählt den Zug");
     w.input(ev("down", FAR[0] - 500.0, FAR[1] - 500.0));
     w.input(ev("up", FAR[0] - 500.0, FAR[1] - 500.0));
-    assert!(w.selection.is_empty());
+    assert!(w.view.selection().is_empty());
     w.input(ev_shift("down", FAR[0] + 50.0, FAR[1]));
     w.input(ev_shift("up", FAR[0] + 50.0, FAR[1]));
-    assert_eq!(w.selection.len(), 2, "Umschalt+Klick wählt nur {} Stück(e) des Zugs", w.selection.len());
+    assert_eq!(w.view.selection().len(), 2, "Umschalt+Klick wählt nur {} Stück(e) des Zugs", w.view.selection().len());
 }
 
 /// Aufziehrahmen über einen Teil von Blatt 102, dann die Auswahl ziehen: keine schrägen Leitungen, keine Stücke der Länge null,
@@ -194,7 +194,7 @@ fn drag_a_rubber_band_selection() {
         let links0 = pin_links(&w, &pins0);
         let p = stroke_point(&mut w, &sel, &[]);
         w.input(ev("down", p[0], p[1]));
-        let grabbed = w.selection.len();
+        let grabbed = w.view.selection().len();
         let mv = w.input(ev("move", p[0] + d[0], p[1] + d[1]));
         eprintln!("  Versatz beim Ziehen {:?}", mv.drag.as_ref().map(|x| x.d));
         let out = w.input(ev("up", p[0] + d[0], p[1] + d[1]));

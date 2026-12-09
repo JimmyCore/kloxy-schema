@@ -191,7 +191,7 @@ fn assign(w: &mut Workspace, args: &[(String, String)]) -> CommandOut {
         if aks.is_empty() {
             return out(w, false, "Keine AKS angegeben.", vec![]);
         }
-        let page = w.sel_page;
+        let page = w.view.sel_page();
         let at = w.session.as_ref().and_then(|s| s.model(page)).and_then(|m| w.sel_ids().into_iter().find(|i| m.field_of(*i) == Some(&kxmodel::Field::Text(1))));
         let Some(idx) = at else { return out(w, false, "Dieses Symbol hat kein Textfeld für die AKS (Text 1).", vec![]) };
         w.checkpoint();
@@ -261,7 +261,7 @@ fn set_medium(w: &mut Workspace, args: &[(String, String)]) -> CommandOut {
         Some(m) => media::style(m),
         None => kxewf::session::default_line_style(),
     };
-    let page = w.sel_page;
+    let page = w.view.sel_page();
     // the selected wires with their run (a pipe consists of several pieces)
     let lines: Vec<kxmodel::ElementId> = {
         let Some(s) = w.session.as_ref() else { return out(w, false, "Kein Schema geöffnet.", vec![]) };
@@ -296,7 +296,7 @@ fn set_medium(w: &mut Workspace, args: &[(String, String)]) -> CommandOut {
 }
 
 fn decor(w: &mut Workspace, args: &[(String, String)], arrow: bool) -> CommandOut {
-    let page = w.sel_page;
+    let page = w.view.sel_page();
     let obj = get(args, &["obj", "objekt"]).and_then(super::inspector::obj_of);
     let num = |k: &str| get(args, &[k]).and_then(crate::base::num::parse_f64);
     let (Some(o), Some(x), Some(y)) = (obj, num("x"), num("y")) else { return out(w, false, "Leitung und Stelle angeben (obj=…;x=…;y=…).", vec![]) };

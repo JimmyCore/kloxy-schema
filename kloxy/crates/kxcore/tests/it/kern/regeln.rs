@@ -43,7 +43,7 @@ fn device_with_wire(w: &Workspace) -> (kxmodel::Placement, kxmodel::ElementId) {
 fn lock(w: &mut Workspace, ids: &[kxmodel::ElementId]) {
     w.select_ids(PAGE, ids.iter().copied());
     assert!(exec(w, "mod.lock").ok);
-    w.selection.clear();
+    w.view.clear_selection();
 }
 
 #[test]
@@ -79,7 +79,7 @@ fn the_mouse_cannot_drag_a_locked_wire_along() {
     // die abgelehnten Versuche hinterlassen keinen Rückgängig-Schritt
     assert!(!w.info().can_undo);
     // entsperrt geht es
-    w.sel_page = PAGE;
+    w.view.set_sel_page(PAGE);
     assert!(exec(&mut w, "mod.unlock.page").ok);
     w.select_ids(PAGE, dev.members.iter().copied());
     assert!(exec_arg(&mut w, "edit.nudge", Some("dx=1;dy=0")).ok);

@@ -73,7 +73,7 @@ pub fn save(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let r = (|| {
         let num = match get(&args, &["blatt", "page"]).and_then(|v| v.trim().parse::<i64>().ok()) {
             Some(n) => n,
-            None => w.view_page,
+            None => w.view.page(),
         };
         let name = clean(get(&args, &["name"]).ok_or("Name angeben.")?)?;
         let mut dir = templates_dir();

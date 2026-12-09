@@ -300,7 +300,7 @@ impl Workspace {
         let prompt = self.ai_dispatcher().and_then(|id| self.ai.agents.get(id)).map(|a| a.prompt.clone()).unwrap_or_else(|| kxagents::agents::DISPATCH_PROMPT.into());
         let team = self.dispatch_team();
         let tasks = self.dispatch_tasks_text();
-        let page = self.view_page;
+        let page = self.view.page();
         let v = &self.ai.config.voice;
         let instructions = format!("{}\n\nSo klingt deine Stimme: {}", system_prompt(&prompt, &title, page, &team, &tasks, true), v.tts_instructions.trim());
         let lang = if v.language.trim().is_empty() { "de".to_string() } else { v.language.trim().to_string() };
@@ -376,7 +376,7 @@ impl Workspace {
 
     /// Werkzeug der Zentrale ausführen (Text-Gespräch und Echtzeit).
     pub(crate) fn dispatch_tool(&mut self, si: usize, name: &str, input: &Value) -> Result<(Value, String), String> {
-        let page = self.view_page;
+        let page = self.view.page();
         match name {
             "start_task" => {
                 let want = input.get("agent").and_then(|v| v.as_str()).map(str::trim).unwrap_or("");
@@ -670,7 +670,7 @@ impl Workspace {
                     kxagents::agents::now_secs(),
                     if title.is_empty() { String::new() } else { format!("Auftrag „{title}“") },
                     text,
-                    if self.view_page > 0 { format!("\nBlatt: {}\n", self.view_page) } else { String::new() },
+                    if self.view.page() > 0 { format!("\nBlatt: {}\n", self.view.page()) } else { String::new() },
                     errors.iter().map(|e| format!("\n- {}", e.replace('\n', " "))).collect::<String>()
                 );
                 use std::io::Write;
@@ -689,13 +689,13 @@ impl Workspace {
                 let tag = input.get("tag").and_then(|v| v.as_str()).map(str::trim).filter(|t| !t.is_empty()).ok_or("Parameter 'tag' fehlt")?;
                 let art = input.get("article").and_then(|v| v.as_str()).map(str::trim).filter(|t| !t.is_empty()).ok_or("Parameter 'article' fehlt")?.to_string();
                 let obj = self.device_by_tag(p, tag).ok_or_else(|| format!("Auf Blatt {p} gibt es kein Gerät {tag}."))?;
-                // die Auswahl des Nutzers (feste Kennungen) bleibt über die Änderung gültig
-                let (sel, sel_page) = (std::mem::take(&mut self.selection), self.sel_page);
+                // the user's selection (fixed ids) stays valid across the change
+                let (sel_page, sel) = self.view.take_selection();
                 self.select_ids(p, [obj]);
                 let src = crate::docs::articles::ArtSources::default();
                 let in_catalog = !self.article_products(&art, 1, &src).is_empty();
                 let r = if in_catalog { self.device_assign_article(&art, &src) } else { self.device_set_type(&art, &src) };
-                (self.selection, self.sel_page) = (sel, sel_page);
+                self.view.set_selection(sel_page, sel);
                 let msg = r?;
                 self.ai.changed_pages.insert(p);
                 self.ai.goto = Some(p);
@@ -713,8 +713,8 @@ impl Workspace {
         let has = |n: i64| list.iter().any(|x| x.0 == n);
         if has(p) {
             p
-        } else if has(self.sel_page) {
-            self.sel_page
+        } else if has(self.view.sel_page()) {
+            self.view.sel_page()
         } else {
             list.first().map(|x| x.0).unwrap_or(p)
         }

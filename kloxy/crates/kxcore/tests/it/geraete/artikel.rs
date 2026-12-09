@@ -55,7 +55,7 @@ fn sym_of(w: &Workspace, page: i64, tag: &str) -> i64 {
 
 /// Wählt das Objekt am Platz `obj` (nur für den Test an Schema_A3).
 fn select_slot(w: &mut Workspace, page: i64, obj: usize) {
-    w.sel_page = page;
+    w.view.set_sel_page(page);
     w.set_sel(vec![obj]);
 }
 
@@ -240,8 +240,8 @@ fn macros_are_saved_listed_and_deleted_without_touching_the_schema() {
     assert_eq!(w.session.as_ref().unwrap().is_dirty(), dirty);
     assert!(!w.flags().can_undo);
     // ein Netz ohne Auswahl nimmt das ganze Blatt
-    w.selection.clear();
-    w.sel_page = PAGE;
+    w.view.clear_selection();
+    w.view.set_sel_page(PAGE);
     let r = macros::macro_save(&mut w, "netz", "Mein Netz", None, Some(&nets_dir));
     assert!(r.ok, "{}", r.message);
     let list = macros::macro_list(Some(&macros_dir), Some(&nets_dir));

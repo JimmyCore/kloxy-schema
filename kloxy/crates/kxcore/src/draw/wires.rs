@@ -56,10 +56,10 @@ impl Workspace {
 
     /// Gewählte Leitungsstücke, wenn die Auswahl nur aus Leitungen (und Punkten) besteht.
     pub(crate) fn selected_lines(&self) -> Vec<(ElementId, [f64; 4])> {
-        if self.selection.is_empty() {
+        if self.view.selection().is_empty() {
             return vec![];
         }
-        let Some(m) = self.session.as_ref().and_then(|s| s.model(self.sel_page)) else { return vec![] };
+        let Some(m) = self.session.as_ref().and_then(|s| s.model(self.view.sel_page())) else { return vec![] };
         let mut out = Vec::new();
         for i in self.sel_ids() {
             match m.what(i) {
@@ -81,7 +81,7 @@ impl Workspace {
 
     /// Griffe der gewählten Leitungen: (Punkt, 0 = Ende oder Knick, 1 = Mitte eines Stücks).
     pub(crate) fn wire_handles(&self, tol: f64) -> Vec<(P, u8)> {
-        let page = self.sel_page;
+        let page = self.view.sel_page();
         let lines = self.selected_lines();
         let mut out: Vec<(P, u8)> = Vec::new();
         for (idx, l) in &lines {
@@ -110,7 +110,7 @@ impl Workspace {
         for (idx, l) in &lines {
             for end in 0..2 {
                 let q = if end == 0 { [l[0], l[1]] } else { [l[2], l[3]] };
-                if near(q) && self.wire_end_ok(self.sel_page, *idx, end) {
+                if near(q) && self.wire_end_ok(self.view.sel_page(), *idx, end) {
                     return Some((*idx, Grab::End(end)));
                 }
             }
@@ -181,7 +181,7 @@ impl Workspace {
     pub(crate) fn wire_grab(&mut self, ev: &InputEv) -> bool {
         let start = [ev.x, ev.y];
         let page = ev.page;
-        if self.sel_page == page {
+        if self.view.sel_page() == page {
             if let Some((idx, grab)) = self.wire_handle_at(start, ev.tol) {
                 self.tool.wdrag = Some(WireDrag { page, idx, grab, start, to: start, plan: None });
                 return true;
@@ -191,11 +191,11 @@ impl Workspace {
         // sitzt, endet die Leitung an seinem Rand, und ein Klick auf das Gerät griffe sonst die Leitung (siehe `pick`)
         let Some((o, true)) = self.pick(page, start, ev.tol) else { return false };
         // eine Auswahl aus Geräten und Leitungen wird als Ganzes verschoben, nicht bearbeitet
-        if self.selection.contains(&o) && self.sel_page == page && self.selected_lines().is_empty() {
+        if self.view.selection().contains(&o) && self.view.sel_page() == page && self.selected_lines().is_empty() {
             return false;
         }
         let grab = self.grab_on_line(page, o, start, ev.tol);
-        if !(self.selection.contains(&o) && self.sel_page == page) {
+        if !(self.view.selection().contains(&o) && self.view.sel_page() == page) {
             self.select_ids(page, self.session.as_ref().map(|s| s.wire_chain(page, o)).unwrap_or_else(|| vec![o]));
         }
         self.tool.wdrag = Some(WireDrag { page, idx: o, grab, start, to: start, plan: None });
@@ -291,7 +291,7 @@ impl Workspace {
     pub(crate) fn wire_double(&mut self, ev: &InputEv, out: &mut InputOut) {
         let p = [ev.x, ev.y];
         let page = ev.page;
-        if self.sel_page == page {
+        if self.view.sel_page() == page {
             if let Some((idx, Grab::End(end))) = self.wire_handle_at(p, ev.tol) {
                 self.flip_corner(page, idx, end, out);
                 return;

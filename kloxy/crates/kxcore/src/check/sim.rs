@@ -172,7 +172,7 @@ impl Workspace {
                 return Ok(p.clone());
             }
         }
-        let view = self.view_page;
+        let view = self.view.page();
         let s = self.session.as_mut().ok_or("Kein Schema geöffnet.")?;
         let pot = if s.project().is_none() {
             let page = if view != 0 && s.doc(view).is_some() { view } else { s.page_list().first().map(|p| p.0).unwrap_or(0) };
@@ -362,7 +362,7 @@ impl Workspace {
     /// Zeitrelais mit Zustand.
     pub fn sim_timers(&mut self) -> Result<Vec<SimTimer>, String> {
         let (pot, r) = self.sim_result()?;
-        let page = self.view_page;
+        let page = self.view.page();
         let mut v: Vec<SimTimer> = r
             .timers
             .iter()
@@ -453,7 +453,7 @@ impl Workspace {
 
     /// Kurzschlüsse des Ergebnisses mit Leitungen und Klartext.
     fn sim_shorts(&self, pot: &Potentials, r: &SimResult) -> Vec<SimShort> {
-        let page_hint = self.view_page;
+        let page_hint = self.view.page();
         r.shorts
             .iter()
             .map(|sh| {
@@ -536,10 +536,10 @@ impl Workspace {
 
     /// Der Bereich der gewählten Objekte: Blatt und Rahmen mit 20 pt Rand (für „Bereich prüfen“).
     pub fn sim_area_of_selection(&mut self) -> Option<(i64, [f64; 4])> {
-        if self.selection.is_empty() {
+        if self.view.selection().is_empty() {
             return None;
         }
-        let page = self.sel_page;
+        let page = self.view.sel_page();
         let items = self.page_items(page);
         let sel: std::collections::HashSet<ElementId> = self.sel_ids().into_iter().collect();
         let mut b = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];

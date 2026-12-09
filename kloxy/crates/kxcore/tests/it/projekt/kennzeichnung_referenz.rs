@@ -196,15 +196,15 @@ fn jump_from_principle_to_device_and_back() {
     assert!(r.ok, "{}", r.message);
     let r = exec_arg(&mut w, "xlink.follow", None);
     assert!(r.ok, "{}", r.message);
-    assert_eq!(w.sel_page, 262, "{}", r.message);
+    assert_eq!(w.view.sel_page(), 262, "{}", r.message);
     let r = exec_arg(&mut w, "nav.back", None);
     assert!(r.ok, "{}", r.message);
-    assert_eq!(w.sel_page, 40);
+    assert_eq!(w.view.sel_page(), 40);
     // vom Gerät ins Prinzip
     let r = exec_arg(&mut w, "sel.set", Some("blatt=262;sym=478"));
     assert!(r.ok, "{}", r.message);
     let r = exec_arg(&mut w, "xlink.follow", None);
-    assert!(r.ok && w.sel_page == 40, "Gerät → Blatt {}: {}", w.sel_page, r.message);
+    assert!(r.ok && w.view.sel_page() == 40, "Gerät → Blatt {}: {}", w.view.sel_page(), r.message);
 }
 
 fn labels(items: &[kxcore::context::MenuItem]) -> Vec<String> {

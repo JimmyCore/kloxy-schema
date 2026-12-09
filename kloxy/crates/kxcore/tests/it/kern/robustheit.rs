@@ -58,7 +58,7 @@ fn page_without_rails(w: &mut Workspace) -> i64 {
     let cands: Vec<i64> = w.info().pages.iter().filter(|p| p.kind == "elektro").map(|p| p.num).collect();
     for p in cands {
         if kxsdk::wiring::kits::rails_of(w.session.as_ref().unwrap().doc(p).unwrap()).is_empty() {
-            w.sel_page = p;
+            w.view.set_sel_page(p);
             return p;
         }
     }
@@ -73,7 +73,7 @@ const BAD: [&str; 5] = ["nan", "NaN", "inf", "-inf", "1e999"];
 fn befehlsargumente_mit_nan_und_inf_werden_abgelehnt_und_aendern_nichts() {
     let (mut w, _p) = open("nan-args");
     let page = principle_page(&w);
-    w.sel_page = page;
+    w.view.set_sel_page(page);
     let (before, gen) = (all_bytes(&mut w), w.gen);
     // Auswahl, damit Befehle, die eine brauchen, nicht schon daran scheitern
     let doc = w.session.as_ref().unwrap().doc(page).unwrap();
@@ -116,7 +116,7 @@ fn befehlsargumente_mit_nan_und_inf_werden_abgelehnt_und_aendern_nichts() {
 fn zeigereingaben_mit_nan_und_inf_kommen_nie_ins_dokument() {
     let (mut w, _p) = open("nan-input");
     let page = w.info().pages.iter().find(|p| p.kind == "elektro").map(|p| p.num).unwrap();
-    w.sel_page = page;
+    w.view.set_sel_page(page);
     let before = all_bytes(&mut w);
     let n0 = count(&w, page);
     for tool in ["tool.line", "tool.point", "tool.text", "tool.rect", "tool.select"] {
@@ -145,7 +145,7 @@ fn zeigereingaben_mit_nan_und_inf_kommen_nie_ins_dokument() {
 fn textgroesse_nan_wird_abgelehnt() {
     let (mut w, _p) = open("nan-size");
     let page = w.info().pages.iter().find(|p| p.kind == "elektro").map(|p| p.num).unwrap();
-    w.sel_page = page;
+    w.view.set_sel_page(page);
     assert!(exec(&mut w, "tool.text").ok);
     w.input(ev("down", page, 100.0, 100.0));
     let n0 = count(&w, page);
@@ -203,7 +203,7 @@ fn paket_werkzeug_setzt_am_gleichen_ort_nicht_doppelt() {
 fn rohr_werkzeug_liest_die_medientabelle_nicht_bei_jeder_mausbewegung() {
     let (mut w, _p) = open("pipe-cache");
     let page = principle_page(&w);
-    w.sel_page = page;
+    w.view.set_sel_page(page);
     // eigener Firmenordner für die Tabelle (die globale Einstellung teilen sich die Tests dieser Datei)
     let dir = std::env::temp_dir().join(format!("kxcore-robust-media-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -269,7 +269,7 @@ fn prinzip_beschriftungen_gehoeren_zum_rueckgaengig_schritt() {
         s.set_page_settings(page, &ps);
     }
     w.save().unwrap();
-    w.sel_page = page;
+    w.view.set_sel_page(page);
     let before = all_bytes(&mut w);
     let r = exec_arg(&mut w, "pr.aggregate", Some(&format!("typ=PU;blatt={page};spalte=1;katalog=C:/gibt/es/nicht")));
     assert!(r.ok, "{}", r.message);

@@ -25,7 +25,7 @@ pub struct ArrayState {
 impl Workspace {
     /// Reihe für die aktuelle Auswahl starten.
     pub fn start_array(&mut self) -> Result<String, String> {
-        let page = self.sel_page;
+        let page = self.view.sel_page();
         let sel = self.sel_ids();
         let clip = if sel.is_empty() { None } else { self.session.as_ref().and_then(|s| s.copy(page, &sel)) };
         let Some(clip) = clip else { return Err("Reihe: zuerst Geräte oder Leitungen auswählen.".into()) };

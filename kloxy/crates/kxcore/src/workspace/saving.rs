@@ -82,7 +82,7 @@ impl Workspace {
         crate::plant::structure::recent_add(&target);
         self.touch_all();
         if !warn.is_empty() {
-            self.message = format!("Gespeichert, aber: {}", warn.join(" "));
+            self.view.set_message(format!("Gespeichert, aber: {}", warn.join(" ")));
         }
         Ok(target)
     }

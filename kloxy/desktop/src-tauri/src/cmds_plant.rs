@@ -91,7 +91,7 @@ pub struct DpInfo {
 #[tauri::command]
 pub async fn pr_datapoint_info(core: State<'_, CoreHandle>) -> Result<DpInfo, String> {
     core.call(|c| {
-        let page = c.sel_page;
+        let page = c.view.sel_page();
         let sym = c.sel_ids().into_iter().find_map(|i| c.session.as_ref().and_then(|s| s.placement_of_object(page, i)));
         let (aks, shown) = match (sym, c.kp.as_ref()) {
             (Some(sy), Some(kp)) => {

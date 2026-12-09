@@ -3,7 +3,6 @@
 
 use super::Workspace;
 use kxewf::session::{Delta, Snapshot};
-use std::time::Instant;
 
 const UNDO_LIMIT: usize = 80;
 
@@ -232,7 +231,7 @@ impl Workspace {
             errs.push(e);
         }
         if !errs.is_empty() {
-            self.message = errs.join(" ");
+            self.view.set_message(errs.join(" "));
         }
     }
 
@@ -285,10 +284,7 @@ impl Workspace {
 
     /// Test hook: the last arrow step is `age` old, whatever the machine took for the steps since.
     pub fn set_nudge_age(&mut self, age: std::time::Duration) {
-        if let Some(n) = self.nudged.as_mut() {
-            let now = Instant::now();
-            n.3 = now.checked_sub(age).unwrap_or(now);
-        }
+        self.view.age_nudge(age);
     }
 
     /// AI command: the steps it created since `mark` merge into the open proposal (whose snapshot
@@ -324,7 +320,7 @@ impl Workspace {
     /// Returns `true` if something was taken back.
     pub fn recover_after_panic(&mut self, mark: u64) -> bool {
         let rolled = self.take_back_since(mark);
-        self.selection.clear();
+        self.view.clear_selection();
         self.lists.clear();
         rolled
     }
@@ -420,7 +416,7 @@ impl Workspace {
         if let Some(side) = side {
             self.restore_side(side);
         }
-        self.selection.clear();
+        self.view.clear_selection();
         self.touch_all();
         true
     }
@@ -465,7 +461,7 @@ impl Workspace {
         if let Some(side) = side {
             self.restore_side(side);
         }
-        self.selection.clear();
+        self.view.clear_selection();
         self.touch_all();
         true
     }

@@ -126,7 +126,7 @@ fn tief_drag_wire_middle() {
         let before = bytes(&mut w);
         w.input(ev("down", m[0], m[1]));
         w.input(ev("up", m[0], m[1]));
-        if w.selection.is_empty() || !w.sel().iter().all(|i| kind(&w, *i) == "Line") {
+        if w.view.selection().is_empty() || !w.sel().iter().all(|i| kind(&w, *i) == "Line") {
             w.input(ev("down", -3000.0, -3000.0));
             w.input(ev("up", -3000.0, -3000.0));
             continue;
@@ -217,7 +217,7 @@ fn cursor_near_end_of_unselected_wire() {
     exec(&mut w, "tool.select");
     put_line(&mut w, [6000.0, 6000.0], [6100.0, 6000.0]);
     put_line(&mut w, [6100.0, 6000.0], [6100.0, 6100.0]);
-    w.selection.clear();
+    w.view.clear_selection();
     let h = w.input(ev("move", 6003.0, 6000.0));
     assert_eq!((h.cursor, h.grip_hover), (Some("grip"), Some([6000.0, 6000.0])));
     w.input(ev("down", 6003.0, 6000.0));

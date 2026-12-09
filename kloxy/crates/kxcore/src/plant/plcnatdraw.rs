@@ -41,11 +41,11 @@ fn is_row(p: &kxmodel::PlacementInfo) -> bool {
 /// Selected box or channel row: (page, symbol). Also channel rows in locked groups.
 fn selected(w: &Workspace) -> Option<(i64, kxmodel::PlacementId)> {
     let s = w.session.as_ref()?;
-    let m = s.model(w.sel_page)?;
-    let sym = m.group_of(*w.selection.first()?)?.placement?;
+    let m = s.model(w.view.sel_page())?;
+    let sym = m.group_of(*w.view.selection().first()?)?.placement?;
     let devs = s.devices();
     let p = devs.placement(sym)?;
-    (super::plcdraw::native_box(p) || is_row(p)).then_some((w.sel_page, sym))
+    (super::plcdraw::native_box(p) || is_row(p)).then_some((w.view.sel_page(), sym))
 }
 
 /// The selected box: (page, symbol).
@@ -153,7 +153,7 @@ pub fn card_sheet(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     supply(w, num, card, &m, h.frame);
     sync_slot_refs(w);
     w.touch_all();
-    w.view_page = num;
+    w.view.set_page(num);
     let shown = if tag.is_empty() { m.typ.clone() } else { format!("-{} {}", tag.trim_start_matches(['-', '=', '+']), m.typ) };
     let mut o = out(w, true, format!("Blatt {num}: Karte {shown} in AS{station} Steckplatz {slot}, {rows} Kanalzeilen."), vec![num]);
     o.changed = vec![num];

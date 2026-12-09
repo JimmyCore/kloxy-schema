@@ -195,7 +195,7 @@ pub(crate) fn obj_of(v: &str) -> Option<ElementId> {
 /// `Some(Antwort)` = abgelehnt; fehlt die Signatur, wird nichts geprüft.
 pub(crate) fn stale(w: &Workspace, a: &[(String, String)], with_ids: bool) -> Option<CommandOut> {
     if let Some(v) = get(a, &["seite", "blatt", "page"]) {
-        if v.trim().parse::<i64>().ok() != Some(w.sel_page) {
+        if v.trim().parse::<i64>().ok() != Some(w.view.sel_page()) {
             return Some(out(w, false, STALE, vec![]));
         }
     }
@@ -221,8 +221,8 @@ pub fn inspect_full(w: &mut Workspace) -> Inspect {
 }
 
 pub(crate) fn detail(w: &mut Workspace) -> Option<InspectDetail> {
-    let page = w.sel_page;
-    if w.selection.is_empty() {
+    let page = w.view.sel_page();
+    if w.view.selection().is_empty() {
         return None;
     }
     let items = w.page_items(page);
@@ -435,11 +435,11 @@ pub(crate) fn detail(w: &mut Workspace) -> Option<InspectDetail> {
 
 fn selected_unit_ids(w: &Workspace, obj: ElementId) -> bool {
     // das Objekt gehört zur Auswahl (selbst oder über sein Gerät)
-    if w.selection.contains(&obj) {
+    if w.view.selection().contains(&obj) {
         return true;
     }
-    let Some(m) = w.session.as_ref().and_then(|s| s.model(w.sel_page)) else { return false };
-    m.device_of(obj).is_some_and(|g| g.members.iter().any(|i| w.selection.contains(i)))
+    let Some(m) = w.session.as_ref().and_then(|s| s.model(w.view.sel_page())) else { return false };
+    m.device_of(obj).is_some_and(|g| g.members.iter().any(|i| w.view.selection().contains(i)))
 }
 
 /// `sel.set`: Auswahl setzen (aus Gerätebaum, Objektliste, Verweisen).
@@ -478,8 +478,8 @@ pub fn obj_text(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     if let Some(r) = stale(w, &parse_args(Some(sig)), false) {
         return r;
     }
-    let page = w.sel_page;
-    if w.selection.is_empty() || !selected_unit_ids(w, obj) {
+    let page = w.view.sel_page();
+    if w.view.selection().is_empty() || !selected_unit_ids(w, obj) {
         return out(w, false, "Dieses Objekt ist nicht gewählt.", vec![]);
     }
     let text = text.trim_end_matches(['\r', '\n']).replace("\r\n", "\n");
@@ -517,7 +517,7 @@ pub fn obj_text(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
 
 /// Objekte der Auswahl, auf die eine Darstellungs-Eigenschaft wirkt.
 fn style_targets(w: &Workspace, attr: Attr) -> Vec<ElementId> {
-    let page = w.sel_page;
+    let page = w.view.sel_page();
     let Some(m) = w.session.as_ref().and_then(|s| s.model(page)) else { return vec![] };
     let ok = w.selectable(page);
     w.sel_ids()
@@ -575,7 +575,7 @@ pub fn obj_style(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         },
         other => return out(w, false, format!("Eigenschaft „{other}“ kennt der Befehl nicht."), vec![]),
     };
-    let page = w.sel_page;
+    let page = w.view.sel_page();
     let targets = style_targets(w, attr);
     if targets.is_empty() {
         return out(w, false, "Dafür ist nichts Passendes gewählt (oder es ist gesperrt).", vec![]);
@@ -611,8 +611,8 @@ pub fn obj_pos(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     if x.is_none() && y.is_none() {
         return out(w, false, "Position fehlt: x=…;y=….", vec![]);
     }
-    let page = w.sel_page;
-    if w.selection.is_empty() {
+    let page = w.view.sel_page();
+    if w.view.selection().is_empty() {
         return out(w, false, "Nichts gewählt.", vec![]);
     }
     let items = w.page_items(page);
@@ -662,8 +662,8 @@ pub fn obj_size(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     if b.map(|v| !(1.0..=10_000.0).contains(&v)).unwrap_or(false) || h.map(|v| !(1.0..=10_000.0).contains(&v)).unwrap_or(false) {
         return out(w, false, "Grösse: 1 bis 10000 pt.", vec![]);
     }
-    let page = w.sel_page;
-    if !w.selection.contains(&obj) {
+    let page = w.view.sel_page();
+    if !w.view.selection().contains(&obj) {
         return out(w, false, "Dieses Objekt ist nicht gewählt.", vec![]);
     }
     if !w.selectable(page)(obj) {

@@ -163,7 +163,7 @@ impl Workspace {
     fn show_hit(&mut self, page: i64, obj: kxmodel::ElementId, message: String) {
         let b = self.session.as_ref().and_then(|s| s.doc(page)).and_then(|d| d.obj(obj)).and_then(|o| o.bbox());
         self.select_ids(page, vec![obj]);
-        self.jumps.goto = Some(crate::draw::xlink::Goto {
+        self.view.go_to(crate::draw::xlink::Goto {
             page,
             selection: vec![obj],
             focus: b.map(|b| [(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0]),
@@ -176,7 +176,7 @@ impl Workspace {
 
     /// What F2 changes: the tag of the first selected device, else the first selected free text.
     pub fn rename_target(&self) -> Option<RenameTarget> {
-        let m = self.session.as_ref()?.model(self.sel_page)?;
+        let m = self.session.as_ref()?.model(self.view.sel_page())?;
         let mut text = None;
         for i in self.sel_ids() {
             match m.what(i) {
@@ -184,7 +184,7 @@ impl Workspace {
                     let t = m.devices[*dev].texts.iter().find(|t| t.id == i).map(|t| t.text.replace('\n', " ")).unwrap_or_default();
                     return Some(RenameTarget { kind: "tag", idx: i, text: t });
                 }
-                kxmodel::What::Text(k) if text.is_none() && !self.locked_set(self.sel_page).contains(&i) => {
+                kxmodel::What::Text(k) if text.is_none() && !self.locked_set(self.view.sel_page()).contains(&i) => {
                     text = m.texts.get(*k).map(|t| RenameTarget { kind: "text", idx: i, text: t.text.clone() });
                 }
                 _ => {}
@@ -307,7 +307,7 @@ pub fn replace(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     if let (Some((p, o)), true) = (last, a.obj.is_some()) {
         w.show_hit(p, o, "Ersetzt".into());
     } else {
-        w.selection.clear();
+        w.view.clear_selection();
     }
     out(w, true, if count == 1 { "1 Text ersetzt.".to_string() } else { format!("{count} Texte ersetzt.") }, pages)
 }

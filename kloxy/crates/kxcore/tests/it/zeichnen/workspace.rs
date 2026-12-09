@@ -71,19 +71,19 @@ fn click_selects_and_shift_adds() {
     let p = device_point(&mut w, 102);
     w.input(ev("down", 102, p[0], p[1]));
     w.input(ev("up", 102, p[0], p[1]));
-    assert!(!w.selection.is_empty());
+    assert!(!w.view.selection().is_empty());
     let first = w.sel();
     // Klick ins Leere (ausserhalb des Rahmens) räumt die Auswahl auf
     w.input(ev("down", 102, 2.0, 2.0));
     w.input(ev("up", 102, 2.0, 2.0));
-    assert!(w.selection.is_empty());
+    assert!(w.view.selection().is_empty());
     // Umschalt-Klick fügt hinzu
     w.input(ev("down", 102, p[0], p[1]));
     w.input(ev("up", 102, p[0], p[1]));
     let mut s = ev("down", 102, p[0], p[1]);
     s.shift = true;
     w.input(s);
-    assert!(w.sel().iter().all(|i| !first.contains(i)) || w.selection.is_empty(), "Umschalt auf Gewähltes nimmt es weg");
+    assert!(w.sel().iter().all(|i| !first.contains(i)) || w.view.selection().is_empty(), "Umschalt auf Gewähltes nimmt es weg");
 }
 
 #[test]
@@ -195,7 +195,7 @@ fn delete_and_copy_with_undo() {
     let p = device_point(&mut w, 102);
     w.input(ev("down", 102, p[0], p[1]));
     w.input(ev("up", 102, p[0], p[1]));
-    let k = w.selection.len();
+    let k = w.view.selection().len();
     assert!(exec(&mut w, "mod.copy").ok);
     assert_eq!(count(&w, 102), n0 + k, "Kopie fügt die Auswahl ein");
     assert!(exec(&mut w, "mod.delete").ok);
@@ -212,7 +212,7 @@ fn align_and_distribute_move_devices_and_undo() {
     let proj = work_copy_a3("align");
     let mut w = Workspace::open(proj.path());
     let before = bytes(&mut w, 11);
-    w.sel_page = 11;
+    w.view.set_sel_page(11);
     exec(&mut w, "edit.selectall");
     let r = exec(&mut w, "align.left");
     assert!(r.ok, "{}", r.message);
@@ -220,7 +220,7 @@ fn align_and_distribute_move_devices_and_undo() {
     assert!(exec(&mut w, "edit.undo").ok);
     assert_eq!(bytes(&mut w, 11), before);
     // Rückgängig leert die Auswahl: neu wählen, dann aufs Raster
-    w.sel_page = 11;
+    w.view.set_sel_page(11);
     exec(&mut w, "edit.selectall");
     let r = exec(&mut w, "arr.grid");
     assert!(r.ok, "{}", r.message);
@@ -293,7 +293,7 @@ fn place_tool_sets_a_device_with_a_tag_and_undo_removes_it() {
     let out = w.input(ev("down", 102, 130.0, 90.0));
     assert!(out.committed.is_some(), "{}", out.message);
     assert!(count(&w, 102) > n0, "Gerät fehlt");
-    assert!(!w.selection.is_empty(), "das gesetzte Gerät ist gewählt");
+    assert!(!w.view.selection().is_empty(), "das gesetzte Gerät ist gewählt");
     assert_eq!(w.flags().sel_units, 1, "ein Gerät mit allen Teilen zählt einmal");
     let info = inspect(&w);
     let dev = info.device.expect("Gerät mit Kennzeichen");
@@ -494,7 +494,7 @@ fn feeder_tool_sets_a_field_feeder_as_one_undo_step() {
     let out = w.input(ev("down", 102, paper[0] + paper[2] * 0.5, paper[1] + paper[3] * 0.7));
     assert!(out.committed.is_some(), "{}", out.message);
     assert!(count(&w, 102) > n0 + 4, "Klemmen, Kabel, Gerät und Leitungen fehlen");
-    assert!(!w.selection.is_empty());
+    assert!(!w.view.selection().is_empty());
     assert!(exec(&mut w, "edit.undo").ok);
     assert_eq!(count(&w, 102), n0, "ein Rückgängig-Schritt nimmt den ganzen Abgang zurück");
     // unbekanntes Gerät: Fehler mit Liste, nichts gesetzt
@@ -649,11 +649,11 @@ fn rotate_mirror_order_change_the_page_with_one_undo_step_each() {
     let p = device_point(&mut w, 12);
     w.input(ev("down", 12, p[0], p[1]));
     w.input(ev("up", 12, p[0], p[1]));
-    assert!(!w.selection.is_empty());
+    assert!(!w.view.selection().is_empty());
     let before = bytes(&mut w, 12);
     for id in ["mod.rotate", "mod.mirror", "mod.flip", "mod.rotate.left", "mod.rotate.180"] {
-        w.sel_page = 12;
-        if w.selection.is_empty() {
+        w.view.set_sel_page(12);
+        if w.view.selection().is_empty() {
             w.input(ev("down", 12, p[0], p[1]));
             w.input(ev("up", 12, p[0], p[1]));
         }
@@ -675,7 +675,7 @@ fn rotate_mirror_order_change_the_page_with_one_undo_step_each() {
 fn connect_and_tidy_report_instead_of_failing_silently() {
     let proj = work_copy("tidy");
     let mut w = Workspace::open(proj.path());
-    w.sel_page = 11;
+    w.view.set_sel_page(11);
     // nichts gewählt: Verbinden erklärt, was zu tun ist
     let r = exec(&mut w, "arr.connect");
     assert!(!r.ok && r.message.contains("Verbinden"), "{}", r.message);
@@ -861,7 +861,7 @@ fn array_copies_the_selection_with_preview_typed_count_and_one_undo_step() {
     let p = device_point(&mut w, 12);
     w.input(ev("down", 12, p[0], p[1]));
     w.input(ev("up", 12, p[0], p[1]));
-    let k = w.selection.len();
+    let k = w.view.selection().len();
     assert!(k > 0);
     let n0 = count(&w, 12);
     let r = exec(&mut w, "mod.array");
@@ -1069,21 +1069,21 @@ fn locked_objects_cannot_be_selected_or_moved_and_are_remembered_in_the_file() {
     let p = device_point(&mut w, 12);
     w.input(ev("down", 12, p[0], p[1]));
     w.input(ev("up", 12, p[0], p[1]));
-    assert!(!w.selection.is_empty());
+    assert!(!w.view.selection().is_empty());
     let sel = w.sel();
     let r = exec(&mut w, "mod.protect");
     assert!(r.ok, "{}", r.message);
-    assert!(w.selection.is_empty(), "Gesperrtes wird abgewählt");
+    assert!(w.view.selection().is_empty(), "Gesperrtes wird abgewählt");
     assert!(w.locked_set(12).len() >= sel.len());
     // anklicken wählt nicht mehr, merkt sich aber das Objekt
     let out = w.input(ev("down", 12, p[0], p[1]));
     w.input(ev("up", 12, p[0], p[1]));
-    assert!(w.selection.is_empty() && out.selection.is_empty());
+    assert!(w.view.selection().is_empty() && out.selection.is_empty());
     assert!(out.message.contains("Gesperrt"), "{}", out.message);
     // Aufziehrahmen über das ganze Blatt nimmt es nicht mit
     exec(&mut w, "edit.selectall");
     assert!(sel.iter().all(|i| !w.sel().contains(i)), "alles wählen lässt Gesperrtes aus");
-    w.selection.clear();
+    w.view.clear_selection();
     // Sperren stehen in der Datei und gelten nach dem Neuöffnen
     let w2 = Workspace::open(&path);
     assert_eq!(w2.locked_set(12).len(), w.locked_set(12).len());
@@ -1097,7 +1097,7 @@ fn locked_objects_cannot_be_selected_or_moved_and_are_remembered_in_the_file() {
     assert!(Workspace::open(&path).locked_set(12).is_empty(), "Datei wieder leer");
     w.input(ev("down", 12, p[0], p[1]));
     w.input(ev("up", 12, p[0], p[1]));
-    assert!(!w.selection.is_empty(), "wieder wählbar");
+    assert!(!w.view.selection().is_empty(), "wieder wählbar");
     // alle Sperren des Blatts
     exec(&mut w, "mod.lock");
     assert!(exec(&mut w, "mod.unlock.page").ok);
@@ -1203,11 +1203,11 @@ fn move_command_takes_base_and_target_clicks_and_is_one_undo_step() {
     let p = device_point(&mut w, 102);
     w.input(ev("down", 102, p[0], p[1]));
     w.input(ev("up", 102, p[0], p[1]));
-    assert!(!w.selection.is_empty());
+    assert!(!w.view.selection().is_empty());
     let before = bytes(&mut w, 102);
     assert!(exec(&mut w, "mod.move").ok);
     assert_eq!(w.tool(), Tool::Move);
-    assert!(!w.selection.is_empty(), "die Auswahl bleibt für das Verschieben");
+    assert!(!w.view.selection().is_empty(), "die Auswahl bleibt für das Verschieben");
     // Basispunkt, dann Vorschau, dann Ziel 30 pt weiter rechts
     w.input(ev("down", 102, p[0], p[1]));
     let out = w.input(ev("move", 102, p[0] + 30.0, p[1]));
@@ -1238,7 +1238,7 @@ fn every_implemented_command_is_reachable_and_a_noop_keeps_the_redo_list() {
         assert!(!r.message.contains("gibt es im Kern noch nicht"), "{id}: {}", r.message);
         w.input(ev("cancel", 12, 0.0, 0.0));
         exec(&mut w, "tool.select");
-        w.selection.clear();
+        w.view.clear_selection();
         // Revisionen und Datei-Befehle koennen Zustand aendern: ab hier mit frischem Stand weiter
         if id.starts_with("file.") {
             continue;

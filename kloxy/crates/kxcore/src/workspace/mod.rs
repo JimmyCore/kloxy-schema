@@ -17,6 +17,9 @@ mod history;
 mod pages;
 mod saving;
 mod selection;
+mod view;
+
+pub use view::View;
 
 use history::Step;
 
@@ -99,28 +102,16 @@ pub struct Workspace {
     checkpoints: u64,
     /// what the last undo or redo step did (`take_step_note`)
     step_note: String,
-    /// selection on `sel_page` as fixed ids: it stays valid when things before it are deleted or inserted.
-    /// `sel()` gives positions for the session's write paths, `set_sel()` sets from positions.
-    pub selection: Vec<kxmodel::ElementId>,
-    pub sel_page: i64,
+    /// what the user looks at: selection, visible page, jumps, clipboard, message
+    pub view: View,
     pub(crate) tool: ToolState,
     /// redo list set aside by `checkpoint`, handed back by `drop_checkpoint`
     saved_redo: Option<Vec<Step>>,
     /// an AI command runs (`run_command`): it works in the open proposal instead of being blocked
     pub(crate) ai_command: bool,
-    /// the page the interface shows (page-wide commands act on it)
-    pub(crate) view_page: i64,
     /// the user's locks (`<Name>.schemagpt/sperren.json`)
     pub(crate) locks: kxsdk::editing::locks::Locks,
     pub(crate) lock_cache: LockCache,
-    pub(crate) message: String,
-    /// clipboard (copy, cut, paste)
-    pub(crate) clip: Option<crate::draw::clipboard::ClipState>,
-    /// jumping along references
-    pub(crate) jumps: crate::draw::Jumps,
-    /// last arrow key step: revision, page, selection after and time (held key = one undo step,
-    /// but only within `NUDGE_WINDOW`)
-    pub(crate) nudged: Option<(u64, i64, Vec<kxmodel::ElementId>, Instant)>,
     pub book: SymbolBook,
     pub ai: kxagents::runtime::AiRuntime,
     /// plant model from the sidecar (`<Name>.schemagpt.json`)
@@ -251,7 +242,9 @@ impl Workspace {
     /// Replaces this document with `new` (another schematic opened): the clipboard and the AI state (agents,
     /// settings, resting sessions) stay, everything that hung on the old schematic does not.
     pub fn replace_with(&mut self, mut new: Workspace) {
-        new.clip = self.clip.take();
+        if let Some(c) = self.view.take_clip() {
+            new.view.set_clip(c);
+        }
         let mut ai = std::mem::take(&mut self.ai);
         ai.changed_pages.clear();
         ai.proposal = None;
@@ -262,9 +255,9 @@ impl Workspace {
 
     /// The page the UI shows: commands without a selection act on it.
     pub fn set_view_page(&mut self, num: i64) {
-        self.view_page = num;
-        if self.selection.is_empty() && self.session.as_ref().and_then(|s| s.doc(num)).is_some() {
-            self.sel_page = num;
+        self.view.set_page(num);
+        if self.view.selection().is_empty() && self.session.as_ref().and_then(|s| s.doc(num)).is_some() {
+            self.view.set_sel_page(num);
         }
     }
 
@@ -298,10 +291,10 @@ impl Workspace {
     }
 
     pub fn set_message(&mut self, m: impl Into<String>) {
-        self.message = m.into();
+        self.view.set_message(m);
     }
 
     pub fn take_message(&mut self) -> String {
-        std::mem::take(&mut self.message)
+        self.view.take_message()
     }
 }

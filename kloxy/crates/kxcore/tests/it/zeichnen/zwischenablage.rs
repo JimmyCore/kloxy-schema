@@ -48,7 +48,7 @@ fn select_any_device(w: &mut Workspace, page: i64) -> [f64; 2] {
     let ev = |kind: &str| InputEv { kind: kind.into(), page, x: p[0], y: p[1], tol: 3.0, shift: false, alt: false, ctrl: false };
     w.input(ev("down"));
     w.input(ev("up"));
-    assert!(!w.selection.is_empty());
+    assert!(!w.view.selection().is_empty());
     p
 }
 
@@ -58,7 +58,7 @@ fn tags(w: &Workspace, page: i64) -> Vec<String> {
 
 /// Linke untere Ecke der Auswahl.
 fn corner(w: &Workspace) -> [f64; 2] {
-    let doc = w.session.as_ref().unwrap().doc(w.sel_page).unwrap();
+    let doc = w.session.as_ref().unwrap().doc(w.view.sel_page()).unwrap();
     let bb = w.sel().iter().filter_map(|i| doc.objects[*i].bbox()).fold([f64::MAX, f64::MAX, f64::MIN, f64::MIN], |b, c| [b[0].min(c[0]), b[1].min(c[1]), b[2].max(c[2]), b[3].max(c[3])]);
     [bb[0], bb[1]]
 }
@@ -72,7 +72,7 @@ fn work_copy(tag: &str) -> kxtest::Projekt {
 fn copy_needs_a_selection_and_does_not_touch_the_sheet() {
     let proj = work_copy_a3("copy");
     let mut w = Workspace::open(proj.path());
-    w.sel_page = 11;
+    w.view.set_sel_page(11);
     assert!(!exec(&mut w, "edit.copy").ok);
     assert!(!exec(&mut w, "edit.paste").ok, "leere Zwischenablage");
     select_device(&mut w, 11, "-M1");
@@ -97,8 +97,8 @@ fn paste_at_the_pointer_lands_there_with_a_new_tag_and_one_undo_step() {
     assert!(r.changed.contains(&11));
     let added = count(&w, 11) - n0;
     assert_eq!(added, w.clip_info().unwrap());
-    assert_eq!(w.selection.len(), added, "die neuen Objekte sind gewählt");
-    assert_eq!(w.sel_page, 11);
+    assert_eq!(w.view.selection().len(), added, "die neuen Objekte sind gewählt");
+    assert_eq!(w.view.sel_page(), 11);
     // die Ecke der Kopie liegt am Zeiger (aufs Raster gefangen), nicht am Original
     let at = corner(&w);
     assert!((at[0] - 700.0).abs() <= 10.0 && (at[1] - 250.0).abs() <= 10.0, "Kopie bei {at:?}, Original bei {from:?}");
@@ -129,7 +129,7 @@ fn paste_without_pointer_is_offset_and_original_keeps_the_coordinates() {
     // Originalposition: gleiche Koordinaten, auch auf einem anderen Blatt
     let r = exec_arg(&mut w, "edit.paste.orig", Some("seite=12"));
     assert!(r.ok, "{}", r.message);
-    assert_eq!(w.sel_page, 12);
+    assert_eq!(w.view.sel_page(), 12);
     let c = corner(&w);
     assert!((c[0] - from[0]).abs() < 0.01 && (c[1] - from[1]).abs() < 0.01, "{c:?} gegen {from:?}");
     assert!(exec(&mut w, "edit.undo").ok);
@@ -151,7 +151,7 @@ fn cut_removes_and_paste_brings_the_device_back_with_its_tag() {
     assert!(r.ok, "{}", r.message);
     let clip = w.clip_info().unwrap();
     assert_eq!(count(&w, 11), n0 - clip);
-    assert!(w.selection.is_empty());
+    assert!(w.view.selection().is_empty());
     assert!(!tags(&w, 11).iter().any(|t| t == "-M1"));
     // wieder einfügen: das Kennzeichen ist frei und bleibt
     let r = exec_arg(&mut w, "edit.paste.orig", Some("seite=11"));
@@ -197,7 +197,7 @@ fn nudge_moves_the_selection_by_grid_steps_and_a_held_key_is_one_undo_step() {
     assert!(!exec_arg(&mut w, "edit.nudge", Some("dx=0;dy=0")).ok);
     assert!(!exec_arg(&mut w, "edit.nudge", Some("dx=abc")).ok);
     assert!(!exec_arg(&mut w, "edit.nudge", Some("dx=1e9")).ok);
-    w.selection.clear();
+    w.view.clear_selection();
     assert!(!exec_arg(&mut w, "edit.nudge", Some("dx=1")).ok);
 }
 
@@ -209,7 +209,9 @@ fn a_new_selection_starts_a_new_nudge_step() {
     assert!(exec_arg(&mut w, "edit.nudge", Some("dx=1")).ok);
     let b1 = bytes(&mut w, 11);
     select_device(&mut w, 11, "-M1");
-    w.selection.pop();
+    let mut fewer = w.sel_ids();
+    fewer.pop();
+    w.select_ids(11, fewer);
     assert!(exec_arg(&mut w, "edit.nudge", Some("dx=1")).ok);
     assert!(exec(&mut w, "edit.undo").ok);
     assert_eq!(bytes(&mut w, 11), b1, "anderer Auswahl, eigener Schritt");

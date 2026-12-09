@@ -67,7 +67,7 @@ fn find_selects_the_hit_and_asks_the_view_to_jump() {
     let r = exec_arg(&mut w, "edit.find", Some("suche=motor\nnr=2"));
     assert!(r.ok, "{}", r.message);
     assert!(r.message.contains("Treffer 3 von"), "{}", r.message);
-    assert_eq!((w.sel_page, w.sel_ids()), (hits[2].page, vec![hits[2].obj]));
+    assert_eq!((w.view.sel_page(), w.sel_ids()), (hits[2].page, vec![hits[2].obj]));
     let g = w.take_goto().expect("Sprungbitte");
     assert_eq!((g.page, g.selection.clone()), (hits[2].page, vec![hits[2].obj]));
     assert!(g.focus.is_some() && g.flash.is_some() && g.scroll);
@@ -196,7 +196,7 @@ fn rename_target_is_the_tag_of_a_device_or_a_free_text() {
         let doc = w.session.as_ref().unwrap().doc(11).unwrap();
         doc.groups().into_iter().find(|(a, b)| doc.objects[*a..=*b].iter().any(|o| o.raw_kind() == "sKen" && o.text().as_deref() == Some("-M1"))).unwrap()
     };
-    w.sel_page = 11;
+    w.view.set_sel_page(11);
     w.set_sel((a..=b).collect::<Vec<usize>>());
     let t = w.rename_target().expect("Kennzeichen");
     assert_eq!((t.kind, t.text.as_str()), ("tag", "-M1"));
