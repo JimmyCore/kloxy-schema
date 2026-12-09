@@ -676,6 +676,36 @@ fn rotate_mirror_order_change_the_page_with_one_undo_step_each() {
     assert!(exec(&mut w, "mod.back").ok);
 }
 
+/// Pin positions of the device that `ids` belongs to, relative to its insertion point.
+fn pins_from_insertion(w: &Workspace, ids: &[kxmodel::ElementId]) -> Vec<[f64; 2]> {
+    let m = w.doc.session.as_ref().unwrap().model(102).unwrap();
+    let d = m.device_of(ids[0]).expect("a device");
+    d.pins.iter().map(|p| [p.at[0] - d.at[0], p.at[1] - d.at[1]]).collect()
+}
+
+#[test]
+fn rotate_right_turns_clockwise_and_rotate_left_counter_clockwise() {
+    let proj = work_copy("rotate-dir");
+    let mut w = Workspace::open(proj.path());
+    big_page(&mut w, 102);
+    let ids = place_free(&mut w, [6000.0, 6000.0]);
+    let before = pins_from_insertion(&w, &ids);
+    assert!(before.iter().any(|v| v[0].abs() + v[1].abs() > 1.0), "a pin away from the insertion point: {before:?}");
+    // y points up: clockwise takes (x, y) to (y, -x), counter-clockwise to (-y, x)
+    let near = |a: &[[f64; 2]], b: &[[f64; 2]]| a.len() == b.len() && a.iter().zip(b).all(|(p, q)| (p[0] - q[0]).abs() < 0.5 && (p[1] - q[1]).abs() < 0.5);
+    w.select_ids(102, ids.iter().copied());
+    assert!(exec(&mut w, "mod.rotate").ok);
+    let cw: Vec<[f64; 2]> = before.iter().map(|v| [v[1], -v[0]]).collect();
+    assert!(near(&pins_from_insertion(&w, &ids), &cw), "Drehen dreht nach rechts: {:?} → {:?}", before, pins_from_insertion(&w, &ids));
+    w.select_ids(102, ids.iter().copied());
+    assert!(exec(&mut w, "mod.rotate.left").ok);
+    assert!(near(&pins_from_insertion(&w, &ids), &before), "90° links nimmt es zurück");
+    w.select_ids(102, ids.iter().copied());
+    assert!(exec(&mut w, "mod.rotate.left").ok);
+    let ccw: Vec<[f64; 2]> = before.iter().map(|v| [-v[1], v[0]]).collect();
+    assert!(near(&pins_from_insertion(&w, &ids), &ccw), "90° links dreht gegen den Uhrzeigersinn");
+}
+
 #[test]
 fn connect_and_tidy_report_instead_of_failing_silently() {
     let proj = work_copy("tidy");
