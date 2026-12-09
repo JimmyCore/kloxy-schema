@@ -82,7 +82,7 @@ fn tag_pattern(w: &mut Workspace, pattern: &str) -> CommandOut {
         return failed(w, "Kein Schema geöffnet.");
     }
     if w.doc.kp.as_ref().is_some_and(|k| k.tag_pattern == value) {
-        return done(w, format!("Muster ist schon {}.", w.tag_pattern()), vec![]);
+        return done(w, format!("Muster ist schon {}.", w.doc.tag_pattern()), vec![]);
     }
     w.doc.checkpoint();
     w.doc.mark_side();
@@ -92,8 +92,8 @@ fn tag_pattern(w: &mut Workspace, pattern: &str) -> CommandOut {
     if w.doc.tag_rule_on() {
         set_tag_mode_header(w, if value.starts_with("{bk}") { "kbs" } else { "bks" });
     }
-    let example = kxewf::session::pathtags::path_base(&w.tag_pattern(), "M", 101, 2);
-    let mut msg = format!("Muster der Kennzeichnung nach Pfad: {} (Motor auf Blatt 101, Pfad 2: -{example}).", w.tag_pattern());
+    let example = kxewf::session::pathtags::path_base(&w.doc.tag_pattern(), "M", 101, 2);
+    let mut msg = format!("Muster der Kennzeichnung nach Pfad: {} (Motor auf Blatt 101, Pfad 2: -{example}).", w.doc.tag_pattern());
     if let Some(rep) = w.apply_tag_rule() {
         msg.push_str(&format!(" {} Kennzeichen umbenannt. Rückgängig mit Strg+Z.", rep.renamed.len()));
     }

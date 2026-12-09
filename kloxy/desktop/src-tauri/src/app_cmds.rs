@@ -120,7 +120,7 @@ pub async fn export_dxf(core: State<'_, CoreHandle>, path: String, page: i64) ->
 /// Print: open the PDF in the default app (page = 0: all pages).
 #[tauri::command]
 pub async fn print_pdf(core: State<'_, CoreHandle>, page: i64) -> Result<String, String> {
-    core.call_r(move |c| c.print_pdf(if page > 0 { Some(page) } else { None }).map(|p| p.display().to_string())).await
+    core.call_r(move |c| c.doc.print_pdf(if page > 0 { Some(page) } else { None }).map(|p| p.display().to_string())).await
 }
 
 // ---------------------------------------------------------------- Page management
@@ -128,7 +128,7 @@ pub async fn print_pdf(core: State<'_, CoreHandle>, page: i64) -> Result<String,
 /// Forms and page templates, next free number.
 #[tauri::command]
 pub async fn page_defaults(core: State<'_, CoreHandle>) -> Result<(Vec<kxplant::structure::FormInfo>, i64), String> {
-    core.call(|c| (c.forms(), c.doc.next_page_num())).await
+    core.call(|c| (c.doc.forms(), c.doc.next_page_num())).await
 }
 
 #[tauri::command]

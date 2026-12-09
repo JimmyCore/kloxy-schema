@@ -18,12 +18,6 @@ pub struct PageOut {
 }
 
 impl Workspace {
-    /// Forms next to the symbol libraries (folder "Formulare"), sorted by name.
-    pub fn forms(&self) -> Vec<FormInfo> {
-        let dir = crate::base::settings::forms_dir().or_else(|| library_paths().first().and_then(|l| l.parent().map(|p| p.join("Formulare"))));
-        forms_in(dir.as_deref())
-    }
-
     /// Runs `f` as one undo step. Error: state back, message.
     fn page_op(&mut self, ok_msg: String, f: impl FnOnce(&mut Session) -> std::io::Result<()>) -> Result<PageOut, String> {
         if self.doc.session.is_none() {
@@ -164,6 +158,12 @@ impl Document {
     /// Plants of the schematic by page titles: code, name, pages.
     pub fn plants_by_title(&self) -> Vec<(String, String, Vec<i64>)> {
         plants_of(&self.session.as_ref().map(|s| s.page_list()).unwrap_or_default())
+    }
+
+    /// Forms next to the symbol libraries (folder "Formulare"), sorted by name.
+    pub fn forms(&self) -> Vec<FormInfo> {
+        let dir = crate::base::settings::forms_dir().or_else(|| library_paths().first().and_then(|l| l.parent().map(|p| p.join("Formulare"))));
+        forms_in(dir.as_deref())
     }
 }
 

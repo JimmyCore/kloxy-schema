@@ -6,7 +6,7 @@ pub(super) fn form_arg(w: &Workspace, args: &[(String, String)]) -> Result<Strin
     get(args, &["formular", "vorlage"])
         .map(str::to_string)
         .filter(|f| !f.is_empty())
-        .or_else(|| w.forms().first().map(|f| f.path.clone()))
+        .or_else(|| w.doc.forms().first().map(|f| f.path.clone()))
         .ok_or_else(|| "Kein Formular gefunden (Ordner „Formulare“ neben den Symbolbibliotheken).".to_string())
 }
 

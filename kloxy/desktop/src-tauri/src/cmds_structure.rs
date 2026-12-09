@@ -13,7 +13,7 @@ use tauri::State;
 
 #[tauri::command]
 pub async fn structure_info(core: State<'_, CoreHandle>) -> Result<StructureInfo, String> {
-    core.call(|c| c.structure_info()).await
+    core.call(|c| c.doc.structure_info()).await
 }
 
 #[tauri::command]

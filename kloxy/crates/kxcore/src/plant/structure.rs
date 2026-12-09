@@ -57,20 +57,6 @@ impl Workspace {
         StructOut { message: message.into(), pages, changed, info: self.info() }
     }
 
-    /// Default form: the company's, else the first `.ewp` of the forms.
-    fn default_form_path(&self) -> String {
-        if let Some(f) = CompanyProfile::load(&company_dir()).and_then(|p| p.form).filter(|f| f.is_file()) {
-            return f.display().to_string();
-        }
-        let forms = self.forms();
-        forms.iter().find(|f| f.name.ends_with(".ewp")).or_else(|| forms.first()).map(|f| f.path.clone()).unwrap_or_default()
-    }
-
-    pub fn structure_info(&self) -> StructureInfo {
-        let (forms, default_form) = if self.doc.session.is_some() { (self.forms(), self.default_form_path()) } else { (vec![], String::new()) };
-        st::structure_info(self.doc.session.as_ref(), self.doc.kp.as_ref(), forms, default_form)
-    }
-
     /// Creates the pages of a new plant (one undo step). The plant name goes into the plant model.
     pub fn plant_new(&mut self, p: PlantNew) -> Result<StructOut, String> {
         self.guard_project()?;
@@ -238,6 +224,20 @@ impl Document {
     pub fn page_props(&self, num: i64) -> Option<PageProps> {
         st::page_props(self.session.as_ref()?, self.kp.as_ref(), num)
     }
+
+    /// Default form: the company's, else the first `.ewp` of the forms.
+    fn default_form_path(&self) -> String {
+        if let Some(f) = CompanyProfile::load(&company_dir()).and_then(|p| p.form).filter(|f| f.is_file()) {
+            return f.display().to_string();
+        }
+        let forms = self.forms();
+        forms.iter().find(|f| f.name.ends_with(".ewp")).or_else(|| forms.first()).map(|f| f.path.clone()).unwrap_or_default()
+    }
+
+    pub fn structure_info(&self) -> StructureInfo {
+        let (forms, default_form) = if self.session.is_some() { (self.forms(), self.default_form_path()) } else { (vec![], String::new()) };
+        st::structure_info(self.session.as_ref(), self.kp.as_ref(), forms, default_form)
+    }
 }
 
 // ------------------------------------------------------------------ Commands
@@ -246,7 +246,7 @@ impl Document {
 /// Without `blaetter` the trade's pages apply (`gewerk=H`), without `formular` the default form.
 pub fn plant_new_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let a = parse_args(arg);
-    let info = w.structure_info();
+    let info = w.doc.structure_info();
     let anl = get(&a, &["anl", "anlage", ""]).map(str::to_string).unwrap_or_else(|| info.suggest_anl.clone());
     let trade = get(&a, &["gewerk"]).map(|g| g.trim().to_uppercase());
     let titles: Vec<String> = match get(&a, &["blaetter", "blätter", "titel"]) {

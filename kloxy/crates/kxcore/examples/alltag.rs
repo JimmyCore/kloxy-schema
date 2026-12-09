@@ -72,7 +72,7 @@ fn main() {
     let mut pr = Probe { w, seen, bad: 0 };
 
     // 1 neue Anlage mit dem Standardformular, wie im Fenster «Neue Anlage»
-    println!("     Standardformular: {:?}", pr.w.structure_info().default_form);
+    println!("     Standardformular: {:?}", pr.w.doc.structure_info().default_form);
     let before: BTreeSet<i64> = pr.w.info().pages.iter().map(|p| p.num).collect();
     pr.cmd("proj.plant.new", Some("anl=L03;ort=SGK02;name=Lüftung Ost;gewerk=L;erstes=300"));
     let new: Vec<(i64, String)> = pr.w.info().pages.iter().filter(|p| !before.contains(&p.num)).map(|p| (p.num, p.title.clone())).collect();

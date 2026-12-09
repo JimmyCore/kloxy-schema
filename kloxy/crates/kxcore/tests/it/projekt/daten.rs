@@ -200,12 +200,12 @@ fn company_profile_reads_writes_and_applies() {
     let r = projdata::proj_company(&mut w, Some(&format!("ordner={dirs}")));
     assert!(r.ok && r.message.contains("Firmenprofil"), "{}", r.message);
     assert!(!dir.join(kxsdk::standard::company::FILE).exists());
-    assert!(!w.company_info(Some(&dir)).exists);
+    assert!(!w.doc.company_info(Some(&dir)).exists);
     // Texte und Logo speichern (sofort, ohne Schritt)
     let r = projdata::proj_company(&mut w, Some(&format!("ordner={dirs};firma=Muster AG;telefon=044 111 22 33;logo=Muster AG|Haustechnik;logogroesse=30;logofett=nein;auto=ja")));
     assert!(r.ok && r.message.contains("gespeichert"), "{}", r.message);
     assert!(!w.flags().can_undo);
-    let info = w.company_info(Some(&dir));
+    let info = w.doc.company_info(Some(&dir));
     assert!(info.exists);
     assert_eq!(info.profile.attributes.iter().find(|a| a.label == "Firma").unwrap().value, "Muster AG");
     assert_eq!(info.profile.logo_lines, vec!["Muster AG", "Haustechnik"]);
@@ -247,12 +247,12 @@ fn company_profile_errors_and_picture_logo() {
     let r = projdata::proj_company(&mut w, Some(&format!("ordner={dirs};logobild={}", src.display())));
     assert!(r.ok, "{}", r.message);
     assert!(dir.join("Logo.png").is_file());
-    let info = w.company_info(Some(&dir));
+    let info = w.doc.company_info(Some(&dir));
     assert_eq!(info.profile.logo_image.as_deref(), Some("Logo.png"));
     assert!(info.logo_path.unwrap().ends_with("Logo.png"));
     // Bild entfernen
     assert!(projdata::proj_company(&mut w, Some(&format!("ordner={dirs};logobild=kein"))).ok);
-    assert!(w.company_info(Some(&dir)).profile.logo_image.is_none());
+    assert!(w.doc.company_info(Some(&dir)).profile.logo_image.is_none());
     let _ = std::fs::remove_dir_all(&dir);
 }
 

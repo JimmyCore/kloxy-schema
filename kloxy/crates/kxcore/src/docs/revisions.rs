@@ -79,7 +79,7 @@ impl Workspace {
         let mut st = f.store()?;
         rev::apply_edit(&mut st, id, edit)?;
         // first the schema in memory, then the store once: a failure in between leaves both as they were
-        let form = if st.settings.sheet_enabled && st.settings.sheet_page.is_some() { Some(self.default_form().ok_or(rev::NO_FORM)?) } else { None };
+        let form = if st.settings.sheet_enabled && st.settings.sheet_page.is_some() { Some(self.doc.default_form().ok_or(rev::NO_FORM)?) } else { None };
         self.doc.checkpoint();
         let s = self.doc.session.as_mut().expect("Schema offen: rev_guard weiter oben");
         let r: Result<bool, String> = (|| {
@@ -137,19 +137,6 @@ impl Workspace {
             }
         }
     }
-
-    /// The form for new sheets: the company's form, else the first `.ewp` of the forms.
-    pub fn default_form(&self) -> Option<PathBuf> {
-        if let Some(f) = kxsdk::standard::company::CompanyProfile::load(&crate::docs::projdata::company_dir()).and_then(|c| c.form).filter(|f| f.exists()) {
-            return Some(f);
-        }
-        self.forms()
-            .into_iter()
-            .map(|f| PathBuf::from(f.path))
-            .find(|p| p.extension().map(|e| e.eq_ignore_ascii_case("ewp")).unwrap_or(false))
-            // without a forms folder (e.g. without base symbols) the own form in the company folder
-            .or_else(|| kxsdk::standard::forms::ensure_default(&crate::docs::projdata::company_dir().join("Formulare")).ok())
-    }
 }
 
 impl Document {
@@ -194,6 +181,19 @@ impl Document {
     pub(crate) fn rev_project_dir(&self) -> Result<PathBuf, String> {
         self.session.as_ref().and_then(|s| s.project()).map(|p| p.dir.clone()).ok_or_else(|| NOT_A_PROJECT.to_string())
     }
+
+    /// The form for new sheets: the company's form, else the first `.ewp` of the forms.
+    pub fn default_form(&self) -> Option<PathBuf> {
+        if let Some(f) = kxsdk::standard::company::CompanyProfile::load(&crate::docs::projdata::company_dir()).and_then(|c| c.form).filter(|f| f.exists()) {
+            return Some(f);
+        }
+        self.forms()
+            .into_iter()
+            .map(|f| PathBuf::from(f.path))
+            .find(|p| p.extension().map(|e| e.eq_ignore_ascii_case("ewp")).unwrap_or(false))
+            // without a forms folder (e.g. without base symbols) the own form in the company folder
+            .or_else(|| kxsdk::standard::forms::ensure_default(&crate::docs::projdata::company_dir().join("Formulare")).ok())
+    }
 }
 
 fn rev_result(w: &Workspace, r: Result<RevOut, String>) -> CommandOut {
@@ -203,11 +203,12 @@ fn rev_result(w: &Workspace, r: Result<RevOut, String>) -> CommandOut {
     }
 }
 
-/// Revisionen als Befehl (Befehlszeile, KI; kein Menüband-Befehl). `arg`: `aktion` (oder der erste Teil ohne `=`):
-/// ohne Aktion die Liste als Meldung; `wiederherstellen` (unterbrochene Freigabe zurücknehmen); `start` (Verwaltung beginnen); `neu` mit `text=…;datum=JJJJ-MM-TT;name=…`
-/// (startet die Verwaltung bei Bedarf); `aktualisieren`; `weiter` (nächste Stufe); `freigeben`; `öffnen` (letzte wieder
-/// öffnen); `schriftfeld` (Änderungen ins Schriftfeld, `offen=ja` mit der offenen Revision); `manuell` mit
-/// `blatt=12;text=…`; `ändern` mit `id=r002;text=…;datum=…;name=…`.
+/// Revisions as a command (command line, AI; no ribbon command). `arg`: `aktion` (or the first part without `=`):
+/// without an action the list as a message; `wiederherstellen` (take back an interrupted release); `start` (begin
+/// the management); `neu` with `text=…;datum=JJJJ-MM-TT;name=…` (starts the management when needed);
+/// `aktualisieren`; `weiter` (next stage); `freigeben`; `öffnen` (reopen the last one); `schriftfeld` (changes into
+/// the title block, `offen=ja` with the open revision); `manuell` with `blatt=12;text=…`; `ändern` with
+/// `id=r002;text=…;datum=…;name=…`.
 pub fn revision(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let args = parse_args(arg);
     let action = get(&args, &["aktion", "action"]).map(str::to_lowercase).or_else(|| args.iter().find(|(k, _)| k.is_empty()).map(|(_, v)| v.to_lowercase())).unwrap_or_default();

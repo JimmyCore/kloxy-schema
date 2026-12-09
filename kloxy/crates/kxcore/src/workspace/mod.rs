@@ -205,7 +205,7 @@ impl Workspace {
             tool: self.tool(),
             sel_units: self.sel_units(),
             tag_rule: self.doc.tag_rule_on(),
-            tag_pattern: self.tag_pattern(),
+            tag_pattern: self.doc.tag_pattern(),
         }
     }
 

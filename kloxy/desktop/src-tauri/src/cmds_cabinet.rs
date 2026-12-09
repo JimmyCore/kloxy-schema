@@ -44,7 +44,7 @@ fn device_out(w: &mut Workspace, r: Result<String, String>) -> Result<CommandOut
 
 #[tauri::command]
 pub async fn cabinet_overview(core: State<'_, CoreHandle>) -> Result<CabinetOverview, String> {
-    core.call(|c| c.cabinet_overview()).await
+    core.call(|c| c.doc.cabinet_overview()).await
 }
 
 #[tauri::command]

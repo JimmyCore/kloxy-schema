@@ -19,19 +19,6 @@ impl Workspace {
         Ok(())
     }
 
-    /// Places of the views, their rails and the places without a view.
-    pub fn cabinet_overview(&mut self) -> CabinetOverview {
-        let form_ok = self.default_form().is_some();
-        match self.doc.session.as_mut() {
-            Some(s) => cab::overview(s, form_ok),
-            None => CabinetOverview { is_project: false, views: vec![], free_orts: vec![], form_ok: false },
-        }
-    }
-
-    fn cab_out(&mut self, message: impl Into<String>, changed: Vec<i64>, page: Option<i64>) -> CabinetOut {
-        CabinetOut { message: message.into(), changed, page, overview: self.cabinet_overview() }
-    }
-
     /// Adds the cabinet view for `ort`: new sheet `num` (default: the next free number) with housing `housing` (symbol
     /// id), rails and ducts; the devices of the place go onto the rails. One undo step.
     pub fn cabinet_add(&mut self, ort: &str, housing: &str, num: Option<i64>, title: Option<&str>) -> Result<CabinetOut, String> {
@@ -48,7 +35,7 @@ impl Workspace {
             return Err(format!("„{}“ ist kein Schaltschrank-Gehäuse.", info.name));
         }
         let sym = self.doc.book.symbol(&info.path).ok_or_else(|| format!("Gehäuse „{}“ konnte nicht gelesen werden.", info.name))?;
-        let form = self.default_form().ok_or("Kein Formular gefunden (Ordner „Formulare“ neben den Symbolen).")?;
+        let form = self.doc.default_form().ok_or("Kein Formular gefunden (Ordner „Formulare“ neben den Symbolen).")?;
         let num = num.unwrap_or_else(|| self.doc.next_page_num());
         let title = title.map(str::trim).filter(|t| !t.is_empty()).unwrap_or("Schaltkasten").to_string();
         self.doc.checkpoint();
@@ -58,7 +45,7 @@ impl Workspace {
                 self.doc.touch_all();
                 self.view.clear_selection();
                 let ch = self.doc.page_nums();
-                Ok(self.cab_out(cab::added_message(&ort, num, &u), ch, Some(num)))
+                Ok(self.doc.cab_out(cab::added_message(&ort, num, &u), ch, Some(num)))
             }
             Err(e) => {
                 self.rollback();
@@ -82,12 +69,12 @@ impl Workspace {
         match cab::update(self.doc.session.as_mut().expect("schema open: cab_guard above"), &orts) {
             Ok((0, msg)) => {
                 self.doc.drop_checkpoint();
-                Ok(self.cab_out(msg, vec![], None))
+                Ok(self.doc.cab_out(msg, vec![], None))
             }
             Ok((_, msg)) => {
                 self.doc.touch_all();
                 let ch = self.doc.page_nums();
-                Ok(self.cab_out(msg, ch, None))
+                Ok(self.doc.cab_out(msg, ch, None))
             }
             Err(e) => {
                 self.rollback();
@@ -108,7 +95,7 @@ impl Workspace {
             Ok(()) => {
                 self.doc.touch_all();
                 let ch = page.map(|p| vec![p]).unwrap_or_else(|| self.doc.page_nums());
-                Ok(self.cab_out(cab::moved_message(&tag, mv), ch, None))
+                Ok(self.doc.cab_out(cab::moved_message(&tag, mv), ch, None))
             }
             Err(e) => {
                 self.rollback();
@@ -152,6 +139,19 @@ impl Document {
     /// Rails and devices of a sheet in sheet points (for dragging with the mouse).
     pub fn cabinet_geometry(&self, page: i64) -> Vec<CabGeo> {
         self.session.as_ref().map(|s| cab::geometry(s, page)).unwrap_or_default()
+    }
+
+    /// Places of the views, their rails and the places without a view.
+    pub fn cabinet_overview(&mut self) -> CabinetOverview {
+        let form_ok = self.default_form().is_some();
+        match self.session.as_mut() {
+            Some(s) => cab::overview(s, form_ok),
+            None => CabinetOverview { is_project: false, views: vec![], free_orts: vec![], form_ok: false },
+        }
+    }
+
+    fn cab_out(&mut self, message: impl Into<String>, changed: Vec<i64>, page: Option<i64>) -> CabinetOut {
+        CabinetOut { message: message.into(), changed, page, overview: self.cabinet_overview() }
     }
 }
 
@@ -206,7 +206,7 @@ pub fn cab_move(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let args = parse_args(arg);
     let ort = match get(&args, &["ort", "schrank"]) {
         Some(o) => clean_ort(o),
-        None => match w.cabinet_overview().views.as_slice() {
+        None => match w.doc.cabinet_overview().views.as_slice() {
             [one] => one.ort.clone(),
             _ => return out(w, false, "Welcher Schrank? (ort=<Ort>)", vec![]),
         },

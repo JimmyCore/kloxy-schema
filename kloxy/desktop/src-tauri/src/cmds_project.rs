@@ -49,7 +49,7 @@ pub async fn project_data_set(core: State<'_, CoreHandle>, attrs: Vec<Attribute>
 
 #[tauri::command]
 pub async fn company_info(core: State<'_, CoreHandle>, dir: Option<String>) -> Result<CompanyInfo, String> {
-    core.call(move |c| c.company_info(dir_of(&dir).as_deref())).await
+    core.call(move |c| c.doc.company_info(dir_of(&dir).as_deref())).await
 }
 
 #[tauri::command]
