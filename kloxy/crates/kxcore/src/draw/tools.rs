@@ -378,7 +378,8 @@ pub struct InputOut {
     pub flags: Option<crate::workspace::Flags>,
 }
 
-/// Wires that follow a moved device.
+/// The blind L-shape for a following wire, with no knowledge of the sheet (tests; the app uses
+/// [`Workspace::follow_router`]).
 pub fn follow_route(a: P, c: P, axis: bool) -> Vec<P> {
     if axis {
         linemode::route(LineMode::Ortho, false, a, c, &[], 10.0)
@@ -388,6 +389,22 @@ pub fn follow_route(a: P, c: P, axis: bool) -> Vec<P> {
 }
 
 impl Workspace {
+    /// Router for the wires that follow a move of `moved` by `d` on `page`: around the other nets of the sheet as it is now.
+    pub(crate) fn follow_router(&self, page: i64, moved: &[kxmodel::ElementId], d: P) -> kxsdk::wiring::follow::FollowRouter {
+        let grid = self.grid_of(page).0;
+        match self.doc.session.as_ref() {
+            Some(s) => kxsdk::wiring::follow::FollowRouter::of_session(s, page, moved, d, grid),
+            None => kxsdk::wiring::follow::FollowRouter::new(&kxmodel::Sheet::default(), moved, d, grid),
+        }
+    }
+
+    /// Moves `moved` by `d`; the wires attached to them follow around the other nets.
+    pub(crate) fn move_following(&mut self, page: i64, moved: &[kxmodel::ElementId], d: P) {
+        let router = self.follow_router(page, moved, d);
+        let s = self.doc.session.as_mut().expect("Schema offen: der Aufrufer prüft die Sitzung");
+        s.move_with_wires(page, moved, d, &|a, c, axis| router.route(a, c, axis), true);
+    }
+
     pub fn tool(&self) -> Tool {
         self.tool.tool
     }

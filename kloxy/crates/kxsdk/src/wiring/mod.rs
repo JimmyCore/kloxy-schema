@@ -5,5 +5,6 @@ pub mod autoconnect;
 pub mod autolayout;
 pub mod connect;
 pub mod feeder;
+pub mod follow;
 pub mod kits;
 pub mod linemode;

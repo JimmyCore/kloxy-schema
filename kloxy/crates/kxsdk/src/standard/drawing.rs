@@ -432,16 +432,11 @@ pub fn check_page(
     out
 }
 
-/// Wires follow when moving: orthogonal (`axis`) or straight; as in the editor.
-pub fn follow_route(a: P2, c: P2, axis: bool) -> Vec<P2> {
-    if axis {
-        crate::wiring::linemode::route(crate::wiring::linemode::LineMode::Ortho, false, a, c, &[], 10.0)
-    } else {
-        vec![a, c]
-    }
-}
-
 type P2 = [f64; 2];
+
+/// How wires follow a moved device (`None` in the callers: the path is laid around the other nets, see
+/// [`crate::wiring::follow`]).
+pub type Route = dyn Fn(P2, P2, bool) -> Vec<P2>;
 
 /// Checks all loaded pages and the tagging of the project (without symbol style, see
 /// [`check_with`]).
@@ -574,19 +569,13 @@ pub fn learn_pages(base: &Standard, s: &Session, pages: Option<&[i64]>) -> Stand
 /// Carries out fixes: first all style values, then the moves per page (wires go
 /// along; indices follow through the return value of `move_with_wires`), last the
 /// code letters. Returns the number of changed objects, devices and tags.
-pub fn apply_fixes(s: &mut Session, fixes: &[StdFix], route: &dyn Fn([f64; 2], [f64; 2], bool) -> Vec<[f64; 2]>, auto_dots: bool) -> std::io::Result<usize> {
+pub fn apply_fixes(s: &mut Session, fixes: &[StdFix], route: Option<&Route>, auto_dots: bool) -> std::io::Result<usize> {
     apply_fixes_with(s, fixes, route, auto_dots, &|_| None).map(|r| r.0)
 }
 
 /// Like [`apply_fixes`], and also swaps symbols (after the moves, before the
 /// code letters). Returns (changes, messages of refused swaps).
-pub fn apply_fixes_with(
-    s: &mut Session,
-    fixes: &[StdFix],
-    route: &dyn Fn([f64; 2], [f64; 2], bool) -> Vec<[f64; 2]>,
-    auto_dots: bool,
-    find: &dyn Fn(&str) -> Option<SymbolFile>,
-) -> std::io::Result<(usize, Vec<String>)> {
+pub fn apply_fixes_with(s: &mut Session, fixes: &[StdFix], route: Option<&Route>, auto_dots: bool, find: &dyn Fn(&str) -> Option<SymbolFile>) -> std::io::Result<(usize, Vec<String>)> {
     let mut n = apply_geometry(s, fixes, route, auto_dots);
     let mut errors = Vec::new();
     for f in fixes {
@@ -603,7 +592,7 @@ pub fn apply_fixes_with(
 }
 
 /// Stilwerte, dann Verschiebungen.
-fn apply_geometry(s: &mut Session, fixes: &[StdFix], route: &dyn Fn([f64; 2], [f64; 2], bool) -> Vec<[f64; 2]>, auto_dots: bool) -> usize {
+fn apply_geometry(s: &mut Session, fixes: &[StdFix], route: Option<&Route>, auto_dots: bool) -> usize {
     let mut n = 0;
     for f in fixes {
         if let StdFix::Styles { page, changes } = f {
@@ -627,7 +616,13 @@ fn apply_geometry(s: &mut Session, fixes: &[StdFix], route: &dyn Fn([f64; 2], [f
             if ids.is_empty() {
                 continue;
             }
-            s.move_with_wires(page, &ids, d, route, auto_dots);
+            match route {
+                Some(route) => s.move_with_wires(page, &ids, d, route, auto_dots),
+                None => {
+                    let router = crate::wiring::follow::FollowRouter::of_session(s, page, &ids, d, s.doc(page).map(|doc| doc.header().grid).filter(|g| *g > 0.0).unwrap_or(10.0));
+                    s.move_with_wires(page, &ids, d, &|a, c, axis| router.route(a, c, axis), auto_dots);
+                }
+            }
             n += 1;
         }
     }
@@ -667,7 +662,7 @@ mod tests {
         let f = check(&std, &s);
         assert!(f.iter().any(|x| x.rule == StdRule::Text && x.page == 11 && x.text.contains("Anschlüsse")), "{f:#?}");
         let fixes: Vec<StdFix> = f.iter().filter_map(|x| x.fix.clone()).collect();
-        assert!(apply_fixes(&mut s, &fixes, &straight, false).unwrap() > 0);
+        assert!(apply_fixes(&mut s, &fixes, Some(&straight), false).unwrap() > 0);
         let again = check(&std, &s);
         assert!(again.iter().all(|x| x.rule != StdRule::Text), "{again:#?}");
         // die Datei bleibt lesbar und zeigt die neuen Grössen
@@ -691,7 +686,7 @@ mod tests {
         let g: Vec<&StdFinding> = f.iter().filter(|x| x.rule == StdRule::Grid).collect();
         assert_eq!(g.len(), 1, "{f:#?}");
         assert!(g[0].text.starts_with("1 Geräte"));
-        apply_fixes(&mut s, &[g[0].fix.clone().unwrap()], &straight, false).unwrap();
+        apply_fixes(&mut s, &[g[0].fix.clone().unwrap()], Some(&straight), false).unwrap();
         assert!(check(&std, &s).iter().all(|x| x.rule != StdRule::Grid));
     }
 

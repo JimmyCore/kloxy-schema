@@ -1,7 +1,7 @@
 //! Select tool: hit, frame, drag and grips of the selection.
 
 use crate::base::geometry::{hit_near, in_rect, snap_grid};
-use crate::draw::tools::{follow_route, Drag, DragOut, InputEv, InputOut};
+use crate::draw::tools::{Drag, DragOut, InputEv, InputOut};
 use crate::workspace::Workspace;
 use kxewf::draw::P;
 
@@ -65,8 +65,9 @@ impl Workspace {
                         d = [r6(d[0] + al.shift[0]), r6(d[1] + al.shift[1])];
                         out.guides = al.guides;
                     }
+                    let router = self.follow_router(page, &moved, d);
                     let s = self.doc.session.as_ref().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug");
-                    let plan = s.plan_move_attached(page, &moved, d, &follow_route);
+                    let plan = s.plan_move_attached(page, &moved, d, &|a, c, axis| router.route(a, c, axis));
                     out.drag = Some(DragOut::of_plan(d, &moved, &plan, false));
                     out.page = page;
                     if let Some(dr) = &mut self.tool.drag {
@@ -150,8 +151,7 @@ impl Workspace {
                     out.page = dr.page;
                     if dr.d[0].abs() > 1e-9 || dr.d[1].abs() > 1e-9 {
                         self.doc.checkpoint();
-                        let s = self.doc.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug");
-                        s.move_with_wires(dr.page, &dr.moved, dr.d, &follow_route, true);
+                        self.move_following(dr.page, &dr.moved, dr.d);
                         // ids stay when moving: so does the selection
                         self.select_ids(dr.page, dr.moved.iter().copied());
                         self.doc.touch(dr.page);

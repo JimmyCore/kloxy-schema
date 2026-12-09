@@ -136,7 +136,7 @@ pub fn nudge(w: &mut Workspace, arg: Option<&str>) -> crate::commands::CommandOu
     if !merge {
         w.doc.checkpoint();
     }
-    w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").move_with_wires(page, &sel, d, &crate::draw::tools::follow_route, true);
+    w.move_following(page, &sel, d);
     w.select_ids(page, sel.iter().copied());
     w.doc.touch(page);
     w.view.set_nudged((w.doc.gen, page, w.sel_ids(), std::time::Instant::now()));

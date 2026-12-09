@@ -18,7 +18,7 @@
 
 use crate::base::args::{get, parse_args};
 use crate::commands::{CommandOut, Inspect};
-use crate::draw::tools::{follow_route, Tool};
+use crate::draw::tools::Tool;
 use crate::out::out;
 use crate::workspace::Workspace;
 use kxewf::session::nav::LinkTarget;
@@ -639,7 +639,7 @@ pub fn obj_pos(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     }
     let moved = w.sel_ids();
     w.doc.checkpoint();
-    w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").move_with_wires(page, &moved, d, &follow_route, true);
+    w.move_following(page, &moved, d);
     w.select_ids(page, moved);
     w.doc.touch(page);
     out(w, true, format!("Verschoben um {} / {} pt.", (d[0] * 100.0).round() / 100.0, (d[1] * 100.0).round() / 100.0), vec![page])

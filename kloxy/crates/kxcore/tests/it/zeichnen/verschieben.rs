@@ -199,6 +199,108 @@ fn follow_route_runs_along_the_busbar() {
     assert_eq!(on_rail.len(), 1, "neben der Schiene liegt ein zweites Stück deckungsgleich auf ihr");
 }
 
+/// Nets of `before` that share a net in `after`, by the pins in them: each entry names two pins whose nets the step
+/// joined.
+fn joined_nets(before: &kxmodel::Sheet, after: &kxmodel::Sheet) -> Vec<(kxmodel::ElementId, kxmodel::ElementId)> {
+    let mut first: std::collections::HashMap<usize, (Option<usize>, kxmodel::ElementId)> = std::collections::HashMap::new();
+    let mut out = Vec::new();
+    for pin in before.devices.iter().flat_map(|d| d.pins.iter()) {
+        let (Some(was), Some(now)) = (before.net_of(pin.id), after.net_of(pin.id)) else { continue };
+        match first.get(&now) {
+            None => {
+                first.insert(now, (Some(was), pin.id));
+            }
+            Some((Some(w), other)) if *w != was => out.push((*other, pin.id)),
+            _ => {}
+        }
+    }
+    out
+}
+
+/// Does a pin of the moved device (`members`) land on a pin or a wire of another net? Then the step joins nets by the
+/// pin itself, not by a wire that follows.
+fn pin_lands_on_foreign(before: &kxmodel::Sheet, after: &kxmodel::Sheet, members: &[kxmodel::ElementId]) -> bool {
+    let Some(dev) = before.devices.iter().find(|d| d.members == members) else { return false };
+    let on_wire = |p: kxmodel::P, w: &kxmodel::Wire| {
+        (p[0] >= w.a[0].min(w.b[0]) - 0.01 && p[0] <= w.a[0].max(w.b[0]) + 0.01 && p[1] >= w.a[1].min(w.b[1]) - 0.01 && p[1] <= w.a[1].max(w.b[1]) + 0.01) && (w.horizontal() || w.vertical())
+    };
+    dev.pins.iter().any(|pin| {
+        let Some(new) = after.pins().find(|(_, q)| q.id == pin.id).map(|(_, q)| q.at) else { return false };
+        let net = before.net_of(pin.id);
+        let on_pin = before.pins().any(|(d, q)| d.id != dev.id && kxmodel::same(q.at, new) && before.net_of(q.id) != net);
+        on_pin || before.wires.iter().any(|w| on_wire(new, w) && before.net_of(w.id) != net)
+    })
+}
+
+/// Moving a device with the arrow keys lays its following wires around the other nets: they never run along a foreign
+/// wire or over a foreign pin. The steps are off the pin grid of the neighbours, so no pin lands on another one.
+#[test]
+fn following_wires_of_a_nudged_device_join_no_nets() {
+    let (mut w, _p) = open("folgeleitungen");
+    for (page, tag, step) in [(102, "102Q2", "dx=3;dy=5"), (102, "102M2", "dx=3;dy=5"), (103, "103A2", "dx=0;dy=2"), (104, "104R2", "dx=3;dy=5")] {
+        w.doc.session.as_mut().unwrap().ensure_loaded(page).unwrap();
+        let before = w.doc.session.as_ref().unwrap().model(page).unwrap();
+        let dev = before.devices.iter().find(|d| d.tag().trim_start_matches('-') == tag).unwrap_or_else(|| panic!("device -{tag}"));
+        w.select_ids(page, dev.members.iter().copied());
+        let r = exec_arg(&mut w, "edit.nudge", Some(step));
+        assert!(r.ok, "-{tag} {step}: {}", r.message);
+        let after = w.doc.session.as_ref().unwrap().model(page).unwrap();
+        assert_ne!(after, before, "-{tag} moved");
+        assert!(joined_nets(&before, &after).is_empty(), "-{tag} {step} joined nets: {:?}", joined_nets(&before, &after));
+        assert!(w.undo());
+    }
+}
+
+/// Every device of every wiring sheet of the sample, moved with the arrow keys like a user does: no step may join two
+/// nets. A step the rules refuse leaves the sheet as it was.
+#[test]
+#[ignore = "tief: moves every device of the sample project several times"]
+fn tief_moving_devices_on_the_sample_joins_no_nets() {
+    let (mut w, _p) = open("alle-geraete");
+    let pages: Vec<i64> = w.info().pages.iter().filter(|p| p.kind == "elektro").map(|p| p.num).collect();
+    let (mut moved, mut refused, mut joined, mut landed) = (0, 0, Vec::new(), 0);
+    for page in pages {
+        w.doc.session.as_mut().unwrap().ensure_loaded(page).unwrap();
+        let m = w.doc.session.as_ref().unwrap().model(page).unwrap();
+        let devs: Vec<(String, Vec<kxmodel::ElementId>)> =
+            m.devices.iter().filter(|d| d.pins.iter().any(|p| m.net_of(p.id).is_some_and(|n| m.nets[n].pins.len() > 1))).map(|d| (d.tag().to_string(), d.members.clone())).collect();
+        for (tag, members) in devs {
+            for step in ["dx=2;dy=0", "dx=0;dy=2", "dx=-2;dy=0", "dx=0;dy=-2", "dx=3;dy=5"] {
+                let before = w.doc.session.as_ref().unwrap().model(page).unwrap();
+                w.select_ids(page, members.iter().copied());
+                let r = exec_arg(&mut w, "edit.nudge", Some(step));
+                let after = w.doc.session.as_ref().unwrap().model(page).unwrap();
+                if !r.ok {
+                    refused += 1;
+                    assert_eq!(after, before, "a refused step changes nothing ({})", r.message);
+                    continue;
+                }
+                moved += 1;
+                let j = joined_nets(&before, &after);
+                if !j.is_empty() {
+                    let by_pin = pin_lands_on_foreign(&before, &after, &members);
+                    landed += by_pin as usize;
+                    let name =
+                        |id: kxmodel::ElementId| before.devices.iter().find_map(|d| d.pins.iter().find(|p| p.id == id).map(|p| format!("{}:{}@{:?}", d.tag(), p.name, p.at))).unwrap_or_default();
+                    let pairs: Vec<String> = j.iter().take(3).map(|(a, b)| format!("{} + {}", name(*a), name(*b))).collect();
+                    joined.push(format!(
+                        "sheet {page}, {tag} {step}: {} joined ({}), e.g. {}",
+                        j.len(),
+                        if by_pin { "pin landed on a foreign pin or wire" } else { "following wire" },
+                        pairs.join("; ")
+                    ));
+                }
+                assert!(w.undo());
+            }
+        }
+    }
+    eprintln!("moved {moved}, refused {refused}, joined {} (pin landed on foreign pin or wire: {landed}, following wire: {})", joined.len(), joined.len() - landed);
+    for j in joined.iter().take(30) {
+        eprintln!("  {j}");
+    }
+    assert!(joined.is_empty(), "{} of {moved} moves joined nets", joined.len());
+}
+
 /// Pairs of wires of different nets in the test area that lie on top of each other along a stretch.
 fn foreign_overlaps(w: &Workspace) -> Vec<(kxmodel::ElementId, kxmodel::ElementId)> {
     let m = w.doc.session.as_ref().unwrap().model(PAGE).unwrap();

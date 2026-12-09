@@ -150,7 +150,7 @@ pub(super) fn match_style(ctx: &mut ToolCtx, a: args::MatchStyle) -> ToolResult 
         };
         return Ok((json!({"applied": 0, "model": model, "left": changed, "note": note}), format!("Stil wie Blatt {like}: nichts zu ändern")));
     }
-    let n = crate::standard::drawing::apply_fixes(s, &fixes, &crate::standard::drawing::follow_route, true).map_err(|e| e.to_string())?;
+    let n = crate::standard::drawing::apply_fixes(s, &fixes, None, true).map_err(|e| e.to_string())?;
     ctx.changed = true;
     Ok((
         json!({"applied": n, "like_page": like, "pages": targets, "model": model, "changed": changed, "note": "model = was das Vorbild hat, changed = was auf welchem Blatt angeglichen wurde. Nenne dem Nutzer die Grössen."}),

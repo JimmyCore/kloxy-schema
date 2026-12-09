@@ -1,7 +1,6 @@
 //! Align, distribute and snap the selected units.
 
 use super::{done, failed, CommandOut};
-use crate::draw::tools::follow_route;
 use crate::workspace::Workspace;
 use kxsdk::editing::arrange::{align_plan, arrange_units, distribute_plan, Align};
 use std::collections::BTreeSet;
@@ -14,8 +13,7 @@ fn move_units(w: &mut Workspace, page: i64, moves: Vec<(Vec<kxmodel::ElementId>,
         if dx.abs() < 1e-9 && dy.abs() < 1e-9 {
             continue;
         }
-        let s = w.doc.session.as_mut().expect("schematic open: exec_arg checks is_open before every command");
-        s.move_with_wires(page, &ids, [dx, dy], &follow_route, true);
+        w.move_following(page, &ids, [dx, dy]);
         moved += 1;
     }
     moved

@@ -209,10 +209,9 @@ pub fn arrange_devices(w: &mut Workspace) -> CommandOut {
     w.doc.checkpoint();
     let n = moves.len();
     // die Kennungen der Geräte bleiben, auch wenn davor Leitungen neu gelegt werden
-    let s = w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
     for (dev, d) in &moves {
-        let Some(ids) = s.model(page).and_then(|m| m.device_of(*dev).map(|x| x.members.clone())) else { continue };
-        s.move_with_wires(page, &ids, *d, &crate::draw::tools::follow_route, true);
+        let Some(ids) = w.doc.session.as_ref().and_then(|s| s.model(page)).and_then(|m| m.device_of(*dev).map(|x| x.members.clone())) else { continue };
+        w.move_following(page, &ids, *d);
     }
     w.view.clear_selection();
     w.doc.touch(page);
