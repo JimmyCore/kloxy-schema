@@ -31,6 +31,3 @@ pub use check::{Issue, Severity};
 pub use model::{AggregateType, Channel, Condition, Connection, DatapointTemplate, Entry, EtimFeature, ExpectedPoint, Function, Meta, ParamDef, Product, Status, Terminal, SIGNALS};
 pub use search::{Hit, HitKind, SearchOptions};
 pub use store::{Author, Catalog, Change, SaveError};
-
-#[cfg(test)]
-mod tests;

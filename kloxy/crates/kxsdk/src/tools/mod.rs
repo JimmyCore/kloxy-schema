@@ -279,7 +279,3 @@ fn ids_of(session: Option<&Session>, page: i64, handles: &[u64]) -> Result<Vec<k
     }
     Ok(v)
 }
-
-#[cfg(test)]
-#[path = "tools_tests.rs"]
-mod tests;

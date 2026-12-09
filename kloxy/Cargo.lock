@@ -2518,6 +2518,7 @@ dependencies = [
 name = "kxcatalog"
 version = "0.1.0"
 dependencies = [
+ "kxtest",
  "miniz_oxide 0.8.9",
  "roxmltree",
  "serde",

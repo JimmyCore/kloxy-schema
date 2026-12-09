@@ -50,7 +50,7 @@ harm than good.
 |---|---|---|---|
 | Unit | in the source file `#[cfg(test)] mod tests`, or next to it `<module>_tests.rs` (in `src/`) | built in memory | levels 1–3 |
 | Domain (integration) | `crates/<crate>/tests/it/<area>/<topic>.rs` (section 3) | Mehrzweckhalle Nord or a sheet in memory | levels 1–3 |
-| AI tool | with the tools (`kxsdk/src/tools/tools_tests.rs`, `kxcore/tests/it/ki/<topic>.rs`) | Mehrzweckhalle Nord (required) | levels 1–3 |
+| AI tool | `kxsdk/tests/it/tools/<topic>.rs`, `kxcore/tests/it/ki/<topic>.rs` | Mehrzweckhalle Nord (required) | levels 1–3 |
 | EWF compatibility | `crates/kxewf/tests/it/korpus/` (read and write byte-exact) | `vendor/`, `Schema_A3` | levels 1–3 |
 | Ratchet | `kxewf/tests/it/architektur/rohzugriffe.rs`, `kxtest/tests/sperrklinke.rs` | source code | levels 1–3 |
 | Deep probe | name `tief_…`, `#[ignore = "tief: <what and how long>"]` | grids, all sheets, all wires | level 3 only |
@@ -69,6 +69,8 @@ would be a binary of its own to build and start). Exception: `kxtest/tests/sperr
 |---|---|
 | `kxcore` | `ki`, `zeichnen`, `geraete`, `projekt`, `listen`, `symbole`, `prinzip`, `sps`, `kern` |
 | `kxewf` | `korpus`, `netze`, `leitungen`, `geraete`, `blatt`, `listen`, `architektur`; shared helpers in `common.rs` |
+| `kxsdk` | `tools` (helper `Fx` in `fx.rs`) |
+| `kxcatalog` | `catalog`, `types`, `import`, `search`; shared helpers in `common.rs` |
 
 **By function, never by origin.** The file is named after what it checks: `zeichnen/einfuegen.rs`,
 `zeichnen/griffe.rs`, `geraete/artikel.rs`, `sps/station.rs`, `projekt/csv.rs`.
@@ -181,7 +183,7 @@ A running app for testing gets its own `APPDATA` and `WEBVIEW2_USER_DATA_FOLDER`
   again (compare the sheet bytes).
 - **Test the rejection.** For every command and AI tool also the rejected case, with its domain message.
 - **AI tools** are called through the registry and the app's path (`run_logged`, or the helper `Fx` in
-  `kxsdk/src/tools/tools_tests.rs`), not the inner function. Every tool has a test on Mehrzweckhalle Nord.
+  `kxsdk/tests/it/tools/fx.rs`), not the inner function. Every tool has a test on Mehrzweckhalle Nord.
 - **No `thread::sleep`.** Wait for a state, with a deadline. Many tests run at once under full load: a deadline only
   guards against hangs and is generous (AI tests: `ki::ANSWER_TIMEOUT`, 120 s), never a claim. Test time windows
   (e.g. arrow keys merging into one undo step) by setting the age (`Workspace::set_nudge_age`), never by relying on
