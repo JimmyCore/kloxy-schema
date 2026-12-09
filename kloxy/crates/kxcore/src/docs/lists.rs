@@ -230,7 +230,7 @@ impl Workspace {
     }
 }
 
-fn io_entry(r: &crate::plant::project::IoRow) -> IoEntry {
+fn io_entry(r: &kxplant::lists::IoRow) -> IoEntry {
     IoEntry {
         anl: r.anl.clone(),
         aggregate: r.aggregate.clone(),

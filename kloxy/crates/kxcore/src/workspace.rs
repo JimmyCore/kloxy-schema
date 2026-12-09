@@ -1,5 +1,5 @@
-//! Das Dokument des Kerns: Session, Blatt-Zwischenspeicher, Auswahl, Rückgängig und Speichern.
-//! Entspricht `DocState` aus msedit, ohne Oberfläche (Entscheid E2: ein Besitzer des Zustands).
+//! The core's document: session, page caches, selection, undo and saving.
+//! One owner of the state, without a UI.
 
 use crate::base::symbols::{library_paths, SymbolBook};
 use crate::draw::pagejob::{ItemsGen, PageJob, PageOut};
@@ -15,59 +15,59 @@ use std::time::Instant;
 
 const UNDO_LIMIT: usize = 80;
 
-/// Pfeiltasten-Schritte, die weniger weit auseinanderliegen, bleiben ein Rückgängig-Schritt (gehaltene Taste).
+/// Arrow key steps closer together than this stay one undo step (held key).
 pub const NUDGE_WINDOW: std::time::Duration = std::time::Duration::from_millis(800);
 
-/// Teile des Sidecars, die zu einem Rückgängig-Schritt gehören (Sperren, Blattarten, Anlagenbezeichnungen, Listenblätter
-/// und die Verknüpfungen von Texten und Datenpunkt-Marken mit Prinzip-Symbolen; alles, was an Blatt- und Objektnummern hängt).
+/// Parts of the sidecar that belong to an undo step (locks, page kinds, plant names, list pages
+/// and the links of texts and data point marks with principle symbols; everything that hangs on page and object numbers).
 #[derive(Clone)]
 pub(crate) struct Side {
     locks: kxsdk::editing::locks::Locks,
     sheet_kinds: std::collections::BTreeMap<i64, kxsdk::project::sheetkind::SheetKind>,
     anlagen: std::collections::BTreeMap<String, String>,
-    /// Kennbuchstaben-Profil im Sidecar und in der Session
+    /// letter profile in the sidecar and the session
     tag_profile: String,
     profile_id: Option<String>,
-    /// Blätter der Listenblätter je Art (`table_pages`)
+    /// pages of the list pages per kind (`table_pages`)
     table_pages: std::collections::BTreeMap<String, Vec<i64>>,
-    /// Textgruppen an Prinzip-Symbolen (Blatt, Symbolnummer) und Datenpunkt-Marken: hängen an Objekten des Schemas
+    /// text groups at principle symbols (page, symbol number) and data point marks: hang on objects of the schematic
     princ_labels: Vec<kxsdk::principle::label::PrincipleLabel>,
     dp_marks: Vec<kxsdk::principle::marks::DpMarks>,
-    /// Verweistexte am Elektro-Gerät ins Prinzip (`kxsdk::principle::xrefs`)
+    /// reference texts at the electrical device into the principle (`kxsdk::principle::xrefs`)
     elec_refs: Vec<kxsdk::principle::label::PrincipleLabel>,
-    /// Kennzeichnungsregel und von Hand fixierte Kennzeichen
+    /// tagging rule and tags fixed by hand
     tag_rule: String,
     tag_pattern: String,
     tag_opts: (bool, bool, bool),
     fixed_tags: Vec<kxmodel::DeviceId>,
-    /// SPS-Hardware (Stationen, Module, Kanalbelegung)
+    /// PLC hardware (stations, modules, channel assignment)
     plc: kxplc::PlcProject,
 }
 
-/// Teil eines Rückgängig-Schritts: offen, solange der Schritt läuft (der Stand davor), danach die
-/// Änderung selbst (`Delta`: nur was neu, weg oder anders ist, nach Kennungen).
+/// Part of an undo step: open while the step runs (the state before), afterwards the
+/// change itself (`Delta`: only what is new, gone or different, by id).
 enum Part {
     Open(Snapshot),
     Closed(Delta),
 }
 
-/// Stand vor einer Eingabe oder einem Befehl (`Workspace::rule_guard`): Nummer des letzten Schritts, Zahl der Schritte, die
-/// geladenen Blätter.
+/// State before an input or command (`Workspace::rule_guard`): number of the last step, number of steps, the
+/// loaded pages.
 pub(crate) struct Guard {
     seq: u64,
     made: u64,
     before: Option<kxewf::session::Before>,
 }
 
-/// Ein Schritt im Rückgängig-Verlauf: seine Teile (mehrere, wenn ein Befehl einen anderen mit eigenem Schritt aufruft),
-/// bei Bedarf mit dem Sidecar-Zustand davor.
+/// A step in the undo history: its parts (several if a command calls another with a step of its own),
+/// if needed with the sidecar state before.
 pub(crate) struct Step {
     id: u64,
     parts: Vec<Part>,
     side: Option<Side>,
 }
 
-/// Kurz, was die Teile eines Schritts am Schema getan haben (`kxmodel::op::summary`).
+/// Briefly, what the parts of a step did to the schematic (`kxmodel::op::summary`).
 fn step_note(parts: &[Part]) -> String {
     let changes: Vec<kxmodel::op::Change> = parts
         .iter()
@@ -77,7 +77,7 @@ fn step_note(parts: &[Part]) -> String {
         })
         .collect();
     let note = kxmodel::op::summary(&changes);
-    // viele Blätter auf einmal (Kennzeichen im ganzen Projekt): nur die Zahl
+    // many pages at once (tags in the whole project): only the count
     let pages: usize = parts.iter().map(|p| if let Part::Closed(d) = p { d.page_count() } else { 0 }).sum();
     if note.is_empty() && pages > 1 {
         return format!("{pages} Blätter geändert");
@@ -91,9 +91,9 @@ pub struct PageInfo {
     pub title: String,
     pub paper: [f64; 4],
     pub gen: u64,
-    /// "prinzip", "elektro" oder "liste": bestimmt den Arbeitsbereich
+    /// "prinzip", "elektro" or "liste": decides the workspace area
     pub kind: &'static str,
-    /// Spalten des Formulars (Pfadeinteilung): Anfang, Breite, Zahl; `None` ohne Blatt
+    /// columns of the form (path layout): start, width, count; `None` without a page
     pub columns: Option<[f64; 3]>,
 }
 
@@ -110,7 +110,7 @@ pub struct WorkspaceInfo {
     pub flags: Flags,
 }
 
-/// Was die Oberfläche nach jeder Eingabe und jedem Befehl wissen muss.
+/// What the UI must know after every input and command.
 #[derive(Serialize, Clone, Debug)]
 pub struct Flags {
     pub dirty: bool,
@@ -121,15 +121,15 @@ pub struct Flags {
     pub show_grid: bool,
     pub line_mode: &'static str,
     pub tool: crate::draw::tools::Tool,
-    /// Auswahl in Einheiten: ein Gerät mit allen Teilen zählt einmal
+    /// selection in units: a device with all parts counts once
     pub sel_units: usize,
-    /// Kennzeichnung nach Blatt und Pfad eingeschaltet
+    /// tagging by page and path switched on
     pub tag_rule: bool,
-    /// Muster der Pfadregel, wie es gilt (Standard eingesetzt)
+    /// pattern of the path rule as it applies (default filled in)
     pub tag_pattern: String,
 }
 
-/// Zwischenspeicher der gesperrten Objekte eines Blatts: Blatt, Stand, Objektmenge.
+/// Cache of the locked objects of a page: page, revision, object set.
 pub(crate) type LockCache = std::cell::RefCell<Option<(i64, u64, Rc<std::collections::HashSet<kxmodel::ElementId>>)>>;
 
 #[derive(Default)]
@@ -138,81 +138,81 @@ pub struct Workspace {
     pub path: Option<PathBuf>,
     pub open_ms: f64,
     pub error: Option<String>,
-    /// Änderungszähler: steigt bei jeder Änderung
+    /// change counter: rises with every change
     pub gen: u64,
     pub(crate) page_gen: HashMap<i64, u64>,
     items: HashMap<i64, (ItemsGen, Arc<Vec<Item>>)>,
-    /// Trefferraster je Blatt zur Zeichenliste, aus der es gebaut ist (siehe `page_hits`)
+    /// hit grid per page for the draw list it is built from (see `page_hits`)
     hit_grids: HashMap<i64, (Arc<Vec<Item>>, Rc<kxmodel::Grid>)>,
-    /// Fangkandidaten je Blatt und Stand (siehe `draw::snap`)
+    /// snap candidates per page and revision (see `draw::snap`)
     pub(crate) snap_cache: crate::draw::snap::SnapCache,
-    /// Leitungsgeometrie je Blatt und Stand (Vorschau des Leitungswerkzeugs, Hover; siehe `draw::linetool`)
+    /// wire geometry per page and revision (preview of the wire tool, hover; see `draw::linetool`)
     pub(crate) geom_cache: crate::draw::linetool::GeomCache,
     pub(crate) hover_cache: crate::draw::linetool::HoverCache,
-    /// Netzgraph eines Blatts je Stand (Verbindungsvorschläge, siehe `draw::autoconnect`)
+    /// net graph of a page per revision (connection proposals, see `draw::autoconnect`)
     pub(crate) net_cache: std::cell::RefCell<Option<(i64, u64, Rc<kxewf::session::nets::PageGraph>)>>,
-    /// Anhaltspunkte der Auswahl je Blatt, Stand und Auswahl (siehe `draw::feedback`)
+    /// anchor points of the selection per page, revision and selection (see `draw::feedback`)
     pub(crate) grip_cache: crate::draw::feedback::GripCache,
     undo: Vec<Step>,
     redo: Vec<Step>,
-    /// steigt bei Rückgängig, Wiederholen und Zurückrollen (der Nachlauf unterscheidet so Änderung und Navigation)
+    /// rises with undo, redo and rollback (so the follow-up tells change from navigation)
     pub(crate) navs: u64,
-    /// Nachlauf nach Änderungen (`plant::follow`)
+    /// follow-up after changes (`plant::follow`)
     pub(crate) follow: crate::plant::follow::FollowState,
-    /// Ergebnis eines Nachlaufs nach einem Auftrag ohne Befehlsregister, bis die Oberfläche es holt
+    /// result of a follow-up after a job without the command registry, until the UI fetches it
     pub(crate) followed: Option<crate::plant::follow::FollowOut>,
-    /// Zähler für die Nummern der Rückgängig-Schritte (steigt nur)
+    /// counter for the numbers of the undo steps (only rises)
     step_seq: u64,
-    /// Zahl der neuen Schritte (`checkpoint`), anders als `step_seq` ohne Wiederholen: daran sieht `enforce`, ob eine
-    /// Eingabe oder ein Befehl etwas geändert hat
+    /// number of new steps (`checkpoint`), unlike `step_seq` without redo: from it `enforce` sees whether an
+    /// input or command changed something
     checkpoints: u64,
-    /// was der letzte Rückgängig- oder Wiederholen-Schritt getan hat (`take_step_note`)
+    /// what the last undo or redo step did (`take_step_note`)
     step_note: String,
-    /// Auswahl auf `sel_page` als feste Kennungen: sie bleibt gültig, wenn davor gelöscht oder eingefügt wird.
-    /// Plätze für die Schreibwege der Sitzung liefert `sel()`, setzen aus Plätzen `set_sel()`.
+    /// selection on `sel_page` as fixed ids: it stays valid when things before it are deleted or inserted.
+    /// `sel()` gives positions for the session's write paths, `set_sel()` sets from positions.
     pub selection: Vec<kxmodel::ElementId>,
     pub sel_page: i64,
     pub(crate) tool: ToolState,
     /// redo list set aside by `checkpoint`, handed back by `drop_checkpoint`
     saved_redo: Option<Vec<Step>>,
-    /// ein Befehl der KI läuft (`run_command`): er arbeitet im offenen Vorschlag statt gesperrt zu sein
+    /// an AI command runs (`run_command`): it works in the open proposal instead of being blocked
     pub(crate) ai_command: bool,
     /// the page the interface shows (page-wide commands act on it)
     pub(crate) view_page: i64,
-    /// Sperren des Nutzers (`<Name>.schemagpt/sperren.json`)
+    /// the user's locks (`<Name>.schemagpt/sperren.json`)
     pub(crate) locks: kxsdk::editing::locks::Locks,
     pub(crate) lock_cache: LockCache,
     pub(crate) message: String,
-    /// Zwischenablage (Kopieren, Ausschneiden, Einfügen)
+    /// clipboard (copy, cut, paste)
     pub(crate) clip: Option<crate::draw::clipboard::ClipState>,
-    /// Verlauf der besuchten Verweise (Alt+←/→) und die Sprungbitte an die Oberfläche
+    /// history of visited references (Alt+←/→) and the jump request to the UI
     pub(crate) xnav: crate::draw::xlink::NavState,
     pub(crate) goto: Option<crate::draw::xlink::Goto>,
-    /// Blatt, von dem aus ein Verweis mit mehreren Zielen gewählt wird
+    /// page from which a reference with several targets is chosen
     pub(crate) xfrom: i64,
-    /// letzter Pfeiltasten-Schritt: Stand, Blatt, Auswahl danach und Zeitpunkt (gehaltene Taste = ein Rückgängig-Schritt,
-    /// aber nur innerhalb von `NUDGE_WINDOW`)
+    /// last arrow key step: revision, page, selection after and time (held key = one undo step,
+    /// but only within `NUDGE_WINDOW`)
     pub(crate) nudged: Option<(u64, i64, Vec<kxmodel::ElementId>, Instant)>,
     pub book: SymbolBook,
     pub ai: kxagents::runtime::AiRuntime,
-    /// Anlagenmodell aus dem Sidecar (`<Name>.schemagpt.json`)
+    /// plant model from the sidecar (`<Name>.schemagpt.json`)
     pub kp: Option<kxsdk::project::sidecar::KProject>,
-    pub(crate) nav_cache: Option<(u64, Vec<crate::plant::project::NavInfo>)>,
-    pub(crate) io_cache: Option<(u64, Vec<crate::plant::project::IoRow>)>,
-    pub(crate) problems_cache: Option<(u64, Vec<crate::plant::project::Problem>)>,
-    /// Stand, für den ein Arbeiter die drei Listen rechnet (`plant::project::ListsJob`)
+    pub(crate) nav_cache: Option<(u64, Vec<kxplant::lists::NavInfo>)>,
+    pub(crate) io_cache: Option<(u64, Vec<kxplant::lists::IoRow>)>,
+    pub(crate) problems_cache: Option<(u64, Vec<kxplant::lists::Problem>)>,
+    /// revision for which a worker computes the three lists (`plant::project::ListsJob`)
     pub(crate) lists_sent: Option<u64>,
-    /// grosse Felder der letzten Antwort auf eine Eingabe (Brücke, `draw::wire::InputSent`)
+    /// large fields of the last answer to an input (bridge, `draw::wire::InputSent`)
     pub(crate) input_sent: crate::draw::wire::InputSent,
-    /// Prüfen, Simulation und Revisionsansicht (Paket D)
+    /// check, simulation and revision view
     pub(crate) chk: crate::check::checks::CheckRt,
-    /// Medientabelle des Rohr-Werkzeugs: wird nur neu gelesen, wenn sich `Medien.json` ändert (nicht bei jeder Mausbewegung)
+    /// media table of the pipe tool: read again only when `Medien.json` changes (not on every mouse move)
     media_cache: std::cell::RefCell<Option<MediaCache>>,
-    /// Zähler der echten Lesevorgänge der Medientabelle (Prüfhaken für Tests)
+    /// counter of the real reads of the media table (check hook for tests)
     media_loads: std::cell::Cell<u32>,
 }
 
-/// Gelesene Medientabelle samt dem Stand der Datei, aus dem sie stammt.
+/// Read media table with the state of the file it comes from.
 struct MediaCache {
     dir: PathBuf,
     stamp: Option<(std::time::SystemTime, u64)>,
@@ -225,7 +225,7 @@ impl Workspace {
         let t = Instant::now();
         match Session::open(path) {
             Ok(mut s) => {
-                // Klemmenplan nach Leiste und Nummer; die Projektdatei kann die Reihenfolge von EWF wählen (`load_kproject`)
+                // terminal plan by strip and number; the project file can choose EWF's order (`load_kproject`)
                 s.terminal_order = kxewf::session::listrows::TerminalOrder::Strip;
                 let nums: Vec<i64> = s.page_list().iter().map(|(n, _)| *n).collect();
                 for n in nums {
@@ -233,7 +233,7 @@ impl Workspace {
                         w.error = Some(format!("Blatt {n}: {e}"));
                     }
                 }
-                // Symbolbibliotheken: Zeichnungen mit Listen und Schaltschrank brauchen sie zum Darstellen
+                // symbol libraries: drawings with lists and cabinet need them to render
                 w.book = SymbolBook::load(&library_paths());
                 let libs: Vec<kxewf::library::Library> = w.book.libraries().to_vec();
                 s.symbol_lookup = Some(std::sync::Arc::new(move |id: &str| libs.iter().find_map(|l| l.find(id)).and_then(|p| kxewf::library::SymbolFile::load(&p).ok())));
@@ -250,8 +250,8 @@ impl Workspace {
         w
     }
 
-    /// Medientabelle des Firmenordners `firma` (`None` = Standardordner), aus dem Zwischenspeicher, solange `Medien.json`
-    /// unverändert ist (Änderungszeit und Grösse). Das Rohr-Werkzeug fragt sie bei jeder Mausbewegung.
+    /// Media table of the company folder `firma` (`None` = default folder), from the cache while `Medien.json`
+    /// is unchanged (modification time and size). The pipe tool asks for it on every mouse move.
     pub(crate) fn media_table(&self, firma: Option<&Path>) -> Rc<kxsdk::principle::media::MediaTable> {
         let dir = firma.map(Path::to_path_buf).unwrap_or_else(crate::base::settings::media_dir);
         let stamp = std::fs::metadata(kxsdk::principle::media::table_path(&dir)).ok().and_then(|m| m.modified().ok().map(|t| (t, m.len())));
@@ -266,7 +266,7 @@ impl Workspace {
         table
     }
 
-    /// Wie oft die Medientabelle seit dem Start wirklich von der Platte gelesen wurde (Prüfhaken für Tests).
+    /// How often the media table was really read from disk since the start (check hook for tests).
     #[doc(hidden)]
     pub fn media_loads(&self) -> u32 {
         self.media_loads.get()
@@ -311,9 +311,9 @@ impl Workspace {
         }
     }
 
-    // ---------------------------------------------------------------- Zeichenliste
+    // ---------------------------------------------------------------- Draw list
 
-    /// Die Zeichenliste eines Blatts, aus dem Zwischenspeicher, solange sich das Blatt nicht geändert hat.
+    /// The draw list of a page, from the cache while the page has not changed.
     pub fn page_items(&mut self, num: i64) -> Arc<Vec<Item>> {
         let job = self.page_job(num);
         let it = job.items();
@@ -321,8 +321,8 @@ impl Workspace {
         it
     }
 
-    /// Zeichenliste und ihr Trefferraster (`geometry::item_grid`), einmal je Zeichenliste gebaut: Treffer und Nähe
-    /// suchen in Eimern statt in allen Grundelementen des Blatts.
+    /// Draw list and its hit grid (`geometry::item_grid`), built once per draw list: hits and nearness
+    /// search in buckets instead of all primitives of the page.
     pub(crate) fn page_hits(&mut self, num: i64) -> (Arc<Vec<Item>>, Rc<kxmodel::Grid>) {
         let items = self.page_items(num);
         if let Some((built, grid)) = self.hit_grids.get(&num) {
@@ -335,30 +335,30 @@ impl Workspace {
         (items, grid)
     }
 
-    /// Das Bild eines Blatts für die Oberfläche: Zeichenliste mit Hinweisen, kodiert, und die Rechenzeit (µs).
+    /// The picture of a page for the UI: draw list with hints, encoded, and the computing time (µs).
     pub fn page_bytes(&mut self, num: i64) -> (Vec<u8>, u64) {
         let out = self.page_job(num).run();
         self.take_page(&out);
         (out.bytes, out.us)
     }
 
-    /// Auftrag für das Bild eines Blatts: auf einer Lese-Kopie, damit es ausserhalb des Kern-Threads
-    /// gerechnet werden kann. Die Zeichenliste aus dem Zwischenspeicher fährt mit, wenn sie zum Stand passt.
+    /// Job for the picture of a page: on a read copy, so it can be computed outside the core
+    /// thread. The draw list from the cache goes along if it fits the revision.
     pub fn page_job(&self, num: i64) -> PageJob {
         let gen = self.items_gen(num);
         let items = self.items.get(&num).filter(|(g, _)| *g == gen).map(|(_, it)| it.clone());
         PageJob { view: self.session.as_ref().map(|s| s.read_view()), num, gen, items }
     }
 
-    /// Ergebnis eines [`PageJob`]: die neu gerechnete Zeichenliste in den Zwischenspeicher, wenn das Blatt noch den
-    /// Stand des Auftrags hat.
+    /// Result of a [`PageJob`]: the newly computed draw list goes into the cache if the page still has the
+    /// revision of the job.
     pub fn take_page(&mut self, out: &PageOut) {
         if let Some(it) = &out.built {
             self.take_items(out.num, out.gen, it.clone());
         }
     }
 
-    /// Stand, zu dem eine Zeichenliste gilt (siehe `PageJob::gen`).
+    /// Revision a draw list is valid for (see `PageJob::gen`).
     fn items_gen(&self, num: i64) -> ItemsGen {
         (self.page_gen.get(&num).copied().unwrap_or(0), self.session.as_ref().and_then(|s| s.doc(num)).map_or(0, |d| d.gen()))
     }
@@ -369,14 +369,14 @@ impl Workspace {
         }
     }
 
-    // ---------------------------------------------------------------- Änderungen
+    // ---------------------------------------------------------------- Changes
 
     fn new_step(&mut self, snap: Snapshot) -> Step {
         self.step_seq += 1;
         Step { id: self.step_seq, parts: vec![Part::Open(snap)], side: None }
     }
 
-    /// Der oberste Schritt ist fertig, sein Stand danach ist `end`: den offenen Teil zur Änderung verdichten.
+    /// The top step is done, its state after is `end`: condense the open part into the change.
     fn close_top(&mut self, end: &Snapshot) {
         if let Some(step) = self.undo.last_mut() {
             if let Some(part) = step.parts.last_mut() {
@@ -387,7 +387,7 @@ impl Workspace {
         }
     }
 
-    /// Den offenen Teil des Schritts mit dem jetzigen Stand schliessen.
+    /// Closes the open part of the step with the current state.
     fn close_step(&self, step: &mut Step) {
         let Some(s) = self.session.as_ref() else { return };
         if let Some(part) = step.parts.last_mut() {
@@ -397,7 +397,7 @@ impl Workspace {
         }
     }
 
-    /// Nimmt die Schritte zurück, neueste zuerst: die Sitzung ist danach im Stand vor dem ältesten.
+    /// Takes back the steps, newest first: the session is then in the state before the oldest.
     fn unwind(&mut self, steps: Vec<Step>) {
         let Some(s) = self.session.as_mut() else { return };
         for step in steps {
@@ -412,7 +412,7 @@ impl Workspace {
         }
     }
 
-    /// Ein Rückgängig-Schritt vor einer Änderung. Löscht die Wiederholen-Liste.
+    /// An undo step before a change. Clears the redo list.
     pub fn checkpoint(&mut self) {
         if let Some(snap) = self.session.as_ref().map(|s| s.snapshot()) {
             self.checkpoints += 1;
@@ -427,8 +427,8 @@ impl Workspace {
         }
     }
 
-    /// Der übernommene Vorschlag der KI als ein Rückgängig-Schritt: ihre Änderungen, wie sie geschahen.
-    /// Was das Übernehmen danach noch nachführt (Kennzeichen nach Pfad), gehört zum selben Schritt.
+    /// The accepted AI proposal as one undo step: its changes as they happened.
+    /// What accepting still follows up afterwards (tags by path) belongs to the same step.
     pub(crate) fn push_done(&mut self, done: Vec<Delta>) {
         let Some(snap) = self.session.as_ref().map(|s| s.snapshot()) else { return };
         self.close_top(&snap);
@@ -442,8 +442,8 @@ impl Workspace {
         self.redo.clear();
     }
 
-    /// Vor einem Werkzeug der KI: Der laufende Schritt des Nutzers endet hier, damit die Änderung der KI
-    /// nicht hineinfällt (Rückgängig nimmt sonst ihre mit). Liefert den Schritt, der danach weiterläuft.
+    /// Before an AI tool: the user's running step ends here, so the AI's change
+    /// does not fall into it (else undo would take it along). Returns the step that runs on afterwards.
     pub(crate) fn pause_step(&mut self) -> Option<u64> {
         let snap = self.session.as_ref()?.snapshot();
         let top = self.undo.last()?;
@@ -455,7 +455,7 @@ impl Workspace {
         Some(id)
     }
 
-    /// Nach dem Werkzeug der KI: der Schritt des Nutzers läuft ab dem jetzigen Stand weiter (ein weiterer Teil).
+    /// After the AI tool: the user's step runs on from the current state (another part).
     pub(crate) fn resume_step(&mut self, paused: Option<u64>) {
         let Some(id) = paused else { return };
         let Some(snap) = self.session.as_ref().map(|s| s.snapshot()) else { return };
@@ -483,8 +483,8 @@ impl Workspace {
         }
     }
 
-    /// Der letzte Schritt (nach `checkpoint`) ändert auch Sperren, Blattarten, Anlagenbezeichnungen, Listenblätter oder Prinzip-Beschriftungen: den Stand davon
-    /// beim Schritt merken, damit Rückgängig und Wiederholen sie mitnehmen. Vor der ersten Änderung dieser Teile aufrufen.
+    /// The last step (after `checkpoint`) also changes locks, page kinds, plant names, list pages or principle labels: remember their state
+    /// with the step, so undo and redo take them along. Call before the first change of these parts.
     pub(crate) fn mark_side(&mut self) {
         let side = self.capture_side();
         if let Some(step) = self.undo.last_mut() {
@@ -494,7 +494,7 @@ impl Workspace {
         }
     }
 
-    /// Sidecar-Teile eines Schritts wiederherstellen und die Dateien neu schreiben. Fehler kommen in die Meldung.
+    /// Restores the sidecar parts of a step and writes the files again. Errors go into the message.
     fn restore_side(&mut self, side: Side) {
         self.locks = side.locks;
         *self.lock_cache.borrow_mut() = None;
@@ -534,14 +534,14 @@ impl Workspace {
         }
     }
 
-    /// Ein Vorschlag der KI ist offen. Er liegt neben der Arbeit des Nutzers: Zeichnen und Rückgängig gehen weiter,
-    /// Speichern und Befehle für das ganze Projekt warten, bis er übernommen oder verworfen ist (`commands::exec_core`).
+    /// An AI proposal is open. It lies next to the user's work: drawing and undo go on,
+    /// saving and project-wide commands wait until it is accepted or discarded (`commands::exec_core`).
     pub fn proposal_open(&self) -> bool {
         self.ai.proposal.is_some()
     }
 
-    /// Den letzten Schritt in den davor falten: ein Befehl, der einen anderen Befehl mit eigenem Schritt aufruft, bleibt
-    /// ein Rückgängig-Schritt (der ältere Schnappschuss gilt).
+    /// Folds the last step into the one before: a command that calls another command with a step of its own stays
+    /// one undo step (the older snapshot applies).
     pub(crate) fn fold_last_step(&mut self) {
         if self.undo.len() < 2 {
             return;
@@ -555,7 +555,7 @@ impl Workspace {
         }
     }
 
-    /// Der letzte Schritt war doch keine Änderung: Schnappschuss wieder wegnehmen.
+    /// The last step was no change after all: drop the snapshot again.
     pub fn drop_checkpoint(&mut self) {
         self.undo.pop();
         if let Some(r) = self.saved_redo.take() {
@@ -563,13 +563,13 @@ impl Workspace {
         }
     }
 
-    /// Blatt `num` hat sich geändert: Zeichenliste neu bauen, Zähler steigt.
+    /// Page `num` changed: rebuild the draw list, the counter rises.
     pub fn touch(&mut self, num: i64) {
         self.gen += 1;
         self.page_gen.insert(num, self.gen);
     }
 
-    /// Der letzte Schritt ist fehlgeschlagen: Zustand vom Schnappschuss wiederherstellen, ohne Wiederholen-Eintrag.
+    /// The last step failed: restore the state from the snapshot, without a redo entry.
     pub(crate) fn rollback(&mut self) {
         if self.session.is_none() {
             return;
@@ -595,9 +595,9 @@ impl Workspace {
         }
     }
 
-    /// Befehl der KI: die Schritte, die er seit `mark` angelegt hat, gehen im offenen Vorschlag auf (dessen Schnappschuss
-    /// deckt sie ab). Hat einer davon Projektdaten neben dem Schema geändert (Sperren, Blattarten …), deckt das der Vorschlag
-    /// beim Verwerfen nicht: dann wird alles seit `mark` zurückgenommen und `false` geliefert.
+    /// AI command: the steps it created since `mark` merge into the open proposal (whose snapshot
+    /// covers them). If one of them changed project data next to the schematic (locks, page kinds …), the proposal does not cover
+    /// that on discard: then everything since `mark` is taken back and `false` returned.
     pub(crate) fn fold_steps_since(&mut self, mark: u64) -> bool {
         let mut popped: Vec<Step> = Vec::new();
         while self.undo.last().map(|s| s.id > mark).unwrap_or(false) {
@@ -607,9 +607,9 @@ impl Workspace {
         if !popped.iter().any(|s| s.side.is_some()) {
             return true;
         }
-        // der früheste gemerkte Stand der Projektdaten (der älteste Schritt ist zuletzt herausgenommen)
+        // the earliest remembered state of the project data (the oldest step is taken out last)
         let side = popped.iter_mut().rev().find_map(|s| s.side.take());
-        // neueste zuerst zurücknehmen: danach gilt der Stand vor dem Befehl
+        // take back newest first: afterwards the state before the command applies
         self.unwind(popped);
         if let Some(side) = side {
             self.restore_side(side);
@@ -618,14 +618,14 @@ impl Workspace {
         false
     }
 
-    /// Marke für `recover_after_panic`: Nummer des obersten Rückgängig-Schritts vor einem Auftrag.
+    /// Mark for `recover_after_panic`: number of the top undo step before a job.
     pub fn step_mark(&self) -> u64 {
         self.undo.last().map(|s| s.id).unwrap_or(0)
     }
 
-    /// Nach einer Panik mitten in einem Auftrag: Schritte, die der Auftrag seit `mark` angelegt hat, werden zurückgenommen
-    /// (die Session geht auf den Stand davor, die Wiederholen-Liste kommt zurück), alle Blätter werden neu gezeichnet.
-    /// Liefert `true`, wenn etwas zurückgenommen wurde.
+    /// After a panic in the middle of a job: steps the job created since `mark` are taken back
+    /// (the session goes to the state before, the redo list comes back), all pages are redrawn.
+    /// Returns `true` if something was taken back.
     pub fn recover_after_panic(&mut self, mark: u64) -> bool {
         let rolled = self.take_back_since(mark);
         self.selection.clear();
@@ -635,10 +635,10 @@ impl Workspace {
         rolled
     }
 
-    /// Nimmt die Schritte zurück, die nach der Nummer `mark` angelegt wurden: die Session geht auf den Stand davor, die
-    /// Wiederholen-Liste kommt zurück, alle Blätter werden neu gezeichnet. `true`, wenn es solche Schritte gab.
+    /// Takes back the steps created after number `mark`: the session goes to the state before, the
+    /// redo list comes back, all pages are redrawn. `true` if there were such steps.
     fn take_back_since(&mut self, mark: u64) -> bool {
-        // neueste zuerst; der älteste hat den Stand davor
+        // newest first; the oldest has the state before
         let mut popped: Vec<Step> = Vec::new();
         while self.undo.last().map(|s| s.id > mark).unwrap_or(false) {
             popped.extend(self.undo.pop());
@@ -658,14 +658,14 @@ impl Workspace {
         rolled
     }
 
-    /// Stand vor einer Eingabe oder einem Befehl, für [`Workspace::enforce`]. Kostet kaum etwas (Zeiger auf die Blätter).
+    /// State before an input or command, for [`Workspace::enforce`]. Costs hardly anything (pointers to the pages).
     pub(crate) fn rule_guard(&self) -> Guard {
         Guard { seq: self.step_seq, made: self.checkpoints, before: self.session.as_ref().map(|s| s.before()) }
     }
 
-    /// Regeln an einer Stelle: Hat die Eingabe oder der Befehl seit `g` einen Schritt angelegt, prüft
-    /// `kxsdk::rules` den neuen Stand. Bei einem Verstoss geht alles seit `g` zurück; die Fachmeldung kommt zurück.
-    /// Rückgängig und Wiederholen legen keinen Schritt an: sie stellen Stände her, die schon geprüft waren.
+    /// Rules in one place: if the input or command created a step since `g`,
+    /// `kxsdk::rules` checks the new state. On a violation everything since `g` goes back; the domain message is returned.
+    /// Undo and redo create no step: they restore states that were checked already.
     pub(crate) fn enforce(&mut self, g: Guard) -> Option<String> {
         if self.checkpoints == g.made {
             return None;
@@ -673,7 +673,7 @@ impl Workspace {
         let before = g.before?;
         let refusal = kxsdk::rules::check(self.session.as_ref()?, &before, &self.locks).err()?;
         if !self.take_back_since(g.seq) {
-            // der Schritt ist schon wieder weg, die Änderung nicht: nur die Blätter zurück
+            // the step is gone already, the change is not: only the pages back
             if let Some(s) = self.session.as_mut() {
                 before.restore_pages(s);
             }
@@ -682,8 +682,8 @@ impl Workspace {
         Some(refusal.text)
     }
 
-    /// Führt `f` aus und fängt eine Panik ab: statt abzustürzen kommt eine Meldung, der halbfertige Schritt wird
-    /// zurückgenommen (`recover_after_panic`).
+    /// Runs `f` and catches a panic: instead of crashing a message comes, the half done step is
+    /// taken back (`recover_after_panic`).
     pub fn run_guarded<R>(&mut self, f: impl FnOnce(&mut Workspace) -> R) -> Result<R, String> {
         let mark = self.step_mark();
         match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(&mut *self))) {
@@ -700,7 +700,7 @@ impl Workspace {
         }
     }
 
-    /// Gibt es einen Rückgängig-Schritt?
+    /// Is there an undo step?
     pub fn can_undo(&self) -> bool {
         !self.undo.is_empty()
     }
@@ -720,7 +720,7 @@ impl Workspace {
         let Some(mut step) = self.undo.pop() else { return false };
         self.navs += 1;
         let cur_side = step.side.as_ref().map(|_| self.capture_side());
-        // der Schritt ist fertig: seine Änderung zurücknehmen, sie wandert in die Wiederholen-Liste
+        // the step is done: take back its change, it moves into the redo list
         self.close_step(&mut step);
         let s = self.session.as_mut().expect("Schema offen: undo prüft session weiter oben");
         for part in step.parts.iter().rev() {
@@ -739,13 +739,13 @@ impl Workspace {
         true
     }
 
-    /// Was der letzte Rückgängig- oder Wiederholen-Schritt getan hat, kurz („Gerät -K1 verschoben“); leer, wenn es
-    /// nichts am Schema war (nur Projektdaten).
+    /// What the last undo or redo step did, briefly ("Gerät -K1 verschoben"); empty if it was
+    /// nothing on the schematic (only project data).
     pub fn take_step_note(&mut self) -> String {
         std::mem::take(&mut self.step_note)
     }
 
-    /// Wie `undo`, aber der Schritt kommt nicht in die Wiederholen-Liste (er war nie gewollt: der Punkt eines Doppelklicks).
+    /// Like `undo`, but the step does not go into the redo list (it was never wanted: the point of a double click).
     pub(crate) fn undo_discard(&mut self) -> bool {
         let done = self.undo();
         if done {
@@ -761,7 +761,7 @@ impl Workspace {
         let Some(mut step) = self.redo.pop() else { return false };
         self.navs += 1;
         let cur_side = step.side.as_ref().map(|_| self.capture_side());
-        // der Schritt davor ist fertig (sein Ende ist der jetzige Stand)
+        // the step before is done (its end is the current state)
         if let Some(snap) = self.session.as_ref().map(|s| s.snapshot()) {
             self.close_top(&snap);
         }
@@ -784,18 +784,18 @@ impl Workspace {
         true
     }
 
-    /// Speichert. Liefert den Pfad der Sicherungskopie des Originals, wenn eine angelegt wurde.
+    /// Saves. Returns the path of the backup copy of the original if one was made.
     pub fn save(&mut self) -> Result<Option<PathBuf>, String> {
         let Some(s) = self.session.as_mut() else { return Err("Kein Schema geöffnet".into()) };
         let r = s.save().map_err(|e| e.to_string())?;
-        // SPS-Daten nennen Symbole bei ihrer Nummer: nach dem Neunummerieren nachführen
+        // PLC data names symbols by their number: follow up after renumbering
         crate::plant::plcdraw::follow_renumbering(self);
         self.gen += 1;
         Ok(r)
     }
 
-    /// Speichern unter: Kopie des Schemas samt Anlagenmodell und Sperren unter `target` (ein `.ewf`-Ordner, darf nicht
-    /// existieren); danach ist die Kopie das offene Schema, das Original bleibt unverändert.
+    /// Save as: copy of the schematic with plant model and locks at `target` (an `.ewf` folder, must not
+    /// exist); afterwards the copy is the open schematic, the original stays unchanged.
     pub fn save_as(&mut self, target: &Path) -> Result<PathBuf, String> {
         let mut target = target.to_path_buf();
         if self.session.as_ref().map(|s| matches!(s.container, kxewf::session::Container::Project(_))).unwrap_or(false) && target.extension().map(|e| !e.eq_ignore_ascii_case("ewf")).unwrap_or(true) {
@@ -807,20 +807,20 @@ impl Workspace {
         let s = self.session.as_mut().expect("Schema offen: schema_path weiter oben gelesen");
         s.save_as(&target).map_err(|e| e.to_string())?;
         crate::plant::plcdraw::follow_renumbering(self);
-        // Ab hier ist die Kopie das offene Schema: Pfad, Anlagenmodell und Sperren zeigen zuerst darauf (was im Speicher
-        // steht, ist massgebend); Fehler bei den Zusatzdaten werden zur Warnung, nicht zum Misserfolg.
+        // From here the copy is the open schematic: path, plant model and locks point to it first (what is in memory
+        // rules); errors with the side data become a warning, not a failure.
         let old_key = self.path.as_ref().map(|p| p.to_string_lossy().to_string());
         self.path = Some(target.clone());
         self.lock_cache.replace(None);
         let mut warn: Vec<String> = Vec::new();
-        // Projekt-Agenten (und ihre Sitzungen) ziehen mit dem Schema um
+        // project agents (and their sessions) move with the schematic
         if let Some(old_key) = old_key {
             if let Err(e) = self.agents_follow_project(&old_key, &target.to_string_lossy()) {
                 warn.push(e);
             }
         }
-        // `<Name>.schemagpt.json` und `<Name>.schemagpt/` teilen sich gleichnamige `.ewd` und `.ewf`: gibt es am Ziel schon
-        // die andere Art, bleibt deren Bestand unberührt
+        // `<Name>.schemagpt.json` and `<Name>.schemagpt/` are shared by `.ewd` and `.ewf` of the same name: if the target already has
+        // the other kind, its files stay untouched
         let shared = {
             let other = match target.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).as_deref() {
                 Some("ewf") => Some("ewd"),
@@ -840,7 +840,7 @@ impl Workspace {
                     warn.push(format!("Anlagenmodell konnte nicht kopiert werden: {e}"));
                 }
             }
-            // der Ordner `<Name>.schemagpt/` (Sperren, Projektordner, …) gehört dazu; Altlasten am Ziel verschwinden
+            // the folder `<Name>.schemagpt/` (locks, project folders, …) belongs to it; leftovers at the target disappear
             if let (Some(od), Some(nd)) = (od, nd) {
                 let _ = std::fs::remove_dir_all(&nd);
                 if od.is_dir() {
@@ -849,7 +849,7 @@ impl Workspace {
                     }
                 }
             }
-            // Anlagenmodell und Sperren aus dem Speicher dazuschreiben (falls das Kopieren fehlschlug)
+            // write plant model and locks from memory too (in case copying failed)
             if self.kp.is_some() {
                 if let Err(e) = crate::docs::projdata::sidecar_save(self) {
                     warn.push(e);
@@ -867,8 +867,8 @@ impl Workspace {
         Ok(target)
     }
 
-    /// Grund, warum jetzt kein anderes Schema geöffnet werden darf: ein Vorschlag der KI ist offen oder eine KI-Anfrage läuft.
-    /// Gilt auch, wenn der Nutzer Ungespeichertes verwerfen will.
+    /// Reason why no other schematic may be opened now: an AI proposal is open or an AI request runs.
+    /// Applies also if the user wants to discard unsaved changes.
     pub fn switch_blocker(&self) -> Option<String> {
         if self.proposal_open() {
             Some("Ein Vorschlag der KI ist noch offen: erst übernehmen oder verwerfen, dann das andere Schema öffnen.".into())
@@ -879,8 +879,8 @@ impl Workspace {
         }
     }
 
-    /// Dieses Dokument durch `new` ersetzen (anderes Schema geöffnet): die Zwischenablage und der Stand der KI (Agenten,
-    /// Einstellungen, ruhende Sitzungen) bleiben erhalten, alles, was am alten Schema hing, nicht.
+    /// Replaces this document with `new` (another schematic opened): the clipboard and the AI state (agents,
+    /// settings, resting sessions) stay, everything that hung on the old schematic does not.
     pub fn replace_with(&mut self, mut new: Workspace) {
         new.clip = self.clip.take();
         let mut ai = std::mem::take(&mut self.ai);
@@ -891,7 +891,7 @@ impl Workspace {
         *self = new;
     }
 
-    /// Das Blatt, das die Oberfläche gerade zeigt: Befehle ohne Auswahl wirken auf dieses Blatt.
+    /// The page the UI shows: commands without a selection act on it.
     pub fn set_view_page(&mut self, num: i64) {
         self.view_page = num;
         if self.selection.is_empty() && self.session.as_ref().and_then(|s| s.doc(num)).is_some() {
@@ -899,14 +899,14 @@ impl Workspace {
         }
     }
 
-    /// Objekt darf gewählt werden: Formular (Rahmen, Schriftfeld) ist gesperrt.
+    /// Whether an object may be selected: the form (frame, title block) is locked.
     pub fn selectable(&self, page: i64) -> impl Fn(kxmodel::ElementId) -> bool + '_ {
         let m = self.session.as_ref().and_then(|s| s.model(page));
         let locked = self.locked_set(page);
         move |o| m.as_ref().is_some_and(|m| m.has(o) && !m.is_form(o)) && !locked.contains(&o)
     }
 
-    /// Zustand fürs Menüband: Ungespeichertes, Rückgängig und Wiederholen möglich.
+    /// State for the ribbon: unsaved changes, undo and redo possible.
     pub fn flags(&self) -> Flags {
         Flags {
             dirty: self.session.as_ref().map(|s| s.is_dirty()).unwrap_or(false),
@@ -928,8 +928,8 @@ impl Workspace {
         }
     }
 
-    /// Plätze der Auswahl in der Objektliste von `sel_page`, in Auswahlreihenfolge; was es nicht mehr gibt, fällt weg.
-    /// Nur für Tests, die Objekte über die Objektliste finden; Fachlogik nimmt `sel_ids` (Sperrklinke `raw_access.rs`).
+    /// Positions of the selection in the object list of `sel_page`, in selection order; what no longer exists is dropped.
+    /// Only for tests that find objects through the object list; domain logic uses `sel_ids` (ratchet `raw_access.rs`).
     #[doc(hidden)]
     pub fn sel(&self) -> Vec<usize> {
         use kxewf::model::Slot;
@@ -937,7 +937,7 @@ impl Workspace {
         self.selection.iter().filter(|id| m.has(**id)).map(|id| id.slot_in(&m)).collect()
     }
 
-    /// Auswahl auf `sel_page` aus Plätzen der Objektliste setzen (zuerst `sel_page`, dann dies). Nur für Tests.
+    /// Sets the selection on `sel_page` from positions of the object list (first `sel_page`, then this). Only for tests.
     #[doc(hidden)]
     pub fn set_sel(&mut self, slots: impl IntoIterator<Item = usize>) {
         use kxewf::model::Slot;
@@ -948,20 +948,20 @@ impl Workspace {
         self.selection = slots.into_iter().filter(|i| m.at_pos(*i).is_some()).map(|i| i.eid(&m)).collect();
     }
 
-    /// Auswahl auf Blatt `page` aus Plätzen setzen. Nur für Tests; Fachlogik nimmt `select_ids`.
+    /// Sets the selection on page `page` from positions. Only for tests; domain logic uses `select_ids`.
     #[doc(hidden)]
     pub fn select(&mut self, page: i64, slots: impl IntoIterator<Item = usize>) {
         self.sel_page = page;
         self.set_sel(slots);
     }
 
-    /// Kennungen der Auswahl, die es auf `sel_page` noch gibt (in der Reihenfolge der Auswahl).
+    /// Ids of the selection that still exist on `sel_page` (in selection order).
     pub fn sel_ids(&self) -> Vec<kxmodel::ElementId> {
         let Some(m) = self.session.as_ref().and_then(|s| s.model(self.sel_page)) else { return Vec::new() };
         self.selection.iter().copied().filter(|id| m.has(*id)).collect()
     }
 
-    /// Auswahl auf Blatt `page` aus Kennungen setzen; was es dort nicht gibt, fällt weg.
+    /// Sets the selection on page `page` from ids; what does not exist there is dropped.
     pub fn select_ids(&mut self, page: i64, ids: impl IntoIterator<Item = kxmodel::ElementId>) {
         self.sel_page = page;
         let m = self.session.as_ref().and_then(|s| s.model(page));
@@ -969,7 +969,7 @@ impl Workspace {
         self.selection = ids.into_iter().filter(|id| m.as_ref().is_some_and(|m| m.has(*id)) && seen.insert(*id)).collect();
     }
 
-    /// Kennung des Objekts an Platz `slot` (Tests, die Objekte über die Objektliste finden).
+    /// Id of the object at position `slot` (tests that find objects through the object list).
     #[cfg(test)]
     pub(crate) fn id_at(&self, page: i64, slot: usize) -> kxmodel::ElementId {
         self.session.as_ref().and_then(|s| s.model(page)).and_then(|m| m.at_pos(slot)).expect("Objekt auf dem Blatt")
@@ -984,14 +984,14 @@ impl Workspace {
         keys.len()
     }
 
-    /// Zeichenliste eines Symbols (Vorschau und Schattenbild) im Binärformat; Papier = Rahmen des Symbols.
+    /// Draw list of a symbol (preview and ghost) in binary format; paper = frame of the symbol.
     pub fn symbol_bytes(&mut self, id: &str) -> Option<Vec<u8>> {
         let (items, frame) = self.book.items(id)?;
         let h = kxewf::doc::PageHeader { paper: frame, ..Default::default() };
         Some(crate::draw::wire::encode_page(&h, &items))
     }
 
-    /// Wie `symbol_bytes`, gedreht (Viertel, 0 bis 3) und auf Wunsch gespiegelt: das Schattenbild des Symbol-Werkzeugs.
+    /// Like `symbol_bytes`, rotated (quarters, 0 to 3) and optionally mirrored: the ghost of the symbol tool.
     pub fn symbol_bytes_rot(&mut self, id: &str, rot: u8, mirror: bool) -> Option<Vec<u8>> {
         let (items, frame) = self.book.items_ops(id, &kxewf::session::ops_of(rot, mirror))?;
         let h = kxewf::doc::PageHeader { paper: frame, ..Default::default() };

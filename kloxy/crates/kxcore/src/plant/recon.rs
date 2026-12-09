@@ -28,9 +28,9 @@ pub fn reconcile_findings(w: &mut Workspace, katalog: Option<&Path>) -> Vec<Reco
 
 /// The same findings as rows of the findings table (`Workspace::problems` knows only the findings without catalog
 /// and without wired data points; this list replaces the part "Abgleich" there).
-pub fn reconcile_problems(w: &mut Workspace, katalog: Option<&Path>) -> Vec<crate::plant::project::Problem> {
+pub fn reconcile_problems(w: &mut Workspace, katalog: Option<&Path>) -> Vec<kxplant::lists::Problem> {
     let Some(r) = run(w, katalog) else { return vec![] };
-    r.findings.iter().map(|f| crate::plant::project::Problem { source: "Abgleich", severity: rc::severity_word(f.severity), page: 0, objs: vec![], at: None, text: f.text.clone() }).collect()
+    r.findings.iter().map(|f| kxplant::lists::Problem { source: "Abgleich", severity: rc::severity_word(f.severity), page: 0, objs: vec![], at: None, text: f.text.clone() }).collect()
 }
 
 fn id_arg(args: &[(String, String)]) -> Result<u32, String> {

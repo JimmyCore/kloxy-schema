@@ -73,19 +73,19 @@ pub async fn set_page(core: State<'_, CoreHandle>, num: i64) -> Result<(), Strin
 
 /// Navigator rows (devices and units with state open/placed/different).
 #[tauri::command]
-pub async fn nav_rows(core: State<'_, CoreHandle>) -> Result<Vec<kxcore::project::NavInfo>, String> {
+pub async fn nav_rows(core: State<'_, CoreHandle>) -> Result<Vec<kxplant::lists::NavInfo>, String> {
     core.call(|c| c.nav_rows()).await
 }
 
 /// Findings of the check (connections and reconciliation model ↔ schematic).
 #[tauri::command]
-pub async fn problems(core: State<'_, CoreHandle>) -> Result<Vec<kxcore::project::Problem>, String> {
+pub async fn problems(core: State<'_, CoreHandle>) -> Result<Vec<kxplant::lists::Problem>, String> {
     core.call(|c| c.problems()).await
 }
 
 /// I/O list (data points per channel of the controller).
 #[tauri::command]
-pub async fn io_rows(core: State<'_, CoreHandle>) -> Result<Vec<kxcore::project::IoRow>, String> {
+pub async fn io_rows(core: State<'_, CoreHandle>) -> Result<Vec<kxplant::lists::IoRow>, String> {
     core.call(|c| c.io_rows()).await
 }
 
@@ -186,7 +186,7 @@ pub async fn new_project(core: State<'_, CoreHandle>, name: String, folder: Stri
 
 /// Field devices the field branch can place.
 #[tauri::command]
-pub async fn field_devices(core: State<'_, CoreHandle>) -> Result<Vec<kxcore::project::FieldDevice>, String> {
+pub async fn field_devices(core: State<'_, CoreHandle>) -> Result<Vec<kxplant::lists::FieldDevice>, String> {
     core.call(|c| c.field_devices()).await
 }
 

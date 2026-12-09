@@ -10,7 +10,7 @@ fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
     (w, p)
 }
 
-fn layout_warnings(w: &mut Workspace) -> Vec<kxcore::project::Problem> {
+fn layout_warnings(w: &mut Workspace) -> Vec<kxplant::lists::Problem> {
     w.problems().into_iter().filter(|p| p.source == "Blattaufbau").collect()
 }
 
