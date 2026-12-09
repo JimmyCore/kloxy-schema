@@ -1,7 +1,8 @@
 ---
 id: DEV
 title: Devices as real hardware, shown in parts
-status: ready
+status: active
+branch: dev-1
 ---
 
 ## Goal
@@ -24,7 +25,8 @@ Principles:
 - **Without a device type it still works.** The terminals drawn form the device's terminal list. A device type
   assigned later is matched by terminal names, and mismatches are reported.
 - **One model for every device.** PLC cards, slots and their budgets (today only in `kxplc`) become a case of the
-  general model, as do terminal strips.
+  general model, as do terminal strips. A PLC channel is a connection group of its card, and every view of it is the
+  same I/O box.
 - **EWF stays compatible.** Views map onto EWF's part symbols and device numbers; old projects open unchanged.
 
 What a device type describes (stored with the master data, see [DATA](master-data.md)):
@@ -48,15 +50,21 @@ confirmed one an error.
 | DEV-1 | Partial view: a device owns its terminal list (from its type, or from what is drawn); a single-terminal symbol ("Geräteklemme") as part symbol of any device; attribute "Fremdlieferung" that limits the checks to what is drawn; findings for a terminal used twice and for loose symbols; mapping to EWF part symbols and device numbers | on the sample project a heat pump shows only terminals 11/14 on one sheet and its supply on another, both named `-WP1`; renaming the device renames both; the EWF file round-trips | open |
 | DEV-2 | Linking while drawing: loose symbols show `?`; the tag field suggests existing devices; typing an existing tag offers "verknüpfen" in one click; from a device, the list of its terminals and contacts (used ones with their location) drags free ones onto the current sheet; menu command and AI tool share the code | a drawer adds the fault contact of an existing pump on a new sheet in at most two clicks; the AI does the same by tag | open |
 | DEV-3 | Extending existing plants: a new terminal between existing ones gets the next free number or an intermediate one (`4.1`), as a company setting ([SET](settings.md)); renumbering only on command; optional dashed device box naming the device once | inserting into a strip of the sample project changes no existing number; the setting switches the rule | open |
-| DEV-4 | Device type: connections with kind, role and limits, options with their extra terminals; Saia module types become the first source | a pump type with the option "Störmeldung" offers its extra terminals under the pump's tag; all Saia cards load as device types without loss | open |
-| DEV-5 | Symbol editor bound to the device type: table of connections beside the drawing, a pin is drawn by assigning a connection, part symbols share the connections, completeness check (each connection shown at most once per part set); existing symbols matched by pin name, marked estimated | a contactor type gets coil, main contacts and auxiliary contacts as part symbols in the editor, and the check lists what is not shown | open |
-| DEV-6 | Inner connections in the device type and in the editor (inner view drawn like a small schematic); potentials pass through devices along fixed and closed connections, sources set them | a 24 V supply feeding a coil through a contact gives the coil's net its potential; an inner PE bridge joins two nets | open |
-| DEV-7 | Wiring rules in `kxsdk::rules`: voltage or AC/DC against a connection's limits, L on PE, short through an inner connection, signal the channel cannot read (also after its setting), more contacts drawn than the device has, supply or fuse overloaded | each rule has a test that triggers it on the sample project and its domain message; mouse, AI and generated sheets are checked alike | open |
-| DEV-8 | Add-ons, plugs and slots for every device: "mounts on" with place and count, contacts in the carrier's mirror; plug type, coding and counterpart; slots and bus budget as today for Saia, now general | an auxiliary contact block on `-Q1` shows its 13/14 as contacts of `-Q1`; a third side block is rejected; a card in a slot that does not take it is a finding | open |
-| DEV-9 | Device types from documents: BMEcat and ETIM, and the AI reading a data sheet PDF into connections, options and inner connections, each value marked estimated until confirmed | a data sheet of a pump gives a device type whose terminals match the sheet; the user confirms or corrects in the editor | open |
+| DEV-4 | PLC as devices with one I/O box: the card is a device, its channels are its connections, and every view of a channel is the same "SPS-E/A" box, in the circuit and stacked in the card view; variants only by number of terminals (one, two, changeover), up or down by mirroring; input or output, signal, address and data point are fields filled from the channel; the symbols of the first design (channel tiles, card overview, station) go, drawings using them are swapped with their wires kept; the PLC drawing paths leave the core (`kxcore/src/plant/plcdraw`, `plcnatdraw.rs`, drawing in `plc.rs` and `chain.rs`) for `kxplant/plc`, the core keeps commands, undo step and tool state; EWF kinds only in `kxewf` ([decision](../decisions/2026-12-09-plc-one-io-box.md)) | the PLC library shows one I/O group with three boxes plus cards and stations; the PLC sheets of the sample project are converted with wires and cross references unchanged; menu, AI tools and generator place the same box | open |
+| DEV-5 | Device type: connections with kind, role and limits, options with their extra terminals; Saia module types become the first source | a pump type with the option "Störmeldung" offers its extra terminals under the pump's tag; all Saia cards load as device types without loss | open |
+| DEV-6 | Symbol editor bound to the device type: table of connections beside the drawing, a pin is drawn by assigning a connection, part symbols share the connections, completeness check (each connection shown at most once per part set); existing symbols matched by pin name, marked estimated | a contactor type gets coil, main contacts and auxiliary contacts as part symbols in the editor, and the check lists what is not shown | open |
+| DEV-7 | Inner connections in the device type and in the editor (inner view drawn like a small schematic); potentials pass through devices along fixed and closed connections, sources set them | a 24 V supply feeding a coil through a contact gives the coil's net its potential; an inner PE bridge joins two nets | open |
+| DEV-8 | Wiring rules in `kxsdk::rules`: voltage or AC/DC against a connection's limits, L on PE, short through an inner connection, signal the channel cannot read (also after its setting), more contacts drawn than the device has, supply or fuse overloaded | each rule has a test that triggers it on the sample project and its domain message; mouse, AI and generated sheets are checked alike | open |
+| DEV-9 | Add-ons, plugs and slots for every device: "mounts on" with place and count, contacts in the carrier's mirror; plug type, coding and counterpart; slots and bus budget as today for Saia, now general | an auxiliary contact block on `-Q1` shows its 13/14 as contacts of `-Q1`; a third side block is rejected; a card in a slot that does not take it is a finding | open |
+| DEV-10 | Device types from documents: BMEcat and ETIM, and the AI reading a data sheet PDF into connections, options and inner connections, each value marked estimated until confirmed | a data sheet of a pump gives a device type whose terminals match the sheet; the user confirms or corrects in the editor | open |
+| DEV-11 | Symbol size per placement: scale in steps that keep the pins on the grid, wires follow as in a move; "Standardgrösse" draws the symbol again from the library at its normal size (as symbol swap does, wires stay); the default size per symbol role is a company setting; one model operation, so mouse, AI and generator share it | a contactor on the sample project scaled to 150 % and back to standard gives the sheet's original bytes; its wires stay connected; the EWF file opens unchanged in structure | unclear |
 
 ## Notes
 
 - Device types and articles are master data: [DATA](master-data.md), stage DATA-1.
 - Generated schematics place views of devices the same way: [GEN](generation.md).
-- Numbering rules and the "Fremdlieferung" default are settings: [SET](settings.md).
+- Numbering rules, default symbol sizes and the "Fremdlieferung" default are settings: [SET](settings.md).
+- Linking and the other writes are model operations of [ENG](engine.md) stage ENG-E5.2b; DEV adds the
+  operations it needs there instead of writing to the session. The wiring rules extend ENG-E5.5.
+- Layout agreed with [ARCH](architecture.md): domain logic for devices in `kxsdk/devices/`, rules only in
+  `kxsdk::rules`, features in `kxplant`, EWF kinds only in `kxewf`; no new edges in the layer test.
