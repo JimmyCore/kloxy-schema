@@ -1,6 +1,7 @@
 //! Styles: reading a page's look, matching another page's look, setting text styles.
 
 use super::*;
+use kxmodel::edit::{Edit, Look};
 
 pub(super) fn page_styles(ctx: &mut ToolCtx, a: args::OnPage) -> ToolResult {
     let p = a.page.unwrap_or(ctx.page);
@@ -197,22 +198,14 @@ pub(super) fn set_style(ctx: &mut ToolCtx, a: args::SetStyle) -> ToolResult {
             None => {}
         }
     }
-    let targets: Vec<(kxmodel::ElementId, i32)> = ids_to.iter().map(|id| (*id, doc.obj(*id).map_or(0, |o| o.style.tface()))).collect();
-    if targets.is_empty() {
+    if ids_to.is_empty() {
         return Err("Unter diesen Handles ist kein Text. Texte der Geräte erreichst du über das Handle des Geräts (mit 'kind', z. B. 'sKen' für Kennzeichen).".into());
     }
-    for (i, face) in &targets {
-        if let Some(z) = size {
-            s.set_obj_style(page, *i, kxewf::style::Attr::Tsize, &kxewf::num::fmt_num(z));
-        }
-        if let Some(b) = bold {
-            s.set_obj_style(page, *i, kxewf::style::Attr::Tface, &((face & !1) | b as i32).to_string());
-        }
-        if let Some(f) = &font {
-            s.set_obj_style(page, *i, kxewf::style::Attr::Tfont, f);
-        }
+    let looks = [size.map(Look::TextSize), bold.map(Look::Bold), font.map(Look::Font)];
+    for look in looks.into_iter().flatten() {
+        crate::ops::apply(s, page, |sheet| Edit::Restyle { sheet, ids: ids_to.clone(), look })?;
     }
-    let n = targets.len();
+    let n = ids_to.len();
     ctx.changed = true;
     Ok((json!({"changed_texts": n}), format!("Schrift geändert ({n} Texte)")))
 }

@@ -64,6 +64,30 @@ fn a_wire_that_ends_on_another_gets_its_junction() {
 }
 
 #[test]
+fn a_run_of_wires_sets_its_junctions_once_after_the_last_piece_or_none() {
+    let (mut s, sheet, _p) = open("run");
+    let (mut twin, _, _q) = open("run-twin");
+    let o = free_spot(&model(&s));
+    let main = (o, [o[0] + 100.0, o[1]]);
+    let run = vec![([o[0] + 50.0, o[1] + 60.0], [o[0] + 50.0, o[1] + 30.0]), ([o[0] + 50.0, o[1] + 30.0], [o[0] + 50.0, o[1]])];
+    s.apply(&Edit::AddWire { sheet, from: main.0, to: main.1, stroke: None }).unwrap();
+    twin.apply(&Edit::AddWire { sheet, from: main.0, to: main.1, stroke: None }).unwrap();
+
+    let r = s.apply(&Edit::AddWires { sheet, pieces: run.clone(), stroke: None, junctions: true }).unwrap();
+    let m = model(&s);
+    let kinds: Vec<bool> = r.new.iter().map(|id| matches!(m.what(*id), What::Junction(_))).collect();
+    assert_eq!(kinds, [false, false, true], "two pieces, then the dot where the run meets the wire");
+    // the session's own way gives the same bytes
+    let st = kxewf::session::default_line_style();
+    let ids: Vec<ElementId> = run.iter().map(|(a, b)| twin.add_line(PAGE, *a, *b, &st).unwrap()).collect();
+    twin.auto_junctions(PAGE, &ids);
+    assert_eq!(s.doc(PAGE).unwrap().to_bytes(), twin.doc(PAGE).unwrap().to_bytes());
+
+    let bare = s.apply(&Edit::AddWires { sheet, pieces: vec![([o[0] + 80.0, o[1] + 60.0], [o[0] + 80.0, o[1]])], stroke: None, junctions: false }).unwrap();
+    assert_eq!(bare.new.len(), 1, "no dot: {:?}", bare.new);
+}
+
+#[test]
 fn a_wire_is_at_least_one_point_wide_and_a_drawn_line_thinner() {
     let (mut s, sheet, _p) = open("thin");
     let o = free_spot(&model(&s));

@@ -4,10 +4,9 @@
 //! arrow by whoever needs it (`direction_of`).
 
 use crate::principle::media::Medium;
-use kxewf::session::store::stroke_of_style;
 use kxewf::session::{default_line_style, Session};
 use kxewf::style::{Attr, Style};
-use kxmodel::edit::Edit;
+use kxmodel::edit::{Edit, Figure, Fill, Rgb, Stroke};
 
 pub type P = [f64; 2];
 
@@ -44,6 +43,11 @@ pub fn arrow_style(m: &Medium) -> Style {
     s
 }
 
+/// Colour of the medium.
+fn rgb(m: &Medium) -> Rgb {
+    Rgb((m.rgb >> 16) as u8, (m.rgb >> 8) as u8, m.rgb as u8)
+}
+
 /// Size of the arrow for a line of this thickness.
 pub fn arrow_size(m: &Medium) -> (f64, f64) {
     (9.0 + 2.0 * m.size, 6.0 + 1.5 * m.size)
@@ -55,7 +59,9 @@ pub fn place_arrow(s: &mut Session, page: i64, m: &Medium, a: P, b: P, p: P, alo
     let (foot, d) = project(a, b, p)?;
     let dir = if along { d } else { [-d[0], -d[1]] };
     let (l, w) = arrow_size(m);
-    s.add_shape(page, "Poly", &arrow_points(foot, dir, l, w), &arrow_style(m))
+    let figure = Figure::Polygon(arrow_points(foot, dir, l, w));
+    let stroke = Stroke { width: 1.0, color: rgb(m), dash: Vec::new() };
+    crate::ops::apply(s, page, |sheet| Edit::AddShape { sheet, figure, stroke, fill: Fill::Color(rgb(m)) }).ok()?.new.first().copied()
 }
 
 /// Puts the short code of the medium beside the line at the point nearest to `p` (above a
@@ -75,18 +81,8 @@ pub fn place_label(s: &mut Session, page: i64, m: &Medium, a: P, b: P, p: P) -> 
 #[allow(clippy::too_many_arguments)]
 pub fn route_pipe(s: &mut Session, page: i64, from: P, to: P, style: &Style, mode: crate::wiring::linemode::LineMode, obstacles: &[[f64; 4]], grid: f64) -> Vec<kxmodel::ElementId> {
     let path = crate::wiring::linemode::route(mode, false, from, to, obstacles, grid);
-    let stroke = stroke_of_style(style);
-    let mut new = Vec::new();
-    for w in path.windows(2) {
-        if w[0] != w[1] {
-            // a thick line is a wire and gets its junctions; a thin or short-dashed one is only drawing
-            let (from, to) = (w[0], w[1]);
-            let made = crate::ops::apply(s, page, |sheet| Edit::AddWire { sheet, from, to, stroke: Some(stroke.clone()) })
-                .or_else(|_| crate::ops::apply(s, page, |sheet| Edit::AddLine { sheet, from, to, stroke: stroke.clone() }));
-            new.extend(made.map(|a| a.new).unwrap_or_default());
-        }
-    }
-    new
+    let pieces: Vec<(P, P)> = path.windows(2).filter(|w| w[0] != w[1]).map(|w| (w[0], w[1])).collect();
+    crate::ops::add_wires(s, page, &pieces, Some(style), true)
 }
 
 /// Pipe path between two connections that know which way they face (`da` at `a`, `dc` at `c`: unit

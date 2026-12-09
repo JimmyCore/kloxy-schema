@@ -17,7 +17,7 @@ use crate::principle::label::{aggregate_for, symb_geometry};
 use kxcatalog::Catalog;
 use kxewf::draw::text_width;
 use kxewf::session::Session;
-use kxmodel::edit::{Edit, Wires};
+use kxmodel::edit::{Edit, Figure, Fill, Stroke, Wires};
 use serde::{Deserialize, Serialize};
 
 /// Size of a mark (pt) and the gap between two.
@@ -104,11 +104,10 @@ fn text_at(code: &str, at: [f64; 2]) -> [f64; 2] {
 }
 
 fn draw(s: &mut Session, page: i64, rect: [f64; 4], codes: &[String]) -> Result<(), String> {
-    let mut style = kxewf::session::default_line_style();
-    style.set(kxewf::style::Attr::Lsize, "0.5");
     for (i, code) in codes.iter().enumerate() {
         let at = slot(rect, i);
-        s.add_shape(page, "Oval", &[at, [at[0] + W, at[1] + H]], &style).ok_or("Das Blatt ist nicht geladen.")?;
+        let figure = Figure::Oval { a: at, b: [at[0] + W, at[1] + H] };
+        crate::ops::apply(s, page, |sheet| Edit::AddShape { sheet, figure, stroke: Stroke { width: 0.5, ..Stroke::default() }, fill: Fill::None })?;
         crate::ops::apply(s, page, |sheet| Edit::AddText { sheet, at: text_at(code, at), text: code.clone(), size: SIZE })?;
     }
     Ok(())

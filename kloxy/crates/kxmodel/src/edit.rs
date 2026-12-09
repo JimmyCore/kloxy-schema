@@ -128,6 +128,9 @@ pub enum Edit {
     /// A wire (a conductor) from `from` to `to`. Where it ends on another wire or crosses a pin a junction is set.
     /// `stroke`: `None` draws it like the wires of the project.
     AddWire { sheet: SheetId, from: P, to: P, stroke: Option<Stroke> },
+    /// Several wire pieces, drawn in order (a run with corners, the wires of a feeder). With `junctions` the dots are
+    /// set once for all pieces after the last; without, the caller sets them itself or wants none.
+    AddWires { sheet: SheetId, pieces: Vec<(P, P)>, stroke: Option<Stroke>, junctions: bool },
     /// A line that is only drawing, not a conductor (a frame, a separator).
     AddLine { sheet: SheetId, from: P, to: P, stroke: Stroke },
     /// A junction dot on a wire.
@@ -166,6 +169,7 @@ impl Edit {
     pub fn sheet(&self) -> SheetId {
         match self {
             Edit::AddWire { sheet, .. }
+            | Edit::AddWires { sheet, .. }
             | Edit::AddLine { sheet, .. }
             | Edit::AddJunction { sheet, .. }
             | Edit::AddText { sheet, .. }
@@ -266,6 +270,7 @@ mod tests {
         let e = ElementId::from_u32(3);
         let all = [
             Edit::AddWire { sheet: s, from: [0.0, 0.0], to: [10.0, 0.0], stroke: None },
+            Edit::AddWires { sheet: s, pieces: vec![([0.0, 0.0], [10.0, 0.0])], stroke: None, junctions: false },
             Edit::AddLine { sheet: s, from: [0.0, 0.0], to: [10.0, 0.0], stroke: Stroke::default() },
             Edit::AddJunction { sheet: s, at: [0.0, 0.0] },
             Edit::AddText { sheet: s, at: [0.0, 0.0], text: "a".into(), size: 3.5 },

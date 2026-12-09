@@ -4,7 +4,8 @@
 use crate::commands::CommandOut;
 use crate::out::{no, out};
 use crate::workspace::{Document, Workspace};
-use kxewf::session::{default_line_style, Transform};
+use kxewf::session::default_line_style;
+use kxmodel::edit::{Edit, Turn};
 use kxsdk::geom::same;
 use kxsdk::wiring::autolayout::{connect_path, connect_units, plan_arrange_devices, plan_connections, ConnectIssue};
 use kxsdk::wiring::linemode::LineMode;
@@ -53,9 +54,9 @@ impl Document {
     }
 }
 
-/// Drehen (90° links, 90° rechts, 180°) und Spiegeln (waagrecht, senkrecht) der Auswahl.
-/// Symbole drehen um ihren Einfügepunkt, freie Zeichnungsobjekte um die Mitte ihres Rahmens.
-pub fn transform(w: &mut Workspace, op: Transform, what: &str) -> CommandOut {
+/// Turns (90° left, 90° right, 180°) and mirrors (left-right, top-bottom) the selection.
+/// Symbols turn about their insertion point, free drawing objects about the middle of their frame.
+pub fn transform(w: &mut Workspace, turn: Turn, what: &str) -> CommandOut {
     let page = w.view.sel_page();
     if w.view.selection().is_empty() {
         return no(w, "Nichts gewählt.");
@@ -63,19 +64,22 @@ pub fn transform(w: &mut Workspace, op: Transform, what: &str) -> CommandOut {
     let sel = w.sel_ids();
     w.doc.checkpoint();
     let s = w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
-    let symbols = s.symbol_objects(page, &sel);
-    let rest: Vec<kxmodel::ElementId> = sel.iter().copied().filter(|i| !symbols.contains(i)).collect();
-    let n = s.rotate_symbols(page, &sel, op);
-    let m = s.transform_graphics(page, &rest, op);
-    if n + m == 0 {
+    let tx = s.begin();
+    let done = kxsdk::ops::apply(s, page, |sheet| Edit::Turn { sheet, ids: sel, turn });
+    let n = tx.page_ops(s, page).len();
+    if let Err(e) = done {
+        w.doc.drop_checkpoint();
+        return no(w, e.to_string());
+    }
+    if n == 0 {
         w.doc.drop_checkpoint();
         return no(w, "Die Auswahl lässt sich nicht so ändern.");
     }
     w.doc.touch(page);
-    ok(w, format!("{what}: {} Objekte.", n + m), page)
+    ok(w, format!("{what}: {n} Objekte."), page)
 }
 
-/// Auswahl nach vorne oder nach hinten in der Zeichenreihenfolge.
+/// Brings the selection to the front or sends it to the back of the drawing order.
 pub fn order(w: &mut Workspace, front: bool) -> CommandOut {
     let page = w.view.sel_page();
     if w.view.selection().is_empty() {
@@ -83,8 +87,12 @@ pub fn order(w: &mut Workspace, front: bool) -> CommandOut {
     }
     let sel = w.sel_ids();
     w.doc.checkpoint();
-    // die Kennungen bleiben, nur die Plätze in der Zeichenreihenfolge ändern: die Auswahl gilt weiter
-    w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").reorder(page, &sel, front);
+    // the ids stay, only the places in the drawing order change: the selection still holds
+    let s = w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
+    if let Err(e) = kxsdk::ops::apply(s, page, |sheet| Edit::Order { sheet, ids: sel, front }) {
+        w.doc.drop_checkpoint();
+        return no(w, e.to_string());
+    }
     w.doc.touch(page);
     ok(w, if front { "Nach vorne gebracht." } else { "Nach hinten gestellt." }, page)
 }

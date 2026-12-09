@@ -137,6 +137,22 @@ impl Session {
         dev.text(field).map(|t| t.id).ok_or(EditError::WrongElement(device, "ein Gerät ohne dieses Textfeld"))
     }
 
+    /// Wire pieces in order; with `junctions` the dots for all of them after the last.
+    fn wires(&mut self, num: i64, sheet: SheetId, pieces: &[(P, P)], stroke: Option<&Stroke>, junctions: bool) -> Result<(), EditError> {
+        let st = stroke.map(style_of_stroke).unwrap_or_else(default_line_style);
+        if !reads_as_wire(&st) {
+            return Err(EditError::Refused("Eine Leitung ist in EWF mindestens 1 pt breit und nicht gestrichelt (5_3); dünner wäre sie nur eine Linie.".into()));
+        }
+        let mut ids = Vec::with_capacity(pieces.len());
+        for (a, b) in pieces {
+            ids.push(self.add_line(num, *a, *b, &st).ok_or(EditError::NoSheet(sheet))?);
+        }
+        if junctions {
+            self.auto_junctions(num, &ids);
+        }
+        Ok(())
+    }
+
     fn moved(&mut self, num: i64, sheet: SheetId, ids: &[ElementId], by: P, wires: Wires) -> Result<(), EditError> {
         self.all_there(num, ids)?;
         let all = self.expand_groups(num, ids);
@@ -169,14 +185,8 @@ impl Store for Session {
         let num = self.loaded(sheet)?;
         let from = self.next_id(num);
         match edit {
-            Edit::AddWire { from: a, to: b, stroke, .. } => {
-                let st = stroke.as_ref().map(style_of_stroke).unwrap_or_else(default_line_style);
-                if !reads_as_wire(&st) {
-                    return Err(EditError::Refused("Eine Leitung ist in EWF mindestens 1 pt breit und nicht gestrichelt (5_3); dünner wäre sie nur eine Linie.".into()));
-                }
-                let id = self.add_line(num, *a, *b, &st).ok_or(EditError::NoSheet(sheet))?;
-                self.auto_junctions(num, &[id]);
-            }
+            Edit::AddWire { from: a, to: b, stroke, .. } => self.wires(num, sheet, &[(*a, *b)], stroke.as_ref(), true)?,
+            Edit::AddWires { pieces, stroke, junctions, .. } => self.wires(num, sheet, pieces, stroke.as_ref(), *junctions)?,
             Edit::AddLine { from: a, to: b, stroke, .. } => {
                 let st = style_of_stroke(stroke);
                 if reads_as_wire(&st) {

@@ -5,7 +5,7 @@ use crate::draw::tools::Tool;
 pub use crate::out::CommandOut;
 use crate::out::{no as failed, ok as done};
 use crate::workspace::Workspace;
-use kxewf::session::Transform;
+use kxmodel::edit::Turn;
 use kxsdk::editing::arrange::Align;
 use kxsdk::wiring::linemode::LineMode;
 use serde::Serialize;
@@ -379,11 +379,11 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
         "align.hdist" => distribute(w, true),
         "align.vdist" => distribute(w, false),
         "arr.grid" => to_grid(w),
-        "mod.rotate" => crate::draw::modify::transform(w, Transform::Rot90, "Gedreht (90° rechts)"),
-        "mod.rotate.left" => crate::draw::modify::transform(w, Transform::Rot270, "Gedreht (90° links)"),
-        "mod.rotate.180" => crate::draw::modify::transform(w, Transform::Rot180, "Gedreht (180°)"),
-        "mod.mirror" => crate::draw::modify::transform(w, Transform::FlipH, "Waagrecht gespiegelt"),
-        "mod.flip" => crate::draw::modify::transform(w, Transform::FlipV, "Senkrecht gespiegelt"),
+        "mod.rotate" => crate::draw::modify::transform(w, Turn::Left, "Gedreht (90° rechts)"),
+        "mod.rotate.left" => crate::draw::modify::transform(w, Turn::Right, "Gedreht (90° links)"),
+        "mod.rotate.180" => crate::draw::modify::transform(w, Turn::Half, "Gedreht (180°)"),
+        "mod.mirror" => crate::draw::modify::transform(w, Turn::MirrorX, "Waagrecht gespiegelt"),
+        "mod.flip" => crate::draw::modify::transform(w, Turn::MirrorY, "Senkrecht gespiegelt"),
         "mod.front" => crate::draw::modify::order(w, true),
         "mod.back" => crate::draw::modify::order(w, false),
         "arr.connect" => crate::draw::modify::connect(w),

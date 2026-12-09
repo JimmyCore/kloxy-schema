@@ -43,15 +43,28 @@ pub fn set_text(s: &mut Session, page: i64, id: ElementId, text: &str) -> Result
 /// Draws a wire with its junctions; `style` `None` is the wire style of the project. A style that is no wire in EWF or
 /// that a stroke cannot carry (other caps or joins) is drawn by the session as it is.
 pub fn add_wire(s: &mut Session, page: i64, a: P, b: P, style: Option<&Style>) -> Option<ElementId> {
+    add_wires(s, page, &[(a, b)], style, true).first().copied()
+}
+
+/// Draws wire pieces in order and, with `junctions`, the dots for all of them after the last. Returns what is new (the
+/// pieces, then the dots). A style that is no wire in EWF (a thin pipe of a principle diagram) or that a stroke cannot
+/// carry is drawn by the session as it is.
+pub fn add_wires(s: &mut Session, page: i64, pieces: &[(P, P)], style: Option<&Style>, junctions: bool) -> Vec<ElementId> {
     let stroke = style.filter(|st| style_of_stroke(&stroke_of_style(st)) == **st).map(stroke_of_style);
     if style.is_none() || stroke.is_some() {
-        match apply(s, page, |sheet| Edit::AddWire { sheet, from: a, to: b, stroke }) {
-            Ok(done) => return done.new.first().copied(),
+        match apply(s, page, |sheet| Edit::AddWires { sheet, pieces: pieces.to_vec(), stroke, junctions }) {
+            Ok(done) => return done.new,
             Err(EditError::Refused(_)) => {}
-            Err(_) => return None,
+            Err(_) => return Vec::new(),
         }
     }
-    s.add_wire(page, a, b, &style.cloned().unwrap_or_else(kxewf::session::default_line_style)).map(|w| w.0)
+    let st = style.cloned().unwrap_or_else(kxewf::session::default_line_style);
+    let from = s.next_id(page);
+    let lines: Vec<ElementId> = pieces.iter().filter_map(|(a, b)| s.add_line(page, *a, *b, &st)).collect();
+    if junctions {
+        s.auto_junctions(page, &lines);
+    }
+    s.added_since(page, from)
 }
 
 /// Deletes the elements that are still there (a device with all its parts); one that is gone is skipped.

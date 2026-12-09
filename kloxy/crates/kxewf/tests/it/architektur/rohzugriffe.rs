@@ -50,11 +50,26 @@ const SLOT_PATHS: [&str; 15] = [
 ];
 
 /// Most direct calls of the session's drawing paths in the domain logic (without tests and probes).
-const DIRECT_WRITES: usize = 40;
+const DIRECT_WRITES: usize = 42;
 
 /// The session's drawing paths that an operation (`kxmodel::edit::Edit`) replaces.
-const WRITE_PATHS: [&str; 11] =
-    ["add_line(", "add_wire(", "add_point(", "add_text(", "auto_junctions(", "place_symbol(", "move_objects(", "move_with_wires(", "rotate_symbols(", "delete_objects(", "set_object_text("];
+const WRITE_PATHS: [&str; 15] = [
+    "add_line(",
+    "add_wire(",
+    "add_point(",
+    "add_text(",
+    "auto_junctions(",
+    "place_symbol(",
+    "move_objects(",
+    "move_with_wires(",
+    "rotate_symbols(",
+    "delete_objects(",
+    "set_object_text(",
+    "add_shape(",
+    "set_obj_style(",
+    "reorder(",
+    "transform_graphics(",
+];
 
 /// Crates and folders where there may be no format knowledge at all.
 const NONE_IN: [&str; 3] = ["kxplc/src", "kxcatalog/src", "kxai/src"];

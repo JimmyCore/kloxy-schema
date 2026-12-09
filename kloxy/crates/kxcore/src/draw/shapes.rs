@@ -5,7 +5,7 @@
 use crate::draw::tools::{InputEv, InputOut, Tool};
 use crate::workspace::Workspace;
 use kxewf::draw::P;
-use kxewf::session::default_line_style;
+use kxmodel::edit::{Edit, Figure, Fill, Stroke};
 use kxsdk::wiring::linemode::curve_polyline;
 
 pub const KINDS: &[(&str, &str)] = &[("Rect", "Rechteck"), ("RRect", "Rundeck"), ("Oval", "Oval"), ("Arc", "Bogen"), ("Poly", "Vieleck"), ("Curve", "Kurve"), ("Line_arr", "Pfeillinie")];
@@ -72,8 +72,22 @@ impl Workspace {
     }
 
     fn shape_commit(&mut self, page: i64, kind: &str, pts: &[P], out: &mut InputOut) {
+        let (a, b) = (pts.first().copied().unwrap_or_default(), pts.get(1).copied().unwrap_or_default());
+        let figure = match kind {
+            "Rect" => Figure::Rect { a, b },
+            "RRect" => Figure::RoundRect { a, b },
+            "Oval" => Figure::Oval { a, b },
+            "Arc" => Figure::Arc { from: a, to: b },
+            "Line_arr" => Figure::Arrow { from: a, to: b },
+            _ => Figure::Polygon(pts.to_vec()),
+        };
+        if pts.len() < 2 {
+            self.set_message("Die Form konnte nicht gesetzt werden.");
+            return;
+        }
         self.doc.checkpoint();
-        match self.doc.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug").add_shape(page, kind, pts, &default_line_style()) {
+        let s = self.doc.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug");
+        match kxsdk::ops::apply(s, page, |sheet| Edit::AddShape { sheet, figure, stroke: Stroke::default(), fill: Fill::None }).ok().and_then(|r| r.new.first().copied()) {
             Some(i) => {
                 self.select_ids(page, [i]);
                 self.doc.touch(page);
