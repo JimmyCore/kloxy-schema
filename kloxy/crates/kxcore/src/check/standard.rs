@@ -7,7 +7,7 @@
 use crate::check::checks::{find_symbol, Finding};
 use crate::commands::CommandOut;
 use crate::out::out;
-use crate::workspace::{Document, Workspace};
+use crate::workspace::{Document, Workspace, PROPOSAL_OPEN};
 use kxewf::library::SymbolFile;
 use kxsdk::standard::drawing::{self, ProjectStamp, Standard, StdFinding, StdFix, StdRule, TEXT_KINDS};
 use serde::Serialize;
@@ -112,8 +112,8 @@ impl Workspace {
         if self.doc.session.is_none() {
             return out(self, false, "Kein Schema geöffnet.", vec![]);
         }
-        if self.proposal_open() {
-            return out(self, false, "Erst den Vorschlag der KI übernehmen oder verwerfen.", vec![]);
+        if self.doc.proposal.is_open() {
+            return out(self, false, PROPOSAL_OPEN, vec![]);
         }
         if gen != self.doc.gen {
             return out(self, false, "Das Schema wurde seither geändert: erst erneut prüfen.", vec![]);

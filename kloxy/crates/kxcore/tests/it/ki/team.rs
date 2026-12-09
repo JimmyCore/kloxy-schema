@@ -165,7 +165,7 @@ fn a_sub_task_with_an_area_only_adds_inside_it_and_writes_into_the_leads_proposa
     assert!(w.ai_tool(child, "add_text", &json!({"x": 500, "y": 300, "text": "x"})).unwrap_err().contains("ausserhalb"));
     assert!(w.ai_tool(child, "delete_objects", &json!({"handles": [1]})).unwrap_err().contains("hinzufügen"));
     w.ai_tool(child, "add_text", &json!({"x": 200, "y": 300, "text": "Hinweis"})).unwrap();
-    assert_eq!(w.ai.proposal.as_ref().unwrap().session_id, lead, "der Unterauftrag schreibt in den Vorschlag seines Auftraggebers");
+    assert_eq!(w.doc.proposal.current.as_ref().unwrap().session_id, lead, "der Unterauftrag schreibt in den Vorschlag seines Auftraggebers");
     // der Auftraggeber zeichnet in denselben Vorschlag weiter
     w.ai_tool(lead, "add_text", &json!({"x": 600, "y": 300, "text": "Leiter"})).unwrap();
 }
@@ -189,7 +189,7 @@ fn a_task_waits_for_write_access_and_continues_afterwards() {
     wait_idle(&mut w);
     let s = sess(&w, b);
     assert!(s.card.is_none(), "{:?}", s.card);
-    assert_eq!(w.ai.proposal.as_ref().unwrap().session_id, b);
+    assert_eq!(w.doc.proposal.current.as_ref().unwrap().session_id, b);
     assert_eq!(s.status, Status::Waiting, "sein Vorschlag wartet auf Freigabe");
     let reqs = h.join().unwrap();
     assert!(!tool_results(&reqs[1])[0].contains("error"), "{:?}", tool_results(&reqs[1]));

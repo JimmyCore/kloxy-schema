@@ -35,7 +35,7 @@ fn a_heating_group_on_a_new_page_in_one_call() {
     assert_eq!(w.doc.session.as_ref().unwrap().page_list().len(), pages_before + 1, "neues Blatt");
     assert_eq!(v["placed"].as_array().unwrap().len(), 3);
     assert!(v["errors"].as_array().unwrap().is_empty(), "{v}");
-    assert!(w.ai.proposal.is_some(), "ein Vorschlag");
+    assert!(w.doc.proposal.current.is_some(), "ein Vorschlag");
     assert!(w.gate_state().is_ok(), "Prüf-Tor frei: übernimmt im Modus Automatisch selbst");
     match w.gate_state() {
         Ok(()) => println!("Prüf-Tor: ok"),
@@ -57,7 +57,7 @@ fn a_drafter_copies_and_deletes_sheets_in_one_call() {
     println!("{line}\n{v}");
     let to = v["copied"][0]["to"].as_i64().unwrap();
     assert_eq!(w.doc.session.as_ref().unwrap().page_list().len(), pages.len() + 1);
-    assert!(w.ai.proposal.is_some());
+    assert!(w.doc.proposal.current.is_some());
     assert!(w.gate_state().is_ok(), "eine Kopie bringt keine neuen Befunde: {:?}", w.gate_state());
     let (_, l) = w.ai_tool(z, "delete_pages", &json!({ "pages": [to] })).unwrap();
     assert!(l.contains(&to.to_string()));

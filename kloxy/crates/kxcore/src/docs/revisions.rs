@@ -9,26 +9,15 @@ use kxdocs::revisions::{self as rev, open_index, ChangeRec, RevEdit, RevInfo, Re
 use std::path::PathBuf;
 
 impl Workspace {
-    /// The revision folder, once a revision command may run: a schema is open, no AI proposal waits, it is a project.
-    pub(crate) fn rev_guard(&self) -> Result<RevisionFolder, String> {
-        if self.doc.session.is_none() {
-            return Err("Kein Schema geöffnet.".into());
-        }
-        if self.proposal_open() {
-            return Err("Erst den Vorschlag der KI übernehmen oder verwerfen.".into());
-        }
-        self.doc.rev_required()
-    }
-
     /// Saves the revision settings (procedure, stages, change sheet, title block, clouds, name).
     pub fn rev_settings_set(&mut self, settings: RevSettings) -> Result<RevOut, String> {
-        self.rev_guard()?.set_settings(settings)?;
+        self.doc.rev_guard()?.set_settings(settings)?;
         Ok(self.doc.rev_out("Einstellungen der Revisionen gespeichert.", vec![]))
     }
 
     /// First revision: today's state becomes the base state. Saves the schema first (the state is taken from disk).
     pub fn rev_start(&mut self) -> Result<RevOut, String> {
-        let f = self.rev_guard()?;
+        let f = self.doc.rev_guard()?;
         if f.read()?.is_some() {
             return Err("Die Revisionsverwaltung läuft schon.".into());
         }
@@ -40,25 +29,25 @@ impl Workspace {
     /// Begins a new revision with text (shown on the change sheet and in the title block), date (default today,
     /// `YYYY-MM-DD`) and name (default from the settings). From now on changes are recorded.
     pub fn rev_new(&mut self, title: &str, date: Option<&str>, author: Option<&str>) -> Result<RevOut, String> {
-        let index = self.rev_guard()?.begin(title, date, author)?;
+        let index = self.doc.rev_guard()?.begin(title, date, author)?;
         Ok(self.doc.rev_out(format!("Revision {index} gestartet. Änderungen werden ab jetzt erfasst."), vec![]))
     }
 
     /// Opens the last released revision again.
     pub fn rev_reopen(&mut self) -> Result<RevOut, String> {
-        let index = self.rev_guard()?.reopen()?;
+        let index = self.doc.rev_guard()?.reopen()?;
         Ok(self.doc.rev_out(format!("Revision {index} wieder geöffnet: weiterarbeiten, dann erneut freigeben."), vec![]))
     }
 
     /// Next stage of the open revision (In Arbeit → Zur Prüfung …). The last stage releases: `rev_release`.
     pub fn rev_advance(&mut self) -> Result<RevOut, String> {
-        let (index, status) = self.rev_guard()?.advance()?;
+        let (index, status) = self.doc.rev_guard()?.advance()?;
         Ok(self.doc.rev_out(format!("Revision {index}: {status}."), vec![]))
     }
 
     /// Updates the change list of the open revision.
     pub fn rev_refresh(&mut self) -> Result<RevOut, String> {
-        let f = self.rev_guard()?;
+        let f = self.doc.rev_guard()?;
         let mut st = f.store()?;
         let n = self.doc.rev_refresh_in(&mut st)?;
         f.write(&st)?;
@@ -67,7 +56,7 @@ impl Workspace {
 
     /// Adds a change by hand (sheet 0 = general), optionally with an area on the sheet.
     pub fn rev_add_manual(&mut self, page: i64, text: &str, bbox: Option<[f64; 4]>) -> Result<RevOut, String> {
-        let f = self.rev_guard()?;
+        let f = self.doc.rev_guard()?;
         f.add_manual(self.doc.session.as_ref().expect("Schema offen: rev_guard weiter oben"), page, text, bbox)?;
         Ok(self.doc.rev_out(format!("Änderung eingetragen{}.", if page > 0 { format!(" (Blatt {page})") } else { String::new() }), vec![]))
     }
@@ -75,7 +64,7 @@ impl Workspace {
     /// Changes a revision (text, date, name, entries), also a released one. With a change sheet, it is written again
     /// together with the title block rows (one undo step).
     pub fn rev_edit(&mut self, id: &str, edit: RevEdit) -> Result<RevOut, String> {
-        let f = self.rev_guard()?;
+        let f = self.doc.rev_guard()?;
         let mut st = f.store()?;
         rev::apply_edit(&mut st, id, edit)?;
         // first the schema in memory, then the store once: a failure in between leaves both as they were
@@ -112,7 +101,7 @@ impl Workspace {
     /// Title block: writes the changes of each sheet into its rows "Änderung / Datum / Visum" (all released revisions,
     /// with `include_open` also the open one with what it recorded so far). One undo step.
     pub fn rev_write_fields(&mut self, include_open: bool) -> Result<RevOut, String> {
-        let f = self.rev_guard()?;
+        let f = self.doc.rev_guard()?;
         let mut st = f.store()?;
         if include_open && open_index(&st).is_some() {
             self.doc.rev_refresh_in(&mut st)?;
@@ -140,6 +129,15 @@ impl Workspace {
 }
 
 impl Document {
+    /// The revision folder, once a revision command may run: a schema is open, no AI proposal waits, it is a project.
+    pub(crate) fn rev_guard(&self) -> Result<RevisionFolder, String> {
+        if self.session.is_none() {
+            return Err("Kein Schema geöffnet.".into());
+        }
+        self.proposal.guard()?;
+        self.rev_required()
+    }
+
     pub(crate) fn rev_out(&self, message: impl Into<String>, changed: Vec<i64>) -> RevOut {
         RevOut { message: message.into(), changed, info: self.revisions() }
     }

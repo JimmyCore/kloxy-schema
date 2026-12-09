@@ -40,9 +40,7 @@ impl Workspace {
         if self.doc.session.as_ref().map(|s| s.project().is_none()).unwrap_or(true) {
             return Err("Listenblätter gibt es nur in Projekten (.ewf).".into());
         }
-        if self.proposal_open() {
-            return Err("Erst den Vorschlag der KI übernehmen oder verwerfen.".into());
-        }
+        self.doc.proposal.guard()?;
         let form = self.doc.default_form().ok_or("Kein Formular gefunden (Ordner „Formulare“ neben den Symbolen).")?;
         let existing = self.doc.kp.as_ref().and_then(|k| k.table_pages.get(key).cloned()).unwrap_or_default();
         let first = self.doc.next_page_num();
@@ -111,9 +109,7 @@ impl Workspace {
         if self.doc.session.as_ref().map(|s| s.project().is_none()).unwrap_or(true) {
             return Err("Listenblätter gibt es nur in Projekten (.ewf).".into());
         }
-        if self.project_work_waits() {
-            return Err("Erst den Vorschlag der KI übernehmen oder verwerfen.".into());
-        }
+        self.doc.proposal.project_guard()?;
         let (src, tpl_title) = match template {
             Some(t) => {
                 let (n, tt) = li::template_page(t, k.family).ok_or_else(|| format!("{} enthält kein Blatt mit einer {}.", t.display(), k.title))?;
@@ -153,9 +149,7 @@ impl Workspace {
         if self.doc.session.as_ref().map(|s| s.project().is_none()).unwrap_or(true) {
             return Err("Listen gibt es nur in Projekten (.ewf).".into());
         }
-        if self.proposal_open() {
-            return Err("Erst den Vorschlag der KI übernehmen oder verwerfen.".into());
-        }
+        self.doc.proposal.guard()?;
         self.doc.checkpoint();
         match self.doc.session.as_mut().expect("project open: checked above").refresh_lists() {
             Ok(0) => {

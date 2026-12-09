@@ -5,7 +5,7 @@
 
 use crate::commands::CommandOut;
 use crate::out::out;
-use crate::workspace::{Document, Workspace};
+use crate::workspace::{Document, Workspace, PROPOSAL_OPEN};
 use kxewf::library::SymbolFile;
 use kxewf::session::chantext::ChanKind;
 use kxewf::session::designation::Profile;
@@ -97,8 +97,8 @@ impl Workspace {
         if s.project().is_none() {
             return out(self, false, "Kennbuchstaben gibt es nur in Projekten (.ewf).", vec![]);
         }
-        if self.proposal_open() {
-            return out(self, false, "Erst den Vorschlag der KI übernehmen oder verwerfen.", vec![]);
+        if self.doc.proposal.is_open() {
+            return out(self, false, PROPOSAL_OPEN, vec![]);
         }
         let n_issues = s.check_designations(prof).len();
         if n_issues == 0 {
@@ -178,8 +178,8 @@ impl Workspace {
         if self.doc.session.is_none() {
             return out(self, false, "Kein Schema geöffnet.", vec![]);
         }
-        if self.proposal_open() {
-            return out(self, false, "Erst den Vorschlag der KI übernehmen oder verwerfen.", vec![]);
+        if self.doc.proposal.is_open() {
+            return out(self, false, PROPOSAL_OPEN, vec![]);
         }
         if gen != self.doc.gen {
             return out(self, false, "Das Schema wurde seither geändert: erst erneut prüfen.", vec![]);

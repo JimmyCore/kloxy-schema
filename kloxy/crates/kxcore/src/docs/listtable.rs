@@ -19,9 +19,7 @@ impl Workspace {
             return Err(li::NOT_A_PROJECT.into());
         }
         // the AI changes lists inside its proposal, the user only after accepting it
-        if self.project_work_waits() {
-            return Err("Erst den Vorschlag der KI übernehmen oder verwerfen.".into());
-        }
+        self.doc.proposal.project_guard()?;
         let plan = li::plan_set(s, field, syms, value)?;
         self.doc.checkpoint();
         let paths = default_paths();

@@ -18,7 +18,7 @@
 use crate::base::args::{get, parse_args, yes};
 use crate::commands::CommandOut;
 use crate::out::out;
-use crate::workspace::{Document, Workspace};
+use crate::workspace::{Document, Workspace, PROPOSAL_OPEN};
 use kxdocs::project::{self as pd, ProjectData, ProjectSettings};
 use kxplant::structure::FormInfo;
 use kxsdk::project::sidecar::{sidecar_path, Attribute, Target, HEADER_NAMES};
@@ -50,8 +50,8 @@ impl Workspace {
         if self.doc.session.is_none() {
             return out(self, false, "Kein Schema geöffnet.", vec![]);
         }
-        if self.proposal_open() {
-            return out(self, false, "Erst den Vorschlag der KI übernehmen oder verwerfen.", vec![]);
+        if self.doc.proposal.is_open() {
+            return out(self, false, PROPOSAL_OPEN, vec![]);
         }
         let is_project = self.doc.session.as_ref().is_some_and(|s| s.project().is_some());
         if let Err(e) = pd::check_targets(is_project, &attributes) {
@@ -213,8 +213,8 @@ impl Workspace {
         if self.doc.session.is_none() {
             return out(self, false, "Kein Schema geöffnet.", vec![]);
         }
-        if self.proposal_open() {
-            return out(self, false, "Erst den Vorschlag der KI übernehmen oder verwerfen.", vec![]);
+        if self.doc.proposal.is_open() {
+            return out(self, false, PROPOSAL_OPEN, vec![]);
         }
         let dir = dir.map(Path::to_path_buf).unwrap_or_else(company_dir);
         let (cp, _) = pd::load_company(&dir);
@@ -370,8 +370,8 @@ impl Workspace {
         if s.project().is_none() {
             return out(self, false, "Die Einstellungen stehen im Projekt (main.ewm); ein Einzelblatt hat keine.", vec![]);
         }
-        if self.proposal_open() {
-            return out(self, false, "Erst den Vorschlag der KI übernehmen oder verwerfen.", vec![]);
+        if self.doc.proposal.is_open() {
+            return out(self, false, PROPOSAL_OPEN, vec![]);
         }
         // check first, then change: a wrong input leaves everything as it was
         let plan = match pd::plan_settings(changes) {

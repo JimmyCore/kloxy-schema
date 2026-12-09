@@ -14,7 +14,7 @@ impl Workspace {
     /// state staged, swapped in, last the store). When a step fails, disk (schema files and old state) and memory go
     /// back to the state before; the revision stays open.
     pub fn rev_release(&mut self) -> Result<RevOut, String> {
-        let f = self.rev_guard()?;
+        let f = self.doc.rev_guard()?;
         let mut st = f.store()?;
         let i = open_index(&st).ok_or("Keine offene Revision.")?;
         // leftovers of an interrupted release: its backup is the only copy of the state before and never goes silently
@@ -75,7 +75,7 @@ impl Workspace {
     /// undo steps are lost (it is the state after the crash); the revision stays open. When restoring fails, the
     /// leftovers stay as they are.
     pub fn rev_recover(&mut self) -> Result<RevOut, String> {
-        let f = self.rev_guard()?;
+        let f = self.doc.rev_guard()?;
         let st = f.store()?;
         let proj_dir = self.doc.rev_project_dir()?;
         let path = self.doc.path.clone().ok_or("Kein Schema geöffnet.")?;

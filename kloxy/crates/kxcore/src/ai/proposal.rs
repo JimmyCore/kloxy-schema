@@ -7,22 +7,16 @@ use kxdocs::versions::{Note, VerKind};
 use std::time::Instant;
 
 impl Workspace {
-    /// An AI proposal is open. It lies next to the user's work: drawing and undo go on,
-    /// saving and project-wide commands wait until it is accepted or discarded (`commands::exec_core`).
+    /// An AI proposal is open (see [`crate::workspace::ProposalSlot`]).
     pub fn proposal_open(&self) -> bool {
-        self.ai.proposal.is_some()
-    }
-
-    /// Project-wide work of the user waits: a proposal is open and no AI command runs inside it.
-    pub(crate) fn project_work_waits(&self) -> bool {
-        self.proposal_open() && !self.ai_command
+        self.doc.proposal.is_open()
     }
 
     /// What the gate says before accepting: `Ok` = nothing new, `Err` = the new findings.
     pub fn gate_state(&mut self) -> Result<(), Vec<String>> {
         let std = self.std_load();
         let libs = self.doc.book.libraries();
-        let new = match (&self.ai.proposal, self.doc.session.as_mut()) {
+        let new = match (&self.doc.proposal.current, self.doc.session.as_mut()) {
             (Some(p), Some(s)) => p.new_findings(s, std.as_ref(), libs),
             _ => Vec::new(),
         };
@@ -59,7 +53,7 @@ impl Workspace {
     /// Accepts; with `force` also when the check gate reports new findings (the user decides, the findings
     /// then stand in the history and in the check).
     pub fn accept_proposal_with(&mut self, force: bool) -> Result<String, String> {
-        let Some(p) = self.ai.proposal.take() else { return Err("Kein Vorschlag offen.".into()) };
+        let Some(p) = self.doc.proposal.current.take() else { return Err("Kein Vorschlag offen.".into()) };
         let std = self.std_load();
         let libs = self.doc.book.libraries();
         let new: Vec<String> = self.doc.session.as_mut().map(|s| p.new_findings(s, std.as_ref(), libs)).unwrap_or_default();
@@ -69,7 +63,7 @@ impl Workspace {
             if let Some(s) = self.ai.sessions.iter_mut().find(|s| s.id == p.session_id) {
                 s.push(Who::System, msg.clone(), vec![]);
             }
-            self.ai.proposal = Some(p);
+            self.doc.proposal.current = Some(p);
             self.ai.bump();
             return Err(msg);
         }
@@ -100,7 +94,7 @@ impl Workspace {
     /// Discards: takes back only the AI's changes; what the user drew beside them stays,
     /// also on the same pages. If the user edited objects of the AI, they stay as the user left them.
     pub fn discard_proposal(&mut self) -> Option<String> {
-        let p = self.ai.proposal.take()?;
+        let p = self.doc.proposal.current.take()?;
         let (agent, session_id, page) = (p.agent.clone(), p.session_id, p.page);
         // the discarded proposal stays as a side branch (from memory, the file stays untouched)
         let title = self.task_title(session_id);

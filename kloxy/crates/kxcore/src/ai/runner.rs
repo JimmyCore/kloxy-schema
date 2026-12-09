@@ -307,7 +307,7 @@ impl Workspace {
     /// Resets a session (new conversation); an open proposal of this session is discarded.
     pub fn ai_reset(&mut self, session_id: u64) {
         let Some(i) = self.session_index(session_id) else { return };
-        if self.ai.proposal.as_ref().map(|p| p.session_id) == Some(session_id) {
+        if self.doc.proposal.current.as_ref().map(|p| p.session_id) == Some(session_id) {
             self.discard_proposal();
         }
         let name = self.ai.agents.get(self.ai.sessions[i].agent).map(|a| a.name.clone()).unwrap_or_default();
@@ -322,7 +322,7 @@ impl Workspace {
         let reply = match outcome {
             Ok(r) => r,
             Err(e) => {
-                let open = self.ai.proposal.as_ref().map(|p| p.session_id) == Some(self.ai.sessions[i].id);
+                let open = self.doc.proposal.current.as_ref().map(|p| p.session_id) == Some(self.ai.sessions[i].id);
                 let s = &mut self.ai.sessions[i];
                 s.push(Who::System, e.to_string(), vec![]);
                 s.status = if open { Status::Waiting } else { Status::Ready };
@@ -528,7 +528,7 @@ impl Workspace {
 
     /// Task finished: waits for approval when a proposal is open, else done.
     pub(crate) fn finish_task(&mut self, i: usize) {
-        let open = self.ai.proposal.as_ref().map(|p| p.session_id) == Some(self.ai.sessions[i].id);
+        let open = self.doc.proposal.current.as_ref().map(|p| p.session_id) == Some(self.ai.sessions[i].id);
         let s = &mut self.ai.sessions[i];
         if open {
             s.status = Status::Waiting;

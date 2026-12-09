@@ -55,7 +55,7 @@ impl Workspace {
         let names = self.script_tools(si);
         let refs: Vec<&str> = names.iter().map(String::as_str).collect();
         let tx = self.doc.session.as_ref().map(|s| s.begin());
-        let had_proposal = self.ai.proposal.is_some();
+        let had_proposal = self.doc.proposal.current.is_some();
         // ein abgebrochenes Skript lässt den Auftrag auch auf seinem Blatt (open_page, add_page)
         let page = self.ai.sessions[si].ctx_page;
         let mut steps: Vec<String> = Vec::new();
@@ -81,7 +81,7 @@ impl Workspace {
                     tx.rollback(s);
                 }
                 if !had_proposal {
-                    self.ai.proposal = None;
+                    self.doc.proposal.current = None;
                 }
                 self.ai.sessions[si].ctx_page = page;
                 self.doc.touch_all();

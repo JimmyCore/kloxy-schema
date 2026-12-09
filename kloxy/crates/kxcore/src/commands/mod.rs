@@ -15,6 +15,7 @@ mod inspect;
 mod register;
 mod tags;
 
+use crate::workspace::PROPOSAL_OPEN;
 use arrange::{align, distribute, to_grid};
 pub use inspect::{inspect, DeviceInfo, Inspect};
 pub use register::COMMANDS;
@@ -151,8 +152,8 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
     let page = w.view.sel_page();
     // an open AI proposal lies next to the user's work: drawing and changing on the pages go on, discarding takes back
     // only the AI's changes. Only commands for the whole project wait.
-    if w.project_work_waits() && spec.is_some_and(|c| c.scope == Scope::Project) {
-        return failed(w, "Erst den Vorschlag der KI übernehmen oder verwerfen.");
+    if w.doc.proposal.project_work_waits() && spec.is_some_and(|c| c.scope == Scope::Project) {
+        return failed(w, PROPOSAL_OPEN);
     }
     // page-wide commands act on the page the user sees, not on where the selection happens to be
     if spec.is_some_and(|c| c.on_view) && w.view.page() != 0 && w.view.sel_page() != w.view.page() {
