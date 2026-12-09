@@ -1,9 +1,9 @@
-// KI-Spalte (Designsystem: AiProposal). Immer sichtbar. Zwei Ansichten mit gleich hohem Kopf: ein Auftrag oder die Liste der
-// Aufträge. Agentenwahl oben wie bisher: sie zeigt den letzten Auftrag des Agenten, „+“ legt
-// einen neuen an, nichts wird mehr automatisch geleert. Nachrichten ohne Avatare, der Vorschlag als Karte
-// mit KI-Rand, Eingabe unten (Enter sendet, Umschalt+Enter neue Zeile, Strg+L fokussiert).
-// Eingabe: Anhänge (Büroklammer, Einfügen, Ziehen), Modell/Denkstufe/Internet für die Sitzung (Menü am Modellnamen),
-// Mikrofon (F8 oder Knopf gedrückt halten; kurzer Klick = Dauer-Aufnahme bis zum nächsten Klick). Eine Statuszeile mit fester Höhe zeigt Modell und Kosten, Aufnahme oder Hinweise.
+// AI column (design system: AiProposal). Always visible. Two views with a header of the same height: one task or the list
+// of tasks. Agent choice at the top as before: it shows the agent's last task, "+" creates
+// a new one, nothing is cleared automatically any more. Messages without avatars, the proposal as a card
+// with an AI border, input at the bottom (Enter sends, Shift+Enter new line, Ctrl+L focuses).
+// Input: attachments (paper clip, paste, drag), model/effort/internet for the session (menu at the model name),
+// microphone (F8 or hold the button; a short click records until the next click). A status line of fixed height shows model and cost, recording or notes.
 
 import { Check, Stop, CaretDown, CaretLeft, ArrowUp, Warning, Paperclip, Plus, X, Globe, Microphone } from "@phosphor-icons/react";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -17,6 +17,7 @@ import { VoiceStage } from "./VoiceStage";
 import { setInputLevel, type OrbMode } from "./voiceLevel";
 import { TaskList, needsYou } from "./TaskList";
 import { Talk, type TalkState } from "./realtime";
+import { VAD_TICK, appendDictation, micRelease, routeHeard, vadStart, vadStep } from "./voiceFlow";
 import { CardView, ModeMenu, PlanBar, StepItems, SubTaskRows, SuggestList, modeLabel, modesFor, suggestionsFor, type Suggestion } from "./Cards";
 import { getSettings, onSettings } from "../commands/settings";
 import { openPanel } from "../shell/panels/index";
@@ -27,23 +28,21 @@ import { showTab } from "../dock/actions";
 import { isFloat } from "../dock/model";
 import { store, useUi, view } from "../state";
 
-/** Längste Aufnahme (Kern `voice::MAX_SECONDS`); danach meldet `RecStatus.full` und die Aufnahme wird erkannt. */
+/** Longest recording (core `voice::MAX_SECONDS`); after it `RecStatus.full` reports and the recording is recognised. */
 const REC_MAX = 60;
-/** Ab so vielen Sekunden Restzeit zeigt die Statuszeile den Zeitlimit-Hinweis. */
+/** From this many seconds left the status line shows the time limit note. */
 const REC_WARN = 10;
-/** Kürzer als so viele Millisekunden gedrückt = Klick (Dauer-Aufnahme), länger = Halten. */
-const HOLD_MS = 350;
 
 const chatRef: { input: HTMLTextAreaElement | null } = { input: null };
 
-/** Strg+L: Fokus in die Eingabe der KI, wo immer der Reiter „KI“ steht (eingeklappt, anderer Reiter vorne, gelöst). */
+/** Ctrl+L: focus the AI input wherever the "KI" tab is (collapsed, another tab in front, detached). */
 export function focusChat() {
   const z = showTab("chat", { focus: true });
-  // gelöst fokussiert das Fenster der KI seine Eingabe selbst; sonst nach dem Aufklappen und Zeichnen
+  // detached, the AI window focuses its input itself; otherwise after expanding and drawing
   if (z && !isFloat(z)) requestAnimationFrame(focusChatInput);
 }
 
-/** Eingabe der KI in diesem Fenster fokussieren. */
+/** Focuses the AI input in this window. */
 export function focusChatInput() {
   chatRef.input?.focus();
 }
@@ -56,8 +55,8 @@ function money(s: AiSession): string {
   return `${tok}, ca. ${s.cost.toFixed(2)} $`;
 }
 
-/** Nur das Modell aus „Anbieter / Modell“ (ältere Aufträge: „Anbieter · Modell“). */
-/** Modell kurz: ohne Anbieter, Claude-Kennungen als Name mit Version («claude-haiku-5-5» → «Haiku 5.5»). */
+/** Only the model of "provider / model" (older tasks: "provider · model"). */
+/** Short model name: without provider, Claude ids as name with version («claude-haiku-5-5» → «Haiku 5.5»). */
 function shortModel(label: string): string {
   const i = Math.max(label.lastIndexOf(" / "), label.lastIndexOf(" · "));
   const id = i >= 0 ? label.slice(i + 3) : label;
@@ -104,7 +103,7 @@ function AgentMenu({ agents, cur, onPick }: { agents: AiAgent[]; cur: AiAgent | 
   );
 }
 
-/** Menü am Modellnamen: Modell, Denkstufe und Internet für diese Sitzung; unten die Spracheinstellung. */
+/** Menu at the model name: model, effort and internet for this session; the voice setting below. */
 function OptionsMenu({ opts, onChoice, onVoice, onClose }: { opts: ChatOptions; onChoice: (p: Partial<ChatChoice>) => void; onVoice: () => void; onClose: () => void }) {
   const locked = opts.working;
   const c = opts.choice;
@@ -154,13 +153,13 @@ function OptionsMenu({ opts, onChoice, onVoice, onClose }: { opts: ChatOptions; 
   );
 }
 
-/** Strg+Umschalt+A: Liste der Aufträge ein- und ausblenden. */
+/** Ctrl+Shift+A: shows or hides the task list. */
 export function toggleTaskList() {
   showTab("chat");
   store.set({ aiList: !store.get().aiList });
 }
 
-/** Text, mit dem „Fortsetzen“ einen unterbrochenen Auftrag weiterlaufen lässt. */
+/** Text with which "Fortsetzen" lets an interrupted task go on. */
 const RESUME = "Bitte mach dort weiter, wo du aufgehört hast.";
 
 export function ChatPanel() {
@@ -174,7 +173,7 @@ export function ChatPanel() {
   const [answerHint, setAnswerHint] = useState("");
   const [allowAuto, setAllowAuto] = useState(() => getSettings()?.tasks?.allow_auto ?? true);
   useEffect(() => onSettings(() => setAllowAuto(getSettings()?.tasks?.allow_auto ?? true)), []);
-  // gezählt wie Menüband und Eigenschaften (Einheiten: ein Gerät mit seinen Texten ist ein Objekt)
+  // counted like the ribbon and the properties (units: a device with its texts is one object)
   const selCount = useUi((s) => (s.selection > 0 ? s.selectionUnits || s.selection : 0));
   const pages = useUi((s) => s.pages);
   const page = useUi((s) => s.page);
@@ -189,7 +188,7 @@ export function ChatPanel() {
   const [level, setLevel] = useState(0);
   const [secs, setSecs] = useState(0);
   const [note, setNote] = useState("");
-  // Sprachmodus: Wolke an Stelle des Verlaufs, Antworten werden immer gesprochen
+  // voice mode: the cloud instead of the history, answers are always spoken
   const [voiceView, setVoiceViewState] = useState(false);
   const voiceViewRef = useRef(false);
   const setVoiceView = (v: boolean) => {
@@ -197,7 +196,7 @@ export function ChatPanel() {
     setVoiceViewState(v);
   };
   const [heard, setHeard] = useState("");
-  // Echtzeit-Gespräch mit kloxy (OpenAI Realtime): Zustand und was sie gerade sagt
+  // realtime conversation with kloxy (OpenAI Realtime): state and what she is saying
   const talk = useRef<Talk | null>(null);
   const [talkState, setTalkStateRaw] = useState<TalkState | null>(null);
   const talkStateRef = useRef<TalkState | null>(null);
@@ -216,7 +215,7 @@ export function ChatPanel() {
   const sending = useRef(false);
   const phaseRef = useRef<"idle" | "recording" | "recognizing">("idle");
   const holdRef = useRef(false);
-  // „Dauer“: Aufnahme läuft ohne Halten bis zum nächsten Klick
+  // latched: the recording runs without holding until the next click
   const latch = useRef(false);
   const ignoreUp = useRef(false);
   const downAt = useRef(0);
@@ -234,8 +233,8 @@ export function ChatPanel() {
   }, []);
   const agent = ai?.agents.find((a) => a.id === agentId) ?? ai?.agents[0];
   const session: ChatSession | undefined = taskId === null ? undefined : ai?.sessions.find((s) => s.id === taskId);
-  // Welcher Auftrag gezeigt wird: ohne Wahl der letzte des Agenten (legt einen an, falls es keinen gibt); ein gewählter, der
-  // noch nicht geladen ist, wird geladen; einer aus einem anderen Schema (nach Schema-Wechsel) gilt nicht mehr.
+  // Which task is shown: without a choice the agent's last one (creates one if there is none); a chosen one that
+  // is not loaded yet is loaded; one from another schematic (after switching schematics) no longer counts.
   const inList = !!session && (session.msgs.length === 0 || !!ai?.tasks.some((t) => t.id === session.id));
   useEffect(() => {
     if (!ai || !agent) return;
@@ -254,7 +253,7 @@ export function ChatPanel() {
         });
     }
   }, [!!ai, agent?.id, taskId, !!session, inList]);
-  // nach unten scrollen, wenn Neues kommt
+  // scroll down when something new comes
   const live = session?.live.length ?? 0;
   useEffect(() => {
     const el = list.current;
@@ -265,7 +264,7 @@ export function ChatPanel() {
   const proposal = ai?.proposal && session && ai.proposal.session === session.id ? ai.proposal : null;
   const files = session?.files ?? [];
 
-  // Optionen der Sitzung (Modell, Internet, Anhänge erlaubt?) neu holen, wenn sich etwas Wesentliches ändert
+  // fetch the session options again (model, internet, attachments allowed?) when something essential changes
   const loadOpts = useCallback(() => {
     if (!session) return Promise.resolve();
     return chat.options(session.id).then(setOpts).catch(() => setOpts(null));
@@ -288,7 +287,7 @@ export function ChatPanel() {
       if (override === undefined) setText("");
       return;
     }
-    // Doppel-Enter: bis der Kern den Auftrag angenommen hat, gilt nur der erste
+    // double Enter: until the core has taken the task, only the first counts
     sending.current = true;
     setErr("");
     stopSpeaking();
@@ -298,14 +297,14 @@ export function ChatPanel() {
       await core.aiSend(session.id, t, page);
     } catch (e) {
       setErr(String(e));
-      // der lange Auftrag bleibt erhalten (Anhänge liegen bis zur Annahme in der Sitzung und bleiben stehen)
+      // the long task stays (attachments sit in the session until it is taken and stay)
       if (raw !== null) setText((now) => (now.trim() ? now : raw));
     } finally {
       sending.current = false;
     }
     void syncAi();
   };
-  /** „/“-Befehle; `true` = erledigt (nicht an die KI). */
+  /** "/" commands; `true` = done (not sent to the AI). */
   const slash = async (t: string): Promise<boolean> => {
     if (!session || !agent) return false;
     const cmd = t.toLowerCase();
@@ -340,7 +339,7 @@ export function ChatPanel() {
     }
     void syncAi();
   };
-  // das Prüf-Tor sperrte das Übernehmen: dann „Trotzdem übernehmen“ (der Nutzer entscheidet)
+  // the check gate blocked accepting: then "Trotzdem übernehmen" (the user decides)
   const [blocked, setBlocked] = useState<number | null>(null);
   const decide = async (accept: boolean, force = false) => {
     setErr("");
@@ -350,7 +349,7 @@ export function ChatPanel() {
     } catch (e) {
       const m = String(e);
       setErr(m);
-      // im Sprachmodus ist der Verlauf verdeckt: die Meldung in der Statuszeile
+      // in voice mode the history is hidden: the message goes into the status line
       if (voiceViewRef.current) setNote(m);
       if (accept && m.includes("gesperrt")) setBlocked(ai?.proposal?.session ?? null);
     }
@@ -358,7 +357,7 @@ export function ChatPanel() {
   };
 
   const modes: AiMode[] = modesFor(!!agent?.draw, allowAuto);
-  /** ein Unterauftrag: Verlauf lesen, schreiben geht an seinen Auftraggeber */
+  /** a subtask: read its history, writing goes to the task that started it */
   const isChild = session?.parent != null;
   const openTask = (id: number) => {
     const t = ai?.tasks.find((x) => x.id === id);
@@ -371,7 +370,7 @@ export function ChatPanel() {
     if (!sugg) return;
     const next = text.slice(0, sugg.from) + x.insert + text.slice(caret);
     setSugg(null);
-    // ein „/“-Befehl wird gleich ausgeführt
+    // a "/" command runs at once
     if (x.insert.startsWith("/")) {
       setText("");
       void slash(x.insert);
@@ -385,7 +384,7 @@ export function ChatPanel() {
     });
   };
 
-  /** „+“: neuer Auftrag für den gewählten Agenten; der bisherige bleibt in der Liste. */
+  /** "+": new task for the chosen agent; the previous one stays in the list. */
   const newTask = async () => {
     if (!agent) return;
     setErr("");
@@ -410,7 +409,7 @@ export function ChatPanel() {
     void syncAi();
   };
 
-  // ------------------------------------------------------------ Anhänge
+  // ------------------------------------------------------------ Attachments
 
   const attachPaths = async (paths: string[]) => {
     if (!session || paths.length === 0) return;
@@ -451,7 +450,7 @@ export function ChatPanel() {
     if (!session) return;
     void chat.detach(session.id, i).catch((e) => setErr(String(e))).finally(() => void syncAi());
   };
-  // Dateien ins Fenster gezogen (Tauri liefert die Pfade); die neueste Fassung von `attachPaths` über eine Referenz
+  // files dragged into the window (Tauri gives the paths); the latest `attachPaths` through a ref
   const attachRef = useRef(attachPaths);
   attachRef.current = attachPaths;
   const canAttach = !!opts?.attachments;
@@ -464,7 +463,7 @@ export function ChatPanel() {
       void getCurrentWebview()
         .onDragDropEvent((ev) => {
           const p = ev.payload;
-          // nur über dem Chat-Bereich und ohne offenes Fenster (Dialog, Panel); sonst gehört die Ablage dem Fenster dahinter
+          // only over the chat area and without an open window (dialog, panel); otherwise the drop belongs to the window behind
           const over = () => {
             const r = root.current?.getBoundingClientRect();
             if (!r || !("position" in p)) return false;
@@ -485,7 +484,7 @@ export function ChatPanel() {
         .then((u) => (dead ? u() : (un = u)))
         .catch(() => undefined);
     } catch {
-      // ohne Tauri (Vorschau im Browser) gibt es kein Ziehen von Dateien
+      // without Tauri (preview in the browser) there is no dragging of files
     }
     return () => {
       dead = true;
@@ -493,7 +492,7 @@ export function ChatPanel() {
     };
   }, []);
 
-  // ------------------------------------------------------------ Wahl für die Sitzung
+  // ------------------------------------------------------------ Choice for the session
 
   const choose = async (p: Partial<ChatChoice>) => {
     if (!session || !opts) return;
@@ -520,34 +519,25 @@ export function ChatPanel() {
 
   // ------------------------------------------------------------ Sprache
 
-  // Werte des letzten Zeichnens: das Ende der Aufnahme läuft aus einem Zeitgeber und sähe sonst einen alten Stand
+  // values of the last render: the end of a recording runs from a timer and would otherwise see an old state
   const fresh = useRef({ vinfo, session, working, proposal, send, decide });
   fresh.current = { vinfo, session, working, proposal, send, decide };
-  // Gespräch: Ende des Satzes an der Sprechpause erkennen (Grundrauschen läuft mit), Esc unterdrückt das Weiterhören
-  const vad = useRef({ noise: 0.15, voiced: 0, last: 0, start: 0 });
+  // conversation: detect the end of a sentence at the speech pause (the noise floor follows), Esc stops listening again
+  const vad = useRef(vadStart(0));
   const hush = useRef(false);
   const starting = useRef(false);
   const deliver = (t: string) => {
     setHeard(t);
     const { vinfo, session, working, proposal, send, decide } = fresh.current;
-    if (vinfo?.config.conversation && session) {
-      // offener Vorschlag per Stimme: „übernehmen“ / „verwerfen“
-      const w = t.toLowerCase().replace(/[.!?,]/g, "").trim();
-      if (proposal && /^(ja |ok |okay )?(übernehmen|übernimm|übernimm ihn|annehmen)( bitte)?$/.test(w)) return void decide(true);
-      if (proposal && /^(nein )?(verwerfen|verwirf|verwirf ihn|ablehnen)( bitte)?$/.test(w)) return void decide(false);
-      void send(t);
-      return;
-    }
-    if (vinfo?.config.auto_send && session && !working) {
-      void send(t);
-    } else {
-      // diktiert: der Text gehört ins Eingabefeld, also zurück zum Verlauf
-      setVoiceView(false);
-      setText((old) => (old.trim() ? `${old.trimEnd()} ${t}` : t));
-      area.current?.focus();
-    }
+    const route = routeHeard(t, { conversation: !!vinfo?.config.conversation, autoSend: !!vinfo?.config.auto_send, session: !!session, working, proposal: !!proposal });
+    if (route === "accept" || route === "discard") return void decide(route === "accept");
+    if (route === "send") return void send(t);
+    // dictated: the text belongs in the input field, so back to the history
+    setVoiceView(false);
+    setText((old) => appendDictation(old, t));
+    area.current?.focus();
   };
-  /** Sprachmodus spricht mit der Zentrale kloxy: ihren Gesprächsauftrag zeigen. */
+  /** Voice mode talks to the dispatcher kloxy: show its conversation task. */
   const toDispatcher = async () => {
     const d = store.get().ai?.agents.find((a) => a.dispatch);
     if (!d) return;
@@ -556,10 +546,10 @@ export function ChatPanel() {
       store.set({ agent: d.id, aiTask: id, aiList: false });
       void syncAi();
     } catch {
-      // ohne Zentrale bleibt der gewählte Auftrag
+      // without a dispatcher the chosen task stays
     }
   };
-  /** Echtzeit möglich: Sprache an, Gespräch (nicht Diktat), OpenAI-Zugang. */
+  /** Realtime possible: voice on, conversation (not dictation), OpenAI access. */
   const realtimeOn = () => {
     const v = fresh.current.vinfo;
     return !!v && v.config.enabled && v.config.conversation && v.realtime_ready;
@@ -632,7 +622,7 @@ export function ChatPanel() {
     if (msg) setNote(msg);
   };
   const pressMic = async () => {
-    // Echtzeit: F8 oder Mikrofon öffnet das Gespräch, ein zweites Mal schliesst es
+    // realtime: F8 or the microphone opens the conversation, a second time closes it
     if (realtimeOn()) {
       if (talk.current) {
         closeTalk();
@@ -645,7 +635,7 @@ export function ChatPanel() {
       setVoiceDlg(true);
       return;
     }
-    // Gespräch über die Kette: auch hier redet der Nutzer mit kloxy
+    // conversation through the chain: here too the user talks to kloxy
     if (vinfo?.config.conversation && !voiceViewRef.current) void toDispatcher();
     holdRef.current = true;
     hush.current = false;
@@ -669,8 +659,8 @@ export function ChatPanel() {
     setSecs(0);
     setHeard("");
     setVoiceView(true);
-    vad.current = { noise: 0.15, voiced: 0, last: performance.now(), start: performance.now() };
-    // Pegel alle 50 ms für die Wolke; die Anzeige (Zeit, Balken) nur jedes zweite Mal, damit der Chat ruhig bleibt
+    vad.current = vadStart(performance.now());
+    // level every 50 ms for the cloud; the display (time, bar) only every second time, so the chat stays calm
     let tick = 0;
     timer.current = window.setInterval(() => {
       void voice.status().then((s) => {
@@ -683,27 +673,21 @@ export function ChatPanel() {
         if (s.error) void abortRec(s.error);
         else if (s.full) void endRec(true);
         else if (latch.current && fresh.current.vinfo?.config.conversation) {
-          // freihändig: nach dem Satz eine Pause von 1,1 s beendet die Aufnahme; ohne Sprache nach 12 s still zurück
-          const v = vad.current;
-          const now = performance.now();
-          if (s.level < v.noise + 0.12) v.noise = v.noise * 0.96 + s.level * 0.04;
-          if (s.level > Math.max(0.3, v.noise + 0.2)) {
-            v.voiced += 50;
-            v.last = now;
-          }
-          if (v.voiced >= 300 && now - v.last > 1100) void endRec();
-          else if (v.voiced < 300 && now - v.start > 12000) void abortRec("");
+          // hands-free: a pause after the sentence ends the recording; without speech it stops quietly
+          const verdict = vadStep(vad.current, s.level, performance.now());
+          if (verdict === "end") void endRec();
+          else if (verdict === "abort") void abortRec("");
         }
       });
-    }, 50);
-    // schon wieder losgelassen, bevor das Mikrofon offen war: sofort beenden (meldet „zu kurz“)
+    }, VAD_TICK);
+    // released before the microphone was open: end at once (reports "too short")
     if (!holdRef.current) void endRec();
   };
   const releaseMic = () => {
     holdRef.current = false;
     void endRec();
   };
-  // Knopf: gedrückt halten = sprechen bis zum Loslassen; kurzer Klick = „Dauer“: die Aufnahme läuft bis zum nächsten Klick
+  // button: hold = speak until release; short click = latched: the recording runs until the next click
   const micDown = (e: React.PointerEvent<HTMLButtonElement>) => {
     if (e.button !== 0) return;
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -720,14 +704,13 @@ export function ChatPanel() {
       ignoreUp.current = false;
       return;
     }
-    if (Date.now() - downAt.current < HOLD_MS && (holdRef.current || phaseRef.current === "recording") && !latch.current) {
+    const r = micRelease(Date.now() - downAt.current, holdRef.current || phaseRef.current === "recording", latch.current);
+    if (r === "latch") {
       latch.current = true;
       setLatched(true);
-      return;
-    }
-    if (!latch.current) releaseMic();
+    } else if (r === "release") releaseMic();
   };
-  // Zuhören ohne Halten (Klick, oder im Gespräch von selbst nach der Antwort)
+  // listen without holding (click, or in conversation by itself after the answer)
   const listen = () =>
     void pressMic().then(() => {
       if (phaseRef.current === "recording") {
@@ -737,10 +720,10 @@ export function ChatPanel() {
     });
   const listenRef = useRef(listen);
   listenRef.current = listen;
-  // Klick auf die Wolke: sprechen, fertig gesprochen, oder die Stimme unterbrechen (im Gespräch hört er danach zu)
+  // click on the cloud: speak, done speaking, or interrupt the voice (in conversation it listens afterwards)
   const toggleTalk = () => {
     if (talk.current) {
-      // Echtzeit hört immer zu: Klick fällt ihr nur ins Wort
+      // realtime always listens: a click only interrupts her
       if (talkStateRef.current === "speak" || talkStateRef.current === "think") talk.current.interrupt();
       return;
     }
@@ -749,7 +732,7 @@ export function ChatPanel() {
     if (phaseRef.current !== "idle") return;
     listen();
   };
-  // F8 gedrückt halten = sprechen; Esc bricht Aufnahme und Ausgabe ab, danach schliesst er den Sprachmodus
+  // hold F8 = speak; Esc stops recording and output, after that it closes voice mode
   const micApi = useRef({ pressMic, releaseMic, abortRec, closeTalk });
   micApi.current = { pressMic, releaseMic, abortRec, closeTalk };
   useEffect(() => {
@@ -796,24 +779,24 @@ export function ChatPanel() {
       talk.current = null;
     };
   }, []);
-  // Meldungen der Zentrale (Auftrag fertig, braucht dich) ins Echtzeit-Gespräch: kloxy sagt es von selbst
+  // reports of the dispatcher (task done, needs you) go into the realtime conversation: kloxy says it by herself
   const notes = ai?.voice_notes;
   useEffect(() => {
     if (notes?.length) for (const n of notes) talk.current?.note(n);
   }, [notes]);
-  // Hinweise der Sprache verschwinden von selbst
+  // voice notes disappear by themselves
   useEffect(() => {
     if (!note) return;
     const t = window.setTimeout(() => setNote(""), 12000);
     return () => window.clearTimeout(t);
   }, [note]);
-  // Antwort vorlesen, wenn der Agent fertig ist (nur bei eingeschalteter Einstellung)
+  // read the answer aloud when the agent is done (only with the setting on)
   const wasWorking = useRef(false);
   useEffect(() => {
     if (wasWorking.current && !working && session && !talk.current && (vinfo?.config.speak_replies || voiceViewRef.current)) {
       const last = [...session.msgs].reverse().find((m) => m.who === "agent" && m.text.trim());
       const spoken = last ? speak(last.text).then((n) => void (n && setNote(n))) : Promise.resolve();
-      // Gespräch: nach der Antwort von selbst wieder zuhören (nicht nach Esc, nicht wenn der Sprachmodus zu ist)
+      // conversation: listen again by itself after the answer (not after Esc, not when voice mode is closed)
       if (voiceViewRef.current && vinfo?.config.conversation) {
         void spoken.then(() =>
           window.setTimeout(() => {
@@ -846,7 +829,7 @@ export function ChatPanel() {
   const TALK_WORD: Record<TalkState, string> = { connecting: "Verbindet", listen: "Hört zu", hear: "Hört zu", think: "Denkt nach", speak: "Spricht" };
   const orbMode: OrbMode = talkState ? TALK_MODE[talkState] : phase === "recording" ? "listen" : phase === "recognizing" || working ? "think" : speaking ? "speak" : "idle";
   const orbWord = talkState ? TALK_WORD[talkState] : phase === "recognizing" ? "Versteht" : undefined;
-  // im Sprachmodus: was auf dich wartet, mit einem Klick erledigt (Vorschlag irgendeines Auftrags, Rückfragen, Pläne)
+  // in voice mode: what waits for you, done in one click (proposal of any task, questions, plans)
   const prop = ai?.proposal ?? null;
   const waitingTasks = (ai?.tasks ?? []).filter((t) => t.parent == null && needsYou(t) && t.id !== prop?.session).slice(0, 3);
   const pending =
@@ -1124,14 +1107,14 @@ export function ChatPanel() {
               }
             }
             if (e.key === "Tab" && e.shiftKey && session && modes.length > 1) {
-              // Umschalt+Tab: nächster Modus (wie Claude Code)
+              // Shift+Tab: next mode (like Claude Code)
               e.preventDefault();
               void setMode(modes[(modes.indexOf(session.mode) + 1) % modes.length]);
             } else if (e.key === "Enter" && !e.shiftKey) {
               e.preventDefault();
               void send();
             } else if (e.key === "Escape") {
-              // Esc hält einen arbeitenden Agenten an; sonst verlässt er das Feld
+              // Esc stops a working agent; otherwise it leaves the field
               if (working && session) {
                 e.preventDefault();
                 e.stopPropagation();

@@ -1,7 +1,7 @@
-// Blattansicht: alle Blätter untereinander (fliessend), Kamera nur hier (kein Rundlauf zum Kern),
-// Bild-Zwischenspeicher je Blatt und Stand, darüber eine Overlay-Ebene für Hover, Auswahl und Ziehen.
-// Die Klasse hält Zustand und Kamera; Zeichnen, Eingabe, Simulation und Zwischenspeicher stehen in den Nachbardateien
-// (overlay.ts, overlayLayers.ts, pointer.ts, simLayer.ts, pageCache.ts). Andere Teile der Oberfläche importieren über `index.ts`.
+// Sheet view: all pages one below the other (flowing), the camera only here (no round trip to the core),
+// image cache per page and revision, above it an overlay layer for hover, selection and dragging.
+// The class holds state and camera; drawing, input, simulation and cache are in the neighbouring files
+// (overlay.ts, overlayLayers.ts, pointer.ts, simLayer.ts, pageCache.ts). Other parts of the UI import through `index.ts`.
 
 import { core, type AiPointer, type DragOut, type InputEv, type InputOut, type LineMark, type PageInfo, type PlacePlan } from "../ipc";
 import type { Goto } from "../ipc_edit";
@@ -22,9 +22,11 @@ import { renderPage, type Look } from "./render";
 import { LEITWARTE, lookOf, resolveSheetTheme, type SheetPalette, type SheetTheme } from "./sheetTheme";
 import { SimLayer } from "./simLayer";
 import { readUiFont } from "./theme";
-import { GAP, LABEL_H, MARGIN, pushCapped, type Anchor, type Loaded, type Metrics, type Slot } from "./types";
+import { enqueue } from "./inputQueue";
+import { LABEL_H, MARGIN, anchorScroll, contentHeight, contentWidth, maxScroll, nearestSlot, sheetAt, slots } from "./pageLayout";
+import { pushCapped, type Anchor, type Loaded, type Metrics, type Slot } from "./types";
 
-/** Antwortet der Kern so lange nicht auf eine Bewegung, kommt der Windows-Zeiger zurück (ms) */
+/** If the core does not answer a move for this long, the Windows pointer comes back (ms) */
 const STALE_MS = 250;
 
 export { cloudPath } from "./cloud";
@@ -49,42 +51,42 @@ export class SheetController {
   }
   dirty = true;
   overDirty = true;
-  /** höchstens so viele Blätter pro Bild neu rendern, damit Scrollen flüssig bleibt */
+  /** render at most this many pages per frame, so scrolling stays smooth */
   rendersPerFrame = 1;
-  /** fehlende Blätter selbst laden (im Messlauf aus, bis er die Blätter geholt hat) */
+  /** load missing pages itself (off in a measuring run until it has fetched the pages) */
   autoLoad = true;
   hover = new Set<number>();
-  /** Blenden von Hover und Auswahl (Fortschritt je Objekt); gezeichnet in overlay.ts */
+  /** fades of hover and selection (progress per object); drawn in overlay.ts */
   hoverFade = new FadeSet<number>(80);
   selFade = new FadeSet<number>(100);
   fadeHoverPage = -1;
   fadeSelPage = -1;
-  /** Zeitgeber der Überblendungen im Overlay */
+  /** timer of the fades in the overlay */
   fx = new Clock();
-  /** Fang-Marke, wie sie gerade gezeichnet wird: immer am Fangpunkt `snapPt`, ohne Gleiten (nur zum Messen und Prüfen) */
+  /** snap mark as it is drawn now: always at the snap point `snapPt`, without gliding (only for measuring and checks) */
   snapShown: { page: number; x: number; y: number } | null = null;
-  /** Deckkraft der Beschriftungen am Zeiger (0 in schneller Bewegung) */
+  /** opacity of the labels at the pointer (0 in fast movement) */
   labelA = 0;
-  /** Zeiger: letzter Ort im Blatt, Geschwindigkeit (px/ms), Zeit der letzten Bewegung */
+  /** pointer: last spot on the page, speed (px/ms), time of the last move */
   ptr: { page: number; x: number; y: number } | null = null;
   ptrSpeed = 0;
   ptrT = 0;
   ptrPx: { x: number; y: number; t: number } | null = null;
-  /** Zeiger steht über der Ansicht */
+  /** the pointer is over the view */
   inside = false;
-  /** Zeit des letzten Radereignisses (Rasten kommen vereinzelt, ein Touchpad streamt dicht) */
+  /** time of the last wheel event (notches come one by one, a touchpad streams densely) */
   wheelT = 0;
-  /** Verschieben mit der mittleren Taste läuft: Zeiger, letzter Ort, vorheriger Mauszeiger und die letzten Proben für das Auslaufen */
+  /** panning with the middle button runs: pointer, last spot, previous cursor and the last samples for coasting */
   pan: { id: number; x: number; y: number; cursor: string; s: { t: number; x: number; y: number }[] } | null = null;
   get panning() {
     return !!this.pan;
   }
   private settleTimer = 0;
-  /** Kamera: Ziele und Schritt je Bild (camera.ts) */
+  /** camera: targets and step per frame (camera.ts) */
   cam = new CameraMotion();
   /** Entwickler-Anzeige (Strg+Umschalt+F9) */
   perf = new PerfMeter();
-  /** Zeit der letzten Zoom-Änderung durch eine Geste; solange sie kurz her ist, bleibt das gestreckte Bild stehen */
+  /** time of the last zoom change by a gesture; while it is recent the stretched image stays */
   zoomT = 0;
   private sharpTimer = 0;
   selection = new Set<number>();
@@ -94,12 +96,12 @@ export class SheetController {
   hiddenKey = "";
   metrics: Metrics = { rtt: [], coreUs: [], overlayMs: [], renderMs: [], frameMs: [] };
   onChange: () => void = () => {};
-  /** aktuelles Blatt (Mitte der Ansicht) hat gewechselt */
+  /** the current page (middle of the view) has changed */
   onPage: (num: number) => void = () => {};
   onPointer: (p: { page: number; x: number; y: number } | null) => void = () => {};
   private ptrOut: { page: number; x: number; y: number } | null = null;
   private ptrQueued = false;
-  /** Zeigerort an die Oberfläche melden, höchstens einmal je Bild (die Statusleiste muss nicht jede Bewegung neu zeichnen). */
+  /** Reports the pointer spot to the UI, at most once per frame (the status bar need not redraw on every move). */
   reportPointer(p: { page: number; x: number; y: number } | null) {
     this.ptr = p;
     this.ptrOut = p;
@@ -107,44 +109,44 @@ export class SheetController {
     this.kick();
   }
   onSelection: (count: number, page: number) => void = () => {};
-  /** Meldung und Zustand aus dem Kern nach einer Eingabe */
+  /** message and state from the core after an input */
   onKernel: (message: string, flags: InputOut["flags"]) => void = () => {};
-  /** das Schema hat sich durch eine Zeigeraktion geändert */
+  /** the schematic changed through a pointer action */
   onCommitted: () => void = () => {};
-  /** diese Ansicht hat geänderte Blätter selbst neu geladen (Zeigeraktion, Schaltschrank): die anderen Tabs auch */
+  /** this view reloaded changed pages itself (pointer action, cabinet): the other tabs too */
   onRefreshed: (changed: number[], gen: number) => void = () => {};
   /** Blatt-Tab: zeigt jetzt dieses Blatt (Sprung, Bild ab) */
   onOnly: (num: number) => void = () => {};
-  /** alle Blätter des Projekts; ein Blatt-Tab zeigt davon nur `only` */
+  /** all pages of the project; a page tab shows only `only` of them */
   catalog: PageInfo[] = [];
   only: number | null = null;
   onAskText: () => void = () => {};
-  /** Klick auf ein Feld des Schriftfelds: den Dialog öffnen (Befehl vom Kern) */
+  /** click on a field of the title block: open the dialog (command from the core) */
   onOpenCommand: (id: string) => void = () => {};
-  /** Klick auf ein änderbares Feld des Schriftfelds: Eingabefeld darüber öffnen */
+  /** click on an editable field of the title block: open an input field over it */
   onEditField: (f: NonNullable<InputOut["edit_field"]>, page: number) => void = () => {};
-  /** Feld des Schriftfelds unter dem Zeiger */
+  /** field of the title block under the pointer */
   formField: InputOut["field"] = null;
   onEditText: (idx: number, text: string) => void = () => {};
-  /** Doppelklick oder Strg+Klick auf einen Verweis: der Kern bittet um einen Sprung */
+  /** double click or Ctrl+click on a reference: the core asks for a jump */
   onGoto: (g: Goto) => void = () => {};
-  /** Rahmen, der nach einem Sprung kurz aufleuchtet (Blatt, Rahmen, Startzeit) */
+  /** frame that lights up briefly after a jump (page, frame, start time) */
   flash: { page: number; rect: [number, number, number, number]; t0: number; born: number } | null = null;
-  /** markierte Anschlüsse der Mehrfachleitung */
+  /** marked pins of the multi-wire */
   marks: [number, number][] = [];
   tracks: [number, number, number, number][] = [];
-  /** Hilfslinien des Kerns beim Setzen und Verschieben von Geräten */
+  /** guide lines of the core when placing and moving devices */
   guides: [number, number, number, number][] = [];
   /** Raster zeigen (F7) */
   showGrid = false;
-  // ---------- Darstellung nach den Einstellungen ----------
-  /** Form des Rasters: Punkte, Kreuze oder Linien */
+  // ---------- Look from the settings ----------
+  /** shape of the grid: dots, crosses or lines */
   gridStyle: GridStyle = "punkte";
-  /** Rasterweite der Einstellungen in Punkten; 0 = die des Blatts */
+  /** grid step of the settings in points; 0 = the page's */
   gridStep = 0;
-  /** Spalten des Formulars als Hilfslinien */
+  /** columns of the form as guide lines */
   showPaths = false;
-  /** Mausrad geht blattweise (Einstellung „Seite“) statt fliessend */
+  /** the wheel goes page by page (setting "Seite") instead of flowing */
   pageScroll = false;
   pageWheel = { acc: 0, t: 0 };
   pinsAlways = false;
@@ -164,9 +166,9 @@ export class SheetController {
     this.overDirty = true;
     this.kick();
   }
-  /** Rechtsklick im Auswahl-Werkzeug: der Kern hat gewählt und liefert das Menü; die Oberfläche zeigt es am Zeiger. */
+  /** Right click in the select tool: the core has selected and gives the menu; the UI shows it at the pointer. */
   onContext: (menu: ContextMenu, at: { x: number; y: number }) => void = () => {};
-  /** Maus-Seitentasten: Zurück (true) und Vor (false) im Verlauf */
+  /** mouse side buttons: back (true) and forward (false) in the history */
   onNavButton: (back: boolean) => void = () => {};
   setShowGrid(on: boolean) {
     if (on === this.showGrid) return;
@@ -175,16 +177,16 @@ export class SheetController {
     this.kick();
   }
   // ---------- Schema einschalten, Revisionsmarken, Bereich ----------
-  /** Schema eingeschaltet (Färbung der Blätter, Klicks bedienen Geräte); der Zustand liegt in `SimLayer` */
+  /** simulation on (colouring of the pages, clicks operate devices); the state is in `SimLayer` */
   sim = new SimLayer();
-  /** Klick bei eingeschaltetem Schema: Blatt, Blattpunkt, Toleranz, Alt (Kontakt erzwingen) */
+  /** click with the simulation on: page, page point, tolerance, Alt (force the contact) */
   onSimClick: (page: number, x: number, y: number, tol: number, force: boolean) => void = () => {};
-  /** Änderungen der Revision als Farbmarken (nach Blatt) */
+  /** changes of the revision as colour marks (per page) */
   revMarks = new Map<number, RevMark[]>();
-  /** Bereich, den „Bereich prüfen“ betrachtet */
+  /** area that "Bereich prüfen" looks at */
   areaBox: { page: number; rect: [number, number, number, number] } | null = null;
 
-  /** Färbung der Blätter setzen (`null` oder ausgeschaltet: keine). */
+  /** Sets the colouring of the pages (`null` or off: none). */
   setSim(v: SimView | null) {
     this.sim.set(v);
     this.overDirty = true;
@@ -209,67 +211,67 @@ export class SheetController {
     this.kick();
   }
 
-  /** Autoconnect: vorgeschlagene Leitungen auf `autoPage` (Enter zieht sie). */
+  /** autoconnect: proposed wires on `autoPage` (Enter draws them). */
   autoLinks: [number, number, number, number][] = [];
   autoPage = -1;
-  /** Griffe der gewählten Leitungen */
+  /** grips of the selected wires */
   handles: [[number, number], number][] = [];
-  /** Anhaltspunkte der gewählten Geräte (Anschlüsse, Rahmenecken) und der Griff unter dem Zeiger, vom Kern */
+  /** anchor points of the selected devices (pins, frame corners) and the grip under the pointer, from the core */
   grips: [[number, number], number][] = [];
   gripHover: [number, number] | null = null;
-  /** Reihe: Schritt und Anzahl der Kopien */
+  /** array: step and number of copies */
   arrayPlan: [[number, number], number] | null = null;
-  /** Hinweis neben dem Fangpunkt: Länge und Winkel der Leitung */
+  /** note beside the snap point: length and angle of the wire */
   hint = "";
-  /** die Vorschau reicht über die Seite hinaus (vom Kern): rot, Sperrzeiger, ein Klick würde abgelehnt */
+  /** the preview reaches beyond the page (from the core): red, lock cursor, a click would be rejected */
   offSheet = false;
-  /** Marken der Leitungsvorschau (Anfang, Verbindungspunkt, Ende am Anschluss, Kreuzung) auf `overlayPage` */
+  /** marks of the wire preview (start, junction, end at a pin, crossing) on `overlayPage` */
   lineMarks: LineMark[] = [];
-  /** Hover im Auswahl-Werkzeug: Enden der Leitung und Anschlüsse des Geräts (offen oder belegt) und eine Zeile Auskunft */
+  /** hover in the select tool: ends of the wire and pins of the device (open or connected) and a line of info */
   hoverMarks: LineMark[] = [];
   hoverText = "";
-  /** aktuelles Werkzeug (für den Zeiger) */
+  /** current tool (for the cursor) */
   tool = "select";
   rubber: InputOut["rubber"] = null;
   preview: [number, number, number, number][] = [];
   snapPt: [number, number] | null = null;
-  /** Art des Fangpunkts, vom Kern gemeldet */
+  /** kind of the snap point, reported by the core */
   snapKind: SnapKind | null = null;
-  /** Zeiger steht über diesem Blatt (-1: über keinem) */
+  /** the pointer is over this page (-1: over none) */
   overPage = -1;
   // ---------- Fadenkreuz ----------
-  /** Fadenkreuz in den Zeichenwerkzeugen: klein, ganz oder aus (Einstellung) */
+  /** crosshair in the drawing tools: small, full or off (setting) */
   crosshair: Crosshair = "klein";
-  /** Fleck aus Rasterpunkten am Fadenkreuz, solange das Raster aus ist (Einstellung) */
+  /** patch of grid dots at the crosshair while the grid is off (setting) */
   localGrid = true;
-  /** Erworbene Spurpunkte (vom Kern, auf `overlayPage`): kleine Kreuze im Bild */
+  /** acquired tracking points (from the core, on `overlayPage`): small crosses in the image */
   acquired: [number, number][] = [];
-  /** Alt gehalten: der Kern fängt nicht, der Zeiger ist frei */
+  /** Alt held: the core does not snap, the pointer is free */
   altDown = false;
   altAttached = false;
-  /** Timer für „Zeiger ruht“ (meldet nach etwa 300 ms einen Spurpunkt zum Erwerben) */
+  /** timer for "pointer rests" (reports a tracking point to acquire after about 300 ms) */
   dwellTimer = 0;
-  /** Zeiger, den das Werkzeug sonst zeigt (Pfeil oder Kreuz); das Fadenkreuz ersetzt ihn über dem Blatt */
+  /** cursor the tool shows otherwise (arrow or cross); the crosshair replaces it over the page */
   private baseCursor = "default";
-  /** Zähler der gesendeten Bewegungen und der letzten beantworteten; Zeit, seit der die älteste Bewegung ohne Antwort ist */
+  /** counters of sent moves and the last answered one; time since the oldest move is without answer */
   moveSeq = 0;
   answeredSeq = 0;
   pendingSince = 0;
   private seqs = new WeakMap<InputEv, number>();
   private staleTimer = 0;
   overlayPage = -1;
-  /** Schattenbild des Symbols, das gesetzt wird (um den Einfügepunkt) */
+  /** ghost image of the symbol being placed (around the insertion point) */
   ghost: Item[] | null = null;
-  /** Symbol-Werkzeug: der Plan des Klicks (Einbinden, Anschlüsse, Kennzeichen) und das Schattenbild mit dem Kennzeichen der Vorschau */
+  /** symbol tool: the plan of the click (connecting, pins, tag) and the ghost image with the tag of the preview */
   placePlan: PlacePlan | null = null;
-  /** Feldabgang: was ein Klick setzte (Gerät, Klemmen), vom Kern */
+  /** field feeder: what a click placed (device, terminals), from the core */
   feederPlan: InputOut["feeder"] = null;
   private ghostFor = "";
   private ghostId = "";
   private ghostTagged: { src: Item[]; tag: string; items: Item[] } | null = null;
-  /** letzter Zeigerort im Fenster (Position des Symbol-Wählers) */
+  /** last pointer spot in the window (position of the symbol picker) */
   lastClient: { x: number; y: number } | null = null;
-  /** Vorlage des Blatts (Beschreibung) und ihre fertig aufgelösten Farben für das Zeichnen */
+  /** page template (description) and its resolved colours for drawing */
   sheetDef: SheetTheme = LEITWARTE;
   private themeOpts: { major: boolean; every: number | null; glow: boolean | null } = { major: true, every: null, glow: null };
   theme: SheetPalette = resolveSheetTheme(LEITWARTE, { ...this.themeOpts, font: readUiFont() });
@@ -280,7 +282,7 @@ export class SheetController {
   private inflight = false;
   private lastFrame = 0;
   private stamps = new WeakMap<InputEv, number>();
-  /** Zeitstempel des Zeigerereignisses, dessen Antwort als Nächstes im Overlay erscheint */
+  /** time stamp of the pointer event whose answer appears next in the overlay */
   pendingStamp = 0;
   private lay: { z: number; sx: number; vw: number; infos: PageInfo[]; slots: Slot[] } | null = null;
 
@@ -293,8 +295,8 @@ export class SheetController {
   }
 
   /**
-   * Vorlage des Blatts setzen (Farben, Raster, Hilfslinien, Auswahl …); zeichnet sofort neu. Ändert sich nur das Hauptraster
-   * oder der Schein, bleiben die Bilder der Blätter im Zwischenspeicher: sie zeigen nur das Blatt, Raster und Schein liegen im Overlay.
+   * Sets the page template (colours, grid, guide lines, selection …); redraws at once. If only the major grid or the glow
+   * changes, the page images stay in the cache: they show only the page, grid and glow are in the overlay.
    */
   setSheetTheme(def: SheetTheme, o: { major?: boolean; every?: number | null; glow?: boolean | null } = {}) {
     const next = { major: o.major ?? true, every: o.every ?? null, glow: o.glow ?? null };
@@ -310,7 +312,7 @@ export class SheetController {
     this.kick();
   }
 
-  /** Blatt in der Mitte der Ansicht */
+  /** Page in the middle of the view */
   currentPage(): number {
     const mid = this.scrollY + this.vh / 2;
     let best = this.pages[0]?.info.num ?? 0;
@@ -320,7 +322,7 @@ export class SheetController {
     return best;
   }
 
-  /** Zum Blatt springen: als kurze Kamerafahrt, mit `smooth = false` sofort. Ein Blatt-Tab wechselt dafür sein Blatt. */
+  /** Jumps to the page: as a short camera move, with `smooth = false` at once. A page tab switches its page for it. */
   scrollToPage(num: number, smooth = true) {
     if (this.only !== null && num !== this.only && this.catalog.some((p) => p.num === num)) {
       this.showOnly(num);
@@ -334,13 +336,13 @@ export class SheetController {
     this.onChange();
   }
 
-  /** Ansicht so verschieben, dass der Blattpunkt `at` in der Mitte liegt (Kamerafahrt); `rect` leuchtet kurz auf. */
+  /** Moves the view so that page point `at` is in the middle (camera move); `rect` lights up briefly. */
   focusOn(page: number, at: [number, number], rect: [number, number, number, number] | null) {
     const s = this.layout().find((q) => q.num === page);
     const p = this.pages.find((q) => q.info.num === page);
     if (!s || !p) return;
     const y = s.top + (p.info.paper[3] - at[1]) * this.zoom - this.vh / 2;
-    // waagerecht nur, wenn der Inhalt breiter ist als die Ansicht
+    // horizontally only when the content is wider than the view
     const x = this.contentWidth() > this.vw ? s.left + this.scrollX + at[0] * this.zoom - this.vw / 2 : this.scrollX;
     this.flyTo(x, y);
     this.flash = rect ? { page, rect, t0: -1, born: performance.now() } : null;
@@ -356,7 +358,7 @@ export class SheetController {
     if (next !== undefined) this.scrollToPage(next);
   }
 
-  /** Alle Blätter des Projekts; ein Blatt-Tab nimmt davon nur sein Blatt. */
+  /** All pages of the project; a page tab takes only its page of them. */
   setPages(pages: PageInfo[]) {
     this.cam.cancel();
     this.catalog = pages;
@@ -367,7 +369,7 @@ export class SheetController {
     this.kick();
   }
 
-  /** Nur dieses Blatt zeigen (Blatt-Tab), ganz eingepasst; `null`: alle Blätter. */
+  /** Shows only this page (page tab), fitted whole; `null`: all pages. */
   showOnly(num: number | null) {
     const changed = num !== this.only;
     this.only = num;
@@ -376,7 +378,7 @@ export class SheetController {
     if (changed && num !== null) this.onOnly(num);
   }
 
-  /** Das ganze Blatt in die Ansicht (Blatt-Tab); ohne Grösse (verborgener Tab) erst beim nächsten `resize`. */
+  /** Fits the whole page into the view (page tab); without a size (hidden tab) only at the next `resize`. */
   fitPage() {
     const p = this.pages[0]?.info.paper;
     if (!p || this.vw <= 0 || this.vh <= 0) {
@@ -390,7 +392,7 @@ export class SheetController {
   private fitPending = false;
 
   resize(w: number, h: number) {
-    // verborgener Tab: Grösse 0 nicht übernehmen, sonst stimmen Zoom und Bilder danach nicht
+    // hidden tab: do not take size 0, otherwise zoom and images are wrong afterwards
     if (w <= 0 || h <= 0) return;
     this.dpr = window.devicePixelRatio || 1;
     this.vw = w;
@@ -410,43 +412,36 @@ export class SheetController {
 
   // ---------- Aufteilung ----------
 
-  /** Breite des Inhalts: das breiteste Blatt mit Rand, mindestens die Ansicht */
+  /** Width of the content: the widest page with margin, at least the view */
   contentWidth(z = this.zoom): number {
-    let w = 0;
-    for (const p of this.pages) w = Math.max(w, p.info.paper[2]);
-    return Math.max(this.vw, w * z + 2 * MARGIN);
+    return contentWidth(this.sheets(), z, this.vw);
   }
 
+  /** The pages as the layout needs them. */
+  private sheets(): PageInfo[] {
+    return this.pages.map((p) => p.info);
+  }
+
+  private paperH = (num: number) => this.pages.find((q) => q.info.num === num)?.info.paper[3] ?? 0;
+
   /**
-   * Lage der Blätter bei Zoom `z` und waagerechter Verschiebung `sx` (Standard: der gezeichnete Stand). Blätter stehen untereinander,
-   * schmalere mittig zum breitesten. Das Ergebnis des gezeichneten Stands wird zwischengemerkt, solange sich nichts ändert.
+   * Slots of the pages at zoom `z` and horizontal scroll `sx` (default: the drawn state). Pages stand one below the other,
+   * narrower ones centred on the widest. The result for the drawn state is cached while nothing changes.
    */
   layout(z = this.zoom, sx = this.scrollX): Slot[] {
     const live = z === this.zoom && sx === this.scrollX;
     const lay = this.lay;
     if (live && lay && lay.z === z && lay.sx === sx && lay.vw === this.vw && lay.infos.length === this.pages.length && lay.infos.every((i, k) => i === this.pages[k].info)) return lay.slots;
-    const out: Slot[] = [];
-    const cw = this.contentWidth(z);
-    let y = MARGIN;
-    for (const p of this.pages) {
-      const [, , pw, ph] = p.info.paper;
-      const w = pw * z;
-      const h = ph * z;
-      out.push({ num: p.info.num, top: y + LABEL_H, left: (cw - w) / 2 - sx, w, h });
-      y += LABEL_H + h + GAP;
-    }
+    const out = slots(this.sheets(), z, sx, this.vw);
     if (live) this.lay = { z, sx, vw: this.vw, infos: this.pages.map((p) => p.info), slots: out };
     return out;
   }
 
   contentHeight(z = this.zoom): number {
-    if (!this.pages.length) return 0;
-    let h = 2 * MARGIN + (this.pages.length - 1) * GAP;
-    for (const p of this.pages) h += LABEL_H + p.info.paper[3] * z;
-    return h;
+    return contentHeight(this.sheets(), z);
   }
 
-  /** Blattbreite einpassen: sofort, mit `smooth` als Kamerafahrt um die Mitte der Ansicht. */
+  /** Fits the page width: at once, with `smooth` as a camera move around the middle of the view. */
   fitWidth(smooth = false) {
     const maxW = Math.max(...this.pages.map((p) => p.info.paper[2]), 1);
     const z = (this.vw - 2 * MARGIN) / maxW;
@@ -458,37 +453,25 @@ export class SheetController {
     return Math.min(8, Math.max(0.1, z));
   }
 
-  /** Bezugspunkt für einen Zoom an der Bildschirmstelle: das Blatt darunter (sonst das nächstgelegene). */
+  /** Anchor for a zoom at a screen spot: the page under it (otherwise the nearest one). */
   anchorAt(ax: number, ay: number): Anchor | null {
     const hit = this.pageAt(ax, ay);
     if (hit) return { num: hit.num, px: hit.x, py: hit.y, ax, ay };
-    let best: Slot | null = null;
-    let bd = Infinity;
-    for (const s of this.layout()) {
-      const top = s.top - this.scrollY;
-      const d = ay < top ? top - ay : ay > top + s.h ? ay - top - s.h : 0;
-      if (d < bd) {
-        bd = d;
-        best = s;
-      }
-    }
+    const best = nearestSlot(this.layout(), this.scrollY, ay);
     const p = best && this.pages.find((q) => q.info.num === best!.num);
     if (!best || !p) return null;
     return { num: best.num, px: (ax - best.left) / this.zoom, py: p.info.paper[3] - (ay - (best.top - this.scrollY)) / this.zoom, ax, ay };
   }
 
-  /** Zoom `z` setzen und die Ansicht so legen, dass der Blattpunkt des Bezugs an seiner Bildschirmstelle bleibt. */
+  /** Sets zoom `z` and places the view so that the anchor's page point stays at its screen spot. */
   private placeAt(z: number, a: Anchor) {
     const slot = this.layout(z, 0).find((q) => q.num === a.num);
     const p = this.pages.find((q) => q.info.num === a.num);
     this.zoom = z;
-    if (slot && p) {
-      this.scrollX = slot.left + a.px * z - a.ax;
-      this.scrollY = slot.top + (p.info.paper[3] - a.py) * z - a.ay;
-    }
+    if (slot && p) ({ x: this.scrollX, y: this.scrollY } = anchorScroll(slot, p.info.paper[3], z, a));
   }
 
-  /** Ein Schritt eines laufenden Zooms (aus camera.ts): Bezugspunkt bleibt fest, das Blatt wird gestreckt statt neu gerastert. */
+  /** One step of a running zoom (from camera.ts): the anchor stays fixed, the page is stretched instead of rasterised again. */
   zoomLive(z: number, a: Anchor, gesture: boolean) {
     this.placeAt(this.clampZoom(z), a);
     this.clampScroll();
@@ -497,7 +480,7 @@ export class SheetController {
     this.overDirty = true;
   }
 
-  /** Das gestreckte Bild bleibt stehen, bis der Zoom kurz ruht; dann wird scharf neu gerastert. */
+  /** The stretched image stays until the zoom rests briefly; then it is rasterised sharp again. */
   private markZoomGesture() {
     this.zoomT = performance.now();
     window.clearTimeout(this.sharpTimer);
@@ -508,7 +491,7 @@ export class SheetController {
     }, SHARP_MS + 12);
   }
 
-  /** Zoom sofort setzen (Prüfstand, Programmstart); der Punkt unter `anchor` (Standard: Mitte) bleibt fest. */
+  /** Sets the zoom at once (test bench, program start); the point under `anchor` (default: middle) stays fixed. */
   setZoom(z: number, anchor?: { x: number; y: number }) {
     this.cam.cancel();
     z = this.clampZoom(z);
@@ -522,7 +505,7 @@ export class SheetController {
     this.onChange();
   }
 
-  /** Rad-Zoom: Ziel = jetziges Ziel mal `factor`, das Bild nähert sich in rund 140 ms; mehrere Rasten summieren sich. */
+  /** Wheel zoom: target = current target times `factor`, the image approaches in about 140 ms; several notches add up. */
   zoomBy(factor: number, anchor?: { x: number; y: number }) {
     const ax = anchor?.x ?? this.vw / 2;
     const ay = anchor?.y ?? this.vh / 2;
@@ -537,7 +520,7 @@ export class SheetController {
     this.kick();
   }
 
-  /** Touchpad-Zwicken und feine Rad-Schritte: direkt, ohne Annäherung (die Geste ist schon fein). */
+  /** Touchpad pinch and fine wheel steps: direct, without approach (the gesture is already fine). */
   pinchZoom(factor: number, anchor: { x: number; y: number }) {
     this.cam.takeOver();
     const a = this.anchorAt(anchor.x, anchor.y);
@@ -548,7 +531,7 @@ export class SheetController {
     this.kick();
   }
 
-  /** Nach direkten Gesten (Touchpad) kurz warten, dann den Zeiger neu melden. */
+  /** After direct gestures (touchpad) wait briefly, then report the pointer again. */
   private settleSoon() {
     window.clearTimeout(this.settleTimer);
     this.settleTimer = window.setTimeout(() => {
@@ -557,7 +540,7 @@ export class SheetController {
     }, 140);
   }
 
-  /** Kamerafahrt zu Zoom `z` um die Mitte der Ansicht (Ganzes Blatt). */
+  /** Camera move to zoom `z` around the middle of the view (whole page). */
   zoomFly(z: number) {
     z = this.clampZoom(z);
     const far = Math.abs(Math.log(z / this.zoom));
@@ -568,7 +551,7 @@ export class SheetController {
     this.kick();
   }
 
-  /** Kamerafahrt zu einer Verschiebung (Blatt springen, Fokus); die Dauer wächst mit der Strecke. */
+  /** Camera move to a scroll position (page jump, focus); the duration grows with the distance. */
   flyTo(x: number, y: number) {
     const H = Math.max(0, this.contentHeight() - this.vh);
     const W = Math.max(0, this.contentWidth() - this.vw);
@@ -579,12 +562,12 @@ export class SheetController {
     if (reducedMotion() || dist < 3) return this.scrollTo(y, x);
     this.cam.takeOver();
     this.cam.scrollAnim = { x0: this.scrollX, y0: this.scrollY, x1: x, y1: y, t0: performance.now(), dur: Math.min(420, 170 + dist * 0.09) };
-    // das Ziel gleich laden, damit es bei der Ankunft nicht weiss ist (die Blätter dazwischen laden erst nach der Fahrt)
+    // load the target right away, so it is not white on arrival (the pages in between load only after the move)
     if (this.autoLoad) for (const s of this.layout()) if (s.top + s.h > y && s.top - LABEL_H < y + this.vh) void this.load(s.num);
     this.kick();
   }
 
-  /** Verschieben um `dx`, `dy` (Rad): Rasten gleiten zum Ziel, feine Werte (Touchpad) wirken sofort. */
+  /** Scrolls by `dx`, `dy` (wheel): notches glide to the target, fine values (touchpad) act at once. */
   scrollBy(dx: number, dy: number, smooth: boolean) {
     this.cam.takeOver(true);
     if (!smooth || reducedMotion()) {
@@ -605,9 +588,9 @@ export class SheetController {
     this.kick();
   }
 
-  /** Grösste Verschiebung (rechts, unten) bei der jetzigen Grösse von Inhalt und Ansicht. */
+  /** Largest scroll (right, down) for the current size of content and view. */
   maxScroll() {
-    return { x: Math.max(0, this.contentWidth() - this.vw), y: Math.max(0, this.contentHeight() - this.vh) };
+    return maxScroll(this.contentWidth(), this.contentHeight(), this.vw, this.vh);
   }
 
   clampScroll() {
@@ -616,7 +599,7 @@ export class SheetController {
     this.scrollY = Math.max(0, Math.min(this.scrollY, m.y));
   }
 
-  /** Sofort verschieben (Programmstart, Prüfstand); beendet laufende Fahrten. */
+  /** Scrolls at once (program start, test bench); ends running moves. */
   scrollTo(y: number, x = this.scrollX) {
     this.cam.cancel();
     this.scrollX = x;
@@ -627,39 +610,31 @@ export class SheetController {
     this.kick();
   }
 
-  /** Entwickler-Anzeige ein- und ausschalten (Strg+Umschalt+F9). */
+  /** Switches the developer display on and off (Ctrl+Shift+F9). */
   togglePerf() {
     this.perf.reset();
     this.perf.toggle(this.over.parentElement!, () => `Zoom ${this.zoom.toFixed(2)}  Bilder ${Math.round((this.cachePx * 4) / 1048576)} MB  Pixel ${this.base.width}x${this.base.height}`);
   }
 
-  /** Klick von aussen an einer Fensterstelle (Symbol aus dem Wähler aufs Blatt gezogen); `true`, wenn dort ein Blatt liegt. */
+  /** Click from outside at a window spot (symbol dragged from the picker onto the page); `true` if a page is there. */
   clickAtClient(x: number, y: number, alt = false): boolean {
     return clickAt(this, x, y, alt);
   }
 
-  /** Die Zeigerstelle noch einmal melden (nach Drehen des Symbols: der Plan und das Schattenbild stimmen dann gleich). */
+  /** Reports the pointer spot again (after rotating the symbol: plan and ghost image then match at once). */
   resendPointer() {
     repeatPointer(this);
   }
 
-  /** Die Kamera ist zur Ruhe gekommen: das Objekt unter dem stehenden Zeiger neu bestimmen (Hover stimmt nach dem Zoomen wieder). */
+  /** The camera came to rest: find the object under the resting pointer again (hover is right again after zooming). */
   camSettled() {
     this.dirty = true;
     repeatPointer(this);
   }
 
-  /** Blatt und Blattpunkt unter einer Bildschirmstelle */
+  /** Page and page point under a screen spot */
   pageAt(x: number, y: number): { num: number; x: number; y: number; paperH: number } | null {
-    for (const s of this.layout()) {
-      const top = s.top - this.scrollY;
-      if (y >= top - 4 && y <= top + s.h + 4 && x >= s.left - 4 && x <= s.left + s.w + 4) {
-        const p = this.pages.find((q) => q.info.num === s.num)!;
-        const ph = p.info.paper[3];
-        return { num: s.num, x: (x - s.left) / this.zoom, y: ph - (y - top) / this.zoom, paperH: ph };
-      }
-    }
-    return null;
+    return sheetAt(this.layout(), this.paperH, this.scrollY, this.zoom, x, y);
   }
 
   // ---------- Laden ----------
@@ -677,14 +652,14 @@ export class SheetController {
       const locks = await core.lockedFrames(num).catch(() => []);
       const pins = this.pinsAlways ? await core.pinOverlay(num).catch(() => []) : [];
       await prepareImages(data);
-      // ein neuerer Auftrag (oder „refresh“) hat uns überholt: Ergebnis verwerfen
+      // a newer request (or "refresh") overtook us: drop the result
       if (tok !== p.tok) return p;
       p.decodeMs = performance.now() - t1;
       p.fetchMs = t1 - t0;
       p.data = data;
       p.locks = locks;
       p.pins = pins;
-      // ein Bild, das während des Ladens mit dem neuen Stand, aber den alten Daten entstand, ist veraltet
+      // an image made during loading with the new revision but the old data is stale
       if (force) this.cache.drop(num);
       this.dirty = true;
       this.overDirty = true;
@@ -731,19 +706,19 @@ export class SheetController {
     }
     this.perf.frame.push(performance.now() - w0);
     if (again) {
-      // noch nicht alle sichtbaren Blätter gezeichnet (ein Blatt pro Bild): im nächsten Bild weiter
+      // not all visible pages drawn yet (one page per frame): go on in the next frame
       this.dirty = true;
       this.kick();
     } else if (moving) this.kick();
     if (!again && !moving) this.lastFrame = 0;
   }
 
-  /** Das gestreckte Bild bleibt stehen: ein Zoom läuft oder ist erst kurz her. */
+  /** The stretched image stays: a zoom runs or was only just now. */
   private holdSharp(now: number): boolean {
     return this.cam.zoomBusy || now - this.zoomT < SHARP_MS;
   }
 
-  /** Grundebene; liefert true, wenn noch Blätter fehlen. */
+  /** Base layer; returns true while pages are still missing. */
   drawBase(): boolean {
     this.dirty = false;
     const ctx = this.bctx;
@@ -751,7 +726,7 @@ export class SheetController {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = this.theme.bg;
     ctx.fillRect(0, 0, this.base.width, this.base.height);
-    // neben dem Blatt gibt es keinen Platz: der Grund ist grau schraffiert (läuft mit dem Blatt mit, die Blätter decken ihn zu)
+    // there is no room beside the page: the ground is hatched grey (moves with the page, the pages cover it)
     const hatch = this.hatchPattern(ctx);
     if (hatch) {
       hatch.setTransform(new DOMMatrix().translateSelf(-this.scrollX * this.dpr, -this.scrollY * this.dpr));
@@ -770,7 +745,7 @@ export class SheetController {
       ctx.font = `600 13px ${this.theme.font}`;
       ctx.textBaseline = "alphabetic";
       ctx.fillText(`${s.num}  ${p.info.title}`, s.left, top - 9);
-      // Papierrand, damit das dunkle Blatt sich vom Grund abhebt
+      // paper edge, so the dark page stands out from the ground
       ctx.strokeStyle = this.theme.line;
       ctx.lineWidth = 1;
       ctx.strokeRect(s.left - 0.5, top - 0.5, s.w + 1, s.h + 1);
@@ -779,7 +754,7 @@ export class SheetController {
         ctx.fillRect(s.left, top, s.w, s.h);
         missing = true;
         this.perf.blank++;
-        // während einer Kamerafahrt keine Blätter laden, an denen sie nur vorbeifährt
+        // during a camera move do not load pages it only passes
         if (this.autoLoad && !this.cam.flying) void this.load(s.num);
         continue;
       }
@@ -788,7 +763,7 @@ export class SheetController {
       let c = this.cache.lookup(s.num, gen, hidden);
       const exact = !!c && Math.abs(c.zoom - this.zoom) < 1e-6;
       const have = c ?? this.cache.any(s.num);
-      // beim Zoomen das vorhandene Bild strecken; scharf neu rastern erst nach Ruhe (nur wenn es überhaupt ein Bild gibt)
+      // when zooming stretch the existing image; rasterise sharp only after rest (only if there is an image at all)
       if (!exact && budget > 0 && !(hold && have)) {
         budget--;
         const hid = hidden ? new Set(this.drag?.hidden ?? []) : undefined;
@@ -805,7 +780,7 @@ export class SheetController {
         ctx.imageSmoothingEnabled = false;
         ctx.drawImage(c.canvas, Math.round(s.left * this.dpr), Math.round(top * this.dpr), Math.round(s.w * this.dpr), Math.round(s.h * this.dpr));
       } else {
-        // gestreckt (Zoom läuft, Stand noch nicht gerendert): vorhandenes Bild ohne Runden der Kanten, sonst zittern sie; ohne Bild weiss
+        // stretched (zoom runs, revision not rendered yet): existing image without rounding the edges, otherwise they jitter; without an image white
         const any = c ?? this.cache.any(s.num);
         if (any) {
           this.perf.scaled++;
@@ -823,7 +798,7 @@ export class SheetController {
 
   private hatch: { key: string; pat: CanvasPattern | null } | null = null;
 
-  /** Schraffur des Grunds neben dem Blatt: feine Schräge alle 8 px, in der Farbe der Vorlage; je Vorlage und Pixeldichte einmal. */
+  /** Hatching of the ground beside the page: a fine slant every 8 px, in the template's colour; once per template and pixel density. */
   private hatchPattern(ctx: CanvasRenderingContext2D): CanvasPattern | null {
     const key = `${this.theme.hatch}|${this.dpr}`;
     if (this.hatch?.key === key) return this.hatch.pat;
@@ -836,7 +811,7 @@ export class SheetController {
       t.strokeStyle = this.theme.hatch;
       t.lineWidth = Math.max(1, this.dpr);
       t.beginPath();
-      // von unten links nach oben rechts, über die Kacheln nahtlos (die Ecken mitgezeichnet)
+      // from bottom left to top right, seamless across the tiles (the corners drawn too)
       for (const o of [-n, 0, n]) {
         t.moveTo(o, n);
         t.lineTo(o + n, 0);
@@ -852,7 +827,7 @@ export class SheetController {
     paintOverlay(this);
   }
 
-  /** Geraete der Schaltschrank-Ansicht mit der Maus ziehen (siehe cabinetDrag.ts). */
+  /** Drags devices of the cabinet view with the mouse (see cabinetDrag.ts). */
   cabinet = new CabinetDrag({
     refresh: (c, g) => {
       this.refresh(c, g);
@@ -874,7 +849,7 @@ export class SheetController {
     },
   });
 
-  /** Zeiger der Agenten (Orte ihrer Werkzeugaufrufe aus dem Zustandsbild der KI). */
+  /** Pointers of the agents (spots of their tool calls from the AI state). */
   agentPtrs = new AgentPointers();
 
   setAgentPointers(list: AiPointer[]) {
@@ -887,7 +862,7 @@ export class SheetController {
 
   // ---------- Eingabe ----------
 
-  /** Rahmen der Objekte `ids` auf Blatt `page` (das Neue eines Vorschlags der KI); `null`, wenn es keine gibt. */
+  /** Frame of the objects `ids` on page `page` (what an AI proposal added); `null` if there are none. */
   proposalBox(page: number, ids: number[]): [number, number, number, number] | null {
     const want = new Set(ids);
     const items = this.pages.find((q) => q.info.num === page)?.data?.items;
@@ -906,7 +881,7 @@ export class SheetController {
     return b;
   }
 
-  /** Zum Vorschlag der KI springen: das Blatt laden, die Ansicht auf seine Objekte legen, den Bereich aufleuchten lassen. */
+  /** Jumps to the AI proposal: load the page, put the view on its objects, light up the area. */
   async focusProposal(page: number, ids: number[]): Promise<boolean> {
     await this.load(page);
     const b = this.proposalBox(page, ids);
@@ -919,10 +894,10 @@ export class SheetController {
     return true;
   }
 
-  /** Blatt, auf dem das Ziehen begann (-1: keines) */
+  /** page the drag started on (-1: none) */
   downPage = -1;
 
-  /** Vorschlag der KI: diese Objekte auf diesem Blatt hat sie neu gesetzt, sie werden grün gezeichnet (Neues des Nutzers daneben nicht). */
+  /** AI proposal: these objects on this page are new from it, they are drawn green (the user's new things beside them are not). */
   proposal: { page: number; ids: Set<number> } | null = null;
 
   setProposal(p: { page: number; ids: Set<number> } | null) {
@@ -941,11 +916,11 @@ export class SheetController {
     this.kick();
   }
 
-  /** Symbol-Werkzeug: das Schattenbild in der Stellung des Plans bereithalten (nachladen, wenn gedreht oder gespiegelt wurde). */
+  /** Symbol tool: keeps the ghost image ready in the plan's pose (reloads when rotated or mirrored). */
   ensurePlaceGhost(p: PlacePlan) {
     const key = ghostKey(p.id, p.rot, p.mirror);
     if (key === this.ghostFor) return;
-    // anderes Symbol: das Schattenbild des alten steht nicht einen Augenblick unter dem Plan des neuen (gedreht bleibt das alte Bild bis zum neuen)
+    // another symbol: the old ghost image does not stand under the new plan for a moment (rotated, the old image stays until the new one)
     if (this.ghostId !== p.id) {
       this.ghost = null;
       this.ghostTagged = null;
@@ -958,8 +933,8 @@ export class SheetController {
   }
 
   /**
-   * Das Schattenbild eines eben gewählten Symbols (ungedreht) vorab zeigen, solange der Plan des Kerns noch fehlt. Hat der Plan
-   * das Symbol schon, in seiner Stellung (R gedrückt, bevor dieses Bild ankam), bleibt sein Bild.
+   * Shows the ghost image of a just chosen symbol (unrotated) ahead while the core's plan is still missing. If the plan
+   * already has the symbol in its pose (R pressed before this image arrived), its image stays.
    */
   seedGhost(id: string, items: Item[] | null) {
     if (this.ghostFor.startsWith(`${id}|`) || this.placePlan?.id === id) return;
@@ -967,7 +942,7 @@ export class SheetController {
     this.setGhost(items);
   }
 
-  /** Schattenbild des Symbol-Werkzeugs mit dem Kennzeichen der Vorschau (aus dem Zwischenspeicher, solange sich nichts ändert). */
+  /** Ghost image of the symbol tool with the tag of the preview (from the cache while nothing changes). */
   placeGhostItems(): Item[] | null {
     const g = this.ghost;
     const tag = this.placePlan?.tag ?? "";
@@ -976,7 +951,7 @@ export class SheetController {
     return this.ghostTagged.items;
   }
 
-  /** Esc oder Rechtsklick: laufenden Vorgang abbrechen. */
+  /** Esc or right click: cancels the running operation. */
   cancel() {
     this.cabinet.cancel();
     this.autoLinks = [];
@@ -998,23 +973,23 @@ export class SheetController {
     void this.send({ kind: "digit", page: this.overlayPage, x: d, y: 0, tol: 1 });
   }
 
-  /** Enter oder Rechtsklick bei Formen: Vieleck oder Kurve abschliessen. */
+  /** Enter or right click with shapes: finishes a polygon or curve. */
   finish() {
     void this.send({ kind: "finish", page: this.overlayPage, x: 0, y: 0, tol: 1 });
   }
 
-  /** Tab: bei der Leitung zuerst die andere Richtung laufen. */
+  /** Tab: the wire runs the other way first. */
   flip() {
     void this.send({ kind: "flip", page: this.overlayPage, x: 0, y: 0, tol: 1 });
   }
 
-  /** Neuer Stand in der Blattliste, auch für Blätter, die ein Blatt-Tab gerade nicht zeigt: wechselt er dorthin, gilt der
-   *  neue Stand (der Stand ist Schlüssel der gerasterten Bilder, ein alter zeigte das alte Bild). */
+  /** New revision in the page list, also for pages a page tab does not show now: if it switches there, the
+   * new revision counts (the revision keys the rasterised images, an old one showed the old image). */
   noteGen(changed: number[], gen: number) {
     if (changed.some((n) => this.catalog.some((p) => p.num === n && p.gen !== gen))) this.catalog = this.catalog.map((p) => (changed.includes(p.num) ? { ...p, gen } : p));
   }
 
-  /** Blätter haben sich geändert (Befehl, Rückgängig): Zwischenspeicher verwerfen, sichtbare gleich neu laden. */
+  /** Pages changed (command, undo): drop the cache, reload the visible ones at once. */
   refresh(changed: number[], gen: number) {
     this.noteGen(changed, gen);
     this.cabinet.invalidate(changed);
@@ -1040,7 +1015,7 @@ export class SheetController {
   setSelection(ids: number[], page: number) {
     this.selection = new Set(ids);
     this.selPage = page;
-    // Griffe und Anhaltspunkte gehören zum alten Stand (gelöscht, verschoben, gedreht): weg, und gleich neu vom Kern holen
+    // grips and anchor points belong to the old revision (deleted, moved, rotated): away, and fetch new ones from the core at once
     this.grips = [];
     this.handles = [];
     this.gripHover = null;
@@ -1050,15 +1025,13 @@ export class SheetController {
   }
 
   /**
-   * Bewegungen werden zusammengefasst: nie mehr als ein Auftrag unterwegs, höchstens ein wartender, die letzte Bewegung gewinnt.
-   * `stamp` ist die Zeit des Zeigerereignisses (für die Messung Zeiger → Overlay).
+   * Moves are merged: never more than one request in flight, at most one waiting, the last move wins.
+   * `stamp` is the time of the pointer event (for measuring pointer → overlay).
    */
   send(ev: InputEv, stamp?: number): Promise<void> {
     if (stamp !== undefined) this.stamps.set(ev, stamp);
     if (ev.kind === "move") this.noteMove(ev);
-    const last = this.queue[this.queue.length - 1];
-    if (ev.kind === "move" && last && last.kind === "move") this.queue[this.queue.length - 1] = ev;
-    else this.queue.push(ev);
+    enqueue(this.queue, ev);
     return this.pump();
   }
 
@@ -1074,7 +1047,7 @@ export class SheetController {
         try {
           out = await core.input(ev);
         } catch (e) {
-          // ein Fehler des Kerns darf die Warteschlange nicht für immer sperren
+          // an error of the core must not block the queue for good
           console.error("input", e);
           continue;
         }
@@ -1085,7 +1058,7 @@ export class SheetController {
         try {
           await this.apply(ev, out);
         } catch (e) {
-          // ein Fehler beim Übernehmen der Antwort (z. B. Nachladen) lässt die übrigen Eingaben nicht liegen
+          // an error while taking the answer (e.g. reloading) does not leave the other inputs lying
           console.error("apply", e);
         }
       }
@@ -1094,21 +1067,21 @@ export class SheetController {
     }
   }
 
-  /** Art und Text des Fangpunkts (vom Kern); `null`, wenn es keinen gibt. */
+  /** Kind and text of the snap point (from the core); `null` if there is none. */
   snapInfo(): { kind: SnapKind; label: string } | null {
     if (this.altDown && this.snapPt && this.snapKind === "free") return { kind: "free", label: "Frei (Alt)" };
     if (!this.snapPt || !this.snapKind) return null;
     return { kind: this.snapKind, label: SNAP_LABEL[this.snapKind] };
   }
 
-  /** Eine Bewegung geht an den Kern: zählen; bleibt die Antwort aus, schaltet nach 250 ms das Fadenkreuz auf den Windows-Zeiger zurück. */
+  /** A move goes to the core: count it; if the answer stays out, the crosshair switches back to the Windows pointer after 250 ms. */
   private noteMove(ev: InputEv) {
     this.seqs.set(ev, ++this.moveSeq);
     if (!this.pendingSince) this.pendingSince = performance.now();
     this.armStale(STALE_MS + 10);
   }
 
-  /** Nach `ms` prüfen, ob der Kern noch antwortet; kam zwischendurch eine Teilantwort, später noch einmal (sonst bliebe der Windows-Zeiger aus). */
+  /** After `ms` check whether the core still answers; if a partial answer came in between, again later (otherwise the Windows pointer would stay off). */
   private armStale(ms: number) {
     if (this.staleTimer) return;
     this.staleTimer = window.setTimeout(() => {
@@ -1125,21 +1098,21 @@ export class SheetController {
     const n = this.seqs.get(ev);
     if (n === undefined) return;
     this.answeredSeq = n;
-    // die ältesten unbeantworteten Bewegungen sind beantwortet: was noch wartet, ist jünger
+    // the oldest unanswered moves are answered: what still waits is younger
     this.pendingSince = n === this.moveSeq ? 0 : performance.now();
   }
 
-  /** Der Kern antwortet nicht (seit mehr als 250 ms keine Antwort auf eine Bewegung). */
+  /** The core does not answer (no answer to a move for more than 250 ms). */
   isStale(now: number): boolean {
     return this.pendingSince > 0 && this.answeredSeq !== this.moveSeq && now - this.pendingSince > STALE_MS;
   }
 
-  /** Zeigt das Blatt gerade das eigene Fadenkreuz (Zeichenwerkzeug, Zeiger über einem Blatt, Kern antwortet)? */
+  /** Does the page show its own crosshair now (drawing tool, pointer over a page, the core answers)? */
   crosshairShown(now: number): boolean {
     return this.crosshair !== "aus" && this.tool !== "select" && this.inside && this.overPage >= 0 && !this.pan && !this.sim.active && !this.isStale(now);
   }
 
-  /** Zeiger des Werkzeugs (vom Kern gemeldet); über dem Blatt ersetzt ihn das Fadenkreuz. */
+  /** Cursor of the tool (reported by the core); over the page the crosshair replaces it. */
   setBaseCursor(cursor: string) {
     if (this.baseCursor === cursor) return;
     this.baseCursor = cursor;
@@ -1147,10 +1120,10 @@ export class SheetController {
     this.kick();
   }
 
-  /** Windows-Zeiger über dem Blatt ein- oder ausblenden: aus nur, solange das Fadenkreuz ihn ersetzt. */
+  /** Shows or hides the Windows pointer over the page: off only while the crosshair replaces it. */
   updateCursor(now: number) {
     if (this.pan) return;
-    // neben dem Blatt gibt es keinen Platz: die Vorschau reicht hinaus, oder ein Zeichenwerkzeug steht neben jeder Seite
+    // there is no room beside the page: the preview reaches beyond, or a drawing tool stands beside every page
     const blocked = this.offSheet || (this.tool !== "select" && this.inside && this.overPage < 0 && !this.sim.active);
     const want = blocked ? "not-allowed" : this.crosshairShown(now) ? "none" : this.baseCursor;
     if (this.over.style.cursor !== want) this.over.style.cursor = want;
@@ -1160,7 +1133,7 @@ export class SheetController {
     await applyInput(this, ev, out);
   }
 
-  /** Wartet, bis alle sichtbaren Blätter gezeichnet sind. */
+  /** Waits until all visible pages are drawn. */
   async settle(): Promise<void> {
     for (let i = 0; i < 600; i++) {
       await new Promise((r) => requestAnimationFrame(() => r(null)));
