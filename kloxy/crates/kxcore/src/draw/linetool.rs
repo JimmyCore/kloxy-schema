@@ -9,11 +9,15 @@
 //! The UI only draws what comes out here.
 
 use crate::draw::snap::SnapKind;
-use crate::draw::tools::InputOut;
+use crate::draw::tools::{InputEv, InputOut};
 use crate::workspace::Workspace;
 use kxewf::draw::P;
+use kxewf::session::default_line_style;
 use kxewf::session::nets::{plan_wires_on, wire_geometry, PageGraph};
 use kxewf::style::Style;
+use kxsdk::geom::device_frames;
+use kxsdk::wiring::linemode::{self, LineMode};
+
 use serde::Serialize;
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -305,4 +309,189 @@ fn on_inside(a: P, b: P, p: P) -> bool {
         return false;
     }
     ((a[0] + t * dx - p[0]).powi(2) + (a[1] + t * dy - p[1]).powi(2)).sqrt() < 0.06
+}
+
+impl Workspace {
+    /// Route from `a` to `c` in the chosen mode as pieces.
+    pub(super) fn wire_route(&mut self, page: i64, a: P, c: P) -> Vec<P> {
+        let (grid, _) = self.grid_of(page);
+        let mode = self.tool.line_mode;
+        let obstacles = if mode == LineMode::Auto {
+            let items = self.page_items(page);
+            self.session.as_ref().and_then(|s| s.model(page)).map(|m| device_frames(&m, &items)).unwrap_or_default()
+        } else {
+            vec![]
+        };
+        linemode::route(mode, self.tool.flip, a, c, &obstacles, grid)
+    }
+
+    pub(super) fn input_line(&mut self, ev: &InputEv, out: &mut InputOut) {
+        let raw = [ev.x, ev.y];
+        match ev.kind.as_str() {
+            "move" => {
+                let from = self.tool.line_from.filter(|f| f.0 == ev.page).map(|f| f.1);
+                let (c, on_pin, tr) = self.snap_track(ev.page, raw, ev.tol, from);
+                out.tracks = tr;
+                out.snap = Some(c);
+                // pins of the device near the pointer before snapping grabs one (Alt: free, then not)
+                if !ev.alt {
+                    out.hover_marks = self.device_pins_near(ev.page, raw, ev.tol);
+                }
+                if let Some((page, a)) = self.tool.line_from {
+                    if page == ev.page {
+                        let path = self.wire_route(page, a, c);
+                        let segs = segments_of(&path);
+                        // marks: start, junctions, crossings, end at a pin (the same rule as drawing)
+                        out.line_marks = self.line_marks(page, &segs, on_pin);
+                        out.preview = segs;
+                        self.tool.line_cursor = raw;
+                        out.hint = Some(if self.tool.line_len.is_empty() {
+                            let n = path.len();
+                            if n >= 2 {
+                                let (len, ang) = linemode::length_angle(path[n - 2], path[n - 1]);
+                                format!("{} pt, {}°", kxewf::num::fmt_num((len * 10.0).round() / 10.0), kxewf::num::fmt_num((ang * 10.0).round() / 10.0))
+                            } else {
+                                String::new()
+                            }
+                        } else {
+                            format!("Länge {}▏ pt, Enter", self.tool.line_len)
+                        });
+                    }
+                }
+            }
+            "flip" => self.tool.flip = !self.tool.flip,
+            // digit (0 to 9), 10 = comma, 11 = backspace: type the length of the running wire; without a typed length
+            // backspace takes back the last piece of the wire
+            "digit" => {
+                let Some((page, _)) = self.tool.line_from else { return };
+                match ev.x as u8 {
+                    d @ 0..=9 => {
+                        if self.tool.line_len.len() < 8 {
+                            self.tool.line_len.push((b'0' + d) as char);
+                        }
+                    }
+                    10 => {
+                        if !self.tool.line_len.contains('.') {
+                            if self.tool.line_len.is_empty() {
+                                self.tool.line_len.push('0');
+                            }
+                            self.tool.line_len.push('.');
+                        }
+                    }
+                    _ if self.tool.line_len.is_empty() => {
+                        self.line_back(out);
+                        self.idle_marks(out);
+                        return;
+                    }
+                    _ => {
+                        self.tool.line_len.pop();
+                    }
+                }
+                let cur = self.tool.line_cursor;
+                out.snap = Some(self.snap_point(page, cur, ev.tol).0);
+                out.hint = Some(if self.tool.line_len.is_empty() { String::new() } else { format!("Länge {}▏ pt, Enter", self.tool.line_len) });
+                out.page = page;
+            }
+            // backspace as an input of its own (command): take back the last piece
+            "back" => {
+                self.tool.line_len.clear();
+                self.line_back(out);
+            }
+            // a double click ends the wire: the second click placed no point (same spot), now it ends
+            "double" => {
+                if let Some((page, _)) = self.tool.line_from {
+                    out.page = page;
+                    self.tool.line_len.clear();
+                    self.drop_double_piece(ev.tol, out);
+                    self.end_line();
+                    self.set_message("Leitung beendet");
+                }
+            }
+            // Enter: draw the typed length, else end the wire
+            "finish" => {
+                let Some((page, a)) = self.tool.line_from else { return };
+                out.page = page;
+                if self.tool.line_len.is_empty() {
+                    self.end_line();
+                    self.set_message("Leitung beendet");
+                } else {
+                    self.line_by_length(page, a, out);
+                }
+            }
+            "down" => {
+                let from = self.tool.line_from.filter(|f| f.0 == ev.page).map(|f| f.1);
+                let (c, on_pin, _) = self.snap_track(ev.page, raw, ev.tol, from);
+                if !ev.alt {
+                    out.hover_marks = self.device_pins_near(ev.page, raw, ev.tol);
+                }
+                let kind = self.tool.snap_kind.get();
+                match self.tool.line_from {
+                    Some((page, a)) if page == ev.page => {
+                        let path = self.wire_route(page, a, c);
+                        let segs = segments_of(&path);
+                        if segs.is_empty() {
+                            self.note_down(raw, 0);
+                            return;
+                        }
+                        self.checkpoint();
+                        // a continuation at the end or branch of an existing wire has its style
+                        let style = self.tool.line_style.clone().unwrap_or_else(default_line_style);
+                        let dots = crate::base::settings::auto_dots();
+                        let s = self.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug");
+                        for seg in &segs {
+                            if dots {
+                                s.add_wire(page, [seg[0], seg[1]], [seg[2], seg[3]], &style);
+                            } else {
+                                s.add_line(page, [seg[0], seg[1]], [seg[2], seg[3]], &style);
+                            }
+                        }
+                        self.touch(page);
+                        out.committed = Some(self.gen);
+                        self.tool.line_trail.push((page, a, self.step_mark()));
+                        // an end at a pin ends the wire, else it goes on from the end point
+                        if on_pin {
+                            self.end_line();
+                        } else {
+                            self.tool.line_from = Some((page, c));
+                            let id = self.step_mark();
+                            self.note_down(raw, id);
+                        }
+                        self.set_message(if on_pin { "Leitung am Anschluss beendet" } else { "Nächsten Punkt angeben oder Esc" });
+                    }
+                    _ => {
+                        self.tool.line_from = Some((ev.page, c));
+                        self.tool.line_begin = Some((ev.page, c));
+                        self.tool.line_style = self.wire_style_at(ev.page, c, kind);
+                        self.tool.line_trail.clear();
+                        self.tool.line_downs.clear();
+                        self.note_down(raw, 0);
+                        self.set_message("Nächsten Punkt angeben (Tab: Knick wechseln, Backspace: zurück, Esc: beenden)");
+                    }
+                }
+                out.snap = Some(c);
+            }
+            "cancel" => {
+                self.tool.line_len.clear();
+                self.end_line();
+                self.set_message("*Abbruch*");
+            }
+            _ => {}
+        }
+        // except on a move (there the marks belong to the preview) the start of the running wire shows as a ring
+        if ev.kind != "move" {
+            self.idle_marks(out);
+        }
+    }
+
+    /// Marks without a preview: the start of the running wire.
+    pub(super) fn idle_marks(&self, out: &mut InputOut) {
+        if let Some((page, _)) = self.tool.line_from {
+            out.line_marks = self.line_marks(page, &[], false);
+        }
+    }
+}
+
+/// The pieces of a route (without pieces of length zero).
+fn segments_of(path: &[P]) -> Vec<[f64; 4]> {
+    path.windows(2).filter(|w| !kxsdk::geom::same(w[0], w[1])).map(|w| [w[0][0], w[0][1], w[1][0], w[1][1]]).collect()
 }

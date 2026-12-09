@@ -31,6 +31,7 @@ pub mod place;
 mod place_tests;
 pub mod protect;
 pub mod search;
+mod selecttool;
 pub mod shapes;
 pub mod snap;
 #[cfg(test)]
