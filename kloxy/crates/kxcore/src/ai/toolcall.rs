@@ -88,7 +88,7 @@ impl Workspace {
     }
 
     pub(crate) fn run_tool(&mut self, si: usize, name: &str, input: &serde_json::Value) -> Result<(serde_json::Value, String), String> {
-        if super::dispatch::DISPATCH_TOOLS.contains(&name) {
+        if super::dispatch::is_tool(name) {
             let may = self.ai.agents.get(self.ai.sessions[si].agent).is_some_and(|a| a.perms.dispatch);
             if !may {
                 return Err("Dieses Werkzeug hat nur die Zentrale.".into());

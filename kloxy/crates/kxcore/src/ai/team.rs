@@ -32,7 +32,7 @@ pub(crate) struct Sub {
 
 /// Werkzeuge, die das Schema nicht ändern und den Ablauf nicht anhalten.
 pub(crate) fn writes(name: &str) -> bool {
-    !register::reads(name) && name != "run_agents" && !super::dispatch::DISPATCH_TOOLS.contains(&name)
+    !register::reads(name) && name != "run_agents" && !super::dispatch::is_tool(name)
 }
 
 /// Ein Aufruf eines Unterauftrags mit Bereich: nur lesen und hinzufügen (`Team::Add` im Register; `connect` nennt

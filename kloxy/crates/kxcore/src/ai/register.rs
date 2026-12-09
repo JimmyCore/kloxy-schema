@@ -1,11 +1,11 @@
-//! Register der Werkzeuge der Agenten-Laufzeit: Ablauf, Typicals, Symbolbibliotheken, Artikelstamm und
-//! Listen. Sie brauchen den ganzen Arbeitsbereich (Bibliotheken, Firmenordner, Vorschlag), nicht nur das Schema; darum
-//! liegen sie hier und nicht in `kxsdk::tools`. Beide Register sind gleich gebaut (`kxsdk::tools::registry::Spec`):
-//! Werkzeugliste der KI, Recht, Name im Verlauf, Team und Ausführung kommen aus einer Stelle.
+//! Register of the tools of the agent runtime: flow, typicals, symbol libraries, article master and
+//! lists. They need the whole workspace (libraries, company folder, proposal), not only the schematic; that is why
+//! they are here and not in `kxsdk::tools`. The registers are built alike (`kxsdk::tools::registry::Spec`):
+//! the AI's tool list, permission, name in the history, team and execution come from one place.
 //!
-//! `run_command` steht hier, die Befehle selbst im Register des Kerns (`crate::commands::COMMANDS`); welche
-//! die KI nehmen darf, steht dort je Befehl. Noch ausserhalb: `run_agents` (nur der Leiter) und die Werkzeuge der
-//! Zentrale (`dispatch`).
+//! `run_command` is here, the commands themselves in the core's register (`crate::commands::COMMANDS`); which ones
+//! the AI may take is set there per command. The dispatcher's tools have their own register (`super::dispatch`);
+//! `run_agents` (lead only) is still outside.
 
 use super::articles::{AddArticle, DeleteArticles, EditArticle, ExportArticles, PriceList, SearchArticles};
 use super::commands::RunCommand;
@@ -21,16 +21,16 @@ use kxsdk::tools::registry::{Info, Need, NoArgs, Reach, Spec, Team, ToolResult};
 use serde_json::json;
 use std::sync::OnceLock;
 
-/// Zusammenhang eines Werkzeugs der Laufzeit: der Arbeitsbereich und der Auftrag, der es aufruft.
+/// Context of a runtime tool: the workspace and the task that calls it.
 pub(crate) struct Call<'w> {
     pub w: &'w mut Workspace,
     pub si: usize,
 }
 
-/// Die Werkzeuge der Laufzeit.
+/// The tools of the runtime.
 pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
     vec![
-        // Ablauf: Rückfrage und Plan haben alle Agenten, auch die, die nur lesen
+        // flow: question and plan are for all agents, also those that only read
         Spec::new(
             "ask_user",
             "Fragt den Nutzer, wenn eine Angabe fehlt, die du weder aus dem Blatt, dem Firmenstandard noch einem Datenblatt ableiten kannst. Der Nutzer sieht die Frage als Karte mit Knöpfen; die Antwort kommt als Ergebnis zurück. Eine Frage zugleich, kurz und gezielt, mit 2–4 Antworten zur Auswahl, wenn es sie gibt.",
@@ -63,7 +63,7 @@ pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
             |c: &mut Call, a: BuildTypicals| c.w.ai_build_typicals(c.si, a),
         )
         .word("Typicals"),
-        // Symbolbibliotheken; die Suche hier, weil sie Firmenordner, Begleitdatei und Blattart des Auftrags kennt
+        // symbol libraries; the search is here because it knows the company folder, the sidecar file and the task's page kind
         Spec::new(
             "search_symbols",
             "Sucht Symbole nach Name, Kennung, Art oder Fachbegriff (z. B. 'motor', 'pumpe', 'ls', 'schütz', 'ETM005', '-M' für den Kennbuchstaben). Liefert bis zu 20 Treffer mit Fachgruppe; Symbole der eigenen Bibliotheken ('own': true) und der Blattart stehen vorne und gehen vor. Hat ein Symbol Varianten (Schütz -10/-01/-11, LS 1L/3L), steht die Familie einmal da, mit 'family' und 'variants' (Kennung und Name je Variante): wähle die passende Kennung daraus. Mehrere Begriffe in EINEM Aufruf mit 'queries' (je bis 8 Treffer unter 'results').",
@@ -102,7 +102,7 @@ pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
         )
         .reach(Reach::Lasting)
         .word("Symbole ausgeben"),
-        // Artikelstamm: schreibt gleich, kein Vorschlag
+        // article master: writes at once, no proposal
         Spec::new(
             "search_article_master",
             "Sucht im Artikelstamm der Firma (Katalog) und in den Artikeldaten der Hersteller nach Wörtern in Hersteller, Typ, Artikelnummer, Bezeichnung, Artikelgruppe, Lieferant, ETIM. Liefert je Artikel 'id', Herkunft, Preis mit Stand, Status. Leere Suche: alle (höchstens 40).",
@@ -165,7 +165,7 @@ pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
         )
         .reach(Reach::Lasting)
         .word("Preisliste einlesen"),
-        // Listen: was das Schema ändert, geht in den Vorschlag
+        // lists: what changes the schematic goes into the proposal
         Spec::new(
             "read_list",
             "Liest die Listen des Projekts. Ohne 'kind': Listenarten, Listenblätter und ob deren Zeilen für alle Einträge reichen. Mit 'kind' (geraete, stueck, klemmen, kabel, eingabe, bauteile, anlagen): Kopf, welche Spalten sich ändern lassen ('editable' mit 'field') und die Zeilen mit 'syms' (die Geräte der Zeile) und Blatt. 'query' filtert nach Wörtern in den Zellen (höchstens 60 Zeilen).",
@@ -192,9 +192,9 @@ pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
         })
         .reach(Reach::Lasting)
         .word("Listen ausgeben"),
-        // Befehle des Programms; Beschreibung und erlaubte Ids je Recht setzt `prompt::tool_specs`
+        // commands of the program; description and allowed ids per permission are set by `prompt::tool_specs`
         Spec::new("run_command", "Führt einen Befehl des Programms aus.", Need::DrawOrTag, |c: &mut Call, a: RunCommand| c.w.ai_run_command(c.si, a)).word("Befehl"),
-        // Skripte: viele gleichartige Schritte in einem Aufruf
+        // scripts: many similar steps in one call
         Spec::new(
             "run_script",
             "Führt ein kurzes TypeScript-Skript aus, in dem jedes deiner Werkzeuge kx.<name>(args) ist (gleiche Argumente, Ergebnis als Objekt, ein Fehler wirft eine Ausnahme). Nimm es, wenn ein Auftrag viele gleichartige Schritte hat: mehrere Blätter, Schleifen über Geräte, viele Verbindungen, Lesen und danach Handeln. Ein Skript ist ein Schritt: bricht es ab, ist nichts geändert, und die Meldung nennt die Zeile. Gib mit return zurück, was du wissen musst (z. B. Kennzeichen, Blätter), nicht ganze Blätter. Nicht im Skript: Rückfragen, Plan, Symbole einlesen, Artikelstamm, Ausgaben in Dateien. Grenzen: 120 s, 400 Aufrufe.",
@@ -227,39 +227,39 @@ fn plan_step(c: &mut Call<'_>, a: PlanStep) -> ToolResult {
     Ok((json!({"ok": true, "done": d, "steps": n, "next": next}), line))
 }
 
-/// Ein Werkzeug der Laufzeit ausführen; `None`, wenn es keines ist.
+/// Runs a runtime tool; `None` if there is none of that name.
 pub(crate) fn run(w: &mut Workspace, si: usize, name: &str, input: &serde_json::Value) -> Option<ToolResult> {
     let t = tools().into_iter().find(|t| t.name == name)?;
     Some(t.call(&mut Call { w, si }, input))
 }
 
-/// Name, Recht, Wort und Team aller Werkzeuge beider Register (einmal gebaut).
+/// Name, permission, word and team of all tools of both registers (built once).
 pub(crate) fn infos() -> &'static [Info] {
     static ALL: OnceLock<Vec<Info>> = OnceLock::new();
     ALL.get_or_init(|| kxsdk::tools::tools().iter().map(|t| t.info()).chain(tools().iter().map(|t| t.info())).collect())
 }
 
-/// Ein Werkzeug eines der beiden Register.
+/// A tool of one of the two registers.
 pub(crate) fn info(name: &str) -> Option<Info> {
     infos().iter().find(|i| i.name == name).copied()
 }
 
-/// Liest das Werkzeug nur (oder steuert es den Ablauf)? Dann braucht es keinen Vorschlag und geht auch im Modus Fragen.
+/// Does the tool only read (or steer the flow)? Then it needs no proposal and works in the ask mode too.
 pub(crate) fn reads(name: &str) -> bool {
     info(name).is_some_and(|i| i.reads())
 }
 
-/// Dürfen Helfer eines Teams es nehmen?
+/// May helpers of a team take it?
 pub(crate) fn for_helpers(name: &str) -> bool {
     info(name).is_some_and(|i| i.team != Team::No)
 }
 
-/// Darf ein Unterauftrag mit eigenem Bereich es nehmen (lesen oder hinzufügen)?
+/// May a subtask with its own area take it (read or add)?
 pub(crate) fn in_area(name: &str) -> bool {
     info(name).is_some_and(|i| i.reads() || i.team == Team::Add)
 }
 
-/// Name eines Werkzeugs der KI im Verlauf (der Nutzer liest Deutsch, nicht die Namen der Schnittstelle).
+/// Name of an AI tool in the history (the user reads German, not the names of the interface).
 pub(crate) fn tool_word(name: &str) -> &str {
     match info(name) {
         Some(i) => i.word,
@@ -275,7 +275,7 @@ mod tests {
 
     #[test]
     fn the_lists_come_from_the_registers() {
-        // was bis E3.1b von Hand in Namenslisten stand
+        // what used to be written by hand in name lists
         let read: BTreeSet<&str> = infos().iter().filter(|i| i.reads()).map(|i| i.name).collect();
         let old_read: BTreeSet<&str> = [
             "page_styles",
@@ -311,8 +311,8 @@ mod tests {
     fn every_tool_has_one_name_and_a_word() {
         let mut seen = BTreeSet::new();
         for i in infos() {
-            assert!(seen.insert(i.name), "{} doppelt", i.name);
-            assert!(!i.word.is_empty() && i.word != i.name, "{} ohne Wort", i.name);
+            assert!(seen.insert(i.name), "{} twice", i.name);
+            assert!(!i.word.is_empty() && i.word != i.name, "{} without a word", i.name);
         }
         assert_eq!(tool_word("connect"), "Verbinden");
         assert_eq!(tool_word("read_list"), "Liste lesen");
