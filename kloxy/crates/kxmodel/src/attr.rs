@@ -69,6 +69,22 @@ pub struct SheetBands {
     pub device: f64,
 }
 
+/// Kind of a terminal in a strip.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum TerminalKind {
+    /// feed-through terminal
+    #[default]
+    Through,
+    /// disconnect terminal
+    Disconnect,
+    /// fuse terminal
+    Fuse,
+    /// protective earth terminal
+    PE,
+    /// neutral terminal
+    N,
+}
+
 /// Kind of a potential.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum PotentialKind {

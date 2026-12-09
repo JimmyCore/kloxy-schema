@@ -5,7 +5,7 @@
 //! stores them and needs none of this.
 
 use crate::doc::{Doc, Obj};
-use kxmodel::{Class, Known, Origin, Placement, Potential, Role, Sheet, SheetBands, SheetKind};
+use kxmodel::{Class, Known, Origin, Placement, Potential, Role, Sheet, SheetBands, SheetKind, TerminalKind};
 
 /// Wires are lines of at least 1 pt (solid, dashed or dash-dotted like PE); short-dashed lines (`5_3`, mechanical
 /// links) and thin drawing lines are not. Checked on the sample: every line that touches a connection is ≥ 1 pt and not
@@ -85,6 +85,24 @@ fn most_shared(v: &mut [f64]) -> Option<f64> {
         }
     }
     best.map(|b| b.0)
+}
+
+/// Kind of a terminal from its library name and its number: "Trenn…" and "Sicherung…" in the name make a disconnect or
+/// fuse terminal, the number `PE` or `N` a protective earth or neutral terminal, everything else a feed-through terminal.
+pub fn terminal_kind(name: &str, number: &str) -> Known<TerminalKind> {
+    let name = name.to_lowercase();
+    let kind = if name.contains("trenn") {
+        TerminalKind::Disconnect
+    } else if name.contains("sicherung") {
+        TerminalKind::Fuse
+    } else {
+        match number.trim().to_uppercase().as_str() {
+            "PE" => TerminalKind::PE,
+            "N" => TerminalKind::N,
+            _ => TerminalKind::Through,
+        }
+    };
+    Known::estimated(kind)
 }
 
 /// Sheet kind from the page title: a title with "Prinzip" names a principle diagram.

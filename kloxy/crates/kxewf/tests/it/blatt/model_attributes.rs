@@ -2,7 +2,7 @@
 //! stays empty because EWF cannot store it.
 
 use kxewf::session::Session;
-use kxmodel::{ConductorAttrs, Origin, PotentialKind, SheetKind};
+use kxmodel::{Class, ConductorAttrs, Origin, PotentialKind, SheetKind, TerminalKind};
 
 fn open() -> (Session, kxtest::Projekt) {
     let p = kxtest::Projekt::mehrzweckhalle("sheet-attrs");
@@ -50,6 +50,25 @@ fn the_page_title_names_a_principle_diagram() {
     assert!(kxewf::estimate::sheet_kind_of_title("Einspeisung").is_none());
     let (s, _p) = open();
     assert_eq!(s.sheet_kind(1).origin, Origin::Estimated, "without a choice every kind from EWF is estimated");
+}
+
+#[test]
+fn terminals_carry_an_estimated_kind() {
+    let (s, _p) = open();
+    let devices = s.devices();
+    let all = devices.placements();
+    let terminals: Vec<_> = all.iter().filter(|p| p.class == Class::Terminal).collect();
+    assert!(!terminals.is_empty(), "the sample has terminal strips");
+    assert!(terminals.iter().all(|p| p.terminal.is_some_and(|k| k.origin == Origin::Estimated)), "EWF stores no terminal kind");
+    assert!(all.iter().filter(|p| p.class != Class::Terminal).all(|p| p.terminal.is_none()));
+    let pe = terminals.iter().find(|p| p.pins.first().is_some_and(|n| n == "PE")).expect("a PE terminal in the sample");
+    assert_eq!(pe.terminal.map(|k| k.value), Some(TerminalKind::PE));
+
+    let k = |name: &str, number: &str| kxewf::estimate::terminal_kind(name, number).value;
+    assert_eq!(k("Trennklemme 4 mm²", "3"), TerminalKind::Disconnect);
+    assert_eq!(k("Sicherungsklemme", "PE"), TerminalKind::Fuse, "the name says more than the number");
+    assert_eq!(k("Klemme", " n "), TerminalKind::N);
+    assert_eq!(k("Klemme", "12"), TerminalKind::Through);
 }
 
 #[test]
