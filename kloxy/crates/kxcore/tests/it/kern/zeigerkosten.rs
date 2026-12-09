@@ -34,12 +34,12 @@ fn core_cost_per_move_with_3000_objects() {
     let proj = work_copy("move");
     let mut w = Workspace::open(proj.path());
     let page = 102; // Leistungsteil Ventilatoren
-    let n0 = w.session.as_ref().unwrap().doc(page).unwrap().objects.len();
+    let n0 = w.doc.session.as_ref().unwrap().doc(page).unwrap().objects.len();
     let st = kxewf::session::default_line_style();
     let mut r = Rng(0x9E3779B97F4A7C15);
-    let paper = w.session.as_ref().unwrap().doc(page).unwrap().header().paper;
+    let paper = w.doc.session.as_ref().unwrap().doc(page).unwrap().header().paper;
     {
-        let s = w.session.as_mut().unwrap();
+        let s = w.doc.session.as_mut().unwrap();
         while s.doc(page).unwrap().objects.len() < 3000 {
             let a = [paper[0] + 40.0 + r.next() * (paper[2] - 80.0), paper[1] + 40.0 + r.next() * (paper[3] - 80.0)];
             let b = if r.next() < 0.5 { [a[0] + 10.0 * (1.0 + (r.next() * 8.0).floor()), a[1]] } else { [a[0], a[1] + 10.0 * (1.0 + (r.next() * 8.0).floor())] };
@@ -47,10 +47,11 @@ fn core_cost_per_move_with_3000_objects() {
         }
     }
     w.touch(page);
-    let n = w.session.as_ref().unwrap().doc(page).unwrap().objects.len();
+    let n = w.doc.session.as_ref().unwrap().doc(page).unwrap().objects.len();
     println!("Objekte: {n0} -> {n}");
     // Symbol-Werkzeug: ein dreipoliges Gerät (Motorschutzschalter) und ein einpoliges (Schliesser), auf einem Blatt mit 3000 Leitungen
-    let place_ids: Vec<(String, String)> = ["motorschutzschalter", "schliesser"].iter().map(|q| (format!("tool.place {q}"), w.book.search(q, false, 3).first().expect("Symbol").id.clone())).collect();
+    let place_ids: Vec<(String, String)> =
+        ["motorschutzschalter", "schliesser"].iter().map(|q| (format!("tool.place {q}"), w.doc.book.search(q, false, 3).first().expect("Symbol").id.clone())).collect();
     let mut tools: Vec<String> = ["tool.line", "tool.point", "tool.select"].iter().map(|s| s.to_string()).collect();
     tools.extend(place_ids.iter().map(|p| p.0.clone()));
     for tool in tools.iter().map(|s| s.as_str()) {
@@ -83,6 +84,7 @@ fn core_cost_per_move_with_3000_objects() {
         // Auswahl: Hover auf Leitungen (Mitten der Leitungsstücke): Treffer, Marken der Enden, Auskunft
         if tool == "tool.select" {
             let mids: Vec<(f64, f64)> = w
+                .doc
                 .session
                 .as_ref()
                 .unwrap()

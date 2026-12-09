@@ -17,16 +17,16 @@ fn mehrzweckhalle(tag: &str) -> Workspace {
     kxtest::copy_dir(&kxtest::mehrzweckhalle(), &dir.join("Mehrzweckhalle_Nord.ewf"));
     std::fs::copy(src.join("Mehrzweckhalle_Nord.schemagpt.json"), dir.join("Mehrzweckhalle_Nord.schemagpt.json")).unwrap();
     let mut w = Workspace::open(&dir.join("Mehrzweckhalle_Nord.ewf"));
-    assert!(w.is_open(), "{:?}", w.error);
+    assert!(w.is_open(), "{:?}", w.doc.error);
     w.ai.agents = Store::default();
     w.ai.store_path = None;
     w.ai.tasks_dir = None;
-    w.session.as_mut().unwrap().ensure_loaded(PAGE).unwrap();
+    w.doc.session.as_mut().unwrap().ensure_loaded(PAGE).unwrap();
     w
 }
 
 fn model(w: &Workspace) -> std::sync::Arc<kxmodel::Sheet> {
-    w.session.as_ref().unwrap().model(PAGE).unwrap()
+    w.doc.session.as_ref().unwrap().model(PAGE).unwrap()
 }
 
 /// Ein Gerät mit Kennzeichen und eine Leitung an einem seiner Anschlüsse.

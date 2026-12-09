@@ -26,11 +26,11 @@ pub struct Out<T: Serialize> {
 }
 
 fn stamp<T: Serialize>(w: &Workspace, val: T) -> Out<T> {
-    Out { val, gen: w.gen, flags: w.flags() }
+    Out { val, gen: w.doc.gen, flags: w.flags() }
 }
 
 fn all_pages(w: &Workspace) -> Vec<i64> {
-    w.session.as_ref().map(|s| s.page_list().into_iter().map(|p| p.0).collect()).unwrap_or_default()
+    w.doc.session.as_ref().map(|s| s.page_list().into_iter().map(|p| p.0).collect()).unwrap_or_default()
 }
 
 fn dir_of(dir: &Option<String>) -> Option<PathBuf> {
@@ -156,7 +156,7 @@ pub async fn translate_run(core: State<'_, CoreHandle>, which: String, action: S
             }
             other => return Err(format!("Unbekannte Aktion „{other}“.")),
         }
-        o.gen = c.gen;
+        o.gen = c.doc.gen;
         o.flags = c.flags();
         Ok(o)
     })

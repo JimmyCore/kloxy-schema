@@ -31,12 +31,12 @@ fn copy_dir(src: &Path, dst: &Path) {
 }
 
 fn pages(w: &Workspace) -> Vec<i64> {
-    w.session.as_ref().unwrap().page_list().iter().map(|(n, _)| *n).collect()
+    w.doc.session.as_ref().unwrap().page_list().iter().map(|(n, _)| *n).collect()
 }
 
 /// Ein Schaltplan-Blatt und, falls es eines gibt, ein Listenblatt (braucht Projektlisten und Symbolsuche).
 fn samples(w: &Workspace) -> Vec<i64> {
-    let s = w.session.as_ref().unwrap();
+    let s = w.doc.session.as_ref().unwrap();
     let all = pages(w);
     let mut out = vec![all[0]];
     out.extend(all.iter().copied().find(|n| s.model(*n).is_some_and(|m| !m.tables.is_empty())));
@@ -47,7 +47,7 @@ fn samples(w: &Workspace) -> Vec<i64> {
 #[test]
 fn bild_im_anderen_thread_wie_im_kern() {
     let Some(mut w) = open("gleich") else { return };
-    assert!(w.session.as_ref().unwrap().read_view().symbol_lookup.is_some(), "die Lese-Kopie teilt die Symbolsuche");
+    assert!(w.doc.session.as_ref().unwrap().read_view().symbol_lookup.is_some(), "die Lese-Kopie teilt die Symbolsuche");
     for n in samples(&w) {
         let job = w.page_job(n);
         assert!(job.items.is_none(), "Blatt {n}: noch nicht gerechnet");
@@ -70,7 +70,7 @@ fn veraltetes_bild_bleibt_draussen() {
     // das Blatt ändert sich, während das Bild gerechnet wird
     let out = w.page_job(n).run();
     let st = kxewf::session::default_line_style();
-    w.session.as_mut().unwrap().add_line(n, [10.0, 10.0], [50.0, 10.0], &st).expect("Leitung");
+    w.doc.session.as_mut().unwrap().add_line(n, [10.0, 10.0], [50.0, 10.0], &st).expect("Leitung");
     w.touch(n);
     w.take_page(&out);
     assert!(w.page_job(n).items.is_none(), "Bild vom alten Stand nicht abgelegt");

@@ -46,8 +46,8 @@ fn same(a: P, b: P) -> bool {
 impl Workspace {
     /// Wires, junctions and connections of the page without nets (built once per revision like the snap index).
     pub(crate) fn wire_geom(&self, page: i64) -> Option<Rc<PageGraph>> {
-        let doc = self.session.as_ref().and_then(|s| s.doc(page))?;
-        let gen = self.page_gen.get(&page).copied().unwrap_or(0);
+        let doc = self.doc.session.as_ref().and_then(|s| s.doc(page))?;
+        let gen = self.doc.page_gen.get(&page).copied().unwrap_or(0);
         if let Some((g, n, geom)) = self.tool.caches.geom.borrow().get(&page) {
             if *g == gen && *n == doc.objects.len() {
                 return Some(geom.clone());
@@ -93,7 +93,7 @@ impl Workspace {
         if !matches!(kind, SnapKind::End | SnapKind::OnLine) {
             return None;
         }
-        let s = self.session.as_ref()?;
+        let s = self.doc.session.as_ref()?;
         let (doc, m) = (s.doc(page)?, s.model(page)?);
         for w in &m.wires {
             let (a, b) = (w.a, w.b);
@@ -122,7 +122,7 @@ impl Workspace {
                 if self.undo() {
                     self.tool.line_from = Some((page, prev));
                     out.snap = Some(prev);
-                    out.committed = Some(self.gen);
+                    out.committed = Some(self.doc.gen);
                     self.set_message("Letztes Stück zurückgenommen");
                     return;
                 }
@@ -155,7 +155,7 @@ impl Workspace {
             Some((tp, _, id)) if tp == page && id == s1 && self.step_mark() == s1 => {
                 self.tool.line_trail.pop();
                 if self.undo_discard() {
-                    out.committed = Some(self.gen);
+                    out.committed = Some(self.doc.gen);
                 }
             }
             _ => {}
@@ -179,7 +179,7 @@ impl Workspace {
         if ids.is_empty() || ids.len() > 400 {
             return (vec![], None);
         }
-        let gen = self.page_gen.get(&page).copied().unwrap_or(0);
+        let gen = self.doc.page_gen.get(&page).copied().unwrap_or(0);
         if let Some((p, g, i, marks, text)) = self.tool.caches.hover.borrow().as_ref() {
             if *p == page && *g == gen && i.as_slice() == ids {
                 return (marks.clone(), text.clone());
@@ -191,7 +191,7 @@ impl Workspace {
     }
 
     fn hover_compute(&self, page: i64, ids: &[kxmodel::ElementId]) -> (Vec<LineMark>, Option<String>) {
-        let (Some(m), Some(g)) = (self.session.as_ref().and_then(|s| s.model(page)), self.wire_geom(page)) else { return (vec![], None) };
+        let (Some(m), Some(g)) = (self.doc.session.as_ref().and_then(|s| s.model(page)), self.wire_geom(page)) else { return (vec![], None) };
         let mut marks = Vec::new();
         // a wire or a run of wires: the ends of the run (points that touch only one piece of it), open or connected
         // (another wire end, a junction or a connection on it), and the length
@@ -262,7 +262,7 @@ impl Workspace {
     /// wire tool). First the distance, then the kind: the costly check only for candidates in reach.
     pub(crate) fn device_near(&mut self, page: i64, p: P, reach: f64, texts: bool) -> Option<(kxmodel::ElementId, f64)> {
         let (items, grid) = self.page_hits(page);
-        let m = self.session.as_ref().and_then(|s| s.model(page))?;
+        let m = self.doc.session.as_ref().and_then(|s| s.model(page))?;
         let ok = self.selectable(page);
         let mut best: Option<(kxmodel::ElementId, f64)> = None;
         for it in crate::base::geometry::near(&items, &grid, p, reach) {
@@ -288,7 +288,7 @@ impl Workspace {
     pub(crate) fn device_pins_near(&mut self, page: i64, raw: P, tol: f64) -> Vec<LineMark> {
         let reach = self.snap_reach(tol) * 1.5;
         let Some((o, _)) = self.device_near(page, raw, reach, false) else { return vec![] };
-        let ids = self.session.as_ref().map(|s| s.expand_groups(page, &[o])).unwrap_or_default();
+        let ids = self.doc.session.as_ref().map(|s| s.expand_groups(page, &[o])).unwrap_or_default();
         let (marks, _) = self.hover_info(page, &ids);
         marks.into_iter().filter(|m| m.kind.starts_with("pin_")).collect()
     }
@@ -318,7 +318,7 @@ impl Workspace {
         let mode = self.tool.line_mode;
         let obstacles = if mode == LineMode::Auto {
             let items = self.page_items(page);
-            self.session.as_ref().and_then(|s| s.model(page)).map(|m| device_frames(&m, &items)).unwrap_or_default()
+            self.doc.session.as_ref().and_then(|s| s.model(page)).map(|m| device_frames(&m, &items)).unwrap_or_default()
         } else {
             vec![]
         };
@@ -437,7 +437,7 @@ impl Workspace {
                         // a continuation at the end or branch of an existing wire has its style
                         let style = self.tool.line_style.clone().unwrap_or_else(default_line_style);
                         let dots = crate::base::settings::auto_dots();
-                        let s = self.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug");
+                        let s = self.doc.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug");
                         for seg in &segs {
                             if dots {
                                 s.add_wire(page, [seg[0], seg[1]], [seg[2], seg[3]], &style);
@@ -446,7 +446,7 @@ impl Workspace {
                             }
                         }
                         self.touch(page);
-                        out.committed = Some(self.gen);
+                        out.committed = Some(self.doc.gen);
                         self.tool.line_trail.push((page, a, self.step_mark()));
                         // an end at a pin ends the wire, else it goes on from the end point
                         if on_pin {

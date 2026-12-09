@@ -9,7 +9,7 @@ fn work_copy_a3(tag: &str) -> kxtest::Projekt {
 }
 
 fn count(w: &Workspace, page: i64) -> usize {
-    w.session.as_ref().unwrap().doc(page).unwrap().objects.len()
+    w.doc.session.as_ref().unwrap().doc(page).unwrap().objects.len()
 }
 
 fn bytes(w: &mut Workspace, page: i64) -> Vec<u8> {
@@ -18,7 +18,7 @@ fn bytes(w: &mut Workspace, page: i64) -> Vec<u8> {
 
 /// Gerät mit Kennzeichen `tag` auf Blatt `page`: alle Objekte der Gruppe.
 fn select_device(w: &mut Workspace, page: i64, tag: &str) {
-    let doc = w.session.as_ref().unwrap().doc(page).unwrap();
+    let doc = w.doc.session.as_ref().unwrap().doc(page).unwrap();
     let (a, b) = doc
         .groups()
         .into_iter()
@@ -53,12 +53,12 @@ fn select_any_device(w: &mut Workspace, page: i64) -> [f64; 2] {
 }
 
 fn tags(w: &Workspace, page: i64) -> Vec<String> {
-    w.session.as_ref().unwrap().doc(page).unwrap().objects.iter().filter(|o| o.raw_kind() == "sKen").filter_map(|o| o.text()).collect()
+    w.doc.session.as_ref().unwrap().doc(page).unwrap().objects.iter().filter(|o| o.raw_kind() == "sKen").filter_map(|o| o.text()).collect()
 }
 
 /// Linke untere Ecke der Auswahl.
 fn corner(w: &Workspace) -> [f64; 2] {
-    let doc = w.session.as_ref().unwrap().doc(w.view.sel_page()).unwrap();
+    let doc = w.doc.session.as_ref().unwrap().doc(w.view.sel_page()).unwrap();
     let bb = w.sel().iter().filter_map(|i| doc.objects[*i].bbox()).fold([f64::MAX, f64::MAX, f64::MIN, f64::MIN], |b, c| [b[0].min(c[0]), b[1].min(c[1]), b[2].max(c[2]), b[3].max(c[3])]);
     [bb[0], bb[1]]
 }

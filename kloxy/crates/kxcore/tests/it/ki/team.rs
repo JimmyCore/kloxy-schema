@@ -54,7 +54,7 @@ fn serve(replies: Vec<Value>) -> (String, std::thread::JoinHandle<Vec<Value>>) {
 fn kern(tag: &str, base: &str) -> (Workspace, kxtest::Projekt) {
     let proj = kxtest::Projekt::mehrzweckhalle(&format!("team-{tag}"));
     let mut w = Workspace::open(proj.path());
-    assert!(w.is_open(), "{:?}", w.error);
+    assert!(w.is_open(), "{:?}", w.doc.error);
     w.ai.agents = Store::default();
     w.ai.store_path = None;
     w.ai.tasks_dir = None;
@@ -222,7 +222,7 @@ fn waiting_for_sub_tasks_does_not_survive_a_restart() {
         std::thread::sleep(Duration::from_millis(10));
     }
     w.ai_persist();
-    let path = w.path.clone().unwrap();
+    let path = w.doc.path.clone().unwrap();
     h.join().unwrap();
     drop(w);
     let mut w = Workspace::open(&path);

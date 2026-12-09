@@ -6,7 +6,7 @@ use super::hilfe::*;
 #[test]
 fn title_block_fields_show_and_open_their_dialog() {
     let (mut w, _p) = open("formfields");
-    let doc = w.session.as_ref().unwrap().doc(PAGE).unwrap();
+    let doc = w.doc.session.as_ref().unwrap().doc(PAGE).unwrap();
     let find = |key: &str| doc.objects.iter().position(|o| o.raw_kind().starts_with("Feld") && o.raw_get("kind").is_some_and(|k| k.trim() == key)).expect(key);
     let (pro, tit) = (find("Pro_1"), find("Pge_tit_0"));
     let items = w.page_items(PAGE);
@@ -36,7 +36,7 @@ fn title_block_fields_show_and_open_their_dialog() {
 fn title_block_date_and_free_field_can_be_changed() {
     let (mut w, _p) = open("formedit");
     let field = |w: &Workspace, page: i64, key: &str| {
-        let doc = w.session.as_ref().unwrap().doc(page).unwrap();
+        let doc = w.doc.session.as_ref().unwrap().doc(page).unwrap();
         doc.objects
             .iter()
             .filter(|o| o.raw_kind().starts_with("Feld") && o.raw_get("kind").is_some_and(|k| k.trim() == key))

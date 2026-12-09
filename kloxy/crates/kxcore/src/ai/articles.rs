@@ -275,13 +275,13 @@ impl Workspace {
             }
             ids.push(a.id);
         }
-        let r = art::article_delete(self.session.as_ref(), &src.paths(), &ids)?;
+        let r = art::article_delete(self.doc.session.as_ref(), &src.paths(), &ids)?;
         Ok((json!({ "ok": true, "deleted": r.deleted, "deprecated": r.deprecated, "message": r.message }), r.message))
     }
 
     /// `take_project_articles`: die Typen des Projekts, die der Katalog nicht kennt.
     pub(crate) fn ai_take_project_articles(&mut self) -> Result<(Value, String), String> {
-        let n = art::article_take_project(self.session.as_ref().ok_or(kxdocs::evaluations::NOT_A_PROJECT)?, &ArtSources::default().paths())?;
+        let n = art::article_take_project(self.doc.session.as_ref().ok_or(kxdocs::evaluations::NOT_A_PROJECT)?, &ArtSources::default().paths())?;
         let m = if n == 0 { "Alle Typen des Projekts stehen schon im Artikelstamm.".to_string() } else { format!("{n} Typen des Projekts als Artikel übernommen.") };
         Ok((json!({ "ok": true, "added": n, "message": m }), m))
     }

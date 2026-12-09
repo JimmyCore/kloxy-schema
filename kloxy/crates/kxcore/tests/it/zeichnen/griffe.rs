@@ -175,15 +175,15 @@ fn drag_on_junction_dot() {
     w.input(ev("down", 6100.0, y + 100.0));
     w.input(ev("cancel", 0.0, 0.0));
     exec(&mut w, "tool.select");
-    let doc = w.session.as_ref().unwrap().doc(PAGE).unwrap();
+    let doc = w.doc.session.as_ref().unwrap().doc(PAGE).unwrap();
     let dots: Vec<P> = doc.objects.iter().filter(|o| o.raw_kind() == "Point").filter_map(|o| o.raw_nums("pt").map(|v| [v[0], v[1]])).filter(|p| p[0] > 5990.0).collect();
     eprintln!("P6 Punkte {dots:?}");
     let hv = w.input(ev("move", 6100.0, y)).hover;
-    let kinds: Vec<String> = hv.iter().map(|i| w.session.as_ref().unwrap().doc(PAGE).unwrap().obj(*i).unwrap().raw_kind()).collect();
+    let kinds: Vec<String> = hv.iter().map(|i| w.doc.session.as_ref().unwrap().doc(PAGE).unwrap().obj(*i).unwrap().raw_kind()).collect();
     w.input(ev("down", 6100.0, y));
     w.input(ev("move", 6130.0, y + 30.0));
     w.input(ev("up", 6130.0, y + 30.0));
-    let doc = w.session.as_ref().unwrap().doc(PAGE).unwrap();
+    let doc = w.doc.session.as_ref().unwrap().doc(PAGE).unwrap();
     let dots1: Vec<P> = doc.objects.iter().filter(|o| o.raw_kind() == "Point").filter_map(|o| o.raw_nums("pt").map(|v| [v[0], v[1]])).filter(|p| p[0] > 5990.0).collect();
     assert!(kinds.iter().all(|k| k == "Line"), "auf dem Abzweigpunkt zeigt der Hover die Leitung: {kinds:?}");
     eprintln!("P6 Hover {kinds:?} Punkte nachher {dots1:?} Leitungen {:?}", lines(&w).into_iter().filter(|(_, l)| l[0] > 5990.0).collect::<Vec<_>>());

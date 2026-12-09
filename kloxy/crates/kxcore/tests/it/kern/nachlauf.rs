@@ -44,7 +44,7 @@ fn ev(kind: &str, x: f64, y: f64) -> InputEv {
 }
 
 fn tag(w: &Workspace) -> String {
-    w.session.as_ref().unwrap().index().text(kxmodel::PlacementId::from_i64(SYM), &Field::Tag).unwrap_or_default().to_string()
+    w.doc.session.as_ref().unwrap().index().text(kxmodel::PlacementId::from_i64(SYM), &Field::Tag).unwrap_or_default().to_string()
 }
 
 /// Gerät um 200 nach rechts ziehen (Pfad 1 → 2), wie die Oberfläche: Antworten ohne Nachlauf.
@@ -69,7 +69,7 @@ fn release_answers_first_and_the_follow_comes_after() {
     assert!(w.follow_pending());
     assert_eq!(tag(&w), "-101Q2");
     assert!(!w.follow_due());
-    assert_eq!(w.followed_gen(), Some(w.gen));
+    assert_eq!(w.followed_gen(), Some(w.doc.gen));
     let f = w.take_followed().expect("Ergebnis für die Oberfläche");
     assert!(f.changed.contains(&PAGE) && f.message.contains("101Q2"), "{:?}", (f.changed, f.message));
     assert_eq!(w.followed_gen(), None);

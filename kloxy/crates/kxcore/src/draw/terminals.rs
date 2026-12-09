@@ -87,7 +87,7 @@ impl Workspace {
                 format!("-{s}")
             }
         };
-        let strips: Vec<String> = self.session.as_ref().map(|s| s.strips("Kle_X")).unwrap_or_default().into_iter().map(|(_, t)| norm(&t)).filter(|t| t.len() > 1).collect();
+        let strips: Vec<String> = self.doc.session.as_ref().map(|s| s.strips("Kle_X")).unwrap_or_default().into_iter().map(|(_, t)| norm(&t)).filter(|t| t.len() > 1).collect();
         let q = query.trim().to_lowercase();
         let mut out: Vec<(String, String, String)> = Vec::new();
         if let Some(last) = &self.tool.term_strip {
@@ -113,13 +113,13 @@ impl Workspace {
     /// `klemme.folgende` des Firmenstandards. Klemmen-Werkzeug, Netz, Pakete und Feldabgang setzen so dieselbe Familie.
     /// Fehlt die folgende, gilt die erste.
     pub(crate) fn terminal_infos(&mut self) -> Option<((String, std::path::PathBuf), (String, std::path::PathBuf))> {
-        let first = self.book.role("klemme.erste")?;
-        let next = self.book.role("klemme.folgende").unwrap_or_else(|| first.clone());
+        let first = self.doc.book.role("klemme.erste")?;
+        let next = self.doc.book.role("klemme.folgende").unwrap_or_else(|| first.clone());
         Some(((first.id, first.path), (next.id, next.path)))
     }
 
     fn page_has_strip(&self, page: i64) -> bool {
-        self.session.as_ref().and_then(|s| s.model(page)).is_some_and(|m| m.devices.iter().any(|d| d.class == kxmodel::Class::Terminal))
+        self.doc.session.as_ref().and_then(|s| s.model(page)).is_some_and(|m| m.devices.iter().any(|d| d.class == kxmodel::Class::Terminal))
     }
 
     /// Wohin die Klemme kommt: Symbol und Einfügepunkt, oder der Grund, warum es dort nicht geht.
@@ -133,7 +133,7 @@ impl Workspace {
             None if new_strip || !self.page_has_strip(page) => (first.1, None),
             None => (next.1, None),
         };
-        let sym = self.book.symbol(&path).ok_or("Das Klemmensymbol ist defekt.")?;
+        let sym = self.doc.book.symbol(&path).ok_or("Das Klemmensymbol ist defekt.")?;
         let pins = sym.pins();
         if pins.is_empty() {
             return Err("Das Klemmensymbol hat keine Anschlüsse.".into());
@@ -142,7 +142,7 @@ impl Workspace {
         let single = pins.len() < 2;
         let vertical = (b[0] - a[0]).abs() < 1e-6;
         let (grid, zero) = self.grid_of(page);
-        let segs = self.session.as_ref().map(|s| s.wire_segments(page)).unwrap_or_default();
+        let segs = self.doc.session.as_ref().map(|s| s.wire_segments(page)).unwrap_or_default();
         let Some(on) = attach(&segs, raw, tol * 8.0, Some((grid, zero))) else { return Ok(None) };
         let wire_vertical = segs.iter().any(|s| (s[0] - s[2]).abs() < 1e-6 && (s[0] - on[0]).abs() < 0.05 && on[1] >= s[1].min(s[3]) - 0.05 && on[1] <= s[1].max(s[3]) + 0.05);
         if !single && wire_vertical != vertical {
@@ -173,9 +173,10 @@ impl Workspace {
             "down" => match self.terminal_plan(ev.page, raw, ev.tol, ev.shift) {
                 Ok(Some((sym, at, bmk))) => {
                     self.checkpoint();
-                    match self.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug").place_symbol(ev.page, &sym, at, bmk.as_deref()) {
+                    match self.doc.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug").place_symbol(ev.page, &sym, at, bmk.as_deref()) {
                         Some(range) => {
                             let tag = self
+                                .doc
                                 .session
                                 .as_ref()
                                 .and_then(|s| s.model(ev.page))
@@ -184,7 +185,7 @@ impl Workspace {
                             self.select_ids(ev.page, range);
                             self.touch(ev.page);
                             self.tool.term_started = true;
-                            out.committed = Some(self.gen);
+                            out.committed = Some(self.doc.gen);
                             out.snap = Some(at);
                             self.set_message(format!("Klemme {} gesetzt. Weiter klicken = nächste Klemme, Umschalt+Klick = neue Leiste, Esc beendet.", tag.trim()));
                         }
@@ -212,7 +213,7 @@ impl Workspace {
     fn multi_points_in(&self, page: i64, r: [f64; 4]) -> Vec<P> {
         let inside = |p: P| p[0] >= r[0] && p[0] <= r[2] && p[1] >= r[1] && p[1] <= r[3];
         let marks = self.pin_marks(page);
-        let segs = self.session.as_ref().map(|s| s.wire_segments(page)).unwrap_or_default();
+        let segs = self.doc.session.as_ref().map(|s| s.wire_segments(page)).unwrap_or_default();
         let mut free: Vec<P> = marks.iter().filter(|m| !m.1 && inside(m.0)).map(|m| m.0).collect();
         for s in &segs {
             for p in [[s[0], s[1]], [s[2], s[3]]] {
@@ -242,7 +243,7 @@ impl Workspace {
 
     fn multi_target(&self, page: i64, raw: P, tol: f64) -> P {
         let (grid, zero) = self.grid_of(page);
-        let segs = self.session.as_ref().map(|s| s.wire_segments(page)).unwrap_or_default();
+        let segs = self.doc.session.as_ref().map(|s| s.wire_segments(page)).unwrap_or_default();
         if self.tool.snap_free.get() {
             return raw;
         }
@@ -292,7 +293,7 @@ impl Workspace {
                     return;
                 }
                 self.checkpoint();
-                let s = self.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug");
+                let s = self.doc.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug");
                 let mut new = Vec::new();
                 for (a, b) in &paths {
                     new.extend(s.add_line(ev.page, *a, *b, &default_line_style()));
@@ -300,7 +301,7 @@ impl Workspace {
                 s.auto_junctions(ev.page, &new);
                 self.tool.multi.clear();
                 self.touch(ev.page);
-                out.committed = Some(self.gen);
+                out.committed = Some(self.doc.gen);
                 self.set_message(format!("{} Leitungen parallel gezogen.", new.len()));
             }
             "up" => {

@@ -95,7 +95,7 @@ pub(super) fn side_fields(right: f64, top: f64) -> Vec<FieldSpec> {
 
 /// Template from a library symbol.
 pub(crate) fn spec_of_source(w: &mut Workspace, id: &str) -> Result<SymbolSpec, String> {
-    let path = match w.book.find(id) {
+    let path = match w.doc.book.find(id) {
         Some(i) => i.path,
         None => library_roots(w).iter().find_map(|r| Library::open(r).find(id)).ok_or_else(|| format!("Symbol {id} ist in keiner Bibliothek."))?,
     };
@@ -135,12 +135,12 @@ pub(super) fn write_symbol(w: &mut Workspace, root: &Path, group: &str, group_na
 /// `symbols::rev` (symbol tree, previews).
 pub(crate) fn refresh_library(w: &mut Workspace, root: &Path) {
     let lib = Library::open(root);
-    match w.book.libs.iter_mut().find(|l| same_path(&l.root, root)) {
+    match w.doc.book.libs.iter_mut().find(|l| same_path(&l.root, root)) {
         Some(l) => *l = lib,
-        None => w.book.libs.push(lib),
+        None => w.doc.book.libs.push(lib),
     }
-    w.book.index = None;
-    w.book.cache.retain(|p, _| !p.starts_with(root));
+    w.doc.book.index = None;
+    w.doc.book.cache.retain(|p, _| !p.starts_with(root));
     crate::base::symbols::bump_rev();
 }
 
@@ -262,7 +262,7 @@ pub(super) fn prepare_save(w: &mut Workspace, input: &SaveInput) -> Result<(Path
 
 /// Group (code, name) of a symbol in the known libraries.
 pub(super) fn group_of(w: &Workspace, id: &str) -> Option<(String, String)> {
-    let libs: Vec<Library> = if w.book.libs.is_empty() { library_roots(w).iter().map(|r| Library::open(r)).collect() } else { w.book.libs.clone() };
+    let libs: Vec<Library> = if w.doc.book.libs.is_empty() { library_roots(w).iter().map(|r| Library::open(r)).collect() } else { w.doc.book.libs.clone() };
     libs.iter().find_map(|l| {
         l.sectors.iter().find_map(|s| {
             let rest = id.strip_prefix(&s.code)?;
@@ -279,7 +279,7 @@ pub fn copy_symbol(w: &mut Workspace, id: &str, library: Option<&str>) -> Result
     if let Some(l) = library {
         guard_library(w, l)?;
     }
-    let principle = w.book.find(id).map(|s| w.book.principle_of(&s)).unwrap_or(false);
+    let principle = w.doc.book.find(id).map(|s| w.doc.book.principle_of(&s)).unwrap_or(false);
     let root = match library.map(str::trim).filter(|l| !l.is_empty()) {
         Some(l) => PathBuf::from(l),
         None if principle => company_library(),
@@ -296,7 +296,7 @@ pub fn copy_symbol(w: &mut Workspace, id: &str, library: Option<&str>) -> Result
     let group_name = read_groups(&root, &sector).into_iter().find(|g| g.0 == group).map(|g| g.1).unwrap_or(group_name);
     let new_id = write_symbol(w, &root, &group, &group_name, None, &spec)?;
     let lib_name = root.file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-    let roles = w.book.roles_served_by(id);
+    let roles = w.doc.book.roles_served_by(id);
     let mut message = format!("Symbol {id} ist als {new_id} „{}“ in {lib_name} kopiert.", spec.name);
     if !roles.is_empty() {
         message.push_str(&format!(" {id} ist Symbol der Rolle {}; umstellen mit Rechtsklick auf {new_id}.", roles.iter().map(|r| format!("«{}»", r.label)).collect::<Vec<_>>().join(", ")));
@@ -308,7 +308,7 @@ pub fn copy_symbol(w: &mut Workspace, id: &str, library: Option<&str>) -> Result
 /// new version of the standard, applies at once to the terminal tool, field feeder, parts bar, templates and AI.
 pub fn use_for_roles(w: &mut Workspace, id: &str, keys: &[String]) -> Result<String, String> {
     let id = id.trim().to_uppercase();
-    let sym = w.book.find(&id).ok_or_else(|| format!("Symbol «{id}» nicht gefunden."))?;
+    let sym = w.doc.book.find(&id).ok_or_else(|| format!("Symbol «{id}» nicht gefunden."))?;
     let defs: Vec<&kxsdk::symbols::roles::RoleDef> = keys.iter().map(|k| kxsdk::symbols::roles::def(k.trim()).ok_or_else(|| format!("Rolle «{k}» gibt es nicht."))).collect::<Result<_, _>>()?;
     if defs.is_empty() {
         return Err("Keine Rolle gewählt.".into());

@@ -24,10 +24,10 @@ fn place_double_click_stacks_two_devices() {
 #[test]
 fn non_device_symbol_cuts_wires_the_plan_does_not_show() {
     let (mut w, _p) = open("b20");
-    let idx = w.book.index();
+    let idx = w.doc.book.index();
     let mut found = Vec::new();
     for s in idx.iter() {
-        let Some(sym) = w.book.symbol(&s.path) else { continue };
+        let Some(sym) = w.doc.book.symbol(&s.path) else { continue };
         if !sym.is_device() && sym.pins().len() >= 2 {
             found.push((s.id.clone(), s.name.clone(), sym.pins().len()));
         }
@@ -66,7 +66,7 @@ fn non_device_symbol_cuts_wires_the_plan_does_not_show() {
         }
         let n = count(&w);
         if n > n0 {
-            w.session.as_mut().unwrap().doc_mut(PAGE).unwrap().objects.truncate(n0);
+            w.doc.session.as_mut().unwrap().doc_mut(PAGE).unwrap().objects.truncate(n0);
             w.touch(PAGE);
         }
     }

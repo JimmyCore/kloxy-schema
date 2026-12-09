@@ -13,16 +13,16 @@ use std::path::Path;
 
 fn run(w: &mut Workspace, katalog: Option<&Path>) -> Option<rc::Run> {
     let pats = patterns(w);
-    let plant = w.kp.as_ref().map(|k| k.plant.clone()).unwrap_or_default();
+    let plant = w.doc.kp.as_ref().map(|k| k.plant.clone()).unwrap_or_default();
     let (_, cat) = open_catalog(katalog.map(|p| p.to_str().unwrap_or("")));
-    rc::run(w.session.as_mut()?, &plant, cat, &pats)
+    rc::run(w.doc.session.as_mut()?, &plant, cat, &pats)
 }
 
 /// All findings of the reconciliation model ↔ catalog ↔ schematic ↔ wired data points, with the actions for each.
 /// Without a catalog (empty folder) the catalog findings are left out. Changes nothing. The data points are formed with
 /// the controllers of the project (`io::patterns`).
 pub fn reconcile_findings(w: &mut Workspace, katalog: Option<&Path>) -> Vec<ReconFinding> {
-    let plant = w.kp.as_ref().map(|k| k.plant.clone()).unwrap_or_default();
+    let plant = w.doc.kp.as_ref().map(|k| k.plant.clone()).unwrap_or_default();
     run(w, katalog).map(|r| rc::findings(&r, &plant)).unwrap_or_default()
 }
 
@@ -53,7 +53,7 @@ pub fn reconcile(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     if !w.is_open() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
-    if w.session.as_ref().map(|s| s.project().is_none()).unwrap_or(true) {
+    if w.doc.session.as_ref().map(|s| s.project().is_none()).unwrap_or(true) {
         return out(w, false, "Der Abgleich braucht ein Projekt mit Blättern (Projektschema).", vec![]);
     }
     let args = parse_args(arg);

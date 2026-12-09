@@ -11,8 +11,8 @@ impl Workspace {
     /// Bezugspunkt einer Auswahl beim Ziehen mit der Maus: der erste Anschluss (so wie die Geräte im Raster sitzen), sonst die
     /// linke untere Ecke der Umrisse; `None`, wenn die Objekte keine Geometrie haben. Dieser Punkt landet beim Ziehen auf dem Raster.
     pub(crate) fn drag_anchor(&self, page: i64, ids: &[kxmodel::ElementId]) -> Option<P> {
-        let s = self.session.as_ref()?;
-        let m = self.session.as_ref()?.model(page)?;
+        let s = self.doc.session.as_ref()?;
+        let m = self.doc.session.as_ref()?.model(page)?;
         let mut ids = ids.to_vec();
         m.sort_by_order(&mut ids);
         let mut lo: Option<P> = None;
@@ -130,14 +130,14 @@ pub fn nudge(w: &mut Workspace, arg: Option<&str>) -> crate::commands::CommandOu
     let d = [sx * grid, sy * grid];
     let sel = w.sel_ids();
     let locks = w.has_locks(page);
-    let merge = !locks && w.view.nudged().map(|(g, p, s, t)| *g == w.gen && *p == page && *s == sel && t.elapsed() <= crate::workspace::NUDGE_WINDOW).unwrap_or(false);
+    let merge = !locks && w.view.nudged().map(|(g, p, s, t)| *g == w.doc.gen && *p == page && *s == sel && t.elapsed() <= crate::workspace::NUDGE_WINDOW).unwrap_or(false);
     if !merge {
         w.checkpoint();
     }
-    w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").move_with_wires(page, &sel, d, &crate::draw::tools::follow_route, true);
+    w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").move_with_wires(page, &sel, d, &crate::draw::tools::follow_route, true);
     w.select_ids(page, sel.iter().copied());
     w.touch(page);
-    w.view.set_nudged((w.gen, page, w.sel_ids(), std::time::Instant::now()));
+    w.view.set_nudged((w.doc.gen, page, w.sel_ids(), std::time::Instant::now()));
     let n = (sx.abs() + sy.abs()).round() as i64;
     out(w, true, format!("Um {n} Rasterschritt(e) verschoben."), vec![page])
 }

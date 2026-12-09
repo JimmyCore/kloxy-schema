@@ -119,7 +119,7 @@ fn the_dispatcher_reads_pages_shows_them_and_sets_an_article_type() {
     let pages = w.ai_dispatch_call("project_pages", &json!({})).unwrap();
     let list = pages.to_string();
     // ein Blatt mit Geräten suchen
-    let nums: Vec<i64> = w.session.as_ref().unwrap().page_list().iter().map(|p| p.0).collect();
+    let nums: Vec<i64> = w.doc.session.as_ref().unwrap().page_list().iter().map(|p| p.0).collect();
     assert!(!nums.is_empty() && list.contains(&nums[0].to_string()));
     let (page, tag) = nums
         .iter()
@@ -149,7 +149,7 @@ fn a_task_on_page_zero_works_on_a_real_page_and_problems_can_be_reported() {
     let zid = w.ai_new_task(1).unwrap();
     // ohne Modell: nur den Kontext setzen lassen (ai_send scheitert am fehlenden Zugang, das Blatt ist dann gesetzt)
     let _ = w.ai_send(zid, "Neues Blatt", 0);
-    let first = w.session.as_ref().unwrap().page_list()[0].0;
+    let first = w.doc.session.as_ref().unwrap().page_list()[0].0;
     let ctx = w.ai.sessions.iter().find(|s| s.id == zid).unwrap().ctx_page;
     assert_eq!(ctx, first, "Blatt 0 gibt es nicht: das erste Blatt gilt");
     let r = w.ai_tool(zid, "add_page", &json!({ "title": "Heizgruppe" })).unwrap();
@@ -163,7 +163,7 @@ fn the_dispatcher_copies_and_deletes_whole_sheets_in_one_step() {
     w.ai.agents = Store::default();
     w.ai.store_path = None;
     w.ai.tasks_dir = Some(proj.dir().join("auftraege"));
-    let pages: Vec<(i64, String)> = w.session.as_ref().unwrap().page_list();
+    let pages: Vec<(i64, String)> = w.doc.session.as_ref().unwrap().page_list();
     // Titel und Texte reichen, die Geräte müssen die Blattnummer nicht tragen
     let (p0, t0) = pages.iter().find(|(n, _)| *n >= 10).cloned().unwrap();
     let word = t0.split_whitespace().find(|w| w.chars().all(|c| c.is_alphabetic()) && w.len() > 3).unwrap_or("Blatt").to_string();
@@ -171,13 +171,13 @@ fn the_dispatcher_copies_and_deletes_whole_sheets_in_one_step() {
     let r = w.ai_dispatch_call("copy_sheets", &json!({ "pages": [p0], "replace": [{ "from": word, "to": "Kopiewort" }] })).unwrap();
     let to = r["copied"][0]["to"].as_i64().unwrap();
     assert_eq!(to % 10, 0, "der nächste freie Zehnerblock: {r}");
-    let now = w.session.as_ref().unwrap().page_list();
+    let now = w.doc.session.as_ref().unwrap().page_list();
     assert_eq!(now.len(), before + 1);
     let title = now.iter().find(|p| p.0 == to).unwrap().1.clone();
     assert!(t0.contains(&word) && title.contains("Kopiewort") && !title.split_whitespace().any(|x| x == word), "{t0} → {title}");
     // gleiche Zahl Geräte auf der Kopie
     let count = |w: &mut Workspace, n: i64| {
-        let s = w.session.as_mut().unwrap();
+        let s = w.doc.session.as_mut().unwrap();
         s.ensure_loaded(n).unwrap();
         s.doc(n).unwrap().objects.iter().filter(|o| o.raw_kind() == "Symb").count()
     };
@@ -185,21 +185,21 @@ fn the_dispatcher_copies_and_deletes_whole_sheets_in_one_step() {
     let snap = w.ai_snapshot();
     assert!(snap.pages && snap.goto == Some(to));
     // gespeichert: die Datei des Blatts liegt auf der Platte
-    w.session.as_mut().unwrap().save().unwrap();
+    w.doc.session.as_mut().unwrap().save().unwrap();
     // löschen: erst nachfragen, sofort noch einmal gilt nicht, nach der Antwort schon
     let ask = w.ai_dispatch_call("delete_sheets", &json!({ "pages": [to] })).unwrap();
     assert_eq!(ask["needs_confirmation"], true);
     assert!(w.ai_dispatch_call("delete_sheets", &json!({ "pages": [to] })).unwrap()["needs_confirmation"] == true, "nicht im selben Atemzug");
-    assert_eq!(w.session.as_ref().unwrap().page_list().len(), before + 1, "noch nichts gelöscht");
+    assert_eq!(w.doc.session.as_ref().unwrap().page_list().len(), before + 1, "noch nichts gelöscht");
     std::thread::sleep(std::time::Duration::from_millis(2100));
     let d = w.ai_dispatch_call("delete_sheets", &json!({ "pages": [to] })).unwrap();
     assert!(d["message"].as_str().unwrap().contains(&to.to_string()), "{d}");
-    assert_eq!(w.session.as_ref().unwrap().page_list().len(), before);
+    assert_eq!(w.doc.session.as_ref().unwrap().page_list().len(), before);
     // die Nummer ist gleich wieder frei, obwohl die Datei bis zum Speichern noch da ist
     let again = w.ai_dispatch_call("copy_sheets", &json!({ "pages": [p0], "start": to })).unwrap();
     assert_eq!(again["copied"][0]["to"].as_i64(), Some(to), "{again}");
-    w.session.as_mut().unwrap().save().unwrap();
-    assert!(Workspace::open(proj.path()).session.as_ref().unwrap().page_list().iter().any(|p| p.0 == to), "nach dem Speichern da");
+    w.doc.session.as_mut().unwrap().save().unwrap();
+    assert!(Workspace::open(proj.path()).doc.session.as_ref().unwrap().page_list().iter().any(|p| p.0 == to), "nach dem Speichern da");
     assert!(w.ai_dispatch_call("delete_sheets", &json!({ "pages": [99999] })).unwrap_err().contains("gibt es nicht"));
     // Anlagen nach Titeln: eine unbekannte nennt die vorhandenen
     let e = w.ai_dispatch_call("copy_plant", &json!({ "from": "Q77", "to": "Q78" })).unwrap_err();

@@ -9,7 +9,7 @@ use kxewf::draw::Prim;
 fn mehrzweckhalle(tag: &str) -> (Workspace, kxtest::Projekt) {
     let p = kxtest::Projekt::mehrzweckhalle(&format!("auswahl-{tag}"));
     let w = Workspace::open(p.path());
-    assert!(w.is_open(), "{:?}", w.error);
+    assert!(w.is_open(), "{:?}", w.doc.error);
     (w, p)
 }
 
@@ -32,7 +32,7 @@ fn stroke_dist(pts: &[[f64; 2]], p: [f64; 2]) -> f64 {
 /// Ein Punkt im Inneren einer kleinen geschlossenen Form eines Geräts (Spule, Kästchen, Motorkreis), der weiter als die
 /// Toleranz von jedem Strich und Text liegt: dort traf ein Klick früher nichts.
 fn inside_point(w: &mut Workspace, page: i64) -> Option<(kxmodel::Placement, [f64; 2])> {
-    let m = w.session.as_ref().unwrap().model(page)?;
+    let m = w.doc.session.as_ref().unwrap().model(page)?;
     let items = w.page_items(page);
     for d in &m.devices {
         for it in items.iter().filter(|it| it.obj.is_some_and(|o| d.members.contains(&o))) {
@@ -57,7 +57,7 @@ fn inside_point(w: &mut Workspace, page: i64) -> Option<(kxmodel::Placement, [f6
 fn a_device_is_grabbed_inside_its_symbol_and_dragged() {
     let (mut w, _p) = mehrzweckhalle("innen");
     let found = [102, 103, 104, 105].into_iter().find_map(|page| {
-        w.session.as_mut().unwrap().ensure_loaded(page).ok()?;
+        w.doc.session.as_mut().unwrap().ensure_loaded(page).ok()?;
         inside_point(&mut w, page).map(|(d, c)| (page, d, c))
     });
     let (page, dev, c) = found.expect("ein Gerät mit kleiner geschlossener Form (Spule, Kästchen) auf den Blättern 102–105");
@@ -68,7 +68,7 @@ fn a_device_is_grabbed_inside_its_symbol_and_dragged() {
     w.input(ev_at("move", page, [c[0] + 40.0, c[1]]));
     let out = w.input(ev_at("up", page, [c[0] + 40.0, c[1]]));
     assert!(out.committed.is_some(), "Ziehen ergibt einen Schritt");
-    let m = w.session.as_ref().unwrap().model(page).unwrap();
+    let m = w.doc.session.as_ref().unwrap().model(page).unwrap();
     let moved = m.devices.iter().find(|d| d.id == dev.id).map(|d| d.at[0] - dev.at[0]);
     assert_eq!(moved, Some(40.0), "{} 40 nach rechts", dev.tag());
 }
@@ -88,7 +88,7 @@ fn only_small_closed_shapes_hit_inside() {
 fn selection_stays_on_the_device_when_objects_before_it_are_deleted() {
     let (mut w, _p) = mehrzweckhalle("loeschen");
     let page = 102;
-    let m = w.session.as_ref().unwrap().model(page).expect("Blatt 102");
+    let m = w.doc.session.as_ref().unwrap().model(page).expect("Blatt 102");
     // ein Gerät, vor dem eine Leitung liegt
     let (dev, wire) = m
         .devices
@@ -106,13 +106,13 @@ fn selection_stays_on_the_device_when_objects_before_it_are_deleted() {
     assert_eq!(ids.len(), before.len());
     assert_eq!(w.sel(), before);
 
-    w.session.as_mut().unwrap().delete_objects(page, &[wire]);
+    w.doc.session.as_mut().unwrap().delete_objects(page, &[wire]);
     w.touch(page);
 
     assert_eq!(w.view.selection(), ids, "die Kennungen der Auswahl bleiben");
     let after = w.sel();
     assert_eq!(after, before.iter().map(|p| p - 1).collect::<Vec<_>>(), "die Plätze rücken um eins nach vorn");
-    let m2 = w.session.as_ref().unwrap().model(page).unwrap();
+    let m2 = w.doc.session.as_ref().unwrap().model(page).unwrap();
     assert!(after.iter().all(|p| m2.at_pos(*p).is_some_and(|id| dev.members.contains(&id))), "dasselbe Gerät ist gewählt");
     assert!(!m2.has(wire));
 }
@@ -121,11 +121,11 @@ fn selection_stays_on_the_device_when_objects_before_it_are_deleted() {
 fn deleted_objects_drop_out_of_the_selection() {
     let (mut w, _p) = mehrzweckhalle("weg");
     let page = 102;
-    let m = w.session.as_ref().unwrap().model(page).expect("Blatt 102");
+    let m = w.doc.session.as_ref().unwrap().model(page).expect("Blatt 102");
     let wires: Vec<kxmodel::ElementId> = m.wires.iter().take(2).map(|l| l.id).collect();
     assert_eq!(wires.len(), 2);
     w.select_ids(page, wires.clone());
-    w.session.as_mut().unwrap().delete_objects(page, &wires[..1]);
+    w.doc.session.as_mut().unwrap().delete_objects(page, &wires[..1]);
     w.touch(page);
     assert_eq!(w.sel().len(), 1, "nur die übrige Leitung bleibt gewählt");
 }

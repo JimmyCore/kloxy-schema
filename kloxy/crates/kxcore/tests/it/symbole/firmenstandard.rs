@@ -9,7 +9,7 @@ fn work_copy(tag: &str) -> kxtest::Projekt {
 }
 
 fn all_bytes(w: &mut Workspace) -> Vec<Vec<u8>> {
-    let nums: Vec<i64> = w.session.as_ref().unwrap().page_list().iter().map(|p| p.0).collect();
+    let nums: Vec<i64> = w.doc.session.as_ref().unwrap().page_list().iter().map(|p| p.0).collect();
     nums.into_iter().map(|n| w.page_bytes(n).0).collect()
 }
 
@@ -21,7 +21,7 @@ fn company_standard_check_fix_and_edit() {
     let _firma = kxcore::projdata::CompanyDirHere::enter(&company);
     let proj = work_copy("std");
     let mut w = Workspace::open(proj.path());
-    assert!(w.is_open(), "{:?}", w.error);
+    assert!(w.is_open(), "{:?}", w.doc.error);
 
     // ohne Standard: nichts zu prüfen
     let info = w.std_info();
@@ -30,7 +30,7 @@ fn company_standard_check_fix_and_edit() {
     assert!(!run.info.exists && run.findings.is_empty());
     let r = exec(&mut w, "check.standard");
     assert!(!r.ok && r.message.contains("Firmenstandard"), "{}", r.message);
-    assert!(w.std_fix(w.gen, None).message.contains("Kein Firmenstandard"));
+    assert!(w.std_fix(w.doc.gen, None).message.contains("Kein Firmenstandard"));
 
     // Regeln bearbeiten: nur die Strichstärke prüfen (2,5 pt: das Beispielschema zeichnet dünner)
     let mut edit = w.std_get();
@@ -132,7 +132,7 @@ fn company_standard_check_fix_and_edit() {
     edit.standard.check_wires = true;
     w.std_save(edit.standard, "wieder Leitungen").unwrap();
     let id = w.ai_session_for(1).expect("Zeichner-Sitzung");
-    let sym = w.book.search("schütz -11", false, 3).first().unwrap().id.clone();
+    let sym = w.doc.book.search("schütz -11", false, 3).first().unwrap().id.clone();
     w.ai.sessions[0].ctx_page = 102;
     w.ai_tool(id, "place_symbol", &serde_json::json!({"symbol_id": sym, "x": 300, "y": 400})).unwrap();
     assert!(w.proposal_open());

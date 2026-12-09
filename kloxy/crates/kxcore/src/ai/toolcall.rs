@@ -46,7 +46,7 @@ impl Workspace {
         let (r, tx) = self.run_ruled(si, name, input);
         // what the tool did belongs to this task's proposal (discarding takes back exactly that)
         let sid = self.ai.sessions.get(si).map(|s| s.id);
-        if let (Some(tx), Some(s)) = (&tx, self.session.as_ref()) {
+        if let (Some(tx), Some(s)) = (&tx, self.doc.session.as_ref()) {
             if let Some(p) = self.ai.proposal.as_mut().filter(|p| Some(p.session_id) == sid) {
                 p.record(tx, s);
             }
@@ -59,16 +59,16 @@ impl Workspace {
     /// If it changed the schematic, the result lists what under `changes`. Also returns the transaction when there
     /// was one and the tool stayed. A single call (`run_logged`) and every call in a script go through here.
     pub(crate) fn run_ruled(&mut self, si: usize, name: &str, input: &serde_json::Value) -> (Result<(serde_json::Value, String), String>, Option<kxewf::session::Tx>) {
-        let tx = if register::reads(name) { None } else { self.session.as_ref().map(|s| s.begin()) };
+        let tx = if register::reads(name) { None } else { self.doc.session.as_ref().map(|s| s.begin()) };
         let had_proposal = self.ai.proposal.is_some();
         let mut r = self.run_tool(si, name, input);
         // rules in one place, as for the mouse: a tool that breaks one is taken back completely
-        let refusal = match (&tx, self.session.as_ref()) {
-            (Some(tx), Some(s)) => kxsdk::rules::check(s, tx.before(), &self.locks).err(),
+        let refusal = match (&tx, self.doc.session.as_ref()) {
+            (Some(tx), Some(s)) => kxsdk::rules::check(s, tx.before(), &self.doc.locks).err(),
             _ => None,
         };
         if let Some(refusal) = refusal {
-            if let (Some(tx), Some(s)) = (tx, self.session.as_mut()) {
+            if let (Some(tx), Some(s)) = (tx, self.doc.session.as_mut()) {
                 tx.rollback(s);
             }
             // a proposal created just for this tool is empty again
@@ -78,7 +78,7 @@ impl Workspace {
             self.touch_all();
             return (Err(refusal.text), None);
         }
-        if let (Ok((serde_json::Value::Object(o), _)), Some(tx), Some(s)) = (&mut r, &tx, self.session.as_ref()) {
+        if let (Ok((serde_json::Value::Object(o), _)), Some(tx), Some(s)) = (&mut r, &tx, self.doc.session.as_ref()) {
             let changes = tx.changes(s);
             if !changes.is_empty() {
                 o.insert("changes".into(), serde_json::json!(kxmodel::op::lines(&changes, CHANGE_LINES)));
@@ -123,10 +123,10 @@ impl Workspace {
         // page layout: the tools put terminals, cables, field devices, protection and contactors at the height of their kind
         let layout = matches!(name, "place_symbol" | "place_field_feeder" | "check_consistency").then(|| self.sheet_layout(page));
         let mut ctx = ToolCtx {
-            session: &mut self.session,
-            libs: &self.book.libs,
-            symbols: &mut self.book.cache,
-            index: &mut self.book.index,
+            session: &mut self.doc.session,
+            libs: &self.doc.book.libs,
+            symbols: &mut self.doc.book.cache,
+            index: &mut self.doc.book.index,
             proposal: &mut self.ai.proposal,
             session_id,
             agent,
@@ -156,7 +156,7 @@ impl Workspace {
         }
         // matching styles can change several pages: redraw all
         if changed && name == "match_style" {
-            let pages: Vec<i64> = self.session.as_ref().map(|s| s.pages.keys().copied().collect()).unwrap_or_default();
+            let pages: Vec<i64> = self.doc.session.as_ref().map(|s| s.pages.keys().copied().collect()).unwrap_or_default();
             self.touch_all();
             self.ai.changed_pages.extend(pages);
         }

@@ -116,21 +116,22 @@ type FoundText = (kxmodel::ElementId, String, String, usize, usize, Option<[f64;
 
 impl Workspace {
     fn text_replaceable(&self, page: i64, obj: kxmodel::ElementId, kind: &str) -> bool {
-        !kind.starts_with("Feld") && !self.locked_set(page).contains(&obj) && !self.session.as_ref().and_then(|s| s.doc(page)).and_then(|d| d.obj(obj)).map(|o| o.is_locked()).unwrap_or(true)
+        !kind.starts_with("Feld") && !self.locked_set(page).contains(&obj) && !self.doc.session.as_ref().and_then(|s| s.doc(page)).and_then(|d| d.obj(obj)).map(|o| o.is_locked()).unwrap_or(true)
     }
 
     /// Hit list over all pages (order: page, object).
     pub fn search(&mut self, q: &SearchQuery) -> SearchResult {
         let mut res = SearchResult::default();
-        if q.text.is_empty() || self.session.is_none() {
+        if q.text.is_empty() || self.doc.session.is_none() {
             return res;
         }
-        let nums: Vec<i64> = self.session.as_ref().expect("Schema offen: weiter oben in dieser Funktion geprüft").page_list().iter().map(|p| p.0).collect();
+        let nums: Vec<i64> = self.doc.session.as_ref().expect("Schema offen: weiter oben in dieser Funktion geprüft").page_list().iter().map(|p| p.0).collect();
         'pages: for n in nums {
-            if self.session.as_mut().expect("Schema offen: weiter oben in dieser Funktion geprüft").ensure_loaded(n).is_err() {
+            if self.doc.session.as_mut().expect("Schema offen: weiter oben in dieser Funktion geprüft").ensure_loaded(n).is_err() {
                 continue;
             }
             let found: Vec<FoundText> = self
+                .doc
                 .session
                 .as_ref()
                 .and_then(|s| Some((s.doc(n)?, s.model(n)?)))
@@ -161,7 +162,7 @@ impl Workspace {
 
     /// Selects object `obj` of `page` and asks the view to go there.
     fn show_hit(&mut self, page: i64, obj: kxmodel::ElementId, message: String) {
-        let b = self.session.as_ref().and_then(|s| s.doc(page)).and_then(|d| d.obj(obj)).and_then(|o| o.bbox());
+        let b = self.doc.session.as_ref().and_then(|s| s.doc(page)).and_then(|d| d.obj(obj)).and_then(|o| o.bbox());
         self.select_ids(page, vec![obj]);
         self.view.go_to(crate::draw::xlink::Goto {
             page,
@@ -176,7 +177,7 @@ impl Workspace {
 
     /// What F2 changes: the tag of the first selected device, else the first selected free text.
     pub fn rename_target(&self) -> Option<RenameTarget> {
-        let m = self.session.as_ref()?.model(self.view.sel_page())?;
+        let m = self.doc.session.as_ref()?.model(self.view.sel_page())?;
         let mut text = None;
         for i in self.sel_ids() {
             match m.what(i) {
@@ -238,7 +239,7 @@ pub fn find(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     };
     // exactly this hit
     if let (Some(p), Some(o)) = (a.page, a.obj) {
-        let exists = w.session.as_ref().and_then(|s| s.doc(p)).and_then(|d| d.obj(o)).map(|o| o.text().is_some()).unwrap_or(false);
+        let exists = w.doc.session.as_ref().and_then(|s| s.doc(p)).and_then(|d| d.obj(o)).map(|o| o.text().is_some()).unwrap_or(false);
         if !exists {
             return out(w, false, "Der Treffer gibt es nicht mehr.", vec![]);
         }
@@ -283,8 +284,8 @@ pub fn replace(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let mut count = 0;
     let mut last = None;
     for (p, o) in targets {
-        let Some(obj) = w.session.as_ref().and_then(|s| s.doc(p)).and_then(|d| d.obj(o)) else { continue };
-        let kind = w.session.as_ref().and_then(|s| s.model(p)).map(|m| kxewf::model::kind_name(&m, o)).unwrap_or_default();
+        let Some(obj) = w.doc.session.as_ref().and_then(|s| s.doc(p)).and_then(|d| d.obj(o)) else { continue };
+        let kind = w.doc.session.as_ref().and_then(|s| s.model(p)).map(|m| kxewf::model::kind_name(&m, o)).unwrap_or_default();
         // an earlier replace may have changed the text already (tags appear several times)
         let Some(cur) = obj.text() else { continue };
         if !w.text_replaceable(p, o, &kind) {
@@ -294,7 +295,7 @@ pub fn replace(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         if new == cur {
             continue;
         }
-        w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").set_object_text(p, o, &new);
+        w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").set_object_text(p, o, &new);
         count += 1;
         last = Some((p, o));
     }
@@ -303,7 +304,7 @@ pub fn replace(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         return out(w, false, "Nichts ersetzt (Formularfelder und gesperrte Objekte bleiben unverändert).", vec![]);
     }
     w.touch_all();
-    let pages: Vec<i64> = w.session.as_ref().map(|s| s.pages.keys().copied().collect()).unwrap_or_default();
+    let pages: Vec<i64> = w.doc.session.as_ref().map(|s| s.pages.keys().copied().collect()).unwrap_or_default();
     if let (Some((p, o)), true) = (last, a.obj.is_some()) {
         w.show_hit(p, o, "Ersetzt".into());
     } else {

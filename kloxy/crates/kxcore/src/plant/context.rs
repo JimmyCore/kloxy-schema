@@ -98,7 +98,7 @@ impl Workspace {
     /// Selects what is under the pointer and returns the entries for it (see the module head). Without a schematic an empty menu.
     pub fn context_items(&mut self, page: i64, p: P, tol: f64) -> ContextMenu {
         let mut m = ContextMenu { target: "empty", title: String::new(), page, selection: self.sel_ids(), items: vec![] };
-        if self.session.as_ref().and_then(|s| s.doc(page)).is_none() {
+        if self.doc.session.as_ref().and_then(|s| s.doc(page)).is_none() {
             return m;
         }
         self.tool.cancel();
@@ -109,7 +109,7 @@ impl Workspace {
         };
         match found {
             Some(o) => {
-                let group = self.session.as_ref().map(|s| s.expand_groups(page, &[o])).unwrap_or_default();
+                let group = self.doc.session.as_ref().map(|s| s.expand_groups(page, &[o])).unwrap_or_default();
                 // already selected (also as part of a larger selection): the selection stays
                 let sel = self.sel_ids();
                 let already = self.view.sel_page() == page && (sel.contains(&o) || group.iter().all(|i| sel.contains(i)));
@@ -121,7 +121,7 @@ impl Workspace {
             None => {
                 let locked = self.locked_set(page);
                 let touched = if locked.is_empty() { None } else { hit(&items, p, tol, |o| locked.contains(&o)) };
-                self.tool.set_locked_click(touched.map(|o| (page, self.gen, o)));
+                self.tool.set_locked_click(touched.map(|o| (page, self.doc.gen, o)));
                 if self.view.sel_page() != page {
                     self.view.clear_selection();
                     self.view.set_sel_page(page);
@@ -150,7 +150,7 @@ impl Workspace {
             "device" => {
                 let dv = self.device_detail();
                 let principle = dv.as_ref().map(|x| x.kind.trim().is_empty() || x.kind.trim() == kxewf::session::sublink::SUB_KIND).unwrap_or(false)
-                    && self.session.as_ref().map(|s| s.is_principle_sheet(page)).unwrap_or(false);
+                    && self.doc.session.as_ref().map(|s| s.is_principle_sheet(page)).unwrap_or(false);
                 m.target = if principle { "principle" } else { "device" };
                 m.items = self.device_menu(page, principle, d.device.as_ref().map(|x| !x.links.is_empty()).unwrap_or(false));
             }
@@ -198,21 +198,21 @@ impl Workspace {
         let f = self.flags();
         v.push(MenuItem::item("Rückgängig", "edit.undo", "Strg+Z").off_if(!f.can_undo));
         v.push(MenuItem::item("Wiederholen", "edit.redo", "Strg+Y").off_if(!f.can_redo));
-        if self.session.as_ref().map(|s| s.is_principle_sheet(page)).unwrap_or(false) {
+        if self.doc.session.as_ref().map(|s| s.is_principle_sheet(page)).unwrap_or(false) {
             v.push(MenuItem::sep());
             v.push(MenuItem::with_arg("Typical hier einfügen …", "ui.typical", format!("{page},{},{}", fmt(p[0]), fmt(p[1]))));
             v.push(MenuItem::item("Aggregat …", "pr.aggregate", ""));
             v.push(MenuItem::item("Aggregat umbenennen …", "pr.rename", ""));
         }
         v.push(MenuItem::sep());
-        v.push(MenuItem::item("Blatt-Eigenschaften …", "sheet.props", "").off_if(self.session.as_ref().map(|s| s.project().is_none()).unwrap_or(true)));
+        v.push(MenuItem::item("Blatt-Eigenschaften …", "sheet.props", "").off_if(self.doc.session.as_ref().map(|s| s.project().is_none()).unwrap_or(true)));
         v
     }
 
     /// The navigator picture of the project with device numbers (the rows of `nav_rows` do not know them). Empty without a project.
     fn nav_full(&mut self) -> Vec<navigator::NavRow> {
-        let plant = self.kp.as_ref().map(|k| k.plant.clone()).unwrap_or_default();
-        let Some(s) = self.session.as_mut() else { return vec![] };
+        let plant = self.doc.kp.as_ref().map(|k| k.plant.clone()).unwrap_or_default();
+        let Some(s) = self.doc.session.as_mut() else { return vec![] };
         if s.project().is_none() {
             return vec![];
         }
@@ -221,7 +221,7 @@ impl Workspace {
     }
 
     fn device_menu(&mut self, page: i64, principle: bool, has_links: bool) -> Vec<MenuItem> {
-        let project = self.session.as_ref().map(|s| s.project().is_some()).unwrap_or(false);
+        let project = self.doc.session.as_ref().map(|s| s.project().is_some()).unwrap_or(false);
         let dv = self.device_detail();
         let mut v: Vec<MenuItem> = Vec::new();
         if principle {
@@ -254,7 +254,7 @@ impl Workspace {
             }
             // counterpart in the principle diagram if the device has an AKS
             if let Some(d) = &dv {
-                if project && (self.kp.as_ref().map(|k| !k.plant.aggregates.is_empty()).unwrap_or(false)) {
+                if project && (self.doc.kp.as_ref().map(|k| !k.plant.aggregates.is_empty()).unwrap_or(false)) {
                     let rows = self.nav_full();
                     let row = rows.iter().find(|r| r.electrical.iter().any(|x| x.page == page && x.sym == d.sym));
                     match row {
@@ -343,7 +343,7 @@ impl Workspace {
             }
             "karte" => match (sel.station, sel.slot) {
                 (Some(st), Some(slot)) => {
-                    let stag = self.kp.as_ref().and_then(|k| k.plc.station(st)).map(|s| s.tag.clone()).unwrap_or_default();
+                    let stag = self.doc.kp.as_ref().and_then(|k| k.plc.station(st)).map(|s| s.tag.clone()).unwrap_or_default();
                     v.push(MenuItem::note(format!("{} in {stag}, Steckplatz {slot}", sel.tag)));
                     let free = crate::plant::plcdraw::free_slots(self, st, slot);
                     if !free.is_empty() {
@@ -390,15 +390,15 @@ impl Workspace {
     }
 
     fn selection_has_field(&self, field: &kxmodel::Field) -> bool {
-        self.session.as_ref().and_then(|s| s.model(self.view.sel_page())).is_some_and(|m| self.view.selection().iter().any(|i| m.field_of(*i) == Some(field)))
+        self.doc.session.as_ref().and_then(|s| s.model(self.view.sel_page())).is_some_and(|m| self.view.selection().iter().any(|i| m.field_of(*i) == Some(field)))
     }
 
     /// Entries for a principle symbol: assign or change the unit.
     fn principle_entries(&mut self, page: i64, sym: kxmodel::PlacementId) -> Vec<MenuItem> {
-        let label = self.kp.as_ref().and_then(|k| k.plant.princ_labels.iter().find(|l| l.page == page && l.sym == sym)).cloned();
+        let label = self.doc.kp.as_ref().and_then(|k| k.plant.princ_labels.iter().find(|l| l.page == page && l.sym == sym)).cloned();
         let mut v = Vec::new();
         // native link (part symbol of the device, also from EWF): the AKS is in the symbol's field
-        let native = self.session.as_ref().and_then(|s| {
+        let native = self.doc.session.as_ref().and_then(|s| {
             let devs = s.devices();
             let ken = devs.placement(devs.placement(sym)?.master?)?.device?;
             Some((ken, s.sub_field_text(sym, "sTx3")))
@@ -438,9 +438,9 @@ impl Workspace {
         }
         // chain: draw terminals, cable and field device in the circuit diagram, the symbol becomes part of the device
         if linked.is_none() {
-            let devs = kxsdk::wiring::feeder::field_devices(&self.book.index()).into_iter().map(|d| (d.name.trim().to_string(), d.kind.trim().to_string())).collect::<Vec<_>>();
+            let devs = kxsdk::wiring::feeder::field_devices(&self.doc.book.index()).into_iter().map(|d| (d.name.trim().to_string(), d.kind.trim().to_string())).collect::<Vec<_>>();
             if !devs.is_empty() {
-                let (sign, name) = self.session.as_ref().and_then(|s| s.devices().placement(sym).map(|p| (p.symbol.clone(), p.name.clone()))).unwrap_or_default();
+                let (sign, name) = self.doc.session.as_ref().and_then(|s| s.devices().placement(sym).map(|p| (p.symbol.clone(), p.name.clone()))).unwrap_or_default();
                 let letter = kxplant::chain::device_letter(&sign, &name);
                 let fits = |k: &str| letter.is_some_and(|c| k.ends_with(&format!("_{c}")));
                 let mut list: Vec<MenuItem> = Vec::new();
@@ -459,7 +459,7 @@ impl Workspace {
         // link with the electrical device (also without AKS): reference "/12.3" in the principle and "/3.4" at the device
         v.push(MenuItem::sep());
         if let Some(k) = linked {
-            let shown = self.session.as_ref().map(|s| s.device_tag(k, page)).unwrap_or_default();
+            let shown = self.doc.session.as_ref().map(|s| s.device_tag(k, page)).unwrap_or_default();
             v.push(MenuItem::note(format!("Verknüpft mit {shown}")));
             v.push(MenuItem::with_arg("Verknüpfung lösen", "pr.link", "aktion=entfernen"));
         }
@@ -475,7 +475,7 @@ impl Workspace {
     /// Devices in the circuit diagram one links with a principle symbol: sensors, actuators, valves, motors (letter
     /// B, M, Y, R or a device without contacts), by tag; at most 40. Tag and location.
     fn link_candidates(&self, page: i64) -> Vec<(String, String)> {
-        let Some(s) = self.session.as_ref() else { return vec![] };
+        let Some(s) = self.doc.session.as_ref() else { return vec![] };
         let devs = s.devices();
         let mut v: Vec<(String, String)> = Vec::new();
         for p in devs.placements() {
@@ -502,12 +502,12 @@ impl Workspace {
     }
 
     fn wire_menu(&mut self, page: i64, p: P) -> Vec<MenuItem> {
-        let principle = self.session.as_ref().map(|s| s.is_principle_sheet(page)).unwrap_or(false);
+        let principle = self.doc.session.as_ref().map(|s| s.is_principle_sheet(page)).unwrap_or(false);
         let mut v: Vec<MenuItem> = Vec::new();
         // exactly one ordinary wire piece: medium, arrow, code
         let one = if self.view.selection().len() == 1 { self.sel_ids().first().copied() } else { None };
         let line = one.and_then(|o| {
-            let s = self.session.as_ref()?;
+            let s = self.doc.session.as_ref()?;
             let ob = s.doc(page)?.obj(o)?;
             let (a, b) = s.model(page)?.line_ends(o)?;
             Some((o, a, b, ob.style.clone()))

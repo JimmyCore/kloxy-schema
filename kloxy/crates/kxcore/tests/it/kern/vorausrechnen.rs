@@ -43,7 +43,7 @@ fn ev(kind: &str, x: f64, y: f64) -> InputEv {
 }
 
 fn tag(w: &Workspace) -> String {
-    w.session.as_ref().unwrap().index().text(kxmodel::PlacementId::from_i64(SYM), &Field::Tag).unwrap_or_default().to_string()
+    w.doc.session.as_ref().unwrap().index().text(kxmodel::PlacementId::from_i64(SYM), &Field::Tag).unwrap_or_default().to_string()
 }
 
 /// Gerät um `dx` ziehen, wie die Oberfläche: Antworten ohne Nachlauf.
@@ -55,7 +55,7 @@ fn drag(w: &mut Workspace, from: f64, dx: f64) {
 
 /// Alle Texte aller Blätter: so sieht man, ob zwei Nachläufe dasselbe geschrieben haben.
 fn texts(w: &Workspace) -> Vec<(i64, usize, String)> {
-    let s = w.session.as_ref().unwrap();
+    let s = w.doc.session.as_ref().unwrap();
     s.pages.iter().flat_map(|(n, p)| p.doc.objects.iter().enumerate().filter_map(move |(i, o)| o.text().map(|t| (*n, i, t)))).collect()
 }
 

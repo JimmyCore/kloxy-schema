@@ -226,7 +226,7 @@ pub(crate) fn detail(w: &mut Workspace) -> Option<InspectDetail> {
         return None;
     }
     let items = w.page_items(page);
-    let sess = w.session.as_ref()?;
+    let sess = w.doc.session.as_ref()?;
     let doc = sess.doc(page)?;
     let (m, x) = (sess.model(page)?, sess.ewf(page)?);
     let sel: Vec<ElementId> = w.sel_ids();
@@ -438,7 +438,7 @@ fn selected_unit_ids(w: &Workspace, obj: ElementId) -> bool {
     if w.view.selection().contains(&obj) {
         return true;
     }
-    let Some(m) = w.session.as_ref().and_then(|s| s.model(w.view.sel_page())) else { return false };
+    let Some(m) = w.doc.session.as_ref().and_then(|s| s.model(w.view.sel_page())) else { return false };
     m.device_of(obj).is_some_and(|g| g.members.iter().any(|i| w.view.selection().contains(i)))
 }
 
@@ -449,11 +449,11 @@ pub fn sel_set(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let ids: Vec<ElementId> = if let Some(sym) = get(&a, &["sym"]).and_then(|v| v.parse::<kxmodel::PlacementId>().ok()) {
         w.locate_symbol(page, sym)
     } else {
-        if w.session.as_ref().and_then(|s| s.doc(page)).is_none() {
+        if w.doc.session.as_ref().and_then(|s| s.doc(page)).is_none() {
             return out(w, false, format!("Blatt {page} gibt es nicht."), vec![]);
         }
         let raw: Vec<ElementId> = get(&a, &["ids"]).unwrap_or("").split(',').filter_map(obj_of).collect();
-        w.session.as_ref().map(|s| s.expand_groups(page, &raw)).unwrap_or_default()
+        w.doc.session.as_ref().map(|s| s.expand_groups(page, &raw)).unwrap_or_default()
     };
     let ids: Vec<ElementId> = {
         let ok = w.selectable(page);
@@ -484,8 +484,8 @@ pub fn obj_text(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     }
     let text = text.trim_end_matches(['\r', '\n']).replace("\r\n", "\n");
     let (kind, old) = {
-        let Some(o) = w.session.as_ref().and_then(|s| s.doc(page)).and_then(|d| d.obj(obj)) else { return out(w, false, "Objekt gibt es nicht.", vec![]) };
-        let Some(m) = w.session.as_ref().and_then(|s| s.model(page)) else { return out(w, false, "Objekt gibt es nicht.", vec![]) };
+        let Some(o) = w.doc.session.as_ref().and_then(|s| s.doc(page)).and_then(|d| d.obj(obj)) else { return out(w, false, "Objekt gibt es nicht.", vec![]) };
+        let Some(m) = w.doc.session.as_ref().and_then(|s| s.model(page)) else { return out(w, false, "Objekt gibt es nicht.", vec![]) };
         (kxewf::model::kind_name(&m, obj), o.text().unwrap_or_default())
     };
     let editable = matches!(kind.as_str(), "sKen" | "sBez" | "sOrt" | "sTx1" | "sTx2" | "sTx3" | "sTx4" | "sLge" | "sAns") || kind == "Text";
@@ -501,7 +501,7 @@ pub fn obj_text(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
             return out(w, false, "Kennzeichen darf nicht leer sein.", vec![]);
         }
         if !text.starts_with(['-', '=', '+']) {
-            text = w.session.as_ref().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").tag_text(&text);
+            text = w.doc.session.as_ref().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").tag_text(&text);
         }
     } else if kind == "Text" && text.trim().is_empty() {
         return out(w, false, "Der Text darf nicht leer sein (Löschen: Entf).", vec![]);
@@ -510,7 +510,7 @@ pub fn obj_text(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         return out(w, true, "Text unverändert.", vec![]);
     }
     w.checkpoint();
-    w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").set_object_text(page, obj, &text);
+    w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").set_object_text(page, obj, &text);
     w.touch(page);
     out(w, true, if kind == "sKen" { format!("Kennzeichen {text}") } else { "Text geändert.".to_string() }, vec![page])
 }
@@ -518,7 +518,7 @@ pub fn obj_text(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
 /// Objekte der Auswahl, auf die eine Darstellungs-Eigenschaft wirkt.
 fn style_targets(w: &Workspace, attr: Attr) -> Vec<ElementId> {
     let page = w.view.sel_page();
-    let Some(m) = w.session.as_ref().and_then(|s| s.model(page)) else { return vec![] };
+    let Some(m) = w.doc.session.as_ref().and_then(|s| s.model(page)) else { return vec![] };
     let ok = w.selectable(page);
     w.sel_ids()
         .into_iter()
@@ -581,7 +581,7 @@ pub fn obj_style(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         return out(w, false, "Dafür ist nichts Passendes gewählt (oder es ist gesperrt).", vec![]);
     }
     let differs = {
-        let doc = w.session.as_ref().and_then(|s| s.doc(page)).expect("Blatt vorhanden: style_targets war oben nicht leer");
+        let doc = w.doc.session.as_ref().and_then(|s| s.doc(page)).expect("Blatt vorhanden: style_targets war oben nicht leer");
         targets.iter().any(|i| doc.obj(*i).is_some_and(|o| o.style.get(attr).map(|v| v.trim()) != Some(value.as_str())))
     };
     if !differs {
@@ -589,7 +589,7 @@ pub fn obj_style(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     }
     w.checkpoint();
     {
-        let s = w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
+        let s = w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
         for i in &targets {
             s.set_obj_style(page, *i, attr, &value);
         }
@@ -639,7 +639,7 @@ pub fn obj_pos(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     }
     let moved = w.sel_ids();
     w.checkpoint();
-    w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").move_with_wires(page, &moved, d, &follow_route, true);
+    w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").move_with_wires(page, &moved, d, &follow_route, true);
     w.select_ids(page, moved);
     w.touch(page);
     out(w, true, format!("Verschoben um {} / {} pt.", (d[0] * 100.0).round() / 100.0, (d[1] * 100.0).round() / 100.0), vec![page])
@@ -669,13 +669,13 @@ pub fn obj_size(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     if !w.selectable(page)(obj) {
         return out(w, false, "Gesperrt (Strg+Umschalt+L entsperrt)", vec![]);
     }
-    let Some(r) = w.session.as_ref().and_then(|s| s.obj_rect(page, obj)) else { return out(w, false, "Dieses Objekt hat keinen Rahmen.", vec![]) };
+    let Some(r) = w.doc.session.as_ref().and_then(|s| s.obj_rect(page, obj)) else { return out(w, false, "Dieses Objekt hat keinen Rahmen.", vec![]) };
     let new = [r[0], r[1], b.unwrap_or(r[2]), h.unwrap_or(r[3])];
     if new == r {
         return out(w, true, "Grösse unverändert.", vec![]);
     }
     w.checkpoint();
-    if !w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").set_obj_rect(page, obj, new) {
+    if !w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").set_obj_rect(page, obj, new) {
         w.drop_checkpoint();
         return out(w, false, "Die Grösse liess sich nicht ändern.", vec![]);
     }

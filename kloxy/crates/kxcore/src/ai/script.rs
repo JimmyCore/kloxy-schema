@@ -54,7 +54,7 @@ impl Workspace {
     pub(crate) fn ai_run_script(&mut self, si: usize, a: RunScript) -> ToolResult {
         let names = self.script_tools(si);
         let refs: Vec<&str> = names.iter().map(String::as_str).collect();
-        let tx = self.session.as_ref().map(|s| s.begin());
+        let tx = self.doc.session.as_ref().map(|s| s.begin());
         let had_proposal = self.ai.proposal.is_some();
         // ein abgebrochenes Skript lässt den Auftrag auch auf seinem Blatt (open_page, add_page)
         let page = self.ai.sessions[si].ctx_page;
@@ -77,7 +77,7 @@ impl Workspace {
                 Ok((json!({ "result": o.value, "log": o.log, "calls": n, "steps": steps }), format!("Skript mit {n} Aufrufen")))
             }
             Err(f) => {
-                if let (Some(tx), Some(s)) = (tx, self.session.as_mut()) {
+                if let (Some(tx), Some(s)) = (tx, self.doc.session.as_mut()) {
                     tx.rollback(s);
                 }
                 if !had_proposal {

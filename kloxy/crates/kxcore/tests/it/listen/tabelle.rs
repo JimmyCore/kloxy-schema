@@ -25,7 +25,7 @@ fn demo(tag: &str) -> (Workspace, PathBuf) {
     copy_dir(&src.join("Mehrzweckhalle_Nord.ewf"), &dir.join("Mehrzweckhalle_Nord.ewf"));
     std::fs::copy(src.join("Mehrzweckhalle_Nord.schemagpt.json"), dir.join("Mehrzweckhalle_Nord.schemagpt.json")).unwrap();
     let w = Workspace::open(&dir.join("Mehrzweckhalle_Nord.ewf"));
-    assert!(w.is_open(), "{:?}", w.error);
+    assert!(w.is_open(), "{:?}", w.doc.error);
     (w, dir)
 }
 
@@ -69,7 +69,7 @@ fn changing_a_terminal_number_in_the_table_changes_the_sheet_and_is_one_undo_ste
     let j = after.refs.iter().position(|x| x == &r).unwrap();
     assert_eq!(after.rows[j][1], "99", "Tabelle zeigt die neue Nummer");
     // im Blatt: der Anschlusstext der Klemme
-    let m = w.session.as_ref().unwrap().model(r.page).unwrap();
+    let m = w.doc.session.as_ref().unwrap().model(r.page).unwrap();
     let dev = m.devices.iter().find(|x| x.placement == Some(r.syms[0])).unwrap();
     assert_eq!(dev.pins[0].name, "99");
     w.undo();

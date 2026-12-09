@@ -6,11 +6,11 @@ use std::path::{Path, PathBuf};
 impl Workspace {
     /// Saves. Returns the path of the backup copy of the original if one was made.
     pub fn save(&mut self) -> Result<Option<PathBuf>, String> {
-        let Some(s) = self.session.as_mut() else { return Err("Kein Schema geöffnet".into()) };
+        let Some(s) = self.doc.session.as_mut() else { return Err("Kein Schema geöffnet".into()) };
         let r = s.save().map_err(|e| e.to_string())?;
         // PLC data names symbols by their number: follow up after renumbering
         crate::plant::plcdraw::follow_renumbering(self);
-        self.gen += 1;
+        self.doc.gen += 1;
         Ok(r)
     }
 
@@ -18,20 +18,22 @@ impl Workspace {
     /// exist); afterwards the copy is the open schematic, the original stays unchanged.
     pub fn save_as(&mut self, target: &Path) -> Result<PathBuf, String> {
         let mut target = target.to_path_buf();
-        if self.session.as_ref().map(|s| matches!(s.container, kxewf::session::Container::Project(_))).unwrap_or(false) && target.extension().map(|e| !e.eq_ignore_ascii_case("ewf")).unwrap_or(true) {
+        if self.doc.session.as_ref().map(|s| matches!(s.container, kxewf::session::Container::Project(_))).unwrap_or(false)
+            && target.extension().map(|e| !e.eq_ignore_ascii_case("ewf")).unwrap_or(true)
+        {
             let mut n = target.as_os_str().to_owned();
             n.push(".ewf");
             target = PathBuf::from(n);
         }
-        let old = self.session.as_ref().and_then(kxsdk::project::sidecar::schema_path).ok_or("Kein Schema geöffnet")?;
-        let s = self.session.as_mut().expect("Schema offen: schema_path weiter oben gelesen");
+        let old = self.doc.session.as_ref().and_then(kxsdk::project::sidecar::schema_path).ok_or("Kein Schema geöffnet")?;
+        let s = self.doc.session.as_mut().expect("Schema offen: schema_path weiter oben gelesen");
         s.save_as(&target).map_err(|e| e.to_string())?;
         crate::plant::plcdraw::follow_renumbering(self);
         // From here the copy is the open schematic: path, plant model and locks point to it first (what is in memory
         // rules); errors with the side data become a warning, not a failure.
-        let old_key = self.path.as_ref().map(|p| p.to_string_lossy().to_string());
-        self.path = Some(target.clone());
-        self.lock_cache.replace(None);
+        let old_key = self.doc.path.as_ref().map(|p| p.to_string_lossy().to_string());
+        self.doc.path = Some(target.clone());
+        self.doc.lock_cache.replace(None);
         let mut warn: Vec<String> = Vec::new();
         // project agents (and their sessions) move with the schematic
         if let Some(old_key) = old_key {
@@ -70,7 +72,7 @@ impl Workspace {
                 }
             }
             // write plant model and locks from memory too (in case copying failed)
-            if self.kp.is_some() {
+            if self.doc.kp.is_some() {
                 if let Err(e) = crate::docs::projdata::sidecar_save(self) {
                     warn.push(e);
                 }

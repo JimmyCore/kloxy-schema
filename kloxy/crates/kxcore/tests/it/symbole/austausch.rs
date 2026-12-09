@@ -67,7 +67,7 @@ fn a_package_goes_out_and_comes_back_with_the_same_ids_and_conflicts_are_resolve
     assert_eq!(lib.sectors[0].name, "Firma Elektro");
     assert!(!lib.sectors[0].groups[0].name.is_empty());
     // in der Symbolsuche sofort da
-    assert!(w.book.find(k[0]).is_some());
+    assert!(w.doc.book.find(k[0]).is_some());
 
     // noch einmal: alles gleich, also überspringen
     let again = io::import_preview(&mut w, &file(&pkg), &into(&neu)).unwrap();
@@ -180,7 +180,7 @@ fn the_symbols_of_a_project_become_a_library_with_their_ids_and_connections() {
     copy_dir(&src.join("Mehrzweckhalle_Nord.ewf"), &dir.join("Mehrzweckhalle_Nord.ewf"));
     std::fs::copy(src.join("Mehrzweckhalle_Nord.schemagpt.json"), dir.join("Mehrzweckhalle_Nord.schemagpt.json")).unwrap();
     let mut w = Workspace::open(&dir.join("Mehrzweckhalle_Nord.ewf"));
-    assert!(w.is_open(), "{:?}", w.error);
+    assert!(w.is_open(), "{:?}", w.doc.error);
     let neu = dir.join("Halle.ewl");
     let plan = io::import_preview(&mut w, &ImportSource::Projekt, &into(&neu)).unwrap();
     assert!(plan.rows.len() >= 3, "{:?}", plan.rows);
@@ -197,7 +197,7 @@ fn the_symbols_of_a_project_become_a_library_with_their_ids_and_connections() {
         assert_eq!(&sym.id(), to);
     }
     // ein Gerät mit Anschlüssen: der Nachbau hat die gleichen Anschlussnamen am gleichen Ort (relativ zum Einfügepunkt)
-    let s = w.session.as_mut().unwrap();
+    let s = w.doc.session.as_mut().unwrap();
     let pages: Vec<i64> = s.page_list().iter().map(|p| p.0).collect();
     let mut checked = 0;
     for page in pages {

@@ -12,7 +12,7 @@ fn work_copy(tag: &str) -> kxtest::Projekt {
 fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = work_copy(tag);
     let w = Workspace::open(proj.path());
-    assert!(w.is_open(), "{:?}", w.error);
+    assert!(w.is_open(), "{:?}", w.doc.error);
     (w, proj)
 }
 
@@ -25,12 +25,12 @@ fn work_copy_a3(tag: &str) -> kxtest::Projekt {
 fn open_a3(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = work_copy_a3(tag);
     let w = Workspace::open(proj.path());
-    assert!(w.is_open(), "{:?}", w.error);
+    assert!(w.is_open(), "{:?}", w.doc.error);
     (w, proj)
 }
 
 fn all_bytes(w: &mut Workspace) -> Vec<Vec<u8>> {
-    let nums: Vec<i64> = w.session.as_ref().unwrap().page_list().iter().map(|p| p.0).collect();
+    let nums: Vec<i64> = w.doc.session.as_ref().unwrap().page_list().iter().map(|p| p.0).collect();
     nums.into_iter().map(|n| w.page_bytes(n).0).collect()
 }
 
@@ -68,7 +68,7 @@ fn planner_previews_without_changing_anything_and_move_is_one_undo_step() {
     // a device that can move right on its rail
     let (ri, g) = v.rails.iter().enumerate().find_map(|(ri, r)| (r.groups.len() >= 2).then(|| (ri, r.groups[0].clone()))).expect("eine Schiene mit zwei Geräten");
     let before = all_bytes(&mut w);
-    let gen = w.gen;
+    let gen = w.doc.gen;
     let req = MoveReq { ort: ort.clone(), sym: g.sym, mode: "right".into(), rail: 0, index: 0 };
     let plan = w.cabinet_plan_move(&req);
     assert!(plan.ok, "{}", plan.error);
@@ -77,7 +77,7 @@ fn planner_previews_without_changing_anything_and_move_is_one_undo_step() {
     assert_eq!((plan.position, plan.tag.as_str()), (1, g.tag.as_str()));
     // the preview changes nothing: schema, counters, undo
     assert_eq!(all_bytes(&mut w), before);
-    assert_eq!(w.gen, gen);
+    assert_eq!(w.doc.gen, gen);
     assert!(!w.flags().can_undo);
     assert_eq!(overview(&mut w).views[0].rails, v.rails);
     // moving: one step, the order changes as in the preview
@@ -86,7 +86,7 @@ fn planner_previews_without_changing_anything_and_move_is_one_undo_step() {
     assert_eq!(o2.overview.views[0].rails, plan.rails);
     assert_eq!(o2.overview.views[0].rails[ri].groups[1].sym, g.sym);
     assert_ne!(all_bytes(&mut w), before);
-    assert!(w.flags().can_undo && w.session.as_ref().unwrap().is_dirty());
+    assert!(w.flags().can_undo && w.doc.session.as_ref().unwrap().is_dirty());
     assert!(w.undo());
     assert_eq!(overview(&mut w).views[0].rails, v.rails);
     assert!(!w.flags().can_undo, "genau ein Rückgängig-Schritt");
@@ -176,7 +176,7 @@ fn a_new_cabinet_view_is_created_in_one_step() {
     let (mut w, _p) = open("new");
     let housings = w.cabinet_housings();
     let Some(h) = housings.first().cloned() else { return };
-    let pages_before = w.session.as_ref().unwrap().page_list().len();
+    let pages_before = w.doc.session.as_ref().unwrap().page_list().len();
     let before = all_bytes(&mut w);
     let r = w.cabinet_add("9Z9", &h.id, None, Some("Schrank 9Z9"));
     let Ok(o) = r else {
@@ -187,10 +187,10 @@ fn a_new_cabinet_view_is_created_in_one_step() {
     };
     let p = o.page.expect("neues Blatt");
     assert!(o.overview.views.iter().any(|v| v.ort == "9Z9" && v.page == p));
-    assert_eq!(w.session.as_ref().unwrap().page_list().len(), pages_before + 1);
+    assert_eq!(w.doc.session.as_ref().unwrap().page_list().len(), pages_before + 1);
     assert!(w.cabinet_add("9Z9", &h.id, None, None).is_err(), "zweimal für denselben Ort geht nicht");
     assert!(w.undo());
-    assert_eq!(w.session.as_ref().unwrap().page_list().len(), pages_before);
+    assert_eq!(w.doc.session.as_ref().unwrap().page_list().len(), pages_before);
     assert_eq!(all_bytes(&mut w), before);
     assert!(!w.flags().can_undo);
 }

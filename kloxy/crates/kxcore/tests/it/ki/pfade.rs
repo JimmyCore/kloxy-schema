@@ -23,14 +23,14 @@ fn temp(tag: &str) -> PathBuf {
 fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = work_copy(tag);
     let w = Workspace::open(proj.path());
-    assert!(w.is_open(), "{:?}", w.error);
+    assert!(w.is_open(), "{:?}", w.doc.error);
     (w, proj)
 }
 
 #[test]
 fn ai_paths_are_limited_to_the_project_the_app_data_the_company_and_the_catalog_folder() {
     let (w, _p) = open("allow");
-    let proj = w.path.clone().unwrap();
+    let proj = w.doc.path.clone().unwrap();
     let dir = proj.parent().unwrap().to_path_buf();
     // erlaubt: im Projektordner (auch eine Datei, die es noch nicht gibt)
     assert!(projdata::path_allowed(&w, &dir.join("export.csv")).is_ok());
@@ -61,7 +61,7 @@ fn ai_paths_are_limited_to_the_project_the_app_data_the_company_and_the_catalog_
 #[test]
 fn commands_from_the_ai_check_their_paths_and_commands_from_the_user_do_not() {
     let (mut w, _p) = open("allow-cmd");
-    let dir = w.path.clone().unwrap().parent().unwrap().to_path_buf();
+    let dir = w.doc.path.clone().unwrap().parent().unwrap().to_path_buf();
     let outside = temp("allow-cmd-out");
     let (inside_csv, outside_csv) = (dir.join("fehlend.csv"), outside.join("fehlend.csv"));
 

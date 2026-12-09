@@ -286,7 +286,7 @@ impl Workspace {
 
     /// Systemprompt der Zentrale für die Sitzung an Stelle `i` (Text-Gespräch).
     pub(crate) fn dispatch_prompt(&mut self, i: usize, prompt: &str) -> String {
-        let title = self.session.as_ref().map(|s| s.title()).unwrap_or_default();
+        let title = self.doc.session.as_ref().map(|s| s.title()).unwrap_or_default();
         let page = self.ai.sessions[i].sys_page;
         let team = self.dispatch_team();
         let tasks = self.dispatch_tasks_text();
@@ -296,7 +296,7 @@ impl Workspace {
     /// Sitzung des Echtzeit-Gesprächs: Anweisung (mit Agenten und Aufträgen), Stimme, Erkennung, Werkzeuge.
     /// Modell und Schlüssel setzt die Hülle (`EndpointRealtime`).
     pub fn ai_realtime_session(&mut self) -> Value {
-        let title = self.session.as_ref().map(|s| s.title()).unwrap_or_default();
+        let title = self.doc.session.as_ref().map(|s| s.title()).unwrap_or_default();
         let prompt = self.ai_dispatcher().and_then(|id| self.ai.agents.get(id)).map(|a| a.prompt.clone()).unwrap_or_else(|| kxagents::agents::DISPATCH_PROMPT.into());
         let team = self.dispatch_team();
         let tasks = self.dispatch_tasks_text();
@@ -398,7 +398,7 @@ impl Workspace {
                 if agent.builtin.is_none() {
                     self.ai_access(&agent).map_err(|e| format!("„{}“ ist nicht bereit: {e}", agent.name))?;
                 }
-                if (agent.perms.draw || agent.perms.tag) && self.session.is_none() {
+                if (agent.perms.draw || agent.perms.tag) && self.doc.session.is_none() {
                     return Err("Es ist kein Schema geöffnet.".into());
                 }
                 let page = self.valid_page(input.get("page").and_then(|v| v.as_i64()).unwrap_or(page));
@@ -434,7 +434,7 @@ impl Workspace {
                     }
                 }
                 let id = self.new_task_id_pub();
-                let title = self.session.as_ref().map(|s| s.title()).unwrap_or_default();
+                let title = self.doc.session.as_ref().map(|s| s.title()).unwrap_or_default();
                 let mut s = ChatSession::new(id, &agent, key, title, super::agents::task_defaults());
                 s.origin = Some(origin);
                 // selbständig: zeichnende Agenten übernehmen selbst, wenn die Prüfung nichts Neues findet (wenn erlaubt)
@@ -529,7 +529,7 @@ impl Workspace {
             }
             "show_page" => {
                 let p = input.get("page").and_then(|v| v.as_i64()).ok_or("Parameter 'page' fehlt")?;
-                let exists = self.session.as_ref().is_some_and(|s| s.page_list().iter().any(|x| x.0 == p));
+                let exists = self.doc.session.as_ref().is_some_and(|s| s.page_list().iter().any(|x| x.0 == p));
                 if !exists {
                     return Err(format!("Blatt {p} gibt es nicht."));
                 }
@@ -572,7 +572,7 @@ impl Workspace {
                 let start = input.get("start").and_then(|v| v.as_i64());
                 let (out, map) = self.pages_copy(&src, start, &swaps)?;
                 let boxes: usize = {
-                    let s = self.session.as_ref();
+                    let s = self.doc.session.as_ref();
                     map.iter().map(|(_, p)| s.and_then(|s| s.model(*p)).map(|m| m.devices.iter().filter(|d| d.role == kxmodel::Role::Linked && d.class.is_reference()).count()).unwrap_or(0)).sum()
                 };
                 for (_, n) in &map {
@@ -591,7 +591,7 @@ impl Workspace {
                 let mut list: Vec<i64> = input.get("pages").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|x| x.as_i64()).collect()).ok_or("Parameter 'pages' fehlt")?;
                 list.sort();
                 list.dedup();
-                let titles: Vec<(i64, String)> = self.session.as_ref().map(|s| s.page_list()).unwrap_or_default();
+                let titles: Vec<(i64, String)> = self.doc.session.as_ref().map(|s| s.page_list()).unwrap_or_default();
                 if let Some(n) = list.iter().find(|n| !titles.iter().any(|p| p.0 == **n)) {
                     return Err(format!("Blatt {n} gibt es nicht (mehr). Vorhandene Blätter zeigt die Blattliste."));
                 }
@@ -708,7 +708,7 @@ impl Workspace {
 
     /// Ein Blatt, das es gibt: `p`, sonst das zuletzt gewählte, sonst das erste (0 = noch keines gemeldet).
     pub(crate) fn valid_page(&self, p: i64) -> i64 {
-        let Some(s) = self.session.as_ref() else { return p };
+        let Some(s) = self.doc.session.as_ref() else { return p };
         let list = s.page_list();
         let has = |n: i64| list.iter().any(|x| x.0 == n);
         if has(p) {
@@ -723,7 +723,7 @@ impl Workspace {
     /// Objekt (Symbol) des Geräts mit diesem Kennzeichen auf dem Blatt; „-M9“ und „M9“ gelten gleich.
     pub(crate) fn device_by_tag(&mut self, page: i64, tag: &str) -> Option<kxmodel::ElementId> {
         let want = tag.trim().trim_start_matches(['-', '=', '+']).to_lowercase();
-        let s = self.session.as_mut()?;
+        let s = self.doc.session.as_mut()?;
         s.ensure_loaded(page).ok()?;
         let m = s.model(page)?;
         m.devices.iter().find(|d| d.placement.is_some_and(|sym| s.tag_of(sym, page).trim().trim_start_matches(['-', '=', '+']).to_lowercase() == want)).map(|d| d.symbol)

@@ -22,7 +22,7 @@ use kxsdk::library::plc as ps;
 /// Whether the schematic holds the PLC in EWF's own representation (at least one card page; loose boxes alone
 /// do not count, they are in sample schematics too).
 pub fn is_native(w: &Workspace) -> bool {
-    w.session.as_ref().is_some_and(|s| {
+    w.doc.session.as_ref().is_some_and(|s| {
         let nat = s.native_plc();
         !nat.cards.is_empty() || has_native_cpu(s, &nat)
     })
@@ -30,7 +30,7 @@ pub fn is_native(w: &Workspace) -> bool {
 
 /// Whether `sym` is a box (`LAbb_*`).
 pub fn is_box(w: &Workspace, sym: kxmodel::PlacementId) -> bool {
-    w.session.as_ref().and_then(|s| s.devices().placement(sym).map(super::plcdraw::native_box)).unwrap_or(false)
+    w.doc.session.as_ref().and_then(|s| s.devices().placement(sym).map(super::plcdraw::native_box)).unwrap_or(false)
 }
 
 /// Channel row of a card overview (`lMod_*`).
@@ -40,7 +40,7 @@ fn is_row(p: &kxmodel::PlacementInfo) -> bool {
 
 /// Selected box or channel row: (page, symbol). Also channel rows in locked groups.
 fn selected(w: &Workspace) -> Option<(i64, kxmodel::PlacementId)> {
-    let s = w.session.as_ref()?;
+    let s = w.doc.session.as_ref()?;
     let m = s.model(w.view.sel_page())?;
     let sym = m.group_of(*w.view.selection().first()?)?.placement?;
     let devs = s.devices();
@@ -118,20 +118,20 @@ pub fn card_sheet(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         return out(w, false, e, vec![]);
     }
     w.mark_side();
-    let Some(h) = w.session.as_ref().and_then(|s| s.doc(num)).map(|d| d.header()) else { return out(w, false, "Blatt nicht geladen.", vec![]) };
+    let Some(h) = w.doc.session.as_ref().and_then(|s| s.doc(num)).map(|d| d.header()) else { return out(w, false, "Blatt nicht geladen.", vec![]) };
     let [fx, fy, _, fh] = h.frame;
     // card body on the left (tag and type are left of it), rows from top to bottom
     let at = [fx + 160.0, fy + fh - 80.0];
     fn load(w: &mut Workspace, id: &str) -> Option<std::rc::Rc<kxewf::library::SymbolFile>> {
-        let path = w.book.find(id)?.path.clone();
-        w.book.symbol(&path)
+        let path = w.doc.book.find(id)?.path.clone();
+        w.doc.book.symbol(&path)
     }
     let Some(file) = load(w, &card_id) else { return out(w, false, format!("Symbol {card_id} nicht gefunden."), vec![num]) };
-    let Some(range) = w.session.as_mut().and_then(|s| s.place_symbol(num, &file, at, None)) else { return out(w, false, "Karte konnte nicht gesetzt werden.", vec![num]) };
-    let card = w.session.as_ref().and_then(|s| s.model(num)).and_then(|d| d.placement_of(range.iter().copied()));
+    let Some(range) = w.doc.session.as_mut().and_then(|s| s.place_symbol(num, &file, at, None)) else { return out(w, false, "Karte konnte nicht gesetzt werden.", vec![num]) };
+    let card = w.doc.session.as_ref().and_then(|s| s.model(num)).and_then(|d| d.placement_of(range.iter().copied()));
     let Some(card) = card else { return out(w, false, "Karte ohne Symbolnummer (kein Projekt?).", vec![num]) };
-    let tag = w.session.as_ref().and_then(|s| s.devices().device_of(card).map(|d| d.tag.clone())).unwrap_or_default();
-    if let Some(s) = w.session.as_mut() {
+    let tag = w.doc.session.as_ref().and_then(|s| s.devices().device_of(card).map(|d| d.tag.clone())).unwrap_or_default();
+    if let Some(s) = w.doc.session.as_mut() {
         s.plc_setup_card(card, &m.typ);
     }
     let mut rows = 0;
@@ -143,9 +143,9 @@ pub fn card_sheet(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         let Some(file) = load(w, id) else { continue };
         let pt = [at[0] + 40.0, at[1] - ps::ROW_H * k as f64];
         let bmk = (!tag.is_empty()).then_some(tag.as_str());
-        let Some(r) = w.session.as_mut().and_then(|s| s.place_symbol(num, &file, pt, bmk)) else { continue };
-        let row = w.session.as_ref().and_then(|s| s.model(num)).and_then(|d| d.placement_of(r.iter().copied()));
-        if let (Some(row), Some(s)) = (row, w.session.as_mut()) {
+        let Some(r) = w.doc.session.as_mut().and_then(|s| s.place_symbol(num, &file, pt, bmk)) else { continue };
+        let row = w.doc.session.as_ref().and_then(|s| s.model(num)).and_then(|d| d.placement_of(r.iter().copied()));
+        if let (Some(row), Some(s)) = (row, w.doc.session.as_mut()) {
             s.plc_setup_row(row, card, k as u16, &address(station, slot, &m, c), &ans);
             rows += 1;
         }
@@ -199,7 +199,7 @@ pub fn selection(w: &Workspace) -> Option<PlcSelection> {
     let (page, sym) = selected_box(w)?;
     let cat = plc_catalog();
     let d = derived(w, &cat);
-    let devs = w.session.as_ref()?.devices();
+    let devs = w.doc.session.as_ref()?.devices();
     let r = devs.placement(sym)?;
     let row_of_box = r.master;
     let here = r.location.clone();
@@ -262,13 +262,13 @@ pub fn link(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         return out(w, false, format!("AS{station} Steckplatz {slot} hat keine Kanalzeile {channel}."), vec![]);
     };
     if let Some(at) = d.boxes.get(&(station, slot, channel.clone())) {
-        let mine = w.session.as_ref().and_then(|s| s.devices().placement(bx)?.master) == Some(row);
+        let mine = w.doc.session.as_ref().and_then(|s| s.devices().placement(bx)?.master) == Some(row);
         if mine {
             return out(w, true, format!("{channel} ist schon mit dieser Box verknüpft."), vec![]);
         }
         return out(w, false, format!("{channel} ist schon gezeichnet (/{at}). Dort lösen oder die Box dort verwenden."), vec![]);
     }
-    let devs = w.session.as_ref().map(|s| s.devices()).unwrap_or_default();
+    let devs = w.doc.session.as_ref().map(|s| s.devices()).unwrap_or_default();
     let want = devs.placement(row).map(|r| r.pins.len()).unwrap_or(1);
     let sign = devs.placement(bx).map(|r| r.symbol.clone()).unwrap_or_default();
     let swap_to = match (sign.as_str(), want >= 2) {
@@ -280,6 +280,7 @@ pub fn link(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     };
     // own texts of the box (e.g. "Betrieb" from a template) survive the swap
     let own: Vec<(&str, String)> = w
+        .doc
         .session
         .as_ref()
         .and_then(|s| s.devices().placement(bx).map(|p| p.texts.iter().filter(|(n, _)| (1..=3).contains(n)).map(|(n, v)| (["tx1", "tx2", "tx3"][*n as usize - 1], v.clone())).collect()))
@@ -301,13 +302,13 @@ pub fn link(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
                 return out(w, false, "Auswahl ist verloren gegangen.", vec![]);
             }
         }
-        if let Some(s) = w.session.as_mut() {
+        if let Some(s) = w.doc.session.as_mut() {
             for (k, v) in &own {
                 s.plc_set_text(bx, k, v);
             }
         }
     }
-    let res = w.session.as_mut().map(|s| s.plc_link(bx, row)).unwrap_or(Err("Kein Schema.".into()));
+    let res = w.doc.session.as_mut().map(|s| s.plc_link(bx, row)).unwrap_or(Err("Kein Schema.".into()));
     if let Err(e) = res {
         w.rollback();
         return out(w, false, e, vec![]);
@@ -323,7 +324,7 @@ pub fn unlink(w: &mut Workspace) -> CommandOut {
     let Some((_, sym)) = selected(w) else { return out(w, false, "Erst eine SPS-Box oder Kanalzeile wählen.", vec![]) };
     w.checkpoint();
     w.mark_side();
-    let n = w.session.as_mut().map(|s| s.plc_unlink(sym)).unwrap_or(0);
+    let n = w.doc.session.as_mut().map(|s| s.plc_unlink(sym)).unwrap_or(0);
     if n == 0 {
         w.drop_checkpoint();
         return out(w, false, "Nicht verknüpft.", vec![]);
@@ -337,7 +338,7 @@ pub fn unlink(w: &mut Workspace) -> CommandOut {
 
 /// Writes a change of the PLC data into the drawing (`kxplant::plc::ewf::apply`), then the card references.
 pub fn apply(w: &mut Workspace, cat: &Catalog, d: &Derived, after: &kxplc::PlcProject) -> Result<usize, String> {
-    let Some(s) = w.session.as_mut() else { return Err("Kein Schema geöffnet.".into()) };
+    let Some(s) = w.doc.session.as_mut() else { return Err("Kein Schema geöffnet.".into()) };
     let n = ew::apply(s, cat, d, after)?;
     sync_slot_refs(w);
     Ok(n)
@@ -345,7 +346,7 @@ pub fn apply(w: &mut Workspace, cat: &Catalog, d: &Derived, after: &kxplc::PlcPr
 
 /// Extends the selection by the channel rows of selected card bodies (`kxplant::plc::ewf::with_rows`).
 pub fn with_rows(w: &Workspace, page: i64, sel: Vec<kxmodel::ElementId>) -> Vec<kxmodel::ElementId> {
-    match w.session.as_ref() {
+    match w.doc.session.as_ref() {
         Some(s) => ew::with_rows(s, page, sel),
         None => sel,
     }
@@ -355,14 +356,14 @@ pub fn with_rows(w: &Workspace, page: i64, sel: Vec<kxmodel::ElementId>) -> Vec<
 pub fn sync_slot_refs(w: &mut Workspace) -> usize {
     let cat = plc_catalog();
     let Some(d) = derived(w, &cat) else { return 0 };
-    let file = w.book.find(ps::SLOT_REF).map(|e| e.path.clone()).and_then(|p| w.book.symbol(&p));
-    let Some(s) = w.session.as_mut() else { return 0 };
+    let file = w.doc.book.find(ps::SLOT_REF).map(|e| e.path.clone()).and_then(|p| w.doc.book.symbol(&p));
+    let Some(s) = w.doc.session.as_mut() else { return 0 };
     ew::sync_slot_refs(s, &cat, &d, file.as_deref())
 }
 
 /// Supply of the card below it (`kxplant::plc::ewf::card_supply`). Returns the number of wires.
 fn supply(w: &mut Workspace, page: i64, card: kxmodel::PlacementId, m: &ModuleType, frame: [f64; 4]) -> usize {
     let breaks = w.break_symbols();
-    let Some(s) = w.session.as_mut() else { return 0 };
+    let Some(s) = w.doc.session.as_mut() else { return 0 };
     ew::card_supply(s, page, card, m, frame, breaks.as_ref().map(|(a, b)| (&**a, &**b)))
 }

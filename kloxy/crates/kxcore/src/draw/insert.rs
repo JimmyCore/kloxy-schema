@@ -62,9 +62,9 @@ fn safe_name(name: &str) -> String {
 
 impl Workspace {
     fn lib_info(&mut self, name: &str, kind: &str) -> Option<(String, PathBuf)> {
-        let idx = self.book.index();
+        let idx = self.doc.book.index();
         // in der Reihenfolge der Bibliotheken (ohne Einstellung: die eigenen zuerst), angebotene vor ausgeblendeten
-        let prep = self.book.prepared();
+        let prep = self.doc.book.prepared();
         let pick = |f: &dyn Fn(&kxsdk::tools::SymInfo) -> bool| {
             idx.iter().enumerate().filter(|(_, s)| f(s)).min_by_key(|(i, _)| (prep[*i].off || prep[*i].shadowed_by.is_some(), prep[*i].rank)).map(|(_, s)| s)
         };
@@ -73,20 +73,20 @@ impl Workspace {
 
     /// Symbol einer Rolle (`kxsdk::symbols::roles`) samt Datei.
     pub(crate) fn role_symbol(&mut self, key: &str) -> Option<Rc<SymbolFile>> {
-        let info = self.book.role(key)?;
-        self.book.symbol(&info.path)
+        let info = self.doc.book.role(key)?;
+        self.doc.book.symbol(&info.path)
     }
 
     /// Unterbrechungsstellen „Verweis <“ und „Verweis >“: die Rollen, sonst die erste passende Art (eigene zuerst).
     pub(crate) fn break_symbols(&mut self) -> Option<(Rc<SymbolFile>, Rc<SymbolFile>)> {
-        let by_role = (self.book.role("verweis.zurueck"), self.book.role("verweis.vor"));
+        let by_role = (self.doc.book.role("verweis.zurueck"), self.doc.book.role("verweis.vor"));
         if let (Some(a), Some(b)) = by_role {
             if a.pins.len() == 1 && b.pins.len() == 1 {
-                return Some((self.book.symbol(&a.path)?, self.book.symbol(&b.path)?));
+                return Some((self.doc.book.symbol(&a.path)?, self.doc.book.symbol(&b.path)?));
             }
         }
-        let idx = self.book.index();
-        let prep = self.book.prepared();
+        let idx = self.doc.book.index();
+        let prep = self.doc.book.prepared();
         let pick = |k: &str| {
             let mut c: Vec<_> = idx.iter().enumerate().filter(|(_, s)| s.kind.trim() == k && s.pins.len() == 1).collect();
             // in der Reihenfolge der Bibliotheken (ohne Einstellung: die eigenen zuerst)
@@ -95,13 +95,13 @@ impl Workspace {
             c.iter().find(|s| s.frame[3] >= 8.0 && !s.name.contains("Kennz")).or(c.first()).map(|s| s.path.clone())
         };
         let (a, b) = (pick("lAbb_prv")?, pick("lAbb_nxt")?);
-        Some((self.book.symbol(&a)?, self.book.symbol(&b)?))
+        Some((self.doc.book.symbol(&a)?, self.doc.book.symbol(&b)?))
     }
 
     /// Erste Klemme einer Leiste (`MKle_X`) und folgende (`mKle_X`): die Rollen `klemme.erste` und `klemme.folgende`.
     fn terminal_syms(&mut self) -> Option<(Rc<SymbolFile>, Rc<SymbolFile>)> {
         let (first, next) = self.terminal_infos()?;
-        Some((self.book.symbol(&first.1)?, self.book.symbol(&next.1)?))
+        Some((self.doc.book.symbol(&first.1)?, self.doc.book.symbol(&next.1)?))
     }
 
     /// Klemmensymbol für einen Leiter: N und PE haben eigene Klemmen (Rollen `klemme.n`, `klemme.pe`), sonst die
@@ -116,16 +116,16 @@ impl Workspace {
     }
 
     fn page_rails(&self, page: i64) -> Vec<Rail> {
-        self.session.as_ref().and_then(|s| s.doc(page)).map(rails_of).unwrap_or_default()
+        self.doc.session.as_ref().and_then(|s| s.doc(page)).map(rails_of).unwrap_or_default()
     }
 
     /// Netz und Pakete machen auf einem Schaltschrank-Blatt keinen Sinn (sie liefen durch das Bild).
     fn rails_allowed(&self, page: i64) -> Result<(), String> {
-        let doc = self.session.as_ref().and_then(|s| s.doc(page)).ok_or("Kein Blatt gewählt.")?;
+        let doc = self.doc.session.as_ref().and_then(|s| s.doc(page)).ok_or("Kein Blatt gewählt.")?;
         if kxewf::model::sheet(doc).works().next().is_some() {
             return Err("Auf einem Schaltschrank-Blatt gibt es keine Netzschienen und Pakete – bitte ein Schema-Blatt wählen.".into());
         }
-        if self.session.as_ref().map(|s| s.is_principle_sheet(page)).unwrap_or(false) {
+        if self.doc.session.as_ref().map(|s| s.is_principle_sheet(page)).unwrap_or(false) {
             return Err("Auf einem Prinzip-Blatt gibt es keine Netzschienen und Pakete – bitte ein Elektro-Blatt wählen.".into());
         }
         Ok(())
@@ -134,13 +134,13 @@ impl Workspace {
     /// Trägt ein späteres Blatt die Schiene `name` (hat es eine Unterbrechungsstelle dieses Potentials)? Nur dann führt
     /// sie nach rechts weiter; sonst hätte die Stelle kein Gegenstück.
     fn later_carrier(&self, page: i64, name: &str) -> bool {
-        self.session.as_ref().is_some_and(|s| s.break_pages(name).iter().any(|(p, _)| *p > page))
+        self.doc.session.as_ref().is_some_and(|s| s.break_pages(name).iter().any(|(p, _)| *p > page))
     }
 
     /// Das nächste frühere Blatt mit der Schiene `name`, das noch nicht nach rechts weiterführt (es war bisher das
     /// letzte mit diesem Netz): bekommt dort, wo die Schiene frei endet, seine Unterbrechungsstelle nach rechts.
     fn extend_earlier(&mut self, page: i64, name: &str, sn: &Rc<SymbolFile>) {
-        let Some(s) = self.session.as_mut() else { return };
+        let Some(s) = self.doc.session.as_mut() else { return };
         let pts = s.break_pages(name);
         let Some(e) = pts.iter().filter(|(p, _)| *p < page).map(|(p, _)| *p).max() else { return };
         if pts.contains(&(e, true)) || s.ensure_loaded(e).is_err() {
@@ -166,9 +166,9 @@ impl Workspace {
     fn put_rails(&mut self, page: i64, set: usize) -> Result<Vec<Rail>, String> {
         self.rails_allowed(page)?;
         let have = self.page_rails(page);
-        let g = rail_geometry(self.session.as_mut().ok_or("Kein Schema offen.")?, page);
+        let g = rail_geometry(self.doc.session.as_mut().ok_or("Kein Schema offen.")?, page);
         let (bx0, bx1) = if have.is_empty() { (g.0, g.1) } else { (have.iter().map(|r| r.x0).fold(f64::MAX, f64::min), have.iter().map(|r| r.x1).fold(f64::MIN, f64::max)) };
-        let busy = self.session.as_ref().and_then(|s| s.doc(page)).map(|d| busy_heights(d, bx0, bx1)).unwrap_or_default();
+        let busy = self.doc.session.as_ref().and_then(|s| s.doc(page)).map(|d| busy_heights(d, bx0, bx1)).unwrap_or_default();
         let missing = plan_missing(set, &have, g, &busy);
         if missing.is_empty() {
             return Ok(missing);
@@ -179,7 +179,7 @@ impl Workspace {
         for r in &missing {
             self.extend_earlier(page, &r.name, &sn);
         }
-        let s = self.session.as_mut().ok_or("Kein Schema offen.")?;
+        let s = self.doc.session.as_mut().ok_or("Kein Schema offen.")?;
         let st = default_line_style();
         for (r, onward) in missing.iter().zip(onward) {
             s.add_line(page, [r.x0, r.y], [r.x1, r.y], &st);
@@ -250,7 +250,7 @@ pub fn insert_net(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         }
         Ok(new) => {
             w.touch_all();
-            let crossed = w.session.as_ref().and_then(|s| s.doc(page)).map(|d| crossed_by(d, &new)).unwrap_or(0);
+            let crossed = w.doc.session.as_ref().and_then(|s| s.doc(page)).map(|d| crossed_by(d, &new)).unwrap_or(0);
             let names: Vec<&str> = new.iter().map(|r| r.name.as_str()).collect();
             let refs =
                 if new.iter().all(|r| w.later_carrier(page, &r.name)) { "mit Verweisen auf die Nachbarblätter" } else { "ohne Weiterführung nach rechts: kein späteres Blatt hat dieses Netz" };
@@ -290,11 +290,11 @@ fn insert_own_net(w: &mut Workspace, page: i64, name_or_path: &str) -> CommandOu
         return no(w, format!("Netz „{name}“: Das Blatt hat schon die Schienen {} – bitte auf einem Blatt ohne Netz einsetzen.", twice.join(" ")));
     }
     w.checkpoint();
-    let Some(r) = w.session.as_mut().and_then(|s| s.paste(page, &clip, 0.0, 0.0)) else {
+    let Some(r) = w.doc.session.as_mut().and_then(|s| s.paste(page, &clip, 0.0, 0.0)) else {
         w.drop_checkpoint();
         return no(w, "Einfügen nicht möglich.");
     };
-    let s = w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
+    let s = w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
     let tags = s.retag_pasted(page, &r);
     s.number_pasted_terminals(page, &r);
     let fitted = s.fit_breaks(page, &r);
@@ -338,7 +338,7 @@ pub fn save_objects_with(w: &mut Workspace, dir: &Path, name: &str, whole_page_i
     let objs: Vec<kxmodel::ElementId> = if !w.view.selection().is_empty() {
         w.sel_ids()
     } else if whole_page_if_empty {
-        let s = w.session.as_ref();
+        let s = w.doc.session.as_ref();
         s.and_then(|s| s.doc(page).zip(s.model(page))).map(|(d, m)| d.objects.iter().zip(&m.order).filter(|(o, _)| !o.is_locked()).map(|(_, id)| *id).collect()).unwrap_or_default()
     } else {
         vec![]
@@ -350,7 +350,7 @@ pub fn save_objects_with(w: &mut Workspace, dir: &Path, name: &str, whole_page_i
     if path.exists() && !overwrite {
         return no(w, format!("„{}“ gibt es schon. Zum Ersetzen ueberschreiben=ja angeben (oder einen anderen Namen wählen).", safe_name(name)));
     }
-    let r = std::fs::create_dir_all(dir).and_then(|_| w.session.as_ref().map(|s| s.save_macro(page, &objs, &path)).unwrap_or(Ok(0)));
+    let r = std::fs::create_dir_all(dir).and_then(|_| w.doc.session.as_ref().map(|s| s.save_macro(page, &objs, &path)).unwrap_or(Ok(0)));
     match r {
         Ok(n) => ok(w, format!("„{}“ gespeichert ({n} Objekte).", safe_name(name)), vec![]),
         Err(e) => no(w, format!("Speichern fehlgeschlagen: {e}")),
@@ -405,7 +405,7 @@ pub fn kit_plan(w: &mut Workspace, page: i64, k: usize, x0: f64) -> Result<KitPl
     let mut rails = w.page_rails(page);
     if rails.is_empty() {
         let set = kit.rail_set_for(0);
-        let g = rail_geometry(w.session.as_mut().ok_or("Kein Schema offen.")?, page);
+        let g = rail_geometry(w.doc.session.as_mut().ok_or("Kein Schema offen.")?, page);
         rails = kxsdk::wiring::kits::plan_rails(set, g);
         plan.new_rails = Some(set);
         plan.rails_preview = rails.iter().map(|r| (r.name.clone(), r.y, r.x0, r.x1)).collect();
@@ -465,7 +465,7 @@ fn kit_already_there(w: &Workspace, page: i64, plan: &KitPlan) -> bool {
     if plan.wires.is_empty() {
         return false;
     }
-    let Some(m) = w.session.as_ref().and_then(|s| s.model(page)) else { return false };
+    let Some(m) = w.doc.session.as_ref().and_then(|s| s.model(page)) else { return false };
     let lines: Vec<[f64; 4]> = m.lines().into_iter().map(|(_, a, b)| [a[0], a[1], b[0], b[1]]).collect();
     let near = |a: P, b: P| (a[0] - b[0]).abs() < 0.01 && (a[1] - b[1]).abs() < 0.01;
     plan.wires.iter().all(|(a, b)| lines.iter().any(|l| (near(*a, [l[0], l[1]]) && near(*b, [l[2], l[3]])) || (near(*a, [l[2], l[3]]) && near(*b, [l[0], l[1]]))))
@@ -486,8 +486,8 @@ pub fn apply_kit_at(w: &mut Workspace, page: i64, pt: P, k: usize) -> CommandOut
     // Symbole vorab laden, damit nichts halb gezeichnet wird
     let mut syms = Vec::new();
     for (id, at) in &plan.syms {
-        let Some(info) = w.book.find(id) else { return no(w, format!("Symbol „{id}“ nicht gefunden.")) };
-        let Some(sym) = w.book.symbol(&info.path) else { return no(w, format!("Symbol „{id}“ ist defekt.")) };
+        let Some(info) = w.doc.book.find(id) else { return no(w, format!("Symbol „{id}“ nicht gefunden.")) };
+        let Some(sym) = w.doc.book.symbol(&info.path) else { return no(w, format!("Symbol „{id}“ ist defekt.")) };
         syms.push((sym, *at));
     }
     // das Kabel zum Verbraucher im Feld: dieselben Adern wie beim Feldabgang (Rollen des Firmenstandards)
@@ -506,10 +506,10 @@ pub fn apply_kit_at(w: &mut Workspace, page: i64, pt: P, k: usize) -> CommandOut
             return no(w, e);
         }
     }
-    let start = w.session.as_ref().map(|s| s.next_id(page)).unwrap_or(kxmodel::ElementId::from_u32(1));
+    let start = w.doc.session.as_ref().map(|s| s.next_id(page)).unwrap_or(kxmodel::ElementId::from_u32(1));
     // zuerst die Leitungen (mit Punkten an den Schienen), dann die Geräte, dann die Klemmen auf die Leitungen
     {
-        let s = w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
+        let s = w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
         let mut new = Vec::new();
         for (a, b) in &plan.wires {
             new.extend(s.add_line(page, *a, *b, &default_line_style()));
@@ -524,13 +524,13 @@ pub fn apply_kit_at(w: &mut Workspace, page: i64, pt: P, k: usize) -> CommandOut
     }
     // Klemmen: links auf gleicher Höhe setzt sie fort; die erste einer neuen Gruppe trägt das Kennzeichen der Leiste
     for (n, (cond, at)) in plan.terms.iter().enumerate() {
-        let (left, strip_tag) = w.session.as_ref().and_then(|s| s.doc(page)).map(|d| strip_context(d, *at)).unwrap_or((false, None));
+        let (left, strip_tag) = w.doc.session.as_ref().and_then(|s| s.doc(page)).map(|d| strip_context(d, *at)).unwrap_or((false, None));
         let follow = left || n > 0;
         let (sym, bmk) = if follow { (w.terminal_for(cond, true), None) } else { (w.terminal_syms().map(|t| t.0), strip_tag) };
         let Some(sym) = sym else { continue };
-        w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").place_symbol(page, &sym, *at, bmk.as_deref());
+        w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").place_symbol(page, &sym, *at, bmk.as_deref());
     }
-    let new = w.session.as_ref().map(|s| s.added_since(page, start)).unwrap_or_default();
+    let new = w.doc.session.as_ref().map(|s| s.added_since(page, start)).unwrap_or_default();
     w.select_ids(page, new);
     w.touch_all();
     ok(w, format!("{} gesetzt. Weiter klicken setzt den nächsten, Esc beendet.", KITS[k].name), all_pages(w))
@@ -583,11 +583,11 @@ pub fn apply_macro_at(w: &mut Workspace, page: i64, path: &Path, at: Option<P>) 
         None => (0.0, 0.0),
     };
     w.checkpoint();
-    let Some(r) = w.session.as_mut().and_then(|s| s.paste(page, &clip, dx, dy)) else {
+    let Some(r) = w.doc.session.as_mut().and_then(|s| s.paste(page, &clip, dx, dy)) else {
         w.drop_checkpoint();
         return no(w, "Einfügen nicht möglich.");
     };
-    let s = w.session.as_mut().expect("Schema offen: der Plan weiter oben kam aus derselben Sitzung");
+    let s = w.doc.session.as_mut().expect("Schema offen: der Plan weiter oben kam aus derselben Sitzung");
     let tags = s.retag_pasted(page, &r);
     let terms = s.number_pasted_terminals(page, &r);
     w.select_ids(page, r);
@@ -607,7 +607,7 @@ pub fn apply_macro_at(w: &mut Workspace, page: i64, path: &Path, at: Option<P>) 
 
 /// Datum im Format des Blatts (`date` im Kopf, sonst `d.M.yy`).
 pub fn date_text(w: &Workspace, page: i64) -> String {
-    w.session.as_ref().map(|s| s.date_text(page)).unwrap_or_default()
+    w.doc.session.as_ref().map(|s| s.date_text(page)).unwrap_or_default()
 }
 
 /// `insert.date`: Datum als Text. Ohne Argument: Text-Werkzeug einschalten; die Oberfläche belegt das Textfeld mit
@@ -633,7 +633,7 @@ pub fn insert_date(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let g = g.max(1.0);
     let at = [(x / g).round() * g, (y / g).round() * g];
     w.checkpoint();
-    let Some(i) = w.session.as_mut().and_then(|s| s.add_text(page, at, &d, 12.0)) else {
+    let Some(i) = w.doc.session.as_mut().and_then(|s| s.add_text(page, at, &d, 12.0)) else {
         w.drop_checkpoint();
         return no(w, "Datum einfügen nicht möglich.");
     };
@@ -656,7 +656,7 @@ pub struct SwapCandidate {
 /// Das einzelne gewählte Gerät: (Blatt, erstes Objekt der Gruppe, Art, Name, Kennzeichen).
 fn selected_device(w: &Workspace) -> Result<(i64, kxmodel::ElementId, String, String, String), String> {
     let page = w.view.sel_page();
-    let s = w.session.as_ref().ok_or("Kein Schema geöffnet.")?;
+    let s = w.doc.session.as_ref().ok_or("Kein Schema geöffnet.")?;
     if s.project().is_none() {
         return Err("Symbol tauschen gibt es nur in Projekten.".into());
     }
@@ -679,7 +679,8 @@ fn selected_device(w: &Workspace) -> Result<(i64, kxmodel::ElementId, String, St
 pub fn swap_candidates(w: &mut Workspace, query: &str, wide: bool, max: usize) -> Vec<SwapCandidate> {
     let Ok((_, _, old_kind, _, _)) = selected_device(w) else { return vec![] };
     let q: Vec<String> = query.to_lowercase().split_whitespace().map(String::from).collect();
-    w.book
+    w.doc
+        .book
         .index()
         .iter()
         .filter(|s| compatible(&old_kind, &s.kind) && (wide || s.kind.trim() == old_kind.trim()))
@@ -706,21 +707,21 @@ pub fn swap(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         Ok(d) => d,
         Err(e) => return no(w, e),
     };
-    let Some(info) = w.book.find(id) else { return no(w, format!("Symbol „{id}“ nicht gefunden.")) };
-    let Some(sym) = w.book.symbol(&info.path) else { return no(w, format!("Symbol „{id}“ ist defekt.")) };
-    let before = w.session.as_ref().and_then(|s| s.doc(page)).map(|d| d.to_bytes());
+    let Some(info) = w.doc.book.find(id) else { return no(w, format!("Symbol „{id}“ nicht gefunden.")) };
+    let Some(sym) = w.doc.book.symbol(&info.path) else { return no(w, format!("Symbol „{id}“ ist defekt.")) };
+    let before = w.doc.session.as_ref().and_then(|s| s.doc(page)).map(|d| d.to_bytes());
     w.checkpoint();
-    let r = w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").swap_symbol(page, idx, &sym);
+    let r = w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").swap_symbol(page, idx, &sym);
     match r {
         Ok(range) => {
             w.select_ids(page, range);
             w.touch(page);
-            w.book.remember(&info.id);
+            w.doc.book.remember(&info.id);
             ok(w, format!("{} ersetzt durch {}.", tag.trim(), sym.name()), vec![page])
         }
         Err(e) => {
             // frühe Ablehnung: nichts geändert, Schritt wegnehmen; sonst vom Schnappschuss zurückholen
-            let after = w.session.as_ref().and_then(|s| s.doc(page)).map(|d| d.to_bytes());
+            let after = w.doc.session.as_ref().and_then(|s| s.doc(page)).map(|d| d.to_bytes());
             if before == after {
                 w.drop_checkpoint();
             } else {
@@ -747,7 +748,7 @@ impl Workspace {
             "down" => {
                 let r = apply_kit_at(self, ev.page, [ev.x, ev.y], k);
                 if r.ok {
-                    out.committed = Some(self.gen);
+                    out.committed = Some(self.doc.gen);
                 }
                 self.set_message(r.message);
             }

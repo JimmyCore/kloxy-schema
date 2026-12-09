@@ -16,7 +16,7 @@ fn work_copy(tag: &str) -> kxtest::Projekt {
 
 /// Selects contactor -102Q2 on sheet 102.
 fn select_q2(w: &mut Workspace) {
-    let ids = w.session.as_ref().unwrap().model(102).unwrap().devices.iter().find(|d| d.tag().trim_start_matches('-') == "102Q2").expect("102Q2").members.clone();
+    let ids = w.doc.session.as_ref().unwrap().model(102).unwrap().devices.iter().find(|d| d.tag().trim_start_matches('-') == "102Q2").expect("102Q2").members.clone();
     w.view.set_sel_page(102);
     w.select_ids(102, ids);
 }
@@ -39,9 +39,9 @@ fn pins_dump() {
         "ET1008", "ET1009", "ET1010", "ET1017", "ETQ002", "ETF005", "ETF008", "ETF007", "ETT017", "ETX001", "ETX002", "ETX003", "ETX004", "ETQ007", "ETK001", "ET1007", "ET1001", "ETM005", "ETS007",
         "SPK001", "SPK005", "SPK003",
     ] {
-        match w.book.find(id) {
+        match w.doc.book.find(id) {
             Some(e) => {
-                let f = w.book.symbol(&e.path).unwrap();
+                let f = w.doc.book.symbol(&e.path).unwrap();
                 println!("{id} {:?} [{}] frame {:?} pins {:?}", f.name(), f.kind(), f.frame(), f.pins());
             }
             None => println!("{id} fehlt"),
@@ -49,9 +49,9 @@ fn pins_dump() {
     }
     let lib = kxcore::projdata::company_dir();
     for t in ["PCD2.M5560", "PCD2.E110", "PCD2.A400", "PCD2.A200", "PCD2.W340", "PCD2.W610", "PCD2.W605"] {
-        match kxsdk::library::plc::overview_id(&lib, t).and_then(|id| w.book.find(&id).map(|e| (id, e.path.clone()))) {
+        match kxsdk::library::plc::overview_id(&lib, t).and_then(|id| w.doc.book.find(&id).map(|e| (id, e.path.clone()))) {
             Some((id, p)) => {
-                let f = w.book.symbol(&p).unwrap();
+                let f = w.doc.book.symbol(&p).unwrap();
                 println!("SPS {t} {id} frame {:?} pins {:?}", f.frame(), f.pins());
             }
             None => println!("SPS {t} fehlt"),
@@ -62,12 +62,12 @@ fn pins_dump() {
     }
     println!("Formulare {:?}", w.forms().iter().map(|f| f.path.clone()).collect::<Vec<_>>());
     for id in ["ETK001", "ETK002", "ETK003", "ETK005"] {
-        let e = w.book.find(id).unwrap();
-        let f = w.book.symbol(&e.path.clone()).unwrap();
+        let e = w.doc.book.find(id).unwrap();
+        let f = w.doc.book.symbol(&e.path.clone()).unwrap();
         println!("SLOTS {id} {:?}", kxewf::session::xref::library_slots(&f));
     }
     // Verweis-Symbole der Schienen und die Blattgeometrie
-    let s = w.session.as_mut().unwrap();
+    let s = w.doc.session.as_mut().unwrap();
     println!("rail geometry {:?}", kxsdk::wiring::kits::rail_geometry(s, 12));
     let d = s.doc(12).unwrap();
     let h = d.header();

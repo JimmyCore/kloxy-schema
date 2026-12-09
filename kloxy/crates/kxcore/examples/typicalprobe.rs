@@ -14,7 +14,7 @@ fn main() {
     let (v, line) = w.ai_tool(z, "build_typicals", &serde_json::json!({ "new_page": "Probe", "items": items })).unwrap();
     println!("{line} ({:?})\n{}", t.elapsed(), v["errors"]);
     let page = v["page"].as_i64().unwrap();
-    let s = w.session.as_mut().unwrap();
+    let s = w.doc.session.as_mut().unwrap();
     let doc = s.doc(page).unwrap();
     let mut rows = Vec::new();
     for (g0, g1) in doc.groups() {
@@ -34,15 +34,15 @@ fn main() {
         Err(f) => println!("Prüf-Tor: {f:?}"),
     }
     println!("{:?} Regel nach Pfad: {} (eingefroren {})", w.accept_proposal_with(false), w.tag_rule_on(), w.tags_frozen());
-    let doc = w.session.as_ref().unwrap().doc(page).unwrap();
+    let doc = w.doc.session.as_ref().unwrap().doc(page).unwrap();
     let ids: Vec<i64> = doc.objects.iter().filter(|o| o.raw_kind() == "Symb").filter_map(|o| o.raw_int("sym")).collect();
-    let pr = w.session.as_ref().unwrap().project().unwrap();
+    let pr = w.doc.session.as_ref().unwrap().project().unwrap();
     for id in ids {
         if let Some(r) = pr.sym(id) {
             println!("sym {id}: kind {:?} lage {:?} ken {:?} pge {:?}", r.get_str("kind"), r.get_str("lage"), r.get_str("ken"), r.get_str("pge"));
         }
     }
-    println!("fixed {:?}", w.kp.as_ref().map(|k| k.fixed_tags.len()));
-    let doc = w.session.as_ref().unwrap().doc(page).unwrap();
+    println!("fixed {:?}", w.doc.kp.as_ref().map(|k| k.fixed_tags.len()));
+    let doc = w.doc.session.as_ref().unwrap().doc(page).unwrap();
     println!("Kennzeichen: {:?}", doc.objects.iter().filter(|o| o.raw_kind() == "sKen").filter_map(|o| o.text()).collect::<Vec<_>>());
 }

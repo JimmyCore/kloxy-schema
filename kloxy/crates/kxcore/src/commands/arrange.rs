@@ -14,7 +14,7 @@ fn move_units(w: &mut Workspace, page: i64, moves: Vec<(Vec<kxmodel::ElementId>,
         if dx.abs() < 1e-9 && dy.abs() < 1e-9 {
             continue;
         }
-        let s = w.session.as_mut().expect("schematic open: exec_arg checks is_open before every command");
+        let s = w.doc.session.as_mut().expect("schematic open: exec_arg checks is_open before every command");
         s.move_with_wires(page, &ids, [dx, dy], &follow_route, true);
         moved += 1;
     }
@@ -24,7 +24,7 @@ fn move_units(w: &mut Workspace, page: i64, moves: Vec<(Vec<kxmodel::ElementId>,
 fn units_of(w: &mut Workspace, page: i64) -> Vec<kxsdk::editing::arrange::Unit> {
     let items = w.page_items(page);
     let sel: BTreeSet<kxmodel::ElementId> = w.sel_ids().into_iter().collect();
-    match w.session.as_ref().and_then(|s| s.model(page)) {
+    match w.doc.session.as_ref().and_then(|s| s.model(page)) {
         Some(m) => arrange_units(&m, &items, &sel),
         None => vec![],
     }
@@ -67,7 +67,7 @@ pub(super) fn to_grid(w: &mut Workspace) -> CommandOut {
     if units.is_empty() {
         return failed(w, "Am Raster: Objekte wählen.");
     }
-    let h = w.session.as_ref().and_then(|s| s.doc(page)).map(|d| d.header()).unwrap_or_default();
+    let h = w.doc.session.as_ref().and_then(|s| s.doc(page)).map(|d| d.header()).unwrap_or_default();
     let grid = if h.grid > 0.0 { h.grid } else { 10.0 };
     let moves = units
         .into_iter()

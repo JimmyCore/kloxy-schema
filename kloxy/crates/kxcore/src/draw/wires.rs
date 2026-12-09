@@ -50,7 +50,7 @@ fn mid_translation(l: [f64; 4], start: P, to: P) -> P {
 
 impl Workspace {
     pub(crate) fn line_geom(&self, page: i64, i: ElementId) -> Option<[f64; 4]> {
-        let (a, b) = self.session.as_ref()?.model(page)?.line_ends(i)?;
+        let (a, b) = self.doc.session.as_ref()?.model(page)?.line_ends(i)?;
         Some([a[0], a[1], b[0], b[1]])
     }
 
@@ -59,7 +59,7 @@ impl Workspace {
         if self.view.selection().is_empty() {
             return vec![];
         }
-        let Some(m) = self.session.as_ref().and_then(|s| s.model(self.view.sel_page())) else { return vec![] };
+        let Some(m) = self.doc.session.as_ref().and_then(|s| s.model(self.view.sel_page())) else { return vec![] };
         let mut out = Vec::new();
         for i in self.sel_ids() {
             match m.what(i) {
@@ -76,7 +76,7 @@ impl Workspace {
     }
 
     fn wire_end_ok(&self, page: i64, idx: ElementId, end: usize) -> bool {
-        self.session.as_ref().map(|s| s.wire_end_free(page, idx, end)).unwrap_or(false)
+        self.doc.session.as_ref().map(|s| s.wire_end_free(page, idx, end)).unwrap_or(false)
     }
 
     /// Griffe der gewählten Leitungen: (Punkt, 0 = Ende oder Knick, 1 = Mitte eines Stücks).
@@ -128,7 +128,7 @@ impl Workspace {
     /// Leitungsstück unter dem Zeiger (weiterer Fang als bei anderen Objekten).
     fn line_at(&mut self, page: i64, p: P, tol: f64) -> Option<ElementId> {
         let (items, grid) = self.page_hits(page);
-        let m = self.session.as_ref()?.model(page)?;
+        let m = self.doc.session.as_ref()?.model(page)?;
         let locked = self.locked_set(page);
         let ok = |o: ElementId| m.is_line(o) && !locked.contains(&o);
         hit_near(&items, &grid, p, tol * 1.5, ok)
@@ -166,7 +166,7 @@ impl Workspace {
     }
 
     fn chain_style(&self, page: i64, idx: ElementId) -> LineMode {
-        let chain = self.session.as_ref().map(|s| s.wire_chain(page, idx)).unwrap_or_default();
+        let chain = self.doc.session.as_ref().map(|s| s.wire_chain(page, idx)).unwrap_or_default();
         let ls: Vec<[f64; 4]> = chain.iter().filter_map(|i| self.line_geom(page, *i)).collect();
         if ls.iter().all(is_axis) {
             LineMode::Ortho
@@ -196,7 +196,7 @@ impl Workspace {
         }
         let grab = self.grab_on_line(page, o, start, ev.tol);
         if !(self.view.selection().contains(&o) && self.view.sel_page() == page) {
-            self.select_ids(page, self.session.as_ref().map(|s| s.wire_chain(page, o)).unwrap_or_else(|| vec![o]));
+            self.select_ids(page, self.doc.session.as_ref().map(|s| s.wire_chain(page, o)).unwrap_or_else(|| vec![o]));
         }
         self.tool.wdrag = Some(WireDrag { page, idx: o, grab, start, to: start, plan: None });
         true
@@ -204,7 +204,7 @@ impl Workspace {
 
     fn wire_plan(&self, d: &WireDrag, shift: bool) -> Option<WireEdit> {
         let l = self.line_geom(d.page, d.idx)?;
-        let s = self.session.as_ref()?;
+        let s = self.doc.session.as_ref()?;
         match d.grab {
             Grab::End(end) => {
                 let mode = if shift { LineMode::Free } else { self.chain_style(d.page, d.idx) };
@@ -229,7 +229,7 @@ impl Workspace {
                     Some(l) => {
                         let p = if end == 0 { [l[0], l[1]] } else { [l[2], l[3]] };
                         let at = |q: P| (q[0] - p[0]).abs() < 1e-6 && (q[1] - p[1]).abs() < 1e-6;
-                        let model = self.session.as_ref().and_then(|s| s.model(d.page));
+                        let model = self.doc.session.as_ref().and_then(|s| s.model(d.page));
                         let mut v: Vec<ElementId> = model
                             .map(|m| {
                                 let lines = m.lines().into_iter().filter(|(_, a, b)| at(*a) || at(*b)).map(|l| l.0);
@@ -274,15 +274,15 @@ impl Workspace {
             _ => d.to,
         };
         self.checkpoint();
-        self.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug").apply_wire_edit(d.page, &plan, true);
+        self.doc.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug").apply_wire_edit(d.page, &plan, true);
         self.reselect_run(d.page, pick);
         self.touch(d.page);
-        out.committed = Some(self.gen);
+        out.committed = Some(self.doc.gen);
     }
 
     /// Der bearbeitete Leitungszug bleibt gewählt.
     fn reselect_run(&mut self, page: i64, pick: P) {
-        let s = self.session.as_ref().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug");
+        let s = self.doc.session.as_ref().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug");
         let first = s.lines_through(page, pick).into_iter().next();
         self.select_ids(page, first.map(|i| s.wire_chain(page, i)).unwrap_or_default());
     }
@@ -322,10 +322,10 @@ impl Workspace {
             return;
         }
         self.checkpoint();
-        if self.session.as_mut().and_then(|s| s.split_wire(page, idx, q)).is_some() {
-            self.select_ids(page, self.session.as_ref().map(|s| s.wire_chain(page, idx)).unwrap_or_default());
+        if self.doc.session.as_mut().and_then(|s| s.split_wire(page, idx, q)).is_some() {
+            self.select_ids(page, self.doc.session.as_ref().map(|s| s.wire_chain(page, idx)).unwrap_or_default());
             self.touch(page);
-            out.committed = Some(self.gen);
+            out.committed = Some(self.doc.gen);
             self.set_message("Knick eingefügt, am Griff ziehen.");
         } else {
             self.drop_checkpoint();
@@ -334,7 +334,7 @@ impl Workspace {
 
     /// Legt einen rechtwinkligen Knick auf die gegenüberliegende Ecke seines Rechtecks.
     fn flip_corner(&mut self, page: i64, idx: ElementId, end: usize, out: &mut InputOut) {
-        let Some(partner) = self.session.as_ref().and_then(|s| s.wire_corner_partner(page, idx, end)) else {
+        let Some(partner) = self.doc.session.as_ref().and_then(|s| s.wire_corner_partner(page, idx, end)) else {
             self.set_message("Nur ein Knick zwischen zwei Leitungen lässt sich umlegen.");
             return;
         };
@@ -349,12 +349,12 @@ impl Workspace {
         }
         let q = [a[0] + b[0] - p[0], a[1] + b[1] - p[1]];
         let straight = |x: P, y: P| vec![x, y];
-        let Some(plan) = self.session.as_ref().and_then(|s| s.plan_wire_end(page, idx, end, q, &straight)) else { return };
+        let Some(plan) = self.doc.session.as_ref().and_then(|s| s.plan_wire_end(page, idx, end, q, &straight)) else { return };
         self.checkpoint();
-        self.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug").apply_wire_edit(page, &plan, true);
+        self.doc.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug").apply_wire_edit(page, &plan, true);
         self.reselect_run(page, q);
         self.touch(page);
-        out.committed = Some(self.gen);
+        out.committed = Some(self.doc.gen);
         self.set_message("Knick umgelegt.");
     }
 }

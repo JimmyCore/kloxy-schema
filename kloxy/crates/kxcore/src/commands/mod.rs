@@ -130,7 +130,7 @@ pub fn exec_arg(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
                 out.changed.push(p);
             }
         }
-        out.gen = w.gen;
+        out.gen = w.doc.gen;
         out.flags = Some(w.flags());
     }
     if !f.message.is_empty() {
@@ -325,7 +325,7 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
             done(w, format!("Linienmodus {name}"), vec![])
         }
         "edit.selectall" => {
-            let page = if page > 0 { page } else { w.session.as_ref().and_then(|s| s.page_list().first().map(|p| p.0)).unwrap_or(0) };
+            let page = if page > 0 { page } else { w.doc.session.as_ref().and_then(|s| s.page_list().first().map(|p| p.0)).unwrap_or(0) };
             let items = w.page_items(page);
             let ids = {
                 let ok = w.selectable(page);
@@ -342,7 +342,7 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
             }
             let sel = w.sel_ids();
             w.checkpoint();
-            w.session.as_mut().expect("schematic open: exec_arg checks is_open before every command").delete_objects(page, &sel);
+            w.doc.session.as_mut().expect("schematic open: exec_arg checks is_open before every command").delete_objects(page, &sel);
             w.view.clear_selection();
             w.touch(page);
             done(w, format!("{} Objekte gelöscht.", sel.len()), vec![page])
@@ -352,10 +352,10 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
                 return failed(w, "Nichts gewählt.");
             }
             let sel = w.sel_ids();
-            let clip = w.session.as_ref().expect("schematic open: exec_arg checks is_open before every command").copy(page, &sel);
+            let clip = w.doc.session.as_ref().expect("schematic open: exec_arg checks is_open before every command").copy(page, &sel);
             let Some(clip) = clip else { return failed(w, "Kopieren nicht möglich.") };
             w.checkpoint();
-            match w.session.as_mut().expect("schematic open: exec_arg checks is_open before every command").paste(page, &clip, 20.0, -20.0) {
+            match w.doc.session.as_mut().expect("schematic open: exec_arg checks is_open before every command").paste(page, &clip, 20.0, -20.0) {
                 Some(range) => {
                     w.select_ids(page, range);
                     w.touch(page);
@@ -485,7 +485,7 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
 }
 
 pub(super) fn all_pages(w: &Workspace) -> Vec<i64> {
-    w.session.as_ref().map(|s| s.pages.keys().copied().collect()).unwrap_or_default()
+    w.doc.session.as_ref().map(|s| s.pages.keys().copied().collect()).unwrap_or_default()
 }
 
 #[cfg(test)]

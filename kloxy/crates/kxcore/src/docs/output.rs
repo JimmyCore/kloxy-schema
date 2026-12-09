@@ -8,12 +8,12 @@ use std::path::{Path, PathBuf};
 
 impl Workspace {
     pub(crate) fn all_page_nums(&self) -> Vec<i64> {
-        self.session.as_ref().map(|s| s.page_list().iter().map(|p| p.0).collect()).unwrap_or_default()
+        self.doc.session.as_ref().map(|s| s.page_list().iter().map(|p| p.0).collect()).unwrap_or_default()
     }
 
     /// Suggested file name: schematic name, for a single page with the page number.
     pub fn default_output_name(&self, page: Option<i64>, ext: &str) -> String {
-        let t = self.session.as_ref().map(|s| s.title()).unwrap_or_else(|| "Schema".into());
+        let t = self.doc.session.as_ref().map(|s| s.title()).unwrap_or_else(|| "Schema".into());
         ro::output_name(&t, page, ext)
     }
 
@@ -21,17 +21,17 @@ impl Workspace {
     pub fn pdf_bytes(&mut self, nums: &[i64]) -> Result<Vec<u8>, String> {
         let mut pages = Vec::new();
         for n in nums {
-            if let Some(s) = self.session.as_mut() {
+            if let Some(s) = self.doc.session.as_mut() {
                 if s.ensure_loaded(*n).is_err() {
                     continue;
                 }
             }
             pages.push((*n, self.page_items(*n)));
         }
-        let loaded: Vec<i64> = pages.iter().filter(|(n, _)| self.session.as_ref().is_some_and(|s| s.doc(*n).is_some())).map(|(n, _)| *n).collect();
+        let loaded: Vec<i64> = pages.iter().filter(|(n, _)| self.doc.session.as_ref().is_some_and(|s| s.doc(*n).is_some())).map(|(n, _)| *n).collect();
         // references principle ↔ electrical: to the symbol on the other side
         let symbols = if loaded.is_empty() { Default::default() } else { self.xref_pdf_links(&loaded) };
-        let s = self.session.as_mut().ok_or("Keine Blätter zum Ausgeben.")?;
+        let s = self.doc.session.as_mut().ok_or("Keine Blätter zum Ausgeben.")?;
         ro::pdf(s, &pages, &symbols)
     }
 
@@ -51,7 +51,7 @@ impl Workspace {
     pub fn export_dxf(&mut self, path: &Path, page: i64) -> Result<(), String> {
         crate::docs::projdata::path_guard(self, &path.to_string_lossy())?;
         let items = self.page_items(page);
-        let s = self.session.as_ref().ok_or("Blatt nicht gefunden.")?;
+        let s = self.doc.session.as_ref().ok_or("Blatt nicht gefunden.")?;
         let bytes = ro::dxf(s, page, &items)?;
         std::fs::write(path, bytes).map_err(|e| format!("{}: {e}", path.display()))
     }

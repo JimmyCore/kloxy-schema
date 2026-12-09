@@ -11,7 +11,7 @@ fn demo() -> (Workspace, PathBuf) {
     let _ = std::fs::remove_dir_all(&dir);
     kxtest::copy_dir(&kxtest::mehrzweckhalle(), &dir.join("Mehrzweckhalle_Nord.ewf"));
     let w = Workspace::open(&dir.join("Mehrzweckhalle_Nord.ewf"));
-    assert!(w.is_open(), "{:?}", w.error);
+    assert!(w.is_open(), "{:?}", w.doc.error);
     (w, dir)
 }
 
@@ -30,14 +30,14 @@ impl Rng {
 #[test]
 fn hits_through_the_grid_are_the_hits_of_the_full_search() {
     let (mut w, dir) = demo();
-    let pages: Vec<i64> = w.session.as_ref().unwrap().page_list().iter().map(|p| p.0).collect();
+    let pages: Vec<i64> = w.doc.session.as_ref().unwrap().page_list().iter().map(|p| p.0).collect();
     let mut r = Rng(0x9E3779B97F4A7C15);
     let (mut probes, mut found) = (0, 0);
     for page in pages {
-        w.session.as_mut().unwrap().ensure_loaded(page).unwrap();
+        w.doc.session.as_mut().unwrap().ensure_loaded(page).unwrap();
         let items = w.page_items(page);
         let grid = item_grid(&items);
-        let paper = w.session.as_ref().unwrap().doc(page).unwrap().header().paper;
+        let paper = w.doc.session.as_ref().unwrap().doc(page).unwrap().header().paper;
         let anchors: Vec<[f64; 2]> = items.iter().filter(|it| it.obj.is_some()).map(|it| kxsdk::geom::prim_bbox(&it.prim)).filter(|b| b.iter().all(|v| v.is_finite())).map(|b| [b[0], b[1]]).collect();
         for k in 0..300 {
             let p = if k % 3 == 0 || anchors.is_empty() {

@@ -20,7 +20,7 @@ fn temp(tag: &str) -> PathBuf {
 fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = work_copy(tag);
     let w = Workspace::open(proj.path());
-    assert!(w.is_open(), "{:?}", w.error);
+    assert!(w.is_open(), "{:?}", w.doc.error);
     (w, proj)
 }
 
@@ -30,8 +30,8 @@ fn pins_always_gives_the_connection_points_of_a_page_for_the_overlay() {
     settings::set_file(Some(temp("pins").join("einstellungen.json")));
     let (mut w, _p) = open("pins");
     // eine Leitung weg: ihre Anschlüsse sind dann frei (die Mehrzweckhalle ist sonst ganz verdrahtet)
-    let wire = w.session.as_ref().unwrap().model(102).unwrap().wires[0].id;
-    w.session.as_mut().unwrap().delete_objects(102, &[wire]);
+    let wire = w.doc.session.as_ref().unwrap().model(102).unwrap().wires[0].id;
+    w.doc.session.as_mut().unwrap().delete_objects(102, &[wire]);
     w.touch(102);
     assert!(!settings::pins_always());
     assert!(w.pin_overlay(102).is_empty(), "aus: nichts");

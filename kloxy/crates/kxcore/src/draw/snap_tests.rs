@@ -17,7 +17,7 @@ const PAGE: i64 = 12;
 /// Leitung ohne Verbindungspunkte (für kontrollierte Fälle weit ausserhalb des Blatts).
 fn put_line(w: &mut Workspace, a: P, b: P) {
     let st = kxewf::session::default_line_style();
-    w.session.as_mut().unwrap().add_line(PAGE, a, b, &st).expect("Leitung");
+    w.doc.session.as_mut().unwrap().add_line(PAGE, a, b, &st).expect("Leitung");
     w.touch(PAGE);
 }
 
@@ -142,10 +142,10 @@ fn alt_gives_the_free_pointer() {
     let out = w.input(ev("move", raw[0], raw[1], false));
     assert_eq!(out.snap, Some([4200.0, 4000.0]));
     // ein Klick mit Alt setzt den Punkt frei
-    let n = w.session.as_ref().unwrap().doc(PAGE).unwrap().objects.len();
+    let n = w.doc.session.as_ref().unwrap().doc(PAGE).unwrap().objects.len();
     let out = w.input(ev("down", raw[0], raw[1], true));
     assert!(out.committed.is_some());
-    let doc = w.session.as_ref().unwrap().doc(PAGE).unwrap();
+    let doc = w.doc.session.as_ref().unwrap().doc(PAGE).unwrap();
     assert_eq!(doc.objects.len(), n + 1);
     let pt = doc.objects.last().unwrap().raw_nums("pt").unwrap();
     assert_eq!([pt[0], pt[1]], raw);
@@ -215,24 +215,24 @@ fn acquiring_is_limited_and_needs_a_point() {
 
 /// Das erste Gerät mit Anschluss auf dem Blatt: Objektnummern seiner Gruppe.
 fn first_device(w: &Workspace) -> Vec<kxmodel::ElementId> {
-    let s = w.session.as_ref().unwrap();
+    let s = w.doc.session.as_ref().unwrap();
     let doc = s.doc(PAGE).unwrap();
     let pin = doc.objects.iter().position(|o| o.raw_kind() == "sAns").expect("Anschluss");
     s.expand_groups(PAGE, &[w.id_at(PAGE, pin)])
 }
 
 fn pins_of(w: &Workspace, ids: &[kxmodel::ElementId]) -> Vec<P> {
-    let doc = w.session.as_ref().unwrap().doc(PAGE).unwrap();
+    let doc = w.doc.session.as_ref().unwrap().doc(PAGE).unwrap();
     ids.iter().filter_map(|i| doc.obj(*i)).filter(|o| o.raw_kind() == "sAns").filter_map(|o| o.raw_nums("pt")).map(|v| [v[0], v[1]]).collect()
 }
 
 fn line_ends(w: &Workspace) -> Vec<P> {
-    let doc = w.session.as_ref().unwrap().doc(PAGE).unwrap();
+    let doc = w.doc.session.as_ref().unwrap().doc(PAGE).unwrap();
     doc.objects.iter().filter(|o| o.raw_kind() == "Line").filter_map(|o| o.raw_nums("line")).flat_map(|v| [[v[0], v[1]], [v[2], v[3]]]).collect()
 }
 
 fn slanted_lines(w: &Workspace) -> usize {
-    let doc = w.session.as_ref().unwrap().doc(PAGE).unwrap();
+    let doc = w.doc.session.as_ref().unwrap().doc(PAGE).unwrap();
     doc.objects.iter().filter(|o| o.raw_kind() == "Line").filter_map(|o| o.raw_nums("line")).filter(|v| (v[0] - v[2]).abs() > 0.01 && (v[1] - v[3]).abs() > 0.01).count()
 }
 
@@ -245,7 +245,7 @@ fn dragging_snaps_the_anchor_absolutely_and_keeps_wires_attached() {
     let ids = first_device(&w);
     // das Gerät um (3, 4) neben das Raster rücken (Leitungen folgen wie beim Verschieben)
     {
-        let s = w.session.as_mut().unwrap();
+        let s = w.doc.session.as_mut().unwrap();
         s.move_with_wires(PAGE, &ids, [3.0, 4.0], &super::tools::follow_route, true);
     }
     w.touch(PAGE);
@@ -302,7 +302,7 @@ fn dragging_snaps_the_anchor_absolutely_and_keeps_wires_attached() {
 }
 
 fn last_line(w: &Workspace) -> [f64; 4] {
-    let doc = w.session.as_ref().unwrap().doc(PAGE).unwrap();
+    let doc = w.doc.session.as_ref().unwrap().doc(PAGE).unwrap();
     let v = doc.objects.iter().rev().find(|o| o.raw_kind() == "Line").and_then(|o| o.raw_nums("line")).expect("Leitung");
     [v[0], v[1], v[2], v[3]]
 }
@@ -314,7 +314,7 @@ fn move_tool_uses_the_snapped_points_exactly() {
     w.set_grid_snap(true);
     // Leitung mit Enden neben dem Raster; das Ziel (Leitungsende) liegt ebenfalls neben dem Raster
     put_line(&mut w, [9003.0, 9004.0], [9103.0, 9004.0]);
-    let moving = w.session.as_ref().unwrap().doc(PAGE).unwrap().objects.len() - 1;
+    let moving = w.doc.session.as_ref().unwrap().doc(PAGE).unwrap().objects.len() - 1;
     put_line(&mut w, [9500.0, 9300.0], [9600.0, 9300.0]);
     put_line(&mut w, [9507.0, 9309.0], [9607.0, 9309.0]);
     w.select(PAGE, vec![moving]);
@@ -326,6 +326,7 @@ fn move_tool_uses_the_snapped_points_exactly() {
     let out = w.input(ev("down", 9507.3, 9309.2, false));
     assert!(out.committed.is_some());
     let l = w
+        .doc
         .session
         .as_ref()
         .unwrap()
@@ -417,7 +418,7 @@ fn dragging_with_absurd_pointer_values_keeps_the_document_finite() {
         w.tool.drag = Some(Drag { page: PAGE, start, moved: ids.clone(), d: [0.0, 0.0], anchor: w.drag_anchor(PAGE, &ids), active: false, exact: false, pins: vec![], frame: None });
         w.input(ev("move", 1.7e308, -1.7e308, false));
         let out = w.input(ev("up", 1.7e308, -1.7e308, false));
-        let doc = w.session.as_ref().unwrap().doc(PAGE).unwrap();
+        let doc = w.doc.session.as_ref().unwrap().doc(PAGE).unwrap();
         let bad = doc.objects.iter().any(|o| ["line", "pt", "rect"].iter().any(|k| o.raw_nums(k).is_some_and(|v| v.iter().any(|x| !x.is_finite()))));
         assert!(!bad, "nicht endliche Koordinaten im Dokument (Fang {snap}, committed {:?})", out.committed);
     }

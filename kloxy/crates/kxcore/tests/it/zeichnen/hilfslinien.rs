@@ -69,7 +69,7 @@ fn grid_step_beside_a_flight() {
     exec(&mut w, "tool.select");
     let pa = pins_in(&w, &a);
     let pb = pins_in(&w, &b);
-    let grid = w.session.as_ref().unwrap().doc(PAGE).unwrap().header().grid;
+    let grid = w.doc.session.as_ref().unwrap().doc(PAGE).unwrap().header().grid;
     assert!(grid > 0.0);
     let grab = pb[0];
     w.select(PAGE, b.clone());

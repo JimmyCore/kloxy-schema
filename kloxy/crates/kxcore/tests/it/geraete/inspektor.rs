@@ -61,7 +61,7 @@ fn temp(tag: &str) -> PathBuf {
 fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = work_copy(tag);
     let w = Workspace::open(proj.path());
-    assert!(w.is_open(), "{:?}", w.error);
+    assert!(w.is_open(), "{:?}", w.doc.error);
     (w, proj)
 }
 
@@ -157,7 +157,7 @@ fn position_sets_the_lower_left_corner_and_undo_restores_the_page() {
 fn free_text_has_size_alignment_and_frame_sections() {
     let proj = work_copy("insp-free");
     let mut w = Workspace::open(proj.path());
-    let i = w.session.as_mut().unwrap().add_text(102, [200.0, 300.0], "Hallo Welt", 12.0).expect("Text");
+    let i = w.doc.session.as_mut().unwrap().add_text(102, [200.0, 300.0], "Hallo Welt", 12.0).expect("Text");
     w.touch(102);
     w.select_ids(102, vec![i]);
     let d = inspect_full(&mut w).detail.unwrap();
@@ -204,7 +204,7 @@ fn free_text_has_size_alignment_and_frame_sections() {
 fn locked_text_cannot_be_changed_from_the_inspector() {
     let proj = work_copy_a3("insp-lock");
     let mut w = Workspace::open(proj.path());
-    let i = w.session.as_mut().unwrap().add_text(12, [200.0, 300.0], "Fest", 12.0).unwrap();
+    let i = w.doc.session.as_mut().unwrap().add_text(12, [200.0, 300.0], "Fest", 12.0).unwrap();
     w.touch(12);
     w.select_ids(12, vec![i]);
     assert!(exec(&mut w, "mod.lock").ok);
@@ -222,10 +222,10 @@ fn wires_show_geometry_and_take_line_style_for_the_whole_selection() {
     let proj = work_copy("insp-wire");
     let mut w = Workspace::open(proj.path());
     let line = {
-        let doc = w.session.as_ref().unwrap().doc(102).unwrap();
+        let doc = w.doc.session.as_ref().unwrap().doc(102).unwrap();
         doc.objects.iter().position(|o| o.raw_kind() == "Line").expect("eine Leitung auf Blatt 12")
     };
-    let run = w.session.as_ref().unwrap().wire_chain_slots(102, line);
+    let run = w.doc.session.as_ref().unwrap().wire_chain_slots(102, line);
     w.select(102, run.clone());
     let d = inspect_full(&mut w).detail.unwrap();
     assert_eq!(d.kind, "wire");
@@ -304,7 +304,7 @@ fn changes_with_a_stale_selection_signature_are_refused() {
     assert!(!exec_arg(&mut w, "obj.pos", Some(&format!("obj={ids},99999;seite=12;x=5"))).ok, "zusätzliches Objekt");
     assert!(!exec_arg(&mut w, "obj.pos", Some("obj=abc;seite=12;x=5")).ok, "unlesbare Signatur");
     // Text und Rahmen: Blatt wird geprüft
-    let i = w.session.as_mut().unwrap().add_text(12, [200.0, 300.0], "Hallo", 12.0).unwrap();
+    let i = w.doc.session.as_mut().unwrap().add_text(12, [200.0, 300.0], "Hallo", 12.0).unwrap();
     w.touch(12);
     w.select_ids(12, vec![i]);
     let r = exec_arg(&mut w, "obj.text", Some(&format!("{i};seite=13\nNeu")));
@@ -321,11 +321,11 @@ fn dev_type_with_a_stale_selection_signature_is_refused() {
     let cat = temp("devtype-cat").join("Katalog");
     Catalog::init_with_seed(&cat, &Author("Test".into())).unwrap();
     // Schütz -102Q4 gewählt; die Signatur nennt Kennungen, wie die Oberfläche sie bekommt
-    let id = |w: &Workspace, tag: &str| w.session.as_ref().unwrap().model(102).unwrap().devices.iter().find(|d| d.tag().trim_start_matches('-') == tag).expect(tag).symbol;
+    let id = |w: &Workspace, tag: &str| w.doc.session.as_ref().unwrap().model(102).unwrap().devices.iter().find(|d| d.tag().trim_start_matches('-') == tag).expect(tag).symbol;
     let (a, b, c) = (id(&w, "102Q2"), id(&w, "102Q4"), id(&w, "102Q6"));
     w.select_ids(102, [b]);
     let sym = w.device_detail().expect("Gerät gewählt").sym.as_i64();
-    let typ = move |w: &Workspace| w.session.as_ref().unwrap().project().and_then(|p| p.sym(sym)).and_then(|r| r.get_str("typ")).unwrap_or_default().trim().to_string();
+    let typ = move |w: &Workspace| w.doc.session.as_ref().unwrap().project().and_then(|p| p.sym(sym)).and_then(|r| r.get_str("typ")).unwrap_or_default().trim().to_string();
     let before = typ(&w);
     // der Dialog sah eine andere Auswahl (Objekt) oder ein anderes Blatt
     for sig in [format!("seite=102;obj={a}"), format!("seite=101;obj={b}"), format!("seite=102;obj={b},{c}")] {

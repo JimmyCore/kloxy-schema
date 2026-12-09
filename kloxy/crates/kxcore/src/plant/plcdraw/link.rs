@@ -3,7 +3,7 @@
 use super::*;
 
 pub(super) fn selected_sym(w: &Workspace) -> Option<(i64, kxmodel::PlacementId)> {
-    let m = w.session.as_ref()?.model(w.view.sel_page())?;
+    let m = w.doc.session.as_ref()?.model(w.view.sel_page())?;
     let sym = m.device_of(*w.view.selection().first()?)?.placement?;
     Some((w.view.sel_page(), sym))
 }
@@ -18,7 +18,7 @@ pub(crate) fn native_box(p: &kxmodel::PlacementInfo) -> bool {
 pub(crate) fn pick_box_at(w: &mut Workspace, ev: &crate::draw::tools::InputEv) -> bool {
     let items = w.page_items(ev.page);
     let found = {
-        let Some(s) = w.session.as_ref() else { return false };
+        let Some(s) = w.doc.session.as_ref() else { return false };
         let Some(m) = s.model(ev.page) else { return false };
         let devs = s.devices();
         // on a line or text of the box, else anywhere in its frame (one clicks into the middle)
@@ -63,8 +63,8 @@ pub fn selection(w: &Workspace) -> Option<PlcSelection> {
         return crate::plant::plcnatdraw::selection(w);
     }
     let (page, sym) = selected_sym(w)?;
-    let proj = w.kp.as_ref().map(|k| k.plc.clone()).unwrap_or_default();
-    pv::symbol_selection(w.session.as_ref()?, &plc_catalog(), &proj, page, sym)
+    let proj = w.doc.kp.as_ref().map(|k| k.plc.clone()).unwrap_or_default();
+    pv::symbol_selection(w.doc.session.as_ref()?, &plc_catalog(), &proj, page, sym)
 }
 
 /// `plc.link`: link the selected PLC symbol with station, card or channel (`station=-A1;steckplatz=0;kanal=E3`).
@@ -79,7 +79,7 @@ pub fn link(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     }
     let Some(sel) = selection(w) else { return out(w, false, "Erst ein SPS-Symbol im Blatt wählen (Kanal-Box, Kartenübersicht oder Station).", vec![]) };
     let cat = plc_catalog();
-    let proj = w.kp.as_ref().map(|k| k.plc.clone()).unwrap_or_default();
+    let proj = w.doc.kp.as_ref().map(|k| k.plc.clone()).unwrap_or_default();
     let b = match bind_args(&proj, &cat, &args) {
         Ok(b) => b,
         Err(e) => return out(w, false, e, vec![]),
@@ -105,13 +105,13 @@ pub fn link(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         Ok(x) => x,
         Err(e) => return out(w, false, e, vec![]),
     };
-    let sign = selected_sym(w).and_then(|(_, s)| Some(w.session.as_ref()?.devices().placement(s)?.symbol.clone())).unwrap_or_default();
+    let sign = selected_sym(w).and_then(|(_, s)| Some(w.doc.session.as_ref()?.devices().placement(s)?.symbol.clone())).unwrap_or_default();
     // the direction must fit (DI box only on inputs, DO box only on outputs); the shape is swapped
     if let (Some(slot), Some(c)) = (b.slot, &b.channel) {
         let kind = kxplc::assign::module_type(&cat, &st, &layout(&cat, &st), slot).and_then(|m| m.channel(c)).map(|ch| ch.kind);
         if let Some(k) = kind {
             if !ps::box_fits(sign.trim(), k) {
-                let name = w.book.find(sign.trim()).map(|e| e.name.clone()).unwrap_or_else(|| sign.trim().to_string());
+                let name = w.doc.book.find(sign.trim()).map(|e| e.name.clone()).unwrap_or_else(|| sign.trim().to_string());
                 return out(w, false, format!("{name}-Box passt nicht auf {c} ({}).", k.code()), vec![]);
             }
         }
@@ -132,7 +132,7 @@ pub fn link(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         w.rollback();
         return out(w, false, "Auswahl ist verloren gegangen.", vec![]);
     };
-    let range = w.session.as_ref().and_then(|s| s.model(page)).and_then(|m| m.placement(sym).map(|d| d.members.clone()));
+    let range = w.doc.session.as_ref().and_then(|s| s.model(page)).and_then(|m| m.placement(sym).map(|d| d.members.clone()));
     let Some(range) = range else {
         w.rollback();
         return out(w, false, "Symbol nicht gefunden.", vec![]);

@@ -22,7 +22,7 @@ pub struct Out<T: Serialize> {
 }
 
 fn stamp<T: Serialize>(w: &Workspace, val: T) -> Out<T> {
-    Out { val, gen: w.gen, flags: w.flags() }
+    Out { val, gen: w.doc.gen, flags: w.flags() }
 }
 
 fn dir_of(dir: &Option<String>) -> Option<PathBuf> {
@@ -34,14 +34,14 @@ fn src_of(company: &Option<String>) -> ArtSources {
 }
 
 fn all_pages(w: &Workspace) -> Vec<i64> {
-    w.session.as_ref().map(|s| s.page_list().into_iter().map(|p| p.0).collect()).unwrap_or_default()
+    w.doc.session.as_ref().map(|s| s.page_list().into_iter().map(|p| p.0).collect()).unwrap_or_default()
 }
 
 /// Message and changed sheets of a change to the device (like the result of a command).
 fn device_out(w: &mut Workspace, r: Result<String, String>) -> Result<CommandOut, String> {
     let message = r?;
     let changed = all_pages(w);
-    Ok(CommandOut { ok: true, message, gen: w.gen, changed, selection: w.sel_ids(), flags: Some(w.flags()), ghost: None, auto_links: None })
+    Ok(CommandOut { ok: true, message, gen: w.doc.gen, changed, selection: w.sel_ids(), flags: Some(w.flags()), ghost: None, auto_links: None })
 }
 
 // ---------------------------------------------------------------- cabinet
@@ -127,19 +127,19 @@ pub fn article_export(path: String, ids: Vec<String>, dir: Option<String>) -> Re
 
 #[tauri::command]
 pub async fn article_take_project(core: State<'_, CoreHandle>, dir: Option<String>) -> Result<usize, String> {
-    core.call_r(move |c| articles::article_take_project(c.session.as_ref().ok_or(kxdocs::evaluations::NOT_A_PROJECT)?, &src_of(&dir).paths())).await
+    core.call_r(move |c| articles::article_take_project(c.doc.session.as_ref().ok_or(kxdocs::evaluations::NOT_A_PROJECT)?, &src_of(&dir).paths())).await
 }
 
 /// What deleting would do to the articles (used in the open project: discontinue instead of delete).
 #[tauri::command]
 pub async fn article_delete_check(core: State<'_, CoreHandle>, ids: Vec<String>, dir: Option<String>) -> Result<Vec<DeleteRow>, String> {
-    core.call_r(move |c| articles::article_delete_check(c.session.as_ref(), &src_of(&dir).paths(), &ids)).await
+    core.call_r(move |c| articles::article_delete_check(c.doc.session.as_ref(), &src_of(&dir).paths(), &ids)).await
 }
 
 /// Deletes catalog articles (those used in the open project are discontinued).
 #[tauri::command]
 pub async fn article_delete(core: State<'_, CoreHandle>, ids: Vec<String>, dir: Option<String>) -> Result<DeleteOut, String> {
-    core.call_r(move |c| articles::article_delete(c.session.as_ref(), &src_of(&dir).paths(), &ids)).await
+    core.call_r(move |c| articles::article_delete(c.doc.session.as_ref(), &src_of(&dir).paths(), &ids)).await
 }
 
 // ---------------------------------------------------------------- device: type, article, auxiliary contact

@@ -10,7 +10,7 @@ pub fn task_defaults() -> TaskDefaults {
 
 impl Workspace {
     fn project_key(&self) -> Option<String> {
-        self.path.as_ref().map(|p| p.to_string_lossy().to_string())
+        self.doc.path.as_ref().map(|p| p.to_string_lossy().to_string())
     }
 
     /// Arbeitet eine Sitzung des Agenten (Anfrage unterwegs) oder wartet sie auf die Freigabe eines Vorschlags?
@@ -80,7 +80,7 @@ impl Workspace {
             providers,
             default_provider: cfg.default_provider().map(|p| p.id.clone()).unwrap_or_default(),
             project: key,
-            project_title: self.session.as_ref().map(|s| s.title()).unwrap_or_default(),
+            project_title: self.doc.session.as_ref().map(|s| s.title()).unwrap_or_default(),
             file: self.ai.store_path.as_ref().map(|p| p.to_string_lossy().to_string()).unwrap_or_default(),
         }
     }

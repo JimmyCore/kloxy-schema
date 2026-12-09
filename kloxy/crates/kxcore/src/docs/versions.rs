@@ -18,12 +18,12 @@ impl Workspace {
     }
 
     fn proj_dir(&self) -> Result<PathBuf, String> {
-        self.session.as_ref().and_then(|s| s.project()).map(|p| p.dir.clone()).ok_or_else(|| NOT_A_PROJECT.to_string())
+        self.doc.session.as_ref().and_then(|s| s.project()).map(|p| p.dir.clone()).ok_or_else(|| NOT_A_PROJECT.to_string())
     }
 
     /// The plant model as it stands in memory (it is written on every change), else from disk.
     fn ver_sidecar(&self) -> Option<Vec<u8>> {
-        match (&self.kp, &self.path) {
+        match (&self.doc.kp, &self.doc.path) {
             (Some(kp), _) => serde_json::to_string_pretty(kp).ok().map(String::into_bytes),
             (None, Some(path)) => std::fs::read(kxsdk::project::sidecar::sidecar_path(path)).ok(),
             _ => None,
@@ -35,7 +35,7 @@ impl Workspace {
     }
 
     fn is_dirty(&self) -> bool {
-        self.session.as_ref().map(|s| s.is_dirty()).unwrap_or(false)
+        self.doc.session.as_ref().map(|s| s.is_dirty()).unwrap_or(false)
     }
 
     /// Records the state as a version (saves first if needed). Gives `None` when nothing changed since the head.
@@ -46,7 +46,7 @@ impl Workspace {
         let root = if st.versions.is_empty() { Some(folder.add_root(&mut st, &self.ver_disk_files()?)?) } else { None };
         // a discarded proposal comes from memory (discarding restores everything exactly); otherwise the saved state
         let files = if note.kind == VerKind::Verworfen {
-            let s = self.session.as_ref().ok_or("Kein Schema geöffnet.")?;
+            let s = self.doc.session.as_ref().ok_or("Kein Schema geöffnet.")?;
             ver::memory_files(s, &self.proj_dir()?, self.ver_sidecar())?
         } else {
             if self.is_dirty() {
@@ -92,15 +92,15 @@ impl Workspace {
         // record unsaved work (the head moves onto it, then on to the chosen version)
         self.ver_commit(Note::new(VerKind::Auto, "Vor dem Zurückholen gesichert", "Du"))?;
         let dir = self.proj_dir()?;
-        let path = self.path.clone().ok_or("Kein Schema geöffnet.")?;
+        let path = self.doc.path.clone().ok_or("Kein Schema geöffnet.")?;
         ver::put_files(&dir, &kxsdk::project::sidecar::sidecar_path(&path), &data)?;
         let fresh = Workspace::open(&path);
         if !fresh.is_open() {
-            return Err(format!("Version zurückgeholt, das Schema liess sich aber nicht neu laden: {}", fresh.error.clone().unwrap_or_default()));
+            return Err(format!("Version zurückgeholt, das Schema liess sich aber nicht neu laden: {}", fresh.doc.error.clone().unwrap_or_default()));
         }
         self.replace_with(fresh);
         // the state before restoring is a version: no backup copy of the folder at the next save
-        if let Some(s) = self.session.as_mut() {
+        if let Some(s) = self.doc.session.as_mut() {
             s.mark_backed_up();
         }
         self.touch_all();

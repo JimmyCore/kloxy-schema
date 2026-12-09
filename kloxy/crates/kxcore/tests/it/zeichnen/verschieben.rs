@@ -121,7 +121,7 @@ fn branch_on_slid_stub() {
     let _b = put_line(&mut w, [6200.0, 6004.0], [6200.0, 6204.0]);
     let m1 = put_line(&mut w, [6200.0, 6204.0], [6100.0, 6204.0]);
     let _c = put_line(&mut w, [6200.0, 6104.0], [6300.0, 6104.0]);
-    let s = w.session.as_mut().unwrap();
+    let s = w.doc.session.as_mut().unwrap();
     s.move_with_wires_slots(PAGE, &[m1], [30.0, 0.0], &kxcore::tools::follow_route, true);
     let ls = lines(&w);
     let mine: Vec<_> = ls.iter().filter(|(_, l)| l[0] >= 5999.0 && l[1] >= 6000.0).collect();
@@ -151,7 +151,7 @@ fn pin_on_pin_with_wire() {
     let b_sel = w.sel();
     exec(&mut w, "tool.select");
     put_line(&mut w, low, [low[0] + 100.0, low[1]]);
-    let s = w.session.as_mut().unwrap();
+    let s = w.doc.session.as_mut().unwrap();
     let map = s.move_with_wires_slots(PAGE, &b_sel, [40.0, -30.0], &kxcore::tools::follow_route, true);
     let nb: Vec<usize> = b_sel.iter().filter_map(|i| map.get(*i).copied().flatten()).collect();
     let pb = pins_in(&w, &nb);

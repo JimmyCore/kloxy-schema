@@ -25,19 +25,19 @@ impl Workspace {
 
     /// Next free page number.
     pub fn next_page_num(&self) -> i64 {
-        self.session.as_ref().map(|s| s.page_list().iter().map(|p| p.0).max().unwrap_or(0) + 1).unwrap_or(1)
+        self.doc.session.as_ref().map(|s| s.page_list().iter().map(|p| p.0).max().unwrap_or(0) + 1).unwrap_or(1)
     }
 
     /// Runs `f` as one undo step. Error: state back, message.
     fn page_op(&mut self, ok_msg: String, f: impl FnOnce(&mut Session) -> std::io::Result<()>) -> Result<PageOut, String> {
-        if self.session.is_none() {
+        if self.doc.session.is_none() {
             return Err("Kein Schema geöffnet.".into());
         }
         if self.proposal_open() {
             return Err("Erst den Vorschlag der KI übernehmen oder verwerfen.".into());
         }
         self.checkpoint();
-        let r = f(self.session.as_mut().expect("Schema offen: weiter oben in dieser Funktion geprüft"));
+        let r = f(self.doc.session.as_mut().expect("Schema offen: weiter oben in dieser Funktion geprüft"));
         match r {
             Ok(()) => {
                 self.view.clear_selection();
@@ -62,7 +62,7 @@ impl Workspace {
         if r.is_ok() {
             // the locks move with the page (and back again with undo)
             self.mark_side();
-            self.locks.renumber(from, to);
+            self.doc.locks.renumber(from, to);
             let _ = self.save_locks();
             self.sheet_kind_follow(from, Some(to));
             self.plant_pages_follow(from, Some(to));
@@ -74,7 +74,7 @@ impl Workspace {
         let r = self.page_op(format!("Blatt {num} entfernt."), move |s| s.remove_page(num));
         if r.is_ok() {
             self.mark_side();
-            self.locks.clear(num);
+            self.doc.locks.clear(num);
             let _ = self.save_locks();
             self.sheet_kind_follow(num, None);
             self.plant_pages_follow(num, None);
@@ -90,7 +90,7 @@ impl Workspace {
         if list.is_empty() {
             return Err("Keine Blätter angegeben.".into());
         }
-        let have: Vec<i64> = self.session.as_ref().map(|s| s.page_list().iter().map(|p| p.0).collect()).unwrap_or_default();
+        let have: Vec<i64> = self.doc.session.as_ref().map(|s| s.page_list().iter().map(|p| p.0).collect()).unwrap_or_default();
         let missing: Vec<String> = list.iter().filter(|n| !have.contains(n)).map(|n| n.to_string()).collect();
         if !missing.is_empty() {
             return Err(format!("Blatt {} gibt es nicht.", missing.join(", ")));
@@ -103,7 +103,7 @@ impl Workspace {
         let r = self.page_op(msg, move |s| l2.iter().rev().try_for_each(|n| s.remove_page(*n)))?;
         self.mark_side();
         for n in &list {
-            self.locks.clear(*n);
+            self.doc.locks.clear(*n);
             self.sheet_kind_follow(*n, None);
             self.plant_pages_follow(*n, None);
         }
@@ -115,7 +115,7 @@ impl Workspace {
     /// stay); without: the next free block of ten. `swaps` replace whole words in titles and texts (`H12` → `H13`).
     /// Result: message and the mapping old → new.
     pub fn pages_copy(&mut self, src: &[i64], start: Option<i64>, swaps: &[(String, String)]) -> Result<(PageOut, Vec<(i64, i64)>), String> {
-        let have: Vec<i64> = self.session.as_ref().map(|s| s.page_list().iter().map(|p| p.0).collect()).unwrap_or_default();
+        let have: Vec<i64> = self.doc.session.as_ref().map(|s| s.page_list().iter().map(|p| p.0).collect()).unwrap_or_default();
         let map = copy_targets(&have, src, start)?;
         let (m2, sw) = (map.clone(), swaps.to_vec());
         let olds: Vec<i64> = map.iter().map(|m| m.0).collect();
@@ -138,12 +138,12 @@ impl Workspace {
 
     /// Pages of a plant: the title starts with its code (`H12 Gruppe FBH …`), case-blind.
     pub fn plant_page_list(&self, code: &str) -> Vec<i64> {
-        plant_pages_of(&self.session.as_ref().map(|s| s.page_list()).unwrap_or_default(), code)
+        plant_pages_of(&self.doc.session.as_ref().map(|s| s.page_list()).unwrap_or_default(), code)
     }
 
     /// Plants of the schematic by page titles: code, name, pages.
     pub fn plants_by_title(&self) -> Vec<(String, String, Vec<i64>)> {
-        plants_of(&self.session.as_ref().map(|s| s.page_list()).unwrap_or_default())
+        plants_of(&self.doc.session.as_ref().map(|s| s.page_list()).unwrap_or_default())
     }
 
     /// Inserts page `src_num` of schematic `src` as page `num`.

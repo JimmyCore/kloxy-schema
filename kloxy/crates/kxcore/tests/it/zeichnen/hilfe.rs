@@ -26,7 +26,7 @@ pub(super) fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
 /// `OffSheet` in `kxsdk::rules`, dort an der echten Seite geprüft); das Testblatt bekommt darum eine Seite, die
 /// Formular und Testfläche fasst.
 pub(super) fn big_page(w: &mut Workspace, page: i64) {
-    let s = w.session.as_mut().expect("Projekt offen");
+    let s = w.doc.session.as_mut().expect("Projekt offen");
     s.ensure_loaded(page).expect("Blatt");
     s.doc_mut(page).expect("Blatt").set_header("paper", "-10000 -10000 30000 30000");
     w.touch(page);
@@ -45,20 +45,20 @@ pub(super) fn ev_shift(kind: &str, x: f64, y: f64) -> InputEv {
 }
 
 pub(super) fn count(w: &Workspace) -> usize {
-    w.session.as_ref().unwrap().doc(PAGE).unwrap().objects.len()
+    w.doc.session.as_ref().unwrap().doc(PAGE).unwrap().objects.len()
 }
 
 pub(super) fn kind(w: &Workspace, i: usize) -> String {
-    w.session.as_ref().unwrap().doc(PAGE).unwrap().objects[i].raw_kind()
+    w.doc.session.as_ref().unwrap().doc(PAGE).unwrap().objects[i].raw_kind()
 }
 
 pub(super) fn lines(w: &Workspace) -> Vec<(usize, [f64; 4])> {
-    let doc = w.session.as_ref().unwrap().doc(PAGE).unwrap();
+    let doc = w.doc.session.as_ref().unwrap().doc(PAGE).unwrap();
     (0..doc.objects.len()).filter(|i| doc.objects[*i].raw_kind() == "Line").filter_map(|i| doc.objects[i].raw_nums("line").filter(|v| v.len() >= 4).map(|v| (i, [v[0], v[1], v[2], v[3]]))).collect()
 }
 
 pub(super) fn pins_in(w: &Workspace, ids: &[usize]) -> Vec<P> {
-    let doc = w.session.as_ref().unwrap().doc(PAGE).unwrap();
+    let doc = w.doc.session.as_ref().unwrap().doc(PAGE).unwrap();
     ids.iter().filter_map(|i| doc.objects.get(*i)).filter(|o| o.raw_kind() == "sAns").filter_map(|o| o.raw_nums("pt").map(|v| [v[0], v[1]])).collect()
 }
 
@@ -69,13 +69,13 @@ pub(super) fn all_pins(w: &Workspace) -> Vec<P> {
 
 pub(super) fn put_line(w: &mut Workspace, a: P, b: P) -> usize {
     let st = kxewf::session::default_line_style();
-    w.session.as_mut().unwrap().add_line(PAGE, a, b, &st).expect("Leitung");
+    w.doc.session.as_mut().unwrap().add_line(PAGE, a, b, &st).expect("Leitung");
     w.touch(PAGE);
     count(w) - 1
 }
 
 pub(super) fn start_place(w: &mut Workspace, name: &str) -> String {
-    let id = w.book.search(name, false, 5).first().unwrap_or_else(|| panic!("Symbol {name}")).id.clone();
+    let id = w.doc.book.search(name, false, 5).first().unwrap_or_else(|| panic!("Symbol {name}")).id.clone();
     let r = exec_arg(w, "tool.place", Some(&id));
     assert!(r.ok, "{}", r.message);
     id
@@ -90,11 +90,11 @@ pub(super) fn bytes(w: &mut Workspace) -> Vec<u8> {
 }
 
 pub(super) fn symb_count(w: &Workspace) -> usize {
-    w.session.as_ref().unwrap().doc(PAGE).unwrap().objects.iter().filter(|o| o.raw_kind() == "Symb").count()
+    w.doc.session.as_ref().unwrap().doc(PAGE).unwrap().objects.iter().filter(|o| o.raw_kind() == "Symb").count()
 }
 
 pub(super) fn groups(w: &Workspace) -> Vec<(usize, usize)> {
-    w.session.as_ref().unwrap().doc(PAGE).unwrap().groups()
+    w.doc.session.as_ref().unwrap().doc(PAGE).unwrap().groups()
 }
 
 pub(super) fn rnd(s: &[f64; 4]) -> [i64; 4] {
@@ -125,7 +125,7 @@ pub(super) fn wire_probe_points(w: &Workspace, max: usize) -> Vec<P> {
 
 /// Platz eines Objekts in der Zeichenreihenfolge (die Prüfungen hier rechnen mit Plätzen).
 pub(super) fn pos(w: &Workspace, id: kxmodel::ElementId) -> usize {
-    w.session.as_ref().unwrap().model(PAGE).unwrap().pos_of(id).unwrap_or(usize::MAX)
+    w.doc.session.as_ref().unwrap().model(PAGE).unwrap().pos_of(id).unwrap_or(usize::MAX)
 }
 
 /// Geräte des Blatts: (erstes Objekt der Gruppe, ein Punkt auf einem Strich des Geräts, mehr als 6 pt von jeder Leitung).
@@ -202,7 +202,7 @@ pub(super) fn place_at(w: &mut Workspace, at: P) -> Vec<usize> {
 
 /// Kennung des Objekts an Platz `slot`.
 pub(super) fn id(w: &Workspace, slot: usize) -> kxmodel::ElementId {
-    w.session.as_ref().unwrap().model(PAGE).unwrap().at_pos(slot).unwrap()
+    w.doc.session.as_ref().unwrap().model(PAGE).unwrap().at_pos(slot).unwrap()
 }
 
 pub(super) fn on_seg(p: P, l: &[f64; 4]) -> bool {

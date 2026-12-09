@@ -12,7 +12,7 @@ use std::collections::HashMap;
 
 /// Common flow: undo point, change, roll back on error, take the point away when nothing changed.
 fn run_change(w: &mut Workspace, nothing: &str, f: impl FnOnce(&mut Workspace) -> std::io::Result<(usize, String)>) -> CommandOut {
-    if w.session.as_ref().map(|s| s.project().is_none()).unwrap_or(true) {
+    if w.doc.session.as_ref().map(|s| s.project().is_none()).unwrap_or(true) {
         return out(w, false, "Das braucht ein Projekt mit Geräteliste (Projektschema).", vec![]);
     }
     w.checkpoint();
@@ -58,7 +58,7 @@ fn number_family(w: &mut Workspace, arg: Option<&str>, family: &'static str, wha
     };
     let only_num = get(&args, &["nur", "nurnummern", "only"]).map(yes).unwrap_or(true);
     let reserve = get(&args, &["reserve", "reservesymbol"]).unwrap_or("").to_string();
-    let list = w.session.as_ref().map(|s| s.strips(family)).unwrap_or_default();
+    let list = w.doc.session.as_ref().map(|s| s.strips(family)).unwrap_or_default();
     let ken = match strip_txt.as_deref().map(str::trim).filter(|s| !s.is_empty() && *s != "*" && !s.eq_ignore_ascii_case("alle")) {
         None => None,
         Some(t) => match list.iter().find(|(_, x)| norm_tag(x) == norm_tag(t)) {
@@ -74,7 +74,7 @@ fn number_family(w: &mut Workspace, arg: Option<&str>, family: &'static str, wha
         None => "alle".to_string(),
     };
     run_change(w, &format!("{what}: nichts zu ändern ({scope}, ab {start})."), |w| {
-        let n = w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").number_terminals(family, ken, start, only_num, &reserve)?;
+        let n = w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").number_terminals(family, ken, start, only_num, &reserve)?;
         Ok((n, format!("{n} Anschlüsse neu nummeriert ({scope}, ab {start}).")))
     })
 }
@@ -96,7 +96,7 @@ pub fn cable_number(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
 /// labels on site no longer match afterwards (one undo step).
 pub fn proj_number(w: &mut Workspace, _arg: Option<&str>) -> CommandOut {
     run_change(w, "Alle Kennzeichen sind schon fortlaufend nummeriert.", |w| {
-        let n = w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").renumber_tags()?;
+        let n = w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").renumber_tags()?;
         Ok((n, format!("{n} Kennzeichen neu nummeriert.")))
     })
 }
@@ -107,7 +107,7 @@ pub fn proj_number(w: &mut Workspace, _arg: Option<&str>) -> CommandOut {
 /// wiring, then updates the list pages. No argument.
 pub fn term_plan(w: &mut Workspace, _arg: Option<&str>) -> CommandOut {
     run_change(w, "Klemmenplan ist schon aktuell.", |w| {
-        let s = w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
+        let s = w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
         let n = s.rebuild_terminal_plan()?;
         let l = s.refresh_lists()?;
         Ok((n + l, format!("Klemmenplan neu aufgebaut: {n} Klemmen geändert{}.", if l > 0 { format!(", {l} Listen nachgezogen") } else { String::new() })))
@@ -117,7 +117,7 @@ pub fn term_plan(w: &mut Workspace, _arg: Option<&str>) -> CommandOut {
 /// `term.breaks` (Abbruchstellen): assigns the references of the breaks (counterparts of the same potential) anew. No argument.
 pub fn term_breaks(w: &mut Workspace, _arg: Option<&str>) -> CommandOut {
     run_change(w, "Die Verweise der Abbruchstellen stimmen schon.", |w| {
-        let n = w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").reassign_breaks()?;
+        let n = w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").reassign_breaks()?;
         Ok((n, format!("{n} Abbruchstellen-Verweise geändert.")))
     })
 }
@@ -131,9 +131,9 @@ const FOLLOWING_ROLES: [&str; 5] = ["klemme.folgende", "klemme.n", "klemme.pe", 
 /// Terminals of all pages that are not drawn with a terminal symbol of the company standard, each with the symbol of
 /// its role (`kxsdk::symbols::roles::terminal_role`).
 fn foreign_terminals(w: &mut Workspace) -> std::io::Result<Vec<Restyle>> {
-    let first_id = w.book.role("klemme.erste").map(|i| i.id.to_uppercase());
-    let following_ids: Vec<String> = FOLLOWING_ROLES.iter().filter_map(|r| w.book.role(r).map(|i| i.id.to_uppercase())).collect();
-    let s = w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
+    let first_id = w.doc.book.role("klemme.erste").map(|i| i.id.to_uppercase());
+    let following_ids: Vec<String> = FOLLOWING_ROLES.iter().filter_map(|r| w.doc.book.role(r).map(|i| i.id.to_uppercase())).collect();
+    let s = w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
     // (placement, page, first of its strip, library symbol, symbol name, terminal name, tag of the strip)
     let found: Vec<(kxmodel::PlacementId, i64, bool, String, String, String, String)> = s
         .devices()
@@ -155,14 +155,14 @@ fn foreign_terminals(w: &mut Workspace) -> std::io::Result<Vec<Restyle>> {
         }
         let mut role = kxsdk::symbols::roles::terminal_role(first, &symbol, &name, &number);
         if !wanted.contains_key(role) {
-            let sym = w.book.role(role).and_then(|i| w.book.symbol(&i.path).map(|f| (i.id, f)));
+            let sym = w.doc.book.role(role).and_then(|i| w.doc.book.symbol(&i.path).map(|f| (i.id, f)));
             wanted.insert(role, sym);
         }
         // no symbol for N or a special terminal: the following one
         if wanted[role].is_none() && role != "klemme.erste" && role != "klemme.folgende" {
             role = "klemme.folgende";
             if !wanted.contains_key(role) {
-                let sym = w.book.role(role).and_then(|i| w.book.symbol(&i.path).map(|f| (i.id, f)));
+                let sym = w.doc.book.role(role).and_then(|i| w.doc.book.symbol(&i.path).map(|f| (i.id, f)));
                 wanted.insert(role, sym);
             }
         }
@@ -170,7 +170,7 @@ fn foreign_terminals(w: &mut Workspace) -> std::io::Result<Vec<Restyle>> {
         if want.eq_ignore_ascii_case(symbol.trim()) {
             continue;
         }
-        let s = w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
+        let s = w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
         s.ensure_loaded(page)?;
         let Some(id) = s.model(page).and_then(|m| m.placement(placement).map(|d| d.symbol)) else { continue };
         let label = if tag.trim().is_empty() { format!("Klemme {number}") } else { format!("-{} {number}", tag.trim()) };
@@ -185,7 +185,7 @@ fn foreign_terminals(w: &mut Workspace) -> std::io::Result<Vec<Restyle>> {
 pub fn term_standard(w: &mut Workspace, _arg: Option<&str>) -> CommandOut {
     run_change(w, "Alle Klemmen sind schon im Firmenstandard gezeichnet.", |w| {
         let todo = foreign_terminals(w)?;
-        let s = w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
+        let s = w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
         let mut done = 0;
         let mut kept: Vec<String> = Vec::new();
         for (page, id, label, sym) in &todo {
@@ -205,20 +205,20 @@ pub fn term_standard(w: &mut Workspace, _arg: Option<&str>) -> CommandOut {
 // ------------------------------------------------------------------ cables, wire numbers
 
 fn core_overrides(w: &Workspace) -> HashMap<String, String> {
-    w.kp.as_ref().map(|k| k.core_colors.iter().map(|(a, b)| (a.clone(), b.clone())).collect()).unwrap_or_default()
+    w.doc.kp.as_ref().map(|k| k.core_colors.iter().map(|(a, b)| (a.clone(), b.clone())).collect()).unwrap_or_default()
 }
 
 /// All cable cores of the project with colour, from/to and potential (colours set by hand in the sidecar count).
 pub fn cable_cores(w: &mut Workspace) -> Vec<CableCore> {
     let ov = core_overrides(w);
-    w.session.as_mut().and_then(|s| s.cable_cores(&ov).ok()).unwrap_or_default()
+    w.doc.session.as_mut().and_then(|s| s.cable_cores(&ov).ok()).unwrap_or_default()
 }
 
 /// `cable.cable` (Kabel): cable overview as a message (changes nothing): type, cross-section and core count per
 /// cable. The core list itself (cable, type, cross-section, core, colour, from, to, potential, page) comes from
 /// `cable_cores`; the UI shows it as a table. `arg`: optional filter text (cable name, type, from/to).
 pub fn cable_cable(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
-    if w.session.as_ref().map(|s| s.project().is_none()).unwrap_or(true) {
+    if w.doc.session.as_ref().map(|s| s.project().is_none()).unwrap_or(true) {
         return out(w, false, "Die Kabelliste braucht ein Projekt mit Geräteliste (Projektschema).", vec![]);
     }
     let q = arg.unwrap_or("").trim().to_lowercase();
@@ -252,7 +252,7 @@ pub fn cable_cable(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
 }
 
 fn sidecar_save(w: &mut Workspace) {
-    let (Some(kp), Some(path)) = (w.kp.as_ref(), w.path.as_ref()) else { return };
+    let (Some(kp), Some(path)) = (w.doc.kp.as_ref(), w.doc.path.as_ref()) else { return };
     let _ = kp.save(&kxsdk::project::sidecar::sidecar_path(path));
 }
 
@@ -264,7 +264,7 @@ pub fn cable_wirenums(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let args = parse_args(arg);
     let remove = args.iter().any(|(k, v)| k.is_empty() && matches!(v.to_lowercase().as_str(), "entfernen" | "löschen" | "loeschen" | "remove"))
         || get(&args, &["aktion"]).map(|v| v.to_lowercase().starts_with("entf")).unwrap_or(false);
-    let base = match w.kp.as_ref().map(|k| &k.numbering) {
+    let base = match w.doc.kp.as_ref().map(|k| &k.numbering) {
         Some(n) if n.start > 0 => Numbering { prefix: n.prefix.clone(), start: n.start, keep_names: !n.no_names },
         _ => Numbering::default(),
     };
@@ -279,13 +279,13 @@ pub fn cable_wirenums(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let keep_names = get(&args, &["namen", "benannte", "keep"]).map(yes).unwrap_or(base.keep_names);
     let num = Numbering { prefix, start, keep_names };
     if !remove {
-        if let Some(kp) = w.kp.as_mut() {
+        if let Some(kp) = w.doc.kp.as_mut() {
             kp.numbering = kxsdk::project::sidecar::NumberingCfg { prefix: num.prefix.clone(), start: num.start, no_names: !num.keep_names };
         }
         sidecar_save(w);
     }
     run_change(w, if remove { "Es gibt keine Leiternummern zu entfernen." } else { "Keine Leitung bekam eine Nummer." }, |w| {
-        let s = w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
+        let s = w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
         let n = if remove { s.remove_wire_numbers()? } else { s.place_wire_numbers(&num)? };
         Ok((n, if remove { format!("{n} Leiternummern entfernt.") } else { format!("{n} Leiternummern gesetzt (Vorsatz „{}“, ab {}).", num.prefix, num.start) }))
     })
@@ -297,7 +297,7 @@ pub fn cable_wirenums(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
 /// numbers and list pages. No argument.
 pub fn sheet_refresh(w: &mut Workspace, _arg: Option<&str>) -> CommandOut {
     run_change(w, "Alles ist schon aktuell.", |w| {
-        let s = w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
+        let s = w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
         let a = s.update_fields()?;
         let r = s.refresh_cross_refs()?;
         let m = s.refresh_contact_mirror()?;
@@ -312,7 +312,7 @@ pub fn sheet_refresh(w: &mut Workspace, _arg: Option<&str>) -> CommandOut {
 /// contacts, overlapping wires, breaks without counterpart, unconnected pins). Changes nothing; the result is a
 /// message (counts and the first findings). The full list with places comes from `Workspace::problems`.
 pub fn check_connections(w: &mut Workspace, _arg: Option<&str>) -> CommandOut {
-    let Some(s) = w.session.as_mut() else { return out(w, false, "Kein Schema geöffnet.", vec![]) };
+    let Some(s) = w.doc.session.as_mut() else { return out(w, false, "Kein Schema geöffnet.", vec![]) };
     let found = match s.check_connections() {
         Ok(f) => f,
         Err(e) => return out(w, false, format!("Prüfung fehlgeschlagen: {e}"), vec![]),

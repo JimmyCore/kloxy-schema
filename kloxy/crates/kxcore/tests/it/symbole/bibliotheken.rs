@@ -29,16 +29,16 @@ fn libraries_are_ordered_renamed_switched_off_and_duplicates_hidden() {
     w.ai.agents = Store::default();
     w.ai.store_path = None;
     w.ai.tasks_dir = Some(dir.join("auftraege"));
-    let with_base = w.book.find("ETM019").is_some();
+    let with_base = w.doc.book.find("ETM019").is_some();
 
     // die Liste: Firma Elektro zuerst, eigene vor fremden; jede Bibliothek mit ihrer Zahl
-    let l = symlibs::list(&mut w.book);
+    let l = symlibs::list(&mut w.doc.book);
     assert_eq!(l.libs[0].name, "Firma Elektro");
     assert!(l.libs[0].own && l.libs[0].writable && !l.libs[0].off && !l.libs[0].added && l.libs[0].count > 30);
     assert!(!l.show_duplicates);
     // angeboten: als Treffer oder als Variante eines Treffers (Familien stehen einmal da)
     let ids =
-        |w: &mut Workspace, q: &str| w.book.find_symbols(q, Some(false), 0).into_iter().flat_map(|h| std::iter::once(h.id.clone()).chain(h.variants.into_iter().map(|v| v.id))).collect::<Vec<_>>();
+        |w: &mut Workspace, q: &str| w.doc.book.find_symbols(q, Some(false), 0).into_iter().flat_map(|h| std::iter::once(h.id.clone()).chain(h.variants.into_iter().map(|v| v.id))).collect::<Vec<_>>();
     if with_base {
         let base = l.libs.iter().find(|r| r.name == "Grundsymbole").unwrap();
         assert!(!base.own && base.shadowed >= 20, "{base:?}");
@@ -46,7 +46,7 @@ fn libraries_are_ordered_renamed_switched_off_and_duplicates_hidden() {
         let m = ids(&mut w, "drehstrom");
         assert_eq!(m[0], "FEM001");
         assert!(!m.contains(&"ETM005".to_string()) && !m.contains(&"ETM019".to_string()), "{m:?}");
-        let t = symtree::tree(&mut w.book);
+        let t = symtree::tree(&mut w.doc.book);
         let sym = |id: &str| t.libs.iter().flat_map(|l| &l.sectors).flat_map(|s| &s.groups).flat_map(|g| &g.syms).find(|s| s.id == id).cloned().unwrap();
         assert_eq!(sym("ETM019").shadowed, "FEM001");
         assert_eq!(sym("ETM006").shadowed, "", "Stern-Dreieck hat keine eigene Fassung");
@@ -60,17 +60,17 @@ fn libraries_are_ordered_renamed_switched_off_and_duplicates_hidden() {
     }
 
     // umbenennen und umordnen: die Grundsymbole zuerst, Firma Elektro heisst «Elektro»
-    let mut prefs: Vec<LibPref> = symlibs::list(&mut w.book).libs.iter().map(|r| pref(&r.key, "", false)).collect();
+    let mut prefs: Vec<LibPref> = symlibs::list(&mut w.doc.book).libs.iter().map(|r| pref(&r.key, "", false)).collect();
     prefs[0].name = "Elektro".into();
     let fe = prefs.remove(0);
     prefs.push(fe);
     let l = symlibs::set(&mut w, prefs.clone(), false).unwrap();
     assert_eq!(l.libs.last().unwrap().name, "Elektro");
-    assert_eq!(symtree::tree(&mut w.book).libs.last().unwrap().label, "Elektro");
-    let hit = w.book.find_symbols("motor", Some(false), 0).into_iter().find(|h| h.id == "FEM001").unwrap();
+    assert_eq!(symtree::tree(&mut w.doc.book).libs.last().unwrap().label, "Elektro");
+    let hit = w.doc.book.find_symbols("motor", Some(false), 0).into_iter().find(|h| h.id == "FEM001").unwrap();
     assert_eq!(hit.library, "Elektro");
     if with_base {
-        let first = w.book.find_symbols("motor", Some(false), 1);
+        let first = w.doc.book.find_symbols("motor", Some(false), 1);
         assert_eq!(first[0].library, "Grundsymbole", "die Reihenfolge geht vor der Güte");
         // KI: dieselbe Liste
         let z = w.ai_new_task(1).unwrap();
@@ -86,8 +86,8 @@ fn libraries_are_ordered_renamed_switched_off_and_duplicates_hidden() {
     let l = symlibs::set(&mut w, off, false).unwrap();
     assert!(l.libs.iter().any(|r| r.name == "Elektro" && r.off));
     assert!(!ids(&mut w, "drehstrom").contains(&"FEM001".to_string()));
-    assert!(symtree::tree(&mut w.book).libs.iter().all(|l| l.label != "Elektro"));
-    assert!(w.book.find("FEM001").is_some());
+    assert!(symtree::tree(&mut w.doc.book).libs.iter().all(|l| l.label != "Elektro"));
+    assert!(w.doc.book.find("FEM001").is_some());
     if with_base {
         // ohne eigene Fassung im Angebot sind die Grundsymbole wieder ganz da
         assert!(ids(&mut w, "drehstrom").contains(&"ETM005".to_string()));
@@ -110,19 +110,19 @@ fn libraries_are_ordered_renamed_switched_off_and_duplicates_hidden() {
     assert!(l.libs.iter().all(|r| r.name != "Kunde Spezial"));
 
     // eigene Fassung als Rolle: die Kopie der ersten Klemme lässt sich für deren Rolle verwenden, das Original nicht
-    assert_eq!(w.book.role("klemme.erste").unwrap().id, "FEX001");
+    assert_eq!(w.doc.book.role("klemme.erste").unwrap().id, "FEX001");
     let copy = kxcore::symbol_edit::copy_symbol(&mut w, "FEX001", None).unwrap();
     assert!(copy.message.contains("Klemme, erste der Leiste"), "{}", copy.message);
-    let offers = w.book.role_offers(&copy.id);
+    let offers = w.doc.book.role_offers(&copy.id);
     assert_eq!(offers.iter().map(|r| r.key.as_str()).collect::<Vec<_>>(), ["klemme.erste"], "{offers:?}");
-    assert!(w.book.role_offers("FEX001").is_empty(), "schon Symbol der Rolle");
-    assert!(w.book.role_offers("FEK001").is_empty(), "keine Fassung einer Klemme");
+    assert!(w.doc.book.role_offers("FEX001").is_empty(), "schon Symbol der Rolle");
+    assert!(w.doc.book.role_offers("FEK001").is_empty(), "keine Fassung einer Klemme");
     assert!(kxcore::symbol_edit::use_for_roles(&mut w, &copy.id, &["klemme.pe".into()]).unwrap_err().contains("passt nicht"), "Art passt nicht");
     assert!(kxcore::symbol_edit::use_for_roles(&mut w, &copy.id, &["gibt.es.nicht".into()]).is_err());
     let msg = kxcore::symbol_edit::use_for_roles(&mut w, &copy.id, &["klemme.erste".into()]).unwrap();
     assert!(msg.contains(&copy.id), "{msg}");
-    assert_eq!(w.book.role("klemme.erste").unwrap().id, copy.id);
-    assert!(w.book.role_offers(&copy.id).is_empty());
+    assert_eq!(w.doc.book.role("klemme.erste").unwrap().id, copy.id);
+    assert!(w.doc.book.role_offers(&copy.id).is_empty());
     let std = kxsdk::standard::drawing::Standard::load(&firma).unwrap();
     assert_eq!(std.symbol_roles.get("klemme.erste"), Some(&copy.id), "im Firmenstandard gespeichert");
 
@@ -137,8 +137,8 @@ fn libraries_are_ordered_renamed_switched_off_and_duplicates_hidden() {
     let l = symlibs::add(&mut w, &luft).unwrap();
     let row = l.libs.iter().find(|r| r.name == "Kunde Lüftung").unwrap().clone();
     assert_eq!((row.field, row.principle), (Field::Auto, 0), "am Namen nicht als Prinzip erkannt");
-    let id = w.book.index().iter().find(|s| s.name == "Lüftungsklappe").unwrap().id.clone();
-    let klappe = |w: &mut Workspace| w.book.find_symbols("lüftungsklappe", None, 0).into_iter().find(|h| h.id == id).unwrap();
+    let id = w.doc.book.index().iter().find(|s| s.name == "Lüftungsklappe").unwrap().id.clone();
+    let klappe = |w: &mut Workspace| w.doc.book.find_symbols("lüftungsklappe", None, 0).into_iter().find(|h| h.id == id).unwrap();
     assert!(!klappe(&mut w).principle);
     let with_field = |field: Field| vec![LibPref { key: row.key.clone(), field, ..Default::default() }];
     let l = symlibs::set(&mut w, with_field(Field::Prinzip), false).unwrap();
@@ -147,10 +147,10 @@ fn libraries_are_ordered_renamed_switched_off_and_duplicates_hidden() {
     let hit = klappe(&mut w);
     assert!(hit.principle && hit.fach.starts_with("p."), "{hit:?}");
     assert_eq!(kxcore::settings::with(|s| s.symbols.libraries[0].field), Field::Prinzip, "bleibt in den Einstellungen");
-    let t = symtree::tree(&mut w.book);
+    let t = symtree::tree(&mut w.doc.book);
     assert!(t.libs.iter().flat_map(|l| &l.sectors).flat_map(|s| &s.groups).flat_map(|g| &g.syms).any(|s| s.id == id && s.principle));
     // die Firma HLK als Elektro: ihre Prinzipsymbole sind es nicht mehr
-    let hlk = symlibs::list(&mut w.book).libs.iter().find(|r| r.principle > 0 && r.key != row.key).map(|r| r.key.clone());
+    let hlk = symlibs::list(&mut w.doc.book).libs.iter().find(|r| r.principle > 0 && r.key != row.key).map(|r| r.key.clone());
     if let Some(hlk) = hlk {
         let l = symlibs::set(&mut w, vec![LibPref { key: hlk.clone(), field: Field::Elektro, ..Default::default() }], false).unwrap();
         assert_eq!(l.libs.iter().find(|r| r.key == hlk).unwrap().principle, 0);

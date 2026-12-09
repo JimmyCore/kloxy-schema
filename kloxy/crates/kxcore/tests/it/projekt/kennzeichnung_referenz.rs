@@ -31,7 +31,7 @@ fn open(tag: &str) -> Option<Workspace> {
 
 /// Texte der Art `kind` des Symbols `sym` auf Blatt `page`.
 fn texts(w: &Workspace, page: i64, sym: i64, kind: &str) -> Vec<String> {
-    let d = w.session.as_ref().unwrap().doc(page).unwrap();
+    let d = w.doc.session.as_ref().unwrap().doc(page).unwrap();
     d.objects.iter().filter(|o| o.raw_kind() == kind && o.raw_int("sym") == Some(sym)).filter_map(|o| o.text()).map(|t| t.trim().to_string()).collect()
 }
 
@@ -41,7 +41,7 @@ fn master_of(s: &kxewf::session::Session, sym: i64) -> Option<i64> {
 }
 
 fn ken_txt(w: &Workspace, sym: i64) -> String {
-    let p = w.session.as_ref().unwrap().project().unwrap();
+    let p = w.doc.session.as_ref().unwrap().project().unwrap();
     let k = p.sym(sym).and_then(|r| r.get_str("ken")).and_then(|k| k.trim().parse::<i64>().ok()).unwrap();
     p.ken(k).and_then(|r| r.get_str("txt")).unwrap_or_default().trim().to_string()
 }
@@ -50,7 +50,7 @@ fn ken_txt(w: &Workspace, sym: i64) -> String {
 fn reference_project_keeps_its_tags_and_links_follow() {
     let Some(mut w) = open("folgen") else { return };
     // Kopf bmk bks… = nach Blatt und Pfad: die Regel gilt ohne weiteres Zutun
-    assert!(w.tag_rule_on(), "Kopf {:?}: Regel sollte an sein", w.session.as_ref().unwrap().project().unwrap().header("bmk"));
+    assert!(w.tag_rule_on(), "Kopf {:?}: Regel sollte an sein", w.doc.session.as_ref().unwrap().project().unwrap().header("bmk"));
     let t = Instant::now();
     let f = w.follow_after();
     eprintln!("erster Nachlauf {:?}: {:?}", t.elapsed(), f.message);
@@ -62,13 +62,13 @@ fn reference_project_keeps_its_tags_and_links_follow() {
     assert_eq!(texts(&w, 40, 18, "sLge"), ["/262.1"]);
     if std::env::var_os("SG_PROFILE").is_some() {
         let t = Instant::now();
-        let snap = w.session.as_ref().unwrap().snapshot();
+        let snap = w.doc.session.as_ref().unwrap().snapshot();
         eprintln!("Schnappschuss {:?}", t.elapsed());
         let t = Instant::now();
         drop(snap);
         eprintln!("Schnappschuss freigeben {:?}", t.elapsed());
         let t = Instant::now();
-        let n = w.session.as_mut().unwrap().refresh_cross_refs().unwrap() + w.session.as_mut().unwrap().refresh_contact_mirror().unwrap();
+        let n = w.doc.session.as_mut().unwrap().refresh_cross_refs().unwrap() + w.doc.session.as_mut().unwrap().refresh_contact_mirror().unwrap();
         eprintln!("Verweise {:?} ({n})", t.elapsed());
     }
     let r = exec_arg(&mut w, "sel.set", Some("blatt=262;sym=478"));
@@ -97,15 +97,15 @@ fn new_devices_get_path_tags() {
     let Some(mut w) = open("setzen") else { return };
     w.follow_after();
     let before: Vec<String> = {
-        let mut v: Vec<String> = w.session.as_ref().unwrap().project().unwrap().kens().filter_map(|r| r.get_str("txt")).map(|t| t.trim().to_string()).collect();
+        let mut v: Vec<String> = w.doc.session.as_ref().unwrap().project().unwrap().kens().filter_map(|r| r.get_str("txt")).map(|t| t.trim().to_string()).collect();
         v.sort();
         v
     };
     // ein Hauptgerät (Art M…), nicht ein Zusatzsymbol
-    let hits = w.book.search("motor", false, 40);
+    let hits = w.doc.book.search("motor", false, 40);
     let id = hits.into_iter().filter(|h| h.device && !h.principle).find_map(|h| {
-        let info = w.book.find(&h.id)?;
-        let sym = w.book.symbol(&info.path)?;
+        let info = w.doc.book.find(&h.id)?;
+        let sym = w.doc.book.symbol(&info.path)?;
         sym.kind().starts_with('M').then_some(h.id)
     });
     let Some(id) = id else { panic!("kein Motor mit Kennzeichen in der Bibliothek") };
@@ -118,7 +118,7 @@ fn new_devices_get_path_tags() {
         w.input(ev("down"));
         kxcore::exec(w, "tool.cancel");
         w.follow_pending();
-        let p = w.session.as_ref().unwrap().project().unwrap();
+        let p = w.doc.session.as_ref().unwrap().project().unwrap();
         let mut v: Vec<String> = p.kens().filter_map(|r| r.get_str("txt")).map(|t| t.trim().to_string()).collect();
         v.sort();
         v
@@ -140,7 +140,7 @@ fn new_devices_get_path_tags() {
 
 /// Alle Symbole, die auf das Hauptsymbol `master` zeigen (Kontakte, Prinzip, SPS-Boxen), mit Blatt.
 fn linked(w: &Workspace, master: i64) -> Vec<(i64, i64)> {
-    let s = w.session.as_ref().unwrap();
+    let s = w.doc.session.as_ref().unwrap();
     let p = s.project().unwrap();
     let pages: std::collections::HashMap<i64, i64> = p.pages.iter().map(|x| (x.index, x.num)).collect();
     p.symbols()
@@ -158,7 +158,7 @@ fn every_linked_symbol_follows() {
     // (Hauptsymbol, Blatt, Kennzeichen davor, danach); 210K7 gibt es schon, also der nächste freie Index
     for (page, old, new) in [(280, "280K2", "280K3"), (210, "210K6", "210K7.1"), (250, "250B3", "250B4")] {
         let master = {
-            let p = w.session.as_ref().unwrap().project().unwrap();
+            let p = w.doc.session.as_ref().unwrap().project().unwrap();
             p.symbols()
                 .find(|r| {
                     r.get_str("kind").is_some_and(|k| k.trim().starts_with('M'))
@@ -176,7 +176,7 @@ fn every_linked_symbol_follows() {
         assert!(r.ok, "{}", r.message);
         w.follow_pending();
         assert_eq!(ken_txt(&w, master), new, "{old}");
-        let lage = w.session.as_ref().unwrap().project().unwrap().sym(master).and_then(|r| r.get_str("lage")).unwrap().trim().to_string();
+        let lage = w.doc.session.as_ref().unwrap().project().unwrap().sym(master).and_then(|r| r.get_str("lage")).unwrap().trim().to_string();
         for (p, sub) in &subs {
             for t in texts(&w, *p, *sub, "sKen") {
                 assert!(t.ends_with(&format!("-{new}")), "{old} → {new}: Blatt {p} Sym {sub} zeigt {t}");
@@ -212,7 +212,7 @@ fn labels(items: &[kxcore::context::MenuItem]) -> Vec<String> {
 }
 
 fn group_len(w: &Workspace, page: i64, sym: i64) -> usize {
-    let d = w.session.as_ref().unwrap().doc(page).unwrap();
+    let d = w.doc.session.as_ref().unwrap().doc(page).unwrap();
     d.objects.iter().filter(|o| o.raw_int("sym") == Some(sym)).count()
 }
 
@@ -238,7 +238,7 @@ fn principle_symbol_links_natively() {
     assert!(r.ok, "{}", r.message);
     w.follow_pending();
     {
-        let s = w.session.as_ref().unwrap();
+        let s = w.doc.session.as_ref().unwrap();
         assert_eq!(master_of(s, 1975), Some(3161));
         let rec = s.project().unwrap().sym(1975).unwrap();
         assert_eq!(rec.get_str("ken").unwrap().trim(), "728");
@@ -249,13 +249,13 @@ fn principle_symbol_links_natively() {
     assert_eq!(texts(&w, 40, 1975, "sTyp"), ["SF24A-MOD"]);
     assert_eq!(texts(&w, 40, 1975, "sTx3"), ["L01.KL11"]);
     assert_eq!(group_len(&w, 40, 1975), before, "die Felder des Symbols reichen, nichts Neues");
-    let on_dev = |w: &Workspace| w.session.as_ref().unwrap().doc(220).unwrap().objects.iter().filter(|o| o.raw_kind() == "Text" && o.text().is_some_and(|t| t.trim() == "/40.3")).count();
+    let on_dev = |w: &Workspace| w.doc.session.as_ref().unwrap().doc(220).unwrap().objects.iter().filter(|o| o.raw_kind() == "Text" && o.text().is_some_and(|t| t.trim() == "/40.3")).count();
     assert_eq!(on_dev(&w), 1, "Verweis am Gerät ins Prinzip");
 
     // Rückgängig: wie vorher
     assert!(w.undo());
     w.follow_pending();
-    assert_eq!(master_of(w.session.as_ref().unwrap(), 1975), None);
+    assert_eq!(master_of(w.doc.session.as_ref().unwrap(), 1975), None);
     assert!(texts(&w, 40, 1975, "sKen").is_empty());
     assert_eq!(on_dev(&w), 0);
 }
@@ -275,14 +275,14 @@ fn chain_into_reference_sheet_follows_path_rule() {
     std::fs::create_dir_all(&firm).unwrap();
     let _firma = kxcore::projdata::CompanyDirHere::enter(firm);
     let free: Vec<(String, String, String)> = {
-        let nat = w.session.as_ref().unwrap().native_plc();
+        let nat = w.doc.session.as_ref().unwrap().native_plc();
         nat.cards.iter().flat_map(|c| c.channels.iter().filter(|x| x.boxed.is_none()).map(move |x| (c.tag.clone(), x.address.clone(), x.dp.clone()))).collect()
     };
     eprintln!("freie Kanäle: {} {:?}", free.len(), free.iter().filter(|f| f.1.contains("AI")).take(8).collect::<Vec<_>>());
     let r = exec_arg(&mut w, "pr.chain", Some("prinzip=40:1975;aks=L01.TF51;geraet=Fühler;blatt=260;x=1190;y=434"));
     assert!(r.ok, "{}", r.message);
     w.follow_pending();
-    let s = w.session.as_ref().unwrap();
+    let s = w.doc.session.as_ref().unwrap();
     let dev = master_of(s, 1975).expect("Teilsymbol des neuen Fühlers");
     let tag = ken_txt(&w, dev);
     assert!(tag.starts_with("260B"), "Kennzeichen nach Blatt und Pfad: {tag}");
@@ -297,7 +297,7 @@ fn chain_into_reference_sheet_follows_path_rule() {
     // eine eigene Leiste und ein Kabel nach Pfad, Klemmen ab 1 (wie -260X1 1 2 3 im Projekt)
     let path = &tag["260B".len()..];
     {
-        let s = w.session.as_ref().unwrap();
+        let s = w.doc.session.as_ref().unwrap();
         let p = s.project().unwrap();
         let mut terms: Vec<(String, String)> = Vec::new();
         for o in s.doc(260).unwrap().objects.iter().filter(|o| o.raw_kind() == "Symb" && o.raw_nums("pt").is_some_and(|v| v[0] >= 1150.0 && v[0] < 1500.0)) {
@@ -313,7 +313,7 @@ fn chain_into_reference_sheet_follows_path_rule() {
     // SPS-Box wie die Spalten daneben: 140 über der obersten Schiene (674 → 814), an der Station AS2 dieses Blatts,
     // mit Kennzeichen der Karte, Adresse und Anlage; die Signalader reicht bis an ihre Klemme 0
     let (bx, bpt) = {
-        let s = w.session.as_ref().unwrap();
+        let s = w.doc.session.as_ref().unwrap();
         let p = s.project().unwrap();
         let o = s
             .doc(260)
@@ -333,9 +333,10 @@ fn chain_into_reference_sheet_follows_path_rule() {
     assert!(addr.len() == 1 && addr[0].starts_with("AS2.") && addr[0].contains(".AI"), "AI-Kanal der Station AS2: {addr:?}");
     assert!(texts(&w, 260, bx, "sKen")[0].ends_with("D2"), "Kennzeichen der Karte: {:?}", texts(&w, 260, bx, "sKen"));
     assert_eq!(texts(&w, 260, bx, "sTx2"), ["Lüftung Sporthalle"]);
-    let row: i64 = w.session.as_ref().unwrap().project().unwrap().sym(bx).unwrap().get_str("sym").unwrap().trim().parse().unwrap();
+    let row: i64 = w.doc.session.as_ref().unwrap().project().unwrap().sym(bx).unwrap().get_str("sym").unwrap().trim().parse().unwrap();
     let pin0 = bpt[0] - 10.0;
     let up = w
+        .doc
         .session
         .as_ref()
         .unwrap()
@@ -350,9 +351,9 @@ fn chain_into_reference_sheet_follows_path_rule() {
     eprintln!("SPS-Box: {} {addr:?}", texts(&w, 260, bx, "sKen")[0]);
     assert!(w.undo());
     w.follow_pending();
-    assert_eq!(master_of(w.session.as_ref().unwrap(), 1975), None);
+    assert_eq!(master_of(w.doc.session.as_ref().unwrap(), 1975), None);
     assert!(texts(&w, 40, 1975, "sKen").is_empty());
-    let p = w.session.as_ref().unwrap().project().unwrap();
+    let p = w.doc.session.as_ref().unwrap().project().unwrap();
     assert!(p.sym(bx).is_none(), "Box weg");
     assert!(p.sym(row).unwrap().get_str("sym").is_none(), "Kanalzeile wieder frei");
 }
@@ -375,14 +376,14 @@ fn chain_feeds_active_sensor_from_the_rails() {
     }
     let old = kxewf::library::Library::open(&vendor);
     let kasten = kxsdk::library::boxes::build(&kxsdk::library::boxes::library_dir(&firm), &old).unwrap().root;
-    w.book = kxcore::symbols::SymbolBook::load(&[kasten, kxsdk::library::plc::library_root(&firm), vendor]);
-    let n = w.session.as_ref().unwrap().doc(260).unwrap().objects.len();
+    w.doc.book = kxcore::symbols::SymbolBook::load(&[kasten, kxsdk::library::plc::library_root(&firm), vendor]);
+    let n = w.doc.session.as_ref().unwrap().doc(260).unwrap().objects.len();
     let r = exec_arg(&mut w, "pr.chain", Some("prinzip=40:1975;aks=L01.TF51;geraet=Fühler 3-Leiter aktiv;blatt=260;x=1190;y=434"));
     assert!(r.ok, "{}", r.message);
     eprintln!("Speiseadern im Referenzprojekt: {}", r.message);
     assert!(r.message.contains("2 Speiseadern"), "{}", r.message);
     let (ups, dots) = {
-        let d = w.session.as_ref().unwrap().doc(260).unwrap();
+        let d = w.doc.session.as_ref().unwrap().doc(260).unwrap();
         let ups: Vec<(f64, f64)> = d
             .objects
             .iter()
@@ -403,5 +404,5 @@ fn chain_feeds_active_sensor_from_the_rails() {
     assert!(dots.contains(&(xg, 674.0)) && dots.contains(&(xg0, 594.0)), "Verbindungspunkte an den Schienen");
     assert!(!dots.contains(&(xu, 594.0)) && !dots.contains(&(xu, 674.0)) && !dots.contains(&(xg, 594.0)), "Kreuzungen ohne Punkt");
     assert!(w.undo());
-    assert_eq!(w.session.as_ref().unwrap().doc(260).unwrap().objects.len(), n);
+    assert_eq!(w.doc.session.as_ref().unwrap().doc(260).unwrap().objects.len(), n);
 }

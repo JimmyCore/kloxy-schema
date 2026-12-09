@@ -13,7 +13,7 @@ use std::path::Path;
 
 impl Workspace {
     fn eval_session(&self) -> Result<&kxewf::session::Session, String> {
-        self.session.as_ref().ok_or_else(|| ev::NOT_A_PROJECT.to_string())
+        self.doc.session.as_ref().ok_or_else(|| ev::NOT_A_PROJECT.to_string())
     }
 
     /// Parts per cabinet with prices (EWF article data and article master).
@@ -35,8 +35,8 @@ impl Workspace {
     /// One evaluation as a table (header and rows).
     pub fn eval_data(&mut self, id: &str, src: &ArtSources) -> Result<ListData, String> {
         let paths = src.paths();
-        let s = self.session.as_mut().ok_or_else(|| ev::NOT_A_PROJECT.to_string())?;
-        ev::eval_data(s, self.kp.as_ref(), id, &paths)
+        let s = self.doc.session.as_mut().ok_or_else(|| ev::NOT_A_PROJECT.to_string())?;
+        ev::eval_data(s, self.doc.kp.as_ref(), id, &paths)
     }
 
     /// Writes an evaluation as CSV (semicolon, UTF-8 with BOM). Returns the number of data rows.

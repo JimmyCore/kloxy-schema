@@ -31,7 +31,7 @@ fn ev(kind: &str, page: i64, x: f64, y: f64) -> InputEv {
 }
 
 fn count_kind(w: &Workspace, page: i64, kind: &str) -> usize {
-    w.session.as_ref().unwrap().doc(page).unwrap().objects.iter().filter(|o| o.raw_kind() == kind).count()
+    w.doc.session.as_ref().unwrap().doc(page).unwrap().objects.iter().filter(|o| o.raw_kind() == kind).count()
 }
 
 #[test]
@@ -163,7 +163,7 @@ fn grid_width_from_the_settings_rules_the_snapping() {
     let mut w = Workspace::open(proj.path());
     assert!(exec(&mut w, "tool.line").ok);
     assert!(exec(&mut w, "view.track").ok, "Fang-Spur aus: nur das Raster zählt");
-    let zero = w.session.as_ref().unwrap().doc(102).unwrap().header().zero;
+    let zero = w.doc.session.as_ref().unwrap().doc(102).unwrap().header().zero;
     let pure = |p: [f64; 2], g: f64| [zero[0] + ((p[0] - zero[0]) / g).round() * g, zero[1] + ((p[1] - zero[1]) / g).round() * g];
     // eine Stelle, an der nichts ausser dem Raster fängt (Anschlüsse und Leitungsenden liegen weit weg)
     let mut spot = None;
@@ -191,7 +191,7 @@ fn grid_width_from_the_settings_rules_the_snapping() {
     w.input(ev("down", 102, raw[0], raw[1]));
     let r = w.input(ev("down", 102, raw[0] + 200.0, raw[1]));
     assert!(r.committed.is_some());
-    let line = w.session.as_ref().unwrap().doc(102).unwrap().objects.iter().rev().find(|o| o.raw_kind() == "Line").and_then(|o| o.raw_nums("line")).unwrap();
+    let line = w.doc.session.as_ref().unwrap().doc(102).unwrap().objects.iter().rev().find(|o| o.raw_kind() == "Line").and_then(|o| o.raw_nums("line")).unwrap();
     assert_eq!([line[0], line[1]], pure(raw, 25.0));
     // zurück auf das Raster des Blatts
     settings::update(&serde_json::json!({ "sheet": { "grid": 0.0 } })).unwrap();
@@ -206,7 +206,7 @@ fn snapping_to_device_pins_can_be_switched_off() {
     assert!(exec(&mut w, "tool.line").ok);
     assert!(exec(&mut w, "view.track").ok);
     let pins: Vec<[f64; 2]> =
-        w.session.as_ref().unwrap().doc(102).unwrap().objects.iter().filter(|o| o.raw_kind() == "sAns").filter_map(|o| o.raw_nums("pt").filter(|v| v.len() >= 2).map(|v| [v[0], v[1]])).collect();
+        w.doc.session.as_ref().unwrap().doc(102).unwrap().objects.iter().filter(|o| o.raw_kind() == "sAns").filter_map(|o| o.raw_nums("pt").filter(|v| v.len() >= 2).map(|v| [v[0], v[1]])).collect();
     assert!(!pins.is_empty());
     // ein Raster, das nicht auf den Anschlüssen liegt (7 pt), damit „aus“ etwas anderes ergibt als der Anschluss
     settings::update(&serde_json::json!({ "sheet": { "grid": 7.0 } })).unwrap();
@@ -237,11 +237,11 @@ fn pasted_devices_keep_their_tag_when_new_tags_are_switched_off() {
     // ein Gerät unter dem Zeiger wählen und kopieren
     let items = w.page_items(12);
     let p = items.iter().find_map(|it| match (&it.prim, it.obj) {
-        (kxewf::draw::Prim::Path { pts, closed: true, .. }, Some(o)) if w.session.as_ref().unwrap().model(12).unwrap().device_of(o).is_some() && !pts.is_empty() => Some(pts[0]),
+        (kxewf::draw::Prim::Path { pts, closed: true, .. }, Some(o)) if w.doc.session.as_ref().unwrap().model(12).unwrap().device_of(o).is_some() && !pts.is_empty() => Some(pts[0]),
         _ => None,
     });
     let p = p.expect("ein Gerät");
-    let tags_of = |w: &Workspace| -> Vec<String> { w.session.as_ref().unwrap().doc(12).unwrap().objects.iter().filter(|o| o.raw_kind() == "sKen").filter_map(|o| o.text()).collect() };
+    let tags_of = |w: &Workspace| -> Vec<String> { w.doc.session.as_ref().unwrap().doc(12).unwrap().objects.iter().filter(|o| o.raw_kind() == "sKen").filter_map(|o| o.text()).collect() };
     let paste = |w: &mut Workspace, retag: bool| -> (String, Vec<String>, Vec<String>) {
         settings::update(&serde_json::json!({ "sheet": { "retag": retag } })).unwrap();
         w.input(ev("down", 12, p[0], p[1]));
@@ -346,7 +346,7 @@ fn snap_radius_and_local_grid_have_defaults_and_limits() {
 
 /// Ein Verbindungspunkt mitten auf einer Leitung von Blatt `page`: (Punkt, Objekt der Leitung, Objekt des Punkts).
 fn dot_on_wire(w: &Workspace, page: i64) -> Option<([f64; 2], usize, usize)> {
-    let doc = w.session.as_ref()?.doc(page)?;
+    let doc = w.doc.session.as_ref()?.doc(page)?;
     for (pi, o) in doc.objects.iter().enumerate().filter(|(_, o)| o.raw_kind() == "Point") {
         let Some(p) = o.raw_nums("pt").filter(|v| v.len() >= 2) else { continue };
         for (li, l) in doc.objects.iter().enumerate().filter(|(_, o)| o.raw_kind() == "Line") {

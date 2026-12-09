@@ -15,7 +15,7 @@ impl Workspace {
     /// Sets a value in rows of a list: per device the same function as in the properties, all in one undo step; then the
     /// list sheets follow. Returns the message.
     pub fn list_set(&mut self, field: ListField, syms: &[PlacementId], value: &str) -> Result<String, String> {
-        let s = self.session.as_ref().ok_or_else(|| li::NOT_A_PROJECT.to_string())?;
+        let s = self.doc.session.as_ref().ok_or_else(|| li::NOT_A_PROJECT.to_string())?;
         if s.project().is_none() {
             return Err(li::NOT_A_PROJECT.into());
         }
@@ -26,7 +26,7 @@ impl Workspace {
         let plan = li::plan_set(s, field, syms, value)?;
         self.checkpoint();
         let paths = default_paths();
-        let msg = li::apply_set(self.session.as_mut().expect("project open: checked above"), &plan, value, &paths);
+        let msg = li::apply_set(self.doc.session.as_mut().expect("project open: checked above"), &plan, value, &paths);
         self.touch_all();
         Ok(msg)
     }
@@ -64,14 +64,14 @@ impl Workspace {
     /// Order of the terminal plan: by strip and number, or as inserted (EWF). Kept in the project file; the list sheets
     /// follow (one undo step if rows change).
     pub fn list_set_terminal_order(&mut self, ewf: bool) -> Result<String, String> {
-        if self.session.as_ref().map(|s| s.project().is_none()).unwrap_or(true) {
+        if self.doc.session.as_ref().map(|s| s.project().is_none()).unwrap_or(true) {
             return Err(li::NOT_A_PROJECT.into());
         }
         crate::docs::projdata::ensure_kp(self);
-        if let Some(kp) = self.kp.as_mut() {
+        if let Some(kp) = self.doc.kp.as_mut() {
             kp.terminals_ewf_order = ewf;
         }
-        if let Some(s) = self.session.as_mut() {
+        if let Some(s) = self.doc.session.as_mut() {
             s.terminal_order = if ewf { TerminalOrder::Ewf } else { TerminalOrder::Strip };
         }
         crate::docs::projdata::sidecar_save(self)?;
@@ -82,6 +82,6 @@ impl Workspace {
 
     /// Terminal plan by strip and number (else as inserted)?
     pub fn list_terminals_sorted(&self) -> bool {
-        self.session.as_ref().map(|s| s.terminal_order == TerminalOrder::Strip).unwrap_or(true)
+        self.doc.session.as_ref().map(|s| s.terminal_order == TerminalOrder::Strip).unwrap_or(true)
     }
 }

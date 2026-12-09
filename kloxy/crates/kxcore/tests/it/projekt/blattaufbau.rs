@@ -6,7 +6,7 @@ use kxmodel::{ElementId, Placement, Role};
 fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
     let p = kxtest::Projekt::mehrzweckhalle(&format!("layout-{tag}"));
     let w = Workspace::open(p.path());
-    assert!(w.is_open(), "{:?}", w.error);
+    assert!(w.is_open(), "{:?}", w.doc.error);
     (w, p)
 }
 
@@ -16,7 +16,7 @@ fn layout_warnings(w: &mut Workspace) -> Vec<kxplant::lists::Problem> {
 
 /// A field device hanging below the terminal line in the column of one of its terminals: page, device, line height.
 fn field_device_below_the_line(w: &mut Workspace) -> (i64, Placement, f64) {
-    let ix = w.session.as_ref().unwrap().index();
+    let ix = w.doc.session.as_ref().unwrap().index();
     for (page, m) in ix.sheets() {
         let rows = m.terminal_rows();
         let Some((k, xs)) = rows.iter().max_by_key(|r| r.1.len()).filter(|r| r.1.len() >= 2) else { continue };
@@ -29,7 +29,7 @@ fn field_device_below_the_line(w: &mut Workspace) -> (i64, Placement, f64) {
 }
 
 fn device_at(w: &Workspace, page: i64, id: ElementId) -> [f64; 2] {
-    w.session.as_ref().unwrap().model(page).unwrap().devices.iter().find(|d| d.id == id).map(|d| d.at).expect("device still there")
+    w.doc.session.as_ref().unwrap().model(page).unwrap().devices.iter().find(|d| d.id == id).map(|d| d.at).expect("device still there")
 }
 
 #[test]

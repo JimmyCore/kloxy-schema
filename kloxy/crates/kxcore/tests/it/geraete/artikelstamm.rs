@@ -39,7 +39,7 @@ fn demo(tag: &str) -> Workspace {
     copy_dir(&src.join("Mehrzweckhalle_Nord.ewf"), &dir.join("Mehrzweckhalle_Nord.ewf"));
     std::fs::copy(src.join("Mehrzweckhalle_Nord.schemagpt.json"), dir.join("Mehrzweckhalle_Nord.schemagpt.json")).unwrap();
     let w = Workspace::open(&dir.join("Mehrzweckhalle_Nord.ewf"));
-    assert!(w.is_open(), "{:?}", w.error);
+    assert!(w.is_open(), "{:?}", w.doc.error);
     w
 }
 
@@ -172,11 +172,11 @@ fn the_types_of_the_project_come_into_the_article_master_once() {
     let dir = temp("projekt");
     let src = sources(&dir);
     let w = demo("typen");
-    let n = articles::article_take_project(w.session.as_ref().unwrap(), &src.paths()).unwrap();
+    let n = articles::article_take_project(w.doc.session.as_ref().unwrap(), &src.paths()).unwrap();
     assert!(n > 0, "Typen des Beispielprojekts");
     let t = articles::article_table(&src.paths());
     assert_eq!(t.items.iter().filter(|i| i.origin == ArtOrigin::Katalog).count(), n);
-    assert_eq!(articles::article_take_project(w.session.as_ref().unwrap(), &src.paths()).unwrap(), 0, "schon alle im Katalog");
+    assert_eq!(articles::article_take_project(w.doc.session.as_ref().unwrap(), &src.paths()).unwrap(), 0, "schon alle im Katalog");
 }
 
 #[test]
@@ -185,7 +185,7 @@ fn a_device_is_placed_from_an_article_with_its_symbol_type_and_terminal_names() 
     let src = sources(&dir);
     let lib = kxsdk::library::electrical::create_electro_library(&dir).unwrap();
     let mut w = demo("setzen");
-    w.book = kxcore::symbols::SymbolBook::load(&[lib]);
+    w.doc.book = kxcore::symbols::SymbolBook::load(&[lib]);
     // ein Schütz mit Artikelgruppe (das Symbol kommt aus der Gruppe), ein Netzgerät mit Symbol und Anschlussbild
     let k = articles::article_add(&src.paths(), "Schneider", "LC1D09").unwrap();
     articles::article_set(&src.paths(), ArtOrigin::Katalog, &k.id, 0, ArtField::Group, "K3L-10").unwrap();
@@ -195,22 +195,22 @@ fn a_device_is_placed_from_an_article_with_its_symbol_type_and_terminal_names() 
     assert_eq!(w.article_symbol("QUINT-PS 24", &src).unwrap(), "FET001");
     assert!(w.article_symbol("gibtsnicht", &src).is_err());
     // setzen: ein Schritt, das Gerät hat Typ und Anschlussnamen des Artikels
-    let page = w.session.as_ref().unwrap().page_list()[0].0;
+    let page = w.doc.session.as_ref().unwrap().page_list()[0].0;
     w.start_place_article("QUINT-PS 24", &src).unwrap();
-    let len = w.session.as_ref().unwrap().doc(page).unwrap().objects.len();
-    let before: std::collections::HashSet<_> = w.session.as_ref().unwrap().model(page).unwrap().devices.iter().map(|d| d.symbol).collect();
+    let len = w.doc.session.as_ref().unwrap().doc(page).unwrap().objects.len();
+    let before: std::collections::HashSet<_> = w.doc.session.as_ref().unwrap().model(page).unwrap().devices.iter().map(|d| d.symbol).collect();
     let ev = |kind: &str| kxcore::InputEv { kind: kind.into(), page, x: 1237.0, y: 704.0, tol: 3.0, shift: false, alt: true, ctrl: false };
     w.input(ev("move"));
     let out = w.input(ev("down"));
     assert!(out.committed.is_some(), "{:?}", w.flags());
-    let m = w.session.as_ref().unwrap().model(page).unwrap();
+    let m = w.doc.session.as_ref().unwrap().model(page).unwrap();
     let d = m.devices.iter().find(|d| !before.contains(&d.symbol)).expect("neues Gerät");
-    let typ = w.session.as_ref().unwrap().project().and_then(|p| p.sym(d.placement.unwrap().as_i64())).and_then(|r| r.get_str("typ")).unwrap_or_default().trim().to_string();
+    let typ = w.doc.session.as_ref().unwrap().project().and_then(|p| p.sym(d.placement.unwrap().as_i64())).and_then(|r| r.get_str("typ")).unwrap_or_default().trim().to_string();
     assert_eq!(typ, "QUINT-PS 24");
     // die Anschlüsse des Artikels der Reihe nach (das Symbol hat einen mehr, der bleibt)
     assert_eq!(d.pins.iter().take(4).map(|p| p.name.as_str()).collect::<Vec<_>>(), ["L", "N", "+24V", "0V"]);
     assert!(w.undo());
-    assert_eq!(w.session.as_ref().unwrap().doc(page).unwrap().objects.len(), len, "ein Rückgängig-Schritt");
+    assert_eq!(w.doc.session.as_ref().unwrap().doc(page).unwrap().objects.len(), len, "ein Rückgängig-Schritt");
 }
 
 #[test]
@@ -222,11 +222,11 @@ fn an_article_is_deleted_for_good_unless_the_open_project_uses_it_then_it_is_dep
     let used = w.parts_overview(&src).unwrap().cabinets.iter().flat_map(|c| c.parts.iter()).find(|p| !p.typ.trim().is_empty()).map(|p| p.typ.clone()).expect("Projekt hat Typen");
     let a = articles::article_add(&src.paths(), "Probe", &used).unwrap();
     let b = articles::article_add(&src.paths(), "Probe", "Nie verwendet 1").unwrap();
-    let check = articles::article_delete_check(w.session.as_ref(), &src.paths(), &[a.id.clone(), b.id.clone()]).unwrap();
+    let check = articles::article_delete_check(w.doc.session.as_ref(), &src.paths(), &[a.id.clone(), b.id.clone()]).unwrap();
     assert_eq!(check[0].action, articles::DeleteAction::Abkuendigen, "{check:?}");
     assert!(check[0].used > 0);
     assert_eq!(check[1].action, articles::DeleteAction::Loeschen);
-    let r = articles::article_delete(w.session.as_ref(), &src.paths(), &[a.id.clone(), b.id.clone()]).unwrap();
+    let r = articles::article_delete(w.doc.session.as_ref(), &src.paths(), &[a.id.clone(), b.id.clone()]).unwrap();
     assert_eq!(r.deleted.len(), 1);
     assert_eq!(r.deprecated.len(), 1);
     assert!(r.message.contains("gelöscht") && r.message.contains("abgekündigt"), "{}", r.message);
@@ -250,7 +250,7 @@ fn the_symbol_search_finds_articles_by_type_number_and_maker_with_the_symbol_the
     let src = sources(&dir);
     let lib = kxsdk::library::electrical::create_electro_library(&dir).unwrap();
     let mut w = demo("suche");
-    w.book = kxcore::symbols::SymbolBook::load(&[lib]);
+    w.doc.book = kxcore::symbols::SymbolBook::load(&[lib]);
     // Motorschutz über die Artikelgruppe (FEQ001 trägt <QMS3L>), Pumpe über die Gruppe des Motors, Netzgerät mit Symbol
     let q = articles::article_add(&src.paths(), "Siemens", "3RV2011-1AA10").unwrap();
     articles::article_set(&src.paths(), ArtOrigin::Katalog, &q.id, 0, ArtField::Group, "QMS3L").unwrap();

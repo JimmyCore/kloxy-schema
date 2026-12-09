@@ -2,26 +2,22 @@
 //! One owner of the state, without a UI.
 
 use crate::base::symbols::{library_paths, SymbolBook};
-use crate::draw::pagejob::ItemsGen;
 use crate::draw::tools::ToolState;
-use kxewf::draw::Item;
 use kxewf::session::Session;
 use serde::Serialize;
-use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::rc::Rc;
-use std::sync::Arc;
 use std::time::Instant;
 
+mod document;
 mod history;
 mod pages;
 mod saving;
 mod selection;
 mod view;
 
+pub use document::Document;
 pub use view::View;
-
-use history::Step;
 
 /// Arrow key steps closer together than this stay one undo step (held key).
 pub const NUDGE_WINDOW: std::time::Duration = std::time::Duration::from_millis(800);
@@ -75,49 +71,14 @@ pub(crate) type LockCache = std::cell::RefCell<Option<(i64, u64, Rc<std::collect
 
 #[derive(Default)]
 pub struct Workspace {
-    pub session: Option<Session>,
-    pub path: Option<PathBuf>,
-    pub open_ms: f64,
-    pub error: Option<String>,
-    /// change counter: rises with every change
-    pub gen: u64,
-    pub(crate) page_gen: HashMap<i64, u64>,
-    items: HashMap<i64, (ItemsGen, Arc<Vec<Item>>)>,
-    /// hit grid per page for the draw list it is built from (see `page_hits`)
-    hit_grids: HashMap<i64, (Arc<Vec<Item>>, Rc<kxmodel::Grid>)>,
-    undo: Vec<Step>,
-    redo: Vec<Step>,
-    /// rises with undo, redo and rollback (so the follow-up tells change from navigation)
-    pub(crate) navs: u64,
-    /// follow-up after changes (`plant::follow`)
-    pub(crate) follow: crate::plant::follow::FollowState,
-    /// result of a follow-up after a job without the command registry, until the UI fetches it
-    pub(crate) followed: Option<crate::plant::follow::FollowOut>,
-    /// counter for the numbers of the undo steps (only rises)
-    step_seq: u64,
-    /// number of new steps (`checkpoint`), unlike `step_seq` without redo: from it `enforce` sees whether an
-    /// input or command changed something
-    checkpoints: u64,
-    /// what the last undo or redo step did (`take_step_note`)
-    step_note: String,
+    /// the open document and what follows from it
+    pub doc: Document,
     /// what the user looks at: selection, visible page, jumps, clipboard, message
     pub view: View,
     pub(crate) tool: ToolState,
-    /// redo list set aside by `checkpoint`, handed back by `drop_checkpoint`
-    saved_redo: Option<Vec<Step>>,
+    pub ai: kxagents::runtime::AiRuntime,
     /// an AI command runs (`run_command`): it works in the open proposal instead of being blocked
     pub(crate) ai_command: bool,
-    /// the user's locks (`<Name>.schemagpt/sperren.json`)
-    pub(crate) locks: kxsdk::editing::locks::Locks,
-    pub(crate) lock_cache: LockCache,
-    pub book: SymbolBook,
-    pub ai: kxagents::runtime::AiRuntime,
-    /// plant model from the sidecar (`<Name>.schemagpt.json`)
-    pub kp: Option<kxsdk::project::sidecar::KProject>,
-    /// navigator, findings and I/O list per revision
-    pub(crate) lists: crate::plant::project::ListsCache,
-    /// check, simulation and revision view
-    pub(crate) chk: crate::check::checks::CheckRt,
 }
 
 impl Workspace {
@@ -131,23 +92,23 @@ impl Workspace {
                 let nums: Vec<i64> = s.page_list().iter().map(|(n, _)| *n).collect();
                 for n in nums {
                     if let Err(e) = s.ensure_loaded(n) {
-                        w.error = Some(format!("Blatt {n}: {e}"));
+                        w.doc.error = Some(format!("Blatt {n}: {e}"));
                     }
                 }
                 // symbol libraries: drawings with lists and cabinet need them to render
-                w.book = SymbolBook::load(&library_paths());
-                let libs: Vec<kxewf::library::Library> = w.book.libraries().to_vec();
+                w.doc.book = SymbolBook::load(&library_paths());
+                let libs: Vec<kxewf::library::Library> = w.doc.book.libraries().to_vec();
                 s.symbol_lookup = Some(std::sync::Arc::new(move |id: &str| libs.iter().find_map(|l| l.find(id)).and_then(|p| kxewf::library::SymbolFile::load(&p).ok())));
-                w.session = Some(s);
-                w.path = Some(path.to_path_buf());
+                w.doc.session = Some(s);
+                w.doc.path = Some(path.to_path_buf());
                 w.load_kproject(path);
                 w.load_locks();
                 crate::plant::structure::recent_add(path);
             }
-            Err(e) => w.error = Some(format!("{}: {e}", path.display())),
+            Err(e) => w.doc.error = Some(format!("{}: {e}", path.display())),
         }
-        w.open_ms = t.elapsed().as_secs_f64() * 1000.0;
-        w.gen = 1;
+        w.doc.open_ms = t.elapsed().as_secs_f64() * 1000.0;
+        w.doc.gen = 1;
         w
     }
 
@@ -158,11 +119,11 @@ impl Workspace {
     }
 
     pub fn is_open(&self) -> bool {
-        self.session.is_some()
+        self.doc.session.is_some()
     }
 
     pub fn info(&self) -> WorkspaceInfo {
-        let pages = match &self.session {
+        let pages = match &self.doc.session {
             Some(s) => s
                 .page_list()
                 .into_iter()
@@ -178,20 +139,20 @@ impl Workspace {
                         "elektro"
                     };
                     let columns = s.columns(num).map(|c| [c.0, c.1, c.2 as f64]);
-                    PageInfo { num, title, paper, gen: self.page_gen.get(&num).copied().unwrap_or(0), kind, columns }
+                    PageInfo { num, title, paper, gen: self.doc.page_gen.get(&num).copied().unwrap_or(0), kind, columns }
                 })
                 .collect(),
             None => vec![],
         };
         WorkspaceInfo {
-            path: self.path.as_ref().map(|p| p.display().to_string()),
+            path: self.doc.path.as_ref().map(|p| p.display().to_string()),
             pages,
-            gen: self.gen,
-            open_ms: self.open_ms,
-            error: self.error.clone(),
-            dirty: self.session.as_ref().map(|s| s.is_dirty()).unwrap_or(false),
-            can_undo: !self.undo.is_empty(),
-            can_redo: !self.redo.is_empty(),
+            gen: self.doc.gen,
+            open_ms: self.doc.open_ms,
+            error: self.doc.error.clone(),
+            dirty: self.doc.session.as_ref().map(|s| s.is_dirty()).unwrap_or(false),
+            can_undo: !self.doc.undo.is_empty(),
+            can_redo: !self.doc.redo.is_empty(),
             flags: self.flags(),
         }
     }
@@ -225,14 +186,14 @@ impl Workspace {
     /// The page the UI shows: commands without a selection act on it.
     pub fn set_view_page(&mut self, num: i64) {
         self.view.set_page(num);
-        if self.view.selection().is_empty() && self.session.as_ref().and_then(|s| s.doc(num)).is_some() {
+        if self.view.selection().is_empty() && self.doc.session.as_ref().and_then(|s| s.doc(num)).is_some() {
             self.view.set_sel_page(num);
         }
     }
 
     /// Whether an object may be selected: the form (frame, title block) is locked.
     pub fn selectable(&self, page: i64) -> impl Fn(kxmodel::ElementId) -> bool + '_ {
-        let m = self.session.as_ref().and_then(|s| s.model(page));
+        let m = self.doc.session.as_ref().and_then(|s| s.model(page));
         let locked = self.locked_set(page);
         move |o| m.as_ref().is_some_and(|m| m.has(o) && !m.is_form(o)) && !locked.contains(&o)
     }
@@ -240,9 +201,9 @@ impl Workspace {
     /// State for the ribbon: unsaved changes, undo and redo possible.
     pub fn flags(&self) -> Flags {
         Flags {
-            dirty: self.session.as_ref().map(|s| s.is_dirty()).unwrap_or(false),
-            can_undo: !self.undo.is_empty(),
-            can_redo: !self.redo.is_empty(),
+            dirty: self.doc.session.as_ref().map(|s| s.is_dirty()).unwrap_or(false),
+            can_undo: !self.doc.undo.is_empty(),
+            can_redo: !self.doc.redo.is_empty(),
             grid_snap: self.grid_snap(),
             track: self.track(),
             show_grid: self.show_grid(),

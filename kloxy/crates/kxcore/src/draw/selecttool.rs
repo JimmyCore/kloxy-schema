@@ -7,7 +7,7 @@ use kxewf::draw::P;
 
 impl Workspace {
     pub(crate) fn expand(&self, page: i64, ids: &[kxmodel::ElementId]) -> Vec<kxmodel::ElementId> {
-        let v = self.session.as_ref().map(|s| s.expand_groups(page, ids)).unwrap_or_default();
+        let v = self.doc.session.as_ref().map(|s| s.expand_groups(page, ids)).unwrap_or_default();
         crate::plant::plcnatdraw::with_rows(self, page, v)
     }
 
@@ -65,7 +65,7 @@ impl Workspace {
                         d = [r6(d[0] + al.shift[0]), r6(d[1] + al.shift[1])];
                         out.guides = al.guides;
                     }
-                    let s = self.session.as_ref().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug");
+                    let s = self.doc.session.as_ref().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug");
                     let plan = s.plan_move_attached(page, &moved, d, &follow_route);
                     out.drag = Some(DragOut::of_plan(d, &moved, &plan, false));
                     out.page = page;
@@ -90,11 +90,11 @@ impl Workspace {
                 let (items, grid) = self.page_hits(ev.page);
                 // the same choice as the hover and the wire grip (`pick`)
                 let found = self.pick(ev.page, p, ev.tol).map(|x| x.0);
-                let is_line = |w: &Self, o: kxmodel::ElementId| w.session.as_ref().and_then(|s| s.model(ev.page)).is_some_and(|m| m.is_line(o));
+                let is_line = |w: &Self, o: kxmodel::ElementId| w.doc.session.as_ref().and_then(|s| s.model(ev.page)).is_some_and(|m| m.is_line(o));
                 match found {
                     Some(o) => {
                         // a wire: the whole run as with an ordinary click (`wire_grab`), also with Shift
-                        let group = if is_line(self, o) { self.session.as_ref().map(|s| s.wire_chain(ev.page, o)).unwrap_or_else(|| vec![o]) } else { self.expand(ev.page, &[o]) };
+                        let group = if is_line(self, o) { self.doc.session.as_ref().map(|s| s.wire_chain(ev.page, o)).unwrap_or_else(|| vec![o]) } else { self.expand(ev.page, &[o]) };
                         // without Shift the hit object is enough: a mixed selection (device and a piece of a run) stays
                         // whole when dragging; with Shift the whole group toggles
                         let already = self.view.sel_page() == ev.page && if ev.shift { group.iter().all(|i| self.view.selection().contains(i)) } else { self.view.selection().contains(&o) };
@@ -130,7 +130,7 @@ impl Workspace {
                             let ok = |o: kxmodel::ElementId| locked.contains(&o);
                             hit_near(&items, &grid, p, ev.tol, ok)
                         };
-                        self.tool.locked_click = touched.map(|o| (ev.page, self.gen, o));
+                        self.tool.locked_click = touched.map(|o| (ev.page, self.doc.gen, o));
                         if touched.is_some() {
                             self.set_message("Gesperrt, Entsperren: Strg+Umschalt+L");
                         }
@@ -150,12 +150,12 @@ impl Workspace {
                     out.page = dr.page;
                     if dr.d[0].abs() > 1e-9 || dr.d[1].abs() > 1e-9 {
                         self.checkpoint();
-                        let s = self.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug");
+                        let s = self.doc.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug");
                         s.move_with_wires(dr.page, &dr.moved, dr.d, &follow_route, true);
                         // ids stay when moving: so does the selection
                         self.select_ids(dr.page, dr.moved.iter().copied());
                         self.touch(dr.page);
-                        out.committed = Some(self.gen);
+                        out.committed = Some(self.doc.gen);
                         self.propose_autoconnect(dr.page);
                     }
                 } else if let Some((page, a, b)) = self.tool.rubber.take() {

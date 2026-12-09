@@ -10,13 +10,13 @@ fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
 }
 
 fn tags(w: &Workspace) -> Vec<String> {
-    let mut v: Vec<String> = w.session.as_ref().unwrap().project().unwrap().kens().filter_map(|r| r.get_str("txt")).map(|t| t.trim().to_string()).collect();
+    let mut v: Vec<String> = w.doc.session.as_ref().unwrap().project().unwrap().kens().filter_map(|r| r.get_str("txt")).map(|t| t.trim().to_string()).collect();
     v.sort();
     v
 }
 
 fn header(w: &Workspace) -> String {
-    w.session.as_ref().unwrap().project().unwrap().header("bmk").unwrap_or_default()
+    w.doc.session.as_ref().unwrap().project().unwrap().header("bmk").unwrap_or_default()
 }
 
 fn set(w: &mut Workspace, pairs: &[(&str, &str)]) -> kxcore::CommandOut {

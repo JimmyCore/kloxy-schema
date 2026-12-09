@@ -24,7 +24,7 @@ impl Workspace {
                 return a.clone();
             }
         }
-        let learned = self.session.as_mut().map(|s| kxsdk::standard::sheet_layout::learn(s, near));
+        let learned = self.doc.session.as_mut().map(|s| kxsdk::standard::sheet_layout::learn(s, near));
         let a = match learned {
             // ein Projekt mit einheitlichen Stromlaufblättern ist sein eigenes Vorbild
             Some(a) if a.sheets >= 2 && a.is_learned(kxsdk::standard::sheet_layout::Band::Terminals) => a,
@@ -43,7 +43,7 @@ impl Workspace {
     /// Klemmenlinie und Abstand des Feldgeräts darunter für Blatt `page`, nach dem Blattaufbau.
     pub(crate) fn terminal_line(&mut self, page: i64) -> Option<(f64, f64)> {
         let base = self.sheet_layout(page);
-        let s = self.session.as_mut()?;
+        let s = self.doc.session.as_mut()?;
         s.ensure_loaded(page).ok()?;
         let doc = s.doc(page)?;
         let a = base.for_page(doc);
@@ -66,7 +66,7 @@ impl Workspace {
         if !base.is_learned(kxsdk::standard::sheet_layout::Band::Protect) {
             return None;
         }
-        let s = self.session.as_mut()?;
+        let s = self.doc.session.as_mut()?;
         s.ensure_loaded(page).ok()?;
         let doc = s.doc(page)?;
         Some(base.for_page(doc).y(&doc.header(), kxsdk::standard::sheet_layout::Band::Protect))
@@ -76,7 +76,7 @@ impl Workspace {
     pub(crate) fn agent_brief(&mut self, si: usize, page: i64) -> String {
         let base = self.sheet_layout(page);
         let mut out = String::new();
-        if let Some(s) = self.session.as_mut() {
+        if let Some(s) = self.doc.session.as_mut() {
             // Höhen des Projekts (nicht die eines einzelnen Blatts): genau die setzen die Werkzeuge auf einem neuen Blatt. Das
             // Vorbild-Blatt liefert nur das Formular (Rahmen, Nullpunkt), nicht das Deckblatt, auf dem der Nutzer vielleicht steht.
             let model = kxsdk::standard::sheet_layout::model_sheet(s, page);
@@ -112,7 +112,7 @@ impl Workspace {
     /// Stand von Blatt `page` in einer Zeile für den Kontext einer Nachricht: Titel, Schienen, freie Pfade, Leisten.
     pub(crate) fn page_state_line(&mut self, page: i64) -> String {
         let base = self.sheet_layout(page);
-        let Some(s) = self.session.as_mut() else { return String::new() };
+        let Some(s) = self.doc.session.as_mut() else { return String::new() };
         let title = s.page_list().into_iter().find(|p| p.0 == page).map(|p| p.1).unwrap_or_default();
         if s.ensure_loaded(page).is_err() {
             return String::new();

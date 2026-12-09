@@ -9,7 +9,7 @@ use kxdocs::cabinet::{self as cab, clean_ort, CabGeo, CabHit, CabTarget, Cabinet
 
 impl Workspace {
     fn cab_guard(&self) -> Result<(), String> {
-        let s = self.session.as_ref().ok_or("Kein Schema geöffnet.")?;
+        let s = self.doc.session.as_ref().ok_or("Kein Schema geöffnet.")?;
         if s.project().is_none() {
             return Err(cab::NOT_A_PROJECT.into());
         }
@@ -21,13 +21,13 @@ impl Workspace {
 
     /// Sheet that carries the view of the place.
     pub fn cabinet_page(&self, ort: &str) -> Option<i64> {
-        cab::page_of(self.session.as_ref()?, ort)
+        cab::page_of(self.doc.session.as_ref()?, ort)
     }
 
     /// Places of the views, their rails and the places without a view.
     pub fn cabinet_overview(&mut self) -> CabinetOverview {
         let form_ok = self.default_form().is_some();
-        match self.session.as_mut() {
+        match self.doc.session.as_mut() {
             Some(s) => cab::overview(s, form_ok),
             None => CabinetOverview { is_project: false, views: vec![], free_orts: vec![], form_ok: false },
         }
@@ -35,7 +35,7 @@ impl Workspace {
 
     /// Housings (symbols of kind `MCom_A`) of the libraries.
     pub fn cabinet_housings(&mut self) -> Vec<HousingInfo> {
-        self.book.index().iter().filter(|s| s.kind.trim() == "MCom_A").map(|s| HousingInfo { id: s.id.clone(), name: s.name.clone(), group: s.group.clone() }).collect()
+        self.doc.book.index().iter().filter(|s| s.kind.trim() == "MCom_A").map(|s| HousingInfo { id: s.id.clone(), name: s.name.clone(), group: s.group.clone() }).collect()
     }
 
     fn cab_out(&mut self, message: impl Into<String>, changed: Vec<i64>, page: Option<i64>) -> CabinetOut {
@@ -53,16 +53,16 @@ impl Workspace {
         if self.cabinet_page(&ort).is_some() {
             return Err(format!("Für +{ort} gibt es schon eine Schaltschrank-Ansicht."));
         }
-        let info = self.book.find(housing).ok_or_else(|| format!("Gehäuse „{housing}“ gibt es nicht."))?;
+        let info = self.doc.book.find(housing).ok_or_else(|| format!("Gehäuse „{housing}“ gibt es nicht."))?;
         if info.kind.trim() != "MCom_A" {
             return Err(format!("„{}“ ist kein Schaltschrank-Gehäuse.", info.name));
         }
-        let sym = self.book.symbol(&info.path).ok_or_else(|| format!("Gehäuse „{}“ konnte nicht gelesen werden.", info.name))?;
+        let sym = self.doc.book.symbol(&info.path).ok_or_else(|| format!("Gehäuse „{}“ konnte nicht gelesen werden.", info.name))?;
         let form = self.default_form().ok_or("Kein Formular gefunden (Ordner „Formulare“ neben den Symbolen).")?;
         let num = num.unwrap_or_else(|| self.next_page_num());
         let title = title.map(str::trim).filter(|t| !t.is_empty()).unwrap_or("Schaltkasten").to_string();
         self.checkpoint();
-        let r = self.session.as_mut().expect("schema open: cab_guard above").add_cabinet_view(num, &form, &title, &ort, &sym);
+        let r = self.doc.session.as_mut().expect("schema open: cab_guard above").add_cabinet_view(num, &form, &title, &ort, &sym);
         match r {
             Ok(u) => {
                 self.touch_all();
@@ -83,13 +83,13 @@ impl Workspace {
         self.cab_guard()?;
         let orts = match ort.map(clean_ort).filter(|o| !o.is_empty()) {
             Some(o) => vec![o],
-            None => self.session.as_mut().expect("schema open: cab_guard above").cabinet_orts(),
+            None => self.doc.session.as_mut().expect("schema open: cab_guard above").cabinet_orts(),
         };
         if orts.is_empty() {
             return Err("Das Projekt hat keine Schaltschrank-Ansicht (Blatt „Schaltkasten“).".into());
         }
         self.checkpoint();
-        match cab::update(self.session.as_mut().expect("schema open: cab_guard above"), &orts) {
+        match cab::update(self.doc.session.as_mut().expect("schema open: cab_guard above"), &orts) {
             Ok((0, msg)) => {
                 self.drop_checkpoint();
                 Ok(self.cab_out(msg, vec![], None))
@@ -111,10 +111,10 @@ impl Workspace {
         self.cab_guard()?;
         let ort = clean_ort(&req.ort);
         let mv = req.mv()?;
-        let tag = cab::tag_of(self.session.as_mut().expect("schema open: cab_guard above"), &ort, req.sym);
+        let tag = cab::tag_of(self.doc.session.as_mut().expect("schema open: cab_guard above"), &ort, req.sym);
         let page = self.cabinet_page(&ort);
         self.checkpoint();
-        match self.session.as_mut().expect("schema open: cab_guard above").move_cabinet_device(&ort, req.sym, mv) {
+        match self.doc.session.as_mut().expect("schema open: cab_guard above").move_cabinet_device(&ort, req.sym, mv) {
             Ok(()) => {
                 self.touch_all();
                 let ch = page.map(|p| vec![p]).unwrap_or_else(|| all_pages(self));
@@ -132,12 +132,12 @@ impl Workspace {
         if let Err(e) = self.cab_guard() {
             return MovePlan { ok: false, error: e, tag: String::new(), from_rail: 0, to_rail: 0, position: 0, same: false, overfull: false, rails: vec![] };
         }
-        cab::plan_move(self.session.as_mut().expect("schema open: cab_guard above"), req)
+        cab::plan_move(self.doc.session.as_mut().expect("schema open: cab_guard above"), req)
     }
 
     /// Rails and devices of a sheet in sheet points (for dragging with the mouse).
     pub fn cabinet_geometry(&self, page: i64) -> Vec<CabGeo> {
-        self.session.as_ref().map(|s| cab::geometry(s, page)).unwrap_or_default()
+        self.doc.session.as_ref().map(|s| cab::geometry(s, page)).unwrap_or_default()
     }
 
     /// Device of the cabinet view under a point of the sheet.
@@ -215,6 +215,7 @@ pub fn cab_move(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         Err(_) => {
             let want = dev.trim().trim_start_matches(['-', '=', '+']).to_lowercase();
             let hit = w
+                .doc
                 .session
                 .as_mut()
                 .and_then(|s| s.cabinet_layout(&ort).ok())

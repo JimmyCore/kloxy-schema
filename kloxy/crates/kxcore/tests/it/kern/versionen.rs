@@ -9,7 +9,7 @@ use serde_json::json;
 fn open_copy(tag: &str) -> (Workspace, kxtest::Projekt) {
     let p = kxtest::Projekt::mehrzweckhalle(&format!("versionen-{tag}"));
     let mut w = Workspace::open(p.path());
-    assert!(w.is_open(), "{:?}", w.error);
+    assert!(w.is_open(), "{:?}", w.doc.error);
     w.ai.agents = Store::default();
     w.ai.store_path = None;
     w.ai.tasks_dir = None;
@@ -18,11 +18,11 @@ fn open_copy(tag: &str) -> (Workspace, kxtest::Projekt) {
 
 fn free_page(w: &Workspace) -> i64 {
     let pages: Vec<i64> = w.info().pages.iter().filter(|p| p.kind == "elektro").map(|p| p.num).collect();
-    pages.into_iter().find(|p| w.session.as_ref().unwrap().doc(*p).map(|d| kxsdk::wiring::kits::rails_of(d).is_empty()).unwrap_or(false)).expect("ein Blatt ohne Schienen")
+    pages.into_iter().find(|p| w.doc.session.as_ref().unwrap().doc(*p).map(|d| kxsdk::wiring::kits::rails_of(d).is_empty()).unwrap_or(false)).expect("ein Blatt ohne Schienen")
 }
 
 fn count(w: &Workspace, page: i64) -> usize {
-    w.session.as_ref().unwrap().doc(page).unwrap().objects.len()
+    w.doc.session.as_ref().unwrap().doc(page).unwrap().objects.len()
 }
 
 fn put_kit(w: &mut Workspace, page: i64, x: i32) {
@@ -52,7 +52,7 @@ fn festhalten_zurueckholen_und_zweig() {
     let n1 = count(&w, page);
     assert!(n1 > n0);
     w.ver_save("Abgang gesetzt").unwrap();
-    assert!(!w.session.as_ref().unwrap().is_dirty(), "festhalten speichert");
+    assert!(!w.doc.session.as_ref().unwrap().is_dirty(), "festhalten speichert");
     let info = w.versions();
     assert_eq!(info.rows.len(), 2);
     let a = info.rows[0].clone();
@@ -113,7 +113,7 @@ fn verworfener_vorschlag_bleibt_als_zweig() {
     assert!(x.ai && !x.head);
     assert_eq!(x.message, "Setze links einen Abgang 1~ unter die Schienen", "erster Satz des Auftrags");
     assert!(x.pages.contains(&page), "{:?}", x.pages);
-    let fresh = Workspace::open(w.path.as_ref().unwrap());
+    let fresh = Workspace::open(w.doc.path.as_ref().unwrap());
     assert_eq!(count(&fresh, page), n0, "auf der Platte ohne Vorschlag");
     // der verworfene Vorschlag lässt sich noch holen
     w.ver_restore(&x.id).unwrap();

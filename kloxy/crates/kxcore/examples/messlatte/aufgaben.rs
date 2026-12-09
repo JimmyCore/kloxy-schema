@@ -55,7 +55,7 @@ pub fn fresh_project(dir: &Path) -> PathBuf {
 /// `tasks`, keine Agenten-, Sprach- oder Anbieterdatei schreiben.
 pub fn open(path: &Path, tasks: &Path) -> Workspace {
     let mut w = Workspace::open(path);
-    assert!(w.is_open(), "Beispielprojekt nicht geöffnet: {:?}", w.error);
+    assert!(w.is_open(), "Beispielprojekt nicht geöffnet: {:?}", w.doc.error);
     w.ai.agents = Store::default();
     w.ai.store_path = None;
     w.ai.voice_path = None;
@@ -76,7 +76,7 @@ pub struct Dev {
 
 /// Geräte eines Blatts (ohne Verweise der Schienen).
 pub fn devices(w: &Workspace, page: i64) -> Vec<Dev> {
-    let Some(doc) = w.session.as_ref().and_then(|s| s.doc(page)) else { return Vec::new() };
+    let Some(doc) = w.doc.session.as_ref().and_then(|s| s.doc(page)) else { return Vec::new() };
     let mut out = Vec::new();
     for (a, b) in doc.groups() {
         let Some(sy) = (a..=b).map(|i| &doc.objects[i]).find(|o| o.raw_kind() == "Symb") else { continue };
@@ -107,7 +107,7 @@ pub fn is_valve(k: &str) -> bool {
 
 /// Klemmen eines Blatts: (x, y, Nummer), von links nach rechts.
 pub fn terminals(w: &Workspace, page: i64) -> Vec<(f64, f64, String)> {
-    let Some(doc) = w.session.as_ref().and_then(|s| s.doc(page)) else { return Vec::new() };
+    let Some(doc) = w.doc.session.as_ref().and_then(|s| s.doc(page)) else { return Vec::new() };
     let mut out = Vec::new();
     for (a, b) in doc.groups() {
         let Some(sy) = (a..=b).map(|i| &doc.objects[i]).find(|o| o.raw_kind() == "Symb") else { continue };
@@ -124,13 +124,13 @@ pub fn terminals(w: &Workspace, page: i64) -> Vec<(f64, f64, String)> {
 
 /// Alle Texte eines Blatts (Gerätetexte und freie Texte), ohne Formular.
 pub fn texts(w: &Workspace, page: i64) -> Vec<String> {
-    let Some(doc) = w.session.as_ref().and_then(|s| s.doc(page)) else { return Vec::new() };
+    let Some(doc) = w.doc.session.as_ref().and_then(|s| s.doc(page)) else { return Vec::new() };
     doc.objects.iter().filter(|o| !o.is_locked()).filter_map(|o| o.text()).map(|t| t.trim().to_string()).filter(|t| !t.is_empty()).collect()
 }
 
 /// Schriftgrössen der Texte einer Art (`sKen`, `sAns` …) auf einem Blatt.
 pub fn text_sizes(w: &Workspace, page: i64, kind: &str) -> Vec<f64> {
-    let Some(doc) = w.session.as_ref().and_then(|s| s.doc(page)) else { return Vec::new() };
+    let Some(doc) = w.doc.session.as_ref().and_then(|s| s.doc(page)) else { return Vec::new() };
     doc.objects.iter().filter(|o| !o.is_locked() && o.raw_kind() == kind && o.text().is_some_and(|t| !t.trim().is_empty())).map(|o| (o.style.tsize() * 10.0).round() / 10.0).collect()
 }
 
@@ -147,8 +147,8 @@ pub fn findings(w: &mut Workspace, page: i64) -> Vec<String> {
     let want = format!("Blatt {page}");
     // „Blatt 10“ darf nicht „Blatt 101“ treffen: nach der Nummer kommt keine Ziffer
     let on_page = |f: &str| f.match_indices(&want).any(|(i, _)| !f[i + want.len()..].starts_with(|c: char| c.is_ascii_digit()));
-    let libs = w.book.libraries().to_vec();
-    let Some(s) = w.session.as_mut() else { return Vec::new() };
+    let libs = w.doc.book.libraries().to_vec();
+    let Some(s) = w.doc.session.as_mut() else { return Vec::new() };
     let mut v: Vec<String> = kxsdk::tools::gate_snapshot(s, None, &libs).0.into_iter().filter(|f| on_page(f)).collect();
     v.sort();
     v
@@ -166,16 +166,16 @@ pub fn has_code(text: &str, code: &str) -> bool {
 /// Was nicht auf der Höhe seiner Art liegt (ab Kennung `from`).
 pub fn layout_findings(w: &mut Workspace, page: i64, from: kxmodel::ElementId) -> Vec<String> {
     let lay = w.ai_sheet_layout(page);
-    let Some(doc) = w.session.as_ref().and_then(|s| s.doc(page)) else { return Vec::new() };
+    let Some(doc) = w.doc.session.as_ref().and_then(|s| s.doc(page)) else { return Vec::new() };
     kxsdk::standard::sheet_layout::check(&lay, doc, from).into_iter().map(|f| f.1).collect()
 }
 
 pub fn page_list(w: &Workspace) -> Vec<(i64, String)> {
-    w.session.as_ref().map(|s| s.page_list()).unwrap_or_default()
+    w.doc.session.as_ref().map(|s| s.page_list()).unwrap_or_default()
 }
 
 fn locked_count(w: &Workspace, page: i64) -> usize {
-    w.session.as_ref().and_then(|s| s.doc(page)).map(|d| d.objects.iter().filter(|o| o.is_locked()).count()).unwrap_or(0)
+    w.doc.session.as_ref().and_then(|s| s.doc(page)).map(|d| d.objects.iter().filter(|o| o.is_locked()).count()).unwrap_or(0)
 }
 
 // ------------------------------------------------------------------------------------------------ Aufträge
@@ -199,7 +199,7 @@ impl Before {
 pub fn before(w: &mut Workspace, findings_base: BTreeMap<i64, usize>) -> Before {
     let pages = page_list(w);
     let devs = pages.iter().map(|p| (p.0, devices(w, p.0).len())).collect();
-    let objs = pages.iter().map(|p| (p.0, w.session.as_ref().and_then(|s| s.doc(p.0)).map(|d| d.objects.len()).unwrap_or(0))).collect();
+    let objs = pages.iter().map(|p| (p.0, w.doc.session.as_ref().and_then(|s| s.doc(p.0)).map(|d| d.objects.len()).unwrap_or(0))).collect();
     let terms = pages.iter().map(|p| (p.0, terminals(w, p.0))).collect();
     Before { pages, devices: devs, objects: objs, terminals: terms, findings_base }
 }
@@ -303,7 +303,7 @@ fn copy_checks(w: &mut Workspace, b: &Before) -> Vec<Check> {
 
 fn sensor_ref(w: &mut Workspace, sid: u64) -> Result<(), String> {
     // ein freier Pfad rechts der vorhandenen Fühler
-    let h = w.session.as_ref().and_then(|s| s.doc(104)).map(|d| d.header()).ok_or("Blatt 104 fehlt")?;
+    let h = w.doc.session.as_ref().and_then(|s| s.doc(104)).map(|d| d.header()).ok_or("Blatt 104 fehlt")?;
     let used: Vec<f64> = devices(w, 104).iter().map(|d| d.x).collect();
     let right = used.iter().copied().fold(h.zero[0], f64::max);
     let x = h.zero[0] + (((right - h.zero[0]) / h.path_width()).floor() + 2.0) * h.path_width() + 40.0;
@@ -334,7 +334,7 @@ fn sensor_checks(w: &mut Workspace, b: &Before) -> Vec<Check> {
 // --- 4 Schrift wie auf einem anderen Blatt
 
 fn style_setup(w: &mut Workspace) -> Result<(), String> {
-    let s = w.session.as_mut().ok_or("kein Schema")?;
+    let s = w.doc.session.as_mut().ok_or("kein Schema")?;
     let doc = s.doc(104).ok_or("Blatt 104 fehlt")?;
     let ids = doc.ids();
     let targets: Vec<(usize, &str)> = doc
@@ -382,7 +382,7 @@ fn style_checks(w: &mut Workspace, _: &Before) -> Vec<Check> {
 // --- 5 Klemmenleiste nummerieren
 
 fn terms_setup(w: &mut Workspace) -> Result<(), String> {
-    let s = w.session.as_mut().ok_or("kein Schema")?;
+    let s = w.doc.session.as_mut().ok_or("kein Schema")?;
     let doc = s.doc(102).ok_or("Blatt 102 fehlt")?;
     let ids = doc.ids();
     // die Nummern der Leiste durcheinanderbringen (PE bleibt)
@@ -425,13 +425,13 @@ fn terms_checks(w: &mut Workspace, b: &Before) -> Vec<Check> {
 const BROKEN: [f64; 4] = [700.0, 1000.0, 700.0, 600.0];
 
 fn broken_setup(w: &mut Workspace) -> Result<(), String> {
-    let s = w.session.as_mut().ok_or("kein Schema")?;
+    let s = w.doc.session.as_mut().ok_or("kein Schema")?;
     s.add_line(101, [BROKEN[0], BROKEN[1]], [BROKEN[2], BROKEN[3]], &kxewf::session::default_line_style()).ok_or("Leitung nicht gesetzt")?;
     Ok(())
 }
 
 fn broken_ref(w: &mut Workspace, sid: u64) -> Result<(), String> {
-    let doc = w.session.as_ref().and_then(|s| s.doc(101)).ok_or("Blatt 101 fehlt")?;
+    let doc = w.doc.session.as_ref().and_then(|s| s.doc(101)).ok_or("Blatt 101 fehlt")?;
     let slot = doc
         .objects
         .iter()

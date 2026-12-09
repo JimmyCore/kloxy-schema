@@ -29,17 +29,17 @@ fn library(tag: &str) -> PathBuf {
 fn open(tag: &str, lib: &Path) -> (Workspace, kxtest::Projekt) {
     let proj = work_copy(tag);
     let mut w = Workspace::open(proj.path());
-    assert!(w.is_open(), "{:?}", w.error);
+    assert!(w.is_open(), "{:?}", w.doc.error);
     let mut paths = library_paths();
     paths.push(lib.to_path_buf());
-    w.book = SymbolBook::load(&paths);
+    w.doc.book = SymbolBook::load(&paths);
     (w, proj)
 }
 
 /// Fügt dem Blatt Formen hinzu und wählt sie (Rechteck, Linie mit Pfeil, Vieleck, Bogen).
 fn select_shapes(w: &mut Workspace, page: i64) -> Vec<kxmodel::ElementId> {
     let st = default_line_style();
-    let s = w.session.as_mut().unwrap();
+    let s = w.doc.session.as_mut().unwrap();
     let ids: Vec<kxmodel::ElementId> = [
         s.add_shape(page, "Rect", &[[100.0, 100.0], [160.0, 140.0]], &st),
         s.add_shape(page, "Line_arr", &[[130.0, 100.0], [130.0, 80.0]], &st),
@@ -118,7 +118,7 @@ fn saves_the_selected_shapes_as_a_company_symbol() {
     assert!(spec.frame[0] <= bb[0] && spec.frame[0] + spec.frame[2] >= bb[2]);
     // die Gruppe ist angelegt, das Symbolbuch kennt das Symbol sofort
     assert!(read_groups(&lib, "FH").iter().any(|g| g.0 == "E"));
-    assert!(w.book.find("FHE101").is_some());
+    assert!(w.doc.book.find("FHE101").is_some());
     assert!(kxewf::draw::symbol_prims(&sym, [0.0, 0.0]).iter().any(|p| matches!(p, Prim::Path { .. })), "das Symbol lässt sich zeichnen");
     // das Schema bleibt unberührt
     assert_eq!(std::fs::read_dir(lib.join("FH")).unwrap().count(), before + 1);
@@ -168,7 +168,7 @@ fn a_selected_device_or_a_template_becomes_a_copy() {
     if sel.kind == "geraet" {
         let id = sel.symbol_id.clone().unwrap();
         let r = se::save_selection(&mut w, &SaveInput { library: lib.display().to_string(), group: "E".into(), ..input("") });
-        match w.book.find(&id) {
+        match w.doc.book.find(&id) {
             Some(_) => {
                 let r = r.unwrap_or_else(|e| panic!("{e}"));
                 assert!(spec_from_file(&load(&lib, &r.id)).name.ends_with("(Kopie)"), "ohne Namen: Name der Vorlage mit „(Kopie)“");
@@ -214,7 +214,7 @@ fn edits_name_kind_pins_and_group_and_deletes() {
     assert!(Library::open(&lib).find("FHB002").is_none());
     assert_eq!(load(&lib, "FHZ101").name(), "Fühler neu");
     assert!(read_groups(&lib, "FH").iter().any(|g| g.0 == "Z" && g.1 == "Meine Gruppe"));
-    assert!(w.book.find("FHB002").is_none() && w.book.find("FHZ101").is_some());
+    assert!(w.doc.book.find("FHB002").is_none() && w.doc.book.find("FHZ101").is_some());
 
     // nicht der Firma: abgelehnt
     assert!(se::edit_symbol(&mut w, &EditInput { id: "KTY001".into(), name: Some("x".into()), ..base.clone() }).unwrap_err().contains("Sektor"));
@@ -227,7 +227,7 @@ fn edits_name_kind_pins_and_group_and_deletes() {
     assert!(Library::open(&lib).find("FHZ101").is_none());
     assert!(!lib.join("FH").join("Z").join("101.ews").exists());
     assert_eq!(Library::open(&lib).sectors.iter().flat_map(|s| &s.groups).map(|g| g.items.len()).sum::<usize>(), n - 1);
-    assert!(w.book.find("FHZ101").is_none());
+    assert!(w.doc.book.find("FHZ101").is_none());
     assert!(se::delete_symbol(&mut w, "FHZ101", &lib_s, false).unwrap_err().contains("gibt es nicht"));
     assert!(se::delete_symbol(&mut w, "ETB005", &lib_s, false).unwrap_err().contains("Sektor"));
     // die übrigen Symbole sind unberührt
@@ -432,7 +432,7 @@ fn a_symbol_is_copied_into_its_group_and_survives_the_refresh() {
     let (mut w, _p) = open("kopie", &hlk);
     let mut paths = library_paths();
     paths.extend([elektro.clone(), hlk.clone()]);
-    w.book = SymbolBook::load(&paths);
+    w.doc.book = SymbolBook::load(&paths);
 
     // Schütz der Firma Elektro: Kopie in derselben Gruppe, Nummer ab 101, Name mit „(Kopie)“
     let s = se::copy_symbol(&mut w, "FEK001", Some(elektro.to_str().unwrap())).unwrap();
@@ -443,7 +443,7 @@ fn a_symbol_is_copied_into_its_group_and_survives_the_refresh() {
     let groups = read_groups(&elektro, "FE");
     assert_eq!(groups.iter().filter(|g| g.0 == "K").count(), 1, "{groups:?}");
     // das Symbolbuch kennt die Kopie sofort
-    assert!(w.book.find("FEK101").is_some());
+    assert!(w.doc.book.find("FEK101").is_some());
 
     // der Programmstart erneuert die mitgelieferten Symbole, die Kopie bleibt
     kxsdk::library::electrical::create_electro_library(&company).unwrap();
@@ -550,10 +550,10 @@ fn replace_in_project_switches_every_device_in_one_step() {
     let p = kxtest::Projekt::mehrzweckhalle("se-ersetzen");
     let lib = kxsdk::library::field::create_company_library(&p.dir().join("firma")).unwrap();
     let mut w = Workspace::open(p.path());
-    assert!(w.is_open(), "{:?}", w.error);
+    assert!(w.is_open(), "{:?}", w.doc.error);
     let mut paths = library_paths();
     paths.push(lib.clone());
-    w.book = SymbolBook::load(&paths);
+    w.doc.book = SymbolBook::load(&paths);
     let l = lib.display().to_string();
 
     let old = "FHP039";
@@ -564,7 +564,7 @@ fn replace_in_project_switches_every_device_in_one_step() {
     assert_eq!(devs.len(), n);
     assert!(devs.windows(2).all(|p| p[0].page <= p[1].page), "{devs:?}");
     for d in &devs {
-        let s = w.session.as_mut().unwrap();
+        let s = w.doc.session.as_mut().unwrap();
         let m = s.model(d.page).unwrap();
         let dev = m.devices.iter().find(|x| x.placement == Some(d.sym)).expect("Gerätenummer eines Geräts");
         assert_eq!(dev.tag(), d.tag);
@@ -574,7 +574,7 @@ fn replace_in_project_switches_every_device_in_one_step() {
     let copy = se::copy_symbol(&mut w, old, Some(&l)).unwrap();
     assert_eq!(se::project_uses(&mut w, &copy.id), 0);
     let linked = |w: &Workspace, sign: &str| {
-        let s = w.session.as_ref().unwrap();
+        let s = w.doc.session.as_ref().unwrap();
         s.devices().placements().iter().filter(|p| p.symbol == sign && p.master.is_some()).count()
     };
     let before = linked(&w, old);
@@ -584,7 +584,7 @@ fn replace_in_project_switches_every_device_in_one_step() {
     assert_eq!(linked(&w, &copy.id), before, "die Verknüpfung zum Gerät bleibt");
     // Kontextmenü „Symbol bearbeiten“: ein umgestelltes Gerät wählen, es nennt die Kopie und die Firmenbibliothek
     let (page, sym) = {
-        let s = w.session.as_mut().unwrap();
+        let s = w.doc.session.as_mut().unwrap();
         let r = s.project().unwrap().symbols().find(|r| r.get_str("sign").map(|x| x.trim() == copy.id).unwrap_or(false)).unwrap();
         let sym = kxewf::project::rec_index(r);
         (s.locate(kxmodel::PlacementId::from_i64(sym)).unwrap().0, sym)

@@ -9,7 +9,7 @@ fn work_copy(tag: &str) -> kxtest::Projekt {
 }
 
 fn count(w: &Workspace, page: i64) -> usize {
-    w.session.as_ref().unwrap().doc(page).unwrap().objects.len()
+    w.doc.session.as_ref().unwrap().doc(page).unwrap().objects.len()
 }
 
 fn bytes(w: &mut Workspace, page: i64) -> Vec<u8> {
@@ -21,7 +21,7 @@ fn elektro_pages(w: &Workspace) -> Vec<i64> {
 }
 
 fn has_rails(w: &Workspace, page: i64) -> bool {
-    w.session.as_ref().unwrap().doc(page).map(|d| !kxsdk::wiring::kits::rails_of(d).is_empty()).unwrap_or(false)
+    w.doc.session.as_ref().unwrap().doc(page).map(|d| !kxsdk::wiring::kits::rails_of(d).is_empty()).unwrap_or(false)
 }
 
 /// Blatt ohne Schienen, auf dem ein Netz geht.
@@ -37,7 +37,7 @@ fn page_for_rails(w: &mut Workspace) -> i64 {
 
 /// Gerät mit Kennzeichen `tag` auf Blatt `page`: alle Objekte der Gruppe.
 fn select_device(w: &mut Workspace, page: i64, tag: &str) {
-    let doc = w.session.as_ref().unwrap().doc(page).unwrap();
+    let doc = w.doc.session.as_ref().unwrap().doc(page).unwrap();
     let (a, b) = doc
         .groups()
         .into_iter()
@@ -56,7 +56,7 @@ fn net_inserts_rails_with_one_undo_step_and_refuses_a_second_time() {
     assert!(r.ok, "{}", r.message);
     assert!(r.changed.contains(&page), "das Blatt und die Nachbarblaetter melden sich: {:?}", r.changed);
     assert!(count(&w, page) > n0);
-    let rails = kxsdk::wiring::kits::rails_of(w.session.as_ref().unwrap().doc(page).unwrap());
+    let rails = kxsdk::wiring::kits::rails_of(w.doc.session.as_ref().unwrap().doc(page).unwrap());
     let names: Vec<&str> = rails.iter().map(|r| r.name.as_str()).collect();
     for n in ["L1", "L2", "L3", "N", "PE"] {
         assert!(names.contains(&n), "{n} fehlt: {names:?}");
@@ -124,7 +124,7 @@ fn kit_plan_then_apply_sets_wires_devices_terminals_as_one_step() {
     let n1 = count(&w, page);
     assert!(n1 > n0 + 10, "{n0} -> {n1}");
     assert!(!w.view.selection().is_empty());
-    assert!(w.session.as_ref().unwrap().doc(page).unwrap().objects.iter().any(|o| o.raw_kind() == "Symb"));
+    assert!(w.doc.session.as_ref().unwrap().doc(page).unwrap().objects.iter().any(|o| o.raw_kind() == "Symb"));
     // ein Rückgängig-Schritt für alles, auch die neuen Schienen
     assert!(exec(&mut w, "edit.undo").ok);
     assert_eq!(bytes(&mut w, page), b0);
@@ -193,7 +193,7 @@ fn date_text_opens_text_tool_or_inserts_at_a_point() {
     let r = insert::insert_date(&mut w, Some("200,300"));
     assert!(r.ok, "{}", r.message);
     assert_eq!(count(&w, page), n0 + 1);
-    let doc = w.session.as_ref().unwrap().doc(page).unwrap();
+    let doc = w.doc.session.as_ref().unwrap().doc(page).unwrap();
     assert_eq!(doc.objects[w.sel()[0]].text().as_deref(), Some(d.as_str()));
     assert!(exec(&mut w, "edit.undo").ok);
     assert_eq!(bytes(&mut w, page), b0);
@@ -220,7 +220,7 @@ fn macro_save_and_insert_gives_new_tags_with_one_undo_step() {
     let r = insert::insert_macro(&mut w, Some(&format!("{}@600,200", file.display())));
     assert!(r.ok, "{}", r.message);
     assert!(count(&w, 102) > n0);
-    let doc = w.session.as_ref().unwrap().doc(102).unwrap();
+    let doc = w.doc.session.as_ref().unwrap().doc(102).unwrap();
     let tags: Vec<String> = doc.objects.iter().filter(|o| o.raw_kind() == "sKen").filter_map(|o| o.text()).collect();
     let m1 = tags.iter().filter(|t| t.as_str() == "-102M2").count();
     assert_eq!(m1, 1, "das Original behält sein Kennzeichen, die Kopie bekommt ein neues: {tags:?}");
@@ -239,13 +239,13 @@ fn swap_replaces_the_device_keeping_tag_with_one_undo_step() {
     let cands = insert::swap_candidates(&mut w, "", false, 80);
     assert!(cands.len() >= 2, "{cands:?}");
     let old = {
-        let doc = w.session.as_ref().unwrap().doc(102).unwrap();
+        let doc = w.doc.session.as_ref().unwrap().doc(102).unwrap();
         doc.objects[w.sel()[0]..=*w.sel().last().unwrap()].iter().find(|o| o.raw_kind() == "Symb").and_then(|o| o.raw_get("sign")).unwrap_or_default().trim().to_string()
     };
     let other = cands.iter().find(|c| c.id != "ETM017" && c.id != old).unwrap();
     let r = insert::swap(&mut w, Some(&other.id));
     assert!(r.ok, "{}", r.message);
-    let doc = w.session.as_ref().unwrap().doc(102).unwrap();
+    let doc = w.doc.session.as_ref().unwrap().doc(102).unwrap();
     let tags: Vec<String> = w.sel().iter().filter(|i| doc.objects[**i].raw_kind() == "sKen").filter_map(|i| doc.objects[*i].text()).collect();
     assert_eq!(tags, vec!["-102M2".to_string()]);
     assert_ne!(bytes(&mut w, 102), b0);
@@ -265,14 +265,14 @@ fn swap_reports_problems_without_changing_anything() {
     assert!(!insert::swap(&mut w, None).ok);
     assert!(!insert::swap(&mut w, Some("GIBTSNICHT")).ok);
     // andere Gruppe (Schütz statt Motor): abgelehnt, Zustand und Rückgängig unverändert
-    let contactor = w.book.search("schütz -11", false, 3).first().expect("Schütz").id.clone();
+    let contactor = w.doc.book.search("schütz -11", false, 3).first().expect("Schütz").id.clone();
     let can_undo_before = w.flags().can_undo;
     let r = insert::swap(&mut w, Some(&contactor));
     assert!(!r.ok, "{}", r.message);
     assert_eq!(bytes(&mut w, 102), b0);
     assert_eq!(w.flags().can_undo, can_undo_before);
     // mehrere Geräte gewählt
-    let doc = w.session.as_ref().unwrap().doc(102).unwrap();
+    let doc = w.doc.session.as_ref().unwrap().doc(102).unwrap();
     w.set_sel((0..doc.objects.len()).filter(|i| !doc.objects[*i].is_locked()).collect::<Vec<usize>>());
     assert!(!insert::swap(&mut w, Some(&contactor)).ok);
 }
@@ -308,9 +308,10 @@ fn kit_tool_previews_under_the_pointer_places_on_click_and_esc_ends_it() {
 fn a_net_leads_onward_only_to_a_later_sheet_with_that_net() {
     let _p = kxtest::Projekt::mehrzweckhalle("insert-last");
     let mut w = Workspace::open(_p.path());
-    let breaks = |w: &Workspace, page: i64| w.session.as_ref().unwrap().model(page).unwrap().devices.iter().filter(|d| d.class == kxmodel::Class::Break).count();
+    let breaks = |w: &Workspace, page: i64| w.doc.session.as_ref().unwrap().model(page).unwrap().devices.iter().filter(|d| d.class == kxmodel::Class::Break).count();
     let lone = |w: &mut Workspace, pages: &[i64]| -> Vec<String> {
-        w.session
+        w.doc
+            .session
             .as_mut()
             .unwrap()
             .check_connections()
@@ -337,7 +338,7 @@ fn a_net_leads_onward_only_to_a_later_sheet_with_that_net() {
     assert_eq!((breaks(&w, before), breaks(&w, last)), (4, 2), "das frühere Blatt nach beiden Seiten, das letzte nach links");
     assert_eq!(lone(&mut w, &[before, last]), Vec::<String>::new());
     // die Schienen des letzten enden rechts frei: das meldet die Verbindungsprüfung nicht
-    let found: Vec<String> = w.session.as_mut().unwrap().check_connections().unwrap().into_iter().filter(|f| f.page == last).map(|f| f.text).collect();
+    let found: Vec<String> = w.doc.session.as_mut().unwrap().check_connections().unwrap().into_iter().filter(|f| f.page == last).map(|f| f.text).collect();
     assert!(found.is_empty(), "{found:?}");
     // ein Rückgängig nimmt beides zurück, auch die nachträgliche Stelle auf dem früheren Blatt
     assert!(exec(&mut w, "edit.undo").ok);

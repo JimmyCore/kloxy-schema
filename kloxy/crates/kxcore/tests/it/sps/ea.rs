@@ -13,24 +13,24 @@ fn work_copy_a3(tag: &str) -> kxtest::Projekt {
 fn open_a3(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = work_copy_a3(tag);
     let w = Workspace::open(proj.path());
-    assert!(w.is_open(), "{:?}", w.error);
+    assert!(w.is_open(), "{:?}", w.doc.error);
     (w, proj)
 }
 
 fn all_bytes(w: &mut Workspace) -> Vec<Vec<u8>> {
-    let nums: Vec<i64> = w.session.as_ref().unwrap().page_list().iter().map(|p| p.0).collect();
+    let nums: Vec<i64> = w.doc.session.as_ref().unwrap().page_list().iter().map(|p| p.0).collect();
     nums.into_iter().map(|n| w.page_bytes(n).0).collect()
 }
 
 fn sidecar(w: &Workspace) -> PathBuf {
-    kxsdk::project::sidecar::sidecar_path(w.path.as_ref().unwrap())
+    kxsdk::project::sidecar::sidecar_path(w.doc.path.as_ref().unwrap())
 }
 
 /// Removes all lines at pin `pin` of device `tag` on sheet `page` (the channel is free afterwards).
 fn free_pin(w: &mut Workspace, page: i64, tag: &str, pin: &str) {
     let want = tag.trim_start_matches('-').to_lowercase();
     let (pt, wires) = {
-        let s = w.session.as_ref().unwrap();
+        let s = w.doc.session.as_ref().unwrap();
         let doc = s.doc(page).unwrap();
         let mut pt = None;
         for o in &doc.objects {
@@ -56,7 +56,7 @@ fn free_pin(w: &mut Workspace, page: i64, tag: &str, pin: &str) {
         (pt, wires)
     };
     assert!(!wires.is_empty(), "keine Leitung an {tag}:{pin} bei {pt:?}");
-    w.session.as_mut().unwrap().delete_objects_slots(page, &wires);
+    w.doc.session.as_mut().unwrap().delete_objects_slots(page, &wires);
     w.touch(page);
 }
 
@@ -71,7 +71,7 @@ fn module_patterns_are_kept_in_the_sidecar_without_an_undo_step() {
     let r = io::io_module(&mut w, Some("-K11"));
     assert!(r.ok && r.message.contains("-K11") && r.message.contains("Blatt 12"), "{}", r.message);
     assert!(r.message.contains("nur noch die eigenen"), "{}", r.message);
-    assert_eq!(w.kp.as_ref().unwrap().controllers, vec!["-K11".to_string()]);
+    assert_eq!(w.doc.kp.as_ref().unwrap().controllers, vec!["-K11".to_string()]);
     assert!(!w.io_rows().is_empty(), "die E/A-Liste kennt das neue Steuergerät sofort (Zwischenspeicher verworfen)");
     let on_disk = std::fs::read_to_string(sidecar(&w)).expect("Sidecar sofort gespeichert");
     assert!(on_disk.contains("-K11"));
@@ -79,14 +79,14 @@ fn module_patterns_are_kept_in_the_sidecar_without_an_undo_step() {
     // twice: nothing to do
     let r = io::io_module(&mut w, Some("name=-k11"));
     assert!(r.ok && r.message.contains("schon"), "{}", r.message);
-    assert_eq!(w.kp.as_ref().unwrap().controllers.len(), 1);
+    assert_eq!(w.doc.kp.as_ref().unwrap().controllers.len(), 1);
     // a second pattern without a hit: ok, but with a note
     let r = io::io_module(&mut w, Some("aktion=anlegen;name=-A9"));
     assert!(r.ok && r.message.contains("noch kein Gerät"), "{}", r.message);
     // change
     let r = io::io_module(&mut w, Some("aktion=aendern;name=-A9;neu=-K12"));
     assert!(r.ok, "{}", r.message);
-    assert_eq!(w.kp.as_ref().unwrap().controllers, vec!["-K11".to_string(), "-K12".to_string()]);
+    assert_eq!(w.doc.kp.as_ref().unwrap().controllers, vec!["-K11".to_string(), "-K12".to_string()]);
     let rows = w.io_rows().len();
     let r = io::io_module(&mut w, Some("aktion=aendern;name=-A9;neu=-K13"));
     assert!(!r.ok && r.message.contains("kein festgelegtes"), "{}", r.message);
@@ -107,8 +107,8 @@ fn module_patterns_are_kept_in_the_sidecar_without_an_undo_step() {
     assert!(!r.ok, "{}", r.message);
     assert!(!w.flags().can_undo);
     // a project opened again reads the patterns again (empty now)
-    let again = Workspace::open(w.path.as_ref().unwrap());
-    assert!(again.kp.as_ref().map(|k| k.controllers.is_empty()).unwrap_or(false));
+    let again = Workspace::open(w.doc.path.as_ref().unwrap());
+    assert!(again.doc.kp.as_ref().map(|k| k.controllers.is_empty()).unwrap_or(false));
 }
 
 #[test]
@@ -185,7 +185,7 @@ fn assign_to_a_device_on_another_sheet_draws_nothing() {
     free_pin(&mut w, 12, "-K2", "A1");
     // a device only on another sheet (a device can have symbols on several sheets)
     let (tag, page) = {
-        let s = w.session.as_mut().unwrap();
+        let s = w.doc.session.as_mut().unwrap();
         let pot = s.potentials().unwrap();
         let mut syms: Vec<kxmodel::PlacementId> = pot.sym_pins.keys().copied().collect();
         syms.sort();
@@ -227,19 +227,19 @@ fn sheets_write_the_io_list_and_replace_it_on_rerun() {
     assert!(pages_now.len() > n_pages, "neues Listenblatt");
     let first_new = pages_now.iter().map(|p| p.num).max().unwrap();
     assert!(r.changed.contains(&first_new));
-    let listed = w.kp.as_ref().unwrap().table_pages.get("io").cloned().unwrap();
+    let listed = w.doc.kp.as_ref().unwrap().table_pages.get("io").cloned().unwrap();
     assert!(listed.contains(&first_new));
     let on_disk = std::fs::read_to_string(sidecar(&w)).unwrap();
     assert!(on_disk.contains("table_pages") && on_disk.contains("\"io\""), "Blattnummern in der Projektdatei");
     // the new sheet carries the header and rows of the I/O list
-    let texts: Vec<String> = w.session.as_ref().unwrap().doc(listed[0]).unwrap().objects.iter().filter_map(|o| o.text()).collect();
+    let texts: Vec<String> = w.doc.session.as_ref().unwrap().doc(listed[0]).unwrap().objects.iter().filter_map(|o| o.text()).collect();
     assert!(texts.iter().any(|t| t == "Datenpunkt"), "{texts:?}");
     assert!(texts.iter().any(|t| t.contains("-K11")), "Steuergerät in der Kanalspalte");
     // again: replaced, no further sheets
     let r2 = io::io_sheets(&mut w, None);
     assert!(r2.ok, "{}", r2.message);
     assert_eq!(w.info().pages.len(), pages_now.len());
-    assert_eq!(w.kp.as_ref().unwrap().table_pages.get("io"), Some(&listed));
+    assert_eq!(w.doc.kp.as_ref().unwrap().table_pages.get("io"), Some(&listed));
     // two steps back: as at the start
     assert!(w.undo() && w.undo());
     assert_eq!(before, all_bytes(&mut w));
@@ -264,7 +264,7 @@ fn excel_export_writes_a_csv_next_to_the_project() {
     assert!(io::io_module(&mut w, Some("-K11")).ok);
     let r = io::io_excel(&mut w, None);
     assert!(r.ok && r.message.contains("Zeilen"), "{}", r.message);
-    let dir = w.path.as_ref().unwrap().parent().unwrap().to_path_buf();
+    let dir = w.doc.path.as_ref().unwrap().parent().unwrap().to_path_buf();
     let f = dir.join("Schema_A3_E-A-Liste.csv");
     let s = std::fs::read_to_string(&f).expect("Datei neben dem Schema");
     assert!(s.starts_with('\u{feff}') && s.contains("Datenpunkt") && s.contains("\r\n") && s.contains(';'));

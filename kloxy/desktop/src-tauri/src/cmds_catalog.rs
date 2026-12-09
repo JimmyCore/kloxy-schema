@@ -101,7 +101,7 @@ pub async fn sym_devices(core: State<'_, CoreHandle>, id: String) -> Result<Vec<
 /// Rollen, für die das Symbol eine eigene Fassung des heutigen Symbols ist.
 #[tauri::command]
 pub async fn sym_role_offers(core: State<'_, CoreHandle>, id: String) -> Result<Vec<RoleUse>, String> {
-    core.call(move |c| c.book.role_offers(&id)).await
+    core.call(move |c| c.doc.book.role_offers(&id)).await
 }
 
 /// Das Symbol für diese Rollen in den Firmenstandard eintragen.

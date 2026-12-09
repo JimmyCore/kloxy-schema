@@ -68,7 +68,7 @@ pub(crate) fn ken_for_tag(s: &kxewf::session::Session, input: &str) -> Result<kx
 /// `pr.link`: link a principle symbol with an electrical device or remove the link (see the module head).
 fn link(w: &mut Workspace, args: &[(String, String)]) -> CommandOut {
     let Some((page, sym)) = selected_symbol(w) else { return out(w, false, "Kein Prinzip-Symbol gewählt.", vec![]) };
-    if !w.session.as_ref().map(|s| s.is_principle_sheet(page)).unwrap_or(false) {
+    if !w.doc.session.as_ref().map(|s| s.is_principle_sheet(page)).unwrap_or(false) {
         return out(w, false, "Das Symbol steht nicht auf einem Prinzip-Blatt.", vec![]);
     }
     let remove = get(args, &["aktion", "action"]).map(|a| a.eq_ignore_ascii_case("entfernen")).unwrap_or(false);
@@ -76,7 +76,7 @@ fn link(w: &mut Workspace, args: &[(String, String)]) -> CommandOut {
         None
     } else {
         let tag = get(args, &["bmk", "tag", "geraet"]).unwrap_or("").to_string();
-        match w.session.as_ref().map(|s| ken_for_tag(s, &tag)) {
+        match w.doc.session.as_ref().map(|s| ken_for_tag(s, &tag)) {
             Some(Ok(k)) => Some(k),
             Some(Err(e)) => return out(w, false, e, vec![]),
             None => return out(w, false, "Kein Schema geöffnet.", vec![]),
@@ -192,15 +192,15 @@ fn assign(w: &mut Workspace, args: &[(String, String)]) -> CommandOut {
             return out(w, false, "Keine AKS angegeben.", vec![]);
         }
         let page = w.view.sel_page();
-        let at = w.session.as_ref().and_then(|s| s.model(page)).and_then(|m| w.sel_ids().into_iter().find(|i| m.field_of(*i) == Some(&kxmodel::Field::Text(1))));
+        let at = w.doc.session.as_ref().and_then(|s| s.model(page)).and_then(|m| w.sel_ids().into_iter().find(|i| m.field_of(*i) == Some(&kxmodel::Field::Text(1))));
         let Some(idx) = at else { return out(w, false, "Dieses Symbol hat kein Textfeld für die AKS (Text 1).", vec![]) };
         w.checkpoint();
-        w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").set_object_text(page, idx, &aks);
+        w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").set_object_text(page, idx, &aks);
         w.touch(page);
         return out(w, true, format!("AKS {aks} eingetragen."), vec![page]);
     }
     let Some((page, sym)) = selected_symbol(w) else { return out(w, false, "Kein Prinzip-Symbol gewählt.", vec![]) };
-    if !w.session.as_ref().map(|s| s.is_principle_sheet(page)).unwrap_or(false) {
+    if !w.doc.session.as_ref().map(|s| s.is_principle_sheet(page)).unwrap_or(false) {
         return out(w, false, "Das Symbol steht nicht auf einem Prinzip-Blatt.", vec![]);
     }
     let remove = get(args, &["aktion", "action"]).map(|a| a.eq_ignore_ascii_case("entfernen")).unwrap_or(false);
@@ -212,7 +212,7 @@ fn assign(w: &mut Workspace, args: &[(String, String)]) -> CommandOut {
             return out(w, false, format!("„{aks}“ lässt sich nicht als AKS lesen (z. B. H12.PU001)."), vec![]);
         }
     }
-    if let Some(master) = w.session.as_ref().and_then(|s| s.devices().placement(sym)?.master) {
+    if let Some(master) = w.doc.session.as_ref().and_then(|s| s.devices().placement(sym)?.master) {
         if remove {
             return out(w, false, "Das Symbol ist mit dem Gerät verknüpft: „Verknüpfung lösen“ entfernt Kennzeichen und AKS.", vec![]);
         }
@@ -264,7 +264,7 @@ fn set_medium(w: &mut Workspace, args: &[(String, String)]) -> CommandOut {
     let page = w.view.sel_page();
     // the selected wires with their run (a pipe consists of several pieces)
     let lines: Vec<kxmodel::ElementId> = {
-        let Some(s) = w.session.as_ref() else { return out(w, false, "Kein Schema geöffnet.", vec![]) };
+        let Some(s) = w.doc.session.as_ref() else { return out(w, false, "Kein Schema geöffnet.", vec![]) };
         let Some(d) = s.model(page) else { return out(w, false, "Kein Blatt gewählt.", vec![]) };
         let mut v: Vec<kxmodel::ElementId> = Vec::new();
         for i in w.sel_ids() {
@@ -284,7 +284,7 @@ fn set_medium(w: &mut Workspace, args: &[(String, String)]) -> CommandOut {
         return out(w, false, "Keine Leitung gewählt.", vec![]);
     }
     w.checkpoint();
-    let s = w.session.as_mut().expect("Schema offen: weiter oben in dieser Funktion geprüft");
+    let s = w.doc.session.as_mut().expect("Schema offen: weiter oben in dieser Funktion geprüft");
     for i in &lines {
         s.set_obj_style(page, *i, Attr::Lsize, style.get(Attr::Lsize).unwrap_or("1"));
         s.set_obj_style(page, *i, Attr::Lcolor, style.get(Attr::Lcolor).unwrap_or("0"));
@@ -302,13 +302,13 @@ fn decor(w: &mut Workspace, args: &[(String, String)], arrow: bool) -> CommandOu
     let (Some(o), Some(x), Some(y)) = (obj, num("x"), num("y")) else { return out(w, false, "Leitung und Stelle angeben (obj=…;x=…;y=…).", vec![]) };
     let along = get(args, &["weg"]).map(|v| v.trim() != "0").unwrap_or(true);
     let table = MediaTable::load(&crate::base::settings::media_dir());
-    let found = w.session.as_ref().and_then(|s| Some((s.doc(page)?.obj(o)?, s.model(page)?))).and_then(|(ob, m)| {
+    let found = w.doc.session.as_ref().and_then(|s| Some((s.doc(page)?.obj(o)?, s.model(page)?))).and_then(|(ob, m)| {
         let (a, b) = m.line_ends(o)?;
         Some((a, b, table.medium_of(&ob.style).cloned()?))
     });
     let Some((a, b, medium)) = found else { return out(w, false, "Diese Leitung hat kein Medium (erst „Als Medium zeichnen“).", vec![]) };
     w.checkpoint();
-    let s = w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
+    let s = w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
     let new = if arrow { arrows::place_arrow(s, page, &medium, a, b, [x, y], along) } else { arrows::place_label(s, page, &medium, a, b, [x, y]) };
     if new.is_none() {
         w.drop_checkpoint();

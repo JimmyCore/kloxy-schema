@@ -12,7 +12,7 @@ fn work_copy(tag: &str) -> kxtest::Projekt {
 fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = work_copy(tag);
     let w = Workspace::open(proj.path());
-    assert!(w.is_open(), "{:?}", w.error);
+    assert!(w.is_open(), "{:?}", w.doc.error);
     (w, proj)
 }
 
@@ -25,12 +25,12 @@ fn work_copy_a3(tag: &str) -> kxtest::Projekt {
 fn open_a3(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = work_copy_a3(tag);
     let w = Workspace::open(proj.path());
-    assert!(w.is_open(), "{:?}", w.error);
+    assert!(w.is_open(), "{:?}", w.doc.error);
     (w, proj)
 }
 
 fn all_bytes(w: &mut Workspace) -> Vec<Vec<u8>> {
-    let nums: Vec<i64> = w.session.as_ref().unwrap().page_list().iter().map(|p| p.0).collect();
+    let nums: Vec<i64> = w.doc.session.as_ref().unwrap().page_list().iter().map(|p| p.0).collect();
     nums.into_iter().map(|n| w.page_bytes(n).0).collect()
 }
 
@@ -85,7 +85,7 @@ fn designations_apply_rejects_unknown_profile_and_open_proposal() {
     assert!(!r.ok);
     // ein offener KI-Vorschlag sperrt das Umstellen
     let id = w.ai_session_for(1).expect("Zeichner-Sitzung");
-    let sym = w.book.search("schütz -11", false, 3).first().unwrap().id.clone();
+    let sym = w.doc.book.search("schütz -11", false, 3).first().unwrap().id.clone();
     w.ai.sessions[0].ctx_page = 12;
     w.ai_tool(id, "place_symbol", &serde_json::json!({"symbol_id": sym, "x": 300, "y": 400})).unwrap();
     assert!(w.proposal_open());
@@ -109,7 +109,7 @@ fn channel_texts_check_runs_and_fixes_in_one_step_only_when_the_schema_is_unchan
     let (mut w, _p) = open("chan");
     let f = w.chan_check().expect("Prüfung");
     println!("Kanaltexte: {} Befunde, Hinweis „{}“", f.items.len(), f.note);
-    assert_eq!(f.gen, w.gen);
+    assert_eq!(f.gen, w.doc.gen);
     for (i, x) in f.items.iter().enumerate() {
         assert_eq!(x.idx, i);
         assert!(x.page > 0 && !x.rule.is_empty() && !x.text.is_empty());
@@ -189,7 +189,7 @@ fn revision_marks_follow_edits_and_survive_compare() {
     let m0 = w.rev_marks(None);
     assert!(m0.marks.iter().all(|m| m.manual), "noch nichts geändert: nur der Handeintrag: {:?}", m0.marks);
     // ein Text mehr auf Blatt 12: die Marken zeigen ihn als neu, mit Rahmen
-    w.session.as_mut().unwrap().add_text(page, [400.0, 300.0], "Neu hier", 12.0).expect("Text");
+    w.doc.session.as_mut().unwrap().add_text(page, [400.0, 300.0], "Neu hier", 12.0).expect("Text");
     w.touch(page);
     let m1 = w.rev_marks(None);
     let new = m1.marks.iter().find(|m| m.kind == "neu" && m.page == page).expect("Marke für den neuen Text");
@@ -220,7 +220,7 @@ fn revision_compare_renders_the_old_page_and_lists_the_changes() {
     assert!(c.changes.is_empty(), "{:?}", c.changes);
     // ein Text mehr auf dem Blatt: der Vergleich sieht ihn
     w.set_view_page(page);
-    w.session.as_mut().unwrap().add_text(page, [400.0, 300.0], "Neu hier", 12.0).expect("Text");
+    w.doc.session.as_mut().unwrap().add_text(page, [400.0, 300.0], "Neu hier", 12.0).expect("Text");
     w.touch(page);
     let c = w.rev_compare("r001", page).expect("Vergleich");
     assert!(c.changes.iter().any(|x| x.kind == "neu"), "{:?}", c.changes);

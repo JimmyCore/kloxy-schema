@@ -20,7 +20,7 @@ impl Workspace {
     /// Anschlusspunkte des Blatts mit der Angabe, ob schon etwas daran hängt.
     pub fn pin_marks(&self, page: i64) -> Vec<(P, bool)> {
         let mut v = Vec::new();
-        let Some(s) = self.session.as_ref() else { return v };
+        let Some(s) = self.doc.session.as_ref() else { return v };
         if let Some(doc) = s.doc(page) {
             let g = kxewf::session::nets::page_graph(doc);
             for net in &g.nets {
@@ -44,7 +44,7 @@ impl Workspace {
     }
 
     fn grid_size(&self, page: i64) -> f64 {
-        let g = self.session.as_ref().and_then(|s| s.doc(page)).map(|d| d.header().grid).unwrap_or(0.0);
+        let g = self.doc.session.as_ref().and_then(|s| s.doc(page)).map(|d| d.header().grid).unwrap_or(0.0);
         if g > 0.0 {
             g
         } else {
@@ -62,7 +62,7 @@ pub fn transform(w: &mut Workspace, op: Transform, what: &str) -> CommandOut {
     }
     let sel = w.sel_ids();
     w.checkpoint();
-    let s = w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
+    let s = w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
     let symbols = s.symbol_objects(page, &sel);
     let rest: Vec<kxmodel::ElementId> = sel.iter().copied().filter(|i| !symbols.contains(i)).collect();
     let n = s.rotate_symbols(page, &sel, op);
@@ -84,7 +84,7 @@ pub fn order(w: &mut Workspace, front: bool) -> CommandOut {
     let sel = w.sel_ids();
     w.checkpoint();
     // die Kennungen bleiben, nur die Plätze in der Zeichenreihenfolge ändern: die Auswahl gilt weiter
-    w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").reorder(page, &sel, front);
+    w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").reorder(page, &sel, front);
     w.touch(page);
     ok(w, if front { "Nach vorne gebracht." } else { "Nach hinten gestellt." }, page)
 }
@@ -95,14 +95,14 @@ pub fn connect(w: &mut Workspace) -> CommandOut {
     let marks = w.pin_marks(page);
     let sel: BTreeSet<kxmodel::ElementId> = w.sel_ids().into_iter().collect();
     let connected = |p: P| marks.iter().any(|(pt, c)| same(*pt, p) && *c);
-    let units = w.session.as_ref().map(|s| connect_units(s, page, &sel, &connected)).unwrap_or_default();
+    let units = w.doc.session.as_ref().map(|s| connect_units(s, page, &sel, &connected)).unwrap_or_default();
     let pairs = match plan_connections(&units) {
         Ok(p) => p,
         // keine passende Auswahl für ein direktes Verbinden: Vorschläge zeigen (für die gewählten Geräte, sonst das ganze Blatt);
         // Enter zieht sie, Esc verwirft
         Err(issue) => {
             let (n, wo) = if w.view.selection().is_empty() {
-                let page = if w.session.as_ref().and_then(|s| s.doc(w.view.page())).is_some() { w.view.page() } else { page };
+                let page = if w.doc.session.as_ref().and_then(|s| s.doc(w.view.page())).is_some() { w.view.page() } else { page };
                 (w.propose_page(page), "auf dem Blatt")
             } else {
                 w.propose_autoconnect(page);
@@ -124,13 +124,13 @@ pub fn connect(w: &mut Workspace) -> CommandOut {
     let grid = w.grid_size(page);
     let obstacles = if mode == LineMode::Auto {
         let items = w.page_items(page);
-        w.session.as_ref().and_then(|s| s.model(page)).map(|m| kxsdk::geom::device_frames(&m, &items)).unwrap_or_default()
+        w.doc.session.as_ref().and_then(|s| s.model(page)).map(|m| kxsdk::geom::device_frames(&m, &items)).unwrap_or_default()
     } else {
         vec![]
     };
     let paths: Vec<Vec<P>> = pairs.iter().map(|(a, b)| connect_path(mode, grid, *a, *b, &obstacles)).collect();
     w.checkpoint();
-    let s = w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
+    let s = w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
     let mut new = Vec::new();
     for path in &paths {
         for seg in path.windows(2) {
@@ -152,12 +152,13 @@ pub fn tidy_wires(w: &mut Workspace) -> CommandOut {
     let page = w.view.sel_page();
     let locked = w.locked_set(page);
     let mut lines: Vec<kxmodel::ElementId> = {
-        let m = w.session.as_ref().and_then(|s| s.model(page));
+        let m = w.doc.session.as_ref().and_then(|s| s.model(page));
         m.map(|m| w.sel_ids().into_iter().filter(|i| m.is_line(*i)).collect()).unwrap_or_default()
     };
     // gesperrte Leitungen bleiben, wie sie sind; ohne Auswahl gelten nur die echten Leitungen des Blatts
     if lines.is_empty() && !locked.is_empty() {
         lines = w
+            .doc
             .session
             .as_ref()
             .and_then(|s| s.doc(page))
@@ -168,7 +169,7 @@ pub fn tidy_wires(w: &mut Workspace) -> CommandOut {
     let scope = if lines.is_empty() && locked.is_empty() { None } else { Some(lines.as_slice()) };
     let tol = (w.grid_size(page) * 0.8).max(4.0);
     w.checkpoint();
-    let r = w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").tidy_wires(page, scope, tol);
+    let r = w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").tidy_wires(page, scope, tol);
     if r.total() == 0 {
         w.drop_checkpoint();
         return no(w, "Leitungen ordnen: alles schon sauber.");
@@ -195,7 +196,7 @@ pub fn tidy_wires(w: &mut Workspace) -> CommandOut {
 pub fn arrange_devices(w: &mut Workspace) -> CommandOut {
     let page = w.view.sel_page();
     let sel: BTreeSet<kxmodel::ElementId> = w.sel_ids().into_iter().collect();
-    let Some(plan) = w.session.as_ref().and_then(|s| s.doc(page)).and_then(|d| plan_arrange_devices(d, &sel)) else {
+    let Some(plan) = w.doc.session.as_ref().and_then(|s| s.doc(page)).and_then(|d| plan_arrange_devices(d, &sel)) else {
         return no(w, "Geräte ordnen: keine Geräte auf dem Blatt.");
     };
     let (mut moves, from_sel) = (plan.moves, plan.from_selection);
@@ -208,7 +209,7 @@ pub fn arrange_devices(w: &mut Workspace) -> CommandOut {
     w.checkpoint();
     let n = moves.len();
     // die Kennungen der Geräte bleiben, auch wenn davor Leitungen neu gelegt werden
-    let s = w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
+    let s = w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
     for (dev, d) in &moves {
         let Some(ids) = s.model(page).and_then(|m| m.device_of(*dev).map(|x| x.members.clone())) else { continue };
         s.move_with_wires(page, &ids, *d, &crate::draw::tools::follow_route, true);

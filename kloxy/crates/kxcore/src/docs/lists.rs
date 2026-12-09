@@ -35,24 +35,24 @@ pub struct SheetOut {
 impl Workspace {
     /// All list sheets of the schema and whether their rows suffice.
     pub fn list_overview(&self) -> ListOverview {
-        match self.session.as_ref() {
-            Some(s) => li::overview(s, self.kp.as_ref()),
+        match self.doc.session.as_ref() {
+            Some(s) => li::overview(s, self.doc.kp.as_ref()),
             None => ListOverview { sheets: vec![], stats: vec![] },
         }
     }
 
     /// Data of a list: `geraete`, `stueck`, `klemmen`, `kabel`, `anlagen`, `eingabe` (I/O list), `bauteile`.
     pub fn list_data(&mut self, kind: &str) -> Result<ListData, String> {
-        if kind_by_id(kind).is_some_and(|k| k.id == "eingabe") && self.session.as_ref().is_some_and(|s| s.project().is_some()) {
+        if kind_by_id(kind).is_some_and(|k| k.id == "eingabe") && self.doc.session.as_ref().is_some_and(|s| s.project().is_some()) {
             // the I/O list of this state is cached
             let points: Vec<IoEntry> = self.io_rows().iter().map(io_entry).collect();
-            return Ok(li::io_data(self.kp.as_ref(), &points));
+            return Ok(li::io_data(self.doc.kp.as_ref(), &points));
         }
-        let Some(s) = self.session.as_mut() else {
+        let Some(s) = self.doc.session.as_mut() else {
             kind_by_id(kind).ok_or_else(|| format!("Listenart „{kind}“ gibt es nicht."))?;
             return Err(li::NOT_A_PROJECT.into());
         };
-        li::data(s, self.kp.as_ref(), kind, &default_paths())
+        li::data(s, self.doc.kp.as_ref(), kind, &default_paths())
     }
 
     /// A list or evaluation as a table (tab «Listen», CSV, Excel): the kinds of lists, and the evaluations without a list
@@ -76,7 +76,7 @@ impl Workspace {
         match k.id {
             "geraete" => {
                 let d = self.list_data("geraete")?;
-                Ok(li::device_spec(&d, self.kp.as_ref()))
+                Ok(li::device_spec(&d, self.doc.kp.as_ref()))
             }
             "eingabe" => li::io_spec(self.list_data("eingabe")?),
             "bauteile" => self.parts_table_spec(&ArtSources::default()),
@@ -88,19 +88,19 @@ impl Workspace {
     /// removed, new ones added after the last sheet. `key`: `devices`, `io`, `parts`.
     /// One undo step; the sheet numbers go into the sidecar.
     pub fn list_write_table(&mut self, key: &str, spec: &TableSpec) -> Result<TableOut, String> {
-        if self.session.as_ref().map(|s| s.project().is_none()).unwrap_or(true) {
+        if self.doc.session.as_ref().map(|s| s.project().is_none()).unwrap_or(true) {
             return Err("Listenblätter gibt es nur in Projekten (.ewf).".into());
         }
         if self.proposal_open() {
             return Err("Erst den Vorschlag der KI übernehmen oder verwerfen.".into());
         }
         let form = self.default_form().ok_or("Kein Formular gefunden (Ordner „Formulare“ neben den Symbolen).")?;
-        let existing = self.kp.as_ref().and_then(|k| k.table_pages.get(key).cloned()).unwrap_or_default();
+        let existing = self.doc.kp.as_ref().and_then(|k| k.table_pages.get(key).cloned()).unwrap_or_default();
         let first = self.next_page_num();
         // without a plant model one is made from the defaults now, BEFORE the step records its state: otherwise the step
         // would record empty sheet kinds/plants/tag profiles, and undo would empty the new model's defaults
-        let kp_was_none = self.kp.is_none();
-        let sidecar_file = self.path.as_ref().map(|p| kxsdk::project::sidecar::sidecar_path(p));
+        let kp_was_none = self.doc.kp.is_none();
+        let sidecar_file = self.doc.path.as_ref().map(|p| kxsdk::project::sidecar::sidecar_path(p));
         let sidecar_existed = sidecar_file.as_ref().map(|p| p.exists()).unwrap_or(false);
         if kp_was_none {
             crate::docs::projdata::ensure_kp(self);
@@ -108,10 +108,10 @@ impl Workspace {
         self.checkpoint();
         // the sheet numbers of the list sheets (`table_pages`) belong to the step
         self.mark_side();
-        match self.session.as_mut().expect("project open: checked above").write_table_pages(first, &existing, spec, &form) {
+        match self.doc.session.as_mut().expect("project open: checked above").write_table_pages(first, &existing, spec, &form) {
             Ok(pages) => {
                 self.touch_all();
-                if let Some(kp) = self.kp.as_mut() {
+                if let Some(kp) = self.doc.kp.as_mut() {
                     kp.table_pages.insert(key.to_string(), pages.clone());
                 }
                 // the sheets are written: if only the project file fails, that is a warning, not a failure
@@ -128,7 +128,7 @@ impl Workspace {
                 self.rollback();
                 // remove the plant model made only for this attempt (with the file the rollback wrote)
                 if kp_was_none {
-                    self.kp = None;
+                    self.doc.kp = None;
                     if !sidecar_existed {
                         if let Some(p) = &sidecar_file {
                             let _ = std::fs::remove_file(p);
@@ -149,7 +149,7 @@ impl Workspace {
 
     /// Possible templates for a list sheet of the family (see `kxdocs::lists::templates`).
     pub fn list_templates(&self, family: &str) -> Vec<PathBuf> {
-        li::templates(self.path.as_deref(), &crate::docs::projdata::company_dir(), family)
+        li::templates(self.doc.path.as_deref(), &crate::docs::projdata::company_dir(), family)
     }
 
     /// Adds a list sheet of a kind (`inhalt`, `stueck`, `klemmen`, `kabel`): the page with the list object comes from a
@@ -164,7 +164,7 @@ impl Workspace {
                 _ => format!("„{}“ ist kein Listenobjekt; Tabellenblätter schreibt list_write.", k.title),
             });
         }
-        if self.session.as_ref().map(|s| s.project().is_none()).unwrap_or(true) {
+        if self.doc.session.as_ref().map(|s| s.project().is_none()).unwrap_or(true) {
             return Err("Listenblätter gibt es nur in Projekten (.ewf).".into());
         }
         if self.project_work_waits() {
@@ -188,7 +188,7 @@ impl Workspace {
         let num = num.unwrap_or_else(|| self.next_page_num());
         let title = title.map(str::trim).filter(|t| !t.is_empty()).map(str::to_string).unwrap_or(tpl_title);
         self.checkpoint();
-        let s = self.session.as_mut().expect("project open: checked above");
+        let s = self.doc.session.as_mut().expect("project open: checked above");
         match li::add_sheet(s, k.family, num, &title, &src, taken) {
             Ok(()) => {
                 self.touch_all();
@@ -206,14 +206,14 @@ impl Workspace {
     /// Rebuilds the rows of all list objects (bill of materials, terminal plan, cable list follow the project) and tells
     /// whether the rows suffice. If nothing changes, no undo step stays.
     pub fn list_rebuild(&mut self) -> Result<(usize, ListOverview), String> {
-        if self.session.as_ref().map(|s| s.project().is_none()).unwrap_or(true) {
+        if self.doc.session.as_ref().map(|s| s.project().is_none()).unwrap_or(true) {
             return Err("Listen gibt es nur in Projekten (.ewf).".into());
         }
         if self.proposal_open() {
             return Err("Erst den Vorschlag der KI übernehmen oder verwerfen.".into());
         }
         self.checkpoint();
-        match self.session.as_mut().expect("project open: checked above").refresh_lists() {
+        match self.doc.session.as_mut().expect("project open: checked above").refresh_lists() {
             Ok(0) => {
                 self.drop_checkpoint();
                 Ok((0, self.list_overview()))
@@ -248,7 +248,7 @@ fn io_entry(r: &kxplant::lists::IoRow) -> IoEntry {
 /// `kabel`; with `blatt=<no>;titel=<text>;vorlage=<project>`); `schreiben=<kind>` (table sheet `geraete` or
 /// `eingabe`); `csv=<kind>;ziel=<file>` (list as CSV).
 pub fn lists(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
-    if w.session.is_none() {
+    if w.doc.session.is_none() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
     let args = parse_args(arg);

@@ -20,7 +20,7 @@ pub(super) fn tag_rule(w: &mut Workspace, arg: &str) -> CommandOut {
         "nummer" | "fortlaufend" | "" => "",
         other => return failed(w, format!("Regel „{other}“ unbekannt: pfad oder nummer.")),
     };
-    if w.session.as_ref().and_then(|s| s.project()).is_none() {
+    if w.doc.session.as_ref().and_then(|s| s.project()).is_none() {
         return failed(w, "Das braucht ein Projekt mit Blättern.");
     }
     if !crate::plant::io::ensure_kp(w) {
@@ -31,13 +31,13 @@ pub(super) fn tag_rule(w: &mut Workspace, arg: &str) -> CommandOut {
     }
     w.checkpoint();
     w.mark_side();
-    if let Some(k) = w.kp.as_mut() {
+    if let Some(k) = w.doc.kp.as_mut() {
         k.tag_rule = want.to_string();
     }
     // in the header as EWF has it: bks (page first, 101M2) or kbs (M1012); off = consecutive
     let mode = if want.is_empty() {
         "knn"
-    } else if w.kp.as_ref().is_some_and(|k| k.tag_pattern.trim().starts_with("{bk}")) {
+    } else if w.doc.kp.as_ref().is_some_and(|k| k.tag_pattern.trim().starts_with("{bk}")) {
         "kbs"
     } else {
         "bks"
@@ -75,18 +75,18 @@ fn tag_pattern(w: &mut Workspace, pattern: &str) -> CommandOut {
             return failed(w, e);
         }
     }
-    if w.session.as_ref().and_then(|s| s.project()).is_none() {
+    if w.doc.session.as_ref().and_then(|s| s.project()).is_none() {
         return failed(w, "Das braucht ein Projekt mit Blättern.");
     }
     if !crate::plant::io::ensure_kp(w) {
         return failed(w, "Kein Schema geöffnet.");
     }
-    if w.kp.as_ref().is_some_and(|k| k.tag_pattern == value) {
+    if w.doc.kp.as_ref().is_some_and(|k| k.tag_pattern == value) {
         return done(w, format!("Muster ist schon {}.", w.tag_pattern()), vec![]);
     }
     w.checkpoint();
     w.mark_side();
-    if let Some(k) = w.kp.as_mut() {
+    if let Some(k) = w.doc.kp.as_mut() {
         k.tag_pattern = value.to_string();
     }
     if w.tag_rule_on() {
@@ -107,7 +107,7 @@ fn tag_pattern(w: &mut Workspace, pattern: &str) -> CommandOut {
 
 /// Sets the numbering kind in the header `bmk` (first part; additions like `_pre_upr` stay). `false`: nothing changed.
 pub(crate) fn set_tag_mode_header(w: &mut Workspace, mode: &str) -> bool {
-    let Some(p) = w.session.as_mut().and_then(|s| s.project_mut()) else { return false };
+    let Some(p) = w.doc.session.as_mut().and_then(|s| s.project_mut()) else { return false };
     let cur = p.header("bmk").unwrap_or_else(|| "knn_pre_upr".into());
     let mut parts: Vec<&str> = cur.trim().split('_').collect();
     if parts.first() == Some(&mode) {
@@ -138,19 +138,19 @@ fn tag_option(w: &mut Workspace, key: &str, val: &str) -> CommandOut {
         ("kabel", "fortlaufend" | "nummer") => (2, true),
         _ => return failed(w, format!("„{key}={val}“ unbekannt: index=stabil|neu, leisten=ganz|aufteilen, kabel=pfad|fortlaufend.")),
     };
-    if w.session.as_ref().and_then(|s| s.project()).is_none() {
+    if w.doc.session.as_ref().and_then(|s| s.project()).is_none() {
         return failed(w, "Das braucht ein Projekt mit Blättern.");
     }
     if !crate::plant::io::ensure_kp(w) {
         return failed(w, "Kein Schema geöffnet.");
     }
-    let cur = w.kp.as_ref().map(|k| [k.tag_reorder, k.tag_split_strips, k.tag_cables_serial][field as usize]).unwrap_or(false);
+    let cur = w.doc.kp.as_ref().map(|k| [k.tag_reorder, k.tag_split_strips, k.tag_cables_serial][field as usize]).unwrap_or(false);
     if cur == on {
         return done(w, "Kennzeichnung: schon so eingestellt.", vec![]);
     }
     w.checkpoint();
     w.mark_side();
-    if let Some(k) = w.kp.as_mut() {
+    if let Some(k) = w.doc.kp.as_mut() {
         match field {
             0 => k.tag_reorder = on,
             1 => k.tag_split_strips = on,
@@ -187,13 +187,13 @@ pub(super) fn set_tag(w: &mut Workspace, tag: &str) -> CommandOut {
     let Some((page, _, _, k, _)) = selected_device(w) else { return failed(w, "Kein Gerät gewählt.") };
     // with the path rule: a tag set by hand stays (fixed); "auto" gives it back to the rule
     if w.tag_rule_on() {
-        let sym = w.session.as_ref().and_then(|s| s.model(page)).and_then(|m| m.device_of(k).and_then(|d| d.placement));
-        let ken = sym.and_then(|s| kxsdk::principle::xrefs::ken_of_sym(w.session.as_ref()?, s));
+        let sym = w.doc.session.as_ref().and_then(|s| s.model(page)).and_then(|m| m.device_of(k).and_then(|d| d.placement));
+        let ken = sym.and_then(|s| kxsdk::principle::xrefs::ken_of_sym(w.doc.session.as_ref()?, s));
         if tag.eq_ignore_ascii_case("auto") {
             let Some(ken) = ken else { return failed(w, "Das Gerät hat kein Kennzeichen.") };
             w.checkpoint();
             w.mark_side();
-            if let Some(kp) = w.kp.as_mut() {
+            if let Some(kp) = w.doc.kp.as_mut() {
                 kp.fixed_tags.retain(|x| *x != ken);
             }
             let _ = crate::plant::io::save_kp(w);
@@ -203,11 +203,11 @@ pub(super) fn set_tag(w: &mut Workspace, tag: &str) -> CommandOut {
         }
         w.checkpoint();
         w.mark_side();
-        let tagtxt = if tag.starts_with(['-', '=', '+']) { tag.clone() } else { w.session.as_ref().expect("schematic open").tag_text(&tag) };
-        w.session.as_mut().expect("schematic open").set_object_text(page, k, &tagtxt);
+        let tagtxt = if tag.starts_with(['-', '=', '+']) { tag.clone() } else { w.doc.session.as_ref().expect("schematic open").tag_text(&tag) };
+        w.doc.session.as_mut().expect("schematic open").set_object_text(page, k, &tagtxt);
         // the record after setting (the device may now belong to another tag)
-        let ken = sym.and_then(|s| kxsdk::principle::xrefs::ken_of_sym(w.session.as_ref()?, s)).or(ken);
-        if let (Some(ken), Some(kp)) = (ken, w.kp.as_mut()) {
+        let ken = sym.and_then(|s| kxsdk::principle::xrefs::ken_of_sym(w.doc.session.as_ref()?, s)).or(ken);
+        if let (Some(ken), Some(kp)) = (ken, w.doc.kp.as_mut()) {
             if !kp.fixed_tags.contains(&ken) {
                 kp.fixed_tags.push(ken);
             }
@@ -216,9 +216,9 @@ pub(super) fn set_tag(w: &mut Workspace, tag: &str) -> CommandOut {
         w.touch(page);
         return done(w, format!("Kennzeichen {tagtxt} (von Hand, bleibt fest; „auto“ gibt es der Pfadregel zurück)"), vec![page]);
     }
-    let tag = if tag.starts_with(['-', '=', '+']) { tag } else { w.session.as_ref().expect("schematic open: exec_arg checks is_open before every command").tag_text(&tag) };
+    let tag = if tag.starts_with(['-', '=', '+']) { tag } else { w.doc.session.as_ref().expect("schematic open: exec_arg checks is_open before every command").tag_text(&tag) };
     w.checkpoint();
-    w.session.as_mut().expect("schematic open: exec_arg checks is_open before every command").set_object_text(page, k, &tag);
+    w.doc.session.as_mut().expect("schematic open: exec_arg checks is_open before every command").set_object_text(page, k, &tag);
     w.touch(page);
     done(w, format!("Kennzeichen {tag}"), vec![page])
 }

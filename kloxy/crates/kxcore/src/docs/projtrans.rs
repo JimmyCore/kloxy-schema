@@ -28,7 +28,7 @@ impl Workspace {
     /// Replaces fixed texts (`Text`, `Text_lck`) with the table; `back` translates back with the reversed table.
     /// One undo step; without a hit none.
     pub fn translate_apply(&mut self, table: &Translation, back: bool) -> Result<TransResult, String> {
-        if self.session.is_none() {
+        if self.doc.session.is_none() {
             return Err("Kein Schema geöffnet.".into());
         }
         if self.proposal_open() {
@@ -36,7 +36,7 @@ impl Workspace {
         }
         let tr = if back { table.reversed() } else { table.clone() };
         self.checkpoint();
-        match self.session.as_mut().expect("Schema offen: weiter oben in dieser Funktion geprüft").translate_texts(&tr) {
+        match self.doc.session.as_mut().expect("Schema offen: weiter oben in dieser Funktion geprüft").translate_texts(&tr) {
             Ok((0, unknown)) => {
                 self.drop_checkpoint();
                 Ok(TransResult::new(0, unknown))
@@ -54,7 +54,7 @@ impl Workspace {
 
     /// Texts of the sheets the table does not know (to complete the table).
     pub fn translate_missing(&mut self, table: &Translation) -> Result<Vec<String>, String> {
-        let s = self.session.as_mut().ok_or("Kein Schema geöffnet.")?;
+        let s = self.doc.session.as_mut().ok_or("Kein Schema geöffnet.")?;
         s.untranslated_texts(table).map_err(|e| e.to_string())
     }
 
@@ -64,7 +64,7 @@ impl Workspace {
         let mut pages = Vec::new();
         for n in nums {
             let items = pd::translated_items(&self.page_items(n), table);
-            let Some(h) = self.session.as_ref().and_then(|s| s.doc(n)).map(|d| d.header()) else { continue };
+            let Some(h) = self.doc.session.as_ref().and_then(|s| s.doc(n)).map(|d| d.header()) else { continue };
             pages.push(kxewf::pdf::PdfPage { width: h.paper[2], height: h.paper[3], items });
         }
         std::fs::write(to, kxewf::pdf::to_pdf(&pages)).map_err(|e| format!("PDF konnte nicht geschrieben werden: {e}"))?;
@@ -78,7 +78,7 @@ impl Workspace {
 /// know; with `ziel=<file.csv>` as CSV for the translation) or `pdf` (`ziel=<file.pdf>`, the schema stays as it
 /// is). Device tags, articles and connections stay, only fixed texts are replaced.
 pub fn proj_translate(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
-    if w.session.is_none() {
+    if w.doc.session.is_none() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
     let args = parse_args(arg);

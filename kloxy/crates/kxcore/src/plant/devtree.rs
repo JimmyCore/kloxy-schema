@@ -116,7 +116,7 @@ fn union(a: Option<[f64; 4]>, b: [f64; 4]) -> Option<[f64; 4]> {
 impl Workspace {
     /// Gerätebaum des Projekts: Art › Kennzeichen › Symbole. Einzelblätter haben keinen.
     pub fn device_tree(&self) -> DevTree {
-        let Some(s) = self.session.as_ref().filter(|s| s.project().is_some()) else { return DevTree { is_project: false, groups: vec![], total: 0 } };
+        let Some(s) = self.doc.session.as_ref().filter(|s| s.project().is_some()) else { return DevTree { is_project: false, groups: vec![], total: 0 } };
         let devs = s.devices();
         let mut groups: Vec<DevGroup> = TITLES.iter().map(|t| DevGroup { title: t, tags: Vec::new() }).collect();
         for d in devs.devices() {
@@ -160,14 +160,14 @@ impl Workspace {
 
     /// Das Gerät zum Symbol `sym` auf Blatt `page`: alle Objektnummern der Gruppe (leer, wenn es nicht dort steht).
     pub fn locate_symbol(&self, page: i64, sym: kxmodel::PlacementId) -> Vec<kxmodel::ElementId> {
-        let Some(m) = self.session.as_ref().and_then(|s| s.model(page)) else { return vec![] };
+        let Some(m) = self.doc.session.as_ref().and_then(|s| s.model(page)) else { return vec![] };
         m.placement(sym).map(|d| d.members.clone()).unwrap_or_default()
     }
 
     /// Objekte des Blatts nach Typ. Formularteile (gesperrte Rahmen, Schriftfeld) fehlen.
     pub fn page_objects(&self, page: i64) -> PageObjects {
         let mut res = PageObjects { page, groups: vec![] };
-        let Some(s) = self.session.as_ref() else { return res };
+        let Some(s) = self.doc.session.as_ref() else { return res };
         let (Some(doc), Some(m), Some(x)) = (s.doc(page), s.model(page), s.ewf(page)) else { return res };
         let groups = doc.groups();
         let devs = s.devices();

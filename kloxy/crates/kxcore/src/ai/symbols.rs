@@ -75,7 +75,7 @@ fn lib_name(p: &Path) -> String {
 /// Ordner einer geladenen Bibliothek nach Name („Firma Elektro“, auch mit `.ewl`) oder Ordner.
 fn loaded(w: &Workspace, name: &str) -> Option<PathBuf> {
     let n = name.trim().trim_end_matches(".ewl").trim_end_matches(".EWL");
-    w.book.libraries().iter().map(|l| l.root.clone()).find(|r| lib_name(r).eq_ignore_ascii_case(n) || crate::edit::symbol_edit::same_path(r, Path::new(name.trim())))
+    w.doc.book.libraries().iter().map(|l| l.root.clone()).find(|r| lib_name(r).eq_ignore_ascii_case(n) || crate::edit::symbol_edit::same_path(r, Path::new(name.trim())))
 }
 
 fn source_of(a: &ImportSymbols) -> Result<ImportSource, String> {
@@ -142,18 +142,18 @@ impl Workspace {
     /// Begleitdatei und Zählung; Symbole der Blattart des Auftrags zuerst.
     pub(crate) fn ai_search_symbols(&mut self, si: usize, a: kxsdk::tools::args::SearchSymbols) -> Result<(Value, String), String> {
         let terms = a.terms()?;
-        if self.book.index().is_empty() {
+        if self.doc.book.index().is_empty() {
             return Err("Keine Symbolbibliothek geladen (Datei > Symbolbibliothek hinzufügen)".into());
         }
         let page = self.ai.sessions[si].ctx_page;
-        let principle = self.session.as_ref().map(|s| s.is_principle_sheet(page)).unwrap_or(false);
-        let idx = self.book.index();
+        let principle = self.doc.session.as_ref().map(|s| s.is_principle_sheet(page)).unwrap_or(false);
+        let idx = self.doc.book.index();
         Ok(kxsdk::tools::symbol_search(&terms, |q, max| {
             let mut hits: Vec<Value> = Vec::new();
-            for h in &self.book.find_symbols(q, Some(principle), max) {
+            for h in &self.doc.book.find_symbols(q, Some(principle), max) {
                 let Some(s) = idx.iter().find(|s| s.id == h.id) else { continue };
                 // Familie: die übrigen Varianten mit Kennung (Schütz -10/-01/-11)
-                let fam = self.book.family(&h.id);
+                let fam = self.doc.book.family(&h.id);
                 let variants: Vec<(String, String)> = h.variants.iter().map(|v| (v.id.clone(), v.label.clone())).collect();
                 hits.push(kxsdk::tools::sym_hit_json(s, &h.fach, h.own, fam.as_ref(), &variants));
             }
@@ -208,7 +208,7 @@ impl Workspace {
     pub(crate) fn ai_export_symbols(&mut self, input: ExportSymbols) -> Result<(Value, String), String> {
         let lib = input.library.trim();
         let root = loaded(self, lib).or_else(|| Some(PathBuf::from(lib)).filter(|p| p.is_absolute() && p.join("_index.txt").is_file())).ok_or_else(|| {
-            let names: Vec<String> = self.book.libraries().iter().map(|l| lib_name(&l.root)).collect();
+            let names: Vec<String> = self.doc.book.libraries().iter().map(|l| lib_name(&l.root)).collect();
             format!("Die Bibliothek „{lib}“ ist nicht geladen. Geladen sind: {}.", names.join(", "))
         })?;
         let to = Path::new(input.to.trim());
@@ -226,8 +226,8 @@ impl Workspace {
 
     /// `list_symbol_libraries`.
     pub(crate) fn ai_list_libraries(&mut self) -> (Value, String) {
-        let tree = symtree::tree(&mut self.book);
-        let list = crate::base::symlibs::list(&mut self.book);
+        let tree = symtree::tree(&mut self.doc.book);
+        let list = crate::base::symlibs::list(&mut self.doc.book);
         let libs: Vec<Value> = list
             .libs
             .iter()

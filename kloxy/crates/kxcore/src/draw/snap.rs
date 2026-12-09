@@ -332,22 +332,22 @@ pub(crate) type SnapCache = std::cell::RefCell<HashMap<i64, (u64, usize, Rc<Snap
 impl Workspace {
     /// Grid step and zero point of the page.
     pub(crate) fn grid_of(&self, page: i64) -> (f64, [f64; 2]) {
-        let h = self.session.as_ref().and_then(|s| s.doc(page)).map(|d| d.header()).unwrap_or_default();
+        let h = self.doc.session.as_ref().and_then(|s| s.doc(page)).map(|d| d.header()).unwrap_or_default();
         // the grid step of the settings applies before that of the page
         (crate::base::settings::grid_override().unwrap_or(if h.grid > 0.0 { h.grid } else { 10.0 }), h.zero)
     }
 
     /// Snap index of the page (built once per revision; the number of objects guards against changes without a new revision).
     pub(crate) fn snap_index(&self, page: i64) -> Option<Rc<SnapIndex>> {
-        let doc = self.session.as_ref().and_then(|s| s.doc(page))?;
-        let gen = self.page_gen.get(&page).copied().unwrap_or(0);
+        let doc = self.doc.session.as_ref().and_then(|s| s.doc(page))?;
+        let gen = self.doc.page_gen.get(&page).copied().unwrap_or(0);
         if let Some((g, n, ix)) = self.tool.caches.snap.borrow().get(&page) {
             if *g == gen && *n == doc.objects.len() {
                 return Some(ix.clone());
             }
         }
         // from the model in the session's cache (the same that drawing and checking built already)
-        let m = self.session.as_ref().and_then(|s| s.model(page))?;
+        let m = self.doc.session.as_ref().and_then(|s| s.model(page))?;
         let ix = Rc::new(SnapIndex::build_from(&m));
         let mut cache = self.tool.caches.snap.borrow_mut();
         if cache.len() > 64 {
@@ -402,7 +402,7 @@ impl Workspace {
         let reach = self.snap_reach(tol);
         // the wire whose end is being dragged is no snap target (else the end would stick to it)
         let skip_obj = self.tool.snap_skip_obj.borrow().clone();
-        let gen = self.page_gen.get(&page).copied().unwrap_or(0);
+        let gen = self.doc.page_gen.get(&page).copied().unwrap_or(0);
         let mut cand: Option<Cand> = None;
         if let Some(ix) = ix.as_deref() {
             cand = ix.nearest_skip(raw, reach, crate::base::settings::pin_snap(), from, &skip_obj).map(|(p, pin)| (p, pin, if pin { SnapKind::Pin } else { SnapKind::End }));
@@ -624,11 +624,11 @@ mod tests {
     #[test]
     fn index_matches_the_old_search_on_random_pointers() {
         let mut w = open_a3();
-        let pages: Vec<i64> = w.session.as_ref().unwrap().page_list().iter().map(|p| p.0).collect();
+        let pages: Vec<i64> = w.doc.session.as_ref().unwrap().page_list().iter().map(|p| p.0).collect();
         let mut r = Rng(0x2545F4914F6CDD1D);
         let mut checked = 0;
         for page in pages {
-            let Some(doc) = w.session.as_ref().and_then(|s| s.doc(page)) else { continue };
+            let Some(doc) = w.doc.session.as_ref().and_then(|s| s.doc(page)) else { continue };
             let ix = SnapIndex::build(doc);
             let paper = doc.header().paper;
             // pointer also placed close to candidates on purpose (else chance would rarely hit)
@@ -662,11 +662,11 @@ mod tests {
         let mut w = open_a3();
         w.set_grid_snap(false);
         w.set_track(true);
-        let pages: Vec<i64> = w.session.as_ref().unwrap().page_list().iter().map(|p| p.0).collect();
+        let pages: Vec<i64> = w.doc.session.as_ref().unwrap().page_list().iter().map(|p| p.0).collect();
         let mut r = Rng(0x9E3779B97F4A7C15);
         let mut with_tracks = 0;
         for page in pages {
-            let Some(doc) = w.session.as_ref().and_then(|s| s.doc(page)) else { continue };
+            let Some(doc) = w.doc.session.as_ref().and_then(|s| s.doc(page)) else { continue };
             let paper = doc.header().paper;
             let pts: Vec<P> = SnapIndex::build(doc).pts.iter().map(|c| c.p).collect();
             for k in 0..800 {
@@ -691,7 +691,7 @@ mod tests {
                 let (c, _, _, strong) = w.snap_full_from(page, raw, tol, from);
                 w.tool.snap_hold.set(None);
                 let (got, _, lines) = w.snap_track(page, raw, tol, from);
-                let doc = w.session.as_ref().and_then(|s| s.doc(page)).unwrap();
+                let doc = w.doc.session.as_ref().and_then(|s| s.doc(page)).unwrap();
                 if strong {
                     assert_eq!((got, lines), (c, vec![]), "stark gefangen: keine Spur, Blatt {page} Zeiger {raw:?}");
                     continue;
@@ -713,7 +713,7 @@ mod tests {
         let mut w = open_a3();
         w.set_grid_snap(true);
         let page = 12;
-        let doc = w.session.as_ref().and_then(|s| s.doc(page)).unwrap();
+        let doc = w.doc.session.as_ref().and_then(|s| s.doc(page)).unwrap();
         let ix = SnapIndex::build(doc);
         // at a connection
         let pin = ix.pts.iter().find(|c| c.pin).expect("Anschluss").p;
@@ -759,15 +759,15 @@ mod tests {
         assert_ne!(w.snap_point(page, at, 3.0).0, at);
         w.checkpoint();
         let st = kxewf::session::default_line_style();
-        w.session.as_mut().unwrap().add_wire(page, at, [3433.0, 3333.0], &st);
+        w.doc.session.as_mut().unwrap().add_wire(page, at, [3433.0, 3333.0], &st);
         w.touch(page);
-        let n = w.session.as_ref().and_then(|s| s.doc(page)).unwrap().objects.len();
+        let n = w.doc.session.as_ref().and_then(|s| s.doc(page)).unwrap().objects.len();
         w.set_grid_snap(false);
         assert_eq!(w.snap_point(page, [at[0] + 0.5, at[1]], 3.0).0, at);
         assert!(w.undo());
         assert_eq!(w.snap_point(page, [at[0] + 0.5, at[1]], 3.0).0, [at[0] + 0.5, at[1]]);
         assert!(w.redo());
-        assert_eq!(w.session.as_ref().and_then(|s| s.doc(page)).unwrap().objects.len(), n);
+        assert_eq!(w.doc.session.as_ref().and_then(|s| s.doc(page)).unwrap().objects.len(), n);
         assert_eq!(w.snap_point(page, [at[0] + 0.5, at[1]], 3.0).0, at);
     }
 
@@ -793,7 +793,7 @@ mod tests {
         // same revision: the same index (no rebuild)
         assert!(Rc::ptr_eq(&w.snap_index(page).unwrap(), &w.snap_index(page).unwrap()));
         let st = kxewf::session::default_line_style();
-        w.session.as_mut().unwrap().add_wire(page, [1.0, 1.0], [101.0, 1.0], &st);
+        w.doc.session.as_mut().unwrap().add_wire(page, [1.0, 1.0], [101.0, 1.0], &st);
         w.touch(page);
         assert!(w.snap_index(page).unwrap().pts.len() >= n0 + 2);
         let (p, _) = w.snap_point(page, [101.2, 1.3], 3.0);

@@ -7,7 +7,7 @@ use kxcore::{exec, exec_arg, plc, Workspace};
 fn open_copy_a3(tag: &str) -> (Workspace, kxtest::Projekt) {
     let p = kxtest::Projekt::schema_a3(&format!("plc-{tag}"));
     let mut w = Workspace::open(p.path());
-    assert!(w.is_open(), "{:?}", w.error);
+    assert!(w.is_open(), "{:?}", w.doc.error);
     big_page(&mut w, 12);
     (w, p)
 }
@@ -16,7 +16,7 @@ fn open_copy_a3(tag: &str) -> (Workspace, kxtest::Projekt) {
 /// `OffSheet` in `kxsdk::rules`, dort an der echten Seite geprüft); das Testblatt bekommt darum eine Seite, die
 /// Formular und Testfläche fasst.
 fn big_page(w: &mut Workspace, page: i64) {
-    let s = w.session.as_mut().expect("Projekt offen");
+    let s = w.doc.session.as_mut().expect("Projekt offen");
     s.ensure_loaded(page).expect("Blatt");
     s.doc_mut(page).expect("Blatt").set_header("paper", "-10000 -10000 30000 30000");
     w.touch(page);
@@ -75,15 +75,15 @@ fn station_modules_and_assignments() {
     assert!(o.findings.iter().any(|f| f.code == "PLC016"), "unbenutzte W340-Kanäle ohne Stellung fehlen");
 
     // undo takes the sidecar part back
-    let before = w.kp.as_ref().unwrap().plc.clone();
+    let before = w.doc.kp.as_ref().unwrap().plc.clone();
     assert!(exec(&mut w, "edit.undo").ok);
-    assert_ne!(w.kp.as_ref().unwrap().plc, before);
+    assert_ne!(w.doc.kp.as_ref().unwrap().plc, before);
     assert!(exec(&mut w, "edit.redo").ok);
-    assert_eq!(w.kp.as_ref().unwrap().plc, before);
+    assert_eq!(w.doc.kp.as_ref().unwrap().plc, before);
 
     // the project file keeps it
     let w2 = Workspace::open(proj.path());
-    assert_eq!(w2.kp.as_ref().unwrap().plc, before);
+    assert_eq!(w2.doc.kp.as_ref().unwrap().plc, before);
 }
 
 #[test]
@@ -120,7 +120,7 @@ fn card_sheet_draws_real_connection_points_and_texts() {
     let r = exec_arg(&mut w, "plc.sheet", Some(&format!("station=-A1;steckplatz=2;blatt=990;formular={}", form.display())));
     assert!(r.ok, "{}", r.message);
     assert!(r.message.contains("9 SPS-Symbolen"), "{}", r.message);
-    let s = w.session.as_ref().unwrap();
+    let s = w.doc.session.as_ref().unwrap();
     let doc = s.doc(990).unwrap();
     let texts: Vec<String> = doc.objects.iter().filter_map(|o| o.text()).map(|t| t.to_string()).collect();
     for want in ["E3", "Adr 35", "L01.TF21.X01", "Vorlauf Temperatur", "Stpl. 2, Adr 32–39", "Stellungen: E3 T", "/990.1"] {
@@ -140,7 +140,7 @@ fn card_sheet_draws_real_connection_points_and_texts() {
     // a change of the data shows on the sheet at once
     let r = exec_arg(&mut w, "plc.assign", Some("station=-A1;steckplatz=2;kanal=E5;dp=L01.TF22.X01;klasse=AI;signal=Ni1000;text=Rücklauf"));
     assert!(r.ok, "{}", r.message);
-    let has = |w: &kxcore::Workspace, page: i64, t: &str| w.session.as_ref().unwrap().doc(page).unwrap().objects.iter().any(|o| o.text().is_some_and(|x| x == t));
+    let has = |w: &kxcore::Workspace, page: i64, t: &str| w.doc.session.as_ref().unwrap().doc(page).unwrap().objects.iter().any(|o| o.text().is_some_and(|x| x == t));
     assert!(has(&w, 990, "L01.TF22.X01") && has(&w, 990, "Rücklauf"), "{}", r.message);
     // drawn twice is refused
     let r = exec_arg(&mut w, "plc.place", Some("station=-A1;steckplatz=2;kanal=E3"));
@@ -151,15 +151,15 @@ fn card_sheet_draws_real_connection_points_and_texts() {
     let r = exec_arg(&mut w, "plc.sheet", Some(&format!("station=-A1;art=station;blatt=991;formular={}", form.display())));
     assert!(r.ok, "{}", r.message);
     assert!(r.message.contains("2 SPS-Symbolen") && r.message.contains("1 Symbol war schon"), "{}", r.message);
-    let doc = w.session.as_ref().unwrap().doc(991).unwrap();
+    let doc = w.doc.session.as_ref().unwrap().doc(991).unwrap();
     let rows: Vec<String> = doc.objects.iter().filter(|o| o.raw_kind() == "sQue").filter_map(|o| o.text()).collect();
     assert!(rows.iter().any(|t| t.starts_with("-A1.2 PCD3.W340") && t.ends_with("/990.1")), "{rows:?}");
     assert!(rows.iter().any(|t| t.starts_with("-A1.3 PCD3.A400") && t.contains("/991.")), "{rows:?}");
 
     // a box from the library (template, copied sheet) is linked afterwards: the shape follows the channel
-    let tile = w.book.find(kxsdk::library::plc::TILE_DO).unwrap();
-    let file = w.book.symbol(&tile.path).unwrap();
-    let range = w.session.as_mut().unwrap().place_symbol(990, &file, [200.0, 300.0], None).unwrap();
+    let tile = w.doc.book.find(kxsdk::library::plc::TILE_DO).unwrap();
+    let file = w.doc.book.symbol(&tile.path).unwrap();
+    let range = w.doc.session.as_mut().unwrap().place_symbol(990, &file, [200.0, 300.0], None).unwrap();
     w.select_ids(990, range);
     let sel = plc::selection(&w).unwrap();
     assert_eq!((sel.role.as_str(), sel.linked, sel.station), ("kanal", false, None));
@@ -169,7 +169,7 @@ fn card_sheet_draws_real_connection_points_and_texts() {
     assert_eq!((sel.channel.as_str(), sel.slot, sel.linked), ("A1", Some(3), true), "{}", r.message);
     assert!(has(&w, 990, "Adr 49"));
     // the A400 overview now lists the place of A1
-    let doc = w.session.as_ref().unwrap().doc(991).unwrap();
+    let doc = w.doc.session.as_ref().unwrap().doc(991).unwrap();
     assert!(doc.objects.iter().filter(|o| o.raw_kind() == "sQue").filter_map(|o| o.text()).any(|t| t.starts_with("/990.")));
     // one undo step takes the link back
     assert!(exec_arg(&mut w, "edit.undo", None).ok);
@@ -224,9 +224,9 @@ fn card_is_a_device_and_boxes_pick_their_channel() {
     let ov = plc::overview(&w);
 
     // a box from the library: all channels to choose from, the fitting ones marked
-    let tile = w.book.find("SPK001").unwrap();
-    let file = w.book.symbol(&tile.path).unwrap();
-    let range = w.session.as_mut().unwrap().place_symbol(12, &file, [600.0, 400.0], None).unwrap();
+    let tile = w.doc.book.find("SPK001").unwrap();
+    let file = w.doc.book.symbol(&tile.path).unwrap();
+    let range = w.doc.session.as_mut().unwrap().place_symbol(12, &file, [600.0, 400.0], None).unwrap();
     w.view.set_sel_page(12);
     w.select_ids(w.view.sel_page(), range);
     // Doppelklick mitten in die Box: gewählt, die Oberfläche öffnet die Auswahl
@@ -277,9 +277,9 @@ fn library_cards_in_the_schema_become_cards() {
     let e110 = kxsdk::library::plc::overview_id(&lib, "PCD3.E110").unwrap();
     let w340 = kxsdk::library::plc::overview_id(&lib, "PCD3.W340").unwrap();
     // schon gezeichnet (kopiert, alte Projekte): nicht in den Daten, „Übernehmen“ holt sie
-    let path = w.book.find(&w340).unwrap().path.clone();
-    let file = w.book.symbol(&path).unwrap();
-    w.session.as_mut().unwrap().place_symbol(12, &file, [400.0, 1200.0], None).unwrap();
+    let path = w.doc.book.find(&w340).unwrap().path.clone();
+    let file = w.doc.book.symbol(&path).unwrap();
+    w.doc.session.as_mut().unwrap().place_symbol(12, &file, [400.0, 1200.0], None).unwrap();
     assert_eq!(plc::overview(&w).loose.iter().filter(|b| b.card).count(), 1);
     let r = exec_arg(&mut w, "plc.refresh", None);
     assert!(r.ok && r.message.contains("PCD3.W340"), "{}", r.message);
@@ -357,13 +357,13 @@ fn drafter_flow_from_the_schema() {
         }
         w.input(kxcore::InputEv { kind: "cancel".into(), page: PG, x, y, tol: 3.0, shift: false, alt: false, ctrl: false });
         // das gesetzte Symbol: das jüngste SPS-Symbol dieser Art
-        let s = w.session.as_ref().unwrap();
+        let s = w.doc.session.as_ref().unwrap();
         s.project().unwrap().symbols().filter(|r| r.get_str("sign").is_some_and(|g| g.trim() == sym)).map(kxewf::project::rec_index).max().map(kxewf::devices::placement_id).unwrap()
     };
     // ein Punkt auf einer Linie des Symbols (für den Rechtsklick)
     let point_of = |w: &mut Workspace, sym: kxmodel::PlacementId| {
         let items = w.page_items(PG);
-        let doc = w.session.as_ref().unwrap().doc(PG).unwrap();
+        let doc = w.doc.session.as_ref().unwrap().doc(PG).unwrap();
         items
             .iter()
             .find_map(|it| match (&it.prim, it.obj) {
@@ -420,7 +420,7 @@ fn drafter_flow_from_the_schema() {
     let e7 = m.iter().find(|(_, a, _)| a.ends_with("kanal=E7")).unwrap().1.clone();
     // die Kontaktplätze der Übersicht (ohne Symbolnummer im Blatt): der Platz E7 zeigt danach die Lage der Box
     let sque = |w: &Workspace| {
-        let doc = w.session.as_ref().unwrap().doc(PG).unwrap();
+        let doc = w.doc.session.as_ref().unwrap().doc(PG).unwrap();
         doc.objects.iter().filter(|o| o.raw_kind() == "sQue").filter_map(|o| o.text()).filter(|t| t.starts_with("/12.")).count()
     };
     let base = sque(&w);
@@ -431,7 +431,7 @@ fn drafter_flow_from_the_schema() {
     assert_eq!(sque(&w), base + 1, "Verweis in der Kartenübersicht");
     // 6. Verschieben nach Pfad: Kennzeichen ändern sich, es bleibt eine SPS, Box und Karte gehören zusammen
     let tag_of = |w: &Workspace, sym: kxmodel::PlacementId| {
-        let s = w.session.as_ref().unwrap();
+        let s = w.doc.session.as_ref().unwrap();
         let p = s.project().unwrap();
         let k = p.sym(sym.as_i64()).unwrap().get_str("ken").unwrap().trim().parse::<i64>().unwrap();
         p.ken(k).unwrap().get_str("txt").unwrap_or_default().trim().to_string()
@@ -482,9 +482,9 @@ fn refresh_binds_known_cards_and_drops_empty_stations() {
     // das Kartensymbol ohne Bindung, mit einem fremden Kennzeichen
     let lib = kxcore::projdata::company_dir();
     let id = kxsdk::library::plc::overview_id(&lib, "PCD3.W380").unwrap();
-    let path = w.book.find(&id).unwrap().path.clone();
-    let file = w.book.symbol(&path).unwrap();
-    w.session.as_mut().unwrap().place_symbol(12, &file, [400.0, 1200.0], Some("-K77")).unwrap();
+    let path = w.doc.book.find(&id).unwrap().path.clone();
+    let file = w.doc.book.symbol(&path).unwrap();
+    w.doc.session.as_mut().unwrap().place_symbol(12, &file, [400.0, 1200.0], Some("-K77")).unwrap();
     let r = exec_arg(&mut w, "plc.refresh", None);
     assert!(r.ok, "{}", r.message);
     let ov = plc::overview(&w);
@@ -524,7 +524,7 @@ fn deleting_the_symbol_deletes_the_plc() {
     };
     assert!(!sym(&w, true).is_empty());
     let card_sym = {
-        let s = w.session.as_ref().unwrap();
+        let s = w.doc.session.as_ref().unwrap();
         s.project().unwrap().symbols().filter(|r| r.get_str("sign").is_some_and(|g| g.trim().starts_with("SPU"))).map(kxewf::project::rec_index).max().map(kxewf::devices::placement_id).unwrap()
     };
     assert!(exec_arg(&mut w, "plc.select", Some(&format!("sym={card_sym}"))).ok);
@@ -540,7 +540,7 @@ fn deleting_the_symbol_deletes_the_plc() {
     // das SPS-Symbol löschen, solange ihre Karte gezeichnet ist: die SPS bleibt ohne Symbol; dann die Karte löschen:
     // jetzt ist auch die SPS weg
     let cpu_sym = {
-        let s = w.session.as_ref().unwrap();
+        let s = w.doc.session.as_ref().unwrap();
         s.project().unwrap().symbols().filter(|r| r.get_str("sign").is_some_and(|g| g.trim().starts_with("SPC"))).map(kxewf::project::rec_index).max().map(kxewf::devices::placement_id).unwrap()
     };
     assert!(exec_arg(&mut w, "plc.select", Some(&format!("sym={cpu_sym}"))).ok);
@@ -577,7 +577,7 @@ fn put_lib(w: &mut Workspace, id: &str, x: f64, y: f64) -> kxmodel::PlacementId 
         w.input(kxcore::InputEv { kind: k.into(), page: 12, x, y, tol: 3.0, shift: false, alt: true, ctrl: false });
     }
     w.input(kxcore::InputEv { kind: "cancel".into(), page: 12, x, y, tol: 3.0, shift: false, alt: false, ctrl: false });
-    let s = w.session.as_ref().unwrap();
+    let s = w.doc.session.as_ref().unwrap();
     s.project().unwrap().symbols().filter(|r| r.get_str("sign").is_some_and(|g| g.trim() == id)).map(kxewf::project::rec_index).max().map(kxewf::devices::placement_id).unwrap()
 }
 
@@ -638,9 +638,9 @@ fn f3_inserted_plc_symbols_are_taken_over() {
     let _firma = shared_firm();
     kxcore::plc::ensure_symbols_now(&mut w);
     let id = lib_id("PCD2.M5560");
-    let path = w.book.find(&id).unwrap().path.clone();
-    let file = w.book.symbol(&path).unwrap();
-    let range = w.session.as_mut().unwrap().place_symbol(12, &file, [300.0, 1200.0], None).unwrap();
+    let path = w.doc.book.find(&id).unwrap().path.clone();
+    let file = w.doc.book.symbol(&path).unwrap();
+    let range = w.doc.session.as_mut().unwrap().place_symbol(12, &file, [300.0, 1200.0], None).unwrap();
     assert!(plc::overview(&w).stations.is_empty());
     // irgendeine Bearbeitung (hier: das Symbol ein Stück schieben)
     w.view.set_sel_page(12);
@@ -723,9 +723,9 @@ fn f10_inserted_plc_with_same_tag_stays_separate() {
     // wie aus einer Vorlage: Symbole mit ihren Kennzeichen, ohne Werkzeug
     let place = |w: &mut Workspace, t: &str, x: f64, tag: &str| {
         let id = lib_id(t);
-        let path = w.book.find(&id).unwrap().path.clone();
-        let file = w.book.symbol(&path).unwrap();
-        w.session.as_mut().unwrap().place_symbol(12, &file, [x, 1200.0], Some(tag)).unwrap()
+        let path = w.doc.book.find(&id).unwrap().path.clone();
+        let file = w.doc.book.symbol(&path).unwrap();
+        w.doc.session.as_mut().unwrap().place_symbol(12, &file, [x, 1200.0], Some(tag)).unwrap()
     };
     place(&mut w, "PCD2.M5560", 200.0, "-A1");
     let r = place(&mut w, "PCD2.E110", 800.0, "-A1.0");
@@ -765,7 +765,7 @@ fn native_real_schema() {
         println!("  {m}");
     }
     let mut w = w;
-    let n = w.session.as_mut().unwrap().refresh_cross_refs().unwrap();
+    let n = w.doc.session.as_mut().unwrap().refresh_cross_refs().unwrap();
     println!("{n} Verweistexte würde der Nachlauf ändern");
     assert!(!o.stations.is_empty());
 }
@@ -781,7 +781,7 @@ fn native_fixture(w: &mut Workspace) -> (kxmodel::PlacementId, kxmodel::Placemen
     use kxewf::style::Style;
     let pages: Vec<i64> = w.info().pages.iter().filter(|p| p.kind == "elektro").map(|p| p.num).take(2).collect();
     let (cp, bp) = (pages[0], pages[1]);
-    let s = w.session.as_mut().unwrap();
+    let s = w.doc.session.as_mut().unwrap();
     let p = s.project_mut().unwrap();
     let idx = |p: &kxewf::project::Project, n: i64| p.page_by_num(n).unwrap().index;
     let (ci, bi) = (idx(p, cp), idx(p, bp));
@@ -846,12 +846,12 @@ fn native_fixture(w: &mut Workspace) -> (kxmodel::PlacementId, kxmodel::Placemen
 
 /// Text eines Feldes (`sTx1` …) des Symbols `sym` auf Blatt `pg`.
 fn field_text(w: &Workspace, pg: i64, sym: kxmodel::PlacementId, kind: &str) -> String {
-    let d = w.session.as_ref().unwrap().doc(pg).unwrap();
+    let d = w.doc.session.as_ref().unwrap().doc(pg).unwrap();
     d.objects.iter().find(|o| o.raw_kind() == kind && o.raw_int("sym").map(kxewf::devices::placement_id) == Some(sym)).and_then(|o| o.text()).unwrap_or_default()
 }
 
 fn sym_field(w: &Workspace, sym: kxmodel::PlacementId, key: &str) -> String {
-    w.session.as_ref().unwrap().project().unwrap().sym(sym.as_i64()).and_then(|r| r.get_str(key)).unwrap_or_default().trim().to_string()
+    w.doc.session.as_ref().unwrap().project().unwrap().sym(sym.as_i64()).and_then(|r| r.get_str(key)).unwrap_or_default().trim().to_string()
 }
 
 #[test]
@@ -860,13 +860,13 @@ fn native_card_is_read_from_the_drawing() {
     let (row, bx, cp, bp) = native_fixture(&mut w);
     // im Verzeichnis: die Kanalzeile kennt ihre Karte (`mod`), die Box ihre Zeile
     {
-        let devs = w.session.as_ref().unwrap().devices();
+        let devs = w.doc.session.as_ref().unwrap().devices();
         let (r, b) = (devs.placement(row).unwrap(), devs.placement(bx).unwrap());
         let card = devs.placement(r.card.expect("Karte der Kanalzeile")).unwrap();
         assert_eq!((card.class, card.role, card.article.as_str()), (kxmodel::Class::PlcModule, kxmodel::Role::Main, "PCD2.E165"));
         assert_eq!((r.class, r.role, b.master), (kxmodel::Class::PlcModule, kxmodel::Role::LinkedPart, Some(row)));
         assert_eq!((b.class, b.card), (kxmodel::Class::PlcChannel, None), "nur Kanalzeilen nennen eine Karte");
-        assert_eq!(w.session.as_ref().unwrap().kind_label(bx), "LAbb_inp");
+        assert_eq!(w.doc.session.as_ref().unwrap().kind_label(bx), "LAbb_inp");
     }
     let o = plc::overview(&w);
     assert_eq!(o.stations.len(), 1, "eine Station aus AS1");
@@ -887,9 +887,9 @@ fn native_texts_stay_equal_on_box_and_row() {
     let (mut w, _p) = open_copy_a3("native-texts");
     let (row, bx, cp, bp) = native_fixture(&mut w);
     // an der Box getippt: die Kanalzeile zieht mit, beide Sym-Sätze auch
-    let i = w.session.as_ref().unwrap().doc(bp).unwrap().objects.iter().position(|o| o.raw_kind() == "sTx1" && o.raw_int("sym").map(kxewf::devices::placement_id) == Some(bx)).unwrap();
+    let i = w.doc.session.as_ref().unwrap().doc(bp).unwrap().objects.iter().position(|o| o.raw_kind() == "sTx1" && o.raw_int("sym").map(kxewf::devices::placement_id) == Some(bx)).unwrap();
     w.checkpoint();
-    w.session.as_mut().unwrap().set_object_text_slots(bp, i, "L01.VE21.SM02");
+    w.doc.session.as_mut().unwrap().set_object_text_slots(bp, i, "L01.VE21.SM02");
     assert_eq!(field_text(&w, cp, row, "sTx1"), "L01.VE21.SM02");
     assert_eq!((sym_field(&w, row, "tx1"), sym_field(&w, bx, "tx1")), ("L01.VE21.SM02".into(), "L01.VE21.SM02".into()));
     // aus der E/A-Belegung: schreibt in die Kanalzeile, die Box zieht mit; Rückgängig nimmt beides zurück
@@ -910,7 +910,7 @@ fn native_stale_page_texts_are_reported_and_refresh_shows_the_sym_text() {
     let (mut w, _p) = open_copy_a3("native-refresh");
     let (row, bx, cp, bp) = native_fixture(&mut w);
     let set_page = |w: &mut Workspace, pg: i64, sym: kxmodel::PlacementId, kind: &str, t: &str| {
-        let doc = w.session.as_mut().unwrap().doc_mut(pg).unwrap();
+        let doc = w.doc.session.as_mut().unwrap().doc_mut(pg).unwrap();
         let enc = doc.enc;
         doc.objects.iter_mut().find(|o| o.raw_kind() == kind && o.raw_int("sym").map(kxewf::devices::placement_id) == Some(sym)).unwrap().set_text(t, enc);
     };
@@ -939,9 +939,9 @@ fn native_row_shows_where_the_box_moved() {
     let (row, bx, cp, bp) = native_fixture(&mut w);
     w.follow_after();
     let before = sym_field(&w, bx, "lage");
-    let (_, objs) = w.session.as_mut().unwrap().locate(bx).unwrap();
+    let (_, objs) = w.doc.session.as_mut().unwrap().locate(bx).unwrap();
     w.checkpoint();
-    w.session.as_mut().unwrap().move_objects(bp, &objs, 480.0, 0.0);
+    w.doc.session.as_mut().unwrap().move_objects(bp, &objs, 480.0, 0.0);
     w.touch(bp);
     w.follow_after();
     let after = sym_field(&w, bx, "lage");
@@ -963,7 +963,7 @@ fn native_card_sheet_and_box_link() {
     // jetzt ein Schema mit Kartenblättern: „stecken“ zeichnet das nächste Kartenblatt in den nächsten Steckplatz
     let r = exec_arg(&mut w, "plc.module", Some(&format!("aktion=stecken;station=1;steckplatz=1;typ=PCD2.W380;blatt=991;formular={}", form.display())));
     assert!(r.ok, "{}", r.message);
-    let nat = w.session.as_ref().unwrap().native_plc();
+    let nat = w.doc.session.as_ref().unwrap().native_plc();
     assert_eq!(nat.cards.len(), 2);
     let e110 = nat.cards.iter().find(|c| c.typ == "PCD2.E110").unwrap();
     assert_eq!(e110.channels.len(), 8);
@@ -972,7 +972,7 @@ fn native_card_sheet_and_box_link() {
     assert!(e110.tag.len() > 1, "Karte mit Kennzeichen: {}", e110.tag);
     let w380 = nat.cards.iter().find(|c| c.typ == "PCD2.W380").unwrap();
     assert_eq!(w380.channels[1].address, "AS1.Slot01.AI01");
-    assert_eq!(w380.channels[0].terminals.len(), 2, "W380: Signal und GND je Zeile: {:?}", w.session.as_ref().unwrap().project().unwrap().sym(w380.channels[0].row.as_i64()));
+    assert_eq!(w380.channels[0].terminals.len(), 2, "W380: Signal und GND je Zeile: {:?}", w.doc.session.as_ref().unwrap().project().unwrap().sym(w380.channels[0].row.as_i64()));
     let row = w380.channels[0].row;
     // Kanalzeile zeigt Adresse und Klemmen auf dem Blatt
     assert_eq!(field_text(&w, 991, row, "sBez"), "AS1.Slot01.AI00");
@@ -984,7 +984,7 @@ fn native_card_sheet_and_box_link() {
     // Box (1 Klemme) setzen und mit dem ersten W380-Kanal verknüpfen: sie wird zur Box mit 2 Klemmen
     let bx = put_lib(&mut w, kxsdk::library::plc::BOX_DOWN, 400.0, 300.0);
     let sel = |w: &mut Workspace, sym: kxmodel::PlacementId| {
-        let d = w.session.as_ref().unwrap().doc(12).unwrap();
+        let d = w.doc.session.as_ref().unwrap().doc(12).unwrap();
         let i = d.objects.iter().position(|o| o.raw_kind() == "Symb" && o.raw_int("sym").map(kxewf::devices::placement_id) == Some(sym)).unwrap();
         let (a, b) = d.group_of(i).unwrap();
         w.view.set_sel_page(12);
@@ -998,6 +998,7 @@ fn native_card_sheet_and_box_link() {
     let r = exec_arg(&mut w, "plc.link", Some(&format!("station=1;steckplatz=1;kanal={ch}")));
     assert!(r.ok, "{}", r.message);
     let nb = w
+        .doc
         .session
         .as_ref()
         .unwrap()
@@ -1027,6 +1028,7 @@ fn native_card_sheet_and_box_link() {
     sel(&mut w, bx);
     assert!(exec_arg(&mut w, "plc.link", Some(&format!("station=1;steckplatz=1;kanal={ch}"))).ok);
     let nb = w
+        .doc
         .session
         .as_ref()
         .unwrap()
@@ -1079,7 +1081,7 @@ fn native_commands_write_into_the_drawing() {
         w.input(kxcore::InputEv { kind: k.into(), page: 12, x: 300.0, y: 500.0, tol: 3.0, shift: false, alt: true, ctrl: false });
     }
     w.input(kxcore::InputEv { kind: "cancel".into(), page: 12, x: 300.0, y: 500.0, tol: 3.0, shift: false, alt: false, ctrl: false });
-    let e0 = w.session.as_ref().unwrap().native_plc().cards[0].channels[0].row;
+    let e0 = w.doc.session.as_ref().unwrap().native_plc().cards[0].channels[0].row;
     // zuweisen: Datenpunkt und Text in der Kanalzeile
     let r = exec_arg(&mut w, "plc.assign", Some("station=1;steckplatz=0;kanal=E0;dp=L01.VE21.SM01;text=Störung;klasse=DI"));
     assert!(r.ok, "{}", r.message);
@@ -1087,7 +1089,7 @@ fn native_commands_write_into_the_drawing() {
     assert_eq!(field_text(&w, 990, e0, "sTx1"), "L01.VE21.SM01");
     // Box verknüpfen, dann umstecken: Adresse an Zeile und Box
     let bx = put_lib(&mut w, kxsdk::library::plc::BOX_DOWN, 400.0, 300.0);
-    let d = w.session.as_ref().unwrap().doc(12).unwrap();
+    let d = w.doc.session.as_ref().unwrap().doc(12).unwrap();
     let i = d.objects.iter().position(|o| o.raw_kind() == "Symb" && o.raw_int("sym").map(kxewf::devices::placement_id) == Some(bx)).unwrap();
     let (a, b) = d.group_of(i).unwrap();
     w.view.set_sel_page(12);
@@ -1109,10 +1111,10 @@ fn native_commands_write_into_the_drawing() {
     // entfernen: Box gelöst, Karte weg; Rückgängig bringt sie zurück
     let r = exec_arg(&mut w, "plc.module", Some("aktion=entfernen;station=1;steckplatz=3"));
     assert!(r.ok, "{}", r.message);
-    assert!(w.session.as_ref().unwrap().native_plc().cards.is_empty());
+    assert!(w.doc.session.as_ref().unwrap().native_plc().cards.is_empty());
     assert_eq!(sym_field(&w, bx, "sym"), "");
     assert!(w.undo());
-    assert_eq!(w.session.as_ref().unwrap().native_plc().cards.len(), 1);
+    assert_eq!(w.doc.session.as_ref().unwrap().native_plc().cards.len(), 1);
 }
 
 /// Eine Box aus einer Vorlage trägt schon ihre Beschreibung („Betrieb“). Verknüpft mit einem freien Kanal
@@ -1124,12 +1126,21 @@ fn native_box_text_fills_an_empty_channel() {
     let form = p.dir().join("form.ewd");
     w.save_template(12, &form).expect("Formular aus Blatt 12");
     assert!(exec_arg(&mut w, "plc.sheet", Some(&format!("typ=PCD2.E110;steckplatz=0;blatt=990;formular={}", form.display()))).ok);
-    let row = w.session.as_ref().unwrap().native_plc().cards[0].channels[0].row;
+    let row = w.doc.session.as_ref().unwrap().native_plc().cards[0].channels[0].row;
     let bx = put_lib(&mut w, kxsdk::library::plc::BOX_UP_TWO, 400.0, 500.0);
-    let i =
-        w.session.as_ref().unwrap().doc(12).unwrap().objects.iter().position(|o| o.raw_kind() == "sTx3" && o.raw_int("sym").map(kxewf::devices::placement_id) == Some(bx)).expect("Feld Beschreibung");
-    w.session.as_mut().unwrap().set_object_text_slots(12, i, "Betrieb");
-    let d = w.session.as_ref().unwrap().doc(12).unwrap();
+    let i = w
+        .doc
+        .session
+        .as_ref()
+        .unwrap()
+        .doc(12)
+        .unwrap()
+        .objects
+        .iter()
+        .position(|o| o.raw_kind() == "sTx3" && o.raw_int("sym").map(kxewf::devices::placement_id) == Some(bx))
+        .expect("Feld Beschreibung");
+    w.doc.session.as_mut().unwrap().set_object_text_slots(12, i, "Betrieb");
+    let d = w.doc.session.as_ref().unwrap().doc(12).unwrap();
     let k = d.objects.iter().position(|o| o.raw_kind() == "Symb" && o.raw_int("sym").map(kxewf::devices::placement_id) == Some(bx)).unwrap();
     let (a, b) = d.group_of(k).unwrap();
     w.view.set_sel_page(12);
@@ -1161,18 +1172,18 @@ fn native_cpu_alone_is_a_station() {
     assert_eq!(o.stations[0].head.typ, "PCD2.M4560");
     let r = exec_arg(&mut w, "plc.module", Some(&format!("aktion=stecken;station=1;steckplatz=2;typ=PCD2.E110;blatt=990;formular={}", form.display())));
     assert!(r.ok, "{}", r.message);
-    let nat = w.session.as_ref().unwrap().native_plc();
+    let nat = w.doc.session.as_ref().unwrap().native_plc();
     assert_eq!(nat.cards[0].channels[0].address, "AS1.Slot02.DI00");
 }
 
 fn sym_pt(w: &Workspace, pg: i64, sym: kxmodel::PlacementId) -> [f64; 2] {
-    let d = w.session.as_ref().unwrap().doc(pg).unwrap();
+    let d = w.doc.session.as_ref().unwrap().doc(pg).unwrap();
     let v = d.objects.iter().find(|o| o.raw_kind() == "Symb" && o.raw_int("sym").map(kxewf::devices::placement_id) == Some(sym)).and_then(|o| o.raw_nums("pt")).unwrap();
     [v[0], v[1]]
 }
 
 fn slot_refs(w: &Workspace) -> Vec<(kxmodel::PlacementId, String)> {
-    let p = w.session.as_ref().unwrap().project().unwrap();
+    let p = w.doc.session.as_ref().unwrap().project().unwrap();
     p.symbols()
         .filter(|r| r.get_str("sign").is_some_and(|g| g.trim() == kxsdk::library::plc::SLOT_REF))
         .map(|r| (kxewf::devices::placement_id(kxewf::project::rec_index(r)), r.get_str("sym").unwrap_or_default().trim().to_string()))
@@ -1193,7 +1204,7 @@ fn native_slot_refs_supply_and_rows_move_with_the_card() {
     let at = sym_pt(&w, 12, cpu);
     let r = exec_arg(&mut w, "plc.sheet", Some(&format!("typ=PCD2.E110;steckplatz=1;blatt=990;formular={}", form.display())));
     assert!(r.ok, "{}", r.message);
-    let card = w.session.as_ref().unwrap().native_plc().cards[0].sym;
+    let card = w.doc.session.as_ref().unwrap().native_plc().cards[0].sym;
     let m = kxcore::plc::module_detail("PCD2.M4560").unwrap();
     // Kartenverweis im Feld von Steckplatz 1, Teilsymbol der Karte
     let refs = slot_refs(&w);
@@ -1204,7 +1215,7 @@ fn native_slot_refs_supply_and_rows_move_with_the_card() {
     assert!(field_text(&w, 12, refs[0].0, "sLge").starts_with("/990"), "{}", field_text(&w, 12, refs[0].0, "sLge"));
     assert_eq!(field_text(&w, 12, refs[0].0, "sTyp"), "PCD2.E110");
     // Speisung: Schienen L+ und M mit Unterbrechungsstellen, „−“ (Klemme 9) hinunter, „L“ (8) dazu
-    let d = w.session.as_ref().unwrap().doc(990).unwrap();
+    let d = w.doc.session.as_ref().unwrap().doc(990).unwrap();
     let names: Vec<String> = d.objects.iter().filter(|o| o.raw_kind() == "sAns").filter_map(|o| o.text()).map(|t| t.trim().to_string()).collect();
     assert_eq!(names.iter().filter(|n| *n == "L+").count(), 2, "{names:?}");
     assert_eq!(names.iter().filter(|n| *n == "M").count(), 2, "{names:?}");
@@ -1226,12 +1237,12 @@ fn native_slot_refs_supply_and_rows_move_with_the_card() {
     let rel = kxsdk::library::plc::station_slot_ref_at(&m, 3).unwrap();
     assert_eq!(sym_pt(&w, 12, refs[0].0), [at[0] + rel[0], at[1] + rel[1]]);
     // Klick auf den Kartenkörper wählt die Zeilen mit; Verschieben nimmt sie mit
-    let row = w.session.as_ref().unwrap().native_plc().cards[0].channels[0].row;
+    let row = w.doc.session.as_ref().unwrap().native_plc().cards[0].channels[0].row;
     let (cp, rp) = (sym_pt(&w, 990, card), sym_pt(&w, 990, row));
     for k in ["down", "up"] {
         w.input(kxcore::InputEv { kind: k.into(), page: 990, x: cp[0], y: cp[1] - 30.0, tol: 3.0, shift: false, alt: false, ctrl: false });
     }
-    let d = w.session.as_ref().unwrap().doc(990).unwrap();
+    let d = w.doc.session.as_ref().unwrap().doc(990).unwrap();
     let row_i = d.objects.iter().position(|o| o.raw_kind() == "Symb" && o.raw_int("sym").map(kxewf::devices::placement_id) == Some(row)).unwrap();
     assert!(
         w.sel().contains(&row_i),
@@ -1251,8 +1262,8 @@ fn native_slot_refs_supply_and_rows_move_with_the_card() {
         refs.is_empty(),
         "{} {refs:?} Karte noch da: {:?} Verweis auf Blatt: {:?}",
         r.message,
-        w.session.as_ref().unwrap().project().unwrap().sym(card.as_i64()).is_some(),
-        w.session.as_ref().unwrap().doc(12).unwrap().objects.iter().filter(|o| o.raw_kind() == "Symb" && o.raw_int("sym").map(kxewf::devices::placement_id) == Some(refs[0].0)).count()
+        w.doc.session.as_ref().unwrap().project().unwrap().sym(card.as_i64()).is_some(),
+        w.doc.session.as_ref().unwrap().doc(12).unwrap().objects.iter().filter(|o| o.raw_kind() == "Symb" && o.raw_int("sym").map(kxewf::devices::placement_id) == Some(refs[0].0)).count()
     );
 }
 

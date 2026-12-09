@@ -145,10 +145,10 @@ mod firm_templates {
         /// Bibliothekssymbol setzen, nach Id oder Rolle (`klemme.erste`); gibt die Anschlüsse im Blatt zurück (Text,
         /// Punkt, Objekt).
         fn sym(&mut self, id: &str, p: P, tag: Option<&str>) -> Pins {
-            let info = if kxsdk::symbols::roles::def(id).is_some() { self.w.book.role(id) } else { self.w.book.find(id) };
+            let info = if kxsdk::symbols::roles::def(id).is_some() { self.w.doc.book.role(id) } else { self.w.doc.book.find(id) };
             let path = info.unwrap_or_else(|| panic!("Symbol {id} fehlt")).path;
-            let f = self.w.book.symbol(&path).unwrap();
-            let s = self.w.session.as_mut().unwrap();
+            let f = self.w.doc.book.symbol(&path).unwrap();
+            let s = self.w.doc.session.as_mut().unwrap();
             let r = s.place_symbol(self.page, &f, p, tag).unwrap_or_else(|| panic!("{id} nicht gesetzt"));
             let d = s.doc(self.page).unwrap();
             r.iter()
@@ -161,20 +161,20 @@ mod firm_templates {
         fn terminal(&mut self, id: &str, p: P, tag: &str, number: &str) -> P {
             let pins = self.sym(id, p, Some(tag));
             let (_, pt, i) = pins[0].clone();
-            self.w.session.as_mut().unwrap().set_object_text_slots(self.page, i, number);
+            self.w.doc.session.as_mut().unwrap().set_object_text_slots(self.page, i, number);
             pt
         }
         /// Leitung über die Punkte (rechtwinklig angeben)
         fn wire(&mut self, pts: &[P]) {
             let st = default_line_style();
             for w in pts.windows(2) {
-                self.w.session.as_mut().unwrap().add_wire(self.page, w[0], w[1], &st);
+                self.w.doc.session.as_mut().unwrap().add_wire(self.page, w[0], w[1], &st);
             }
         }
         /// SPS-Box (ohne Kanal) mit Beschreibung; beim Verknüpfen nimmt eine leere Kanalzeile sie an.
         fn box_with(&mut self, id: &str, p: P, what: &str) -> Pins {
             let pins = self.sym(id, p, None);
-            let s = self.w.session.as_mut().unwrap();
+            let s = self.w.doc.session.as_mut().unwrap();
             let d = s.doc(self.page).unwrap();
             let pin = pins[0].2;
             let (a, z) = d.group_of(pin).unwrap();
@@ -183,13 +183,13 @@ mod firm_templates {
             pins
         }
         fn text(&mut self, p: P, t: &str, size: f64) {
-            self.w.session.as_mut().unwrap().add_text(self.page, p, t, size);
+            self.w.doc.session.as_mut().unwrap().add_text(self.page, p, t, size);
         }
         /// Schiene: Leitung, rechts (und links) eine Unterbrechungsstelle mit dem Potential
         fn rail(&mut self, name: &str, y: f64, x0: f64, x1: f64, left: bool) {
             let (sp, sn) = self.w.break_symbols().expect("Unterbrechungsstellen in der Bibliothek");
             let page = self.page;
-            let s = self.w.session.as_mut().unwrap();
+            let s = self.w.doc.session.as_mut().unwrap();
             s.add_line(page, [x0, y], [x1, y], &default_line_style());
             let mut ends = vec![(sn, x1, true)];
             if left {
@@ -206,7 +206,7 @@ mod firm_templates {
             }
         }
         fn finish(&mut self) {
-            let s = self.w.session.as_mut().unwrap();
+            let s = self.w.doc.session.as_mut().unwrap();
             let _ = s.reassign_breaks();
             let _ = s.refresh_cross_refs();
             let _ = s.refresh_contact_mirror();
@@ -358,7 +358,7 @@ mod firm_templates {
         let proj = out.join("Vorlagen.ewf");
         copy(&src, &proj);
         let mut w = Workspace::open(&proj);
-        assert!(w.is_open(), "{:?}", w.error);
+        assert!(w.is_open(), "{:?}", w.doc.error);
         crate::plant::plcdraw::ensure_symbols_now(&mut w);
         let lib = crate::base::settings::company_dir();
         let jobs: [(i64, &str, &str); 3] = [(901, "Leistung", "Einspeisung 3x400 V"), (902, "SPS", "SPS-Station PCD2"), (903, "Feldgeräte", "Feldabgang Motor 3~")];
@@ -367,7 +367,7 @@ mod firm_templates {
                 continue;
             }
             w.page_new(num, name, &form).unwrap();
-            let _ = w.session.as_mut().unwrap().ensure_loaded(num);
+            let _ = w.doc.session.as_mut().unwrap().ensure_loaded(num);
             let mut b = Sheet { w: &mut w, page: num };
             match num {
                 901 => einspeisung(&mut b),
@@ -414,7 +414,7 @@ mod firm_templates {
             std::fs::copy(&side, proj.with_extension("schemagpt.json")).unwrap();
         }
         let mut w = Workspace::open(&proj);
-        assert!(w.is_open(), "{:?}", w.error);
+        assert!(w.is_open(), "{:?}", w.doc.error);
         crate::plant::plcdraw::on_open(&mut w);
         let root = super::templates_dir();
         for (num, rel) in [(801, "Leistung/Einspeisung 3x400 V.ewd"), (802, "SPS/SPS-Station PCD2.ewd"), (803, "Feldgeräte/Feldabgang Motor 3~.ewd")] {

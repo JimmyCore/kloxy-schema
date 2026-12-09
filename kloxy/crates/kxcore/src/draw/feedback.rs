@@ -64,7 +64,7 @@ pub fn form_field_cmd(w: &mut Workspace, arg: Option<&str>) -> crate::commands::
     let Some(key) = get("feld") else { return out(w, false, "Kein Feld angegeben.", vec![]) };
     let value = get("wert").unwrap_or_default().trim().to_string();
     let num = get("blatt").and_then(|v| v.trim().parse::<i64>().ok()).unwrap_or(w.view.sel_page());
-    if w.session.as_ref().and_then(|s| s.project()).is_none() {
+    if w.doc.session.as_ref().and_then(|s| s.project()).is_none() {
         return out(w, false, "Felder des Schriftfelds gibt es nur in einem Projekt.", vec![]);
     }
     let key = key.trim().to_string();
@@ -83,9 +83,9 @@ pub fn form_field_cmd(w: &mut Workspace, arg: Option<&str>) -> crate::commands::
             Err(e) => out(w, false, e, vec![]),
         };
     }
-    let all: Vec<i64> = w.session.as_ref().map(|s| s.page_list().iter().map(|p| p.0).collect()).unwrap_or_default();
+    let all: Vec<i64> = w.doc.session.as_ref().map(|s| s.page_list().iter().map(|p| p.0).collect()).unwrap_or_default();
     w.checkpoint();
-    let s = w.session.as_mut().expect("Projekt offen: oben geprüft");
+    let s = w.doc.session.as_mut().expect("Projekt offen: oben geprüft");
     let r: Result<bool, String> = if key.starts_with("Pge_cre") {
         match parse_date(&value) {
             Some(iso) => Ok(s.set_page_created(num, &iso)),
@@ -190,7 +190,7 @@ impl Workspace {
             }
         }
         if let Some((o, wire)) = self.pick(ev.page, p, ev.tol) {
-            out.hover = if wire { self.session.as_ref().map(|s| s.wire_chain(ev.page, o)).unwrap_or_else(|| vec![o]) } else { self.expand(ev.page, &[o]) };
+            out.hover = if wire { self.doc.session.as_ref().map(|s| s.wire_chain(ev.page, o)).unwrap_or_else(|| vec![o]) } else { self.expand(ev.page, &[o]) };
             (out.hover_marks, out.hover_text) = self.hover_info(ev.page, &out.hover);
             out.cursor = if !editing {
                 None
@@ -234,7 +234,7 @@ impl Workspace {
     /// smallest that holds the point.
     pub(crate) fn form_field_at(&mut self, page: i64, p: P, tol: f64) -> Option<FormField> {
         let items = self.page_items(page);
-        let (m, x) = self.session.as_ref().and_then(|s| Some((s.model(page)?, s.ewf(page)?)))?;
+        let (m, x) = self.doc.session.as_ref().and_then(|s| Some((s.model(page)?, s.ewf(page)?)))?;
         let forms: std::collections::HashMap<kxmodel::ElementId, &kxmodel::FormItem> = m.form_items.iter().map(|f| (f.id, f)).collect();
         let mut best: Option<(f64, FormField)> = None;
         for it in items.iter() {
@@ -288,7 +288,7 @@ impl Workspace {
         if self.view.sel_page() != page || self.view.selection().is_empty() {
             return vec![];
         }
-        let gen = self.page_gen.get(&page).copied().unwrap_or(0);
+        let gen = self.doc.page_gen.get(&page).copied().unwrap_or(0);
         if let Some((pg, g, sel, grips)) = self.tool.caches.grip.borrow().as_ref() {
             if *pg == page && *g == gen && *sel == self.view.selection() {
                 return grips.clone();
@@ -301,7 +301,7 @@ impl Workspace {
 
     fn grips_compute(&mut self, page: i64) -> Vec<(P, u8)> {
         let items = self.page_items(page);
-        let Some(m) = self.session.as_ref().and_then(|s| s.model(page)) else { return vec![] };
+        let Some(m) = self.doc.session.as_ref().and_then(|s| s.model(page)) else { return vec![] };
         let sel: std::collections::HashSet<kxmodel::ElementId> = self.sel_ids().into_iter().collect();
         let mut out: Vec<(P, u8)> = Vec::new();
         for d in m.devices.iter().filter(|d| d.members.iter().any(|i| sel.contains(i))).take(MAX_GROUPS) {

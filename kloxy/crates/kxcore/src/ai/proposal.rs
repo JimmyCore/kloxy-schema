@@ -21,8 +21,8 @@ impl Workspace {
     /// What the gate says before accepting: `Ok` = nothing new, `Err` = the new findings.
     pub fn gate_state(&mut self) -> Result<(), Vec<String>> {
         let std = self.std_load();
-        let libs = self.book.libraries();
-        let new = match (&self.ai.proposal, self.session.as_mut()) {
+        let libs = self.doc.book.libraries();
+        let new = match (&self.ai.proposal, self.doc.session.as_mut()) {
             (Some(p), Some(s)) => p.new_findings(s, std.as_ref(), libs),
             _ => Vec::new(),
         };
@@ -61,8 +61,8 @@ impl Workspace {
     pub fn accept_proposal_with(&mut self, force: bool) -> Result<String, String> {
         let Some(p) = self.ai.proposal.take() else { return Err("Kein Vorschlag offen.".into()) };
         let std = self.std_load();
-        let libs = self.book.libraries();
-        let new: Vec<String> = self.session.as_mut().map(|s| p.new_findings(s, std.as_ref(), libs)).unwrap_or_default();
+        let libs = self.doc.book.libraries();
+        let new: Vec<String> = self.doc.session.as_mut().map(|s| p.new_findings(s, std.as_ref(), libs)).unwrap_or_default();
         let forced = if force && !new.is_empty() { format!(" Trotz {} neuer Befunde übernommen (z. B. {}); sie stehen in der Prüfung.", new.len(), new[0]) } else { String::new() };
         if !new.is_empty() && !force {
             let msg = format!("Übernehmen gesperrt: die Prüfung meldet {} neue Befunde, z. B. {}", new.len(), new[0]);
@@ -73,7 +73,7 @@ impl Workspace {
             self.ai.bump();
             return Err(msg);
         }
-        let c = self.session.as_ref().map(|s| p.count(s)).unwrap_or_default();
+        let c = self.doc.session.as_ref().map(|s| p.count(s)).unwrap_or_default();
         let page = p.page;
         let (agent, session_id) = (p.agent.clone(), p.session_id);
         self.push_done(p.ai);
@@ -107,12 +107,12 @@ impl Workspace {
         let warn = self.ver_note(Note { ai: true, move_head: false, ..Note::new(VerKind::Verworfen, &title, &agent) }).map(|n| format!(" {n}"));
         // taking back is not a step of the user
         let paused = self.pause_step();
-        let kept = self.session.as_mut().map(|s| p.discard(s)).unwrap_or(0);
+        let kept = self.doc.session.as_mut().map(|s| p.discard(s)).unwrap_or(0);
         self.resume_step(paused);
         self.view.clear_selection();
         self.finish_proposal_session(session_id, "Vorschlag verworfen.");
         // taking back can touch any page (e.g. new pages of the agent)
-        let nums: Vec<i64> = self.session.as_ref().map(|s| s.pages.keys().copied().collect()).unwrap_or_default();
+        let nums: Vec<i64> = self.doc.session.as_ref().map(|s| s.pages.keys().copied().collect()).unwrap_or_default();
         for n in nums {
             self.touch(n);
             self.ai.changed_pages.insert(n);

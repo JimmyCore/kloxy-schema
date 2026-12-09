@@ -135,7 +135,7 @@ fn status_name(s: Status) -> &'static str {
 
 impl Workspace {
     pub fn ai_snapshot(&mut self) -> AiSnapshot {
-        let key = self.path.as_ref().map(|p| p.to_string_lossy().to_string());
+        let key = self.doc.path.as_ref().map(|p| p.to_string_lossy().to_string());
         let agents = self
             .ai
             .agents
@@ -194,7 +194,7 @@ impl Workspace {
                 plan: s.plan.iter().enumerate().map(|(k, (t, d))| PlanStepInfo { text: t.clone(), done: *d, page: s.plan_pages.get(k).copied().flatten() }).collect(),
             })
             .collect();
-        let proposal = match (&self.ai.proposal, &self.session) {
+        let proposal = match (&self.ai.proposal, &self.doc.session) {
             (Some(p), Some(sess)) => {
                 let c = p.count(sess);
                 Some(ProposalInfo {
@@ -240,7 +240,7 @@ impl Workspace {
             proposal,
             changed,
             pointers,
-            gen: self.gen,
+            gen: self.doc.gen,
             flags: self.flags(),
             voice_notes: std::mem::take(&mut self.ai.voice_notes),
             goto: self.ai.goto.take(),

@@ -74,22 +74,22 @@ fn locks_sheet_kinds_and_plant_names_follow_undo_and_redo() {
     assert!(locks_file.is_file(), "die Datei der Sperren ist wieder da");
     // the chosen page kind moves with the page and comes back with undo
     w.sheet_kind_set(102, "prinzip").unwrap();
-    assert_eq!(w.kp.as_ref().unwrap().sheet_kinds.get(&102).map(|k| format!("{k:?}")), Some("Principle".into()));
+    assert_eq!(w.doc.kp.as_ref().unwrap().sheet_kinds.get(&102).map(|k| format!("{k:?}")), Some("Principle".into()));
     w.page_move(102, 91).unwrap();
-    assert!(!w.kp.as_ref().unwrap().sheet_kinds.contains_key(&102));
-    assert!(w.kp.as_ref().unwrap().sheet_kinds.contains_key(&91));
+    assert!(!w.doc.kp.as_ref().unwrap().sheet_kinds.contains_key(&102));
+    assert!(w.doc.kp.as_ref().unwrap().sheet_kinds.contains_key(&91));
     assert!(exec(&mut w, "edit.undo").ok);
-    assert!(w.kp.as_ref().unwrap().sheet_kinds.contains_key(&102), "Blattart wieder am alten Blatt");
-    assert!(!w.kp.as_ref().unwrap().sheet_kinds.contains_key(&91));
+    assert!(w.doc.kp.as_ref().unwrap().sheet_kinds.contains_key(&102), "Blattart wieder am alten Blatt");
+    assert!(!w.doc.kp.as_ref().unwrap().sheet_kinds.contains_key(&91));
     // plant name of a new plant: undo takes it away too
     let form = w.forms().first().expect("ein Formular").path.clone();
     let r = w.plant_new(kxplant::structure::PlantNew { anl: "ZZ9".into(), ort: String::new(), name: "Testanlage".into(), first: 700, titles: vec!["Blatt A".into()], form }).unwrap();
     assert!(!r.pages.is_empty());
-    assert_eq!(w.kp.as_ref().unwrap().anlagen.get("ZZ9").map(String::as_str), Some("Testanlage"));
+    assert_eq!(w.doc.kp.as_ref().unwrap().anlagen.get("ZZ9").map(String::as_str), Some("Testanlage"));
     assert!(exec(&mut w, "edit.undo").ok);
-    assert!(!w.kp.as_ref().unwrap().anlagen.contains_key("ZZ9"), "die Bezeichnung ist mit der Anlage weg");
+    assert!(!w.doc.kp.as_ref().unwrap().anlagen.contains_key("ZZ9"), "die Bezeichnung ist mit der Anlage weg");
     assert!(exec(&mut w, "edit.redo").ok);
-    assert_eq!(w.kp.as_ref().unwrap().anlagen.get("ZZ9").map(String::as_str), Some("Testanlage"));
+    assert_eq!(w.doc.kp.as_ref().unwrap().anlagen.get("ZZ9").map(String::as_str), Some("Testanlage"));
 }
 
 #[test]

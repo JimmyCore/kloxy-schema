@@ -11,8 +11,8 @@ use std::path::PathBuf;
 impl Workspace {
     /// The revision folder of the open project; `None` without a schema or for a single sheet.
     pub(crate) fn rev_folder(&self) -> Option<RevisionFolder> {
-        self.session.as_ref()?.project()?;
-        RevisionFolder::beside(self.path.as_ref()?)
+        self.doc.session.as_ref()?.project()?;
+        RevisionFolder::beside(self.doc.path.as_ref()?)
     }
 
     /// The revision folder, or the answer that revisions need a project.
@@ -27,7 +27,7 @@ impl Workspace {
 
     /// The revision folder, once a revision command may run: a schema is open, no AI proposal waits, it is a project.
     pub(crate) fn rev_guard(&self) -> Result<RevisionFolder, String> {
-        if self.session.is_none() {
+        if self.doc.session.is_none() {
             return Err("Kein Schema geöffnet.".into());
         }
         if self.proposal_open() {
@@ -38,7 +38,7 @@ impl Workspace {
 
     /// Folder of the project's files on disk.
     pub(crate) fn rev_project_dir(&self) -> Result<PathBuf, String> {
-        self.session.as_ref().and_then(|s| s.project()).map(|p| p.dir.clone()).ok_or_else(|| NOT_A_PROJECT.to_string())
+        self.doc.session.as_ref().and_then(|s| s.project()).map(|p| p.dir.clone()).ok_or_else(|| NOT_A_PROJECT.to_string())
     }
 
     pub(crate) fn rev_out(&self, message: impl Into<String>, changed: Vec<i64>) -> RevOut {
@@ -94,7 +94,7 @@ impl Workspace {
     /// Records the changes of the open revision in `st` again (compares the open schema with the last released state).
     pub(crate) fn rev_refresh_in(&mut self, st: &mut Store) -> Result<usize, String> {
         let f = self.rev_required()?;
-        let s = self.session.as_mut().ok_or("Kein Schema geöffnet.")?;
+        let s = self.doc.session.as_mut().ok_or("Kein Schema geöffnet.")?;
         f.refresh_in(s, st)
     }
 
@@ -110,7 +110,7 @@ impl Workspace {
     /// Adds a change by hand (sheet 0 = general), optionally with an area on the sheet.
     pub fn rev_add_manual(&mut self, page: i64, text: &str, bbox: Option<[f64; 4]>) -> Result<RevOut, String> {
         let f = self.rev_guard()?;
-        f.add_manual(self.session.as_ref().expect("Schema offen: rev_guard weiter oben"), page, text, bbox)?;
+        f.add_manual(self.doc.session.as_ref().expect("Schema offen: rev_guard weiter oben"), page, text, bbox)?;
         Ok(self.rev_out(format!("Änderung eingetragen{}.", if page > 0 { format!(" (Blatt {page})") } else { String::new() }), vec![]))
     }
 
@@ -123,7 +123,7 @@ impl Workspace {
         // first the schema in memory, then the store once: a failure in between leaves both as they were
         let form = if st.settings.sheet_enabled && st.settings.sheet_page.is_some() { Some(self.default_form().ok_or(rev::NO_FORM)?) } else { None };
         self.checkpoint();
-        let s = self.session.as_mut().expect("Schema offen: rev_guard weiter oben");
+        let s = self.doc.session.as_mut().expect("Schema offen: rev_guard weiter oben");
         let r: Result<bool, String> = (|| {
             let mut touched = false;
             if let Some(form) = &form {
@@ -162,7 +162,7 @@ impl Workspace {
         }
         let cur = if include_open { open_index(&st).map(|i| st.revisions[i].clone()) } else { None };
         self.checkpoint();
-        let s = self.session.as_mut().expect("Schema offen: rev_guard weiter oben");
+        let s = self.doc.session.as_mut().expect("Schema offen: rev_guard weiter oben");
         match rev::write_title_blocks_forced(s, &st, cur.as_ref()) {
             Ok(0) => {
                 self.drop_checkpoint();

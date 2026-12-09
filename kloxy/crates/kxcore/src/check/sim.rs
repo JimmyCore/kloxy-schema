@@ -162,18 +162,18 @@ const FINE: &str = "#008c5a";
 
 impl Workspace {
     pub fn sim_on(&self) -> bool {
-        self.chk.sim.on
+        self.doc.chk.sim.on
     }
 
     /// Potentiale des Projekts, zwischengespeichert nach Stand. Ein Einzelblatt hat eines je Netz des Blatts.
     fn sim_potentials(&mut self) -> Result<Arc<Potentials>, String> {
-        if let Some((g, p)) = &self.chk.sim.pot {
-            if *g == self.gen {
+        if let Some((g, p)) = &self.doc.chk.sim.pot {
+            if *g == self.doc.gen {
                 return Ok(p.clone());
             }
         }
         let view = self.view.page();
-        let s = self.session.as_mut().ok_or("Kein Schema geöffnet.")?;
+        let s = self.doc.session.as_mut().ok_or("Kein Schema geöffnet.")?;
         let pot = if s.project().is_none() {
             let page = if view != 0 && s.doc(view).is_some() { view } else { s.page_list().first().map(|p| p.0).unwrap_or(0) };
             let doc = s.doc(page).ok_or("Kein Blatt geöffnet.")?;
@@ -187,7 +187,7 @@ impl Workspace {
         } else {
             s.potentials().map_err(|e| format!("Potentiale konnten nicht berechnet werden: {e}"))?
         };
-        self.chk.sim.pot = Some((self.gen, pot.clone()));
+        self.doc.chk.sim.pot = Some((self.doc.gen, pot.clone()));
         Ok(pot)
     }
 
@@ -195,50 +195,50 @@ impl Workspace {
     /// merken sich ihren Zustand für den nächsten Lauf (haltende Schaltungen halten).
     fn sim_result(&mut self) -> Result<(Arc<Potentials>, Rc<SimResult>), String> {
         let pot = self.sim_potentials()?;
-        if let Some((g, st, r)) = &self.chk.sim.res {
-            if *g == self.gen && *st == self.chk.sim.state {
+        if let Some((g, st, r)) = &self.doc.chk.sim.res {
+            if *g == self.doc.gen && *st == self.doc.chk.sim.state {
                 return Ok((pot, r.clone()));
             }
         }
-        let r = simulate(&pot, &self.chk.sim.state);
-        self.chk.sim.state.coils_on = r.coils_on.clone();
-        self.chk.sim.state.timers = r.timers.clone();
+        let r = simulate(&pot, &self.doc.chk.sim.state);
+        self.doc.chk.sim.state.coils_on = r.coils_on.clone();
+        self.doc.chk.sim.state.timers = r.timers.clone();
         let r = Rc::new(r);
-        self.chk.sim.res = Some((self.gen, self.chk.sim.state.clone(), r.clone()));
+        self.doc.chk.sim.res = Some((self.doc.gen, self.doc.chk.sim.state.clone(), r.clone()));
         Ok((pot, r))
     }
 
     /// Schema ein- oder ausschalten. Ausschalten vergisst die Wahl des Potentials, nicht den Schaltzustand.
     pub fn sim_set(&mut self, on: bool) -> Result<(), String> {
         if on {
-            if self.session.is_none() {
+            if self.doc.session.is_none() {
                 return Err("Kein Schema geöffnet.".into());
             }
             self.sim_result()?;
         }
-        self.chk.sim.on = on;
-        self.chk.sim.focus = None;
+        self.doc.chk.sim.on = on;
+        self.doc.chk.sim.focus = None;
         Ok(())
     }
 
     /// Ausgangszustand: alle Taster los, Sicherungen ein, nichts erzwungen, Zeitrelais aus.
     pub fn sim_reset(&mut self) {
-        self.chk.sim.state = SimState::default();
-        self.chk.sim.focus = None;
+        self.doc.chk.sim.state = SimState::default();
+        self.doc.chk.sim.focus = None;
     }
 
     fn tag(&self, sym: kxmodel::PlacementId, page: i64) -> String {
-        self.session.as_ref().map(|s| s.tag_of(sym, page)).unwrap_or_default()
+        self.doc.session.as_ref().map(|s| s.tag_of(sym, page)).unwrap_or_default()
     }
 
     /// Das Potential einer Leitung (Name, Speisung, Blätter) und merken, damit die Ansicht es über alle Blätter zeigt.
     pub fn sim_focus(&mut self, page: i64, obj: ElementId) -> Result<Option<SimFocus>, String> {
         let (pot, r) = self.sim_result()?;
         let Some(id) = pot.of_object(page, obj) else {
-            self.chk.sim.focus = None;
+            self.doc.chk.sim.focus = None;
             return Ok(None);
         };
-        self.chk.sim.focus = Some(id);
+        self.doc.chk.sim.focus = Some(id);
         Ok(Some(focus_info(&pot, &r, id)))
     }
 
@@ -261,7 +261,7 @@ impl Workspace {
         let tag = self.tag(sym, page);
         let mut msg;
         if force {
-            let st = &mut self.chk.sim.state;
+            let st = &mut self.doc.chk.sim.state;
             if !st.forced.remove(&sym) {
                 st.forced.insert(sym);
             }
@@ -273,13 +273,13 @@ impl Workspace {
             match sim::operator_of(&rkind) {
                 Some(Operator::Manual) if pot.sym_pins.get(&root).map(|p| p.len() == 3).unwrap_or(false) && kind.ends_with("_S") => {
                     // Wahlschalter: 0 → 1 → 2 → 0
-                    let cur = self.chk.sim.state.position.get(&root).copied().unwrap_or(0);
+                    let cur = self.doc.chk.sim.state.position.get(&root).copied().unwrap_or(0);
                     let next = (cur + 1) % 3;
-                    self.chk.sim.state.position.insert(root, next);
+                    self.doc.chk.sim.state.position.insert(root, next);
                     msg = format!("{rtag} Stellung {next}");
                 }
                 Some(Operator::Manual) => {
-                    let st = &mut self.chk.sim.state;
+                    let st = &mut self.doc.chk.sim.state;
                     let on = !st.actuated.remove(&root);
                     if on {
                         st.actuated.insert(root);
@@ -287,7 +287,7 @@ impl Workspace {
                     msg = format!("{rtag} {}", if on { "betätigt" } else { "losgelassen" });
                 }
                 Some(Operator::Breaker | Operator::Isolator | Operator::Overload) => {
-                    let st = &mut self.chk.sim.state;
+                    let st = &mut self.doc.chk.sim.state;
                     let off = !st.tripped.remove(&root);
                     if off {
                         st.tripped.insert(root);
@@ -326,15 +326,15 @@ impl Workspace {
 
     /// Klick auf das Blatt bei eingeschaltetem Schema: ein Gerät bedienen, sonst das Potential der Leitung wählen.
     pub fn sim_pointer(&mut self, page: i64, x: f64, y: f64, tol: f64, force: bool) -> Result<SimClick, String> {
-        if !self.chk.sim.on {
+        if !self.doc.chk.sim.on {
             return Ok(SimClick::default());
         }
         let items = self.page_items(page);
         let Some(obj) = crate::base::geometry::hit(&items, [x, y], tol, |_| true) else {
-            self.chk.sim.focus = None;
+            self.doc.chk.sim.focus = None;
             return Ok(SimClick::default());
         };
-        if let Some(sym) = self.session.as_ref().and_then(|s| s.placement_of_object(page, obj)) {
+        if let Some(sym) = self.doc.session.as_ref().and_then(|s| s.placement_of_object(page, obj)) {
             let r = self.sim_operate(sym, page, force)?;
             if r.handled {
                 return Ok(r);
@@ -353,8 +353,8 @@ impl Workspace {
     /// Zeitrelais: die Zeit ist abgelaufen.
     pub fn sim_timer_elapsed(&mut self, coil: kxmodel::PlacementId) -> Result<(), String> {
         self.sim_result()?;
-        let cur = self.chk.sim.state.timers.get(&coil).copied().unwrap_or(Phase::Idle);
-        self.chk.sim.state.timers.insert(coil, cur.elapsed());
+        let cur = self.doc.chk.sim.state.timers.get(&coil).copied().unwrap_or(Phase::Idle);
+        self.doc.chk.sim.state.timers.insert(coil, cur.elapsed());
         self.sim_result()?;
         Ok(())
     }
@@ -389,18 +389,18 @@ impl Workspace {
     /// Färbung aller Blätter: Leitungen nach Potential (lebend = Farbe der Quelle, tot = grau), dazu Geräte unter
     /// Spannung, betätigt, ausgelöst oder erzwungen.
     pub fn sim_view(&mut self) -> Result<SimView, String> {
-        if !self.chk.sim.on {
-            return Ok(SimView { on: false, gen: self.gen, stable: true, ..Default::default() });
+        if !self.doc.chk.sim.on {
+            return Ok(SimView { on: false, gen: self.doc.gen, stable: true, ..Default::default() });
         }
         let (pot, r) = self.sim_result()?;
-        let focus = self.chk.sim.focus;
-        let state = self.chk.sim.state.clone();
+        let focus = self.doc.chk.sim.focus;
+        let state = self.doc.chk.sim.state.clone();
         let mut nums: Vec<i64> = pot.graphs.keys().copied().collect();
         nums.sort();
         let mut pages = Vec::new();
         for page in nums {
             let g = &pot.graphs[&page];
-            let model = self.session.as_ref().and_then(|s| s.model(page));
+            let model = self.doc.session.as_ref().and_then(|s| s.model(page));
             let mut by_pot: BTreeMap<usize, Vec<ElementId>> = BTreeMap::new();
             for (k, net) in g.nets.iter().enumerate() {
                 if let Some(&id) = pot.of_net.get(&(page, k)) {
@@ -448,7 +448,7 @@ impl Workspace {
             pages.push(SimPage { page, wires, devices });
         }
         let shorts = self.sim_shorts(&pot, &r);
-        Ok(SimView { on: true, gen: self.gen, stable: r.stable, focus: focus.map(|id| focus_info(&pot, &r, id)), pages, shorts })
+        Ok(SimView { on: true, gen: self.doc.gen, stable: r.stable, focus: focus.map(|id| focus_info(&pot, &r, id)), pages, shorts })
     }
 
     /// Kurzschlüsse des Ergebnisses mit Leitungen und Klartext.
@@ -489,8 +489,8 @@ impl Workspace {
     /// Spulen, Lasten und bediente Geräte eines Blatts, mit `area` (x0, y0, x1, y1) nur die im Bereich.
     pub fn sim_devices(&mut self, page: i64, area: Option<[f64; 4]>) -> Result<Vec<SimDevice>, String> {
         let (pot, r) = self.sim_result()?;
-        let state = self.chk.sim.state.clone();
-        let Some(m) = self.session.as_ref().and_then(|s| s.model(page)) else { return Ok(vec![]) };
+        let state = self.doc.chk.sim.state.clone();
+        let Some(m) = self.doc.session.as_ref().and_then(|s| s.model(page)) else { return Ok(vec![]) };
         let mut syms: Vec<kxmodel::PlacementId> = Vec::new();
         for d in &m.devices {
             let Some(id) = d.placement else { continue };
@@ -567,7 +567,7 @@ fn focus_info(pot: &Potentials, r: &SimResult, id: usize) -> SimFocus {
 /// `sim.toggle` (Schema ein- oder ausschalten; Argument `ein`/`aus`, sonst umschalten) und `sim.reset`
 /// (Ausgangszustand). Die Befehle ändern das Schema nicht.
 pub fn command(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
-    if w.session.is_none() {
+    if w.doc.session.is_none() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
     if id == "sim.reset" {

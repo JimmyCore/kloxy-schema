@@ -135,7 +135,7 @@ impl Workspace {
     /// Valid proposals as line pieces (for display); they expire with the next change.
     pub fn auto_links(&self) -> Option<(i64, Vec<[f64; 4]>)> {
         let (page, gen, links) = self.tool.auto.as_ref()?;
-        if *gen != self.gen {
+        if *gen != self.doc.gen {
             return None;
         }
         Some((*page, links.iter().map(|(a, b)| [a[0], a[1], b[0], b[1]]).collect()))
@@ -150,7 +150,7 @@ impl Workspace {
         }
         let items = self.page_items(page);
         let pins = self.pin_marks(page);
-        let Some(m) = self.session.as_ref().and_then(|s| s.model(page)) else { return vec![] };
+        let Some(m) = self.doc.session.as_ref().and_then(|s| s.model(page)) else { return vec![] };
         // group = position of the device in the model (same order as the groups of the page)
         let group_of = |o: kxmodel::ElementId| match m.what(o) {
             kxmodel::What::Device { dev, .. } => Some(*dev),
@@ -186,7 +186,7 @@ impl Workspace {
             all_pins.extend_from_slice(vp);
         }
         let rules = Rules { pin_dev, frames, segs: wire_segs };
-        let segs = self.session.as_ref().map(|s| s.wire_segments(page)).unwrap_or_default();
+        let segs = self.doc.session.as_ref().map(|s| s.wire_segments(page)).unwrap_or_default();
         let mut targets = free_targets(&pins, &segs, exclude);
         targets.extend(rail_feet(sources, &segs).into_iter().filter(|p| !exclude(*p)));
         targets.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
@@ -196,13 +196,13 @@ impl Workspace {
 
     /// Net graph of the page (built once per revision: on a large page it costs a few milliseconds).
     pub(crate) fn net_graph(&self, page: i64) -> std::rc::Rc<kxewf::session::nets::PageGraph> {
-        let gen = self.page_gen.get(&page).copied().unwrap_or(0);
+        let gen = self.doc.page_gen.get(&page).copied().unwrap_or(0);
         if let Some((p, g, graph)) = self.tool.caches.net.borrow().as_ref() {
             if *p == page && *g == gen {
                 return graph.clone();
             }
         }
-        let graph = std::rc::Rc::new(self.session.as_ref().and_then(|s| s.doc(page)).map(page_graph).unwrap_or_default());
+        let graph = std::rc::Rc::new(self.doc.session.as_ref().and_then(|s| s.doc(page)).map(page_graph).unwrap_or_default());
         *self.tool.caches.net.borrow_mut() = Some((page, gen, graph.clone()));
         graph
     }
@@ -214,7 +214,7 @@ impl Workspace {
             return;
         }
         let pins = self.pin_marks(page);
-        let Some(m) = self.session.as_ref().and_then(|s| s.model(page)) else { return };
+        let Some(m) = self.doc.session.as_ref().and_then(|s| s.model(page)) else { return };
         // free connections of the selected objects; targets not on the selection itself
         let sel: HashSet<kxmodel::ElementId> = self.sel_ids().into_iter().collect();
         let own: Vec<P> = m.pins().filter(|(_, p)| sel.contains(&p.id)).map(|(_, p)| p.at).collect();
@@ -223,7 +223,7 @@ impl Workspace {
         let links = self.plan_links(page, &sources, &exclude, None);
         if !links.is_empty() {
             self.set_message(format!("{} Verbindung(en) vorgeschlagen – Enter zieht sie, Esc verwirft.", links.len()));
-            self.tool.auto = Some((page, self.gen, links));
+            self.tool.auto = Some((page, self.doc.gen, links));
         }
     }
 
@@ -235,7 +235,7 @@ impl Workspace {
         let links = self.plan_links(page, &sources, &|_| false, None);
         let n = links.len();
         if n > 0 {
-            self.tool.auto = Some((page, self.gen, links));
+            self.tool.auto = Some((page, self.doc.gen, links));
         }
         n
     }
@@ -247,7 +247,7 @@ pub fn propose_page_cmd(w: &mut Workspace) -> CommandOut {
         return no(w, "Kein Schema geöffnet.");
     }
     // the page shown (the UI reports it before every command), else that of the selection
-    let page = if w.session.as_ref().and_then(|s| s.doc(w.view.page())).is_some() { w.view.page() } else { w.view.sel_page() };
+    let page = if w.doc.session.as_ref().and_then(|s| s.doc(w.view.page())).is_some() { w.view.page() } else { w.view.sel_page() };
     match w.propose_page(page) {
         0 => no(w, "Alles anschliessen: keine geraden Verbindungen gefunden (freie Anschlüsse ohne Gegenstück in Flucht)."),
         n => out(w, true, format!("Alles anschliessen: {n} Verbindung(en) vorgeschlagen – Enter zieht sie, Esc verwirft."), vec![]),
@@ -258,11 +258,11 @@ pub fn propose_page_cmd(w: &mut Workspace) -> CommandOut {
 pub fn accept(w: &mut Workspace) -> CommandOut {
     let fail = |w: &Workspace, m: &str| no(w, m);
     let Some((page, gen, links)) = w.tool.auto.take() else { return fail(w, "Keine Verbindungen vorgeschlagen.") };
-    if gen != w.gen {
+    if gen != w.doc.gen {
         return fail(w, "Das Blatt hat sich geändert, die Vorschläge sind verfallen.");
     }
     w.checkpoint();
-    let s = w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
+    let s = w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
     let mut new = Vec::new();
     for (a, b) in &links {
         new.extend(s.add_line(page, *a, *b, &default_line_style()));

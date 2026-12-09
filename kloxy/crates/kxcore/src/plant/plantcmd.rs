@@ -67,8 +67,8 @@ pub fn typical_list(w: &Workspace) -> TypicalList {
         })
         .collect();
     let page = current_page(w);
-    let s = w.session.as_ref();
-    let mut plants: Vec<String> = w.kp.as_ref().map(|k| k.plant.aggregates.iter().map(|a| a.anl.clone()).chain(k.anlagen.keys().cloned()).collect()).unwrap_or_default();
+    let s = w.doc.session.as_ref();
+    let mut plants: Vec<String> = w.doc.kp.as_ref().map(|k| k.plant.aggregates.iter().map(|a| a.anl.clone()).chain(k.anlagen.keys().cloned()).collect()).unwrap_or_default();
     plants.sort();
     plants.dedup();
     let page_anl = s.and_then(|s| s.page_settings(page)).map(|p| plant_key(&p.anl)).unwrap_or_default();
@@ -100,12 +100,12 @@ pub fn typical_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     };
     let page = match get(&args, &["blatt", "seite", "page"]).map(str::trim).filter(|s| !s.is_empty()) {
         Some(s) => match s.parse::<i64>() {
-            Ok(n) if w.session.as_ref().and_then(|x| x.doc(n)).is_some() => n,
+            Ok(n) if w.doc.session.as_ref().and_then(|x| x.doc(n)).is_some() => n,
             _ => return out(w, false, format!("Blatt „{s}“ gibt es nicht."), vec![]),
         },
         None => current_page(w),
     };
-    if !w.session.as_ref().map(|s| s.is_principle_sheet(page)).unwrap_or(false) {
+    if !w.doc.session.as_ref().map(|s| s.is_principle_sheet(page)).unwrap_or(false) {
         return out(w, false, format!("Blatt {page} ist kein Prinzipschema: Typicals gehören auf ein Prinzip-Blatt (Blattart im Fenster Blatt-Eigenschaften)."), vec![]);
     }
     let anlage = get(&args, &["anlage", "anl"]).map(plant_key).filter(|a| !a.is_empty()).unwrap_or_else(|| typical_list(w).default_plant);
@@ -191,7 +191,7 @@ impl Workspace {
         let Some(spec) = self.tool.typical.clone() else { return };
         let id = spec.split(';').next().unwrap_or("").to_string();
         let Some(t) = typical::all().into_iter().find(|t| t.id == id) else { return };
-        let on_principle = self.session.as_ref().map(|s| s.is_principle_sheet(ev.page)).unwrap_or(false);
+        let on_principle = self.doc.session.as_ref().map(|s| s.is_principle_sheet(ev.page)).unwrap_or(false);
         match ev.kind.as_str() {
             "move" => {
                 if !on_principle {
@@ -219,7 +219,7 @@ impl Workspace {
                 }
                 let r = typical_cmd(self, Some(&arg));
                 if r.ok {
-                    out.committed = Some(self.gen);
+                    out.committed = Some(self.doc.gen);
                 }
                 self.set_message(r.message);
             }
@@ -256,11 +256,11 @@ pub struct RenameInfo {
 
 /// What the window "Aggregat umbenennen" needs.
 pub fn rename_info(w: &Workspace) -> RenameInfo {
-    let Some(kp) = w.kp.as_ref() else { return RenameInfo { rows: vec![], selected: None, is_project: w.session.as_ref().map(|s| s.project().is_some()).unwrap_or(false) } };
+    let Some(kp) = w.doc.kp.as_ref() else { return RenameInfo { rows: vec![], selected: None, is_project: w.doc.session.as_ref().map(|s| s.project().is_some()).unwrap_or(false) } };
     let mut rows: Vec<AggRow> = kp.plant.aggregates.iter().map(|a| AggRow { id: a.id, anl: a.anl.clone(), tag: a.tag(), code: a.code.clone(), num: a.num.clone(), name: a.name.clone() }).collect();
     rows.sort_by(|a, b| (a.anl.as_str(), a.tag.as_str()).cmp(&(b.anl.as_str(), b.tag.as_str())));
     let page = current_page(w);
-    let s = w.session.as_ref();
+    let s = w.doc.session.as_ref();
     let anl = s.and_then(|s| s.page_settings(page)).map(|p| plant_key(&p.anl)).unwrap_or_default();
     let picked = if w.view.sel_page() > 0 && !w.view.selection().is_empty() {
         s.and_then(|s| {
@@ -309,7 +309,7 @@ pub fn rename_preview(w: &Workspace, id: u32, num: Option<String>, name: Option<
         edits: vec![],
         summary: String::new(),
     };
-    let (Some(s), Some(kp)) = (w.session.as_ref(), w.kp.as_ref()) else { return blank("Umbenennen geht nur in einem Projekt.".into()) };
+    let (Some(s), Some(kp)) = (w.doc.session.as_ref(), w.doc.kp.as_ref()) else { return blank("Umbenennen geht nur in einem Projekt.".into()) };
     let Some(a) = kp.plant.get(id) else { return blank("Das Aggregat gibt es nicht (mehr).".into()) };
     // a name counts only if it differs: else the titles keep their names
     let new_name = name.filter(|n| n.split_whitespace().collect::<Vec<_>>().join(" ") != a.name);
@@ -403,13 +403,13 @@ impl Workspace {
     }
 
     fn folders_file(&self) -> Option<std::path::PathBuf> {
-        let s = self.session.as_ref()?;
+        let s = self.doc.session.as_ref()?;
         s.project()?;
         kxsdk::project::sidecar::schema_path(s).map(|p| folders_path(&p))
     }
 
     fn folder_pages(&self) -> Vec<PageInfo> {
-        let nums: Vec<i64> = self.session.as_ref().map(|s| s.page_list().into_iter().map(|p| p.0).collect()).unwrap_or_default();
+        let nums: Vec<i64> = self.doc.session.as_ref().map(|s| s.page_list().into_iter().map(|p| p.0).collect()).unwrap_or_default();
         nums.into_iter().filter_map(|n| self.page_props(n)).map(|p| PageInfo { num: p.num, title: p.title, anl: p.anl, ort: p.ort }).collect()
     }
 

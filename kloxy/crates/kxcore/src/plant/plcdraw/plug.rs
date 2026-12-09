@@ -13,7 +13,7 @@ pub(crate) struct PlugTarget {
 
 /// Type of the card of a card symbol.
 pub(super) fn card_type(w: &Workspace, sym: kxmodel::PlacementId) -> Option<ModuleType> {
-    let sign = w.session.as_ref()?.devices().placement(sym)?.symbol.clone();
+    let sign = w.doc.session.as_ref()?.devices().placement(sym)?.symbol.clone();
     let t = symbol_types().get(&sign).cloned()?;
     plc_catalog().get(&t).cloned()
 }
@@ -21,7 +21,7 @@ pub(super) fn card_type(w: &Workspace, sym: kxmodel::PlacementId) -> Option<Modu
 pub(crate) fn plug_targets(w: &Workspace, sym: kxmodel::PlacementId) -> Vec<PlugTarget> {
     let cat = plc_catalog();
     let Some(m) = card_type(w, sym) else { return vec![] };
-    let proj = w.kp.as_ref().map(|k| k.plc.clone()).unwrap_or_default();
+    let proj = w.doc.kp.as_ref().map(|k| k.plc.clone()).unwrap_or_default();
     proj.stations
         .iter()
         .filter(|st| !layout(&cat, st).rio)
@@ -42,7 +42,7 @@ pub(crate) fn plug_targets(w: &Workspace, sym: kxmodel::PlacementId) -> Vec<Plug
 /// Free slots a plugged card can move to.
 pub(crate) fn free_slots(w: &Workspace, station: u32, slot: u16) -> Vec<u16> {
     let cat = plc_catalog();
-    let proj = w.kp.as_ref().map(|k| k.plc.clone()).unwrap_or_default();
+    let proj = w.doc.kp.as_ref().map(|k| k.plc.clone()).unwrap_or_default();
     let Some(st) = proj.station(station) else { return vec![] };
     let Some(typ) = st.module_at(slot).map(|p| p.typ.clone()) else { return vec![] };
     layout(&cat, st)
@@ -66,7 +66,7 @@ pub fn plug_selected(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let Some((page, sym)) = selected_sym(w) else { return out(w, false, "Keine Karte gewählt.", vec![]) };
     let Some(d) = drawn(w).into_iter().find(|d| d.sym == sym && d.role == PlcRole::Card) else { return out(w, false, "Keine Karte gewählt.", vec![]) };
     let Some(m) = card_type(w, sym) else { return out(w, false, "Kartentyp unbekannt.", vec![]) };
-    let mut proj = w.kp.as_ref().map(|k| k.plc.clone()).unwrap_or_default();
+    let mut proj = w.doc.kp.as_ref().map(|k| k.plc.clone()).unwrap_or_default();
     // already plugged (other PLC): take it out, settings and assignment move along
     let mut moved: Option<(kxplc::project::Placed, Vec<kxplc::project::ChannelUse>)> = None;
     for st in proj.stations.iter_mut() {
@@ -120,7 +120,7 @@ pub fn plug_selected(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     }
     let tag = st.module_tag(slot);
     let stag = st.tag.clone();
-    w.kp.as_mut().expect("ensure_kp").plc = proj;
+    w.doc.kp.as_mut().expect("ensure_kp").plc = proj;
     let _ = crate::plant::io::save_kp(w);
     if d.txt.is_empty() {
         let (f, _) = parts(w, page, sym);
@@ -133,7 +133,7 @@ pub fn plug_selected(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
 
 /// `plc.unlink`: unlink the selected channel box from its channel (tag, channel and texts empty).
 pub fn unlink_selected(w: &mut Workspace, _arg: Option<&str>) -> CommandOut {
-    if crate::plant::plcnatdraw::is_native(w) && w.session.as_ref().is_some() {
+    if crate::plant::plcnatdraw::is_native(w) && w.doc.session.as_ref().is_some() {
         let o = crate::plant::plcnatdraw::unlink(w);
         if o.ok || crate::plant::plcnatdraw::selected_box(w).is_some() {
             return o;
@@ -153,7 +153,7 @@ pub fn unlink_selected(w: &mut Workspace, _arg: Option<&str>) -> CommandOut {
         w.drop_checkpoint();
         return out(w, true, "Die Box hat keinen Kanal.", vec![]);
     }
-    if let Some(s) = w.session.as_mut() {
+    if let Some(s) = w.doc.session.as_mut() {
         let _ = s.refresh_contact_mirror();
     }
     w.touch_all();

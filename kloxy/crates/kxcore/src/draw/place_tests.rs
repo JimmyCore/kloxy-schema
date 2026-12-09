@@ -23,34 +23,34 @@ fn ev(kind: &str, x: f64, y: f64, alt: bool) -> InputEv {
 
 fn put_line(w: &mut Workspace, a: P, b: P) -> usize {
     let st = kxewf::session::default_line_style();
-    w.session.as_mut().unwrap().add_line(PAGE, a, b, &st).expect("Leitung");
+    w.doc.session.as_mut().unwrap().add_line(PAGE, a, b, &st).expect("Leitung");
     w.touch(PAGE);
-    w.session.as_ref().unwrap().doc(PAGE).unwrap().objects.len() - 1
+    w.doc.session.as_ref().unwrap().doc(PAGE).unwrap().objects.len() - 1
 }
 
 fn count(w: &Workspace) -> usize {
-    w.session.as_ref().unwrap().doc(PAGE).unwrap().objects.len()
+    w.doc.session.as_ref().unwrap().doc(PAGE).unwrap().objects.len()
 }
 
 fn line(w: &Workspace, i: usize) -> [f64; 4] {
-    let v = w.session.as_ref().unwrap().doc(PAGE).unwrap().objects[i].raw_nums("line").expect("line");
+    let v = w.doc.session.as_ref().unwrap().doc(PAGE).unwrap().objects[i].raw_nums("line").expect("line");
     [v[0], v[1], v[2], v[3]]
 }
 
 /// Alle Leitungen des Blatts als Liste (Objektnummer, Stück).
 fn lines(w: &Workspace) -> Vec<(usize, [f64; 4])> {
-    let doc = w.session.as_ref().unwrap().doc(PAGE).unwrap();
+    let doc = w.doc.session.as_ref().unwrap().doc(PAGE).unwrap();
     (0..doc.objects.len()).filter(|i| doc.objects[*i].raw_kind() == "Line").map(|i| (i, line(w, i))).collect()
 }
 
 /// Anschlüsse der Objekte ab `from` (das gesetzte Gerät).
 fn placed_pins(w: &Workspace, from: usize) -> Vec<P> {
-    let doc = w.session.as_ref().unwrap().doc(PAGE).unwrap();
+    let doc = w.doc.session.as_ref().unwrap().doc(PAGE).unwrap();
     doc.objects[from..].iter().filter(|o| o.raw_kind() == "sAns").filter_map(|o| o.raw_nums("pt").map(|v| [v[0], v[1]])).collect()
 }
 
 fn start(w: &mut Workspace, name: &str) -> String {
-    let id = w.book.search(name, false, 5).first().unwrap_or_else(|| panic!("Symbol {name}")).id.clone();
+    let id = w.doc.book.search(name, false, 5).first().unwrap_or_else(|| panic!("Symbol {name}")).id.clone();
     assert!(exec_arg(w, "tool.place", Some(&id)).ok);
     assert_eq!(w.tool(), Tool::Place);
     id
@@ -210,7 +210,7 @@ fn a_three_pole_device_binds_into_all_wires_under_its_poles() {
     let at0 = [FAR[0] + 700.0, FAR[1]];
     // ein Symbol mit mindestens drei Achsen, auf denen je zwei Anschlüsse liegen (drei Pole)
     let mut found: Option<(Vec<P>, Vec<f64>)> = None;
-    let hits: Vec<_> = ["motorschutzschalter", "sicherung 3p", "thermorelais"].iter().flat_map(|q| w.book.search(q, false, 8)).collect();
+    let hits: Vec<_> = ["motorschutzschalter", "sicherung 3p", "thermorelais"].iter().flat_map(|q| w.doc.book.search(q, false, 8)).collect();
     for h in hits {
         assert!(exec_arg(&mut w, "tool.place", Some(&h.id)).ok);
         let pins = w.ensure_place_geom().expect("Symbolgeometrie").pins.clone();
@@ -322,14 +322,14 @@ fn resting_pointer_previews_the_links_the_click_will_propose() {
         for pin in plan.pins.iter().map(|p| p.p) {
             let t = [pin[0], pin[1] + dy];
             let n = count(&w);
-            w.session.as_mut().unwrap().add_line(PAGE, t, [t[0] + 30.0, t[1]], &st);
+            w.doc.session.as_mut().unwrap().add_line(PAGE, t, [t[0] + 30.0, t[1]], &st);
             w.touch(PAGE);
             let rested = w.input(ev("dwell", at[0], at[1], false)).place_plan.expect("Plan");
             if !rested.auto.is_empty() {
                 found = Some(rested);
                 break;
             }
-            w.session.as_mut().unwrap().doc_mut(PAGE).unwrap().objects.truncate(n);
+            w.doc.session.as_mut().unwrap().doc_mut(PAGE).unwrap().objects.truncate(n);
             w.touch(PAGE);
         }
         if found.is_some() {
@@ -360,8 +360,8 @@ fn a_locked_wire_is_neither_offered_nor_cut() {
     let at0 = [FAR[0] + 2000.0, FAR[1]];
     let (wi, raw) = wire_through_pins(&mut w, at0, 0.0);
     let whole = line(&w, wi);
-    let doc = w.session.as_ref().unwrap().doc(PAGE).unwrap();
-    assert_eq!(w.locks.set(PAGE, doc, &[w.id_at(PAGE, wi)], true), 1);
+    let doc = w.doc.session.as_ref().unwrap().doc(PAGE).unwrap();
+    assert_eq!(w.doc.locks.set(PAGE, doc, &[w.id_at(PAGE, wi)], true), 1);
     w.touch(PAGE);
     assert!(w.locked_set(PAGE).contains(&w.id_at(PAGE, wi)));
     let n0 = count(&w);
@@ -465,10 +465,10 @@ fn click_on_a_bound_device_near_its_pin_selects_the_device() {
     let (a, b) = (pins[0], pins[1]);
     let len = ((b[0] - a[0]).powi(2) + (b[1] - a[1]).powi(2)).sqrt();
     let p = [a[0] + (b[0] - a[0]) / len * 2.0, a[1] + (b[1] - a[1]) / len * 2.0];
-    let doc_kind = |w: &Workspace, i: usize| w.session.as_ref().unwrap().doc(PAGE).unwrap().objects[i].raw_kind();
+    let doc_kind = |w: &Workspace, i: usize| w.doc.session.as_ref().unwrap().doc(PAGE).unwrap().objects[i].raw_kind();
     let hit_dev = {
         let items = w.page_items(PAGE);
-        let m = w.session.as_ref().unwrap().model(PAGE).unwrap();
+        let m = w.doc.session.as_ref().unwrap().model(PAGE).unwrap();
         items
             .iter()
             .any(|it| it.obj.and_then(|o| m.pos_of(o)).is_some_and(|o| o >= n0) && matches!(it.prim, kxewf::draw::Prim::Path { .. }) && crate::base::geometry::prim_dist(&it.prim, p) <= 2.0 + 1e-9)

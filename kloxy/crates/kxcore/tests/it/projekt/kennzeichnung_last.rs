@@ -17,12 +17,12 @@ fn ev(kind: &str, x: f64, y: f64) -> InputEv {
 }
 
 fn symbs(w: &Workspace) -> usize {
-    w.session.as_ref().unwrap().doc(PAGE).unwrap().objects.iter().filter(|o| o.raw_kind() == "Symb").count()
+    w.doc.session.as_ref().unwrap().doc(PAGE).unwrap().objects.iter().filter(|o| o.raw_kind() == "Symb").count()
 }
 
 /// Kennzeichen-Datensätze mit gleichem Text, Anlage und Ort wären für das Format dasselbe Gerät.
 fn duplicate_tags(w: &Workspace) -> Vec<String> {
-    let p = w.session.as_ref().unwrap().project().unwrap();
+    let p = w.doc.session.as_ref().unwrap().project().unwrap();
     let mut seen: HashMap<(String, String, String), usize> = HashMap::new();
     // Abbruchstellen tragen das Kennzeichen ihres Herkunftsgeräts in eigenen Datensätzen: das ist so gewollt
     for r in p.kens().filter(|r| !r.get_str("kind").is_some_and(|k| k.contains("Abb"))) {
@@ -41,7 +41,7 @@ fn many_symbols_with_path_rule_never_break_placing() {
     let mut placed = 0;
     let mut tried = Vec::new();
     for (k, name) in names.iter().cycle().take(30).enumerate() {
-        let Some(id) = w.book.search(name, false, 5).first().map(|h| h.id.clone()) else { continue };
+        let Some(id) = w.doc.book.search(name, false, 5).first().map(|h| h.id.clone()) else { continue };
         let r = exec_arg(&mut w, "tool.place", Some(&id));
         assert!(r.ok, "{name}: {}", r.message);
         // über das Blatt verteilt, auch in dieselben Pfade (Index .1/.2) und an Pfadgrenzen

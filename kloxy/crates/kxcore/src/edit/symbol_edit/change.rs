@@ -143,7 +143,7 @@ pub(super) fn remove_files(w: &mut Workspace, root: &Path, sector: &str, group: 
 
 /// How often the schematic uses the symbol (devices with this library id).
 pub(super) fn used_in_project(w: &Workspace, id: &str) -> usize {
-    w.session.as_ref().map(|s| s.devices().placements().iter().filter(|p| p.symbol == id).count()).unwrap_or(0)
+    w.doc.session.as_ref().map(|s| s.devices().placements().iter().filter(|p| p.symbol == id).count()).unwrap_or(0)
 }
 
 /// How many devices in the project show the library symbol `id`.
@@ -174,7 +174,7 @@ pub(super) fn devices_using(w: &mut Workspace, id: &str) -> Vec<(i64, kxmodel::E
 /// Devices with the library symbol `id`: (page, symbol on the page, device number, tag), by page and place on the page.
 pub(super) fn devices_with(w: &mut Workspace, id: &str) -> Vec<(i64, kxmodel::ElementId, kxmodel::PlacementId, String)> {
     let pages = crate::out::all_pages(w);
-    let Some(s) = w.session.as_mut() else { return vec![] };
+    let Some(s) = w.doc.session.as_mut() else { return vec![] };
     let mut out = Vec::new();
     for page in pages {
         if s.ensure_loaded(page).is_err() {
@@ -198,8 +198,8 @@ pub fn replace_in_project(w: &mut Workspace, old: &str, new: &str) -> Result<Str
     if !w.is_open() {
         return Err("Kein Schema geöffnet.".into());
     }
-    let info = w.book.find(new).ok_or_else(|| format!("Symbol „{new}“ ist in keiner Bibliothek."))?;
-    let sym = w.book.symbol(&info.path).ok_or_else(|| format!("Symbol „{new}“ ist nicht lesbar."))?;
+    let info = w.doc.book.find(new).ok_or_else(|| format!("Symbol „{new}“ ist in keiner Bibliothek."))?;
+    let sym = w.doc.book.symbol(&info.path).ok_or_else(|| format!("Symbol „{new}“ ist nicht lesbar."))?;
     let found = devices_using(w, old);
     if found.is_empty() {
         return Err(format!("Kein Gerät im Projekt benutzt {old}."));
@@ -208,7 +208,7 @@ pub fn replace_in_project(w: &mut Workspace, old: &str, new: &str) -> Result<Str
     let (mut done, mut failed) = (0usize, Vec::new());
     let mut pages = std::collections::BTreeSet::new();
     for (page, first) in &found {
-        let r = w.session.as_mut().map(|s| s.swap_symbol(*page, *first, &sym)).unwrap_or_else(|| Err("Kein Schema geöffnet.".into()));
+        let r = w.doc.session.as_mut().map(|s| s.swap_symbol(*page, *first, &sym)).unwrap_or_else(|| Err("Kein Schema geöffnet.".into()));
         match r {
             Ok(_) => {
                 done += 1;

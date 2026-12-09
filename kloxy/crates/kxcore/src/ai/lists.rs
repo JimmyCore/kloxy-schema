@@ -93,7 +93,7 @@ fn data_kinds() -> String {
 
 impl Workspace {
     fn lists_here(&self) -> Result<(), String> {
-        if self.session.as_ref().map(|s| s.project().is_none()).unwrap_or(true) {
+        if self.doc.session.as_ref().map(|s| s.project().is_none()).unwrap_or(true) {
             return Err("Listen gibt es nur in Projekten (.ewf).".into());
         }
         Ok(())

@@ -40,7 +40,7 @@ fn form_from_page_fremd(w: &Workspace, tag: &str) -> String {
 }
 
 fn all_bytes(w: &mut Workspace) -> Vec<Vec<u8>> {
-    let nums: Vec<i64> = w.session.as_ref().unwrap().page_list().iter().map(|p| p.0).collect();
+    let nums: Vec<i64> = w.doc.session.as_ref().unwrap().page_list().iter().map(|p| p.0).collect();
     nums.into_iter().map(|n| w.page_bytes(n).0).collect()
 }
 
@@ -75,7 +75,7 @@ fn new_plant_creates_the_sheets_with_plant_and_place_as_one_undo_step() {
     assert_eq!(g.pages[1].title, "Steuerung");
     assert!(w.info().dirty && w.info().can_undo);
     // the name is in the sidecar
-    assert_eq!(w.kp.as_ref().unwrap().anlagen.get("H12").map(String::as_str), Some("Heizgruppe Nord"));
+    assert_eq!(w.doc.kp.as_ref().unwrap().anlagen.get("H12").map(String::as_str), Some("Heizgruppe Nord"));
 
     // exactly one step back
     assert!(w.undo());
@@ -117,11 +117,11 @@ fn change_plant_and_place_follows_the_devices_and_is_one_step() {
     let r = w.plant_change(12, 13, Some("=H77".into()), Some("+SGK09".into())).expect("ändern");
     assert_eq!(r.pages, vec![12, 13]);
     for n in [12, 13] {
-        let ps = w.session.as_ref().unwrap().page_settings(n).unwrap();
+        let ps = w.doc.session.as_ref().unwrap().page_settings(n).unwrap();
         assert_eq!((ps.anl.as_str(), ps.ort.as_str()), ("H77", "SGK09"));
     }
     // the tags of the devices on the pages follow
-    let p = w.session.as_ref().unwrap().project().unwrap();
+    let p = w.doc.session.as_ref().unwrap().project().unwrap();
     let on_12: Vec<i64> = p.symbols().filter(|s| s.get_str("lage").map(|l| l.trim().starts_with("12.")).unwrap_or(false)).filter_map(|s| s.get_str("ken")?.trim().parse().ok()).collect();
     assert!(!on_12.is_empty());
     assert!(on_12.iter().filter_map(|k| p.ken(*k)).all(|k| k.get_str("anl").as_deref() == Some("H77") && k.get_str("ort").as_deref() == Some("SGK09")));
@@ -245,7 +245,7 @@ fn sheet_kind_is_chosen_saved_and_follows_the_page() {
     // moving the page: the choice moves along
     w.page_move(102, 60).unwrap();
     assert_eq!(w.page_props(60).unwrap().kind, "prinzip");
-    assert!(!w.kp.as_ref().unwrap().sheet_kinds.contains_key(&12));
+    assert!(!w.doc.kp.as_ref().unwrap().sheet_kinds.contains_key(&12));
     // saved and applied on opening
     w.save().unwrap();
     let w2 = Workspace::open(&path);
@@ -262,7 +262,7 @@ fn sheet_kind_is_chosen_saved_and_follows_the_page() {
     assert!(o.ok, "{}", o.message);
     // removing deletes the choice
     w.page_remove(60).unwrap();
-    assert!(!w.kp.as_ref().unwrap().sheet_kinds.contains_key(&60));
+    assert!(!w.doc.kp.as_ref().unwrap().sheet_kinds.contains_key(&60));
 }
 
 #[test]
@@ -275,7 +275,7 @@ fn page_as_template_writes_a_document_and_refuses_bad_targets() {
     let p = w.save_template(102, &dir.join("Vorlage_12")).unwrap();
     assert!(p.extension().unwrap() == "ewd" && p.is_file());
     let doc = kxewf::doc::Doc::load(&p).expect("die Vorlage lässt sich wieder lesen");
-    assert_eq!(doc.objects.len(), w.session.as_ref().unwrap().doc(102).unwrap().objects.len());
+    assert_eq!(doc.objects.len(), w.doc.session.as_ref().unwrap().doc(102).unwrap().objects.len());
     assert!(w.save_template(102, &dir.join("gibt-es-nicht").join("x.ewd")).is_err());
     assert!(w.save_template(999, &dir.join("y.ewd")).is_err());
 

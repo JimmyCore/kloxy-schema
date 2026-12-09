@@ -28,7 +28,7 @@ impl Workspace {
         let form = if st.settings.sheet_enabled { self.default_form() } else { None };
         self.checkpoint();
         let mut st2 = st.clone();
-        let prepared = match rev::release_prepare(self.session.as_mut().expect("Schema offen: rev_guard weiter oben"), &mut st2, i, form.as_deref()) {
+        let prepared = match rev::release_prepare(self.doc.session.as_mut().expect("Schema offen: rev_guard weiter oben"), &mut st2, i, form.as_deref()) {
             Ok(p) => p,
             Err(e) => {
                 self.rollback();
@@ -79,12 +79,12 @@ impl Workspace {
         let f = self.rev_guard()?;
         let st = f.store()?;
         let proj_dir = self.rev_project_dir()?;
-        let path = self.path.clone().ok_or("Kein Schema geöffnet.")?;
+        let path = self.doc.path.clone().ok_or("Kein Schema geöffnet.")?;
         let (ids, files) = f.recover(&st, &proj_dir)?;
         // the schema in memory no longer matches the restored files
         let fresh = Workspace::open(&path);
         if !fresh.is_open() {
-            return Err(format!("Stand zurückgespielt, das Schema liess sich aber nicht neu laden: {}", fresh.error.clone().unwrap_or_default()));
+            return Err(format!("Stand zurückgespielt, das Schema liess sich aber nicht neu laden: {}", fresh.doc.error.clone().unwrap_or_default()));
         }
         self.replace_with(fresh);
         self.touch_all();
