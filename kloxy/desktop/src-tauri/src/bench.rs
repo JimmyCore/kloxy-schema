@@ -12,7 +12,7 @@ pub struct Bench(pub Option<PathBuf>);
 #[tauri::command]
 pub async fn bench_target(core: State<'_, CoreHandle>, page: i64) -> Result<Option<[f64; 2]>, String> {
     core.call(move |c| {
-        let items = c.page_items(page);
+        let items = c.doc.page_items(page);
         let s = c.doc.session.as_ref()?;
         let m = s.model(page)?;
         for d in m.devices.iter().filter(|d| !d.pins.is_empty()) {

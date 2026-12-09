@@ -25,13 +25,13 @@ fn count(w: &Workspace, page: i64) -> usize {
 
 /// Seitenbytes zum Vergleichen vor/nach Änderungen.
 fn bytes(w: &mut Workspace, page: i64) -> Vec<u8> {
-    w.page_bytes(page).0
+    w.doc.page_bytes(page).0
 }
 
 /// Ein Punkt auf einem wählbaren Gerät (geschlossener Pfad mit Objekt) von Blatt `page`.
 fn device_point(w: &mut Workspace, page: i64) -> [f64; 2] {
-    let items = w.page_items(page);
-    let ok = w.selectable(page);
+    let items = w.doc.page_items(page);
+    let ok = w.doc.selectable(page);
     for it in items.iter() {
         if let (Some(o), Prim::Path { pts, closed: true, .. }) = (it.obj, &it.prim) {
             if ok(o) && pts.len() >= 4 {
@@ -95,7 +95,7 @@ fn rubber_band_window_and_crossing_skip_the_form() {
     w.input(ev("move", 102, 1600.0, 1100.0));
     let out = w.input(ev("up", 102, 1600.0, 1100.0));
     assert!(out.selection.len() > 20, "Fensterauswahl: {}", out.selection.len());
-    let ok = w.selectable(102);
+    let ok = w.doc.selectable(102);
     assert!(w.sel_ids().iter().all(|o| ok(*o)), "Formular darf nicht gewählt werden");
 }
 
@@ -448,7 +448,7 @@ fn sending_without_a_key_explains_instead_of_hanging() {
 fn navigator_rows_have_valid_states_and_pages() {
     let proj = work_copy("nav");
     let mut w = Workspace::open(proj.path());
-    let rows = w.nav_rows();
+    let rows = w.doc.nav_rows();
     let pages: Vec<i64> = w.info().pages.iter().map(|p| p.num).collect();
     for r in &rows {
         assert!(["offen", "platziert", "abweichend"].contains(&r.state), "{:?}", r);
@@ -458,14 +458,14 @@ fn navigator_rows_have_valid_states_and_pages() {
         assert!(!r.key.is_empty());
     }
     // zweiter Aufruf kommt aus dem Zwischenspeicher und ist gleich
-    assert_eq!(rows.len(), w.nav_rows().len());
+    assert_eq!(rows.len(), w.doc.nav_rows().len());
 }
 
 #[test]
 fn problems_are_listed_with_severity_and_source() {
     let proj = work_copy("problems");
     let mut w = Workspace::open(proj.path());
-    let list = w.problems();
+    let list = w.doc.problems();
     for p in &list {
         assert!(["fehler", "warnung", "hinweis"].contains(&p.severity));
         assert!(["Verbindung", "Abgleich"].contains(&p.source));
@@ -477,7 +477,7 @@ fn problems_are_listed_with_severity_and_source() {
 fn feeder_tool_sets_a_field_feeder_as_one_undo_step() {
     let proj = work_copy("feeder");
     let mut w = Workspace::open(proj.path());
-    let devs = w.field_devices();
+    let devs = w.doc.field_devices();
     if devs.is_empty() {
         eprintln!("keine Feldgeräte in den Bibliotheken – Test übersprungen");
         return;
@@ -508,7 +508,7 @@ fn feeder_tool_sets_a_field_feeder_as_one_undo_step() {
 fn feeder_preview_is_where_the_click_places() {
     let proj = work_copy("feederpv");
     let mut w = Workspace::open(proj.path());
-    let devs = w.field_devices();
+    let devs = w.doc.field_devices();
     if devs.is_empty() {
         eprintln!("keine Feldgeräte in den Bibliotheken – Test übersprungen");
         return;
@@ -546,7 +546,7 @@ fn navigator_lists_model_aggregates_without_devices_as_open() {
     let mut kp = kxsdk::project::sidecar::KProject::default();
     kp.plant.aggregates.push(agg);
     w.doc.kp = Some(kp);
-    let rows = w.nav_rows();
+    let rows = w.doc.nav_rows();
     let r = rows.iter().find(|r| r.title.contains("Heizkreispumpe")).expect("Aggregat steht in der Liste");
     assert_eq!(r.state, "offen", "ohne Gerät im Stromlauf ist es offen");
     assert!(r.suggest.contains("PU"), "AKS-Vorschlag: {}", r.suggest);
@@ -559,7 +559,7 @@ fn io_list_rows_are_consistent_and_export_writes_csv() {
     // das Beispiel hat keine SPS: Schütz -K11 gilt als Steuergerät
     let kp = kxsdk::project::sidecar::KProject { controllers: vec!["-K11".into()], ..Default::default() };
     w.doc.kp = Some(kp);
-    let rows = w.io_rows();
+    let rows = w.doc.io_rows();
     assert!(!rows.is_empty(), "Datenpunkte am Steuergerät");
     let pages: Vec<i64> = w.info().pages.iter().map(|p| p.num).collect();
     for r in &rows {
@@ -567,7 +567,7 @@ fn io_list_rows_are_consistent_and_export_writes_csv() {
         assert!(pages.contains(&r.page) || r.page == 0, "Blatt {}", r.page);
     }
     let f = std::env::temp_dir().join(format!("io-{}.csv", std::process::id()));
-    let n = w.io_export(&f).expect("Export");
+    let n = w.doc.io_export(&f).expect("Export");
     assert_eq!(n, rows.len());
     let s = std::fs::read_to_string(&f).unwrap();
     assert!(s.starts_with('\u{feff}') && s.contains("Datenpunkt") && s.contains("\r\n"));
@@ -901,7 +901,7 @@ fn double_click_on_free_text_asks_and_changes_it_with_one_undo_step() {
     assert!(exec_arg(&mut w, "tool.text.commit", Some("12\nAlt")).ok);
     assert!(exec(&mut w, "tool.select").ok);
     // Doppelklick mitten auf den Text
-    let items = w.page_items(102);
+    let items = w.doc.page_items(102);
     let last = items.iter().rev().find(|i| matches!(i.prim, Prim::Text { .. })).expect("Text nicht gezeichnet");
     let b = kxsdk::geom::prim_bbox(&last.prim);
     let at = [(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0];
@@ -1055,7 +1055,7 @@ fn autoconnect_app_scenario_draws_visible_wire() {
     assert_eq!(out.auto_links.len(), 1);
     let c0 = count(&w, 12);
     assert!(exec(&mut w, "auto.accept").ok);
-    let img = w.page_items(12);
+    let img = w.doc.page_items(12);
     let m = w.doc.session.as_ref().unwrap().model(12).unwrap();
     let n = img.iter().filter(|i| i.obj.and_then(|o| m.pos_of(o)).is_some_and(|o| o >= c0)).count();
     assert_eq!(n, 1, "die neue Leitung muss in der Zeichenliste stehen");
@@ -1093,7 +1093,7 @@ fn locked_objects_cannot_be_selected_or_moved_and_are_remembered_in_the_file() {
     let r = exec(&mut w, "mod.protect");
     assert!(r.ok, "{}", r.message);
     assert!(w.doc.locked_set(12).is_empty());
-    assert!(!w.has_locks(12));
+    assert!(!w.doc.has_locks(12));
     assert!(Workspace::open(&path).doc.locked_set(12).is_empty(), "Datei wieder leer");
     w.input(ev("down", 12, p[0], p[1]));
     w.input(ev("up", 12, p[0], p[1]));
@@ -1101,7 +1101,7 @@ fn locked_objects_cannot_be_selected_or_moved_and_are_remembered_in_the_file() {
     // alle Sperren des Blatts
     exec(&mut w, "mod.lock");
     assert!(exec(&mut w, "mod.unlock.page").ok);
-    assert!(!w.has_locks(12));
+    assert!(!w.doc.has_locks(12));
     assert!(!exec(&mut w, "mod.unlock.page").ok);
 }
 

@@ -11,7 +11,7 @@ fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
 }
 
 fn layout_warnings(w: &mut Workspace) -> Vec<kxplant::lists::Problem> {
-    w.problems().into_iter().filter(|p| p.source == "Blattaufbau").collect()
+    w.doc.problems().into_iter().filter(|p| p.source == "Blattaufbau").collect()
 }
 
 /// A field device hanging below the terminal line in the column of one of its terminals: page, device, line height.

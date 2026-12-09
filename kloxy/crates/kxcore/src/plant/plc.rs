@@ -98,7 +98,7 @@ fn assign_native(w: &mut Workspace, d: &Derived, args: &[(String, String)]) -> C
         Some((pg, t.id))
     });
     let Some((pg, i)) = found else { return out(w, false, "Die Kanalzeile hat dieses Feld nicht.", vec![]) };
-    w.checkpoint();
+    w.doc.checkpoint();
     if let Some(s) = w.doc.session.as_mut() {
         s.set_object_text(pg, i, &wert);
     }
@@ -120,8 +120,8 @@ fn edit(w: &mut Workspace, f: impl FnOnce(&Catalog, &mut PlcProject) -> Result<S
             Err(e) => out(w, false, e, vec![]),
             Ok(msg) if proj == d.proj => out(w, true, msg, vec![]),
             Ok(msg) => {
-                w.checkpoint();
-                w.mark_side();
+                w.doc.checkpoint();
+                w.doc.mark_side();
                 match super::plcnatdraw::apply(w, &cat, &d, &proj) {
                     Ok(_) => {
                         w.doc.touch_all();
@@ -145,8 +145,8 @@ fn edit(w: &mut Workspace, f: impl FnOnce(&Catalog, &mut PlcProject) -> Result<S
             if proj == before {
                 return out(w, true, msg, vec![]);
             }
-            w.checkpoint();
-            w.mark_side();
+            w.doc.checkpoint();
+            w.doc.mark_side();
             w.doc.kp.as_mut().expect("ensure_kp: Projektdatei vorhanden").plc = proj;
             let mut msg = msg;
             if let Err(e) = save_kp(w) {

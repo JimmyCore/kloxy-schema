@@ -225,7 +225,7 @@ pub(crate) fn detail(w: &mut Workspace) -> Option<InspectDetail> {
     if w.view.selection().is_empty() {
         return None;
     }
-    let items = w.page_items(page);
+    let items = w.doc.page_items(page);
     let sess = w.doc.session.as_ref()?;
     let doc = sess.doc(page)?;
     let (m, x) = (sess.model(page)?, sess.ewf(page)?);
@@ -456,7 +456,7 @@ pub fn sel_set(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         w.doc.session.as_ref().map(|s| s.expand_groups(page, &raw)).unwrap_or_default()
     };
     let ids: Vec<ElementId> = {
-        let ok = w.selectable(page);
+        let ok = w.doc.selectable(page);
         ids.into_iter().filter(|i| ok(*i)).collect()
     };
     if ids.is_empty() {
@@ -492,7 +492,7 @@ pub fn obj_text(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     if !editable {
         return out(w, false, "Dieser Text lässt sich hier nicht ändern.", vec![]);
     }
-    if !w.selectable(page)(obj) && kind == "Text" {
+    if !w.doc.selectable(page)(obj) && kind == "Text" {
         return out(w, false, "Gesperrt (Strg+Umschalt+L entsperrt)", vec![]);
     }
     let mut text = if kind == "sKen" { text.replace('\n', " ").trim().to_string() } else { text };
@@ -509,7 +509,7 @@ pub fn obj_text(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     if text == old {
         return out(w, true, "Text unverändert.", vec![]);
     }
-    w.checkpoint();
+    w.doc.checkpoint();
     w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").set_object_text(page, obj, &text);
     w.doc.touch(page);
     out(w, true, if kind == "sKen" { format!("Kennzeichen {text}") } else { "Text geändert.".to_string() }, vec![page])
@@ -519,7 +519,7 @@ pub fn obj_text(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
 fn style_targets(w: &Workspace, attr: Attr) -> Vec<ElementId> {
     let page = w.view.sel_page();
     let Some(m) = w.doc.session.as_ref().and_then(|s| s.model(page)) else { return vec![] };
-    let ok = w.selectable(page);
+    let ok = w.doc.selectable(page);
     w.sel_ids()
         .into_iter()
         .filter(|i| ok(*i) && m.device_of(*i).is_none())
@@ -587,7 +587,7 @@ pub fn obj_style(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     if !differs {
         return out(w, true, "Darstellung unverändert.", vec![]);
     }
-    w.checkpoint();
+    w.doc.checkpoint();
     {
         let s = w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
         for i in &targets {
@@ -615,7 +615,7 @@ pub fn obj_pos(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     if w.view.selection().is_empty() {
         return out(w, false, "Nichts gewählt.", vec![]);
     }
-    let items = w.page_items(page);
+    let items = w.doc.page_items(page);
     let sel: BTreeSet<ElementId> = w.sel_ids().into_iter().collect();
     let mut bb: Option<[f64; 4]> = None;
     for it in items.iter() {
@@ -638,7 +638,7 @@ pub fn obj_pos(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         return out(w, false, "Die Position liegt weit ausserhalb des Blatts.", vec![]);
     }
     let moved = w.sel_ids();
-    w.checkpoint();
+    w.doc.checkpoint();
     w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").move_with_wires(page, &moved, d, &follow_route, true);
     w.select_ids(page, moved);
     w.doc.touch(page);
@@ -666,7 +666,7 @@ pub fn obj_size(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     if !w.view.selection().contains(&obj) {
         return out(w, false, "Dieses Objekt ist nicht gewählt.", vec![]);
     }
-    if !w.selectable(page)(obj) {
+    if !w.doc.selectable(page)(obj) {
         return out(w, false, "Gesperrt (Strg+Umschalt+L entsperrt)", vec![]);
     }
     let Some(r) = w.doc.session.as_ref().and_then(|s| s.obj_rect(page, obj)) else { return out(w, false, "Dieses Objekt hat keinen Rahmen.", vec![]) };
@@ -674,7 +674,7 @@ pub fn obj_size(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     if new == r {
         return out(w, true, "Grösse unverändert.", vec![]);
     }
-    w.checkpoint();
+    w.doc.checkpoint();
     if !w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").set_obj_rect(page, obj, new) {
         w.doc.drop_checkpoint();
         return out(w, false, "Die Grösse liess sich nicht ändern.", vec![]);

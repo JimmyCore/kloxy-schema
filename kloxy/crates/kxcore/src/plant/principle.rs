@@ -160,9 +160,9 @@ pub(crate) fn plant_edit(w: &mut Workspace, f: impl FnOnce(&mut Session, &mut Pl
         return out(w, false, "Das braucht ein geöffnetes Schema.", vec![]);
     }
     let before = w.doc.kp.as_ref().expect("Anlagenmodell vorhanden: ensure_kp weiter oben").plant.clone();
-    w.checkpoint();
+    w.doc.checkpoint();
     // labels and data point marks hang on symbols of the schematic: undo takes them along
-    w.mark_side();
+    w.doc.mark_side();
     let r = {
         let (Some(s), Some(kp)) = (w.doc.session.as_mut(), w.doc.kp.as_mut()) else { return out(w, false, "Kein Schema geöffnet.", vec![]) };
         f(s, &mut kp.plant)

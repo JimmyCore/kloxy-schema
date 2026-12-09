@@ -401,17 +401,14 @@ impl Workspace {
     pub fn rename_preview(&self, id: u32, num: Option<String>, name: Option<String>) -> RenamePreview {
         rename_preview(self, id, num, name)
     }
+}
 
-    fn folder_pages(&self) -> Vec<PageInfo> {
-        let nums: Vec<i64> = self.doc.session.as_ref().map(|s| s.page_list().into_iter().map(|p| p.0).collect()).unwrap_or_default();
-        nums.into_iter().filter_map(|n| self.doc.page_props(n)).map(|p| PageInfo { num: p.num, title: p.title, anl: p.anl, ort: p.ort }).collect()
-    }
-
+impl Document {
     /// The folder tree, matched with the pages (renumbered pages are found again by title).
     pub fn folders_tree(&mut self) -> FolderTree {
         let pages = self.folder_pages();
         let pairs: Vec<(i64, String)> = pages.iter().map(|p| (p.num, p.title.clone())).collect();
-        let Some(file) = self.doc.folders_file() else { return FolderTree { available: false, roots: vec![], unsorted: vec![], pages: vec![], missing: 0 } };
+        let Some(file) = self.folders_file() else { return FolderTree { available: false, roots: vec![], unsorted: vec![], pages: vec![], missing: 0 } };
         let mut f = Folders::load(&file);
         if f.reconcile(&pairs) {
             let _ = f.save(&file);
@@ -439,9 +436,12 @@ impl Workspace {
             missing: f.missing(&pairs).len(),
         }
     }
-}
 
-impl Document {
+    fn folder_pages(&self) -> Vec<PageInfo> {
+        let nums: Vec<i64> = self.session.as_ref().map(|s| s.page_list().into_iter().map(|p| p.0).collect()).unwrap_or_default();
+        nums.into_iter().filter_map(|n| self.page_props(n)).map(|p| PageInfo { num: p.num, title: p.title, anl: p.anl, ort: p.ort }).collect()
+    }
+
     fn folders_file(&self) -> Option<std::path::PathBuf> {
         let s = self.session.as_ref()?;
         s.project()?;
@@ -474,7 +474,7 @@ pub fn folders_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let parent = get(&args, &["eltern", "parent"]).and_then(|v| v.trim().parse::<u64>().ok());
     let name = get(&args, &["name"]).unwrap_or("").to_string();
     let page = get(&args, &["blatt", "seite", "page"]).and_then(|v| v.trim().parse::<i64>().ok());
-    let pages = w.folder_pages();
+    let pages = w.doc.folder_pages();
     let pairs: Vec<(i64, String)> = pages.iter().map(|p| (p.num, p.title.clone())).collect();
     let title_of = |n: i64| pages.iter().find(|p| p.num == n).map(|p| p.title.clone());
     let mut f = Folders::load(&file);

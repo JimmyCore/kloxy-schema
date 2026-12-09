@@ -61,7 +61,7 @@ fn the_mouse_cannot_drag_a_locked_wire_along() {
     assert_eq!(model(&w), before, "nichts geändert");
 
     // Ziehen mit der Maus: derselbe Weg, dieselbe Meldung
-    let items = w.page_items(PAGE);
+    let items = w.doc.page_items(PAGE);
     let p = items
         .iter()
         .find_map(|it| match (&it.obj, &it.prim) {

@@ -39,7 +39,7 @@ pub fn on_open(w: &mut Workspace) {
 
 /// New PLC data into the sidecar (part of the current undo step).
 pub(super) fn set_plc(w: &mut Workspace, proj: PlcProject) {
-    w.mark_side();
+    w.doc.mark_side();
     if let Some(kp) = w.doc.kp.as_mut() {
         kp.plc = proj;
     }
@@ -145,7 +145,7 @@ pub(crate) fn apply_bind(w: &mut Workspace, page: i64, range: &[ElementId], b: &
     }
     // bind station and card to their symbol (the tag may change afterwards, the data follows)
     if b.channel.is_none() {
-        w.mark_side();
+        w.doc.mark_side();
         if let Some(stm) = w.doc.kp.as_mut().and_then(|k| k.plc.station_mut(b.station)) {
             match b.slot {
                 None => stm.sym = Some(sym),
@@ -181,7 +181,7 @@ pub fn refresh(w: &mut Workspace, _arg: Option<&str>) -> CommandOut {
     }
     // schematic with card pages: channel rows and boxes with an old text on the page show the `Sym` record again
     if let Some(d) = crate::plant::plc::derived(w, &plc_catalog()) {
-        w.checkpoint();
+        w.doc.checkpoint();
         let refs = crate::plant::plcnatdraw::sync_slot_refs(w);
         if d.mismatches.is_empty() && refs == 0 {
             w.doc.drop_checkpoint();
@@ -200,8 +200,8 @@ pub fn refresh(w: &mut Workspace, _arg: Option<&str>) -> CommandOut {
         };
         return out(w, true, msg, vec![]);
     }
-    w.checkpoint();
-    w.mark_side();
+    w.doc.checkpoint();
+    w.doc.mark_side();
     let mut took = adopt(w);
     // a PLC without symbol, cards and assignment: nothing is lost, it only confuses
     if let Some(kp) = w.doc.kp.as_mut() {
@@ -261,7 +261,7 @@ pub fn select(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     if sel.is_empty() {
         return out(w, false, "Symbol nicht gefunden.", vec![]);
     }
-    let items = w.page_items(d.page);
+    let items = w.doc.page_items(d.page);
     let mut bb = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
     for it in items.iter().filter(|it| it.obj.is_some_and(|o| sel.contains(&o))) {
         if let kxewf::draw::Prim::Path { pts, .. } = &it.prim {

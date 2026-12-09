@@ -35,7 +35,7 @@ fn hits_through_the_grid_are_the_hits_of_the_full_search() {
     let (mut probes, mut found) = (0, 0);
     for page in pages {
         w.doc.session.as_mut().unwrap().ensure_loaded(page).unwrap();
-        let items = w.page_items(page);
+        let items = w.doc.page_items(page);
         let grid = item_grid(&items);
         let paper = w.doc.session.as_ref().unwrap().doc(page).unwrap().header().paper;
         let anchors: Vec<[f64; 2]> = items.iter().filter(|it| it.obj.is_some()).map(|it| kxsdk::geom::prim_bbox(&it.prim)).filter(|b| b.iter().all(|v| v.is_finite())).map(|b| [b[0], b[1]]).collect();

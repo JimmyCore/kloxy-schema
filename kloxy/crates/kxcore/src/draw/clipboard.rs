@@ -95,7 +95,7 @@ pub fn cut(w: &mut Workspace) -> CommandOut {
         Err(e) => return no(w, e),
     };
     let sel = w.sel_ids();
-    w.checkpoint();
+    w.doc.checkpoint();
     w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").delete_objects(page, &sel);
     w.view.clear_selection();
     w.doc.touch_all();
@@ -125,7 +125,7 @@ pub fn paste(w: &mut Workspace, arg: Option<&str>, original: bool) -> CommandOut
     } else {
         (2.0 * grid, -2.0 * grid)
     };
-    w.checkpoint();
+    w.doc.checkpoint();
     let Some(r) = w.doc.session.as_mut().and_then(|s| s.paste(page, &clip, dx, dy)) else {
         w.doc.drop_checkpoint();
         return no(w, "Einfügen nicht möglich.");

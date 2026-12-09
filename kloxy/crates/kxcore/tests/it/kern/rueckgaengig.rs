@@ -12,8 +12,8 @@ fn ev(kind: &str, page: i64, x: f64, y: f64) -> InputEv {
 /// A point on a selectable device (closed path with object) of page `page`.
 fn device_point(w: &mut Workspace, page: i64) -> [f64; 2] {
     use kxewf::draw::Prim;
-    let items = w.page_items(page);
-    let ok = w.selectable(page);
+    let items = w.doc.page_items(page);
+    let ok = w.doc.selectable(page);
     for it in items.iter() {
         if let (Some(o), Prim::Path { pts, closed: true, .. }) = (it.obj, &it.prim) {
             if ok(o) && pts.len() >= 4 {
@@ -38,7 +38,7 @@ fn work_copy(tag: &str) -> kxtest::Projekt {
 }
 
 fn bytes(w: &mut Workspace, page: i64) -> Vec<u8> {
-    w.page_bytes(page).0
+    w.doc.page_bytes(page).0
 }
 
 #[test]

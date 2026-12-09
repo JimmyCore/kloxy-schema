@@ -49,7 +49,7 @@ impl Workspace {
         let sel = self.sel_ids();
         let clip = if sel.is_empty() || n == 0 { None } else { self.doc.session.as_ref().and_then(|s| s.copy(page, &sel)) };
         let Some(clip) = clip else { return };
-        self.checkpoint();
+        self.doc.checkpoint();
         let mut new = Vec::new();
         let (mut tags, mut terms) = (0, 0);
         for k in 1..=n {

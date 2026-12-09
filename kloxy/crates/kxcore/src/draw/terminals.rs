@@ -159,7 +159,7 @@ impl Workspace {
             },
             "down" => match self.terminal_plan(ev.page, raw, ev.tol, ev.shift) {
                 Ok(Some((sym, at, bmk))) => {
-                    self.checkpoint();
+                    self.doc.checkpoint();
                     match self.doc.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug").place_symbol(ev.page, &sym, at, bmk.as_deref()) {
                         Some(range) => {
                             let tag = self
@@ -280,7 +280,7 @@ impl Workspace {
                 if paths.is_empty() {
                     return;
                 }
-                self.checkpoint();
+                self.doc.checkpoint();
                 let s = self.doc.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug");
                 let mut new = Vec::new();
                 for (a, b) in &paths {

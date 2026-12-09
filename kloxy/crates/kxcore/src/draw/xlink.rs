@@ -210,7 +210,7 @@ impl Workspace {
 
     /// Double click (`any_device` false) or Ctrl+click (true) on an object under the pointer.
     pub(crate) fn follow_at(&mut self, ev: &InputEv, any_device: bool) -> bool {
-        let items = self.page_items(ev.page);
+        let items = self.doc.page_items(ev.page);
         let found = {
             let Some(doc) = self.doc.session.as_ref().and_then(|s| s.doc(ev.page)) else { return false };
             hit(&items, [ev.x, ev.y], ev.tol * 1.5, |o| doc.obj(o).is_some())

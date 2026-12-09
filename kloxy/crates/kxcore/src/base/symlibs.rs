@@ -7,7 +7,7 @@
 //! in Gebrauch sind; für die Sitzung gilt die Wahl sofort.
 
 use super::symbols::{is_own_library, library_label, library_paths, SymbolBook};
-use crate::workspace::Workspace;
+use crate::workspace::{Document, Workspace};
 use kxsdk::symbols::libs::{key_of, LibPref};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -145,7 +145,7 @@ pub fn add(w: &mut Workspace, dir: &Path) -> Result<LibList, String> {
     if !paths.iter().any(|p| same_path(p, dir)) {
         paths.push(dir.to_path_buf());
     }
-    w.reload_libraries(&paths);
+    w.doc.reload_libraries(&paths);
     Ok(list(&mut w.doc.book))
 }
 
@@ -165,17 +165,17 @@ pub fn remove(w: &mut Workspace, dir: &Path) -> Result<LibList, String> {
         crate::base::settings::update(&serde_json::json!({ "paths": { "libraries": keep } }))?;
     }
     let paths: Vec<PathBuf> = library_paths().into_iter().filter(|p| !same_path(p, dir)).collect();
-    w.reload_libraries(&paths);
+    w.doc.reload_libraries(&paths);
     Ok(list(&mut w.doc.book))
 }
 
-impl Workspace {
+impl Document {
     /// Bibliotheken neu laden (Zuletzt, Zählung, Rollen und Einstellung der Bibliotheken bleiben); die Sitzung sucht
     /// Symbole (Kontaktplätze, Klemmen der Übersicht) in denselben Bibliotheken.
     pub fn reload_libraries(&mut self, paths: &[PathBuf]) {
-        self.doc.book.reload(paths);
-        let libs: Vec<kxewf::library::Library> = self.doc.book.libraries().to_vec();
-        if let Some(s) = self.doc.session.as_mut() {
+        self.book.reload(paths);
+        let libs: Vec<kxewf::library::Library> = self.book.libraries().to_vec();
+        if let Some(s) = self.session.as_mut() {
             s.symbol_lookup = Some(std::sync::Arc::new(move |id: &str| libs.iter().find_map(|l| l.find(id)).and_then(|p| kxewf::library::SymbolFile::load(&p).ok())));
         }
     }

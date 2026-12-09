@@ -121,7 +121,7 @@ pub fn pipe_plan(w: &mut Workspace, page: i64, from: P, to: P, medium: Option<&s
         (Some(da), Some(dc)) if mode != LineMode::Free => kxsdk::principle::arrows::route_ports(a, da, c, dc, grid),
         _ => {
             let obstacles = if mode == LineMode::Auto {
-                let items = w.page_items(page);
+                let items = w.doc.page_items(page);
                 w.doc.session.as_ref().and_then(|s| s.model(page)).map(|m| kxsdk::geom::device_frames(&m, &items)).unwrap_or_default()
             } else {
                 Vec::new()
@@ -151,7 +151,7 @@ pub fn apply_pipe(w: &mut Workspace, plan: &PipePlan, arrow: Option<bool>, label
         return out(w, false, "Pfeil und Kürzel gehören zu einem Medium (medium=…).", vec![]);
     }
     let style = medium.as_ref().map(media::style).unwrap_or_else(kxewf::session::default_line_style);
-    w.checkpoint();
+    w.doc.checkpoint();
     let s = w.doc.session.as_mut().expect("Schema offen: weiter oben in dieser Funktion geprüft");
     let mut new = Vec::new();
     for seg in plan.path.windows(2) {

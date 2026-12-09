@@ -121,7 +121,7 @@ impl Workspace {
         if pins.is_empty() {
             return (vec![], None);
         }
-        let items = self.page_items(page);
+        let items = self.doc.page_items(page);
         let mut f = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
         for it in items.iter().filter(|it| it.obj.is_some_and(|o| set.contains(&o))) {
             let b = kxsdk::geom::prim_bbox(&it.prim);

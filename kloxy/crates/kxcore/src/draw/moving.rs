@@ -131,10 +131,10 @@ pub fn nudge(w: &mut Workspace, arg: Option<&str>) -> crate::commands::CommandOu
     let (grid, _) = w.grid_of(page);
     let d = [sx * grid, sy * grid];
     let sel = w.sel_ids();
-    let locks = w.has_locks(page);
+    let locks = w.doc.has_locks(page);
     let merge = !locks && w.view.nudged().map(|(g, p, s, t)| *g == w.doc.gen && *p == page && *s == sel && t.elapsed() <= crate::workspace::NUDGE_WINDOW).unwrap_or(false);
     if !merge {
-        w.checkpoint();
+        w.doc.checkpoint();
     }
     w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").move_with_wires(page, &sel, d, &crate::draw::tools::follow_route, true);
     w.select_ids(page, sel.iter().copied());

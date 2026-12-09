@@ -326,9 +326,9 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
         }
         "edit.selectall" => {
             let page = if page > 0 { page } else { w.doc.session.as_ref().and_then(|s| s.page_list().first().map(|p| p.0)).unwrap_or(0) };
-            let items = w.page_items(page);
+            let items = w.doc.page_items(page);
             let ids = {
-                let ok = w.selectable(page);
+                let ok = w.doc.selectable(page);
                 crate::base::geometry::in_rect(&items, [f64::MIN / 4.0, f64::MIN / 4.0, f64::MAX / 4.0, f64::MAX / 4.0], false, &ok)
             };
             w.select_ids(page, ids);
@@ -341,7 +341,7 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
                 return failed(w, "Nichts gewählt.");
             }
             let sel = w.sel_ids();
-            w.checkpoint();
+            w.doc.checkpoint();
             w.doc.session.as_mut().expect("schematic open: exec_arg checks is_open before every command").delete_objects(page, &sel);
             w.view.clear_selection();
             w.doc.touch(page);
@@ -354,7 +354,7 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
             let sel = w.sel_ids();
             let clip = w.doc.session.as_ref().expect("schematic open: exec_arg checks is_open before every command").copy(page, &sel);
             let Some(clip) = clip else { return failed(w, "Kopieren nicht möglich.") };
-            w.checkpoint();
+            w.doc.checkpoint();
             match w.doc.session.as_mut().expect("schematic open: exec_arg checks is_open before every command").paste(page, &clip, 20.0, -20.0) {
                 Some(range) => {
                     w.select_ids(page, range);

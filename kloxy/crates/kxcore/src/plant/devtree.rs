@@ -8,7 +8,7 @@
 //!
 //! Die AKS-Sicht (Navigator) liefert `Workspace::nav_rows` (`kxcore::project`).
 
-use crate::workspace::{Document, Workspace};
+use crate::workspace::Document;
 
 use kxewf::style::base_kind;
 use serde::Serialize;
@@ -113,11 +113,11 @@ fn union(a: Option<[f64; 4]>, b: [f64; 4]) -> Option<[f64; 4]> {
     })
 }
 
-impl Workspace {
+impl Document {
     /// Objekte des Blatts nach Typ. Formularteile (gesperrte Rahmen, Schriftfeld) fehlen.
     pub fn page_objects(&self, page: i64) -> PageObjects {
         let mut res = PageObjects { page, groups: vec![] };
-        let Some(s) = self.doc.session.as_ref() else { return res };
+        let Some(s) = self.session.as_ref() else { return res };
         let (Some(doc), Some(m), Some(x)) = (s.doc(page), s.model(page), s.ewf(page)) else { return res };
         let groups = doc.groups();
         let devs = s.devices();
@@ -223,9 +223,7 @@ impl Workspace {
         res.groups = [dev, wire, text, shape, point].into_iter().filter(|g| g.total > 0).collect();
         res
     }
-}
 
-impl Document {
     /// Gerätebaum des Projekts: Art › Kennzeichen › Symbole. Einzelblätter haben keinen.
     pub fn device_tree(&self) -> DevTree {
         let Some(s) = self.session.as_ref().filter(|s| s.project().is_some()) else { return DevTree { is_project: false, groups: vec![], total: 0 } };

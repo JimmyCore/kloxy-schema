@@ -31,7 +31,7 @@ fn open_a3(tag: &str) -> (Workspace, kxtest::Projekt) {
 
 fn all_bytes(w: &mut Workspace) -> Vec<Vec<u8>> {
     let nums: Vec<i64> = w.doc.session.as_ref().unwrap().page_list().iter().map(|p| p.0).collect();
-    nums.into_iter().map(|n| w.page_bytes(n).0).collect()
+    nums.into_iter().map(|n| w.doc.page_bytes(n).0).collect()
 }
 
 fn tmp_file(tag: &str, name: &str) -> PathBuf {
@@ -107,7 +107,7 @@ fn designations_apply_with_nothing_to_change_makes_no_undo_step() {
 #[test]
 fn channel_texts_check_runs_and_fixes_in_one_step_only_when_the_schema_is_unchanged() {
     let (mut w, _p) = open("chan");
-    let f = w.chan_check().expect("Prüfung");
+    let f = w.doc.chan_check().expect("Prüfung");
     println!("Kanaltexte: {} Befunde, Hinweis „{}“", f.items.len(), f.note);
     assert_eq!(f.gen, w.doc.gen);
     for (i, x) in f.items.iter().enumerate() {
@@ -138,7 +138,7 @@ fn channel_texts_check_runs_and_fixes_in_one_step_only_when_the_schema_is_unchan
 #[test]
 fn pipe_check_reads_the_principle_sheets() {
     let (mut w, _p) = open("pipes");
-    let f = w.pipe_check().expect("Rohrnetz");
+    let f = w.doc.pipe_check().expect("Rohrnetz");
     println!("Rohrnetz: {} Befunde", f.items.len());
     assert!(f.note.is_empty(), "Blatt 24 ist ein Prinzipblatt: {}", f.note);
     assert!(f.items.iter().all(|x| x.rule == "Rohrnetz" && x.page > 0), "{:?}", f.items);
@@ -167,16 +167,16 @@ fn with_open_revision(w: &mut Workspace) -> i64 {
 fn revision_marks_show_the_open_revision_with_manual_entries() {
     let (mut w, _p) = open_a3("marks");
     // ohne Verwaltung: keine Marken, mit Grund
-    let m = w.rev_marks(None);
+    let m = w.doc.rev_marks(None);
     assert!(m.marks.is_empty() && !m.message.is_empty(), "{m:?}");
     let page = with_open_revision(&mut w);
-    let m = w.rev_marks(None);
+    let m = w.doc.rev_marks(None);
     assert!(m.open && m.id == "r002" && m.index == "A", "{m:?}");
     assert!(m.marks.iter().any(|x| x.manual && x.page == page && x.new_box == Some([100.0, 100.0, 200.0, 160.0])), "{:?}", m.marks);
     // gleicher Stand: aus dem Zwischenspeicher
-    assert_eq!(w.rev_marks(None), m);
+    assert_eq!(w.doc.rev_marks(None), m);
     // der Schnappschuss des Ausgangsstands ist als Revision r001 wählbar, seine Einträge sind leer
-    let m1 = w.rev_marks(Some("r001"));
+    let m1 = w.doc.rev_marks(Some("r001"));
     assert_eq!(m1.id, "r001");
     assert!(m1.marks.is_empty());
     assert!(!w.info().dirty, "Marken ändern nichts");
@@ -186,23 +186,23 @@ fn revision_marks_show_the_open_revision_with_manual_entries() {
 fn revision_marks_follow_edits_and_survive_compare() {
     let (mut w, _p) = open_a3("marksedit");
     let page = with_open_revision(&mut w);
-    let m0 = w.rev_marks(None);
+    let m0 = w.doc.rev_marks(None);
     assert!(m0.marks.iter().all(|m| m.manual), "noch nichts geändert: nur der Handeintrag: {:?}", m0.marks);
     // ein Text mehr auf Blatt 12: die Marken zeigen ihn als neu, mit Rahmen
     w.doc.session.as_mut().unwrap().add_text(page, [400.0, 300.0], "Neu hier", 12.0).expect("Text");
     w.doc.touch(page);
-    let m1 = w.rev_marks(None);
+    let m1 = w.doc.rev_marks(None);
     let new = m1.marks.iter().find(|m| m.kind == "neu" && m.page == page).expect("Marke für den neuen Text");
     assert!(new.new_box.is_some() && new.old_box.is_none(), "{new:?}");
     assert!(m1.marks.iter().any(|m| m.manual), "der Handeintrag bleibt");
     // der Vergleich teilt den entpackten alten Stand mit den Marken (kein Entpacken je Änderung)
-    let c = w.rev_compare("r001", page).unwrap();
+    let c = w.doc.rev_compare("r001", page).unwrap();
     assert!(c.changes.iter().any(|x| x.kind == "neu"));
     w.doc.touch(page);
-    let m2 = w.rev_marks(None);
+    let m2 = w.doc.rev_marks(None);
     assert_eq!(m2.marks, m1.marks);
     // die Datei der Revisionen bleibt unberührt: Marken ansehen schreibt nichts
-    let st = w.rev_entries("r002");
+    let st = w.doc.rev_entries("r002");
     assert_eq!(st.len(), 1, "nur der Handeintrag ist gespeichert: {st:?}");
 }
 
@@ -210,38 +210,38 @@ fn revision_marks_follow_edits_and_survive_compare() {
 fn revision_compare_renders_the_old_page_and_lists_the_changes() {
     let (mut w, _p) = open_a3("cmp");
     let page = with_open_revision(&mut w);
-    let before_old = w.rev_old_page_bytes("r001", page).expect("alter Stand");
+    let before_old = w.doc.rev_old_page_bytes("r001", page).expect("alter Stand");
     assert!(before_old.starts_with(b"MSP1"));
-    let cur = w.page_bytes(page).0;
+    let cur = w.doc.page_bytes(page).0;
     // noch keine Änderung am Blatt: alter und heutiger Stand sind gleich gezeichnet
     assert_eq!(before_old, cur, "gleiche Zeichenliste");
-    let c = w.rev_compare("r001", page).expect("Vergleich");
+    let c = w.doc.rev_compare("r001", page).expect("Vergleich");
     assert!(c.existed && c.index == "-", "{c:?}");
     assert!(c.changes.is_empty(), "{:?}", c.changes);
     // ein Text mehr auf dem Blatt: der Vergleich sieht ihn
     w.set_view_page(page);
     w.doc.session.as_mut().unwrap().add_text(page, [400.0, 300.0], "Neu hier", 12.0).expect("Text");
     w.doc.touch(page);
-    let c = w.rev_compare("r001", page).expect("Vergleich");
+    let c = w.doc.rev_compare("r001", page).expect("Vergleich");
     assert!(c.changes.iter().any(|x| x.kind == "neu"), "{:?}", c.changes);
     // ein Blatt, das es damals nicht gab
-    assert!(w.rev_old_page_bytes("r001", 9999).is_err());
+    assert!(w.doc.rev_old_page_bytes("r001", 9999).is_err());
     // eine nicht freigegebene Revision hat keinen Stand
-    assert!(w.rev_old_page_bytes("r002", page).is_err());
+    assert!(w.doc.rev_old_page_bytes("r002", page).is_err());
     // ein falscher Name
-    assert!(w.rev_compare("x", page).is_err());
+    assert!(w.doc.rev_compare("x", page).is_err());
 }
 
 #[test]
 fn revision_open_ask_only_when_the_last_revision_is_released() {
     let (mut w, _p) = open("ask");
-    assert!(!w.rev_open_ask().ask, "ohne Verwaltung keine Rückfrage");
+    assert!(!w.doc.rev_open_ask().ask, "ohne Verwaltung keine Rückfrage");
     w.rev_start().unwrap();
-    let a = w.rev_open_ask();
+    let a = w.doc.rev_open_ask();
     assert!(a.ask, "der Ausgangsstand ist freigegeben");
     assert_eq!((a.last_index.as_str(), a.next_index.as_str(), a.differs), ("-", "A", 0));
     w.rev_new("Test", None, None).unwrap();
-    assert!(!w.rev_open_ask().ask, "eine offene Revision: nichts zu fragen");
+    assert!(!w.doc.rev_open_ask().ask, "eine offene Revision: nichts zu fragen");
 }
 
 #[test]
@@ -250,18 +250,18 @@ fn revision_pdf_and_svg_export_write_files() {
     let page = with_open_revision(&mut w);
     // Revisions-PDF der offenen Revision: Änderungsliste und Blatt 12 mit Wolke
     let f = tmp_file("pdf", "rev.pdf");
-    let (n, index) = w.rev_pdf(&f, None).expect("Revisions-PDF");
+    let (n, index) = w.doc.rev_pdf(&f, None).expect("Revisions-PDF");
     assert_eq!(index, "A");
     assert_eq!(n, 2, "Änderungsliste und ein Blatt");
     let bytes = std::fs::read(&f).unwrap();
     assert!(bytes.starts_with(b"%PDF"));
     // ohne Änderungen gibt es nichts auszugeben
     let f2 = tmp_file("pdf", "rev1.pdf");
-    assert!(w.rev_pdf(&f2, Some("r001")).is_err());
+    assert!(w.doc.rev_pdf(&f2, Some("r001")).is_err());
     assert!(!f2.exists());
     // SVG eines Blatts
     let svg = tmp_file("pdf", "blatt.svg");
-    w.export_svg(&svg, page).expect("SVG");
+    w.doc.export_svg(&svg, page).expect("SVG");
     let text = std::fs::read_to_string(&svg).unwrap();
     assert!(text.starts_with("<svg") || text.contains("<svg"), "{}", &text[..text.len().min(80)]);
     assert!(text.len() > 1000);

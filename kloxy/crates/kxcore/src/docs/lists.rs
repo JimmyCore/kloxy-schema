@@ -33,49 +33,6 @@ pub struct SheetOut {
 }
 
 impl Workspace {
-    /// Data of a list: `geraete`, `stueck`, `klemmen`, `kabel`, `anlagen`, `eingabe` (I/O list), `bauteile`.
-    pub fn list_data(&mut self, kind: &str) -> Result<ListData, String> {
-        if kind_by_id(kind).is_some_and(|k| k.id == "eingabe") && self.doc.session.as_ref().is_some_and(|s| s.project().is_some()) {
-            // the I/O list of this state is cached
-            let points: Vec<IoEntry> = self.io_rows().iter().map(io_entry).collect();
-            return Ok(li::io_data(self.doc.kp.as_ref(), &points));
-        }
-        let Some(s) = self.doc.session.as_mut() else {
-            kind_by_id(kind).ok_or_else(|| format!("Listenart „{kind}“ gibt es nicht."))?;
-            return Err(li::NOT_A_PROJECT.into());
-        };
-        li::data(s, self.doc.kp.as_ref(), kind, &default_paths())
-    }
-
-    /// A list or evaluation as a table (tab «Listen», CSV, Excel): the kinds of lists, and the evaluations without a list
-    /// sheet (cores, connections, data points).
-    pub fn table_data(&mut self, kind: &str) -> Result<ListData, String> {
-        if kind_by_id(kind).is_some() {
-            self.list_data(kind)
-        } else {
-            self.doc.eval_data(kind.trim(), &ArtSources::default())
-        }
-    }
-
-    /// Writes a list as CSV (semicolon, UTF-8 with BOM, for Excel). Returns the number of data rows.
-    pub fn list_export_csv(&mut self, kind: &str, to: &Path) -> Result<usize, String> {
-        li::write_csv(&self.table_data(kind)?, to)
-    }
-
-    /// Table for a table sheet: `geraete`, `eingabe` or `bauteile`.
-    pub fn list_table_spec(&mut self, kind: &str) -> Result<TableSpec, String> {
-        let k = kind_by_id(kind).ok_or_else(|| format!("Listenart „{kind}“ gibt es nicht."))?;
-        match k.id {
-            "geraete" => {
-                let d = self.list_data("geraete")?;
-                Ok(li::device_spec(&d, self.doc.kp.as_ref()))
-            }
-            "eingabe" => li::io_spec(self.list_data("eingabe")?),
-            "bauteile" => self.parts_table_spec(&ArtSources::default()),
-            _ => Err(format!("„{}“ ist kein Tabellenblatt, das der Kern selbst füllt (Zeilen mit list_write_table übergeben).", k.title)),
-        }
-    }
-
     /// Writes or replaces a table sheet: the sheets of the last run (`table_pages[key]`) are reused, extra ones
     /// removed, new ones added after the last sheet. `key`: `devices`, `io`, `parts`.
     /// One undo step; the sheet numbers go into the sidecar.
@@ -97,9 +54,9 @@ impl Workspace {
         if kp_was_none {
             crate::docs::projdata::ensure_kp(self);
         }
-        self.checkpoint();
+        self.doc.checkpoint();
         // the sheet numbers of the list sheets (`table_pages`) belong to the step
-        self.mark_side();
+        self.doc.mark_side();
         match self.doc.session.as_mut().expect("project open: checked above").write_table_pages(first, &existing, spec, &form) {
             Ok(pages) => {
                 self.doc.touch_all();
@@ -135,7 +92,7 @@ impl Workspace {
     /// Writes the device list or I/O list as a table sheet (`geraete`, `eingabe`).
     pub fn list_write(&mut self, kind: &str) -> Result<TableOut, String> {
         let k = kind_by_id(kind).ok_or_else(|| format!("Listenart „{kind}“ gibt es nicht."))?;
-        let spec = self.list_table_spec(k.id)?;
+        let spec = self.doc.list_table_spec(k.id)?;
         self.list_write_table(k.table_key, &spec)
     }
 
@@ -174,7 +131,7 @@ impl Workspace {
         let taken = self.doc.list_overview().taken(k.id);
         let num = num.unwrap_or_else(|| self.doc.next_page_num());
         let title = title.map(str::trim).filter(|t| !t.is_empty()).map(str::to_string).unwrap_or(tpl_title);
-        self.checkpoint();
+        self.doc.checkpoint();
         let s = self.doc.session.as_mut().expect("project open: checked above");
         match li::add_sheet(s, k.family, num, &title, &src, taken) {
             Ok(()) => {
@@ -199,7 +156,7 @@ impl Workspace {
         if self.proposal_open() {
             return Err("Erst den Vorschlag der KI übernehmen oder verwerfen.".into());
         }
-        self.checkpoint();
+        self.doc.checkpoint();
         match self.doc.session.as_mut().expect("project open: checked above").refresh_lists() {
             Ok(0) => {
                 self.doc.drop_checkpoint();
@@ -218,6 +175,49 @@ impl Workspace {
 }
 
 impl Document {
+    /// Writes a list as CSV (semicolon, UTF-8 with BOM, for Excel). Returns the number of data rows.
+    pub fn list_export_csv(&mut self, kind: &str, to: &Path) -> Result<usize, String> {
+        li::write_csv(&self.table_data(kind)?, to)
+    }
+
+    /// A list or evaluation as a table (tab «Listen», CSV, Excel): the kinds of lists, and the evaluations without a list
+    /// sheet (cores, connections, data points).
+    pub fn table_data(&mut self, kind: &str) -> Result<ListData, String> {
+        if kind_by_id(kind).is_some() {
+            self.list_data(kind)
+        } else {
+            self.eval_data(kind.trim(), &ArtSources::default())
+        }
+    }
+
+    /// Table for a table sheet: `geraete`, `eingabe` or `bauteile`.
+    pub fn list_table_spec(&mut self, kind: &str) -> Result<TableSpec, String> {
+        let k = kind_by_id(kind).ok_or_else(|| format!("Listenart „{kind}“ gibt es nicht."))?;
+        match k.id {
+            "geraete" => {
+                let d = self.list_data("geraete")?;
+                Ok(li::device_spec(&d, self.kp.as_ref()))
+            }
+            "eingabe" => li::io_spec(self.list_data("eingabe")?),
+            "bauteile" => self.parts_table_spec(&ArtSources::default()),
+            _ => Err(format!("„{}“ ist kein Tabellenblatt, das der Kern selbst füllt (Zeilen mit list_write_table übergeben).", k.title)),
+        }
+    }
+
+    /// Data of a list: `geraete`, `stueck`, `klemmen`, `kabel`, `anlagen`, `eingabe` (I/O list), `bauteile`.
+    pub fn list_data(&mut self, kind: &str) -> Result<ListData, String> {
+        if kind_by_id(kind).is_some_and(|k| k.id == "eingabe") && self.session.as_ref().is_some_and(|s| s.project().is_some()) {
+            // the I/O list of this state is cached
+            let points: Vec<IoEntry> = self.io_rows().iter().map(io_entry).collect();
+            return Ok(li::io_data(self.kp.as_ref(), &points));
+        }
+        let Some(s) = self.session.as_mut() else {
+            kind_by_id(kind).ok_or_else(|| format!("Listenart „{kind}“ gibt es nicht."))?;
+            return Err(li::NOT_A_PROJECT.into());
+        };
+        li::data(s, self.kp.as_ref(), kind, &default_paths())
+    }
+
     /// All list sheets of the schema and whether their rows suffice.
     pub fn list_overview(&self) -> ListOverview {
         match self.session.as_ref() {
@@ -286,7 +286,7 @@ pub fn lists(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     }
     if let Some(kind) = get(&args, &["csv"]) {
         let Some(to) = get(&args, &["ziel", "datei"]) else { return out(w, false, "Für die CSV fehlt „ziel=<Datei>“.", vec![]) };
-        return match w.list_export_csv(kind, Path::new(to)) {
+        return match w.doc.list_export_csv(kind, Path::new(to)) {
             Ok(n) => out(w, true, format!("{n} Zeilen → {to}"), vec![]),
             Err(e) => out(w, false, e, vec![]),
         };

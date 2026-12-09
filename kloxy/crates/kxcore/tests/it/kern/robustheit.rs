@@ -39,7 +39,7 @@ fn pages(w: &Workspace) -> Vec<i64> {
 }
 
 fn all_bytes(w: &mut Workspace) -> Vec<Vec<u8>> {
-    pages(w).into_iter().map(|n| w.page_bytes(n).0).collect()
+    pages(w).into_iter().map(|n| w.doc.page_bytes(n).0).collect()
 }
 
 fn count(w: &Workspace, page: i64) -> usize {
@@ -347,7 +347,7 @@ fn revision_freigabe_ist_atomar_bei_fehler_bleibt_alles_wie_es_war() {
         assert!(!snaps.join(rest).exists(), "Rest {rest}");
     }
     assert_eq!(std::fs::read_to_string(rev_dir(&w).join("revisions.json")).unwrap(), store0);
-    assert!(w.revisions().open.is_some(), "Revision bleibt offen");
+    assert!(w.doc.revisions().open.is_some(), "Revision bleibt offen");
     // Speicher: wie vorher, kein zusätzlicher Rückgängig-Schritt, kein neues Blatt
     assert_eq!(pages(&w).len(), n_pages);
     assert_eq!(all_bytes(&mut w), mem0);
@@ -379,7 +379,7 @@ fn revision_freigabe_ohne_sicherungsordner_aendert_nichts() {
     assert!(e.contains("nichts geändert") || e.contains("gesichert"), "{e}");
     assert_eq!(project_files(&w), files0);
     assert_eq!(all_bytes(&mut w), mem0);
-    assert!(w.revisions().open.is_some());
+    assert!(w.doc.revisions().open.is_some());
     std::fs::remove_file(&blocker).unwrap();
     assert!(w.rev_release().is_ok());
 }
@@ -406,7 +406,7 @@ fn unterbrochene_freigabe_wird_nicht_ueberschrieben_und_laesst_sich_wiederherste
     assert_ne!(files0, files1, "die Platte ist nach dem Absturz verändert");
     kxewf::revision::write_snapshot(&proj_dir, &snaps.join("r002")).unwrap();
     std::fs::create_dir_all(snaps.join("r002.neu~")).unwrap();
-    assert!(w.revisions().interrupted, "Reste werden gemeldet");
+    assert!(w.doc.revisions().interrupted, "Reste werden gemeldet");
     // die Freigabe lehnt ab, ohne die einzige Sicherung zu löschen
     let e = w.rev_release().expect_err("muss ablehnen");
     assert!(e.contains("unterbrochen") && e.contains("wiederherstellen"), "{e}");
@@ -421,8 +421,8 @@ fn unterbrochene_freigabe_wird_nicht_ueberschrieben_und_laesst_sich_wiederherste
     for rest in ["r002.vor~", "r002.neu~", "r002.alt~", "r002"] {
         assert!(!snaps.join(rest).exists(), "Rest {rest}");
     }
-    assert!(!w.revisions().interrupted);
-    assert!(w.revisions().open.is_some(), "Revision bleibt offen");
+    assert!(!w.doc.revisions().interrupted);
+    assert!(w.doc.revisions().open.is_some(), "Revision bleibt offen");
     assert_eq!(pages(&w).len(), n_pages0);
     assert!(!kxcore::lists::revision(&mut w, Some("wiederherstellen")).ok, "nichts mehr wiederherzustellen");
     // jetzt geht die Freigabe durch
@@ -432,7 +432,7 @@ fn unterbrochene_freigabe_wird_nicht_ueberschrieben_und_laesst_sich_wiederherste
     assert!(o.message.contains("freigegeben"), "{}", o.message);
     // Rest einer abgeschlossenen Freigabe (Revision ist freigegeben) ist harmlos und wird weggeräumt
     std::fs::create_dir_all(snaps.join("r002.vor~")).unwrap();
-    assert!(!w.revisions().interrupted);
+    assert!(!w.doc.revisions().interrupted);
     w.rev_new("Zwei", None, None).unwrap();
     w.doc.session.as_mut().unwrap().add_text(102, [140.0, 60.0], "Zwei", 9.0).expect("Text");
     w.doc.touch(102);
@@ -469,7 +469,7 @@ fn block_sidecar_write(w: &Workspace) -> PathBuf {
 }
 
 fn bytes(w: &mut Workspace, page: i64) -> Vec<u8> {
-    w.page_bytes(page).0
+    w.doc.page_bytes(page).0
 }
 
 #[test]
@@ -577,7 +577,7 @@ fn a_panic_in_a_job_is_caught_and_the_open_step_is_rolled_back() {
     assert!(w.flags().can_undo);
     // dann ein Auftrag, der nach dem Checkpoint etwas ändert und mitten drin abstürzt
     let r: Result<(), String> = w.run_guarded(|c| {
-        c.checkpoint();
+        c.doc.checkpoint();
         c.doc.session.as_mut().unwrap().delete_objects_slots(12, &[3]);
         panic!("Prüfstand-Absturz");
     });
@@ -597,7 +597,7 @@ fn a_panic_in_a_job_is_caught_and_the_open_step_is_rolled_back() {
     // die Wiederholen-Liste eines abgebrochenen Schritts kommt zurück
     assert!(w.flags().can_redo);
     let r = w.run_guarded(|c| {
-        c.checkpoint();
+        c.doc.checkpoint();
         panic!("noch einmal");
     });
     assert!(r.is_err());

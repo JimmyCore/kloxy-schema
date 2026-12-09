@@ -54,7 +54,7 @@ pub async fn sheet_kind_set(core: State<'_, CoreHandle>, num: i64, kind: String)
 /// Saves the page as a template (`.ewd`); returns the written path.
 #[tauri::command]
 pub async fn page_template_save(core: State<'_, CoreHandle>, num: i64, path: String) -> Result<String, String> {
-    core.call_r(move |c| c.save_template(num, &PathBuf::from(path)).map(|p| p.display().to_string())).await
+    core.call_r(move |c| c.doc.save_template(num, &PathBuf::from(path)).map(|p| p.display().to_string())).await
 }
 
 #[tauri::command(async)]
@@ -82,5 +82,5 @@ pub async fn device_tree(core: State<'_, CoreHandle>) -> Result<DevTree, String>
 
 #[tauri::command]
 pub async fn page_objects(core: State<'_, CoreHandle>, page: i64) -> Result<PageObjects, String> {
-    core.call(move |c| c.page_objects(page)).await
+    core.call(move |c| c.doc.page_objects(page)).await
 }

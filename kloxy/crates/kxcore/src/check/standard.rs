@@ -83,29 +83,10 @@ impl Workspace {
         Standard::load(&crate::docs::projdata::company_dir())
     }
 
-    /// Stand des Standards (und womit dieses Projekt zuletzt geprüft wurde).
-    pub fn std_info(&self) -> StdInfo {
-        let dir = crate::docs::projdata::company_dir();
-        let checked_with = self.doc.std_stamp_path().map(|p| ProjectStamp::load(&p).checked).unwrap_or(0);
-        match Standard::load(&dir) {
-            Some(s) => StdInfo { exists: true, dir: drawing::standard_dir(&dir).display().to_string(), name: s.name.clone(), version: s.version, checked_with, rules: rule_names(&s) },
-            None => StdInfo { exists: false, dir: drawing::standard_dir(&dir).display().to_string(), checked_with, ..Default::default() },
-        }
-    }
-
-    fn std_findings(&mut self, std: &Standard) -> Result<Vec<StdFinding>, String> {
-        let syms = self.doc.std_symbols(std);
-        let s = self.doc.session.as_mut().ok_or("Kein Schema geöffnet.")?;
-        for (n, _) in s.page_list() {
-            s.ensure_loaded(n).map_err(|e| format!("Blatt {n}: {e}"))?;
-        }
-        Ok(drawing::check_with(std, s, &|id| syms.get(id.trim()).cloned()))
-    }
-
     /// Schema gegen den Firmenstandard prüfen; vermerkt die geprüfte Version im Projekt.
     pub fn std_run(&mut self) -> Result<StdRun, String> {
-        let Some(std) = self.std_load() else { return Ok(StdRun { info: self.std_info(), gen: self.doc.gen, ..Default::default() }) };
-        let found = self.std_findings(&std)?;
+        let Some(std) = self.std_load() else { return Ok(StdRun { info: self.doc.std_info(), gen: self.doc.gen, ..Default::default() }) };
+        let found = self.doc.std_findings(&std)?;
         if let Some(path) = self.doc.std_stamp_path() {
             let mut st = ProjectStamp::load(&path);
             if st.checked != std.version {
@@ -123,7 +104,7 @@ impl Workspace {
                 by_rule.push((r.name().to_string(), n));
             }
         }
-        Ok(StdRun { info: self.std_info(), gen: self.doc.gen, findings, fixable, by_rule })
+        Ok(StdRun { info: self.doc.std_info(), gen: self.doc.gen, findings, fixable, by_rule })
     }
 
     /// Befunde korrigieren: einen (`idx`) oder alle ausser den Kennbuchstaben. Ein Rückgängig-Schritt.
@@ -138,7 +119,7 @@ impl Workspace {
             return out(self, false, "Das Schema wurde seither geändert: erst erneut prüfen.", vec![]);
         }
         let Some(std) = self.std_load() else { return out(self, false, "Kein Firmenstandard: Regeln im Fenster „Firmenstandard“ anlegen.", vec![]) };
-        let found = match self.std_findings(&std) {
+        let found = match self.doc.std_findings(&std) {
             Ok(f) => f,
             Err(e) => return out(self, false, e, vec![]),
         };
@@ -153,7 +134,7 @@ impl Workspace {
             return out(self, true, "Standard: nichts zu korrigieren.", vec![]);
         }
         let syms = self.doc.std_symbols(&std);
-        self.checkpoint();
+        self.doc.checkpoint();
         let r = drawing::apply_fixes_with(self.doc.session.as_mut().expect("Schema offen: weiter oben in dieser Funktion geprüft"), &fixes, &drawing::follow_route, true, &|id| {
             syms.get(id.trim()).cloned()
         });
@@ -218,19 +199,38 @@ impl Workspace {
         self.doc.book.set_roles(std.symbol_roles.clone());
         Ok(self.std_get())
     }
+}
+
+impl Document {
+    /// Stand des Standards (und womit dieses Projekt zuletzt geprüft wurde).
+    pub fn std_info(&self) -> StdInfo {
+        let dir = crate::docs::projdata::company_dir();
+        let checked_with = self.std_stamp_path().map(|p| ProjectStamp::load(&p).checked).unwrap_or(0);
+        match Standard::load(&dir) {
+            Some(s) => StdInfo { exists: true, dir: drawing::standard_dir(&dir).display().to_string(), name: s.name.clone(), version: s.version, checked_with, rules: rule_names(&s) },
+            None => StdInfo { exists: false, dir: drawing::standard_dir(&dir).display().to_string(), checked_with, ..Default::default() },
+        }
+    }
+
+    fn std_findings(&mut self, std: &Standard) -> Result<Vec<StdFinding>, String> {
+        let syms = self.std_symbols(std);
+        let s = self.session.as_mut().ok_or("Kein Schema geöffnet.")?;
+        for (n, _) in s.page_list() {
+            s.ensure_loaded(n).map_err(|e| format!("Blatt {n}: {e}"))?;
+        }
+        Ok(drawing::check_with(std, s, &|id| syms.get(id.trim()).cloned()))
+    }
 
     /// Häufigste Textgrössen, Schriften und Strichstärke des geöffneten Schemas in die Regeln übernehmen (nur Vorschlag,
     /// gespeichert wird erst mit `std_save`).
     pub fn std_learn(&mut self, base: Standard) -> Result<Standard, String> {
-        let s = self.doc.session.as_mut().ok_or("Kein Schema geöffnet.")?;
+        let s = self.session.as_mut().ok_or("Kein Schema geöffnet.")?;
         for (n, _) in s.page_list() {
             s.ensure_loaded(n).map_err(|e| format!("Blatt {n}: {e}"))?;
         }
         Ok(drawing::learn(&base, s))
     }
-}
 
-impl Document {
     /// Die neuen Symbole der Zuordnung, einmal geladen (für `check_with` und `apply_fixes_with`).
     fn std_symbols(&self, std: &Standard) -> HashMap<String, SymbolFile> {
         let libs = self.book.libraries();

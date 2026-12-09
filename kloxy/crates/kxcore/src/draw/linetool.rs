@@ -236,12 +236,24 @@ impl Workspace {
         (marks, Some(format!("{name}, {joined} von {pins} Anschlüssen belegt")))
     }
 
+    /// Wire tool: the connections of the device near the pointer (open or used), even before the snap grabs one of them.
+    /// So approaching shows where the terminals of a motor are. Wires do not count (they are often closer).
+    pub(crate) fn device_pins_near(&mut self, page: i64, raw: P, tol: f64) -> Vec<LineMark> {
+        let reach = self.snap_reach(tol) * 1.5;
+        let Some((o, _)) = self.doc.device_near(page, raw, reach, false) else { return vec![] };
+        let ids = self.doc.session.as_ref().map(|s| s.expand_groups(page, &[o])).unwrap_or_default();
+        let (marks, _) = self.hover_info(page, &ids);
+        marks.into_iter().filter(|m| m.kind.starts_with("pin_")).collect()
+    }
+}
+
+impl Document {
     /// The nearest selectable object that is no wire, at most `reach` away: object and distance. `texts`: texts count too
     /// (tags, connection names; for click and hover), else only strokes and areas (connections of a device in the
     /// wire tool). First the distance, then the kind: the costly check only for candidates in reach.
     pub(crate) fn device_near(&mut self, page: i64, p: P, reach: f64, texts: bool) -> Option<(kxmodel::ElementId, f64)> {
         let (items, grid) = self.page_hits(page);
-        let m = self.doc.session.as_ref().and_then(|s| s.model(page))?;
+        let m = self.session.as_ref().and_then(|s| s.model(page))?;
         let ok = self.selectable(page);
         let mut best: Option<(kxmodel::ElementId, f64)> = None;
         for it in crate::base::geometry::near(&items, &grid, p, reach) {
@@ -262,18 +274,6 @@ impl Workspace {
         best
     }
 
-    /// Wire tool: the connections of the device near the pointer (open or used), even before the snap grabs one of them.
-    /// So approaching shows where the terminals of a motor are. Wires do not count (they are often closer).
-    pub(crate) fn device_pins_near(&mut self, page: i64, raw: P, tol: f64) -> Vec<LineMark> {
-        let reach = self.snap_reach(tol) * 1.5;
-        let Some((o, _)) = self.device_near(page, raw, reach, false) else { return vec![] };
-        let ids = self.doc.session.as_ref().map(|s| s.expand_groups(page, &[o])).unwrap_or_default();
-        let (marks, _) = self.hover_info(page, &ids);
-        marks.into_iter().filter(|m| m.kind.starts_with("pin_")).collect()
-    }
-}
-
-impl Document {
     /// Style for continuing a wire that starts at `p`: the style of the wire that ends there (`End`) or on which
     /// the point lies (`OnLine`, branch). `None` for everything else (connection, grid): then the default style applies.
     pub(crate) fn wire_style_at(&self, page: i64, p: P, kind: SnapKind) -> Option<Style> {
@@ -319,7 +319,7 @@ impl Workspace {
         let (grid, _) = self.grid_of(page);
         let mode = self.tool.line_mode;
         let obstacles = if mode == LineMode::Auto {
-            let items = self.page_items(page);
+            let items = self.doc.page_items(page);
             self.doc.session.as_ref().and_then(|s| s.model(page)).map(|m| device_frames(&m, &items)).unwrap_or_default()
         } else {
             vec![]
@@ -435,7 +435,7 @@ impl Workspace {
                             self.note_down(raw, 0);
                             return;
                         }
-                        self.checkpoint();
+                        self.doc.checkpoint();
                         // a continuation at the end or branch of an existing wire has its style
                         let style = self.tool.line_style.clone().unwrap_or_else(default_line_style);
                         let dots = crate::base::settings::auto_dots();

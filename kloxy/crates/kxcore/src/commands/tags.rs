@@ -26,11 +26,11 @@ pub(super) fn tag_rule(w: &mut Workspace, arg: &str) -> CommandOut {
     if !crate::plant::io::ensure_kp(w) {
         return failed(w, "Kein Schema geöffnet.");
     }
-    if w.tag_rule_on() == (want == "pfad") {
+    if w.doc.tag_rule_on() == (want == "pfad") {
         return done(w, if want.is_empty() { "Kennzeichnung ist schon fortlaufend." } else { "Kennzeichnung ist schon nach Pfad." }, vec![]);
     }
-    w.checkpoint();
-    w.mark_side();
+    w.doc.checkpoint();
+    w.doc.mark_side();
     if let Some(k) = w.doc.kp.as_mut() {
         k.tag_rule = want.to_string();
     }
@@ -45,7 +45,7 @@ pub(super) fn tag_rule(w: &mut Workspace, arg: &str) -> CommandOut {
     set_tag_mode_header(w, mode);
     let mut msg = if want.is_empty() { "Kennzeichnung fortlaufend: die Kennzeichen bleiben, wie sie sind.".to_string() } else { "Kennzeichnung nach Blatt und Pfad eingeschaltet.".to_string() };
     if want == "pfad" {
-        if w.tags_frozen() {
+        if w.doc.tags_frozen() {
             msg.push_str(" Ein Stand ist schon freigegeben: bestehende Kennzeichen bleiben, bis die Regel nach einer neuen Revision gilt.");
         } else if let Some(rep) = w.apply_tag_rule() {
             let shown: Vec<String> = rep.renamed.iter().take(3).map(|(a, b)| format!("{a} → {b}")).collect();
@@ -84,12 +84,12 @@ fn tag_pattern(w: &mut Workspace, pattern: &str) -> CommandOut {
     if w.doc.kp.as_ref().is_some_and(|k| k.tag_pattern == value) {
         return done(w, format!("Muster ist schon {}.", w.tag_pattern()), vec![]);
     }
-    w.checkpoint();
-    w.mark_side();
+    w.doc.checkpoint();
+    w.doc.mark_side();
     if let Some(k) = w.doc.kp.as_mut() {
         k.tag_pattern = value.to_string();
     }
-    if w.tag_rule_on() {
+    if w.doc.tag_rule_on() {
         set_tag_mode_header(w, if value.starts_with("{bk}") { "kbs" } else { "bks" });
     }
     let example = kxewf::session::pathtags::path_base(&w.tag_pattern(), "M", 101, 2);
@@ -148,8 +148,8 @@ fn tag_option(w: &mut Workspace, key: &str, val: &str) -> CommandOut {
     if cur == on {
         return done(w, "Kennzeichnung: schon so eingestellt.", vec![]);
     }
-    w.checkpoint();
-    w.mark_side();
+    w.doc.checkpoint();
+    w.doc.mark_side();
     if let Some(k) = w.doc.kp.as_mut() {
         match field {
             0 => k.tag_reorder = on,
@@ -186,13 +186,13 @@ pub(super) fn set_tag(w: &mut Workspace, tag: &str) -> CommandOut {
     }
     let Some((page, _, _, k, _)) = selected_device(w) else { return failed(w, "Kein Gerät gewählt.") };
     // with the path rule: a tag set by hand stays (fixed); "auto" gives it back to the rule
-    if w.tag_rule_on() {
+    if w.doc.tag_rule_on() {
         let sym = w.doc.session.as_ref().and_then(|s| s.model(page)).and_then(|m| m.device_of(k).and_then(|d| d.placement));
         let ken = sym.and_then(|s| kxsdk::principle::xrefs::ken_of_sym(w.doc.session.as_ref()?, s));
         if tag.eq_ignore_ascii_case("auto") {
             let Some(ken) = ken else { return failed(w, "Das Gerät hat kein Kennzeichen.") };
-            w.checkpoint();
-            w.mark_side();
+            w.doc.checkpoint();
+            w.doc.mark_side();
             if let Some(kp) = w.doc.kp.as_mut() {
                 kp.fixed_tags.retain(|x| *x != ken);
             }
@@ -201,8 +201,8 @@ pub(super) fn set_tag(w: &mut Workspace, tag: &str) -> CommandOut {
             w.doc.touch(page);
             return done(w, "Kennzeichen wieder automatisch (nach Pfad).", vec![page]);
         }
-        w.checkpoint();
-        w.mark_side();
+        w.doc.checkpoint();
+        w.doc.mark_side();
         let tagtxt = if tag.starts_with(['-', '=', '+']) { tag.clone() } else { w.doc.session.as_ref().expect("schematic open").tag_text(&tag) };
         w.doc.session.as_mut().expect("schematic open").set_object_text(page, k, &tagtxt);
         // the record after setting (the device may now belong to another tag)
@@ -217,7 +217,7 @@ pub(super) fn set_tag(w: &mut Workspace, tag: &str) -> CommandOut {
         return done(w, format!("Kennzeichen {tagtxt} (von Hand, bleibt fest; „auto“ gibt es der Pfadregel zurück)"), vec![page]);
     }
     let tag = if tag.starts_with(['-', '=', '+']) { tag } else { w.doc.session.as_ref().expect("schematic open: exec_arg checks is_open before every command").tag_text(&tag) };
-    w.checkpoint();
+    w.doc.checkpoint();
     w.doc.session.as_mut().expect("schematic open: exec_arg checks is_open before every command").set_object_text(page, k, &tag);
     w.doc.touch(page);
     done(w, format!("Kennzeichen {tag}"), vec![page])

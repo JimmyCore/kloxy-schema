@@ -35,20 +35,20 @@ fn open_a3(tag: &str) -> (Workspace, kxtest::Projekt) {
 fn form_from_page_fremd(w: &Workspace, tag: &str) -> String {
     let f = std::env::temp_dir().join(format!("kxcore-form-{tag}-{}.ewd", std::process::id()));
     let _ = std::fs::remove_file(&f);
-    w.save_template(12, &f).expect("Vorlage sichern");
+    w.doc.save_template(12, &f).expect("Vorlage sichern");
     f.display().to_string()
 }
 
 fn all_bytes(w: &mut Workspace) -> Vec<Vec<u8>> {
     let nums: Vec<i64> = w.doc.session.as_ref().unwrap().page_list().iter().map(|p| p.0).collect();
-    nums.into_iter().map(|n| w.page_bytes(n).0).collect()
+    nums.into_iter().map(|n| w.doc.page_bytes(n).0).collect()
 }
 
 /// A form for new pages: page 12 saved as a template (so independent of the machine's libraries).
 fn form_from_page(w: &Workspace, tag: &str) -> String {
     let f = std::env::temp_dir().join(format!("kxcore-form-{tag}-{}.ewd", std::process::id()));
     let _ = std::fs::remove_file(&f);
-    w.save_template(102, &f).expect("Vorlage sichern");
+    w.doc.save_template(102, &f).expect("Vorlage sichern");
     f.display().to_string()
 }
 
@@ -272,12 +272,12 @@ fn page_as_template_writes_a_document_and_refuses_bad_targets() {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     // without an extension .ewd is added
-    let p = w.save_template(102, &dir.join("Vorlage_12")).unwrap();
+    let p = w.doc.save_template(102, &dir.join("Vorlage_12")).unwrap();
     assert!(p.extension().unwrap() == "ewd" && p.is_file());
     let doc = kxewf::doc::Doc::load(&p).expect("die Vorlage lässt sich wieder lesen");
     assert_eq!(doc.objects.len(), w.doc.session.as_ref().unwrap().doc(102).unwrap().objects.len());
-    assert!(w.save_template(102, &dir.join("gibt-es-nicht").join("x.ewd")).is_err());
-    assert!(w.save_template(999, &dir.join("y.ewd")).is_err());
+    assert!(w.doc.save_template(102, &dir.join("gibt-es-nicht").join("x.ewd")).is_err());
+    assert!(w.doc.save_template(999, &dir.join("y.ewd")).is_err());
 
     // as a command: an existing target is not overwritten
     let mut w = w;

@@ -117,7 +117,7 @@ pub fn card_sheet(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     if let Err(e) = w.page_new(num, &title, &form) {
         return out(w, false, e, vec![]);
     }
-    w.mark_side();
+    w.doc.mark_side();
     let Some(h) = w.doc.session.as_ref().and_then(|s| s.doc(num)).map(|d| d.header()) else { return out(w, false, "Blatt nicht geladen.", vec![]) };
     let [fx, fy, _, fh] = h.frame;
     // card body on the left (tag and type are left of it), rows from top to bottom
@@ -285,8 +285,8 @@ pub fn link(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         .as_ref()
         .and_then(|s| s.devices().placement(bx).map(|p| p.texts.iter().filter(|(n, _)| (1..=3).contains(n)).map(|(n, v)| (["tx1", "tx2", "tx3"][*n as usize - 1], v.clone())).collect()))
         .unwrap_or_default();
-    w.checkpoint();
-    w.mark_side();
+    w.doc.checkpoint();
+    w.doc.mark_side();
     let mut bx = bx;
     if let Some(id) = swap_to {
         let o = crate::draw::insert::swap(w, Some(id));
@@ -322,8 +322,8 @@ pub fn link(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
 /// `plc.unlink` for a box or channel row: unlink both sides.
 pub fn unlink(w: &mut Workspace) -> CommandOut {
     let Some((_, sym)) = selected(w) else { return out(w, false, "Erst eine SPS-Box oder Kanalzeile wählen.", vec![]) };
-    w.checkpoint();
-    w.mark_side();
+    w.doc.checkpoint();
+    w.doc.mark_side();
     let n = w.doc.session.as_mut().map(|s| s.plc_unlink(sym)).unwrap_or(0);
     if n == 0 {
         w.doc.drop_checkpoint();

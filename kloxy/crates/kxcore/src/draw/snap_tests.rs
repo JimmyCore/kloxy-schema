@@ -393,7 +393,7 @@ fn acquired_points_vanish_with_their_objects() {
     w.set_grid_snap(false);
     w.set_track(true);
     assert!(crate::exec(&mut w, "tool.line").ok);
-    w.checkpoint();
+    w.doc.checkpoint();
     put_line(&mut w, [8000.0, 8000.0], [8100.0, 8000.0]);
     let out = w.input(ev("dwell", 8100.2, 8000.1, false));
     assert_eq!(out.acquired, vec![[8100.0, 8000.0]]);
@@ -449,7 +449,7 @@ fn the_grid_row_next_to_a_line_stays_reachable_when_zoomed_out() {
 fn the_magnet_forgets_points_removed_by_undo() {
     let mut w = open_a3();
     w.set_grid_snap(false);
-    w.checkpoint();
+    w.doc.checkpoint();
     put_line(&mut w, [6000.0, 6000.0], [6000.0, 6100.0]);
     assert_eq!(w.snap_point(PAGE, [6001.0, 6000.0], 3.0).0, [6000.0, 6000.0]);
     // 8 pt: im Haltebereich (9), ausserhalb des Radius (6)

@@ -9,7 +9,7 @@ fn title_block_fields_show_and_open_their_dialog() {
     let doc = w.doc.session.as_ref().unwrap().doc(PAGE).unwrap();
     let find = |key: &str| doc.objects.iter().position(|o| o.raw_kind().starts_with("Feld") && o.raw_get("kind").is_some_and(|k| k.trim() == key)).expect(key);
     let (pro, tit) = (find("Pro_1"), find("Pge_tit_0"));
-    let items = w.page_items(PAGE);
+    let items = w.doc.page_items(PAGE);
     let center = |o: usize| {
         let it = items.iter().find(|it| it.obj == Some(id(&w, o))).unwrap();
         let r = kxsdk::geom::prim_bbox(&it.prim);

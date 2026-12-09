@@ -33,7 +33,7 @@ fn main() {
         Ok(()) => println!("Prüf-Tor: ok"),
         Err(f) => println!("Prüf-Tor: {f:?}"),
     }
-    println!("{:?} Regel nach Pfad: {} (eingefroren {})", w.accept_proposal_with(false), w.tag_rule_on(), w.tags_frozen());
+    println!("{:?} Regel nach Pfad: {} (eingefroren {})", w.accept_proposal_with(false), w.doc.tag_rule_on(), w.doc.tags_frozen());
     let doc = w.doc.session.as_ref().unwrap().doc(page).unwrap();
     let ids: Vec<i64> = doc.objects.iter().filter(|o| o.raw_kind() == "Symb").filter_map(|o| o.raw_int("sym")).collect();
     let pr = w.doc.session.as_ref().unwrap().project().unwrap();

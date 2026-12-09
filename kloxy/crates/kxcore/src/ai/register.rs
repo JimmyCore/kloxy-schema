@@ -76,7 +76,7 @@ pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
             "list_symbol_libraries",
             "Listet die geladenen Symbolbibliotheken in der Reihenfolge des Nutzers: Name, Ordner, Zahl der Symbole, ob ausgeschaltet (off: nicht angeboten), wie viele Doppel ausgeblendet sind, Sektoren mit Gruppen (Code, Name, Zahl) und ob sie beschreibbar sind (Firmenbibliotheken ja, Grundbibliotheken nein). Für Fragen zu Bibliotheken und vor export_symbols oder import_symbols.",
             Need::Read,
-            |c: &mut Call, _: NoArgs| Ok(c.w.ai_list_libraries()),
+            |c: &mut Call, _: NoArgs| Ok(c.w.doc.ai_list_libraries()),
         )
         .word("Bibliotheken"),
         Spec::new(
@@ -170,7 +170,7 @@ pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
             "read_list",
             "Liest die Listen des Projekts. Ohne 'kind': Listenarten, Listenblätter und ob deren Zeilen für alle Einträge reichen. Mit 'kind' (geraete, stueck, klemmen, kabel, eingabe, bauteile, anlagen): Kopf, welche Spalten sich ändern lassen ('editable' mit 'field') und die Zeilen mit 'syms' (die Geräte der Zeile) und Blatt. 'query' filtert nach Wörtern in den Zellen (höchstens 60 Zeilen).",
             Need::Read,
-            |c: &mut Call, a: ReadList| c.w.ai_read_list(a),
+            |c: &mut Call, a: ReadList| c.w.doc.ai_read_list(a),
         )
         .word("Liste lesen"),
         Spec::new(

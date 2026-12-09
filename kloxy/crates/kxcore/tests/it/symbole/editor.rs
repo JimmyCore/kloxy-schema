@@ -153,8 +153,8 @@ fn a_selected_device_or_a_template_becomes_a_copy() {
 
     // ein Gerät im Blatt wählen: die Auswahl nennt dessen Symbol; ist es in einer Bibliothek, wird es kopiert
     let p = {
-        let items = w.page_items(102);
-        let ok = w.selectable(102);
+        let items = w.doc.page_items(102);
+        let ok = w.doc.selectable(102);
         items.iter().find_map(|it| match (&it.obj, &it.prim) {
             (Some(o), Prim::Path { pts, closed: true, .. }) if ok(*o) && pts.len() >= 4 => Some(pts[0]),
             _ => None,

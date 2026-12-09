@@ -180,7 +180,7 @@ fn follow_route_runs_along_the_busbar() {
     put_line(&mut w, [top[0] - 300.0, rail_y], [top[0] + 300.0, rail_y]);
     put_line(&mut w, [top[0], rail_y], top);
     let dp = {
-        let items = w.page_items(PAGE);
+        let items = w.doc.page_items(PAGE);
         items
             .iter()
             .find_map(|it| match (&it.prim, it.obj) {

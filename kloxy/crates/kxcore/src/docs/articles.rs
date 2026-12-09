@@ -118,7 +118,7 @@ impl Workspace {
         }
         let d = self.device_detail().ok_or("Kein Gerät gewählt.")?;
         let typ = typ.trim().to_string();
-        self.checkpoint();
+        self.doc.checkpoint();
         let msg = self.doc.type_apply(d.page, d.sym, d.obj, &typ, src);
         self.doc.touch_all();
         Ok(msg)
@@ -143,7 +143,7 @@ impl Workspace {
         }
         let d = self.device_detail().ok_or("Kein Gerät gewählt.")?;
         let p = art::find_product(&src.paths(), product).ok_or_else(|| format!("Produkt „{product}“ gibt es im Katalog nicht."))?;
-        self.checkpoint();
+        self.doc.checkpoint();
         let a = article::apply(self.doc.session.as_mut().expect("schema open: device_detail found a device"), d.page, d.sym, &p);
         if !a.found {
             self.rollback();
@@ -161,6 +161,48 @@ impl Document {
         let paths = src.paths();
         let Some(s) = self.session.as_mut() else { return String::new() };
         art::apply_type(s, page, sym, obj, typ, &paths)
+    }
+
+    /// Symbol for an article: the one the catalog names on the product, else the first device symbol of the libraries with
+    /// the same article group (catalog or article data).
+    pub fn article_symbol(&mut self, typ: &str, src: &ArtSources) -> Result<String, String> {
+        let (symbol, group) = art::symbol_and_group(typ, &src.paths())?;
+        self.symbol_for_article(typ.trim(), &symbol, &group)
+    }
+
+    /// Articles for the symbol search: catalog and article data by type, article number, maker,
+    /// name and group, best first, each with the symbol placing takes.
+    pub fn find_articles(&mut self, query: &str, max: usize, src: &ArtSources) -> Vec<ArtHit> {
+        art::best_matches(query, max, &src.paths())
+            .into_iter()
+            .map(|m| {
+                let (symbol, missing) = match self.symbol_for_article(&m.cand.typ, &m.symbol, &m.cand.group) {
+                    Ok(id) => (id, String::new()),
+                    Err(e) => (String::new(), e),
+                };
+                ArtHit { typ: m.cand.typ, name: m.cand.name, maker: m.cand.maker, group: m.cand.group, article_no: m.article_no, source: m.cand.source, price: m.cand.price, symbol, missing }
+            })
+            .collect()
+    }
+
+    /// Type for a device just placed (objects `ids` of the sheet). The message, or `None` without a device.
+    pub(crate) fn type_placed(&mut self, page: i64, ids: &[kxmodel::ElementId], typ: &str, src: &ArtSources) -> Option<String> {
+        let m = self.session.as_ref()?.model(page)?;
+        let d = m.devices.iter().find(|d| ids.contains(&d.symbol) && d.placement.is_some())?;
+        let (sym, obj) = (d.placement?, d.symbol);
+        Some(self.type_apply(page, sym, obj, typ, src))
+    }
+
+    /// Symbol of an article: the named one if it exists, else the first device symbol of its article group
+    /// (`SymbolBook::symbol_of_group`, in library order).
+    fn symbol_for_article(&mut self, typ: &str, symbol: &str, group: &str) -> Result<String, String> {
+        if let Some(info) = Some(symbol.trim()).filter(|s| !s.is_empty()).and_then(|s| self.book.find(s)) {
+            return Ok(info.id);
+        }
+        if group.trim().is_empty() {
+            return Err(format!("Der Artikel {} nennt weder ein Symbol noch eine Artikelgruppe.", typ.trim()));
+        }
+        self.book.symbol_of_group(group).ok_or_else(|| format!("Kein Symbol der Artikelgruppe {} in den Bibliotheken.", group.trim()))
     }
 }
 
@@ -194,7 +236,7 @@ impl Workspace {
         if d.master == Some(hit.sym) {
             return Ok(format!("{} gehört schon zu {}.", d.tag.trim(), hit.tag.trim()));
         }
-        self.checkpoint();
+        self.doc.checkpoint();
         match self.doc.session.as_mut().expect("schema open: device_detail found a device").assign_master(d.sym, hit.sym) {
             Ok(()) => {
                 self.doc.touch_all();
@@ -211,57 +253,13 @@ impl Workspace {
 // ================================================================== place a device from an article
 
 impl Workspace {
-    /// Symbol for an article: the one the catalog names on the product, else the first device symbol of the libraries with
-    /// the same article group (catalog or article data).
-    pub fn article_symbol(&mut self, typ: &str, src: &ArtSources) -> Result<String, String> {
-        let (symbol, group) = art::symbol_and_group(typ, &src.paths())?;
-        self.doc.symbol_for_article(typ.trim(), &symbol, &group)
-    }
-
-    /// Articles for the symbol search: catalog and article data by type, article number, maker,
-    /// name and group, best first, each with the symbol placing takes.
-    pub fn find_articles(&mut self, query: &str, max: usize, src: &ArtSources) -> Vec<ArtHit> {
-        art::best_matches(query, max, &src.paths())
-            .into_iter()
-            .map(|m| {
-                let (symbol, missing) = match self.doc.symbol_for_article(&m.cand.typ, &m.symbol, &m.cand.group) {
-                    Ok(id) => (id, String::new()),
-                    Err(e) => (String::new(), e),
-                };
-                ArtHit { typ: m.cand.typ, name: m.cand.name, maker: m.cand.maker, group: m.cand.group, article_no: m.article_no, source: m.cand.source, price: m.cand.price, symbol, missing }
-            })
-            .collect()
-    }
-
     /// Place a device from an article: the article's symbol hangs on the pointer, each placed device gets the article's
     /// type and terminal names (in the step of placing).
     pub fn start_place_article(&mut self, typ: &str, src: &ArtSources) -> Result<String, String> {
-        let id = self.article_symbol(typ, src)?;
+        let id = self.doc.article_symbol(typ, src)?;
         let m = self.start_place(&id)?;
         self.tool.set_place_type(typ, src);
         Ok(format!("{m}; Typ {}", typ.trim()))
-    }
-
-    /// Type for a device just placed (objects `ids` of the sheet). The message, or `None` without a device.
-    pub(crate) fn type_placed(&mut self, page: i64, ids: &[kxmodel::ElementId], typ: &str, src: &ArtSources) -> Option<String> {
-        let m = self.doc.session.as_ref()?.model(page)?;
-        let d = m.devices.iter().find(|d| ids.contains(&d.symbol) && d.placement.is_some())?;
-        let (sym, obj) = (d.placement?, d.symbol);
-        Some(self.doc.type_apply(page, sym, obj, typ, src))
-    }
-}
-
-impl Document {
-    /// Symbol of an article: the named one if it exists, else the first device symbol of its article group
-    /// (`SymbolBook::symbol_of_group`, in library order).
-    fn symbol_for_article(&mut self, typ: &str, symbol: &str, group: &str) -> Result<String, String> {
-        if let Some(info) = Some(symbol.trim()).filter(|s| !s.is_empty()).and_then(|s| self.book.find(s)) {
-            return Ok(info.id);
-        }
-        if group.trim().is_empty() {
-            return Err(format!("Der Artikel {} nennt weder ein Symbol noch eine Artikelgruppe.", typ.trim()));
-        }
-        self.book.symbol_of_group(group).ok_or_else(|| format!("Kein Symbol der Artikelgruppe {} in den Bibliotheken.", group.trim()))
     }
 }
 

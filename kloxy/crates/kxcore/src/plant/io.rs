@@ -183,13 +183,13 @@ pub fn io_assign(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     };
     let (grid, _) = w.grid_of(cpage);
     let obstacles = if mode == LineMode::Auto {
-        let items = w.page_items(cpage);
+        let items = w.doc.page_items(cpage);
         w.doc.session.as_ref().and_then(|s| s.model(cpage)).map(|m| kxsdk::geom::device_frames(&m, &items)).unwrap_or_default()
     } else {
         Vec::new()
     };
     let path = kxsdk::wiring::linemode::route(mode, false, a, b, &obstacles, grid);
-    w.checkpoint();
+    w.doc.checkpoint();
     let st = kxewf::session::default_line_style();
     let s = w.doc.session.as_mut().expect("schema open: exec_arg checks is_open before every command");
     let mut new = Vec::new();
@@ -275,8 +275,8 @@ pub fn io_sheets(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let kp = w.doc.kp.as_ref().expect("plant model there: ensure_kp above");
     let spec = pio::io_table(&pts, kp);
     let existing = kp.table_pages.get("io").cloned().unwrap_or_default();
-    w.checkpoint();
-    w.mark_side();
+    w.doc.checkpoint();
+    w.doc.mark_side();
     let r = w.doc.session.as_mut().expect("schema open: exec_arg checks is_open before every command").write_table_pages(first, &existing, &spec, &form);
     match r {
         Ok(list) => {
@@ -328,10 +328,10 @@ pub fn io_excel(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     if ext != "csv" {
         target.set_extension("csv");
     }
-    if w.io_rows().is_empty() {
+    if w.doc.io_rows().is_empty() {
         return out(w, false, "Keine Datenpunkte gefunden: nichts zu exportieren. Steuergeräte festlegen (E/A-Modul).", vec![]);
     }
-    match w.io_export(&target) {
+    match w.doc.io_export(&target) {
         Ok(n) => out(w, true, format!("E/A-Liste exportiert: {n} Zeilen → {}{}", target.display(), if converted { " (Excel-CSV statt .xlsx)" } else { "" }), vec![]),
         Err(e) => out(w, false, format!("Export fehlgeschlagen: {e}"), vec![]),
     }

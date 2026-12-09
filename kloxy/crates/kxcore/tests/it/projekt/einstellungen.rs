@@ -235,7 +235,7 @@ fn pasted_devices_keep_their_tag_when_new_tags_are_switched_off() {
     let proj = work_copy_a3("settings-retag");
     let mut w = Workspace::open(proj.path());
     // ein Gerät unter dem Zeiger wählen und kopieren
-    let items = w.page_items(12);
+    let items = w.doc.page_items(12);
     let p = items.iter().find_map(|it| match (&it.prim, it.obj) {
         (kxewf::draw::Prim::Path { pts, closed: true, .. }, Some(o)) if w.doc.session.as_ref().unwrap().model(12).unwrap().device_of(o).is_some() && !pts.is_empty() => Some(pts[0]),
         _ => None,

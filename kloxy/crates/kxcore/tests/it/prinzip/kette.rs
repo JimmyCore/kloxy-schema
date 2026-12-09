@@ -9,7 +9,7 @@ fn rig(tag: &str) -> (Workspace, i64, kxtest::Projekt) {
     let hlk = kxtest::vendor("MacSchema_Data/Bibliotheken/HLK-Technik.ewl");
     let p = kxtest::Projekt::mehrzweckhalle(&format!("kette-{tag}"));
     let mut w = Workspace::open(p.path());
-    assert!(!w.field_devices().is_empty(), "Schema_A3 ohne Feldgeräte: {:?}", w.doc.error);
+    assert!(!w.doc.field_devices().is_empty(), "Schema_A3 ohne Feldgeräte: {:?}", w.doc.error);
     let lib = kxewf::library::Library::open(&hlk);
     let file = kxewf::library::SymbolFile::load(&lib.find("KTB002").unwrap()).unwrap();
     let sensor = {
@@ -37,7 +37,7 @@ fn rig_a3(tag: &str) -> (Workspace, i64, kxtest::Projekt) {
     let hlk = kxtest::vendor("MacSchema_Data/Bibliotheken/HLK-Technik.ewl");
     let p = kxtest::Projekt::schema_a3(&format!("kette-{tag}"));
     let mut w = Workspace::open(p.path());
-    assert!(!w.field_devices().is_empty(), "Schema_A3 ohne Feldgeräte: {:?}", w.doc.error);
+    assert!(!w.doc.field_devices().is_empty(), "Schema_A3 ohne Feldgeräte: {:?}", w.doc.error);
     let lib = kxewf::library::Library::open(&hlk);
     let file = kxewf::library::SymbolFile::load(&lib.find("KTB002").unwrap()).unwrap();
     let sensor = {
@@ -66,7 +66,7 @@ fn with_plc_fremd(w: &mut Workspace, tag: &str) -> (Vec<kxewf::session::plcnativ
     std::fs::create_dir_all(&firm).unwrap();
     let firma = kxcore::projdata::CompanyDirHere::enter(&firm);
     let form = firm.join("form.ewd");
-    w.save_template(12, &form).expect("Formular aus Blatt 12");
+    w.doc.save_template(12, &form).expect("Formular aus Blatt 12");
     let r = exec_arg(w, "plc.sheet", Some(&format!("typ=PCD2.W380;station=1;steckplatz=1;blatt=990;formular={}", form.display())));
     assert!(r.ok, "{}", r.message);
     {
@@ -174,7 +174,7 @@ fn with_plc(w: &mut Workspace, tag: &str) -> (Vec<kxewf::session::plcnative::Nat
     std::fs::create_dir_all(&firm).unwrap();
     let firma = kxcore::projdata::CompanyDirHere::enter(&firm);
     let form = firm.join("form.ewd");
-    w.save_template(102, &form).expect("Formular aus Blatt 12");
+    w.doc.save_template(102, &form).expect("Formular aus Blatt 12");
     let r = exec_arg(w, "plc.sheet", Some(&format!("typ=PCD2.W380;station=1;steckplatz=1;blatt=990;formular={}", form.display())));
     assert!(r.ok, "{}", r.message);
     {

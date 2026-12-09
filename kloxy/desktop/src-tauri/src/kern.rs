@@ -112,7 +112,7 @@ pub fn spawn(project: Option<PathBuf>, emit: impl Fn(&'static str) + Send + 'sta
                             let _ = worker.send(Box::new(move || job.run().map(|a| back(move |w| w.doc.take_ahead(a)))));
                         }
                     }
-                    let (ready, waiting) = catch_unwind(AssertUnwindSafe(|| (w.doc.ahead_ready(), w.ahead_pending()))).unwrap_or((false, false));
+                    let (ready, waiting) = catch_unwind(AssertUnwindSafe(|| (w.doc.ahead_ready(), w.doc.ahead_pending()))).unwrap_or((false, false));
                     let run = due.is_some_and(|t| {
                         if ready {
                             true
@@ -132,7 +132,7 @@ pub fn spawn(project: Option<PathBuf>, emit: impl Fn(&'static str) + Send + 'sta
                         if let Ok(Some(job)) = catch_unwind(AssertUnwindSafe(|| w.lists_job())) {
                             let _ = worker.send(Box::new(move || {
                                 let l = job.run();
-                                Some(back(move |w| w.take_lists(l)))
+                                Some(back(move |w| w.doc.take_lists(l)))
                             }));
                         }
                     }

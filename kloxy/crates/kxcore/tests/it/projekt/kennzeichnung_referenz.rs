@@ -50,7 +50,7 @@ fn ken_txt(w: &Workspace, sym: i64) -> String {
 fn reference_project_keeps_its_tags_and_links_follow() {
     let Some(mut w) = open("folgen") else { return };
     // Kopf bmk bks… = nach Blatt und Pfad: die Regel gilt ohne weiteres Zutun
-    assert!(w.tag_rule_on(), "Kopf {:?}: Regel sollte an sein", w.doc.session.as_ref().unwrap().project().unwrap().header("bmk"));
+    assert!(w.doc.tag_rule_on(), "Kopf {:?}: Regel sollte an sein", w.doc.session.as_ref().unwrap().project().unwrap().header("bmk"));
     let t = Instant::now();
     let f = w.follow_after();
     eprintln!("erster Nachlauf {:?}: {:?}", t.elapsed(), f.message);
@@ -266,7 +266,7 @@ fn principle_symbol_links_natively() {
 fn chain_into_reference_sheet_follows_path_rule() {
     let Some(mut w) = open("kette") else { return };
     w.follow_after();
-    if w.field_devices().is_empty() {
+    if w.doc.field_devices().is_empty() {
         return;
     }
     // die SPS-Box kommt aus der Bibliothek „Firma SPS“ im Firmenordner: hier ein eigener, nicht der des Nutzers

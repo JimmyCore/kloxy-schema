@@ -13,7 +13,7 @@ fn count(w: &Workspace, page: i64) -> usize {
 }
 
 fn bytes(w: &mut Workspace, page: i64) -> Vec<u8> {
-    w.page_bytes(page).0
+    w.doc.page_bytes(page).0
 }
 
 fn elektro_pages(w: &Workspace) -> Vec<i64> {

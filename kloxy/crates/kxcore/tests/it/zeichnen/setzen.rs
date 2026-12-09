@@ -181,7 +181,7 @@ fn terminal_tool_sits_in_the_wire_and_covers_it() {
     }
     // eine Leitung, die erst danach durch die Klemme gezogen wird, liegt in der Zeichenliste trotzdem darunter
     let later = put_line(&mut w, [x - 100.0, pins[0][1]], [x + 100.0, pins[0][1]]);
-    let items = w.page_items(PAGE);
+    let items = w.doc.page_items(PAGE);
     let pos = |o: usize| items.iter().position(|it| it.obj == Some(id(&w, o))).unwrap();
     let term = *sel.iter().find(|i| items.iter().any(|it| it.obj == Some(id(&w, **i)))).unwrap();
     assert!(pos(wire) < pos(term) && pos(later) < pos(term), "Leitungen unter der Klemme");

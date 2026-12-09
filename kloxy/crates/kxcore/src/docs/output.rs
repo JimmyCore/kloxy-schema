@@ -16,7 +16,7 @@ impl Workspace {
                     continue;
                 }
             }
-            pages.push((*n, self.page_items(*n)));
+            pages.push((*n, self.doc.page_items(*n)));
         }
         let loaded: Vec<i64> = pages.iter().filter(|(n, _)| self.doc.session.as_ref().is_some_and(|s| s.doc(*n).is_some())).map(|(n, _)| *n).collect();
         // references principle ↔ electrical: to the symbol on the other side
@@ -40,7 +40,7 @@ impl Workspace {
     /// The page as DXF (R12, millimetres) for other CAD programs.
     pub fn export_dxf(&mut self, path: &Path, page: i64) -> Result<(), String> {
         crate::docs::projdata::path_guard(self, &path.to_string_lossy())?;
-        let items = self.page_items(page);
+        let items = self.doc.page_items(page);
         let s = self.doc.session.as_ref().ok_or("Blatt nicht gefunden.")?;
         let bytes = ro::dxf(s, page, &items)?;
         std::fs::write(path, bytes).map_err(|e| format!("{}: {e}", path.display()))

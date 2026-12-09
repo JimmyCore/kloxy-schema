@@ -757,7 +757,7 @@ mod tests {
         let page = 12;
         let at = [3333.0, 3333.0];
         assert_ne!(w.snap_point(page, at, 3.0).0, at);
-        w.checkpoint();
+        w.doc.checkpoint();
         let st = kxewf::session::default_line_style();
         w.doc.session.as_mut().unwrap().add_wire(page, at, [3433.0, 3333.0], &st);
         w.doc.touch(page);

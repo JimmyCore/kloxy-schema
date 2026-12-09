@@ -179,10 +179,10 @@ impl Workspace {
         let names: Vec<String> = pl.xs.iter().map(|px| fp.pins.iter().find(|q| ((pl.device[0] + q.1[0]) - px).abs() < 0.01).map(|q| q.0.trim().to_string()).unwrap_or_default()).collect();
         let syms = fd::FieldSyms { device: &dev, term_first: &sf, term_next: &sn, term_pe: sp.as_deref(), term_n: sno.as_deref(), cab_first: &cf, cab_next: &cn };
         if checkpoint {
-            self.checkpoint();
+            self.doc.checkpoint();
         }
         // nach Pfad gekennzeichnet: jeder Abgang hat seine eigene Leiste (wie im Referenzprojekt)
-        let new_strip = self.tag_rule_on();
+        let new_strip = self.doc.tag_rule_on();
         let s = self.doc.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug");
         let placed = fd::place(s, page, &pl, &names, &syms, true, new_strip);
         self.select_ids(page, placed.objects.clone());
@@ -197,7 +197,7 @@ impl Workspace {
         match ev.kind.as_str() {
             "move" => out.snap = Some(c),
             "down" => {
-                self.checkpoint();
+                self.doc.checkpoint();
                 if self.doc.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug").add_point(ev.page, c).is_some() {
                     self.doc.touch(ev.page);
                     out.committed = Some(self.doc.gen);
@@ -245,7 +245,7 @@ impl Workspace {
         if self.doc.session.is_none() {
             return Err("Kein Schema geöffnet.".into());
         }
-        self.checkpoint();
+        self.doc.checkpoint();
         let r = self.doc.session.as_mut().expect("Schema offen: oben geprüft").add_text(page, at, text.trim_end(), size);
         if r.is_none() {
             self.doc.drop_checkpoint();
@@ -260,7 +260,7 @@ impl Workspace {
 
     /// Doppelklick auf einen freien Text: wählt ihn und meldet Text und Objekt für den Dialog. `true` = übernommen.
     pub(crate) fn edit_text_at(&mut self, ev: &InputEv, out: &mut InputOut) -> bool {
-        let items = self.page_items(ev.page);
+        let items = self.doc.page_items(ev.page);
         let found = {
             let Some(m) = self.doc.session.as_ref().and_then(|s| s.model(ev.page)) else { return false };
             let locked = self.doc.locked_set(ev.page);
@@ -296,7 +296,7 @@ impl Workspace {
         if old == text.trim_end() {
             return Err("Der Text ist unverändert.".into());
         }
-        self.checkpoint();
+        self.doc.checkpoint();
         self.doc.session.as_mut().expect("Schema offen: weiter oben in dieser Funktion geprüft").set_object_text(page, idx, text.trim_end());
         self.select_ids(page, vec![idx]);
         self.doc.touch(page);
@@ -320,7 +320,7 @@ impl Workspace {
         };
         let round = |v: f64| (v * 1000.0).round() / 1000.0;
         let end = [round(a[0] + len * ang.cos()), round(a[1] + len * ang.sin())];
-        self.checkpoint();
+        self.doc.checkpoint();
         let style = self.tool.line_style.clone().unwrap_or_else(default_line_style);
         if crate::base::settings::auto_dots() {
             self.doc.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug").add_wire(page, a, end, &style);

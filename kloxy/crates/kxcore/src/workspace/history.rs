@@ -74,60 +74,6 @@ fn step_note(parts: &[Part]) -> String {
 }
 
 impl Workspace {
-    /// An undo step before a change. Clears the redo list.
-    pub fn checkpoint(&mut self) {
-        if let Some(snap) = self.doc.session.as_ref().map(|s| s.snapshot()) {
-            self.doc.checkpoints += 1;
-            self.doc.close_top(&snap);
-            let step = self.doc.new_step(snap);
-            self.doc.undo.push(step);
-            if self.doc.undo.len() > UNDO_LIMIT {
-                self.doc.undo.remove(0);
-            }
-            // keep the redo list until the step is really made (drop_checkpoint hands it back)
-            self.doc.saved_redo = Some(std::mem::take(&mut self.doc.redo));
-        }
-    }
-
-    /// The accepted AI proposal as one undo step: its changes as they happened.
-    /// What accepting still follows up afterwards (tags by path) belongs to the same step.
-    pub(crate) fn push_done(&mut self, done: Vec<Delta>) {
-        let Some(snap) = self.doc.session.as_ref().map(|s| s.snapshot()) else { return };
-        self.doc.close_top(&snap);
-        self.doc.step_seq += 1;
-        let mut parts: Vec<Part> = done.into_iter().map(Part::Closed).collect();
-        parts.push(Part::Open(snap));
-        self.doc.undo.push(Step { id: self.doc.step_seq, parts, side: None });
-        if self.doc.undo.len() > UNDO_LIMIT {
-            self.doc.undo.remove(0);
-        }
-        self.doc.redo.clear();
-    }
-
-    /// Before an AI tool: the user's running step ends here, so the AI's change
-    /// does not fall into it (else undo would take it along). Returns the step that runs on afterwards.
-    pub(crate) fn pause_step(&mut self) -> Option<u64> {
-        let snap = self.doc.session.as_ref()?.snapshot();
-        let top = self.doc.undo.last()?;
-        if !matches!(top.parts.last(), Some(Part::Open(_))) {
-            return None;
-        }
-        let id = top.id;
-        self.doc.close_top(&snap);
-        Some(id)
-    }
-
-    /// The last step (after `checkpoint`) also changes locks, page kinds, plant names, list pages or principle labels: remember their state
-    /// with the step, so undo and redo take them along. Call before the first change of these parts.
-    pub(crate) fn mark_side(&mut self) {
-        let side = self.doc.capture_side();
-        if let Some(step) = self.doc.undo.last_mut() {
-            if step.side.is_none() {
-                step.side = Some(side);
-            }
-        }
-    }
-
     /// Restores the sidecar parts of a step and writes the files again. Errors go into the message.
     fn restore_side(&mut self, side: Side) {
         self.doc.locks = side.locks;
@@ -155,7 +101,7 @@ impl Workspace {
             s.tag_profile = kxewf::session::designation::Profile::from_id(id);
         }
         let mut errs: Vec<String> = Vec::new();
-        if let Err(e) = self.save_locks() {
+        if let Err(e) = self.doc.save_locks() {
             errs.push(format!("Sperren konnten nicht gespeichert werden: {e}"));
         }
         if let Err(e) = crate::docs::projdata::sidecar_save(self) {
@@ -349,6 +295,60 @@ impl Workspace {
 }
 
 impl Document {
+    /// An undo step before a change. Clears the redo list.
+    pub fn checkpoint(&mut self) {
+        if let Some(snap) = self.session.as_ref().map(|s| s.snapshot()) {
+            self.checkpoints += 1;
+            self.close_top(&snap);
+            let step = self.new_step(snap);
+            self.undo.push(step);
+            if self.undo.len() > UNDO_LIMIT {
+                self.undo.remove(0);
+            }
+            // keep the redo list until the step is really made (drop_checkpoint hands it back)
+            self.saved_redo = Some(std::mem::take(&mut self.redo));
+        }
+    }
+
+    /// The accepted AI proposal as one undo step: its changes as they happened.
+    /// What accepting still follows up afterwards (tags by path) belongs to the same step.
+    pub(crate) fn push_done(&mut self, done: Vec<Delta>) {
+        let Some(snap) = self.session.as_ref().map(|s| s.snapshot()) else { return };
+        self.close_top(&snap);
+        self.step_seq += 1;
+        let mut parts: Vec<Part> = done.into_iter().map(Part::Closed).collect();
+        parts.push(Part::Open(snap));
+        self.undo.push(Step { id: self.step_seq, parts, side: None });
+        if self.undo.len() > UNDO_LIMIT {
+            self.undo.remove(0);
+        }
+        self.redo.clear();
+    }
+
+    /// Before an AI tool: the user's running step ends here, so the AI's change
+    /// does not fall into it (else undo would take it along). Returns the step that runs on afterwards.
+    pub(crate) fn pause_step(&mut self) -> Option<u64> {
+        let snap = self.session.as_ref()?.snapshot();
+        let top = self.undo.last()?;
+        if !matches!(top.parts.last(), Some(Part::Open(_))) {
+            return None;
+        }
+        let id = top.id;
+        self.close_top(&snap);
+        Some(id)
+    }
+
+    /// The last step (after `checkpoint`) also changes locks, page kinds, plant names, list pages or principle labels: remember their state
+    /// with the step, so undo and redo take them along. Call before the first change of these parts.
+    pub(crate) fn mark_side(&mut self) {
+        let side = self.capture_side();
+        if let Some(step) = self.undo.last_mut() {
+            if step.side.is_none() {
+                step.side = Some(side);
+            }
+        }
+    }
+
     fn new_step(&mut self, snap: Snapshot) -> Step {
         self.step_seq += 1;
         Step { id: self.step_seq, parts: vec![Part::Open(snap)], side: None }

@@ -31,7 +31,7 @@ fn open_a3(tag: &str) -> (Workspace, kxtest::Projekt) {
 
 fn all_bytes(w: &mut Workspace) -> Vec<Vec<u8>> {
     let nums: Vec<i64> = w.doc.session.as_ref().unwrap().page_list().iter().map(|p| p.0).collect();
-    nums.into_iter().map(|n| w.page_bytes(n).0).collect()
+    nums.into_iter().map(|n| w.doc.page_bytes(n).0).collect()
 }
 
 fn overview(w: &mut Workspace) -> CabinetOverview {
@@ -129,24 +129,24 @@ fn pointer_queries_find_the_device_and_the_drop_target() {
     assert!(w.doc.cabinet_geometry(1).is_empty(), "ein Blatt ohne Schaltschrank hat keine Geometrie");
     let d = g.devices[0].clone();
     let c = [(d.rect[0] + d.rect[2]) / 2.0, (d.rect[1] + d.rect[3]) / 2.0];
-    let hit = w.cabinet_hit(18, c[0], c[1]).expect("Gerät unter dem Zeiger");
+    let hit = w.doc.cabinet_hit(18, c[0], c[1]).expect("Gerät unter dem Zeiger");
     assert_eq!((hit.ort.as_str(), hit.master), (g.ort.as_str(), d.master));
     assert!(hit.rect[0] <= d.rect[0] + 0.01 && hit.rect[2] >= d.rect[2] - 0.01);
-    assert!(w.cabinet_hit(18, -500.0, -500.0).is_none());
+    assert!(w.doc.cabinet_hit(18, -500.0, -500.0).is_none());
     // target: far left on the rail = position 0, far right = after all others
     let rail = g.rails[d.rail];
     let ym = (rail[1] + rail[3]) / 2.0;
-    let left = w.cabinet_target(18, &g.ort, d.master, rail[0] - 1.0, ym).expect("Ziel links");
+    let left = w.doc.cabinet_target(18, &g.ort, d.master, rail[0] - 1.0, ym).expect("Ziel links");
     assert_eq!((left.rail, left.index), (d.rail, 0));
-    let right = w.cabinet_target(18, &g.ort, d.master, rail[2] + 400.0, ym).expect("Ziel rechts");
+    let right = w.doc.cabinet_target(18, &g.ort, d.master, rail[2] + 400.0, ym).expect("Ziel rechts");
     let others = g.devices.iter().filter(|x| x.rail == d.rail).map(|x| x.master).filter(|m| *m != d.master).collect::<std::collections::BTreeSet<_>>().len();
     assert_eq!((right.rail, right.index), (d.rail, others));
     assert!(right.x >= left.x);
     // too far from every rail: no target
-    assert!(w.cabinet_target(18, &g.ort, d.master, rail[0], ym + 5000.0).is_none());
-    assert!(w.cabinet_target(18, "gibtsnicht", d.master, rail[0], ym).is_none());
+    assert!(w.doc.cabinet_target(18, &g.ort, d.master, rail[0], ym + 5000.0).is_none());
+    assert!(w.doc.cabinet_target(18, "gibtsnicht", d.master, rail[0], ym).is_none());
     // dragging: target -> move like the panel
-    let t = w.cabinet_target(18, &g.ort, d.master, rail[2] + 400.0, ym).unwrap();
+    let t = w.doc.cabinet_target(18, &g.ort, d.master, rail[2] + 400.0, ym).unwrap();
     let o = w.cabinet_move(&MoveReq { ort: g.ort.clone(), sym: d.master, mode: "at".into(), rail: t.rail, index: t.index }).unwrap();
     let last = o.overview.views[0].rails[t.rail].groups.last().unwrap();
     assert_eq!(last.sym, d.master, "das Gerät steht jetzt ganz rechts");

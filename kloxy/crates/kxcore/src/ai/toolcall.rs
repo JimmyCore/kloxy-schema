@@ -42,7 +42,7 @@ impl Workspace {
     /// is thus the list of its operations.
     pub(crate) fn run_logged(&mut self, si: usize, name: &str, input: &serde_json::Value) -> Result<(serde_json::Value, String), String> {
         // the user's running step ends here: the AI's change does not belong in it
-        let paused = if register::reads(name) { None } else { self.pause_step() };
+        let paused = if register::reads(name) { None } else { self.doc.pause_step() };
         let (r, tx) = self.run_ruled(si, name, input);
         // what the tool did belongs to this task's proposal (discarding takes back exactly that)
         let sid = self.ai.sessions.get(si).map(|s| s.id);

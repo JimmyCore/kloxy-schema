@@ -20,13 +20,13 @@ impl Workspace {
         let i = open_index(&st).ok_or("Keine offene Revision.")?;
         // leftovers of an interrupted release: its backup is the only copy of the state before and never goes silently
         f.release_ready(&st)?;
-        self.rev_refresh_in(&mut st)?;
+        self.doc.rev_refresh_in(&mut st)?;
         let id = st.revisions[i].id.clone();
         let proj_dir = self.doc.rev_project_dir()?;
         let mut files = f.release_begin(&id, &proj_dir)?;
         // prepare in memory (index, change sheet, clouds, title block)
         let form = if st.settings.sheet_enabled { self.default_form() } else { None };
-        self.checkpoint();
+        self.doc.checkpoint();
         let mut st2 = st.clone();
         let prepared = match rev::release_prepare(self.doc.session.as_mut().expect("Schema offen: rev_guard weiter oben"), &mut st2, i, form.as_deref()) {
             Ok(p) => p,
@@ -62,7 +62,7 @@ impl Workspace {
                     if prepared.clouds > 0 { format!(", {} Wolken", prepared.clouds) } else { String::new() },
                     note.map(|n| format!(" {n}")).unwrap_or_default()
                 );
-                Ok(self.rev_out(msg, ch))
+                Ok(self.doc.rev_out(msg, ch))
             }
             Err(e) => {
                 let notes = files.undo();
@@ -89,7 +89,7 @@ impl Workspace {
         self.replace_with(fresh);
         self.doc.touch_all();
         let ch = all_pages(self);
-        Ok(self.rev_out(
+        Ok(self.doc.rev_out(
             format!("Unterbrochene Freigabe ({}) zurückgenommen: Stand vor der Freigabe zurückgespielt ({files} Schemadateien), Reste aufgeräumt. Die Revision ist weiter offen; erneut freigeben, wenn alles stimmt.", ids.join(", ")),
             ch,
         ))
