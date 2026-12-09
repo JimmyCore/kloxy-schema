@@ -1,22 +1,22 @@
-// Zeichenfläche des Symbol-Editors (Fenster „Symbol-Editor“, Reiter „Zeichnen“). Zeigt die Zeichnung eines Symbols
-// (Linien, Rechtecke, Ovale, Kreise, Bögen, Vielecke, Texte; Kurven als Linienzug), die Anschlusspunkte und die
-// Textfelder. Wählen, Verschieben, Aufziehen, Felder und Anschlusspunkte setzen, Spiegeln, Drehen, Löschen, Rückgängig
-// gelten nur im Editor; gespeichert wird über `sym.edit` / `sym.save` (`draw`, `field_boxes`). Koordinaten wie im
-// Symbol: pt, Ursprung = Einfügepunkt, y nach oben.
+// Drawing surface of the symbol editor (window "Symbol-Editor", tab "Zeichnen"). Shows the drawing of a symbol (lines,
+// rectangles, ovals, circles, arcs, polygons, texts; curves as polylines), the connection points and the text fields.
+// Select, move, drag out, place fields and connection points, mirror, rotate, delete, undo only apply in the editor;
+// saving goes through `sym.edit` / `sym.save` (`draw`, `field_boxes`). Coordinates as in the symbol: pt, origin = insertion
+// point, y up. The decisions (hits, moves, shapes, keys) are in `canvas/canvasLogic.ts`.
 
 import { ArrowClockwise, ArrowUUpLeft, ArrowUUpRight, ArrowsOutSimple, Circle, CircleHalf, Cursor, DotOutline, Egg, FlipHorizontal, LineSegment, Polygon, Rectangle, TextT, Textbox, Trash } from "@phosphor-icons/react";
 import { useEffect, useRef, useState, type ComponentType, type ReactNode, type KeyboardEvent as RKeyEvent, type PointerEvent as RPointerEvent } from "react";
 import type { DrawField, DrawShape, Pin } from "../catalog/ipc";
 import type { Doc, Sel, SymbolDocModel } from "./canvas/doc";
+import { anchorOfSel, escapeCancels, fitView, hitAny, hitHandle, keyAction, mapShapeAt, moveSel, panView, patchFieldAt, patchPinAt, penPatch, polyClick, polyPreview, polyShape, removeSel, retext, setClosed, setShapeNum, snapMove, snapPoint, spanShape, textShape, turnDoc, withNewField, withNewPin, withPen, worldPoint, zoomView, type Span, type Tool } from "./canvas/canvasLogic";
 import { boundsOf, drawField, drawGrid, drawHandles, drawPin, drawShape, readColors, sx, sy, type View } from "./canvas/draw";
-import { anchorOf, baseShape, centerOf, dragHandle, fmt, GRID, Handle, handlesOf, hitField, hitShape, moveShape, snapV, textBox, turnField, turnPin, turnShape, type P, type Turn } from "./canvas/geom";
+import { baseShape, dragHandle, fmt, type P, type Turn } from "./canvas/geom";
 import { SymbolProps } from "./canvas/Props";
 
 export { useSymbolDoc } from "./canvas/doc";
 export type { SymbolDocModel } from "./canvas/doc";
 
-export type Tool = "select" | "line" | "rect" | "oval" | "circle" | "arc" | "poly" | "text" | "field" | "pin";
-type Span = "line" | "rect" | "oval" | "circle" | "arc";
+export type { Tool };
 
 type Icon = ComponentType<{ size?: number; weight?: "regular" | "bold" }>;
 const TOOLS: [Tool, Icon, string][] = [
@@ -38,24 +38,9 @@ type Drag =
   | { k: "handle"; start: Doc; i: number; h: number; moved: boolean }
   | { k: "create"; tool: Span; a: P; b: P };
 
-/** Form, die das Aufziehen von `a` nach `b` ergibt (Kreis und Bogen: `a` ist der Mittelpunkt). */
-function spanShape(tool: Span, a: P, b: P): DrawShape | null {
-  const w = Math.abs(a[0] - b[0]);
-  const h = Math.abs(a[1] - b[1]);
-  if (tool === "line") return w + h < 0.5 ? null : baseShape("line", [a[0], a[1], b[0], b[1]]);
-  if (tool === "circle" || tool === "arc") {
-    const r = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    if (r < 0.5) return null;
-    const box = [a[0] - r, a[1] - r, 2 * r, 2 * r];
-    // Bogen: obere Hälfte, von links über oben nach rechts
-    return tool === "arc" ? baseShape("arc", [...box, 270, 180]) : baseShape("oval", box);
-  }
-  return w < 0.5 || h < 0.5 ? null : baseShape(tool, [Math.min(a[0], b[0]), Math.min(a[1], b[1]), w, h]);
-}
+// ---------------------------------------------------------------- Surface
 
-// ---------------------------------------------------------------- Zeichenfläche
-
-/** Zeichenfläche mit Werkzeugleiste und Eigenschaften der Auswahl. Füllt die Höhe des Fensterinhalts. */
+/** Drawing surface with toolbar and the properties of the selection. Fills the height of the window content. */
 export function SymbolCanvas({ model, height, fieldKinds, aside }: { model: SymbolDocModel; height: string; fieldKinds: [string, string][]; aside?: ReactNode }) {
   const { doc, sel, setSel, src } = model;
   const wrap = useRef<HTMLDivElement>(null);
@@ -67,19 +52,19 @@ export function SymbolCanvas({ model, height, fieldKinds, aside }: { model: Symb
   const [snap, setSnap] = useState(true);
   const [pen, setPen] = useState({ width: 1, dashed: false, filled: false });
   const [preview, setPreview] = useState<{ tool: Span; a: P; b: P } | null>(null);
-  // Vieleck im Entstehen: gesetzte Punkte und der Zeiger
+  // polygon being drawn: the points set so far and the pointer
   const [poly, setPoly] = useState<{ pts: P[]; at: P } | null>(null);
   const [fieldKind, setFieldKind] = useState("sKen");
   const [textAt, setTextAt] = useState<P | null>(null);
   const [textVal, setTextVal] = useState("");
-  // Stand der Texteingabe für die Handler (Eingabefeld und Zeiger lösen sich gegenseitig aus)
+  // state of the text entry for the handlers (the input and the pointer trigger each other)
   const textRef = useRef<{ at: P; val: string } | null>(null);
   const drag = useRef<Drag | null>(null);
   const space = useRef(false);
   const fields = doc.fields;
   const ports = src?.ports ?? [];
 
-  // Grösse der Zeichenfläche
+  // size of the surface
   useEffect(() => {
     const el = wrap.current;
     if (!el) return;
@@ -90,19 +75,16 @@ export function SymbolCanvas({ model, height, fieldKinds, aside }: { model: Symb
   }, []);
 
   const fit = () => {
-    const [w, h] = size;
-    if (w < 40 || h < 40) return;
-    const b = boundsOf(doc, src?.frame ?? null, doc.fields);
-    const zoom = Math.max(0.5, Math.min(14, Math.min((w - 60) / (b[2] - b[0]), (h - 60) / (b[3] - b[1]))));
-    setView({ zoom, ox: w / 2 - ((b[0] + b[2]) / 2) * zoom, oy: h / 2 + ((b[1] + b[3]) / 2) * zoom });
+    const v = fitView(size, boundsOf(doc, src?.frame ?? null, doc.fields));
+    if (v) setView(v);
   };
-  // nach dem Laden eines Symbols einpassen
+  // fit after a symbol is loaded
   useEffect(() => {
     fit();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [model.fitKey, size[0] > 0 && size[1] > 0]);
 
-  // Bild
+  // image
   useEffect(() => {
     const c = cv.current;
     if (!c || size[0] < 10) return;
@@ -137,55 +119,21 @@ export function SymbolCanvas({ model, height, fieldKinds, aside }: { model: Symb
     if (sel?.t === "shape" && doc.shapes[sel.i]) drawHandles(ctx, view, doc.shapes[sel.i], col);
     if (preview) {
       const s = spanShape(preview.tool, preview.a, preview.b);
-      if (s) drawShape(ctx, view, { ...s, width: pen.width, dashed: pen.dashed, filled: pen.filled && s.kind !== "line" && s.kind !== "arc" }, col.select);
+      if (s) drawShape(ctx, view, withPen(s, pen), col.select);
     }
     if (poly) {
-      const s = { ...baseShape("poly", []), pts: [...poly.pts, poly.at], width: pen.width, dashed: pen.dashed };
-      drawShape(ctx, view, s, col.select);
-      // erster Punkt: hier schliesst ein Klick das Vieleck
+      drawShape(ctx, view, polyPreview(poly.pts, poly.at, pen), col.select);
+      // first point: a click here closes the polygon
       if (poly.pts.length >= 3) drawHandles(ctx, view, { ...baseShape("poly", []), pts: [poly.pts[0]] }, col);
     }
   }, [doc, sel, view, size, preview, poly, pen, fields, ports]);
 
-  // ------------------------------------------------------------ Zeiger
+  // ------------------------------------------------------------ Pointer
   const world = (e: { clientX: number; clientY: number }): P => {
     const r = cv.current!.getBoundingClientRect();
-    return [(e.clientX - r.left - view.ox) / view.zoom, (view.oy - (e.clientY - r.top)) / view.zoom];
+    return worldPoint(view, r.left, r.top, e.clientX, e.clientY);
   };
-  const tol = Math.max(0.6, 6 / view.zoom);
-  const snapP = (p: P): P => [snapV(p[0], snap), snapV(p[1], snap)];
-  const hitPin = (p: P) => {
-    let best = -1;
-    let bd = 8 / view.zoom;
-    doc.pins.forEach((q, i) => {
-      const d = Math.hypot(q.x - p[0], q.y - p[1]);
-      if (d <= bd) {
-        bd = d;
-        best = i;
-      }
-    });
-    return best;
-  };
-  const hitAny = (p: P): Sel => {
-    const i = hitPin(p);
-    if (i >= 0) return { t: "pin", i };
-    for (let k = doc.shapes.length - 1; k >= 0; k--) if (hitShape(doc.shapes[k], p, tol)) return { t: "shape", i: k };
-    for (let k = doc.fields.length - 1; k >= 0; k--) if (hitField(doc.fields[k], p, 0)) return { t: "field", i: k };
-    return null;
-  };
-  /** Bezugspunkt der Auswahl, der beim Verschieben aufs Raster fällt */
-  const anchorSel = (s: NonNullable<Sel>): P => (s.t === "pin" ? [doc.pins[s.i].x, doc.pins[s.i].y] : s.t === "field" ? [doc.fields[s.i].rect[0], doc.fields[s.i].rect[1]] : anchorOf(doc.shapes[s.i]));
-  /** Auswahl um (dx, dy) verschoben */
-  const moved = (d: Doc, s: NonNullable<Sel>, dx: number, dy: number): Doc =>
-    s.t === "pin"
-      ? { ...d, pins: d.pins.map((q, i) => (i === s.i ? { ...q, x: q.x + dx, y: q.y + dy } : q)) }
-      : s.t === "field"
-        ? { ...d, fields: d.fields.map((q, i) => (i === s.i ? { ...q, rect: [q.rect[0] + dx, q.rect[1] + dy, q.rect[2], q.rect[3]] as DrawField["rect"] } : q)) }
-        : { ...d, shapes: d.shapes.map((q, i) => (i === s.i ? moveShape(q, dx, dy) : q)) };
-  const hitHandle = (p: P): number => {
-    if (sel?.t !== "shape" || !doc.shapes[sel.i]) return -1;
-    return handlesOf(doc.shapes[sel.i]).findIndex((h) => Math.abs(h[0] - p[0]) * view.zoom <= Handle && Math.abs(h[1] - p[1]) * view.zoom <= Handle);
-  };
+  const snapP = (p: P): P => snapPoint(p, snap);
 
   const onDown = (e: RPointerEvent<HTMLCanvasElement>) => {
     if (textRef.current) {
@@ -202,15 +150,15 @@ export function SymbolCanvas({ model, height, fieldKinds, aside }: { model: Symb
     }
     if (e.button !== 0) return;
     if (tool === "select") {
-      const h = hitHandle(p);
+      const h = hitHandle(doc, sel, p, view.zoom);
       if (h >= 0) {
         drag.current = { k: "handle", start: doc, i: sel!.i, h, moved: false };
         return;
       }
-      const hit = hitAny(p);
+      const hit = hitAny(doc, p, view.zoom);
       if (hit) {
         setSel(hit);
-        drag.current = { k: "move", start: doc, sel: hit, p0: p, anchor: anchorSel(hit), moved: false };
+        drag.current = { k: "move", start: doc, sel: hit, p0: p, anchor: anchorOfSel(doc, hit), moved: false };
       } else {
         setSel(null);
         drag.current = { k: "pan", x: e.clientX, y: e.clientY, ox: view.ox, oy: view.oy };
@@ -222,17 +170,13 @@ export function SymbolCanvas({ model, height, fieldKinds, aside }: { model: Symb
     } else if (tool === "poly") {
       const q = snapP(p);
       const pts = poly?.pts ?? [];
-      // Klick auf den ersten Punkt schliesst, Doppelklick (gleicher Punkt) beendet offen
-      if (pts.length >= 3 && Math.hypot(q[0] - pts[0][0], q[1] - pts[0][1]) * view.zoom <= Handle + 2) finishPoly(true);
-      else if (pts.length >= 2 && (e.detail >= 2 || (q[0] === pts[pts.length - 1][0] && q[1] === pts[pts.length - 1][1]))) finishPoly(false);
+      const act = polyClick(pts, q, e.detail, view.zoom);
+      if (act === "close") finishPoly(true);
+      else if (act === "finish") finishPoly(false);
       else setPoly({ pts: [...pts, q], at: q });
     } else if (tool === "field") {
       const q = snapP(p);
-      // Grösse wie die übrigen Felder des Symbols, sonst 10 pt; der Klick ist die obere linke Ecke
-      const size = doc.fields[0]?.size ?? 10;
-      const h = Math.ceil(size);
-      const f: DrawField = { kind: fieldKind, rect: [q[0], q[1] - h, 40, h], size, just: 0, sample: "", src: null };
-      model.commit({ ...doc, fields: [...doc.fields, f] });
+      model.commit(withNewField(doc, fieldKind, q));
       setSel({ t: "field", i: doc.fields.length });
       setTool("select");
     } else if (tool === "text") {
@@ -242,12 +186,7 @@ export function SymbolCanvas({ model, height, fieldKinds, aside }: { model: Symb
       setTextVal("");
     } else if (tool === "pin") {
       const q = snapP(p);
-      // nächster freier Name (nach dem Löschen eines mittleren Anschlusses gibt es sonst doppelte)
-      const used = new Set(doc.pins.map((p) => p.name.trim()));
-      let nr = doc.pins.length + 1;
-      for (let k = 1; k <= doc.pins.length + 1; k++) if (!used.has(String(k))) { nr = k; break; }
-      const name = String(nr);
-      model.commit({ ...doc, pins: [...doc.pins, { name, x: q[0], y: q[1], src: null }] });
+      model.commit(withNewPin(doc, q));
       setSel({ t: "pin", i: doc.pins.length });
     }
   };
@@ -259,19 +198,16 @@ export function SymbolCanvas({ model, height, fieldKinds, aside }: { model: Symb
     if (poly && (poly.at[0] !== sp[0] || poly.at[1] !== sp[1])) setPoly({ ...poly, at: sp });
     const d = drag.current;
     if (!d) {
-      cv.current!.style.cursor = tool !== "select" ? "crosshair" : hitHandle(p) >= 0 ? "nwse-resize" : hitAny(p) ? "move" : "default";
+      cv.current!.style.cursor = tool !== "select" ? "crosshair" : hitHandle(doc, sel, p, view.zoom) >= 0 ? "nwse-resize" : hitAny(doc, p, view.zoom) ? "move" : "default";
       return;
     }
     if (d.k === "pan") {
-      setView({ ...view, ox: d.ox + e.clientX - d.x, oy: d.oy + e.clientY - d.y });
+      setView(panView(view, d, e.clientX, e.clientY));
     } else if (d.k === "move") {
-      let dx = p[0] - d.p0[0];
-      let dy = p[1] - d.p0[1];
-      dx = snapV(d.anchor[0] + dx, snap) - d.anchor[0];
-      dy = snapV(d.anchor[1] + dy, snap) - d.anchor[1];
+      const [dx, dy] = snapMove(d.anchor, p, d.p0, snap);
       if (dx === 0 && dy === 0 && !d.moved) return;
       d.moved = true;
-      model.live(moved(d.start, d.sel, dx, dy));
+      model.live(moveSel(d.start, d.sel, dx, dy));
     } else if (d.k === "handle") {
       d.moved = true;
       model.live({ ...d.start, shapes: d.start.shapes.map((q, i) => (i === d.i ? dragHandle(q, d.h, sp) : q)) });
@@ -288,23 +224,21 @@ export function SymbolCanvas({ model, height, fieldKinds, aside }: { model: Symb
     if ((d.k === "move" || d.k === "handle") && d.moved) model.mark(d.start);
     if (d.k === "create") {
       setPreview(null);
-      const s = spanShape(d.tool, d.a, d.b);
-      if (!s) return;
-      s.width = pen.width;
-      s.dashed = pen.dashed;
-      s.filled = pen.filled && s.kind !== "line" && s.kind !== "arc";
+      const made = spanShape(d.tool, d.a, d.b);
+      if (!made) return;
+      const s = withPen(made, pen);
       model.commit({ ...doc, shapes: [...doc.shapes, s] });
       setSel({ t: "shape", i: doc.shapes.length });
       setTool("select");
     }
   };
 
-  /** Vieleck übernehmen (`closed`: geschlossen, sonst offener Linienzug) */
+  /** Takes over the polygon (`closed`: with the closing edge, otherwise an open polyline). */
   const finishPoly = (closed: boolean) => {
     const pts = poly?.pts ?? [];
     setPoly(null);
     if (pts.length < 2) return;
-    const s: DrawShape = { ...baseShape("poly", []), pts, closed: closed && pts.length > 2, width: pen.width, dashed: pen.dashed, filled: pen.filled && closed && pts.length > 2 };
+    const s = polyShape(pts, closed, pen);
     model.commit({ ...doc, shapes: [...doc.shapes, s] });
     setSel({ t: "shape", i: doc.shapes.length });
     setTool("select");
@@ -317,10 +251,7 @@ export function SymbolCanvas({ model, height, fieldKinds, aside }: { model: Symb
     const at = cur?.at;
     const t = cur?.val.trim();
     if (!at || !t) return;
-    const size = 12;
-    const [w, h] = textBox(t, size);
-    const s = { ...baseShape("text", [at[0], at[1] - h, w, h]), text: t, size };
-    model.commit({ ...doc, shapes: [...doc.shapes, s] });
+    model.commit({ ...doc, shapes: [...doc.shapes, textShape(at, t)] });
     setSel({ t: "shape", i: doc.shapes.length });
     setTool("select");
   };
@@ -330,12 +261,9 @@ export function SymbolCanvas({ model, height, fieldKinds, aside }: { model: Symb
     const r = cv.current!.getBoundingClientRect();
     const mx = e.clientX - r.left;
     const my = e.clientY - r.top;
-    const k = Math.exp(-e.deltaY * 0.0015);
-    const zoom = Math.max(0.4, Math.min(30, view.zoom * k));
-    const f = zoom / view.zoom;
-    setView({ zoom, ox: mx - (mx - view.ox) * f, oy: my - (my - view.oy) * f });
+    setView(zoomView(view, mx, my, e.deltaY));
   };
-  // `wheel` muss nicht-passiv sein, damit die Seite nicht mitscrollt
+  // `wheel` must be non-passive so that the page does not scroll along
   useEffect(() => {
     const c = cv.current;
     if (!c) return;
@@ -343,79 +271,61 @@ export function SymbolCanvas({ model, height, fieldKinds, aside }: { model: Symb
     return () => c.removeEventListener("wheel", onWheel);
   });
 
-  // ------------------------------------------------------------ Bearbeiten
+  // ------------------------------------------------------------ Editing
   const remove = () => {
     if (!sel) return;
-    model.commit(sel.t === "pin" ? { ...doc, pins: doc.pins.filter((_, i) => i !== sel.i) } : sel.t === "field" ? { ...doc, fields: doc.fields.filter((_, i) => i !== sel.i) } : { ...doc, shapes: doc.shapes.filter((_, i) => i !== sel.i) });
+    model.commit(removeSel(doc, sel));
     setSel(null);
   };
-  /** Spiegeln oder Drehen: eine gewählte Form um ihre Mitte, sonst die ganze Zeichnung (mit Anschlüssen und Feldern) um den Einfügepunkt */
-  const turn = (t: Turn) => {
-    if (sel?.t === "shape" && doc.shapes[sel.i]) {
-      const c = centerOf(doc.shapes[sel.i]);
-      model.commit({ ...doc, shapes: doc.shapes.map((s, i) => (i === sel.i ? turnShape(s, c, t) : s)) });
-      return;
-    }
-    const c: P = [0, 0];
-    model.commit({ shapes: doc.shapes.map((s) => turnShape(s, c, t)), pins: doc.pins.map((p) => turnPin(p, c, t)), fields: doc.fields.map((f) => turnField(f, c, t)) });
-  };
+  /** Mirror or rotate: a selected shape around its centre, otherwise the whole drawing around the insertion point. */
+  const turn = (t: Turn) => model.commit(turnDoc(doc, sel, t));
   const editField = (patch: Partial<DrawField>, key: string) => {
     if (sel?.t !== "field") return;
-    model.commit({ ...doc, fields: doc.fields.map((f, i) => (i === sel.i ? { ...f, ...patch } : f)) }, key);
+    model.commit(patchFieldAt(doc, sel.i, patch), key);
   };
   const editShape = (fn: (s: DrawShape) => DrawShape, key: string) => {
     if (sel?.t !== "shape") return;
-    model.commit({ ...doc, shapes: doc.shapes.map((s, i) => (i === sel.i ? fn(s) : s)) }, key);
+    model.commit(mapShapeAt(doc, sel.i, fn), key);
   };
   const editPin = (patch: Partial<Pin>, key: string) => {
     if (sel?.t !== "pin") return;
-    model.commit({ ...doc, pins: doc.pins.map((p, i) => (i === sel.i ? { ...p, ...patch } : p)) }, key);
+    model.commit(patchPinAt(doc, sel.i, patch), key);
   };
-  const setNum = (idx: number, v: number, key: string) => editShape((s) => ({ ...s, nums: s.nums.map((n, k) => (k === idx ? v : n)) }), `${key}${idx}`);
+  const setNum = (idx: number, v: number, key: string) => editShape((s) => setShapeNum(s, idx, v), `${key}${idx}`);
   const setPenField = (patch: Partial<typeof pen>) => {
     setPen({ ...pen, ...patch });
-    if (sel?.t === "shape") editShape((s) => ({ ...s, width: patch.width ?? s.width, dashed: patch.dashed ?? s.dashed, filled: s.kind === "rect" || s.kind === "oval" || (s.kind === "poly" && s.closed) ? patch.filled ?? s.filled : s.filled }), `pen${Object.keys(patch)[0]}`);
+    if (sel?.t === "shape") editShape((s) => penPatch(s, patch), `pen${Object.keys(patch)[0]}`);
   };
-  const setText = (text: string, size: number) =>
-    editShape((s) => {
-      const [w, h] = textBox(text || " ", size);
-      return { ...s, text, size, nums: [s.nums[0], s.nums[1], w, h] };
-    }, "text");
+  const setText = (text: string, size: number) => editShape((s) => retext(s, text, size), "text");
 
   const onKey = (e: RKeyEvent) => {
     const t = e.target as HTMLElement;
     if (t.closest("input, textarea, select")) return;
     const ctrl = e.ctrlKey || e.metaKey;
-    if (ctrl && e.key.toLowerCase() === "z" && !e.shiftKey) model.undo();
-    else if (ctrl && (e.key.toLowerCase() === "y" || (e.key.toLowerCase() === "z" && e.shiftKey))) model.redo();
-    else if (e.key === "Enter" && poly) finishPoly(false);
-    else if (e.key === "Delete" || e.key === "Backspace") remove();
-    else if (e.key === "Escape") {
-      if (tool !== "select" || sel || textAt || poly) {
-        setPoly(null);
-        setTool("select");
-        setSel(null);
-        textRef.current = null;
-        setTextAt(null);
-        setPreview(null);
-        drag.current = null;
-      } else return; // sonst schliesst Esc das Fenster
-    } else if (e.key.startsWith("Arrow") && sel && !ctrl) {
-      const st = e.shiftKey ? GRID * 4 : GRID;
-      const dx = e.key === "ArrowLeft" ? -st : e.key === "ArrowRight" ? st : 0;
-      const dy = e.key === "ArrowUp" ? st : e.key === "ArrowDown" ? -st : 0;
-      model.commit(moved(doc, sel, dx, dy), "nudge");
-    } else if (e.key === " ") {
-      space.current = true;
-    } else return;
+    const a = keyAction(e.key, ctrl, e.shiftKey, !!sel, !!poly);
+    if (!a) return;
+    if (a.k === "undo") model.undo();
+    else if (a.k === "redo") model.redo();
+    else if (a.k === "finishPoly") finishPoly(false);
+    else if (a.k === "remove") remove();
+    else if (a.k === "escape") {
+      if (!escapeCancels(tool, !!sel, !!textAt, !!poly)) return; // otherwise Esc closes the window
+      setPoly(null);
+      setTool("select");
+      setSel(null);
+      textRef.current = null;
+      setTextAt(null);
+      setPreview(null);
+      drag.current = null;
+    } else if (a.k === "nudge") model.commit(moveSel(doc, sel!, a.dx, a.dy), "nudge");
+    else space.current = true;
     e.preventDefault();
     e.stopPropagation();
   };
 
-
   return (
     <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) 232px", gridTemplateRows: "auto minmax(0,1fr)", height, margin: "0 0 -8px" }}>
-      {/* Werkzeugleiste */}
+      {/* toolbar */}
       <div style={{ gridColumn: "1 / span 2", display: "flex", gap: 6, alignItems: "center", padding: "0 var(--form-pad) 8px", whiteSpace: "nowrap" }}>
         <div className="sg-seg" role="tablist" aria-label="Werkzeug">
           {TOOLS.map(([k, I, t]) => (
@@ -451,7 +361,7 @@ export function SymbolCanvas({ model, height, fieldKinds, aside }: { model: Symb
         <span ref={coord} className="sg-muted sg-mono" style={{ marginLeft: "auto", minWidth: 84, textAlign: "right" }} aria-label="Zeigerlage" />
       </div>
 
-      {/* Fläche */}
+      {/* surface */}
       <div
         ref={wrap}
         tabIndex={0}
@@ -490,8 +400,8 @@ export function SymbolCanvas({ model, height, fieldKinds, aside }: { model: Symb
         )}
       </div>
 
-      {/* Eigenschaften */}
-      <SymbolProps doc={doc} sel={sel} fieldKinds={fieldKinds} pen={pen} setPenField={setPenField} setNum={setNum} setText={setText} editPin={editPin} editField={editField} setPoly={(closed) => editShape((s) => ({ ...s, closed, filled: closed && s.filled }), "closed")} remove={remove} aside={aside} />
+      {/* properties */}
+      <SymbolProps doc={doc} sel={sel} fieldKinds={fieldKinds} pen={pen} setPenField={setPenField} setNum={setNum} setText={setText} editPin={editPin} editField={editField} setPoly={(closed) => editShape((s) => setClosed(s, closed), "closed")} remove={remove} aside={aside} />
     </div>
   );
 }
