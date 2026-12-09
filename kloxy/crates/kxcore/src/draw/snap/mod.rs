@@ -17,7 +17,7 @@
 //! objects, also for candidates at the same distance (the order of the objects decides).
 
 use crate::base::geometry::snap_grid;
-use crate::workspace::Workspace;
+use crate::workspace::{Document, Workspace};
 use kxewf::draw::P;
 
 use serde::Serialize;
@@ -80,14 +80,31 @@ type Cand = (P, bool, SnapKind);
 /// Cache of the indexes: page → (change counter, number of objects, index).
 pub(crate) type SnapCache = std::cell::RefCell<HashMap<i64, (u64, usize, Rc<SnapIndex>)>>;
 
-impl Workspace {
+impl Document {
     /// Grid step and zero point of the page.
     pub(crate) fn grid_of(&self, page: i64) -> (f64, [f64; 2]) {
-        let h = self.doc.session.as_ref().and_then(|s| s.doc(page)).map(|d| d.header()).unwrap_or_default();
+        let h = self.session.as_ref().and_then(|s| s.doc(page)).map(|d| d.header()).unwrap_or_default();
         // the grid step of the settings applies before that of the page
         (crate::base::settings::grid_override().unwrap_or(if h.grid > 0.0 { h.grid } else { 10.0 }), h.zero)
     }
 
+    /// Reach of the snap in page units: the snap radius in pixels (setting) times page units per pixel
+    /// (`tol` is five pixels).
+    pub(crate) fn snap_reach(&self, tol: f64) -> f64 {
+        crate::base::settings::snap_radius_px() * tol / 5.0
+    }
+
+    /// grid and free points: if the point lies on wires, that is the more important information.
+    fn refine_kind(&self, ix: Option<&SnapIndex>, p: P, kind: SnapKind) -> SnapKind {
+        match ix.map(|ix| ix.lines_at(p)).unwrap_or(0) {
+            0 => kind,
+            1 => SnapKind::OnLine,
+            _ => SnapKind::Cross,
+        }
+    }
+}
+
+impl Workspace {
     /// Snap index of the page (built once per revision; the number of objects guards against changes without a new revision).
     pub(crate) fn snap_index(&self, page: i64) -> Option<Rc<SnapIndex>> {
         let doc = self.doc.session.as_ref().and_then(|s| s.doc(page))?;
@@ -111,12 +128,6 @@ impl Workspace {
     /// Does the pointer snap to the grid now (snapping on and Alt not held)?
     pub(crate) fn snapping(&self) -> bool {
         self.tool.grid_snap && !self.tool.snap_free.get()
-    }
-
-    /// Reach of the snap in page units: the snap radius in pixels (setting) times page units per pixel
-    /// (`tol` is five pixels).
-    pub(crate) fn snap_reach(&self, tol: f64) -> f64 {
-        crate::base::settings::snap_radius_px() * tol / 5.0
     }
 
     /// Snap: connection, wire end, intersection, wire, grid (see the head of the file). Second value: lies on a connection.
@@ -148,9 +159,9 @@ impl Workspace {
             self.tool.snap_hold.set(None);
             return done(raw, false, SnapKind::Free, false);
         }
-        let (grid, zero) = self.grid_of(page);
+        let (grid, zero) = self.doc.grid_of(page);
         let ix = self.snap_index(page);
-        let reach = self.snap_reach(tol);
+        let reach = self.doc.snap_reach(tol);
         // the wire whose end is being dragged is no snap target (else the end would stick to it)
         let skip_obj = self.tool.snap_skip_obj.borrow().clone();
         let gen = self.doc.page_gen.get(&page).copied().unwrap_or(0);
@@ -172,7 +183,7 @@ impl Workspace {
             return done(p, false, SnapKind::OnLine, true);
         }
         let (p, kind) = if snapping { (snap_grid(raw, zero, grid), SnapKind::Grid) } else { (raw, SnapKind::Free) };
-        let kind = self.refine_kind(ix.as_deref(), p, kind);
+        let kind = self.doc.refine_kind(ix.as_deref(), p, kind);
         done(p, false, kind, false)
     }
 
@@ -197,15 +208,6 @@ impl Workspace {
         out
     }
 
-    /// grid and free points: if the point lies on wires, that is the more important information.
-    fn refine_kind(&self, ix: Option<&SnapIndex>, p: P, kind: SnapKind) -> SnapKind {
-        match ix.map(|ix| ix.lines_at(p)).unwrap_or(0) {
-            0 => kind,
-            1 => SnapKind::OnLine,
-            _ => SnapKind::Cross,
-        }
-    }
-
     /// Snap with track: if the pointer snapped nothing stronger (junction, intersection, wire), the horizontal or
     /// vertical track of the start point (`from`) or of an **acquired** point pulls it onto the same line (see `acquire_point`).
     /// Third value: the track lines to draw (from the reference point to the pointer).
@@ -215,7 +217,7 @@ impl Workspace {
             return (c, pin, vec![]);
         }
         let d2 = |a: P, b: P| ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2)).sqrt();
-        let reach = self.snap_reach(tol);
+        let reach = self.doc.snap_reach(tol);
         let Some(ix) = self.snap_index(page) else { return (c, pin, vec![]) };
         // on a snap point: no track
         if from.map(|f| d2(f, raw) <= reach).unwrap_or(false) || ix.any_within(raw, reach) {
@@ -448,7 +450,7 @@ mod tests {
                     assert_eq!((got, lines), (c, vec![]), "stark gefangen: keine Spur, Blatt {page} Zeiger {raw:?}");
                     continue;
                 }
-                let reach = w.snap_reach(tol);
+                let reach = w.doc.snap_reach(tol);
                 let (want, want_lines) = ref_track(doc, c, raw, tol, from, &acquired, reach);
                 assert_eq!(got, want, "Blatt {page} Zeiger {raw:?} tol {tol} from {from:?} erworben {acquired:?}");
                 assert_eq!(lines, want_lines);

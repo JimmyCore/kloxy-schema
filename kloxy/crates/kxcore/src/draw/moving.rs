@@ -44,7 +44,7 @@ impl Workspace {
                 match self.tool.drag.is_some() {
                     false => {
                         let sel = self.sel_ids();
-                        let (pins, frame) = self.drag_pins(ev.page, &sel);
+                        let (pins, frame) = self.doc.drag_pins(ev.page, &sel);
                         self.tool.drag = Some(Drag { page: ev.page, start: c, moved: sel, d: [0.0, 0.0], anchor: None, active: true, exact: true, pins, frame });
                         self.set_message("Zielpunkt angeben (Esc bricht ab)");
                     }
@@ -128,7 +128,7 @@ pub fn nudge(w: &mut Workspace, arg: Option<&str>) -> crate::commands::CommandOu
         return fail(w, "Nichts gewählt.");
     }
     let page = w.view.sel_page();
-    let (grid, _) = w.grid_of(page);
+    let (grid, _) = w.doc.grid_of(page);
     let d = [sx * grid, sy * grid];
     let sel = w.sel_ids();
     let locks = w.doc.has_locks(page);
@@ -136,7 +136,7 @@ pub fn nudge(w: &mut Workspace, arg: Option<&str>) -> crate::commands::CommandOu
     if !merge {
         w.doc.checkpoint();
     }
-    w.move_following(page, &sel, d);
+    w.doc.move_following(page, &sel, d);
     w.select_ids(page, sel.iter().copied());
     w.doc.touch(page);
     w.view.set_nudged((w.doc.gen, page, w.sel_ids(), std::time::Instant::now()));

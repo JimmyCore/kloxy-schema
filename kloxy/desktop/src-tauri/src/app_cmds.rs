@@ -26,7 +26,7 @@ pub async fn exec_arg(core: State<'_, CoreHandle>, id: String, arg: String) -> R
 /// Frames of the objects the user locked on a page (for marking them in the picture).
 #[tauri::command]
 pub async fn locked_frames(core: State<'_, CoreHandle>, num: i64) -> Result<Vec<[f64; 4]>, String> {
-    core.call(move |c| c.locked_frames(num)).await
+    core.call(move |c| c.doc.locked_frames(num)).await
 }
 
 #[derive(serde::Serialize)]

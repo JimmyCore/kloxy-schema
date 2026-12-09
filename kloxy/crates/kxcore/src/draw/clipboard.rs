@@ -114,7 +114,7 @@ pub fn paste(w: &mut Workspace, arg: Option<&str>, original: bool) -> CommandOut
     if w.doc.session.as_ref().and_then(|s| s.doc(page)).is_none() {
         return no(w, "Kein Blatt zum Einfügen gewählt.");
     }
-    let (grid, zero) = w.grid_of(page);
+    let (grid, zero) = w.doc.grid_of(page);
     let (dx, dy) = if original {
         (0.0, 0.0)
     } else if let (Some(x), Some(y)) = (at.x, at.y) {
