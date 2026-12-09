@@ -1,39 +1,39 @@
-//! Argumente der Werkzeuge auf dem Schema: je Werkzeug ein Typ. Die Kommentare der Felder sind die
-//! Beschreibung, die das Modell sieht (`crate::tools::registry::schema_of`); Felder mit `#[schemars(skip)]` setzen nur Abläufe im
-//! Programm (Typicals), das Modell sieht sie nicht.
+//! Arguments of the schematic tools: one type per tool. `#[schemars(description)]` is the text the model reads
+//! (`crate::tools::registry::schema_of`); fields with `#[schemars(skip)]` are set only by flows in the program
+//! (typicals), the model does not see them.
 
 use schemars::JsonSchema;
 use serde::Deserialize;
 
-/// Handles aus `get_page` (Gerät, Leitung, Text, Verbindungspunkt).
+/// Handles from `get_page` (device, wire, text, junction).
 pub type Handles = Vec<u64>;
 
 #[derive(Deserialize, JsonSchema)]
 pub struct GetPage {
-    /// Blattnummer
     #[serde(default)]
+    #[schemars(description = "Blattnummer")]
     pub page: Option<i64>,
-    /// Nur dieser Bereich [x0, y0, x1, y1]: Geräte, Leitungen, Punkte und Texte, die ihn berühren
     #[serde(default)]
+    #[schemars(description = "Nur dieser Bereich [x0, y0, x1, y1]: Geräte, Leitungen, Punkte und Texte, die ihn berühren")]
     pub area: Option<[f64; 4]>,
-    /// Übersicht: Geräte mit Kennzeichen und Rahmen, ohne Einzelheiten
     #[serde(default)]
+    #[schemars(description = "Übersicht: Geräte mit Kennzeichen und Rahmen, ohne Einzelheiten")]
     pub overview: bool,
 }
 
 #[derive(Deserialize, JsonSchema)]
 pub struct SearchSymbols {
-    /// ein Suchbegriff
     #[serde(default)]
+    #[schemars(description = "ein Suchbegriff")]
     pub query: String,
-    /// mehrere Suchbegriffe in einem Aufruf (statt 'query'), z. B. ['not-halt', 'thermostat', 'relais']
     #[serde(default)]
+    #[schemars(description = "mehrere Suchbegriffe in einem Aufruf (statt 'query'), z. B. ['not-halt', 'thermostat', 'relais']")]
     #[schemars(length(max = 10))]
     pub queries: Vec<String>,
 }
 
 impl SearchSymbols {
-    /// Die Begriffe, klein, ohne leere und doppelte; keiner: Fehler.
+    /// The search terms, lower case, without empty ones and duplicates; none is an error.
     pub fn terms(&self) -> Result<Vec<String>, String> {
         let mut v: Vec<String> = Vec::new();
         for q in std::iter::once(&self.query).chain(&self.queries) {
@@ -56,50 +56,51 @@ pub struct GetSymbol {
 
 #[derive(Deserialize, JsonSchema)]
 pub struct OnPage {
-    /// Blattnummer; ohne Angabe das Blatt des Auftrags
     #[serde(default)]
+    #[schemars(description = "Blattnummer; ohne Angabe das Blatt des Auftrags")]
     pub page: Option<i64>,
 }
 
 #[derive(Deserialize, JsonSchema)]
 pub struct PlaceSymbol {
     pub symbol_id: String,
-    /// Pfad des Stromkreises (Nummer wie im Blattrand); das Symbol kommt in seine Mitte. Statt 'x'.
     #[serde(default)]
+    #[schemars(description = "Pfad des Stromkreises (Nummer wie im Blattrand); das Symbol kommt in seine Mitte. Statt 'x'.")]
     pub path: Option<i64>,
-    /// x im Pfad des Stromkreises, wenn nicht die Mitte des Pfads
     #[serde(default)]
+    #[schemars(description = "x im Pfad des Stromkreises, wenn nicht die Mitte des Pfads")]
     pub x: Option<f64>,
-    /// Höhe; weglassen für Arten mit fester Höhe nach dem Blattaufbau (Klemmen, Kabel, Feldgeräte, Schutz, Schütze,
-    /// SPS-Kanäle). Nötig für Arten ohne feste Höhe (Kontakte, Kästen).
     #[serde(default)]
+    #[schemars(
+        description = "Höhe; weglassen für Arten mit fester Höhe nach dem Blattaufbau (Klemmen, Kabel, Feldgeräte, Schutz, Schütze, SPS-Kanäle). Nötig für Arten ohne feste Höhe (Kontakte, Kästen)."
+    )]
     pub y: Option<f64>,
-    /// Kennzeichen, z. B. K2. Weglassen für automatische Vergabe.
     #[serde(default)]
+    #[schemars(description = "Kennzeichen, z. B. K2. Weglassen für automatische Vergabe.")]
     pub tag: Option<String>,
-    /// true = genau auf y setzen, neben dem Blattaufbau. Nur wenn der Auftrag diese Lage ausdrücklich verlangt.
     #[serde(default)]
+    #[schemars(description = "true = genau auf y setzen, neben dem Blattaufbau. Nur wenn der Auftrag diese Lage ausdrücklich verlangt.")]
     pub free: bool,
 }
 
 #[derive(Deserialize, JsonSchema)]
 pub struct DrawWire {
-    /// Punkte [x, y] des Linienzugs, das erste und das letzte auf Anschlusspunkten
+    #[schemars(description = "Punkte [x, y] des Linienzugs, das erste und das letzte auf Anschlusspunkten")]
     #[schemars(length(min = 2))]
     pub points: Vec<[f64; 2]>,
 }
 
 #[derive(Deserialize, JsonSchema)]
 pub struct Link {
-    /// ein Ende: Kennzeichen:Anschluss wie in get_page, z. B. '-K1:13'
+    #[schemars(description = "ein Ende: Kennzeichen:Anschluss wie in get_page, z. B. '-K1:13'")]
     pub from: String,
-    /// das andere Ende, z. B. '-X1:5', oder eine Schiene des Blatts, z. B. 'L+'
+    #[schemars(description = "das andere Ende, z. B. '-X1:5', oder eine Schiene des Blatts, z. B. 'L+'")]
     pub to: String,
 }
 
 #[derive(Deserialize, JsonSchema)]
 pub struct Connect {
-    /// Verbindungen auf dem Blatt des Auftrags, je von Anschluss zu Anschluss
+    #[schemars(description = "Verbindungen auf dem Blatt des Auftrags, je von Anschluss zu Anschluss")]
     #[schemars(length(min = 1, max = 40))]
     pub links: Vec<Link>,
 }
@@ -115,24 +116,24 @@ pub struct AddText {
     pub x: f64,
     pub y: f64,
     pub text: String,
-    /// Schriftgrösse, Standard 10
     #[serde(default)]
+    #[schemars(description = "Schriftgrösse, Standard 10")]
     pub size: Option<f64>,
 }
 
 #[derive(Deserialize, JsonSchema)]
 pub struct PlaceFieldFeeder {
-    /// Name eines Feldgeräts, z. B. 'Fühler PT100', oder seine Rolle ('Stellventil', 'Umwälzpumpe')
+    #[schemars(description = "Name eines Feldgeräts, z. B. 'Fühler PT100', oder seine Rolle ('Stellventil', 'Umwälzpumpe')")]
     pub device: String,
-    /// x-Lage der linken Ader im Pfad (Raster 10 vom Blattnullpunkt)
+    #[schemars(description = "x-Lage der linken Ader im Pfad (Raster 10 vom Blattnullpunkt)")]
     pub x: f64,
-    /// Weglassen: die Klemmenlinie des Blattaufbaus. Eine andere Höhe gilt nur mit free=true.
     #[serde(default)]
+    #[schemars(description = "Weglassen: die Klemmenlinie des Blattaufbaus. Eine andere Höhe gilt nur mit free=true.")]
     pub y: Option<f64>,
-    /// true = eigene Klemmenreihe auf y, wenn der Auftrag das ausdrücklich verlangt
     #[serde(default)]
+    #[schemars(description = "true = eigene Klemmenreihe auf y, wenn der Auftrag das ausdrücklich verlangt")]
     pub free: bool,
-    /// Leitungen enden 20 pt über den Klemmen (Stummel); ohne (Typicals) beginnen sie an den Klemmen
+    /// Wires end 20 pt above the terminals (stub); without it (typicals) they start at the terminals.
     #[serde(default = "yes")]
     #[schemars(skip)]
     pub stub: bool,
@@ -144,8 +145,8 @@ fn yes() -> bool {
 
 #[derive(Deserialize, JsonSchema)]
 pub struct FixStandard {
-    /// Texte, Leitungen, Raster, Klemmen, Feldabgänge oder Symbolstil; ohne Angabe alle
     #[serde(default)]
+    #[schemars(description = "Texte, Leitungen, Raster, Klemmen, Feldabgänge oder Symbolstil; ohne Angabe alle")]
     pub rule: Option<String>,
 }
 
@@ -157,14 +158,14 @@ pub struct SetDeviceTag {
 
 #[derive(Deserialize, JsonSchema)]
 pub struct Objects {
-    /// Handles aus get_page (Gerät, Leitung, Text, Verbindungspunkt)
+    #[schemars(description = "Handles aus get_page (Gerät, Leitung, Text, Verbindungspunkt)")]
     #[schemars(length(min = 1))]
     pub handles: Handles,
 }
 
 #[derive(Deserialize, JsonSchema)]
 pub struct MoveObjects {
-    /// Handles aus get_page (Gerät, Leitung, Text, Verbindungspunkt)
+    #[schemars(description = "Handles aus get_page (Gerät, Leitung, Text, Verbindungspunkt)")]
     #[schemars(length(min = 1))]
     pub handles: Handles,
     pub dx: f64,
@@ -179,13 +180,13 @@ pub struct SetText {
 
 #[derive(Deserialize, JsonSchema)]
 pub struct AddPage {
-    /// Blatttitel, z. B. 'Klappenantriebe'
+    #[schemars(description = "Blatttitel, z. B. 'Klappenantriebe'")]
     pub title: String,
-    /// Blattnummer; weglassen = nächste freie nach like_page
     #[serde(default)]
+    #[schemars(description = "Blattnummer; weglassen = nächste freie nach like_page")]
     pub number: Option<i64>,
-    /// Formular von diesem Blatt; Standard: Blatt des Nutzers
     #[serde(default)]
+    #[schemars(description = "Formular von diesem Blatt; Standard: Blatt des Nutzers")]
     pub like_page: Option<i64>,
 }
 
@@ -197,20 +198,20 @@ pub struct Replace {
 
 #[derive(Deserialize, JsonSchema)]
 pub struct CopyPages {
-    /// Kürzel der Anlage, deren Blätter kopiert werden, z. B. 'H12'
     #[serde(default)]
+    #[schemars(description = "Kürzel der Anlage, deren Blätter kopiert werden, z. B. 'H12'")]
     pub plant: Option<String>,
-    /// neues Kürzel, z. B. 'H13'
     #[serde(default)]
+    #[schemars(description = "neues Kürzel, z. B. 'H13'")]
     pub new_plant: Option<String>,
-    /// einzelne Blätter (statt oder zusätzlich zu 'plant')
     #[serde(default)]
+    #[schemars(description = "einzelne Blätter (statt oder zusätzlich zu 'plant')")]
     pub pages: Vec<i64>,
-    /// Nummer des ersten neuen Blatts; ohne Angabe der nächste freie Zehnerblock
     #[serde(default)]
+    #[schemars(description = "Nummer des ersten neuen Blatts; ohne Angabe der nächste freie Zehnerblock")]
     pub start: Option<i64>,
-    /// weitere Wörter ersetzen, z. B. Gruppe FBH → Gruppe Halle
     #[serde(default)]
+    #[schemars(description = "weitere Wörter ersetzen, z. B. Gruppe FBH → Gruppe Halle")]
     pub replace: Vec<Replace>,
 }
 
@@ -221,7 +222,7 @@ pub struct DeletePages {
 
 #[derive(Deserialize, JsonSchema)]
 pub struct OpenPage {
-    /// Nummer eines bestehenden Blatts (wie in list_pages)
+    #[schemars(description = "Nummer eines bestehenden Blatts (wie in list_pages)")]
     pub page: i64,
 }
 
@@ -229,17 +230,17 @@ pub struct OpenPage {
 pub struct AddLink {
     pub x: f64,
     pub y: f64,
-    /// vollständige Adresse mit https://
+    #[schemars(description = "vollständige Adresse mit https://")]
     pub url: String,
-    /// Zeile über der Adresse, z. B. 'Datenblatt NV24A-MP-TPC'
     #[serde(default)]
+    #[schemars(description = "Zeile über der Adresse, z. B. 'Datenblatt NV24A-MP-TPC'")]
     pub label: Option<String>,
-    /// Schriftgrösse, Standard 8
     #[serde(default)]
+    #[schemars(description = "Schriftgrösse, Standard 8")]
     pub size: Option<f64>,
 }
 
-// Was `match_style` angleicht (Kommentar, nicht Beschreibung: das Feld `what` beschreibt es)
+// What `match_style` aligns (a plain comment, not a description: the field `what` describes it)
 #[derive(Deserialize, JsonSchema, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum StylePart {
@@ -249,26 +250,26 @@ pub enum StylePart {
 
 #[derive(Deserialize, JsonSchema)]
 pub struct MatchStyle {
-    /// das Vorbild, z. B. 130
     #[serde(default)]
+    #[schemars(description = "das Vorbild, z. B. 130")]
     pub like_page: Option<i64>,
-    /// mehrere Vorbilder: je Textart gilt der häufigste Stil über alle
+    /// Several models: per text kind the most frequent style over all of them wins.
     #[serde(default)]
     #[schemars(skip)]
     pub like_pages: Vec<i64>,
-    /// Blätter, die angeglichen werden; ohne Angabe das Blatt des Auftrags
     #[serde(default)]
+    #[schemars(description = "Blätter, die angeglichen werden; ohne Angabe das Blatt des Auftrags")]
     pub pages: Vec<i64>,
-    /// ohne Angabe beides
     #[serde(default)]
+    #[schemars(description = "ohne Angabe beides")]
     pub what: Vec<StylePart>,
-    /// nur was der Vorschlag auf seinem Blatt neu gezeichnet hat
+    /// Only what the proposal newly drew on its sheet.
     #[serde(default)]
     #[schemars(skip)]
     pub only_new: bool,
 }
 
-// Textart eines Geräts (beschrieben am Feld `kind`)
+// Text kind of a device (described at the field `kind`)
 #[derive(Deserialize, JsonSchema, Clone, Copy)]
 pub enum TextKind {
     #[serde(rename = "sKen")]
@@ -303,18 +304,18 @@ impl TextKind {
 
 #[derive(Deserialize, JsonSchema)]
 pub struct SetStyle {
-    /// Handles aus get_page (Gerät, Leitung, Text, Verbindungspunkt)
+    #[schemars(description = "Handles aus get_page (Gerät, Leitung, Text, Verbindungspunkt)")]
     #[schemars(length(min = 1))]
     pub handles: Handles,
-    /// Schriftgrösse in pt
     #[serde(default)]
+    #[schemars(description = "Schriftgrösse in pt")]
     pub size: Option<f64>,
     #[serde(default)]
     pub bold: Option<bool>,
-    /// Schriftart, z. B. Helvetica
     #[serde(default)]
+    #[schemars(description = "Schriftart, z. B. Helvetica")]
     pub font: Option<String>,
-    /// nur diese Textart eines Geräts: sKen Kennzeichen, sTyp Typ, sBez Bezeichnung, sTx1 Text 1/AKS, sOrt Ort, sLge Lage/Verweis, sAns Anschlüsse
     #[serde(default)]
+    #[schemars(description = "nur diese Textart eines Geräts: sKen Kennzeichen, sTyp Typ, sBez Bezeichnung, sTx1 Text 1/AKS, sOrt Ort, sLge Lage/Verweis, sAns Anschlüsse")]
     pub kind: Option<TextKind>,
 }

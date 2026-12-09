@@ -223,21 +223,25 @@ fn german(e: &str) -> String {
 mod tests {
     use super::*;
 
-    /// Leitung als Linienzug
+    /// A wire as a polyline; the descriptions are model text, so they stay German.
     #[derive(serde::Deserialize, JsonSchema)]
-    #[allow(dead_code)] // nur Schema und Lesen geprüft
+    #[allow(dead_code)] // only schema and reading are checked
     struct Wire {
-        /// Punkte [x, y]
+        #[schemars(description = "Punkte [x, y]")]
         points: Vec<[f64; 2]>,
-        /// Schriftgrösse
         #[serde(default)]
+        #[schemars(description = "Schriftgrösse")]
         size: Option<f64>,
-        /// Art
         #[serde(default)]
+        #[schemars(description = "Art")]
         kind: Option<Kind>,
-        /// Titel eines Blatts
         #[serde(default)]
+        #[schemars(description = "Titel eines Blatts")]
         title: Option<String>,
+        /// Set by the program only; the model does not see it.
+        #[serde(default)]
+        #[schemars(skip)]
+        internal: bool,
     }
 
     #[derive(serde::Deserialize, JsonSchema)]
@@ -253,10 +257,12 @@ mod tests {
         assert_eq!(s["required"], json!(["points"]));
         assert_eq!(s["properties"]["points"]["description"], "Punkte [x, y]");
         assert_eq!(s["properties"]["points"]["items"]["minItems"], 2);
-        assert_eq!(s["properties"]["size"], json!({"type": "number", "description": "Schriftgrösse"}), "ohne null und Vorgabe: {s}");
+        assert_eq!(s["properties"]["size"], json!({"type": "number", "description": "Schriftgrösse"}), "no null and no default: {s}");
         assert_eq!(s["properties"]["kind"]["enum"], json!(["texte", "leitungen"]), "{s}");
         assert!(!s.to_string().contains("format") && !s.to_string().contains("$ref"), "{s}");
-        assert_eq!(s["properties"]["title"]["description"], "Titel eines Blatts", "ein Argument 'title' bleibt: {s}");
+        assert_eq!(s["properties"]["title"]["description"], "Titel eines Blatts", "an argument named 'title' stays: {s}");
+        assert!(s["properties"].get("internal").is_none(), "skipped fields stay hidden: {s}");
+        assert!(!s.to_string().contains("polyline"), "the type's own doc does not reach the model: {s}");
         assert_eq!(schema_of::<NoArgs>(), json!({"properties": {}, "required": []}));
     }
 
