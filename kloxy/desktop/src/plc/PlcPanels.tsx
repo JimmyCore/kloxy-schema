@@ -1,10 +1,12 @@
-// SPS-Reiter: Steuerung (Stationen, Steckplätze, Kanäle), SPS-Katalog (Herstellermodule suchen und
-// ziehen), SPS-Datenpunkte (Datenpunkte des Anlagenmodells auf Kanäle ziehen, automatisch belegen), SPS-Prüfung (Befunde).
-// Alles Schreiben geht über den Kern (`plc.*`): er lehnt falsche Zuweisungen ab und meldet warum.
+// PLC tabs: control (stations, slots, channels), PLC catalog (search and drag manufacturer modules), PLC data points
+// (drag data points of the plant model onto channels, assign automatically), PLC check (findings).
+// All writing goes through the core (`plc.*`): it rejects wrong assignments and says why. The argument strings and the
+// filters are in `plcLogic.ts`.
 
 import { ArrowsClockwise, CaretDown, CaretRight, Crosshair, Info, MagnifyingGlass, Square, Warning, WarningOctagon } from "@phosphor-icons/react";
 import { useEffect, useMemo, useState } from "react";
-import { argVal, plc, type ChannelView, type DemandView, type IoClass, type ModuleSummary, type ModuleType, type ModuleView, type PlcOverview, type PlcSelection, type Severity, type SlotView, type StationView } from "./ipc";
+import { plc, type ChannelView, type DemandView, type IoClass, type ModuleSummary, type ModuleType, type ModuleView, type PlcOverview, type PlcSelection, type Severity, type SlotView, type StationView } from "./ipc";
+import { assignRows, assignedCount, autoArg, cardArg, cardHits, cardKey, cardOpen, cardStation, catalogFamily, catalogHits, channelRole, channelTitle, configArg, dropCommand, fieldArg, filterAssign, filterDemands, firstOfCards, hitBadge, insertArg, isSlotted, linkArg, moveHit, nextCell, openDemands, openForFinding, placeArg, portTerminals, settingArg, settingMissing, sourceLine, stationTag, usageTitle, usedChannels, visibleFindings, type AssignRow } from "./plcLogic";
 import { useUi } from "../state";
 import { takeGoto } from "../commands/edit";
 import { startDrag, type Payload } from "./drag";
@@ -21,7 +23,7 @@ function SevIcon({ s }: { s: Severity | null }) {
   return <Info {...a} className="plc-icon" />;
 }
 
-/** Holt die Übersicht beim Öffnen und wenn das Fenster den Fokus bekommt (gelöste Fenster, Änderungen anderswo). */
+/** Fetches the overview on opening and when the window gets the focus (detached windows, changes elsewhere). */
 function useOverview() {
   useEffect(() => {
     void refresh();
@@ -44,48 +46,41 @@ function Note() {
   );
 }
 
-/** Ablegen: Modul auf Steckplatz oder Station, Datenpunkt auf Kanal. */
+/** Drop: module on a slot or station, data point on a channel. */
 function onDrop(t: HTMLElement, p: Payload) {
-  const st = t.dataset.station ?? "";
-  if (p.kind === "module") {
-    const slot = t.dataset.plcDrop === "slot" ? `;steckplatz=${t.dataset.slot}` : "";
-    void run("plc.module", `aktion=stecken;station=${st}${slot};typ=${argVal(p.typ)}`);
-  } else {
-    void run("plc.assign", `station=${st};steckplatz=${t.dataset.slot};kanal=${argVal(t.dataset.channel ?? "")};dp=${argVal(p.dp)}`);
-  }
+  const { cmd, arg } = dropCommand(p, { drop: t.dataset.plcDrop, station: t.dataset.station, slot: t.dataset.slot, channel: t.dataset.channel });
+  void run(cmd, arg);
 }
 
-// ------------------------------------------------------------------ SPS (Karten wie Geräte)
-// Bedienung: Karte suchen, Treffer anklicken = steckt (Klick ins Blatt zeichnet sie). Kanal-Box im Blatt wählen, Kanal
-// anklicken = zugewiesen. Keine Erklärtexte im Reiter: Zustand zeigt sich an den Zeilen (Lage, frei, gewählt).
+// ------------------------------------------------------------------ PLC (cards like devices)
+// Use: search a card, click a hit = it is plugged in (a click into the sheet draws it). Select a channel box in the sheet,
+// click a channel = assigned. No explaining text in the tab: the state shows on the rows (position, free, selected).
 
-/** Station, Kartenübersicht oder Kanal-Box an den Zeiger hängen; der Klick ins Blatt setzt das Symbol. */
+/** Hangs a station, card overview or channel box on the pointer; the click into the sheet places the symbol. */
 function placeSymbol(st: StationView, slot?: number, channel?: string) {
-  void run("plc.place", `station=${st.id}${slot != null ? `;steckplatz=${slot}` : ""}${channel ? `;kanal=${argVal(channel)}` : ""}`);
+  void run("plc.place", placeArg(st.id, slot, channel));
 }
 
-const PLACEABLE = new Set(["cpu", "ea", "komm", "speicher", "rio"]);
-
-/** Suchfeld: Treffer anklicken steckt die Karte in die Station und hängt ihre Übersicht an den Zeiger. */
+/** Search field: clicking a hit plugs the card into the station and hangs its overview on the pointer. */
 function CardSearch({ ov }: { ov: PlcOverview }) {
   const sel = usePlc((s) => s.sel);
   const [q, setQ] = useState("");
   const [hits, setHits] = useState<ModuleSummary[]>([]);
   const [hi, setHi] = useState(0);
-  const st = ov.stations.find((s) => s.id === sel && !s.rio) ?? ov.stations.find((s) => !s.rio);
+  const st = cardStation(ov.stations, sel);
   useEffect(() => {
     if (!q.trim()) {
       setHits([]);
       return;
     }
-    // alle Familien: eine CPU ist eine neue SPS, eine Karte kommt in die passende (der Kern sagt, wenn keine passt)
-    const t = setTimeout(() => void plc.catalog({ query: q }).then((h) => setHits(h.filter((m) => PLACEABLE.has(m.kind)).slice(0, 12))), 80);
+    // all families: a CPU is a new PLC, a card goes into the matching one (the core says when none fits)
+    const t = setTimeout(() => void plc.catalog({ query: q }).then((h) => setHits(cardHits(h))), 80);
     return () => clearTimeout(t);
   }, [q]);
   useEffect(() => setHi(0), [hits]);
   const take = (m: ModuleSummary) => {
     setQ("");
-    void run("plc.card", `typ=${argVal(m.typ)}${st && m.kind !== "rio" && m.kind !== "cpu" ? `;station=${st.id}` : ""}`);
+    void run("plc.card", cardArg(m, st));
   };
   return (
     <div className="sps-search">
@@ -98,12 +93,9 @@ function CardSearch({ ov }: { ov: PlcOverview }) {
           value={q}
           onChange={(e) => setQ(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "ArrowDown") {
+            if (e.key === "ArrowDown" || e.key === "ArrowUp") {
               e.preventDefault();
-              setHi((h) => Math.min(h + 1, hits.length - 1));
-            } else if (e.key === "ArrowUp") {
-              e.preventDefault();
-              setHi((h) => Math.max(h - 1, 0));
+              setHi((h) => moveHit(h, e.key, hits.length));
             } else if (e.key === "Enter" && hits[hi]) take(hits[hi]);
             else if (e.key === "Escape") setQ("");
           }}
@@ -115,7 +107,7 @@ function CardSearch({ ov }: { ov: PlcOverview }) {
             <div key={m.typ} role="option" aria-selected={i === hi} className={`sps-hit${i === hi ? " is-hi" : ""}`} title={m.title} onMouseEnter={() => setHi(i)} onClick={() => take(m)}>
               <span className="sg-mono">{m.typ}</span>
               <span className="sps-ell">{m.summary || m.title}</span>
-              {m.kind === "rio" ? <span className="sg-muted">E-Line</span> : m.kind === "cpu" ? <span className="sg-muted">SPS</span> : <span />}
+              {hitBadge(m.kind) ? <span className="sg-muted">{hitBadge(m.kind)}</span> : <span />}
             </div>
           ))}
         </div>
@@ -126,7 +118,7 @@ function CardSearch({ ov }: { ov: PlcOverview }) {
 
 export function PlcStations() {
   const ov = useOverview();
-  // Auswahl im Blatt geändert (die Meldung ändert sich mit jedem Klick): das gewählte SPS-Symbol neu lesen
+  // selection in the sheet changed (the message changes with every click): read the selected PLC symbol again
   const selection = useUi((s) => s.selection);
   const selPage = useUi((s) => s.selectionPage);
   const message = useUi((s) => s.message);
@@ -196,9 +188,9 @@ export function PlcStations() {
   );
 }
 
-/** Wo ein Symbol gezeichnet ist, sonst der Knopf zum Setzen. */
+/** Where a symbol is drawn, otherwise the button to place it. */
 function Drawn({ at, label, onPlace }: { at: string; label: string; onPlace: () => void }) {
-  // Schema mit Kartenblättern: Boxen und Karten entstehen dort, nicht mit den alten Symbolen
+  // schematic with card sheets: boxes and cards come from there, not from the old symbols
   const native = useOverview()?.native ?? false;
   if (!at && native) return <span />;
   if (at)
@@ -228,7 +220,7 @@ function Station({ st, box }: { st: StationView; box: PlcSelection | null }) {
   const cards = st.slots.filter((s) => s.module);
   return (
     <div className={`sps-station${st.id === sel ? " is-selected" : ""}`} onClick={() => plcStore.set({ sel: st.id })}>
-      <div className="sps-st" title={st.usage.map(([c, u, k]) => `${c} ${u}/${k}`).join(", ")}>
+      <div className="sps-st" title={usageTitle(st)}>
         <span className="sg-mono sps-tag">{st.tag}</span>
         <span className="sg-mono sps-ell" title="CPU wechseln: im Schema das Symbol tauschen">
           {st.head.typ}
@@ -248,9 +240,9 @@ function Card({ st, s, box }: { st: StationView; s: SlotView | undefined; box: P
   const toggled = usePlc((x) => x.open.has(key));
   const m = s?.module;
   if (!s || !m) return null;
-  // eine Kanal-Box ist gewählt: alle Kanäle zeigen, ein Klick weist zu
-  const open = box ? !toggled : toggled;
-  const used = m.channels.filter((c) => c.uses.length > 0 || c.drawn).length;
+  // a channel box is selected: show all channels, a click assigns
+  const open = cardOpen(!!box, toggled);
+  const used = usedChannels(m);
   return (
     <>
       <div className="sps-card" title={`${m.info.title}\nSteckplatz ${s.slot}${s.base != null ? `, Basisadresse ${s.base}` : ""}`} onClick={() => toggleOpen(key)}>
@@ -279,11 +271,9 @@ function Card({ st, s, box }: { st: StationView; s: SlotView | undefined; box: P
 function Channel({ st, slot, tag, c, box }: { st: StationView; slot: number; tag: string; c: ChannelView; box: PlcSelection | null }) {
   const u = c.uses[0];
   const terms = c.terminals.map((t) => t.id).join(", ");
-  const current = !!box && box.tag === tag && box.channel === c.name;
-  // nur Kanäle, die zur gewählten Box passen (DI auf Eingänge, DO auf Ausgänge) und noch frei sind
-  const fits = !!box && box.choices.some((x) => x.fits && x.card === tag && x.channel === c.name);
-  const take = box && fits && !current && !c.drawn;
-  const assign = () => void run("plc.link", `station=${st.id};steckplatz=${slot};kanal=${argVal(c.name)}`);
+  // only channels that fit the selected box (DI to inputs, DO to outputs) and are still free
+  const { current, take } = channelRole(c, tag, box);
+  const assign = () => void run("plc.link", linkArg(st.id, slot, c.name));
   return (
     <div
       className={`sps-ch${current ? " is-current" : ""}${take ? " is-target" : ""}`}
@@ -292,7 +282,7 @@ function Channel({ st, slot, tag, c, box }: { st: StationView; slot: number; tag
       data-slot={slot}
       data-channel={c.name}
       data-kind={c.kind}
-      title={`${c.kind}, Klemme ${terms || "?"}${c.address != null ? `, Adresse ${c.address}` : ""}${u?.text ? `\n${u.text}` : ""}`}
+      title={channelTitle(c)}
       onClick={take ? assign : undefined}
     >
       <span className="sg-mono">{c.name}</span>
@@ -303,7 +293,7 @@ function Channel({ st, slot, tag, c, box }: { st: StationView; slot: number; tag
           aria-label={`Stellung ${c.name}`}
           value={c.setting ?? ""}
           onClick={(e) => e.stopPropagation()}
-          onChange={(e) => void run("plc.config", `station=${st.id};steckplatz=${slot};kanal=${c.name};stellung=${argVal(e.target.value)}`)}
+          onChange={(e) => void run("plc.config", configArg(st.id, slot, c.name, e.target.value))}
         >
           <option value="">–</option>
           {c.options.map((o) => (
@@ -328,14 +318,14 @@ function Channel({ st, slot, tag, c, box }: { st: StationView; slot: number; tag
   );
 }
 
-/** Einstellungen des Moduls (Schalter, Brücken, Zusatzmodul, Protokoll) und Kommunikationsports mit Klemmen. */
+/** Settings of the module (switches, jumpers, add-on module, protocol) and communication ports with terminals. */
 function ModuleExtras({ st, slot, m }: { st: StationView; slot: number; m: ModuleView }) {
   if (m.settings.length === 0 && m.ports.length === 0) return null;
-  const set = (key: string, value: string) => void run("plc.setting", `station=${st.id};steckplatz=${slot};name=${argVal(key)};wert=${argVal(value)}`);
+  const set = (key: string, value: string) => void run("plc.setting", settingArg(st.id, slot, key, value));
   return (
     <>
       {m.settings.map((x) => {
-        const missing = x.required && !x.value && !x.default;
+        const missing = settingMissing(x);
         return (
           <div key={x.key} className="plc-ch" title={[x.note, x.default ? `Vorgabe: ${x.default}` : ""].filter(Boolean).join("\n")}>
             <span className="use">{x.label}</span>
@@ -363,10 +353,7 @@ function ModuleExtras({ st, slot, m }: { st: StationView; slot: number; m: Modul
             {p.logical && <span className="sg-muted"> ({p.logical})</span>}
           </span>
           <span className="sg-mono sg-muted" style={{ flex: "none" }}>
-            {p.terminals
-              .filter((t) => t.label !== "nc")
-              .map((t) => `${t.id.replace(/^X\d\./, "")} ${t.label}`)
-              .join(", ")}
+            {portTerminals(p)}
           </span>
         </div>
       ))}
@@ -374,10 +361,9 @@ function ModuleExtras({ st, slot, m }: { st: StationView; slot: number; m: Modul
   );
 }
 
-// ------------------------------------------------------------------ SPS-Katalog
+// ------------------------------------------------------------------ PLC catalog
 
 const CLASSES: IoClass[] = ["DI", "DO", "AI", "AO"];
-const SLOTTED = new Set(["ea", "komm", "speicher"]);
 
 export function PlcCatalog() {
   const ov = useOverview();
@@ -389,12 +375,12 @@ export function PlcCatalog() {
   const [old, setOld] = useState(false);
   const [hits, setHits] = useState<ModuleSummary[]>([]);
   const [pick, setPick] = useState<string>("");
-  const family = fit && station && !station.rio ? station.family : undefined;
+  const family = catalogFamily(fit, station);
   useEffect(() => {
-    const t = setTimeout(() => void plc.catalog({ query: q, family, class: cls || undefined, withOld: old }).then((h) => setHits(family ? h.filter((m) => m.kind === "ea" || m.kind === "komm" || m.kind === "speicher") : h)), 80);
+    const t = setTimeout(() => void plc.catalog({ query: q, family, class: cls || undefined, withOld: old }).then((h) => setHits(catalogHits(h, family))), 80);
     return () => clearTimeout(t);
   }, [q, family, cls, old]);
-  const insert = (typ: string) => station && void run("plc.module", `aktion=stecken;station=${station.id};typ=${argVal(typ)}`);
+  const insert = (typ: string) => station && void run("plc.module", insertArg(station.id, typ));
   return (
     <>
       <div className="plc-bar">
@@ -420,9 +406,9 @@ export function PlcCatalog() {
           className={`plc-item${pick === m.typ ? " is-selected" : ""}`}
           role="button"
           title={`${m.title}\n${m.lifecycle}\nQuelle: ${m.source}\nAuf einen freien Steckplatz ziehen, Doppelklick steckt in die gewählte Station`}
-          onPointerDown={(e) => SLOTTED.has(m.kind) && startDrag(e, { kind: "module", typ: m.typ, label: m.typ }, onDrop)}
+          onPointerDown={(e) => isSlotted(m.kind) && startDrag(e, { kind: "module", typ: m.typ, label: m.typ }, onDrop)}
           onClick={() => setPick(pick === m.typ ? "" : m.typ)}
-          onDoubleClick={() => SLOTTED.has(m.kind) && insert(m.typ)}
+          onDoubleClick={() => isSlotted(m.kind) && insert(m.typ)}
         >
           <span className="typ">{m.typ}</span>
           <span className="label">{m.summary || m.title}</span>
@@ -450,9 +436,7 @@ function ModuleDetail({ typ, onInsert }: { typ: string; onInsert?: () => void })
         {m.typ}: {m.title}
       </h4>
       <div className="meta">
-        {m.maker}. Quelle: {src.doc} {src.rev} {src.date && `(${src.date})`}
-        {src.page && `, S. ${src.page}`}
-        {src.title && `, ${src.title}`}
+        {sourceLine(m)}
         {src.url && (
           <>
             <br />
@@ -484,7 +468,7 @@ function ModuleDetail({ typ, onInsert }: { typ: string; onInsert?: () => void })
           {n}
         </div>
       ))}
-      {onInsert && SLOTTED.has(m.kind) && (
+      {onInsert && isSlotted(m.kind) && (
         <button type="button" className="sg-btn sg-btn--secondary" onClick={onInsert}>
           In gewählte Station stecken
         </button>
@@ -493,7 +477,7 @@ function ModuleDetail({ typ, onInsert }: { typ: string; onInsert?: () => void })
   );
 }
 
-// ------------------------------------------------------------------ SPS-Datenpunkte
+// ------------------------------------------------------------------ PLC data points
 
 export function PlcDemands() {
   const ov = useOverview();
@@ -501,13 +485,10 @@ export function PlcDemands() {
   const [q, setQ] = useState("");
   const [onlyOpen, setOnlyOpen] = useState(true);
   const [reserve, setReserve] = useState("10");
-  const rows = useMemo(() => {
-    const n = q.trim().toLowerCase();
-    return (ov?.demands ?? []).filter((d) => (!onlyOpen || !d.placed) && (!n || `${d.dp} ${d.device} ${d.text} ${d.class}`.toLowerCase().includes(n)));
-  }, [ov, q, onlyOpen]);
+  const rows = useMemo(() => filterDemands(ov?.demands ?? [], q, onlyOpen), [ov, q, onlyOpen]);
   if (!ov) return <Note />;
   const station = ov.stations.find((s) => s.id === sel);
-  const open = ov.demands.filter((d) => !d.placed).length;
+  const open = openDemands(ov.demands);
   return (
     <>
       <div className="plc-bar">
@@ -522,7 +503,7 @@ export function PlcDemands() {
           Reserve %
         </label>
         <input id="plc-res" className="sg-input sg-mono" style={{ width: 48 }} inputMode="numeric" value={reserve} onChange={(e) => setReserve(e.target.value)} />
-        <button type="button" className="sg-btn sg-btn--primary" disabled={!station || open === 0} onClick={() => station && void run("plc.auto", `station=${station.id};reserve=${argVal(reserve)}`)}>
+        <button type="button" className="sg-btn sg-btn--primary" disabled={!station || open === 0} onClick={() => station && void run("plc.auto", autoArg(station.id, reserve))}>
           Automatisch belegen{station ? ` (${station.tag})` : ""}
         </button>
       </div>
@@ -563,16 +544,9 @@ export function PlcDemands() {
   );
 }
 
-// ------------------------------------------------------------------ E/A-Belegung (Tabelle)
+// ------------------------------------------------------------------ I/O assignment (table)
 
-interface AssignRow {
-  st: StationView;
-  slot: number;
-  m: ModuleView;
-  c: ChannelView;
-}
-
-/** Ein bearbeitbares Feld: Enter oder Verlassen übernimmt, Esc verwirft, Enter springt eine Zeile weiter (Umschalt: zurück). */
+/** An editable field: Enter or leaving takes it, Esc discards, Enter jumps one row on (Shift: back). */
 function Cell({ value, col, row, placeholder, onCommit }: { value: string; col: string; row: string; placeholder?: string; onCommit: (v: string) => void }) {
   return (
     <input
@@ -595,7 +569,7 @@ function Cell({ value, col, row, placeholder, onCommit }: { value: string; col: 
         } else if (e.key === "Enter" || e.key === "ArrowDown" || e.key === "ArrowUp") {
           e.preventDefault();
           const all = [...document.querySelectorAll<HTMLInputElement>(`.sps-table input[data-col="${col}"]`)];
-          const i = all.indexOf(el) + (e.key === "ArrowUp" || (e.key === "Enter" && e.shiftKey) ? -1 : 1);
+          const i = nextCell(all.indexOf(el), e.key, e.shiftKey);
           el.blur();
           all[i]?.focus();
           all[i]?.select();
@@ -605,27 +579,15 @@ function Cell({ value, col, row, placeholder, onCommit }: { value: string; col: 
   );
 }
 
-/** Unten: alle Kanäle aller Karten als Tabelle. Datenpunkt, Gerät, Funktionstext, Signal und Brücke direkt ändern; die
- *  gezeichneten Kanal-Boxen folgen sofort. Ein leerer Datenpunkt gibt den Kanal frei. */
+/** Bottom: all channels of all cards as a table. Data point, device, function text, signal and jumper can be changed
+ *  directly; the drawn channel boxes follow at once. An empty data point frees the channel. */
 export function PlcAssignTable() {
   const ov = useOverview();
   const [q, setQ] = useState("");
   const [card, setCard] = useState("");
   const [onlyUsed, setOnlyUsed] = useState(false);
-  const all = useMemo<AssignRow[]>(() => {
-    const out: AssignRow[] = [];
-    for (const st of ov?.stations ?? []) for (const s of st.slots) if (s.module) for (const c of s.module.channels) out.push({ st, slot: s.slot, m: s.module, c });
-    return out;
-  }, [ov]);
-  const rows = useMemo(() => {
-    const n = q.trim().toLowerCase();
-    return all.filter((r) => {
-      const u = r.c.uses[0];
-      if (card && card !== `${r.st.id}:${r.slot}`) return false;
-      if (onlyUsed && !u) return false;
-      return !n || `${r.m.tag} ${r.m.info.typ} ${r.c.name} ${r.c.kind} ${u?.dp ?? ""} ${u?.device ?? ""} ${u?.text ?? ""}`.toLowerCase().includes(n);
-    });
-  }, [all, q, card, onlyUsed]);
+  const all = useMemo<AssignRow[]>(() => assignRows(ov?.stations ?? []), [ov]);
+  const rows = useMemo(() => filterAssign(all, q, card, onlyUsed), [all, q, card, onlyUsed]);
   if (!ov) return <Note />;
   if (all.length === 0)
     return (
@@ -633,8 +595,8 @@ export function PlcAssignTable() {
         <p>Keine Karte</p>
       </div>
     );
-  const set = (r: AssignRow, feld: string, wert: string) => void run("plc.assign", `aktion=aendern;station=${r.st.id};steckplatz=${r.slot};kanal=${argVal(r.c.name)};feld=${feld};wert=${argVal(wert)}`);
-  const cards = all.filter((r, i) => i === 0 || all[i - 1].m !== r.m);
+  const set = (r: AssignRow, feld: string, wert: string) => void run("plc.assign", fieldArg(r.st.id, r.slot, r.c.name, feld, wert));
+  const cards = firstOfCards(all);
   return (
     <>
       <div className="plc-bar">
@@ -642,7 +604,7 @@ export function PlcAssignTable() {
         <select className="plc-select" aria-label="Karte" value={card} onChange={(e) => setCard(e.target.value)}>
           <option value="">alle Karten</option>
           {cards.map((r) => (
-            <option key={`${r.st.id}:${r.slot}`} value={`${r.st.id}:${r.slot}`}>
+            <option key={cardKey(r)} value={cardKey(r)}>
               {r.m.tag} {r.m.info.typ}
             </option>
           ))}
@@ -651,7 +613,7 @@ export function PlcAssignTable() {
           <input type="checkbox" checked={onlyUsed} onChange={(e) => setOnlyUsed(e.target.checked)} /> nur belegte
         </label>
         <span className="grow sg-muted">
-          {all.filter((r) => r.c.uses.length).length}/{all.length}
+          {assignedCount(all)}/{all.length}
         </span>
       </div>
       <table className="sg-table sps-table">
@@ -706,7 +668,7 @@ export function PlcAssignTable() {
                 </td>
                 <td>
                   {!ov.native && r.c.options.length > 0 && (
-                    <select className="plc-select sps-cellsel" aria-label={`Brücke ${id}`} value={r.c.setting ?? ""} onChange={(e) => void run("plc.config", `station=${r.st.id};steckplatz=${r.slot};kanal=${r.c.name};stellung=${argVal(e.target.value)}`)}>
+                    <select className="plc-select sps-cellsel" aria-label={`Brücke ${id}`} value={r.c.setting ?? ""} onChange={(e) => void run("plc.config", configArg(r.st.id, r.slot, r.c.name, e.target.value))}>
                       <option value="">–</option>
                       {r.c.options.map((o) => (
                         <option key={o.key} value={o.key} title={o.detail || undefined}>
@@ -729,14 +691,14 @@ export function PlcAssignTable() {
   );
 }
 
-// ------------------------------------------------------------------ SPS-Prüfung
+// ------------------------------------------------------------------ PLC check
 
 export function PlcFindings() {
   const ov = useOverview();
   const [hints, setHints] = useState(false);
   if (!ov) return <Note />;
-  const list = ov.findings.filter((f) => hints || f.severity !== "hinweis");
-  const tag = (id: number | null) => ov.stations.find((s) => s.id === id)?.tag ?? "";
+  const list = visibleFindings(ov.findings, hints);
+  const tag = (id: number | null) => stationTag(ov.stations, id);
   return (
     <>
       <div className="plc-bar">
@@ -768,9 +730,7 @@ export function PlcFindings() {
                 style={{ cursor: f.station != null ? "pointer" : "default" }}
                 onClick={() => {
                   if (f.station == null) return;
-                  const open = new Set(plcStore.get().open);
-                  if (f.slot != null) open.add(`${f.station}:${f.slot}`);
-                  plcStore.set({ sel: f.station, open });
+                  plcStore.set({ sel: f.station, open: openForFinding(plcStore.get().open, f) });
                 }}
               >
                 <td>

@@ -1,4 +1,4 @@
-// SPS-Hardware (Kern: kxcore::plc, Daten: kxplc). Lesen über diese Befehle, ändern über execKernel("plc.*", arg).
+// PLC hardware (core: kxcore::plc, data: kxplc). Read through these commands, change through execKernel("plc.*", arg).
 
 import { invoke } from "@tauri-apps/api/core";
 
@@ -47,7 +47,7 @@ export interface ChannelView {
   manual: boolean;
   uses: UseView[];
   state: Severity | null;
-  /** wo die Kanal-Box gezeichnet ist („12.3“), leer: nicht gezeichnet */
+  /** where the channel box is drawn ("12.3"), empty: not drawn */
   drawn: string;
 }
 
@@ -80,7 +80,7 @@ export interface ModuleView {
   connector: string;
   settings: SettingView[];
   ports: PortView[];
-  /** wo die Kartenübersicht gezeichnet ist, leer: nicht gezeichnet */
+  /** where the card overview is drawn, empty: not drawn */
   drawn: string;
 }
 
@@ -136,7 +136,7 @@ export interface DemandView {
   placed: string | null;
 }
 
-/** Ein Kanal zur Auswahl für eine Kanal-Box (Doppelklick auf die Box). */
+/** A channel to choose for a channel box (double click on the box). */
 export interface ChannelChoice {
   station: number;
   slot: number;
@@ -147,14 +147,14 @@ export interface ChannelChoice {
   terminals: string;
   address: number | null;
   dp: string;
-  /** wo der Kanal schon gezeichnet ist, leer: frei */
+  /** where the channel is drawn already, empty: free */
   drawn: string;
-  /** Form der Box passt (sonst wird sie getauscht) */
+  /** the shape of the box fits (otherwise it is swapped) */
   fits: boolean;
   current: boolean;
 }
 
-/** Das gewählte SPS-Symbol im Blatt. */
+/** The selected PLC symbol in the sheet. */
 export interface PlcSelection {
   role: "station" | "karte" | "kanal";
   page: number;
@@ -162,10 +162,10 @@ export interface PlcSelection {
   channel: string;
   station: number | null;
   slot: number | null;
-  /** Kanal-Box liegt im Platz ihres Kanals auf der Kartenübersicht */
+  /** the channel box sits in the place of its channel on the card overview */
   linked: boolean;
   shape: string;
-  /** Kanal-Box: alle Kanäle aller Karten */
+  /** channel box: all channels of all cards */
   choices: ChannelChoice[];
 }
 
@@ -177,13 +177,13 @@ export interface PlcOverview {
   errors: number;
   warnings: number;
   selected: PlcSelection | null;
-  /** gezeichnete Stationen und Karten ohne SPS-Daten */
+  /** drawn stations and cards without PLC data */
   orphans: number;
-  /** Prinzipblätter mit SPS-Symbolen (dort keine Geräte) */
+  /** principle sheets with PLC symbols (no devices there) */
   on_principle: number[];
-  /** Kanal-Boxen im Schema ohne Kanal */
+  /** channel boxes in the schematic without a channel */
   loose: { sym: number; page: number; lage: string; card: boolean; tag: string; typ: string; why: string }[];
-  /** SPS aus Kartenblättern gelesen: Gerät, Signal und Brücke stehen nicht in der Zeichnung */
+  /** PLC read from card sheets: device, signal and jumper are not in the drawing */
   native: boolean;
 }
 
@@ -240,5 +240,4 @@ export const plc = {
   module: (typ: string) => invoke<ModuleType | null>("plc_module", { typ }),
 };
 
-/** Wert für `schlüssel=wert;…`: Semikolon und Zeilenumbrüche würden die Liste zerbrechen. */
-export const argVal = (s: string) => s.replace(/[;\n\r]/g, " ").trim();
+export { argVal } from "./plcLogic";
