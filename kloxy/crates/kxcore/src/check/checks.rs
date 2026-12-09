@@ -308,6 +308,36 @@ impl Document {
         Ok(Findings { gen: self.gen, items, note })
     }
 
+    /// Checks the devices of the project: a connection shown on two views, a part symbol that belongs to no device.
+    pub fn device_check(&mut self) -> Result<Findings, String> {
+        let s = self.session.as_mut().ok_or("Kein Schema geöffnet.")?;
+        if s.project().is_none() {
+            return Ok(Findings { gen: self.gen, items: vec![], note: "Geräte gibt es nur in Projekten.".into() });
+        }
+        let devs = s.devices();
+        let found = kxsdk::devices::findings(&devs);
+        let mut items = Vec::with_capacity(found.len());
+        for f in found {
+            let (rule, views, text) = match &f {
+                kxsdk::devices::DeviceFinding::ShownTwice { device, name, views } => {
+                    let tag = devs.device(*device).map(|d| d.tag.trim().trim_start_matches('-').to_string()).unwrap_or_default();
+                    let pages: Vec<String> = views.iter().filter_map(|v| devs.placement(*v)).map(|p| p.page.to_string()).collect();
+                    ("Anschluss doppelt", views.clone(), format!("-{tag}: Anschluss {name} ist {}-mal gezeichnet (Blatt {}).", views.len(), pages.join(", ")))
+                }
+                kxsdk::devices::DeviceFinding::Loose { view } => {
+                    let pins: Vec<&str> = devs.placement(*view).map(|p| p.pins.iter().map(String::as_str).filter(|n| !n.trim().is_empty()).collect()).unwrap_or_default();
+                    let what = if pins.is_empty() { String::new() } else { format!(" ({})", pins.join(", ")) };
+                    ("Teilsymbol lose", vec![*view], format!("Teilsymbol{what} gehört zu keinem Gerät: mit einem Gerät verknüpfen."))
+                }
+            };
+            let page = views.first().and_then(|v| devs.placement(*v)).map(|p| p.page).unwrap_or(0);
+            let _ = s.ensure_loaded(page);
+            let objs = s.model(page).map(|m| m.devices.iter().filter(|d| d.placement.is_some_and(|p| views.contains(&p))).map(|d| d.symbol).collect()).unwrap_or_default();
+            items.push(Finding { idx: items.len(), rule: rule.into(), severity: "warnung", page, objs, at: None, text, fix: None });
+        }
+        Ok(Findings { gen: self.gen, items, note: String::new() })
+    }
+
     fn chan_report(&mut self) -> Result<std::sync::Arc<kxewf::session::chantext::ChanReport>, String> {
         let s = self.session.as_mut().ok_or("Kein Schema geöffnet.")?;
         s.channel_report().map_err(|e| format!("Potentiale konnten nicht berechnet werden: {e}"))
@@ -362,6 +392,14 @@ pub fn check_texts_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     }
     match w.doc.chan_check() {
         Ok(f) => out(w, true, findings_msg("Kanaltexte", &f), vec![]),
+        Err(e) => out(w, false, e, vec![]),
+    }
+}
+
+/// `check.devices`: checks the devices (connections drawn twice, part symbols without a device).
+pub fn check_devices_cmd(w: &mut Workspace) -> CommandOut {
+    match w.doc.device_check() {
+        Ok(f) => out(w, true, findings_msg("Geräte", &f), vec![]),
         Err(e) => out(w, false, e, vec![]),
     }
 }

@@ -1,7 +1,8 @@
-//! Geräte und ihre Angaben: Artikel, Katalog, Gerätebaum, Inspektor, Schrank, Klemmen.
+//! Devices and their data: articles, catalog, device tree, inspector, cabinet, terminals, supplied by others.
 
 mod artikel;
 mod artikelstamm;
+mod fremdlieferung;
 mod geraetebaum;
 mod inspektor;
 mod katalog;

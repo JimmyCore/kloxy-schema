@@ -101,3 +101,73 @@ fn sample_project_strips_and_their_loose_terminals() {
     // the strip 101X1 of the feed was written without the reference of its further terminals to the first
     assert_eq!(loose, vec![2, 3, 4, 5]);
 }
+
+#[test]
+fn a_tag_typed_at_the_view_carrying_the_device_renames_it() {
+    let d = heat_pump();
+    assert!(tag_renames_device(&d, p(10)), "the supply carries -WP1");
+    assert!(!tag_renames_device(&d, p(20)), "a view of the main symbol is given to another device");
+    let single = Devices::new(vec![dev(1, "K1", Class::Coil)], vec![view(1, Some(1), Class::Coil, Role::Main, None, 102, &["A1", "A2"])]);
+    assert!(!tag_renames_device(&single, p(1)), "a device with one view is simply retagged");
+    assert!(!tag_renames_device(&single, p(9)));
+}
+
+/// Looks symbols of Firma Elektro up from their description, without writing the library.
+fn electro_symbols(s: &mut kxewf::session::Session) {
+    s.symbol_lookup = Some(std::sync::Arc::new(|id: &str| {
+        let spec = crate::library::electrical::groups().into_iter().flat_map(|g| g.symbols).map(|(_, x)| x).find(|x| x.id == id)?;
+        kxewf::library::SymbolFile::parse(&kxewf::symwrite::symbol_bytes(&spec)).ok()
+    }));
+}
+
+/// Places a symbol of Firma Elektro with a tag and gives its placement on the sheet.
+fn place(s: &mut kxewf::session::Session, id: &str, page: i64, at: [f64; 2], tag: &str) -> kxmodel::ElementId {
+    let new = crate::ops::apply(s, page, |sheet| kxmodel::edit::Edit::Place { sheet, symbol: id.into(), at, tag: Some(tag.into()) }).unwrap().new;
+    s.model(page).unwrap().device_of(new[0]).unwrap().id
+}
+
+/// Names the pins of a placement in order.
+fn name_pins(s: &mut kxewf::session::Session, page: i64, dev: kxmodel::ElementId, names: &[&str]) {
+    let pins: Vec<kxmodel::ElementId> = s.model(page).unwrap().devices.iter().find(|d| d.id == dev).unwrap().texts.iter().filter(|t| t.field == kxmodel::Field::Pin).map(|t| t.id).collect();
+    assert_eq!(pins.len(), names.len(), "pins of {dev:?}");
+    for (pin, name) in pins.into_iter().zip(names) {
+        crate::ops::apply(s, page, |sheet| kxmodel::edit::Edit::SetPinName { sheet, pin, name: name.to_string() }).unwrap();
+    }
+}
+
+fn shown(s: &kxewf::session::Session, tag: &str) -> Vec<String> {
+    let devs = s.devices();
+    let d = devs.by_tag(tag).unwrap_or_else(|| panic!("{tag} in the register"));
+    connections(&devs, d.id).into_iter().map(|c| c.name).collect()
+}
+
+/// Heat pump -WP1: supply on sheet 102, only its fault contact 11/14 as device terminals on sheet 103. It is one
+/// device; renaming it renames every view; the EWF file round-trips.
+#[test]
+fn a_heat_pump_shown_in_parts_on_two_sheets_is_one_device() {
+    let (b, mut s) = crate::testutil::open_sample("devices-heat-pump");
+    electro_symbols(&mut s);
+    s.ensure_loaded(103).unwrap();
+    let supply = place(&mut s, "FEL003", 102, [1500.0, 300.0], "-WP1");
+    name_pins(&mut s, 102, supply, &["L", "N", "PE"]);
+    let t11 = place(&mut s, "FEX007", 103, [1500.0, 300.0], "-WP1");
+    let t14 = place(&mut s, "FEX007", 103, [1500.0, 400.0], "-WP1");
+    name_pins(&mut s, 103, t11, &["11"]);
+    name_pins(&mut s, 103, t14, &["14"]);
+    assert_eq!(shown(&s, "WP1"), vec!["L", "N", "PE", "11", "14"]);
+    let wp = s.devices().by_tag("WP1").unwrap().id;
+    assert!(findings(&s.devices()).iter().all(|f| !matches!(f, DeviceFinding::ShownTwice { device, .. } if *device == wp)));
+
+    // the tag typed at one terminal renames the device, as F2 and the AI do it
+    let tag_text = s.model(103).unwrap().devices.iter().find(|d| d.id == t11).unwrap().text(&kxmodel::Field::Tag).unwrap().id;
+    crate::ops::set_text(&mut s, 103, tag_text, "-WP2").unwrap();
+    assert!(s.devices().by_tag("WP1").is_none(), "no view keeps the old name");
+    assert_eq!(shown(&s, "WP2"), vec!["L", "N", "PE", "11", "14"]);
+    let tag_on = |s: &kxewf::session::Session, page: i64, dev: kxmodel::ElementId| s.model(page).unwrap().devices.iter().find(|d| d.id == dev).unwrap().tag().to_string();
+    assert_eq!(tag_on(&s, 103, t11), "-WP2");
+    assert_eq!(tag_on(&s, 103, t14), "-WP2");
+
+    s.save().unwrap();
+    let again = kxewf::session::Session::open(b.path()).unwrap();
+    assert_eq!(shown(&again, "WP2"), vec!["L", "N", "PE", "11", "14"]);
+}

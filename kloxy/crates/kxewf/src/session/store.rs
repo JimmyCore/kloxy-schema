@@ -245,6 +245,11 @@ impl Store for Session {
                 let t = Self::device_text(&m, *device, &Field::Tag)?;
                 self.set_object_text(num, t, tag);
             }
+            Edit::RenameDevice { device, tag, .. } => {
+                let m = self.model_of(num, sheet)?;
+                let place = m.device_of(*device).and_then(|d| d.placement).ok_or(EditError::WrongElement(*device, "kein Teil eines Geräts"))?;
+                self.rename_device(place, tag).map_err(EditError::Refused)?;
+            }
             Edit::SetArticle { device, article, .. } => {
                 let m = self.model_of(num, sheet)?;
                 let t = Self::device_text(&m, *device, &Field::Type)?;

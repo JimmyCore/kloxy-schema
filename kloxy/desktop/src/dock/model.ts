@@ -65,6 +65,7 @@ export const TABS: TabMeta[] = [
   { id: "standard", label: "Standard", ws: ["elektro", "prinzip"], zone: "bottom", body: "scroll", float: WIDE },
   { id: "texte", label: "Texte", zone: "bottom", body: "scroll", float: WIDE },
   { id: "rohrnetz", label: "Rohrnetz", ws: ["elektro", "prinzip"], zone: "bottom", body: "scroll", float: WIDE },
+  { id: "geraetecheck", label: "Geräte", ws: ["elektro"], zone: "bottom", body: "scroll", float: WIDE },
   { id: "auftraege", label: "Aufträge", zone: "bottom", body: "scroll", float: WIDE },
   { id: "versionen", label: "Versionen", zone: "bottom", body: "scroll", float: WIDE },
   { id: "listen", label: "Listen", zone: "bottom", body: "fill", float: WIDE },

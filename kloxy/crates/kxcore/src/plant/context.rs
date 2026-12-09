@@ -234,6 +234,10 @@ impl Workspace {
                 v.push(MenuItem::item("Tauschen …", "mod.swap", "W"));
                 v.push(MenuItem::item("Artikeltyp …", "dev.type", ""));
                 v.push(MenuItem::item("Artikel zuweisen …", "dev.article", ""));
+                if let Some((dev, _)) = crate::commands::selected_register_device(self) {
+                    let on = self.doc.kp.as_ref().is_some_and(|k| k.is_foreign(dev));
+                    v.push(MenuItem::item(if on { "Eigene Lieferung" } else { "Fremdlieferung" }, "dev.foreign", ""));
+                }
                 if dv.as_ref().map(|d| d.aux).unwrap_or(false) {
                     v.push(MenuItem::item("Hilfskontakt zuordnen …", "dev.aux", ""));
                 }

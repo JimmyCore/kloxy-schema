@@ -11,6 +11,14 @@ pub(super) fn klemme(id: &str, name: &str, kind: &str, typ: &str, pname: &str, m
     spec(id, name, kind, typ, stream, vec![], fields, vec![pin(pname, [0.0, 0.0], [5.0, -7.0, w, 12.0])], [-4.0, -4.0, 8.0, 8.0])
 }
 
+/// Device terminal: one terminal of a device drawn elsewhere (fault contact of a heat pump, extra terminal of a pump).
+/// Placed with the device's tag it becomes a view of the device; its field shows where the device is.
+pub(super) fn geraeteklemme() -> SymbolSpec {
+    let stream = vec!["lcaps 1".into(), "lsize 1".into(), WEISS.into(), rect(-3.5, -3.5, 7.0, 7.0), LEER.into()];
+    let fields = vec![feld("sKen", [-58.0, -11.0, 50.0, 18.0], 18.0, 2), feld("sLge", [-58.0, -26.0, 50.0, 15.0], 15.0, 2)];
+    spec("FEX007", "Geräteklemme", "LGer", "", stream, vec![], fields, vec![pin("1", [0.0, 0.0], [5.0, -7.0, 15.0, 12.0])], [-4.0, -4.0, 8.0, 8.0])
+}
+
 /// Disconnect terminal: terminal with a bar across the circle.
 pub(super) fn trennklemme() -> SymbolSpec {
     let mut s = klemme("FEX005", "Trennklemme", "mKle_X", "<XT>", "00", false);

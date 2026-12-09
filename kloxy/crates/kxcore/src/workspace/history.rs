@@ -28,6 +28,8 @@ pub(crate) struct Side {
     tag_pattern: String,
     tag_opts: (bool, bool, bool),
     fixed_tags: Vec<kxmodel::DeviceId>,
+    /// devices supplied by others
+    foreign: Vec<kxmodel::DeviceId>,
     /// PLC hardware (stations, modules, channel assignment)
     plc: kxplc::PlcProject,
 }
@@ -91,6 +93,7 @@ impl Workspace {
             kp.tag_pattern = side.tag_pattern;
             (kp.tag_reorder, kp.tag_split_strips, kp.tag_cables_serial) = side.tag_opts;
             kp.fixed_tags = side.fixed_tags;
+            kp.foreign = side.foreign;
             kp.plc = side.plc;
             self.doc.lists.clear();
             if let Some(s) = self.doc.session.as_mut() {
@@ -414,6 +417,7 @@ impl Document {
             tag_pattern: self.kp.as_ref().map(|k| k.tag_pattern.clone()).unwrap_or_default(),
             tag_opts: self.kp.as_ref().map(|k| (k.tag_reorder, k.tag_split_strips, k.tag_cables_serial)).unwrap_or_default(),
             fixed_tags: self.kp.as_ref().map(|k| k.fixed_tags.clone()).unwrap_or_default(),
+            foreign: self.kp.as_ref().map(|k| k.foreign.clone()).unwrap_or_default(),
             plc: self.kp.as_ref().map(|k| k.plc.clone()).unwrap_or_default(),
         }
     }

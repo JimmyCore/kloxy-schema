@@ -5,7 +5,7 @@ use super::contacts::{hauptkontakt, kontakt, not_halt, taster, ueberstrom_schlie
 use super::devices::{abgang, fuehler_pt100, heizung, leuchtmelder, motor, netzgeraet, rauchmelder};
 use super::draw::feld;
 use super::switchgear::{ls, motorschutz, trennschalter};
-use super::terminals::{klemme, leiter, sicherungsklemme, trennklemme, verweis};
+use super::terminals::{geraeteklemme, klemme, leiter, sicherungsklemme, trennklemme, verweis};
 use kxewf::symwrite::{FieldSpec, GroupSpec, SymbolSpec};
 
 /// All groups of the library.
@@ -29,6 +29,7 @@ pub fn groups() -> Vec<GroupSpec> {
                 ("004", klemme("FEX004", "Klemme PE", "mKle_X", "", "PE", false)),
                 ("005", trennklemme()),
                 ("006", sicherungsklemme()),
+                ("007", geraeteklemme()),
             ],
         ),
         g("W", "Leiter und Kabel", vec![("001", leiter("FEW001", "Leiter L (mit Kennz.)", "MKab_W", true)), ("002", leiter("FEW002", "Leiter L (ohne Kennz.)", "mKab_W", false))]),
