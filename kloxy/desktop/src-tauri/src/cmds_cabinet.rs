@@ -44,7 +44,7 @@ fn device_out(w: &mut Workspace, r: Result<String, String>) -> Result<CommandOut
 
 #[tauri::command]
 pub async fn cabinet_overview(core: State<'_, CoreHandle>) -> Result<CabinetOverview, String> {
-    core.call(|c| c.cabinet_overview()).await
+    core.call(|c| c.doc.cabinet_overview()).await
 }
 
 #[tauri::command]
@@ -147,7 +147,7 @@ pub async fn device_detail(core: State<'_, CoreHandle>) -> Result<Option<DeviceD
 
 #[tauri::command]
 pub async fn type_candidates(core: State<'_, CoreHandle>, query: String, only_group: Option<String>, limit: usize) -> Result<Vec<TypeCand>, String> {
-    core.call(move |c| c.type_candidates(&query, only_group.as_deref(), limit, &ArtSources::default())).await
+    core.call(move |_| kxcore::articles::type_candidates(&query, only_group.as_deref(), limit, &ArtSources::default())).await
 }
 
 /// Is the selection still the one the dialog saw when it opened (sheet + object of the device)? Otherwise change nothing.

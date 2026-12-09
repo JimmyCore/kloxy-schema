@@ -35,7 +35,7 @@ fn the_ai_works_with_the_company_standard() {
     assert!(e.contains("Kein Firmenstandard"), "{e}");
 
     // Standard: nur die Strichstärke (das Beispielschema zeichnet dünner als 2,5 pt)
-    let mut edit = w.std_get();
+    let mut edit = w.doc.std_get();
     let s = &mut edit.standard;
     (s.check_texts, s.check_grid, s.check_terminals, s.check_bands, s.check_symbols, s.check_tags) = (false, false, false, false, false, false);
     s.check_wires = true;

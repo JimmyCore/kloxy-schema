@@ -82,7 +82,7 @@ fn locks_sheet_kinds_and_plant_names_follow_undo_and_redo() {
     assert!(w.doc.kp.as_ref().unwrap().sheet_kinds.contains_key(&102), "Blattart wieder am alten Blatt");
     assert!(!w.doc.kp.as_ref().unwrap().sheet_kinds.contains_key(&91));
     // plant name of a new plant: undo takes it away too
-    let form = w.forms().first().expect("ein Formular").path.clone();
+    let form = kxcore::pages::forms().first().expect("ein Formular").path.clone();
     let r = w.plant_new(kxplant::structure::PlantNew { anl: "ZZ9".into(), ort: String::new(), name: "Testanlage".into(), first: 700, titles: vec!["Blatt A".into()], form }).unwrap();
     assert!(!r.pages.is_empty());
     assert_eq!(w.doc.kp.as_ref().unwrap().anlagen.get("ZZ9").map(String::as_str), Some("Testanlage"));

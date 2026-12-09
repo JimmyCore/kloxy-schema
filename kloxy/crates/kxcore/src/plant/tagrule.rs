@@ -10,32 +10,8 @@ impl Workspace {
             return None;
         }
         let fixed: std::collections::HashSet<kxmodel::DeviceId> = self.doc.kp.as_ref().map(|k| k.fixed_tags.iter().copied().collect()).unwrap_or_default();
-        let opts = self.tag_options();
+        let opts = self.doc.tag_options();
         self.doc.session.as_mut()?.apply_path_tags(&fixed, &opts).ok()
-    }
-
-    /// Pattern of the path rule as it applies: own pattern from the project, else by the header (`kbs` = M1012), else
-    /// the default "{blatt}{bk}{pfad}" (101M2).
-    pub fn tag_pattern(&self) -> String {
-        use kxewf::session::pathtags::{mode_pattern, DEFAULT_PATTERN};
-        self.doc
-            .kp
-            .as_ref()
-            .map(|k| k.tag_pattern.trim().to_string())
-            .filter(|p| !p.is_empty())
-            .or_else(|| mode_pattern(&self.doc.tag_mode()).map(str::to_string))
-            .unwrap_or_else(|| DEFAULT_PATTERN.to_string())
-    }
-
-    /// How the path rule works (pattern, index, strips, cables), from header and project.
-    pub fn tag_options(&self) -> kxewf::session::pathtags::PathTagOptions {
-        let k = self.doc.kp.as_ref();
-        kxewf::session::pathtags::PathTagOptions {
-            pattern: self.tag_pattern(),
-            reorder: k.is_some_and(|k| k.tag_reorder),
-            split_strips: k.is_some_and(|k| k.tag_split_strips),
-            cables: !k.is_some_and(|k| k.tag_cables_serial),
-        }
     }
 }
 
@@ -61,5 +37,28 @@ impl Document {
     /// Numbering kind in the header `bmk` (first part: `knn`, `bks`, `kbs`, `man` …), empty without a project.
     pub fn tag_mode(&self) -> String {
         self.session.as_ref().filter(|s| s.project().is_some()).map(|s| s.tag_format().mode).unwrap_or_default()
+    }
+
+    /// Pattern of the path rule as it applies: own pattern from the project, else by the header (`kbs` = M1012), else
+    /// the default "{blatt}{bk}{pfad}" (101M2).
+    pub fn tag_pattern(&self) -> String {
+        use kxewf::session::pathtags::{mode_pattern, DEFAULT_PATTERN};
+        self.kp
+            .as_ref()
+            .map(|k| k.tag_pattern.trim().to_string())
+            .filter(|p| !p.is_empty())
+            .or_else(|| mode_pattern(&self.tag_mode()).map(str::to_string))
+            .unwrap_or_else(|| DEFAULT_PATTERN.to_string())
+    }
+
+    /// How the path rule works (pattern, index, strips, cables), from header and project.
+    pub fn tag_options(&self) -> kxewf::session::pathtags::PathTagOptions {
+        let k = self.kp.as_ref();
+        kxewf::session::pathtags::PathTagOptions {
+            pattern: self.tag_pattern(),
+            reorder: k.is_some_and(|k| k.tag_reorder),
+            split_strips: k.is_some_and(|k| k.tag_split_strips),
+            cables: !k.is_some_and(|k| k.tag_cables_serial),
+        }
     }
 }

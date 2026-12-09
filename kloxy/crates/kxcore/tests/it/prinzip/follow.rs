@@ -107,7 +107,7 @@ fn principle_symbol_linked_to_device_without_aks() {
     let lge = field(&w, 50, sensor, "sLge").unwrap().0;
     assert!(w.doc.session.as_ref().unwrap().link_targets(50, lge).iter().any(|t| t.page == 11), "jump into the circuit diagram missing");
     // linked in the PDF (at the device; the place in the principle is a reference field as for contacts)
-    let pdf = w.xref_pdf_links(&[11, 50]);
+    let pdf = w.doc.xref_pdf_links(&[11, 50]);
     assert!(pdf.get(&11).is_some_and(|v| !v.is_empty()), "{pdf:?}");
     // -M1 one column to the right: the principle shows the new place
     let (pg, objs) = w.doc.session.as_mut().unwrap().locate(m1).unwrap();

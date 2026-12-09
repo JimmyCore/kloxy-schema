@@ -43,7 +43,7 @@ impl Workspace {
         if self.proposal_open() {
             return Err("Erst den Vorschlag der KI übernehmen oder verwerfen.".into());
         }
-        let form = self.default_form().ok_or("Kein Formular gefunden (Ordner „Formulare“ neben den Symbolen).")?;
+        let form = self.doc.default_form().ok_or("Kein Formular gefunden (Ordner „Formulare“ neben den Symbolen).")?;
         let existing = self.doc.kp.as_ref().and_then(|k| k.table_pages.get(key).cloned()).unwrap_or_default();
         let first = self.doc.next_page_num();
         // without a plant model one is made from the defaults now, BEFORE the step records its state: otherwise the step
@@ -125,7 +125,7 @@ impl Workspace {
                     let (n, tt) = li::template_page(&t, k.family).ok_or_else(|| format!("{} enthält kein Blatt mit einer {} mehr.", t.display(), k.title))?;
                     (SheetSource::Page(t, n), tt)
                 }
-                None => (SheetSource::Own(self.default_form().ok_or("Kein Formular gefunden.")?), k.title.to_string()),
+                None => (SheetSource::Own(self.doc.default_form().ok_or("Kein Formular gefunden.")?), k.title.to_string()),
             },
         };
         let taken = self.doc.list_overview().taken(k.id);

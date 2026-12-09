@@ -126,20 +126,20 @@ fn type_candidates_come_from_the_manufacturer_data_and_the_article_master() {
     articles::article_set(&src.paths(), ArtOrigin::Katalog, &it.id, 0, ArtField::Price, "7").unwrap();
     let (mut w, _p) = open("cand");
     select(&mut w, PAGE, DEV);
-    let all = w.type_candidates("gv2", None, 500, &src);
+    let all = kxcore::articles::type_candidates("gv2", None, 500, &src);
     assert!(all.iter().any(|c| c.source == "artikeldaten"), "Artikeldaten der Hersteller");
     assert!(all.iter().any(|c| c.typ == "GV2-TEST9" && c.source == "katalog"));
     assert!(all.iter().all(|c| format!("{} {} {} {}", c.typ, c.name, c.maker, c.group).to_lowercase().contains("gv2")));
-    let f = w.type_candidates("firmen zz-firma", None, 10, &src);
+    let f = kxcore::articles::type_candidates("firmen zz-firma", None, 10, &src);
     assert_eq!(f.len(), 1);
     assert_eq!((f[0].source, f[0].price), ("katalog", Some(7.0)));
-    let any = w.type_candidates("", None, 5, &src);
+    let any = kxcore::articles::type_candidates("", None, 5, &src);
     assert_eq!(any.len(), 5);
     // nur die Gruppe des Symbols: aus beiden Quellen
     let g = all.iter().find(|c| c.source == "artikeldaten" && !c.group.is_empty()).map(|c| c.group.clone());
     if let Some(g) = g {
         articles::article_set(&src.paths(), ArtOrigin::Katalog, &it.id, 0, ArtField::Group, &g).unwrap();
-        let only = w.type_candidates("", Some(&g), 1000, &src);
+        let only = kxcore::articles::type_candidates("", Some(&g), 1000, &src);
         assert!(!only.is_empty() && only.iter().all(|c| c.group == g));
         assert!(only.iter().any(|c| c.typ == "ZZ-FIRMA-1" && c.source == "katalog"), "der Artikel der Firma mit dieser Gruppe");
     }

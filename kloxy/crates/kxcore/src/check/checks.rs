@@ -87,21 +87,6 @@ fn find_profile(id: &str) -> Option<Profile> {
 }
 
 impl Workspace {
-    /// Which tags differ from the profile? Without a profile the project's.
-    pub fn designation_check(&self, profile: Option<&str>) -> DesigOut {
-        let profiles = Profile::ALL.iter().map(|p| (p.id().to_string(), p.name().to_string())).collect();
-        let is_project = self.doc.session.as_ref().map(|s| s.project().is_some()).unwrap_or(false);
-        let current = Some(self.doc.project_settings().tag_profile).filter(|t| !t.is_empty()).unwrap_or_else(|| Profile::default().id().to_string());
-        let prof = profile.and_then(find_profile).unwrap_or_else(|| Profile::from_id(&current));
-        let issues = self
-            .doc
-            .session
-            .as_ref()
-            .map(|s| s.check_designations(prof).into_iter().map(|i| DesigIssue { ken: i.ken, tag: i.tag, expected: i.expected, page: i.page, sym: i.sym }).collect())
-            .unwrap_or_default();
-        DesigOut { is_project, profile: prof.id().to_string(), current, profiles, issues, gen: self.doc.gen }
-    }
-
     /// Switches the designation letters of all devices to the profile and renumbers per letter; remembers the profile in the
     /// project. One undo step; nothing to change means no step.
     pub fn designation_apply(&mut self, profile: &str) -> CommandOut {
@@ -153,7 +138,7 @@ pub fn check_designations_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOu
             return out(w, false, format!("Profil „{p}“ gibt es nicht. Möglich: {}.", Profile::ALL.iter().map(|p| p.id()).collect::<Vec<_>>().join(", ")), vec![]);
         }
     }
-    let r = w.designation_check(id.as_deref());
+    let r = w.doc.designation_check(id.as_deref());
     if !r.is_project {
         return out(w, false, "Kennbuchstaben gibt es nur in Projekten (.ewf).", vec![]);
     }
@@ -332,6 +317,20 @@ impl Document {
         let pvals = kxsdk::principle::label::collect_values(s, &kp.plant, chan, &arts, &kp.plant.princ_labels, &[]);
         let ptpls = crate::plant::plantcmd::princ_templates();
         kxsdk::principle::xrefs::findings(s, chan, &kp.plant.princ_labels, &kp.plant.elec_refs, &pvals, &ptpls)
+    }
+
+    /// Which tags differ from the profile? Without a profile the project's.
+    pub fn designation_check(&self, profile: Option<&str>) -> DesigOut {
+        let profiles = Profile::ALL.iter().map(|p| (p.id().to_string(), p.name().to_string())).collect();
+        let is_project = self.session.as_ref().map(|s| s.project().is_some()).unwrap_or(false);
+        let current = Some(self.project_settings().tag_profile).filter(|t| !t.is_empty()).unwrap_or_else(|| Profile::default().id().to_string());
+        let prof = profile.and_then(find_profile).unwrap_or_else(|| Profile::from_id(&current));
+        let issues = self
+            .session
+            .as_ref()
+            .map(|s| s.check_designations(prof).into_iter().map(|i| DesigIssue { ken: i.ken, tag: i.tag, expected: i.expected, page: i.page, sym: i.sym }).collect())
+            .unwrap_or_default();
+        DesigOut { is_project, profile: prof.id().to_string(), current, profiles, issues, gen: self.gen }
     }
 }
 

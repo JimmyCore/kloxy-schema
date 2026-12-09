@@ -2,11 +2,11 @@
 
 use super::*;
 
-pub(super) fn form_arg(w: &Workspace, args: &[(String, String)]) -> Result<String, String> {
+pub(super) fn form_arg(args: &[(String, String)]) -> Result<String, String> {
     get(args, &["formular", "vorlage"])
         .map(str::to_string)
         .filter(|f| !f.is_empty())
-        .or_else(|| w.forms().first().map(|f| f.path.clone()))
+        .or_else(|| crate::plant::pages::forms().first().map(|f| f.path.clone()))
         .ok_or_else(|| "Kein Formular gefunden (Ordner „Formulare“ neben den Symbolbibliotheken).".to_string())
 }
 
@@ -67,7 +67,7 @@ pub fn sheet(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         Some(m) => format!("SPS-Karte {} {}", st.module_tag(slot), m.typ),
         None => format!("SPS-Station {} {}", st.tag, st.head),
     });
-    let form = match form_arg(w, &args) {
+    let form = match form_arg(&args) {
         Ok(f) => f,
         Err(e) => return out(w, false, e, vec![]),
     };

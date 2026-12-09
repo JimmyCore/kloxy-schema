@@ -60,7 +60,7 @@ fn pins_dump() {
     for m in kxcore::plc::catalog_search("", Some("saia.pcd2"), Some("ea"), Some("AO"), None, false) {
         println!("AO {} {}", m.typ, m.summary);
     }
-    println!("Formulare {:?}", w.forms().iter().map(|f| f.path.clone()).collect::<Vec<_>>());
+    println!("Formulare {:?}", kxcore::pages::forms().iter().map(|f| f.path.clone()).collect::<Vec<_>>());
     for id in ["ETK001", "ETK002", "ETK003", "ETK005"] {
         let e = w.doc.book.find(id).unwrap();
         let f = w.doc.book.symbol(&e.path.clone()).unwrap();

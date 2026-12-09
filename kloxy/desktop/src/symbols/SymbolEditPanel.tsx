@@ -1,10 +1,10 @@
-// The symbol editor window (sym.edit). The domain logic is in the core (`kxcore::symbol_edit`); here are only input
-// and display. The window keeps its size in all tabs, so nothing jumps.
+// The symbol editor window (sym.edit). The domain logic is in the core (`kxcore::symbol_edit`) and in
+// `symbolEditLogic.ts`; here are only input and display. The window keeps its size in all tabs, so nothing jumps.
 
 import { PencilRuler } from "@phosphor-icons/react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useEffect, useRef, useState } from "react";
-import { sym, type Pin, type SymFinding, type SymKind, type SymOverview, type SymRow, type SymSaved } from "../catalog/ipc";
+import { sym, type Pin, type SymFinding, type SymOverview, type SymRow, type SymSaved } from "../catalog/ipc";
 import { execKernel } from "../commands/registry";
 import { Row } from "../project/PageDialogs";
 import { ICONS } from "../shell/icons";
@@ -13,16 +13,17 @@ import { SymbolCanvas, useSymbolDoc } from "./SymbolCanvas";
 import { symbolsIpc, type FachInfo, type SymPlace } from "./ipc";
 import { Btn, Note, Section, useAction, Win } from "../project/projectUi";
 import { Check, Seg, Toolbar, cell, toNum } from "../shell/form";
+import { canSaveSelection, cleanLetter, concreteKind, copyState, devicesLabel, drawDirty, drawSaveAsNewInput, drawSaveInput, drawTitle, editInput, editState, emptyListText, kindFromSelect, kindLetter, kindRow, kindSelectValue, libArgOf, nextPin, patchPin, placeDirty, placeFields, placeInput, replaceArg, saveInput, sourceText, type DrawFor, type EditState, type SaveState } from "./symbolEditLogic";
 
 Object.assign(ICONS, { "sym.edit": PencilRuler });
 
-/** Symbol-Editor: grösser, damit die Zeichenfläche Platz hat (bleibt in allen Reitern gleich) */
+/** Symbol editor: larger so the drawing surface has room (the same in all tabs) */
 const SW = 960;
 const SH = 500;
 
-/** Anschlüsse eines Symbols: Name und Lage zum Einfügepunkt. */
+/** Pins of a symbol: name and position relative to the insertion point. */
 function PinEditor({ pins, onChange }: { pins: Pin[]; onChange: (p: Pin[]) => void }) {
-  const set = (i: number, patch: Partial<Pin>) => onChange(pins.map((p, k) => (k === i ? { ...p, ...patch } : p)));
+  const set = (i: number, patch: Partial<Pin>) => onChange(patchPin(pins, i, patch));
   const [text, setText] = useState<Record<string, string>>({});
   const numField = (i: number, key: "x" | "y") => {
     const k = `${i}${key}`;
@@ -60,13 +61,13 @@ function PinEditor({ pins, onChange }: { pins: Pin[]; onChange: (p: Pin[]) => vo
         </tbody>
       </table>
       <div style={{ padding: "6px var(--form-pad)" }}>
-        <Btn onClick={() => onChange([...pins, { name: freePinName(pins), x: pins.length ? pins[pins.length - 1].x + 20 : 0, y: pins.length ? pins[pins.length - 1].y : 0 }])}>Anschluss hinzufügen</Btn>
+        <Btn onClick={() => onChange([...pins, nextPin(pins)])}>Anschluss hinzufügen</Btn>
       </div>
     </div>
   );
 }
 
-/** Gruppe der Firmenbibliothek: eine vorhandene oder eine neue (Code und Name). */
+/** Group of the company library: an existing one or a new one (code and name). */
 function GroupPick({ ov, group, groupName, onChange }: { ov: SymOverview; group: string; groupName: string; onChange: (code: string, name: string) => void }) {
   const known = ov.groups.some((g) => g.code === group);
   return (
@@ -87,40 +88,30 @@ function GroupPick({ ov, group, groupName, onChange }: { ov: SymOverview; group:
 
 const AUTO = "__auto";
 
-/** Zeile der Arten-Tabelle zu einer Objektart (`MGer_M` passt auf `MGer_*`). */
-function kindRow(kinds: SymKind[], kind: string): SymKind | undefined {
-  const k = kind.trim();
-  return kinds.find((r) => r.kind === k) ?? kinds.find((r) => r.kind.endsWith("*") && k.startsWith(r.kind.slice(0, -1)) && k.length === r.kind.length);
-}
-const concrete = (r: SymKind, letter: string) => r.kind.replace("*", letter || r.letter);
-
-/** Art nach der Arten-Tabelle; bei Arten mit Kennbuchstabe (Gerät M, B …) daneben der Buchstabe. */
+/** Kind from the kinds table; for kinds with a designation letter (device M, B …) the letter beside it. */
 function KindPick({ ov, value, auto, onChange }: { ov: SymOverview; value: string | null; auto?: boolean; onChange: (k: string | null) => void }) {
   const row = value === null ? undefined : kindRow(ov.kinds, value);
-  const letter = row?.letter_free ? (value ?? "").slice(row.kind.length - 1) : "";
+  const letter = kindLetter(row, value);
   return (
     <div style={{ display: "flex", gap: 8, minWidth: 0 }}>
       <select
         className="sg-input"
-        value={value === null ? AUTO : row ? row.key : value}
+        value={kindSelectValue(value, row, AUTO)}
         aria-label="Art"
-        onChange={(e) => {
-          const r = ov.kinds.find((k) => k.key === e.target.value);
-          onChange(e.target.value === AUTO ? null : r ? concrete(r, "") : e.target.value);
-        }}
+        onChange={(e) => onChange(kindFromSelect(ov.kinds, e.target.value, AUTO))}
       >
         {auto && <option value={AUTO}>automatisch (Gerät, wenn Anschlüsse da sind)</option>}
         {!row && value !== null && <option value={value}>{value || "Grafik"}</option>}
         {ov.kinds.map((k) => <option key={k.key} value={k.key}>{k.label}</option>)}
       </select>
       {row?.letter_free && (
-        <input className="sg-input sg-mono" style={{ width: 44, flex: "none" }} value={letter} maxLength={2} aria-label="Kennbuchstabe" title="Kennbuchstabe (IEC 81346: M Motor, B Fühler, K Schütz …)" onChange={(e) => onChange(concrete(row, e.target.value.toUpperCase().replace(/[^A-Z]/g, "")))} />
+        <input className="sg-input sg-mono" style={{ width: 44, flex: "none" }} value={letter} maxLength={2} aria-label="Kennbuchstabe" title="Kennbuchstabe (IEC 81346: M Motor, B Fühler, K Schütz …)" onChange={(e) => onChange(concreteKind(row, cleanLetter(e.target.value)))} />
       )}
     </div>
   );
 }
 
-/** Artikelgruppe: frei, mit Vorschlägen aus Artikeldaten und Bibliotheken. */
+/** Article group: free text, with suggestions from article data and libraries. */
 function TypPick({ ov, value, onChange }: { ov: SymOverview; value: string; onChange: (t: string) => void }) {
   return (
     <>
@@ -130,7 +121,7 @@ function TypPick({ ov, value, onChange }: { ov: SymOverview; value: string; onCh
   );
 }
 
-/** Ergebnis der Prüfung beim Speichern: Fehler rot, Hinweise grau. */
+/** Result of the check on saving: errors red, hints grey. */
 function Findings({ list }: { list: SymFinding[] }) {
   if (!list.length) return null;
   return (
@@ -142,53 +133,14 @@ function Findings({ list }: { list: SymFinding[] }) {
   );
 }
 
-interface EditState {
-  id: string;
-  name: string;
-  group: string;
-  groupName: string;
-  kind: string;
-  typ: string;
-  pins: Pin[];
-}
-
-/** Symbol auf der Zeichenfläche: `id` leer = neu (`template`: aus der Vorlage einer Art); `own`: liegt in der
- *  bearbeitbaren Bibliothek, `lib`: dorthin schreiben; `kind`, `typ`: Art und Artikelgruppe, wie sie gespeichert werden. */
-interface DrawFor {
-  id: string;
-  name: string;
-  own: boolean;
-  lib: string;
-  template: string;
-  kind: string;
-  typ: string;
-  /** Stand beim Laden (geändert = mitschreiben) */
-  kind0: string;
-  typ0: string;
-}
-
-interface SaveState {
-  name: string;
-  group: string;
-  groupName: string;
-  kind: string | null;
-  pins: Pin[];
-  source: string;
-  anchor: "oben" | "mitte";
-  fields: boolean;
-}
-
-/** Wörter aus «Pumpe, Ventilator» */
-const wordList = (t: string) => t.split(/[,;]/).map((w) => w.trim()).filter(Boolean);
-
-/** Einordnung eines Symbols: Fachgruppe im Explorer und eigene Suchwörter (Begleitdatei `Symbole/einordnung.json` im
- * Firmenordner). Gilt für jedes Symbol, auch aus fremden Bibliotheken, deren Ordner unberührt bleibt. */
+/** Classification of a symbol: subject group in the explorer and own search words (sidecar `Symbole/einordnung.json` in
+ * the company folder). Applies to every symbol, also from foreign libraries whose folder stays untouched. */
 function PlaceEdit({ id }: { id: string }) {
   const [fach, setFach] = useState<FachInfo[]>([]);
   const [p, setP] = useState<SymPlace | null>(null);
   const [f, setF] = useState("");
   const [w, setW] = useState("");
-  /** Familie von Hand (leer: aus dem Namen), allein (keine Familie), Name der Variante */
+  /** family by hand (empty: from the name), alone (no family), name of the variant */
   const [fa, setFa] = useState("");
   const [alone, setAlone] = useState(false);
   const [va, setVa] = useState("");
@@ -206,11 +158,12 @@ function PlaceEdit({ id }: { id: string }) {
       .then((r) => {
         if (!alive) return;
         setP(r);
-        setF(r.set ? r.fach : "");
-        setW(r.words.join(", "));
-        setAlone(r.familie === "-");
-        setFa(r.familie === "-" ? "" : r.familie);
-        setVa(r.variante);
+        const pf = placeFields(r);
+        setF(pf.fach);
+        setW(pf.words);
+        setAlone(pf.alone);
+        setFa(pf.family);
+        setVa(pf.variant);
       })
       .catch((e) => alive && setErr(String(e)));
     return () => {
@@ -218,14 +171,14 @@ function PlaceEdit({ id }: { id: string }) {
     };
   }, [id, n]);
   if (!p) return err ? <Note>{err}</Note> : null;
-  const familie = alone ? "-" : fa.trim();
-  const dirty = f !== (p.set ? p.fach : "") || wordList(w).join(", ") !== p.words.join(", ") || familie !== p.familie || va.trim() !== p.variante;
+  const form = { fach: f, words: w, family: fa, alone, variant: va };
+  const dirty = placeDirty(p, form);
   const title = (k: string) => fach.find((x) => x.key === k)?.title ?? k;
   const save = () =>
     void symbolsIpc
-      .placeSet(id, { fach: f, words: wordList(w), familie, variante: va.trim() })
+      .placeSet(id, placeInput(form))
       .then(() => {
-        // Familie und Varianten ergeben sich im Kern neu: frisch lesen
+        // family and variants are derived again in the core: read afresh
         setN((x) => x + 1);
         setErr("");
       })
@@ -257,21 +210,21 @@ function PlaceEdit({ id }: { id: string }) {
   );
 }
 
-/** Symbol, das der Symbol-Editor beim Öffnen wählen soll (Explorer › Bearbeiten). */
+/** Symbol the editor should select when it opens (explorer > edit). */
 let editWanted: { id: string; library: string } | null = null;
 
-/** Den Symbol-Editor mit diesem Symbol öffnen (Bibliothek gewählt, Symbol in der Liste gewählt). */
+/** Opens the symbol editor with this symbol (library chosen, symbol selected in the list). */
 export function editSymbolInEditor(id: string, library: string) {
   editWanted = { id, library };
   window.dispatchEvent(new Event("kloxy:symedit"));
   openPanel("sym.edit");
 }
 
-/** Den Symbol-Editor im Reiter „Auswahl speichern“ öffnen (Kontextmenü im Blatt: „Als Symbol speichern …“). */
+/** Opens the symbol editor in the "Auswahl speichern" tab (context menu in the sheet: "Als Symbol speichern …"). */
 export function saveSelectionAsSymbol() {
   window.dispatchEvent(new Event("kloxy:symsave"));
   openPanel("sym.edit");
-  // ein eben geöffnetes Fenster liest die Auswahl beim ersten Laden und wechselt selbst in den Reiter
+  // a window that has just opened reads the selection on its first load and switches to the tab itself
 }
 
 export function SymbolEditPanel() {
@@ -285,17 +238,17 @@ export function SymbolEditPanel() {
   const [confirm, setConfirm] = useState(false);
   const [note, setNote] = useState("");
   const { err, setErr, busy, run } = useAction();
-  // Zeichenfläche: Symbol, das gezeichnet wird (`id` leer: neues); `own`: liegt in der bearbeitbaren Bibliothek, `lib`: dorthin schreiben
+  // drawing surface: the symbol being drawn (`id` empty: a new one)
   const model = useSymbolDoc();
   const [drawFor, setDrawFor] = useState<DrawFor | null>(null);
   const [copyName, setCopyName] = useState("");
   const [discard, setDiscard] = useState(false);
-  const drawDirty = model.shapesDirty || model.pinsDirty || model.fieldsDirty || (!!drawFor && (drawFor.kind !== drawFor.kind0 || drawFor.typ !== drawFor.typ0));
-  // Prüfung des letzten Speicherns; Geräte im Projekt mit dem gewählten / gezeichneten Symbol
+  const dirtyDraw = drawDirty({ shapes: model.shapesDirty, pins: model.pinsDirty, fields: model.fieldsDirty }, drawFor);
+  // check of the last save; devices in the project with the selected / drawn symbol
   const [findings, setFindings] = useState<SymFinding[]>([]);
   const [uses, setUses] = useState<{ id: string; n: number } | null>(null);
   const [replaceBy, setReplaceBy] = useState("");
-  // Wunsch aus dem Explorer: dieses Symbol wählen, sobald die Liste da ist
+  // request from the explorer: select this symbol as soon as the list is there
   const want = useRef("");
   const [ask, setAsk] = useState(0);
 
@@ -345,21 +298,21 @@ export function SymbolEditPanel() {
     setSel(s);
     setConfirm(false);
     setErr("");
-    setEd({ id: s.id, name: s.name, group: s.group, groupName: s.group_name, kind: s.kind, typ: s.article_group, pins: s.pins.map((p) => ({ ...p })) });
+    setEd(editState(s));
     setReplaceBy("");
   };
-  // Wie viele Geräte im Projekt das gewählte (oder gezeichnete) Symbol benutzen
+  // how many devices in the project use the selected (or drawn) symbol
   const usesId = tab === "zeichnen" ? drawFor?.id ?? "" : sel?.id ?? "";
   const countUses = (id: string) => (id ? sym.uses(id).then((n) => setUses({ id, n })).catch(() => setUses(null)) : Promise.resolve(setUses(null)));
   useEffect(() => {
     void countUses(usesId);
   }, [usesId]);
-  /** Nach dem Speichern: Meldung und Prüfung zeigen */
+  /** After saving: show the message and the check */
   const saved = (r: SymSaved) => {
     setNote(r.message);
     setFindings(r.findings ?? []);
   };
-  /** DXF oder SVG als Formen zur Zeichnung dazu (ein Rückgängig-Schritt). */
+  /** Adds a DXF or SVG as shapes to the drawing (one undo step). */
   const importDrawing = async () => {
     const p = await open({ title: "Zeichnung einlesen", filters: [{ name: "Zeichnung", extensions: ["dxf", "svg"] }] }).catch(() => null);
     if (typeof p !== "string" || !p) return;
@@ -370,20 +323,19 @@ export function SymbolEditPanel() {
     });
   };
 
-  /** Alle Geräte im Projekt mit `old` auf `neu` umstellen (gleiche Kennung: die geänderte Zeichnung übernehmen); ein Rückgängig-Schritt. */
+  /** Switches all devices in the project from `old` to `neu` (same id: take over the changed drawing); one undo step. */
   const replaceInProject = (old: string, neu: string, lib: string) =>
     run(async () => {
-      const r = await execKernel("sym.edit", `aktion=ersetzen;alt=${old};id=${neu}${lib ? `;bibliothek=${lib}` : ""}`);
+      const r = await execKernel("sym.edit", replaceArg(old, neu, lib));
       if (!r.ok) throw new Error(r.message);
       setNote(r.message);
       await countUses(usesId);
     });
-  const libArg = ov && ov.editable && ov.library !== ov.company_library ? ov.library : "";
+  const libArg = libArgOf(ov);
   const saveEdit = () =>
     run(async () => {
       if (!ed || !sel) return;
-      const moved = ed.group !== sel.group;
-      const r = await sym.edit({ id: ed.id, name: ed.name, group: moved ? ed.group : null, group_name: ed.groupName, kind: ed.kind, pins: ed.pins, library: libArg, typ: ed.typ !== sel.article_group ? ed.typ : null });
+      const r = await sym.edit(editInput(ed, sel, libArg));
       saved(r);
       setSel(null);
       setEd(null);
@@ -399,28 +351,28 @@ export function SymbolEditPanel() {
       await load();
     });
   const copyOf = (s: SymRow) => {
-    setSv({ name: `${s.name} (Kopie)`, group: ov?.groups.some((g) => g.code === "E") ? "E" : "", groupName: "Eigene Symbole", kind: null, pins: [], source: s.id, anchor: "oben", fields: false });
+    setSv(copyState(s, ov));
     setTab("auswahl");
     setErr("");
   };
   const saveSelection = () =>
     run(async () => {
-      const r = await sym.save({ name: sv.name, group: sv.group, group_name: sv.groupName, kind: sv.kind, pins: sv.pins.length ? sv.pins : null, source: sv.source, anchor: sv.anchor, fields: sv.fields, library: libArg });
+      const r = await sym.save(saveInput(sv, libArg));
       setNote(r.message);
       setSv({ ...sv, name: "", source: "" });
       setTab("bibliothek");
       await load();
     });
 
-  /** Zeichenfläche mit dem Symbol `x` öffnen (null: leeres neues Symbol). Ungespeicherte Änderungen verwirft erst der zweite Klick. */
+  /** Opens the drawing surface with symbol `x` (null: an empty new symbol). Unsaved changes are discarded only on the second click. */
   const openDraw = (x: SymRow | null) =>
     run(async () => {
       if (drawFor && drawFor.id === (x?.id ?? "")) {
-        // dasselbe Symbol: zurück zur Zeichnung, nichts neu laden (Änderungen bleiben)
+        // the same symbol: back to the drawing, load nothing (changes stay)
         setTab("zeichnen");
         return;
       }
-      if (drawDirty && (drawFor?.id ?? "") !== (x?.id ?? "") && !discard) {
+      if (dirtyDraw && (drawFor?.id ?? "") !== (x?.id ?? "") && !discard) {
         setDiscard(true);
         setErr("Die Zeichnung hat Änderungen, die nicht gespeichert sind. Ein anderes Symbol zu öffnen verwirft sie: nochmals öffnen oder im Reiter „Zeichnen“ erst speichern.");
         return;
@@ -440,10 +392,10 @@ export function SymbolEditPanel() {
       setFindings([]);
       setTab("zeichnen");
     });
-  /** Neues Symbol aus der Vorlage einer Art (Gerät, Hauptelement mit Kontaktspiegel, Kontakt, Klemme …) */
+  /** New symbol from the template of a kind (device, main element with contact mirror, contact, terminal …) */
   const newFromKind = (key: string) =>
     run(async () => {
-      if (drawDirty && !discard) {
+      if (dirtyDraw && !discard) {
         setDiscard(true);
         setErr("Die Zeichnung hat Änderungen, die nicht gespeichert sind. Nochmals wählen verwirft sie.");
         return;
@@ -465,18 +417,7 @@ export function SymbolEditPanel() {
   const saveDraw = () =>
     run(async () => {
       if (!drawFor?.id) return;
-      const r = await sym.edit({
-        id: drawFor.id,
-        name: null,
-        group: null,
-        group_name: "",
-        kind: drawFor.kind !== drawFor.kind0 ? drawFor.kind : null,
-        pins: model.doc.pins,
-        draw: model.shapesDirty ? model.doc.shapes : null,
-        field_boxes: model.fieldsDirty ? model.doc.fields : null,
-        typ: drawFor.typ !== drawFor.typ0 ? drawFor.typ : null,
-        library: drawFor.lib,
-      });
+      const r = await sym.edit(drawSaveInput(drawFor, model.doc, { shapes: model.shapesDirty, fields: model.fieldsDirty }));
       saved(r);
       const d = await sym.draw(r.id, drawFor.lib || ov?.company_library || null);
       model.load(d);
@@ -485,23 +426,8 @@ export function SymbolEditPanel() {
     });
   const saveDrawAsNew = () =>
     run(async () => {
-      // Felder: die der Zeichenfläche; eine leere neue Zeichnung bekommt die üblichen links daneben
-      const autoFields = !drawFor?.id && !drawFor?.template && model.doc.fields.length === 0;
-      const r = await sym.save({
-        name: copyName,
-        group: ov?.groups.some((g) => g.code === "E") ? "E" : "",
-        group_name: "Eigene Symbole",
-        kind: drawFor?.kind || (drawFor?.template ? drawFor.kind : null),
-        pins: model.doc.pins,
-        source: drawFor?.id ?? "",
-        template: drawFor?.template ?? "",
-        anchor: "oben",
-        fields: autoFields,
-        field_boxes: autoFields ? null : model.doc.fields,
-        typ: drawFor?.typ ? drawFor.typ : null,
-        library: libArg,
-        draw: model.doc.shapes,
-      });
+      // fields: those of the drawing surface; an empty new drawing gets the usual ones to its left
+      const r = await sym.save(drawSaveAsNewInput(drawFor, model.doc, copyName, ov, libArg));
       saved(r);
       const d = await sym.draw(r.id, r.library);
       model.load(d);
@@ -511,7 +437,7 @@ export function SymbolEditPanel() {
     });
 
   const s = ov?.selection;
-  const canSave = !!sv.name.trim() && (!!sv.source || s?.kind === "geraet" || s?.kind === "formen") && !!ov?.editable;
+  const canSave = canSaveSelection(sv, s?.kind, !!ov?.editable);
   const fromSource = !!sv.source;
 
   return (
@@ -531,7 +457,7 @@ export function SymbolEditPanel() {
               <Btn disabled={busy || !drawFor} onClick={() => void importDrawing()} title="DXF- oder SVG-Zeichnung als Formen dazunehmen (grosse Pläne werden auf Symbolgrösse verkleinert)">Zeichnung einlesen …</Btn>
               <input className="sg-input" style={{ width: 220, flex: "none" }} value={copyName} placeholder="Name für ein neues Symbol" aria-label="Name des neuen Symbols" onChange={(e) => setCopyName(e.target.value)} />
               <Btn disabled={busy || !copyName.trim() || !drawFor} onClick={() => void saveDrawAsNew()} title={drawFor?.id ? "Das Symbol bleibt unverändert; die Zeichnung wird als neues Symbol der Firmenbibliothek gespeichert" : "Als neues Symbol der Firmenbibliothek speichern"}>Als neues Symbol speichern</Btn>
-              {!!drawFor?.id && drawFor.own && <Btn primary disabled={busy || !drawDirty} onClick={() => void saveDraw()} title="Zeichnung und Anschlüsse im Symbol speichern; gesetzte Geräte bekommen die Änderung über „Symbol tauschen“">Speichern</Btn>}
+              {!!drawFor?.id && drawFor.own && <Btn primary disabled={busy || !dirtyDraw} onClick={() => void saveDraw()} title="Zeichnung und Anschlüsse im Symbol speichern; gesetzte Geräte bekommen die Änderung über „Symbol tauschen“">Speichern</Btn>}
             </>
           )}
           {tab === "auswahl" && <Btn primary disabled={busy || !canSave} onClick={() => void saveSelection()} title={!ov?.editable ? "Diese Bibliothek ist nur lesbar: die Firmenbibliothek wählen" : undefined}>{fromSource ? "Kopie speichern" : "Auswahl als Symbol speichern"}</Btn>}
@@ -551,7 +477,7 @@ export function SymbolEditPanel() {
         )}
         {tab === "bibliothek" && <input className="sg-input" style={{ flex: 1 }} autoFocus value={q} placeholder="Suchen: Kennung, Name, Gruppe" aria-label="Symbol suchen" onChange={(e) => setQ(e.target.value)} />}
         {tab === "auswahl" && <span className="sg-muted" style={{ flex: 1, ...cell }} title={s?.text}>{s?.text}</span>}
-        {tab === "zeichnen" && <span className="sg-muted" style={{ flex: 1, ...cell }}>{drawFor?.id ? `${drawFor.id} ${drawFor.name}${drawFor.own ? "" : " (nur lesbar: als neues Symbol speichern)"}` : drawFor?.template ? `Neues Symbol: ${ov?.kinds.find((k) => k.key === drawFor.template)?.label ?? drawFor.template}` : "Neues Symbol"}{drawDirty ? ", geändert" : ""}</span>}
+        {tab === "zeichnen" && <span className="sg-muted" style={{ flex: 1, ...cell }}>{drawTitle(drawFor, dirtyDraw, ov?.kinds ?? [])}</span>}
         <Seg value={tab} onChange={goTab} items={[["bibliothek", `Bibliothek ${ov?.total ?? 0}`], ["auswahl", "Auswahl speichern"], ["zeichnen", "Zeichnen"]]} />
       </Toolbar>
 
@@ -570,7 +496,7 @@ export function SymbolEditPanel() {
                   <td className="mono sg-muted">{x.pins.length}</td>
                 </tr>
               ))}
-              {ov.symbols.length === 0 && <tr><td colSpan={5} className="sg-muted" style={{ paddingLeft: "var(--form-pad)" }}>{ov.total === 0 && !q ? (ov.editable && !ov.company_exists ? "Die Firmenbibliothek entsteht beim ersten Speichern." : "Keine Symbole.") : "Nichts gefunden."}</td></tr>}
+              {ov.symbols.length === 0 && <tr><td colSpan={5} className="sg-muted" style={{ paddingLeft: "var(--form-pad)" }}>{emptyListText(ov, q)}</td></tr>}
               {ov.total > ov.symbols.length && <tr><td colSpan={5} className="sg-muted" style={{ paddingLeft: "var(--form-pad)" }}>… {ov.total - ov.symbols.length} weitere: Suche eingrenzen</td></tr>}
             </tbody>
           </table>
@@ -610,7 +536,7 @@ export function SymbolEditPanel() {
               )}
               {uses?.id === sel.id && uses.n > 0 && (
                 <>
-                  <Section>Im Projekt: {uses.n} {uses.n === 1 ? "Gerät" : "Geräte"}</Section>
+                  <Section>Im Projekt: {devicesLabel(uses.n)}</Section>
                   <div style={{ display: "flex", gap: 8, padding: "0 var(--form-pad)" }}>
                     <input className="sg-input sg-mono" style={{ flex: 1 }} value={replaceBy} placeholder="Kennung des neuen Symbols" aria-label="Ersetzen durch" onChange={(e) => setReplaceBy(e.target.value.toUpperCase())} />
                     <Btn disabled={busy || !replaceBy.trim() || replaceBy.trim() === sel.id} onClick={() => void replaceInProject(sel.id, replaceBy.trim(), "")} title="Alle Geräte mit diesem Symbol auf das neue umstellen: Kennzeichen, Texte, Typ und Kontakte bleiben; ein Rückgängig-Schritt">Im Projekt ersetzen</Btn>
@@ -633,8 +559,8 @@ export function SymbolEditPanel() {
               <TypPick ov={ov} value={drawFor.typ} onChange={(t) => setDrawFor({ ...drawFor, typ: t })} />
               <Findings list={findings} />
               {!!drawFor.id && uses?.id === drawFor.id && uses.n > 0 && (
-                <Btn disabled={busy || drawDirty} onClick={() => void replaceInProject(drawFor.id, drawFor.id, drawFor.lib)} title={drawDirty ? "Erst speichern" : "Die gesetzten Geräte zeigen danach die gespeicherte Zeichnung; ein Rückgängig-Schritt"}>
-                  {uses.n} {uses.n === 1 ? "Gerät" : "Geräte"} im Projekt aktualisieren
+                <Btn disabled={busy || dirtyDraw} onClick={() => void replaceInProject(drawFor.id, drawFor.id, drawFor.lib)} title={dirtyDraw ? "Erst speichern" : "Die gesetzten Geräte zeigen danach die gespeicherte Zeichnung; ein Rückgängig-Schritt"}>
+                  {devicesLabel(uses.n)} im Projekt aktualisieren
                 </Btn>
               )}
             </>
@@ -647,7 +573,7 @@ export function SymbolEditPanel() {
           {fromSource ? (
             <Row label="Vorlage"><div style={{ display: "flex", gap: 8, alignItems: "center" }}><span className="sg-mono">{sv.source}</span><Btn onClick={() => setSv({ ...sv, source: "" })} title="Statt der Vorlage die Auswahl im Blatt nehmen">Vorlage lösen</Btn></div></Row>
           ) : (
-            <Row label="Quelle"><span className="sg-muted" style={cell}>{s?.kind === "geraet" ? `Gerät ${s.symbol_id}: Zeichnung, Felder und Anschlüsse werden kopiert` : s?.kind === "formen" ? `${s.shapes} Formen aus dem Blatt, Einfügepunkt oben in der Mitte` : "Nichts gewählt: im Blatt ein Gerät oder Formen wählen, dann dieses Fenster öffnen"}</span></Row>
+            <Row label="Quelle"><span className="sg-muted" style={cell}>{sourceText(s)}</span></Row>
           )}
           <Row label="Name"><input className="sg-input" autoFocus value={sv.name} aria-label="Name des Symbols" onChange={(e) => setSv({ ...sv, name: e.target.value })} /></Row>
           <Row label="Gruppe"><GroupPick ov={ov} group={sv.group} groupName={sv.groupName} onChange={(g, n) => setSv({ ...sv, group: g, groupName: n })} /></Row>
@@ -672,11 +598,3 @@ export function SymbolEditPanel() {
 }
 
 export const SYMBOL_PANELS = { "sym.edit": SymbolEditPanel };
-
-/** Kleinster freier Zahlenname für einen neuen Anschluss (nach dem Löschen eines mittleren entstehen keine doppelten). */
-function freePinName(pins: { name: string }[]): string {
-  const used = new Set(pins.map((p) => p.name));
-  let n = 1;
-  while (used.has(String(n))) n++;
-  return String(n);
-}

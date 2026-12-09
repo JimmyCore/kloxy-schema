@@ -103,13 +103,6 @@ impl Workspace {
         Some(DeviceDetail { page, sym, obj, tag: s.tag_of(sym, page), aux, kind: s.kind_label(sym), typ, name, group, master })
     }
 
-    /// Types to choose for the selected device: the EWF article data and the article master (catalog). All
-    /// words of the search must occur in type, name, maker, group or article number. `only_group`: only
-    /// articles of this group (that of the symbol), from both sources.
-    pub fn type_candidates(&mut self, query: &str, only_group: Option<&str>, limit: usize, src: &ArtSources) -> Vec<TypeCand> {
-        art::type_candidates(query, only_group, limit, &src.paths())
-    }
-
     /// Sets the article type of the selected device. If the catalog knows the type with a connection pattern, the pins get
     /// the article's terminal names. One undo step.
     pub fn device_set_type(&mut self, typ: &str, src: &ArtSources) -> Result<String, String> {
@@ -248,6 +241,13 @@ impl Workspace {
             }
         }
     }
+}
+
+/// Types to choose for the selected device: the EWF article data and the article master (catalog). All
+/// words of the search must occur in type, name, maker, group or article number. `only_group`: only
+/// articles of this group (that of the symbol), from both sources.
+pub fn type_candidates(query: &str, only_group: Option<&str>, limit: usize, src: &ArtSources) -> Vec<TypeCand> {
+    art::type_candidates(query, only_group, limit, &src.paths())
 }
 
 // ================================================================== place a device from an article

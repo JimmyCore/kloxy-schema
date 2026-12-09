@@ -1,8 +1,7 @@
-//! `kxcore`: der Editor-Kern ohne Oberfläche.
+//! `kxcore`: the editor core without a user interface.
 //!
-//! Ein Kern besitzt Dokument, Auswahl, Rückgängig und Werkzeug-Zustand. Oberflächen (Tauri, Tests, später
-//! die KI) schicken Eingaben und Befehle und bekommen Zeichenlisten, Überlagerungen und Meldungen zurück.
-//! Kein egui, kein Tauri, kein Fenster.
+//! A core owns the document, selection, undo and tool state. Front ends (Tauri, tests, the AI) send input and
+//! commands and get draw lists, overlays and messages back. No egui, no Tauri, no window.
 
 pub mod ai;
 mod base;
@@ -15,10 +14,10 @@ pub(crate) mod out;
 mod plant;
 pub mod workspace;
 
-// Öffentliche Pfade bleiben flach (`kxcore::lists`, `kxcore::io` …), auch wenn die Module in Bereichsordnern liegen.
+// Public paths stay flat (`kxcore::lists`, `kxcore::io` …), even though the modules live in area folders.
 pub use base::{geometry, num, settings, symbols, symlibs, symtree};
 pub use check::{checks, sim, standard};
-pub use docs::{articles, cabinet, evaluations, lists, listtable, macros, output, projdata, revisions, revview, terms, versions};
+pub use docs::{articles, cabinet, evaluations, lists, listtable, macros, output, projdata, projtrans, revisions, revview, terms, versions};
 pub use draw::pagejob::{PageJob, PageOut};
 pub use draw::{array, autoconnect, clipboard, insert, modify, moving, protect, search, shapes, snap, terminals, tools, wire, wires, xlink};
 pub use edit::{catalog_edit, symbol_edit, symbol_io};

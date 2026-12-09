@@ -49,17 +49,17 @@ pub async fn project_data_set(core: State<'_, CoreHandle>, attrs: Vec<Attribute>
 
 #[tauri::command]
 pub async fn company_info(core: State<'_, CoreHandle>, dir: Option<String>) -> Result<CompanyInfo, String> {
-    core.call(move |c| c.company_info(dir_of(&dir).as_deref())).await
+    core.call(move |c| c.doc.company_info(dir_of(&dir).as_deref())).await
 }
 
 #[tauri::command]
 pub async fn company_save(core: State<'_, CoreHandle>, profile: CompanyProfile, dir: Option<String>) -> Result<(), String> {
-    core.call_r(move |c| c.company_save(&profile, dir_of(&dir).as_deref())).await
+    core.call_r(move |_| kxcore::projdata::company_save(&profile, dir_of(&dir).as_deref())).await
 }
 
 #[tauri::command]
 pub async fn company_set_logo(core: State<'_, CoreHandle>, png: String, dir: Option<String>) -> Result<String, String> {
-    core.call_r(move |c| c.company_set_logo(Path::new(&png), dir_of(&dir).as_deref())).await
+    core.call_r(move |_| kxcore::projdata::company_set_logo(Path::new(&png), dir_of(&dir).as_deref())).await
 }
 
 #[tauri::command]
@@ -77,7 +77,7 @@ pub fn company_set_dir(dir: Option<String>) {
 
 #[tauri::command]
 pub async fn translation_tables(core: State<'_, CoreHandle>) -> Result<Vec<TransTable>, String> {
-    core.call(|c| c.translation_tables()).await
+    core.call(|_| kxcore::projtrans::translation_tables()).await
 }
 
 #[derive(Serialize)]
@@ -146,7 +146,7 @@ pub async fn translate_run(core: State<'_, CoreHandle>, which: String, action: S
             }
             "pdf" => {
                 let f = target.filter(|t| !t.trim().is_empty()).ok_or("Für das PDF fehlt die Zieldatei.")?;
-                let n = c.translate_export_pdf(&table, Path::new(&f))?;
+                let n = c.doc.translate_export_pdf(&table, Path::new(&f))?;
                 o.message = format!("PDF ({}) exportiert: {n} Blätter nach {f}.", info.language);
                 o.file = Some(f);
             }

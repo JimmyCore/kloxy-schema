@@ -1,13 +1,13 @@
-// Symbol-Explorer: linke Spalte, Reiter „Symbole“. Oben Favoriten und Zuletzt verwendet, dann die Fachgruppen (Motoren und
-// Antriebe, Schutz …, `kxsdk::symgroups`, Plan S8.1): darin zuerst die Symbole der eigenen Bibliotheken, die fremden
-// (Grundsymbole …) zugeklappt je Bibliothek. Ganz unten „Bibliotheken“: die Ablage (Bibliothek › Gruppe › Untergruppe) zum
-// Ausgeben und Einlesen. Das Suchfeld fragt die Suche des Kerns (`symbols_find`, dieselbe wie Einfg, Wähler und KI):
-// Treffer nach Fachgruppe, eigene zuerst, fremde und andere Blattart zugeklappt am Ende.
-// Klick oder Enter stellt das Symbol-Werkzeug scharf (wie der Symbol-Wähler), Ziehen aufs Blatt setzt das Symbol dort: dabei
-// gilt der Plan des Symbol-Werkzeugs (`tool.place`, `place_plan`), die Vorschau unter dem Zeiger ist also das, was gesetzt wird.
-// Die Liste ist virtuell (feste Zeilenhöhe), Vorschaubilder entstehen nur für sichtbare Zeilen und bleiben im Zwischenspeicher.
-// Der Trichter zeigt nur Symbole, die zum Arbeitsbereich passen (Prinzip oder Elektro). Rechtsklick auf ein Symbol: Setzen, Favorit, Bearbeiten, Kopie,
-// als Paket ausgeben; auf Bibliothek oder Gruppe: als Paket oder Ordner ausgeben, Symbole einlesen (auch aus dem Projekt).
+// Symbol explorer: the "Symbole" tab in the left column. On top favorites and recently used, then the subject groups
+// (motors and drives, protection …, `kxsdk::symgroups`): own libraries' symbols first, foreign ones (basic symbols …)
+// collapsed per library. At the bottom "Bibliotheken": the store (library > group > subgroup) for export and import.
+// The search field asks the core's search (`symbols_find`, the same as Insert, the picker and the AI): hits by subject
+// group, own first, foreign ones and other sheet kinds collapsed at the end.
+// Click or Enter arms the symbol tool (like the symbol picker); dragging onto the sheet places the symbol there, using the
+// plan of the symbol tool (`tool.place`, `place_plan`), so the preview under the pointer is what gets placed.
+// The list is virtual (fixed row height); thumbnails are made only for visible rows and cached.
+// The funnel shows only symbols that fit the workspace (principle or electrical). Right click on a symbol: place, favorite,
+// edit, copy, export as package; on a library or group: export as package or folder, import symbols (also from the project).
 
 import { ArrowsInLineVertical, CaretDown, CaretRight, Funnel, MagnifyingGlass, Package, Star, X } from "@phosphor-icons/react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -26,24 +26,27 @@ import { addToBar, disarmPart, dropIndexAt, overBar, setFavs } from "./parts";
 import { onSymbolsChanged } from "./symbolCache";
 import { blit, symbolBitmap, symbolBitmapNow } from "./symbolThumb";
 import { EDITABLE, SymEntry, Row, sections, scopeOfKey, fitsWorkspace, searchRows, words, buildRows } from "./explorerRows";
+import { articleTip, clampIndex, collapseOpen, collapseSearch, countHits, firstPick, flip, infoText, keyAction, markSegments, nodeDefault, pageRows, previewTop, scrollFor, openTo, toggleTo, visibleRange } from "./explorerState";
 import "./symbolExplorer.css";
 
-/** Zeilenhöhe (px), für alle Zeilen gleich: die Liste springt nie */
+export { articleTip };
+
+/** Row height (px), the same for all rows so the list never jumps */
 const ROW = 32;
-/** Kantenlänge des Vorschaubilds in der Zeile */
+/** Edge length of the thumbnail in a row */
 const THUMB = 28;
-/** Kantenlänge der grossen Vorschau beim Verweilen */
+/** Edge length of the large preview on hover */
 const PREVIEW = 176;
-/** ab so vielen Pixeln Bewegung wird aus dem Klick ein Ziehen */
+/** Pointer movement in px after which a click becomes a drag */
 const DRAG_PX = 6;
 const OPEN_KEY = "sg.symbols.open";
 const FIT_KEY = "sg.symbols.fit";
-/** so viele Treffer holt die Suche höchstens */
+/** Most hits the search fetches */
 const FIND_MAX = 400;
-/** so viele Artikel zeigt die Suche höchstens */
+/** Most articles the search shows */
 const ART_MAX = 40;
 
-// ------------------------------------------------------------------ Zustand über das Umschalten der Reiter hinaus
+// ------------------------------------------------------------------ State that survives switching tabs
 
 let treeCache: SymTree | null = null;
 let treeLoad: Promise<SymTree> | null = null;
@@ -67,13 +70,13 @@ function writeOpen(s: Set<string>) {
   try {
     localStorage.setItem(OPEN_KEY, JSON.stringify([...s]));
   } catch {
-    // ohne Browserspeicher gilt die Aufklappung nur für diese Sitzung
+    // without browser storage the expanded state lasts for this session only
   }
 }
 
 let openSet: Set<string> | null = readOpen();
 
-// neuer Stand der Bibliotheken: der Baum wird beim nächsten Gebrauch neu geholt
+// libraries changed: the tree is fetched again on next use
 onSymbolsChanged(() => {
   treeCache = null;
   treeLoad = null;
@@ -91,30 +94,30 @@ function loadTree(): Promise<SymTree> {
   return treeLoad;
 }
 
-/** Den Explorer zeigen (Reiter „Symbole“, wo immer er steht, auch gelöst) und das Suchfeld fokussieren: Befehl `tool.symbol` (Einfg, Band „Symbol“). */
+/** Shows the explorer (the tab wherever it is, also detached) and focuses the search field: command `tool.symbol`. */
 export function openSymbolExplorer() {
   store.set({ message: "SYMBOL" });
   const z = showTab("symbole", { focus: true });
-  // gelöst: das Fenster des Explorers fokussiert sein Suchfeld selbst (Bitte über die Brücke)
+  // detached: the explorer window focuses its own search field (asked over the bridge)
   if (!z || !isFloat(z)) focusSymbolSearch();
 }
 
-/** Suchfeld des Explorers in diesem Fenster fokussieren (sofort oder sobald der Explorer erscheint). */
+/** Focuses the explorer's search field in this window (at once or as soon as the explorer appears). */
 export function focusSymbolSearch() {
   focusWanted = true;
   focusHooks.forEach((f) => f());
 }
 
-/** Symbol-Werkzeug mit dem Symbol scharf stellen; das Schattenbild erscheint sofort, der Plan des Kerns folgt. */
+/** Arms the symbol tool with the symbol; the ghost appears at once, the core's plan follows. */
 async function arm(id: string) {
   disarmPart();
   await execKernel("tool.place", id);
-  // Schattenbild nur, solange das Symbol-Werkzeug noch läuft (Ziehen in die Bauteil-Leiste bricht es ab)
+  // ghost only while the symbol tool still runs (dragging into the parts bar cancels it)
   void loadSymbol(id).then((d) => store.get().tool === "place" && view.sheet?.seedGhost(id, d?.items ?? null));
 }
 
-/** Artikel setzen: sein Symbol hängt am Zeiger, das Gerät bekommt Typ und Anschlussnamen
- * (`tool.place.article`, wie «Setzen» im Reiter Artikel). Ohne Symbol sagt die Statuszeile warum. */
+/** Places an article: its symbol hangs on the pointer, the device gets type and pin names
+ * (`tool.place.article`, like "Setzen" in the article tab). Without a symbol the status line says why. */
 export async function armArticle(a: ArtHit) {
   if (!a.symbol) {
     store.set({ message: a.missing || `Kein Symbol für ${a.typ}` });
@@ -126,45 +129,31 @@ export async function armArticle(a: ArtHit) {
   void loadSymbol(a.symbol).then((d) => store.get().tool === "place" && view.sheet?.seedGhost(a.symbol, d?.items ?? null));
 }
 
-/** Artikel in Worten für Zeile und Tooltip: Hersteller, Bezeichnung, Nummer, Gruppe, Herkunft, Symbol. */
-export function articleTip(a: ArtHit): string {
-  const lines = [`${a.maker} ${a.typ}`.trim(), a.name, a.article_no && `Artikelnummer ${a.article_no}`, a.group && `Artikelgruppe ${a.group}`, a.source === "katalog" ? "Artikelstamm" : "Artikeldaten (EWF)"];
-  lines.push(a.symbol ? `Setzen: Symbol ${a.symbol} mit Typ und Anschlussnamen` : a.missing);
-  return lines.filter(Boolean).join("\n");
-}
-
-/** Fokus aus dem Explorer nehmen: R (drehen), Esc und die Blatt-Tasten gelten dann wieder. */
+/** Takes the focus out of the explorer so R (rotate), Esc and the sheet keys work again. */
 function releaseFocus() {
   const a = document.activeElement as HTMLElement | null;
   if (a && a !== document.body) a.blur();
 }
 
-/** Alle Symbole mit Fundort und Suchtext (für das Schnelleinfügen am Zeiger). */
+/** All symbols with their place and search text (for quick insert at the pointer). */
 export async function symbolIndex(): Promise<{ all: SymEntry[]; byId: Map<string, SymEntry> }> {
   const { byId } = sections(await loadTree());
   return { all: [...byId.values()], byId };
 }
 
-/** Symbol scharf stellen (Vorschau am Zeiger), wie ein Klick im Explorer. */
+/** Arms a symbol (preview at the pointer), like a click in the explorer. */
 export const armSymbol = (id: string) => arm(id);
 
-/** Name mit hervorgehobenen Suchwörtern. */
+/** A name with the search words highlighted. */
 export function Marked({ text, q }: { text: string; q: string }) {
   const ws = words(q);
   if (!ws.length) return <>{text}</>;
-  const low = text.toLowerCase();
-  const mark = new Array<boolean>(text.length).fill(false);
-  for (const w of ws) {
-    for (let i = low.indexOf(w); i >= 0; i = low.indexOf(w, i + 1)) for (let k = i; k < i + w.length; k++) mark[k] = true;
-  }
-  const out: React.ReactNode[] = [];
-  let i = 0;
-  while (i < text.length) {
-    let j = i;
-    while (j < text.length && mark[j] === mark[i]) j++;
-    out.push(mark[i] ? <mark key={i} className="se-hit">{text.slice(i, j)}</mark> : text.slice(i, j));
-    i = j;
-  }
+  let at = 0;
+  const out = markSegments(text, ws).map((s) => {
+    const key = at;
+    at += s.text.length;
+    return s.hit ? <mark key={key} className="se-hit">{s.text}</mark> : s.text;
+  });
   return <>{out}</>;
 }
 
@@ -190,7 +179,7 @@ function Thumb({ id, size }: { id: string; size: number }) {
   return <canvas ref={ref} className={size >= 64 ? "se-preview-img" : "se-thumb"} style={{ width: size, height: size }} aria-hidden="true" />;
 }
 
-// ------------------------------------------------------------------ Explorer
+// ------------------------------------------------------------------ Explorer view
 
 export function SymbolExplorer() {
   const nav = useUi((s) => s.nav);
@@ -202,11 +191,11 @@ export function SymbolExplorer() {
   const [lists, setLists] = useState<SymLists>(listsCache);
   const [q, setQ] = useState(lastQuery);
   const [open, setOpen] = useState<Set<string>>(() => openSet ?? new Set());
-  /** in der Suche gegen die Vorgabe auf- oder zugeklappte Knoten */
+  /** nodes opened or closed against their default while searching */
   const [toggled, setToggled] = useState<Set<string>>(new Set());
-  /** Treffer des Kerns zum Suchtext (`null`: noch keine) */
+  /** the core's hits for the search text (`null`: none yet) */
   const [found, setFound] = useState<SymFound[] | null>(null);
-  /** Artikel zum Suchtext */
+  /** articles for the search text */
   const [arts, setArts] = useState<ArtHit[]>([]);
   const seq = useRef(0);
   const [sel, setSel] = useState(lastSel);
@@ -224,7 +213,7 @@ export function SymbolExplorer() {
       .then((t) => {
         if (!alive) return;
         setTree(t);
-        // erstes Öffnen: Favoriten und Zuletzt aufgeklappt, die Fachgruppen zu (man sieht sie alle auf einen Blick)
+        // first open: favorites and recent expanded, subject groups collapsed (all visible at a glance)
         if (!openSet) {
           openSet = new Set(["fav", "recent"]);
           setOpen(openSet);
@@ -236,7 +225,7 @@ export function SymbolExplorer() {
     };
   }, []);
 
-  // Bibliotheken geändert (Symbol-Editor, KI, SPS-Symbole): den Baum neu holen, Aufklappung und Suche bleiben
+  // libraries changed (symbol editor, AI, PLC symbols): fetch the tree again, keep expanded state and search
   useEffect(() => {
     let alive = true;
     const off = onSymbolsChanged(() => {
@@ -250,7 +239,7 @@ export function SymbolExplorer() {
     };
   }, []);
 
-  // Stern im Menüband (Variantenmenü, Leiste): Favoriten hier übernehmen
+  // star in the ribbon (variant menu, bar): take over the favorites here
   useEffect(() => {
     const f = (e: Event) => {
       const l = (e as CustomEvent<SymLists>).detail;
@@ -261,7 +250,7 @@ export function SymbolExplorer() {
     return () => window.removeEventListener("kloxy:symlists", f);
   }, []);
 
-  // Zuletzt verwendet folgt jedem gesetzten Symbol (das Projekt ändert sich, das Werkzeug wechselt)
+  // recent follows every placed symbol (the project changes, the tool switches)
   useEffect(() => {
     let alive = true;
     void symbolsIpc
@@ -276,7 +265,7 @@ export function SymbolExplorer() {
     };
   }, [nav, tool]);
 
-  // Fokuswunsch von `tool.symbol`
+  // focus request from `tool.symbol`
   useEffect(() => {
     const go = () => {
       if (!focusWanted) return;
@@ -311,7 +300,7 @@ export function SymbolExplorer() {
   const searching = words(q).length > 0;
   const want = fitOn ? workspace === "prinzip" : null;
 
-  // Suche im Kern; nur die Antwort auf die letzte Frage zählt
+  // search in the core; only the answer to the last question counts
   useEffect(() => {
     if (!words(q).length) {
       setFound(null);
@@ -323,7 +312,7 @@ export function SymbolExplorer() {
       .find(q, workspace === "prinzip", FIND_MAX)
       .then((r) => my === seq.current && setFound(r))
       .catch((e) => my === seq.current && store.set({ message: String(e) }));
-    // Artikel erst ab zwei Zeichen (sonst passt fast jeder)
+    // articles from two characters on (otherwise almost everything matches)
     if (q.trim().length < 2) setArts([]);
     else
       symbolsIpc
@@ -337,13 +326,12 @@ export function SymbolExplorer() {
     if (searching) return found ? searchRows(found, model.byId, fachMap, toggled, want, arts) : [];
     return buildRows(model.roots, model.byId, lists, open, fit);
   }, [model, fachMap, lists, open, fit, searching, found, toggled, want, arts]);
-  const hits = useMemo(() => (!searching || !found || !model ? -1 : found.filter((h) => (want === null || h.principle === want) && model.byId.has(h.id.toUpperCase())).length), [searching, found, model, want]);
+  const hits = useMemo(() => (!searching || !model ? -1 : countHits(found, model.byId, want)), [searching, found, model, want]);
 
-  // neue Treffer: der erste ist gewählt, Enter nimmt ihn
+  // new hits: the first one is selected, Enter takes it
   useEffect(() => {
     if (!found) return;
-    const first = rows.find((r) => r.t === "sym" || r.t === "article");
-    setSel(first ? first.key : "");
+    setSel(firstPick(rows));
   }, [found, arts]);
   const selIdx = rows.findIndex((r) => r.key === sel);
 
@@ -352,12 +340,12 @@ export function SymbolExplorer() {
 
   const scrollTo = (i: number) => {
     const el = list.current;
-    if (!el || i < 0) return;
-    if (i * ROW < el.scrollTop) el.scrollTop = i * ROW;
-    else if ((i + 1) * ROW > el.scrollTop + el.clientHeight) el.scrollTop = (i + 1) * ROW - el.clientHeight;
+    if (!el) return;
+    const to = scrollFor(i, ROW, el.scrollTop, el.clientHeight);
+    if (to !== null) el.scrollTop = to;
   };
   const select = (i: number) => {
-    const r = rows[Math.max(0, Math.min(rows.length - 1, i))];
+    const r = rows[clampIndex(i, rows.length)];
     if (!r) return;
     setSel(r.key);
     scrollTo(rows.indexOf(r));
@@ -372,29 +360,19 @@ export function SymbolExplorer() {
 
   const setNode = (key: string, to: boolean) => {
     if (searching) {
-      const r = rows.find((x) => x.key === key);
-      const def = r?.t === "node" ? (r.def ?? true) : true;
-      const n = new Set(toggled);
-      if (to === def) n.delete(key);
-      else n.add(key);
-      setToggled(n);
+      setToggled(toggleTo(toggled, key, to, nodeDefault(rows.find((x) => x.key === key))));
       return;
     }
-    const n = new Set(open);
-    if (to) n.add(key);
-    else n.delete(key);
+    const n = openTo(open, key, to);
     openSet = n;
     writeOpen(n);
     setOpen(n);
   };
 
-  /** Familie auf- oder zuklappen (in der Suche gegen die Vorgabe «zu»). */
+  /** Expands or collapses a family (while searching against the default "closed"). */
   const toggleFam = (fk: string) => {
     if (searching) {
-      const n = new Set(toggled);
-      if (n.has(fk)) n.delete(fk);
-      else n.add(fk);
-      setToggled(n);
+      setToggled(flip(toggled, fk));
       return;
     }
     setNode(fk, !open.has(fk));
@@ -402,12 +380,12 @@ export function SymbolExplorer() {
 
   const collapseAll = () => {
     if (searching) {
-      // alle zu: wer vorgegeben offen ist, gilt als umgeschaltet
-      setToggled(new Set(rows.filter((r) => r.t === "node" && (r.def ?? true)).map((r) => r.key)));
+      // all closed: whatever is open by default counts as flipped
+      setToggled(collapseSearch(rows));
       return;
     }
-    // Favoriten und Zuletzt bleiben offen
-    const n = new Set([...open].filter((k) => k === "fav" || k === "recent"));
+    // favorites and recent stay open
+    const n = collapseOpen(open);
     openSet = n;
     writeOpen(n);
     setOpen(n);
@@ -445,12 +423,12 @@ export function SymbolExplorer() {
     try {
       localStorage.setItem(FIT_KEY, on ? "1" : "0");
     } catch {
-      // gilt dann nur für diese Sitzung
+      // then it lasts for this session only
     }
   };
 
-  /** Rechtsklick auf ein Symbol: Setzen, Favorit, Im Projekt suchen, Bearbeiten, Kopie in die Firmenbibliothek, für eine
-   * Rolle verwenden (nur eine eigene Fassung des Symbols einer Rolle). */
+  /** Right click on a symbol: place, favorite, find in project, edit, copy into the company library, use for a role
+   * (only an own version of a role's symbol). */
   const menuOnSym = (ev: React.MouseEvent, r: Extract<Row, { t: "sym" }>) => {
     ev.preventDefault();
     hideHover();
@@ -468,7 +446,7 @@ export function SymbolExplorer() {
           editSymbolInEditor(s.id, s.library);
         })
         .catch((err) => store.set({ message: String(err) }));
-    // «Im Projekt suchen»: die Geräte mit diesem Symbol, ein Klick springt hin
+    // "Im Projekt suchen": the devices with this symbol, a click jumps there
     const find = () =>
       void symEdit
         .devices(e.sym.id)
@@ -507,7 +485,7 @@ export function SymbolExplorer() {
       );
   };
 
-  /** Rechtsklick auf Bibliothek, Gruppe oder Untergruppe: ausgeben (Paket oder .ewl-Ordner), einlesen. */
+  /** Right click on a library, group or subgroup: export (package or .ewl folder), import. */
   const menuOnNode = (ev: React.MouseEvent, r: Extract<Row, { t: "node" }>) => {
     ev.preventDefault();
     hideHover();
@@ -533,7 +511,7 @@ export function SymbolExplorer() {
     );
   };
 
-  // ---------------- Zeiger: Klick stellt scharf, Ziehen aufs Blatt setzt dort
+  // ---------------- Pointer: a click arms, dragging onto the sheet places there
 
   const hideHover = () => {
     window.clearTimeout(hoverTimer.current);
@@ -545,14 +523,14 @@ export function SymbolExplorer() {
     hoverTimer.current = window.setTimeout(() => {
       const r = el.getBoundingClientRect();
       const host = list.current?.getBoundingClientRect();
-      const top = Math.max(8, Math.min(r.top - 8, window.innerHeight - PREVIEW - 120));
+      const top = previewTop(r.top, window.innerHeight, PREVIEW);
       setHover({ e, top, left: (host?.right ?? r.right) + 6 });
     }, 320);
   };
 
   const downOnSym = (ev: React.PointerEvent, r: Extract<Row, { t: "sym" }>) => {
     if (ev.button !== 0) return;
-    // kein Textmarkieren, kein Fokuswechsel; der Explorer bleibt, wie er ist
+    // no text selection, no focus change; the explorer stays as it is
     ev.preventDefault();
     setSel(r.key);
     const [x0, y0] = [ev.clientX, ev.clientY];
@@ -574,12 +552,12 @@ export function SymbolExplorer() {
       root.classList.remove("se-grabbing");
       dragging.current = false;
       if (!armed) {
-        // ohne Bewegung: ein Klick
+        // no movement: a click
         if (u.type === "pointerup") pick(r.e);
         return;
       }
       if (u.type !== "pointerup") return;
-      // losgelassen über der Bauteil-Leiste im Menüband: als Favorit an diese Stelle, nichts aufs Blatt
+      // released over the parts bar in the ribbon: as a favorite at that spot, nothing on the sheet
       if (overBar(u.clientX, u.clientY)) {
         const at = dropIndexAt(u.clientX);
         void armed.then(() => {
@@ -589,8 +567,8 @@ export function SymbolExplorer() {
         return;
       }
       const c = view.sheet;
-      // erst klicken, wenn das Werkzeug scharf ist. Esc oder Rechtsklick während des Ziehens haben es beendet: dann nichts setzen.
-      // Losgelassen neben dem Blatt (über dem Explorer, einer Leiste): das Werkzeug bleibt scharf, ein Klick ins Blatt setzt.
+      // click only once the tool is armed. Esc or right click during the drag ended it: then place nothing.
+      // Released beside the sheet (over the explorer, a bar): the tool stays armed, a click into the sheet places.
       void armed.then(() => {
         if (store.get().tool === "place") c?.clickAtClient(u.clientX, u.clientY, u.altKey);
       });
@@ -600,66 +578,47 @@ export function SymbolExplorer() {
     window.addEventListener("pointercancel", end, true);
   };
 
-  // ---------------- Tastatur (im Suchfeld und in der Liste)
+  // ---------------- Keyboard (in the search field and in the list)
 
   const onKey = (e: React.KeyboardEvent) => {
-    const inInput = e.target === input.current;
     const r = rows[selIdx];
-    const page = Math.max(1, Math.floor(height / ROW) - 1);
-    const lr = !inInput || !q;
-    if (e.key === "ArrowDown") {
-      e.preventDefault();
-      select(selIdx < 0 ? 0 : selIdx + 1);
-    } else if (e.key === "ArrowUp") {
-      e.preventDefault();
-      select(selIdx < 0 ? 0 : selIdx - 1);
-    } else if (e.key === "PageDown") {
-      e.preventDefault();
-      select(Math.max(0, selIdx) + page);
-    } else if (e.key === "PageUp") {
-      e.preventDefault();
-      select(Math.max(0, selIdx) - page);
-    } else if ((e.key === "Home" || e.key === "End") && !inInput) {
-      e.preventDefault();
-      select(e.key === "Home" ? 0 : rows.length - 1);
-    } else if (e.key === "ArrowRight" && lr && r) {
-      if (r.t === "sym" && r.fam) {
-        e.preventDefault();
-        if (!r.fam.open) toggleFam(r.fam.key);
-        else select(selIdx + 1);
-        return;
-      }
-      if (r.t !== "node") return;
-      e.preventDefault();
-      if (!r.open) setNode(r.key, true);
-      else select(selIdx + 1);
-    } else if (e.key === "ArrowLeft" && lr && r) {
-      e.preventDefault();
-      if (r.t === "sym" && r.fam?.open) toggleFam(r.fam.key);
-      else if (r.t === "node" && r.open) setNode(r.key, false);
-      else if (r.parent) select(rows.findIndex((x) => x.key === r.parent));
-    } else if (e.key === "Enter" && r) {
-      e.preventDefault();
-      if (r.t === "sym") pick(r.e);
-      else if (r.t === "article") placeArticle(r.a);
-      else if (r.t === "node") setNode(r.key, !r.open);
-    } else if (e.key === "Escape") {
-      e.preventDefault();
-      if (q) changeQuery("");
-      else releaseFocus();
-    } else if (!inInput && e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey) {
-      // in der Liste tippen: weiter im Suchfeld
-      input.current?.focus();
+    const act = keyAction(e.key, { rows, selIdx, inInput: e.target === input.current, hasQuery: !!q, page: pageRows(height, ROW), plain: !e.ctrlKey && !e.altKey && !e.metaKey });
+    if (!act) return;
+    if (act.t !== "focus") e.preventDefault();
+    switch (act.t) {
+      case "select":
+        select(act.i);
+        break;
+      case "family":
+        toggleFam(act.key);
+        break;
+      case "node":
+        setNode(act.key, act.open);
+        break;
+      case "pick":
+        if (r?.t === "sym") pick(r.e);
+        break;
+      case "article":
+        if (r?.t === "article") placeArticle(r.a);
+        break;
+      case "clear":
+        changeQuery("");
+        break;
+      case "release":
+        releaseFocus();
+        break;
+      case "focus":
+        // typing in the list continues in the search field
+        input.current?.focus();
+        break;
     }
   };
 
-  // ---------------- Darstellung
+  // ---------------- Rendering
 
-  const start = Math.max(0, Math.floor(scroll / ROW) - 4);
-  const end = Math.min(rows.length, Math.ceil((scroll + height) / ROW) + 4);
+  const [start, end] = visibleRange(scroll, height, ROW, rows.length);
   const favSet = useMemo(() => new Set(lists.favs.map((f) => f.toUpperCase())), [lists]);
-  const artInfo = arts.length ? `, ${arts.length} Artikel` : "";
-  const info = !tree ? "" : searching ? (!found ? "Suche …" : hits === 0 ? (arts.length ? `Kein Symbol${artInfo}` : "Kein Symbol passt") : `${hits} Treffer${artInfo}`) : `${tree.total} Symbole`;
+  const info = infoText({ loaded: !!tree, total: tree?.total ?? 0, searching, answered: !!found, hits, arts: arts.length });
 
   return (
     <div className="se" onKeyDown={onKey}>

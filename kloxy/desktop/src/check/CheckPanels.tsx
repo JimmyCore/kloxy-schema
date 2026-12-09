@@ -1,6 +1,7 @@
-// Fenster der Prüfungen und der Simulation: Kennbuchstaben, Firmenstandard (Regeln), Schema einschalten und Bereich
-// prüfen, Revisionen auf dem Blatt (Marken, Seite-an-Seite-Vergleich) und die Rückfrage beim Öffnen eines freigegebenen
-// Schemas. Die Fachlogik liegt im Kern (`kxcore::{checks, standard, sim, revview}`); hier stehen Eingaben und Anzeige.
+// Windows of the checks and the simulation: designation letters, company standard (rules), switching a schematic on and
+// checking an area, revisions on the sheet (marks, side-by-side comparison) and the question when opening a released
+// schematic. The domain logic is in the core (`kxcore::{checks, standard, sim, revview}`) and in `checkLogic.ts`; here
+// are only input and display.
 
 import { changeSettings, getSettings } from "../commands/settings";
 import { Eye, FilePdf, FileSvg, GitDiff, IdentificationBadge, ListChecks, Power, Scales, SelectionPlus, ShieldCheck } from "@phosphor-icons/react";
@@ -8,10 +9,11 @@ import { useEffect, useRef, useState } from "react";
 import { areaCheck, exportRevPdf, refreshMarks, setArea, simOperate, simReset, simTimerElapsed, toggleRevMarks, toggleSim } from "../commands/check";
 import { execKernel } from "../commands/registry";
 import { core } from "../ipc";
-import { check, type DesigOut, type RevCompare, type RevMark, type SimDevice, type SimTimer, type Standard, type StdEdit } from "./ipc";
+import { check, type DesigOut, type RevCompare, type RevMark, type SimDevice, type SimTimer, type Standard } from "./ipc";
 import { proj, type RevInfo, type RevRow } from "../project/ipc";
 import { symbolsIpc, type RoleRow } from "../symbols/ipc";
 import { checkUi, cloudPath, decodePage, LIGHT_LOOK, prepareImages, renderPage, REV_COLORS, useCheckUi, type PageData } from "../sheet";
+import { aimScroll, buildStandard, centre, cloudRadius, cloudRect, compareZoom, fmtDate, frozenRevs, hasOwnBox, isDirty, isPageInput, lastFrozenId, markTarget, parsePage, revLabel, roleView, simDeviceTitle, simHint, simKindLabel, sideBox, toForm, type CompareMode, type RulesForm } from "./checkLogic";
 import { store, useUi, view } from "../state";
 import { ICONS } from "../shell/icons";
 import { Row } from "../project/PageDialogs";
@@ -20,7 +22,7 @@ import { symbolsChanged } from "../symbols/symbolCache";
 import { closePanel, openPanel } from "../shell/panels/index";
 import { Btn, Note, Section, useAction, Win } from "../project/projectUi";
 
-// Symbole der neuen Befehle (die Tabelle in icons.tsx kennt sie nicht)
+// icons of the new commands (the table in icons.tsx does not know them)
 Object.assign(ICONS, {
   "check.designations": IdentificationBadge,
   "proj.designations.apply": IdentificationBadge,
@@ -38,11 +40,6 @@ Object.assign(ICONS, {
   "out.svg": FileSvg,
 });
 
-const fmtDate = (d: string) => {
-  const p = d.split("-");
-  return p.length === 3 && p[0].length === 4 ? `${p[2]}.${p[1]}.${p[0].slice(2)}` : d;
-};
-
 const Check = ({ label, checked, onChange, title }: { label: string; checked: boolean; onChange: (v: boolean) => void; title?: string }) => (
   <label className="sg-check" title={title}>
     <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
@@ -50,7 +47,7 @@ const Check = ({ label, checked, onChange, title }: { label: string; checked: bo
   </label>
 );
 
-// ================================================================== Kennbuchstaben
+// ================================================================== Designation letters
 
 export function DesignationsPanel() {
   const [info, setInfo] = useState<DesigOut | null>(null);
@@ -130,97 +127,12 @@ export function DesignationsPanel() {
   );
 }
 
-// ================================================================== Firmenstandard: Regeln
+// ================================================================== Company standard: rules
 
-// die Rolle „pflegt den Firmenstandard“ liegt in den Einstellungen (Datei im Nutzerordner), nicht im Browserspeicher
+// the role "maintains the company standard" lives in the settings (file in the user folder), not in browser storage
 const isManager = () => getSettings()?.paths.standard_manager ?? false;
 
-interface RulesForm {
-  e: StdEdit;
-  sizes: string[];
-  fonts: string[];
-  bold: number[];
-  wire: string;
-  grid: string;
-  tol: string;
-  cable: string;
-  device: string;
-  folders: string;
-  map: [string, string][];
-  /** Rolle → gewählte Symbol-Id; fehlt oder leer: Vorgabe */
-  roles: Record<string, string>;
-  note: string;
-}
-
-const ntext = (v: number | null | undefined) => (v === null || v === undefined ? "" : String(v));
-
-function toForm(e: StdEdit, note = ""): RulesForm {
-  const s = e.standard;
-  const t = (k: string) => s.texts.find((x) => x.kind === k);
-  return {
-    e,
-    sizes: e.text_kinds.map(([k]) => ntext(t(k)?.size)),
-    fonts: e.text_kinds.map(([k]) => t(k)?.font ?? ""),
-    bold: e.text_kinds.map(([k]) => (t(k)?.bold === null || t(k)?.bold === undefined ? 0 : t(k)?.bold ? 2 : 1)),
-    wire: ntext(s.wire_width),
-    grid: ntext(s.grid),
-    tol: ntext(s.terminal_tolerance),
-    cable: ntext(s.bands.cable),
-    device: ntext(s.bands.device),
-    folders: s.folders.join("\n"),
-    map: s.symbol_map.map((m) => [m.from, m.to]),
-    roles: { ...(s.symbol_roles ?? {}) },
-    note,
-  };
-}
-
-/** Regeln aus den Feldern; Fehlertext bei ungültigen Zahlen. */
-function build(f: RulesForm): Standard | string {
-  const parse = (t: string, what: string): number | null | string => {
-    const x = t.trim().replace(",", ".");
-    if (!x) return null;
-    const v = Number(x);
-    return Number.isFinite(v) && v > 0 ? v : `${what}: „${t}“ ist keine Zahl`;
-  };
-  const s: Standard = { ...f.e.standard, texts: [...f.e.standard.texts] };
-  for (let i = 0; i < f.e.text_kinds.length; i++) {
-    const [kind, name] = f.e.text_kinds[i];
-    const size = parse(f.sizes[i], name);
-    if (typeof size === "string") return size;
-    const style = { kind, size, font: f.fonts[i].trim() || null, bold: f.bold[i] === 1 ? false : f.bold[i] === 2 ? true : null };
-    const at = s.texts.findIndex((x) => x.kind === kind);
-    if (at >= 0) s.texts[at] = style;
-    else s.texts.push(style);
-  }
-  const num = (t: string, what: string, def: number): number | string => {
-    const v = parse(t, what);
-    return typeof v === "string" ? v : v ?? def;
-  };
-  const w = num(f.wire, "Strichstärke", 1);
-  const g = num(f.grid, "Raster", 10);
-  const tol = num(f.tol, "Klemmen-Toleranz", 20);
-  const cable = num(f.cable, "Kabelabstand", 40);
-  const device = num(f.device, "Geräteabstand", 60);
-  for (const v of [w, g, tol, cable, device]) if (typeof v === "string") return v;
-  s.wire_width = w as number;
-  if (s.wire_width < 1) return "Strichstärke mindestens 1 pt: dünnere Linien gelten nicht als Leitung.";
-  s.grid = g as number;
-  s.terminal_tolerance = tol as number;
-  s.bands = { cable: cable as number, device: device as number };
-  if (s.bands.device <= s.bands.cable) return "Das Feldgerät muss unter dem Kabel liegen: Geräteabstand grösser als Kabelabstand.";
-  s.folders = f.folders.split("\n").map((l) => l.trim()).filter(Boolean);
-  s.symbol_map = f.map.filter(([a, b]) => a.trim() && b.trim()).map(([a, b]) => ({ from: a.trim().toUpperCase(), to: b.trim().toUpperCase() }));
-  // sortiert wie im Kern (BTreeMap), sonst gälte das Formular nach dem Laden als geändert
-  s.symbol_roles = Object.fromEntries(
-    Object.entries(f.roles)
-      .filter(([, v]) => v.trim())
-      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-      .map(([k, v]) => [k, v.trim().toUpperCase()]),
-  );
-  return s;
-}
-
-/** Symbole je Rolle: welches Symbol Klemmen-Werkzeug, Feldabgang, Netz, Vorlagen und Bauteile-Leiste setzen. */
+/** Symbols per role: which symbol the terminal tool, field feeder, net, templates and parts bar place. */
 function RoleTable({ rows, roles, onChange }: { rows: RoleRow[] | null; roles: Record<string, string>; onChange: (key: string, id: string) => void }) {
   if (!rows) return <Note>Wird gelesen …</Note>;
   const line: React.CSSProperties = { display: "grid", gridTemplateColumns: "28px 180px minmax(0, 1fr)", gap: 8, alignItems: "center", padding: "0 var(--form-pad)" };
@@ -228,8 +140,7 @@ function RoleTable({ rows, roles, onChange }: { rows: RoleRow[] | null; roles: R
     rows
       .filter((r) => r.principle === principle)
       .map((r) => {
-        const pick = roles[r.key] ?? "";
-        const shown = pick || r.default?.id || "";
+        const { pick, shown, foreign } = roleView(r, roles);
         const label = (c: { id: string; name: string }) => `${c.name} (${c.id})`;
         return (
           <div key={r.key} style={line}>
@@ -237,7 +148,7 @@ function RoleTable({ rows, roles, onChange }: { rows: RoleRow[] | null; roles: R
             <span title={r.key}>{r.label}</span>
             <select className="sg-input" value={pick} aria-label={r.label} onChange={(e) => onChange(r.key, e.target.value)}>
               <option value="">{r.default ? `Vorgabe: ${label(r.default)}` : "Vorgabe: keines"}</option>
-              {pick && !r.choices.some((c) => c.id === pick) && <option value={pick}>{pick}</option>}
+              {foreign && <option value={pick}>{pick}</option>}
               {r.choices.map((c) => (
                 <option key={c.id} value={c.id}>{label(c)}</option>
               ))}
@@ -282,8 +193,8 @@ export function StandardRulesPanel() {
   }
   const upd = (p: Partial<RulesForm>) => setF({ ...f, ...p });
   const upStd = (p: Partial<Standard>) => setF({ ...f, e: { ...f.e, standard: { ...f.e.standard, ...p } } });
-  const built = build(f);
-  const dirty = typeof built === "string" || JSON.stringify(built) !== JSON.stringify(f.e.exists ? f.e.standard : null);
+  const built = buildStandard(f);
+  const dirty = isDirty(built, f);
   const learn = () =>
     run(async () => {
       if (typeof built === "string") throw built;
@@ -296,7 +207,7 @@ export function StandardRulesPanel() {
       if (typeof built === "string") throw built;
       const e = await check.stdSave(built, f.note);
       setF(toForm(e));
-      // Bauteile-Leiste, Schnellauswahl und Vorschaubilder nehmen die neuen Rollen
+      // parts bar, quick pick and thumbnails take the new roles
       symbolsChanged();
       symbolsIpc.roles(true).then(setRoleRows, () => undefined);
       setMsg(`Gespeichert als Version ${e.standard.version}.`);
@@ -403,7 +314,7 @@ export function StandardRulesPanel() {
   );
 }
 
-// ================================================================== Schema einschalten und Bereich prüfen
+// ================================================================== Switching on and checking an area
 
 export function SimPanel() {
   const on = useCheckUi((s) => s.simOn);
@@ -453,11 +364,7 @@ export function SimPanel() {
         {area && <Btn onClick={() => setArea(null)}>Ganzes Blatt</Btn>}
       </div>
       <div className="sg-muted" style={{ padding: "0 var(--form-pad) 8px", lineHeight: "16px", minHeight: 34 }}>
-        {!on
-          ? "Färbt die Leitungen nach Spannung. Klick auf Taster, Schalter oder Sicherung schaltet, Alt+Klick erzwingt einen Kontakt, Klick auf eine Leitung zeigt ihr Potential auf allen Blättern."
-          : f
-            ? `Potential ${f.name || "(ohne Namen)"}, ${f.live.length ? `Spannung von ${f.live.join("/")}` : "spannungslos"}, Blätter ${f.pages.join(", ")}`
-            : "Klick auf eine Leitung zeigt ihr Potential über alle Blätter."}
+        {simHint(on, f)}
         {on && sim && !sim.stable && <div style={{ color: "var(--danger)" }}>Die Schaltung schwingt: kein stabiler Zustand.</div>}
       </div>
       {on && (
@@ -470,12 +377,12 @@ export function SimPanel() {
                 key={`${d.sym}-${d.state}`}
                 type="button"
                 className="sg-dev"
-                title={d.kind === "spule" ? "Die Spule folgt dem Stromkreis (Alt+Klick erzwingt einen Kontakt)" : d.kind === "last" ? "Die Last folgt dem Stromkreis" : "Klick schaltet, Alt+Klick erzwingt den Kontakt"}
+                title={simDeviceTitle(d.kind)}
                 onClick={(e) => void simOperate(d.sym, d.page, e.altKey)}
               >
                 <span className="sg-mono">{d.tag}</span>
                 <span className={d.active ? "is-on" : undefined}>{d.state}</span>
-                <span className="sg-muted">{d.kind === "spule" ? "Spule" : d.kind === "taster" ? "Taster" : d.kind === "schutz" ? "Schutz" : "Last"}</span>
+                <span className="sg-muted">{simKindLabel(d.kind)}</span>
               </button>
             ))}
           </div>
@@ -507,9 +414,7 @@ export function SimPanel() {
   );
 }
 
-// ================================================================== Revisionen auf dem Blatt
-
-const centre = (b: [number, number, number, number]): [number, number] => [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
+// ================================================================== Revisions on the sheet
 
 export function RevViewPanel() {
   const marksOn = useCheckUi((s) => s.revMarksOn);
@@ -524,24 +429,23 @@ export function RevViewPanel() {
     void run(async () => {
       const i = await proj.revisions();
       setInfo(i);
-      const frozen = i.revisions.filter((r) => r.frozen);
-      setOldId(frozen[frozen.length - 1]?.id ?? "");
+      setOldId(lastFrozenId(i.revisions));
       if (checkUi.get().revMarksOn) await refreshMarks();
     });
   }, []);
-  const frozen = (info?.revisions ?? []).filter((r) => r.frozen);
+  const frozen = frozenRevs(info?.revisions ?? []);
   const pick = (id: string) => {
     checkUi.set({ revMarksId: id });
     void refreshMarks();
   };
   const jump = (m: RevMark) => {
-    const b = m.new_box ?? m.old_box;
-    if (!b) return view.sheet?.scrollToPage(m.page);
-    view.sheet?.focusOn(m.page, centre(b), [b[0] - 5, b[1] - 5, b[2] + 5, b[3] + 5]);
+    const t = markTarget(m);
+    if (!t.box) return view.sheet?.scrollToPage(t.page);
+    view.sheet?.focusOn(t.page, centre(t.box), t.box);
   };
   const compare = () => {
-    const n = Number(cmpPage);
-    if (!oldId || !Number.isFinite(n) || n <= 0) return;
+    const n = parsePage(cmpPage);
+    if (!oldId || n === null) return;
     checkUi.set({ compare: { id: oldId, page: n } });
     openPanel("rev.compare");
   };
@@ -570,7 +474,7 @@ export function RevViewPanel() {
             <select className="sg-input" value={marksId} aria-label="Revision" onChange={(e) => pick(e.target.value)}>
               <option value="">{info.open ? `Offene Revision (Index ${info.next_index}): aktuelle Änderungen` : "Letzte Revision"}</option>
               {frozen.map((r: RevRow) => (
-                <option key={r.id} value={r.id}>{`Index ${r.index}, ${fmtDate(r.date)}${r.title ? `, ${r.title}` : ""}`}</option>
+                <option key={r.id} value={r.id}>{revLabel(r)}</option>
               ))}
             </select>
           </Row>
@@ -599,11 +503,11 @@ export function RevViewPanel() {
               <Row label="Früherer Stand">
                 <select className="sg-input" value={oldId} aria-label="Früherer Stand" onChange={(e) => setOldId(e.target.value)}>
                   {frozen.map((r) => (
-                    <option key={r.id} value={r.id}>{`Index ${r.index}, ${fmtDate(r.date)}${r.title ? `, ${r.title}` : ""}`}</option>
+                    <option key={r.id} value={r.id}>{revLabel(r)}</option>
                   ))}
                 </select>
               </Row>
-              <Row label="Blatt"><input className="sg-input sg-mono" style={{ width: 84 }} value={cmpPage} aria-label="Blatt" onChange={(e) => /^\d{0,5}$/.test(e.target.value) && setCmpPage(e.target.value)} /></Row>
+              <Row label="Blatt"><input className="sg-input sg-mono" style={{ width: 84 }} value={cmpPage} aria-label="Blatt" onChange={(e) => isPageInput(e.target.value) && setCmpPage(e.target.value)} /></Row>
               <div style={{ padding: "0 var(--form-pad)" }}><Btn disabled={busy || !cmpPage} onClick={compare} title="Das Blatt im alten Stand und heute nebeneinander, Änderungen farbig">Seite an Seite …</Btn></div>
             </>
           )}
@@ -613,7 +517,7 @@ export function RevViewPanel() {
   );
 }
 
-// ================================================================== Seite-an-Seite-Vergleich
+// ================================================================== Side-by-side comparison
 
 type Box = [number, number, number, number];
 
@@ -623,7 +527,7 @@ export function RevComparePanel() {
   const [id, setId] = useState(start?.id ?? "");
   const [page, setPage] = useState(start?.page ?? store.get().page);
   const [pageText, setPageText] = useState(String(start?.page ?? store.get().page));
-  const [mode, setMode] = useState<"fit" | "1" | "2">("fit");
+  const [mode, setMode] = useState<CompareMode>("fit");
   const [res, setRes] = useState<RevCompare | null>(null);
   const [msg, setMsg] = useState("");
   const [ver, setVer] = useState(0);
@@ -668,13 +572,11 @@ export function RevComparePanel() {
       alive = false;
     };
   }, [id, page]);
-  // zeichnen: beide Blätter im gleichen Mass, Änderungen als Wolken
+  // draw: both pages at the same scale, changes as clouds
   useEffect(() => {
     const { old, cur } = data.current;
     if (!cur || !curBox.current) return;
-    const w = Math.max(200, curBox.current.clientWidth - 4);
-    const fit = w / cur.paper[2];
-    const z = mode === "fit" ? fit : mode === "1" ? 1 : 2;
+    const z = compareZoom(mode, curBox.current.clientWidth, cur.paper[2]);
     zoomRef.current = z;
     const look = view.sheet?.look ?? LIGHT_LOOK;
     const draw = (cv: HTMLCanvasElement | null, d: PageData | null, side: "old" | "cur") => {
@@ -693,15 +595,13 @@ export function RevComparePanel() {
       }
       ctx.lineWidth = 1.6;
       (res?.changes ?? []).forEach((c, i) => {
-        const b = side === "old" ? c.old_box ?? c.new_box : c.new_box ?? c.old_box;
+        const b = sideBox(c, side);
         if (!b || (side === "old" && !d)) return;
-        const m = 5;
-        const x0 = (b[0] - m) * z, x1 = (b[2] + m) * z, y0 = (ph - (b[3] + m)) * z, y1 = (ph - (b[1] - m)) * z;
+        const r = cloudRect(b, ph, z);
         ctx.strokeStyle = REV_COLORS[c.kind] ?? REV_COLORS["geändert"];
         ctx.lineWidth = i === sel ? 3 : 1.6;
-        const own = side === "old" ? !!c.old_box : !!c.new_box;
-        ctx.setLineDash(own ? [] : [5, 3]);
-        cloudPath(ctx, x0, y0, x1, y1, Math.max(6, Math.min(14, (x1 - x0 + (y1 - y0)) / 12)));
+        ctx.setLineDash(hasOwnBox(c, side) ? [] : [5, 3]);
+        cloudPath(ctx, r.x0, r.y0, r.x1, r.y1, cloudRadius(r));
         ctx.stroke();
       });
       ctx.setLineDash([]);
@@ -714,7 +614,7 @@ export function RevComparePanel() {
       const ph = cur.paper[3];
       for (const box of [oldBox.current, curBox.current]) {
         if (!box) continue;
-        box.scrollTo({ left: ((b[0] + b[2]) / 2) * z - box.clientWidth / 2, top: (ph - (b[1] + b[3]) / 2) * z - box.clientHeight / 2 });
+        box.scrollTo(aimScroll(b, ph, z, box.clientWidth, box.clientHeight));
       }
     }
   }, [ver, mode, res, sel]);
@@ -737,8 +637,8 @@ export function RevComparePanel() {
     else setVer((v) => v + 1);
   };
   const go = () => {
-    const n = Number(pageText);
-    if (Number.isFinite(n) && n > 0) setPage(n);
+    const n = parsePage(pageText);
+    if (n !== null) setPage(n);
   };
   const idx = rows.find((r) => r.id === id);
   const boxStyle: React.CSSProperties = { height: 360, overflow: "auto", border: "1px solid var(--line)", background: "var(--surface-0)", minWidth: 0 };
@@ -760,13 +660,13 @@ export function RevComparePanel() {
         <span className="sg-muted">Früherer Stand</span>
         <select className="sg-input" style={{ width: 280 }} value={id} aria-label="Früherer Stand" onChange={(e) => setId(e.target.value)}>
           {rows.map((r) => (
-            <option key={r.id} value={r.id}>{`Index ${r.index}, ${fmtDate(r.date)}${r.title ? `, ${r.title}` : ""}`}</option>
+            <option key={r.id} value={r.id}>{revLabel(r)}</option>
           ))}
         </select>
         <span className="sg-muted">Blatt</span>
-        <input className="sg-input sg-mono" style={{ width: 72 }} value={pageText} aria-label="Blatt" onChange={(e) => /^\d{0,5}$/.test(e.target.value) && setPageText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && go()} onBlur={go} />
+        <input className="sg-input sg-mono" style={{ width: 72 }} value={pageText} aria-label="Blatt" onChange={(e) => isPageInput(e.target.value) && setPageText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && go()} onBlur={go} />
         <span className="sg-muted">Ansicht</span>
-        <select className="sg-input" style={{ width: 130 }} value={mode} aria-label="Ansicht" onChange={(e) => setMode(e.target.value as "fit" | "1" | "2")}>
+        <select className="sg-input" style={{ width: 130 }} value={mode} aria-label="Ansicht" onChange={(e) => setMode(e.target.value as CompareMode)}>
           <option value="fit">Ganzes Blatt</option>
           <option value="1">100 %</option>
           <option value="2">200 %</option>
@@ -791,7 +691,7 @@ export function RevComparePanel() {
   );
 }
 
-// ================================================================== Rückfrage beim Öffnen
+// ================================================================== Question on opening
 
 export function RevAskPanel() {
   const ask = useCheckUi((s) => s.ask);

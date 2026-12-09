@@ -33,7 +33,7 @@ fn company_standard_check_fix_and_edit() {
     assert!(w.std_fix(w.doc.gen, None).message.contains("Kein Firmenstandard"));
 
     // Regeln bearbeiten: nur die Strichstärke prüfen (2,5 pt: das Beispielschema zeichnet dünner)
-    let mut edit = w.std_get();
+    let mut edit = w.doc.std_get();
     assert!(!edit.exists && edit.text_kinds.len() == 7 && edit.profiles.len() == 3);
     let s = &mut edit.standard;
     s.check_texts = false;
@@ -51,7 +51,7 @@ fn company_standard_check_fix_and_edit() {
     let mut bad = s.clone();
     bad.bands.device = bad.bands.cable;
     assert!(w.std_save(bad, "x").unwrap_err().contains("unter dem Kabel"));
-    assert!(!w.std_get().exists);
+    assert!(!w.doc.std_get().exists);
     let saved = w.std_save(s.clone(), "Strichstärke 2,5").unwrap();
     assert!(saved.exists && saved.standard.version == 1 && saved.standard.log.len() == 1, "{:?}", saved.standard.log);
     // wer mit einer alten Version speichert, wird abgelehnt
@@ -101,7 +101,7 @@ fn company_standard_check_fix_and_edit() {
     assert!(!w.info().can_undo);
 
     // Kennbuchstaben: Befund mit Umstellen, „alle korrigieren“ lässt ihn aus, einzeln stellt er um
-    let mut edit = w.std_get();
+    let mut edit = w.doc.std_get();
     edit.standard.check_wires = false;
     edit.standard.check_tags = true;
     edit.standard.tag_profile = "81346-2009".into();
@@ -115,19 +115,19 @@ fn company_standard_check_fix_and_edit() {
     assert!(!w.info().can_undo);
     let r = w.std_fix(run.gen, Some(tag.idx));
     assert!(r.ok, "{}", r.message);
-    assert!(w.designation_check(Some("81346-2009")).issues.is_empty());
+    assert!(w.doc.designation_check(Some("81346-2009")).issues.is_empty());
     assert!(w.std_run().unwrap().findings.is_empty());
     assert!(exec(&mut w, "edit.undo").ok);
-    assert!(!w.designation_check(Some("81346-2009")).issues.is_empty());
+    assert!(!w.doc.designation_check(Some("81346-2009")).issues.is_empty());
 
     // Werte aus dem Schema übernehmen (nur ein Vorschlag, gespeichert wird nichts)
-    let before_ver = w.std_get().standard.version;
-    let learned = w.doc.std_learn(w.std_get().standard).unwrap();
+    let before_ver = w.doc.std_get().standard.version;
+    let learned = w.doc.std_learn(w.doc.std_get().standard).unwrap();
     assert!(learned.wire_width >= 1.0);
-    assert_eq!(w.std_get().standard.version, before_ver);
+    assert_eq!(w.doc.std_get().standard.version, before_ver);
 
     // bei offenem KI-Vorschlag wird nicht korrigiert
-    let mut edit = w.std_get();
+    let mut edit = w.doc.std_get();
     edit.standard.check_tags = false;
     edit.standard.check_wires = true;
     w.std_save(edit.standard, "wieder Leitungen").unwrap();

@@ -35,7 +35,7 @@ fn all_bytes(w: &mut Workspace) -> Vec<Vec<u8>> {
 }
 
 fn overview(w: &mut Workspace) -> CabinetOverview {
-    w.cabinet_overview()
+    w.doc.cabinet_overview()
 }
 
 /// Devices of all rails as tags, rail by rail.
