@@ -1,0 +1,109 @@
+//! The company standard as data: text kinds, rule switches and target values.
+
+use kxewf::session::designation::Profile;
+use kxmodel::Sheet;
+use serde::{Deserialize, Serialize};
+
+/// Text kinds of the devices the standard knows: (object kind, display name).
+pub const TEXT_KINDS: [(&str, &str); 7] =
+    [("sKen", "Kennzeichen (BMK)"), ("sTyp", "Typ"), ("sBez", "Bezeichnung"), ("sTx1", "Text 1 / AKS"), ("sOrt", "Ort"), ("sLge", "Lage / Verweis"), ("sAns", "Anschlüsse")];
+
+pub fn text_kind_name(kind: &str) -> &'static str {
+    TEXT_KINDS.iter().find(|k| k.0 == kind).map(|k| k.1).unwrap_or("Text")
+}
+
+/// Target values of a text kind. `None` = any.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TextStyle {
+    pub kind: String,
+    pub size: Option<f64>,
+    pub font: Option<String>,
+    pub bold: Option<bool>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct LogEntry {
+    pub version: u32,
+    pub date: String,
+    pub note: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Standard {
+    pub version: u32,
+    pub name: String,
+    pub check_texts: bool,
+    pub texts: Vec<TextStyle>,
+    pub check_wires: bool,
+    /// line width of the wires in pt (≥ 1, otherwise EWF does not count the line as a wire)
+    pub wire_width: f64,
+    pub check_grid: bool,
+    /// grid of the device pins in pt
+    pub grid: f64,
+    pub check_terminals: bool,
+    /// largest offset that still counts as "beside the line" (larger = a row of its own on purpose)
+    pub terminal_tolerance: f64,
+    /// field feeders: multi-core cables at a fixed distance below the terminal line, field devices below
+    pub check_bands: bool,
+    pub bands: crate::wiring::feeder::Bands,
+    pub check_tags: bool,
+    /// code letter profile (`Profile::id`)
+    pub tag_profile: String,
+    /// symbol style: swap old symbols for company symbols (only with the same pins)
+    pub check_symbols: bool,
+    pub symbol_map: Vec<crate::symbols::style::StyleMap>,
+    /// role → symbol id where the company standard differs from the default ([`crate::symbols::roles`])
+    pub symbol_roles: std::collections::BTreeMap<String, String>,
+    /// folder template for new projects (tab Blätter › Ordner)
+    pub folders: Vec<String>,
+    pub log: Vec<LogEntry>,
+    /// page layout (height per device kind) for projects that have no circuit pages yet; read from a good schematic
+    /// ([`super::learn`]). `None`: default.
+    pub layout: Option<crate::standard::sheet_layout::Aufbau>,
+}
+
+impl Default for Standard {
+    fn default() -> Self {
+        Standard {
+            version: 0,
+            name: "Firmenstandard".into(),
+            check_texts: true,
+            texts: TEXT_KINDS.iter().map(|(k, _)| TextStyle { kind: k.to_string(), ..Default::default() }).collect(),
+            check_wires: true,
+            wire_width: 1.0,
+            check_grid: true,
+            grid: 10.0,
+            check_terminals: true,
+            terminal_tolerance: 20.0,
+            check_bands: true,
+            bands: Default::default(),
+            check_tags: false,
+            tag_profile: Profile::Din40719.id().into(),
+            check_symbols: true,
+            symbol_map: Vec::new(),
+            symbol_roles: Default::default(),
+            folders: crate::project::folders::DEFAULT_TREE.iter().map(|s| s.to_string()).collect(),
+            log: Vec::new(),
+            layout: None,
+        }
+    }
+}
+
+impl Standard {
+    pub fn text(&self, kind: &str) -> Option<&TextStyle> {
+        self.texts.iter().find(|t| t.kind == kind)
+    }
+
+    pub fn profile(&self) -> Profile {
+        Profile::from_id(&self.tag_profile)
+    }
+}
+
+/// Device texts of the page in drawing order, with their text kind as the standard names it (`sKen` …).
+pub(super) fn texts_by_kind(m: &Sheet) -> Vec<(&kxmodel::DevText, String)> {
+    let mut v: Vec<(&kxmodel::DevText, String)> = m.dev_texts().map(|t| (t, kxewf::model::field_kind(&t.field))).collect();
+    v.sort_by_key(|t| t.0.id);
+    v
+}
