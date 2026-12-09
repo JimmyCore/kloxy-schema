@@ -4,33 +4,21 @@
 // saving goes through `sym.edit` / `sym.save` (`draw`, `field_boxes`). Coordinates as in the symbol: pt, origin = insertion
 // point, y up. The decisions (hits, moves, shapes, keys) are in `canvas/canvasLogic.ts`.
 
-import { ArrowClockwise, ArrowUUpLeft, ArrowUUpRight, ArrowsOutSimple, Circle, CircleHalf, Cursor, DotOutline, Egg, FlipHorizontal, LineSegment, Polygon, Rectangle, TextT, Textbox, Trash } from "@phosphor-icons/react";
-import { useEffect, useRef, useState, type ComponentType, type ReactNode, type KeyboardEvent as RKeyEvent, type PointerEvent as RPointerEvent } from "react";
+import { useEffect, useRef, useState, type ReactNode, type KeyboardEvent as RKeyEvent, type PointerEvent as RPointerEvent } from "react";
 import type { DrawField, DrawShape, Pin } from "../catalog/ipc";
 import type { Doc, Sel, SymbolDocModel } from "./canvas/doc";
-import { anchorOfSel, escapeCancels, fitView, hitAny, hitHandle, keyAction, mapShapeAt, moveSel, panView, patchFieldAt, patchPinAt, penPatch, polyClick, polyPreview, polyShape, removeSel, retext, setClosed, setShapeNum, snapMove, snapPoint, spanShape, textShape, turnDoc, withNewField, withNewPin, withPen, worldPoint, zoomView, type Span, type Tool } from "./canvas/canvasLogic";
-import { boundsOf, drawField, drawGrid, drawHandles, drawPin, drawShape, readColors, sx, sy, type View } from "./canvas/draw";
-import { baseShape, dragHandle, fmt, type P, type Turn } from "./canvas/geom";
+import { anchorOfSel, escapeCancels, fitView, hitAny, hitHandle, keyAction, mapShapeAt, moveSel, panView, patchFieldAt, patchPinAt, penPatch, polyClick, polyShape, removeSel, retext, setClosed, setShapeNum, snapMove, snapPoint, spanShape, textShape, turnDoc, withNewField, withNewPin, withPen, worldPoint, zoomView, type Span, type Tool } from "./canvas/canvasLogic";
+import { boundsOf, type View } from "./canvas/draw";
+import { dragHandle, fmt, type P, type Turn } from "./canvas/geom";
+import { paintSymbol } from "./canvas/paintSymbol";
 import { SymbolProps } from "./canvas/Props";
+import { TextEntry } from "./canvas/TextEntry";
+import { SymbolToolbar } from "./canvas/Toolbar";
 
 export { useSymbolDoc } from "./canvas/doc";
 export type { SymbolDocModel } from "./canvas/doc";
 
 export type { Tool };
-
-type Icon = ComponentType<{ size?: number; weight?: "regular" | "bold" }>;
-const TOOLS: [Tool, Icon, string][] = [
-  ["select", Cursor, "Wählen und verschieben (Esc)"],
-  ["line", LineSegment, "Linie aufziehen"],
-  ["rect", Rectangle, "Rechteck aufziehen"],
-  ["oval", Egg, "Oval aufziehen"],
-  ["circle", Circle, "Kreis: vom Mittelpunkt aus aufziehen"],
-  ["arc", CircleHalf, "Bogen: vom Mittelpunkt aus aufziehen; Anfang und Winkel rechts ändern"],
-  ["poly", Polygon, "Vieleck: Punkte klicken; Klick auf den ersten Punkt schliesst, Doppelklick oder Enter beendet offen"],
-  ["text", TextT, "Text setzen: klicken, tippen, Enter"],
-  ["field", Textbox, "Textfeld setzen (Kennzeichen, Typ …): Art wählen, klicken"],
-  ["pin", DotOutline, "Anschlusspunkt setzen: klicken"],
-];
 
 type Drag =
   | { k: "pan"; x: number; y: number; ox: number; oy: number }
@@ -88,44 +76,7 @@ export function SymbolCanvas({ model, height, fieldKinds, aside }: { model: Symb
   useEffect(() => {
     const c = cv.current;
     if (!c || size[0] < 10) return;
-    const dpr = window.devicePixelRatio || 1;
-    c.width = Math.round(size[0] * dpr);
-    c.height = Math.round(size[1] * dpr);
-    const ctx = c.getContext("2d");
-    if (!ctx) return;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const col = readColors();
-    ctx.fillStyle = col.paper;
-    ctx.fillRect(0, 0, size[0], size[1]);
-    drawGrid(ctx, view, size[0], size[1], col);
-    fields.forEach((f, i) => drawField(ctx, view, f, col, sel?.t === "field" && sel.i === i));
-    ctx.textAlign = "left";
-    ctx.fillStyle = col.muted;
-    ctx.strokeStyle = col.muted;
-    ctx.lineWidth = 1;
-    for (const p of ports) {
-      const x = sx(view, p[0]);
-      const y = sy(view, p[1]);
-      ctx.beginPath();
-      ctx.moveTo(x, y - 4);
-      ctx.lineTo(x + 4, y);
-      ctx.lineTo(x, y + 4);
-      ctx.lineTo(x - 4, y);
-      ctx.closePath();
-      ctx.stroke();
-    }
-    doc.shapes.forEach((s, i) => drawShape(ctx, view, s, sel?.t === "shape" && sel.i === i ? col.select : col.ink));
-    doc.pins.forEach((p, i) => drawPin(ctx, view, p, sel?.t === "pin" && sel.i === i ? col.select : col.accent, sel?.t === "pin" && sel.i === i));
-    if (sel?.t === "shape" && doc.shapes[sel.i]) drawHandles(ctx, view, doc.shapes[sel.i], col);
-    if (preview) {
-      const s = spanShape(preview.tool, preview.a, preview.b);
-      if (s) drawShape(ctx, view, withPen(s, pen), col.select);
-    }
-    if (poly) {
-      drawShape(ctx, view, polyPreview(poly.pts, poly.at, pen), col.select);
-      // first point: a click here closes the polygon
-      if (poly.pts.length >= 3) drawHandles(ctx, view, { ...baseShape("poly", []), pts: [poly.pts[0]] }, col);
-    }
+    paintSymbol(c, { doc, sel, view, size, ports, preview, poly, pen });
   }, [doc, sel, view, size, preview, poly, pen, fields, ports]);
 
   // ------------------------------------------------------------ Pointer
@@ -326,40 +277,27 @@ export function SymbolCanvas({ model, height, fieldKinds, aside }: { model: Symb
   return (
     <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) 232px", gridTemplateRows: "auto minmax(0,1fr)", height, margin: "0 0 -8px" }}>
       {/* toolbar */}
-      <div style={{ gridColumn: "1 / span 2", display: "flex", gap: 6, alignItems: "center", padding: "0 var(--form-pad) 8px", whiteSpace: "nowrap" }}>
-        <div className="sg-seg" role="tablist" aria-label="Werkzeug">
-          {TOOLS.map(([k, I, t]) => (
-            <button
-              key={k}
-              type="button"
-              role="tab"
-              aria-selected={tool === k}
-              aria-label={t.split(":")[0]}
-              title={t}
-              className={`sg-btn sg-btn--icon ${tool === k ? "sg-btn--primary" : "sg-btn--secondary"}`}
-              onClick={() => {
-                setPoly(null);
-                setTool(k);
-              }}
-            >
-              <I size={16} />
-            </button>
-          ))}
-        </div>
-        {tool === "field" && (
-          <select className="sg-input" style={{ width: 130, flex: "none" }} value={fieldKind} aria-label="Art des Textfelds" onChange={(e) => setFieldKind(e.target.value)}>
-            {fieldKinds.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-          </select>
-        )}
-        <button type="button" className="sg-btn sg-btn--icon" title="Spiegeln: die gewählte Form, sonst alles am Einfügepunkt" aria-label="Spiegeln" onClick={() => turn("mirror")}><FlipHorizontal size={16} /></button>
-        <button type="button" className="sg-btn sg-btn--icon" title="Um 90° drehen: die gewählte Form, sonst alles um den Einfügepunkt" aria-label="Drehen" onClick={() => turn("rotate")}><ArrowClockwise size={16} /></button>
-        <button type="button" className="sg-btn sg-btn--icon" title="Rückgängig (Strg+Z)" aria-label="Rückgängig" disabled={!model.canUndo} onClick={model.undo}><ArrowUUpLeft size={16} /></button>
-        <button type="button" className="sg-btn sg-btn--icon" title="Wiederholen (Strg+Y)" aria-label="Wiederholen" disabled={!model.canRedo} onClick={model.redo}><ArrowUUpRight size={16} /></button>
-        <button type="button" className="sg-btn sg-btn--icon" title="Auswahl löschen (Entf)" aria-label="Auswahl löschen" disabled={!sel} onClick={remove}><Trash size={16} /></button>
-        <button type="button" className="sg-btn sg-btn--icon" title="Zeichnung einpassen" aria-label="Zeichnung einpassen" onClick={fit}><ArrowsOutSimple size={16} /></button>
-        <label className="sg-cb" title="Punkte rasten auf dem 2,5-pt-Raster ein"><input type="checkbox" checked={snap} onChange={(e) => setSnap(e.target.checked)} />Raster</label>
-        <span ref={coord} className="sg-muted sg-mono" style={{ marginLeft: "auto", minWidth: 84, textAlign: "right" }} aria-label="Zeigerlage" />
-      </div>
+      <SymbolToolbar
+        tool={tool}
+        onTool={(k) => {
+          setPoly(null);
+          setTool(k);
+        }}
+        fieldKind={fieldKind}
+        setFieldKind={setFieldKind}
+        fieldKinds={fieldKinds}
+        turn={turn}
+        canUndo={model.canUndo}
+        canRedo={model.canRedo}
+        undo={model.undo}
+        redo={model.redo}
+        hasSel={!!sel}
+        remove={remove}
+        fit={fit}
+        snap={snap}
+        setSnap={setSnap}
+        coord={coord}
+      />
 
       {/* surface */}
       <div
@@ -373,26 +311,20 @@ export function SymbolCanvas({ model, height, fieldKinds, aside }: { model: Symb
       >
         <canvas ref={cv} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", touchAction: "none" }} onMouseDown={(e) => e.preventDefault()} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onContextMenu={(e) => e.preventDefault()} />
         {textAt && (
-          <input
-            className="sg-input"
-            autoFocus
+          <TextEntry
+            at={textAt}
+            view={view}
+            size={size}
             value={textVal}
-            placeholder="Text, dann Enter"
-            aria-label="Neuer Text"
-            style={{ position: "absolute", left: Math.max(4, Math.min(size[0] - 180, sx(view, textAt[0]))), top: Math.max(4, Math.min(size[1] - 30, sy(view, textAt[1]) - 12)), width: 170 }}
-            onChange={(e) => {
-              setTextVal(e.target.value);
-              if (textRef.current) textRef.current.val = e.target.value;
+            onChange={(v) => {
+              setTextVal(v);
+              if (textRef.current) textRef.current.val = v;
             }}
-            onKeyDown={(e) => {
-              e.stopPropagation();
-              if (e.key === "Enter") commitText();
-              if (e.key === "Escape") {
-                textRef.current = null;
-                setTextAt(null);
-              }
+            onCommit={commitText}
+            onCancel={() => {
+              textRef.current = null;
+              setTextAt(null);
             }}
-            onBlur={commitText}
           />
         )}
         {doc.shapes.length === 0 && doc.pins.length === 0 && doc.fields.length === 0 && !textAt && !poly && (
