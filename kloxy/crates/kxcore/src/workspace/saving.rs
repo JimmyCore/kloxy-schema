@@ -1,0 +1,89 @@
+//! Saving and saving as (with plant model, locks and project agents).
+
+use super::Workspace;
+use std::path::{Path, PathBuf};
+
+impl Workspace {
+    /// Saves. Returns the path of the backup copy of the original if one was made.
+    pub fn save(&mut self) -> Result<Option<PathBuf>, String> {
+        let Some(s) = self.session.as_mut() else { return Err("Kein Schema geöffnet".into()) };
+        let r = s.save().map_err(|e| e.to_string())?;
+        // PLC data names symbols by their number: follow up after renumbering
+        crate::plant::plcdraw::follow_renumbering(self);
+        self.gen += 1;
+        Ok(r)
+    }
+
+    /// Save as: copy of the schematic with plant model and locks at `target` (an `.ewf` folder, must not
+    /// exist); afterwards the copy is the open schematic, the original stays unchanged.
+    pub fn save_as(&mut self, target: &Path) -> Result<PathBuf, String> {
+        let mut target = target.to_path_buf();
+        if self.session.as_ref().map(|s| matches!(s.container, kxewf::session::Container::Project(_))).unwrap_or(false) && target.extension().map(|e| !e.eq_ignore_ascii_case("ewf")).unwrap_or(true) {
+            let mut n = target.as_os_str().to_owned();
+            n.push(".ewf");
+            target = PathBuf::from(n);
+        }
+        let old = self.session.as_ref().and_then(kxsdk::project::sidecar::schema_path).ok_or("Kein Schema geöffnet")?;
+        let s = self.session.as_mut().expect("Schema offen: schema_path weiter oben gelesen");
+        s.save_as(&target).map_err(|e| e.to_string())?;
+        crate::plant::plcdraw::follow_renumbering(self);
+        // From here the copy is the open schematic: path, plant model and locks point to it first (what is in memory
+        // rules); errors with the side data become a warning, not a failure.
+        let old_key = self.path.as_ref().map(|p| p.to_string_lossy().to_string());
+        self.path = Some(target.clone());
+        self.lock_cache.replace(None);
+        let mut warn: Vec<String> = Vec::new();
+        // project agents (and their sessions) move with the schematic
+        if let Some(old_key) = old_key {
+            if let Err(e) = self.agents_follow_project(&old_key, &target.to_string_lossy()) {
+                warn.push(e);
+            }
+        }
+        // `<Name>.schemagpt.json` and `<Name>.schemagpt/` are shared by `.ewd` and `.ewf` of the same name: if the target already has
+        // the other kind, its files stay untouched
+        let shared = {
+            let other = match target.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).as_deref() {
+                Some("ewf") => Some("ewd"),
+                Some("ewd") => Some("ewf"),
+                _ => None,
+            };
+            other.map(|o| target.with_extension(o).exists()).unwrap_or(false)
+        };
+        let (so, sn) = (kxsdk::project::sidecar::sidecar_path(&old), kxsdk::project::sidecar::sidecar_path(&target));
+        let (od, nd) = (kxsdk::editing::locks::locks_path(&old).parent().map(|p| p.to_path_buf()), kxsdk::editing::locks::locks_path(&target).parent().map(|p| p.to_path_buf()));
+        if shared {
+            warn.push("Neben dem Ziel liegt ein gleichnamiges Schema der anderen Art (.ewd/.ewf): dessen Projektdatei und Sperren bleiben unverändert, die Kopie hat keine eigenen.".to_string());
+        } else {
+            let _ = std::fs::remove_file(&sn);
+            if so.is_file() {
+                if let Err(e) = std::fs::copy(&so, &sn) {
+                    warn.push(format!("Anlagenmodell konnte nicht kopiert werden: {e}"));
+                }
+            }
+            // the folder `<Name>.schemagpt/` (locks, project folders, …) belongs to it; leftovers at the target disappear
+            if let (Some(od), Some(nd)) = (od, nd) {
+                let _ = std::fs::remove_dir_all(&nd);
+                if od.is_dir() {
+                    if let Err(e) = kxewf::session::copy_dir(&od, &nd) {
+                        warn.push(format!("Zusatzdaten konnten nicht kopiert werden: {e}"));
+                    }
+                }
+            }
+            // write plant model and locks from memory too (in case copying failed)
+            if self.kp.is_some() {
+                if let Err(e) = crate::docs::projdata::sidecar_save(self) {
+                    warn.push(e);
+                }
+            }
+            if let Err(e) = self.save_locks() {
+                warn.push(format!("Sperren konnten nicht gespeichert werden: {e}"));
+            }
+        }
+        crate::plant::structure::recent_add(&target);
+        self.touch_all();
+        if !warn.is_empty() {
+            self.message = format!("Gespeichert, aber: {}", warn.join(" "));
+        }
+        Ok(target)
+    }
+}
