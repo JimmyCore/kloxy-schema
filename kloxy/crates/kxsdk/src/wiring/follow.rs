@@ -8,7 +8,6 @@
 use crate::geom::{same, P};
 use crate::wiring::linemode::{route, route_clear, Keep, LineMode};
 use kxewf::session::Session;
-use kxmodel::edit::{Edit, Wires};
 use kxmodel::{ElementId, Sheet};
 use std::cell::RefCell;
 use std::collections::HashSet;
@@ -204,21 +203,8 @@ impl kxmodel::edit::Router for Routing {
 }
 
 /// Moves `ids` on `page` by `d`; the wires attached to them follow around the other nets. Mouse, menu and AI move
-/// this way. With dots the move is the operation of the model (the store's router is this one unless it has another);
-/// without, the wires are laid but no junction dots are set.
+/// this way; `grid` is the grid the user works in, which may differ from the sheet's.
 pub fn move_following(s: &mut Session, page: i64, ids: &[ElementId], d: P, grid: f64, auto_dots: bool) {
-    if auto_dots {
-        let own = s.router.is_none();
-        if own {
-            s.router = Some(std::sync::Arc::new(Routing));
-        }
-        let moved = crate::ops::apply(s, page, |sheet| Edit::Move { sheet, ids: ids.to_vec(), by: d, wires: Wires::Follow });
-        if own {
-            s.router = None;
-        }
-        let _ = moved;
-        return;
-    }
     let router = FollowRouter::of_session(s, page, ids, d, grid);
     s.move_with_wires(page, ids, d, &|a, c, axis| router.route(a, c, axis), auto_dots);
 }

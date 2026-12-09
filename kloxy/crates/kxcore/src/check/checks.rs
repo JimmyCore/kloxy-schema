@@ -198,13 +198,19 @@ impl Workspace {
                 XrefFix::Link { page, sym, ken } => crate::plant::principle_marks::link_at(self, page, sym, Some(ken)),
                 XrefFix::SetText { page, obj, text } => {
                     self.doc.checkpoint();
-                    self.doc.session.as_mut().expect("Schema offen").set_object_text(page, obj, &text);
+                    if let Err(e) = kxsdk::ops::set_text(self.doc.session.as_mut().expect("Schema offen"), page, obj, &text) {
+                        self.doc.drop_checkpoint();
+                        return out(self, false, e.to_string(), vec![]);
+                    }
                     self.doc.touch(page);
                     out(self, true, "Verweis zurückgesetzt.", vec![page])
                 }
                 XrefFix::Delete { page, obj } => {
                     self.doc.checkpoint();
-                    self.doc.session.as_mut().expect("Schema offen").delete_objects(page, &[obj]);
+                    if let Err(e) = kxsdk::ops::delete(self.doc.session.as_mut().expect("Schema offen"), page, &[obj]) {
+                        self.doc.drop_checkpoint();
+                        return out(self, false, e.to_string(), vec![]);
+                    }
                     self.doc.touch(page);
                     out(self, true, "Verweistext gelöscht.", vec![page])
                 }

@@ -50,7 +50,7 @@ const SLOT_PATHS: [&str; 15] = [
 ];
 
 /// Most direct calls of the session's drawing paths in the domain logic (without tests and probes).
-const DIRECT_WRITES: usize = 57;
+const DIRECT_WRITES: usize = 40;
 
 /// The session's drawing paths that an operation (`kxmodel::edit::Edit`) replaces.
 const WRITE_PATHS: [&str; 11] =

@@ -195,7 +195,10 @@ fn assign(w: &mut Workspace, args: &[(String, String)]) -> CommandOut {
         let at = w.doc.session.as_ref().and_then(|s| s.model(page)).and_then(|m| w.sel_ids().into_iter().find(|i| m.field_of(*i) == Some(&kxmodel::Field::Text(1))));
         let Some(idx) = at else { return out(w, false, "Dieses Symbol hat kein Textfeld für die AKS (Text 1).", vec![]) };
         w.doc.checkpoint();
-        w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").set_object_text(page, idx, &aks);
+        if let Err(e) = kxsdk::ops::set_text(w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl"), page, idx, &aks) {
+            w.doc.drop_checkpoint();
+            return out(w, false, e.to_string(), vec![]);
+        }
         w.doc.touch(page);
         return out(w, true, format!("AKS {aks} eingetragen."), vec![page]);
     }

@@ -9,6 +9,7 @@ use kxewf::project::Project;
 use kxewf::session::listrows::{terminal_entries, terminal_placement};
 use kxewf::session::tables::TableSpec;
 use kxewf::session::Session;
+use kxmodel::edit::{Edit, Store};
 use kxmodel::{Class, Devices, ElementId, Field, ListOf, PlacementId, Role};
 use kxsdk::project::sidecar::KProject;
 use serde::{Deserialize, Serialize};
@@ -569,6 +570,7 @@ pub fn plan_set(s: &Session, field: ListField, syms: &[PlacementId], value: &str
 /// Sets the value as the properties on the sheet would, then the list sheets follow. Returns the message.
 pub fn apply_set(s: &mut Session, plan: &SetPlan, value: &str, src: &ArtPaths) -> String {
     let value = value.trim();
+    let mut failed = 0usize;
     for (id, page, first, target) in &plan.todo {
         match (plan.field, target) {
             // the type as in the field „Artikel“ of the properties (also without a visible type field)
@@ -576,8 +578,14 @@ pub fn apply_set(s: &mut Session, plan: &SetPlan, value: &str, src: &ArtPaths) -
                 apply_type(s, *page, *id, *first, value, src);
             }
             // description and terminal number as a text on the sheet (the terminal number goes into the project data)
-            (_, Some(obj)) => {
-                s.set_object_text(*page, *obj, value);
+            (field, Some(obj)) => {
+                let set = s.sheet_id(*page).map(|sheet| match field {
+                    ListField::Klemme => Edit::SetPinName { sheet, pin: *obj, name: value.to_string() },
+                    _ => Edit::SetDeviceText { sheet, device: *obj, field: Field::Desc, text: value.to_string() },
+                });
+                if set.is_none_or(|e| s.apply(&e).is_err()) {
+                    failed += 1;
+                }
             }
             // the symbol has no field „Bezeichnung“: add one below the tag
             (ListField::Bezeichnung, None) if !value.is_empty() => {
@@ -588,7 +596,8 @@ pub fn apply_set(s: &mut Session, plan: &SetPlan, value: &str, src: &ArtPaths) -
     }
     let _ = s.refresh_lists();
     let skipped = if plan.missing > 0 { format!(" {} ohne dieses Feld übersprungen.", plan.missing) } else { String::new() };
-    format!("{} bei {} Geräten auf „{value}“ gesetzt.{skipped}", plan.field.label(), plan.todo.len())
+    let failed = if failed > 0 { format!(" {failed} liessen sich nicht setzen.") } else { String::new() };
+    format!("{} bei {} Geräten auf „{value}“ gesetzt.{skipped}{failed}", plan.field.label(), plan.todo.len())
 }
 
 /// First page of a project with a list object of the family: sheet number and title.

@@ -221,6 +221,13 @@ impl std::fmt::Display for EditError {
 
 impl std::error::Error for EditError {}
 
+/// The German sentence, for callers that report errors as text.
+impl From<EditError> for String {
+    fn from(e: EditError) -> String {
+        e.to_string()
+    }
+}
+
 /// The way of a wire that follows a move, from its fixed end `a` to the new place `c` of its moved end; `axis`: the wire
 /// was axis-parallel and should stay so.
 pub type FollowFn<'a> = Box<dyn Fn(P, P, bool) -> Vec<P> + 'a>;

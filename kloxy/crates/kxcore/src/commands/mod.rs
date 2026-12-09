@@ -178,7 +178,7 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
         },
         "tool.place.article" => match arg.map(|a| w.start_place_article(a, &crate::articles::ArtSources::default())) {
             Some(Ok(m)) => {
-                let ghost = w.tool.place_symbol();
+                let ghost = w.tool.ghost_symbol();
                 let mut r = done(w, m, vec![]);
                 r.ghost = ghost;
                 r
@@ -342,7 +342,10 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
             }
             let sel = w.sel_ids();
             w.doc.checkpoint();
-            w.doc.session.as_mut().expect("schematic open: exec_arg checks is_open before every command").delete_objects(page, &sel);
+            if let Err(e) = kxsdk::ops::delete(w.doc.session.as_mut().expect("schematic open: exec_arg checks is_open before every command"), page, &sel) {
+                w.doc.drop_checkpoint();
+                return failed(w, e.to_string());
+            }
             w.view.clear_selection();
             w.doc.touch(page);
             done(w, format!("{} Objekte gelöscht.", sel.len()), vec![page])

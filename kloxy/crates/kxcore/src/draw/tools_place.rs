@@ -6,6 +6,7 @@ use crate::draw::tools::*;
 use crate::workspace::Workspace;
 use kxewf::draw::P;
 use kxewf::session::default_line_style;
+use kxmodel::edit::Edit;
 use kxsdk::wiring::linemode::LineMode;
 
 /// Lage eines Feldabgangs (siehe `Workspace::feeder_layout`).
@@ -198,7 +199,7 @@ impl Workspace {
             "move" => out.snap = Some(c),
             "down" => {
                 self.doc.checkpoint();
-                if self.doc.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug").add_point(ev.page, c).is_some() {
+                if kxsdk::ops::apply(self.doc.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug"), ev.page, |sheet| Edit::AddJunction { sheet, at: c }).is_ok() {
                     self.doc.touch(ev.page);
                     out.committed = Some(self.doc.gen);
                 } else {
@@ -246,8 +247,8 @@ impl Workspace {
             return Err("Kein Schema geöffnet.".into());
         }
         self.doc.checkpoint();
-        let r = self.doc.session.as_mut().expect("Schema offen: oben geprüft").add_text(page, at, text.trim_end(), size);
-        if r.is_none() {
+        let r = kxsdk::ops::apply(self.doc.session.as_mut().expect("Schema offen: oben geprüft"), page, |sheet| Edit::AddText { sheet, at, text: text.trim_end().to_string(), size });
+        if r.is_err() {
             self.doc.drop_checkpoint();
             return Err("Text einfügen nicht möglich.".into());
         }
@@ -297,7 +298,10 @@ impl Workspace {
             return Err("Der Text ist unverändert.".into());
         }
         self.doc.checkpoint();
-        self.doc.session.as_mut().expect("Schema offen: weiter oben in dieser Funktion geprüft").set_object_text(page, idx, text.trim_end());
+        if let Err(e) = kxsdk::ops::set_text(self.doc.session.as_mut().expect("Schema offen: weiter oben in dieser Funktion geprüft"), page, idx, text.trim_end()) {
+            self.doc.drop_checkpoint();
+            return Err(e.to_string());
+        }
         self.select_ids(page, vec![idx]);
         self.doc.touch(page);
         Ok(page)
@@ -323,7 +327,7 @@ impl Workspace {
         self.doc.checkpoint();
         let style = self.tool.line_style.clone().unwrap_or_else(default_line_style);
         if crate::base::settings::auto_dots() {
-            self.doc.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug").add_wire(page, a, end, &style);
+            kxsdk::ops::add_wire(self.doc.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug"), page, a, end, Some(&style));
         } else {
             self.doc.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug").add_line(page, a, end, &style);
         }
