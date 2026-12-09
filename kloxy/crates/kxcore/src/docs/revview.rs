@@ -96,16 +96,7 @@ impl Workspace {
         let s = self.session.as_mut().ok_or("Kein Schema geöffnet.")?;
         s.ensure_loaded(page).map_err(|e| format!("Blatt {page}: {e}"))?;
         let s = self.session.as_ref().expect("schema open: checked above");
-        let doc = s.doc(page).ok_or("Blatt nicht gefunden.")?;
-        let lists = s.model(page).is_some_and(|m| !m.tables.is_empty());
-        let svg = match s.project() {
-            Some(p) if lists => {
-                let arts = kxdocs::articles::articles_data(&crate::docs::articles::default_paths());
-                let lookup = |id: &str| s.symbol_lookup.as_ref().and_then(|f| f(id));
-                kxewf::svg::to_svg_with(doc, &s.logos(), &kxewf::lists::ProjectLists::new(p, &arts).with_symbols(&lookup))
-            }
-            _ => kxewf::svg::to_svg(doc, &s.logos()),
-        };
+        let svg = kxrender::output::svg(s, page, || kxdocs::articles::articles_data(&crate::docs::articles::default_paths()))?;
         std::fs::write(path, svg).map_err(|e| format!("{}: {e}", path.display()))
     }
 }

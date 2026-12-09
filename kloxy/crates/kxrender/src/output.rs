@@ -1,7 +1,8 @@
-//! Output of pages: PDF with clickable references and web links, DXF for other CAD programs, file names and opening
+//! Output of pages: PDF with clickable references and web links, DXF for other CAD programs, SVG, file names and opening
 //! a file with the system's program.
 
 use kxewf::draw::Item;
+use kxewf::library::Article;
 use kxewf::pdf::{to_pdf_linked, PdfLink, PdfPage};
 use kxewf::session::Session;
 use kxmodel::PlacementId;
@@ -57,6 +58,21 @@ pub fn pdf(s: &mut Session, pages: &[(i64, Arc<Vec<Item>>)], symbols: &SymbolLin
 pub fn dxf(s: &Session, page: i64, items: &[Item]) -> Result<Vec<u8>, String> {
     let h = s.doc(page).map(|d| d.header()).ok_or("Blatt nicht gefunden.")?;
     Ok(kxewf::dxf::to_dxf(h.paper[2], h.paper[3], items))
+}
+
+/// Page `page` as SVG; list pages with their content (article data from `articles`, only called for them), cabinet
+/// and terminal views included.
+pub fn svg(s: &Session, page: i64, articles: impl FnOnce() -> Arc<Vec<Article>>) -> Result<String, String> {
+    let doc = s.doc(page).ok_or("Blatt nicht gefunden.")?;
+    let lists = s.model(page).is_some_and(|m| !m.tables.is_empty());
+    Ok(match s.project() {
+        Some(p) if lists => {
+            let arts = articles();
+            let lookup = |id: &str| s.symbol_lookup.as_ref().and_then(|f| f(id));
+            kxewf::svg::to_svg_with(doc, &s.logos(), &kxewf::lists::ProjectLists::new(p, &arts).with_symbols(&lookup))
+        }
+        _ => kxewf::svg::to_svg(doc, &s.logos()),
+    })
 }
 
 /// Opens a file with the system's program for it.

@@ -1,7 +1,7 @@
 //! Output of pages as PDF and DXF.
 
 use kxewf::session::Session;
-use kxrender::output::{dxf, output_name, pdf, SymbolLinks};
+use kxrender::output::{dxf, output_name, pdf, svg, SymbolLinks};
 use kxrender::picture::page_items;
 use std::sync::Arc;
 
@@ -26,4 +26,7 @@ fn loaded_pages_become_a_pdf_and_a_dxf() {
     let d = dxf(&s, nums[0], &pages[0].1).unwrap();
     assert!(String::from_utf8_lossy(&d).contains("SECTION"));
     assert!(pdf(&mut s, &[], &SymbolLinks::new()).is_err(), "no pages, no PDF");
+    let text = svg(&s, nums[0], || Arc::new(Vec::new())).unwrap();
+    assert!(text.contains("<svg"));
+    assert!(svg(&s, -1, || Arc::new(Vec::new())).is_err(), "no such page");
 }
