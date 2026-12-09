@@ -10,6 +10,7 @@ import { ICONS } from "../shell/icons";
 import { closePanel } from "../shell/panels/index";
 import { Btn, Note, Section, useAction, Win } from "../project/projectUi";
 import { Check, Seg, Toolbar, cell, toNum } from "../shell/form";
+import { columnLetter, columnMap, emptyCatalogText, exportMessage, firstTypeId, headerFromInput, importDoneMessage, importHint, importTotal, importWaitText, isImportable, listError, money, noProductsText, numText, paramLabel, productHint, productProblem, productTitle, productToSave, sampleValue, savedMessage, toggleSkip, typeCodes, withData } from "./catalogLogic";
 
 Object.assign(ICONS, { "cat.edit": Database });
 
@@ -17,11 +18,6 @@ const SIGNALS = ["0–10 V", "4–20 mA", "Pt1000", "Ni1000", "NTC", "Kontakt", 
 const STATUSES: Status[] = ["draft", "released", "deprecated"];
 const W = 900;
 const H = 420;
-
-const numText = (n: number | null | undefined) => (n === null || n === undefined ? "" : String(n).replace(".", ","));
-const money = (n: number | null) => (n === null ? "" : n.toLocaleString("de-CH", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
-const base = (p: string) => p.split(/[\\/]/).pop() ?? p;
-
 
 // ================================================================== Katalog pflegen
 
@@ -50,7 +46,7 @@ export function CatalogEditPanel() {
     setNote(message);
     void load();
   };
-  const firstType = (data?.types ?? []).find((t) => t.status !== "deprecated")?.id ?? data?.types[0]?.id ?? "";
+  const firstType = firstTypeId(data?.types);
   const newProduct = () => {
     setErr("");
     setEdit(emptyProduct(typeId || firstType));
@@ -61,7 +57,7 @@ export function CatalogEditPanel() {
       const f = await save({ title: "Katalog als CSV speichern", defaultPath: "Katalog.csv", filters: [{ name: "CSV (Excel)", extensions: ["csv"] }] });
       if (!f) return;
       const n = await cat.export(f, q, typeId || null, old);
-      setNote(`${n} Produkte nach ${f} geschrieben.`);
+      setNote(exportMessage(n, f));
     });
   const setTypeStatus = (t: CatType, status: Status) =>
     run(async () => {
@@ -80,7 +76,7 @@ export function CatalogEditPanel() {
       width={W}
       height={H}
       hint={note || undefined}
-      error={err || (data && data.problems.length ? `${data.problems.length} Datei(en) nicht lesbar: ${data.problems.slice(0, 3).join("; ")}` : "")}
+      error={err || listError(data)}
       onClose={closePanel}
       footer={
         <>
@@ -102,7 +98,7 @@ export function CatalogEditPanel() {
         <Seg value={tab} onChange={setTab} items={[["produkte", `Produkte ${products.length}`], ["typen", `Typen ${data?.types.length ?? 0}`]]} />
       </Toolbar>
       {data && data.types.length === 0 && data.total_products === 0 && (
-        <Note>{data.exists ? "Der Katalog ist leer." : "Es gibt noch keinen Katalog."}</Note>
+        <Note>{emptyCatalogText(data.exists)}</Note>
       )}
       {tab === "produkte" ? (
         <table className="sg-table" style={{ tableLayout: "fixed" }}>
@@ -120,7 +116,7 @@ export function CatalogEditPanel() {
                 <td className="mono sg-muted">{p.version}</td>
               </tr>
             ))}
-            {data && products.length === 0 && <tr><td colSpan={7} className="sg-muted" style={{ paddingLeft: "var(--form-pad)" }}>{data.total_products === 0 ? "Noch keine Produkte. „Neues Produkt“ oder „Einlesen …“." : "Nichts gefunden."}</td></tr>}
+            {data && products.length === 0 && <tr><td colSpan={7} className="sg-muted" style={{ paddingLeft: "var(--form-pad)" }}>{noProductsText(data.total_products)}</td></tr>}
           </tbody>
         </table>
       ) : (
@@ -155,28 +151,27 @@ function ProductForm({ data, initial, onBack }: { data: CatList | null; initial:
   const isNew = !initial.id;
   const type = data?.types.find((t) => t.id === f.aggregate_type);
   const set = (patch: Partial<ProductInput>) => setF({ ...f, ...patch });
-  const input = (): ProductInput => ({ ...f, price: toNum(price), va: toNum(va), status: f.status ?? (isNew ? "draft" : null) });
-  const badNum = (price.trim() && toNum(price) === null) || (va.trim() && toNum(va) === null);
-  const problem = !f.typ.trim() ? "Typ angeben." : badNum ? "Preis und Leistung als Zahl eingeben." : "";
+  const input = (): ProductInput => productToSave(f, price, va, isNew, toNum);
+  const problem = productProblem(f.typ, price, va, toNum);
 
   const go = () =>
     run(async () => {
       const r = await cat.save(input());
-      onBack(`Produkt ${f.maker} ${f.typ} ${r.created ? "angelegt" : "gespeichert"} (Stand ${r.version}).${r.warnings.length ? ` Hinweis: ${r.warnings.join("; ")}` : ""}`);
+      onBack(savedMessage(f, r));
     });
   const remove = (hard: boolean) =>
     run(async () => {
       const m = await cat.remove(initial.id, hard);
       onBack(m);
     });
-  const dataSet = (key: string, v: string) => set({ data: { ...f.data, [key]: v } });
+  const dataSet = (key: string, v: string) => set({ data: withData(f.data, key, v) });
 
   return (
     <Win
-      title={isNew ? "Neues Produkt" : `${initial.maker} ${initial.typ}`}
+      title={productTitle(isNew, initial)}
       width={W}
       height={H}
-      hint={isNew ? "Die Kennung entsteht aus Hersteller und Typ. Ein neues Produkt ist zuerst ein Entwurf." : `Kennung ${initial.id}, Stand ${initial.version}. Jede Änderung steht im Änderungsprotokoll des Katalogs.`}
+      hint={productHint(isNew, initial)}
       error={err || problem}
       onClose={() => onBack()}
       footer={
@@ -219,7 +214,7 @@ function ProductForm({ data, initial, onBack }: { data: CatList | null; initial:
           <Section>Technische Daten ({type.name})</Section>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr" }}>
             {type.params.map((p) => (
-              <Row key={p.key} label={p.unit ? `${p.label} (${p.unit})` : p.label}>
+              <Row key={p.key} label={paramLabel(p)}>
                 {p.choices && p.choices.length > 0 ? (
                   <select className="sg-input" value={f.data[p.key] ?? ""} aria-label={p.label} onChange={(e) => dataSet(p.key, e.target.value)}>
                     <option value="">–</option>
@@ -289,24 +284,24 @@ export function ImportWizard({ onBack }: { onBack: (message?: string) => void })
   const bme = prev?.kind === "bmecat";
   const typeId = req?.type_id ?? "";
   const off = new Set(req?.skip_rows ?? []);
-  const toggle = (row: number) => req && setReq({ ...req, skip_rows: off.has(row) ? req.skip_rows.filter((r) => r !== row) : [...req.skip_rows, row] });
-  const columns = useMemo(() => Object.fromEntries((prev?.columns ?? []).map((c, i) => [i, c])) as Record<number, string>, [prev]);
+  const toggle = (row: number) => req && setReq({ ...req, skip_rows: toggleSkip(req.skip_rows, row) });
+  const columns = useMemo(() => columnMap(prev?.columns), [prev]);
   const setMeaning = (i: number, key: string) => req && setReq({ ...req, columns: { ...columns, [i]: key } });
-  const total = prev ? prev.rows.filter((r) => (r.outcome === "neu" || r.outcome === "geändert") && !off.has(r.row)).length + prev.rows_more : 0;
+  const total = importTotal(prev, req?.skip_rows ?? []);
   const apply = () =>
     run(async () => {
       if (!req) return;
       const d = await cat.importApply({ ...req, type_id: typeId });
-      onBack(d.message + (d.failed.length ? ` Nicht gespeichert: ${d.failed.slice(0, 2).map((x) => `${x[0]} (${x[1]})`).join("; ")}` : ""));
+      onBack(importDoneMessage(d));
     });
-  const codes = [...new Set((prev?.types ?? []).map((t) => t.code))];
+  const codes = typeCodes(prev?.types);
 
   return (
     <Win
       title="Einlesen in den Katalog"
       width={W}
       height={H}
-      hint={prev ? `${prev.file}: ${prev.counts.new} neu, ${prev.counts.changed} geändert, ${prev.counts.unchanged} unverändert, ${prev.counts.skipped} übersprungen${prev.remembered ? ", Spalten wie beim letzten Mal" : ""}. Leere Zellen löschen nie etwas.` : "Datei wird gelesen …"}
+      hint={importHint(prev)}
       error={err}
       onClose={() => onBack()}
       footer={
@@ -327,7 +322,7 @@ export function ImportWizard({ onBack }: { onBack: (message?: string) => void })
         {prev && !bme && (
           <>
             <label className="sg-muted" style={{ whiteSpace: "nowrap" }}>Kopfzeile</label>
-            <input className="sg-input sg-mono" style={{ width: 56, flex: "none" }} value={prev.header + 1} inputMode="numeric" aria-label="Kopfzeile" onChange={(e) => { const n = parseInt(e.target.value, 10); if (req && n >= 1) setReq({ ...req, header: n - 1, columns: null }); }} />
+            <input className="sg-input sg-mono" style={{ width: 56, flex: "none" }} value={prev.header + 1} inputMode="numeric" aria-label="Kopfzeile" onChange={(e) => { const h = headerFromInput(e.target.value); if (req && h !== null) setReq({ ...req, header: h, columns: null }); }} />
             <label className="sg-muted" style={{ whiteSpace: "nowrap" }}>Aggregat</label>
             <select className="sg-input" style={{ width: 150, flex: "none" }} value={req?.default_code ?? ""} aria-label="Aggregat für Zeilen ohne eigenen Code" title="AKS-Code für Zeilen, die keinen eigenen haben; ohne: Elektroartikel" onChange={(e) => req && setReq({ ...req, default_code: e.target.value })}>
               <option value="">aus der Spalte, sonst ohne</option>
@@ -364,7 +359,7 @@ export function ImportWizard({ onBack }: { onBack: (message?: string) => void })
               <tr key={i}>
                 <td className="mono sg-muted" style={{ paddingLeft: "var(--form-pad)" }}>{columnLetter(i)}</td>
                 <td style={cell} title={h}>{h || "–"}</td>
-                <td className="sg-muted" style={cell}>{prev.sample.map((r) => r[i]).find((v) => v) ?? ""}</td>
+                <td className="sg-muted" style={cell}>{sampleValue(prev.sample, i)}</td>
                 <td>
                   <select className="sg-input" value={prev.columns[i] ?? ""} aria-label={`Bedeutung von ${h || columnLetter(i)}`} onChange={(e) => setMeaning(i, e.target.value)}>
                     {prev.meanings.map((m) => <option key={m.key} value={m.key}>{m.label}</option>)}
@@ -384,10 +379,10 @@ export function ImportWizard({ onBack }: { onBack: (message?: string) => void })
             {prev.rows.map((r, i) => (
               <tr key={i}>
                 <td style={{ paddingLeft: "var(--form-pad)" }}>
-                  {(r.outcome === "neu" || r.outcome === "geändert") && <input type="checkbox" checked={!off.has(r.row)} aria-label={`Zeile ${r.row} übernehmen`} onChange={() => toggle(r.row)} />}
+                  {isImportable(r.outcome) && <input type="checkbox" checked={!off.has(r.row)} aria-label={`Zeile ${r.row} übernehmen`} onChange={() => toggle(r.row)} />}
                 </td>
                 <td className="mono sg-muted">{r.row}</td>
-                <td style={{ fontWeight: r.outcome === "neu" || r.outcome === "geändert" ? 600 : 400 }} className={r.outcome === "übersprungen" || r.outcome === "unverändert" ? "sg-muted" : undefined}>{r.outcome}</td>
+                <td style={{ fontWeight: isImportable(r.outcome) ? 600 : 400 }} className={r.outcome === "übersprungen" || r.outcome === "unverändert" ? "sg-muted" : undefined}>{r.outcome}</td>
                 <td style={cell} title={r.title}>{r.title}</td>
                 <td className="sg-muted" style={cell} title={r.detail}>{r.detail}</td>
               </tr>
@@ -396,16 +391,9 @@ export function ImportWizard({ onBack }: { onBack: (message?: string) => void })
           </tbody>
         </table>
       )}
-      {!prev && !err && <Note>{req ? `${base(req.file)} wird gelesen …` : "Keine Datei gewählt."}</Note>}
+      {!prev && !err && <Note>{importWaitText(req)}</Note>}
     </Win>
   );
-}
-
-/** Spaltenbuchstaben wie in Excel: 0 → A, 26 → AA. */
-function columnLetter(i: number): string {
-  let s = "";
-  for (let n = i + 1; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s;
-  return s;
 }
 
 export const CATALOG_PANELS = { "cat.edit": CatalogEditPanel };
