@@ -1,6 +1,7 @@
 ---
 title: Everyday use before more engine layers
-status: accepted
+status: superseded
+superseded-by: 2026-12-09-format-before-speed.md
 ---
 
 ## Context
