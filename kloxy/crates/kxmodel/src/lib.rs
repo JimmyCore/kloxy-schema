@@ -11,6 +11,7 @@
 mod attr;
 mod conductor;
 mod devices;
+pub mod edit;
 mod grid;
 mod header;
 mod id;

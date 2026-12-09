@@ -99,6 +99,7 @@ impl Workspace {
                 w.doc.book = SymbolBook::load(&library_paths());
                 let libs: Vec<kxewf::library::Library> = w.doc.book.libraries().to_vec();
                 s.symbol_lookup = Some(std::sync::Arc::new(move |id: &str| libs.iter().find_map(|l| l.find(id)).and_then(|p| kxewf::library::SymbolFile::load(&p).ok())));
+                s.router = Some(std::sync::Arc::new(kxsdk::wiring::follow::Routing));
                 w.doc.session = Some(s);
                 w.doc.path = Some(path.to_path_buf());
                 w.doc.load_kproject(path);

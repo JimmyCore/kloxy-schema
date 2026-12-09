@@ -1,0 +1,212 @@
+//! Operations on the model: the one way to change a schematic.
+//!
+//! An [`Edit`] says what to change in domain terms, addressed by sheet id and element id, never by position or by an
+//! object kind of a file format. A [`Store`] applies it and keeps up what follows from it (junctions of a new wire, the
+//! tag record of a device, the pin names a list reads). The EWF session is one store, the kloxy format another; both
+//! take the same operations, so the same sequence gives the same model in both.
+//!
+//! Rules (nothing beside the sheet, no nets joined by moving …) are not checked here: the layer above checks the whole
+//! step after it ran and rolls it back.
+
+use crate::{ElementId, Field, Sheet, SheetId, P};
+
+/// Colour as red, green, blue.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct Rgb(pub u8, pub u8, pub u8);
+
+/// How a line, a wire or the outline of a shape is drawn.
+#[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct Stroke {
+    /// width in pt; 0 draws the thinnest line the output can
+    pub width: f64,
+    pub color: Rgb,
+    /// lengths of dash and gap in pt, alternating; empty draws a solid line
+    pub dash: Vec<f64>,
+}
+
+impl Default for Stroke {
+    /// A solid black line of 1 pt, the width of a wire.
+    fn default() -> Stroke {
+        Stroke { width: 1.0, color: Rgb::default(), dash: Vec::new() }
+    }
+}
+
+/// What the wires attached to moved elements do.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub enum Wires {
+    /// they follow: laid again from their fixed end to the new place (the store's [`Router`] finds the way)
+    Follow,
+    /// they stay where they are and tear off
+    Stay,
+}
+
+/// Turning and mirroring, about the insertion point of each device.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub enum Turn {
+    /// a quarter turn counter-clockwise
+    Left,
+    Half,
+    /// a quarter turn clockwise
+    Right,
+    /// left and right swapped
+    MirrorX,
+    /// top and bottom swapped
+    MirrorY,
+}
+
+/// One change of the schematic.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Edit {
+    /// A wire (a conductor) from `from` to `to`. Where it ends on another wire or crosses a pin a junction is set.
+    /// `stroke`: `None` draws it like the wires of the project.
+    AddWire { sheet: SheetId, from: P, to: P, stroke: Option<Stroke> },
+    /// A line that is only drawing, not a conductor (a frame, a separator).
+    AddLine { sheet: SheetId, from: P, to: P, stroke: Stroke },
+    /// A junction dot on a wire.
+    AddJunction { sheet: SheetId, at: P },
+    /// A free text, `at` its lower left corner; lines split at `\n`.
+    AddText { sheet: SheetId, at: P, text: String, size: f64 },
+    /// A device from the symbol libraries (`symbol` as the libraries name it, e.g. `ETR016`), its insertion point at
+    /// `at`. Without `tag` it gets the next free one.
+    Place { sheet: SheetId, symbol: String, at: P, tag: Option<String> },
+    /// Moves elements by `by`; a device moves as a whole when one of its parts is named.
+    Move { sheet: SheetId, ids: Vec<ElementId>, by: P, wires: Wires },
+    /// Turns or mirrors the devices among `ids`.
+    Turn { sheet: SheetId, ids: Vec<ElementId>, turn: Turn },
+    /// Deletes elements; a device goes as a whole when one of its parts is named.
+    Delete { sheet: SheetId, ids: Vec<ElementId> },
+    /// The tag of the device `device` (any of its parts); the store keeps the tag record and the contacts of a coil.
+    SetTag { sheet: SheetId, device: ElementId, tag: String },
+    /// The article (type) of a device.
+    SetArticle { sheet: SheetId, device: ElementId, article: String },
+    /// The name of a pin (`1`, `13`, `L1`), as lists and cross references read it.
+    SetPinName { sheet: SheetId, pin: ElementId, name: String },
+    /// Another text field of a device (designation, function …). Tag and article have their own operation.
+    SetDeviceText { sheet: SheetId, device: ElementId, field: Field, text: String },
+    /// The text of a free text.
+    SetFreeText { sheet: SheetId, text: ElementId, to: String },
+}
+
+impl Edit {
+    /// The sheet the operation changes.
+    pub fn sheet(&self) -> SheetId {
+        match self {
+            Edit::AddWire { sheet, .. }
+            | Edit::AddLine { sheet, .. }
+            | Edit::AddJunction { sheet, .. }
+            | Edit::AddText { sheet, .. }
+            | Edit::Place { sheet, .. }
+            | Edit::Move { sheet, .. }
+            | Edit::Turn { sheet, .. }
+            | Edit::Delete { sheet, .. }
+            | Edit::SetTag { sheet, .. }
+            | Edit::SetArticle { sheet, .. }
+            | Edit::SetPinName { sheet, .. }
+            | Edit::SetDeviceText { sheet, .. }
+            | Edit::SetFreeText { sheet, .. } => *sheet,
+        }
+    }
+}
+
+/// What an operation made new, in drawing order: the new device with its parts, the pieces of a new wire with their
+/// junctions, a new text. Empty when it only changed or deleted.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Applied {
+    pub new: Vec<ElementId>,
+}
+
+/// Why an operation could not run. The text is German, for user and AI.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum EditError {
+    /// the sheet is not in the project or not loaded
+    NoSheet(SheetId),
+    /// an element is not on the sheet (deleted, or on another sheet)
+    NoElement(ElementId),
+    /// the element is there but the operation does not fit it (a pin name for a wire, a tag for a free text)
+    WrongElement(ElementId, &'static str),
+    /// the libraries know no symbol of that name
+    NoSymbol(String),
+    /// anything else the store cannot do
+    Refused(String),
+}
+
+impl std::fmt::Display for EditError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            EditError::NoSheet(s) => write!(f, "Das Blatt {s} gibt es nicht oder es ist nicht geladen."),
+            EditError::NoElement(e) => write!(f, "Das Element {e} gibt es auf dem Blatt nicht (gelöscht oder auf einem anderen Blatt)."),
+            EditError::WrongElement(e, what) => write!(f, "Das Element {e} ist {what}."),
+            EditError::NoSymbol(s) => write!(f, "Das Symbol «{s}» gibt es in den Bibliotheken nicht."),
+            EditError::Refused(t) => f.write_str(t),
+        }
+    }
+}
+
+impl std::error::Error for EditError {}
+
+/// The way of a wire that follows a move, from its fixed end `a` to the new place `c` of its moved end; `axis`: the wire
+/// was axis-parallel and should stay so.
+pub type FollowFn<'a> = Box<dyn Fn(P, P, bool) -> Vec<P> + 'a>;
+
+/// Finds the ways of the wires that follow a move. The store has one plugged in from above (the domain layer knows the
+/// nets to keep clear of); without one the wires take the plain L-shape.
+pub trait Router: Send + Sync {
+    /// Ways for the wires that follow when `moved` moves by `by` on `sheet` (the model before the move).
+    fn follow<'a>(&'a self, sheet: &Sheet, moved: &[ElementId], by: P, grid: f64) -> FollowFn<'a>;
+}
+
+/// A place the schematic lives in, changed only through operations.
+pub trait Store {
+    /// Applies `edit` and keeps up what follows from it.
+    fn apply(&mut self, edit: &Edit) -> Result<Applied, EditError>;
+    /// The model of a sheet as it is now.
+    fn sheet(&self, sheet: SheetId) -> Option<std::sync::Arc<Sheet>>;
+}
+
+/// The plain L-shape for a following wire, without knowledge of the sheet: the longer leg first.
+pub fn plain_follow(a: P, c: P, axis: bool) -> Vec<P> {
+    if !axis || crate::same(a, c) || (a[0] - c[0]).abs() < 0.01 || (a[1] - c[1]).abs() < 0.01 {
+        return vec![a, c];
+    }
+    let corner = if (c[0] - a[0]).abs() >= (c[1] - a[1]).abs() { [c[0], a[1]] } else { [a[0], c[1]] };
+    vec![a, corner, c]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_operation_names_its_sheet() {
+        let s = SheetId::from_u32(7);
+        let e = ElementId::from_u32(3);
+        let all = [
+            Edit::AddWire { sheet: s, from: [0.0, 0.0], to: [10.0, 0.0], stroke: None },
+            Edit::AddLine { sheet: s, from: [0.0, 0.0], to: [10.0, 0.0], stroke: Stroke::default() },
+            Edit::AddJunction { sheet: s, at: [0.0, 0.0] },
+            Edit::AddText { sheet: s, at: [0.0, 0.0], text: "a".into(), size: 3.5 },
+            Edit::Place { sheet: s, symbol: "ETR016".into(), at: [0.0, 0.0], tag: None },
+            Edit::Move { sheet: s, ids: vec![e], by: [10.0, 0.0], wires: Wires::Follow },
+            Edit::Turn { sheet: s, ids: vec![e], turn: Turn::Left },
+            Edit::Delete { sheet: s, ids: vec![e] },
+            Edit::SetTag { sheet: s, device: e, tag: "-K1".into() },
+            Edit::SetArticle { sheet: s, device: e, article: "A9F".into() },
+            Edit::SetPinName { sheet: s, pin: e, name: "13".into() },
+            Edit::SetDeviceText { sheet: s, device: e, field: Field::Desc, text: "Pumpe".into() },
+            Edit::SetFreeText { sheet: s, text: e, to: "b".into() },
+        ];
+        assert!(all.iter().all(|x| x.sheet() == s));
+    }
+
+    #[test]
+    fn the_plain_follow_takes_the_longer_leg_first() {
+        assert_eq!(plain_follow([0.0, 0.0], [100.0, 30.0], true), vec![[0.0, 0.0], [100.0, 0.0], [100.0, 30.0]]);
+        assert_eq!(plain_follow([0.0, 0.0], [10.0, 30.0], true), vec![[0.0, 0.0], [0.0, 30.0], [10.0, 30.0]]);
+        assert_eq!(plain_follow([0.0, 0.0], [10.0, 30.0], false), vec![[0.0, 0.0], [10.0, 30.0]]);
+        assert_eq!(plain_follow([0.0, 0.0], [0.0, 30.0], true), vec![[0.0, 0.0], [0.0, 30.0]]);
+    }
+}

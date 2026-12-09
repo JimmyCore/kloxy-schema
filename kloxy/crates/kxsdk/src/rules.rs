@@ -131,7 +131,7 @@ fn joins_nets(s: &Session, page: i64, was: &Sheet, now: &Sheet) -> Option<Refusa
             .find_map(|d| {
                 let p = d.pins.iter().find(|p| p.id == id)?;
                 // a terminal of a strip has no tag of its own: the device it belongs to has
-                let tag = Some(d.tag()).filter(|t| !t.is_empty()).or_else(|| s.devices().device_of(d.placement?).map(|x| x.tag.trim().to_string())).unwrap_or_default();
+                let tag = Some(d.tag()).filter(|t| !t.is_empty()).or_else(|| s.devices().device_of(d.placement?).map(|x| s.device_tag(x.id, page))).unwrap_or_default();
                 Some(if tag.is_empty() { format!("Anschluss {}", p.name.trim()) } else { format!("{tag}:{}", p.name.trim()) })
             })
             .unwrap_or_else(|| "ein Anschluss".into())
