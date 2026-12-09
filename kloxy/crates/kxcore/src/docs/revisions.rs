@@ -9,12 +9,6 @@ use kxdocs::revisions::{self as rev, open_index, ChangeRec, RevEdit, RevInfo, Re
 use std::path::PathBuf;
 
 impl Workspace {
-    /// Saves the revision settings (procedure, stages, change sheet, title block, clouds, name).
-    pub fn rev_settings_set(&mut self, settings: RevSettings) -> Result<RevOut, String> {
-        self.doc.rev_guard()?.set_settings(settings)?;
-        Ok(self.doc.rev_out("Einstellungen der Revisionen gespeichert.", vec![]))
-    }
-
     /// First revision: today's state becomes the base state. Saves the schema first (the state is taken from disk).
     pub fn rev_start(&mut self) -> Result<RevOut, String> {
         let f = self.doc.rev_guard()?;
@@ -26,41 +20,6 @@ impl Workspace {
         Ok(self.doc.rev_out("Revisionsverwaltung gestartet: der aktuelle Stand ist der Ausgangsstand.", vec![]))
     }
 
-    /// Begins a new revision with text (shown on the change sheet and in the title block), date (default today,
-    /// `YYYY-MM-DD`) and name (default from the settings). From now on changes are recorded.
-    pub fn rev_new(&mut self, title: &str, date: Option<&str>, author: Option<&str>) -> Result<RevOut, String> {
-        let index = self.doc.rev_guard()?.begin(title, date, author)?;
-        Ok(self.doc.rev_out(format!("Revision {index} gestartet. Änderungen werden ab jetzt erfasst."), vec![]))
-    }
-
-    /// Opens the last released revision again.
-    pub fn rev_reopen(&mut self) -> Result<RevOut, String> {
-        let index = self.doc.rev_guard()?.reopen()?;
-        Ok(self.doc.rev_out(format!("Revision {index} wieder geöffnet: weiterarbeiten, dann erneut freigeben."), vec![]))
-    }
-
-    /// Next stage of the open revision (In Arbeit → Zur Prüfung …). The last stage releases: `rev_release`.
-    pub fn rev_advance(&mut self) -> Result<RevOut, String> {
-        let (index, status) = self.doc.rev_guard()?.advance()?;
-        Ok(self.doc.rev_out(format!("Revision {index}: {status}."), vec![]))
-    }
-
-    /// Updates the change list of the open revision.
-    pub fn rev_refresh(&mut self) -> Result<RevOut, String> {
-        let f = self.doc.rev_guard()?;
-        let mut st = f.store()?;
-        let n = self.doc.rev_refresh_in(&mut st)?;
-        f.write(&st)?;
-        Ok(self.doc.rev_out(format!("{n} Änderungen erfasst."), vec![]))
-    }
-
-    /// Adds a change by hand (sheet 0 = general), optionally with an area on the sheet.
-    pub fn rev_add_manual(&mut self, page: i64, text: &str, bbox: Option<[f64; 4]>) -> Result<RevOut, String> {
-        let f = self.doc.rev_guard()?;
-        f.add_manual(self.doc.session.as_ref().expect("Schema offen: rev_guard weiter oben"), page, text, bbox)?;
-        Ok(self.doc.rev_out(format!("Änderung eingetragen{}.", if page > 0 { format!(" (Blatt {page})") } else { String::new() }), vec![]))
-    }
-
     /// Changes a revision (text, date, name, entries), also a released one. With a change sheet, it is written again
     /// together with the title block rows (one undo step).
     pub fn rev_edit(&mut self, id: &str, edit: RevEdit) -> Result<RevOut, String> {
@@ -70,7 +29,7 @@ impl Workspace {
         // first the schema in memory, then the store once: a failure in between leaves both as they were
         let form = if st.settings.sheet_enabled && st.settings.sheet_page.is_some() { Some(self.doc.default_form().ok_or(rev::NO_FORM)?) } else { None };
         self.doc.checkpoint();
-        let s = self.doc.session.as_mut().expect("Schema offen: rev_guard weiter oben");
+        let s = self.doc.session.as_mut().expect("schema open: rev_guard above");
         let r: Result<bool, String> = (|| {
             let mut touched = false;
             if let Some(form) = &form {
@@ -109,7 +68,7 @@ impl Workspace {
         }
         let cur = if include_open { open_index(&st).map(|i| st.revisions[i].clone()) } else { None };
         self.doc.checkpoint();
-        let s = self.doc.session.as_mut().expect("Schema offen: rev_guard weiter oben");
+        let s = self.doc.session.as_mut().expect("schema open: rev_guard above");
         match rev::write_title_blocks_forced(s, &st, cur.as_ref()) {
             Ok(0) => {
                 self.doc.drop_checkpoint();
@@ -192,6 +151,47 @@ impl Document {
             // without a forms folder (e.g. without base symbols) the own form in the company folder
             .or_else(|| kxsdk::standard::forms::ensure_default(&crate::docs::projdata::company_dir().join("Formulare")).ok())
     }
+
+    /// Begins a new revision with text (shown on the change sheet and in the title block), date (default today,
+    /// `YYYY-MM-DD`) and name (default from the settings). From now on changes are recorded.
+    pub fn rev_new(&mut self, title: &str, date: Option<&str>, author: Option<&str>) -> Result<RevOut, String> {
+        let index = self.rev_guard()?.begin(title, date, author)?;
+        Ok(self.rev_out(format!("Revision {index} gestartet. Änderungen werden ab jetzt erfasst."), vec![]))
+    }
+
+    /// Next stage of the open revision (In Arbeit → Zur Prüfung …). The last stage releases: `rev_release`.
+    pub fn rev_advance(&mut self) -> Result<RevOut, String> {
+        let (index, status) = self.rev_guard()?.advance()?;
+        Ok(self.rev_out(format!("Revision {index}: {status}."), vec![]))
+    }
+
+    /// Saves the revision settings (procedure, stages, change sheet, title block, clouds, name).
+    pub fn rev_settings_set(&mut self, settings: RevSettings) -> Result<RevOut, String> {
+        self.rev_guard()?.set_settings(settings)?;
+        Ok(self.rev_out("Einstellungen der Revisionen gespeichert.", vec![]))
+    }
+
+    /// Updates the change list of the open revision.
+    pub fn rev_refresh(&mut self) -> Result<RevOut, String> {
+        let f = self.rev_guard()?;
+        let mut st = f.store()?;
+        let n = self.rev_refresh_in(&mut st)?;
+        f.write(&st)?;
+        Ok(self.rev_out(format!("{n} Änderungen erfasst."), vec![]))
+    }
+
+    /// Opens the last released revision again.
+    pub fn rev_reopen(&mut self) -> Result<RevOut, String> {
+        let index = self.rev_guard()?.reopen()?;
+        Ok(self.rev_out(format!("Revision {index} wieder geöffnet: weiterarbeiten, dann erneut freigeben."), vec![]))
+    }
+
+    /// Adds a change by hand (sheet 0 = general), optionally with an area on the sheet.
+    pub fn rev_add_manual(&mut self, page: i64, text: &str, bbox: Option<[f64; 4]>) -> Result<RevOut, String> {
+        let f = self.rev_guard()?;
+        f.add_manual(self.session.as_ref().expect("schema open: rev_guard above"), page, text, bbox)?;
+        Ok(self.rev_out(format!("Änderung eingetragen{}.", if page > 0 { format!(" (Blatt {page})") } else { String::new() }), vec![]))
+    }
 }
 
 fn rev_result(w: &Workspace, r: Result<RevOut, String>) -> CommandOut {
@@ -252,7 +252,7 @@ pub fn revision(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
                     return out(w, false, e, vec![]);
                 }
             }
-            let r = w.rev_new(text, date, name);
+            let r = w.doc.rev_new(text, date, name);
             let mut o = rev_result(w, r);
             if started && o.ok {
                 o.message = format!("Revisionsverwaltung gestartet (Schema gespeichert, Ausgangsstand gesichert). {}", o.message);
@@ -260,11 +260,11 @@ pub fn revision(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
             o
         }
         "aktualisieren" | "refresh" => {
-            let r = w.rev_refresh();
+            let r = w.doc.rev_refresh();
             rev_result(w, r)
         }
         "weiter" | "stufe" => {
-            let r = w.rev_advance();
+            let r = w.doc.rev_advance();
             rev_result(w, r)
         }
         "freigeben" | "release" => {
@@ -276,7 +276,7 @@ pub fn revision(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
             rev_result(w, r)
         }
         "öffnen" | "oeffnen" | "reopen" => {
-            let r = w.rev_reopen();
+            let r = w.doc.rev_reopen();
             rev_result(w, r)
         }
         "schriftfeld" | "schriftfelder" => {
@@ -290,7 +290,7 @@ pub fn revision(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
                 Some(Err(_)) => return out(w, false, "Blatt: eine Zahl.", vec![]),
                 None => 0,
             };
-            let r = w.rev_add_manual(page, text, None);
+            let r = w.doc.rev_add_manual(page, text, None);
             rev_result(w, r)
         }
         "ändern" | "aendern" | "edit" => {

@@ -81,7 +81,7 @@ pub async fn cabinet_move(core: State<'_, CoreHandle>, req: MoveReq) -> Result<O
 
 #[tauri::command]
 pub async fn cabinet_plan_move(core: State<'_, CoreHandle>, req: MoveReq) -> Result<MovePlan, String> {
-    core.call(move |c| c.cabinet_plan_move(&req)).await
+    core.call(move |c| c.doc.cabinet_plan_move(&req)).await
 }
 
 #[tauri::command]
@@ -171,7 +171,7 @@ pub async fn device_set_type(core: State<'_, CoreHandle>, typ: String, at: Optio
 
 #[tauri::command]
 pub async fn article_products(core: State<'_, CoreHandle>, query: String, limit: usize) -> Result<Vec<ProductChoice>, String> {
-    core.call(move |c| c.article_products(&query, limit, &ArtSources::default())).await
+    core.call(move |c| c.doc.article_products(&query, limit, &ArtSources::default())).await
 }
 
 #[tauri::command]
