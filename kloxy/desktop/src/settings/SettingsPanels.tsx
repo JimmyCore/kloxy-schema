@@ -1,7 +1,8 @@
-// Fenster für Einstellungen (Strg+,), die Tastenübersicht (F1), Typical einfügen, Aggregat umbenennen und den Ordnerbaum der
-// Blätter. Die Fachlogik liegt im Kern (`kxcore::{settings, plantcmd}`); hier stehen Eingaben und Anzeige.
+// Windows for the settings (Ctrl+,), the key list (F1), insert typical, rename aggregate and the folder tree of the
+// sheets. The domain logic is in the core (`kxcore::{settings, plantcmd}`) and in `settingsLogic.ts`; this file holds
+// inputs and display.
 //
-// Einstellungen gelten sofort (kein Speichern-Knopf) und stehen in `%APPDATA%\SchemaGPT\einstellungen.json`.
+// Settings apply at once (no save button) and live in `%APPDATA%\SchemaGPT\einstellungen.json`.
 
 import { open } from "@tauri-apps/plugin-dialog";
 import { FolderSimple, GearSix, Keyboard, PencilSimpleLine, Stack } from "@phosphor-icons/react";
@@ -9,7 +10,8 @@ import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { setPaperChoice } from "../commands/settings";
 import { chooseScheme, SCHEMES, type SchemeId } from "../commands/scheme";
 import { COMMANDS, execKernel } from "../commands/registry";
-import { settingsIpc, type FolderNode, type FolderRule, type FolderTree, type RenameInfo, type RenamePreview, type Resolved, type TypicalList } from "./ipc";
+import { settingsIpc, type FolderRule, type FolderTree, type RenameInfo, type RenamePreview, type Resolved, type TypicalList } from "./ipc";
+import { addablePages, allowAutoPatch, cleanFolderName, costLimit, EMPTY_RULE, filterKeyRows, flatFolders, folderArg, foldersError, folderTitle, keyRows, aggregateLabel, pathRowText, previewEdits, previewIsHint, renameArg, renameError, renameFields, ruleFields, typicalCanInsert, typicalError, typicalInsertArg, typicalPage, typicalPickArg, typicalPlace, typicalPlaceText, typicalSummary, unsortedText, type RuleFields } from "./settingsLogic";
 import { effectiveTheme, setSheetPref, useSheetPref } from "../sheet";
 import { store, useUi, view } from "../state";
 import { Row } from "../project/PageDialogs";
@@ -23,62 +25,16 @@ import { SheetThemePicker } from "./SheetThemePicker";
 import { LibrariesPane } from "../symbols/LibrariesPane";
 import { Btn, Note, RowAuto, Section, useAction, Win } from "../project/projectUi";
 
-// Symbole der neuen Befehle (die Tabelle in icons.tsx kennt sie nicht)
+// icons of the new commands (the table in icons.tsx does not know them)
 Object.assign(ICONS, { "app.settings": GearSix, "app.keys": Keyboard, "pr.typical": Stack, "pr.rename": PencilSimpleLine, "proj.folders": FolderSimple });
 
-// ================================================================== Bausteine
+// ================================================================== Key list
 
-// ================================================================== Tastenübersicht
-
-/** Zeile der Tastenübersicht: Gruppe, Tasten, Wirkung. */
-interface KeyRow {
-  group: string;
-  keys: string;
-  what: string;
-  tip?: string;
-}
-
-/** Tasten, die nicht an einem Befehl des Registers hängen (sie stehen in `App.tsx` und in den Werkzeugen). */
-const EXTRA_KEYS: KeyRow[] = [
-  { group: "Allgemein", keys: "Strg+K", what: "Befehlszeile (Buchstaben tippen genügt)" },
-  { group: "Allgemein", keys: "Enter, Leertaste", what: "Letzten Befehl wiederholen" },
-  { group: "Allgemein", keys: "Esc", what: "Vorgang abbrechen, Werkzeug beenden" },
-  { group: "Zeichnen", keys: "Tab (Leitung)", what: "Knick wechseln" },
-  { group: "Zeichnen", keys: "Ziffern, Enter (Leitung)", what: "Länge tippen und zeichnen" },
-  { group: "Zeichnen", keys: "Rechtsklick (Werkzeug)", what: "Vorgang abbrechen, Vieleck beenden" },
-  { group: "Bearbeiten", keys: "Pfeiltasten", what: "Auswahl um einen Rasterschritt verschieben (Umschalt: fünf)" },
-  { group: "Bearbeiten", keys: "Rechtsklick (Auswahl)", what: "Kontextmenü: Einträge zu Gerät, Leitung, Text und leerer Fläche" },
-  { group: "Bearbeiten", keys: "Strg+Klick", what: "Verweis des Geräts folgen" },
-  { group: "Navigation", keys: "Maus-Seitentasten", what: "Zurück und vor im Verlauf (wie Alt+←/→)" },
-  { group: "Navigation", keys: "Strg+Mausrad", what: "Zoomen" },
-  { group: "Navigation", keys: "Mittlere Maustaste ziehen", what: "Ansicht verschieben (läuft beim Loslassen kurz aus)" },
-  { group: "Navigation", keys: "Umschalt+Mausrad", what: "Ansicht seitwärts verschieben (breite Blätter)" },
-];
-
-const GROUPS: [RegExp, string][] = [
-  [/^file\./, "Datei"],
-  [/^(edit|nav|xlink)\./, "Bearbeiten"],
-  [/^(tool|mod|arr|align|insert)\./, "Zeichnen und Ändern"],
-  [/^(view|ws|sheet)\./, "Ansicht und Blätter"],
-  [/^(check|sim|rev|out)\./, "Prüfen"],
-];
-
-function keyRows(): KeyRow[] {
-  const rows: KeyRow[] = [];
-  for (const c of COMMANDS) {
-    if (!c.keys) continue;
-    rows.push({ group: GROUPS.find(([re]) => re.test(c.id))?.[1] ?? "Allgemein", keys: c.keys, what: c.label, tip: c.desc });
-  }
-  return [...rows, ...EXTRA_KEYS];
-}
-
-/** Alle Tastenkürzel, nach Bereich, mit Suchfeld. */
+/** All key shortcuts by area, with a search field. */
 function KeysList({ height }: { height: number }) {
   const [q, setQ] = useState("");
-  const rows = useMemo(keyRows, []);
-  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-  const shown = rows.filter((r) => words.every((w) => `${r.keys} ${r.what} ${r.group}`.toLowerCase().includes(w)));
-  const groups = [...new Set(shown.map((r) => r.group))];
+  const rows = useMemo(() => keyRows(COMMANDS), []);
+  const { shown, groups } = filterKeyRows(rows, q);
   return (
     <>
       <div style={{ padding: "0 var(--form-pad) 6px" }}>
@@ -110,7 +66,7 @@ export function KeysPanel() {
   );
 }
 
-// ================================================================== Einstellungen
+// ================================================================== Settings
 
 type Cat = "look" | "draw" | "ki" | "libs" | "folders" | "keys";
 const CATS: { id: Cat; label: string }[] = [
@@ -122,12 +78,11 @@ const CATS: { id: Cat; label: string }[] = [
   { id: "keys", label: "Tastenkürzel" },
 ];
 
-
-/** Gewählte Ordner, die es nicht gibt (`Resolved.missing`): die Zeile zeigt sie rot, es gilt die Vorgabe. */
+/** Chosen folders that do not exist (`Resolved.missing`): the row shows them red, the default applies. */
 const MissingDirs = createContext<string[]>([]);
 
 function PathRow({ label, value, shown, onPick, onReset, hint }: { label: string; value: string; shown: string; onPick: (dir: string) => void; onReset: () => void; hint?: string }) {
-  const gone = useContext(MissingDirs).includes(value) && !!value;
+  const { gone, title, text } = pathRowText(useContext(MissingDirs), value, shown);
   const pick = async () => {
     const dir = await open({ directory: true, multiple: false, title: label, defaultPath: value || shown || undefined });
     if (dir && !Array.isArray(dir)) onPick(dir);
@@ -136,8 +91,8 @@ function PathRow({ label, value, shown, onPick, onReset, hint }: { label: string
     <RowAuto label={label}>
       <div style={{ display: "grid", gap: 4, minWidth: 0 }}>
         <div style={{ display: "flex", gap: 6, alignItems: "center", minWidth: 0 }}>
-          <div className="sg-input is-readonly sg-mono" title={gone ? `Ordner fehlt, es gilt die Vorgabe: ${value}` : value || shown} style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", display: "block", lineHeight: "24px", color: gone ? "var(--danger)" : value ? "var(--ink)" : "var(--ink-muted)" }}>
-            {gone ? `fehlt: ${value}` : value || (shown ? `Vorgabe: ${shown}` : "Vorgabe")}
+          <div className="sg-input is-readonly sg-mono" title={title} style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", display: "block", lineHeight: "24px", color: gone ? "var(--danger)" : value ? "var(--ink)" : "var(--ink-muted)" }}>
+            {text}
           </div>
           <Btn onClick={() => void pick()}>Ändern …</Btn>
           <Btn disabled={!value} onClick={onReset} title="Wieder die Vorgabe nehmen">Vorgabe</Btn>
@@ -156,7 +111,7 @@ export function SettingsPanel() {
   const pref = useSheetPref();
   const autoDark = useUi((u) => u.paperDark);
   const theme = effectiveTheme(pref, autoDark);
-  // die Ordner, die wirklich gelten, nach jeder Änderung neu holen
+  // fetch the folders that really apply after every change
   useEffect(() => {
     void settingsIpc.resolved().then(setRes).catch(() => undefined);
   }, [s?.paths]);
@@ -230,17 +185,17 @@ export function SettingsPanel() {
             />
             </Row>
             <Check checked={s.tasks.plan_multi} onChange={(v) => change({ tasks: { plan_multi: v } })} hint="Auch im Modus Mit Freigabe">Plan ab mehr als einem Blatt freigeben</Check>
-            <Check checked={s.tasks.allow_auto} onChange={(v) => change({ tasks: { allow_auto: v, ...(v ? {} : s.tasks.mode === "automatisch" ? { mode: "freigabe" } : {}) } })} hint="Übernimmt Vorschläge selbst, wenn das Prüf-Tor nichts meldet">Modus „Automatisch“ erlauben</Check>
+            <Check checked={s.tasks.allow_auto} onChange={(v) => change({ tasks: allowAutoPatch(v, s.tasks.mode) })} hint="Übernimmt Vorschläge selbst, wenn das Prüf-Tor nichts meldet">Modus „Automatisch“ erlauben</Check>
             <Section>Kosten</Section>
             <Row label="Grenze je Auftrag">
               <div className="sg-inline">
-                <input className="sg-input sg-mono" type="number" min={0} step={0.5} value={s.tasks.cost_limit} title="0 = keine Grenze" aria-label="Kostengrenze je Auftrag in Dollar" style={{ width: 80 }} onChange={(e) => change({ tasks: { cost_limit: Math.max(0, parseFloat(e.target.value) || 0) } })} />
+                <input className="sg-input sg-mono" type="number" min={0} step={0.5} value={s.tasks.cost_limit} title="0 = keine Grenze" aria-label="Kostengrenze je Auftrag in Dollar" style={{ width: 80 }} onChange={(e) => change({ tasks: { cost_limit: costLimit(e.target.value) } })} />
                 <span className="sg-unit">$</span>
               </div>
             </Row>
             <Row label="Grenze je Tag">
               <div className="sg-inline">
-                <input className="sg-input sg-mono" type="number" min={0} step={1} value={s.tasks.day_limit} title="Über alle Aufträge; 0 = keine Grenze" aria-label="Tagesgrenze über alle Aufträge in Dollar" style={{ width: 80 }} onChange={(e) => change({ tasks: { day_limit: Math.max(0, parseFloat(e.target.value) || 0) } })} />
+                <input className="sg-input sg-mono" type="number" min={0} step={1} value={s.tasks.day_limit} title="Über alle Aufträge; 0 = keine Grenze" aria-label="Tagesgrenze über alle Aufträge in Dollar" style={{ width: 80 }} onChange={(e) => change({ tasks: { day_limit: costLimit(e.target.value) } })} />
                 <span className="sg-unit">$</span>
               </div>
             </Row>
@@ -272,14 +227,14 @@ export function SettingsPanel() {
   );
 }
 
-// ================================================================== Typical einfügen
+// ================================================================== Insert typical
 
-/** Stelle, an der das Typical sitzen soll: der Zeiger war dort (Kontextmenü), sonst unten links. */
+/** Place where the typical goes: the pointer was there (context menu), else bottom left. */
 let typicalAt: { page: number; x: number; y: number } | null = null;
 
-/** Fenster „Typical einfügen“ öffnen, mit der Stelle des Rechtsklicks (die Mitte des Typicals). */
+/** Open the "insert typical" window with the place of the right click (the middle of the typical). */
 export function openTypical(at?: { page: number; x: number; y: number }) {
-  typicalAt = at && [at.page, at.x, at.y].every(Number.isFinite) ? at : null;
+  typicalAt = typicalPlace(at);
   store.set({ panel: "pr.typical" });
 }
 
@@ -297,20 +252,19 @@ export function TypicalPanel() {
     });
   }, []);
   const t = info?.typicals[sel];
-  const page = at?.page ?? info?.page ?? 0;
-  const ok = !!t && !!anl.trim() && !!info?.is_project;
+  const page = typicalPage(at, info);
+  const ok = typicalCanInsert(t, anl, info);
   const go = () =>
     run(async () => {
       if (!t) return;
-      const place = at ? `;mitte=${at.x},${at.y}` : "";
-      const r = await execKernel("pr.typical", `typ=${t.id};anlage=${anl.trim()};blatt=${page}${place}`);
+      const r = await execKernel("pr.typical", typicalInsertArg(t.id, anl, page, at));
       if (!r.ok) throw new Error(r.message);
       closePanel();
     });
   const pick = () =>
     run(async () => {
       if (!t) return;
-      const r = await execKernel("tool.typical", `typ=${t.id};anlage=${anl.trim()}`);
+      const r = await execKernel("tool.typical", typicalPickArg(t.id, anl));
       if (!r.ok) throw new Error(r.message);
       closePanel();
     });
@@ -319,7 +273,7 @@ export function TypicalPanel() {
       title="Typical einfügen"
       width={580}
       hint="Fertige Gruppe mit Symbolen, Rohren und Datenpunkten; ein Rückgängig-Schritt."
-      error={err || (info && !info.is_project ? "Typicals gibt es nur in Projekten (.ewf)." : info && !(at ? true : info.page_is_principle) ? `Blatt ${info.page} ist kein Prinzipschema: Typicals gehören auf ein Prinzip-Blatt.` : "")}
+      error={err || typicalError(info, !!at)}
       onClose={closePanel}
       footer={
         <>
@@ -344,7 +298,7 @@ export function TypicalPanel() {
           {t && (
             <>
               <Note>{t.description}</Note>
-              <Note>Aggregate: {t.aggregates.join(", ") || "keine"}, {t.pipes} Rohre, etwa {Math.round(t.size[0])} × {Math.round(t.size[1])} pt</Note>
+              <Note>{typicalSummary(t)}</Note>
             </>
           )}
           <Section>Ziel</Section>
@@ -359,14 +313,14 @@ export function TypicalPanel() {
               )}
             </div>
           </Row>
-          <Note under>Blatt {page}: {at ? `Mitte bei ${Math.round(at.x)} / ${Math.round(at.y)}` : "unten links"}</Note>
+          <Note under>{typicalPlaceText(page, at)}</Note>
         </>
       )}
     </Win>
   );
 }
 
-// ================================================================== Aggregat umbenennen
+// ================================================================== Rename aggregate
 
 export function RenamePanel() {
   const [info, setInfo] = useState<RenameInfo | null>(null);
@@ -383,12 +337,12 @@ export function RenamePanel() {
     });
   }, []);
   const pick = (i: RenameInfo, to: number | null) => {
-    const a = i.rows.find((r) => r.id === to);
+    const f = renameFields(i, to);
     setId(to);
-    setNum(a ? String(parseInt(a.num, 10)) : "");
-    setName(a?.name ?? "");
+    setNum(f.num);
+    setName(f.name);
   };
-  // Vorschau nach jeder Eingabe (der Kern ändert dabei nichts)
+  // preview after every input (the core changes nothing)
   useEffect(() => {
     if (id === null) return;
     let alive = true;
@@ -402,8 +356,7 @@ export function RenamePanel() {
   const go = () =>
     run(async () => {
       if (id === null) return;
-      // ein Semikolon würde das Argument zerschneiden
-      const r = await execKernel("pr.rename", `id=${id};nummer=${num.trim()};name=${name.replace(/;/g, ",")}`);
+      const r = await execKernel("pr.rename", renameArg(id, num, name));
       if (!r.ok) throw new Error(r.message);
       closePanel();
     });
@@ -412,7 +365,7 @@ export function RenamePanel() {
       title="Aggregat umbenennen"
       width={560}
       hint="Ändert Anlagenmodell und Spaltentitel; Kennzeichen und freie Texte bleiben."
-      error={err || (info && !info.is_project ? "Umbenennen geht nur in einem Projekt." : info && info.rows.length === 0 ? "Im Projekt sind noch keine Aggregate." : "")}
+      error={err || renameError(info)}
       onClose={closePanel}
       footer={
         <>
@@ -427,7 +380,7 @@ export function RenamePanel() {
         <>
           <Row label="Aggregat">
             <select className="sg-input" value={id ?? ""} aria-label="Aggregat" onChange={(e) => pick(info, parseInt(e.target.value, 10))}>
-              {info.rows.map((r) => <option key={r.id} value={r.id}>{`=${r.anl}  ${r.tag}  ${r.name}`}</option>)}
+              {info.rows.map((r) => <option key={r.id} value={r.id}>{aggregateLabel(r)}</option>)}
             </select>
           </Row>
           <Row label="Nummer">
@@ -443,13 +396,13 @@ export function RenamePanel() {
               <>
                 <div className="sg-mono">{prev.old_tag} {prev.old_name}  →  {prev.new_tag} {prev.new_name}</div>
                 {prev.edits.length === 0 && <div className="sg-muted">Im Schema steht das Aggregat nirgends, nur das Modell ändert sich.</div>}
-                {prev.edits.slice(0, 5).map((e, i) => (
+                {previewEdits(prev).shown.map((e, i) => (
                   <div key={i} className="sg-muted" style={{ fontSize: 11 }}>Blatt {e.page}: {e.old} → {e.new}</div>
                 ))}
-                {prev.edits.length > 5 && <div className="sg-muted" style={{ fontSize: 11 }}>… und {prev.edits.length - 5} weitere</div>}
+                {previewEdits(prev).more > 0 && <div className="sg-muted" style={{ fontSize: 11 }}>… und {previewEdits(prev).more} weitere</div>}
               </>
             ) : (
-              <div style={{ color: prev.message.startsWith("Nummer und Bezeichnung") ? "var(--ink-muted)" : "var(--danger)" }}>{prev.message}</div>
+              <div style={{ color: previewIsHint(prev) ? "var(--ink-muted)" : "var(--danger)" }}>{prev.message}</div>
             )}
           </div>
         </>
@@ -458,15 +411,13 @@ export function RenamePanel() {
   );
 }
 
-// ================================================================== Ordner der Blätter
-
-const flat = (n: FolderNode[], depth = 0): { n: FolderNode; depth: number }[] => n.flatMap((x) => [{ n: x, depth }, ...flat(x.children, depth + 1)]);
+// ================================================================== Sheet folders
 
 export function FoldersPanel() {
   const [tree, setTree] = useState<FolderTree | null>(null);
   const [sel, setSel] = useState<number | null>(null);
   const [name, setName] = useState("");
-  const [rule, setRule] = useState({ anl: "", ort: "", from: "", to: "", text: "" });
+  const [rule, setRule] = useState<RuleFields>(EMPTY_RULE);
   const [add, setAdd] = useState("");
   const { err, busy, run } = useAction();
   const load = async () => {
@@ -477,14 +428,13 @@ export function FoldersPanel() {
   useEffect(() => {
     void run(async () => void (await load()));
   }, []);
-  const rows = tree ? flat(tree.roots) : [];
+  const rows = tree ? flatFolders(tree.roots) : [];
   const cur = rows.find((r) => r.n.id === sel)?.n ?? null;
-  // Regel des gewählten intelligenten Ordners in die Felder
+  // rule of the chosen smart folder into the fields
   useEffect(() => {
     const r: FolderRule | null = cur?.rule ?? null;
-    if (r) setRule({ anl: r.anl, ort: r.ort, from: r.from?.toString() ?? "", to: r.to?.toString() ?? "", text: r.text });
+    if (r) setRule(ruleFields(r));
   }, [sel, cur?.rule_text]);
-  const ruleArg = `anl=${rule.anl};ort=${rule.ort};von=${rule.from};bis=${rule.to};text=${rule.text.replace(/;/g, ",")}`;
   const op = (arg: string, after?: (t: FolderTree) => void) =>
     run(async () => {
       const r = await execKernel("proj.folders", arg);
@@ -492,7 +442,7 @@ export function FoldersPanel() {
       const t = await load();
       after?.(t);
     });
-  const clean = name.trim().replace(/;/g, ",");
+  const clean = cleanFolderName(name);
   const show = (num: number) => {
     closePanel();
     view.sheet?.scrollToPage(num);
@@ -503,7 +453,7 @@ export function FoldersPanel() {
       width={680}
       height={470}
       hint="Eigener Baum über den Blättern; ein Blatt darf in mehreren Ordnern liegen."
-      error={err || (tree && !tree.available ? "Ordner für Blätter gibt es nur in Projekten (.ewf)." : "")}
+      error={err || foldersError(tree)}
       onClose={closePanel}
       footer={<Btn onClick={closePanel}>Schliessen</Btn>}
     >
@@ -523,29 +473,29 @@ export function FoldersPanel() {
             </div>
             <input className="sg-input" value={name} placeholder="Name" onChange={(e) => setName(e.target.value)} aria-label="Name des Ordners" />
             <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
-              <Btn disabled={busy || !clean} onClick={() => void op(`aktion=neu;name=${clean}`, (t) => setSel(flat(t.roots).at(-1)?.n.id ?? null))}>Neu</Btn>
-              <Btn disabled={busy || !clean || sel === null} onClick={() => void op(`aktion=neu;name=${clean};eltern=${sel}`)}>Unterordner</Btn>
-              <Btn disabled={busy || !clean || sel === null || clean === cur?.name} onClick={() => void op(`aktion=umbenennen;id=${sel};name=${clean}`)}>Umbenennen</Btn>
-              <Btn danger disabled={busy || sel === null} onClick={() => void op(`aktion=loeschen;id=${sel}`, () => setSel(null))}>Löschen</Btn>
+              <Btn disabled={busy || !clean} onClick={() => void op(folderArg.create(clean), (t) => setSel(flatFolders(t.roots).at(-1)?.n.id ?? null))}>Neu</Btn>
+              <Btn disabled={busy || !clean || sel === null} onClick={() => void op(folderArg.create(clean, sel!))}>Unterordner</Btn>
+              <Btn disabled={busy || !clean || sel === null || clean === cur?.name} onClick={() => void op(folderArg.rename(sel!, clean))}>Umbenennen</Btn>
+              <Btn danger disabled={busy || sel === null} onClick={() => void op(folderArg.remove(sel!), () => setSel(null))}>Löschen</Btn>
             </div>
-            {rows.length === 0 && <Btn disabled={busy} onClick={() => void op("aktion=standard")}>Standardordner anlegen</Btn>}
-            {tree.missing > 0 && <Btn disabled={busy} onClick={() => void op("aktion=abgleich;fehlende=ja")}>{tree.missing} fehlende Einträge entfernen</Btn>}
+            {rows.length === 0 && <Btn disabled={busy} onClick={() => void op(folderArg.standard)}>Standardordner anlegen</Btn>}
+            {tree.missing > 0 && <Btn disabled={busy} onClick={() => void op(folderArg.cleanup)}>{tree.missing} fehlende Einträge entfernen</Btn>}
           </div>
           <div style={{ display: "grid", gap: 6, alignContent: "start", minWidth: 0 }}>
             {!cur ? (
               <>
                 <Note>Ordner wählen, oder links einen Namen eintippen und „Neu“ wählen.</Note>
                 <Section>Intelligenter Ordner</Section>
-                <RuleFields rule={rule} setRule={setRule} />
-                <div><Btn disabled={busy || !clean} onClick={() => void op(`aktion=intelligent;name=${clean};${ruleArg}`)}>Intelligenten Ordner anlegen</Btn></div>
+                <RuleInputs rule={rule} setRule={setRule} />
+                <div><Btn disabled={busy || !clean} onClick={() => void op(folderArg.smart(clean, rule))}>Intelligenten Ordner anlegen</Btn></div>
               </>
             ) : (
               <>
-                <div className="sg-muted" style={{ fontWeight: 600 }}>{cur.name}{cur.smart ? `, intelligent: ${cur.rule_text}` : ""}</div>
+                <div className="sg-muted" style={{ fontWeight: 600 }}>{folderTitle(cur)}</div>
                 {cur.smart && (
                   <>
-                    <RuleFields rule={rule} setRule={setRule} />
-                    <div><Btn disabled={busy} onClick={() => void op(`aktion=regel;id=${cur.id};${ruleArg}`)}>Regel ändern</Btn></div>
+                    <RuleInputs rule={rule} setRule={setRule} />
+                    <div><Btn disabled={busy} onClick={() => void op(folderArg.rule(cur.id, rule))}>Regel ändern</Btn></div>
                   </>
                 )}
                 <div role="list" aria-label="Blätter des Ordners" style={{ border: "1px solid var(--line)", borderRadius: 2, height: cur.smart ? 120 : 190, overflow: "auto" }}>
@@ -554,7 +504,7 @@ export function FoldersPanel() {
                     <div key={p.num} role="listitem" className="sg-mi" style={{ gridTemplateColumns: "1fr auto auto", padding: "3px 8px", opacity: p.missing ? 0.55 : 1 }}>
                       <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.missing ? "(fehlt) " : ""}Blatt {p.num}, {p.title}</span>
                       <Btn disabled={p.missing} onClick={() => show(p.num)}>Zeigen</Btn>
-                      {!cur.smart && <Btn onClick={() => void op(`aktion=blatt_weg;id=${cur.id};blatt=${p.num}`)}>Entfernen</Btn>}
+                      {!cur.smart && <Btn onClick={() => void op(folderArg.removePage(cur.id, p.num))}>Entfernen</Btn>}
                     </div>
                   ))}
                 </div>
@@ -562,14 +512,14 @@ export function FoldersPanel() {
                   <div style={{ display: "flex", gap: 6 }}>
                     <select className="sg-input" value={add} aria-label="Blatt hinzufügen" onChange={(e) => setAdd(e.target.value)}>
                       <option value="">Blatt hinzufügen …</option>
-                      {tree.pages.filter((p) => !cur.pages.some((x) => x.num === p.num)).map((p) => <option key={p.num} value={p.num}>{`Blatt ${p.num}, ${p.title}`}</option>)}
+                      {addablePages(tree, cur).map((p) => <option key={p.num} value={p.num}>{`Blatt ${p.num}, ${p.title}`}</option>)}
                     </select>
-                    <Btn disabled={busy || !add} onClick={() => void op(`aktion=blatt_dazu;id=${cur.id};blatt=${add}`, () => setAdd(""))}>Ablegen</Btn>
+                    <Btn disabled={busy || !add} onClick={() => void op(folderArg.addPage(cur.id, add), () => setAdd(""))}>Ablegen</Btn>
                   </div>
                 )}
               </>
             )}
-            <div className="sg-muted" style={{ fontSize: 11 }}>{tree.unsorted.length} von {tree.pages.length} Blättern liegen in keinem Ordner.</div>
+            <div className="sg-muted" style={{ fontSize: 11 }}>{unsortedText(tree)}</div>
           </div>
         </div>
       )}
@@ -577,7 +527,7 @@ export function FoldersPanel() {
   );
 }
 
-function RuleFields({ rule, setRule }: { rule: { anl: string; ort: string; from: string; to: string; text: string }; setRule: (r: { anl: string; ort: string; from: string; to: string; text: string }) => void }) {
+function RuleInputs({ rule, setRule }: { rule: RuleFields; setRule: (r: RuleFields) => void }) {
   const f = (k: keyof typeof rule, label: string, w?: number) => (
     <label style={{ display: "grid", gap: 2, fontSize: 11, color: "var(--ink-muted)" }}>
       {label}
