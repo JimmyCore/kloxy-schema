@@ -2,7 +2,7 @@
 //!
 //! This says **what** is on a sheet: devices with their class (terminal, motor, protection …), pins and texts, wires,
 //! junctions, free texts, and the typed attributes of the objects (sheet kind, terminal line, potentials, conductor
-//! attributes), each with its origin. Numbers instead of text, enums instead of strings. This crate knows no file
+//! attributes, signals), each with its origin. Numbers instead of text, enums instead of strings. This crate knows no file
 //! format: how a sheet comes from EWF is known to `kxewf::model`; an own format builds the same model.
 //!
 //! Rule for the layers above: domain logic asks the model, not the raw lines of a file (`get("kind")`, `nums("pt")`,
@@ -18,8 +18,9 @@ mod index;
 mod kind;
 pub mod op;
 mod sheet;
+mod signal;
 
-pub use attr::{volts_in, CableAttrs, ConductorAttrs, CoreColor, Known, Origin, Potential, PotentialKind, SheetBands, SheetKind, SignalKind, TerminalKind};
+pub use attr::{volts_in, CableAttrs, ChannelAttrs, ConductorAttrs, CoreColor, Known, Origin, Potential, PotentialKind, SheetBands, SheetKind, TerminalKind};
 pub use conductor::{Conductor, End, Net};
 pub use devices::{norm_tag, Device, Devices, PlacementInfo};
 pub use grid::Grid;
@@ -28,6 +29,7 @@ pub use id::{DeviceId, ElementId, PlacementId, SheetId};
 pub use index::{DevAt, ProjectIndex};
 pub use kind::{Align, Class, Field, FieldKind, Role};
 pub use sheet::{DevPart, DevText, FormItem, FormKind, FreeText, Junction, ListOf, Pin, Placement, Shape, ShapeKind, Sheet, Table, TableKind, What, Wire};
+pub use signal::{IoClass, Signal};
 
 /// Point in page units (x to the right, y up, origin bottom left).
 pub type P = [f64; 2];

@@ -52,6 +52,7 @@ fn placement(p: &Project, r: &Record) -> PlacementInfo {
     let class = code.class();
     let terminal = (class == Class::Terminal).then(|| crate::estimate::terminal_kind(&name, pins.first().map(String::as_str).unwrap_or("")));
     let cable = (class == Class::Cable && code.role == Role::Main).then(|| crate::estimate::cable_attrs(&trimmed(r, "typ"), &trimmed(r, "txt")));
+    let channel = (class == Class::PlcChannel || code_is_row(r)).then(|| crate::estimate::channel_attrs(&trimmed(r, "txt"), &name));
     PlacementInfo {
         id: placement_id(rec_index(r)),
         device: num(r, "ken").filter(|k| *k > 0).map(device_id),
@@ -71,5 +72,6 @@ fn placement(p: &Project, r: &Record) -> PlacementInfo {
         card: num(r, "mod").filter(|c| *c > 0 && code_is_row(r)).map(placement_id),
         terminal,
         cable,
+        channel,
     }
 }

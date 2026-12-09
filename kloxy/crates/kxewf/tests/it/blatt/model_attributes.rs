@@ -2,7 +2,7 @@
 //! stays empty because EWF cannot store it.
 
 use kxewf::session::Session;
-use kxmodel::{CableAttrs, Class, ConductorAttrs, CoreColor, Known, Origin, PotentialKind, Role, SheetKind, TerminalKind};
+use kxmodel::{CableAttrs, Class, ConductorAttrs, CoreColor, IoClass, Known, Origin, PotentialKind, Role, SheetKind, Signal, TerminalKind};
 use std::collections::HashMap;
 
 fn open() -> (Session, kxtest::Projekt) {
@@ -114,6 +114,41 @@ fn cables_carry_attributes_and_cores_a_colour_with_origin() {
     let by_hand = s.cable_cores(&HashMap::from([(key.clone(), "orange".to_string())])).unwrap();
     let c = by_hand.iter().find(|c| c.key() == key).unwrap();
     assert_eq!((c.color.as_str(), c.core_color), ("orange", Some(Known::set(CoreColor::Orange))));
+}
+
+#[test]
+fn plc_channels_carry_address_class_and_signal_with_origin() {
+    use kxewf::raw::Record;
+    let (mut s, _p) = open();
+    assert!(s.devices().placements().iter().all(|p| p.channel.is_none()), "the sample has no PLC channels");
+    // a card with a channel row for a potential-free contact and its box on sheet 104, as EWF stores them
+    let p = s.project_mut().unwrap();
+    let pge = p.page_by_num(104).unwrap().index.to_string();
+    let first = p.next_sym_index();
+    let (card, row, bx, plain) = (first, first + 1, first + 2, first + 3);
+    let sym = |id: i64, lines: &[(&str, &str)]| {
+        let mut r = Record::new(format!("Sym {id}"));
+        for (k, v) in lines {
+            r.set(k, v);
+        }
+        r
+    };
+    let (row_s, bx_s, card_s) = (row.to_string(), bx.to_string(), card.to_string());
+    p.put_sym(sym(card, &[("kind", "MMod_D"), ("lage", "104.1"), ("pge", &pge), ("typ", "PCD2.E165")]));
+    p.put_sym(sym(row, &[("kind", "lMod_000"), ("lage", "104.1"), ("pge", &pge), ("sym", &bx_s), ("mod", &card_s), ("txt", "AS1.Slot11.DI00"), ("name", "SPS DP (Pot.frei) NO")]));
+    p.put_sym(sym(bx, &[("kind", "LAbb_inp"), ("lage", "104.2"), ("pge", &pge), ("sym", &row_s), ("txt", "AS1.Slot11.DI00"), ("name", "SPS unten")]));
+    p.put_sym(sym(plain, &[("kind", "LAbb_out"), ("lage", "104.3"), ("pge", &pge), ("name", "SPS unten")]));
+
+    let devices = s.devices();
+    let at = |id: i64| devices.placement(kxewf::devices::placement_id(id)).unwrap().channel.clone();
+    let r = at(row).expect("a channel row is a channel");
+    assert_eq!(r.address, Some(Known::stored("AS1.Slot11.DI00".to_string())), "the address is stored");
+    assert_eq!(r.class, Some(Known::estimated(IoClass::Di)), "the class is read from the address");
+    assert_eq!(r.signal, Some(Known::estimated(Signal::Contact)), "the row for potential-free contacts names the signal");
+    let b = at(bx).expect("a box is a channel");
+    assert_eq!((b.class, b.signal), (Some(Known::estimated(IoClass::Di)), None), "EWF stores no signal");
+    assert_eq!(at(plain), Some(kxmodel::ChannelAttrs::default()), "a box without address knows nothing");
+    assert!(at(card).is_none(), "the card itself is no channel");
 }
 
 #[test]

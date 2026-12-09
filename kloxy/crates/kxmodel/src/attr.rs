@@ -3,6 +3,8 @@
 //! stored in the file, following from a fixed rule of the format, or estimated. A format that cannot store an
 //! attribute leaves it empty instead of pretending.
 
+use crate::{IoClass, Signal};
+
 /// Where a value comes from, from the strongest claim to the weakest.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Origin {
@@ -221,21 +223,14 @@ impl CoreColor {
     }
 }
 
-/// Kind of a signal on a pin or channel.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum SignalKind {
-    /// binary signal (contact, 24 V)
-    Digital,
-    /// analog 0–10 V
-    Volt0To10,
-    /// analog 4–20 mA
-    MilliAmp4To20,
-    /// resistance thermometer
-    Pt100,
-    Pt1000,
-    Ni1000,
-    /// field bus (Modbus, BACnet MS/TP, KNX …)
-    Bus,
+/// Attributes of a PLC channel (a channel row of a card or its box in the field schematic). Empty where the format
+/// stores nothing.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ChannelAttrs {
+    /// address as written, e.g. `AS1.Slot11.DI00`
+    pub address: Option<Known<String>>,
+    pub class: Option<Known<IoClass>>,
+    pub signal: Option<Known<Signal>>,
 }
 
 /// Attributes of a conductor. Empty where the format stores nothing.

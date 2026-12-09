@@ -19,43 +19,12 @@ use super::nets::Potentials;
 use super::Session;
 use std::collections::{BTreeMap, HashMap};
 
-/// Channel types.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Channel {
-    Di,
-    Do,
-    Ai,
-    Ao,
-}
-
-impl Channel {
-    pub fn code(self) -> &'static str {
-        match self {
-            Channel::Di => "DI",
-            Channel::Do => "DO",
-            Channel::Ai => "AI",
-            Channel::Ao => "AO",
-        }
-    }
-}
+/// Channel types: the I/O class of the model.
+pub use kxmodel::IoClass as Channel;
 
 /// Channel type of a controller pin name ("DI3", "AI 1", "UI2", "E4", "A1" …).
 pub fn channel_of(pin: &str) -> Option<Channel> {
-    let p: String = pin.trim().to_ascii_uppercase().split_whitespace().collect();
-    let digits = p.trim_start_matches(|c: char| c.is_ascii_alphabetic());
-    if digits.is_empty() || !digits.chars().next().map(|c| c.is_ascii_digit()).unwrap_or(false) {
-        return None;
-    }
-    let letters = &p[..p.len() - digits.len()];
-    match letters {
-        "DI" | "DE" | "BI" => Some(Channel::Di),
-        "DO" | "DA" | "BO" | "RO" => Some(Channel::Do),
-        "AI" | "UI" | "AE" => Some(Channel::Ai),
-        "AO" | "UO" | "AA" => Some(Channel::Ao),
-        "E" | "I" => Some(Channel::Di),
-        "A" | "Q" => Some(Channel::Do),
-        _ => None,
-    }
+    Channel::of_channel_name(pin)
 }
 
 /// One row of the list.
@@ -130,7 +99,7 @@ impl Session {
             .keys()
             .copied()
             .filter(|s| {
-                // erst die Kanäle (billig), Name und Kennzeichen nur für die wenigen mit Kanal-Anschlüssen
+                // channels first (cheap); name and tag only for the few with channel pins
                 if !pot.sym_pins[s].iter().any(|p| channel_of(&p.2).is_some()) {
                     return false;
                 }
@@ -158,7 +127,7 @@ impl Session {
                     if kind.contains("Kle") {
                         terminals.push(format!("{}:{}", self.tag_of(*sym, page_of(*sym)), name));
                     } else if kind.contains("Kab") || kind.to_ascii_lowercase().contains("abb") || (pot.sym_pins[sym].iter().any(|q| channel_of(&q.2).is_some()) && controllers.contains(sym)) {
-                        // übersprungen: Kabel, Abbildungen und weitere Steuerungen (weder Klemme noch Partner)
+                        // skipped: cables, representations and other controllers (neither terminal nor partner)
                     } else {
                         // a sensor / actuator: use its main symbol
                         let root = super::sim::root_of(pot, *sym);

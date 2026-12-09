@@ -5,7 +5,7 @@
 //! stores them and needs none of this.
 
 use crate::doc::{Doc, Obj};
-use kxmodel::{CableAttrs, Class, Known, Origin, Placement, Potential, Role, Sheet, SheetBands, SheetKind, TerminalKind};
+use kxmodel::{CableAttrs, ChannelAttrs, Class, IoClass, Known, Origin, Placement, Potential, Role, Sheet, SheetBands, SheetKind, Signal, TerminalKind};
 
 /// Wires are lines of at least 1 pt (solid, dashed or dash-dotted like PE); short-dashed lines (`5_3`, mechanical
 /// links) and thin drawing lines are not. Checked on the sample: every line that touches a connection is ≥ 1 pt and not
@@ -118,6 +118,17 @@ pub fn cable_attrs(article: &str, text: &str) -> CableAttrs {
     let cross_section_mm2 = sizes.iter().find_map(|z| z.1).or(bare).map(Known::estimated);
     let shielded = (!sources.is_empty()).then(|| Known::estimated(sources.iter().any(|s| is_shielded(s))));
     CableAttrs { article, text, cores, cross_section_mm2, shielded }
+}
+
+/// Attributes of a PLC channel from its stored address and the library name of its symbol. The address is kept as
+/// stored; the class is read from its last part (`AS1.Slot11.DI00` → DI, also a bare `DI3`) and the signal from the name
+/// (`SPS DP (Pot.frei) NO` → potential-free contact), both estimated. EWF stores no signal.
+pub fn channel_attrs(address: &str, name: &str) -> ChannelAttrs {
+    let a = address.trim();
+    let class = a.rsplit('.').next().and_then(IoClass::of_channel_name).map(Known::estimated);
+    let address = (!a.is_empty()).then(|| Known::stored(a.to_string()));
+    let signal = Signal::parse_loose(name).map(Known::estimated);
+    ChannelAttrs { address, class, signal }
 }
 
 /// Cores and cross-section written in a cable designation: `5x2,5` and `3G1.5` (cores × mm²), `2x2x0,8` (pairs ×

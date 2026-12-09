@@ -6,7 +6,7 @@
 //! contact asks `master`; who looks for all sheets of a device asks `placements_of`. What a placement shows on its sheet
 //! (symbol, texts, pins with position) is in the model of the sheet (`crate::Placement`).
 
-use crate::{CableAttrs, Class, DeviceId, Known, PlacementId, Role, TerminalKind};
+use crate::{CableAttrs, ChannelAttrs, Class, DeviceId, Known, PlacementId, Role, TerminalKind};
 use std::collections::HashMap;
 
 /// A device of the project.
@@ -62,6 +62,8 @@ pub struct PlacementInfo {
     pub terminal: Option<Known<TerminalKind>>,
     /// attributes of a cable at its main symbol; `None` for cores and everything that is no cable
     pub cable: Option<CableAttrs>,
+    /// attributes of a PLC channel (channel row or its box); `None` for everything else
+    pub channel: Option<ChannelAttrs>,
 }
 
 impl PlacementInfo {
@@ -182,6 +184,7 @@ mod tests {
             card: None,
             terminal: None,
             cable: None,
+            channel: None,
         }
     }
 
@@ -195,7 +198,7 @@ mod tests {
             vec![pl(30, Some(1), Role::Linked, Some(10), 100), pl(12, None, Role::Part, Some(10), 103), pl(10, Some(1), Role::Main, None, 101), pl(11, Some(1), Role::Part, Some(10), 102)],
         );
         assert_eq!(d.device(DeviceId::from_i64(1)).map(|x| x.placements.clone()), Some(vec![p(10), p(11), p(30)]));
-        assert_eq!(d.device_of(p(12)).map(|x| x.tag.as_str()), Some("K1"), "Teilsymbol ohne Kennzeichen über sein Hauptsymbol");
+        assert_eq!(d.device_of(p(12)).map(|x| x.tag.as_str()), Some("K1"), "a part symbol without tag finds the device through its main symbol");
         assert_eq!(d.parts_of(p(10)).map(|x| x.id).collect::<Vec<_>>(), vec![p(11), p(12), p(30)]);
         assert_eq!(d.by_tag(" -k1").map(|x| x.id), Some(DeviceId::from_i64(1)));
         assert_eq!(d.placements_of(DeviceId::from_i64(1)).map(|x| x.page).collect::<Vec<_>>(), vec![101, 102, 100]);
