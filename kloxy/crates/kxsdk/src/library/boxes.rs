@@ -1,21 +1,21 @@
-//! Firmenbibliothek im Kasten-Stil: Geräte als feine Kästen
-//! mit Anschlussmarken (Variante C), Klemmen als Quadrate 20 × 20 pt, die sich in einer Leiste berühren.
+//! Company library in box style: devices as thin boxes
+//! with pin marks, terminals as squares 20 × 20 pt that touch each other in a strip.
 //!
-//! Abgelöst durch «Firma Elektro» (`elektrosymbols`): das Programm legt die Bibliothek nicht mehr an, und
-//! eine vorhandene zählt wie jede andere Firmenbibliothek (keine Sonderrolle bei Rollen, Feldgeräten, Rangfolge).
+//! Replaced by «Firma Elektro» (`elektrosymbols`): the program no longer creates the library, and
+//! an existing one counts like any other company library (no special part in roles, field devices, ranking).
 //!
-//! Die Symbole entstehen **aus den vorhandenen Grundsymbolen**: Art, Artikelgruppe, Name und
-//! Anschlüsse (Name, Lage, Reihenfolge) bleiben genau gleich, nur Grafik und Textfelder werden neu
-//! gezeichnet. Dadurch passt [`crate::symbols::style`] („Symbol tauschen“): die Leitungen bleiben dran.
+//! The symbols are made **from the existing base symbols**: kind, article group, name and
+//! pins (name, position, order) stay exactly the same, only graphics and text fields are drawn
+//! anew. So [`crate::symbols::style`] ("Symbol tauschen") fits: the wires stay attached.
 //!
-//! Textfelder (Quelle: Beschriftungsvorlagen, siehe `labels`):
-//! * rechts vom Gerät: `sKen` Kennzeichen (12 pt), `sTx4` Gruppe („Fussbodenheizung Gruppe 1“),
-//!   `sBez` Aggregat („Vorlaufpumpe“), `sTx1` AKS („H12.PU001“)
-//! * unter dem Gerät (bei Anschlüssen unten darüber): `sTx2` Hersteller, `sTyp` Typ, `sTx3` Leistung
-//!   und Strom, `sBem` Bemerkung, `sOrt` Ort
+//! Text fields (source: label templates, see `labels`):
+//! * right of the device: `sKen` tag (12 pt), `sTx4` group ("Fussbodenheizung Gruppe 1"),
+//!   `sBez` aggregate ("Vorlaufpumpe"), `sTx1` AKS ("H12.PU001")
+//! * below the device (above it with pins at the bottom): `sTx2` maker, `sTyp` type, `sTx3` power
+//!   and current, `sBem` remark, `sOrt` location
 //!
-//! Nicht umgesetzt: Geräte mit Anschlüssen an den Seiten oder in mehr als zwei Reihen (z.B. Spezial-
-//! motor mit K/L/M, Stern-Dreieck). Sie bleiben im alten Stil und erscheinen im Bericht.
+//! Not done: devices with pins on the sides or in more than two rows (e.g. special
+//! motor with K/L/M, star-delta). They keep the old style and appear in the report.
 
 use crate::symbols::style::StyleMap;
 use kxewf::library::{Library, SymbolFile};
@@ -27,14 +27,14 @@ use std::path::{Path, PathBuf};
 pub const LIB_NAME: &str = "Firma Kasten";
 pub const SECTOR: (&str, &str) = ("FK", "Firma Kasten");
 
-/// Höhe eines Gerätekastens mit Anschlüssen in einer Reihe.
+/// Height of a device box with pins in one row.
 const H: f64 = 48.0;
-/// Seitlicher Rand von den äussersten Anschlüssen bis zum Kastenrand.
+/// Side margin from the outermost pins to the box edge.
 const MARGIN: f64 = 20.0;
 /// Kleinste Kastenbreite.
 const MIN_W: f64 = 60.0;
 
-/// Vorhandene Symbole, die in den Kasten-Stil übernommen werden (Id, Gruppe der neuen Bibliothek).
+/// Existing symbols taken into the box style (id, group of the new library).
 const DERIVED: &[(&str, &str)] = &[
     ("ETM001", "M"),
     ("ETM002", "M"),
@@ -76,7 +76,7 @@ const DERIVED: &[(&str, &str)] = &[
 
 const GROUPS: &[(&str, &str)] = &[("M", "Motoren, Pumpen, Ventilatoren"), ("B", "Fühler und Thermostate"), ("Y", "Antriebe"), ("X", "Klemmen"), ("W", "Kabel und Leiter")];
 
-/// Textgrösse im Blatt je Feld (Standard: Kennzeichen 12 pt, alles andere 9 pt).
+/// Text size on the page per field (default: tag 12 pt, everything else 9 pt).
 fn text_size(kind: &str) -> f64 {
     if kind == "sKen" {
         12.0
@@ -87,11 +87,11 @@ fn text_size(kind: &str) -> f64 {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Rows {
-    /// Anschlüsse oben, Kasten darunter
+    /// pins at the top, box below
     Below,
-    /// Anschlüsse unten, Kasten darüber
+    /// pins at the bottom, box above
     Above,
-    /// Anschlüsse oben und unten
+    /// pins at the top and bottom
     Both,
 }
 
@@ -104,8 +104,8 @@ struct Geo {
     rows: Rows,
 }
 
-/// Kasten um die Anschlüsse. `old_frame`: Rahmen des alten Symbols, sagt bei einer Reihe, auf welcher
-/// Seite die Zeichnung lag; ohne Angabe liegt der Kasten unter den Anschlüssen.
+/// Box around the pins. `old_frame`: frame of the old symbol; with one row it says on which
+/// side the drawing was; without it the box lies below the pins.
 fn geometry(pins: &[(String, [f64; 2])], old_frame: Option<[f64; 4]>) -> Result<Geo, String> {
     if pins.is_empty() {
         return Err("keine Anschlüsse".into());
@@ -145,7 +145,7 @@ fn field(kind: &str, size: f64, just: i32, rect: [f64; 4], italic: bool) -> Fiel
     FieldSpec { kind: kind.into(), rect, size, just, sample: String::new(), style: Some(base_style(italic)) }
 }
 
-/// Zeilen rechts vom Gerät und darunter bzw. darüber.
+/// Lines right of the device and below or above it.
 fn fields(g: &Geo) -> Vec<FieldSpec> {
     let rx = g.xr + 8.0;
     let right = [("sKen", 12.0), ("sTx4", 9.0), ("sBez", 9.0), ("sTx1", 9.0)];
@@ -182,7 +182,7 @@ fn text_w(s: &str, size: f64) -> f64 {
     s.chars().count() as f64 * size * 0.6
 }
 
-/// Funktionszeichen (`M`, `P` mit `1~` …) klein in der Ecke, bei zwei Anschlussreihen mittig.
+/// Function sign (`M`, `P` with `1~` …) small in the corner, centred with two rows of pins.
 fn glyph(g: &Geo, main: &str, sub: &str) -> Vec<DrawText> {
     let (s1, s2) = if g.rows == Rows::Both { (15.0, 9.0) } else { (11.0, 8.0) };
     let (w1, w2) = (text_w(main, s1), text_w(sub, s2));
@@ -199,7 +199,7 @@ fn glyph(g: &Geo, main: &str, sub: &str) -> Vec<DrawText> {
     v
 }
 
-/// Zeichnung des Kastens: Rahmen 0,75 pt, kleine gefüllte Marke auf jedem Anschluss.
+/// Drawing of the box: frame 0.75 pt, a small filled mark on each pin.
 fn stream(g: &Geo, pins: &[PinSpec]) -> Vec<String> {
     let mut s = vec!["lsize 0.75".to_string(), format!("Rect {}", fmt_nums(&[g.xl, g.yb, g.xr - g.xl, g.yt - g.yb])), "fkind  1".into()];
     for p in pins {
@@ -209,7 +209,7 @@ fn stream(g: &Geo, pins: &[PinSpec]) -> Vec<String> {
     s
 }
 
-/// Anschlussbezeichnungen innen am Kastenrand, 9 pt, zentriert über dem Anschluss.
+/// Pin names inside at the box edge, 9 pt, centred over the pin.
 fn pin_specs(g: &Geo, pins: &[(String, [f64; 2])]) -> Vec<PinSpec> {
     pins.iter()
         .map(|(name, pt)| {
@@ -220,7 +220,7 @@ fn pin_specs(g: &Geo, pins: &[(String, [f64; 2])]) -> Vec<PinSpec> {
         .collect()
 }
 
-/// Das Gerät im Kasten-Stil aus den Daten eines alten Symbols (Anschlüsse und Art bleiben).
+/// The device in box style from the data of an old symbol (pins and kind stay).
 pub fn boxed_from(old: &SymbolFile, glyph_main: &str, glyph_sub: &str) -> Result<SymbolSpec, String> {
     let mut s = spec_from_file(old);
     let pins = s.pins();
@@ -236,7 +236,7 @@ pub fn boxed_from(old: &SymbolFile, glyph_main: &str, glyph_sub: &str) -> Result
     Ok(s)
 }
 
-/// Ein neues Gerät ohne altes Vorbild: Anschlüsse in einer Reihe bei x = 0, 20, 40 …, Kasten darunter.
+/// A new device without an old model: pins in a row at x = 0, 20, 40 …, box below.
 fn fresh(name: &str, kind: &str, typ: &str, pins: &[&str], x0: f64, glyph_main: &str, glyph_sub: &str) -> SymbolSpec {
     let pts: Vec<(String, [f64; 2])> = pins.iter().enumerate().map(|(i, n)| (n.to_string(), [x0 + 20.0 * i as f64, 0.0])).collect();
     let g = geometry(&pts, None).expect("eine Reihe");
@@ -254,7 +254,7 @@ fn fresh(name: &str, kind: &str, typ: &str, pins: &[&str], x0: f64, glyph_main: 
     }
 }
 
-/// Klemme als Quadrat 20 × 20 pt um den Anschluss; Kennzeichen und Typ links daneben, Nummer in der Mitte.
+/// Terminal as a square 20 × 20 pt around the pin; tag and type to the left, number in the middle.
 pub fn terminal_from(old: &SymbolFile) -> Result<SymbolSpec, String> {
     let mut s = spec_from_file(old);
     if s.pins.len() != 1 || s.pins[0].pt != [0.0, 0.0] {
@@ -279,9 +279,9 @@ pub fn terminal_from(old: &SymbolFile) -> Result<SymbolSpec, String> {
     Ok(s)
 }
 
-/// Kabelader wie heute (gleiche Zeichnung, gleiche Anschlüsse), aber mit den Textgrössen des Standards:
-/// Kennzeichen 12 pt, Aderbezeichnung und übrige Texte 9 pt, alles in Helvetica. Die Lage der Texte bleibt, die
-/// Felder werden nur auf die neue Höhe gebracht (Mitte bleibt).
+/// Cable core as today (same drawing, same pins), but with the text sizes of the standard:
+/// tag 12 pt, core name and other texts 9 pt, all in Helvetica. The position of the texts stays, the
+/// fields are only brought to the new height (the middle stays).
 pub fn cable_from(old: &SymbolFile) -> SymbolSpec {
     let mut s = spec_from_file(old);
     for p in s.pins.iter_mut() {
@@ -300,9 +300,9 @@ pub fn cable_from(old: &SymbolFile) -> SymbolSpec {
     s
 }
 
-/// Neue Geräte der Bibliothek: (Gruppe, Symbol). Pumpen und Ventilatoren haben die Anschlüsse der Motoren. Der stetige
-/// Stellantrieb heisst an den Anschlüssen wie seine Adern (Belimo 1 = ⊥, 2 = 24 V, 3 = Y): G0, G, Y, damit die Kette
-/// Speisung und Signal erkennt (G an +24 V, G0 an Masse, Y an die SPS-Box).
+/// New devices of the library: (group, symbol). Pumps and fans have the pins of the motors. The modulating
+/// actuator names its pins like its cores (Belimo 1 = ⊥, 2 = 24 V, 3 = Y): G0, G, Y, so the chain
+/// recognises supply and signal (G at +24 V, G0 at ground, Y at the PLC box).
 fn new_devices(old: &Library) -> Vec<(&'static str, SymbolSpec)> {
     let typ_of = |id: &str| old.find(id).and_then(|p| SymbolFile::load(&p).ok()).map(|f| spec_from_file(&f).typ).unwrap_or_default();
     let (t1, t3) = (typ_of("ETM003"), typ_of("ETM005"));
@@ -318,7 +318,7 @@ fn new_devices(old: &Library) -> Vec<(&'static str, SymbolSpec)> {
     ]
 }
 
-/// Funktionszeichen eines alten Symbols nach seinem Namen.
+/// Function sign of an old symbol by its name.
 fn glyph_for(name: &str, kind: &str) -> (&'static str, &'static str) {
     let n = name.to_lowercase();
     let sub = if n.contains("3~") {
@@ -341,19 +341,19 @@ fn glyph_for(name: &str, kind: &str) -> (&'static str, &'static str) {
 #[derive(Debug, Default)]
 pub struct BuildReport {
     pub root: PathBuf,
-    /// alt → neu, bereit für den Firmenstandard
+    /// old → new, ready for the company standard
     pub pairs: Vec<StyleMap>,
-    /// Zahl neuer Geräte ohne altes Vorbild
+    /// number of new devices without an old model
     pub new_devices: usize,
-    /// Zahl der Klemmen im Quadratstil (für neue Leisten, nicht im automatischen Tausch)
+    /// number of terminals in square style (for new strips, not in the automatic swap)
     pub terminals: usize,
-    /// Zahl der Kabeladern mit Standard-Textgrössen (für neue Kabel, nicht im automatischen Tausch)
+    /// number of cable cores with standard text sizes (for new cables, not in the automatic swap)
     pub cables: usize,
-    /// nicht übernommen: (alte Id, Grund)
+    /// not taken over: (old id, reason)
     pub skipped: Vec<(String, String)>,
 }
 
-/// Schreibt `<dir>/Firma Kasten.ewl`. `old` ist die Bibliothek mit den Grundsymbolen.
+/// Writes `<dir>/Firma Kasten.ewl`. `old` is the library with the base symbols.
 pub fn build(dir: &Path, old: &Library) -> std::io::Result<BuildReport> {
     let mut rep = BuildReport::default();
     let mut groups: Vec<GroupSpec> = GROUPS.iter().map(|(c, n)| GroupSpec { code: c.to_string(), name: n.to_string(), symbols: Vec::new() }).collect();
@@ -414,7 +414,7 @@ pub fn build(dir: &Path, old: &Library) -> std::io::Result<BuildReport> {
     Ok(rep)
 }
 
-/// Ordner der Firmenbibliothek im Firmenordner.
+/// Folder of the company library in the company folder.
 pub fn library_dir(company: &Path) -> PathBuf {
     company.join("Symbole")
 }

@@ -213,7 +213,7 @@ pub fn plan_arrange_devices(doc: &Doc, selection: &BTreeSet<kxmodel::ElementId>)
     let zero = m.header.zero;
     let sel = selection;
     struct U {
-        /// Symbolgruppe und Symbol (eines davon ausgewÃ¤hlt)
+        /// symbol group and symbol (one of them selected)
         ids: [kxmodel::ElementId; 2],
         /// reference: the first connection point (else the insertion point)
         pt: P,

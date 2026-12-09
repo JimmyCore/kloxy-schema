@@ -79,28 +79,28 @@ pub struct KProject {
     /// the person's choice of the sheet kind by page number (only the pages that are not guessed)
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub sheet_kinds: std::collections::BTreeMap<i64, crate::project::sheetkind::SheetKind>,
-    /// Kennzeichnung: "pfad" = nach Blatt und Pfad, live nachgeführt (`Session::apply_path_tags`); leer = fortlaufend
+    /// Tagging: "pfad" = by page and path, followed live (`Session::apply_path_tags`); empty = sequential
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub tag_rule: String,
-    /// von Hand vergebene Kennzeichen (`Ken`-Nummern), die die Pfadregel nicht anfasst
+    /// tags given by hand (`Ken` numbers) that the path rule does not touch
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub fixed_tags: Vec<kxmodel::DeviceId>,
-    /// Muster der Pfadregel mit `{blatt}`, `{bk}` (Kennbuchstabe), `{pfad}`; leer = Standard „{blatt}{bk}{pfad}“ (101M2)
+    /// Pattern of the path rule with `{blatt}`, `{bk}` (code letter), `{pfad}`; empty = default "{blatt}{bk}{pfad}" (101M2)
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub tag_pattern: String,
-    /// Pfadregel: alle Indizes je Pfad in Lesereihenfolge neu vergeben (sonst bleiben passende Kennzeichen wie `714W4.2`)
+    /// Path rule: give all indices per path anew in reading order (otherwise matching tags like `714W4.2` stay)
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub tag_reorder: bool,
-    /// Pfadregel: abgesetzte Klemmen in einem anderen Pfad werden eine eigene Leiste
+    /// Path rule: remote terminals in another path become a strip of their own
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub tag_split_strips: bool,
-    /// Pfadregel: Kabel fortlaufend lassen (sonst nach Pfad wie Geräte, `290W5`)
+    /// Path rule: keep cables sequential (otherwise by path like devices, `290W5`)
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub tag_cables_serial: bool,
-    /// SPS-Hardware: Stationen, Module in Steckplätzen, Kanalbelegung (`kxplc`)
+    /// PLC hardware: stations, modules in slots, channel assignment (`kxplc`)
     #[serde(default, skip_serializing_if = "kxplc::PlcProject::is_empty")]
     pub plc: kxplc::PlcProject,
-    /// Klemmenplan in der Reihenfolge des Einfügens (wie EWF) statt nach Leiste und Nummer
+    /// Terminal plan in the order of insertion (like EWF) instead of by strip and number
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub terminals_ewf_order: bool,
 }

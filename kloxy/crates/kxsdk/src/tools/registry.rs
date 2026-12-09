@@ -1,53 +1,53 @@
-//! Register der Werkzeuge: eine Quelle für Name, Beschreibung, Recht, Argumente und Ausführung.
+//! Register of the tools: one source for name, description, permission, arguments and execution.
 //!
-//! Die Argumente eines Werkzeugs sind ein Rust-Typ (`serde` zum Lesen, `schemars` für das Schema); die Kommentare der
-//! Felder sind die Beschreibung, die das Modell sieht. Die Werkzeugliste der KI entsteht daraus (`Spec::schema`), nicht
-//! aus einer zweiten, von Hand geschriebenen Beschreibung. Wer ein Werkzeug aufruft, bekommt Fehler beim Lesen der
-//! Argumente in Fachsprache (`read_args`).
+//! The arguments of a tool are a Rust type (`serde` to read, `schemars` for the schema); the comments of the
+//! fields are the description the model sees. The AI's tool list is made from it (`Spec::schema`), not
+//! from a second description written by hand. Whoever calls a tool gets errors from reading the
+//! arguments in domain language (`read_args`).
 //!
-//! `C` ist der Zusammenhang, in dem ein Werkzeug läuft: `ToolCtx` für die Werkzeuge auf dem Schema (hier in
-//! `kxsdk`), der Arbeitsbereich für die Werkzeuge der Agenten-Laufzeit (`kxcore::ai`).
+//! `C` is the context a tool runs in: `ToolCtx` for the tools on the schematic (here in
+//! `kxsdk`), the workspace for the tools of the agent runtime (`kxcore::ai`).
 
 use schemars::gen::SchemaSettings;
 use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
 use serde_json::{json, Map, Value};
 
-/// `Ok((Ergebnis für das Modell, eine Zeile für den Verlauf))` oder `Err(Meldung für das Modell)`.
+/// `Ok((result for the model, one line for the history))` or `Err(message for the model)`.
 pub type ToolResult = Result<(Value, String), String>;
 
-/// Welches Recht ein Werkzeug braucht.
+/// Which permission a tool needs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Need {
-    /// jeder Agent (Ablauf: Rückfrage, Plan; Übersichten)
+    /// any agent (flow: question, plan; overviews)
     Any,
     /// lesen
     Read,
-    /// zeichnen und ändern
+    /// draw and change
     Draw,
-    /// zeichnen oder Kennzeichen setzen
+    /// draw or set tags
     DrawOrTag,
 }
 
-/// Was Helfer eines Teams (`run_agents`) mit einem Werkzeug dürfen.
+/// What helpers of a team (`run_agents`) may do with a tool.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Team {
-    /// nur der Hauptagent
+    /// only the main agent
     #[default]
     No,
-    /// auch Helfer (lesen)
+    /// helpers too (reading)
     Read,
-    /// auch Helfer, und mit eigenem Bereich: es fügt nur hinzu (geprüft gegen den Bereich)
+    /// helpers too, with an area of their own: it only adds (checked against the area)
     Add,
 }
 
-/// Ein Werkzeug im Register.
+/// A tool in the register.
 pub struct Spec<'c, C: ?Sized> {
     pub name: &'static str,
-    /// Beschreibung für das Modell (Was, wann nehmen, was es liefert)
+    /// description for the model (what, when to take it, what it returns)
     pub doc: String,
     pub need: Need,
-    /// Name im Verlauf, den der Nutzer liest („Leitung“, „Symbole suchen“)
+    /// name in the history the user reads ("Leitung", "Symbole suchen")
     pub word: &'static str,
     pub team: Team,
     pub reach: Reach,
@@ -55,54 +55,54 @@ pub struct Spec<'c, C: ?Sized> {
     run: Run<'c, C>,
 }
 
-/// Ausführung eines Werkzeugs: Argumente lesen, dann die getypte Funktion.
+/// Execution of a tool: read the arguments, then the typed function.
 type Run<'c, C> = Box<dyn Fn(&mut C, &Value) -> ToolResult + 'c>;
 
 impl<'c, C: ?Sized + 'c> Spec<'c, C> {
-    /// Ein Werkzeug mit Argumenttyp `A`: Schema und Lesen der Argumente kommen aus dem Typ.
+    /// A tool with argument type `A`: schema and reading of the arguments come from the type.
     pub fn new<A: DeserializeOwned + JsonSchema + 'static>(name: &'static str, doc: impl Into<String>, need: Need, run: fn(&mut C, A) -> ToolResult) -> Self {
         Spec { name, doc: doc.into(), need, word: name, team: Team::No, reach: Reach::Sheet, schema: schema_of::<A>, run: Box::new(move |c, v| run(c, read_args::<A>(v)?)) }
     }
 
-    /// Name im Verlauf.
+    /// Name in the history.
     pub fn word(mut self, word: &'static str) -> Self {
         self.word = word;
         self
     }
 
-    /// Was Helfer damit dürfen.
+    /// What helpers may do with it.
     pub fn team(mut self, team: Team) -> Self {
         self.team = team;
         self
     }
 
-    /// Wo es wirkt, wenn nicht nur im Vorschlag.
+    /// Where it acts, if not only in the proposal.
     pub fn reach(mut self, reach: Reach) -> Self {
         self.reach = reach;
         self
     }
 
-    /// Liest es nur (oder steuert den Ablauf)? Dann braucht es keinen Vorschlag und geht auch im Modus Fragen.
+    /// Does it only read (or steer the flow)? Then it needs no proposal and works in the ask mode too.
     pub fn reads(&self) -> bool {
         matches!(self.need, Need::Any | Need::Read)
     }
 
-    /// Das Wesentliche ohne Ausführung, für Listen, die nur nachschlagen.
+    /// The essentials without execution, for lists that only look up.
     pub fn info(&self) -> Info {
         Info { name: self.name, need: self.need, word: self.word, team: self.team, reach: self.reach }
     }
 
-    /// Eigenschaften und Pflichtfelder der Argumente, wie die Anbieter sie erwarten (`properties`, `required`).
+    /// Properties and required fields of the arguments, as the providers expect them (`properties`, `required`).
     pub fn schema(&self) -> Value {
         (self.schema)()
     }
 
-    /// Das Werkzeug mit den Argumenten des Modells ausführen.
+    /// Runs the tool with the model's arguments.
     pub fn call(&self, c: &mut C, input: &Value) -> ToolResult {
         (self.run)(c, input)
     }
 
-    /// Darf ein Agent mit diesen Rechten es nehmen?
+    /// May an agent with these permissions take it?
     pub fn allowed(&self, read: bool, draw: bool, tag: bool) -> bool {
         match self.need {
             Need::Any => true,
@@ -113,7 +113,7 @@ impl<'c, C: ?Sized + 'c> Spec<'c, C> {
     }
 }
 
-/// Name, Recht, Wort und Team eines Werkzeugs (ohne Ausführung, `'static`).
+/// Name, permission, word and team of a tool (without execution, `'static`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Info {
     pub name: &'static str,
@@ -123,14 +123,14 @@ pub struct Info {
     pub reach: Reach,
 }
 
-/// Wo ein Werkzeug wirkt (Skripte nehmen nur, was im Vorschlag bleibt).
+/// Where a tool acts (scripts take only what stays in the proposal).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reach {
-    /// im Schema, als Teil des Vorschlags: Verwerfen nimmt es zurück (oder es liest nur)
+    /// in the schematic, as part of the proposal: discarding takes it back (or it only reads)
     Sheet,
-    /// schreibt sofort ausserhalb des Vorschlags (Bibliothek, Artikelstamm, Datei): Verwerfen nimmt es nicht zurück
+    /// writes at once outside the proposal (library, article master, file): discarding does not take it back
     Lasting,
-    /// gehört zum Gespräch (Rückfrage, Plan)
+    /// belongs to the conversation (question, plan)
     Talk,
 }
 
@@ -144,8 +144,8 @@ impl Info {
 #[derive(serde::Deserialize, JsonSchema, Default)]
 pub struct NoArgs {}
 
-/// Schema der Argumente: `{"properties": {...}, "required": [...]}`, ohne Verweise (alles eingesetzt), ohne
-/// `null` für Weglassbares und ohne Zahlformate, die die Anbieter nicht kennen.
+/// Schema of the arguments: `{"properties": {...}, "required": [...]}`, without references (all inlined), without
+/// `null` for what can be left out and without number formats the providers do not know.
 pub fn schema_of<A: JsonSchema>() -> Value {
     let settings = SchemaSettings::draft07().with(|s| {
         s.option_add_null_type = false;
@@ -160,10 +160,10 @@ pub fn schema_of<A: JsonSchema>() -> Value {
     json!({ "properties": props, "required": required })
 }
 
-/// Was die Anbieter nicht brauchen: Zahlformate (`double`, `int64`, `uint32`), Titel und Vorgaben (`default`; was
-/// fehlt, steht in der Beschreibung). Untergrenzen 0 für Zahlen
-/// ohne Vorzeichen bleiben (sie sagen etwas). In `properties` sind die Schlüssel Namen von Argumenten (auch `title`),
-/// die bleiben.
+/// What the providers do not need: number formats (`double`, `int64`, `uint32`), titles and defaults (`default`; what
+/// is missing is in the description). Lower bounds 0 for unsigned
+/// numbers stay (they say something). In `properties` the keys are names of arguments (`title` too),
+/// they stay.
 fn clean(v: &mut Value) {
     match v {
         Value::Object(m) => {
@@ -183,13 +183,13 @@ fn clean(v: &mut Value) {
     }
 }
 
-/// Argumente lesen; ein Fehler sagt in Fachsprache, was nicht stimmt. Fehlende Argumente (`null`) gelten als leer.
+/// Reads the arguments; an error says in domain language what is wrong. Missing arguments (`null`) count as empty.
 pub fn read_args<A: DeserializeOwned>(v: &Value) -> Result<A, String> {
     let v = if v.is_null() { Value::Object(Map::new()) } else { v.clone() };
     serde_json::from_value(v).map_err(|e| german(&e.to_string()))
 }
 
-/// Die Meldungen von `serde` auf Deutsch, so wie die Werkzeuge sie bisher selbst schrieben.
+/// The messages of `serde` in German, as the tools wrote them themselves before.
 fn german(e: &str) -> String {
     if let Some(f) = e.strip_prefix("missing field `").and_then(|r| r.split('`').next()) {
         return format!("Parameter '{f}' fehlt");

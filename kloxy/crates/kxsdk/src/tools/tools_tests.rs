@@ -1,4 +1,4 @@
-//! Agent-Werkzeuge auf einer Arbeitskopie des Beispielschemas (ohne Herstellerordner übersprungen).
+//! Agent tools on a working copy of the sample schematic (skipped without the vendor folder).
 
 use super::*;
 use crate::testutil;
@@ -36,12 +36,12 @@ impl Fx {
         Fx { _base: base, session: Some(s), libs: vec![], symbols: HashMap::new(), index: None, proposal: None, page, changed: false, cleared: false, standard: None, layout: None }
     }
 
-    /// Handle (feste Kennung) des Objekts an Platz `slot` des Blatts.
+    /// Handle (stable id) of the object at slot `slot` of the page.
     fn handle_at(&self, slot: usize) -> u64 {
         kxewf::model::handle_at(self.session.as_ref().unwrap().doc(self.page).unwrap(), slot).unwrap()
     }
 
-    /// Platz des Objekts mit Handle `h` im Blatt.
+    /// Slot of the object with handle `h` on the page.
     fn slot(&self, h: u64) -> usize {
         kxewf::model::slot_of_handle(self.session.as_ref().unwrap().doc(self.page).unwrap(), h).unwrap()
     }
@@ -116,8 +116,8 @@ fn reading_tools_change_nothing() {
     assert!(!fx.changed && !fx.cleared);
 }
 
-/// Gesucht wird in der Laufzeit (`search_symbols` im Register von `kxcore`, geprüft in `kxcore/tests/it/symbole/suche.rs`);
-/// hier nur die Kennung des ersten Symbols einer Art, wie sie ein Test zum Setzen braucht.
+/// The search runs in the runtime (`search_symbols` in the register of `kxcore`, tested in `kxcore/tests/it/symbole/suche.rs`);
+/// here only the id of the first symbol of a kind, as a test needs it for placing.
 fn symbol_of_kind(fx: &mut Fx, kind: &str) -> String {
     let idx = sym_index(&mut fx.index, &fx.libs);
     idx.iter().find(|s| s.device && s.kind.trim().contains(kind)).unwrap_or_else(|| panic!("kein Symbol der Art {kind}")).id.clone()
@@ -479,7 +479,7 @@ fn the_feeder_tool_draws_terminals_cable_and_device_in_their_bands() {
     let _ = std::fs::remove_dir_all(&tmp);
 }
 
-/// `get_page` nennt je Leitung, woran ihr Leiter hängt; am Beispielprojekt Mehrzweckhalle Nord.
+/// `get_page` names per wire what its conductor hangs on; on the sample project Mehrzweckhalle Nord.
 #[test]
 fn get_page_says_what_each_wire_connects() {
     let mut fx = Fx::sample("at-ends", 101);
@@ -532,7 +532,7 @@ fn the_font_size_of_a_sheet_can_be_made_like_another_sheet() {
     assert!(fx.err("match_style", json!({})).contains("like_page"));
 }
 
-/// Blattaufbau für die Tests: Klemmenlinie 434, Kabel 354, Feldgeräte 274, Schutz 914 (Blatt mit Rahmen ab y 40).
+/// Page layout for the tests: terminal line 434, cable 354, field devices 274, protection 914 (page with frame from y 40).
 fn test_layout() -> crate::standard::sheet_layout::Aufbau {
     crate::standard::sheet_layout::Aufbau {
         terminals: 394.0,
@@ -683,7 +683,7 @@ fn the_feeders_texts_follow_the_standard_sizes() {
     let _ = std::fs::remove_dir_all(&tmp);
 }
 
-/// Das Register: jedes Werkzeug einmal, Schema aus dem Argumenttyp, Rechte wie bisher, Aufruf über den Namen.
+/// The register: every tool once, schema from the argument type, permissions as before, call by name.
 #[test]
 fn every_tool_is_registered_once_with_its_schema() {
     let all = tools();
@@ -717,8 +717,8 @@ fn every_tool_is_registered_once_with_its_schema() {
     assert_eq!(fx.err("gibts_nicht", json!({})), "Unbekanntes Werkzeug 'gibts_nicht'");
 }
 
-/// Verbinden nach Namen am Beispielprojekt. Ein Leiter von Anschluss zu Anschluss wird gelöscht und nach Namen
-/// wieder gezogen; das Modell sagt, dass er genau diese beiden verbindet.
+/// Connect by name on the sample project. A conductor from pin to pin is deleted and drawn again by
+/// name; the model says that it connects exactly these two.
 #[test]
 fn connect_draws_by_names_and_checks_the_ends() {
     use kxmodel::End;
@@ -765,8 +765,8 @@ fn connect_draws_by_names_and_checks_the_ends() {
     assert_eq!(fx.objects(), n);
 }
 
-/// An eine Schiene verbinden. Ein freier Anschluss der SPS-Karte auf Blatt 103 kommt an M: senkrecht auf die
-/// Schiene, mit Verbindungspunkt, im Netz der Schiene.
+/// Connect to a rail. A free pin of the PLC card on page 103 goes to M: perpendicular onto the
+/// rail, with a junction, in the net of the rail.
 #[test]
 fn connect_reaches_a_rail_with_a_junction() {
     use kxmodel::End;
@@ -791,9 +791,9 @@ fn connect_reaches_a_rail_with_a_junction() {
     assert!(fx.err("connect", json!({"links": [{"from": "M", "to": "L+"}]})).starts_with("Zwei Schienen"));
 }
 
-/// E3.4 (Messlatte Sicherheitskette): der untere Anschluss einer Spule an die Schiene darüber. Der Abgriff senkrecht
-/// über dem Anschluss verlangt einen Bogen um die Spule und zurück (vier Knicke); ein Raster daneben geht mit einem.
-/// connect nimmt den Weg mit den wenigsten Knicken, der Leiter endet senkrecht auf der Schiene.
+/// The lower pin of a coil to the rail above (safety chain). The tap straight
+/// above the pin needs a detour around the coil and back (four bends); a grid step beside it needs one.
+/// connect takes the path with the fewest bends, the conductor ends perpendicular on the rail.
 #[test]
 fn connect_takes_the_tap_with_the_fewest_bends() {
     let page = 103;
@@ -814,7 +814,7 @@ fn connect_takes_the_tap_with_the_fewest_bends() {
     let _ = std::fs::remove_dir_all(&tmp);
 }
 
-/// Eine Klemme mit offener Leitung darüber (Feldabgang) wird am offenen Ende angeschlossen, nicht an der Klemme.
+/// A terminal with an open wire above it (field feeder) is connected at the open end, not at the terminal.
 #[test]
 fn connect_continues_the_open_end_above_a_terminal() {
     use kxmodel::End;

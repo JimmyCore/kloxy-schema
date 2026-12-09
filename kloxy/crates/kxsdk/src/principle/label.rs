@@ -62,13 +62,13 @@ pub struct PrincipleLabel {
     pub sym: kxmodel::PlacementId,
     /// the AKS of the aggregate (`L01.TF21`); in [`crate::principle::xrefs`] records the key of the electrical device
     pub aks: String,
-    /// das verknüpfte Elektro-Gerät (`Ken`-Datensatz), wenn die Verknüpfung nicht über die AKS läuft (Fühler „-B7“ ohne
-    /// AKS). Der Datensatz bleibt beim Umbenennen gleich, aus -B7 wird -B12 und die Verknüpfung hält
+    /// the linked electrical device (`Ken` record) when the link does not go through the AKS (sensor "-B7" without
+    /// AKS). The record stays the same on renaming: -B7 becomes -B12 and the link holds
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ken: Option<kxmodel::DeviceId>,
-    /// native Verknüpfung: das Symbol ist Teilsymbol des Geräts (`LGer` mit `sym`, wie EWF), Kennzeichen, Lage,
-    /// Typ und AKS zeigen seine eigenen Felder. Der Datensatz hat keine Zeilen; er sagt nur, dass am Gerät der Verweis
-    /// ins Prinzip steht ([`crate::principle::xrefs`]).
+    /// native link: the symbol is a part symbol of the device (`LGer` with `sym`, as in EWF); tag, location,
+    /// type and AKS show its own fields. The record has no lines; it only says that the reference
+    /// into the principle diagram stands at the device ([`crate::principle::xrefs`]).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub native: bool,
     /// name of the template the group was made with (empty: the first one)
@@ -171,7 +171,7 @@ fn split_level(l: &str) -> Option<(String, u64)> {
     Some((letters.to_ascii_uppercase(), digits.parse().ok()?))
 }
 
-/// Kennzeichen (leer, wenn das Gerät keines hat) und Typ des Elektro-Geräts `dev`.
+/// Tag (empty if the device has none) and type of the electrical device `dev`.
 fn tag_and_type(s: &Session, dev: kxmodel::PlacementId) -> (String, String) {
     let ix = s.index();
     let tag = s.tag_of(dev, page_of_sym(s, dev));
@@ -179,7 +179,7 @@ fn tag_and_type(s: &Session, dev: kxmodel::PlacementId) -> (String, String) {
     (tag, ix.text(dev, &Field::Type).unwrap_or_default().trim().to_string())
 }
 
-/// Blatt, auf dem das Symbol `sym` steht (0: nirgends), aus dem Geräteverzeichnis.
+/// Page on which the symbol `sym` stands (0: nowhere), from the device index.
 pub fn page_of_sym_pub(s: &Session, sym: kxmodel::PlacementId) -> i64 {
     page_of_sym(s, sym)
 }
@@ -320,15 +320,15 @@ fn build(s: &mut Session, page: i64, sym: kxmodel::PlacementId, aks: &str, tpl: 
     Ok(PrincipleLabel { page, sym, aks: aks.trim().to_string(), ken: None, native: false, template: tpl.name.clone(), at: [dp(origin[0]), dp(origin[1])], lines })
 }
 
-/// Datensatz einer nativen Verknüpfung (ohne Zeilen): das Symbol `sym` auf `page` ist Teilsymbol des Geräts `ken`.
+/// Record of a native link (without lines): the symbol `sym` on `page` is a part symbol of the device `ken`.
 pub fn native_marker(page: i64, sym: kxmodel::PlacementId, ken: kxmodel::DeviceId) -> PrincipleLabel {
     PrincipleLabel { page, sym, aks: String::new(), ken: Some(ken), native: true, template: String::new(), at: [0, 0], lines: vec![] }
 }
 
-/// Wo die neuen Felder eines verknüpften Prinzip-Symbols stehen (Art, linke untere Ecke, Schriftgrösse), wie die
-/// Textgruppe: auf der Seite der Vorlage, die kein Rohr kreuzt; von oben AKS (`sTx3`), Kennzeichen mit Lage dahinter
-/// in einer Zeile („-260B1 /260.1“), Typ. `fields`: Art und Text der Felder, die fehlen. Ein vorhandenes Kennzeichen
-/// bleibt, wo es ist: die Lage kommt dann gleich dahinter.
+/// Where the new fields of a linked principle symbol go (kind, lower left corner, font size), like the
+/// text group: on the side of the template that crosses no pipe; from the top AKS (`sTx3`), tag with location after it
+/// in one line ("-260B1 /260.1"), type. `fields`: kind and text of the missing fields. An existing tag
+/// stays where it is: the location then comes right after it.
 pub fn native_layout(s: &Session, page: i64, sym: kxmodel::PlacementId, fields: &[(&'static str, String)]) -> Vec<(&'static str, [f64; 2], f64)> {
     const KEN_SIZE: f64 = 10.0;
     const SIZE: f64 = 9.0;
@@ -383,9 +383,9 @@ pub fn native_layout(s: &Session, page: i64, sym: kxmodel::PlacementId, fields: 
     out
 }
 
-/// Kennzeichen und Lage eines nativ verknüpften Prinzip-Symbols stehen in einer Zeile („-104B2 /104.2“). Ändert sich das
-/// Kennzeichen (Kennzeichnung nach Pfad macht aus „-B1“ „-104B2“), rückt die Lage so nach, dass sie gleich dahinter steht,
-/// statt darüber zu liegen. Steht die Lage nicht in derselben Zeile rechts davon, bleibt sie. `true`, wenn verschoben.
+/// Tag and location of a natively linked principle symbol stand in one line ("-104B2 /104.2"). If the
+/// tag changes (tagging by path turns "-B1" into "-104B2"), the location moves so that it stands right after it
+/// instead of overlapping. If the location is not in the same line to the right, it stays. `true` if moved.
 pub fn align_native_row(s: &mut Session, page: i64, sym: kxmodel::PlacementId) -> bool {
     let Some(m) = s.model(page) else { return false };
     let find = |f: kxmodel::Field| m.texts_of(sym).find(|t| t.field == f).cloned();
@@ -445,7 +445,7 @@ pub fn collect_values(s: &Session, plant: &PlantModel, chan: &ChanReport, articl
     out
 }
 
-/// Schlüssel der Werte einer Gruppe: die AKS (gross) oder, bei einer Verknüpfung über das Gerät, `#KEN<n>`.
+/// Key of the values of a group: the AKS (upper case) or, for a link through the device, `#KEN<n>`.
 pub fn label_key(l: &PrincipleLabel) -> String {
     match l.ken {
         Some(k) => format!("#KEN{k}"),
@@ -453,8 +453,8 @@ pub fn label_key(l: &PrincipleLabel) -> String {
     }
 }
 
-/// Werte einer Gruppe, die über das Gerät (`Ken`) verknüpft ist: wie [`values_for`] mit der AKS (wenn eine da ist), dazu
-/// Kennzeichen, Typ und Verweis aus dem Gerät selbst.
+/// Values of a group linked through the device (`Ken`): like [`values_for`] with the AKS (if there is one), plus
+/// tag, type and reference from the device itself.
 pub fn values_for_ken(s: &Session, plant: &PlantModel, chan: &ChanReport, articles: &[Article], aks: &str, ken: kxmodel::DeviceId) -> HashMap<String, String> {
     let mut v = if aks.trim().is_empty() { HashMap::new() } else { values_for(s, plant, chan, articles, aks) };
     let syms = crate::principle::xrefs::syms_of_ken(s, ken);
@@ -486,7 +486,7 @@ pub fn values_for_ken(s: &Session, plant: &PlantModel, chan: &ChanReport, articl
     v
 }
 
-/// Eine Gruppe für ein Symbol, das über das Gerät `ken` verknüpft wird (mit oder ohne AKS).
+/// A group for a symbol linked through the device `ken` (with or without AKS).
 pub fn create_linked(
     s: &mut Session,
     page: i64,

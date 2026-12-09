@@ -30,7 +30,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 /// A connection point of a symbol on the sheet.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PortRef {
-    /// Darstellung des Geräts (keine: nicht gefunden)
+    /// representation of the device (none: not found)
     pub sym: Option<kxmodel::PlacementId>,
     /// the name from the port table (`Saug`, `AB`), else `P1`, `P2` …
     pub name: String,

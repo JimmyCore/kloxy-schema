@@ -86,7 +86,7 @@ pub struct Rail {
 
 /// Rails of a page: interruption points with a named connection and the
 /// horizontal wire that ends there.
-/// Waagrechte Linien eines Blatts (Leitungen und dünne Linien) als x0, y0, x1, y1.
+/// Horizontal lines of a page (wires and thin lines) as x0, y0, x1, y1.
 fn horizontal_lines(m: &kxmodel::Sheet) -> Vec<[f64; 4]> {
     let wires = m.wires.iter().map(|w| (w.a, w.b));
     let thin = m.shapes.iter().filter(|s| s.kind == kxmodel::ShapeKind::Line).filter_map(|s| s.ends);

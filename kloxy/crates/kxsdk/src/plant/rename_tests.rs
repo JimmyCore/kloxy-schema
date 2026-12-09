@@ -1,4 +1,4 @@
-//! Tests der Umbenennung von Betriebsmittelkennzeichen.
+//! Tests of renaming device tags.
 
 use super::*;
 use crate::plant::aggregates::{locations, plant_key};

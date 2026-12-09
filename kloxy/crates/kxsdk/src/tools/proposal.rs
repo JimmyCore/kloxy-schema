@@ -1,11 +1,11 @@
-//! Offener KI-Vorschlag: eine offene Transaktion und das Tor vor dem Übernehmen (neue Befunde).
+//! Open AI proposal: an open transaction and the gate before accepting (new findings).
 //!
-//! Was der Vorschlag neu gezeichnet, gelöscht und geändert hat, sagen die Operationen der Transaktion
-//! (`kxewf::session::Tx::changes`); kein Werkzeug zählt dafür selbst mit.
+//! What the proposal drew, deleted and changed is told by the operations of the transaction
+//! (`kxewf::session::Tx::changes`); no tool counts it by itself.
 //!
-//! Der Vorschlag liegt neben der Arbeit des Nutzers: Je Werkzeug der KI hält er die Änderung
-//! (`Proposal::ai`, aufgezeichnet um jedes Werkzeug herum). Was der Nutzer dazwischen tut, gehört nicht dazu: Verwerfen
-//! nimmt nur die Änderungen der KI zurück, das Grün und die Zahlen zeigen nur ihre.
+//! The proposal lies next to the user's work: per AI tool it holds the change
+//! (`Proposal::ai`, recorded around every tool). What the user does in between does not belong to it: discarding
+//! takes back only the AI's changes, the green and the numbers show only its own.
 
 use super::find_symbol;
 use kxewf::library::Library;
@@ -28,11 +28,11 @@ pub struct Proposal {
     pub base_standard: HashMap<String, usize>,
     /// pages copied in this proposal, old → new: what the original had is not new on the copy
     pub copied: Vec<(i64, i64)>,
-    /// die Änderungen der KI, je Werkzeug eine, älteste zuerst (ohne das, was der Nutzer dazwischen tat)
+    /// the AI's changes, one per tool, oldest first (without what the user did in between)
     pub ai: Vec<Delta>,
-    /// der Stand nach dem letzten Werkzeug der KI: weicht der Stand davon ab, hat der Nutzer seither gearbeitet
+    /// the state after the AI's last tool: if the state differs from it, the user has worked since
     pub last: Option<Snapshot>,
-    /// der Nutzer hat zwischen zwei Werkzeugen der KI gearbeitet
+    /// the user worked between two AI tools
     pub user_worked: bool,
 }
 
@@ -62,14 +62,14 @@ fn standard_counts(s: &Session, std: &crate::standard::drawing::Standard, libs: 
 }
 
 impl Proposal {
-    /// Ein Vorschlag ab dem Stand von `s` (Ausgangsbefunde des Tors dazu).
+    /// A proposal from the state of `s` (with the starting findings of the gate).
     pub fn new(session_id: u64, agent: String, page: i64, s: &mut Session, std: Option<&crate::standard::drawing::Standard>, libs: &[Library]) -> Proposal {
         let (base_findings, base_standard) = gate_snapshot(s, std, libs);
         Proposal { session_id, agent, page, tx: s.begin(), base_findings, base_standard, copied: Vec::new(), ai: Vec::new(), last: None, user_worked: false }
     }
 
-    /// Ein Werkzeug der KI ist gelaufen (`tx` ab seinem Beginn): was es tat, gehört zum Vorschlag. War der Stand zu seinem
-    /// Beginn nicht mehr der nach dem letzten Werkzeug der KI, hat der Nutzer dazwischen gearbeitet.
+    /// An AI tool ran (`tx` from its start): what it did belongs to the proposal. If the state at its
+    /// start was no longer the one after the AI's last tool, the user worked in between.
     pub fn record(&mut self, tx: &Tx, s: &Session) {
         if self.last.as_ref().is_some_and(|l| !l.same_as(tx.start())) {
             self.user_worked = true;
@@ -81,13 +81,13 @@ impl Proposal {
         self.last = Some(s.snapshot());
     }
 
-    /// Hat der Nutzer neben dem Vorschlag gearbeitet (zwischen den Werkzeugen der KI oder seit dem letzten)?
+    /// Did the user work next to the proposal (between the AI tools or since the last one)?
     pub fn user_worked(&self, s: &Session) -> bool {
         self.user_worked || self.last.as_ref().is_some_and(|l| !s.unchanged_since(l))
     }
 
-    /// Befunde des Stands ohne die KI: die Änderungen der KI kurz zurückgenommen (neueste zuerst, was der Nutzer daneben
-    /// tat, bleibt), geprüft, dann genau der jetzige Stand wieder.
+    /// Findings of the state without the AI: the AI's changes briefly taken back (newest first, what the user did next to them
+    /// stays), checked, then exactly the current state again.
     fn findings_without_ai(&self, s: &mut Session, std: Option<&crate::standard::drawing::Standard>, libs: &[Library]) -> (HashSet<String>, HashMap<String, usize>) {
         let now = s.snapshot();
         for d in self.ai.iter().rev() {
@@ -98,7 +98,7 @@ impl Proposal {
         base
     }
 
-    /// Was die KI angefasst hat, je Blatt.
+    /// What the AI touched, per page.
     fn touched(&self) -> HashMap<i64, HashSet<ElementId>> {
         let mut m: HashMap<i64, HashSet<ElementId>> = HashMap::new();
         for (page, id) in self.ai.iter().flat_map(|d| d.touched()) {
@@ -138,7 +138,7 @@ impl Proposal {
         self.tx.new_from(s, page)
     }
 
-    /// Was die KI auf `page` neu gesetzt hat und noch da ist (grün zeichnen); Neues des Nutzers gehört nicht dazu.
+    /// What the AI placed new on `page` and is still there (draw green); the user's new things do not belong to it.
     pub fn new_ids(&self, s: &Session, page: i64) -> Vec<ElementId> {
         let from = self.new_from(s, page);
         let mine = self.touched();
@@ -146,10 +146,10 @@ impl Proposal {
         s.doc(page).map(|d| d.ids().into_iter().map(ElementId::from_u32).filter(|i| *i >= from && set.contains(i)).collect()).unwrap_or_default()
     }
 
-    /// Befunde, die der Vorschlag gebracht hat; solange es welche gibt, ist Übernehmen gesperrt. Verglichen wird mit dem
-    /// Stand ohne die KI: zu Beginn, oder, wenn der Nutzer daneben gearbeitet hat, der jetzige Stand ohne die Änderungen
-    /// der KI (Befunde aus seiner Arbeit zählen nicht). Konsistenz- und Verbindungsbefunde zählen nach Text,
-    /// Abweichungen vom Standard nach Zahl je Regel und Blatt (ein paar von vielen behoben zählt nicht als neu).
+    /// Findings the proposal brought; while there are any, accepting is blocked. The comparison is with the
+    /// state without the AI: at the start, or, if the user worked next to it, the current state without the changes
+    /// of the AI (findings from the user's work do not count). Consistency and connection findings count by text,
+    /// deviations from the standard by number per rule and page (fixing a few of many does not count as new).
     pub fn new_findings(&self, s: &mut Session, std: Option<&crate::standard::drawing::Standard>, libs: &[Library]) -> Vec<String> {
         let own;
         let (base_findings, base_standard) = if self.user_worked(s) {
@@ -192,8 +192,8 @@ impl Proposal {
         out
     }
 
-    /// Verwerfen: nimmt die Änderungen der KI zurück, neueste zuerst; was der Nutzer daneben tat, bleibt. Liefert, wie
-    /// viele Stücke der Nutzer nach der KI selbst geändert hat (sie bleiben, wie er sie hinterliess).
+    /// Discard: takes back the AI's changes, newest first; what the user did next to them stays. Returns how
+    /// many pieces the user changed after the AI (they stay as the user left them).
     pub fn discard(self, s: &mut Session) -> usize {
         let kept = self.ai.iter().rev().map(|d| d.revert(s)).sum();
         // was wieder wie zu Beginn ist, ist nicht zu speichern
@@ -201,8 +201,8 @@ impl Proposal {
         kept
     }
 
-    /// Ein Vorschlag, den das laufende Werkzeug eben angelegt hat, ganz zurück auf den Stand davor (der Nutzer kann
-    /// seither nichts getan haben).
+    /// A proposal the running tool just created, all the way back to the state before (the user cannot
+    /// have done anything since).
     pub fn rollback_fresh(self, s: &mut Session) {
         self.tx.rollback(s);
     }

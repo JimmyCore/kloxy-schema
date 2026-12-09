@@ -171,7 +171,7 @@ impl Row {
     }
 }
 
-/// What swapping the article of a device would change (plan C2 "Artikel tauschen mit Plan").
+/// What swapping the article of a device would change.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SwapPlan {
     /// article, signal, supply, power, range, price: only the lines where one side has a value

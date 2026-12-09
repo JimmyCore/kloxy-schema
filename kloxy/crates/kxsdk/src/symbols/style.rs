@@ -1,15 +1,15 @@
-//! Symbolstil: alte Symbole eines Schemas gegen die Symbole der Firma tauschen, z.B. den
-//! Motor als Kreis gegen einen Gerätekasten.
+//! Symbol style: swap the old symbols of a schematic for the company's symbols, e.g. the
+//! motor as a circle for a device box.
 //!
-//! Warum das ohne Bruch geht: Jede Seite bettet die Grafik ihrer Symbole ein (`Ext`, darin
-//! `symbol <Id>`). „Symbol tauschen“ setzt das neue Symbol an denselben Einfügepunkt und gibt ihm
-//! Kennzeichen, Typ, Texte und Kontakte des alten zurück. Liegen die Anschlüsse des neuen Symbols
-//! **genau dort, wo das platzierte alte sie hat**, bleiben alle Leitungen dran. EWF zeigt den
-//! neuen Stil ebenfalls, denn es zeichnet die eingebettete Grafik.
+//! Why this works without breaking anything: every page embeds the graphics of its symbols (`Ext`, in it
+//! `symbol <Id>`). "Symbol tauschen" puts the new symbol at the same insertion point and gives it back
+//! the tag, type, texts and contacts of the old one. If the pins of the new symbol lie
+//! **exactly where the placed old one has them**, all wires stay attached. EWF shows the
+//! new style too, since it draws the embedded graphics.
 //!
-//! Getauscht wird deshalb nur, wenn Anzahl und Lage der Anschlüsse gleich sind (in der Reihenfolge
-//! der Anschlüsse, denn so gibt der Tausch die Anschlusstexte zurück). Sonst wird das Gerät nicht
-//! angefasst und erscheint als Befund.
+//! So a swap happens only when number and position of the pins are equal (in the order
+//! of the pins, since that is how the swap gives the pin texts back). Otherwise the device is not
+//! touched and appears as a finding.
 
 use kxewf::doc::Doc;
 use kxewf::library::SymbolFile;
@@ -18,7 +18,7 @@ use kxewf::session::Session;
 use kxmodel::Placement;
 use serde::{Deserialize, Serialize};
 
-/// Eine Zuordnung alt → neu (Symbol-Ids wie `ETM017` → `FAM101`).
+/// An assignment old → new (symbol ids like `ETM017` → `FAM101`).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct StyleMap {
@@ -26,16 +26,16 @@ pub struct StyleMap {
     pub to: String,
 }
 
-/// Warum ein Gerät nicht getauscht werden kann.
+/// Why a device cannot be swapped.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Skip {
-    /// das neue Symbol ist in keiner Bibliothek
+    /// the new symbol is in no library
     Missing,
-    /// andere Symbolgruppe (z.B. Gerät gegen Kontakt)
+    /// another symbol group (e.g. device for contact)
     Incompatible { old: String, new: String },
-    /// Anschlüsse anders: Zahl oder Lage
+    /// pins differ: number or position
     Pins(String),
-    /// Teilsymbol einer Gruppe (Klemme einer Leiste, Hilfskontakt): hängt über `ref` an seinem Hauptsymbol
+    /// part symbol of a group (terminal of a strip, auxiliary contact): hangs on its main symbol through `ref`
     Part,
 }
 
@@ -50,11 +50,11 @@ impl Skip {
     }
 }
 
-/// Ein Gerät im alten Stil auf einem Blatt.
+/// A device in the old style on a page.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Hit {
     pub page: i64,
-    /// Symb-Objekt (zum Auswählen und als Ziel des Tauschs)
+    /// Symb object (to select and as the target of the swap)
     pub obj: kxmodel::ElementId,
     pub at: [f64; 2],
     pub tag: String,
@@ -64,18 +64,18 @@ pub struct Hit {
     pub skip: Option<Skip>,
 }
 
-/// Symbol-Id eines platzierten Geräts (aus der eingebetteten Grafik `Ext n`, `Placement::ext`).
+/// Symbol id of a placed device (from the embedded graphics `Ext n`, `Placement::ext`).
 pub fn placed_id(doc: &Doc, ext: Option<i64>) -> Option<String> {
     let n = ext.filter(|n| *n > 0)? as usize;
     doc.exts.get(n - 1)?.get_str("symbol").map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
 }
 
-/// Anschlüsse eines platzierten Geräts relativ zum Einfügepunkt, in Objektreihenfolge.
+/// Pins of a placed device relative to the insertion point, in object order.
 fn placed_pins(d: &Placement) -> Vec<(String, [f64; 2])> {
     d.pins.iter().map(|p| (p.name.clone(), [p.at[0] - d.at[0], p.at[1] - d.at[1]])).collect()
 }
 
-/// Vergleicht die Lage der Anschlüsse (Reihenfolge zählt). `None` = gleich.
+/// Compares the position of the pins (order counts). `None` = equal.
 pub fn pin_difference(old: &[(String, [f64; 2])], new: &[(String, [f64; 2])]) -> Option<String> {
     if old.len() != new.len() {
         return Some(format!("{} statt {} Anschlüsse", new.len(), old.len()));
@@ -93,7 +93,7 @@ fn fmt(v: f64) -> String {
     kxewf::num::fmt_num(v)
 }
 
-/// Geräte eines Blatts, die nach der Zuordnung getauscht werden sollen.
+/// Devices of a page that are to be swapped by the assignment.
 pub fn scan_page(doc: &Doc, page: i64, map: &[StyleMap], find: &dyn Fn(&str) -> Option<SymbolFile>) -> Vec<Hit> {
     let mut out = Vec::new();
     if map.is_empty() {
@@ -122,8 +122,8 @@ pub fn scan_page(doc: &Doc, page: i64, map: &[StyleMap], find: &dyn Fn(&str) -> 
     out
 }
 
-/// Tauscht auf einem Blatt alle tauschbaren Geräte. Die Geräte werden nach jedem Tausch neu
-/// gesucht (die Objektnummern verschieben sich). Gibt (getauscht, Fehler) zurück.
+/// Swaps all swappable devices on a page. The devices are looked up again after each
+/// swap (the object numbers shift). Returns (swapped, errors).
 pub fn apply_page(s: &mut Session, page: i64, map: &[StyleMap], find: &dyn Fn(&str) -> Option<SymbolFile>) -> (usize, Vec<String>) {
     let mut done = 0;
     let mut errors = Vec::new();
@@ -152,7 +152,7 @@ mod tests {
     use crate::testutil;
     use kxewf::symwrite::{spec_from_file, symbol_bytes};
 
-    /// Kasten-Variante eines Bibliothekssymbols: gleiche Anschlüsse, neue Grafik.
+    /// Box variant of a library symbol: same pins, new graphics.
     fn boxed(old: &SymbolFile, id: &str, move_pin: Option<f64>) -> SymbolFile {
         let mut spec = spec_from_file(old);
         spec.id = id.into();

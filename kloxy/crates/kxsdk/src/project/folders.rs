@@ -1,10 +1,10 @@
-//! Ordner des Zeichners: ein eigener Baum über den Blättern, unabhängig von ihrer Reihenfolge.
+//! Folders of the drafter: an own tree over the pages, independent of their order.
 //!
-//! Gespeichert in `<Name>.schemagpt/ordner.json` neben dem Schema, nie im `.ewf`. Ein Blatt darf in
-//! mehreren Ordnern liegen (Sammlungen). Ein Eintrag merkt sich Nummer **und** Titel des Blatts:
-//! wird ein Blatt umnummeriert (in kloxy.ai, per Rückgängig oder in EWF), findet
-//! [`Folders::reconcile`] es über den Titel wieder. Intelligente Ordner speichern keine Blätter,
-//! sondern eine Regel ([`Rule`]) und zeigen, was gerade passt.
+//! Stored in `<Name>.schemagpt/ordner.json` next to the schematic, never in the `.ewf`. A page may lie in
+//! several folders (collections). An entry remembers number **and** title of the page:
+//! when a page is renumbered (in kloxy.ai, by undo or in EWF),
+//! [`Folders::reconcile`] finds it again by its title. Smart folders store no pages
+//! but a rule ([`Rule`]) and show what matches now.
 
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
@@ -14,12 +14,12 @@ use std::path::{Path, PathBuf};
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PageRef {
     pub num: i64,
-    /// Titel beim letzten Abgleich: findet das Blatt nach einer Umnummerierung wieder
+    /// title at the last reconciliation: finds the page again after renumbering
     #[serde(default)]
     pub title: String,
 }
 
-/// Regel eines intelligenten Ordners. Leere Felder gelten nicht; alle gesetzten müssen passen.
+/// Rule of a smart folder. Empty fields do not count; all set ones must match.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Rule {
@@ -30,11 +30,11 @@ pub struct Rule {
     /// Nummernbereich, z.B. 100 … 199
     pub from: Option<i64>,
     pub to: Option<i64>,
-    /// Wort im Titel
+    /// word in the title
     pub text: String,
 }
 
-/// Was eine Regel über ein Blatt wissen muss.
+/// What a rule must know about a page.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PageInfo {
     pub num: i64,
@@ -63,7 +63,7 @@ impl Rule {
         t.is_empty() || p.title.to_lowercase().contains(&t)
     }
 
-    /// Kurzbeschreibung für die Liste, z.B. `=L01 · 100–199 · „Pumpe“`.
+    /// Short description for the list, e.g. `=L01 · 100–199 · „Pumpe“`.
     pub fn describe(&self) -> String {
         let mut v = Vec::new();
         if !self.anl.trim().is_empty() {
@@ -93,12 +93,12 @@ impl Rule {
 pub struct Folder {
     pub id: u64,
     pub name: String,
-    /// übergeordneter Ordner, `None` = oberste Ebene
+    /// parent folder, `None` = top level
     #[serde(default)]
     pub parent: Option<u64>,
     #[serde(default)]
     pub pages: Vec<PageRef>,
-    /// gesetzt = intelligenter Ordner (zeigt die passenden Blätter, `pages` bleibt leer)
+    /// set = smart folder (shows the matching pages, `pages` stays empty)
     #[serde(default)]
     pub rule: Option<Rule>,
 }
@@ -111,10 +111,10 @@ pub struct Folders {
     pub next_id: u64,
 }
 
-/// Vorschlag für eine leere Ordnerliste (bis der Firmenstandard eigene Vorlagen liefert).
+/// Proposal for an empty folder list (until the company standard brings its own templates).
 pub const DEFAULT_TREE: [&str; 5] = ["01 Leistung", "02 Steuerung", "03 SPS", "04 Feld", "05 Listen"];
 
-/// `<Ordner>/<Name>.schemagpt/ordner.json` neben dem Schema.
+/// `<folder>/<Name>.schemagpt/ordner.json` next to the schematic.
 pub fn folders_path(schema: &Path) -> PathBuf {
     let name = schema.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "Schema".into());
     let stem = name.trim_end_matches(".ewf").trim_end_matches(".ewd").to_string();
@@ -128,7 +128,7 @@ impl Folders {
         f
     }
 
-    /// Schreibt die Datei; ohne Ordner wird sie entfernt (nichts bleibt zurück).
+    /// Writes the file; without folders it is removed (nothing is left behind).
     pub fn save(&self, path: &Path) -> std::io::Result<()> {
         if self.folders.is_empty() {
             if path.exists() {
@@ -145,7 +145,7 @@ impl Folders {
         std::fs::rename(&tmp, path)
     }
 
-    /// Von Hand bearbeitete Dateien: Ids eindeutig, Eltern vorhanden und ohne Kreis.
+    /// Files edited by hand: ids unique, parents present and without a cycle.
     fn repair(&mut self) {
         let mut seen = HashSet::new();
         for f in self.folders.iter_mut() {
@@ -185,7 +185,7 @@ impl Folders {
         self.folders.iter().filter(|f| f.parent == parent).collect()
     }
 
-    /// Liegt `id` in `ancestor` (oder ist es selbst)?
+    /// Does `id` lie in `ancestor` (or is it the same)?
     pub fn is_inside(&self, id: u64, ancestor: u64) -> bool {
         let mut cur = Some(id);
         let mut steps = 0;
@@ -202,8 +202,8 @@ impl Folders {
         false
     }
 
-    /// Neuer Ordner (unter `parent`), gibt die Id zurück. Gleicher Name auf derselben Ebene
-    /// bekommt eine Nummer angehängt.
+    /// New folder (under `parent`), returns its id. The same name on the same level
+    /// gets a number appended.
     pub fn add(&mut self, name: &str, parent: Option<u64>, rule: Option<Rule>) -> u64 {
         let parent = parent.filter(|p| self.get(*p).is_some());
         let base = if name.trim().is_empty() { "Neuer Ordner".to_string() } else { name.trim().to_string() };
@@ -243,16 +243,16 @@ impl Folders {
         }
     }
 
-    /// Entfernt den Ordner mit allen Unterordnern. Die Blätter bleiben im Schema.
-    /// Gibt die Zahl der entfernten Ordner zurück.
+    /// Removes the folder with all subfolders. The pages stay in the schematic.
+    /// Returns the number of removed folders.
     pub fn remove(&mut self, id: u64) -> usize {
         let gone: HashSet<u64> = self.folders.iter().filter(|f| self.is_inside(f.id, id)).map(|f| f.id).collect();
         self.folders.retain(|f| !gone.contains(&f.id));
         gone.len()
     }
 
-    /// Hängt den Ordner unter `parent` (None = oberste Ebene), vor `before` falls angegeben.
-    /// Abgelehnt, wenn er damit in sich selbst läge.
+    /// Hangs the folder under `parent` (None = top level), before `before` if given.
+    /// Refused if it would then lie inside itself.
     pub fn move_folder(&mut self, id: u64, parent: Option<u64>, before: Option<u64>) -> bool {
         if self.get(id).is_none() || parent.map(|p| self.get(p).is_none() || self.is_inside(p, id)).unwrap_or(false) {
             return false;
@@ -265,8 +265,8 @@ impl Folders {
         true
     }
 
-    /// Legt ein Blatt in einen Ordner (am Ende oder vor `before`). Liegt es schon dort, wird es
-    /// nur umgestellt. Intelligente Ordner nehmen nichts auf.
+    /// Puts a page into a folder (at the end or before `before`). If it is already there it is
+    /// only moved. Smart folders take nothing.
     pub fn add_page(&mut self, id: u64, num: i64, title: &str, before: Option<i64>) -> bool {
         let Some(f) = self.get_mut(id) else { return false };
         if f.rule.is_some() {
@@ -288,7 +288,7 @@ impl Folders {
         f.pages.len() != n
     }
 
-    /// Verschiebt ein Blatt von einem Ordner in einen anderen.
+    /// Moves a page from one folder to another.
     pub fn move_page(&mut self, from: u64, to: u64, num: i64, before: Option<i64>) -> bool {
         if from == to {
             return self.add_page(to, num, "", before);
@@ -301,13 +301,13 @@ impl Folders {
         true
     }
 
-    /// Nummern der Blätter, die in mindestens einem gewöhnlichen Ordner liegen.
+    /// Numbers of the pages that lie in at least one ordinary folder.
     pub fn sorted_pages(&self) -> HashSet<i64> {
         self.folders.iter().filter(|f| f.rule.is_none()).flat_map(|f| f.pages.iter().map(|p| p.num)).collect()
     }
 
-    /// Blätter eines Ordners in Anzeigereihenfolge: gewöhnliche Ordner wie abgelegt,
-    /// intelligente nach Blattnummer.
+    /// Pages of a folder in display order: ordinary folders as placed,
+    /// smart ones by page number.
     pub fn pages_of(&self, id: u64, pages: &[PageInfo]) -> Vec<PageRef> {
         let Some(f) = self.get(id) else { return Vec::new() };
         match &f.rule {
@@ -316,13 +316,13 @@ impl Folders {
         }
     }
 
-    /// Gleicht die Einträge mit den Blättern des Schemas ab:
-    /// 1. Nummer und Titel stimmen → nichts zu tun.
-    /// 2. Der Titel kommt genau einmal vor → Blatt wurde umnummeriert, Nummer folgt.
-    /// 3. Die Nummer gibt es noch → Blatt wurde umbenannt, Titel folgt.
-    /// 4. Sonst bleibt der Eintrag stehen (gilt als fehlend, siehe [`Folders::missing`]).
+    /// Reconciles the entries with the pages of the schematic:
+    /// 1. Number and title match → nothing to do.
+    /// 2. The title occurs exactly once → the page was renumbered, the number follows.
+    /// 3. The number still exists → the page was renamed, the title follows.
+    /// 4. Otherwise the entry stays (counts as missing, see [`Folders::missing`]).
     ///
-    /// Doppelte Einträge im selben Ordner fallen weg. Gibt zurück, ob sich etwas geändert hat.
+    /// Duplicate entries in the same folder are dropped. Returns whether something changed.
     pub fn reconcile(&mut self, pages: &[(i64, String)]) -> bool {
         let by_num: BTreeMap<i64, &str> = pages.iter().map(|(n, t)| (*n, t.as_str())).collect();
         let mut by_title: BTreeMap<&str, Vec<i64>> = BTreeMap::new();
@@ -354,13 +354,13 @@ impl Folders {
         changed
     }
 
-    /// Einträge, deren Blatt es nicht mehr gibt: (Ordner, Eintrag).
+    /// Entries whose page no longer exists: (folder, entry).
     pub fn missing(&self, pages: &[(i64, String)]) -> Vec<(u64, PageRef)> {
         let nums: HashSet<i64> = pages.iter().map(|p| p.0).collect();
         self.folders.iter().filter(|f| f.rule.is_none()).flat_map(|f| f.pages.iter().filter(|p| !nums.contains(&p.num)).map(move |p| (f.id, p.clone()))).collect()
     }
 
-    /// Entfernt alle fehlenden Einträge. Gibt ihre Zahl zurück.
+    /// Removes all missing entries. Returns their number.
     pub fn drop_missing(&mut self, pages: &[(i64, String)]) -> usize {
         let nums: HashSet<i64> = pages.iter().map(|p| p.0).collect();
         let mut n = 0;

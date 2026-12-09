@@ -1,4 +1,4 @@
-//! Was der Agent von einem Blatt sieht (`get_page`), gelesen aus dem Modell des Blatts (`kxewf::model`).
+//! What the agent sees of a page (`get_page`), read from the page's model (`kxewf::model`).
 
 use super::r1;
 use kxewf::model::handle;
@@ -21,7 +21,7 @@ pub struct View {
 }
 
 impl View {
-    /// Bereich in beliebiger Eckenfolge (wie `get_page` ihn bekommt) und Übersicht.
+    /// Area in any corner order (as `get_page` receives it) and overview.
     pub fn new(area: Option<[f64; 4]>, overview: bool) -> View {
         View { area: area.map(|n| [n[0].min(n[2]), n[1].min(n[3]), n[0].max(n[2]), n[1].max(n[3])]), overview }
     }
@@ -34,8 +34,8 @@ impl View {
     }
 }
 
-/// Ein Ende eines Leiters für den Agenten: `-K1:13` (Anschluss), `Punkt`, `Durchgang`, `Stoss`, `auf Leitung ohne Punkt`
-/// (nicht verbunden) oder `frei`.
+/// One end of a conductor for the agent: `-K1:13` (pin), `Punkt`, `Durchgang`, `Stoss`, `auf Leitung ohne Punkt`
+/// (not connected) or `frei`.
 pub fn end_text(m: &kxmodel::Sheet, e: kxmodel::End) -> String {
     use kxmodel::End;
     match e {

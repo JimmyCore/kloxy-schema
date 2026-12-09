@@ -114,18 +114,18 @@ fn auto_route(a: P, c: P, flip: bool, obstacles: &[[f64; 4]], grid: f64) -> Opti
     search(a, c, flip, obstacles, None, grid)
 }
 
-/// Was ein Weg nach Namen ([`route_clear`]) nicht berühren darf.
+/// What a path by name ([`route_clear`]) must not touch.
 pub struct Keep<'a> {
-    /// bestehende Leitungen: nur kreuzen, nie ein Stück mitlaufen, nie darauf knicken
+    /// existing wires: only cross, never run along a piece, never bend on them
     pub wires: &'a [(P, P)],
-    /// fremde Anschlüsse, Verbindungspunkte und Enden von Leitungen: nicht berühren
+    /// foreign pins, junctions and ends of wires: do not touch
     pub points: &'a [P],
-    /// der Weg bleibt darin (Zeichenrahmen), x0, y0, x1, y1
+    /// the path stays inside (drawing frame), x0, y0, x1, y1
     pub bounds: Option<[f64; 4]>,
 }
 
-/// Weg von `a` nach `c` um Geräte (`frames`) herum, der nichts aus `keep` berührt. Erst mit allen Rahmen als Hindernis,
-/// dann ohne die Rahmen, an denen `a` oder `c` liegen (Anschlüsse mitten im Rahmen). `None`, wenn es keinen gibt.
+/// Path from `a` to `c` around devices (`frames`) that touches nothing in `keep`. First with all frames as obstacles,
+/// then without the frames that `a` or `c` lie in (pins inside the frame). `None` if there is none.
 pub fn route_clear(a: P, c: P, frames: &[[f64; 4]], keep: &Keep, grid: f64) -> Option<Vec<P>> {
     if same(a, c) {
         return None;
@@ -396,7 +396,7 @@ mod tests {
         }
     }
 
-    /// Liegt `p` auf dem Linienzug `r`?
+    /// Does `p` lie on the polyline `r`?
     fn on_path(r: &[P], p: P) -> bool {
         r.windows(2).any(|w| {
             let (x0, x1, y0, y1) = (w[0][0].min(w[1][0]), w[0][0].max(w[1][0]), w[0][1].min(w[1][1]), w[0][1].max(w[1][1]));

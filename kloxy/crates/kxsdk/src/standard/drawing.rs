@@ -1,19 +1,19 @@
-//! Firmenstandard: die Zeichenregeln einer Firma als Datei, und die Prüfung eines Schemas dagegen.
+//! Company standard: a company's drawing rules as a file, and checking a schematic against them.
 //!
-//! Ablage: `<Firmenordner>/Standard/standard.json` (Netzlaufwerk möglich). Jede gespeicherte
-//! Änderung erhöht die Version und kommt mit einer Notiz ins Änderungslog der Datei. Das Projekt
-//! merkt sich in `<Name>.schemagpt/standard.json`, mit welcher Version es zuletzt geprüft wurde.
+//! Storage: `<company folder>/Standard/standard.json` (a network drive is fine). Every saved
+//! change raises the version and goes with a note into the change log of the file. The project
+//! remembers in `<Name>.schemagpt/standard.json` which version it was last checked with.
 //!
-//! Regeln (jede einzeln abschaltbar):
-//! - **Texte**: Grösse, Schrift, fett je Textart des Geräts (BMK, Typ, Bezeichnung, AKS …)
-//! - **Leitungen**: Strichstärke der Leitungen
-//! - **Raster**: Geräte mit dem ersten Anschluss im Raster (vom Blatt-Nullpunkt aus)
-//! - **Klemmen**: Klemmen einer Leiste auf einem Blatt liegen auf einer Linie
-//! - **Kennzeichnung**: Kennbuchstaben nach Profil (DIN 40719, IEC 81346-2)
-//! - **Symbolstil**: alte Symbole gegen Firmensymbole tauschen (`crate::symbols::style`)
+//! Rules (each can be switched off):
+//! - **Texts**: size, font, bold per text kind of the device (BMK, type, designation, AKS …)
+//! - **Wires**: line width of the wires
+//! - **Grid**: devices with the first pin on the grid (from the page origin)
+//! - **Terminals**: terminals of a strip on one page lie on one line
+//! - **Tagging**: code letters by profile (DIN 40719, IEC 81346-2)
+//! - **Symbol style**: swap old symbols for company symbols (`crate::symbols::style`)
 //!
-//! Befunde werden je Blatt und Regel zusammengefasst und tragen ihre Korrektur mit sich
-//! ([`StdFix`]); ausgeführt wird sie vom Editor (ein Rückgängig-Schritt).
+//! Findings are grouped per page and rule and carry their fix
+//! ([`StdFix`]); the editor carries it out (one undo step).
 
 use kxewf::doc::Doc;
 use kxewf::library::SymbolFile;
@@ -29,7 +29,7 @@ use std::path::{Path, PathBuf};
 pub const DIR: &str = "Standard";
 pub const FILE: &str = "standard.json";
 
-/// Textarten der Geräte, die der Standard kennt: (Objektart, Anzeigename).
+/// Text kinds of the devices the standard knows: (object kind, display name).
 pub const TEXT_KINDS: [(&str, &str); 7] =
     [("sKen", "Kennzeichen (BMK)"), ("sTyp", "Typ"), ("sBez", "Bezeichnung"), ("sTx1", "Text 1 / AKS"), ("sOrt", "Ort"), ("sLge", "Lage / Verweis"), ("sAns", "Anschlüsse")];
 
@@ -37,7 +37,7 @@ pub fn text_kind_name(kind: &str) -> &'static str {
     TEXT_KINDS.iter().find(|k| k.0 == kind).map(|k| k.1).unwrap_or("Text")
 }
 
-/// Sollwerte einer Textart. `None` = beliebig.
+/// Target values of a text kind. `None` = any.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct TextStyle {
@@ -62,30 +62,30 @@ pub struct Standard {
     pub check_texts: bool,
     pub texts: Vec<TextStyle>,
     pub check_wires: bool,
-    /// Strichstärke der Leitungen in pt (≥ 1, sonst zählt EWF die Linie nicht als Leitung)
+    /// line width of the wires in pt (≥ 1, otherwise EWF does not count the line as a wire)
     pub wire_width: f64,
     pub check_grid: bool,
-    /// Raster der Geräteanschlüsse in pt
+    /// grid of the device pins in pt
     pub grid: f64,
     pub check_terminals: bool,
-    /// grösster Versatz, der noch als „neben der Linie“ gilt (grösser = bewusst eigene Reihe)
+    /// largest offset that still counts as "beside the line" (larger = a row of its own on purpose)
     pub terminal_tolerance: f64,
-    /// Feldabgänge: mehradrige Kabel in festem Abstand unter der Klemmenlinie, Feldgeräte darunter
+    /// field feeders: multi-core cables at a fixed distance below the terminal line, field devices below
     pub check_bands: bool,
     pub bands: crate::wiring::feeder::Bands,
     pub check_tags: bool,
     /// Kennbuchstaben-Profil (`Profile::id`)
     pub tag_profile: String,
-    /// Symbolstil: alte Symbole gegen Firmensymbole tauschen (nur bei gleichen Anschlüssen)
+    /// symbol style: swap old symbols for company symbols (only with the same pins)
     pub check_symbols: bool,
     pub symbol_map: Vec<crate::symbols::style::StyleMap>,
-    /// Rolle → Symbol-Id, wo der Firmenstandard von der Vorgabe abweicht ([`crate::symbols::roles`])
+    /// role → symbol id where the company standard differs from the default ([`crate::symbols::roles`])
     pub symbol_roles: std::collections::BTreeMap<String, String>,
-    /// Ordnervorlage für neue Projekte (Reiter Blätter › Ordner)
+    /// folder template for new projects (tab Blätter › Ordner)
     pub folders: Vec<String>,
     pub log: Vec<LogEntry>,
-    /// Blattaufbau (Höhe je Geräteart) für Projekte, die noch keine Stromlaufblätter haben; aus einem guten Schema
-    /// abgelesen ([`learn`]). `None`: Vorgabe.
+    /// page layout (height per device kind) for projects that have no circuit pages yet; read from a good schematic
+    /// ([`learn`]). `None`: default.
     pub layout: Option<crate::standard::sheet_layout::Aufbau>,
 }
 
@@ -120,7 +120,7 @@ pub fn standard_dir(company: &Path) -> PathBuf {
     company.join(DIR)
 }
 
-/// `<Name>.schemagpt/standard.json`: mit welcher Version das Projekt geprüft wurde.
+/// `<Name>.schemagpt/standard.json`: with which version the project was checked.
 pub fn project_stamp_path(schema: &Path) -> PathBuf {
     let name = schema.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "Schema".into());
     let stem = name.trim_end_matches(".ewf").trim_end_matches(".ewd").to_string();
@@ -130,7 +130,7 @@ pub fn project_stamp_path(schema: &Path) -> PathBuf {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ProjectStamp {
-    /// Version des Standards bei der letzten Prüfung
+    /// version of the standard at the last check
     pub checked: u32,
     pub date: String,
 }
@@ -149,7 +149,7 @@ impl ProjectStamp {
 }
 
 impl Standard {
-    /// Liest den Standard; `None`, wenn es noch keinen gibt.
+    /// Reads the standard; `None` if there is none yet.
     pub fn load(company: &Path) -> Option<Standard> {
         let b = std::fs::read(standard_dir(company).join(FILE)).ok()?;
         let mut s: Standard = serde_json::from_slice(&b).ok()?;
@@ -157,7 +157,7 @@ impl Standard {
         Some(s)
     }
 
-    /// Fehlende Textarten ergänzen (ältere Datei, von Hand bearbeitet).
+    /// Adds missing text kinds (older file, edited by hand).
     fn complete(&mut self) {
         for (k, _) in TEXT_KINDS {
             if !self.texts.iter().any(|t| t.kind == k) {
@@ -166,9 +166,9 @@ impl Standard {
         }
     }
 
-    /// Speichert als neue Version mit Notiz. `expected` ist die Version, die beim Öffnen
-    /// gelesen wurde: hat inzwischen jemand anderes gespeichert, wird abgelehnt (keine
-    /// Sperrdateien, wie beim Katalog).
+    /// Saves as a new version with a note. `expected` is the version read when
+    /// opening: if someone else saved in the meantime, it is refused (no
+    /// lock files, as with the catalogue).
     pub fn save_new_version(&mut self, company: &Path, expected: u32, note: &str, date: &str) -> std::io::Result<u32> {
         let cur = Standard::load(company).map(|s| s.version).unwrap_or(0);
         if cur != expected {
@@ -226,11 +226,11 @@ impl StdRule {
 pub enum StdFix {
     /// Stilwerte setzen: (Objekt, Attribut, Wert)
     Styles { page: i64, changes: Vec<(ElementId, Attr, String)> },
-    /// Geräte mit ihren Leitungen verschieben
+    /// move devices with their wires
     Moves { page: i64, moves: Vec<(ElementId, [f64; 2])> },
-    /// Kennbuchstaben des ganzen Projekts nach Profil umstellen
+    /// change the code letters of the whole project by profile
     TagProfile(String),
-    /// Geräte eines Blatts nach der Zuordnung tauschen
+    /// swap the devices of a page by the assignment
     SymbolStyle { page: i64, map: Vec<crate::symbols::style::StyleMap> },
 }
 
@@ -248,25 +248,25 @@ fn num(v: f64) -> String {
     kxewf::num::fmt_num(v)
 }
 
-/// Kennzeichen eines Geräts, wenn es eines hat.
+/// Tag of a device, if it has one.
 fn tag_text(d: &Placement) -> Option<String> {
     d.text(&Field::Tag).map(|t| t.text.trim().to_string()).filter(|t| !t.is_empty())
 }
 
-/// Bezugspunkt eines Geräts: erster Anschluss.
+/// Reference point of a device: the first pin.
 fn ref_point(d: &Placement) -> Option<[f64; 2]> {
     d.pins.first().map(|p| p.at)
 }
 
-/// Gerätetexte des Blatts in Zeichenreihenfolge, mit ihrer Textart, wie der Standard sie nennt (`sKen` …).
+/// Device texts of the page in drawing order, with their text kind as the standard names it (`sKen` …).
 fn texts_by_kind(m: &Sheet) -> Vec<(&kxmodel::DevText, String)> {
     let mut v: Vec<(&kxmodel::DevText, String)> = m.dev_texts().map(|t| (t, kxewf::model::field_kind(&t.field))).collect();
     v.sort_by_key(|t| t.0.id);
     v
 }
 
-/// Prüft ein Blatt (`doc` mit seinem Modell `m`) gegen den Standard (ohne Kennzeichnung, die gilt fürs Projekt).
-/// `strip_of` gibt zu einer Klemme (Darstellung) ihre Leiste (Gerät), `tag_of` den Namen einer Klemme.
+/// Checks a page (`doc` with its model `m`) against the standard (without tagging, which applies to the project).
+/// `strip_of` gives the strip (device) of a terminal (representation), `tag_of` the name of a terminal.
 pub fn check_page(
     std: &Standard,
     page: i64,
@@ -432,7 +432,7 @@ pub fn check_page(
     out
 }
 
-/// Leitungen beim Verschieben nachziehen: rechtwinklig (`axis`) oder gerade; wie im Editor.
+/// Wires follow when moving: orthogonal (`axis`) or straight; as in the editor.
 pub fn follow_route(a: P2, c: P2, axis: bool) -> Vec<P2> {
     if axis {
         crate::wiring::linemode::route(crate::wiring::linemode::LineMode::Ortho, false, a, c, &[], 10.0)
@@ -443,14 +443,14 @@ pub fn follow_route(a: P2, c: P2, axis: bool) -> Vec<P2> {
 
 type P2 = [f64; 2];
 
-/// Prüft alle geladenen Blätter und die Kennzeichnung des Projekts (ohne Symbolstil, siehe
+/// Checks all loaded pages and the tagging of the project (without symbol style, see
 /// [`check_with`]).
 pub fn check(std: &Standard, s: &Session) -> Vec<StdFinding> {
     check_with(std, s, &|_| None)
 }
 
-/// Symbolstil-Befunde eines Blatts: tauschbare Geräte als ein Befund mit Korrektur, die übrigen
-/// je Grund ohne Korrektur.
+/// Symbol style findings of a page: swappable devices as one finding with a fix, the others
+/// per reason without a fix.
 fn symbol_findings(std: &Standard, page: i64, doc: &Doc, find: &dyn Fn(&str) -> Option<SymbolFile>) -> Vec<StdFinding> {
     let hits = crate::symbols::style::scan_page(doc, page, &std.symbol_map, find);
     let mut out = Vec::new();
@@ -484,7 +484,7 @@ fn symbol_findings(std: &Standard, page: i64, doc: &Doc, find: &dyn Fn(&str) -> 
     out
 }
 
-/// Wie [`check`], mit Symbolstil: `find` liefert ein Symbol zu seiner Id (aus den Bibliotheken).
+/// Like [`check`], with symbol style: `find` gives a symbol for its id (from the libraries).
 pub fn check_with(std: &Standard, s: &Session, find: &dyn Fn(&str) -> Option<SymbolFile>) -> Vec<StdFinding> {
     let mut out = Vec::new();
     for (n, _) in s.page_list() {
@@ -521,8 +521,8 @@ pub fn check_with(std: &Standard, s: &Session, find: &dyn Fn(&str) -> Option<Sym
     out
 }
 
-/// Übernimmt die Werte, die in einem (guten) Schema am häufigsten vorkommen: Textgrössen,
-/// Schriften und fett je Textart, Strichstärke der Leitungen. Die Schalter der Regeln bleiben.
+/// Takes the values that occur most often in a (good) schematic: text sizes,
+/// fonts and bold per text kind, line width of the wires. The switches of the rules stay.
 pub fn learn(base: &Standard, s: &Session) -> Standard {
     let mut out = learn_pages(base, s, None);
     // Blattaufbau: auf welcher Höhe Schienen, Schutz, Klemmen, Kabel und Feldgeräte liegen (ab zwei Stromlaufblättern)
@@ -535,8 +535,8 @@ pub fn learn(base: &Standard, s: &Session) -> Standard {
     out
 }
 
-/// Wie [`learn`], aber nur Textstile und Strichstärke, und nur von den Blättern `pages` (`None`: alle geladenen). Für
-/// „mach es wie auf Blatt 130“: das Vorbild ist ein Blatt, nicht das ganze Schema.
+/// Like [`learn`], but only text styles and line width, and only from the pages `pages` (`None`: all loaded). For
+/// "do it as on page 130": the model is a page, not the whole schematic.
 pub fn learn_pages(base: &Standard, s: &Session, pages: Option<&[i64]>) -> Standard {
     let mut out = base.clone();
     let mut texts: BTreeMap<String, BTreeMap<(i64, String, bool), usize>> = BTreeMap::new();
@@ -571,15 +571,15 @@ pub fn learn_pages(base: &Standard, s: &Session, pages: Option<&[i64]>) -> Stand
     out
 }
 
-/// Führt Korrekturen aus: erst alle Stilwerte, dann die Verschiebungen je Blatt (Leitungen gehen
-/// mit; Indizes werden über die Rückgabe von `move_with_wires` nachgeführt), zuletzt die
-/// Kennbuchstaben. Gibt die Zahl der geänderten Objekte, Geräte und Kennzeichen zurück.
+/// Carries out fixes: first all style values, then the moves per page (wires go
+/// along; indices follow through the return value of `move_with_wires`), last the
+/// code letters. Returns the number of changed objects, devices and tags.
 pub fn apply_fixes(s: &mut Session, fixes: &[StdFix], route: &dyn Fn([f64; 2], [f64; 2], bool) -> Vec<[f64; 2]>, auto_dots: bool) -> std::io::Result<usize> {
     apply_fixes_with(s, fixes, route, auto_dots, &|_| None).map(|r| r.0)
 }
 
-/// Wie [`apply_fixes`], tauscht zusätzlich Symbole (nach den Verschiebungen, vor den
-/// Kennbuchstaben). Gibt (Änderungen, Meldungen abgelehnter Täusche) zurück.
+/// Like [`apply_fixes`], and also swaps symbols (after the moves, before the
+/// code letters). Returns (changes, messages of refused swaps).
 pub fn apply_fixes_with(
     s: &mut Session,
     fixes: &[StdFix],

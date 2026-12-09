@@ -1,4 +1,4 @@
-//! Symbolindex der Bibliotheken für die Agenten: Symbolsuche, Cache, Index aller Symboldateien.
+//! Symbol index of the libraries for the agents: symbol search, cache, index of all symbol files.
 
 use kxewf::library::{Library, SymbolFile};
 use std::collections::HashMap;

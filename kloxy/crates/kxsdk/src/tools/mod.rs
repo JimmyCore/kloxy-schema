@@ -100,7 +100,7 @@ impl ToolCtx<'_> {
         sym_index(self.index, self.libs)
     }
 
-    /// Legt den Vorschlag dieser Sitzung an (Schnappschuss, Ausgangsbefunde des Tors), falls es noch keinen gibt.
+    /// Creates the proposal of this session (snapshot, starting findings of the gate) if there is none yet.
     pub fn ensure_proposal(&mut self) -> Result<(), String> {
         if let Some(p) = &*self.proposal {
             return if p.session_id == self.session_id { Ok(()) } else { Err(format!("Ein anderer Vorschlag ({}) ist offen. Der Nutzer muss ihn zuerst übernehmen oder verwerfen.", p.agent)) };

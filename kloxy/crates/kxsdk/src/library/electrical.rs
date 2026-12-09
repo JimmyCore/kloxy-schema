@@ -1,30 +1,30 @@
-//! Eigene Elektro-Symbole der Firmenbibliothek «Firma Elektro» (Sektor FE): Klemmen, Leiter, Verweise,
-//! Schutz- und Schaltgeräte, Schütze und Relais mit Kontaktspiegel, Kontakte, Taster, Melder, Netzgerät,
-//! Motor, Heizung, Fühler und Abgänge. Die Zeichnungen sind selbst gezeichnet
-//! nach IEC 60617 (Kreis für Klemmen, Schaltglied mit Kreuz für Leistungsschalter, Querstrich für
-//! Trennfunktion, Kreis mit «M 3~» für den Drehstrommotor, Widerstand mit Temperaturpfeil für den Fühler).
+//! Own electrical symbols of the company library «Firma Elektro» (sector FE): terminals, conductors, references,
+//! protection and switching devices, contactors and relays with contact mirror, contacts, push buttons, indicators, power supply,
+//! motor, heater, sensors and outlets. The drawings are our own,
+//! after IEC 60617 (circle for terminals, switching element with a cross for circuit breakers, bar for
+//! the isolating function, circle with «M 3~» for the three-phase motor, resistor with a temperature arrow for the sensor).
 //!
-//! Was nicht Gestaltung ist, folgt dem EWF-Format, damit Pakete (`kits`), Schienen, Feldabgänge
-//! (`feldabgang`) und Artikel (`kxcatalog`) die Symbole finden und richtig verdrahten: Art (`MKle_X`,
-//! `MKon_Q` …), Name, Artikelgruppe (`<QMS3L>` …), Lage der Anschlüsse im 20-pt-Raster und Lage der
-//! Textfelder. Die Bibliothek ersetzt damit die Elektro-Symbole fremder Bibliotheken in allem, was
-//! kloxy selbst zeichnet.
+//! What is not design follows the EWF format, so kits (`kits`), rails, field feeders
+//! (`feldabgang`) and articles (`kxcatalog`) find the symbols and wire them right: kind (`MKle_X`,
+//! `MKon_Q` …), name, article group (`<QMS3L>` …), position of the pins on the 20 pt grid and position of the
+//! text fields. So the library replaces the electrical symbols of third-party libraries in everything
+//! kloxy draws itself.
 //!
-//! Schütze und Relais tragen ihren Kontaktspiegel wie in EWF (`sQue` mit Art `L1_0`, `NC_0`, `NO_0`, `NS_0` und
-//! den Kontaktnummern als `qPin`, siehe `kxewf::session::xref`); ein Kontakt mit demselben Kennzeichen belegt
-//! den passenden Platz (`LKon_NC` = Schliesser, `LKon_NO` = Öffner, `LKon_NS` = Umschalter, `LKon_3L` =
-//! Hauptkontakt). Kontakte heissen wie in der Simulation erwartet («Schliesser», «Öffner», «Umschalter»,
+//! Contactors and relays carry their contact mirror as in EWF (`sQue` with kind `L1_0`, `NC_0`, `NO_0`, `NS_0` and
+//! the contact numbers as `qPin`, see `kxewf::session::xref`); a contact with the same tag takes
+//! the matching place (`LKon_NC` = make, `LKon_NO` = break, `LKon_NS` = changeover, `LKon_3L` =
+//! main contact). Contacts are named as the simulation expects («Schliesser», «Öffner», «Umschalter»,
 //! «Hauptkontakt»).
 //!
-//! Koordinaten wie im Format: Einheit pt, y nach oben, Einfügepunkt = erster Anschluss oben.
-//! Linien 1 pt, Körper weiss gefüllt (die Leitung hinter einer Klemme verschwindet).
+//! Coordinates as in the format: unit pt, y up, insertion point = first pin at the top.
+//! Lines 1 pt, bodies filled white (the wire behind a terminal disappears).
 
 use kxewf::num::{fmt_nums, key_nums};
 use kxewf::raw::{Line, Record};
 use kxewf::symwrite::{write_library, DrawText, FieldSpec, GroupSpec, PinSpec, SymbolSpec};
 use std::path::{Path, PathBuf};
 
-/// Name des Bibliotheksordners (ohne `.ewl`) und sein Sektor.
+/// Name of the library folder (without `.ewl`) and its sector.
 pub const LIB_NAME: &str = "Firma Elektro";
 pub const SECTOR: (&str, &str) = ("FE", "Firma Elektro");
 
@@ -59,7 +59,7 @@ fn feld(kind: &str, rect: [f64; 4], size: f64, just: i32) -> FieldSpec {
 fn pin(name: &str, pt: P, rect: [f64; 4]) -> PinSpec {
     PinSpec { name: name.into(), pt, rect, ..Default::default() }
 }
-/// Anschluss mit Beschriftung rechts daneben (`dy` = Unterkante der Beschriftung relativ zum Punkt).
+/// Pin with a label to its right (`dy` = bottom edge of the label relative to the point).
 fn pin_r(name: &str, x: f64, y: f64, dy: f64) -> PinSpec {
     pin(name, [x, y], [x + 3.0, y + dy, 15.0, 12.0])
 }
@@ -73,7 +73,7 @@ fn spec(id: &str, name: &str, kind: &str, typ: &str, stream: Vec<String>, texts:
 
 // ---------------------------------------------------------------- Klemmen, Leiter, Verweise
 
-/// Klemme: Kreis um den Anschluss, weiss gefüllt.
+/// Terminal: circle around the pin, filled white.
 fn klemme(id: &str, name: &str, kind: &str, typ: &str, pname: &str, mit_kennz: bool) -> SymbolSpec {
     let stream = vec!["lcaps 1".into(), "lsize 1".into(), WEISS.into(), oval(-3.5, -3.5, 7.0, 7.0), LEER.into()];
     let fields = if mit_kennz { vec![feld("sKen", [-58.0, -11.0, 50.0, 18.0], 18.0, 2), feld("sTyp", [-43.0, -23.0, 35.0, 12.0], 12.0, 2)] } else { vec![] };
@@ -81,7 +81,7 @@ fn klemme(id: &str, name: &str, kind: &str, typ: &str, pname: &str, mit_kennz: b
     spec(id, name, kind, typ, stream, vec![], fields, vec![pin(pname, [0.0, 0.0], [5.0, -7.0, w, 12.0])], [-4.0, -4.0, 8.0, 8.0])
 }
 
-/// Trennklemme: Klemme mit Trennstrich quer über den Kreis.
+/// Disconnect terminal: terminal with a bar across the circle.
 fn trennklemme() -> SymbolSpec {
     let mut s = klemme("FEX005", "Trennklemme", "mKle_X", "<XT>", "00", false);
     s.stream.extend([line([-6.0, -6.0], [6.0, 6.0])]);
@@ -89,13 +89,13 @@ fn trennklemme() -> SymbolSpec {
     s
 }
 
-/// Sicherungsklemme: Sicherung (Rechteck, die Leitung läuft durch) auf der Leitung.
+/// Fuse terminal: fuse (rectangle, the wire runs through) on the wire.
 fn sicherungsklemme() -> SymbolSpec {
     let stream = vec!["lcaps 1".into(), "lsize 1".into(), WEISS.into(), rect(-3.5, -8.0, 7.0, 16.0), LEER.into(), line([0.0, -8.0], [0.0, 8.0])];
     spec("FEX006", "Sicherungsklemme", "mKle_X", "<XS>", stream, vec![], vec![], vec![pin("00", [0.0, 0.0], [6.0, -7.0, 15.0, 12.0])], [-4.0, -9.0, 8.0, 18.0])
 }
 
-/// Leiterkennzeichnung: kurzer Schrägstrich über der Ader.
+/// Conductor marking: short slash over the core.
 fn leiter(id: &str, name: &str, kind: &str, mit_kennz: bool) -> SymbolSpec {
     let stream = vec!["lcaps 1".into(), "lsize 0.75".into(), line([1.0, -5.0], [7.0, 5.0]), "lsize 1".into()];
     let fields = if mit_kennz {
@@ -110,7 +110,7 @@ fn leiter(id: &str, name: &str, kind: &str, mit_kennz: bool) -> SymbolSpec {
     spec(id, name, kind, "<WL>", stream, vec![], fields, vec![pin("00", [0.0, 0.0], [3.0, -4.0, 15.0, 12.0])], [0.0, -6.0, 8.0, 12.0])
 }
 
-/// Verweis auf das nächste (`>`) oder vorige (`<`) Blatt: Ader mit offenem Pfeil.
+/// Reference to the next (`>`) or previous (`<`) page: core with an open arrow.
 fn verweis(id: &str, rechts: bool) -> SymbolSpec {
     let s = if rechts { 1.0 } else { -1.0 };
     let stream = vec!["lcaps 1".into(), "ljoin 1".into(), "lsize 1".into(), line([0.0, 0.0], [s * 15.0, 0.0]), line([s * 10.0, 4.0], [s * 15.0, 0.0]), line([s * 15.0, 0.0], [s * 10.0, -4.0])];
@@ -127,8 +127,8 @@ fn verweis(id: &str, rechts: bool) -> SymbolSpec {
 
 // ---------------------------------------------------------------- Schalt- und Schutzgeräte
 
-/// Ein Pol eines Schaltgeräts zwischen `top` (Anschluss oben, y = 0) und `bottom`: Zuleitung, festes
-/// Kontaktstück mit Kennzeichen (Kreuz = Leistungsschalter, Querstrich = Trenner), offenes Schaltstück.
+/// One pole of a switching device between `top` (pin at the top, y = 0) and `bottom`: lead, fixed
+/// contact with a sign (cross = circuit breaker, bar = isolator), open moving contact.
 fn pol(x: f64, bottom: f64, mark: Mark) -> Vec<String> {
     let mut s = vec![line([x, 0.0], [x, -10.0]), line([x, bottom + 10.0], [x, bottom]), line([x, bottom + 10.0], [x - 6.0, -11.0])];
     match mark {
@@ -145,17 +145,17 @@ enum Mark {
     Keins,
 }
 
-/// Mechanische Wirkverbindung (gestrichelt) quer über die Pole bis zum Antrieb links bei `x_hand`.
+/// Mechanical linkage (dashed) across the poles to the actuator on the left at `x_hand`.
 fn wirklinie(y: f64, x_hand: f64, x_end: f64) -> Vec<String> {
     vec![STRICH.into(), line([x_hand + 4.0, y], [x_end, y]), DURCH.into()]
 }
 
-/// Handantrieb links: kleiner Griff (Kasten mit Hebel).
+/// Manual actuator on the left: small handle (box with lever).
 fn handantrieb(x: f64, y: f64) -> Vec<String> {
     vec![line([x, y - 5.0], [x, y + 5.0]), line([x - 5.0, y + 5.0], [x, y + 5.0]), line([x - 5.0, y - 5.0], [x, y - 5.0])]
 }
 
-/// Motorschutzschalter 3-polig: Leistungsschalter-Pole, darunter Auslöser (thermisch und magnetisch).
+/// Motor protection switch 3-pole: circuit breaker poles, below them the releases (thermal and magnetic).
 fn motorschutz() -> SymbolSpec {
     let xs = [-20.0, 0.0, 20.0];
     let mut s = vec!["lcaps 1".to_string(), "ljoin 1".into(), "lsize 1".into()];
@@ -183,7 +183,7 @@ fn motorschutz() -> SymbolSpec {
     spec("FEQ001", "Motorschutzschalter", "MKon_Q", "<QMS3L>", s, texts, fields, pins, [-46.0, -70.0, 74.0, 70.0])
 }
 
-/// Trennschalter 3-polig: Schaltglieder mit Trennfunktion, Handantrieb.
+/// Isolating switch 3-pole: switching elements with isolating function, manual actuator.
 fn trennschalter() -> SymbolSpec {
     let xs = [-20.0, 0.0, 20.0];
     let mut s = vec!["lcaps 1".to_string(), "ljoin 1".into(), "lsize 1".into()];
@@ -203,8 +203,8 @@ fn trennschalter() -> SymbolSpec {
     spec("FEQ002", "Trennschalter", "MGer_Q", "<QT3L>", s, vec![], fields, pins, [-42.0, -40.0, 64.0, 40.0])
 }
 
-/// Leitungsschutzschalter: `pole` Leistungsschalter-Pole bei x = 0, 20 … (bei 1L nur x = 0), dazu
-/// optional ein geschalteter Neutralleiter rechts (1LN).
+/// Miniature circuit breaker: `pole` circuit breaker poles at x = 0, 20 … (with 1L only x = 0), plus
+/// optionally a switched neutral on the right (1LN).
 fn ls(id: &str, name: &str, typ: &str, xs: &[f64], n_bei: Option<f64>, fields: Vec<FieldSpec>) -> SymbolSpec {
     let mut s = vec!["lcaps 1".to_string(), "ljoin 1".into(), "lsize 1".into()];
     for &x in xs {
@@ -235,12 +235,12 @@ fn ls(id: &str, name: &str, typ: &str, xs: &[f64], n_bei: Option<f64>, fields: V
 enum Glied {
     /// Schliesser (EWF `NC`)
     Schliesser,
-    /// Öffner (EWF `NO`)
+    /// break contact (EWF `NO`)
     Oeffner,
 }
 
-/// Ein senkrechtes Schaltglied bei `x` zwischen y = 0 und −40: Zuleitungen, bewegliches Schaltstück, beim Öffner der
-/// Anschlag. Liefert die Zeichnung und die Mitte des Schaltstücks (für die Wirklinie).
+/// A vertical switching element at `x` between y = 0 and −40: leads, moving contact, for the break contact the
+/// stop. Returns the drawing and the middle of the moving contact (for the linkage).
 fn glied(x: f64, art: Glied) -> (Vec<String>, P) {
     let mut s = vec![line([x, 0.0], [x, -10.0]), line([x, -30.0], [x, -40.0])];
     match art {
@@ -261,14 +261,14 @@ fn kontakt_felder(x: f64) -> Vec<FieldSpec> {
     vec![feld("sKen", [x - 57.0, -32.0, 50.0, 18.0], 18.0, 2), feld("sLge", [x - 52.0, -47.0, 45.0, 15.0], 15.0, 2)]
 }
 
-/// Hilfs- oder Relaiskontakt (Schliesser oder Öffner) mit den Nummern `a` oben, `b` unten.
+/// Auxiliary or relay contact (make or break) with the numbers `a` at the top, `b` at the bottom.
 fn kontakt(id: &str, name: &str, kind: &str, art: Glied, a: &str, b: &str) -> SymbolSpec {
     let mut s = vec!["lcaps 1".to_string(), "ljoin 1".into(), "lsize 1".into()];
     s.extend(glied(0.0, art).0);
     spec(id, name, kind, "", s, vec![], kontakt_felder(0.0), vec![pin_r(a, 0.0, 0.0, -12.0), pin_r(b, 0.0, -40.0, -3.0)], [-8.0, -40.0, 17.0, 40.0])
 }
 
-/// Umschalter: gemeinsamer Anschluss 11 oben, Öffner 12 unten, Schliesser 14 rechts unten.
+/// Changeover: common pin 11 at the top, break 12 at the bottom, make 14 bottom right.
 fn umschalter() -> SymbolSpec {
     let s = vec![
         "lcaps 1".to_string(),
@@ -285,7 +285,7 @@ fn umschalter() -> SymbolSpec {
     spec("FE1003", "Umschalter", "LKon_NS", "", s, vec![], kontakt_felder(0.0), pins, [-2.0, -40.0, 24.0, 40.0])
 }
 
-/// Hauptkontakt 3-polig (Schütz): drei Schliesser bei x = −20, 0, 20, Wirklinie quer.
+/// Main contact 3-pole (contactor): three make contacts at x = −20, 0, 20, linkage across.
 fn hauptkontakt() -> SymbolSpec {
     let mut s = vec!["lcaps 1".to_string(), "ljoin 1".into(), "lsize 1".into()];
     let mut mitten = Vec::new();
@@ -303,7 +303,7 @@ fn hauptkontakt() -> SymbolSpec {
     spec("FE1004", "Hauptkontakt 3-pol.", "LKon_3L", "", s, vec![], kontakt_felder(-20.0), pins, [-28.0, -40.0, 50.0, 40.0])
 }
 
-/// Hilfskontakt des Motorschutzes (Überstrom, Schliesser 97/98): Schliesser mit Auslöser-Zeichen links.
+/// Auxiliary contact of the motor protection (overcurrent, make 97/98): make contact with a release sign on the left.
 fn ueberstrom_schliesser() -> SymbolSpec {
     let (g, m) = glied(0.0, Glied::Schliesser);
     let mut s = vec!["lcaps 1".to_string(), "ljoin 1".into(), "lsize 1".into()];
@@ -314,7 +314,7 @@ fn ueberstrom_schliesser() -> SymbolSpec {
     spec("FE1005", "Überstrom Schliesser", "LKon_SC", "", s, vec![], kontakt_felder(-14.0), vec![pin_r("97", 0.0, 0.0, -12.0), pin_r("98", 0.0, -40.0, -3.0)], [-21.0, -40.0, 30.0, 40.0])
 }
 
-/// Drucktaster (Schliesser oder Öffner): Schaltglied mit Druckknopf links, gestrichelt verbunden.
+/// Push button (make or break): switching element with a push button on the left, dashed link.
 fn taster(id: &str, name: &str, typ: &str, art: Glied, a: &str, b: &str) -> SymbolSpec {
     let (g, m) = glied(0.0, art);
     let mut s = vec!["lcaps 1".to_string(), "ljoin 1".into(), "lsize 1".into()];
@@ -326,8 +326,8 @@ fn taster(id: &str, name: &str, typ: &str, art: Glied, a: &str, b: &str) -> Symb
     spec(id, name, "MKon_S", typ, s, vec![], fields, vec![pin_r(a, 0.0, 0.0, -12.0), pin_r(b, 0.0, -40.0, -3.0)], [-24.0, -40.0, 33.0, 40.0])
 }
 
-/// Not-Halt (IEC 60417-5638, Schaltzeichen nach IEC 60617): Öffner 11/12 mit Pilzdrucktaster links (Halbkreis) und
-/// Rastung (Kerbe auf der Wirklinie), gestrichelt mit dem Schaltstück verbunden.
+/// Emergency stop (IEC 60417-5638, graphical symbol after IEC 60617): break 11/12 with a mushroom button on the left (half circle) and
+/// latching (notch on the linkage), dashed link to the moving contact.
 fn not_halt() -> SymbolSpec {
     let (g, m) = glied(0.0, Glied::Oeffner);
     let mut s = vec!["lcaps 1".to_string(), "ljoin 1".into(), "lsize 1".into()];
@@ -347,8 +347,8 @@ fn not_halt() -> SymbolSpec {
     spec("FES003", "Not-Halt", "MKon_S", "<SNH>", s, vec![], fields, vec![pin_r("11", 0.0, 0.0, -12.0), pin_r("12", 0.0, -40.0, -3.0)], [-28.0, -40.0, 37.0, 40.0])
 }
 
-/// Rauchmelder (Kanalrauchmelder) im Feld: Kasten mit Rauchzeichen, oben in einer Reihe die Speisung +/− und der
-/// Alarmkontakt 11/12 (Öffner, öffnet bei Rauch), damit Feldabgang und Sicherheitskette ihn verdrahten.
+/// Smoke detector (duct smoke detector) in the field: box with a smoke sign, at the top in one row the supply +/− and the
+/// alarm contact 11/12 (break, opens on smoke), so field feeder and safety chain wire it.
 fn rauchmelder() -> SymbolSpec {
     let mut s = vec!["lcaps 1".to_string(), "ljoin 1".into(), "lsize 1".into()];
     for x in [0.0, 20.0, 40.0, 60.0] {
@@ -380,7 +380,7 @@ fn rauchmelder() -> SymbolSpec {
     spec("FEB001", "Rauchmelder", "MGer_B", "<BRM>", s, vec![], fields, pins, [-10.0, -65.0, 80.0, 65.0])
 }
 
-/// Vorlage für den Symbol-Editor (`symkinds::template`): je Art ein Symbol dieser Bibliothek als Ausgangspunkt.
+/// Template for the symbol editor (`symkinds::template`): per kind one symbol of this library as a starting point.
 pub(crate) fn vorlage(key: &str) -> Option<SymbolSpec> {
     Some(match key {
         "geraet" => {
@@ -418,11 +418,11 @@ pub(crate) fn vorlage(key: &str) -> Option<SymbolSpec> {
     })
 }
 
-/// Ein Platz im Kontaktspiegel: EWF-Art (`L1_0`, `NC_0`, `NO_0`, `NS_0`) und Kontaktnummern.
+/// A place in the contact mirror: EWF kind (`L1_0`, `NC_0`, `NO_0`, `NS_0`) and contact numbers.
 #[derive(Clone)]
 struct Platz(&'static str, &'static [&'static str]);
 
-/// Oberkante des Kontaktspiegels unter der Spule (wie in EWF: unten im Strompfad).
+/// Top edge of the contact mirror below the coil (as in EWF: at the bottom of the current path).
 const SPIEGEL_Y: f64 = -135.0;
 
 fn text_obj(head: &str, kind: &str, r: [f64; 4], size: f64, text: Option<&str>) -> Record {
@@ -438,9 +438,9 @@ fn text_obj(head: &str, kind: &str, r: [f64; 4], size: f64, text: Option<&str>) 
     o
 }
 
-/// Kontaktspiegel: je Platz ein kleines Schaltglied (waagrecht), die Nummern links und rechts, der Verweistext
-/// (`sQue`) links daneben; eine gestrichelte Linie verbindet die Schaltstücke. Liefert Zeichnung, Objekte und die
-/// Unterkante.
+/// Contact mirror: per place a small switching element (horizontal), the numbers left and right, the reference text
+/// (`sQue`) to the left; a dashed line links the moving contacts. Returns drawing, objects and the
+/// bottom edge.
 fn spiegel(plaetze: &[Platz]) -> (Vec<String>, Vec<Record>, f64) {
     let (mut s, mut o) = (Vec::new(), Vec::new());
     let mut y = SPIEGEL_Y;
@@ -474,7 +474,7 @@ fn spiegel(plaetze: &[Platz]) -> (Vec<String>, Vec<Record>, f64) {
     (s, o, bottom)
 }
 
-/// Schütz- oder Relaisspule A1/A2 mit Kontaktspiegel.
+/// Contactor or relay coil A1/A2 with contact mirror.
 fn spule(id: &str, name: &str, typ: &str, plaetze: &[Platz]) -> SymbolSpec {
     let mut s = vec!["lcaps 1".to_string(), "ljoin 1".into(), "lsize 1".into(), line([0.0, 0.0], [0.0, -13.0]), line([0.0, -28.0], [0.0, -40.0])];
     s.extend([WEISS.to_string(), rect(-15.0, -28.0, 30.0, 15.0), LEER.into()]);
@@ -488,7 +488,7 @@ fn spule(id: &str, name: &str, typ: &str, plaetze: &[Platz]) -> SymbolSpec {
 
 const HAUPT: [Platz; 3] = [Platz("L1_0", &["1", "2"]), Platz("L2_0", &["3", "4"]), Platz("L3_0", &["5", "6"])];
 
-/// Leuchtmelder: Kreis mit Kreuz, Anschlüsse X1 oben, X2 unten.
+/// Indicator light: circle with a cross, pins X1 at the top, X2 at the bottom.
 fn leuchtmelder() -> SymbolSpec {
     let d = 7.07;
     let s = vec![
@@ -506,7 +506,7 @@ fn leuchtmelder() -> SymbolSpec {
     spec("FEH001", "Leuchtmelder", "MGer_H", "<HL>", s, vec![], fields, vec![pin_r("X1", 0.0, 0.0, -12.0), pin_r("X2", 0.0, -40.0, -3.0)], [-11.0, -40.0, 22.0, 40.0])
 }
 
-/// Netzgerät 230 V AC / 24 V DC: Umrichter (Kasten mit Diagonale, ~ und =), Eingang L N PE oben, Ausgang L+ M unten.
+/// Power supply 230 V AC / 24 V DC: converter (box with diagonal, ~ and =), input L N PE at the top, output L+ M at the bottom.
 fn netzgeraet() -> SymbolSpec {
     let mut s = vec!["lcaps 1".to_string(), "ljoin 1".into(), "lsize 1".into()];
     for x in [0.0, 20.0, 40.0] {
@@ -543,7 +543,7 @@ fn geraet_felder(x: f64) -> Vec<FieldSpec> {
     ]
 }
 
-/// Drehstrommotor: Kreis mit «M» und «3~», Zuleitungen U1 V1 W1, Schutzleiter an das Gehäuse.
+/// Three-phase motor: circle with «M» and «3~», leads U1 V1 W1, protective earth to the housing.
 fn motor() -> SymbolSpec {
     let mut s = vec!["lcaps 1".to_string(), "ljoin 1".into(), "lsize 1".into()];
     s.extend([line([-20.0, 0.0], [-20.0, -30.0]), line([0.0, 0.0], [0.0, -20.0]), line([20.0, 0.0], [20.0, -30.0])]);
@@ -559,7 +559,7 @@ fn motor() -> SymbolSpec {
     spec("FEM001", "Drehstrom-Motor 3~", "MGer_M", "<M3L>", s, texts, geraet_felder(0.0), pins, [-25.0, -70.0, 66.0, 70.0])
 }
 
-/// Elektroheizung 3-phasig: Heizelement (Kasten mit Heizband), Schutzleiter an das Gehäuse.
+/// Electric heater 3-phase: heating element (box with a heating band), protective earth to the housing.
 fn heizung() -> SymbolSpec {
     let mut s = vec!["lcaps 1".to_string(), "ljoin 1".into(), "lsize 1".into()];
     for x in [-20.0, 0.0, 20.0] {
@@ -578,8 +578,8 @@ fn heizung() -> SymbolSpec {
     spec("FEE001", "Heizung 3PE", "MGer_E", "<E3L>", s, vec![], f, pins, [-26.0, -66.0, 68.0, 66.0])
 }
 
-/// Temperaturfühler Pt100 in Dreileiterschaltung: Widerstand mit Temperaturpfeil, zwei Adern an das
-/// untere Ende, eine an das obere.
+/// Temperature sensor Pt100 in three-wire connection: resistor with temperature arrow, two cores to the
+/// lower end, one to the upper.
 fn fuehler_pt100() -> SymbolSpec {
     let mut s = vec!["lcaps 1".to_string(), "ljoin 1".into(), "lsize 1".into()];
     s.extend([line([20.0, 0.0], [20.0, -16.0]), line([0.0, 0.0], [0.0, -46.0]), line([40.0, 0.0], [40.0, -46.0]), line([0.0, -46.0], [40.0, -46.0]), line([20.0, -46.0], [20.0, -40.0])]);
@@ -597,7 +597,7 @@ fn fuehler_pt100() -> SymbolSpec {
     spec("FER001", "Fühler PT100", "MGer_R", "<RPT100>", s, texts, fields, pins, [-2.0, -48.0, 44.0, 48.0])
 }
 
-/// Abgang mit `n` Anschlüssen (Verbraucher ausserhalb des Schranks): Kasten mit Pfeil nach aussen.
+/// Outlet with `n` pins (load outside the cabinet): box with an arrow pointing out.
 fn abgang(id: &str, n: usize, fields: Vec<FieldSpec>) -> SymbolSpec {
     let w = 20.0 * (n as f64 - 1.0);
     let mut s = vec!["lcaps 1".to_string(), "ljoin 1".into(), "lsize 1".into()];
@@ -614,7 +614,7 @@ fn abgang(id: &str, n: usize, fields: Vec<FieldSpec>) -> SymbolSpec {
     spec(id, &format!("Abgang ({n} Anschlüsse)"), "LGer", "", s, vec![], fields, pins, [-10.0, -50.0, w + 20.0, 50.0])
 }
 
-/// Alle Gruppen der Bibliothek.
+/// All groups of the library.
 pub fn groups() -> Vec<GroupSpec> {
     let g = |code: &str, name: &str, list: Vec<(&str, SymbolSpec)>| GroupSpec { code: code.into(), name: name.into(), symbols: list.into_iter().map(|(i, s)| (i.to_string(), s)).collect() };
     let ls_felder = |x: f64| {
@@ -729,7 +729,7 @@ pub fn groups() -> Vec<GroupSpec> {
     ]
 }
 
-/// Schreibt (oder erneuert) die Bibliothek in `<Firma>/Symbole/` und gibt ihren Ordner zurück.
+/// Writes (or renews) the library in `<Firma>/Symbole/` and returns its folder.
 pub fn create_electro_library(company_dir: &Path) -> std::io::Result<PathBuf> {
     write_library(&company_dir.join("Symbole"), LIB_NAME, SECTOR, &groups())
 }
@@ -774,8 +774,8 @@ mod tests {
         }
     }
 
-    /// Spulen und Kontakte der Firma Elektro verknüpfen sich wie die von EWF: jeder Kontakt mit dem Kennzeichen der
-    /// Spule belegt den passenden Platz im Kontaktspiegel, auch nach dem Speichern. Am Beispielprojekt Mehrzweckhalle.
+    /// Coils and contacts of Firma Elektro link like those of EWF: every contact with the tag of the
+    /// coil takes the matching place in the contact mirror, also after saving. On the sample project Mehrzweckhalle.
     #[test]
     fn spule_und_kontakte_verknuepfen_sich() {
         use kxewf::session::xref::{library_slots, master_of, que_slots};
@@ -820,7 +820,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&tmp);
     }
 
-    /// Die Anschlüsse liegen dort, wo Pakete und Feldabgänge sie erwarten (20-pt-Raster, Pole oben/unten).
+    /// The pins lie where kits and field feeders expect them (20 pt grid, poles at the top/bottom).
     #[test]
     fn anschluesse_wie_erwartet() {
         let all: Vec<SymbolSpec> = groups().into_iter().flat_map(|g| g.symbols.into_iter().map(|(_, s)| s)).collect();

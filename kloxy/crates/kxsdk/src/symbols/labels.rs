@@ -125,8 +125,8 @@ pub struct LabelReport {
 }
 
 /// Replaces `{key}` by `vals[key]` (missing: empty), tidies spaces.
-/// Verweistext nach IEC 61082 aus Lagen („12.3“): `/12.3`, mehrere `/12.3, /14.1`, ab dem dritten `/12.3, /14.1 …`.
-/// Nur ASCII, damit das PDF (WinAnsi) ihn ohne Ersatzzeichen druckt. Leer ohne Lage.
+/// Reference text after IEC 61082 from locations ("12.3"): `/12.3`, several `/12.3, /14.1`, from the third on `/12.3, /14.1 …`.
+/// ASCII only, so the PDF (WinAnsi) prints it without replacement characters. Empty without a location.
 pub fn place_refs(places: &[String]) -> String {
     let v: Vec<String> = places.iter().map(|p| p.trim()).filter(|p| !p.is_empty()).map(|p| format!("/{p}")).collect();
     match v.len() {

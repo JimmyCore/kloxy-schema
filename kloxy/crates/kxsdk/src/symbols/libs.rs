@@ -1,16 +1,16 @@
-//! Bibliotheken verwalten: Reihenfolge, ein/aus und Name je
-//! Bibliothek (Einstellungen `symbols.libraries`), und fremde Symbole, die eine eigene Fassung haben.
+//! Managing libraries: order, on/off and name per
+//! library (setting `symbols.libraries`), and third-party symbols that have an own version.
 //!
-//! - **Schlüssel** einer Bibliothek ist ihr Ordnername klein geschrieben (`firma elektro.ewl`): er bleibt, wenn der
-//!   Firmenordner umzieht.
-//! - **Reihenfolge:** die Bibliotheken der Einstellung in deren Reihenfolge, die übrigen danach nach der Vorgabe (Firma
-//!   Elektro, andere eigene, fremde). Sie gilt im Explorer, in der Suche (vor der Güte, wie bisher «eigene vor
-//!   fremden») und beim Nachschlagen nach Namen.
-//! - **Aus:** die Bibliothek bleibt geladen (gesetzte Symbole, Rollen und Kennungen gelten weiter), wird aber nirgends
-//!   angeboten: nicht im Explorer, nicht in der Suche, nicht für die KI.
-//! - **Eigene Fassung:** ein fremdes Symbol (Grundsymbole, eingelesene) mit gleicher Art, gleichen Anschlüssen (Name und
-//!   Lage) und gleichem Stamm des Namens (`symfamily::split`) wie ein eigenes ist doppelt; die Suche und die Fachgruppen
-//!   zeigen nur das eigene, solange die Einstellung es nicht anders will.
+//! - **Key** of a library is its folder name in lower case (`firma elektro.ewl`): it stays when the
+//!   company folder moves.
+//! - **Order:** the libraries of the setting in their order, the others after them by the default (Firma
+//!   Elektro, other own ones, third-party ones). It applies in the explorer, in the search (before the quality, as before «own before
+//!   third-party») and when looking up by name.
+//! - **Off:** the library stays loaded (placed symbols, roles and ids keep working) but is offered
+//!   nowhere: not in the explorer, not in the search, not to the AI.
+//! - **Own version:** a third-party symbol (base symbols, imported ones) with the same kind, the same pins (name and
+//!   position) and the same stem of the name (`symfamily::split`) as an own one is a duplicate; the search and the discipline groups
+//!   show only the own one, unless the setting wants otherwise.
 
 use crate::symbols::family::{split, squash};
 use crate::symbols::groups::Field;
@@ -19,29 +19,29 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::Path;
 
-/// Einstellung je Bibliothek, in den Einstellungen in ihrer Reihenfolge.
+/// Setting per library, in the settings in their order.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
 #[serde(default)]
 pub struct LibPref {
     /// Ordnername klein (`firma elektro.ewl`, siehe [`key_of`])
     pub key: String,
-    /// eigener Name; leer: der Ordnername (die mitgelieferte heisst «Grundsymbole»)
+    /// own name; empty: the folder name (the bundled one is called «Grundsymbole»)
     #[serde(skip_serializing_if = "String::is_empty")]
     pub name: String,
-    /// nicht anbieten
+    /// do not offer
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub off: bool,
-    /// Elektro oder Prinzip; `auto`: am Namen der Gruppe erkannt
+    /// electrical or principle; `auto`: recognised by the group name
     #[serde(skip_serializing_if = "Field::is_auto")]
     pub field: Field,
 }
 
-/// Schlüssel der Bibliothek eines Ordners oder einer Datei darin: der Ordnername `….ewl` klein geschrieben.
+/// Key of the library of a folder or a file in it: the folder name `….ewl` in lower case.
 pub fn key_of(path: &Path) -> String {
     path.ancestors().filter_map(|p| p.file_name()).map(|n| n.to_string_lossy().to_lowercase()).find(|n| n.ends_with(".ewl")).unwrap_or_default()
 }
 
-/// Name der Bibliothek ohne eigene Wahl: der Ordnername ohne `.ewl`, die mitgelieferte heisst «Grundsymbole».
+/// Name of the library without an own choice: the folder name without `.ewl`; the bundled one is called «Grundsymbole».
 pub fn default_name(path: &Path) -> String {
     let name = path.ancestors().filter_map(|p| p.file_name()).map(|n| n.to_string_lossy().to_string()).find(|n| n.to_lowercase().ends_with(".ewl")).unwrap_or_default();
     let stem = name.get(..name.len().saturating_sub(4)).unwrap_or("").to_string();
@@ -52,7 +52,7 @@ pub fn default_name(path: &Path) -> String {
     }
 }
 
-/// Rang ohne Einstellung: die eigene Elektro-Bibliothek, dann andere eigene (Firmenordner), dann fremde.
+/// Rank without a setting: the own electrical library, then other own ones (company folder), then third-party ones.
 pub fn default_rank(path: &Path, own: bool) -> u8 {
     if key_of(path) == format!("{}.ewl", crate::library::electrical::LIB_NAME.to_lowercase()) {
         0
@@ -63,26 +63,26 @@ pub fn default_rank(path: &Path, own: bool) -> u8 {
     }
 }
 
-/// Eine geladene Bibliothek, wie [`arrange`] sie braucht.
+/// A loaded library, as [`arrange`] needs it.
 #[derive(Clone, Debug)]
 pub struct Lib<'a> {
     pub root: &'a Path,
-    /// im Firmenordner
+    /// in the company folder
     pub own: bool,
 }
 
-/// Was für eine Bibliothek gilt.
+/// What applies to a library.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Arranged {
-    /// Stelle in der Reihenfolge (0 zuerst)
+    /// position in the order (0 first)
     pub rank: usize,
     pub name: String,
     pub off: bool,
     pub field: Field,
 }
 
-/// Reihenfolge, Name, ein/aus und Fachgebiet je Bibliothek (in der Reihenfolge von `libs`): zuerst die Bibliotheken der Einstellung
-/// in deren Reihenfolge, dann die übrigen nach [`default_rank`], bei gleichem Rang in der Ladereihenfolge.
+/// Order, name, on/off and discipline per library (in the order of `libs`): first the libraries of the setting
+/// in their order, then the others by [`default_rank`], at equal rank in loading order.
 pub fn arrange(libs: &[Lib], prefs: &[LibPref]) -> Vec<Arranged> {
     let keys: Vec<String> = libs.iter().map(|l| key_of(l.root)).collect();
     let pref_at = |k: &str| prefs.iter().position(|p| !p.key.is_empty() && p.key.eq_ignore_ascii_case(k));
@@ -105,12 +105,12 @@ pub fn arrange(libs: &[Lib], prefs: &[LibPref]) -> Vec<Arranged> {
     out
 }
 
-/// Gleiche Lage zweier Anschlüsse (auf 0.5 pt).
+/// Same position of two pins (to 0.5 pt).
 fn same_pins(a: &SymInfo, b: &SymInfo) -> bool {
     a.pins.len() == b.pins.len() && a.pins.iter().zip(&b.pins).all(|(p, q)| p.0.trim().eq_ignore_ascii_case(q.0.trim()) && (p.1[0] - q.1[0]).abs() < 0.5 && (p.1[1] - q.1[1]).abs() < 0.5)
 }
 
-/// Stamm und Variante eines Namens zum Vergleichen (`symfamily::split`, ohne Bindestriche und Leerzeichen).
+/// Stem and variant of a name for comparing (`symfamily::split`, without hyphens and spaces).
 fn name_parts(name: &str) -> (String, String) {
     let (stem, rest) = split(name);
     if stem.is_empty() {
@@ -120,8 +120,8 @@ fn name_parts(name: &str) -> (String, String) {
     }
 }
 
-/// Ist `a` eine Fassung von `b` (eine Kopie, auch geändert)? Gleiche Art, gleiche Anschlussnamen (Reihenfolge und Lage
-/// egal, die Zeichnung darf sich ändern) und gleicher Name ohne «(Kopie)»; eine fehlende Variante passt zu jeder.
+/// Is `a` a version of `b` (a copy, changed too)? Same kind, same pin names (order and position
+/// do not matter, the drawing may change) and the same name without «(Kopie)»; a missing variant fits any.
 pub fn is_version_of(a: &SymInfo, b: &SymInfo) -> bool {
     let pins = |s: &SymInfo| {
         let mut v: Vec<String> = s.pins.iter().map(|p| p.0.trim().to_lowercase()).collect();
@@ -141,11 +141,11 @@ pub fn is_version_of(a: &SymInfo, b: &SymInfo) -> bool {
     a.kind.trim() == b.kind.trim() && pins(a) == pins(b) && sa == sb && (va.is_empty() || vb.is_empty() || va == vb)
 }
 
-/// Fremde Symbole mit eigener Fassung: je Symbol die Stelle des eigenen, das es ersetzt (`None`: keines). `mine` je
-/// Symbol (gleiche Länge wie `idx`): kommt aus einer eigenen Bibliothek, die angeboten wird. Gleich heisst: gleiche Art,
-/// gleiche Anschlüsse (Name und Lage, in der Reihenfolge), gleicher Stamm des Namens und gleiche Variante, wobei eine
-/// fehlende Variante zu jeder passt («Drehstrommotor» = «Drehstrom-Motor 3~», aber «Schütz -01» ≠ «Schütz -10»).
-/// Symbole ohne Anschlüsse (Grafik, Prinzip) haben nie eine.
+/// Third-party symbols with an own version: per symbol the position of the own one that replaces it (`None`: none). `mine` per
+/// symbol (same length as `idx`): comes from an own library that is offered. Equal means: same kind,
+/// same pins (name and position, in order), same stem of the name and same variant, where a
+/// missing variant fits any («Drehstrommotor» = «Drehstrom-Motor 3~», but «Schütz -01» ≠ «Schütz -10»).
+/// Symbols without pins (graphics, principle) never have one.
 pub fn own_versions(idx: &[SymInfo], mine: &[bool]) -> Vec<Option<usize>> {
     let is_mine = |i: usize| mine.get(i).copied().unwrap_or(false);
     let parts: Vec<(String, String)> = idx.iter().map(|s| name_parts(&s.name)).collect();
@@ -210,7 +210,7 @@ mod tests {
         assert_eq!(key_of(&roots[2].join("FE/K/001.ews")), "firma elektro.ewl");
     }
 
-    /// Eine Kopie ist eine Fassung des Originals, auch mit anderer Zeichnung; Öffner und Schliesser sind es nicht.
+    /// A copy is a version of the original, even with another drawing; break and make contacts are not.
     #[test]
     fn a_copy_is_a_version_of_its_original() {
         let fex = sym("FEX001", "Klemme", "MKle_X", &["1", "2"], "Firma Elektro");
@@ -242,7 +242,7 @@ mod tests {
         assert!(own_versions(&idx, &[false; 8]).iter().all(Option::is_none));
     }
 
-    /// An den Grundsymbolen: was die eigene Elektro-Bibliothek ersetzt, und was bleibt.
+    /// On the base symbols: what the own electrical library replaces, and what stays.
     #[test]
     fn the_company_library_replaces_its_counterparts_among_the_shipped_symbols() {
         let lib = crate::testutil::library();

@@ -1,4 +1,4 @@
-//! Tests des Abgleichs zwischen Anlagenmodell und Schema.
+//! Tests of the reconciliation between plant model and schematic.
 
 use super::*;
 use kxcatalog::Author;

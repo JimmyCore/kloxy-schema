@@ -1,14 +1,14 @@
-//! Verweise Prinzipschema ↔ Stromlaufplan (A2 bis A5).
+//! References principle diagram ↔ circuit diagram.
 //!
-//! * **Verknüpfung:** eine Textgruppe am Prinzip-Symbol ([`PrincipleLabel`]) meint ein Elektro-Gerät über die AKS (wie
-//!   bisher) oder ausdrücklich über das Gerät selbst (`ken`, für Fühler wie „-B7“ ohne AKS).
-//! * **Papier:** im Prinzip steht in der Gruppe `{bmk}` und `{verweis.elektro}` („/12.3“); am Elektro-Gerät steht ein
-//!   eigener Text `{verweis.prinzip}` („/3.4“). Beides sind gewöhnliche Texte im `.ewf`: auch ohne Programm lesbar, und
-//!   andere Programme zeigen und drucken sie. Format nach IEC 61082, nur ASCII.
-//! * **Nachführen:** die Texte am Elektro-Gerät sind Gruppen mit einer Zeile ([`PrincipleLabel`] in
-//!   `PlantModel::elec_refs`, Schlüssel `#SYM<n>`) und folgen mit denselben Regeln wie die Prinzip-Gruppen
-//!   ([`crate::principle::label::follow`]): verschoben mit dem Gerät, neuer Wert, von Hand Getipptes bleibt.
-//! * **Klick und PDF:** [`text_targets`] sagt, wohin ein solcher Text zeigt.
+//! * **Link:** a text group at the principle symbol ([`PrincipleLabel`]) means an electrical device through the AKS (as
+//!   before) or explicitly through the device itself (`ken`, for sensors like "-B7" without AKS).
+//! * **Paper:** in the principle diagram the group holds `{bmk}` and `{verweis.elektro}` ("/12.3"); at the electrical device stands
+//!   its own text `{verweis.prinzip}` ("/3.4"). Both are ordinary texts in the `.ewf`: readable without the program, and
+//!   other programs show and print them. Format after IEC 61082, ASCII only.
+//! * **Following:** the texts at the electrical device are groups with one line ([`PrincipleLabel`] in
+//!   `PlantModel::elec_refs`, key `#SYM<n>`) and follow with the same rules as the principle groups
+//!   ([`crate::principle::label::follow`]): moved with the device, new value, typed by hand stays.
+//! * **Click and PDF:** [`text_targets`] says where such a text points.
 
 use crate::principle::label::{page_of_sym, symb_geometry, LineRec, PrincipleLabel, PrincipleTemplate, Side};
 use crate::symbols::labels::place_refs;
@@ -16,16 +16,16 @@ use kxewf::session::chantext::ChanReport;
 use kxewf::session::Session;
 use std::collections::HashMap;
 
-/// Name der Vorlage des Verweistexts am Elektro-Gerät.
+/// Name of the template of the reference text at the electrical device.
 pub const ELEC_TEMPLATE: &str = "Verweis ins Prinzip";
 
-/// Abstand zur untersten Zeile der Gerätetexte und Textgrösse (pt).
+/// Distance to the lowest line of the device texts, and text size (pt).
 const LINE_H: f64 = 11.0;
 const SIZE: f64 = 9.0;
-/// Wie genau ein Text dort stehen muss, wo der Datensatz sagt (pt).
+/// How exactly a text must stand where the record says (pt).
 const TOL: f64 = 1.2;
 
-/// Die Vorlage des Verweistexts am Elektro-Gerät: eine Zeile „/3.4“.
+/// The template of the reference text at the electrical device: one line "/3.4".
 pub fn elec_template() -> PrincipleTemplate {
     PrincipleTemplate { name: ELEC_TEMPLATE.into(), applies: vec![], lines: vec!["{verweis.prinzip}".into()], size: SIZE, side: Side::Below }
 }
@@ -38,12 +38,12 @@ fn pt(v: i64) -> f64 {
     v as f64 / 10.0
 }
 
-/// Das Gerät (Kennzeichen), das eine Darstellung selbst trägt.
+/// The device (tag) a representation carries itself.
 pub fn ken_of_sym(s: &Session, sym: kxmodel::PlacementId) -> Option<kxmodel::DeviceId> {
     s.devices().placement(sym)?.device
 }
 
-/// Hauptsymbole des Geräts `ken`, nach Kennung; ohne Hauptsymbol alle seine Darstellungen.
+/// Main symbols of the device `ken`, by id; without a main symbol all its representations.
 pub fn syms_of_ken(s: &Session, ken: kxmodel::DeviceId) -> Vec<kxmodel::PlacementId> {
     let devs = s.devices();
     let all: Vec<&kxmodel::PlacementInfo> = devs.placements_of(ken).collect();
@@ -51,7 +51,7 @@ pub fn syms_of_ken(s: &Session, ken: kxmodel::DeviceId) -> Vec<kxmodel::Placemen
     all.iter().filter(|p| !main || p.role == kxmodel::Role::Main).map(|p| p.id).collect()
 }
 
-/// Die Elektro-Hauptsymbole, die eine Prinzip-Gruppe meint (nie Symbole auf Prinzipblättern).
+/// The electrical main symbols a principle group means (never symbols on principle pages).
 pub fn elec_syms_of(s: &Session, chan: &ChanReport, l: &PrincipleLabel) -> Vec<kxmodel::PlacementId> {
     let mut v: Vec<kxmodel::PlacementId> = match l.ken {
         // native: das Hauptsymbol, zu dem das Teilsymbol gehört (auch wenn es in EWF neu verknüpft wurde)
@@ -69,7 +69,7 @@ pub fn elec_syms_of(s: &Session, chan: &ChanReport, l: &PrincipleLabel) -> Vec<k
     v
 }
 
-/// Eine Verknüpfung: Prinzip-Symbol (Blatt, `Sym`) und die Elektro-Geräte dazu.
+/// A link: principle symbol (page, `Sym`) and its electrical devices.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Link {
     pub princ_page: i64,
@@ -77,7 +77,7 @@ pub struct Link {
     pub elec: Vec<kxmodel::PlacementId>,
 }
 
-/// Alle Verknüpfungen der Prinzip-Gruppen.
+/// All links of the principle groups.
 pub fn links(s: &Session, chan: &ChanReport, labels: &[PrincipleLabel]) -> Vec<Link> {
     labels.iter().map(|l| Link { princ_page: l.page, princ_sym: l.sym, elec: elec_syms_of(s, chan, l) }).filter(|k| !k.elec.is_empty()).collect()
 }
@@ -90,7 +90,7 @@ fn lage_of(s: &Session, sym: kxmodel::PlacementId) -> Option<String> {
     s.devices().placement(sym).map(|p| p.location.clone()).filter(|l| !l.is_empty())
 }
 
-/// Werte der Verweistexte am Elektro-Gerät: `#SYM<n>` → `verweis.prinzip` („/3.4“, mehrere Prinzip-Darstellungen „/3.4, /5.1“).
+/// Values of the reference texts at the electrical device: `#SYM<n>` → `verweis.prinzip` ("/3.4", several principle representations "/3.4, /5.1").
 pub fn elec_values(s: &Session, links: &[Link]) -> HashMap<String, HashMap<String, String>> {
     let mut places: HashMap<kxmodel::PlacementId, Vec<String>> = HashMap::new();
     for k in links {
@@ -113,9 +113,9 @@ pub fn elec_values(s: &Session, links: &[Link]) -> HashMap<String, HashMap<Strin
         .collect()
 }
 
-/// Wo der Verweistext am Gerät steht: unter der untersten Zeile der Gerätetexte (Kennzeichen, Typ …), bündig mit dem
-/// Kennzeichen; ohne Texte rechts unter dem Symbol. Liefert Ursprung des Symbols, Lage relativ dazu (0,1 pt) und die
-/// Schriftgrösse: vier Fünftel des Kennzeichens (Höhe seines Rahmens), damit der Verweis auf Papier gut lesbar ist.
+/// Where the reference text stands at the device: below the lowest line of the device texts (tag, type …), aligned with the
+/// tag; without texts right below the symbol. Returns the symbol's origin, the position relative to it (0.1 pt) and the
+/// font size: four fifths of the tag (height of its frame), so the reference reads well on paper.
 fn place_for(s: &Session, page: i64, sym: kxmodel::PlacementId) -> Option<([f64; 2], [i64; 2], f64)> {
     let (origin, rect) = symb_geometry(s, page, sym)?;
     let (m, x) = (s.model(page)?, s.ewf(page)?);
@@ -144,9 +144,9 @@ fn place_for(s: &Session, page: i64, sym: kxmodel::PlacementId) -> Option<([f64;
     Some((origin, [dp(at[0] - origin[0]), dp(at[1] - origin[1])], size))
 }
 
-/// Ein Datensatz je verknüpftem Elektro-Gerät (der Text selbst entsteht in [`crate::principle::label::follow`]). Ein Gerät, das
-/// auf ein anderes Blatt gewandert ist, bekommt einen neuen Datensatz. Datensätze nicht mehr verknüpfter Geräte bleiben:
-/// ihr Text wird nicht still gelöscht (Prüfung „Verweise“). Liefert die Zahl neuer Datensätze.
+/// One record per linked electrical device (the text itself is made in [`crate::principle::label::follow`]). A device that
+/// moved to another page gets a new record. Records of devices no longer linked stay:
+/// their text is not deleted silently (check "Verweise"). Returns the number of new records.
 pub fn sync_elec(s: &Session, links: &[Link], recs: &mut Vec<PrincipleLabel>) -> usize {
     let mut n = 0;
     let mut wanted: Vec<kxmodel::PlacementId> = links.iter().flat_map(|k| k.elec.iter().copied()).collect();
@@ -177,7 +177,7 @@ pub fn sync_elec(s: &Session, links: &[Link], recs: &mut Vec<PrincipleLabel>) ->
     n
 }
 
-/// Liegt die Zeile eines Datensatzes an Objekt `idx` (freier Text, linke untere Ecke an der gemerkten Stelle)?
+/// Is the line of a record at object `idx` (free text, lower left corner at the remembered spot)?
 fn line_at(s: &Session, l: &PrincipleLabel, id: kxmodel::ElementId) -> bool {
     let Some(m) = s.model(l.page) else { return false };
     let kxmodel::What::Text(k) = m.what(id) else { return false };
@@ -191,14 +191,14 @@ fn line_at(s: &Session, l: &PrincipleLabel, id: kxmodel::ElementId) -> bool {
     })
 }
 
-/// Ein Verweistext: enthält „/<Ziffer>“ (z.B. „/12.3“ oder „-B7 /12.3“).
+/// A reference text: contains "/<digit>" (e.g. "/12.3" or "-B7 /12.3").
 pub fn is_place_text(t: &str) -> bool {
     let b = t.as_bytes();
     b.windows(2).any(|w| w[0] == b'/' && w[1].is_ascii_digit())
 }
 
-/// Wohin der Text `idx` auf Blatt `page` zeigt (Klick, PDF-Link): Blatt und `Sym` der Gegenseite. Leer, wenn es kein
-/// Verweistext einer Verknüpfung ist.
+/// Where the text `idx` on page `page` points (click, PDF link): page and `Sym` of the other side. Empty if it is not a
+/// reference text of a link.
 pub fn text_targets(s: &Session, chan: &ChanReport, labels: &[PrincipleLabel], elec: &[PrincipleLabel], page: i64, id: kxmodel::ElementId) -> Vec<(i64, kxmodel::PlacementId)> {
     if let Some(l) = labels.iter().find(|l| l.page == page && line_at(s, l, id)) {
         return elec_syms_of(s, chan, l).into_iter().map(|d| (page_of_sym(s, d), d)).collect();
@@ -209,7 +209,7 @@ pub fn text_targets(s: &Session, chan: &ChanReport, labels: &[PrincipleLabel], e
     vec![]
 }
 
-/// Alle Verweistexte eines Blatts mit Ziel (für die PDF-Links): Objekt und (Blatt, `Sym`) des ersten Ziels.
+/// All reference texts of a page with a target (for the PDF links): object and (page, `Sym`) of the first target.
 pub fn page_texts(s: &Session, chan: &ChanReport, labels: &[PrincipleLabel], elec: &[PrincipleLabel], page: i64) -> Vec<(kxmodel::ElementId, (i64, kxmodel::PlacementId))> {
     let Some(m) = s.model(page) else { return vec![] };
     let cand: Vec<kxmodel::ElementId> = m.texts.iter().filter(|t| is_place_text(&t.text)).map(|t| t.id).collect();
@@ -222,16 +222,16 @@ pub fn page_texts(s: &Session, chan: &ChanReport, labels: &[PrincipleLabel], ele
     out
 }
 
-/// Was die Prüfung „Verweise“ findet.
+/// What the check "Verweise" finds.
 #[derive(Clone, Debug, PartialEq)]
 pub enum XrefKind {
-    /// ein Verweistext wurde von Hand überschrieben
+    /// a reference text was overwritten by hand
     TypedOver,
-    /// Verweistext am Gerät, dessen Prinzip-Verknüpfung es nicht mehr gibt
+    /// reference text at a device whose principle link no longer exists
     Orphan,
-    /// das verknüpfte Elektro-Gerät gibt es nicht mehr
+    /// the linked electrical device no longer exists
     DeviceGone,
-    /// ein Prinzip-Symbol ohne Verknüpfung, neben dem das Kennzeichen eines Geräts steht
+    /// a principle symbol without a link, next to which the tag of a device stands
     Suggest,
 }
 
@@ -247,7 +247,7 @@ pub enum XrefFix {
         page: i64,
         obj: kxmodel::ElementId,
     },
-    /// Prinzip-Symbol (`page`, `sym`) mit dem Gerät `ken` verknüpfen
+    /// link the principle symbol (`page`, `sym`) with the device `ken`
     Link {
         page: i64,
         sym: kxmodel::PlacementId,
@@ -270,7 +270,7 @@ fn text_at(s: &Session, page: i64, p: [f64; 2]) -> Option<kxmodel::ElementId> {
     m.texts.iter().find(|t| t.placement.is_none() && (t.at[0] - p[0]).abs() <= TOL && (t.at[1] - p[1]).abs() <= TOL).map(|t| t.id)
 }
 
-/// Verweistexte prüfen. `pvals`: Werte der Prinzip-Gruppen ([`crate::principle::label::collect_values`]).
+/// Checks the reference texts. `pvals`: values of the principle groups ([`crate::principle::label::collect_values`]).
 pub fn findings(s: &Session, chan: &ChanReport, labels: &[PrincipleLabel], elec: &[PrincipleLabel], pvals: &HashMap<String, HashMap<String, String>>, ptpls: &[PrincipleTemplate]) -> Vec<XrefFinding> {
     let mut out = Vec::new();
     let lk = links(s, chan, labels);

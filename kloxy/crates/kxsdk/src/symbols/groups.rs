@@ -1,19 +1,19 @@
-//! Fachgruppen der Symbole: wer zeichnet, sucht einen Motor unter
-//! «Motoren und Antriebe», nicht in einer Bibliothek. Die Bibliotheken bleiben die Ablage (EWF-Format, Ordner im
-//! Firmenordner), die Fachgruppe ist die Sicht beim Zeichnen.
+//! Discipline groups of the symbols: whoever draws looks for a motor under
+//! «Motoren und Antriebe», not in a library. The libraries stay the storage (EWF format, folders in the
+//! company folder), the discipline group is the view while drawing.
 //!
-//! Die Fachgruppe folgt meist von selbst aus dem Symbol ([`classify`]): zuerst die Art (Kontakt, Klemme, Kabel,
-//! Verweis, Gehäuse), dann Wörter im Namen, dann die Gruppe der Bibliothek («Relais, Schütze»), dann der Kennbuchstabe
-//! (`MGer_M` → Motoren). So landen auch eingelesene fremde Bibliotheken ohne Pflege an der richtigen Stelle. Ausnahmen
-//! und eigene Suchwörter stehen in der Begleitdatei `<Firmenordner>/Symbole/einordnung.json` ([`Einordnung`]), nach
-//! Symbol-Kennung wie `ports.json`; das Format der Bibliotheken bleibt unberührt.
+//! The discipline group mostly follows from the symbol by itself ([`classify`]): first the kind (contact, terminal, cable,
+//! reference, enclosure), then words in the name, then the library group («Relais, Schütze»), then the code letter
+//! (`MGer_M` → motors). So imported third-party libraries also land in the right place without care. Exceptions
+//! and own search words are in the sidecar file `<company folder>/Symbole/einordnung.json` ([`Einordnung`]), by
+//! symbol id like `ports.json`; the format of the libraries stays untouched.
 
 use crate::tools::SymInfo;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-/// Name der Begleitdatei im Ordner `Symbole/` des Firmenordners.
+/// Name of the sidecar file in the folder `Symbole/` of the company folder.
 pub const FILE: &str = "einordnung.json";
 
 /// Eine Fachgruppe.
@@ -21,11 +21,11 @@ pub const FILE: &str = "einordnung.json";
 pub struct Fach {
     pub key: &'static str,
     pub title: &'static str,
-    /// Gruppe des Prinzipschemas (sonst Elektro)
+    /// group of the principle diagram (otherwise electrical)
     pub principle: bool,
     /// was darin liegt (Tooltip)
     pub hint: &'static str,
-    /// nur finden, wenn man danach fragt (Schrankansichten sind keine Schaltplan-Symbole)
+    /// only found when asked for (cabinet views are no circuit symbols)
     pub aside: bool,
 }
 
@@ -33,7 +33,7 @@ const fn fach(key: &'static str, title: &'static str, principle: bool, hint: &'s
     Fach { key, title, principle, hint, aside: false }
 }
 
-/// Die Fachgruppen in der Reihenfolge des Explorers: Elektro vom Netz zum Feld, dann Prinzip.
+/// The discipline groups in the order of the explorer: electrical from the supply to the field, then principle.
 pub const FACH: &[Fach] = &[
     fach("einspeisung", "Einspeisung und Netzgeräte", false, "Netzgerät, Trafo, Einspeisung, USV"),
     fach("schutz", "Schutz", false, "Leitungsschutz, FI, Sicherung, Motorschutz, Überspannung"),
@@ -55,12 +55,12 @@ pub const FACH: &[Fach] = &[
     fach("p.weitere", "Weitere Prinzip-Symbole", true, "alles ohne eigene Gruppe"),
 ];
 
-/// Fachgruppe nach Schlüssel.
+/// Discipline group by key.
 pub fn by_key(key: &str) -> Option<&'static Fach> {
     FACH.iter().find(|f| f.key == key.trim())
 }
 
-/// Text für Vergleiche: klein, Umlaute ausgeschrieben (`Schütz` → `schuetz`), damit «schuetz» und «Schütz» gleich sind.
+/// Text for comparing: lower case, umlauts written out (`Schütz` → `schuetz`), so «schuetz» and «Schütz» are equal.
 pub fn norm(s: &str) -> String {
     let mut out = String::with_capacity(s.len() + 4);
     for c in s.trim().chars().flat_map(char::to_lowercase) {
@@ -77,19 +77,19 @@ pub fn norm(s: &str) -> String {
     out
 }
 
-/// Wörter eines normierten Texts (getrennt an allem, was kein Buchstabe, keine Ziffer und kein `~` ist).
+/// Words of a normalised text (split at everything that is no letter, no digit and no `~`).
 pub fn words(normed: &str) -> impl Iterator<Item = &str> {
     normed.split(|c: char| !(c.is_alphanumeric() || c == '~')).filter(|w| !w.is_empty())
 }
 
-/// Prinzip-Symbol (HLK, ohne elektrische Anschlüsse) oder Elektro-Symbol, erkannt am Namen der Gruppe (Bibliotheken
-/// ohne gewähltes Fachgebiet, siehe [`principle_in`]).
+/// Principle symbol (HVAC, without electrical pins) or electrical symbol, recognised by the group name (libraries
+/// without a chosen discipline, see [`principle_in`]).
 pub fn is_principle(s: &SymInfo) -> bool {
     s.group.to_lowercase().contains("hlk") && s.pins.is_empty()
 }
 
-/// Fachgebiet einer Bibliothek (Einstellungen › Bibliotheken): ob ihre Symbole ins Elektro- oder ins Prinzipschema
-/// gehören. `Auto` erkennt es am Namen der Gruppe ([`is_principle`]), so wie bisher.
+/// Discipline of a library (Einstellungen › Bibliotheken): whether its symbols belong in the electrical or the principle
+/// diagram. `Auto` recognises it by the group name ([`is_principle`]), as before.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum Field {
@@ -105,8 +105,8 @@ impl Field {
     }
 }
 
-/// Prinzip-Symbol in einer Bibliothek mit diesem Fachgebiet. Auch in einer Prinzip-Bibliothek gehört ein Symbol mit
-/// elektrischen Anschlüssen (Fühler mit Klemmen) ins Elektroschema.
+/// Principle symbol in a library with this discipline. Even in a principle library a symbol with
+/// electrical pins (sensor with terminals) belongs in the electrical diagram.
 pub fn principle_in(s: &SymInfo, field: Field) -> bool {
     match field {
         Field::Auto => is_principle(s),
@@ -115,13 +115,13 @@ pub fn principle_in(s: &SymInfo, field: Field) -> bool {
     }
 }
 
-/// Erste Stelle eines der Stichwörter im normierten Text. Kurze Stichwörter (unter 3 Zeichen) nur als ganzes Wort.
+/// First position of one of the keywords in the normalised text. Short keywords (under 3 characters) only as a whole word.
 fn first_at(text: &str, keys: &[&str]) -> Option<usize> {
     keys.iter().filter_map(|k| if k.len() < 3 { words(text).find(|w| w == k).map(|w| w.as_ptr() as usize - text.as_ptr() as usize) } else { text.find(k) }).min()
 }
 
-/// Fachgruppe nach Stichwörtern: das Stichwort, das im Text zuerst steht, gewinnt («Speicherheizgerät mit Lüfter» ist
-/// eine Heizung, «Heizungen, Lüfter, Klimageräte» auch); bei gleicher Stelle die frühere Zeile der Tabelle.
+/// Discipline group by keywords: the keyword that comes first in the text wins («Speicherheizgerät mit Lüfter» is
+/// a heater, «Heizungen, Lüfter, Klimageräte» too); at the same position the earlier row of the table.
 fn by_words(table: &[(&'static str, &[&str])], text: &str) -> Option<&'static str> {
     let mut best: Option<(usize, &'static str)> = None;
     for (f, keys) in table {
@@ -134,7 +134,7 @@ fn by_words(table: &[(&'static str, &[&str])], text: &str) -> Option<&'static st
     best.map(|(_, f)| f)
 }
 
-/// Stichwörter je Fachgruppe für Elektro-Symbole. An gleicher Stelle gilt die frühere Zeile: Schutz vor Motor
+/// Keywords per discipline group for electrical symbols. At the same position the earlier row counts: protection before motor
 /// («Motorschutzschalter»).
 const ELEKTRO_WORDS: &[(&str, &[&str])] = &[
     ("bus", &["sps", "knx", "e/a", "i/o"]),
@@ -169,7 +169,7 @@ const ELEKTRO_WORDS: &[(&str, &[&str])] = &[
     ("rahmen", &["rahmen", "gehaeuse", "pfeil", "beschriftung", "schild", "schaltkasten"]),
 ];
 
-/// Stichwörter je Fachgruppe für Prinzip-Symbole (an gleicher Stelle gilt die frühere Zeile).
+/// Keywords per discipline group for principle symbols (at the same position the earlier row counts).
 const PRINZIP_WORDS: &[(&str, &[&str])] = &[
     ("p.messen", &["fuehler", "sensor", "waechter", "thermostat", "zaehler", "mess", "regler", "sollwert", "schaltuhr", "co2"]),
     ("p.armaturen", &["ventil", "armatur", "hahn", "schieber", "rueckschlag", "regulier"]),
@@ -177,7 +177,7 @@ const PRINZIP_WORDS: &[(&str, &[&str])] = &[
     ("p.waerme", &["pumpe", "kessel", "brenner", "speicher", "waermetauscher", "waermepumpe", "kaelte", "gefaess", "verteiler", "boiler", "motor"]),
 ];
 
-/// Fachgruppe aus dem Kennbuchstaben der Art (IEC 81346-2, wie EWF ihn braucht).
+/// Discipline group from the code letter of the kind (IEC 81346-2, as EWF needs it).
 fn by_letter(letter: char) -> Option<&'static str> {
     Some(match letter {
         'F' => "schutz",
@@ -198,7 +198,7 @@ pub fn classify(s: &SymInfo) -> &'static str {
     classify_as(s, is_principle(s))
 }
 
-/// Fachgruppe eines Symbols ohne Begleitdatei, wenn schon feststeht, ob es ein Prinzip-Symbol ist ([`principle_in`]).
+/// Discipline group of a symbol without sidecar file, when it is already known whether it is a principle symbol ([`principle_in`]).
 pub fn classify_as(s: &SymInfo, principle: bool) -> &'static str {
     let (name, group) = (norm(&s.name), norm(&s.group));
     if principle {
@@ -236,26 +236,26 @@ pub fn classify_as(s: &SymInfo, principle: bool) -> &'static str {
     "weitere"
 }
 
-/// Einordnung eines Symbols in der Begleitdatei.
+/// Classification of a symbol in the sidecar file.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Entry {
-    /// Fachgruppe (`antriebe`); leer: aus dem Symbol
+    /// discipline group (`antriebe`); empty: from the symbol
     #[serde(skip_serializing_if = "String::is_empty")]
     pub fach: String,
-    /// eigene Suchwörter («Pumpe», «Ventilator»)
+    /// own search words («Pumpe», «Ventilator»)
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub woerter: Vec<String>,
-    /// Familie (`symfamily`): leer aus dem Namen, `-` keine, sonst ihr Name (alle Symbole der Bibliothek mit demselben
-    /// Namen sind Varianten einer Familie)
+    /// family (`symfamily`): empty from the name, `-` none, otherwise its name (all symbols of the library with the same
+    /// name are variants of one family)
     #[serde(skip_serializing_if = "String::is_empty")]
     pub familie: String,
-    /// Name der Variante in der Familie («-11», «Y∆»); leer: aus dem Namen
+    /// name of the variant in the family («-11», «Y∆»); empty: from the name
     #[serde(skip_serializing_if = "String::is_empty")]
     pub variante: String,
 }
 
-/// Begleitdatei `Symbole/einordnung.json`: Fachgruppe und Suchwörter je Symbol-Kennung.
+/// Sidecar file `Symbole/einordnung.json`: discipline group and search words per symbol id.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Einordnung {
@@ -267,12 +267,12 @@ impl Einordnung {
         symbols_dir.join(FILE)
     }
 
-    /// Lesen; fehlt die Datei oder ist sie kaputt, gilt eine leere (alles aus dem Symbol).
+    /// Reads; if the file is missing or broken, an empty one counts (everything from the symbol).
     pub fn load(symbols_dir: &Path) -> Einordnung {
         std::fs::read_to_string(Self::path(symbols_dir)).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
     }
 
-    /// Schreiben (über eine Zwischendatei, damit ein Abbruch nichts zerstört).
+    /// Writes (through a temporary file, so an abort destroys nothing).
     pub fn save(&self, symbols_dir: &Path) -> Result<(), String> {
         std::fs::create_dir_all(symbols_dir).map_err(|e| e.to_string())?;
         let text = serde_json::to_string_pretty(self).map_err(|e| e.to_string())?;
@@ -285,8 +285,8 @@ impl Einordnung {
         self.symbole.get(&id.trim().to_uppercase())
     }
 
-    /// Einordnung eines Symbols setzen (Fachgruppe, Suchwörter, Familie, Variante). Unbekannte Fachgruppe: Fehler;
-    /// Suchwörter mit Komma getrennt, doppelte fallen weg; ganz leer entfernt den Eintrag.
+    /// Sets the classification of a symbol (discipline group, search words, family, variant). Unknown discipline group: error;
+    /// search words separated by commas, duplicates dropped; all empty removes the entry.
     pub fn set(&mut self, id: &str, e: &Entry) -> Result<(), String> {
         let fach = e.fach.trim();
         if !fach.is_empty() && by_key(fach).is_none() {
@@ -308,12 +308,12 @@ impl Einordnung {
         Ok(())
     }
 
-    /// Fachgruppe eines Symbols: Eintrag der Begleitdatei, sonst aus dem Symbol.
+    /// Discipline group of a symbol: entry of the sidecar file, otherwise from the symbol.
     pub fn fach_of(&self, s: &SymInfo) -> &'static str {
         self.fach_as(s, is_principle(s))
     }
 
-    /// Fachgruppe eines Symbols, wenn schon feststeht, ob es ein Prinzip-Symbol ist ([`principle_in`]).
+    /// Discipline group of a symbol, when it is already known whether it is a principle symbol ([`principle_in`]).
     pub fn fach_as(&self, s: &SymInfo, principle: bool) -> &'static str {
         self.get(&s.id).and_then(|e| by_key(&e.fach)).map(|f| f.key).unwrap_or_else(|| classify_as(s, principle))
     }
@@ -419,7 +419,7 @@ mod tests {
 mod shipped {
     use super::*;
 
-    /// Die Grundsymbole von EWF landen fast alle in einer Fachgruppe; «Weitere» bleibt klein (ohne `vendor/` übersprungen).
+    /// The base symbols of EWF almost all land in a discipline group; «Weitere» stays small (skipped without `vendor/`).
     #[test]
     fn the_shipped_symbols_mostly_find_a_group() {
         let lib = crate::testutil::library();

@@ -1,28 +1,28 @@
-//! Verbinden nach Namen: `-K1:13` → `-X1:5`, oder an eine Schiene (`L+`). Wer verbindet, nennt Anschlüsse, nicht Koordinaten; den Weg
-//! legt die Engine ([`crate::wiring::linemode::route_clear`]): um Geräte herum, andere Leitungen nur kreuzend, fremde Anschlüsse
-//! und Punkte meidend, im Zeichenrahmen. Danach prüft sie am Modell, dass der neue Leiter genau die beiden Anschlüsse
-//! verbindet und kein anderes Netz berührt; sonst bleibt das Blatt, wie es war.
+//! Connecting by name: `-K1:13` → `-X1:5`, or to a rail (`L+`). Whoever connects names pins, not coordinates; the path
+//! is laid by the engine ([`crate::wiring::linemode::route_clear`]): around devices, other wires only crossing, avoiding foreign pins
+//! and junctions, inside the drawing frame. Then it checks on the model that the new conductor connects exactly the two pins
+//! and touches no other net; otherwise the page stays as it was.
 
 use crate::geom::P;
 use crate::wiring::linemode::{route_clear, Keep};
 use kxewf::session::Session;
 use kxmodel::{ElementId, End, Sheet};
 
-/// Ein Anschluss auf dem Blatt.
+/// A pin on the page.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PinAt {
     pub id: ElementId,
     pub at: P,
-    /// wie er heisst: `-K1:13`
+    /// what it is called: `-K1:13`
     pub name: String,
 }
 
-/// Kennzeichen zum Vergleichen: ohne Vorzeichen `-`, ohne Leerzeichen, gross.
+/// Tag for comparing: without the sign `-`, without spaces, upper case.
 fn norm(tag: &str) -> String {
     tag.trim().trim_start_matches('-').replace([' ', '\n'], "").to_uppercase()
 }
 
-/// Kennzeichen einer Darstellung auf dem Blatt: das eigene, sonst das des Geräts (Kontakte zeigen keines).
+/// Tag of a representation on the page: its own, otherwise the device's (contacts show none).
 fn tag_of(s: &Session, page: i64, d: &kxmodel::Placement) -> String {
     let own = d.tag();
     if !own.is_empty() {
@@ -31,10 +31,10 @@ fn tag_of(s: &Session, page: i64, d: &kxmodel::Placement) -> String {
     d.placement.map(|p| s.tag_of(p, page)).filter(|t| !t.starts_with("Sym ")).unwrap_or_default()
 }
 
-/// Die Anschlüsse, die `name` (`-K1:13`, `K1:13`) auf dem Blatt meint. Eine Klemme kann denselben Namen oben und unten
-/// haben; dann sind es zwei. Hängt am Anschluss ein Leiter mit freiem Ende (die Leitungen über den Klemmen eines
-/// Feldabgangs), liegt der Punkt dort: angeschlossen wird am offenen Ende. Ein Fehler sagt, welche Geräte oder
-/// Anschlüsse es gibt.
+/// The pins `name` (`-K1:13`, `K1:13`) means on the page. A terminal can have the same name at the top and
+/// the bottom; then there are two. If a conductor with a free end hangs on the pin (the wires above the terminals of a
+/// field feeder), the point lies there: the connection is made at the open end. An error says which devices or
+/// pins exist.
 pub fn find_pins(s: &Session, page: i64, m: &Sheet, name: &str) -> Result<Vec<PinAt>, String> {
     let (tag, pin) = name.rsplit_once(':').ok_or_else(|| format!("'{name}': Anschluss als Kennzeichen:Anschluss angeben, z. B. '-K1:13'"))?;
     let (want, pin) = (norm(tag), pin.trim());
@@ -64,7 +64,7 @@ pub fn find_pins(s: &Session, page: i64, m: &Sheet, name: &str) -> Result<Vec<Pi
     Ok(hits)
 }
 
-/// Das freie Ende eines Leiters, der am Anschluss `pin` hängt (an einem Ende oder mitten drauf).
+/// The free end of a conductor that hangs on the pin `pin` (at one end or in the middle).
 fn open_end(m: &Sheet, pin: ElementId) -> Option<P> {
     m.conductors_at(End::Pin(pin)).find_map(|c| match (c.a, c.b) {
         (End::Free, _) => c.path.first().copied(),
@@ -73,18 +73,18 @@ fn open_end(m: &Sheet, pin: ElementId) -> Option<P> {
     })
 }
 
-/// Was eine Verbindung gezeichnet hat.
+/// What a connection drew.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Drawn {
     pub from: String,
     pub to: String,
-    /// Knickpunkte von `from` nach `to`
+    /// bend points from `from` to `to`
     pub path: Vec<P>,
-    /// die neuen Leitungsstücke und, an einer Schiene, der neue Verbindungspunkt
+    /// the new wire pieces and, at a rail, the new junction
     pub wires: Vec<ElementId>,
 }
 
-/// Ein Ende, wie es genannt wurde: Anschlüsse (`-K1:13`) oder eine Schiene des Blatts (`L+`).
+/// An end as it was named: pins (`-K1:13`) or a rail of the page (`L+`).
 enum Named {
     Pins(Vec<PinAt>),
     Rail(crate::wiring::kits::Rail),
@@ -106,22 +106,22 @@ fn named(s: &Session, page: i64, m: &Sheet, rails: &[crate::wiring::kits::Rail],
     }
 }
 
-/// Das zweite Ende einer Verbindung: ein Anschluss oder ein Abgriff auf einer Schiene.
+/// The second end of a connection: a pin or a tap on a rail.
 struct Target {
     at: P,
     name: String,
-    /// Anschluss, an dem der Leiter endet; `None` an einer Schiene
+    /// pin where the conductor ends; `None` at a rail
     pin: Option<ElementId>,
-    /// Netz am Ziel (an einer Schiene das der Schiene)
+    /// net at the target (at a rail that of the rail)
     net: Option<usize>,
-    /// an einer Schiene: braucht der Abgriff einen Verbindungspunkt (nicht am Ende, nicht schon einer da)?
+    /// at a rail: does the tap need a junction (not at the end, not one there already)?
     junction: bool,
 }
 
-/// Verbindet zwei Enden auf Blatt `page` mit einer Leitung im Stil `style`: zwei Anschlüsse (`-K1:13`, `-X1:5`) oder
-/// einen Anschluss und eine Schiene (`L+`; die Leitung trifft sie senkrecht, mit Verbindungspunkt). Liegen beide schon
-/// im selben Netz: Fehler. Findet sich kein freier Weg oder berührte der Weg ein anderes Netz, bleibt das Blatt
-/// unverändert.
+/// Connects two ends on page `page` with a wire in style `style`: two pins (`-K1:13`, `-X1:5`) or
+/// a pin and a rail (`L+`; the wire meets it perpendicular, with a junction). If both are already
+/// in the same net: error. If no free path is found or the path touched another net, the page stays
+/// unchanged.
 pub fn connect(s: &mut Session, page: i64, from: &str, to: &str, style: &kxewf::style::Style, grid: f64) -> Result<Drawn, String> {
     let m = s.model(page).ok_or("Blatt nicht gefunden")?;
     let rails = s.doc(page).map(crate::wiring::kits::rails_of).unwrap_or_default();
@@ -211,8 +211,8 @@ pub fn connect(s: &mut Session, page: i64, from: &str, to: &str, style: &kxewf::
     Err(format!("Kein freier Weg von {f} nach {t} (Geräte, Leitungen oder Anschlüsse im Weg). Setze die Geräte anders oder zeichne den Weg mit draw_wire."))
 }
 
-/// Abgriffe auf der Schiene `r` für die Anschlüsse `pins`: senkrecht über bzw. unter dem Anschluss, dann je bis zu vier
-/// Raster daneben (falls dort schon eine Leitung abgeht).
+/// Taps on the rail `r` for the pins `pins`: straight above or below the pin, then up to four
+/// grid steps beside it each (if a wire already leaves there).
 fn taps(m: &Sheet, pins: &[PinAt], r: &crate::wiring::kits::Rail, grid: f64) -> Result<Vec<Target>, String> {
     let on_rail = |x: f64| x >= r.x0 - 0.01 && x <= r.x1 + 0.01;
     let rail_wire = |x: f64| m.wires.iter().find(|w| (w.a[1] - r.y).abs() < 0.01 && (w.b[1] - r.y).abs() < 0.01 && x >= w.a[0].min(w.b[0]) - 0.01 && x <= w.a[0].max(w.b[0]) + 0.01);

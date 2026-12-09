@@ -1,31 +1,31 @@
-//! Arten der Symbole für den Symbol-Editor (B9): je Art die Objektart im
-//! Format, der Kennbuchstabe, die Pflichtfelder und wie viele Anschlüsse sie hat. Dazu je Art eine Vorlage
-//! ([`template`]) mit Rahmen, Anschlüssen und Feldern an den Stellen, die Werkzeuge, Kontaktspiegel und Listen
-//! erwarten; der Zeichner ändert nur noch die Grafik.
+//! Kinds of symbols for the symbol editor: per kind the object kind in the
+//! format, the code letter, the required fields and how many pins it has. Plus per kind a template
+//! ([`template`]) with frame, pins and fields in the places that tools, contact mirrors and lists
+//! expect; the drafter only changes the graphics.
 
 use kxewf::symwrite::SymbolSpec;
 
-/// Eine Art. `kind` enthält `*` an der Stelle des Kennbuchstabens (`MGer_*`).
+/// A kind. `kind` contains `*` in place of the code letter (`MGer_*`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct KindDef {
     pub key: &'static str,
     pub label: &'static str,
     pub kind: &'static str,
-    /// Kennbuchstabe ohne Wahl, bei freier Wahl die Vorgabe
+    /// code letter without a choice; with a free choice the default
     pub letter: &'static str,
-    /// Felder, die das Symbol haben muss
+    /// fields the symbol must have
     pub fields: &'static [&'static str],
-    /// kleinste und grösste Zahl der Anschlüsse (`None`: beliebig viele)
+    /// smallest and largest number of pins (`None`: any number)
     pub pins: (usize, Option<usize>),
 }
 
 impl KindDef {
-    /// Der Kennbuchstabe ist frei wählbar.
+    /// The code letter can be chosen freely.
     pub fn letter_free(&self) -> bool {
         self.kind.contains('*')
     }
 
-    /// Objektart mit dem Kennbuchstaben (`MGer_B`); bei fester Art der Wert der Tabelle.
+    /// Object kind with the code letter (`MGer_B`); for a fixed kind the value of the table.
     pub fn kind_with(&self, letter: &str) -> String {
         let l = letter.trim().to_uppercase();
         let l = if l.len() == 1 && l.chars().all(|c| c.is_ascii_uppercase()) { l } else { self.letter.to_string() };
@@ -37,7 +37,7 @@ const fn def(key: &'static str, label: &'static str, kind: &'static str, letter:
     KindDef { key, label, kind, letter, fields, pins }
 }
 
-/// Die Arten, in der Reihenfolge des Menüs «Neu».
+/// The kinds, in the order of the menu «Neu».
 pub const KINDS: &[KindDef] = &[
     def("geraet", "Gerät", "MGer_*", "B", &["sKen"], (0, None)),
     def("hauptelement", "Spule, Hauptelement mit Kontaktspiegel", "MKon_*", "K", &["sKen"], (1, None)),
@@ -55,7 +55,7 @@ pub const KINDS: &[KindDef] = &[
     def("grafik", "Grafik ohne Gerät", "", "", &[], (0, Some(0))),
 ];
 
-/// Die Art einer Objektart und der Kennbuchstabe (`MGer_M` → Gerät, `M`). Unbekannte Arten: `None`.
+/// The kind of an object kind and the code letter (`MGer_M` → device, `M`). Unknown kinds: `None`.
 pub fn of(kind: &str) -> Option<(&'static KindDef, String)> {
     let k = kind.trim();
     if let Some(d) = KINDS.iter().find(|d| !d.letter_free() && d.kind == k) {
@@ -72,7 +72,7 @@ pub fn def_of(key: &str) -> Option<&'static KindDef> {
     KINDS.iter().find(|d| d.key == key)
 }
 
-/// Vorlage einer Art: Zeichnung als Ausgangspunkt, Anschlüsse, Felder und Rahmen; ohne Kennung und Namen.
+/// Template of a kind: drawing as a starting point, pins, fields and frame; without id and name.
 pub fn template(key: &str, letter: &str) -> Option<SymbolSpec> {
     let d = def_of(key)?;
     let mut s = crate::library::electrical::vorlage(key)?;
@@ -83,7 +83,7 @@ pub fn template(key: &str, letter: &str) -> Option<SymbolSpec> {
     Some(s)
 }
 
-/// Feld einer Art in Worten (`sKen` → Kennzeichen).
+/// Field of a kind in words (`sKen` → Kennzeichen).
 pub fn field_label(kind: &str) -> &'static str {
     match kind {
         "sKen" => "Kennzeichen",
@@ -100,7 +100,7 @@ pub fn field_label(kind: &str) -> &'static str {
     }
 }
 
-/// Felder, die der Editor anbietet.
+/// Fields the editor offers.
 pub const FIELD_KINDS: &[&str] = &["sKen", "sTyp", "sBez", "sOrt", "sLge", "sTx1", "sTx2", "sTx3", "sTx4", "sBem"];
 
 #[cfg(test)]

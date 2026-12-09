@@ -28,7 +28,7 @@ pub struct PlantModel {
     /// data point marks at principle symbols (see `dpmarks`)
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub dp_marks: Vec<crate::principle::marks::DpMarks>,
-    /// Verweistexte am Elektro-Gerät ins Prinzipschema („/3.4“), siehe [`crate::principle::xrefs`]
+    /// Reference texts at the electrical device into the principle diagram ("/3.4"), see [`crate::principle::xrefs`]
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub elec_refs: Vec<crate::principle::label::PrincipleLabel>,
 }

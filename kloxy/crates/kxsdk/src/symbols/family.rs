@@ -1,15 +1,15 @@
-//! Symbolfamilien: Symbole, die dasselbe Ding in Varianten zeichnen
-//! (Schütz -10/-01/-11, LS 1L/3L/1LN, Drehstrom-Motor 3~/3~ Y∆), stehen im Explorer und in der Suche als ein Eintrag;
-//! beim Setzen wechselt Tab die Variante am Zeiger.
+//! Symbol families: symbols that draw the same thing in variants
+//! (contactor -10/-01/-11, MCB 1L/3L/1LN, three-phase motor 3~/3~ Y∆) are one entry in the explorer and in the search;
+//! when placing, Tab switches the variant at the pointer.
 //!
-//! - **Von selbst aus dem Namen:** Stamm und Variante trennen sich am Ende des Namens: Wörter mit Ziffern, mit `-`, `~`,
-//!   `∆`, `/`, kurze Grossbuchstaben (`PE`, `NO`, `ST`), Klammern («(ohne Kennz.)») und Lagewörter («unten», «extern»)
-//!   gehören zur Variante. Eine Familie sind die Symbole derselben Bibliothek, Gruppe, Art und Fachgruppe mit gleichem
-//!   Stamm (Bindestrich und Leerzeichen zählen nicht: «Drehstrom-Motor» = «Drehstrommotor»), mindestens zwei.
-//! - **Von Hand** in der Begleitdatei (`symgroups::Entry`): `familie` legt Symbole derselben Bibliothek mit diesem Namen
-//!   zusammen (Art und Gruppe egal; Symbole, deren Stamm so heisst, kommen dazu), `-` nimmt ein Symbol aus seiner
-//!   Familie, `variante` benennt die Variante.
-//! - **Reihenfolge** in der Familie nach Kennung; die erste Variante steht für die Familie, wenn nichts anderes passt.
+//! - **By itself from the name:** stem and variant split at the end of the name: words with digits, with `-`, `~`,
+//!   `∆`, `/`, short capitals (`PE`, `NO`, `ST`), brackets («(ohne Kennz.)») and position words («unten», «extern»)
+//!   belong to the variant. A family is the symbols of the same library, group, kind and discipline group with the same
+//!   stem (hyphen and space do not count: «Drehstrom-Motor» = «Drehstrommotor»), at least two.
+//! - **By hand** in the sidecar file (`symgroups::Entry`): `familie` puts symbols of the same library under this name
+//!   together (kind and group do not matter; symbols whose stem has this name join), `-` takes a symbol out of its
+//!   family, `variante` names the variant.
+//! - **Order** in the family by id; the first variant stands for the family when nothing else fits.
 
 use crate::symbols::groups::{norm, Einordnung};
 use crate::tools::SymInfo;
@@ -19,22 +19,22 @@ use std::path::Path;
 /// Ein Symbol in seiner Familie.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Member {
-    /// Stelle der ersten Variante im Index: kennzeichnet die Familie
+    /// position of the first variant in the index: identifies the family
     pub head: usize,
-    /// Stelle in der Familie (0: erste Variante)
+    /// position in the family (0: first variant)
     pub pos: usize,
-    /// Zahl der Varianten
+    /// number of variants
     pub count: usize,
-    /// Name der Familie («Schütz»)
+    /// name of the family («Schütz»)
     pub title: String,
-    /// Name der Variante («-11»)
+    /// name of the variant («-11»)
     pub label: String,
 }
 
-/// Wörter am Ende eines Namens, die eine Lage oder ein Schaltglied nennen (normiert).
+/// Words at the end of a name that name a position or a switching element (normalised).
 const VARIANT_WORDS: &[&str] = &["unten", "oben", "links", "rechts", "extern", "intern", "schliesser", "oeffner", "umschalter", "wechsler"];
 
-/// Gehört ein Wort am Ende des Namens zur Variante?
+/// Does a word at the end of the name belong to the variant?
 fn is_variant_word(t: &str) -> bool {
     let letters: Vec<char> = t.chars().filter(|c| c.is_alphabetic()).collect();
     t.chars().any(|c| c.is_ascii_digit())
@@ -45,8 +45,8 @@ fn is_variant_word(t: &str) -> bool {
         || VARIANT_WORDS.contains(&norm(t).trim_end_matches('.'))
 }
 
-/// Name in Stamm und Variante: «Schütz -11» → («Schütz», «-11»), «Klemme ST (ohne)» → («Klemme», «ST (ohne)»). Das
-/// erste Wort bleibt immer beim Stamm.
+/// Name into stem and variant: «Schütz -11» → («Schütz», «-11»), «Klemme ST (ohne)» → («Klemme», «ST (ohne)»). The
+/// first word always stays with the stem.
 pub fn split(name: &str) -> (String, String) {
     let toks: Vec<&str> = name.split_whitespace().collect();
     let mut n = toks.len();
@@ -66,22 +66,22 @@ pub fn split(name: &str) -> (String, String) {
     (toks[..n].join(" "), toks[n..].join(" "))
 }
 
-/// Ordner der Bibliothek eines Symbols (`….ewl`).
+/// Library folder of a symbol (`….ewl`).
 fn library_root(path: &Path) -> String {
     path.ancestors().find(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("ewl"))).or_else(|| path.parent()).map(|p| p.to_string_lossy().to_lowercase()).unwrap_or_default()
 }
 
-/// Stamm zum Vergleichen: normiert, ohne Bindestrich und Leerzeichen.
+/// Stem for comparing: normalised, without hyphen and spaces.
 pub fn squash(s: &str) -> String {
     norm(s).chars().filter(|c| *c != '-' && !c.is_whitespace()).collect()
 }
 
-/// Familie je Symbol des Index (`None`: steht allein). `fach`: Fachgruppe je Symbol (gleiche Länge wie `idx`).
+/// Family per symbol of the index (`None`: stands alone). `fach`: discipline group per symbol (same length as `idx`).
 pub fn families(idx: &[SymInfo], ein: &Einordnung, fach: &[&str]) -> Vec<Option<Member>> {
     families_among(idx, ein, fach, &[])
 }
 
-/// Wie [`families`], ohne die Symbole mit `skip` (nicht angeboten: Bibliothek aus, eigene Fassung da): sie stehen allein.
+/// Like [`families`], without the symbols in `skip` (not offered: library off, own version present): they stand alone.
 pub fn families_among(idx: &[SymInfo], ein: &Einordnung, fach: &[&str], skip: &[bool]) -> Vec<Option<Member>> {
     let fam_of = |s: &SymInfo| ein.get(&s.id).map(|e| e.familie.trim().to_string()).unwrap_or_default();
     let manual = |lib: &str, name: &str| format!("{lib}\u{1}!\u{1}{}", squash(name));
@@ -221,7 +221,7 @@ mod tests {
         assert_eq!(of("ETK004").unwrap().label, "-22E");
     }
 
-    /// An den Grundsymbolen: die bekannten Familien entstehen, keine wird unhandlich gross (ohne `vendor/` übersprungen).
+    /// On the base symbols: the known families form, none grows unwieldy (skipped without `vendor/`).
     #[test]
     fn the_shipped_symbols_form_the_expected_families() {
         let lib = crate::testutil::library();

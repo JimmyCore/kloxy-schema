@@ -1,25 +1,25 @@
-//! Symbolsuche: eine Logik für den Symbol-Explorer, das Schnelleinfügen
-//! am Zeiger (Einfg), den Symbol-Wähler und das Werkzeug `search_symbols` der KI.
+//! Symbol search: one logic for the symbol explorer, quick insert
+//! at the pointer (Ins), the symbol picker and the AI tool `search_symbols`.
 //!
-//! - **Alle Wörter müssen passen**, jedes über das Beste aus: Kennung, Name (ganz, Wortanfang, irgendwo), eigene
-//!   Suchwörter der Begleitdatei (`groups::Einordnung`), Synonyme («pumpe» findet den Motor, «ls» den
-//!   Leitungsschutz, «fu» den Umrichter), Gruppe der Bibliothek, Fachgruppe, Art (`MGer_M`). `-M` sucht den
-//!   Kennbuchstaben. Umlaute zählen wie ausgeschrieben («schuetz» = «Schütz»).
-//! - **Rangfolge:** passender Arbeitsbereich vor fremdem, dann die Reihenfolge der Bibliotheken (`symlibs`; ohne
-//!   Einstellung eigene Bibliotheken im Firmenordner vor fremden und den Grundsymbolen), dann wie gut die Wörter passen,
-//!   dann wie oft das Symbol schon gesetzt wurde, dann kürzerer Name. Schrankansichten kommen ans Ende, ausser man sucht
-//!   danach.
-//! - **Nicht angeboten** werden Symbole einer Bibliothek, die aus ist, und fremde mit eigener Fassung
-//!   (`symlibs::own_versions`), siehe [`Origin`].
-//! - **Familien** (`symfamily`): von den Varianten einer Familie bleibt der beste Treffer; die übrigen nennt
-//!   [`variants`].
+//! - **All words must match**, each through the best of: id, name (whole, word start, anywhere), own
+//!   search words of the sidecar file (`groups::Einordnung`), synonyms («pumpe» finds the motor, «ls» the
+//!   MCB, «fu» the converter), library group, discipline group, kind (`MGer_M`). `-M` searches the
+//!   code letter. Umlauts count as written out («schuetz» = «Schütz»).
+//! - **Ranking:** matching workspace before others, then the order of the libraries (`symlibs`; without
+//!   a setting own libraries in the company folder before third-party ones and the base symbols), then how well the words match,
+//!   then how often the symbol was placed already, then the shorter name. Cabinet views come last, unless one searches
+//!   for them.
+//! - **Not offered** are symbols of a library that is off, and third-party ones with an own version
+//!   (`symlibs::own_versions`), see [`Origin`].
+//! - **Families** (`symfamily`): of the variants of a family the best hit stays; [`variants`] names
+//!   the others.
 
 use crate::symbols::family::{self, Member};
 use crate::symbols::groups::{self, norm, words, Einordnung};
 use crate::tools::SymInfo;
 use std::collections::{HashMap, HashSet};
 
-/// Synonyme: Suchwort → Wörter, die im Namen stehen dürfen (normiert, wie [`norm`]).
+/// Synonyms: search word → words that may stand in the name (normalised, like [`norm`]).
 const SYNONYMS: &[(&str, &[&str])] = &[
     ("pumpe", &["motor", "pumpe"]),
     ("umwaelzpumpe", &["motor", "pumpe"]),
@@ -54,24 +54,24 @@ const SYNONYMS: &[(&str, &[&str])] = &[
     ("heizung", &["heizung", "heiz", "erhitzer"]),
 ];
 
-/// Ein Symbol, für die Suche vorbereitet (einmal je Stand des Index und der Begleitdatei).
+/// A symbol prepared for the search (once per state of the index and the sidecar file).
 #[derive(Clone, Debug)]
 pub struct Prepared {
     /// Fachgruppe (`groups::FACH`)
     pub fach: &'static str,
     pub principle: bool,
-    /// aus einer eigenen Bibliothek (Firmenordner)
+    /// from an own library (company folder)
     pub own: bool,
-    /// Stelle der Bibliothek in der Reihenfolge (0 zuerst)
+    /// position of the library in the order (0 first)
     pub rank: usize,
-    /// Bibliothek in Worten (eigener Name oder Ordnername), leer: unbekannt
+    /// library in words (own name or folder name), empty: unknown
     pub library: String,
-    /// nicht angeboten: die Bibliothek ist aus
+    /// not offered: the library is off
     pub off: bool,
-    /// nicht angeboten: eine eigene Bibliothek hat das Symbol in eigener Fassung (Stelle im Index)
+    /// not offered: an own library has the symbol in its own version (position in the index)
     pub shadowed_by: Option<usize>,
     pub aside: bool,
-    /// Familie (`symfamily`), wenn das Symbol Varianten hat
+    /// family (`symfamily`), if the symbol has variants
     pub family: Option<Member>,
     name: String,
     id: String,
@@ -82,12 +82,12 @@ pub struct Prepared {
     extra: Vec<String>,
 }
 
-/// Bibliothek eines Symbols ist eine eigene nach dem Namen («Firma …»): gilt, wenn man den Firmenordner nicht kennt.
+/// The library of a symbol is an own one by its name («Firma …»): counts when the company folder is not known.
 pub fn own_by_name(s: &SymInfo) -> bool {
     s.path.ancestors().filter_map(|p| p.file_name()).map(|n| n.to_string_lossy().to_lowercase()).find(|n| n.ends_with(".ewl")).is_some_and(|n| n.starts_with("firma"))
 }
 
-/// Herkunft eines Symbols: eigene Bibliothek, ihre Stelle, ihr Name und ob es angeboten wird.
+/// Origin of a symbol: own library, its position, its name and whether it is offered.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Origin {
     pub own: bool,
@@ -95,25 +95,25 @@ pub struct Origin {
     pub library: String,
     pub off: bool,
     pub shadowed_by: Option<usize>,
-    /// Fachgebiet der Bibliothek
+    /// discipline of the library
     pub field: groups::Field,
 }
 
 impl Origin {
-    /// wird weder gesucht noch in den Fachgruppen gezeigt
+    /// neither searched nor shown in the discipline groups
     pub fn hidden(&self) -> bool {
         self.off || self.shadowed_by.is_some()
     }
 }
 
-/// Index vorbereiten. `own`: kommt das Symbol aus einer eigenen Bibliothek? Eigene stehen vor fremden, alle werden
-/// angeboten (ohne Einstellungen der Bibliotheken, siehe [`prepare_with`]).
+/// Prepares the index. `own`: does the symbol come from an own library? Own ones come before third-party ones, all are
+/// offered (without the library settings, see [`prepare_with`]).
 pub fn prepare(idx: &[SymInfo], ein: &Einordnung, own: &dyn Fn(&SymInfo) -> bool) -> Vec<Prepared> {
     let origin: Vec<Origin> = idx.iter().map(own).map(|own| Origin { own, rank: usize::from(!own), ..Default::default() }).collect();
     prepare_with(idx, ein, &origin)
 }
 
-/// Index vorbereiten mit der Herkunft je Symbol (gleiche Länge wie `idx`). Nicht angebotene Symbole bilden keine Familie.
+/// Prepares the index with the origin per symbol (same length as `idx`). Symbols not offered form no family.
 pub fn prepare_with(idx: &[SymInfo], ein: &Einordnung, origin: &[Origin]) -> Vec<Prepared> {
     let none = Origin::default();
     let principle: Vec<bool> = idx.iter().enumerate().map(|(i, s)| groups::principle_in(s, origin.get(i).unwrap_or(&none).field)).collect();
@@ -154,23 +154,23 @@ pub fn prepare_with(idx: &[SymInfo], ein: &Einordnung, origin: &[Origin]) -> Vec
 #[derive(Clone, Debug, Default)]
 pub struct Query<'a> {
     pub text: &'a str,
-    /// Arbeitsbereich: Prinzip (`Some(true)`), Elektro (`Some(false)`) oder egal
+    /// workspace: principle (`Some(true)`), electrical (`Some(false)`) or any
     pub principle: Option<bool>,
-    /// höchstens so viele Treffer (0: alle)
+    /// at most this many hits (0: all)
     pub max: usize,
-    /// wie oft ein Symbol schon gesetzt wurde (Kennung gross)
+    /// how often a symbol was placed already (id in upper case)
     pub uses: Option<&'a HashMap<String, u32>>,
 }
 
 /// Ein Treffer.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Found {
-    /// Stelle im Index
+    /// position in the index
     pub i: usize,
     pub score: u32,
-    /// das Suchwort, über das der Treffer kam, wenn nicht über den Namen (Synonym, eigenes Suchwort, Fachgruppe)
+    /// the search word the hit came through, if not through the name (synonym, own search word, discipline group)
     pub via: String,
-    /// am Ende: anderer Arbeitsbereich oder Schrankansicht
+    /// at the end: other workspace or cabinet view
     pub aside: bool,
 }
 
@@ -178,13 +178,13 @@ fn starts_word(text: &str, w: &str) -> bool {
     words(text).any(|x| x.starts_with(w))
 }
 
-/// Ein Wort des Namens endet auf das Suchwort: im Deutschen sagt das letzte Glied, was das Ding ist
-/// («Drehstrom**motor**» ist ein Motor, «**Motor**schutzschalter» ein Schalter).
+/// A word of the name ends with the search word: in German the last part says what the thing is
+/// («Drehstrom**motor**» is a motor, «**Motor**schutzschalter» a switch).
 fn ends_word(text: &str, w: &str) -> bool {
     w.len() >= 3 && words(text).any(|x| x.ends_with(w))
 }
 
-/// Wie gut ein Suchwort über Name, Kennung und Suchwörter passt (0: gar nicht) und ob über einen Umweg (`true`).
+/// How well a search word matches name, id and search words (0: not at all) and whether by a detour (`true`).
 fn name_score(p: &Prepared, w: &str) -> (u32, bool) {
     // Kennbuchstabe: «-m»
     if let Some(l) = w.strip_prefix('-').filter(|l| l.len() == 1) {
@@ -237,7 +237,7 @@ fn name_score(p: &Prepared, w: &str) -> (u32, bool) {
     (0, false)
 }
 
-/// Wie [`name_score`], dazu ein kleiner Vorzug, wenn das Wort die Fachgruppe des Symbols nennt («motor» →
+/// Like [`name_score`], plus a small bonus when the word names the discipline group of the symbol («motor» →
 /// «Motoren und Antriebe»).
 fn word_score(p: &Prepared, w: &str) -> (u32, bool) {
     let (s, via) = name_score(p, w);
@@ -245,7 +245,7 @@ fn word_score(p: &Prepared, w: &str) -> (u32, bool) {
     (s + bonus, via)
 }
 
-/// Suchen (siehe Modulkopf). `prep` gehört zu `idx` (gleiche Länge und Reihenfolge).
+/// Searches (see the module head). `prep` belongs to `idx` (same length and order).
 pub fn search(idx: &[SymInfo], prep: &[Prepared], q: &Query) -> Vec<Found> {
     let qn = norm(q.text);
     let ws: Vec<&str> = qn.split_whitespace().collect();
@@ -298,12 +298,12 @@ pub fn search(idx: &[SymInfo], prep: &[Prepared], q: &Query) -> Vec<Found> {
     hits.into_iter().take(n).map(|(f, _, _)| f).collect()
 }
 
-/// Die Varianten der Familie eines Symbols als (Kennung, Name der Variante); leer, wenn es allein steht.
+/// The variants of the family of a symbol as (id, name of the variant); empty if it stands alone.
 pub fn variant_list(idx: &[SymInfo], prep: &[Prepared], i: usize) -> Vec<(String, String)> {
     variants(prep, i).into_iter().map(|j| (idx[j].id.clone(), prep[j].family.as_ref().map(|m| m.label.clone()).unwrap_or_default())).collect()
 }
 
-/// Die Varianten der Familie eines Symbols (Stellen im Index, in ihrer Reihenfolge); leer, wenn es allein steht.
+/// The variants of the family of a symbol (positions in the index, in their order); empty if it stands alone.
 pub fn variants(prep: &[Prepared], i: usize) -> Vec<usize> {
     let Some(head) = prep.get(i).and_then(|p| p.family.as_ref()).map(|m| m.head) else { return vec![] };
     let mut v: Vec<(usize, usize)> = prep.iter().enumerate().filter_map(|(j, p)| p.family.as_ref().filter(|m| m.head == head).map(|m| (m.pos, j))).collect();

@@ -1,28 +1,28 @@
-//! Eigene Blattformulare: vom Programm gezeichnet, nichts
-//! übernommen. Das Ergebnis ist ein gewöhnliches Formular (`.ewp`) aus gesperrten Objekten (`Line_lck`, `Rect_lck`,
-//! `Text_lck`, `Feld_lck`, `Logo_lck`), damit auch das andere Programm die Felder selbst füllt.
+//! Own page forms: drawn by the program, nothing
+//! taken over. The result is an ordinary form (`.ewp`) of locked objects (`Line_lck`, `Rect_lck`,
+//! `Text_lck`, `Feld_lck`, `Logo_lck`), so the other program fills the fields itself too.
 //!
-//! * **Rahmen** nach ISO 5457: Blattrand und Zeichenfläche, dazwischen die Feldeinteilung. Oben je Pfad das Feld
-//!   „Blatt.Pfad“ (`Pge_path`, z.B. `101.3`): genau so, wie ein Verweis `/101.3` den Ort nennt. Unten die Pfadnummer,
-//!   links und rechts die Zeilen A–F.
-//! * **Schriftfeld** nach ISO 7200 in drei Varianten ([`TitleStyle`]): Projekt, Blatttitel, `=Anlage`, `+Ort`, Datum,
-//!   Index, Blatt mit vorigem und nächstem, Firmenlogo, Änderungstabelle (die Revisionen schreiben hinein).
-//! * Papier, Rahmen und Nullpunkt wie bei den gewohnten A3-Formularen (1680 × 1188): beim Tausch bleibt der Inhalt an
-//!   seinem Platz. Pfade wahlweise 1–8 (Breite 200) oder 0–9 (Breite 160).
-//! * Schrift Helvetica (auf jedem System und im PDF vorhanden), Grössen nach ISO 3098 (1 mm = 4 Einheiten).
+//! * **Frame** after ISO 5457: page edge and drawing area, the field division between them. At the top per path the field
+//!   "page.path" (`Pge_path`, e.g. `101.3`): exactly as a reference `/101.3` names the place. At the bottom the path number,
+//!   left and right the rows A–F.
+//! * **Title block** after ISO 7200 in three variants ([`TitleStyle`]): project, page title, `=plant`, `+location`, date,
+//!   index, page with previous and next, company logo, change table (the revisions write into it).
+//! * Paper, frame and origin as in the usual A3 forms (1680 × 1188): when swapping, the content stays in
+//!   its place. Paths either 1–8 (width 200) or 0–9 (width 160).
+//! * Font Helvetica (present on every system and in the PDF), sizes after ISO 3098 (1 mm = 4 units).
 
 use kxewf::doc::{Doc, Obj};
 use kxewf::style::{Attr, Style};
 use kxewf::text::Encoding;
 
-/// Wie das Schriftfeld aussieht.
+/// What the title block looks like.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum TitleStyle {
-    /// Volle Breite unten, zwei Zeilen hoch: vertraut, viel Platz für Texte.
+    /// Full width at the bottom, two rows high: familiar, much room for texts.
     Band,
-    /// Kompakter Block unten rechts (ISO 7200), Änderungstabelle darüber: die Zeichenfläche reicht links bis unten.
+    /// Compact block at the bottom right (ISO 7200), change table above: the drawing area reaches down on the left.
     Block,
-    /// Schmale Fusszeile über die ganze Breite: grösste Zeichenfläche; die Änderungen stehen im Änderungsblatt.
+    /// Narrow footer over the whole width: largest drawing area; the changes stand on the change page.
     Leiste,
 }
 
@@ -41,14 +41,14 @@ impl TitleStyle {
 /// Pfadeinteilung eines A3-Blatts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Division {
-    /// Pfade 1–8, je 200 breit (wie die meisten bestehenden Blätter).
+    /// Paths 1–8, 200 wide each (like most existing pages).
     Eight,
     /// Pfade 0–9, je 160 breit (neue Projekte).
     Ten,
 }
 
 impl Division {
-    /// (x des Pfads 0, Breite, erster Pfad, Anzahl)
+    /// (x of path 0, width, first path, count)
     fn grid(self) -> (f64, f64, i64, i64) {
         match self {
             Division::Eight => (-160.0, 200.0, 1, 8),
@@ -57,7 +57,7 @@ impl Division {
     }
 }
 
-/// Ein Formular: Variante des Schriftfelds und Pfadeinteilung.
+/// A form: variant of the title block and path division.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct FormSpec {
     pub title: TitleStyle,
@@ -91,7 +91,7 @@ const BIG: f64 = 20.0;
 const HUGE: f64 = 28.0;
 const GREY: &str = "&00707070";
 
-/// Sammelt die Objekte des Formulars.
+/// Collects the objects of the form.
 struct Pen {
     objs: Vec<Obj>,
 }
@@ -128,7 +128,7 @@ impl Pen {
         st
     }
 
-    /// Fester Text: `x`/`y` linke untere Ecke des Rahmens, `w` Breite, `just` 0 links, 1 Mitte, 2 rechts.
+    /// Fixed text: `x`/`y` lower left corner of the frame, `w` width, `just` 0 left, 1 centre, 2 right.
     fn text(&mut self, x: f64, y: f64, w: f64, text: &str, size: f64, just: u8, bold: bool, grey: bool) {
         let mut o = Obj::new("Text_lck", Self::style(size, just, bold, grey));
         o.set_rect([x, y], w, size.ceil());
@@ -136,12 +136,12 @@ impl Pen {
         self.objs.push(o);
     }
 
-    /// Kleine graue Beschriftung oben links in einer Zelle.
+    /// Small grey caption at the top left of a cell.
     fn label(&mut self, x: f64, top: f64, w: f64, text: &str) {
         self.text(x + 4.0, top - LABEL - 3.0, w - 8.0, text, LABEL, 0, false, true);
     }
 
-    /// Feld, das das Programm füllt (`kind` z.B. `Pge_num`, `0` = frei).
+    /// Field the program fills (`kind` e.g. `Pge_num`, `0` = free).
     fn field(&mut self, kind: &str, x: f64, y: f64, w: f64, size: f64, just: u8, bold: bool) {
         let mut o = Obj::new("Feld_lck", Self::style(size, just, bold, false));
         o.rec.set("kind", kind);
@@ -158,8 +158,8 @@ impl Pen {
         self.objs.push(o);
     }
 
-    /// Änderungstabelle: Kopfzeile „Index / Änderung / Datum / Visum“ unten bei `y`, darüber `rows` Zeilen zu 20, von
-    /// `x0` bis `x1`. So aufgebaut, dass die Revisionen ihre Zeilen finden (`kxewf::session::titleblock`).
+    /// Change table: header row "Index / Änderung / Datum / Visum" at the bottom at `y`, above it `rows` rows of 20, from
+    /// `x0` to `x1`. Built so that the revisions find their rows (`kxewf::session::titleblock`).
     fn changes(&mut self, x0: f64, x1: f64, y: f64, rows: usize) {
         let (xi, xt, xd, xv) = (x0, x0 + 24.0, x1 - 120.0, x1 - 52.0);
         let top = y + 18.0 + rows as f64 * 20.0;
@@ -189,7 +189,7 @@ fn fmt(v: f64) -> String {
     kxewf::num::fmt_num(v)
 }
 
-/// Der Dateikopf (256 Byte): Kennung wie jedes Blatt dieses Formats, Herkunft kloxy.ai.
+/// The file header (256 bytes): id like every page of this format, origin kloxy.ai.
 fn file_header() -> Vec<u8> {
     let mut h = vec![0u8; 256];
     h[2] = 1;
@@ -203,7 +203,7 @@ fn file_header() -> Vec<u8> {
     h
 }
 
-/// Das Formular als Dokument.
+/// The form as a document.
 pub fn build(spec: FormSpec) -> Doc {
     let (p0, dx, first, n) = spec.division.grid();
     let mut head = file_header();
@@ -233,13 +233,13 @@ pub fn build(spec: FormSpec) -> Doc {
     doc
 }
 
-/// Das Formular als Datei (`.ewp`).
+/// The form as a file (`.ewp`).
 pub fn bytes(spec: FormSpec) -> Vec<u8> {
     build(spec).to_bytes()
 }
 
-/// Das eigene Standardformular (Band, Pfade 1–8) im Ordner `dir`: liegt es nicht da, wird es geschrieben. Rückfall,
-/// wenn weder die Firma ein Formular gewählt hat noch ein Formularordner da ist.
+/// The own standard form (band, paths 1–8) in the folder `dir`: written if it is not there. Fallback
+/// when the company has chosen no form and there is no form folder.
 pub fn ensure_default(dir: &std::path::Path) -> std::io::Result<std::path::PathBuf> {
     let spec = FormSpec { title: TitleStyle::Band, division: Division::Eight };
     let path = dir.join(spec.file_name());
@@ -285,7 +285,7 @@ fn frame(pen: &mut Pen, p0: f64, dx: f64, first: i64, n: i64) {
     pen.text(OUT[2] - 200.0, OUT[1] - 14.0, 200.0, "kloxy.ai", 8.0, 2, false, true);
 }
 
-/// Blattnummer mit vorigem und nächstem Blatt in der Zelle `x0..x1`, `y0..y1`.
+/// Page number with previous and next page in the cell `x0..x1`, `y0..y1`.
 fn sheet_cell(pen: &mut Pen, x0: f64, x1: f64, y0: f64, y1: f64) {
     pen.label(x0, y1, x1 - x0, "Blatt");
     let w = x1 - x0;
@@ -325,7 +325,7 @@ fn band(pen: &mut Pen) {
     sheet_cell(pen, xs[6], xs[7], y0, y1);
 }
 
-/// Variante Block: 600 × 142 unten rechts, Änderungstabelle darüber.
+/// Variant block: 600 × 142 at the bottom right, change table above.
 fn block(pen: &mut Pen) {
     let (x0, x1) = (IN[2] - 600.0, IN[2]);
     let y0 = IN[1];
@@ -362,7 +362,7 @@ fn block(pen: &mut Pen) {
     }
 }
 
-/// Variante Leiste: eine Zeile, 48 hoch, über die ganze Breite.
+/// Variant strip: one row, 48 high, over the whole width.
 fn leiste(pen: &mut Pen) {
     let (y0, y1) = (IN[1], IN[1] + 48.0);
     pen.line(IN[0], y1, IN[2], y1, THICK);
