@@ -1,5 +1,5 @@
-//! Tests des Inspektors im Kern: Abschnitte zur Auswahl und die Änderungsbefehle mit je einem Rückgängig-Schritt.
-//! Arbeitet nur mit einer Kopie des Beispielprojekts Schema_A3 (Elektro 10–13, 15).
+//! The inspector in the core: sections for the selection and the change commands with one undo step each.
+//! Works only on copies (Schema_A3 sheets 10–13, 15, and the Mehrzweckhalle Nord).
 
 use kxcatalog::Author;
 use kxcatalog::Catalog;
@@ -8,7 +8,7 @@ use kxcore::{exec, exec_arg, InputEv, Workspace};
 use kxewf::draw::Prim;
 use std::path::PathBuf;
 
-/// Arbeitskopie der Mehrzweckhalle Nord; als `proj` halten, beim Drop wird sie gelöscht.
+/// Working copy of the Mehrzweckhalle Nord; hold it as `proj`, it is deleted on drop.
 fn work_copy(tag: &str) -> kxtest::Projekt {
     kxtest::Projekt::mehrzweckhalle(&format!("inspector-{tag}"))
 }
@@ -26,7 +26,7 @@ fn bytes(w: &mut Workspace, page: i64) -> Vec<u8> {
     w.doc.page_bytes(page).0
 }
 
-/// Ein Punkt auf einem wählbaren Gerät (geschlossener Pfad mit Objekt) von Blatt `page`.
+/// A point on a selectable device (closed path with an object) of sheet `page`.
 fn device_point(w: &mut Workspace, page: i64) -> [f64; 2] {
     let items = w.doc.page_items(page);
     let ok = w.doc.selectable(page);
@@ -83,7 +83,7 @@ fn a_device_shows_fields_pins_position_and_palette() {
     assert!(!dev.sub.is_empty());
     assert_eq!(d.palette.dashes.len(), 4);
     assert!(d.palette.colors.iter().any(|c| c.1 == "Rot"));
-    // ohne Auswahl keine Abschnitte, und die alte Sicht bleibt wie sie war
+    // no selection, no sections, and the old view stays as it was
     w.view.clear_selection();
     assert!(inspect_full(&mut w).detail.is_none());
     select_device(&mut w, 12);
@@ -99,7 +99,7 @@ fn field_text_changes_are_one_undo_step_and_refuse_foreign_objects() {
     let before = bytes(&mut w, 12);
     let dev = inspect_full(&mut w).detail.unwrap().device.unwrap();
     let ken = dev.fields.iter().find(|f| f.label == "Kennzeichen").unwrap().clone();
-    // Kennzeichen über das Feld ändern: Präfix wird wie bei dev.tag ergänzt
+    // change the tag through the field: the prefix is added as with dev.tag
     let r = exec_arg(&mut w, "obj.text", Some(&format!("{}\nK88", ken.obj)));
     assert!(r.ok, "{}", r.message);
     let now = inspect_full(&mut w).detail.unwrap().device.unwrap();
@@ -108,7 +108,7 @@ fn field_text_changes_are_one_undo_step_and_refuse_foreign_objects() {
     assert_eq!(bytes(&mut w, 12), before);
     select_device(&mut w, 12);
 
-    // unverändert, leer, fremdes Objekt
+    // unchanged, empty, foreign object
     let old = ken.text.replace('\n', " ");
     let same = exec_arg(&mut w, "obj.text", Some(&format!("{}\n{}", ken.obj, old)));
     assert!(same.ok, "{}", same.message);
@@ -118,7 +118,7 @@ fn field_text_changes_are_one_undo_step_and_refuse_foreign_objects() {
     assert_eq!(bytes(&mut w, 12), before);
     assert!(!w.info().can_undo, "keiner der Fehlversuche hat einen Schritt angelegt");
 
-    // ein Anschlussname
+    // a connection name
     if let Some(pin) = dev.pins.first() {
         let r = exec_arg(&mut w, "obj.text", Some(&format!("{}\n77", pin.obj)));
         assert!(r.ok, "{}", r.message);
@@ -136,14 +136,18 @@ fn position_sets_the_lower_left_corner_and_undo_restores_the_page() {
     select_device(&mut w, 12);
     let before = bytes(&mut w, 12);
     let b0 = inspect_full(&mut w).detail.unwrap().bbox.unwrap();
+    // 20 pt to the right its connections land on the wires of the next fuse: two nets would join, refused
     let r = exec_arg(&mut w, "obj.pos", Some(&format!("x={}", b0[0] + 20.0)));
+    assert!(!r.ok && r.message.contains("Netz"), "{}", r.message);
+    assert_eq!(bytes(&mut w, 12), before);
+    let r = exec_arg(&mut w, "obj.pos", Some(&format!("x={}", b0[0] + 10.0)));
     assert!(r.ok, "{}", r.message);
     let b1 = inspect_full(&mut w).detail.unwrap().bbox.unwrap();
-    assert!((b1[0] - (b0[0] + 20.0)).abs() < 0.01, "{b0:?} -> {b1:?}");
+    assert!((b1[0] - (b0[0] + 10.0)).abs() < 0.01, "{b0:?} -> {b1:?}");
     assert!((b1[1] - b0[1]).abs() < 0.01, "y bleibt");
     assert!(exec(&mut w, "edit.undo").ok);
     assert_eq!(bytes(&mut w, 12), before);
-    // gleiche Stelle: kein Schritt; ohne Wert und zu weit weg: Fehler
+    // same place: no step; without a value and too far away: error
     select_device(&mut w, 12);
     assert!(exec_arg(&mut w, "obj.pos", Some(&format!("x={};y={}", b0[0], b0[1]))).ok);
     assert!(!exec(&mut w, "edit.undo").ok, "keine Bewegung, kein Schritt");
@@ -171,16 +175,16 @@ fn free_text_has_size_alignment_and_frame_sections() {
     assert!(exec_arg(&mut w, "obj.style", Some("attr=tjust;wert=1")).ok);
     let t = inspect_full(&mut w).detail.unwrap().text.unwrap();
     assert_eq!((t.size, t.just), (18.0, 1));
-    // dieselbe Grösse noch einmal: unverändert, kein Schritt
+    // the same size again: unchanged, no step
     assert!(exec_arg(&mut w, "obj.style", Some("attr=tsize;wert=18")).message.contains("unverändert"));
-    // Text ändern, Rahmen ändern
+    // change text, change frame
     assert!(exec_arg(&mut w, "obj.text", Some(&format!("{i}\nNeuer Text\nzweite Zeile"))).ok);
     assert_eq!(inspect_full(&mut w).detail.unwrap().text.unwrap().text, "Neuer Text\nzweite Zeile");
     let (_, r) = inspect_full(&mut w).detail.unwrap().rect.unwrap();
     assert!(exec_arg(&mut w, "obj.size", Some(&format!("obj={i};b={};h=40", r[2] + 30.0))).ok);
     let (_, r2) = inspect_full(&mut w).detail.unwrap().rect.unwrap();
     assert_eq!((r2[2], r2[3]), (r[2] + 30.0, 40.0));
-    // genau fünf Schritte: Grösse, Ausrichtung, Text, Rahmen (der Text ist beim Wiederholen unverändert)
+    // exactly five steps: size, alignment, text, frame (the text is unchanged when repeated)
     let mut n = 0;
     while exec(&mut w, "edit.undo").ok {
         n += 1;
@@ -188,7 +192,7 @@ fn free_text_has_size_alignment_and_frame_sections() {
     assert_eq!(n, 4);
     assert_eq!(bytes(&mut w, 102), before);
 
-    // ungültige Werte
+    // invalid values
     for bad in ["attr=tsize;wert=3", "attr=tsize;wert=100", "attr=tsize;wert=abc", "attr=tjust;wert=5", "attr=quatsch;wert=1", "attr=tsize"] {
         assert!(!exec_arg(&mut w, "obj.style", Some(bad)).ok, "{bad}");
     }
@@ -196,7 +200,7 @@ fn free_text_has_size_alignment_and_frame_sections() {
     assert!(!exec_arg(&mut w, "obj.size", Some(&format!("obj={i};b=99999"))).ok);
     assert!(!exec_arg(&mut w, "obj.size", Some("obj=3;b=10")).ok, "Objekt nicht gewählt");
     assert!(!exec(&mut w, "edit.undo").ok, "die Fehlversuche haben nichts geändert");
-    // leerer Text wird abgelehnt
+    // empty text is refused
     assert!(!exec_arg(&mut w, "obj.text", Some(&format!("{i}\n   "))).ok);
 }
 
@@ -208,7 +212,7 @@ fn locked_text_cannot_be_changed_from_the_inspector() {
     w.doc.touch(12);
     w.select_ids(12, vec![i]);
     assert!(exec(&mut w, "mod.lock").ok);
-    // gesperrt: Auswahl über die Liste geht nicht, direkte Änderung auch nicht
+    // locked: selecting through the list does not work, nor does a direct change
     let r = exec_arg(&mut w, "sel.set", Some(&format!("blatt=12;ids={i}")));
     assert!(!r.ok && r.message.contains("gesperrt"), "{}", r.message);
     w.select_ids(12, vec![i]);
@@ -238,13 +242,13 @@ fn wires_show_geometry_and_take_line_style_for_the_whole_selection() {
     assert!(exec_arg(&mut w, "obj.style", Some("attr=lkind;wert=13_3")).ok);
     let st = inspect_full(&mut w).detail.unwrap().stroke.unwrap();
     assert_eq!((st.lsize, st.lcolor.as_deref(), st.lkind.as_deref()), (Some(0.5), Some("&00C00000"), Some("13_3")));
-    // Füllung gibt es für Leitungen nicht
+    // wires have no fill
     assert!(!exec_arg(&mut w, "obj.style", Some("attr=fkind;wert=8")).ok);
     assert!(!exec_arg(&mut w, "obj.style", Some("attr=lcolor;wert=pink")).ok);
     assert!(!exec_arg(&mut w, "obj.style", Some("attr=lsize;wert=0.1")).ok);
     undo_all(&mut w);
     assert_eq!(bytes(&mut w, 102), before);
-    // ein einzelnes Stück zeigt die Geometrie
+    // a single piece shows the geometry
     w.select(102, vec![line]);
     let d = inspect_full(&mut w).detail.unwrap();
     let l = d.line.expect("Stück");
@@ -265,12 +269,12 @@ fn sel_set_selects_whole_devices_by_symbol_and_by_ids() {
     assert!(ids.iter().all(|i| got.contains(i)));
     assert_eq!(w.view.sel_page(), 12);
     assert_eq!(inspect_full(&mut w).detail.unwrap().kind, "device");
-    // über eine Objektnummer wird das ganze Gerät gewählt
+    // an object number selects the whole device
     w.view.clear_selection();
     let r = exec_arg(&mut w, "sel.set", Some(&format!("blatt=12;ids={}", ids[0])));
     assert!(r.ok);
     assert!(ids.iter().all(|i| w.sel_ids().contains(i)));
-    // Fehler: kein Blatt, unbekanntes Blatt, nichts Gültiges
+    // errors: no sheet, unknown sheet, nothing valid
     assert!(!exec_arg(&mut w, "sel.set", Some("ids=1")).ok);
     assert!(!exec_arg(&mut w, "sel.set", Some("blatt=999;ids=1")).ok);
     assert!(!exec_arg(&mut w, "sel.set", Some("blatt=12;ids=99999")).ok);
@@ -289,12 +293,12 @@ fn changes_with_a_stale_selection_signature_are_refused() {
     assert_eq!(d.sel, w.sel_ids());
     let ids = d.sel.iter().map(|i| i.to_string()).collect::<Vec<_>>().join(",");
     let b0 = d.bbox.unwrap();
-    // passende Signatur: wirkt
+    // matching signature: takes effect
     let r = exec_arg(&mut w, "obj.pos", Some(&format!("obj={ids};seite=12;x={}", b0[0] + 10.0)));
     assert!(r.ok, "{}", r.message);
     assert!(exec(&mut w, "edit.undo").ok);
     assert_eq!(bytes(&mut w, 12), before);
-    // andere Auswahl: abgelehnt, nichts geändert, kein Schritt
+    // other selection: refused, nothing changed, no step
     let r = exec_arg(&mut w, "obj.pos", Some(&format!("obj=99999;seite=12;x={}", b0[0] + 10.0)));
     assert!(!r.ok && r.message.contains("Auswahl hat sich geändert"), "{}", r.message);
     let r = exec_arg(&mut w, "obj.pos", Some(&format!("obj={ids};seite=13;x={}", b0[0] + 10.0)));
@@ -303,7 +307,7 @@ fn changes_with_a_stale_selection_signature_are_refused() {
     assert!(!r.ok && r.message.contains("Auswahl hat sich geändert"), "{}", r.message);
     assert!(!exec_arg(&mut w, "obj.pos", Some(&format!("obj={ids},99999;seite=12;x=5"))).ok, "zusätzliches Objekt");
     assert!(!exec_arg(&mut w, "obj.pos", Some("obj=abc;seite=12;x=5")).ok, "unlesbare Signatur");
-    // Text und Rahmen: Blatt wird geprüft
+    // text and frame: the sheet is checked
     let i = w.doc.session.as_mut().unwrap().add_text(12, [200.0, 300.0], "Hallo", 12.0).unwrap();
     w.doc.touch(12);
     w.select_ids(12, vec![i]);
@@ -320,24 +324,24 @@ fn dev_type_with_a_stale_selection_signature_is_refused() {
     let (mut w, _p) = open("devtype");
     let cat = temp("devtype-cat").join("Katalog");
     Catalog::init_with_seed(&cat, &Author("Test".into())).unwrap();
-    // Schütz -102Q4 gewählt; die Signatur nennt Kennungen, wie die Oberfläche sie bekommt
+    // contactor -102Q4 selected; the signature names ids as the UI gets them
     let id = |w: &Workspace, tag: &str| w.doc.session.as_ref().unwrap().model(102).unwrap().devices.iter().find(|d| d.tag().trim_start_matches('-') == tag).expect(tag).symbol;
     let (a, b, c) = (id(&w, "102Q2"), id(&w, "102Q4"), id(&w, "102Q6"));
     w.select_ids(102, [b]);
     let sym = w.device_detail().expect("Gerät gewählt").sym.as_i64();
     let typ = move |w: &Workspace| w.doc.session.as_ref().unwrap().project().and_then(|p| p.sym(sym)).and_then(|r| r.get_str("typ")).unwrap_or_default().trim().to_string();
     let before = typ(&w);
-    // der Dialog sah eine andere Auswahl (Objekt) oder ein anderes Blatt
+    // the dialog saw another selection (object) or another sheet
     for sig in [format!("seite=102;obj={a}"), format!("seite=101;obj={b}"), format!("seite=102;obj={b},{c}")] {
         let r = exec_arg(&mut w, "dev.type", Some(&format!("{sig};typ=STALE 1;katalog={}", cat.display())));
         assert!(!r.ok && r.message.contains("Auswahl hat sich geändert"), "{sig}: {}", r.message);
     }
     assert_eq!(typ(&w), before, "nichts geändert");
     assert!(!w.flags().can_undo);
-    // dev.article und dev.aux prüfen ebenfalls
+    // dev.article and dev.aux check too
     let r = exec_arg(&mut w, "dev.article", Some(&format!("seite=102;obj=1;produkt=x;katalog={}", cat.display())));
     assert!(!r.ok && r.message.contains("Auswahl hat sich geändert"), "{}", r.message);
-    // stimmt die Signatur (Reihenfolge egal), gilt der Befehl; ohne Signatur wie bisher
+    // if the signature matches (in any order) the command applies; without a signature as before
     assert!(w.selection_matches(102, &[b]) && !w.selection_matches(102, &[a]) && !w.selection_matches(101, &[b]));
     let r = exec_arg(&mut w, "dev.type", Some(&format!("seite=102;obj={b};typ=NEUTYP 1;katalog={}", cat.display())));
     assert!(r.ok, "{}", r.message);

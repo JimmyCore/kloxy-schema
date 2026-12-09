@@ -1,6 +1,6 @@
-//! Regeln an einer Stelle. Ein gesperrtes Element bleibt, wo und wie es ist, gleich ob die Maus, ein
-//! Menübefehl oder ein Werkzeug der KI es ändern würde: der ganze Schritt wird zurückgenommen, alle bekommen dieselbe
-//! Fachmeldung. Am Beispielprojekt Mehrzweckhalle Nord.
+//! Rules in one place. A locked element stays where and as it is, whether the mouse, a menu command or an AI tool
+//! would change it: the whole step is rolled back, all get the same domain message. On the sample project Mehrzweckhalle
+//! Nord.
 
 use kxagents::agents::Store;
 use kxcore::{exec, exec_arg, InputEv, Workspace};
@@ -9,7 +9,7 @@ use serde_json::json;
 
 const PAGE: i64 = 102;
 
-/// Arbeitskopie des Beispielprojekts (die Sperren landen neben der Kopie).
+/// Working copy of the sample project (the locks are stored next to the copy).
 fn mehrzweckhalle(tag: &str) -> Workspace {
     let src = kxtest::mehrzweckhalle().parent().expect("Ordner des Beispielprojekts").to_path_buf();
     let dir = std::env::temp_dir().join(format!("kxcore-regeln-{tag}-{}", std::process::id()));
@@ -29,7 +29,7 @@ fn model(w: &Workspace) -> std::sync::Arc<kxmodel::Sheet> {
     w.doc.session.as_ref().unwrap().model(PAGE).unwrap()
 }
 
-/// Ein Gerät mit Kennzeichen und eine Leitung an einem seiner Anschlüsse.
+/// A device with a tag and a wire at one of its connections.
 fn device_with_wire(w: &Workspace) -> (kxmodel::Placement, kxmodel::ElementId) {
     let m = model(w);
     for d in m.devices.iter().filter(|d| !d.tag().is_empty()) {
@@ -53,14 +53,14 @@ fn the_mouse_cannot_drag_a_locked_wire_along() {
     lock(&mut w, &[wire]);
     let before = model(&w);
 
-    // Pfeiltaste: das Gerät ginge, die gesperrte Leitung müsste mit
+    // arrow key: the device could move, the locked wire would have to follow
     w.select_ids(PAGE, dev.members.iter().copied());
     let r = exec_arg(&mut w, "edit.nudge", Some("dx=1;dy=0"));
     assert!(!r.ok, "{}", r.message);
     assert!(r.message.starts_with("Leitung") && r.message.contains(" ist gesperrt und würde ") && r.message.ends_with(". Erst entsperren."), "{}", r.message);
     assert_eq!(model(&w), before, "nichts geändert");
 
-    // Ziehen mit der Maus: derselbe Weg, dieselbe Meldung
+    // dragging with the mouse: same path, same message
     let items = w.doc.page_items(PAGE);
     let p = items
         .iter()
@@ -76,9 +76,9 @@ fn the_mouse_cannot_drag_a_locked_wire_along() {
     assert_eq!(up.message, r.message);
     assert_eq!(model(&w), before, "nichts geändert");
 
-    // die abgelehnten Versuche hinterlassen keinen Rückgängig-Schritt
+    // the refused attempts leave no undo step
     assert!(!w.info().can_undo);
-    // entsperrt geht es
+    // unlocked it works
     w.view.set_sel_page(PAGE);
     assert!(exec(&mut w, "mod.unlock.page").ok);
     w.select_ids(PAGE, dev.members.iter().copied());
@@ -102,7 +102,7 @@ fn the_ai_gets_the_same_refusal_and_its_proposal_stays_empty() {
     assert_eq!(model(&w), before, "nichts geändert");
     assert!(w.ai.proposal.is_none(), "der eben angelegte Vorschlag ist wieder weg");
 
-    // was nicht gesperrt ist, geht weiter; die Leitung am Gerät auch
+    // what is not locked goes on; so does the wire at the device
     let (v, _) = w.ai_tool(z, "move_objects", &json!({"handles": [kxewf::model::handle(wire)], "dx": 0, "dy": 10})).unwrap();
     assert!(v["changes"].as_array().is_some_and(|a| !a.is_empty()), "{v}");
 }

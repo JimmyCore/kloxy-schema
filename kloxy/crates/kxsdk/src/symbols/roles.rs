@@ -103,9 +103,10 @@ pub fn def(key: &str) -> Option<&'static RoleDef> {
 }
 
 /// The role a placed terminal has in the company standard. `first`: first terminal of its strip (carries the tag);
-/// `symbol` and `name`: its library symbol; `number`: the terminal name (`3`, `N`, `PE`). A special terminal stays
-/// special (known symbol or name), a terminal named N or PE becomes one of those, every other the following one.
-pub fn terminal_role(first: bool, symbol: &str, name: &str, number: &str) -> &'static str {
+/// `symbol`: its library symbol; `kind`: its kind (`PlacementInfo::terminal`). A known symbol of a special terminal
+/// keeps its role; else the kind gives it.
+pub fn terminal_role(first: bool, symbol: &str, kind: kxmodel::TerminalKind) -> &'static str {
+    use kxmodel::TerminalKind;
     if first {
         return "klemme.erste";
     }
@@ -113,17 +114,12 @@ pub fn terminal_role(first: bool, symbol: &str, name: &str, number: &str) -> &'s
     if let Some(r) = SPECIAL.iter().filter_map(|k| def(k)).find(|r| r.ids.iter().any(|i| i.eq_ignore_ascii_case(symbol.trim()))) {
         return r.key;
     }
-    let name = name.to_lowercase();
-    if name.contains("trenn") {
-        return "klemme.trenn";
-    }
-    if name.contains("sicherung") {
-        return "klemme.sicherung";
-    }
-    match number.trim().to_uppercase().as_str() {
-        "PE" => "klemme.pe",
-        "N" => "klemme.n",
-        _ => "klemme.folgende",
+    match kind {
+        TerminalKind::Disconnect => "klemme.trenn",
+        TerminalKind::Fuse => "klemme.sicherung",
+        TerminalKind::PE => "klemme.pe",
+        TerminalKind::N => "klemme.n",
+        TerminalKind::Through => "klemme.folgende",
     }
 }
 
@@ -244,13 +240,14 @@ mod tests {
 
     #[test]
     fn a_placed_terminal_keeps_its_kind_of_role() {
-        assert_eq!(terminal_role(true, "ETX001", "Klemme mit Kennz.", "1"), "klemme.erste");
-        assert_eq!(terminal_role(true, "ETX001", "Klemme", "PE"), "klemme.erste", "the first carries the tag, whatever its name");
-        assert_eq!(terminal_role(false, "ETX002", "Klemme", "7"), "klemme.folgende");
-        assert_eq!(terminal_role(false, "etx004", "Klemme PE", "PE"), "klemme.pe");
-        assert_eq!(terminal_role(false, "ETX002", "Klemme", "pe"), "klemme.pe");
-        assert_eq!(terminal_role(false, "ETX002", "Klemme", "N"), "klemme.n");
-        assert_eq!(terminal_role(false, "XYZ123", "Trennklemme 4 mm²", "3"), "klemme.trenn");
-        assert_eq!(terminal_role(false, "FEX006", "", "3"), "klemme.sicherung");
+        let kind = |name: &str, number: &str| kxewf::estimate::terminal_kind(name, number).value;
+        assert_eq!(terminal_role(true, "ETX001", kind("Klemme mit Kennz.", "1")), "klemme.erste");
+        assert_eq!(terminal_role(true, "ETX001", kind("Klemme", "PE")), "klemme.erste", "the first carries the tag, whatever its kind");
+        assert_eq!(terminal_role(false, "ETX002", kind("Klemme", "7")), "klemme.folgende");
+        assert_eq!(terminal_role(false, "etx004", kind("Klemme PE", "PE")), "klemme.pe");
+        assert_eq!(terminal_role(false, "ETX002", kind("Klemme", "pe")), "klemme.pe");
+        assert_eq!(terminal_role(false, "ETX002", kind("Klemme", "N")), "klemme.n");
+        assert_eq!(terminal_role(false, "XYZ123", kind("Trennklemme 4 mm²", "3")), "klemme.trenn");
+        assert_eq!(terminal_role(false, "FEX006", kind("", "3")), "klemme.sicherung", "a known fuse terminal symbol wins over the kind");
     }
 }

@@ -1,10 +1,10 @@
-//! Vom EWF-Blatt zum Modell (`kxmodel::Sheet`). Die einzige Stelle, an der die Fachlogik ihre Sicht auf ein Blatt aus
-//! den Rohzeilen bekommt: Objektarten (`Symb`, `sAns`, `Line` …), Schlüssel (`pt`, `line`, `rect`, `kind`, `sym`) und
-//! Gruppen (`SBeg` … `SEnd`) werden hier gelesen, darüber nur noch das Modell.
+//! From the EWF sheet to the model (`kxmodel::Sheet`). The only place where domain logic gets its view of a sheet from
+//! the raw lines: object kinds (`Symb`, `sAns`, `Line` …), keys (`pt`, `line`, `rect`, `kind`, `sym`) and groups
+//! (`SBeg` … `SEnd`) are read here, above only the model. What EWF does not store is estimated in `crate::estimate`.
 //!
-//! Was EWF ist, bleibt hier: Symbolart (`KindCode`) und ihre Klasse, Namen der
-//! Objektarten (`kind_name`, `field_kind`), Rahmen wie in der Datei und Verweise auf Zeichnungen stehen in der
-//! Seitentabelle `Ewf` zu einem Blatt, nicht im Modell. Wer sie braucht, schreibt EWF; Fachlogik fragt `Class` und
+//! What is EWF stays here: symbol kind (`KindCode`) and its class, names of the object kinds (`kind_name`,
+//! `field_kind`), frames as in the file and references to drawings are in the page table `Ewf` of a sheet, not in the
+//! model. Whoever needs them writes EWF; domain logic asks `Class` and
 //! `Role`.
 
 use crate::devices::placement_id;
@@ -15,15 +15,15 @@ use kxmodel::{
 };
 use std::collections::HashMap;
 
-/// Symbolart in ihren Teilen: `MGer_M` = Rolle `Main`, Familie `Ger`, Kennbuchstabe `M`.
+/// Symbol kind in its parts: `MGer_M` = role `Main`, family `Ger`, letter `M`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct KindCode {
     pub role: Role,
     /// `Ger`, `Kon`, `Kle`, `Kab`, `Abb`, `Mod`, `Zus` …
     pub family: String,
-    /// nach dem Unterstrich: `M`, `X`, `K`, `inp`, `nxt` …
+    /// after the underscore: `M`, `X`, `K`, `inp`, `nxt` …
     pub letter: String,
-    /// die Symbolart, wie sie im Blatt steht (ohne Leerzeichen)
+    /// the symbol kind as it is on the sheet (without spaces)
     pub raw: String,
 }
 
@@ -46,7 +46,7 @@ impl KindCode {
         KindCode { role, family, letter, raw }
     }
 
-    /// Klasse des Geräts.
+    /// Class of the device.
     pub fn class(&self) -> Class {
         match (self.family.as_str(), self.letter.as_str()) {
             ("Kle", _) => Class::Terminal,
@@ -67,7 +67,7 @@ impl KindCode {
     }
 }
 
-/// Textart eines Gerätetexts aus seiner Objektart (`sKen` …); `None`, wenn es keiner ist.
+/// Field of a device text from its object kind (`sKen` …); `None` if it is none.
 pub fn field_from_kind(kind: &str) -> Option<Field> {
     let k = kind.trim();
     if k == "Text" {
@@ -93,7 +93,7 @@ pub fn field_from_kind(kind: &str) -> Option<Field> {
     })
 }
 
-/// Objektart einer Textart in EWF (`sKen` …), für Schreibwege, die noch Rohzeilen brauchen.
+/// Object kind of a field in EWF (`sKen` …), for write paths that still need raw lines.
 pub fn field_kind(f: &Field) -> String {
     match f {
         Field::Tag => "sKen".into(),
@@ -111,7 +111,7 @@ pub fn field_kind(f: &Field) -> String {
     }
 }
 
-/// Was eine Liste aufzählt, aus der Familie ihrer Art (`Kle_box_col_row` → `Kle`).
+/// What a list enumerates, from the family of its kind (`Kle_box_col_row` → `Kle`).
 pub fn list_of(kind: &str) -> ListOf {
     match kind.trim().split('_').next().unwrap_or("") {
         "Pge" => ListOf::Pages,
@@ -123,7 +123,7 @@ pub fn list_of(kind: &str) -> ListOf {
     }
 }
 
-/// Listenobjekte der Art `of` neu nummerieren: die erste zeigt Eintrag `first`, jede weitere schliesst an.
+/// Renumbers list objects of kind `of`: the first shows entry `first`, every further one continues.
 pub fn renumber_lists(doc: &mut Doc, of: ListOf, first: usize) {
     let mut next = first;
     for o in doc.objects.iter_mut().filter(|o| o.raw_kind() == "List" && list_of(&o.raw_get("kind").unwrap_or_default()) == of) {
@@ -145,18 +145,18 @@ fn table(o: &Obj, id: ElementId, work: bool) -> Table {
     }
 }
 
-/// Was ein Gerät in EWF zusätzlich hat.
+/// What a device has in addition in EWF.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct EwfDevice {
-    /// Symbolart (`MGer_M`)
+    /// symbol kind (`MGer_M`)
     pub code: KindCode,
-    /// Verweis auf die Zeichnung im Blatt (`Ext n`)
+    /// reference to the drawing on the sheet (`Ext n`)
     pub ext: Option<i64>,
-    /// Rahmen der Gruppe, wie er in der Datei steht, als x0, y0, x1, y1
+    /// frame of the group as it is in the file, as x0, y0, x1, y1
     pub bound: Option<kxmodel::Rect>,
 }
 
-/// Seitentabelle eines Blatts: was EWF-Schreibwege brauchen, das Modell aber nicht kennt.
+/// Page table of a sheet: what EWF write paths need but the model does not know.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Ewf {
     devices: HashMap<ElementId, EwfDevice>,
@@ -164,59 +164,59 @@ pub struct Ewf {
 }
 
 impl Ewf {
-    /// EWF-Daten eines Geräts (Kennung des Geräts, auch einer gesperrten Gruppe).
+    /// EWF data of a device (id of the device, also of a locked group).
     pub fn device(&self, id: ElementId) -> Option<&EwfDevice> {
         self.devices.get(&id)
     }
 
-    /// Symbolart eines Geräts (`MGer_M`), leer, wenn es keine hat.
+    /// Symbol kind of a device (`MGer_M`), empty when it has none.
     pub fn kind(&self, id: ElementId) -> &str {
         self.devices.get(&id).map(|d| d.code.raw.as_str()).unwrap_or("")
     }
 
-    /// Rahmen eines Objekts wie in der Datei: x, y, Breite, Höhe (Texte, Symbole, Formularteile).
+    /// Frame of an object as in the file: x, y, width, height (texts, symbols, form parts).
     pub fn rect(&self, id: ElementId) -> Option<[f64; 4]> {
         self.rects.get(&id).copied()
     }
 }
 
-/// Kennung eines Objekts der Datei: in EWF eine Zahl je Objekt, vergeben beim Laden und beim Einfügen (`Obj::id`).
+/// Id of an object of the file: in EWF a number per object, given on loading and on inserting (`Obj::id`).
 pub fn element_id(o: &Obj) -> ElementId {
     ElementId::from_u32(o.id)
 }
 
-/// Platz des Elements `id` in der Objektliste des Blatts.
+/// Place of element `id` in the object list of the sheet.
 pub fn slot_of(doc: &Doc, id: ElementId) -> Option<usize> {
     doc.slot_of(id.as_u32())
 }
 
-/// Kennung, die die KI und die Oberfläche als Handle eines Elements sehen (eine Zahl).
+/// Id the AI and the UI see as the handle of an element (a number).
 pub fn handle(id: ElementId) -> u64 {
     id.as_u32() as u64
 }
 
-/// Element zu einem Handle der KI oder der Oberfläche (Gegenstück zu `handle`).
+/// Element of a handle of the AI or the UI (counterpart of `handle`).
 pub fn from_handle(h: u64) -> Option<ElementId> {
     u32::try_from(h).ok().filter(|h| *h != 0).map(ElementId::from_u32)
 }
 
-/// Platz in der Objektliste zu einem Handle; `None`, wenn es das Element (nicht mehr) gibt.
+/// Place in the object list for a handle; `None` if the element does not exist (any more).
 pub fn slot_of_handle(doc: &Doc, h: u64) -> Option<usize> {
     from_handle(h).and_then(|id| slot_of(doc, id))
 }
 
-/// Handle des Objekts an Platz `slot` der Objektliste.
+/// Handle of the object at place `slot` of the object list.
 pub fn handle_at(doc: &Doc, slot: usize) -> Option<u64> {
     doc.ids().get(slot).map(|i| *i as u64)
 }
 
-/// Umrechnung zwischen Handle (Listenplatz, wie ihn Werkzeuge, Auswahl und Oberfläche führen) und Kennung am Modell
-/// des Blatts: `h.eid(&m)`, `id.slot_in(&m)`. Nur, solange Werkzeuge Listenplätze führen; jede Stelle ist eine, die auf
-/// Kennungen umzustellen ist (`tests/it/architektur/rohzugriffe.rs` zählt sie).
+/// Conversion between handle (list place, as tools, selection and UI carry it) and id on the model of the sheet:
+/// `h.eid(&m)`, `id.slot_in(&m)`. Only while tools carry list places; every use is one to move to ids
+/// (`tests/it/architektur/rohzugriffe.rs` counts them).
 pub trait Slot: Copy {
-    /// Kennung des Elements (eine, die es nicht gibt, wenn der Platz leer ist)
+    /// id of the element (one that does not exist when the place is empty)
     fn eid(self, m: &Sheet) -> ElementId;
-    /// Platz in der Objektliste des Blatts (`usize::MAX`, wenn es das Element nicht gibt)
+    /// place in the object list of the sheet (`usize::MAX` when the element does not exist)
     fn slot_in(self, m: &Sheet) -> usize;
 }
 
@@ -264,12 +264,12 @@ fn dev_text(o: &Obj, id: ElementId, field: Field, text: String) -> DevText {
     DevText { id, field, text, size: o.style.tsize(), bold: o.style.tface() & 1 == 1, font: font(o), placement: o.raw_int("sym").filter(|x| *x > 0).map(placement_id), align: align(o), at }
 }
 
-/// Ecken eines Vielecks (`pt` je Ecke).
+/// Corners of a polygon (`pt` per corner).
 fn points(o: &Obj) -> Vec<[f64; 2]> {
     o.rec.lines.iter().filter(|l| l.key() == b"pt").filter_map(|l| crate::num::parse_nums(l.value()).get(..2).map(|v| [v[0], v[1]])).collect()
 }
 
-/// Ist die Fläche gefüllt (`fkind` nicht leer und nicht 0)?
+/// Is the area filled (`fkind` not empty and not 0)?
 fn filled(o: &Obj) -> bool {
     o.style.get(Attr::Fkind).is_some_and(|v| !(v.trim() == "0" || v.trim().is_empty()))
 }
@@ -296,7 +296,7 @@ fn device(doc: &Doc, ids: &[ElementId], first: usize, last: usize, ewf: &mut Ewf
                 });
             }
         }
-        // Gerätetexte (`sKen` …); ein gewöhnlicher Text im Symbol zählt als eigene Art (`Field::Label`)
+        // device texts (`sKen` …); an ordinary text in the symbol counts as its own field (`Field::Label`)
         let Some(field) = field_from_kind(style::base_kind(&kind)) else { continue };
         let text = o.text().unwrap_or_default();
         if field == Field::Pin {
@@ -306,7 +306,7 @@ fn device(doc: &Doc, ids: &[ElementId], first: usize, last: usize, ewf: &mut Ewf
         }
         texts.push(dev_text(o, id(obj), field, text));
     }
-    // die Id des Bibliothekssymbols steht im Verweis auf die Zeichnung (`Ext n` mit `symbol FHP008`)
+    // the id of the library symbol is in the reference to the drawing (`Ext n` with `symbol FHP008`)
     let symbol_name = sy.raw_int("ext").and_then(|e| doc.ext(e)).and_then(|x| x.get_str("symbol")).or_else(|| sy.raw_get("symbol")).map(|s| s.trim().to_string()).unwrap_or_default();
     let article = sy.raw_get("typ").map(|s| s.trim().to_string()).unwrap_or_default();
     let (class, role) = (code.class(), code.role);
@@ -329,17 +329,17 @@ fn device(doc: &Doc, ids: &[ElementId], first: usize, last: usize, ewf: &mut Ewf
     })
 }
 
-/// Das Modell eines Blatts. Geräte sind die offenen Symbolgruppen; gesperrte Gruppen und Objekte gehören zum Formular.
+/// The model of a sheet. Devices are the open symbol groups; locked groups and objects belong to the form.
 pub fn sheet(doc: &Doc) -> Sheet {
     read(doc).0
 }
 
-/// Die EWF-Seitentabelle eines Blatts (Symbolarten, Rahmen wie in der Datei, Verweise auf Zeichnungen).
+/// The EWF page table of a sheet (symbol kinds, frames as in the file, references to drawings).
 pub fn ewf(doc: &Doc) -> Ewf {
     read(doc).1
 }
 
-/// Modell und EWF-Seitentabelle eines Blatts in einem Durchgang.
+/// Model and EWF page table of a sheet in one pass.
 pub fn read(doc: &Doc) -> (Sheet, Ewf) {
     let ids: Vec<ElementId> = doc.ids().into_iter().map(ElementId::from_u32).collect();
     let id = |i: usize| ids[i];
@@ -357,7 +357,7 @@ pub fn read(doc: &Doc) -> (Sheet, Ewf) {
             *g = true;
         }
         if doc.objects[a].is_locked() {
-            // gesperrte Symbolgruppe: Formular, aber als Gerät lesbar (z. B. Kanalzeilen einer SPS-Karte)
+            // locked symbol group: form, but readable as a device (e.g. channel rows of a PLC card)
             if let Some(d) = device(doc, &ids, a, b, &mut ewf) {
                 s.locked_devices.push(d);
             }
@@ -381,8 +381,8 @@ pub fn read(doc: &Doc) -> (Sheet, Ewf) {
         }
     }
     for (i, o) in doc.objects.iter().enumerate() {
-        // Listen (wie EWF sie schreibt, ohne Sperrvermerk) und Arbeitsfelder: das Blatt ist ein Listenblatt. Eine
-        // Schrankansicht zählt auch in einer Gruppe und im Formular (EWF legt das Arbeitsfeld oft so ab)
+        // lists (as EWF writes them, without lock mark) and work fields: the sheet is a list sheet. A cabinet view
+        // also counts in a group and in the form (EWF often stores the work field like that)
         let kind = o.raw_kind();
         let work = style::base_kind(&kind) == "Work";
         if kind == "List" || work {
@@ -411,7 +411,7 @@ pub fn read(doc: &Doc) -> (Sheet, Ewf) {
             "Line" => {
                 let Some(v) = o.raw_nums("line").filter(|v| v.len() >= 4) else { continue };
                 if kind.ends_with("_arr") {
-                    // Pfeil (Grafik, z. B. Richtung im Prinzipschema): weder Leitung noch Linie zum Anschliessen
+                    // arrow (graphics, e.g. direction in the principle diagram): neither wire nor line to connect
                     s.what[i] = What::Shape(s.shapes.len());
                     s.shapes.push(Shape { id: id(i), kind: ShapeKind::Arrow, bbox: o.bbox(), ends: Some(([v[0], v[1]], [v[2], v[3]])), points: vec![], filled: filled(o) });
                 } else if crate::session::nets::is_wire(o) {
@@ -443,7 +443,7 @@ pub fn read(doc: &Doc) -> (Sheet, Ewf) {
                 });
             }
             k if field_from_kind(k).is_some() => {
-                // ein Gerätetext ohne Gruppe
+                // a device text without a group
                 let field = field_from_kind(k).unwrap_or(Field::Other(k.to_string()));
                 s.what[i] = What::Loose(s.loose_texts.len());
                 s.loose_texts.push(dev_text(o, id(i), field, o.text().unwrap_or_default()));
@@ -464,13 +464,14 @@ pub fn read(doc: &Doc) -> (Sheet, Ewf) {
         }
     }
     s.form.sort();
-    // Leiter und Netze: bei EWF aus der Geometrie abgelesen, nach den Regeln der Netze
+    // conductors and nets: for EWF read from the geometry, by the rules of the nets
     (s.conductors, s.nets, s.net_index) = crate::session::nets::conductors(&crate::session::nets::page_graph(doc));
+    crate::estimate::apply(&mut s, doc);
     (s, ewf)
 }
 
-/// Name der Objektart in EWF, gleich bleibend über Lesen und Schreiben (für Trefferlisten, Sprungmarken und die
-/// Werkzeuge der KI): `Symb`, `SBeg`, `SEnd`, die Textart eines Geräts (`sKen` …), `Line`, `Point`, `Text`, `Feld`,
+/// Name of the object kind in EWF, stable over reading and writing (for hit lists, jump marks and the AI tools):
+/// `Symb`, `SBeg`, `SEnd`, the field of a device text (`sKen` …), `Line`, `Point`, `Text`, `Feld`,
 /// `Logo`, `Form` …
 pub fn kind_name(m: &Sheet, id: ElementId) -> String {
     match m.what(id) {
@@ -520,9 +521,9 @@ mod tests {
     fn the_model_of_a_sheet_matches_its_raw_lines() {
         let doc = sample(102).expect("Beispielprojekt Mehrzweckhalle Nord, Blatt 102");
         let m = sheet(&doc);
-        // jede offene Symbolgruppe ist ein Gerät
+        // every open symbol group is a device
         assert_eq!(m.devices.len(), doc.groups().len());
-        // Leistungsteil: drei Motoren, drei Motorschutzschalter, eine Klemmenreihe mit zwölf Klemmen
+        // power section: three motors, three motor protection switches, a terminal row with twelve terminals
         assert_eq!(m.field_devices().filter(|d| d.class == Class::Field(FieldKind::Motor)).count(), 3);
         assert_eq!(m.of_class(Class::Protection).count(), 3);
         assert_eq!(m.terminal_rows(), vec![(730.0, vec![380.0, 400.0, 420.0, 440.0, 780.0, 800.0, 820.0, 840.0, 1180.0, 1200.0, 1220.0, 1240.0])]);
@@ -531,11 +532,11 @@ mod tests {
         assert_eq!((q.at, x.kind(q.id), q.role), ([400.0, 860.0], "MKon_Q", Role::Main));
         assert_eq!(x.rect(q.symbol), rect4(&doc.objects[m.pos_of(q.symbol).unwrap()]));
         assert!(q.pins.len() >= 6 && q.placement.is_some(), "{q:?}");
-        // die Schienen sind Leitungen, Formular und Leitungen getrennt
+        // the rails are wires, form and wires apart
         assert!(m.wires.iter().filter(|w| w.horizontal() && (w.a[1] - 1000.0).abs() < 0.5).count() >= 1);
         assert!(!m.form.is_empty() && m.form.iter().all(|i| doc.objects[m.pos_of(*i).unwrap()].is_locked()));
         assert!(m.has(element_id(&doc.objects[doc.objects.len() - 1])) && m.order.len() == doc.objects.len());
-        // nichts doppelt: jedes Objekt höchstens in einem Element
+        // nothing twice: every object in at most one element
         let mut seen = vec![0u8; doc.objects.len()];
         for i in m.devices.iter().flat_map(|d| d.members.iter().copied()) {
             seen[m.pos_of(i).unwrap()] += 1;
@@ -544,7 +545,7 @@ mod tests {
             seen[m.pos_of(i).unwrap()] += 1;
         }
         assert!(seen.iter().all(|n| *n <= 1));
-        // je Objekt, was es ist, passend zu den Listen
+        // per object what it is, matching the lists
         assert_eq!(m.what.len(), doc.objects.len());
         for w in &m.wires {
             assert_eq!(m.what(w.id), &What::Wire(m.wires.iter().position(|x| x.id == w.id).unwrap()));
@@ -566,7 +567,7 @@ mod tests {
         let q = m.devices.iter().find(|d| d.tag() == "-102Q2").expect("-102Q2").clone();
         let first = m.devices.iter().find(|d| d.id != q.id && m.pos_of(d.id) < m.pos_of(q.id)).expect("ein Gerät davor").clone();
         let before = m.pos_of(q.id).unwrap();
-        // ein Gerät davor löschen: -102Q2 rückt nach vorn, behält aber seine Kennung
+        // delete a device before it: -102Q2 moves forward but keeps its id
         let (a, b) = (m.pos_of(first.id).unwrap(), m.pos_of(first.last()).unwrap());
         s.doc_mut(102).unwrap().objects.drain(a..=b);
         let m = s.model(102).unwrap();
@@ -575,7 +576,7 @@ mod tests {
         assert_eq!(m.pos_of(q.id), Some(before - (b - a + 1)));
         assert!(!m.has(first.id), "die Kennung des gelöschten Geräts gibt es nicht mehr");
         assert_eq!(slot_of(s.doc(102).unwrap(), q.symbol), m.pos_of(q.symbol));
-        // eine Kopie bekommt eine neue Kennung, schon bevor das Blatt das nächste Mal geändert wird
+        // a copy gets a new id, already before the sheet is changed the next time
         let copy = s.doc(102).unwrap().objects[m.pos_of(q.symbol).unwrap()].clone();
         s.doc_mut(102).unwrap().objects.push(copy);
         let doc = s.doc(102).unwrap();
@@ -588,7 +589,7 @@ mod tests {
         assert!(new != q.symbol && slot_of(doc, new) == Some(doc.objects.len() - 1));
         assert_eq!(handle_at(doc, doc.objects.len() - 1), Some(handle(new)));
         assert_eq!(slot_of_handle(doc, handle(q.symbol)), slot_of(doc, q.symbol));
-        // die nächste Änderung schreibt die Kennungen fest, dieselben
+        // the next change fixes the ids, the same ones
         s.doc_mut(102).unwrap();
         assert_eq!(s.doc(102).unwrap().objects.iter().map(|o| o.id).collect::<Vec<_>>(), ids);
     }
@@ -597,21 +598,21 @@ mod tests {
     fn locked_groups_are_devices_to_look_up_and_cabinet_views_name_their_place() {
         let mut doc = sample(102).expect("Beispielprojekt Mehrzweckhalle Nord, Blatt 102");
         let open = sheet(&doc);
-        // eine Gruppe gesperrt wie die festgelegten Unterbrechungsstellen im Formular (`SBeg_lck` … `SEnd`)
+        // a group locked like the fixed interruption points in the form (`SBeg_lck` … `SEnd`)
         let (a, _) = doc.groups()[0];
         doc.objects[a].rec.head = crate::raw::Line::new("Obj SBeg_lck");
         let m = sheet(&doc);
         assert_eq!((m.devices.len(), m.locked_devices.len()), (open.devices.len() - 1, 1));
         assert_eq!(m.locked_devices[0], open.devices[0]);
         assert!(m.locked_devices[0].placement.is_some() && m.devices.iter().all(|d| d.placement != m.locked_devices[0].placement));
-        // eine Schrankansicht (Arbeitsfeld) mit ihrem Ort
+        // a cabinet view (work field) with its place
         let mut w = Obj::new("Work", crate::style::Style::initial());
         w.rec.lines.push(crate::raw::Line::new("ort  +S1 "));
         doc.objects.push(w);
         let m = sheet(&doc);
         let views = |m: &Sheet| m.works().map(|t| (t.id, t.place.clone())).collect::<Vec<_>>();
         assert_eq!(views(&m), vec![(m.at_pos(doc.objects.len() - 1).unwrap(), "+S1".to_string())]);
-        // auch in einer Gruppe, wie EWF das Arbeitsfeld oft ablegt (Beispielprojekt EWF, Ort 3E2)
+        // also in a group, as EWF often stores the work field (EWF sample project, place 3E2)
         let mut g = Obj::new("SBeg", crate::style::Style::initial());
         g.rec.lines.push(crate::raw::Line::new("bound 0 0 10 10"));
         let mut w = Obj::new("Work", crate::style::Style::initial());
@@ -619,7 +620,7 @@ mod tests {
         doc.objects.extend([g, w, Obj::new("SEnd", crate::style::Style::initial())]);
         let m = sheet(&doc);
         assert_eq!(views(&m).last(), Some(&(m.at_pos(doc.objects.len() - 2).unwrap(), "3E2".to_string())));
-        // auch im Formular (gesperrt)
+        // also in the form (locked)
         let mut w = Obj::new("Work_lck", crate::style::Style::initial());
         w.rec.lines.push(crate::raw::Line::new("ort +S9"));
         doc.objects.push(w);
@@ -634,7 +635,7 @@ mod tests {
         let sensors: Vec<&Placement> = m.field_devices().filter(|d| d.class == Class::Field(FieldKind::Sensor)).collect();
         assert_eq!(sensors.len(), 2);
         assert!(sensors.iter().all(|d| d.at[1] == 704.0 && d.pins.len() >= 2));
-        // die Klemmen tragen ihre Nummer als Anschluss
+        // the terminals carry their number as pin
         let numbers: Vec<String> = m.of_class(Class::Terminal).filter_map(|d| d.pins.first().map(|p| p.name.clone())).collect();
         assert!(numbers.iter().all(|n| !n.is_empty()), "{numbers:?}");
         assert!(m.devices.iter().flat_map(|d| d.texts.iter()).all(|t| t.size > 0.0));
@@ -644,12 +645,12 @@ mod tests {
     fn devices_know_their_library_symbol_frame_and_text_points() {
         let doc = sample(102).expect("Beispielprojekt Mehrzweckhalle Nord, Blatt 102");
         let m = sheet(&doc);
-        // die Id des Bibliothekssymbols steht im Verweis auf die Zeichnung (`Ext n`), nicht am Symbol
+        // the id of the library symbol is in the reference to the drawing (`Ext n`), not at the symbol
         assert!(m.devices.iter().all(|d| !d.symbol_name.is_empty()), "{:?}", m.devices.iter().map(|d| &d.symbol_name).collect::<Vec<_>>());
         for d in &m.devices {
             let r = rect4(&doc.objects[m.pos_of(d.symbol).unwrap()]).expect("Symbol mit Rahmen");
             assert_eq!(d.frame, Some([r[0], r[1], r[0] + r[2], r[1] + r[3]]));
-            // ein Anschluss steht an seinem Punkt
+            // a pin is at its point
             for p in &d.pins {
                 assert_eq!(d.texts.iter().find(|t| t.id == p.id).and_then(|t| t.at), Some(p.at));
             }
@@ -689,7 +690,7 @@ mod tests {
         assert_eq!(lists, vec![(1, 3, 2, ListOf::Terminals), (4, 2, 2, ListOf::Terminals)]);
         assert_eq!(m.works().map(|t| t.place.as_str()).collect::<Vec<_>>(), vec!["+UV1"]);
         assert!(m.tables.iter().all(|t| m.what(t.id) == &What::Table));
-        // neu nummeriert: die zweite schliesst an die erste an
+        // renumbered: the second continues after the first
         renumber_lists(&mut doc, ListOf::Terminals, 11);
         assert_eq!(sheet(&doc).lists().map(|(t, _)| t.first).collect::<Vec<_>>(), vec![11, 14]);
         assert_eq!((list_of("Pge_box_col"), list_of("Stk_box_col"), list_of("Kab_box_col_row"), list_of("Xyz")), (ListOf::Pages, ListOf::Parts, ListOf::Cables, ListOf::Other));

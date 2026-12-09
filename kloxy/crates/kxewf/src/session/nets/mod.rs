@@ -167,13 +167,7 @@ impl PageGraph {
     }
 }
 
-/// Wires are lines of at least 1 pt (solid, dashed or dash-dotted like PE);
-/// short-dashed lines (`5_3`, mechanical links) and thin drawing lines are not.
-/// Checked on the sample: every line that touches a connection is ≥ 1 pt and
-/// not `5_3`.
-pub fn is_wire(o: &crate::doc::Obj) -> bool {
-    o.raw_kind() == "Line" && o.style.lsize() >= 0.99 && o.style.lkind().trim() != "5_3"
-}
+pub use crate::estimate::is_wire;
 
 /// Builds the nets of a page.
 pub fn page_graph(doc: &Doc) -> PageGraph {

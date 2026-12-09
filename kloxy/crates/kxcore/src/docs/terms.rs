@@ -134,26 +134,27 @@ fn foreign_terminals(w: &mut Workspace) -> std::io::Result<Vec<Restyle>> {
     let first_id = w.doc.book.role("klemme.erste").map(|i| i.id.to_uppercase());
     let following_ids: Vec<String> = FOLLOWING_ROLES.iter().filter_map(|r| w.doc.book.role(r).map(|i| i.id.to_uppercase())).collect();
     let s = w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
-    // (placement, page, first of its strip, library symbol, symbol name, terminal name, tag of the strip)
-    let found: Vec<(kxmodel::PlacementId, i64, bool, String, String, String, String)> = s
+    // (placement, page, first of its strip, library symbol, terminal kind, terminal name, tag of the strip)
+    let found: Vec<(kxmodel::PlacementId, i64, bool, String, kxmodel::TerminalKind, String, String)> = s
         .devices()
         .placements()
         .iter()
         .filter(|p| p.class == kxmodel::Class::Terminal)
         .map(|p| {
             let tag = s.devices().device_of(p.id).map(|d| d.tag.clone()).unwrap_or_default();
-            (p.id, p.page, p.role == kxmodel::Role::Main, p.symbol.clone(), p.name.clone(), p.pins.first().cloned().unwrap_or_default(), tag)
+            let kind = p.terminal.map(|k| k.value).unwrap_or_default();
+            (p.id, p.page, p.role == kxmodel::Role::Main, p.symbol.clone(), kind, p.pins.first().cloned().unwrap_or_default(), tag)
         })
         .collect();
     let mut wanted: HashMap<&'static str, Option<(String, std::rc::Rc<kxewf::library::SymbolFile>)>> = HashMap::new();
     let mut out = Vec::new();
-    for (placement, page, first, symbol, name, number, tag) in found {
+    for (placement, page, first, symbol, kind, number, tag) in found {
         // already a terminal of the standard (a PE terminal numbered 4 stays the PE terminal)
         let have = symbol.trim().to_uppercase();
         if (first && first_id.as_deref() == Some(have.as_str())) || (!first && following_ids.contains(&have)) {
             continue;
         }
-        let mut role = kxsdk::symbols::roles::terminal_role(first, &symbol, &name, &number);
+        let mut role = kxsdk::symbols::roles::terminal_role(first, &symbol, kind);
         if !wanted.contains_key(role) {
             let sym = w.doc.book.role(role).and_then(|i| w.doc.book.symbol(&i.path).map(|f| (i.id, f)));
             wanted.insert(role, sym);

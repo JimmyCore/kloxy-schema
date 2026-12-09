@@ -4,6 +4,6 @@ mod kanaltexte;
 mod kennzeichnung;
 mod kontaktspiegel;
 mod reihen;
+mod restyle;
 mod tauschen;
-mod umstellen;
 mod verzeichnis;

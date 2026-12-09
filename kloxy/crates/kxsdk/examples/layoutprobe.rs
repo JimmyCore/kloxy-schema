@@ -1,4 +1,4 @@
-//! Übersicht über den Blattaufbau eines Schemas: auf welchen Höhen liegen welche Gerätearten?
+//! Overview of the sheet layout of a schematic: at which heights lie which kinds of devices?
 //! `cargo run -p kxsdk --example layoutprobe -- <Schema.ewf> [Blatt]`
 use std::collections::BTreeMap;
 
@@ -7,7 +7,7 @@ fn main() {
     let mut s = kxewf::session::Session::open(std::path::Path::new(&a[1])).unwrap();
     let only: Option<i64> = a.get(2).and_then(|x| x.parse().ok());
     let pages: Vec<(i64, String)> = s.page_list();
-    // Art → Höhe (auf 10 gerundet, relativ zum unteren Rahmenrand) → Anzahl
+    // kind → height (rounded to 10, relative to the bottom frame edge) → count
     let mut hist: BTreeMap<String, BTreeMap<i64, usize>> = BTreeMap::new();
     let mut frames: BTreeMap<String, usize> = BTreeMap::new();
     for (n, title) in pages {
@@ -35,10 +35,10 @@ fn main() {
             }
             println!("  Schienen: {:?}", kxsdk::wiring::kits::rails_of(doc).iter().map(|r| (r.name.clone(), r.y, r.x0, r.x1)).collect::<Vec<_>>());
             println!("  Klemmenreihen: {:?}", kxsdk::wiring::feeder::terminal_rows(doc).iter().map(|r| (r.0, r.1.len())).collect::<Vec<_>>());
-            println!("  Aufbau: {:?}", kxsdk::wiring::feeder::layout_of(doc));
+            println!("  Aufbau: {:?}", s.model(n).as_deref().and_then(kxsdk::wiring::feeder::layout_of));
         }
     }
-    // der abgelesene Aufbau, wie ihn die Agenten bekommen
+    // the learned layout as the agents get it
     let near = only.unwrap_or(1);
     let t = std::time::Instant::now();
     let a = kxsdk::standard::sheet_layout::learn(&mut s, near);
