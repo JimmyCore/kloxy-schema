@@ -2,7 +2,8 @@
 //! stays empty because EWF cannot store it.
 
 use kxewf::session::Session;
-use kxmodel::{Class, ConductorAttrs, Origin, PotentialKind, SheetKind, TerminalKind};
+use kxmodel::{CableAttrs, Class, ConductorAttrs, CoreColor, Known, Origin, PotentialKind, Role, SheetKind, TerminalKind};
+use std::collections::HashMap;
 
 fn open() -> (Session, kxtest::Projekt) {
     let p = kxtest::Projekt::mehrzweckhalle("sheet-attrs");
@@ -69,6 +70,50 @@ fn terminals_carry_an_estimated_kind() {
     assert_eq!(k("Sicherungsklemme", "PE"), TerminalKind::Fuse, "the name says more than the number");
     assert_eq!(k("Klemme", " n "), TerminalKind::N);
     assert_eq!(k("Klemme", "12"), TerminalKind::Through);
+}
+
+#[test]
+fn cable_designations_give_cores_cross_section_and_shield() {
+    use kxewf::estimate::{cable_attrs, core_size};
+    assert_eq!(core_size("NYM-J 5x2,5"), Some((Some(5), Some(2.5))));
+    assert_eq!(core_size("H05VV-F 3G1.5"), Some((Some(3), Some(1.5))), "the 05 of the type is no size");
+    assert_eq!(core_size("LiYCY 4 x 0,75 mm²"), Some((Some(4), Some(0.75))));
+    assert_eq!(core_size("J-Y(ST)Y 2x2x0,8"), Some((Some(4), Some(0.5))), "pairs × cores × wire diameter");
+    assert_eq!(core_size("NYCY 4x10/10"), Some((Some(4), Some(10.0))));
+    assert_eq!(core_size("2,5 mm²"), Some((None, Some(2.5))));
+    assert_eq!(core_size("ÖLFLEX CLASSIC 110 CY"), None);
+
+    let shielded = |a: &str| cable_attrs(a, "").shielded.map(|k| k.value);
+    assert_eq!(shielded("J-Y(ST)Y 2x2x0,8"), Some(true));
+    assert_eq!(shielded("LiYCY 4x0,75"), Some(true));
+    assert_eq!(shielded("ÖLFLEX CLASSIC 110 CY 4G0,75"), Some(true));
+    assert_eq!(shielded("NYM-J 5x2,5"), Some(false));
+    assert_eq!(shielded(""), None, "nothing stored, nothing known");
+
+    let a = cable_attrs("NYM-J", "5x1,5");
+    assert_eq!(a.article.as_ref().map(|k| (k.value.as_str(), k.origin)), Some(("NYM-J", Origin::Stored)));
+    assert_eq!(a.cores, Some(Known::estimated(5)), "from the text when the article has no size");
+    assert_eq!(a.cross_section_mm2, Some(Known::estimated(1.5)));
+    assert_eq!(cable_attrs("", "2,5").cross_section_mm2, Some(Known::estimated(2.5)), "a bare number at the cable is its cross-section");
+}
+
+#[test]
+fn cables_carry_attributes_and_cores_a_colour_with_origin() {
+    let (mut s, _p) = open();
+    let devices = s.devices();
+    let cables: Vec<_> = devices.placements().iter().filter(|p| p.class == Class::Cable && p.role == Role::Main).collect();
+    assert!(!cables.is_empty(), "the sample has cables");
+    // the sample stores neither article nor text at its cables: everything stays empty instead of guessed
+    assert!(cables.iter().all(|p| p.cable == Some(CableAttrs::default())), "{:?}", cables.iter().map(|p| &p.cable).collect::<Vec<_>>());
+    assert!(devices.placements().iter().filter(|p| p.class != Class::Cable || p.role != Role::Main).all(|p| p.cable.is_none()));
+
+    let cores = s.cable_cores(&HashMap::new()).unwrap();
+    assert!(!cores.is_empty());
+    assert!(cores.iter().all(|c| c.core_color.is_none_or(|k| k.origin == Origin::Estimated)), "without a hand entry a colour is estimated");
+    let key = cores[0].key();
+    let by_hand = s.cable_cores(&HashMap::from([(key.clone(), "orange".to_string())])).unwrap();
+    let c = by_hand.iter().find(|c| c.key() == key).unwrap();
+    assert_eq!((c.color.as_str(), c.core_color), ("orange", Some(Known::set(CoreColor::Orange))));
 }
 
 #[test]
