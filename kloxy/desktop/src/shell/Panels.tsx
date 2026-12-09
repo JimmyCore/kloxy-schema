@@ -1,13 +1,13 @@
-// Inhalte der Reiter (Blätter, Geräte, Eigenschaften, KI, Prüfen …) und die Statusleiste. Wo ein Reiter steht, bestimmt
-// das Dock-Layout (dock/): links, rechts, unten oder in einem gelösten Fenster.
-// Was der Kern noch nicht liefert, sagt der leere Zustand in einem Satz, mit dem Zeitpunkt.
+// Contents of the tabs (sheets, devices, properties, AI, checks …) and the status bar. Where a tab sits is decided by the
+// dock layout (dock/): left, right, bottom or in a detached window. What the core does not deliver yet is said by the
+// empty state in one sentence. The row, sort and numbering logic is in `panelsLogic.ts`.
 
 import { CaretRight, DownloadSimple, Info, Warning, WarningOctagon } from "@phosphor-icons/react";
 import { save } from "@tauri-apps/plugin-dialog";
 import { useEffect, useMemo, useState } from "react";
 import { applyPages } from "../commands/open";
 import { execKernel } from "../commands/registry";
-import { core, type IoRow, type NavInfo, type Problem } from "../ipc";
+import { core, type Problem } from "../ipc";
 import { settingsIpc, type FolderNode, type FolderTree } from "../settings/ipc";
 import { structure, type SheetChoice } from "../plant/ipc_structure";
 import { store, useUi, view } from "../state";
@@ -26,6 +26,7 @@ import { needsYou } from "../ai/TaskList";
 import { openPanel } from "./panels/index";
 import { openPageProps, RecentList, savePageTemplate } from "../plant/StructurePanels";
 import { openSheetTab, openWindowAtCursor } from "./sheetTabs";
+import { autoScroll, controllerCounts, countsLabel, dragSlot, dropLine, dropNumber, groupByPlant, ioRows, kindCounts, menuPosition, navKey, navRows, navTarget, nextSort, openCount, pagesLabel, parseCollapsed, startsChain, type Sort, type SortKey } from "./panelsLogic";
 
 function Empty({ text }: { text: string }) {
   return <div className="sg-muted" style={{ padding: "12px", lineHeight: "18px" }}>{text}</div>;
@@ -35,14 +36,13 @@ function jump(page: number) {
   if (page > 0) view.sheet?.scrollToPage(page);
 }
 
-/** Gerätezeilen des Projekts. `mode` "elektro" = Zu platzieren (offene zuerst), "prinzip" = Aggregate mit Blättern des Prinzipschemas. */
+/** Device rows of the project. `mode` "elektro" = to place (open ones first), "prinzip" = aggregates with principle sheets. */
 function NavList({ mode }: { mode: "elektro" | "prinzip" }) {
   const nav = useUi((s) => s.nav);
   const devices = useUi((s) => s.fieldDevices);
   const tool = useUi((s) => s.tool);
-  const rows = mode === "elektro" ? [...nav].sort((a, b) => Number(b.state === "offen") - Number(a.state === "offen")) : nav.filter((r) => r.principle_pages.length > 0 || r.suggest);
-  const open = nav.filter((r) => r.state === "offen").length;
-  const target = (r: NavInfo) => (mode === "elektro" ? r.electrical_pages[0] ?? r.principle_pages[0] : r.principle_pages[0] ?? r.electrical_pages[0]) ?? 0;
+  const rows = navRows(nav, mode);
+  const open = openCount(nav);
   return (
     <>
       {rows.length === 0 ? (
@@ -51,14 +51,14 @@ function NavList({ mode }: { mode: "elektro" | "prinzip" }) {
         <>
           <div className="sg-group"><span>{mode === "elektro" ? "Geräte" : "Aggregate"}</span><span>{mode === "elektro" ? `${open} offen` : rows.length}</span></div>
           {rows.map((r) => {
-            // offen im Prinzipschema: Klick startet die Kette (Klemmen, Kabel, Gerät auf dem Elektroblatt klicken)
-            const chain = mode === "elektro" && r.state === "offen" && r.principle_pages.length > 0 && !!r.aks;
+            // open in the principle schematic: a click starts the chain (click terminals, cable, device on the electrical sheet)
+            const chain = startsChain(r, mode);
             return (
-            <div key={r.key} role="button" className="sg-row" title={chain ? `${r.key}: im Stromlaufplan zeichnen, dann auf dem Elektroblatt klicken` : `${r.key}, ${STATE_LABEL[r.state]}`} onClick={() => (chain ? void execKernel("pr.chain", `aks=${r.aks}`) : jump(target(r)))}>
+            <div key={r.key} role="button" className="sg-row" title={chain ? `${r.key}: im Stromlaufplan zeichnen, dann auf dem Elektroblatt klicken` : `${r.key}, ${STATE_LABEL[r.state]}`} onClick={() => (chain ? void execKernel("pr.chain", `aks=${r.aks}`) : jump(navTarget(r, mode)))}>
               <StateIcon state={r.state} />
-              <span className="key">{r.aks || r.suggest || "–"}</span>
+              <span className="key">{navKey(r)}</span>
               <span className="label">{r.title}</span>
-              <span className="end">{(mode === "elektro" ? r.electrical_pages : r.principle_pages).map((p) => `B${p}`).join(" ")}</span>
+              <span className="end">{pagesLabel(mode === "elektro" ? r.electrical_pages : r.principle_pages)}</span>
             </div>
             );
           })}
@@ -80,22 +80,11 @@ function NavList({ mode }: { mode: "elektro" | "prinzip" }) {
   );
 }
 
-/** Steuergerät eines Kanals: der Teil vor dem Doppelpunkt ("-A1:DI3" → "-A1"). */
-const controllerOf = (r: IoRow) => r.controller.split(":")[0] || "ohne Steuergerät";
-
-/** Steuergeräte mit Belegung: Kanäle je Art. Klick filtert die E/A-Tabelle. */
+/** Controllers with their channels per kind. A click filters the I/O table. */
 function ControllerList() {
   const io = useUi((s) => s.io);
   const cur = useUi((s) => s.ioController);
-  const list = useMemo(() => {
-    const m = new Map<string, Record<string, number>>();
-    for (const r of io) {
-      const c = m.get(controllerOf(r)) ?? { DI: 0, DO: 0, AI: 0, AO: 0 };
-      c[r.channel]++;
-      m.set(controllerOf(r), c);
-    }
-    return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0], "de", { numeric: true }));
-  }, [io]);
+  const list = useMemo(() => controllerCounts(io), [io]);
   if (list.length === 0) return <Empty text="Keine Steuergeräte" />;
   return (
     <>
@@ -103,21 +92,17 @@ function ControllerList() {
       {list.map(([name, c]) => (
         <div key={name} role="button" className={`sg-row${cur === name ? " is-selected is-focus" : ""}`} onClick={() => store.set({ ioController: cur === name ? "" : name })} title={`${name}: Tabelle filtern`}>
           <span className="label sg-mono">{name}</span>
-          <span className="end">{(["DI", "DO", "AI", "AO"] as const).filter((k) => c[k]).map((k) => `${c[k]} ${k}`).join(", ")}</span>
+          <span className="end">{countsLabel(c)}</span>
         </div>
       ))}
     </>
   );
 }
 
-/** Geräte nach AKS (Navigator): je Anlage die Geräte und Aggregate mit Zustand und Blättern. */
+/** Devices by AKS (navigator): per plant the devices and aggregates with state and sheets. */
 function AksList() {
   const nav = useUi((s) => s.nav);
-  const groups = useMemo(() => {
-    const m = new Map<string, NavInfo[]>();
-    for (const r of nav) m.set(r.anlage || "", [...(m.get(r.anlage || "") ?? []), r]);
-    return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0], "de", { numeric: true }));
-  }, [nav]);
+  const groups = useMemo(() => groupByPlant(nav), [nav]);
   if (nav.length === 0) return <Empty text="Keine Geräte mit AKS" />;
   return (
     <>
@@ -127,9 +112,9 @@ function AksList() {
           {rows.map((r) => (
             <div key={r.key} role="button" className="sg-row" title={`${r.key}, ${STATE_LABEL[r.state]}`} onClick={() => jump(r.electrical_pages[0] ?? r.principle_pages[0] ?? 0)}>
               <StateIcon state={r.state} />
-              <span className="key">{r.aks || r.suggest || "–"}</span>
+              <span className="key">{navKey(r)}</span>
               <span className="label">{r.title}</span>
-              <span className="end">{[...r.principle_pages, ...r.electrical_pages].map((p) => `B${p}`).join(" ")}</span>
+              <span className="end">{pagesLabel([...r.principle_pages, ...r.electrical_pages])}</span>
             </div>
           ))}
         </div>
@@ -146,7 +131,7 @@ const DEV_VIEWS: { id: DevView; label: string; tip: string }[] = [
 ];
 let lastDevView: DevView = "kennzeichen";
 
-/** Reiter „Geräte“: Gerätebaum, AKS-Navigator und Objektliste des Blatts. */
+/** The "Geräte" tab: device tree, AKS navigator and object list of the sheet. */
 function DevicesTab() {
   const [v, setV] = useState<DevView>(lastDevView);
   const pick = (x: DevView) => {
@@ -175,7 +160,7 @@ const KIND_CHOICES: { id: SheetChoice; label: string }[] = [
   { id: "prinzip", label: "Blattart: Prinzip" },
 ];
 
-/** Kleines Menü zu einer Zeile der Blattliste (Rechtsklick): in neuem Tab öffnen, Eigenschaften, Blattart, Verschieben, Vorlage, Entfernen. */
+/** Small menu for a row of the sheet list (right click): open in a new tab, properties, sheet kind, move, template, remove. */
 function PageMenu({ at, onClose }: { at: { x: number; y: number; num: number }; onClose: () => void }) {
   const [kind, setKind] = useState<SheetChoice | null>(null);
   useEffect(() => {
@@ -199,8 +184,7 @@ function PageMenu({ at, onClose }: { at: { x: number; y: number; num: number }; 
       .sheetKindSet(at.num, k)
       .then((o) => applyPages(o.info, 0, o.message))
       .catch((e) => store.set({ message: String(e) }));
-  const left = Math.max(4, Math.min(at.x, window.innerWidth - 244));
-  const top = Math.max(4, Math.min(at.y, window.innerHeight - 280));
+  const { left, top } = menuPosition(at.x, at.y, { w: window.innerWidth, h: window.innerHeight });
   return (
     <div style={{ position: "fixed", inset: 0, zIndex: 40 }} onMouseDown={onClose} onContextMenu={(e) => { e.preventDefault(); onClose(); }}>
       <div className="sg-menu" role="menu" aria-label={`Blatt ${at.num}`} style={{ position: "fixed", left, top, width: 236 }} onMouseDown={(e) => e.stopPropagation()}>
@@ -217,11 +201,11 @@ function PageMenu({ at, onClose }: { at: { x: number; y: number; num: number }; 
   );
 }
 
-// ---------------------------------------------------------------- Blattliste: in Blattreihenfolge oder nach Ordnern
+// ---------------------------------------------------------------- Sheet list: in sheet order or by folders
 
 type MenuAt = { x: number; y: number; num: number };
 
-/** Eine Zeile der Blattliste. `depth` rückt Blätter in Ordnern ein (wie `.sg-tree`). */
+/** A row of the sheet list. `depth` indents sheets in folders (like `.sg-tree`). */
 function PageRow({ num, title, depth = 0, missing, onMenu, drag }: { num: number; title: string; depth?: number; missing?: boolean; onMenu: (m: MenuAt) => void; drag?: { idx: number; line: "top" | "bottom" | ""; moving: boolean; down: (e: React.PointerEvent) => void } }) {
   const cur = useUi((s) => s.page === num);
   const line = drag?.line === "top" ? "inset 0 2px 0 var(--ink)" : drag?.line === "bottom" ? "inset 0 -2px 0 var(--ink)" : undefined;
@@ -245,10 +229,10 @@ function PageRow({ num, title, depth = 0, missing, onMenu, drag }: { num: number
   );
 }
 
-/** Nach dem Ziehen löst der Browser noch einen Klick aus: der springt nicht zum Blatt. */
+/** After a drag the browser still fires a click: that one must not jump to the sheet. */
 let dragged = false;
 
-/** Nächster Vorfahr mit eigener Bildlaufleiste (der Reiterinhalt). */
+/** Nearest ancestor with its own scroll bar (the tab content). */
 function scrollParent(el: HTMLElement | null): HTMLElement | null {
   for (let p = el?.parentElement; p; p = p.parentElement) {
     const o = getComputedStyle(p).overflowY;
@@ -257,23 +241,7 @@ function scrollParent(el: HTMLElement | null): HTMLElement | null {
   return null;
 }
 
-/**
- * Neue Nummer für ein Blatt, das an die Stelle `slot` der Liste `nums` gezogen wurde: die erste freie Nummer nach dem
- * Blatt davor. `null` = gleiche Stelle; Text = keine Nummer frei.
- */
-export function dropNumber(nums: number[], num: number, slot: number): number | null | string {
-  const at = nums.indexOf(num);
-  if (slot === at || slot === at + 1) return null;
-  const before = nums.slice(0, slot).filter((n) => n !== num);
-  const prev = before[before.length - 1];
-  const next = nums.filter((n) => n !== num)[before.length];
-  const lo = (prev ?? 0) + 1;
-  const hi = next === undefined ? Infinity : next - 1;
-  if (lo > hi) return prev === undefined ? `Vor Blatt ${next} ist keine Nummer frei.` : `Zwischen Blatt ${prev} und ${next} ist keine Nummer frei.`;
-  return lo;
-}
-
-/** Alle Blätter nach Nummer. Ziehen ordnet um: das Blatt bekommt die erste freie Nummer an der neuen Stelle. */
+/** All sheets by number. Dragging reorders: the sheet gets the first free number at the new place. */
 function ListPages({ onMenu }: { onMenu: (m: MenuAt) => void }) {
   const pages = useUi((s) => s.pages);
   const [drag, setDrag] = useState<{ num: number; slot: number } | null>(null);
@@ -300,14 +268,13 @@ function ListPages({ onMenu }: { onMenu: (m: MenuAt) => void }) {
       document.body.style.cursor = "grabbing";
       if (sc) {
         const r = sc.getBoundingClientRect();
-        if (ev.clientY < r.top + 24) sc.scrollTop -= 16;
-        else if (ev.clientY > r.bottom - 24) sc.scrollTop += 16;
+        sc.scrollTop += autoScroll(ev.clientY, r.top, r.bottom);
       }
       const el = (document.elementFromPoint(ev.clientX, ev.clientY) as HTMLElement | null)?.closest<HTMLElement>("[data-page-idx]");
       if (!el) return;
       const i = Number(el.dataset.pageIdx);
       const r = el.getBoundingClientRect();
-      slot = ev.clientY < r.top + r.height / 2 ? i : i + 1;
+      slot = dragSlot(i, ev.clientY, r.top, r.height);
       setDrag({ num, slot });
     };
     const up = () => {
@@ -335,7 +302,7 @@ function ListPages({ onMenu }: { onMenu: (m: MenuAt) => void }) {
           drag={{
             idx: i,
             moving: drag?.num === p.num,
-            line: drag && drag.slot === i ? "top" : drag && drag.slot === i + 1 && i === last ? "bottom" : "",
+            line: dropLine(drag, i, last),
             down: (e) => down(e, p.num),
           }}
         />
@@ -358,22 +325,16 @@ const lsSet = (k: string, v: string) => {
   try {
     window.localStorage.setItem(k, v);
   } catch {
-    /* ohne Speicher bleibt die Ansicht nur für diese Sitzung */
+    /* without storage the view lasts for this session only */
   }
 };
-/** Gemerkt über Sitzungen: Ansicht und zugeklappte Ordner (Kennung des Ordners). */
+/** Remembered across sessions: the view and the collapsed folders (folder id). */
 let pagesView: PagesView = lsGet(VIEW_KEY) === "ordner" ? "ordner" : "liste";
-const collapsed = new Set<number>((() => {
-  try {
-    return (JSON.parse(lsGet(COLLAPSED_KEY) ?? "[]") as unknown[]).filter((x): x is number => typeof x === "number");
-  } catch {
-    return [];
-  }
-})());
+const collapsed = new Set<number>(parseCollapsed(lsGet(COLLAPSED_KEY)));
 
-/** Zuletzt gelesener Ordnerbaum: die Ordner-Ansicht flackert beim Wechsel des Reiters nicht leer. */
+/** Last folder tree read: the folder view does not flash empty when the tab switches. */
 let lastTree: FolderTree | null = null;
-/** Blattnummern, zu denen `lastTree` gehört: ein anderes Projekt zeigt nicht kurz den Baum des alten */
+/** Sheet numbers `lastTree` belongs to: another project does not briefly show the old one's tree */
 let lastTreeSig = "";
 
 function FolderRows({ nodes, depth, onMenu, toggle }: { nodes: FolderNode[]; depth: number; onMenu: (m: MenuAt) => void; toggle: (id: number) => void }) {
@@ -408,7 +369,7 @@ function FolderRows({ nodes, depth, onMenu, toggle }: { nodes: FolderNode[]; dep
   );
 }
 
-/** Reiter „Blätter“: alle Blätter nach Nummer, in Projekten wahlweise nach eigenen Ordnern (Sidecar ordner.json, Befehl `proj.folders`). */
+/** The "Blätter" tab: all sheets by number, in projects optionally by own folders (sidecar ordner.json, command `proj.folders`). */
 function PageList({ onMenu }: { onMenu: (m: MenuAt) => void }) {
   const pages = useUi((s) => s.pages);
   const panel = useUi((s) => s.panel);
@@ -416,7 +377,7 @@ function PageList({ onMenu }: { onMenu: (m: MenuAt) => void }) {
   const [tree, setTree] = useState<FolderTree | null>(lastTreeSig === sig ? lastTree : null);
   const [mode, setMode] = useState<PagesView>(pagesView);
   const [, bump] = useState(0);
-  // neu lesen, wenn sich die Blätter ändern oder ein Fenster (Ordner pflegen, Anlage …) geschlossen wird
+  // read again when the sheets change or a window (maintain folders, plant …) closes
   useEffect(() => {
     if (pages.length === 0 || panel) return;
     let alive = true;
@@ -440,7 +401,7 @@ function PageList({ onMenu }: { onMenu: (m: MenuAt) => void }) {
     lsSet(VIEW_KEY, m);
     setMode(m);
   };
-  // Ordner gibt es nur in Projekten (.ewf); ein einzelnes Blatt hat die Nummer 0
+  // folders exist only in projects (.ewf); a single sheet has the number 0
   if (pages.length === 1 && pages[0].num === 0) return <ListPages onMenu={onMenu} />;
   const hasFolders = !!tree && tree.roots.length > 0;
   return (
@@ -470,7 +431,7 @@ function PageList({ onMenu }: { onMenu: (m: MenuAt) => void }) {
   );
 }
 
-/** Reiter „Blätter“ mit seinem Zeilenmenü (Rechtsklick auf ein Blatt). */
+/** The "Blätter" tab with its row menu (right click on a sheet). */
 function PagesTab() {
   const pages = useUi((s) => s.pages.length);
   const [menu, setMenu] = useState<MenuAt | null>(null);
@@ -489,7 +450,7 @@ function PagesTab() {
   );
 }
 
-/** Reiter „Projekt“: Baum über Blätter, Anlagen und Geräte, mit dem Blattmenü (Rechtsklick auf ein Blatt). */
+/** The "Projekt" tab: tree of sheets, plants and devices, with the sheet menu (right click on a sheet). */
 function ProjectTab() {
   const pages = useUi((s) => s.pages.length);
   const [menu, setMenu] = useState<MenuAt | null>(null);
@@ -516,7 +477,7 @@ function DevicesOrEmpty() {
 
 const SEV_LABEL: Record<Problem["severity"], string> = { fehler: "Fehler", warnung: "Warnung", hinweis: "Hinweis" };
 
-/** Befunde mit Form: Achteck = Fehler, Dreieck = Warnung, i = Hinweis. Klick springt zum Ort und wählt die Objekte. */
+/** Findings with a shape: octagon = error, triangle = warning, i = hint. A click jumps to the place and selects the objects. */
 function ProblemList() {
   const problems = useUi((s) => s.problems);
   const ready = useUi((s) => s.pages.length > 0);
@@ -550,7 +511,6 @@ function ProblemList() {
   );
 }
 
-type SortKey = keyof IoRow;
 const IO_COLS: { key: SortKey; label: string; w?: number; mono?: boolean }[] = [
   { key: "controller", label: "Kanal", w: 100, mono: true },
   { key: "channel", label: "Art", w: 44 },
@@ -564,20 +524,13 @@ const IO_COLS: { key: SortKey; label: string; w?: number; mono?: boolean }[] = [
   { key: "page", label: "Blatt", w: 52 },
 ];
 
-/** E/A-Tabelle: sortierbar (Kopf anklicken), filterbar (Text, Steuergerät aus der Liste links), Klick springt ins Blatt. */
+/** I/O table: sortable (click the head), filterable (text, controller from the list on the left), a click jumps to the sheet. */
 function IoTable() {
   const io = useUi((s) => s.io);
   const ctrl = useUi((s) => s.ioController);
   const [q, setQ] = useState("");
-  const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "controller", dir: 1 });
-  const rows = useMemo(() => {
-    const needle = q.trim().toLowerCase();
-    const list = io.filter((r) => (!ctrl || controllerOf(r) === ctrl) && (!needle || Object.values(r).some((v) => String(v).toLowerCase().includes(needle))));
-    return list.sort((a, b) => {
-      const x = a[sort.key], y = b[sort.key];
-      return (typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y), "de", { numeric: true })) * sort.dir;
-    });
-  }, [io, ctrl, q, sort]);
+  const [sort, setSort] = useState<Sort>({ key: "controller", dir: 1 });
+  const rows = useMemo(() => ioRows(io, ctrl, q, sort), [io, ctrl, q, sort]);
   const doExport = async () => {
     try {
       const path = await save({ title: "E/A-Liste speichern", defaultPath: "E-A-Liste.csv", filters: [{ name: "CSV (Excel)", extensions: ["csv"] }] });
@@ -589,7 +542,7 @@ function IoTable() {
     }
   };
   if (io.length === 0) return <Empty text="Keine Datenpunkte" />;
-  const counts = (["DI", "DO", "AI", "AO"] as const).map((k) => `${rows.filter((r) => r.channel === k).length} ${k}`).join(", ");
+  const counts = kindCounts(rows);
   return (
     <>
       <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "4px 12px", position: "sticky", top: 0, background: "var(--surface-1)", zIndex: 1 }}>
@@ -602,7 +555,7 @@ function IoTable() {
         <thead>
           <tr>
             {IO_COLS.map((c) => (
-              <th key={c.key} style={{ width: c.w, cursor: "pointer" }} className={sort.key === c.key ? "is-sorted" : ""} onClick={() => setSort({ key: c.key, dir: sort.key === c.key ? (-sort.dir as 1 | -1) : 1 })}>{c.label}</th>
+              <th key={c.key} style={{ width: c.w, cursor: "pointer" }} className={sort.key === c.key ? "is-sorted" : ""} onClick={() => setSort(nextSort(sort, c.key))}>{c.label}</th>
             ))}
           </tr>
         </thead>
@@ -621,8 +574,8 @@ function IoTable() {
 }
 
 /**
- * Inhalt eines Reiters (Kennungen in `dock/model.ts`). Der Reiter kann links, rechts, unten oder in einem gelösten Fenster
- * stehen; der Inhalt ist überall derselbe.
+ * Content of a tab (ids in `dock/model.ts`). The tab can sit left, right, bottom or in a detached window; the content is
+ * the same everywhere.
  */
 export function TabBody({ id }: { id: string }) {
   switch (id) {
@@ -690,7 +643,7 @@ function WaitingCount() {
   return n > 0 ? <span className="count" title="Aufträge, die dich brauchen">{n}</span> : null;
 }
 
-/** Zahl hinter der Beschriftung eines Reiters (Blätter, Befunde, wartende Aufträge). */
+/** Number behind the label of a tab (sheets, findings, waiting tasks). */
 export function TabCount({ id }: { id: string }) {
   if (id === "blaetter") return <PagesCount />;
   if (id === "pruefen") return <ProblemsCount />;
@@ -699,5 +652,5 @@ export function TabCount({ id }: { id: string }) {
   return null;
 }
 
-// Statusleiste: eigene Datei (Hover-Karten, Einstellungen je Feld)
+// Status bar: its own file (hover cards, settings per field)
 export { StatusBar } from "./StatusBar";
