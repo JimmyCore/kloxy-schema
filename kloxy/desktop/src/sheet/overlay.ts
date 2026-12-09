@@ -4,18 +4,15 @@
 import type { Place } from "./agentPointer";
 import type { SheetController } from "./controller";
 import type { PlacePlan } from "../ipc";
-import type { Item, PathItem } from "./decode";
+import type { Item } from "./decode";
 import { drawAcquired, drawAreaBox, drawColumns, drawGrid, drawHoverMarks, drawLineMarks, drawLocalGrid, drawLocks, drawPins, drawRevMarks, drawSim, glowOff, glowOn, makePaint, type Paint } from "./overlayLayers";
 import { approach, reducedMotion } from "./motion";
 import { drawItems, type Cam } from "./render";
 import type { SnapKind } from "./snapKind";
+import { calmTarget, cornerArm, crispPx, crosshairArm, deltaOf, dragLines, fadeAlpha, flashDone, flashProgress, hoverWithoutSelection, OFF_SHEET, POINTER_LIVE_MS, READOUT_MIN_ALPHA, readoutBoxHeight, readoutBoxWidth, readoutOrigin, snapReadoutLines, trackEnd, trackLength, type ReadoutLine, deltaText } from "./overlayLogic";
 import { pushCapped } from "./types";
 
-/** Zeigergeschwindigkeit (px/ms), unter der der Zeiger als ruhig gilt und die Beschriftungen einblenden */
-const CALM_V = 0.45;
 const MONO = '11px "Cascadia Mono", Consolas, monospace';
-/** Beschriftung am Zeiger, wenn die Vorschau über die Seite reicht (das Blatt ist die Seite, daneben gibt es keinen Platz) */
-const OFF_SHEET = "ausserhalb des Blatts";
 
 /** Verbindungsvorschläge (gestrichelt, grün) mit Punkt am Ziel; `links` in Blatteinheiten. */
 /**
@@ -157,10 +154,10 @@ function snapGlyph(ctx: CanvasRenderingContext2D, kind: SnapKind, x: number, y: 
 function drawCrosshair(c: SheetController, ctx: CanvasRenderingContext2D, x: number, y: number) {
   const gap = 7;
   // auf ganze Gerätepixel: dünn und scharf
-  const px = Math.round(x * c.dpr) / c.dpr + 0.5 / c.dpr;
-  const py = Math.round(y * c.dpr) / c.dpr + 0.5 / c.dpr;
+  const px = crispPx(x, c.dpr);
+  const py = crispPx(y, c.dpr);
   const full = c.crosshair === "ganz";
-  const arm = full ? Math.max(c.vw, c.vh) : 12 + gap;
+  const arm = crosshairArm(full, c.vw, c.vh, gap);
   ctx.setTransform(c.dpr, 0, 0, c.dpr, 0, 0);
   ctx.strokeStyle = c.theme.label;
   ctx.globalAlpha = full ? 0.5 : 0.9;
@@ -178,34 +175,21 @@ function drawCrosshair(c: SheetController, ctx: CanvasRenderingContext2D, x: num
   ctx.globalAlpha = 1;
 }
 
-const num1 = (v: number) => (Math.round(v * 10) / 10).toFixed(1).replace(".", ",").replace("-", "\u2212");
-
-/** Versatz der laufenden Handlung in Blatteinheiten (Leitung: Anfang bis Zeiger; Verschieben: Zug). */
-function deltaOf(c: SheetController): [number, number] | null {
-  if (c.drag && c.dragPage >= 0) return c.drag.d;
-  if (c.preview.length && c.tool !== "feeder" && c.tool !== "kit") {
-    const a = c.preview[0];
-    const b = c.preview[c.preview.length - 1];
-    return [b[2] - a[0], b[3] - a[1]];
-  }
-  return null;
-}
+/** Offset of the running action in sheet units (wire: start to pointer; move: the drag). */
+const offsetOf = (c: SheetController) => deltaOf(c.drag && c.dragPage >= 0 ? c.drag.d : null, c.preview, c.tool);
 
 /** Beschriftung am Zeiger: Art des Fangpunkts, Hinweis des Kerns, Versatz. Klein, ohne Rahmen, blendet bei schneller Bewegung aus. */
-function drawReadout(c: SheetController, ctx: CanvasRenderingContext2D, x: number, y: number, lines: { t: string; a: number }[]) {
-  const shown = lines.filter((l) => l.a > 0.02);
+function drawReadout(c: SheetController, ctx: CanvasRenderingContext2D, x: number, y: number, lines: ReadoutLine[]) {
+  const shown = lines.filter((l) => l.a > READOUT_MIN_ALPHA);
   if (!shown.length) return;
   ctx.font = MONO;
   ctx.textBaseline = "alphabetic";
   let w = 0;
   for (const l of shown) w = Math.max(w, ctx.measureText(l.t).width);
-  // Breite in Stufen, damit der Kasten beim Tippen und Ziehen nicht zittert
-  w = Math.ceil((w + 12) / 12) * 12;
-  const h = shown.length * 15 + 6;
-  let bx = x + 14;
-  let by = y + 14;
-  if (bx + w > c.vw - 4) bx = x - 14 - w;
-  if (by + h > c.vh - 4) by = y - 14 - h;
+  w = readoutBoxWidth(w);
+  const h = readoutBoxHeight(shown.length);
+  const bx = readoutOrigin(x, w, c.vw);
+  const by = readoutOrigin(y, h, c.vh);
   const top = Math.max(...shown.map((l) => l.a));
   ctx.globalAlpha = 0.92 * top;
   ctx.fillStyle = c.theme.hintBg;
@@ -245,7 +229,7 @@ function drawGrips(c: SheetController, paint: ReturnType<typeof makePaint>) {
     for (let k = 0; k + 3 < corners.length; k += 4) {
       const [x0, x1] = [X(corners[k][0][0]) - 4, X(corners[k + 1][0][0]) + 4];
       const [y0, y1] = [Y(corners[k][0][1]) + 4, Y(corners[k + 2][0][1]) - 4];
-      const a = Math.max(5, Math.min(10, (x1 - x0) / 4, (y0 - y1) / 4));
+      const a = cornerArm(x0, x1, y0, y1);
       for (const [x, y, dx, dy] of [[x0, y0, 1, -1], [x1, y0, -1, -1], [x1, y1, -1, 1], [x0, y1, 1, 1]]) {
         ctx.moveTo(x + dx * a, y);
         ctx.lineTo(x, y);
@@ -312,16 +296,7 @@ export function drawOverlay(c: SheetController) {
     const dr = c.drag;
     paint(c.dragPage, (items, cam) => {
       if (!dr.wire) drawItems(c.octx, items, cam, { only: c.selection, tint: selTint, offset: dr.d });
-      const styleOf = (obj: number) => items.find((i): i is PathItem => i.k === 0 && i.obj === obj && !!i.stroke);
-      const segs: { seg: [number, number, number, number]; obj: number }[] = [
-        ...dr.change.map(([obj, seg]) => ({ seg, obj })),
-        ...dr.add.map(([seg, obj]) => ({ seg, obj })),
-      ];
-      const lines: Item[] = segs.map(({ seg, obj }) => {
-        const st = styleOf(obj)?.stroke ?? { width: 1, color: "rgb(0,0,0)", dash: [] };
-        return { k: 0, obj: -2, closed: false, pts: new Float32Array(seg), stroke: st, fill: null };
-      });
-      drawItems(ctx, lines, cam, { tint: selTint });
+      drawItems(ctx, dragLines(items, dr), cam, { tint: selTint });
       ctx.setTransform(c.dpr, 0, 0, c.dpr, 0, 0);
       ctx.fillStyle = selTint;
       for (const [, p] of dr.dots) {
@@ -340,7 +315,7 @@ export function drawOverlay(c: SheetController) {
     c.hoverFade.clear();
     if (c.selection.size && c.selPage >= 0) paint(c.selPage, (items, cam) => drawSelected(c, items, cam, c.selection));
     if (c.hover.size && c.hoverPage >= 0) {
-      const only = c.hoverPage === c.selPage && c.selection.size ? new Set([...c.hover].filter((k) => !c.selection.has(k))) : c.hover;
+      const only = hoverWithoutSelection(c.hover, c.selection, c.hoverPage === c.selPage);
       if (only.size) paint(c.hoverPage, (items, cam) => drawItems(ctx, items, cam, { only, tint: c.theme.hover }));
     }
     // Enden der Leitung und Anschlüsse des Geräts unter dem Zeiger
@@ -454,9 +429,9 @@ export function drawOverlay(c: SheetController) {
       for (const t of c.tracks) {
         // Spur von der Quelle über den Zeiger hinaus verlängern
         const [x0, y0, x1, y1] = t;
-        const L = Math.hypot(x1 - x0, y1 - y0) || 1;
-        const ex = x1 + ((x1 - x0) / L) * 40;
-        const ey = y1 + ((y1 - y0) / L) * 40;
+        const L = trackLength(x0, y0, x1, y1);
+        const ex = trackEnd(x0, x1, L, 40);
+        const ey = trackEnd(y0, y1, L, 40);
         ctx.moveTo(cam.ox + x0 * cam.zoom, cam.oy + (cam.paperH - y0) * cam.zoom);
         ctx.lineTo(cam.ox + ex * cam.zoom, cam.oy + (cam.paperH - ey) * cam.zoom);
       }
@@ -498,12 +473,11 @@ export function drawOverlay(c: SheetController) {
   drawLocalGrid(c, paint);
   drawAcquired(c, paint);
   // Zeiger ruhig oder schnell: Beschriftungen blenden bei schneller Bewegung aus und in Ruhe wieder ein
-  const speed = t - c.ptrT < 90 ? c.ptrSpeed : 0;
-  const calmTarget = speed < CALM_V ? 1 : 0;
-  c.labelA = instant ? calmTarget : approach(c.labelA, calmTarget, dt, 55);
-  if (Math.abs(c.labelA - calmTarget) > 0.01) fx = true;
-  else c.labelA = calmTarget;
-  if (t - c.ptrT < 140) fx = true;
+  const calmGoal = calmTarget(t, c.ptrT, c.ptrSpeed);
+  c.labelA = instant ? calmGoal : approach(c.labelA, calmGoal, dt, 55);
+  if (Math.abs(c.labelA - calmGoal) > 0.01) fx = true;
+  else c.labelA = calmGoal;
+  if (t - c.ptrT < POINTER_LIVE_MS) fx = true;
   // Fang-Marke und Fadenkreuz: ohne Glättung, genau dort, wo der Kern fängt (Gleiten wirkt als Verzug hinter dem Zeiger)
   const crossOn = c.crosshairShown(t);
   let crossDone = false;
@@ -525,36 +499,22 @@ export function drawOverlay(c: SheetController) {
       glowOn(c, c.theme.snap);
       snapGlyph(ctx, info?.kind ?? "free", x, y);
       glowOff(c);
-      const d = deltaOf(c);
-      const calm = c.labelA;
-      const label = info?.label ?? "";
-      // Leitung: Fangart, Länge und Winkel stehen in einer Zeile (ruhiger als drei); der Versatz Δx/Δy entfällt, Länge und Winkel sagen dasselbe
-      if (c.offSheet) {
-        drawReadout(c, ctx, x, y, [{ t: OFF_SHEET, a: 1 }]);
-      } else if (c.tool === "line" && c.hint) {
-        drawReadout(c, ctx, x, y, [{ t: label ? `${label}, ${c.hint}` : c.hint, a: 0.55 + 0.45 * calm }]);
-      } else {
-        drawReadout(c, ctx, x, y, [
-          { t: label, a: label ? calm : 0 },
-          { t: c.hint, a: c.hint ? 0.55 + 0.45 * calm : 0 },
-          { t: d ? `Δx ${num1(d[0])}  Δy ${num1(d[1])}` : "", a: d ? 0.55 + 0.45 * calm : 0 },
-        ]);
-      }
+      drawReadout(c, ctx, x, y, snapReadoutLines(c.offSheet, c.tool, info?.label ?? "", c.hint, offsetOf(c), c.labelA));
     });
   } else {
     c.snapShown = null;
     // Werkzeug ohne Fangpunkt (oder noch keine Antwort): das Fadenkreuz steht am Zeiger
     if (crossOn && c.ptrPx) drawCrosshair(c, ctx, c.ptrPx.x, c.ptrPx.y);
     // Verschieben im Auswahl-Werkzeug: der Versatz steht neben dem Zeiger
-    const d = c.drag && c.dragPage >= 0 && c.ptrPx ? deltaOf(c) : null;
+    const d = c.drag && c.dragPage >= 0 && c.ptrPx ? offsetOf(c) : null;
     if (d && c.ptrPx && (d[0] !== 0 || d[1] !== 0)) {
       const px = c.ptrPx;
       ctx.setTransform(c.dpr, 0, 0, c.dpr, 0, 0);
-      drawReadout(c, ctx, px.x, px.y, [c.offSheet ? { t: OFF_SHEET, a: 1 } : { t: `Δx ${num1(d[0])}  Δy ${num1(d[1])}`, a: 0.55 + 0.45 * c.labelA }]);
+      drawReadout(c, ctx, px.x, px.y, [c.offSheet ? { t: OFF_SHEET, a: 1 } : { t: deltaText(d), a: fadeAlpha(c.labelA) }]);
     } else if (c.hoverText && c.ptrPx && c.tool === "select" && !c.sim.active && !c.drag && hoverA > 0.02) {
       // Hover: eine Zeile Auskunft zum Objekt unter dem Zeiger (Leitung: Länge; Gerät: Kennzeichen, belegte Anschlüsse)
       ctx.setTransform(c.dpr, 0, 0, c.dpr, 0, 0);
-      drawReadout(c, ctx, c.ptrPx.x, c.ptrPx.y, [{ t: c.hoverText, a: hoverA * (0.55 + 0.45 * c.labelA) }]);
+      drawReadout(c, ctx, c.ptrPx.x, c.ptrPx.y, [{ t: c.hoverText, a: hoverA * fadeAlpha(c.labelA) }]);
     }
   }
   // Zeiger über einem anderen Blatt als dem der letzten Antwort (oder Blatt noch nicht geladen): Fadenkreuz am Zeiger, der Windows-Zeiger ist aus
@@ -565,8 +525,8 @@ export function drawOverlay(c: SheetController) {
     const f = c.flash;
     const now = performance.now();
     if (f.t0 < 0 && c.pages.find((q) => q.info.num === f.page)?.data) f.t0 = now;
-    const e = f.t0 < 0 ? 0 : (now - f.t0) / 1200;
-    if (e >= 1 || (f.t0 < 0 && now - f.born > 5000)) c.flash = null;
+    const e = flashProgress(f.t0, now);
+    if (flashDone(e, f.t0, f.born, now)) c.flash = null;
     else {
       if (f.t0 >= 0)
         paint(f.page, (_items, cam) => {

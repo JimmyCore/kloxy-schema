@@ -6,7 +6,10 @@ import { cloudPath } from "./cloud";
 import type { SheetController } from "./controller";
 import type { Item } from "./decode";
 import { drawItems, type Cam } from "./render";
+import { cloudBump, firstLine, gridStepFor, inFrameSpan, insideEdge, isMajorLine, junctionRadius, lastLine, localDotAlpha, localGridReach, pageVisible, pinRadius, visibleYHigh, visibleYLow } from "./layerLogic";
 import type { Slot } from "./types";
+
+export { GRID_MIN_PX, gridDisplayStep } from "./layerLogic";
 
 export type Paint = (num: number, f: (items: Item[], cam: Cam) => void) => void;
 
@@ -35,25 +38,6 @@ export function glowOff(c: SheetController) {
   }
 }
 
-/** Kleinster Abstand zweier Rasterlinien am Bildschirm (CSS-Pixel). */
-export const GRID_MIN_PX = 8;
-
-/**
- * Abstand des gezeichneten Rasters in Blatteinheiten: der eingestellte Abstand, bei kleinem Zoom das Vielfache (2, 5, 10, 20, 50 …),
- * das mindestens `GRID_MIN_PX` auf den Bildschirm bringt (wie in CAD-Programmen). Der Fang rechnet weiter mit dem eingestellten Abstand.
- */
-export function gridDisplayStep(step: number, zoom: number): number {
-  if (!(step > 0) || !(zoom > 0)) return step > 0 ? step : 10;
-  let m = 1;
-  const ladder = [2, 5, 10];
-  let i = 0;
-  while (step * m * zoom < GRID_MIN_PX && m < 1e6) {
-    m = ladder[i % 3] * 10 ** Math.floor(i / 3);
-    i++;
-  }
-  return step * m;
-}
-
 /**
  * Raster (F7): Punkte, Kreuze oder Linien im Rasterabstand (Einstellung oder Weite des Blatts, vom Nullpunkt des Blatts aus).
  * Jede n-te Linie (Einstellung oder Vorlage) ist Hauptraster und stärker. Liegen die Linien zu eng, wird das Raster gröber
@@ -64,12 +48,12 @@ export function drawGrid(c: SheetController, slots: Slot[]) {
   if (!c.showGrid) return;
   const g = c.theme.grid;
   const every = g.majorOn ? g.every : 0;
-  const isMajor = (k: number) => every > 1 && (((k % every) + every) % every) === 0;
+  const isMajor = (k: number) => isMajorLine(k, every);
   for (const s of slots) {
     const p = c.pages.find((q) => q.info.num === s.num);
     const top = s.top - c.scrollY;
-    if (!p || top > c.vh || top + s.h < 0) continue;
-    const step = gridDisplayStep(c.gridStep > 0 ? c.gridStep : p.data?.grid || 10, c.zoom);
+    if (!p || !pageVisible(top, s.h, c.vh)) continue;
+    const step = gridStepFor(c.gridStep, p.data?.grid, c.zoom);
     // der angezeigte Abstand ist nie enger als GRID_MIN_PX: das Raster verschwindet beim Auszoomen nicht, es wird gröber
     const fine = true;
     const major = every > 1;
@@ -78,10 +62,10 @@ export function drawGrid(c: SheetController, slots: Slot[]) {
     const sx = (x: number) => s.left + x * c.zoom;
     const sy = (y: number) => top + (ph - y) * c.zoom;
     // sichtbarer Bereich des Blatts in Blatteinheiten
-    const yLo = Math.max(0, ph - (c.vh - top) / c.zoom);
-    const yHi = Math.min(ph, ph + top / c.zoom);
-    const kx0 = Math.ceil((0 - zx) / step), kx1 = Math.floor((pw - zx) / step);
-    const ky0 = Math.ceil((yLo - zy) / step), ky1 = Math.floor((yHi - zy) / step);
+    const yLo = visibleYLow(ph, c.vh, top, c.zoom);
+    const yHi = visibleYHigh(ph, top, c.zoom);
+    const kx0 = firstLine(0, zx, step), kx1 = lastLine(pw, zx, step);
+    const ky0 = firstLine(yLo, zy, step), ky1 = lastLine(yHi, zy, step);
     ctx.setTransform(c.dpr, 0, 0, c.dpr, 0, 0);
     if (c.gridStyle === "linien") {
       // erst das feine Raster ohne die Hauptlinien, dann diese in ihrer Farbe (keine doppelte Deckkraft)
@@ -130,8 +114,8 @@ export function drawGrid(c: SheetController, slots: Slot[]) {
       }
     }
     // Nullpunkt: Achsen (Linien) und Marke
-    const ax = zx > 0.5 && zx < pw - 0.5;
-    const ay = zy > 0.5 && zy < ph - 0.5;
+    const ax = insideEdge(zx, pw);
+    const ay = insideEdge(zy, ph);
     if (c.gridStyle === "linien") {
       ctx.strokeStyle = c.theme.axes.color;
       ctx.lineWidth = c.theme.axes.width;
@@ -171,22 +155,22 @@ export function drawLocalGrid(c: SheetController, paint: Paint) {
   const sp = c.snapPt;
   const p = c.pages.find((q) => q.info.num === c.overlayPage);
   if (!p?.data) return;
-  const step = gridDisplayStep(c.gridStep > 0 ? c.gridStep : p.data.grid || 10, c.zoom);
+  const step = gridStepFor(c.gridStep, p.data.grid, c.zoom);
   const [zx, zy] = p.data.zero;
   const ctx = c.octx;
   paint(c.overlayPage, (_items, cam) => {
     ctx.setTransform(c.dpr, 0, 0, c.dpr, 0, 0);
     const kx = Math.round((sp[0] - zx) / step), ky = Math.round((sp[1] - zy) / step);
     const sx = cam.ox + sp[0] * cam.zoom, sy = cam.oy + (cam.paperH - sp[1]) * cam.zoom;
-    const reach = 2.7 * step * cam.zoom;
+    const reach = localGridReach(step, cam.zoom);
     ctx.fillStyle = c.theme.grid.major.dot;
     for (let i = -2; i <= 2; i++) {
       for (let j = -2; j <= 2; j++) {
         const x = cam.ox + (zx + (kx + i) * step) * cam.zoom;
         const y = cam.oy + (cam.paperH - (zy + (ky + j) * step)) * cam.zoom;
-        const a = 1 - Math.hypot(x - sx, y - sy) / reach;
-        if (a <= 0.02) continue;
-        ctx.globalAlpha = a * a;
+        const a = localDotAlpha(Math.hypot(x - sx, y - sy), reach);
+        if (a === 0) continue;
+        ctx.globalAlpha = a;
         ctx.fillRect(Math.round(x) - 1, Math.round(y) - 1, 2, 2);
       }
     }
@@ -231,7 +215,7 @@ export function drawLineMarks(c: SheetController, paint: Paint) {
       switch (m.kind) {
         case "dot":
           ctx.fillStyle = c.theme.preview;
-          ctx.arc(x, y, Math.max(2.6, Math.min(4.5, 1.8 * cam.zoom + 1.4)), 0, Math.PI * 2);
+          ctx.arc(x, y, junctionRadius(cam.zoom), 0, Math.PI * 2);
           ctx.fill();
           break;
         case "start":
@@ -311,7 +295,7 @@ export function drawColumns(c: SheetController, slots: Slot[]) {
     for (const s of slots) {
       const p = c.pages.find((q) => q.info.num === s.num);
       const top = s.top - c.scrollY;
-      if (!p?.data || !p.info.columns || top > c.vh || top + s.h < 0) continue;
+      if (!p?.data || !p.info.columns || !pageVisible(top, s.h, c.vh)) continue;
       const [x0, dx, n] = p.info.columns;
       const [fx, fy, fw, fh] = p.data.frame;
       const ph = p.info.paper[3];
@@ -322,7 +306,7 @@ export function drawColumns(c: SheetController, slots: Slot[]) {
       ctx.beginPath();
       for (let k = 0; k <= n; k++) {
         const x = x0 + k * dx;
-        if (x < fx - 0.5 || x > fx + fw + 0.5) continue;
+        if (!inFrameSpan(x, fx, fw)) continue;
         const sxp = Math.round(s.left + x * c.zoom) + 0.5;
         ctx.moveTo(sxp, top + (ph - (fy + fh)) * c.zoom);
         ctx.lineTo(sxp, top + (ph - fy) * c.zoom);
@@ -338,7 +322,7 @@ export function drawLocks(c: SheetController, slots: Slot[], paint: Paint) {
   const ctx = c.octx;
   for (const s of slots) {
     const p = c.pages.find((q) => q.info.num === s.num);
-    if (!p?.locks.length || s.top - c.scrollY > c.vh || s.top + s.h - c.scrollY < 0) continue;
+    if (!p?.locks.length || !pageVisible(s.top - c.scrollY, s.h, c.vh)) continue;
     paint(s.num, (_items, cam) => {
       ctx.setTransform(c.dpr, 0, 0, c.dpr, 0, 0);
       ctx.strokeStyle = c.theme.label;
@@ -367,10 +351,10 @@ export function drawPins(c: SheetController, slots: Slot[], paint: Paint) {
   if (c.pinsAlways) {
     for (const s of slots) {
       const p = c.pages.find((q) => q.info.num === s.num);
-      if (!p?.pins.length || s.top - c.scrollY > c.vh || s.top + s.h - c.scrollY < 0) continue;
+      if (!p?.pins.length || !pageVisible(s.top - c.scrollY, s.h, c.vh)) continue;
       paint(s.num, (_items, cam) => {
         ctx.setTransform(c.dpr, 0, 0, c.dpr, 0, 0);
-        const r = Math.max(2, Math.min(4, 1.6 * cam.zoom + 1));
+        const r = pinRadius(cam.zoom);
         for (const d of p.pins) {
           const x = cam.ox + d.pt[0] * cam.zoom, y = cam.oy + (cam.paperH - d.pt[1]) * cam.zoom;
           ctx.fillStyle = d.connected ? c.theme.ai : c.theme.accent;
@@ -389,7 +373,7 @@ export function drawSim(c: SheetController, slots: Slot[], paint: Paint) {
   if (c.sim.active) {
     for (const s of slots) {
       const top = s.top - c.scrollY;
-      if (top > c.vh || top + s.h < 0) continue;
+      if (!pageVisible(top, s.h, c.vh)) continue;
       const pg = c.pages.find((q) => q.info.num === s.num);
       const e = pg?.data ? c.sim.entry(s.num, pg.data) : null;
       if (!e) continue;
@@ -450,7 +434,7 @@ export function drawRevMarks(c: SheetController, slots: Slot[], paint: Paint) {
     for (const s of slots) {
       const list = c.revMarks.get(s.num);
       const top = s.top - c.scrollY;
-      if (!list || top > c.vh || top + s.h < 0) continue;
+      if (!list || !pageVisible(top, s.h, c.vh)) continue;
       paint(s.num, (_items, cam) => {
         ctx.setTransform(c.dpr, 0, 0, c.dpr, 0, 0);
         ctx.lineWidth = 1.6;
@@ -461,7 +445,7 @@ export function drawRevMarks(c: SheetController, slots: Slot[], paint: Paint) {
           const y0 = cam.oy + (cam.paperH - (b[3] + m)) * cam.zoom, y1 = cam.oy + (cam.paperH - (b[1] - m)) * cam.zoom;
           ctx.strokeStyle = c.theme.rev[k.kind] ?? c.theme.rev["geändert"] ?? REV_COLORS["geändert"];
           ctx.setLineDash(k.new_box ? [] : [5, 3]);
-          cloudPath(ctx, x0, y0, x1, y1, Math.max(6, Math.min(14, (x1 - x0 + (y1 - y0)) / 12)));
+          cloudPath(ctx, x0, y0, x1, y1, cloudBump(x1 - x0, y1 - y0));
           ctx.stroke();
         }
         ctx.setLineDash([]);
