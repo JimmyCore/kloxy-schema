@@ -152,11 +152,11 @@ impl Document {
     pub fn plants_by_title(&self) -> Vec<(String, String, Vec<i64>)> {
         plants_of(&self.session.as_ref().map(|s| s.page_list()).unwrap_or_default())
     }
+}
 
-    /// Pages of another schematic (number, title) for "Blatt einsetzen".
-    pub fn pages_of(path: &Path) -> Result<Vec<(i64, String)>, String> {
-        Session::open(path).map(|s| s.page_list().into_iter().map(|p| (p.0, p.1)).collect()).map_err(|e| format!("{}: {e}", path.display()))
-    }
+/// Pages of another schematic (number, title) for "Blatt einsetzen".
+pub fn pages_of(path: &Path) -> Result<Vec<(i64, String)>, String> {
+    Session::open(path).map(|s| s.page_list().into_iter().map(|p| (p.0, p.1)).collect()).map_err(|e| format!("{}: {e}", path.display()))
 }
 
 /// New project: header data, logo and settings from the template (an existing `.ewf`), a first page.
