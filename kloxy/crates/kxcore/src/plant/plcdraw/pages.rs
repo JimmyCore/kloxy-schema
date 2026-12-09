@@ -35,7 +35,7 @@ pub fn sheet(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     if !whole && (crate::plant::plcnatdraw::is_native(w) || get(&args, &["typ"]).is_some()) {
         return crate::plant::plcnatdraw::card_sheet(w, arg);
     }
-    if !w.is_open() {
+    if !w.doc.is_open() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
     if let Err(e) = ensure_symbols(w) {
@@ -62,7 +62,7 @@ pub fn sheet(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
             _ => {}
         }
     }
-    let num = get(&args, &["blatt", "nummer"]).and_then(|v| v.trim().parse::<i64>().ok()).unwrap_or_else(|| w.next_page_num());
+    let num = get(&args, &["blatt", "nummer"]).and_then(|v| v.trim().parse::<i64>().ok()).unwrap_or_else(|| w.doc.next_page_num());
     let title = get(&args, &["titel"]).map(str::to_string).unwrap_or_else(|| match &m {
         Some(m) => format!("SPS-Karte {} {}", st.module_tag(slot), m.typ),
         None => format!("SPS-Station {} {}", st.tag, st.head),
@@ -123,7 +123,7 @@ pub fn sheet(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let jobs: Vec<_> = jobs.into_iter().filter(|(_, _, b)| already(w, &st, b, None).is_none()).collect();
     let skipped = before - jobs.len();
     let placed = put_symbols(w, num, jobs);
-    w.touch(num);
+    w.doc.touch(num);
     w.view.set_page(num);
     let note = match skipped {
         0 => String::new(),

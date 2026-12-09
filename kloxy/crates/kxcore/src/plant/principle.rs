@@ -150,7 +150,7 @@ pub fn catalog(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
 /// A step on the model (and maybe on the schematic): undo point, `f`, on error the model back (the schematic only
 /// if `Fail::dirty`), without a schematic change the point is dropped again. The model is saved afterwards.
 pub(crate) fn plant_edit(w: &mut Workspace, f: impl FnOnce(&mut Session, &mut PlantModel) -> Result<(String, Touch), Fail>) -> CommandOut {
-    if !w.is_open() {
+    if !w.doc.is_open() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
     if w.doc.session.as_ref().map(|s| s.project().is_none()).unwrap_or(true) {
@@ -174,7 +174,7 @@ pub(crate) fn plant_edit(w: &mut Workspace, f: impl FnOnce(&mut Session, &mut Pl
             if e.dirty {
                 w.rollback();
             } else {
-                w.drop_checkpoint();
+                w.doc.drop_checkpoint();
             }
             w.doc.kp.as_mut().expect("Anlagenmodell vorhanden: ensure_kp weiter oben").plant = before;
             out(w, false, e.msg, vec![])
@@ -183,16 +183,16 @@ pub(crate) fn plant_edit(w: &mut Workspace, f: impl FnOnce(&mut Session, &mut Pl
             let model_changed = w.doc.kp.as_ref().expect("Anlagenmodell vorhanden: ensure_kp weiter oben").plant != before;
             let changed = match touch {
                 Touch::Nothing => {
-                    w.drop_checkpoint();
+                    w.doc.drop_checkpoint();
                     vec![]
                 }
                 Touch::All => {
-                    w.touch_all();
+                    w.doc.touch_all();
                     all_pages(w)
                 }
                 Touch::Pages(p) => {
                     for n in &p {
-                        w.touch(*n);
+                        w.doc.touch(*n);
                     }
                     p
                 }
@@ -282,7 +282,7 @@ fn user_macro(name: &str) -> Option<PathBuf> {
 ///
 /// Dialog: types and parameters from `aggregate_choices`, proposal from `aggregate_defaults`, products from `catalog_overview`.
 pub fn aggregate(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
-    if !w.is_open() {
+    if !w.doc.is_open() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
     let args = parse_args(arg);
@@ -493,7 +493,7 @@ pub fn datapoint_targets(w: &Workspace, aks: &str, katalog: Option<&Path>) -> Ve
 /// or `blatt=24;symbol=<symbol number>`; `aks=<AKS>` (else the one of the symbol's text group), `katalog=<folder>`.
 /// The symbol needs a text group with AKS (or `aks=`) and the unit a catalog type with data points.
 pub fn datapoint(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
-    if !w.is_open() {
+    if !w.doc.is_open() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
     let args = parse_args(arg);

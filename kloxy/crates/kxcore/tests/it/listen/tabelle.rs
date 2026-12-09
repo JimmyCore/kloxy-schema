@@ -25,7 +25,7 @@ fn demo(tag: &str) -> (Workspace, PathBuf) {
     copy_dir(&src.join("Mehrzweckhalle_Nord.ewf"), &dir.join("Mehrzweckhalle_Nord.ewf"));
     std::fs::copy(src.join("Mehrzweckhalle_Nord.schemagpt.json"), dir.join("Mehrzweckhalle_Nord.schemagpt.json")).unwrap();
     let w = Workspace::open(&dir.join("Mehrzweckhalle_Nord.ewf"));
-    assert!(w.is_open(), "{:?}", w.doc.error);
+    assert!(w.doc.is_open(), "{:?}", w.doc.error);
     (w, dir)
 }
 
@@ -104,7 +104,7 @@ fn own_list_sheets_without_a_foreign_template_and_fill_adds_sheets_until_all_fit
     let (mut w, dir) = demo("blatt");
     let r = w.list_add_sheet("klemmen", Some(950), None, None).unwrap();
     assert_eq!(r.page, 950);
-    let ov = w.list_overview();
+    let ov = w.doc.list_overview();
     let s = ov.sheets.iter().find(|s| s.page == 950).expect("Listenblatt erkannt");
     assert_eq!(s.kind, "klemmen");
     let st = ov.stats.iter().find(|s| s.kind == "klemmen").unwrap();

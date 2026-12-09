@@ -23,7 +23,7 @@ fn temp(tag: &str) -> PathBuf {
 fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = work_copy(tag);
     let w = Workspace::open(proj.path());
-    assert!(w.is_open(), "{:?}", w.doc.error);
+    assert!(w.doc.is_open(), "{:?}", w.doc.error);
     (w, proj)
 }
 

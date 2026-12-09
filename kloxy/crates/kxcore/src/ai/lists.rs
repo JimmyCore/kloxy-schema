@@ -9,7 +9,7 @@
 //!
 //! Was das Schema ändert, geht in den Vorschlag des Auftrags (`ai_in_proposal`): der Nutzer übernimmt oder verwirft.
 
-use crate::workspace::Workspace;
+use crate::workspace::{Document, Workspace};
 use kxdocs::lists::list_kinds;
 use kxdocs::lists::ListField;
 use schemars::JsonSchema;
@@ -92,19 +92,12 @@ fn data_kinds() -> String {
 }
 
 impl Workspace {
-    fn lists_here(&self) -> Result<(), String> {
-        if self.doc.session.as_ref().map(|s| s.project().is_none()).unwrap_or(true) {
-            return Err("Listen gibt es nur in Projekten (.ewf).".into());
-        }
-        Ok(())
-    }
-
     /// `read_list`: ohne Art die Übersicht, mit Art die Tabelle.
     pub(crate) fn ai_read_list(&mut self, a: ReadList) -> Result<(Value, String), String> {
-        self.lists_here()?;
+        self.doc.lists_here()?;
         let kind = a.kind.trim();
         if kind.is_empty() {
-            let ov = self.list_overview();
+            let ov = self.doc.list_overview();
             let kinds: Vec<Value> =
                 list_kinds().iter().map(|k| json!({ "kind": k.id, "title": k.title, "has_data": k.has_data, "can_create": k.can_create && k.how == "objekt", "description": k.description })).collect();
             let sheets: Vec<Value> = ov.sheets.iter().map(|s| json!({ "page": s.page, "title": s.title, "kind": s.kind })).collect();
@@ -137,7 +130,7 @@ impl Workspace {
 
     /// `set_list_cells`: Artikel, Bezeichnung oder Klemmennummer der Geräte von Zeilen, als Vorschlag.
     pub(crate) fn ai_set_list_cells(&mut self, si: usize, a: SetListCells) -> Result<(Value, String), String> {
-        self.lists_here()?;
+        self.doc.lists_here()?;
         if a.syms.is_empty() {
             return Err("Parameter 'syms' fehlt: die 'syms' der Zeilen aus read_list.".into());
         }
@@ -147,7 +140,7 @@ impl Workspace {
 
     /// `add_list_sheets`: ein Listenblatt anlegen oder Blätter anhängen, bis die Zeilen reichen, als Vorschlag.
     pub(crate) fn ai_add_list_sheets(&mut self, si: usize, a: AddListSheets) -> Result<(Value, String), String> {
-        self.lists_here()?;
+        self.doc.lists_here()?;
         let kind = a.kind.trim().to_string();
         let title = a.title.trim().to_string();
         let out = self.ai_in_proposal(si, "Listenblatt", |w| {
@@ -167,7 +160,7 @@ impl Workspace {
 
     /// `export_lists`: als Excel, überschreibt nie.
     pub(crate) fn ai_export_lists(&mut self, a: ExportLists) -> Result<(Value, String), String> {
-        self.lists_here()?;
+        self.doc.lists_here()?;
         let to = Path::new(a.to.trim());
         if !to.is_absolute() || !to.extension().is_some_and(|e| e.eq_ignore_ascii_case("xlsx")) {
             return Err("Parameter 'to': ganzer Pfad auf eine neue .xlsx-Datei.".into());
@@ -183,5 +176,14 @@ impl Workspace {
         let n = self.list_export_xlsx(&kinds, to)?;
         let m = format!("{} Listen mit {n} Zeilen nach {} ausgegeben.", kinds.len(), to.display());
         Ok((json!({ "ok": true, "rows": n, "path": to.display().to_string(), "message": m }), m))
+    }
+}
+
+impl Document {
+    fn lists_here(&self) -> Result<(), String> {
+        if self.session.as_ref().map(|s| s.project().is_none()).unwrap_or(true) {
+            return Err("Listen gibt es nur in Projekten (.ewf).".into());
+        }
+        Ok(())
     }
 }

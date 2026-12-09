@@ -51,7 +51,7 @@ impl Workspace {
                 p.record(tx, s);
             }
         }
-        self.resume_step(paused);
+        self.doc.resume_step(paused);
         r
     }
 
@@ -75,7 +75,7 @@ impl Workspace {
             if !had_proposal {
                 self.ai.proposal = None;
             }
-            self.touch_all();
+            self.doc.touch_all();
             return (Err(refusal.text), None);
         }
         if let (Ok((serde_json::Value::Object(o), _)), Some(tx), Some(s)) = (&mut r, &tx, self.doc.session.as_ref()) {
@@ -151,13 +151,13 @@ impl Workspace {
             self.view.clear_selection();
         }
         if changed {
-            self.touch(page);
+            self.doc.touch(page);
             self.ai.changed_pages.insert(page);
         }
         // matching styles can change several pages: redraw all
         if changed && name == "match_style" {
             let pages: Vec<i64> = self.doc.session.as_ref().map(|s| s.pages.keys().copied().collect()).unwrap_or_default();
-            self.touch_all();
+            self.doc.touch_all();
             self.ai.changed_pages.extend(pages);
         }
         // agent pointer: where the successful tool acted
@@ -168,7 +168,7 @@ impl Workspace {
         if let Some(p) = switched {
             self.ai.sessions[si].ctx_page = p;
             self.view.clear_selection();
-            self.touch(p);
+            self.doc.touch(p);
             self.ai.changed_pages.insert(p);
         }
         r

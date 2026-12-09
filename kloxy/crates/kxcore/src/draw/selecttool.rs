@@ -116,14 +116,14 @@ impl Workspace {
                                 self.select_ids(ev.page, group);
                             }
                             let sel = self.sel_ids();
-                            let anchor = self.drag_anchor(ev.page, &sel);
+                            let anchor = self.doc.drag_anchor(ev.page, &sel);
                             let (pins, frame) = self.drag_pins(ev.page, &sel);
                             self.tool.drag = Some(Drag { page: ev.page, start: p, moved: sel, d: [0.0, 0.0], anchor, active: false, exact: false, pins, frame });
                         }
                     }
                     None => {
                         // hit an object the user locked: remember it so that "Entsperren" knows which
-                        let locked = self.locked_set(ev.page);
+                        let locked = self.doc.locked_set(ev.page);
                         let touched = if locked.is_empty() {
                             None
                         } else {
@@ -154,7 +154,7 @@ impl Workspace {
                         s.move_with_wires(dr.page, &dr.moved, dr.d, &follow_route, true);
                         // ids stay when moving: so does the selection
                         self.select_ids(dr.page, dr.moved.iter().copied());
-                        self.touch(dr.page);
+                        self.doc.touch(dr.page);
                         out.committed = Some(self.doc.gen);
                         self.propose_autoconnect(dr.page);
                     }

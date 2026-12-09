@@ -26,7 +26,7 @@ fn selected_symbol(w: &mut Workspace) -> Option<(i64, kxmodel::PlacementId)> {
 
 /// `pr.assign`, `pr.medium`, `pr.arrow`, `pr.label` (see the module head).
 pub fn action(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
-    if !w.is_open() {
+    if !w.doc.is_open() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
     let args = parse_args(arg);
@@ -196,7 +196,7 @@ fn assign(w: &mut Workspace, args: &[(String, String)]) -> CommandOut {
         let Some(idx) = at else { return out(w, false, "Dieses Symbol hat kein Textfeld für die AKS (Text 1).", vec![]) };
         w.checkpoint();
         w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").set_object_text(page, idx, &aks);
-        w.touch(page);
+        w.doc.touch(page);
         return out(w, true, format!("AKS {aks} eingetragen."), vec![page]);
     }
     let Some((page, sym)) = selected_symbol(w) else { return out(w, false, "Kein Prinzip-Symbol gewählt.", vec![]) };
@@ -276,7 +276,7 @@ fn set_medium(w: &mut Workspace, args: &[(String, String)]) -> CommandOut {
                 }
             }
         }
-        let locked = w.locked_set(page);
+        let locked = w.doc.locked_set(page);
         v.retain(|i| !locked.contains(i));
         v
     };
@@ -290,7 +290,7 @@ fn set_medium(w: &mut Workspace, args: &[(String, String)]) -> CommandOut {
         s.set_obj_style(page, *i, Attr::Lcolor, style.get(Attr::Lcolor).unwrap_or("0"));
         s.set_obj_style(page, *i, Attr::Lkind, style.get(Attr::Lkind).unwrap_or("0"));
     }
-    w.touch(page);
+    w.doc.touch(page);
     let what = medium.as_ref().map(|m| m.name.to_string()).unwrap_or_else(|| "Leitung (Elektro)".into());
     out(w, true, format!("{} Leitungsstück{} als {what} gezeichnet.", lines.len(), if lines.len() == 1 { "" } else { "e" }), vec![page])
 }
@@ -311,9 +311,9 @@ fn decor(w: &mut Workspace, args: &[(String, String)], arrow: bool) -> CommandOu
     let s = w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
     let new = if arrow { arrows::place_arrow(s, page, &medium, a, b, [x, y], along) } else { arrows::place_label(s, page, &medium, a, b, [x, y]) };
     if new.is_none() {
-        w.drop_checkpoint();
+        w.doc.drop_checkpoint();
         return out(w, false, "Hier lässt sich nichts setzen.", vec![]);
     }
-    w.touch(page);
+    w.doc.touch(page);
     out(w, true, if arrow { "Fliesspfeil gesetzt." } else { "Kürzel gesetzt." }, vec![page])
 }

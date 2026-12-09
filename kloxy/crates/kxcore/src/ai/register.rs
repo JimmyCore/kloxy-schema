@@ -130,7 +130,7 @@ pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
             "delete_articles",
             "Löscht Artikel aus dem Artikelstamm. Artikel, die im offenen Projekt verwendet werden, werden nur abgekündigt. Nur, wenn der Nutzer das Löschen ausdrücklich verlangt; nenne vorher, was gelöscht wird.",
             Need::Draw,
-            |c: &mut Call, a: DeleteArticles| c.w.ai_delete_articles(a),
+            |c: &mut Call, a: DeleteArticles| c.w.doc.ai_delete_articles(a),
         )
         .reach(Reach::Lasting)
         .word("Artikel löschen"),
@@ -138,7 +138,7 @@ pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
             "take_project_articles",
             "Übernimmt die Typen der Geräte im offenen Projekt, die der Artikelstamm noch nicht kennt, als Artikel (mit dem, was die Artikeldaten wissen).",
             Need::Draw,
-            |c: &mut Call, _: NoArgs| c.w.ai_take_project_articles(),
+            |c: &mut Call, _: NoArgs| c.w.doc.ai_take_project_articles(),
         )
         .reach(Reach::Lasting)
         .word("Artikel aus Projekt"),

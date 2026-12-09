@@ -102,14 +102,14 @@ fn assign_native(w: &mut Workspace, d: &Derived, args: &[(String, String)]) -> C
     if let Some(s) = w.doc.session.as_mut() {
         s.set_object_text(pg, i, &wert);
     }
-    w.touch_all();
+    w.doc.touch_all();
     out(w, true, format!("{what}: {}", if wert.is_empty() { "geleert".to_string() } else { wert }), vec![])
 }
 
 /// A step on the PLC hardware: undo point with sidecar, `f` on a copy, on success take it over and
 /// save. Errors leave everything as it was.
 fn edit(w: &mut Workspace, f: impl FnOnce(&Catalog, &mut PlcProject) -> Result<String, String>) -> CommandOut {
-    if !w.is_open() || !ensure_kp(w) {
+    if !w.doc.is_open() || !ensure_kp(w) {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
     let cat = plc_catalog();
@@ -124,7 +124,7 @@ fn edit(w: &mut Workspace, f: impl FnOnce(&Catalog, &mut PlcProject) -> Result<S
                 w.mark_side();
                 match super::plcnatdraw::apply(w, &cat, &d, &proj) {
                     Ok(_) => {
-                        w.touch_all();
+                        w.doc.touch_all();
                         w.follow_reset();
                         invalidate(w);
                         out(w, true, msg, vec![])

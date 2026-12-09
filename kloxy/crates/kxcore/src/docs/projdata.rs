@@ -18,7 +18,7 @@
 use crate::base::args::{get, parse_args, yes};
 use crate::commands::CommandOut;
 use crate::out::{all_pages, out};
-use crate::workspace::Workspace;
+use crate::workspace::{Document, Workspace};
 use kxdocs::project::{self as pd, ProjectData, ProjectSettings};
 use kxplant::structure::FormInfo;
 use kxsdk::project::sidecar::{sidecar_path, Attribute, KProject, Target, HEADER_NAMES};
@@ -83,11 +83,11 @@ impl Workspace {
         };
         match r {
             Ok(0) => {
-                self.drop_checkpoint();
+                self.doc.drop_checkpoint();
                 out(self, true, "Projektdaten gespeichert; im Schema stand schon alles so.", vec![])
             }
             Ok(n) => {
-                self.touch_all();
+                self.doc.touch_all();
                 let ch = all_pages(self);
                 out(self, true, format!("Projektdaten übernommen ({n} Texte geändert). Mit Speichern ins Schema schreiben."), ch)
             }
@@ -257,11 +257,11 @@ impl Workspace {
         self.checkpoint();
         match cp.apply(self.doc.session.as_mut().expect("Schema offen: weiter oben in dieser Funktion geprüft"), &dir) {
             Ok(0) => {
-                self.drop_checkpoint();
+                self.doc.drop_checkpoint();
                 out(self, true, "Firmenprofil: im Schema stand schon alles so.", vec![])
             }
             Ok(n) => {
-                self.touch_all();
+                self.doc.touch_all();
                 let ch = all_pages(self);
                 out(self, true, format!("Firmenprofil angewendet ({n} Änderungen). Mit Speichern ins Schema schreiben."), ch)
             }
@@ -399,11 +399,6 @@ pub fn grid_toggle(current: bool, arg: Option<&str>) -> (bool, String) {
 // ------------------------------------------------------------------ settings (main.ewm)
 
 impl Workspace {
-    /// Settings of the project (header of `main.ewm`). Single sheets have none: then everything is empty.
-    pub fn project_settings(&self) -> ProjectSettings {
-        pd::settings(self.doc.session.as_ref(), self.doc.kp.as_ref())
-    }
-
     /// Sets settings: pairs (key, value) as `kxdocs::project::plan_settings` checks them. Together they are one undo
     /// step; when nothing changes, none.
     pub fn project_settings_set(&mut self, changes: &[(String, String)]) -> CommandOut {
@@ -440,18 +435,18 @@ impl Workspace {
         }
         if differs {
             plan.apply_header(self.doc.session.as_mut().and_then(|s| s.project_mut()).expect("project open: checked above"));
-            self.touch_all();
+            self.doc.touch_all();
         }
         // header `bmk` and the switch of the path rule agree; when the rule changes, it applies at once
         let mut renamed = 0;
         if differs || rule_differs {
             // an own pattern decides the kind in the header (letter first = kbs), so EWF reads the same
             if let Some(p) = plan.pattern.as_ref().filter(|p| !p.is_empty()) {
-                if kxewf::session::pathtags::mode_pattern(&self.tag_mode()).is_some() {
+                if kxewf::session::pathtags::mode_pattern(&self.doc.tag_mode()).is_some() {
                     crate::commands::set_tag_mode_header(self, if p.starts_with("{bk}") { "kbs" } else { "bks" });
                 }
             }
-            let on = kxewf::session::pathtags::mode_pattern(&self.tag_mode()).is_some();
+            let on = kxewf::session::pathtags::mode_pattern(&self.doc.tag_mode()).is_some();
             if let Some(kp) = self.doc.kp.as_mut() {
                 if plan.sets_format() {
                     kp.tag_rule = if on { "pfad".into() } else { String::new() };
@@ -461,7 +456,7 @@ impl Workspace {
                 if let Some(rep) = self.apply_tag_rule() {
                     renamed = rep.renamed.len();
                 }
-                self.touch_all();
+                self.doc.touch_all();
             }
             if self.doc.kp.is_some() {
                 if let Err(e) = sidecar_save(self) {
@@ -490,6 +485,13 @@ impl Workspace {
     }
 }
 
+impl Document {
+    /// Settings of the project (header of `main.ewm`). Single sheets have none: then everything is empty.
+    pub fn project_settings(&self) -> ProjectSettings {
+        pd::settings(self.session.as_ref(), self.kp.as_ref())
+    }
+}
+
 /// Settings as a command (the command line and the AI call it; no ribbon command). Without an argument the values
 /// as a message, otherwise `norm=DIN EN 61346;kennzeichen=knn_pre_upr_din;blattzahl=999;optionen=snap grid;hide=;profil=81346-2009`.
 pub fn proj_settings(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
@@ -498,7 +500,7 @@ pub fn proj_settings(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     }
     let args = parse_args(arg);
     if args.is_empty() {
-        let s = w.project_settings();
+        let s = w.doc.project_settings();
         return out(w, true, pd::settings_summary(&s), vec![]);
     }
     if args.iter().any(|(k, _)| k.is_empty()) {

@@ -84,7 +84,7 @@ impl Workspace {
                     self.ai.proposal = None;
                 }
                 self.ai.sessions[si].ctx_page = page;
-                self.touch_all();
+                self.doc.touch_all();
                 let log = if f.log.is_empty() { String::new() } else { format!(" Ausgaben bis dahin: {}", f.log.join(" | ")) };
                 Err(format!("Skript abgebrochen, nichts geändert. {f}.{log}"))
             }

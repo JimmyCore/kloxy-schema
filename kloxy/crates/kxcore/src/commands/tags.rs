@@ -61,7 +61,7 @@ pub(super) fn tag_rule(w: &mut Workspace, arg: &str) -> CommandOut {
     if let Err(e) = crate::plant::io::save_kp(w) {
         msg = e;
     }
-    w.touch_all();
+    w.doc.touch_all();
     let pages = all_pages(w);
     done(w, msg, pages)
 }
@@ -100,7 +100,7 @@ fn tag_pattern(w: &mut Workspace, pattern: &str) -> CommandOut {
     if let Err(e) = crate::plant::io::save_kp(w) {
         msg = e;
     }
-    w.touch_all();
+    w.doc.touch_all();
     let pages = all_pages(w);
     done(w, msg, pages)
 }
@@ -174,7 +174,7 @@ fn tag_option(w: &mut Workspace, key: &str, val: &str) -> CommandOut {
     if let Err(e) = crate::plant::io::save_kp(w) {
         msg = e;
     }
-    w.touch_all();
+    w.doc.touch_all();
     let pages = all_pages(w);
     done(w, msg, pages)
 }
@@ -198,7 +198,7 @@ pub(super) fn set_tag(w: &mut Workspace, tag: &str) -> CommandOut {
             }
             let _ = crate::plant::io::save_kp(w);
             // a small jump of the state, so the follow-up applies the rule at once
-            w.touch(page);
+            w.doc.touch(page);
             return done(w, "Kennzeichen wieder automatisch (nach Pfad).", vec![page]);
         }
         w.checkpoint();
@@ -213,12 +213,12 @@ pub(super) fn set_tag(w: &mut Workspace, tag: &str) -> CommandOut {
             }
         }
         let _ = crate::plant::io::save_kp(w);
-        w.touch(page);
+        w.doc.touch(page);
         return done(w, format!("Kennzeichen {tagtxt} (von Hand, bleibt fest; „auto“ gibt es der Pfadregel zurück)"), vec![page]);
     }
     let tag = if tag.starts_with(['-', '=', '+']) { tag } else { w.doc.session.as_ref().expect("schematic open: exec_arg checks is_open before every command").tag_text(&tag) };
     w.checkpoint();
     w.doc.session.as_mut().expect("schematic open: exec_arg checks is_open before every command").set_object_text(page, k, &tag);
-    w.touch(page);
+    w.doc.touch(page);
     done(w, format!("Kennzeichen {tag}"), vec![page])
 }

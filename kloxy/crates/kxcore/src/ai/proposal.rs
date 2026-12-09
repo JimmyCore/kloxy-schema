@@ -79,7 +79,7 @@ impl Workspace {
         self.push_done(p.ai);
         // tags by path (when on and not frozen): the new things get them at once, in the same step
         if self.apply_tag_rule().is_some_and(|r| !r.renamed.is_empty()) {
-            self.touch_all();
+            self.doc.touch_all();
         }
         let n = c.added;
         let extra = match (c.removed, c.changed) {
@@ -87,7 +87,7 @@ impl Workspace {
             (r, m) => format!(", {r} gelöscht, {m} geändert"),
         };
         self.finish_proposal_session(session_id, "Vorschlag übernommen.");
-        self.touch(page);
+        self.doc.touch(page);
         self.ai.changed_pages.insert(page);
         // accepting is a version with the task's title (saves the schema)
         let title = self.task_title(session_id);
@@ -108,13 +108,13 @@ impl Workspace {
         // taking back is not a step of the user
         let paused = self.pause_step();
         let kept = self.doc.session.as_mut().map(|s| p.discard(s)).unwrap_or(0);
-        self.resume_step(paused);
+        self.doc.resume_step(paused);
         self.view.clear_selection();
         self.finish_proposal_session(session_id, "Vorschlag verworfen.");
         // taking back can touch any page (e.g. new pages of the agent)
         let nums: Vec<i64> = self.doc.session.as_ref().map(|s| s.pages.keys().copied().collect()).unwrap_or_default();
         for n in nums {
-            self.touch(n);
+            self.doc.touch(n);
             self.ai.changed_pages.insert(n);
         }
         let _ = page;

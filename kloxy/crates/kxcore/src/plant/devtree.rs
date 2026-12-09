@@ -8,7 +8,7 @@
 //!
 //! Die AKS-Sicht (Navigator) liefert `Workspace::nav_rows` (`kxcore::project`).
 
-use crate::workspace::Workspace;
+use crate::workspace::{Document, Workspace};
 
 use kxewf::style::base_kind;
 use serde::Serialize;
@@ -114,56 +114,6 @@ fn union(a: Option<[f64; 4]>, b: [f64; 4]) -> Option<[f64; 4]> {
 }
 
 impl Workspace {
-    /// Gerätebaum des Projekts: Art › Kennzeichen › Symbole. Einzelblätter haben keinen.
-    pub fn device_tree(&self) -> DevTree {
-        let Some(s) = self.doc.session.as_ref().filter(|s| s.project().is_some()) else { return DevTree { is_project: false, groups: vec![], total: 0 } };
-        let devs = s.devices();
-        let mut groups: Vec<DevGroup> = TITLES.iter().map(|t| DevGroup { title: t, tags: Vec::new() }).collect();
-        for d in devs.devices() {
-            let mut place = String::new();
-            if !d.plant.is_empty() {
-                place.push('=');
-                place.push_str(&d.plant);
-            }
-            if !d.place.is_empty() {
-                if !place.is_empty() {
-                    place.push(' ');
-                }
-                place.push('+');
-                place.push_str(&d.place);
-            }
-            let label = if d.tag.is_empty() { "(ohne Kennz.)".to_string() } else { format!("-{}", d.tag) };
-            let rows = devs
-                .placements_of(d.id)
-                .map(|p| DevRow {
-                    sym: p.id,
-                    name: p.name.clone(),
-                    sign: p.symbol.clone(),
-                    typ: p.article.clone(),
-                    lage: p.location.clone(),
-                    page: p.location.split('.').next().and_then(|n| n.trim().parse::<i64>().ok()).filter(|n| *n > 0),
-                })
-                .collect();
-            groups[category(d.class)].tags.push(DevTag { label, place, rows });
-        }
-        for g in &mut groups {
-            g.tags.retain(|t| !t.rows.is_empty());
-            g.tags.sort_by(|a, b| natural_key(a.label.trim_start_matches('-')).cmp(&natural_key(b.label.trim_start_matches('-'))));
-            for t in &mut g.tags {
-                t.rows.sort_by(|a, b| a.page.cmp(&b.page).then_with(|| a.lage.cmp(&b.lage)));
-            }
-        }
-        groups.retain(|g| !g.tags.is_empty());
-        let total = groups.iter().map(|g| g.tags.len()).sum();
-        DevTree { is_project: true, groups, total }
-    }
-
-    /// Das Gerät zum Symbol `sym` auf Blatt `page`: alle Objektnummern der Gruppe (leer, wenn es nicht dort steht).
-    pub fn locate_symbol(&self, page: i64, sym: kxmodel::PlacementId) -> Vec<kxmodel::ElementId> {
-        let Some(m) = self.doc.session.as_ref().and_then(|s| s.model(page)) else { return vec![] };
-        m.placement(sym).map(|d| d.members.clone()).unwrap_or_default()
-    }
-
     /// Objekte des Blatts nach Typ. Formularteile (gesperrte Rahmen, Schriftfeld) fehlen.
     pub fn page_objects(&self, page: i64) -> PageObjects {
         let mut res = PageObjects { page, groups: vec![] };
@@ -272,5 +222,57 @@ impl Workspace {
         }
         res.groups = [dev, wire, text, shape, point].into_iter().filter(|g| g.total > 0).collect();
         res
+    }
+}
+
+impl Document {
+    /// Gerätebaum des Projekts: Art › Kennzeichen › Symbole. Einzelblätter haben keinen.
+    pub fn device_tree(&self) -> DevTree {
+        let Some(s) = self.session.as_ref().filter(|s| s.project().is_some()) else { return DevTree { is_project: false, groups: vec![], total: 0 } };
+        let devs = s.devices();
+        let mut groups: Vec<DevGroup> = TITLES.iter().map(|t| DevGroup { title: t, tags: Vec::new() }).collect();
+        for d in devs.devices() {
+            let mut place = String::new();
+            if !d.plant.is_empty() {
+                place.push('=');
+                place.push_str(&d.plant);
+            }
+            if !d.place.is_empty() {
+                if !place.is_empty() {
+                    place.push(' ');
+                }
+                place.push('+');
+                place.push_str(&d.place);
+            }
+            let label = if d.tag.is_empty() { "(ohne Kennz.)".to_string() } else { format!("-{}", d.tag) };
+            let rows = devs
+                .placements_of(d.id)
+                .map(|p| DevRow {
+                    sym: p.id,
+                    name: p.name.clone(),
+                    sign: p.symbol.clone(),
+                    typ: p.article.clone(),
+                    lage: p.location.clone(),
+                    page: p.location.split('.').next().and_then(|n| n.trim().parse::<i64>().ok()).filter(|n| *n > 0),
+                })
+                .collect();
+            groups[category(d.class)].tags.push(DevTag { label, place, rows });
+        }
+        for g in &mut groups {
+            g.tags.retain(|t| !t.rows.is_empty());
+            g.tags.sort_by(|a, b| natural_key(a.label.trim_start_matches('-')).cmp(&natural_key(b.label.trim_start_matches('-'))));
+            for t in &mut g.tags {
+                t.rows.sort_by(|a, b| a.page.cmp(&b.page).then_with(|| a.lage.cmp(&b.lage)));
+            }
+        }
+        groups.retain(|g| !g.tags.is_empty());
+        let total = groups.iter().map(|g| g.tags.len()).sum();
+        DevTree { is_project: true, groups, total }
+    }
+
+    /// Das Gerät zum Symbol `sym` auf Blatt `page`: alle Objektnummern der Gruppe (leer, wenn es nicht dort steht).
+    pub fn locate_symbol(&self, page: i64, sym: kxmodel::PlacementId) -> Vec<kxmodel::ElementId> {
+        let Some(m) = self.session.as_ref().and_then(|s| s.model(page)) else { return vec![] };
+        m.placement(sym).map(|d| d.members.clone()).unwrap_or_default()
     }
 }

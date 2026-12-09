@@ -447,7 +447,7 @@ pub fn sel_set(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let a = parse_args(arg);
     let Some(page) = get(&a, &["blatt", "page"]).and_then(|v| v.trim().parse::<i64>().ok()) else { return out(w, false, "Blatt fehlt: blatt=N;ids=1,2,3 oder blatt=N;sym=S.", vec![]) };
     let ids: Vec<ElementId> = if let Some(sym) = get(&a, &["sym"]).and_then(|v| v.parse::<kxmodel::PlacementId>().ok()) {
-        w.locate_symbol(page, sym)
+        w.doc.locate_symbol(page, sym)
     } else {
         if w.doc.session.as_ref().and_then(|s| s.doc(page)).is_none() {
             return out(w, false, format!("Blatt {page} gibt es nicht."), vec![]);
@@ -511,7 +511,7 @@ pub fn obj_text(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     }
     w.checkpoint();
     w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").set_object_text(page, obj, &text);
-    w.touch(page);
+    w.doc.touch(page);
     out(w, true, if kind == "sKen" { format!("Kennzeichen {text}") } else { "Text geändert.".to_string() }, vec![page])
 }
 
@@ -594,7 +594,7 @@ pub fn obj_style(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
             s.set_obj_style(page, *i, attr, &value);
         }
     }
-    w.touch(page);
+    w.doc.touch(page);
     out(w, true, format!("Darstellung geändert ({} Objekte).", targets.len()), vec![page])
 }
 
@@ -641,7 +641,7 @@ pub fn obj_pos(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     w.checkpoint();
     w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").move_with_wires(page, &moved, d, &follow_route, true);
     w.select_ids(page, moved);
-    w.touch(page);
+    w.doc.touch(page);
     out(w, true, format!("Verschoben um {} / {} pt.", (d[0] * 100.0).round() / 100.0, (d[1] * 100.0).round() / 100.0), vec![page])
 }
 
@@ -676,9 +676,9 @@ pub fn obj_size(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     }
     w.checkpoint();
     if !w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").set_obj_rect(page, obj, new) {
-        w.drop_checkpoint();
+        w.doc.drop_checkpoint();
         return out(w, false, "Die Grösse liess sich nicht ändern.", vec![]);
     }
-    w.touch(page);
+    w.doc.touch(page);
     out(w, true, "Grösse geändert.", vec![page])
 }

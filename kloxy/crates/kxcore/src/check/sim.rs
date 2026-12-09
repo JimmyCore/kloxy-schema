@@ -7,7 +7,7 @@
 
 use crate::commands::CommandOut;
 use crate::out::out;
-use crate::workspace::Workspace;
+use crate::workspace::{Document, Workspace};
 use kxewf::session::nets::Potentials;
 use kxewf::session::sim::{self, simulate, Operator, Phase, SimResult, SimState, TimerKind};
 use kxmodel::ElementId;
@@ -161,10 +161,6 @@ const OFF: &str = "#a0a0a0";
 const FINE: &str = "#008c5a";
 
 impl Workspace {
-    pub fn sim_on(&self) -> bool {
-        self.doc.chk.sim.on
-    }
-
     /// Potentiale des Projekts, zwischengespeichert nach Stand. Ein Einzelblatt hat eines je Netz des Blatts.
     fn sim_potentials(&mut self) -> Result<Arc<Potentials>, String> {
         if let Some((g, p)) = &self.doc.chk.sim.pot {
@@ -221,16 +217,6 @@ impl Workspace {
         Ok(())
     }
 
-    /// Ausgangszustand: alle Taster los, Sicherungen ein, nichts erzwungen, Zeitrelais aus.
-    pub fn sim_reset(&mut self) {
-        self.doc.chk.sim.state = SimState::default();
-        self.doc.chk.sim.focus = None;
-    }
-
-    fn tag(&self, sym: kxmodel::PlacementId, page: i64) -> String {
-        self.doc.session.as_ref().map(|s| s.tag_of(sym, page)).unwrap_or_default()
-    }
-
     /// Das Potential einer Leitung (Name, Speisung, Blätter) und merken, damit die Ansicht es über alle Blätter zeigt.
     pub fn sim_focus(&mut self, page: i64, obj: ElementId) -> Result<Option<SimFocus>, String> {
         let (pot, r) = self.sim_result()?;
@@ -258,7 +244,7 @@ impl Workspace {
             (pot, r.coils_on.clone())
         };
         let kind = pot.kinds.get(&sym).cloned().unwrap_or_default();
-        let tag = self.tag(sym, page);
+        let tag = self.doc.tag(sym, page);
         let mut msg;
         if force {
             let st = &mut self.doc.chk.sim.state;
@@ -268,7 +254,7 @@ impl Workspace {
             msg = format!("{tag}: Kontakt {}", if st.forced.contains(&sym) { "von Hand umgeschaltet" } else { "wieder normal" });
         } else {
             let root = sim::root_of(&pot, sym);
-            let rtag = self.tag(root, page);
+            let rtag = self.doc.tag(root, page);
             let rkind = pot.kinds.get(&root).map(|k| k.as_str()).unwrap_or(&kind).to_string();
             match sim::operator_of(&rkind) {
                 Some(Operator::Manual) if pot.sym_pins.get(&root).map(|p| p.len() == 3).unwrap_or(false) && kind.ends_with("_S") => {
@@ -305,12 +291,12 @@ impl Workspace {
         let mut on: Vec<kxmodel::PlacementId> = r.coils_on.difference(&before).copied().collect();
         on.sort();
         for c in on {
-            parts.push(format!("{} zieht an", self.tag(c, page)));
+            parts.push(format!("{} zieht an", self.doc.tag(c, page)));
         }
         let mut off: Vec<kxmodel::PlacementId> = before.difference(&r.coils_on).copied().collect();
         off.sort();
         for c in off {
-            parts.push(format!("{} fällt ab", self.tag(c, page)));
+            parts.push(format!("{} fällt ab", self.doc.tag(c, page)));
         }
         if !r.stable {
             parts.push("Schaltung schwingt (kein stabiler Zustand)".into());
@@ -370,7 +356,7 @@ impl Workspace {
                 let kind = sim::timer_kind(pot.sym_names.get(c)?)?;
                 Some(SimTimer {
                     sym: *c,
-                    tag: self.tag(*c, page),
+                    tag: self.doc.tag(*c, page),
                     kind: if kind == TimerKind::On { "an" } else { "aus" },
                     phase: match ph {
                         Phase::Idle => "aus",
@@ -473,7 +459,7 @@ impl Workspace {
                         pages.push(SimShortPage { page, objs });
                     }
                 }
-                let contacts: Vec<String> = sh.contacts.iter().map(|(sym, a, b)| format!("{} ({a}–{b})", self.tag(*sym, page_hint))).collect();
+                let contacts: Vec<String> = sh.contacts.iter().map(|(sym, a, b)| format!("{} ({a}–{b})", self.doc.tag(*sym, page_hint))).collect();
                 let mut shown: Vec<String> = Vec::new();
                 for c in &contacts {
                     if !shown.contains(c) {
@@ -527,7 +513,7 @@ impl Workspace {
                 }
                 _ => continue,
             };
-            v.push(SimDevice { sym: id, page, tag: self.tag(root, page), state: state_txt, kind: kind_id, active, color: color.to_string() });
+            v.push(SimDevice { sym: id, page, tag: self.doc.tag(root, page), state: state_txt, kind: kind_id, active, color: color.to_string() });
         }
         v.sort_by(|a, b| a.tag.cmp(&b.tag).then(a.state.cmp(&b.state)));
         v.dedup_by(|a, b| a.tag == b.tag && a.state == b.state);
@@ -559,6 +545,22 @@ impl Workspace {
     }
 }
 
+impl Document {
+    pub fn sim_on(&self) -> bool {
+        self.chk.sim.on
+    }
+
+    /// Ausgangszustand: alle Taster los, Sicherungen ein, nichts erzwungen, Zeitrelais aus.
+    pub fn sim_reset(&mut self) {
+        self.chk.sim.state = SimState::default();
+        self.chk.sim.focus = None;
+    }
+
+    fn tag(&self, sym: kxmodel::PlacementId, page: i64) -> String {
+        self.session.as_ref().map(|s| s.tag_of(sym, page)).unwrap_or_default()
+    }
+}
+
 fn focus_info(pot: &Potentials, r: &SimResult, id: usize) -> SimFocus {
     let pages: Vec<i64> = pot.pages_of(id).into_iter().filter(|p| !pot.objects_on(id, *p).is_empty()).collect();
     SimFocus { pot: id, name: pot.name(id), live: r.live_names(id).map(|l| l.iter().cloned().collect()).unwrap_or_default(), pages }
@@ -571,13 +573,13 @@ pub fn command(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
     if id == "sim.reset" {
-        w.sim_reset();
+        w.doc.sim_reset();
         return out(w, true, "Simulation zurückgesetzt.", vec![]);
     }
     let want = match arg.map(|a| a.trim().to_lowercase()).as_deref() {
         Some("ein" | "an" | "1" | "ja" | "on") => true,
         Some("aus" | "0" | "nein" | "off") => false,
-        _ => !w.sim_on(),
+        _ => !w.doc.sim_on(),
     };
     match w.sim_set(want) {
         Ok(()) => out(

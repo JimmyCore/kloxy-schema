@@ -116,7 +116,7 @@ type FoundText = (kxmodel::ElementId, String, String, usize, usize, Option<[f64;
 
 impl Workspace {
     fn text_replaceable(&self, page: i64, obj: kxmodel::ElementId, kind: &str) -> bool {
-        !kind.starts_with("Feld") && !self.locked_set(page).contains(&obj) && !self.doc.session.as_ref().and_then(|s| s.doc(page)).and_then(|d| d.obj(obj)).map(|o| o.is_locked()).unwrap_or(true)
+        !kind.starts_with("Feld") && !self.doc.locked_set(page).contains(&obj) && !self.doc.session.as_ref().and_then(|s| s.doc(page)).and_then(|d| d.obj(obj)).map(|o| o.is_locked()).unwrap_or(true)
     }
 
     /// Hit list over all pages (order: page, object).
@@ -185,7 +185,7 @@ impl Workspace {
                     let t = m.devices[*dev].texts.iter().find(|t| t.id == i).map(|t| t.text.replace('\n', " ")).unwrap_or_default();
                     return Some(RenameTarget { kind: "tag", idx: i, text: t });
                 }
-                kxmodel::What::Text(k) if text.is_none() && !self.locked_set(self.view.sel_page()).contains(&i) => {
+                kxmodel::What::Text(k) if text.is_none() && !self.doc.locked_set(self.view.sel_page()).contains(&i) => {
                     text = m.texts.get(*k).map(|t| RenameTarget { kind: "text", idx: i, text: t.text.clone() });
                 }
                 _ => {}
@@ -300,10 +300,10 @@ pub fn replace(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         last = Some((p, o));
     }
     if count == 0 {
-        w.drop_checkpoint();
+        w.doc.drop_checkpoint();
         return out(w, false, "Nichts ersetzt (Formularfelder und gesperrte Objekte bleiben unverändert).", vec![]);
     }
-    w.touch_all();
+    w.doc.touch_all();
     let pages: Vec<i64> = w.doc.session.as_ref().map(|s| s.pages.keys().copied().collect()).unwrap_or_default();
     if let (Some((p, o)), true) = (last, a.obj.is_some()) {
         w.show_hit(p, o, "Ersetzt".into());

@@ -5,7 +5,7 @@ use crate::base::args::{get, parse_args};
 use crate::commands::CommandOut;
 use crate::docs::projdata::{ai_origin, company_dir, path_allowed, path_guard};
 use crate::out::{all_pages, out};
-use crate::workspace::Workspace;
+use crate::workspace::{Document, Workspace};
 use kxdocs::project::{self as pd, TransResult, TransTable};
 use kxewf::session::tables::Translation;
 use std::path::{Path, PathBuf};
@@ -38,11 +38,11 @@ impl Workspace {
         self.checkpoint();
         match self.doc.session.as_mut().expect("Schema offen: weiter oben in dieser Funktion geprüft").translate_texts(&tr) {
             Ok((0, unknown)) => {
-                self.drop_checkpoint();
+                self.doc.drop_checkpoint();
                 Ok(TransResult::new(0, unknown))
             }
             Ok((n, unknown)) => {
-                self.touch_all();
+                self.doc.touch_all();
                 Ok(TransResult::new(n, unknown))
             }
             Err(e) => {
@@ -50,12 +50,6 @@ impl Workspace {
                 Err(format!("Übersetzen fehlgeschlagen: {e}"))
             }
         }
-    }
-
-    /// Texts of the sheets the table does not know (to complete the table).
-    pub fn translate_missing(&mut self, table: &Translation) -> Result<Vec<String>, String> {
-        let s = self.doc.session.as_mut().ok_or("Kein Schema geöffnet.")?;
-        s.untranslated_texts(table).map_err(|e| e.to_string())
     }
 
     /// PDF of all sheets with translated texts; the schema stays untouched. Returns the number of sheets.
@@ -69,6 +63,14 @@ impl Workspace {
         }
         std::fs::write(to, kxewf::pdf::to_pdf(&pages)).map_err(|e| format!("PDF konnte nicht geschrieben werden: {e}"))?;
         Ok(pages.len())
+    }
+}
+
+impl Document {
+    /// Texts of the sheets the table does not know (to complete the table).
+    pub fn translate_missing(&mut self, table: &Translation) -> Result<Vec<String>, String> {
+        let s = self.session.as_mut().ok_or("Kein Schema geöffnet.")?;
+        s.untranslated_texts(table).map_err(|e| e.to_string())
     }
 }
 
@@ -131,7 +133,7 @@ pub fn proj_translate(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
                 Err(e) => out(w, false, e, vec![]),
             }
         }
-        "fehlend" | "fehlende" => match w.translate_missing(&table) {
+        "fehlend" | "fehlende" => match w.doc.translate_missing(&table) {
             Ok(list) => {
                 if let Some(f) = target {
                     let mut text = String::from("\u{feff}");

@@ -76,11 +76,11 @@ impl Workspace {
         match self.doc.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug").add_shape(page, kind, pts, &default_line_style()) {
             Some(i) => {
                 self.select_ids(page, [i]);
-                self.touch(page);
+                self.doc.touch(page);
                 out.committed = Some(self.doc.gen);
             }
             None => {
-                self.drop_checkpoint();
+                self.doc.drop_checkpoint();
                 self.set_message("Die Form konnte nicht gesetzt werden.");
             }
         }

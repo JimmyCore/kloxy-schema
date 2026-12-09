@@ -3,7 +3,7 @@
 //! Logik aus `msedit` (terminaltool.rs, multiwire.rs).
 
 use crate::draw::tools::{InputEv, InputOut, Tool};
-use crate::workspace::Workspace;
+use crate::workspace::{Document, Workspace};
 use kxewf::draw::P;
 use kxewf::session::default_line_style;
 use kxsdk::geom::same;
@@ -62,7 +62,7 @@ impl Workspace {
     /// beginnt der erste Klick einen Abschnitt dieser Leiste (erste Klemme mit Kennzeichen), die weiteren setzen sie fort.
     /// Liefert Meldung und Symbol-Id für das Schattenbild.
     pub fn start_terminal(&mut self, arg: Option<&str>) -> Result<(String, String), String> {
-        let (first, _) = self.terminal_infos().ok_or("Kein Klemmensymbol (Kle_X) in der Bibliothek gefunden.")?;
+        let (first, _) = self.doc.terminal_infos().ok_or("Kein Klemmensymbol (Kle_X) in der Bibliothek gefunden.")?;
         let strip = arg
             .map(|a| a.split(';').find_map(|kv| kv.split_once('=').filter(|(k, _)| k.trim() == "leiste").map(|(_, v)| v.to_string())).unwrap_or_else(|| a.to_string()))
             .map(|s| s.trim().to_string())
@@ -109,28 +109,15 @@ impl Workspace {
         out
     }
 
-    /// Symbol der ersten Klemme einer Leiste (`MKle_X`) und der folgenden (`mKle_X`): die Rollen `klemme.erste` und
-    /// `klemme.folgende` des Firmenstandards. Klemmen-Werkzeug, Netz, Pakete und Feldabgang setzen so dieselbe Familie.
-    /// Fehlt die folgende, gilt die erste.
-    pub(crate) fn terminal_infos(&mut self) -> Option<((String, std::path::PathBuf), (String, std::path::PathBuf))> {
-        let first = self.doc.book.role("klemme.erste")?;
-        let next = self.doc.book.role("klemme.folgende").unwrap_or_else(|| first.clone());
-        Some(((first.id, first.path), (next.id, next.path)))
-    }
-
-    fn page_has_strip(&self, page: i64) -> bool {
-        self.doc.session.as_ref().and_then(|s| s.model(page)).is_some_and(|m| m.devices.iter().any(|d| d.class == kxmodel::Class::Terminal))
-    }
-
     /// Wohin die Klemme kommt: Symbol und Einfügepunkt, oder der Grund, warum es dort nicht geht.
     #[allow(clippy::type_complexity)]
     fn terminal_plan(&mut self, page: i64, raw: P, tol: f64, new_strip: bool) -> Result<Option<(std::rc::Rc<kxewf::library::SymbolFile>, P, Option<String>)>, String> {
-        let (first, next) = self.terminal_infos().ok_or("Kein Klemmensymbol (Kle_X) in der Bibliothek gefunden.")?;
+        let (first, next) = self.doc.terminal_infos().ok_or("Kein Klemmensymbol (Kle_X) in der Bibliothek gefunden.")?;
         // gewählte Leiste: erste Klemme mit ihrem Kennzeichen, danach fortsetzen; sonst wie das Blatt es ergibt
         let (path, bmk) = match &self.tool.term_strip {
             Some(s) if new_strip || !self.tool.term_started => (first.1, Some(s.clone())),
             Some(_) => (next.1, None),
-            None if new_strip || !self.page_has_strip(page) => (first.1, None),
+            None if new_strip || !self.doc.page_has_strip(page) => (first.1, None),
             None => (next.1, None),
         };
         let sym = self.doc.book.symbol(&path).ok_or("Das Klemmensymbol ist defekt.")?;
@@ -183,14 +170,14 @@ impl Workspace {
                                 .and_then(|m| m.device_of(*range.first()?).and_then(|d| d.text(&kxmodel::Field::Tag).map(|t| t.text.clone())))
                                 .unwrap_or_default();
                             self.select_ids(ev.page, range);
-                            self.touch(ev.page);
+                            self.doc.touch(ev.page);
                             self.tool.term_started = true;
                             out.committed = Some(self.doc.gen);
                             out.snap = Some(at);
                             self.set_message(format!("Klemme {} gesetzt. Weiter klicken = nächste Klemme, Umschalt+Klick = neue Leiste, Esc beendet.", tag.trim()));
                         }
                         None => {
-                            self.drop_checkpoint();
+                            self.doc.drop_checkpoint();
                             self.set_message("Klemme konnte nicht gesetzt werden.");
                         }
                     }
@@ -212,7 +199,7 @@ impl Workspace {
     /// Freie Anschlüsse und offene Leitungsenden im Rechteck `r`.
     fn multi_points_in(&self, page: i64, r: [f64; 4]) -> Vec<P> {
         let inside = |p: P| p[0] >= r[0] && p[0] <= r[2] && p[1] >= r[1] && p[1] <= r[3];
-        let marks = self.pin_marks(page);
+        let marks = self.doc.pin_marks(page);
         let segs = self.doc.session.as_ref().map(|s| s.wire_segments(page)).unwrap_or_default();
         let mut free: Vec<P> = marks.iter().filter(|m| !m.1 && inside(m.0)).map(|m| m.0).collect();
         for s in &segs {
@@ -271,6 +258,7 @@ impl Workspace {
                 if ev.shift {
                     // einzelnen Anschluss hinzunehmen oder wieder wegnehmen
                     let near = self
+                        .doc
                         .pin_marks(ev.page)
                         .iter()
                         .map(|m| m.0)
@@ -300,7 +288,7 @@ impl Workspace {
                 }
                 s.auto_junctions(ev.page, &new);
                 self.tool.multi.clear();
-                self.touch(ev.page);
+                self.doc.touch(ev.page);
                 out.committed = Some(self.doc.gen);
                 self.set_message(format!("{} Leitungen parallel gezogen.", new.len()));
             }
@@ -334,5 +322,20 @@ impl Workspace {
             }
             _ => {}
         }
+    }
+}
+
+impl Document {
+    /// Symbol der ersten Klemme einer Leiste (`MKle_X`) und der folgenden (`mKle_X`): die Rollen `klemme.erste` und
+    /// `klemme.folgende` des Firmenstandards. Klemmen-Werkzeug, Netz, Pakete und Feldabgang setzen so dieselbe Familie.
+    /// Fehlt die folgende, gilt die erste.
+    pub(crate) fn terminal_infos(&mut self) -> Option<((String, std::path::PathBuf), (String, std::path::PathBuf))> {
+        let first = self.book.role("klemme.erste")?;
+        let next = self.book.role("klemme.folgende").unwrap_or_else(|| first.clone());
+        Some(((first.id, first.path), (next.id, next.path)))
+    }
+
+    fn page_has_strip(&self, page: i64) -> bool {
+        self.session.as_ref().and_then(|s| s.model(page)).is_some_and(|m| m.devices.iter().any(|d| d.class == kxmodel::Class::Terminal))
     }
 }

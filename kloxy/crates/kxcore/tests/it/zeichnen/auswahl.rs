@@ -9,7 +9,7 @@ use kxewf::draw::Prim;
 fn mehrzweckhalle(tag: &str) -> (Workspace, kxtest::Projekt) {
     let p = kxtest::Projekt::mehrzweckhalle(&format!("auswahl-{tag}"));
     let w = Workspace::open(p.path());
-    assert!(w.is_open(), "{:?}", w.doc.error);
+    assert!(w.doc.is_open(), "{:?}", w.doc.error);
     (w, p)
 }
 
@@ -107,7 +107,7 @@ fn selection_stays_on_the_device_when_objects_before_it_are_deleted() {
     assert_eq!(w.sel(), before);
 
     w.doc.session.as_mut().unwrap().delete_objects(page, &[wire]);
-    w.touch(page);
+    w.doc.touch(page);
 
     assert_eq!(w.view.selection(), ids, "die Kennungen der Auswahl bleiben");
     let after = w.sel();
@@ -126,7 +126,7 @@ fn deleted_objects_drop_out_of_the_selection() {
     assert_eq!(wires.len(), 2);
     w.select_ids(page, wires.clone());
     w.doc.session.as_mut().unwrap().delete_objects(page, &wires[..1]);
-    w.touch(page);
+    w.doc.touch(page);
     assert_eq!(w.sel().len(), 1, "nur die übrige Leitung bleibt gewählt");
 }
 

@@ -18,11 +18,11 @@ fn run_change(w: &mut Workspace, nothing: &str, f: impl FnOnce(&mut Workspace) -
     w.checkpoint();
     match f(w) {
         Ok((0, _)) => {
-            w.drop_checkpoint();
+            w.doc.drop_checkpoint();
             out(w, true, nothing, vec![])
         }
         Ok((_, msg)) => {
-            w.touch_all();
+            w.doc.touch_all();
             let ch = all_pages(w);
             out(w, true, msg, ch)
         }

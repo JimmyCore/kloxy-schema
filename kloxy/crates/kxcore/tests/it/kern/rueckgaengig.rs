@@ -48,29 +48,29 @@ fn locks_sheet_kinds_and_plant_names_follow_undo_and_redo() {
     let mut w = Workspace::open(&orig);
     select_device(&mut w, 102);
     assert!(exec(&mut w, "mod.protect").ok);
-    let n = w.locked_set(102).len();
+    let n = w.doc.locked_set(102).len();
     assert!(n > 0);
     let locks_file = kxsdk::editing::locks::locks_path(&orig);
     assert!(locks_file.is_file());
     // moving a page with locks: the locks move along, undo brings them back
     w.page_move(102, 90).unwrap();
-    assert_eq!(w.locked_set(90).len(), n);
-    assert!(w.locked_set(102).is_empty());
+    assert_eq!(w.doc.locked_set(90).len(), n);
+    assert!(w.doc.locked_set(102).is_empty());
     assert!(exec(&mut w, "edit.undo").ok);
-    assert_eq!(w.locked_set(102).len(), n, "die Sperren stehen wieder am alten Blatt");
-    assert!(w.locked_set(90).is_empty());
+    assert_eq!(w.doc.locked_set(102).len(), n, "die Sperren stehen wieder am alten Blatt");
+    assert!(w.doc.locked_set(90).is_empty());
     let on_disk = std::fs::read_to_string(&locks_file).unwrap();
     assert!(on_disk.contains("\"102\"") && !on_disk.contains("\"90\""), "{on_disk}");
     // redo: at the new page again
     assert!(exec(&mut w, "edit.redo").ok);
-    assert_eq!(w.locked_set(90).len(), n);
-    assert!(w.locked_set(102).is_empty());
+    assert_eq!(w.doc.locked_set(90).len(), n);
+    assert!(w.doc.locked_set(102).is_empty());
     assert!(exec(&mut w, "edit.undo").ok);
     // removing a page: the locks are dropped, undo brings them back
     w.page_remove(102).unwrap();
-    assert!(w.locked_set(102).is_empty());
+    assert!(w.doc.locked_set(102).is_empty());
     assert!(exec(&mut w, "edit.undo").ok);
-    assert_eq!(w.locked_set(102).len(), n);
+    assert_eq!(w.doc.locked_set(102).len(), n);
     assert!(locks_file.is_file(), "die Datei der Sperren ist wieder da");
     // the chosen page kind moves with the page and comes back with undo
     w.sheet_kind_set(102, "prinzip").unwrap();

@@ -149,7 +149,7 @@ impl Workspace {
             return vec![];
         }
         let items = self.page_items(page);
-        let pins = self.pin_marks(page);
+        let pins = self.doc.pin_marks(page);
         let Some(m) = self.doc.session.as_ref().and_then(|s| s.model(page)) else { return vec![] };
         // group = position of the device in the model (same order as the groups of the page)
         let group_of = |o: kxmodel::ElementId| match m.what(o) {
@@ -213,7 +213,7 @@ impl Workspace {
         if self.view.selection().is_empty() || self.view.sel_page() != page {
             return;
         }
-        let pins = self.pin_marks(page);
+        let pins = self.doc.pin_marks(page);
         let Some(m) = self.doc.session.as_ref().and_then(|s| s.model(page)) else { return };
         // free connections of the selected objects; targets not on the selection itself
         let sel: HashSet<kxmodel::ElementId> = self.sel_ids().into_iter().collect();
@@ -231,7 +231,7 @@ impl Workspace {
     /// Esc discards. Returns the count.
     pub fn propose_page(&mut self, page: i64) -> usize {
         self.tool.auto = None;
-        let sources: Vec<P> = self.pin_marks(page).into_iter().filter(|m| !m.1).map(|m| m.0).collect();
+        let sources: Vec<P> = self.doc.pin_marks(page).into_iter().filter(|m| !m.1).map(|m| m.0).collect();
         let links = self.plan_links(page, &sources, &|_| false, None);
         let n = links.len();
         if n > 0 {
@@ -243,7 +243,7 @@ impl Workspace {
 
 /// Command `auto.page` (Ctrl+Shift+W, "Alles anschliessen"): proposals for the whole page.
 pub fn propose_page_cmd(w: &mut Workspace) -> CommandOut {
-    if !w.is_open() {
+    if !w.doc.is_open() {
         return no(w, "Kein Schema geöffnet.");
     }
     // the page shown (the UI reports it before every command), else that of the selection
@@ -268,10 +268,10 @@ pub fn accept(w: &mut Workspace) -> CommandOut {
         new.extend(s.add_line(page, *a, *b, &default_line_style()));
     }
     if new.is_empty() {
-        w.drop_checkpoint();
+        w.doc.drop_checkpoint();
         return fail(w, "Es konnte keine Verbindung gezogen werden.");
     }
     s.auto_junctions(page, &new);
-    w.touch(page);
+    w.doc.touch(page);
     out(w, true, format!("{} Verbindung(en) gezogen.", links.len()), vec![page])
 }

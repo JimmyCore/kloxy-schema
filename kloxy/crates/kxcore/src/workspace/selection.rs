@@ -1,6 +1,6 @@
 //! The selection by ids and, for tests, by positions in the object list.
 
-use super::Workspace;
+use super::{Document, Workspace};
 
 impl Workspace {
     /// Positions of the selection in the object list of `sel_page`, in selection order; what no longer exists is dropped.
@@ -46,12 +46,6 @@ impl Workspace {
         self.view.set_selection(page, ids);
     }
 
-    /// Id of the object at position `slot` (tests that find objects through the object list).
-    #[cfg(test)]
-    pub(crate) fn id_at(&self, page: i64, slot: usize) -> kxmodel::ElementId {
-        self.doc.session.as_ref().and_then(|s| s.model(page)).and_then(|m| m.at_pos(slot)).expect("Objekt auf dem Blatt")
-    }
-
     pub(crate) fn sel_units(&self) -> usize {
         let Some(m) = self.doc.session.as_ref().and_then(|s| s.model(self.view.sel_page())) else { return self.view.selection().len() };
         let mut keys = std::collections::BTreeSet::new();
@@ -59,5 +53,13 @@ impl Workspace {
             keys.insert(m.group_of(i).map(|g| g.id).unwrap_or(i));
         }
         keys.len()
+    }
+}
+
+impl Document {
+    /// Id of the object at position `slot` (tests that find objects through the object list).
+    #[cfg(test)]
+    pub(crate) fn id_at(&self, page: i64, slot: usize) -> kxmodel::ElementId {
+        self.session.as_ref().and_then(|s| s.model(page)).and_then(|m| m.at_pos(slot)).expect("Objekt auf dem Blatt")
     }
 }

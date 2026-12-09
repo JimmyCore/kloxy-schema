@@ -23,7 +23,7 @@ fn temp(tag: &str) -> PathBuf {
 fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = work_copy(tag);
     let w = Workspace::open(proj.path());
-    assert!(w.is_open(), "{:?}", w.doc.error);
+    assert!(w.doc.is_open(), "{:?}", w.doc.error);
     (w, proj)
 }
 
@@ -38,7 +38,7 @@ fn every_evaluation_is_a_table_with_a_header_and_rows() {
     let kinds = eval_kinds();
     assert_eq!(kinds.len(), 9);
     for k in &kinds {
-        let d = w.eval_data(k.id, &src).unwrap_or_else(|e| panic!("{}: {e}", k.id));
+        let d = w.doc.eval_data(k.id, &src).unwrap_or_else(|e| panic!("{}: {e}", k.id));
         assert!(!d.headers.is_empty(), "{}", k.id);
         assert!(d.rows.iter().all(|r| r.len() == d.headers.len()), "{}: Zeilen so breit wie der Kopf", k.id);
         assert_eq!(d.kind, k.id);
@@ -48,12 +48,12 @@ fn every_evaluation_is_a_table_with_a_header_and_rows() {
         }
     }
     // Spalten wie im alten Programm
-    let adern = w.eval_data("adern", &src).unwrap();
+    let adern = w.doc.eval_data("adern", &src).unwrap();
     assert_eq!(adern.headers, ["Kabel", "Typ", "Querschnitt", "Ader", "Farbe", "Von", "Nach", "Potential", "Blatt"]);
     assert!(adern.rows.iter().any(|r| !r[4].is_empty()), "Farben");
-    let verb = w.eval_data("verbindungen", &src).unwrap();
+    let verb = w.doc.eval_data("verbindungen", &src).unwrap();
     assert_eq!(verb.headers, ["Blatt", "Nr.", "Potential", "Von", "Nach", "Adern"]);
-    assert!(w.eval_data("gibtsnicht", &src).is_err());
+    assert!(w.doc.eval_data("gibtsnicht", &src).is_err());
 }
 
 /// Reiter «Listen» (Auswertungen darin): jede Art des Reiters liefert eine Tabelle, die Auswertungen ohne
@@ -67,12 +67,12 @@ fn the_lists_tab_shows_lists_and_evaluations_alike() {
         assert!(!d.headers.is_empty() && d.rows.iter().all(|r| r.len() == d.headers.len()), "{k}");
     }
     for k in ["adern", "verbindungen", "datenpunkte"] {
-        assert_eq!(w.table_data(k).unwrap().rows, w.eval_data(k, &src).unwrap().rows, "{k}");
+        assert_eq!(w.table_data(k).unwrap().rows, w.doc.eval_data(k, &src).unwrap().rows, "{k}");
     }
     assert!(w.table_data("gibtsnicht").is_err());
     let out = temp("tab-aus");
     let n = w.list_export_csv("verbindungen", &out.join("v.csv")).unwrap();
-    assert_eq!(n, w.eval_data("verbindungen", &src).unwrap().rows.len());
+    assert_eq!(n, w.doc.eval_data("verbindungen", &src).unwrap().rows.len());
     assert!(w.list_export_xlsx(&["adern".into(), "klemmen".into()], &out.join("l.xlsx")).unwrap() > 0);
 }
 
@@ -123,7 +123,7 @@ fn parts_per_cabinet_take_prices_from_the_company_list() {
     assert_eq!(cab2.missing_price, m0 - 1);
     assert!((cab2.total_price - (t0 + 100.0 * qty as f64)).abs() < 1e-6);
     // Tabelle: eine Summenzeile je Schrank, Summe stimmt
-    let d = w.eval_data("bauteile", &src).unwrap();
+    let d = w.doc.eval_data("bauteile", &src).unwrap();
     let sum = d.rows.iter().find(|r| r[0] == "+TZ01" && r[2] == "Summe").unwrap();
     assert_eq!(sum[7], format!("{:.2}", cab2.total_price));
     let row = d.rows.iter().find(|r| r[2] == typ).unwrap();
@@ -142,7 +142,7 @@ fn the_parts_list_is_written_as_a_table_sheet_in_one_step_and_replaced_next_time
     assert_eq!(pages(&w).len(), n0 + o.pages.len());
     assert!(w.flags().can_undo);
     // das Blatt steht in den Listenblättern als Tabelle
-    let ov = w.list_overview();
+    let ov = w.doc.list_overview();
     assert!(ov.sheets.iter().any(|s| s.kind == "bauteile" && s.how == "tabelle"), "{:?}", ov.sheets.iter().map(|s| (&s.kind, s.page)).collect::<Vec<_>>());
     // erneut schreiben ersetzt das Blatt
     let o2 = w.parts_write_sheet(&src).unwrap();

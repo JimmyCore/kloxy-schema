@@ -67,7 +67,7 @@ fn non_device_symbol_cuts_wires_the_plan_does_not_show() {
         let n = count(&w);
         if n > n0 {
             w.doc.session.as_mut().unwrap().doc_mut(PAGE).unwrap().objects.truncate(n0);
-            w.touch(PAGE);
+            w.doc.touch(PAGE);
         }
     }
     assert!(bad.is_empty(), "Vorschau != Klick bei {bad:?}");

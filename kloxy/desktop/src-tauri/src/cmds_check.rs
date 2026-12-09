@@ -91,7 +91,7 @@ pub async fn sim_view(core: State<'_, CoreHandle>) -> Result<SimView, String> {
 #[tauri::command]
 pub async fn sim_reset(core: State<'_, CoreHandle>) -> Result<SimView, String> {
     core.call_r(|c| -> Result<SimView, String> {
-        c.sim_reset();
+        c.doc.sim_reset();
         c.sim_view()
     })
     .await

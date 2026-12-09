@@ -67,7 +67,7 @@ fn clean(part: &str) -> Result<String, String> {
 /// überschreibt eine bestehende Vorlage). Ändert das Schema nicht.
 pub fn save(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let args = parse_args(arg);
-    if !w.is_open() {
+    if !w.doc.is_open() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
     let r = (|| {
@@ -187,7 +187,7 @@ mod firm_templates {
         }
         /// Schiene: Leitung, rechts (und links) eine Unterbrechungsstelle mit dem Potential
         fn rail(&mut self, name: &str, y: f64, x0: f64, x1: f64, left: bool) {
-            let (sp, sn) = self.w.break_symbols().expect("Unterbrechungsstellen in der Bibliothek");
+            let (sp, sn) = self.w.doc.break_symbols().expect("Unterbrechungsstellen in der Bibliothek");
             let page = self.page;
             let s = self.w.doc.session.as_mut().unwrap();
             s.add_line(page, [x0, y], [x1, y], &default_line_style());
@@ -210,7 +210,7 @@ mod firm_templates {
             let _ = s.reassign_breaks();
             let _ = s.refresh_cross_refs();
             let _ = s.refresh_contact_mirror();
-            self.w.touch_all();
+            self.w.doc.touch_all();
         }
     }
 
@@ -358,7 +358,7 @@ mod firm_templates {
         let proj = out.join("Vorlagen.ewf");
         copy(&src, &proj);
         let mut w = Workspace::open(&proj);
-        assert!(w.is_open(), "{:?}", w.doc.error);
+        assert!(w.doc.is_open(), "{:?}", w.doc.error);
         crate::plant::plcdraw::ensure_symbols_now(&mut w);
         let lib = crate::base::settings::company_dir();
         let jobs: [(i64, &str, &str); 3] = [(901, "Leistung", "Einspeisung 3x400 V"), (902, "SPS", "SPS-Station PCD2"), (903, "Feldgeräte", "Feldabgang Motor 3~")];
@@ -414,7 +414,7 @@ mod firm_templates {
             std::fs::copy(&side, proj.with_extension("schemagpt.json")).unwrap();
         }
         let mut w = Workspace::open(&proj);
-        assert!(w.is_open(), "{:?}", w.doc.error);
+        assert!(w.doc.is_open(), "{:?}", w.doc.error);
         crate::plant::plcdraw::on_open(&mut w);
         let root = super::templates_dir();
         for (num, rel) in [(801, "Leistung/Einspeisung 3x400 V.ewd"), (802, "SPS/SPS-Station PCD2.ewd"), (803, "Feldgeräte/Feldabgang Motor 3~.ewd")] {

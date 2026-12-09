@@ -274,7 +274,7 @@ impl Workspace {
         let c = if alt || !self.tool.grid_snap { raw } else { snap_grid(raw, zero, grid) };
         let bind = binds && !alt;
         let reach = self.snap_reach(tol);
-        let locked = self.locked_set(page);
+        let locked = self.doc.locked_set(page);
         let (mut shift, mut ev) = if alt { ([0.0, 0.0], eval(&ix, &g.pins.iter().map(|r| add(c, *r)).collect::<Vec<_>>(), false, &locked)) } else { best_shift(&ix, c, &g.pins, reach, bind, &locked) };
         // Hilfslinien: gleiche Höhe wie andere Geräte, Pfadmitte. Ziehen dürfen sie nur, wenn kein Magnet auf eine Leitung oder einen
         // Anschluss gezogen hat (Einbinden geht vor)
@@ -410,7 +410,7 @@ impl Workspace {
                 }
                 self.tool.place_auto = None;
                 let bind = !ev.alt;
-                let locked = self.locked_set(ev.page);
+                let locked = self.doc.locked_set(ev.page);
                 self.checkpoint();
                 let s = self.doc.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug");
                 match s.place_symbol_ops(ev.page, &g.sym, plan.at, None, &g.ops, bind, &locked) {
@@ -428,7 +428,7 @@ impl Workspace {
                         // «Gerät setzen aus Artikel»: Typ und Anschlussnamen des Artikels, im selben Schritt
                         let typ_note = self.tool.place_typ.clone().and_then(|(t, src)| self.type_placed(ev.page, &range, &t, &src));
                         self.select_ids(ev.page, range);
-                        self.touch(ev.page);
+                        self.doc.touch(ev.page);
                         self.doc.book.remember(&id);
                         out.committed = Some(self.doc.gen);
                         self.propose_autoconnect(ev.page);
@@ -462,7 +462,7 @@ impl Workspace {
                         }
                     }
                     None => {
-                        self.drop_checkpoint();
+                        self.doc.drop_checkpoint();
                         self.set_message("Symbol konnte nicht gesetzt werden.");
                     }
                 }

@@ -5,20 +5,15 @@
 
 use crate::base::args::{get, parse_args};
 use crate::out::out;
-use crate::workspace::Workspace;
+use crate::workspace::{Document, Workspace};
 use kxdocs::revisions::{open_index, Revision};
 use kxdocs::revview::{self as rv, RevCompare, RevMarks, RevOpenAsk};
 use std::path::Path;
 
 impl Workspace {
-    /// The unpacked old state and the marks are stale (a state was replaced): load them again next time.
-    pub(crate) fn rev_forget_old(&mut self) {
-        self.doc.chk.rev.forget();
-    }
-
     /// Colour marks of the changes (see `RevView::marks`).
     pub fn rev_marks(&mut self, id: Option<&str>) -> RevMarks {
-        let folder = self.rev_folder();
+        let folder = self.doc.rev_folder();
         let gen = self.doc.gen;
         match self.doc.session.as_mut() {
             Some(s) => self.doc.chk.rev.marks(s, folder.as_ref(), id, gen),
@@ -42,7 +37,7 @@ impl Workspace {
 
     /// Question when a released schema is opened (see `kxdocs::revview::open_ask`).
     pub fn rev_open_ask(&mut self) -> RevOpenAsk {
-        let Some(folder) = self.rev_folder() else { return RevOpenAsk::default() };
+        let Some(folder) = self.doc.rev_folder() else { return RevOpenAsk::default() };
         self.doc.session.as_mut().map(|s| rv::open_ask(s, &folder)).unwrap_or_default()
     }
 
@@ -87,7 +82,7 @@ impl Workspace {
     /// File name proposed for the revision PDF.
     pub fn rev_pdf_name(&self, id: Option<&str>) -> String {
         let title = self.doc.session.as_ref().map(|s| s.title()).unwrap_or_else(|| "Schema".into());
-        let index = self.rev_folder().and_then(|f| f.read().ok().flatten()).and_then(|st| rv::pick(&st, id).map(|i| st.revisions[i].index.clone()));
+        let index = self.doc.rev_folder().and_then(|f| f.read().ok().flatten()).and_then(|st| rv::pick(&st, id).map(|i| st.revisions[i].index.clone()));
         rv::pdf_name(&title, index.as_deref())
     }
 
@@ -98,6 +93,13 @@ impl Workspace {
         let s = self.doc.session.as_ref().expect("schema open: checked above");
         let svg = kxrender::output::svg(s, page, || kxdocs::articles::articles_data(&crate::docs::articles::default_paths()))?;
         std::fs::write(path, svg).map_err(|e| format!("{}: {e}", path.display()))
+    }
+}
+
+impl Document {
+    /// The unpacked old state and the marks are stale (a state was replaced): load them again next time.
+    pub(crate) fn rev_forget_old(&mut self) {
+        self.chk.rev.forget();
     }
 }
 

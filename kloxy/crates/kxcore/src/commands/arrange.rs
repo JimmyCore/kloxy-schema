@@ -41,7 +41,7 @@ pub(super) fn align(w: &mut Workspace, a: Align, what: &str) -> CommandOut {
     let moves = units.into_iter().zip(plan).map(|(u, (dx, dy))| (u.ids, dx, dy)).collect();
     w.checkpoint();
     let n = move_units(w, page, moves);
-    w.touch(page);
+    w.doc.touch(page);
     done(w, format!("{what}: {n} verschoben."), vec![page])
 }
 
@@ -56,7 +56,7 @@ pub(super) fn distribute(w: &mut Workspace, horizontal: bool) -> CommandOut {
     let moves = units.into_iter().zip(plan).map(|(u, (dx, dy))| (u.ids, dx, dy)).collect();
     w.checkpoint();
     let n = move_units(w, page, moves);
-    w.touch(page);
+    w.doc.touch(page);
     done(w, format!("Gleichmässig verteilt: {n} verschoben."), vec![page])
 }
 
@@ -79,6 +79,6 @@ pub(super) fn to_grid(w: &mut Workspace) -> CommandOut {
         .collect();
     w.checkpoint();
     let n = move_units(w, page, moves);
-    w.touch(page);
+    w.doc.touch(page);
     done(w, format!("Am Raster: {n} verschoben."), vec![page])
 }

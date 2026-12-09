@@ -15,7 +15,7 @@ fn open(tag: &str) -> (Workspace, (kxtest::Projekt, kxcore::projdata::CompanyDir
     let proj = work_copy(tag);
     let firma = kxcore::projdata::CompanyDirHere::enter(proj.firma());
     let w = Workspace::open(proj.path());
-    assert!(w.is_open(), "{:?}", w.doc.error);
+    assert!(w.doc.is_open(), "{:?}", w.doc.error);
     (w, (proj, firma))
 }
 
@@ -30,7 +30,7 @@ fn open_a3(tag: &str) -> (Workspace, (kxtest::Projekt, kxcore::projdata::Company
     let proj = work_copy_a3(tag);
     let firma = kxcore::projdata::CompanyDirHere::enter(proj.firma());
     let w = Workspace::open(proj.path());
-    assert!(w.is_open(), "{:?}", w.doc.error);
+    assert!(w.doc.is_open(), "{:?}", w.doc.error);
     (w, (proj, firma))
 }
 
@@ -326,7 +326,7 @@ fn revision_freigabe_ist_atomar_bei_fehler_bleibt_alles_wie_es_war() {
     w.rev_start().unwrap();
     w.rev_new("Test", Some("2026-01-05"), Some("AW")).unwrap();
     w.doc.session.as_mut().unwrap().add_text(102, [120.0, 60.0], "Änderung", 9.0).expect("Text");
-    w.touch(102);
+    w.doc.touch(102);
     w.rev_refresh().unwrap();
     let files0 = project_files(&w);
     let store0 = std::fs::read_to_string(rev_dir(&w).join("revisions.json")).unwrap();
@@ -368,7 +368,7 @@ fn revision_freigabe_ohne_sicherungsordner_aendert_nichts() {
     w.rev_start().unwrap();
     w.rev_new("Test", None, None).unwrap();
     w.doc.session.as_mut().unwrap().add_text(102, [120.0, 60.0], "x", 9.0).unwrap();
-    w.touch(102);
+    w.doc.touch(102);
     let files0 = project_files(&w);
     let mem0 = all_bytes(&mut w);
     // der Platz für die Sicherung des Plattenstands ist durch eine Datei belegt: nichts lässt sich sichern
@@ -400,7 +400,7 @@ fn unterbrochene_freigabe_wird_nicht_ueberschrieben_und_laesst_sich_wiederherste
     kxewf::revision::write_snapshot(&proj_dir, &snaps.join("r002.vor~")).unwrap();
     std::fs::write(snaps.join("r002.vor~").join("fertig.txt"), "alt=nein").unwrap();
     w.doc.session.as_mut().unwrap().add_text(102, [120.0, 60.0], "Halbe Freigabe", 9.0).expect("Text");
-    w.touch(102);
+    w.doc.touch(102);
     w.save().unwrap();
     let files1 = project_files(&w);
     assert_ne!(files0, files1, "die Platte ist nach dem Absturz verändert");
@@ -427,7 +427,7 @@ fn unterbrochene_freigabe_wird_nicht_ueberschrieben_und_laesst_sich_wiederherste
     assert!(!kxcore::lists::revision(&mut w, Some("wiederherstellen")).ok, "nichts mehr wiederherzustellen");
     // jetzt geht die Freigabe durch
     w.doc.session.as_mut().unwrap().add_text(102, [120.0, 60.0], "Änderung", 9.0).expect("Text");
-    w.touch(102);
+    w.doc.touch(102);
     let o = w.rev_release().expect("Freigabe");
     assert!(o.message.contains("freigegeben"), "{}", o.message);
     // Rest einer abgeschlossenen Freigabe (Revision ist freigegeben) ist harmlos und wird weggeräumt
@@ -435,7 +435,7 @@ fn unterbrochene_freigabe_wird_nicht_ueberschrieben_und_laesst_sich_wiederherste
     assert!(!w.revisions().interrupted);
     w.rev_new("Zwei", None, None).unwrap();
     w.doc.session.as_mut().unwrap().add_text(102, [140.0, 60.0], "Zwei", 9.0).expect("Text");
-    w.touch(102);
+    w.doc.touch(102);
     w.rev_release().expect("zweite Freigabe trotz altem Rest");
     assert!(!snaps.join("r002.vor~").exists());
 }

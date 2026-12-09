@@ -49,7 +49,7 @@ fn big_page(w: &mut Workspace, page: i64) {
     let s = w.doc.session.as_mut().expect("Projekt offen");
     s.ensure_loaded(page).expect("Blatt");
     s.doc_mut(page).expect("Blatt").set_header("paper", "-10000 -10000 30000 30000");
-    w.touch(page);
+    w.doc.touch(page);
 }
 
 #[test]
@@ -274,7 +274,7 @@ fn symbol_book_finds_libraries_and_searches() {
     assert!(w.doc.book.search("   ", false, 101).is_empty());
     // Vorschau eines Symbols hat Zeichenelemente
     let id = motors[0].id.clone();
-    let bytes = w.symbol_bytes(&id).expect("Vorschau");
+    let bytes = w.doc.symbol_bytes(&id).expect("Vorschau");
     assert!(bytes.len() > 64 && &bytes[..4] == b"MSP1");
 }
 
@@ -590,7 +590,7 @@ fn pdf_and_dxf_export_write_files() {
     let dxf = dir.join("b12.dxf");
     w.export_dxf(&dxf, 12).expect("DXF");
     assert!(std::fs::metadata(&dxf).unwrap().len() > 100);
-    assert_eq!(w.default_output_name(Some(12), "pdf"), "Schema_A3_Blatt_12.pdf");
+    assert_eq!(w.doc.default_output_name(Some(12), "pdf"), "Schema_A3_Blatt_12.pdf");
 }
 
 #[test]
@@ -603,7 +603,7 @@ fn page_management_new_move_remove_with_undo_and_errors() {
         eprintln!("keine Formulare gefunden – Test übersprungen");
         return;
     };
-    let num = w.next_page_num();
+    let num = w.doc.next_page_num();
     let out = w.page_new(num, "Testblatt", &form.path).expect("neues Blatt");
     assert_eq!(out.info.pages.len(), n0 + 1);
     assert!(out.info.pages.iter().any(|p| p.num == num && p.title == "Testblatt"));
@@ -992,11 +992,11 @@ fn autoconnect_proposes_links_for_a_placed_device_and_enter_draws_them_in_one_st
     big_page(&mut w, 102);
     let id = w.doc.book.search("schütz", false, 5).first().expect("Schütz").id.clone();
     exec_arg(&mut w, "tool.place", Some(&id));
-    let before: Vec<[f64; 2]> = w.pin_marks(102).into_iter().map(|m| m.0).collect();
+    let before: Vec<[f64; 2]> = w.doc.pin_marks(102).into_iter().map(|m| m.0).collect();
     let out = w.input(ev("down", 102, 130.0, 90.0));
     assert!(out.committed.is_some(), "{}", out.message);
     // freie Anschlüsse des neuen Geräts
-    let pins: Vec<[f64; 2]> = w.pin_marks(102).into_iter().filter(|m| !m.1 && !before.contains(&m.0)).map(|m| m.0).collect();
+    let pins: Vec<[f64; 2]> = w.doc.pin_marks(102).into_iter().filter(|m| !m.1 && !before.contains(&m.0)).map(|m| m.0).collect();
     assert!(!pins.is_empty(), "keine freien Anschlüsse am neuen Gerät");
     assert!(out.auto_links.is_empty(), "ohne Ziele kein Vorschlag");
     // ein offenes Leitungsende in Flucht, nach oben oder unten, bis eines frei von Hindernissen ist
@@ -1007,7 +1007,7 @@ fn autoconnect_proposes_links_for_a_placed_device_and_enter_draws_them_in_one_st
             let t = [s[0], s[1] + dy];
             let st = kxewf::session::default_line_style();
             w.doc.session.as_mut().unwrap().add_wire(102, t, [t[0] + 30.0, t[1]], &st);
-            w.touch(102);
+            w.doc.touch(102);
             w.propose_autoconnect(102);
             if w.auto_links().map(|(_, l)| !l.is_empty()).unwrap_or(false) {
                 found = true;
@@ -1016,7 +1016,7 @@ fn autoconnect_proposes_links_for_a_placed_device_and_enter_draws_them_in_one_st
             // wieder weg
             let n = count(&w, 102);
             w.doc.session.as_mut().unwrap().doc_mut(102).unwrap().objects.truncate(n - 1);
-            w.touch(102);
+            w.doc.touch(102);
         }
         if found {
             break;
@@ -1074,7 +1074,7 @@ fn locked_objects_cannot_be_selected_or_moved_and_are_remembered_in_the_file() {
     let r = exec(&mut w, "mod.protect");
     assert!(r.ok, "{}", r.message);
     assert!(w.view.selection().is_empty(), "Gesperrtes wird abgewählt");
-    assert!(w.locked_set(12).len() >= sel.len());
+    assert!(w.doc.locked_set(12).len() >= sel.len());
     // anklicken wählt nicht mehr, merkt sich aber das Objekt
     let out = w.input(ev("down", 12, p[0], p[1]));
     w.input(ev("up", 12, p[0], p[1]));
@@ -1086,15 +1086,15 @@ fn locked_objects_cannot_be_selected_or_moved_and_are_remembered_in_the_file() {
     w.view.clear_selection();
     // Sperren stehen in der Datei und gelten nach dem Neuöffnen
     let w2 = Workspace::open(&path);
-    assert_eq!(w2.locked_set(12).len(), w.locked_set(12).len());
+    assert_eq!(w2.doc.locked_set(12).len(), w.doc.locked_set(12).len());
     // Entsperren ohne Auswahl: das zuletzt angeklickte Objekt
     w.input(ev("down", 12, p[0], p[1]));
     w.input(ev("up", 12, p[0], p[1]));
     let r = exec(&mut w, "mod.protect");
     assert!(r.ok, "{}", r.message);
-    assert!(w.locked_set(12).is_empty());
+    assert!(w.doc.locked_set(12).is_empty());
     assert!(!w.has_locks(12));
-    assert!(Workspace::open(&path).locked_set(12).is_empty(), "Datei wieder leer");
+    assert!(Workspace::open(&path).doc.locked_set(12).is_empty(), "Datei wieder leer");
     w.input(ev("down", 12, p[0], p[1]));
     w.input(ev("up", 12, p[0], p[1]));
     assert!(!w.view.selection().is_empty(), "wieder wählbar");
@@ -1124,7 +1124,7 @@ fn save_as_writes_a_copy_with_the_unsaved_changes_and_leaves_the_original_alone(
     w.input(ev("down", 12, p[0], p[1]));
     w.input(ev("up", 12, p[0], p[1]));
     assert!(exec(&mut w, "mod.protect").ok);
-    let locked = w.locked_set(12).len();
+    let locked = w.doc.locked_set(12).len();
     assert!(locked > 0);
     let target = orig.parent().unwrap().join("Kopie_saveas.ewf");
     let _ = std::fs::remove_dir_all(&target);
@@ -1140,7 +1140,7 @@ fn save_as_writes_a_copy_with_the_unsaved_changes_and_leaves_the_original_alone(
     // die Kopie enthält die Änderung und die Sperren
     let mut w2 = Workspace::open(&target);
     assert_eq!(count(&w2, 12), count(&w, 12));
-    assert_eq!(w2.locked_set(12).len(), locked);
+    assert_eq!(w2.doc.locked_set(12).len(), locked);
     // weiterarbeiten und Speichern geht in die Kopie
     exec(&mut w, "mod.unlock.page");
     exec(&mut w, "edit.undo");
@@ -1179,18 +1179,18 @@ fn review_fixes_locks_follow_pages_save_as_inside_itself_is_refused_ordering_kee
     w.input(ev("down", 102, p[0], p[1]));
     w.input(ev("up", 102, p[0], p[1]));
     assert!(exec(&mut w, "mod.protect").ok);
-    let n = w.locked_set(102).len();
+    let n = w.doc.locked_set(102).len();
     assert!(n > 0);
     // Geräte und Leitungen ordnen: Sperren bleiben heil (Befehl wirkt oder wird abgelehnt, nie halb)
     for id in ["arr.wires", "arr.devices"] {
         exec(&mut w, id);
-        assert_eq!(w.locked_set(102).len(), n, "{id}");
+        assert_eq!(w.doc.locked_set(102).len(), n, "{id}");
     }
     let free = 90;
     let r = w.page_move(102, free);
     if r.is_ok() {
-        assert_eq!(w.locked_set(free).len(), n, "Sperren wandern mit dem Blatt");
-        assert!(w.locked_set(102).is_empty());
+        assert_eq!(w.doc.locked_set(free).len(), n, "Sperren wandern mit dem Blatt");
+        assert!(w.doc.locked_set(102).is_empty());
     }
 }
 
@@ -1290,7 +1290,7 @@ fn input_reports_the_kind_of_the_snap_point() {
     assert_eq!(out.snap_kind, Some(SnapKind::Free));
     // an einem Anschluss
     w.set_grid_snap(true);
-    let pin = w.pin_marks(102).into_iter().next().expect("Anschluss").0;
+    let pin = w.doc.pin_marks(102).into_iter().next().expect("Anschluss").0;
     let out = w.input(ev("move", 102, pin[0] + 0.4, pin[1] - 0.3));
     assert_eq!(out.snap, Some(pin));
     assert_eq!(out.snap_kind, Some(SnapKind::Pin));
@@ -1321,7 +1321,7 @@ fn a_rotated_device_bound_into_a_wire_survives_save_and_reopen() {
     let st = kxewf::session::default_line_style();
     let (a, b) = if (p0[0] - p1[0]).abs() < 1e-6 { ([p0[0], p0[1].min(p1[1]) - 50.0], [p0[0], p0[1].max(p1[1]) + 50.0]) } else { ([p0[0].min(p1[0]) - 50.0, p0[1]], [p0[0].max(p1[0]) + 50.0, p0[1]]) };
     w.doc.session.as_mut().unwrap().add_line(102, a, b, &st).expect("Leitung");
-    w.touch(102);
+    w.doc.touch(102);
     let n0 = count(&w, 102);
     let plan = w.input(ev("move", 102, 6000.0, 6000.0)).place_plan.expect("Plan");
     assert!(plan.bind, "{plan:?}");

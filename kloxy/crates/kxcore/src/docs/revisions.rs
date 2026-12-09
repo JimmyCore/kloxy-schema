@@ -4,25 +4,19 @@
 use crate::base::args::{get, parse_args};
 use crate::commands::CommandOut;
 use crate::out::{all_pages, out};
-use crate::workspace::Workspace;
+use crate::workspace::{Document, Workspace};
 use kxdocs::revisions::{self as rev, open_index, ChangeRec, RevEdit, RevInfo, RevOut, RevSettings, RevisionFolder, Store, NOT_A_PROJECT};
 use std::path::PathBuf;
 
 impl Workspace {
-    /// The revision folder of the open project; `None` without a schema or for a single sheet.
-    pub(crate) fn rev_folder(&self) -> Option<RevisionFolder> {
-        self.doc.session.as_ref()?.project()?;
-        RevisionFolder::beside(self.doc.path.as_ref()?)
-    }
-
     /// The revision folder, or the answer that revisions need a project.
     pub(crate) fn rev_required(&self) -> Result<RevisionFolder, String> {
-        self.rev_folder().ok_or_else(|| NOT_A_PROJECT.to_string())
+        self.doc.rev_folder().ok_or_else(|| NOT_A_PROJECT.to_string())
     }
 
     /// Folder `<name>.schemagpt` beside the schema (projects only).
     pub(crate) fn rev_dir(&self) -> Option<PathBuf> {
-        self.rev_folder().map(|f| f.dir().to_path_buf())
+        self.doc.rev_folder().map(|f| f.dir().to_path_buf())
     }
 
     /// The revision folder, once a revision command may run: a schema is open, no AI proposal waits, it is a project.
@@ -36,23 +30,18 @@ impl Workspace {
         self.rev_required()
     }
 
-    /// Folder of the project's files on disk.
-    pub(crate) fn rev_project_dir(&self) -> Result<PathBuf, String> {
-        self.doc.session.as_ref().and_then(|s| s.project()).map(|p| p.dir.clone()).ok_or_else(|| NOT_A_PROJECT.to_string())
-    }
-
     pub(crate) fn rev_out(&self, message: impl Into<String>, changed: Vec<i64>) -> RevOut {
         RevOut { message: message.into(), changed, info: self.revisions() }
     }
 
     /// State of the revisions (reads `revisions.json`); a store that cannot be read shows as not started.
     pub fn revisions(&self) -> RevInfo {
-        self.rev_folder().map(|f| f.info()).unwrap_or_else(RevInfo::unavailable)
+        self.doc.rev_folder().map(|f| f.info()).unwrap_or_else(RevInfo::unavailable)
     }
 
     /// Entries of one revision (list "Änderungen").
     pub fn rev_entries(&self, id: &str) -> Vec<ChangeRec> {
-        self.rev_folder().map(|f| f.entries(id)).unwrap_or_default()
+        self.doc.rev_folder().map(|f| f.entries(id)).unwrap_or_default()
     }
 
     /// Saves the revision settings (procedure, stages, change sheet, title block, clouds, name).
@@ -68,7 +57,7 @@ impl Workspace {
             return Err("Die Revisionsverwaltung läuft schon.".into());
         }
         self.save()?;
-        f.start(&self.rev_project_dir()?)?;
+        f.start(&self.doc.rev_project_dir()?)?;
         Ok(self.rev_out("Revisionsverwaltung gestartet: der aktuelle Stand ist der Ausgangsstand.", vec![]))
     }
 
@@ -143,9 +132,9 @@ impl Workspace {
             }
         };
         if touched {
-            self.touch_all();
+            self.doc.touch_all();
         } else {
-            self.drop_checkpoint();
+            self.doc.drop_checkpoint();
         }
         let ch = if touched { all_pages(self) } else { vec![] };
         Ok(self.rev_out("Revision geändert, Änderungsblatt und Schriftfeld erneuert.", ch))
@@ -165,11 +154,11 @@ impl Workspace {
         let s = self.doc.session.as_mut().expect("Schema offen: rev_guard weiter oben");
         match rev::write_title_blocks_forced(s, &st, cur.as_ref()) {
             Ok(0) => {
-                self.drop_checkpoint();
+                self.doc.drop_checkpoint();
                 Ok(self.rev_out("Schriftfeld: nichts einzutragen (keine Änderungen oder das Formular hat keine Änderungstabelle).", vec![]))
             }
             Ok(n) => {
-                self.touch_all();
+                self.doc.touch_all();
                 let ch = all_pages(self);
                 Ok(self.rev_out(format!("Schriftfeld: Änderungen auf {n} Blättern eingetragen."), ch))
             }
@@ -191,6 +180,19 @@ impl Workspace {
             .find(|p| p.extension().map(|e| e.eq_ignore_ascii_case("ewp")).unwrap_or(false))
             // without a forms folder (e.g. without base symbols) the own form in the company folder
             .or_else(|| kxsdk::standard::forms::ensure_default(&crate::docs::projdata::company_dir().join("Formulare")).ok())
+    }
+}
+
+impl Document {
+    /// The revision folder of the open project; `None` without a schema or for a single sheet.
+    pub(crate) fn rev_folder(&self) -> Option<RevisionFolder> {
+        self.session.as_ref()?.project()?;
+        RevisionFolder::beside(self.path.as_ref()?)
+    }
+
+    /// Folder of the project's files on disk.
+    pub(crate) fn rev_project_dir(&self) -> Result<PathBuf, String> {
+        self.session.as_ref().and_then(|s| s.project()).map(|p| p.dir.clone()).ok_or_else(|| NOT_A_PROJECT.to_string())
     }
 }
 
@@ -245,7 +247,7 @@ pub fn revision(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
             rev_result(w, r)
         }
         "neu" | "new" => {
-            let started = w.rev_folder().and_then(|f| f.read().ok().flatten()).is_none();
+            let started = w.doc.rev_folder().and_then(|f| f.read().ok().flatten()).is_none();
             if started {
                 if let Err(e) = w.rev_start() {
                     return out(w, false, e, vec![]);
@@ -295,7 +297,7 @@ pub fn revision(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         "ändern" | "aendern" | "edit" => {
             let id = match get(&args, &["id"]) {
                 Some(i) => i.to_string(),
-                None => match w.rev_folder().and_then(|f| f.read().ok().flatten()).and_then(|s| s.revisions.last().map(|r| r.id.clone())) {
+                None => match w.doc.rev_folder().and_then(|f| f.read().ok().flatten()).and_then(|s| s.revisions.last().map(|r| r.id.clone())) {
                     Some(i) => i,
                     None => return out(w, false, "Keine Revision.", vec![]),
                 },

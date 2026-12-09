@@ -16,7 +16,7 @@ fn open_a3(tag: &str) -> (Workspace, (kxtest::Projekt, kxcore::projdata::Company
     let proj = work_copy_a3(tag);
     let firma = kxcore::projdata::CompanyDirHere::enter(proj.firma());
     let mut w = Workspace::open(proj.path());
-    assert!(w.is_open(), "{:?}", w.doc.error);
+    assert!(w.doc.is_open(), "{:?}", w.doc.error);
     let s = w.doc.session.as_mut().unwrap();
     let mut ps = s.page_settings(24).expect("Blatt 24");
     ps.anl = "H12".into();

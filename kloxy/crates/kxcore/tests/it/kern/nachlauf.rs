@@ -69,10 +69,10 @@ fn release_answers_first_and_the_follow_comes_after() {
     assert!(w.follow_pending());
     assert_eq!(tag(&w), "-101Q2");
     assert!(!w.follow_due());
-    assert_eq!(w.followed_gen(), Some(w.doc.gen));
-    let f = w.take_followed().expect("Ergebnis für die Oberfläche");
+    assert_eq!(w.doc.followed_gen(), Some(w.doc.gen));
+    let f = w.doc.take_followed().expect("Ergebnis für die Oberfläche");
     assert!(f.changed.contains(&PAGE) && f.message.contains("101Q2"), "{:?}", (f.changed, f.message));
-    assert_eq!(w.followed_gen(), None);
+    assert_eq!(w.doc.followed_gen(), None);
 }
 
 #[test]
@@ -82,7 +82,7 @@ fn a_click_runs_the_pending_follow_first() {
     assert_eq!(tag(&w), "-101Q1");
     w.input_answer(ev("down", 800.0, 300.0));
     assert_eq!(tag(&w), "-101Q2", "wer klickt, rechnet mit dem nachgeführten Stand");
-    assert!(w.followed_gen().is_some(), "der Kern meldet das Ergebnis");
+    assert!(w.doc.followed_gen().is_some(), "der Kern meldet das Ergebnis");
     w.input_answer(ev("up", 800.0, 300.0));
 }
 

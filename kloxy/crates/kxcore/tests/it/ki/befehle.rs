@@ -9,7 +9,7 @@ use serde_json::json;
 /// Arbeitskopie (als `_p` halten) und der Kern darauf, mit den mitgelieferten Agenten.
 fn open_copy(p: Projekt) -> (Projekt, Workspace) {
     let mut w = Workspace::open(p.path());
-    assert!(w.is_open(), "{:?}", w.doc.error);
+    assert!(w.doc.is_open(), "{:?}", w.doc.error);
     w.ai.agents = Store::default();
     w.ai.store_path = None;
     w.ai.tasks_dir = None;

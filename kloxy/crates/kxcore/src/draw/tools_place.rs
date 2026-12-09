@@ -76,7 +76,7 @@ impl Workspace {
                 let res = if self.tool.chain.is_some() { self.place_chain(ev.page, c) } else { self.place_feeder(ev.page, &dev, c, true).map(|r| r.0) };
                 match res {
                     Ok(msg) => {
-                        self.touch(ev.page);
+                        self.doc.touch(ev.page);
                         out.committed = Some(self.doc.gen);
                         self.set_message(msg);
                     }
@@ -199,10 +199,10 @@ impl Workspace {
             "down" => {
                 self.checkpoint();
                 if self.doc.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug").add_point(ev.page, c).is_some() {
-                    self.touch(ev.page);
+                    self.doc.touch(ev.page);
                     out.committed = Some(self.doc.gen);
                 } else {
-                    self.drop_checkpoint();
+                    self.doc.drop_checkpoint();
                 }
                 out.snap = Some(c);
             }
@@ -248,11 +248,11 @@ impl Workspace {
         self.checkpoint();
         let r = self.doc.session.as_mut().expect("Schema offen: oben geprüft").add_text(page, at, text.trim_end(), size);
         if r.is_none() {
-            self.drop_checkpoint();
+            self.doc.drop_checkpoint();
             return Err("Text einfügen nicht möglich.".into());
         }
         self.tool.text_at = None;
-        self.touch(page);
+        self.doc.touch(page);
         Ok(page)
     }
 
@@ -263,7 +263,7 @@ impl Workspace {
         let items = self.page_items(ev.page);
         let found = {
             let Some(m) = self.doc.session.as_ref().and_then(|s| s.model(ev.page)) else { return false };
-            let locked = self.locked_set(ev.page);
+            let locked = self.doc.locked_set(ev.page);
             let text_of = |o: kxmodel::ElementId| match m.what(o) {
                 kxmodel::What::Text(k) => m.texts.get(*k).map(|t| t.text.clone()),
                 _ => None,
@@ -288,7 +288,7 @@ impl Workspace {
         let old = {
             let m = self.doc.session.as_ref().and_then(|s| s.model(page)).ok_or("Kein Blatt gewählt.")?;
             let t = match m.what(idx) {
-                kxmodel::What::Text(k) if !self.locked_set(page).contains(&idx) => m.texts.get(*k),
+                kxmodel::What::Text(k) if !self.doc.locked_set(page).contains(&idx) => m.texts.get(*k),
                 _ => None,
             };
             t.ok_or("Dieses Objekt ist kein änderbarer Text.")?.text.clone()
@@ -299,7 +299,7 @@ impl Workspace {
         self.checkpoint();
         self.doc.session.as_mut().expect("Schema offen: weiter oben in dieser Funktion geprüft").set_object_text(page, idx, text.trim_end());
         self.select_ids(page, vec![idx]);
-        self.touch(page);
+        self.doc.touch(page);
         Ok(page)
     }
 
@@ -327,9 +327,9 @@ impl Workspace {
         } else {
             self.doc.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug").add_line(page, a, end, &style);
         }
-        self.touch(page);
+        self.doc.touch(page);
         out.committed = Some(self.doc.gen);
-        self.tool.line_trail.push((page, a, self.step_mark()));
+        self.tool.line_trail.push((page, a, self.doc.step_mark()));
         self.tool.line_from = Some((page, end));
         out.snap = Some(end);
         self.set_message(format!("Leitung {} pt gezeichnet, weiter tippen oder klicken.", kxewf::num::fmt_num(len)));

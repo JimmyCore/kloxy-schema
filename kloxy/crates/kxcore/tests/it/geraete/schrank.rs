@@ -12,7 +12,7 @@ fn work_copy(tag: &str) -> kxtest::Projekt {
 fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = work_copy(tag);
     let w = Workspace::open(proj.path());
-    assert!(w.is_open(), "{:?}", w.doc.error);
+    assert!(w.doc.is_open(), "{:?}", w.doc.error);
     (w, proj)
 }
 
@@ -25,7 +25,7 @@ fn work_copy_a3(tag: &str) -> kxtest::Projekt {
 fn open_a3(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = work_copy_a3(tag);
     let w = Workspace::open(proj.path());
-    assert!(w.is_open(), "{:?}", w.doc.error);
+    assert!(w.doc.is_open(), "{:?}", w.doc.error);
     (w, proj)
 }
 
@@ -122,11 +122,11 @@ fn move_to_another_rail_and_errors_leave_no_step() {
 #[test]
 fn pointer_queries_find_the_device_and_the_drop_target() {
     let (mut w, _p) = open_a3("geo");
-    let geo = w.cabinet_geometry(18);
+    let geo = w.doc.cabinet_geometry(18);
     assert_eq!(geo.len(), 1);
     let g = &geo[0];
     assert!(!g.rails.is_empty() && !g.devices.is_empty());
-    assert!(w.cabinet_geometry(1).is_empty(), "ein Blatt ohne Schaltschrank hat keine Geometrie");
+    assert!(w.doc.cabinet_geometry(1).is_empty(), "ein Blatt ohne Schaltschrank hat keine Geometrie");
     let d = g.devices[0].clone();
     let c = [(d.rect[0] + d.rect[2]) / 2.0, (d.rect[1] + d.rect[3]) / 2.0];
     let hit = w.cabinet_hit(18, c[0], c[1]).expect("Gerät unter dem Zeiger");
@@ -174,7 +174,7 @@ fn update_adds_nothing_twice_and_new_view_needs_a_known_housing() {
 #[test]
 fn a_new_cabinet_view_is_created_in_one_step() {
     let (mut w, _p) = open("new");
-    let housings = w.cabinet_housings();
+    let housings = w.doc.cabinet_housings();
     let Some(h) = housings.first().cloned() else { return };
     let pages_before = w.doc.session.as_ref().unwrap().page_list().len();
     let before = all_bytes(&mut w);

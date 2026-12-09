@@ -137,7 +137,7 @@ impl Workspace {
             return true;
         }
         // reference texts principle ↔ electrical ("/12.3" in the group at the principle symbol, "/3.4" at the device)
-        let xt = self.xref_text_targets(page, o);
+        let xt = self.doc.xref_text_targets(page, o);
         if !xt.is_empty() {
             let Some(s) = self.doc.session.as_ref() else { return false };
             let targets: Vec<LinkTarget> = xt

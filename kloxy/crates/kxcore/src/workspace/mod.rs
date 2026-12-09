@@ -101,7 +101,7 @@ impl Workspace {
                 s.symbol_lookup = Some(std::sync::Arc::new(move |id: &str| libs.iter().find_map(|l| l.find(id)).and_then(|p| kxewf::library::SymbolFile::load(&p).ok())));
                 w.doc.session = Some(s);
                 w.doc.path = Some(path.to_path_buf());
-                w.load_kproject(path);
+                w.doc.load_kproject(path);
                 w.load_locks();
                 crate::plant::structure::recent_add(path);
             }
@@ -116,10 +116,6 @@ impl Workspace {
     #[doc(hidden)]
     pub fn media_loads(&self) -> u32 {
         self.tool.media.loads()
-    }
-
-    pub fn is_open(&self) -> bool {
-        self.doc.session.is_some()
     }
 
     pub fn info(&self) -> WorkspaceInfo {
@@ -194,7 +190,7 @@ impl Workspace {
     /// Whether an object may be selected: the form (frame, title block) is locked.
     pub fn selectable(&self, page: i64) -> impl Fn(kxmodel::ElementId) -> bool + '_ {
         let m = self.doc.session.as_ref().and_then(|s| s.model(page));
-        let locked = self.locked_set(page);
+        let locked = self.doc.locked_set(page);
         move |o| m.as_ref().is_some_and(|m| m.has(o) && !m.is_form(o)) && !locked.contains(&o)
     }
 
@@ -226,5 +222,11 @@ impl Workspace {
 
     pub fn take_message(&mut self) -> String {
         self.view.take_message()
+    }
+}
+
+impl Document {
+    pub fn is_open(&self) -> bool {
+        self.session.is_some()
     }
 }

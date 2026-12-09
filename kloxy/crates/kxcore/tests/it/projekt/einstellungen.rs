@@ -132,7 +132,7 @@ fn old_app_ron_is_imported_once_and_the_key_stays_out() {
 fn app_settings_command_works_without_a_schema() {
     let (_g, _dir) = guard("cmd");
     let mut w = Workspace::default();
-    assert!(!w.is_open());
+    assert!(!w.doc.is_open());
     let r = exec_arg(&mut w, "app.settings", Some("raster=5;rasterform=kreuze;theme=hell;scrollen=seite;punkte=nein;anschluesse=nein"));
     assert!(r.ok, "{}", r.message);
     let s = settings::current();

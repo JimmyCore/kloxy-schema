@@ -102,7 +102,7 @@ fn sess(w: &Workspace, id: u64) -> &kxagents::agents::ChatSession {
 fn open_copy(tag: &str) -> (Workspace, kxtest::Projekt) {
     let p = kxtest::Projekt::mehrzweckhalle(&format!("day-{tag}"));
     let w = Workspace::open(p.path());
-    assert!(w.is_open(), "{:?}", w.doc.error);
+    assert!(w.doc.is_open(), "{:?}", w.doc.error);
     (w, p)
 }
 

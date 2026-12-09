@@ -760,7 +760,7 @@ mod tests {
         w.checkpoint();
         let st = kxewf::session::default_line_style();
         w.doc.session.as_mut().unwrap().add_wire(page, at, [3433.0, 3333.0], &st);
-        w.touch(page);
+        w.doc.touch(page);
         let n = w.doc.session.as_ref().and_then(|s| s.doc(page)).unwrap().objects.len();
         w.set_grid_snap(false);
         assert_eq!(w.snap_point(page, [at[0] + 0.5, at[1]], 3.0).0, at);
@@ -794,7 +794,7 @@ mod tests {
         assert!(Rc::ptr_eq(&w.snap_index(page).unwrap(), &w.snap_index(page).unwrap()));
         let st = kxewf::session::default_line_style();
         w.doc.session.as_mut().unwrap().add_wire(page, [1.0, 1.0], [101.0, 1.0], &st);
-        w.touch(page);
+        w.doc.touch(page);
         assert!(w.snap_index(page).unwrap().pts.len() >= n0 + 2);
         let (p, _) = w.snap_point(page, [101.2, 1.3], 3.0);
         assert_eq!(p, [101.0, 1.0]);

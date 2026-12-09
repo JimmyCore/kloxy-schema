@@ -152,7 +152,7 @@ impl Workspace {
                     self.set_message(e);
                 }
                 crate::plant::io::invalidate(self);
-                self.touch_all();
+                self.doc.touch_all();
                 Ok(msg)
             }
             Err(e) => {
@@ -210,7 +210,7 @@ impl Workspace {
 
 /// `pr.chain`: prepare the chain (tool with ghost) or place it right away with `blatt=;x=;y=`.
 pub fn command(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
-    if !w.is_open() {
+    if !w.doc.is_open() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
     let args = parse_args(arg);

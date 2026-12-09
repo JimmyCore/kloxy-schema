@@ -4,8 +4,8 @@ fn main() {
     let a: Vec<String> = std::env::args().collect();
     let mut w = kxcore::Workspace::open(std::path::Path::new(&a[1]));
     let (from, to) = (a[2].clone(), a[3].clone());
-    println!("Anlagen: {:?}", w.plants_by_title());
-    let src: Vec<i64> = w.plant_page_list(&from);
+    println!("Anlagen: {:?}", w.doc.plants_by_title());
+    let src: Vec<i64> = w.doc.plant_page_list(&from);
     let gate = |w: &mut kxcore::Workspace| kxsdk::tools::gate_snapshot(w.doc.session.as_mut().unwrap(), None, &[]).0;
     let before = gate(&mut w);
     println!("vorher 131/132: {:?}", before.iter().filter(|f| f.contains("Blatt 131") || f.contains("Blatt 132")).collect::<Vec<_>>());

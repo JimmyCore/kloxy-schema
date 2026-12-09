@@ -13,7 +13,7 @@ use crate::base::args::{get, parse_args, yes};
 use crate::commands::CommandOut;
 use crate::out::{current_page, out};
 use crate::plant::principle::plant_edit;
-use crate::workspace::Workspace;
+use crate::workspace::{Document, Workspace};
 use kxcatalog::Catalog;
 use kxplant::principle::Touch;
 use kxsdk::plant::aggregates::{parse_title, plant_key};
@@ -90,7 +90,7 @@ pub(crate) fn princ_templates() -> Vec<kxsdk::principle::label::PrincipleTemplat
 
 /// `pr.typical`: place a typical on the page (see the module head).
 pub fn typical_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
-    if !w.is_open() {
+    if !w.doc.is_open() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
     let args = parse_args(arg);
@@ -168,7 +168,7 @@ fn typical_origin(w: &Workspace, page: i64, t: &typical::Typical, m: [f64; 2]) -
 /// `tool.typical`: switch on the typical tool. Argument: id (`typ=…` or bare) and optionally `anlage=…`.
 /// The preview hangs on the pointer, a click places the typical (like `pr.typical` with `mitte=`), Esc ends.
 pub fn tool_typical(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
-    if !w.is_open() {
+    if !w.doc.is_open() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
     let args = parse_args(arg);
@@ -402,22 +402,16 @@ impl Workspace {
         rename_preview(self, id, num, name)
     }
 
-    fn folders_file(&self) -> Option<std::path::PathBuf> {
-        let s = self.doc.session.as_ref()?;
-        s.project()?;
-        kxsdk::project::sidecar::schema_path(s).map(|p| folders_path(&p))
-    }
-
     fn folder_pages(&self) -> Vec<PageInfo> {
         let nums: Vec<i64> = self.doc.session.as_ref().map(|s| s.page_list().into_iter().map(|p| p.0).collect()).unwrap_or_default();
-        nums.into_iter().filter_map(|n| self.page_props(n)).map(|p| PageInfo { num: p.num, title: p.title, anl: p.anl, ort: p.ort }).collect()
+        nums.into_iter().filter_map(|n| self.doc.page_props(n)).map(|p| PageInfo { num: p.num, title: p.title, anl: p.anl, ort: p.ort }).collect()
     }
 
     /// The folder tree, matched with the pages (renumbered pages are found again by title).
     pub fn folders_tree(&mut self) -> FolderTree {
         let pages = self.folder_pages();
         let pairs: Vec<(i64, String)> = pages.iter().map(|p| (p.num, p.title.clone())).collect();
-        let Some(file) = self.folders_file() else { return FolderTree { available: false, roots: vec![], unsorted: vec![], pages: vec![], missing: 0 } };
+        let Some(file) = self.doc.folders_file() else { return FolderTree { available: false, roots: vec![], unsorted: vec![], pages: vec![], missing: 0 } };
         let mut f = Folders::load(&file);
         if f.reconcile(&pairs) {
             let _ = f.save(&file);
@@ -447,6 +441,14 @@ impl Workspace {
     }
 }
 
+impl Document {
+    fn folders_file(&self) -> Option<std::path::PathBuf> {
+        let s = self.session.as_ref()?;
+        s.project()?;
+        kxsdk::project::sidecar::schema_path(s).map(|p| folders_path(&p))
+    }
+}
+
 fn rule_of(args: &[(String, String)]) -> Result<Rule, String> {
     let num = |keys: &[&str]| -> Result<Option<i64>, String> {
         match get(args, keys).map(str::trim).filter(|v| !v.is_empty()) {
@@ -465,7 +467,7 @@ fn rule_of(args: &[(String, String)]) -> Result<Rule, String> {
 
 /// `proj.folders`: maintain the folders of the pages (see the module head). Acts only on the file next to the schematic.
 pub fn folders_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
-    let Some(file) = w.folders_file() else { return out(w, false, "Ordner für Blätter gibt es nur in Projekten (.ewf).", vec![]) };
+    let Some(file) = w.doc.folders_file() else { return out(w, false, "Ordner für Blätter gibt es nur in Projekten (.ewf).", vec![]) };
     let args = parse_args(arg);
     let action = get(&args, &["aktion", "action"]).or_else(|| crate::base::args::bare(&args)).unwrap_or("").to_lowercase();
     let id = get(&args, &["id", "ordner"]).and_then(|v| v.trim().parse::<u64>().ok());

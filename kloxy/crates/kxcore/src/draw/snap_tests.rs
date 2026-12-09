@@ -18,7 +18,7 @@ const PAGE: i64 = 12;
 fn put_line(w: &mut Workspace, a: P, b: P) {
     let st = kxewf::session::default_line_style();
     w.doc.session.as_mut().unwrap().add_line(PAGE, a, b, &st).expect("Leitung");
-    w.touch(PAGE);
+    w.doc.touch(PAGE);
 }
 
 fn ev(kind: &str, x: f64, y: f64, alt: bool) -> InputEv {
@@ -218,7 +218,7 @@ fn first_device(w: &Workspace) -> Vec<kxmodel::ElementId> {
     let s = w.doc.session.as_ref().unwrap();
     let doc = s.doc(PAGE).unwrap();
     let pin = doc.objects.iter().position(|o| o.raw_kind() == "sAns").expect("Anschluss");
-    s.expand_groups(PAGE, &[w.id_at(PAGE, pin)])
+    s.expand_groups(PAGE, &[w.doc.id_at(PAGE, pin)])
 }
 
 fn pins_of(w: &Workspace, ids: &[kxmodel::ElementId]) -> Vec<P> {
@@ -248,19 +248,19 @@ fn dragging_snaps_the_anchor_absolutely_and_keeps_wires_attached() {
         let s = w.doc.session.as_mut().unwrap();
         s.move_with_wires(PAGE, &ids, [3.0, 4.0], &super::tools::follow_route, true);
     }
-    w.touch(PAGE);
+    w.doc.touch(PAGE);
     let ids = first_device(&w);
     let pins = pins_of(&w, &ids);
     let anchor = pins[0];
     assert!((anchor[0] - on_grid(&w, anchor[0], 0)).abs() > 0.5 || (anchor[1] - on_grid(&w, anchor[1], 1)).abs() > 0.5, "Bezugspunkt liegt schief");
-    assert_eq!(w.drag_anchor(PAGE, &ids), Some(anchor));
+    assert_eq!(w.doc.drag_anchor(PAGE, &ids), Some(anchor));
     let slanted0 = slanted_lines(&w);
     let ends0 = line_ends(&w);
     let connected: Vec<P> = pins.iter().copied().filter(|p| ends0.iter().any(|e| (e[0] - p[0]).abs() < 0.01 && (e[1] - p[1]).abs() < 0.01)).collect();
     w.select_ids(PAGE, ids.clone());
     let start = [anchor[0] + 2.0, anchor[1] + 2.0];
     let begin = |w: &mut Workspace| {
-        w.tool.drag = Some(Drag { page: PAGE, start, moved: ids.clone(), d: [0.0, 0.0], anchor: w.drag_anchor(PAGE, &ids), active: false, exact: false, pins: vec![], frame: None });
+        w.tool.drag = Some(Drag { page: PAGE, start, moved: ids.clone(), d: [0.0, 0.0], anchor: w.doc.drag_anchor(PAGE, &ids), active: false, exact: false, pins: vec![], frame: None });
     };
     // Zittern (1 pt bei tol 3): keine Bewegung, nichts zu speichern
     begin(&mut w);
@@ -414,8 +414,8 @@ fn dragging_with_absurd_pointer_values_keeps_the_document_finite() {
         w.set_grid_snap(snap);
         let ids = first_device(&w);
         w.select_ids(PAGE, ids.clone());
-        let start = w.drag_anchor(PAGE, &ids).unwrap();
-        w.tool.drag = Some(Drag { page: PAGE, start, moved: ids.clone(), d: [0.0, 0.0], anchor: w.drag_anchor(PAGE, &ids), active: false, exact: false, pins: vec![], frame: None });
+        let start = w.doc.drag_anchor(PAGE, &ids).unwrap();
+        w.tool.drag = Some(Drag { page: PAGE, start, moved: ids.clone(), d: [0.0, 0.0], anchor: w.doc.drag_anchor(PAGE, &ids), active: false, exact: false, pins: vec![], frame: None });
         w.input(ev("move", 1.7e308, -1.7e308, false));
         let out = w.input(ev("up", 1.7e308, -1.7e308, false));
         let doc = w.doc.session.as_ref().unwrap().doc(PAGE).unwrap();

@@ -102,7 +102,7 @@ pub async fn io_export(core: State<'_, CoreHandle>, path: String) -> Result<usiz
 /// File name proposal for PDF/DXF (page = 0: all pages).
 #[tauri::command]
 pub async fn output_name(core: State<'_, CoreHandle>, page: i64, ext: String) -> Result<String, String> {
-    core.call(move |c| c.default_output_name(if page > 0 { Some(page) } else { None }, &ext)).await
+    core.call(move |c| c.doc.default_output_name(if page > 0 { Some(page) } else { None }, &ext)).await
 }
 
 /// Writes the PDF (page = 0: all pages); returns the number of pages.
@@ -128,7 +128,7 @@ pub async fn print_pdf(core: State<'_, CoreHandle>, page: i64) -> Result<String,
 /// Forms and page templates, next free number.
 #[tauri::command]
 pub async fn page_defaults(core: State<'_, CoreHandle>) -> Result<(Vec<kxplant::structure::FormInfo>, i64), String> {
-    core.call(|c| (c.forms(), c.next_page_num())).await
+    core.call(|c| (c.forms(), c.doc.next_page_num())).await
 }
 
 #[tauri::command]
@@ -213,7 +213,7 @@ pub async fn symbols(core: State<'_, CoreHandle>, query: String, page: i64) -> R
 pub async fn symbol(core: State<'_, CoreHandle>, id: String, rot: Option<u8>, mirror: Option<bool>) -> Result<Response, String> {
     // rotated and mirrored for the ghost of the symbol tool (quarters 0 to 3)
     let (rot, mirror) = (rot.unwrap_or(0) % 4, mirror.unwrap_or(false));
-    match core.call(move |c| if rot == 0 && !mirror { c.symbol_bytes(&id) } else { c.symbol_bytes_rot(&id, rot, mirror) }).await? {
+    match core.call(move |c| if rot == 0 && !mirror { c.doc.symbol_bytes(&id) } else { c.symbol_bytes_rot(&id, rot, mirror) }).await? {
         Some(mut b) => {
             b.extend_from_slice(&0u64.to_le_bytes());
             Ok(Response::new(b))
@@ -279,7 +279,7 @@ pub async fn page(core: State<'_, CoreHandle>, num: i64) -> Result<Response, Str
 /// Result of the last follow-up (after the "follow" event).
 #[tauri::command]
 pub async fn take_follow(core: State<'_, CoreHandle>) -> Result<Option<kxcore::FollowOut>, String> {
-    core.call(|c| c.take_followed()).await
+    core.call(|c| c.doc.take_followed()).await
 }
 
 #[tauri::command]

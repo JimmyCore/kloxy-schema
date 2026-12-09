@@ -61,7 +61,7 @@ fn temp(tag: &str) -> PathBuf {
 fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = work_copy(tag);
     let w = Workspace::open(proj.path());
-    assert!(w.is_open(), "{:?}", w.doc.error);
+    assert!(w.doc.is_open(), "{:?}", w.doc.error);
     (w, proj)
 }
 
@@ -158,7 +158,7 @@ fn free_text_has_size_alignment_and_frame_sections() {
     let proj = work_copy("insp-free");
     let mut w = Workspace::open(proj.path());
     let i = w.doc.session.as_mut().unwrap().add_text(102, [200.0, 300.0], "Hallo Welt", 12.0).expect("Text");
-    w.touch(102);
+    w.doc.touch(102);
     w.select_ids(102, vec![i]);
     let d = inspect_full(&mut w).detail.unwrap();
     assert_eq!(d.kind, "text");
@@ -205,7 +205,7 @@ fn locked_text_cannot_be_changed_from_the_inspector() {
     let proj = work_copy_a3("insp-lock");
     let mut w = Workspace::open(proj.path());
     let i = w.doc.session.as_mut().unwrap().add_text(12, [200.0, 300.0], "Fest", 12.0).unwrap();
-    w.touch(12);
+    w.doc.touch(12);
     w.select_ids(12, vec![i]);
     assert!(exec(&mut w, "mod.lock").ok);
     // gesperrt: Auswahl über die Liste geht nicht, direkte Änderung auch nicht
@@ -255,11 +255,11 @@ fn wires_show_geometry_and_take_line_style_for_the_whole_selection() {
 fn sel_set_selects_whole_devices_by_symbol_and_by_ids() {
     let proj = work_copy_a3("insp-sel");
     let mut w = Workspace::open(proj.path());
-    let tree = w.device_tree();
+    let tree = w.doc.device_tree();
     let row = tree.groups.iter().flat_map(|g| &g.tags).flat_map(|t| &t.rows).find(|r| r.page == Some(12)).expect("ein Symbol auf Blatt 12").clone();
     let r = exec_arg(&mut w, "sel.set", Some(&format!("blatt=12;sym={}", row.sym)));
     assert!(r.ok, "{}", r.message);
-    let ids = w.locate_symbol(12, row.sym);
+    let ids = w.doc.locate_symbol(12, row.sym);
     assert!(!ids.is_empty());
     let got = w.sel_ids();
     assert!(ids.iter().all(|i| got.contains(i)));
@@ -305,7 +305,7 @@ fn changes_with_a_stale_selection_signature_are_refused() {
     assert!(!exec_arg(&mut w, "obj.pos", Some("obj=abc;seite=12;x=5")).ok, "unlesbare Signatur");
     // Text und Rahmen: Blatt wird geprüft
     let i = w.doc.session.as_mut().unwrap().add_text(12, [200.0, 300.0], "Hallo", 12.0).unwrap();
-    w.touch(12);
+    w.doc.touch(12);
     w.select_ids(12, vec![i]);
     let r = exec_arg(&mut w, "obj.text", Some(&format!("{i};seite=13\nNeu")));
     assert!(!r.ok && r.message.contains("Auswahl hat sich geändert"), "{}", r.message);

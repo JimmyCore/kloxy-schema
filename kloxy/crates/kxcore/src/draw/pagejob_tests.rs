@@ -71,7 +71,7 @@ fn veraltetes_bild_bleibt_draussen() {
     let out = w.page_job(n).run();
     let st = kxewf::session::default_line_style();
     w.doc.session.as_mut().unwrap().add_line(n, [10.0, 10.0], [50.0, 10.0], &st).expect("Leitung");
-    w.touch(n);
+    w.doc.touch(n);
     w.take_page(&out);
     assert!(w.page_job(n).items.is_none(), "Bild vom alten Stand nicht abgelegt");
     assert_ne!(w.page_bytes(n).0, out.bytes, "neues Bild mit der Leitung");

@@ -1,7 +1,7 @@
 //! Project view of the core: plant model from the sidecar, and the cached project lists (navigator, findings, I/O
 //! list from `kxplant::lists`), computed on a worker after a change.
 
-use crate::workspace::Workspace;
+use crate::workspace::{Document, Workspace};
 use kxewf::session::datapoints::{default_patterns, rows_for_csv, DataPoint};
 use kxewf::session::Session;
 use kxplant::lists::{self, FieldDevice, IoRow, NavInfo, Problem};
@@ -55,34 +55,20 @@ impl ListsJob {
 }
 
 impl Workspace {
-    /// Controller patterns for the I/O list: from the project, else the usual ones.
-    fn patterns(&self) -> Vec<String> {
-        match self.doc.kp.as_ref().map(|k| k.controllers.clone()) {
-            Some(c) if !c.is_empty() => c,
-            _ => default_patterns(),
-        }
-    }
-
     /// For the core thread: the job for the worker, when no follow-up is pending and the lists of this state are missing.
     pub fn lists_job(&mut self) -> Option<ListsJob> {
-        if self.lists_ready() || self.doc.lists.sent == Some(self.doc.gen) || self.follow_due() {
+        if self.doc.lists_ready() || self.doc.lists.sent == Some(self.doc.gen) || self.follow_due() {
             return None;
         }
         let s = self.doc.session.as_ref().filter(|s| s.project().is_some())?;
-        let job = ListsJob { view: s.read_view(), plant: self.plant(), pats: self.patterns(), gen: self.doc.gen };
+        let job = ListsJob { view: s.read_view(), plant: self.doc.plant(), pats: self.doc.patterns(), gen: self.doc.gen };
         self.doc.lists.sent = Some(self.doc.gen);
         Some(job)
     }
 
-    /// Are navigator, findings and I/O list of the current state in the cache?
-    pub fn lists_ready(&self) -> bool {
-        let now = |c: Option<u64>| c == Some(self.doc.gen);
-        now(self.doc.lists.nav.as_ref().map(|c| c.0)) && now(self.doc.lists.problems.as_ref().map(|c| c.0)) && now(self.doc.lists.io.as_ref().map(|c| c.0))
-    }
-
     /// Take the worker's lists when state, plant model and patterns are still the same.
     pub fn take_lists(&mut self, l: Lists) {
-        if l.gen != self.doc.gen || l.plant != self.plant() || l.pats != self.patterns() {
+        if l.gen != self.doc.gen || l.plant != self.doc.plant() || l.pats != self.doc.patterns() {
             return;
         }
         // what the core thread already computed for this state stays
@@ -99,7 +85,7 @@ impl Workspace {
     }
 
     fn points(&mut self) -> Vec<DataPoint> {
-        let pats = self.patterns();
+        let pats = self.doc.patterns();
         match self.doc.session.as_mut().map(|s| s.data_points(&pats)) {
             Some(Ok(p)) => p,
             _ => vec![],
@@ -113,7 +99,7 @@ impl Workspace {
                 return rows.clone();
             }
         }
-        let pats = self.patterns();
+        let pats = self.doc.patterns();
         let rows = self.doc.session.as_mut().map(|s| lists::io_rows(s, &pats)).unwrap_or_default();
         self.doc.lists.io = Some((self.doc.gen, rows.clone()));
         rows
@@ -140,19 +126,6 @@ impl Workspace {
         Ok(rows.len().saturating_sub(1))
     }
 
-    /// Reads the schematic's sidecar (`<Name>.schemagpt.json`); without one the model stays empty.
-    pub(crate) fn load_kproject(&mut self, schema: &Path) {
-        self.doc.kp = KProject::load(&sidecar_path(schema));
-        // the sheet kind the user chose applies right after opening
-        if let (Some(kp), Some(s)) = (self.doc.kp.as_ref(), self.doc.session.as_mut()) {
-            kxsdk::project::sheetkind::apply(kp, s);
-        }
-    }
-
-    fn plant(&self) -> PlantModel {
-        self.doc.kp.as_ref().map(|k| k.plant.clone()).unwrap_or_default()
-    }
-
     /// Navigator rows of the project. Single sheets have none.
     pub fn nav_rows(&mut self) -> Vec<NavInfo> {
         if let Some((g, rows)) = &self.doc.lists.nav {
@@ -160,7 +133,7 @@ impl Workspace {
                 return rows.clone();
             }
         }
-        let plant = self.plant();
+        let plant = self.doc.plant();
         let out = self.doc.session.as_mut().map(|s| lists::nav(s, &plant)).unwrap_or_default();
         self.doc.lists.nav = Some((self.doc.gen, out.clone()));
         out
@@ -173,7 +146,7 @@ impl Workspace {
                 return p.clone();
             }
         }
-        let plant = self.plant();
+        let plant = self.doc.plant();
         let out = self.doc.session.as_mut().map(|s| lists::problems(s, &plant)).unwrap_or_default();
         self.doc.lists.problems = Some((self.doc.gen, out.clone()));
         out
@@ -183,5 +156,34 @@ impl Workspace {
     pub fn field_devices(&mut self) -> Vec<FieldDevice> {
         let idx = self.doc.book.index();
         kxsdk::wiring::feeder::field_devices(&idx).into_iter().map(|s| FieldDevice { name: s.name.trim().to_string(), pins: s.pins.len() }).collect()
+    }
+}
+
+impl Document {
+    /// Controller patterns for the I/O list: from the project, else the usual ones.
+    fn patterns(&self) -> Vec<String> {
+        match self.kp.as_ref().map(|k| k.controllers.clone()) {
+            Some(c) if !c.is_empty() => c,
+            _ => default_patterns(),
+        }
+    }
+
+    /// Are navigator, findings and I/O list of the current state in the cache?
+    pub fn lists_ready(&self) -> bool {
+        let now = |c: Option<u64>| c == Some(self.gen);
+        now(self.lists.nav.as_ref().map(|c| c.0)) && now(self.lists.problems.as_ref().map(|c| c.0)) && now(self.lists.io.as_ref().map(|c| c.0))
+    }
+
+    /// Reads the schematic's sidecar (`<Name>.schemagpt.json`); without one the model stays empty.
+    pub(crate) fn load_kproject(&mut self, schema: &Path) {
+        self.kp = KProject::load(&sidecar_path(schema));
+        // the sheet kind the user chose applies right after opening
+        if let (Some(kp), Some(s)) = (self.kp.as_ref(), self.session.as_mut()) {
+            kxsdk::project::sheetkind::apply(kp, s);
+        }
+    }
+
+    fn plant(&self) -> PlantModel {
+        self.kp.as_ref().map(|k| k.plant.clone()).unwrap_or_default()
     }
 }

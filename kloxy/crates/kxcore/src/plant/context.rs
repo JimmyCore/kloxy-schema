@@ -7,7 +7,7 @@
 
 use crate::base::geometry::hit;
 use crate::plant::inspector::detail;
-use crate::workspace::Workspace;
+use crate::workspace::{Document, Workspace};
 use kxsdk::principle::media::MediaTable;
 use kxsdk::{plant::navigator, principle::arrows};
 use serde::Serialize;
@@ -119,7 +119,7 @@ impl Workspace {
                 self.tool.set_locked_click(None);
             }
             None => {
-                let locked = self.locked_set(page);
+                let locked = self.doc.locked_set(page);
                 let touched = if locked.is_empty() { None } else { hit(&items, p, tol, |o| locked.contains(&o)) };
                 self.tool.set_locked_click(touched.map(|o| (page, self.doc.gen, o)));
                 if self.view.sel_page() != page {
@@ -209,17 +209,6 @@ impl Workspace {
         v
     }
 
-    /// The navigator picture of the project with device numbers (the rows of `nav_rows` do not know them). Empty without a project.
-    fn nav_full(&mut self) -> Vec<navigator::NavRow> {
-        let plant = self.doc.kp.as_ref().map(|k| k.plant.clone()).unwrap_or_default();
-        let Some(s) = self.doc.session.as_mut() else { return vec![] };
-        if s.project().is_none() {
-            return vec![];
-        }
-        let Ok(chan) = s.channel_report() else { return vec![] };
-        navigator::build(s, &plant, &chan, &[])
-    }
-
     fn device_menu(&mut self, page: i64, principle: bool, has_links: bool) -> Vec<MenuItem> {
         let project = self.doc.session.as_ref().map(|s| s.project().is_some()).unwrap_or(false);
         let dv = self.device_detail();
@@ -255,7 +244,7 @@ impl Workspace {
             // counterpart in the principle diagram if the device has an AKS
             if let Some(d) = &dv {
                 if project && (self.doc.kp.as_ref().map(|k| !k.plant.aggregates.is_empty()).unwrap_or(false)) {
-                    let rows = self.nav_full();
+                    let rows = self.doc.nav_full();
                     let row = rows.iter().find(|r| r.electrical.iter().any(|x| x.page == page && x.sym == d.sym));
                     match row {
                         Some(r) if !r.aks.is_empty() => match r.principle.first() {
@@ -420,7 +409,7 @@ impl Workspace {
                 if other.as_ref().is_some_and(|l| !l.native) {
                     v.push(MenuItem::note("Beschriftung ohne Aggregat"));
                 }
-                let rows = self.nav_full();
+                let rows = self.doc.nav_full();
                 let mut list: Vec<MenuItem> = Vec::new();
                 // units without a principle symbol first
                 for without in [true, false] {
@@ -463,41 +452,12 @@ impl Workspace {
             v.push(MenuItem::note(format!("Verknüpft mit {shown}")));
             v.push(MenuItem::with_arg("Verknüpfung lösen", "pr.link", "aktion=entfernen"));
         }
-        let candidates = self.link_candidates(page);
+        let candidates = self.doc.link_candidates(page);
         if !candidates.is_empty() {
             let list = candidates.into_iter().map(|(tag, lage)| MenuItem::with_arg(format!("{tag}   /{lage}"), "pr.link", format!("bmk={tag}"))).collect();
             v.push(MenuItem::sub(if linked.is_some() { "Anderes Elektro-Gerät" } else { "Mit Elektro-Gerät verknüpfen" }, list));
         }
         v.push(MenuItem::item("Gerät nach Kennzeichen …", "pr.link", "").asks("Mit Elektro-Gerät verknüpfen", "bmk", "Kennzeichen (z.B. -B7)", "", "Verknüpfen"));
-        v
-    }
-
-    /// Devices in the circuit diagram one links with a principle symbol: sensors, actuators, valves, motors (letter
-    /// B, M, Y, R or a device without contacts), by tag; at most 40. Tag and location.
-    fn link_candidates(&self, page: i64) -> Vec<(String, String)> {
-        let Some(s) = self.doc.session.as_ref() else { return vec![] };
-        let devs = s.devices();
-        let mut v: Vec<(String, String)> = Vec::new();
-        for p in devs.placements() {
-            use kxmodel::Class;
-            if p.role != kxmodel::Role::Main || matches!(p.class, Class::Terminal | Class::Cable | Class::Break | Class::PlcChannel) {
-                continue;
-            }
-            if !matches!(p.letter.as_str(), "B" | "M" | "Y" | "R" | "T") {
-                continue;
-            }
-            if p.page == 0 || s.is_principle_sheet(p.page) {
-                continue;
-            }
-            let Some(k) = p.device else { continue };
-            let tag = s.device_tag(k, page);
-            let lage = p.location.clone();
-            if !tag.is_empty() && !v.iter().any(|x| x.0 == tag) {
-                v.push((tag, lage));
-            }
-        }
-        v.sort();
-        v.truncate(40);
         v
     }
 
@@ -533,6 +493,48 @@ impl Workspace {
             v.push(MenuItem::sep());
         }
         v.extend(common_edit(false));
+        v
+    }
+}
+
+impl Document {
+    /// The navigator picture of the project with device numbers (the rows of `nav_rows` do not know them). Empty without a project.
+    fn nav_full(&mut self) -> Vec<navigator::NavRow> {
+        let plant = self.kp.as_ref().map(|k| k.plant.clone()).unwrap_or_default();
+        let Some(s) = self.session.as_mut() else { return vec![] };
+        if s.project().is_none() {
+            return vec![];
+        }
+        let Ok(chan) = s.channel_report() else { return vec![] };
+        navigator::build(s, &plant, &chan, &[])
+    }
+
+    /// Devices in the circuit diagram one links with a principle symbol: sensors, actuators, valves, motors (letter
+    /// B, M, Y, R or a device without contacts), by tag; at most 40. Tag and location.
+    fn link_candidates(&self, page: i64) -> Vec<(String, String)> {
+        let Some(s) = self.session.as_ref() else { return vec![] };
+        let devs = s.devices();
+        let mut v: Vec<(String, String)> = Vec::new();
+        for p in devs.placements() {
+            use kxmodel::Class;
+            if p.role != kxmodel::Role::Main || matches!(p.class, Class::Terminal | Class::Cable | Class::Break | Class::PlcChannel) {
+                continue;
+            }
+            if !matches!(p.letter.as_str(), "B" | "M" | "Y" | "R" | "T") {
+                continue;
+            }
+            if p.page == 0 || s.is_principle_sheet(p.page) {
+                continue;
+            }
+            let Some(k) = p.device else { continue };
+            let tag = s.device_tag(k, page);
+            let lage = p.location.clone();
+            if !tag.is_empty() && !v.iter().any(|x| x.0 == tag) {
+                v.push((tag, lage));
+            }
+        }
+        v.sort();
+        v.truncate(40);
         v
     }
 }

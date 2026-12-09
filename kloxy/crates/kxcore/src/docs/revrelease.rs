@@ -22,7 +22,7 @@ impl Workspace {
         f.release_ready(&st)?;
         self.rev_refresh_in(&mut st)?;
         let id = st.revisions[i].id.clone();
-        let proj_dir = self.rev_project_dir()?;
+        let proj_dir = self.doc.rev_project_dir()?;
         let mut files = f.release_begin(&id, &proj_dir)?;
         // prepare in memory (index, change sheet, clouds, title block)
         let form = if st.settings.sheet_enabled { self.default_form() } else { None };
@@ -49,8 +49,8 @@ impl Workspace {
         match step {
             Ok(()) => {
                 files.finish();
-                self.rev_forget_old();
-                self.touch_all();
+                self.doc.rev_forget_old();
+                self.doc.touch_all();
                 let ch = all_pages(self);
                 let index = st2.revisions[i].index.clone();
                 let note = self.ver_note(Note { tag: Some(index.clone()), ..Note::new(VerKind::Freigabe, &format!("Revision {index} freigegeben"), "Du") });
@@ -78,16 +78,16 @@ impl Workspace {
     pub fn rev_recover(&mut self) -> Result<RevOut, String> {
         let f = self.rev_guard()?;
         let st = f.store()?;
-        let proj_dir = self.rev_project_dir()?;
+        let proj_dir = self.doc.rev_project_dir()?;
         let path = self.doc.path.clone().ok_or("Kein Schema geöffnet.")?;
         let (ids, files) = f.recover(&st, &proj_dir)?;
         // the schema in memory no longer matches the restored files
         let fresh = Workspace::open(&path);
-        if !fresh.is_open() {
+        if !fresh.doc.is_open() {
             return Err(format!("Stand zurückgespielt, das Schema liess sich aber nicht neu laden: {}", fresh.doc.error.clone().unwrap_or_default()));
         }
         self.replace_with(fresh);
-        self.touch_all();
+        self.doc.touch_all();
         let ch = all_pages(self);
         Ok(self.rev_out(
             format!("Unterbrochene Freigabe ({}) zurückgenommen: Stand vor der Freigabe zurückgespielt ({files} Schemadateien), Reste aufgeräumt. Die Revision ist weiter offen; erneut freigeben, wenn alles stimmt.", ids.join(", ")),

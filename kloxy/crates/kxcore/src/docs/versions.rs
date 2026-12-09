@@ -7,7 +7,7 @@
 
 use crate::commands::CommandOut;
 use crate::out::all_pages;
-use crate::workspace::Workspace;
+use crate::workspace::{Document, Workspace};
 use kxdocs::versions::{self as ver, Files, Note, VerInfo, VerKind, VerOut, Version, VersionFolder, NOT_A_PROJECT};
 use std::path::PathBuf;
 
@@ -17,25 +17,8 @@ impl Workspace {
         self.rev_dir().map(|d| VersionFolder::inside(&d))
     }
 
-    fn proj_dir(&self) -> Result<PathBuf, String> {
-        self.doc.session.as_ref().and_then(|s| s.project()).map(|p| p.dir.clone()).ok_or_else(|| NOT_A_PROJECT.to_string())
-    }
-
-    /// The plant model as it stands in memory (it is written on every change), else from disk.
-    fn ver_sidecar(&self) -> Option<Vec<u8>> {
-        match (&self.doc.kp, &self.doc.path) {
-            (Some(kp), _) => serde_json::to_string_pretty(kp).ok().map(String::into_bytes),
-            (None, Some(path)) => std::fs::read(kxsdk::project::sidecar::sidecar_path(path)).ok(),
-            _ => None,
-        }
-    }
-
     fn ver_disk_files(&self) -> Result<Files, String> {
-        ver::disk_files(&self.proj_dir()?, self.ver_sidecar())
-    }
-
-    fn is_dirty(&self) -> bool {
-        self.doc.session.as_ref().map(|s| s.is_dirty()).unwrap_or(false)
+        ver::disk_files(&self.doc.proj_dir()?, self.doc.ver_sidecar())
     }
 
     /// Records the state as a version (saves first if needed). Gives `None` when nothing changed since the head.
@@ -47,9 +30,9 @@ impl Workspace {
         // a discarded proposal comes from memory (discarding restores everything exactly); otherwise the saved state
         let files = if note.kind == VerKind::Verworfen {
             let s = self.doc.session.as_ref().ok_or("Kein Schema geöffnet.")?;
-            ver::memory_files(s, &self.proj_dir()?, self.ver_sidecar())?
+            ver::memory_files(s, &self.doc.proj_dir()?, self.doc.ver_sidecar())?
         } else {
-            if self.is_dirty() {
+            if self.doc.is_dirty() {
                 self.save()?;
             }
             self.ver_disk_files()?
@@ -85,17 +68,17 @@ impl Workspace {
         let folder = self.ver_folder().ok_or(NOT_A_PROJECT)?;
         let st = folder.read()?;
         let v = ver::find(&st, id)?;
-        if st.head.as_deref() == Some(v.id.as_str()) && !self.is_dirty() && self.ver_disk_files().map(|f| ver::same_files(&v, &f)).unwrap_or(false) {
+        if st.head.as_deref() == Some(v.id.as_str()) && !self.doc.is_dirty() && self.ver_disk_files().map(|f| ver::same_files(&v, &f)).unwrap_or(false) {
             return Ok(self.ver_out(format!("Version {} ist schon der aktuelle Stand.", ver::short(&v.id)), vec![]));
         }
         let data = folder.load(&v)?;
         // record unsaved work (the head moves onto it, then on to the chosen version)
         self.ver_commit(Note::new(VerKind::Auto, "Vor dem Zurückholen gesichert", "Du"))?;
-        let dir = self.proj_dir()?;
+        let dir = self.doc.proj_dir()?;
         let path = self.doc.path.clone().ok_or("Kein Schema geöffnet.")?;
         ver::put_files(&dir, &kxsdk::project::sidecar::sidecar_path(&path), &data)?;
         let fresh = Workspace::open(&path);
-        if !fresh.is_open() {
+        if !fresh.doc.is_open() {
             return Err(format!("Version zurückgeholt, das Schema liess sich aber nicht neu laden: {}", fresh.doc.error.clone().unwrap_or_default()));
         }
         self.replace_with(fresh);
@@ -103,7 +86,7 @@ impl Workspace {
         if let Some(s) = self.doc.session.as_mut() {
             s.mark_backed_up();
         }
-        self.touch_all();
+        self.doc.touch_all();
         folder.set_head(&v.id)?;
         let ch = all_pages(self);
         Ok(self.ver_out(format!("Version {} zurückgeholt: {}. Wer jetzt weiterarbeitet, beginnt einen Zweig.", ver::short(&v.id), v.message), ch))
@@ -111,13 +94,32 @@ impl Workspace {
 
     pub fn versions(&self) -> VerInfo {
         match self.ver_folder() {
-            Some(f) => f.info(self.is_dirty()),
+            Some(f) => f.info(self.doc.is_dirty()),
             None => VerInfo::unavailable(),
         }
     }
 
     pub(crate) fn ver_out(&self, message: impl Into<String>, changed: Vec<i64>) -> VerOut {
         VerOut { message: message.into(), changed, info: self.versions() }
+    }
+}
+
+impl Document {
+    fn proj_dir(&self) -> Result<PathBuf, String> {
+        self.session.as_ref().and_then(|s| s.project()).map(|p| p.dir.clone()).ok_or_else(|| NOT_A_PROJECT.to_string())
+    }
+
+    /// The plant model as it stands in memory (it is written on every change), else from disk.
+    fn ver_sidecar(&self) -> Option<Vec<u8>> {
+        match (&self.kp, &self.path) {
+            (Some(kp), _) => serde_json::to_string_pretty(kp).ok().map(String::into_bytes),
+            (None, Some(path)) => std::fs::read(kxsdk::project::sidecar::sidecar_path(path)).ok(),
+            _ => None,
+        }
+    }
+
+    fn is_dirty(&self) -> bool {
+        self.session.as_ref().map(|s| s.is_dirty()).unwrap_or(false)
     }
 }
 

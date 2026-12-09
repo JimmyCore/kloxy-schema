@@ -9,7 +9,7 @@
 use crate::commands::CommandOut;
 use crate::draw::tools::Tool;
 use crate::out::{all_pages, no, ok};
-use crate::workspace::Workspace;
+use crate::workspace::{Document, Workspace};
 use kxewf::library::SymbolFile;
 use kxewf::session::swap::compatible;
 use kxewf::session::{default_line_style, Session};
@@ -61,46 +61,9 @@ fn safe_name(name: &str) -> String {
 // -------------------------------------------------------------------- Bibliothek
 
 impl Workspace {
-    fn lib_info(&mut self, name: &str, kind: &str) -> Option<(String, PathBuf)> {
-        let idx = self.doc.book.index();
-        // in der Reihenfolge der Bibliotheken (ohne Einstellung: die eigenen zuerst), angebotene vor ausgeblendeten
-        let prep = self.doc.book.prepared();
-        let pick = |f: &dyn Fn(&kxsdk::tools::SymInfo) -> bool| {
-            idx.iter().enumerate().filter(|(_, s)| f(s)).min_by_key(|(i, _)| (prep[*i].off || prep[*i].shadowed_by.is_some(), prep[*i].rank)).map(|(_, s)| s)
-        };
-        pick(&|s| s.name.trim() == name && s.kind.trim() == kind).or_else(|| pick(&|s| s.name.trim() == name)).map(|s| (s.id.clone(), s.path.clone()))
-    }
-
-    /// Symbol einer Rolle (`kxsdk::symbols::roles`) samt Datei.
-    pub(crate) fn role_symbol(&mut self, key: &str) -> Option<Rc<SymbolFile>> {
-        let info = self.doc.book.role(key)?;
-        self.doc.book.symbol(&info.path)
-    }
-
-    /// Unterbrechungsstellen „Verweis <“ und „Verweis >“: die Rollen, sonst die erste passende Art (eigene zuerst).
-    pub(crate) fn break_symbols(&mut self) -> Option<(Rc<SymbolFile>, Rc<SymbolFile>)> {
-        let by_role = (self.doc.book.role("verweis.zurueck"), self.doc.book.role("verweis.vor"));
-        if let (Some(a), Some(b)) = by_role {
-            if a.pins.len() == 1 && b.pins.len() == 1 {
-                return Some((self.doc.book.symbol(&a.path)?, self.doc.book.symbol(&b.path)?));
-            }
-        }
-        let idx = self.doc.book.index();
-        let prep = self.doc.book.prepared();
-        let pick = |k: &str| {
-            let mut c: Vec<_> = idx.iter().enumerate().filter(|(_, s)| s.kind.trim() == k && s.pins.len() == 1).collect();
-            // in der Reihenfolge der Bibliotheken (ohne Einstellung: die eigenen zuerst)
-            c.sort_by_key(|(i, _)| (prep[*i].off, prep[*i].rank));
-            let c: Vec<_> = c.into_iter().map(|(_, s)| s).collect();
-            c.iter().find(|s| s.frame[3] >= 8.0 && !s.name.contains("Kennz")).or(c.first()).map(|s| s.path.clone())
-        };
-        let (a, b) = (pick("lAbb_prv")?, pick("lAbb_nxt")?);
-        Some((self.doc.book.symbol(&a)?, self.doc.book.symbol(&b)?))
-    }
-
     /// Erste Klemme einer Leiste (`MKle_X`) und folgende (`mKle_X`): die Rollen `klemme.erste` und `klemme.folgende`.
     fn terminal_syms(&mut self) -> Option<(Rc<SymbolFile>, Rc<SymbolFile>)> {
-        let (first, next) = self.terminal_infos()?;
+        let (first, next) = self.doc.terminal_infos()?;
         Some((self.doc.book.symbol(&first.1)?, self.doc.book.symbol(&next.1)?))
     }
 
@@ -108,64 +71,17 @@ impl Workspace {
     /// gewöhnliche.
     fn terminal_for(&mut self, conductor: &str, strip: bool) -> Option<Rc<SymbolFile>> {
         let own = match conductor {
-            "N" if strip => self.role_symbol("klemme.n"),
-            "PE" if strip => self.role_symbol("klemme.pe"),
+            "N" if strip => self.doc.role_symbol("klemme.n"),
+            "PE" if strip => self.doc.role_symbol("klemme.pe"),
             _ => None,
         };
         own.or_else(|| self.terminal_syms().map(|(first, next)| if strip { next } else { first }))
     }
 
-    fn page_rails(&self, page: i64) -> Vec<Rail> {
-        self.doc.session.as_ref().and_then(|s| s.doc(page)).map(rails_of).unwrap_or_default()
-    }
-
-    /// Netz und Pakete machen auf einem Schaltschrank-Blatt keinen Sinn (sie liefen durch das Bild).
-    fn rails_allowed(&self, page: i64) -> Result<(), String> {
-        let doc = self.doc.session.as_ref().and_then(|s| s.doc(page)).ok_or("Kein Blatt gewählt.")?;
-        if kxewf::model::sheet(doc).works().next().is_some() {
-            return Err("Auf einem Schaltschrank-Blatt gibt es keine Netzschienen und Pakete – bitte ein Schema-Blatt wählen.".into());
-        }
-        if self.doc.session.as_ref().map(|s| s.is_principle_sheet(page)).unwrap_or(false) {
-            return Err("Auf einem Prinzip-Blatt gibt es keine Netzschienen und Pakete – bitte ein Elektro-Blatt wählen.".into());
-        }
-        Ok(())
-    }
-
-    /// Trägt ein späteres Blatt die Schiene `name` (hat es eine Unterbrechungsstelle dieses Potentials)? Nur dann führt
-    /// sie nach rechts weiter; sonst hätte die Stelle kein Gegenstück.
-    fn later_carrier(&self, page: i64, name: &str) -> bool {
-        self.doc.session.as_ref().is_some_and(|s| s.break_pages(name).iter().any(|(p, _)| *p > page))
-    }
-
-    /// Das nächste frühere Blatt mit der Schiene `name`, das noch nicht nach rechts weiterführt (es war bisher das
-    /// letzte mit diesem Netz): bekommt dort, wo die Schiene frei endet, seine Unterbrechungsstelle nach rechts.
-    fn extend_earlier(&mut self, page: i64, name: &str, sn: &Rc<SymbolFile>) {
-        let Some(s) = self.doc.session.as_mut() else { return };
-        let pts = s.break_pages(name);
-        let Some(e) = pts.iter().filter(|(p, _)| *p < page).map(|(p, _)| *p).max() else { return };
-        if pts.contains(&(e, true)) || s.ensure_loaded(e).is_err() {
-            return;
-        }
-        let Some(r) = s.doc(e).map(rails_of).and_then(|v| v.into_iter().find(|r| r.name == name)) else { return };
-        let end = [r.x1, r.y];
-        // frei: kein Anschluss eines Geräts am Ende der Schiene
-        let taken = s.model(e).is_some_and(|m| m.devices.iter().any(|d| d.pins.iter().any(|p| kxmodel::same(p.at, end))));
-        if taken {
-            return;
-        }
-        let tag = s.break_tag_for(e, name, true);
-        if let Some(range) = s.place_symbol(e, sn, end, tag.as_deref()) {
-            let pin = s.model(e).and_then(|m| m.device_of(*range.first()?)?.texts.iter().find(|t| t.field == kxmodel::Field::Pin || t.field == kxmodel::Field::Label).map(|t| t.id));
-            if let Some(i) = pin {
-                s.set_object_text(e, i, name);
-            }
-        }
-    }
-
     /// Zeichnet die fehlenden Schienen von `set` ins Blatt (kein Rückgängig-Schritt, der Aufrufer macht ihn).
     fn put_rails(&mut self, page: i64, set: usize) -> Result<Vec<Rail>, String> {
-        self.rails_allowed(page)?;
-        let have = self.page_rails(page);
+        self.doc.rails_allowed(page)?;
+        let have = self.doc.page_rails(page);
         let g = rail_geometry(self.doc.session.as_mut().ok_or("Kein Schema offen.")?, page);
         let (bx0, bx1) = if have.is_empty() { (g.0, g.1) } else { (have.iter().map(|r| r.x0).fold(f64::MAX, f64::min), have.iter().map(|r| r.x1).fold(f64::MIN, f64::max)) };
         let busy = self.doc.session.as_ref().and_then(|s| s.doc(page)).map(|d| busy_heights(d, bx0, bx1)).unwrap_or_default();
@@ -173,11 +89,11 @@ impl Workspace {
         if missing.is_empty() {
             return Ok(missing);
         }
-        let (sp, sn) = self.break_symbols().ok_or("Keine Unterbrechungsstellen (Verweis < / >) in der Bibliothek gefunden.")?;
+        let (sp, sn) = self.doc.break_symbols().ok_or("Keine Unterbrechungsstellen (Verweis < / >) in der Bibliothek gefunden.")?;
         // vorher fragen: die neuen Stellen dieses Blatts zählen sonst schon mit
-        let onward: Vec<bool> = missing.iter().map(|r| self.later_carrier(page, &r.name)).collect();
+        let onward: Vec<bool> = missing.iter().map(|r| self.doc.later_carrier(page, &r.name)).collect();
         for r in &missing {
-            self.extend_earlier(page, &r.name, &sn);
+            self.doc.extend_earlier(page, &r.name, &sn);
         }
         let s = self.doc.session.as_mut().ok_or("Kein Schema offen.")?;
         let st = default_line_style();
@@ -205,6 +121,92 @@ impl Workspace {
     }
 }
 
+impl Document {
+    fn lib_info(&mut self, name: &str, kind: &str) -> Option<(String, PathBuf)> {
+        let idx = self.book.index();
+        // in der Reihenfolge der Bibliotheken (ohne Einstellung: die eigenen zuerst), angebotene vor ausgeblendeten
+        let prep = self.book.prepared();
+        let pick = |f: &dyn Fn(&kxsdk::tools::SymInfo) -> bool| {
+            idx.iter().enumerate().filter(|(_, s)| f(s)).min_by_key(|(i, _)| (prep[*i].off || prep[*i].shadowed_by.is_some(), prep[*i].rank)).map(|(_, s)| s)
+        };
+        pick(&|s| s.name.trim() == name && s.kind.trim() == kind).or_else(|| pick(&|s| s.name.trim() == name)).map(|s| (s.id.clone(), s.path.clone()))
+    }
+
+    /// Symbol einer Rolle (`kxsdk::symbols::roles`) samt Datei.
+    pub(crate) fn role_symbol(&mut self, key: &str) -> Option<Rc<SymbolFile>> {
+        let info = self.book.role(key)?;
+        self.book.symbol(&info.path)
+    }
+
+    /// Unterbrechungsstellen „Verweis <“ und „Verweis >“: die Rollen, sonst die erste passende Art (eigene zuerst).
+    pub(crate) fn break_symbols(&mut self) -> Option<(Rc<SymbolFile>, Rc<SymbolFile>)> {
+        let by_role = (self.book.role("verweis.zurueck"), self.book.role("verweis.vor"));
+        if let (Some(a), Some(b)) = by_role {
+            if a.pins.len() == 1 && b.pins.len() == 1 {
+                return Some((self.book.symbol(&a.path)?, self.book.symbol(&b.path)?));
+            }
+        }
+        let idx = self.book.index();
+        let prep = self.book.prepared();
+        let pick = |k: &str| {
+            let mut c: Vec<_> = idx.iter().enumerate().filter(|(_, s)| s.kind.trim() == k && s.pins.len() == 1).collect();
+            // in der Reihenfolge der Bibliotheken (ohne Einstellung: die eigenen zuerst)
+            c.sort_by_key(|(i, _)| (prep[*i].off, prep[*i].rank));
+            let c: Vec<_> = c.into_iter().map(|(_, s)| s).collect();
+            c.iter().find(|s| s.frame[3] >= 8.0 && !s.name.contains("Kennz")).or(c.first()).map(|s| s.path.clone())
+        };
+        let (a, b) = (pick("lAbb_prv")?, pick("lAbb_nxt")?);
+        Some((self.book.symbol(&a)?, self.book.symbol(&b)?))
+    }
+
+    fn page_rails(&self, page: i64) -> Vec<Rail> {
+        self.session.as_ref().and_then(|s| s.doc(page)).map(rails_of).unwrap_or_default()
+    }
+
+    /// Netz und Pakete machen auf einem Schaltschrank-Blatt keinen Sinn (sie liefen durch das Bild).
+    fn rails_allowed(&self, page: i64) -> Result<(), String> {
+        let doc = self.session.as_ref().and_then(|s| s.doc(page)).ok_or("Kein Blatt gewählt.")?;
+        if kxewf::model::sheet(doc).works().next().is_some() {
+            return Err("Auf einem Schaltschrank-Blatt gibt es keine Netzschienen und Pakete – bitte ein Schema-Blatt wählen.".into());
+        }
+        if self.session.as_ref().map(|s| s.is_principle_sheet(page)).unwrap_or(false) {
+            return Err("Auf einem Prinzip-Blatt gibt es keine Netzschienen und Pakete – bitte ein Elektro-Blatt wählen.".into());
+        }
+        Ok(())
+    }
+
+    /// Trägt ein späteres Blatt die Schiene `name` (hat es eine Unterbrechungsstelle dieses Potentials)? Nur dann führt
+    /// sie nach rechts weiter; sonst hätte die Stelle kein Gegenstück.
+    fn later_carrier(&self, page: i64, name: &str) -> bool {
+        self.session.as_ref().is_some_and(|s| s.break_pages(name).iter().any(|(p, _)| *p > page))
+    }
+
+    /// Das nächste frühere Blatt mit der Schiene `name`, das noch nicht nach rechts weiterführt (es war bisher das
+    /// letzte mit diesem Netz): bekommt dort, wo die Schiene frei endet, seine Unterbrechungsstelle nach rechts.
+    fn extend_earlier(&mut self, page: i64, name: &str, sn: &Rc<SymbolFile>) {
+        let Some(s) = self.session.as_mut() else { return };
+        let pts = s.break_pages(name);
+        let Some(e) = pts.iter().filter(|(p, _)| *p < page).map(|(p, _)| *p).max() else { return };
+        if pts.contains(&(e, true)) || s.ensure_loaded(e).is_err() {
+            return;
+        }
+        let Some(r) = s.doc(e).map(rails_of).and_then(|v| v.into_iter().find(|r| r.name == name)) else { return };
+        let end = [r.x1, r.y];
+        // frei: kein Anschluss eines Geräts am Ende der Schiene
+        let taken = s.model(e).is_some_and(|m| m.devices.iter().any(|d| d.pins.iter().any(|p| kxmodel::same(p.at, end))));
+        if taken {
+            return;
+        }
+        let tag = s.break_tag_for(e, name, true);
+        if let Some(range) = s.place_symbol(e, sn, end, tag.as_deref()) {
+            let pin = s.model(e).and_then(|m| m.device_of(*range.first()?)?.texts.iter().find(|t| t.field == kxmodel::Field::Pin || t.field == kxmodel::Field::Label).map(|t| t.id));
+            if let Some(i) = pin {
+                s.set_object_text(e, i, name);
+            }
+        }
+    }
+}
+
 // -------------------------------------------------------------------- Netz
 
 /// Schienensätze für die Auswahl: (Name, Potentiale).
@@ -226,7 +228,7 @@ fn rail_set_index(arg: &str) -> Option<usize> {
 /// aus `<Firma>/Netze/<Name>.ewd`.
 pub fn insert_net(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let page = w.view.sel_page();
-    if !w.is_open() {
+    if !w.doc.is_open() {
         return no(w, "Kein Schema geöffnet.");
     }
     let a = arg.map(str::trim).unwrap_or("");
@@ -245,15 +247,15 @@ pub fn insert_net(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     w.checkpoint();
     match w.put_rails(page, set) {
         Ok(r) if r.is_empty() => {
-            w.drop_checkpoint();
+            w.doc.drop_checkpoint();
             no(w, format!("Netz {}: ist auf diesem Blatt schon da.", RAIL_SETS[set].0))
         }
         Ok(new) => {
-            w.touch_all();
+            w.doc.touch_all();
             let crossed = w.doc.session.as_ref().and_then(|s| s.doc(page)).map(|d| crossed_by(d, &new)).unwrap_or(0);
             let names: Vec<&str> = new.iter().map(|r| r.name.as_str()).collect();
             let refs =
-                if new.iter().all(|r| w.later_carrier(page, &r.name)) { "mit Verweisen auf die Nachbarblätter" } else { "ohne Weiterführung nach rechts: kein späteres Blatt hat dieses Netz" };
+                if new.iter().all(|r| w.doc.later_carrier(page, &r.name)) { "mit Verweisen auf die Nachbarblätter" } else { "ohne Weiterführung nach rechts: kein späteres Blatt hat dieses Netz" };
             let mut m = format!("Netz {}: {} eingefügt ({refs}).", RAIL_SETS[set].0, names.join(" "));
             if crossed > 0 {
                 m.push_str(&format!(" Achtung: Die neuen Schienen laufen durch {crossed} Objekte (Geräte, Texte, Zeichnungen) – Rückgängig nimmt sie zurück."));
@@ -261,7 +263,7 @@ pub fn insert_net(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
             ok(w, m, all_pages(w))
         }
         Err(e) => {
-            w.drop_checkpoint();
+            w.doc.drop_checkpoint();
             no(w, e)
         }
     }
@@ -274,7 +276,7 @@ fn insert_own_net(w: &mut Workspace, page: i64, name_or_path: &str) -> CommandOu
             return no(w, e);
         }
     }
-    if let Err(e) = w.rails_allowed(page) {
+    if let Err(e) = w.doc.rails_allowed(page) {
         return no(w, e);
     }
     let Some(path) = resolve_file(&net_dir(), name_or_path) else { return no(w, format!("Eigenes Netz „{}“ nicht gefunden (Ordner {}).", name_or_path.trim(), net_dir().display())) };
@@ -284,14 +286,14 @@ fn insert_own_net(w: &mut Workspace, page: i64, name_or_path: &str) -> CommandOu
         (Err(e), _) | (_, Err(e)) => return no(w, format!("Netz „{name}“ konnte nicht geladen werden: {e}")),
     };
     // dieselben Schienen zweimal auf einem Blatt lägen übereinander
-    let have = w.page_rails(page);
+    let have = w.doc.page_rails(page);
     let twice: Vec<String> = rails_of(&net).into_iter().filter(|r| have.iter().any(|h| h.name == r.name)).map(|r| r.name).collect();
     if !twice.is_empty() {
         return no(w, format!("Netz „{name}“: Das Blatt hat schon die Schienen {} – bitte auf einem Blatt ohne Netz einsetzen.", twice.join(" ")));
     }
     w.checkpoint();
     let Some(r) = w.doc.session.as_mut().and_then(|s| s.paste(page, &clip, 0.0, 0.0)) else {
-        w.drop_checkpoint();
+        w.doc.drop_checkpoint();
         return no(w, "Einfügen nicht möglich.");
     };
     let s = w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
@@ -299,7 +301,7 @@ fn insert_own_net(w: &mut Workspace, page: i64, name_or_path: &str) -> CommandOu
     s.number_pasted_terminals(page, &r);
     let fitted = s.fit_breaks(page, &r);
     w.select_ids(page, r);
-    w.touch_all();
+    w.doc.touch_all();
     let mut m = format!("Netz „{name}“ eingesetzt");
     if tags > 0 {
         m.push_str(&format!(", {tags} Gerät(e) mit neuem Kennzeichen"));
@@ -399,10 +401,10 @@ pub fn snap_kit_x(w: &Workspace, page: i64, x: f64) -> f64 {
 
 /// Plan des Pakets `k` mit der ersten Leitung bei `x0`; Fehler sagt, warum es dort nicht geht.
 pub fn kit_plan(w: &mut Workspace, page: i64, k: usize, x0: f64) -> Result<KitPlan, String> {
-    w.rails_allowed(page)?;
+    w.doc.rails_allowed(page)?;
     let kit = KITS.get(k).ok_or("Paket gibt es nicht.")?;
     let mut plan = KitPlan { kit: k, ..Default::default() };
-    let mut rails = w.page_rails(page);
+    let mut rails = w.doc.page_rails(page);
     if rails.is_empty() {
         let set = kit.rail_set_for(0);
         let g = rail_geometry(w.doc.session.as_mut().ok_or("Kein Schema offen.")?, page);
@@ -419,10 +421,10 @@ pub fn kit_plan(w: &mut Workspace, page: i64, k: usize, x0: f64) -> Result<KitPl
     plan.terms = g.terms;
     plan.cores = g.cores;
     let (pname, pkind, pat) = g.protect;
-    let p = w.lib_info(pname, pkind).ok_or_else(|| format!("Symbol „{pname}“ nicht in der Bibliothek."))?;
+    let p = w.doc.lib_info(pname, pkind).ok_or_else(|| format!("Symbol „{pname}“ nicht in der Bibliothek."))?;
     plan.syms.push((p.0, pat));
     let (lname, lkind, lat) = g.load;
-    let l = w.lib_info(lname, lkind).ok_or_else(|| format!("Symbol „{lname}“ nicht in der Bibliothek."))?;
+    let l = w.doc.lib_info(lname, lkind).ok_or_else(|| format!("Symbol „{lname}“ nicht in der Bibliothek."))?;
     plan.syms.push((l.0, lat));
     Ok(plan)
 }
@@ -432,7 +434,7 @@ pub fn kit_plan(w: &mut Workspace, page: i64, k: usize, x0: f64) -> Result<KitPl
 /// (für Tests und die KI).
 pub fn insert_kit(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let page = w.view.sel_page();
-    if !w.is_open() {
+    if !w.doc.is_open() {
         return no(w, "Kein Schema geöffnet.");
     }
     let a = arg.map(str::trim).unwrap_or("");
@@ -447,7 +449,7 @@ pub fn insert_kit(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         None => (a, None),
     };
     let Some(k) = kit_index(name) else { return no(w, format!("Paket „{name}“ gibt es nicht. Pakete: {}.", KITS.iter().map(|k| k.name).collect::<Vec<_>>().join(", "))) };
-    if let Err(e) = w.rails_allowed(page) {
+    if let Err(e) = w.doc.rails_allowed(page) {
         return no(w, e);
     }
     match at {
@@ -494,7 +496,7 @@ pub fn apply_kit_at(w: &mut Workspace, page: i64, pt: P, k: usize) -> CommandOut
     let cable = if plan.cores.is_empty() {
         None
     } else {
-        match (w.role_symbol("leiter.erste"), w.role_symbol("leiter.folgende")) {
+        match (w.doc.role_symbol("leiter.erste"), w.doc.role_symbol("leiter.folgende")) {
             (Some(a), Some(b)) => Some((a, b)),
             _ => return no(w, format!("{}: kein Kabelsymbol (Rollen «leiter.erste» und «leiter.folgende») in den Bibliotheken.", KITS[k].name)),
         }
@@ -502,7 +504,7 @@ pub fn apply_kit_at(w: &mut Workspace, page: i64, pt: P, k: usize) -> CommandOut
     w.checkpoint();
     if let Some(set) = plan.new_rails {
         if let Err(e) = w.put_rails(page, set) {
-            w.drop_checkpoint();
+            w.doc.drop_checkpoint();
             return no(w, e);
         }
     }
@@ -532,7 +534,7 @@ pub fn apply_kit_at(w: &mut Workspace, page: i64, pt: P, k: usize) -> CommandOut
     }
     let new = w.doc.session.as_ref().map(|s| s.added_since(page, start)).unwrap_or_default();
     w.select_ids(page, new);
-    w.touch_all();
+    w.doc.touch_all();
     ok(w, format!("{} gesetzt. Weiter klicken setzt den nächsten, Esc beendet.", KITS[k].name), all_pages(w))
 }
 
@@ -542,7 +544,7 @@ pub fn apply_kit_at(w: &mut Workspace, page: i64, pt: P, k: usize) -> CommandOut
 /// (`<Firma>/Makros/<Name>.ewd`); optional `@x,y` hinten dran: linke untere Ecke des Makros an diese Stelle (aufs Raster
 /// gerundet), sonst an der gezeichneten Stelle.
 pub fn insert_macro(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
-    if !w.is_open() {
+    if !w.doc.is_open() {
         return no(w, "Kein Schema geöffnet.");
     }
     let a = arg.map(str::trim).unwrap_or("");
@@ -584,14 +586,14 @@ pub fn apply_macro_at(w: &mut Workspace, page: i64, path: &Path, at: Option<P>) 
     };
     w.checkpoint();
     let Some(r) = w.doc.session.as_mut().and_then(|s| s.paste(page, &clip, dx, dy)) else {
-        w.drop_checkpoint();
+        w.doc.drop_checkpoint();
         return no(w, "Einfügen nicht möglich.");
     };
     let s = w.doc.session.as_mut().expect("Schema offen: der Plan weiter oben kam aus derselben Sitzung");
     let tags = s.retag_pasted(page, &r);
     let terms = s.number_pasted_terminals(page, &r);
     w.select_ids(page, r);
-    w.touch_all();
+    w.doc.touch_all();
     let mut m = format!("Makro {name} eingesetzt");
     if tags > 0 {
         m.push_str(&format!(", {tags} Gerät(e) mit neuem Kennzeichen"));
@@ -613,7 +615,7 @@ pub fn date_text(w: &Workspace, page: i64) -> String {
 /// `insert.date`: Datum als Text. Ohne Argument: Text-Werkzeug einschalten; die Oberfläche belegt das Textfeld mit
 /// `date_text` vor (Meldung nennt das Datum). Mit Argument `x,y`: Datum sofort dort einfügen (ein Rückgängig-Schritt).
 pub fn insert_date(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
-    if !w.is_open() {
+    if !w.doc.is_open() {
         return no(w, "Kein Schema geöffnet.");
     }
     let page = w.view.sel_page();
@@ -634,11 +636,11 @@ pub fn insert_date(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let at = [(x / g).round() * g, (y / g).round() * g];
     w.checkpoint();
     let Some(i) = w.doc.session.as_mut().and_then(|s| s.add_text(page, at, &d, 12.0)) else {
-        w.drop_checkpoint();
+        w.doc.drop_checkpoint();
         return no(w, "Datum einfügen nicht möglich.");
     };
     w.select_ids(page, [i]);
-    w.touch(page);
+    w.doc.touch(page);
     ok(w, format!("Datum {d} eingefügt."), vec![page])
 }
 
@@ -696,7 +698,7 @@ pub fn swap_candidates(w: &mut Workspace, query: &str, wide: bool, max: usize) -
 /// `mod.swap`: das gewählte Gerät durch ein anderes Symbol ersetzen. Argument: Symbol-Id. Kennzeichen, Artikeltyp,
 /// Anschlusstexte, Kontakte und Leitungen bleiben (`Session::swap_symbol`); nur Symbole derselben Gruppe.
 pub fn swap(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
-    if !w.is_open() {
+    if !w.doc.is_open() {
         return no(w, "Kein Schema geöffnet.");
     }
     let id = arg.map(str::trim).unwrap_or("");
@@ -715,7 +717,7 @@ pub fn swap(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     match r {
         Ok(range) => {
             w.select_ids(page, range);
-            w.touch(page);
+            w.doc.touch(page);
             w.doc.book.remember(&info.id);
             ok(w, format!("{} ersetzt durch {}.", tag.trim(), sym.name()), vec![page])
         }
@@ -723,7 +725,7 @@ pub fn swap(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
             // frühe Ablehnung: nichts geändert, Schritt wegnehmen; sonst vom Schnappschuss zurückholen
             let after = w.doc.session.as_ref().and_then(|s| s.doc(page)).map(|d| d.to_bytes());
             if before == after {
-                w.drop_checkpoint();
+                w.doc.drop_checkpoint();
             } else {
                 w.rollback();
             }

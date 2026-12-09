@@ -24,7 +24,7 @@ fn ev(kind: &str, x: f64, y: f64, alt: bool) -> InputEv {
 fn put_line(w: &mut Workspace, a: P, b: P) -> usize {
     let st = kxewf::session::default_line_style();
     w.doc.session.as_mut().unwrap().add_line(PAGE, a, b, &st).expect("Leitung");
-    w.touch(PAGE);
+    w.doc.touch(PAGE);
     w.doc.session.as_ref().unwrap().doc(PAGE).unwrap().objects.len() - 1
 }
 
@@ -323,14 +323,14 @@ fn resting_pointer_previews_the_links_the_click_will_propose() {
             let t = [pin[0], pin[1] + dy];
             let n = count(&w);
             w.doc.session.as_mut().unwrap().add_line(PAGE, t, [t[0] + 30.0, t[1]], &st);
-            w.touch(PAGE);
+            w.doc.touch(PAGE);
             let rested = w.input(ev("dwell", at[0], at[1], false)).place_plan.expect("Plan");
             if !rested.auto.is_empty() {
                 found = Some(rested);
                 break;
             }
             w.doc.session.as_mut().unwrap().doc_mut(PAGE).unwrap().objects.truncate(n);
-            w.touch(PAGE);
+            w.doc.touch(PAGE);
         }
         if found.is_some() {
             break;
@@ -361,9 +361,9 @@ fn a_locked_wire_is_neither_offered_nor_cut() {
     let (wi, raw) = wire_through_pins(&mut w, at0, 0.0);
     let whole = line(&w, wi);
     let doc = w.doc.session.as_ref().unwrap().doc(PAGE).unwrap();
-    assert_eq!(w.doc.locks.set(PAGE, doc, &[w.id_at(PAGE, wi)], true), 1);
-    w.touch(PAGE);
-    assert!(w.locked_set(PAGE).contains(&w.id_at(PAGE, wi)));
+    assert_eq!(w.doc.locks.set(PAGE, doc, &[w.doc.id_at(PAGE, wi)], true), 1);
+    w.doc.touch(PAGE);
+    assert!(w.doc.locked_set(PAGE).contains(&w.doc.id_at(PAGE, wi)));
     let n0 = count(&w);
     let plan = w.input(ev("move", raw[0], raw[1], false)).place_plan.expect("Plan");
     assert!(!plan.bind && plan.wires.is_empty() && plan.gaps.is_empty(), "gesperrt: nichts wird eingebunden: {plan:?}");
@@ -372,7 +372,7 @@ fn a_locked_wire_is_neither_offered_nor_cut() {
     assert!(out.committed.is_some(), "{}", out.message);
     assert_eq!(line(&w, wi), whole, "die gesperrte Leitung bleibt ganz");
     assert!(lines(&w).iter().filter(|(i, _)| *i >= n0).count() == 0, "kein zweites Stück");
-    assert!(w.locked_set(PAGE).contains(&w.id_at(PAGE, wi)), "die Sperre findet ihre Leitung noch");
+    assert!(w.doc.locked_set(PAGE).contains(&w.doc.id_at(PAGE, wi)), "die Sperre findet ihre Leitung noch");
     assert!(!out.message.contains("eingebunden"), "{}", out.message);
 }
 

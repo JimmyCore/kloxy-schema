@@ -55,7 +55,7 @@ pub fn fresh_project(dir: &Path) -> PathBuf {
 /// `tasks`, keine Agenten-, Sprach- oder Anbieterdatei schreiben.
 pub fn open(path: &Path, tasks: &Path) -> Workspace {
     let mut w = Workspace::open(path);
-    assert!(w.is_open(), "Beispielprojekt nicht geöffnet: {:?}", w.doc.error);
+    assert!(w.doc.is_open(), "Beispielprojekt nicht geöffnet: {:?}", w.doc.error);
     w.ai.agents = Store::default();
     w.ai.store_path = None;
     w.ai.voice_path = None;

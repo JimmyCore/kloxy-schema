@@ -12,7 +12,7 @@ fn work_copy(tag: &str) -> kxtest::Projekt {
 fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = work_copy(tag);
     let w = Workspace::open(proj.path());
-    assert!(w.is_open(), "{:?}", w.doc.error);
+    assert!(w.doc.is_open(), "{:?}", w.doc.error);
     (w, proj)
 }
 
@@ -25,7 +25,7 @@ fn work_copy_a3(tag: &str) -> kxtest::Projekt {
 fn open_a3(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = work_copy_a3(tag);
     let w = Workspace::open(proj.path());
-    assert!(w.is_open(), "{:?}", w.doc.error);
+    assert!(w.doc.is_open(), "{:?}", w.doc.error);
     (w, proj)
 }
 
@@ -65,7 +65,7 @@ fn designations_check_lists_deviations_and_apply_is_one_undo_step() {
     assert!(r.message.contains(&format!("{n} Kennzeichen")), "{}", r.message);
     assert!(!r.changed.is_empty());
     assert!(w.designation_check(Some("81346-2009")).issues.is_empty(), "nach dem Umstellen entspricht alles dem Profil");
-    assert_eq!(w.project_settings().tag_profile, "81346-2009", "das Profil ist im Projekt gemerkt");
+    assert_eq!(w.doc.project_settings().tag_profile, "81346-2009", "das Profil ist im Projekt gemerkt");
     assert!(w.info().dirty && w.info().can_undo);
     assert_ne!(all_bytes(&mut w), before);
     assert!(exec(&mut w, "edit.undo").ok);
@@ -190,7 +190,7 @@ fn revision_marks_follow_edits_and_survive_compare() {
     assert!(m0.marks.iter().all(|m| m.manual), "noch nichts geändert: nur der Handeintrag: {:?}", m0.marks);
     // ein Text mehr auf Blatt 12: die Marken zeigen ihn als neu, mit Rahmen
     w.doc.session.as_mut().unwrap().add_text(page, [400.0, 300.0], "Neu hier", 12.0).expect("Text");
-    w.touch(page);
+    w.doc.touch(page);
     let m1 = w.rev_marks(None);
     let new = m1.marks.iter().find(|m| m.kind == "neu" && m.page == page).expect("Marke für den neuen Text");
     assert!(new.new_box.is_some() && new.old_box.is_none(), "{new:?}");
@@ -198,7 +198,7 @@ fn revision_marks_follow_edits_and_survive_compare() {
     // der Vergleich teilt den entpackten alten Stand mit den Marken (kein Entpacken je Änderung)
     let c = w.rev_compare("r001", page).unwrap();
     assert!(c.changes.iter().any(|x| x.kind == "neu"));
-    w.touch(page);
+    w.doc.touch(page);
     let m2 = w.rev_marks(None);
     assert_eq!(m2.marks, m1.marks);
     // die Datei der Revisionen bleibt unberührt: Marken ansehen schreibt nichts
@@ -221,7 +221,7 @@ fn revision_compare_renders_the_old_page_and_lists_the_changes() {
     // ein Text mehr auf dem Blatt: der Vergleich sieht ihn
     w.set_view_page(page);
     w.doc.session.as_mut().unwrap().add_text(page, [400.0, 300.0], "Neu hier", 12.0).expect("Text");
-    w.touch(page);
+    w.doc.touch(page);
     let c = w.rev_compare("r001", page).expect("Vergleich");
     assert!(c.changes.iter().any(|x| x.kind == "neu"), "{:?}", c.changes);
     // ein Blatt, das es damals nicht gab

@@ -31,7 +31,7 @@ fn open(tag: &str) -> (Workspace, kxcore::projdata::CompanyDirHere, kxtest::Proj
     let elektro = kxsdk::library::electrical::create_electro_library(&company).unwrap();
     let probe = probe_library(&company);
     let mut w = Workspace::open(p.path());
-    assert!(w.is_open(), "{:?}", w.doc.error);
+    assert!(w.doc.is_open(), "{:?}", w.doc.error);
     w.ai.agents = Store::default();
     w.ai.store_path = None;
     w.ai.tasks_dir = None;

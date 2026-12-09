@@ -195,7 +195,7 @@ pub(super) fn devices_with(w: &mut Workspace, id: &str) -> Vec<(i64, kxmodel::El
 /// one undo step for everything.
 pub fn replace_in_project(w: &mut Workspace, old: &str, new: &str) -> Result<String, String> {
     let (old, new) = (old.trim(), new.trim());
-    if !w.is_open() {
+    if !w.doc.is_open() {
         return Err("Kein Schema geöffnet.".into());
     }
     let info = w.doc.book.find(new).ok_or_else(|| format!("Symbol „{new}“ ist in keiner Bibliothek."))?;
@@ -222,7 +222,7 @@ pub fn replace_in_project(w: &mut Workspace, old: &str, new: &str) -> Result<Str
         return Err(format!("Kein Gerät liess sich umstellen. {}", failed.join("; ")));
     }
     for p in &pages {
-        w.touch(*p);
+        w.doc.touch(*p);
     }
     w.view.clear_selection();
     let what = if old.eq_ignore_ascii_case(new) { format!("zeigen jetzt die geänderte Zeichnung von {new}") } else { format!("benutzen jetzt {new} statt {old}") };

@@ -27,13 +27,13 @@ pub(super) fn follow_with(w: &mut Workspace, strict: bool) -> usize {
 /// On opening (without undo): library up to date, then as after a change. Data whose symbol is not (or no longer)
 /// in the schematic (the drawing was not saved) is dropped; unbound data gets bound.
 pub fn on_open(w: &mut Workspace) {
-    if !w.is_open() {
+    if !w.doc.is_open() {
         return;
     }
     let _ = ensure_symbols(w);
     let any = w.doc.kp.as_ref().is_some_and(|k| !k.plc.stations.is_empty()) || drawn(w).iter().any(|d| d.role != PlcRole::Channel);
     if any && follow_with(w, true) > 0 {
-        w.touch_all();
+        w.doc.touch_all();
     }
 }
 
@@ -81,7 +81,7 @@ pub(super) fn boxes_follow_cards(w: &mut Workspace) -> usize {
     let Some(s) = w.doc.session.as_mut() else { return 0 };
     let pages = pf::boxes_follow_cards(s, &proj, &plc_catalog());
     for p in &pages {
-        w.touch(*p);
+        w.doc.touch(*p);
     }
     pages.len()
 }
@@ -96,7 +96,7 @@ pub fn sync(w: &mut Workspace) -> usize {
     let Some(s) = w.doc.session.as_mut() else { return n };
     let (m, all) = pf::sync(s, &proj, &plc_catalog());
     if all {
-        w.touch_all();
+        w.doc.touch_all();
     }
     n + m
 }
@@ -170,13 +170,13 @@ pub(crate) fn apply_bind(w: &mut Workspace, page: i64, range: &[ElementId], b: &
         }
         _ => "",
     };
-    w.touch(page);
+    w.doc.touch(page);
     format!("{what} gesetzt{linked}.")
 }
 
 /// `plc.refresh`: update all PLC symbols to the PLC data (one undo step).
 pub fn refresh(w: &mut Workspace, _arg: Option<&str>) -> CommandOut {
-    if !w.is_open() {
+    if !w.doc.is_open() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
     // schematic with card pages: channel rows and boxes with an old text on the page show the `Sym` record again
@@ -184,11 +184,11 @@ pub fn refresh(w: &mut Workspace, _arg: Option<&str>) -> CommandOut {
         w.checkpoint();
         let refs = crate::plant::plcnatdraw::sync_slot_refs(w);
         if d.mismatches.is_empty() && refs == 0 {
-            w.drop_checkpoint();
+            w.doc.drop_checkpoint();
             return out(w, true, "SPS aktuell.", vec![]);
         }
         let n: usize = w.doc.session.as_mut().map(|s| d.mismatches.iter().map(|m| s.plc_show_sym_texts(m.sym)).sum()).unwrap_or(0);
-        w.touch_all();
+        w.doc.touch_all();
         // Only displays brought up to the data: what becomes visible (e.g. a double data point that an
         // old page text hid) is a finding, not a result of a change. The channel text repair must not
         // renumber it.
@@ -218,7 +218,7 @@ pub fn refresh(w: &mut Workspace, _arg: Option<&str>) -> CommandOut {
     let open: Vec<String> = loose(w).into_iter().filter(|b| b.card).map(|b| format!("{} {}: {}", b.tag, b.typ, b.why)).collect();
     let open = if open.is_empty() { String::new() } else { format!(" Nicht gesteckt: {}.", open.join(", ")) };
     if n == 0 {
-        w.drop_checkpoint();
+        w.doc.drop_checkpoint();
         return out(w, true, format!("SPS-Symbole sind aktuell.{open}"), vec![]);
     }
     let mut msg = format!("SPS-Symbole nachgeführt ({n} Änderungen).{open}");

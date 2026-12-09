@@ -85,10 +85,10 @@ fn ribbon_switch_writes_the_header_and_options_apply() {
     assert!(!tags(&w).contains(&"W1".to_string()), "{:?}", tags(&w));
     let r = set(&mut w, &[("index", "neu"), ("leisten", "aufteilen")]);
     assert!(r.ok, "{}", r.message);
-    let s = w.project_settings();
+    let s = w.doc.project_settings();
     assert!(s.tag_reorder && s.tag_split_strips && !s.tag_cables_serial);
     assert!(w.undo());
-    let s = w.project_settings();
+    let s = w.doc.project_settings();
     assert!(!s.tag_reorder && !s.tag_split_strips, "Rückgängig nimmt die Optionen mit");
     // eigenes Muster mit Buchstabe vorne stellt den Kopf auf kbs
     let r = set(&mut w, &[("muster", "{bk}{blatt}.{pfad}")]);

@@ -5,44 +5,23 @@
 use crate::base::geometry::GroupBox;
 use crate::commands::CommandOut;
 use crate::out::out;
-use crate::workspace::Workspace;
+use crate::workspace::{Document, Workspace};
 use kxmodel::ElementId;
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::rc::Rc;
 
 impl Workspace {
-    /// Wo die Sperren des offenen Schemas liegen.
-    pub(crate) fn locks_file(&self) -> Option<PathBuf> {
-        self.doc.session.as_ref().and_then(kxsdk::project::sidecar::schema_path).map(|p| kxsdk::editing::locks::locks_path(&p))
-    }
-
     pub(crate) fn load_locks(&mut self) {
-        self.doc.locks = self.locks_file().map(|p| kxsdk::editing::locks::Locks::load(&p)).unwrap_or_default();
+        self.doc.locks = self.doc.locks_file().map(|p| kxsdk::editing::locks::Locks::load(&p)).unwrap_or_default();
         *self.doc.lock_cache.borrow_mut() = None;
         self.tool.locked_click = None;
-    }
-
-    /// Objekte des Blatts, die der Nutzer gesperrt hat (alle Teile eines gesperrten Geräts).
-    pub fn locked_set(&self, page: i64) -> Rc<HashSet<ElementId>> {
-        if let Some((p, g, s)) = self.doc.lock_cache.borrow().as_ref() {
-            if *p == page && *g == self.doc.gen {
-                return s.clone();
-            }
-        }
-        let set = match self.doc.session.as_ref().and_then(|s| s.doc(page)) {
-            Some(d) if !self.doc.locks.is_empty(page) => self.doc.locks.locked_on(page, d),
-            _ => HashSet::new(),
-        };
-        let set = Rc::new(set);
-        *self.doc.lock_cache.borrow_mut() = Some((page, self.doc.gen, set.clone()));
-        set
     }
 
     /// Sperren in die Datei schreiben (Fehler werden nicht verschluckt, sondern gemeldet).
     pub(crate) fn save_locks(&mut self) -> Result<(), String> {
         *self.doc.lock_cache.borrow_mut() = None;
-        match self.locks_file() {
+        match self.doc.locks_file() {
             Some(p) => self.doc.locks.save(&p).map_err(|e| e.to_string()),
             None => Ok(()),
         }
@@ -50,6 +29,29 @@ impl Workspace {
 
     pub fn has_locks(&self, page: i64) -> bool {
         !self.doc.locks.is_empty(page)
+    }
+}
+
+impl Document {
+    /// Wo die Sperren des offenen Schemas liegen.
+    pub(crate) fn locks_file(&self) -> Option<PathBuf> {
+        self.session.as_ref().and_then(kxsdk::project::sidecar::schema_path).map(|p| kxsdk::editing::locks::locks_path(&p))
+    }
+
+    /// Objekte des Blatts, die der Nutzer gesperrt hat (alle Teile eines gesperrten Geräts).
+    pub fn locked_set(&self, page: i64) -> Rc<HashSet<ElementId>> {
+        if let Some((p, g, s)) = self.lock_cache.borrow().as_ref() {
+            if *p == page && *g == self.gen {
+                return s.clone();
+            }
+        }
+        let set = match self.session.as_ref().and_then(|s| s.doc(page)) {
+            Some(d) if !self.locks.is_empty(page) => self.locks.locked_on(page, d),
+            _ => HashSet::new(),
+        };
+        let set = Rc::new(set);
+        *self.lock_cache.borrow_mut() = Some((page, self.gen, set.clone()));
+        set
     }
 }
 
@@ -90,7 +92,7 @@ pub fn protect(w: &mut Workspace, on: bool) -> CommandOut {
     if on {
         w.view.clear_selection();
     }
-    w.touch(page);
+    w.doc.touch(page);
     let m = if on {
         format!("Gesperrt ({}): nicht mehr wähl-, verschieb- oder löschbar, Entsperren: anklicken, dann Strg+Umschalt+L.", if n == 1 { "1 Objekt".to_string() } else { format!("{n} Objekte") })
     } else if n + native.len() == 0 {
@@ -111,7 +113,7 @@ pub fn unlock_page(w: &mut Workspace) -> CommandOut {
     if n == 0 {
         return out(w, false, "Auf diesem Blatt ist nichts gesperrt.", vec![]);
     }
-    w.touch(page);
+    w.doc.touch(page);
     out(w, true, format!("Alle Sperren auf Blatt {page} aufgehoben ({n})."), vec![page])
 }
 
@@ -124,7 +126,7 @@ pub fn toggle(w: &mut Workspace) -> CommandOut {
 impl Workspace {
     /// Rahmen der gesperrten Objekte eines Blatts (ein Gerät mit allen Teilen ein Rahmen), für die Kennzeichnung im Bild.
     pub fn locked_frames(&mut self, page: i64) -> Vec<[f64; 4]> {
-        let locked = self.locked_set(page);
+        let locked = self.doc.locked_set(page);
         if locked.is_empty() {
             return vec![];
         }

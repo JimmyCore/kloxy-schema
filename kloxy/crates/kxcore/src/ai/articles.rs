@@ -14,7 +14,7 @@
 
 use crate::articles::ArtSources;
 use crate::catalog_edit::{self as ce, ImportPreview, ImportRequest};
-use crate::workspace::Workspace;
+use crate::workspace::{Document, Workspace};
 use kxdocs::articles::{self as art, ArtField, ArtOrigin, ArticleItem};
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -259,33 +259,6 @@ impl Workspace {
         Ok((json!({ "ok": true, "article": row(&art), "note": note }), format!("Artikel {} geändert", art.typ)))
     }
 
-    /// `delete_articles`: löschen; im Projekt verwendete werden abgekündigt.
-    pub(crate) fn ai_delete_articles(&mut self, a: DeleteArticles) -> Result<(Value, String), String> {
-        let src = ArtSources::default();
-        let t = art::article_table(&src.paths());
-        let keys: Vec<&str> = a.ids.iter().map(|s| s.trim()).filter(|s| !s.is_empty()).collect();
-        if keys.is_empty() {
-            return Err("Parameter 'ids' fehlt: Kennungen aus search_article_master.".into());
-        }
-        let mut ids = Vec::new();
-        for k in keys {
-            let a = find(&t.items, k)?;
-            if a.origin != ArtOrigin::Katalog {
-                return Err(format!("{} {} steht nur in den Artikeldaten des Herstellers und lässt sich nicht löschen.", a.maker, a.typ));
-            }
-            ids.push(a.id);
-        }
-        let r = art::article_delete(self.doc.session.as_ref(), &src.paths(), &ids)?;
-        Ok((json!({ "ok": true, "deleted": r.deleted, "deprecated": r.deprecated, "message": r.message }), r.message))
-    }
-
-    /// `take_project_articles`: die Typen des Projekts, die der Katalog nicht kennt.
-    pub(crate) fn ai_take_project_articles(&mut self) -> Result<(Value, String), String> {
-        let n = art::article_take_project(self.doc.session.as_ref().ok_or(kxdocs::evaluations::NOT_A_PROJECT)?, &ArtSources::default().paths())?;
-        let m = if n == 0 { "Alle Typen des Projekts stehen schon im Artikelstamm.".to_string() } else { format!("{n} Typen des Projekts als Artikel übernommen.") };
-        Ok((json!({ "ok": true, "added": n, "message": m }), m))
-    }
-
     /// `export_articles`: als Excel, CSV oder BMEcat; überschreibt nie.
     pub(crate) fn ai_export_articles(&mut self, a: ExportArticles) -> Result<(Value, String), String> {
         let src = ArtSources::default();
@@ -327,5 +300,34 @@ impl Workspace {
         let d = ce::import_apply(None, &req)?;
         let failed: Vec<Value> = d.failed.iter().take(10).map(|(id, why)| json!({ "id": id, "reason": why })).collect();
         Ok((json!({ "ok": d.failed.is_empty(), "added": d.added, "updated": d.updated, "unchanged": d.unchanged, "skipped": d.skipped, "failed": failed, "message": d.message }), d.message))
+    }
+}
+
+impl Document {
+    /// `delete_articles`: löschen; im Projekt verwendete werden abgekündigt.
+    pub(crate) fn ai_delete_articles(&mut self, a: DeleteArticles) -> Result<(Value, String), String> {
+        let src = ArtSources::default();
+        let t = art::article_table(&src.paths());
+        let keys: Vec<&str> = a.ids.iter().map(|s| s.trim()).filter(|s| !s.is_empty()).collect();
+        if keys.is_empty() {
+            return Err("Parameter 'ids' fehlt: Kennungen aus search_article_master.".into());
+        }
+        let mut ids = Vec::new();
+        for k in keys {
+            let a = find(&t.items, k)?;
+            if a.origin != ArtOrigin::Katalog {
+                return Err(format!("{} {} steht nur in den Artikeldaten des Herstellers und lässt sich nicht löschen.", a.maker, a.typ));
+            }
+            ids.push(a.id);
+        }
+        let r = art::article_delete(self.session.as_ref(), &src.paths(), &ids)?;
+        Ok((json!({ "ok": true, "deleted": r.deleted, "deprecated": r.deprecated, "message": r.message }), r.message))
+    }
+
+    /// `take_project_articles`: die Typen des Projekts, die der Katalog nicht kennt.
+    pub(crate) fn ai_take_project_articles(&mut self) -> Result<(Value, String), String> {
+        let n = art::article_take_project(self.session.as_ref().ok_or(kxdocs::evaluations::NOT_A_PROJECT)?, &ArtSources::default().paths())?;
+        let m = if n == 0 { "Alle Typen des Projekts stehen schon im Artikelstamm.".to_string() } else { format!("{n} Typen des Projekts als Artikel übernommen.") };
+        Ok((json!({ "ok": true, "added": n, "message": m }), m))
     }
 }

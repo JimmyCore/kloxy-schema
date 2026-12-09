@@ -106,16 +106,16 @@ pub fn form_field_cmd(w: &mut Workspace, arg: Option<&str>) -> crate::commands::
     match r {
         Ok(true) => {
             for p in &all {
-                w.touch(*p);
+                w.doc.touch(*p);
             }
             out(w, true, format!("Schriftfeld geändert: {}", if value.is_empty() { "(leer)" } else { &value }), all)
         }
         Ok(false) => {
-            w.drop_checkpoint();
+            w.doc.drop_checkpoint();
             out(w, true, "Schriftfeld unverändert.", vec![])
         }
         Err(e) => {
-            w.drop_checkpoint();
+            w.doc.drop_checkpoint();
             out(w, false, e, vec![])
         }
     }
@@ -220,7 +220,7 @@ impl Workspace {
             return;
         }
         // locked (by the user): no dragging, the pointer and one line of info say so
-        let locked = self.locked_set(ev.page);
+        let locked = self.doc.locked_set(ev.page);
         if !locked.is_empty() {
             let (items, grid) = self.page_hits(ev.page);
             if hit_near(&items, &grid, p, ev.tol, |o| locked.contains(&o)).is_some() {

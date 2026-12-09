@@ -1,7 +1,7 @@
 //! Undo history: steps with their parts and the sidecar state, checkpoints, rollback, AI proposals beside the user's
 //! step, the rule guard and recovery after a panic.
 
-use super::Workspace;
+use super::{Document, Workspace};
 use kxewf::session::{Delta, Snapshot};
 
 const UNDO_LIMIT: usize = 80;
@@ -74,53 +74,12 @@ fn step_note(parts: &[Part]) -> String {
 }
 
 impl Workspace {
-    fn new_step(&mut self, snap: Snapshot) -> Step {
-        self.doc.step_seq += 1;
-        Step { id: self.doc.step_seq, parts: vec![Part::Open(snap)], side: None }
-    }
-
-    /// The top step is done, its state after is `end`: condense the open part into the change.
-    fn close_top(&mut self, end: &Snapshot) {
-        if let Some(step) = self.doc.undo.last_mut() {
-            if let Some(part) = step.parts.last_mut() {
-                if let Part::Open(base) = part {
-                    *part = Part::Closed(Delta::between(base, end));
-                }
-            }
-        }
-    }
-
-    /// Closes the open part of the step with the current state.
-    fn close_step(&self, step: &mut Step) {
-        let Some(s) = self.doc.session.as_ref() else { return };
-        if let Some(part) = step.parts.last_mut() {
-            if let Part::Open(base) = part {
-                *part = Part::Closed(Delta::between(base, &s.snapshot()));
-            }
-        }
-    }
-
-    /// Takes back the steps, newest first: the session is then in the state before the oldest.
-    fn unwind(&mut self, steps: Vec<Step>) {
-        let Some(s) = self.doc.session.as_mut() else { return };
-        for step in steps {
-            for part in step.parts.into_iter().rev() {
-                match part {
-                    Part::Open(snap) => s.restore(snap),
-                    Part::Closed(d) => {
-                        d.revert(s);
-                    }
-                }
-            }
-        }
-    }
-
     /// An undo step before a change. Clears the redo list.
     pub fn checkpoint(&mut self) {
         if let Some(snap) = self.doc.session.as_ref().map(|s| s.snapshot()) {
             self.doc.checkpoints += 1;
-            self.close_top(&snap);
-            let step = self.new_step(snap);
+            self.doc.close_top(&snap);
+            let step = self.doc.new_step(snap);
             self.doc.undo.push(step);
             if self.doc.undo.len() > UNDO_LIMIT {
                 self.doc.undo.remove(0);
@@ -134,7 +93,7 @@ impl Workspace {
     /// What accepting still follows up afterwards (tags by path) belongs to the same step.
     pub(crate) fn push_done(&mut self, done: Vec<Delta>) {
         let Some(snap) = self.doc.session.as_ref().map(|s| s.snapshot()) else { return };
-        self.close_top(&snap);
+        self.doc.close_top(&snap);
         self.doc.step_seq += 1;
         let mut parts: Vec<Part> = done.into_iter().map(Part::Closed).collect();
         parts.push(Part::Open(snap));
@@ -154,42 +113,14 @@ impl Workspace {
             return None;
         }
         let id = top.id;
-        self.close_top(&snap);
+        self.doc.close_top(&snap);
         Some(id)
-    }
-
-    /// After the AI tool: the user's step runs on from the current state (another part).
-    pub(crate) fn resume_step(&mut self, paused: Option<u64>) {
-        let Some(id) = paused else { return };
-        let Some(snap) = self.doc.session.as_ref().map(|s| s.snapshot()) else { return };
-        if let Some(step) = self.doc.undo.last_mut().filter(|s| s.id == id) {
-            step.parts.push(Part::Open(snap));
-        }
-    }
-
-    fn capture_side(&self) -> Side {
-        Side {
-            locks: self.doc.locks.clone(),
-            sheet_kinds: self.doc.kp.as_ref().map(|k| k.sheet_kinds.clone()).unwrap_or_default(),
-            anlagen: self.doc.kp.as_ref().map(|k| k.anlagen.clone()).unwrap_or_default(),
-            tag_profile: self.doc.kp.as_ref().map(|k| k.tag_profile.clone()).unwrap_or_default(),
-            profile_id: self.doc.session.as_ref().map(|s| s.tag_profile.id().to_string()),
-            table_pages: self.doc.kp.as_ref().map(|k| k.table_pages.clone()).unwrap_or_default(),
-            princ_labels: self.doc.kp.as_ref().map(|k| k.plant.princ_labels.clone()).unwrap_or_default(),
-            dp_marks: self.doc.kp.as_ref().map(|k| k.plant.dp_marks.clone()).unwrap_or_default(),
-            elec_refs: self.doc.kp.as_ref().map(|k| k.plant.elec_refs.clone()).unwrap_or_default(),
-            tag_rule: self.doc.kp.as_ref().map(|k| k.tag_rule.clone()).unwrap_or_default(),
-            tag_pattern: self.doc.kp.as_ref().map(|k| k.tag_pattern.clone()).unwrap_or_default(),
-            tag_opts: self.doc.kp.as_ref().map(|k| (k.tag_reorder, k.tag_split_strips, k.tag_cables_serial)).unwrap_or_default(),
-            fixed_tags: self.doc.kp.as_ref().map(|k| k.fixed_tags.clone()).unwrap_or_default(),
-            plc: self.doc.kp.as_ref().map(|k| k.plc.clone()).unwrap_or_default(),
-        }
     }
 
     /// The last step (after `checkpoint`) also changes locks, page kinds, plant names, list pages or principle labels: remember their state
     /// with the step, so undo and redo take them along. Call before the first change of these parts.
     pub(crate) fn mark_side(&mut self) {
-        let side = self.capture_side();
+        let side = self.doc.capture_side();
         if let Some(step) = self.doc.undo.last_mut() {
             if step.side.is_none() {
                 step.side = Some(side);
@@ -235,29 +166,6 @@ impl Workspace {
         }
     }
 
-    /// Folds the last step into the one before: a command that calls another command with a step of its own stays
-    /// one undo step (the older snapshot applies).
-    pub(crate) fn fold_last_step(&mut self) {
-        if self.doc.undo.len() < 2 {
-            return;
-        }
-        let last = self.doc.undo.pop().expect("Länge geprüft");
-        if let Some(prev) = self.doc.undo.last_mut() {
-            prev.parts.extend(last.parts);
-            if prev.side.is_none() {
-                prev.side = last.side;
-            }
-        }
-    }
-
-    /// The last step was no change after all: drop the snapshot again.
-    pub fn drop_checkpoint(&mut self) {
-        self.doc.undo.pop();
-        if let Some(r) = self.doc.saved_redo.take() {
-            self.doc.redo = r;
-        }
-    }
-
     /// The last step failed: restore the state from the snapshot, without a redo entry.
     pub(crate) fn rollback(&mut self) {
         if self.doc.session.is_none() {
@@ -266,14 +174,14 @@ impl Workspace {
         let Some(mut step) = self.doc.undo.pop() else { return };
         self.doc.navs += 1;
         let side = step.side.take();
-        self.unwind(vec![step]);
+        self.doc.unwind(vec![step]);
         if let Some(side) = side {
             self.restore_side(side);
         }
         if let Some(r) = self.doc.saved_redo.take() {
             self.doc.redo = r;
         }
-        self.touch_all();
+        self.doc.touch_all();
     }
 
     /// Test hook: the last arrow step is `age` old, whatever the machine took for the steps since.
@@ -296,17 +204,12 @@ impl Workspace {
         // the earliest remembered state of the project data (the oldest step is taken out last)
         let side = popped.iter_mut().rev().find_map(|s| s.side.take());
         // take back newest first: afterwards the state before the command applies
-        self.unwind(popped);
+        self.doc.unwind(popped);
         if let Some(side) = side {
             self.restore_side(side);
         }
-        self.touch_all();
+        self.doc.touch_all();
         false
-    }
-
-    /// Mark for `recover_after_panic`: number of the top undo step before a job.
-    pub fn step_mark(&self) -> u64 {
-        self.doc.undo.last().map(|s| s.id).unwrap_or(0)
     }
 
     /// After a panic in the middle of a job: steps the job created since `mark` are taken back
@@ -329,7 +232,7 @@ impl Workspace {
         }
         let rolled = !popped.is_empty();
         let side = popped.last_mut().and_then(|s| s.side.take());
-        self.unwind(popped);
+        self.doc.unwind(popped);
         if let Some(side) = side {
             self.restore_side(side);
         }
@@ -338,13 +241,8 @@ impl Workspace {
                 self.doc.redo = r;
             }
         }
-        self.touch_all();
+        self.doc.touch_all();
         rolled
-    }
-
-    /// State before an input or command, for [`Workspace::enforce`]. Costs hardly anything (pointers to the pages).
-    pub(crate) fn rule_guard(&self) -> Guard {
-        Guard { seq: self.doc.step_seq, made: self.doc.checkpoints, before: self.doc.session.as_ref().map(|s| s.before()) }
     }
 
     /// Rules in one place: if the input or command created a step since `g`,
@@ -361,7 +259,7 @@ impl Workspace {
             if let Some(s) = self.doc.session.as_mut() {
                 before.restore_pages(s);
             }
-            self.touch_all();
+            self.doc.touch_all();
         }
         Some(refusal.text)
     }
@@ -369,7 +267,7 @@ impl Workspace {
     /// Runs `f` and catches a panic: instead of crashing a message comes, the half done step is
     /// taken back (`recover_after_panic`).
     pub fn run_guarded<R>(&mut self, f: impl FnOnce(&mut Workspace) -> R) -> Result<R, String> {
-        let mark = self.step_mark();
+        let mark = self.doc.step_mark();
         match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(&mut *self))) {
             Ok(r) => Ok(r),
             Err(p) => {
@@ -384,20 +282,15 @@ impl Workspace {
         }
     }
 
-    /// Is there an undo step?
-    pub fn can_undo(&self) -> bool {
-        !self.doc.undo.is_empty()
-    }
-
     pub fn undo(&mut self) -> bool {
         if self.doc.session.is_none() {
             return false;
         }
         let Some(mut step) = self.doc.undo.pop() else { return false };
         self.doc.navs += 1;
-        let cur_side = step.side.as_ref().map(|_| self.capture_side());
+        let cur_side = step.side.as_ref().map(|_| self.doc.capture_side());
         // the step is done: take back its change, it moves into the redo list
-        self.close_step(&mut step);
+        self.doc.close_step(&mut step);
         let s = self.doc.session.as_mut().expect("Schema offen: undo prüft session weiter oben");
         for part in step.parts.iter().rev() {
             if let Part::Closed(d) = part {
@@ -411,14 +304,8 @@ impl Workspace {
             self.restore_side(side);
         }
         self.view.clear_selection();
-        self.touch_all();
+        self.doc.touch_all();
         true
-    }
-
-    /// What the last undo or redo step did, briefly ("Gerät -K1 verschoben"); empty if it was
-    /// nothing on the schematic (only project data).
-    pub fn take_step_note(&mut self) -> String {
-        std::mem::take(&mut self.doc.step_note)
     }
 
     /// Like `undo`, but the step does not go into the redo list (it was never wanted: the point of a double click).
@@ -436,10 +323,10 @@ impl Workspace {
         }
         let Some(mut step) = self.doc.redo.pop() else { return false };
         self.doc.navs += 1;
-        let cur_side = step.side.as_ref().map(|_| self.capture_side());
+        let cur_side = step.side.as_ref().map(|_| self.doc.capture_side());
         // the step before is done (its end is the current state)
         if let Some(snap) = self.doc.session.as_ref().map(|s| s.snapshot()) {
-            self.close_top(&snap);
+            self.doc.close_top(&snap);
         }
         let s = self.doc.session.as_mut().expect("Schema offen: redo prüft session weiter oben");
         for part in step.parts.iter() {
@@ -456,7 +343,122 @@ impl Workspace {
             self.restore_side(side);
         }
         self.view.clear_selection();
-        self.touch_all();
+        self.doc.touch_all();
         true
+    }
+}
+
+impl Document {
+    fn new_step(&mut self, snap: Snapshot) -> Step {
+        self.step_seq += 1;
+        Step { id: self.step_seq, parts: vec![Part::Open(snap)], side: None }
+    }
+
+    /// The top step is done, its state after is `end`: condense the open part into the change.
+    fn close_top(&mut self, end: &Snapshot) {
+        if let Some(step) = self.undo.last_mut() {
+            if let Some(part) = step.parts.last_mut() {
+                if let Part::Open(base) = part {
+                    *part = Part::Closed(Delta::between(base, end));
+                }
+            }
+        }
+    }
+
+    /// Closes the open part of the step with the current state.
+    fn close_step(&self, step: &mut Step) {
+        let Some(s) = self.session.as_ref() else { return };
+        if let Some(part) = step.parts.last_mut() {
+            if let Part::Open(base) = part {
+                *part = Part::Closed(Delta::between(base, &s.snapshot()));
+            }
+        }
+    }
+
+    /// Takes back the steps, newest first: the session is then in the state before the oldest.
+    fn unwind(&mut self, steps: Vec<Step>) {
+        let Some(s) = self.session.as_mut() else { return };
+        for step in steps {
+            for part in step.parts.into_iter().rev() {
+                match part {
+                    Part::Open(snap) => s.restore(snap),
+                    Part::Closed(d) => {
+                        d.revert(s);
+                    }
+                }
+            }
+        }
+    }
+
+    /// After the AI tool: the user's step runs on from the current state (another part).
+    pub(crate) fn resume_step(&mut self, paused: Option<u64>) {
+        let Some(id) = paused else { return };
+        let Some(snap) = self.session.as_ref().map(|s| s.snapshot()) else { return };
+        if let Some(step) = self.undo.last_mut().filter(|s| s.id == id) {
+            step.parts.push(Part::Open(snap));
+        }
+    }
+
+    fn capture_side(&self) -> Side {
+        Side {
+            locks: self.locks.clone(),
+            sheet_kinds: self.kp.as_ref().map(|k| k.sheet_kinds.clone()).unwrap_or_default(),
+            anlagen: self.kp.as_ref().map(|k| k.anlagen.clone()).unwrap_or_default(),
+            tag_profile: self.kp.as_ref().map(|k| k.tag_profile.clone()).unwrap_or_default(),
+            profile_id: self.session.as_ref().map(|s| s.tag_profile.id().to_string()),
+            table_pages: self.kp.as_ref().map(|k| k.table_pages.clone()).unwrap_or_default(),
+            princ_labels: self.kp.as_ref().map(|k| k.plant.princ_labels.clone()).unwrap_or_default(),
+            dp_marks: self.kp.as_ref().map(|k| k.plant.dp_marks.clone()).unwrap_or_default(),
+            elec_refs: self.kp.as_ref().map(|k| k.plant.elec_refs.clone()).unwrap_or_default(),
+            tag_rule: self.kp.as_ref().map(|k| k.tag_rule.clone()).unwrap_or_default(),
+            tag_pattern: self.kp.as_ref().map(|k| k.tag_pattern.clone()).unwrap_or_default(),
+            tag_opts: self.kp.as_ref().map(|k| (k.tag_reorder, k.tag_split_strips, k.tag_cables_serial)).unwrap_or_default(),
+            fixed_tags: self.kp.as_ref().map(|k| k.fixed_tags.clone()).unwrap_or_default(),
+            plc: self.kp.as_ref().map(|k| k.plc.clone()).unwrap_or_default(),
+        }
+    }
+
+    /// Folds the last step into the one before: a command that calls another command with a step of its own stays
+    /// one undo step (the older snapshot applies).
+    pub(crate) fn fold_last_step(&mut self) {
+        if self.undo.len() < 2 {
+            return;
+        }
+        let last = self.undo.pop().expect("Länge geprüft");
+        if let Some(prev) = self.undo.last_mut() {
+            prev.parts.extend(last.parts);
+            if prev.side.is_none() {
+                prev.side = last.side;
+            }
+        }
+    }
+
+    /// The last step was no change after all: drop the snapshot again.
+    pub fn drop_checkpoint(&mut self) {
+        self.undo.pop();
+        if let Some(r) = self.saved_redo.take() {
+            self.redo = r;
+        }
+    }
+
+    /// Mark for `recover_after_panic`: number of the top undo step before a job.
+    pub fn step_mark(&self) -> u64 {
+        self.undo.last().map(|s| s.id).unwrap_or(0)
+    }
+
+    /// State before an input or command, for [`Workspace::enforce`]. Costs hardly anything (pointers to the pages).
+    pub(crate) fn rule_guard(&self) -> Guard {
+        Guard { seq: self.step_seq, made: self.checkpoints, before: self.session.as_ref().map(|s| s.before()) }
+    }
+
+    /// Is there an undo step?
+    pub fn can_undo(&self) -> bool {
+        !self.undo.is_empty()
+    }
+
+    /// What the last undo or redo step did, briefly ("Gerät -K1 verschoben"); empty if it was
+    /// nothing on the schematic (only project data).
+    pub fn take_step_note(&mut self) -> String {
+        std::mem::take(&mut self.step_note)
     }
 }

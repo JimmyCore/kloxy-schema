@@ -18,7 +18,7 @@ use kxsdk::standard::sheet_layout::Aufbau;
 impl Workspace {
     /// Blattaufbau des Projekts: einmal abgelesen (um Blatt `near`), danach aus dem Zwischenspeicher.
     pub(crate) fn sheet_layout(&mut self, near: i64) -> Aufbau {
-        let key = self.task_key();
+        let key = self.doc.task_key();
         if let Some((k, a)) = &self.ai.layout {
             if *k == key {
                 return a.clone();

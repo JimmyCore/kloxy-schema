@@ -7,7 +7,7 @@ use kxcore::{exec, exec_arg, plc, Workspace};
 fn open_copy_a3(tag: &str) -> (Workspace, kxtest::Projekt) {
     let p = kxtest::Projekt::schema_a3(&format!("plc-{tag}"));
     let mut w = Workspace::open(p.path());
-    assert!(w.is_open(), "{:?}", w.doc.error);
+    assert!(w.doc.is_open(), "{:?}", w.doc.error);
     big_page(&mut w, 12);
     (w, p)
 }
@@ -19,7 +19,7 @@ fn big_page(w: &mut Workspace, page: i64) {
     let s = w.doc.session.as_mut().expect("Projekt offen");
     s.ensure_loaded(page).expect("Blatt");
     s.doc_mut(page).expect("Blatt").set_header("paper", "-10000 -10000 30000 30000");
-    w.touch(page);
+    w.doc.touch(page);
 }
 
 #[test]
@@ -459,7 +459,7 @@ fn drafter_flow_from_the_schema() {
     assert!(exec_arg(&mut w, "mod.delete", None).ok);
     w.save().unwrap();
     let mut w2 = Workspace::open(proj.path());
-    assert!(w2.is_open());
+    assert!(w2.doc.is_open());
     big_page(&mut w2, 12);
     assert!(exec_arg(&mut w2, "plc.refresh", None).ok);
     let ov = plc::overview(&w2);
@@ -942,7 +942,7 @@ fn native_row_shows_where_the_box_moved() {
     let (_, objs) = w.doc.session.as_mut().unwrap().locate(bx).unwrap();
     w.checkpoint();
     w.doc.session.as_mut().unwrap().move_objects(bp, &objs, 480.0, 0.0);
-    w.touch(bp);
+    w.doc.touch(bp);
     w.follow_after();
     let after = sym_field(&w, bx, "lage");
     assert_ne!(before, after, "Box in einer anderen Spalte");

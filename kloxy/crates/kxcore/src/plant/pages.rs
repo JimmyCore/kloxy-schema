@@ -2,6 +2,7 @@
 //! new project. Every change is one undo step; if it fails, everything stays as it was.
 
 use crate::base::symbols::library_paths;
+use crate::workspace::Document;
 use crate::workspace::{Workspace, WorkspaceInfo};
 use kxewf::session::pages::{compact_pages, copy_targets, plant_pages_of, plants_of};
 use kxewf::session::Session;
@@ -23,11 +24,6 @@ impl Workspace {
         forms_in(dir.as_deref())
     }
 
-    /// Next free page number.
-    pub fn next_page_num(&self) -> i64 {
-        self.doc.session.as_ref().map(|s| s.page_list().iter().map(|p| p.0).max().unwrap_or(0) + 1).unwrap_or(1)
-    }
-
     /// Runs `f` as one undo step. Error: state back, message.
     fn page_op(&mut self, ok_msg: String, f: impl FnOnce(&mut Session) -> std::io::Result<()>) -> Result<PageOut, String> {
         if self.doc.session.is_none() {
@@ -41,7 +37,7 @@ impl Workspace {
         match r {
             Ok(()) => {
                 self.view.clear_selection();
-                self.touch_all();
+                self.doc.touch_all();
                 Ok(PageOut { message: ok_msg, info: self.info() })
             }
             Err(e) => {
@@ -128,22 +124,12 @@ impl Workspace {
         let r = self.page_op(msg, move |s| s.copy_pages(&m2, &sw).map(|_| ()))?;
         // tags by path (if switched on): the copies get their own
         if self.apply_tag_rule().is_some() {
-            self.touch_all();
+            self.doc.touch_all();
         }
         for (o, n) in &map {
             self.sheet_kind_copy(*o, *n);
         }
         Ok((PageOut { message: r.message, info: self.info() }, map))
-    }
-
-    /// Pages of a plant: the title starts with its code (`H12 Gruppe FBH …`), case-blind.
-    pub fn plant_page_list(&self, code: &str) -> Vec<i64> {
-        plant_pages_of(&self.doc.session.as_ref().map(|s| s.page_list()).unwrap_or_default(), code)
-    }
-
-    /// Plants of the schematic by page titles: code, name, pages.
-    pub fn plants_by_title(&self) -> Vec<(String, String, Vec<i64>)> {
-        plants_of(&self.doc.session.as_ref().map(|s| s.page_list()).unwrap_or_default())
     }
 
     /// Inserts page `src_num` of schematic `src` as page `num`.
@@ -152,7 +138,7 @@ impl Workspace {
         let r = self.page_op(format!("Blatt {src_num} als Blatt {num} eingesetzt."), move |s| s.insert_page_from(num, &p, Some(src_num), &t))?;
         // adopt PLC and cards of the template right away (in the same undo step)
         if crate::plant::plcdraw::follow_drawing(self) > 0 {
-            self.touch_all();
+            self.doc.touch_all();
             return Ok(PageOut { message: r.message, info: self.info() });
         }
         Ok(r)
@@ -161,6 +147,23 @@ impl Workspace {
     /// Pages of another schematic (number, title) for "Blatt einsetzen".
     pub fn pages_of(path: &Path) -> Result<Vec<(i64, String)>, String> {
         Session::open(path).map(|s| s.page_list().into_iter().map(|p| (p.0, p.1)).collect()).map_err(|e| format!("{}: {e}", path.display()))
+    }
+}
+
+impl Document {
+    /// Next free page number.
+    pub fn next_page_num(&self) -> i64 {
+        self.session.as_ref().map(|s| s.page_list().iter().map(|p| p.0).max().unwrap_or(0) + 1).unwrap_or(1)
+    }
+
+    /// Pages of a plant: the title starts with its code (`H12 Gruppe FBH …`), case-blind.
+    pub fn plant_page_list(&self, code: &str) -> Vec<i64> {
+        plant_pages_of(&self.session.as_ref().map(|s| s.page_list()).unwrap_or_default(), code)
+    }
+
+    /// Plants of the schematic by page titles: code, name, pages.
+    pub fn plants_by_title(&self) -> Vec<(String, String, Vec<i64>)> {
+        plants_of(&self.session.as_ref().map(|s| s.page_list()).unwrap_or_default())
     }
 }
 

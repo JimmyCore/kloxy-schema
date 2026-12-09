@@ -13,7 +13,7 @@ fn work_copy_a3(tag: &str) -> kxtest::Projekt {
 fn open_a3(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = work_copy_a3(tag);
     let w = Workspace::open(proj.path());
-    assert!(w.is_open(), "{:?}", w.doc.error);
+    assert!(w.doc.is_open(), "{:?}", w.doc.error);
     (w, proj)
 }
 
@@ -57,7 +57,7 @@ fn free_pin(w: &mut Workspace, page: i64, tag: &str, pin: &str) {
     };
     assert!(!wires.is_empty(), "keine Leitung an {tag}:{pin} bei {pt:?}");
     w.doc.session.as_mut().unwrap().delete_objects_slots(page, &wires);
-    w.touch(page);
+    w.doc.touch(page);
 }
 
 #[test]

@@ -2,21 +2,11 @@
 //! writing are in `kxrender::output`; here the pages are loaded, their draw lists taken from the cache and the path
 //! checked.
 
-use crate::workspace::Workspace;
+use crate::workspace::{Document, Workspace};
 use kxrender::output as ro;
 use std::path::{Path, PathBuf};
 
 impl Workspace {
-    pub(crate) fn all_page_nums(&self) -> Vec<i64> {
-        self.doc.session.as_ref().map(|s| s.page_list().iter().map(|p| p.0).collect()).unwrap_or_default()
-    }
-
-    /// Suggested file name: schematic name, for a single page with the page number.
-    pub fn default_output_name(&self, page: Option<i64>, ext: &str) -> String {
-        let t = self.doc.session.as_ref().map(|s| s.title()).unwrap_or_else(|| "Schema".into());
-        ro::output_name(&t, page, ext)
-    }
-
     /// PDF bytes of pages `nums`. References (contact mirrors, continuations) are clickable, web addresses open the browser.
     pub fn pdf_bytes(&mut self, nums: &[i64]) -> Result<Vec<u8>, String> {
         let mut pages = Vec::new();
@@ -40,7 +30,7 @@ impl Workspace {
         crate::docs::projdata::path_guard(self, &path.to_string_lossy())?;
         let nums = match page {
             Some(p) => vec![p],
-            None => self.all_page_nums(),
+            None => self.doc.all_page_nums(),
         };
         let bytes = self.pdf_bytes(&nums)?;
         std::fs::write(path, bytes).map_err(|e| format!("{}: {e}", path.display()))?;
@@ -60,12 +50,24 @@ impl Workspace {
     pub fn print_pdf(&mut self, page: Option<i64>) -> Result<PathBuf, String> {
         let nums = match page {
             Some(p) => vec![p],
-            None => self.all_page_nums(),
+            None => self.doc.all_page_nums(),
         };
         let bytes = self.pdf_bytes(&nums)?;
-        let path = std::env::temp_dir().join(format!("schemagpt-druck-{}", self.default_output_name(page, "pdf")));
+        let path = std::env::temp_dir().join(format!("schemagpt-druck-{}", self.doc.default_output_name(page, "pdf")));
         std::fs::write(&path, bytes).map_err(|e| format!("Druckdatei: {e}"))?;
         ro::open_with_system(&path).map_err(|e| format!("PDF konnte nicht geöffnet werden: {e}"))?;
         Ok(path)
+    }
+}
+
+impl Document {
+    pub(crate) fn all_page_nums(&self) -> Vec<i64> {
+        self.session.as_ref().map(|s| s.page_list().iter().map(|p| p.0).collect()).unwrap_or_default()
+    }
+
+    /// Suggested file name: schematic name, for a single page with the page number.
+    pub fn default_output_name(&self, page: Option<i64>, ext: &str) -> String {
+        let t = self.session.as_ref().map(|s| s.title()).unwrap_or_else(|| "Schema".into());
+        ro::output_name(&t, page, ext)
     }
 }

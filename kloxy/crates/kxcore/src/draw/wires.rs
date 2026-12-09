@@ -7,7 +7,7 @@
 
 use crate::base::geometry::hit_near;
 use crate::draw::tools::{DragOut, InputEv, InputOut};
-use crate::workspace::Workspace;
+use crate::workspace::{Document, Workspace};
 use kxewf::draw::P;
 use kxewf::session::wireedit::WireEdit;
 use kxmodel::ElementId;
@@ -75,10 +75,6 @@ impl Workspace {
         out
     }
 
-    fn wire_end_ok(&self, page: i64, idx: ElementId, end: usize) -> bool {
-        self.doc.session.as_ref().map(|s| s.wire_end_free(page, idx, end)).unwrap_or(false)
-    }
-
     /// Griffe der gewählten Leitungen: (Punkt, 0 = Ende oder Knick, 1 = Mitte eines Stücks).
     pub(crate) fn wire_handles(&self, tol: f64) -> Vec<(P, u8)> {
         let page = self.view.sel_page();
@@ -87,7 +83,7 @@ impl Workspace {
         for (idx, l) in &lines {
             for end in 0..2 {
                 let q = if end == 0 { [l[0], l[1]] } else { [l[2], l[3]] };
-                if out.iter().any(|d| (d.0[0] - q[0]).abs() < 0.01 && (d.0[1] - q[1]).abs() < 0.01) || !self.wire_end_ok(page, *idx, end) {
+                if out.iter().any(|d| (d.0[0] - q[0]).abs() < 0.01 && (d.0[1] - q[1]).abs() < 0.01) || !self.doc.wire_end_ok(page, *idx, end) {
                     continue;
                 }
                 out.push((q, 0));
@@ -110,7 +106,7 @@ impl Workspace {
         for (idx, l) in &lines {
             for end in 0..2 {
                 let q = if end == 0 { [l[0], l[1]] } else { [l[2], l[3]] };
-                if near(q) && self.wire_end_ok(self.view.sel_page(), *idx, end) {
+                if near(q) && self.doc.wire_end_ok(self.view.sel_page(), *idx, end) {
                     return Some((*idx, Grab::End(end)));
                 }
             }
@@ -129,7 +125,7 @@ impl Workspace {
     fn line_at(&mut self, page: i64, p: P, tol: f64) -> Option<ElementId> {
         let (items, grid) = self.page_hits(page);
         let m = self.doc.session.as_ref()?.model(page)?;
-        let locked = self.locked_set(page);
+        let locked = self.doc.locked_set(page);
         let ok = |o: ElementId| m.is_line(o) && !locked.contains(&o);
         hit_near(&items, &grid, p, tol * 1.5, ok)
     }
@@ -157,7 +153,7 @@ impl Workspace {
             let r = tol * 2.0;
             for end in 0..2 {
                 let q = if end == 0 { [l[0], l[1]] } else { [l[2], l[3]] };
-                if (p[0] - q[0]).abs() <= r && (p[1] - q[1]).abs() <= r && self.wire_end_ok(page, idx, end) {
+                if (p[0] - q[0]).abs() <= r && (p[1] - q[1]).abs() <= r && self.doc.wire_end_ok(page, idx, end) {
                     return Grab::End(end);
                 }
             }
@@ -276,7 +272,7 @@ impl Workspace {
         self.checkpoint();
         self.doc.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug").apply_wire_edit(d.page, &plan, true);
         self.reselect_run(d.page, pick);
-        self.touch(d.page);
+        self.doc.touch(d.page);
         out.committed = Some(self.doc.gen);
     }
 
@@ -324,11 +320,11 @@ impl Workspace {
         self.checkpoint();
         if self.doc.session.as_mut().and_then(|s| s.split_wire(page, idx, q)).is_some() {
             self.select_ids(page, self.doc.session.as_ref().map(|s| s.wire_chain(page, idx)).unwrap_or_default());
-            self.touch(page);
+            self.doc.touch(page);
             out.committed = Some(self.doc.gen);
             self.set_message("Knick eingefügt, am Griff ziehen.");
         } else {
-            self.drop_checkpoint();
+            self.doc.drop_checkpoint();
         }
     }
 
@@ -353,8 +349,14 @@ impl Workspace {
         self.checkpoint();
         self.doc.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug").apply_wire_edit(page, &plan, true);
         self.reselect_run(page, q);
-        self.touch(page);
+        self.doc.touch(page);
         out.committed = Some(self.doc.gen);
         self.set_message("Knick umgelegt.");
+    }
+}
+
+impl Document {
+    fn wire_end_ok(&self, page: i64, idx: ElementId, end: usize) -> bool {
+        self.session.as_ref().map(|s| s.wire_end_free(page, idx, end)).unwrap_or(false)
     }
 }

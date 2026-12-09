@@ -19,7 +19,7 @@ fn work_copy_a3(tag: &str) -> kxtest::Projekt {
 fn open_a3(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = work_copy_a3(tag);
     let mut w = Workspace::open(proj.path());
-    assert!(w.is_open(), "{:?}", w.doc.error);
+    assert!(w.doc.is_open(), "{:?}", w.doc.error);
     let s = w.doc.session.as_mut().unwrap();
     let mut ps = s.page_settings(24).expect("Blatt 24");
     ps.anl = "H12".into();
@@ -302,7 +302,7 @@ fn pipe_draws_a_medium_line_between_ports_as_one_undo_step() {
         let doc = w.doc.session.as_ref().unwrap().doc(24).unwrap();
         syms.push(doc.objs(&range).into_iter().find_map(|o| o.raw_int("sym").filter(|_| o.raw_kind() == "Symb")).map(kxewf::devices::placement_id).unwrap());
     }
-    w.touch(24);
+    w.doc.touch(24);
     // the principle page has own symbols already; only our two pumps should count
     let ports: Vec<principle::PipePort> = principle::pipe_ports(&w, 24).into_iter().filter(|p| p.sym.is_some_and(|s| syms.contains(&s))).collect();
     assert_eq!(ports.len(), 4, "{ports:?}");
@@ -390,7 +390,7 @@ fn reconcile_reports_and_fixes_model_schema_differences_one_step_each() {
     assert!(r.ok && r.message.contains("stimmen überein"), "{}", r.message);
     // a title in the schematic the model does not know
     w.doc.session.as_mut().unwrap().add_function_title(24, 3, "TF007 Vorlauffühler");
-    w.touch(24);
+    w.doc.touch(24);
     let list = principle::reconcile_findings(&mut w, Some(&cat_dir));
     let f = find(&list, "Nicht im Modell", "TF007");
     assert_eq!((f.severity, f.anl.as_str(), f.pages.clone()), ("hinweis", "H12", vec![24]));
@@ -410,7 +410,7 @@ fn reconcile_reports_and_fixes_model_schema_differences_one_step_each() {
     // renumbered in EWF: model PU001, the schematic now has PU005
     assert!(principle::aggregate(&mut w, Some(&format!("typ=PU;name=Pumpe;anlage=H12;{ca}"))).ok);
     w.doc.session.as_mut().unwrap().add_function_title(24, 1, "PU005 Pumpe");
-    w.touch(24);
+    w.doc.touch(24);
     let list = principle::reconcile_findings(&mut w, Some(&cat_dir));
     let missing = find(&list, "Ansicht fehlt", "PU001");
     assert_eq!(missing.severity, "warnung");
@@ -423,7 +423,7 @@ fn reconcile_reports_and_fixes_model_schema_differences_one_step_each() {
 
     // name changed in the schematic: adopt into the model …
     w.doc.session.as_mut().unwrap().add_function_title(24, 4, "TF007 Rücklauf");
-    w.touch(24);
+    w.doc.touch(24);
     let list = principle::reconcile_findings(&mut w, Some(&cat_dir));
     let name = list.iter().find(|f| f.kind == "Name abweichend" && f.tag == "TF007").expect("Name abweichend");
     let r = do_action(&mut w, &ca, name, "übernehmen");
@@ -529,7 +529,7 @@ fn reconcile_rejects_bad_actions_and_adopts_all_titles() {
     for (c, t) in [(1, "PU003 Pumpe"), (2, "VE002 Ventilator"), (3, "Steuersicherung")] {
         w.doc.session.as_mut().unwrap().add_function_title(24, c, t);
     }
-    w.touch(24);
+    w.doc.touch(24);
     let r = principle::reconcile(&mut w, Some(&format!("aktion=alle_uebernehmen;{ca}")));
     assert!(r.ok && r.message.contains("2 Aggregate"), "{}", r.message);
     assert_eq!(agg_tags(&w), vec!["PU003", "VE002"]);
@@ -587,7 +587,7 @@ fn pipe_tool_previews_sets_the_start_and_draws_with_the_second_click_as_one_step
         let doc = w.doc.session.as_ref().unwrap().doc(24).unwrap();
         syms.push(doc.objs(&range).into_iter().find_map(|o| o.raw_int("sym").filter(|_| o.raw_kind() == "Symb")).map(kxewf::devices::placement_id).unwrap());
     }
-    w.touch(24);
+    w.doc.touch(24);
     w.save().unwrap();
     let ports: Vec<principle::PipePort> = principle::pipe_ports(&w, 24).into_iter().filter(|p| p.sym.is_some_and(|s| syms.contains(&s))).collect();
     let p1 = ports.iter().filter(|p| p.sym == Some(syms[0])).map(|p| p.pt).max_by(|a, b| a[0].total_cmp(&b[0])).unwrap();

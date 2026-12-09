@@ -7,7 +7,7 @@ use crate::docs::articles::{default_paths, ArtSources};
 use crate::docs::projdata::sidecar_save;
 pub use crate::docs::revisions::revision;
 use crate::out::{all_pages, out};
-use crate::workspace::Workspace;
+use crate::workspace::{Document, Workspace};
 use kxdocs::lists::{self as li, kind_by_id, IoEntry, ListData, ListOverview, SheetSource};
 use kxewf::session::tables::TableSpec;
 use serde::Serialize;
@@ -33,14 +33,6 @@ pub struct SheetOut {
 }
 
 impl Workspace {
-    /// All list sheets of the schema and whether their rows suffice.
-    pub fn list_overview(&self) -> ListOverview {
-        match self.doc.session.as_ref() {
-            Some(s) => li::overview(s, self.doc.kp.as_ref()),
-            None => ListOverview { sheets: vec![], stats: vec![] },
-        }
-    }
-
     /// Data of a list: `geraete`, `stueck`, `klemmen`, `kabel`, `anlagen`, `eingabe` (I/O list), `bauteile`.
     pub fn list_data(&mut self, kind: &str) -> Result<ListData, String> {
         if kind_by_id(kind).is_some_and(|k| k.id == "eingabe") && self.doc.session.as_ref().is_some_and(|s| s.project().is_some()) {
@@ -61,7 +53,7 @@ impl Workspace {
         if kind_by_id(kind).is_some() {
             self.list_data(kind)
         } else {
-            self.eval_data(kind.trim(), &ArtSources::default())
+            self.doc.eval_data(kind.trim(), &ArtSources::default())
         }
     }
 
@@ -96,7 +88,7 @@ impl Workspace {
         }
         let form = self.default_form().ok_or("Kein Formular gefunden (Ordner „Formulare“ neben den Symbolen).")?;
         let existing = self.doc.kp.as_ref().and_then(|k| k.table_pages.get(key).cloned()).unwrap_or_default();
-        let first = self.next_page_num();
+        let first = self.doc.next_page_num();
         // without a plant model one is made from the defaults now, BEFORE the step records its state: otherwise the step
         // would record empty sheet kinds/plants/tag profiles, and undo would empty the new model's defaults
         let kp_was_none = self.doc.kp.is_none();
@@ -110,7 +102,7 @@ impl Workspace {
         self.mark_side();
         match self.doc.session.as_mut().expect("project open: checked above").write_table_pages(first, &existing, spec, &form) {
             Ok(pages) => {
-                self.touch_all();
+                self.doc.touch_all();
                 if let Some(kp) = self.doc.kp.as_mut() {
                     kp.table_pages.insert(key.to_string(), pages.clone());
                 }
@@ -147,11 +139,6 @@ impl Workspace {
         self.list_write_table(k.table_key, &spec)
     }
 
-    /// Possible templates for a list sheet of the family (see `kxdocs::lists::templates`).
-    pub fn list_templates(&self, family: &str) -> Vec<PathBuf> {
-        li::templates(self.doc.path.as_deref(), &crate::docs::projdata::company_dir(), family)
-    }
-
     /// Adds a list sheet of a kind (`inhalt`, `stueck`, `klemmen`, `kabel`): the page with the list object comes from a
     /// project (`template`; default: the first of `list_templates`), without one it is built on the company form. If the
     /// project has sheets of this kind already, the new list shows the next entries. `num`: sheet number (default: the
@@ -175,7 +162,7 @@ impl Workspace {
                 let (n, tt) = li::template_page(t, k.family).ok_or_else(|| format!("{} enthält kein Blatt mit einer {}.", t.display(), k.title))?;
                 (SheetSource::Page(t.to_path_buf(), n), tt)
             }
-            None => match self.list_templates(k.family).into_iter().next() {
+            None => match self.doc.list_templates(k.family).into_iter().next() {
                 Some(t) => {
                     // read the template again: it may have changed between finding and opening
                     let (n, tt) = li::template_page(&t, k.family).ok_or_else(|| format!("{} enthält kein Blatt mit einer {} mehr.", t.display(), k.title))?;
@@ -184,14 +171,14 @@ impl Workspace {
                 None => (SheetSource::Own(self.default_form().ok_or("Kein Formular gefunden.")?), k.title.to_string()),
             },
         };
-        let taken = self.list_overview().taken(k.id);
-        let num = num.unwrap_or_else(|| self.next_page_num());
+        let taken = self.doc.list_overview().taken(k.id);
+        let num = num.unwrap_or_else(|| self.doc.next_page_num());
         let title = title.map(str::trim).filter(|t| !t.is_empty()).map(str::to_string).unwrap_or(tpl_title);
         self.checkpoint();
         let s = self.doc.session.as_mut().expect("project open: checked above");
         match li::add_sheet(s, k.family, num, &title, &src, taken) {
             Ok(()) => {
-                self.touch_all();
+                self.doc.touch_all();
                 self.view.clear_selection();
                 let first = if taken > 0 { format!(", beginnt bei Eintrag {}", taken + 1) } else { String::new() };
                 Ok(SheetOut { message: format!("{} als Blatt {num} angelegt{first}.", k.title), page: num, changed: all_pages(self), info: self.info() })
@@ -215,18 +202,33 @@ impl Workspace {
         self.checkpoint();
         match self.doc.session.as_mut().expect("project open: checked above").refresh_lists() {
             Ok(0) => {
-                self.drop_checkpoint();
-                Ok((0, self.list_overview()))
+                self.doc.drop_checkpoint();
+                Ok((0, self.doc.list_overview()))
             }
             Ok(n) => {
-                self.touch_all();
-                Ok((n, self.list_overview()))
+                self.doc.touch_all();
+                Ok((n, self.doc.list_overview()))
             }
             Err(e) => {
                 self.rollback();
                 Err(format!("Listen konnten nicht aufgebaut werden: {e}"))
             }
         }
+    }
+}
+
+impl Document {
+    /// All list sheets of the schema and whether their rows suffice.
+    pub fn list_overview(&self) -> ListOverview {
+        match self.session.as_ref() {
+            Some(s) => li::overview(s, self.kp.as_ref()),
+            None => ListOverview { sheets: vec![], stats: vec![] },
+        }
+    }
+
+    /// Possible templates for a list sheet of the family (see `kxdocs::lists::templates`).
+    pub fn list_templates(&self, family: &str) -> Vec<PathBuf> {
+        li::templates(self.path.as_deref(), &crate::docs::projdata::company_dir(), family)
     }
 }
 
@@ -305,7 +307,7 @@ pub fn lists(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
             Err(e) => out(w, false, e, vec![]),
         };
     }
-    let ov = w.list_overview();
+    let ov = w.doc.list_overview();
     if ov.sheets.is_empty() {
         return out(w, true, "Keine Listenblätter im Projekt.", vec![]);
     }

@@ -53,7 +53,7 @@ pub async fn cabinet_overview(core: State<'_, CoreHandle>) -> Result<CabinetOver
 
 #[tauri::command]
 pub async fn cabinet_housings(core: State<'_, CoreHandle>) -> Result<Vec<HousingInfo>, String> {
-    core.call(|c| c.cabinet_housings()).await
+    core.call(|c| c.doc.cabinet_housings()).await
 }
 
 #[tauri::command]
@@ -90,7 +90,7 @@ pub async fn cabinet_plan_move(core: State<'_, CoreHandle>, req: MoveReq) -> Res
 
 #[tauri::command]
 pub async fn cabinet_geometry(core: State<'_, CoreHandle>, page: i64) -> Result<Vec<CabGeo>, String> {
-    core.call(move |c| c.cabinet_geometry(page)).await
+    core.call(move |c| c.doc.cabinet_geometry(page)).await
 }
 
 #[tauri::command]

@@ -180,7 +180,7 @@ fn the_symbols_of_a_project_become_a_library_with_their_ids_and_connections() {
     copy_dir(&src.join("Mehrzweckhalle_Nord.ewf"), &dir.join("Mehrzweckhalle_Nord.ewf"));
     std::fs::copy(src.join("Mehrzweckhalle_Nord.schemagpt.json"), dir.join("Mehrzweckhalle_Nord.schemagpt.json")).unwrap();
     let mut w = Workspace::open(&dir.join("Mehrzweckhalle_Nord.ewf"));
-    assert!(w.is_open(), "{:?}", w.doc.error);
+    assert!(w.doc.is_open(), "{:?}", w.doc.error);
     let neu = dir.join("Halle.ewl");
     let plan = io::import_preview(&mut w, &ImportSource::Projekt, &into(&neu)).unwrap();
     assert!(plan.rows.len() >= 3, "{:?}", plan.rows);

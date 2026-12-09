@@ -27,7 +27,7 @@ impl Workspace {
         self.checkpoint();
         let paths = default_paths();
         let msg = li::apply_set(self.doc.session.as_mut().expect("project open: checked above"), &plan, value, &paths);
-        self.touch_all();
+        self.doc.touch_all();
         Ok(msg)
     }
 
@@ -36,14 +36,14 @@ impl Workspace {
     pub fn list_fill(&mut self, kind: Option<&str>) -> Result<SheetOut, String> {
         let mut added: Vec<i64> = Vec::new();
         for _ in 0..50 {
-            let ov = self.list_overview();
+            let ov = self.doc.list_overview();
             let Some(st) = ov.stats.iter().find(|s| !s.fits && s.kind != "inhalt" && kind.map(|k| k == s.kind).unwrap_or_else(|| ov.sheets.iter().any(|x| x.kind == s.kind))) else { break };
             let k = st.kind.clone();
             let before = st.capacity;
             // the same look as the last sheet of this kind: it serves as the template when the project is saved
             let r = self.list_add_sheet(&k, None, None, None)?;
             added.push(r.page);
-            let after = self.list_overview().stats.iter().find(|s| s.kind == k).map(|s| s.capacity).unwrap_or(0);
+            let after = self.doc.list_overview().stats.iter().find(|s| s.kind == k).map(|s| s.capacity).unwrap_or(0);
             if after <= before {
                 break;
             }

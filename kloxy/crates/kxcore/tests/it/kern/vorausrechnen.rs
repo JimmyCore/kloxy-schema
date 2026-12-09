@@ -69,16 +69,16 @@ fn the_follow_takes_the_reports_from_the_worker_and_writes_the_same() {
     assert!(w.follow_ahead_job().is_none(), "für denselben Stand nur einmal");
     assert!(w.ahead_pending());
     let ahead = std::thread::spawn(move || job.run()).join().unwrap().expect("Berichte");
-    w.take_ahead(ahead);
-    assert!(w.ahead_ready() && !w.ahead_pending());
+    w.doc.take_ahead(ahead);
+    assert!(w.doc.ahead_ready() && !w.ahead_pending());
 
     assert!(w.follow_pending());
     assert!(plain.follow_pending());
-    assert_eq!(w.follow_ahead_hits(), 1, "der Nachlauf hat die Berichte des Arbeiters genommen");
-    assert_eq!(plain.follow_ahead_hits(), 0);
+    assert_eq!(w.doc.follow_ahead_hits(), 1, "der Nachlauf hat die Berichte des Arbeiters genommen");
+    assert_eq!(plain.doc.follow_ahead_hits(), 0);
     assert_eq!(tag(&w), "-101Q2");
     assert_eq!(texts(&w), texts(&plain), "dasselbe Ergebnis wie ohne Arbeiter");
-    assert_eq!(w.take_followed().map(|f| f.message), plain.take_followed().map(|f| f.message));
+    assert_eq!(w.doc.take_followed().map(|f| f.message), plain.doc.take_followed().map(|f| f.message));
 }
 
 #[test]
@@ -89,10 +89,10 @@ fn reports_of_an_old_state_are_not_taken() {
     // noch eine Änderung, bevor der Arbeiter fertig ist
     drag(&mut w, AT[0] + 200.0, 200.0);
     let ahead = std::thread::spawn(move || job.run()).join().unwrap().expect("Berichte");
-    w.take_ahead(ahead);
-    assert!(!w.ahead_ready(), "der Stand hat sich geändert");
+    w.doc.take_ahead(ahead);
+    assert!(!w.doc.ahead_ready(), "der Stand hat sich geändert");
     assert!(w.follow_pending());
-    assert_eq!(w.follow_ahead_hits(), 0);
+    assert_eq!(w.doc.follow_ahead_hits(), 0);
     assert_eq!(tag(&w), "-101Q3", "der Nachlauf rechnet selbst");
 }
 
@@ -115,9 +115,9 @@ fn the_lists_come_from_the_worker_after_the_follow() {
     let job = w.lists_job().expect("ein Auftrag für die Listen");
     assert!(w.lists_job().is_none(), "für denselben Stand nur einmal");
     let l = std::thread::spawn(move || job.run()).join().unwrap();
-    assert!(!w.lists_ready());
+    assert!(!w.doc.lists_ready());
     w.take_lists(l);
-    assert!(w.lists_ready(), "die Listen dieses Stands sind da");
+    assert!(w.doc.lists_ready(), "die Listen dieses Stands sind da");
     assert_eq!(lists(&mut w), lists(&mut plain), "dieselben Listen wie im Kern-Thread gerechnet");
 }
 
@@ -131,6 +131,6 @@ fn lists_of_an_old_state_are_not_taken() {
     w.follow_pending();
     let l = std::thread::spawn(move || job.run()).join().unwrap();
     w.take_lists(l);
-    assert!(!w.lists_ready(), "die alten Listen gelten nicht");
+    assert!(!w.doc.lists_ready(), "die alten Listen gelten nicht");
     assert!(w.lists_job().is_some(), "die neuen fehlen noch");
 }

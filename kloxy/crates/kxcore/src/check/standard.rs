@@ -7,7 +7,7 @@
 use crate::check::checks::{find_symbol, Finding};
 use crate::commands::CommandOut;
 use crate::out::{all_pages, out};
-use crate::workspace::Workspace;
+use crate::workspace::{Document, Workspace};
 use kxewf::library::SymbolFile;
 use kxsdk::standard::drawing::{self, ProjectStamp, Standard, StdFinding, StdFix, StdRule, TEXT_KINDS};
 use serde::Serialize;
@@ -83,20 +83,10 @@ impl Workspace {
         Standard::load(&crate::docs::projdata::company_dir())
     }
 
-    /// Die neuen Symbole der Zuordnung, einmal geladen (für `check_with` und `apply_fixes_with`).
-    fn std_symbols(&self, std: &Standard) -> HashMap<String, SymbolFile> {
-        let libs = self.doc.book.libraries();
-        std.symbol_map.iter().filter_map(|m| find_symbol(libs, &m.to).map(|s| (m.to.trim().to_string(), s))).collect()
-    }
-
-    fn std_stamp_path(&self) -> Option<std::path::PathBuf> {
-        self.doc.session.as_ref().and_then(kxsdk::project::sidecar::schema_path).map(|p| drawing::project_stamp_path(&p))
-    }
-
     /// Stand des Standards (und womit dieses Projekt zuletzt geprüft wurde).
     pub fn std_info(&self) -> StdInfo {
         let dir = crate::docs::projdata::company_dir();
-        let checked_with = self.std_stamp_path().map(|p| ProjectStamp::load(&p).checked).unwrap_or(0);
+        let checked_with = self.doc.std_stamp_path().map(|p| ProjectStamp::load(&p).checked).unwrap_or(0);
         match Standard::load(&dir) {
             Some(s) => StdInfo { exists: true, dir: drawing::standard_dir(&dir).display().to_string(), name: s.name.clone(), version: s.version, checked_with, rules: rule_names(&s) },
             None => StdInfo { exists: false, dir: drawing::standard_dir(&dir).display().to_string(), checked_with, ..Default::default() },
@@ -104,7 +94,7 @@ impl Workspace {
     }
 
     fn std_findings(&mut self, std: &Standard) -> Result<Vec<StdFinding>, String> {
-        let syms = self.std_symbols(std);
+        let syms = self.doc.std_symbols(std);
         let s = self.doc.session.as_mut().ok_or("Kein Schema geöffnet.")?;
         for (n, _) in s.page_list() {
             s.ensure_loaded(n).map_err(|e| format!("Blatt {n}: {e}"))?;
@@ -116,7 +106,7 @@ impl Workspace {
     pub fn std_run(&mut self) -> Result<StdRun, String> {
         let Some(std) = self.std_load() else { return Ok(StdRun { info: self.std_info(), gen: self.doc.gen, ..Default::default() }) };
         let found = self.std_findings(&std)?;
-        if let Some(path) = self.std_stamp_path() {
+        if let Some(path) = self.doc.std_stamp_path() {
             let mut st = ProjectStamp::load(&path);
             if st.checked != std.version {
                 st.checked = std.version;
@@ -162,20 +152,20 @@ impl Workspace {
         if fixes.is_empty() {
             return out(self, true, "Standard: nichts zu korrigieren.", vec![]);
         }
-        let syms = self.std_symbols(&std);
+        let syms = self.doc.std_symbols(&std);
         self.checkpoint();
         let r = drawing::apply_fixes_with(self.doc.session.as_mut().expect("Schema offen: weiter oben in dieser Funktion geprüft"), &fixes, &drawing::follow_route, true, &|id| {
             syms.get(id.trim()).cloned()
         });
         match r {
             Ok((0, errors)) => {
-                self.drop_checkpoint();
+                self.doc.drop_checkpoint();
                 let more = if errors.is_empty() { String::new() } else { format!(" Nicht getauscht: {}", errors.join("; ")) };
                 out(self, true, format!("Standard: nichts geändert.{more}"), vec![])
             }
             Ok((n, errors)) => {
                 self.view.clear_selection();
-                self.touch_all();
+                self.doc.touch_all();
                 let what = if idx.is_some() { "Befund korrigiert" } else { "Standard angewendet" };
                 let more = if errors.is_empty() { String::new() } else { format!(" Nicht getauscht: {}", errors.join("; ")) };
                 let ch = all_pages(self);
@@ -237,6 +227,18 @@ impl Workspace {
             s.ensure_loaded(n).map_err(|e| format!("Blatt {n}: {e}"))?;
         }
         Ok(drawing::learn(&base, s))
+    }
+}
+
+impl Document {
+    /// Die neuen Symbole der Zuordnung, einmal geladen (für `check_with` und `apply_fixes_with`).
+    fn std_symbols(&self, std: &Standard) -> HashMap<String, SymbolFile> {
+        let libs = self.book.libraries();
+        std.symbol_map.iter().filter_map(|m| find_symbol(libs, &m.to).map(|s| (m.to.trim().to_string(), s))).collect()
+    }
+
+    fn std_stamp_path(&self) -> Option<std::path::PathBuf> {
+        self.session.as_ref().and_then(kxsdk::project::sidecar::schema_path).map(|p| drawing::project_stamp_path(&p))
     }
 }
 

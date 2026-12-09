@@ -262,7 +262,7 @@ impl Workspace {
                 true
             }
         };
-        let mark = self.step_mark();
+        let mark = self.doc.step_mark();
         self.ai_command = true;
         let r = {
             let _ki = crate::docs::projdata::AiOrigin::enter();
@@ -283,7 +283,7 @@ impl Workspace {
                 if let Some(s) = self.doc.session.as_mut() {
                     p.rollback_fresh(s);
                 }
-                self.touch_all();
+                self.doc.touch_all();
             }
         }
         r
@@ -321,17 +321,17 @@ mod tests {
             w.doc.kp = Some(Default::default());
         }
         let kinds = w.doc.kp.as_ref().unwrap().sheet_kinds.clone();
-        let mark = w.step_mark();
+        let mark = w.doc.step_mark();
         // nur das Schema: geht auf, kein Rückgängig-Schritt bleibt
         w.checkpoint();
         assert!(w.fold_steps_since(mark));
-        assert_eq!(w.step_mark(), mark);
+        assert_eq!(w.doc.step_mark(), mark);
         // mit Projektdaten (Blattart): zurückgenommen
         w.checkpoint();
         w.mark_side();
         w.doc.kp.as_mut().unwrap().sheet_kinds.insert(12, kxsdk::project::sheetkind::SheetKind::Principle);
         assert!(!w.fold_steps_since(mark));
         assert_eq!(w.doc.kp.as_ref().unwrap().sheet_kinds, kinds);
-        assert_eq!(w.step_mark(), mark);
+        assert_eq!(w.doc.step_mark(), mark);
     }
 }

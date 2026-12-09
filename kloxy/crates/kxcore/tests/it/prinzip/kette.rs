@@ -21,7 +21,7 @@ fn rig(tag: &str) -> (Workspace, i64, kxtest::Projekt) {
         let r = s.place_symbol(50, &file, [300.0, 800.0], None).unwrap();
         s.doc(50).unwrap().objs(&r).into_iter().find(|o| o.raw_kind() == "Symb").and_then(|o| o.raw_int("sym")).unwrap()
     };
-    w.touch(50);
+    w.doc.touch(50);
     w.follow_after();
     let r = exec_arg(&mut w, "sel.set", Some(&format!("blatt=50;sym={sensor}")));
     assert!(r.ok, "{}", r.message);
@@ -49,7 +49,7 @@ fn rig_a3(tag: &str) -> (Workspace, i64, kxtest::Projekt) {
         let r = s.place_symbol(50, &file, [300.0, 800.0], None).unwrap();
         s.doc(50).unwrap().objs(&r).into_iter().find(|o| o.raw_kind() == "Symb").and_then(|o| o.raw_int("sym")).unwrap()
     };
-    w.touch(50);
+    w.doc.touch(50);
     w.follow_after();
     let r = exec_arg(&mut w, "sel.set", Some(&format!("blatt=50;sym={sensor}")));
     assert!(r.ok, "{}", r.message);
@@ -75,7 +75,7 @@ fn with_plc_fremd(w: &mut Workspace, tag: &str) -> (Vec<kxewf::session::plcnativ
         doc.objects.retain(|o| o.raw_kind().ends_with("_lck"));
         s.add_page_doc(60, doc, "Feldgeräte Lüftung").unwrap();
     }
-    w.touch(60);
+    w.doc.touch(60);
     w.follow_after();
     let nat = w.doc.session.as_ref().unwrap().native_plc();
     (nat.cards.iter().find(|c| c.typ == "PCD2.W380").expect("W380").channels.clone(), firma)
@@ -183,7 +183,7 @@ fn with_plc(w: &mut Workspace, tag: &str) -> (Vec<kxewf::session::plcnative::Nat
         doc.objects.retain(|o| o.raw_kind().ends_with("_lck"));
         s.add_page_doc(60, doc, "Feldgeräte Lüftung").unwrap();
     }
-    w.touch(60);
+    w.doc.touch(60);
     w.follow_after();
     let nat = w.doc.session.as_ref().unwrap().native_plc();
     (nat.cards.iter().find(|c| c.typ == "PCD2.W380").expect("W380").channels.clone(), firma)

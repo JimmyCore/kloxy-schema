@@ -18,7 +18,7 @@ pub(crate) fn big_test_page(w: &mut crate::workspace::Workspace, page: i64) {
     let s = w.doc.session.as_mut().expect("Projekt offen");
     s.ensure_loaded(page).expect("Blatt");
     s.doc_mut(page).expect("Blatt").set_header("paper", "-10000 -10000 30000 30000");
-    w.touch(page);
+    w.doc.touch(page);
 }
 pub mod linetool;
 pub mod modify;

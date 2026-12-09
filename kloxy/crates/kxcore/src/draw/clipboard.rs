@@ -98,7 +98,7 @@ pub fn cut(w: &mut Workspace) -> CommandOut {
     w.checkpoint();
     w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").delete_objects(page, &sel);
     w.view.clear_selection();
-    w.touch_all();
+    w.doc.touch_all();
     ok(w, format!("{n} Objekte ausgeschnitten."), all_pages(w))
 }
 
@@ -127,7 +127,7 @@ pub fn paste(w: &mut Workspace, arg: Option<&str>, original: bool) -> CommandOut
     };
     w.checkpoint();
     let Some(r) = w.doc.session.as_mut().and_then(|s| s.paste(page, &clip, dx, dy)) else {
-        w.drop_checkpoint();
+        w.doc.drop_checkpoint();
         return no(w, "Einfügen nicht möglich.");
     };
     let s = w.doc.session.as_mut().expect("Schema offen: das Blatt wurde weiter oben gelesen");
@@ -135,7 +135,7 @@ pub fn paste(w: &mut Workspace, arg: Option<&str>, original: bool) -> CommandOut
     let tags = if crate::base::settings::retag() { s.retag_pasted(page, &r) } else { 0 };
     let terms = s.number_pasted_terminals(page, &r);
     w.select_ids(page, r);
-    w.touch_all();
+    w.doc.touch_all();
     let mut m = if original { "An der Originalposition eingefügt".to_string() } else { "Eingefügt".to_string() };
     if tags > 0 {
         m.push_str(&format!(", {tags} Gerät(e) mit neuem Kennzeichen"));

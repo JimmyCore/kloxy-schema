@@ -11,7 +11,7 @@ fn demo() -> (Workspace, PathBuf) {
     let _ = std::fs::remove_dir_all(&dir);
     kxtest::copy_dir(&kxtest::mehrzweckhalle(), &dir.join("Mehrzweckhalle_Nord.ewf"));
     let w = Workspace::open(&dir.join("Mehrzweckhalle_Nord.ewf"));
-    assert!(w.is_open(), "{:?}", w.doc.error);
+    assert!(w.doc.is_open(), "{:?}", w.doc.error);
     (w, dir)
 }
 

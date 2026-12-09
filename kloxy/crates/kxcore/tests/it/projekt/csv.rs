@@ -37,7 +37,7 @@ fn assert_no_formula_cells(text: &str, what: &str) -> usize {
 fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = work_copy(tag);
     let w = Workspace::open(proj.path());
-    assert!(w.is_open(), "{:?}", w.doc.error);
+    assert!(w.doc.is_open(), "{:?}", w.doc.error);
     (w, proj)
 }
 
@@ -139,7 +139,7 @@ fn translation_csv_protects_formula_cells() {
     let (mut w, _p) = open("tr-csv");
     // ein Text mit „=“ am Anfang, wie ein Betriebsmittel-Kennzeichen mit Anlage
     w.doc.session.as_mut().unwrap().add_text(102, [300.0, 300.0], "=L01.KL01", 3.5).expect("Text gesetzt");
-    w.touch(102);
+    w.doc.touch(102);
     let dir = temp("tr-csv-dir");
     // Sprache, die Excel als Formel läse
     let table = dir.join("Texte_zz.txt");

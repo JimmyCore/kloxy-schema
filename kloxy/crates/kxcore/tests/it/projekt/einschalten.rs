@@ -10,7 +10,7 @@ fn work_copy(tag: &str) -> kxtest::Projekt {
 fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = work_copy(tag);
     let w = Workspace::open(proj.path());
-    assert!(w.is_open(), "{:?}", w.doc.error);
+    assert!(w.doc.is_open(), "{:?}", w.doc.error);
     (w, proj)
 }
 
@@ -23,7 +23,7 @@ fn work_copy_a3(tag: &str) -> kxtest::Projekt {
 fn open_a3(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = work_copy_a3(tag);
     let w = Workspace::open(proj.path());
-    assert!(w.is_open(), "{:?}", w.doc.error);
+    assert!(w.doc.is_open(), "{:?}", w.doc.error);
     (w, proj)
 }
 
@@ -53,9 +53,9 @@ fn switching_on_colours_wires_by_potential() {
     // aus: nichts zu färben
     let v = w.sim_view().unwrap();
     assert!(!v.on && v.pages.is_empty());
-    assert!(!w.sim_on());
+    assert!(!w.doc.sim_on());
     w.sim_set(true).unwrap();
-    assert!(w.sim_on());
+    assert!(w.doc.sim_on());
     let v = w.sim_view().unwrap();
     assert!(v.on && v.stable && v.gen == w.doc.gen);
     assert!(v.pages.len() >= ELEKTRO.len(), "{} Blätter", v.pages.len());
@@ -242,11 +242,11 @@ fn area_of_the_selection_lists_the_devices_inside() {
 fn commands_toggle_the_simulation_and_the_view_follows_edits() {
     let (mut w, _p) = open("cmds");
     let r = exec(&mut w, "sim.toggle");
-    assert!(r.ok && w.sim_on(), "{}", r.message);
+    assert!(r.ok && w.doc.sim_on(), "{}", r.message);
     let r = exec_arg(&mut w, "sim.toggle", Some("ein"));
-    assert!(r.ok && w.sim_on(), "ein bleibt ein");
+    assert!(r.ok && w.doc.sim_on(), "ein bleibt ein");
     let r = exec_arg(&mut w, "sim.toggle", Some("aus"));
-    assert!(r.ok && !w.sim_on() && r.message.contains("ausgeschaltet"));
+    assert!(r.ok && !w.doc.sim_on() && r.message.contains("ausgeschaltet"));
     exec(&mut w, "sim.toggle");
     // eine Änderung am Schema (Leitung gelöscht): die Färbung folgt dem neuen Stand
     let v0 = w.sim_view().unwrap();

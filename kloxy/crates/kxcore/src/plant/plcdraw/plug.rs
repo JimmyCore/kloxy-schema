@@ -150,12 +150,12 @@ pub fn unlink_selected(w: &mut Workspace, _arg: Option<&str>) -> CommandOut {
         n += put(w, page, f.get(&k).copied(), "") as usize;
     }
     if n == 0 {
-        w.drop_checkpoint();
+        w.doc.drop_checkpoint();
         return out(w, true, "Die Box hat keinen Kanal.", vec![]);
     }
     if let Some(s) = w.doc.session.as_mut() {
         let _ = s.refresh_contact_mirror();
     }
-    w.touch_all();
+    w.doc.touch_all();
     out(w, true, "Kanal gelöst.", vec![page])
 }

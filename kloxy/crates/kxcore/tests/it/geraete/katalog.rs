@@ -293,7 +293,7 @@ fn exports_a_csv_that_reads_back_without_changes() {
 fn the_command_does_everything_by_text() {
     let proj = work_copy("cmd");
     let mut w = Workspace::open(proj.path());
-    assert!(w.is_open(), "{:?}", w.doc.error);
+    assert!(w.doc.is_open(), "{:?}", w.doc.error);
     let dir = catalog("cmd");
     let files = temp("cmd-files");
     let k = format!("katalog={}", dir.display());

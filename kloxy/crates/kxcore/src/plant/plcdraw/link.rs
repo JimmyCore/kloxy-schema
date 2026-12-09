@@ -71,7 +71,7 @@ pub fn selection(w: &Workspace) -> Option<PlcSelection> {
 /// If the shape of the box does not fit the channel (two pins needed, relay), it is swapped.
 pub fn link(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let args = parse_args(arg);
-    if !w.is_open() {
+    if !w.doc.is_open() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
     if crate::plant::plcnatdraw::selected_box(w).is_some() {
@@ -126,7 +126,7 @@ pub fn link(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
             return out(w, false, format!("Symbol konnte nicht getauscht werden: {}", o.message), vec![]);
         }
         // the swap is a step of its own: fold it into this one (one undo step for linking)
-        w.fold_last_step();
+        w.doc.fold_last_step();
     }
     let Some((page, sym)) = selected_sym(w) else {
         w.rollback();

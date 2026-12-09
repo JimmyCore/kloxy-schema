@@ -133,7 +133,7 @@ pub async fn translate_run(core: State<'_, CoreHandle>, which: String, action: S
                 }
             }
             "fehlend" => {
-                let list = c.translate_missing(&table)?;
+                let list = c.doc.translate_missing(&table)?;
                 if let Some(f) = target.as_ref().filter(|t| !t.trim().is_empty()) {
                     let mut text = String::from("\u{feff}");
                     for r in std::iter::once(vec!["Deutsch".to_string(), info.language.clone()]).chain(list.iter().map(|t| vec![t.clone(), String::new()])) {
@@ -167,7 +167,7 @@ pub async fn translate_run(core: State<'_, CoreHandle>, which: String, action: S
 
 #[tauri::command]
 pub async fn project_settings(core: State<'_, CoreHandle>) -> Result<ProjectSettings, String> {
-    core.call(|c| c.project_settings()).await
+    core.call(|c| c.doc.project_settings()).await
 }
 
 #[tauri::command]
@@ -273,7 +273,7 @@ pub fn list_kinds() -> Vec<ListKindInfo> {
 
 #[tauri::command]
 pub async fn list_overview(core: State<'_, CoreHandle>) -> Result<ListOverview, String> {
-    core.call(|c| c.list_overview()).await
+    core.call(|c| c.doc.list_overview()).await
 }
 
 #[derive(Serialize)]
@@ -296,7 +296,7 @@ pub async fn list_rebuild(core: State<'_, CoreHandle>) -> Result<Out<RebuildOut>
 
 #[tauri::command]
 pub async fn list_templates(core: State<'_, CoreHandle>, family: String) -> Result<Vec<String>, String> {
-    core.call(move |c| c.list_templates(&family).into_iter().map(|p| p.display().to_string()).collect()).await
+    core.call(move |c| c.doc.list_templates(&family).into_iter().map(|p| p.display().to_string()).collect()).await
 }
 
 #[tauri::command]

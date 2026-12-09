@@ -50,7 +50,7 @@ fn id_arg(args: &[(String, String)]) -> Result<u32, String> {
 ///
 /// Every action takes `katalog=<folder>`.
 pub fn reconcile(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
-    if !w.is_open() {
+    if !w.doc.is_open() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
     if w.doc.session.as_ref().map(|s| s.project().is_none()).unwrap_or(true) {

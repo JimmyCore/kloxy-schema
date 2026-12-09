@@ -83,7 +83,7 @@ fn change_patterns(w: &mut Workspace, f: impl FnOnce(&mut Vec<String>) -> Result
 /// short: `-A1`), with `aendern` also `neu=-A2`. The dialog shows `controllers(w)` (devices with channels, use) and
 /// `patterns(w)` (the patterns that apply).
 pub fn io_module(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
-    if !w.is_open() {
+    if !w.doc.is_open() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
     let args = parse_args(arg);
@@ -154,7 +154,7 @@ pub fn io_module(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
 /// the device is on another sheet, nothing is drawn (that needs break points). One undo step. The channels for the
 /// dialog come from `controllers(w)` (`used`, `device`).
 pub fn io_assign(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
-    if !w.is_open() {
+    if !w.doc.is_open() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
     if w.doc.session.as_ref().map(|s| s.project().is_none()).unwrap_or(true) {
@@ -199,11 +199,11 @@ pub fn io_assign(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         }
     }
     if new.is_empty() {
-        w.drop_checkpoint();
+        w.doc.drop_checkpoint();
         return out(w, false, "Es konnte keine Leitung gezogen werden.", vec![]);
     }
     let dots = s.auto_junctions(cpage, &new);
-    w.touch(cpage);
+    w.doc.touch(cpage);
     w.doc.lists.io = None;
     w.doc.lists.problems = None;
     out(w, true, format!("Kanal {chan} von {ctrl} mit {dev} (Anschluss {df}) verbunden{}.", if dots > 0 { format!(", {dots} Verbindungspunkt(e)") } else { String::new() }), vec![cpage])
@@ -238,7 +238,7 @@ fn list_form(w: &Workspace, wanted: Option<&str>) -> Result<PathBuf, String> {
 ///
 /// `arg`: optional `form=<path>` (form `.ewp`/`.ewd`), `erstes=<no>` (first new sheet number, otherwise highest + 1).
 pub fn io_sheets(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
-    if !w.is_open() {
+    if !w.doc.is_open() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
     if w.doc.session.as_ref().map(|s| s.project().is_none()).unwrap_or(true) {
@@ -246,7 +246,7 @@ pub fn io_sheets(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     }
     let args = parse_args(arg);
     let first = match get(&args, &["erstes", "first", "blatt"]).map(str::trim).filter(|s| !s.is_empty()) {
-        None => w.next_page_num(),
+        None => w.doc.next_page_num(),
         Some(s) => match s.parse::<i64>() {
             Ok(n) => n,
             Err(_) => return out(w, false, format!("Blattnummer „{s}“ ist keine Zahl."), vec![]),
@@ -280,7 +280,7 @@ pub fn io_sheets(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let r = w.doc.session.as_mut().expect("schema open: exec_arg checks is_open before every command").write_table_pages(first, &existing, &spec, &form);
     match r {
         Ok(list) => {
-            w.touch_all();
+            w.doc.touch_all();
             w.doc.kp.as_mut().expect("plant model there: ensure_kp above").table_pages.insert("io".into(), list.clone());
             if let Err(e) = save_kp(w) {
                 // the whole step back: sheets AND sheet numbers. Were the new sheets to stay in the schema without their
@@ -305,7 +305,7 @@ pub fn io_sheets(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
 /// the schema. `arg`: target path (`pfad=…` or without a key; a folder takes `<project>_E-A-Liste.csv`); without it the
 /// file is beside the schema.
 pub fn io_excel(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
-    if !w.is_open() {
+    if !w.doc.is_open() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
     let args = parse_args(arg);

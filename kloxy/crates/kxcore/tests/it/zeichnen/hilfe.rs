@@ -29,7 +29,7 @@ pub(super) fn big_page(w: &mut Workspace, page: i64) {
     let s = w.doc.session.as_mut().expect("Projekt offen");
     s.ensure_loaded(page).expect("Blatt");
     s.doc_mut(page).expect("Blatt").set_header("paper", "-10000 -10000 30000 30000");
-    w.touch(page);
+    w.doc.touch(page);
 }
 
 pub(super) fn evp(kind: &str, page: i64, x: f64, y: f64) -> InputEv {
@@ -70,7 +70,7 @@ pub(super) fn all_pins(w: &Workspace) -> Vec<P> {
 pub(super) fn put_line(w: &mut Workspace, a: P, b: P) -> usize {
     let st = kxewf::session::default_line_style();
     w.doc.session.as_mut().unwrap().add_line(PAGE, a, b, &st).expect("Leitung");
-    w.touch(PAGE);
+    w.doc.touch(PAGE);
     count(w) - 1
 }
 

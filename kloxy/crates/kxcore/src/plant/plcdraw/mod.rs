@@ -98,7 +98,7 @@ pub fn card(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     if super::plcnatdraw::is_native(w) {
         return super::plcnatdraw::card_or_cpu(w, arg);
     }
-    if !w.is_open() {
+    if !w.doc.is_open() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
     if let Err(e) = ensure_symbols(w) {
@@ -139,7 +139,7 @@ pub fn card(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
 /// On opening a project (app): bring the library "Firma SPS" up to date. Errors stay silent (the
 /// PLC commands report them then).
 pub fn ensure_symbols_now(w: &mut Workspace) {
-    if w.is_open() {
+    if w.doc.is_open() {
         let _ = ensure_symbols(w);
     }
 }
@@ -176,7 +176,7 @@ fn bind_args(proj: &PlcProject, cat: &Catalog, args: &[(String, String)]) -> Res
 /// `kanal=E3` the channel box. The click places it; [`apply_bind`] fills in tag, terminals, texts and references.
 pub fn place(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let args = parse_args(arg);
-    if !w.is_open() {
+    if !w.doc.is_open() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
     if let Err(e) = ensure_symbols(w) {
@@ -208,7 +208,7 @@ pub fn place(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
 fn put(w: &mut Workspace, page: i64, i: Option<ElementId>, t: &str) -> bool {
     let changed = w.doc.session.as_mut().is_some_and(|s| pf::put(s, page, i, t));
     if changed {
-        w.touch(page);
+        w.doc.touch(page);
     }
     changed
 }

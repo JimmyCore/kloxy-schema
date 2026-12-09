@@ -18,7 +18,7 @@ fn ev(kind: &str, page: i64, x: f64, y: f64) -> InputEv {
 fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = work_copy(tag);
     let w = Workspace::open(proj.path());
-    assert!(w.is_open(), "{:?}", w.doc.error);
+    assert!(w.doc.is_open(), "{:?}", w.doc.error);
     (w, proj)
 }
 
@@ -31,7 +31,7 @@ fn work_copy_a3(tag: &str) -> kxtest::Projekt {
 fn open_a3(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = work_copy_a3(tag);
     let w = Workspace::open(proj.path());
-    assert!(w.is_open(), "{:?}", w.doc.error);
+    assert!(w.doc.is_open(), "{:?}", w.doc.error);
     (w, proj)
 }
 
@@ -51,7 +51,7 @@ fn rev_dir(w: &Workspace) -> PathBuf {
 /// Fügt dem Blatt einen Text hinzu (eine echte Änderung gegenüber dem gesicherten Stand).
 fn edit_page(w: &mut Workspace, page: i64, text: &str) {
     w.doc.session.as_mut().unwrap().add_text(page, [120.0, 60.0], text, 9.0).expect("Text eingefügt");
-    w.touch(page);
+    w.doc.touch(page);
 }
 
 fn field_texts(w: &Workspace, page: i64) -> Vec<String> {
@@ -251,7 +251,7 @@ fn list_kinds_and_overview() {
         assert!(kinds.iter().any(|k| k.id == id), "{id}");
     }
     let (w, _p) = open_a3("lists");
-    let ov = w.list_overview();
+    let ov = w.doc.list_overview();
     let kind_of = |p: i64| ov.sheets.iter().find(|s| s.page == p).map(|s| s.kind.clone());
     assert_eq!(kind_of(2).as_deref(), Some("inhalt"));
     assert_eq!(kind_of(18).as_deref(), Some("schrank"));
@@ -320,7 +320,7 @@ fn table_sheet_is_written_replaced_and_undone() {
     // Sidecar merkt die Blätter, die Übersicht nennt sie als Tabellenblätter
     let kp: kxsdk::project::sidecar::KProject = serde_json::from_str(&std::fs::read_to_string(kxsdk::project::sidecar::sidecar_path(w.doc.path.as_ref().unwrap())).unwrap()).unwrap();
     assert_eq!(kp.table_pages.get("devices"), Some(&o.pages));
-    let ov = w.list_overview();
+    let ov = w.doc.list_overview();
     assert!(ov.sheets.iter().any(|s| s.how == "tabelle" && s.kind == "geraete" && s.page == o.pages[0]));
     // der Inhalt: erste Zeile ist der Kopf, ein Gerät kommt vor
     let texts: Vec<String> = w.doc.session.as_ref().unwrap().doc(o.pages[0]).unwrap().objects.iter().filter(|x| x.raw_kind() == "Text").filter_map(|x| x.text()).collect();
@@ -354,7 +354,7 @@ fn list_sheet_is_added_continues_and_undone() {
     let o = w.list_add_sheet("stueck", None, None, None).unwrap();
     assert_eq!(o.page, 25);
     assert!(o.message.contains("beginnt bei Eintrag 41"), "{}", o.message);
-    let ov = w.list_overview();
+    let ov = w.doc.list_overview();
     let sheet = ov.sheets.iter().find(|s| s.page == 25).unwrap();
     assert_eq!((sheet.kind.as_str(), sheet.lists.len(), sheet.lists[0].first, sheet.lists[0].rows), ("stueck", 1, 41, 40));
     assert_eq!(ov.stats.iter().find(|s| s.kind == "stueck").unwrap().capacity, 80);
@@ -391,7 +391,7 @@ fn list_sheet_is_added_continues_and_undone() {
 fn list_templates_found_for_every_family() {
     let (w, _p) = open_a3("list-tpl2");
     for fam in ["Pge", "Stk", "Kle", "Kab"] {
-        assert!(!w.list_templates(fam).is_empty(), "{fam}");
+        assert!(!w.doc.list_templates(fam).is_empty(), "{fam}");
     }
 }
 

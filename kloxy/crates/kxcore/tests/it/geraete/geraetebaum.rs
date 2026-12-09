@@ -12,7 +12,7 @@ fn work_copy(tag: &str) -> kxtest::Projekt {
 fn device_tree_is_grouped_by_kind_then_tag_and_sorted_naturally() {
     let proj = work_copy("tree");
     let w = Workspace::open(proj.path());
-    let t = w.device_tree();
+    let t = w.doc.device_tree();
     assert!(t.is_project && t.total > 0);
     let titles: Vec<&str> = t.groups.iter().map(|g| g.title).collect();
     assert!(titles.contains(&"Geräte"), "{titles:?}");
@@ -46,11 +46,11 @@ fn device_tree_is_grouped_by_kind_then_tag_and_sorted_naturally() {
 fn a_symbol_of_the_tree_is_found_on_its_sheet_and_nowhere_else() {
     let proj = work_copy("locate");
     let w = Workspace::open(proj.path());
-    let t = w.device_tree();
+    let t = w.doc.device_tree();
     let mut checked = 0;
     for r in t.groups.iter().flat_map(|g| &g.tags).flat_map(|t| &t.rows).filter(|r| r.page.is_some()).take(40) {
         let page = r.page.unwrap();
-        let ids = w.locate_symbol(page, r.sym);
+        let ids = w.doc.locate_symbol(page, r.sym);
         if ids.is_empty() {
             continue; // Symbole ohne Gerät auf dem Blatt (z. B. Verweise) haben keine Gruppe
         }
@@ -62,11 +62,11 @@ fn a_symbol_of_the_tree_is_found_on_its_sheet_and_nowhere_else() {
         assert!(ids.iter().filter_map(|i| doc.obj(*i)).any(|o| o.raw_kind() == "Symb" && o.raw_int("sym").map(kxewf::devices::placement_id) == Some(r.sym)));
         // auf einem anderen Blatt gibt es dieses Symbol nicht
         let other = w.doc.session.as_ref().unwrap().page_list().iter().map(|p| p.0).find(|n| *n != page).unwrap();
-        assert!(w.locate_symbol(other, r.sym).is_empty());
+        assert!(w.doc.locate_symbol(other, r.sym).is_empty());
     }
     assert!(checked >= 5, "nur {checked} Symbole gefunden");
-    assert!(w.locate_symbol(999, kxewf::devices::placement_id(1)).is_empty());
-    assert!(w.locate_symbol(102, kxewf::devices::placement_id(-5)).is_empty());
+    assert!(w.doc.locate_symbol(999, kxewf::devices::placement_id(1)).is_empty());
+    assert!(w.doc.locate_symbol(102, kxewf::devices::placement_id(-5)).is_empty());
 }
 
 #[test]
@@ -125,7 +125,7 @@ fn page_objects_skip_the_form_and_handle_empty_and_unknown_pages() {
     // ohne Schema: nichts
     let empty = Workspace::default();
     assert!(empty.page_objects(1).groups.is_empty());
-    assert!(!empty.device_tree().is_project);
+    assert!(!empty.doc.device_tree().is_project);
 }
 
 #[test]

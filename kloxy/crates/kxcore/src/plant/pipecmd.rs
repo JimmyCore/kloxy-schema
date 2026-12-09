@@ -136,7 +136,7 @@ pub fn pipe_plan(w: &mut Workspace, page: i64, from: P, to: P, medium: Option<&s
 /// `Some(true)` flow arrow from start → end on the longest segment, `Some(false)` the other way;
 /// `label`: short name of the medium beside it. One undo step.
 pub fn apply_pipe(w: &mut Workspace, plan: &PipePlan, arrow: Option<bool>, label: bool, firma: Option<&Path>) -> CommandOut {
-    if !w.is_open() {
+    if !w.doc.is_open() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
     if plan.path.len() < 2 {
@@ -160,7 +160,7 @@ pub fn apply_pipe(w: &mut Workspace, plan: &PipePlan, arrow: Option<bool>, label
         }
     }
     if new.is_empty() {
-        w.drop_checkpoint();
+        w.doc.drop_checkpoint();
         return out(w, false, "Es konnte kein Rohr gezeichnet werden.", vec![]);
     }
     s.auto_junctions(plan.page, &new);
@@ -178,7 +178,7 @@ pub fn apply_pipe(w: &mut Workspace, plan: &PipePlan, arrow: Option<bool>, label
             extra.push("Kürzel");
         }
     }
-    w.touch(plan.page);
+    w.doc.touch(plan.page);
     w.doc.lists.problems = None;
     let what = plan.medium.clone().unwrap_or_else(|| "Leitung".into());
     out(w, true, format!("Rohr {what} gezeichnet ({} Teilstücke){}.", plan.path.len() - 1, if extra.is_empty() { String::new() } else { format!(", {}", extra.join(" und ")) }), vec![plan.page])
@@ -222,7 +222,7 @@ fn arrow_arg(args: &[(String, String)]) -> Result<Option<bool>, String> {
 ///   to every pipe of the tool.
 /// * Without both a message comes instead of a pipe.
 pub fn pipe(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
-    if !w.is_open() {
+    if !w.doc.is_open() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
     let args = parse_args(arg);

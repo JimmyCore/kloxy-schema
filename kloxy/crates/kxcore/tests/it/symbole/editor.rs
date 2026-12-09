@@ -29,7 +29,7 @@ fn library(tag: &str) -> PathBuf {
 fn open(tag: &str, lib: &Path) -> (Workspace, kxtest::Projekt) {
     let proj = work_copy(tag);
     let mut w = Workspace::open(proj.path());
-    assert!(w.is_open(), "{:?}", w.doc.error);
+    assert!(w.doc.is_open(), "{:?}", w.doc.error);
     let mut paths = library_paths();
     paths.push(lib.to_path_buf());
     w.doc.book = SymbolBook::load(&paths);
@@ -550,7 +550,7 @@ fn replace_in_project_switches_every_device_in_one_step() {
     let p = kxtest::Projekt::mehrzweckhalle("se-ersetzen");
     let lib = kxsdk::library::field::create_company_library(&p.dir().join("firma")).unwrap();
     let mut w = Workspace::open(p.path());
-    assert!(w.is_open(), "{:?}", w.doc.error);
+    assert!(w.doc.is_open(), "{:?}", w.doc.error);
     let mut paths = library_paths();
     paths.push(lib.clone());
     w.doc.book = SymbolBook::load(&paths);

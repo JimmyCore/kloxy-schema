@@ -46,7 +46,7 @@ fn core_cost_per_move_with_3000_objects() {
             s.add_wire(page, a, b, &st);
         }
     }
-    w.touch(page);
+    w.doc.touch(page);
     let n = w.doc.session.as_ref().unwrap().doc(page).unwrap().objects.len();
     println!("Objekte: {n0} -> {n}");
     // Symbol-Werkzeug: ein dreipoliges Gerät (Motorschutzschalter) und ein einpoliges (Schliesser), auf einem Blatt mit 3000 Leitungen
@@ -102,7 +102,7 @@ fn core_cost_per_move_with_3000_objects() {
                 let (x, y) = mids[(r.next() * mids.len() as f64) as usize % mids.len()];
                 // nach jedem 20. Stück ändert sich der Stand: die Leitungsgeometrie wird neu gebaut (erste Bewegung danach)
                 if k % 20 == 0 {
-                    w.touch(page);
+                    w.doc.touch(page);
                 }
                 let out = w.input(ev("move", page, x, y));
                 hits += (!out.hover.is_empty()) as usize;

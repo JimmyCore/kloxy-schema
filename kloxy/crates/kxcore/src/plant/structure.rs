@@ -16,6 +16,7 @@ use crate::base::args::{get, parse_args};
 use crate::commands::CommandOut;
 use crate::docs::projdata::{company_dir, ensure_kp, sidecar_save};
 use crate::out::{all_pages, current_page, out};
+use crate::workspace::Document;
 use crate::workspace::{Workspace, WorkspaceInfo};
 use kxplant::structure::{self as st, code, template_target, LevelsInfo, PagePatch, PageProps, PlaceLevel, PlantLevel, PlantNew, StructureInfo};
 use kxsdk::project::sheetkind;
@@ -92,7 +93,7 @@ impl Workspace {
                     }
                 }
                 self.view.clear_selection();
-                self.touch_all();
+                self.doc.touch_all();
                 let list = nums.iter().map(|n| n.to_string()).collect::<Vec<_>>().join(", ");
                 let place = if p.ort.is_empty() { String::new() } else { format!(" +{}", p.ort) };
                 let ch = all_pages(self);
@@ -117,21 +118,16 @@ impl Workspace {
             Ok(tags) => {
                 let after = st::settings_of(self.doc.session.as_ref().expect("guard_project checked the project"), &c.targets);
                 if before == after && tags == 0 {
-                    self.drop_checkpoint();
+                    self.doc.drop_checkpoint();
                     return Ok(self.done_out("Anlage/Ort: alles stand schon so.", vec![], vec![]));
                 }
                 self.view.clear_selection();
-                self.touch_all();
+                self.doc.touch_all();
                 let n = before.iter().zip(&after).filter(|(a, b)| a != b).count();
                 let ch = all_pages(self);
                 Ok(self.done_out(format!("Anlage/Ort geändert: {n} Blätter, {tags} Kennzeichen."), c.targets, ch))
             }
         }
-    }
-
-    /// Plants and places of the schematic with their levels from the plant model.
-    pub fn levels(&self) -> LevelsInfo {
-        st::levels(self.doc.session.as_ref(), &self.doc.kp.clone().unwrap_or_default())
     }
 
     /// Sets the levels: empty values remove the entry. Plant model, no undo step.
@@ -147,15 +143,11 @@ impl Workspace {
         Ok("Ebenen gespeichert: erscheinen in Geräteliste, Bauteilliste und Datenpunktliste.".into())
     }
 
-    pub fn page_props(&self, num: i64) -> Option<PageProps> {
-        st::page_props(self.doc.session.as_ref()?, self.doc.kp.as_ref(), num)
-    }
-
     /// Changes title, `=plant`, `+place` and index of a page (one undo step). If plant or place change, the tags of
     /// the devices on the page follow.
     pub fn page_props_set(&mut self, num: i64, patch: &PagePatch) -> Result<StructOut, String> {
         self.guard_project()?;
-        let cur = self.page_props(num).ok_or_else(|| format!("Blatt {num} gibt es nicht."))?;
+        let cur = self.doc.page_props(num).ok_or_else(|| format!("Blatt {num} gibt es nicht."))?;
         let c = st::plan_props(&cur, patch)?;
         if c.is_empty() {
             return Ok(self.done_out("Blatt unverändert.", vec![num], vec![]));
@@ -167,7 +159,7 @@ impl Workspace {
                 Err(format!("Blatt konnte nicht geändert werden: {e}"))
             }
             Ok(()) => {
-                self.touch_all();
+                self.doc.touch_all();
                 let ch = all_pages(self);
                 Ok(self.done_out(format!("Blatt {num} geändert."), vec![num], ch))
             }
@@ -188,7 +180,7 @@ impl Workspace {
         }
         sheetkind::set_kind(kp, s, num, k);
         sidecar_save(self)?;
-        self.touch(num);
+        self.doc.touch(num);
         Ok(self.done_out(format!("Blatt {num}: Blattart {}.", k.label()), vec![num], vec![num]))
     }
 
@@ -234,6 +226,17 @@ impl Workspace {
         }
         s.save_page_as_template(num, &target).map_err(|e| format!("Vorlage konnte nicht gesichert werden: {e}"))?;
         Ok(target)
+    }
+}
+
+impl Document {
+    /// Plants and places of the schematic with their levels from the plant model.
+    pub fn levels(&self) -> LevelsInfo {
+        st::levels(self.session.as_ref(), &self.kp.clone().unwrap_or_default())
+    }
+
+    pub fn page_props(&self, num: i64) -> Option<PageProps> {
+        st::page_props(self.session.as_ref()?, self.kp.as_ref(), num)
     }
 }
 
@@ -298,7 +301,7 @@ pub fn levels_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     if w.doc.session.is_none() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
-    let info = w.levels();
+    let info = w.doc.levels();
     let a = parse_args(arg);
     if a.is_empty() {
         let p: Vec<String> = info
@@ -360,7 +363,7 @@ pub fn sheet_props_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         idx: get(&a, &["index", "idx"]).map(str::to_string),
     };
     if patch.title.is_none() && patch.anl.is_none() && patch.ort.is_none() && patch.idx.is_none() {
-        return match w.page_props(num) {
+        return match w.doc.page_props(num) {
             Some(p) => out(w, true, format!("Blatt {}: „{}“, ={}, +{}, Index {}, {}", p.num, p.title, p.anl, p.ort, if p.idx.is_empty() { "–" } else { &p.idx }, p.shown), vec![]),
             None => out(w, false, format!("Blatt {num} gibt es nicht."), vec![]),
         };

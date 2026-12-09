@@ -3,7 +3,7 @@
 
 use crate::commands::CommandOut;
 use crate::out::{no, out};
-use crate::workspace::Workspace;
+use crate::workspace::{Document, Workspace};
 use kxewf::session::{default_line_style, Transform};
 use kxsdk::geom::same;
 use kxsdk::wiring::autolayout::{connect_path, connect_units, plan_arrange_devices, plan_connections, ConnectIssue};
@@ -17,10 +17,21 @@ fn ok(w: &Workspace, message: impl Into<String>, page: i64) -> CommandOut {
 }
 
 impl Workspace {
+    fn grid_size(&self, page: i64) -> f64 {
+        let g = self.doc.session.as_ref().and_then(|s| s.doc(page)).map(|d| d.header().grid).unwrap_or(0.0);
+        if g > 0.0 {
+            g
+        } else {
+            10.0
+        }
+    }
+}
+
+impl Document {
     /// Anschlusspunkte des Blatts mit der Angabe, ob schon etwas daran hängt.
     pub fn pin_marks(&self, page: i64) -> Vec<(P, bool)> {
         let mut v = Vec::new();
-        let Some(s) = self.doc.session.as_ref() else { return v };
+        let Some(s) = self.session.as_ref() else { return v };
         if let Some(doc) = s.doc(page) {
             let g = kxewf::session::nets::page_graph(doc);
             for net in &g.nets {
@@ -42,15 +53,6 @@ impl Workspace {
         }
         v
     }
-
-    fn grid_size(&self, page: i64) -> f64 {
-        let g = self.doc.session.as_ref().and_then(|s| s.doc(page)).map(|d| d.header().grid).unwrap_or(0.0);
-        if g > 0.0 {
-            g
-        } else {
-            10.0
-        }
-    }
 }
 
 /// Drehen (90° links, 90° rechts, 180°) und Spiegeln (waagrecht, senkrecht) der Auswahl.
@@ -68,10 +70,10 @@ pub fn transform(w: &mut Workspace, op: Transform, what: &str) -> CommandOut {
     let n = s.rotate_symbols(page, &sel, op);
     let m = s.transform_graphics(page, &rest, op);
     if n + m == 0 {
-        w.drop_checkpoint();
+        w.doc.drop_checkpoint();
         return no(w, "Die Auswahl lässt sich nicht so ändern.");
     }
-    w.touch(page);
+    w.doc.touch(page);
     ok(w, format!("{what}: {} Objekte.", n + m), page)
 }
 
@@ -85,14 +87,14 @@ pub fn order(w: &mut Workspace, front: bool) -> CommandOut {
     w.checkpoint();
     // die Kennungen bleiben, nur die Plätze in der Zeichenreihenfolge ändern: die Auswahl gilt weiter
     w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").reorder(page, &sel, front);
-    w.touch(page);
+    w.doc.touch(page);
     ok(w, if front { "Nach vorne gebracht." } else { "Nach hinten gestellt." }, page)
 }
 
 /// Verbinden: die gewählten Dinge mit der kürzesten Leitung im aktuellen Linienmodus.
 pub fn connect(w: &mut Workspace) -> CommandOut {
     let page = w.view.sel_page();
-    let marks = w.pin_marks(page);
+    let marks = w.doc.pin_marks(page);
     let sel: BTreeSet<kxmodel::ElementId> = w.sel_ids().into_iter().collect();
     let connected = |p: P| marks.iter().any(|(pt, c)| same(*pt, p) && *c);
     let units = w.doc.session.as_ref().map(|s| connect_units(s, page, &sel, &connected)).unwrap_or_default();
@@ -141,7 +143,7 @@ pub fn connect(w: &mut Workspace) -> CommandOut {
     }
     s.auto_junctions(page, &new);
     w.select_ids(page, new);
-    w.touch(page);
+    w.doc.touch(page);
     let n = paths.len();
     let m = if n == 1 { "Verbunden.".to_string() } else { format!("{n} Verbindungen gezogen.") };
     ok(w, m, page)
@@ -150,7 +152,7 @@ pub fn connect(w: &mut Workspace) -> CommandOut {
 /// Leitungen ordnen: die gewählten Leitungen, sonst alle Leitungen des Blatts.
 pub fn tidy_wires(w: &mut Workspace) -> CommandOut {
     let page = w.view.sel_page();
-    let locked = w.locked_set(page);
+    let locked = w.doc.locked_set(page);
     let mut lines: Vec<kxmodel::ElementId> = {
         let m = w.doc.session.as_ref().and_then(|s| s.model(page));
         m.map(|m| w.sel_ids().into_iter().filter(|i| m.is_line(*i)).collect()).unwrap_or_default()
@@ -171,11 +173,11 @@ pub fn tidy_wires(w: &mut Workspace) -> CommandOut {
     w.checkpoint();
     let r = w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").tidy_wires(page, scope, tol);
     if r.total() == 0 {
-        w.drop_checkpoint();
+        w.doc.drop_checkpoint();
         return no(w, "Leitungen ordnen: alles schon sauber.");
     }
     w.view.clear_selection();
-    w.touch(page);
+    w.doc.touch(page);
     let mut parts = Vec::new();
     if r.straightened > 0 {
         parts.push(format!("{} gerade gerichtet", r.straightened));
@@ -201,7 +203,7 @@ pub fn arrange_devices(w: &mut Workspace) -> CommandOut {
     };
     let (mut moves, from_sel) = (plan.moves, plan.from_selection);
     // gesperrte Geräte bleiben, wo sie sind
-    let locked = w.locked_set(page);
+    let locked = w.doc.locked_set(page);
     moves.retain(|m| !locked.contains(&m.0));
     if moves.is_empty() {
         return no(w, "Geräte ordnen: liegt schon sauber.");
@@ -215,6 +217,6 @@ pub fn arrange_devices(w: &mut Workspace) -> CommandOut {
         s.move_with_wires(page, &ids, *d, &crate::draw::tools::follow_route, true);
     }
     w.view.clear_selection();
-    w.touch(page);
+    w.doc.touch(page);
     ok(w, format!("Geräte geordnet: {n} verschoben{}.", if from_sel { " (Auswahl)" } else { "" }), page)
 }

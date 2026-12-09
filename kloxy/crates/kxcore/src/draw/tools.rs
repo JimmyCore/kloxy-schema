@@ -468,7 +468,7 @@ impl Workspace {
     /// the answer. Moves create no step, there the check only costs the pointer to the pages.
     fn input_ruled(&mut self, ev: InputEv) -> InputOut {
         let (page, tol) = (ev.page, ev.tol);
-        let guard = self.rule_guard();
+        let guard = self.doc.rule_guard();
         let mut out = self.input_core(ev);
         if let Some(msg) = self.enforce(guard) {
             out.message = msg;

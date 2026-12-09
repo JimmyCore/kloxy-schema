@@ -60,12 +60,12 @@ impl Workspace {
             new.extend(r);
         }
         if new.is_empty() {
-            self.drop_checkpoint();
+            self.doc.drop_checkpoint();
             self.set_message("Reihe: Einfügen nicht möglich.");
             return;
         }
         self.select_ids(page, new);
-        self.touch(page);
+        self.doc.touch(page);
         out.committed = Some(self.doc.gen);
         let mut m = format!("Reihe: {n} Kopie(n) eingefügt");
         if tags > 0 {

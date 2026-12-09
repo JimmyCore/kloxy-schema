@@ -79,7 +79,7 @@ fn station_arg(d: Option<&Derived>, args: &[(String, String)]) -> Result<u32, St
 /// undo step.
 pub fn card_sheet(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let args = parse_args(arg);
-    if !w.is_open() {
+    if !w.doc.is_open() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
     if let Err(e) = crate::plant::plcdraw::ensure_symbols(w) {
@@ -108,7 +108,7 @@ pub fn card_sheet(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     }
     let dir = crate::base::settings::company_dir();
     let Some(card_id) = ps::native_id(&dir, &m.typ) else { return out(w, false, format!("Für {} gibt es kein Kartensymbol.", m.typ), vec![]) };
-    let num = get(&args, &["blatt", "nummer"]).and_then(|v| v.trim().parse::<i64>().ok()).unwrap_or_else(|| w.next_page_num());
+    let num = get(&args, &["blatt", "nummer"]).and_then(|v| v.trim().parse::<i64>().ok()).unwrap_or_else(|| w.doc.next_page_num());
     let title = get(&args, &["titel"]).map(str::to_string).unwrap_or_else(|| format!("SPS AS{station} Steckplatz {slot} {}", m.typ));
     let form = match get(&args, &["formular", "vorlage"]).map(str::to_string).filter(|f| !f.is_empty()).or_else(|| w.forms().first().map(|f| f.path.clone())) {
         Some(f) => f,
@@ -152,7 +152,7 @@ pub fn card_sheet(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     }
     supply(w, num, card, &m, h.frame);
     sync_slot_refs(w);
-    w.touch_all();
+    w.doc.touch_all();
     w.view.set_page(num);
     let shown = if tag.is_empty() { m.typ.clone() } else { format!("-{} {}", tag.trim_start_matches(['-', '=', '+']), m.typ) };
     let mut o = out(w, true, format!("Blatt {num}: Karte {shown} in AS{station} Steckplatz {slot}, {rows} Kanalzeilen."), vec![num]);
@@ -294,7 +294,7 @@ pub fn link(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
             w.rollback();
             return out(w, false, format!("Box konnte nicht getauscht werden: {}", o.message), vec![]);
         }
-        w.fold_last_step();
+        w.doc.fold_last_step();
         match selected_box(w) {
             Some((_, s)) => bx = s,
             None => {
@@ -313,7 +313,7 @@ pub fn link(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         w.rollback();
         return out(w, false, e, vec![]);
     }
-    w.touch_all();
+    w.doc.touch_all();
     w.follow_reset();
     let tag = d.proj.station(station).and_then(|st| st.modules.iter().find(|m| m.slot == slot)).map(|m| m.tag.clone()).unwrap_or_default();
     out(w, true, format!("Box verknüpft: {tag} {channel}."), vec![])
@@ -326,10 +326,10 @@ pub fn unlink(w: &mut Workspace) -> CommandOut {
     w.mark_side();
     let n = w.doc.session.as_mut().map(|s| s.plc_unlink(sym)).unwrap_or(0);
     if n == 0 {
-        w.drop_checkpoint();
+        w.doc.drop_checkpoint();
         return out(w, false, "Nicht verknüpft.", vec![]);
     }
-    w.touch_all();
+    w.doc.touch_all();
     w.follow_reset();
     out(w, true, "Kanal gelöst.", vec![])
 }
@@ -363,7 +363,7 @@ pub fn sync_slot_refs(w: &mut Workspace) -> usize {
 
 /// Supply of the card below it (`kxplant::plc::ewf::card_supply`). Returns the number of wires.
 fn supply(w: &mut Workspace, page: i64, card: kxmodel::PlacementId, m: &ModuleType, frame: [f64; 4]) -> usize {
-    let breaks = w.break_symbols();
+    let breaks = w.doc.break_symbols();
     let Some(s) = w.doc.session.as_mut() else { return 0 };
     ew::card_supply(s, page, card, m, frame, breaks.as_ref().map(|(a, b)| (&**a, &**b)))
 }
