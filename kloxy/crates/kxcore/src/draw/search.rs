@@ -1,30 +1,30 @@
-//! Suchen und Ersetzen über alle Blätter (aus `msedit::sheet::ops`, ohne Oberfläche) und „Text der Auswahl ändern“ (F2).
+//! Find and replace over all pages and "change the text of the selection" (F2).
 //!
-//! `Workspace::search` liefert die Trefferliste (Blatt, Objekt, Text, Zeichenposition, Blattpunkt); die Befehle
-//! `edit.find` (Treffer wählen und anspringen) und `edit.replace` (einen Treffer oder alle ersetzen) nehmen ihre Angaben
-//! zeilenweise als `schlüssel=wert` (der Suchtext darf `;` enthalten):
+//! `Workspace::search` gives the hit list (page, object, text, character position, page point); the commands
+//! `edit.find` (select a hit and jump to it) and `edit.replace` (replace one hit or all) take their arguments
+//! line by line as `key=value` (the search text may contain `;`):
 //!
-//! * `suche`, `ersatz`, `gross=ja` (Gross/Klein beachten), `ganz=ja` (nur ganzer Text)
-//! * `seite` und `objekt`: genau dieser Treffer; sonst `nr` (ab 0) in der Trefferliste, bei `edit.replace` ohne beides `alle`
+//! * `suche`, `ersatz`, `gross=ja` (match case), `ganz=ja` (whole text only)
+//! * `seite` and `objekt`: exactly this hit; else `nr` (from 0) in the hit list, for `edit.replace` without both `alle`
 //!
-//! Ersetzt wird nicht in Formularfeldern (Schriftfeld: kommt aus den Projektdaten), nicht in gesperrten Objekten.
-//! Ein Ersetzen ist ein Rückgängig-Schritt; ohne Wirkung wird er zurückgenommen.
+//! Nothing is replaced in form fields (title block: comes from the project data) or in locked objects.
+//! A replace is one undo step; without effect it is taken back.
 
 use crate::commands::CommandOut;
 use crate::out::out;
 use crate::workspace::Workspace;
 use serde::{Deserialize, Serialize};
 
-/// Obergrenze der Trefferliste (die Oberfläche zeigt sie in einer festen Liste).
+/// Upper limit of the hit list (the UI shows it in a fixed list).
 pub const MAX_HITS: usize = 1000;
 
 #[derive(Deserialize, Serialize, Default, Clone, Debug)]
 pub struct SearchQuery {
     pub text: String,
-    /// Gross und Klein unterscheiden
+    /// match case
     #[serde(default)]
     pub case: bool,
-    /// nur ganzer Text (ohne Leerraum am Rand)
+    /// whole text only (without white space at the ends)
     #[serde(default)]
     pub whole: bool,
 }
@@ -34,14 +34,14 @@ pub struct SearchHit {
     pub page: i64,
     pub obj: kxmodel::ElementId,
     pub kind: String,
-    /// ganzer Text des Objekts
+    /// whole text of the object
     pub text: String,
-    /// Zeichenposition des ersten Treffers im Text
+    /// character position of the first hit in the text
     pub start: usize,
     pub len: usize,
-    /// Mitte des Objekts auf dem Blatt
+    /// middle of the object on the page
     pub at: Option<[f64; 2]>,
-    /// lässt sich ersetzen (kein Formularfeld, nicht gesperrt)
+    /// can be replaced (no form field, not locked)
     pub replaceable: bool,
 }
 
@@ -51,10 +51,10 @@ pub struct SearchResult {
     pub truncated: bool,
 }
 
-/// Was F2 ändert: ein freier Text oder das Kennzeichen eines Geräts.
+/// What F2 changes: a free text or the tag of a device.
 #[derive(Serialize, Clone, Debug)]
 pub struct RenameTarget {
-    /// "text" oder "tag"
+    /// "text" or "tag"
     pub kind: &'static str,
     pub idx: kxmodel::ElementId,
     pub text: String,
@@ -68,7 +68,7 @@ fn fold(c: char, case: bool) -> char {
     }
 }
 
-/// Zeichenposition des ersten Treffers ab `from`.
+/// Character position of the first hit from `from`.
 fn find_chars(text: &[char], pat: &[char], case: bool, from: usize) -> Option<usize> {
     if pat.is_empty() || text.len() < pat.len() {
         return None;
@@ -76,7 +76,7 @@ fn find_chars(text: &[char], pat: &[char], case: bool, from: usize) -> Option<us
     (from..=text.len() - pat.len()).find(|&i| pat.iter().enumerate().all(|(k, p)| fold(text[i + k], case) == fold(*p, case)))
 }
 
-/// Erster Treffer in `text`: Zeichenposition und Länge.
+/// First hit in `text`: character position and length.
 fn locate(text: &str, q: &SearchQuery) -> Option<(usize, usize)> {
     let pat: Vec<char> = q.text.chars().collect();
     if q.whole {
@@ -89,7 +89,7 @@ fn locate(text: &str, q: &SearchQuery) -> Option<(usize, usize)> {
     find_chars(&tc, &pat, q.case, 0).map(|i| (i, pat.len()))
 }
 
-/// Alle Treffer in `text` durch `repl` ersetzt; `None` = nichts gefunden.
+/// All hits in `text` replaced by `repl`; `None` = nothing found.
 fn replaced(text: &str, q: &SearchQuery, repl: &str) -> Option<String> {
     let pat: Vec<char> = q.text.chars().collect();
     if q.whole {
@@ -111,7 +111,7 @@ fn replaced(text: &str, q: &SearchQuery, repl: &str) -> Option<String> {
     Some(out)
 }
 
-/// Treffer auf einem Blatt vor der Auswertung: Objekt, Art, Text, Beginn und Länge des Treffers, Mitte des Objekts.
+/// Hit on a page before evaluation: object, kind, text, start and length of the hit, middle of the object.
 type FoundText = (kxmodel::ElementId, String, String, usize, usize, Option<[f64; 2]>);
 
 impl Workspace {
@@ -119,7 +119,7 @@ impl Workspace {
         !kind.starts_with("Feld") && !self.locked_set(page).contains(&obj) && !self.session.as_ref().and_then(|s| s.doc(page)).and_then(|d| d.obj(obj)).map(|o| o.is_locked()).unwrap_or(true)
     }
 
-    /// Trefferliste über alle Blätter (Reihenfolge: Blatt, Objekt).
+    /// Hit list over all pages (order: page, object).
     pub fn search(&mut self, q: &SearchQuery) -> SearchResult {
         let mut res = SearchResult::default();
         if q.text.is_empty() || self.session.is_none() {
@@ -159,11 +159,11 @@ impl Workspace {
         res
     }
 
-    /// Objekt `obj` von `page` wählen und die Ansicht dorthin bitten.
+    /// Selects object `obj` of `page` and asks the view to go there.
     fn show_hit(&mut self, page: i64, obj: kxmodel::ElementId, message: String) {
         let b = self.session.as_ref().and_then(|s| s.doc(page)).and_then(|d| d.obj(obj)).and_then(|o| o.bbox());
         self.select_ids(page, vec![obj]);
-        self.goto = Some(crate::draw::xlink::Goto {
+        self.jumps.goto = Some(crate::draw::xlink::Goto {
             page,
             selection: vec![obj],
             focus: b.map(|b| [(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0]),
@@ -174,7 +174,7 @@ impl Workspace {
         });
     }
 
-    /// Was F2 ändert: das Kennzeichen des ersten gewählten Geräts, sonst der erste gewählte freie Text.
+    /// What F2 changes: the tag of the first selected device, else the first selected free text.
     pub fn rename_target(&self) -> Option<RenameTarget> {
         let m = self.session.as_ref()?.model(self.sel_page)?;
         let mut text = None;
@@ -190,7 +190,7 @@ impl Workspace {
                 _ => {}
             }
         }
-        // ein Gerät ohne gewähltes Kennzeichenfeld: das Feld seiner Gruppe
+        // a device without a selected tag field: the field of its group
         if text.is_none() {
             for i in self.sel_ids() {
                 if let Some(t) = m.device_of(i).and_then(|d| d.text(&kxmodel::Field::Tag)) {
@@ -202,7 +202,7 @@ impl Workspace {
     }
 }
 
-/// Angaben eines Befehls: zeilenweise `schlüssel=wert`.
+/// Arguments of a command: line by line `key=value`.
 #[derive(Default)]
 struct Args {
     query: SearchQuery,
@@ -230,13 +230,13 @@ fn parse(arg: Option<&str>) -> Result<Args, String> {
     Ok(a)
 }
 
-/// `edit.find`: einen Treffer wählen und anspringen.
+/// `edit.find`: selects a hit and jumps to it.
 pub fn find(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let a = match parse(arg) {
         Ok(a) => a,
         Err(e) => return out(w, false, e, vec![]),
     };
-    // genau dieser Treffer
+    // exactly this hit
     if let (Some(p), Some(o)) = (a.page, a.obj) {
         let exists = w.session.as_ref().and_then(|s| s.doc(p)).and_then(|d| d.obj(o)).map(|o| o.text().is_some()).unwrap_or(false);
         if !exists {
@@ -259,7 +259,7 @@ pub fn find(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     out(w, true, m, vec![])
 }
 
-/// `edit.replace`: einen Treffer (`seite` und `objekt`) oder alle ersetzen.
+/// `edit.replace`: replaces one hit (`seite` and `objekt`) or all.
 pub fn replace(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let a = match parse(arg) {
         Ok(a) => a,
@@ -271,7 +271,7 @@ pub fn replace(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     if a.query.text == a.repl {
         return out(w, false, "Suchtext und Ersatz sind gleich.", vec![]);
     }
-    // Kandidaten: ein Objekt oder alle Treffer
+    // candidates: one object or all hits
     let targets: Vec<(i64, kxmodel::ElementId)> = match (a.page, a.obj) {
         (Some(p), Some(o)) => vec![(p, o)],
         _ => w.search(&a.query).hits.into_iter().filter(|h| h.replaceable).map(|h| (h.page, h.obj)).collect(),
@@ -285,7 +285,7 @@ pub fn replace(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     for (p, o) in targets {
         let Some(obj) = w.session.as_ref().and_then(|s| s.doc(p)).and_then(|d| d.obj(o)) else { continue };
         let kind = w.session.as_ref().and_then(|s| s.model(p)).map(|m| kxewf::model::kind_name(&m, o)).unwrap_or_default();
-        // der Text kann sich durch ein früheres Ersetzen schon geändert haben (Kennzeichen erscheinen mehrfach)
+        // an earlier replace may have changed the text already (tags appear several times)
         let Some(cur) = obj.text() else { continue };
         if !w.text_replaceable(p, o, &kind) {
             continue;

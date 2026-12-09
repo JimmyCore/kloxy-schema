@@ -1,10 +1,10 @@
-//! Zwischenablage des Kerns: Kopieren, Ausschneiden, Einfügen (an der Zeigerstelle oder an der Originalposition).
-//! Die Logik liegt in `kxewf::session::{copy, paste, Clipboard}`; hier stehen Auswahl, Rückgängig und die
-//! Nachbehandlung der eingefügten Geräte (frische Kennzeichen, weitergezählte Klemmennummern) wie beim Makro.
+//! The core's clipboard: copy, cut, paste (at the pointer or at the original position).
+//! The logic is in `kxewf::session::{copy, paste, Clipboard}`; here are selection, undo and the
+//! follow-up of the pasted devices (fresh tags, terminal numbers counted on) as for macros.
 //!
-//! Befehle: `edit.copy`, `edit.cut`, `edit.paste` (Argument `seite=12;x=100;y=200`: linke untere Ecke an den Zeiger,
-//! sonst um zwei Rasterschritte versetzt), `edit.paste.orig` (gleiche Koordinaten auf dem gezeigten Blatt).
-//! Jede Änderung ist ein Rückgängig-Schritt, bei offenem KI-Vorschlag ist sie gesperrt (`BLOCKED`).
+//! Commands: `edit.copy`, `edit.cut`, `edit.paste` (argument `seite=12;x=100;y=200`: lower left corner at the pointer,
+//! else offset by two grid steps), `edit.paste.orig` (same coordinates on the page shown).
+//! Every change is one undo step; while an AI proposal is open it is blocked (`BLOCKED`).
 
 use crate::base::geometry::snap_grid;
 use crate::commands::CommandOut;
@@ -12,12 +12,12 @@ use crate::out::{no, ok};
 use crate::workspace::Workspace;
 use kxewf::session::Clipboard;
 
-/// Was der Kern in der Zwischenablage hält.
+/// What the core holds in the clipboard.
 pub struct ClipState {
     pub clip: Clipboard,
-    /// Blatt, von dem kopiert wurde
+    /// page it was copied from
     pub from: i64,
-    /// durch Ausschneiden entstanden
+    /// made by cutting
     pub cut: bool,
 }
 
@@ -25,7 +25,7 @@ fn all_pages(w: &Workspace) -> Vec<i64> {
     w.session.as_ref().map(|s| s.pages.keys().copied().collect()).unwrap_or_default()
 }
 
-/// Argument `schlüssel=wert;…` als Zahlen lesen (nur `seite`, `x`, `y`).
+/// Reads the argument `key=value;…` as numbers (only `seite`, `x`, `y`).
 struct At {
     page: Option<i64>,
     x: Option<f64>,
@@ -57,12 +57,12 @@ fn parse_at(arg: Option<&str>) -> Result<At, String> {
 }
 
 impl Workspace {
-    /// Hält die Zwischenablage etwas?
+    /// Does the clipboard hold something?
     pub fn clip_info(&self) -> Option<usize> {
         self.clip.as_ref().map(|c| c.clip.objs.len())
     }
 
-    /// Auswahl in die Zwischenablage; Geräte kommen vollständig mit. `Err` = Meldung.
+    /// Selection into the clipboard; devices come along complete. `Err` = message.
     fn take_copy(&mut self, cut: bool) -> Result<usize, String> {
         if self.selection.is_empty() {
             return Err("Nichts gewählt.".into());
@@ -79,7 +79,7 @@ impl Workspace {
     }
 }
 
-/// `edit.copy`: Auswahl in die Zwischenablage (das Blatt bleibt unverändert).
+/// `edit.copy`: selection into the clipboard (the page stays unchanged).
 pub fn copy(w: &mut Workspace) -> CommandOut {
     match w.take_copy(false) {
         Ok(n) => ok(w, format!("{n} Objekte kopiert."), vec![]),
@@ -87,7 +87,7 @@ pub fn copy(w: &mut Workspace) -> CommandOut {
     }
 }
 
-/// `edit.cut`: kopieren und die Auswahl löschen (ein Rückgängig-Schritt).
+/// `edit.cut`: copy and delete the selection (one undo step).
 pub fn cut(w: &mut Workspace) -> CommandOut {
     let page = w.sel_page;
     let n = match w.take_copy(true) {
@@ -102,8 +102,8 @@ pub fn cut(w: &mut Workspace) -> CommandOut {
     ok(w, format!("{n} Objekte ausgeschnitten."), all_pages(w))
 }
 
-/// `edit.paste` und `edit.paste.orig`. `original`: gleiche Koordinaten, sonst an die Zeigerstelle (Argument) oder
-/// um zwei Rasterschritte versetzt. Neue Geräte bekommen frische Kennzeichen, Klemmen die nächsten Nummern.
+/// `edit.paste` and `edit.paste.orig`. `original`: same coordinates, else at the pointer (argument) or
+/// offset by two grid steps. New devices get fresh tags, terminals the next numbers.
 pub fn paste(w: &mut Workspace, arg: Option<&str>, original: bool) -> CommandOut {
     let Some(state) = w.clip.as_ref() else { return no(w, "Die Zwischenablage ist leer (erst Strg+C oder Strg+X).") };
     let clip = state.clip.clone();
@@ -131,7 +131,7 @@ pub fn paste(w: &mut Workspace, arg: Option<&str>, original: bool) -> CommandOut
         return no(w, "Einfügen nicht möglich.");
     };
     let s = w.session.as_mut().expect("Schema offen: das Blatt wurde weiter oben gelesen");
-    // „Neue Kennzeichen beim Einfügen“ (Einstellung): aus = die Kopie behält das Kennzeichen des Originals
+    // "Neue Kennzeichen beim Einfügen" (setting): off = the copy keeps the tag of the original
     let tags = if crate::base::settings::retag() { s.retag_pasted(page, &r) } else { 0 };
     let terms = s.number_pasted_terminals(page, &r);
     w.select_ids(page, r);
@@ -145,6 +145,6 @@ pub fn paste(w: &mut Workspace, arg: Option<&str>, original: bool) -> CommandOut
     }
     m.push('.');
     let pages = all_pages(w);
-    w.goto = Some(crate::draw::xlink::Goto { page, selection: w.sel_ids(), message: m.clone(), ..Default::default() });
+    w.jumps.goto = Some(crate::draw::xlink::Goto { page, selection: w.sel_ids(), message: m.clone(), ..Default::default() });
     ok(w, m, pages)
 }

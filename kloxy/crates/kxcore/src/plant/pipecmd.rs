@@ -1,5 +1,5 @@
-//! Rohr im Prinzipschema: Medien, Anschlusspunkte, Rohrplan, `pr.pipe` und das Rohr-Werkzeug. Gehört zu
-//! `principle.rs` (Aggregat, Katalog, Datenpunkte); alle öffentlichen Namen gibt `principle` weiter aus.
+//! Pipes in the principle schematic: media, connection points, pipe plan, `pr.pipe` and the pipe tool. Belongs to
+//! `principle.rs` (unit, catalog, data points); `principle` passes on all public names.
 
 use crate::base::args::{get, parse_args};
 use crate::commands::CommandOut;
@@ -12,12 +12,12 @@ use kxsdk::wiring::linemode::LineMode;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 
-// ------------------------------------------------------------------ Rohr
+// ------------------------------------------------------------------ Pipe
 
-/// Ein Medium für die Auswahl des Rohrs (Medientabelle der Firma, sonst die eingebaute Liste).
+/// A medium to choose for the pipe (media table of the company, else the built-in list).
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct MediumInfo {
-    /// 1-based, 0 ist die gewöhnliche Leitung
+    /// 1-based, 0 is the plain line
     pub index: usize,
     pub name: String,
     pub short: String,
@@ -28,7 +28,7 @@ pub struct MediumInfo {
     pub dash: String,
 }
 
-/// Die Medien für die Auswahl am Rohr-Werkzeug. `firma`: Firmenordner mit `Medien.json` (`None` = Standardordner).
+/// The media to choose at the pipe tool. `firma`: company folder with `Medien.json` (`None` = default folder).
 pub fn media(firma: Option<&Path>) -> Vec<MediumInfo> {
     let dir = firma.map(Path::to_path_buf).unwrap_or_else(crate::base::settings::media_dir);
     MediaTable::load(&dir)
@@ -64,39 +64,39 @@ pub(crate) fn pick_medium(table: &MediaTable, key: &str) -> Result<Option<Medium
     }
 }
 
-/// Ein Rohranschluss auf dem Blatt (`sPnt` eines Prinzip-Symbols): Punkt und Symbolnummer.
+/// A pipe connection on the page (`sPnt` of a principle symbol): point and symbol number.
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct PipePort {
     pub pt: P,
-    /// Darstellung, zu der der Anschluss gehört (keine: nicht gefunden)
+    /// representation the connection belongs to (none: not found)
     pub sym: Option<kxmodel::PlacementId>,
 }
 
-/// Rohranschlüsse der Prinzip-Symbole auf einem Blatt (das Rohr rastet hier ein).
+/// Pipe connections of the principle symbols on a page (the pipe snaps to them).
 pub fn pipe_ports(w: &Workspace, page: i64) -> Vec<PipePort> {
     w.session.as_ref().map(|s| s.port_points(page).into_iter().map(|(pt, sym)| PipePort { pt, sym }).collect()).unwrap_or_default()
 }
 
-/// Rahmen `[x0 y0 x1 y1]` des Symbols `sym` auf dem Blatt.
+/// Frame `[x0 y0 x1 y1]` of symbol `sym` on the page.
 fn sym_frame(s: &Session, page: i64, sym: kxmodel::PlacementId) -> Option<[f64; 4]> {
     s.model(page)?.placement(sym)?.frame
 }
 
-/// Der Weg eines Rohrs, bevor es gezeichnet wird.
+/// The route of a pipe before it is drawn.
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct PipePlan {
     pub page: i64,
-    /// Name des Mediums (`None` = gewöhnliche Leitung)
+    /// name of the medium (`None` = plain line)
     pub medium: Option<String>,
-    /// Knickpunkte von Anfang bis Ende (aufs Raster gelegt, an Anschlüssen eingerastet)
+    /// corner points from start to end (on the grid, snapped to connections)
     pub path: Vec<P>,
     pub from_port: bool,
     pub to_port: bool,
 }
 
-/// Plant ein Rohr zwischen zwei Punkten (Zeiger-Eingabe des Rohr-Werkzeugs, oder `von`/`nach` des Befehls): Enden nahe an
-/// einem Rohranschluss (2 pt) rasten ein; zwischen zwei Anschlüssen verlässt und erreicht das Rohr die Symbole gerade
-/// (`pipearrow::route_ports`), sonst gilt der Linienmodus des Kerns. Ändert nichts.
+/// Plans a pipe between two points (pointer input of the pipe tool, or `von`/`nach` of the command): ends close to
+/// a pipe connection (2 pt) snap to it; between two connections the pipe leaves and reaches the symbols straight
+/// (`pipearrow::route_ports`), else the line mode of the core applies. Changes nothing.
 pub fn pipe_plan(w: &mut Workspace, page: i64, from: P, to: P, medium: Option<&str>, firma: Option<&Path>) -> Result<PipePlan, String> {
     let s = w.session.as_ref().ok_or("Kein Schema geöffnet.")?;
     if s.doc(page).is_none() {
@@ -130,9 +130,9 @@ pub fn pipe_plan(w: &mut Workspace, page: i64, from: P, to: P, medium: Option<&s
     Ok(PipePlan { page, medium: m.map(|m| m.name.to_string()), path, from_port: sa.is_some(), to_port: sc.is_some() })
 }
 
-/// Zeichnet ein geplantes Rohr: je Teilstück eine Linie im Stil des Mediums, Verbindungspunkte an Abzweigen. `arrow`:
-/// `Some(true)` Fliesspfeil in Richtung Anfang → Ende auf dem längsten Stück, `Some(false)` in die Gegenrichtung;
-/// `label`: Kürzel des Mediums daneben. Ein Rückgängig-Schritt.
+/// Draws a planned pipe: one line per segment in the style of the medium, junctions at branches. `arrow`:
+/// `Some(true)` flow arrow from start → end on the longest segment, `Some(false)` the other way;
+/// `label`: short name of the medium beside it. One undo step.
 pub fn apply_pipe(w: &mut Workspace, plan: &PipePlan, arrow: Option<bool>, label: bool, firma: Option<&Path>) -> CommandOut {
     if !w.is_open() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
@@ -162,7 +162,7 @@ pub fn apply_pipe(w: &mut Workspace, plan: &PipePlan, arrow: Option<bool>, label
         return out(w, false, "Es konnte kein Rohr gezeichnet werden.", vec![]);
     }
     s.auto_junctions(plan.page, &new);
-    // der längste gerade Abschnitt trägt Pfeil und Kürzel
+    // the longest straight segment carries arrow and short name
     let (a, b) = plan.path.windows(2).max_by(|x, y| len2(x[0], x[1]).total_cmp(&len2(y[0], y[1]))).map(|x| (x[0], x[1])).expect("mindestens ein Abschnitt: new war oben nicht leer");
     let mid = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0];
     let mut extra = Vec::new();
@@ -177,7 +177,7 @@ pub fn apply_pipe(w: &mut Workspace, plan: &PipePlan, arrow: Option<bool>, label
         }
     }
     w.touch(plan.page);
-    w.problems_cache = None;
+    w.lists.problems = None;
     let what = plan.medium.clone().unwrap_or_else(|| "Leitung".into());
     out(w, true, format!("Rohr {what} gezeichnet ({} Teilstücke){}.", plan.path.len() - 1, if extra.is_empty() { String::new() } else { format!(", {}", extra.join(" und ")) }), vec![plan.page])
 }
@@ -186,15 +186,15 @@ fn len2(a: P, b: P) -> f64 {
     (a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2)
 }
 
-/// Zustand des Rohr-Werkzeugs (`Tool::Pipe`): Medium, Optionen und der gesetzte Anfang.
+/// State of the pipe tool (`Tool::Pipe`): medium, options and the start set.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PipeTool {
-    /// Name, Kürzel oder Nummer des Mediums (leer = gewöhnliche Leitung)
+    /// name, short name or number of the medium (empty = plain line)
     pub medium: String,
     pub arrow: Option<bool>,
     pub label: bool,
     pub firma: Option<PathBuf>,
-    /// gesetzter Anfang: Blatt und Punkt
+    /// start set: page and point
     pub from: Option<(i64, P)>,
 }
 
@@ -208,17 +208,17 @@ fn arrow_arg(args: &[(String, String)]) -> Result<Option<bool>, String> {
     }
 }
 
-/// `pr.pipe` (Rohr): zeichnet ein Rohr im Stil eines Mediums von Punkt zu Punkt.
+/// `pr.pipe` (pipe): draws a pipe in the style of a medium from point to point.
 ///
-/// `arg`: `medium=Heizung Vorlauf` (Name, Kürzel `HV` oder Nummer der Auswahl; leer = gewöhnliche Leitung), `blatt=24`,
-/// `von=x,y`, `nach=x,y` (Anschlüsse in 2 pt Nähe rasten ein), `pfeil=vor|rueck` (Fliesspfeil), `kuerzel=ja`,
-/// `firma=<Ordner>` (Medientabelle). Ein Rückgängig-Schritt.
+/// `arg`: `medium=Heizung Vorlauf` (name, short name `HV` or number in the choice; empty = plain line), `blatt=24`,
+/// `von=x,y`, `nach=x,y` (connections within 2 pt snap), `pfeil=vor|rueck` (flow arrow), `kuerzel=ja`,
+/// `firma=<folder>` (media table). One undo step.
 ///
-/// * Mit `von` und `nach`: das Rohr wird sofort gezeichnet (KI, Befehlszeile).
-/// * Mit `medium=…` aber ohne `von`/`nach`: schaltet das Zeigerwerkzeug ein (`Tool::Pipe`, siehe `input_pipe`): Zeiger
-///   bewegen zeigt den Weg, erster Klick setzt den Anfang, zweiter zeichnet, Esc beendet. `pfeil` und `kuerzel` gelten
-///   für jedes Rohr des Werkzeugs.
-/// * Ohne beides kommt eine Meldung statt eines Rohrs.
+/// * With `von` and `nach`: the pipe is drawn at once (AI, command line).
+/// * With `medium=…` but without `von`/`nach`: switches the pointer tool on (`Tool::Pipe`, see `input_pipe`): moving the
+///   pointer shows the route, the first click sets the start, the second draws, Esc ends. `pfeil` and `kuerzel` apply
+///   to every pipe of the tool.
+/// * Without both a message comes instead of a pipe.
 pub fn pipe(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     if !w.is_open() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
@@ -237,7 +237,7 @@ pub fn pipe(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let (has_from, has_to) = (get(&args, &["von", "from", "start"]).is_some(), get(&args, &["nach", "to", "ende"]).is_some());
     if !has_from && !has_to {
         if let Some(medium) = get(&args, &["medium"]) {
-            // Zeigerwerkzeug einschalten
+            // switch the pointer tool on
             let table = w.media_table(firma.as_deref());
             let picked = match pick_medium(&table, medium) {
                 Ok(m) => m,
@@ -268,7 +268,7 @@ pub fn pipe(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
 }
 
 impl Workspace {
-    /// Zeiger auf einen Rohranschluss in Reichweite (`tol` × 2), sonst Fang und Raster des Blatts.
+    /// Pointer onto a pipe connection within reach (`tol` × 2), else snap and grid of the page.
     fn pipe_point(&self, page: i64, raw: P, tol: f64) -> P {
         let reach = tol * 2.0;
         let near =
@@ -279,8 +279,8 @@ impl Workspace {
         }
     }
 
-    /// Rohr-Werkzeug: Vorschau des Wegs unter dem Zeiger, erster Klick setzt den Anfang, zweiter zeichnet das Rohr
-    /// (ein Rückgängig-Schritt), Esc beendet.
+    /// Pipe tool: preview of the route under the pointer, the first click sets the start, the second draws the pipe
+    /// (one undo step), Esc ends.
     pub(crate) fn input_pipe(&mut self, ev: &crate::draw::tools::InputEv, out: &mut crate::draw::tools::InputOut) {
         let Some(tool) = self.tool.pipe.clone() else { return };
         let on_principle = self.session.as_ref().map(|s| s.is_principle_sheet(ev.page)).unwrap_or(false);

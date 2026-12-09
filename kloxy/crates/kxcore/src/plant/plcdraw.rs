@@ -479,7 +479,7 @@ pub fn select(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     }
     w.select_ids(d.page, sel.clone());
     let focus = (bb[0] < bb[2]).then(|| [(bb[0] + bb[2]) / 2.0, (bb[1] + bb[3]) / 2.0]);
-    w.goto = Some(crate::draw::xlink::Goto { page: d.page, selection: sel, focus, flash: focus.map(|_| bb), scroll: true, ..Default::default() });
+    w.jumps.goto = Some(crate::draw::xlink::Goto { page: d.page, selection: sel, focus, flash: focus.map(|_| bb), scroll: true, ..Default::default() });
     out(w, true, format!("/{}", d.lage), vec![])
 }
 

@@ -1,20 +1,20 @@
-//! Fang des Zeigers. Der Kern entscheidet und meldet auch die **Art** des Fangpunkts (`SnapKind`), die Oberfläche
-//! beschriftet sie nur. Die Fangordnung (stärkster zuerst):
+//! Snapping of the pointer. The core decides and also reports the **kind** of the snap point (`SnapKind`); the UI
+//! only labels it. The snap order (strongest first):
 //!
-//! - 1. Anschluss, 2. Leitungsende oder Punkt, 3. Schnittpunkt zweier Leitungen (diese drei hält der Magnet fest),
-//! - 4. auf einer Leitung (halber Fangradius, entlang der Leitung auf dem Raster: Abzweig),
-//! - 5. Spur (nur von Startpunkt und erworbenen Punkten), 6. Raster.
+//! - 1. connection, 2. wire end or junction, 3. intersection of two wires (the magnet holds these three),
+//! - 4. on a wire (half the snap radius, along the wire on the grid: branch),
+//! - 5. track (only from the start point and acquired points), 6. grid.
 //!
-//! Alt gehalten: nichts davon, der Zeiger bleibt frei.
+//! Alt held: none of it, the pointer stays free.
 //!
-//! Der Fangradius steht in Bildschirmpixeln (Einstellung `snap_radius_px`, Vorgabe 10); `InputEv::tol` ist fünf Pixel in
-//! Blatteinheiten, daraus folgt die Reichweite (`snap_reach`).
+//! The snap radius is in screen pixels (setting `snap_radius_px`, default 10); `InputEv::tol` is five pixels in
+//! page units, the reach follows from it (`snap_reach`).
 //!
-//! Die Kandidaten (Anschlüsse, Punkte, Leitungsenden, Leitungsstücke) stehen je Blatt und Stand einmal im `SnapIndex`
-//! (gleicher Schlüssel wie die Zeichenliste: Änderungszähler des Blatts), gebaut aus dem zwischengespeicherten Modell
-//! des Blatts. Eine Zeigerbewegung zerlegt dann keinen Text mehr und sucht im Raster (`kxmodel::Grid`) statt in allen
-//! Objekten. Die Ergebnisse sind dieselben wie bei der früheren Suche über alle
-//! Objekte, auch bei gleich weit entfernten Kandidaten (Reihenfolge der Objekte entscheidet).
+//! The candidates (connections, junctions, wire ends, wire pieces) are in the `SnapIndex` once per page and revision
+//! (same key as the draw list: change counter of the page), built from the cached model
+//! of the page. A pointer move then parses no text and searches in the grid (`kxmodel::Grid`) instead of all
+//! objects. The results are the same as with the earlier search over all
+//! objects, also for candidates at the same distance (the order of the objects decides).
 
 use crate::base::geometry::snap_grid;
 use crate::workspace::Workspace;
@@ -25,78 +25,78 @@ use serde::Serialize;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-/// Art des Fangpunkts, wie der Kern sie meldet (`InputOut::snap_kind`).
+/// Kind of the snap point as the core reports it (`InputOut::snap_kind`).
 #[derive(Serialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum SnapKind {
-    /// Anschluss eines Geräts
+    /// connection of a device
     Pin,
-    /// Leitungsende oder Punkt
+    /// wire end or junction
     End,
-    /// liegt auf einer Leitung (ein Klick dort trifft sie)
+    /// lies on a wire (a click there hits it)
     OnLine,
-    /// liegt auf mindestens zwei Leitungen
+    /// lies on at least two wires
     Cross,
-    /// auf die waagrechte oder senkrechte Spur eines Punkts gezogen
+    /// pulled onto the horizontal or vertical track of a point
     Track,
-    /// Rasterpunkt
+    /// grid point
     Grid,
-    /// Einfügepunkt eines Symbols, das gesetzt wird (siehe `place`)
+    /// insertion point of a symbol being placed (see `place`)
     Insert,
-    /// nichts gefangen (Raster aus)
+    /// nothing snapped (grid off)
     #[default]
     Free,
 }
 
-/// Genauigkeit in Blatteinheiten, mit der ein Punkt „auf einer Leitung“ liegt.
+/// Precision in page units with which a point lies "on a wire".
 const ON_EPS: f64 = 0.06;
-/// Der Magnet hält einen gepackten Punkt, bis der Zeiger den 1,5-fachen Radius verlässt.
+/// The magnet holds a grabbed point until the pointer leaves 1.5 times the radius.
 const HOLD: f64 = 1.5;
-/// Ein anderer Punkt löst den gehaltenen erst ab, wenn er um diesen Anteil des Radius näher ist (kein Flackern).
+/// Another point only replaces the held one when it is closer by this share of the radius (no flicker).
 const SWITCH: f64 = 0.25;
-/// „Auf Leitung“ fängt mit dem halben Radius: parallele Leitungen im Rasterabstand bleiben zeichenbar.
+/// "On wire" snaps with half the radius: parallel wires one grid step apart stay drawable.
 const ON_LINE_REACH: f64 = 0.5;
-/// So viele Leitungen prüft der Schnittpunktfang höchstens paarweise.
+/// At most this many wires are checked in pairs by the intersection snap.
 const MAX_CROSS_SEGS: usize = 24;
-/// Höchstens so viele erworbene Spurpunkte (der älteste fällt heraus).
+/// At most this many acquired track points (the oldest drops out).
 pub(crate) const MAX_ACQUIRED: usize = 8;
-/// Kantenlänge eines Eimers in Blatteinheiten
+/// edge length of a bucket in page units
 const CELL: f64 = 40.0;
 
-/// Ein Fangkandidat in der Reihenfolge der Objekte.
+/// A snap candidate in the order of the objects.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct SnapPt {
     pub p: P,
-    /// Anschluss (`sAns`), schaltbar über die Einstellung „an Anschlüssen fangen“
+    /// connection (`sAns`), switchable with the setting "an Anschlüssen fangen"
     pub pin: bool,
 }
 
-/// Alle Fangkandidaten und Leitungsstücke eines Blatts.
+/// All snap candidates and wire pieces of a page.
 #[derive(Default, Debug)]
 pub(crate) struct SnapIndex {
     pub pts: Vec<SnapPt>,
-    /// Objektnummer zu jedem Kandidaten in `pts`
+    /// object number for every candidate in `pts`
     pub pt_obj: Vec<kxmodel::ElementId>,
     grid: Grid,
     pub segs: Vec<[f64; 4]>,
-    /// Objektnummer zu jedem Leitungsstück in `segs`
+    /// object number for every wire piece in `segs`
     pub seg_obj: Vec<kxmodel::ElementId>,
     seg_grid: Grid,
-    /// Anschlüsse und offene Leitungsenden nach Höhe geordnet (y, x) und nach Lage geordnet (x, y): Ziele der Hilfslinien
-    /// „gleiche Höhe, gleiche Flucht“
+    /// connections and open wire ends sorted by height (y, x) and by position (x, y): targets of the guide lines
+    /// "same height, same line"
     pub pins_by_y: Vec<P>,
     pub pins_by_x: Vec<P>,
 }
 
 impl SnapIndex {
-    /// Baut den Index aus den Objekten des Blatts, ohne Zwischenspeicher (Tests; im Programm `Workspace::snap_index`).
+    /// Builds the index from the objects of the page, without cache (tests; in the program `Workspace::snap_index`).
     #[cfg(test)]
     pub fn build(doc: &kxewf::doc::Doc) -> SnapIndex {
         SnapIndex::build_from(&kxewf::model::sheet(doc))
     }
 
-    /// Der Index aus dem Modell eines Blatts: Anschlüsse der Geräte, Enden und Stücke der Linien, Verbindungspunkte, in
-    /// der Reihenfolge der Objekte (bei gleichem Abstand gewinnt wie früher das frühere).
+    /// The index from the model of a page: connections of the devices, ends and pieces of the lines, junctions, in
+    /// the order of the objects (at the same distance the earlier wins, as before).
     pub fn build_from(m: &kxmodel::Sheet) -> SnapIndex {
         enum Src {
             Pt(P, bool),
@@ -123,7 +123,7 @@ impl SnapIndex {
             }
         }
         ix.index();
-        // Ziele der Hilfslinien: Anschlüsse und offene Leitungsenden (ein Ende, an dem nichts sonst liegt: dort schliesst man an)
+        // targets of the guide lines: connections and open wire ends (an end where nothing else lies: one connects there)
         let mut align: Vec<P> = Vec::new();
         for (i, c) in ix.pts.iter().enumerate() {
             if !(c.p[0].is_finite() && c.p[1].is_finite()) {
@@ -141,18 +141,18 @@ impl SnapIndex {
         ix
     }
 
-    /// Die Raster zu `pts` und `segs` (neu, aus den Listen). Leitungsstücke mit ihrem Umriss plus `ON_EPS`.
+    /// The grids for `pts` and `segs` (new, from the lists). Wire pieces with their outline plus `ON_EPS`.
     fn index(&mut self) {
         self.grid = Grid::from_rects(CELL, self.pts.iter().map(|c| [c.p[0], c.p[1], c.p[0], c.p[1]]));
         self.seg_grid = Grid::from_rects(CELL, self.segs.iter().map(|s| [s[0].min(s[2]) - ON_EPS, s[1].min(s[3]) - ON_EPS, s[0].max(s[2]) + ON_EPS, s[1].max(s[3]) + ON_EPS]));
     }
 
-    /// Kandidaten im Umkreis `reach` um `raw`, nach Objektreihenfolge geordnet.
+    /// Candidates within `reach` around `raw`, sorted by object order.
     pub(crate) fn within(&self, raw: P, reach: f64) -> Vec<u32> {
         if !(reach.is_finite() && raw[0].is_finite() && raw[1].is_finite()) {
             return vec![];
         }
-        // Quadrat statt Kreis: eine Obermenge, den genauen Abstand prüfen die Aufrufer
+        // square instead of circle: a superset, the callers check the exact distance
         let inside = |i: &u32| {
             let p = self.pts[*i as usize].p;
             (p[0] - raw[0]).abs() <= reach && (p[1] - raw[1]).abs() <= reach
@@ -160,15 +160,15 @@ impl SnapIndex {
         self.grid.near(raw, reach).into_iter().filter(inside).collect()
     }
 
-    /// Nächster Anschluss oder Leitungsende in Reichweite. Bei gleicher Entfernung gewinnt der frühere Kandidat, ein
-    /// Anschluss schlägt einen gleich weit entfernten Nicht-Anschluss (wie die frühere Suche über alle Objekte).
+    /// Nearest connection or wire end in reach. At the same distance the earlier candidate wins, a
+    /// connection beats a non-connection at the same distance (like the earlier search over all objects).
     #[cfg(test)]
     pub fn nearest(&self, raw: P, reach: f64, pin_snap: bool) -> Option<(P, bool)> {
         self.nearest_skip(raw, reach, pin_snap, None, &[])
     }
 
-    /// Wie `nearest`, ohne den Punkt `skip` (der Startpunkt der laufenden Leitung ist kein Ziel) und ohne die Punkte des Objekts
-    /// `skip_obj` (die Leitung, deren Ende gerade gezogen wird).
+    /// Like `nearest`, without the point `skip` (the start point of the running wire is no target) and without the points of object
+    /// `skip_obj` (the wire whose end is being dragged).
     pub fn nearest_skip(&self, raw: P, reach: f64, pin_snap: bool, skip: Option<P>, skip_obj: &[kxmodel::ElementId]) -> Option<(P, bool)> {
         let mut best: Option<(f64, P, bool)> = None;
         for i in self.within(raw, reach) {
@@ -184,7 +184,7 @@ impl SnapIndex {
         best.map(|b| (b.1, b.2))
     }
 
-    /// Liegt irgendein Kandidat (auch ein abgeschalteter Anschluss) in Reichweite?
+    /// Is any candidate (also a switched-off connection) in reach?
     pub fn any_within(&self, raw: P, reach: f64) -> bool {
         self.within(raw, reach).into_iter().any(|i| {
             let p = self.pts[i as usize].p;
@@ -192,7 +192,7 @@ impl SnapIndex {
         })
     }
 
-    /// Leitungsstücke, die in Eimern nahe `raw` liegen (Obermenge, nach Nummer geordnet, ohne Doppelte).
+    /// Wire pieces in buckets near `raw` (superset, sorted by number, without duplicates).
     pub(crate) fn segs_near(&self, raw: P, reach: f64) -> Vec<u32> {
         if !(reach.is_finite() && raw[0].is_finite() && raw[1].is_finite()) {
             return vec![];
@@ -202,9 +202,9 @@ impl SnapIndex {
         out
     }
 
-    /// Fang auf eine Leitung: der Punkt der nächsten Leitung in `reach`, bei achsenparallelen Leitungen mit der Lage entlang
-    /// der Leitung auf dem Raster (`grid` = Weite und Nullpunkt; `None`: frei entlang der Leitung). Bei gleichem Abstand
-    /// gewinnt die frühere Leitung.
+    /// Snap onto a wire: the point of the nearest wire in `reach`, for axis-parallel wires with the position along
+    /// the wire on the grid (`grid` = step and zero point; `None`: free along the wire). At the same distance
+    /// the earlier wire wins.
     pub fn on_line(&self, raw: P, reach: f64, grid: Option<(f64, [f64; 2])>, skip_obj: &[kxmodel::ElementId]) -> Option<P> {
         let mut best: Option<(f64, usize, P)> = None;
         for i in self.segs_near(raw, reach) {
@@ -220,7 +220,7 @@ impl SnapIndex {
         best.map(|(_, i, q)| snap_along(self.segs[i], q, grid))
     }
 
-    /// Schnittpunkt zweier Leitungen in `reach` um `raw` (der nächste; bei Gleichstand der mit den früheren Leitungen).
+    /// Intersection of two wires within `reach` around `raw` (the nearest; on a tie the one with the earlier wires).
     pub fn cross_near(&self, raw: P, reach: f64, skip_obj: &[kxmodel::ElementId]) -> Option<P> {
         let ids: Vec<u32> = self
             .segs_near(raw, reach)
@@ -242,13 +242,13 @@ impl SnapIndex {
         best.map(|b| b.1)
     }
 
-    /// Anzahl der Leitungen, auf denen `p` liegt (nur im Inneren oder an den Enden, Abstand höchstens `ON_EPS`).
+    /// Number of wires `p` lies on (inside or at the ends, distance at most `ON_EPS`).
     pub fn lines_at(&self, p: P) -> usize {
         self.seg_grid.query([p[0], p[1], p[0], p[1]]).into_iter().filter(|i| on_segment(self.segs[*i as usize], p)).count()
     }
 }
 
-/// Dieselbe Stelle (auf eine Millionstel Blatteinheit).
+/// Same place (to a millionth of a page unit).
 fn same_pt(a: P, b: P) -> bool {
     (a[0] - b[0]).abs() < 1e-6 && (a[1] - b[1]).abs() < 1e-6
 }
@@ -263,7 +263,7 @@ fn on_segment(s: [f64; 4], p: P) -> bool {
     ((s[0] + t * dx - p[0]).powi(2) + (s[1] + t * dy - p[1]).powi(2)).sqrt() < ON_EPS
 }
 
-/// Nächster Punkt der Strecke `s` zu `p`.
+/// Nearest point of segment `s` to `p`.
 fn closest_on(s: [f64; 4], p: P) -> P {
     let (dx, dy) = (s[2] - s[0], s[3] - s[1]);
     let l2 = dx * dx + dy * dy;
@@ -274,8 +274,8 @@ fn closest_on(s: [f64; 4], p: P) -> P {
     [s[0] + t * dx, s[1] + t * dy]
 }
 
-/// Punkt auf der Leitung `s` nahe `q`: bei waagrechten und senkrechten Leitungen entlang der Leitung aufs Raster (innerhalb
-/// der Leitung), die andere Koordinate bleibt die der Leitung; schräge Leitungen behalten `q`.
+/// Point on wire `s` near `q`: for horizontal and vertical wires along the wire on the grid (inside
+/// the wire), the other coordinate stays that of the wire; slanted wires keep `q`.
 fn snap_along(s: [f64; 4], q: P, grid: Option<(f64, [f64; 2])>) -> P {
     let on = |v: f64, lo: f64, hi: f64, g: f64, zero: f64| (zero + ((v - zero) / g).round() * g).clamp(lo.min(hi), lo.max(hi));
     match grid {
@@ -292,7 +292,7 @@ fn snap_along(s: [f64; 4], q: P, grid: Option<(f64, [f64; 2])>) -> P {
     }
 }
 
-/// Schnittpunkt zweier Strecken (nur wenn sie sich kreuzen; parallele und sich nicht berührende ergeben `None`).
+/// Intersection of two segments (only if they cross; parallel and non-touching ones give `None`).
 fn intersect(a: [f64; 4], b: [f64; 4]) -> Option<P> {
     let (r, s) = ([a[2] - a[0], a[3] - a[1]], [b[2] - b[0], b[3] - b[1]]);
     let den = r[0] * s[1] - r[1] * s[0];
@@ -310,46 +310,46 @@ fn intersect(a: [f64; 4], b: [f64; 4]) -> Option<P> {
     Some([a[0] + t * r[0], a[1] + t * r[1]])
 }
 
-/// Magnet: der zuletzt gepackte Punkt.
+/// Magnet: the point grabbed last.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Hold {
     pub page: i64,
-    /// Stand des Blatts (ein geänderter Stand verwirft den Halt)
+    /// revision of the page (a changed revision drops the hold)
     pub gen: u64,
-    /// Fangtoleranz beim Packen (ein anderer Zoom verwirft den Halt)
+    /// snap tolerance when grabbed (another zoom drops the hold)
     pub tol: f64,
     pub p: P,
     pub pin: bool,
     pub kind: SnapKind,
 }
 
-/// Fangkandidat: Punkt, liegt auf einem Anschluss, Art.
+/// Snap candidate: point, lies on a connection, kind.
 type Cand = (P, bool, SnapKind);
 
-/// Zwischenspeicher der Indizes: Blatt → (Änderungszähler, Zahl der Objekte, Index).
+/// Cache of the indexes: page → (change counter, number of objects, index).
 pub(crate) type SnapCache = std::cell::RefCell<HashMap<i64, (u64, usize, Rc<SnapIndex>)>>;
 
 impl Workspace {
-    /// Rasterweite und Nullpunkt des Blatts.
+    /// Grid step and zero point of the page.
     pub(crate) fn grid_of(&self, page: i64) -> (f64, [f64; 2]) {
         let h = self.session.as_ref().and_then(|s| s.doc(page)).map(|d| d.header()).unwrap_or_default();
-        // die Rasterweite der Einstellungen gilt vor der des Blatts
+        // the grid step of the settings applies before that of the page
         (crate::base::settings::grid_override().unwrap_or(if h.grid > 0.0 { h.grid } else { 10.0 }), h.zero)
     }
 
-    /// Fangindex des Blatts (einmal je Stand gebaut; die Zahl der Objekte sichert gegen Änderungen ohne neuen Stand).
+    /// Snap index of the page (built once per revision; the number of objects guards against changes without a new revision).
     pub(crate) fn snap_index(&self, page: i64) -> Option<Rc<SnapIndex>> {
         let doc = self.session.as_ref().and_then(|s| s.doc(page))?;
         let gen = self.page_gen.get(&page).copied().unwrap_or(0);
-        if let Some((g, n, ix)) = self.snap_cache.borrow().get(&page) {
+        if let Some((g, n, ix)) = self.caches.snap.borrow().get(&page) {
             if *g == gen && *n == doc.objects.len() {
                 return Some(ix.clone());
             }
         }
-        // aus dem Modell im Zwischenspeicher der Sitzung (dasselbe, das Zeichnen und Prüfen schon gebaut haben)
+        // from the model in the session's cache (the same that drawing and checking built already)
         let m = self.session.as_ref().and_then(|s| s.model(page))?;
         let ix = Rc::new(SnapIndex::build_from(&m));
-        let mut cache = self.snap_cache.borrow_mut();
+        let mut cache = self.caches.snap.borrow_mut();
         if cache.len() > 64 {
             cache.clear();
         }
@@ -357,42 +357,42 @@ impl Workspace {
         Some(ix)
     }
 
-    /// Rastet der Zeiger gerade aufs Raster (Fangen an und Alt nicht gehalten)?
+    /// Does the pointer snap to the grid now (snapping on and Alt not held)?
     pub(crate) fn snapping(&self) -> bool {
         self.tool.grid_snap && !self.tool.snap_free.get()
     }
 
-    /// Reichweite des Fangs in Blatteinheiten: der Fangradius in Pixeln (Einstellung) mal Blatteinheiten je Pixel
-    /// (`tol` sind fünf Pixel).
+    /// Reach of the snap in page units: the snap radius in pixels (setting) times page units per pixel
+    /// (`tol` is five pixels).
     pub(crate) fn snap_reach(&self, tol: f64) -> f64 {
         crate::base::settings::snap_radius_px() * tol / 5.0
     }
 
-    /// Fang: Anschluss, Leitungsende, Schnittpunkt, Leitung, Raster (siehe Kopf der Datei). Zweiter Wert: liegt auf einem Anschluss.
+    /// Snap: connection, wire end, intersection, wire, grid (see the head of the file). Second value: lies on a connection.
     pub(crate) fn snap_point(&self, page: i64, raw: P, tol: f64) -> (P, bool) {
         let (p, pin, _) = self.snap_point_kind(page, raw, tol);
         (p, pin)
     }
 
-    /// Wie `snap_point`, mit der Art des Fangpunkts.
+    /// Like `snap_point`, with the kind of the snap point.
     fn snap_point_kind(&self, page: i64, raw: P, tol: f64) -> (P, bool, SnapKind) {
         let (p, pin, kind, _) = self.snap_full(page, raw, tol);
         (p, pin, kind)
     }
 
-    /// Der Fang selbst. Vierter Wert: etwas Stärkeres als Raster gefangen (Punkt, Schnittpunkt, Leitung): dann gibt es keine Spur.
+    /// The snap itself. Fourth value: something stronger than the grid was snapped (junction, intersection, wire): then there is no track.
     fn snap_full(&self, page: i64, raw: P, tol: f64) -> (P, bool, SnapKind, bool) {
         self.snap_full_from(page, raw, tol, None)
     }
 
-    /// Wie `snap_full`; `from` ist der Startpunkt der laufenden Leitung oder Form: er ist kein Fangziel und wird nicht gehalten
-    /// (sonst klebte der Zeiger bis zum 1,5-fachen Radius am Start und die ersten Rasterschritte wären nicht zeichenbar).
+    /// Like `snap_full`; `from` is the start point of the running wire or shape: it is no snap target and is not held
+    /// (else the pointer would stick to the start up to 1.5 times the radius and the first grid steps could not be drawn).
     fn snap_full_from(&self, page: i64, raw: P, tol: f64, from: Option<P>) -> (P, bool, SnapKind, bool) {
         let done = |p: P, pin: bool, kind: SnapKind, strong: bool| {
             self.tool.snap_kind.set(kind);
             (p, pin, kind, strong)
         };
-        // Alt gehalten: frei, kein Magnet
+        // Alt held: free, no magnet
         if self.tool.snap_free.get() {
             self.tool.snap_hold.set(None);
             return done(raw, false, SnapKind::Free, false);
@@ -400,7 +400,7 @@ impl Workspace {
         let (grid, zero) = self.grid_of(page);
         let ix = self.snap_index(page);
         let reach = self.snap_reach(tol);
-        // die Leitung, deren Ende gerade gezogen wird, ist kein Fangziel (sonst klebte das Ende an ihr)
+        // the wire whose end is being dragged is no snap target (else the end would stick to it)
         let skip_obj = self.tool.snap_skip_obj.borrow().clone();
         let gen = self.page_gen.get(&page).copied().unwrap_or(0);
         let mut cand: Option<Cand> = None;
@@ -414,8 +414,8 @@ impl Workspace {
             return done(p, pin, kind, true);
         }
         let snapping = self.tool.grid_snap;
-        // „auf Leitung“ fängt höchstens knapp bis zur halben Rasterweite: auch bei kleinem Zoom bleibt jede Rasterzeile neben
-        // einer Leitung erreichbar (parallele Leitungen im Rasterabstand)
+        // "on wire" snaps at most up to just under half the grid step: even at small zoom every grid line next to
+        // a wire stays reachable (parallel wires one grid step apart)
         let line_reach = if snapping { (reach * ON_LINE_REACH).min(grid * 0.45) } else { reach * ON_LINE_REACH };
         if let Some(p) = ix.as_deref().and_then(|ix| ix.on_line(raw, line_reach, snapping.then_some((grid, zero)), &skip_obj)) {
             return done(p, false, SnapKind::OnLine, true);
@@ -425,13 +425,13 @@ impl Workspace {
         done(p, false, kind, false)
     }
 
-    /// Magnet: ein gepackter Punkt bleibt, bis der Zeiger den 1,5-fachen Radius verlässt; ein anderer löst ihn erst ab, wenn er
-    /// ein Viertel des Radius näher ist (oder ein Anschluss gegen einen Nicht-Anschluss). Blatt, Stand und Zoom müssen
-    /// gleich geblieben sein, sonst gilt der Halt nicht (ebenso, wenn der Fang an Anschlüssen aus ist).
+    /// magnet: a grabbed point stays until the pointer leaves 1.5 times the radius; another only replaces it when it is
+    /// a quarter of the radius closer (or a connection against a non-connection). Page, revision and zoom must
+    /// have stayed the same, else the hold does not apply (likewise when snapping to connections is off).
     #[allow(clippy::too_many_arguments)]
     fn magnet(&self, page: i64, gen: u64, tol: f64, raw: P, reach: f64, best: Option<Cand>, skip: Option<P>) -> Option<Cand> {
         let d = |p: P| ((p[0] - raw[0]).powi(2) + (p[1] - raw[1]).powi(2)).sqrt();
-        // ein gehaltener Anschluss gilt nicht mehr, wenn der Fang an Anschlüssen ausgeschaltet wurde
+        // a held connection no longer applies when snapping to connections was switched off
         let pins_on = crate::base::settings::pin_snap();
         let held =
             self.tool.snap_hold.get().filter(|h| {
@@ -446,7 +446,7 @@ impl Workspace {
         out
     }
 
-    /// Raster und freie Punkte: liegt der Punkt auf Leitungen, ist das die wichtigere Auskunft.
+    /// grid and free points: if the point lies on wires, that is the more important information.
     fn refine_kind(&self, ix: Option<&SnapIndex>, p: P, kind: SnapKind) -> SnapKind {
         match ix.map(|ix| ix.lines_at(p)).unwrap_or(0) {
             0 => kind,
@@ -455,9 +455,9 @@ impl Workspace {
         }
     }
 
-    /// Fang mit Spur: hat der Zeiger nichts Stärkeres gefangen (Punkt, Schnittpunkt, Leitung), so zieht ihn die waagrechte oder
-    /// senkrechte Spur des Startpunkts (`from`) oder eines **erworbenen** Punkts auf dieselbe Linie (siehe `acquire_point`).
-    /// Dritter Wert: die Spurlinien zum Zeichnen (vom Bezugspunkt bis zum Zeiger).
+    /// Snap with track: if the pointer snapped nothing stronger (junction, intersection, wire), the horizontal or
+    /// vertical track of the start point (`from`) or of an **acquired** point pulls it onto the same line (see `acquire_point`).
+    /// Third value: the track lines to draw (from the reference point to the pointer).
     pub(crate) fn snap_track(&self, page: i64, raw: P, tol: f64, from: Option<P>) -> (P, bool, Vec<[f64; 4]>) {
         let (c, pin, _, strong) = self.snap_full_from(page, raw, tol, from);
         if !self.tool.track || strong || self.tool.snap_free.get() {
@@ -466,11 +466,11 @@ impl Workspace {
         let d2 = |a: P, b: P| ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2)).sqrt();
         let reach = self.snap_reach(tol);
         let Some(ix) = self.snap_index(page) else { return (c, pin, vec![]) };
-        // auf einem Fangpunkt: keine Spur
+        // on a snap point: no track
         if from.map(|f| d2(f, raw) <= reach).unwrap_or(false) || ix.any_within(raw, reach) {
             return (c, pin, vec![]);
         }
-        // Quellen: der Startpunkt zuerst (er gewinnt bei Gleichstand), dann die erworbenen Punkte dieses Blatts
+        // sources: the start point first (it wins on a tie), then the acquired points of this page
         let cands: Vec<P> = from.into_iter().chain(self.tool.acquired.iter().filter(|a| a.0 == page).map(|a| a.1)).collect();
         let near = |axis: usize| -> Option<P> {
             cands.iter().copied().filter(|p| (p[axis] - raw[axis]).abs() <= tol).min_by(|a, b| {
@@ -494,7 +494,7 @@ impl Workspace {
         (r, false, lines)
     }
 
-    /// Erworbene Spurpunkte, die es nicht mehr gibt (Rückgängig, Löschen), fallen weg: von einem Phantom laufen keine Spuren.
+    /// Acquired track points that no longer exist (undo, delete) are dropped: no tracks run from a phantom.
     pub(crate) fn prune_acquired(&mut self) {
         if self.tool.acquired.is_empty() {
             return;
@@ -509,13 +509,13 @@ impl Workspace {
         self.tool.acquired = keep;
     }
 
-    /// Spurpunkt erwerben: der Zeiger ruht (die Oberfläche meldet es mit `dwell` nach etwa 300 ms) auf einem Anschluss,
-    /// Leitungsende oder Schnittpunkt. Von dort laufen ab jetzt Spuren, bis das Werkzeug endet (höchstens `MAX_ACQUIRED`).
+    /// Acquires a track point: the pointer rests (the UI reports it with `dwell` after about 300 ms) on a connection,
+    /// wire end or intersection. From there tracks run from now on until the tool ends (at most `MAX_ACQUIRED`).
     pub(crate) fn acquire_point(&mut self, page: i64, raw: P, tol: f64) {
         if !self.tool.track || self.tool.snap_free.get() {
             return;
         }
-        // erworben wird genau der Punkt, den die Marke zeigt (auch ein vom Magnet gehaltener), sonst nichts
+        // exactly the point the mark shows is acquired (also one held by the magnet), nothing else
         let (p, _, kind, _) = self.snap_full(page, raw, tol);
         if !matches!(kind, SnapKind::Pin | SnapKind::End | SnapKind::Cross) {
             return;
@@ -535,7 +535,7 @@ mod tests {
     use super::*;
     use kxewf::doc::Doc;
 
-    /// Die frühere Suche über alle Objekte, zum Vergleich.
+    /// The earlier search over all objects, for comparison.
     fn old_point(doc: &Doc, raw: P, tol: f64, pin_snap: bool) -> Option<(P, bool)> {
         let reach = tol * 2.0;
         let mut best: Option<(f64, P, bool)> = None;
@@ -560,8 +560,8 @@ mod tests {
         best.map(|b| (b.1, b.2))
     }
 
-    /// Die Spursuche zum Vergleich (nur der Teil nach dem Fang): Quellen sind der Startpunkt und die erworbenen Punkte;
-    /// „auf einem Fangpunkt“ gilt für jeden Kandidaten des Blatts. Ergebnis und Spurlinien.
+    /// The track search for comparison (only the part after the snap): sources are the start point and the acquired points;
+    /// "on a snap point" applies to every candidate of the page. Result and track lines.
     fn ref_track(doc: &Doc, c: P, raw: P, tol: f64, from: Option<P>, acquired: &[P], reach: f64) -> (P, Vec<[f64; 4]>) {
         let d2 = |a: P, b: P| ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2)).sqrt();
         let mut on_point = from.map(|f| d2(f, raw) <= reach).unwrap_or(false);
@@ -620,7 +620,7 @@ mod tests {
         Workspace::open(&p)
     }
 
-    /// Zufallsvergleich: Index und frühere Suche liefern dieselben Punkte, Anschlussmerker, Spuren.
+    /// Random comparison: index and earlier search give the same points, connection flags, tracks.
     #[test]
     fn index_matches_the_old_search_on_random_pointers() {
         let mut w = open_a3();
@@ -631,7 +631,7 @@ mod tests {
             let Some(doc) = w.session.as_ref().and_then(|s| s.doc(page)) else { continue };
             let ix = SnapIndex::build(doc);
             let paper = doc.header().paper;
-            // Zeiger auch gezielt dicht an Kandidaten (sonst träfe der Zufall selten)
+            // pointer also placed close to candidates on purpose (else chance would rarely hit)
             let near: Vec<P> = ix.pts.iter().map(|c| c.p).step_by(3).take(400).collect();
             for k in 0..1500 {
                 let raw = if k % 2 == 0 || near.is_empty() {
@@ -655,8 +655,8 @@ mod tests {
         let _ = &mut w;
     }
 
-    /// Die Spursuche gleicht einer einfachen Vergleichsrechnung: Quellen sind nur der Startpunkt und die erworbenen Punkte;
-    /// hat der Fang etwas Stärkeres als Raster gepackt, gibt es keine Spur.
+    /// The track search matches a simple reference computation: sources are only the start point and the acquired points;
+    /// if the snap grabbed something stronger than the grid, there is no track.
     #[test]
     fn track_matches_the_reference_with_start_and_acquired_points() {
         let mut w = open_a3();
@@ -684,7 +684,7 @@ mod tests {
                 } else {
                     None
                 };
-                // erworbene Punkte: ein paar Punkte des Blatts, bei jedem Zeiger anders
+                // acquired points: a few points of the page, different for every pointer
                 let acquired: Vec<P> = if pts.is_empty() { vec![] } else { (0..(k % 4)).map(|_| pts[(r.next() * pts.len() as f64) as usize % pts.len()]).collect() };
                 w.tool.acquired = acquired.iter().map(|p| (page, *p)).collect();
                 w.tool.snap_hold.set(None);
@@ -715,31 +715,31 @@ mod tests {
         let page = 12;
         let doc = w.session.as_ref().and_then(|s| s.doc(page)).unwrap();
         let ix = SnapIndex::build(doc);
-        // an einem Anschluss
+        // at a connection
         let pin = ix.pts.iter().find(|c| c.pin).expect("Anschluss").p;
         let (p, on_pin, _) = w.snap_track(page, [pin[0] + 0.5, pin[1] - 0.4], 3.0, None);
         assert_eq!(p, pin);
         assert!(on_pin);
         assert_eq!(w.tool.snap_kind.get(), SnapKind::Pin);
-        // am Ende einer Leitung (kein Anschluss in Reichweite)
+        // at the end of a wire (no connection in reach)
         let end = ix.pts.iter().find(|c| !c.pin && !ix.pts.iter().any(|o| o.pin && ((o.p[0] - c.p[0]).abs() < 12.0 && (o.p[1] - c.p[1]).abs() < 12.0))).expect("Leitungsende").p;
         w.set_track(false);
         let (_, on_pin) = w.snap_point(page, [end[0] + 0.3, end[1] + 0.3], 3.0);
         assert!(!on_pin);
         assert_eq!(w.tool.snap_kind.get(), SnapKind::End);
-        // freier Punkt ohne Raster
+        // free point without grid
         w.set_grid_snap(false);
         let free = [-5000.0, -5000.0];
         let (p, _) = w.snap_point(page, free, 3.0);
         assert_eq!(p, free);
         assert_eq!(w.tool.snap_kind.get(), SnapKind::Free);
-        // Rasterpunkt
+        // grid point
         w.set_grid_snap(true);
         w.snap_point(page, [-5001.0, -5003.0], 3.0);
         assert_eq!(w.tool.snap_kind.get(), SnapKind::Grid);
     }
 
-    /// Ein Punkt mitten auf einer Leitung heisst „auf Leitung“, auf zwei Leitungen „Schnittpunkt“.
+    /// A point in the middle of a wire is "on wire", on two wires "intersection".
     #[test]
     fn point_on_line_and_crossing_are_named() {
         let mut ix = SnapIndex { segs: vec![[0.0, 0.0, 100.0, 0.0], [50.0, -50.0, 50.0, 50.0]], ..Default::default() };
@@ -750,7 +750,7 @@ mod tests {
         assert_eq!(ix.lines_at([50.0, 30.0]), 1);
     }
 
-    /// Rückgängig und Wiederholen: der Fang sieht sofort den Stand danach (kein veralteter Index).
+    /// Undo and redo: the snap sees the state afterwards at once (no stale index).
     #[test]
     fn index_follows_undo_and_redo() {
         let mut w = open_a3();
@@ -771,7 +771,7 @@ mod tests {
         assert_eq!(w.snap_point(page, [at[0] + 0.5, at[1]], 3.0).0, at);
     }
 
-    /// Absurde Koordinaten (aus einer beschädigten Datei) dürfen weder überlaufen noch hängen.
+    /// Absurd coordinates (from a damaged file) must neither overflow nor hang.
     #[test]
     fn absurd_coordinates_do_not_overflow_or_hang() {
         let mut ix = SnapIndex {
@@ -790,7 +790,7 @@ mod tests {
         let mut w = open_a3();
         let page = 12;
         let n0 = w.snap_index(page).unwrap().pts.len();
-        // gleicher Stand: derselbe Index (kein Neubau)
+        // same revision: the same index (no rebuild)
         assert!(Rc::ptr_eq(&w.snap_index(page).unwrap(), &w.snap_index(page).unwrap()));
         let st = kxewf::session::default_line_style();
         w.session.as_mut().unwrap().add_wire(page, [1.0, 1.0], [101.0, 1.0], &st);

@@ -9,6 +9,25 @@ use kxsdk::plant::aggregates::PlantModel;
 use kxsdk::project::sidecar::{sidecar_path, KProject};
 use std::path::Path;
 
+/// Navigator, findings and I/O list, each with the revision it was computed for.
+#[derive(Default)]
+pub(crate) struct ListsCache {
+    pub(crate) nav: Option<(u64, Vec<NavInfo>)>,
+    pub(crate) io: Option<(u64, Vec<IoRow>)>,
+    pub(crate) problems: Option<(u64, Vec<Problem>)>,
+    /// revision for which a worker computes the three lists (`ListsJob`)
+    pub(crate) sent: Option<u64>,
+}
+
+impl ListsCache {
+    /// Forgets the lists (the worker job sent stays).
+    pub(crate) fn clear(&mut self) {
+        self.nav = None;
+        self.io = None;
+        self.problems = None;
+    }
+}
+
 /// Job for the worker: navigator, findings and I/O list on a read copy of the session, once
 /// the follow-up is done. So the UI takes them from the cache after a change.
 pub struct ListsJob {
@@ -46,19 +65,19 @@ impl Workspace {
 
     /// For the core thread: the job for the worker, when no follow-up is pending and the lists of this state are missing.
     pub fn lists_job(&mut self) -> Option<ListsJob> {
-        if self.lists_ready() || self.lists_sent == Some(self.gen) || self.follow_due() {
+        if self.lists_ready() || self.lists.sent == Some(self.gen) || self.follow_due() {
             return None;
         }
         let s = self.session.as_ref().filter(|s| s.project().is_some())?;
         let job = ListsJob { view: s.read_view(), plant: self.plant(), pats: self.patterns(), gen: self.gen };
-        self.lists_sent = Some(self.gen);
+        self.lists.sent = Some(self.gen);
         Some(job)
     }
 
     /// Are navigator, findings and I/O list of the current state in the cache?
     pub fn lists_ready(&self) -> bool {
         let now = |c: Option<u64>| c == Some(self.gen);
-        now(self.nav_cache.as_ref().map(|c| c.0)) && now(self.problems_cache.as_ref().map(|c| c.0)) && now(self.io_cache.as_ref().map(|c| c.0))
+        now(self.lists.nav.as_ref().map(|c| c.0)) && now(self.lists.problems.as_ref().map(|c| c.0)) && now(self.lists.io.as_ref().map(|c| c.0))
     }
 
     /// Take the worker's lists when state, plant model and patterns are still the same.
@@ -68,14 +87,14 @@ impl Workspace {
         }
         // what the core thread already computed for this state stays
         let now = |c: Option<u64>| c == Some(l.gen);
-        if !now(self.nav_cache.as_ref().map(|c| c.0)) {
-            self.nav_cache = Some((l.gen, l.nav));
+        if !now(self.lists.nav.as_ref().map(|c| c.0)) {
+            self.lists.nav = Some((l.gen, l.nav));
         }
-        if !now(self.problems_cache.as_ref().map(|c| c.0)) {
-            self.problems_cache = Some((l.gen, l.problems));
+        if !now(self.lists.problems.as_ref().map(|c| c.0)) {
+            self.lists.problems = Some((l.gen, l.problems));
         }
-        if !now(self.io_cache.as_ref().map(|c| c.0)) {
-            self.io_cache = Some((l.gen, l.io));
+        if !now(self.lists.io.as_ref().map(|c| c.0)) {
+            self.lists.io = Some((l.gen, l.io));
         }
     }
 
@@ -89,14 +108,14 @@ impl Workspace {
 
     /// I/O list of the project (data points by controller and channel). Cached per state.
     pub fn io_rows(&mut self) -> Vec<IoRow> {
-        if let Some((g, rows)) = &self.io_cache {
+        if let Some((g, rows)) = &self.lists.io {
             if *g == self.gen {
                 return rows.clone();
             }
         }
         let pats = self.patterns();
         let rows = self.session.as_mut().map(|s| lists::io_rows(s, &pats)).unwrap_or_default();
-        self.io_cache = Some((self.gen, rows.clone()));
+        self.lists.io = Some((self.gen, rows.clone()));
         rows
     }
 
@@ -136,27 +155,27 @@ impl Workspace {
 
     /// Navigator rows of the project. Single sheets have none.
     pub fn nav_rows(&mut self) -> Vec<NavInfo> {
-        if let Some((g, rows)) = &self.nav_cache {
+        if let Some((g, rows)) = &self.lists.nav {
             if *g == self.gen {
                 return rows.clone();
             }
         }
         let plant = self.plant();
         let out = self.session.as_mut().map(|s| lists::nav(s, &plant)).unwrap_or_default();
-        self.nav_cache = Some((self.gen, out.clone()));
+        self.lists.nav = Some((self.gen, out.clone()));
         out
     }
 
     /// All findings: connection check over all sheets, sheet layout, and the reconciliation of the plant model with the schematic.
     pub fn problems(&mut self) -> Vec<Problem> {
-        if let Some((g, p)) = &self.problems_cache {
+        if let Some((g, p)) = &self.lists.problems {
             if *g == self.gen {
                 return p.clone();
             }
         }
         let plant = self.plant();
         let out = self.session.as_mut().map(|s| lists::problems(s, &plant)).unwrap_or_default();
-        self.problems_cache = Some((self.gen, out.clone()));
+        self.lists.problems = Some((self.gen, out.clone()));
         out
     }
 

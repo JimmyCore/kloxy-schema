@@ -1,12 +1,12 @@
-//! Verweise folgen (aus `msedit::sheet::linknav`, ohne Oberfläche): Doppelklick oder Strg+Klick auf einen
-//! Kontaktspiegel-Platz, eine Verweislage oder eine Abbruchstelle springt zum Gegenstück auf dem anderen Blatt; die Taste J
-//! tut das mit der Auswahl; Alt+← / Alt+→ gehen im Verlauf der besuchten Stellen zurück und vor.
+//! Following references: double click or Ctrl+click on a
+//! contact mirror slot, a reference location or a break point jumps to the counterpart on the other page; the key J
+//! does that with the selection; Alt+← / Alt+→ go back and forward in the history of visited places.
 //!
-//! Der Kern springt nicht selbst: er wählt das Ziel und legt eine Sprungbitte (`Goto`) ab. Die Oberfläche holt sie
-//! mit der nächsten Eingabe (`InputOut::goto`) oder über `Workspace::take_goto` und scrollt zum Ziel. Die Fachlogik
-//! (Ziele, Orte) steht in `kxewf::session::nav`; hier liegen Sprung, Verlauf und die Befehle.
+//! The core does not jump itself: it selects the target and leaves a jump request (`Goto`). The UI fetches it
+//! with the next input (`InputOut::goto`) or through `Workspace::take_goto` and scrolls to the target. The domain logic
+//! (targets, places) is in `kxewf::session::nav`; here are the jump, the history and the commands.
 //!
-//! Befehle: `xlink.follow` (J), `xlink.goto` (Argument `sym=12`, Wahl aus mehreren Zielen), `nav.back`, `nav.forward`.
+//! Commands: `xlink.follow` (J), `xlink.goto` (argument `sym=12`, choice among several targets), `nav.back`, `nav.forward`.
 
 use crate::base::geometry::hit;
 use crate::commands::CommandOut;
@@ -17,43 +17,43 @@ use kxewf::session::nav::{column_x, LinkTarget};
 use kxmodel::ElementId;
 use serde::Serialize;
 
-/// Ein Ziel unter mehreren (die Oberfläche lässt wählen).
+/// One target among several (the UI lets the user choose).
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct LinkChoice {
     pub label: String,
     pub sym: kxmodel::PlacementId,
 }
 
-/// Bitte an die Oberfläche: Auswahl zeigen, Ansicht verschieben, Fenster öffnen.
+/// Request to the UI: show the selection, move the view, open a window.
 #[derive(Serialize, Clone, Debug, Default, PartialEq)]
 pub struct Goto {
-    /// Blatt der Auswahl
+    /// page of the selection
     pub page: i64,
     pub selection: Vec<ElementId>,
-    /// Blattpunkt, auf den die Ansicht springt (Mitte der Auswahl oder der Spalte)
+    /// page point the view jumps to (middle of the selection or of the column)
     pub focus: Option<[f64; 2]>,
-    /// Rahmen, der kurz aufleuchtet (x0, y0, x1, y1)
+    /// frame that flashes briefly (x0, y0, x1, y1)
     pub flash: Option<[f64; 4]>,
-    /// Ansicht auf das Blatt setzen, auch ohne Punkt
+    /// set the view to the page, also without a point
     pub scroll: bool,
     pub message: String,
-    /// Web-Adresse im Standardbrowser öffnen
+    /// web address to open in the default browser
     pub url: Option<String>,
-    /// mehrere Ziele: die Oberfläche fragt
+    /// several targets: the UI asks
     pub choices: Vec<LinkChoice>,
 }
 
-/// Stelle im Verlauf: Blatt und Auswahl.
+/// Place in the history: page and selection.
 #[derive(Clone, Debug)]
 pub struct NavPoint {
     pub page: i64,
     pub selection: Vec<ElementId>,
-    /// Art der gewählten Objekte zur Zeit des Merkens (parallel zu `selection`): nach Rückgängig kann eine Kennung ein
-    /// anderes Objekt tragen, dann fällt die Auswahl dort weg
+    /// Kind of the selected objects when remembered (parallel to `selection`): after undo an id may carry another
+    /// object, then the selection is dropped there
     pub kinds: Vec<String>,
 }
 
-/// Verlauf der besuchten Stellen (Alt+← / Alt+→).
+/// History of the visited places (Alt+← / Alt+→).
 #[derive(Default)]
 pub struct NavState {
     back: Vec<NavPoint>,
@@ -67,18 +67,18 @@ fn ok(w: &Workspace, message: impl Into<String>) -> CommandOut {
 }
 
 impl Workspace {
-    /// Sprungbitte abholen (die Oberfläche tut es nach jedem Befehl und jeder Eingabe).
+    /// Fetches the jump request (the UI does that after every command and input).
     pub fn take_goto(&mut self) -> Option<Goto> {
-        self.goto.take()
+        self.jumps.goto.take()
     }
 
-    /// Mitte und Rahmen der Objekte `objs` von Blatt `page`.
+    /// Middle and frame of the objects `objs` of page `page`.
     fn box_of(&self, page: i64, objs: &[ElementId]) -> Option<[f64; 4]> {
         let doc = self.session.as_ref()?.doc(page)?;
         objs.iter().filter_map(|i| doc.obj(*i)?.bbox()).fold(None, |b: Option<[f64; 4]>, c| Some(b.map_or(c, |b| [b[0].min(c[0]), b[1].min(c[1]), b[2].max(c[2]), b[3].max(c[3])])))
     }
 
-    /// Die Stelle, von der aus gesprungen wird (Blatt und Auswahl dort).
+    /// The place the jump starts from (page and selection there).
     fn here(&self, page: i64) -> NavPoint {
         let selection: Vec<ElementId> = if self.sel_page == page { self.sel_ids() } else { vec![] };
         let m = self.session.as_ref().and_then(|s| s.model(page));
@@ -88,18 +88,18 @@ impl Workspace {
 
     fn push_nav(&mut self, page: i64) {
         let here = self.here(page);
-        self.xnav.back.push(here);
-        if self.xnav.back.len() > NAV_LIMIT {
-            self.xnav.back.remove(0);
+        self.jumps.history.back.push(here);
+        if self.jumps.history.back.len() > NAV_LIMIT {
+            self.jumps.history.back.remove(0);
         }
-        self.xnav.fwd.clear();
+        self.jumps.history.fwd.clear();
     }
 
-    /// Auswahl und Sprungbitte für `objs` auf `page`.
+    /// Selection and jump request for `objs` on `page`.
     fn show(&mut self, page: i64, objs: Vec<ElementId>, message: String) {
         let b = self.box_of(page, &objs);
         self.select_ids(page, objs.clone());
-        self.goto = Some(Goto {
+        self.jumps.goto = Some(Goto {
             page,
             selection: objs,
             focus: b.map(|b| [(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0]),
@@ -111,10 +111,10 @@ impl Workspace {
         self.set_message(message);
     }
 
-    /// Zum Gerät `sym` springen (Verlauf: `from` ist das Blatt, von dem aus gesprungen wird).
+    /// Jumps to device `sym` (history: `from` is the page the jump starts from).
     pub(crate) fn jump_to_sym(&mut self, from: i64, sym: kxmodel::PlacementId, label: &str) -> bool {
-        // die Wahl aus mehreren Zielen ist mit diesem Sprung (oder seinem Misserfolg) erledigt
-        self.xfrom = 0;
+        // the choice among several targets is settled with this jump (or its failure)
+        self.jumps.from = 0;
         let Some((page, objs)) = self.session.as_mut().and_then(|s| s.locate(sym)) else {
             self.set_message(format!("Ziel {label} nicht gefunden."));
             return false;
@@ -124,19 +124,19 @@ impl Workspace {
         true
     }
 
-    /// Wohin zeigt das Objekt `o`? `any_device`: jedes Gerät gilt (Strg+Klick, J), sonst nur Verweisobjekte
-    /// (Doppelklick). `true` = übernommen (gesprungen, Wahl angeboten oder Adresse gemeldet).
+    /// Where does object `o` point to? `any_device`: every device counts (Ctrl+click, J), else only reference objects
+    /// (double click). `true` = handled (jumped, choice offered or address reported).
     pub(crate) fn follow_object(&mut self, page: i64, o: ElementId, any_device: bool) -> bool {
-        // eine frühere, nicht zu Ende gebrachte Wahl aus mehreren Zielen gilt nicht mehr
-        self.xfrom = 0;
+        // an earlier, unfinished choice among several targets no longer applies
+        self.jumps.from = 0;
         let Some(s) = self.session.as_ref() else { return false };
         if let Some(url) = s.url_of(page, o) {
             let message = format!("Öffnet im Browser: {url}");
-            self.goto = Some(Goto { page, url: Some(url), message: message.clone(), ..Default::default() });
+            self.jumps.goto = Some(Goto { page, url: Some(url), message: message.clone(), ..Default::default() });
             self.set_message(message);
             return true;
         }
-        // Verweistexte Prinzip ↔ Elektro („/12.3“ in der Gruppe am Prinzip-Symbol, „/3.4“ am Gerät)
+        // reference texts principle ↔ electrical ("/12.3" in the group at the principle symbol, "/3.4" at the device)
         let xt = self.xref_text_targets(page, o);
         if !xt.is_empty() {
             let Some(s) = self.session.as_ref() else { return false };
@@ -155,8 +155,8 @@ impl Workspace {
                 }
                 _ => {
                     let choices = targets.iter().map(|t| LinkChoice { label: t.label.clone(), sym: t.placement }).collect();
-                    self.xfrom = page;
-                    self.goto = Some(Goto { page, choices, message: "Springen zu …".into(), ..Default::default() });
+                    self.jumps.from = page;
+                    self.jumps.goto = Some(Goto { page, choices, message: "Springen zu …".into(), ..Default::default() });
                     self.set_message("Mehrere Ziele: bitte eins wählen.");
                 }
             }
@@ -173,7 +173,7 @@ impl Workspace {
                 if !is_link {
                     return false;
                 }
-                // ohne Gegenstück dorthin, wo der Lagetext hinweist („/12.3“ = Blatt 12, Spalte 3)
+                // without a counterpart to where the location text points ("/12.3" = page 12, column 3)
                 let place = s.place_text_of(page, o).and_then(|t| s.place_of_text(&t));
                 match place {
                     Some((p, col)) => {
@@ -186,7 +186,7 @@ impl Workspace {
                         self.selection.clear();
                         self.sel_page = p;
                         let message = format!("→ Blatt {p}, Spalte {col} (kein verbundenes Gegenstück, Lage aus dem Text)   Alt+← zurück");
-                        self.goto = Some(Goto { page: p, focus: Some(focus), flash: Some(flash), scroll: true, message: message.clone(), ..Default::default() });
+                        self.jumps.goto = Some(Goto { page: p, focus: Some(focus), flash: Some(flash), scroll: true, message: message.clone(), ..Default::default() });
                         self.set_message(message);
                     }
                     None => self.set_message("Verweis ohne Ziel (Platz frei oder Gegenstück fehlt)."),
@@ -200,15 +200,15 @@ impl Workspace {
             }
             _ => {
                 let choices = targets.iter().map(|t: &LinkTarget| LinkChoice { label: t.label.clone(), sym: t.placement }).collect();
-                self.xfrom = page;
-                self.goto = Some(Goto { page, choices, message: "Springen zu …".into(), ..Default::default() });
+                self.jumps.from = page;
+                self.jumps.goto = Some(Goto { page, choices, message: "Springen zu …".into(), ..Default::default() });
                 self.set_message("Mehrere Ziele: bitte eins wählen.");
                 true
             }
         }
     }
 
-    /// Doppelklick (`any_device` falsch) oder Strg+Klick (wahr) auf ein Objekt unter dem Zeiger.
+    /// Double click (`any_device` false) or Ctrl+click (true) on an object under the pointer.
     pub(crate) fn follow_at(&mut self, ev: &InputEv, any_device: bool) -> bool {
         let items = self.page_items(ev.page);
         let found = {
@@ -221,15 +221,15 @@ impl Workspace {
         }
     }
 
-    /// Alt+← (`back`) und Alt+→: eine Stelle im Verlauf zurück oder vor.
+    /// Alt+← (`back`) and Alt+→: one place back or forward in the history.
     pub fn nav_go(&mut self, back: bool) -> Result<(), String> {
         let here_page = if self.view_page > 0 { self.view_page } else { self.sel_page };
         let empty = if back { "Kein vorheriger Verweis." } else { "Kein nächster Verweis." };
-        // erst prüfen, dann entnehmen: Einträge, deren Blatt es nicht mehr gibt, fallen weg; der Verlauf und die jetzige
-        // Stelle bleiben sonst unberührt
+        // check first, then take: entries whose page no longer exists are dropped; the history and the current
+        // place stay untouched otherwise
         let mut found: Option<(NavPoint, Vec<ElementId>)> = None;
         let mut dropped = false;
-        while let Some(p) = if back { self.xnav.back.pop() } else { self.xnav.fwd.pop() } {
+        while let Some(p) = if back { self.jumps.history.back.pop() } else { self.jumps.history.fwd.pop() } {
             let Some(m) = self.session.as_ref().and_then(|s| s.model(p.page)) else {
                 dropped = true;
                 continue;
@@ -242,22 +242,22 @@ impl Workspace {
         let Some((p, sel)) = found else { return Err(if dropped { "Das Blatt gibt es nicht mehr.".into() } else { empty.to_string() }) };
         let here = self.here(here_page);
         if back {
-            self.xnav.fwd.push(here);
+            self.jumps.history.fwd.push(here);
         } else {
-            self.xnav.back.push(here);
+            self.jumps.history.back.push(here);
         }
-        self.xfrom = 0;
+        self.jumps.from = 0;
         self.show(p.page, sel, if back { "Zurück".into() } else { "Vor".into() });
         Ok(())
     }
 
-    /// Anzahl der Stellen im Verlauf (zurück, vor).
+    /// Number of places in the history (back, forward).
     pub fn nav_depth(&self) -> (usize, usize) {
-        (self.xnav.back.len(), self.xnav.fwd.len())
+        (self.jumps.history.back.len(), self.jumps.history.fwd.len())
     }
 }
 
-/// `xlink.follow` (Taste J): dem Verweis der Auswahl folgen.
+/// `xlink.follow` (key J): follows the reference of the selection.
 pub fn follow_selection(w: &mut Workspace) -> CommandOut {
     if w.selection.is_empty() {
         return no(w, "Nichts gewählt.");
@@ -273,20 +273,20 @@ pub fn follow_selection(w: &mut Workspace) -> CommandOut {
     no(w, "Die Auswahl hat keinen Verweis.")
 }
 
-/// `xlink.goto`: Argument `sym=12` (Wahl aus mehreren Zielen).
+/// `xlink.goto`: argument `sym=12` (choice among several targets).
 pub fn goto_sym(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let sym = arg.unwrap_or("").split(';').find_map(|p| p.trim().strip_prefix("sym=")).and_then(|v| v.parse::<kxmodel::PlacementId>().ok());
     let Some(sym) = sym else { return no(w, "Kein Ziel angegeben.") };
     let label = w.session.as_ref().and_then(|s| s.devices().placement(sym).map(|p| s.placement_label(sym, p.page))).filter(|l| !l.is_empty()).unwrap_or_else(|| format!("Symbol {sym}"));
-    // das Blatt der Wahl gilt nur, solange die Ansicht noch dort ist (sonst wurde die Wahl abgebrochen)
-    let from = if w.xfrom > 0 && (w.view_page == 0 || w.view_page == w.xfrom) {
-        w.xfrom
+    // the page of the choice only applies while the view is still there (else the choice was cancelled)
+    let from = if w.jumps.from > 0 && (w.view_page == 0 || w.view_page == w.jumps.from) {
+        w.jumps.from
     } else if w.view_page > 0 {
         w.view_page
     } else {
         w.sel_page
     };
-    w.xfrom = 0;
+    w.jumps.from = 0;
     if w.jump_to_sym(from, sym, &label) {
         let m = w.take_message();
         ok(w, m)
@@ -296,7 +296,7 @@ pub fn goto_sym(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     }
 }
 
-/// `nav.back` und `nav.forward`.
+/// `nav.back` and `nav.forward`.
 pub fn navigate(w: &mut Workspace, back: bool) -> CommandOut {
     match w.nav_go(back) {
         Ok(()) => {

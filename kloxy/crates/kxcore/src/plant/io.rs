@@ -37,9 +37,9 @@ pub(crate) fn save_kp(w: &Workspace) -> Result<(), String> {
 
 /// Drops the cached lists when the plant model changes (they belong to the state of the schema).
 pub(crate) fn invalidate(w: &mut Workspace) {
-    w.io_cache = None;
-    w.nav_cache = None;
-    w.problems_cache = None;
+    w.lists.io = None;
+    w.lists.nav = None;
+    w.lists.problems = None;
     w.gen += 1;
 }
 
@@ -204,8 +204,8 @@ pub fn io_assign(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     }
     let dots = s.auto_junctions(cpage, &new);
     w.touch(cpage);
-    w.io_cache = None;
-    w.problems_cache = None;
+    w.lists.io = None;
+    w.lists.problems = None;
     out(w, true, format!("Kanal {chan} von {ctrl} mit {dev} (Anschluss {df}) verbunden{}.", if dots > 0 { format!(", {dots} Verbindungspunkt(e)") } else { String::new() }), vec![cpage])
 }
 
@@ -286,10 +286,10 @@ pub fn io_sheets(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
                 // the whole step back: sheets AND sheet numbers. Were the new sheets to stay in the schema without their
                 // numbers in the project file, the next run would add duplicate sheets.
                 w.rollback();
-                w.io_cache = None;
+                w.lists.io = None;
                 return out(w, false, format!("E/A-Blätter nicht geschrieben, nichts geändert: {e}"), all_pages(w));
             }
-            w.io_cache = None;
+            w.lists.io = None;
             let nums = list.iter().map(|p| p.to_string()).collect::<Vec<_>>().join(", ");
             out(w, true, format!("E/A-Liste auf Blatt {nums} geschrieben ({} Zeilen). Erneut ausführen ersetzt das Blatt.", spec.rows.len()), all_pages(w))
         }

@@ -1,6 +1,6 @@
-//! Autoconnect: nach Verschieben oder Setzen eines Geräts gerade Leitungen von seinen freien Anschlüssen zu freien
-//! Punkten in gerader Flucht vorschlagen. Enter (`auto.accept`) zieht sie als ein Rückgängig-Schritt, Esc oder jede
-//! andere Änderung verwirft. Plan: `kxsdk::wiring::autoconnect`; Vorbild: `msedit::sheet::autoconnect`.
+//! Autoconnect: after moving or placing a device, proposes straight wires from its free connections to free
+//! points in a straight line. Enter (`auto.accept`) draws them as one undo step, Esc or any
+//! other change discards them. Plan: `kxsdk::wiring::autoconnect`.
 
 use crate::commands::CommandOut;
 use crate::out::{no, out};
@@ -14,16 +14,16 @@ use std::collections::HashSet;
 
 type P = [f64; 2];
 
-/// Längster Vorschlag in Punkten (etwa ein Drittel eines A3-Blatts).
+/// Longest proposal in points (about a third of an A3 page).
 const MAX_LEN: f64 = 400.0;
-/// Längster Stich auf eine vorbeilaufende Leitung (Abzweig auf eine Schiene).
+/// Longest stub onto a passing wire (branch onto a rail).
 const FOOT_LEN: f64 = 160.0;
-/// Ein Anschluss liegt auf einer Kante seines Rahmens, wenn er so nah daran ist.
+/// A connection lies on an edge of its frame if it is this close to it.
 const EDGE: f64 = 0.6;
-/// Kennung des Geräts, das gerade gesetzt wird (es steht noch nicht auf dem Blatt).
+/// Id of the device being placed (it is not on the page yet).
 const VIRTUAL: usize = usize::MAX;
 
-/// Fusspunkte auf waagrechten und senkrechten Leitungen gerade vor den `sources` (ein Abzweig dorthin), höchstens `FOOT_LEN` weg.
+/// Foot points on horizontal and vertical wires straight ahead of the `sources` (a branch there), at most `FOOT_LEN` away.
 fn rail_feet(sources: &[P], segs: &[[f64; 4]]) -> Vec<P> {
     let mut out = Vec::new();
     for s in sources {
@@ -45,7 +45,7 @@ fn rail_feet(sources: &[P], segs: &[[f64; 4]]) -> Vec<P> {
     out
 }
 
-/// Ziele ausserhalb von `exclude`: freie Anschlüsse und offene Leitungsenden (ein Ende, an dem nichts sonst liegt).
+/// Targets outside `exclude`: free connections and open wire ends (an end where nothing else lies).
 fn free_targets(pins: &[(P, bool)], segs: &[[f64; 4]], exclude: &dyn Fn(P) -> bool) -> Vec<P> {
     let mut targets: Vec<P> = pins.iter().filter(|m| !m.1).map(|m| m.0).filter(|p| !exclude(*p)).collect();
     for s in segs {
@@ -64,19 +64,19 @@ fn free_targets(pins: &[(P, bool)], segs: &[[f64; 4]], exclude: &dyn Fn(P) -> bo
     targets
 }
 
-/// Was die Regeln über das Blatt wissen müssen: zu welchem Gerät ein Anschluss gehört, der Rahmen jedes Geräts (nur Striche und
-/// Flächen) und welche Geräte schon an einer Leitung hängen (über ihr Netz).
+/// What the rules must know about the page: which device a connection belongs to, the frame of every device (only strokes and
+/// areas) and which devices already hang on a wire (through its net).
 struct Rules {
-    /// Anschluss → Gerät (Gruppe; `VIRTUAL` = das Gerät, das gerade gesetzt wird)
+    /// connection → device (group; `VIRTUAL` = the device being placed)
     pin_dev: Vec<(P, usize)>,
-    /// Rahmen je Gerät
+    /// frame per device
     frames: std::collections::HashMap<usize, [f64; 4]>,
-    /// Leitungsstücke mit den Geräten, die an ihrem Netz hängen
+    /// wire pieces with the devices on their net
     segs: Vec<([f64; 4], HashSet<usize>)>,
 }
 
 impl Rules {
-    /// Geräte an `p`: der Anschluss dort und alle Geräte am Netz einer Leitung, die durch `p` geht oder dort endet.
+    /// Devices at `p`: the connection there and all devices on the net of a wire that passes `p` or ends there.
     fn devs_at(&self, p: P) -> HashSet<usize> {
         let mut v: HashSet<usize> = self.pin_dev.iter().filter(|(q, _)| same(*q, p)).map(|(_, d)| *d).collect();
         for (s, devs) in &self.segs {
@@ -87,8 +87,8 @@ impl Rules {
         v
     }
 
-    /// Ein Anschluss auf einer Kante seines Rahmens verlässt das Gerät nur nach aussen (oben nach oben, links nach links …), nie
-    /// längs der Kante (dort lägen die Nachbaranschlüsse: das wäre ein Kurzschluss).
+    /// A connection on an edge of its frame leaves the device only outwards (top upwards, left to the left …), never
+    /// along the edge (the neighbouring connections lie there: that would be a short circuit).
     fn dir_ok(&self, p: P, q: P) -> bool {
         let Some((_, d)) = self.pin_dev.iter().find(|(r, _)| same(*r, p)) else { return true };
         let Some(f) = self.frames.get(d) else { return true };
@@ -99,21 +99,21 @@ impl Rules {
         (top && q[1] > p[1] + 0.01) || (bottom && q[1] < p[1] - 0.01) || (left && q[0] < p[0] - 0.01) || (right && q[0] > p[0] + 0.01)
     }
 
-    /// Ein Vorschlag von `s` nach `t` ist erlaubt: nach aussen aus beiden Anschlüssen, und er bringt nie zwei Anschlüsse desselben
-    /// Geräts ins selbe Netz (kein Überbrücken eines Kontakts).
+    /// A proposal from `s` to `t` is allowed: outwards from both connections, and it never brings two connections of the same
+    /// device into the same net (no bridging of a contact).
     fn ok(&self, s: P, t: P) -> bool {
         self.dir_ok(s, t) && self.dir_ok(t, s) && !self.ends_inside(s, t) && self.devs_at(s).is_disjoint(&self.devs_at(t))
     }
 
-    /// Endet eine andere Leitung im Inneren der Strecke s–t? Dort setzte das Ziehen einen Verbindungspunkt (`auto_junctions`) und
-    /// verbände eine unbeteiligte Leitung. Kreuzen ohne Ende dort ist erlaubt (kein Punkt).
+    /// Does another wire end inside the segment s–t? Drawing would set a junction there (`auto_junctions`) and
+    /// connect an unrelated wire. Crossing without an end there is allowed (no junction).
     fn ends_inside(&self, s: P, t: P) -> bool {
         let seg = [s[0], s[1], t[0], t[1]];
         self.segs.iter().any(|(w, _)| [[w[0], w[1]], [w[2], w[3]]].into_iter().any(|e| !same(e, s) && !same(e, t) && dist(foot(e, &seg), e) < 0.01))
     }
 }
 
-/// Vorschläge von Quellen zu Zielen nach den Regeln, jeder Punkt höchstens einmal (Quelle und Ziel können dieselben Punkte sein).
+/// Proposals from sources to targets by the rules, each point at most once (source and target may be the same points).
 fn links_once(sources: &[P], targets: &[P], obstacles: &[[f64; 4]], segs: &[[f64; 4]], all_pins: &[P], rules: &Rules) -> Vec<(P, P)> {
     let mut used: Vec<P> = Vec::new();
     let mut out = Vec::new();
@@ -128,11 +128,11 @@ fn links_once(sources: &[P], targets: &[P], obstacles: &[[f64; 4]], segs: &[[f64
     out
 }
 
-/// Offene Vorschläge: Blatt, Stand des Kerns, Leitungen (von, nach).
+/// Open proposals: page, revision of the core, wires (from, to).
 pub type AutoLinks = (i64, u64, Vec<(P, P)>);
 
 impl Workspace {
-    /// Gültige Vorschläge als Linienstücke (für die Anzeige); verfallen mit der nächsten Änderung.
+    /// Valid proposals as line pieces (for display); they expire with the next change.
     pub fn auto_links(&self) -> Option<(i64, Vec<[f64; 4]>)> {
         let (page, gen, links) = self.tool.auto.as_ref()?;
         if *gen != self.gen {
@@ -141,9 +141,9 @@ impl Workspace {
         Some((*page, links.iter().map(|(a, b)| [a[0], a[1], b[0], b[1]]).collect()))
     }
 
-    /// Gerade Verbindungen von `sources` vorschlagen: zu freien Anschlüssen, offenen Leitungsenden und als Abzweig auf vorbeilaufende
-    /// Leitungen; Ziele in `exclude` zählen nicht. `virt`: ein Gerät, das gerade gesetzt wird (Anschlüsse, Rahmen), es steht noch
-    /// nicht auf dem Blatt. Eine Regel für Vorschau, Setzen, Verschieben und „Alles anschliessen“.
+    /// Proposes straight connections from `sources`: to free connections, open wire ends and as a branch onto passing
+    /// wires; targets in `exclude` do not count. `virt`: a device being placed (connections, frame), it is not
+    /// on the page yet. One rule for preview, placing, moving and "Alles anschliessen".
     pub(crate) fn plan_links(&mut self, page: i64, sources: &[P], exclude: &dyn Fn(P) -> bool, virt: Option<(&[P], [f64; 4])>) -> Vec<(P, P)> {
         if sources.is_empty() {
             return vec![];
@@ -151,12 +151,12 @@ impl Workspace {
         let items = self.page_items(page);
         let pins = self.pin_marks(page);
         let Some(m) = self.session.as_ref().and_then(|s| s.model(page)) else { return vec![] };
-        // Gruppe = Platz des Geräts im Modell (gleiche Reihenfolge wie die Gruppen des Blatts)
+        // group = position of the device in the model (same order as the groups of the page)
         let group_of = |o: kxmodel::ElementId| match m.what(o) {
             kxmodel::What::Device { dev, .. } => Some(*dev),
             _ => None,
         };
-        // Rahmen je Gerät (Striche und Flächen) und die Hindernisse
+        // frame per device (strokes and areas) and the obstacles
         let mut frames: std::collections::HashMap<usize, [f64; 4]> = Default::default();
         for it in items.iter() {
             let (Some(o), false) = (it.obj, matches!(it.prim, Prim::Text { .. })) else { continue };
@@ -169,7 +169,7 @@ impl Workspace {
             *f = [f[0].min(r[0]), f[1].min(r[1]), f[2].max(r[2]), f[3].max(r[3])];
         }
         let mut obstacles = kxsdk::geom::device_frames(&m, &items);
-        // Anschlüsse mit ihrem Gerät, Leitungen mit den Geräten an ihrem Netz
+        // connections with their device, wires with the devices on their net
         let mut pin_dev: Vec<(P, usize)> = m.devices.iter().enumerate().flat_map(|(g, d)| d.pins.iter().map(move |p| (p.at, g))).collect();
         let graph = self.net_graph(page);
         let net_devs: Vec<HashSet<usize>> = graph.nets.iter().map(|n| n.pins.iter().filter_map(|p| group_of(p.obj)).collect()).collect();
@@ -194,20 +194,20 @@ impl Workspace {
         links_once(sources, &targets, &obstacles, &segs, &all_pins, &rules)
     }
 
-    /// Netzgraph des Blatts (einmal je Stand gebaut: auf einem grossen Blatt kostet er einige Millisekunden).
+    /// Net graph of the page (built once per revision: on a large page it costs a few milliseconds).
     pub(crate) fn net_graph(&self, page: i64) -> std::rc::Rc<kxewf::session::nets::PageGraph> {
         let gen = self.page_gen.get(&page).copied().unwrap_or(0);
-        if let Some((p, g, graph)) = self.net_cache.borrow().as_ref() {
+        if let Some((p, g, graph)) = self.caches.net.borrow().as_ref() {
             if *p == page && *g == gen {
                 return graph.clone();
             }
         }
         let graph = std::rc::Rc::new(self.session.as_ref().and_then(|s| s.doc(page)).map(page_graph).unwrap_or_default());
-        *self.net_cache.borrow_mut() = Some((page, gen, graph.clone()));
+        *self.caches.net.borrow_mut() = Some((page, gen, graph.clone()));
         graph
     }
 
-    /// Sucht Vorschläge für die freien Anschlüsse der Auswahl (nach einer Änderung auf `page` aufrufen).
+    /// Looks for proposals for the free connections of the selection (call after a change on `page`).
     pub fn propose_autoconnect(&mut self, page: i64) {
         self.tool.auto = None;
         if self.selection.is_empty() || self.sel_page != page {
@@ -215,7 +215,7 @@ impl Workspace {
         }
         let pins = self.pin_marks(page);
         let Some(m) = self.session.as_ref().and_then(|s| s.model(page)) else { return };
-        // freie Anschlüsse der gewählten Objekte; Ziele nicht an der Auswahl selbst
+        // free connections of the selected objects; targets not on the selection itself
         let sel: HashSet<kxmodel::ElementId> = self.sel_ids().into_iter().collect();
         let own: Vec<P> = m.pins().filter(|(_, p)| sel.contains(&p.id)).map(|(_, p)| p.at).collect();
         let sources: Vec<P> = pins.iter().filter(|m| !m.1 && own.iter().any(|q| same(*q, m.0))).map(|m| m.0).collect();
@@ -227,8 +227,8 @@ impl Workspace {
         }
     }
 
-    /// Alles anschliessen: gerade Verbindungen für alle freien Anschlüsse des Blatts vorschlagen. Enter zieht sie (`auto.accept`),
-    /// Esc verwirft. Liefert die Zahl.
+    /// Connect all: proposes straight connections for all free connections of the page. Enter draws them (`auto.accept`),
+    /// Esc discards. Returns the count.
     pub fn propose_page(&mut self, page: i64) -> usize {
         self.tool.auto = None;
         let sources: Vec<P> = self.pin_marks(page).into_iter().filter(|m| !m.1).map(|m| m.0).collect();
@@ -241,12 +241,12 @@ impl Workspace {
     }
 }
 
-/// Befehl `auto.page` (Strg+Umschalt+W, „Alles anschliessen“): Vorschläge für das ganze Blatt.
+/// Command `auto.page` (Ctrl+Shift+W, "Alles anschliessen"): proposals for the whole page.
 pub fn propose_page_cmd(w: &mut Workspace) -> CommandOut {
     if !w.is_open() {
         return no(w, "Kein Schema geöffnet.");
     }
-    // das gezeigte Blatt (die Oberfläche meldet es vor jedem Befehl), sonst das der Auswahl
+    // the page shown (the UI reports it before every command), else that of the selection
     let page = if w.session.as_ref().and_then(|s| s.doc(w.view_page)).is_some() { w.view_page } else { w.sel_page };
     match w.propose_page(page) {
         0 => no(w, "Alles anschliessen: keine geraden Verbindungen gefunden (freie Anschlüsse ohne Gegenstück in Flucht)."),
@@ -254,7 +254,7 @@ pub fn propose_page_cmd(w: &mut Workspace) -> CommandOut {
     }
 }
 
-/// Befehl `auto.accept` (Enter): die vorgeschlagenen Leitungen ziehen.
+/// Command `auto.accept` (Enter): draws the proposed wires.
 pub fn accept(w: &mut Workspace) -> CommandOut {
     let fail = |w: &Workspace, m: &str| no(w, m);
     let Some((page, gen, links)) = w.tool.auto.take() else { return fail(w, "Keine Verbindungen vorgeschlagen.") };

@@ -144,15 +144,8 @@ pub struct Workspace {
     items: HashMap<i64, (ItemsGen, Arc<Vec<Item>>)>,
     /// hit grid per page for the draw list it is built from (see `page_hits`)
     hit_grids: HashMap<i64, (Arc<Vec<Item>>, Rc<kxmodel::Grid>)>,
-    /// snap candidates per page and revision (see `draw::snap`)
-    pub(crate) snap_cache: crate::draw::snap::SnapCache,
-    /// wire geometry per page and revision (preview of the wire tool, hover; see `draw::linetool`)
-    pub(crate) geom_cache: crate::draw::linetool::GeomCache,
-    pub(crate) hover_cache: crate::draw::linetool::HoverCache,
-    /// net graph of a page per revision (connection proposals, see `draw::autoconnect`)
-    pub(crate) net_cache: std::cell::RefCell<Option<(i64, u64, Rc<kxewf::session::nets::PageGraph>)>>,
-    /// anchor points of the selection per page, revision and selection (see `draw::feedback`)
-    pub(crate) grip_cache: crate::draw::feedback::GripCache,
+    /// caches of the drawing tools per page and revision
+    pub(crate) caches: crate::draw::DrawCaches,
     undo: Vec<Step>,
     redo: Vec<Step>,
     /// rises with undo, redo and rollback (so the follow-up tells change from navigation)
@@ -185,11 +178,8 @@ pub struct Workspace {
     pub(crate) message: String,
     /// clipboard (copy, cut, paste)
     pub(crate) clip: Option<crate::draw::clipboard::ClipState>,
-    /// history of visited references (Alt+←/→) and the jump request to the UI
-    pub(crate) xnav: crate::draw::xlink::NavState,
-    pub(crate) goto: Option<crate::draw::xlink::Goto>,
-    /// page from which a reference with several targets is chosen
-    pub(crate) xfrom: i64,
+    /// jumping along references
+    pub(crate) jumps: crate::draw::Jumps,
     /// last arrow key step: revision, page, selection after and time (held key = one undo step,
     /// but only within `NUDGE_WINDOW`)
     pub(crate) nudged: Option<(u64, i64, Vec<kxmodel::ElementId>, Instant)>,
@@ -197,11 +187,8 @@ pub struct Workspace {
     pub ai: kxagents::runtime::AiRuntime,
     /// plant model from the sidecar (`<Name>.schemagpt.json`)
     pub kp: Option<kxsdk::project::sidecar::KProject>,
-    pub(crate) nav_cache: Option<(u64, Vec<kxplant::lists::NavInfo>)>,
-    pub(crate) io_cache: Option<(u64, Vec<kxplant::lists::IoRow>)>,
-    pub(crate) problems_cache: Option<(u64, Vec<kxplant::lists::Problem>)>,
-    /// revision for which a worker computes the three lists (`plant::project::ListsJob`)
-    pub(crate) lists_sent: Option<u64>,
+    /// navigator, findings and I/O list per revision
+    pub(crate) lists: crate::plant::project::ListsCache,
     /// large fields of the last answer to an input (bridge, `draw::wire::InputSent`)
     pub(crate) input_sent: crate::draw::wire::InputSent,
     /// check, simulation and revision view
@@ -512,9 +499,7 @@ impl Workspace {
             (kp.tag_reorder, kp.tag_split_strips, kp.tag_cables_serial) = side.tag_opts;
             kp.fixed_tags = side.fixed_tags;
             kp.plc = side.plc;
-            self.nav_cache = None;
-            self.io_cache = None;
-            self.problems_cache = None;
+            self.lists.clear();
             if let Some(s) = self.session.as_mut() {
                 kxsdk::project::sheetkind::apply(kp, s);
             }
@@ -629,9 +614,7 @@ impl Workspace {
     pub fn recover_after_panic(&mut self, mark: u64) -> bool {
         let rolled = self.take_back_since(mark);
         self.selection.clear();
-        self.nav_cache = None;
-        self.io_cache = None;
-        self.problems_cache = None;
+        self.lists.clear();
         rolled
     }
 

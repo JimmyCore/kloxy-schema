@@ -1,12 +1,12 @@
-//! Leitungswerkzeug und Hover:
+//! Wire tool and hover:
 //!
-//! - die Marken der Leitungsvorschau (Verbindungspunkt, Ende am Anschluss, Start, Kreuzung): sie kommen aus derselben Regel
-//!   wie das Zeichnen (`kxewf::session::nets::plan_wires_on`, die Regel hinter `add_wire`), die Vorschau ist also genau der Klick;
-//! - Rückschritt (Backspace) nimmt das letzte Stück der laufenden Leitung zurück, Doppelklick beendet sie;
-//! - Fortsetzen am Ende einer Leitung übernimmt deren Stil;
-//! - Hover im Auswahl-Werkzeug: Enden der Leitung, Anschlüsse des Geräts (offen oder belegt) und eine Zeile Auskunft.
+//! - the marks of the wire preview (junction, end at a connection, start, crossing): they come from the same rule
+//!   as drawing (`kxewf::session::nets::plan_wires_on`, the rule behind `add_wire`), so the preview is exactly the click;
+//! - Backspace takes back the last piece of the running wire, a double click ends it;
+//! - continuing at the end of a wire takes over its style;
+//! - hover in the select tool: ends of the wire, connections of the device (open or used) and one line of information.
 //!
-//! Die Oberfläche zeichnet nur, was hier herauskommt.
+//! The UI only draws what comes out here.
 
 use crate::draw::snap::SnapKind;
 use crate::draw::tools::InputOut;
@@ -19,38 +19,38 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-/// Eine Marke im Bild: Ort und Art. Arten der Leitungsvorschau: `dot` (Verbindungspunkt wird gesetzt), `end` (die Leitung
-/// endet hier am Anschluss), `start` (Anfang der laufenden Leitung), `cross` (kreuzt eine andere ohne Verbindung). Arten des
-/// Hovers: `end_open`, `end_joined` (Leitungsende), `pin_open`, `pin_joined` (Geräteanschluss).
+/// A mark in the picture: place and kind. Kinds of the wire preview: `dot` (a junction is set), `end` (the wire
+/// ends here at a connection), `start` (start of the running wire), `cross` (crosses another without connection). Kinds of the
+/// hover: `end_open`, `end_joined` (wire end), `pin_open`, `pin_joined` (device connection).
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct LineMark {
     pub p: P,
     pub kind: &'static str,
 }
 
-/// Zuletzt berechnete Hover-Auskunft: Blatt, Stand, Objekte, Marken, Text.
+/// Last computed hover information: page, revision, objects, marks, text.
 pub(crate) type HoverCache = RefCell<Option<(i64, u64, Vec<kxmodel::ElementId>, Vec<LineMark>, Option<String>)>>;
 
-/// Zwischenspeicher der Leitungsgeometrie: Blatt → (Änderungszähler, Zahl der Objekte, Geometrie ohne Netze).
+/// Cache of the wire geometry: page → (change counter, number of objects, geometry without nets).
 pub(crate) type GeomCache = RefCell<HashMap<i64, (u64, usize, Rc<PageGraph>)>>;
 
-/// Gleiche Stelle (auf eine Millionstel Blatteinheit).
+/// Same place (to a millionth of a page unit).
 fn same(a: P, b: P) -> bool {
     (a[0] - b[0]).abs() < 1e-6 && (a[1] - b[1]).abs() < 1e-6
 }
 
 impl Workspace {
-    /// Leitungen, Verbindungspunkte und Anschlüsse des Blatts ohne Netze (einmal je Stand gebaut wie der Fangindex).
+    /// Wires, junctions and connections of the page without nets (built once per revision like the snap index).
     pub(crate) fn wire_geom(&self, page: i64) -> Option<Rc<PageGraph>> {
         let doc = self.session.as_ref().and_then(|s| s.doc(page))?;
         let gen = self.page_gen.get(&page).copied().unwrap_or(0);
-        if let Some((g, n, geom)) = self.geom_cache.borrow().get(&page) {
+        if let Some((g, n, geom)) = self.caches.geom.borrow().get(&page) {
             if *g == gen && *n == doc.objects.len() {
                 return Some(geom.clone());
             }
         }
         let geom = Rc::new(wire_geometry(doc));
-        let mut cache = self.geom_cache.borrow_mut();
+        let mut cache = self.caches.geom.borrow_mut();
         if cache.len() > 64 {
             cache.clear();
         }
@@ -58,8 +58,8 @@ impl Workspace {
         Some(geom)
     }
 
-    /// Marken der Leitungsvorschau für die Stücke `segs` auf Blatt `page`: Start der laufenden Leitung, Verbindungspunkte, die
-    /// das Zeichnen setzt, Kreuzungen ohne Verbindung und das Ende am Anschluss (`on_pin`).
+    /// Marks of the wire preview for the pieces `segs` on page `page`: start of the running wire, junctions that
+    /// drawing sets, crossings without connection and the end at a connection (`on_pin`).
     pub(crate) fn line_marks(&self, page: i64, segs: &[[f64; 4]], on_pin: bool) -> Vec<LineMark> {
         let mut v = Vec::new();
         if let Some((bp, p)) = self.tool.line_begin {
@@ -83,8 +83,8 @@ impl Workspace {
         v
     }
 
-    /// Stil für die Fortsetzung einer Leitung, die an `p` beginnt: der Stil der Leitung, die dort endet (`End`) oder auf der
-    /// der Punkt liegt (`OnLine`, Abzweig). `None` für alles andere (Anschluss, Raster): dann gilt der Standardstil.
+    /// Style for continuing a wire that starts at `p`: the style of the wire that ends there (`End`) or on which
+    /// the point lies (`OnLine`, branch). `None` for everything else (connection, grid): then the default style applies.
     pub(crate) fn wire_style_at(&self, page: i64, p: P, kind: SnapKind) -> Option<Style> {
         if !matches!(kind, SnapKind::End | SnapKind::OnLine) {
             return None;
@@ -104,15 +104,15 @@ impl Workspace {
         None
     }
 
-    /// Das letzte gesetzte Stück der laufenden Leitung zurücknehmen (Backspace bei leerer Längeneingabe). Die Leitung läuft vom
-    /// vorherigen Punkt weiter; ist nichts mehr zurückzunehmen, fällt der Startpunkt weg. Ein Rückgängig-Schritt je Stück.
+    /// Takes back the last piece set of the running wire (Backspace with an empty length input). The wire runs on from the
+    /// previous point; if nothing is left to take back, the start point is dropped. One undo step per piece.
     pub(crate) fn line_back(&mut self, out: &mut InputOut) {
         let Some((page, _)) = self.tool.line_from else { return };
         out.page = page;
         let top = self.step_mark();
         let had_pieces = !self.tool.line_trail.is_empty();
         match self.tool.line_trail.last().copied() {
-            // der oberste Rückgängig-Schritt ist noch unser Stück (nichts anderes hat sich dazwischen geändert)
+            // the top undo step is still our piece (nothing else changed in between)
             Some((tp, prev, id)) if tp == page && id == top => {
                 self.tool.line_trail.pop();
                 if self.undo() {
@@ -129,7 +129,7 @@ impl Workspace {
         self.set_message(if had_pieces { "Leitung beendet: seitdem hat sich etwas anderes geändert" } else { "Startpunkt entfernt" });
     }
 
-    /// Ein Klick der laufenden Leitung merken (roher Zeigerort, Nummer des angelegten Rückgängig-Schritts oder 0); nur die letzten zwei zählen.
+    /// Remembers a click of the running wire (raw pointer place, number of the undo step created or 0); only the last two count.
     pub(crate) fn note_down(&mut self, raw: P, step: u64) {
         self.tool.line_downs.push((raw, step));
         if self.tool.line_downs.len() > 2 {
@@ -137,10 +137,10 @@ impl Workspace {
         }
     }
 
-    /// Doppelklick: die Oberfläche meldet ihn nach dem zweiten Klick. Hat dieser Klick, ein paar Pixel neben dem ersten, einen eigenen
-    /// Punkt gesetzt (der Fang sprang auf einen anderen Rasterpunkt), wird dieses Stück wieder zurückgenommen, ohne Eintrag in der
-    /// Wiederholen-Liste: die Leitung endet am Punkt des ersten Klicks. Nur wenn beide Klicks Stücke gesetzt haben und seitdem
-    /// nichts anderes geschah (der oberste Rückgängig-Schritt ist der des zweiten Klicks).
+    /// Double click: the UI reports it after the second click. If that click, a few pixels beside the first, set a point of its
+    /// own (the snap jumped to another grid point), that piece is taken back again, without an entry in the
+    /// redo list: the wire ends at the point of the first click. Only if both clicks set pieces and nothing else
+    /// happened since (the top undo step is that of the second click).
     pub(crate) fn drop_double_piece(&mut self, tol: f64, out: &mut InputOut) {
         let &[(r0, s0), (r1, s1)] = self.tool.line_downs.as_slice() else { return };
         if s0 == 0 || s1 == 0 || (r1[0] - r0[0]).hypot(r1[1] - r0[1]) > tol {
@@ -158,7 +158,7 @@ impl Workspace {
         }
     }
 
-    /// Die laufende Leitung ist zu Ende (ohne etwas zu verwerfen): Start, Spur und Stil gehen.
+    /// The running wire is finished (without discarding anything): start, track and style go.
     pub(crate) fn end_line(&mut self) {
         self.tool.line_from = None;
         self.tool.line_begin = None;
@@ -168,29 +168,29 @@ impl Workspace {
         self.tool.acquired.clear();
     }
 
-    /// Auskunft zum Hover im Auswahl-Werkzeug: Marken (Enden der Leitung, Anschlüsse des Geräts) und eine Zeile Text.
-    /// Die Antwort bleibt, solange Blatt, Stand und Objekte gleich sind (der Zeiger wandert über dasselbe Objekt).
+    /// Hover information in the select tool: marks (ends of the wire, connections of the device) and one line of text.
+    /// The answer stays while page, revision and objects are the same (the pointer moves over the same object).
     pub(crate) fn hover_info(&self, page: i64, ids: &[kxmodel::ElementId]) -> (Vec<LineMark>, Option<String>) {
-        // eine Gruppe von mehr als ein paar Hundert Objekten ist kein Gerät und keine Leitung
+        // a group of more than a few hundred objects is no device and no wire
         if ids.is_empty() || ids.len() > 400 {
             return (vec![], None);
         }
         let gen = self.page_gen.get(&page).copied().unwrap_or(0);
-        if let Some((p, g, i, marks, text)) = self.hover_cache.borrow().as_ref() {
+        if let Some((p, g, i, marks, text)) = self.caches.hover.borrow().as_ref() {
             if *p == page && *g == gen && i.as_slice() == ids {
                 return (marks.clone(), text.clone());
             }
         }
         let (marks, text) = self.hover_compute(page, ids);
-        *self.hover_cache.borrow_mut() = Some((page, gen, ids.to_vec(), marks.clone(), text.clone()));
+        *self.caches.hover.borrow_mut() = Some((page, gen, ids.to_vec(), marks.clone(), text.clone()));
         (marks, text)
     }
 
     fn hover_compute(&self, page: i64, ids: &[kxmodel::ElementId]) -> (Vec<LineMark>, Option<String>) {
         let (Some(m), Some(g)) = (self.session.as_ref().and_then(|s| s.model(page)), self.wire_geom(page)) else { return (vec![], None) };
         let mut marks = Vec::new();
-        // eine Leitung oder ein Leitungszug: die Enden des Zugs (Punkte, die nur ein Stück des Zugs berühren), offen oder verbunden
-        // (ein weiteres Leitungsende, ein Punkt oder ein Anschluss darauf), und die Länge
+        // a wire or a run of wires: the ends of the run (points that touch only one piece of it), open or connected
+        // (another wire end, a junction or a connection on it), and the length
         let segs: Vec<[f64; 4]> = ids
             .iter()
             .filter_map(|i| match m.what(*i) {
@@ -208,7 +208,7 @@ impl Workspace {
                     if in_chain > 1 {
                         continue;
                     }
-                    // auch ein T ohne Punkt (das Ende liegt mitten auf einer anderen Leitung) ist verbunden
+                    // a T without a junction (the end lies in the middle of another wire) is connected too
                     let joined = g.wire_ends_at(p) > 1 || g.has_dot(p) || g.pins_at(p) > 0 || g.wires_through(p) > 0;
                     open += !joined as usize;
                     marks.push(LineMark { p, kind: if joined { "end_joined" } else { "end_open" } });
@@ -217,7 +217,7 @@ impl Workspace {
             let text = format!("Leitung, {} pt{}", kxewf::num::fmt_num((len * 10.0).round() / 10.0), if open > 0 { ", offenes Ende" } else { "" });
             return (marks, Some(text));
         }
-        // ein Gerät: Anschlüsse (belegt, wenn eine Leitung sie berührt oder ein zweiter Anschluss darauf liegt) und Kennzeichen
+        // a device: connections (used if a wire touches them or a second connection lies on them) and tag
         let (mut pins, mut joined, mut tag) = (0usize, 0usize, String::new());
         let mut syms: std::collections::BTreeSet<kxmodel::PlacementId> = Default::default();
         for &id in ids {
@@ -226,7 +226,7 @@ impl Workspace {
                 kxmodel::What::Device { part: kxmodel::DevPart::Text(kxmodel::Field::Pin), .. } => {
                     let Some(pin) = d.pins.iter().find(|p| p.id == id) else { continue };
                     let p = pin.at;
-                    // der Anschluss selbst steht im Graphen, wenn er zu einem Symbol gehört (er trägt den Verweis seines Geräts)
+                    // the connection itself is in the graph if it belongs to a symbol (it carries the reference of its device)
                     let sym = d.placement;
                     let own = sym.is_some() as usize;
                     syms.extend(sym);
@@ -242,7 +242,7 @@ impl Workspace {
         if pins == 0 {
             return (vec![], None);
         }
-        // eine Gruppe mehrerer Geräte trägt kein einzelnes Kennzeichen
+        // a group of several devices carries no single tag
         let name = if syms.len() > 1 {
             format!("{} Geräte", syms.len())
         } else if tag.is_empty() {
@@ -253,9 +253,9 @@ impl Workspace {
         (marks, Some(format!("{name}, {joined} von {pins} Anschlüssen belegt")))
     }
 
-    /// Das nächste wählbare Objekt, das keine Leitung ist, höchstens `reach` weg: Objekt und Abstand. `texts`: auch Texte zählen
-    /// (Kennzeichen, Anschlussnamen; für Klick und Hover), sonst nur Striche und Flächen (Anschlüsse eines Geräts im
-    /// Leitungswerkzeug). Erst der Abstand, dann die Art: die teure Prüfung nur für Kandidaten in Reichweite.
+    /// The nearest selectable object that is no wire, at most `reach` away: object and distance. `texts`: texts count too
+    /// (tags, connection names; for click and hover), else only strokes and areas (connections of a device in the
+    /// wire tool). First the distance, then the kind: the costly check only for candidates in reach.
     pub(crate) fn device_near(&mut self, page: i64, p: P, reach: f64, texts: bool) -> Option<(kxmodel::ElementId, f64)> {
         let (items, grid) = self.page_hits(page);
         let m = self.session.as_ref().and_then(|s| s.model(page))?;
@@ -270,8 +270,8 @@ impl Workspace {
             if d > reach || best.is_some_and(|b| d >= b.1) {
                 continue;
             }
-            // Leitungen und Verbindungspunkte zählen nicht: auf einem Abzweig gilt die Leitung (ein Punkt allein liesse sich
-            // sonst von ihr wegziehen)
+            // wires and junctions do not count: on a branch the wire counts (a junction alone could otherwise
+            // be dragged away from it)
             if ok(o) && !m.is_line(o) && !matches!(m.what(o), kxmodel::What::Junction(_)) {
                 best = Some((o, d));
             }
@@ -279,8 +279,8 @@ impl Workspace {
         best
     }
 
-    /// Leitungswerkzeug: die Anschlüsse des Geräts nahe dem Zeiger (offen oder belegt), schon bevor der Fang einen davon packt.
-    /// So sieht man beim Annähern, wo die Klemmen eines Motors liegen. Leitungen zählen nicht (sie lägen oft näher).
+    /// Wire tool: the connections of the device near the pointer (open or used), even before the snap grabs one of them.
+    /// So approaching shows where the terminals of a motor are. Wires do not count (they are often closer).
     pub(crate) fn device_pins_near(&mut self, page: i64, raw: P, tol: f64) -> Vec<LineMark> {
         let reach = self.snap_reach(tol) * 1.5;
         let Some((o, _)) = self.device_near(page, raw, reach, false) else { return vec![] };
@@ -290,7 +290,7 @@ impl Workspace {
     }
 }
 
-/// `p` liegt im Inneren der Strecke a–b (nicht an den Enden) auf 0,06 genau.
+/// `p` lies inside the segment a–b (not at the ends), to 0.06.
 fn on_inside(a: P, b: P, p: P) -> bool {
     if same(a, p) || same(b, p) {
         return false;
