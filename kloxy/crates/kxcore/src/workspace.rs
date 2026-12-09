@@ -988,14 +988,14 @@ impl Workspace {
     pub fn symbol_bytes(&mut self, id: &str) -> Option<Vec<u8>> {
         let (items, frame) = self.book.items(id)?;
         let h = kxewf::doc::PageHeader { paper: frame, ..Default::default() };
-        Some(crate::draw::wire::encode_page(&h, &items))
+        Some(kxrender::picture::encode_page(&h, &items))
     }
 
     /// Like `symbol_bytes`, rotated (quarters, 0 to 3) and optionally mirrored: the ghost of the symbol tool.
     pub fn symbol_bytes_rot(&mut self, id: &str, rot: u8, mirror: bool) -> Option<Vec<u8>> {
         let (items, frame) = self.book.items_ops(id, &kxewf::session::ops_of(rot, mirror))?;
         let h = kxewf::doc::PageHeader { paper: frame, ..Default::default() };
-        Some(crate::draw::wire::encode_page(&h, &items))
+        Some(kxrender::picture::encode_page(&h, &items))
     }
 
     pub fn set_message(&mut self, m: impl Into<String>) {

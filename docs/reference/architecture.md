@@ -10,10 +10,12 @@ layers above it. Decisions behind this: [Tauri UI](../decisions/2026-11-25-tauri
 
 | Layer | Crate | Job | Depends on |
 |---|---|---|---|
-| App | `desktop/` (`kxdesk`) | Tauri shell and React UI; draws sheets from the core's draw list | `kxcore`, `kxagents`, `kxdocs`, `kxsdk`, `kxewf`, `kxplc`, `kxmodel` |
+| App | `desktop/` (`kxdesk`) | Tauri shell and React UI; draws sheets from the core's draw list | `kxcore`, `kxagents`, `kxdocs`, `kxplant`, `kxsdk`, `kxewf`, `kxplc`, `kxmodel` |
 | Core | `kxcore` | workspace without UI: document, undo, tools as state machines, command registry, the agent loop and the tools it runs | all crates below |
 | Features | `kxagents` | AI agents without the workspace: agents and their store, tasks and their files, modes and cards, cost ledger, providers, voice settings | `kxsdk`, `kxcatalog`, `kxai` |
-| Features | `kxdocs` | project documents without the workspace: revisions (store, snapshots, release files, change sheet and title block on a session) | `kxewf`, `kxmodel`, `kxsdk` |
+| Features | `kxdocs` | project documents without the workspace: lists, articles, revisions, versions, terms, cabinet, project data | `kxewf`, `kxmodel`, `kxsdk`, `kxcatalog` |
+| Features | `kxplant` | plant, structure, principle schematic and PLC drawing on a session: structure checks, reconciliation, unit chains, project lists, PLC overview, plugging and follow-up, EWF card pages | `kxsdk`, `kxewf`, `kxplc`, `kxcatalog`, `kxmodel` |
+| Features | `kxrender` | the picture of a page for the UI (draw list with list pages, encoding) and PDF/DXF output with links, from a session | `kxewf`, `kxmodel` |
 | Domain | `kxsdk` | domain logic without UI: layout, routing, field feeders, typicals, company standard, rules, agent tools | `kxewf`, `kxmodel`, `kxcatalog`, `kxplc` |
 | Format and data | `kxewf` | EWF read and write (byte-exact), `Session` (editing, transactions, deltas), nets, cross references, lists, PDF/DXF/SVG | `kxmodel` |
 | Format and data | `kxplc` | PLC hardware data: modules, terminals, channels, station layout | `kxmodel` |

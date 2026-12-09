@@ -546,3 +546,22 @@ pub fn symbol_selection(s: &Session, cat: &Catalog, proj: &PlcProject, page: i64
     let choices = if d.role == PlcRole::Channel { choices(s, cat, proj, sign.as_str(), sym, &tag, &channel) } else { vec![] };
     Some(PlcSelection { role: role.into(), page, tag, channel, station, slot, linked, shape: shape.into(), choices })
 }
+
+/// Grey hints in empty fields of the PLC symbols of a page (screen only).
+pub fn hints(s: &Session, page: i64) -> Vec<kxewf::draw::Item> {
+    let (Some(d), Some(m)) = (s.doc(page), s.model(page)) else { return vec![] };
+    let roles: HashMap<PlacementId, PlcRole> = s.devices().on_page(page).filter_map(|p| Some((p.id, ps::role_of(&p.symbol)?))).collect();
+    if roles.is_empty() {
+        return vec![];
+    }
+    let mut out = Vec::new();
+    for t in m.dev_texts().filter(|t| t.text.trim().is_empty()) {
+        let Some(role) = t.placement.and_then(|x| roles.get(&x)) else { continue };
+        let Some(label) = ps::hint(*role, &t.field) else { continue };
+        if let Some(prim) = d.obj(t.id).and_then(|o| kxewf::draw::hint_prim(o, label)) {
+            out.push(kxewf::draw::Item { prim, obj: Some(t.id) });
+        }
+    }
+    out.sort_by_key(|it| it.obj);
+    out
+}

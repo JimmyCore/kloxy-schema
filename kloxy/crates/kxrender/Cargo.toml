@@ -1,0 +1,13 @@
+[package]
+name = "kxrender"
+description = "Picture of a page for the UI and PDF/DXF output, from a session"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+kxewf = { path = "../kxewf" }
+kxmodel = { path = "../kxmodel" }
+
+[dev-dependencies]
+kxtest = { path = "../kxtest" }

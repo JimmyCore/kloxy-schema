@@ -2536,6 +2536,7 @@ dependencies = [
  "kxmodel",
  "kxplant",
  "kxplc",
+ "kxrender",
  "kxscript",
  "kxsdk",
  "kxtest",
@@ -2627,6 +2628,15 @@ dependencies = [
  "kxmodel",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "kxrender"
+version = "0.1.0"
+dependencies = [
+ "kxewf",
+ "kxmodel",
+ "kxtest",
 ]
 
 [[package]]

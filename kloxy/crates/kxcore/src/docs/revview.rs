@@ -30,7 +30,7 @@ impl Workspace {
     pub fn rev_old_page_bytes(&mut self, id: &str, page: i64) -> Result<Vec<u8>, String> {
         let folder = self.rev_required()?;
         let (h, items) = self.chk.rev.old_page(&folder, id, page)?;
-        Ok(crate::draw::wire::encode_page(&h, &items))
+        Ok(kxrender::picture::encode_page(&h, &items))
     }
 
     /// Changes of sheet `page` between the state `id` and today.

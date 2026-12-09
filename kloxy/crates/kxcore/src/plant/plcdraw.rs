@@ -942,24 +942,3 @@ pub fn sheet(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     o.changed = vec![num];
     o
 }
-
-// ------------------------------------------------------------------ Screen hints
-
-/// Grey hints in empty fields of the PLC symbols of a page (screen only).
-pub fn hints(s: &kxewf::session::Session, page: i64) -> Vec<kxewf::draw::Item> {
-    let (Some(d), Some(m)) = (s.doc(page), s.model(page)) else { return vec![] };
-    let roles: HashMap<kxmodel::PlacementId, PlcRole> = s.devices().on_page(page).filter_map(|p| Some((p.id, ps::role_of(&p.symbol)?))).collect();
-    if roles.is_empty() {
-        return vec![];
-    }
-    let mut out = Vec::new();
-    for t in m.dev_texts().filter(|t| t.text.trim().is_empty()) {
-        let Some(role) = t.placement.and_then(|x| roles.get(&x)) else { continue };
-        let Some(label) = ps::hint(*role, &t.field) else { continue };
-        if let Some(prim) = d.obj(t.id).and_then(|o| kxewf::draw::hint_prim(o, label)) {
-            out.push(kxewf::draw::Item { prim, obj: Some(t.id) });
-        }
-    }
-    out.sort_by_key(|it| it.obj);
-    out
-}

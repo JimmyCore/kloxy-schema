@@ -1,42 +1,41 @@
-//! Das Bild eines Blatts ausserhalb des Kern-Threads. Nach einer Änderung lädt die Oberfläche die
-//! geänderten Blätter neu; Zeichenliste und Kodierung kosten je Blatt 20–25 ms. Der Kern gibt dafür nur eine Lese-Kopie
-//! heraus (`Workspace::page_job`), gerechnet wird daneben, und die Zeichenliste kommt danach in den Zwischenspeicher
-//! (`Workspace::take_page`). Eingaben warten so nicht auf das Bild.
+//! The picture of a page outside the core thread. After a change the UI reloads the changed pages; draw list and
+//! encoding cost 20–25 ms per page. The core only hands out a read copy for it (`Workspace::page_job`), the work runs
+//! beside it, and the draw list goes into the cache afterwards (`Workspace::take_page`). So inputs do not wait for the
+//! picture. Drawing and encoding are in `kxrender::picture`.
 
-use kxewf::draw::{doc_items, doc_items_with, Item};
-use kxewf::library::Article;
+use kxewf::draw::Item;
 use kxewf::session::Session;
 use std::sync::Arc;
 use std::time::Instant;
 
-/// Stand, zu dem eine Zeichenliste gilt: `page_gen` des Arbeitsbereichs (Listenblätter ändern sich auch mit dem
-/// Projekt) und Stand des Blatts (`Doc::gen`, eindeutig über alle Sitzungen: ein anderes geöffnetes Projekt passt nie).
+/// Revision a draw list is valid for: `page_gen` of the workspace (list pages change with the project too) and the
+/// revision of the page (`Doc::gen`, unique over all sessions: another open project never fits).
 pub(crate) type ItemsGen = (u64, u64);
 
-/// Auftrag für das Bild eines Blatts.
+/// Job for the picture of a page.
 pub struct PageJob {
     pub(crate) view: Option<Session>,
     pub(crate) num: i64,
-    /// Stand beim Auftrag
+    /// revision at the time of the job
     pub(crate) gen: ItemsGen,
-    /// die Zeichenliste aus dem Zwischenspeicher, wenn sie zum Stand passt
+    /// the draw list from the cache if it fits the revision
     pub(crate) items: Option<Arc<Vec<Item>>>,
 }
 
-/// Ergebnis eines [`PageJob`].
+/// Result of a [`PageJob`].
 pub struct PageOut {
-    /// kodierte Zeichenliste für die Oberfläche
+    /// encoded draw list for the UI
     pub bytes: Vec<u8>,
-    /// Rechenzeit (µs)
+    /// computing time (µs)
     pub us: u64,
     pub(crate) num: i64,
     pub(crate) gen: ItemsGen,
-    /// neu gerechnete Zeichenliste (None: sie kam aus dem Zwischenspeicher)
+    /// newly computed draw list (None: it came from the cache)
     pub(crate) built: Option<Arc<Vec<Item>>>,
 }
 
 impl PageJob {
-    /// Die Zeichenliste: aus dem Zwischenspeicher oder neu gerechnet.
+    /// The draw list: from the cache or computed anew.
     pub(crate) fn items(&self) -> Arc<Vec<Item>> {
         match (&self.items, &self.view) {
             (Some(it), _) => it.clone(),
@@ -45,38 +44,19 @@ impl PageJob {
         }
     }
 
-    /// Bild rechnen: Zeichenliste, Hinweise der SPS-Symbole, Kodierung.
+    /// Computes the picture: draw list, hints of the PLC symbols, encoding.
     pub fn run(self) -> PageOut {
         let t = Instant::now();
         let items = self.items();
         let built = self.items.is_none().then(|| items.clone());
-        let (header, hints) = match &self.view {
-            Some(s) => (s.doc(self.num).map(|d| d.header()).unwrap_or_default(), crate::plant::plcdraw::hints(s, self.num)),
-            None => (Default::default(), vec![]),
-        };
-        // leere Felder der SPS-Symbole: graue Hinweise, nur am Bildschirm (nicht in der Zeichenliste, also nicht im PDF)
-        let bytes = if hints.is_empty() {
-            crate::draw::wire::encode_page(&header, &items)
-        } else {
-            let mut all = items.as_ref().clone();
-            all.extend(hints);
-            crate::draw::wire::encode_page(&header, &all)
-        };
+        // empty fields of the PLC symbols: grey hints, on screen only (not in the draw list, so not in the PDF)
+        let hints = self.view.as_ref().map(|s| kxplant::plc::view::hints(s, self.num)).unwrap_or_default();
+        let bytes = kxrender::picture::page_picture(self.view.as_ref(), self.num, &items, hints);
         PageOut { bytes, us: t.elapsed().as_micros() as u64, num: self.num, gen: self.gen, built }
     }
 }
 
-/// Die Zeichenliste eines Blatts; Listenblätter mit Projektlisten, Artikeldaten und Symbolbibliotheken.
+/// The draw list of a page; list pages with the article data of the company.
 fn items_of(s: &Session, num: i64) -> Vec<Item> {
-    let Some(d) = s.doc(num) else { return vec![] };
-    let lists = s.model(num).is_some_and(|m| !m.tables.is_empty());
-    match s.project() {
-        Some(p) if lists => {
-            // Artikeldaten (Bilder und Masse der Schaltschrank-Ansicht) und Symbolbibliotheken (Gehäuse, Geräte)
-            let arts: Arc<Vec<Article>> = kxdocs::articles::articles_data(&crate::docs::articles::default_paths());
-            let lookup = |id: &str| s.symbol_lookup.as_ref().and_then(|f| f(id));
-            doc_items_with(d, &s.logos(), &kxewf::lists::ProjectLists::new(p, &arts).with_symbols(&lookup))
-        }
-        _ => doc_items(d, &s.logos()),
-    }
+    kxrender::picture::page_items(s, num, || kxdocs::articles::articles_data(&crate::docs::articles::default_paths()))
 }
