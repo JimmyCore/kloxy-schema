@@ -4,7 +4,7 @@
 //! (`members`) and its id in the project (`PlacementId`), which its texts carry too. Which device it shows is told
 //! by the project's device register (`crate::Devices`).
 
-use crate::{Align, Class, ElementId, Field, Known, Origin, PageHeader, PlacementId, Rect, Role, SheetKind, P};
+use crate::{Align, Class, ElementId, Field, Known, Origin, PageHeader, PlacementId, Rect, Role, SheetBands, SheetKind, P};
 
 /// Pin of a device.
 #[derive(Clone, Debug, PartialEq)]
@@ -271,6 +271,8 @@ pub struct Sheet {
     pub kind: Known<SheetKind>,
     /// height of the terminal line: the row of terminals the field devices hang below
     pub terminal_line: Option<Known<f64>>,
+    /// distances of cables and field devices below the terminal line
+    pub bands: Option<Known<SheetBands>>,
     /// how wires were told apart from graphic lines (in EWF by line width and dash)
     pub wire_origin: Origin,
     pub devices: Vec<Placement>,

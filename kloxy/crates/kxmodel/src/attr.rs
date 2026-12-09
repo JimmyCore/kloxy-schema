@@ -62,6 +62,13 @@ pub enum SheetKind {
     List,
 }
 
+/// Distances below the terminal line of a sheet: down to the cables and down to the pins of the field devices.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SheetBands {
+    pub cable: f64,
+    pub device: f64,
+}
+
 /// Kind of a potential.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum PotentialKind {

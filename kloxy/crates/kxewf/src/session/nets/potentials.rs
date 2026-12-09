@@ -2,6 +2,7 @@
 
 use super::check::PageCheck;
 use super::*;
+use kxmodel::{Known, SheetKind};
 
 /// Potentials of the whole project: page nets joined across objects and pages.
 #[derive(Clone, Debug, Default)]
@@ -81,13 +82,11 @@ pub(super) fn is_break(kind: &str) -> bool {
 /// Cache of the nets of a session (`Session::potentials`).
 #[derive(Default)]
 pub(crate) struct NetCache {
-    /// je Blatt: Stand des Blatts, ob es als Prinzipschema gilt, sein Blattnetz
+    /// per page: state of the page, whether it counts as a principle diagram, its page net
     pub(super) graphs: HashMap<i64, (u64, bool, Arc<PageGraph>)>,
-    /// per page: state and whether the content looks like a principle schematic (more symbols without kind than devices)
-    pub(super) looks: HashMap<i64, (u64, bool)>,
     /// the potentials and the state they are built from
     pub(super) pot: Option<(NetStamp, Arc<Potentials>)>,
-    /// Kanalbericht zu diesen Potentialen (`Session::channel_report`)
+    /// channel report on these potentials (`Session::channel_report`)
     pub(crate) chan: Option<(Arc<Potentials>, Arc<crate::session::chantext::ChanReport>)>,
     /// per page the connection check of its page net
     pub(super) checks: HashMap<i64, (Arc<PageGraph>, Arc<PageCheck>)>,
@@ -101,31 +100,27 @@ pub(super) struct NetStamp {
 }
 
 impl Session {
-    /// Is this page a principle diagram (pipes, ducts, symbols without a tag), not an electrical
-    /// schematic? The person's choice (`sheet_kind_override`) comes first; else a page title with
-    /// "Prinzip" says so, else the page shows more symbols without a kind than devices. Nets, the
-    /// connection check and the wire lists leave such pages out: a pipe is no wire.
-    pub fn is_principle_sheet(&self, num: i64) -> bool {
+    /// What page `num` is: the person's choice (`sheet_kind_override`, set) comes first; else a page title with
+    /// "Prinzip" (estimated); else the kind of its model, read from the content. A page that is not loaded and has no
+    /// choice or title counts as an electrical schematic (estimated).
+    pub fn sheet_kind(&self, num: i64) -> Known<SheetKind> {
         if let Some(k) = self.sheet_kind_override.get(&num) {
-            return *k;
+            return Known::set(*k);
         }
-        let titled = match self.project() {
-            Some(p) => p.page_by_num(num).is_some_and(|pg| pg.txt.to_lowercase().contains("prinzip")),
-            None => self.title().to_lowercase().contains("prinzip"),
+        let title = match self.project() {
+            Some(p) => p.page_by_num(num).map(|pg| pg.txt.clone()).unwrap_or_default(),
+            None => self.title(),
         };
-        if titled {
-            return true;
+        if let Some(k) = crate::estimate::sheet_kind_of_title(&title) {
+            return k;
         }
-        let Some(doc) = self.doc(num) else { return false };
-        let mut cache = self.nets_cache.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some((gen, looks)) = cache.looks.get(&num) {
-            if *gen == doc.gen() {
-                return *looks;
-            }
-        }
-        let looks = crate::estimate::looks_principle(doc);
-        cache.looks.insert(num, (doc.gen(), looks));
-        looks
+        self.model(num).map(|m| m.kind).unwrap_or_default()
+    }
+
+    /// Is this page a principle diagram (pipes, ducts, symbols without a tag), not an electrical schematic
+    /// (`sheet_kind`)? Nets, the connection check and the wire lists leave such pages out: a pipe is no wire.
+    pub fn is_principle_sheet(&self, num: i64) -> bool {
+        self.sheet_kind(num).value == SheetKind::Principle
     }
 
     /// Nets of all pages joined to potentials. Loads all pages. Principle diagrams get an empty graph.

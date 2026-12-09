@@ -19,7 +19,7 @@ mod kind;
 pub mod op;
 mod sheet;
 
-pub use attr::{volts_in, ConductorAttrs, CoreColor, Known, Origin, Potential, PotentialKind, SheetKind, SignalKind};
+pub use attr::{volts_in, ConductorAttrs, CoreColor, Known, Origin, Potential, PotentialKind, SheetBands, SheetKind, SignalKind};
 pub use conductor::{Conductor, End, Net};
 pub use devices::{norm_tag, Device, Devices, PlacementInfo};
 pub use grid::Grid;

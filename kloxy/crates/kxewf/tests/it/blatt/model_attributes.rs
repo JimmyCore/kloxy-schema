@@ -34,6 +34,25 @@ fn sheet_kind_and_terminal_line_are_estimated_from_ewf() {
 }
 
 #[test]
+fn bands_below_the_terminal_line_are_estimated_from_the_drawing() {
+    let (s, _p) = open();
+    let field = s.model(104).unwrap();
+    let b = field.bands.expect("sheet 104 has cables and field devices below its terminals");
+    assert_eq!(b.origin, Origin::Estimated);
+    assert!(b.value.cable > 0.0 && b.value.device > b.value.cable, "{b:?}");
+    assert!(s.model(1).unwrap().bands.is_none(), "no terminal line, no bands");
+}
+
+#[test]
+fn the_page_title_names_a_principle_diagram() {
+    let k = kxewf::estimate::sheet_kind_of_title("Prinzipschema Lüftung").expect("title with Prinzip");
+    assert_eq!((k.value, k.origin), (SheetKind::Principle, Origin::Estimated));
+    assert!(kxewf::estimate::sheet_kind_of_title("Einspeisung").is_none());
+    let (s, _p) = open();
+    assert_eq!(s.sheet_kind(1).origin, Origin::Estimated, "without a choice every kind from EWF is estimated");
+}
+
+#[test]
 fn potentials_come_from_named_interruption_points() {
     let (s, _p) = open();
     let kinds = |page: i64| -> Vec<(String, PotentialKind, Option<f64>)> {

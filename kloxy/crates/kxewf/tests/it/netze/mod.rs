@@ -1,8 +1,8 @@
-//! Netze, Leiter, Unterbrechungen, Verbindungsprüfung.
+//! Nets, conductors, interruption points, connection check.
 
 mod befunde_je_stand;
-mod je_stand;
 mod leiter;
+mod per_state;
 mod potentiale;
 mod unterbrechungen;
 mod verweise;
