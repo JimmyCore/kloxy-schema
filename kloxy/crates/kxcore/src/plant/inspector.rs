@@ -1,20 +1,20 @@
-//! Inspektor der Auswahl (Logik aus `msedit`: panels/inspector.rs, ohne Oberfläche).
+//! Inspector of the selection (the logic of the right column, without UI).
 //!
-//! `inspect_full` liefert zur Auswahl die Abschnitte, die die rechte Spalte zeigt: Kopf (Art, Name), Gerät mit
-//! Feldern, Anschlüssen, Kontaktspiegel und Verweisen, Text, Rahmen (Grösse), Position, Darstellung (Linie, Füllung),
-//! bei Leitungen die Geometrie (nur lesend). Änderungen laufen über Befehle mit Argument (jede ein Rückgängig-Schritt):
+//! `inspect_full` gives for the selection the sections the right column shows: head (kind, name), device with
+//! fields, pins, contact mirror and references, text, frame (size), position, look (line, fill),
+//! for wires the geometry (read only). Changes run as commands with an argument (each one undo step):
 //!
-//! * `sel.set`   `blatt=N;ids=1,2,3` oder `blatt=N;sym=S`: Auswahl setzen (Gruppen werden ergänzt, Gesperrtes fällt weg)
-//! * `obj.text`  erste Zeile Objektnummer (optional `N;seite=S`), danach der Text: Feld eines Geräts oder freier Text
-//! * `obj.style` `attr=lsize;wert=0.5` (lsize, lkind, lcolor, fkind, fcolor, tsize, tjust) für die Auswahl
-//! * `obj.pos`   `x=…;y=…`: linke untere Ecke der Auswahl setzen, Leitungen folgen
-//! * `obj.size`  `obj=N;b=…;h=…`: Rahmen eines Rechtecks, Ovals, Bogens oder Texts
+//! * `sel.set`   `blatt=N;ids=1,2,3` or `blatt=N;sym=S`: set the selection (groups are completed, locked things drop out)
+//! * `obj.text`  first line the object number (optionally `N;seite=S`), then the text: field of a device or free text
+//! * `obj.style` `attr=lsize;wert=0.5` (lsize, lkind, lcolor, fkind, fcolor, tsize, tjust) for the selection
+//! * `obj.pos`   `x=…;y=…`: set the lower left corner of the selection, wires follow
+//! * `obj.size`  `obj=N;b=…;h=…`: frame of a rectangle, oval, arc or text
 //!
-//! Auswahl-Signatur: `obj.pos` und `obj.style` nehmen optional `obj=1,2,3;seite=S` (Objekte der Auswahl und Blatt),
-//! `obj.text` und `obj.size` optional `seite=S`. Weicht die Signatur von der aktuellen Auswahl ab (die Oberfläche
-//! übernimmt Eingaben erst beim Verlassen des Feldes, da kann die Auswahl schon eine andere sein), lehnt der Kern ab:
-//! „Auswahl hat sich geändert“. Ohne Signatur (Befehlszeile) wirkt der Befehl auf die aktuelle Auswahl.
-//! * `dev.type` (Artikeltyp) gehört zu `articles.rs`; der Inspektor ruft ihn auf
+//! Selection signature: `obj.pos` and `obj.style` optionally take `obj=1,2,3;seite=S` (objects of the selection and sheet),
+//! `obj.text` and `obj.size` optionally `seite=S`. If the signature differs from the current selection (the UI
+//! only sends input when the field is left, by then the selection may be another one), the core refuses:
+//! "Auswahl hat sich geändert". Without a signature (command line) the command acts on the current selection.
+//! * `dev.type` (article type) belongs to `articles.rs`; the inspector calls it
 
 use crate::base::args::{get, parse_args};
 use crate::commands::{CommandOut, Inspect};
@@ -24,12 +24,13 @@ use crate::workspace::Workspace;
 use kxewf::session::nav::LinkTarget;
 use kxewf::session::objgeom::has_rect;
 use kxewf::style::{base_kind, Attr};
-use kxmodel::ElementId;
+use kxmodel::edit::{Edit, Fill, Look, Rgb};
+use kxmodel::{Align, ElementId};
 use kxsdk::geom::prim_bbox;
 use serde::Serialize;
 use std::collections::BTreeSet;
 
-// ------------------------------------------------------------------ Daten
+// ------------------------------------------------------------------ Data
 
 #[derive(Serialize, Clone, Debug)]
 pub struct FieldRow {
@@ -58,26 +59,26 @@ impl From<&LinkTarget> for LinkRow {
     }
 }
 
-/// Ein Gerät: Felder, Anschlüsse, Kontaktspiegel, Verweise.
+/// A device: fields, pins, contact mirror, references.
 #[derive(Serialize, Clone, Debug, Default)]
 pub struct DevDetail {
-    /// das Gerät (Kennung seines ersten Objekts)
+    /// the device (id of its first object)
     pub first: ElementId,
     pub tag: String,
-    /// Artikeltyp (`typ` des Symbols)
+    /// article type (`typ` of the symbol)
     pub typ: String,
     pub name: String,
-    /// Symbolname und Art
+    /// symbol name and kind
     pub sub: String,
     pub lage: String,
     pub fields: Vec<FieldRow>,
     pub pins: Vec<PinRow>,
-    /// Kontaktspiegel: (Platz, Lage des Kontakts oder „frei“)
+    /// contact mirror: (place, position of the contact or "frei")
     pub slots: Vec<(String, String)>,
     pub links: Vec<LinkRow>,
-    /// Spule eines Schützkontakts: `Ok` = Lage, `Err` = keine Spule zugeordnet
+    /// coil of a contactor contact: `Ok` = position, `Err` = no coil assigned
     pub coil: Option<Result<String, ()>>,
-    /// Projekt (.ewf): Artikeltyp ist änderbar
+    /// project (.ewf): the article type can be changed
     pub project: bool,
 }
 
@@ -86,7 +87,7 @@ pub struct TextDetail {
     pub obj: ElementId,
     pub text: String,
     pub size: f64,
-    /// 0 links, 1 mittig, 2 rechts
+    /// 0 left, 1 centre, 2 right
     pub just: i32,
 }
 
@@ -94,7 +95,7 @@ pub struct TextDetail {
 pub struct LineDetail {
     pub obj: ElementId,
     pub line: [f64; 4],
-    /// Enden an freien Stellen (sonst an einem Geräteanschluss)
+    /// ends at free places (otherwise at a device pin)
     pub free: [bool; 2],
     pub length: f64,
     pub angle: f64,
@@ -112,7 +113,7 @@ pub struct StrokeDetail {
     pub lsize: Option<f64>,
     pub lkind: Option<String>,
     pub lcolor: Option<String>,
-    /// Füllung nur, wenn alle gewählten Objekte geschlossen sind
+    /// fill only if all selected objects are closed
     pub fill: bool,
     pub fkind: Option<i32>,
     pub fcolor: Option<String>,
@@ -121,16 +122,16 @@ pub struct StrokeDetail {
 #[derive(Serialize, Clone, Debug, Default)]
 pub struct Palette {
     pub dashes: Vec<(&'static str, &'static str)>,
-    /// (Code, Name, Farbe als `#rrggbb`)
+    /// (code, name, colour as `#rrggbb`)
     pub colors: Vec<(&'static str, &'static str, &'static str)>,
 }
 
-/// Die Abschnitte des Inspektors zur Auswahl.
+/// The sections of the inspector for the selection.
 #[derive(Serialize, Clone, Debug, Default)]
 pub struct InspectDetail {
     /// `device`, `wire`, `text`, `shape`, `point`, `many`, `other`
     pub kind: &'static str,
-    /// Blatt und Objektnummern der Auswahl: die Oberfläche schickt sie mit jedem Änderungsbefehl mit (Auswahl-Signatur)
+    /// Sheet and object numbers of the selection: the UI sends them with every change command (selection signature)
     pub page: i64,
     pub sel: Vec<ElementId>,
     pub title: String,
@@ -145,7 +146,7 @@ pub struct InspectDetail {
     pub bbox: Option<[f64; 4]>,
     pub device: Option<DevDetail>,
     pub text: Option<TextDetail>,
-    /// Rahmen eines einzelnen Rechtecks, Ovals, Bogens oder Texts: Objekt und (x, y, b, h)
+    /// Frame of a single rectangle, oval, arc or text: object and (x, y, w, h)
     pub rect: Option<(ElementId, [f64; 4])>,
     pub line: Option<LineDetail>,
     pub point: Option<[f64; 2]>,
@@ -155,7 +156,7 @@ pub struct InspectDetail {
 }
 
 const DASHES: &[(&str, &str)] = &[("0", "Durchgezogen"), ("13_3", "Gestrichelt"), ("16_3_1_3", "Strichpunkt"), ("5_3", "Kurz gestrichelt")];
-/// Aderfarben wie im Schaltschrank (IEC 60445 und Praxis).
+/// Wire colours as in the switch cabinet (IEC 60445 and practice).
 const COLORS: &[(&str, &str, &str)] = &[
     ("0", "Schwarz", "#000000"),
     ("&00C00000", "Rot", "#c00000"),
@@ -166,6 +167,14 @@ const COLORS: &[(&str, &str, &str)] = &[
     ("&00E07000", "Orange", "#e07000"),
 ];
 
+/// Dash and gap lengths of a line kind code (`0` is solid).
+fn dash_lengths(code: &str) -> Vec<f64> {
+    match code.trim() {
+        "0" => Vec::new(),
+        c => c.split('_').filter_map(num).collect(),
+    }
+}
+
 fn same<T: PartialEq + Clone>(v: &[T]) -> Option<T> {
     let f = v.first()?.clone();
     v.iter().all(|x| *x == f).then_some(f)
@@ -175,8 +184,8 @@ fn num(v: &str) -> Option<f64> {
     crate::base::num::parse_f64(v)
 }
 
-/// Zahl zu einem Schlüssel: fehlt er (oder ist leer), `Ok(None)`; steht dort etwas, das keine endliche Zahl ist (Text,
-/// `nan`, `inf`), ein Fehler mit Meldung, damit nie ein halber Befehl mit dem Rest der Angaben läuft.
+/// Number for a key: if it is missing (or empty), `Ok(None)`; if something is there that is no finite number (text,
+/// `nan`, `inf`), an error with a message, so that a half command never runs with the rest of the values.
 fn opt_num(a: &[(String, String)], keys: &[&str], what: &str) -> Result<Option<f64>, String> {
     match get(a, keys).map(str::trim).filter(|v| !v.is_empty()) {
         None => Ok(None),
@@ -186,13 +195,13 @@ fn opt_num(a: &[(String, String)], keys: &[&str], what: &str) -> Result<Option<f
 
 const STALE: &str = "Auswahl hat sich geändert";
 
-/// Objekt aus einem Argument der Oberfläche: dieselbe Zahl, die sie mit der Zeichnung bekommen hat (die Kennung).
+/// Object from an argument of the UI: the same number it got with the drawing (the id).
 pub(crate) fn obj_of(v: &str) -> Option<ElementId> {
     v.trim().parse::<u64>().ok().and_then(kxewf::model::from_handle)
 }
 
-/// Prüft die Auswahl-Signatur (`seite=S`, bei `with_ids` auch `obj=1,2,3`) gegen die aktuelle Auswahl.
-/// `Some(Antwort)` = abgelehnt; fehlt die Signatur, wird nichts geprüft.
+/// Checks the selection signature (`seite=S`, with `with_ids` also `obj=1,2,3`) against the current selection.
+/// `Some(answer)` = refused; if the signature is missing, nothing is checked.
 pub(crate) fn stale(w: &Workspace, a: &[(String, String)], with_ids: bool) -> Option<CommandOut> {
     if let Some(v) = get(a, &["seite", "blatt", "page"]) {
         if v.trim().parse::<i64>().ok() != Some(w.view.sel_page()) {
@@ -211,9 +220,9 @@ pub(crate) fn stale(w: &Workspace, a: &[(String, String)], with_ids: bool) -> Op
     None
 }
 
-// ------------------------------------------------------------------ Lesen
+// ------------------------------------------------------------------ Reading
 
-/// Eigenschaften der Auswahl mit allen Abschnitten (`detail`); sonst wie `commands::inspect`.
+/// Properties of the selection with all sections (`detail`); otherwise like `commands::inspect`.
 pub fn inspect_full(w: &mut Workspace) -> Inspect {
     let mut i = crate::commands::inspect(w);
     i.detail = detail(w);
@@ -235,7 +244,7 @@ pub(crate) fn detail(w: &mut Workspace) -> Option<InspectDetail> {
     }
     let selset: BTreeSet<ElementId> = sel.iter().copied().collect();
     let mut d = InspectDetail { palette: Palette { dashes: DASHES.to_vec(), colors: COLORS.to_vec() }, kind: "other", page, sel: sel.clone(), ..Default::default() };
-    // Umriss der ganzen Auswahl
+    // outline of the whole selection
     for it in items.iter() {
         if it.obj.map(|o| selset.contains(&o)).unwrap_or(false) {
             let b = prim_bbox(&it.prim);
@@ -247,7 +256,7 @@ pub(crate) fn detail(w: &mut Workspace) -> Option<InspectDetail> {
             }
         }
     }
-    // Einheiten: Geräte (Gruppen) und einzelne Objekte
+    // units: devices (groups) and single objects
     let mut seen_groups: BTreeSet<ElementId> = BTreeSet::new();
     let mut singles: Vec<ElementId> = Vec::new();
     for &i in &sel {
@@ -285,7 +294,7 @@ pub(crate) fn detail(w: &mut Workspace) -> Option<InspectDetail> {
         }
     }
     d.units = d.n_dev + d.n_line + d.n_text + d.n_shape + d.n_point + d.n_other;
-    // nur Leitungen: Züge zählen (ein Zug aus mehreren Stücken ist eine Leitung)
+    // only wires: count runs (a run of several pieces is one wire)
     let mut wire_runs = 0;
     if seen_groups.is_empty() && !singles.is_empty() && d.n_line == singles.len() - d.n_point {
         let mut runs: Vec<Vec<ElementId>> = Vec::new();
@@ -310,7 +319,7 @@ pub(crate) fn detail(w: &mut Workspace) -> Option<InspectDetail> {
         });
     }
 
-    // ein einzelnes Gerät
+    // a single device
     if seen_groups.len() == 1 && singles.is_empty() {
         let g = *seen_groups.iter().next().expect("genau eine Gruppe gesehen: weiter oben mit len() == 1 geprüft");
         let Some(group) = m.device_of(g) else { return Some(d) };
@@ -351,7 +360,7 @@ pub(crate) fn detail(w: &mut Workspace) -> Option<InspectDetail> {
                     let t = c.and_then(|c| devs.placement(c)).map(|x| format!("/{}", x.location)).unwrap_or_else(|| "frei".into());
                     dev.slots.push((k.to_string(), t));
                 }
-                // Kontakt (`LKon_*`): Lage seiner Spule
+                // contact (`LKon_*`): position of its coil
                 if r.role == kxmodel::Role::Linked && matches!(r.class, kxmodel::Class::Coil | kxmodel::Class::Switch | kxmodel::Class::Protection) {
                     dev.coil = Some(r.master.and_then(|m| devs.placement(m)).map(|m| format!("/{}", m.location)).ok_or(()));
                 }
@@ -364,7 +373,7 @@ pub(crate) fn detail(w: &mut Workspace) -> Option<InspectDetail> {
         d.device = Some(dev);
         return Some(d);
     }
-    // ein einzelnes Objekt
+    // a single object
     if seen_groups.is_empty() && singles.len() == 1 {
         let i = singles[0];
         let o = doc.obj(i)?;
@@ -410,7 +419,7 @@ pub(crate) fn detail(w: &mut Workspace) -> Option<InspectDetail> {
         }
         return Some(d);
     }
-    // mehrere
+    // several
     if wire_runs > 0 {
         d.kind = "wire";
         d.title = if wire_runs == 1 { "Leitung".to_string() } else { format!("{wire_runs} Leitungen") };
@@ -431,10 +440,10 @@ pub(crate) fn detail(w: &mut Workspace) -> Option<InspectDetail> {
     Some(d)
 }
 
-// ------------------------------------------------------------------ Befehle
+// ------------------------------------------------------------------ Commands
 
 fn selected_unit_ids(w: &Workspace, obj: ElementId) -> bool {
-    // das Objekt gehört zur Auswahl (selbst oder über sein Gerät)
+    // the object belongs to the selection (itself or through its device)
     if w.view.selection().contains(&obj) {
         return true;
     }
@@ -442,7 +451,7 @@ fn selected_unit_ids(w: &Workspace, obj: ElementId) -> bool {
     m.device_of(obj).is_some_and(|g| g.members.iter().any(|i| w.view.selection().contains(i)))
 }
 
-/// `sel.set`: Auswahl setzen (aus Gerätebaum, Objektliste, Verweisen).
+/// `sel.set`: sets the selection (from device tree, object list, references).
 pub fn sel_set(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let a = parse_args(arg);
     let Some(page) = get(&a, &["blatt", "page"]).and_then(|v| v.trim().parse::<i64>().ok()) else { return out(w, false, "Blatt fehlt: blatt=N;ids=1,2,3 oder blatt=N;sym=S.", vec![]) };
@@ -469,7 +478,7 @@ pub fn sel_set(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     out(w, true, format!("{n} {} gewählt", if n == 1 { "Objekt" } else { "Objekte" }), vec![])
 }
 
-/// `obj.text`: erste Zeile Objektnummer, danach der neue Text.
+/// `obj.text`: first line the object number, then the new text.
 pub fn obj_text(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let raw = arg.unwrap_or("");
     let (head, text) = raw.split_once('\n').unwrap_or((raw, ""));
@@ -510,12 +519,15 @@ pub fn obj_text(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         return out(w, true, "Text unverändert.", vec![]);
     }
     w.doc.checkpoint();
-    w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").set_object_text(page, obj, &text);
+    if let Err(e) = kxsdk::ops::set_text(w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl"), page, obj, &text) {
+        w.doc.drop_checkpoint();
+        return out(w, false, e.to_string(), vec![]);
+    }
     w.doc.touch(page);
     out(w, true, if kind == "sKen" { format!("Kennzeichen {text}") } else { "Text geändert.".to_string() }, vec![page])
 }
 
-/// Objekte der Auswahl, auf die eine Darstellungs-Eigenschaft wirkt.
+/// Objects of the selection that a look property acts on.
 fn style_targets(w: &Workspace, attr: Attr) -> Vec<ElementId> {
     let page = w.view.sel_page();
     let Some(m) = w.doc.session.as_ref().and_then(|s| s.model(page)) else { return vec![] };
@@ -543,34 +555,44 @@ pub fn obj_style(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         return r;
     }
     let (Some(name), Some(raw)) = (get(&a, &["attr", "eigenschaft"]), get(&a, &["wert", "value"])) else { return out(w, false, "Eigenschaft und Wert fehlen: attr=lsize;wert=0.5.", vec![]) };
-    let (attr, value): (Attr, String) = match name.trim().to_lowercase().as_str() {
+    // `look`: the operation that sets the value; none where it needs the current fill colour of each object
+    let (attr, value, look): (Attr, String, Option<Look>) = match name.trim().to_lowercase().as_str() {
         "lsize" => match num(raw).filter(|v| (0.25..=10.0).contains(v)) {
-            Some(v) => (Attr::Lsize, kxewf::num::fmt_num(v)),
+            Some(v) => (Attr::Lsize, kxewf::num::fmt_num(v), Some(Look::LineWidth(v))),
             None => return out(w, false, "Linienstärke: 0,25 bis 10 pt.", vec![]),
         },
         "lkind" => {
             if !DASHES.iter().any(|d| d.0 == raw.trim()) {
                 return out(w, false, "Linientyp: 0, 13_3, 16_3_1_3 oder 5_3.", vec![]);
             }
-            (Attr::Lkind, raw.trim().to_string())
+            (Attr::Lkind, raw.trim().to_string(), Some(Look::Dash(dash_lengths(raw))))
         }
         "lcolor" | "fcolor" => {
             let r = raw.trim();
             if !COLORS.iter().any(|c| c.0 == r) {
                 return out(w, false, "Farbe: einer der Farbcodes (0, &00C00000, …).", vec![]);
             }
-            (if name.trim().eq_ignore_ascii_case("lcolor") { Attr::Lcolor } else { Attr::Fcolor }, r.to_string())
+            if name.trim().eq_ignore_ascii_case("lcolor") {
+                let c = kxewf::draw::Color::parse(r);
+                (Attr::Lcolor, r.to_string(), Some(Look::LineColor(Rgb(c.0, c.1, c.2))))
+            } else {
+                (Attr::Fcolor, r.to_string(), None)
+            }
         }
         "fkind" => match raw.trim() {
-            "0" | "1" | "8" => (Attr::Fkind, raw.trim().to_string()),
+            "0" => (Attr::Fkind, "0".to_string(), Some(Look::Fill(Fill::None))),
+            "8" => (Attr::Fkind, "8".to_string(), Some(Look::Fill(Fill::Paper))),
+            "1" => (Attr::Fkind, "1".to_string(), None),
             _ => return out(w, false, "Füllung: 0 (keine), 8 (weiss) oder 1 (Farbe).", vec![]),
         },
         "tsize" => match num(raw).filter(|v| (4.0..=72.0).contains(v)) {
-            Some(v) => (Attr::Tsize, kxewf::num::fmt_num(v)),
+            Some(v) => (Attr::Tsize, kxewf::num::fmt_num(v), Some(Look::TextSize(v))),
             None => return out(w, false, "Schriftgrösse: 4 bis 72 pt.", vec![]),
         },
         "tjust" => match raw.trim() {
-            "0" | "1" | "2" => (Attr::Tjust, raw.trim().to_string()),
+            "0" => (Attr::Tjust, "0".to_string(), Some(Look::Align(Align::Left))),
+            "1" => (Attr::Tjust, "1".to_string(), Some(Look::Align(Align::Center))),
+            "2" => (Attr::Tjust, "2".to_string(), Some(Look::Align(Align::Right))),
             _ => return out(w, false, "Ausrichtung: 0 links, 1 mittig, 2 rechts.", vec![]),
         },
         other => return out(w, false, format!("Eigenschaft „{other}“ kennt der Befehl nicht."), vec![]),
@@ -590,15 +612,25 @@ pub fn obj_style(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     w.doc.checkpoint();
     {
         let s = w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
-        for i in &targets {
-            s.set_obj_style(page, *i, attr, &value);
+        match look {
+            Some(look) => {
+                if let Err(e) = kxsdk::ops::apply(s, page, |sheet| Edit::Restyle { sheet, ids: targets.clone(), look }) {
+                    w.doc.drop_checkpoint();
+                    return out(w, false, e.to_string(), vec![]);
+                }
+            }
+            None => {
+                for i in &targets {
+                    s.set_obj_style(page, *i, attr, &value);
+                }
+            }
         }
     }
     w.doc.touch(page);
     out(w, true, format!("Darstellung geändert ({} Objekte).", targets.len()), vec![page])
 }
 
-/// `obj.pos`: `x=…;y=…`: linke untere Ecke der Auswahl; was fehlt, bleibt.
+/// `obj.pos`: `x=…;y=…`: lower left corner of the selection; what is missing stays.
 pub fn obj_pos(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let a = parse_args(arg);
     if let Some(r) = stale(w, &a, true) {
@@ -645,7 +677,7 @@ pub fn obj_pos(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     out(w, true, format!("Verschoben um {} / {} pt.", (d[0] * 100.0).round() / 100.0, (d[1] * 100.0).round() / 100.0), vec![page])
 }
 
-/// `obj.size`: `obj=N;b=…;h=…` (Breite, Höhe; mindestens 1).
+/// `obj.size`: `obj=N;b=…;h=…` (width, height; at least 1).
 pub fn obj_size(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let a = parse_args(arg);
     let Some(obj) = get(&a, &["obj"]).and_then(obj_of) else { return out(w, false, "Objektnummer fehlt: obj=N.", vec![]) };

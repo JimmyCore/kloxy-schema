@@ -47,7 +47,7 @@ impl Workspace {
         // what the tool did belongs to this task's proposal (discarding takes back exactly that)
         let sid = self.ai.sessions.get(si).map(|s| s.id);
         if let (Some(tx), Some(s)) = (&tx, self.doc.session.as_ref()) {
-            if let Some(p) = self.ai.proposal.as_mut().filter(|p| Some(p.session_id) == sid) {
+            if let Some(p) = self.doc.proposal.current.as_mut().filter(|p| Some(p.session_id) == sid) {
                 p.record(tx, s);
             }
         }
@@ -60,7 +60,7 @@ impl Workspace {
     /// was one and the tool stayed. A single call (`run_logged`) and every call in a script go through here.
     pub(crate) fn run_ruled(&mut self, si: usize, name: &str, input: &serde_json::Value) -> (Result<(serde_json::Value, String), String>, Option<kxewf::session::Tx>) {
         let tx = if register::reads(name) { None } else { self.doc.session.as_ref().map(|s| s.begin()) };
-        let had_proposal = self.ai.proposal.is_some();
+        let had_proposal = self.doc.proposal.current.is_some();
         let mut r = self.run_tool(si, name, input);
         // rules in one place, as for the mouse: a tool that breaks one is taken back completely
         let refusal = match (&tx, self.doc.session.as_ref()) {
@@ -73,7 +73,7 @@ impl Workspace {
             }
             // a proposal created just for this tool is empty again
             if !had_proposal {
-                self.ai.proposal = None;
+                self.doc.proposal.current = None;
             }
             self.doc.touch_all();
             return (Err(refusal.text), None);
@@ -127,7 +127,7 @@ impl Workspace {
             libs: &self.doc.book.libs,
             symbols: &mut self.doc.book.cache,
             index: &mut self.doc.book.index,
-            proposal: &mut self.ai.proposal,
+            proposal: &mut self.doc.proposal.current,
             session_id,
             agent,
             page,

@@ -5,7 +5,7 @@
 
 use crate::commands::CommandOut;
 use crate::out::out;
-use crate::workspace::{Document, Workspace};
+use crate::workspace::{Document, Workspace, PROPOSAL_OPEN};
 use kxewf::library::SymbolFile;
 use kxewf::session::chantext::ChanKind;
 use kxewf::session::designation::Profile;
@@ -97,8 +97,8 @@ impl Workspace {
         if s.project().is_none() {
             return out(self, false, "Kennbuchstaben gibt es nur in Projekten (.ewf).", vec![]);
         }
-        if self.proposal_open() {
-            return out(self, false, "Erst den Vorschlag der KI übernehmen oder verwerfen.", vec![]);
+        if self.doc.proposal.is_open() {
+            return out(self, false, PROPOSAL_OPEN, vec![]);
         }
         let n_issues = s.check_designations(prof).len();
         if n_issues == 0 {
@@ -178,8 +178,8 @@ impl Workspace {
         if self.doc.session.is_none() {
             return out(self, false, "Kein Schema geöffnet.", vec![]);
         }
-        if self.proposal_open() {
-            return out(self, false, "Erst den Vorschlag der KI übernehmen oder verwerfen.", vec![]);
+        if self.doc.proposal.is_open() {
+            return out(self, false, PROPOSAL_OPEN, vec![]);
         }
         if gen != self.doc.gen {
             return out(self, false, "Das Schema wurde seither geändert: erst erneut prüfen.", vec![]);
@@ -198,13 +198,19 @@ impl Workspace {
                 XrefFix::Link { page, sym, ken } => crate::plant::principle_marks::link_at(self, page, sym, Some(ken)),
                 XrefFix::SetText { page, obj, text } => {
                     self.doc.checkpoint();
-                    self.doc.session.as_mut().expect("Schema offen").set_object_text(page, obj, &text);
+                    if let Err(e) = kxsdk::ops::set_text(self.doc.session.as_mut().expect("Schema offen"), page, obj, &text) {
+                        self.doc.drop_checkpoint();
+                        return out(self, false, e.to_string(), vec![]);
+                    }
                     self.doc.touch(page);
                     out(self, true, "Verweis zurückgesetzt.", vec![page])
                 }
                 XrefFix::Delete { page, obj } => {
                     self.doc.checkpoint();
-                    self.doc.session.as_mut().expect("Schema offen").delete_objects(page, &[obj]);
+                    if let Err(e) = kxsdk::ops::delete(self.doc.session.as_mut().expect("Schema offen"), page, &[obj]) {
+                        self.doc.drop_checkpoint();
+                        return out(self, false, e.to_string(), vec![]);
+                    }
                     self.doc.touch(page);
                     out(self, true, "Verweistext gelöscht.", vec![page])
                 }

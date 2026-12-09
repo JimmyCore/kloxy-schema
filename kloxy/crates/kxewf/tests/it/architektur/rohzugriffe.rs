@@ -12,6 +12,8 @@
 //! - Project records (`kens()`, `symbols()`, `.sym(`, `.ken(`) and numbers made into ids (`from_i64`,
 //!   `placement_id(`, `device_id(`): none. Devices and placements are in `Session::devices` (`kxmodel::Devices`).
 //! - Loops over all sheets (`page_list`): looking something up project-wide is `Session::index()`.
+//! - Direct writes through the session's drawing paths (`add_line`, `place_symbol`, `set_object_text` …): the domain
+//!   changes the model through operations (`kxmodel::edit::Edit` on `Store::apply`), which any store can take.
 
 use std::path::{Path, PathBuf};
 
@@ -45,6 +47,28 @@ const SLOT_PATHS: [&str; 15] = [
     "sym_of_object_slots(",
     "link_targets_slots(",
     "locate_sym_slots(",
+];
+
+/// Most direct calls of the session's drawing paths in the domain logic (without tests and probes).
+const DIRECT_WRITES: usize = 24;
+
+/// The session's drawing paths that an operation (`kxmodel::edit::Edit`) replaces.
+const WRITE_PATHS: [&str; 15] = [
+    "add_line(",
+    "add_wire(",
+    "add_point(",
+    "add_text(",
+    "auto_junctions(",
+    "place_symbol(",
+    "move_objects(",
+    "move_with_wires(",
+    "rotate_symbols(",
+    "delete_objects(",
+    "set_object_text(",
+    "add_shape(",
+    "set_obj_style(",
+    "reorder(",
+    "transform_graphics(",
 ];
 
 /// Crates and folders where there may be no format knowledge at all.
@@ -200,5 +224,20 @@ fn loops_over_all_sheets_only_go_down() {
     );
     if total < PAGE_LOOPS {
         eprintln!("Schleifen über alle Blätter: {total} (PAGE_LOOPS in kxewf/tests/it/architektur/rohzugriffe.rs auf {total} senken)");
+    }
+}
+
+#[test]
+fn direct_session_writes_only_go_down() {
+    let files = tally_by(&LOGIC, |t| count_of(t, &WRITE_PATHS));
+    let total: usize = files.iter().map(|f| f.1).sum();
+    let top: Vec<String> = files.iter().take(15).map(|(f, n)| format!("{n:4}  {f}")).collect();
+    assert!(
+        total <= DIRECT_WRITES,
+        "{total} direkte Schreibaufrufe auf die Sitzung in der Fachlogik, erlaubt sind {DIRECT_WRITES}. Neue Fachlogik ändert das Modell mit Operationen (kxmodel::edit::Edit, Store::apply). Die meisten:\n{}",
+        top.join("\n")
+    );
+    if total < DIRECT_WRITES {
+        eprintln!("Direkte Schreibaufrufe: {total} (DIRECT_WRITES in kxewf/tests/it/architektur/rohzugriffe.rs auf {total} senken)");
     }
 }

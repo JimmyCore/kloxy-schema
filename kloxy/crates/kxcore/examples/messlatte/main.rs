@@ -196,7 +196,7 @@ fn run_task(t: &Task, a: &Args) -> Run {
     if let Some(s) = w.ai.sessions.iter().find(|s| s.id == sid) {
         r.model = s.used_model.clone();
         r.report = s.msgs.iter().rev().find(|m| m.who == Who::Agent && !m.text.trim().is_empty()).map(|m| m.text.trim().to_string()).unwrap_or_default();
-        let open = w.ai.proposal.as_ref().is_some_and(|p| p.session_id == sid);
+        let open = w.doc.proposal.current.as_ref().is_some_and(|p| p.session_id == sid);
         r.accepted = !open && s.msgs.iter().any(|m| m.who == Who::System && m.text.contains("übernommen") && !m.text.contains("nicht"));
         if open {
             r.gate = w.gate_state().err().unwrap_or_default();

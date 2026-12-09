@@ -68,8 +68,7 @@ pub fn apply(s: &mut Session, page: i64, sym: PlacementId, product: &Product) ->
     if let Some(c) = product.connection.as_ref().filter(|c| !c.terminals.is_empty()) {
         out.terminals = c.terminals.len();
         for (pin, t) in pins.iter().zip(&c.terminals) {
-            if !t.name.trim().is_empty() {
-                s.set_object_text(page, *pin, t.name.trim());
+            if !t.name.trim().is_empty() && crate::ops::set_text(s, page, *pin, t.name.trim()).is_ok() {
                 out.written += 1;
             }
         }

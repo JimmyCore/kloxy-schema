@@ -14,6 +14,7 @@ use crate::principle::label::aggregate_for;
 use kxewf::library::Article;
 use kxewf::session::chantext::ChanReport;
 use kxewf::session::Session;
+use kxmodel::edit::Edit;
 use kxmodel::{Field, ProjectIndex};
 use std::collections::BTreeMap;
 
@@ -258,8 +259,9 @@ pub fn delete_representations(s: &mut Session, plant: &mut PlantModel, electrica
     let mut out = Deleted::default();
     for d in electrical {
         if let Some(ids) = s.device_objects(d.page, d.sym) {
-            s.delete_objects(d.page, &ids);
-            out.symbols += 1;
+            if crate::ops::apply(s, d.page, |sheet| Edit::Delete { sheet, ids }).is_ok() {
+                out.symbols += 1;
+            }
         }
     }
     for d in principle {

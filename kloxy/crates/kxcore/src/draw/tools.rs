@@ -204,7 +204,7 @@ impl ToolState {
     }
 
     /// The symbol the place tool places.
-    pub(crate) fn place_symbol(&self) -> Option<String> {
+    pub(crate) fn ghost_symbol(&self) -> Option<String> {
         self.place.clone()
     }
 

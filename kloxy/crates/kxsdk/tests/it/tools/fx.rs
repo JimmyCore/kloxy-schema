@@ -36,6 +36,7 @@ impl Fx {
         assert!(root.join("_index.txt").is_file(), "Symbolbibliothek ohne _index.txt: {}", root.display());
         let mut s = Session::open(base.path()).unwrap();
         s.ensure_loaded(10).unwrap();
+        s.router = Some(std::sync::Arc::new(kxsdk::wiring::follow::Routing));
         Fx { base, session: Some(s), libs: vec![Library::open(&root)], symbols: HashMap::new(), index: None, proposal: None, page: 10, changed: false, cleared: false, standard: None, layout: None }
     }
 
@@ -44,6 +45,7 @@ impl Fx {
         let base = kxtest::Projekt::mehrzweckhalle(&format!("kxsdk-{name}"));
         let mut s = Session::open(base.path()).unwrap();
         s.ensure_loaded(page).unwrap();
+        s.router = Some(std::sync::Arc::new(kxsdk::wiring::follow::Routing));
         Fx { base, session: Some(s), libs: vec![], symbols: HashMap::new(), index: None, proposal: None, page, changed: false, cleared: false, standard: None, layout: None }
     }
 

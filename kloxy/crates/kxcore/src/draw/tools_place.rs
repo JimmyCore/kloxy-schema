@@ -1,46 +1,47 @@
-//! Werkzeuge: Symbol setzen, Einspeisung, Punkt, Text und Leitung nach Länge. Gehört zu `tools.rs` (Zustand, Fang,
-//! Auswahl, Leitungswerkzeug und Verteilung der Eingaben); alles hier sind weitere Methoden von `Workspace`.
+//! Tools: place symbol, feeder, point, text and wire by length. Belongs to `tools.rs` (state, snap,
+//! selection, wire tool and dispatch of input); everything here is further methods of `Workspace`.
 
 use crate::base::geometry::hit;
 use crate::draw::tools::*;
 use crate::workspace::Workspace;
 use kxewf::draw::P;
 use kxewf::session::default_line_style;
+use kxmodel::edit::Edit;
 use kxsdk::wiring::linemode::LineMode;
 
-/// Lage eines Feldabgangs (siehe `Workspace::feeder_layout`).
+/// Layout of a field feeder (see `Workspace::feeder_layout`).
 pub(crate) struct FeederLayout {
-    /// gefangener Zeiger: erste Ader auf der Klemmenlinie
+    /// snapped pointer: first core on the terminal line
     pub at: P,
     pub plan: kxsdk::wiring::feeder::Plan,
-    /// die Klemmenlinie ist eine vorhandene Klemmenreihe
+    /// the terminal line is an existing terminal row
     pub row: bool,
     pub paths: std::rc::Rc<kxsdk::wiring::feeder::FieldPaths>,
 }
 
-/// Feldabgang-Werkzeug: was ein Klick jetzt setzte (Leitungen stehen in `InputOut::preview`).
+/// Field feeder tool: what a click would set now (wires are in `InputOut::preview`).
 #[derive(serde::Serialize, Clone, Debug, Default, PartialEq)]
 pub struct FeederPreview {
-    /// Einfügepunkt des Feldgeräts (dort steht das Schattenbild)
+    /// insertion point of the field device (the shadow image stands there)
     pub device: P,
-    /// Klemmenlinie
+    /// terminal line
     pub k: f64,
-    /// Klemmen, von links nach rechts
+    /// terminals, left to right
     pub terms: Vec<P>,
-    /// an einer vorhandenen Klemmenreihe ausgerichtet
+    /// aligned with an existing terminal row
     pub row: bool,
 }
 
 impl Workspace {
-    // ---------------------------------------------------------------- Symbol setzen
+    // ---------------------------------------------------------------- Place symbol
 
-    /// Platzier-Werkzeug mit diesem Symbol einschalten.
+    /// Switches the place tool on with this symbol.
     pub fn start_place(&mut self, id: &str) -> Result<String, String> {
         let info = self.doc.book.find(id).ok_or_else(|| format!("Symbol „{id}“ nicht gefunden."))?;
         self.tool.cancel();
         self.tool.tool = Tool::Place;
         self.tool.place = Some(info.id.clone());
-        // jedes Symbol beginnt ungedreht
+        // every symbol starts unturned
         self.tool.place_rot = 0;
         self.tool.place_mirror = false;
         self.tool.place_geom = None;
@@ -50,9 +51,9 @@ impl Workspace {
         Ok(format!("SYMBOL {}, Position angeben{tab}, R dreht, Umschalt+R spiegelt, Alt: ohne Fang (Esc beendet)", info.name))
     }
 
-    // ---------------------------------------------------------------- Feldabgang
+    // ---------------------------------------------------------------- Field feeder
 
-    /// Feldabgang-Werkzeug mit diesem Gerät einschalten. Liefert Meldung und Symbol-Id des Geräts (Schattenbild).
+    /// Switches the field feeder tool on with this device. Returns the message and the symbol id of the device (shadow image).
     pub fn start_feeder(&mut self, device: &str) -> Result<(String, String), String> {
         let roles = self.doc.book.chosen_roles().clone();
         let idx = self.doc.book.index();
@@ -68,7 +69,7 @@ impl Workspace {
     pub(crate) fn input_feeder(&mut self, ev: &InputEv, out: &mut InputOut) {
         let (c, _) = self.snap_point(ev.page, [ev.x, ev.y], ev.tol);
         match ev.kind.as_str() {
-            // Vorschau == Klick: derselbe Plan (Klemmenlinie an der nächsten Klemmenreihe, Gerät in seinem Band darunter)
+            // preview == click: the same plan (terminal line at the nearest terminal row, device in its band below)
             "move" | "up" => self.feeder_preview(ev.page, c, out),
             "down" => {
                 out.snap = Some(c);
@@ -85,7 +86,7 @@ impl Workspace {
                         self.set_message(e);
                     }
                 }
-                // die Vorschau bleibt nach dem Klick stehen (sonst blinkte das Schattenbild bis zur nächsten Bewegung)
+                // the preview stays after the click (otherwise the shadow image would blink until the next move)
                 self.feeder_preview(ev.page, c, out);
             }
             "cancel" => {
@@ -100,7 +101,7 @@ impl Workspace {
         }
     }
 
-    /// Vorschau des Feldabgangs für den gefangenen Zeiger `c`: Marke auf der Klemmenlinie (als Einfügepunkt), Leitungen, Gerät, Klemmen.
+    /// Preview of the field feeder for the snapped pointer `c`: mark on the terminal line (as insertion point), wires, device, terminals.
     fn feeder_preview(&mut self, page: i64, c: P, out: &mut InputOut) {
         out.snap = Some(c);
         let Some(dev) = self.tool.feeder.clone() else { return };
@@ -118,8 +119,8 @@ impl Workspace {
         }
     }
 
-    /// Lage eines Feldabgangs für den Zeiger `at`: die Klemmenlinie rastet auf eine vorhandene Klemmenreihe nahe `at` ein
-    /// (höchstens 60 pt daneben), die erste Ader auf das 10-pt-Raster der Bibliotheksgeräte. Vorschau und Klick rechnen hiermit.
+    /// Layout of a field feeder for the pointer `at`: the terminal line snaps to an existing terminal row near `at`
+    /// (at most 60 pt away), the first core to the 10 pt grid of the library devices. Preview and click both use this.
     pub(crate) fn feeder_layout(&mut self, page: i64, device: &str, at: P) -> Result<FeederLayout, String> {
         use kxsdk::wiring::feeder as fd;
         let fp = match &self.tool.feeder_paths {
@@ -131,21 +132,21 @@ impl Workspace {
                 fp
             }
         };
-        // ragt der Körper des Geräts über seine Anschlüsse hinaus (Fühler mit Anschlüssen im Kasten), steht es um so viel
-        // tiefer: Kabel, Kabelkennzeichen und Gerätetexte liegen sonst übereinander
+        // if the body of the device reaches above its pins (a sensor with its pins in the box), it stands that much
+        // lower: otherwise cable, cable tag and device texts would lie on top of each other
         let y0 = fp.pins.first().map(|p| p.1[1]).unwrap_or(0.0);
-        // (2 pt Rand des Rahmens zählen nicht: Geräte mit den Anschlüssen oben bleiben, wo sie waren)
+        // (the 2 pt border of the frame does not count: devices with the pins on top stay where they were)
         let above = self.doc.book.symbol(&fp.device).map(|d| d.frame()).map(|f| (f[1] + f[3] - y0 - 2.0).max(0.0)).unwrap_or(0.0);
         let bands = fd::Bands { device: fd::DEVICE_DY + (above / 10.0).ceil() * 10.0, ..fd::Bands::default() };
         let s = self.doc.session.as_mut().ok_or("Kein Dokument geöffnet")?;
         s.ensure_loaded(page).map_err(|e| e.to_string())?;
         let doc = s.doc(page).ok_or("Blatt nicht gefunden")?;
         let hdr = doc.header();
-        // Anschlüsse von Bibliotheksgeräten liegen im 10-pt-Raster vom Nullpunkt des Blatts
+        // pins of library devices lie on the 10 pt grid from the origin of the sheet
         let snap = |v: f64, z: f64| z + ((v - z) / 10.0).round() * 10.0;
         let minx = fp.pins.iter().map(|p| p.1[0]).fold(f64::MAX, f64::min);
         let lx = snap(at[0], hdr.zero[0]);
-        // dieselbe Regel wie `fd::snap_line` (nächste Klemmenreihe höchstens 60 pt daneben), die Reihen nur einmal gesucht
+        // the same rule as `fd::snap_line` (nearest terminal row at most 60 pt away), the rows are searched only once
         let ly = snap(at[1], hdr.zero[1]);
         let near = fd::terminal_rows(doc).into_iter().map(|r| r.0).filter(|y| (y - ly).abs() <= 60.0).min_by(|a, b| (a - ly).abs().total_cmp(&(b - ly).abs()));
         let (k, row) = (near.unwrap_or(ly), near.is_some());
@@ -159,9 +160,9 @@ impl Workspace {
         Ok(FeederLayout { at: [lx, k], plan: pl, row, paths: fp })
     }
 
-    /// Setzt einen Feldabgang nach `feeder_layout` (dieselbe Lage wie die Vorschau).
-    /// Prüft alles vor dem Zeichnen, erst dann gibt es den Rückgängig-Schritt.
-    /// `checkpoint`: eigener Rückgängig-Schritt (sonst gehört der Abgang zum Schritt des Aufrufers).
+    /// Sets a field feeder after `feeder_layout` (the same layout as the preview).
+    /// Checks everything before drawing; only then is the undo step made.
+    /// `checkpoint`: own undo step (otherwise the feeder belongs to the step of the caller).
     pub(crate) fn place_feeder(&mut self, page: i64, device: &str, at: P, checkpoint: bool) -> Result<(String, kxsdk::wiring::feeder::Placed), String> {
         use kxsdk::wiring::feeder as fd;
         let FeederLayout { plan: pl, paths: fp, .. } = self.feeder_layout(page, device, at)?;
@@ -181,7 +182,7 @@ impl Workspace {
         if checkpoint {
             self.doc.checkpoint();
         }
-        // nach Pfad gekennzeichnet: jeder Abgang hat seine eigene Leiste (wie im Referenzprojekt)
+        // tagged by path: every feeder has its own strip (as in the reference project)
         let new_strip = self.doc.tag_rule_on();
         let s = self.doc.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug");
         let placed = fd::place(s, page, &pl, &names, &syms, true, new_strip);
@@ -189,7 +190,7 @@ impl Workspace {
         Ok((format!("Feldabgang {} gesetzt: Klemmen {} {}, Kabel {}, Gerät {}", fp.name, placed.strip_tag, placed.terminals.join(" "), placed.cable_tag, placed.device_tag), placed))
     }
 
-    // ---------------------------------------------------------------- Punkt
+    // ---------------------------------------------------------------- Point
 
     pub(crate) fn input_point(&mut self, ev: &InputEv, out: &mut InputOut) {
         let raw = [ev.x, ev.y];
@@ -198,7 +199,7 @@ impl Workspace {
             "move" => out.snap = Some(c),
             "down" => {
                 self.doc.checkpoint();
-                if self.doc.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug").add_point(ev.page, c).is_some() {
+                if kxsdk::ops::apply(self.doc.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug"), ev.page, |sheet| Edit::AddJunction { sheet, at: c }).is_ok() {
                     self.doc.touch(ev.page);
                     out.committed = Some(self.doc.gen);
                 } else {
@@ -231,7 +232,7 @@ impl Workspace {
         }
     }
 
-    /// Text an der gewählten Stelle einfügen. `arg`: erste Zeile die Schriftgrösse, danach der Text.
+    /// Inserts a text at the chosen place. `arg`: first line the font size, then the text.
     pub fn commit_text(&mut self, arg: &str) -> Result<i64, String> {
         let Some((page, at)) = self.tool.text_at else { return Err("Erst mit dem Text-Werkzeug eine Stelle auf dem Blatt wählen.".into()) };
         let (size, text) = arg.split_once('\n').unwrap_or(("12", arg));
@@ -246,8 +247,8 @@ impl Workspace {
             return Err("Kein Schema geöffnet.".into());
         }
         self.doc.checkpoint();
-        let r = self.doc.session.as_mut().expect("Schema offen: oben geprüft").add_text(page, at, text.trim_end(), size);
-        if r.is_none() {
+        let r = kxsdk::ops::apply(self.doc.session.as_mut().expect("Schema offen: oben geprüft"), page, |sheet| Edit::AddText { sheet, at, text: text.trim_end().to_string(), size });
+        if r.is_err() {
             self.doc.drop_checkpoint();
             return Err("Text einfügen nicht möglich.".into());
         }
@@ -256,9 +257,9 @@ impl Workspace {
         Ok(page)
     }
 
-    // ---------------------------------------------------------------- Text ändern
+    // ---------------------------------------------------------------- Change text
 
-    /// Doppelklick auf einen freien Text: wählt ihn und meldet Text und Objekt für den Dialog. `true` = übernommen.
+    /// Double click on a free text: selects it and reports text and object for the dialog. `true` = taken.
     pub(crate) fn edit_text_at(&mut self, ev: &InputEv, out: &mut InputOut) -> bool {
         let items = self.doc.page_items(ev.page);
         let found = {
@@ -277,7 +278,7 @@ impl Workspace {
         true
     }
 
-    /// Text eines freien Textobjekts ändern. `arg`: erste Zeile die Objektnummer, danach der neue Text.
+    /// Changes the text of a free text object. `arg`: first line the object number, then the new text.
     pub fn commit_text_edit(&mut self, arg: &str) -> Result<i64, String> {
         let (idx, text) = arg.split_once('\n').ok_or("Kein Text angegeben.")?;
         let idx = crate::plant::inspector::obj_of(idx).ok_or("Ungültiges Textobjekt.")?;
@@ -297,13 +298,16 @@ impl Workspace {
             return Err("Der Text ist unverändert.".into());
         }
         self.doc.checkpoint();
-        self.doc.session.as_mut().expect("Schema offen: weiter oben in dieser Funktion geprüft").set_object_text(page, idx, text.trim_end());
+        if let Err(e) = kxsdk::ops::set_text(self.doc.session.as_mut().expect("Schema offen: weiter oben in dieser Funktion geprüft"), page, idx, text.trim_end()) {
+            self.doc.drop_checkpoint();
+            return Err(e.to_string());
+        }
         self.select_ids(page, vec![idx]);
         self.doc.touch(page);
         Ok(page)
     }
 
-    /// Leitung mit der getippten Länge vom letzten Punkt aus in Richtung des Zeigers (im Modus gerundet).
+    /// Wire with the typed length from the last point in the direction of the pointer (rounded in the mode).
     pub(crate) fn line_by_length(&mut self, page: i64, a: P, out: &mut InputOut) {
         let typed = std::mem::take(&mut self.tool.line_len);
         let Some(len) = crate::base::num::parse_f64(&typed) else { return };
@@ -322,11 +326,8 @@ impl Workspace {
         let end = [round(a[0] + len * ang.cos()), round(a[1] + len * ang.sin())];
         self.doc.checkpoint();
         let style = self.tool.line_style.clone().unwrap_or_else(default_line_style);
-        if crate::base::settings::auto_dots() {
-            self.doc.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug").add_wire(page, a, end, &style);
-        } else {
-            self.doc.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug").add_line(page, a, end, &style);
-        }
+        let dots = crate::base::settings::auto_dots();
+        kxsdk::ops::add_wires(self.doc.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug"), page, &[(a, end)], Some(&style), dots);
         self.doc.touch(page);
         out.committed = Some(self.doc.gen);
         self.tool.line_trail.push((page, a, self.doc.step_mark()));
@@ -340,7 +341,7 @@ impl Workspace {
 mod tests {
     use crate::workspace::Workspace;
 
-    /// Ein Textbefehl ohne offenes Schema meldet einen Fehler, statt abzustürzen.
+    /// A text command without an open schematic reports an error instead of crashing.
     #[test]
     fn commit_text_without_schema_is_an_error() {
         let mut w = Workspace::default();

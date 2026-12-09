@@ -43,7 +43,7 @@ return out;
     assert!(v["result"]["Einspeisung"].as_u64().unwrap() > 0, "{v}");
     assert_eq!(v["log"], json!([format!("{n} Blätter")]));
     assert_eq!(line, format!("Skript mit {} Aufrufen", n + 1));
-    assert!(w.ai.proposal.is_none(), "nur gelesen: kein Vorschlag");
+    assert!(w.doc.proposal.current.is_none(), "nur gelesen: kein Vorschlag");
 }
 
 #[test]
@@ -66,7 +66,7 @@ return { schalter: s.tag, relais: k.tag };
     assert!(v["result"]["relais"].as_str().unwrap().starts_with('-'), "{v}");
     // was das Skript als Ganzes tat, steht unter changes wie bei jedem Werkzeug
     assert!(v["changes"].as_array().is_some_and(|c| c.len() > 5), "{v}");
-    assert!(w.ai.proposal.is_some(), "im Vorschlag");
+    assert!(w.doc.proposal.current.is_some(), "im Vorschlag");
     assert!(w.gate_state().is_ok(), "Prüf-Tor frei: {:?}", w.gate_state());
     // Verwerfen nimmt das ganze Skript zurück
     let n = objects(&w, last);
@@ -82,7 +82,7 @@ fn a_failing_script_changes_nothing_and_names_the_line() {
     let e = w.ai_tool(z, "run_script", &json!({ "code": code })).unwrap_err();
     assert!(e.starts_with("Skript abgebrochen, nichts geändert. Zeile 3: "), "{e}");
     assert_eq!(objects(&w, last), n, "das gesetzte Relais ist wieder weg");
-    assert!(w.ai.proposal.is_none(), "kein leerer Vorschlag");
+    assert!(w.doc.proposal.current.is_none(), "kein leerer Vorschlag");
 
     // eine Regel: neben dem Blatt gibt es keinen Platz; das Werkzeug wirft, das Skript bricht auf seiner Zeile ab
     let code = "kx.place_symbol({ symbol_id: \"ETK001\", x: 300, y: 500 });\nkx.place_symbol({ symbol_id: \"ETK001\", x: 5000, y: 500 });";

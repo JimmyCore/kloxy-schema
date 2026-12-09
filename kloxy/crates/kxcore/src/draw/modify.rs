@@ -1,10 +1,10 @@
-//! Ändern und Ordnen als Befehle: Drehen, Spiegeln, Vorne/Hinten, Verbinden, Leitungen ordnen, Geräte ordnen.
-//! Jeder Befehl ist ein Rückgängig-Schritt. Bewirkt er nichts, wird der Schritt wieder weggenommen.
+//! Modify and arrange commands: turn, mirror, front/back, connect, tidy wires, tidy devices.
+//! Each command is one undo step; if it does nothing the step is taken back.
 
 use crate::commands::CommandOut;
 use crate::out::{no, out};
 use crate::workspace::{Document, Workspace};
-use kxewf::session::{default_line_style, Transform};
+use kxmodel::edit::{Edit, Turn};
 use kxsdk::geom::same;
 use kxsdk::wiring::autolayout::{connect_path, connect_units, plan_arrange_devices, plan_connections, ConnectIssue};
 use kxsdk::wiring::linemode::LineMode;
@@ -26,7 +26,7 @@ impl Document {
         }
     }
 
-    /// Anschlusspunkte des Blatts mit der Angabe, ob schon etwas daran hängt.
+    /// Connection points of the sheet, with whether something is already attached.
     pub fn pin_marks(&self, page: i64) -> Vec<(P, bool)> {
         let mut v = Vec::new();
         let Some(s) = self.session.as_ref() else { return v };
@@ -53,9 +53,9 @@ impl Document {
     }
 }
 
-/// Drehen (90° links, 90° rechts, 180°) und Spiegeln (waagrecht, senkrecht) der Auswahl.
-/// Symbole drehen um ihren Einfügepunkt, freie Zeichnungsobjekte um die Mitte ihres Rahmens.
-pub fn transform(w: &mut Workspace, op: Transform, what: &str) -> CommandOut {
+/// Turns (90° left, 90° right, 180°) and mirrors (left-right, top-bottom) the selection.
+/// Symbols turn about their insertion point, free drawing objects about the middle of their frame.
+pub fn transform(w: &mut Workspace, turn: Turn, what: &str) -> CommandOut {
     let page = w.view.sel_page();
     if w.view.selection().is_empty() {
         return no(w, "Nichts gewählt.");
@@ -63,19 +63,22 @@ pub fn transform(w: &mut Workspace, op: Transform, what: &str) -> CommandOut {
     let sel = w.sel_ids();
     w.doc.checkpoint();
     let s = w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
-    let symbols = s.symbol_objects(page, &sel);
-    let rest: Vec<kxmodel::ElementId> = sel.iter().copied().filter(|i| !symbols.contains(i)).collect();
-    let n = s.rotate_symbols(page, &sel, op);
-    let m = s.transform_graphics(page, &rest, op);
-    if n + m == 0 {
+    let tx = s.begin();
+    let done = kxsdk::ops::apply(s, page, |sheet| Edit::Turn { sheet, ids: sel, turn });
+    let n = tx.page_ops(s, page).len();
+    if let Err(e) = done {
+        w.doc.drop_checkpoint();
+        return no(w, e.to_string());
+    }
+    if n == 0 {
         w.doc.drop_checkpoint();
         return no(w, "Die Auswahl lässt sich nicht so ändern.");
     }
     w.doc.touch(page);
-    ok(w, format!("{what}: {} Objekte.", n + m), page)
+    ok(w, format!("{what}: {n} Objekte."), page)
 }
 
-/// Auswahl nach vorne oder nach hinten in der Zeichenreihenfolge.
+/// Brings the selection to the front or sends it to the back of the drawing order.
 pub fn order(w: &mut Workspace, front: bool) -> CommandOut {
     let page = w.view.sel_page();
     if w.view.selection().is_empty() {
@@ -83,13 +86,17 @@ pub fn order(w: &mut Workspace, front: bool) -> CommandOut {
     }
     let sel = w.sel_ids();
     w.doc.checkpoint();
-    // die Kennungen bleiben, nur die Plätze in der Zeichenreihenfolge ändern: die Auswahl gilt weiter
-    w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").reorder(page, &sel, front);
+    // the ids stay, only the places in the drawing order change: the selection still holds
+    let s = w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
+    if let Err(e) = kxsdk::ops::apply(s, page, |sheet| Edit::Order { sheet, ids: sel, front }) {
+        w.doc.drop_checkpoint();
+        return no(w, e.to_string());
+    }
     w.doc.touch(page);
     ok(w, if front { "Nach vorne gebracht." } else { "Nach hinten gestellt." }, page)
 }
 
-/// Verbinden: die gewählten Dinge mit der kürzesten Leitung im aktuellen Linienmodus.
+/// Connect: joins the selected things with the shortest wire in the current line mode.
 pub fn connect(w: &mut Workspace) -> CommandOut {
     let page = w.view.sel_page();
     let marks = w.doc.pin_marks(page);
@@ -98,8 +105,8 @@ pub fn connect(w: &mut Workspace) -> CommandOut {
     let units = w.doc.session.as_ref().map(|s| connect_units(s, page, &sel, &connected)).unwrap_or_default();
     let pairs = match plan_connections(&units) {
         Ok(p) => p,
-        // keine passende Auswahl für ein direktes Verbinden: Vorschläge zeigen (für die gewählten Geräte, sonst das ganze Blatt);
-        // Enter zieht sie, Esc verwirft
+        // no selection that fits a direct connection: show proposals (for the selected devices, else the whole sheet);
+        // Enter draws them, Esc discards
         Err(issue) => {
             let (n, wo) = if w.view.selection().is_empty() {
                 let page = if w.doc.session.as_ref().and_then(|s| s.doc(w.view.page())).is_some() { w.view.page() } else { page };
@@ -131,15 +138,10 @@ pub fn connect(w: &mut Workspace) -> CommandOut {
     let paths: Vec<Vec<P>> = pairs.iter().map(|(a, b)| connect_path(mode, grid, *a, *b, &obstacles)).collect();
     w.doc.checkpoint();
     let s = w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
-    let mut new = Vec::new();
-    for path in &paths {
-        for seg in path.windows(2) {
-            if !same(seg[0], seg[1]) {
-                new.extend(s.add_line(page, seg[0], seg[1], &default_line_style()));
-            }
-        }
-    }
-    s.auto_junctions(page, &new);
+    let pieces: Vec<(P, P)> = paths.iter().flat_map(|path| path.windows(2).filter(|seg| !same(seg[0], seg[1])).map(|seg| (seg[0], seg[1]))).collect();
+    // the pieces come first, the junction dots after them
+    let mut new = kxsdk::ops::add_wires(s, page, &pieces, None, true);
+    new.truncate(pieces.len());
     w.select_ids(page, new);
     w.doc.touch(page);
     let n = paths.len();
@@ -147,7 +149,7 @@ pub fn connect(w: &mut Workspace) -> CommandOut {
     ok(w, m, page)
 }
 
-/// Leitungen ordnen: die gewählten Leitungen, sonst alle Leitungen des Blatts.
+/// Tidy wires: the selected wires, else all wires of the sheet.
 pub fn tidy_wires(w: &mut Workspace) -> CommandOut {
     let page = w.view.sel_page();
     let locked = w.doc.locked_set(page);
@@ -155,7 +157,7 @@ pub fn tidy_wires(w: &mut Workspace) -> CommandOut {
         let m = w.doc.session.as_ref().and_then(|s| s.model(page));
         m.map(|m| w.sel_ids().into_iter().filter(|i| m.is_line(*i)).collect()).unwrap_or_default()
     };
-    // gesperrte Leitungen bleiben, wie sie sind; ohne Auswahl gelten nur die echten Leitungen des Blatts
+    // locked wires stay as they are; without a selection only the real wires of the sheet count
     if lines.is_empty() && !locked.is_empty() {
         lines = w
             .doc
@@ -192,7 +194,7 @@ pub fn tidy_wires(w: &mut Workspace) -> CommandOut {
     ok(w, format!("Leitungen geordnet: {}.", parts.join(", ")), page)
 }
 
-/// Geräte ordnen: aufs Raster, fast gleiche Reihen ausrichten; Leitungen folgen.
+/// Tidy devices: onto the grid, align nearly equal rows; wires follow.
 pub fn arrange_devices(w: &mut Workspace) -> CommandOut {
     let page = w.view.sel_page();
     let sel: BTreeSet<kxmodel::ElementId> = w.sel_ids().into_iter().collect();
@@ -200,7 +202,7 @@ pub fn arrange_devices(w: &mut Workspace) -> CommandOut {
         return no(w, "Geräte ordnen: keine Geräte auf dem Blatt.");
     };
     let (mut moves, from_sel) = (plan.moves, plan.from_selection);
-    // gesperrte Geräte bleiben, wo sie sind
+    // locked devices stay where they are
     let locked = w.doc.locked_set(page);
     moves.retain(|m| !locked.contains(&m.0));
     if moves.is_empty() {
@@ -208,7 +210,7 @@ pub fn arrange_devices(w: &mut Workspace) -> CommandOut {
     }
     w.doc.checkpoint();
     let n = moves.len();
-    // die Kennungen der Geräte bleiben, auch wenn davor Leitungen neu gelegt werden
+    // the ids of the devices stay, even when wires before them are laid again
     for (dev, d) in &moves {
         let Some(ids) = w.doc.session.as_ref().and_then(|s| s.model(page)).and_then(|m| m.device_of(*dev).map(|x| x.members.clone())) else { continue };
         w.move_following(page, &ids, *d);

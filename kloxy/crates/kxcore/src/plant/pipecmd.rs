@@ -150,20 +150,14 @@ pub fn apply_pipe(w: &mut Workspace, plan: &PipePlan, arrow: Option<bool>, label
     if (arrow.is_some() || label) && medium.is_none() {
         return out(w, false, "Pfeil und Kürzel gehören zu einem Medium (medium=…).", vec![]);
     }
-    let style = medium.as_ref().map(media::style).unwrap_or_else(kxewf::session::default_line_style);
+    let style = medium.as_ref().map(media::style);
     w.doc.checkpoint();
     let s = w.doc.session.as_mut().expect("Schema offen: weiter oben in dieser Funktion geprüft");
-    let mut new = Vec::new();
-    for seg in plan.path.windows(2) {
-        if seg[0] != seg[1] {
-            new.extend(s.add_line(plan.page, seg[0], seg[1], &style));
-        }
-    }
-    if new.is_empty() {
+    let pieces: Vec<([f64; 2], [f64; 2])> = plan.path.windows(2).filter(|seg| seg[0] != seg[1]).map(|seg| (seg[0], seg[1])).collect();
+    if pieces.is_empty() || kxsdk::ops::add_wires(s, plan.page, &pieces, style.as_ref(), true).is_empty() {
         w.doc.drop_checkpoint();
         return out(w, false, "Es konnte kein Rohr gezeichnet werden.", vec![]);
     }
-    s.auto_junctions(plan.page, &new);
     // the longest straight segment carries arrow and short name
     let (a, b) = plan.path.windows(2).max_by(|x, y| len2(x[0], x[1]).total_cmp(&len2(y[0], y[1]))).map(|x| (x[0], x[1])).expect("mindestens ein Abschnitt: new war oben nicht leer");
     let mid = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0];

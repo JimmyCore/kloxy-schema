@@ -8,21 +8,10 @@ use crate::workspace::{Document, Workspace};
 use kxdocs::cabinet::{self as cab, clean_ort, CabGeo, CabHit, CabTarget, CabinetOut, CabinetOverview, HousingInfo, MovePlan, MoveReq};
 
 impl Workspace {
-    fn cab_guard(&self) -> Result<(), String> {
-        let s = self.doc.session.as_ref().ok_or("Kein Schema geöffnet.")?;
-        if s.project().is_none() {
-            return Err(cab::NOT_A_PROJECT.into());
-        }
-        if self.proposal_open() {
-            return Err("Erst den Vorschlag der KI übernehmen oder verwerfen.".into());
-        }
-        Ok(())
-    }
-
     /// Adds the cabinet view for `ort`: new sheet `num` (default: the next free number) with housing `housing` (symbol
     /// id), rails and ducts; the devices of the place go onto the rails. One undo step.
     pub fn cabinet_add(&mut self, ort: &str, housing: &str, num: Option<i64>, title: Option<&str>) -> Result<CabinetOut, String> {
-        self.cab_guard()?;
+        self.doc.cab_guard()?;
         let ort = clean_ort(ort);
         if ort.is_empty() {
             return Err("Der Ort (+…) fehlt.".into());
@@ -57,7 +46,7 @@ impl Workspace {
     /// Updates the cabinet: missing devices of the places (`ort`, default all views) go onto the rails. If nothing
     /// changes, no undo step stays.
     pub fn cabinet_update(&mut self, ort: Option<&str>) -> Result<CabinetOut, String> {
-        self.cab_guard()?;
+        self.doc.cab_guard()?;
         let orts = match ort.map(clean_ort).filter(|o| !o.is_empty()) {
             Some(o) => vec![o],
             None => self.doc.session.as_mut().expect("schema open: cab_guard above").cabinet_orts(),
@@ -85,7 +74,7 @@ impl Workspace {
 
     /// Moves a device to another position or rail. One undo step.
     pub fn cabinet_move(&mut self, req: &MoveReq) -> Result<CabinetOut, String> {
-        self.cab_guard()?;
+        self.doc.cab_guard()?;
         let ort = clean_ort(&req.ort);
         let mv = req.mv()?;
         let tag = cab::tag_of(self.doc.session.as_mut().expect("schema open: cab_guard above"), &ort, req.sym);
@@ -106,7 +95,7 @@ impl Workspace {
 
     /// Preview of the rails after a move; changes nothing.
     pub fn cabinet_plan_move(&mut self, req: &MoveReq) -> MovePlan {
-        if let Err(e) = self.cab_guard() {
+        if let Err(e) = self.doc.cab_guard() {
             return MovePlan { ok: false, error: e, tag: String::new(), from_rail: 0, to_rail: 0, position: 0, same: false, overfull: false, rails: vec![] };
         }
         cab::plan_move(self.doc.session.as_mut().expect("schema open: cab_guard above"), req)
@@ -114,6 +103,16 @@ impl Workspace {
 }
 
 impl Document {
+    /// A cabinet command may run: a project is open and no AI proposal waits.
+    fn cab_guard(&self) -> Result<(), String> {
+        let s = self.session.as_ref().ok_or("Kein Schema geöffnet.")?;
+        if s.project().is_none() {
+            return Err(cab::NOT_A_PROJECT.into());
+        }
+        self.proposal.guard()?;
+        Ok(())
+    }
+
     /// Device of the cabinet view under a point of the sheet.
     pub fn cabinet_hit(&self, page: i64, x: f64, y: f64) -> Option<CabHit> {
         cab::device_at(&self.cabinet_geometry(page), [x, y])

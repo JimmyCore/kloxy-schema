@@ -28,7 +28,7 @@ fn every_reference_solution_passes_its_checks_and_the_gate() {
         for c in (t.checks)(&mut w, &b).into_iter().filter(|c| !c.ok) {
             failed.push(format!("{}: {} ({})", t.id, c.name, c.detail));
         }
-        if w.ai.proposal.is_some() {
+        if w.doc.proposal.current.is_some() {
             if let Err(e) = w.gate_state() {
                 failed.push(format!("{}: Prüf-Tor sperrt: {:?}", t.id, e.into_iter().take(3).collect::<Vec<_>>()));
             }

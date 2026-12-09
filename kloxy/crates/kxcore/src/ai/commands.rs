@@ -220,24 +220,24 @@ impl Workspace {
 
     /// Fehler, wenn der Vorschlag eines anderen Auftrags offen ist (der Nutzer muss ihn erst übernehmen oder verwerfen).
     fn ai_foreign_proposal(&self, si: usize) -> Result<(), String> {
-        match &self.ai.proposal {
+        match &self.doc.proposal.current {
             Some(p) if p.session_id != self.owner_of(si) => Err(format!("Ein anderer Vorschlag ({}) ist offen. Der Nutzer muss ihn zuerst übernehmen oder verwerfen.", p.agent)),
             _ => Ok(()),
         }
     }
 
-    /// Eine Änderung der KI im Vorschlag ihres Auftrags (anlegen, falls es keinen gibt): die Schritte, die `f` anlegt,
-    /// gehen im Vorschlag auf (der Nutzer übernimmt oder verwirft ihn als Ganzes), `ai_command` lässt die Sperren für
-    /// offene Vorschläge durch. Ändert `f` Projektdaten neben dem Schema, wird alles zurückgenommen; schlägt `f` fehl
-    /// und war der Vorschlag eben erst angelegt, geht er still auf den Ausgangsstand zurück, damit er den Nutzer nicht
-    /// sperrt. `what` nennt den Schritt in der Meldung. Alle Blätter gelten danach als geändert.
+    /// A change of the AI inside the proposal of its task (created if there is none): the steps `f` creates go into
+    /// the proposal (the user accepts or discards it as a whole), `ai_command` lets them past the guards for open
+    /// proposals. If `f` changes project data beside the schematic, everything is taken back; if `f` fails and the
+    /// proposal was only just created, it quietly goes back to where it started so it does not hold up the user.
+    /// `what` names the step in the message. Afterwards all sheets count as changed.
     pub(crate) fn ai_in_proposal<T>(&mut self, si: usize, what: &str, f: impl FnOnce(&mut Workspace) -> Result<T, String>) -> Result<T, String> {
         let (session_id, page) = (self.owner_of(si), self.ai.sessions[si].ctx_page);
         if self.doc.session.is_none() {
             return Err("Kein Schema geöffnet.".into());
         }
         self.ai_foreign_proposal(si)?;
-        let fresh = match &self.ai.proposal {
+        let fresh = match &self.doc.proposal.current {
             Some(_) => false,
             None => {
                 let agent = self.ai.agents.get(self.ai.sessions[si].agent).map(|a| a.name.clone()).unwrap_or_default();
@@ -247,7 +247,7 @@ impl Workspace {
                     libs: &self.doc.book.libs,
                     symbols: &mut self.doc.book.cache,
                     index: &mut self.doc.book.index,
-                    proposal: &mut self.ai.proposal,
+                    proposal: &mut self.doc.proposal.current,
                     session_id,
                     agent,
                     page,
@@ -263,23 +263,23 @@ impl Workspace {
             }
         };
         let mark = self.doc.step_mark();
-        self.ai_command = true;
+        self.doc.proposal.ai_command = true;
         let r = {
             let _ki = crate::docs::projdata::AiOrigin::enter();
             f(self)
         };
-        self.ai_command = false;
+        self.doc.proposal.ai_command = false;
         let folded = self.fold_steps_since(mark);
-        // alle Blätter neu holen: Nummerieren, Aktualisieren und Listen wirken projektweit
+        // fetch all sheets again: numbering, updating and lists act on the whole project
         let pages: Vec<i64> = self.doc.session.as_ref().map(|s| s.pages.keys().copied().collect()).unwrap_or_default();
         self.ai.changed_pages.extend(pages);
         if !folded {
             return Err(format!("„{what}“ ändert Projektdaten neben dem Schema und wurde deshalb zurückgenommen. Bitte den Nutzer, ihn selbst aufzurufen."));
         }
         if r.is_err() && fresh {
-            // ein eben für diesen Schritt angelegter Vorschlag enthält nur ihn: still auf den Ausgangsstand zurück, damit
-            // er den Nutzer nicht sperrt (ohne Meldung ins Gespräch, die Runde läuft noch)
-            if let Some(p) = self.ai.proposal.take() {
+            // a proposal created just for this step holds only it: quietly back to where it started so it does not
+            // hold up the user (no message in the conversation, the round goes on)
+            if let Some(p) = self.doc.proposal.current.take() {
                 if let Some(s) = self.doc.session.as_mut() {
                     p.rollback_fresh(s);
                 }

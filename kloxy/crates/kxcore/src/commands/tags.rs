@@ -204,7 +204,10 @@ pub(super) fn set_tag(w: &mut Workspace, tag: &str) -> CommandOut {
         w.doc.checkpoint();
         w.doc.mark_side();
         let tagtxt = if tag.starts_with(['-', '=', '+']) { tag.clone() } else { w.doc.session.as_ref().expect("schematic open").tag_text(&tag) };
-        w.doc.session.as_mut().expect("schematic open").set_object_text(page, k, &tagtxt);
+        if let Err(e) = kxsdk::ops::set_text(w.doc.session.as_mut().expect("schematic open"), page, k, &tagtxt) {
+            w.doc.drop_checkpoint();
+            return failed(w, e.to_string());
+        }
         // the record after setting (the device may now belong to another tag)
         let ken = sym.and_then(|s| kxsdk::principle::xrefs::ken_of_sym(w.doc.session.as_ref()?, s)).or(ken);
         if let (Some(ken), Some(kp)) = (ken, w.doc.kp.as_mut()) {
@@ -218,7 +221,10 @@ pub(super) fn set_tag(w: &mut Workspace, tag: &str) -> CommandOut {
     }
     let tag = if tag.starts_with(['-', '=', '+']) { tag } else { w.doc.session.as_ref().expect("schematic open: exec_arg checks is_open before every command").tag_text(&tag) };
     w.doc.checkpoint();
-    w.doc.session.as_mut().expect("schematic open: exec_arg checks is_open before every command").set_object_text(page, k, &tag);
+    if let Err(e) = kxsdk::ops::set_text(w.doc.session.as_mut().expect("schematic open: exec_arg checks is_open before every command"), page, k, &tag) {
+        w.doc.drop_checkpoint();
+        return failed(w, e.to_string());
+    }
     w.doc.touch(page);
     done(w, format!("Kennzeichen {tag}"), vec![page])
 }

@@ -441,11 +441,7 @@ impl Workspace {
                         let dots = crate::base::settings::auto_dots();
                         let s = self.doc.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug");
                         for seg in &segs {
-                            if dots {
-                                s.add_wire(page, [seg[0], seg[1]], [seg[2], seg[3]], &style);
-                            } else {
-                                s.add_line(page, [seg[0], seg[1]], [seg[2], seg[3]], &style);
-                            }
+                            kxsdk::ops::add_wires(s, page, &[([seg[0], seg[1]], [seg[2], seg[3]])], Some(&style), dots);
                         }
                         self.doc.touch(page);
                         out.committed = Some(self.doc.gen);

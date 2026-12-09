@@ -128,7 +128,7 @@ impl Workspace {
     /// Short state of the tasks (without the dispatcher and subtasks), for the system prompt and `list_tasks`.
     fn dispatch_tasks(&mut self, max: usize) -> Vec<Value> {
         let me = self.ai_dispatcher();
-        let open = self.ai.proposal.as_ref().map(|p| (p.session_id, p.page));
+        let open = self.doc.proposal.current.as_ref().map(|p| (p.session_id, p.page));
         let names: Vec<(u64, String)> = self.ai.agents.agents.iter().map(|a| (a.id, a.name.clone())).collect();
         self.ai_tasks()
             .into_iter()
@@ -294,7 +294,7 @@ impl Workspace {
                 Some(Card::Question { question, options, .. }) => format!(" Rückfrage: {question}{}", if options.is_empty() { String::new() } else { format!(" (Antworten: {})", options.join(", ")) }),
                 _ => String::new(),
             };
-            let proposal = self.ai.proposal.as_ref().filter(|p| p.session_id == s.id).map(|p| format!(" Vorschlag liegt grün auf Blatt {}.", p.page)).unwrap_or_default();
+            let proposal = self.doc.proposal.current.as_ref().filter(|p| p.session_id == s.id).map(|p| format!(" Vorschlag liegt grün auf Blatt {}.", p.page)).unwrap_or_default();
             let (id, title) = (s.id, s.title.clone());
             // if the check blocks accepting, the reason comes with it (kloxy should explain it, not guess)
             let gate = if proposal.is_empty() {

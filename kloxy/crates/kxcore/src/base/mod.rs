@@ -1,5 +1,5 @@
-//! Grundlagen ohne Befehle: Zahlen, Geometrie, Befehlsargumente, Einstellungen und Symbolbibliothek.
-//! Hierher gehört, was von allen Bereichen gebraucht wird und selbst keinen Befehl ausführt.
+//! Basics without commands: numbers, geometry, command arguments, settings and symbol library.
+//! What all areas need and what runs no command itself.
 
 pub(crate) mod args;
 pub mod geometry;

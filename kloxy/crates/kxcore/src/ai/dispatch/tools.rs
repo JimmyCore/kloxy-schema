@@ -260,7 +260,7 @@ fn start_task(c: &mut Call<'_>, a: StartTask) -> ToolResult {
             // still open: then it stays where it is)
             if let Some(i) = w.session_index(open) {
                 let busy = w.ai.sessions[i].pending.is_some() || w.ai.sessions[i].status == Status::Running;
-                let own = w.ai.proposal.as_ref().is_some_and(|p| p.session_id == open);
+                let own = w.doc.proposal.current.as_ref().is_some_and(|p| p.session_id == open);
                 if !busy && !own {
                     w.ai.sessions[i].ctx_page = page;
                 }
@@ -305,7 +305,7 @@ fn start_task(c: &mut Call<'_>, a: StartTask) -> ToolResult {
 
 fn list_tasks(c: &mut Call<'_>, _: NoArgs) -> ToolResult {
     let t = c.w.dispatch_tasks(12);
-    let proposal = c.w.ai.proposal.as_ref().map(|p| json!({ "task_id": p.session_id, "agent": p.agent, "page": p.page }));
+    let proposal = c.w.doc.proposal.current.as_ref().map(|p| json!({ "task_id": p.session_id, "agent": p.agent, "page": p.page }));
     let n = t.len();
     Ok((json!({ "tasks": t, "open_proposal": proposal }), format!("{n} Aufträge gelesen")))
 }
@@ -335,7 +335,7 @@ fn task_detail(c: &mut Call<'_>, a: TaskId) -> ToolResult {
         None => Value::Null,
     };
     let summary = kxagents::tasks::summary_of(s);
-    let proposal = w.ai.proposal.as_ref().filter(|p| p.session_id == id).map(|p| p.page);
+    let proposal = w.doc.proposal.current.as_ref().filter(|p| p.session_id == id).map(|p| p.page);
     let gate = if proposal.is_some() { Some(w.gate_state().err().map(|v| v.into_iter().take(5).collect::<Vec<_>>()).unwrap_or_default()) } else { None };
     Ok((
         json!({ "task_id": id, "agent": agent, "title": summary.title, "status": status_word(&summary.status, &summary.need), "report": report, "notes": notes, "errors": errors, "card": card, "proposal_page": proposal, "gate_findings": gate }),
@@ -363,7 +363,7 @@ fn answer_task(c: &mut Call<'_>, a: AnswerTask) -> ToolResult {
 
 fn decide_proposal(c: &mut Call<'_>, a: DecideProposal) -> ToolResult {
     let w = &mut *c.w;
-    let page = w.ai.proposal.as_ref().map(|p| p.page);
+    let page = w.doc.proposal.current.as_ref().map(|p| p.page);
     if a.accept && !a.force {
         if let Err(found) = w.gate_state() {
             let shown: Vec<String> = found.iter().take(6).cloned().collect();

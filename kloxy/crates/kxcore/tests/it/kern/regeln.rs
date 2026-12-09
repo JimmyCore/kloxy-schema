@@ -100,7 +100,7 @@ fn the_ai_gets_the_same_refusal_and_its_proposal_stays_empty() {
     let e = w.ai_tool(z, "delete_objects", &json!({"handles": [h]})).unwrap_err();
     assert!(e.ends_with("ist gesperrt und würde gelöscht. Erst entsperren."), "{e}");
     assert_eq!(model(&w), before, "nichts geändert");
-    assert!(w.ai.proposal.is_none(), "der eben angelegte Vorschlag ist wieder weg");
+    assert!(w.doc.proposal.current.is_none(), "der eben angelegte Vorschlag ist wieder weg");
 
     // what is not locked goes on; so does the wire at the device
     let (v, _) = w.ai_tool(z, "move_objects", &json!({"handles": [kxewf::model::handle(wire)], "dx": 0, "dy": 10})).unwrap();

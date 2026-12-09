@@ -17,6 +17,7 @@ use crate::principle::label::{aggregate_for, symb_geometry};
 use kxcatalog::Catalog;
 use kxewf::draw::text_width;
 use kxewf::session::Session;
+use kxmodel::edit::{Edit, Figure, Fill, Stroke, Wires};
 use serde::{Deserialize, Serialize};
 
 /// Size of a mark (pt) and the gap between two.
@@ -103,12 +104,11 @@ fn text_at(code: &str, at: [f64; 2]) -> [f64; 2] {
 }
 
 fn draw(s: &mut Session, page: i64, rect: [f64; 4], codes: &[String]) -> Result<(), String> {
-    let mut style = kxewf::session::default_line_style();
-    style.set(kxewf::style::Attr::Lsize, "0.5");
     for (i, code) in codes.iter().enumerate() {
         let at = slot(rect, i);
-        s.add_shape(page, "Oval", &[at, [at[0] + W, at[1] + H]], &style).ok_or("Das Blatt ist nicht geladen.")?;
-        s.add_text(page, text_at(code, at), code, SIZE).ok_or("Das Blatt ist nicht geladen.")?;
+        let figure = Figure::Oval { a: at, b: [at[0] + W, at[1] + H] };
+        crate::ops::apply(s, page, |sheet| Edit::AddShape { sheet, figure, stroke: Stroke { width: 0.5, ..Stroke::default() }, fill: Fill::None })?;
+        crate::ops::apply(s, page, |sheet| Edit::AddText { sheet, at: text_at(code, at), text: code.clone(), size: SIZE })?;
     }
     Ok(())
 }
@@ -142,7 +142,7 @@ pub fn remove(s: &mut Session, marks: &DpMarks) -> usize {
     let (here, there) = (stored_frame(marks, origin, rect), stored_frame(marks, old, rect));
     let idx = objects_at(s, marks.page, here, &marks.codes).or_else(|| objects_at(s, marks.page, there, &marks.codes)).unwrap_or_default();
     let n = idx.len();
-    s.delete_objects(marks.page, &idx);
+    let _ = crate::ops::apply(s, marks.page, |sheet| Edit::Delete { sheet, ids: idx });
     n
 }
 
@@ -184,7 +184,7 @@ pub fn follow(s: &mut Session, marks: &mut Vec<DpMarks>, wanted: &std::collectio
         };
         if now != m.codes || turned {
             // other codes, or the symbol was turned: make the group again around the frame it has now
-            s.delete_objects(m.page, &found);
+            let _ = crate::ops::apply(s, m.page, |sheet| Edit::Delete { sheet, ids: found });
             if draw(s, m.page, rect, &now).is_ok() {
                 m.codes = now;
                 m.at = [dp(origin[0]), dp(origin[1])];
@@ -192,7 +192,7 @@ pub fn follow(s: &mut Session, marks: &mut Vec<DpMarks>, wanted: &std::collectio
                 rep.changed += 1;
             }
         } else if at_old {
-            s.move_objects(m.page, &found, dx, dy);
+            let _ = crate::ops::apply(s, m.page, |sheet| Edit::Move { sheet, ids: found, by: [dx, dy], wires: Wires::Stay });
             m.at = [dp(origin[0]), dp(origin[1])];
             rep.changed += 1;
         }

@@ -191,19 +191,15 @@ pub fn io_assign(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     };
     let path = kxsdk::wiring::linemode::route(mode, false, a, b, &obstacles, grid);
     w.doc.checkpoint();
-    let st = kxewf::session::default_line_style();
     let s = w.doc.session.as_mut().expect("schema open: exec_arg checks is_open before every command");
-    let mut new = Vec::new();
-    for seg in path.windows(2) {
-        if seg[0] != seg[1] {
-            new.extend(s.add_line(cpage, seg[0], seg[1], &st));
-        }
-    }
+    let pieces: Vec<([f64; 2], [f64; 2])> = path.windows(2).filter(|seg| seg[0] != seg[1]).map(|seg| (seg[0], seg[1])).collect();
+    // the pieces come first, the junction dots after them
+    let new = kxsdk::ops::add_wires(s, cpage, &pieces, None, true);
     if new.is_empty() {
         w.doc.drop_checkpoint();
         return out(w, false, "Es konnte keine Leitung gezogen werden.", vec![]);
     }
-    let dots = s.auto_junctions(cpage, &new);
+    let dots = new.len().saturating_sub(pieces.len());
     w.doc.touch(cpage);
     w.doc.lists.io = None;
     w.doc.lists.problems = None;

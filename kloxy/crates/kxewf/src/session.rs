@@ -78,6 +78,8 @@ pub struct Session {
     backup_done: bool,
     /// Finds a library symbol by its id (`ETK003`), set by the application.
     pub symbol_lookup: Option<SymbolLookupFn>,
+    /// finds the ways of wires that follow a move ([`kxmodel::edit::Edit::Move`]); without one they take the plain L-shape
+    pub router: Option<std::sync::Arc<dyn kxmodel::edit::Router>>,
     /// model per sheet with the state of the sheet it is built from (`Session::model`)
     model_cache: Shared<std::collections::HashMap<i64, CachedModel>>,
     /// device directory with the state of the project file it is built from (`Session::devices`)
@@ -123,6 +125,7 @@ mod pagenew;
 pub mod pages;
 pub(crate) mod rotate;
 mod save;
+pub mod store;
 mod symbols;
 mod textsearch;
 mod tx;
@@ -244,6 +247,7 @@ impl Session {
                     delete_files: BTreeSet::new(),
                     backup_done: false,
                     symbol_lookup: None,
+                    router: None,
                     model_cache: Default::default(),
                     devices_cache: Default::default(),
                     index_cache: Default::default(),
@@ -273,6 +277,7 @@ impl Session {
                     delete_files: BTreeSet::new(),
                     backup_done: false,
                     symbol_lookup: None,
+                    router: None,
                     model_cache: Default::default(),
                     devices_cache: Default::default(),
                     index_cache: Default::default(),
@@ -350,6 +355,7 @@ impl Session {
             delete_files: BTreeSet::new(),
             backup_done: true,
             symbol_lookup: self.symbol_lookup.clone(),
+            router: self.router.clone(),
             model_cache: self.model_cache.clone(),
             devices_cache: self.devices_cache.clone(),
             index_cache: self.index_cache.clone(),

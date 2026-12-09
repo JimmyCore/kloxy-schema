@@ -5,7 +5,7 @@ use crate::draw::tools::Tool;
 pub use crate::out::CommandOut;
 use crate::out::{no as failed, ok as done};
 use crate::workspace::Workspace;
-use kxewf::session::Transform;
+use kxmodel::edit::Turn;
 use kxsdk::editing::arrange::Align;
 use kxsdk::wiring::linemode::LineMode;
 use serde::Serialize;
@@ -15,6 +15,7 @@ mod inspect;
 mod register;
 mod tags;
 
+use crate::workspace::PROPOSAL_OPEN;
 use arrange::{align, distribute, to_grid};
 pub use inspect::{inspect, DeviceInfo, Inspect};
 pub use register::COMMANDS;
@@ -151,8 +152,8 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
     let page = w.view.sel_page();
     // an open AI proposal lies next to the user's work: drawing and changing on the pages go on, discarding takes back
     // only the AI's changes. Only commands for the whole project wait.
-    if w.project_work_waits() && spec.is_some_and(|c| c.scope == Scope::Project) {
-        return failed(w, "Erst den Vorschlag der KI übernehmen oder verwerfen.");
+    if w.doc.proposal.project_work_waits() && spec.is_some_and(|c| c.scope == Scope::Project) {
+        return failed(w, PROPOSAL_OPEN);
     }
     // page-wide commands act on the page the user sees, not on where the selection happens to be
     if spec.is_some_and(|c| c.on_view) && w.view.page() != 0 && w.view.sel_page() != w.view.page() {
@@ -178,7 +179,7 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
         },
         "tool.place.article" => match arg.map(|a| w.start_place_article(a, &crate::articles::ArtSources::default())) {
             Some(Ok(m)) => {
-                let ghost = w.tool.place_symbol();
+                let ghost = w.tool.ghost_symbol();
                 let mut r = done(w, m, vec![]);
                 r.ghost = ghost;
                 r
@@ -342,7 +343,10 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
             }
             let sel = w.sel_ids();
             w.doc.checkpoint();
-            w.doc.session.as_mut().expect("schematic open: exec_arg checks is_open before every command").delete_objects(page, &sel);
+            if let Err(e) = kxsdk::ops::delete(w.doc.session.as_mut().expect("schematic open: exec_arg checks is_open before every command"), page, &sel) {
+                w.doc.drop_checkpoint();
+                return failed(w, e.to_string());
+            }
             w.view.clear_selection();
             w.doc.touch(page);
             done(w, format!("{} Objekte gelöscht.", sel.len()), vec![page])
@@ -376,11 +380,11 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
         "align.hdist" => distribute(w, true),
         "align.vdist" => distribute(w, false),
         "arr.grid" => to_grid(w),
-        "mod.rotate" => crate::draw::modify::transform(w, Transform::Rot90, "Gedreht (90° rechts)"),
-        "mod.rotate.left" => crate::draw::modify::transform(w, Transform::Rot270, "Gedreht (90° links)"),
-        "mod.rotate.180" => crate::draw::modify::transform(w, Transform::Rot180, "Gedreht (180°)"),
-        "mod.mirror" => crate::draw::modify::transform(w, Transform::FlipH, "Waagrecht gespiegelt"),
-        "mod.flip" => crate::draw::modify::transform(w, Transform::FlipV, "Senkrecht gespiegelt"),
+        "mod.rotate" => crate::draw::modify::transform(w, Turn::Left, "Gedreht (90° rechts)"),
+        "mod.rotate.left" => crate::draw::modify::transform(w, Turn::Right, "Gedreht (90° links)"),
+        "mod.rotate.180" => crate::draw::modify::transform(w, Turn::Half, "Gedreht (180°)"),
+        "mod.mirror" => crate::draw::modify::transform(w, Turn::MirrorX, "Waagrecht gespiegelt"),
+        "mod.flip" => crate::draw::modify::transform(w, Turn::MirrorY, "Senkrecht gespiegelt"),
         "mod.front" => crate::draw::modify::order(w, true),
         "mod.back" => crate::draw::modify::order(w, false),
         "arr.connect" => crate::draw::modify::connect(w),

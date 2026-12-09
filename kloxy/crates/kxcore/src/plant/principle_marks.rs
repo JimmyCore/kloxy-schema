@@ -14,7 +14,7 @@ use crate::out::out;
 use crate::plant::principle::{pick_medium, plant_edit};
 use crate::workspace::Workspace;
 use kxewf::session::chantext::{parse_aks, AksRule};
-use kxewf::style::Attr;
+use kxmodel::edit::{Edit, Look};
 use kxplant::principle::{dirty, Touch};
 use kxsdk::principle::media::{self, MediaTable};
 use kxsdk::{principle::arrows, principle::label};
@@ -195,7 +195,10 @@ fn assign(w: &mut Workspace, args: &[(String, String)]) -> CommandOut {
         let at = w.doc.session.as_ref().and_then(|s| s.model(page)).and_then(|m| w.sel_ids().into_iter().find(|i| m.field_of(*i) == Some(&kxmodel::Field::Text(1))));
         let Some(idx) = at else { return out(w, false, "Dieses Symbol hat kein Textfeld für die AKS (Text 1).", vec![]) };
         w.doc.checkpoint();
-        w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").set_object_text(page, idx, &aks);
+        if let Err(e) = kxsdk::ops::set_text(w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl"), page, idx, &aks) {
+            w.doc.drop_checkpoint();
+            return out(w, false, e.to_string(), vec![]);
+        }
         w.doc.touch(page);
         return out(w, true, format!("AKS {aks} eingetragen."), vec![page]);
     }
@@ -285,10 +288,12 @@ fn set_medium(w: &mut Workspace, args: &[(String, String)]) -> CommandOut {
     }
     w.doc.checkpoint();
     let s = w.doc.session.as_mut().expect("Schema offen: weiter oben in dieser Funktion geprüft");
-    for i in &lines {
-        s.set_obj_style(page, *i, Attr::Lsize, style.get(Attr::Lsize).unwrap_or("1"));
-        s.set_obj_style(page, *i, Attr::Lcolor, style.get(Attr::Lcolor).unwrap_or("0"));
-        s.set_obj_style(page, *i, Attr::Lkind, style.get(Attr::Lkind).unwrap_or("0"));
+    let stroke = kxewf::session::store::stroke_of_style(&style);
+    for look in [Look::LineWidth(stroke.width), Look::LineColor(stroke.color), Look::Dash(stroke.dash)] {
+        if let Err(e) = kxsdk::ops::apply(s, page, |sheet| Edit::Restyle { sheet, ids: lines.clone(), look }) {
+            w.doc.drop_checkpoint();
+            return out(w, false, e.to_string(), vec![]);
+        }
     }
     w.doc.touch(page);
     let what = medium.as_ref().map(|m| m.name.to_string()).unwrap_or_else(|| "Leitung (Elektro)".into());

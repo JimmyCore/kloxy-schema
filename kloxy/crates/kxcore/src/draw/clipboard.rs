@@ -92,7 +92,10 @@ pub fn cut(w: &mut Workspace) -> CommandOut {
     };
     let sel = w.sel_ids();
     w.doc.checkpoint();
-    w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").delete_objects(page, &sel);
+    if let Err(e) = kxsdk::ops::delete(w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl"), page, &sel) {
+        w.doc.drop_checkpoint();
+        return no(w, e.to_string());
+    }
     w.view.clear_selection();
     w.doc.touch_all();
     ok(w, format!("{n} Objekte ausgeschnitten."), w.doc.loaded_pages())

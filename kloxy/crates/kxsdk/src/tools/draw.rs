@@ -1,6 +1,7 @@
 //! Drawing tools: symbols, wires, connections, junctions, texts, tags, deleting and moving.
 
 use super::*;
+use kxmodel::edit::{Edit, Wires};
 
 pub(super) fn place_symbol(ctx: &mut ToolCtx, a: args::PlaceSymbol) -> ToolResult {
     ctx.ensure_proposal()?;
@@ -67,13 +68,9 @@ pub(super) fn draw_wire(ctx: &mut ToolCtx, a: args::DrawWire) -> ToolResult {
         ctx.within_paper(p[0], p[1])?;
     }
     let s = ctx.session.as_mut().ok_or("Kein Dokument geöffnet")?;
-    let mut n = 0;
-    for w in pts.windows(2) {
-        if w[0] != w[1] {
-            s.add_line(page, w[0], w[1], &default_line_style());
-            n += 1;
-        }
-    }
+    let pieces: Vec<(kxmodel::P, kxmodel::P)> = pts.windows(2).filter(|w| w[0] != w[1]).map(|w| (w[0], w[1])).collect();
+    let n = pieces.len();
+    crate::ops::add_wires(s, page, &pieces, None, false);
     ctx.changed = true;
     Ok((json!({"segments": n}), format!("Leitung gezeichnet ({n} Segmente)")))
 }
@@ -121,7 +118,8 @@ pub(super) fn add_junction(ctx: &mut ToolCtx, a: args::At) -> ToolResult {
     let (x, y) = (a.x, a.y);
     ctx.within_paper(x, y)?;
     let page = ctx.page;
-    ctx.session.as_mut().ok_or("Kein Dokument geöffnet")?.add_point(page, [x, y]);
+    let s = ctx.session.as_mut().ok_or("Kein Dokument geöffnet")?;
+    crate::ops::apply(s, page, |sheet| Edit::AddJunction { sheet, at: [x, y] })?;
     ctx.changed = true;
     Ok((json!({"ok": true}), format!("Verbindungspunkt ({x}, {y})")))
 }
@@ -133,7 +131,8 @@ pub(super) fn add_text(ctx: &mut ToolCtx, a: args::AddText) -> ToolResult {
     let size = a.size.unwrap_or(10.0).clamp(4.0, 72.0);
     ctx.within_paper(x, y)?;
     let page = ctx.page;
-    ctx.session.as_mut().ok_or("Kein Dokument geöffnet")?.add_text(page, [x, y], &text, size);
+    let s = ctx.session.as_mut().ok_or("Kein Dokument geöffnet")?;
+    crate::ops::apply(s, page, |sheet| Edit::AddText { sheet, at: [x, y], text: text.clone(), size })?;
     ctx.changed = true;
     Ok((json!({"ok": true}), format!("Text „{}“", text.replace('\n', " "))))
 }
@@ -147,8 +146,9 @@ pub(super) fn set_device_tag(ctx: &mut ToolCtx, a: args::SetDeviceTag) -> ToolRe
     let doc = s.doc(page).ok_or("Blatt nicht gefunden")?;
     let m = kxewf::model::sheet(doc);
     let dev = kxewf::model::from_handle(a.handle).and_then(|id| m.device_of(id)).ok_or("Handle ist kein Gerät")?;
-    let id = dev.text(&kxmodel::Field::Tag).map(|t| t.id).ok_or("Gerät hat kein Kennzeichenfeld")?;
-    s.set_object_text(page, id, &tag);
+    dev.text(&kxmodel::Field::Tag).ok_or("Gerät hat kein Kennzeichenfeld")?;
+    let device = dev.id;
+    crate::ops::apply(s, page, |sheet| Edit::SetTag { sheet, device, tag: tag.clone() })?;
     ctx.changed = true;
     Ok((json!({"ok": true}), format!("Kennzeichen {tag}")))
 }
@@ -159,7 +159,7 @@ pub(super) fn delete_objects(ctx: &mut ToolCtx, a: args::Objects) -> ToolResult 
     let handles = ids_of(ctx.session.as_ref(), page, &a.handles)?;
     let s = ctx.session.as_mut().ok_or("Kein Dokument geöffnet")?;
     let before = s.doc(page).map(|d| d.objects.len()).unwrap_or(0);
-    s.delete_objects(page, &handles);
+    crate::ops::apply(s, page, |sheet| Edit::Delete { sheet, ids: handles.clone() })?;
     let after = s.doc(page).map(|d| d.objects.len()).unwrap_or(0);
     ctx.clear_selection = true;
     ctx.changed = true;
@@ -174,8 +174,7 @@ pub(super) fn move_objects(ctx: &mut ToolCtx, a: args::MoveObjects) -> ToolResul
     let grid = ctx.grid;
     let (dx, dy) = ((a.dx / grid).round() * grid, (a.dy / grid).round() * grid);
     let s = ctx.session.as_mut().ok_or("Kein Dokument geöffnet")?;
-    let all = s.expand_groups(page, &handles);
-    crate::wiring::follow::move_following(s, page, &all, [dx, dy], grid, true);
+    crate::ops::apply(s, page, |sheet| Edit::Move { sheet, ids: handles.clone(), by: [dx, dy], wires: Wires::Follow })?;
     ctx.changed = true;
     Ok((json!({"ok": true, "dx": dx, "dy": dy}), format!("{} verschoben ({dx}, {dy})", handles.len())))
 }
@@ -190,7 +189,7 @@ pub(super) fn set_text(ctx: &mut ToolCtx, a: args::SetText) -> ToolResult {
     if o.is_locked() || o.text().is_none() {
         return Err("Das ist kein änderbarer Text (Formularteile sind gesperrt)".into());
     }
-    s.set_object_text(page, id, &text);
+    crate::ops::set_text(s, page, id, &text)?;
     ctx.changed = true;
     Ok((json!({"ok": true}), format!("Text geändert: „{}“", text.replace('\n', " "))))
 }

@@ -192,8 +192,18 @@ impl FollowRouter {
     }
 }
 
+/// The router a store gets plugged in ([`kxmodel::edit::Router`]): following wires go around the other nets.
+pub struct Routing;
+
+impl kxmodel::edit::Router for Routing {
+    fn follow<'a>(&'a self, sheet: &Sheet, moved: &[ElementId], by: P, grid: f64) -> kxmodel::edit::FollowFn<'a> {
+        let router = FollowRouter::new(sheet, moved, by, grid);
+        Box::new(move |a, c, axis| router.route(a, c, axis))
+    }
+}
+
 /// Moves `ids` on `page` by `d`; the wires attached to them follow around the other nets. Mouse, menu and AI move
-/// this way.
+/// this way; `grid` is the grid the user works in, which may differ from the sheet's.
 pub fn move_following(s: &mut Session, page: i64, ids: &[ElementId], d: P, grid: f64, auto_dots: bool) {
     let router = FollowRouter::of_session(s, page, ids, d, grid);
     s.move_with_wires(page, ids, d, &|a, c, axis| router.route(a, c, axis), auto_dots);
@@ -325,6 +335,17 @@ mod tests {
         let r = FollowRouter::new(&m, &[e(10), e(11), e(12), e(13)], [0.0, 60.0], 10.0);
         let path = r.route([0.0, 100.0], [100.0, 160.0], true);
         assert_eq!(path, vec![[0.0, 100.0], [0.0, 160.0], [100.0, 160.0]]);
+    }
+
+    #[test]
+    fn the_plugged_in_router_lays_the_same_ways() {
+        use kxmodel::edit::Router;
+        let m = sheet_with_parallel_wire();
+        let ids = [e(10), e(11), e(12), e(13)];
+        let direct = FollowRouter::new(&m, &ids, [100.0, 0.0], 10.0).route([0.0, 100.0], [200.0, 100.0], true);
+        let plugged = Routing.follow(&m, &ids, [100.0, 0.0], 10.0)([0.0, 100.0], [200.0, 100.0], true);
+        assert_eq!(plugged, direct);
+        assert!(!along(&plugged, [40.0, 100.0], [160.0, 100.0]));
     }
 
     #[test]

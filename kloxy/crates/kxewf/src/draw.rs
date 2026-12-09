@@ -91,7 +91,7 @@ pub struct Item {
     pub obj: Option<kxmodel::ElementId>,
 }
 
-fn dash_of(lkind: &str) -> Vec<f64> {
+pub(crate) fn dash_of(lkind: &str) -> Vec<f64> {
     if lkind.trim() == "0" {
         return vec![];
     }

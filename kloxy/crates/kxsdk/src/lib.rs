@@ -17,6 +17,7 @@ pub mod devices;
 pub mod editing;
 pub mod geom;
 pub mod library;
+pub mod ops;
 pub mod plant;
 pub mod principle;
 pub mod project;

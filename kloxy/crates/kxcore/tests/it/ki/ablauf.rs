@@ -265,7 +265,7 @@ fn automatic_mode_accepts_a_clean_proposal() {
     w.ai_send(sid, "Setze einen Hinweis", 12).unwrap();
     wait_idle(&mut w);
     let s = sess(&w, sid);
-    assert!(w.ai.proposal.is_none(), "übernommen");
+    assert!(w.doc.proposal.current.is_none(), "übernommen");
     assert!(s.msgs.iter().any(|m| m.text.starts_with("Automatisch übernommen")), "{:?}", s.msgs.iter().map(|m| &m.text).collect::<Vec<_>>());
     assert_eq!(s.status, Status::Done);
     assert!(w.info().can_undo, "ein Rückgängig-Schritt wie von Hand");

@@ -8,6 +8,7 @@ mod index;
 mod lese_kopie;
 mod model_attributes;
 mod modell_cache;
+mod operations;
 mod schrankansicht;
 mod schriftfeld;
 mod seiten;

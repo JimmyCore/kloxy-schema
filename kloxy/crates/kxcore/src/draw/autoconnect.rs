@@ -6,7 +6,6 @@ use crate::commands::CommandOut;
 use crate::out::{no, out};
 use crate::workspace::Workspace;
 use kxewf::draw::Prim;
-use kxewf::session::default_line_style;
 use kxewf::session::nets::page_graph;
 use kxsdk::geom::{dist, foot, prim_bbox, same};
 use kxsdk::wiring::autoconnect::propose_links_with;
@@ -263,15 +262,10 @@ pub fn accept(w: &mut Workspace) -> CommandOut {
     }
     w.doc.checkpoint();
     let s = w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
-    let mut new = Vec::new();
-    for (a, b) in &links {
-        new.extend(s.add_line(page, *a, *b, &default_line_style()));
-    }
-    if new.is_empty() {
+    if kxsdk::ops::add_wires(s, page, &links, None, true).is_empty() {
         w.doc.drop_checkpoint();
         return fail(w, "Es konnte keine Verbindung gezogen werden.");
     }
-    s.auto_junctions(page, &new);
     w.doc.touch(page);
     out(w, true, format!("{} Verbindung(en) gezogen.", links.len()), vec![page])
 }

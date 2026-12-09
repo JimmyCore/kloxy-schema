@@ -1,14 +1,12 @@
-//! Klemmen-Werkzeug (Klick auf eine Leitung setzt eine Klemme, die Leitung wird geteilt) und
-//! Mehrfachleitung (mehrere Anschlüsse markieren, alle Leitungen laufen parallel zum Ziel).
-//! Logik aus `msedit` (terminaltool.rs, multiwire.rs).
+//! Terminal tool (a click on a wire sets a terminal, the wire is split) and
+//! multi-wire (mark several pins, all wires run parallel to the target).
 
 use crate::draw::tools::{InputEv, InputOut, Tool};
 use crate::workspace::{Document, Workspace};
 use kxewf::draw::P;
-use kxewf::session::default_line_style;
 use kxsdk::geom::same;
 
-/// Punkt auf der nächsten Leitung innerhalb `reach`; längs der Leitung aufs Raster des Blatts gerastet (Weite, Nullpunkt).
+/// Point on the nearest wire within `reach`; along the wire snapped to the grid of the sheet (width, origin).
 pub(crate) fn attach(segs: &[[f64; 4]], p: P, reach: f64, grid: Option<(f64, [f64; 2])>) -> Option<P> {
     let mut best: Option<(f64, P)> = None;
     for s in segs {
@@ -36,7 +34,7 @@ pub(crate) fn attach(segs: &[[f64; 4]], p: P, reach: f64, grid: Option<(f64, [f6
     best.map(|b| b.1)
 }
 
-/// Die parallelen Leitungen von den markierten Punkten zum Ziel.
+/// The parallel wires from the marked points to the target.
 fn multi_paths(pts: &[P], target: P) -> Vec<(P, P)> {
     if pts.is_empty() {
         return vec![];
@@ -44,7 +42,7 @@ fn multi_paths(pts: &[P], target: P) -> Vec<(P, P)> {
     let (x0, x1) = pts.iter().fold((f64::MAX, f64::MIN), |a, p| (a.0.min(p[0]), a.1.max(p[0])));
     let (y0, y1) = pts.iter().fold((f64::MAX, f64::MIN), |a, p| (a.0.min(p[1]), a.1.max(p[1])));
     let (cx, cy) = ((x0 + x1) / 2.0, (y0 + y1) / 2.0);
-    // eine Reihe von Punkten bekommt Leitungen quer dazu, ein einzelner Punkt folgt dem Zeiger
+    // a row of points gets wires across it, a single point follows the pointer
     let vertical = if (x1 - x0) > (y1 - y0) + 0.01 {
         true
     } else if (y1 - y0) > (x1 - x0) + 0.01 {
@@ -56,11 +54,11 @@ fn multi_paths(pts: &[P], target: P) -> Vec<(P, P)> {
 }
 
 impl Workspace {
-    // ---------------------------------------------------------------- Klemmen
+    // ---------------------------------------------------------------- Terminals
 
-    /// Klemmen-Werkzeug einschalten. `arg`: die Leiste (`leiste=-X2` oder nur `-X2`; leer: wie das Blatt es ergibt). Mit Leiste
-    /// beginnt der erste Klick einen Abschnitt dieser Leiste (erste Klemme mit Kennzeichen), die weiteren setzen sie fort.
-    /// Liefert Meldung und Symbol-Id für das Schattenbild.
+    /// Switches the terminal tool on. `arg`: the strip (`leiste=-X2` or just `-X2`; empty: as the sheet gives it). With a strip
+    /// the first click starts a section of this strip (first terminal with tag), the others continue it.
+    /// Returns the message and the symbol id for the shadow image.
     pub fn start_terminal(&mut self, arg: Option<&str>) -> Result<(String, String), String> {
         let (first, _) = self.doc.terminal_infos().ok_or("Kein Klemmensymbol (Kle_X) in der Bibliothek gefunden.")?;
         let strip = arg
@@ -76,8 +74,8 @@ impl Workspace {
         Ok((format!("KLEMME {leiste}auf eine Leitung klicken, weiter klicken = nächste Klemme, Umschalt+Klick = neue Leiste, Esc beendet"), first.0))
     }
 
-    /// Auswahl für das Klemmen-Werkzeug (Dialog „Klemmenleiste“): zuerst die zuletzt gewählte Leiste, dann die Leisten des
-    /// Projekts, dazu eine neue mit dem getippten Namen oder der nächsten freien Nummer. Je Eintrag (Argument, Text, Hinweis).
+    /// Choice for the terminal tool (dialog "Klemmenleiste"): first the strip chosen last, then the strips of the
+    /// project, plus a new one with the typed name or the next free number. Per entry (argument, text, hint).
     pub fn terminal_strip_choices(&self, query: &str) -> Vec<(String, String, String)> {
         let norm = |s: &str| {
             let s = s.trim();
@@ -101,7 +99,7 @@ impl Workspace {
             }
             out.push((s.clone(), s.clone(), "vorhandene Leiste".into()));
         }
-        // neue Leiste: der getippte Name, sonst die nächste freie Nummer (-X1, -X2 …)
+        // new strip: the typed name, else the next free number (-X1, -X2 …)
         let new = if q.is_empty() { (1..1000).map(|n| format!("-X{n}")).find(|t| !strips.contains(t)).unwrap_or_else(|| "-X1".into()) } else { norm(query) };
         if !out.iter().any(|o| o.0 == new) {
             out.push((new.clone(), new, "neue Leiste".into()));
@@ -109,11 +107,11 @@ impl Workspace {
         out
     }
 
-    /// Wohin die Klemme kommt: Symbol und Einfügepunkt, oder der Grund, warum es dort nicht geht.
+    /// Where the terminal goes: symbol and insertion point, or the reason why it does not work there.
     #[allow(clippy::type_complexity)]
     fn terminal_plan(&mut self, page: i64, raw: P, tol: f64, new_strip: bool) -> Result<Option<(std::rc::Rc<kxewf::library::SymbolFile>, P, Option<String>)>, String> {
         let (first, next) = self.doc.terminal_infos().ok_or("Kein Klemmensymbol (Kle_X) in der Bibliothek gefunden.")?;
-        // gewählte Leiste: erste Klemme mit ihrem Kennzeichen, danach fortsetzen; sonst wie das Blatt es ergibt
+        // chosen strip: first terminal with its tag, then continue; otherwise as the sheet gives it
         let (path, bmk) = match &self.tool.term_strip {
             Some(s) if new_strip || !self.tool.term_started => (first.1, Some(s.clone())),
             Some(_) => (next.1, None),
@@ -136,7 +134,7 @@ impl Workspace {
             return Err("Die Klemme passt nur auf eine Leitung in Richtung ihrer Anschlüsse. Erst die Klemme drehen ist noch nicht möglich.".into());
         }
         let mid = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0];
-        // entlang der Leitung auf das Raster des Blatts (mit Nullpunkt; `attach` hat das schon getan)
+        // along the wire onto the grid of the sheet (with origin; `attach` has done that already)
         let at = [on[0] - mid[0], on[1] - mid[1]];
         Ok(Some((sym, at, bmk)))
     }
@@ -194,9 +192,9 @@ impl Workspace {
         }
     }
 
-    // ---------------------------------------------------------------- Mehrfachleitung
+    // ---------------------------------------------------------------- Multi-wire
 
-    /// Freie Anschlüsse und offene Leitungsenden im Rechteck `r`.
+    /// Free pins and open wire ends in the rectangle `r`.
     fn multi_points_in(&self, page: i64, r: [f64; 4]) -> Vec<P> {
         let inside = |p: P| p[0] >= r[0] && p[0] <= r[2] && p[1] >= r[1] && p[1] <= r[3];
         let marks = self.doc.pin_marks(page);
@@ -256,7 +254,7 @@ impl Workspace {
                     return;
                 }
                 if ev.shift {
-                    // einzelnen Anschluss hinzunehmen oder wieder wegnehmen
+                    // add a single pin or take it away again
                     let near = self
                         .doc
                         .pin_marks(ev.page)
@@ -282,15 +280,11 @@ impl Workspace {
                 }
                 self.doc.checkpoint();
                 let s = self.doc.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug");
-                let mut new = Vec::new();
-                for (a, b) in &paths {
-                    new.extend(s.add_line(ev.page, *a, *b, &default_line_style()));
-                }
-                s.auto_junctions(ev.page, &new);
+                let drawn = kxsdk::ops::add_wires(s, ev.page, &paths, None, true).len().min(paths.len());
                 self.tool.multi.clear();
                 self.doc.touch(ev.page);
                 out.committed = Some(self.doc.gen);
-                self.set_message(format!("{} Leitungen parallel gezogen.", new.len()));
+                self.set_message(format!("{drawn} Leitungen parallel gezogen."));
             }
             "up" => {
                 if let Some((page, a)) = self.tool.multi_band.take() {
@@ -326,9 +320,9 @@ impl Workspace {
 }
 
 impl Document {
-    /// Symbol der ersten Klemme einer Leiste (`MKle_X`) und der folgenden (`mKle_X`): die Rollen `klemme.erste` und
-    /// `klemme.folgende` des Firmenstandards. Klemmen-Werkzeug, Netz, Pakete und Feldabgang setzen so dieselbe Familie.
-    /// Fehlt die folgende, gilt die erste.
+    /// Symbol of the first terminal of a strip (`MKle_X`) and of the following ones (`mKle_X`): the roles `klemme.erste` and
+    /// `klemme.folgende` of the company standard. Terminal tool, net, kits and field feeder set the same family this way.
+    /// If the following one is missing, the first one counts.
     pub(crate) fn terminal_infos(&mut self) -> Option<((String, std::path::PathBuf), (String, std::path::PathBuf))> {
         let first = self.book.role("klemme.erste")?;
         let next = self.book.role("klemme.folgende").unwrap_or_else(|| first.clone());

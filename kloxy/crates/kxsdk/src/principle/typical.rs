@@ -17,6 +17,7 @@ use crate::wiring::linemode::LineMode;
 use kxcatalog::Catalog;
 use kxewf::library::SymbolFile;
 use kxewf::session::Session;
+use kxmodel::edit::Edit;
 use std::collections::{BTreeMap, HashMap};
 
 /// A symbol of the company library at a place, with the aggregate it stands for (code, name).
@@ -315,7 +316,7 @@ fn ports_of(id: &str) -> Vec<[f64; 2]> {
 /// `plant` for the plant `anlage` (next free numbers) with their catalog type, a text group (template
 /// `tpl`) and data point marks. On an error nothing in `plant` changes; the sheet may hold what was
 /// drawn until then (the caller takes the undo point before and takes it back on an error).
-// Mehrere Argumente: öffentliche Schnittstelle (kxcore ruft sie so auf); jedes ist ein eigener Kontext (Blatt, Anlage, Katalog ...).
+// Many arguments: public interface (kxcore calls it this way); each is a context of its own (sheet, plant, catalog ...).
 #[allow(clippy::too_many_arguments)]
 pub fn place(
     s: &mut Session,
@@ -393,7 +394,7 @@ pub fn place(
         }
     }
     for n in &t.notes {
-        s.add_text(page, at(n.at), n.text, 8.0);
+        crate::ops::apply(s, page, |sheet| Edit::AddText { sheet, at: at(n.at), text: n.text.to_string(), size: 8.0 })?;
     }
 
     // text groups and data point marks at the aggregates
