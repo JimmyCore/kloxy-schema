@@ -24,7 +24,7 @@ impl Workspace {
         let proj_dir = self.doc.rev_project_dir()?;
         let mut files = f.release_begin(&id, &proj_dir)?;
         // prepare in memory (index, change sheet, clouds, title block)
-        let form = if st.settings.sheet_enabled { self.default_form() } else { None };
+        let form = if st.settings.sheet_enabled { self.doc.default_form() } else { None };
         self.doc.checkpoint();
         let mut st2 = st.clone();
         let prepared = match rev::release_prepare(self.doc.session.as_mut().expect("Schema offen: rev_guard weiter oben"), &mut st2, i, form.as_deref()) {

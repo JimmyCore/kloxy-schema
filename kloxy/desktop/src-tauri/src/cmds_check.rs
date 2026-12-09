@@ -19,7 +19,7 @@ use tauri::State;
 
 #[tauri::command]
 pub async fn designation_check(core: State<'_, CoreHandle>, profile: Option<String>) -> Result<DesigOut, String> {
-    core.call(move |c| c.designation_check(profile.as_deref())).await
+    core.call(move |c| c.doc.designation_check(profile.as_deref())).await
 }
 
 #[tauri::command]
@@ -56,7 +56,7 @@ pub async fn std_fix(core: State<'_, CoreHandle>, gen: u64, idx: Option<usize>) 
 
 #[tauri::command]
 pub async fn std_get(core: State<'_, CoreHandle>) -> Result<StdEdit, String> {
-    core.call(|c| c.std_get()).await
+    core.call(|c| c.doc.std_get()).await
 }
 
 #[tauri::command]

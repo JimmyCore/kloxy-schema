@@ -35,7 +35,7 @@ fn main() {
             }
         }
         let pdf = out.join(format!("Formular {}.pdf", title.name()));
-        let bytes = w.pdf_bytes(&[100, 101]).unwrap();
+        let bytes = w.doc.pdf_bytes(&[100, 101]).unwrap();
         std::fs::write(&pdf, bytes).unwrap();
         eprintln!("{}", pdf.display());
     }

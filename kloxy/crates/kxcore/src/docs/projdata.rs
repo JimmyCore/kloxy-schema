@@ -208,32 +208,6 @@ pub struct CompanyInfo {
 }
 
 impl Workspace {
-    /// Company profile of the company folder (`dir`, otherwise the one set) for the dialog.
-    pub fn company_info(&self, dir: Option<&Path>) -> CompanyInfo {
-        let dir = dir.map(Path::to_path_buf).unwrap_or_else(company_dir);
-        let (profile, exists) = pd::load_company(&dir);
-        let macros = crate::draw::insert::ewd_files(&dir.join("Makros")).iter().filter_map(|p| p.file_stem().map(|s| s.to_string_lossy().to_string())).collect();
-        CompanyInfo {
-            logo_path: profile.logo_image.as_ref().map(|f| dir.join(f).display().to_string()),
-            forms: self.forms(),
-            macros,
-            header_names: HEADER_NAMES.iter().map(|s| s.to_string()).collect(),
-            dir: dir.display().to_string(),
-            exists,
-            profile,
-        }
-    }
-
-    /// Saves the profile in the company folder (at once, no undo step).
-    pub fn company_save(&mut self, profile: &CompanyProfile, dir: Option<&Path>) -> Result<(), String> {
-        pd::save_company(profile, &dir.map(Path::to_path_buf).unwrap_or_else(company_dir))
-    }
-
-    /// Copies a PNG as the company logo into the company folder (`Logo.png`) and enters it in the profile. Returns the file name.
-    pub fn company_set_logo(&mut self, png: &Path, dir: Option<&Path>) -> Result<String, String> {
-        pd::set_logo(png, &dir.map(Path::to_path_buf).unwrap_or_else(company_dir))
-    }
-
     /// Applies the company profile to the schema: logo and company texts (one undo step).
     pub fn company_apply(&mut self, dir: Option<&Path>) -> CommandOut {
         if self.doc.session.is_none() {
@@ -411,7 +385,7 @@ impl Workspace {
         if !differs && !profile_differs && !rule_differs {
             return out(self, true, "Einstellungen: nichts zu ändern.", vec![]);
         }
-        let rule_before = (self.doc.tag_rule_on(), self.tag_options());
+        let rule_before = (self.doc.tag_rule_on(), self.doc.tag_options());
         if differs || rule_differs {
             self.doc.checkpoint();
         }
@@ -442,7 +416,7 @@ impl Workspace {
                     kp.tag_rule = if on { "pfad".into() } else { String::new() };
                 }
             }
-            if (self.doc.tag_rule_on(), self.tag_options()) != rule_before {
+            if (self.doc.tag_rule_on(), self.doc.tag_options()) != rule_before {
                 if let Some(rep) = self.apply_tag_rule() {
                     renamed = rep.renamed.len();
                 }
@@ -468,7 +442,7 @@ impl Workspace {
         let ch = if differs || rule_differs { self.doc.page_nums() } else { vec![] };
         let mut names = plan.names();
         if rule_differs {
-            names.push(format!("Pfadregel {}", self.tag_pattern()));
+            names.push(format!("Pfadregel {}", self.doc.tag_pattern()));
         }
         let more = if renamed > 0 { format!(" {renamed} Kennzeichen umbenannt, Rückgängig mit Strg+Z.") } else { String::new() };
         out(self, true, format!("Einstellungen gesetzt: {}.{more}", names.join(", ")), ch)
@@ -480,6 +454,32 @@ impl Document {
     pub fn project_settings(&self) -> ProjectSettings {
         pd::settings(self.session.as_ref(), self.kp.as_ref())
     }
+
+    /// Company profile of the company folder (`dir`, otherwise the one set) for the dialog.
+    pub fn company_info(&self, dir: Option<&Path>) -> CompanyInfo {
+        let dir = dir.map(Path::to_path_buf).unwrap_or_else(company_dir);
+        let (profile, exists) = pd::load_company(&dir);
+        let macros = crate::draw::insert::ewd_files(&dir.join("Makros")).iter().filter_map(|p| p.file_stem().map(|s| s.to_string_lossy().to_string())).collect();
+        CompanyInfo {
+            logo_path: profile.logo_image.as_ref().map(|f| dir.join(f).display().to_string()),
+            forms: crate::plant::pages::forms(),
+            macros,
+            header_names: HEADER_NAMES.iter().map(|s| s.to_string()).collect(),
+            dir: dir.display().to_string(),
+            exists,
+            profile,
+        }
+    }
+}
+
+/// Copies a PNG as the company logo into the company folder (`Logo.png`) and enters it in the profile. Returns the file name.
+pub fn company_set_logo(png: &Path, dir: Option<&Path>) -> Result<String, String> {
+    pd::set_logo(png, &dir.map(Path::to_path_buf).unwrap_or_else(company_dir))
+}
+
+/// Saves the profile in the company folder (at once, no undo step).
+pub fn company_save(profile: &CompanyProfile, dir: Option<&Path>) -> Result<(), String> {
+    pd::save_company(profile, &dir.map(Path::to_path_buf).unwrap_or_else(company_dir))
 }
 
 /// Settings as a command (the command line and the AI call it; no ribbon command). Without an argument the values

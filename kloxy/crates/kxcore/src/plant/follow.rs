@@ -243,6 +243,29 @@ impl Document {
     pub fn followed_gen(&self) -> Option<u64> {
         self.followed.as_ref().map(|f| f.gen)
     }
+
+    /// Reference texts principle ↔ electrical of the pages `nums` with frame and target (for the PDF links).
+    pub fn xref_pdf_links(&mut self, nums: &[i64]) -> HashMap<i64, Vec<([f64; 4], i64, kxmodel::PlacementId)>> {
+        let mut out = HashMap::new();
+        if self.kp.as_ref().is_none_or(|k| k.plant.princ_labels.is_empty()) {
+            return out;
+        }
+        let Some(chan) = self.session.as_mut().and_then(|s| s.channel_report().ok()) else { return out };
+        let (Some(s), Some(kp)) = (self.session.as_ref(), self.kp.as_ref()) else { return out };
+        for &n in nums {
+            let v: Vec<([f64; 4], i64, kxmodel::PlacementId)> = kxsdk::principle::xrefs::page_texts(s, &chan, &kp.plant.princ_labels, &kp.plant.elec_refs, n)
+                .into_iter()
+                .filter_map(|(i, (pg, sym))| {
+                    let bb = s.doc(n)?.obj(i)?.bbox()?;
+                    Some(([bb[0] - 1.0, bb[1] - 1.0, bb[2] + 1.0, bb[3] + 1.0], pg, sym))
+                })
+                .collect();
+            if !v.is_empty() {
+                out.insert(n, v);
+            }
+        }
+        out
+    }
 }
 
 /// Articles for the placeholders: the makers' article data and, when there is a catalog, its products.
@@ -455,29 +478,6 @@ impl Workspace {
         self.doc.follow.gen = self.doc.gen;
         self.doc.follow.navs = self.doc.navs;
         res
-    }
-
-    /// Reference texts principle ↔ electrical of the pages `nums` with frame and target (for the PDF links).
-    pub fn xref_pdf_links(&mut self, nums: &[i64]) -> HashMap<i64, Vec<([f64; 4], i64, kxmodel::PlacementId)>> {
-        let mut out = HashMap::new();
-        if self.doc.kp.as_ref().is_none_or(|k| k.plant.princ_labels.is_empty()) {
-            return out;
-        }
-        let Some(chan) = self.doc.session.as_mut().and_then(|s| s.channel_report().ok()) else { return out };
-        let (Some(s), Some(kp)) = (self.doc.session.as_ref(), self.doc.kp.as_ref()) else { return out };
-        for &n in nums {
-            let v: Vec<([f64; 4], i64, kxmodel::PlacementId)> = kxsdk::principle::xrefs::page_texts(s, &chan, &kp.plant.princ_labels, &kp.plant.elec_refs, n)
-                .into_iter()
-                .filter_map(|(i, (pg, sym))| {
-                    let bb = s.doc(n)?.obj(i)?.bbox()?;
-                    Some(([bb[0] - 1.0, bb[1] - 1.0, bb[2] + 1.0, bb[3] + 1.0], pg, sym))
-                })
-                .collect();
-            if !v.is_empty() {
-                out.insert(n, v);
-            }
-        }
-        out
     }
 
     /// Follow-up after a UI job that did not run through the command register (fixing a finding,

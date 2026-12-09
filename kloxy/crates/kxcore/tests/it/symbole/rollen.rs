@@ -41,7 +41,7 @@ fn open(tag: &str) -> (Workspace, kxcore::projdata::CompanyDirHere, kxtest::Proj
 
 /// The company standard chooses the terminals of Firma Probe.
 fn choose_probe_terminals(w: &mut Workspace) {
-    let mut std = w.std_get().standard;
+    let mut std = w.doc.std_get().standard;
     for (role, id) in [("klemme.erste", "PRX001"), ("klemme.folgende", "PRX002"), ("klemme.n", "PRX003"), ("klemme.pe", "PRX004")] {
         std.symbol_roles.insert(role.into(), id.into());
     }
@@ -85,7 +85,7 @@ fn terminal_tool_quick_choice_and_ai_feeder_set_the_terminal_of_the_standard() {
     assert_eq!(w.doc.book.role("klemme.pe").unwrap().id, "FEX004");
 
     // the company standard chooses the terminals of Firma Probe
-    let mut std = w.std_get().standard;
+    let mut std = w.doc.std_get().standard;
     std.symbol_roles.insert("klemme.erste".into(), "prx001".into());
     std.symbol_roles.insert("klemme.folgende".into(), "PRX002".into());
     std.symbol_roles.insert("gibt.es.nicht".into(), "PRX002".into());

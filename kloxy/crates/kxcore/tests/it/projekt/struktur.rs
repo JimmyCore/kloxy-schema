@@ -62,13 +62,13 @@ fn new_plant_creates_the_sheets_with_plant_and_place_as_one_undo_step() {
     let form = form_from_page_fremd(&w, "plant-new");
     let before_pages = w.info().pages.len();
     let before = all_bytes(&mut w);
-    let info = w.structure_info();
+    let info = w.doc.structure_info();
     assert!(info.is_project && info.suggest_first >= 100 && !info.suggest_anl.is_empty());
 
     let r = w.plant_new(plant("=H12", "+SGK01", 100, &["Prinzipschema", "Steuerung", "DDC"], &form)).expect("Anlage anlegen");
     assert_eq!(r.pages, vec![100, 101, 102]);
     assert_eq!(r.info.pages.len(), before_pages + 3);
-    let groups = w.structure_info().groups;
+    let groups = w.doc.structure_info().groups;
     let g = groups.iter().find(|g| g.anl == "H12" && g.ort == "SGK01").expect("Gruppe =H12 +SGK01");
     assert_eq!(g.pages.iter().map(|p| p.num).collect::<Vec<_>>(), vec![100, 101, 102]);
     assert_eq!(g.name, "Heizgruppe Nord");
@@ -80,7 +80,7 @@ fn new_plant_creates_the_sheets_with_plant_and_place_as_one_undo_step() {
     // exactly one step back
     assert!(w.undo());
     assert_eq!(w.info().pages.len(), before_pages);
-    assert!(w.structure_info().groups.iter().all(|g| g.anl != "H12"));
+    assert!(w.doc.structure_info().groups.iter().all(|g| g.anl != "H12"));
     assert_eq!(all_bytes(&mut w), before);
 }
 
@@ -296,7 +296,7 @@ fn new_plant_runs_as_command_with_trade_defaults() {
     let o = exec_arg(&mut w, "proj.plant.new", Some(&format!("anl=L03;ort=SGK02;name=Lüftung Ost;gewerk=L;erstes=200;formular={form}")));
     assert!(o.ok, "{}", o.message);
     assert_eq!(w.info().pages.len(), n + 5, "Lüftung hat fünf Blätter");
-    assert!(w.structure_info().groups.iter().any(|g| g.anl == "L03" && g.ort == "SGK02" && g.pages.len() == 5 && g.name == "Lüftung Ost"));
+    assert!(w.doc.structure_info().groups.iter().any(|g| g.anl == "L03" && g.ort == "SGK02" && g.pages.len() == 5 && g.name == "Lüftung Ost"));
     // the trade follows the first letter if nothing else is given
     let o = exec_arg(&mut w, "proj.plant.new", Some(&format!("anl=S01;formular={form}")));
     assert!(o.ok, "{}", o.message);
