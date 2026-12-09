@@ -1,6 +1,6 @@
-//! Formen-Werkzeug: Rechteck, Rundeck, Oval, Bogen, Pfeillinie (zwei Klicks), Vieleck und Kurve (mehrere Klicks,
-//! Doppelklick, Enter oder Rechtsklick beendet). Logik aus `msedit::sheet::ops::shape_tool`.
-//! Die Vorschau kommt als Linienstücke in `InputOut::preview`.
+//! Shape tool: rectangle, rounded rectangle, oval, arc, arrow line (two clicks), polygon and curve (several clicks,
+//! double click, Enter or right click ends).
+//! The preview comes as line pieces in `InputOut::preview`.
 
 use crate::draw::tools::{InputEv, InputOut, Tool};
 use crate::workspace::Workspace;
@@ -19,7 +19,7 @@ fn segs(pts: &[P], closed: bool) -> Vec<[f64; 4]> {
     v
 }
 
-/// Pfeillinie: ohne Umschalt waagrecht oder senkrecht.
+/// Arrow line: without Shift horizontal or vertical.
 fn ortho(a: P, c: P) -> P {
     if (c[0] - a[0]).abs() >= (c[1] - a[1]).abs() {
         [c[0], a[1]]
@@ -28,7 +28,7 @@ fn ortho(a: P, c: P) -> P {
     }
 }
 
-/// Umriss der Zwei-Klick-Formen als Linienstücke (für die Vorschau).
+/// Outline of the two-click shapes as line pieces (for the preview).
 pub fn outline(kind: &str, a: P, b: P) -> Vec<[f64; 4]> {
     let (x0, x1, y0, y1) = (a[0].min(b[0]), a[0].max(b[0]), a[1].min(b[1]), a[1].max(b[1]));
     match kind {
@@ -44,7 +44,7 @@ pub fn outline(kind: &str, a: P, b: P) -> Vec<[f64; 4]> {
             segs(&pts, false)
         }
         "Arc" => {
-            // Viertelkreis von a nach b, Mittelpunkt in der Ecke (a.x, b.y)
+            // quarter circle from a to b, centre at the corner (a.x, b.y)
             let (rx, ry) = ((b[0] - a[0]).abs(), (b[1] - a[1]).abs());
             let c = [a[0], b[1]];
             let (sy, sx) = ((a[1] - b[1]).signum(), (b[0] - a[0]).signum());
@@ -61,7 +61,7 @@ pub fn outline(kind: &str, a: P, b: P) -> Vec<[f64; 4]> {
 }
 
 impl Workspace {
-    /// Formen-Werkzeug mit dieser Art einschalten (`Rect`, `RRect`, `Oval`, `Arc`, `Poly`, `Curve`, `Line_arr`).
+    /// Switches the shape tool on with this kind (`Rect`, `RRect`, `Oval`, `Arc`, `Poly`, `Curve`, `Line_arr`).
     pub fn start_shape(&mut self, kind: &str) -> Result<String, String> {
         let Some((k, name)) = KINDS.iter().find(|(k, _)| k.eq_ignore_ascii_case(kind)) else { return Err(format!("Unbekannte Form „{kind}“.")) };
         self.tool.cancel();
@@ -108,7 +108,7 @@ impl Workspace {
             self.set_message("Ein Vieleck braucht mindestens zwei Punkte.");
             return;
         }
-        // eine Kurve wird als dichte Punktfolge gespeichert (ein gewöhnliches Vieleck)
+        // a curve is stored as a dense run of points (an ordinary polygon)
         let pts = if curve { curve_polyline(&pts) } else { pts };
         self.shape_commit(page, "Poly", &pts, out);
         self.set_message("Form gesetzt.");
@@ -148,7 +148,7 @@ impl Workspace {
                         return;
                     }
                     self.tool.shape_start = Some((ev.page, c));
-                    // Klick auf den Startpunkt schliesst das Vieleck
+                    // a click on the start point closes the polygon
                     if kind == "Poly" && self.tool.poly.len() >= 2 && self.tool.poly[0] == c {
                         self.tool.poly.push(c);
                         self.finish_poly(out);
