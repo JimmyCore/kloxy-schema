@@ -1,20 +1,14 @@
-//! Agentenschleife: senden (streamend oder am Stück), Werkzeuge ausführen, weiter bis fertig. Dazu Vorschlag übernehmen/verwerfen.
+//! Agent loop: send (streaming or in one piece), run tools, go on until done.
 
-use super::register::{self, tool_word};
+use super::register::tool_word;
 use crate::workspace::Workspace;
 use kxagents::agents::{Agent, Item, Status, Who};
 use kxagents::flow::{Card, Mode};
 use kxai::{Message, Part};
-use kxdocs::versions::{Note, VerKind};
-use kxsdk::tools::{self as tools, ToolCtx};
 use std::sync::mpsc::TryRecvError;
 use std::time::Instant;
 
 const MAX_ROUNDS: u32 = 40;
-/// Raster für Koordinaten der Werkzeuge (wie msedit)
-const GRID: f64 = 10.0;
-/// Höchstens so viele Zeilen `changes` je Werkzeugergebnis (der Rest als Zahl).
-const CHANGE_LINES: usize = 25;
 
 pub struct Access {
     pub provider: kxai::ProviderConfig,
@@ -23,13 +17,13 @@ pub struct Access {
 }
 
 impl Workspace {
-    // ------------------------------------------------------------ Sitzungen
+    // ------------------------------------------------------------ Sessions
 
     pub(crate) fn session_index(&self, id: u64) -> Option<usize> {
         self.ai.sessions.iter().position(|s| s.id == id)
     }
 
-    /// Anbieter, Modell und Schlüssel, mit denen `agent` arbeitet.
+    /// Provider, model and key `agent` works with.
     pub fn ai_access(&self, agent: &Agent) -> Result<Access, String> {
         let r = self.ai.config.resolve(&agent.provider, agent.tier, &agent.model)?;
         let mut key = kxai::secrets::key_for(&r.provider);
@@ -46,18 +40,18 @@ impl Workspace {
         self.ai.sessions.iter().any(|s| s.pending.is_some())
     }
 
-    /// Nachricht des Nutzers an eine Sitzung; `page` ist das Blatt, das er gerade sieht.
+    /// A message of the user to a session; `page` is the page they are looking at.
     pub fn ai_send(&mut self, session_id: u64, text: &str, page: i64) -> Result<(), String> {
         let i = self.session_index(session_id).ok_or("Sitzung gibt es nicht mehr.")?;
         let mut text = text.trim().to_string();
         if text.is_empty() {
-            // nur Anhänge: der Auftrag steht in den Dateien
+            // attachments only: the task is in the files
             if self.ai.sessions[i].files.is_empty() {
                 return Ok(());
             }
             text = "Siehe Anhang.".into();
         }
-        // arbeitet der Agent, kommt die Nachricht in die Warteschlange
+        // while the agent works, the message goes into the queue
         if self.ai.sessions[i].pending.is_some() {
             let s = &mut self.ai.sessions[i];
             if s.queue.len() >= 5 {
@@ -67,7 +61,7 @@ impl Workspace {
             self.ai.bump();
             return Ok(());
         }
-        // eine offene Karte: der Text ist die Antwort darauf
+        // an open card: the text is the answer to it
         match self.ai.sessions[i].card.clone() {
             Some(Card::Question { .. }) => return self.ai_answer(session_id, kxagents::flow::Answer::Reply { text }, page),
             Some(Card::Plan { .. }) => return self.ai_answer(session_id, kxagents::flow::Answer::Change { text }, page),
@@ -95,7 +89,7 @@ impl Workspace {
         }
         self.ai.bump();
         let agent = self.ai.agents.get(self.ai.sessions[i].agent).cloned().ok_or("Agent gibt es nicht mehr.")?;
-        // der Prüfer ohne KI: Projekt auf Konsistenz prüfen
+        // the checker without AI: check the project for consistency
         if agent.builtin.as_deref() == Some("check") {
             let s = &mut self.ai.sessions[i];
             match self.session.as_ref().filter(|x| x.project().is_some()) {
@@ -116,7 +110,7 @@ impl Workspace {
             self.ai.bump();
             return Ok(());
         }
-        // die Wahl des Nutzers für diese Sitzung (Modell, Denkstufe, Internet) übersteuert den Agenten
+        // the user's choice for this session (model, effort, internet) overrides the agent
         let agent = self.effective_agent(i).unwrap_or(agent);
         if let Err(e) = self.ai_access(&agent) {
             self.ai.sessions[i].push(Who::System, e.clone(), vec![]);
@@ -129,14 +123,14 @@ impl Workspace {
             return Err("Kein Dokument geöffnet.".into());
         }
         if self.ai.sessions[i].conversation.is_empty() {
-            // ein Blatt, das es nicht gibt (0: die Oberfläche hat noch keines gemeldet), wäre der Ort aller Werkzeuge:
-            // dann das zuletzt gewählte oder das erste Blatt
+            // a page that does not exist (0: the UI has not reported one yet) would be the place of all tools:
+            // then the last selected or the first page
             self.ai.sessions[i].ctx_page = self.valid_page(page);
         }
-        // nach einem Neustart: das Modell soll wissen, dass der Stand von damals nicht mehr gilt
+        // after a restart: the model should know that the state of back then no longer holds
         let resumed = self.ai.sessions[i].status == Status::Interrupted;
         let page = self.ai.sessions[i].ctx_page;
-        // Handles gewählter Geräte helfen dem Agenten, sie zu nennen
+        // handles of selected devices help the agent to name them
         let sel = self.sel_ids();
         let handles: Vec<u64> =
             self.session.as_ref().and_then(|s| s.model(page)).map(|m| m.devices.iter().filter(|d| sel.contains(&d.id)).map(|d| kxewf::model::handle(d.id)).collect()).unwrap_or_default();
@@ -145,7 +139,7 @@ impl Workspace {
         } else {
             String::new()
         };
-        // die Zentrale arbeitet ohne Modus (sie zeichnet nie selbst)
+        // the dispatcher works without a mode (it never draws itself)
         if !agent.perms.dispatch {
             ctx.push_str(self.ai.sessions[i].mode.context());
             ctx.push('\n');
@@ -154,8 +148,8 @@ impl Workspace {
         if !handles.is_empty() {
             ctx.push_str(&format!(" Ausgewählte Geräte (Handles): {handles:?}."));
         }
-        // Auftragsmappe: der Stand des Blatts geht mit jeder Nachricht mit, der Blattaufbau einmal in den Systemprompt
-        // (beides erspart dem Agenten Leserunden, und er weiss von Anfang an, was wohin gehört)
+        // task folder: the state of the page goes with every message, the page layout once into the system prompt
+        // (both save the agent reading rounds, and it knows from the start what goes where)
         let draws = (agent.perms.draw || agent.perms.tag) && !agent.perms.dispatch;
         if draws {
             let state = self.page_state_line(page);
@@ -171,18 +165,18 @@ impl Workspace {
             s.may_delegate = false;
             s.brief = brief.unwrap_or_default();
         }
-        // Anhänge gehen mit dieser Nachricht; die Chips der Eingabe sind danach leer
+        // attachments go with this message; the input's chips are empty afterwards
         let files = std::mem::take(&mut s.files);
         let files = if attach_ok { files } else { Vec::new() };
         if let Some(m) = s.msgs.iter_mut().rev().find(|m| m.who == Who::User) {
             m.files = files.iter().map(|f| format!("{} ({})", f.name, f.size_label())).collect();
         }
         let msg = Message::user_with(format!("{ctx}\n\n{text}"), files);
-        // endete das Gespräch mit einer Nutzer-Nachricht (abgebrochen, unterbrochen), gehört die neue dazu: die Rollen wechseln sich ab
+        // if the conversation ended with a user message (stopped, interrupted), the new one joins it: the roles alternate
         match s.conversation.last_mut() {
             Some(last) if last.role == kxai::Role::User => {
                 for p in msg.parts {
-                    // Text an Text anhängen, sonst machen manche Anbieter zwei Nachrichten daraus
+                    // append text to text, else some providers make two messages of it
                     match (last.parts.last_mut(), p) {
                         (Some(Part::Text(t)), Part::Text(n)) => {
                             t.push_str("\n\n");
@@ -216,7 +210,7 @@ impl Workspace {
         };
         let s = &self.ai.sessions[i];
         let web = s.web.clone().unwrap_or_default();
-        // Rolle: Unterauftrag mit Bereich = Helfer; Auftraggeber mit Recht „Unteraufträge“ = Leiter (mit seinem Team)
+        // role: a subtask with an area = helper; a parent with the right to create subtasks = lead (with its team)
         let team = if agent.perms.delegate && s.parent.is_none() { Some(self.team_text(agent.id)) } else { None };
         let lead_name = s.parent.and_then(|p| self.ai.sessions.iter().find(|x| x.id == p)).and_then(|p| self.ai.agents.get(p.agent)).map(|a| a.name.clone()).unwrap_or_default();
         let role = match (s.area, &team) {
@@ -247,11 +241,11 @@ impl Workspace {
         self.ai.bump();
     }
 
-    /// Abgeschlossene Anfragen einsammeln und Fragmente des Stroms übernehmen. Aufruf alle paar Millisekunden.
+    /// Collects finished requests and takes over fragments of the stream. Called every few milliseconds.
     pub fn poll_ai(&mut self) {
         for i in 0..self.ai.sessions.len() {
             let Some(rx) = &self.ai.sessions[i].pending else { continue };
-            // Ergebnis zuerst abfragen, dann Fragmente leeren: alle Fragmente liegen vor dem Ergebnis im Kanal
+            // ask for the result first, then drain the fragments: all fragments are in the channel before the result
             let polled = rx.try_recv();
             if self.ai.sessions[i].drain_stream() {
                 self.ai.bump();
@@ -286,13 +280,13 @@ impl Workspace {
         self.after_poll();
     }
 
-    /// Nach `poll_ai` und `ai_stop`: wartende Auftraggeber bekommen die Berichte fertiger Unteraufträge.
+    /// After `poll_ai` and `ai_stop`: waiting parents get the reports of finished subtasks.
     fn after_poll(&mut self) {
         self.check_children();
         self.notify_dispatch();
     }
 
-    /// Der Nutzer bricht die laufende Anfrage ab: die Antwort wird nicht mehr beachtet.
+    /// The user stops the running request: its answer is ignored.
     pub fn ai_stop(&mut self, session_id: u64) {
         let Some(i) = self.session_index(session_id) else { return };
         let s = &mut self.ai.sessions[i];
@@ -310,7 +304,7 @@ impl Workspace {
         self.after_poll();
     }
 
-    /// Sitzung zurücksetzen (neues Gespräch); ein offener Vorschlag dieser Sitzung wird verworfen.
+    /// Resets a session (new conversation); an open proposal of this session is discarded.
     pub fn ai_reset(&mut self, session_id: u64) {
         let Some(i) = self.session_index(session_id) else { return };
         if self.ai.proposal.as_ref().map(|p| p.session_id) == Some(session_id) {
@@ -356,7 +350,7 @@ impl Workspace {
         let web_items = web_steps(&reply.message);
         let sources = kxagents::chat::sources_of(&reply.message);
 
-        // lange Websuche unterbrochen: dieselbe Anfrage erneut, der Anbieter macht weiter
+        // long web search paused: the same request again, the provider goes on
         if reply.stop == kxai::Stop::Pause {
             let s = &mut self.ai.sessions[i];
             if !text.is_empty() || !web_items.is_empty() {
@@ -408,7 +402,7 @@ impl Workspace {
                     });
                     continue;
                 }
-                // ein fremder Vorschlag ist offen: warten statt Fehler (die übrigen Aufrufe laufen danach)
+                // another task's proposal is open: wait instead of failing (the other calls run afterwards)
                 if super::team::writes(&name) && card.is_none() {
                     if let Some(owner) = self.write_blocked(i) {
                         items.push(Item { warn: false, text: format!("Wartet auf Schreibrecht (Vorschlag von {owner})") });
@@ -417,7 +411,7 @@ impl Workspace {
                     }
                 }
                 if name == "ask_user" {
-                    // eine Rückfrage hält an; eine zweite in derselben Antwort bekommt sofort Bescheid
+                    // a question stops; a second one in the same answer is told at once
                     match (card.is_none(), kxagents::flow::parse_question(&id, &input)) {
                         (true, Ok(c)) => {
                             items.push(Item { warn: false, text: "Rückfrage an dich".into() });
@@ -432,7 +426,7 @@ impl Workspace {
                     continue;
                 }
                 self.tool_step(i, id.clone(), &name, &input, &mut results, &mut items);
-                // ein Plan, der freigegeben werden muss: sein Ergebnis wartet auf den Nutzer
+                // a plan that needs approval: its result waits for the user
                 let ok = matches!(results.last(), Some(Part::ToolResult { is_error: false, .. }));
                 if name == "make_plan" && ok && card.is_none() && !is_child && self.plan_needs_approval(i) {
                     results.pop();
@@ -452,7 +446,7 @@ impl Workspace {
                     if let Some(Card::Children { children, .. }) = self.ai.sessions[i].card.as_mut() {
                         *children = ids;
                     }
-                    // Unteraufträge ohne KI (Prüfer) sind sofort fertig
+                    // subtasks without AI (checker) are done at once
                     self.check_children();
                 }
                 return;
@@ -465,7 +459,7 @@ impl Workspace {
             } else if let Some(stop) = self.budget_hit(i) {
                 let s = &mut self.ai.sessions[i];
                 match stop {
-                    // ein Unterauftrag hält an der Grenze seines Auftraggebers einfach an
+                    // a subtask just stops at its parent's limit
                     None => {
                         s.push(Who::System, "Angehalten: die Kostengrenze des Auftrags ist erreicht.", vec![]);
                         self.finish_task(i);
@@ -508,8 +502,8 @@ impl Workspace {
         self.drain_queue(i);
     }
 
-    /// Kostengrenze erreicht? `Some(Some(limit))` = dieser Auftrag hält mit Karte an; `Some(None)` = ein Unterauftrag, dessen
-    /// Auftraggeber an der Grenze ist (er hält ohne Karte an); `None` = weiter.
+    /// Cost limit reached? `Some(Some(limit))` = this task stops with a card; `Some(None)` = a subtask whose
+    /// parent is at the limit (it stops without a card); `None` = go on.
     fn budget_hit(&self, i: usize) -> Option<Option<f64>> {
         let s = &self.ai.sessions[i];
         match s.parent.and_then(|p| self.session_index(p)) {
@@ -521,8 +515,8 @@ impl Workspace {
         }
     }
 
-    /// Muss der eben geschriebene Plan erst freigegeben werden? Im Modus Planen immer; sonst, wenn er mehrere Blätter nennt
-    /// und die Einstellung „Plan ab mehr als einem Blatt freigeben“ gilt.
+    /// Does the plan just written need approval first? Always in planning mode; else when it names several pages
+    /// and the setting to approve plans from more than one page applies.
     fn plan_needs_approval(&self, i: usize) -> bool {
         let s = &self.ai.sessions[i];
         match s.mode {
@@ -532,168 +526,7 @@ impl Workspace {
         }
     }
 
-    /// Ein Werkzeugaufruf: Ergebnis für das Modell und Zeile für den Chat.
-    pub(crate) fn tool_step(&mut self, i: usize, id: String, name: &str, input: &serde_json::Value, results: &mut Vec<Part>, items: &mut Vec<Item>) {
-        match self.run_logged(i, name, input) {
-            Ok((v, line)) => {
-                results.push(Part::ToolResult { id, content: v.to_string(), is_error: false });
-                items.push(Item { warn: false, text: line });
-            }
-            Err(e) => {
-                items.push(Item { warn: true, text: format!("{}: {e}", tool_word(name)) });
-                results.push(Part::ToolResult { id, content: e, is_error: true });
-            }
-        }
-    }
-
-    /// Ein Werkzeug des Agenten ohne Modell ausführen (Tests, `--tool-script`). Gleiche Wege wie im Lauf.
-    pub fn ai_tool(&mut self, session_id: u64, name: &str, input: &serde_json::Value) -> Result<(serde_json::Value, String), String> {
-        let i = self.session_index(session_id).ok_or("Sitzung gibt es nicht.")?;
-        let r = self.run_logged(i, name, input);
-        self.ai.bump();
-        r
-    }
-
-    /// Ein Werkzeug als Transaktion: Hat es das Schema geändert, steht im Ergebnis unter `changes`, was es
-    /// getan hat, als Operationen mit Handle (neu, gelöscht, verschoben, Text geändert). So sieht das Modell auch, was
-    /// nebenbei geschah (Leitungen, die beim Verschieben mitgehen; Kennzeichen, die nachgeführt werden), und hat die
-    /// Handles neuer Leitungen und Punkte, ohne das Blatt neu zu lesen. Das Protokoll eines Auftrags (`conversation`)
-    /// ist damit die Liste seiner Operationen.
-    pub(crate) fn run_logged(&mut self, si: usize, name: &str, input: &serde_json::Value) -> Result<(serde_json::Value, String), String> {
-        // der laufende Schritt des Nutzers endet hier: die Änderung der KI gehört nicht hinein
-        let paused = if register::reads(name) { None } else { self.pause_step() };
-        let (r, tx) = self.run_ruled(si, name, input);
-        // was das Werkzeug getan hat, gehört zum Vorschlag dieses Auftrags (Verwerfen nimmt genau das zurück)
-        let sid = self.ai.sessions.get(si).map(|s| s.id);
-        if let (Some(tx), Some(s)) = (&tx, self.session.as_ref()) {
-            if let Some(p) = self.ai.proposal.as_mut().filter(|p| Some(p.session_id) == sid) {
-                p.record(tx, s);
-            }
-        }
-        self.resume_step(paused);
-        r
-    }
-
-    /// Ein Werkzeug mit den Regeln: verletzt es eine, ist es ganz zurückgenommen und meldet die Regel.
-    /// Hat es das Schema geändert, steht im Ergebnis unter `changes`, was. Liefert dazu die Transaktion, wenn es eine
-    /// gab und das Werkzeug blieb. Ein einzelner Aufruf (`run_logged`) und jeder Aufruf in einem Skript gehen hier durch.
-    pub(crate) fn run_ruled(&mut self, si: usize, name: &str, input: &serde_json::Value) -> (Result<(serde_json::Value, String), String>, Option<kxewf::session::Tx>) {
-        let tx = if register::reads(name) { None } else { self.session.as_ref().map(|s| s.begin()) };
-        let had_proposal = self.ai.proposal.is_some();
-        let mut r = self.run_tool(si, name, input);
-        // Regeln an einer Stelle, wie für die Maus: ein Werkzeug, das eine verletzt, ist ganz zurückgenommen
-        let refusal = match (&tx, self.session.as_ref()) {
-            (Some(tx), Some(s)) => kxsdk::rules::check(s, tx.before(), &self.locks).err(),
-            _ => None,
-        };
-        if let Some(refusal) = refusal {
-            if let (Some(tx), Some(s)) = (tx, self.session.as_mut()) {
-                tx.rollback(s);
-            }
-            // ein eben für dieses Werkzeug angelegter Vorschlag ist wieder leer
-            if !had_proposal {
-                self.ai.proposal = None;
-            }
-            self.touch_all();
-            return (Err(refusal.text), None);
-        }
-        if let (Ok((serde_json::Value::Object(o), _)), Some(tx), Some(s)) = (&mut r, &tx, self.session.as_ref()) {
-            let changes = tx.changes(s);
-            if !changes.is_empty() {
-                o.insert("changes".into(), serde_json::json!(kxmodel::op::lines(&changes, CHANGE_LINES)));
-            }
-        }
-        (r, tx)
-    }
-
-    pub(crate) fn run_tool(&mut self, si: usize, name: &str, input: &serde_json::Value) -> Result<(serde_json::Value, String), String> {
-        if super::dispatch::DISPATCH_TOOLS.contains(&name) {
-            let may = self.ai.agents.get(self.ai.sessions[si].agent).is_some_and(|a| a.perms.dispatch);
-            if !may {
-                return Err("Dieses Werkzeug hat nur die Zentrale.".into());
-            }
-            return self.dispatch_tool(si, name, input);
-        }
-        // Ablauf (Rückfrage, Plan, Typicals lesen): in jedem Modus und jedem Bereich
-        if register::info(name).is_some_and(|i| i.need == kxsdk::tools::registry::Need::Any) {
-            if let Some(r) = register::run(self, si, name, input) {
-                return r;
-            }
-        }
-        // Fragen und Planen ändern nichts am Schema
-        let mode = self.ai.sessions[si].mode;
-        if !mode.draws() && !register::reads(name) {
-            let hint = if mode == Mode::Plan { "Schreibe den Plan mit make_plan; nach der Freigabe darfst du zeichnen." } else { "Antworte nur; der Nutzer kann den Modus umstellen." };
-            return Err(format!("Im Modus „{}“ wird nichts gezeichnet. {hint}", mode.label()));
-        }
-        if let (Some(area), Some(_)) = (self.ai.sessions[si].area, self.ai.sessions[si].parent) {
-            super::team::check_area_call(area, name, input)?;
-        }
-        // Werkzeuge der Laufzeit (Typicals, Bibliotheken, Artikel, Listen), sonst die auf dem Schema
-        if let Some(r) = register::run(self, si, name, input) {
-            return r;
-        }
-        let session_id = self.owner_of(si);
-        let s = &self.ai.sessions[si];
-        let page = s.ctx_page;
-        let agent = self.ai.agents.get(s.agent).map(|a| a.name.clone()).unwrap_or_default();
-        // Firmenstandard: Bänder des Feldabgangs, check_standard/fix_standard und der Ausgangsstand des Prüf-Tors
-        let standard = self.std_load();
-        // Blattaufbau: die Werkzeuge setzen Klemmen, Kabel, Feldgeräte, Schutz und Schütze auf die Höhe ihrer Art
-        let layout = matches!(name, "place_symbol" | "place_field_feeder" | "check_consistency").then(|| self.sheet_layout(page));
-        let mut ctx = ToolCtx {
-            session: &mut self.session,
-            libs: &self.book.libs,
-            symbols: &mut self.book.cache,
-            index: &mut self.book.index,
-            proposal: &mut self.ai.proposal,
-            session_id,
-            agent,
-            page,
-            grid: GRID,
-            changed: false,
-            clear_selection: false,
-            switched_page: None,
-            standard,
-            layout,
-        };
-        let aim = {
-            let doc = ctx.session.as_ref().and_then(|s| s.doc(page));
-            kxagents::pointer::target(|h| doc.and_then(|d| d.obj(kxewf::model::from_handle(h as u64)?)).and_then(|o| o.bbox()), name, input)
-        };
-        let r = tools::run_tool(&mut ctx, name, input);
-        let (changed, clear, switched) = (ctx.changed, ctx.clear_selection, ctx.switched_page);
-        if r.is_ok() && matches!(name, "add_page" | "copy_pages" | "delete_pages") {
-            self.ai.pages_dirty = true;
-        }
-        if clear {
-            self.selection.clear();
-        }
-        if changed {
-            self.touch(page);
-            self.ai.changed_pages.insert(page);
-        }
-        // Angleichen kann mehrere Blätter ändern: alle neu zeichnen
-        if changed && name == "match_style" {
-            let pages: Vec<i64> = self.session.as_ref().map(|s| s.pages.keys().copied().collect()).unwrap_or_default();
-            self.touch_all();
-            self.ai.changed_pages.extend(pages);
-        }
-        // Agenten-Zeiger: wo das gelungene Werkzeug gewirkt hat
-        if let (Some(mut t), Ok((v, _))) = (aim, &r) {
-            kxagents::pointer::refine(&mut t, name, v);
-            self.ai.sessions[si].pointer.push(page, t, name);
-        }
-        if let Some(p) = switched {
-            self.ai.sessions[si].ctx_page = p;
-            self.selection.clear();
-            self.touch(p);
-            self.ai.changed_pages.insert(p);
-        }
-        r
-    }
-
-    /// Aufgabe fertig: wartet auf Freigabe, wenn ein Vorschlag offen ist, sonst erledigt.
+    /// Task finished: waits for approval when a proposal is open, else done.
     pub(crate) fn finish_task(&mut self, i: usize) {
         let open = self.ai.proposal.as_ref().map(|p| p.session_id) == Some(self.ai.sessions[i].id);
         let s = &mut self.ai.sessions[i];
@@ -707,7 +540,7 @@ impl Workspace {
         if open {
             let note = self.gate_note(i);
             self.ai.sessions[i].push(Who::System, note, vec![]);
-            // Modus Automatisch: bei bestandenem Tor gleich übernehmen (ein Rückgängig-Schritt wie von Hand)
+            // automatic mode: accept at once when the gate passes (one undo step as by hand)
             let auto = self.ai.sessions[i].mode == Mode::Auto && crate::base::settings::with(|x| x.tasks.allow_auto);
             if auto && self.gate_state().is_ok() {
                 match self.accept_proposal() {
@@ -717,146 +550,9 @@ impl Workspace {
             }
         }
     }
-
-    // ------------------------------------------------------------ Prüf-Tor und Vorschlag
-
-    /// Was das Tor vor dem Übernehmen sagt: `Ok` = nichts Neues, `Err` = die neuen Befunde.
-    pub fn gate_state(&mut self) -> Result<(), Vec<String>> {
-        let std = self.std_load();
-        let libs = self.book.libraries();
-        let new = match (&self.ai.proposal, self.session.as_mut()) {
-            (Some(p), Some(s)) => p.new_findings(s, std.as_ref(), libs),
-            _ => Vec::new(),
-        };
-        if new.is_empty() {
-            Ok(())
-        } else {
-            Err(new)
-        }
-    }
-
-    fn gate_note(&mut self, session: usize) -> String {
-        let plan = kxagents::plan::progress(&self.ai.sessions[session].plan);
-        let plan_line = if plan.1 > 0 && plan.0 < plan.1 { format!(" Vom Plan sind {} von {} Schritten erledigt.", plan.0, plan.1) } else { String::new() };
-        let std_part = if self.std_load().is_some() { ", Firmenstandard" } else { "" };
-        match self.gate_state() {
-            Ok(()) => format!("Prüf-Tor: keine neuen Befunde (Konsistenz, Verbindungen{std_part}). Bereit zum Übernehmen.{plan_line}"),
-            Err(new) => {
-                let shown: Vec<String> = new.iter().take(4).cloned().collect();
-                let more = if new.len() > shown.len() { format!(" … und {} weitere", new.len() - shown.len()) } else { String::new() };
-                format!(
-                    "Prüf-Tor: Übernehmen gesperrt, {} neue Befunde:\n• {}{more}\nDer Agent kann sie beheben (Nachricht an ihn) oder du verwirfst den Vorschlag.{plan_line}",
-                    new.len(),
-                    shown.join("\n• ")
-                )
-            }
-        }
-    }
-
-    /// Übernimmt den Vorschlag als einen Rückgängig-Schritt, aber nur wenn das Tor nichts Neues meldet.
-    pub fn accept_proposal(&mut self) -> Result<String, String> {
-        self.accept_proposal_with(false)
-    }
-
-    /// Übernehmen; mit `force` auch dann, wenn das Prüf-Tor neue Befunde meldet (der Nutzer entscheidet, die Befunde
-    /// stehen danach im Verlauf und in der Prüfung).
-    pub fn accept_proposal_with(&mut self, force: bool) -> Result<String, String> {
-        let Some(p) = self.ai.proposal.take() else { return Err("Kein Vorschlag offen.".into()) };
-        let std = self.std_load();
-        let libs = self.book.libraries();
-        let new: Vec<String> = self.session.as_mut().map(|s| p.new_findings(s, std.as_ref(), libs)).unwrap_or_default();
-        let forced = if force && !new.is_empty() { format!(" Trotz {} neuer Befunde übernommen (z. B. {}); sie stehen in der Prüfung.", new.len(), new[0]) } else { String::new() };
-        if !new.is_empty() && !force {
-            let msg = format!("Übernehmen gesperrt: die Prüfung meldet {} neue Befunde, z. B. {}", new.len(), new[0]);
-            if let Some(s) = self.ai.sessions.iter_mut().find(|s| s.id == p.session_id) {
-                s.push(Who::System, msg.clone(), vec![]);
-            }
-            self.ai.proposal = Some(p);
-            self.ai.bump();
-            return Err(msg);
-        }
-        let c = self.session.as_ref().map(|s| p.count(s)).unwrap_or_default();
-        let page = p.page;
-        let (agent, session_id) = (p.agent.clone(), p.session_id);
-        self.push_done(p.ai);
-        // Kennzeichen nach Pfad (wenn eingeschaltet und nicht eingefroren): das Neue bekommt sie gleich mit, im selben Schritt
-        if self.apply_tag_rule().is_some_and(|r| !r.renamed.is_empty()) {
-            self.touch_all();
-        }
-        let n = c.added;
-        let extra = match (c.removed, c.changed) {
-            (0, 0) => String::new(),
-            (r, m) => format!(", {r} gelöscht, {m} geändert"),
-        };
-        self.finish_proposal_session(session_id, "Vorschlag übernommen.");
-        self.touch(page);
-        self.ai.changed_pages.insert(page);
-        // accepting is a version with the task's title (saves the schema)
-        let title = self.task_title(session_id);
-        let note = self.ver_note(Note { ai: true, ..Note::new(VerKind::Ki, &title, &agent) });
-        self.ai.bump();
-        self.release_write_waiters();
-        Ok(format!("Vorschlag von {agent} übernommen ({n} neu{extra}).{forced} Rückgängig mit Strg+Z.{}", note.map(|n| format!(" {n}")).unwrap_or_default()))
-    }
-
-    /// Verwerfen: nimmt nur die Änderungen der KI zurück; was der Nutzer daneben gezeichnet hat, bleibt,
-    /// auch auf denselben Blättern. Hat er Objekte der KI selbst weiterbearbeitet, bleiben sie, wie er sie hinterliess.
-    pub fn discard_proposal(&mut self) -> Option<String> {
-        let p = self.ai.proposal.take()?;
-        let (agent, session_id, page) = (p.agent.clone(), p.session_id, p.page);
-        // the discarded proposal stays as a side branch (from memory, the file stays untouched)
-        let title = self.task_title(session_id);
-        let warn = self.ver_note(Note { ai: true, move_head: false, ..Note::new(VerKind::Verworfen, &title, &agent) }).map(|n| format!(" {n}"));
-        // das Zurücknehmen ist kein Schritt des Nutzers
-        let paused = self.pause_step();
-        let kept = self.session.as_mut().map(|s| p.discard(s)).unwrap_or(0);
-        self.resume_step(paused);
-        self.selection.clear();
-        self.finish_proposal_session(session_id, "Vorschlag verworfen.");
-        // der Rückschritt kann jedes Blatt betreffen (z. B. neue Blätter des Agenten)
-        let nums: Vec<i64> = self.session.as_ref().map(|s| s.pages.keys().copied().collect()).unwrap_or_default();
-        for n in nums {
-            self.touch(n);
-            self.ai.changed_pages.insert(n);
-        }
-        let _ = page;
-        self.ai.bump();
-        self.release_write_waiters();
-        let kept = match kept {
-            0 => String::new(),
-            1 => " Ein Teil, den du danach selbst geändert hast, bleibt, wie du ihn hinterlassen hast.".into(),
-            n => format!(" {n} Teile, die du danach selbst geändert hast, bleiben, wie du sie hinterlassen hast."),
-        };
-        Some(format!("Vorschlag von {agent} verworfen.{kept}{}", warn.unwrap_or_default()))
-    }
-
-    /// The task's title (for the version), else „Vorschlag der KI“.
-    fn task_title(&self, session_id: u64) -> String {
-        // the first sentence of the first request (the title is already shortened), else the title
-        self.ai
-            .sessions
-            .iter()
-            .find(|s| s.id == session_id)
-            .map(|s| s.msgs.iter().find(|m| matches!(m.who, Who::User) && !m.text.trim().is_empty()).map(|m| m.text.as_str()).unwrap_or(&s.title))
-            .map(kxdocs::versions::headline)
-            .filter(|t| !t.is_empty())
-            .unwrap_or_else(|| "Vorschlag der KI".into())
-    }
-
-    fn finish_proposal_session(&mut self, session_id: u64, note: &str) {
-        if let Some(s) = self.ai.sessions.iter_mut().find(|s| s.id == session_id) {
-            s.push(Who::System, note, vec![]);
-            if s.status == Status::Waiting {
-                s.status = Status::Done;
-                s.done_at = Some(Instant::now());
-            }
-            // das Modell hat den Vorschlag gesehen: sagen, wie er ausging
-            s.conversation.push(Message::user_text(format!("[System] {note}")));
-        }
-    }
 }
 
-/// Was der Anbieter im Web getan hat (Suchen, gelesene Seiten), als Schritte für den Chat.
+/// What the provider did on the web (searches, pages read), as steps for the chat.
 fn web_steps(m: &Message) -> Vec<Item> {
     let mut v = Vec::new();
     for p in &m.parts {
