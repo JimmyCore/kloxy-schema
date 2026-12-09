@@ -214,8 +214,9 @@ pub fn follow_schema(model: &mut PlantModel, id: u32, num: Option<&str>, name: &
 pub fn apply_rename(s: &mut Session, model: &mut PlantModel, plan: &RenamePlan) -> usize {
     let mut n = 0;
     for e in &plan.edits {
-        s.set_object_text(e.page, e.obj, &e.new);
-        n += 1;
+        if crate::ops::set_text(s, e.page, e.obj, &e.new).is_ok() {
+            n += 1;
+        }
     }
     let Some(a) = model.get_mut(plan.id) else { return n };
     let old = (a.num != plan.new_num).then(|| format!("{}/{}/{}", a.anl, a.code, a.num));

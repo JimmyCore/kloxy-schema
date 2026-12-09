@@ -1,6 +1,7 @@
 //! Page tools: new pages, plants, copying and deleting pages, opening a page, links.
 
 use super::*;
+use kxmodel::edit::Edit;
 
 pub(super) fn add_page(ctx: &mut ToolCtx, a: args::AddPage) -> ToolResult {
     let title = filled(&a.title, "title")?;
@@ -160,7 +161,7 @@ pub(super) fn add_link(ctx: &mut ToolCtx, a: args::AddLink) -> ToolResult {
         ));
     }
     let s = ctx.session.as_mut().ok_or("Kein Dokument geöffnet")?;
-    let id = s.add_text(page, [x, y], &text, size).ok_or("Text konnte nicht gesetzt werden")?;
+    let id = crate::ops::apply(s, page, |sheet| Edit::AddText { sheet, at: [x, y], text: text.clone(), size })?.new.first().copied().ok_or("Text konnte nicht gesetzt werden")?;
     let handle = kxewf::model::handle(id);
     ctx.changed = true;
     Ok((json!({"handle": handle, "text": text}), format!("Link {}", label.unwrap_or(&url))))
