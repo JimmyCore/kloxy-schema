@@ -48,13 +48,13 @@ impl Workspace {
     pub(crate) fn wire_geom(&self, page: i64) -> Option<Rc<PageGraph>> {
         let doc = self.session.as_ref().and_then(|s| s.doc(page))?;
         let gen = self.page_gen.get(&page).copied().unwrap_or(0);
-        if let Some((g, n, geom)) = self.caches.geom.borrow().get(&page) {
+        if let Some((g, n, geom)) = self.tool.caches.geom.borrow().get(&page) {
             if *g == gen && *n == doc.objects.len() {
                 return Some(geom.clone());
             }
         }
         let geom = Rc::new(wire_geometry(doc));
-        let mut cache = self.caches.geom.borrow_mut();
+        let mut cache = self.tool.caches.geom.borrow_mut();
         if cache.len() > 64 {
             cache.clear();
         }
@@ -180,13 +180,13 @@ impl Workspace {
             return (vec![], None);
         }
         let gen = self.page_gen.get(&page).copied().unwrap_or(0);
-        if let Some((p, g, i, marks, text)) = self.caches.hover.borrow().as_ref() {
+        if let Some((p, g, i, marks, text)) = self.tool.caches.hover.borrow().as_ref() {
             if *p == page && *g == gen && i.as_slice() == ids {
                 return (marks.clone(), text.clone());
             }
         }
         let (marks, text) = self.hover_compute(page, ids);
-        *self.caches.hover.borrow_mut() = Some((page, gen, ids.to_vec(), marks.clone(), text.clone()));
+        *self.tool.caches.hover.borrow_mut() = Some((page, gen, ids.to_vec(), marks.clone(), text.clone()));
         (marks, text)
     }
 

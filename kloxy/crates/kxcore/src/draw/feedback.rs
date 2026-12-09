@@ -289,13 +289,13 @@ impl Workspace {
             return vec![];
         }
         let gen = self.page_gen.get(&page).copied().unwrap_or(0);
-        if let Some((pg, g, sel, grips)) = self.caches.grip.borrow().as_ref() {
+        if let Some((pg, g, sel, grips)) = self.tool.caches.grip.borrow().as_ref() {
             if *pg == page && *g == gen && *sel == self.view.selection() {
                 return grips.clone();
             }
         }
         let grips = self.grips_compute(page);
-        *self.caches.grip.borrow_mut() = Some((page, gen, self.view.selection().to_vec(), grips.clone()));
+        *self.tool.caches.grip.borrow_mut() = Some((page, gen, self.view.selection().to_vec(), grips.clone()));
         grips
     }
 

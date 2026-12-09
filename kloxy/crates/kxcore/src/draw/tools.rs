@@ -126,6 +126,12 @@ pub struct ToolState {
     pub(crate) snap_hold: std::cell::Cell<Option<crate::draw::snap::Hold>>,
     /// acquired tracking points (page, point): the pointer rested on them; tracks run from there
     pub(crate) acquired: Vec<(i64, P)>,
+    /// caches of the drawing tools per page and revision
+    pub(crate) caches: crate::draw::DrawCaches,
+    /// large fields of the last answer to an input (bridge)
+    pub(crate) sent: crate::draw::wire::InputSent,
+    /// media table of the pipe tool
+    pub(crate) media: crate::plant::pipecmd::MediaCache,
 }
 
 impl Default for ToolState {
@@ -179,11 +185,39 @@ impl Default for ToolState {
             snap_skip_obj: Default::default(),
             snap_hold: Default::default(),
             acquired: vec![],
+            caches: Default::default(),
+            sent: Default::default(),
+            media: Default::default(),
         }
     }
 }
 
 impl ToolState {
+    /// A drag runs (objects or a wire end).
+    pub(crate) fn dragging(&self) -> bool {
+        self.drag.is_some() || self.wdrag.is_some()
+    }
+
+    /// The wire tool has a running wire.
+    pub(crate) fn wire_running(&self) -> bool {
+        self.line_from.is_some()
+    }
+
+    /// The symbol the place tool places.
+    pub(crate) fn place_symbol(&self) -> Option<String> {
+        self.place.clone()
+    }
+
+    /// Every device the place tool places gets this article type.
+    pub(crate) fn set_place_type(&mut self, typ: &str, src: &crate::articles::ArtSources) {
+        self.place_typ = Some((typ.trim().to_string(), src.clone()));
+    }
+
+    /// Remembers the locked object last clicked (page, revision, object), or forgets it.
+    pub(crate) fn set_locked_click(&mut self, click: Option<(i64, u64, kxmodel::ElementId)>) {
+        self.locked_click = click;
+    }
+
     pub(crate) fn cancel(&mut self) {
         self.plc_bind = None;
         self.place_typ = None;
@@ -457,7 +491,7 @@ impl Workspace {
     /// `have` is the number of the last answer the UI received.
     pub fn input_wire(&mut self, ev: InputEv, have: u64) -> crate::draw::wire::InputWire {
         let out = self.input_answer(ev);
-        self.input_sent.wire(out, have)
+        self.tool.sent.wire(out, have)
     }
 
     fn input_core(&mut self, ev: InputEv) -> InputOut {

@@ -248,7 +248,7 @@ impl Workspace {
     pub fn start_place_article(&mut self, typ: &str, src: &ArtSources) -> Result<String, String> {
         let id = self.article_symbol(typ, src)?;
         let m = self.start_place(&id)?;
-        self.tool.place_typ = Some((typ.trim().to_string(), src.clone()));
+        self.tool.set_place_type(typ, src);
         Ok(format!("{m}; Typ {}", typ.trim()))
     }
 

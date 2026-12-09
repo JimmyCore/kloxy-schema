@@ -10,7 +10,9 @@ use kxewf::session::Session;
 use kxsdk::principle::media::{self, MediaTable, Medium};
 use kxsdk::wiring::linemode::LineMode;
 use serde::Serialize;
+use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 // ------------------------------------------------------------------ Pipe
 
@@ -102,7 +104,7 @@ pub fn pipe_plan(w: &mut Workspace, page: i64, from: P, to: P, medium: Option<&s
     if s.doc(page).is_none() {
         return Err(format!("Blatt {page} gibt es nicht."));
     }
-    let table = w.media_table(firma);
+    let table = w.tool.media.table(firma);
     let m = pick_medium(&table, medium.unwrap_or(""))?;
     let ports = s.port_points(page);
     let snap = |p: P| ports.iter().find(|(q, _)| (q[0] - p[0]).abs() <= 2.0 && (q[1] - p[1]).abs() <= 2.0).map(|(q, sym)| (*q, *sym));
@@ -140,7 +142,7 @@ pub fn apply_pipe(w: &mut Workspace, plan: &PipePlan, arrow: Option<bool>, label
     if plan.path.len() < 2 {
         return out(w, false, "Das Rohr hat keinen Weg.", vec![]);
     }
-    let table = w.media_table(firma);
+    let table = w.tool.media.table(firma);
     let medium = match pick_medium(&table, plan.medium.as_deref().unwrap_or("")) {
         Ok(m) => m,
         Err(e) => return out(w, false, e, vec![]),
@@ -238,7 +240,7 @@ pub fn pipe(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     if !has_from && !has_to {
         if let Some(medium) = get(&args, &["medium"]) {
             // switch the pointer tool on
-            let table = w.media_table(firma.as_deref());
+            let table = w.tool.media.table(firma.as_deref());
             let picked = match pick_medium(&table, medium) {
                 Ok(m) => m,
                 Err(e) => return out(w, false, e, vec![]),
@@ -334,5 +336,38 @@ impl Workspace {
             }
             _ => {}
         }
+    }
+}
+
+/// State of a file: modification time and size.
+type FileStamp = Option<(std::time::SystemTime, u64)>;
+
+/// Media table of the pipe tool, read again only when `Medien.json` changes (the tool asks on every mouse move).
+#[derive(Default)]
+pub(crate) struct MediaCache {
+    /// folder, state of its media file and the table
+    held: RefCell<Option<(PathBuf, FileStamp, Rc<MediaTable>)>>,
+    /// real reads from disk (check hook for tests)
+    loads: Cell<u32>,
+}
+
+impl MediaCache {
+    /// Media table of the company folder `firma` (`None` = default folder).
+    pub(crate) fn table(&self, firma: Option<&Path>) -> Rc<MediaTable> {
+        let dir = firma.map(Path::to_path_buf).unwrap_or_else(crate::base::settings::media_dir);
+        let stamp = std::fs::metadata(media::table_path(&dir)).ok().and_then(|m| m.modified().ok().map(|t| (t, m.len())));
+        if let Some((d, s, table)) = self.held.borrow().as_ref() {
+            if *d == dir && *s == stamp {
+                return table.clone();
+            }
+        }
+        self.loads.set(self.loads.get() + 1);
+        let table = Rc::new(MediaTable::load(&dir));
+        *self.held.borrow_mut() = Some((dir, stamp, table.clone()));
+        table
+    }
+
+    pub(crate) fn loads(&self) -> u32 {
+        self.loads.get()
     }
 }

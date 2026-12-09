@@ -197,13 +197,13 @@ impl Workspace {
     /// Net graph of the page (built once per revision: on a large page it costs a few milliseconds).
     pub(crate) fn net_graph(&self, page: i64) -> std::rc::Rc<kxewf::session::nets::PageGraph> {
         let gen = self.page_gen.get(&page).copied().unwrap_or(0);
-        if let Some((p, g, graph)) = self.caches.net.borrow().as_ref() {
+        if let Some((p, g, graph)) = self.tool.caches.net.borrow().as_ref() {
             if *p == page && *g == gen {
                 return graph.clone();
             }
         }
         let graph = std::rc::Rc::new(self.session.as_ref().and_then(|s| s.doc(page)).map(page_graph).unwrap_or_default());
-        *self.caches.net.borrow_mut() = Some((page, gen, graph.clone()));
+        *self.tool.caches.net.borrow_mut() = Some((page, gen, graph.clone()));
         graph
     }
 

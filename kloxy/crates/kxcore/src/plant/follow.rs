@@ -240,7 +240,7 @@ impl Workspace {
     /// happened since the last run. The PLC comes last (after the path rule: tags follow).
     pub fn follow_after(&mut self) -> Followed {
         let mut res = self.follow_texts();
-        if self.follow.off || self.proposal_open() || self.tool.drag.is_some() || self.tool.wdrag.is_some() {
+        if self.follow.off || self.proposal_open() || self.tool.dragging() {
             return res;
         }
         // PLC: the data follow the drawing after every change (deleted, pasted, moved, swapped), also
@@ -261,7 +261,7 @@ impl Workspace {
     /// Is a follow-up pending? Compares states only (cheap, for the core thread after every job). Never while
     /// dragging, with an open AI proposal or with the follow-up switched off: it would not run there anyway.
     pub fn follow_due(&self) -> bool {
-        let idle = self.follow.off || self.proposal_open() || self.tool.drag.is_some() || self.tool.wdrag.is_some();
+        let idle = self.follow.off || self.proposal_open() || self.tool.dragging();
         !idle && self.follow.ran != Some((self.gen, self.navs))
     }
 
@@ -279,7 +279,7 @@ impl Workspace {
             return res;
         }
         // only after the release
-        if self.tool.drag.is_some() || self.tool.wdrag.is_some() {
+        if self.tool.dragging() {
             return res;
         }
         let have = self.follow.chan.is_some();

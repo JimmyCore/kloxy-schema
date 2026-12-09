@@ -85,8 +85,6 @@ pub struct Workspace {
     items: HashMap<i64, (ItemsGen, Arc<Vec<Item>>)>,
     /// hit grid per page for the draw list it is built from (see `page_hits`)
     hit_grids: HashMap<i64, (Arc<Vec<Item>>, Rc<kxmodel::Grid>)>,
-    /// caches of the drawing tools per page and revision
-    pub(crate) caches: crate::draw::DrawCaches,
     undo: Vec<Step>,
     redo: Vec<Step>,
     /// rises with undo, redo and rollback (so the follow-up tells change from navigation)
@@ -118,21 +116,8 @@ pub struct Workspace {
     pub kp: Option<kxsdk::project::sidecar::KProject>,
     /// navigator, findings and I/O list per revision
     pub(crate) lists: crate::plant::project::ListsCache,
-    /// large fields of the last answer to an input (bridge, `draw::wire::InputSent`)
-    pub(crate) input_sent: crate::draw::wire::InputSent,
     /// check, simulation and revision view
     pub(crate) chk: crate::check::checks::CheckRt,
-    /// media table of the pipe tool: read again only when `Medien.json` changes (not on every mouse move)
-    media_cache: std::cell::RefCell<Option<MediaCache>>,
-    /// counter of the real reads of the media table (check hook for tests)
-    media_loads: std::cell::Cell<u32>,
-}
-
-/// Read media table with the state of the file it comes from.
-struct MediaCache {
-    dir: PathBuf,
-    stamp: Option<(std::time::SystemTime, u64)>,
-    table: Rc<kxsdk::principle::media::MediaTable>,
 }
 
 impl Workspace {
@@ -166,26 +151,10 @@ impl Workspace {
         w
     }
 
-    /// Media table of the company folder `firma` (`None` = default folder), from the cache while `Medien.json`
-    /// is unchanged (modification time and size). The pipe tool asks for it on every mouse move.
-    pub(crate) fn media_table(&self, firma: Option<&Path>) -> Rc<kxsdk::principle::media::MediaTable> {
-        let dir = firma.map(Path::to_path_buf).unwrap_or_else(crate::base::settings::media_dir);
-        let stamp = std::fs::metadata(kxsdk::principle::media::table_path(&dir)).ok().and_then(|m| m.modified().ok().map(|t| (t, m.len())));
-        if let Some(c) = self.media_cache.borrow().as_ref() {
-            if c.dir == dir && c.stamp == stamp {
-                return c.table.clone();
-            }
-        }
-        self.media_loads.set(self.media_loads.get() + 1);
-        let table = Rc::new(kxsdk::principle::media::MediaTable::load(&dir));
-        *self.media_cache.borrow_mut() = Some(MediaCache { dir, stamp, table: table.clone() });
-        table
-    }
-
     /// How often the media table was really read from disk since the start (check hook for tests).
     #[doc(hidden)]
     pub fn media_loads(&self) -> u32 {
-        self.media_loads.get()
+        self.tool.media.loads()
     }
 
     pub fn is_open(&self) -> bool {

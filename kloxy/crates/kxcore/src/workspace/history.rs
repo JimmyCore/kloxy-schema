@@ -201,7 +201,7 @@ impl Workspace {
     fn restore_side(&mut self, side: Side) {
         self.locks = side.locks;
         *self.lock_cache.borrow_mut() = None;
-        self.tool.locked_click = None;
+        self.tool.set_locked_click(None);
         if let Some(kp) = self.kp.as_mut() {
             kp.sheet_kinds = side.sheet_kinds;
             kp.anlagen = side.anlagen;

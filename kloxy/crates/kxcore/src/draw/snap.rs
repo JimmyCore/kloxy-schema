@@ -341,7 +341,7 @@ impl Workspace {
     pub(crate) fn snap_index(&self, page: i64) -> Option<Rc<SnapIndex>> {
         let doc = self.session.as_ref().and_then(|s| s.doc(page))?;
         let gen = self.page_gen.get(&page).copied().unwrap_or(0);
-        if let Some((g, n, ix)) = self.caches.snap.borrow().get(&page) {
+        if let Some((g, n, ix)) = self.tool.caches.snap.borrow().get(&page) {
             if *g == gen && *n == doc.objects.len() {
                 return Some(ix.clone());
             }
@@ -349,7 +349,7 @@ impl Workspace {
         // from the model in the session's cache (the same that drawing and checking built already)
         let m = self.session.as_ref().and_then(|s| s.model(page))?;
         let ix = Rc::new(SnapIndex::build_from(&m));
-        let mut cache = self.caches.snap.borrow_mut();
+        let mut cache = self.tool.caches.snap.borrow_mut();
         if cache.len() > 64 {
             cache.clear();
         }

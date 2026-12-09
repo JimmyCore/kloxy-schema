@@ -116,12 +116,12 @@ impl Workspace {
                 if !already {
                     self.select_ids(page, group);
                 }
-                self.tool.locked_click = None;
+                self.tool.set_locked_click(None);
             }
             None => {
                 let locked = self.locked_set(page);
                 let touched = if locked.is_empty() { None } else { hit(&items, p, tol, |o| locked.contains(&o)) };
-                self.tool.locked_click = touched.map(|o| (page, self.gen, o));
+                self.tool.set_locked_click(touched.map(|o| (page, self.gen, o)));
                 if self.view.sel_page() != page {
                     self.view.clear_selection();
                     self.view.set_sel_page(page);

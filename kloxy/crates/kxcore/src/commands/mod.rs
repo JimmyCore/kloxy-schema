@@ -178,7 +178,7 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
         },
         "tool.place.article" => match arg.map(|a| w.start_place_article(a, &crate::articles::ArtSources::default())) {
             Some(Ok(m)) => {
-                let ghost = w.tool.place.clone();
+                let ghost = w.tool.place_symbol();
                 let mut r = done(w, m, vec![]);
                 r.ghost = ghost;
                 r
@@ -218,7 +218,7 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
         "edit.undo" => {
             // while drawing a wire: like Backspace, take the last piece back and go on from its start (else the wire would
             // go on from the point taken back and hang in the air)
-            if w.tool.line_from.is_some() {
+            if w.tool.wire_running() {
                 let mut tmp = crate::draw::tools::InputOut::default();
                 w.line_back(&mut tmp);
                 let pages = all_pages(w);
@@ -236,7 +236,7 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
         }
         "edit.redo" => {
             // redo ends a running wire (its start would no longer fit the page)
-            if w.tool.line_from.is_some() {
+            if w.tool.wire_running() {
                 w.end_line();
             }
             if w.redo() {
