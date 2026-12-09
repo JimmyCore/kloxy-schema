@@ -175,7 +175,7 @@ impl Workspace {
     /// angibt: es gilt je Textart der häufigste Stil über alle. Leer: das Projekt hat keine.
     fn style_model(&mut self, page: i64) -> Vec<i64> {
         let before: Option<Vec<i64>> = self.ai.proposal.as_ref().map(|p| p.tx.base_pages().collect());
-        let Some(s) = self.session.as_mut() else { return Vec::new() };
+        let Some(s) = self.doc.session.as_mut() else { return Vec::new() };
         let mut nums: Vec<i64> = s.page_list().iter().map(|p| p.0).filter(|n| *n != page && before.as_ref().is_none_or(|b| b.contains(n))).collect();
         nums.sort_by_key(|n| ((*n - page).abs(), *n > page));
         nums.into_iter().take(60).filter(|n| s.ensure_loaded(*n).is_ok() && s.doc(*n).is_some_and(|d| !kxsdk::wiring::feeder::terminal_rows(d).is_empty())).take(12).collect()
@@ -249,14 +249,14 @@ impl Workspace {
             let (_, l) = self.run_tool(si, "add_page", &json!({ "title": title }))?;
             lines.push(l);
         } else if let Some(p) = a.page {
-            if self.session.as_ref().and_then(|s| s.doc(p)).is_none() && self.session.as_mut().is_some_and(|s| s.ensure_loaded(p).is_err()) {
+            if self.doc.session.as_ref().and_then(|s| s.doc(p)).is_none() && self.doc.session.as_mut().is_some_and(|s| s.ensure_loaded(p).is_err()) {
                 return Err(format!("Blatt {p} gibt es nicht."));
             }
             self.ai.sessions[si].ctx_page = p;
         }
         let page = self.ai.sessions[si].ctx_page;
         let (frame, mut x) = {
-            let s = self.session.as_mut().ok_or("Kein Schema geöffnet.")?;
+            let s = self.doc.session.as_mut().ok_or("Kein Schema geöffnet.")?;
             s.ensure_loaded(page).map_err(|e| e.to_string())?;
             let doc = s.doc(page).ok_or("Blatt nicht gefunden")?;
             let f = doc.header().frame;

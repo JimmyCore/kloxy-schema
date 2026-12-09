@@ -51,7 +51,7 @@ fn serve(replies: Vec<Value>) -> (String, std::thread::JoinHandle<Vec<Value>>) {
 fn kern(tag: &str, base: &str) -> (Workspace, kxtest::Projekt) {
     let proj = kxtest::Projekt::mehrzweckhalle(&format!("aufbau-{tag}"));
     let mut w = Workspace::open(proj.path());
-    assert!(w.is_open(), "{:?}", w.error);
+    assert!(w.doc.is_open(), "{:?}", w.doc.error);
     w.ai.agents = Store::default();
     w.ai.store_path = None;
     w.ai.tasks_dir = None;
@@ -80,8 +80,8 @@ fn wait_idle(w: &mut Workspace) {
 
 /// Ein Stromlaufblatt mit Klemmen (das Beispiel hat mehrere).
 fn circuit_page(w: &mut Workspace) -> i64 {
-    let nums: Vec<i64> = w.session.as_ref().unwrap().page_list().iter().map(|p| p.0).collect();
-    let s = w.session.as_mut().unwrap();
+    let nums: Vec<i64> = w.doc.session.as_ref().unwrap().page_list().iter().map(|p| p.0).collect();
+    let s = w.doc.session.as_mut().unwrap();
     nums.into_iter().find(|n| s.ensure_loaded(*n).is_ok() && s.doc(*n).is_some_and(|d| !kxsdk::wiring::feeder::terminal_rows(d).is_empty())).expect("ein Blatt mit Klemmen")
 }
 
@@ -110,7 +110,7 @@ fn a_drawing_agent_starts_with_the_sheet_layout_and_the_state_of_its_sheet() {
     let other = reqs[1]["messages"][0]["content"].as_str().unwrap();
     assert!(!other.contains("Blattaufbau (") && !reqs[1]["messages"][1].to_string().contains("Freie Pfade"));
     // ob abgelesen oder Vorgabe (die Blätter des Beispiels sind nicht einheitlich): Schrank oben, Feld unten
-    let s = w.session.as_mut().unwrap();
+    let s = w.doc.session.as_mut().unwrap();
     let a = kxsdk::standard::sheet_layout::learn(s, page);
     assert!(a.sheets >= 2, "{a:?}");
     assert!(a.rails > a.protect && a.protect > a.terminals && a.terminals > a.cable && a.cable > a.field && a.field > 0.0, "{a:?}");
@@ -126,7 +126,7 @@ fn the_drawing_tools_keep_to_the_layout_whatever_height_the_model_names() {
     w.ai.sessions.iter_mut().find(|s| s.id == z).unwrap().ctx_page = page;
     // was das Blatt verlangt
     let (field, terminals, top) = {
-        let s = w.session.as_mut().unwrap();
+        let s = w.doc.session.as_mut().unwrap();
         let a = kxsdk::standard::sheet_layout::learn(s, page);
         let doc = s.doc(page).unwrap();
         let h = doc.header();
@@ -144,10 +144,10 @@ fn the_drawing_tools_keep_to_the_layout_whatever_height_the_model_names() {
     assert!(v["moved"].as_str().is_some_and(|m| m.contains("Feldgeräte")), "{v}");
     // Ohne Koordinaten, nur der Pfad; die Höhe kommt aus dem Blattaufbau
     let (mid, last) = {
-        let h = w.session.as_ref().unwrap().doc(page).unwrap().header();
+        let h = w.doc.session.as_ref().unwrap().doc(page).unwrap().header();
         (h.path_mid(h.first_path() + 2), h.last_path())
     };
-    let first = w.session.as_ref().unwrap().doc(page).unwrap().header().first_path();
+    let first = w.doc.session.as_ref().unwrap().doc(page).unwrap().header().first_path();
     let (v, line) = w.ai_tool(z, "place_symbol", &json!({"symbol_id": motor, "path": first + 2})).unwrap();
     assert!(line.ends_with(&format!("({mid}, {field})")), "{line} (erwartet Mitte von Pfad {} auf y {field})", first + 2);
     assert!(v.get("moved").is_none(), "keine Höhe genannt, nichts verschoben: {v}");
@@ -177,12 +177,12 @@ fn numbering_without_a_target_needs_an_explicit_all() {
 fn helpers_share_a_sheet_by_paths_and_need_none_on_sheets_of_their_own() {
     let (mut w, _p) = kern("paths", "http://127.0.0.1:9/v1");
     let page = circuit_page(&mut w);
-    let other = w.session.as_ref().unwrap().page_list().iter().map(|p| p.0).find(|n| *n != page).unwrap();
+    let other = w.doc.session.as_ref().unwrap().page_list().iter().map(|p| p.0).find(|n| *n != page).unwrap();
     let lead = w.ai_new_task(7).unwrap();
     w.ai.sessions.iter_mut().find(|s| s.id == lead).unwrap().ctx_page = page;
     let i = w.ai.sessions.iter().position(|s| s.id == lead).unwrap();
     let (first, last) = {
-        let h = w.session.as_ref().unwrap().doc(page).unwrap().header();
+        let h = w.doc.session.as_ref().unwrap().doc(page).unwrap().header();
         let first = h.first_path();
         (first, first + (((h.frame[0] + h.frame[2] - h.zero[0]) / h.path_width()).floor() as i64 - 1))
     };
@@ -202,7 +202,7 @@ fn the_dispatcher_hands_everything_to_one_main_agent_in_one_running_conversation
     let (base, h) = serve(vec![text("Erledigt."), text("Auch erledigt."), text("Neues Thema erledigt.")]);
     let (mut w, _p) = kern("haupt", &base);
     let page = circuit_page(&mut w);
-    let other = w.session.as_ref().unwrap().page_list().iter().map(|p| p.0).find(|n| *n != page).unwrap();
+    let other = w.doc.session.as_ref().unwrap().page_list().iter().map(|p| p.0).find(|n| *n != page).unwrap();
     // Echtzeit-Gespräch: Meldungen gehen an die Oberfläche, nicht an ein Textmodell
     w.ai_voice_live(true);
     // der Hauptagent ist der mitgelieferte Leiter: starke Klasse, zeichnet, nummeriert, vergibt Unteraufträge
@@ -240,7 +240,7 @@ fn the_dispatcher_hands_everything_to_one_main_agent_in_one_running_conversation
 fn mehrzweckhalle(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = kxtest::Projekt::mehrzweckhalle(&format!("aufbau-mzh-{tag}"));
     let mut w = Workspace::open(proj.path());
-    assert!(w.is_open(), "{:?}", w.error);
+    assert!(w.doc.is_open(), "{:?}", w.doc.error);
     w.ai.agents = Store::default();
     w.ai.store_path = None;
     w.ai.tasks_dir = None;
@@ -269,7 +269,7 @@ fn what_the_brief_says_is_what_the_tools_draw_on_a_new_sheet() {
     // auf einem neuen Blatt setzt das Werkzeug die Klemmen genau dorthin, wo die Mappe es sagt
     let (v, _) = w.ai_tool(z, "build_typicals", &json!({"new_page": "L02 Probe", "items": [{"typical": "Fühler PT100"}]})).unwrap();
     let page = v["page"].as_i64().unwrap();
-    let rows = kxsdk::wiring::feeder::terminal_rows(w.session.as_ref().unwrap().doc(page).unwrap());
+    let rows = kxsdk::wiring::feeder::terminal_rows(w.doc.session.as_ref().unwrap().doc(page).unwrap());
     assert_eq!(rows.iter().map(|r| r.0).collect::<Vec<_>>(), vec![said], "Mappe: Klemmen auf {said}");
     // auf einem bestehenden Blatt die Höhe, die der Kontext nennt
     w.discard_proposal();

@@ -5,7 +5,7 @@
 
 use crate::commands::CommandOut;
 use crate::out::{all_pages, out};
-use crate::workspace::Workspace;
+use crate::workspace::{Document, Workspace};
 use kxewf::library::SymbolFile;
 use kxewf::session::chantext::ChanKind;
 use kxewf::session::designation::Profile;
@@ -90,15 +90,16 @@ impl Workspace {
     /// Which tags differ from the profile? Without a profile the project's.
     pub fn designation_check(&self, profile: Option<&str>) -> DesigOut {
         let profiles = Profile::ALL.iter().map(|p| (p.id().to_string(), p.name().to_string())).collect();
-        let is_project = self.session.as_ref().map(|s| s.project().is_some()).unwrap_or(false);
-        let current = Some(self.project_settings().tag_profile).filter(|t| !t.is_empty()).unwrap_or_else(|| Profile::default().id().to_string());
+        let is_project = self.doc.session.as_ref().map(|s| s.project().is_some()).unwrap_or(false);
+        let current = Some(self.doc.project_settings().tag_profile).filter(|t| !t.is_empty()).unwrap_or_else(|| Profile::default().id().to_string());
         let prof = profile.and_then(find_profile).unwrap_or_else(|| Profile::from_id(&current));
         let issues = self
+            .doc
             .session
             .as_ref()
             .map(|s| s.check_designations(prof).into_iter().map(|i| DesigIssue { ken: i.ken, tag: i.tag, expected: i.expected, page: i.page, sym: i.sym }).collect())
             .unwrap_or_default();
-        DesigOut { is_project, profile: prof.id().to_string(), current, profiles, issues, gen: self.gen }
+        DesigOut { is_project, profile: prof.id().to_string(), current, profiles, issues, gen: self.doc.gen }
     }
 
     /// Switches the designation letters of all devices to the profile and renumbers per letter; remembers the profile in the
@@ -107,7 +108,7 @@ impl Workspace {
         let Some(prof) = find_profile(profile) else {
             return out(self, false, format!("Profil „{}“ gibt es nicht. Möglich: {}.", profile.trim(), Profile::ALL.iter().map(|p| p.id()).collect::<Vec<_>>().join(", ")), vec![]);
         };
-        let Some(s) = self.session.as_ref() else { return out(self, false, "Kein Schema geöffnet.", vec![]) };
+        let Some(s) = self.doc.session.as_ref() else { return out(self, false, "Kein Schema geöffnet.", vec![]) };
         if s.project().is_none() {
             return out(self, false, "Kennbuchstaben gibt es nur in Projekten (.ewf).", vec![]);
         }
@@ -119,11 +120,11 @@ impl Workspace {
             let r = self.project_settings_set(&[("profil".to_string(), prof.id().to_string())]);
             return out(self, r.ok, format!("Alle Kennzeichen entsprechen schon dem Profil {}.{}", prof.name(), if r.ok { String::new() } else { format!(" {}", r.message) }), vec![]);
         }
-        self.checkpoint();
-        self.mark_side();
-        match self.session.as_mut().expect("Schema offen: weiter oben in dieser Funktion geprüft").apply_designation_profile(prof) {
+        self.doc.checkpoint();
+        self.doc.mark_side();
+        match self.doc.session.as_mut().expect("Schema offen: weiter oben in dieser Funktion geprüft").apply_designation_profile(prof) {
             Ok(n) => {
-                self.touch_all();
+                self.doc.touch_all();
                 let note = {
                     let r = self.project_settings_set(&[("profil".to_string(), prof.id().to_string())]);
                     if r.ok {
@@ -187,23 +188,72 @@ fn chan_label(k: &ChanKind) -> &'static str {
 }
 
 impl Workspace {
-    fn chan_report(&mut self) -> Result<std::sync::Arc<kxewf::session::chantext::ChanReport>, String> {
-        let s = self.session.as_mut().ok_or("Kein Schema geöffnet.")?;
-        s.channel_report().map_err(|e| format!("Potentiale konnten nicht berechnet werden: {e}"))
-    }
-
-    /// Findings of the references principle ↔ electrical (`kxsdk::principle::xrefs`), empty without principle labels.
-    fn xref_findings(&mut self, chan: &kxewf::session::chantext::ChanReport) -> Vec<kxsdk::principle::xrefs::XrefFinding> {
-        let (Some(s), Some(kp)) = (self.session.as_ref(), self.kp.as_ref()) else { return vec![] };
-        if kp.plant.princ_labels.is_empty() && kxsdk::project::sheetkind::principle_pages(s).is_empty() {
-            return vec![];
+    /// Corrects channel texts: one finding (`idx`) or all with a correction. One undo step.
+    pub fn chan_fix(&mut self, gen: u64, idx: Option<usize>) -> CommandOut {
+        if self.doc.session.is_none() {
+            return out(self, false, "Kein Schema geöffnet.", vec![]);
         }
-        let arts = kxdocs::articles::articles_data(&crate::docs::articles::default_paths());
-        let pvals = kxsdk::principle::label::collect_values(s, &kp.plant, chan, &arts, &kp.plant.princ_labels, &[]);
-        let ptpls = crate::plant::plantcmd::princ_templates();
-        kxsdk::principle::xrefs::findings(s, chan, &kp.plant.princ_labels, &kp.plant.elec_refs, &pvals, &ptpls)
+        if self.proposal_open() {
+            return out(self, false, "Erst den Vorschlag der KI übernehmen oder verwerfen.", vec![]);
+        }
+        if gen != self.doc.gen {
+            return out(self, false, "Das Schema wurde seither geändert: erst erneut prüfen.", vec![]);
+        }
+        let r = match self.doc.chan_report() {
+            Ok(r) => r,
+            Err(e) => return out(self, false, e, vec![]),
+        };
+        // findings after the channel texts: references principle ↔ electrical
+        let xf = self.doc.xref_findings(&r);
+        let base = r.findings.len();
+        if let Some(i) = idx.filter(|i| *i >= base) {
+            use kxsdk::principle::xrefs::XrefFix;
+            let Some(fix) = xf.get(i - base).and_then(|f| f.fix.clone()) else { return out(self, false, "Dieser Befund lässt sich nicht automatisch korrigieren.", vec![]) };
+            return match fix {
+                XrefFix::Link { page, sym, ken } => crate::plant::principle_marks::link_at(self, page, sym, Some(ken)),
+                XrefFix::SetText { page, obj, text } => {
+                    self.doc.checkpoint();
+                    self.doc.session.as_mut().expect("Schema offen").set_object_text(page, obj, &text);
+                    self.doc.touch(page);
+                    out(self, true, "Verweis zurückgesetzt.", vec![page])
+                }
+                XrefFix::Delete { page, obj } => {
+                    self.doc.checkpoint();
+                    self.doc.session.as_mut().expect("Schema offen").delete_objects(page, &[obj]);
+                    self.doc.touch(page);
+                    out(self, true, "Verweistext gelöscht.", vec![page])
+                }
+            };
+        }
+        let fixes: Vec<kxewf::session::chantext::TextFix> = match idx {
+            Some(i) => match r.findings.get(i).and_then(|f| f.fix.as_ref()) {
+                Some(f) => f.1.clone(),
+                None => return out(self, false, "Dieser Befund lässt sich nicht automatisch korrigieren.", vec![]),
+            },
+            None => r.findings.iter().filter_map(|f| f.fix.as_ref()).flat_map(|f| f.1.clone()).collect(),
+        };
+        if fixes.is_empty() {
+            return out(self, true, "Kanaltexte: nichts zu korrigieren.", vec![]);
+        }
+        self.doc.checkpoint();
+        let n = self.doc.session.as_mut().expect("Schema offen: weiter oben in dieser Funktion geprüft").apply_text_fixes(&fixes);
+        if n == 0 {
+            self.doc.drop_checkpoint();
+            return out(self, true, "Kanaltexte: nichts geändert.", vec![]);
+        }
+        let mut pages: Vec<i64> = fixes.iter().map(|f| f.page).collect();
+        pages.sort();
+        pages.dedup();
+        for p in &pages {
+            self.doc.touch(*p);
+        }
+        out(self, true, format!("Kanaltexte: {n} Texte korrigiert (ein Rückgängig-Schritt)."), pages)
     }
 
+    // -------------------------------------------------------------- pipe network
+}
+
+impl Document {
     /// Checks the channel texts of the I/O boxes (data point text against the connected device), and the references principle ↔ electrical.
     pub fn chan_check(&mut self) -> Result<Findings, String> {
         let r = self.chan_report()?;
@@ -242,70 +292,6 @@ impl Workspace {
         Ok(Findings { gen: self.gen, items, note })
     }
 
-    /// Corrects channel texts: one finding (`idx`) or all with a correction. One undo step.
-    pub fn chan_fix(&mut self, gen: u64, idx: Option<usize>) -> CommandOut {
-        if self.session.is_none() {
-            return out(self, false, "Kein Schema geöffnet.", vec![]);
-        }
-        if self.proposal_open() {
-            return out(self, false, "Erst den Vorschlag der KI übernehmen oder verwerfen.", vec![]);
-        }
-        if gen != self.gen {
-            return out(self, false, "Das Schema wurde seither geändert: erst erneut prüfen.", vec![]);
-        }
-        let r = match self.chan_report() {
-            Ok(r) => r,
-            Err(e) => return out(self, false, e, vec![]),
-        };
-        // findings after the channel texts: references principle ↔ electrical
-        let xf = self.xref_findings(&r);
-        let base = r.findings.len();
-        if let Some(i) = idx.filter(|i| *i >= base) {
-            use kxsdk::principle::xrefs::XrefFix;
-            let Some(fix) = xf.get(i - base).and_then(|f| f.fix.clone()) else { return out(self, false, "Dieser Befund lässt sich nicht automatisch korrigieren.", vec![]) };
-            return match fix {
-                XrefFix::Link { page, sym, ken } => crate::plant::principle_marks::link_at(self, page, sym, Some(ken)),
-                XrefFix::SetText { page, obj, text } => {
-                    self.checkpoint();
-                    self.session.as_mut().expect("Schema offen").set_object_text(page, obj, &text);
-                    self.touch(page);
-                    out(self, true, "Verweis zurückgesetzt.", vec![page])
-                }
-                XrefFix::Delete { page, obj } => {
-                    self.checkpoint();
-                    self.session.as_mut().expect("Schema offen").delete_objects(page, &[obj]);
-                    self.touch(page);
-                    out(self, true, "Verweistext gelöscht.", vec![page])
-                }
-            };
-        }
-        let fixes: Vec<kxewf::session::chantext::TextFix> = match idx {
-            Some(i) => match r.findings.get(i).and_then(|f| f.fix.as_ref()) {
-                Some(f) => f.1.clone(),
-                None => return out(self, false, "Dieser Befund lässt sich nicht automatisch korrigieren.", vec![]),
-            },
-            None => r.findings.iter().filter_map(|f| f.fix.as_ref()).flat_map(|f| f.1.clone()).collect(),
-        };
-        if fixes.is_empty() {
-            return out(self, true, "Kanaltexte: nichts zu korrigieren.", vec![]);
-        }
-        self.checkpoint();
-        let n = self.session.as_mut().expect("Schema offen: weiter oben in dieser Funktion geprüft").apply_text_fixes(&fixes);
-        if n == 0 {
-            self.drop_checkpoint();
-            return out(self, true, "Kanaltexte: nichts geändert.", vec![]);
-        }
-        let mut pages: Vec<i64> = fixes.iter().map(|f| f.page).collect();
-        pages.sort();
-        pages.dedup();
-        for p in &pages {
-            self.touch(*p);
-        }
-        out(self, true, format!("Kanaltexte: {n} Texte korrigiert (ein Rückgängig-Schritt)."), pages)
-    }
-
-    // -------------------------------------------------------------- pipe network
-
     /// Checks the pipe network of all principle sheets: open ports, media, match with the plant model.
     /// Media and the connection table come from the company folder.
     pub fn pipe_check(&mut self) -> Result<Findings, String> {
@@ -330,6 +316,23 @@ impl Workspace {
         let note = if pages.is_empty() { "Kein Prinzipblatt im Schema.".to_string() } else { String::new() };
         Ok(Findings { gen: self.gen, items, note })
     }
+
+    fn chan_report(&mut self) -> Result<std::sync::Arc<kxewf::session::chantext::ChanReport>, String> {
+        let s = self.session.as_mut().ok_or("Kein Schema geöffnet.")?;
+        s.channel_report().map_err(|e| format!("Potentiale konnten nicht berechnet werden: {e}"))
+    }
+
+    /// Findings of the references principle ↔ electrical (`kxsdk::principle::xrefs`), empty without principle labels.
+    fn xref_findings(&mut self, chan: &kxewf::session::chantext::ChanReport) -> Vec<kxsdk::principle::xrefs::XrefFinding> {
+        let (Some(s), Some(kp)) = (self.session.as_ref(), self.kp.as_ref()) else { return vec![] };
+        if kp.plant.princ_labels.is_empty() && kxsdk::project::sheetkind::principle_pages(s).is_empty() {
+            return vec![];
+        }
+        let arts = kxdocs::articles::articles_data(&crate::docs::articles::default_paths());
+        let pvals = kxsdk::principle::label::collect_values(s, &kp.plant, chan, &arts, &kp.plant.princ_labels, &[]);
+        let ptpls = crate::plant::plantcmd::princ_templates();
+        kxsdk::principle::xrefs::findings(s, chan, &kp.plant.princ_labels, &kp.plant.elec_refs, &pvals, &ptpls)
+    }
 }
 
 fn findings_msg(what: &str, f: &Findings) -> String {
@@ -345,14 +348,14 @@ fn findings_msg(what: &str, f: &Findings) -> String {
 
 /// `check.texts`: checks channel texts; argument `korrigieren` corrects all findings with a correction.
 pub fn check_texts_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
-    if w.session.is_none() {
+    if w.doc.session.is_none() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
     if arg.map(|a| a.trim().eq_ignore_ascii_case("korrigieren")).unwrap_or(false) {
-        let gen = w.gen;
+        let gen = w.doc.gen;
         return w.chan_fix(gen, None);
     }
-    match w.chan_check() {
+    match w.doc.chan_check() {
         Ok(f) => out(w, true, findings_msg("Kanaltexte", &f), vec![]),
         Err(e) => out(w, false, e, vec![]),
     }
@@ -360,10 +363,10 @@ pub fn check_texts_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
 
 /// `check.pipes`: checks the pipe network of the principle sheets.
 pub fn check_pipes_cmd(w: &mut Workspace) -> CommandOut {
-    if w.session.is_none() {
+    if w.doc.session.is_none() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
-    match w.pipe_check() {
+    match w.doc.pipe_check() {
         Ok(f) => out(w, true, findings_msg("Rohrnetz", &f), vec![]),
         Err(e) => out(w, false, e, vec![]),
     }

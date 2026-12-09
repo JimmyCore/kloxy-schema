@@ -10,7 +10,7 @@
 
 use crate::draw::snap::SnapKind;
 use crate::draw::tools::{InputEv, InputOut};
-use crate::workspace::Workspace;
+use crate::workspace::{Document, Workspace};
 use kxewf::draw::P;
 use kxewf::session::default_line_style;
 use kxewf::session::nets::{plan_wires_on, wire_geometry, PageGraph};
@@ -46,8 +46,8 @@ fn same(a: P, b: P) -> bool {
 impl Workspace {
     /// Wires, junctions and connections of the page without nets (built once per revision like the snap index).
     pub(crate) fn wire_geom(&self, page: i64) -> Option<Rc<PageGraph>> {
-        let doc = self.session.as_ref().and_then(|s| s.doc(page))?;
-        let gen = self.page_gen.get(&page).copied().unwrap_or(0);
+        let doc = self.doc.session.as_ref().and_then(|s| s.doc(page))?;
+        let gen = self.doc.page_gen.get(&page).copied().unwrap_or(0);
         if let Some((g, n, geom)) = self.tool.caches.geom.borrow().get(&page) {
             if *g == gen && *n == doc.objects.len() {
                 return Some(geom.clone());
@@ -87,33 +87,12 @@ impl Workspace {
         v
     }
 
-    /// Style for continuing a wire that starts at `p`: the style of the wire that ends there (`End`) or on which
-    /// the point lies (`OnLine`, branch). `None` for everything else (connection, grid): then the default style applies.
-    pub(crate) fn wire_style_at(&self, page: i64, p: P, kind: SnapKind) -> Option<Style> {
-        if !matches!(kind, SnapKind::End | SnapKind::OnLine) {
-            return None;
-        }
-        let s = self.session.as_ref()?;
-        let (doc, m) = (s.doc(page)?, s.model(page)?);
-        for w in &m.wires {
-            let (a, b) = (w.a, w.b);
-            let hit = match kind {
-                SnapKind::End => same(a, p) || same(b, p),
-                _ => on_inside(a, b, p),
-            };
-            if hit {
-                return doc.obj(w.id).map(|o| o.style.clone());
-            }
-        }
-        None
-    }
-
     /// Takes back the last piece set of the running wire (Backspace with an empty length input). The wire runs on from the
     /// previous point; if nothing is left to take back, the start point is dropped. One undo step per piece.
     pub(crate) fn line_back(&mut self, out: &mut InputOut) {
         let Some((page, _)) = self.tool.line_from else { return };
         out.page = page;
-        let top = self.step_mark();
+        let top = self.doc.step_mark();
         let had_pieces = !self.tool.line_trail.is_empty();
         match self.tool.line_trail.last().copied() {
             // the top undo step is still our piece (nothing else changed in between)
@@ -122,7 +101,7 @@ impl Workspace {
                 if self.undo() {
                     self.tool.line_from = Some((page, prev));
                     out.snap = Some(prev);
-                    out.committed = Some(self.gen);
+                    out.committed = Some(self.doc.gen);
                     self.set_message("Letztes Stück zurückgenommen");
                     return;
                 }
@@ -152,10 +131,10 @@ impl Workspace {
         }
         let Some((page, _)) = self.tool.line_from else { return };
         match self.tool.line_trail.last().copied() {
-            Some((tp, _, id)) if tp == page && id == s1 && self.step_mark() == s1 => {
+            Some((tp, _, id)) if tp == page && id == s1 && self.doc.step_mark() == s1 => {
                 self.tool.line_trail.pop();
                 if self.undo_discard() {
-                    out.committed = Some(self.gen);
+                    out.committed = Some(self.doc.gen);
                 }
             }
             _ => {}
@@ -179,7 +158,7 @@ impl Workspace {
         if ids.is_empty() || ids.len() > 400 {
             return (vec![], None);
         }
-        let gen = self.page_gen.get(&page).copied().unwrap_or(0);
+        let gen = self.doc.page_gen.get(&page).copied().unwrap_or(0);
         if let Some((p, g, i, marks, text)) = self.tool.caches.hover.borrow().as_ref() {
             if *p == page && *g == gen && i.as_slice() == ids {
                 return (marks.clone(), text.clone());
@@ -191,7 +170,7 @@ impl Workspace {
     }
 
     fn hover_compute(&self, page: i64, ids: &[kxmodel::ElementId]) -> (Vec<LineMark>, Option<String>) {
-        let (Some(m), Some(g)) = (self.session.as_ref().and_then(|s| s.model(page)), self.wire_geom(page)) else { return (vec![], None) };
+        let (Some(m), Some(g)) = (self.doc.session.as_ref().and_then(|s| s.model(page)), self.wire_geom(page)) else { return (vec![], None) };
         let mut marks = Vec::new();
         // a wire or a run of wires: the ends of the run (points that touch only one piece of it), open or connected
         // (another wire end, a junction or a connection on it), and the length
@@ -257,6 +236,18 @@ impl Workspace {
         (marks, Some(format!("{name}, {joined} von {pins} Anschlüssen belegt")))
     }
 
+    /// Wire tool: the connections of the device near the pointer (open or used), even before the snap grabs one of them.
+    /// So approaching shows where the terminals of a motor are. Wires do not count (they are often closer).
+    pub(crate) fn device_pins_near(&mut self, page: i64, raw: P, tol: f64) -> Vec<LineMark> {
+        let reach = self.snap_reach(tol) * 1.5;
+        let Some((o, _)) = self.doc.device_near(page, raw, reach, false) else { return vec![] };
+        let ids = self.doc.session.as_ref().map(|s| s.expand_groups(page, &[o])).unwrap_or_default();
+        let (marks, _) = self.hover_info(page, &ids);
+        marks.into_iter().filter(|m| m.kind.starts_with("pin_")).collect()
+    }
+}
+
+impl Document {
     /// The nearest selectable object that is no wire, at most `reach` away: object and distance. `texts`: texts count too
     /// (tags, connection names; for click and hover), else only strokes and areas (connections of a device in the
     /// wire tool). First the distance, then the kind: the costly check only for candidates in reach.
@@ -283,14 +274,25 @@ impl Workspace {
         best
     }
 
-    /// Wire tool: the connections of the device near the pointer (open or used), even before the snap grabs one of them.
-    /// So approaching shows where the terminals of a motor are. Wires do not count (they are often closer).
-    pub(crate) fn device_pins_near(&mut self, page: i64, raw: P, tol: f64) -> Vec<LineMark> {
-        let reach = self.snap_reach(tol) * 1.5;
-        let Some((o, _)) = self.device_near(page, raw, reach, false) else { return vec![] };
-        let ids = self.session.as_ref().map(|s| s.expand_groups(page, &[o])).unwrap_or_default();
-        let (marks, _) = self.hover_info(page, &ids);
-        marks.into_iter().filter(|m| m.kind.starts_with("pin_")).collect()
+    /// Style for continuing a wire that starts at `p`: the style of the wire that ends there (`End`) or on which
+    /// the point lies (`OnLine`, branch). `None` for everything else (connection, grid): then the default style applies.
+    pub(crate) fn wire_style_at(&self, page: i64, p: P, kind: SnapKind) -> Option<Style> {
+        if !matches!(kind, SnapKind::End | SnapKind::OnLine) {
+            return None;
+        }
+        let s = self.session.as_ref()?;
+        let (doc, m) = (s.doc(page)?, s.model(page)?);
+        for w in &m.wires {
+            let (a, b) = (w.a, w.b);
+            let hit = match kind {
+                SnapKind::End => same(a, p) || same(b, p),
+                _ => on_inside(a, b, p),
+            };
+            if hit {
+                return doc.obj(w.id).map(|o| o.style.clone());
+            }
+        }
+        None
     }
 }
 
@@ -317,8 +319,8 @@ impl Workspace {
         let (grid, _) = self.grid_of(page);
         let mode = self.tool.line_mode;
         let obstacles = if mode == LineMode::Auto {
-            let items = self.page_items(page);
-            self.session.as_ref().and_then(|s| s.model(page)).map(|m| device_frames(&m, &items)).unwrap_or_default()
+            let items = self.doc.page_items(page);
+            self.doc.session.as_ref().and_then(|s| s.model(page)).map(|m| device_frames(&m, &items)).unwrap_or_default()
         } else {
             vec![]
         };
@@ -433,11 +435,11 @@ impl Workspace {
                             self.note_down(raw, 0);
                             return;
                         }
-                        self.checkpoint();
+                        self.doc.checkpoint();
                         // a continuation at the end or branch of an existing wire has its style
                         let style = self.tool.line_style.clone().unwrap_or_else(default_line_style);
                         let dots = crate::base::settings::auto_dots();
-                        let s = self.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug");
+                        let s = self.doc.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug");
                         for seg in &segs {
                             if dots {
                                 s.add_wire(page, [seg[0], seg[1]], [seg[2], seg[3]], &style);
@@ -445,15 +447,15 @@ impl Workspace {
                                 s.add_line(page, [seg[0], seg[1]], [seg[2], seg[3]], &style);
                             }
                         }
-                        self.touch(page);
-                        out.committed = Some(self.gen);
-                        self.tool.line_trail.push((page, a, self.step_mark()));
+                        self.doc.touch(page);
+                        out.committed = Some(self.doc.gen);
+                        self.tool.line_trail.push((page, a, self.doc.step_mark()));
                         // an end at a pin ends the wire, else it goes on from the end point
                         if on_pin {
                             self.end_line();
                         } else {
                             self.tool.line_from = Some((page, c));
-                            let id = self.step_mark();
+                            let id = self.doc.step_mark();
                             self.note_down(raw, id);
                         }
                         self.set_message(if on_pin { "Leitung am Anschluss beendet" } else { "Nächsten Punkt angeben oder Esc" });
@@ -461,7 +463,7 @@ impl Workspace {
                     _ => {
                         self.tool.line_from = Some((ev.page, c));
                         self.tool.line_begin = Some((ev.page, c));
-                        self.tool.line_style = self.wire_style_at(ev.page, c, kind);
+                        self.tool.line_style = self.doc.wire_style_at(ev.page, c, kind);
                         self.tool.line_trail.clear();
                         self.tool.line_downs.clear();
                         self.note_down(raw, 0);

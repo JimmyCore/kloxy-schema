@@ -35,20 +35,20 @@ fn open_a3(tag: &str) -> (Workspace, kxtest::Projekt) {
 fn form_from_page_fremd(w: &Workspace, tag: &str) -> String {
     let f = std::env::temp_dir().join(format!("kxcore-form-{tag}-{}.ewd", std::process::id()));
     let _ = std::fs::remove_file(&f);
-    w.save_template(12, &f).expect("Vorlage sichern");
+    w.doc.save_template(12, &f).expect("Vorlage sichern");
     f.display().to_string()
 }
 
 fn all_bytes(w: &mut Workspace) -> Vec<Vec<u8>> {
-    let nums: Vec<i64> = w.session.as_ref().unwrap().page_list().iter().map(|p| p.0).collect();
-    nums.into_iter().map(|n| w.page_bytes(n).0).collect()
+    let nums: Vec<i64> = w.doc.session.as_ref().unwrap().page_list().iter().map(|p| p.0).collect();
+    nums.into_iter().map(|n| w.doc.page_bytes(n).0).collect()
 }
 
 /// A form for new pages: page 12 saved as a template (so independent of the machine's libraries).
 fn form_from_page(w: &Workspace, tag: &str) -> String {
     let f = std::env::temp_dir().join(format!("kxcore-form-{tag}-{}.ewd", std::process::id()));
     let _ = std::fs::remove_file(&f);
-    w.save_template(102, &f).expect("Vorlage sichern");
+    w.doc.save_template(102, &f).expect("Vorlage sichern");
     f.display().to_string()
 }
 
@@ -75,7 +75,7 @@ fn new_plant_creates_the_sheets_with_plant_and_place_as_one_undo_step() {
     assert_eq!(g.pages[1].title, "Steuerung");
     assert!(w.info().dirty && w.info().can_undo);
     // the name is in the sidecar
-    assert_eq!(w.kp.as_ref().unwrap().anlagen.get("H12").map(String::as_str), Some("Heizgruppe Nord"));
+    assert_eq!(w.doc.kp.as_ref().unwrap().anlagen.get("H12").map(String::as_str), Some("Heizgruppe Nord"));
 
     // exactly one step back
     assert!(w.undo());
@@ -117,11 +117,11 @@ fn change_plant_and_place_follows_the_devices_and_is_one_step() {
     let r = w.plant_change(12, 13, Some("=H77".into()), Some("+SGK09".into())).expect("ändern");
     assert_eq!(r.pages, vec![12, 13]);
     for n in [12, 13] {
-        let ps = w.session.as_ref().unwrap().page_settings(n).unwrap();
+        let ps = w.doc.session.as_ref().unwrap().page_settings(n).unwrap();
         assert_eq!((ps.anl.as_str(), ps.ort.as_str()), ("H77", "SGK09"));
     }
     // the tags of the devices on the pages follow
-    let p = w.session.as_ref().unwrap().project().unwrap();
+    let p = w.doc.session.as_ref().unwrap().project().unwrap();
     let on_12: Vec<i64> = p.symbols().filter(|s| s.get_str("lage").map(|l| l.trim().starts_with("12.")).unwrap_or(false)).filter_map(|s| s.get_str("ken")?.trim().parse().ok()).collect();
     assert!(!on_12.is_empty());
     assert!(on_12.iter().filter_map(|k| p.ken(*k)).all(|k| k.get_str("anl").as_deref() == Some("H77") && k.get_str("ort").as_deref() == Some("SGK09")));
@@ -154,7 +154,7 @@ fn levels_are_saved_in_the_plant_model_and_survive_reopening() {
     let path = proj.path().to_path_buf();
     let mut w = Workspace::open(&path);
     // the sample project has a plant =LC31.D2 at place +3E2
-    let lv = w.levels();
+    let lv = w.doc.levels();
     assert_eq!(lv.plants.iter().map(|p| p.anl.as_str()).collect::<Vec<_>>(), vec!["LC31.D2"]);
     assert_eq!(lv.places.iter().map(|o| o.ort.as_str()).collect::<Vec<_>>(), vec!["3E2"]);
     assert_eq!(lv.example, "=LC31.D2+3E2-K1");
@@ -162,8 +162,8 @@ fn levels_are_saved_in_the_plant_model_and_survive_reopening() {
     let plant = |name: &str, f: &str| PlantLevel { anl: "LC31.D2".into(), name: name.into(), function: f.into() };
     let m = w.levels_set(&[plant("Lüftung", "0100")], &[PlaceLevel { ort: "3E2".into(), parent: "B1.E2".into() }]).unwrap();
     assert!(m.contains("gespeichert"), "{m}");
-    assert_eq!(w.levels().example, "==0100=LC31.D2++B1.E2+3E2-K1");
-    assert_eq!(w.levels().plants[0].name, "Lüftung");
+    assert_eq!(w.doc.levels().example, "==0100=LC31.D2++B1.E2+3E2-K1");
+    assert_eq!(w.doc.levels().plants[0].name, "Lüftung");
     // the same values again: unchanged
     assert!(w.levels_set(&[plant("Lüftung", "0100")], &[]).unwrap().contains("unverändert"));
     // levels are no undo step of the schematic
@@ -176,25 +176,25 @@ fn levels_are_saved_in_the_plant_model_and_survive_reopening() {
     // command with an argument
     let o = exec_arg(&mut w, "proj.levels", Some("fn:LC31.D2=0200;ort:3E2=B2"));
     assert!(o.ok, "{}", o.message);
-    assert_eq!(w.levels().example, "==0200=LC31.D2++B2+3E2-K1");
+    assert_eq!(w.doc.levels().example, "==0200=LC31.D2++B2+3E2-K1");
     assert!(!exec_arg(&mut w, "proj.levels", Some("fn:H99=1")).ok, "unbekannte Anlage");
     assert!(exec_arg(&mut w, "proj.levels", None).message.contains("Beispiel"));
     // empty values remove
     let o = exec_arg(&mut w, "proj.levels", Some("fn:LC31.D2=;ort:3E2="));
     assert!(o.ok);
-    assert_eq!(w.levels().example, "=LC31.D2+3E2-K1");
+    assert_eq!(w.doc.levels().example, "=LC31.D2+3E2-K1");
     exec_arg(&mut w, "proj.levels", Some("fn:LC31.D2=0200;ort:3E2=B2"));
 
     // still there after reloading (sidecar on disk)
     let w2 = Workspace::open(&path);
-    assert_eq!(w2.levels().example, "==0200=LC31.D2++B2+3E2-K1");
+    assert_eq!(w2.doc.levels().example, "==0200=LC31.D2++B2+3E2-K1");
 }
 
 #[test]
 fn page_properties_change_title_index_plant_and_place_in_one_step() {
     let (mut w, _p) = open_a3("page-props");
     let before = all_bytes(&mut w);
-    let p = w.page_props(12).unwrap();
+    let p = w.doc.page_props(12).unwrap();
     assert_eq!(p.num, 12);
     assert!(p.is_project && !p.title.is_empty());
     assert_eq!(p.kind, "auto");
@@ -202,7 +202,7 @@ fn page_properties_change_title_index_plant_and_place_in_one_step() {
 
     let r = w.page_props_set(12, &PagePatch { title: Some("Neuer Titel".into()), idx: Some("b".into()), anl: Some("H5".into()), ort: Some("E1".into()) }).unwrap();
     assert!(r.message.contains("geändert"));
-    let q = w.page_props(12).unwrap();
+    let q = w.doc.page_props(12).unwrap();
     assert_eq!((q.title.as_str(), q.idx.as_str(), q.anl.as_str(), q.ort.as_str()), ("Neuer Titel", "b", "H5", "E1"));
     assert_eq!(r.info.pages.iter().find(|p| p.num == 12).unwrap().title, "Neuer Titel");
     assert!(w.undo());
@@ -212,7 +212,7 @@ fn page_properties_change_title_index_plant_and_place_in_one_step() {
     // clear: remove plant and place
     w.page_props_set(12, &PagePatch { anl: Some("H5".into()), ..Default::default() }).unwrap();
     w.page_props_set(12, &PagePatch { anl: Some("".into()), ..Default::default() }).unwrap();
-    assert_eq!(w.page_props(12).unwrap().anl, "");
+    assert_eq!(w.doc.page_props(12).unwrap().anl, "");
     assert!(w.undo() && w.undo());
 
     // unchanged: no step; invalid: error without a trace
@@ -226,7 +226,7 @@ fn page_properties_change_title_index_plant_and_place_in_one_step() {
 
     // as a command
     let o = exec_arg(&mut w, "sheet.props", Some("blatt=12;titel=Per Befehl"));
-    assert!(o.ok && w.page_props(12).unwrap().title == "Per Befehl", "{}", o.message);
+    assert!(o.ok && w.doc.page_props(12).unwrap().title == "Per Befehl", "{}", o.message);
     let o = exec_arg(&mut w, "sheet.props", Some("blatt=12"));
     assert!(o.ok && o.message.contains("Per Befehl"));
 }
@@ -239,13 +239,13 @@ fn sheet_kind_is_chosen_saved_and_follows_the_page() {
     assert_eq!(w.info().pages.iter().find(|p| p.num == 102).unwrap().kind, "elektro");
     let r = w.sheet_kind_set(102, "prinzip").unwrap();
     assert_eq!(r.info.pages.iter().find(|p| p.num == 102).unwrap().kind, "prinzip");
-    assert_eq!(w.page_props(102).unwrap().kind, "prinzip");
+    assert_eq!(w.doc.page_props(102).unwrap().kind, "prinzip");
     // the same again: nothing to do
     assert!(w.sheet_kind_set(102, "prinzip").unwrap().message.contains("schon"));
     // moving the page: the choice moves along
     w.page_move(102, 60).unwrap();
-    assert_eq!(w.page_props(60).unwrap().kind, "prinzip");
-    assert!(!w.kp.as_ref().unwrap().sheet_kinds.contains_key(&12));
+    assert_eq!(w.doc.page_props(60).unwrap().kind, "prinzip");
+    assert!(!w.doc.kp.as_ref().unwrap().sheet_kinds.contains_key(&12));
     // saved and applied on opening
     w.save().unwrap();
     let w2 = Workspace::open(&path);
@@ -262,7 +262,7 @@ fn sheet_kind_is_chosen_saved_and_follows_the_page() {
     assert!(o.ok, "{}", o.message);
     // removing deletes the choice
     w.page_remove(60).unwrap();
-    assert!(!w.kp.as_ref().unwrap().sheet_kinds.contains_key(&60));
+    assert!(!w.doc.kp.as_ref().unwrap().sheet_kinds.contains_key(&60));
 }
 
 #[test]
@@ -272,12 +272,12 @@ fn page_as_template_writes_a_document_and_refuses_bad_targets() {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     // without an extension .ewd is added
-    let p = w.save_template(102, &dir.join("Vorlage_12")).unwrap();
+    let p = w.doc.save_template(102, &dir.join("Vorlage_12")).unwrap();
     assert!(p.extension().unwrap() == "ewd" && p.is_file());
     let doc = kxewf::doc::Doc::load(&p).expect("die Vorlage lässt sich wieder lesen");
-    assert_eq!(doc.objects.len(), w.session.as_ref().unwrap().doc(102).unwrap().objects.len());
-    assert!(w.save_template(102, &dir.join("gibt-es-nicht").join("x.ewd")).is_err());
-    assert!(w.save_template(999, &dir.join("y.ewd")).is_err());
+    assert_eq!(doc.objects.len(), w.doc.session.as_ref().unwrap().doc(102).unwrap().objects.len());
+    assert!(w.doc.save_template(102, &dir.join("gibt-es-nicht").join("x.ewd")).is_err());
+    assert!(w.doc.save_template(999, &dir.join("y.ewd")).is_err());
 
     // as a command: an existing target is not overwritten
     let mut w = w;

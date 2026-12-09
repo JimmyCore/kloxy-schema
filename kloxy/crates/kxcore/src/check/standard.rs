@@ -7,7 +7,7 @@
 use crate::check::checks::{find_symbol, Finding};
 use crate::commands::CommandOut;
 use crate::out::{all_pages, out};
-use crate::workspace::Workspace;
+use crate::workspace::{Document, Workspace};
 use kxewf::library::SymbolFile;
 use kxsdk::standard::drawing::{self, ProjectStamp, Standard, StdFinding, StdFix, StdRule, TEXT_KINDS};
 use serde::Serialize;
@@ -83,40 +83,11 @@ impl Workspace {
         Standard::load(&crate::docs::projdata::company_dir())
     }
 
-    /// Die neuen Symbole der Zuordnung, einmal geladen (für `check_with` und `apply_fixes_with`).
-    fn std_symbols(&self, std: &Standard) -> HashMap<String, SymbolFile> {
-        let libs = self.book.libraries();
-        std.symbol_map.iter().filter_map(|m| find_symbol(libs, &m.to).map(|s| (m.to.trim().to_string(), s))).collect()
-    }
-
-    fn std_stamp_path(&self) -> Option<std::path::PathBuf> {
-        self.session.as_ref().and_then(kxsdk::project::sidecar::schema_path).map(|p| drawing::project_stamp_path(&p))
-    }
-
-    /// Stand des Standards (und womit dieses Projekt zuletzt geprüft wurde).
-    pub fn std_info(&self) -> StdInfo {
-        let dir = crate::docs::projdata::company_dir();
-        let checked_with = self.std_stamp_path().map(|p| ProjectStamp::load(&p).checked).unwrap_or(0);
-        match Standard::load(&dir) {
-            Some(s) => StdInfo { exists: true, dir: drawing::standard_dir(&dir).display().to_string(), name: s.name.clone(), version: s.version, checked_with, rules: rule_names(&s) },
-            None => StdInfo { exists: false, dir: drawing::standard_dir(&dir).display().to_string(), checked_with, ..Default::default() },
-        }
-    }
-
-    fn std_findings(&mut self, std: &Standard) -> Result<Vec<StdFinding>, String> {
-        let syms = self.std_symbols(std);
-        let s = self.session.as_mut().ok_or("Kein Schema geöffnet.")?;
-        for (n, _) in s.page_list() {
-            s.ensure_loaded(n).map_err(|e| format!("Blatt {n}: {e}"))?;
-        }
-        Ok(drawing::check_with(std, s, &|id| syms.get(id.trim()).cloned()))
-    }
-
     /// Schema gegen den Firmenstandard prüfen; vermerkt die geprüfte Version im Projekt.
     pub fn std_run(&mut self) -> Result<StdRun, String> {
-        let Some(std) = self.std_load() else { return Ok(StdRun { info: self.std_info(), gen: self.gen, ..Default::default() }) };
-        let found = self.std_findings(&std)?;
-        if let Some(path) = self.std_stamp_path() {
+        let Some(std) = self.std_load() else { return Ok(StdRun { info: self.doc.std_info(), gen: self.doc.gen, ..Default::default() }) };
+        let found = self.doc.std_findings(&std)?;
+        if let Some(path) = self.doc.std_stamp_path() {
             let mut st = ProjectStamp::load(&path);
             if st.checked != std.version {
                 st.checked = std.version;
@@ -133,22 +104,22 @@ impl Workspace {
                 by_rule.push((r.name().to_string(), n));
             }
         }
-        Ok(StdRun { info: self.std_info(), gen: self.gen, findings, fixable, by_rule })
+        Ok(StdRun { info: self.doc.std_info(), gen: self.doc.gen, findings, fixable, by_rule })
     }
 
     /// Befunde korrigieren: einen (`idx`) oder alle ausser den Kennbuchstaben. Ein Rückgängig-Schritt.
     pub fn std_fix(&mut self, gen: u64, idx: Option<usize>) -> CommandOut {
-        if self.session.is_none() {
+        if self.doc.session.is_none() {
             return out(self, false, "Kein Schema geöffnet.", vec![]);
         }
         if self.proposal_open() {
             return out(self, false, "Erst den Vorschlag der KI übernehmen oder verwerfen.", vec![]);
         }
-        if gen != self.gen {
+        if gen != self.doc.gen {
             return out(self, false, "Das Schema wurde seither geändert: erst erneut prüfen.", vec![]);
         }
         let Some(std) = self.std_load() else { return out(self, false, "Kein Firmenstandard: Regeln im Fenster „Firmenstandard“ anlegen.", vec![]) };
-        let found = match self.std_findings(&std) {
+        let found = match self.doc.std_findings(&std) {
             Ok(f) => f,
             Err(e) => return out(self, false, e, vec![]),
         };
@@ -162,19 +133,20 @@ impl Workspace {
         if fixes.is_empty() {
             return out(self, true, "Standard: nichts zu korrigieren.", vec![]);
         }
-        let syms = self.std_symbols(&std);
-        self.checkpoint();
-        let r =
-            drawing::apply_fixes_with(self.session.as_mut().expect("Schema offen: weiter oben in dieser Funktion geprüft"), &fixes, &drawing::follow_route, true, &|id| syms.get(id.trim()).cloned());
+        let syms = self.doc.std_symbols(&std);
+        self.doc.checkpoint();
+        let r = drawing::apply_fixes_with(self.doc.session.as_mut().expect("Schema offen: weiter oben in dieser Funktion geprüft"), &fixes, &drawing::follow_route, true, &|id| {
+            syms.get(id.trim()).cloned()
+        });
         match r {
             Ok((0, errors)) => {
-                self.drop_checkpoint();
+                self.doc.drop_checkpoint();
                 let more = if errors.is_empty() { String::new() } else { format!(" Nicht getauscht: {}", errors.join("; ")) };
                 out(self, true, format!("Standard: nichts geändert.{more}"), vec![])
             }
             Ok((n, errors)) => {
                 self.view.clear_selection();
-                self.touch_all();
+                self.doc.touch_all();
                 let what = if idx.is_some() { "Befund korrigiert" } else { "Standard angewendet" };
                 let more = if errors.is_empty() { String::new() } else { format!(" Nicht getauscht: {}", errors.join("; ")) };
                 let ch = all_pages(self);
@@ -224,8 +196,29 @@ impl Workspace {
         std.symbol_roles = std.symbol_roles.iter().filter(|(k, v)| kxsdk::symbols::roles::def(k).is_some() && !v.trim().is_empty()).map(|(k, v)| (k.clone(), v.trim().to_uppercase())).collect();
         let expected = std.version;
         std.save_new_version(&crate::docs::projdata::company_dir(), expected, note, &kxewf::session::today()).map_err(|e| e.to_string())?;
-        self.book.set_roles(std.symbol_roles.clone());
+        self.doc.book.set_roles(std.symbol_roles.clone());
         Ok(self.std_get())
+    }
+}
+
+impl Document {
+    /// Stand des Standards (und womit dieses Projekt zuletzt geprüft wurde).
+    pub fn std_info(&self) -> StdInfo {
+        let dir = crate::docs::projdata::company_dir();
+        let checked_with = self.std_stamp_path().map(|p| ProjectStamp::load(&p).checked).unwrap_or(0);
+        match Standard::load(&dir) {
+            Some(s) => StdInfo { exists: true, dir: drawing::standard_dir(&dir).display().to_string(), name: s.name.clone(), version: s.version, checked_with, rules: rule_names(&s) },
+            None => StdInfo { exists: false, dir: drawing::standard_dir(&dir).display().to_string(), checked_with, ..Default::default() },
+        }
+    }
+
+    fn std_findings(&mut self, std: &Standard) -> Result<Vec<StdFinding>, String> {
+        let syms = self.std_symbols(std);
+        let s = self.session.as_mut().ok_or("Kein Schema geöffnet.")?;
+        for (n, _) in s.page_list() {
+            s.ensure_loaded(n).map_err(|e| format!("Blatt {n}: {e}"))?;
+        }
+        Ok(drawing::check_with(std, s, &|id| syms.get(id.trim()).cloned()))
     }
 
     /// Häufigste Textgrössen, Schriften und Strichstärke des geöffneten Schemas in die Regeln übernehmen (nur Vorschlag,
@@ -237,12 +230,22 @@ impl Workspace {
         }
         Ok(drawing::learn(&base, s))
     }
+
+    /// Die neuen Symbole der Zuordnung, einmal geladen (für `check_with` und `apply_fixes_with`).
+    fn std_symbols(&self, std: &Standard) -> HashMap<String, SymbolFile> {
+        let libs = self.book.libraries();
+        std.symbol_map.iter().filter_map(|m| find_symbol(libs, &m.to).map(|s| (m.to.trim().to_string(), s))).collect()
+    }
+
+    fn std_stamp_path(&self) -> Option<std::path::PathBuf> {
+        self.session.as_ref().and_then(kxsdk::project::sidecar::schema_path).map(|p| drawing::project_stamp_path(&p))
+    }
 }
 
 /// `check.standard`: ohne Argument prüfen (Meldung mit der Zahl der Befunde), mit `korrigieren` alle Befunde korrigieren
 /// (ohne Kennbuchstaben).
 pub fn check_standard_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
-    if w.session.is_none() {
+    if w.doc.session.is_none() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
     let fix = arg.map(|a| a.trim().eq_ignore_ascii_case("korrigieren")).unwrap_or(false);

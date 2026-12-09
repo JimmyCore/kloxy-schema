@@ -293,56 +293,11 @@ pub fn terminal_rows(doc: &Doc) -> Vec<(f64, Vec<f64>)> {
     kxewf::model::sheet(doc).terminal_rows()
 }
 
-/// The terminal line among the rows: the row with the most terminals, the lowest one on a tie.
-fn main_row(rows: &[(f64, Vec<f64>)]) -> Option<&(f64, Vec<f64>)> {
-    rows.iter().max_by(|a, b| a.1.len().cmp(&b.1.len()).then(b.0.total_cmp(&a.0)))
-}
-
-/// Terminal line and bands of a sheet as drawn: the terminal row with the most terminals; below it, per
-/// terminal, the cable (core at the same x) and the field device (pin at the same x). `None`: no terminals.
-pub fn layout_of(doc: &Doc) -> Option<(f64, Option<Bands>)> {
-    let rows = terminal_rows(doc);
-    let (k, xs) = main_row(&rows)?.clone();
-    // insertion points of the devices
-    let m = kxewf::model::sheet(doc);
-    let mut cab: Vec<f64> = Vec::new();
-    let mut dev: Vec<f64> = Vec::new();
-    for x in &xs {
-        let below = |want: &dyn Fn(&kxmodel::Placement) -> bool| {
-            m.devices.iter().filter(|d| want(d) && (d.at[0] - x).abs() < 0.5 && d.at[1] < k - 0.5 && d.at[1] > k - 400.0).map(|d| k - d.at[1]).fold(f64::MAX, f64::min)
-        };
-        let c = below(&|d| d.class == kxmodel::Class::Cable);
-        // field device: a device (except protection) or a switching device as main symbol, or a box as representation
-        let d = below(&|d| {
-            use kxmodel::Class;
-            (d.role == Role::Main && matches!(d.class, Class::Field(_) | Class::Equipment | Class::Coil | Class::Switch)) || (d.role == Role::Linked && d.class == Class::Equipment)
-        });
-        if c < f64::MAX {
-            cab.push(c);
-        }
-        if d < f64::MAX && (c == f64::MAX || d > c) {
-            dev.push(d);
-        }
-    }
-    let most = |v: &mut Vec<f64>| -> Option<f64> {
-        if v.is_empty() {
-            return None;
-        }
-        v.sort_by(f64::total_cmp);
-        let mut best = (v[0], 0);
-        for x in v.iter() {
-            let n = v.iter().filter(|y| (*y - x).abs() < 0.5).count();
-            if n > best.1 {
-                best = (*x, n);
-            }
-        }
-        Some(best.0)
-    };
-    let bands = match (most(&mut cab), most(&mut dev)) {
-        (Some(c), Some(d)) if d > c => Some(Bands { cable: c, device: d }),
-        _ => None,
-    };
-    Some((k, bands))
+/// Terminal line and bands of a sheet as the model knows them (`Sheet::terminal_line`, `Sheet::bands`). `None`: no
+/// terminal line.
+pub fn layout_of(m: &kxmodel::Sheet) -> Option<(f64, Option<Bands>)> {
+    let k = m.terminal_line?.value;
+    Some((k, m.bands.map(|b| Bands { cable: b.value.cable, device: b.value.device })))
 }
 
 /// A field device drawn above the terminal line of its sheet.
@@ -355,12 +310,13 @@ pub struct AboveLine {
     pub line: f64,
 }
 
-/// Field devices above the terminal line: a pin stands in the column of a terminal of the line (a row of at least
-/// two terminals), the device lies above it, and no other terminal stands above the device in its columns (then it
+/// Field devices above the terminal line of the sheet (`Sheet::terminal_line`): a pin stands in the column of a
+/// terminal of the line, the device lies above it, and no other terminal stands above the device in its columns (then it
 /// hangs below that one). In the field diagram, field devices belong below the terminals. Only a warning.
 pub fn above_terminal_line(m: &kxmodel::Sheet) -> Vec<AboveLine> {
+    let Some(k) = m.terminal_line.map(|k| k.value) else { return vec![] };
+    let xs = m.terminal_line_xs();
     let rows = m.terminal_rows();
-    let Some((k, xs)) = main_row(&rows).filter(|r| r.1.len() >= 2) else { return vec![] };
     let in_column = |x: f64, cols: &[f64]| cols.iter().any(|c| (c - x).abs() < 0.5);
     m.devices
         .iter()
@@ -368,10 +324,10 @@ pub fn above_terminal_line(m: &kxmodel::Sheet) -> Vec<AboveLine> {
         .filter(|d| {
             let low = d.pins.iter().map(|p| p.at[1]).fold(d.at[1], f64::min);
             let xs_of_pins: Vec<f64> = d.pins.iter().map(|p| p.at[0]).collect();
-            let hangs_below_other = rows.iter().any(|r| r.0 > low + 0.5 && r.0 != *k && r.1.iter().any(|x| in_column(*x, &xs_of_pins)));
-            low > k + 0.5 && xs_of_pins.iter().any(|x| in_column(*x, xs)) && !hangs_below_other
+            let hangs_below_other = rows.iter().any(|r| r.0 > low + 0.5 && (r.0 - k).abs() >= 0.5 && r.1.iter().any(|x| in_column(*x, &xs_of_pins)));
+            low > k + 0.5 && xs_of_pins.iter().any(|x| in_column(*x, &xs)) && !hangs_below_other
         })
-        .map(|d| AboveLine { symbol: d.symbol, at: d.at, tag: d.tag(), line: *k })
+        .map(|d| AboveLine { symbol: d.symbol, at: d.at, tag: d.tag(), line: k })
         .collect()
 }
 
@@ -385,7 +341,7 @@ pub fn page_layout(s: &mut Session, page: i64) -> Option<(f64, Option<Bands>)> {
         if s.ensure_loaded(n).is_err() {
             continue;
         }
-        let Some((k, b)) = s.doc(n).and_then(layout_of) else { continue };
+        let Some((k, b)) = s.model(n).as_deref().and_then(layout_of) else { continue };
         let k = *line.get_or_insert(k);
         if b.is_some() {
             return Some((k, b));
@@ -564,6 +520,10 @@ mod tests {
         let term = |n: u32, x: f64, y: f64| device(n, Class::Terminal, [x, y], &[[x, y]]);
         let motor = |n: u32, x: f64, y: f64| device(n, Class::Field(FieldKind::Motor), [x + 20.0, y], &[[x, y], [x + 20.0, y], [x + 40.0, y]]);
         let mut m = kxmodel::Sheet { devices: vec![term(10, 100.0, 400.0), term(20, 120.0, 400.0), term(30, 140.0, 400.0), motor(40, 100.0, 340.0)], ..Default::default() };
+        m.devices.push(motor(50, 100.0, 480.0));
+        assert!(above_terminal_line(&m).is_empty(), "without a terminal line nothing is reported");
+        m.devices.pop();
+        m.terminal_line = Some(kxmodel::Known::estimated(400.0));
         assert!(above_terminal_line(&m).is_empty(), "below the line is right");
         m.devices.push(motor(50, 100.0, 480.0));
         let f = above_terminal_line(&m);

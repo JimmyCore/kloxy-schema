@@ -14,9 +14,9 @@ pub(super) fn form_arg(w: &Workspace, args: &[(String, String)]) -> Result<Strin
 pub(super) fn put_symbols(w: &mut Workspace, num: i64, jobs: Vec<(String, [f64; 2], PlcBind)>) -> usize {
     let mut placed = 0;
     for (sym, at, b) in jobs {
-        let Some(info) = w.book.find(&sym) else { continue };
-        let Some(file) = w.book.symbol(&info.path) else { continue };
-        let range = w.session.as_mut().and_then(|s| s.place_symbol(num, &file, at, None));
+        let Some(info) = w.doc.book.find(&sym) else { continue };
+        let Some(file) = w.doc.book.symbol(&info.path) else { continue };
+        let range = w.doc.session.as_mut().and_then(|s| s.place_symbol(num, &file, at, None));
         if let Some(r) = range {
             apply_bind(w, num, &r, &b);
             placed += 1;
@@ -35,14 +35,14 @@ pub fn sheet(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     if !whole && (crate::plant::plcnatdraw::is_native(w) || get(&args, &["typ"]).is_some()) {
         return crate::plant::plcnatdraw::card_sheet(w, arg);
     }
-    if !w.is_open() {
+    if !w.doc.is_open() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
     if let Err(e) = ensure_symbols(w) {
         return out(w, false, e, vec![]);
     }
     let cat = plc_catalog();
-    let proj = w.kp.as_ref().map(|k| k.plc.clone()).unwrap_or_default();
+    let proj = w.doc.kp.as_ref().map(|k| k.plc.clone()).unwrap_or_default();
     let id = match station_id(&proj, &args) {
         Ok(i) => i,
         Err(e) => return out(w, false, e, vec![]),
@@ -62,7 +62,7 @@ pub fn sheet(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
             _ => {}
         }
     }
-    let num = get(&args, &["blatt", "nummer"]).and_then(|v| v.trim().parse::<i64>().ok()).unwrap_or_else(|| w.next_page_num());
+    let num = get(&args, &["blatt", "nummer"]).and_then(|v| v.trim().parse::<i64>().ok()).unwrap_or_else(|| w.doc.next_page_num());
     let title = get(&args, &["titel"]).map(str::to_string).unwrap_or_else(|| match &m {
         Some(m) => format!("SPS-Karte {} {}", st.module_tag(slot), m.typ),
         None => format!("SPS-Station {} {}", st.tag, st.head),
@@ -74,8 +74,8 @@ pub fn sheet(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     if let Err(e) = w.page_new(num, &title, &form) {
         return out(w, false, e, vec![]);
     }
-    w.mark_side();
-    let Some(h) = w.session.as_ref().and_then(|s| s.doc(num)).map(|d| d.header()) else { return out(w, false, "Blatt nicht geladen.", vec![]) };
+    w.doc.mark_side();
+    let Some(h) = w.doc.session.as_ref().and_then(|s| s.doc(num)).map(|d| d.header()) else { return out(w, false, "Blatt nicht geladen.", vec![]) };
     let [fx, fy, fw, fh] = h.frame;
     let (left, top) = (fx + 40.0, fy + fh - 60.0);
     let dir = crate::base::settings::company_dir();
@@ -123,7 +123,7 @@ pub fn sheet(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let jobs: Vec<_> = jobs.into_iter().filter(|(_, _, b)| already(w, &st, b, None).is_none()).collect();
     let skipped = before - jobs.len();
     let placed = put_symbols(w, num, jobs);
-    w.touch(num);
+    w.doc.touch(num);
     w.view.set_page(num);
     let note = match skipped {
         0 => String::new(),

@@ -24,10 +24,10 @@ fn place_double_click_stacks_two_devices() {
 #[test]
 fn non_device_symbol_cuts_wires_the_plan_does_not_show() {
     let (mut w, _p) = open("b20");
-    let idx = w.book.index();
+    let idx = w.doc.book.index();
     let mut found = Vec::new();
     for s in idx.iter() {
-        let Some(sym) = w.book.symbol(&s.path) else { continue };
+        let Some(sym) = w.doc.book.symbol(&s.path) else { continue };
         if !sym.is_device() && sym.pins().len() >= 2 {
             found.push((s.id.clone(), s.name.clone(), sym.pins().len()));
         }
@@ -66,8 +66,8 @@ fn non_device_symbol_cuts_wires_the_plan_does_not_show() {
         }
         let n = count(&w);
         if n > n0 {
-            w.session.as_mut().unwrap().doc_mut(PAGE).unwrap().objects.truncate(n0);
-            w.touch(PAGE);
+            w.doc.session.as_mut().unwrap().doc_mut(PAGE).unwrap().objects.truncate(n0);
+            w.doc.touch(PAGE);
         }
     }
     assert!(bad.is_empty(), "Vorschau != Klick bei {bad:?}");
@@ -181,7 +181,7 @@ fn terminal_tool_sits_in_the_wire_and_covers_it() {
     }
     // eine Leitung, die erst danach durch die Klemme gezogen wird, liegt in der Zeichenliste trotzdem darunter
     let later = put_line(&mut w, [x - 100.0, pins[0][1]], [x + 100.0, pins[0][1]]);
-    let items = w.page_items(PAGE);
+    let items = w.doc.page_items(PAGE);
     let pos = |o: usize| items.iter().position(|it| it.obj == Some(id(&w, o))).unwrap();
     let term = *sel.iter().find(|i| items.iter().any(|it| it.obj == Some(id(&w, **i)))).unwrap();
     assert!(pos(wire) < pos(term) && pos(later) < pos(term), "Leitungen unter der Klemme");

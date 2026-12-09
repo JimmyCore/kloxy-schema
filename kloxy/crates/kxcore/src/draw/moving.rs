@@ -4,42 +4,10 @@
 
 use crate::draw::tools::{Drag, InputEv, InputOut, Tool};
 use crate::out::{no, out};
-use crate::workspace::Workspace;
+use crate::workspace::{Document, Workspace};
 use kxewf::draw::P;
 
 impl Workspace {
-    /// Bezugspunkt einer Auswahl beim Ziehen mit der Maus: der erste Anschluss (so wie die Geräte im Raster sitzen), sonst die
-    /// linke untere Ecke der Umrisse; `None`, wenn die Objekte keine Geometrie haben. Dieser Punkt landet beim Ziehen auf dem Raster.
-    pub(crate) fn drag_anchor(&self, page: i64, ids: &[kxmodel::ElementId]) -> Option<P> {
-        let s = self.session.as_ref()?;
-        let m = self.session.as_ref()?.model(page)?;
-        let mut ids = ids.to_vec();
-        m.sort_by_order(&mut ids);
-        let mut lo: Option<P> = None;
-        let mut grow = |x: f64, y: f64| {
-            if x.is_finite() && y.is_finite() {
-                lo = Some(lo.map_or([x, y], |l| [l[0].min(x), l[1].min(y)]));
-            }
-        };
-        // der erste Anschluss der Auswahl landet auf dem Raster
-        for &i in &ids {
-            if let Some(p) = m.pin_at(i).map(|p| p.at).filter(|p| p[0].is_finite() && p[1].is_finite()) {
-                return Some(p);
-            }
-        }
-        // sonst die linke untere Ecke: Linien mit ihren Enden, alles andere mit seinem Umriss
-        for &i in &ids {
-            if let Some((a, b)) = m.line_ends(i) {
-                grow(a[0], a[1]);
-                grow(b[0], b[1]);
-            } else if let Some(b) = s.obj_bbox(page, i) {
-                grow(b[0], b[1]);
-                grow(b[2], b[3]);
-            }
-        }
-        lo
-    }
-
     /// Befehl `mod.move`: ohne Auswahl abgelehnt, sonst Werkzeug einschalten.
     pub fn start_move(&mut self) -> Result<String, String> {
         if self.view.selection().is_empty() {
@@ -101,6 +69,40 @@ impl Workspace {
     }
 }
 
+impl Document {
+    /// Bezugspunkt einer Auswahl beim Ziehen mit der Maus: der erste Anschluss (so wie die Geräte im Raster sitzen), sonst die
+    /// linke untere Ecke der Umrisse; `None`, wenn die Objekte keine Geometrie haben. Dieser Punkt landet beim Ziehen auf dem Raster.
+    pub(crate) fn drag_anchor(&self, page: i64, ids: &[kxmodel::ElementId]) -> Option<P> {
+        let s = self.session.as_ref()?;
+        let m = self.session.as_ref()?.model(page)?;
+        let mut ids = ids.to_vec();
+        m.sort_by_order(&mut ids);
+        let mut lo: Option<P> = None;
+        let mut grow = |x: f64, y: f64| {
+            if x.is_finite() && y.is_finite() {
+                lo = Some(lo.map_or([x, y], |l| [l[0].min(x), l[1].min(y)]));
+            }
+        };
+        // der erste Anschluss der Auswahl landet auf dem Raster
+        for &i in &ids {
+            if let Some(p) = m.pin_at(i).map(|p| p.at).filter(|p| p[0].is_finite() && p[1].is_finite()) {
+                return Some(p);
+            }
+        }
+        // sonst die linke untere Ecke: Linien mit ihren Enden, alles andere mit seinem Umriss
+        for &i in &ids {
+            if let Some((a, b)) = m.line_ends(i) {
+                grow(a[0], a[1]);
+                grow(b[0], b[1]);
+            } else if let Some(b) = s.obj_bbox(page, i) {
+                grow(b[0], b[1]);
+                grow(b[2], b[3]);
+            }
+        }
+        lo
+    }
+}
+
 /// Befehl `edit.nudge` (Pfeiltasten): Auswahl um `dx` und `dy` Rasterschritte verschieben, Leitungen folgen. Argument
 /// `dx=-1;dy=0` (Umschalt+Pfeil: 5 Schritte). Ein Rückgängig-Schritt; mehrere Schritte nacheinander an derselben Auswahl
 /// (Taste gehalten, höchstens 0,8 s Abstand) bleiben ein Schritt, solange das Blatt keine Sperren hat.
@@ -129,15 +131,15 @@ pub fn nudge(w: &mut Workspace, arg: Option<&str>) -> crate::commands::CommandOu
     let (grid, _) = w.grid_of(page);
     let d = [sx * grid, sy * grid];
     let sel = w.sel_ids();
-    let locks = w.has_locks(page);
-    let merge = !locks && w.view.nudged().map(|(g, p, s, t)| *g == w.gen && *p == page && *s == sel && t.elapsed() <= crate::workspace::NUDGE_WINDOW).unwrap_or(false);
+    let locks = w.doc.has_locks(page);
+    let merge = !locks && w.view.nudged().map(|(g, p, s, t)| *g == w.doc.gen && *p == page && *s == sel && t.elapsed() <= crate::workspace::NUDGE_WINDOW).unwrap_or(false);
     if !merge {
-        w.checkpoint();
+        w.doc.checkpoint();
     }
-    w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").move_with_wires(page, &sel, d, &crate::draw::tools::follow_route, true);
+    w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").move_with_wires(page, &sel, d, &crate::draw::tools::follow_route, true);
     w.select_ids(page, sel.iter().copied());
-    w.touch(page);
-    w.view.set_nudged((w.gen, page, w.sel_ids(), std::time::Instant::now()));
+    w.doc.touch(page);
+    w.view.set_nudged((w.doc.gen, page, w.sel_ids(), std::time::Instant::now()));
     let n = (sx.abs() + sy.abs()).round() as i64;
     out(w, true, format!("Um {n} Rasterschritt(e) verschoben."), vec![page])
 }

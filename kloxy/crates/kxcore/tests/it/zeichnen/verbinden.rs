@@ -57,9 +57,9 @@ fn connect_all_through_wire_joint() {
     let through = mine.iter().any(|l| (l[0] - top[0]).abs() < 0.01 && (l[2] - top[0]).abs() < 0.01 && l[1].min(l[3]) < jy && l[1].max(l[3]) > jy);
     eprintln!("Vorschlag läuft durch die Fuge: {through}");
     if through {
-        let dots0 = w.session.as_ref().unwrap().doc(PAGE).unwrap().objects.iter().filter(|o| o.raw_kind() == "Point").count();
+        let dots0 = w.doc.session.as_ref().unwrap().doc(PAGE).unwrap().objects.iter().filter(|o| o.raw_kind() == "Point").count();
         assert!(exec(&mut w, "auto.accept").ok);
-        let doc = w.session.as_ref().unwrap().doc(PAGE).unwrap();
+        let doc = w.doc.session.as_ref().unwrap().doc(PAGE).unwrap();
         let dot_at_joint = doc.objects.iter().any(|o| o.raw_kind() == "Point" && o.raw_nums("pt").is_some_and(|v| (v[0] - top[0]).abs() < 0.01 && (v[1] - jy).abs() < 0.01));
         let dots1 = doc.objects.iter().filter(|o| o.raw_kind() == "Point").count();
         eprintln!("Punkte vorher {dots0} nachher {dots1}; Verbindungspunkt an der Fuge: {dot_at_joint}");
@@ -110,8 +110,8 @@ fn connect_all_stacked_plain() {
     eprintln!("A {pa:?} B {:?} Vorschläge {mine:?}", pins_in(&w, &b));
     assert!(!mine.is_empty(), "Geräte übereinander bekommen eine Verbindung vorgeschlagen");
     // Rahmen der Geräte (mit Texten)
-    let items = w.page_items(PAGE);
-    let m = w.session.as_ref().unwrap().model(PAGE).unwrap();
+    let items = w.doc.page_items(PAGE);
+    let m = w.doc.session.as_ref().unwrap().model(PAGE).unwrap();
     let fr = kxsdk::geom::device_frames(&m, &items);
     eprintln!("Rahmen am Probe-Ort: {:?}", fr.iter().filter(|f| f[0] > 5800.0 && f[1] > 5800.0).collect::<Vec<_>>());
 }
@@ -141,6 +141,6 @@ fn connect_all_proposes_a_branch_to_the_rail() {
     let before = lines(&w).len();
     assert!(exec(&mut w, "auto.accept").ok);
     assert!(lines(&w).len() > before, "Leitung gezogen");
-    let doc = w.session.as_ref().unwrap().doc(PAGE).unwrap();
+    let doc = w.doc.session.as_ref().unwrap().doc(PAGE).unwrap();
     assert!(doc.objects.iter().any(|o| o.raw_kind() == "Point" && o.raw_nums("pt").is_some_and(|v| (v[0] - top[0]).abs() < 0.01 && (v[1] - rail_y).abs() < 0.01)), "Verbindungspunkt auf der Schiene");
 }

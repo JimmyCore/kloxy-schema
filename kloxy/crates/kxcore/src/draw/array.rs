@@ -27,7 +27,7 @@ impl Workspace {
     pub fn start_array(&mut self) -> Result<String, String> {
         let page = self.view.sel_page();
         let sel = self.sel_ids();
-        let clip = if sel.is_empty() { None } else { self.session.as_ref().and_then(|s| s.copy(page, &sel)) };
+        let clip = if sel.is_empty() { None } else { self.doc.session.as_ref().and_then(|s| s.copy(page, &sel)) };
         let Some(clip) = clip else { return Err("Reihe: zuerst Geräte oder Leitungen auswählen.".into()) };
         self.tool.cancel();
         self.tool.tool = Tool::Array;
@@ -47,26 +47,26 @@ impl Workspace {
     /// `n` Kopien der Auswahl im Schritt `step` einfügen (ein Rückgängig-Schritt).
     fn place_array(&mut self, page: i64, step: P, n: usize, out: &mut InputOut) {
         let sel = self.sel_ids();
-        let clip = if sel.is_empty() || n == 0 { None } else { self.session.as_ref().and_then(|s| s.copy(page, &sel)) };
+        let clip = if sel.is_empty() || n == 0 { None } else { self.doc.session.as_ref().and_then(|s| s.copy(page, &sel)) };
         let Some(clip) = clip else { return };
-        self.checkpoint();
+        self.doc.checkpoint();
         let mut new = Vec::new();
         let (mut tags, mut terms) = (0, 0);
         for k in 1..=n {
-            let s = self.session.as_mut().expect("Schema offen: die Zwischenablage kam oben aus derselben Sitzung");
+            let s = self.doc.session.as_mut().expect("Schema offen: die Zwischenablage kam oben aus derselben Sitzung");
             let Some(r) = s.paste(page, &clip, step[0] * k as f64, step[1] * k as f64) else { break };
             tags += s.retag_pasted(page, &r);
             terms += s.number_pasted_terminals(page, &r);
             new.extend(r);
         }
         if new.is_empty() {
-            self.drop_checkpoint();
+            self.doc.drop_checkpoint();
             self.set_message("Reihe: Einfügen nicht möglich.");
             return;
         }
         self.select_ids(page, new);
-        self.touch(page);
-        out.committed = Some(self.gen);
+        self.doc.touch(page);
+        out.committed = Some(self.doc.gen);
         let mut m = format!("Reihe: {n} Kopie(n) eingefügt");
         if tags > 0 {
             m += &format!(", {tags} Gerät(e) mit neuem Kennzeichen");

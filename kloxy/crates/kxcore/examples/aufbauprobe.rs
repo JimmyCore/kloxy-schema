@@ -5,7 +5,7 @@
 use serde_json::json;
 
 fn rows(w: &kxcore::Workspace, page: i64) -> Vec<(f64, f64, String, String)> {
-    let doc = w.session.as_ref().unwrap().doc(page).unwrap();
+    let doc = w.doc.session.as_ref().unwrap().doc(page).unwrap();
     let mut rows = Vec::new();
     for (g0, g1) in doc.groups() {
         let Some(o) = (g0..=g1).map(|i| &doc.objects[i]).find(|o| o.raw_kind() == "Symb") else { continue };

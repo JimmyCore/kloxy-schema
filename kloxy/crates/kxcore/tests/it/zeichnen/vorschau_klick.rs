@@ -11,7 +11,7 @@ fn tief_place_preview_equals_click() {
     let mut fails: Vec<String> = Vec::new();
     let mut checked = 0;
     for name in ["schliesser", "schütz", "motor", "leistungsschalter"] {
-        let hits = w.book.search(name, false, 3);
+        let hits = w.doc.book.search(name, false, 3);
         let Some(h) = hits.first() else {
             eprintln!("kein Symbol {name}");
             continue;
@@ -111,7 +111,7 @@ fn tief_line_preview_equals_click() {
                 continue;
             }
             checked += 1;
-            let doc = w.session.as_ref().unwrap().doc(PAGE).unwrap();
+            let doc = w.doc.session.as_ref().unwrap().doc(PAGE).unwrap();
             let mut new_l: Vec<[i64; 4]> = doc.objects[n0..].iter().filter(|o| o.raw_kind() == "Line").filter_map(|o| o.raw_nums("line").map(|v| rnd(&[v[0], v[1], v[2], v[3]]))).collect();
             let mut new_d: Vec<[i64; 4]> = doc.objects[n0..].iter().filter(|o| o.raw_kind() == "Point").filter_map(|o| o.raw_nums("pt").map(|v| rnd(&[v[0], v[1], v[0], v[1]]))).collect();
             let mut want_l: Vec<[i64; 4]> = preview.iter().map(rnd).collect();

@@ -92,7 +92,7 @@ impl Workspace {
         // the checker without AI: check the project for consistency
         if agent.builtin.as_deref() == Some("check") {
             let s = &mut self.ai.sessions[i];
-            match self.session.as_ref().filter(|x| x.project().is_some()) {
+            match self.doc.session.as_ref().filter(|x| x.project().is_some()) {
                 None => s.push(Who::System, "Kein Projekt (.ewf) geöffnet. Der Prüfer arbeitet auf Projekten.", vec![]),
                 Some(ms) => {
                     let pages = ms.page_list().len();
@@ -117,7 +117,7 @@ impl Workspace {
             self.ai.bump();
             return Err(e);
         }
-        if (agent.perms.draw || agent.perms.tag) && self.session.is_none() {
+        if (agent.perms.draw || agent.perms.tag) && self.doc.session.is_none() {
             self.ai.sessions[i].push(Who::System, "Kein Dokument geöffnet.", vec![]);
             self.ai.bump();
             return Err("Kein Dokument geöffnet.".into());
@@ -133,7 +133,7 @@ impl Workspace {
         // handles of selected devices help the agent to name them
         let sel = self.sel_ids();
         let handles: Vec<u64> =
-            self.session.as_ref().and_then(|s| s.model(page)).map(|m| m.devices.iter().filter(|d| sel.contains(&d.id)).map(|d| kxewf::model::handle(d.id)).collect()).unwrap_or_default();
+            self.doc.session.as_ref().and_then(|s| s.model(page)).map(|m| m.devices.iter().filter(|d| sel.contains(&d.id)).map(|d| kxewf::model::handle(d.id)).collect()).unwrap_or_default();
         let mut ctx = if resumed {
             "[System] kloxy.ai wurde neu gestartet. Ein Vorschlag von vorher ist nicht mehr im Blatt; lies das Blatt neu, bevor du weiterarbeitest.\n".to_string()
         } else {
@@ -196,7 +196,7 @@ impl Workspace {
     }
 
     pub(crate) fn send_round(&mut self, i: usize) {
-        let title = self.session.as_ref().map(|s| s.title()).unwrap_or_default();
+        let title = self.doc.session.as_ref().map(|s| s.title()).unwrap_or_default();
         let Some(agent) = self.effective_agent(i) else { return };
         let access = match self.ai_access(&agent) {
             Ok(a) => a,

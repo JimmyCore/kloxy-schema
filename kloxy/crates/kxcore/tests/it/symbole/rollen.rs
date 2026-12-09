@@ -31,11 +31,11 @@ fn open(tag: &str) -> (Workspace, kxcore::projdata::CompanyDirHere, kxtest::Proj
     let elektro = kxsdk::library::electrical::create_electro_library(&company).unwrap();
     let probe = probe_library(&company);
     let mut w = Workspace::open(p.path());
-    assert!(w.is_open(), "{:?}", w.error);
+    assert!(w.doc.is_open(), "{:?}", w.doc.error);
     w.ai.agents = Store::default();
     w.ai.store_path = None;
     w.ai.tasks_dir = None;
-    w.book = SymbolBook::load(&[elektro, probe]);
+    w.doc.book = SymbolBook::load(&[elektro, probe]);
     (w, firma, p)
 }
 
@@ -50,13 +50,13 @@ fn choose_probe_terminals(w: &mut Workspace) {
 
 /// Frame widths of the terminals placed on the page since object `from`.
 fn terminal_widths(w: &Workspace, page: i64, from: usize) -> Vec<f64> {
-    let doc = w.session.as_ref().unwrap().doc(page).unwrap();
+    let doc = w.doc.session.as_ref().unwrap().doc(page).unwrap();
     doc.objects[from..].iter().filter(|o| o.raw_kind() == "Symb" && o.raw_get("kind").is_some_and(|k| k.trim().ends_with("Kle_X"))).filter_map(|o| o.raw_nums("rect").map(|r| r[2])).collect()
 }
 
 /// Library symbol, tag, terminal name and place of every terminal of the project.
 fn terminals(w: &mut Workspace) -> Vec<(String, String, String, [f64; 2])> {
-    let s = w.session.as_mut().unwrap();
+    let s = w.doc.session.as_mut().unwrap();
     let pages: Vec<i64> = s.page_list().iter().map(|p| p.0).collect();
     let mut out = Vec::new();
     for page in pages {
@@ -80,9 +80,9 @@ fn terminal_tool_quick_choice_and_ai_feeder_set_the_terminal_of_the_standard() {
     assert!(r.ok, "{}", r.message);
     assert_eq!(r.ghost.as_deref(), Some("FEX001"), "terminal tool");
     assert!(kxcore::exec(&mut w, "tool.select").ok);
-    let quick = w.book.quick(false);
+    let quick = w.doc.book.quick(false);
     assert_eq!(quick.iter().find(|h| h.label == "Klemme").map(|h| h.id.as_str()), Some("FEX001"), "quick choice");
-    assert_eq!(w.book.role("klemme.pe").unwrap().id, "FEX004");
+    assert_eq!(w.doc.book.role("klemme.pe").unwrap().id, "FEX004");
 
     // the company standard chooses the terminals of Firma Probe
     let mut std = w.std_get().standard;
@@ -96,17 +96,17 @@ fn terminal_tool_quick_choice_and_ai_feeder_set_the_terminal_of_the_standard() {
     let r = kxcore::exec(&mut w, "tool.terminal");
     assert_eq!(r.ghost.as_deref(), Some("PRX001"), "terminal tool after the standard");
     assert!(kxcore::exec(&mut w, "tool.select").ok);
-    let quick = w.book.quick(false);
+    let quick = w.doc.book.quick(false);
     assert_eq!(quick.iter().find(|h| h.label == "Klemme").map(|h| h.id.as_str()), Some("PRX001"), "quick choice after the standard");
     // a newly loaded symbol book reads the choice from the company folder
-    let paths: Vec<PathBuf> = w.book.libraries().iter().map(|l| l.root.clone()).collect();
+    let paths: Vec<PathBuf> = w.doc.book.libraries().iter().map(|l| l.root.clone()).collect();
     assert_eq!(SymbolBook::load(&paths).role("klemme.folgende").unwrap().id, "PRX002");
 
     // the AI places a field feeder: terminals of Firma Probe (frame 10 pt)
     let z = w.ai_new_task(1).unwrap();
     w.ai.sessions.iter_mut().find(|s| s.id == z).unwrap().ctx_page = 104;
-    w.session.as_mut().unwrap().ensure_loaded(104).unwrap();
-    let before = w.session.as_ref().unwrap().doc(104).unwrap().objects.len();
+    w.doc.session.as_mut().unwrap().ensure_loaded(104).unwrap();
+    let before = w.doc.session.as_ref().unwrap().doc(104).unwrap().objects.len();
     let (v, line) = w.ai_tool(z, "place_field_feeder", &json!({"device": "FÃ¼hler PT100", "x": 1160})).unwrap();
     assert!(line.starts_with("Feldabgang"), "{line}");
     let widths = terminal_widths(&w, 104, before);
@@ -121,10 +121,10 @@ fn placed_terminals_are_redrawn_with_the_standard_in_one_undo_step() {
     let before = terminals(&mut w);
     assert!(before.iter().any(|t| !t.0.starts_with("PRX")), "the sample has terminals of another family: {before:?}");
     let bytes: Vec<Vec<u8>> = {
-        let s = w.session.as_ref().unwrap();
+        let s = w.doc.session.as_ref().unwrap();
         s.page_list().iter().map(|p| s.doc(p.0).map(|d| d.to_bytes()).unwrap_or_default()).collect()
     };
-    let open_before = w.session.as_mut().unwrap().check_connections().unwrap().len();
+    let open_before = w.doc.session.as_mut().unwrap().check_connections().unwrap().len();
     choose_probe_terminals(&mut w);
 
     let r = kxcore::exec(&mut w, "term.standard");
@@ -147,13 +147,13 @@ fn placed_terminals_are_redrawn_with_the_standard_in_one_undo_step() {
         };
         assert_eq!(a.0, want, "terminal {} {} ({}) gets the symbol of its role", b.1, b.2, b.0);
     }
-    assert_eq!(w.session.as_mut().unwrap().check_connections().unwrap().len(), open_before, "every wire stays connected");
+    assert_eq!(w.doc.session.as_mut().unwrap().check_connections().unwrap().len(), open_before, "every wire stays connected");
 
     let again = kxcore::exec(&mut w, "term.standard");
     assert!(again.ok && again.message.contains("schon"), "{}", again.message);
 
     assert!(kxcore::exec(&mut w, "edit.undo").ok);
-    let s = w.session.as_ref().unwrap();
+    let s = w.doc.session.as_ref().unwrap();
     let undone: Vec<Vec<u8>> = s.page_list().iter().map(|p| s.doc(p.0).map(|d| d.to_bytes()).unwrap_or_default()).collect();
     assert!(undone == bytes, "one undo step brings every page back");
     assert_eq!(terminals(&mut w), before, "and the project entries");

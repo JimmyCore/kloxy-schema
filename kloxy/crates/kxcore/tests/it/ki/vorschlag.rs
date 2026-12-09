@@ -18,16 +18,16 @@ fn mehrzweckhalle(tag: &str) -> Workspace {
     kxtest::copy_dir(&kxtest::mehrzweckhalle(), &dir.join("Mehrzweckhalle_Nord.ewf"));
     std::fs::copy(src.join("Mehrzweckhalle_Nord.schemagpt.json"), dir.join("Mehrzweckhalle_Nord.schemagpt.json")).unwrap();
     let mut w = Workspace::open(&dir.join("Mehrzweckhalle_Nord.ewf"));
-    assert!(w.is_open(), "{:?}", w.error);
+    assert!(w.doc.is_open(), "{:?}", w.doc.error);
     w.ai.agents = Store::default();
     w.ai.store_path = None;
     w.ai.tasks_dir = None;
-    w.session.as_mut().unwrap().ensure_loaded(PAGE).unwrap();
+    w.doc.session.as_mut().unwrap().ensure_loaded(PAGE).unwrap();
     w
 }
 
 fn model(w: &Workspace) -> Arc<Sheet> {
-    w.session.as_ref().unwrap().model(PAGE).unwrap()
+    w.doc.session.as_ref().unwrap().model(PAGE).unwrap()
 }
 
 fn device(w: &Workspace, id: ElementId) -> Placement {
@@ -172,7 +172,7 @@ fn the_gate_counts_only_what_the_proposal_brought() {
     let mut two = m.devices.iter().filter(|d| !d.tag().is_empty() && pole(d).is_some());
     let (ki, mine) = (two.next().expect("Gerät für die KI").clone(), two.next().expect("Gerät für den Nutzer").clone());
     let short = |w: &mut Workspace, d: &Placement| {
-        let f = w.session.as_mut().unwrap().check_connections().unwrap();
+        let f = w.doc.session.as_mut().unwrap().check_connections().unwrap();
         f.iter().any(|x| x.page == PAGE && x.text.starts_with("Kurzschluss") && x.text.contains(&format!("{} ", d.tag())))
     };
     assert!(!short(&mut w, &ki) && !short(&mut w, &mine));
@@ -194,11 +194,11 @@ fn the_gate_counts_only_what_the_proposal_brought() {
     assert!(short(&mut w, &mine), "die Leitung des Nutzers überbrückt sein Gerät");
 
     let gate = |w: &mut Workspace| w.gate_state().err().unwrap_or_default();
-    let before = (model(&w), w.session.as_ref().unwrap().is_dirty());
+    let before = (model(&w), w.doc.session.as_ref().unwrap().is_dirty());
     let found = gate(&mut w);
     assert!(found.iter().any(|f| f.contains(&format!("{} ", ki.tag()))), "der Kurzschluss der KI sperrt: {found:?}");
     assert!(!found.iter().any(|f| f.contains(&format!("{} ", mine.tag()))), "der des Nutzers nicht: {found:?}");
-    assert_eq!((model(&w), w.session.as_ref().unwrap().is_dirty()), before, "das Tor ändert nichts am Stand");
+    assert_eq!((model(&w), w.doc.session.as_ref().unwrap().is_dirty()), before, "das Tor ändert nichts am Stand");
 
     // die KI arbeitet weiter (der Nutzer hat zwischen zwei Werkzeugen gearbeitet): gleiches Ergebnis
     w.ai_tool(z, "add_text", &json!({"x": 300, "y": 300, "text": "Text der KI"})).unwrap();

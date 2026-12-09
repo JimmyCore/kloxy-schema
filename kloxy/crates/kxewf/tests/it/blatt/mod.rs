@@ -1,4 +1,4 @@
-//! Blatt und Sitzung: Modell, Fakten, Index, Struktur, Schriftfeld, Seiten.
+//! Sheet and session: model, attributes, facts, index, structure, title block, pages.
 
 mod attribute;
 mod bearbeiten;
@@ -6,6 +6,7 @@ mod fakten;
 mod firma;
 mod index;
 mod lese_kopie;
+mod model_attributes;
 mod modell_cache;
 mod schrankansicht;
 mod schriftfeld;

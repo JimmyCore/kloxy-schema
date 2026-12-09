@@ -10,13 +10,13 @@ fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
 }
 
 fn tags(w: &Workspace) -> Vec<String> {
-    let mut v: Vec<String> = w.session.as_ref().unwrap().project().unwrap().kens().filter_map(|r| r.get_str("txt")).map(|t| t.trim().to_string()).collect();
+    let mut v: Vec<String> = w.doc.session.as_ref().unwrap().project().unwrap().kens().filter_map(|r| r.get_str("txt")).map(|t| t.trim().to_string()).collect();
     v.sort();
     v
 }
 
 fn header(w: &Workspace) -> String {
-    w.session.as_ref().unwrap().project().unwrap().header("bmk").unwrap_or_default()
+    w.doc.session.as_ref().unwrap().project().unwrap().header("bmk").unwrap_or_default()
 }
 
 fn set(w: &mut Workspace, pairs: &[(&str, &str)]) -> kxcore::CommandOut {
@@ -32,20 +32,20 @@ fn header_mode_switches_the_rule() {
     let fmt = format!("knn_{suffix}");
     assert!(set(&mut w, &[("kennzeichen", &fmt)]).ok);
     assert!(kxcore::terms::proj_number(&mut w, None).ok);
-    assert!(!w.tag_rule_on());
+    assert!(!w.doc.tag_rule_on());
     let before = tags(&w);
     assert!(!before.contains(&"102M4".to_string()), "{before:?}");
     let r = set(&mut w, &[("kennzeichen", &format!("bks_{suffix}"))]);
     assert!(r.ok, "{}", r.message);
-    assert!(w.tag_rule_on());
+    assert!(w.doc.tag_rule_on());
     assert!(tags(&w).contains(&"102M4".to_string()), "{:?}", tags(&w));
     assert!(r.message.contains("umbenannt"), "{}", r.message);
     // ein Schritt zurück: alles wie vorher, Regel aus
     assert!(w.undo());
     assert_eq!(tags(&w), before);
-    assert!(!w.tag_rule_on(), "Kopf nach Rückgängig: {}", header(&w));
+    assert!(!w.doc.tag_rule_on(), "Kopf nach Rückgängig: {}", header(&w));
     assert!(w.redo());
-    assert!(w.tag_rule_on());
+    assert!(w.doc.tag_rule_on());
     // Buchstabe vorne
     let r = set(&mut w, &[("kennzeichen", &format!("kbs_{suffix}"))]);
     assert!(r.ok, "{}", r.message);
@@ -54,7 +54,7 @@ fn header_mode_switches_the_rule() {
     let now = tags(&w);
     let r = set(&mut w, &[("kennzeichen", &fmt)]);
     assert!(r.ok, "{}", r.message);
-    assert!(!w.tag_rule_on());
+    assert!(!w.doc.tag_rule_on());
     assert_eq!(tags(&w), now);
 }
 
@@ -63,8 +63,8 @@ fn header_mode_switches_the_rule() {
 #[test]
 fn a_click_reports_the_tags_after_the_path_rule() {
     let (mut w, _p) = open("klick");
-    assert!(w.tag_rule_on(), "die Mehrzweckhalle ist nach Pfad gekennzeichnet: {}", header(&w));
-    let devs = w.field_devices();
+    assert!(w.doc.tag_rule_on(), "die Mehrzweckhalle ist nach Pfad gekennzeichnet: {}", header(&w));
+    let devs = w.doc.field_devices();
     let name = devs.first().map(|d| d.name.clone()).expect("Feldgeräte in den Bibliotheken (vendor/)");
     let paper = w.info().pages.iter().find(|p| p.num == 102).expect("Blatt 102").paper;
     assert!(exec_arg(&mut w, "tool.feeder", Some(&name)).ok);
@@ -85,10 +85,10 @@ fn ribbon_switch_writes_the_header_and_options_apply() {
     assert!(!tags(&w).contains(&"W1".to_string()), "{:?}", tags(&w));
     let r = set(&mut w, &[("index", "neu"), ("leisten", "aufteilen")]);
     assert!(r.ok, "{}", r.message);
-    let s = w.project_settings();
+    let s = w.doc.project_settings();
     assert!(s.tag_reorder && s.tag_split_strips && !s.tag_cables_serial);
     assert!(w.undo());
-    let s = w.project_settings();
+    let s = w.doc.project_settings();
     assert!(!s.tag_reorder && !s.tag_split_strips, "Rückgängig nimmt die Optionen mit");
     // eigenes Muster mit Buchstabe vorne stellt den Kopf auf kbs
     let r = set(&mut w, &[("muster", "{bk}{blatt}.{pfad}")]);
@@ -97,7 +97,7 @@ fn ribbon_switch_writes_the_header_and_options_apply() {
     assert!(tags(&w).contains(&"M102.4".to_string()), "{:?}", tags(&w));
     let r = exec_arg(&mut w, "proj.tagrule", Some("nummer"));
     assert!(r.ok, "{}", r.message);
-    assert!(header(&w).starts_with("knn") && !w.tag_rule_on(), "{}", header(&w));
+    assert!(header(&w).starts_with("knn") && !w.doc.tag_rule_on(), "{}", header(&w));
     // falsche Angaben ändern nichts
     assert!(!set(&mut w, &[("index", "irgendwie")]).ok);
     assert!(!set(&mut w, &[("kennzeichen", "xyz_pre")]).ok);

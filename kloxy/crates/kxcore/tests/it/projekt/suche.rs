@@ -14,7 +14,7 @@ fn work_copy_a3(tag: &str) -> kxtest::Projekt {
 }
 
 fn bytes(w: &mut Workspace, page: i64) -> Vec<u8> {
-    w.page_bytes(page).0
+    w.doc.page_bytes(page).0
 }
 
 fn q(text: &str, case: bool, whole: bool) -> SearchQuery {
@@ -22,16 +22,16 @@ fn q(text: &str, case: bool, whole: bool) -> SearchQuery {
 }
 
 fn text_of(w: &Workspace, page: i64, obj: kxmodel::ElementId) -> String {
-    w.session.as_ref().unwrap().doc(page).unwrap().obj(obj).unwrap().text().unwrap_or_default()
+    w.doc.session.as_ref().unwrap().doc(page).unwrap().obj(obj).unwrap().text().unwrap_or_default()
 }
 
 /// Text des Objekts an Platz `slot`.
 fn text_at(w: &Workspace, page: i64, slot: usize) -> String {
-    w.session.as_ref().unwrap().doc(page).unwrap().objects[slot].text().unwrap_or_default()
+    w.doc.session.as_ref().unwrap().doc(page).unwrap().objects[slot].text().unwrap_or_default()
 }
 
 fn tags(w: &Workspace, page: i64) -> Vec<String> {
-    w.session.as_ref().unwrap().doc(page).unwrap().objects.iter().filter(|o| o.raw_kind() == "sKen").filter_map(|o| o.text()).collect()
+    w.doc.session.as_ref().unwrap().doc(page).unwrap().objects.iter().filter(|o| o.raw_kind() == "sKen").filter_map(|o| o.text()).collect()
 }
 
 #[test]
@@ -142,7 +142,7 @@ fn form_fields_and_locked_objects_are_found_but_not_replaced() {
     let mut w = Workspace::open(proj.path());
     // ein Formularfeld mit Text
     let (page, obj, text) = {
-        let s = w.session.as_ref().unwrap();
+        let s = w.doc.session.as_ref().unwrap();
         s.page_list()
             .iter()
             .find_map(|(n, _)| {
@@ -193,7 +193,7 @@ fn rename_target_is_the_tag_of_a_device_or_a_free_text() {
     assert!(w.rename_target().is_none(), "ohne Auswahl nichts");
     // Gerät: das Kennzeichen, auch wenn nur ein Teil gewählt ist
     let (a, b) = {
-        let doc = w.session.as_ref().unwrap().doc(11).unwrap();
+        let doc = w.doc.session.as_ref().unwrap().doc(11).unwrap();
         doc.groups().into_iter().find(|(a, b)| doc.objects[*a..=*b].iter().any(|o| o.raw_kind() == "sKen" && o.text().as_deref() == Some("-M1"))).unwrap()
     };
     w.view.set_sel_page(11);

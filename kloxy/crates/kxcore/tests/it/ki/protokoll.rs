@@ -14,7 +14,7 @@ fn mehrzweckhalle(tag: &str) -> Workspace {
     kxtest::copy_dir(&kxtest::mehrzweckhalle(), &dir.join("Mehrzweckhalle_Nord.ewf"));
     std::fs::copy(src.join("Mehrzweckhalle_Nord.schemagpt.json"), dir.join("Mehrzweckhalle_Nord.schemagpt.json")).unwrap();
     let mut w = Workspace::open(&dir.join("Mehrzweckhalle_Nord.ewf"));
-    assert!(w.is_open(), "{:?}", w.error);
+    assert!(w.doc.is_open(), "{:?}", w.doc.error);
     w.ai.agents = Store::default();
     w.ai.store_path = None;
     w.ai.tasks_dir = None;
@@ -35,7 +35,7 @@ fn every_changing_tool_reports_its_operations_and_the_proposal_counts_them() {
     let mut w = mehrzweckhalle("ops");
     let z = w.ai_new_task(1).unwrap();
     w.ai.sessions.iter_mut().find(|s| s.id == z).unwrap().ctx_page = 102;
-    let original = w.session.as_ref().unwrap().model(102);
+    let original = w.doc.session.as_ref().unwrap().model(102);
 
     // Lesen ändert nichts und meldet nichts
     let (page, _) = w.ai_tool(z, "get_page", &json!({"page": 102})).unwrap();
@@ -48,7 +48,7 @@ fn every_changing_tool_reports_its_operations_and_the_proposal_counts_them() {
     let lines = changes(&v);
     let new = lines.iter().find(|l| l.starts_with("neu: Leitung (200, 300)–(200, 400)")).unwrap_or_else(|| panic!("{lines:?}"));
     let wire = handle_in(new);
-    let m = w.session.as_ref().unwrap().model(102).unwrap();
+    let m = w.doc.session.as_ref().unwrap().model(102).unwrap();
     assert!(m.wires.iter().any(|x| kxewf::model::handle(x.id) == wire), "das Handle ist die neue Leitung");
 
     // ein Gerät verschieben: das Gerät als eine Operation, die mitgezogenen Leitungen dazu
@@ -70,12 +70,12 @@ fn every_changing_tool_reports_its_operations_and_the_proposal_counts_them() {
 
     // Verwerfen nimmt alles zurück
     w.discard_proposal();
-    assert_eq!(w.session.as_ref().unwrap().model(102), original);
+    assert_eq!(w.doc.session.as_ref().unwrap().model(102), original);
 }
 
 /// Bytes und Kennungen aller geladenen Blätter.
 fn pages_now(w: &Workspace) -> Vec<(i64, Vec<u8>, Vec<u32>)> {
-    let s = w.session.as_ref().unwrap();
+    let s = w.doc.session.as_ref().unwrap();
     let mut v: Vec<(i64, Vec<u8>, Vec<u32>)> = s.page_list().iter().filter_map(|(n, _)| s.doc(*n).map(|d| (*n, d.to_bytes(), d.ids()))).collect();
     v.sort_by_key(|x| x.0);
     v
@@ -84,18 +84,18 @@ fn pages_now(w: &Workspace) -> Vec<(i64, Vec<u8>, Vec<u32>)> {
 #[test]
 fn undo_and_redo_run_on_the_changes_and_say_what_they_take_back() {
     let mut w = mehrzweckhalle("undo");
-    w.session.as_mut().unwrap().ensure_loaded(102).unwrap();
+    w.doc.session.as_mut().unwrap().ensure_loaded(102).unwrap();
     let original = pages_now(&w);
-    let m = w.session.as_ref().unwrap().model(102).unwrap();
+    let m = w.doc.session.as_ref().unwrap().model(102).unwrap();
     let dev = m.devices.iter().find(|d| d.tag().starts_with('-')).unwrap().clone();
     let wire = m.wires.iter().find(|x| !dev.pins.iter().any(|p| x.ends_at(p.at))).unwrap().id;
 
     // zwei Schritte: Gerät verschieben (die Leitungen gehen mit), dann eine Leitung löschen
-    w.checkpoint();
-    w.session.as_mut().unwrap().move_objects(102, &dev.members, 20.0, 0.0);
+    w.doc.checkpoint();
+    w.doc.session.as_mut().unwrap().move_objects(102, &dev.members, 20.0, 0.0);
     let moved = pages_now(&w);
-    w.checkpoint();
-    w.session.as_mut().unwrap().delete_objects(102, &[wire]);
+    w.doc.checkpoint();
+    w.doc.session.as_mut().unwrap().delete_objects(102, &[wire]);
     let deleted = pages_now(&w);
 
     let out = exec(&mut w, "edit.undo");

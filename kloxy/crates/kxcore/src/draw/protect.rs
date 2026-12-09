@@ -5,22 +5,37 @@
 use crate::base::geometry::GroupBox;
 use crate::commands::CommandOut;
 use crate::out::out;
-use crate::workspace::Workspace;
+use crate::workspace::{Document, Workspace};
 use kxmodel::ElementId;
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::rc::Rc;
 
 impl Workspace {
+    pub(crate) fn load_locks(&mut self) {
+        self.doc.locks = self.doc.locks_file().map(|p| kxsdk::editing::locks::Locks::load(&p)).unwrap_or_default();
+        *self.doc.lock_cache.borrow_mut() = None;
+        self.tool.locked_click = None;
+    }
+}
+
+impl Document {
+    /// Sperren in die Datei schreiben (Fehler werden nicht verschluckt, sondern gemeldet).
+    pub(crate) fn save_locks(&mut self) -> Result<(), String> {
+        *self.lock_cache.borrow_mut() = None;
+        match self.locks_file() {
+            Some(p) => self.locks.save(&p).map_err(|e| e.to_string()),
+            None => Ok(()),
+        }
+    }
+
+    pub fn has_locks(&self, page: i64) -> bool {
+        !self.locks.is_empty(page)
+    }
+
     /// Wo die Sperren des offenen Schemas liegen.
     pub(crate) fn locks_file(&self) -> Option<PathBuf> {
         self.session.as_ref().and_then(kxsdk::project::sidecar::schema_path).map(|p| kxsdk::editing::locks::locks_path(&p))
-    }
-
-    pub(crate) fn load_locks(&mut self) {
-        self.locks = self.locks_file().map(|p| kxsdk::editing::locks::Locks::load(&p)).unwrap_or_default();
-        *self.lock_cache.borrow_mut() = None;
-        self.tool.locked_click = None;
     }
 
     /// Objekte des Blatts, die der Nutzer gesperrt hat (alle Teile eines gesperrten Geräts).
@@ -38,19 +53,6 @@ impl Workspace {
         *self.lock_cache.borrow_mut() = Some((page, self.gen, set.clone()));
         set
     }
-
-    /// Sperren in die Datei schreiben (Fehler werden nicht verschluckt, sondern gemeldet).
-    pub(crate) fn save_locks(&mut self) -> Result<(), String> {
-        *self.lock_cache.borrow_mut() = None;
-        match self.locks_file() {
-            Some(p) => self.locks.save(&p).map_err(|e| e.to_string()),
-            None => Ok(()),
-        }
-    }
-
-    pub fn has_locks(&self, page: i64) -> bool {
-        !self.locks.is_empty(page)
-    }
 }
 
 /// Sperren (`on`) oder Entsperren der Auswahl; ohne Auswahl entsperrt es das zuletzt angeklickte gesperrte Objekt.
@@ -59,7 +61,7 @@ pub fn protect(w: &mut Workspace, on: bool) -> CommandOut {
     let mut v: Vec<ElementId> = w.sel_ids();
     if v.is_empty() && !on {
         if let Some((p, g, i)) = w.tool.locked_click {
-            if g == w.gen {
+            if g == w.doc.gen {
                 let _ = p;
                 v = vec![i];
             }
@@ -70,27 +72,27 @@ pub fn protect(w: &mut Workspace, on: bool) -> CommandOut {
     }
     // ohne Auswahl gilt das Blatt, auf dem zuletzt geklickt wurde
     let page = if w.view.selection().is_empty() { w.tool.locked_click.map(|c| c.0).unwrap_or(page) } else { page };
-    let Some(doc) = w.session.as_ref().and_then(|s| s.doc(page)) else { return out(w, false, "Kein Blatt gewählt.", vec![]) };
-    let n = w.locks.set(page, doc, &v, on);
+    let Some(doc) = w.doc.session.as_ref().and_then(|s| s.doc(page)) else { return out(w, false, "Kein Blatt gewählt.", vec![]) };
+    let n = w.doc.locks.set(page, doc, &v, on);
     // Zeichnungsteile, die EWF selbst sperrt (`_lck`, etwa das Formular), werden beim Entsperren ebenfalls frei
     let native: Vec<ElementId> = if on { Vec::new() } else { v.iter().copied().filter(|i| doc.obj(*i).is_some_and(|o| o.is_locked())).collect() };
     if !native.is_empty() {
-        w.checkpoint();
-        if let Some(s) = w.session.as_mut() {
+        w.doc.checkpoint();
+        if let Some(s) = w.doc.session.as_mut() {
             s.set_protected(page, &native, false);
         }
     }
-    if let Err(e) = w.save_locks() {
+    if let Err(e) = w.doc.save_locks() {
         // Zustand und Datei sollen nicht auseinanderlaufen: die Änderung zurücknehmen
-        w.locks.set(page, w.session.as_ref().and_then(|s| s.doc(page)).expect("Blatt vorhanden: weiter oben gelesen"), &v, !on);
-        *w.lock_cache.borrow_mut() = None;
+        w.doc.locks.set(page, w.doc.session.as_ref().and_then(|s| s.doc(page)).expect("Blatt vorhanden: weiter oben gelesen"), &v, !on);
+        *w.doc.lock_cache.borrow_mut() = None;
         return out(w, false, format!("Sperren konnten nicht gespeichert werden: {e}"), vec![]);
     }
     w.tool.locked_click = None;
     if on {
         w.view.clear_selection();
     }
-    w.touch(page);
+    w.doc.touch(page);
     let m = if on {
         format!("Gesperrt ({}): nicht mehr wähl-, verschieb- oder löschbar, Entsperren: anklicken, dann Strg+Umschalt+L.", if n == 1 { "1 Objekt".to_string() } else { format!("{n} Objekte") })
     } else if n + native.len() == 0 {
@@ -104,14 +106,14 @@ pub fn protect(w: &mut Workspace, on: bool) -> CommandOut {
 /// Alle Sperren des Blatts aufheben.
 pub fn unlock_page(w: &mut Workspace) -> CommandOut {
     let page = if w.view.selection().is_empty() { w.tool.locked_click.map(|c| c.0).unwrap_or(w.view.sel_page()) } else { w.view.sel_page() };
-    let n = w.locks.clear(page);
-    if let Err(e) = w.save_locks() {
+    let n = w.doc.locks.clear(page);
+    if let Err(e) = w.doc.save_locks() {
         return out(w, false, format!("Sperren konnten nicht gespeichert werden: {e}"), vec![]);
     }
     if n == 0 {
         return out(w, false, "Auf diesem Blatt ist nichts gesperrt.", vec![]);
     }
-    w.touch(page);
+    w.doc.touch(page);
     out(w, true, format!("Alle Sperren auf Blatt {page} aufgehoben ({n})."), vec![page])
 }
 
@@ -124,12 +126,12 @@ pub fn toggle(w: &mut Workspace) -> CommandOut {
 impl Workspace {
     /// Rahmen der gesperrten Objekte eines Blatts (ein Gerät mit allen Teilen ein Rahmen), für die Kennzeichnung im Bild.
     pub fn locked_frames(&mut self, page: i64) -> Vec<[f64; 4]> {
-        let locked = self.locked_set(page);
+        let locked = self.doc.locked_set(page);
         if locked.is_empty() {
             return vec![];
         }
-        let items = self.page_items(page);
-        let Some(model) = self.session.as_ref().and_then(|s| s.model(page)) else { return vec![] };
+        let items = self.doc.page_items(page);
+        let Some(model) = self.doc.session.as_ref().and_then(|s| s.model(page)) else { return vec![] };
         let mut boxes: Vec<GroupBox> = Vec::new();
         for it in items.iter() {
             let Some(o) = it.obj else { continue };

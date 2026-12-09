@@ -45,20 +45,20 @@ pub use plug::*;
 // Adapters for the open project: without a session there is nothing drawn.
 
 fn drawn(w: &Workspace) -> Vec<Drawn> {
-    w.session.as_ref().map(pdr::drawn).unwrap_or_default()
+    w.doc.session.as_ref().map(pdr::drawn).unwrap_or_default()
 }
 
 fn parts(w: &Workspace, page: i64, sym: kxmodel::PlacementId) -> (HashMap<Field, ElementId>, Vec<ElementId>) {
-    w.session.as_ref().map(|s| pdr::parts(s, page, sym)).unwrap_or_default()
+    w.doc.session.as_ref().map(|s| pdr::parts(s, page, sym)).unwrap_or_default()
 }
 
 fn already(w: &Workspace, st: &Station, b: &PlcBind, skip: Option<kxmodel::PlacementId>) -> Option<String> {
-    pdr::already(w.session.as_ref()?, st, b, skip)
+    pdr::already(w.doc.session.as_ref()?, st, b, skip)
 }
 
 pub(crate) fn loose(w: &Workspace) -> Vec<LooseBox> {
-    let proj = w.kp.as_ref().map(|k| k.plc.clone()).unwrap_or_default();
-    w.session.as_ref().map(|s| pdr::loose(s, &plc_catalog(), &proj, &symbol_types())).unwrap_or_default()
+    let proj = w.doc.kp.as_ref().map(|k| k.plc.clone()).unwrap_or_default();
+    w.doc.session.as_ref().map(|s| pdr::loose(s, &plc_catalog(), &proj, &symbol_types())).unwrap_or_default()
 }
 
 /// On the click into the page: a CPU becomes a new PLC, an E-Line module a station of its own, a card goes into the
@@ -68,13 +68,13 @@ fn do_plug(w: &mut Workspace, p: &Plug) -> Result<PlcBind, String> {
     if !crate::plant::io::ensure_kp(w) {
         return Err("Keine Projektdatei.".into());
     }
-    w.mark_side();
-    let mut proj = w.kp.as_ref().expect("ensure_kp").plc.clone();
+    w.doc.mark_side();
+    let mut proj = w.doc.kp.as_ref().expect("ensure_kp").plc.clone();
     let m = cat.get(&p.typ).ok_or_else(|| format!("{} ist im Katalog nicht bekannt.", p.typ))?.clone();
     if m.kind == kxplc::ModuleKind::Cpu {
         let id = proj.next_id();
         proj.stations.push(Station { id, tag: proj.next_tag(), family: m.family.clone(), head: m.typ.clone(), ..Default::default() });
-        w.kp.as_mut().expect("ensure_kp").plc = proj;
+        w.doc.kp.as_mut().expect("ensure_kp").plc = proj;
         crate::plant::io::save_kp(w)?;
         return Ok(PlcBind { station: id, slot: None, channel: None, plug: None });
     }
@@ -86,7 +86,7 @@ fn do_plug(w: &mut Workspace, p: &Plug) -> Result<PlcBind, String> {
         let id = p.station.filter(|id| proj.station(*id).is_some()).ok_or_else(|| format!("Keine passende SPS für {}.", m.typ))?;
         (id, plug_auto(&cat, &mut proj, id, &m.typ)?.0)
     };
-    w.kp.as_mut().expect("ensure_kp").plc = proj;
+    w.doc.kp.as_mut().expect("ensure_kp").plc = proj;
     crate::plant::io::save_kp(w)?;
     Ok(PlcBind { station, slot: Some(slot), channel: None, plug: None })
 }
@@ -98,14 +98,14 @@ pub fn card(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     if super::plcnatdraw::is_native(w) {
         return super::plcnatdraw::card_or_cpu(w, arg);
     }
-    if !w.is_open() {
+    if !w.doc.is_open() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
     if let Err(e) = ensure_symbols(w) {
         return out(w, false, e, vec![]);
     }
     let cat = plc_catalog();
-    let proj = w.kp.as_ref().map(|k| k.plc.clone()).unwrap_or_default();
+    let proj = w.doc.kp.as_ref().map(|k| k.plc.clone()).unwrap_or_default();
     let Some(typ) = get(&args, &["typ", "modul", "karte"]).map(str::trim).filter(|s| !s.is_empty()).map(str::to_string) else {
         return out(w, false, "Karte angeben (typ=PCD3.E110).", vec![]);
     };
@@ -139,7 +139,7 @@ pub fn card(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
 /// On opening a project (app): bring the library "Firma SPS" up to date. Errors stay silent (the
 /// PLC commands report them then).
 pub fn ensure_symbols_now(w: &mut Workspace) {
-    if w.is_open() {
+    if w.doc.is_open() {
         let _ = ensure_symbols(w);
     }
 }
@@ -148,8 +148,8 @@ pub fn ensure_symbols_now(w: &mut Workspace) {
 pub(crate) fn ensure_symbols(w: &mut Workspace) -> Result<(), String> {
     let cat = plc_catalog();
     let (_, written) = ps::ensure_library(&crate::base::settings::company_dir(), &cat).map_err(|e| format!("SPS-Symbole konnten nicht angelegt werden: {e}"))?;
-    if written || w.book.find(ps::TILE_ONE).is_none() {
-        w.reload_libraries(&crate::base::symbols::library_paths());
+    if written || w.doc.book.find(ps::TILE_ONE).is_none() {
+        w.doc.reload_libraries(&crate::base::symbols::library_paths());
     }
     Ok(())
 }
@@ -176,14 +176,14 @@ fn bind_args(proj: &PlcProject, cat: &Catalog, args: &[(String, String)]) -> Res
 /// `kanal=E3` the channel box. The click places it; [`apply_bind`] fills in tag, terminals, texts and references.
 pub fn place(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let args = parse_args(arg);
-    if !w.is_open() {
+    if !w.doc.is_open() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
     if let Err(e) = ensure_symbols(w) {
         return out(w, false, e, vec![]);
     }
     let cat = plc_catalog();
-    let proj = w.kp.as_ref().map(|k| k.plc.clone()).unwrap_or_default();
+    let proj = w.doc.kp.as_ref().map(|k| k.plc.clone()).unwrap_or_default();
     let r = bind_args(&proj, &cat, &args).and_then(|b| {
         let st = proj.station(b.station).expect("bind_args prüft");
         if let Some(l) = already(w, st, &b, None) {
@@ -206,9 +206,9 @@ pub fn place(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
 
 /// Sets a text only if it differs. Returns whether something changed.
 fn put(w: &mut Workspace, page: i64, i: Option<ElementId>, t: &str) -> bool {
-    let changed = w.session.as_mut().is_some_and(|s| pf::put(s, page, i, t));
+    let changed = w.doc.session.as_mut().is_some_and(|s| pf::put(s, page, i, t));
     if changed {
-        w.touch(page);
+        w.doc.touch(page);
     }
     changed
 }

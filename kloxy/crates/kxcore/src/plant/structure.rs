@@ -16,6 +16,7 @@ use crate::base::args::{get, parse_args};
 use crate::commands::CommandOut;
 use crate::docs::projdata::{company_dir, ensure_kp, sidecar_save};
 use crate::out::{all_pages, current_page, out};
+use crate::workspace::Document;
 use crate::workspace::{Workspace, WorkspaceInfo};
 use kxplant::structure::{self as st, code, template_target, LevelsInfo, PagePatch, PageProps, PlaceLevel, PlantLevel, PlantNew, StructureInfo};
 use kxsdk::project::sheetkind;
@@ -35,7 +36,7 @@ pub struct StructOut {
 
 impl Workspace {
     fn guard(&self) -> Result<(), String> {
-        if self.session.is_none() {
+        if self.doc.session.is_none() {
             return Err("Kein Schema geöffnet.".into());
         }
         if self.proposal_open() {
@@ -46,7 +47,7 @@ impl Workspace {
 
     fn guard_project(&self) -> Result<(), String> {
         self.guard()?;
-        if self.session.as_ref().and_then(|s| s.project()).is_none() {
+        if self.doc.session.as_ref().and_then(|s| s.project()).is_none() {
             return Err("Anlagen und Orte gibt es nur in Projekten (.ewf), nicht im Einzelblatt.".into());
         }
         Ok(())
@@ -66,16 +67,16 @@ impl Workspace {
     }
 
     pub fn structure_info(&self) -> StructureInfo {
-        let (forms, default_form) = if self.session.is_some() { (self.forms(), self.default_form_path()) } else { (vec![], String::new()) };
-        st::structure_info(self.session.as_ref(), self.kp.as_ref(), forms, default_form)
+        let (forms, default_form) = if self.doc.session.is_some() { (self.forms(), self.default_form_path()) } else { (vec![], String::new()) };
+        st::structure_info(self.doc.session.as_ref(), self.doc.kp.as_ref(), forms, default_form)
     }
 
     /// Creates the pages of a new plant (one undo step). The plant name goes into the plant model.
     pub fn plant_new(&mut self, p: PlantNew) -> Result<StructOut, String> {
         self.guard_project()?;
         let p = st::check_plant_new(&p)?;
-        self.checkpoint();
-        match self.session.as_mut().expect("guard_project checked the project").create_plant(&p.anl, &p.ort, p.first, &p.titles, &p.form) {
+        self.doc.checkpoint();
+        match self.doc.session.as_mut().expect("guard_project checked the project").create_plant(&p.anl, &p.ort, p.first, &p.titles, &p.form) {
             Err(e) => {
                 self.rollback();
                 Err(format!("Anlage konnte nicht angelegt werden: {e}"))
@@ -83,7 +84,7 @@ impl Workspace {
             Ok(nums) => {
                 let mut note = String::new();
                 if !p.name.is_empty() {
-                    self.mark_side();
+                    self.doc.mark_side();
                     if let Some(kp) = ensure_kp(self) {
                         kp.anlagen.insert(p.anl.clone(), p.name.clone());
                     }
@@ -92,7 +93,7 @@ impl Workspace {
                     }
                 }
                 self.view.clear_selection();
-                self.touch_all();
+                self.doc.touch_all();
                 let list = nums.iter().map(|n| n.to_string()).collect::<Vec<_>>().join(", ");
                 let place = if p.ort.is_empty() { String::new() } else { format!(" +{}", p.ort) };
                 let ch = all_pages(self);
@@ -104,34 +105,29 @@ impl Workspace {
     /// Changes `=plant` and/or `+place` for the pages `from..=to`; the tags of the devices on them follow.
     pub fn plant_change(&mut self, from: i64, to: i64, anl: Option<String>, ort: Option<String>) -> Result<StructOut, String> {
         self.guard_project()?;
-        let s = self.session.as_ref().expect("guard_project checked the project");
+        let s = self.doc.session.as_ref().expect("guard_project checked the project");
         let c = st::check_plant_change(s, from, to, anl.as_deref(), ort.as_deref())?;
         let before = st::settings_of(s, &c.targets);
-        self.checkpoint();
-        let r = self.session.as_mut().expect("guard_project checked the project").change_anl_ort(from, to, c.anl.as_deref(), c.ort.as_deref());
+        self.doc.checkpoint();
+        let r = self.doc.session.as_mut().expect("guard_project checked the project").change_anl_ort(from, to, c.anl.as_deref(), c.ort.as_deref());
         match r {
             Err(e) => {
                 self.rollback();
                 Err(format!("Anlage/Ort konnten nicht geändert werden: {e}"))
             }
             Ok(tags) => {
-                let after = st::settings_of(self.session.as_ref().expect("guard_project checked the project"), &c.targets);
+                let after = st::settings_of(self.doc.session.as_ref().expect("guard_project checked the project"), &c.targets);
                 if before == after && tags == 0 {
-                    self.drop_checkpoint();
+                    self.doc.drop_checkpoint();
                     return Ok(self.done_out("Anlage/Ort: alles stand schon so.", vec![], vec![]));
                 }
                 self.view.clear_selection();
-                self.touch_all();
+                self.doc.touch_all();
                 let n = before.iter().zip(&after).filter(|(a, b)| a != b).count();
                 let ch = all_pages(self);
                 Ok(self.done_out(format!("Anlage/Ort geändert: {n} Blätter, {tags} Kennzeichen."), c.targets, ch))
             }
         }
-    }
-
-    /// Plants and places of the schematic with their levels from the plant model.
-    pub fn levels(&self) -> LevelsInfo {
-        st::levels(self.session.as_ref(), &self.kp.clone().unwrap_or_default())
     }
 
     /// Sets the levels: empty values remove the entry. Plant model, no undo step.
@@ -143,31 +139,27 @@ impl Workspace {
             return Ok("Ebenen unverändert.".into());
         }
         sidecar_save(self)?;
-        self.gen += 1;
+        self.doc.gen += 1;
         Ok("Ebenen gespeichert: erscheinen in Geräteliste, Bauteilliste und Datenpunktliste.".into())
-    }
-
-    pub fn page_props(&self, num: i64) -> Option<PageProps> {
-        st::page_props(self.session.as_ref()?, self.kp.as_ref(), num)
     }
 
     /// Changes title, `=plant`, `+place` and index of a page (one undo step). If plant or place change, the tags of
     /// the devices on the page follow.
     pub fn page_props_set(&mut self, num: i64, patch: &PagePatch) -> Result<StructOut, String> {
         self.guard_project()?;
-        let cur = self.page_props(num).ok_or_else(|| format!("Blatt {num} gibt es nicht."))?;
+        let cur = self.doc.page_props(num).ok_or_else(|| format!("Blatt {num} gibt es nicht."))?;
         let c = st::plan_props(&cur, patch)?;
         if c.is_empty() {
             return Ok(self.done_out("Blatt unverändert.", vec![num], vec![]));
         }
-        self.checkpoint();
-        match st::apply_props(self.session.as_mut().expect("guard_project checked the project"), num, &c) {
+        self.doc.checkpoint();
+        match st::apply_props(self.doc.session.as_mut().expect("guard_project checked the project"), num, &c) {
             Err(e) => {
                 self.rollback();
                 Err(format!("Blatt konnte nicht geändert werden: {e}"))
             }
             Ok(()) => {
-                self.touch_all();
+                self.doc.touch_all();
                 let ch = all_pages(self);
                 Ok(self.done_out(format!("Blatt {num} geändert."), vec![num], ch))
             }
@@ -178,28 +170,28 @@ impl Workspace {
     pub fn sheet_kind_set(&mut self, num: i64, kind: &str) -> Result<StructOut, String> {
         self.guard()?;
         let k = st::parse_kind(kind)?;
-        if self.session.as_ref().and_then(|s| s.doc(num)).is_none() {
+        if self.doc.session.as_ref().and_then(|s| s.doc(num)).is_none() {
             return Err(format!("Blatt {num} gibt es nicht."));
         }
         let _ = ensure_kp(self);
-        let (Some(kp), Some(s)) = (self.kp.as_mut(), self.session.as_mut()) else { return Err("Kein Schema geöffnet.".into()) };
+        let (Some(kp), Some(s)) = (self.doc.kp.as_mut(), self.doc.session.as_mut()) else { return Err("Kein Schema geöffnet.".into()) };
         if sheetkind::choice(kp, num) == k {
             return Ok(self.done_out(format!("Blatt {num}: Blattart war schon {}.", k.label()), vec![num], vec![]));
         }
         sheetkind::set_kind(kp, s, num, k);
         sidecar_save(self)?;
-        self.touch(num);
+        self.doc.touch(num);
         Ok(self.done_out(format!("Blatt {num}: Blattart {}.", k.label()), vec![num], vec![num]))
     }
 
     /// The chosen page kind moves with the page (`to`) or is dropped (`None`, page removed).
     pub(crate) fn sheet_kind_follow(&mut self, from: i64, to: Option<i64>) {
-        let Some(kp) = self.kp.as_mut() else { return };
+        let Some(kp) = self.doc.kp.as_mut() else { return };
         let Some(k) = kp.sheet_kinds.remove(&from) else { return };
         if let Some(t) = to {
             kp.sheet_kinds.insert(t, k);
         }
-        if let Some(s) = self.session.as_mut() {
+        if let Some(s) = self.doc.session.as_mut() {
             sheetkind::apply(kp, s);
         }
         let _ = sidecar_save(self);
@@ -207,10 +199,10 @@ impl Workspace {
 
     /// The copy of a page gets the same page kind as the original (if set by hand there).
     pub(crate) fn sheet_kind_copy(&mut self, from: i64, to: i64) {
-        let Some(kp) = self.kp.as_mut() else { return };
+        let Some(kp) = self.doc.kp.as_mut() else { return };
         let Some(k) = kp.sheet_kinds.get(&from).cloned() else { return };
         kp.sheet_kinds.insert(to, k);
-        if let Some(s) = self.session.as_mut() {
+        if let Some(s) = self.doc.session.as_mut() {
             sheetkind::apply(kp, s);
         }
         let _ = sidecar_save(self);
@@ -219,12 +211,14 @@ impl Workspace {
     /// Page numbers of the plant model follow a moved (`to`) or removed (`None`) page. Belongs to the same undo step
     /// (`mark_side`).
     pub(crate) fn plant_pages_follow(&mut self, from: i64, to: Option<i64>) {
-        let Some(kp) = self.kp.as_mut() else { return };
+        let Some(kp) = self.doc.kp.as_mut() else { return };
         if st::pages_follow(kp, from, to) {
             let _ = sidecar_save(self);
         }
     }
+}
 
+impl Document {
     /// Saves the page as a document of its own (`.ewd`). No undo step, the schematic stays.
     pub fn save_template(&self, num: i64, path: &Path) -> Result<PathBuf, String> {
         let Some(s) = self.session.as_ref() else { return Err("Kein Schema geöffnet.".into()) };
@@ -234,6 +228,15 @@ impl Workspace {
         }
         s.save_page_as_template(num, &target).map_err(|e| format!("Vorlage konnte nicht gesichert werden: {e}"))?;
         Ok(target)
+    }
+
+    /// Plants and places of the schematic with their levels from the plant model.
+    pub fn levels(&self) -> LevelsInfo {
+        st::levels(self.session.as_ref(), &self.kp.clone().unwrap_or_default())
+    }
+
+    pub fn page_props(&self, num: i64) -> Option<PageProps> {
+        st::page_props(self.session.as_ref()?, self.kp.as_ref(), num)
     }
 }
 
@@ -295,10 +298,10 @@ pub fn plant_change_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
 
 /// `proj.levels`: without an argument the levels as a message; else `name:H12=Heizgruppe;fn:H12=0100;ort:SGK01=B1.E2`.
 pub fn levels_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
-    if w.session.is_none() {
+    if w.doc.session.is_none() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
-    let info = w.levels();
+    let info = w.doc.levels();
     let a = parse_args(arg);
     if a.is_empty() {
         let p: Vec<String> = info
@@ -360,7 +363,7 @@ pub fn sheet_props_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         idx: get(&a, &["index", "idx"]).map(str::to_string),
     };
     if patch.title.is_none() && patch.anl.is_none() && patch.ort.is_none() && patch.idx.is_none() {
-        return match w.page_props(num) {
+        return match w.doc.page_props(num) {
             Some(p) => out(w, true, format!("Blatt {}: „{}“, ={}, +{}, Index {}, {}", p.num, p.title, p.anl, p.ort, if p.idx.is_empty() { "–" } else { &p.idx }, p.shown), vec![]),
             None => out(w, false, format!("Blatt {num} gibt es nicht."), vec![]),
         };
@@ -403,7 +406,7 @@ pub fn sheet_template_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     if template_target(Path::new(&path)).exists() {
         return out(w, false, "Die Datei gibt es schon; sie wird nicht überschrieben.", vec![]);
     }
-    match w.save_template(num, Path::new(&path)) {
+    match w.doc.save_template(num, Path::new(&path)) {
         Ok(p) => out(w, true, format!("Blatt {num} als Vorlage gesichert: {}", p.display()), vec![]),
         Err(e) => out(w, false, e, vec![]),
     }

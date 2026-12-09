@@ -121,7 +121,7 @@ fn branch_on_slid_stub() {
     let _b = put_line(&mut w, [6200.0, 6004.0], [6200.0, 6204.0]);
     let m1 = put_line(&mut w, [6200.0, 6204.0], [6100.0, 6204.0]);
     let _c = put_line(&mut w, [6200.0, 6104.0], [6300.0, 6104.0]);
-    let s = w.session.as_mut().unwrap();
+    let s = w.doc.session.as_mut().unwrap();
     s.move_with_wires_slots(PAGE, &[m1], [30.0, 0.0], &kxcore::tools::follow_route, true);
     let ls = lines(&w);
     let mine: Vec<_> = ls.iter().filter(|(_, l)| l[0] >= 5999.0 && l[1] >= 6000.0).collect();
@@ -151,7 +151,7 @@ fn pin_on_pin_with_wire() {
     let b_sel = w.sel();
     exec(&mut w, "tool.select");
     put_line(&mut w, low, [low[0] + 100.0, low[1]]);
-    let s = w.session.as_mut().unwrap();
+    let s = w.doc.session.as_mut().unwrap();
     let map = s.move_with_wires_slots(PAGE, &b_sel, [40.0, -30.0], &kxcore::tools::follow_route, true);
     let nb: Vec<usize> = b_sel.iter().filter_map(|i| map.get(*i).copied().flatten()).collect();
     let pb = pins_in(&w, &nb);
@@ -180,7 +180,7 @@ fn follow_route_runs_along_the_busbar() {
     put_line(&mut w, [top[0] - 300.0, rail_y], [top[0] + 300.0, rail_y]);
     put_line(&mut w, [top[0], rail_y], top);
     let dp = {
-        let items = w.page_items(PAGE);
+        let items = w.doc.page_items(PAGE);
         items
             .iter()
             .find_map(|it| match (&it.prim, it.obj) {
@@ -201,19 +201,19 @@ fn follow_route_runs_along_the_busbar() {
 
 /// Pairs of wires of different nets in the test area that lie on top of each other along a stretch.
 fn foreign_overlaps(w: &Workspace) -> Vec<(kxmodel::ElementId, kxmodel::ElementId)> {
-    let m = w.session.as_ref().unwrap().model(PAGE).unwrap();
+    let m = w.doc.session.as_ref().unwrap().model(PAGE).unwrap();
     let ws: Vec<&kxmodel::Wire> = m.wires.iter().filter(|x| x.a[0] > 5900.0 && x.a[1] > 5800.0).collect();
     let pairs = (0..ws.len()).flat_map(|i| (i + 1..ws.len()).map(move |j| (i, j)));
     pairs.filter(|&(i, j)| ws[i].overlap(ws[j]) > 0.01 && m.net_of(ws[i].id) != m.net_of(ws[j].id)).map(|(i, j)| (ws[i].id, ws[j].id)).collect()
 }
 
 fn net(w: &Workspace, id: kxmodel::ElementId) -> Option<usize> {
-    w.session.as_ref().unwrap().model(PAGE).unwrap().net_of(id)
+    w.doc.session.as_ref().unwrap().model(PAGE).unwrap().net_of(id)
 }
 
 /// Number of nets the wires of the test area belong to.
 fn nets_in_area(w: &Workspace) -> usize {
-    let m = w.session.as_ref().unwrap().model(PAGE).unwrap();
+    let m = w.doc.session.as_ref().unwrap().model(PAGE).unwrap();
     m.wires.iter().filter(|x| x.a[0] > 5900.0 && x.a[1] > 5800.0).filter_map(|x| m.net_of(x.id)).collect::<std::collections::BTreeSet<_>>().len()
 }
 
@@ -223,7 +223,7 @@ fn rail_and_bent_stub(w: &mut Workspace) -> (kxmodel::ElementId, kxmodel::Elemen
     put_line(w, [6100.0, 6004.0], [6100.0, 6104.0]);
     let bend = put_line(w, [6100.0, 6104.0], [6150.0, 6104.0]);
     let (rail, bend) = (id(w, rail), id(w, bend));
-    let m = w.session.as_ref().unwrap().model(PAGE).unwrap();
+    let m = w.doc.session.as_ref().unwrap().model(PAGE).unwrap();
     assert_eq!(m.conductor_of(bend).map(|c| (c.a, c.b)), Some((kxmodel::End::OnWire(rail), kxmodel::End::Free)), "the T without a dot is not connected");
     assert_ne!(net(w, rail), net(w, bend));
     (rail, bend)
@@ -235,7 +235,7 @@ fn rail_and_bent_stub(w: &mut Workspace) -> (kxmodel::ElementId, kxmodel::Elemen
 fn moving_a_wire_onto_another_is_refused() {
     let (mut w, _p) = open("auf-schiene");
     let (rail, bend) = rail_and_bent_stub(&mut w);
-    let before = w.session.as_ref().unwrap().model(PAGE).unwrap();
+    let before = w.doc.session.as_ref().unwrap().model(PAGE).unwrap();
     let steps = w.info().can_undo;
 
     // arrow keys: 2 grid steps right, 10 down puts the bend onto the rail
@@ -253,7 +253,7 @@ fn moving_a_wire_onto_another_is_refused() {
     let up = w.input(ev("up", 6145.0, 6004.0));
     assert!(up.message.contains(" läge auf Leitung "), "{}", up.message);
 
-    assert_eq!(w.session.as_ref().unwrap().model(PAGE).unwrap(), before, "nothing changed");
+    assert_eq!(w.doc.session.as_ref().unwrap().model(PAGE).unwrap(), before, "nothing changed");
     assert!(foreign_overlaps(&w).is_empty() && net(&w, rail) != net(&w, bend));
     assert_eq!(w.info().can_undo, steps, "a refused step leaves no undo step");
 }

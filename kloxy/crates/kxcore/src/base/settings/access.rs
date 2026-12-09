@@ -65,7 +65,7 @@ impl crate::workspace::Workspace {
     pub fn pin_dots(&self, page: i64) -> Vec<PinDot> {
         let mut v: Vec<PinDot> = Vec::new();
         let mut at: HashMap<(i64, i64), usize> = HashMap::new();
-        for (pt, connected) in self.pin_marks(page) {
+        for (pt, connected) in self.doc.pin_marks(page) {
             let key = ((pt[0] * 10.0).round() as i64, (pt[1] * 10.0).round() as i64);
             match at.get(&key) {
                 Some(i) => v[*i].connected |= connected,

@@ -251,7 +251,7 @@ fn messages_sent_while_working_wait_in_the_queue() {
 fn open_copy(tag: &str) -> (Workspace, kxtest::Projekt) {
     let p = kxtest::Projekt::mehrzweckhalle(&format!("flow-{tag}"));
     let w = Workspace::open(p.path());
-    assert!(w.is_open(), "{:?}", w.error);
+    assert!(w.doc.is_open(), "{:?}", w.doc.error);
     (w, p)
 }
 

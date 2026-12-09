@@ -22,7 +22,7 @@ pub struct CommandOut {
 
 /// Ergebnis mit Meldung und den geänderten Blättern; Stand und Auswahl kommen aus dem Arbeitsbereich.
 pub(crate) fn out(w: &Workspace, ok: bool, message: impl Into<String>, changed: Vec<i64>) -> CommandOut {
-    CommandOut { ok, message: message.into(), gen: w.gen, changed, selection: w.sel_ids(), flags: Some(w.flags()), ghost: None, auto_links: w.auto_links() }
+    CommandOut { ok, message: message.into(), gen: w.doc.gen, changed, selection: w.sel_ids(), flags: Some(w.flags()), ghost: None, auto_links: w.auto_links() }
 }
 
 /// Wie [`out`], aber ohne geänderte Blätter.
@@ -42,10 +42,10 @@ pub(crate) fn no(w: &Workspace, message: impl Into<String>) -> CommandOut {
 
 /// Nummern aller Blätter des Projekts in Reihenfolge (leer ohne Schema).
 pub(crate) fn all_pages(w: &Workspace) -> Vec<i64> {
-    w.session.as_ref().map(|s| s.page_nums()).unwrap_or_default()
+    w.doc.session.as_ref().map(|s| s.page_nums()).unwrap_or_default()
 }
 
 /// Das Blatt, auf das sich ein Befehl ohne Blattangabe bezieht: das gezeigte, sonst das der Auswahl, sonst das erste.
 pub(crate) fn current_page(w: &Workspace) -> i64 {
-    [w.view.page(), w.view.sel_page()].into_iter().find(|n| *n > 0).or_else(|| w.session.as_ref().and_then(|s| s.page_list().first().map(|p| p.0))).unwrap_or(0)
+    [w.view.page(), w.view.sel_page()].into_iter().find(|n| *n > 0).or_else(|| w.doc.session.as_ref().and_then(|s| s.page_list().first().map(|p| p.0))).unwrap_or(0)
 }

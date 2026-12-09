@@ -19,8 +19,8 @@ fn work_copy_a3(tag: &str) -> kxtest::Projekt {
 fn open_a3(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = work_copy_a3(tag);
     let mut w = Workspace::open(proj.path());
-    assert!(w.is_open(), "{:?}", w.error);
-    let s = w.session.as_mut().unwrap();
+    assert!(w.doc.is_open(), "{:?}", w.doc.error);
+    let s = w.doc.session.as_mut().unwrap();
     let mut ps = s.page_settings(24).expect("Blatt 24");
     ps.anl = "H12".into();
     s.set_page_settings(24, &ps);
@@ -39,20 +39,20 @@ fn catalog(tag: &str) -> (PathBuf, String) {
 }
 
 fn all_bytes(w: &mut Workspace) -> Vec<Vec<u8>> {
-    let nums: Vec<i64> = w.session.as_ref().unwrap().page_list().iter().map(|p| p.0).collect();
-    nums.into_iter().map(|n| w.page_bytes(n).0).collect()
+    let nums: Vec<i64> = w.doc.session.as_ref().unwrap().page_list().iter().map(|p| p.0).collect();
+    nums.into_iter().map(|n| w.doc.page_bytes(n).0).collect()
 }
 
 fn sidecar(w: &Workspace) -> PathBuf {
-    kxsdk::project::sidecar::sidecar_path(w.path.as_ref().unwrap())
+    kxsdk::project::sidecar::sidecar_path(w.doc.path.as_ref().unwrap())
 }
 
 fn titles(w: &Workspace, page: i64) -> Vec<(i64, String)> {
-    w.session.as_ref().unwrap().page_functions(page).into_iter().map(|f| (f.column, f.title)).collect()
+    w.doc.session.as_ref().unwrap().page_functions(page).into_iter().map(|f| (f.column, f.title)).collect()
 }
 
 fn agg_tags(w: &Workspace) -> Vec<String> {
-    w.kp.as_ref().map(|k| k.plant.aggregates.iter().map(|a| a.tag()).collect()).unwrap_or_default()
+    w.doc.kp.as_ref().map(|k| k.plant.aggregates.iter().map(|a| a.tag()).collect()).unwrap_or_default()
 }
 
 /// Library with the principle symbols (pump FHP001 …) and a workspace that knows it.
@@ -62,7 +62,7 @@ fn with_symbols(w: &mut Workspace, tag: &str) {
     std::fs::create_dir_all(&dir).unwrap();
     let group = kxewf::symwrite::GroupSpec { code: "P".into(), name: "Prinzip".into(), symbols: kxsdk::library::principle::symbols().into_iter().map(|(i, s)| (i.to_string(), s)).collect() };
     let root = kxewf::symwrite::write_library(&dir, "Firma HLK", ("FH", "HLK"), &[group]).unwrap();
-    w.book = SymbolBook::load(&[root]);
+    w.doc.book = SymbolBook::load(&[root]);
 }
 
 // ------------------------------------------------------------------ Catalog
@@ -112,7 +112,7 @@ fn aggregate_goes_into_the_model_numbers_run_and_params_are_checked() {
     assert!(r.ok && r.message.contains("PU001 Heizgruppenpumpe") && r.message.contains("=H12"), "{}", r.message);
     assert!(r.changed.is_empty(), "ohne Blatt ändert sich nur das Modell");
     assert!(!w.flags().can_undo && !w.flags().dirty, "Modelländerungen sind kein Schritt");
-    let a = &w.kp.as_ref().unwrap().plant.aggregates[0];
+    let a = &w.doc.kp.as_ref().unwrap().plant.aggregates[0];
     assert_eq!((a.anl.as_str(), a.tag().as_str(), a.type_id.as_str(), a.type_seen), ("H12", "PU001", "aggr.pu", 1));
     let on_disk = std::fs::read_to_string(sidecar(&w)).expect("Projektdatei sofort gespeichert");
     assert!(on_disk.contains("\"num\": \"001\"") && on_disk.contains("Heizgruppenpumpe") && on_disk.contains("aggr.pu"), "{on_disk}");
@@ -130,7 +130,7 @@ fn aggregate_goes_into_the_model_numbers_run_and_params_are_checked() {
     // parameters: only deviations from the default are saved
     let r = principle::aggregate(&mut w, Some(&format!("typ=PU;anlage=H12;param.drive=fu;param=voltage_v:400;{ca}")));
     assert!(r.ok, "{}", r.message);
-    let p = &w.kp.as_ref().unwrap().plant.aggregates.last().unwrap().params;
+    let p = &w.doc.kp.as_ref().unwrap().plant.aggregates.last().unwrap().params;
     assert_eq!(p.get("drive").map(String::as_str), Some("fu"));
     assert!(!p.contains_key("voltage_v"), "400 ist der Vorgabewert: {p:?}");
     for (arg, part) in [
@@ -219,12 +219,12 @@ fn aggregate_places_a_principle_symbol_with_label_and_data_points() {
     let r = principle::aggregate(&mut w, Some(&format!("typ=PU;name=Pumpe Nord;blatt=24;spalte=1;symbol=FHP001;x=300;y=500;aks=H12.PU001;datenpunkte=ja;{ca}")));
     assert!(r.ok && r.changed == vec![24], "{}", r.message);
     assert!(r.message.contains("Beschriftung H12.PU001") && r.message.contains("4 Datenpunkte"), "{}", r.message);
-    let plant = &w.kp.as_ref().unwrap().plant;
+    let plant = &w.doc.kp.as_ref().unwrap().plant;
     assert_eq!(plant.princ_labels.len(), 1);
     assert_eq!(plant.princ_labels[0].aks, "H12.PU001");
     assert_eq!(plant.dp_marks.len(), 1);
     assert_eq!(plant.dp_marks[0].codes, vec!["S01", "B01", "A01", "B02"]);
-    let texts: Vec<String> = w.session.as_ref().unwrap().doc(24).unwrap().objects.iter().filter_map(|o| o.text()).collect();
+    let texts: Vec<String> = w.doc.session.as_ref().unwrap().doc(24).unwrap().objects.iter().filter_map(|o| o.text()).collect();
     assert!(texts.iter().any(|t| t == "H12.PU001") && texts.iter().any(|t| t == "Pumpe Nord"), "Textgruppe aus dem Modell: {texts:?}");
     assert!(texts.iter().any(|t| t == "S01") && texts.iter().any(|t| t == "B02"), "Datenpunkte: {texts:?}");
     // one undo step for everything on the page
@@ -242,8 +242,8 @@ fn datapoint_command_shows_hides_and_toggles_marks_at_a_symbol() {
     // unit with symbol and label, without data points
     let r = principle::aggregate(&mut w, Some(&format!("typ=PU;blatt=24;symbol=FHP001;x=300;y=500;aks=H12.PU001;{ca}")));
     assert!(r.ok && !r.message.contains("Datenpunkte"), "{}", r.message);
-    let sym = w.kp.as_ref().unwrap().plant.princ_labels[0].sym;
-    assert!(w.kp.as_ref().unwrap().plant.dp_marks.is_empty());
+    let sym = w.doc.kp.as_ref().unwrap().plant.princ_labels[0].sym;
+    assert!(w.doc.kp.as_ref().unwrap().plant.dp_marks.is_empty());
     // required data points for the dialog
     let want = principle::datapoint_targets(&w, "H12.PU001", Some(&cat_dir));
     assert_eq!(want.iter().map(|p| p.0.as_str()).collect::<Vec<_>>(), vec!["S01", "B01", "A01", "B02"]);
@@ -264,23 +264,23 @@ fn datapoint_command_shows_hides_and_toggles_marks_at_a_symbol() {
     assert!(r.ok && r.changed == vec![24] && r.message.contains("4 Kreise"), "{}", r.message);
     let shown = all_bytes(&mut w);
     assert_ne!(base, shown);
-    assert_eq!(w.kp.as_ref().unwrap().plant.dp_marks.len(), 1);
+    assert_eq!(w.doc.kp.as_ref().unwrap().plant.dp_marks.len(), 1);
     let again = principle::datapoint(&mut w, Some(&format!("zeigen;blatt=24;symbol={sym};{ca}")));
     assert!(again.ok && again.message.contains("schon") && again.changed.is_empty(), "{}", again.message);
     // toggle hides; the selection gives the symbol
-    let idx = w.session.as_ref().unwrap().doc(24).unwrap().objects.iter().position(|o| o.raw_kind() == "Symb" && o.raw_int("sym").map(kxewf::devices::placement_id) == Some(sym)).unwrap();
+    let idx = w.doc.session.as_ref().unwrap().doc(24).unwrap().objects.iter().position(|o| o.raw_kind() == "Symb" && o.raw_int("sym").map(kxewf::devices::placement_id) == Some(sym)).unwrap();
     w.select(24, vec![idx]);
     let r = principle::datapoint(&mut w, Some(&ca));
     assert!(r.ok && r.message.contains("ausgeblendet"), "{}", r.message);
     assert_eq!(base, all_bytes(&mut w), "ausgeblendet = wie vorher");
-    assert!(w.kp.as_ref().unwrap().plant.dp_marks.is_empty());
+    assert!(w.doc.kp.as_ref().unwrap().plant.dp_marks.is_empty());
     // show again, undo takes the circles off the page
     let r = principle::datapoint(&mut w, Some(&ca));
     assert!(r.ok && r.message.contains("angezeigt"), "{}", r.message);
     assert!(w.undo());
     assert_eq!(base, all_bytes(&mut w));
     // a unit without data points in the catalog type: says so
-    w.kp.as_mut().unwrap().plant.dp_marks.clear();
+    w.doc.kp.as_mut().unwrap().plant.dp_marks.clear();
     let r = principle::datapoint(&mut w, Some(&format!("aks=H12.XX001;blatt=24;symbol={sym};{ca}")));
     assert!(!r.ok && r.message.contains("Soll-Datenpunkte"), "{}", r.message);
 }
@@ -293,16 +293,16 @@ fn pipe_draws_a_medium_line_between_ports_as_one_undo_step() {
     with_symbols(&mut w, "pipe");
     // two pumps on the principle page
     let pump = {
-        let info = w.book.find("FHP001").expect("Pumpe in der Testbibliothek");
-        w.book.symbol(&info.path).unwrap()
+        let info = w.doc.book.find("FHP001").expect("Pumpe in der Testbibliothek");
+        w.doc.book.symbol(&info.path).unwrap()
     };
     let mut syms = Vec::new();
     for x in [300.0, 600.0] {
-        let range = w.session.as_mut().unwrap().place_symbol(24, &pump, [x, 300.0], None).unwrap();
-        let doc = w.session.as_ref().unwrap().doc(24).unwrap();
+        let range = w.doc.session.as_mut().unwrap().place_symbol(24, &pump, [x, 300.0], None).unwrap();
+        let doc = w.doc.session.as_ref().unwrap().doc(24).unwrap();
         syms.push(doc.objs(&range).into_iter().find_map(|o| o.raw_int("sym").filter(|_| o.raw_kind() == "Symb")).map(kxewf::devices::placement_id).unwrap());
     }
-    w.touch(24);
+    w.doc.touch(24);
     // the principle page has own symbols already; only our two pumps should count
     let ports: Vec<principle::PipePort> = principle::pipe_ports(&w, 24).into_iter().filter(|p| p.sym.is_some_and(|s| syms.contains(&s))).collect();
     assert_eq!(ports.len(), 4, "{ports:?}");
@@ -322,13 +322,13 @@ fn pipe_draws_a_medium_line_between_ports_as_one_undo_step() {
     assert_eq!(before, all_bytes(&mut w));
 
     // command: medium, arrow and code
-    let n0 = w.session.as_ref().unwrap().doc(24).unwrap().objects.len();
+    let n0 = w.doc.session.as_ref().unwrap().doc(24).unwrap().objects.len();
     let arg = format!("blatt=24;medium=Heizung Vorlauf;von={},{};nach={},{};pfeil=vor;kuerzel=ja", p1[0], p1[1], p2[0], p2[1]);
     let r = principle::pipe(&mut w, Some(&arg));
     assert!(r.ok && r.changed == vec![24], "{}", r.message);
     assert!(r.message.contains("Heizung Vorlauf") && r.message.contains("Fliesspfeil") && r.message.contains("Kürzel"), "{}", r.message);
     {
-        let doc = w.session.as_ref().unwrap().doc(24).unwrap();
+        let doc = w.doc.session.as_ref().unwrap().doc(24).unwrap();
         assert!(doc.objects.len() >= n0 + 3, "Linie, Pfeil, Text");
         let line = doc.objects.iter().skip(n0).find(|o| o.raw_kind() == "Line").expect("neue Linie");
         assert_eq!(kxsdk::principle::media::medium_of(&line.style).map(|m| m.name.as_ref()), Some("Heizung Vorlauf"), "die Linie trägt den Stil des Mediums");
@@ -389,8 +389,8 @@ fn reconcile_reports_and_fixes_model_schema_differences_one_step_each() {
     let r = principle::reconcile(&mut w, Some(&ca));
     assert!(r.ok && r.message.contains("stimmen überein"), "{}", r.message);
     // a title in the schematic the model does not know
-    w.session.as_mut().unwrap().add_function_title(24, 3, "TF007 Vorlauffühler");
-    w.touch(24);
+    w.doc.session.as_mut().unwrap().add_function_title(24, 3, "TF007 Vorlauffühler");
+    w.doc.touch(24);
     let list = principle::reconcile_findings(&mut w, Some(&cat_dir));
     let f = find(&list, "Nicht im Modell", "TF007");
     assert_eq!((f.severity, f.anl.as_str(), f.pages.clone()), ("hinweis", "H12", vec![24]));
@@ -401,7 +401,7 @@ fn reconcile_reports_and_fixes_model_schema_differences_one_step_each() {
     let r = do_action(&mut w, &ca, f, "übernehmen");
     assert!(r.ok && r.message.contains("TF007 Vorlauffühler"), "{}", r.message);
     assert_eq!(agg_tags(&w), vec!["TF007"]);
-    assert_eq!(w.kp.as_ref().unwrap().plant.aggregates[0].type_id, "aggr.tf", "Katalogtyp zum Code");
+    assert_eq!(w.doc.kp.as_ref().unwrap().plant.aggregates[0].type_id, "aggr.tf", "Katalogtyp zum Code");
     assert_eq!(before, all_bytes(&mut w), "das Schema bleibt unverändert");
     assert!(principle::reconcile_findings(&mut w, Some(&cat_dir)).iter().all(|f| f.kind != "Nicht im Modell"));
     let r = do_action(&mut w, &ca, f, "übernehmen");
@@ -409,8 +409,8 @@ fn reconcile_reports_and_fixes_model_schema_differences_one_step_each() {
 
     // renumbered in EWF: model PU001, the schematic now has PU005
     assert!(principle::aggregate(&mut w, Some(&format!("typ=PU;name=Pumpe;anlage=H12;{ca}"))).ok);
-    w.session.as_mut().unwrap().add_function_title(24, 1, "PU005 Pumpe");
-    w.touch(24);
+    w.doc.session.as_mut().unwrap().add_function_title(24, 1, "PU005 Pumpe");
+    w.doc.touch(24);
     let list = principle::reconcile_findings(&mut w, Some(&cat_dir));
     let missing = find(&list, "Ansicht fehlt", "PU001");
     assert_eq!(missing.severity, "warnung");
@@ -422,16 +422,16 @@ fn reconcile_reports_and_fixes_model_schema_differences_one_step_each() {
     assert!(principle::reconcile_findings(&mut w, Some(&cat_dir)).iter().all(|f| f.tag != "PU005" && f.tag != "PU001"));
 
     // name changed in the schematic: adopt into the model …
-    w.session.as_mut().unwrap().add_function_title(24, 4, "TF007 Rücklauf");
-    w.touch(24);
+    w.doc.session.as_mut().unwrap().add_function_title(24, 4, "TF007 Rücklauf");
+    w.doc.touch(24);
     let list = principle::reconcile_findings(&mut w, Some(&cat_dir));
     let name = list.iter().find(|f| f.kind == "Name abweichend" && f.tag == "TF007").expect("Name abweichend");
     let r = do_action(&mut w, &ca, name, "übernehmen");
     assert!(r.ok && r.message.contains("TF007"), "{}", r.message);
-    assert_eq!(w.kp.as_ref().unwrap().plant.find_tag("H12", "TF007").unwrap().name, "Rücklauf");
+    assert_eq!(w.doc.kp.as_ref().unwrap().plant.find_tag("H12", "TF007").unwrap().name, "Rücklauf");
     // … or reset the schematic: one step, the page changes and comes back with undo
-    let pu5 = w.kp.as_ref().unwrap().plant.find_tag("H12", "PU005").unwrap().id;
-    w.kp.as_mut().unwrap().plant.get_mut(pu5).unwrap().name = "Ladepumpe".into();
+    let pu5 = w.doc.kp.as_ref().unwrap().plant.find_tag("H12", "PU005").unwrap().id;
+    w.doc.kp.as_mut().unwrap().plant.get_mut(pu5).unwrap().name = "Ladepumpe".into();
     let list = principle::reconcile_findings(&mut w, Some(&cat_dir));
     let diff = find(&list, "Name abweichend", "PU005");
     assert!(diff.text.contains("Ladepumpe"));
@@ -449,10 +449,10 @@ fn reconcile_reports_and_fixes_model_schema_differences_one_step_each() {
     assert!(r.ok && r.message.contains("stimmen schon") && r.changed.is_empty(), "{}", r.message);
 
     // remove: gone from the model, the number stays taken
-    let id = w.kp.as_ref().unwrap().plant.find_tag("H12", "TF007").unwrap().id;
+    let id = w.doc.kp.as_ref().unwrap().plant.find_tag("H12", "TF007").unwrap().id;
     let r = principle::reconcile(&mut w, Some(&format!("aktion=entfernen;id={id}")));
     assert!(r.ok && r.message.contains("gesperrt"), "{}", r.message);
-    assert_eq!(w.kp.as_ref().unwrap().plant.next_num("H12", "TF", &[]), "008");
+    assert_eq!(w.doc.kp.as_ref().unwrap().plant.next_num("H12", "TF", &[]), "008");
     let r = principle::reconcile(&mut w, Some(&format!("aktion=entfernen;id={id}")));
     assert!(!r.ok && r.message.contains("nicht mehr"), "{}", r.message);
     assert!(std::fs::read_to_string(sidecar(&w)).unwrap().contains("\"num\": \"005\""));
@@ -463,7 +463,7 @@ fn reconcile_handles_catalog_links_and_parameters() {
     let (mut w, _p) = open_a3("recon-cat");
     let (cat_dir, ca) = catalog("recon-cat");
     assert!(principle::aggregate(&mut w, Some(&format!("typ=PU;blatt=24;spalte=1;{ca}"))).ok);
-    let id = w.kp.as_ref().unwrap().plant.aggregates[0].id;
+    let id = w.doc.kp.as_ref().unwrap().plant.aggregates[0].id;
     // the catalog entry changes: finding with change log, "gesehen" settles it
     let mut cat = Catalog::open(&cat_dir);
     let mut t = cat.aggregate_type("aggr.pu").unwrap().clone();
@@ -475,22 +475,22 @@ fn reconcile_handles_catalog_links_and_parameters() {
     assert!(do_action(&mut w, &ca, newer, "gesehen").ok);
     assert!(principle::reconcile_findings(&mut w, Some(&cat_dir)).iter().all(|f| f.kind != "Katalog geändert"));
     // without a catalog type (adopted from the schematic): link
-    w.kp.as_mut().unwrap().plant.get_mut(id).unwrap().type_id.clear();
+    w.doc.kp.as_mut().unwrap().plant.get_mut(id).unwrap().type_id.clear();
     let list = principle::reconcile_findings(&mut w, Some(&cat_dir));
     let un = find(&list, "Ohne Katalogtyp", "PU001");
     assert_eq!(un.severity, "hinweis");
     let r = do_action(&mut w, &ca, un, "verknüpfen");
     assert!(r.ok && r.message.contains("aggr.pu"), "{}", r.message);
-    assert_eq!(w.kp.as_ref().unwrap().plant.get(id).unwrap().type_id, "aggr.pu");
+    assert_eq!(w.doc.kp.as_ref().unwrap().plant.get(id).unwrap().type_id, "aggr.pu");
     let r = principle::reconcile(&mut w, Some(&format!("aktion=verknuepfen;id={id};typ=aggr.gibts-nicht;{ca}")));
     assert!(!r.ok && r.message.contains("gibt es nicht"), "{}", r.message);
     // a parameter value the type no longer allows
-    w.kp.as_mut().unwrap().plant.get_mut(id).unwrap().params.insert("drive".into(), "zauber".into());
+    w.doc.kp.as_mut().unwrap().plant.get_mut(id).unwrap().params.insert("drive".into(), "zauber".into());
     let list = principle::reconcile_findings(&mut w, Some(&cat_dir));
     let bad = find(&list, "Parameter", "PU001");
     assert!(bad.text.contains("zauber"));
     assert!(do_action(&mut w, &ca, bad, "entfernen").ok);
-    assert!(w.kp.as_ref().unwrap().plant.get(id).unwrap().params.is_empty());
+    assert!(w.doc.kp.as_ref().unwrap().plant.get(id).unwrap().params.is_empty());
     let r = principle::reconcile(&mut w, Some(&format!("aktion=parameter_entfernen;id={id};key=drive;{ca}")));
     assert!(!r.ok && r.message.contains("gibt es nicht"), "{}", r.message);
     // discontinued
@@ -527,13 +527,13 @@ fn reconcile_rejects_bad_actions_and_adopts_all_titles() {
     assert!(std::fs::metadata(sidecar(&w)).is_err(), "Fehleingaben legen keine Projektdatei an … ");
     // adopt all titles
     for (c, t) in [(1, "PU003 Pumpe"), (2, "VE002 Ventilator"), (3, "Steuersicherung")] {
-        w.session.as_mut().unwrap().add_function_title(24, c, t);
+        w.doc.session.as_mut().unwrap().add_function_title(24, c, t);
     }
-    w.touch(24);
+    w.doc.touch(24);
     let r = principle::reconcile(&mut w, Some(&format!("aktion=alle_uebernehmen;{ca}")));
     assert!(r.ok && r.message.contains("2 Aggregate"), "{}", r.message);
     assert_eq!(agg_tags(&w), vec!["PU003", "VE002"]);
-    assert_eq!(w.kp.as_ref().unwrap().plant.next_num("H12", "PU", &[]), "004");
+    assert_eq!(w.doc.kp.as_ref().unwrap().plant.next_num("H12", "PU", &[]), "004");
 }
 
 #[test]
@@ -543,7 +543,7 @@ fn aggregate_puts_a_company_macro_under_the_title() {
     let (_c, ca) = catalog("agg-macro");
     // macro from a device of the sample (-M1 on page 11)
     let (a, b) = {
-        let doc = w.session.as_ref().unwrap().doc(11).unwrap();
+        let doc = w.doc.session.as_ref().unwrap().doc(11).unwrap();
         let g = doc.groups().into_iter().find(|(s, e)| doc.objects[*s..=*e].iter().any(|o| o.raw_kind() == "sKen" && o.text().as_deref() == Some("-M1"))).expect("Gerät -M1");
         g
     };
@@ -554,12 +554,12 @@ fn aggregate_puts_a_company_macro_under_the_title() {
     w.view.clear_selection();
     let file = dir.join("Motor.ewd");
     let before = all_bytes(&mut w);
-    let n0 = w.session.as_ref().unwrap().doc(11).unwrap().objects.len();
+    let n0 = w.doc.session.as_ref().unwrap().doc(11).unwrap().objects.len();
     let r = principle::aggregate(&mut w, Some(&format!("typ=PU;anlage=LC31.D2;blatt=11;spalte=6;makro={};{ca}", file.display())));
     assert!(r.ok && r.changed == vec![11] && r.message.contains("Makro eingesetzt"), "{}", r.message);
-    assert!(w.session.as_ref().unwrap().doc(11).unwrap().objects.len() > n0 + 1, "Titel und Makro");
+    assert!(w.doc.session.as_ref().unwrap().doc(11).unwrap().objects.len() > n0 + 1, "Titel und Makro");
     assert!(titles(&w, 11).iter().any(|t| t.1 == "PU001 Pumpe"), "{:?}", titles(&w, 11));
-    let tags: Vec<String> = w.session.as_ref().unwrap().doc(11).unwrap().objects.iter().filter(|o| o.raw_kind() == "sKen").filter_map(|o| o.text()).collect();
+    let tags: Vec<String> = w.doc.session.as_ref().unwrap().doc(11).unwrap().objects.iter().filter(|o| o.raw_kind() == "sKen").filter_map(|o| o.text()).collect();
     assert_eq!(tags.iter().filter(|t| t.as_str() == "-M1").count(), 1, "die Kopie bekommt ein neues Kennzeichen: {tags:?}");
     // title and macro are one step
     assert!(w.undo());
@@ -578,16 +578,16 @@ fn pipe_tool_previews_sets_the_start_and_draws_with_the_second_click_as_one_step
     let (mut w, _p) = open_a3("pipe-tool");
     with_symbols(&mut w, "pipe-tool");
     let pump = {
-        let info = w.book.find("FHP001").expect("Pumpe in der Testbibliothek");
-        w.book.symbol(&info.path).unwrap()
+        let info = w.doc.book.find("FHP001").expect("Pumpe in der Testbibliothek");
+        w.doc.book.symbol(&info.path).unwrap()
     };
     let mut syms = Vec::new();
     for x in [300.0, 600.0] {
-        let range = w.session.as_mut().unwrap().place_symbol(24, &pump, [x, 300.0], None).unwrap();
-        let doc = w.session.as_ref().unwrap().doc(24).unwrap();
+        let range = w.doc.session.as_mut().unwrap().place_symbol(24, &pump, [x, 300.0], None).unwrap();
+        let doc = w.doc.session.as_ref().unwrap().doc(24).unwrap();
         syms.push(doc.objs(&range).into_iter().find_map(|o| o.raw_int("sym").filter(|_| o.raw_kind() == "Symb")).map(kxewf::devices::placement_id).unwrap());
     }
-    w.touch(24);
+    w.doc.touch(24);
     w.save().unwrap();
     let ports: Vec<principle::PipePort> = principle::pipe_ports(&w, 24).into_iter().filter(|p| p.sym.is_some_and(|s| syms.contains(&s))).collect();
     let p1 = ports.iter().filter(|p| p.sym == Some(syms[0])).map(|p| p.pt).max_by(|a, b| a[0].total_cmp(&b[0])).unwrap();
@@ -622,12 +622,12 @@ fn pipe_tool_previews_sets_the_start_and_draws_with_the_second_click_as_one_step
     assert_eq!(o.preview, vec![[p1[0], p1[1], p2[0], p2[1]]], "gerade Verbindung zweier fluchtender Anschlüsse");
     assert_eq!(before, all_bytes(&mut w));
     // the second click draws: line, flow arrow, code; one step
-    let n0 = w.session.as_ref().unwrap().doc(24).unwrap().objects.len();
+    let n0 = w.doc.session.as_ref().unwrap().doc(24).unwrap().objects.len();
     let o = w.input(ev("down", 24, [p2[0] - 1.0, p2[1] + 1.0]));
     assert!(o.committed.is_some(), "{}", o.message);
     assert!(o.message.contains("Fliesspfeil") && o.message.contains("Kürzel"), "{}", o.message);
     {
-        let doc = w.session.as_ref().unwrap().doc(24).unwrap();
+        let doc = w.doc.session.as_ref().unwrap().doc(24).unwrap();
         let line = doc.objects.iter().skip(n0).find(|o| o.raw_kind() == "Line").expect("neue Linie");
         assert_eq!(kxsdk::principle::media::medium_of(&line.style).map(|m| m.name.as_ref()), Some("Heizung Vorlauf"));
         assert!(doc.objects.iter().skip(n0).any(|o| o.text().as_deref() == Some("HV")));

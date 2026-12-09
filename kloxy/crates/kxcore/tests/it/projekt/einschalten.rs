@@ -10,7 +10,7 @@ fn work_copy(tag: &str) -> kxtest::Projekt {
 fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = work_copy(tag);
     let w = Workspace::open(proj.path());
-    assert!(w.is_open(), "{:?}", w.error);
+    assert!(w.doc.is_open(), "{:?}", w.doc.error);
     (w, proj)
 }
 
@@ -23,7 +23,7 @@ fn work_copy_a3(tag: &str) -> kxtest::Projekt {
 fn open_a3(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = work_copy_a3(tag);
     let w = Workspace::open(proj.path());
-    assert!(w.is_open(), "{:?}", w.error);
+    assert!(w.doc.is_open(), "{:?}", w.doc.error);
     (w, proj)
 }
 
@@ -53,11 +53,11 @@ fn switching_on_colours_wires_by_potential() {
     // aus: nichts zu färben
     let v = w.sim_view().unwrap();
     assert!(!v.on && v.pages.is_empty());
-    assert!(!w.sim_on());
+    assert!(!w.doc.sim_on());
     w.sim_set(true).unwrap();
-    assert!(w.sim_on());
+    assert!(w.doc.sim_on());
     let v = w.sim_view().unwrap();
-    assert!(v.on && v.stable && v.gen == w.gen);
+    assert!(v.on && v.stable && v.gen == w.doc.gen);
     assert!(v.pages.len() >= ELEKTRO.len(), "{} Blätter", v.pages.len());
     let live = live_groups(&v);
     assert!(live > 0, "die Steuerspannung erreicht Leitungen");
@@ -145,7 +145,7 @@ fn pointer_click_operates_a_device_or_shows_the_potential_over_all_sheets() {
     let rail = v.pages.iter().flat_map(|p| p.wires.iter()).filter(|g| g.live.iter().any(|l| l == "L1")).max_by_key(|g| g.objs.len()).expect("Potential L1").clone();
     let (page, obj) = v.pages.iter().find_map(|p| p.wires.iter().find(|g| g.pot == rail.pot).map(|g| (p.page, g.objs[0]))).unwrap();
     // ein Punkt auf der Leitung
-    let items = w.page_items(page);
+    let items = w.doc.page_items(page);
     let pt = items.iter().find_map(|it| match (&it.prim, it.obj) {
         (kxewf::draw::Prim::Path { pts, .. }, Some(o)) if o == obj && pts.len() >= 2 => Some([(pts[0][0] + pts[1][0]) / 2.0, (pts[0][1] + pts[1][1]) / 2.0]),
         _ => None,
@@ -193,15 +193,15 @@ fn pointer_click_operates_a_device_or_shows_the_potential_over_all_sheets() {
     let devs = devices(&mut w);
     let f2 = devs.iter().find(|d| d.kind == "schutz" && d.tag.ends_with("F2")).unwrap().clone();
     let doc_obj = {
-        let doc = w.session.as_ref().unwrap().doc(f2.page).unwrap();
+        let doc = w.doc.session.as_ref().unwrap().doc(f2.page).unwrap();
         doc.groups().into_iter().find_map(|(s, e)| {
             let id = doc.objects[s..=e].iter().find(|o| o.raw_kind() == "Symb").and_then(|o| o.raw_int("sym"))?;
             (kxewf::devices::placement_id(id) == f2.sym).then_some((s, e))
         })
     };
     let (s, e) = doc_obj.expect("Gruppe von -F2");
-    let items = w.page_items(f2.page);
-    let m = w.session.as_ref().unwrap().model(f2.page).unwrap();
+    let items = w.doc.page_items(f2.page);
+    let m = w.doc.session.as_ref().unwrap().model(f2.page).unwrap();
     let p = items.iter().find_map(|it| match (&it.prim, it.obj.and_then(|o| m.pos_of(o))) {
         (kxewf::draw::Prim::Path { pts, closed: true, .. }, Some(o)) if o >= s && o <= e && pts.len() >= 3 => Some(pts[0]),
         _ => None,
@@ -242,11 +242,11 @@ fn area_of_the_selection_lists_the_devices_inside() {
 fn commands_toggle_the_simulation_and_the_view_follows_edits() {
     let (mut w, _p) = open("cmds");
     let r = exec(&mut w, "sim.toggle");
-    assert!(r.ok && w.sim_on(), "{}", r.message);
+    assert!(r.ok && w.doc.sim_on(), "{}", r.message);
     let r = exec_arg(&mut w, "sim.toggle", Some("ein"));
-    assert!(r.ok && w.sim_on(), "ein bleibt ein");
+    assert!(r.ok && w.doc.sim_on(), "ein bleibt ein");
     let r = exec_arg(&mut w, "sim.toggle", Some("aus"));
-    assert!(r.ok && !w.sim_on() && r.message.contains("ausgeschaltet"));
+    assert!(r.ok && !w.doc.sim_on() && r.message.contains("ausgeschaltet"));
     exec(&mut w, "sim.toggle");
     // eine Änderung am Schema (Leitung gelöscht): die Färbung folgt dem neuen Stand
     let v0 = w.sim_view().unwrap();
@@ -254,7 +254,7 @@ fn commands_toggle_the_simulation_and_the_view_follows_edits() {
     w.select_ids(102, vec![wire]);
     assert!(exec(&mut w, "mod.delete").ok);
     let v1 = w.sim_view().unwrap();
-    assert_eq!(v1.gen, w.gen);
+    assert_eq!(v1.gen, w.doc.gen);
     assert!(v1.gen > v0.gen);
     assert_ne!(
         v0.pages.iter().find(|p| p.page == 102).map(|p| p.wires.iter().map(|g| g.objs.len()).sum::<usize>()),
@@ -319,7 +319,7 @@ fn the_simulation_view_lists_short_circuits_of_the_schema_with_wires_and_a_messa
     // jedes Schaltglied einmal von Hand umschalten: wo daraus ein Kurzschluss wird, muss die Ansicht ihn zeigen
     let mut syms: Vec<(i64, kxmodel::PlacementId)> = Vec::new();
     for p in [10i64, 11, 12, 13, 15] {
-        let doc = w.session.as_ref().unwrap().doc(p).unwrap();
+        let doc = w.doc.session.as_ref().unwrap().doc(p).unwrap();
         for (a, b) in doc.groups() {
             if let Some(id) = doc.objects[a..=b].iter().find(|o| o.raw_kind() == "Symb").and_then(|o| o.raw_int("sym")) {
                 syms.push((p, kxewf::devices::placement_id(id)));

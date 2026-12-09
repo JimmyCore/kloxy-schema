@@ -18,7 +18,7 @@
 use crate::base::args::{get, parse_args, yes};
 use crate::commands::CommandOut;
 use crate::out::{all_pages, out};
-use crate::workspace::Workspace;
+use crate::workspace::{Document, Workspace};
 use kxdocs::project::{self as pd, ProjectData, ProjectSettings};
 use kxplant::structure::FormInfo;
 use kxsdk::project::sidecar::{sidecar_path, Attribute, KProject, Target, HEADER_NAMES};
@@ -32,18 +32,18 @@ fn has_flag(args: &[(String, String)], keys: &[&str]) -> bool {
 }
 
 pub(crate) fn sidecar_save(w: &mut Workspace) -> Result<(), String> {
-    let (Some(kp), Some(path)) = (w.kp.as_ref(), w.path.as_ref()) else { return Ok(()) };
+    let (Some(kp), Some(path)) = (w.doc.kp.as_ref(), w.doc.path.as_ref()) else { return Ok(()) };
     kp.save(&sidecar_path(path)).map_err(|e| format!("Projektdatei konnte nicht gespeichert werden: {e}"))
 }
 
 /// The plant model of the sidecar; when it is missing, it is made from the defaults.
 pub(crate) fn ensure_kp(w: &mut Workspace) -> Option<&mut KProject> {
-    if w.kp.is_none() {
-        let s = w.session.as_ref()?;
+    if w.doc.kp.is_none() {
+        let s = w.doc.session.as_ref()?;
         let first = s.page_list().first().map(|p| p.0).unwrap_or(0);
-        w.kp = Some(KProject::defaults(s, first));
+        w.doc.kp = Some(KProject::defaults(s, first));
     }
-    w.kp.as_mut()
+    w.doc.kp.as_mut()
 }
 
 // ------------------------------------------------------------------ project data (proj.data)
@@ -51,19 +51,19 @@ pub(crate) fn ensure_kp(w: &mut Workspace) -> Option<&mut KProject> {
 impl Workspace {
     /// Project data for the dialog: attributes of the sidecar (or the defaults, filled from the schema).
     pub fn project_data(&self) -> ProjectData {
-        pd::project_data(self.session.as_ref(), self.kp.as_ref(), self.path.as_deref(), self.view.sel_page())
+        pd::project_data(self.doc.session.as_ref(), self.doc.kp.as_ref(), self.doc.path.as_deref(), self.view.sel_page())
     }
 
     /// Replaces the attributes (the dialog „Projektdaten“ sends the whole table), saves them in the sidecar and, with
     /// `apply`, writes them into the schema (one undo step; „nothing changed“ makes no step).
     pub fn project_data_set(&mut self, attributes: Vec<Attribute>, apply: bool) -> CommandOut {
-        if self.session.is_none() {
+        if self.doc.session.is_none() {
             return out(self, false, "Kein Schema geöffnet.", vec![]);
         }
         if self.proposal_open() {
             return out(self, false, "Erst den Vorschlag der KI übernehmen oder verwerfen.", vec![]);
         }
-        let is_project = self.session.as_ref().is_some_and(|s| s.project().is_some());
+        let is_project = self.doc.session.as_ref().is_some_and(|s| s.project().is_some());
         if let Err(e) = pd::check_targets(is_project, &attributes) {
             return out(self, false, e, vec![]);
         }
@@ -76,18 +76,18 @@ impl Workspace {
         if !apply {
             return out(self, true, if changed_kp { "Projektdaten gespeichert (noch nicht ins Schema geschrieben)." } else { "Projektdaten unverändert." }, vec![]);
         }
-        self.checkpoint();
+        self.doc.checkpoint();
         let r = {
-            let kp = self.kp.clone().unwrap_or_default();
-            kp.apply(self.session.as_mut().expect("Schema offen: weiter oben in dieser Funktion geprüft"))
+            let kp = self.doc.kp.clone().unwrap_or_default();
+            kp.apply(self.doc.session.as_mut().expect("Schema offen: weiter oben in dieser Funktion geprüft"))
         };
         match r {
             Ok(0) => {
-                self.drop_checkpoint();
+                self.doc.drop_checkpoint();
                 out(self, true, "Projektdaten gespeichert; im Schema stand schon alles so.", vec![])
             }
             Ok(n) => {
-                self.touch_all();
+                self.doc.touch_all();
                 let ch = all_pages(self);
                 out(self, true, format!("Projektdaten übernommen ({n} Texte geändert). Mit Speichern ins Schema schreiben."), ch)
             }
@@ -105,7 +105,7 @@ impl Workspace {
 /// saves only in the sidecar). The targets (project header, form field) stay as they are; changing them goes through
 /// `Workspace::project_data_set`.
 pub fn proj_data(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
-    if w.session.is_none() {
+    if w.doc.session.is_none() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
     let args = parse_args(arg);
@@ -246,7 +246,7 @@ impl Workspace {
 
     /// Applies the company profile to the schema: logo and company texts (one undo step).
     pub fn company_apply(&mut self, dir: Option<&Path>) -> CommandOut {
-        if self.session.is_none() {
+        if self.doc.session.is_none() {
             return out(self, false, "Kein Schema geöffnet.", vec![]);
         }
         if self.proposal_open() {
@@ -254,14 +254,14 @@ impl Workspace {
         }
         let dir = dir.map(Path::to_path_buf).unwrap_or_else(company_dir);
         let (cp, _) = pd::load_company(&dir);
-        self.checkpoint();
-        match cp.apply(self.session.as_mut().expect("Schema offen: weiter oben in dieser Funktion geprüft"), &dir) {
+        self.doc.checkpoint();
+        match cp.apply(self.doc.session.as_mut().expect("Schema offen: weiter oben in dieser Funktion geprüft"), &dir) {
             Ok(0) => {
-                self.drop_checkpoint();
+                self.doc.drop_checkpoint();
                 out(self, true, "Firmenprofil: im Schema stand schon alles so.", vec![])
             }
             Ok(n) => {
-                self.touch_all();
+                self.doc.touch_all();
                 let ch = all_pages(self);
                 out(self, true, format!("Firmenprofil angewendet ({n} Änderungen). Mit Speichern ins Schema schreiben."), ch)
             }
@@ -371,7 +371,7 @@ pub fn proj_company(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         msg = "Firmenprofil: nichts geändert.".into();
     }
     if has_flag(&args, &["anwenden"]) {
-        if w.session.is_none() {
+        if w.doc.session.is_none() {
             return out(w, false, format!("{msg} Zum Anwenden fehlt ein geöffnetes Schema."), vec![]);
         }
         let mut r = w.company_apply(Some(&dir));
@@ -399,15 +399,10 @@ pub fn grid_toggle(current: bool, arg: Option<&str>) -> (bool, String) {
 // ------------------------------------------------------------------ settings (main.ewm)
 
 impl Workspace {
-    /// Settings of the project (header of `main.ewm`). Single sheets have none: then everything is empty.
-    pub fn project_settings(&self) -> ProjectSettings {
-        pd::settings(self.session.as_ref(), self.kp.as_ref())
-    }
-
     /// Sets settings: pairs (key, value) as `kxdocs::project::plan_settings` checks them. Together they are one undo
     /// step; when nothing changes, none.
     pub fn project_settings_set(&mut self, changes: &[(String, String)]) -> CommandOut {
-        let Some(s) = self.session.as_ref() else { return out(self, false, "Kein Schema geöffnet.", vec![]) };
+        let Some(s) = self.doc.session.as_ref() else { return out(self, false, "Kein Schema geöffnet.", vec![]) };
         if s.project().is_none() {
             return out(self, false, "Die Einstellungen stehen im Projekt (main.ewm); ein Einzelblatt hat keine.", vec![]);
         }
@@ -419,58 +414,58 @@ impl Workspace {
             Ok(p) => p,
             Err(e) => return out(self, false, e, vec![]),
         };
-        let s = self.session.as_ref().expect("schema open: checked above");
+        let s = self.doc.session.as_ref().expect("schema open: checked above");
         let differs = plan.header_differs(s.project().expect("project open: checked above"));
-        let profile_differs = plan.profile_differs(s, self.kp.as_ref());
-        let rule_differs = plan.rule_differs(self.kp.as_ref());
+        let profile_differs = plan.profile_differs(s, self.doc.kp.as_ref());
+        let rule_differs = plan.rule_differs(self.doc.kp.as_ref());
         if !differs && !profile_differs && !rule_differs {
             return out(self, true, "Einstellungen: nichts zu ändern.", vec![]);
         }
-        let rule_before = (self.tag_rule_on(), self.tag_options());
+        let rule_before = (self.doc.tag_rule_on(), self.tag_options());
         if differs || rule_differs {
-            self.checkpoint();
+            self.doc.checkpoint();
         }
         if rule_differs || (differs && plan.sets_format()) {
             // parts of the path rule in the sidecar belong to the same step
             ensure_kp(self);
-            self.mark_side();
-            if let Some(kp) = self.kp.as_mut() {
+            self.doc.mark_side();
+            if let Some(kp) = self.doc.kp.as_mut() {
                 plan.apply_rule(kp);
             }
         }
         if differs {
-            plan.apply_header(self.session.as_mut().and_then(|s| s.project_mut()).expect("project open: checked above"));
-            self.touch_all();
+            plan.apply_header(self.doc.session.as_mut().and_then(|s| s.project_mut()).expect("project open: checked above"));
+            self.doc.touch_all();
         }
         // header `bmk` and the switch of the path rule agree; when the rule changes, it applies at once
         let mut renamed = 0;
         if differs || rule_differs {
             // an own pattern decides the kind in the header (letter first = kbs), so EWF reads the same
             if let Some(p) = plan.pattern.as_ref().filter(|p| !p.is_empty()) {
-                if kxewf::session::pathtags::mode_pattern(&self.tag_mode()).is_some() {
+                if kxewf::session::pathtags::mode_pattern(&self.doc.tag_mode()).is_some() {
                     crate::commands::set_tag_mode_header(self, if p.starts_with("{bk}") { "kbs" } else { "bks" });
                 }
             }
-            let on = kxewf::session::pathtags::mode_pattern(&self.tag_mode()).is_some();
-            if let Some(kp) = self.kp.as_mut() {
+            let on = kxewf::session::pathtags::mode_pattern(&self.doc.tag_mode()).is_some();
+            if let Some(kp) = self.doc.kp.as_mut() {
                 if plan.sets_format() {
                     kp.tag_rule = if on { "pfad".into() } else { String::new() };
                 }
             }
-            if (self.tag_rule_on(), self.tag_options()) != rule_before {
+            if (self.doc.tag_rule_on(), self.tag_options()) != rule_before {
                 if let Some(rep) = self.apply_tag_rule() {
                     renamed = rep.renamed.len();
                 }
-                self.touch_all();
+                self.doc.touch_all();
             }
-            if self.kp.is_some() {
+            if self.doc.kp.is_some() {
                 if let Err(e) = sidecar_save(self) {
                     return out(self, false, e, vec![]);
                 }
             }
         }
         if let Some(id) = plan.profile.clone() {
-            if let Some(s) = self.session.as_mut() {
+            if let Some(s) = self.doc.session.as_mut() {
                 s.tag_profile = kxewf::session::designation::Profile::from_id(&id);
             }
             if let Some(kp) = ensure_kp(self) {
@@ -490,15 +485,22 @@ impl Workspace {
     }
 }
 
+impl Document {
+    /// Settings of the project (header of `main.ewm`). Single sheets have none: then everything is empty.
+    pub fn project_settings(&self) -> ProjectSettings {
+        pd::settings(self.session.as_ref(), self.kp.as_ref())
+    }
+}
+
 /// Settings as a command (the command line and the AI call it; no ribbon command). Without an argument the values
 /// as a message, otherwise `norm=DIN EN 61346;kennzeichen=knn_pre_upr_din;blattzahl=999;optionen=snap grid;hide=;profil=81346-2009`.
 pub fn proj_settings(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
-    if w.session.is_none() {
+    if w.doc.session.is_none() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
     let args = parse_args(arg);
     if args.is_empty() {
-        let s = w.project_settings();
+        let s = w.doc.project_settings();
         return out(w, true, pd::settings_summary(&s), vec![]);
     }
     if args.iter().any(|(k, _)| k.is_empty()) {

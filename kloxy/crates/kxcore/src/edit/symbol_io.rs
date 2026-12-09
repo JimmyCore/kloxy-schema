@@ -409,8 +409,8 @@ fn read_symbol_file(path: &Path) -> Result<Source, String> {
 /// Die Symbole, die im offenen Projekt stecken: je Bibliotheks-Kennung die Zeichnung des ersten Geräts.
 fn read_project(w: &mut Workspace) -> Result<Source, String> {
     let pages = crate::out::all_pages(w);
-    let name = w.path.as_ref().and_then(|p| p.file_stem()).map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "Projekt".into());
-    let s = w.session.as_mut().ok_or("Kein Projekt offen.")?;
+    let name = w.doc.path.as_ref().and_then(|p| p.file_stem()).map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "Projekt".into());
+    let s = w.doc.session.as_mut().ok_or("Kein Projekt offen.")?;
     let mut seen: BTreeMap<String, Incoming> = BTreeMap::new();
     let mut unreadable = Vec::new();
     for page in pages {
@@ -543,7 +543,7 @@ fn plan_rows(w: &mut Workspace, src: &Source, root: &Path, new: bool, target: &I
         let path_of = |item: &str| root.join(&sec).join(&grp).join(format!("{item}.ews"));
         let conflict = !s.item.is_empty() && path_of(&s.item).is_file();
         let same = conflict && std::fs::read(path_of(&s.item)).ok().zip(symio::renumber(&s.bytes, &format!("{sec}{grp}{}", s.item)).ok()).is_some_and(|(a, b)| symio::same_symbol(&a, &b));
-        let known = w.book.find(&s.id).is_some();
+        let known = w.doc.book.find(&s.id).is_some();
         let default = if same { ImportAction::Ueberspringen } else { ImportAction::Neu };
         let action = choices.iter().find(|c| c.id == s.id).map(|c| c.action).unwrap_or(default);
         let key = format!("{sec}/{grp}");

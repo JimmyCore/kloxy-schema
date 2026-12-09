@@ -31,12 +31,12 @@ fn copy_dir(src: &Path, dst: &Path) {
 }
 
 fn pages(w: &Workspace) -> Vec<i64> {
-    w.session.as_ref().unwrap().page_list().iter().map(|(n, _)| *n).collect()
+    w.doc.session.as_ref().unwrap().page_list().iter().map(|(n, _)| *n).collect()
 }
 
 /// Ein Schaltplan-Blatt und, falls es eines gibt, ein Listenblatt (braucht Projektlisten und Symbolsuche).
 fn samples(w: &Workspace) -> Vec<i64> {
-    let s = w.session.as_ref().unwrap();
+    let s = w.doc.session.as_ref().unwrap();
     let all = pages(w);
     let mut out = vec![all[0]];
     out.extend(all.iter().copied().find(|n| s.model(*n).is_some_and(|m| !m.tables.is_empty())));
@@ -47,19 +47,19 @@ fn samples(w: &Workspace) -> Vec<i64> {
 #[test]
 fn bild_im_anderen_thread_wie_im_kern() {
     let Some(mut w) = open("gleich") else { return };
-    assert!(w.session.as_ref().unwrap().read_view().symbol_lookup.is_some(), "die Lese-Kopie teilt die Symbolsuche");
+    assert!(w.doc.session.as_ref().unwrap().read_view().symbol_lookup.is_some(), "die Lese-Kopie teilt die Symbolsuche");
     for n in samples(&w) {
-        let job = w.page_job(n);
+        let job = w.doc.page_job(n);
         assert!(job.items.is_none(), "Blatt {n}: noch nicht gerechnet");
         let out = std::thread::spawn(move || job.run()).join().expect("Bild im Thread");
         let built = out.built.clone().expect("neu gerechnet");
         assert!(!built.is_empty(), "Blatt {n}: Zeichenliste leer");
-        w.take_page(&out);
+        w.doc.take_page(&out);
         // jetzt aus dem Zwischenspeicher, gleiches Bild wie im Kern
-        let again = w.page_job(n);
+        let again = w.doc.page_job(n);
         assert!(again.items.as_ref().is_some_and(|it| Arc::ptr_eq(it, &built)), "Blatt {n}: Zeichenliste abgelegt");
-        assert_eq!(w.page_bytes(n).0, out.bytes, "Blatt {n}: Bild gleich");
-        assert!(Arc::ptr_eq(&w.page_items(n), &built));
+        assert_eq!(w.doc.page_bytes(n).0, out.bytes, "Blatt {n}: Bild gleich");
+        assert!(Arc::ptr_eq(&w.doc.page_items(n), &built));
     }
 }
 
@@ -68,18 +68,18 @@ fn veraltetes_bild_bleibt_draussen() {
     let Some(mut w) = open("alt") else { return };
     let n = 101;
     // das Blatt ändert sich, während das Bild gerechnet wird
-    let out = w.page_job(n).run();
+    let out = w.doc.page_job(n).run();
     let st = kxewf::session::default_line_style();
-    w.session.as_mut().unwrap().add_line(n, [10.0, 10.0], [50.0, 10.0], &st).expect("Leitung");
-    w.touch(n);
-    w.take_page(&out);
-    assert!(w.page_job(n).items.is_none(), "Bild vom alten Stand nicht abgelegt");
-    assert_ne!(w.page_bytes(n).0, out.bytes, "neues Bild mit der Leitung");
+    w.doc.session.as_mut().unwrap().add_line(n, [10.0, 10.0], [50.0, 10.0], &st).expect("Leitung");
+    w.doc.touch(n);
+    w.doc.take_page(&out);
+    assert!(w.doc.page_job(n).items.is_none(), "Bild vom alten Stand nicht abgelegt");
+    assert_ne!(w.doc.page_bytes(n).0, out.bytes, "neues Bild mit der Leitung");
 
     // ein anderes geöffnetes Projekt (gleiche Blattnummern, Zähler wieder bei 0) nimmt kein Bild des vorigen
     let Some(first) = open("vorher") else { return };
     let Some(mut other) = open("anderes") else { return };
-    let out = first.page_job(n).run();
-    other.take_page(&out);
-    assert!(other.page_job(n).items.is_none(), "Bild eines anderen Arbeitsbereichs nicht abgelegt");
+    let out = first.doc.page_job(n).run();
+    other.doc.take_page(&out);
+    assert!(other.doc.page_job(n).items.is_none(), "Bild eines anderen Arbeitsbereichs nicht abgelegt");
 }

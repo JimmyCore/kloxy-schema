@@ -14,7 +14,7 @@ fn pt(p: [f64; 2]) -> Rect {
 impl Workspace {
     /// Reichte die Vorschau in `out` über die Seite hinaus (Ziehen, Leitungsgriff, Symbol setzen, Leitung)?
     pub(crate) fn preview_off_sheet(&self, out: &InputOut) -> bool {
-        let Some(s) = self.session.as_ref() else { return false };
+        let Some(s) = self.doc.session.as_ref() else { return false };
         let Some(m) = s.model(out.page) else { return false };
         let Some(area) = m.header.page_area() else { return false };
         let off = |r: Rect| !fits(area, r);

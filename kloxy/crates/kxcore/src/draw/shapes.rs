@@ -72,15 +72,15 @@ impl Workspace {
     }
 
     fn shape_commit(&mut self, page: i64, kind: &str, pts: &[P], out: &mut InputOut) {
-        self.checkpoint();
-        match self.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug").add_shape(page, kind, pts, &default_line_style()) {
+        self.doc.checkpoint();
+        match self.doc.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug").add_shape(page, kind, pts, &default_line_style()) {
             Some(i) => {
                 self.select_ids(page, [i]);
-                self.touch(page);
-                out.committed = Some(self.gen);
+                self.doc.touch(page);
+                out.committed = Some(self.doc.gen);
             }
             None => {
-                self.drop_checkpoint();
+                self.doc.drop_checkpoint();
                 self.set_message("Die Form konnte nicht gesetzt werden.");
             }
         }

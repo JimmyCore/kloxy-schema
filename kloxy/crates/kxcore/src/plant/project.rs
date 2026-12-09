@@ -1,7 +1,7 @@
 //! Project view of the core: plant model from the sidecar, and the cached project lists (navigator, findings, I/O
 //! list from `kxplant::lists`), computed on a worker after a change.
 
-use crate::workspace::Workspace;
+use crate::workspace::{Document, Workspace};
 use kxewf::session::datapoints::{default_patterns, rows_for_csv, DataPoint};
 use kxewf::session::Session;
 use kxplant::lists::{self, FieldDevice, IoRow, NavInfo, Problem};
@@ -55,29 +55,38 @@ impl ListsJob {
 }
 
 impl Workspace {
-    /// Controller patterns for the I/O list: from the project, else the usual ones.
-    fn patterns(&self) -> Vec<String> {
-        match self.kp.as_ref().map(|k| k.controllers.clone()) {
-            Some(c) if !c.is_empty() => c,
-            _ => default_patterns(),
-        }
-    }
-
     /// For the core thread: the job for the worker, when no follow-up is pending and the lists of this state are missing.
     pub fn lists_job(&mut self) -> Option<ListsJob> {
-        if self.lists_ready() || self.lists.sent == Some(self.gen) || self.follow_due() {
+        if self.doc.lists_ready() || self.doc.lists.sent == Some(self.doc.gen) || self.follow_due() {
             return None;
         }
-        let s = self.session.as_ref().filter(|s| s.project().is_some())?;
-        let job = ListsJob { view: s.read_view(), plant: self.plant(), pats: self.patterns(), gen: self.gen };
-        self.lists.sent = Some(self.gen);
+        let s = self.doc.session.as_ref().filter(|s| s.project().is_some())?;
+        let job = ListsJob { view: s.read_view(), plant: self.doc.plant(), pats: self.doc.patterns(), gen: self.doc.gen };
+        self.doc.lists.sent = Some(self.doc.gen);
         Some(job)
     }
+}
 
-    /// Are navigator, findings and I/O list of the current state in the cache?
-    pub fn lists_ready(&self) -> bool {
-        let now = |c: Option<u64>| c == Some(self.gen);
-        now(self.lists.nav.as_ref().map(|c| c.0)) && now(self.lists.problems.as_ref().map(|c| c.0)) && now(self.lists.io.as_ref().map(|c| c.0))
+impl Document {
+    /// Writes the I/O list as CSV (semicolon, with BOM, for Excel). Returns the number of data rows.
+    pub fn io_export(&mut self, path: &Path) -> Result<usize, String> {
+        let rows = rows_for_csv(&self.points());
+        // Excel reads tags like `-K1` as a formula otherwise
+        let esc = |s: &str| {
+            let s = kxewf::pricelist::guard_cell(s);
+            if s.contains([';', '"', '\n']) {
+                format!("\"{}\"", s.replace('"', "\"\""))
+            } else {
+                s
+            }
+        };
+        let mut out = String::from("\u{feff}");
+        for r in &rows {
+            out.push_str(&r.iter().map(|c| esc(c)).collect::<Vec<_>>().join(";"));
+            out.push_str("\r\n");
+        }
+        std::fs::write(path, out).map_err(|e| format!("{}: {e}", path.display()))?;
+        Ok(rows.len().saturating_sub(1))
     }
 
     /// Take the worker's lists when state, plant model and patterns are still the same.
@@ -119,40 +128,6 @@ impl Workspace {
         rows
     }
 
-    /// Writes the I/O list as CSV (semicolon, with BOM, for Excel). Returns the number of data rows.
-    pub fn io_export(&mut self, path: &Path) -> Result<usize, String> {
-        let rows = rows_for_csv(&self.points());
-        // Excel reads tags like `-K1` as a formula otherwise
-        let esc = |s: &str| {
-            let s = kxewf::pricelist::guard_cell(s);
-            if s.contains([';', '"', '\n']) {
-                format!("\"{}\"", s.replace('"', "\"\""))
-            } else {
-                s
-            }
-        };
-        let mut out = String::from("\u{feff}");
-        for r in &rows {
-            out.push_str(&r.iter().map(|c| esc(c)).collect::<Vec<_>>().join(";"));
-            out.push_str("\r\n");
-        }
-        std::fs::write(path, out).map_err(|e| format!("{}: {e}", path.display()))?;
-        Ok(rows.len().saturating_sub(1))
-    }
-
-    /// Reads the schematic's sidecar (`<Name>.schemagpt.json`); without one the model stays empty.
-    pub(crate) fn load_kproject(&mut self, schema: &Path) {
-        self.kp = KProject::load(&sidecar_path(schema));
-        // the sheet kind the user chose applies right after opening
-        if let (Some(kp), Some(s)) = (self.kp.as_ref(), self.session.as_mut()) {
-            kxsdk::project::sheetkind::apply(kp, s);
-        }
-    }
-
-    fn plant(&self) -> PlantModel {
-        self.kp.as_ref().map(|k| k.plant.clone()).unwrap_or_default()
-    }
-
     /// Navigator rows of the project. Single sheets have none.
     pub fn nav_rows(&mut self) -> Vec<NavInfo> {
         if let Some((g, rows)) = &self.lists.nav {
@@ -183,5 +158,32 @@ impl Workspace {
     pub fn field_devices(&mut self) -> Vec<FieldDevice> {
         let idx = self.book.index();
         kxsdk::wiring::feeder::field_devices(&idx).into_iter().map(|s| FieldDevice { name: s.name.trim().to_string(), pins: s.pins.len() }).collect()
+    }
+
+    /// Controller patterns for the I/O list: from the project, else the usual ones.
+    fn patterns(&self) -> Vec<String> {
+        match self.kp.as_ref().map(|k| k.controllers.clone()) {
+            Some(c) if !c.is_empty() => c,
+            _ => default_patterns(),
+        }
+    }
+
+    /// Are navigator, findings and I/O list of the current state in the cache?
+    pub fn lists_ready(&self) -> bool {
+        let now = |c: Option<u64>| c == Some(self.gen);
+        now(self.lists.nav.as_ref().map(|c| c.0)) && now(self.lists.problems.as_ref().map(|c| c.0)) && now(self.lists.io.as_ref().map(|c| c.0))
+    }
+
+    /// Reads the schematic's sidecar (`<Name>.schemagpt.json`); without one the model stays empty.
+    pub(crate) fn load_kproject(&mut self, schema: &Path) {
+        self.kp = KProject::load(&sidecar_path(schema));
+        // the sheet kind the user chose applies right after opening
+        if let (Some(kp), Some(s)) = (self.kp.as_ref(), self.session.as_mut()) {
+            kxsdk::project::sheetkind::apply(kp, s);
+        }
+    }
+
+    fn plant(&self) -> PlantModel {
+        self.kp.as_ref().map(|k| k.plant.clone()).unwrap_or_default()
     }
 }

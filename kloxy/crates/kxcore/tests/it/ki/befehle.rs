@@ -9,7 +9,7 @@ use serde_json::json;
 /// Arbeitskopie (als `_p` halten) und der Kern darauf, mit den mitgelieferten Agenten.
 fn open_copy(p: Projekt) -> (Projekt, Workspace) {
     let mut w = Workspace::open(p.path());
-    assert!(w.is_open(), "{:?}", w.error);
+    assert!(w.doc.is_open(), "{:?}", w.doc.error);
     w.ai.agents = Store::default();
     w.ai.store_path = None;
     w.ai.tasks_dir = None;
@@ -19,16 +19,16 @@ fn open_copy(p: Projekt) -> (Projekt, Workspace) {
 /// Elektro-Blatt ohne Netzschienen (ein Paket bringt sie mit).
 fn page_without_rails(w: &Workspace) -> i64 {
     let pages: Vec<i64> = w.info().pages.iter().filter(|p| p.kind == "elektro").map(|p| p.num).collect();
-    pages.into_iter().find(|p| w.session.as_ref().unwrap().doc(*p).map(|d| kxsdk::wiring::kits::rails_of(d).is_empty()).unwrap_or(false)).expect("ein Blatt ohne Schienen")
+    pages.into_iter().find(|p| w.doc.session.as_ref().unwrap().doc(*p).map(|d| kxsdk::wiring::kits::rails_of(d).is_empty()).unwrap_or(false)).expect("ein Blatt ohne Schienen")
 }
 
 fn all_bytes(w: &mut Workspace) -> Vec<Vec<u8>> {
-    let nums: Vec<i64> = w.session.as_ref().unwrap().page_list().iter().map(|p| p.0).collect();
-    nums.into_iter().map(|n| w.page_bytes(n).0).collect()
+    let nums: Vec<i64> = w.doc.session.as_ref().unwrap().page_list().iter().map(|p| p.0).collect();
+    nums.into_iter().map(|n| w.doc.page_bytes(n).0).collect()
 }
 
 fn count(w: &Workspace, page: i64) -> usize {
-    w.session.as_ref().unwrap().doc(page).unwrap().objects.len()
+    w.doc.session.as_ref().unwrap().doc(page).unwrap().objects.len()
 }
 
 #[test]

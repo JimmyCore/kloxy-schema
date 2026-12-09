@@ -28,7 +28,7 @@ pub async fn plant_change(core: State<'_, CoreHandle>, from: i64, to: i64, anl: 
 
 #[tauri::command]
 pub async fn levels(core: State<'_, CoreHandle>) -> Result<LevelsInfo, String> {
-    core.call(|c| c.levels()).await
+    core.call(|c| c.doc.levels()).await
 }
 
 #[tauri::command]
@@ -38,7 +38,7 @@ pub async fn levels_set(core: State<'_, CoreHandle>, plants: Vec<PlantLevel>, pl
 
 #[tauri::command]
 pub async fn page_props(core: State<'_, CoreHandle>, num: i64) -> Result<Option<PageProps>, String> {
-    core.call(move |c| c.page_props(num)).await
+    core.call(move |c| c.doc.page_props(num)).await
 }
 
 #[tauri::command]
@@ -54,7 +54,7 @@ pub async fn sheet_kind_set(core: State<'_, CoreHandle>, num: i64, kind: String)
 /// Saves the page as a template (`.ewd`); returns the written path.
 #[tauri::command]
 pub async fn page_template_save(core: State<'_, CoreHandle>, num: i64, path: String) -> Result<String, String> {
-    core.call_r(move |c| c.save_template(num, &PathBuf::from(path)).map(|p| p.display().to_string())).await
+    core.call_r(move |c| c.doc.save_template(num, &PathBuf::from(path)).map(|p| p.display().to_string())).await
 }
 
 #[tauri::command(async)]
@@ -77,10 +77,10 @@ pub async fn inspect_full(core: State<'_, CoreHandle>) -> Result<Inspect, String
 
 #[tauri::command]
 pub async fn device_tree(core: State<'_, CoreHandle>) -> Result<DevTree, String> {
-    core.call(|c| c.device_tree()).await
+    core.call(|c| c.doc.device_tree()).await
 }
 
 #[tauri::command]
 pub async fn page_objects(core: State<'_, CoreHandle>, page: i64) -> Result<PageObjects, String> {
-    core.call(move |c| c.page_objects(page)).await
+    core.call(move |c| c.doc.page_objects(page)).await
 }

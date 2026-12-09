@@ -7,7 +7,7 @@
 //! in Gebrauch sind; für die Sitzung gilt die Wahl sofort.
 
 use super::symbols::{is_own_library, library_label, library_paths, SymbolBook};
-use crate::workspace::Workspace;
+use crate::workspace::{Document, Workspace};
 use kxsdk::symbols::libs::{key_of, LibPref};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -121,10 +121,10 @@ pub fn set(w: &mut Workspace, prefs: Vec<LibPref>, show_duplicates: bool) -> Res
         let patch = serde_json::json!({ "symbols": { "libraries": prefs, "show_duplicates": show_duplicates } });
         err = crate::base::settings::update(&patch).err();
     }
-    w.book.set_library_prefs(prefs, show_duplicates);
+    w.doc.book.set_library_prefs(prefs, show_duplicates);
     match err {
         Some(e) => Err(e),
-        None => Ok(list(&mut w.book)),
+        None => Ok(list(&mut w.doc.book)),
     }
 }
 
@@ -133,7 +133,7 @@ pub fn add(w: &mut Workspace, dir: &Path) -> Result<LibList, String> {
     if !dir.join("_index.txt").is_file() {
         return Err(format!("{} ist keine Symbolbibliothek (Ordner .ewl mit _index.txt).", dir.display()));
     }
-    if w.book.libraries().iter().any(|l| same_path(&l.root, dir)) {
+    if w.doc.book.libraries().iter().any(|l| same_path(&l.root, dir)) {
         return Err(format!("Die Bibliothek «{}» ist schon geladen.", library_label(dir)));
     }
     if crate::base::settings::started() {
@@ -145,8 +145,8 @@ pub fn add(w: &mut Workspace, dir: &Path) -> Result<LibList, String> {
     if !paths.iter().any(|p| same_path(p, dir)) {
         paths.push(dir.to_path_buf());
     }
-    w.reload_libraries(&paths);
-    Ok(list(&mut w.book))
+    w.doc.reload_libraries(&paths);
+    Ok(list(&mut w.doc.book))
 }
 
 /// Einen hinzugefügten Bibliotheksordner wieder entfernen (Bibliotheken im Firmenordner und die Grundsymbole lassen sich
@@ -154,7 +154,7 @@ pub fn add(w: &mut Workspace, dir: &Path) -> Result<LibList, String> {
 pub fn remove(w: &mut Workspace, dir: &Path) -> Result<LibList, String> {
     let added: Vec<String> = crate::base::settings::with(|s| s.paths.libraries.clone());
     let keep: Vec<String> = added.iter().filter(|p| !same_path(Path::new(p), dir)).cloned().collect();
-    let loaded = w.book.libraries().iter().any(|l| same_path(&l.root, dir));
+    let loaded = w.doc.book.libraries().iter().any(|l| same_path(&l.root, dir));
     if keep.len() == added.len() && !loaded {
         return Err(format!("Die Bibliothek «{}» ist nicht geladen.", library_label(dir)));
     }
@@ -165,11 +165,11 @@ pub fn remove(w: &mut Workspace, dir: &Path) -> Result<LibList, String> {
         crate::base::settings::update(&serde_json::json!({ "paths": { "libraries": keep } }))?;
     }
     let paths: Vec<PathBuf> = library_paths().into_iter().filter(|p| !same_path(p, dir)).collect();
-    w.reload_libraries(&paths);
-    Ok(list(&mut w.book))
+    w.doc.reload_libraries(&paths);
+    Ok(list(&mut w.doc.book))
 }
 
-impl Workspace {
+impl Document {
     /// Bibliotheken neu laden (Zuletzt, Zählung, Rollen und Einstellung der Bibliotheken bleiben); die Sitzung sucht
     /// Symbole (Kontaktplätze, Klemmen der Übersicht) in denselben Bibliotheken.
     pub fn reload_libraries(&mut self, paths: &[PathBuf]) {

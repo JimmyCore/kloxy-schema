@@ -41,18 +41,18 @@ fn put_line(w: &mut Workspace, a: P, b: P) -> usize {
 }
 
 fn put_styled(w: &mut Workspace, a: P, b: P, st: &kxewf::style::Style) -> usize {
-    w.session.as_mut().unwrap().add_line(PAGE, a, b, st).expect("Leitung");
-    w.touch(PAGE);
+    w.doc.session.as_mut().unwrap().add_line(PAGE, a, b, st).expect("Leitung");
+    w.doc.touch(PAGE);
     count(w) - 1
 }
 
 fn count(w: &Workspace) -> usize {
-    w.session.as_ref().unwrap().doc(PAGE).unwrap().objects.len()
+    w.doc.session.as_ref().unwrap().doc(PAGE).unwrap().objects.len()
 }
 
 /// Verbindungspunkte (`Point`) ab Objekt `from`.
 fn dots_since(w: &Workspace, from: usize) -> Vec<P> {
-    let doc = w.session.as_ref().unwrap().doc(PAGE).unwrap();
+    let doc = w.doc.session.as_ref().unwrap().doc(PAGE).unwrap();
     let mut v: Vec<P> = doc.objects[from..].iter().filter(|o| o.raw_kind() == "Point").filter_map(|o| o.raw_nums("pt")).map(|p| [p[0], p[1]]).collect();
     v.sort_by(|a, b| a.partial_cmp(b).unwrap());
     v
@@ -141,7 +141,7 @@ fn a_crossing_is_marked_and_stays_unconnected() {
     let n = count(&w);
     assert!(down(&mut w, 6050.0, 6100.0).committed.is_some());
     assert!(dots_since(&w, n).is_empty());
-    let doc = w.session.as_ref().unwrap().doc(PAGE).unwrap();
+    let doc = w.doc.session.as_ref().unwrap().doc(PAGE).unwrap();
     let g = kxewf::session::nets::page_graph(doc);
     let id = |i: usize| kxmodel::ElementId::from_u32(doc.ids()[i]);
     assert_ne!(g.net_of_obj.get(&id(a)), g.net_of_obj.get(&id(n)), "die Leitungen sind nicht verbunden");
@@ -262,7 +262,7 @@ fn double_click_ends_the_wire_without_an_extra_point() {
 fn continuing_a_wire_takes_its_style() {
     let mut w = line_tool_a3();
     let thick = put_styled(&mut w, [6000.0, 7000.0], [6100.0, 7000.0], &style("2"));
-    assert!((w.session.as_ref().unwrap().doc(PAGE).unwrap().objects[thick].style.lsize() - 2.0).abs() < 1e-9);
+    assert!((w.doc.session.as_ref().unwrap().doc(PAGE).unwrap().objects[thick].style.lsize() - 2.0).abs() < 1e-9);
     let n = count(&w);
     // am Ende beginnen und weiterzeichnen (auch mit Länge getippt)
     let out = down(&mut w, 6100.0, 7000.0);
@@ -270,7 +270,7 @@ fn continuing_a_wire_takes_its_style() {
     assert_eq!(marks_of(&out, "start"), vec![[6100.0, 7000.0]], "der Anfang der Fortsetzung ist ein Ring");
     assert!(down(&mut w, 6100.0, 7050.0).committed.is_some());
     assert!(down(&mut w, 6150.0, 7050.0).committed.is_some());
-    let doc = w.session.as_ref().unwrap().doc(PAGE).unwrap();
+    let doc = w.doc.session.as_ref().unwrap().doc(PAGE).unwrap();
     for i in n..doc.objects.len() {
         if doc.objects[i].raw_kind() == "Line" {
             assert!((doc.objects[i].style.lsize() - 2.0).abs() < 1e-9, "Stück {i} hat den Stil der Leitung");
@@ -281,14 +281,14 @@ fn continuing_a_wire_takes_its_style() {
     let n = count(&w);
     down(&mut w, 6000.0, 7200.0);
     assert!(down(&mut w, 6050.0, 7200.0).committed.is_some());
-    let doc = w.session.as_ref().unwrap().doc(PAGE).unwrap();
+    let doc = w.doc.session.as_ref().unwrap().doc(PAGE).unwrap();
     assert!((doc.objects[n].style.lsize() - 1.0).abs() < 1e-9);
     // auch ein Abzweig aus der Mitte einer dicken Leitung übernimmt den Stil
     w.input(ev("cancel", 0.0, 0.0));
     let n = count(&w);
     down(&mut w, 6050.0, 7000.0);
     assert!(down(&mut w, 6050.0, 7080.0).committed.is_some());
-    let doc = w.session.as_ref().unwrap().doc(PAGE).unwrap();
+    let doc = w.doc.session.as_ref().unwrap().doc(PAGE).unwrap();
     let branch = (n..doc.objects.len()).find(|i| doc.objects[*i].raw_kind() == "Line").unwrap();
     assert!((doc.objects[branch].style.lsize() - 2.0).abs() < 1e-9);
 }
@@ -300,7 +300,7 @@ fn hover_on_a_wire_marks_its_ends() {
     let a = put_line(&mut w, [6000.0, 7500.0], [6100.0, 7500.0]);
     // eine zweite Leitung beginnt am rechten Ende der ersten: dieses Ende ist verbunden
     put_line(&mut w, [6100.0, 7500.0], [6100.0, 7600.0]);
-    let (marks, text) = w.hover_info(PAGE, &[w.id_at(PAGE, a)]);
+    let (marks, text) = w.hover_info(PAGE, &[w.doc.id_at(PAGE, a)]);
     assert_eq!(marks.len(), 2, "{marks:?}");
     assert!(marks.contains(&LineMark { p: [6000.0, 7500.0], kind: "end_open" }), "{marks:?}");
     assert!(marks.contains(&LineMark { p: [6100.0, 7500.0], kind: "end_joined" }), "{marks:?}");
@@ -311,7 +311,7 @@ fn hover_on_a_wire_marks_its_ends() {
     let out = w.input(ev("move", 6050.0, 7500.0));
     let mut hv = out.hover.clone();
     hv.sort();
-    assert_eq!(hv, vec![w.id_at(PAGE, a), w.id_at(PAGE, a + 1)]);
+    assert_eq!(hv, vec![w.doc.id_at(PAGE, a), w.doc.id_at(PAGE, a + 1)]);
     assert_eq!(out.hover_marks.len(), 2, "{:?}", out.hover_marks);
     assert!(out.hover_marks.contains(&LineMark { p: [6100.0, 7600.0], kind: "end_open" }), "{:?}", out.hover_marks);
     assert!(out.hover_text.as_deref().is_some_and(|t| t.starts_with("Leitung, 200 pt")), "{:?}", out.hover_text);
@@ -324,15 +324,15 @@ fn hover_on_a_wire_marks_its_ends() {
 #[test]
 fn hover_on_a_device_marks_its_pins() {
     let w = open_a3();
-    let s = w.session.as_ref().unwrap();
+    let s = w.doc.session.as_ref().unwrap();
     let doc = s.doc(PAGE).unwrap();
-    let pin_marks = w.pin_marks(PAGE);
+    let pin_marks = w.doc.pin_marks(PAGE);
     let mut checked = 0;
     for (i, o) in doc.objects.iter().enumerate() {
         if o.raw_kind() != "sAns" || o.raw_int("sym").is_none_or(|v| v <= 0) {
             continue;
         }
-        let ids = s.expand_groups(PAGE, &[w.id_at(PAGE, i)]);
+        let ids = s.expand_groups(PAGE, &[w.doc.id_at(PAGE, i)]);
         let (marks, text) = w.hover_info(PAGE, &ids);
         let n_pins = ids.iter().filter(|j| doc.obj(**j).unwrap().raw_kind() == "sAns").count();
         assert_eq!(marks.len(), n_pins);
@@ -419,7 +419,7 @@ fn double_click_keeps_far_pieces_and_the_first_piece_after_the_start() {
 #[test]
 fn hover_on_several_devices_counts_them() {
     let w = open_a3();
-    let s = w.session.as_ref().unwrap();
+    let s = w.doc.session.as_ref().unwrap();
     let doc = s.doc(PAGE).unwrap();
     let mut ids: Vec<kxmodel::ElementId> = Vec::new();
     let mut seen = std::collections::BTreeSet::new();
@@ -427,7 +427,7 @@ fn hover_on_several_devices_counts_them() {
         if o.raw_kind() == "sAns" {
             if let Some(sym) = o.raw_int("sym").filter(|v| *v > 0) {
                 if seen.insert(sym) {
-                    ids.extend(s.expand_groups(PAGE, &[w.id_at(PAGE, i)]));
+                    ids.extend(s.expand_groups(PAGE, &[w.doc.id_at(PAGE, i)]));
                 }
             }
         }

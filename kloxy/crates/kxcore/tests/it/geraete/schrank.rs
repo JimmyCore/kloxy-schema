@@ -12,7 +12,7 @@ fn work_copy(tag: &str) -> kxtest::Projekt {
 fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = work_copy(tag);
     let w = Workspace::open(proj.path());
-    assert!(w.is_open(), "{:?}", w.error);
+    assert!(w.doc.is_open(), "{:?}", w.doc.error);
     (w, proj)
 }
 
@@ -25,13 +25,13 @@ fn work_copy_a3(tag: &str) -> kxtest::Projekt {
 fn open_a3(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = work_copy_a3(tag);
     let w = Workspace::open(proj.path());
-    assert!(w.is_open(), "{:?}", w.error);
+    assert!(w.doc.is_open(), "{:?}", w.doc.error);
     (w, proj)
 }
 
 fn all_bytes(w: &mut Workspace) -> Vec<Vec<u8>> {
-    let nums: Vec<i64> = w.session.as_ref().unwrap().page_list().iter().map(|p| p.0).collect();
-    nums.into_iter().map(|n| w.page_bytes(n).0).collect()
+    let nums: Vec<i64> = w.doc.session.as_ref().unwrap().page_list().iter().map(|p| p.0).collect();
+    nums.into_iter().map(|n| w.doc.page_bytes(n).0).collect()
 }
 
 fn overview(w: &mut Workspace) -> CabinetOverview {
@@ -68,7 +68,7 @@ fn planner_previews_without_changing_anything_and_move_is_one_undo_step() {
     // a device that can move right on its rail
     let (ri, g) = v.rails.iter().enumerate().find_map(|(ri, r)| (r.groups.len() >= 2).then(|| (ri, r.groups[0].clone()))).expect("eine Schiene mit zwei Geräten");
     let before = all_bytes(&mut w);
-    let gen = w.gen;
+    let gen = w.doc.gen;
     let req = MoveReq { ort: ort.clone(), sym: g.sym, mode: "right".into(), rail: 0, index: 0 };
     let plan = w.cabinet_plan_move(&req);
     assert!(plan.ok, "{}", plan.error);
@@ -77,7 +77,7 @@ fn planner_previews_without_changing_anything_and_move_is_one_undo_step() {
     assert_eq!((plan.position, plan.tag.as_str()), (1, g.tag.as_str()));
     // the preview changes nothing: schema, counters, undo
     assert_eq!(all_bytes(&mut w), before);
-    assert_eq!(w.gen, gen);
+    assert_eq!(w.doc.gen, gen);
     assert!(!w.flags().can_undo);
     assert_eq!(overview(&mut w).views[0].rails, v.rails);
     // moving: one step, the order changes as in the preview
@@ -86,7 +86,7 @@ fn planner_previews_without_changing_anything_and_move_is_one_undo_step() {
     assert_eq!(o2.overview.views[0].rails, plan.rails);
     assert_eq!(o2.overview.views[0].rails[ri].groups[1].sym, g.sym);
     assert_ne!(all_bytes(&mut w), before);
-    assert!(w.flags().can_undo && w.session.as_ref().unwrap().is_dirty());
+    assert!(w.flags().can_undo && w.doc.session.as_ref().unwrap().is_dirty());
     assert!(w.undo());
     assert_eq!(overview(&mut w).views[0].rails, v.rails);
     assert!(!w.flags().can_undo, "genau ein Rückgängig-Schritt");
@@ -122,31 +122,31 @@ fn move_to_another_rail_and_errors_leave_no_step() {
 #[test]
 fn pointer_queries_find_the_device_and_the_drop_target() {
     let (mut w, _p) = open_a3("geo");
-    let geo = w.cabinet_geometry(18);
+    let geo = w.doc.cabinet_geometry(18);
     assert_eq!(geo.len(), 1);
     let g = &geo[0];
     assert!(!g.rails.is_empty() && !g.devices.is_empty());
-    assert!(w.cabinet_geometry(1).is_empty(), "ein Blatt ohne Schaltschrank hat keine Geometrie");
+    assert!(w.doc.cabinet_geometry(1).is_empty(), "ein Blatt ohne Schaltschrank hat keine Geometrie");
     let d = g.devices[0].clone();
     let c = [(d.rect[0] + d.rect[2]) / 2.0, (d.rect[1] + d.rect[3]) / 2.0];
-    let hit = w.cabinet_hit(18, c[0], c[1]).expect("Gerät unter dem Zeiger");
+    let hit = w.doc.cabinet_hit(18, c[0], c[1]).expect("Gerät unter dem Zeiger");
     assert_eq!((hit.ort.as_str(), hit.master), (g.ort.as_str(), d.master));
     assert!(hit.rect[0] <= d.rect[0] + 0.01 && hit.rect[2] >= d.rect[2] - 0.01);
-    assert!(w.cabinet_hit(18, -500.0, -500.0).is_none());
+    assert!(w.doc.cabinet_hit(18, -500.0, -500.0).is_none());
     // target: far left on the rail = position 0, far right = after all others
     let rail = g.rails[d.rail];
     let ym = (rail[1] + rail[3]) / 2.0;
-    let left = w.cabinet_target(18, &g.ort, d.master, rail[0] - 1.0, ym).expect("Ziel links");
+    let left = w.doc.cabinet_target(18, &g.ort, d.master, rail[0] - 1.0, ym).expect("Ziel links");
     assert_eq!((left.rail, left.index), (d.rail, 0));
-    let right = w.cabinet_target(18, &g.ort, d.master, rail[2] + 400.0, ym).expect("Ziel rechts");
+    let right = w.doc.cabinet_target(18, &g.ort, d.master, rail[2] + 400.0, ym).expect("Ziel rechts");
     let others = g.devices.iter().filter(|x| x.rail == d.rail).map(|x| x.master).filter(|m| *m != d.master).collect::<std::collections::BTreeSet<_>>().len();
     assert_eq!((right.rail, right.index), (d.rail, others));
     assert!(right.x >= left.x);
     // too far from every rail: no target
-    assert!(w.cabinet_target(18, &g.ort, d.master, rail[0], ym + 5000.0).is_none());
-    assert!(w.cabinet_target(18, "gibtsnicht", d.master, rail[0], ym).is_none());
+    assert!(w.doc.cabinet_target(18, &g.ort, d.master, rail[0], ym + 5000.0).is_none());
+    assert!(w.doc.cabinet_target(18, "gibtsnicht", d.master, rail[0], ym).is_none());
     // dragging: target -> move like the panel
-    let t = w.cabinet_target(18, &g.ort, d.master, rail[2] + 400.0, ym).unwrap();
+    let t = w.doc.cabinet_target(18, &g.ort, d.master, rail[2] + 400.0, ym).unwrap();
     let o = w.cabinet_move(&MoveReq { ort: g.ort.clone(), sym: d.master, mode: "at".into(), rail: t.rail, index: t.index }).unwrap();
     let last = o.overview.views[0].rails[t.rail].groups.last().unwrap();
     assert_eq!(last.sym, d.master, "das Gerät steht jetzt ganz rechts");
@@ -174,9 +174,9 @@ fn update_adds_nothing_twice_and_new_view_needs_a_known_housing() {
 #[test]
 fn a_new_cabinet_view_is_created_in_one_step() {
     let (mut w, _p) = open("new");
-    let housings = w.cabinet_housings();
+    let housings = w.doc.cabinet_housings();
     let Some(h) = housings.first().cloned() else { return };
-    let pages_before = w.session.as_ref().unwrap().page_list().len();
+    let pages_before = w.doc.session.as_ref().unwrap().page_list().len();
     let before = all_bytes(&mut w);
     let r = w.cabinet_add("9Z9", &h.id, None, Some("Schrank 9Z9"));
     let Ok(o) = r else {
@@ -187,10 +187,10 @@ fn a_new_cabinet_view_is_created_in_one_step() {
     };
     let p = o.page.expect("neues Blatt");
     assert!(o.overview.views.iter().any(|v| v.ort == "9Z9" && v.page == p));
-    assert_eq!(w.session.as_ref().unwrap().page_list().len(), pages_before + 1);
+    assert_eq!(w.doc.session.as_ref().unwrap().page_list().len(), pages_before + 1);
     assert!(w.cabinet_add("9Z9", &h.id, None, None).is_err(), "zweimal für denselben Ort geht nicht");
     assert!(w.undo());
-    assert_eq!(w.session.as_ref().unwrap().page_list().len(), pages_before);
+    assert_eq!(w.doc.session.as_ref().unwrap().page_list().len(), pages_before);
     assert_eq!(all_bytes(&mut w), before);
     assert!(!w.flags().can_undo);
 }

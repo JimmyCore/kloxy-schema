@@ -21,18 +21,18 @@ fn open(tag: &str) -> (Projekt, Workspace) {
 #[test]
 fn a_heating_group_on_a_new_page_in_one_call() {
     let (_p, mut w) = open("group");
-    let first = w.session.as_ref().unwrap().page_list()[0].0;
+    let first = w.doc.session.as_ref().unwrap().page_list()[0].0;
     let z = w.ai_new_task(1).unwrap();
     w.ai.sessions.iter_mut().find(|s| s.id == z).unwrap().ctx_page = first;
     let (list, _) = w.ai_tool(z, "list_typicals", &json!({})).unwrap();
     println!("{}", list);
-    let pages_before = w.session.as_ref().unwrap().page_list().len();
+    let pages_before = w.doc.session.as_ref().unwrap().page_list().len();
     let t0 = std::time::Instant::now();
     let (v, line) = w
         .ai_tool(z, "build_typicals", &json!({ "new_page": "Heizgruppe 1", "items": [{ "typical": "Pumpe 3~", "label": "Vorlaufpumpe" }, { "typical": "Fühler PT100", "label": "Vorlauf" }, { "typical": "Abgang 1~", "label": "Stellantrieb" }] }))
         .unwrap();
     println!("{line}\n{v:#}\n{:?}", t0.elapsed());
-    assert_eq!(w.session.as_ref().unwrap().page_list().len(), pages_before + 1, "neues Blatt");
+    assert_eq!(w.doc.session.as_ref().unwrap().page_list().len(), pages_before + 1, "neues Blatt");
     assert_eq!(v["placed"].as_array().unwrap().len(), 3);
     assert!(v["errors"].as_array().unwrap().is_empty(), "{v}");
     assert!(w.ai.proposal.is_some(), "ein Vorschlag");
@@ -49,24 +49,24 @@ fn a_heating_group_on_a_new_page_in_one_call() {
 #[test]
 fn a_drafter_copies_and_deletes_sheets_in_one_call() {
     let (_p, mut w) = open("copy");
-    let pages = w.session.as_ref().unwrap().page_list();
+    let pages = w.doc.session.as_ref().unwrap().page_list();
     let src = pages.iter().find(|p| p.0 >= 10).unwrap().0;
     let z = w.ai_new_task(1).unwrap();
     w.ai.sessions.iter_mut().find(|s| s.id == z).unwrap().ctx_page = src;
     let (v, line) = w.ai_tool(z, "copy_pages", &json!({ "pages": [src] })).unwrap();
     println!("{line}\n{v}");
     let to = v["copied"][0]["to"].as_i64().unwrap();
-    assert_eq!(w.session.as_ref().unwrap().page_list().len(), pages.len() + 1);
+    assert_eq!(w.doc.session.as_ref().unwrap().page_list().len(), pages.len() + 1);
     assert!(w.ai.proposal.is_some());
     assert!(w.gate_state().is_ok(), "eine Kopie bringt keine neuen Befunde: {:?}", w.gate_state());
     let (_, l) = w.ai_tool(z, "delete_pages", &json!({ "pages": [to] })).unwrap();
     assert!(l.contains(&to.to_string()));
-    assert_eq!(w.session.as_ref().unwrap().page_list().len(), pages.len());
+    assert_eq!(w.doc.session.as_ref().unwrap().page_list().len(), pages.len());
     let (pl, _) = w.ai_tool(z, "list_plants", &json!({})).unwrap();
     assert!(pl["plants"].is_array());
     // verwerfen bringt alles zurück
     w.discard_proposal();
-    assert_eq!(w.session.as_ref().unwrap().page_list(), pages);
+    assert_eq!(w.doc.session.as_ref().unwrap().page_list(), pages);
 }
 
 /// Ein Feldgerät nach Rolle: „Stellventil“ heisst in der Bibliothek anders, build_typicals nimmt das Ventil

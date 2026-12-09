@@ -9,7 +9,7 @@ use serde_json::json;
 fn open_copy(tag: &str) -> (Workspace, kxtest::Projekt) {
     let p = kxtest::Projekt::mehrzweckhalle(&format!("versionen-{tag}"));
     let mut w = Workspace::open(p.path());
-    assert!(w.is_open(), "{:?}", w.error);
+    assert!(w.doc.is_open(), "{:?}", w.doc.error);
     w.ai.agents = Store::default();
     w.ai.store_path = None;
     w.ai.tasks_dir = None;
@@ -18,11 +18,11 @@ fn open_copy(tag: &str) -> (Workspace, kxtest::Projekt) {
 
 fn free_page(w: &Workspace) -> i64 {
     let pages: Vec<i64> = w.info().pages.iter().filter(|p| p.kind == "elektro").map(|p| p.num).collect();
-    pages.into_iter().find(|p| w.session.as_ref().unwrap().doc(*p).map(|d| kxsdk::wiring::kits::rails_of(d).is_empty()).unwrap_or(false)).expect("ein Blatt ohne Schienen")
+    pages.into_iter().find(|p| w.doc.session.as_ref().unwrap().doc(*p).map(|d| kxsdk::wiring::kits::rails_of(d).is_empty()).unwrap_or(false)).expect("ein Blatt ohne Schienen")
 }
 
 fn count(w: &Workspace, page: i64) -> usize {
-    w.session.as_ref().unwrap().doc(page).unwrap().objects.len()
+    w.doc.session.as_ref().unwrap().doc(page).unwrap().objects.len()
 }
 
 fn put_kit(w: &mut Workspace, page: i64, x: i32) {
@@ -34,15 +34,15 @@ fn put_kit(w: &mut Workspace, page: i64, x: i32) {
 #[test]
 fn festhalten_zurueckholen_und_zweig() {
     let (mut w, _p) = open_copy("baum");
-    assert!(w.versions().available);
-    assert!(w.versions().rows.is_empty());
+    assert!(w.doc.versions().available);
+    assert!(w.doc.versions().rows.is_empty());
     let page = free_page(&w);
     let n0 = count(&w, page);
 
     // ohne Änderung: der Ausgangsstand wird die erste Version, mit dem Text des Nutzers
     let o = exec_arg(&mut w, "ver.save", Some("Übernahme vom Kunden"));
     assert!(o.ok, "{}", o.message);
-    let info = w.versions();
+    let info = w.doc.versions();
     assert_eq!(info.rows.len(), 1);
     assert_eq!(info.rows[0].message, "Übernahme vom Kunden");
     let root = info.rows[0].id.clone();
@@ -52,8 +52,8 @@ fn festhalten_zurueckholen_und_zweig() {
     let n1 = count(&w, page);
     assert!(n1 > n0);
     w.ver_save("Abgang gesetzt").unwrap();
-    assert!(!w.session.as_ref().unwrap().is_dirty(), "festhalten speichert");
-    let info = w.versions();
+    assert!(!w.doc.session.as_ref().unwrap().is_dirty(), "festhalten speichert");
+    let info = w.doc.versions();
     assert_eq!(info.rows.len(), 2);
     let a = info.rows[0].clone();
     assert_eq!(a.message, "Abgang gesetzt");
@@ -61,19 +61,19 @@ fn festhalten_zurueckholen_und_zweig() {
     assert!(a.head);
     // nichts Neues: keine Version
     assert!(w.ver_save("nochmal").unwrap().message.contains("Keine Änderungen"));
-    assert_eq!(w.versions().rows.len(), 2);
+    assert_eq!(w.doc.versions().rows.len(), 2);
 
     // zurück zum Ausgangsstand: das Paket ist weg, der Kopf steht dort
     let o = w.ver_restore(&root).unwrap();
     assert!(o.message.contains("zurückgeholt"), "{}", o.message);
     assert_eq!(count(&w, page), n0);
-    assert_eq!(w.versions().head.as_deref(), Some(root.as_str()));
-    assert_eq!(w.versions().rows.len(), 2, "nichts Ungesichertes: keine Sicherungsversion");
+    assert_eq!(w.doc.versions().head.as_deref(), Some(root.as_str()));
+    assert_eq!(w.doc.versions().rows.len(), 2, "nichts Ungesichertes: keine Sicherungsversion");
 
     // weiterarbeiten: ein Zweig, der Baum hat zwei Spuren
     put_kit(&mut w, page, 700);
     w.ver_save("Variante rechts").unwrap();
-    let info = w.versions();
+    let info = w.doc.versions();
     assert_eq!(info.rows.len(), 3);
     assert_eq!(info.lanes, 2);
     assert_eq!(info.rows[0].message, "Variante rechts");
@@ -85,7 +85,7 @@ fn festhalten_zurueckholen_und_zweig() {
     let n_dirty = count(&w, page);
     w.ver_restore(&a.id).unwrap();
     assert_eq!(count(&w, page), n1);
-    let auto = w.versions().rows.into_iter().find(|r| r.kind == VerKind::Auto).expect("Sicherungsversion");
+    let auto = w.doc.versions().rows.into_iter().find(|r| r.kind == VerKind::Auto).expect("Sicherungsversion");
     w.ver_restore(&auto.id).unwrap();
     assert_eq!(count(&w, page), n_dirty);
 }
@@ -107,13 +107,13 @@ fn verworfener_vorschlag_bleibt_als_zweig() {
     w.discard_proposal().unwrap();
     assert_eq!(count(&w, page), n0);
     // Ausgangsstand und ein Seitenzweig, der Kopf bleibt; die Platte hat wieder den Stand ohne Vorschlag
-    let info = w.versions();
+    let info = w.doc.versions();
     assert_eq!(info.rows.len(), 2, "{:?}", info.rows.iter().map(|r| &r.message).collect::<Vec<_>>());
     let x = info.rows.iter().find(|r| r.kind == VerKind::Verworfen).expect("verworfener Vorschlag").clone();
     assert!(x.ai && !x.head);
     assert_eq!(x.message, "Setze links einen Abgang 1~ unter die Schienen", "erster Satz des Auftrags");
     assert!(x.pages.contains(&page), "{:?}", x.pages);
-    let fresh = Workspace::open(w.path.as_ref().unwrap());
+    let fresh = Workspace::open(w.doc.path.as_ref().unwrap());
     assert_eq!(count(&fresh, page), n0, "auf der Platte ohne Vorschlag");
     // der verworfene Vorschlag lässt sich noch holen
     w.ver_restore(&x.id).unwrap();

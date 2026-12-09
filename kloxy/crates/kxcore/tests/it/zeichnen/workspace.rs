@@ -20,18 +20,18 @@ fn ev(kind: &str, page: i64, x: f64, y: f64) -> InputEv {
 }
 
 fn count(w: &Workspace, page: i64) -> usize {
-    w.session.as_ref().unwrap().doc(page).unwrap().objects.len()
+    w.doc.session.as_ref().unwrap().doc(page).unwrap().objects.len()
 }
 
 /// Page bytes to compare before and after changes.
 fn bytes(w: &mut Workspace, page: i64) -> Vec<u8> {
-    w.page_bytes(page).0
+    w.doc.page_bytes(page).0
 }
 
 /// A point on a selectable device (closed path with an object) of sheet `page`.
 fn device_point(w: &mut Workspace, page: i64) -> [f64; 2] {
-    let items = w.page_items(page);
-    let ok = w.selectable(page);
+    let items = w.doc.page_items(page);
+    let ok = w.doc.selectable(page);
     for it in items.iter() {
         if let (Some(o), Prim::Path { pts, closed: true, .. }) = (it.obj, &it.prim) {
             if ok(o) && pts.len() >= 4 {
@@ -46,10 +46,10 @@ fn device_point(w: &mut Workspace, page: i64) -> [f64; 2] {
 /// `OffSheet` in `kxsdk::rules`, checked there on the real page); the test sheet therefore gets a page that holds form
 /// and test area.
 fn big_page(w: &mut Workspace, page: i64) {
-    let s = w.session.as_mut().expect("Projekt offen");
+    let s = w.doc.session.as_mut().expect("Projekt offen");
     s.ensure_loaded(page).expect("Blatt");
     s.doc_mut(page).expect("Blatt").set_header("paper", "-10000 -10000 30000 30000");
-    w.touch(page);
+    w.doc.touch(page);
 }
 
 #[test]
@@ -95,7 +95,7 @@ fn rubber_band_window_and_crossing_skip_the_form() {
     w.input(ev("move", 102, 1600.0, 1100.0));
     let out = w.input(ev("up", 102, 1600.0, 1100.0));
     assert!(out.selection.len() > 20, "Fensterauswahl: {}", out.selection.len());
-    let ok = w.selectable(102);
+    let ok = w.doc.selectable(102);
     assert!(w.sel_ids().iter().all(|o| ok(*o)), "Formular darf nicht gewählt werden");
 }
 
@@ -209,7 +209,7 @@ fn delete_and_copy_with_undo() {
 
 /// Places a contactor on the enlarged sheet 102 at `at`, away from the form and the drawing; returns its ids.
 fn place_free(w: &mut Workspace, at: [f64; 2]) -> Vec<kxmodel::ElementId> {
-    let id = w.book.search("schütz", false, 5).first().expect("Schütz").id.clone();
+    let id = w.doc.book.search("schütz", false, 5).first().expect("Schütz").id.clone();
     assert!(exec_arg(w, "tool.place", Some(&id)).ok);
     w.input(ev("move", 102, at[0], at[1]));
     let out = w.input(ev("down", 102, at[0], at[1]));
@@ -275,19 +275,19 @@ use kxcore::commands::{exec_arg, inspect};
 fn symbol_book_finds_libraries_and_searches() {
     let proj = work_copy("book");
     let mut w = Workspace::open(proj.path());
-    assert!(!w.book.is_empty(), "keine Symbolbibliothek gefunden");
-    let quick = w.book.quick(false);
+    assert!(!w.doc.book.is_empty(), "keine Symbolbibliothek gefunden");
+    let quick = w.doc.book.quick(false);
     assert!(quick.len() >= 5, "Alltags-Symbole: {}", quick.len());
     assert!(quick.iter().any(|h| h.label == "Klemme"));
-    let motors = w.book.search("motor", false, 101);
+    let motors = w.doc.book.search("motor", false, 101);
     assert!(!motors.is_empty());
     assert!(motors.iter().take(3).any(|h| h.name.to_lowercase().contains("motor")), "{motors:?}");
     // search without hits and empty search
-    assert!(w.book.search("qqqxyz", false, 101).is_empty());
-    assert!(w.book.search("   ", false, 101).is_empty());
+    assert!(w.doc.book.search("qqqxyz", false, 101).is_empty());
+    assert!(w.doc.book.search("   ", false, 101).is_empty());
     // the preview of a symbol has drawing elements
     let id = motors[0].id.clone();
-    let bytes = w.symbol_bytes(&id).expect("Vorschau");
+    let bytes = w.doc.symbol_bytes(&id).expect("Vorschau");
     assert!(bytes.len() > 64 && &bytes[..4] == b"MSP1");
 }
 
@@ -297,7 +297,7 @@ fn place_tool_sets_a_device_with_a_tag_and_undo_removes_it() {
     let mut w = Workspace::open(proj.path());
     big_page(&mut w, 102);
     let n0 = count(&w, 102);
-    let id = w.book.search("schütz", false, 5).first().expect("Schütz").id.clone();
+    let id = w.doc.book.search("schütz", false, 5).first().expect("Schütz").id.clone();
     let r = exec_arg(&mut w, "tool.place", Some(&id));
     assert!(r.ok, "{}", r.message);
     assert_eq!(w.tool(), Tool::Place);
@@ -327,7 +327,7 @@ fn device_tag_can_be_changed_with_undo() {
     let proj = work_copy("tag");
     let mut w = Workspace::open(proj.path());
     big_page(&mut w, 102);
-    let id = w.book.search("schütz", false, 5).first().unwrap().id.clone();
+    let id = w.doc.book.search("schütz", false, 5).first().unwrap().id.clone();
     exec_arg(&mut w, "tool.place", Some(&id));
     w.input(ev("down", 102, 130.0, 90.0));
     w.input(ev("cancel", 102, 0.0, 0.0));
@@ -370,7 +370,7 @@ fn proposal_can_be_accepted_as_one_undo_step() {
     let mut w = Workspace::open(proj.path());
     let id = zeichner(&mut w);
     let n0 = count(&w, 12);
-    let sym = w.book.search("schütz -11", false, 3).first().unwrap().id.clone();
+    let sym = w.doc.book.search("schütz -11", false, 3).first().unwrap().id.clone();
     w.ai.sessions[0].ctx_page = 12;
     let (v, line) = w.ai_tool(id, "place_symbol", &json!({"symbol_id": sym, "x": 300, "y": 400})).expect("place_symbol");
     assert!(line.contains("platziert"), "{line}");
@@ -379,7 +379,7 @@ fn proposal_can_be_accepted_as_one_undo_step() {
     let snap = w.ai_snapshot();
     let p = snap.proposal.expect("Vorschlag im Zustandsbild");
     // the new objects are green (they start at place n0)
-    let m = w.session.as_ref().unwrap().model(12).unwrap();
+    let m = w.doc.session.as_ref().unwrap().model(12).unwrap();
     let mut new: Vec<u64> = m.order[n0..].iter().map(|i| kxewf::model::handle(*i)).collect();
     new.sort();
     assert_eq!((p.page, p.new), (12, new));
@@ -405,7 +405,7 @@ fn proposal_can_be_discarded_and_leaves_nothing_to_save() {
     let before = bytes(&mut w, 12);
     let n0 = count(&w, 12);
     w.ai.sessions[0].ctx_page = 12;
-    let sym = w.book.search("schütz -11", false, 3).first().unwrap().id.clone();
+    let sym = w.doc.book.search("schütz -11", false, 3).first().unwrap().id.clone();
     w.ai_tool(id, "place_symbol", &json!({"symbol_id": sym, "x": 300, "y": 400})).unwrap();
     w.ai_tool(id, "draw_wire", &json!({"points": [[300, 400], [300, 500]]})).unwrap();
     assert!(count(&w, 12) > n0);
@@ -461,7 +461,7 @@ fn sending_without_a_key_explains_instead_of_hanging() {
 fn navigator_rows_have_valid_states_and_pages() {
     let proj = work_copy("nav");
     let mut w = Workspace::open(proj.path());
-    let rows = w.nav_rows();
+    let rows = w.doc.nav_rows();
     let pages: Vec<i64> = w.info().pages.iter().map(|p| p.num).collect();
     for r in &rows {
         assert!(["offen", "platziert", "abweichend"].contains(&r.state), "{:?}", r);
@@ -471,14 +471,14 @@ fn navigator_rows_have_valid_states_and_pages() {
         assert!(!r.key.is_empty());
     }
     // the second call comes from the cache and is the same
-    assert_eq!(rows.len(), w.nav_rows().len());
+    assert_eq!(rows.len(), w.doc.nav_rows().len());
 }
 
 #[test]
 fn problems_are_listed_with_severity_and_source() {
     let proj = work_copy("problems");
     let mut w = Workspace::open(proj.path());
-    let list = w.problems();
+    let list = w.doc.problems();
     for p in &list {
         assert!(["fehler", "warnung", "hinweis"].contains(&p.severity));
         assert!(["Verbindung", "Abgleich"].contains(&p.source));
@@ -490,7 +490,7 @@ fn problems_are_listed_with_severity_and_source() {
 fn feeder_tool_sets_a_field_feeder_as_one_undo_step() {
     let proj = work_copy("feeder");
     let mut w = Workspace::open(proj.path());
-    let devs = w.field_devices();
+    let devs = w.doc.field_devices();
     if devs.is_empty() {
         eprintln!("keine Feldgeräte in den Bibliotheken – Test übersprungen");
         return;
@@ -521,7 +521,7 @@ fn feeder_tool_sets_a_field_feeder_as_one_undo_step() {
 fn feeder_preview_is_where_the_click_places() {
     let proj = work_copy("feederpv");
     let mut w = Workspace::open(proj.path());
-    let devs = w.field_devices();
+    let devs = w.doc.field_devices();
     if devs.is_empty() {
         eprintln!("keine Feldgeräte in den Bibliotheken – Test übersprungen");
         return;
@@ -538,7 +538,7 @@ fn feeder_preview_is_where_the_click_places() {
     assert_eq!(mv.snap.map(|s| s[1]), Some(fp.k), "die Marke steht auf der Klemmenlinie");
     let out = w.input(ev("down", 102, x, y));
     assert!(out.committed.is_some(), "{}", out.message);
-    let doc = w.session.as_ref().unwrap().doc(102).unwrap();
+    let doc = w.doc.session.as_ref().unwrap().doc(102).unwrap();
     let pts: Vec<[f64; 2]> = w.sel().iter().filter_map(|i| doc.objects.get(*i)).filter(|o| o.raw_kind() == "Symb").filter_map(|o| o.raw_nums("pt")).map(|v| [v[0], v[1]]).collect();
     assert!(pts.iter().any(|p| (p[0] - fp.device[0]).abs() < 1e-6 && (p[1] - fp.device[1]).abs() < 1e-6), "Gerät gesetzt bei {pts:?}, Vorschau {:?}", fp.device);
     for t in &fp.terms {
@@ -558,8 +558,8 @@ fn navigator_lists_model_aggregates_without_devices_as_open() {
     let agg: kxsdk::plant::aggregates::Aggregate = serde_json::from_value(json!({"id": 1, "anl": "H12", "code": "PU", "num": "001", "name": "Heizkreispumpe"})).expect("Aggregat");
     let mut kp = kxsdk::project::sidecar::KProject::default();
     kp.plant.aggregates.push(agg);
-    w.kp = Some(kp);
-    let rows = w.nav_rows();
+    w.doc.kp = Some(kp);
+    let rows = w.doc.nav_rows();
     let r = rows.iter().find(|r| r.title.contains("Heizkreispumpe")).expect("Aggregat steht in der Liste");
     assert_eq!(r.state, "offen", "ohne Gerät im Stromlauf ist es offen");
     assert!(r.suggest.contains("PU"), "AKS-Vorschlag: {}", r.suggest);
@@ -571,8 +571,8 @@ fn io_list_rows_are_consistent_and_export_writes_csv() {
     let mut w = Workspace::open(proj.path());
     // the sample has no PLC: contactor -K11 counts as the controller
     let kp = kxsdk::project::sidecar::KProject { controllers: vec!["-K11".into()], ..Default::default() };
-    w.kp = Some(kp);
-    let rows = w.io_rows();
+    w.doc.kp = Some(kp);
+    let rows = w.doc.io_rows();
     assert!(!rows.is_empty(), "Datenpunkte am Steuergerät");
     let pages: Vec<i64> = w.info().pages.iter().map(|p| p.num).collect();
     for r in &rows {
@@ -580,7 +580,7 @@ fn io_list_rows_are_consistent_and_export_writes_csv() {
         assert!(pages.contains(&r.page) || r.page == 0, "Blatt {}", r.page);
     }
     let f = std::env::temp_dir().join(format!("io-{}.csv", std::process::id()));
-    let n = w.io_export(&f).expect("Export");
+    let n = w.doc.io_export(&f).expect("Export");
     assert_eq!(n, rows.len());
     let s = std::fs::read_to_string(&f).unwrap();
     assert!(s.starts_with('\u{feff}') && s.contains("Datenpunkt") && s.contains("\r\n"));
@@ -603,7 +603,7 @@ fn pdf_and_dxf_export_write_files() {
     let dxf = dir.join("b12.dxf");
     w.export_dxf(&dxf, 12).expect("DXF");
     assert!(std::fs::metadata(&dxf).unwrap().len() > 100);
-    assert_eq!(w.default_output_name(Some(12), "pdf"), "Schema_A3_Blatt_12.pdf");
+    assert_eq!(w.doc.default_output_name(Some(12), "pdf"), "Schema_A3_Blatt_12.pdf");
 }
 
 #[test]
@@ -616,7 +616,7 @@ fn page_management_new_move_remove_with_undo_and_errors() {
         eprintln!("keine Formulare gefunden – Test übersprungen");
         return;
     };
-    let num = w.next_page_num();
+    let num = w.doc.next_page_num();
     let out = w.page_new(num, "Testblatt", &form.path).expect("neues Blatt");
     assert_eq!(out.info.pages.len(), n0 + 1);
     assert!(out.info.pages.iter().any(|p| p.num == num && p.title == "Testblatt"));
@@ -649,7 +649,7 @@ fn new_project_creates_a_openable_schema() {
     let Some(form) = w.forms().into_iter().next() else { return };
     let target = kxcore::pages::new_project("Neu_Test", &dir, &src, Path::new(&form.path), "Deckblatt").expect("Projekt");
     let w2 = Workspace::open(&target);
-    assert!(w2.error.is_none(), "{:?}", w2.error);
+    assert!(w2.doc.error.is_none(), "{:?}", w2.doc.error);
     assert_eq!(w2.info().pages.len(), 1);
     assert!(kxcore::pages::new_project("Neu_Test", &dir, &src, Path::new(&form.path), "x").is_err(), "existiert schon");
 }
@@ -723,7 +723,7 @@ fn terminal_tool_sets_terminals_on_wires_with_undo() {
     w.input(ev("down", 102, 1.0, 1.0));
     assert_eq!(count(&w, 102), n0);
     // try long wires of the sheet until a terminal fits
-    let segs = w.session.as_ref().unwrap().wire_segments(102);
+    let segs = w.doc.session.as_ref().unwrap().wire_segments(102);
     let mut placed = false;
     for s in segs.iter().filter(|s| (s[0] - s[2]).abs() < 1e-6 && (s[1] - s[3]).abs() > 60.0).take(40) {
         let (x, y) = (s[0], (s[1] + s[3]) / 2.0);
@@ -771,10 +771,10 @@ fn multi_wire_marks_points_then_sets_parallel_wires_as_one_step() {
 fn wire_handles_select_the_run_and_drag_ends_and_segments_with_undo() {
     let proj = work_copy("grips");
     let mut w = Workspace::open(proj.path());
-    let segs = w.session.as_ref().unwrap().wire_segments(102);
+    let segs = w.doc.session.as_ref().unwrap().wire_segments(102);
     // find a long vertical wire with a free end
     let s = {
-        let sess = w.session.as_ref().unwrap();
+        let sess = w.doc.session.as_ref().unwrap();
         let doc = sess.doc(102).unwrap();
         let m = sess.model(102).unwrap();
         doc.objects
@@ -914,7 +914,7 @@ fn double_click_on_free_text_asks_and_changes_it_with_one_undo_step() {
     assert!(exec_arg(&mut w, "tool.text.commit", Some("12\nAlt")).ok);
     assert!(exec(&mut w, "tool.select").ok);
     // double click in the middle of the text
-    let items = w.page_items(102);
+    let items = w.doc.page_items(102);
     let last = items.iter().rev().find(|i| matches!(i.prim, Prim::Text { .. })).expect("Text nicht gezeichnet");
     let b = kxsdk::geom::prim_bbox(&last.prim);
     let at = [(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0];
@@ -968,7 +968,7 @@ fn typed_length_draws_the_wire_in_the_direction_of_the_pointer() {
     assert!(out.committed.is_some(), "nichts gezeichnet: {}", out.message);
     assert_eq!(count(&w, 12), n0 + 1);
     // the wire is 42.5 long and horizontal (90° mode, pointer to the right)
-    let segs = w.session.as_ref().unwrap().wire_segments(12);
+    let segs = w.doc.session.as_ref().unwrap().wire_segments(12);
     let l = segs.iter().find(|s| (s[1] - s[3]).abs() < 1e-6 && ((s[2] - s[0]).abs() - 42.5).abs() < 1e-6);
     assert!(l.is_some(), "keine Leitung der Länge 42,5");
     // Enter without a number ends the wire; the next click starts anew
@@ -1003,13 +1003,13 @@ fn autoconnect_proposes_links_for_a_placed_device_and_enter_draws_them_in_one_st
     let proj = work_copy("autocon");
     let mut w = Workspace::open(proj.path());
     big_page(&mut w, 102);
-    let id = w.book.search("schütz", false, 5).first().expect("Schütz").id.clone();
+    let id = w.doc.book.search("schütz", false, 5).first().expect("Schütz").id.clone();
     exec_arg(&mut w, "tool.place", Some(&id));
-    let before: Vec<[f64; 2]> = w.pin_marks(102).into_iter().map(|m| m.0).collect();
+    let before: Vec<[f64; 2]> = w.doc.pin_marks(102).into_iter().map(|m| m.0).collect();
     let out = w.input(ev("down", 102, 130.0, 90.0));
     assert!(out.committed.is_some(), "{}", out.message);
     // free connections of the new device
-    let pins: Vec<[f64; 2]> = w.pin_marks(102).into_iter().filter(|m| !m.1 && !before.contains(&m.0)).map(|m| m.0).collect();
+    let pins: Vec<[f64; 2]> = w.doc.pin_marks(102).into_iter().filter(|m| !m.1 && !before.contains(&m.0)).map(|m| m.0).collect();
     assert!(!pins.is_empty(), "keine freien Anschlüsse am neuen Gerät");
     assert!(out.auto_links.is_empty(), "ohne Ziele kein Vorschlag");
     // an open wire end in line, up or down, until one is free of obstacles
@@ -1019,8 +1019,8 @@ fn autoconnect_proposes_links_for_a_placed_device_and_enter_draws_them_in_one_st
         for dy in [60.0, -60.0] {
             let t = [s[0], s[1] + dy];
             let st = kxewf::session::default_line_style();
-            w.session.as_mut().unwrap().add_wire(102, t, [t[0] + 30.0, t[1]], &st);
-            w.touch(102);
+            w.doc.session.as_mut().unwrap().add_wire(102, t, [t[0] + 30.0, t[1]], &st);
+            w.doc.touch(102);
             w.propose_autoconnect(102);
             if w.auto_links().map(|(_, l)| !l.is_empty()).unwrap_or(false) {
                 found = true;
@@ -1028,8 +1028,8 @@ fn autoconnect_proposes_links_for_a_placed_device_and_enter_draws_them_in_one_st
             }
             // gone again
             let n = count(&w, 102);
-            w.session.as_mut().unwrap().doc_mut(102).unwrap().objects.truncate(n - 1);
-            w.touch(102);
+            w.doc.session.as_mut().unwrap().doc_mut(102).unwrap().objects.truncate(n - 1);
+            w.doc.touch(102);
         }
         if found {
             break;
@@ -1068,8 +1068,8 @@ fn autoconnect_app_scenario_draws_visible_wire() {
     assert_eq!(out.auto_links.len(), 1);
     let c0 = count(&w, 12);
     assert!(exec(&mut w, "auto.accept").ok);
-    let img = w.page_items(12);
-    let m = w.session.as_ref().unwrap().model(12).unwrap();
+    let img = w.doc.page_items(12);
+    let m = w.doc.session.as_ref().unwrap().model(12).unwrap();
     let n = img.iter().filter(|i| i.obj.and_then(|o| m.pos_of(o)).is_some_and(|o| o >= c0)).count();
     assert_eq!(n, 1, "die neue Leitung muss in der Zeichenliste stehen");
 }
@@ -1087,7 +1087,7 @@ fn locked_objects_cannot_be_selected_or_moved_and_are_remembered_in_the_file() {
     let r = exec(&mut w, "mod.protect");
     assert!(r.ok, "{}", r.message);
     assert!(w.view.selection().is_empty(), "Gesperrtes wird abgewählt");
-    assert!(w.locked_set(12).len() >= sel.len());
+    assert!(w.doc.locked_set(12).len() >= sel.len());
     // a click no longer selects, but remembers the object
     let out = w.input(ev("down", 12, p[0], p[1]));
     w.input(ev("up", 12, p[0], p[1]));
@@ -1099,22 +1099,22 @@ fn locked_objects_cannot_be_selected_or_moved_and_are_remembered_in_the_file() {
     w.view.clear_selection();
     // locks are stored in the file and hold after reopening
     let w2 = Workspace::open(&path);
-    assert_eq!(w2.locked_set(12).len(), w.locked_set(12).len());
+    assert_eq!(w2.doc.locked_set(12).len(), w.doc.locked_set(12).len());
     // unlock without a selection: the object clicked last
     w.input(ev("down", 12, p[0], p[1]));
     w.input(ev("up", 12, p[0], p[1]));
     let r = exec(&mut w, "mod.protect");
     assert!(r.ok, "{}", r.message);
-    assert!(w.locked_set(12).is_empty());
-    assert!(!w.has_locks(12));
-    assert!(Workspace::open(&path).locked_set(12).is_empty(), "Datei wieder leer");
+    assert!(w.doc.locked_set(12).is_empty());
+    assert!(!w.doc.has_locks(12));
+    assert!(Workspace::open(&path).doc.locked_set(12).is_empty(), "Datei wieder leer");
     w.input(ev("down", 12, p[0], p[1]));
     w.input(ev("up", 12, p[0], p[1]));
     assert!(!w.view.selection().is_empty(), "wieder wählbar");
     // all locks of the sheet
     exec(&mut w, "mod.lock");
     assert!(exec(&mut w, "mod.unlock.page").ok);
-    assert!(!w.has_locks(12));
+    assert!(!w.doc.has_locks(12));
     assert!(!exec(&mut w, "mod.unlock.page").ok);
 }
 
@@ -1137,7 +1137,7 @@ fn save_as_writes_a_copy_with_the_unsaved_changes_and_leaves_the_original_alone(
     w.input(ev("down", 12, p[0], p[1]));
     w.input(ev("up", 12, p[0], p[1]));
     assert!(exec(&mut w, "mod.protect").ok);
-    let locked = w.locked_set(12).len();
+    let locked = w.doc.locked_set(12).len();
     assert!(locked > 0);
     let target = orig.parent().unwrap().join("Kopie_saveas.ewf");
     let _ = std::fs::remove_dir_all(&target);
@@ -1147,13 +1147,13 @@ fn save_as_writes_a_copy_with_the_unsaved_changes_and_leaves_the_original_alone(
     let r = kxcore::exec_arg(&mut w, "file.saveas", Some(target.to_str().unwrap()));
     assert!(r.ok, "{}", r.message);
     assert_eq!(std::fs::read(&page_file).unwrap(), before, "das Original bleibt unverändert");
-    assert_eq!(w.path.as_deref(), Some(target.as_path()));
+    assert_eq!(w.doc.path.as_deref(), Some(target.as_path()));
     assert!(!w.flags().dirty, "nach Speichern unter ist nichts ungespeichert");
     assert!(!target.join(".backup").exists());
     // the copy holds the change and the locks
     let mut w2 = Workspace::open(&target);
     assert_eq!(count(&w2, 12), count(&w, 12));
-    assert_eq!(w2.locked_set(12).len(), locked);
+    assert_eq!(w2.doc.locked_set(12).len(), locked);
     // working on and saving goes into the copy
     exec(&mut w, "mod.unlock.page");
     exec(&mut w, "edit.undo");
@@ -1186,24 +1186,24 @@ fn review_fixes_locks_follow_pages_save_as_inside_itself_is_refused_ordering_kee
     let r = kxcore::exec_arg(&mut w, "file.saveas", Some(inside.to_str().unwrap()));
     assert!(!r.ok, "{}", r.message);
     assert!(!inside.exists());
-    assert_eq!(w.path.as_deref(), Some(orig.as_path()));
+    assert_eq!(w.doc.path.as_deref(), Some(orig.as_path()));
     // a lock on sheet 102, move the sheet: the lock moves along
     let p = device_point(&mut w, 102);
     w.input(ev("down", 102, p[0], p[1]));
     w.input(ev("up", 102, p[0], p[1]));
     assert!(exec(&mut w, "mod.protect").ok);
-    let n = w.locked_set(102).len();
+    let n = w.doc.locked_set(102).len();
     assert!(n > 0);
     // tidying devices and wires: locks stay intact (the command acts or is refused, never half)
     for id in ["arr.wires", "arr.devices"] {
         exec(&mut w, id);
-        assert_eq!(w.locked_set(102).len(), n, "{id}");
+        assert_eq!(w.doc.locked_set(102).len(), n, "{id}");
     }
     let free = 90;
     let r = w.page_move(102, free);
     if r.is_ok() {
-        assert_eq!(w.locked_set(free).len(), n, "Sperren wandern mit dem Blatt");
-        assert!(w.locked_set(102).is_empty());
+        assert_eq!(w.doc.locked_set(free).len(), n, "Sperren wandern mit dem Blatt");
+        assert!(w.doc.locked_set(102).is_empty());
     }
 }
 
@@ -1303,7 +1303,7 @@ fn input_reports_the_kind_of_the_snap_point() {
     assert_eq!(out.snap_kind, Some(SnapKind::Free));
     // at a connection
     w.set_grid_snap(true);
-    let pin = w.pin_marks(102).into_iter().next().expect("Anschluss").0;
+    let pin = w.doc.pin_marks(102).into_iter().next().expect("Anschluss").0;
     let out = w.input(ev("move", 102, pin[0] + 0.4, pin[1] - 0.3));
     assert_eq!(out.snap, Some(pin));
     assert_eq!(out.snap_kind, Some(SnapKind::Pin));
@@ -1324,7 +1324,7 @@ fn a_rotated_device_bound_into_a_wire_survives_save_and_reopen() {
     let orig = proj.path().to_path_buf();
     let mut w = Workspace::open(&orig);
     big_page(&mut w, 102);
-    let id = w.book.search("schliesser", false, 5).first().expect("Schliesser").id.clone();
+    let id = w.doc.book.search("schliesser", false, 5).first().expect("Schliesser").id.clone();
     assert!(exec_arg(&mut w, "tool.place", Some(&id)).ok);
     assert!(exec(&mut w, "tool.place.rotate").ok);
     // lay the wire so that the turned device inserts: read the axis from the connections of the plan
@@ -1333,15 +1333,15 @@ fn a_rotated_device_bound_into_a_wire_survives_save_and_reopen() {
     let (p0, p1) = (plan.pins[0].p, plan.pins[1].p);
     let st = kxewf::session::default_line_style();
     let (a, b) = if (p0[0] - p1[0]).abs() < 1e-6 { ([p0[0], p0[1].min(p1[1]) - 50.0], [p0[0], p0[1].max(p1[1]) + 50.0]) } else { ([p0[0].min(p1[0]) - 50.0, p0[1]], [p0[0].max(p1[0]) + 50.0, p0[1]]) };
-    w.session.as_mut().unwrap().add_line(102, a, b, &st).expect("Leitung");
-    w.touch(102);
+    w.doc.session.as_mut().unwrap().add_line(102, a, b, &st).expect("Leitung");
+    w.doc.touch(102);
     let n0 = count(&w, 102);
     let plan = w.input(ev("move", 102, 6000.0, 6000.0)).place_plan.expect("Plan");
     assert!(plan.bind, "{plan:?}");
     assert!(w.input(ev("down", 102, 6000.0, 6000.0)).committed.is_some());
     w.input(ev("cancel", 102, 0.0, 0.0));
     let doc_pins = |w: &Workspace| -> Vec<[f64; 2]> {
-        let doc = w.session.as_ref().unwrap().doc(102).unwrap();
+        let doc = w.doc.session.as_ref().unwrap().doc(102).unwrap();
         doc.objects[n0..].iter().filter(|o| o.raw_kind() == "sAns").filter_map(|o| o.raw_nums("pt").map(|v| [v[0], v[1]])).collect()
     };
     let pins = doc_pins(&w);
@@ -1355,7 +1355,7 @@ fn a_rotated_device_bound_into_a_wire_survives_save_and_reopen() {
     assert_eq!(count(&w2, 102), count(&w, 102), "gleiche Zahl Objekte nach dem Öffnen");
     assert_eq!(doc_pins(&w2), pins, "Anschlüsse des gedrehten Geräts bleiben");
     let lines = |w: &Workspace| -> Vec<[f64; 4]> {
-        let doc = w.session.as_ref().unwrap().doc(102).unwrap();
+        let doc = w.doc.session.as_ref().unwrap().doc(102).unwrap();
         doc.objects.iter().filter(|o| o.raw_kind() == "Line").filter_map(|o| o.raw_nums("line").map(|v| [v[0], v[1], v[2], v[3]])).collect()
     };
     assert_eq!(lines(&w2), lines(&w), "die aufgetrennte Leitung bleibt");

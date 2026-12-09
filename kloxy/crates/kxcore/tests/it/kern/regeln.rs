@@ -17,16 +17,16 @@ fn mehrzweckhalle(tag: &str) -> Workspace {
     kxtest::copy_dir(&kxtest::mehrzweckhalle(), &dir.join("Mehrzweckhalle_Nord.ewf"));
     std::fs::copy(src.join("Mehrzweckhalle_Nord.schemagpt.json"), dir.join("Mehrzweckhalle_Nord.schemagpt.json")).unwrap();
     let mut w = Workspace::open(&dir.join("Mehrzweckhalle_Nord.ewf"));
-    assert!(w.is_open(), "{:?}", w.error);
+    assert!(w.doc.is_open(), "{:?}", w.doc.error);
     w.ai.agents = Store::default();
     w.ai.store_path = None;
     w.ai.tasks_dir = None;
-    w.session.as_mut().unwrap().ensure_loaded(PAGE).unwrap();
+    w.doc.session.as_mut().unwrap().ensure_loaded(PAGE).unwrap();
     w
 }
 
 fn model(w: &Workspace) -> std::sync::Arc<kxmodel::Sheet> {
-    w.session.as_ref().unwrap().model(PAGE).unwrap()
+    w.doc.session.as_ref().unwrap().model(PAGE).unwrap()
 }
 
 /// A device with a tag and a wire at one of its connections.
@@ -61,7 +61,7 @@ fn the_mouse_cannot_drag_a_locked_wire_along() {
     assert_eq!(model(&w), before, "nichts geändert");
 
     // dragging with the mouse: same path, same message
-    let items = w.page_items(PAGE);
+    let items = w.doc.page_items(PAGE);
     let p = items
         .iter()
         .find_map(|it| match (&it.obj, &it.prim) {

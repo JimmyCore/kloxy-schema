@@ -117,7 +117,7 @@ pub fn exec(w: &mut Workspace, id: &str) -> CommandOut {
 /// of an input runs before and stays in that input's step.
 pub fn exec_arg(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
     w.settle_follow();
-    let guard = w.rule_guard();
+    let guard = w.doc.rule_guard();
     let mut out = exec_core(w, id, arg);
     // rules in one place: a command that breaks one is taken back completely
     if let Some(msg) = w.enforce(guard) {
@@ -130,7 +130,7 @@ pub fn exec_arg(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
                 out.changed.push(p);
             }
         }
-        out.gen = w.gen;
+        out.gen = w.doc.gen;
         out.flags = Some(w.flags());
     }
     if !f.message.is_empty() {
@@ -145,7 +145,7 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
     if spec.is_some_and(|c| c.scope == Scope::App) {
         return crate::base::settings::command(w, arg);
     }
-    if !w.is_open() {
+    if !w.doc.is_open() {
         return failed(w, "Kein Schema geöffnet.");
     }
     let page = w.view.sel_page();
@@ -228,7 +228,7 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
             }
             if w.undo() {
                 let pages = all_pages(w);
-                let note = w.take_step_note();
+                let note = w.doc.take_step_note();
                 done(w, if note.is_empty() { "Rückgängig.".to_string() } else { format!("Rückgängig: {note}.") }, pages)
             } else {
                 failed(w, "Nichts zum Rückgängigmachen.")
@@ -241,7 +241,7 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
             }
             if w.redo() {
                 let pages = all_pages(w);
-                let note = w.take_step_note();
+                let note = w.doc.take_step_note();
                 done(w, if note.is_empty() { "Wiederholt.".to_string() } else { format!("Wiederholt: {note}.") }, pages)
             } else {
                 failed(w, "Nichts zum Wiederholen.")
@@ -325,10 +325,10 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
             done(w, format!("Linienmodus {name}"), vec![])
         }
         "edit.selectall" => {
-            let page = if page > 0 { page } else { w.session.as_ref().and_then(|s| s.page_list().first().map(|p| p.0)).unwrap_or(0) };
-            let items = w.page_items(page);
+            let page = if page > 0 { page } else { w.doc.session.as_ref().and_then(|s| s.page_list().first().map(|p| p.0)).unwrap_or(0) };
+            let items = w.doc.page_items(page);
             let ids = {
-                let ok = w.selectable(page);
+                let ok = w.doc.selectable(page);
                 crate::base::geometry::in_rect(&items, [f64::MIN / 4.0, f64::MIN / 4.0, f64::MAX / 4.0, f64::MAX / 4.0], false, &ok)
             };
             w.select_ids(page, ids);
@@ -341,10 +341,10 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
                 return failed(w, "Nichts gewählt.");
             }
             let sel = w.sel_ids();
-            w.checkpoint();
-            w.session.as_mut().expect("schematic open: exec_arg checks is_open before every command").delete_objects(page, &sel);
+            w.doc.checkpoint();
+            w.doc.session.as_mut().expect("schematic open: exec_arg checks is_open before every command").delete_objects(page, &sel);
             w.view.clear_selection();
-            w.touch(page);
+            w.doc.touch(page);
             done(w, format!("{} Objekte gelöscht.", sel.len()), vec![page])
         }
         "mod.copy" => {
@@ -352,17 +352,17 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
                 return failed(w, "Nichts gewählt.");
             }
             let sel = w.sel_ids();
-            let clip = w.session.as_ref().expect("schematic open: exec_arg checks is_open before every command").copy(page, &sel);
+            let clip = w.doc.session.as_ref().expect("schematic open: exec_arg checks is_open before every command").copy(page, &sel);
             let Some(clip) = clip else { return failed(w, "Kopieren nicht möglich.") };
-            w.checkpoint();
-            match w.session.as_mut().expect("schematic open: exec_arg checks is_open before every command").paste(page, &clip, 20.0, -20.0) {
+            w.doc.checkpoint();
+            match w.doc.session.as_mut().expect("schematic open: exec_arg checks is_open before every command").paste(page, &clip, 20.0, -20.0) {
                 Some(range) => {
                     w.select_ids(page, range);
-                    w.touch(page);
+                    w.doc.touch(page);
                     done(w, "Kopie eingefügt (20 pt versetzt).", vec![page])
                 }
                 None => {
-                    w.drop_checkpoint();
+                    w.doc.drop_checkpoint();
                     failed(w, "Einfügen nicht möglich.")
                 }
             }
@@ -485,7 +485,7 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
 }
 
 pub(super) fn all_pages(w: &Workspace) -> Vec<i64> {
-    w.session.as_ref().map(|s| s.pages.keys().copied().collect()).unwrap_or_default()
+    w.doc.session.as_ref().map(|s| s.pages.keys().copied().collect()).unwrap_or_default()
 }
 
 #[cfg(test)]

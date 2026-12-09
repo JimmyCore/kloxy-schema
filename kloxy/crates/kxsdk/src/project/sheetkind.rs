@@ -2,8 +2,8 @@
 //!
 //! A principle diagram shows pipes and ducts with symbols that carry no tag. Wires, nets, the
 //! connection check, wire lists and the terminal plan do not apply to it. Whether a sheet is one is
-//! the person's choice (kept in the sidecar file, by page number) or, without a choice, guessed by
-//! `Session::is_principle_sheet`: a page title with "Prinzip", else more symbols without a kind than
+//! the person's choice (kept in the sidecar file, by page number) or, without a choice, estimated by
+//! `Session::sheet_kind`: a page title with "Prinzip", else more symbols without a kind than
 //! devices. The result is the same function for everybody: [`is_principle`].
 
 use crate::project::sidecar::KProject;
@@ -56,8 +56,8 @@ pub fn apply(kp: &KProject, s: &mut Session) {
         .iter()
         .filter_map(|(p, k)| match k {
             SheetKind::Auto => None,
-            SheetKind::Electrical => Some((*p, false)),
-            SheetKind::Principle => Some((*p, true)),
+            SheetKind::Electrical => Some((*p, kxmodel::SheetKind::Electrical)),
+            SheetKind::Principle => Some((*p, kxmodel::SheetKind::Principle)),
         })
         .collect();
 }

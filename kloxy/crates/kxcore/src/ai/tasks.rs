@@ -1,16 +1,12 @@
 //! Workspace side of tasks: list, open, save (`ai_persist`) and delete tasks of the open project.
 
-use crate::workspace::Workspace;
+use crate::workspace::{Document, Workspace};
 use kxagents::agents::{ChatSession, Item, Msg, Status, Who};
 use kxagents::tasks::*;
 use std::path::PathBuf;
 use std::time::Duration;
 
 impl Workspace {
-    pub(crate) fn task_key(&self) -> Option<String> {
-        self.path.as_ref().map(|p| p.to_string_lossy().to_string())
-    }
-
     fn task_dir(&self, key: Option<&str>) -> Option<PathBuf> {
         self.ai.tasks_dir.as_ref().map(|d| d.join(project_folder(key)))
     }
@@ -41,7 +37,7 @@ impl Workspace {
     /// Alle Aufträge des geöffneten Projekts: geladene (mit ihrem aktuellen Stand) und gespeicherte, neueste zuerst.
     /// Helfer-Sitzungen paralleler Arbeit erscheinen nicht.
     pub fn ai_tasks(&mut self) -> Vec<TaskSummary> {
-        let key = self.task_key();
+        let key = self.doc.task_key();
         let mut out: Vec<TaskSummary> = self.ai.sessions.iter().filter(|s| s.project == key && s.worker.is_none()).map(summary_of).collect();
         let stored: Vec<TaskSummary> = self.task_index(key.as_deref()).clone();
         for t in stored {
@@ -60,12 +56,12 @@ impl Workspace {
         if self.session_index(id).is_some() {
             return Ok(id);
         }
-        let key = self.task_key();
+        let key = self.doc.task_key();
         let path = self.task_dir(key.as_deref()).map(|d| d.join(format!("{id}.json"))).ok_or("Aufträge werden hier nicht gespeichert.")?;
         let text = std::fs::read_to_string(&path).map_err(|_| "Den Auftrag gibt es nicht mehr.".to_string())?;
         let f: TaskFile = serde_json::from_str(&text).map_err(|e| format!("Der Auftrag ist beschädigt und lässt sich nicht lesen ({e})."))?;
         let agent = self.ai.agents.get(f.agent).cloned().ok_or("Der Agent dieses Auftrags wurde gelöscht.")?;
-        let title = self.session.as_ref().map(|s| s.title()).unwrap_or_default();
+        let title = self.doc.session.as_ref().map(|s| s.title()).unwrap_or_default();
         let mut f_interrupted = false;
         let mut s = ChatSession::new(f.id, &agent, key.clone(), if f.project_title.is_empty() { title } else { f.project_title.clone() }, super::agents::task_defaults());
         s.title = f.title;
@@ -150,7 +146,7 @@ impl Workspace {
                 return Some(id);
             }
         }
-        if let Some(s) = self.ai.sessions.iter().find(|s| s.agent == agent_id && s.project == self.task_key() && s.worker.is_none() && s.parent.is_none()) {
+        if let Some(s) = self.ai.sessions.iter().find(|s| s.agent == agent_id && s.project == self.doc.task_key() && s.worker.is_none() && s.parent.is_none()) {
             return Some(s.id);
         }
         self.ai_new_task(agent_id)
@@ -159,7 +155,7 @@ impl Workspace {
     /// Neuer Auftrag für `agent_id`. Ist der jüngste Auftrag dieses Agenten noch leer, ist er es (keine leeren Stapel).
     pub fn ai_new_task(&mut self, agent_id: u64) -> Option<u64> {
         let agent = self.ai.agents.get(agent_id)?.clone();
-        let key = self.task_key();
+        let key = self.doc.task_key();
         if let Some(s) = self
             .ai
             .sessions
@@ -169,7 +165,7 @@ impl Workspace {
             return Some(s.id);
         }
         let id = self.new_task_id();
-        let title = self.session.as_ref().map(|s| s.title()).unwrap_or_default();
+        let title = self.doc.session.as_ref().map(|s| s.title()).unwrap_or_default();
         self.ai.sessions.push(ChatSession::new(id, &agent, key, title, super::agents::task_defaults()));
         self.ai.bump();
         Some(id)
@@ -209,7 +205,7 @@ impl Workspace {
             }
             self.ai.sessions.remove(i);
         }
-        let key = self.task_key();
+        let key = self.doc.task_key();
         let folder = project_folder(key.as_deref());
         let before = self.task_index(key.as_deref()).len();
         self.task_index(key.as_deref()).retain(|t| t.id != id);
@@ -291,5 +287,11 @@ impl Workspace {
         for id in ids {
             self.ai.saved_fp.remove(&id);
         }
+    }
+}
+
+impl Document {
+    pub(crate) fn task_key(&self) -> Option<String> {
+        self.path.as_ref().map(|p| p.to_string_lossy().to_string())
     }
 }

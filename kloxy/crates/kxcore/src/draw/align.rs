@@ -115,13 +115,13 @@ impl Workspace {
         }
         let set: std::collections::HashSet<kxmodel::ElementId> = ids.iter().copied().collect();
         let pins: Vec<P> = {
-            let Some(m) = self.session.as_ref().and_then(|s| s.model(page)) else { return (vec![], None) };
+            let Some(m) = self.doc.session.as_ref().and_then(|s| s.model(page)) else { return (vec![], None) };
             ids.iter().filter_map(|i| m.pin_at(*i)).map(|p| p.at).filter(|p| p[0].is_finite() && p[1].is_finite()).collect()
         };
         if pins.is_empty() {
             return (vec![], None);
         }
-        let items = self.page_items(page);
+        let items = self.doc.page_items(page);
         let mut f = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
         for it in items.iter().filter(|it| it.obj.is_some_and(|o| set.contains(&o))) {
             let b = kxsdk::geom::prim_bbox(&it.prim);
@@ -161,8 +161,8 @@ impl Workspace {
         let (pmin, pmax) = pins.iter().fold((f64::MAX, f64::MIN), |(lo, hi), p| (lo.min(p[0]), hi.max(p[0])));
         let pm = (pmin + pmax) / 2.0;
         let col = (|| {
-            let (x0, dx, n) = self.session.as_ref()?.columns(page)?;
-            let pw = self.session.as_ref()?.doc(page)?.header().paths[2];
+            let (x0, dx, n) = self.doc.session.as_ref()?.columns(page)?;
+            let pw = self.doc.session.as_ref()?.doc(page)?.header().paths[2];
             // ohne Pfadeinteilung (Breite 0 oder keine Zahl) keine Pfadmitte
             if dx <= 0.0 || n <= 0 || pw.is_nan() || pw <= 0.0 {
                 return None;

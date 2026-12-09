@@ -7,7 +7,7 @@
 
 use crate::base::geometry::hit;
 use crate::plant::inspector::detail;
-use crate::workspace::Workspace;
+use crate::workspace::{Document, Workspace};
 use kxsdk::principle::media::MediaTable;
 use kxsdk::{plant::navigator, principle::arrows};
 use serde::Serialize;
@@ -98,18 +98,18 @@ impl Workspace {
     /// Selects what is under the pointer and returns the entries for it (see the module head). Without a schematic an empty menu.
     pub fn context_items(&mut self, page: i64, p: P, tol: f64) -> ContextMenu {
         let mut m = ContextMenu { target: "empty", title: String::new(), page, selection: self.sel_ids(), items: vec![] };
-        if self.session.as_ref().and_then(|s| s.doc(page)).is_none() {
+        if self.doc.session.as_ref().and_then(|s| s.doc(page)).is_none() {
             return m;
         }
         self.tool.cancel();
-        let items = self.page_items(page);
+        let items = self.doc.page_items(page);
         let found = {
-            let ok = self.selectable(page);
+            let ok = self.doc.selectable(page);
             hit(&items, p, tol, &ok)
         };
         match found {
             Some(o) => {
-                let group = self.session.as_ref().map(|s| s.expand_groups(page, &[o])).unwrap_or_default();
+                let group = self.doc.session.as_ref().map(|s| s.expand_groups(page, &[o])).unwrap_or_default();
                 // already selected (also as part of a larger selection): the selection stays
                 let sel = self.sel_ids();
                 let already = self.view.sel_page() == page && (sel.contains(&o) || group.iter().all(|i| sel.contains(i)));
@@ -119,9 +119,9 @@ impl Workspace {
                 self.tool.set_locked_click(None);
             }
             None => {
-                let locked = self.locked_set(page);
+                let locked = self.doc.locked_set(page);
                 let touched = if locked.is_empty() { None } else { hit(&items, p, tol, |o| locked.contains(&o)) };
-                self.tool.set_locked_click(touched.map(|o| (page, self.gen, o)));
+                self.tool.set_locked_click(touched.map(|o| (page, self.doc.gen, o)));
                 if self.view.sel_page() != page {
                     self.view.clear_selection();
                     self.view.set_sel_page(page);
@@ -150,7 +150,7 @@ impl Workspace {
             "device" => {
                 let dv = self.device_detail();
                 let principle = dv.as_ref().map(|x| x.kind.trim().is_empty() || x.kind.trim() == kxewf::session::sublink::SUB_KIND).unwrap_or(false)
-                    && self.session.as_ref().map(|s| s.is_principle_sheet(page)).unwrap_or(false);
+                    && self.doc.session.as_ref().map(|s| s.is_principle_sheet(page)).unwrap_or(false);
                 m.target = if principle { "principle" } else { "device" };
                 m.items = self.device_menu(page, principle, d.device.as_ref().map(|x| !x.links.is_empty()).unwrap_or(false));
             }
@@ -198,35 +198,24 @@ impl Workspace {
         let f = self.flags();
         v.push(MenuItem::item("Rückgängig", "edit.undo", "Strg+Z").off_if(!f.can_undo));
         v.push(MenuItem::item("Wiederholen", "edit.redo", "Strg+Y").off_if(!f.can_redo));
-        if self.session.as_ref().map(|s| s.is_principle_sheet(page)).unwrap_or(false) {
+        if self.doc.session.as_ref().map(|s| s.is_principle_sheet(page)).unwrap_or(false) {
             v.push(MenuItem::sep());
             v.push(MenuItem::with_arg("Typical hier einfügen …", "ui.typical", format!("{page},{},{}", fmt(p[0]), fmt(p[1]))));
             v.push(MenuItem::item("Aggregat …", "pr.aggregate", ""));
             v.push(MenuItem::item("Aggregat umbenennen …", "pr.rename", ""));
         }
         v.push(MenuItem::sep());
-        v.push(MenuItem::item("Blatt-Eigenschaften …", "sheet.props", "").off_if(self.session.as_ref().map(|s| s.project().is_none()).unwrap_or(true)));
+        v.push(MenuItem::item("Blatt-Eigenschaften …", "sheet.props", "").off_if(self.doc.session.as_ref().map(|s| s.project().is_none()).unwrap_or(true)));
         v
     }
 
-    /// The navigator picture of the project with device numbers (the rows of `nav_rows` do not know them). Empty without a project.
-    fn nav_full(&mut self) -> Vec<navigator::NavRow> {
-        let plant = self.kp.as_ref().map(|k| k.plant.clone()).unwrap_or_default();
-        let Some(s) = self.session.as_mut() else { return vec![] };
-        if s.project().is_none() {
-            return vec![];
-        }
-        let Ok(chan) = s.channel_report() else { return vec![] };
-        navigator::build(s, &plant, &chan, &[])
-    }
-
     fn device_menu(&mut self, page: i64, principle: bool, has_links: bool) -> Vec<MenuItem> {
-        let project = self.session.as_ref().map(|s| s.project().is_some()).unwrap_or(false);
+        let project = self.doc.session.as_ref().map(|s| s.project().is_some()).unwrap_or(false);
         let dv = self.device_detail();
         let mut v: Vec<MenuItem> = Vec::new();
         if principle {
             if let Some(d) = &dv {
-                v.extend(self.principle_entries(page, d.sym));
+                v.extend(self.doc.principle_entries(page, d.sym));
                 v.push(MenuItem::sep());
             }
             v.push(MenuItem::item("Datenpunkte …", "pr.datapoint", ""));
@@ -254,8 +243,8 @@ impl Workspace {
             }
             // counterpart in the principle diagram if the device has an AKS
             if let Some(d) = &dv {
-                if project && (self.kp.as_ref().map(|k| !k.plant.aggregates.is_empty()).unwrap_or(false)) {
-                    let rows = self.nav_full();
+                if project && (self.doc.kp.as_ref().map(|k| !k.plant.aggregates.is_empty()).unwrap_or(false)) {
+                    let rows = self.doc.nav_full();
                     let row = rows.iter().find(|r| r.electrical.iter().any(|x| x.page == page && x.sym == d.sym));
                     match row {
                         Some(r) if !r.aks.is_empty() => match r.principle.first() {
@@ -343,7 +332,7 @@ impl Workspace {
             }
             "karte" => match (sel.station, sel.slot) {
                 (Some(st), Some(slot)) => {
-                    let stag = self.kp.as_ref().and_then(|k| k.plc.station(st)).map(|s| s.tag.clone()).unwrap_or_default();
+                    let stag = self.doc.kp.as_ref().and_then(|k| k.plc.station(st)).map(|s| s.tag.clone()).unwrap_or_default();
                     v.push(MenuItem::note(format!("{} in {stag}, Steckplatz {slot}", sel.tag)));
                     let free = crate::plant::plcdraw::free_slots(self, st, slot);
                     if !free.is_empty() {
@@ -390,9 +379,46 @@ impl Workspace {
     }
 
     fn selection_has_field(&self, field: &kxmodel::Field) -> bool {
-        self.session.as_ref().and_then(|s| s.model(self.view.sel_page())).is_some_and(|m| self.view.selection().iter().any(|i| m.field_of(*i) == Some(field)))
+        self.doc.session.as_ref().and_then(|s| s.model(self.view.sel_page())).is_some_and(|m| self.view.selection().iter().any(|i| m.field_of(*i) == Some(field)))
     }
 
+    fn wire_menu(&mut self, page: i64, p: P) -> Vec<MenuItem> {
+        let principle = self.doc.session.as_ref().map(|s| s.is_principle_sheet(page)).unwrap_or(false);
+        let mut v: Vec<MenuItem> = Vec::new();
+        // exactly one ordinary wire piece: medium, arrow, code
+        let one = if self.view.selection().len() == 1 { self.sel_ids().first().copied() } else { None };
+        let line = one.and_then(|o| {
+            let s = self.doc.session.as_ref()?;
+            let ob = s.doc(page)?.obj(o)?;
+            let (a, b) = s.model(page)?.line_ends(o)?;
+            Some((o, a, b, ob.style.clone()))
+        });
+        if principle {
+            let table = MediaTable::load(&crate::base::settings::media_dir());
+            let medium = line.as_ref().and_then(|l| table.medium_of(&l.3).cloned());
+            if let (Some(m), Some((o, a, b, _))) = (&medium, &line) {
+                let (w1, w2) = arrows::way_names(*a, *b);
+                let at = format!("obj={};x={};y={}", kxewf::model::handle(*o), fmt(p[0]), fmt(p[1]));
+                v.push(MenuItem::note(m.name.to_string()));
+                v.push(MenuItem::with_arg(format!("Fliesspfeil {w1}"), "pr.arrow", format!("{at};weg=1")));
+                v.push(MenuItem::with_arg(format!("Fliesspfeil {w2}"), "pr.arrow", format!("{at};weg=0")));
+                v.push(MenuItem::with_arg(format!("Kürzel „{}“ beschriften", m.short), "pr.label", at));
+            }
+            let mut list = vec![MenuItem::with_arg("Leitung (Elektro)", "pr.medium", "medium=leitung")];
+            list.extend(table.media.iter().map(|m| MenuItem::with_arg(format!("{}  ({})", m.name, m.short), "pr.medium", format!("medium={}", m.name))));
+            v.push(MenuItem::sub(if medium.is_some() { "Medium ändern" } else { "Als Medium zeichnen" }, list));
+            v.push(MenuItem::sep());
+        } else {
+            v.push(MenuItem::with_arg("Potential zeigen", "ui.potential", format!("{page},{},{}", fmt(p[0]), fmt(p[1]))));
+            v.push(MenuItem::item("Leitungen ordnen", "arr.wires", ""));
+            v.push(MenuItem::sep());
+        }
+        v.extend(common_edit(false));
+        v
+    }
+}
+
+impl Document {
     /// Entries for a principle symbol: assign or change the unit.
     fn principle_entries(&mut self, page: i64, sym: kxmodel::PlacementId) -> Vec<MenuItem> {
         let label = self.kp.as_ref().and_then(|k| k.plant.princ_labels.iter().find(|l| l.page == page && l.sym == sym)).cloned();
@@ -472,6 +498,17 @@ impl Workspace {
         v
     }
 
+    /// The navigator picture of the project with device numbers (the rows of `nav_rows` do not know them). Empty without a project.
+    fn nav_full(&mut self) -> Vec<navigator::NavRow> {
+        let plant = self.kp.as_ref().map(|k| k.plant.clone()).unwrap_or_default();
+        let Some(s) = self.session.as_mut() else { return vec![] };
+        if s.project().is_none() {
+            return vec![];
+        }
+        let Ok(chan) = s.channel_report() else { return vec![] };
+        navigator::build(s, &plant, &chan, &[])
+    }
+
     /// Devices in the circuit diagram one links with a principle symbol: sensors, actuators, valves, motors (letter
     /// B, M, Y, R or a device without contacts), by tag; at most 40. Tag and location.
     fn link_candidates(&self, page: i64) -> Vec<(String, String)> {
@@ -498,41 +535,6 @@ impl Workspace {
         }
         v.sort();
         v.truncate(40);
-        v
-    }
-
-    fn wire_menu(&mut self, page: i64, p: P) -> Vec<MenuItem> {
-        let principle = self.session.as_ref().map(|s| s.is_principle_sheet(page)).unwrap_or(false);
-        let mut v: Vec<MenuItem> = Vec::new();
-        // exactly one ordinary wire piece: medium, arrow, code
-        let one = if self.view.selection().len() == 1 { self.sel_ids().first().copied() } else { None };
-        let line = one.and_then(|o| {
-            let s = self.session.as_ref()?;
-            let ob = s.doc(page)?.obj(o)?;
-            let (a, b) = s.model(page)?.line_ends(o)?;
-            Some((o, a, b, ob.style.clone()))
-        });
-        if principle {
-            let table = MediaTable::load(&crate::base::settings::media_dir());
-            let medium = line.as_ref().and_then(|l| table.medium_of(&l.3).cloned());
-            if let (Some(m), Some((o, a, b, _))) = (&medium, &line) {
-                let (w1, w2) = arrows::way_names(*a, *b);
-                let at = format!("obj={};x={};y={}", kxewf::model::handle(*o), fmt(p[0]), fmt(p[1]));
-                v.push(MenuItem::note(m.name.to_string()));
-                v.push(MenuItem::with_arg(format!("Fliesspfeil {w1}"), "pr.arrow", format!("{at};weg=1")));
-                v.push(MenuItem::with_arg(format!("Fliesspfeil {w2}"), "pr.arrow", format!("{at};weg=0")));
-                v.push(MenuItem::with_arg(format!("Kürzel „{}“ beschriften", m.short), "pr.label", at));
-            }
-            let mut list = vec![MenuItem::with_arg("Leitung (Elektro)", "pr.medium", "medium=leitung")];
-            list.extend(table.media.iter().map(|m| MenuItem::with_arg(format!("{}  ({})", m.name, m.short), "pr.medium", format!("medium={}", m.name))));
-            v.push(MenuItem::sub(if medium.is_some() { "Medium ändern" } else { "Als Medium zeichnen" }, list));
-            v.push(MenuItem::sep());
-        } else {
-            v.push(MenuItem::with_arg("Potential zeigen", "ui.potential", format!("{page},{},{}", fmt(p[0]), fmt(p[1]))));
-            v.push(MenuItem::item("Leitungen ordnen", "arr.wires", ""));
-            v.push(MenuItem::sep());
-        }
-        v.extend(common_edit(false));
         v
     }
 }

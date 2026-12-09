@@ -293,7 +293,7 @@ fn exports_a_csv_that_reads_back_without_changes() {
 fn the_command_does_everything_by_text() {
     let proj = work_copy("cmd");
     let mut w = Workspace::open(proj.path());
-    assert!(w.is_open(), "{:?}", w.error);
+    assert!(w.doc.is_open(), "{:?}", w.doc.error);
     let dir = catalog("cmd");
     let files = temp("cmd-files");
     let k = format!("katalog={}", dir.display());
@@ -328,12 +328,12 @@ fn the_command_does_everything_by_text() {
     assert!(r.ok && r.message.contains("0 neu") && r.message.contains("anwenden=ja"), "{}", r.message);
 
     // Fehler bleiben Meldungen, der Kern ändert nichts am Schema
-    let before = w.gen;
+    let before = w.doc.gen;
     assert!(!run(&mut w, "aktion=aendern;id=gibt-es-nicht").ok);
     assert!(!run(&mut w, "aktion=anlegen;hersteller=A;typ=B;aggregat=ZZ").ok);
     assert!(!run(&mut w, "aktion=quatsch").ok);
     assert!(!run(&mut w, "aktion=anlegen;hersteller=A;typ=B;aggregat=PU;preis=viel").ok);
-    assert_eq!(w.gen, before);
+    assert_eq!(w.doc.gen, before);
     assert!(!w.flags().dirty, "Katalogpflege ändert das Schema nicht");
     assert!(kxcore::commands::spec("cat.edit").is_some());
 }

@@ -37,8 +37,8 @@ impl Workspace {
             return Ok((a.trim().parse().map_err(|_| "Blattnummer fehlt.")?, b.trim().parse().map_err(|_| "Symbolnummer fehlt.")?));
         }
         if let Some(aks) = get(args, &["aks"]).map(str::trim).filter(|a| !a.is_empty()) {
-            let s = self.session.as_ref().ok_or("Kein Schema geöffnet.")?;
-            if let Some(l) = self.kp.as_ref().and_then(|k| k.plant.princ_labels.iter().find(|l| !l.native && l.aks.eq_ignore_ascii_case(aks))) {
+            let s = self.doc.session.as_ref().ok_or("Kein Schema geöffnet.")?;
+            if let Some(l) = self.doc.kp.as_ref().and_then(|k| k.plant.princ_labels.iter().find(|l| !l.native && l.aks.eq_ignore_ascii_case(aks))) {
                 return Ok((l.page, l.sym));
             }
             s.project().ok_or("Das braucht ein Projekt mit Blättern.")?;
@@ -59,7 +59,7 @@ impl Workspace {
         let args = parse_args(arg);
         crate::plant::io::ensure_kp(self);
         let (page, sym) = self.chain_symbol(&args)?;
-        let s = self.session.as_ref().ok_or("Kein Schema geöffnet.")?;
+        let s = self.doc.session.as_ref().ok_or("Kein Schema geöffnet.")?;
         if !s.is_principle_sheet(page) {
             return Err("Das Symbol steht nicht auf einem Prinzipblatt.".into());
         }
@@ -73,7 +73,7 @@ impl Workspace {
         if r.role == kxmodel::Role::Main {
             return Err("Das ist ein Gerät, kein Prinzip-Symbol.".into());
         }
-        let plant = self.kp.as_ref().map(|k| k.plant.clone()).unwrap_or_default();
+        let plant = self.doc.kp.as_ref().map(|k| k.plant.clone()).unwrap_or_default();
         let label = plant.princ_labels.iter().find(|l| l.page == page && l.sym == sym && !l.native);
         let aks = get(&args, &["aks"])
             .map(|a| a.trim().to_string())
@@ -91,14 +91,14 @@ impl Workspace {
                     .flatten()
             })
             .or_else(|| {
-                let k = self.kp.as_ref()?;
+                let k = self.doc.kp.as_ref()?;
                 k.anlagen.iter().find(|(a, _)| !anl.is_empty() && a.trim().trim_start_matches('=').eq_ignore_ascii_case(&anl)).map(|(_, n)| n.trim().to_string()).filter(|n| !n.is_empty())
             })
             .or_else(|| s.page_list().into_iter().find(|x| x.0 == page).map(|x| x.1.trim().to_string()).filter(|t| !t.is_empty()))
             .unwrap_or_default();
         let tx2 = Some(r.text(2).to_string()).filter(|t| !t.is_empty()).or_else(|| label::aggregate_for(&plant, &aks).map(|a| a.name.trim().to_string())).unwrap_or_default();
         // field device
-        let idx = self.book.index();
+        let idx = self.doc.book.index();
         let devs = kxsdk::wiring::feeder::field_devices(&idx);
         if devs.is_empty() {
             return Err("Keine Feldgeräte in den Bibliotheken.".into());
@@ -124,7 +124,7 @@ impl Workspace {
     /// device. One undo step; afterwards the select tool is active again.
     pub(crate) fn place_chain(&mut self, page: i64, at: P) -> Result<String, String> {
         let src = self.tool.chain.clone().ok_or("Keine Kette vorbereitet.")?;
-        if self.session.as_ref().is_some_and(|s| s.is_principle_sheet(page)) {
+        if self.doc.session.as_ref().is_some_and(|s| s.is_principle_sheet(page)) {
             return Err("Auf einem Blatt des Stromlaufplans klicken, nicht im Prinzipschema.".into());
         }
         // check the position before there is an undo step
@@ -133,14 +133,14 @@ impl Workspace {
             return Err("Das braucht ein geöffnetes Schema.".into());
         }
         // provide the PLC symbols (box) before the undo step: that reloads the libraries
-        if src.plc && self.session.as_ref().is_some_and(|s| !s.native_plc().cards.is_empty()) {
+        if src.plc && self.doc.session.as_ref().is_some_and(|s| !s.native_plc().cards.is_empty()) {
             if let Err(e) = crate::plant::plcdraw::ensure_symbols(self) {
                 self.set_message(e);
             }
         }
-        let before = self.kp.as_ref().map(|k| k.plant.clone());
-        self.checkpoint();
-        self.mark_side();
+        let before = self.doc.kp.as_ref().map(|k| k.plant.clone());
+        self.doc.checkpoint();
+        self.doc.mark_side();
         let res = self.chain_steps(page, at, &src);
         match res {
             Ok(msg) => {
@@ -152,11 +152,11 @@ impl Workspace {
                     self.set_message(e);
                 }
                 crate::plant::io::invalidate(self);
-                self.touch_all();
+                self.doc.touch_all();
                 Ok(msg)
             }
             Err(e) => {
-                if let (Some(k), Some(b)) = (self.kp.as_mut(), before) {
+                if let (Some(k), Some(b)) = (self.doc.kp.as_mut(), before) {
                     k.plant = b;
                 }
                 self.rollback();
@@ -172,7 +172,7 @@ impl Workspace {
             lay.plan.xs.iter().map(|px| (*px, lay.paths.pins.iter().find(|q| ((lay.plan.device[0] + q.1[0]) - px).abs() < 0.01).map(|q| q.0.trim().to_string()).unwrap_or_default())).collect();
         let k = lay.plan.k;
         let (_, placed) = self.place_feeder(page, &src.device, at, false)?;
-        let s = self.session.as_mut().ok_or("Kein Schema geöffnet.")?;
+        let s = self.doc.session.as_mut().ok_or("Kein Schema geöffnet.")?;
         let dev = {
             let d = s.model(page).ok_or("Blatt nicht geladen.")?;
             let devs = s.devices();
@@ -185,14 +185,14 @@ impl Workspace {
         };
         ch::label_device(s, page, dev, src);
         // principle symbol as part symbol of the device
-        let kp = self.kp.as_mut().ok_or("Kein Anlagenmodell.")?;
-        let s = self.session.as_mut().ok_or("Kein Schema geöffnet.")?;
+        let kp = self.doc.kp.as_mut().ok_or("Kein Anlagenmodell.")?;
+        let s = self.doc.session.as_mut().ok_or("Kein Schema geöffnet.")?;
         crate::plant::principle_marks::link_native(s, &mut kp.plant, src.page, src.sym, dev)?;
         let what = if src.aks.is_empty() { String::new() } else { format!("{} ", src.aks) };
         let supply = ch::supply(s, page, k, &cores);
         let plc = if src.plc {
-            let book = &mut self.book;
-            let s = self.session.as_mut().ok_or("Kein Schema geöffnet.")?;
+            let book = &mut self.doc.book;
+            let s = self.doc.session.as_mut().ok_or("Kein Schema geöffnet.")?;
             ch::plc_box(s, page, k, &cores, dev, src, |id| book.find(id).and_then(|info| book.symbol(&info.path)))?
         } else {
             String::new()
@@ -210,7 +210,7 @@ impl Workspace {
 
 /// `pr.chain`: prepare the chain (tool with ghost) or place it right away with `blatt=;x=;y=`.
 pub fn command(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
-    if !w.is_open() {
+    if !w.doc.is_open() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
     let args = parse_args(arg);

@@ -39,7 +39,7 @@ fn demo(tag: &str) -> Workspace {
     copy_dir(&src.join("Mehrzweckhalle_Nord.ewf"), &dir.join("Mehrzweckhalle_Nord.ewf"));
     std::fs::copy(src.join("Mehrzweckhalle_Nord.schemagpt.json"), dir.join("Mehrzweckhalle_Nord.schemagpt.json")).unwrap();
     let w = Workspace::open(&dir.join("Mehrzweckhalle_Nord.ewf"));
-    assert!(w.is_open(), "{:?}", w.error);
+    assert!(w.doc.is_open(), "{:?}", w.doc.error);
     w
 }
 
@@ -172,11 +172,11 @@ fn the_types_of_the_project_come_into_the_article_master_once() {
     let dir = temp("projekt");
     let src = sources(&dir);
     let w = demo("typen");
-    let n = articles::article_take_project(w.session.as_ref().unwrap(), &src.paths()).unwrap();
+    let n = articles::article_take_project(w.doc.session.as_ref().unwrap(), &src.paths()).unwrap();
     assert!(n > 0, "Typen des Beispielprojekts");
     let t = articles::article_table(&src.paths());
     assert_eq!(t.items.iter().filter(|i| i.origin == ArtOrigin::Katalog).count(), n);
-    assert_eq!(articles::article_take_project(w.session.as_ref().unwrap(), &src.paths()).unwrap(), 0, "schon alle im Katalog");
+    assert_eq!(articles::article_take_project(w.doc.session.as_ref().unwrap(), &src.paths()).unwrap(), 0, "schon alle im Katalog");
 }
 
 #[test]
@@ -185,32 +185,32 @@ fn a_device_is_placed_from_an_article_with_its_symbol_type_and_terminal_names() 
     let src = sources(&dir);
     let lib = kxsdk::library::electrical::create_electro_library(&dir).unwrap();
     let mut w = demo("setzen");
-    w.book = kxcore::symbols::SymbolBook::load(&[lib]);
+    w.doc.book = kxcore::symbols::SymbolBook::load(&[lib]);
     // ein Schütz mit Artikelgruppe (das Symbol kommt aus der Gruppe), ein Netzgerät mit Symbol und Anschlussbild
     let k = articles::article_add(&src.paths(), "Schneider", "LC1D09").unwrap();
     articles::article_set(&src.paths(), ArtOrigin::Katalog, &k.id, 0, ArtField::Group, "K3L-10").unwrap();
     let input = ce::ProductInput { maker: "Phoenix".into(), typ: "QUINT-PS 24".into(), symbol: "FET001".into(), terminals: "L, N, +24V, 0V".into(), ..Default::default() };
     ce::save_product(Some(&dir.join("Katalog")), &input).unwrap();
-    assert_eq!(w.article_symbol("LC1D09", &src).unwrap(), "FEK001");
-    assert_eq!(w.article_symbol("QUINT-PS 24", &src).unwrap(), "FET001");
-    assert!(w.article_symbol("gibtsnicht", &src).is_err());
+    assert_eq!(w.doc.article_symbol("LC1D09", &src).unwrap(), "FEK001");
+    assert_eq!(w.doc.article_symbol("QUINT-PS 24", &src).unwrap(), "FET001");
+    assert!(w.doc.article_symbol("gibtsnicht", &src).is_err());
     // setzen: ein Schritt, das Gerät hat Typ und Anschlussnamen des Artikels
-    let page = w.session.as_ref().unwrap().page_list()[0].0;
+    let page = w.doc.session.as_ref().unwrap().page_list()[0].0;
     w.start_place_article("QUINT-PS 24", &src).unwrap();
-    let len = w.session.as_ref().unwrap().doc(page).unwrap().objects.len();
-    let before: std::collections::HashSet<_> = w.session.as_ref().unwrap().model(page).unwrap().devices.iter().map(|d| d.symbol).collect();
+    let len = w.doc.session.as_ref().unwrap().doc(page).unwrap().objects.len();
+    let before: std::collections::HashSet<_> = w.doc.session.as_ref().unwrap().model(page).unwrap().devices.iter().map(|d| d.symbol).collect();
     let ev = |kind: &str| kxcore::InputEv { kind: kind.into(), page, x: 1237.0, y: 704.0, tol: 3.0, shift: false, alt: true, ctrl: false };
     w.input(ev("move"));
     let out = w.input(ev("down"));
     assert!(out.committed.is_some(), "{:?}", w.flags());
-    let m = w.session.as_ref().unwrap().model(page).unwrap();
+    let m = w.doc.session.as_ref().unwrap().model(page).unwrap();
     let d = m.devices.iter().find(|d| !before.contains(&d.symbol)).expect("neues Gerät");
-    let typ = w.session.as_ref().unwrap().project().and_then(|p| p.sym(d.placement.unwrap().as_i64())).and_then(|r| r.get_str("typ")).unwrap_or_default().trim().to_string();
+    let typ = w.doc.session.as_ref().unwrap().project().and_then(|p| p.sym(d.placement.unwrap().as_i64())).and_then(|r| r.get_str("typ")).unwrap_or_default().trim().to_string();
     assert_eq!(typ, "QUINT-PS 24");
     // die Anschlüsse des Artikels der Reihe nach (das Symbol hat einen mehr, der bleibt)
     assert_eq!(d.pins.iter().take(4).map(|p| p.name.as_str()).collect::<Vec<_>>(), ["L", "N", "+24V", "0V"]);
     assert!(w.undo());
-    assert_eq!(w.session.as_ref().unwrap().doc(page).unwrap().objects.len(), len, "ein Rückgängig-Schritt");
+    assert_eq!(w.doc.session.as_ref().unwrap().doc(page).unwrap().objects.len(), len, "ein Rückgängig-Schritt");
 }
 
 #[test]
@@ -219,14 +219,14 @@ fn an_article_is_deleted_for_good_unless_the_open_project_uses_it_then_it_is_dep
     let src = sources(&dir);
     let w = demo("loeschen");
     // ein Typ, den das Projekt verwendet, und einer, den es nicht kennt
-    let used = w.parts_overview(&src).unwrap().cabinets.iter().flat_map(|c| c.parts.iter()).find(|p| !p.typ.trim().is_empty()).map(|p| p.typ.clone()).expect("Projekt hat Typen");
+    let used = w.doc.parts_overview(&src).unwrap().cabinets.iter().flat_map(|c| c.parts.iter()).find(|p| !p.typ.trim().is_empty()).map(|p| p.typ.clone()).expect("Projekt hat Typen");
     let a = articles::article_add(&src.paths(), "Probe", &used).unwrap();
     let b = articles::article_add(&src.paths(), "Probe", "Nie verwendet 1").unwrap();
-    let check = articles::article_delete_check(w.session.as_ref(), &src.paths(), &[a.id.clone(), b.id.clone()]).unwrap();
+    let check = articles::article_delete_check(w.doc.session.as_ref(), &src.paths(), &[a.id.clone(), b.id.clone()]).unwrap();
     assert_eq!(check[0].action, articles::DeleteAction::Abkuendigen, "{check:?}");
     assert!(check[0].used > 0);
     assert_eq!(check[1].action, articles::DeleteAction::Loeschen);
-    let r = articles::article_delete(w.session.as_ref(), &src.paths(), &[a.id.clone(), b.id.clone()]).unwrap();
+    let r = articles::article_delete(w.doc.session.as_ref(), &src.paths(), &[a.id.clone(), b.id.clone()]).unwrap();
     assert_eq!(r.deleted.len(), 1);
     assert_eq!(r.deprecated.len(), 1);
     assert!(r.message.contains("gelöscht") && r.message.contains("abgekündigt"), "{}", r.message);
@@ -250,7 +250,7 @@ fn the_symbol_search_finds_articles_by_type_number_and_maker_with_the_symbol_the
     let src = sources(&dir);
     let lib = kxsdk::library::electrical::create_electro_library(&dir).unwrap();
     let mut w = demo("suche");
-    w.book = kxcore::symbols::SymbolBook::load(&[lib]);
+    w.doc.book = kxcore::symbols::SymbolBook::load(&[lib]);
     // Motorschutz über die Artikelgruppe (FEQ001 trägt <QMS3L>), Pumpe über die Gruppe des Motors, Netzgerät mit Symbol
     let q = articles::article_add(&src.paths(), "Siemens", "3RV2011-1AA10").unwrap();
     articles::article_set(&src.paths(), ArtOrigin::Katalog, &q.id, 0, ArtField::Group, "QMS3L").unwrap();
@@ -262,24 +262,24 @@ fn the_symbol_search_finds_articles_by_type_number_and_maker_with_the_symbol_the
     ce::save_product(Some(&dir.join("Katalog")), &input).unwrap();
     articles::article_add(&src.paths(), "Brady", "Etikett 3RV").unwrap();
     // «3RV2»: der Typ beginnt damit, das Symbol kommt aus der Artikelgruppe
-    let h = w.find_articles("3RV2", 10, &src);
+    let h = w.doc.find_articles("3RV2", 10, &src);
     assert_eq!((h[0].typ.as_str(), h[0].symbol.as_str(), h[0].source), ("3RV2011-1AA10", "FEQ001", "katalog"), "{h:?}");
     // «3rv»: Typ-Anfang (Katalog vor Artikeldaten) vor einem Wort mitten im Typ; ein Artikel ohne Symbol und Gruppe
     // sagt warum. Die Artikeldaten von EWF (wenn da) haben weitere 3RV20.
-    let h = w.find_articles("3rv", 0, &src);
+    let h = w.doc.find_articles("3rv", 0, &src);
     assert_eq!(h[0].typ, "3RV2011-1AA10");
     let at = h.iter().position(|a| a.typ == "Etikett 3RV").unwrap();
     assert!(h[..at].iter().all(|a| a.typ.to_lowercase().starts_with("3rv")), "{h:?}");
     assert!(h[at].symbol.is_empty() && h[at].missing.contains("weder ein Symbol noch eine Artikelgruppe"), "{:?}", h[at]);
     assert!(h.iter().filter(|a| a.source == "artikeldaten").all(|a| a.typ.to_lowercase().contains("3rv")));
     // Hersteller, Artikelnummer, Bezeichnung; alle Wörter müssen passen
-    assert_eq!(w.find_articles("grundfos", 10, &src)[0].symbol, "FEM001");
-    assert_eq!(w.find_articles("sie-3rv", 10, &src)[0].typ, "3RV2011-1AA10");
-    assert!(w.find_articles("motorschutz siemens", 0, &src).iter().any(|a| a.typ == "3RV2011-1AA10"));
-    assert_eq!(w.find_articles("quint", 10, &src)[0].symbol, "FET001", "das Symbol am Produkt");
-    assert!(w.find_articles("grundfos siemens", 10, &src).is_empty());
-    assert!(w.find_articles("  ", 10, &src).is_empty());
-    assert_eq!(w.find_articles("e", 1, &src).len(), 1, "höchstens max");
+    assert_eq!(w.doc.find_articles("grundfos", 10, &src)[0].symbol, "FEM001");
+    assert_eq!(w.doc.find_articles("sie-3rv", 10, &src)[0].typ, "3RV2011-1AA10");
+    assert!(w.doc.find_articles("motorschutz siemens", 0, &src).iter().any(|a| a.typ == "3RV2011-1AA10"));
+    assert_eq!(w.doc.find_articles("quint", 10, &src)[0].symbol, "FET001", "das Symbol am Produkt");
+    assert!(w.doc.find_articles("grundfos siemens", 10, &src).is_empty());
+    assert!(w.doc.find_articles("  ", 10, &src).is_empty());
+    assert_eq!(w.doc.find_articles("e", 1, &src).len(), 1, "höchstens max");
     // ein Klick setzt: dasselbe Werkzeug wie «Setzen» im Reiter Artikel
     assert!(w.start_place_article("MAGNA3 25-80", &src).unwrap().contains("Typ MAGNA3 25-80"));
     // die Typwahl am Gerät nutzt dieselben Treffer (nach Typ geordnet), ohne Suchwort alle

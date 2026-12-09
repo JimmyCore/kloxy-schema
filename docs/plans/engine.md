@@ -1,16 +1,22 @@
 ---
 id: ENG
 title: kloxy engine
-status: ready
+status: active
+branch: e5-model
 ---
 
 ## Goal
 
 One engine, two storage formats (EWF and kloxy), one typed domain interface for the AI. Everything that draws (user,
-AI, import) goes through the same operations. See the decisions
+AI, import) goes through the same operations. Objects are objects with a type, a persistent id and typed attributes;
+the model is the source and the formats are stores below it. See the decisions
 [one engine, two formats](../decisions/2026-12-04-one-engine-two-formats.md),
-[model rules](../decisions/2026-12-04-model-rules.md) and
-[AI interface and scripts](../decisions/2026-12-04-ai-sdk-and-scripts.md).
+[model rules](../decisions/2026-12-04-model-rules.md),
+[AI interface and scripts](../decisions/2026-12-04-ai-sdk-and-scripts.md),
+[objects with attributes](../decisions/2026-12-09-objects-with-attributes.md),
+[EWF does what EWF can](../decisions/2026-12-09-ewf-does-what-ewf-can.md),
+[kloxy format](../decisions/2026-12-09-kloxy-format-text-folder.md) and
+[format before speed](../decisions/2026-12-09-format-before-speed.md).
 
 Target layers, top to bottom: UI, agents and scripts → domain interface (one command and tool registry) → operations
 on the model (transactions, undo, proposal, stable ids, rules) → derived data (nets, cross references, lists, checks,
@@ -25,8 +31,13 @@ index) and stores (EWF, kloxy) → rendering (draw list, PDF, SVG, DXF).
 | ENG-E2 | Operations and stable ids: transactions, undo as deltas, AI proposal as open transaction, rules in one place, conductors, devices and placements, grid index | undo, proposal and AI handles work on ids | done |
 | ENG-E3 | Domain interface: tool and command registry, functions without coordinates (`connect`, place by path, typicals by role) | benchmark better than E0 in rounds and findings | done |
 | ENG-E4 | Scripts: `kxscript` (QuickJS), `run_script`, generated type file, `open_page` | multi-step tasks in one round | done; benchmark run with task 9 open |
-| ENG-E5 | Own format: `kxstore` with EWF and kloxy, choose on create, convert both ways, parity tests | same operations give the same model and picture in both formats | open (after DAY and ENG-E6) |
-| ENG-E6 | Speed: incremental derived data, parallel readers, generated UI interface (crate cut moves to ARCH-4) | performance budgets met | open |
+| ENG-E5.1 | Object model with attributes: persistent ids, conductor (kind, cross-section, colour), potential, cable and core (shield), signal kind, terminal strip, sheet (kind, terminal line, bands); every fact read from EWF carries its origin (stored, EWF rule, estimated) | the EWF import fills the model of the sample project; all estimates live in one module | active |
+| ENG-E5.2 | Model as source: operations change model objects; EWF becomes an adapter that writes what EWF can express | drawing, undo, proposal and AI run on model operations; EWF bytes unchanged | open (after the ARCH crate cuts) |
+| ENG-E5.3 | kloxy store: folder of JSON Lines, canonical, atomic, sheets on demand, generated JSON schema | write, read and write again gives the same bytes | open |
+| ENG-E5.4 | Conversion: EWF → kloxy with a report of the estimates, kloxy → EWF with a list of what is lost; "In kloxy umwandeln" in the app | sample project converts both ways with the same model | open |
+| ENG-E5.5 | Checks on attributes: potentials carried through nets, PE on N, voltage mix, signal on the wrong input; disabled with a hint in EWF projects | each check finds a seeded fault on the sample project | open |
+| ENG-E5.6 | Parity tests (below) | all four tests pass | open |
+| ENG-E6 | Speed: incremental derived data, parallel readers, generated UI interface (crate cut moves to ARCH-4) | performance budgets met | open (after ENG-E5) |
 
 ## Parity tests
 

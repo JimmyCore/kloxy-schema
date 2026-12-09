@@ -150,49 +150,49 @@ pub fn catalog(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
 /// A step on the model (and maybe on the schematic): undo point, `f`, on error the model back (the schematic only
 /// if `Fail::dirty`), without a schematic change the point is dropped again. The model is saved afterwards.
 pub(crate) fn plant_edit(w: &mut Workspace, f: impl FnOnce(&mut Session, &mut PlantModel) -> Result<(String, Touch), Fail>) -> CommandOut {
-    if !w.is_open() {
+    if !w.doc.is_open() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
-    if w.session.as_ref().map(|s| s.project().is_none()).unwrap_or(true) {
+    if w.doc.session.as_ref().map(|s| s.project().is_none()).unwrap_or(true) {
         return out(w, false, "Das braucht ein Projekt mit Blättern (Projektschema).", vec![]);
     }
     if !ensure_kp(w) {
         return out(w, false, "Das braucht ein geöffnetes Schema.", vec![]);
     }
-    let before = w.kp.as_ref().expect("Anlagenmodell vorhanden: ensure_kp weiter oben").plant.clone();
-    w.checkpoint();
+    let before = w.doc.kp.as_ref().expect("Anlagenmodell vorhanden: ensure_kp weiter oben").plant.clone();
+    w.doc.checkpoint();
     // labels and data point marks hang on symbols of the schematic: undo takes them along
-    w.mark_side();
+    w.doc.mark_side();
     let r = {
-        let (Some(s), Some(kp)) = (w.session.as_mut(), w.kp.as_mut()) else { return out(w, false, "Kein Schema geöffnet.", vec![]) };
+        let (Some(s), Some(kp)) = (w.doc.session.as_mut(), w.doc.kp.as_mut()) else { return out(w, false, "Kein Schema geöffnet.", vec![]) };
         f(s, &mut kp.plant)
     };
     match r {
         Err(e) => {
             // the model back first: the rollback writes the sidecar, and the half state must not land there
-            w.kp.as_mut().expect("Anlagenmodell vorhanden: ensure_kp weiter oben").plant = before.clone();
+            w.doc.kp.as_mut().expect("Anlagenmodell vorhanden: ensure_kp weiter oben").plant = before.clone();
             if e.dirty {
                 w.rollback();
             } else {
-                w.drop_checkpoint();
+                w.doc.drop_checkpoint();
             }
-            w.kp.as_mut().expect("Anlagenmodell vorhanden: ensure_kp weiter oben").plant = before;
+            w.doc.kp.as_mut().expect("Anlagenmodell vorhanden: ensure_kp weiter oben").plant = before;
             out(w, false, e.msg, vec![])
         }
         Ok((msg, touch)) => {
-            let model_changed = w.kp.as_ref().expect("Anlagenmodell vorhanden: ensure_kp weiter oben").plant != before;
+            let model_changed = w.doc.kp.as_ref().expect("Anlagenmodell vorhanden: ensure_kp weiter oben").plant != before;
             let changed = match touch {
                 Touch::Nothing => {
-                    w.drop_checkpoint();
+                    w.doc.drop_checkpoint();
                     vec![]
                 }
                 Touch::All => {
-                    w.touch_all();
+                    w.doc.touch_all();
                     all_pages(w)
                 }
                 Touch::Pages(p) => {
                     for n in &p {
-                        w.touch(*n);
+                        w.doc.touch(*n);
                     }
                     p
                 }
@@ -217,7 +217,7 @@ pub(crate) fn page_arg(w: &Workspace, args: &[(String, String)]) -> Result<Optio
         None => Ok(None),
         Some(s) => {
             let n: i64 = s.parse().map_err(|_| format!("Blattnummer „{s}“ ist keine Zahl."))?;
-            if w.session.as_ref().and_then(|x| x.doc(n)).is_none() {
+            if w.doc.session.as_ref().and_then(|x| x.doc(n)).is_none() {
                 return Err(format!("Blatt {n} gibt es nicht."));
             }
             Ok(Some(n))
@@ -250,10 +250,10 @@ pub struct AggregateDefaults {
 /// Plant of the page, next free number for `code` (through the model, all ever given and the column titles of the plant)
 /// and the number of columns. `None` if the page does not exist.
 pub fn aggregate_defaults(w: &Workspace, page: i64, code: &str, name: &str) -> Option<AggregateDefaults> {
-    let s = w.session.as_ref()?;
+    let s = w.doc.session.as_ref()?;
     let anl = plant_key(&s.page_settings(page)?.anl);
     let tags = aggregates::schema_tags(s, &anl);
-    let num = w.kp.as_ref().map(|k| k.plant.next_num(&anl, code, &tags)).unwrap_or_else(|| PlantModel::default().next_num(&anl, code, &tags));
+    let num = w.doc.kp.as_ref().map(|k| k.plant.next_num(&anl, code, &tags)).unwrap_or_else(|| PlantModel::default().next_num(&anl, code, &tags));
     Some(AggregateDefaults { anl, num, name: name.to_string(), columns: s.columns(page).map(|c| c.2).unwrap_or(0) })
 }
 
@@ -282,7 +282,7 @@ fn user_macro(name: &str) -> Option<PathBuf> {
 ///
 /// Dialog: types and parameters from `aggregate_choices`, proposal from `aggregate_defaults`, products from `catalog_overview`.
 pub fn aggregate(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
-    if !w.is_open() {
+    if !w.doc.is_open() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
     let args = parse_args(arg);
@@ -303,7 +303,7 @@ pub fn aggregate(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         return out(w, false, "Makro und Symbol brauchen ein Blatt (blatt=…).", vec![]);
     }
     // plant
-    let page_anl = page.or(Some(w.view.sel_page())).and_then(|p| w.session.as_ref().and_then(|s| s.page_settings(p))).map(|p| plant_key(&p.anl)).unwrap_or_default();
+    let page_anl = page.or(Some(w.view.sel_page())).and_then(|p| w.doc.session.as_ref().and_then(|s| s.page_settings(p))).map(|p| plant_key(&p.anl)).unwrap_or_default();
     let anl = get(&args, &["anlage", "anl"]).map(plant_key).filter(|a| !a.is_empty()).unwrap_or_else(|| page_anl.clone());
     if anl.is_empty() {
         return out(w, false, "Welche Anlage? Das Blatt hat keine Anlage (anlage=H12 angeben).", vec![]);
@@ -361,7 +361,7 @@ pub fn aggregate(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         },
     };
     if let Some(p) = page {
-        let n = w.session.as_ref().and_then(|s| s.columns(p)).map(|c| c.2).unwrap_or(0);
+        let n = w.doc.session.as_ref().and_then(|s| s.columns(p)).map(|c| c.2).unwrap_or(0);
         if column < 1 || column > n {
             return out(w, false, format!("Blatt {p} hat {n} Spalten, Spalte {column} gibt es nicht."), vec![]);
         }
@@ -386,8 +386,8 @@ pub fn aggregate(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
             } else {
                 id.to_string()
             };
-            let Some(info) = w.book.find(&id) else { return out(w, false, format!("Symbol „{id}“ gibt es in den Bibliotheken nicht."), vec![]) };
-            let Some(file) = w.book.symbol(&info.path) else { return out(w, false, format!("Symbol „{id}“ lässt sich nicht lesen."), vec![]) };
+            let Some(info) = w.doc.book.find(&id) else { return out(w, false, format!("Symbol „{id}“ gibt es in den Bibliotheken nicht."), vec![]) };
+            let Some(file) = w.doc.book.symbol(&info.path) else { return out(w, false, format!("Symbol „{id}“ lässt sich nicht lesen."), vec![]) };
             if !label::is_principle_symbol(&file) {
                 return out(w, false, format!("„{id}“ ist kein Prinzip-Symbol (ohne Geräteart, mit Rohranschlüssen)."), vec![]);
             }
@@ -482,7 +482,7 @@ pub(crate) fn xy_pair(args: &[(String, String)]) -> Result<Option<P>, String> {
 /// Required data points (short code, text) of the unit with this AKS, from the catalog type and the unit's parameters.
 pub fn datapoint_targets(w: &Workspace, aks: &str, katalog: Option<&Path>) -> Vec<(String, String)> {
     let (_, cat) = open_catalog(katalog.map(|p| p.to_str().unwrap_or("")));
-    w.kp.as_ref().map(|k| marks::wanted(&k.plant, &cat, aks)).unwrap_or_default()
+    w.doc.kp.as_ref().map(|k| marks::wanted(&k.plant, &cat, aks)).unwrap_or_default()
 }
 
 /// `pr.datapoint` (data point): shows the required data points of a unit as small circles with short code (`B01`, `S01` …)
@@ -493,7 +493,7 @@ pub fn datapoint_targets(w: &Workspace, aks: &str, katalog: Option<&Path>) -> Ve
 /// or `blatt=24;symbol=<symbol number>`; `aks=<AKS>` (else the one of the symbol's text group), `katalog=<folder>`.
 /// The symbol needs a text group with AKS (or `aks=`) and the unit a catalog type with data points.
 pub fn datapoint(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
-    if !w.is_open() {
+    if !w.doc.is_open() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
     let args = parse_args(arg);
@@ -510,13 +510,13 @@ pub fn datapoint(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
             Ok(n) => Some(n),
             Err(_) => return out(w, false, format!("Symbolnummer „{s}“ ist keine Zahl."), vec![]),
         },
-        None => w.sel_ids().into_iter().find_map(|i| w.session.as_ref().and_then(|s| s.placement_of_object(page, i))),
+        None => w.sel_ids().into_iter().find_map(|i| w.doc.session.as_ref().and_then(|s| s.placement_of_object(page, i))),
     };
     let Some(sym) = sym else { return out(w, false, "Zuerst ein Symbol im Prinzipschema wählen.", vec![]) };
     if !ensure_kp(w) {
         return out(w, false, "Das braucht ein geöffnetes Schema.", vec![]);
     }
-    let plant = &w.kp.as_ref().expect("Anlagenmodell vorhanden: ensure_kp weiter oben").plant;
+    let plant = &w.doc.kp.as_ref().expect("Anlagenmodell vorhanden: ensure_kp weiter oben").plant;
     let shown = plant.dp_marks.iter().any(|d| d.page == page && d.sym == sym);
     let aks = get(&args, &["aks"])
         .map(str::trim)
@@ -540,7 +540,7 @@ pub fn datapoint(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     }
     let Some(aks) = aks else { return out(w, false, "Das Symbol hat noch keine Beschriftung mit AKS (Aggregat zuweisen) – oder aks=… angeben.", vec![]) };
     let (_, cat) = open_catalog(get(&args, &["katalog", "dir"]));
-    let want = marks::wanted(&w.kp.as_ref().expect("Anlagenmodell vorhanden: ensure_kp weiter oben").plant, &cat, &aks);
+    let want = marks::wanted(&w.doc.kp.as_ref().expect("Anlagenmodell vorhanden: ensure_kp weiter oben").plant, &cat, &aks);
     if want.is_empty() {
         return out(w, false, format!("Zu {aks} gibt es keine Soll-Datenpunkte: das Aggregat braucht einen Katalogtyp mit Datenpunkten."), vec![]);
     }

@@ -9,7 +9,7 @@
 use crate::base::geometry::hit_near;
 use crate::draw::tools::{InputEv, InputOut};
 use crate::draw::wires::Grab;
-use crate::workspace::Workspace;
+use crate::workspace::{Document, Workspace};
 use kxewf::draw::P;
 use std::cell::RefCell;
 
@@ -64,7 +64,7 @@ pub fn form_field_cmd(w: &mut Workspace, arg: Option<&str>) -> crate::commands::
     let Some(key) = get("feld") else { return out(w, false, "Kein Feld angegeben.", vec![]) };
     let value = get("wert").unwrap_or_default().trim().to_string();
     let num = get("blatt").and_then(|v| v.trim().parse::<i64>().ok()).unwrap_or(w.view.sel_page());
-    if w.session.as_ref().and_then(|s| s.project()).is_none() {
+    if w.doc.session.as_ref().and_then(|s| s.project()).is_none() {
         return out(w, false, "Felder des Schriftfelds gibt es nur in einem Projekt.", vec![]);
     }
     let key = key.trim().to_string();
@@ -83,9 +83,9 @@ pub fn form_field_cmd(w: &mut Workspace, arg: Option<&str>) -> crate::commands::
             Err(e) => out(w, false, e, vec![]),
         };
     }
-    let all: Vec<i64> = w.session.as_ref().map(|s| s.page_list().iter().map(|p| p.0).collect()).unwrap_or_default();
-    w.checkpoint();
-    let s = w.session.as_mut().expect("Projekt offen: oben geprüft");
+    let all: Vec<i64> = w.doc.session.as_ref().map(|s| s.page_list().iter().map(|p| p.0).collect()).unwrap_or_default();
+    w.doc.checkpoint();
+    let s = w.doc.session.as_mut().expect("Projekt offen: oben geprüft");
     let r: Result<bool, String> = if key.starts_with("Pge_cre") {
         match parse_date(&value) {
             Some(iso) => Ok(s.set_page_created(num, &iso)),
@@ -106,16 +106,16 @@ pub fn form_field_cmd(w: &mut Workspace, arg: Option<&str>) -> crate::commands::
     match r {
         Ok(true) => {
             for p in &all {
-                w.touch(*p);
+                w.doc.touch(*p);
             }
             out(w, true, format!("Schriftfeld geändert: {}", if value.is_empty() { "(leer)" } else { &value }), all)
         }
         Ok(false) => {
-            w.drop_checkpoint();
+            w.doc.drop_checkpoint();
             out(w, true, "Schriftfeld unverändert.", vec![])
         }
         Err(e) => {
-            w.drop_checkpoint();
+            w.doc.drop_checkpoint();
             out(w, false, e, vec![])
         }
     }
@@ -189,8 +189,8 @@ impl Workspace {
                 }
             }
         }
-        if let Some((o, wire)) = self.pick(ev.page, p, ev.tol) {
-            out.hover = if wire { self.session.as_ref().map(|s| s.wire_chain(ev.page, o)).unwrap_or_else(|| vec![o]) } else { self.expand(ev.page, &[o]) };
+        if let Some((o, wire)) = self.doc.pick(ev.page, p, ev.tol) {
+            out.hover = if wire { self.doc.session.as_ref().map(|s| s.wire_chain(ev.page, o)).unwrap_or_else(|| vec![o]) } else { self.expand(ev.page, &[o]) };
             (out.hover_marks, out.hover_text) = self.hover_info(ev.page, &out.hover);
             out.cursor = if !editing {
                 None
@@ -207,7 +207,7 @@ impl Workspace {
             return;
         }
         // a field of the title block (date, project, title, logo): highlight, a click opens the value
-        if let Some(f) = self.form_field_at(ev.page, p, ev.tol) {
+        if let Some(f) = self.doc.form_field_at(ev.page, p, ev.tol) {
             out.cursor = Some("link");
             let dialog = match f.cmd {
                 "sheet.props" => "Blatt-Eigenschaften",
@@ -220,9 +220,9 @@ impl Workspace {
             return;
         }
         // locked (by the user): no dragging, the pointer and one line of info say so
-        let locked = self.locked_set(ev.page);
+        let locked = self.doc.locked_set(ev.page);
         if !locked.is_empty() {
-            let (items, grid) = self.page_hits(ev.page);
+            let (items, grid) = self.doc.page_hits(ev.page);
             if hit_near(&items, &grid, p, ev.tol, |o| locked.contains(&o)).is_some() {
                 out.cursor = Some("locked");
                 out.hover_text = Some("Gesperrt, Entsperren: Strg+Umschalt+L".into());
@@ -230,6 +230,60 @@ impl Workspace {
         }
     }
 
+    /// After release or cancel: hover and pointer at the spot right away (else until the next move
+    /// the arrow would stand over an object that can be dragged).
+    pub(crate) fn hover_after(&mut self, ev: &InputEv, out: &mut InputOut) {
+        if self.tool.drag.is_none() && self.tool.wdrag.is_none() && out.hover.is_empty() {
+            let mv = InputEv { kind: "move".into(), page: ev.page, x: ev.x, y: ev.y, tol: ev.tol, shift: ev.shift, alt: ev.alt, ctrl: ev.ctrl };
+            self.select_hover(&mv, out);
+        }
+    }
+
+    /// Anchor points of the selection on `page`: per selected device (group with pins) its pins (kind 0) and the four
+    /// corners of its frame (kind 1). Wires show their grips (`wire_handles`), no anchor points.
+    pub(crate) fn selection_grips(&mut self, page: i64) -> Vec<(P, u8)> {
+        if self.view.sel_page() != page || self.view.selection().is_empty() {
+            return vec![];
+        }
+        let gen = self.doc.page_gen.get(&page).copied().unwrap_or(0);
+        if let Some((pg, g, sel, grips)) = self.tool.caches.grip.borrow().as_ref() {
+            if *pg == page && *g == gen && *sel == self.view.selection() {
+                return grips.clone();
+            }
+        }
+        let grips = self.grips_compute(page);
+        *self.tool.caches.grip.borrow_mut() = Some((page, gen, self.view.selection().to_vec(), grips.clone()));
+        grips
+    }
+
+    fn grips_compute(&mut self, page: i64) -> Vec<(P, u8)> {
+        let items = self.doc.page_items(page);
+        let Some(m) = self.doc.session.as_ref().and_then(|s| s.model(page)) else { return vec![] };
+        let sel: std::collections::HashSet<kxmodel::ElementId> = self.sel_ids().into_iter().collect();
+        let mut out: Vec<(P, u8)> = Vec::new();
+        for d in m.devices.iter().filter(|d| d.members.iter().any(|i| sel.contains(i))).take(MAX_GROUPS) {
+            let pins: Vec<P> = d.pins.iter().map(|p| p.at).filter(|p| p[0].is_finite() && p[1].is_finite()).collect();
+            if pins.is_empty() {
+                continue;
+            }
+            // frame: what the device draws (strokes and areas, without texts), so the corners sit on the picture
+            let mut f = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
+            for it in items.iter().filter(|it| it.obj.is_some_and(|o| d.contains(o)) && matches!(it.prim, kxewf::draw::Prim::Path { .. })) {
+                let r = kxsdk::geom::prim_bbox(&it.prim);
+                if r.iter().all(|v| v.is_finite()) && r[0] <= r[2] {
+                    f = [f[0].min(r[0]), f[1].min(r[1]), f[2].max(r[2]), f[3].max(r[3])];
+                }
+            }
+            if f[0] <= f[2] {
+                out.extend([([f[0], f[1]], 1), ([f[2], f[1]], 1), ([f[2], f[3]], 1), ([f[0], f[3]], 1)]);
+            }
+            out.extend(pins.into_iter().map(|p| (p, 0)));
+        }
+        out
+    }
+}
+
+impl Document {
     /// The field of the title block under `p` (data fields of the form with an id, plus pictures of the form like the logo): the
     /// smallest that holds the point.
     pub(crate) fn form_field_at(&mut self, page: i64, p: P, tol: f64) -> Option<FormField> {
@@ -271,57 +325,5 @@ impl Workspace {
             best = Some((area, FormField { rect: r, label, value, cmd, key: if field { key.trim().to_string() } else { String::new() }, obj_rect, editable }));
         }
         best.map(|b| b.1)
-    }
-
-    /// After release or cancel: hover and pointer at the spot right away (else until the next move
-    /// the arrow would stand over an object that can be dragged).
-    pub(crate) fn hover_after(&mut self, ev: &InputEv, out: &mut InputOut) {
-        if self.tool.drag.is_none() && self.tool.wdrag.is_none() && out.hover.is_empty() {
-            let mv = InputEv { kind: "move".into(), page: ev.page, x: ev.x, y: ev.y, tol: ev.tol, shift: ev.shift, alt: ev.alt, ctrl: ev.ctrl };
-            self.select_hover(&mv, out);
-        }
-    }
-
-    /// Anchor points of the selection on `page`: per selected device (group with pins) its pins (kind 0) and the four
-    /// corners of its frame (kind 1). Wires show their grips (`wire_handles`), no anchor points.
-    pub(crate) fn selection_grips(&mut self, page: i64) -> Vec<(P, u8)> {
-        if self.view.sel_page() != page || self.view.selection().is_empty() {
-            return vec![];
-        }
-        let gen = self.page_gen.get(&page).copied().unwrap_or(0);
-        if let Some((pg, g, sel, grips)) = self.tool.caches.grip.borrow().as_ref() {
-            if *pg == page && *g == gen && *sel == self.view.selection() {
-                return grips.clone();
-            }
-        }
-        let grips = self.grips_compute(page);
-        *self.tool.caches.grip.borrow_mut() = Some((page, gen, self.view.selection().to_vec(), grips.clone()));
-        grips
-    }
-
-    fn grips_compute(&mut self, page: i64) -> Vec<(P, u8)> {
-        let items = self.page_items(page);
-        let Some(m) = self.session.as_ref().and_then(|s| s.model(page)) else { return vec![] };
-        let sel: std::collections::HashSet<kxmodel::ElementId> = self.sel_ids().into_iter().collect();
-        let mut out: Vec<(P, u8)> = Vec::new();
-        for d in m.devices.iter().filter(|d| d.members.iter().any(|i| sel.contains(i))).take(MAX_GROUPS) {
-            let pins: Vec<P> = d.pins.iter().map(|p| p.at).filter(|p| p[0].is_finite() && p[1].is_finite()).collect();
-            if pins.is_empty() {
-                continue;
-            }
-            // frame: what the device draws (strokes and areas, without texts), so the corners sit on the picture
-            let mut f = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
-            for it in items.iter().filter(|it| it.obj.is_some_and(|o| d.contains(o)) && matches!(it.prim, kxewf::draw::Prim::Path { .. })) {
-                let r = kxsdk::geom::prim_bbox(&it.prim);
-                if r.iter().all(|v| v.is_finite()) && r[0] <= r[2] {
-                    f = [f[0].min(r[0]), f[1].min(r[1]), f[2].max(r[2]), f[3].max(r[3])];
-                }
-            }
-            if f[0] <= f[2] {
-                out.extend([([f[0], f[1]], 1), ([f[2], f[1]], 1), ([f[2], f[3]], 1), ([f[0], f[3]], 1)]);
-            }
-            out.extend(pins.into_iter().map(|p| (p, 0)));
-        }
-        out
     }
 }

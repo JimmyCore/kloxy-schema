@@ -11,33 +11,33 @@ use tauri::State;
 /// Baum aller Symbolbibliotheken: Bibliothek › Gruppe › Untergruppe › Symbol.
 #[tauri::command]
 pub async fn symbols_tree(core: State<'_, CoreHandle>) -> Result<SymTree, String> {
-    core.call(|c| symtree::tree(&mut c.book)).await
+    core.call(|c| symtree::tree(&mut c.doc.book)).await
 }
 
 /// Favoriten und zuletzt verwendete Symbole (speichert die Symbole dieser Sitzung in den Einstellungen).
 #[tauri::command]
 pub async fn symbols_lists(core: State<'_, CoreHandle>) -> Result<SymLists, String> {
-    let session = core.call(|c| c.book.recent().to_vec()).await?;
+    let session = core.call(|c| c.doc.book.recent().to_vec()).await?;
     Ok(symtree::lists(&session))
 }
 
 /// Ein Symbol zu den Favoriten (`on`) oder heraus.
 #[tauri::command]
 pub async fn symbols_fav(core: State<'_, CoreHandle>, id: String, on: bool) -> Result<SymLists, String> {
-    let session = core.call(|c| c.book.recent().to_vec()).await?;
+    let session = core.call(|c| c.doc.book.recent().to_vec()).await?;
     symtree::set_fav(&session, &id, on)
 }
 
 /// Rollen mit ihrem Symbol nach dem Firmenstandard (Klemme, Leiter, Verweis, Motor …); mit `choices` auch die Auswahl.
 #[tauri::command]
 pub async fn symbols_roles(core: State<'_, CoreHandle>, choices: bool) -> Result<Vec<RoleRow>, String> {
-    core.call(move |c| symtree::roles(&mut c.book, choices)).await
+    core.call(move |c| symtree::roles(&mut c.doc.book, choices)).await
 }
 
 /// Symbolsuche für Explorer und Einfg (dieselbe wie Wähler und KI): `principle` die Blattart, `None` egal; `max` 0: alle.
 #[tauri::command]
 pub async fn symbols_find(core: State<'_, CoreHandle>, query: String, principle: Option<bool>, max: usize) -> Result<Vec<SymHit>, String> {
-    core.call(move |c| c.book.find_symbols(&query, principle, max)).await
+    core.call(move |c| c.doc.book.find_symbols(&query, principle, max)).await
 }
 
 /// Einordnung eines Symbols: Fachgruppe (gesetzt oder aus dem Symbol) und eigene Suchwörter.
@@ -65,11 +65,11 @@ pub struct SymPlace {
 #[tauri::command]
 pub async fn symbols_place_get(core: State<'_, CoreHandle>, id: String) -> Result<SymPlace, String> {
     core.call(move |c| {
-        let info = c.book.find(&id).ok_or_else(|| format!("Symbol «{id}» nicht gefunden."))?;
-        let e = c.book.einordnung();
+        let info = c.doc.book.find(&id).ok_or_else(|| format!("Symbol «{id}» nicht gefunden."))?;
+        let e = c.doc.book.einordnung();
         let entry = e.get(&id).cloned().unwrap_or_default();
-        let fam = c.book.family(&id);
-        let principle = c.book.principle_of(&info);
+        let fam = c.doc.book.family(&id);
+        let principle = c.doc.book.principle_of(&info);
         Ok(SymPlace {
             fach: e.fach_as(&info, principle).into(),
             auto: kxsdk::symbols::groups::classify_as(&info, principle).into(),
@@ -79,7 +79,7 @@ pub async fn symbols_place_get(core: State<'_, CoreHandle>, id: String) -> Resul
             variante: entry.variante,
             family: fam.as_ref().map(|m| m.title.clone()).unwrap_or_default(),
             variant: fam.map(|m| m.label).unwrap_or_default(),
-            variants: c.book.variants(&id),
+            variants: c.doc.book.variants(&id),
         })
     })
     .await?
@@ -89,13 +89,13 @@ pub async fn symbols_place_get(core: State<'_, CoreHandle>, id: String) -> Resul
 /// Familie (leer: aus dem Namen, `-`: keine) und Name der Variante.
 #[tauri::command]
 pub async fn symbols_place_set(core: State<'_, CoreHandle>, id: String, fach: String, words: Vec<String>, familie: String, variante: String) -> Result<(), String> {
-    core.call(move |c| c.book.set_einordnung(&id, &kxsdk::symbols::groups::Entry { fach, woerter: words, familie, variante })).await?
+    core.call(move |c| c.doc.book.set_einordnung(&id, &kxsdk::symbols::groups::Entry { fach, woerter: words, familie, variante })).await?
 }
 
 /// Bibliotheken in ihrer Reihenfolge mit Name, ein/aus, Zahl und ausgeblendeten Doppeln (Einstellungen › Bibliotheken).
 #[tauri::command]
 pub async fn symbols_libraries(core: State<'_, CoreHandle>) -> Result<kxcore::symlibs::LibList, String> {
-    core.call(|c| kxcore::symlibs::list(&mut c.book)).await
+    core.call(|c| kxcore::symlibs::list(&mut c.doc.book)).await
 }
 
 /// Reihenfolge (die Liste), Namen und ein/aus der Bibliotheken setzen, dazu ob fremde Symbole mit eigener Fassung
@@ -121,5 +121,5 @@ pub async fn symbols_library_remove(core: State<'_, CoreHandle>, path: String) -
 /// je mit dem Symbol, das «Setzen» (`tool.place.article`) nimmt. `max` 0: alle.
 #[tauri::command]
 pub async fn symbols_articles(core: State<'_, CoreHandle>, query: String, max: usize) -> Result<Vec<kxdocs::articles::ArtHit>, String> {
-    core.call(move |c| c.find_articles(&query, max, &kxcore::articles::ArtSources::default())).await
+    core.call(move |c| c.doc.find_articles(&query, max, &kxcore::articles::ArtSources::default())).await
 }

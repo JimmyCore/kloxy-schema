@@ -12,7 +12,7 @@ fn main() {
     eprintln!("{}", ewp.display());
     let Some(ewf) = args.next().map(PathBuf::from) else { return };
     let mut w = kxcore::Workspace::open(&ewf);
-    let s = w.session.as_mut().expect("Schema");
+    let s = w.doc.session.as_mut().expect("Schema");
     let form = build(spec);
     let pages: Vec<i64> = s.page_list().into_iter().map(|p| p.0).collect();
     for n in pages {

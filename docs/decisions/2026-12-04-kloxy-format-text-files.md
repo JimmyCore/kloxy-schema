@@ -1,6 +1,7 @@
 ---
 title: kloxy format as a folder of text files?
-status: open
+status: superseded
+superseded-by: 2026-12-09-kloxy-format-text-folder.md
 ---
 
 ## Options

@@ -74,14 +74,14 @@ impl Workspace {
 
     /// Middle and frame of the objects `objs` of page `page`.
     fn box_of(&self, page: i64, objs: &[ElementId]) -> Option<[f64; 4]> {
-        let doc = self.session.as_ref()?.doc(page)?;
+        let doc = self.doc.session.as_ref()?.doc(page)?;
         objs.iter().filter_map(|i| doc.obj(*i)?.bbox()).fold(None, |b: Option<[f64; 4]>, c| Some(b.map_or(c, |b| [b[0].min(c[0]), b[1].min(c[1]), b[2].max(c[2]), b[3].max(c[3])])))
     }
 
     /// The place the jump starts from (page and selection there).
     fn here(&self, page: i64) -> NavPoint {
         let selection: Vec<ElementId> = if self.view.sel_page() == page { self.sel_ids() } else { vec![] };
-        let m = self.session.as_ref().and_then(|s| s.model(page));
+        let m = self.doc.session.as_ref().and_then(|s| s.model(page));
         let kinds = selection.iter().map(|i| m.as_ref().map(|m| kxewf::model::kind_name(m, *i)).unwrap_or_default()).collect();
         NavPoint { page, selection, kinds }
     }
@@ -115,7 +115,7 @@ impl Workspace {
     pub(crate) fn jump_to_sym(&mut self, from: i64, sym: kxmodel::PlacementId, label: &str) -> bool {
         // the choice among several targets is settled with this jump (or its failure)
         self.view.set_jump_from(0);
-        let Some((page, objs)) = self.session.as_mut().and_then(|s| s.locate(sym)) else {
+        let Some((page, objs)) = self.doc.session.as_mut().and_then(|s| s.locate(sym)) else {
             self.set_message(format!("Ziel {label} nicht gefunden."));
             return false;
         };
@@ -129,7 +129,7 @@ impl Workspace {
     pub(crate) fn follow_object(&mut self, page: i64, o: ElementId, any_device: bool) -> bool {
         // an earlier, unfinished choice among several targets no longer applies
         self.view.set_jump_from(0);
-        let Some(s) = self.session.as_ref() else { return false };
+        let Some(s) = self.doc.session.as_ref() else { return false };
         if let Some(url) = s.url_of(page, o) {
             let message = format!("Öffnet im Browser: {url}");
             self.view.go_to(Goto { page, url: Some(url), message: message.clone(), ..Default::default() });
@@ -137,9 +137,9 @@ impl Workspace {
             return true;
         }
         // reference texts principle ↔ electrical ("/12.3" in the group at the principle symbol, "/3.4" at the device)
-        let xt = self.xref_text_targets(page, o);
+        let xt = self.doc.xref_text_targets(page, o);
         if !xt.is_empty() {
-            let Some(s) = self.session.as_ref() else { return false };
+            let Some(s) = self.doc.session.as_ref() else { return false };
             let targets: Vec<LinkTarget> = xt
                 .iter()
                 .filter_map(|(pg, sym)| {
@@ -162,7 +162,7 @@ impl Workspace {
             }
             return true;
         }
-        let Some(s) = self.session.as_ref() else { return false };
+        let Some(s) = self.doc.session.as_ref() else { return false };
         let is_link = s.is_link_object(page, o);
         if !any_device && !is_link {
             return false;
@@ -210,9 +210,9 @@ impl Workspace {
 
     /// Double click (`any_device` false) or Ctrl+click (true) on an object under the pointer.
     pub(crate) fn follow_at(&mut self, ev: &InputEv, any_device: bool) -> bool {
-        let items = self.page_items(ev.page);
+        let items = self.doc.page_items(ev.page);
         let found = {
-            let Some(doc) = self.session.as_ref().and_then(|s| s.doc(ev.page)) else { return false };
+            let Some(doc) = self.doc.session.as_ref().and_then(|s| s.doc(ev.page)) else { return false };
             hit(&items, [ev.x, ev.y], ev.tol * 1.5, |o| doc.obj(o).is_some())
         };
         match found {
@@ -230,7 +230,7 @@ impl Workspace {
         let mut found: Option<(NavPoint, Vec<ElementId>)> = None;
         let mut dropped = false;
         while let Some(p) = if back { self.view.nav_mut().back.pop() } else { self.view.nav_mut().fwd.pop() } {
-            let Some(m) = self.session.as_ref().and_then(|s| s.model(p.page)) else {
+            let Some(m) = self.doc.session.as_ref().and_then(|s| s.model(p.page)) else {
                 dropped = true;
                 continue;
             };
@@ -277,7 +277,7 @@ pub fn follow_selection(w: &mut Workspace) -> CommandOut {
 pub fn goto_sym(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let sym = arg.unwrap_or("").split(';').find_map(|p| p.trim().strip_prefix("sym=")).and_then(|v| v.parse::<kxmodel::PlacementId>().ok());
     let Some(sym) = sym else { return no(w, "Kein Ziel angegeben.") };
-    let label = w.session.as_ref().and_then(|s| s.devices().placement(sym).map(|p| s.placement_label(sym, p.page))).filter(|l| !l.is_empty()).unwrap_or_else(|| format!("Symbol {sym}"));
+    let label = w.doc.session.as_ref().and_then(|s| s.devices().placement(sym).map(|p| s.placement_label(sym, p.page))).filter(|l| !l.is_empty()).unwrap_or_else(|| format!("Symbol {sym}"));
     // the page of the choice only applies while the view is still there (else the choice was cancelled)
     let from = if w.view.jump_from() > 0 && (w.view.page() == 0 || w.view.page() == w.view.jump_from()) {
         w.view.jump_from()

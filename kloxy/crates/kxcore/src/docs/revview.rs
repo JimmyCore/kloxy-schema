@@ -5,47 +5,12 @@
 
 use crate::base::args::{get, parse_args};
 use crate::out::out;
-use crate::workspace::Workspace;
+use crate::workspace::{Document, Workspace};
 use kxdocs::revisions::{open_index, Revision};
 use kxdocs::revview::{self as rv, RevCompare, RevMarks, RevOpenAsk};
 use std::path::Path;
 
-impl Workspace {
-    /// The unpacked old state and the marks are stale (a state was replaced): load them again next time.
-    pub(crate) fn rev_forget_old(&mut self) {
-        self.chk.rev.forget();
-    }
-
-    /// Colour marks of the changes (see `RevView::marks`).
-    pub fn rev_marks(&mut self, id: Option<&str>) -> RevMarks {
-        let folder = self.rev_folder();
-        let gen = self.gen;
-        match self.session.as_mut() {
-            Some(s) => self.chk.rev.marks(s, folder.as_ref(), id, gen),
-            None => RevMarks::none(gen, "Kein Schema geöffnet."),
-        }
-    }
-
-    /// Sheet `page` in the state of revision `id` as a draw list (like `page_bytes`, without the time at the end).
-    pub fn rev_old_page_bytes(&mut self, id: &str, page: i64) -> Result<Vec<u8>, String> {
-        let folder = self.rev_required()?;
-        let (h, items) = self.chk.rev.old_page(&folder, id, page)?;
-        Ok(kxrender::picture::encode_page(&h, &items))
-    }
-
-    /// Changes of sheet `page` between the state `id` and today.
-    pub fn rev_compare(&mut self, id: &str, page: i64) -> Result<RevCompare, String> {
-        let folder = self.rev_required()?;
-        let s = self.session.as_mut().ok_or("Kein Schema geöffnet.")?;
-        self.chk.rev.compare(s, &folder, id, page)
-    }
-
-    /// Question when a released schema is opened (see `kxdocs::revview::open_ask`).
-    pub fn rev_open_ask(&mut self) -> RevOpenAsk {
-        let Some(folder) = self.rev_folder() else { return RevOpenAsk::default() };
-        self.session.as_mut().map(|s| rv::open_ask(s, &folder)).unwrap_or_default()
-    }
-
+impl Document {
     /// Revision PDF: change list, then the sheets with changes, each change as a cloud with triangle and index.
     /// Without `id` the open revision (its change list is refreshed first), otherwise the last released.
     /// Returns the number of pages and the index.
@@ -84,6 +49,36 @@ impl Workspace {
         Ok((all.len(), rev.index))
     }
 
+    /// Sheet `page` in the state of revision `id` as a draw list (like `page_bytes`, without the time at the end).
+    pub fn rev_old_page_bytes(&mut self, id: &str, page: i64) -> Result<Vec<u8>, String> {
+        let folder = self.rev_required()?;
+        let (h, items) = self.chk.rev.old_page(&folder, id, page)?;
+        Ok(kxrender::picture::encode_page(&h, &items))
+    }
+
+    /// Changes of sheet `page` between the state `id` and today.
+    pub fn rev_compare(&mut self, id: &str, page: i64) -> Result<RevCompare, String> {
+        let folder = self.rev_required()?;
+        let s = self.session.as_mut().ok_or("Kein Schema geöffnet.")?;
+        self.chk.rev.compare(s, &folder, id, page)
+    }
+
+    /// Colour marks of the changes (see `RevView::marks`).
+    pub fn rev_marks(&mut self, id: Option<&str>) -> RevMarks {
+        let folder = self.rev_folder();
+        let gen = self.gen;
+        match self.session.as_mut() {
+            Some(s) => self.chk.rev.marks(s, folder.as_ref(), id, gen),
+            None => RevMarks::none(gen, "Kein Schema geöffnet."),
+        }
+    }
+
+    /// Question when a released schema is opened (see `kxdocs::revview::open_ask`).
+    pub fn rev_open_ask(&mut self) -> RevOpenAsk {
+        let Some(folder) = self.rev_folder() else { return RevOpenAsk::default() };
+        self.session.as_mut().map(|s| rv::open_ask(s, &folder)).unwrap_or_default()
+    }
+
     /// File name proposed for the revision PDF.
     pub fn rev_pdf_name(&self, id: Option<&str>) -> String {
         let title = self.session.as_ref().map(|s| s.title()).unwrap_or_else(|| "Schema".into());
@@ -99,13 +94,18 @@ impl Workspace {
         let svg = kxrender::output::svg(s, page, || kxdocs::articles::articles_data(&crate::docs::articles::default_paths()))?;
         std::fs::write(path, svg).map_err(|e| format!("{}: {e}", path.display()))
     }
+
+    /// The unpacked old state and the marks are stale (a state was replaced): load them again next time.
+    pub(crate) fn rev_forget_old(&mut self) {
+        self.chk.rev.forget();
+    }
 }
 
 // ------------------------------------------------------------------ commands
 
 /// `out.svg`: writes a sheet as SVG. `arg`: `datei=<path>;blatt=<no>` (without a sheet the one shown last).
 pub fn out_svg_cmd(w: &mut Workspace, arg: Option<&str>) -> crate::commands::CommandOut {
-    if w.session.is_none() {
+    if w.doc.session.is_none() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
     let a = parse_args(arg);
@@ -119,11 +119,11 @@ pub fn out_svg_cmd(w: &mut Workspace, arg: Option<&str>) -> crate::commands::Com
             if w.view.page() != 0 {
                 w.view.page()
             } else {
-                w.session.as_ref().and_then(|s| s.page_list().first().map(|p| p.0)).unwrap_or(0)
+                w.doc.session.as_ref().and_then(|s| s.page_list().first().map(|p| p.0)).unwrap_or(0)
             }
         }
     };
-    match w.export_svg(Path::new(file), page) {
+    match w.doc.export_svg(Path::new(file), page) {
         Ok(()) => out(w, true, format!("SVG gespeichert (Blatt {page}): {file}"), vec![]),
         Err(e) => out(w, false, e, vec![]),
     }
@@ -131,12 +131,12 @@ pub fn out_svg_cmd(w: &mut Workspace, arg: Option<&str>) -> crate::commands::Com
 
 /// `out.revpdf`: writes the revision PDF. `arg`: `datei=<path>;id=<revision>` (without an id the open one, otherwise the last).
 pub fn out_revpdf_cmd(w: &mut Workspace, arg: Option<&str>) -> crate::commands::CommandOut {
-    if w.session.is_none() {
+    if w.doc.session.is_none() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
     let a = parse_args(arg);
     let Some(file) = get(&a, &["datei", "file", "pfad"]).filter(|f| !f.is_empty()) else { return out(w, false, "Keine Zieldatei angegeben (datei=…).", vec![]) };
-    match w.rev_pdf(Path::new(file), get(&a, &["id", "revision"]).filter(|i| !i.is_empty())) {
+    match w.doc.rev_pdf(Path::new(file), get(&a, &["id", "revision"]).filter(|i| !i.is_empty())) {
         Ok((n, index)) => out(w, true, format!("Revisions-PDF (Index {index}): {n} Seiten → {file}"), vec![]),
         Err(e) => out(w, false, e, vec![]),
     }

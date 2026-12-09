@@ -9,7 +9,7 @@
 //!
 //! Was das Schema ändert, geht in den Vorschlag des Auftrags (`ai_in_proposal`): der Nutzer übernimmt oder verwirft.
 
-use crate::workspace::Workspace;
+use crate::workspace::{Document, Workspace};
 use kxdocs::lists::list_kinds;
 use kxdocs::lists::ListField;
 use schemars::JsonSchema;
@@ -92,13 +92,58 @@ fn data_kinds() -> String {
 }
 
 impl Workspace {
-    fn lists_here(&self) -> Result<(), String> {
-        if self.session.as_ref().map(|s| s.project().is_none()).unwrap_or(true) {
-            return Err("Listen gibt es nur in Projekten (.ewf).".into());
+    /// `set_list_cells`: Artikel, Bezeichnung oder Klemmennummer der Geräte von Zeilen, als Vorschlag.
+    pub(crate) fn ai_set_list_cells(&mut self, si: usize, a: SetListCells) -> Result<(Value, String), String> {
+        self.doc.lists_here()?;
+        if a.syms.is_empty() {
+            return Err("Parameter 'syms' fehlt: die 'syms' der Zeilen aus read_list.".into());
         }
-        Ok(())
+        let m = self.ai_in_proposal(si, "Liste ändern", |w| w.list_set(a.field, &a.syms, &a.value))?;
+        Ok((json!({ "ok": true, "message": m, "next": "Mit read_list prüfen; der Nutzer übernimmt den Vorschlag." }), m))
     }
 
+    /// `add_list_sheets`: ein Listenblatt anlegen oder Blätter anhängen, bis die Zeilen reichen, als Vorschlag.
+    pub(crate) fn ai_add_list_sheets(&mut self, si: usize, a: AddListSheets) -> Result<(Value, String), String> {
+        self.doc.lists_here()?;
+        let kind = a.kind.trim().to_string();
+        let title = a.title.trim().to_string();
+        let out = self.ai_in_proposal(si, "Listenblatt", |w| {
+            if a.fill {
+                w.list_fill(Some(kind.as_str()).filter(|k| !k.is_empty()))
+            } else if kind.is_empty() {
+                Err("Parameter 'kind' fehlt: inhalt, stueck, klemmen oder kabel (oder 'fill': true).".into())
+            } else {
+                w.list_add_sheet(&kind, a.page, Some(title.as_str()), None)
+            }
+        })?;
+        if out.page != 0 {
+            self.ai.pages_dirty = true;
+        }
+        Ok((json!({ "ok": true, "page": out.page, "message": out.message }), out.message))
+    }
+
+    /// `export_lists`: als Excel, überschreibt nie.
+    pub(crate) fn ai_export_lists(&mut self, a: ExportLists) -> Result<(Value, String), String> {
+        self.doc.lists_here()?;
+        let to = Path::new(a.to.trim());
+        if !to.is_absolute() || !to.extension().is_some_and(|e| e.eq_ignore_ascii_case("xlsx")) {
+            return Err("Parameter 'to': ganzer Pfad auf eine neue .xlsx-Datei.".into());
+        }
+        if to.exists() {
+            return Err(format!("{} gibt es schon: einen anderen Namen wählen.", to.display()));
+        }
+        crate::docs::projdata::path_allowed(self, to)?;
+        let kinds: Vec<String> = a.kinds.iter().map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
+        if kinds.is_empty() {
+            return Err(format!("Parameter 'kinds' fehlt: welche Listen ({})?", data_kinds()));
+        }
+        let n = self.doc.list_export_xlsx(&kinds, to)?;
+        let m = format!("{} Listen mit {n} Zeilen nach {} ausgegeben.", kinds.len(), to.display());
+        Ok((json!({ "ok": true, "rows": n, "path": to.display().to_string(), "message": m }), m))
+    }
+}
+
+impl Document {
     /// `read_list`: ohne Art die Übersicht, mit Art die Tabelle.
     pub(crate) fn ai_read_list(&mut self, a: ReadList) -> Result<(Value, String), String> {
         self.lists_here()?;
@@ -135,53 +180,10 @@ impl Workspace {
         ))
     }
 
-    /// `set_list_cells`: Artikel, Bezeichnung oder Klemmennummer der Geräte von Zeilen, als Vorschlag.
-    pub(crate) fn ai_set_list_cells(&mut self, si: usize, a: SetListCells) -> Result<(Value, String), String> {
-        self.lists_here()?;
-        if a.syms.is_empty() {
-            return Err("Parameter 'syms' fehlt: die 'syms' der Zeilen aus read_list.".into());
+    fn lists_here(&self) -> Result<(), String> {
+        if self.session.as_ref().map(|s| s.project().is_none()).unwrap_or(true) {
+            return Err("Listen gibt es nur in Projekten (.ewf).".into());
         }
-        let m = self.ai_in_proposal(si, "Liste ändern", |w| w.list_set(a.field, &a.syms, &a.value))?;
-        Ok((json!({ "ok": true, "message": m, "next": "Mit read_list prüfen; der Nutzer übernimmt den Vorschlag." }), m))
-    }
-
-    /// `add_list_sheets`: ein Listenblatt anlegen oder Blätter anhängen, bis die Zeilen reichen, als Vorschlag.
-    pub(crate) fn ai_add_list_sheets(&mut self, si: usize, a: AddListSheets) -> Result<(Value, String), String> {
-        self.lists_here()?;
-        let kind = a.kind.trim().to_string();
-        let title = a.title.trim().to_string();
-        let out = self.ai_in_proposal(si, "Listenblatt", |w| {
-            if a.fill {
-                w.list_fill(Some(kind.as_str()).filter(|k| !k.is_empty()))
-            } else if kind.is_empty() {
-                Err("Parameter 'kind' fehlt: inhalt, stueck, klemmen oder kabel (oder 'fill': true).".into())
-            } else {
-                w.list_add_sheet(&kind, a.page, Some(title.as_str()), None)
-            }
-        })?;
-        if out.page != 0 {
-            self.ai.pages_dirty = true;
-        }
-        Ok((json!({ "ok": true, "page": out.page, "message": out.message }), out.message))
-    }
-
-    /// `export_lists`: als Excel, überschreibt nie.
-    pub(crate) fn ai_export_lists(&mut self, a: ExportLists) -> Result<(Value, String), String> {
-        self.lists_here()?;
-        let to = Path::new(a.to.trim());
-        if !to.is_absolute() || !to.extension().is_some_and(|e| e.eq_ignore_ascii_case("xlsx")) {
-            return Err("Parameter 'to': ganzer Pfad auf eine neue .xlsx-Datei.".into());
-        }
-        if to.exists() {
-            return Err(format!("{} gibt es schon: einen anderen Namen wählen.", to.display()));
-        }
-        crate::docs::projdata::path_allowed(self, to)?;
-        let kinds: Vec<String> = a.kinds.iter().map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
-        if kinds.is_empty() {
-            return Err(format!("Parameter 'kinds' fehlt: welche Listen ({})?", data_kinds()));
-        }
-        let n = self.list_export_xlsx(&kinds, to)?;
-        let m = format!("{} Listen mit {n} Zeilen nach {} ausgegeben.", kinds.len(), to.display());
-        Ok((json!({ "ok": true, "rows": n, "path": to.display().to_string(), "message": m }), m))
+        Ok(())
     }
 }

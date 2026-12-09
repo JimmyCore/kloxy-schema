@@ -4,61 +4,26 @@
 use crate::base::args::{get, parse_args};
 use crate::commands::CommandOut;
 use crate::out::{all_pages, out};
-use crate::workspace::Workspace;
+use crate::workspace::{Document, Workspace};
 use kxdocs::revisions::{self as rev, open_index, ChangeRec, RevEdit, RevInfo, RevOut, RevSettings, RevisionFolder, Store, NOT_A_PROJECT};
 use std::path::PathBuf;
 
 impl Workspace {
-    /// The revision folder of the open project; `None` without a schema or for a single sheet.
-    pub(crate) fn rev_folder(&self) -> Option<RevisionFolder> {
-        self.session.as_ref()?.project()?;
-        RevisionFolder::beside(self.path.as_ref()?)
-    }
-
-    /// The revision folder, or the answer that revisions need a project.
-    pub(crate) fn rev_required(&self) -> Result<RevisionFolder, String> {
-        self.rev_folder().ok_or_else(|| NOT_A_PROJECT.to_string())
-    }
-
-    /// Folder `<name>.schemagpt` beside the schema (projects only).
-    pub(crate) fn rev_dir(&self) -> Option<PathBuf> {
-        self.rev_folder().map(|f| f.dir().to_path_buf())
-    }
-
     /// The revision folder, once a revision command may run: a schema is open, no AI proposal waits, it is a project.
     pub(crate) fn rev_guard(&self) -> Result<RevisionFolder, String> {
-        if self.session.is_none() {
+        if self.doc.session.is_none() {
             return Err("Kein Schema geöffnet.".into());
         }
         if self.proposal_open() {
             return Err("Erst den Vorschlag der KI übernehmen oder verwerfen.".into());
         }
-        self.rev_required()
-    }
-
-    /// Folder of the project's files on disk.
-    pub(crate) fn rev_project_dir(&self) -> Result<PathBuf, String> {
-        self.session.as_ref().and_then(|s| s.project()).map(|p| p.dir.clone()).ok_or_else(|| NOT_A_PROJECT.to_string())
-    }
-
-    pub(crate) fn rev_out(&self, message: impl Into<String>, changed: Vec<i64>) -> RevOut {
-        RevOut { message: message.into(), changed, info: self.revisions() }
-    }
-
-    /// State of the revisions (reads `revisions.json`); a store that cannot be read shows as not started.
-    pub fn revisions(&self) -> RevInfo {
-        self.rev_folder().map(|f| f.info()).unwrap_or_else(RevInfo::unavailable)
-    }
-
-    /// Entries of one revision (list "Änderungen").
-    pub fn rev_entries(&self, id: &str) -> Vec<ChangeRec> {
-        self.rev_folder().map(|f| f.entries(id)).unwrap_or_default()
+        self.doc.rev_required()
     }
 
     /// Saves the revision settings (procedure, stages, change sheet, title block, clouds, name).
     pub fn rev_settings_set(&mut self, settings: RevSettings) -> Result<RevOut, String> {
         self.rev_guard()?.set_settings(settings)?;
-        Ok(self.rev_out("Einstellungen der Revisionen gespeichert.", vec![]))
+        Ok(self.doc.rev_out("Einstellungen der Revisionen gespeichert.", vec![]))
     }
 
     /// First revision: today's state becomes the base state. Saves the schema first (the state is taken from disk).
@@ -68,50 +33,43 @@ impl Workspace {
             return Err("Die Revisionsverwaltung läuft schon.".into());
         }
         self.save()?;
-        f.start(&self.rev_project_dir()?)?;
-        Ok(self.rev_out("Revisionsverwaltung gestartet: der aktuelle Stand ist der Ausgangsstand.", vec![]))
+        f.start(&self.doc.rev_project_dir()?)?;
+        Ok(self.doc.rev_out("Revisionsverwaltung gestartet: der aktuelle Stand ist der Ausgangsstand.", vec![]))
     }
 
     /// Begins a new revision with text (shown on the change sheet and in the title block), date (default today,
     /// `YYYY-MM-DD`) and name (default from the settings). From now on changes are recorded.
     pub fn rev_new(&mut self, title: &str, date: Option<&str>, author: Option<&str>) -> Result<RevOut, String> {
         let index = self.rev_guard()?.begin(title, date, author)?;
-        Ok(self.rev_out(format!("Revision {index} gestartet. Änderungen werden ab jetzt erfasst."), vec![]))
+        Ok(self.doc.rev_out(format!("Revision {index} gestartet. Änderungen werden ab jetzt erfasst."), vec![]))
     }
 
     /// Opens the last released revision again.
     pub fn rev_reopen(&mut self) -> Result<RevOut, String> {
         let index = self.rev_guard()?.reopen()?;
-        Ok(self.rev_out(format!("Revision {index} wieder geöffnet: weiterarbeiten, dann erneut freigeben."), vec![]))
+        Ok(self.doc.rev_out(format!("Revision {index} wieder geöffnet: weiterarbeiten, dann erneut freigeben."), vec![]))
     }
 
     /// Next stage of the open revision (In Arbeit → Zur Prüfung …). The last stage releases: `rev_release`.
     pub fn rev_advance(&mut self) -> Result<RevOut, String> {
         let (index, status) = self.rev_guard()?.advance()?;
-        Ok(self.rev_out(format!("Revision {index}: {status}."), vec![]))
-    }
-
-    /// Records the changes of the open revision in `st` again (compares the open schema with the last released state).
-    pub(crate) fn rev_refresh_in(&mut self, st: &mut Store) -> Result<usize, String> {
-        let f = self.rev_required()?;
-        let s = self.session.as_mut().ok_or("Kein Schema geöffnet.")?;
-        f.refresh_in(s, st)
+        Ok(self.doc.rev_out(format!("Revision {index}: {status}."), vec![]))
     }
 
     /// Updates the change list of the open revision.
     pub fn rev_refresh(&mut self) -> Result<RevOut, String> {
         let f = self.rev_guard()?;
         let mut st = f.store()?;
-        let n = self.rev_refresh_in(&mut st)?;
+        let n = self.doc.rev_refresh_in(&mut st)?;
         f.write(&st)?;
-        Ok(self.rev_out(format!("{n} Änderungen erfasst."), vec![]))
+        Ok(self.doc.rev_out(format!("{n} Änderungen erfasst."), vec![]))
     }
 
     /// Adds a change by hand (sheet 0 = general), optionally with an area on the sheet.
     pub fn rev_add_manual(&mut self, page: i64, text: &str, bbox: Option<[f64; 4]>) -> Result<RevOut, String> {
         let f = self.rev_guard()?;
-        f.add_manual(self.session.as_ref().expect("Schema offen: rev_guard weiter oben"), page, text, bbox)?;
-        Ok(self.rev_out(format!("Änderung eingetragen{}.", if page > 0 { format!(" (Blatt {page})") } else { String::new() }), vec![]))
+        f.add_manual(self.doc.session.as_ref().expect("Schema offen: rev_guard weiter oben"), page, text, bbox)?;
+        Ok(self.doc.rev_out(format!("Änderung eingetragen{}.", if page > 0 { format!(" (Blatt {page})") } else { String::new() }), vec![]))
     }
 
     /// Changes a revision (text, date, name, entries), also a released one. With a change sheet, it is written again
@@ -122,8 +80,8 @@ impl Workspace {
         rev::apply_edit(&mut st, id, edit)?;
         // first the schema in memory, then the store once: a failure in between leaves both as they were
         let form = if st.settings.sheet_enabled && st.settings.sheet_page.is_some() { Some(self.default_form().ok_or(rev::NO_FORM)?) } else { None };
-        self.checkpoint();
-        let s = self.session.as_mut().expect("Schema offen: rev_guard weiter oben");
+        self.doc.checkpoint();
+        let s = self.doc.session.as_mut().expect("Schema offen: rev_guard weiter oben");
         let r: Result<bool, String> = (|| {
             let mut touched = false;
             if let Some(form) = &form {
@@ -143,12 +101,12 @@ impl Workspace {
             }
         };
         if touched {
-            self.touch_all();
+            self.doc.touch_all();
         } else {
-            self.drop_checkpoint();
+            self.doc.drop_checkpoint();
         }
         let ch = if touched { all_pages(self) } else { vec![] };
-        Ok(self.rev_out("Revision geändert, Änderungsblatt und Schriftfeld erneuert.", ch))
+        Ok(self.doc.rev_out("Revision geändert, Änderungsblatt und Schriftfeld erneuert.", ch))
     }
 
     /// Title block: writes the changes of each sheet into its rows "Änderung / Datum / Visum" (all released revisions,
@@ -157,21 +115,21 @@ impl Workspace {
         let f = self.rev_guard()?;
         let mut st = f.store()?;
         if include_open && open_index(&st).is_some() {
-            self.rev_refresh_in(&mut st)?;
+            self.doc.rev_refresh_in(&mut st)?;
             f.write(&st)?;
         }
         let cur = if include_open { open_index(&st).map(|i| st.revisions[i].clone()) } else { None };
-        self.checkpoint();
-        let s = self.session.as_mut().expect("Schema offen: rev_guard weiter oben");
+        self.doc.checkpoint();
+        let s = self.doc.session.as_mut().expect("Schema offen: rev_guard weiter oben");
         match rev::write_title_blocks_forced(s, &st, cur.as_ref()) {
             Ok(0) => {
-                self.drop_checkpoint();
-                Ok(self.rev_out("Schriftfeld: nichts einzutragen (keine Änderungen oder das Formular hat keine Änderungstabelle).", vec![]))
+                self.doc.drop_checkpoint();
+                Ok(self.doc.rev_out("Schriftfeld: nichts einzutragen (keine Änderungen oder das Formular hat keine Änderungstabelle).", vec![]))
             }
             Ok(n) => {
-                self.touch_all();
+                self.doc.touch_all();
                 let ch = all_pages(self);
-                Ok(self.rev_out(format!("Schriftfeld: Änderungen auf {n} Blättern eingetragen."), ch))
+                Ok(self.doc.rev_out(format!("Schriftfeld: Änderungen auf {n} Blättern eingetragen."), ch))
             }
             Err(e) => {
                 self.rollback();
@@ -191,6 +149,50 @@ impl Workspace {
             .find(|p| p.extension().map(|e| e.eq_ignore_ascii_case("ewp")).unwrap_or(false))
             // without a forms folder (e.g. without base symbols) the own form in the company folder
             .or_else(|| kxsdk::standard::forms::ensure_default(&crate::docs::projdata::company_dir().join("Formulare")).ok())
+    }
+}
+
+impl Document {
+    pub(crate) fn rev_out(&self, message: impl Into<String>, changed: Vec<i64>) -> RevOut {
+        RevOut { message: message.into(), changed, info: self.revisions() }
+    }
+
+    /// Records the changes of the open revision in `st` again (compares the open schema with the last released state).
+    pub(crate) fn rev_refresh_in(&mut self, st: &mut Store) -> Result<usize, String> {
+        let f = self.rev_required()?;
+        let s = self.session.as_mut().ok_or("Kein Schema geöffnet.")?;
+        f.refresh_in(s, st)
+    }
+
+    /// The revision folder, or the answer that revisions need a project.
+    pub(crate) fn rev_required(&self) -> Result<RevisionFolder, String> {
+        self.rev_folder().ok_or_else(|| NOT_A_PROJECT.to_string())
+    }
+
+    /// Folder `<name>.schemagpt` beside the schema (projects only).
+    pub(crate) fn rev_dir(&self) -> Option<PathBuf> {
+        self.rev_folder().map(|f| f.dir().to_path_buf())
+    }
+
+    /// State of the revisions (reads `revisions.json`); a store that cannot be read shows as not started.
+    pub fn revisions(&self) -> RevInfo {
+        self.rev_folder().map(|f| f.info()).unwrap_or_else(RevInfo::unavailable)
+    }
+
+    /// Entries of one revision (list "Änderungen").
+    pub fn rev_entries(&self, id: &str) -> Vec<ChangeRec> {
+        self.rev_folder().map(|f| f.entries(id)).unwrap_or_default()
+    }
+
+    /// The revision folder of the open project; `None` without a schema or for a single sheet.
+    pub(crate) fn rev_folder(&self) -> Option<RevisionFolder> {
+        self.session.as_ref()?.project()?;
+        RevisionFolder::beside(self.path.as_ref()?)
+    }
+
+    /// Folder of the project's files on disk.
+    pub(crate) fn rev_project_dir(&self) -> Result<PathBuf, String> {
+        self.session.as_ref().and_then(|s| s.project()).map(|p| p.dir.clone()).ok_or_else(|| NOT_A_PROJECT.to_string())
     }
 }
 
@@ -214,7 +216,7 @@ pub fn revision(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let name = get(&args, &["name", "bearbeiter", "autor"]);
     match action.as_str() {
         "" | "lesen" | "liste" => {
-            let i = w.revisions();
+            let i = w.doc.revisions();
             if !i.available {
                 return out(w, false, "Revisionen gibt es nur in Projekten (.ewf).", vec![]);
             }
@@ -245,7 +247,7 @@ pub fn revision(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
             rev_result(w, r)
         }
         "neu" | "new" => {
-            let started = w.rev_folder().and_then(|f| f.read().ok().flatten()).is_none();
+            let started = w.doc.rev_folder().and_then(|f| f.read().ok().flatten()).is_none();
             if started {
                 if let Err(e) = w.rev_start() {
                     return out(w, false, e, vec![]);
@@ -295,7 +297,7 @@ pub fn revision(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         "ändern" | "aendern" | "edit" => {
             let id = match get(&args, &["id"]) {
                 Some(i) => i.to_string(),
-                None => match w.rev_folder().and_then(|f| f.read().ok().flatten()).and_then(|s| s.revisions.last().map(|r| r.id.clone())) {
+                None => match w.doc.rev_folder().and_then(|f| f.read().ok().flatten()).and_then(|s| s.revisions.last().map(|r| r.id.clone())) {
                     Some(i) => i,
                     None => return out(w, false, "Keine Revision.", vec![]),
                 },

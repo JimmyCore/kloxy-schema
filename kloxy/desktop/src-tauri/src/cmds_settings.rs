@@ -65,5 +65,5 @@ pub async fn rename_preview(core: State<'_, CoreHandle>, id: u32, num: Option<St
 /// Ordnerbaum der Blätter (abgeglichen mit den Blättern des Schemas).
 #[tauri::command]
 pub async fn folders_tree(core: State<'_, CoreHandle>) -> Result<FolderTree, String> {
-    core.call(|c| c.folders_tree()).await
+    core.call(|c| c.doc.folders_tree()).await
 }

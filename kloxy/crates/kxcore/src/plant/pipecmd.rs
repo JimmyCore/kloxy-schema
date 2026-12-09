@@ -76,7 +76,7 @@ pub struct PipePort {
 
 /// Pipe connections of the principle symbols on a page (the pipe snaps to them).
 pub fn pipe_ports(w: &Workspace, page: i64) -> Vec<PipePort> {
-    w.session.as_ref().map(|s| s.port_points(page).into_iter().map(|(pt, sym)| PipePort { pt, sym }).collect()).unwrap_or_default()
+    w.doc.session.as_ref().map(|s| s.port_points(page).into_iter().map(|(pt, sym)| PipePort { pt, sym }).collect()).unwrap_or_default()
 }
 
 /// Frame `[x0 y0 x1 y1]` of symbol `sym` on the page.
@@ -100,7 +100,7 @@ pub struct PipePlan {
 /// a pipe connection (2 pt) snap to it; between two connections the pipe leaves and reaches the symbols straight
 /// (`pipearrow::route_ports`), else the line mode of the core applies. Changes nothing.
 pub fn pipe_plan(w: &mut Workspace, page: i64, from: P, to: P, medium: Option<&str>, firma: Option<&Path>) -> Result<PipePlan, String> {
-    let s = w.session.as_ref().ok_or("Kein Schema geöffnet.")?;
+    let s = w.doc.session.as_ref().ok_or("Kein Schema geöffnet.")?;
     if s.doc(page).is_none() {
         return Err(format!("Blatt {page} gibt es nicht."));
     }
@@ -115,14 +115,14 @@ pub fn pipe_plan(w: &mut Workspace, page: i64, from: P, to: P, medium: Option<&s
     }
     let mode = w.line_mode();
     let (grid, _) = w.grid_of(page);
-    let s = w.session.as_ref().expect("Schema offen: weiter oben in dieser Funktion geprüft");
+    let s = w.doc.session.as_ref().expect("Schema offen: weiter oben in dieser Funktion geprüft");
     let facing = |p: P, sym: Option<kxmodel::PlacementId>| sym.and_then(|sy| sym_frame(s, page, sy)).and_then(|b| kxsdk::principle::arrows::facing_of(b, p, 3.0));
     let path = match (facing(a, sa), facing(c, sc)) {
         (Some(da), Some(dc)) if mode != LineMode::Free => kxsdk::principle::arrows::route_ports(a, da, c, dc, grid),
         _ => {
             let obstacles = if mode == LineMode::Auto {
-                let items = w.page_items(page);
-                w.session.as_ref().and_then(|s| s.model(page)).map(|m| kxsdk::geom::device_frames(&m, &items)).unwrap_or_default()
+                let items = w.doc.page_items(page);
+                w.doc.session.as_ref().and_then(|s| s.model(page)).map(|m| kxsdk::geom::device_frames(&m, &items)).unwrap_or_default()
             } else {
                 Vec::new()
             };
@@ -136,7 +136,7 @@ pub fn pipe_plan(w: &mut Workspace, page: i64, from: P, to: P, medium: Option<&s
 /// `Some(true)` flow arrow from start → end on the longest segment, `Some(false)` the other way;
 /// `label`: short name of the medium beside it. One undo step.
 pub fn apply_pipe(w: &mut Workspace, plan: &PipePlan, arrow: Option<bool>, label: bool, firma: Option<&Path>) -> CommandOut {
-    if !w.is_open() {
+    if !w.doc.is_open() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
     if plan.path.len() < 2 {
@@ -151,8 +151,8 @@ pub fn apply_pipe(w: &mut Workspace, plan: &PipePlan, arrow: Option<bool>, label
         return out(w, false, "Pfeil und Kürzel gehören zu einem Medium (medium=…).", vec![]);
     }
     let style = medium.as_ref().map(media::style).unwrap_or_else(kxewf::session::default_line_style);
-    w.checkpoint();
-    let s = w.session.as_mut().expect("Schema offen: weiter oben in dieser Funktion geprüft");
+    w.doc.checkpoint();
+    let s = w.doc.session.as_mut().expect("Schema offen: weiter oben in dieser Funktion geprüft");
     let mut new = Vec::new();
     for seg in plan.path.windows(2) {
         if seg[0] != seg[1] {
@@ -160,7 +160,7 @@ pub fn apply_pipe(w: &mut Workspace, plan: &PipePlan, arrow: Option<bool>, label
         }
     }
     if new.is_empty() {
-        w.drop_checkpoint();
+        w.doc.drop_checkpoint();
         return out(w, false, "Es konnte kein Rohr gezeichnet werden.", vec![]);
     }
     s.auto_junctions(plan.page, &new);
@@ -178,8 +178,8 @@ pub fn apply_pipe(w: &mut Workspace, plan: &PipePlan, arrow: Option<bool>, label
             extra.push("Kürzel");
         }
     }
-    w.touch(plan.page);
-    w.lists.problems = None;
+    w.doc.touch(plan.page);
+    w.doc.lists.problems = None;
     let what = plan.medium.clone().unwrap_or_else(|| "Leitung".into());
     out(w, true, format!("Rohr {what} gezeichnet ({} Teilstücke){}.", plan.path.len() - 1, if extra.is_empty() { String::new() } else { format!(", {}", extra.join(" und ")) }), vec![plan.page])
 }
@@ -222,7 +222,7 @@ fn arrow_arg(args: &[(String, String)]) -> Result<Option<bool>, String> {
 ///   to every pipe of the tool.
 /// * Without both a message comes instead of a pipe.
 pub fn pipe(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
-    if !w.is_open() {
+    if !w.doc.is_open() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
     let args = parse_args(arg);
@@ -254,7 +254,7 @@ pub fn pipe(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
             return out(w, true, format!("Rohr {what}: Anfang klicken, dann Ende klicken, weiter klicken zeichnet das nächste, Esc beendet."), vec![]);
         }
     }
-    if w.session.as_ref().map(|s| !s.is_principle_sheet(page)).unwrap_or(true) {
+    if w.doc.session.as_ref().map(|s| !s.is_principle_sheet(page)).unwrap_or(true) {
         return out(w, false, format!("Blatt {page} ist kein Prinzipschema: Rohre gehören auf ein Prinzip-Blatt."), vec![]);
     }
     let (from, to) = match (xy(&args, &["von", "from", "start"]), xy(&args, &["nach", "to", "ende"])) {
@@ -273,8 +273,16 @@ impl Workspace {
     /// Pointer onto a pipe connection within reach (`tol` × 2), else snap and grid of the page.
     fn pipe_point(&self, page: i64, raw: P, tol: f64) -> P {
         let reach = tol * 2.0;
-        let near =
-            self.session.as_ref().map(|s| s.port_points(page)).unwrap_or_default().into_iter().map(|(q, _)| (len2(q, raw), q)).filter(|(d, _)| *d <= reach * reach).min_by(|a, b| a.0.total_cmp(&b.0));
+        let near = self
+            .doc
+            .session
+            .as_ref()
+            .map(|s| s.port_points(page))
+            .unwrap_or_default()
+            .into_iter()
+            .map(|(q, _)| (len2(q, raw), q))
+            .filter(|(d, _)| *d <= reach * reach)
+            .min_by(|a, b| a.0.total_cmp(&b.0));
         match near {
             Some((_, q)) => q,
             None => self.snap_point(page, raw, tol).0,
@@ -285,7 +293,7 @@ impl Workspace {
     /// (one undo step), Esc ends.
     pub(crate) fn input_pipe(&mut self, ev: &crate::draw::tools::InputEv, out: &mut crate::draw::tools::InputOut) {
         let Some(tool) = self.tool.pipe.clone() else { return };
-        let on_principle = self.session.as_ref().map(|s| s.is_principle_sheet(ev.page)).unwrap_or(false);
+        let on_principle = self.doc.session.as_ref().map(|s| s.is_principle_sheet(ev.page)).unwrap_or(false);
         match ev.kind.as_str() {
             "move" => {
                 if !on_principle {
@@ -313,7 +321,7 @@ impl Workspace {
                         Ok(plan) => {
                             let r = apply_pipe(self, &plan, tool.arrow, tool.label, tool.firma.as_deref());
                             if r.ok {
-                                out.committed = Some(self.gen);
+                                out.committed = Some(self.doc.gen);
                                 if let Some(t) = self.tool.pipe.as_mut() {
                                     t.from = None;
                                 }

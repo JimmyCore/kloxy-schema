@@ -23,7 +23,7 @@ fn main() {
         copy_demo(&ewf);
         let mut w = kxcore::Workspace::open(&ewf);
         {
-            let s = w.session.as_mut().unwrap();
+            let s = w.doc.session.as_mut().unwrap();
             // neutrale Projektdaten für die Vorschau
             s.set_project_header(0, "Lüftung Büro 2. OG").unwrap();
             s.set_project_header(1, "Musterbau AG, Bahnhofstrasse 1, 8000 Zürich").unwrap();

@@ -78,7 +78,7 @@ pub struct SymbolOverview {
 }
 
 pub(super) fn library_roots(w: &Workspace) -> Vec<PathBuf> {
-    let mut v: Vec<PathBuf> = if w.book.is_empty() { library_paths() } else { w.book.libraries().iter().map(|l| l.root.clone()).collect() };
+    let mut v: Vec<PathBuf> = if w.doc.book.is_empty() { library_paths() } else { w.doc.book.libraries().iter().map(|l| l.root.clone()).collect() };
     let co = company_library();
     if !v.iter().any(|p| same_path(p, &co)) {
         v.push(co);
@@ -141,7 +141,7 @@ pub(super) fn list_library(root: &Path, query: &str) -> (Vec<SymbolRow>, usize) 
 
 /// Id of the selected device (library id of the symbol in the project).
 pub(super) fn selected_device(w: &Workspace) -> Option<String> {
-    let s = w.session.as_ref()?;
+    let s = w.doc.session.as_ref()?;
     let sym = w.sel_ids().into_iter().find_map(|i| s.placement_of_object(w.view.sel_page(), i))?;
     s.devices().placement(sym).map(|p| p.symbol.clone()).filter(|v| !v.is_empty())
 }
@@ -149,13 +149,13 @@ pub(super) fn selected_device(w: &Workspace) -> Option<String> {
 /// Symbol of the selected device and the library it is in (for "edit symbol" in the context menu).
 pub fn selected_symbol(w: &Workspace) -> Option<(String, PathBuf)> {
     let id = selected_device(w)?;
-    let lib = w.book.libs.iter().find(|l| l.find(&id).is_some()).map(|l| l.root.clone())?;
+    let lib = w.doc.book.libs.iter().find(|l| l.find(&id).is_some()).map(|l| l.root.clone())?;
     Some((id, lib))
 }
 
 /// Selected free drawing objects as symbol shapes; second value: skipped ones (device parts, arcs, pictures …).
 pub(super) fn selected_shapes(w: &Workspace) -> (Vec<Shape>, usize) {
-    let s = w.session.as_ref();
+    let s = w.doc.session.as_ref();
     let (Some(doc), Some(m)) = (s.and_then(|s| s.doc(w.view.sel_page())), s.and_then(|s| s.model(w.view.sel_page()))) else { return (vec![], 0) };
     let (mut shapes, mut skipped) = (Vec::new(), 0);
     for i in w.sel_ids() {

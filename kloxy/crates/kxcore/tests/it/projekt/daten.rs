@@ -19,7 +19,7 @@ fn ev(kind: &str, page: i64, x: f64, y: f64) -> InputEv {
 fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = work_copy(tag);
     let w = Workspace::open(proj.path());
-    assert!(w.is_open(), "{:?}", w.error);
+    assert!(w.doc.is_open(), "{:?}", w.doc.error);
     (w, proj)
 }
 
@@ -32,7 +32,7 @@ fn work_copy_a3(tag: &str) -> kxtest::Projekt {
 fn open_a3(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = work_copy_a3(tag);
     let w = Workspace::open(proj.path());
-    assert!(w.is_open(), "{:?}", w.error);
+    assert!(w.doc.is_open(), "{:?}", w.doc.error);
     (w, proj)
 }
 
@@ -44,12 +44,12 @@ fn tmp_dir(tag: &str) -> PathBuf {
 }
 
 fn all_bytes(w: &mut Workspace) -> Vec<Vec<u8>> {
-    let nums: Vec<i64> = w.session.as_ref().unwrap().page_list().iter().map(|p| p.0).collect();
-    nums.into_iter().map(|n| w.page_bytes(n).0).collect()
+    let nums: Vec<i64> = w.doc.session.as_ref().unwrap().page_list().iter().map(|p| p.0).collect();
+    nums.into_iter().map(|n| w.doc.page_bytes(n).0).collect()
 }
 
 fn header(w: &Workspace) -> [String; 3] {
-    w.session.as_ref().unwrap().project_header()
+    w.doc.session.as_ref().unwrap().project_header()
 }
 
 /// Befehl ausführen: ein Rückgängig-Schritt, danach stellt Rückgängig alles wieder her (Wiederholen auch).
@@ -74,8 +74,8 @@ fn check_undo_step(w: &mut Workspace, run: impl FnOnce(&mut Workspace) -> Comman
 /// Ein Punkt auf einem wählbaren Gerät (geschlossener Pfad mit Objekt) von Blatt `page`.
 fn device_point(w: &mut Workspace, page: i64) -> [f64; 2] {
     use kxewf::draw::Prim;
-    let items = w.page_items(page);
-    let ok = w.selectable(page);
+    let items = w.doc.page_items(page);
+    let ok = w.doc.selectable(page);
     for it in items.iter() {
         if let (Some(o), Prim::Path { pts, closed: true, .. }) = (it.obj, &it.prim) {
             if ok(o) && pts.len() >= 4 {
@@ -178,8 +178,8 @@ fn project_data_set_full_table_with_field_target() {
     a.target = kxsdk::project::sidecar::Target::Field { rect: f.rect, label: f.label.clone() };
     let r = w.project_data_set(attrs.clone(), true);
     assert!(r.ok && !r.changed.is_empty(), "{}", r.message);
-    let first = w.session.as_ref().unwrap().page_list()[0].0;
-    assert!(w.session.as_ref().unwrap().free_fields(first).iter().any(|x| x.text == "T. Muster"), "das Feld trägt den Wert");
+    let first = w.doc.session.as_ref().unwrap().page_list()[0].0;
+    assert!(w.doc.session.as_ref().unwrap().free_fields(first).iter().any(|x| x.text == "T. Muster"), "das Feld trägt den Wert");
     // zwei Attribute auf demselben Feld: Hinweis
     attrs.push(kxsdk::project::sidecar::Attribute { label: "Doppelt".into(), value: String::new(), target: attrs.iter().find(|a| a.label == "Bearbeiter").unwrap().target.clone() });
     assert!(w.project_data_set(attrs.clone(), false).ok);
@@ -219,7 +219,7 @@ fn company_profile_reads_writes_and_applies() {
     w.company_save(&cp, Some(&dir)).unwrap();
     let r = check_undo_step(&mut w, |w| projdata::proj_company(w, Some(&format!("ordner={dirs};anwenden"))));
     assert!(r.message.contains("Firmenprofil angewendet"), "{}", r.message);
-    let s = w.session.as_ref().unwrap();
+    let s = w.doc.session.as_ref().unwrap();
     assert_eq!(s.text_logo().unwrap().lines, vec!["Muster AG", "Haustechnik"]);
     assert_eq!(s.project_header()[2], "Muster GmbH");
     // schon angewendet: kein neuer Schritt
@@ -302,12 +302,12 @@ fn translate_lists_tables_and_replaces_texts() {
 
     let r = check_undo_step(&mut w, |w| projdata::proj_translate(w, Some("sprache=en")));
     assert!(r.message.contains("übersetzt") && r.message.contains("Englisch"), "{}", r.message);
-    let texts: Vec<String> = w.session.as_ref().unwrap().doc(102).unwrap().objects.iter().filter(|o| o.raw_kind() == "Text_lck").filter_map(|o| o.text()).collect();
+    let texts: Vec<String> = w.doc.session.as_ref().unwrap().doc(102).unwrap().objects.iter().filter(|o| o.raw_kind() == "Text_lck").filter_map(|o| o.text()).collect();
     assert!(texts.iter().any(|t| t == "Date") && texts.iter().any(|t| t == "Page"), "{texts:?}");
     // zurück mit der umgekehrten Tabelle
     let r = projdata::proj_translate(&mut w, Some("sprache=Englisch;richtung=zurück"));
     assert!(r.ok && r.message.contains("zurückübersetzt"), "{}", r.message);
-    let texts: Vec<String> = w.session.as_ref().unwrap().doc(102).unwrap().objects.iter().filter(|o| o.raw_kind() == "Text_lck").filter_map(|o| o.text()).collect();
+    let texts: Vec<String> = w.doc.session.as_ref().unwrap().doc(102).unwrap().objects.iter().filter(|o| o.raw_kind() == "Text_lck").filter_map(|o| o.text()).collect();
     assert!(texts.iter().any(|t| t == "Datum"), "{texts:?}");
     // unbekannte Sprache: Fehler mit den vorhandenen
     let r = projdata::proj_translate(&mut w, Some("sprache=Klingonisch"));
@@ -352,7 +352,7 @@ fn grid_toggle_logic() {
 #[test]
 fn settings_read_and_write_the_project_header() {
     let (mut w, _p) = open_a3("set");
-    let s = w.project_settings();
+    let s = w.doc.project_settings();
     assert!(s.is_project);
     assert_eq!(s.norm, "DIN 40719-2");
     assert_eq!(s.tag_format, "knn_pre_anl_upr_din");
@@ -366,15 +366,15 @@ fn settings_read_and_write_the_project_header() {
     assert!(!w.flags().can_undo);
 
     // setzen: ein Schritt, im Kopf von main.ewm
-    let before = w.project_settings();
+    let before = w.doc.project_settings();
     let r = projdata::proj_settings(&mut w, Some("norm=IEC 61346;kennzeichen=nrm_pre_upr_din;blattzahl=500;optionen=grid snap"));
     assert!(r.ok && !r.changed.is_empty(), "{}", r.message);
-    let s = w.project_settings();
+    let s = w.doc.project_settings();
     assert_eq!((s.norm.as_str(), s.max_pages, s.tag_per_anl), ("IEC 61346", 500, true));
     assert_eq!(s.options, vec!["snap", "grid"], "Reihenfolge wie EWF");
     assert!(w.flags().can_undo);
     assert!(w.undo());
-    let back = w.project_settings();
+    let back = w.doc.project_settings();
     assert_eq!((back.norm, back.max_pages, back.options, back.tag_format), (before.norm, before.max_pages, before.options, before.tag_format));
     assert!(!w.flags().can_undo);
     assert!(w.redo());
@@ -382,7 +382,7 @@ fn settings_read_and_write_the_project_header() {
     let r = projdata::proj_settings(&mut w, Some("norm=IEC 61346"));
     assert!(r.ok && r.changed.is_empty() && r.message.contains("nichts zu ändern"), "{}", r.message);
     // die neue Zählweise gilt im Kern (Kennzeichen-Format)
-    assert!(w.session.as_ref().unwrap().tag_format().per_anl);
+    assert!(w.doc.session.as_ref().unwrap().tag_format().per_anl);
 }
 
 #[test]
@@ -393,7 +393,7 @@ fn settings_survive_save_and_reopen() {
     assert!(projdata::proj_settings(&mut w, Some("norm=IEC 61346;blattzahl=300")).ok);
     w.save().unwrap();
     let w2 = Workspace::open(&path);
-    let s = w2.project_settings();
+    let s = w2.doc.project_settings();
     assert_eq!((s.norm.as_str(), s.max_pages), ("IEC 61346", 300));
 }
 
@@ -407,7 +407,7 @@ fn settings_reject_bad_input_without_a_step() {
     // gültiges neben ungültigem ändert nichts
     let r = projdata::proj_settings(&mut w, Some("norm=Neu;blattzahl=x"));
     assert!(!r.ok);
-    assert_eq!(w.project_settings().norm, "DIN 40719-2");
+    assert_eq!(w.doc.project_settings().norm, "DIN 40719-2");
     assert!(!w.flags().can_undo);
 }
 
@@ -417,8 +417,8 @@ fn settings_tag_profile_goes_to_the_sidecar() {
     let r = projdata::proj_settings(&mut w, Some("profil=81346-2009"));
     assert!(r.ok, "{}", r.message);
     assert!(!w.flags().can_undo, "das Profil liegt im Sidecar, nicht im Schema");
-    assert_eq!(w.project_settings().tag_profile, "81346-2009");
-    assert_eq!(w.session.as_ref().unwrap().tag_profile.id(), "81346-2009");
+    assert_eq!(w.doc.project_settings().tag_profile, "81346-2009");
+    assert_eq!(w.doc.session.as_ref().unwrap().tag_profile.id(), "81346-2009");
     let kp: kxsdk::project::sidecar::KProject = serde_json::from_str(&std::fs::read_to_string(w.project_data().sidecar.unwrap()).unwrap()).unwrap();
     assert_eq!(kp.tag_profile, "81346-2009");
     let r = projdata::proj_settings(&mut w, Some("profil=81346-2009"));
@@ -443,7 +443,7 @@ fn save_as_keeps_going_when_the_extras_cannot_be_copied_and_spares_a_sibling_of_
     // Sperre, damit es Zusatzdaten gibt
     select_device(&mut w, 102);
     assert!(exec(&mut w, "mod.protect").ok);
-    let locked = w.locked_set(102).len();
+    let locked = w.doc.locked_set(102).len();
     let parent = orig.parent().unwrap().to_path_buf();
     // Ziel A: am Ort des Zusatzordners liegt eine Datei, das Kopieren der Zusatzdaten schlägt fehl
     let a = parent.join("KopieA.ewf");
@@ -451,9 +451,9 @@ fn save_as_keeps_going_when_the_extras_cannot_be_copied_and_spares_a_sibling_of_
     let r = kxcore::exec_arg(&mut w, "file.saveas", Some(a.to_str().unwrap()));
     assert!(r.ok, "{}", r.message);
     assert!(r.message.contains("Zusatzdaten"), "die Warnung steht in der Meldung: {}", r.message);
-    assert_eq!(w.path.as_deref(), Some(a.as_path()), "der Pfad zeigt auf die Kopie, nicht aufs Original");
-    assert_eq!(w.session.as_ref().and_then(kxsdk::project::sidecar::schema_path), Some(a.clone()));
-    assert_eq!(w.locked_set(102).len(), locked, "die Sperren gelten weiter");
+    assert_eq!(w.doc.path.as_deref(), Some(a.as_path()), "der Pfad zeigt auf die Kopie, nicht aufs Original");
+    assert_eq!(w.doc.session.as_ref().and_then(kxsdk::project::sidecar::schema_path), Some(a.clone()));
+    assert_eq!(w.doc.locked_set(102).len(), locked, "die Sperren gelten weiter");
     assert!(!w.flags().dirty);
     // Ziel B: neben dem Ziel liegt ein gleichnamiges .ewd mit eigenen Zusatzdaten: die bleiben
     let proj = work_copy("saveas3");

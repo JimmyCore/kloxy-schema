@@ -438,7 +438,7 @@ impl Workspace {
         let mut out = self.input_ruled(ev);
         let f = self.follow_after();
         if !f.pages.is_empty() {
-            out.committed = Some(self.gen);
+            out.committed = Some(self.doc.gen);
             out.flags = Some(self.flags());
         }
         // as with commands (`exec_arg`): what was followed up comes after the tool's message (the tags
@@ -468,11 +468,11 @@ impl Workspace {
     /// the answer. Moves create no step, there the check only costs the pointer to the pages.
     fn input_ruled(&mut self, ev: InputEv) -> InputOut {
         let (page, tol) = (ev.page, ev.tol);
-        let guard = self.rule_guard();
+        let guard = self.doc.rule_guard();
         let mut out = self.input_core(ev);
         if let Some(msg) = self.enforce(guard) {
             out.message = msg;
-            out.committed = Some(self.gen);
+            out.committed = Some(self.doc.gen);
             out.selection = self.sel_ids();
             out.flags = Some(self.flags());
             // grips and anchor points back at the old spot (not where the rejected step had them)
@@ -497,7 +497,7 @@ impl Workspace {
     fn input_core(&mut self, ev: InputEv) -> InputOut {
         let t = Instant::now();
         let mut out = InputOut { page: ev.page, sel_page: self.view.sel_page(), ..Default::default() };
-        if self.session.is_none() {
+        if self.doc.session.is_none() {
             return out;
         }
         // non-finite coordinates (NaN, inf) never get into the document: reject the input, the running operation stays

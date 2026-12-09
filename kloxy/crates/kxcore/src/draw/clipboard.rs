@@ -22,7 +22,7 @@ pub struct ClipState {
 }
 
 fn all_pages(w: &Workspace) -> Vec<i64> {
-    w.session.as_ref().map(|s| s.pages.keys().copied().collect()).unwrap_or_default()
+    w.doc.session.as_ref().map(|s| s.pages.keys().copied().collect()).unwrap_or_default()
 }
 
 /// Reads the argument `key=value;…` as numbers (only `seite`, `x`, `y`).
@@ -69,7 +69,7 @@ impl Workspace {
         }
         let page = self.view.sel_page();
         let sel = self.sel_ids();
-        let clip = self.session.as_ref().ok_or("Kein Schema geöffnet.")?.copy(page, &sel).ok_or("Kopieren nicht möglich.")?;
+        let clip = self.doc.session.as_ref().ok_or("Kein Schema geöffnet.")?.copy(page, &sel).ok_or("Kopieren nicht möglich.")?;
         let n = clip.objs.len();
         if n == 0 {
             return Err("Nichts gewählt.".into());
@@ -95,10 +95,10 @@ pub fn cut(w: &mut Workspace) -> CommandOut {
         Err(e) => return no(w, e),
     };
     let sel = w.sel_ids();
-    w.checkpoint();
-    w.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").delete_objects(page, &sel);
+    w.doc.checkpoint();
+    w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").delete_objects(page, &sel);
     w.view.clear_selection();
-    w.touch_all();
+    w.doc.touch_all();
     ok(w, format!("{n} Objekte ausgeschnitten."), all_pages(w))
 }
 
@@ -112,7 +112,7 @@ pub fn paste(w: &mut Workspace, arg: Option<&str>, original: bool) -> CommandOut
         Err(e) => return no(w, e),
     };
     let page = at.page.filter(|p| *p > 0).or(Some(w.view.page()).filter(|p| *p > 0)).unwrap_or(w.view.sel_page());
-    if w.session.as_ref().and_then(|s| s.doc(page)).is_none() {
+    if w.doc.session.as_ref().and_then(|s| s.doc(page)).is_none() {
         return no(w, "Kein Blatt zum Einfügen gewählt.");
     }
     let (grid, zero) = w.grid_of(page);
@@ -125,17 +125,17 @@ pub fn paste(w: &mut Workspace, arg: Option<&str>, original: bool) -> CommandOut
     } else {
         (2.0 * grid, -2.0 * grid)
     };
-    w.checkpoint();
-    let Some(r) = w.session.as_mut().and_then(|s| s.paste(page, &clip, dx, dy)) else {
-        w.drop_checkpoint();
+    w.doc.checkpoint();
+    let Some(r) = w.doc.session.as_mut().and_then(|s| s.paste(page, &clip, dx, dy)) else {
+        w.doc.drop_checkpoint();
         return no(w, "Einfügen nicht möglich.");
     };
-    let s = w.session.as_mut().expect("Schema offen: das Blatt wurde weiter oben gelesen");
+    let s = w.doc.session.as_mut().expect("Schema offen: das Blatt wurde weiter oben gelesen");
     // "Neue Kennzeichen beim Einfügen" (setting): off = the copy keeps the tag of the original
     let tags = if crate::base::settings::retag() { s.retag_pasted(page, &r) } else { 0 };
     let terms = s.number_pasted_terminals(page, &r);
     w.select_ids(page, r);
-    w.touch_all();
+    w.doc.touch_all();
     let mut m = if original { "An der Originalposition eingefügt".to_string() } else { "Eingefügt".to_string() };
     if tags > 0 {
         m.push_str(&format!(", {tags} Gerät(e) mit neuem Kennzeichen"));

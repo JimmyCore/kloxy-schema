@@ -19,39 +19,39 @@ use std::path::{Path, PathBuf};
 /// The plant model must be there before anything is written into it: when the file is missing, it is made with the
 /// defaults.
 pub(crate) fn ensure_kp(w: &mut Workspace) -> bool {
-    if w.kp.is_some() {
+    if w.doc.kp.is_some() {
         return true;
     }
-    let Some(s) = w.session.as_ref() else { return false };
+    let Some(s) = w.doc.session.as_ref() else { return false };
     let first = s.page_list().first().map(|p| p.0).unwrap_or(0);
-    w.kp = Some(KProject::defaults(s, first));
+    w.doc.kp = Some(KProject::defaults(s, first));
     true
 }
 
 /// Saves the sidecar at once. Errors as text.
 pub(crate) fn save_kp(w: &Workspace) -> Result<(), String> {
-    let (Some(kp), Some(path)) = (w.kp.as_ref(), w.path.as_ref()) else { return Ok(()) };
+    let (Some(kp), Some(path)) = (w.doc.kp.as_ref(), w.doc.path.as_ref()) else { return Ok(()) };
     let target = sidecar_path(path);
     kp.save(&target).map_err(|e| format!("Projektdatei {} konnte nicht gespeichert werden: {e}", target.display()))
 }
 
 /// Drops the cached lists when the plant model changes (they belong to the state of the schema).
 pub(crate) fn invalidate(w: &mut Workspace) {
-    w.lists.io = None;
-    w.lists.nav = None;
-    w.lists.problems = None;
-    w.gen += 1;
+    w.doc.lists.io = None;
+    w.doc.lists.nav = None;
+    w.doc.lists.problems = None;
+    w.doc.gen += 1;
 }
 
 /// Controller patterns as the I/O list uses them: those of the project file, otherwise the defaults.
 pub fn patterns(w: &Workspace) -> Vec<String> {
-    pio::patterns(w.kp.as_ref())
+    pio::patterns(w.doc.kp.as_ref())
 }
 
 /// All devices of the project with channel pins (see `kxplant::io::controllers`).
 pub fn controllers(w: &mut Workspace) -> Vec<ControllerInfo> {
     let pats = patterns(w);
-    w.session.as_mut().map(|s| pio::controllers(s, &pats)).unwrap_or_default()
+    w.doc.session.as_mut().map(|s| pio::controllers(s, &pats)).unwrap_or_default()
 }
 
 /// Changes the controller patterns of the project file with `f` and saves it; on an error nothing changes.
@@ -59,14 +59,14 @@ fn change_patterns(w: &mut Workspace, f: impl FnOnce(&mut Vec<String>) -> Result
     if !ensure_kp(w) {
         return Err("Das braucht ein geöffnetes Schema.".into());
     }
-    let kp = w.kp.as_mut().expect("plant model there: ensure_kp above");
+    let kp = w.doc.kp.as_mut().expect("plant model there: ensure_kp above");
     let old = kp.controllers.clone();
     let changed = f(&mut kp.controllers)?;
     if !changed {
         return Ok(false);
     }
     if let Err(e) = save_kp(w) {
-        w.kp.as_mut().expect("plant model there: ensure_kp above").controllers = old;
+        w.doc.kp.as_mut().expect("plant model there: ensure_kp above").controllers = old;
         return Err(e);
     }
     invalidate(w);
@@ -83,7 +83,7 @@ fn change_patterns(w: &mut Workspace, f: impl FnOnce(&mut Vec<String>) -> Result
 /// short: `-A1`), with `aendern` also `neu=-A2`. The dialog shows `controllers(w)` (devices with channels, use) and
 /// `patterns(w)` (the patterns that apply).
 pub fn io_module(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
-    if !w.is_open() {
+    if !w.doc.is_open() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
     let args = parse_args(arg);
@@ -99,14 +99,14 @@ pub fn io_module(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     match act.as_str() {
         "liste" => {
             let list = controllers(w);
-            let own = w.kp.as_ref().map(|k| k.controllers.clone()).unwrap_or_default();
+            let own = w.doc.kp.as_ref().map(|k| k.controllers.clone()).unwrap_or_default();
             out(w, true, pio::controllers_message(&own, &list), vec![])
         }
         "anlegen" => {
             if name.is_empty() {
                 return out(w, false, "Kein Steuergerät angegeben (Name im Symbol oder Kennzeichen, z. B. -A1).", vec![]);
             }
-            let first_own = w.kp.as_ref().map(|k| k.controllers.is_empty()).unwrap_or(true);
+            let first_own = w.doc.kp.as_ref().map(|k| k.controllers.is_empty()).unwrap_or(true);
             match change_patterns(w, |own| pio::add_pattern(own, &name)) {
                 Err(e) => out(w, false, e, vec![]),
                 Ok(false) => out(w, true, format!("„{name}“ ist schon als Steuergerät festgelegt."), vec![]),
@@ -135,7 +135,7 @@ pub fn io_module(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         }
         "entfernen" => match change_patterns(w, |own| pio::remove_pattern(own, &name).map(|_| true)) {
             Ok(_) => {
-                let rest = w.kp.as_ref().map(|k| k.controllers.is_empty()).unwrap_or(true);
+                let rest = w.doc.kp.as_ref().map(|k| k.controllers.is_empty()).unwrap_or(true);
                 out(w, true, format!("Steuergerät „{name}“ entfernt.{}", if rest { " Es gelten wieder die Vorgaben." } else { "" }), vec![])
             }
             Err(e) => out(w, false, e, vec![]),
@@ -154,10 +154,10 @@ pub fn io_module(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
 /// the device is on another sheet, nothing is drawn (that needs break points). One undo step. The channels for the
 /// dialog come from `controllers(w)` (`used`, `device`).
 pub fn io_assign(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
-    if !w.is_open() {
+    if !w.doc.is_open() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
-    if w.session.as_ref().map(|s| s.project().is_none()).unwrap_or(true) {
+    if w.doc.session.as_ref().map(|s| s.project().is_none()).unwrap_or(true) {
         return out(w, false, "Das braucht ein Projekt mit Geräteliste (Projektschema).", vec![]);
     }
     let args = parse_args(arg);
@@ -172,7 +172,7 @@ pub fn io_assign(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let dev = get(&args, &["geraet", "gerät", "device"]).unwrap_or("").trim().to_string();
     let dpin = get(&args, &["anschluss", "pin"]).unwrap_or("").trim().to_string();
     let pats = patterns(w);
-    let plan = match pio::plan_assign(w.session.as_mut().expect("schema open: checked above"), &pats, &ctrl, &chan, &dev, &dpin) {
+    let plan = match pio::plan_assign(w.doc.session.as_mut().expect("schema open: checked above"), &pats, &ctrl, &chan, &dev, &dpin) {
         Ok(p) => p,
         Err(e) => return out(w, false, e, vec![]),
     };
@@ -183,15 +183,15 @@ pub fn io_assign(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     };
     let (grid, _) = w.grid_of(cpage);
     let obstacles = if mode == LineMode::Auto {
-        let items = w.page_items(cpage);
-        w.session.as_ref().and_then(|s| s.model(cpage)).map(|m| kxsdk::geom::device_frames(&m, &items)).unwrap_or_default()
+        let items = w.doc.page_items(cpage);
+        w.doc.session.as_ref().and_then(|s| s.model(cpage)).map(|m| kxsdk::geom::device_frames(&m, &items)).unwrap_or_default()
     } else {
         Vec::new()
     };
     let path = kxsdk::wiring::linemode::route(mode, false, a, b, &obstacles, grid);
-    w.checkpoint();
+    w.doc.checkpoint();
     let st = kxewf::session::default_line_style();
-    let s = w.session.as_mut().expect("schema open: exec_arg checks is_open before every command");
+    let s = w.doc.session.as_mut().expect("schema open: exec_arg checks is_open before every command");
     let mut new = Vec::new();
     for seg in path.windows(2) {
         if seg[0] != seg[1] {
@@ -199,13 +199,13 @@ pub fn io_assign(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         }
     }
     if new.is_empty() {
-        w.drop_checkpoint();
+        w.doc.drop_checkpoint();
         return out(w, false, "Es konnte keine Leitung gezogen werden.", vec![]);
     }
     let dots = s.auto_junctions(cpage, &new);
-    w.touch(cpage);
-    w.lists.io = None;
-    w.lists.problems = None;
+    w.doc.touch(cpage);
+    w.doc.lists.io = None;
+    w.doc.lists.problems = None;
     out(w, true, format!("Kanal {chan} von {ctrl} mit {dev} (Anschluss {df}) verbunden{}.", if dots > 0 { format!(", {dots} Verbindungspunkt(e)") } else { String::new() }), vec![cpage])
 }
 
@@ -221,7 +221,7 @@ fn list_form(w: &Workspace, wanted: Option<&str>) -> Result<PathBuf, String> {
     if let Some(f) = w.forms().first() {
         return Ok(PathBuf::from(&f.path));
     }
-    let s = w.session.as_ref().ok_or("Kein Schema geöffnet.")?;
+    let s = w.doc.session.as_ref().ok_or("Kein Schema geöffnet.")?;
     let p = s.project().ok_or("Kein Projekt geöffnet.")?;
     let num = w.info().pages.iter().find(|x| x.kind == "elektro").map(|x| x.num).ok_or("Kein Formular gefunden (Ordner „Formulare“) und kein Elektro-Blatt als Vorlage.")?;
     let f = p.page_path(num);
@@ -238,15 +238,15 @@ fn list_form(w: &Workspace, wanted: Option<&str>) -> Result<PathBuf, String> {
 ///
 /// `arg`: optional `form=<path>` (form `.ewp`/`.ewd`), `erstes=<no>` (first new sheet number, otherwise highest + 1).
 pub fn io_sheets(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
-    if !w.is_open() {
+    if !w.doc.is_open() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
-    if w.session.as_ref().map(|s| s.project().is_none()).unwrap_or(true) {
+    if w.doc.session.as_ref().map(|s| s.project().is_none()).unwrap_or(true) {
         return out(w, false, "Das braucht ein Projekt mit Blättern (Projektschema).", vec![]);
     }
     let args = parse_args(arg);
     let first = match get(&args, &["erstes", "first", "blatt"]).map(str::trim).filter(|s| !s.is_empty()) {
-        None => w.next_page_num(),
+        None => w.doc.next_page_num(),
         Some(s) => match s.parse::<i64>() {
             Ok(n) => n,
             Err(_) => return out(w, false, format!("Blattnummer „{s}“ ist keine Zahl."), vec![]),
@@ -258,7 +258,7 @@ pub fn io_sheets(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         }
     }
     let pats = patterns(w);
-    let pts = match pio::data_points(w.session.as_mut().expect("schema open: checked above"), &pats) {
+    let pts = match pio::data_points(w.doc.session.as_mut().expect("schema open: checked above"), &pats) {
         Ok(p) => p,
         Err(e) => return out(w, false, e, vec![]),
     };
@@ -272,24 +272,24 @@ pub fn io_sheets(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     if !ensure_kp(w) {
         return out(w, false, "Das braucht ein geöffnetes Schema.", vec![]);
     }
-    let kp = w.kp.as_ref().expect("plant model there: ensure_kp above");
+    let kp = w.doc.kp.as_ref().expect("plant model there: ensure_kp above");
     let spec = pio::io_table(&pts, kp);
     let existing = kp.table_pages.get("io").cloned().unwrap_or_default();
-    w.checkpoint();
-    w.mark_side();
-    let r = w.session.as_mut().expect("schema open: exec_arg checks is_open before every command").write_table_pages(first, &existing, &spec, &form);
+    w.doc.checkpoint();
+    w.doc.mark_side();
+    let r = w.doc.session.as_mut().expect("schema open: exec_arg checks is_open before every command").write_table_pages(first, &existing, &spec, &form);
     match r {
         Ok(list) => {
-            w.touch_all();
-            w.kp.as_mut().expect("plant model there: ensure_kp above").table_pages.insert("io".into(), list.clone());
+            w.doc.touch_all();
+            w.doc.kp.as_mut().expect("plant model there: ensure_kp above").table_pages.insert("io".into(), list.clone());
             if let Err(e) = save_kp(w) {
                 // the whole step back: sheets AND sheet numbers. Were the new sheets to stay in the schema without their
                 // numbers in the project file, the next run would add duplicate sheets.
                 w.rollback();
-                w.lists.io = None;
+                w.doc.lists.io = None;
                 return out(w, false, format!("E/A-Blätter nicht geschrieben, nichts geändert: {e}"), all_pages(w));
             }
-            w.lists.io = None;
+            w.doc.lists.io = None;
             let nums = list.iter().map(|p| p.to_string()).collect::<Vec<_>>().join(", ");
             out(w, true, format!("E/A-Liste auf Blatt {nums} geschrieben ({} Zeilen). Erneut ausführen ersetzt das Blatt.", spec.rows.len()), all_pages(w))
         }
@@ -305,7 +305,7 @@ pub fn io_sheets(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
 /// the schema. `arg`: target path (`pfad=…` or without a key; a folder takes `<project>_E-A-Liste.csv`); without it the
 /// file is beside the schema.
 pub fn io_excel(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
-    if !w.is_open() {
+    if !w.doc.is_open() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
     let args = parse_args(arg);
@@ -316,8 +316,8 @@ pub fn io_excel(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
             return out(w, false, e, vec![]);
         }
     }
-    let stem = w.path.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().trim_end_matches(".ewf").to_string()).unwrap_or_else(|| "Projekt".into());
-    let dir = w.path.as_ref().and_then(|p| p.parent()).map(Path::to_path_buf).unwrap_or_else(|| PathBuf::from("."));
+    let stem = w.doc.path.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().trim_end_matches(".ewf").to_string()).unwrap_or_else(|| "Projekt".into());
+    let dir = w.doc.path.as_ref().and_then(|p| p.parent()).map(Path::to_path_buf).unwrap_or_else(|| PathBuf::from("."));
     let file_name = format!("{stem}_E-A-Liste.csv");
     let mut target = if given.is_empty() { dir.join(&file_name) } else { PathBuf::from(&given) };
     if target.is_dir() {
@@ -328,10 +328,10 @@ pub fn io_excel(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     if ext != "csv" {
         target.set_extension("csv");
     }
-    if w.io_rows().is_empty() {
+    if w.doc.io_rows().is_empty() {
         return out(w, false, "Keine Datenpunkte gefunden: nichts zu exportieren. Steuergeräte festlegen (E/A-Modul).", vec![]);
     }
-    match w.io_export(&target) {
+    match w.doc.io_export(&target) {
         Ok(n) => out(w, true, format!("E/A-Liste exportiert: {n} Zeilen → {}{}", target.display(), if converted { " (Excel-CSV statt .xlsx)" } else { "" }), vec![]),
         Err(e) => out(w, false, format!("Export fehlgeschlagen: {e}"), vec![]),
     }

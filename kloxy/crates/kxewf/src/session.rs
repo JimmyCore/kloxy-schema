@@ -98,10 +98,9 @@ pub struct Session {
     /// "Unterbrechen/Schliessen": wires are split under new devices and
     /// joined again when devices are deleted.
     pub auto_break: bool,
-    /// The person's choice of the sheet kind by page number: `true` principle diagram, `false`
-    /// electrical schematic. A page that is not listed is guessed (`is_principle_sheet`). The
-    /// application fills it from the project's sidecar file; it is not part of the .ewf.
-    pub sheet_kind_override: BTreeMap<i64, bool>,
+    /// The person's choice of the sheet kind by page number. A page that is not listed is estimated
+    /// (`sheet_kind`). The application fills it from the project's sidecar file; it is not part of the .ewf.
+    pub sheet_kind_override: BTreeMap<i64, kxmodel::SheetKind>,
     /// letters new device tags start with (DIN 40719 like EWF, IEC 81346-2)
     pub tag_profile: designation::Profile,
     /// Renumbering of Sym records by the last save (old → new); the application takes it to follow its own

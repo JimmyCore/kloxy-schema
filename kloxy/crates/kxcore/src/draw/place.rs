@@ -217,8 +217,8 @@ impl Workspace {
                 return Some(g.clone());
             }
         }
-        let info = self.book.find(&id)?;
-        let sym = self.book.symbol(&info.path)?;
+        let info = self.doc.book.find(&id)?;
+        let sym = self.doc.book.symbol(&info.path)?;
         let ops = ops_of(rot, mirror);
         let turned = |extra: Option<Transform>| -> Vec<P> {
             sym.pins()
@@ -251,13 +251,13 @@ impl Workspace {
 
     /// Das Kennzeichen, das das Gerät bekäme (einmal je Blattstand und Symbol).
     fn place_tag_preview(&mut self, page: i64, g: &PlaceGeom) -> String {
-        let gen = self.page_gen.get(&page).copied().unwrap_or(0);
+        let gen = self.doc.page_gen.get(&page).copied().unwrap_or(0);
         if let Some((p, n, id, t)) = &self.tool.place_tag {
             if *p == page && *n == gen && *id == g.id {
                 return t.clone();
             }
         }
-        let tag = self.session.as_ref().and_then(|s| s.default_tag(page, &g.sym)).unwrap_or_default();
+        let tag = self.doc.session.as_ref().and_then(|s| s.default_tag(page, &g.sym)).unwrap_or_default();
         self.tool.place_tag = Some((page, gen, g.id.clone(), tag.clone()));
         // das Blatt hat sich geändert (Setzen, Rückgängig, Löschen): Verbindungsvorschläge von vorher gelten nicht mehr
         self.tool.place_auto = None;
@@ -269,12 +269,12 @@ impl Workspace {
     pub(crate) fn plan_place(&mut self, page: i64, raw: P, tol: f64, alt: bool) -> Option<(PlacePlan, Rc<PlaceGeom>)> {
         let g = self.ensure_place_geom()?;
         let ix = self.snap_index(page)?;
-        let binds = self.session.as_ref()?.place_binds(page, &g.sym);
+        let binds = self.doc.session.as_ref()?.place_binds(page, &g.sym);
         let (grid, zero) = self.grid_of(page);
         let c = if alt || !self.tool.grid_snap { raw } else { snap_grid(raw, zero, grid) };
         let bind = binds && !alt;
         let reach = self.snap_reach(tol);
-        let locked = self.locked_set(page);
+        let locked = self.doc.locked_set(page);
         let (mut shift, mut ev) = if alt { ([0.0, 0.0], eval(&ix, &g.pins.iter().map(|r| add(c, *r)).collect::<Vec<_>>(), false, &locked)) } else { best_shift(&ix, c, &g.pins, reach, bind, &locked) };
         // Hilfslinien: gleiche Höhe wie andere Geräte, Pfadmitte. Ziehen dürfen sie nur, wenn kein Magnet auf eine Leitung oder einen
         // Anschluss gezogen hat (Einbinden geht vor)
@@ -384,7 +384,7 @@ impl Workspace {
                 self.tool.snap_kind.set(SnapKind::Insert);
                 // derselbe Ort wie das eben gesetzte Gerät, und seither nichts geändert (zweiter Klick eines Doppelklicks):
                 // kein zweites Gerät deckungsgleich darauf
-                if self.tool.place_last.as_ref().is_some_and(|(pg, at, gen, key)| *pg == ev.page && *gen == self.gen && same(*at, plan.at) && *key == (g.id.clone(), g.rot, g.mirror)) {
+                if self.tool.place_last.as_ref().is_some_and(|(pg, at, gen, key)| *pg == ev.page && *gen == self.doc.gen && same(*at, plan.at) && *key == (g.id.clone(), g.rot, g.mirror)) {
                     self.set_message("Hier steht schon dasselbe Gerät (Doppelklick?): nichts gesetzt.");
                     out.guides = plan.guides.clone();
                     out.place_plan = Some(plan);
@@ -399,7 +399,7 @@ impl Workspace {
                     return;
                 }
                 // SPS-Symbole sind Geräte: auf einem Prinzipblatt wären sie nur Bild (kein Kennzeichen, kein Verweis, keine Karte)
-                if kxsdk::library::plc::is_plc_symbol(&id) && self.session.as_ref().is_some_and(|s| s.is_principle_sheet(ev.page)) {
+                if kxsdk::library::plc::is_plc_symbol(&id) && self.doc.session.as_ref().is_some_and(|s| s.is_principle_sheet(ev.page)) {
                     self.set_message(format!(
                         "Nicht gesetzt: Blatt {} ist ein Prinzipschema. SPS-Karten und Kanal-Boxen gehören auf ein Elektroblatt (dort werden sie Geräte mit Kennzeichen und Verweis).",
                         ev.page
@@ -410,9 +410,9 @@ impl Workspace {
                 }
                 self.tool.place_auto = None;
                 let bind = !ev.alt;
-                let locked = self.locked_set(ev.page);
-                self.checkpoint();
-                let s = self.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug");
+                let locked = self.doc.locked_set(ev.page);
+                self.doc.checkpoint();
+                let s = self.doc.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug");
                 match s.place_symbol_ops(ev.page, &g.sym, plan.at, None, &g.ops, bind, &locked) {
                     Some(range) => {
                         // neues Gerät bekommt das nächste freie Kennzeichen, neue Klemmen die nächste Nummer
@@ -426,13 +426,13 @@ impl Workspace {
                             None => None,
                         };
                         // «Gerät setzen aus Artikel»: Typ und Anschlussnamen des Artikels, im selben Schritt
-                        let typ_note = self.tool.place_typ.clone().and_then(|(t, src)| self.type_placed(ev.page, &range, &t, &src));
+                        let typ_note = self.tool.place_typ.clone().and_then(|(t, src)| self.doc.type_placed(ev.page, &range, &t, &src));
                         self.select_ids(ev.page, range);
-                        self.touch(ev.page);
-                        self.book.remember(&id);
-                        out.committed = Some(self.gen);
+                        self.doc.touch(ev.page);
+                        self.doc.book.remember(&id);
+                        out.committed = Some(self.doc.gen);
                         self.propose_autoconnect(ev.page);
-                        self.tool.place_last = Some((ev.page, plan.at, self.gen, (g.id.clone(), g.rot, g.mirror)));
+                        self.tool.place_last = Some((ev.page, plan.at, self.doc.gen, (g.id.clone(), g.rot, g.mirror)));
                         let bound = if plan.bind && bind { ", in die Leitung eingebunden" } else { "" };
                         match plc_note {
                             Some(note) => {
@@ -462,7 +462,7 @@ impl Workspace {
                         }
                     }
                     None => {
-                        self.drop_checkpoint();
+                        self.doc.drop_checkpoint();
                         self.set_message("Symbol konnte nicht gesetzt werden.");
                     }
                 }
@@ -486,13 +486,13 @@ pub fn variant(w: &mut Workspace, back: bool) -> CommandOut {
     let Some(id) = w.tool.place.clone().filter(|_| w.tool.tool == Tool::Place) else {
         return no(w, "Erst ein Symbol wählen (Symbol, dann Tab wechselt die Variante).");
     };
-    let vs = w.book.variants(&id);
+    let vs = w.doc.book.variants(&id);
     let Some(at) = vs.iter().position(|v| v.id.eq_ignore_ascii_case(&id)).filter(|_| vs.len() > 1) else {
         return no(w, "Das Symbol hat keine Varianten.");
     };
     let n = vs.len();
     let k = if back { (at + n - 1) % n } else { (at + 1) % n };
-    let title = w.book.family(&vs[k].id).map(|m| m.title).unwrap_or_default();
+    let title = w.doc.book.family(&vs[k].id).map(|m| m.title).unwrap_or_default();
     w.tool.place = Some(vs[k].id.clone());
     w.tool.place_geom = None;
     w.tool.place_auto = None;

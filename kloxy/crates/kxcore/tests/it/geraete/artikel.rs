@@ -24,7 +24,7 @@ fn temp(tag: &str) -> PathBuf {
 fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = work_copy(tag);
     let w = Workspace::open(proj.path());
-    assert!(w.is_open(), "{:?}", w.error);
+    assert!(w.doc.is_open(), "{:?}", w.doc.error);
     (w, proj)
 }
 
@@ -34,13 +34,14 @@ const DEV: &str = "102Q4";
 
 /// Wählt das Symbol des Geräts mit Kennzeichen `tag` auf dem Blatt.
 fn select(w: &mut Workspace, page: i64, tag: &str) {
-    let id = w.session.as_ref().unwrap().model(page).unwrap().devices.iter().find(|d| d.tag().trim_start_matches('-') == tag).unwrap_or_else(|| panic!("{tag} auf Blatt {page}")).symbol;
+    let id = w.doc.session.as_ref().unwrap().model(page).unwrap().devices.iter().find(|d| d.tag().trim_start_matches('-') == tag).unwrap_or_else(|| panic!("{tag} auf Blatt {page}")).symbol;
     w.select_ids(page, [id]);
 }
 
 /// Gerätenummer (Sym) des Geräts mit Kennzeichen `tag` auf dem Blatt.
 fn sym_of(w: &Workspace, page: i64, tag: &str) -> i64 {
-    w.session
+    w.doc
+        .session
         .as_ref()
         .unwrap()
         .model(page)
@@ -60,11 +61,11 @@ fn select_slot(w: &mut Workspace, page: i64, obj: usize) {
 }
 
 fn sym_typ(w: &Workspace, sym: i64) -> String {
-    w.session.as_ref().unwrap().project().and_then(|p| p.sym(sym)).and_then(|r| r.get_str("typ")).unwrap_or_default().trim().to_string()
+    w.doc.session.as_ref().unwrap().project().and_then(|p| p.sym(sym)).and_then(|r| r.get_str("typ")).unwrap_or_default().trim().to_string()
 }
 
 fn sym_master(w: &Workspace, sym: i64) -> Option<kxmodel::PlacementId> {
-    w.session.as_ref().unwrap().project().and_then(|p| p.sym(sym)).and_then(kxewf::session::xref::master_of).map(kxewf::devices::placement_id)
+    w.doc.session.as_ref().unwrap().project().and_then(|p| p.sym(sym)).and_then(kxewf::session::xref::master_of).map(kxewf::devices::placement_id)
 }
 
 // ================================================================== Gerät
@@ -234,10 +235,10 @@ fn macros_are_saved_listed_and_deleted_without_touching_the_schema() {
     assert!(macros::macro_list(Some(&macros_dir), Some(&nets_dir)).is_empty());
     // mit Auswahl: gespeichert, das Schema bleibt unverändert
     select(&mut w, PAGE, DEV);
-    let dirty = w.session.as_ref().unwrap().is_dirty();
+    let dirty = w.doc.session.as_ref().unwrap().is_dirty();
     let r = macros::macro_save(&mut w, "makro", "Mein Makro", Some(&macros_dir), None);
     assert!(r.ok, "{}", r.message);
-    assert_eq!(w.session.as_ref().unwrap().is_dirty(), dirty);
+    assert_eq!(w.doc.session.as_ref().unwrap().is_dirty(), dirty);
     assert!(!w.flags().can_undo);
     // ein Netz ohne Auswahl nimmt das ganze Blatt
     w.view.clear_selection();

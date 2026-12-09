@@ -18,7 +18,7 @@ fn ev(kind: &str, page: i64, x: f64, y: f64) -> InputEv {
 fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = work_copy(tag);
     let w = Workspace::open(proj.path());
-    assert!(w.is_open(), "{:?}", w.error);
+    assert!(w.doc.is_open(), "{:?}", w.doc.error);
     (w, proj)
 }
 
@@ -31,31 +31,31 @@ fn work_copy_a3(tag: &str) -> kxtest::Projekt {
 fn open_a3(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = work_copy_a3(tag);
     let w = Workspace::open(proj.path());
-    assert!(w.is_open(), "{:?}", w.error);
+    assert!(w.doc.is_open(), "{:?}", w.doc.error);
     (w, proj)
 }
 
 fn pages(w: &Workspace) -> Vec<i64> {
-    w.session.as_ref().unwrap().page_list().iter().map(|p| p.0).collect()
+    w.doc.session.as_ref().unwrap().page_list().iter().map(|p| p.0).collect()
 }
 
 fn all_bytes(w: &mut Workspace) -> Vec<Vec<u8>> {
     let nums = pages(w);
-    nums.into_iter().map(|n| w.page_bytes(n).0).collect()
+    nums.into_iter().map(|n| w.doc.page_bytes(n).0).collect()
 }
 
 fn rev_dir(w: &Workspace) -> PathBuf {
-    kxsdk::editing::locks::locks_path(w.path.as_ref().unwrap()).parent().unwrap().to_path_buf()
+    kxsdk::editing::locks::locks_path(w.doc.path.as_ref().unwrap()).parent().unwrap().to_path_buf()
 }
 
 /// Fügt dem Blatt einen Text hinzu (eine echte Änderung gegenüber dem gesicherten Stand).
 fn edit_page(w: &mut Workspace, page: i64, text: &str) {
-    w.session.as_mut().unwrap().add_text(page, [120.0, 60.0], text, 9.0).expect("Text eingefügt");
-    w.touch(page);
+    w.doc.session.as_mut().unwrap().add_text(page, [120.0, 60.0], text, 9.0).expect("Text eingefügt");
+    w.doc.touch(page);
 }
 
 fn field_texts(w: &Workspace, page: i64) -> Vec<String> {
-    w.session.as_ref().unwrap().free_fields(page).into_iter().map(|f| f.text).collect()
+    w.doc.session.as_ref().unwrap().free_fields(page).into_iter().map(|f| f.text).collect()
 }
 
 // ------------------------------------------------------------------ Revisionen
@@ -63,7 +63,7 @@ fn field_texts(w: &Workspace, page: i64) -> Vec<String> {
 #[test]
 fn revisions_start_new_refresh_release() {
     let (mut w, _p) = open_a3("rev");
-    let info = w.revisions();
+    let info = w.doc.revisions();
     assert!(info.available && !info.tracking && info.revisions.is_empty());
     // Neue Revision ohne laufende Verwaltung: Fehler
     assert!(w.rev_new("x", None, None).is_err());
@@ -93,13 +93,13 @@ fn revisions_start_new_refresh_release() {
     // eine Änderung auf Blatt 12 und ein Handeintrag
     edit_page(&mut w, 12, "Neu eingebaut");
     let o = w.rev_refresh().unwrap();
-    let entries = w.rev_entries("r002");
+    let entries = w.doc.rev_entries("r002");
     assert!(!entries.is_empty() && entries.iter().all(|c| c.page == 12), "{entries:?} / {}", o.message);
     w.rev_add_manual(0, "Dokumentation ergänzt", None).unwrap();
     assert!(w.rev_add_manual(999, "x", None).is_err() && w.rev_add_manual(12, " ", None).is_err());
     // Aktualisieren behält den Handeintrag
     w.rev_refresh().unwrap();
-    assert!(w.rev_entries("r002").iter().any(|c| c.manual && c.what == "Dokumentation ergänzt"));
+    assert!(w.doc.rev_entries("r002").iter().any(|c| c.manual && c.what == "Dokumentation ergänzt"));
 
     // Stufen
     assert_eq!(w.rev_advance().unwrap().info.revisions.last().unwrap().status, "Zur Prüfung");
@@ -113,22 +113,22 @@ fn revisions_start_new_refresh_release() {
     assert!(o.message.contains("Revision A freigegeben"), "{}", o.message);
     assert!(o.info.open.is_none() && o.info.current_index == "A");
     assert!(rev_dir(&w).join("snapshots").join("r002").is_dir());
-    assert_eq!(w.session.as_ref().unwrap().page_settings(12).unwrap().idx.trim(), "A");
-    assert_eq!(w.session.as_ref().unwrap().page_settings(11).unwrap().idx.trim(), "-", "nur geänderte Blätter bekommen den Index");
+    assert_eq!(w.doc.session.as_ref().unwrap().page_settings(12).unwrap().idx.trim(), "A");
+    assert_eq!(w.doc.session.as_ref().unwrap().page_settings(11).unwrap().idx.trim(), "-", "nur geänderte Blätter bekommen den Index");
     let sheet = o.info.sheet_page.expect("Änderungsblatt");
     assert_eq!(pages(&w).len(), page_count + 1);
     assert!(pages(&w).contains(&sheet));
-    let sheet_texts: Vec<String> = w.session.as_ref().unwrap().doc(sheet).unwrap().objects.iter().filter_map(|o| o.text()).collect();
+    let sheet_texts: Vec<String> = w.doc.session.as_ref().unwrap().doc(sheet).unwrap().objects.iter().filter_map(|o| o.text()).collect();
     assert!(sheet_texts.iter().any(|t| t == "Lampen ergänzt") && sheet_texts.iter().any(|t| t == "A"), "{sheet_texts:?}");
     let fields = field_texts(&w, 12);
     assert!(fields.iter().any(|t| t == "A – Lampen ergänzt") && fields.iter().any(|t| t == "25.11.26") || fields.iter().any(|t| t.starts_with("A – Lampen")), "{fields:?}");
-    assert!(!w.session.as_ref().unwrap().is_dirty(), "Release hat gespeichert");
+    assert!(!w.doc.session.as_ref().unwrap().is_dirty(), "Release hat gespeichert");
     assert!(w.flags().can_undo);
     // ein Schritt macht das Schema vor der Freigabe wieder her
     assert!(w.undo());
-    assert_eq!(w.session.as_ref().unwrap().page_settings(12).unwrap().idx.trim(), "-");
+    assert_eq!(w.doc.session.as_ref().unwrap().page_settings(12).unwrap().idx.trim(), "-");
     assert_eq!(pages(&w).len(), page_count);
-    assert!(w.session.as_ref().unwrap().project().unwrap().page_by_num(sheet).is_none());
+    assert!(w.doc.session.as_ref().unwrap().project().unwrap().page_by_num(sheet).is_none());
     assert!(!w.flags().can_undo, "nur ein Schritt");
     let _ = before_bytes;
 }
@@ -146,7 +146,7 @@ fn revisions_second_revision_edit_and_reopen() {
     edit_page(&mut w, 11, "Zweite Änderung");
     let o = w.rev_release().unwrap();
     assert_eq!(o.info.current_index, "B");
-    let s = w.session.as_ref().unwrap();
+    let s = w.doc.session.as_ref().unwrap();
     assert_eq!(s.page_settings(11).unwrap().idx.trim(), "B");
     assert_eq!(s.page_settings(12).unwrap().idx.trim(), "A");
     let f12 = field_texts(&w, 12);
@@ -155,7 +155,7 @@ fn revisions_second_revision_edit_and_reopen() {
     assert!(f11.iter().any(|t| t.starts_with("B – Zweite")), "{f11:?}");
     // das Änderungsblatt zeigt beide, die neueste zuerst
     let sheet = o.info.sheet_page.unwrap();
-    let texts: Vec<String> = w.session.as_ref().unwrap().doc(sheet).unwrap().objects.iter().filter_map(|o| o.text()).collect();
+    let texts: Vec<String> = w.doc.session.as_ref().unwrap().doc(sheet).unwrap().objects.iter().filter_map(|o| o.text()).collect();
     let (pb, pa) = (texts.iter().position(|t| t == "Zweite"), texts.iter().position(|t| t == "Erste"));
     assert!(pb.is_some() && pa.is_some() && pb < pa, "{texts:?}");
 
@@ -182,7 +182,7 @@ fn revisions_second_revision_edit_and_reopen() {
 fn revisions_number_scheme_and_settings() {
     let (mut w, _p) = open("rev-set");
     w.rev_start().unwrap();
-    let mut st = w.revisions().settings;
+    let mut st = w.doc.revisions().settings;
     st.scheme = "numbers".into();
     st.width = 2;
     st.statuses = vec!["offen".into(), "frei".into()];
@@ -251,7 +251,7 @@ fn list_kinds_and_overview() {
         assert!(kinds.iter().any(|k| k.id == id), "{id}");
     }
     let (w, _p) = open_a3("lists");
-    let ov = w.list_overview();
+    let ov = w.doc.list_overview();
     let kind_of = |p: i64| ov.sheets.iter().find(|s| s.page == p).map(|s| s.kind.clone());
     assert_eq!(kind_of(2).as_deref(), Some("inhalt"));
     assert_eq!(kind_of(18).as_deref(), Some("schrank"));
@@ -276,27 +276,27 @@ fn list_kinds_and_overview() {
 #[test]
 fn list_data_and_csv() {
     let (mut w, _p) = open_a3("list-data");
-    let dev = w.list_data("geraete").unwrap();
+    let dev = w.doc.list_data("geraete").unwrap();
     assert_eq!(dev.headers[0], "Kennzeichen");
     assert!(dev.rows.len() > 10 && dev.rows.iter().all(|r| r.len() == dev.headers.len()));
     assert!(dev.rows.iter().any(|r| r[0].starts_with("-K")), "{:?}", &dev.rows[..3]);
-    let bom = w.list_data("Stückliste").unwrap();
+    let bom = w.doc.list_data("Stückliste").unwrap();
     assert_eq!(bom.headers, ["Artikel", "Anzahl", "Benennung", "Kennzeichen"]);
     assert!(!bom.rows.is_empty());
-    assert!(!w.list_data("klemmen").unwrap().rows.is_empty());
-    assert!(!w.list_data("kabel").unwrap().rows.is_empty());
-    let an = w.list_data("anlagen").unwrap();
+    assert!(!w.doc.list_data("klemmen").unwrap().rows.is_empty());
+    assert!(!w.doc.list_data("kabel").unwrap().rows.is_empty());
+    let an = w.doc.list_data("anlagen").unwrap();
     assert_eq!(an.headers[0], "Anlage");
     assert!(an.rows.len() >= 13);
-    let io = w.list_data("eingabe").unwrap();
+    let io = w.doc.list_data("eingabe").unwrap();
     assert_eq!(io.headers[0], "Anlage");
-    assert!(w.list_data("inhalt").is_err(), "Listenobjekte haben keine eigenen Daten");
-    assert!(w.list_data("gibtesnicht").is_err());
+    assert!(w.doc.list_data("inhalt").is_err(), "Listenobjekte haben keine eigenen Daten");
+    assert!(w.doc.list_data("gibtesnicht").is_err());
 
     let dir = std::env::temp_dir().join(format!("kxcore-lists-csv-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let f = dir.join("geraete.csv");
-    let n = w.list_export_csv("geraete", &f).unwrap();
+    let n = w.doc.list_export_csv("geraete", &f).unwrap();
     assert_eq!(n, dev.rows.len());
     let text = std::fs::read_to_string(&f).unwrap();
     assert!(text.starts_with("\u{feff}Kennzeichen;Anlage;Ort;Bezeichnung;Artikel;Lage;Symbol;Teile\r\n"), "{}", &text[..80]);
@@ -318,12 +318,12 @@ fn table_sheet_is_written_replaced_and_undone() {
     assert!(!o.pages.is_empty() && o.pages[0] > *before_pages.last().unwrap(), "hinter dem letzten Blatt: {:?}", o.pages);
     assert!(w.flags().can_undo);
     // Sidecar merkt die Blätter, die Übersicht nennt sie als Tabellenblätter
-    let kp: kxsdk::project::sidecar::KProject = serde_json::from_str(&std::fs::read_to_string(kxsdk::project::sidecar::sidecar_path(w.path.as_ref().unwrap())).unwrap()).unwrap();
+    let kp: kxsdk::project::sidecar::KProject = serde_json::from_str(&std::fs::read_to_string(kxsdk::project::sidecar::sidecar_path(w.doc.path.as_ref().unwrap())).unwrap()).unwrap();
     assert_eq!(kp.table_pages.get("devices"), Some(&o.pages));
-    let ov = w.list_overview();
+    let ov = w.doc.list_overview();
     assert!(ov.sheets.iter().any(|s| s.how == "tabelle" && s.kind == "geraete" && s.page == o.pages[0]));
     // der Inhalt: erste Zeile ist der Kopf, ein Gerät kommt vor
-    let texts: Vec<String> = w.session.as_ref().unwrap().doc(o.pages[0]).unwrap().objects.iter().filter(|x| x.raw_kind() == "Text").filter_map(|x| x.text()).collect();
+    let texts: Vec<String> = w.doc.session.as_ref().unwrap().doc(o.pages[0]).unwrap().objects.iter().filter(|x| x.raw_kind() == "Text").filter_map(|x| x.text()).collect();
     assert!(texts.iter().any(|t| t == "Kennzeichen") && texts.iter().any(|t| t.starts_with("=LC31.D2+3E2-")), "{:?}", &texts[..10.min(texts.len())]);
     // erneut: dieselben Blätter werden ersetzt, nichts verdoppelt
     let o2 = w.list_write("Geräteliste").unwrap();
@@ -354,13 +354,13 @@ fn list_sheet_is_added_continues_and_undone() {
     let o = w.list_add_sheet("stueck", None, None, None).unwrap();
     assert_eq!(o.page, 25);
     assert!(o.message.contains("beginnt bei Eintrag 41"), "{}", o.message);
-    let ov = w.list_overview();
+    let ov = w.doc.list_overview();
     let sheet = ov.sheets.iter().find(|s| s.page == 25).unwrap();
     assert_eq!((sheet.kind.as_str(), sheet.lists.len(), sheet.lists[0].first, sheet.lists[0].rows), ("stueck", 1, 41, 40));
     assert_eq!(ov.stats.iter().find(|s| s.kind == "stueck").unwrap().capacity, 80);
-    assert_eq!(w.session.as_ref().unwrap().page_list().iter().find(|p| p.0 == 25).unwrap().1, "Stückliste");
+    assert_eq!(w.doc.session.as_ref().unwrap().page_list().iter().find(|p| p.0 == 25).unwrap().1, "Stückliste");
     // das Blatt lässt sich zeichnen
-    assert!(!w.page_items(25).is_empty());
+    assert!(!w.doc.page_items(25).is_empty());
     assert!(w.flags().can_undo);
     assert!(w.undo());
     assert_eq!(pages(&w), before_pages);
@@ -371,7 +371,7 @@ fn list_sheet_is_added_continues_and_undone() {
     let tpl = proj.path().to_path_buf();
     let o = w.list_add_sheet("kabel", Some(30), Some("Kabel Teil 2"), Some(&tpl)).unwrap();
     assert_eq!(o.page, 30);
-    assert_eq!(w.session.as_ref().unwrap().page_list().iter().find(|p| p.0 == 30).unwrap().1, "Kabel Teil 2");
+    assert_eq!(w.doc.session.as_ref().unwrap().page_list().iter().find(|p| p.0 == 30).unwrap().1, "Kabel Teil 2");
     assert!(w.undo());
     // Fehler: unbekannte Art, Tabelle, Schaltschrank, Nummer belegt, Vorlage ohne Liste
     assert!(w.list_add_sheet("gibtesnicht", None, None, None).is_err());
@@ -391,7 +391,7 @@ fn list_sheet_is_added_continues_and_undone() {
 fn list_templates_found_for_every_family() {
     let (w, _p) = open_a3("list-tpl2");
     for fam in ["Pge", "Stk", "Kle", "Kab"] {
-        assert!(!w.list_templates(fam).is_empty(), "{fam}");
+        assert!(!w.doc.list_templates(fam).is_empty(), "{fam}");
     }
 }
 
@@ -415,7 +415,7 @@ fn list_rebuild_follows_the_project_and_is_quiet_when_current() {
     assert!(r.ok && r.message.contains("schon aktuell"), "{}", r.message);
     // eine Klemme weniger im Modell: die Zeilen werden neu verteilt
     {
-        let p = w.session.as_mut().unwrap().project_mut().unwrap();
+        let p = w.doc.session.as_mut().unwrap().project_mut().unwrap();
         let sec = p.main_mut().section_mut("KLEMMEN").unwrap();
         let n = sec.records().count();
         assert!(n > 2);

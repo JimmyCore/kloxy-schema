@@ -80,7 +80,7 @@ fn lower_parts(p: &Path) -> Vec<String> {
 /// Katalogordner. Ein Laufwerkswurzel-Ordner zählt nicht (sonst wäre alles erlaubt).
 pub fn allowed_roots(w: &Workspace) -> Vec<PathBuf> {
     let mut roots: Vec<PathBuf> = Vec::new();
-    if let Some(dir) = w.path.as_ref().and_then(|f| f.parent()) {
+    if let Some(dir) = w.doc.path.as_ref().and_then(|f| f.parent()) {
         roots.push(dir.to_path_buf());
     }
     if let Some(a) = std::env::var_os("APPDATA") {

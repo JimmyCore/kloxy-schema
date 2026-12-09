@@ -24,7 +24,7 @@ use std::collections::BTreeMap;
 
 /// PLC data derived from the drawing of the open project.
 pub(crate) fn derived(w: &Workspace, cat: &Catalog) -> Option<Derived> {
-    derive(w.session.as_ref()?, cat)
+    derive(w.doc.session.as_ref()?, cat)
 }
 
 // ------------------------------------------------------------------ Catalog
@@ -51,7 +51,7 @@ pub fn module_detail(typ: &str) -> Option<ModuleType> {
 
 /// Data points of the plant model that need a channel, with the signal from the product catalog.
 pub fn demands(w: &Workspace) -> Vec<Demand> {
-    let Some(kp) = w.kp.as_ref() else { return Vec::new() };
+    let Some(kp) = w.doc.kp.as_ref() else { return Vec::new() };
     if kp.plant.aggregates.is_empty() {
         return Vec::new();
     }
@@ -61,9 +61,9 @@ pub fn demands(w: &Workspace) -> Vec<Demand> {
 
 /// Everything for the "Steuerung" tab of the open project.
 pub fn overview(w: &Workspace) -> PlcOverview {
-    let plc = w.kp.as_ref().map(|k| k.plc.clone()).unwrap_or_default();
+    let plc = w.doc.kp.as_ref().map(|k| k.plc.clone()).unwrap_or_default();
     let types = kxsdk::library::plc::symbol_types(&crate::base::settings::company_dir());
-    pv::overview(w.session.as_ref(), &plc, &demands(w), &plc_catalog(), &types, selection(w))
+    pv::overview(w.doc.session.as_ref(), &plc, &demands(w), &plc_catalog(), &types, selection(w))
 }
 
 // ------------------------------------------------------------------ Changes
@@ -90,7 +90,7 @@ fn assign_native(w: &mut Workspace, d: &Derived, args: &[(String, String)]) -> C
         Ok(p) => p,
         Err(e) => return out(w, false, e, vec![]),
     };
-    let found = w.session.as_mut().and_then(|s| {
+    let found = w.doc.session.as_mut().and_then(|s| {
         let (pg, _) = s.locate(row)?;
         let m = s.model(pg)?;
         // the channel row is usually in a locked group
@@ -98,18 +98,18 @@ fn assign_native(w: &mut Workspace, d: &Derived, args: &[(String, String)]) -> C
         Some((pg, t.id))
     });
     let Some((pg, i)) = found else { return out(w, false, "Die Kanalzeile hat dieses Feld nicht.", vec![]) };
-    w.checkpoint();
-    if let Some(s) = w.session.as_mut() {
+    w.doc.checkpoint();
+    if let Some(s) = w.doc.session.as_mut() {
         s.set_object_text(pg, i, &wert);
     }
-    w.touch_all();
+    w.doc.touch_all();
     out(w, true, format!("{what}: {}", if wert.is_empty() { "geleert".to_string() } else { wert }), vec![])
 }
 
 /// A step on the PLC hardware: undo point with sidecar, `f` on a copy, on success take it over and
 /// save. Errors leave everything as it was.
 fn edit(w: &mut Workspace, f: impl FnOnce(&Catalog, &mut PlcProject) -> Result<String, String>) -> CommandOut {
-    if !w.is_open() || !ensure_kp(w) {
+    if !w.doc.is_open() || !ensure_kp(w) {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
     let cat = plc_catalog();
@@ -120,11 +120,11 @@ fn edit(w: &mut Workspace, f: impl FnOnce(&Catalog, &mut PlcProject) -> Result<S
             Err(e) => out(w, false, e, vec![]),
             Ok(msg) if proj == d.proj => out(w, true, msg, vec![]),
             Ok(msg) => {
-                w.checkpoint();
-                w.mark_side();
+                w.doc.checkpoint();
+                w.doc.mark_side();
                 match super::plcnatdraw::apply(w, &cat, &d, &proj) {
                     Ok(_) => {
-                        w.touch_all();
+                        w.doc.touch_all();
                         w.follow_reset();
                         invalidate(w);
                         out(w, true, msg, vec![])
@@ -137,7 +137,7 @@ fn edit(w: &mut Workspace, f: impl FnOnce(&Catalog, &mut PlcProject) -> Result<S
             }
         };
     }
-    let before = w.kp.as_ref().expect("ensure_kp: Projektdatei vorhanden").plc.clone();
+    let before = w.doc.kp.as_ref().expect("ensure_kp: Projektdatei vorhanden").plc.clone();
     let mut proj = before.clone();
     match f(&cat, &mut proj) {
         Err(e) => out(w, false, e, vec![]),
@@ -145,9 +145,9 @@ fn edit(w: &mut Workspace, f: impl FnOnce(&Catalog, &mut PlcProject) -> Result<S
             if proj == before {
                 return out(w, true, msg, vec![]);
             }
-            w.checkpoint();
-            w.mark_side();
-            w.kp.as_mut().expect("ensure_kp: Projektdatei vorhanden").plc = proj;
+            w.doc.checkpoint();
+            w.doc.mark_side();
+            w.doc.kp.as_mut().expect("ensure_kp: Projektdatei vorhanden").plc = proj;
             let mut msg = msg;
             if let Err(e) = save_kp(w) {
                 msg = format!("{msg} {e}");

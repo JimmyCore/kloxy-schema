@@ -43,7 +43,7 @@ fn ev(kind: &str, x: f64, y: f64) -> InputEv {
 }
 
 fn tag(w: &Workspace) -> String {
-    w.session.as_ref().unwrap().index().text(kxmodel::PlacementId::from_i64(SYM), &Field::Tag).unwrap_or_default().to_string()
+    w.doc.session.as_ref().unwrap().index().text(kxmodel::PlacementId::from_i64(SYM), &Field::Tag).unwrap_or_default().to_string()
 }
 
 /// Gerät um `dx` ziehen, wie die Oberfläche: Antworten ohne Nachlauf.
@@ -55,7 +55,7 @@ fn drag(w: &mut Workspace, from: f64, dx: f64) {
 
 /// Alle Texte aller Blätter: so sieht man, ob zwei Nachläufe dasselbe geschrieben haben.
 fn texts(w: &Workspace) -> Vec<(i64, usize, String)> {
-    let s = w.session.as_ref().unwrap();
+    let s = w.doc.session.as_ref().unwrap();
     s.pages.iter().flat_map(|(n, p)| p.doc.objects.iter().enumerate().filter_map(move |(i, o)| o.text().map(|t| (*n, i, t)))).collect()
 }
 
@@ -67,18 +67,18 @@ fn the_follow_takes_the_reports_from_the_worker_and_writes_the_same() {
 
     let job = w.follow_ahead_job().expect("ein Auftrag an den Arbeiter");
     assert!(w.follow_ahead_job().is_none(), "für denselben Stand nur einmal");
-    assert!(w.ahead_pending());
+    assert!(w.doc.ahead_pending());
     let ahead = std::thread::spawn(move || job.run()).join().unwrap().expect("Berichte");
-    w.take_ahead(ahead);
-    assert!(w.ahead_ready() && !w.ahead_pending());
+    w.doc.take_ahead(ahead);
+    assert!(w.doc.ahead_ready() && !w.doc.ahead_pending());
 
     assert!(w.follow_pending());
     assert!(plain.follow_pending());
-    assert_eq!(w.follow_ahead_hits(), 1, "der Nachlauf hat die Berichte des Arbeiters genommen");
-    assert_eq!(plain.follow_ahead_hits(), 0);
+    assert_eq!(w.doc.follow_ahead_hits(), 1, "der Nachlauf hat die Berichte des Arbeiters genommen");
+    assert_eq!(plain.doc.follow_ahead_hits(), 0);
     assert_eq!(tag(&w), "-101Q2");
     assert_eq!(texts(&w), texts(&plain), "dasselbe Ergebnis wie ohne Arbeiter");
-    assert_eq!(w.take_followed().map(|f| f.message), plain.take_followed().map(|f| f.message));
+    assert_eq!(w.doc.take_followed().map(|f| f.message), plain.doc.take_followed().map(|f| f.message));
 }
 
 #[test]
@@ -89,16 +89,16 @@ fn reports_of_an_old_state_are_not_taken() {
     // noch eine Änderung, bevor der Arbeiter fertig ist
     drag(&mut w, AT[0] + 200.0, 200.0);
     let ahead = std::thread::spawn(move || job.run()).join().unwrap().expect("Berichte");
-    w.take_ahead(ahead);
-    assert!(!w.ahead_ready(), "der Stand hat sich geändert");
+    w.doc.take_ahead(ahead);
+    assert!(!w.doc.ahead_ready(), "der Stand hat sich geändert");
     assert!(w.follow_pending());
-    assert_eq!(w.follow_ahead_hits(), 0);
+    assert_eq!(w.doc.follow_ahead_hits(), 0);
     assert_eq!(tag(&w), "-101Q3", "der Nachlauf rechnet selbst");
 }
 
 /// Die drei Listen als Text (zum Vergleichen).
 fn lists(w: &mut Workspace) -> String {
-    serde_json::to_string(&(w.nav_rows(), w.problems(), w.io_rows())).unwrap()
+    serde_json::to_string(&(w.doc.nav_rows(), w.doc.problems(), w.doc.io_rows())).unwrap()
 }
 
 #[test]
@@ -115,9 +115,9 @@ fn the_lists_come_from_the_worker_after_the_follow() {
     let job = w.lists_job().expect("ein Auftrag für die Listen");
     assert!(w.lists_job().is_none(), "für denselben Stand nur einmal");
     let l = std::thread::spawn(move || job.run()).join().unwrap();
-    assert!(!w.lists_ready());
-    w.take_lists(l);
-    assert!(w.lists_ready(), "die Listen dieses Stands sind da");
+    assert!(!w.doc.lists_ready());
+    w.doc.take_lists(l);
+    assert!(w.doc.lists_ready(), "die Listen dieses Stands sind da");
     assert_eq!(lists(&mut w), lists(&mut plain), "dieselben Listen wie im Kern-Thread gerechnet");
 }
 
@@ -130,7 +130,7 @@ fn lists_of_an_old_state_are_not_taken() {
     drag(&mut w, AT[0] + 200.0, 200.0);
     w.follow_pending();
     let l = std::thread::spawn(move || job.run()).join().unwrap();
-    w.take_lists(l);
-    assert!(!w.lists_ready(), "die alten Listen gelten nicht");
+    w.doc.take_lists(l);
+    assert!(!w.doc.lists_ready(), "die alten Listen gelten nicht");
     assert!(w.lists_job().is_some(), "die neuen fehlen noch");
 }

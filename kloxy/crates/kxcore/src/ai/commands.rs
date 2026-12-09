@@ -187,7 +187,7 @@ impl Workspace {
             return Err(format!("Dieser Agent darf nur Nummern ändern: {}.", ids.join(", ")));
         }
         let page = self.ai.sessions[si].ctx_page;
-        let Some(s) = self.session.as_mut() else { return Err("Kein Schema geöffnet.".into()) };
+        let Some(s) = self.doc.session.as_mut() else { return Err("Kein Schema geöffnet.".into()) };
         // Handles sind feste Kennungen (get_page), wie die Auswahl
         let handles: Vec<kxmodel::ElementId> = if a.handles.is_empty() {
             Vec::new()
@@ -233,7 +233,7 @@ impl Workspace {
     /// sperrt. `what` nennt den Schritt in der Meldung. Alle Blätter gelten danach als geändert.
     pub(crate) fn ai_in_proposal<T>(&mut self, si: usize, what: &str, f: impl FnOnce(&mut Workspace) -> Result<T, String>) -> Result<T, String> {
         let (session_id, page) = (self.owner_of(si), self.ai.sessions[si].ctx_page);
-        if self.session.is_none() {
+        if self.doc.session.is_none() {
             return Err("Kein Schema geöffnet.".into());
         }
         self.ai_foreign_proposal(si)?;
@@ -243,10 +243,10 @@ impl Workspace {
                 let agent = self.ai.agents.get(self.ai.sessions[si].agent).map(|a| a.name.clone()).unwrap_or_default();
                 let standard = self.std_load();
                 let mut ctx = ToolCtx {
-                    session: &mut self.session,
-                    libs: &self.book.libs,
-                    symbols: &mut self.book.cache,
-                    index: &mut self.book.index,
+                    session: &mut self.doc.session,
+                    libs: &self.doc.book.libs,
+                    symbols: &mut self.doc.book.cache,
+                    index: &mut self.doc.book.index,
                     proposal: &mut self.ai.proposal,
                     session_id,
                     agent,
@@ -262,7 +262,7 @@ impl Workspace {
                 true
             }
         };
-        let mark = self.step_mark();
+        let mark = self.doc.step_mark();
         self.ai_command = true;
         let r = {
             let _ki = crate::docs::projdata::AiOrigin::enter();
@@ -271,7 +271,7 @@ impl Workspace {
         self.ai_command = false;
         let folded = self.fold_steps_since(mark);
         // alle Blätter neu holen: Nummerieren, Aktualisieren und Listen wirken projektweit
-        let pages: Vec<i64> = self.session.as_ref().map(|s| s.pages.keys().copied().collect()).unwrap_or_default();
+        let pages: Vec<i64> = self.doc.session.as_ref().map(|s| s.pages.keys().copied().collect()).unwrap_or_default();
         self.ai.changed_pages.extend(pages);
         if !folded {
             return Err(format!("„{what}“ ändert Projektdaten neben dem Schema und wurde deshalb zurückgenommen. Bitte den Nutzer, ihn selbst aufzurufen."));
@@ -280,10 +280,10 @@ impl Workspace {
             // ein eben für diesen Schritt angelegter Vorschlag enthält nur ihn: still auf den Ausgangsstand zurück, damit
             // er den Nutzer nicht sperrt (ohne Meldung ins Gespräch, die Runde läuft noch)
             if let Some(p) = self.ai.proposal.take() {
-                if let Some(s) = self.session.as_mut() {
+                if let Some(s) = self.doc.session.as_mut() {
                     p.rollback_fresh(s);
                 }
-                self.touch_all();
+                self.doc.touch_all();
             }
         }
         r
@@ -317,21 +317,21 @@ mod tests {
         copy_dir(&src, &dst);
         let mut w = Workspace::open(&dst);
         // ohne Sidecar neben der Kopie: leere Projektdaten
-        if w.kp.is_none() {
-            w.kp = Some(Default::default());
+        if w.doc.kp.is_none() {
+            w.doc.kp = Some(Default::default());
         }
-        let kinds = w.kp.as_ref().unwrap().sheet_kinds.clone();
-        let mark = w.step_mark();
+        let kinds = w.doc.kp.as_ref().unwrap().sheet_kinds.clone();
+        let mark = w.doc.step_mark();
         // nur das Schema: geht auf, kein Rückgängig-Schritt bleibt
-        w.checkpoint();
+        w.doc.checkpoint();
         assert!(w.fold_steps_since(mark));
-        assert_eq!(w.step_mark(), mark);
+        assert_eq!(w.doc.step_mark(), mark);
         // mit Projektdaten (Blattart): zurückgenommen
-        w.checkpoint();
-        w.mark_side();
-        w.kp.as_mut().unwrap().sheet_kinds.insert(12, kxsdk::project::sheetkind::SheetKind::Principle);
+        w.doc.checkpoint();
+        w.doc.mark_side();
+        w.doc.kp.as_mut().unwrap().sheet_kinds.insert(12, kxsdk::project::sheetkind::SheetKind::Principle);
         assert!(!w.fold_steps_since(mark));
-        assert_eq!(w.kp.as_ref().unwrap().sheet_kinds, kinds);
-        assert_eq!(w.step_mark(), mark);
+        assert_eq!(w.doc.kp.as_ref().unwrap().sheet_kinds, kinds);
+        assert_eq!(w.doc.step_mark(), mark);
     }
 }

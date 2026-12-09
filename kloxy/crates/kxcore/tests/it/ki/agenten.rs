@@ -187,7 +187,7 @@ fn delete_keeps_the_last_agent_and_running_ones() {
     let last = w.ai.agents.agents[0].id;
     assert!(w.agent_delete(last).unwrap_err().contains("letzte"));
     // und auch der einzige globale bleibt, wenn es Projekt-Agenten gibt
-    w.path = Some(PathBuf::from("C:/proj/A.ewf"));
+    w.doc.path = Some(PathBuf::from("C:/proj/A.ewf"));
     w.agent_create(Agent { scope: Scope::Project("C:/proj/A.ewf".into()), ..draft("Nur hier") }).unwrap();
     assert!(w.agent_delete(last).unwrap_err().contains("alle Schemas"));
     let mut a = w.ai.agents.get(last).unwrap().clone();
@@ -224,11 +224,11 @@ fn provider_and_model_per_agent() {
 #[test]
 fn project_agents_are_visible_only_in_their_project() {
     let (mut w, _) = fresh("project");
-    w.path = Some(PathBuf::from("C:/proj/A.ewf"));
+    w.doc.path = Some(PathBuf::from("C:/proj/A.ewf"));
     let id = w.agent_create(Agent { scope: Scope::Project("C:/proj/A.ewf".into()), ..draft("Nur A") }).unwrap();
     assert!(w.ai_snapshot().agents.iter().any(|a| a.id == id));
     assert!(w.agents_overview().agents.iter().find(|r| r.agent.id == id).unwrap().usable);
-    w.path = Some(PathBuf::from("C:/proj/B.ewf"));
+    w.doc.path = Some(PathBuf::from("C:/proj/B.ewf"));
     assert!(!w.ai_snapshot().agents.iter().any(|a| a.id == id), "im anderen Projekt nicht wählbar");
     assert!(!w.agents_overview().agents.iter().find(|r| r.agent.id == id).unwrap().usable, "aber in der Verwaltung sichtbar");
     assert_eq!(w.ai_snapshot().agents.len(), 8);
@@ -339,7 +339,7 @@ fn the_pointer_follows_the_tool_calls_of_a_working_agent() {
     w.ai_tool(sid, "get_page", &json!({"page": 102})).unwrap();
     assert!(w.ai.sessions[0].pointer.steps.is_empty());
     // setzen: Blatt, Rahmen um das Symbol, Punkt der Einfügestelle
-    let sym = w.book.search("schütz -11", false, 3).first().unwrap().id.clone();
+    let sym = w.doc.book.search("schütz -11", false, 3).first().unwrap().id.clone();
     w.ai_tool(sid, "place_symbol", &json!({"symbol_id": sym, "x": 300, "y": 400})).unwrap();
     w.ai_tool(sid, "draw_wire", &json!({"points": [[300, 400], [300, 500], [340, 500]]})).unwrap();
     w.ai_tool(sid, "add_text", &json!({"x": 350, "y": 520, "text": "Pumpe"})).unwrap();
@@ -377,7 +377,7 @@ fn the_pointer_marks_deleted_and_moved_objects() {
     let (mut w, _p) = open_copy("pointer-del");
     let sid = w.ai_session_for(1).unwrap();
     w.ai.sessions[0].ctx_page = 102;
-    let sym = w.book.search("schütz -11", false, 3).first().unwrap().id.clone();
+    let sym = w.doc.book.search("schütz -11", false, 3).first().unwrap().id.clone();
     let (v, _) = w.ai_tool(sid, "place_symbol", &json!({"symbol_id": sym, "x": 300, "y": 400})).unwrap();
     let h = v["handle"].as_u64().unwrap();
     let (_, _) = w.ai_tool(sid, "move_objects", &json!({"handles": [h], "dx": 50, "dy": 0})).unwrap();

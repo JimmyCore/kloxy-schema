@@ -1,21 +1,21 @@
-//! Ein Blatt als Modell: Geräte, Leitungen, Verbindungspunkte, freie Texte, Grafik, Formular.
+//! A sheet as a model: devices, wires, junctions, free texts, graphics, form, and the attributes of the sheet.
 //!
-//! Jedes Element trägt seine feste Kennung (`ElementId`); die Darstellung eines Geräts (`Placement`) dazu die Kennungen
-//! ihrer Teile (`members`) und ihre Kennung im Projekt (`PlacementId`), die auch ihre Texte tragen. Welches Gerät sie
-//! zeigt, sagt das Geräteverzeichnis des Projekts (`crate::Devices`).
+//! Every element carries its fixed id (`ElementId`); a device's placement (`Placement`) also the ids of its parts
+//! (`members`) and its id in the project (`PlacementId`), which its texts carry too. Which device it shows is told
+//! by the project's device register (`crate::Devices`).
 
-use crate::{Align, Class, ElementId, Field, PageHeader, PlacementId, Rect, Role, P};
+use crate::{Align, Class, ElementId, Field, Known, Origin, PageHeader, PlacementId, Rect, Role, SheetBands, SheetKind, P};
 
-/// Anschluss eines Geräts.
+/// Pin of a device.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Pin {
     pub id: ElementId,
-    /// Anschlussbezeichnung (`13`, `L1`, `PE`; bei Klemmen die Klemmennummer)
+    /// pin name (`13`, `L1`, `PE`; for terminals the terminal number)
     pub name: String,
     pub at: P,
 }
 
-/// Text eines Geräts (Kennzeichen, Typ, Anschluss …) mit seiner Schrift.
+/// Text of a device (tag, type, pin …) with its font.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DevText {
     pub id: ElementId,
@@ -24,79 +24,79 @@ pub struct DevText {
     pub size: f64,
     pub bold: bool,
     pub font: String,
-    /// Darstellung, zu der der Text gehört (dieselbe wie beim Symbol)
+    /// placement the text belongs to (the same as the symbol's)
     pub placement: Option<PlacementId>,
-    /// Ausrichtung, wenn angegeben
+    /// alignment, if given
     pub align: Option<Align>,
-    /// Punkt des Texts: bei Anschluss und Anschlusspunkt der Punkt selbst, sonst die Ecke des Textrahmens
+    /// point of the text: for a pin and a connection point the point itself, else the corner of the text frame
     pub at: Option<P>,
 }
 
-/// Darstellung eines Geräts auf dem Blatt (eine Symbolgruppe): Spule, Kontakt, Klemme, Prinzipsymbol. Das Gerät selbst
-/// (Kennzeichen, Ort, alle seine Darstellungen) steht im Geräteverzeichnis des Projekts (`crate::Devices`).
+/// Placement of a device on the sheet (one symbol group): coil, contact, terminal, principle symbol. The device itself
+/// (tag, place, all its placements) is in the project's device register (`crate::Devices`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Placement {
-    /// Kennung des Geräts auf dem Blatt (das erste seiner Teile)
+    /// id of the device on the sheet (the first of its parts)
     pub id: ElementId,
-    /// alle Teile, in Zeichenreihenfolge: Symbol, Texte, Anschlüsse, Rahmen
+    /// all parts, in drawing order: symbol, texts, pins, frame
     pub members: Vec<ElementId>,
-    /// das Symbol selbst
+    /// the symbol itself
     pub symbol: ElementId,
-    /// Name des Symbols in der Bibliothek, leer wenn keiner steht
+    /// name of the symbol in the library, empty when there is none
     pub symbol_name: String,
-    /// Artikel (Typ) am Symbol, leer wenn keiner steht
+    /// article (type) at the symbol, empty when there is none
     pub article: String,
     pub class: Class,
-    /// Rolle dieser Darstellung im Gerät (Haupt-, Teilsymbol, Darstellung anderswo)
+    /// role of this placement in the device (main, part, placement elsewhere)
     pub role: Role,
-    /// Einfügepunkt
+    /// insertion point
     pub at: P,
-    /// Umriss aus allen Teilen des Geräts (Symbol, Texte, Anschlüsse), x0, y0, x1, y1
+    /// outline of all parts of the device (symbol, texts, pins), x0, y0, x1, y1
     pub bbox: Option<Rect>,
-    /// Rahmen der Zeichnung des Symbols (ohne Texte), x0, y0, x1, y1
+    /// frame of the symbol drawing (without texts), x0, y0, x1, y1
     pub frame: Option<Rect>,
-    /// Kennung dieser Darstellung im Projekt
+    /// id of this placement in the project
     pub placement: Option<PlacementId>,
-    /// Teilsymbol: die Darstellung des Hauptsymbols, z. B. ein Kontakt auf seine Spule
+    /// part symbol: the placement of the main symbol, e.g. a contact on its coil
     pub master: Option<PlacementId>,
     pub pins: Vec<Pin>,
     pub texts: Vec<DevText>,
 }
 
 impl Placement {
-    /// Text einer Art (der erste, wenn es mehrere gibt).
+    /// Text of a field (the first if there are several).
     pub fn text(&self, field: &Field) -> Option<&DevText> {
         self.texts.iter().find(|t| &t.field == field)
     }
 
-    /// Kennzeichen, eine Zeile, ohne Rand; leer, wenn das Gerät keines zeigt (Teilsymbole).
+    /// Tag, one line, trimmed; empty when the device shows none (part symbols).
     pub fn tag(&self) -> String {
         self.text(&Field::Tag).map(|t| t.text.trim().replace('\n', " ")).unwrap_or_default()
     }
 
-    /// Gehört das Element zu diesem Gerät?
+    /// Does the element belong to this device?
     pub fn contains(&self, id: ElementId) -> bool {
         self.members.contains(&id)
     }
 
-    /// Das letzte Teil (Ende der Gruppe).
+    /// The last part (end of the group).
     pub fn last(&self) -> ElementId {
         self.members.last().copied().unwrap_or(self.id)
     }
 
-    /// Anschluss nach Namen.
+    /// Pin by name.
     pub fn pin(&self, name: &str) -> Option<&Pin> {
         self.pins.iter().find(|p| p.name.trim() == name)
     }
 }
 
-/// Elektrische Leitung (ein gerades Stück).
+/// Electrical wire (one straight piece).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Wire {
     pub id: ElementId,
     pub a: P,
     pub b: P,
-    /// Strichstärke in pt
+    /// line width in pt
     pub width: f64,
 }
 
@@ -107,11 +107,11 @@ impl Wire {
     pub fn vertical(&self) -> bool {
         (self.a[0] - self.b[0]).abs() < 0.01
     }
-    /// Endet die Leitung in `p`?
+    /// Does the wire end in `p`?
     pub fn ends_at(&self, p: P) -> bool {
         crate::same(self.a, p) || crate::same(self.b, p)
     }
-    /// Kleinstes und grösstes x.
+    /// Smallest and largest x.
     pub fn x_span(&self) -> (f64, f64) {
         (self.a[0].min(self.b[0]), self.a[0].max(self.b[0]))
     }
@@ -133,66 +133,66 @@ impl Wire {
     }
 }
 
-/// Verbindungspunkt (Abzweig).
+/// Junction (branch).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Junction {
     pub id: ElementId,
     pub at: P,
 }
 
-/// Freier Text (nicht Teil eines Geräts, nicht Formular).
+/// Free text (not part of a device, not form).
 #[derive(Clone, Debug, PartialEq)]
 pub struct FreeText {
     pub id: ElementId,
     pub text: String,
-    /// Ecke des Textrahmens
+    /// corner of the text frame
     pub at: P,
     pub size: f64,
     pub bold: bool,
     pub font: String,
-    /// Darstellung, zu der der Text gehört (Beschriftung im Prinzipschema)
+    /// placement the text belongs to (label in the principle diagram)
     pub placement: Option<PlacementId>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum ShapeKind {
-    /// Linie, die keine Leitung ist (dünn oder gestrichelt)
+    /// line that is no wire (thin or dashed)
     Line,
-    /// Pfeil: Grafik, keine Leitung, nicht zum Anschliessen
+    /// arrow: graphics, no wire, not for connecting
     Arrow,
     Rect,
-    /// Rechteck mit runden Ecken
+    /// rectangle with round corners
     RoundRect,
     Oval,
     Poly,
     Arc,
 }
 
-/// Grafik ohne elektrische Bedeutung.
+/// Graphics without electrical meaning.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Shape {
     pub id: ElementId,
     pub kind: ShapeKind,
     pub bbox: Option<Rect>,
-    /// Anfang und Ende, bei einer Linie
+    /// start and end, for a line
     pub ends: Option<(P, P)>,
-    /// Ecken eines Vielecks, in Reihenfolge (geschlossen: der letzte gleich dem ersten)
+    /// corners of a polygon, in order (closed: the last equals the first)
     pub points: Vec<P>,
-    /// mit gefüllter Fläche
+    /// with a filled area
     pub filled: bool,
 }
 
-/// Art eines Formularteils.
+/// Kind of a form part.
 #[derive(Clone, Debug, PartialEq)]
 pub enum FormKind {
-    /// Datenfeld mit seiner Kennung (Projektname, Blattnummer …); leer bei freien Feldern
+    /// data field with its key (project name, sheet number …); empty for free fields
     Field(String),
-    /// Firmenlogo
+    /// company logo
     Logo,
     Other,
 }
 
-/// Ein Teil des Formulars (Rahmen, Schriftfeld), gesperrt.
+/// A part of the form (frame, title block), locked.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FormItem {
     pub id: ElementId,
@@ -200,156 +200,164 @@ pub struct FormItem {
     pub text: Option<String>,
 }
 
-/// Was eine Liste aufzählt.
+/// What a list enumerates.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ListOf {
-    /// Inhaltsverzeichnis: die Blätter
+    /// table of contents: the sheets
     Pages,
-    /// Stückliste: die Artikel
+    /// parts list: the articles
     Parts,
-    /// Klemmenplan
+    /// terminal plan
     Terminals,
-    /// Kabelliste
+    /// cable list
     Cables,
-    /// Geräteliste der Schaltschrank-Ansicht
+    /// device list of the cabinet view
     Cabinet,
     Other,
 }
 
-/// Art eines Listen- oder Arbeitsfelds.
+/// Kind of a list or work field.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum TableKind {
-    /// Liste mit festen Zeilen (Klemmenplan, Stückliste …)
+    /// list with fixed rows (terminal plan, parts list …)
     List(ListOf),
-    /// Arbeitsfeld: Schaltschrank-Ansicht eines Orts
+    /// work field: cabinet view of a place
     Work,
 }
 
-/// Ein Listen- oder Arbeitsfeld: das Blatt ist ein Listenblatt.
+/// A list or work field: the sheet is a list sheet.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Table {
     pub id: ElementId,
     pub kind: TableKind,
-    /// erster Eintrag, den die Liste zeigt (ab 1)
+    /// first entry the list shows (from 1)
     pub first: usize,
-    /// Zahl der Zeilen, wie gedruckt
+    /// number of rows, as printed
     pub rows: usize,
-    /// davon mit Inhalt
+    /// of which with content
     pub filled: usize,
-    /// Ort der Schaltschrank-Ansicht (nur Arbeitsfeld), sonst leer
+    /// place of the cabinet view (work field only), else empty
     pub place: String,
 }
 
-/// Welcher Teil eines Geräts ein Objekt ist.
+/// Which part of a device an object is.
 #[derive(Clone, Debug, PartialEq)]
 pub enum DevPart {
-    /// Anfang oder Ende der Gruppe
+    /// start or end of the group
     Frame,
-    /// das Symbol selbst
+    /// the symbol itself
     Symbol,
-    /// ein Text des Geräts (auch ein Anschluss: `Field::Pin`)
+    /// a text of the device (also a pin: `Field::Pin`)
     Text(Field),
     Other,
 }
 
-/// Was ein Element im Modell ist (`Sheet::what`).
+/// What an element is in the model (`Sheet::what`).
 #[derive(Clone, Debug, PartialEq)]
 pub enum What {
-    /// Teil des Formulars (gesperrt)
+    /// part of the form (locked)
     Form,
-    /// Teil eines Geräts: Platz in `devices` und welcher Teil
+    /// part of a device: place in `devices` and which part
     Device {
         dev: usize,
         part: DevPart,
     },
-    /// Leitung: Platz in `wires`
+    /// wire: place in `wires`
     Wire(usize),
-    /// dünne Linie: Platz in `shapes`
+    /// thin line: place in `shapes`
     Line(usize),
-    /// Verbindungspunkt: Platz in `junctions`
+    /// junction: place in `junctions`
     Junction(usize),
-    /// freier Text: Platz in `texts`
+    /// free text: place in `texts`
     Text(usize),
-    /// Gerätetext ausserhalb einer Gruppe: Platz in `loose_texts`
+    /// device text outside a group: place in `loose_texts`
     Loose(usize),
-    /// andere Grafik: Platz in `shapes`
+    /// other graphics: place in `shapes`
     Shape(usize),
-    /// Listen- oder Arbeitsfeld
+    /// list or work field
     Table,
     Other,
 }
 
-/// Ein Blatt.
+/// A sheet.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Sheet {
     pub header: PageHeader,
+    /// what the sheet is
+    pub kind: Known<SheetKind>,
+    /// height of the terminal line: the row of terminals the field devices hang below
+    pub terminal_line: Option<Known<f64>>,
+    /// distances of cables and field devices below the terminal line
+    pub bands: Option<Known<SheetBands>>,
+    /// how wires were told apart from graphic lines (in EWF by line width and dash)
+    pub wire_origin: Origin,
     pub devices: Vec<Placement>,
-    /// gesperrte Symbolgruppen: gehören zum Formular (`form`), lassen sich aber wie Geräte lesen, z. B. die Kanalzeilen
-    /// einer SPS-Karte, die mit der Karte gesperrt sind
+    /// locked symbol groups: belong to the form (`form`) but read like devices, e.g. the channel rows of a PLC card
+    /// locked together with the card
     pub locked_devices: Vec<Placement>,
     pub wires: Vec<Wire>,
     pub junctions: Vec<Junction>,
-    /// Leiter: Züge von Leitungsstücken mit ihren Enden
+    /// conductors: runs of wire pieces with their ends
     pub conductors: Vec<crate::Conductor>,
-    /// Netze: was auf dem Blatt leitend zusammenhängt
+    /// nets: what is conductively connected on the sheet
     pub nets: Vec<crate::Net>,
-    /// Netz je Leitungsstück, Verbindungspunkt und Anschluss (Platz in `nets`)
+    /// net per wire piece, junction and pin (place in `nets`)
     pub net_index: std::collections::HashMap<ElementId, usize>,
     pub texts: Vec<FreeText>,
     pub shapes: Vec<Shape>,
-    /// Teile des Formulars (Rahmen, Schriftfeld): gesperrt, nie Teil eines Vorschlags; aufsteigend
+    /// parts of the form (frame, title block): locked, never part of a proposal; ascending
     pub form: Vec<ElementId>,
-    /// Listen- und Arbeitsfelder (Klemmenplan, Stückliste, Schaltschrank-Ansicht): das Blatt ist ein Listenblatt
+    /// list and work fields (terminal plan, parts list, cabinet view): the sheet is a list sheet
     pub tables: Vec<Table>,
-    /// Formularteile mit ihrer Art (alle gesperrten Objekte, wie `form`)
+    /// form parts with their kind (all locked objects, like `form`)
     pub form_items: Vec<FormItem>,
-    /// Gerätetexte ausserhalb einer Gruppe (selten, z. B. ein Kennzeichen, das allein steht)
+    /// device texts outside a group (rare, e.g. a tag standing alone)
     pub loose_texts: Vec<DevText>,
-    /// Umrisse der Formularteile (je Objekt mit Umriss, in derselben Reihenfolge wie die Objekte)
+    /// outlines of the form parts (per object with an outline, in the same order as the objects)
     pub form_boxes: Vec<Rect>,
-    /// alle Elemente in Zeichenreihenfolge (das erste liegt zuunterst)
+    /// all elements in drawing order (the first lies at the bottom)
     pub order: Vec<ElementId>,
-    /// je Element, was es im Modell ist, in derselben Reihenfolge wie `order`
+    /// per element what it is in the model, in the same order as `order`
     pub what: Vec<What>,
-    /// Platz jeder Kennung in `order` (`set_order` baut es)
+    /// place of every id in `order` (`set_order` builds it)
     pub index: std::collections::HashMap<ElementId, usize>,
 }
 
 impl Sheet {
-    /// Zeichenreihenfolge setzen und den Platz je Kennung merken.
+    /// Sets the drawing order and remembers the place of every id.
     pub fn set_order(&mut self, order: Vec<ElementId>) {
         self.index = order.iter().enumerate().map(|(i, id)| (*id, i)).collect();
         self.order = order;
     }
 
-    /// Gibt es das Element auf dem Blatt?
+    /// Is the element on the sheet?
     pub fn has(&self, id: ElementId) -> bool {
         self.index.contains_key(&id)
     }
 
-    /// Platz des Elements in der Zeichenreihenfolge.
+    /// Place of the element in the drawing order.
     pub fn pos_of(&self, id: ElementId) -> Option<usize> {
         self.index.get(&id).copied()
     }
 
-    /// Das Element an Platz `pos` der Zeichenreihenfolge.
+    /// The element at place `pos` of the drawing order.
     pub fn at_pos(&self, pos: usize) -> Option<ElementId> {
         self.order.get(pos).copied()
     }
 
-    /// Was Element `id` ist; `What::Other` für eine Kennung, die es nicht gibt.
+    /// What element `id` is; `What::Other` for an id that does not exist.
     pub fn what(&self, id: ElementId) -> &What {
         self.pos_of(id).and_then(|p| self.what.get(p)).unwrap_or(&What::Other)
     }
 
-    /// Kennungen in Zeichenreihenfolge sortieren (unbekannte zuerst, nach Kennung).
+    /// Sorts ids by drawing order (unknown first, by id).
     pub fn sort_by_order(&self, ids: &mut [ElementId]) {
         ids.sort_by_key(|i| (self.pos_of(*i), *i));
     }
 
-    /// Das Gerät, zu dem ein Element gehört.
+    /// The device an element belongs to.
     pub fn device_of(&self, id: ElementId) -> Option<&Placement> {
-        // ein von Hand gebautes Blatt (Tests) hat keine Zuordnung je Element: dann über die Teile der Geräte
+        // a sheet built by hand (tests) has no per-element map: then through the parts of the devices
         if self.what.is_empty() {
             return self.devices.iter().find(|d| d.contains(id));
         }
@@ -359,43 +367,43 @@ impl Sheet {
         }
     }
 
-    /// Ist das Element eine Leitung oder eine dünne Linie (nicht Formular, nicht in einem Gerät)?
+    /// Is the element a wire or a thin line (not form, not in a device)?
     pub fn is_line(&self, id: ElementId) -> bool {
         matches!(self.what(id), What::Wire(_) | What::Line(_))
     }
 
-    /// Netz (Platz in `nets`) einer Leitung, eines Verbindungspunkts oder eines Anschlusses.
+    /// Net (place in `nets`) of a wire, a junction or a pin.
     pub fn net_of(&self, id: ElementId) -> Option<usize> {
         self.net_index.get(&id).copied()
     }
 
-    /// Der Leiter, zu dem ein Leitungsstück gehört.
+    /// The conductor a wire piece belongs to.
     pub fn conductor_of(&self, wire: ElementId) -> Option<&crate::Conductor> {
         let net = self.nets.get(self.net_of(wire)?)?;
         net.conductors.iter().filter_map(|c| self.conductors.get(*c)).find(|c| c.wires.contains(&wire))
     }
 
-    /// Die Leiter, die (an einem Ende oder mitten drauf) an `x` hängen.
+    /// The conductors that hang on `x` (at an end or in the middle).
     pub fn conductors_at(&self, x: crate::End) -> impl Iterator<Item = &crate::Conductor> {
         self.conductors.iter().filter(move |c| c.touches(x))
     }
 
-    /// Das Gerät auf diesem Blatt.
+    /// The device on this sheet.
     pub fn placement(&self, placement: PlacementId) -> Option<&Placement> {
         self.devices.iter().find(|d| d.placement == Some(placement))
     }
 
-    /// Alle Gerätetexte eines Geräts: die in seiner Gruppe und lose, die zu ihm gehören.
+    /// All device texts of a device: those in its group and loose ones belonging to it.
     pub fn texts_of(&self, placement: PlacementId) -> impl Iterator<Item = &DevText> {
         self.dev_texts().filter(move |t| t.placement == Some(placement))
     }
 
-    /// Alle Gerätetexte des Blatts: die der Geräte, dann die losen.
+    /// All device texts of the sheet: those of the devices, then the loose ones.
     pub fn dev_texts(&self) -> impl Iterator<Item = &DevText> {
         self.devices.iter().flat_map(|d| d.texts.iter()).chain(self.loose_texts.iter())
     }
 
-    /// Textart eines Gerätetexts (im Gerät oder lose); `None` für alles andere.
+    /// Field of a device text (in the device or loose); `None` for everything else.
     pub fn field_of(&self, id: ElementId) -> Option<&Field> {
         match self.what(id) {
             What::Device { part: DevPart::Text(f), .. } => Some(f),
@@ -404,22 +412,22 @@ impl Sheet {
         }
     }
 
-    /// Gerät oder gesperrte Symbolgruppe, zu der ein Element gehört.
+    /// Device or locked symbol group an element belongs to.
     pub fn group_of(&self, id: ElementId) -> Option<&Placement> {
         self.device_of(id).or_else(|| self.locked_devices.iter().find(|d| d.contains(id)))
     }
 
-    /// Gerät oder gesperrte Symbolgruppe eines Geräts.
+    /// Device or locked symbol group of a placement.
     pub fn group_by_placement(&self, placement: PlacementId) -> Option<&Placement> {
         self.placement(placement).or_else(|| self.locked_devices.iter().find(|d| d.placement == Some(placement)))
     }
 
-    /// Gerät (im Projekt) des ersten Geräts, zu dem eines der Elemente gehört.
+    /// Placement (in the project) of the first device one of the elements belongs to.
     pub fn placement_of(&self, ids: impl IntoIterator<Item = ElementId>) -> Option<PlacementId> {
         ids.into_iter().find_map(|i| self.device_of(i)).and_then(|d| d.placement)
     }
 
-    /// Teile eines Geräts auf dem Blatt: das erste Element je Textart und die Anschlüsse in Reihenfolge.
+    /// Parts of a device on the sheet: the first element per field and the pins in order.
     pub fn parts_of(&self, placement: PlacementId) -> (std::collections::HashMap<Field, ElementId>, Vec<ElementId>) {
         let mut f = std::collections::HashMap::new();
         let mut pins = Vec::new();
@@ -435,19 +443,18 @@ impl Sheet {
         (f, pins)
     }
 
-    /// Ein Anschluss: der Pin selbst.
+    /// A pin: the pin itself.
     pub fn pin_at(&self, id: ElementId) -> Option<&Pin> {
         self.device_of(id).and_then(|d| d.pins.iter().find(|p| p.id == id))
     }
 
-    /// Ist das Element ein freier Text (nicht Formular, nicht in einem Gerät)?
+    /// Is the element a free text (not form, not in a device)?
     pub fn is_free_text(&self, id: ElementId) -> bool {
         matches!(self.what(id), What::Text(_))
     }
 
-    /// Umriss eines Elements: ein Gerät mit allen Teilen (gleich welcher Teil genannt ist), eine Leitung oder Linie über
-    /// ihre Enden, eine Grafik über ihre Ecken, ein Punkt oder Text an seiner Stelle. `None` für Formular, Listenfelder
-    /// und Unbekanntes.
+    /// Outline of an element: a device with all parts (whichever part is named), a wire or line by its ends, graphics
+    /// by their corners, a point or text at its place. `None` for form, list fields and unknown ids.
     pub fn extent(&self, id: ElementId) -> Option<Rect> {
         let pt = |p: P| [p[0], p[1], p[0], p[1]];
         let span = |a: P, b: P| [a[0].min(b[0]), a[1].min(b[1]), a[0].max(b[0]), a[1].max(b[1])];
@@ -467,9 +474,9 @@ impl Sheet {
         }
     }
 
-    /// Elemente, die nicht ganz in `area` liegen (bis auf 0,5 pt): zuerst die Geräte (je einmal, mit ihrer Kennung), dann
-    /// Leitungen, Grafik, Punkte und Texte, je in Zeichenreihenfolge. Ein verschobenes Gerät zieht seine Leitungen mit;
-    /// genannt wird zuerst das Gerät.
+    /// Elements not completely inside `area` (up to 0.5 pt): first the devices (once each, with their id), then
+    /// wires, graphics, points and texts, each in drawing order. A moved device drags its wires along; the device is
+    /// named first.
     pub fn outside(&self, area: Rect) -> Vec<ElementId> {
         let inside = |r: Rect| crate::fits(area, r);
         let mut out: Vec<ElementId> = self.devices.iter().filter(|d| self.extent(d.id).is_some_and(|r| !inside(r))).map(|d| d.id).collect();
@@ -488,7 +495,7 @@ impl Sheet {
         out
     }
 
-    /// Anfang und Ende einer Leitung oder dünnen Linie.
+    /// Start and end of a wire or thin line.
     pub fn line_ends(&self, id: ElementId) -> Option<(P, P)> {
         match self.what(id) {
             What::Wire(i) => self.wires.get(*i).map(|w| (w.a, w.b)),
@@ -497,7 +504,7 @@ impl Sheet {
         }
     }
 
-    /// Alle Linien (Leitungen und dünne Linien) mit Kennung und Enden, in Zeichenreihenfolge.
+    /// All lines (wires and thin lines) with id and ends, in drawing order.
     pub fn lines(&self) -> Vec<(ElementId, P, P)> {
         let mut v: Vec<(ElementId, P, P)> = self.wires.iter().map(|w| (w.id, w.a, w.b)).collect();
         v.extend(self.shapes.iter().filter(|s| s.kind == ShapeKind::Line).filter_map(|s| s.ends.map(|(a, b)| (s.id, a, b))));
@@ -505,17 +512,17 @@ impl Sheet {
         v
     }
 
-    /// Geräte einer Klasse.
+    /// Devices of a class.
     pub fn of_class(&self, class: Class) -> impl Iterator<Item = &Placement> {
         self.devices.iter().filter(move |d| d.class == class)
     }
 
-    /// Feldgeräte.
+    /// Field devices.
     pub fn field_devices(&self) -> impl Iterator<Item = &Placement> {
         self.devices.iter().filter(|d| d.class.is_field())
     }
 
-    /// Klemmenreihen: Höhe und x-Lagen der Klemmen (Einfügepunkte), von oben nach unten, je Reihe von links nach rechts.
+    /// Terminal rows: height and x of the terminals (insertion points), top to bottom, each row left to right.
     pub fn terminal_rows(&self) -> Vec<(f64, Vec<f64>)> {
         let mut rows: Vec<(f64, Vec<f64>)> = Vec::new();
         for d in self.of_class(Class::Terminal) {
@@ -531,12 +538,18 @@ impl Sheet {
         rows
     }
 
-    /// Alle Anschlüsse mit ihrem Gerät.
+    /// The x of the terminals on the terminal line, left to right; empty without a terminal line.
+    pub fn terminal_line_xs(&self) -> Vec<f64> {
+        let Some(k) = self.terminal_line else { return vec![] };
+        self.terminal_rows().into_iter().find(|r| (r.0 - k.value).abs() < 0.5).map(|r| r.1).unwrap_or_default()
+    }
+
+    /// All pins with their device.
     pub fn pins(&self) -> impl Iterator<Item = (&Placement, &Pin)> {
         self.devices.iter().flat_map(|d| d.pins.iter().map(move |p| (d, p)))
     }
 
-    /// Die Listen des Blatts (ohne Arbeitsfelder).
+    /// The lists of the sheet (without work fields).
     pub fn lists(&self) -> impl Iterator<Item = (&Table, ListOf)> {
         self.tables.iter().filter_map(|t| match t.kind {
             TableKind::List(of) => Some((t, of)),
@@ -544,12 +557,12 @@ impl Sheet {
         })
     }
 
-    /// Die Arbeitsfelder (Schaltschrank-Ansichten) des Blatts.
+    /// The work fields (cabinet views) of the sheet.
     pub fn works(&self) -> impl Iterator<Item = &Table> {
         self.tables.iter().filter(|t| t.kind == TableKind::Work)
     }
 
-    /// Ist das Element ein Teil des Formulars?
+    /// Is the element part of the form?
     pub fn is_form(&self, id: ElementId) -> bool {
         self.form.binary_search(&id).is_ok()
     }
@@ -634,7 +647,7 @@ mod tests {
         let mut row = dev(10, Class::PlcModule, Role::LinkedPart, [140.0, 480.0]);
         row.placement = Some(d(8));
         let s = Sheet { devices: vec![card], locked_devices: vec![row], loose_texts: vec![text(20, Field::Desc, 7), text(21, Field::Pin, 7)], ..Default::default() };
-        // gesperrte Gruppe: kein Gerät, aber als Gruppe lesbar
+        // locked group: no device, but readable as a group
         assert!(s.device_of(e(11)).is_none() && s.placement(d(8)).is_none());
         assert_eq!(s.group_of(e(11)).and_then(|x| x.placement), Some(d(8)));
         assert_eq!(s.group_by_placement(d(8)).map(|x| x.id), Some(e(10)));

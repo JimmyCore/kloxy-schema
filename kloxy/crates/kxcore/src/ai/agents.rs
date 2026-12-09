@@ -1,6 +1,6 @@
 //! Workspace side of agents: create, change, duplicate, delete, order and save agents; open sessions.
 
-use crate::workspace::Workspace;
+use crate::workspace::{Document, Workspace};
 use kxagents::agents::*;
 
 /// Mode and cost limit a new task starts with, from the settings.
@@ -9,10 +9,6 @@ pub fn task_defaults() -> TaskDefaults {
 }
 
 impl Workspace {
-    fn project_key(&self) -> Option<String> {
-        self.path.as_ref().map(|p| p.to_string_lossy().to_string())
-    }
-
     /// Arbeitet eine Sitzung des Agenten (Anfrage unterwegs) oder wartet sie auf die Freigabe eines Vorschlags?
     pub fn agent_busy(&self, id: u64) -> bool {
         self.ai.sessions.iter().any(|s| s.agent == id && (s.pending.is_some() || matches!(s.status, Status::Running | Status::Waiting)))
@@ -34,7 +30,7 @@ impl Workspace {
     }
 
     pub fn agents_overview(&self) -> AgentsOverview {
-        let key = self.project_key();
+        let key = self.doc.project_key();
         let rows = self
             .ai
             .agents
@@ -80,7 +76,7 @@ impl Workspace {
             providers,
             default_provider: cfg.default_provider().map(|p| p.id.clone()).unwrap_or_default(),
             project: key,
-            project_title: self.session.as_ref().map(|s| s.title()).unwrap_or_default(),
+            project_title: self.doc.session.as_ref().map(|s| s.title()).unwrap_or_default(),
             file: self.ai.store_path.as_ref().map(|p| p.to_string_lossy().to_string()).unwrap_or_default(),
         }
     }
@@ -142,7 +138,7 @@ impl Workspace {
     pub fn agent_create(&mut self, draft: Agent) -> Result<u64, String> {
         let mut a = self.clean_agent(Agent { builtin: None, ..draft }, None)?;
         if let Scope::Project(p) = &a.scope {
-            if self.project_key().as_ref() != Some(p) {
+            if self.doc.project_key().as_ref() != Some(p) {
                 return Err("Projekt-Agenten lassen sich nur für das geöffnete Projekt anlegen.".into());
             }
         }
@@ -162,7 +158,7 @@ impl Workspace {
         let mut a = self.clean_agent(Agent { builtin: old.builtin.clone(), ..a }, Some(old.id))?;
         // auf ein Projekt beschränken geht nur für das geöffnete; ein Projekt-Agent darf global werden
         if let Scope::Project(new) = &a.scope {
-            if a.scope != old.scope && self.project_key().as_ref() != Some(new) {
+            if a.scope != old.scope && self.doc.project_key().as_ref() != Some(new) {
                 return Err("Ein Agent lässt sich nur auf das geöffnete Projekt beschränken.".into());
             }
         }
@@ -274,5 +270,11 @@ impl Workspace {
             self.agents_changed()?;
         }
         Ok(n)
+    }
+}
+
+impl Document {
+    fn project_key(&self) -> Option<String> {
+        self.path.as_ref().map(|p| p.to_string_lossy().to_string())
     }
 }

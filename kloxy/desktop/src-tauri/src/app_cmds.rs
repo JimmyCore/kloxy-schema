@@ -50,12 +50,16 @@ pub async fn choices(core: State<'_, CoreHandle>, kind: String, query: Option<St
             v
         }
         "macro" => insert::ewd_files(&insert::macro_dir()).iter().map(|p| Choice { arg: stem(p), label: stem(p), hint: "Makro".into() }).collect(),
-        "strip" => core.call(|c| c.session.as_ref().map(|s| s.strips("Kle_X")).unwrap_or_default()).await?.into_iter().map(|(_, t)| Choice { arg: t.clone(), label: t, hint: String::new() }).collect(),
+        "strip" => {
+            core.call(|c| c.doc.session.as_ref().map(|s| s.strips("Kle_X")).unwrap_or_default()).await?.into_iter().map(|(_, t)| Choice { arg: t.clone(), label: t, hint: String::new() }).collect()
+        }
         "termstrip" => {
             let q = query.unwrap_or_default();
             core.call(move |c| c.terminal_strip_choices(&q)).await?.into_iter().map(|(arg, label, hint)| Choice { arg, label, hint }).collect()
         }
-        "cable" => core.call(|c| c.session.as_ref().map(|s| s.strips("Kab_W")).unwrap_or_default()).await?.into_iter().map(|(_, t)| Choice { arg: t.clone(), label: t, hint: String::new() }).collect(),
+        "cable" => {
+            core.call(|c| c.doc.session.as_ref().map(|s| s.strips("Kab_W")).unwrap_or_default()).await?.into_iter().map(|(_, t)| Choice { arg: t.clone(), label: t, hint: String::new() }).collect()
+        }
         "swap" => {
             let q = query.unwrap_or_default();
             core.call(move |c| insert::swap_candidates(c, &q, false, 60)).await?.into_iter().map(|s| Choice { arg: s.id, label: s.name, hint: format!("{} · {}", s.group, s.kind) }).collect()
@@ -74,31 +78,31 @@ pub async fn set_page(core: State<'_, CoreHandle>, num: i64) -> Result<(), Strin
 /// Navigator rows (devices and units with state open/placed/different).
 #[tauri::command]
 pub async fn nav_rows(core: State<'_, CoreHandle>) -> Result<Vec<kxplant::lists::NavInfo>, String> {
-    core.call(|c| c.nav_rows()).await
+    core.call(|c| c.doc.nav_rows()).await
 }
 
 /// Findings of the check (connections and reconciliation model ↔ schematic).
 #[tauri::command]
 pub async fn problems(core: State<'_, CoreHandle>) -> Result<Vec<kxplant::lists::Problem>, String> {
-    core.call(|c| c.problems()).await
+    core.call(|c| c.doc.problems()).await
 }
 
 /// I/O list (data points per channel of the controller).
 #[tauri::command]
 pub async fn io_rows(core: State<'_, CoreHandle>) -> Result<Vec<kxplant::lists::IoRow>, String> {
-    core.call(|c| c.io_rows()).await
+    core.call(|c| c.doc.io_rows()).await
 }
 
 /// Saves the I/O list as CSV; returns the number of rows.
 #[tauri::command]
 pub async fn io_export(core: State<'_, CoreHandle>, path: String) -> Result<usize, String> {
-    core.call_r(move |c| c.io_export(std::path::Path::new(&path))).await
+    core.call_r(move |c| c.doc.io_export(std::path::Path::new(&path))).await
 }
 
 /// File name proposal for PDF/DXF (page = 0: all pages).
 #[tauri::command]
 pub async fn output_name(core: State<'_, CoreHandle>, page: i64, ext: String) -> Result<String, String> {
-    core.call(move |c| c.default_output_name(if page > 0 { Some(page) } else { None }, &ext)).await
+    core.call(move |c| c.doc.default_output_name(if page > 0 { Some(page) } else { None }, &ext)).await
 }
 
 /// Writes the PDF (page = 0: all pages); returns the number of pages.
@@ -124,7 +128,7 @@ pub async fn print_pdf(core: State<'_, CoreHandle>, page: i64) -> Result<String,
 /// Forms and page templates, next free number.
 #[tauri::command]
 pub async fn page_defaults(core: State<'_, CoreHandle>) -> Result<(Vec<kxplant::structure::FormInfo>, i64), String> {
-    core.call(|c| (c.forms(), c.next_page_num())).await
+    core.call(|c| (c.forms(), c.doc.next_page_num())).await
 }
 
 #[tauri::command]
@@ -187,18 +191,18 @@ pub async fn new_project(core: State<'_, CoreHandle>, name: String, folder: Stri
 /// Field devices the field branch can place.
 #[tauri::command]
 pub async fn field_devices(core: State<'_, CoreHandle>) -> Result<Vec<kxplant::lists::FieldDevice>, String> {
-    core.call(|c| c.field_devices()).await
+    core.call(|c| c.doc.field_devices()).await
 }
 
 /// Searches symbols (the page kind decides which kind comes first); without search text the everyday symbols.
 #[tauri::command]
 pub async fn symbols(core: State<'_, CoreHandle>, query: String, page: i64) -> Result<Vec<SymHit>, String> {
     core.call(move |c| {
-        let principle = c.session.as_ref().map(|s| s.is_principle_sheet(page)).unwrap_or(false);
+        let principle = c.doc.session.as_ref().map(|s| s.is_principle_sheet(page)).unwrap_or(false);
         if query.trim().is_empty() {
-            c.book.quick(principle)
+            c.doc.book.quick(principle)
         } else {
-            c.book.search(&query, principle, 40)
+            c.doc.book.search(&query, principle, 40)
         }
     })
     .await
@@ -209,7 +213,7 @@ pub async fn symbols(core: State<'_, CoreHandle>, query: String, page: i64) -> R
 pub async fn symbol(core: State<'_, CoreHandle>, id: String, rot: Option<u8>, mirror: Option<bool>) -> Result<Response, String> {
     // rotated and mirrored for the ghost of the symbol tool (quarters 0 to 3)
     let (rot, mirror) = (rot.unwrap_or(0) % 4, mirror.unwrap_or(false));
-    match core.call(move |c| if rot == 0 && !mirror { c.symbol_bytes(&id) } else { c.symbol_bytes_rot(&id, rot, mirror) }).await? {
+    match core.call(move |c| if rot == 0 && !mirror { c.doc.symbol_bytes(&id) } else { c.doc.symbol_bytes_rot(&id, rot, mirror) }).await? {
         Some(mut b) => {
             b.extend_from_slice(&0u64.to_le_bytes());
             Ok(Response::new(b))
@@ -264,18 +268,18 @@ pub fn implemented() -> Vec<&'static str> {
 /// cache.
 #[tauri::command]
 pub async fn page(core: State<'_, CoreHandle>, num: i64) -> Result<Response, String> {
-    let job = core.call(move |c| c.page_job(num)).await?;
+    let job = core.call(move |c| c.doc.page_job(num)).await?;
     let mut out = tauri::async_runtime::spawn_blocking(move || job.run()).await.map_err(|e| e.to_string())?;
     let mut bytes = std::mem::take(&mut out.bytes);
     bytes.extend_from_slice(&out.us.to_le_bytes());
-    core.post(move |c| c.take_page(&out));
+    core.post(move |c| c.doc.take_page(&out));
     Ok(Response::new(bytes))
 }
 
 /// Result of the last follow-up (after the "follow" event).
 #[tauri::command]
 pub async fn take_follow(core: State<'_, CoreHandle>) -> Result<Option<kxcore::FollowOut>, String> {
-    core.call(|c| c.take_followed()).await
+    core.call(|c| c.doc.take_followed()).await
 }
 
 #[tauri::command]

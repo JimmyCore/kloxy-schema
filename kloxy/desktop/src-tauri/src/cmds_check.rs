@@ -24,7 +24,7 @@ pub async fn designation_check(core: State<'_, CoreHandle>, profile: Option<Stri
 
 #[tauri::command]
 pub async fn chan_check(core: State<'_, CoreHandle>) -> Result<Findings, String> {
-    core.call_r(|c| c.chan_check()).await
+    core.call_r(|c| c.doc.chan_check()).await
 }
 
 #[tauri::command]
@@ -34,14 +34,14 @@ pub async fn chan_fix(core: State<'_, CoreHandle>, gen: u64, idx: Option<usize>)
 
 #[tauri::command]
 pub async fn pipe_check(core: State<'_, CoreHandle>) -> Result<Findings, String> {
-    core.call_r(|c| c.pipe_check()).await
+    core.call_r(|c| c.doc.pipe_check()).await
 }
 
 // ---------------------------------------------------------------- company standard
 
 #[tauri::command]
 pub async fn std_info(core: State<'_, CoreHandle>) -> Result<StdInfo, String> {
-    core.call(|c| c.std_info()).await
+    core.call(|c| c.doc.std_info()).await
 }
 
 #[tauri::command]
@@ -66,7 +66,7 @@ pub async fn std_save(core: State<'_, CoreHandle>, standard: Standard, note: Str
 
 #[tauri::command]
 pub async fn std_learn(core: State<'_, CoreHandle>, standard: Standard) -> Result<Standard, String> {
-    core.call_r(move |c| c.std_learn(standard)).await
+    core.call_r(move |c| c.doc.std_learn(standard)).await
 }
 
 // ---------------------------------------------------------------- switching the schema on
@@ -91,7 +91,7 @@ pub async fn sim_view(core: State<'_, CoreHandle>) -> Result<SimView, String> {
 #[tauri::command]
 pub async fn sim_reset(core: State<'_, CoreHandle>) -> Result<SimView, String> {
     core.call_r(|c| -> Result<SimView, String> {
-        c.sim_reset();
+        c.doc.sim_reset();
         c.sim_view()
     })
     .await
@@ -142,40 +142,40 @@ pub async fn sim_area(core: State<'_, CoreHandle>) -> Result<Option<(i64, [f64; 
 
 #[tauri::command]
 pub async fn rev_marks(core: State<'_, CoreHandle>, id: Option<String>) -> Result<RevMarks, String> {
-    core.call(move |c| c.rev_marks(id.as_deref())).await
+    core.call(move |c| c.doc.rev_marks(id.as_deref())).await
 }
 
 #[tauri::command]
 pub async fn rev_compare(core: State<'_, CoreHandle>, id: String, page: i64) -> Result<RevCompare, String> {
-    core.call_r(move |c| c.rev_compare(&id, page)).await
+    core.call_r(move |c| c.doc.rev_compare(&id, page)).await
 }
 
 /// The sheet in the state of a released revision as a draw list (like `page`, with the time at the end).
 #[tauri::command]
 pub async fn rev_old_page(core: State<'_, CoreHandle>, id: String, page: i64) -> Result<Response, String> {
-    let mut bytes = core.call_r(move |c| c.rev_old_page_bytes(&id, page)).await?;
+    let mut bytes = core.call_r(move |c| c.doc.rev_old_page_bytes(&id, page)).await?;
     bytes.extend_from_slice(&0u64.to_le_bytes());
     Ok(Response::new(bytes))
 }
 
 #[tauri::command]
 pub async fn rev_open_ask(core: State<'_, CoreHandle>) -> Result<RevOpenAsk, String> {
-    core.call(|c| c.rev_open_ask()).await
+    core.call(|c| c.doc.rev_open_ask()).await
 }
 
 #[tauri::command]
 pub async fn rev_pdf_name(core: State<'_, CoreHandle>, id: Option<String>) -> Result<String, String> {
-    core.call(move |c| c.rev_pdf_name(id.as_deref())).await
+    core.call(move |c| c.doc.rev_pdf_name(id.as_deref())).await
 }
 
 /// Writes the revision PDF; returns the page count and the index.
 #[tauri::command]
 pub async fn export_rev_pdf(core: State<'_, CoreHandle>, path: String, id: Option<String>) -> Result<(usize, String), String> {
-    core.call_r(move |c| c.rev_pdf(Path::new(&path), id.as_deref())).await
+    core.call_r(move |c| c.doc.rev_pdf(Path::new(&path), id.as_deref())).await
 }
 
 /// Writes a sheet as SVG.
 #[tauri::command]
 pub async fn export_svg(core: State<'_, CoreHandle>, path: String, page: i64) -> Result<(), String> {
-    core.call_r(move |c| c.export_svg(Path::new(&path), page)).await
+    core.call_r(move |c| c.doc.export_svg(Path::new(&path), page)).await
 }

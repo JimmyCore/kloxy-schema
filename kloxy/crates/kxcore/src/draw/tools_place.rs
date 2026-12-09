@@ -36,7 +36,7 @@ impl Workspace {
 
     /// Platzier-Werkzeug mit diesem Symbol einschalten.
     pub fn start_place(&mut self, id: &str) -> Result<String, String> {
-        let info = self.book.find(id).ok_or_else(|| format!("Symbol „{id}“ nicht gefunden."))?;
+        let info = self.doc.book.find(id).ok_or_else(|| format!("Symbol „{id}“ nicht gefunden."))?;
         self.tool.cancel();
         self.tool.tool = Tool::Place;
         self.tool.place = Some(info.id.clone());
@@ -45,7 +45,7 @@ impl Workspace {
         self.tool.place_mirror = false;
         self.tool.place_geom = None;
         self.tool.place_auto = None;
-        let n = self.book.variants(&info.id).len();
+        let n = self.doc.book.variants(&info.id).len();
         let tab = if n > 1 { format!(", Tab: Variante (eine von {n})") } else { String::new() };
         Ok(format!("SYMBOL {}, Position angeben{tab}, R dreht, Umschalt+R spiegelt, Alt: ohne Fang (Esc beendet)", info.name))
     }
@@ -54,8 +54,8 @@ impl Workspace {
 
     /// Feldabgang-Werkzeug mit diesem Gerät einschalten. Liefert Meldung und Symbol-Id des Geräts (Schattenbild).
     pub fn start_feeder(&mut self, device: &str) -> Result<(String, String), String> {
-        let roles = self.book.chosen_roles().clone();
-        let idx = self.book.index();
+        let roles = self.doc.book.chosen_roles().clone();
+        let idx = self.doc.book.index();
         let fp = kxsdk::wiring::feeder::resolve(&idx, &roles, device)?;
         let ghost = idx.iter().find(|s| s.path == fp.device).map(|s| s.id.clone()).unwrap_or_default();
         self.tool.cancel();
@@ -76,8 +76,8 @@ impl Workspace {
                 let res = if self.tool.chain.is_some() { self.place_chain(ev.page, c) } else { self.place_feeder(ev.page, &dev, c, true).map(|r| r.0) };
                 match res {
                     Ok(msg) => {
-                        self.touch(ev.page);
-                        out.committed = Some(self.gen);
+                        self.doc.touch(ev.page);
+                        out.committed = Some(self.doc.gen);
                         self.set_message(msg);
                     }
                     Err(e) => {
@@ -125,8 +125,8 @@ impl Workspace {
         let fp = match &self.tool.feeder_paths {
             Some((n, fp)) if n == device => fp.clone(),
             _ => {
-                let roles = self.book.chosen_roles().clone();
-                let fp = std::rc::Rc::new(fd::resolve(&self.book.index(), &roles, device)?);
+                let roles = self.doc.book.chosen_roles().clone();
+                let fp = std::rc::Rc::new(fd::resolve(&self.doc.book.index(), &roles, device)?);
                 self.tool.feeder_paths = Some((device.to_string(), fp.clone()));
                 fp
             }
@@ -135,9 +135,9 @@ impl Workspace {
         // tiefer: Kabel, Kabelkennzeichen und Gerätetexte liegen sonst übereinander
         let y0 = fp.pins.first().map(|p| p.1[1]).unwrap_or(0.0);
         // (2 pt Rand des Rahmens zählen nicht: Geräte mit den Anschlüssen oben bleiben, wo sie waren)
-        let above = self.book.symbol(&fp.device).map(|d| d.frame()).map(|f| (f[1] + f[3] - y0 - 2.0).max(0.0)).unwrap_or(0.0);
+        let above = self.doc.book.symbol(&fp.device).map(|d| d.frame()).map(|f| (f[1] + f[3] - y0 - 2.0).max(0.0)).unwrap_or(0.0);
         let bands = fd::Bands { device: fd::DEVICE_DY + (above / 10.0).ceil() * 10.0, ..fd::Bands::default() };
-        let s = self.session.as_mut().ok_or("Kein Dokument geöffnet")?;
+        let s = self.doc.session.as_mut().ok_or("Kein Dokument geöffnet")?;
         s.ensure_loaded(page).map_err(|e| e.to_string())?;
         let doc = s.doc(page).ok_or("Blatt nicht gefunden")?;
         let hdr = doc.header();
@@ -165,7 +165,7 @@ impl Workspace {
     pub(crate) fn place_feeder(&mut self, page: i64, device: &str, at: P, checkpoint: bool) -> Result<(String, kxsdk::wiring::feeder::Placed), String> {
         use kxsdk::wiring::feeder as fd;
         let FeederLayout { plan: pl, paths: fp, .. } = self.feeder_layout(page, device, at)?;
-        let mut load = |p: &std::path::Path| self.book.symbol(p).ok_or_else(|| format!("Symbol {} ist defekt", p.display()));
+        let mut load = |p: &std::path::Path| self.doc.book.symbol(p).ok_or_else(|| format!("Symbol {} ist defekt", p.display()));
         let dev = load(&fp.device)?;
         let (sf, sn, cf, cn) = (load(&fp.term_first)?, load(&fp.term_next)?, load(&fp.cab_first)?, load(&fp.cab_next)?);
         let sp = match &fp.term_pe {
@@ -179,11 +179,11 @@ impl Workspace {
         let names: Vec<String> = pl.xs.iter().map(|px| fp.pins.iter().find(|q| ((pl.device[0] + q.1[0]) - px).abs() < 0.01).map(|q| q.0.trim().to_string()).unwrap_or_default()).collect();
         let syms = fd::FieldSyms { device: &dev, term_first: &sf, term_next: &sn, term_pe: sp.as_deref(), term_n: sno.as_deref(), cab_first: &cf, cab_next: &cn };
         if checkpoint {
-            self.checkpoint();
+            self.doc.checkpoint();
         }
         // nach Pfad gekennzeichnet: jeder Abgang hat seine eigene Leiste (wie im Referenzprojekt)
-        let new_strip = self.tag_rule_on();
-        let s = self.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug");
+        let new_strip = self.doc.tag_rule_on();
+        let s = self.doc.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug");
         let placed = fd::place(s, page, &pl, &names, &syms, true, new_strip);
         self.select_ids(page, placed.objects.clone());
         Ok((format!("Feldabgang {} gesetzt: Klemmen {} {}, Kabel {}, Gerät {}", fp.name, placed.strip_tag, placed.terminals.join(" "), placed.cable_tag, placed.device_tag), placed))
@@ -197,12 +197,12 @@ impl Workspace {
         match ev.kind.as_str() {
             "move" => out.snap = Some(c),
             "down" => {
-                self.checkpoint();
-                if self.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug").add_point(ev.page, c).is_some() {
-                    self.touch(ev.page);
-                    out.committed = Some(self.gen);
+                self.doc.checkpoint();
+                if self.doc.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug").add_point(ev.page, c).is_some() {
+                    self.doc.touch(ev.page);
+                    out.committed = Some(self.doc.gen);
                 } else {
-                    self.drop_checkpoint();
+                    self.doc.drop_checkpoint();
                 }
                 out.snap = Some(c);
             }
@@ -242,17 +242,17 @@ impl Workspace {
         if text.trim().is_empty() {
             return Err("Der Text ist leer.".into());
         }
-        if self.session.is_none() {
+        if self.doc.session.is_none() {
             return Err("Kein Schema geöffnet.".into());
         }
-        self.checkpoint();
-        let r = self.session.as_mut().expect("Schema offen: oben geprüft").add_text(page, at, text.trim_end(), size);
+        self.doc.checkpoint();
+        let r = self.doc.session.as_mut().expect("Schema offen: oben geprüft").add_text(page, at, text.trim_end(), size);
         if r.is_none() {
-            self.drop_checkpoint();
+            self.doc.drop_checkpoint();
             return Err("Text einfügen nicht möglich.".into());
         }
         self.tool.text_at = None;
-        self.touch(page);
+        self.doc.touch(page);
         Ok(page)
     }
 
@@ -260,10 +260,10 @@ impl Workspace {
 
     /// Doppelklick auf einen freien Text: wählt ihn und meldet Text und Objekt für den Dialog. `true` = übernommen.
     pub(crate) fn edit_text_at(&mut self, ev: &InputEv, out: &mut InputOut) -> bool {
-        let items = self.page_items(ev.page);
+        let items = self.doc.page_items(ev.page);
         let found = {
-            let Some(m) = self.session.as_ref().and_then(|s| s.model(ev.page)) else { return false };
-            let locked = self.locked_set(ev.page);
+            let Some(m) = self.doc.session.as_ref().and_then(|s| s.model(ev.page)) else { return false };
+            let locked = self.doc.locked_set(ev.page);
             let text_of = |o: kxmodel::ElementId| match m.what(o) {
                 kxmodel::What::Text(k) => m.texts.get(*k).map(|t| t.text.clone()),
                 _ => None,
@@ -286,9 +286,9 @@ impl Workspace {
             return Err("Der Text ist leer. Zum Entfernen den Text löschen (Entf).".into());
         }
         let old = {
-            let m = self.session.as_ref().and_then(|s| s.model(page)).ok_or("Kein Blatt gewählt.")?;
+            let m = self.doc.session.as_ref().and_then(|s| s.model(page)).ok_or("Kein Blatt gewählt.")?;
             let t = match m.what(idx) {
-                kxmodel::What::Text(k) if !self.locked_set(page).contains(&idx) => m.texts.get(*k),
+                kxmodel::What::Text(k) if !self.doc.locked_set(page).contains(&idx) => m.texts.get(*k),
                 _ => None,
             };
             t.ok_or("Dieses Objekt ist kein änderbarer Text.")?.text.clone()
@@ -296,10 +296,10 @@ impl Workspace {
         if old == text.trim_end() {
             return Err("Der Text ist unverändert.".into());
         }
-        self.checkpoint();
-        self.session.as_mut().expect("Schema offen: weiter oben in dieser Funktion geprüft").set_object_text(page, idx, text.trim_end());
+        self.doc.checkpoint();
+        self.doc.session.as_mut().expect("Schema offen: weiter oben in dieser Funktion geprüft").set_object_text(page, idx, text.trim_end());
         self.select_ids(page, vec![idx]);
-        self.touch(page);
+        self.doc.touch(page);
         Ok(page)
     }
 
@@ -320,16 +320,16 @@ impl Workspace {
         };
         let round = |v: f64| (v * 1000.0).round() / 1000.0;
         let end = [round(a[0] + len * ang.cos()), round(a[1] + len * ang.sin())];
-        self.checkpoint();
+        self.doc.checkpoint();
         let style = self.tool.line_style.clone().unwrap_or_else(default_line_style);
         if crate::base::settings::auto_dots() {
-            self.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug").add_wire(page, a, end, &style);
+            self.doc.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug").add_wire(page, a, end, &style);
         } else {
-            self.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug").add_line(page, a, end, &style);
+            self.doc.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug").add_line(page, a, end, &style);
         }
-        self.touch(page);
-        out.committed = Some(self.gen);
-        self.tool.line_trail.push((page, a, self.step_mark()));
+        self.doc.touch(page);
+        out.committed = Some(self.doc.gen);
+        self.tool.line_trail.push((page, a, self.doc.step_mark()));
         self.tool.line_from = Some((page, end));
         out.snap = Some(end);
         self.set_message(format!("Leitung {} pt gezeichnet, weiter tippen oder klicken.", kxewf::num::fmt_num(len)));

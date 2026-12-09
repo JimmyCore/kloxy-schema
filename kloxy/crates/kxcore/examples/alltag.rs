@@ -8,8 +8,8 @@ use kxcore::{exec, exec_arg, Workspace};
 use std::collections::BTreeSet;
 
 fn findings(w: &mut Workspace) -> BTreeSet<String> {
-    let libs = w.book.libraries().to_vec();
-    let Some(s) = w.session.as_mut() else { return BTreeSet::new() };
+    let libs = w.doc.book.libraries().to_vec();
+    let Some(s) = w.doc.session.as_mut() else { return BTreeSet::new() };
     kxsdk::tools::gate_snapshot(s, None, &libs).0.into_iter().collect()
 }
 
@@ -105,7 +105,7 @@ fn main() {
     pdf(&mut pr.w, "3-abgang");
 
     // 3 Feldabgang mit Fühler per Klick
-    let devs = pr.w.field_devices();
+    let devs = pr.w.doc.field_devices();
     println!("     Feldgeräte: {}", devs.iter().map(|d| d.name.as_str()).collect::<Vec<_>>().join(", "));
     if let Some(d) = devs.iter().find(|d| d.name.contains("PT100")).or(devs.first()) {
         let name = d.name.clone();
@@ -117,7 +117,7 @@ fn main() {
     if pr.cmd("tool.feeder", Some("Rauchmelder")) {
         pr.click("Feldabgang Rauchmelder setzen", page, paper[0] + paper[2] * 0.82, paper[1] + paper[3] * 0.5);
     }
-    let stop = pr.w.book.find_symbols("Not-Halt", Some(false), 1).first().map(|h| h.id.clone());
+    let stop = pr.w.doc.book.find_symbols("Not-Halt", Some(false), 1).first().map(|h| h.id.clone());
     println!("     Not-Halt: {stop:?}");
     if let Some(id) = stop {
         if pr.cmd("tool.place", Some(&id)) {
@@ -129,19 +129,19 @@ fn main() {
 
     // 3b Handarbeit: Schütz setzen, Spule an L1 und N ziehen, verschieben, kopieren, löschen
     let ev = |kind: &str, x: f64, y: f64| InputEv { kind: kind.into(), page, x, y, tol: 3.0, shift: false, alt: false, ctrl: false };
-    let contactor = pr.w.book.search("Schütz", false, 5).first().map(|s| s.id.clone());
+    let contactor = pr.w.doc.book.search("Schütz", false, 5).first().map(|s| s.id.clone());
     println!("     Schütz: {contactor:?}");
     if let Some(id) = contactor {
         if pr.cmd("tool.place", Some(&id)) {
             pr.click("Schütz setzen", page, paper[0] + paper[2] * 0.55, paper[1] + paper[3] * 0.55);
         }
-        let m = pr.w.session.as_ref().unwrap().model(page).unwrap();
+        let m = pr.w.doc.session.as_ref().unwrap().model(page).unwrap();
         let k = m.devices.iter().filter(|d| d.tag().contains('K')).max_by_key(|d| d.id).cloned();
         if let Some(k) = k {
             println!("     gesetzt: {} Anschlüsse {:?}", k.tag(), k.pins.iter().map(|p| (p.name.clone(), p.at)).collect::<Vec<_>>());
             // Leitung von A1 senkrecht nach oben bis zur Schiene L1
             let a1 = k.pins.iter().find(|p| p.name.trim() == "A1").map(|p| p.at);
-            let rails = pr.w.session.as_ref().and_then(|s| s.doc(page)).map(kxsdk::wiring::kits::rails_of).unwrap_or_default();
+            let rails = pr.w.doc.session.as_ref().and_then(|s| s.doc(page)).map(kxsdk::wiring::kits::rails_of).unwrap_or_default();
             if let (Some(a1), Some(l1)) = (a1, rails.iter().find(|r| r.name == "L1")) {
                 exec(&mut pr.w, "tool.line");
                 for (kind, x, y) in [("move", a1[0], a1[1]), ("down", a1[0], a1[1]), ("up", a1[0], a1[1]), ("move", a1[0], l1.y), ("down", a1[0], l1.y), ("up", a1[0], l1.y)] {
@@ -149,7 +149,7 @@ fn main() {
                 }
                 pr.w.input(ev("cancel", 0.0, 0.0));
                 exec(&mut pr.w, "tool.select");
-                let conn = pr.w.session.as_ref().unwrap().model(page).unwrap();
+                let conn = pr.w.doc.session.as_ref().unwrap().model(page).unwrap();
                 let joined = conn.net_of(k.pins.iter().find(|p| p.name.trim() == "A1").map(|p| p.id).unwrap_or(k.id)).is_some_and(|n| conn.nets[n].pins.len() > 1);
                 pr.step("Leitung A1 → L1 gezogen", joined, if joined { "" } else { "A1 hängt nicht an L1" });
             }
@@ -162,7 +162,7 @@ fn main() {
             };
             println!("     Rahmen {:?}, Einfügepunkt {:?}, greife bei {c:?}", k.frame, k.at);
             if std::env::var("ALLTAG_PRIMS").is_ok() {
-                for it in pr.w.page_items(page).iter().filter(|it| it.obj.is_some_and(|o| k.members.contains(&o))) {
+                for it in pr.w.doc.page_items(page).iter().filter(|it| it.obj.is_some_and(|o| k.members.contains(&o))) {
                     let b = kxsdk::geom::prim_bbox(&it.prim);
                     if b[0] - 30.0 <= c[0] && c[0] <= b[2] + 30.0 && b[1] - 30.0 <= c[1] && c[1] <= b[3] + 30.0 {
                         println!("       {:?}", it.prim);
@@ -174,7 +174,7 @@ fn main() {
                 let o = pr.w.input(ev(kind, x, y));
                 outs.push(format!("{kind}: {} {:?} Werkzeug {:?} Auswahl {} Ziehen {}", o.message, o.committed.is_some(), pr.w.tool(), pr.w.sel_ids().len(), o.drag.is_some()));
             }
-            let moved = pr.w.session.as_ref().unwrap().model(page).unwrap().devices.iter().find(|d| d.id == k.id).map(|d| d.at[0] - k.at[0]).unwrap_or(0.0);
+            let moved = pr.w.doc.session.as_ref().unwrap().model(page).unwrap().devices.iter().find(|d| d.id == k.id).map(|d| d.at[0] - k.at[0]).unwrap_or(0.0);
             pr.step(&format!("Schütz 40 pt verschoben (ist {moved})"), (moved - 40.0).abs() < 0.5, &outs.join(" | "));
             // kopieren und einfügen: die Kopie steht zwei Rasterschritte versetzt
             pr.w.select_ids(page, k.members.iter().copied());
@@ -188,7 +188,7 @@ fn main() {
     }
 
     // Einzelheiten der Befunde auf dem Arbeitsblatt
-    if let Some(s) = pr.w.session.as_mut() {
+    if let Some(s) = pr.w.doc.session.as_mut() {
         for f in s.check_connections().unwrap_or_default().into_iter().filter(|f| f.page == page) {
             let m = s.model(page).unwrap();
             let what: Vec<String> = f.objs.iter().map(|id| format!("{:?}", m.what(*id))).collect();
@@ -201,7 +201,7 @@ fn main() {
     pr.cmd("cable.number", None);
     pr.cmd("cable.cable", None);
     pr.cmd("sheet.refresh", None);
-    if let Some(m) = pr.w.session.as_ref().and_then(|s| s.model(page)) {
+    if let Some(m) = pr.w.doc.session.as_ref().and_then(|s| s.model(page)) {
         let tags: Vec<String> = m.devices.iter().map(|d| d.tag()).filter(|t| !t.is_empty()).collect();
         println!("     Kennzeichen auf {page}: {}", tags.join(", "));
     }
@@ -230,7 +230,7 @@ fn main() {
     // 6 speichern, neu öffnen, vergleichen
     let counts = |w: &mut Workspace| -> Vec<(i64, usize)> {
         let nums: Vec<i64> = w.info().pages.iter().map(|p| p.num).collect();
-        let s = w.session.as_mut().unwrap();
+        let s = w.doc.session.as_mut().unwrap();
         nums.into_iter()
             .map(|n| {
                 let _ = s.ensure_loaded(n);
