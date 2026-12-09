@@ -1,25 +1,25 @@
 // Rows of the symbol explorer: sections from the library tree, families, search hits, and the visible row list.
 
-import { type SymExportScope } from "../catalog/ipc";
-import { type ArtHit, type FachInfo, type SymFound, type SymLists, type SymTree, type TreeLib, type TreeSym } from "./ipc";
+import type { SymExportScope } from "../catalog/ipc";
+import type { ArtHit, FachInfo, SymFound, SymLists, SymTree, TreeLib, TreeSym } from "./ipc";
 
-/** Knoten „Bibliotheken“ (die Ablage) */
+/** The "Bibliotheken" node (the store) */
 export const LIBS = "libs";
-/** Bibliotheken, die der Symbol-Editor ändern darf (`symbol_edit::overview`) */
+/** Libraries the symbol editor may change (`symbol_edit::overview`) */
 export const EDITABLE = ["firma elektro", "firma hlk"];
 
 
 export interface SymEntry {
   sym: TreeSym;
-  /** Ordner der Bibliothek */
+  /** folder of the library */
   lib: string;
-  /** der Symbol-Editor darf es ändern */
+  /** the symbol editor may change it */
   editable: boolean;
-  /** Bibliothek › Gruppe › Untergruppe */
+  /** library > group > subgroup */
   where: string;
-  /** aus einer eigenen Bibliothek (gibt es keine, gelten alle als eigene) */
+  /** from an own library (without any, all count as own) */
   own: boolean;
-  /** steht für eine Familie: alle Varianten in ihrer Reihenfolge (sich selbst eingeschlossen) */
+  /** stands for a family: all variants in their order (itself included) */
   fam?: SymEntry[];
 }
 
@@ -28,7 +28,7 @@ export interface Section {
   label: string;
   depth: number;
   lib?: boolean;
-  /** Tooltip (was in der Fachgruppe liegt) */
+  /** tooltip (what the subject group holds) */
   hint?: string;
   children: Section[];
   syms: SymEntry[];
@@ -40,8 +40,8 @@ export type Row =
   | { t: "article"; key: string; parent: string; depth: number; a: ArtHit }
   | { t: "info"; key: string; parent: string; depth: number; text: string };
 
-/** Baum in Abschnitte: die Fachgruppen (eigene Symbole direkt, fremde je Bibliothek als Unterknoten), darunter die
- * Bibliotheken als Ablage. In der Ablage zeigt eine Gruppe mit nur einer Untergruppe ihre Symbole direkt. */
+/** Tree into sections: the subject groups (own symbols directly, foreign ones per library as a sub node), below them the
+ * libraries as the store. In the store a group with a single subgroup shows its symbols directly. */
 export function sections(tree: SymTree): { roots: Section[]; byId: Map<string, SymEntry> } {
   const byId = new Map<string, SymEntry>();
   const anyOwn = tree.libs.some((l) => l.company);
@@ -67,10 +67,10 @@ export function sections(tree: SymTree): { roots: Section[]; byId: Map<string, S
   };
   const store = tree.libs.map((l) => libSection(l, 1));
   const label = new Map(tree.libs.map((l) => [l.path, l.label]));
-  // Familien (Schütz -10/-11): in den Fachgruppen eine Zeile, die Varianten darunter; die Ablage zeigt alle einzeln
+  // families (contactor -10/-11): one row in the subject groups, the variants below; the store shows all singly
   const roots: Section[] = tree.fach
     .map((f: FachInfo): Section => {
-      // ohne fremde Symbole mit eigener Fassung (Einstellungen › Bibliotheken): die stehen nur in der Ablage
+      // without foreign symbols that have an own version (settings > libraries): those appear only in the store
       const mine = families(all.filter((e) => e.sym.fach === f.key && !e.sym.shadowed));
       const others = new Map<string, SymEntry[]>();
       for (const e of mine.filter((e) => !e.own)) others.set(e.lib, [...(others.get(e.lib) ?? []), e]);
@@ -90,8 +90,8 @@ export function sections(tree: SymTree): { roots: Section[]; byId: Map<string, S
   return { roots, byId };
 }
 
-/** Familien zusammenfassen: je Familie (gleiche Bibliothek und erste Kennung) ein Eintrag an der Stelle ihrer ersten
- * Variante, mit allen Varianten in `fam` (nach Kennung, wie der Kern sie ordnet). */
+/** Merges families: one entry per family (same library and first id) at the place of its first variant, with all
+ * variants in `fam` (by id, as the core orders them). */
 export function families(es: SymEntry[]): SymEntry[] {
   const out: SymEntry[] = [];
   const at = new Map<string, SymEntry>();
@@ -111,14 +111,14 @@ export function families(es: SymEntry[]): SymEntry[] {
   }
   for (const h of at.values()) {
     h.fam!.sort((a, b) => a.sym.id.localeCompare(b.sym.id));
-    // eine Familie, deren übrige Varianten in einer anderen Fachgruppe stehen, ist hier nur ein Symbol
+    // a family whose other variants sit in another subject group is just one symbol here
     if (h.fam!.length < 2) delete h.fam;
     else Object.assign(h, { sym: h.fam![0].sym });
   }
   return out;
 }
 
-/** Zeilen eines Symbols: eine Familie mit Pfeil (aufgeklappt die Varianten darunter), sonst eine Zeile. */
+/** Rows of a symbol: a family with an arrow (variants below when open), otherwise one row. */
 export function symRows(rows: Row[], key: string, parent: string, depth: number, e: SymEntry, open: (k: string) => boolean) {
   if (!e.fam) {
     rows.push({ t: "sym", key, parent, depth, e });
@@ -130,7 +130,7 @@ export function symRows(rows: Row[], key: string, parent: string, depth: number,
   if (isOpen) for (const v of e.fam) rows.push({ t: "sym", key: `${key}|${v.sym.id}`, parent: key, depth: depth + 1, e: v, variant: true });
 }
 
-/** Bibliothek, Sektor und Gruppe eines Knotens (`L:<Ordner>/<Sektor>/<Gruppe>`); null für „Weitere Bibliotheken“. */
+/** Library, sector and group of a node (`L:<folder>/<sector>/<group>`); null for "Weitere Bibliotheken". */
 export function scopeOfKey(key: string): SymExportScope | null {
   if (!key.startsWith("L:")) return null;
   const k = key.slice(2);
@@ -140,16 +140,16 @@ export function scopeOfKey(key: string): SymExportScope | null {
   return { library, sector: sector ?? null, group: group ?? null };
 }
 
-/** Passt das Symbol zum Arbeitsbereich? Prinzip zeigt Prinzip-Symbole, Elektro und SPS die übrigen. */
+/** Does the symbol fit the workspace? Principle shows principle symbols, electrical and PLC the rest. */
 export function fitsWorkspace(e: SymEntry, ws: string): boolean {
   return ws === "prinzip" ? e.sym.principle : !e.sym.principle;
 }
 
-/** Zeilen der Suche: eigene Treffer nach Fachgruppe (in der Reihenfolge ihres besten Treffers), dann fremde je Bibliothek,
- * dann andere Blattart und Schrankansichten. Fremde sind zugeklappt, solange es eigene Treffer gibt. `toggled`: Knoten,
- * die der Nutzer gegen die Vorgabe auf- oder zugeklappt hat. `want`: nur Symbole dieser Blattart (Trichter), sonst `null`. */
+/** Rows of the search: own hits by subject group (in the order of their best hit), then foreign ones per library, then
+ * other sheet kinds and cabinet views. Foreign ones are collapsed while own hits exist. `toggled`: nodes the user opened
+ * or closed against their default. `want`: only symbols of this sheet kind (funnel), otherwise `null`. */
 export function searchRows(found: SymFound[], byId: Map<string, SymEntry>, fach: Map<string, FachInfo>, toggled: Set<string>, want: boolean | null, arts: ArtHit[]): Row[] {
-  // ein Treffer mit Varianten steht für seine Familie; aufklappen zeigt die Varianten (zugeklappt vorgegeben)
+  // a hit with variants stands for its family; opening shows the variants (closed by default)
   const entry = (h: SymFound): SymEntry => {
     const e = byId.get(h.id.toUpperCase())!;
     const fam = h.variants.map((v) => byId.get(v.id.toUpperCase())).filter((x): x is SymEntry => !!x);
@@ -168,7 +168,7 @@ export function searchRows(found: SymFound[], byId: Map<string, SymEntry>, fach:
   const byFach = new Map<string, SymFound[]>();
   for (const h of own) byFach.set(h.fach, [...(byFach.get(h.fach) ?? []), h]);
   for (const [f, hs] of byFach) node(`Q:${f}`, fach.get(f)?.title ?? f, hs, true, fach.get(f)?.hint);
-  // Artikel (Artikelstamm, Artikeldaten): ein Klick setzt ihr Symbol mit Typ und Anschlussnamen
+  // articles (article master, article data): a click places their symbol with type and pin names
   if (arts.length) {
     const key = "Q:art";
     const open = !toggled.has(key);
@@ -202,7 +202,7 @@ export function buildRows(roots: Section[], byId: Map<string, SymEntry>, lists: 
   special("recent", "Zuletzt verwendet", lists.recent);
   const walk = (s: Section, parent: string): void => {
     const own = fit ? s.syms.filter(fit) : s.syms;
-    // Zahl der (passenden) Symbole im Abschnitt
+    // number of (fitting) symbols in the section
     const countOf = (x: Section): number => (fit ? x.syms.filter(fit).length : x.syms.length) + x.children.reduce((n, c) => n + countOf(c), 0);
     const count = countOf(s);
     if (fit && count === 0) return;
