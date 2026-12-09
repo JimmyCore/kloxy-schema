@@ -89,8 +89,9 @@ for its thread: company folder `kxcore::projdata::CompanyDirHere::enter(dir)`, s
 A fixed bug gets its test with the function that was wrong (a paste bug in `clipboard.rs`), with one sentence about
 the bug in a comment. The place does not depend on the round in which it was found.
 
-If no file exists for the topic, create one named after it: lower case, German, one term of the function
-(`klemmen.rs`, not `klemmen_fixes.rs` or `review4.rs`), and add it to the area's `mod.rs`.
+If no file exists for the topic, create one named after it: lower case, English, one term of the function
+(`terminals.rs`, not `terminals_fixes.rs` or `review4.rs`), and add it to the area's `mod.rs`. Existing German file
+and folder names are not renamed in bulk; new files are always English.
 
 ## 4. Data
 
