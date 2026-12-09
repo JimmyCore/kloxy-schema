@@ -100,7 +100,10 @@ fn assign_native(w: &mut Workspace, d: &Derived, args: &[(String, String)]) -> C
     let Some((pg, i)) = found else { return out(w, false, "Die Kanalzeile hat dieses Feld nicht.", vec![]) };
     w.doc.checkpoint();
     if let Some(s) = w.doc.session.as_mut() {
-        s.set_object_text(pg, i, &wert);
+        if let Err(e) = crate::base::edits::set_text(s, pg, i, &wert) {
+            w.doc.drop_checkpoint();
+            return out(w, false, e.to_string(), vec![]);
+        }
     }
     w.doc.touch_all();
     out(w, true, format!("{what}: {}", if wert.is_empty() { "geleert".to_string() } else { wert }), vec![])

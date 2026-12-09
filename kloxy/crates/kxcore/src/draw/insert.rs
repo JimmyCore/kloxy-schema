@@ -13,6 +13,7 @@ use crate::workspace::{Document, Workspace};
 use kxewf::library::SymbolFile;
 use kxewf::session::swap::compatible;
 use kxewf::session::{default_line_style, Session};
+use kxmodel::edit::Edit;
 use kxsdk::wiring::kits::{busy_heights, crossed_by, plan_missing, rail_geometry, rails_of, strip_context, Rail, KITS, RAIL_SETS};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -633,7 +634,8 @@ pub fn insert_date(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let g = g.max(1.0);
     let at = [(x / g).round() * g, (y / g).round() * g];
     w.doc.checkpoint();
-    let Some(i) = w.doc.session.as_mut().and_then(|s| s.add_text(page, at, &d, 12.0)) else {
+    let Some(i) = w.doc.session.as_mut().and_then(|s| crate::base::edits::apply(s, page, |sheet| Edit::AddText { sheet, at, text: d.clone(), size: 12.0 }).ok()).and_then(|a| a.new.first().copied())
+    else {
         w.doc.drop_checkpoint();
         return no(w, "Datum einfügen nicht möglich.");
     };

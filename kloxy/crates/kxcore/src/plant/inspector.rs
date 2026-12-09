@@ -510,7 +510,10 @@ pub fn obj_text(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         return out(w, true, "Text unverändert.", vec![]);
     }
     w.doc.checkpoint();
-    w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").set_object_text(page, obj, &text);
+    if let Err(e) = crate::base::edits::set_text(w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl"), page, obj, &text) {
+        w.doc.drop_checkpoint();
+        return out(w, false, e.to_string(), vec![]);
+    }
     w.doc.touch(page);
     out(w, true, if kind == "sKen" { format!("Kennzeichen {text}") } else { "Text geändert.".to_string() }, vec![page])
 }

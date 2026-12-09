@@ -297,7 +297,9 @@ pub fn replace(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         if new == cur {
             continue;
         }
-        w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").set_object_text(p, o, &new);
+        if crate::base::edits::set_text(w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl"), p, o, &new).is_err() {
+            continue;
+        }
         count += 1;
         last = Some((p, o));
     }

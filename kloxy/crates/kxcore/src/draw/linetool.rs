@@ -442,7 +442,7 @@ impl Workspace {
                         let s = self.doc.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug");
                         for seg in &segs {
                             if dots {
-                                s.add_wire(page, [seg[0], seg[1]], [seg[2], seg[3]], &style);
+                                crate::base::edits::add_wire(s, page, [seg[0], seg[1]], [seg[2], seg[3]], Some(&style));
                             } else {
                                 s.add_line(page, [seg[0], seg[1]], [seg[2], seg[3]], &style);
                             }

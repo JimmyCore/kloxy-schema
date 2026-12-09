@@ -2,6 +2,9 @@
 //! Hierher gehört, was von allen Bereichen gebraucht wird und selbst keinen Befehl ausführt.
 
 pub(crate) mod args;
+pub(crate) mod edits;
+#[cfg(test)]
+mod edits_tests;
 pub mod geometry;
 pub mod num;
 pub mod settings;
