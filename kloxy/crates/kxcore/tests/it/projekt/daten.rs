@@ -216,7 +216,7 @@ fn company_profile_reads_writes_and_applies() {
     // Anwenden: Text-Logo und Zusatz-Ziel ins Schema, ein Rückgängig-Schritt
     let mut cp = kxsdk::standard::company::CompanyProfile::load(&dir).unwrap();
     cp.attributes.push(kxsdk::project::sidecar::Attribute { label: "Zusatz".into(), value: "Muster GmbH".into(), target: kxsdk::project::sidecar::Target::Header(2) });
-    w.company_save(&cp, Some(&dir)).unwrap();
+    w.doc.company_save(&cp, Some(&dir)).unwrap();
     let r = check_undo_step(&mut w, |w| projdata::proj_company(w, Some(&format!("ordner={dirs};anwenden"))));
     assert!(r.message.contains("Firmenprofil angewendet"), "{}", r.message);
     let s = w.doc.session.as_ref().unwrap();
@@ -297,7 +297,7 @@ fn translate_lists_tables_and_replaces_texts() {
     let (mut w, _p) = open("tr");
     let r = projdata::proj_translate(&mut w, None);
     assert!(r.ok && r.message.contains("en (Englisch"), "{}", r.message);
-    let tables = w.translation_tables();
+    let tables = w.doc.translation_tables();
     assert!(tables.iter().any(|t| t.id == "en" && t.entries > 50));
 
     let r = check_undo_step(&mut w, |w| projdata::proj_translate(w, Some("sprache=en")));

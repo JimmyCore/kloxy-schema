@@ -147,7 +147,7 @@ pub async fn device_detail(core: State<'_, CoreHandle>) -> Result<Option<DeviceD
 
 #[tauri::command]
 pub async fn type_candidates(core: State<'_, CoreHandle>, query: String, only_group: Option<String>, limit: usize) -> Result<Vec<TypeCand>, String> {
-    core.call(move |c| c.type_candidates(&query, only_group.as_deref(), limit, &ArtSources::default())).await
+    core.call(move |c| c.doc.type_candidates(&query, only_group.as_deref(), limit, &ArtSources::default())).await
 }
 
 /// Is the selection still the one the dialog saw when it opened (sheet + object of the device)? Otherwise change nothing.

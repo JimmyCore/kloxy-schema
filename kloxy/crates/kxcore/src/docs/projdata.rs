@@ -224,16 +224,6 @@ impl Workspace {
         }
     }
 
-    /// Saves the profile in the company folder (at once, no undo step).
-    pub fn company_save(&mut self, profile: &CompanyProfile, dir: Option<&Path>) -> Result<(), String> {
-        pd::save_company(profile, &dir.map(Path::to_path_buf).unwrap_or_else(company_dir))
-    }
-
-    /// Copies a PNG as the company logo into the company folder (`Logo.png`) and enters it in the profile. Returns the file name.
-    pub fn company_set_logo(&mut self, png: &Path, dir: Option<&Path>) -> Result<String, String> {
-        pd::set_logo(png, &dir.map(Path::to_path_buf).unwrap_or_else(company_dir))
-    }
-
     /// Applies the company profile to the schema: logo and company texts (one undo step).
     pub fn company_apply(&mut self, dir: Option<&Path>) -> CommandOut {
         if self.doc.session.is_none() {
@@ -479,6 +469,16 @@ impl Document {
     /// Settings of the project (header of `main.ewm`). Single sheets have none: then everything is empty.
     pub fn project_settings(&self) -> ProjectSettings {
         pd::settings(self.session.as_ref(), self.kp.as_ref())
+    }
+
+    /// Saves the profile in the company folder (at once, no undo step).
+    pub fn company_save(&mut self, profile: &CompanyProfile, dir: Option<&Path>) -> Result<(), String> {
+        pd::save_company(profile, &dir.map(Path::to_path_buf).unwrap_or_else(company_dir))
+    }
+
+    /// Copies a PNG as the company logo into the company folder (`Logo.png`) and enters it in the profile. Returns the file name.
+    pub fn company_set_logo(&mut self, png: &Path, dir: Option<&Path>) -> Result<String, String> {
+        pd::set_logo(png, &dir.map(Path::to_path_buf).unwrap_or_else(company_dir))
     }
 }
 

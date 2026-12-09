@@ -11,18 +11,12 @@ use kxewf::session::tables::Translation;
 use std::path::{Path, PathBuf};
 
 impl Workspace {
-    /// All tables `Texte_*.txt` in the company folder and beside the symbol library (`MacSchema_Package`).
-    pub fn translation_tables(&self) -> Vec<TransTable> {
-        let lib = crate::base::symbols::library_paths().first().cloned();
-        pd::tables_in(&pd::table_roots(&company_dir(), lib.as_deref()))
-    }
-
     /// The table for an input: file path, short name (`en`), file name or language („Englisch“).
     pub fn translation_find(&self, which: &str) -> Result<(TransTable, Translation), String> {
         let q = which.trim();
         // a file path from an AI call counts only in the allowed folders (otherwise: search by name)
         let path = (Path::new(q).is_file() && path_guard(self, q).is_ok()).then(|| Path::new(q));
-        pd::find_table(q, path, &self.translation_tables())
+        pd::find_table(q, path, &self.doc.translation_tables())
     }
 
     /// Replaces fixed texts (`Text`, `Text_lck`) with the table; `back` translates back with the reversed table.
@@ -51,19 +45,6 @@ impl Workspace {
             }
         }
     }
-
-    /// PDF of all sheets with translated texts; the schema stays untouched. Returns the number of sheets.
-    pub fn translate_export_pdf(&mut self, table: &Translation, to: &Path) -> Result<usize, String> {
-        let nums = self.doc.page_nums();
-        let mut pages = Vec::new();
-        for n in nums {
-            let items = pd::translated_items(&self.doc.page_items(n), table);
-            let Some(h) = self.doc.session.as_ref().and_then(|s| s.doc(n)).map(|d| d.header()) else { continue };
-            pages.push(kxewf::pdf::PdfPage { width: h.paper[2], height: h.paper[3], items });
-        }
-        std::fs::write(to, kxewf::pdf::to_pdf(&pages)).map_err(|e| format!("PDF konnte nicht geschrieben werden: {e}"))?;
-        Ok(pages.len())
-    }
 }
 
 impl Document {
@@ -71,6 +52,25 @@ impl Document {
     pub fn translate_missing(&mut self, table: &Translation) -> Result<Vec<String>, String> {
         let s = self.session.as_mut().ok_or("Kein Schema geöffnet.")?;
         s.untranslated_texts(table).map_err(|e| e.to_string())
+    }
+
+    /// All tables `Texte_*.txt` in the company folder and beside the symbol library (`MacSchema_Package`).
+    pub fn translation_tables(&self) -> Vec<TransTable> {
+        let lib = crate::base::symbols::library_paths().first().cloned();
+        pd::tables_in(&pd::table_roots(&company_dir(), lib.as_deref()))
+    }
+
+    /// PDF of all sheets with translated texts; the schema stays untouched. Returns the number of sheets.
+    pub fn translate_export_pdf(&mut self, table: &Translation, to: &Path) -> Result<usize, String> {
+        let nums = self.page_nums();
+        let mut pages = Vec::new();
+        for n in nums {
+            let items = pd::translated_items(&self.page_items(n), table);
+            let Some(h) = self.session.as_ref().and_then(|s| s.doc(n)).map(|d| d.header()) else { continue };
+            pages.push(kxewf::pdf::PdfPage { width: h.paper[2], height: h.paper[3], items });
+        }
+        std::fs::write(to, kxewf::pdf::to_pdf(&pages)).map_err(|e| format!("PDF konnte nicht geschrieben werden: {e}"))?;
+        Ok(pages.len())
     }
 }
 
@@ -88,7 +88,7 @@ pub fn proj_translate(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         .map(str::to_string)
         .or_else(|| args.iter().find(|(k, v)| k.is_empty() && !["zurück", "zurueck", "fehlend", "pdf", "ersetzen"].contains(&v.to_lowercase().as_str())).map(|(_, v)| v.clone()));
     let Some(which) = which else {
-        let t = w.translation_tables();
+        let t = w.doc.translation_tables();
         return if t.is_empty() {
             out(w, true, "Keine Übersetzungstabellen (Texte_xx.txt) gefunden. Eine Datei kann mit „sprache=<Pfad>“ gewählt werden.", vec![])
         } else {
@@ -163,7 +163,7 @@ pub fn proj_translate(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         },
         "pdf" => {
             let Some(f) = target else { return out(w, false, "Für das PDF fehlt „ziel=<Datei.pdf>“.", vec![]) };
-            match w.translate_export_pdf(&table, &f) {
+            match w.doc.translate_export_pdf(&table, &f) {
                 Ok(n) => out(w, true, format!("PDF ({}) exportiert: {n} Blätter → {}", info.language, f.display()), vec![]),
                 Err(e) => out(w, false, e, vec![]),
             }
