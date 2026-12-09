@@ -1,0 +1,224 @@
+//! Tag commands: the path rule, its pattern and options, and setting a tag by hand.
+
+use super::inspect::selected_device;
+use super::{all_pages, done, failed, CommandOut};
+use crate::workspace::Workspace;
+
+/// `proj.tagrule` (Kennzeichnung): `pfad` = tags from page, letter and path (`-101M2`, several in one path `-101X2.1`,
+/// `.2`), kept up to date live, also terminal strips (one strip per path); `nummer` = consecutive as before (the tags
+/// stay as they are); `muster=…` sets the pattern (`{blatt}`, `{bk}`, `{pfad}`; empty = default).
+/// Switching on or a new pattern renames at once, one undo step.
+pub(super) fn tag_rule(w: &mut Workspace, arg: &str) -> CommandOut {
+    if let Some(p) = arg.trim().strip_prefix("muster=") {
+        return tag_pattern(w, p.trim());
+    }
+    if let Some((k, v)) = arg.trim().split_once('=') {
+        return tag_option(w, k.trim(), v.trim());
+    }
+    let want = match arg.trim().to_lowercase().as_str() {
+        "pfad" | "nach pfad" | "path" => "pfad",
+        "nummer" | "fortlaufend" | "" => "",
+        other => return failed(w, format!("Regel „{other}“ unbekannt: pfad oder nummer.")),
+    };
+    if w.session.as_ref().and_then(|s| s.project()).is_none() {
+        return failed(w, "Das braucht ein Projekt mit Blättern.");
+    }
+    if !crate::plant::io::ensure_kp(w) {
+        return failed(w, "Kein Schema geöffnet.");
+    }
+    if w.tag_rule_on() == (want == "pfad") {
+        return done(w, if want.is_empty() { "Kennzeichnung ist schon fortlaufend." } else { "Kennzeichnung ist schon nach Pfad." }, vec![]);
+    }
+    w.checkpoint();
+    w.mark_side();
+    if let Some(k) = w.kp.as_mut() {
+        k.tag_rule = want.to_string();
+    }
+    // in the header as EWF has it: bks (page first, 101M2) or kbs (M1012); off = consecutive
+    let mode = if want.is_empty() {
+        "knn"
+    } else if w.kp.as_ref().is_some_and(|k| k.tag_pattern.trim().starts_with("{bk}")) {
+        "kbs"
+    } else {
+        "bks"
+    };
+    set_tag_mode_header(w, mode);
+    let mut msg = if want.is_empty() { "Kennzeichnung fortlaufend: die Kennzeichen bleiben, wie sie sind.".to_string() } else { "Kennzeichnung nach Blatt und Pfad eingeschaltet.".to_string() };
+    if want == "pfad" {
+        if w.tags_frozen() {
+            msg.push_str(" Ein Stand ist schon freigegeben: bestehende Kennzeichen bleiben, bis die Regel nach einer neuen Revision gilt.");
+        } else if let Some(rep) = w.apply_tag_rule() {
+            let shown: Vec<String> = rep.renamed.iter().take(3).map(|(a, b)| format!("{a} → {b}")).collect();
+            msg = format!(
+                "Kennzeichnung nach Blatt und Pfad: {} Kennzeichen umbenannt ({}{}), {} Klemmen neu nummeriert. Rückgängig mit Strg+Z.",
+                rep.renamed.len(),
+                shown.join(", "),
+                if rep.renamed.len() > 3 { " …" } else { "" },
+                rep.terminals
+            );
+        }
+    }
+    if let Err(e) = crate::plant::io::save_kp(w) {
+        msg = e;
+    }
+    w.touch_all();
+    let pages = all_pages(w);
+    done(w, msg, pages)
+}
+
+/// `proj.tagrule muster=…`: sets the pattern of the path rule; while the rule runs it applies at once.
+fn tag_pattern(w: &mut Workspace, pattern: &str) -> CommandOut {
+    let std = kxewf::session::pathtags::DEFAULT_PATTERN;
+    let value = if pattern == std { "" } else { pattern };
+    if !value.is_empty() {
+        if let Err(e) = kxewf::session::pathtags::check_pattern(value) {
+            return failed(w, e);
+        }
+    }
+    if w.session.as_ref().and_then(|s| s.project()).is_none() {
+        return failed(w, "Das braucht ein Projekt mit Blättern.");
+    }
+    if !crate::plant::io::ensure_kp(w) {
+        return failed(w, "Kein Schema geöffnet.");
+    }
+    if w.kp.as_ref().is_some_and(|k| k.tag_pattern == value) {
+        return done(w, format!("Muster ist schon {}.", w.tag_pattern()), vec![]);
+    }
+    w.checkpoint();
+    w.mark_side();
+    if let Some(k) = w.kp.as_mut() {
+        k.tag_pattern = value.to_string();
+    }
+    if w.tag_rule_on() {
+        set_tag_mode_header(w, if value.starts_with("{bk}") { "kbs" } else { "bks" });
+    }
+    let example = kxewf::session::pathtags::path_base(&w.tag_pattern(), "M", 101, 2);
+    let mut msg = format!("Muster der Kennzeichnung nach Pfad: {} (Motor auf Blatt 101, Pfad 2: -{example}).", w.tag_pattern());
+    if let Some(rep) = w.apply_tag_rule() {
+        msg.push_str(&format!(" {} Kennzeichen umbenannt. Rückgängig mit Strg+Z.", rep.renamed.len()));
+    }
+    if let Err(e) = crate::plant::io::save_kp(w) {
+        msg = e;
+    }
+    w.touch_all();
+    let pages = all_pages(w);
+    done(w, msg, pages)
+}
+
+/// Sets the numbering kind in the header `bmk` (first part; additions like `_pre_upr` stay). `false`: nothing changed.
+pub(crate) fn set_tag_mode_header(w: &mut Workspace, mode: &str) -> bool {
+    let Some(p) = w.session.as_mut().and_then(|s| s.project_mut()) else { return false };
+    let cur = p.header("bmk").unwrap_or_else(|| "knn_pre_upr".into());
+    let mut parts: Vec<&str> = cur.trim().split('_').collect();
+    if parts.first() == Some(&mode) {
+        return false;
+    }
+    if parts.is_empty() || parts[0].is_empty() {
+        parts = vec!["knn", "pre", "upr"];
+    }
+    parts[0] = mode;
+    let v = parts.join("_");
+    if let Some(h) = p.main_mut().section_mut("HEADER") {
+        h.set("bmk", &v);
+    }
+    p.mark_modified();
+    true
+}
+
+/// `proj.tagrule index=stabil|neu`, `leisten=ganz|aufteilen`, `kabel=pfad|fortlaufend`: how the path rule works
+/// (project settings). While the rule runs it applies at once, one undo step.
+fn tag_option(w: &mut Workspace, key: &str, val: &str) -> CommandOut {
+    let v = val.to_lowercase();
+    let (field, on): (u8, bool) = match (key.to_lowercase().as_str(), v.as_str()) {
+        ("index", "stabil" | "bleibt") => (0, false),
+        ("index", "neu" | "lesereihenfolge" | "ordnen") => (0, true),
+        ("leisten", "ganz" | "eine") => (1, false),
+        ("leisten", "aufteilen" | "pfad") => (1, true),
+        ("kabel", "pfad" | "nach pfad") => (2, false),
+        ("kabel", "fortlaufend" | "nummer") => (2, true),
+        _ => return failed(w, format!("„{key}={val}“ unbekannt: index=stabil|neu, leisten=ganz|aufteilen, kabel=pfad|fortlaufend.")),
+    };
+    if w.session.as_ref().and_then(|s| s.project()).is_none() {
+        return failed(w, "Das braucht ein Projekt mit Blättern.");
+    }
+    if !crate::plant::io::ensure_kp(w) {
+        return failed(w, "Kein Schema geöffnet.");
+    }
+    let cur = w.kp.as_ref().map(|k| [k.tag_reorder, k.tag_split_strips, k.tag_cables_serial][field as usize]).unwrap_or(false);
+    if cur == on {
+        return done(w, "Kennzeichnung: schon so eingestellt.", vec![]);
+    }
+    w.checkpoint();
+    w.mark_side();
+    if let Some(k) = w.kp.as_mut() {
+        match field {
+            0 => k.tag_reorder = on,
+            1 => k.tag_split_strips = on,
+            _ => k.tag_cables_serial = on,
+        }
+    }
+    let what = match (field, on) {
+        (0, false) => "Index stabil: passende Kennzeichen bleiben, neue bekommen den nächsten freien Index",
+        (0, true) => "Index neu ordnen: je Pfad .1, .2 in Lesereihenfolge",
+        (1, false) => "Klemmenleisten bleiben ganz",
+        (1, true) => "abgesetzte Klemmen werden eine eigene Leiste",
+        (_, false) => "Kabel nach Pfad",
+        _ => "Kabel fortlaufend",
+    };
+    let mut msg = format!("Kennzeichnung: {what}.");
+    if let Some(rep) = w.apply_tag_rule() {
+        if !rep.renamed.is_empty() {
+            msg.push_str(&format!(" {} Kennzeichen umbenannt. Rückgängig mit Strg+Z.", rep.renamed.len()));
+        }
+    }
+    if let Err(e) = crate::plant::io::save_kp(w) {
+        msg = e;
+    }
+    w.touch_all();
+    let pages = all_pages(w);
+    done(w, msg, pages)
+}
+
+pub(super) fn set_tag(w: &mut Workspace, tag: &str) -> CommandOut {
+    let tag = tag.trim().to_string();
+    if tag.is_empty() {
+        return failed(w, "Kennzeichen darf nicht leer sein.");
+    }
+    let Some((page, _, _, k, _)) = selected_device(w) else { return failed(w, "Kein Gerät gewählt.") };
+    // with the path rule: a tag set by hand stays (fixed); "auto" gives it back to the rule
+    if w.tag_rule_on() {
+        let sym = w.session.as_ref().and_then(|s| s.model(page)).and_then(|m| m.device_of(k).and_then(|d| d.placement));
+        let ken = sym.and_then(|s| kxsdk::principle::xrefs::ken_of_sym(w.session.as_ref()?, s));
+        if tag.eq_ignore_ascii_case("auto") {
+            let Some(ken) = ken else { return failed(w, "Das Gerät hat kein Kennzeichen.") };
+            w.checkpoint();
+            w.mark_side();
+            if let Some(kp) = w.kp.as_mut() {
+                kp.fixed_tags.retain(|x| *x != ken);
+            }
+            let _ = crate::plant::io::save_kp(w);
+            // a small jump of the state, so the follow-up applies the rule at once
+            w.touch(page);
+            return done(w, "Kennzeichen wieder automatisch (nach Pfad).", vec![page]);
+        }
+        w.checkpoint();
+        w.mark_side();
+        let tagtxt = if tag.starts_with(['-', '=', '+']) { tag.clone() } else { w.session.as_ref().expect("schematic open").tag_text(&tag) };
+        w.session.as_mut().expect("schematic open").set_object_text(page, k, &tagtxt);
+        // the record after setting (the device may now belong to another tag)
+        let ken = sym.and_then(|s| kxsdk::principle::xrefs::ken_of_sym(w.session.as_ref()?, s)).or(ken);
+        if let (Some(ken), Some(kp)) = (ken, w.kp.as_mut()) {
+            if !kp.fixed_tags.contains(&ken) {
+                kp.fixed_tags.push(ken);
+            }
+        }
+        let _ = crate::plant::io::save_kp(w);
+        w.touch(page);
+        return done(w, format!("Kennzeichen {tagtxt} (von Hand, bleibt fest; „auto“ gibt es der Pfadregel zurück)"), vec![page]);
+    }
+    let tag = if tag.starts_with(['-', '=', '+']) { tag } else { w.session.as_ref().expect("schematic open: exec_arg checks is_open before every command").tag_text(&tag) };
+    w.checkpoint();
+    w.session.as_mut().expect("schematic open: exec_arg checks is_open before every command").set_object_text(page, k, &tag);
+    w.touch(page);
+    done(w, format!("Kennzeichen {tag}"), vec![page])
+}
