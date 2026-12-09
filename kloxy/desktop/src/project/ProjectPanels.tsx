@@ -1,46 +1,26 @@
-// Fenster der Projekt-Gruppe: Projektdaten, Firmenprofil, Übersetzen, Projekt-Einstellungen.
-// Die Fachlogik liegt im Kern (`kxcore::projdata`); hier stehen nur Eingaben und Anzeige.
+// Windows of the project group: project data, company profile, translate, project settings.
+// The domain logic is in the core (`kxcore::projdata`) and in `projectLogic.ts`; this file holds inputs and display.
 
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { useEffect, useState } from "react";
 import { core } from "../ipc";
 import { proj, type Attribute, type CompanyInfo, type CompanyProfile, type FieldChoice, type ProjectData, type ProjectSettings, type Target, type TransAction, type TransOut, type TransTable } from "./ipc";
+import { companyHint, dataHint, dataRows, effectivePattern, exampleTag, fileLabel, isPathMode, labelsOk, missingCsvName, modePattern, needsTarget, newAttribute, OPTION_LABELS, parseLogoSize, parseMaxPages, removeAt, replaceAt, settingsChanges, TAG_MODES, tableLabel, tagMode, targetFrom, targetKey, textRows, toggleOption, TRANS_ACTIONS, translatedPdfName, withMode, type AttrRow } from "./projectLogic";
 import { useUi } from "../state";
 import { Row, PathPick } from "./PageDialogs";
 import { closePanel } from "../shell/panels/index";
 import { afterChange, Btn, Note, RowAuto, Section, sameRect, saveCompanyDir, savedCompanyDir, syncPage, useAction, Win } from "./projectUi";
 
-// Der Firmenordner wird in den Einstellungen der Oberfläche gemerkt und beim Start an den Kern gegeben.
+// The company folder is kept in the UI settings and handed to the core at start.
 {
   const dir = savedCompanyDir();
   if (dir) void proj.companySetDir(dir).catch(() => undefined);
 }
 
-// ================================================================== Ziel eines Attributs
-
-/** Eine Zeile der Attributtabelle: das Attribut und die Beschreibung seines bisherigen Ziels. */
-interface AttrRow {
-  a: Attribute;
-  text: string;
-}
-
-const targetKey = (t: Target, fields: FieldChoice[]): string => {
-  if (t === "None") return "none";
-  if ("Header" in t) return `h${t.Header}`;
-  const i = fields.findIndex((f) => sameRect(f.rect, t.Field.rect));
-  return i >= 0 ? `f${i}` : "cur";
-};
-
-const targetFrom = (key: string, row: AttrRow, fields: FieldChoice[]): Target => {
-  if (key === "none") return "None";
-  if (key === "cur") return row.a.target;
-  if (key.startsWith("h")) return { Header: parseInt(key.slice(1), 10) };
-  const f = fields[parseInt(key.slice(1), 10)];
-  return { Field: { rect: f.rect, label: f.label } };
-};
+// ================================================================== Target of an attribute
 
 function TargetSelect({ row, fields, headers, onChange }: { row: AttrRow; fields: FieldChoice[]; headers: string[]; onChange: (t: Target) => void }) {
-  const key = targetKey(row.a.target, fields);
+  const key = targetKey(row.a.target, fields, sameRect);
   return (
     <select className="sg-input" value={key} aria-label={`Ziel von ${row.a.label}`} onChange={(e) => onChange(targetFrom(e.target.value, row, fields))}>
       <option value="none">Nur im Projekt</option>
@@ -82,14 +62,7 @@ function AttrTable({ rows, fields, headers, onChange, onRemove }: { rows: AttrRo
   );
 }
 
-const labelsOk = (rows: AttrRow[]) => {
-  const names = rows.map((r) => r.a.label.trim().toLowerCase());
-  if (names.some((n) => !n)) return "Jedes Attribut braucht eine Bezeichnung.";
-  if (new Set(names).size !== names.length) return "Zwei Attribute haben dieselbe Bezeichnung.";
-  return "";
-};
-
-// ================================================================== Projektdaten
+// ================================================================== Project data
 
 export function ProjectDataPanel() {
   const [d, setD] = useState<ProjectData | null>(null);
@@ -100,7 +73,7 @@ export function ProjectDataPanel() {
     await syncPage();
     const x = await proj.data();
     setD(x);
-    setRows(x.attributes.map((a, i) => ({ a, text: x.target_texts[i] ?? "" })));
+    setRows(dataRows(x));
   };
   useEffect(() => {
     void run(load);
@@ -119,7 +92,7 @@ export function ProjectDataPanel() {
       title="Projektdaten"
       width={760}
       height={380}
-      hint={note || (d && (d.saved ? `Gespeichert in ${d.sidecar}` : "Noch nicht gespeichert: es gelten die Vorgaben aus dem Schema.")) || undefined}
+      hint={dataHint(note, d)}
       error={err || bad || d?.warnings.join(" ")}
       onClose={closePanel}
       footer={
@@ -138,11 +111,11 @@ export function ProjectDataPanel() {
             rows={rows}
             fields={d.fields}
             headers={d.is_project ? d.header_names : []}
-            onChange={(i, a) => setRows(rows.map((r, k) => (k === i ? { ...r, a } : r)))}
-            onRemove={(i) => setRows(rows.filter((_, k) => k !== i))}
+            onChange={(i, a) => setRows(replaceAt(rows, i, { ...rows[i], a }))}
+            onRemove={(i) => setRows(removeAt(rows, i))}
           />
           <div style={{ padding: "0 var(--form-pad)" }}>
-            <Btn onClick={() => setRows([...rows, { a: { label: "", value: "", target: "None" }, text: "" }])}>Attribut hinzufügen</Btn>
+            <Btn onClick={() => setRows([...rows, { a: newAttribute(), text: "" }])}>Attribut hinzufügen</Btn>
           </div>
           {!d.is_project && <Note>Einzelblatt: der Projektkopf steht nur in Projekten (.ewf) zur Wahl.</Note>}
         </>
@@ -151,7 +124,7 @@ export function ProjectDataPanel() {
   );
 }
 
-// ================================================================== Firmenprofil
+// ================================================================== Company profile
 
 export function CompanyPanel() {
   const [info, setInfo] = useState<CompanyInfo | null>(null);
@@ -167,7 +140,7 @@ export function CompanyPanel() {
   useEffect(() => {
     void run(() => load());
   }, []);
-  const rows: AttrRow[] = (p?.attributes ?? []).map((a) => ({ a, text: "" }));
+  const rows = textRows(p?.attributes ?? []);
   const set = (patch: Partial<CompanyProfile>) => p && setP({ ...p, ...patch });
   const persist = async () => {
     if (!p || !info) return;
@@ -215,7 +188,7 @@ export function CompanyPanel() {
       title="Firmenprofil"
       width={680}
       height={470}
-      hint={note || (info && !info.exists ? "Im Ordner liegt noch kein Profil: es gelten die Vorgaben, gespeichert wird beim ersten Speichern." : undefined)}
+      hint={companyHint(note, info?.exists)}
       error={err || bad}
       onClose={closePanel}
       footer={
@@ -241,11 +214,11 @@ export function CompanyPanel() {
             rows={rows}
             fields={[]}
             headers={headers}
-            onChange={(i, a) => set({ attributes: p.attributes.map((x, k) => (k === i ? a : x)) })}
-            onRemove={(i) => set({ attributes: p.attributes.filter((_, k) => k !== i) })}
+            onChange={(i, a) => set({ attributes: replaceAt(p.attributes, i, a) })}
+            onRemove={(i) => set({ attributes: removeAt(p.attributes, i) })}
           />
           <div style={{ padding: "0 var(--form-pad)" }}>
-            <Btn onClick={() => set({ attributes: [...p.attributes, { label: "", value: "", target: "None" }] })}>Text hinzufügen</Btn>
+            <Btn onClick={() => set({ attributes: [...p.attributes, newAttribute()] })}>Text hinzufügen</Btn>
           </div>
           <Section>Logo</Section>
           <Row label="Bild (PNG)">
@@ -271,8 +244,8 @@ export function CompanyPanel() {
           <Row label="Grösse (pt)">
             <div style={{ display: "flex", gap: 16, alignItems: "center" }}>
               <input className="sg-input sg-mono" style={{ width: 80 }} value={String(p.logo_size)} aria-label="Logo-Grösse" onChange={(e) => {
-                const v = parseFloat(e.target.value.replace(",", "."));
-                if (!isNaN(v)) set({ logo_size: v });
+                const v = parseLogoSize(e.target.value);
+                if (v !== null) set({ logo_size: v });
               }} />
               <label className="sg-cb"><input type="checkbox" checked={p.logo_bold} onChange={(e) => set({ logo_bold: e.target.checked })} />fett</label>
             </div>
@@ -298,14 +271,7 @@ export function CompanyPanel() {
   );
 }
 
-// ================================================================== Übersetzen
-
-const ACTIONS: { id: TransAction; label: string; hint: string }[] = [
-  { id: "ersetzen", label: "Im Schema ersetzen", hint: "Feste Texte der Blätter mit der Tabelle ersetzen. Kennzeichen, Artikel und Anschlüsse bleiben." },
-  { id: "zurueck", label: "Zurückübersetzen", hint: "Mit der umgekehrten Tabelle zurück in die Ausgangssprache." },
-  { id: "fehlend", label: "Fehlende Wörter als CSV", hint: "Texte, die die Tabelle nicht kennt, als CSV (Semikolon) zum Ergänzen. Das Schema bleibt unverändert." },
-  { id: "pdf", label: "PDF mit übersetzten Texten", hint: "Alle Blätter als PDF mit übersetzten Texten. Das Schema bleibt unverändert." },
-];
+// ================================================================== Translate
 
 export function TranslatePanel() {
   const [tables, setTables] = useState<TransTable[] | null>(null);
@@ -335,12 +301,12 @@ export function TranslatePanel() {
       let target: string | undefined;
       const tag = cur?.id ?? "xx";
       if (action === "fehlend") {
-        const f = await save({ title: "Fehlende Texte als CSV speichern", defaultPath: `Fehlende_Texte_${tag}.csv`, filters: [{ name: "CSV", extensions: ["csv"] }] });
+        const f = await save({ title: "Fehlende Texte als CSV speichern", defaultPath: missingCsvName(tag), filters: [{ name: "CSV", extensions: ["csv"] }] });
         if (!f) return;
         target = f;
       } else if (action === "pdf") {
         const base = await core.outputName(0, "pdf");
-        const f = await save({ title: "PDF mit übersetzten Texten speichern", defaultPath: base.replace(/\.pdf$/i, `_${tag}.pdf`), filters: [{ name: "PDF", extensions: ["pdf"] }] });
+        const f = await save({ title: "PDF mit übersetzten Texten speichern", defaultPath: translatedPdfName(base, tag), filters: [{ name: "PDF", extensions: ["pdf"] }] });
         if (!f) return;
         target = f;
       }
@@ -349,7 +315,7 @@ export function TranslatePanel() {
       setRes(r);
       await afterChange(r);
     });
-  const a = ACTIONS.find((x) => x.id === action)!;
+  const a = TRANS_ACTIONS.find((x) => x.id === action)!;
   return (
     <Win
       title="Übersetzen"
@@ -361,7 +327,7 @@ export function TranslatePanel() {
       footer={
         <>
           <Btn onClick={closePanel}>Schliessen</Btn>
-          <Btn primary disabled={busy || !which || !docOpen} onClick={() => void go()} title={docOpen ? undefined : "Kein Schema geöffnet"}>{action === "fehlend" || action === "pdf" ? "Speichern unter …" : "Ausführen"}</Btn>
+          <Btn primary disabled={busy || !which || !docOpen} onClick={() => void go()} title={docOpen ? undefined : "Kein Schema geöffnet"}>{needsTarget(action) ? "Speichern unter …" : "Ausführen"}</Btn>
         </>
       }
     >
@@ -374,16 +340,16 @@ export function TranslatePanel() {
               <select className="sg-input" value={which} aria-label="Sprache" onChange={(e) => setWhich(e.target.value)}>
                 {tables.length === 0 && !custom && <option value="">Keine Tabelle gefunden</option>}
                 {tables.map((t) => (
-                  <option key={t.path} value={t.path}>{t.language} ({t.id}, {t.entries} Einträge)</option>
+                  <option key={t.path} value={t.path}>{tableLabel(t)}</option>
                 ))}
-                {custom && !tables.some((t) => t.path === custom) && <option value={custom}>{custom.split(/[\\/]/).pop()}</option>}
+                {custom && !tables.some((t) => t.path === custom) && <option value={custom}>{fileLabel(custom)}</option>}
               </select>
               <Btn onClick={() => void pickFile()}>Datei …</Btn>
             </div>
           </Row>
           <Row label="Aktion">
             <select className="sg-input" value={action} aria-label="Aktion" onChange={(e) => setAction(e.target.value as TransAction)}>
-              {ACTIONS.map((x) => (
+              {TRANS_ACTIONS.map((x) => (
                 <option key={x.id} value={x.id}>{x.label}</option>
               ))}
             </select>
@@ -410,18 +376,7 @@ export function TranslatePanel() {
   );
 }
 
-// ================================================================== Projekt-Einstellungen
-
-const OPTION_LABELS: Record<string, string> = { snap: "Fangen", grid: "Raster", lines: "Linien", trace: "Spur", color: "Farbe", frame: "Rahmen", memos: "Notizen" };
-const TAG_MODES: [string, string][] = [
-  ["man", "von Hand"],
-  ["knn", "fortlaufend"],
-  ["nrm", "je Anlage"],
-  ["bks", "nach Blatt und Pfad: -101M2"],
-  ["kbs", "nach Pfad, Buchstabe vorne: -M1012"],
-];
-const PATH_MODES = ["bks", "kbs"];
-const modePattern = (m: string) => (m === "kbs" ? "{bk}{blatt}{pfad}" : "{blatt}{bk}{pfad}");
+// ================================================================== Project settings
 
 export function SettingsPanel() {
   const [s, setS] = useState<ProjectSettings | null>(null);
@@ -437,28 +392,12 @@ export function SettingsPanel() {
     void run(load);
   }, []);
   const set = (patch: Partial<ProjectSettings>) => v && setV({ ...v, ...patch });
-  const changes = (): [string, string][] => {
-    if (!s || !v) return [];
-    const c: [string, string][] = [];
-    if (v.norm !== s.norm) c.push(["norm", v.norm]);
-    if (v.tag_format !== s.tag_format) c.push(["kennzeichen", v.tag_format]);
-    if (v.max_pages !== s.max_pages) c.push(["blattzahl", String(v.max_pages)]);
-    if (v.options.join(" ") !== s.options.join(" ")) c.push(["optionen", v.options.join(" ")]);
-    if (v.hide !== s.hide) c.push(["hide", v.hide]);
-    if (v.tag_profile !== s.tag_profile) c.push(["profil", v.tag_profile]);
-    if (v.tag_pattern.trim() !== s.tag_pattern) c.push(["muster", v.tag_pattern.trim()]);
-    if (v.tag_reorder !== s.tag_reorder) c.push(["index", v.tag_reorder ? "neu" : "stabil"]);
-    if (v.tag_split_strips !== s.tag_split_strips) c.push(["leisten", v.tag_split_strips ? "aufteilen" : "ganz"]);
-    if (v.tag_cables_serial !== s.tag_cables_serial) c.push(["kabel", v.tag_cables_serial ? "fortlaufend" : "pfad"]);
-    return c;
-  };
-  const diff = changes();
-  const mode = v?.tag_format.split("_")[0] ?? "";
-  const byPath = PATH_MODES.includes(mode);
-  // eine andere Art setzt das eigene Muster zurück: sonst widersprächen sich Art und Muster
-  const setMode = (m: string) => v && set({ tag_format: [m, ...v.tag_format.split("_").slice(1)].join("_"), tag_pattern: "" });
-  const pattern = v ? v.tag_pattern.trim() || modePattern(mode) : "";
-  const example = (p: string, bk: string, blatt: number, pfad: number) => "-" + p.replace("{blatt}", String(blatt)).replace("{bk}", bk).replace("{pfad}", String(pfad));
+  const diff = settingsChanges(s, v);
+  const mode = v ? tagMode(v.tag_format) : "";
+  const byPath = isPathMode(mode);
+  // another mode resets the own pattern: otherwise mode and pattern would contradict each other
+  const setMode = (m: string) => v && set({ tag_format: withMode(v.tag_format, m), tag_pattern: "" });
+  const pattern = v ? effectivePattern(v.tag_pattern, mode) : "";
   const apply = () =>
     run(async () => {
       if (diff.length === 0) return;
@@ -510,12 +449,12 @@ export function SettingsPanel() {
                 />
               </Row>
               <Row label="Beispiel">
-                <span className="sg-mono">{`${example(pattern, "M", 101, 2)}, ${example(pattern, "X", 101, 2)}, ${example(pattern, "W", 290, 5)}`}</span>
+                <span className="sg-mono">{`${exampleTag(pattern, "M", 101, 2)}, ${exampleTag(pattern, "X", 101, 2)}, ${exampleTag(pattern, "W", 290, 5)}`}</span>
               </Row>
               <Row label="Index">
                 <select className="sg-input" disabled={off} value={v.tag_reorder ? "neu" : "stabil"} aria-label="Index bei mehreren im Pfad" onChange={(e) => set({ tag_reorder: e.target.value === "neu" })}>
-                  <option value="stabil">{`bleibt: ${example(pattern, "W", 714, 4)}, .1, .2`}</option>
-                  <option value="neu">{`neu je Pfad: ${example(pattern, "W", 714, 4)}.1, .2`}</option>
+                  <option value="stabil">{`bleibt: ${exampleTag(pattern, "W", 714, 4)}, .1, .2`}</option>
+                  <option value="neu">{`neu je Pfad: ${exampleTag(pattern, "W", 714, 4)}.1, .2`}</option>
                 </select>
               </Row>
               <Row label="Klemmenleisten">
@@ -526,7 +465,7 @@ export function SettingsPanel() {
               </Row>
               <Row label="Kabel">
                 <select className="sg-input" disabled={off} value={v.tag_cables_serial ? "fortlaufend" : "pfad"} aria-label="Kabel" onChange={(e) => set({ tag_cables_serial: e.target.value === "fortlaufend" })}>
-                  <option value="pfad">{`nach Pfad: ${example(pattern, "W", 290, 5)}`}</option>
+                  <option value="pfad">{`nach Pfad: ${exampleTag(pattern, "W", 290, 5)}`}</option>
                   <option value="fortlaufend">fortlaufend: -W1</option>
                 </select>
               </Row>
@@ -540,12 +479,12 @@ export function SettingsPanel() {
               ))}
             </select>
           </Row>
-          <Row label="Höchstes Blatt"><input className="sg-input sg-mono" disabled={off} value={String(v.max_pages || "")} aria-label="Blattzahl" onChange={(e) => set({ max_pages: /^\d*$/.test(e.target.value) ? parseInt(e.target.value || "0", 10) : v.max_pages })} /></Row>
+          <Row label="Höchstes Blatt"><input className="sg-input sg-mono" disabled={off} value={String(v.max_pages || "")} aria-label="Blattzahl" onChange={(e) => set({ max_pages: parseMaxPages(e.target.value, v.max_pages) })} /></Row>
           <RowAuto label="Optionen">
             <div style={{ display: "flex", flexWrap: "wrap", gap: "2px 14px" }}>
               {v.option_words.map((w) => (
                 <label key={w} className="sg-cb">
-                  <input type="checkbox" disabled={off} checked={v.options.includes(w)} onChange={(e) => set({ options: e.target.checked ? [...v.options, w] : v.options.filter((x) => x !== w) })} />
+                  <input type="checkbox" disabled={off} checked={v.options.includes(w)} onChange={(e) => set({ options: toggleOption(v.options, w, e.target.checked) })} />
                   {OPTION_LABELS[w] ?? w}
                 </label>
               ))}
