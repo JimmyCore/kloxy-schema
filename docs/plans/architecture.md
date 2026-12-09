@@ -69,6 +69,9 @@ feature cannot be tested or used from the SDK without the whole core.
 - Each stage is a refactoring without new behaviour: tests stay green at every commit, and no stage changes the
   EWF bytes (corpus tests).
 - The program is already called `kloxy.exe` ([program name](../decisions/2026-12-08-program-named-kloxy.md)).
+- ARCH-5, next after ENG-E5.2: most workspace methods that only need the document stay on the workspace because
+  they ask whether an AI proposal is open (`proposal_open`, and the revision, cabinet and list guards built on it).
+  That question becomes a small part of its own the document side can ask, so these methods can move.
 - ARCH-5 follows [the document part visible in the core](../decisions/2026-12-09-document-part-visible-in-core.md); ARCH-7 splits large components
   [logic first](../decisions/2026-12-09-frontend-logic-before-components.md); comments of the public interfaces
   follow [English public docs first](../decisions/2026-12-09-english-public-docs-first.md).
