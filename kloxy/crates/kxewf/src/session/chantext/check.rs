@@ -1,128 +1,15 @@
-//! Channel texts ("Kanaltexte"): does the data point
-//! text in an SPS I/O box (`L01.TF21.MW01`) still name the device that is actually wired to it?
-//!
-//! Today these texts are typed by hand. Copying an I/O box four times and forgetting to adapt the
-//! texts gives four channels saying `L01.TF21.MW01`, while TF21…TF24 are connected. This check
-//! finds that in existing schemas, without a plant model:
-//!
-//! * **Channel** = an I/O box of EWF's PLC symbols: kind `lMod…` ("SPS-Input/Output mit
-//!   Text") or `LAbb_inp`/`LAbb_out` ("SPS Input/Output").
-//! * **Channel text** = the first token in one of its text fields that reads like an AKS address
-//!   with a data point code (`L01.TF21.MW01`). Which field does not matter.
-//! * **Device** = what is wired to the channel's connection (through wires, terminals and cable
-//!   cores, the same potentials the data point list uses), its main symbol. Its AKS is the first
-//!   AKS-like token in one of its text fields (`L01.TF21`; a full data point address counts too).
-//!
-//! Nothing is changed here. Every finding that can be repaired carries the new text; the caller
-//! applies it. Numbers given by repairs are unique over the whole run, so "repair all" is safe.
+//! The check itself: reads the I/O boxes and the devices wired to them, and builds the findings and repairs.
 
-use super::datapoints::{channel_of, Channel};
-use super::nets::{Potentials, Severity};
-use super::Session;
-use std::collections::{BTreeSet, HashMap, HashSet};
+use super::aks::*;
+use super::types::*;
+use crate::session::datapoints::{channel_of, Channel};
+use crate::session::nets::{Potentials, Severity};
+use crate::session::Session;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 /// Text fields of a symbol that can hold an AKS (the sheet text objects with `sym`).
 const FIELDS: &[kxmodel::Field] = &[kxmodel::Field::Text(1), kxmodel::Field::Text(2), kxmodel::Field::Text(3), kxmodel::Field::Text(4), kxmodel::Field::Desc, kxmodel::Field::Note];
-
-/// How AKS addresses look (until the AKS profile of the catalog exists, plan E1).
-#[derive(Clone, Debug, PartialEq)]
-pub struct AksRule {
-    /// separator between the levels (`L01.TF21.MW01`)
-    pub sep: char,
-    /// data point codes and the channel type they belong to
-    pub codes: Vec<(String, Channel)>,
-}
-
-impl Default for AksRule {
-    fn default() -> Self {
-        let c = |s: &str, ch| (s.to_string(), ch);
-        AksRule { sep: '.', codes: vec![c("MW", Channel::Ai), c("BM", Channel::Di), c("SM", Channel::Di), c("SB", Channel::Do), c("SW", Channel::Ao)] }
-    }
-}
-
-impl AksRule {
-    fn channel_of_code(&self, code: &str) -> Option<Channel> {
-        self.codes.iter().find(|(c, _)| c.eq_ignore_ascii_case(code)).map(|(_, ch)| *ch)
-    }
-
-    /// Code used for a new text on a channel of this type (the first one listed).
-    fn code_for(&self, ch: Channel) -> Option<&str> {
-        self.codes.iter().find(|(_, c)| *c == ch).map(|(s, _)| s.as_str())
-    }
-}
-
-/// A parsed AKS address: levels before the data point (`["L01", "TF21"]`) and the data point.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Aks {
-    pub levels: Vec<String>,
-    /// data point code and number (`("MW", 1)`)
-    pub point: Option<(String, u32)>,
-}
-
-impl Aks {
-    pub fn prefix(&self, sep: char) -> String {
-        self.levels.join(&sep.to_string())
-    }
-
-    pub fn text(&self, sep: char) -> String {
-        match &self.point {
-            Some((c, n)) => format!("{}{sep}{c}{n:02}", self.prefix(sep)),
-            None => self.prefix(sep),
-        }
-    }
-}
-
-/// Letters followed by digits ("TF21", "MW01"): (letters, number).
-fn code_num(seg: &str) -> Option<(String, u32)> {
-    let letters: String = seg.chars().take_while(|c| c.is_ascii_alphabetic()).collect();
-    let digits = &seg[letters.len()..];
-    if letters.is_empty() || digits.is_empty() || !digits.chars().all(|c| c.is_ascii_digit()) {
-        return None;
-    }
-    Some((letters, digits.parse().ok()?))
-}
-
-/// Parses one token. A data point needs a known code in the last level; without one the token is
-/// an aggregate address, which needs at least one level of the form letters + digits at its end.
-pub fn parse_aks(token: &str, rule: &AksRule) -> Option<Aks> {
-    let t = token.trim_matches(|c: char| !c.is_ascii_alphanumeric());
-    // at least two levels: a lone "PT100" or "B1" in a field is no address
-    if t.is_empty() || !t.contains(rule.sep) {
-        return None;
-    }
-    let segs: Vec<&str> = t.split(rule.sep).collect();
-    if segs.iter().any(|s| s.is_empty() || !s.chars().all(|c| c.is_ascii_alphanumeric())) {
-        return None;
-    }
-    let mut levels: Vec<String> = segs.iter().map(|s| s.to_string()).collect();
-    let mut point = None;
-    if levels.len() >= 2 {
-        if let Some((c, n)) = code_num(levels.last().unwrap()) {
-            if rule.channel_of_code(&c).is_some() {
-                point = Some((c.to_ascii_uppercase(), n));
-                levels.pop();
-            }
-        }
-    }
-    // the aggregate level: letters + digits (TF21, PU001)
-    code_num(levels.last()?)?;
-    Some(Aks { levels, point })
-}
-
-/// First AKS-like token of a text (`want_point`: only data point addresses).
-fn find_aks(text: &str, rule: &AksRule, want_point: bool) -> Option<(Aks, String)> {
-    text.split(|c: char| c.is_whitespace() || c == ',' || c == ';').find_map(|tok| {
-        let a = parse_aks(tok, rule)?;
-        (!want_point || a.point.is_some()).then(|| (a, tok.trim_matches(|c: char| !c.is_ascii_alphanumeric()).to_string()))
-    })
-}
-
-/// Same address when the shorter one is the end of the longer (`H.L01.TF21` = `L01.TF21`).
-fn same_prefix(a: &[String], b: &[String]) -> bool {
-    let n = a.len().min(b.len());
-    n > 0 && a[a.len() - n..].iter().zip(&b[b.len() - n..]).all(|(x, y)| x.eq_ignore_ascii_case(y))
-}
 
 /// Is this symbol kind an I/O box (channel)?
 pub fn is_channel_kind(kind: &str) -> bool {
@@ -130,60 +17,8 @@ pub fn is_channel_kind(kind: &str) -> bool {
     k.starts_with("lmod") || k.starts_with("labb_inp") || k.starts_with("labb_out")
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub enum ChanKind {
-    /// the text names another device than the one wired to the channel
-    WrongDevice,
-    /// two channels with the same text (and the same, correct device)
-    Duplicate,
-    /// a text, but nothing is wired to the channel
-    NoDevice,
-    /// the data point code does not fit the channel type (MW on a digital output …)
-    CodeMismatch,
-    /// the wired device has no AKS, the text cannot be checked
-    DeviceWithoutAks,
-    /// a wired device with AKS, but no text on the channel
-    Missing,
-}
-
-/// One text change of a repair.
-#[derive(Clone, Debug, PartialEq)]
-pub struct TextFix {
-    pub page: i64,
-    pub obj: kxmodel::ElementId,
-    pub text: String,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct ChanFinding {
-    pub severity: Severity,
-    pub kind: ChanKind,
-    pub page: i64,
-    /// objects to select (the box and its text)
-    pub objs: Vec<kxmodel::ElementId>,
-    pub at: Option<[f64; 2]>,
-    pub text: String,
-    /// label of the repair button and the changes it makes (none: cannot be repaired here)
-    pub fix: Option<(String, Vec<TextFix>)>,
-    /// the channel (Sym), its data point text and the AKS of the wired device (for [`ChanBaseline`])
-    pub sym: kxmodel::PlacementId,
-    pub token: Option<String>,
-    pub device: Option<String>,
-}
-
-/// Result of a run: the findings and the data point text of every channel (`None`: no text).
-#[derive(Clone, Debug, Default)]
-pub struct ChanReport {
-    pub findings: Vec<ChanFinding>,
-    pub tokens: HashMap<kxmodel::PlacementId, Option<String>>,
-    /// AKS of every device that has one (main symbol → `L01.TF21`)
-    pub devices: HashMap<kxmodel::PlacementId, String>,
-    /// channel → the (first) device wired to it
-    pub wired: HashMap<kxmodel::PlacementId, kxmodel::PlacementId>,
-}
-
 /// A text field of a placed symbol (from the sheet facts).
-use super::facts::SymText as Field;
+use crate::session::facts::SymText as Field;
 
 struct ChannelInfo {
     sym: kxmodel::PlacementId,
@@ -212,8 +47,8 @@ impl Session {
         self.channel_report_with(pot, rule).findings
     }
 
-    /// Kanalbericht mit der üblichen Regel (`AksRule::default`), einmal je Stand wie die Netze (`Session::potentials`).
-    /// Er liest nur Blätter und Projektdatei, deren Stände die Netze schon vergleichen.
+    /// Channel report with the usual rule (`AksRule::default`), once per state like the nets (`Session::potentials`).
+    /// It reads only pages and the project file, whose states the nets already compare.
     pub fn channel_report(&mut self) -> std::io::Result<Arc<ChanReport>> {
         let pot = self.potentials()?;
         if let Some((p, c)) = &self.nets_cache.lock().unwrap_or_else(|e| e.into_inner()).chan {
@@ -253,7 +88,7 @@ impl Session {
         // the AKS of a device: its own fields, then those of its sub-symbols
         let mut subs: HashMap<kxmodel::PlacementId, Vec<kxmodel::PlacementId>> = HashMap::new();
         for s in pot.kinds.keys() {
-            let r = super::sim::root_of(pot, *s);
+            let r = crate::session::sim::root_of(pot, *s);
             if r != *s {
                 subs.entry(r).or_default().push(*s);
             }
@@ -297,7 +132,7 @@ impl Session {
                     if *s == c || ks.contains("Kle") || ks.contains("Kab") || kl.starts_with("labb") || is_channel_kind(ks) || kl.contains("mod_") {
                         continue;
                     }
-                    let root = super::sim::root_of(pot, *s);
+                    let root = crate::session::sim::root_of(pot, *s);
                     if is_channel_kind(kind_of(root)) || kind_of(root).to_ascii_lowercase().contains("mod_") {
                         continue;
                     }
@@ -457,7 +292,7 @@ impl Session {
         let tokens = infos.iter().map(|i| (i.sym, i.point.as_ref().map(|p| p.2.clone()))).collect();
         let mut devices = HashMap::new();
         for s in fields.keys() {
-            if super::sim::root_of(pot, *s) == *s && !is_channel_kind(kind_of(*s)) {
+            if crate::session::sim::root_of(pot, *s) == *s && !is_channel_kind(kind_of(*s)) {
                 if let Some(a) = device_aks(*s) {
                     devices.insert(*s, a.prefix(sep));
                 }
@@ -508,93 +343,5 @@ impl Session {
             }
         }
         n
-    }
-}
-
-/// Keeping channel texts linked (plan C3): what was already there is left alone, what an edit
-/// brought is repaired at once.
-///
-/// Taken after loading, after every automatic repair and after undo/redo. A later run is compared
-/// with it: a finding that was there before (an old copy error in a schema from EWF) stays a
-/// finding for the person to decide. A finding the last edit caused is repaired automatically, unless
-/// the edit was typing the channel text itself:
-///
-/// * a box copied and wired to another sensor (new Sym) → text follows the sensor;
-/// * a box rewired, or the AKS of the sensor changed (text unchanged) → text follows;
-/// * a new box wired to a sensor with AKS, no text yet → text is set;
-/// * someone typed a text into the box (text differs from the baseline) → never overwritten.
-#[derive(Clone, Debug, Default)]
-pub struct ChanBaseline {
-    seen: HashSet<(i64, ChanKind, Option<String>, Option<String>)>,
-    tokens: HashMap<kxmodel::PlacementId, Option<String>>,
-    devices: HashMap<kxmodel::PlacementId, String>,
-}
-
-impl ChanBaseline {
-    pub fn new(r: &ChanReport) -> ChanBaseline {
-        ChanBaseline { seen: r.findings.iter().map(Self::key).collect(), tokens: r.tokens.clone(), devices: r.devices.clone() }
-    }
-
-    fn key(f: &ChanFinding) -> (i64, ChanKind, Option<String>, Option<String>) {
-        (f.page, f.kind.clone(), f.token.as_ref().map(|t| t.to_ascii_uppercase()), f.device.as_ref().map(|t| t.to_ascii_uppercase()))
-    }
-
-    /// AKS renamed at a device since the baseline: `(old, new)`. Left out when the old AKS still
-    /// belongs to another device (then a text naming it cannot be told apart).
-    pub fn renames(&self, r: &ChanReport) -> Vec<(String, String)> {
-        let mut out: Vec<(String, String)> = Vec::new();
-        for (sym, old) in &self.devices {
-            let Some(new) = r.devices.get(sym) else { continue };
-            if new.eq_ignore_ascii_case(old) || r.devices.values().any(|v| v.eq_ignore_ascii_case(old)) {
-                continue;
-            }
-            if !out.iter().any(|(o, _)| o.eq_ignore_ascii_case(old)) {
-                out.push((old.clone(), new.clone()));
-            }
-        }
-        out.sort();
-        out
-    }
-
-    /// Indices of the findings to repair automatically.
-    pub fn auto(&self, r: &ChanReport) -> Vec<usize> {
-        (0..r.findings.len())
-            .filter(|i| {
-                let f = &r.findings[*i];
-                let followable = matches!(f.kind, ChanKind::WrongDevice | ChanKind::Duplicate | ChanKind::Missing);
-                // a box of the baseline whose text changed: typed by hand
-                let typed = self.tokens.get(&f.sym).is_some_and(|old| old.as_ref().map(|t| t.to_ascii_uppercase()) != f.token.as_ref().map(|t| t.to_ascii_uppercase()));
-                followable && f.fix.is_some() && !typed && !self.seen.contains(&Self::key(f))
-            })
-            .collect()
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn parses_addresses() {
-        let r = AksRule::default();
-        let a = parse_aks("L01.TF21.MW01", &r).unwrap();
-        assert_eq!(a.levels, vec!["L01", "TF21"]);
-        assert_eq!(a.point, Some(("MW".into(), 1)));
-        assert_eq!(a.text('.'), "L01.TF21.MW01");
-        let b = parse_aks("L01.TF21", &r).unwrap();
-        assert_eq!(b.point, None);
-        assert!(parse_aks("TF21", &r).is_none(), "one level is no address");
-        assert!(parse_aks("PT100", &r).is_none());
-        // not an AKS
-        assert!(parse_aks("DE1.1", &r).is_some_and(|a| a.point.is_none()) || parse_aks("DE1.1", &r).is_none());
-        assert!(parse_aks("Vorlauf", &r).is_none());
-        assert!(parse_aks("24V", &r).is_none());
-        assert!(parse_aks("L01..TF21", &r).is_none());
-        // unknown code: an aggregate level, not a data point
-        assert_eq!(parse_aks("L01.TF21.XY01", &r).unwrap().point, None);
-        assert!(same_prefix(&b.levels, &["TF21".to_string()]));
-        assert!(!same_prefix(&b.levels, &["TF22".to_string()]));
-        assert_eq!(find_aks("Vorlauf L01.TF21.MW01", &r, true).unwrap().1, "L01.TF21.MW01");
-        assert!(find_aks("L01.TF21", &r, true).is_none());
     }
 }
