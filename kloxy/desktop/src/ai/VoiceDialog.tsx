@@ -2,7 +2,7 @@
 // Probehören. Gespeichert wird im Kern (`sprache.json`); Schlüssel gibt es hier nicht (KI-Zugang).
 
 import { useEffect, useState } from "react";
-import { voice, type VoiceConfig, type VoiceInfo } from "../ipc_chat";
+import { voice, type VoiceConfig, type VoiceInfo } from "./ipc_chat";
 import { preview, stopSpeaking, useSpeaking } from "./speech";
 import { store } from "../state";
 

@@ -1,7 +1,7 @@
 // Eingabe der Blattansicht: Zeiger, Mausrad und Rechtsklick auf der Overlay-Ebene sowie die Antwort des Kerns auf eine Eingabe.
 
 import type { InputEv, InputOut } from "../ipc";
-import { settingsIpc } from "../ipc_settings";
+import { settingsIpc } from "../settings/ipc";
 import type { SheetController } from "./controller";
 import { clamp, reducedMotion } from "./motion";
 

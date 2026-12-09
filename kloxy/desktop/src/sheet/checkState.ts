@@ -2,7 +2,7 @@
 // Ein kleiner Speicher wie `state.ts`, getrennt davon, damit die Prüfansichten für sich stehen.
 
 import { useSyncExternalStore } from "react";
-import type { Findings, RevMarks, RevOpenAsk, SimView, StdRun } from "../ipc_check";
+import type { Findings, RevMarks, RevOpenAsk, SimView, StdRun } from "../check/ipc";
 
 /** Farbe einer Art von Änderung (Marken im Blatt, Vergleich, Revisions-PDF). */
 export const REV_COLORS: Record<string, string> = {

@@ -3,7 +3,7 @@
 
 import { useSyncExternalStore } from "react";
 import { execKernel } from "../commands/registry";
-import { plc, type IoClass, type PlcOverview } from "../ipc_plc";
+import { plc, type IoClass, type PlcOverview } from "./ipc";
 
 interface PlcState {
   ov: PlcOverview | null;

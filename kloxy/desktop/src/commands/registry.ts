@@ -6,14 +6,14 @@ import { applyFlags, refreshSheets, setPanels, store, view, type Workspace } fro
 import { closeSheetTab, detachAtCursor, openSheetTab, stepSheetTab } from "../shell/sheetTabs";
 import { applyPages, openDocument } from "./open";
 import { saveAs } from "./saveas";
-import { focusChat } from "../shell/Chat";
+import { focusChat } from "../ai/Chat";
 import { syncAi } from "../ai/sync";
 import { exportDxf, exportPdf, printPdf } from "./output";
 import { refreshProject } from "../project/sync";
-import { loadSymbol } from "../shell/SymbolPicker";
-import { quickInsertOrExplorer } from "../shell/QuickInsert";
+import { loadSymbol } from "../symbols/SymbolPicker";
+import { quickInsertOrExplorer } from "../symbols/QuickInsert";
 import { openPanel } from "../shell/panels/index";
-import { openCurrentPageProps, savePageTemplate } from "../shell/panels/StructurePanels";
+import { openCurrentPageProps, savePageTemplate } from "../plant/StructurePanels";
 import { firstLastPage, pasteAtPointer, renameSelection, takeGoto } from "./edit";
 import { areaCheck, exportRevPdf, exportSvg, runPipes, runStd, runTexts, simReset, toggleRevMarks, toggleSim } from "./check";
 import { checkUi, effectiveTheme, getSheetPref, SHEET_THEMES } from "../sheet";
@@ -25,8 +25,8 @@ import { isFloat, zoneOfTab } from "../dock/model";
 import { dock } from "../dock/store";
 import { chooseSheetTheme, currentSheetThemeId, cycleSheetTheme } from "./sheetTheme";
 import { chooseScheme, currentScheme, cycleScheme, SCHEMES } from "./scheme";
-import { openTypical } from "../shell/panels/SettingsPanels";
-import { openSymbolImport } from "../shell/panels/SymbolIoPanels";
+import { openTypical } from "../settings/SettingsPanels";
+import { openSymbolImport } from "../symbols/SymbolIoPanels";
 
 export interface Command {
   id: string;
@@ -270,7 +270,7 @@ COMMANDS.push(
   { id: "sheet.last", label: "Letztes Blatt", cmd: "LETZTESBLATT", keys: "Ende", run: () => firstLastPage(true) },
 );
 
-// Checks and simulation (core: checks, standard, sim, revview; windows in shell/panels/CheckPanels.tsx)
+// Checks and simulation (core: checks, standard, sim, revview; windows in check/CheckPanels.tsx)
 COMMANDS.push(
   { id: "check.designations", label: "Kennbuchstaben", cmd: "KENNBUCHSTABEN", desc: "Kennzeichen prüfen, die vom Profil (DIN 40719, IEC 81346) abweichen, und umstellen", own: true, run: () => openPanel("check.designations") },
   { id: "proj.designations.apply", label: "Kennbuchstaben umstellen", cmd: "KENNBUCHSTABENUMSTELLEN", desc: "Alle Kennzeichen auf das gewählte Profil umstellen und neu nummerieren", own: true, run: () => openPanel("check.designations") },
@@ -288,7 +288,7 @@ COMMANDS.push(
   { id: "out.revpdf", label: "Revisions-PDF", cmd: "REVISIONSPDF", desc: "Änderungsliste und die geänderten Blätter mit Wolken als PDF", own: true, run: () => void exportRevPdf() },
 );
 
-// Settings, key overview, typical, rename aggregate, page folders (core: settings, plantcmd; windows in shell/panels/SettingsPanels.tsx)
+// Settings, key overview, typical, rename aggregate, page folders (core: settings, plantcmd; windows in settings/SettingsPanels.tsx)
 COMMANDS.push(
   { id: "app.settings", label: "Einstellungen", cmd: "EINSTELLUNGEN", keys: "Strg+,", desc: "Darstellung, Raster und Fang, Ordner und Tastenkürzel; Änderungen gelten sofort", own: true, run: () => openPanel("app.settings") },
   { id: "app.keys", label: "Tastenkürzel", cmd: "TASTEN", keys: "F1", desc: "Alle Tastenkürzel und Mausaktionen", own: true, run: () => openPanel("app.keys") },

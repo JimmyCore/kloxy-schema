@@ -4,10 +4,10 @@
 
 import { save } from "@tauri-apps/plugin-dialog";
 import { core } from "../ipc";
-import { check, type SimView } from "../ipc_check";
+import { check, type SimView } from "../check/ipc";
 import { showTab } from "../dock/actions";
 import { changeHooks } from "../project/sync";
-import { afterChange } from "../shell/panels/projectUi";
+import { afterChange } from "../project/projectUi";
 import { checkUi } from "../sheet";
 import { store, view } from "../state";
 import { runCommand } from "./registry";

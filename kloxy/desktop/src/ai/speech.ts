@@ -7,7 +7,7 @@
 // Verständlichkeit zu verlieren. Hinter der Kette misst ein Analyser den Pegel für die Sprachwolke.
 
 import { useSyncExternalStore } from "react";
-import { voice, type VoiceConfig } from "../ipc_chat";
+import { voice, type VoiceConfig } from "./ipc_chat";
 import { setOutputProbe, type Levels } from "./voiceLevel";
 
 let ctx: AudioContext | null = null;

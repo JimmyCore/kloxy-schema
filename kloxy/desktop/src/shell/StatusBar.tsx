@@ -7,8 +7,8 @@ import { showTab } from "../dock/actions";
 import { useEffect, useState, type ReactNode } from "react";
 import { command, runCommand } from "../commands/registry";
 import { store, useUi, view, type LineMode } from "../state";
-import { GridControls, type GridPart } from "./panels/GridControls";
-import { Seg } from "./panels/controls";
+import { GridControls, type GridPart } from "../settings/GridControls";
+import { Seg } from "../settings/controls";
 
 const MODES: { id: LineMode; label: string; tip: string }[] = [
   { id: "90", label: "90°", tip: "Rechtwinklig, ein Knick (Tab wechselt den Knick)" },

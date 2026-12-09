@@ -17,7 +17,7 @@ import { ALL_ID, docked, type SheetTab } from "../sheet/tabs";
 import { applyFlags, refreshSheets, store, useUi, view, workspaceOf } from "../state";
 import { openContextMenu, openLocalMenu } from "./ContextMenu";
 import { HScroll } from "./HScroll";
-import { syncPage } from "./panels/projectUi";
+import { syncPage } from "../project/projectUi";
 import { activateSheetTab, closeSheetTab, detachAtCursor, duplicateSheetTab, moveSheetTab, retargetSheetTab, sheetTabs, useSheetTabs } from "./sheetTabs";
 
 /** Formularfeld direkt auf dem Blatt bearbeiten (Eingabe über der Ansicht, Ergebnis über den Kernbefehl `form.field`). */

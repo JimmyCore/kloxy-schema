@@ -3,19 +3,19 @@
 // und ruft Befehle über `execKernel` oder Tauri-Befehle aus `ipc.ts` auf.
 
 import type { ComponentType } from "react";
-import { AGENT_PANELS } from "./AgentPanels";
-import { ARTICLE_PANELS } from "./ArticlePanels";
-import { CABINET_PANELS } from "./CabinetPanels";
-import { CATALOG_PANELS } from "./CatalogPanels";
-import { CHECK_PANELS } from "./CheckPanels";
-import { IO_PRINCIPLE_PANELS } from "./IoPrinciplePanels";
+import { AGENT_PANELS } from "../../ai/AgentPanels";
+import { ARTICLE_PANELS } from "../../catalog/ArticlePanels";
+import { CABINET_PANELS } from "../../cabinet/CabinetPanels";
+import { CATALOG_PANELS } from "../../catalog/CatalogPanels";
+import { CHECK_PANELS } from "../../check/CheckPanels";
+import { IO_PRINCIPLE_PANELS } from "../../plant/IoPrinciplePanels";
 import { store } from "../../state";
-import { CompanyPanel, ProjectDataPanel, SettingsPanel, TranslatePanel } from "./ProjectPanels";
-import { RevisionsPanel } from "./RevListPanels";
-import { STRUCTURE_PANELS } from "./StructurePanels";
-import { SEARCH_PANELS } from "./SearchPanels";
-import { SETTINGS_PANELS } from "./SettingsPanels";
-import { SYMBOL_IO_PANELS } from "./SymbolIoPanels";
+import { CompanyPanel, ProjectDataPanel, SettingsPanel, TranslatePanel } from "../../project/ProjectPanels";
+import { RevisionsPanel } from "../../project/RevListPanels";
+import { STRUCTURE_PANELS } from "../../plant/StructurePanels";
+import { SEARCH_PANELS } from "../../search/SearchPanels";
+import { SETTINGS_PANELS } from "../../settings/SettingsPanels";
+import { SYMBOL_IO_PANELS } from "../../symbols/SymbolIoPanels";
 
 export const PANELS: Record<string, ComponentType> = {};
 

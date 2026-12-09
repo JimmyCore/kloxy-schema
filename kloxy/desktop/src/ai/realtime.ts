@@ -10,7 +10,7 @@
 //   Gespräch; kloxy sagt es dann von selbst.
 // - Gesagtes steht im Verlauf der Zentrale (`dispatch.log`).
 
-import { dispatch, voice } from "../ipc_chat";
+import { dispatch, voice } from "./ipc_chat";
 import { setInputLevel, setOutputProbe, type Levels } from "./voiceLevel";
 import { attachFx } from "./speech";
 

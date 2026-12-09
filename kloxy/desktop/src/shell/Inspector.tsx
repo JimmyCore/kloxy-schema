@@ -6,11 +6,11 @@
 import { CaretDown, CaretRight, Copy, Sliders, TextAlignCenter, TextAlignLeft, TextAlignRight, Trash } from "@phosphor-icons/react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { command, execKernel, runCommand } from "../commands/registry";
-import { structure, type InspectDetail, type InspectFull, type PageProps } from "../ipc_structure";
+import { structure, type InspectDetail, type InspectFull, type PageProps } from "../plant/ipc_structure";
 import { useUi } from "../state";
-import { showSymbol } from "./DeviceTree";
+import { showSymbol } from "../plant/DeviceTree";
 import { CmdIcon } from "./icons";
-import { openPageProps } from "./panels/StructurePanels";
+import { openPageProps } from "../plant/StructurePanels";
 
 // ---------------------------------------------------------------- Eingabefelder
 

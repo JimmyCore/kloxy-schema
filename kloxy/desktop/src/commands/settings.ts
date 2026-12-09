@@ -2,7 +2,7 @@
 // Theme, Blattfarbe, Rasterform, Scrollen und Pfadeinteilung, und das Ändern über den Kern. Der Kern ist der einzige
 // Speicherort: was früher im Browserspeicher lag (Firmenordner, Rollen), steht jetzt in den Einstellungen.
 
-import { settingsIpc, type Settings, type SettingsPatch } from "../ipc_settings";
+import { settingsIpc, type Settings, type SettingsPatch } from "../settings/ipc";
 import { store, view } from "../state";
 import { effectiveTheme, getSheetPref, setSheetPref } from "../sheet";
 import { applySheetTheme } from "./sheetTheme";

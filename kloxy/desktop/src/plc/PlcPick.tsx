@@ -5,7 +5,7 @@
 import { X } from "@phosphor-icons/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { argVal, plc, type ChannelChoice, type ModuleSummary } from "../ipc_plc";
+import { argVal, plc, type ChannelChoice, type ModuleSummary } from "./ipc";
 import { plcStore, refresh, run, usePlc } from "./store";
 import "./plc.css";
 

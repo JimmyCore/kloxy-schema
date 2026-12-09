@@ -5,12 +5,12 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { command, execKernel, runCommand } from "../commands/registry";
 import { showPotentialAt } from "../commands/check";
-import { type ContextMenu, type MenuItem, type Prompt } from "../ipc_settings";
+import { type ContextMenu, type MenuItem, type Prompt } from "../settings/ipc";
 import { store } from "../state";
-import { Modal, Row } from "./PageDialogs";
-import { editSymbolInEditor, saveSelectionAsSymbol } from "./panels/CatalogPanels";
-import { openTypical } from "./panels/SettingsPanels";
-import { openQuickInsert } from "./QuickInsert";
+import { Modal, Row } from "../project/PageDialogs";
+import { editSymbolInEditor, saveSelectionAsSymbol } from "../catalog/CatalogPanels";
+import { openTypical } from "../settings/SettingsPanels";
+import { openQuickInsert } from "../symbols/QuickInsert";
 import { openSheetTab, openWindowAtCursor } from "./sheetTabs";
 
 // ---------------------------------------------------------------- Zustand (ein Menü zugleich)

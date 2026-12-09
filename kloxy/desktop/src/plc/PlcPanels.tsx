@@ -4,7 +4,7 @@
 
 import { ArrowsClockwise, CaretDown, CaretRight, Crosshair, Info, MagnifyingGlass, Square, Warning, WarningOctagon } from "@phosphor-icons/react";
 import { useEffect, useMemo, useState } from "react";
-import { argVal, plc, type ChannelView, type DemandView, type IoClass, type ModuleSummary, type ModuleType, type ModuleView, type PlcOverview, type PlcSelection, type Severity, type SlotView, type StationView } from "../ipc_plc";
+import { argVal, plc, type ChannelView, type DemandView, type IoClass, type ModuleSummary, type ModuleType, type ModuleView, type PlcOverview, type PlcSelection, type Severity, type SlotView, type StationView } from "./ipc";
 import { useUi } from "../state";
 import { takeGoto } from "../commands/edit";
 import { startDrag, type Payload } from "./drag";

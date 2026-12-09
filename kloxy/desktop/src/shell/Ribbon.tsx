@@ -9,9 +9,9 @@ import { store, useUi } from "../state";
 import { CmdIcon } from "./icons";
 import { HScroll } from "./HScroll";
 import { MENUS, tabsFor, WORKSPACES, type RibbonGroup, type RibbonItem } from "./ribbonLayout";
-import { barKeys, currentVariant, dropIndexAt, isArmed, isFav, isFavArmed, loadFavs, loadSymbolNames, moveKey, overBar, partById, placeFav, placePart, placeTerminals, removeKey, resetBar, setFav, showsStd, symbolName, toggleStd, usePartsRev, variantsOf, type BarKey, type Part } from "./parts";
-import { blit, symbolBitmap, symbolBitmapNow } from "./symbolThumb";
-import { PartIcon } from "./partIcons";
+import { barKeys, currentVariant, dropIndexAt, isArmed, isFav, isFavArmed, loadFavs, loadSymbolNames, moveKey, overBar, partById, placeFav, placePart, placeTerminals, removeKey, resetBar, setFav, showsStd, symbolName, toggleStd, usePartsRev, variantsOf, type BarKey, type Part } from "../symbols/parts";
+import { blit, symbolBitmap, symbolBitmapNow } from "../symbols/symbolThumb";
+import { PartIcon } from "../symbols/partIcons";
 import "./ribbon.css";
 
 /** Erster Satzteil einer Beschreibung (bis Strichpunkt, Gedankenstrich oder Klammer), höchstens gut 80 Zeichen. */

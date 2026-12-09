@@ -1,6 +1,6 @@
 // Schema eingeschaltet (Simulation): Färbung der Blätter nach Spannung, Gerätezustand und Kurzschlüssen.
 
-import type { SimPage, SimView } from "../ipc_check";
+import type { SimPage, SimView } from "../check/ipc";
 import type { Item, PageData } from "./decode";
 import type { Look } from "./render";
 

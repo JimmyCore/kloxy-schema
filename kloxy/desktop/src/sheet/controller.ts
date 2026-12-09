@@ -5,8 +5,8 @@
 
 import { core, type AiPointer, type DragOut, type InputEv, type InputOut, type LineMark, type PageInfo, type PlacePlan } from "../ipc";
 import type { Goto } from "../ipc_edit";
-import type { RevMark, RevMarks, SimView } from "../ipc_check";
-import type { ContextMenu, Crosshair, GridStyle } from "../ipc_settings";
+import type { RevMark, RevMarks, SimView } from "../check/ipc";
+import type { ContextMenu, Crosshair, GridStyle } from "../settings/ipc";
 import { decodePage, prepareImages, type Item } from "./decode";
 import { AgentPointers } from "./agentPointer";
 import { CabinetDrag } from "./cabinetDrag";

@@ -2,7 +2,7 @@
 // SPS-Katalog oder Datenpunkt aus der Liste. Ziel: Elemente mit `data-plc-drop`. Beim Ziehen zeigt das Ziel, ob es
 // passt (`is-drop`) oder nicht (`is-nodrop`); was nicht passt, wird gar nicht erst ausgeführt.
 
-import type { IoClass } from "../ipc_plc";
+import type { IoClass } from "./ipc";
 import { serves } from "./store";
 
 export type Payload = { kind: "module"; typ: string; label: string } | { kind: "dp"; dp: string; cls: IoClass; label: string };

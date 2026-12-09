@@ -11,7 +11,7 @@
 //   cancel()                  in `cancel()` (Esc)
 
 import type { Flags } from "../ipc";
-import { cab, type CabGeo, type CabHit, type CabTarget } from "../ipc_cabinet";
+import { cab, type CabGeo, type CabHit, type CabTarget } from "../cabinet/ipc";
 import type { Cam } from "./render";
 
 export interface CabinetDragHost {
