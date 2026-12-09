@@ -312,12 +312,12 @@ impl Workspace {
     }
 
     /// Entries for a PLC symbol: channel (box), plug into PLC / move / take out of PLC (card).
-    fn plc_menu(&self, sel: &crate::plant::plcdraw::PlcSelection, sym: Option<kxmodel::PlacementId>) -> Vec<MenuItem> {
+    fn plc_menu(&self, sel: &kxplant::plc::view::PlcSelection, sym: Option<kxmodel::PlacementId>) -> Vec<MenuItem> {
         let mut v = Vec::new();
         match sel.role.as_str() {
             "kanal" => {
-                let fit: Vec<&crate::plant::plcdraw::ChannelChoice> = sel.choices.iter().filter(|c| c.fits || c.current).collect();
-                let item = |c: &crate::plant::plcdraw::ChannelChoice| {
+                let fit: Vec<&kxplant::plc::view::ChannelChoice> = sel.choices.iter().filter(|c| c.fits || c.current).collect();
+                let item = |c: &kxplant::plc::view::ChannelChoice| {
                     let what = if c.current {
                         "diese Box".to_string()
                     } else if !c.drawn.is_empty() {

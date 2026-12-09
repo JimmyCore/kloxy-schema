@@ -23,24 +23,19 @@ use crate::out::out;
 use crate::plant::plc::{plc_catalog, slot_arg, station_id};
 use crate::workspace::Workspace;
 use kxmodel::{ElementId, Field};
-use kxplant::plc::drawn::{self as pdr, already_msg, card_of, full_tag, home, plain_tag, takes, Drawn, DrawnIndex, LooseBox};
+use kxplant::plc::drawn::{self as pdr, already_msg, card_of, full_tag, home, plain_tag, takes, Drawn, LooseBox};
 use kxplant::plc::plug::{plan_plug, plug, plug_auto, symbol_for, PlcBind, Plug};
 use kxplant::plc::texts::{card_texts, channel_texts};
+use kxplant::plc::view::{self as pv, PlcSelection};
 use kxplc::layout::layout;
 use kxplc::{Catalog, ModuleType, PlcProject, Station};
 use kxsdk::library::plc::{self as ps, PlcRole};
-use serde::Serialize;
 use std::collections::HashMap;
 
 // Adapters for the open project: without a session there is nothing drawn.
 
 fn drawn(w: &Workspace) -> Vec<Drawn> {
     w.session.as_ref().map(pdr::drawn).unwrap_or_default()
-}
-
-pub(crate) fn drawn_index(w: &Workspace) -> DrawnIndex {
-    let proj = w.kp.as_ref().map(|k| k.plc.clone()).unwrap_or_default();
-    w.session.as_ref().map(|s| pdr::drawn_index(s, &proj)).unwrap_or_default()
 }
 
 fn parts(w: &Workspace, page: i64, sym: kxmodel::PlacementId) -> (HashMap<Field, ElementId>, Vec<ElementId>) {
@@ -53,15 +48,6 @@ fn text_of(w: &Workspace, page: i64, i: ElementId) -> String {
 
 fn already(w: &Workspace, st: &Station, b: &PlcBind, skip: Option<kxmodel::PlacementId>) -> Option<String> {
     pdr::already(w.session.as_ref()?, st, b, skip)
-}
-
-pub(crate) fn orphans(w: &Workspace) -> usize {
-    let proj = w.kp.as_ref().map(|k| k.plc.clone()).unwrap_or_default();
-    w.session.as_ref().map(|s| pdr::orphans(s, &plc_catalog(), &proj, &symbol_types())).unwrap_or(0)
-}
-
-pub(crate) fn on_principle(w: &Workspace) -> Vec<i64> {
-    w.session.as_ref().map(pdr::on_principle).unwrap_or_default()
 }
 
 pub(crate) fn loose(w: &Workspace) -> Vec<LooseBox> {
@@ -1037,82 +1023,6 @@ pub fn unlink_selected(w: &mut Workspace, _arg: Option<&str>) -> CommandOut {
 
 // ------------------------------------------------------------------ Linking and selection
 
-/// The selected PLC symbol (for the link row in the "Steuerung" tab).
-#[derive(Serialize, Clone, Debug, PartialEq)]
-pub struct PlcSelection {
-    /// "station", "karte", "kanal"
-    pub role: String,
-    pub page: i64,
-    pub tag: String,
-    pub channel: String,
-    /// station and slot if the tag matches a card (or station) of the data
-    pub station: Option<u32>,
-    pub slot: Option<u16>,
-    /// channel box: lies in the slot of its channel on the card overview
-    pub linked: bool,
-    /// pin count of the box (1, 2 or relay)
-    pub shape: String,
-    /// channel box: all channels of all cards to choose from (double click on the box)
-    pub choices: Vec<ChannelChoice>,
-}
-
-/// A channel to choose for a channel box.
-#[derive(Serialize, Clone, Debug, PartialEq)]
-pub struct ChannelChoice {
-    pub station: u32,
-    pub slot: u16,
-    /// tag of the card ("-A1.2") and type
-    pub card: String,
-    pub typ: String,
-    pub channel: String,
-    /// DI, DO, AI, AO, UI …
-    pub kind: String,
-    pub terminals: String,
-    pub address: Option<u32>,
-    pub dp: String,
-    /// where the channel is already drawn ("12.3"), empty: free
-    pub drawn: String,
-    /// the box has the fitting shape (else it is swapped on linking)
-    pub fits: bool,
-    /// linked with this box
-    pub current: bool,
-}
-
-/// All channels of all cards for the selected box: shape, assignment, where drawn.
-fn choices(w: &Workspace, cat: &Catalog, proj: &PlcProject, sign: &str, sym: kxmodel::PlacementId, tag: &str, channel: &str) -> Vec<ChannelChoice> {
-    let idx = drawn_index(w);
-    let here = w.session.as_ref().and_then(|s| s.devices().placement(sym).map(|p| p.location.clone())).unwrap_or_default();
-    let mut v = Vec::new();
-    for st in &proj.stations {
-        let l = layout(cat, st);
-        let slots: Vec<u16> = if l.rio { vec![0] } else { l.slots.iter().map(|s| s.slot).collect() };
-        for slot in slots {
-            let Some(m) = kxplc::assign::module_type(cat, st, &l, slot) else { continue };
-            let card = st.module_tag(slot);
-            for ch in &m.channels {
-                let (_, terms) = ps::tile_for(m, ch);
-                let current = plain_tag(&card) == plain_tag(tag) && !tag.is_empty() && ch.name.eq_ignore_ascii_case(channel);
-                let drawn = idx.channel(&card, &ch.name);
-                v.push(ChannelChoice {
-                    station: st.id,
-                    slot,
-                    card: card.clone(),
-                    typ: m.typ.clone(),
-                    channel: ch.name.clone(),
-                    kind: ch.kind.code().into(),
-                    terminals: terms.join(", "),
-                    address: kxplc::layout::address(&l, slot, ch.index),
-                    dp: st.uses_of(slot, &ch.name).first().map(|u| u.dp.clone()).unwrap_or_default(),
-                    drawn: if current && drawn == here { String::new() } else { drawn },
-                    fits: ps::box_fits(sign, ch.kind),
-                    current,
-                });
-            }
-        }
-    }
-    v
-}
-
 fn selected_sym(w: &Workspace) -> Option<(i64, kxmodel::PlacementId)> {
     let m = w.session.as_ref()?.model(w.sel_page)?;
     let sym = m.device_of(*w.selection.first()?)?.placement?;
@@ -1168,44 +1078,14 @@ pub(crate) fn pick_box_at(w: &mut Workspace, ev: &crate::draw::tools::InputEv) -
     }
 }
 
+/// The selected PLC symbol: a channel row box of the EWF representation or a drawn PLC symbol.
 pub fn selection(w: &Workspace) -> Option<PlcSelection> {
     if super::plcnatdraw::selected_box(w).is_some() {
         return super::plcnatdraw::selection(w);
     }
     let (page, sym) = selected_sym(w)?;
-    let d = drawn(w).into_iter().find(|d| d.sym == sym)?;
-    let cat = plc_catalog();
     let proj = w.kp.as_ref().map(|k| k.plc.clone()).unwrap_or_default();
-    let (f, _) = parts(w, page, sym);
-    let channel = f.get(&Field::Desc).map(|i| text_of(w, page, *i)).unwrap_or_default().trim().to_string();
-    let sign = w.session.as_ref()?.devices().placement(sym)?.symbol.clone();
-    let (station, slot) = match d.role {
-        PlcRole::Station => (proj.stations.iter().find(|s| plain_tag(&s.tag) == d.txt).map(|s| s.id), None),
-        // a card through its binding to the symbol, else (and boxes) through the tag
-        _ => proj
-            .stations
-            .iter()
-            .find_map(|st| {
-                st.modules.iter().find(|p| p.sym == Some(sym)).map(|p| (Some(st.id), Some(p.slot))).or_else(|| (st.sym == Some(sym) && d.role == PlcRole::Card).then_some((Some(st.id), Some(0))))
-            })
-            .or_else(|| card_of(&cat, &proj, &d.txt).map(|(a, b)| (Some(a), Some(b))))
-            .unwrap_or((None, None)),
-    };
-    let linked = d.role == PlcRole::Channel && w.session.as_ref().and_then(|s| s.devices().placement(sym)?.master).is_some();
-    let role = match d.role {
-        PlcRole::Station => "station",
-        PlcRole::Card => "karte",
-        PlcRole::Channel => "kanal",
-    };
-    let shape = match sign.as_str() {
-        ps::TILE_TWO => "2",
-        ps::TILE_RELAY | ps::TILE_CHANGEOVER => "relais",
-        ps::TILE_ONE => "1",
-        _ => "",
-    };
-    let tag = if d.txt.is_empty() { String::new() } else { format!("-{}", d.txt) };
-    let choices = if d.role == PlcRole::Channel { choices(w, &cat, &proj, sign.as_str(), sym, &tag, &channel) } else { vec![] };
-    Some(PlcSelection { role: role.into(), page, tag, channel, station, slot, linked, shape: shape.into(), choices })
+    pv::symbol_selection(w.session.as_ref()?, &plc_catalog(), &proj, page, sym)
 }
 
 /// `plc.link`: link the selected PLC symbol with station, card or channel (`station=-A1;steckplatz=0;kanal=E3`).
