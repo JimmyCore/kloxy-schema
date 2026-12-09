@@ -45,7 +45,7 @@ fn tmp_dir(tag: &str) -> PathBuf {
 
 fn all_bytes(w: &mut Workspace) -> Vec<Vec<u8>> {
     let nums: Vec<i64> = w.doc.session.as_ref().unwrap().page_list().iter().map(|p| p.0).collect();
-    nums.into_iter().map(|n| w.page_bytes(n).0).collect()
+    nums.into_iter().map(|n| w.doc.page_bytes(n).0).collect()
 }
 
 fn header(w: &Workspace) -> [String; 3] {
@@ -74,8 +74,8 @@ fn check_undo_step(w: &mut Workspace, run: impl FnOnce(&mut Workspace) -> Comman
 /// Ein Punkt auf einem wählbaren Gerät (geschlossener Pfad mit Objekt) von Blatt `page`.
 fn device_point(w: &mut Workspace, page: i64) -> [f64; 2] {
     use kxewf::draw::Prim;
-    let items = w.page_items(page);
-    let ok = w.selectable(page);
+    let items = w.doc.page_items(page);
+    let ok = w.doc.selectable(page);
     for it in items.iter() {
         if let (Some(o), Prim::Path { pts, closed: true, .. }) = (it.obj, &it.prim) {
             if ok(o) && pts.len() >= 4 {

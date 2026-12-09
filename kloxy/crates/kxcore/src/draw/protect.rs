@@ -17,22 +17,22 @@ impl Workspace {
         *self.doc.lock_cache.borrow_mut() = None;
         self.tool.locked_click = None;
     }
+}
 
+impl Document {
     /// Sperren in die Datei schreiben (Fehler werden nicht verschluckt, sondern gemeldet).
     pub(crate) fn save_locks(&mut self) -> Result<(), String> {
-        *self.doc.lock_cache.borrow_mut() = None;
-        match self.doc.locks_file() {
-            Some(p) => self.doc.locks.save(&p).map_err(|e| e.to_string()),
+        *self.lock_cache.borrow_mut() = None;
+        match self.locks_file() {
+            Some(p) => self.locks.save(&p).map_err(|e| e.to_string()),
             None => Ok(()),
         }
     }
 
     pub fn has_locks(&self, page: i64) -> bool {
-        !self.doc.locks.is_empty(page)
+        !self.locks.is_empty(page)
     }
-}
 
-impl Document {
     /// Wo die Sperren des offenen Schemas liegen.
     pub(crate) fn locks_file(&self) -> Option<PathBuf> {
         self.session.as_ref().and_then(kxsdk::project::sidecar::schema_path).map(|p| kxsdk::editing::locks::locks_path(&p))
@@ -77,12 +77,12 @@ pub fn protect(w: &mut Workspace, on: bool) -> CommandOut {
     // Zeichnungsteile, die EWF selbst sperrt (`_lck`, etwa das Formular), werden beim Entsperren ebenfalls frei
     let native: Vec<ElementId> = if on { Vec::new() } else { v.iter().copied().filter(|i| doc.obj(*i).is_some_and(|o| o.is_locked())).collect() };
     if !native.is_empty() {
-        w.checkpoint();
+        w.doc.checkpoint();
         if let Some(s) = w.doc.session.as_mut() {
             s.set_protected(page, &native, false);
         }
     }
-    if let Err(e) = w.save_locks() {
+    if let Err(e) = w.doc.save_locks() {
         // Zustand und Datei sollen nicht auseinanderlaufen: die Änderung zurücknehmen
         w.doc.locks.set(page, w.doc.session.as_ref().and_then(|s| s.doc(page)).expect("Blatt vorhanden: weiter oben gelesen"), &v, !on);
         *w.doc.lock_cache.borrow_mut() = None;
@@ -107,7 +107,7 @@ pub fn protect(w: &mut Workspace, on: bool) -> CommandOut {
 pub fn unlock_page(w: &mut Workspace) -> CommandOut {
     let page = if w.view.selection().is_empty() { w.tool.locked_click.map(|c| c.0).unwrap_or(w.view.sel_page()) } else { w.view.sel_page() };
     let n = w.doc.locks.clear(page);
-    if let Err(e) = w.save_locks() {
+    if let Err(e) = w.doc.save_locks() {
         return out(w, false, format!("Sperren konnten nicht gespeichert werden: {e}"), vec![]);
     }
     if n == 0 {
@@ -130,7 +130,7 @@ impl Workspace {
         if locked.is_empty() {
             return vec![];
         }
-        let items = self.page_items(page);
+        let items = self.doc.page_items(page);
         let Some(model) = self.doc.session.as_ref().and_then(|s| s.model(page)) else { return vec![] };
         let mut boxes: Vec<GroupBox> = Vec::new();
         for it in items.iter() {

@@ -32,7 +32,7 @@ impl Workspace {
         if self.proposal_open() {
             return Err("Erst den Vorschlag der KI übernehmen oder verwerfen.".into());
         }
-        self.checkpoint();
+        self.doc.checkpoint();
         let r = f(self.doc.session.as_mut().expect("Schema offen: weiter oben in dieser Funktion geprüft"));
         match r {
             Ok(()) => {
@@ -57,9 +57,9 @@ impl Workspace {
         let r = self.page_op(format!("Blatt {from} → {to} verschoben."), move |s| s.move_page(from, to));
         if r.is_ok() {
             // the locks move with the page (and back again with undo)
-            self.mark_side();
+            self.doc.mark_side();
             self.doc.locks.renumber(from, to);
-            let _ = self.save_locks();
+            let _ = self.doc.save_locks();
             self.sheet_kind_follow(from, Some(to));
             self.plant_pages_follow(from, Some(to));
         }
@@ -69,9 +69,9 @@ impl Workspace {
     pub fn page_remove(&mut self, num: i64) -> Result<PageOut, String> {
         let r = self.page_op(format!("Blatt {num} entfernt."), move |s| s.remove_page(num));
         if r.is_ok() {
-            self.mark_side();
+            self.doc.mark_side();
             self.doc.locks.clear(num);
-            let _ = self.save_locks();
+            let _ = self.doc.save_locks();
             self.sheet_kind_follow(num, None);
             self.plant_pages_follow(num, None);
         }
@@ -97,13 +97,13 @@ impl Workspace {
         let l2 = list.clone();
         let msg = if list.len() == 1 { format!("Blatt {} entfernt.", list[0]) } else { format!("{} Blätter entfernt ({}).", list.len(), compact_pages(&list)) };
         let r = self.page_op(msg, move |s| l2.iter().rev().try_for_each(|n| s.remove_page(*n)))?;
-        self.mark_side();
+        self.doc.mark_side();
         for n in &list {
             self.doc.locks.clear(*n);
             self.sheet_kind_follow(*n, None);
             self.plant_pages_follow(*n, None);
         }
-        let _ = self.save_locks();
+        let _ = self.doc.save_locks();
         Ok(PageOut { message: r.message, info: self.info() })
     }
 

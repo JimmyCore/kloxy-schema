@@ -41,7 +41,7 @@ fn pages(w: &Workspace) -> Vec<i64> {
 
 fn all_bytes(w: &mut Workspace) -> Vec<Vec<u8>> {
     let nums = pages(w);
-    nums.into_iter().map(|n| w.page_bytes(n).0).collect()
+    nums.into_iter().map(|n| w.doc.page_bytes(n).0).collect()
 }
 
 fn rev_dir(w: &Workspace) -> PathBuf {
@@ -63,7 +63,7 @@ fn field_texts(w: &Workspace, page: i64) -> Vec<String> {
 #[test]
 fn revisions_start_new_refresh_release() {
     let (mut w, _p) = open_a3("rev");
-    let info = w.revisions();
+    let info = w.doc.revisions();
     assert!(info.available && !info.tracking && info.revisions.is_empty());
     // Neue Revision ohne laufende Verwaltung: Fehler
     assert!(w.rev_new("x", None, None).is_err());
@@ -93,13 +93,13 @@ fn revisions_start_new_refresh_release() {
     // eine Änderung auf Blatt 12 und ein Handeintrag
     edit_page(&mut w, 12, "Neu eingebaut");
     let o = w.rev_refresh().unwrap();
-    let entries = w.rev_entries("r002");
+    let entries = w.doc.rev_entries("r002");
     assert!(!entries.is_empty() && entries.iter().all(|c| c.page == 12), "{entries:?} / {}", o.message);
     w.rev_add_manual(0, "Dokumentation ergänzt", None).unwrap();
     assert!(w.rev_add_manual(999, "x", None).is_err() && w.rev_add_manual(12, " ", None).is_err());
     // Aktualisieren behält den Handeintrag
     w.rev_refresh().unwrap();
-    assert!(w.rev_entries("r002").iter().any(|c| c.manual && c.what == "Dokumentation ergänzt"));
+    assert!(w.doc.rev_entries("r002").iter().any(|c| c.manual && c.what == "Dokumentation ergänzt"));
 
     // Stufen
     assert_eq!(w.rev_advance().unwrap().info.revisions.last().unwrap().status, "Zur Prüfung");
@@ -182,7 +182,7 @@ fn revisions_second_revision_edit_and_reopen() {
 fn revisions_number_scheme_and_settings() {
     let (mut w, _p) = open("rev-set");
     w.rev_start().unwrap();
-    let mut st = w.revisions().settings;
+    let mut st = w.doc.revisions().settings;
     st.scheme = "numbers".into();
     st.width = 2;
     st.statuses = vec!["offen".into(), "frei".into()];
@@ -276,27 +276,27 @@ fn list_kinds_and_overview() {
 #[test]
 fn list_data_and_csv() {
     let (mut w, _p) = open_a3("list-data");
-    let dev = w.list_data("geraete").unwrap();
+    let dev = w.doc.list_data("geraete").unwrap();
     assert_eq!(dev.headers[0], "Kennzeichen");
     assert!(dev.rows.len() > 10 && dev.rows.iter().all(|r| r.len() == dev.headers.len()));
     assert!(dev.rows.iter().any(|r| r[0].starts_with("-K")), "{:?}", &dev.rows[..3]);
-    let bom = w.list_data("Stückliste").unwrap();
+    let bom = w.doc.list_data("Stückliste").unwrap();
     assert_eq!(bom.headers, ["Artikel", "Anzahl", "Benennung", "Kennzeichen"]);
     assert!(!bom.rows.is_empty());
-    assert!(!w.list_data("klemmen").unwrap().rows.is_empty());
-    assert!(!w.list_data("kabel").unwrap().rows.is_empty());
-    let an = w.list_data("anlagen").unwrap();
+    assert!(!w.doc.list_data("klemmen").unwrap().rows.is_empty());
+    assert!(!w.doc.list_data("kabel").unwrap().rows.is_empty());
+    let an = w.doc.list_data("anlagen").unwrap();
     assert_eq!(an.headers[0], "Anlage");
     assert!(an.rows.len() >= 13);
-    let io = w.list_data("eingabe").unwrap();
+    let io = w.doc.list_data("eingabe").unwrap();
     assert_eq!(io.headers[0], "Anlage");
-    assert!(w.list_data("inhalt").is_err(), "Listenobjekte haben keine eigenen Daten");
-    assert!(w.list_data("gibtesnicht").is_err());
+    assert!(w.doc.list_data("inhalt").is_err(), "Listenobjekte haben keine eigenen Daten");
+    assert!(w.doc.list_data("gibtesnicht").is_err());
 
     let dir = std::env::temp_dir().join(format!("kxcore-lists-csv-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let f = dir.join("geraete.csv");
-    let n = w.list_export_csv("geraete", &f).unwrap();
+    let n = w.doc.list_export_csv("geraete", &f).unwrap();
     assert_eq!(n, dev.rows.len());
     let text = std::fs::read_to_string(&f).unwrap();
     assert!(text.starts_with("\u{feff}Kennzeichen;Anlage;Ort;Bezeichnung;Artikel;Lage;Symbol;Teile\r\n"), "{}", &text[..80]);
@@ -360,7 +360,7 @@ fn list_sheet_is_added_continues_and_undone() {
     assert_eq!(ov.stats.iter().find(|s| s.kind == "stueck").unwrap().capacity, 80);
     assert_eq!(w.doc.session.as_ref().unwrap().page_list().iter().find(|p| p.0 == 25).unwrap().1, "Stückliste");
     // das Blatt lässt sich zeichnen
-    assert!(!w.page_items(25).is_empty());
+    assert!(!w.doc.page_items(25).is_empty());
     assert!(w.flags().can_undo);
     assert!(w.undo());
     assert_eq!(pages(&w), before_pages);

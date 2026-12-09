@@ -15,7 +15,7 @@
 
 use crate::base::symtree;
 use crate::symbol_io::{self as io, ExportScope, ImportAction, ImportChoice, ImportSource, ImportTarget, PACKAGE_EXT};
-use crate::workspace::Workspace;
+use crate::workspace::{Document, Workspace};
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -223,11 +223,13 @@ impl Workspace {
         let r = io::export_symbols(&scope, to)?;
         Ok((json!({ "ok": true, "path": r.path, "symbols": r.symbols, "message": r.message }), r.message))
     }
+}
 
+impl Document {
     /// `list_symbol_libraries`.
     pub(crate) fn ai_list_libraries(&mut self) -> (Value, String) {
-        let tree = symtree::tree(&mut self.doc.book);
-        let list = crate::base::symlibs::list(&mut self.doc.book);
+        let tree = symtree::tree(&mut self.book);
+        let list = crate::base::symlibs::list(&mut self.book);
         let libs: Vec<Value> = list
             .libs
             .iter()

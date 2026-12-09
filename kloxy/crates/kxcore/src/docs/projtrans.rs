@@ -35,7 +35,7 @@ impl Workspace {
             return Err("Erst den Vorschlag der KI übernehmen oder verwerfen.".into());
         }
         let tr = if back { table.reversed() } else { table.clone() };
-        self.checkpoint();
+        self.doc.checkpoint();
         match self.doc.session.as_mut().expect("Schema offen: weiter oben in dieser Funktion geprüft").translate_texts(&tr) {
             Ok((0, unknown)) => {
                 self.doc.drop_checkpoint();
@@ -57,7 +57,7 @@ impl Workspace {
         let nums = all_pages(self);
         let mut pages = Vec::new();
         for n in nums {
-            let items = pd::translated_items(&self.page_items(n), table);
+            let items = pd::translated_items(&self.doc.page_items(n), table);
             let Some(h) = self.doc.session.as_ref().and_then(|s| s.doc(n)).map(|d| d.header()) else { continue };
             pages.push(kxewf::pdf::PdfPage { width: h.paper[2], height: h.paper[3], items });
         }

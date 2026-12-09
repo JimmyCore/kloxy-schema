@@ -75,7 +75,7 @@ impl Workspace {
     pub fn plant_new(&mut self, p: PlantNew) -> Result<StructOut, String> {
         self.guard_project()?;
         let p = st::check_plant_new(&p)?;
-        self.checkpoint();
+        self.doc.checkpoint();
         match self.doc.session.as_mut().expect("guard_project checked the project").create_plant(&p.anl, &p.ort, p.first, &p.titles, &p.form) {
             Err(e) => {
                 self.rollback();
@@ -84,7 +84,7 @@ impl Workspace {
             Ok(nums) => {
                 let mut note = String::new();
                 if !p.name.is_empty() {
-                    self.mark_side();
+                    self.doc.mark_side();
                     if let Some(kp) = ensure_kp(self) {
                         kp.anlagen.insert(p.anl.clone(), p.name.clone());
                     }
@@ -108,7 +108,7 @@ impl Workspace {
         let s = self.doc.session.as_ref().expect("guard_project checked the project");
         let c = st::check_plant_change(s, from, to, anl.as_deref(), ort.as_deref())?;
         let before = st::settings_of(s, &c.targets);
-        self.checkpoint();
+        self.doc.checkpoint();
         let r = self.doc.session.as_mut().expect("guard_project checked the project").change_anl_ort(from, to, c.anl.as_deref(), c.ort.as_deref());
         match r {
             Err(e) => {
@@ -152,7 +152,7 @@ impl Workspace {
         if c.is_empty() {
             return Ok(self.done_out("Blatt unverändert.", vec![num], vec![]));
         }
-        self.checkpoint();
+        self.doc.checkpoint();
         match st::apply_props(self.doc.session.as_mut().expect("guard_project checked the project"), num, &c) {
             Err(e) => {
                 self.rollback();
@@ -216,10 +216,12 @@ impl Workspace {
             let _ = sidecar_save(self);
         }
     }
+}
 
+impl Document {
     /// Saves the page as a document of its own (`.ewd`). No undo step, the schematic stays.
     pub fn save_template(&self, num: i64, path: &Path) -> Result<PathBuf, String> {
-        let Some(s) = self.doc.session.as_ref() else { return Err("Kein Schema geöffnet.".into()) };
+        let Some(s) = self.session.as_ref() else { return Err("Kein Schema geöffnet.".into()) };
         let target = template_target(path);
         if let Some(dir) = target.parent().filter(|p| !p.as_os_str().is_empty() && !p.is_dir()) {
             return Err(format!("Der Ordner {} gibt es nicht.", dir.display()));
@@ -227,9 +229,7 @@ impl Workspace {
         s.save_page_as_template(num, &target).map_err(|e| format!("Vorlage konnte nicht gesichert werden: {e}"))?;
         Ok(target)
     }
-}
 
-impl Document {
     /// Plants and places of the schematic with their levels from the plant model.
     pub fn levels(&self) -> LevelsInfo {
         st::levels(self.session.as_ref(), &self.kp.clone().unwrap_or_default())
@@ -406,7 +406,7 @@ pub fn sheet_template_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     if template_target(Path::new(&path)).exists() {
         return out(w, false, "Die Datei gibt es schon; sie wird nicht überschrieben.", vec![]);
     }
-    match w.save_template(num, Path::new(&path)) {
+    match w.doc.save_template(num, Path::new(&path)) {
         Ok(p) => out(w, true, format!("Blatt {num} als Vorlage gesichert: {}", p.display()), vec![]),
         Err(e) => out(w, false, e, vec![]),
     }

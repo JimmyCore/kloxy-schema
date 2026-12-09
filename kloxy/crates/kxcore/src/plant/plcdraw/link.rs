@@ -16,7 +16,7 @@ pub(crate) fn native_box(p: &kxmodel::PlacementInfo) -> bool {
 /// Double click: if a channel box is under the pointer it is selected and `true` returned (the UI
 /// then opens the channel choice).
 pub(crate) fn pick_box_at(w: &mut Workspace, ev: &crate::draw::tools::InputEv) -> bool {
-    let items = w.page_items(ev.page);
+    let items = w.doc.page_items(ev.page);
     let found = {
         let Some(s) = w.doc.session.as_ref() else { return false };
         let Some(m) = s.model(ev.page) else { return false };
@@ -116,8 +116,8 @@ pub fn link(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
             }
         }
     }
-    w.checkpoint();
-    w.mark_side();
+    w.doc.checkpoint();
+    w.doc.mark_side();
     // wrong shape (or another card): swap the symbol, the location stays
     if sign.trim() != sym_id {
         let o = crate::draw::insert::swap(w, Some(&sym_id));

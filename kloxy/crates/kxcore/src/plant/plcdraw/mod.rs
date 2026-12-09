@@ -68,7 +68,7 @@ fn do_plug(w: &mut Workspace, p: &Plug) -> Result<PlcBind, String> {
     if !crate::plant::io::ensure_kp(w) {
         return Err("Keine Projektdatei.".into());
     }
-    w.mark_side();
+    w.doc.mark_side();
     let mut proj = w.doc.kp.as_ref().expect("ensure_kp").plc.clone();
     let m = cat.get(&p.typ).ok_or_else(|| format!("{} ist im Katalog nicht bekannt.", p.typ))?.clone();
     if m.kind == kxplc::ModuleKind::Cpu {
@@ -149,7 +149,7 @@ pub(crate) fn ensure_symbols(w: &mut Workspace) -> Result<(), String> {
     let cat = plc_catalog();
     let (_, written) = ps::ensure_library(&crate::base::settings::company_dir(), &cat).map_err(|e| format!("SPS-Symbole konnten nicht angelegt werden: {e}"))?;
     if written || w.doc.book.find(ps::TILE_ONE).is_none() {
-        w.reload_libraries(&crate::base::symbols::library_paths());
+        w.doc.reload_libraries(&crate::base::symbols::library_paths());
     }
     Ok(())
 }

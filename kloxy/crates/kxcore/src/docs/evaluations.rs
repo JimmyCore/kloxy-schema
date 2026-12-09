@@ -12,29 +12,29 @@ use kxewf::session::tables::TableSpec;
 use std::path::Path;
 
 impl Workspace {
-    /// Parts per cabinet with prices (EWF article data and article master).
-    pub fn parts_overview(&self, src: &ArtSources) -> Result<PartsOverview, String> {
-        ev::parts_overview(self.doc.eval_session()?, &src.paths())
-    }
-
-    /// Table sheet of the parts list (all cabinets one below the other).
-    pub fn parts_table_spec(&self, src: &ArtSources) -> Result<TableSpec, String> {
-        ev::parts_table_spec(self.doc.eval_session()?, &src.paths())
-    }
-
     /// Writes the parts list as a table sheet into the schema (replaces the sheet of the last run). One undo step.
     pub fn parts_write_sheet(&mut self, src: &ArtSources) -> Result<TableOut, String> {
-        let spec = self.parts_table_spec(src)?;
+        let spec = self.doc.parts_table_spec(src)?;
         self.list_write_table("parts", &spec)
-    }
-
-    /// Writes an evaluation as CSV (semicolon, UTF-8 with BOM). Returns the number of data rows.
-    pub fn eval_export_csv(&mut self, id: &str, to: &Path, src: &ArtSources) -> Result<usize, String> {
-        kxdocs::lists::write_csv(&self.doc.eval_data(id, src)?, to)
     }
 }
 
 impl Document {
+    /// Parts per cabinet with prices (EWF article data and article master).
+    pub fn parts_overview(&self, src: &ArtSources) -> Result<PartsOverview, String> {
+        ev::parts_overview(self.eval_session()?, &src.paths())
+    }
+
+    /// Table sheet of the parts list (all cabinets one below the other).
+    pub fn parts_table_spec(&self, src: &ArtSources) -> Result<TableSpec, String> {
+        ev::parts_table_spec(self.eval_session()?, &src.paths())
+    }
+
+    /// Writes an evaluation as CSV (semicolon, UTF-8 with BOM). Returns the number of data rows.
+    pub fn eval_export_csv(&mut self, id: &str, to: &Path, src: &ArtSources) -> Result<usize, String> {
+        kxdocs::lists::write_csv(&self.eval_data(id, src)?, to)
+    }
+
     fn eval_session(&self) -> Result<&kxewf::session::Session, String> {
         self.session.as_ref().ok_or_else(|| ev::NOT_A_PROJECT.to_string())
     }
@@ -68,7 +68,7 @@ pub fn eval_command(w: &mut Workspace, arg: Option<&str>) -> crate::commands::Co
         };
     }
     if let Some(to) = get(&["csv", "ziel", "datei"]) {
-        return match w.eval_export_csv(&id, Path::new(&to), &src) {
+        return match w.doc.eval_export_csv(&id, Path::new(&to), &src) {
             Ok(n) => out(w, true, format!("{n} Zeilen → {to}"), vec![]),
             Err(e) => out(w, false, e, vec![]),
         };

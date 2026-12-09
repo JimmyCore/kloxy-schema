@@ -72,7 +72,7 @@ fn the_agent_reads_and_edits_lists_in_its_proposal_and_exports_them() {
     let hlk = kxsdk::library::field::create_company_library(&firma).unwrap();
     let mut libs = kxcore::symbols::library_paths();
     libs.push(hlk);
-    w.reload_libraries(&libs);
+    w.doc.reload_libraries(&libs);
     let all_syms = |v: &Value| rows(v).iter().flat_map(|r| r["syms"].as_array().unwrap().iter().filter_map(|s| s.as_i64()).collect::<Vec<_>>()).collect::<Vec<_>>();
     let before = all_syms(&dev);
     let ctx = w.ai.sessions.iter().find(|s| s.id == z).unwrap().ctx_page;

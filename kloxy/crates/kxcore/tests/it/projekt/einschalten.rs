@@ -145,7 +145,7 @@ fn pointer_click_operates_a_device_or_shows_the_potential_over_all_sheets() {
     let rail = v.pages.iter().flat_map(|p| p.wires.iter()).filter(|g| g.live.iter().any(|l| l == "L1")).max_by_key(|g| g.objs.len()).expect("Potential L1").clone();
     let (page, obj) = v.pages.iter().find_map(|p| p.wires.iter().find(|g| g.pot == rail.pot).map(|g| (p.page, g.objs[0]))).unwrap();
     // ein Punkt auf der Leitung
-    let items = w.page_items(page);
+    let items = w.doc.page_items(page);
     let pt = items.iter().find_map(|it| match (&it.prim, it.obj) {
         (kxewf::draw::Prim::Path { pts, .. }, Some(o)) if o == obj && pts.len() >= 2 => Some([(pts[0][0] + pts[1][0]) / 2.0, (pts[0][1] + pts[1][1]) / 2.0]),
         _ => None,
@@ -200,7 +200,7 @@ fn pointer_click_operates_a_device_or_shows_the_potential_over_all_sheets() {
         })
     };
     let (s, e) = doc_obj.expect("Gruppe von -F2");
-    let items = w.page_items(f2.page);
+    let items = w.doc.page_items(f2.page);
     let m = w.doc.session.as_ref().unwrap().model(f2.page).unwrap();
     let p = items.iter().find_map(|it| match (&it.prim, it.obj.and_then(|o| m.pos_of(o))) {
         (kxewf::draw::Prim::Path { pts, closed: true, .. }, Some(o)) if o >= s && o <= e && pts.len() >= 3 => Some(pts[0]),

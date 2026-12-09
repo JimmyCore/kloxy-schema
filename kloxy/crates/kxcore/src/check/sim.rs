@@ -230,7 +230,7 @@ impl Workspace {
 
     /// Das Potential, das an einem Punkt eines Blatts liegt (Wert für Prüfungen und Oberfläche).
     pub fn sim_potential_at(&mut self, page: i64, x: f64, y: f64, tol: f64) -> Result<Option<SimFocus>, String> {
-        let items = self.page_items(page);
+        let items = self.doc.page_items(page);
         let Some(obj) = crate::base::geometry::hit(&items, [x, y], tol, |_| true) else { return Ok(None) };
         let (pot, r) = self.sim_result()?;
         Ok(pot.of_object(page, obj).map(|id| focus_info(&pot, &r, id)))
@@ -315,7 +315,7 @@ impl Workspace {
         if !self.doc.chk.sim.on {
             return Ok(SimClick::default());
         }
-        let items = self.page_items(page);
+        let items = self.doc.page_items(page);
         let Some(obj) = crate::base::geometry::hit(&items, [x, y], tol, |_| true) else {
             self.doc.chk.sim.focus = None;
             return Ok(SimClick::default());
@@ -526,7 +526,7 @@ impl Workspace {
             return None;
         }
         let page = self.view.sel_page();
-        let items = self.page_items(page);
+        let items = self.doc.page_items(page);
         let sel: std::collections::HashSet<ElementId> = self.sel_ids().into_iter().collect();
         let mut b = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
         for it in items.iter() {

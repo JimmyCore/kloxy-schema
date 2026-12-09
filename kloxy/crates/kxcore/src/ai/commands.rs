@@ -323,12 +323,12 @@ mod tests {
         let kinds = w.doc.kp.as_ref().unwrap().sheet_kinds.clone();
         let mark = w.doc.step_mark();
         // nur das Schema: geht auf, kein Rückgängig-Schritt bleibt
-        w.checkpoint();
+        w.doc.checkpoint();
         assert!(w.fold_steps_since(mark));
         assert_eq!(w.doc.step_mark(), mark);
         // mit Projektdaten (Blattart): zurückgenommen
-        w.checkpoint();
-        w.mark_side();
+        w.doc.checkpoint();
+        w.doc.mark_side();
         w.doc.kp.as_mut().unwrap().sheet_kinds.insert(12, kxsdk::project::sheetkind::SheetKind::Principle);
         assert!(!w.fold_steps_since(mark));
         assert_eq!(w.doc.kp.as_ref().unwrap().sheet_kinds, kinds);

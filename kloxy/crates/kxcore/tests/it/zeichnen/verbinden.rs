@@ -110,7 +110,7 @@ fn connect_all_stacked_plain() {
     eprintln!("A {pa:?} B {:?} Vorschläge {mine:?}", pins_in(&w, &b));
     assert!(!mine.is_empty(), "Geräte übereinander bekommen eine Verbindung vorgeschlagen");
     // Rahmen der Geräte (mit Texten)
-    let items = w.page_items(PAGE);
+    let items = w.doc.page_items(PAGE);
     let m = w.doc.session.as_ref().unwrap().model(PAGE).unwrap();
     let fr = kxsdk::geom::device_frames(&m, &items);
     eprintln!("Rahmen am Probe-Ort: {:?}", fr.iter().filter(|f| f[0] > 5800.0 && f[1] > 5800.0).collect::<Vec<_>>());

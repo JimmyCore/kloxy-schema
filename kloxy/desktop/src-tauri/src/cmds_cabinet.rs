@@ -95,12 +95,12 @@ pub async fn cabinet_geometry(core: State<'_, CoreHandle>, page: i64) -> Result<
 
 #[tauri::command]
 pub async fn cabinet_hit(core: State<'_, CoreHandle>, page: i64, x: f64, y: f64) -> Result<Option<CabHit>, String> {
-    core.call(move |c| c.cabinet_hit(page, x, y)).await
+    core.call(move |c| c.doc.cabinet_hit(page, x, y)).await
 }
 
 #[tauri::command]
 pub async fn cabinet_target(core: State<'_, CoreHandle>, page: i64, ort: String, master: kxmodel::PlacementId, x: f64, y: f64) -> Result<Option<CabTarget>, String> {
-    core.call(move |c| c.cabinet_target(page, &ort, master, x, y)).await
+    core.call(move |c| c.doc.cabinet_target(page, &ort, master, x, y)).await
 }
 
 // ---------------------------------------------------------------- article master (tab „Artikel“)

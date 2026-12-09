@@ -5,7 +5,7 @@
 use crate::docs::articles::default_paths;
 use crate::docs::lists::SheetOut;
 use crate::out::all_pages;
-use crate::workspace::Workspace;
+use crate::workspace::{Document, Workspace};
 use kxdocs::lists::{self as li, ListField};
 use kxewf::session::listrows::TerminalOrder;
 use kxmodel::PlacementId;
@@ -24,7 +24,7 @@ impl Workspace {
             return Err("Erst den Vorschlag der KI übernehmen oder verwerfen.".into());
         }
         let plan = li::plan_set(s, field, syms, value)?;
-        self.checkpoint();
+        self.doc.checkpoint();
         let paths = default_paths();
         let msg = li::apply_set(self.doc.session.as_mut().expect("project open: checked above"), &plan, value, &paths);
         self.doc.touch_all();
@@ -55,12 +55,6 @@ impl Workspace {
         Ok(SheetOut { message: format!("Listenblatt {pages} ergänzt."), page: added[0], changed: all_pages(self), info: self.info() })
     }
 
-    /// Lists as one Excel file, each kind a worksheet. Returns the number of data rows.
-    pub fn list_export_xlsx(&mut self, kinds: &[String], to: &Path) -> Result<usize, String> {
-        let lists = kinds.iter().map(|k| self.table_data(k)).collect::<Result<Vec<_>, String>>()?;
-        li::write_xlsx(lists, to)
-    }
-
     /// Order of the terminal plan: by strip and number, or as inserted (EWF). Kept in the project file; the list sheets
     /// follow (one undo step if rows change).
     pub fn list_set_terminal_order(&mut self, ewf: bool) -> Result<String, String> {
@@ -79,9 +73,17 @@ impl Workspace {
         let how = if ewf { "wie eingefügt" } else { "nach Leiste und Nummer" };
         Ok(if n > 0 { format!("Klemmenplan {how}; {n} Listen neu aufgebaut.") } else { format!("Klemmenplan {how}.") })
     }
+}
+
+impl Document {
+    /// Lists as one Excel file, each kind a worksheet. Returns the number of data rows.
+    pub fn list_export_xlsx(&mut self, kinds: &[String], to: &Path) -> Result<usize, String> {
+        let lists = kinds.iter().map(|k| self.table_data(k)).collect::<Result<Vec<_>, String>>()?;
+        li::write_xlsx(lists, to)
+    }
 
     /// Terminal plan by strip and number (else as inserted)?
     pub fn list_terminals_sorted(&self) -> bool {
-        self.doc.session.as_ref().map(|s| s.terminal_order == TerminalOrder::Strip).unwrap_or(true)
+        self.session.as_ref().map(|s| s.terminal_order == TerminalOrder::Strip).unwrap_or(true)
     }
 }

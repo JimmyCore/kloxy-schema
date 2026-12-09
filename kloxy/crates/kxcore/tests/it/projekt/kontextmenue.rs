@@ -30,7 +30,7 @@ fn count(w: &Workspace, page: i64) -> usize {
 }
 
 fn bytes(w: &mut Workspace, page: i64) -> Vec<u8> {
-    w.page_bytes(page).0
+    w.doc.page_bytes(page).0
 }
 
 /// Erster Punkt eines Objekts der Art `kind` (nicht gesperrt) auf dem Blatt; `single`: nicht Teil eines Geräts.
@@ -40,8 +40,8 @@ fn point_of(w: &mut Workspace, page: i64, kind: &str, single: bool) -> ([f64; 2]
 
 /// Alle Kandidaten (Punkt auf dem Objekt, Nummer) einer Art: bei Pfaden der erste Punkt, bei Texten die Mitte.
 fn points_of(w: &mut Workspace, page: i64, kind: &str, single: bool) -> Vec<([f64; 2], kxmodel::ElementId)> {
-    let items = w.page_items(page);
-    let ok = w.selectable(page);
+    let items = w.doc.page_items(page);
+    let ok = w.doc.selectable(page);
     let mut out = Vec::new();
     for it in items.iter() {
         let Some(o) = it.obj else { continue };
@@ -321,7 +321,7 @@ fn typical_is_placed_on_a_principle_sheet_as_one_undo_step() {
     let tags: Vec<String> = w.doc.kp.as_ref().unwrap().plant.aggregates.iter().map(|a| a.tag()).collect();
     assert!(!tags.is_empty() && list.typicals[0].aggregates.len() == tags.len(), "{tags:?}");
     // der Mittelpunkt lag auf dem Zeiger: das Typical sitzt dort (Rahmen der Auswahl umschliesst ihn)
-    let items = w.page_items(24);
+    let items = w.doc.page_items(24);
     let sel = w.sel_ids();
     let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
     for it in items.iter().filter(|i| i.obj.map(|o| sel.contains(&o)).unwrap_or(false)) {
@@ -402,14 +402,14 @@ fn rename_changes_model_and_titles_in_one_step_and_refuses_duplicates() {
 #[test]
 fn folders_tree_is_kept_next_to_the_schema_and_follows_the_pages() {
     let (mut w, _p) = open_a3("folders");
-    let t = w.folders_tree();
+    let t = w.doc.folders_tree();
     assert!(t.available && t.roots.is_empty());
     assert_eq!(t.unsorted.len(), t.pages.len(), "ohne Ordner liegt alles ausserhalb");
     let file = kxsdk::project::folders::folders_path(w.doc.path.as_ref().unwrap());
     assert!(!file.exists());
     assert!(exec_arg(&mut w, "proj.folders", Some("aktion=standard")).ok);
     assert!(!exec_arg(&mut w, "proj.folders", Some("aktion=standard")).ok, "nur in eine leere Liste");
-    let t = w.folders_tree();
+    let t = w.doc.folders_tree();
     assert_eq!(t.roots.len(), 5);
     assert!(file.exists(), "die Datei liegt neben dem Schema");
     let leistung = t.roots[0].id;
@@ -417,19 +417,19 @@ fn folders_tree_is_kept_next_to_the_schema_and_follows_the_pages() {
     // Blatt ablegen, doppelt, ein unbekanntes
     assert!(exec_arg(&mut w, "proj.folders", Some(&format!("aktion=blatt_dazu;id={leistung};blatt=12"))).ok);
     assert!(!exec_arg(&mut w, "proj.folders", Some(&format!("aktion=blatt_dazu;id={leistung};blatt=999"))).ok);
-    let t = w.folders_tree();
+    let t = w.doc.folders_tree();
     assert_eq!(t.roots[0].pages.iter().map(|p| p.num).collect::<Vec<_>>(), vec![12]);
     assert!(!t.unsorted.iter().any(|p| p.num == 12));
     // umlegen und entfernen
     assert!(exec_arg(&mut w, "proj.folders", Some(&format!("aktion=blatt_umlegen;von_ordner={leistung};id={steuerung};blatt=12"))).ok);
-    let t = w.folders_tree();
+    let t = w.doc.folders_tree();
     assert!(t.roots[0].pages.is_empty() && t.roots[1].pages.len() == 1);
     assert!(exec_arg(&mut w, "proj.folders", Some(&format!("aktion=blatt_weg;id={steuerung};blatt=12"))).ok);
     assert!(!exec_arg(&mut w, "proj.folders", Some(&format!("aktion=blatt_weg;id={steuerung};blatt=12"))).ok);
     // intelligenter Ordner: Regel statt Blätter
     let r = exec_arg(&mut w, "proj.folders", Some("aktion=intelligent;name=Anlage H12;anl=H12"));
     assert!(r.ok, "{}", r.message);
-    let t = w.folders_tree();
+    let t = w.doc.folders_tree();
     let smart = t.roots.last().unwrap();
     assert!(smart.smart && smart.name == "Anlage H12" && smart.pages.iter().any(|p| p.num == 24), "{smart:?}");
     assert!(!exec_arg(&mut w, "proj.folders", Some(&format!("aktion=blatt_dazu;id={};blatt=12", smart.id))).ok, "in intelligente Ordner legt man nichts");
@@ -437,44 +437,44 @@ fn folders_tree_is_kept_next_to_the_schema_and_follows_the_pages() {
     // Unterordner, umbenennen, verschieben (nicht in sich selbst), löschen
     let sid = smart.id;
     assert!(exec_arg(&mut w, "proj.folders", Some(&format!("aktion=neu;name=Unter;eltern={leistung}"))).ok);
-    let t = w.folders_tree();
+    let t = w.doc.folders_tree();
     let sub = t.roots[0].children[0].id;
     assert!(exec_arg(&mut w, "proj.folders", Some(&format!("aktion=umbenennen;id={sub};name=Kabel"))).ok);
     assert!(!exec_arg(&mut w, "proj.folders", Some(&format!("aktion=verschieben;id={leistung};eltern={sub}"))).ok);
     assert!(exec_arg(&mut w, "proj.folders", Some(&format!("aktion=verschieben;id={sub};eltern={steuerung}"))).ok);
     assert!(exec_arg(&mut w, "proj.folders", Some(&format!("aktion=regel;id={sid};anl=H12;von=20;bis=30"))).ok);
-    let t = w.folders_tree();
+    let t = w.doc.folders_tree();
     assert_eq!(t.roots[1].children[0].name, "Kabel");
     assert_eq!(t.roots.last().unwrap().rule_text, "=H12, 20–30");
     assert!(exec_arg(&mut w, "proj.folders", Some(&format!("aktion=loeschen;id={steuerung}"))).ok);
-    assert_eq!(w.folders_tree().roots.len(), 5, "der Ordner samt Unterordner ist weg, die Blätter nicht");
+    assert_eq!(w.doc.folders_tree().roots.len(), 5, "der Ordner samt Unterordner ist weg, die Blätter nicht");
     assert_eq!(w.doc.session.as_ref().unwrap().page_list().len(), 13);
     // Ordner sind kein Rückgängig-Schritt und verändern das Schema nicht
     assert!(!w.flags().can_undo && !w.flags().dirty);
     // ein neu geöffnetes Projekt liest dieselben Ordner
     let path = w.doc.path.clone().unwrap();
     let mut w2 = Workspace::open(&path);
-    assert_eq!(w2.folders_tree().roots.len(), 5);
+    assert_eq!(w2.doc.folders_tree().roots.len(), 5);
 }
 
 #[test]
 fn folder_entries_find_a_renumbered_sheet_by_its_title() {
     let (mut w, _p) = open_a3("folders-renumber");
     assert!(exec_arg(&mut w, "proj.folders", Some("aktion=neu;name=Test")).ok);
-    let id = w.folders_tree().roots[0].id;
+    let id = w.doc.folders_tree().roots[0].id;
     assert!(exec_arg(&mut w, "proj.folders", Some(&format!("aktion=blatt_dazu;id={id};blatt=24"))).ok);
     // das Blatt bekommt eine neue Nummer (die Datei erinnert sich an Nummer und Titel)
     w.page_move(24, 50).expect("Blatt verschieben");
-    let t = w.folders_tree();
+    let t = w.doc.folders_tree();
     assert_eq!(t.roots[0].pages.iter().map(|p| p.num).collect::<Vec<_>>(), vec![50], "über den Titel wiedergefunden");
     assert_eq!(t.missing, 0);
     // ein entferntes Blatt: der Eintrag bleibt als fehlend stehen, „abgleich“ räumt auf
     w.page_remove(50).expect("Blatt entfernen");
-    let t = w.folders_tree();
+    let t = w.doc.folders_tree();
     assert_eq!(t.missing, 1);
     assert!(t.roots[0].pages[0].missing);
     assert!(exec_arg(&mut w, "proj.folders", Some("aktion=abgleich;fehlende=ja")).ok);
-    assert!(w.folders_tree().roots[0].pages.is_empty());
+    assert!(w.doc.folders_tree().roots[0].pages.is_empty());
 }
 
 #[test]

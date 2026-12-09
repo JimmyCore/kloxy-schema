@@ -77,7 +77,7 @@ impl Workspace {
                     warn.push(e);
                 }
             }
-            if let Err(e) = self.save_locks() {
+            if let Err(e) = self.doc.save_locks() {
                 warn.push(format!("Sperren konnten nicht gespeichert werden: {e}"));
             }
         }

@@ -28,7 +28,7 @@ fn main() {
             continue;
         }
         let t = Instant::now();
-        let items = w.page_items(*page);
+        let items = w.doc.page_items(*page);
         let d_items = t.elapsed();
         let doc = w.doc.session.as_ref().unwrap().doc(*page).unwrap();
         let t = Instant::now();

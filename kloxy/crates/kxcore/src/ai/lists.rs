@@ -92,42 +92,6 @@ fn data_kinds() -> String {
 }
 
 impl Workspace {
-    /// `read_list`: ohne Art die Übersicht, mit Art die Tabelle.
-    pub(crate) fn ai_read_list(&mut self, a: ReadList) -> Result<(Value, String), String> {
-        self.doc.lists_here()?;
-        let kind = a.kind.trim();
-        if kind.is_empty() {
-            let ov = self.doc.list_overview();
-            let kinds: Vec<Value> =
-                list_kinds().iter().map(|k| json!({ "kind": k.id, "title": k.title, "has_data": k.has_data, "can_create": k.can_create && k.how == "objekt", "description": k.description })).collect();
-            let sheets: Vec<Value> = ov.sheets.iter().map(|s| json!({ "page": s.page, "title": s.title, "kind": s.kind })).collect();
-            let stats: Vec<Value> = ov.stats.iter().map(|s| json!({ "kind": s.kind, "needed": s.needed, "capacity": s.capacity, "fits": s.fits })).collect();
-            let short = ov.stats.iter().filter(|s| !s.fits).count();
-            return Ok((
-                json!({ "kinds": kinds, "sheets": sheets, "rows": stats, "terminals_by_strip": self.list_terminals_sorted() }),
-                if short > 0 { format!("Listen: {} Blätter, {short} Arten zu kurz", ov.sheets.len()) } else { format!("Listen: {} Blätter", ov.sheets.len()) },
-            ));
-        }
-        let d = self.list_data(kind).map_err(|e| format!("{e} Arten mit Daten: {}.", data_kinds()))?;
-        let words: Vec<String> = a.query.trim().to_lowercase().split_whitespace().map(str::to_string).collect();
-        let hits: Vec<usize> = (0..d.rows.len()).filter(|&i| words.iter().all(|w| d.rows[i].join(" ").to_lowercase().contains(w))).collect();
-        let rows: Vec<Value> = hits
-            .iter()
-            .take(MAX_ROWS)
-            .map(|&i| {
-                let r = d.refs.get(i);
-                json!({ "row": i + 1, "cells": d.rows[i], "syms": r.map(|r| r.syms.clone()).unwrap_or_default(), "page": r.map(|r| r.page).unwrap_or(0) })
-            })
-            .collect();
-        let editable: Vec<Value> = d.edit.iter().enumerate().filter_map(|(i, f)| f.map(|f| json!({ "col": i, "title": d.headers[i], "field": field_name(f) }))).collect();
-        let n = hits.len();
-        let note = if n > MAX_ROWS { format!("{n} Zeilen, die ersten {MAX_ROWS}: mit 'query' genauer filtern.") } else { String::new() };
-        Ok((
-            json!({ "kind": d.kind, "title": d.title, "headers": d.headers, "editable": editable, "rows": rows, "found": n, "total": d.rows.len(), "note": note }),
-            format!("{} gelesen ({n})", d.title),
-        ))
-    }
-
     /// `set_list_cells`: Artikel, Bezeichnung oder Klemmennummer der Geräte von Zeilen, als Vorschlag.
     pub(crate) fn ai_set_list_cells(&mut self, si: usize, a: SetListCells) -> Result<(Value, String), String> {
         self.doc.lists_here()?;
@@ -173,13 +137,49 @@ impl Workspace {
         if kinds.is_empty() {
             return Err(format!("Parameter 'kinds' fehlt: welche Listen ({})?", data_kinds()));
         }
-        let n = self.list_export_xlsx(&kinds, to)?;
+        let n = self.doc.list_export_xlsx(&kinds, to)?;
         let m = format!("{} Listen mit {n} Zeilen nach {} ausgegeben.", kinds.len(), to.display());
         Ok((json!({ "ok": true, "rows": n, "path": to.display().to_string(), "message": m }), m))
     }
 }
 
 impl Document {
+    /// `read_list`: ohne Art die Übersicht, mit Art die Tabelle.
+    pub(crate) fn ai_read_list(&mut self, a: ReadList) -> Result<(Value, String), String> {
+        self.lists_here()?;
+        let kind = a.kind.trim();
+        if kind.is_empty() {
+            let ov = self.list_overview();
+            let kinds: Vec<Value> =
+                list_kinds().iter().map(|k| json!({ "kind": k.id, "title": k.title, "has_data": k.has_data, "can_create": k.can_create && k.how == "objekt", "description": k.description })).collect();
+            let sheets: Vec<Value> = ov.sheets.iter().map(|s| json!({ "page": s.page, "title": s.title, "kind": s.kind })).collect();
+            let stats: Vec<Value> = ov.stats.iter().map(|s| json!({ "kind": s.kind, "needed": s.needed, "capacity": s.capacity, "fits": s.fits })).collect();
+            let short = ov.stats.iter().filter(|s| !s.fits).count();
+            return Ok((
+                json!({ "kinds": kinds, "sheets": sheets, "rows": stats, "terminals_by_strip": self.list_terminals_sorted() }),
+                if short > 0 { format!("Listen: {} Blätter, {short} Arten zu kurz", ov.sheets.len()) } else { format!("Listen: {} Blätter", ov.sheets.len()) },
+            ));
+        }
+        let d = self.list_data(kind).map_err(|e| format!("{e} Arten mit Daten: {}.", data_kinds()))?;
+        let words: Vec<String> = a.query.trim().to_lowercase().split_whitespace().map(str::to_string).collect();
+        let hits: Vec<usize> = (0..d.rows.len()).filter(|&i| words.iter().all(|w| d.rows[i].join(" ").to_lowercase().contains(w))).collect();
+        let rows: Vec<Value> = hits
+            .iter()
+            .take(MAX_ROWS)
+            .map(|&i| {
+                let r = d.refs.get(i);
+                json!({ "row": i + 1, "cells": d.rows[i], "syms": r.map(|r| r.syms.clone()).unwrap_or_default(), "page": r.map(|r| r.page).unwrap_or(0) })
+            })
+            .collect();
+        let editable: Vec<Value> = d.edit.iter().enumerate().filter_map(|(i, f)| f.map(|f| json!({ "col": i, "title": d.headers[i], "field": field_name(f) }))).collect();
+        let n = hits.len();
+        let note = if n > MAX_ROWS { format!("{n} Zeilen, die ersten {MAX_ROWS}: mit 'query' genauer filtern.") } else { String::new() };
+        Ok((
+            json!({ "kind": d.kind, "title": d.title, "headers": d.headers, "editable": editable, "rows": rows, "found": n, "total": d.rows.len(), "note": note }),
+            format!("{} gelesen ({n})", d.title),
+        ))
+    }
+
     fn lists_here(&self) -> Result<(), String> {
         if self.session.as_ref().map(|s| s.project().is_none()).unwrap_or(true) {
             return Err("Listen gibt es nur in Projekten (.ewf).".into());

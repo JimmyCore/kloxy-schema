@@ -194,7 +194,7 @@ fn assign(w: &mut Workspace, args: &[(String, String)]) -> CommandOut {
         let page = w.view.sel_page();
         let at = w.doc.session.as_ref().and_then(|s| s.model(page)).and_then(|m| w.sel_ids().into_iter().find(|i| m.field_of(*i) == Some(&kxmodel::Field::Text(1))));
         let Some(idx) = at else { return out(w, false, "Dieses Symbol hat kein Textfeld für die AKS (Text 1).", vec![]) };
-        w.checkpoint();
+        w.doc.checkpoint();
         w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").set_object_text(page, idx, &aks);
         w.doc.touch(page);
         return out(w, true, format!("AKS {aks} eingetragen."), vec![page]);
@@ -283,7 +283,7 @@ fn set_medium(w: &mut Workspace, args: &[(String, String)]) -> CommandOut {
     if lines.is_empty() {
         return out(w, false, "Keine Leitung gewählt.", vec![]);
     }
-    w.checkpoint();
+    w.doc.checkpoint();
     let s = w.doc.session.as_mut().expect("Schema offen: weiter oben in dieser Funktion geprüft");
     for i in &lines {
         s.set_obj_style(page, *i, Attr::Lsize, style.get(Attr::Lsize).unwrap_or("1"));
@@ -307,7 +307,7 @@ fn decor(w: &mut Workspace, args: &[(String, String)], arrow: bool) -> CommandOu
         Some((a, b, table.medium_of(&ob.style).cloned()?))
     });
     let Some((a, b, medium)) = found else { return out(w, false, "Diese Leitung hat kein Medium (erst „Als Medium zeichnen“).", vec![]) };
-    w.checkpoint();
+    w.doc.checkpoint();
     let s = w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
     let new = if arrow { arrows::place_arrow(s, page, &medium, a, b, [x, y], along) } else { arrows::place_label(s, page, &medium, a, b, [x, y]) };
     if new.is_none() {

@@ -121,5 +121,5 @@ pub async fn symbols_library_remove(core: State<'_, CoreHandle>, path: String) -
 /// je mit dem Symbol, das «Setzen» (`tool.place.article`) nimmt. `max` 0: alle.
 #[tauri::command]
 pub async fn symbols_articles(core: State<'_, CoreHandle>, query: String, max: usize) -> Result<Vec<kxdocs::articles::ArtHit>, String> {
-    core.call(move |c| c.find_articles(&query, max, &kxcore::articles::ArtSources::default())).await
+    core.call(move |c| c.doc.find_articles(&query, max, &kxcore::articles::ArtSources::default())).await
 }

@@ -60,42 +60,42 @@ fn safe_name(name: &str) -> String {
 
 // -------------------------------------------------------------------- Bibliothek
 
-impl Workspace {
-    /// Erste Klemme einer Leiste (`MKle_X`) und folgende (`mKle_X`): die Rollen `klemme.erste` und `klemme.folgende`.
-    fn terminal_syms(&mut self) -> Option<(Rc<SymbolFile>, Rc<SymbolFile>)> {
-        let (first, next) = self.doc.terminal_infos()?;
-        Some((self.doc.book.symbol(&first.1)?, self.doc.book.symbol(&next.1)?))
-    }
-
+impl Document {
     /// Klemmensymbol für einen Leiter: N und PE haben eigene Klemmen (Rollen `klemme.n`, `klemme.pe`), sonst die
     /// gewöhnliche.
     fn terminal_for(&mut self, conductor: &str, strip: bool) -> Option<Rc<SymbolFile>> {
         let own = match conductor {
-            "N" if strip => self.doc.role_symbol("klemme.n"),
-            "PE" if strip => self.doc.role_symbol("klemme.pe"),
+            "N" if strip => self.role_symbol("klemme.n"),
+            "PE" if strip => self.role_symbol("klemme.pe"),
             _ => None,
         };
         own.or_else(|| self.terminal_syms().map(|(first, next)| if strip { next } else { first }))
     }
 
+    /// Erste Klemme einer Leiste (`MKle_X`) und folgende (`mKle_X`): die Rollen `klemme.erste` und `klemme.folgende`.
+    fn terminal_syms(&mut self) -> Option<(Rc<SymbolFile>, Rc<SymbolFile>)> {
+        let (first, next) = self.terminal_infos()?;
+        Some((self.book.symbol(&first.1)?, self.book.symbol(&next.1)?))
+    }
+
     /// Zeichnet die fehlenden Schienen von `set` ins Blatt (kein Rückgängig-Schritt, der Aufrufer macht ihn).
     fn put_rails(&mut self, page: i64, set: usize) -> Result<Vec<Rail>, String> {
-        self.doc.rails_allowed(page)?;
-        let have = self.doc.page_rails(page);
-        let g = rail_geometry(self.doc.session.as_mut().ok_or("Kein Schema offen.")?, page);
+        self.rails_allowed(page)?;
+        let have = self.page_rails(page);
+        let g = rail_geometry(self.session.as_mut().ok_or("Kein Schema offen.")?, page);
         let (bx0, bx1) = if have.is_empty() { (g.0, g.1) } else { (have.iter().map(|r| r.x0).fold(f64::MAX, f64::min), have.iter().map(|r| r.x1).fold(f64::MIN, f64::max)) };
-        let busy = self.doc.session.as_ref().and_then(|s| s.doc(page)).map(|d| busy_heights(d, bx0, bx1)).unwrap_or_default();
+        let busy = self.session.as_ref().and_then(|s| s.doc(page)).map(|d| busy_heights(d, bx0, bx1)).unwrap_or_default();
         let missing = plan_missing(set, &have, g, &busy);
         if missing.is_empty() {
             return Ok(missing);
         }
-        let (sp, sn) = self.doc.break_symbols().ok_or("Keine Unterbrechungsstellen (Verweis < / >) in der Bibliothek gefunden.")?;
+        let (sp, sn) = self.break_symbols().ok_or("Keine Unterbrechungsstellen (Verweis < / >) in der Bibliothek gefunden.")?;
         // vorher fragen: die neuen Stellen dieses Blatts zählen sonst schon mit
-        let onward: Vec<bool> = missing.iter().map(|r| self.doc.later_carrier(page, &r.name)).collect();
+        let onward: Vec<bool> = missing.iter().map(|r| self.later_carrier(page, &r.name)).collect();
         for r in &missing {
-            self.doc.extend_earlier(page, &r.name, &sn);
+            self.extend_earlier(page, &r.name, &sn);
         }
-        let s = self.doc.session.as_mut().ok_or("Kein Schema offen.")?;
+        let s = self.session.as_mut().ok_or("Kein Schema offen.")?;
         let st = default_line_style();
         for (r, onward) in missing.iter().zip(onward) {
             s.add_line(page, [r.x0, r.y], [r.x1, r.y], &st);
@@ -119,9 +119,7 @@ impl Workspace {
         let _ = s.refresh_cross_refs();
         Ok(missing)
     }
-}
 
-impl Document {
     fn lib_info(&mut self, name: &str, kind: &str) -> Option<(String, PathBuf)> {
         let idx = self.book.index();
         // in der Reihenfolge der Bibliotheken (ohne Einstellung: die eigenen zuerst), angebotene vor ausgeblendeten
@@ -244,8 +242,8 @@ pub fn insert_net(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     } else {
         return no(w, format!("Netz „{a}“ gibt es nicht. Schienensätze: {}.", RAIL_SETS.iter().map(|s| s.0).collect::<Vec<_>>().join(", ")));
     };
-    w.checkpoint();
-    match w.put_rails(page, set) {
+    w.doc.checkpoint();
+    match w.doc.put_rails(page, set) {
         Ok(r) if r.is_empty() => {
             w.doc.drop_checkpoint();
             no(w, format!("Netz {}: ist auf diesem Blatt schon da.", RAIL_SETS[set].0))
@@ -291,7 +289,7 @@ fn insert_own_net(w: &mut Workspace, page: i64, name_or_path: &str) -> CommandOu
     if !twice.is_empty() {
         return no(w, format!("Netz „{name}“: Das Blatt hat schon die Schienen {} – bitte auf einem Blatt ohne Netz einsetzen.", twice.join(" ")));
     }
-    w.checkpoint();
+    w.doc.checkpoint();
     let Some(r) = w.doc.session.as_mut().and_then(|s| s.paste(page, &clip, 0.0, 0.0)) else {
         w.doc.drop_checkpoint();
         return no(w, "Einfügen nicht möglich.");
@@ -501,9 +499,9 @@ pub fn apply_kit_at(w: &mut Workspace, page: i64, pt: P, k: usize) -> CommandOut
             _ => return no(w, format!("{}: kein Kabelsymbol (Rollen «leiter.erste» und «leiter.folgende») in den Bibliotheken.", KITS[k].name)),
         }
     };
-    w.checkpoint();
+    w.doc.checkpoint();
     if let Some(set) = plan.new_rails {
-        if let Err(e) = w.put_rails(page, set) {
+        if let Err(e) = w.doc.put_rails(page, set) {
             w.doc.drop_checkpoint();
             return no(w, e);
         }
@@ -528,7 +526,7 @@ pub fn apply_kit_at(w: &mut Workspace, page: i64, pt: P, k: usize) -> CommandOut
     for (n, (cond, at)) in plan.terms.iter().enumerate() {
         let (left, strip_tag) = w.doc.session.as_ref().and_then(|s| s.doc(page)).map(|d| strip_context(d, *at)).unwrap_or((false, None));
         let follow = left || n > 0;
-        let (sym, bmk) = if follow { (w.terminal_for(cond, true), None) } else { (w.terminal_syms().map(|t| t.0), strip_tag) };
+        let (sym, bmk) = if follow { (w.doc.terminal_for(cond, true), None) } else { (w.doc.terminal_syms().map(|t| t.0), strip_tag) };
         let Some(sym) = sym else { continue };
         w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").place_symbol(page, &sym, *at, bmk.as_deref());
     }
@@ -584,7 +582,7 @@ pub fn apply_macro_at(w: &mut Workspace, page: i64, path: &Path, at: Option<P>) 
         }
         None => (0.0, 0.0),
     };
-    w.checkpoint();
+    w.doc.checkpoint();
     let Some(r) = w.doc.session.as_mut().and_then(|s| s.paste(page, &clip, dx, dy)) else {
         w.doc.drop_checkpoint();
         return no(w, "Einfügen nicht möglich.");
@@ -634,7 +632,7 @@ pub fn insert_date(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let (g, _) = w.grid_of(page);
     let g = g.max(1.0);
     let at = [(x / g).round() * g, (y / g).round() * g];
-    w.checkpoint();
+    w.doc.checkpoint();
     let Some(i) = w.doc.session.as_mut().and_then(|s| s.add_text(page, at, &d, 12.0)) else {
         w.doc.drop_checkpoint();
         return no(w, "Datum einfügen nicht möglich.");
@@ -712,7 +710,7 @@ pub fn swap(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let Some(info) = w.doc.book.find(id) else { return no(w, format!("Symbol „{id}“ nicht gefunden.")) };
     let Some(sym) = w.doc.book.symbol(&info.path) else { return no(w, format!("Symbol „{id}“ ist defekt.")) };
     let before = w.doc.session.as_ref().and_then(|s| s.doc(page)).map(|d| d.to_bytes());
-    w.checkpoint();
+    w.doc.checkpoint();
     let r = w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").swap_symbol(page, idx, &sym);
     match r {
         Ok(range) => {

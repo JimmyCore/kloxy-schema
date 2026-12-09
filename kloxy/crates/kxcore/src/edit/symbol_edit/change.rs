@@ -204,7 +204,7 @@ pub fn replace_in_project(w: &mut Workspace, old: &str, new: &str) -> Result<Str
     if found.is_empty() {
         return Err(format!("Kein Gerät im Projekt benutzt {old}."));
     }
-    w.checkpoint();
+    w.doc.checkpoint();
     let (mut done, mut failed) = (0usize, Vec::new());
     let mut pages = std::collections::BTreeSet::new();
     for (page, first) in &found {

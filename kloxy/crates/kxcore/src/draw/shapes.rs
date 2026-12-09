@@ -72,7 +72,7 @@ impl Workspace {
     }
 
     fn shape_commit(&mut self, page: i64, kind: &str, pts: &[P], out: &mut InputOut) {
-        self.checkpoint();
+        self.doc.checkpoint();
         match self.doc.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug").add_shape(page, kind, pts, &default_line_style()) {
             Some(i) => {
                 self.select_ids(page, [i]);

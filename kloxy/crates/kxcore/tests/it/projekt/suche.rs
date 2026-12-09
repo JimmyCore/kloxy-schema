@@ -14,7 +14,7 @@ fn work_copy_a3(tag: &str) -> kxtest::Projekt {
 }
 
 fn bytes(w: &mut Workspace, page: i64) -> Vec<u8> {
-    w.page_bytes(page).0
+    w.doc.page_bytes(page).0
 }
 
 fn q(text: &str, case: bool, whole: bool) -> SearchQuery {

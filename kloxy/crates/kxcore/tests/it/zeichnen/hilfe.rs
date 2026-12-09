@@ -86,7 +86,7 @@ pub(super) fn near(a: P, b: P, e: f64) -> bool {
 }
 
 pub(super) fn bytes(w: &mut Workspace) -> Vec<u8> {
-    w.page_bytes(PAGE).0
+    w.doc.page_bytes(PAGE).0
 }
 
 pub(super) fn symb_count(w: &Workspace) -> usize {
@@ -130,7 +130,7 @@ pub(super) fn pos(w: &Workspace, id: kxmodel::ElementId) -> usize {
 
 /// Geräte des Blatts: (erstes Objekt der Gruppe, ein Punkt auf einem Strich des Geräts, mehr als 6 pt von jeder Leitung).
 pub(super) fn devices(w: &mut Workspace, max: usize) -> Vec<(usize, P)> {
-    let items = w.page_items(PAGE);
+    let items = w.doc.page_items(PAGE);
     let gs = groups(w);
     let ls = lines(w);
     let mut out: Vec<(usize, P)> = Vec::new();
@@ -179,7 +179,7 @@ pub(super) fn on_page_grid(p: P) -> bool {
 
 /// Ein Punkt auf einem Strich der Objekte `sel`, der nicht auf `avoid` liegt.
 pub(super) fn stroke_point(w: &mut Workspace, sel: &[usize], avoid: &[P]) -> P {
-    let items = w.page_items(PAGE);
+    let items = w.doc.page_items(PAGE);
     items
         .iter()
         .find_map(|it| match (&it.prim, it.obj) {

@@ -88,12 +88,12 @@ fn csv_cells_that_excel_would_read_as_formulas_are_protected_and_come_back_uncha
     let mut guarded = 0;
     for k in kxdocs::evaluations::eval_kinds() {
         let f = out.join(format!("{}.csv", k.id));
-        w.eval_export_csv(k.id, &f, &src).unwrap();
+        w.doc.eval_export_csv(k.id, &f, &src).unwrap();
         guarded += assert_no_formula_cells(&std::fs::read_to_string(&f).unwrap(), k.id);
     }
     assert!(guarded > 0, "die Kennzeichen mit „-“ sind geschützt");
     let io = out.join("io.csv");
-    w.io_export(&io).unwrap();
+    w.doc.io_export(&io).unwrap();
     assert_no_formula_cells(&std::fs::read_to_string(&io).unwrap(), "E/A-Liste");
 }
 

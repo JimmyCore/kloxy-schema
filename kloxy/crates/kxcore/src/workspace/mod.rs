@@ -187,13 +187,6 @@ impl Workspace {
         }
     }
 
-    /// Whether an object may be selected: the form (frame, title block) is locked.
-    pub fn selectable(&self, page: i64) -> impl Fn(kxmodel::ElementId) -> bool + '_ {
-        let m = self.doc.session.as_ref().and_then(|s| s.model(page));
-        let locked = self.doc.locked_set(page);
-        move |o| m.as_ref().is_some_and(|m| m.has(o) && !m.is_form(o)) && !locked.contains(&o)
-    }
-
     /// State for the ribbon: unsaved changes, undo and redo possible.
     pub fn flags(&self) -> Flags {
         Flags {
@@ -211,7 +204,7 @@ impl Workspace {
             },
             tool: self.tool(),
             sel_units: self.sel_units(),
-            tag_rule: self.tag_rule_on(),
+            tag_rule: self.doc.tag_rule_on(),
             tag_pattern: self.tag_pattern(),
         }
     }
@@ -226,6 +219,13 @@ impl Workspace {
 }
 
 impl Document {
+    /// Whether an object may be selected: the form (frame, title block) is locked.
+    pub fn selectable(&self, page: i64) -> impl Fn(kxmodel::ElementId) -> bool + '_ {
+        let m = self.session.as_ref().and_then(|s| s.model(page));
+        let locked = self.locked_set(page);
+        move |o| m.as_ref().is_some_and(|m| m.has(o) && !m.is_form(o)) && !locked.contains(&o)
+    }
+
     pub fn is_open(&self) -> bool {
         self.session.is_some()
     }

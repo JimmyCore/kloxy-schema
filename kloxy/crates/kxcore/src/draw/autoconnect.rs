@@ -148,7 +148,7 @@ impl Workspace {
         if sources.is_empty() {
             return vec![];
         }
-        let items = self.page_items(page);
+        let items = self.doc.page_items(page);
         let pins = self.doc.pin_marks(page);
         let Some(m) = self.doc.session.as_ref().and_then(|s| s.model(page)) else { return vec![] };
         // group = position of the device in the model (same order as the groups of the page)
@@ -261,7 +261,7 @@ pub fn accept(w: &mut Workspace) -> CommandOut {
     if gen != w.doc.gen {
         return fail(w, "Das Blatt hat sich geändert, die Vorschläge sind verfallen.");
     }
-    w.checkpoint();
+    w.doc.checkpoint();
     let s = w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
     let mut new = Vec::new();
     for (a, b) in &links {

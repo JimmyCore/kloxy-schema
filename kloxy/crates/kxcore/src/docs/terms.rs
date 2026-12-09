@@ -15,7 +15,7 @@ fn run_change(w: &mut Workspace, nothing: &str, f: impl FnOnce(&mut Workspace) -
     if w.doc.session.as_ref().map(|s| s.project().is_none()).unwrap_or(true) {
         return out(w, false, "Das braucht ein Projekt mit Geräteliste (Projektschema).", vec![]);
     }
-    w.checkpoint();
+    w.doc.checkpoint();
     match f(w) {
         Ok((0, _)) => {
             w.doc.drop_checkpoint();

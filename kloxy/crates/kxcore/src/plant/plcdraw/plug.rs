@@ -99,8 +99,8 @@ pub fn plug_selected(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     if !crate::plant::io::ensure_kp(w) {
         return out(w, false, "Keine Projektdatei.", vec![]);
     }
-    w.checkpoint();
-    w.mark_side();
+    w.doc.checkpoint();
+    w.doc.mark_side();
     let st = proj.station_mut(id).expect("eben gesteckt");
     if let Some(p) = st.module_at_mut(slot) {
         p.sym = Some(sym);
@@ -143,7 +143,7 @@ pub fn unlink_selected(w: &mut Workspace, _arg: Option<&str>) -> CommandOut {
     if !drawn(w).iter().any(|d| d.sym == sym && d.role == PlcRole::Channel) {
         return out(w, false, "Keine Kanal-Box gewählt.", vec![]);
     }
-    w.checkpoint();
+    w.doc.checkpoint();
     let (f, _) = parts(w, page, sym);
     let mut n = 0;
     for k in [Field::Desc, Field::Text(1), Field::Text(2), Field::Text(3), Field::Text(4), Field::Tag] {

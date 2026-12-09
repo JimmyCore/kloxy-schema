@@ -19,7 +19,7 @@ fn open_a3(tag: &str) -> (Workspace, kxtest::Projekt) {
 
 fn all_bytes(w: &mut Workspace) -> Vec<Vec<u8>> {
     let nums: Vec<i64> = w.doc.session.as_ref().unwrap().page_list().iter().map(|p| p.0).collect();
-    nums.into_iter().map(|n| w.page_bytes(n).0).collect()
+    nums.into_iter().map(|n| w.doc.page_bytes(n).0).collect()
 }
 
 fn sidecar(w: &Workspace) -> PathBuf {
@@ -66,13 +66,13 @@ fn module_patterns_are_kept_in_the_sidecar_without_an_undo_step() {
     // without own patterns the defaults apply; the project has no controller
     let r = io::io_module(&mut w, None);
     assert!(r.ok && r.message.contains("Vorgaben"), "{}", r.message);
-    assert!(w.io_rows().is_empty());
+    assert!(w.doc.io_rows().is_empty());
     // add
     let r = io::io_module(&mut w, Some("-K11"));
     assert!(r.ok && r.message.contains("-K11") && r.message.contains("Blatt 12"), "{}", r.message);
     assert!(r.message.contains("nur noch die eigenen"), "{}", r.message);
     assert_eq!(w.doc.kp.as_ref().unwrap().controllers, vec!["-K11".to_string()]);
-    assert!(!w.io_rows().is_empty(), "die E/A-Liste kennt das neue Steuergerät sofort (Zwischenspeicher verworfen)");
+    assert!(!w.doc.io_rows().is_empty(), "die E/A-Liste kennt das neue Steuergerät sofort (Zwischenspeicher verworfen)");
     let on_disk = std::fs::read_to_string(sidecar(&w)).expect("Sidecar sofort gespeichert");
     assert!(on_disk.contains("-K11"));
     assert!(!w.flags().can_undo, "Projektdatei-Änderungen sind kein Rückgängig-Schritt");
@@ -87,7 +87,7 @@ fn module_patterns_are_kept_in_the_sidecar_without_an_undo_step() {
     let r = io::io_module(&mut w, Some("aktion=aendern;name=-A9;neu=-K12"));
     assert!(r.ok, "{}", r.message);
     assert_eq!(w.doc.kp.as_ref().unwrap().controllers, vec!["-K11".to_string(), "-K12".to_string()]);
-    let rows = w.io_rows().len();
+    let rows = w.doc.io_rows().len();
     let r = io::io_module(&mut w, Some("aktion=aendern;name=-A9;neu=-K13"));
     assert!(!r.ok && r.message.contains("kein festgelegtes"), "{}", r.message);
     let r = io::io_module(&mut w, Some("aktion=aendern;name=-K12;neu=-K11"));
@@ -95,10 +95,10 @@ fn module_patterns_are_kept_in_the_sidecar_without_an_undo_step() {
     // remove: the list shrinks, at the end the defaults apply again
     let r = io::io_module(&mut w, Some("aktion=entfernen;name=-K12"));
     assert!(r.ok, "{}", r.message);
-    assert!(w.io_rows().len() < rows);
+    assert!(w.doc.io_rows().len() < rows);
     let r = io::io_module(&mut w, Some("aktion=entfernen;name=-K11"));
     assert!(r.ok && r.message.contains("Vorgaben"), "{}", r.message);
-    assert!(w.io_rows().is_empty());
+    assert!(w.doc.io_rows().is_empty());
     let r = io::io_module(&mut w, Some("aktion=entfernen;name=-K11"));
     assert!(!r.ok, "{}", r.message);
     let r = io::io_module(&mut w, Some("aktion=anlegen"));
@@ -268,7 +268,7 @@ fn excel_export_writes_a_csv_next_to_the_project() {
     let f = dir.join("Schema_A3_E-A-Liste.csv");
     let s = std::fs::read_to_string(&f).expect("Datei neben dem Schema");
     assert!(s.starts_with('\u{feff}') && s.contains("Datenpunkt") && s.contains("\r\n") && s.contains(';'));
-    assert_eq!(s.lines().count() - 1, w.io_rows().len());
+    assert_eq!(s.lines().count() - 1, w.doc.io_rows().len());
     // a folder as target, .xlsx becomes .csv
     let sub = dir.join("aus");
     std::fs::create_dir_all(&sub).unwrap();

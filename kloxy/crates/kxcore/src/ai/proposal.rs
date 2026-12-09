@@ -76,7 +76,7 @@ impl Workspace {
         let c = self.doc.session.as_ref().map(|s| p.count(s)).unwrap_or_default();
         let page = p.page;
         let (agent, session_id) = (p.agent.clone(), p.session_id);
-        self.push_done(p.ai);
+        self.doc.push_done(p.ai);
         // tags by path (when on and not frozen): the new things get them at once, in the same step
         if self.apply_tag_rule().is_some_and(|r| !r.renamed.is_empty()) {
             self.doc.touch_all();
@@ -106,7 +106,7 @@ impl Workspace {
         let title = self.task_title(session_id);
         let warn = self.ver_note(Note { ai: true, move_head: false, ..Note::new(VerKind::Verworfen, &title, &agent) }).map(|n| format!(" {n}"));
         // taking back is not a step of the user
-        let paused = self.pause_step();
+        let paused = self.doc.pause_step();
         let kept = self.doc.session.as_mut().map(|s| p.discard(s)).unwrap_or(0);
         self.doc.resume_step(paused);
         self.view.clear_selection();

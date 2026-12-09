@@ -154,19 +154,6 @@ fn principle_places(s: &kxewf::session::Session, princ_labels: &[label::Principl
 }
 
 impl Workspace {
-    /// Both reports of the open project (`None`: no project or nets not computable). Nets and channel report
-    /// come once per state from the session.
-    fn text_reports(&mut self, articles: &[kxewf::library::Article], templates: &[LabelTemplate]) -> Option<(Arc<ChanReport>, LabelReport)> {
-        let labs = self.doc.princ_labels();
-        let s = self.doc.session.as_mut()?;
-        let prinz = principle_places(s, &labs);
-        s.project()?;
-        let pot = s.potentials().ok()?;
-        let chan = s.channel_report().ok()?;
-        let labels = kxsdk::symbols::labels::label_report_with(s, &pot, &chan, templates, articles, &|aks| prinz.get(&aks.to_ascii_uppercase()).cloned().unwrap_or_default());
-        Some((chan, labels))
-    }
-
     /// For the core thread after a change: the job for the worker, when a follow-up is pending and none is under way
     /// for this state yet.
     pub fn follow_ahead_job(&mut self) -> Option<AheadJob> {
@@ -178,25 +165,38 @@ impl Workspace {
         self.doc.follow.ahead_sent = Some(now);
         Some(AheadJob { view: s.read_view(), need_cat: self.doc.need_cat(), princ_labels: self.doc.princ_labels(), gen: now.0, navs: now.1 })
     }
+}
+
+impl Document {
+    /// Both reports of the open project (`None`: no project or nets not computable). Nets and channel report
+    /// come once per state from the session.
+    fn text_reports(&mut self, articles: &[kxewf::library::Article], templates: &[LabelTemplate]) -> Option<(Arc<ChanReport>, LabelReport)> {
+        let labs = self.princ_labels();
+        let s = self.session.as_mut()?;
+        let prinz = principle_places(s, &labs);
+        s.project()?;
+        let pot = s.potentials().ok()?;
+        let chan = s.channel_report().ok()?;
+        let labels = kxsdk::symbols::labels::label_report_with(s, &pot, &chan, templates, articles, &|aks| prinz.get(&aks.to_ascii_uppercase()).cloned().unwrap_or_default());
+        Some((chan, labels))
+    }
 
     /// Is a worker computing for the current state and not done yet?
     pub fn ahead_pending(&self) -> bool {
-        self.doc.follow.ahead_sent == Some((self.doc.gen, self.doc.navs)) && !self.doc.ahead_ready()
+        self.follow.ahead_sent == Some((self.gen, self.navs)) && !self.ahead_ready()
     }
 
     /// The reports computed ahead, when they fit the current state: the same potentials (so the same pages
     /// and the same project file) and the same principle labels.
     fn ahead_for_now(&mut self) -> Option<Ahead> {
-        let a = self.doc.follow.ahead.take()?;
-        let (need_cat, labels) = (self.doc.need_cat(), self.doc.princ_labels());
-        let pot = self.doc.session.as_mut()?.potentials().ok()?;
+        let a = self.follow.ahead.take()?;
+        let (need_cat, labels) = (self.need_cat(), self.princ_labels());
+        let pot = self.session.as_mut()?.potentials().ok()?;
         let fits = Arc::ptr_eq(&pot, &a.pot) && a.need_cat == need_cat && a.princ_labels == labels;
-        self.doc.follow.ahead_hits += u64::from(fits);
+        self.follow.ahead_hits += u64::from(fits);
         fits.then_some(a)
     }
-}
 
-impl Document {
     /// Stores the worker's result (outdated ones drop at once).
     pub fn take_ahead(&mut self, a: Ahead) {
         if (a.gen, a.navs) == (self.gen, self.navs) {
@@ -220,6 +220,28 @@ impl Document {
 
     fn princ_labels(&self) -> Vec<label::PrincipleLabel> {
         self.kp.as_ref().map(|k| k.plant.princ_labels.clone()).unwrap_or_default()
+    }
+
+    /// Where a reference text principle ↔ electrical points to (page, `Sym`). Empty when the object is none.
+    pub(crate) fn xref_text_targets(&mut self, page: i64, id: kxmodel::ElementId) -> Vec<(i64, kxmodel::PlacementId)> {
+        let has = self.kp.as_ref().is_some_and(|k| !k.plant.princ_labels.is_empty());
+        let is_text = self.session.as_ref().and_then(|s| s.model(page)).is_some_and(|m| m.texts.iter().any(|t| t.id == id && kxsdk::principle::xrefs::is_place_text(&t.text)));
+        if !has || !is_text {
+            return vec![];
+        }
+        let Some(chan) = self.session.as_mut().and_then(|s| s.channel_report().ok()) else { return vec![] };
+        let (Some(s), Some(kp)) = (self.session.as_ref(), self.kp.as_ref()) else { return vec![] };
+        kxsdk::principle::xrefs::text_targets(s, &chan, &kp.plant.princ_labels, &kp.plant.elec_refs, page, id)
+    }
+
+    /// The ready result of the last follow-up (once).
+    pub fn take_followed(&mut self) -> Option<FollowOut> {
+        self.followed.take()
+    }
+
+    /// State of the ready result: a new value means notify the UI.
+    pub fn followed_gen(&self) -> Option<u64> {
+        self.followed.as_ref().map(|f| f.gen)
     }
 }
 
@@ -290,13 +312,13 @@ impl Workspace {
         }
         let edit = have && self.doc.follow.navs == self.doc.navs && self.doc.can_undo();
         // computed ahead by the worker, else here
-        let ahead = self.ahead_for_now();
+        let ahead = self.doc.ahead_for_now();
         let (inputs, reports) = match ahead {
             Some(a) => (a.inputs, Some((a.chan, a.labels))),
             None => (FollowInputs::load(self.doc.need_cat()), None),
         };
         let FollowInputs { templates, cat, articles } = inputs;
-        let Some((mut chan, mut labels)) = reports.or_else(|| self.text_reports(&articles, &templates)) else { return res };
+        let Some((mut chan, mut labels)) = reports.or_else(|| self.doc.text_reports(&articles, &templates)) else { return res };
         if edit {
             let mut changed = false;
             let mut names: Vec<String> = Vec::new();
@@ -349,7 +371,7 @@ impl Workspace {
             // reports again when something changed; afterwards they are current until the labels change something
             let mut stale = changed;
             if stale {
-                if let Some((c, l)) = self.text_reports(&articles, &templates) {
+                if let Some((c, l)) = self.doc.text_reports(&articles, &templates) {
                     chan = c;
                     labels = l;
                 }
@@ -358,7 +380,7 @@ impl Workspace {
             // text groups at the principle symbol and data point circles (sidecar): remember the state for undo first
             let mut note: Option<String> = None;
             if self.doc.kp.as_ref().is_some_and(|k| !k.plant.princ_labels.is_empty() || !k.plant.dp_marks.is_empty()) {
-                self.mark_side();
+                self.doc.mark_side();
                 let ptpls = princ_templates();
                 let mut side_changed = false;
                 let wanted: HashMap<String, Vec<(String, String)>> = match (self.doc.kp.as_ref(), cat.as_ref()) {
@@ -414,7 +436,7 @@ impl Workspace {
                 res.pages = self.doc.all_page_nums();
             }
             if stale {
-                if let Some((c, l)) = self.text_reports(&articles, &templates) {
+                if let Some((c, l)) = self.doc.text_reports(&articles, &templates) {
                     chan = c;
                     labels = l;
                 }
@@ -483,30 +505,6 @@ impl Workspace {
         self.doc.follow.chan = None;
         self.doc.follow.labels = None;
         self.follow_after();
-    }
-}
-
-impl Document {
-    /// Where a reference text principle ↔ electrical points to (page, `Sym`). Empty when the object is none.
-    pub(crate) fn xref_text_targets(&mut self, page: i64, id: kxmodel::ElementId) -> Vec<(i64, kxmodel::PlacementId)> {
-        let has = self.kp.as_ref().is_some_and(|k| !k.plant.princ_labels.is_empty());
-        let is_text = self.session.as_ref().and_then(|s| s.model(page)).is_some_and(|m| m.texts.iter().any(|t| t.id == id && kxsdk::principle::xrefs::is_place_text(&t.text)));
-        if !has || !is_text {
-            return vec![];
-        }
-        let Some(chan) = self.session.as_mut().and_then(|s| s.channel_report().ok()) else { return vec![] };
-        let (Some(s), Some(kp)) = (self.session.as_ref(), self.kp.as_ref()) else { return vec![] };
-        kxsdk::principle::xrefs::text_targets(s, &chan, &kp.plant.princ_labels, &kp.plant.elec_refs, page, id)
-    }
-
-    /// The ready result of the last follow-up (once).
-    pub fn take_followed(&mut self) -> Option<FollowOut> {
-        self.followed.take()
-    }
-
-    /// State of the ready result: a new value means notify the UI.
-    pub fn followed_gen(&self) -> Option<u64> {
-        self.followed.as_ref().map(|f| f.gen)
     }
 }
 
@@ -632,7 +630,7 @@ mod tests {
             let s = w.doc.session.as_mut().unwrap();
             s.locate(m1).unwrap()
         };
-        w.checkpoint();
+        w.doc.checkpoint();
         w.doc.session.as_mut().unwrap().move_objects(pg, &objs, 200.0, 0.0);
         w.doc.touch(pg);
         w.follow_after();
@@ -684,7 +682,7 @@ mod tests {
         assert!(crate::plant::io::ensure_kp(&mut w));
         // as in the program: the first job after opening sets the base
         w.follow_pending();
-        let r = w.chan_check().unwrap();
+        let r = w.doc.chan_check().unwrap();
         let hit = r.items.iter().find(|f| f.rule == "Verknüpfung vorgeschlagen").unwrap_or_else(|| panic!("{:?}", r.items));
         let o = w.chan_fix(r.gen, Some(hit.idx));
         assert!(o.ok, "{}", o.message);
@@ -692,7 +690,7 @@ mod tests {
         assert!(w.follow_pending());
         assert!(w.doc.take_followed().is_some_and(|f| f.changed.contains(&11)));
         assert_eq!(texts(&w, 11, "/50.").len(), 1, "nach dem Verknüpfen steht der Verweis am Gerät");
-        let r = w.chan_check().unwrap();
+        let r = w.doc.chan_check().unwrap();
         assert!(!r.items.iter().any(|f| f.rule == "Verknüpfung vorgeschlagen"), "{:?}", r.items);
     }
 
@@ -719,13 +717,13 @@ mod tests {
         assert!(has_tag(&w, "11M4") && !has_tag(&w, "M1"), "{}", r.message);
         assert!(w.undo());
         w.follow_pending();
-        assert!(has_tag(&w, "M1") && !w.tag_rule_on());
+        assert!(has_tag(&w, "M1") && !w.doc.tag_rule_on());
         assert!(w.redo());
         w.follow_pending();
-        assert!(has_tag(&w, "11M4") && w.tag_rule_on());
+        assert!(has_tag(&w, "11M4") && w.doc.tag_rule_on());
         // 11M4 one column to the right: 11M5
         let (pg, objs) = sym_with_tag(&mut w, "11M4");
-        w.checkpoint();
+        w.doc.checkpoint();
         w.doc.session.as_mut().unwrap().move_objects(pg, &objs, 200.0, 0.0);
         w.doc.touch(pg);
         let f = w.follow_after();
@@ -737,7 +735,7 @@ mod tests {
         assert!(r.ok, "{}", r.message);
         assert!(has_tag(&w, "M9"));
         let (pg, objs) = sym_with_tag(&mut w, "M9");
-        w.checkpoint();
+        w.doc.checkpoint();
         w.doc.session.as_mut().unwrap().move_objects(pg, &objs, -200.0, 0.0);
         w.doc.touch(pg);
         w.follow_after();
@@ -772,7 +770,7 @@ mod tests {
         };
         let before = mirror(&mut w);
         let (_, objs) = w.doc.session.as_mut().unwrap().locate(sym).unwrap();
-        w.checkpoint();
+        w.doc.checkpoint();
         w.doc.session.as_mut().unwrap().move_objects(page, &objs, 400.0, 0.0);
         w.doc.touch(page);
         let t0 = std::time::Instant::now();

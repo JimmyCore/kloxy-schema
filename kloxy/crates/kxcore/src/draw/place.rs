@@ -411,7 +411,7 @@ impl Workspace {
                 self.tool.place_auto = None;
                 let bind = !ev.alt;
                 let locked = self.doc.locked_set(ev.page);
-                self.checkpoint();
+                self.doc.checkpoint();
                 let s = self.doc.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug");
                 match s.place_symbol_ops(ev.page, &g.sym, plan.at, None, &g.ops, bind, &locked) {
                     Some(range) => {
@@ -426,7 +426,7 @@ impl Workspace {
                             None => None,
                         };
                         // «Gerät setzen aus Artikel»: Typ und Anschlussnamen des Artikels, im selben Schritt
-                        let typ_note = self.tool.place_typ.clone().and_then(|(t, src)| self.type_placed(ev.page, &range, &t, &src));
+                        let typ_note = self.tool.place_typ.clone().and_then(|(t, src)| self.doc.type_placed(ev.page, &range, &t, &src));
                         self.select_ids(ev.page, range);
                         self.doc.touch(ev.page);
                         self.doc.book.remember(&id);

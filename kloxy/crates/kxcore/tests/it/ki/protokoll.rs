@@ -91,10 +91,10 @@ fn undo_and_redo_run_on_the_changes_and_say_what_they_take_back() {
     let wire = m.wires.iter().find(|x| !dev.pins.iter().any(|p| x.ends_at(p.at))).unwrap().id;
 
     // zwei Schritte: Gerät verschieben (die Leitungen gehen mit), dann eine Leitung löschen
-    w.checkpoint();
+    w.doc.checkpoint();
     w.doc.session.as_mut().unwrap().move_objects(102, &dev.members, 20.0, 0.0);
     let moved = pages_now(&w);
-    w.checkpoint();
+    w.doc.checkpoint();
     w.doc.session.as_mut().unwrap().delete_objects(102, &[wire]);
     let deleted = pages_now(&w);
 

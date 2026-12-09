@@ -209,7 +209,7 @@ fn history_entries_are_checked_before_they_are_taken_and_stale_selections_drop()
     w.set_sel(vec![obj]);
     assert!(exec(&mut w, "xlink.follow").ok);
     // alle Objekte vor dem gemerkten löschen: seine Nummer zeigt nun auf etwas anderes oder ins Leere
-    w.checkpoint();
+    w.doc.checkpoint();
     let n_before = w.doc.session.as_ref().unwrap().doc(10).unwrap().objects.len();
     let victims: Vec<usize> = (0..obj).filter(|i| !w.doc.session.as_ref().unwrap().doc(10).unwrap().objects[*i].is_locked()).take(3).collect();
     w.doc.session.as_mut().unwrap().delete_objects_slots(10, &victims);

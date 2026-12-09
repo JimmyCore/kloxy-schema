@@ -36,8 +36,8 @@ fn natural(s: &str) -> Vec<(u8, String, u64)> {
 #[test]
 fn the_terminal_table_is_sorted_by_strip_and_number_and_every_row_points_to_its_terminal() {
     let (mut w, _d) = demo("klemmen");
-    assert!(w.list_terminals_sorted(), "Vorgabe: nach Leiste und Nummer");
-    let d = w.list_data("klemmen").unwrap();
+    assert!(w.doc.list_terminals_sorted(), "Vorgabe: nach Leiste und Nummer");
+    let d = w.doc.list_data("klemmen").unwrap();
     assert!(d.rows.len() > 10, "{} Klemmen", d.rows.len());
     assert_eq!(d.refs.len(), d.rows.len());
     assert_eq!(d.edit[1], Some(ListField::Klemme));
@@ -47,25 +47,25 @@ fn the_terminal_table_is_sorted_by_strip_and_number_and_every_row_points_to_its_
     assert!(d.refs.iter().all(|r| r.page > 0 && r.syms.len() == 1), "jede Zeile hat ihr Blatt");
     // wie eingefügt (EWF): andere Reihenfolge, gleiche Zeilen; die Wahl steht in der Projektdatei
     w.list_set_terminal_order(true).unwrap();
-    let e = w.list_data("klemmen").unwrap();
+    let e = w.doc.list_data("klemmen").unwrap();
     let (mut a, mut b) = (d.rows.clone(), e.rows.clone());
     a.sort();
     b.sort();
     assert_eq!(a, b);
-    assert!(!w.list_terminals_sorted());
+    assert!(!w.doc.list_terminals_sorted());
     w.list_set_terminal_order(false).unwrap();
-    assert_eq!(w.list_data("klemmen").unwrap().rows, d.rows);
+    assert_eq!(w.doc.list_data("klemmen").unwrap().rows, d.rows);
 }
 
 #[test]
 fn changing_a_terminal_number_in_the_table_changes_the_sheet_and_is_one_undo_step() {
     let (mut w, _d) = demo("nummer");
-    let d = w.list_data("klemmen").unwrap();
+    let d = w.doc.list_data("klemmen").unwrap();
     let i = d.rows.iter().position(|r| r[1] != "99").unwrap();
     let r = d.refs[i].clone();
     let msg = w.list_set(ListField::Klemme, &r.syms, "99").unwrap();
     assert!(msg.contains("1 Geräten"), "{msg}");
-    let after = w.list_data("klemmen").unwrap();
+    let after = w.doc.list_data("klemmen").unwrap();
     let j = after.refs.iter().position(|x| x == &r).unwrap();
     assert_eq!(after.rows[j][1], "99", "Tabelle zeigt die neue Nummer");
     // im Blatt: der Anschlusstext der Klemme
@@ -73,28 +73,28 @@ fn changing_a_terminal_number_in_the_table_changes_the_sheet_and_is_one_undo_ste
     let dev = m.devices.iter().find(|x| x.placement == Some(r.syms[0])).unwrap();
     assert_eq!(dev.pins[0].name, "99");
     w.undo();
-    assert_eq!(w.list_data("klemmen").unwrap().rows, d.rows, "ein Rückgängig-Schritt");
+    assert_eq!(w.doc.list_data("klemmen").unwrap().rows, d.rows, "ein Rückgängig-Schritt");
     assert!(w.list_set(ListField::Klemme, &r.syms, " ").is_err(), "leere Nummer abgewiesen");
 }
 
 #[test]
 fn setting_the_article_of_several_devices_at_once_updates_device_list_and_parts_list() {
     let (mut w, _d) = demo("typ");
-    let d = w.list_data("geraete").unwrap();
+    let d = w.doc.list_data("geraete").unwrap();
     assert_eq!(d.edit[4], Some(ListField::Typ));
     let syms: Vec<kxmodel::PlacementId> = d.refs.iter().take(3).map(|r| r.syms[0]).collect();
     assert_eq!(syms.len(), 3);
     w.list_set(ListField::Typ, &syms, "KX-TEST-1").unwrap();
-    let st = w.list_data("stueck").unwrap();
+    let st = w.doc.list_data("stueck").unwrap();
     let row = st.rows.iter().position(|r| r[0] == "KX-TEST-1").expect("Stückliste kennt den Typ");
     assert_eq!(st.rows[row][1], "3");
     // in der Stückliste umbenennen: alle drei Geräte bekommen den neuen Typ
     let all = st.refs[row].syms.clone();
     w.list_set(ListField::Typ, &all, "KX-TEST-2").unwrap();
-    let st = w.list_data("stueck").unwrap();
+    let st = w.doc.list_data("stueck").unwrap();
     assert!(!st.rows.iter().any(|r| r[0] == "KX-TEST-1"));
     assert_eq!(st.rows.iter().find(|r| r[0] == "KX-TEST-2").unwrap()[1], "3");
-    let g = w.list_data("geraete").unwrap();
+    let g = w.doc.list_data("geraete").unwrap();
     assert_eq!(g.rows.iter().filter(|r| r[4] == "KX-TEST-2").count(), 3);
 }
 
@@ -110,9 +110,9 @@ fn own_list_sheets_without_a_foreign_template_and_fill_adds_sheets_until_all_fit
     let st = ov.stats.iter().find(|s| s.kind == "klemmen").unwrap();
     assert!(st.fits, "ein Blatt reicht: {} Einträge, {} Zeilen", st.needed, st.capacity);
     // das Blatt zeigt die Zellen der Tabelle
-    let lists = w.list_data("klemmen").unwrap();
+    let lists = w.doc.list_data("klemmen").unwrap();
     let svg = dir.join("950.svg");
-    w.export_svg(&svg, 950).unwrap();
+    w.doc.export_svg(&svg, 950).unwrap();
     let text = std::fs::read_to_string(&svg).unwrap();
     assert!(text.contains("Leiste") && text.contains(&lists.rows[0][1]), "Kopf und Zellen gezeichnet");
     // eine zweite Kabelliste ist nicht nötig: ergänzen tut nichts
@@ -120,7 +120,7 @@ fn own_list_sheets_without_a_foreign_template_and_fill_adds_sheets_until_all_fit
     assert_eq!(f.page, 0, "{}", f.message);
     // Excel mit zwei Arbeitsblättern
     let x = dir.join("listen.xlsx");
-    let n = w.list_export_xlsx(&["klemmen".into(), "geraete".into()], &x).unwrap();
+    let n = w.doc.list_export_xlsx(&["klemmen".into(), "geraete".into()], &x).unwrap();
     let back = kxcatalog::xlsx::read(&std::fs::read(&x).unwrap()).unwrap();
     assert_eq!(back.len(), 2);
     assert_eq!(back[0].name, "Klemmenplan");

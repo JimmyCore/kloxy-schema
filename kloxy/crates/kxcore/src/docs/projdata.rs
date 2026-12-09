@@ -76,7 +76,7 @@ impl Workspace {
         if !apply {
             return out(self, true, if changed_kp { "Projektdaten gespeichert (noch nicht ins Schema geschrieben)." } else { "Projektdaten unverändert." }, vec![]);
         }
-        self.checkpoint();
+        self.doc.checkpoint();
         let r = {
             let kp = self.doc.kp.clone().unwrap_or_default();
             kp.apply(self.doc.session.as_mut().expect("Schema offen: weiter oben in dieser Funktion geprüft"))
@@ -254,7 +254,7 @@ impl Workspace {
         }
         let dir = dir.map(Path::to_path_buf).unwrap_or_else(company_dir);
         let (cp, _) = pd::load_company(&dir);
-        self.checkpoint();
+        self.doc.checkpoint();
         match cp.apply(self.doc.session.as_mut().expect("Schema offen: weiter oben in dieser Funktion geprüft"), &dir) {
             Ok(0) => {
                 self.doc.drop_checkpoint();
@@ -421,14 +421,14 @@ impl Workspace {
         if !differs && !profile_differs && !rule_differs {
             return out(self, true, "Einstellungen: nichts zu ändern.", vec![]);
         }
-        let rule_before = (self.tag_rule_on(), self.tag_options());
+        let rule_before = (self.doc.tag_rule_on(), self.tag_options());
         if differs || rule_differs {
-            self.checkpoint();
+            self.doc.checkpoint();
         }
         if rule_differs || (differs && plan.sets_format()) {
             // parts of the path rule in the sidecar belong to the same step
             ensure_kp(self);
-            self.mark_side();
+            self.doc.mark_side();
             if let Some(kp) = self.doc.kp.as_mut() {
                 plan.apply_rule(kp);
             }
@@ -452,7 +452,7 @@ impl Workspace {
                     kp.tag_rule = if on { "pfad".into() } else { String::new() };
                 }
             }
-            if (self.tag_rule_on(), self.tag_options()) != rule_before {
+            if (self.doc.tag_rule_on(), self.tag_options()) != rule_before {
                 if let Some(rep) = self.apply_tag_rule() {
                     renamed = rep.renamed.len();
                 }

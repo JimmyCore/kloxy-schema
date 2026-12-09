@@ -102,9 +102,9 @@ impl Workspace {
             return m;
         }
         self.tool.cancel();
-        let items = self.page_items(page);
+        let items = self.doc.page_items(page);
         let found = {
-            let ok = self.selectable(page);
+            let ok = self.doc.selectable(page);
             hit(&items, p, tol, &ok)
         };
         match found {
@@ -215,7 +215,7 @@ impl Workspace {
         let mut v: Vec<MenuItem> = Vec::new();
         if principle {
             if let Some(d) = &dv {
-                v.extend(self.principle_entries(page, d.sym));
+                v.extend(self.doc.principle_entries(page, d.sym));
                 v.push(MenuItem::sep());
             }
             v.push(MenuItem::item("Datenpunkte …", "pr.datapoint", ""));
@@ -382,85 +382,6 @@ impl Workspace {
         self.doc.session.as_ref().and_then(|s| s.model(self.view.sel_page())).is_some_and(|m| self.view.selection().iter().any(|i| m.field_of(*i) == Some(field)))
     }
 
-    /// Entries for a principle symbol: assign or change the unit.
-    fn principle_entries(&mut self, page: i64, sym: kxmodel::PlacementId) -> Vec<MenuItem> {
-        let label = self.doc.kp.as_ref().and_then(|k| k.plant.princ_labels.iter().find(|l| l.page == page && l.sym == sym)).cloned();
-        let mut v = Vec::new();
-        // native link (part symbol of the device, also from EWF): the AKS is in the symbol's field
-        let native = self.doc.session.as_ref().and_then(|s| {
-            let devs = s.devices();
-            let ken = devs.placement(devs.placement(sym)?.master?)?.device?;
-            Some((ken, s.sub_field_text(sym, "sTx3")))
-        });
-        let linked = native.as_ref().map(|n| n.0).or_else(|| label.as_ref().and_then(|l| l.ken));
-        let label = match (&native, label) {
-            (Some((ken, aks)), _) => Some(kxsdk::principle::label::PrincipleLabel { aks: aks.clone(), ..kxsdk::principle::label::native_marker(page, sym, *ken) }),
-            (None, l) => l,
-        };
-        match label {
-            Some(l) if !l.aks.is_empty() => {
-                v.push(MenuItem::note(format!("Aggregat {}", l.aks)));
-                v.push(MenuItem::item("AKS ändern …", "pr.assign", "").asks("AKS ändern", "aks", "AKS", &l.aks, "Übernehmen"));
-                if !l.native {
-                    v.push(MenuItem::with_arg("Beschriftung entfernen", "pr.assign", "aktion=entfernen"));
-                }
-            }
-            other => {
-                if other.as_ref().is_some_and(|l| !l.native) {
-                    v.push(MenuItem::note("Beschriftung ohne Aggregat"));
-                }
-                let rows = self.doc.nav_full();
-                let mut list: Vec<MenuItem> = Vec::new();
-                // units without a principle symbol first
-                for without in [true, false] {
-                    for r in rows.iter().filter(|r| r.target_aks().is_some() && r.has_principle() != without) {
-                        list.push(MenuItem::with_arg(aks_label(r), "pr.assign", format!("aks={}", r.target_aks().unwrap_or_default())));
-                    }
-                }
-                if list.is_empty() {
-                    v.push(MenuItem::note("Noch kein Aggregat mit AKS im Projekt"));
-                } else {
-                    v.push(MenuItem::sub("Aggregat zuweisen", list));
-                }
-                v.push(MenuItem::item("Andere AKS …", "pr.assign", "").asks("AKS zuweisen", "aks", "AKS", "", "Zuweisen"));
-            }
-        }
-        // chain: draw terminals, cable and field device in the circuit diagram, the symbol becomes part of the device
-        if linked.is_none() {
-            let devs = kxsdk::wiring::feeder::field_devices(&self.doc.book.index()).into_iter().map(|d| (d.name.trim().to_string(), d.kind.trim().to_string())).collect::<Vec<_>>();
-            if !devs.is_empty() {
-                let (sign, name) = self.doc.session.as_ref().and_then(|s| s.devices().placement(sym).map(|p| (p.symbol.clone(), p.name.clone()))).unwrap_or_default();
-                let letter = kxplant::chain::device_letter(&sign, &name);
-                let fits = |k: &str| letter.is_some_and(|c| k.ends_with(&format!("_{c}")));
-                let mut list: Vec<MenuItem> = Vec::new();
-                for first in [true, false] {
-                    for (n, _) in devs.iter().filter(|d| fits(&d.1) == first) {
-                        list.push(MenuItem::with_arg(n.clone(), "pr.chain", format!("geraet={n}")));
-                    }
-                    if first && !list.is_empty() && list.len() < devs.len() {
-                        list.push(MenuItem::sep());
-                    }
-                }
-                v.push(MenuItem::sep());
-                v.push(MenuItem::sub("Im Stromlaufplan zeichnen", list));
-            }
-        }
-        // link with the electrical device (also without AKS): reference "/12.3" in the principle and "/3.4" at the device
-        v.push(MenuItem::sep());
-        if let Some(k) = linked {
-            let shown = self.doc.session.as_ref().map(|s| s.device_tag(k, page)).unwrap_or_default();
-            v.push(MenuItem::note(format!("Verknüpft mit {shown}")));
-            v.push(MenuItem::with_arg("Verknüpfung lösen", "pr.link", "aktion=entfernen"));
-        }
-        let candidates = self.doc.link_candidates(page);
-        if !candidates.is_empty() {
-            let list = candidates.into_iter().map(|(tag, lage)| MenuItem::with_arg(format!("{tag}   /{lage}"), "pr.link", format!("bmk={tag}"))).collect();
-            v.push(MenuItem::sub(if linked.is_some() { "Anderes Elektro-Gerät" } else { "Mit Elektro-Gerät verknüpfen" }, list));
-        }
-        v.push(MenuItem::item("Gerät nach Kennzeichen …", "pr.link", "").asks("Mit Elektro-Gerät verknüpfen", "bmk", "Kennzeichen (z.B. -B7)", "", "Verknüpfen"));
-        v
-    }
-
     fn wire_menu(&mut self, page: i64, p: P) -> Vec<MenuItem> {
         let principle = self.doc.session.as_ref().map(|s| s.is_principle_sheet(page)).unwrap_or(false);
         let mut v: Vec<MenuItem> = Vec::new();
@@ -498,6 +419,85 @@ impl Workspace {
 }
 
 impl Document {
+    /// Entries for a principle symbol: assign or change the unit.
+    fn principle_entries(&mut self, page: i64, sym: kxmodel::PlacementId) -> Vec<MenuItem> {
+        let label = self.kp.as_ref().and_then(|k| k.plant.princ_labels.iter().find(|l| l.page == page && l.sym == sym)).cloned();
+        let mut v = Vec::new();
+        // native link (part symbol of the device, also from EWF): the AKS is in the symbol's field
+        let native = self.session.as_ref().and_then(|s| {
+            let devs = s.devices();
+            let ken = devs.placement(devs.placement(sym)?.master?)?.device?;
+            Some((ken, s.sub_field_text(sym, "sTx3")))
+        });
+        let linked = native.as_ref().map(|n| n.0).or_else(|| label.as_ref().and_then(|l| l.ken));
+        let label = match (&native, label) {
+            (Some((ken, aks)), _) => Some(kxsdk::principle::label::PrincipleLabel { aks: aks.clone(), ..kxsdk::principle::label::native_marker(page, sym, *ken) }),
+            (None, l) => l,
+        };
+        match label {
+            Some(l) if !l.aks.is_empty() => {
+                v.push(MenuItem::note(format!("Aggregat {}", l.aks)));
+                v.push(MenuItem::item("AKS ändern …", "pr.assign", "").asks("AKS ändern", "aks", "AKS", &l.aks, "Übernehmen"));
+                if !l.native {
+                    v.push(MenuItem::with_arg("Beschriftung entfernen", "pr.assign", "aktion=entfernen"));
+                }
+            }
+            other => {
+                if other.as_ref().is_some_and(|l| !l.native) {
+                    v.push(MenuItem::note("Beschriftung ohne Aggregat"));
+                }
+                let rows = self.nav_full();
+                let mut list: Vec<MenuItem> = Vec::new();
+                // units without a principle symbol first
+                for without in [true, false] {
+                    for r in rows.iter().filter(|r| r.target_aks().is_some() && r.has_principle() != without) {
+                        list.push(MenuItem::with_arg(aks_label(r), "pr.assign", format!("aks={}", r.target_aks().unwrap_or_default())));
+                    }
+                }
+                if list.is_empty() {
+                    v.push(MenuItem::note("Noch kein Aggregat mit AKS im Projekt"));
+                } else {
+                    v.push(MenuItem::sub("Aggregat zuweisen", list));
+                }
+                v.push(MenuItem::item("Andere AKS …", "pr.assign", "").asks("AKS zuweisen", "aks", "AKS", "", "Zuweisen"));
+            }
+        }
+        // chain: draw terminals, cable and field device in the circuit diagram, the symbol becomes part of the device
+        if linked.is_none() {
+            let devs = kxsdk::wiring::feeder::field_devices(&self.book.index()).into_iter().map(|d| (d.name.trim().to_string(), d.kind.trim().to_string())).collect::<Vec<_>>();
+            if !devs.is_empty() {
+                let (sign, name) = self.session.as_ref().and_then(|s| s.devices().placement(sym).map(|p| (p.symbol.clone(), p.name.clone()))).unwrap_or_default();
+                let letter = kxplant::chain::device_letter(&sign, &name);
+                let fits = |k: &str| letter.is_some_and(|c| k.ends_with(&format!("_{c}")));
+                let mut list: Vec<MenuItem> = Vec::new();
+                for first in [true, false] {
+                    for (n, _) in devs.iter().filter(|d| fits(&d.1) == first) {
+                        list.push(MenuItem::with_arg(n.clone(), "pr.chain", format!("geraet={n}")));
+                    }
+                    if first && !list.is_empty() && list.len() < devs.len() {
+                        list.push(MenuItem::sep());
+                    }
+                }
+                v.push(MenuItem::sep());
+                v.push(MenuItem::sub("Im Stromlaufplan zeichnen", list));
+            }
+        }
+        // link with the electrical device (also without AKS): reference "/12.3" in the principle and "/3.4" at the device
+        v.push(MenuItem::sep());
+        if let Some(k) = linked {
+            let shown = self.session.as_ref().map(|s| s.device_tag(k, page)).unwrap_or_default();
+            v.push(MenuItem::note(format!("Verknüpft mit {shown}")));
+            v.push(MenuItem::with_arg("Verknüpfung lösen", "pr.link", "aktion=entfernen"));
+        }
+        let candidates = self.link_candidates(page);
+        if !candidates.is_empty() {
+            let list = candidates.into_iter().map(|(tag, lage)| MenuItem::with_arg(format!("{tag}   /{lage}"), "pr.link", format!("bmk={tag}"))).collect();
+            v.push(MenuItem::sub(if linked.is_some() { "Anderes Elektro-Gerät" } else { "Mit Elektro-Gerät verknüpfen" }, list));
+        }
+        v.push(MenuItem::item("Gerät nach Kennzeichen …", "pr.link", "").asks("Mit Elektro-Gerät verknüpfen", "bmk", "Kennzeichen (z.B. -B7)", "", "Verknüpfen"));
+        v
+    }
+
     /// The navigator picture of the project with device numbers (the rows of `nav_rows` do not know them). Empty without a project.
     fn nav_full(&mut self) -> Vec<navigator::NavRow> {
         let plant = self.kp.as_ref().map(|k| k.plant.clone()).unwrap_or_default();

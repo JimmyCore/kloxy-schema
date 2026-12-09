@@ -33,7 +33,7 @@ fn stroke_dist(pts: &[[f64; 2]], p: [f64; 2]) -> f64 {
 /// Toleranz von jedem Strich und Text liegt: dort traf ein Klick früher nichts.
 fn inside_point(w: &mut Workspace, page: i64) -> Option<(kxmodel::Placement, [f64; 2])> {
     let m = w.doc.session.as_ref().unwrap().model(page)?;
-    let items = w.page_items(page);
+    let items = w.doc.page_items(page);
     for d in &m.devices {
         for it in items.iter().filter(|it| it.obj.is_some_and(|o| d.members.contains(&o))) {
             let Prim::Path { pts, closed, fill: None, .. } = &it.prim else { continue };

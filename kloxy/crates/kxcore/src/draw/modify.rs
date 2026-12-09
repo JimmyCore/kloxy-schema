@@ -16,18 +16,16 @@ fn ok(w: &Workspace, message: impl Into<String>, page: i64) -> CommandOut {
     out(w, true, message, vec![page])
 }
 
-impl Workspace {
+impl Document {
     fn grid_size(&self, page: i64) -> f64 {
-        let g = self.doc.session.as_ref().and_then(|s| s.doc(page)).map(|d| d.header().grid).unwrap_or(0.0);
+        let g = self.session.as_ref().and_then(|s| s.doc(page)).map(|d| d.header().grid).unwrap_or(0.0);
         if g > 0.0 {
             g
         } else {
             10.0
         }
     }
-}
 
-impl Document {
     /// Anschlusspunkte des Blatts mit der Angabe, ob schon etwas daran hängt.
     pub fn pin_marks(&self, page: i64) -> Vec<(P, bool)> {
         let mut v = Vec::new();
@@ -63,7 +61,7 @@ pub fn transform(w: &mut Workspace, op: Transform, what: &str) -> CommandOut {
         return no(w, "Nichts gewählt.");
     }
     let sel = w.sel_ids();
-    w.checkpoint();
+    w.doc.checkpoint();
     let s = w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
     let symbols = s.symbol_objects(page, &sel);
     let rest: Vec<kxmodel::ElementId> = sel.iter().copied().filter(|i| !symbols.contains(i)).collect();
@@ -84,7 +82,7 @@ pub fn order(w: &mut Workspace, front: bool) -> CommandOut {
         return no(w, "Nichts gewählt.");
     }
     let sel = w.sel_ids();
-    w.checkpoint();
+    w.doc.checkpoint();
     // die Kennungen bleiben, nur die Plätze in der Zeichenreihenfolge ändern: die Auswahl gilt weiter
     w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").reorder(page, &sel, front);
     w.doc.touch(page);
@@ -123,15 +121,15 @@ pub fn connect(w: &mut Workspace) -> CommandOut {
         }
     };
     let mode = w.line_mode();
-    let grid = w.grid_size(page);
+    let grid = w.doc.grid_size(page);
     let obstacles = if mode == LineMode::Auto {
-        let items = w.page_items(page);
+        let items = w.doc.page_items(page);
         w.doc.session.as_ref().and_then(|s| s.model(page)).map(|m| kxsdk::geom::device_frames(&m, &items)).unwrap_or_default()
     } else {
         vec![]
     };
     let paths: Vec<Vec<P>> = pairs.iter().map(|(a, b)| connect_path(mode, grid, *a, *b, &obstacles)).collect();
-    w.checkpoint();
+    w.doc.checkpoint();
     let s = w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
     let mut new = Vec::new();
     for path in &paths {
@@ -169,8 +167,8 @@ pub fn tidy_wires(w: &mut Workspace) -> CommandOut {
     }
     lines.retain(|i| !locked.contains(i));
     let scope = if lines.is_empty() && locked.is_empty() { None } else { Some(lines.as_slice()) };
-    let tol = (w.grid_size(page) * 0.8).max(4.0);
-    w.checkpoint();
+    let tol = (w.doc.grid_size(page) * 0.8).max(4.0);
+    w.doc.checkpoint();
     let r = w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").tidy_wires(page, scope, tol);
     if r.total() == 0 {
         w.doc.drop_checkpoint();
@@ -208,7 +206,7 @@ pub fn arrange_devices(w: &mut Workspace) -> CommandOut {
     if moves.is_empty() {
         return no(w, "Geräte ordnen: liegt schon sauber.");
     }
-    w.checkpoint();
+    w.doc.checkpoint();
     let n = moves.len();
     // die Kennungen der Geräte bleiben, auch wenn davor Leitungen neu gelegt werden
     let s = w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");

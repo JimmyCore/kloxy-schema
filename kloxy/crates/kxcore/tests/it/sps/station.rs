@@ -116,7 +116,7 @@ fn card_sheet_draws_real_connection_points_and_texts() {
     let r = exec_arg(&mut w, "plc.assign", Some("station=-A1;steckplatz=2;kanal=E3;dp=L01.TF21.X01;klasse=AI;signal=Pt1000;text=Vorlauf Temperatur"));
     assert!(r.ok, "{}", r.message);
     let form = p.dir().join("form.ewd");
-    w.save_template(12, &form).expect("Formular aus Blatt 12");
+    w.doc.save_template(12, &form).expect("Formular aus Blatt 12");
     let r = exec_arg(&mut w, "plc.sheet", Some(&format!("station=-A1;steckplatz=2;blatt=990;formular={}", form.display())));
     assert!(r.ok, "{}", r.message);
     assert!(r.message.contains("9 SPS-Symbolen"), "{}", r.message);
@@ -362,7 +362,7 @@ fn drafter_flow_from_the_schema() {
     };
     // ein Punkt auf einer Linie des Symbols (für den Rechtsklick)
     let point_of = |w: &mut Workspace, sym: kxmodel::PlacementId| {
-        let items = w.page_items(PG);
+        let items = w.doc.page_items(PG);
         let doc = w.doc.session.as_ref().unwrap().doc(PG).unwrap();
         items
             .iter()
@@ -888,7 +888,7 @@ fn native_texts_stay_equal_on_box_and_row() {
     let (row, bx, cp, bp) = native_fixture(&mut w);
     // an der Box getippt: die Kanalzeile zieht mit, beide Sym-Sätze auch
     let i = w.doc.session.as_ref().unwrap().doc(bp).unwrap().objects.iter().position(|o| o.raw_kind() == "sTx1" && o.raw_int("sym").map(kxewf::devices::placement_id) == Some(bx)).unwrap();
-    w.checkpoint();
+    w.doc.checkpoint();
     w.doc.session.as_mut().unwrap().set_object_text_slots(bp, i, "L01.VE21.SM02");
     assert_eq!(field_text(&w, cp, row, "sTx1"), "L01.VE21.SM02");
     assert_eq!((sym_field(&w, row, "tx1"), sym_field(&w, bx, "tx1")), ("L01.VE21.SM02".into(), "L01.VE21.SM02".into()));
@@ -940,7 +940,7 @@ fn native_row_shows_where_the_box_moved() {
     w.follow_after();
     let before = sym_field(&w, bx, "lage");
     let (_, objs) = w.doc.session.as_mut().unwrap().locate(bx).unwrap();
-    w.checkpoint();
+    w.doc.checkpoint();
     w.doc.session.as_mut().unwrap().move_objects(bp, &objs, 480.0, 0.0);
     w.doc.touch(bp);
     w.follow_after();
@@ -956,7 +956,7 @@ fn native_card_sheet_and_box_link() {
     let (mut w, p) = open_copy_a3("native-draw");
     let _firma = shared_firm();
     let form = p.dir().join("form.ewd");
-    w.save_template(12, &form).expect("Formular aus Blatt 12");
+    w.doc.save_template(12, &form).expect("Formular aus Blatt 12");
     let r = exec_arg(&mut w, "plc.sheet", Some(&format!("typ=PCD2.E110;station=1;steckplatz=0;blatt=990;formular={}", form.display())));
     assert!(r.ok, "{}", r.message);
     assert!(r.message.contains("8 Kanalzeilen"), "{}", r.message);
@@ -1053,7 +1053,7 @@ fn native_cpu_from_the_library_heads_the_station() {
     let (mut w, p) = open_copy_a3("native-cpu");
     let _firma = shared_firm();
     let form = p.dir().join("form.ewd");
-    w.save_template(12, &form).expect("Formular aus Blatt 12");
+    w.doc.save_template(12, &form).expect("Formular aus Blatt 12");
     assert!(exec_arg(&mut w, "plc.sheet", Some(&format!("typ=PCD2.E110;steckplatz=2;blatt=990;formular={}", form.display()))).ok);
     let r = exec_arg(&mut w, "plc.card", Some("typ=PCD2.M4560"));
     assert!(r.ok, "{}", r.message);
@@ -1074,7 +1074,7 @@ fn native_commands_write_into_the_drawing() {
     let (mut w, p) = open_copy_a3("native-data");
     let _firma = shared_firm();
     let form = p.dir().join("form.ewd");
-    w.save_template(12, &form).expect("Formular aus Blatt 12");
+    w.doc.save_template(12, &form).expect("Formular aus Blatt 12");
     assert!(exec_arg(&mut w, "plc.sheet", Some(&format!("typ=PCD2.E110;steckplatz=0;blatt=990;formular={}", form.display()))).ok);
     assert!(exec_arg(&mut w, "plc.card", Some("typ=PCD2.M4560")).ok);
     for k in ["move", "down", "up"] {
@@ -1124,7 +1124,7 @@ fn native_box_text_fills_an_empty_channel() {
     let (mut w, p) = open_copy_a3("native-boxtext");
     let _firma = shared_firm();
     let form = p.dir().join("form.ewd");
-    w.save_template(12, &form).expect("Formular aus Blatt 12");
+    w.doc.save_template(12, &form).expect("Formular aus Blatt 12");
     assert!(exec_arg(&mut w, "plc.sheet", Some(&format!("typ=PCD2.E110;steckplatz=0;blatt=990;formular={}", form.display()))).ok);
     let row = w.doc.session.as_ref().unwrap().native_plc().cards[0].channels[0].row;
     let bx = put_lib(&mut w, kxsdk::library::plc::BOX_UP_TWO, 400.0, 500.0);
@@ -1162,7 +1162,7 @@ fn native_cpu_alone_is_a_station() {
     let (mut w, p) = open_copy_a3("native-cpualone");
     let _firma = shared_firm();
     let form = p.dir().join("form.ewd");
-    w.save_template(12, &form).expect("Formular aus Blatt 12");
+    w.doc.save_template(12, &form).expect("Formular aus Blatt 12");
     kxcore::plc::ensure_symbols_now(&mut w);
     let id = kxsdk::library::plc::native_id(&kxcore::projdata::company_dir(), "PCD2.M4560").unwrap();
     put_lib(&mut w, &id, 300.0, 600.0);
@@ -1197,7 +1197,7 @@ fn native_slot_refs_supply_and_rows_move_with_the_card() {
     let (mut w, p) = open_copy_a3("native-refs");
     let _firma = shared_firm();
     let form = p.dir().join("form.ewd");
-    w.save_template(12, &form).expect("Formular aus Blatt 12");
+    w.doc.save_template(12, &form).expect("Formular aus Blatt 12");
     kxcore::plc::ensure_symbols_now(&mut w);
     let id = kxsdk::library::plc::native_id(&kxcore::projdata::company_dir(), "PCD2.M4560").unwrap();
     let cpu = put_lib(&mut w, &id, 300.0, 700.0);
@@ -1273,7 +1273,7 @@ fn native_slot_ref_in_the_holder() {
     let (mut w, p) = open_copy_a3("native-holder");
     let _firma = shared_firm();
     let form = p.dir().join("form.ewd");
-    w.save_template(12, &form).expect("Formular aus Blatt 12");
+    w.doc.save_template(12, &form).expect("Formular aus Blatt 12");
     kxcore::plc::ensure_symbols_now(&mut w);
     let lib = kxcore::projdata::company_dir();
     put_lib(&mut w, &kxsdk::library::plc::native_id(&lib, "PCD2.M4560").unwrap(), 300.0, 700.0);

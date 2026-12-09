@@ -55,7 +55,7 @@ fn groups_and_search_put_own_symbols_first_and_learn_words() {
         assert_eq!(h.first().map(|h| h.id.as_str()), Some("FES003"), "{q}: {:?}", h.iter().map(|h| &h.id).collect::<Vec<_>>());
     }
     assert_eq!(w.doc.book.find_symbols("rauchmelder", Some(false), 1)[0].id, "FEB001");
-    let rm = w.field_devices().into_iter().find(|d| d.name == "Rauchmelder").expect("Rauchmelder als Feldgerät");
+    let rm = w.doc.field_devices().into_iter().find(|d| d.name == "Rauchmelder").expect("Rauchmelder als Feldgerät");
     assert_eq!(rm.pins, 4, "Speisung +/− und Alarmkontakt 11/12");
 
     // gesetzt wird gezählt: bei gleich gutem Treffer vorne, bleibt in den Einstellungen

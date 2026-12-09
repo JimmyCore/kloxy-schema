@@ -88,7 +88,7 @@ pub fn save(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         if file.exists() {
             std::fs::remove_file(&file).map_err(|e| e.to_string())?;
         }
-        let p = w.save_template(num, &file)?;
+        let p = w.doc.save_template(num, &file)?;
         Ok((num, p))
     })();
     match r {
@@ -378,7 +378,7 @@ mod firm_templates {
             std::fs::create_dir_all(&dir).unwrap();
             let file = dir.join(format!("{name}.ewd"));
             let _ = std::fs::remove_file(&file);
-            let p = w.save_template(num, &file).unwrap();
+            let p = w.doc.save_template(num, &file).unwrap();
             println!("Vorlage {}", p.display());
             w.export_pdf(&out.join(format!("{num}.pdf")), Some(num)).unwrap();
         }

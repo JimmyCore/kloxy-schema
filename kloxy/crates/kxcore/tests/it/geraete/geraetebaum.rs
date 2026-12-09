@@ -73,7 +73,7 @@ fn a_symbol_of_the_tree_is_found_on_its_sheet_and_nowhere_else() {
 fn page_objects_list_devices_wires_and_texts_with_clickable_ids() {
     let proj = work_copy("objects");
     let mut w = Workspace::open(proj.path());
-    let o = w.page_objects(102);
+    let o = w.doc.page_objects(102);
     assert_eq!(o.page, 102);
     let kinds: Vec<&str> = o.groups.iter().map(|g| g.kind).collect();
     assert!(kinds.contains(&"device") && kinds.contains(&"wire"), "{kinds:?}");
@@ -112,19 +112,19 @@ fn page_objects_skip_the_form_and_handle_empty_and_unknown_pages() {
     let doc = w.doc.session.as_ref().unwrap().doc(102).unwrap();
     let locked: Vec<kxmodel::ElementId> = doc.objects.iter().zip(doc.ids()).filter(|(o, _)| o.is_locked()).map(|(_, i)| kxmodel::ElementId::from_u32(i)).collect();
     assert!(!locked.is_empty());
-    let o = w.page_objects(102);
+    let o = w.doc.page_objects(102);
     assert!(o.groups.iter().flat_map(|g| g.rows.iter().flat_map(|r| &r.ids)).all(|i| !locked.contains(i)));
     // Blatt, das es nicht gibt: leer
-    assert!(w.page_objects(999).groups.is_empty());
+    assert!(w.doc.page_objects(999).groups.is_empty());
     // Prinzip- und Listenblatt lassen sich ebenso lesen
     for n in [24, 2, 20] {
-        let o = w.page_objects(n);
+        let o = w.doc.page_objects(n);
         assert_eq!(o.page, n);
         assert!(o.groups.iter().all(|g| g.total >= g.rows.len() && g.rows.len() <= 300));
     }
     // ohne Schema: nichts
     let empty = Workspace::default();
-    assert!(empty.page_objects(1).groups.is_empty());
+    assert!(empty.doc.page_objects(1).groups.is_empty());
     assert!(!empty.doc.device_tree().is_project);
 }
 
@@ -132,11 +132,11 @@ fn page_objects_skip_the_form_and_handle_empty_and_unknown_pages() {
 fn nav_rows_give_the_aks_view_and_one_device_per_row() {
     let proj = work_copy("nav");
     let mut w = Workspace::open(proj.path());
-    let rows = w.nav_rows();
+    let rows = w.doc.nav_rows();
     // die Zeilen kommen aus dem Anlagenmodell; hat das Beispiel keines, bleibt die Liste leer, ohne Fehler
     for r in &rows {
         assert!(matches!(r.state, "offen" | "platziert" | "abweichend"));
         assert!(!r.key.is_empty());
     }
-    assert_eq!(rows.len(), w.nav_rows().len(), "zweiter Aufruf liefert dasselbe (Zwischenspeicher)");
+    assert_eq!(rows.len(), w.doc.nav_rows().len(), "zweiter Aufruf liefert dasselbe (Zwischenspeicher)");
 }

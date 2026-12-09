@@ -105,7 +105,7 @@ fn main() {
     pdf(&mut pr.w, "3-abgang");
 
     // 3 Feldabgang mit Fühler per Klick
-    let devs = pr.w.field_devices();
+    let devs = pr.w.doc.field_devices();
     println!("     Feldgeräte: {}", devs.iter().map(|d| d.name.as_str()).collect::<Vec<_>>().join(", "));
     if let Some(d) = devs.iter().find(|d| d.name.contains("PT100")).or(devs.first()) {
         let name = d.name.clone();
@@ -162,7 +162,7 @@ fn main() {
             };
             println!("     Rahmen {:?}, Einfügepunkt {:?}, greife bei {c:?}", k.frame, k.at);
             if std::env::var("ALLTAG_PRIMS").is_ok() {
-                for it in pr.w.page_items(page).iter().filter(|it| it.obj.is_some_and(|o| k.members.contains(&o))) {
+                for it in pr.w.doc.page_items(page).iter().filter(|it| it.obj.is_some_and(|o| k.members.contains(&o))) {
                     let b = kxsdk::geom::prim_bbox(&it.prim);
                     if b[0] - 30.0 <= c[0] && c[0] <= b[2] + 30.0 && b[1] - 30.0 <= c[1] && c[1] <= b[3] + 30.0 {
                         println!("       {:?}", it.prim);

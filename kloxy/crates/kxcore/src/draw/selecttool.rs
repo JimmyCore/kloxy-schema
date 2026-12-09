@@ -87,9 +87,9 @@ impl Workspace {
                     out.page = ev.page;
                     return;
                 }
-                let (items, grid) = self.page_hits(ev.page);
+                let (items, grid) = self.doc.page_hits(ev.page);
                 // the same choice as the hover and the wire grip (`pick`)
-                let found = self.pick(ev.page, p, ev.tol).map(|x| x.0);
+                let found = self.doc.pick(ev.page, p, ev.tol).map(|x| x.0);
                 let is_line = |w: &Self, o: kxmodel::ElementId| w.doc.session.as_ref().and_then(|s| s.model(ev.page)).is_some_and(|m| m.is_line(o));
                 match found {
                     Some(o) => {
@@ -149,7 +149,7 @@ impl Workspace {
                 } else if let Some(dr) = self.tool.drag.take() {
                     out.page = dr.page;
                     if dr.d[0].abs() > 1e-9 || dr.d[1].abs() > 1e-9 {
-                        self.checkpoint();
+                        self.doc.checkpoint();
                         let s = self.doc.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug");
                         s.move_with_wires(dr.page, &dr.moved, dr.d, &follow_route, true);
                         // ids stay when moving: so does the selection
@@ -163,7 +163,7 @@ impl Workspace {
                     let r = [a[0], a[1], b[0], b[1]];
                     // a click (no frame) on a field of the title block opens its value
                     if (r[2] - r[0]).abs() <= ev.tol && (r[3] - r[1]).abs() <= ev.tol && !ev.shift {
-                        if let Some(f) = self.form_field_at(page, b, ev.tol) {
+                        if let Some(f) = self.doc.form_field_at(page, b, ev.tol) {
                             // change directly at the field where possible; else open the dialog
                             if f.editable {
                                 out.edit_field = Some(f);
@@ -173,9 +173,9 @@ impl Workspace {
                         }
                     }
                     if (r[2] - r[0]).abs() > ev.tol && (r[3] - r[1]).abs() > ev.tol {
-                        let items = self.page_items(page);
+                        let items = self.doc.page_items(page);
                         let ids = {
-                            let ok = self.selectable(page);
+                            let ok = self.doc.selectable(page);
                             // only what is fully enclosed: a wire running through the frame stays unselected (points and devices
                             // on it can so be selected alone). With the setting "kreuzend" like AutoCAD: from right to left
                             // everything touched

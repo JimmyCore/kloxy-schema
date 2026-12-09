@@ -179,7 +179,7 @@ pub async fn project_settings_set(core: State<'_, CoreHandle>, changes: Vec<(Str
 
 #[tauri::command]
 pub async fn versions(core: State<'_, CoreHandle>) -> Result<VerInfo, String> {
-    core.call(|c| c.versions()).await
+    core.call(|c| c.doc.versions()).await
 }
 
 #[tauri::command]
@@ -201,12 +201,12 @@ fn rev<F: FnOnce(&mut Workspace) -> Result<RevOut, String>>(c: &mut Workspace, f
 
 #[tauri::command]
 pub async fn revisions(core: State<'_, CoreHandle>) -> Result<RevInfo, String> {
-    core.call(|c| c.revisions()).await
+    core.call(|c| c.doc.revisions()).await
 }
 
 #[tauri::command]
 pub async fn rev_entries(core: State<'_, CoreHandle>, id: String) -> Result<Vec<ChangeRec>, String> {
-    core.call(move |c| c.rev_entries(&id)).await
+    core.call(move |c| c.doc.rev_entries(&id)).await
 }
 
 #[tauri::command]
@@ -310,13 +310,13 @@ pub async fn list_add_sheet(core: State<'_, CoreHandle>, kind: String, num: Opti
 
 #[tauri::command]
 pub async fn list_export_csv(core: State<'_, CoreHandle>, kind: String, path: String) -> Result<usize, String> {
-    core.call_r(move |c| c.list_export_csv(&kind, Path::new(&path))).await
+    core.call_r(move |c| c.doc.list_export_csv(&kind, Path::new(&path))).await
 }
 
 /// A list as a table with the references of the rows (tab „Listen“).
 #[tauri::command]
 pub async fn list_table(core: State<'_, CoreHandle>, kind: String) -> Result<ListData, String> {
-    core.call_r(move |c| c.table_data(&kind)).await
+    core.call_r(move |c| c.doc.table_data(&kind)).await
 }
 
 #[derive(Serialize)]
@@ -348,7 +348,7 @@ pub async fn list_fill(core: State<'_, CoreHandle>, kind: Option<String>) -> Res
 /// Lists as an Excel file, each one a worksheet.
 #[tauri::command]
 pub async fn list_export_xlsx(core: State<'_, CoreHandle>, kinds: Vec<String>, path: String) -> Result<usize, String> {
-    core.call_r(move |c| c.list_export_xlsx(&kinds, Path::new(&path))).await
+    core.call_r(move |c| c.doc.list_export_xlsx(&kinds, Path::new(&path))).await
 }
 
 /// Terminal plan by strip and number (`false`) or as inserted (`true`).
@@ -364,7 +364,7 @@ pub async fn list_terminal_order(core: State<'_, CoreHandle>, ewf: bool) -> Resu
 /// Is the terminal plan sorted by strip and number?
 #[tauri::command]
 pub async fn list_terminals_sorted(core: State<'_, CoreHandle>) -> Result<bool, String> {
-    core.call(|c| c.list_terminals_sorted()).await
+    core.call(|c| c.doc.list_terminals_sorted()).await
 }
 
 #[tauri::command]

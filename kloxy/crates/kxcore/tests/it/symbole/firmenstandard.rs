@@ -10,7 +10,7 @@ fn work_copy(tag: &str) -> kxtest::Projekt {
 
 fn all_bytes(w: &mut Workspace) -> Vec<Vec<u8>> {
     let nums: Vec<i64> = w.doc.session.as_ref().unwrap().page_list().iter().map(|p| p.0).collect();
-    nums.into_iter().map(|n| w.page_bytes(n).0).collect()
+    nums.into_iter().map(|n| w.doc.page_bytes(n).0).collect()
 }
 
 #[test]
@@ -24,7 +24,7 @@ fn company_standard_check_fix_and_edit() {
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
 
     // ohne Standard: nichts zu prüfen
-    let info = w.std_info();
+    let info = w.doc.std_info();
     assert!(!info.exists && info.version == 0);
     let run = w.std_run().unwrap();
     assert!(!run.info.exists && run.findings.is_empty());
@@ -65,7 +65,7 @@ fn company_standard_check_fix_and_edit() {
     assert!(!run.findings.is_empty(), "das Beispielschema hat dünnere Leitungen");
     assert!(run.findings.iter().all(|f| f.rule == "Leitungen" && f.fix.as_deref() == Some("Korrigieren") && f.page > 0), "{:?}", run.findings[0]);
     assert!(run.fixable == run.findings.len());
-    assert_eq!(w.std_info().checked_with, 1, "die geprüfte Version steht im Projekt");
+    assert_eq!(w.doc.std_info().checked_with, 1, "die geprüfte Version steht im Projekt");
     assert!(!w.info().dirty && !w.info().can_undo, "Prüfen ändert nichts");
     let r = exec(&mut w, "check.standard");
     assert!(r.ok && r.message.contains("korrigierbar"), "{}", r.message);
@@ -122,7 +122,7 @@ fn company_standard_check_fix_and_edit() {
 
     // Werte aus dem Schema übernehmen (nur ein Vorschlag, gespeichert wird nichts)
     let before_ver = w.std_get().standard.version;
-    let learned = w.std_learn(w.std_get().standard).unwrap();
+    let learned = w.doc.std_learn(w.std_get().standard).unwrap();
     assert!(learned.wire_width >= 1.0);
     assert_eq!(w.std_get().standard.version, before_ver);
 

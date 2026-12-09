@@ -51,7 +51,7 @@ impl Workspace {
         let form = self.default_form().ok_or("Kein Formular gefunden (Ordner „Formulare“ neben den Symbolen).")?;
         let num = num.unwrap_or_else(|| self.doc.next_page_num());
         let title = title.map(str::trim).filter(|t| !t.is_empty()).unwrap_or("Schaltkasten").to_string();
-        self.checkpoint();
+        self.doc.checkpoint();
         let r = self.doc.session.as_mut().expect("schema open: cab_guard above").add_cabinet_view(num, &form, &title, &ort, &sym);
         match r {
             Ok(u) => {
@@ -78,7 +78,7 @@ impl Workspace {
         if orts.is_empty() {
             return Err("Das Projekt hat keine Schaltschrank-Ansicht (Blatt „Schaltkasten“).".into());
         }
-        self.checkpoint();
+        self.doc.checkpoint();
         match cab::update(self.doc.session.as_mut().expect("schema open: cab_guard above"), &orts) {
             Ok((0, msg)) => {
                 self.doc.drop_checkpoint();
@@ -103,7 +103,7 @@ impl Workspace {
         let mv = req.mv()?;
         let tag = cab::tag_of(self.doc.session.as_mut().expect("schema open: cab_guard above"), &ort, req.sym);
         let page = self.doc.cabinet_page(&ort);
-        self.checkpoint();
+        self.doc.checkpoint();
         match self.doc.session.as_mut().expect("schema open: cab_guard above").move_cabinet_device(&ort, req.sym, mv) {
             Ok(()) => {
                 self.doc.touch_all();
@@ -124,21 +124,21 @@ impl Workspace {
         }
         cab::plan_move(self.doc.session.as_mut().expect("schema open: cab_guard above"), req)
     }
+}
 
+impl Document {
     /// Device of the cabinet view under a point of the sheet.
     pub fn cabinet_hit(&self, page: i64, x: f64, y: f64) -> Option<CabHit> {
-        cab::device_at(&self.doc.cabinet_geometry(page), [x, y])
+        cab::device_at(&self.cabinet_geometry(page), [x, y])
     }
 
     /// Where the device `master` of the view `ort` would drop when released at (x, y).
     pub fn cabinet_target(&self, page: i64, ort: &str, master: kxmodel::PlacementId, x: f64, y: f64) -> Option<CabTarget> {
         let ort = clean_ort(ort);
-        let geo = self.doc.cabinet_geometry(page);
+        let geo = self.cabinet_geometry(page);
         cab::target_at(geo.iter().find(|g| g.ort == ort)?, master, [x, y])
     }
-}
 
-impl Document {
     /// Sheet that carries the view of the place.
     pub fn cabinet_page(&self, ort: &str) -> Option<i64> {
         cab::page_of(self.session.as_ref()?, ort)

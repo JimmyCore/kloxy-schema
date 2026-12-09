@@ -467,7 +467,7 @@ fn click_on_a_bound_device_near_its_pin_selects_the_device() {
     let p = [a[0] + (b[0] - a[0]) / len * 2.0, a[1] + (b[1] - a[1]) / len * 2.0];
     let doc_kind = |w: &Workspace, i: usize| w.doc.session.as_ref().unwrap().doc(PAGE).unwrap().objects[i].raw_kind();
     let hit_dev = {
-        let items = w.page_items(PAGE);
+        let items = w.doc.page_items(PAGE);
         let m = w.doc.session.as_ref().unwrap().model(PAGE).unwrap();
         items
             .iter()

@@ -12,7 +12,7 @@
 
 use crate::commands::CommandOut;
 use crate::out::out;
-use crate::workspace::Workspace;
+use crate::workspace::{Document, Workspace};
 use serde::{Deserialize, Serialize};
 
 /// Upper limit of the hit list (the UI shows it in a fixed list).
@@ -115,10 +115,6 @@ fn replaced(text: &str, q: &SearchQuery, repl: &str) -> Option<String> {
 type FoundText = (kxmodel::ElementId, String, String, usize, usize, Option<[f64; 2]>);
 
 impl Workspace {
-    fn text_replaceable(&self, page: i64, obj: kxmodel::ElementId, kind: &str) -> bool {
-        !kind.starts_with("Feld") && !self.doc.locked_set(page).contains(&obj) && !self.doc.session.as_ref().and_then(|s| s.doc(page)).and_then(|d| d.obj(obj)).map(|o| o.is_locked()).unwrap_or(true)
-    }
-
     /// Hit list over all pages (order: page, object).
     pub fn search(&mut self, q: &SearchQuery) -> SearchResult {
         let mut res = SearchResult::default();
@@ -153,7 +149,7 @@ impl Workspace {
                     res.truncated = true;
                     break 'pages;
                 }
-                let replaceable = self.text_replaceable(n, obj, &kind);
+                let replaceable = self.doc.text_replaceable(n, obj, &kind);
                 res.hits.push(SearchHit { page: n, obj, kind, text, start, len, at, replaceable });
             }
         }
@@ -200,6 +196,12 @@ impl Workspace {
             }
         }
         text
+    }
+}
+
+impl Document {
+    fn text_replaceable(&self, page: i64, obj: kxmodel::ElementId, kind: &str) -> bool {
+        !kind.starts_with("Feld") && !self.locked_set(page).contains(&obj) && !self.session.as_ref().and_then(|s| s.doc(page)).and_then(|d| d.obj(obj)).map(|o| o.is_locked()).unwrap_or(true)
     }
 }
 
@@ -280,7 +282,7 @@ pub fn replace(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     if targets.is_empty() {
         return out(w, false, "Keine Treffer zum Ersetzen.", vec![]);
     }
-    w.checkpoint();
+    w.doc.checkpoint();
     let mut count = 0;
     let mut last = None;
     for (p, o) in targets {
@@ -288,7 +290,7 @@ pub fn replace(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         let kind = w.doc.session.as_ref().and_then(|s| s.model(p)).map(|m| kxewf::model::kind_name(&m, o)).unwrap_or_default();
         // an earlier replace may have changed the text already (tags appear several times)
         let Some(cur) = obj.text() else { continue };
-        if !w.text_replaceable(p, o, &kind) {
+        if !w.doc.text_replaceable(p, o, &kind) {
             continue;
         }
         let Some(new) = replaced(&cur, &a.query, &a.repl) else { continue };

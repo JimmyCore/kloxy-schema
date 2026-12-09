@@ -139,8 +139,8 @@ impl Workspace {
             }
         }
         let before = self.doc.kp.as_ref().map(|k| k.plant.clone());
-        self.checkpoint();
-        self.mark_side();
+        self.doc.checkpoint();
+        self.doc.mark_side();
         let res = self.chain_steps(page, at, &src);
         match res {
             Ok(msg) => {

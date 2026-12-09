@@ -74,7 +74,7 @@ pub fn sheet(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     if let Err(e) = w.page_new(num, &title, &form) {
         return out(w, false, e, vec![]);
     }
-    w.mark_side();
+    w.doc.mark_side();
     let Some(h) = w.doc.session.as_ref().and_then(|s| s.doc(num)).map(|d| d.header()) else { return out(w, false, "Blatt nicht geladen.", vec![]) };
     let [fx, fy, fw, fh] = h.frame;
     let (left, top) = (fx + 40.0, fy + fh - 60.0);
