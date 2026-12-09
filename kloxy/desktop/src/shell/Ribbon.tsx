@@ -3,7 +3,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, CaretDown, CaretUp, Check, Star, X } from "@phosphor-icons/react";
-import { command, runCommand, type Command } from "../commands/registry";
+import { command, runCommand } from "../commands/registry";
 import { useSheetPref } from "../sheet";
 import { store, useUi } from "../state";
 import { CmdIcon } from "./icons";
@@ -12,19 +12,10 @@ import { MENUS, tabsFor, WORKSPACES, type RibbonGroup, type RibbonItem } from ".
 import { barKeys, currentVariant, dropIndexAt, isArmed, isFav, isFavArmed, loadFavs, loadSymbolNames, moveKey, overBar, partById, placeFav, placePart, placeTerminals, removeKey, resetBar, setFav, showsStd, symbolName, toggleStd, usePartsRev, variantsOf, type BarKey, type Part } from "../symbols/parts";
 import { blit, symbolBitmap, symbolBitmapNow } from "../symbols/symbolThumb";
 import { PartIcon } from "../symbols/partIcons";
+import { activeTabId, barEntry, barMenuPosition, dragStarted, entryIndex, groupsWatch, moveTargets, popPosition, selectionLabel, SELECTION_GROUPS, slotClass, tip, variantChecked, variantTag, type BarDrag } from "./ribbonLogic";
 import "./ribbon.css";
 
-/** Erster Satzteil einer Beschreibung (bis Strichpunkt, Gedankenstrich oder Klammer), höchstens gut 80 Zeichen. */
-export function brief(d?: string): string {
-  if (!d) return "";
-  const s = d.split(/;|\s[–(]/)[0].trim();
-  return s.length > 84 ? `${s.slice(0, 80).replace(/\s+\S*$/, "")} …` : s;
-}
-
-/** Tooltip: Name mit Kürzel, darunter höchstens eine kurze Zeile. */
-function tip(c: Command): string {
-  return [c.label + (c.keys ? ` (${c.keys})` : ""), c.stage ? "Noch nicht verfügbar" : brief(c.desc)].filter(Boolean).join("\n");
-}
+export { brief } from "./ribbonLogic";
 
 const Caret = () => <CaretDown size={8} weight="bold" aria-hidden="true" />;
 
@@ -49,7 +40,7 @@ function useDismiss(onClose: () => void) {
   }, [onClose]);
 }
 
-const popStyle = (at: DOMRect): React.CSSProperties => ({ position: "fixed", top: at.bottom + 2, left: Math.min(at.left, window.innerWidth - 260), width: "auto", minWidth: 220, zIndex: 40, textAlign: "left", fontSize: 13 });
+const popStyle = (at: DOMRect): React.CSSProperties => ({ position: "fixed", ...popPosition(at, window.innerWidth), width: "auto", minWidth: 220, zIndex: 40, textAlign: "left", fontSize: 13 });
 
 /** Aufklappmenü unter einem Knopf; fest positioniert, weil das Menüband abschneidet. */
 function MenuPop({ ids, at, onClose }: { ids: string[]; at: DOMRect; onClose: () => void }) {
@@ -243,7 +234,7 @@ function PartMenu({ p, at, onClose }: { p: Part; at: DOMRect; onClose: () => voi
         </>
       )}
       {variantsOf(p).map((v) => (
-        <div key={v} role="menuitemradio" aria-checked={!p.terminal && v === cur} className={`sg-mi${!p.terminal && v === cur ? " is-checked" : ""}`} style={{ cursor: "pointer" }} title={v} onClick={() => { onClose(); void placePart(p, v); }}>
+        <div key={v} role="menuitemradio" aria-checked={variantChecked(!!p.terminal, v, cur)} className={`sg-mi${variantChecked(!!p.terminal, v, cur) ? " is-checked" : ""}`} style={{ cursor: "pointer" }} title={v} onClick={() => { onClose(); void placePart(p, v); }}>
           <Thumb id={v} size={24} />
           <span>{symbolName(v)}</span>
           <StarBtn id={v} />
@@ -261,7 +252,7 @@ function PartTile({ p }: { p: Part }) {
   const on = isArmed(p) || (p.terminal && store.get().tool === "terminal");
   const name = p.terminal ? "Klemmen auf Leitungen" : symbolName(sym);
   // gewählte Variante als Kürzel am Bild (3P, 3LN, -22E …), nur wenn sie von der Vorgabe abweicht
-  const tag = !p.terminal && sym !== variantsOf(p)[0] ? shortName(symbolName(sym)) : "";
+  const tag = variantTag(!!p.terminal, sym, variantsOf(p)[0], name);
   return (
     <div data-ribbon-split className={`sg-rpart${on ? " is-active" : ""}`}>
       <button type="button" className="pic" aria-label={p.label} title={`${p.label}: ${name}\nPfeil: Varianten`} onClick={() => void (p.terminal ? placeTerminals() : placePart(p))}>
@@ -295,16 +286,11 @@ function FavTile({ id }: { id: string }) {
   );
 }
 
-/** Letztes Wort eines Symbolnamens, wenn es ein Kürzel ist („Sicherung 3P“ → „3P“). */
-function shortName(n: string): string {
-  const w = n.trim().split(/\s+/).pop() ?? "";
-  return w.length <= 4 && w !== n ? w : "";
-}
-
 /** Rechtsklick auf die Leiste: Eintrag verschieben oder entfernen, Standard-Bauteile, zurücksetzen. */
 function BarMenu({ ws, k, x, y, index, count, onClose }: { ws: string; k: BarKey | null; x: number; y: number; index: number; count: number; onClose: () => void }) {
   useDismiss(onClose);
   const std = showsStd(ws);
+  const mv = moveTargets(index, count);
   const item = (label: string, run: () => void, opts: { off?: boolean; checked?: boolean; icon?: React.ReactNode } = {}) => (
     <div
       role={opts.checked === undefined ? "menuitem" : "menuitemcheckbox"}
@@ -324,11 +310,11 @@ function BarMenu({ ws, k, x, y, index, count, onClose }: { ws: string; k: BarKey
     </div>
   );
   return (
-    <div className="sg-menu" role="menu" data-ribbon-menu style={{ position: "fixed", top: y + 2, left: Math.min(x, window.innerWidth - 240), width: "auto", minWidth: 220, zIndex: 40, fontSize: 13 }}>
+    <div className="sg-menu" role="menu" data-ribbon-menu style={{ position: "fixed", ...barMenuPosition(x, y, window.innerWidth), width: "auto", minWidth: 220, zIndex: 40, fontSize: 13 }}>
       {k && (
         <>
-          {item("Nach links", () => moveKey(ws, k, index - 1), { off: index <= 0, icon: <ArrowLeft size={16} /> })}
-          {item("Nach rechts", () => moveKey(ws, k, index + 2), { off: index >= count - 1, icon: <ArrowRight size={16} /> })}
+          {item("Nach links", () => moveKey(ws, k, mv.left), { off: mv.leftOff, icon: <ArrowLeft size={16} /> })}
+          {item("Nach rechts", () => moveKey(ws, k, mv.right), { off: mv.rightOff, icon: <ArrowRight size={16} /> })}
           {item("Aus der Leiste entfernen", () => removeKey(ws, k), { icon: <X size={16} /> })}
           <div role="separator" className="sg-msep" />
         </>
@@ -354,7 +340,7 @@ function Parts({ set }: { set: string }) {
     return () => window.removeEventListener("focus", f);
   }, []);
   const [ctx, setCtx] = useState<{ key: BarKey | null; x: number; y: number } | null>(null);
-  const [drag, setDrag] = useState<{ key: BarKey; at: number } | null>(null);
+  const [drag, setDrag] = useState<BarDrag>(null);
   const suppress = useRef(false);
   const keys = barKeys(set);
 
@@ -364,7 +350,7 @@ function Parts({ set }: { set: string }) {
     let on = false;
     const root = document.documentElement;
     const move = (m: PointerEvent) => {
-      if (!on && Math.hypot(m.clientX - x0, m.clientY - y0) > 6) {
+      if (!on && dragStarted(x0, y0, m.clientX, m.clientY)) {
         on = true;
         root.classList.add("sg-bardrag");
       }
@@ -404,11 +390,12 @@ function Parts({ set }: { set: string }) {
       }}
     >
       {keys.map((k, i) => {
-        const p = k.startsWith("p:") ? partById(set, k.slice(2)) : undefined;
-        const cls = `sg-rslot${drag?.key === k ? " is-dragged" : ""}${drag && drag.at === i ? " drop-before" : ""}${drag && drag.at === keys.length && i === keys.length - 1 ? " drop-after" : ""}`;
+        const entry = barEntry(k);
+        const p = entry.kind === "part" ? partById(set, entry.id) : undefined;
+        const cls = slotClass(drag, k, i, keys.length);
         return (
           <div key={k} data-barkey={k} className={cls} onPointerDown={(e) => down(e, k)}>
-            {p ? <PartTile p={p} /> : <FavTile id={k.slice(2)} />}
+            {p ? <PartTile p={p} /> : <FavTile id={entry.id} />}
           </div>
         );
       })}
@@ -418,7 +405,7 @@ function Parts({ set }: { set: string }) {
           <span>Leer</span>
         </button>
       )}
-      {ctx && <BarMenu ws={set} k={ctx.key} x={ctx.x} y={ctx.y} index={ctx.key ? keys.indexOf(ctx.key) : -1} count={keys.length} onClose={() => setCtx(null)} />}
+      {ctx && <BarMenu ws={set} k={ctx.key} x={ctx.x} y={ctx.y} index={entryIndex(keys, ctx.key)} count={keys.length} onClose={() => setCtx(null)} />}
     </div>
   );
 }
@@ -447,7 +434,7 @@ function Item({ it }: { it: RibbonItem }) {
 
 function Groups({ groups }: { groups: RibbonGroup[] }) {
   return (
-    <HScroll className="sg-ribbon" trackClassName="sg-ribbon-track" label="Menüband" watch={groups.map((g) => g.label).join(",")} arrowSize={14} reset>
+    <HScroll className="sg-ribbon" trackClassName="sg-ribbon-track" label="Menüband" watch={groupsWatch(groups)} arrowSize={14} reset>
       {groups.map((g, i) => (
         <div key={g.label} style={{ display: "contents" }}>
           {i > 0 && <div className="sg-rsep" />}
@@ -464,14 +451,6 @@ function Groups({ groups }: { groups: RibbonGroup[] }) {
     </HScroll>
   );
 }
-
-/** Reiter „Auswahl“ (Kontext wie AutoCAD), solange etwas gewählt ist. */
-const SELECTION_GROUPS: RibbonGroup[] = [
-  { label: "Ändern", items: [{ big: "mod.move" }, { big: "mod.copy" }, { stack: ["mod.rotate", "mod.mirror", "mod.array"] }, { big: "mod.delete" }] },
-  { label: "Gerät", items: [{ big: "mod.swap" }] },
-  { label: "Ordnen", items: [{ big: "arr.connect" }, { stack: ["arr.wires", "arr.devices", "arr.grid"] }] },
-  { label: "Ausrichten", items: [{ grid: ["align.left", "align.hcenter", "align.right", "align.top", "align.vcenter", "align.bottom", "align.hdist", "align.vdist"] }] },
-];
 
 /** Arbeitsbereich-Wahl (in der Titelleiste, wie im Schnellzugriff von AutoCAD). */
 export function WorkspaceSwitcher() {
@@ -531,7 +510,7 @@ export function Ribbon() {
   useUi((s) => s.autoWorkspace);
   const tabs = tabsFor(ws);
   const showSel = sel > 0;
-  const activeTab = tabId === "auswahl" && !showSel ? "start" : tabId;
+  const activeTab = activeTabId(tabId, showSel);
   const tab = tabs.find((t) => t.id === activeTab) ?? tabs[1];
   const pick = (id: string) => store.set({ ribbonTab: id, ribbonOpen: true });
   return (
@@ -547,7 +526,7 @@ export function Ribbon() {
             <div className="sg-ctx">
               <span className="cap">Auswahl</span>
               <div role="tab" aria-selected={activeTab === "auswahl"} className={`sg-rtab${open && activeTab === "auswahl" ? " is-active" : ""}`} onClick={() => pick("auswahl")}>
-                {units || sel} {(units || sel) === 1 ? "Objekt" : "Objekte"}
+                {selectionLabel(sel, units)}
               </div>
             </div>
           )}
