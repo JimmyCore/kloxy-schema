@@ -72,7 +72,7 @@ impl Workspace {
         let (agent, session_id) = (p.agent.clone(), p.session_id);
         self.doc.push_done(p.ai);
         // tags by path (when on and not frozen): the new things get them at once, in the same step
-        if self.apply_tag_rule().is_some_and(|r| !r.renamed.is_empty()) {
+        if self.doc.apply_tag_rule().is_some_and(|r| !r.renamed.is_empty()) {
             self.doc.touch_all();
         }
         let n = c.added;
