@@ -187,7 +187,7 @@ impl Workspace {
         // principle symbol as part symbol of the device
         let kp = self.kp.as_mut().ok_or("Kein Anlagenmodell.")?;
         let s = self.session.as_mut().ok_or("Kein Schema geöffnet.")?;
-        crate::plant::context::link_native(s, &mut kp.plant, src.page, src.sym, dev)?;
+        crate::plant::principle_marks::link_native(s, &mut kp.plant, src.page, src.sym, dev)?;
         let what = if src.aks.is_empty() { String::new() } else { format!("{} ", src.aks) };
         let supply = ch::supply(s, page, k, &cores);
         let plc = if src.plc {

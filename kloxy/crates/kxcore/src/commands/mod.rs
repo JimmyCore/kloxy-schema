@@ -478,7 +478,7 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
         "tool.typical" => crate::plant::plantcmd::tool_typical(w, arg),
         "pr.rename" => crate::plant::plantcmd::rename_cmd(w, arg),
         "proj.folders" => crate::plant::plantcmd::folders_cmd(w, arg),
-        "pr.assign" | "pr.medium" | "pr.arrow" | "pr.label" | "pr.link" => crate::plant::context::action(w, id, arg),
+        "pr.assign" | "pr.medium" | "pr.arrow" | "pr.label" | "pr.link" => crate::plant::principle_marks::action(w, id, arg),
         "pr.chain" => crate::plant::chain::command(w, arg),
         _ => failed(w, format!("Befehl „{id}“ gibt es im Kern noch nicht.")),
     }

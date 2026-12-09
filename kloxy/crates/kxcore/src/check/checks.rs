@@ -264,7 +264,7 @@ impl Workspace {
             use kxsdk::principle::xrefs::XrefFix;
             let Some(fix) = xf.get(i - base).and_then(|f| f.fix.clone()) else { return out(self, false, "Dieser Befund lässt sich nicht automatisch korrigieren.", vec![]) };
             return match fix {
-                XrefFix::Link { page, sym, ken } => crate::plant::context::link_at(self, page, sym, Some(ken)),
+                XrefFix::Link { page, sym, ken } => crate::plant::principle_marks::link_at(self, page, sym, Some(ken)),
                 XrefFix::SetText { page, obj, text } => {
                     self.checkpoint();
                     self.session.as_mut().expect("Schema offen").set_object_text(page, obj, &text);

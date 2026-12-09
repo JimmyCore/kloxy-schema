@@ -658,7 +658,7 @@ mod tests {
         // M1 steht auf Blatt 11, Spalte 4; das Prinzip-Symbol auf Blatt 50
         let (m1, m1_lage) = {
             let s = w.session.as_ref().unwrap();
-            let k = crate::plant::context::ken_for_tag(s, "-M1").unwrap();
+            let k = crate::plant::principle_marks::ken_for_tag(s, "-M1").unwrap();
             let d = kxsdk::principle::xrefs::syms_of_ken(s, k)[0];
             (d, s.devices().placement(d).unwrap().location.clone())
         };
@@ -757,7 +757,7 @@ mod tests {
 
     fn sym_with_tag(w: &mut Workspace, txt: &str) -> (i64, Vec<kxmodel::ElementId>) {
         let s = w.session.as_mut().unwrap();
-        let k = crate::plant::context::ken_for_tag(s, txt).unwrap();
+        let k = crate::plant::principle_marks::ken_for_tag(s, txt).unwrap();
         let d = kxsdk::principle::xrefs::syms_of_ken(s, k)[0];
         s.locate(d).unwrap()
     }

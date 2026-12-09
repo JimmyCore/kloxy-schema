@@ -14,6 +14,7 @@ pub mod plc;
 pub mod plcdraw;
 pub mod plcnatdraw;
 pub mod principle;
+pub mod principle_marks;
 pub mod project;
 pub(crate) mod recon;
 pub mod structure;
