@@ -115,6 +115,22 @@ impl Wire {
     pub fn x_span(&self) -> (f64, f64) {
         (self.a[0].min(self.b[0]), self.a[0].max(self.b[0]))
     }
+    /// Length of the stretch both wires cover on the same line (0 if they only touch, cross or run apart).
+    pub fn overlap(&self, other: &Wire) -> f64 {
+        let d = [self.b[0] - self.a[0], self.b[1] - self.a[1]];
+        let len = (d[0] * d[0] + d[1] * d[1]).sqrt();
+        if len < 0.01 {
+            return 0.0;
+        }
+        // distance of a point from this wire's line, and its position along it
+        let off = |p: P| (d[0] * (p[1] - self.a[1]) - d[1] * (p[0] - self.a[0])).abs() / len;
+        if off(other.a) >= 0.01 || off(other.b) >= 0.01 {
+            return 0.0;
+        }
+        let t = |p: P| (d[0] * (p[0] - self.a[0]) + d[1] * (p[1] - self.a[1])) / len;
+        let (s0, s1) = (t(other.a).min(t(other.b)), t(other.a).max(t(other.b)));
+        (len.min(s1) - s0.max(0.0)).max(0.0)
+    }
 }
 
 /// Junction (branch).
@@ -602,6 +618,20 @@ mod tests {
         let w = Wire { id: e(20), a: [100.0, 434.0], b: [100.0, 274.0], width: 1.0 };
         assert!(w.vertical() && !w.horizontal() && w.ends_at([100.0, 274.0]));
         assert!(Class::Break.is_reference() && Class::PlcChannel.is_reference() && !Class::Equipment.is_reference());
+    }
+
+    #[test]
+    fn wires_overlap_only_on_a_common_stretch() {
+        let w = |a: P, b: P| Wire { id: e(0), a, b, width: 1.0 };
+        let rail = w([0.0, 4.0], [200.0, 4.0]);
+        assert_eq!(rail.overlap(&w([120.0, 4.0], [170.0, 4.0])), 50.0, "inside");
+        assert_eq!(w([170.0, 4.0], [120.0, 4.0]).overlap(&rail), 50.0, "either way round");
+        assert_eq!(rail.overlap(&w([180.0, 4.0], [250.0, 4.0])), 20.0, "sticking out");
+        assert_eq!(rail.overlap(&w([200.0, 4.0], [250.0, 4.0])), 0.0, "end to end");
+        assert_eq!(rail.overlap(&w([100.0, 4.0], [100.0, 104.0])), 0.0, "a T");
+        assert_eq!(rail.overlap(&w([0.0, 14.0], [200.0, 14.0])), 0.0, "parallel");
+        assert!((w([0.0, 0.0], [10.0, 10.0]).overlap(&w([5.0, 5.0], [20.0, 20.0])) - 50f64.sqrt()).abs() < 1e-9, "slanted");
+        assert_eq!(rail.overlap(&w([50.0, 4.0], [50.0, 4.0])), 0.0, "a wire without length");
     }
 
     fn text(id: u32, field: Field, device: i64) -> DevText {

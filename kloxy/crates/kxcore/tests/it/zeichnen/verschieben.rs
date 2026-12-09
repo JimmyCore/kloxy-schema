@@ -2,10 +2,10 @@
 
 use super::hilfe::*;
 
-/// Gerät ziehen, systematisch über die Geräte von Blatt 12: Vorschau (DragOut) == Ergebnis, vorher verbundene
-/// Anschlüsse bleiben verbunden, Rückgängig stellt genau her.
-// Kein Fehler (Bericht der Fehlersuche): das Ergebnis legt gerade Stücke zusammen, die die Vorschau getrennt zeigt (gleiches Bild),
-// und „offene“ Anschlüsse landen genau auf einer Schiene (im Netz verbunden). Der Vergleich Stück für Stück ist zu streng.
+/// Drag every device of the sheet: preview (DragOut) equals result, connections linked before stay linked, undo
+/// restores exactly.
+// Not a bug: the result joins straight pieces the preview shows apart (same picture), and "open" connections land
+// exactly on a rail (connected in the net). Comparing piece by piece is too strict.
 #[test]
 #[ignore = "vergleicht Stücke statt Bild; siehe Kommentar"]
 fn drag_preview_equals_result_and_keeps_links() {
@@ -79,8 +79,8 @@ fn drag_preview_equals_result_and_keeps_links() {
     assert!(fails.is_empty(), "{} Abweichungen", fails.len());
 }
 
-/// zwei Geräte direkt Anschluss auf Anschluss gesetzt (der Plan meldet "verbunden"); ein Gerät wegziehen: keine Leitung
-/// folgt, die Verbindung ist still weg.
+/// Two devices placed pin on pin (the plan reports "connected"); dragging one away: no wire follows, the link is
+/// silently gone.
 #[test]
 fn direct_pin_to_pin_link_is_torn_off_by_dragging() {
     let (mut w, _p) = open("b13");
@@ -91,7 +91,7 @@ fn direct_pin_to_pin_link_is_torn_off_by_dragging() {
     let pa = pins_in(&w, &a_sel);
     let low = *pa.iter().min_by(|a, b| a[1].partial_cmp(&b[1]).unwrap()).unwrap();
     let high = *pa.iter().max_by(|a, b| a[1].partial_cmp(&b[1]).unwrap()).unwrap();
-    // zweites Gerät direkt darunter: sein oberer Anschluss auf dem unteren des ersten
+    // second device right below: its upper pin on the lower pin of the first
     let at2 = [FAR[0], FAR[1] - (high[1] - low[1])];
     let mv = w.input(ev("move", at2[0], at2[1]));
     let plan = mv.place_plan.unwrap();
@@ -113,7 +113,7 @@ fn direct_pin_to_pin_link_is_torn_off_by_dragging() {
     assert!(linked, "die direkte Verbindung {low:?} ist nach dem Verschieben ohne Leitung weg (oberer Anschluss jetzt {b_top:?})");
 }
 
-/// Abzweig auf einem Stich: der Stich gleitet, der Abzweig bleibt am alten Ort hängen
+/// A branch on a stub: the stub slides, the branch stays attached at the old place.
 #[test]
 fn branch_on_slid_stub() {
     let (mut w, _p) = open("p1");
@@ -135,7 +135,7 @@ fn branch_on_slid_stub() {
     assert!(held, "Abzweig (6200, 6104) hängt nach dem Gleiten frei");
 }
 
-/// Anschluss auf Anschluss, dazu eine Leitung am selben Punkt: Gerät wegziehen
+/// Pin on pin plus a wire at the same point: drag the device away.
 #[test]
 fn pin_on_pin_with_wire() {
     let (mut w, _p) = open("p2");
@@ -162,8 +162,8 @@ fn pin_on_pin_with_wire() {
     assert!(linked, "Anschluss-auf-Anschluss mit Leitung: Verbindung weg");
 }
 
-/// die folgende Leitung liegt nach dem Verschieben auf einer anderen (deckungsgleich): Gerät hängt mit einem kurzen Stich
-/// an einer waagrechten Schiene; seitlich weiter verschieben, als der Stich lang ist.
+/// The following wire must not end up on another one: a device hangs on a horizontal rail with a short stub and is
+/// moved sideways further than the stub is long.
 #[test]
 fn follow_route_runs_along_the_busbar() {
     let (mut w, _p) = open("b6");
@@ -197,4 +197,82 @@ fn follow_route_runs_along_the_busbar() {
     let on_rail: Vec<_> = ls.iter().filter(|(_, l)| (l[1] - rail_y).abs() < 0.01 && (l[3] - rail_y).abs() < 0.01).collect();
     eprintln!("Stücke auf Schienenhöhe: {on_rail:?}");
     assert_eq!(on_rail.len(), 1, "neben der Schiene liegt ein zweites Stück deckungsgleich auf ihr");
+}
+
+/// Pairs of wires of different nets in the test area that lie on top of each other along a stretch.
+fn foreign_overlaps(w: &Workspace) -> Vec<(kxmodel::ElementId, kxmodel::ElementId)> {
+    let m = w.doc.session.as_ref().unwrap().model(PAGE).unwrap();
+    let ws: Vec<&kxmodel::Wire> = m.wires.iter().filter(|x| x.a[0] > 5900.0 && x.a[1] > 5800.0).collect();
+    let pairs = (0..ws.len()).flat_map(|i| (i + 1..ws.len()).map(move |j| (i, j)));
+    pairs.filter(|&(i, j)| ws[i].overlap(ws[j]) > 0.01 && m.net_of(ws[i].id) != m.net_of(ws[j].id)).map(|(i, j)| (ws[i].id, ws[j].id)).collect()
+}
+
+fn net(w: &Workspace, id: kxmodel::ElementId) -> Option<usize> {
+    w.doc.session.as_ref().unwrap().model(PAGE).unwrap().net_of(id)
+}
+
+/// Number of nets the wires of the test area belong to.
+fn nets_in_area(w: &Workspace) -> usize {
+    let m = w.doc.session.as_ref().unwrap().model(PAGE).unwrap();
+    m.wires.iter().filter(|x| x.a[0] > 5900.0 && x.a[1] > 5800.0).filter_map(|x| m.net_of(x.id)).collect::<std::collections::BTreeSet<_>>().len()
+}
+
+/// A rail and a bent stub of another net whose end lies on the rail without a dot (a T without a dot: not connected).
+fn rail_and_bent_stub(w: &mut Workspace) -> (kxmodel::ElementId, kxmodel::ElementId) {
+    let rail = put_line(w, [6000.0, 6004.0], [6200.0, 6004.0]);
+    put_line(w, [6100.0, 6004.0], [6100.0, 6104.0]);
+    let bend = put_line(w, [6100.0, 6104.0], [6150.0, 6104.0]);
+    let (rail, bend) = (id(w, rail), id(w, bend));
+    let m = w.doc.session.as_ref().unwrap().model(PAGE).unwrap();
+    assert_eq!(m.conductor_of(bend).map(|c| (c.a, c.b)), Some((kxmodel::End::OnWire(rail), kxmodel::End::Free)), "the T without a dot is not connected");
+    assert_ne!(net(w, rail), net(w, bend));
+    (rail, bend)
+}
+
+/// Moving a piece of a stub onto the rail of another net is refused, with the mouse and with the arrow keys: nothing
+/// lies on top of each other, the nets stay apart, no undo step is left.
+#[test]
+fn moving_a_wire_onto_another_is_refused() {
+    let (mut w, _p) = open("auf-schiene");
+    let (rail, bend) = rail_and_bent_stub(&mut w);
+    let before = w.doc.session.as_ref().unwrap().model(PAGE).unwrap();
+    let steps = w.info().can_undo;
+
+    // arrow keys: 2 grid steps right, 10 down puts the bend onto the rail
+    w.select_ids(PAGE, [bend]);
+    let r = exec_arg(&mut w, "edit.nudge", Some("dx=2;dy=-10"));
+    assert!(!r.ok && r.message.starts_with("Leitung ") && r.message.contains(" läge auf Leitung "), "{}", r.message);
+
+    // mouse: grab the bend in the middle and drop it on the rail
+    exec(&mut w, "tool.select");
+    w.select_ids(PAGE, [bend]);
+    w.input(ev("down", 6125.0, 6104.0));
+    for k in 1..=4 {
+        w.input(ev("move", 6125.0 + 5.0 * k as f64, 6104.0 - 25.0 * k as f64));
+    }
+    let up = w.input(ev("up", 6145.0, 6004.0));
+    assert!(up.message.contains(" läge auf Leitung "), "{}", up.message);
+
+    assert_eq!(w.doc.session.as_ref().unwrap().model(PAGE).unwrap(), before, "nothing changed");
+    assert!(foreign_overlaps(&w).is_empty() && net(&w, rail) != net(&w, bend));
+    assert_eq!(w.info().can_undo, steps, "a refused step leaves no undo step");
+}
+
+/// Moving the rail and a stub with the arrow keys: the stub is not connected (a T without a dot), so it does not
+/// follow; whatever the step does, no wire ends up on a wire of another net and the nets stay apart.
+#[test]
+fn nudging_wires_lays_no_wire_on_another_net() {
+    let (mut w, _p) = open("schiene-stich");
+    let rail = put_line(&mut w, [6000.0, 6004.0], [6100.0, 6004.0]);
+    let up = put_line(&mut w, [6100.0, 6004.0], [6100.0, 5904.0]);
+    let stub = put_line(&mut w, [6050.0, 6004.0], [6050.0, 6104.0]);
+    let bend = put_line(&mut w, [6050.0, 6104.0], [6000.0, 6104.0]);
+    let (rail, up, stub, bend) = (id(&w, rail), id(&w, up), id(&w, stub), id(&w, bend));
+    assert_ne!(net(&w, rail), net(&w, stub));
+    assert_eq!(nets_in_area(&w), 2);
+    w.select_ids(PAGE, [up, bend]);
+    let r = exec_arg(&mut w, "edit.nudge", Some("dx=2;dy=20"));
+    assert!(r.ok || r.message.contains(" läge auf Leitung "), "{}", r.message);
+    assert!(foreign_overlaps(&w).is_empty(), "{:?} ({})", foreign_overlaps(&w), r.message);
+    assert_eq!(nets_in_area(&w), 2, "the nets stay apart ({})", r.message);
 }
