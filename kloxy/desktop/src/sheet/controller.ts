@@ -1,33 +1,38 @@
 // Sheet view: all pages one below the other (flowing), the camera only here (no round trip to the core),
 // image cache per page and revision, above it an overlay layer for hover, selection and dragging.
-// The class holds state and camera; drawing, input, simulation and cache are in the neighbouring files
-// (overlay.ts, overlayLayers.ts, pointer.ts, simLayer.ts, pageCache.ts). Other parts of the UI import through `index.ts`.
+// The class holds the state and delegates its work to the neighbouring files: viewLayout.ts (slots, content size),
+// viewport.ts (size, zoom, scroll), navigation.ts (jumps, shown pages), pageLoader.ts (page data), baseLayer.ts (base layer),
+// coreLink.ts (inputs to the core), cursor.ts, ghost.ts, look.ts, and overlay.ts, overlayLayers.ts, pointer.ts, simLayer.ts,
+// pageCache.ts. Other parts of the UI import through `index.ts`.
 
-import { core, type AiPointer, type DragOut, type InputEv, type InputOut, type LineMark, type PageInfo, type PlacePlan } from "../ipc";
+import type { AiPointer, DragOut, InputEv, InputOut, LineMark, PageInfo, PlacePlan } from "../ipc";
 import type { Goto } from "../ipc_edit";
 import type { RevMark, RevMarks, SimView } from "../check/ipc";
 import type { ContextMenu, Crosshair, GridStyle } from "../settings/ipc";
-import { decodePage, prepareImages, type Item } from "./decode";
+import type { Item } from "./decode";
 import { AgentPointers } from "./agentPointer";
+import { drawBaseLayer, HatchGround } from "./baseLayer";
 import { CabinetDrag } from "./cabinetDrag";
 import { CameraMotion } from "./camera";
-import { Clock, DUR, EASE, FadeSet, reducedMotion, SHARP_MS } from "./motion";
+import { coreStale, InputLink } from "./coreLink";
+import { crosshairShownAt, setBaseCursorOf, snapInfoOf, updateCursorAt } from "./cursor";
+import { ensurePlaceGhostView, GhostMemo, placeGhostItemsOf, seedGhostView, setGhostView } from "./ghost";
+import { setLookView, setSheetThemeView, type LookSettings } from "./look";
+import { Clock, FadeSet } from "./motion";
+import { focusOnView, focusProposalView, proposalBoxOf, scrollToPageView, setPagesView, showOnlyView, stepPageView } from "./navigation";
 import { PerfMeter } from "./perf";
-import { ghostKey, loadPlaceGhost, withTag } from "./placeGhost";
-import { SNAP_LABEL, type SnapKind } from "./snapKind";
+import type { SnapKind } from "./snapKind";
 import { drawOverlay as paintOverlay } from "./overlay";
 import { PageCache } from "./pageCache";
+import { clearCacheView, loadPage, noteGenView, refreshView } from "./pageLoader";
 import { applyInput, attachPointer, clickAt, repeatPointer } from "./pointer";
-import { renderPage, type Look } from "./render";
+import type { Look } from "./render";
 import { LEITWARTE, lookOf, resolveSheetTheme, type SheetPalette, type SheetTheme } from "./sheetTheme";
 import { SimLayer } from "./simLayer";
 import { readUiFont } from "./theme";
-import { enqueue } from "./inputQueue";
-import { LABEL_H, MARGIN, anchorScroll, contentHeight, contentWidth, maxScroll, nearestSlot, sheetAt, slots } from "./pageLayout";
 import { pushCapped, type Anchor, type Loaded, type Metrics, type Slot } from "./types";
-
-/** If the core does not answer a move for this long, the Windows pointer comes back (ms) */
-const STALE_MS = 250;
+import { anchorAtOf, clampScrollOf, contentHeightOf, contentWidthOf, currentPageOf, layoutOf, maxScrollOf, pageAtOf } from "./viewLayout";
+import { clampZoom, fitPageView, fitWidthView, flyToView, pinchZoomView, resizeView, scrollByView, scrollToView, setZoomView, zoomByView, zoomFlyView, zoomLiveView } from "./viewport";
 
 export { cloudPath } from "./cloud";
 export type { Metrics, Slot } from "./types";
@@ -44,7 +49,7 @@ export class SheetController {
   vw = 0;
   vh = 0;
   dpr = window.devicePixelRatio || 1;
-  /** Bild-Zwischenspeicher je Blatt */
+  /** image cache per page */
   cache = new PageCache();
   get cachePx() {
     return this.cache.px;
@@ -81,14 +86,16 @@ export class SheetController {
   get panning() {
     return !!this.pan;
   }
-  private settleTimer = 0;
+  /** timer that reports the pointer again after direct gestures (viewport.ts) */
+  settleTimer = 0;
   /** camera: targets and step per frame (camera.ts) */
   cam = new CameraMotion();
-  /** Entwickler-Anzeige (Strg+Umschalt+F9) */
+  /** developer display (Ctrl+Shift+F9) */
   perf = new PerfMeter();
   /** time of the last zoom change by a gesture; while it is recent the stretched image stays */
   zoomT = 0;
-  private sharpTimer = 0;
+  /** timer that rasterises sharp again after a zoom gesture (viewport.ts) */
+  sharpTimer = 0;
   selection = new Set<number>();
   selPage = -1;
   drag: DragOut | null = null;
@@ -115,7 +122,7 @@ export class SheetController {
   onCommitted: () => void = () => {};
   /** this view reloaded changed pages itself (pointer action, cabinet): the other tabs too */
   onRefreshed: (changed: number[], gen: number) => void = () => {};
-  /** Blatt-Tab: zeigt jetzt dieses Blatt (Sprung, Bild ab) */
+  /** page tab: now shows this page */
   onOnly: (num: number) => void = () => {};
   /** all pages of the project; a page tab shows only `only` of them */
   catalog: PageInfo[] = [];
@@ -137,7 +144,7 @@ export class SheetController {
   tracks: [number, number, number, number][] = [];
   /** guide lines of the core when placing and moving devices */
   guides: [number, number, number, number][] = [];
-  /** Raster zeigen (F7) */
+  /** show the grid (F7) */
   showGrid = false;
   // ---------- Look from the settings ----------
   /** shape of the grid: dots, crosses or lines */
@@ -150,21 +157,8 @@ export class SheetController {
   pageScroll = false;
   pageWheel = { acc: 0, t: 0 };
   pinsAlways = false;
-  setLook(l: { gridStyle: GridStyle; crosshair?: Crosshair; localGrid?: boolean; gridStep: number; paths: boolean; pageScroll: boolean; pins?: boolean }) {
-    const pins = !!l.pins;
-    if (pins !== this.pinsAlways) {
-      this.pinsAlways = pins;
-      for (const q of this.pages) if (q.data) void this.load(q.info.num, true);
-    }
-    this.gridStyle = l.gridStyle;
-    this.crosshair = l.crosshair ?? this.crosshair;
-    this.localGrid = l.localGrid ?? this.localGrid;
-    this.gridStep = l.gridStep;
-    this.showPaths = l.paths;
-    this.pageScroll = l.pageScroll;
-    this.dirty = true;
-    this.overDirty = true;
-    this.kick();
+  setLook(l: LookSettings) {
+    setLookView(this, l);
   }
   /** Right click in the select tool: the core has selected and gives the menu; the UI shows it at the pointer. */
   onContext: (menu: ContextMenu, at: { x: number; y: number }) => void = () => {};
@@ -176,7 +170,7 @@ export class SheetController {
     this.overDirty = true;
     this.kick();
   }
-  // ---------- Schema einschalten, Revisionsmarken, Bereich ----------
+  // ---------- Simulation, revision marks, area ----------
   /** simulation on (colouring of the pages, clicks operate devices); the state is in `SimLayer` */
   sim = new SimLayer();
   /** click with the simulation on: page, page point, tolerance, Alt (force the contact) */
@@ -239,7 +233,7 @@ export class SheetController {
   snapKind: SnapKind | null = null;
   /** the pointer is over this page (-1: over none) */
   overPage = -1;
-  // ---------- Fadenkreuz ----------
+  // ---------- Crosshair ----------
   /** crosshair in the drawing tools: small, full or off (setting) */
   crosshair: Crosshair = "klein";
   /** patch of grid dots at the crosshair while the grid is off (setting) */
@@ -251,14 +245,12 @@ export class SheetController {
   altAttached = false;
   /** timer for "pointer rests" (reports a tracking point to acquire after about 300 ms) */
   dwellTimer = 0;
-  /** cursor the tool shows otherwise (arrow or cross); the crosshair replaces it over the page */
-  private baseCursor = "default";
-  /** counters of sent moves and the last answered one; time since the oldest move is without answer */
+  /** cursor the tool shows otherwise (arrow or cross); the crosshair replaces it over the page (cursor.ts) */
+  baseCursor = "default";
+  /** counters of sent moves and the last answered one; time since the oldest move is without answer (coreLink.ts) */
   moveSeq = 0;
   answeredSeq = 0;
   pendingSince = 0;
-  private seqs = new WeakMap<InputEv, number>();
-  private staleTimer = 0;
   overlayPage = -1;
   /** ghost image of the symbol being placed (around the insertion point) */
   ghost: Item[] | null = null;
@@ -266,25 +258,28 @@ export class SheetController {
   placePlan: PlacePlan | null = null;
   /** field feeder: what a click placed (device, terminals), from the core */
   feederPlan: InputOut["feeder"] = null;
-  private ghostFor = "";
-  private ghostId = "";
-  private ghostTagged: { src: Item[]; tag: string; items: Item[] } | null = null;
+  /** what the ghost image was made for (ghost.ts) */
+  ghostMemo = new GhostMemo();
   /** last pointer spot in the window (position of the symbol picker) */
   lastClient: { x: number; y: number } | null = null;
   /** page template (description) and its resolved colours for drawing */
   sheetDef: SheetTheme = LEITWARTE;
-  private themeOpts: { major: boolean; every: number | null; glow: boolean | null } = { major: true, every: null, glow: null };
+  themeOpts: { major: boolean; every: number | null; glow: boolean | null } = { major: true, every: null, glow: null };
   theme: SheetPalette = resolveSheetTheme(LEITWARTE, { ...this.themeOpts, font: readUiFont() });
   look: Look = lookOf(LEITWARTE);
   private shownPage = -1;
   private raf = 0;
-  private queue: InputEv[] = [];
-  private inflight = false;
   private lastFrame = 0;
-  private stamps = new WeakMap<InputEv, number>();
+  /** the queue of inputs to the core */
+  link = new InputLink(this);
   /** time stamp of the pointer event whose answer appears next in the overlay */
   pendingStamp = 0;
-  private lay: { z: number; sx: number; vw: number; infos: PageInfo[]; slots: Slot[] } | null = null;
+  /** cached slots of the drawn state (viewLayout.ts) */
+  lay: { z: number; sx: number; vw: number; infos: PageInfo[]; slots: Slot[] } | null = null;
+  /** a page tab waits for a size to fit its page (viewport.ts) */
+  fitPending = false;
+  /** hatching of the ground beside the pages */
+  hatch = new HatchGround();
 
   constructor(base: HTMLCanvasElement, over: HTMLCanvasElement) {
     this.base = base;
@@ -294,320 +289,144 @@ export class SheetController {
     attachPointer(this);
   }
 
-  /**
-   * Sets the page template (colours, grid, guide lines, selection …); redraws at once. If only the major grid or the glow
-   * changes, the page images stay in the cache: they show only the page, grid and glow are in the overlay.
-   */
   setSheetTheme(def: SheetTheme, o: { major?: boolean; every?: number | null; glow?: boolean | null } = {}) {
-    const next = { major: o.major ?? true, every: o.every ?? null, glow: o.glow ?? null };
-    const same = def.id === this.sheetDef.id;
-    if (same && next.major === this.themeOpts.major && next.every === this.themeOpts.every && next.glow === this.themeOpts.glow) return;
-    this.themeOpts = next;
-    this.sheetDef = def;
-    this.theme = resolveSheetTheme(def, { ...next, font: readUiFont() });
-    this.look = lookOf(def);
-    if (!same) this.clearCache();
-    this.dirty = true;
-    this.overDirty = true;
-    this.kick();
+    setSheetThemeView(this, def, o);
   }
+
+  // ---------- Layout ----------
 
   /** Page in the middle of the view */
   currentPage(): number {
-    const mid = this.scrollY + this.vh / 2;
-    let best = this.pages[0]?.info.num ?? 0;
-    for (const s of this.layout()) {
-      if (s.top - LABEL_H <= mid) best = s.num;
-    }
-    return best;
+    return currentPageOf(this);
   }
-
-  /** Jumps to the page: as a short camera move, with `smooth = false` at once. A page tab switches its page for it. */
-  scrollToPage(num: number, smooth = true) {
-    if (this.only !== null && num !== this.only && this.catalog.some((p) => p.num === num)) {
-      this.showOnly(num);
-      smooth = false;
-    }
-    const s = this.layout().find((q) => q.num === num);
-    if (!s) return;
-    const y = s.top - LABEL_H - 8;
-    if (smooth) this.flyTo(this.scrollX, y);
-    else this.scrollTo(y);
-    this.onChange();
-  }
-
-  /** Moves the view so that page point `at` is in the middle (camera move); `rect` lights up briefly. */
-  focusOn(page: number, at: [number, number], rect: [number, number, number, number] | null) {
-    const s = this.layout().find((q) => q.num === page);
-    const p = this.pages.find((q) => q.info.num === page);
-    if (!s || !p) return;
-    const y = s.top + (p.info.paper[3] - at[1]) * this.zoom - this.vh / 2;
-    // horizontally only when the content is wider than the view
-    const x = this.contentWidth() > this.vw ? s.left + this.scrollX + at[0] * this.zoom - this.vw / 2 : this.scrollX;
-    this.flyTo(x, y);
-    this.flash = rect ? { page, rect, t0: -1, born: performance.now() } : null;
-    this.onChange();
-    this.overDirty = true;
-    this.kick();
-  }
-
-  stepPage(delta: number) {
-    const nums = this.catalog.map((p) => p.num);
-    const i = nums.indexOf(this.currentPage());
-    const next = nums[Math.min(nums.length - 1, Math.max(0, i + delta))];
-    if (next !== undefined) this.scrollToPage(next);
-  }
-
-  /** All pages of the project; a page tab takes only its page of them. */
-  setPages(pages: PageInfo[]) {
-    this.cam.cancel();
-    this.catalog = pages;
-    const shown = this.only === null ? pages : pages.filter((p) => p.num === this.only);
-    this.pages = shown.map((info) => ({ info, data: null, locks: [], pins: [], tok: 0, loading: false, fetchMs: 0, decodeMs: 0 }));
-    this.clampScroll();
-    this.dirty = true;
-    this.kick();
-  }
-
-  /** Shows only this page (page tab), fitted whole; `null`: all pages. */
-  showOnly(num: number | null) {
-    const changed = num !== this.only;
-    this.only = num;
-    this.setPages(this.catalog);
-    if (num !== null) this.fitPage();
-    if (changed && num !== null) this.onOnly(num);
-  }
-
-  /** Fits the whole page into the view (page tab); without a size (hidden tab) only at the next `resize`. */
-  fitPage() {
-    const p = this.pages[0]?.info.paper;
-    if (!p || this.vw <= 0 || this.vh <= 0) {
-      this.fitPending = true;
-      return;
-    }
-    this.fitPending = false;
-    this.setZoom(Math.min((this.vw - 2 * MARGIN) / p[2], (this.vh - 2 * MARGIN - LABEL_H) / p[3]));
-    this.scrollTo(0);
-  }
-  private fitPending = false;
-
-  resize(w: number, h: number) {
-    // hidden tab: do not take size 0, otherwise zoom and images are wrong afterwards
-    if (w <= 0 || h <= 0) return;
-    this.dpr = window.devicePixelRatio || 1;
-    this.vw = w;
-    this.vh = h;
-    for (const c of [this.base, this.over]) {
-      c.width = Math.round(w * this.dpr);
-      c.height = Math.round(h * this.dpr);
-      c.style.width = w + "px";
-      c.style.height = h + "px";
-    }
-    this.clampScroll();
-    this.dirty = true;
-    this.overDirty = true;
-    this.kick();
-    if (this.fitPending) this.fitPage();
-  }
-
-  // ---------- Aufteilung ----------
 
   /** Width of the content: the widest page with margin, at least the view */
   contentWidth(z = this.zoom): number {
-    return contentWidth(this.sheets(), z, this.vw);
-  }
-
-  /** The pages as the layout needs them. */
-  private sheets(): PageInfo[] {
-    return this.pages.map((p) => p.info);
-  }
-
-  private paperH = (num: number) => this.pages.find((q) => q.info.num === num)?.info.paper[3] ?? 0;
-
-  /**
-   * Slots of the pages at zoom `z` and horizontal scroll `sx` (default: the drawn state). Pages stand one below the other,
-   * narrower ones centred on the widest. The result for the drawn state is cached while nothing changes.
-   */
-  layout(z = this.zoom, sx = this.scrollX): Slot[] {
-    const live = z === this.zoom && sx === this.scrollX;
-    const lay = this.lay;
-    if (live && lay && lay.z === z && lay.sx === sx && lay.vw === this.vw && lay.infos.length === this.pages.length && lay.infos.every((i, k) => i === this.pages[k].info)) return lay.slots;
-    const out = slots(this.sheets(), z, sx, this.vw);
-    if (live) this.lay = { z, sx, vw: this.vw, infos: this.pages.map((p) => p.info), slots: out };
-    return out;
+    return contentWidthOf(this, z);
   }
 
   contentHeight(z = this.zoom): number {
-    return contentHeight(this.sheets(), z);
+    return contentHeightOf(this, z);
   }
 
-  /** Fits the page width: at once, with `smooth` as a camera move around the middle of the view. */
-  fitWidth(smooth = false) {
-    const maxW = Math.max(...this.pages.map((p) => p.info.paper[2]), 1);
-    const z = (this.vw - 2 * MARGIN) / maxW;
-    if (smooth) this.zoomFly(z);
-    else this.setZoom(z);
+  /** Slots of the pages at zoom `z` and horizontal scroll `sx` (default: the drawn state). */
+  layout(z = this.zoom, sx = this.scrollX): Slot[] {
+    return layoutOf(this, z, sx);
   }
 
-  clampZoom(z: number) {
-    return Math.min(8, Math.max(0.1, z));
+  /** Page and page point under a screen spot */
+  pageAt(x: number, y: number): { num: number; x: number; y: number; paperH: number } | null {
+    return pageAtOf(this, x, y);
   }
 
   /** Anchor for a zoom at a screen spot: the page under it (otherwise the nearest one). */
   anchorAt(ax: number, ay: number): Anchor | null {
-    const hit = this.pageAt(ax, ay);
-    if (hit) return { num: hit.num, px: hit.x, py: hit.y, ax, ay };
-    const best = nearestSlot(this.layout(), this.scrollY, ay);
-    const p = best && this.pages.find((q) => q.info.num === best!.num);
-    if (!best || !p) return null;
-    return { num: best.num, px: (ax - best.left) / this.zoom, py: p.info.paper[3] - (ay - (best.top - this.scrollY)) / this.zoom, ax, ay };
-  }
-
-  /** Sets zoom `z` and places the view so that the anchor's page point stays at its screen spot. */
-  private placeAt(z: number, a: Anchor) {
-    const slot = this.layout(z, 0).find((q) => q.num === a.num);
-    const p = this.pages.find((q) => q.info.num === a.num);
-    this.zoom = z;
-    if (slot && p) ({ x: this.scrollX, y: this.scrollY } = anchorScroll(slot, p.info.paper[3], z, a));
-  }
-
-  /** One step of a running zoom (from camera.ts): the anchor stays fixed, the page is stretched instead of rasterised again. */
-  zoomLive(z: number, a: Anchor, gesture: boolean) {
-    this.placeAt(this.clampZoom(z), a);
-    this.clampScroll();
-    if (gesture) this.markZoomGesture();
-    this.dirty = true;
-    this.overDirty = true;
-  }
-
-  /** The stretched image stays until the zoom rests briefly; then it is rasterised sharp again. */
-  private markZoomGesture() {
-    this.zoomT = performance.now();
-    window.clearTimeout(this.sharpTimer);
-    this.sharpTimer = window.setTimeout(() => {
-      this.sharpTimer = 0;
-      this.dirty = true;
-      this.kick();
-    }, SHARP_MS + 12);
-  }
-
-  /** Sets the zoom at once (test bench, program start); the point under `anchor` (default: middle) stays fixed. */
-  setZoom(z: number, anchor?: { x: number; y: number }) {
-    this.cam.cancel();
-    z = this.clampZoom(z);
-    const a = this.anchorAt(anchor?.x ?? this.vw / 2, anchor?.y ?? this.vh / 2);
-    if (a) this.placeAt(z, a);
-    else this.zoom = z;
-    this.clampScroll();
-    this.dirty = true;
-    this.overDirty = true;
-    this.kick();
-    this.onChange();
-  }
-
-  /** Wheel zoom: target = current target times `factor`, the image approaches in about 140 ms; several notches add up. */
-  zoomBy(factor: number, anchor?: { x: number; y: number }) {
-    const ax = anchor?.x ?? this.vw / 2;
-    const ay = anchor?.y ?? this.vh / 2;
-    const base = this.cam.zoomGoal?.z ?? this.zoom;
-    const z = this.clampZoom(base * factor);
-    if (reducedMotion()) return this.setZoom(z, { x: ax, y: ay });
-    const prev = this.cam.zoomGoal?.a;
-    const a = prev && Math.abs(prev.ax - ax) < 3 && Math.abs(prev.ay - ay) < 3 ? prev : this.anchorAt(ax, ay);
-    if (!a) return;
-    this.cam.takeOver();
-    this.cam.zoomGoal = { z, a };
-    this.kick();
-  }
-
-  /** Touchpad pinch and fine wheel steps: direct, without approach (the gesture is already fine). */
-  pinchZoom(factor: number, anchor: { x: number; y: number }) {
-    this.cam.takeOver();
-    const a = this.anchorAt(anchor.x, anchor.y);
-    if (!a) return;
-    this.zoomLive(this.zoom * factor, a, true);
-    this.onChange();
-    this.settleSoon();
-    this.kick();
-  }
-
-  /** After direct gestures (touchpad) wait briefly, then report the pointer again. */
-  private settleSoon() {
-    window.clearTimeout(this.settleTimer);
-    this.settleTimer = window.setTimeout(() => {
-      this.settleTimer = 0;
-      if (!this.cam.busy) this.camSettled();
-    }, 140);
-  }
-
-  /** Camera move to zoom `z` around the middle of the view (whole page). */
-  zoomFly(z: number) {
-    z = this.clampZoom(z);
-    const far = Math.abs(Math.log(z / this.zoom));
-    const a = this.anchorAt(this.vw / 2, this.vh / 2);
-    if (!a || reducedMotion() || far < 0.002) return this.setZoom(z);
-    this.cam.takeOver();
-    this.cam.zoomAnim = { z0: this.zoom, z1: z, a, t0: performance.now(), dur: Math.min(DUR.slow + 140, DUR.slow + far * 90), ease: EASE.inOut };
-    this.kick();
-  }
-
-  /** Camera move to a scroll position (page jump, focus); the duration grows with the distance. */
-  flyTo(x: number, y: number) {
-    const H = Math.max(0, this.contentHeight() - this.vh);
-    const W = Math.max(0, this.contentWidth() - this.vw);
-    x = Math.max(0, Math.min(x, W));
-    y = Math.max(0, Math.min(y, H));
-    const dist = Math.hypot(x - this.scrollX, y - this.scrollY);
-    if (dist < 1) return;
-    if (reducedMotion() || dist < 3) return this.scrollTo(y, x);
-    this.cam.takeOver();
-    this.cam.scrollAnim = { x0: this.scrollX, y0: this.scrollY, x1: x, y1: y, t0: performance.now(), dur: Math.min(420, 170 + dist * 0.09) };
-    // load the target right away, so it is not white on arrival (the pages in between load only after the move)
-    if (this.autoLoad) for (const s of this.layout()) if (s.top + s.h > y && s.top - LABEL_H < y + this.vh) void this.load(s.num);
-    this.kick();
-  }
-
-  /** Scrolls by `dx`, `dy` (wheel): notches glide to the target, fine values (touchpad) act at once. */
-  scrollBy(dx: number, dy: number, smooth: boolean) {
-    this.cam.takeOver(true);
-    if (!smooth || reducedMotion()) {
-      this.cam.glide = null;
-      this.scrollX += dx;
-      this.scrollY += dy;
-      this.clampScroll();
-      this.dirty = true;
-      this.overDirty = true;
-      this.settleSoon();
-      this.kick();
-      return;
-    }
-    const W = Math.max(0, this.contentWidth() - this.vw);
-    const H = Math.max(0, this.contentHeight() - this.vh);
-    const g = this.cam.glide ?? { x: this.scrollX, y: this.scrollY };
-    this.cam.glide = { x: Math.max(0, Math.min(g.x + dx, W)), y: Math.max(0, Math.min(g.y + dy, H)) };
-    this.kick();
+    return anchorAtOf(this, ax, ay);
   }
 
   /** Largest scroll (right, down) for the current size of content and view. */
   maxScroll() {
-    return maxScroll(this.contentWidth(), this.contentHeight(), this.vw, this.vh);
+    return maxScrollOf(this);
   }
 
   clampScroll() {
-    const m = this.maxScroll();
-    this.scrollX = Math.max(0, Math.min(this.scrollX, m.x));
-    this.scrollY = Math.max(0, Math.min(this.scrollY, m.y));
+    clampScrollOf(this);
+  }
+
+  // ---------- Pages and navigation ----------
+
+  /** Jumps to the page: as a short camera move, with `smooth = false` at once. A page tab switches its page for it. */
+  scrollToPage(num: number, smooth = true) {
+    scrollToPageView(this, num, smooth);
+  }
+
+  /** Moves the view so that page point `at` is in the middle (camera move); `rect` lights up briefly. */
+  focusOn(page: number, at: [number, number], rect: [number, number, number, number] | null) {
+    focusOnView(this, page, at, rect);
+  }
+
+  stepPage(delta: number) {
+    stepPageView(this, delta);
+  }
+
+  /** All pages of the project; a page tab takes only its page of them. */
+  setPages(pages: PageInfo[]) {
+    setPagesView(this, pages);
+  }
+
+  /** Shows only this page (page tab), fitted whole; `null`: all pages. */
+  showOnly(num: number | null) {
+    showOnlyView(this, num);
+  }
+
+  /** Frame of the objects `ids` on page `page` (what an AI proposal added); `null` if there are none. */
+  proposalBox(page: number, ids: number[]): [number, number, number, number] | null {
+    return proposalBoxOf(this, page, ids);
+  }
+
+  /** Jumps to the AI proposal: load the page, put the view on its objects, light up the area. */
+  async focusProposal(page: number, ids: number[]): Promise<boolean> {
+    return focusProposalView(this, page, ids);
+  }
+
+  // ---------- Viewport ----------
+
+  /** Fits the whole page into the view (page tab); without a size (hidden tab) only at the next `resize`. */
+  fitPage() {
+    fitPageView(this);
+  }
+
+  resize(w: number, h: number) {
+    resizeView(this, w, h);
+  }
+
+  /** Fits the page width: at once, with `smooth` as a camera move around the middle of the view. */
+  fitWidth(smooth = false) {
+    fitWidthView(this, smooth);
+  }
+
+  clampZoom(z: number) {
+    return clampZoom(z);
+  }
+
+  /** One step of a running zoom (from camera.ts): the anchor stays fixed, the page is stretched instead of rasterised again. */
+  zoomLive(z: number, a: Anchor, gesture: boolean) {
+    zoomLiveView(this, z, a, gesture);
+  }
+
+  /** Sets the zoom at once (test bench, program start); the point under `anchor` (default: middle) stays fixed. */
+  setZoom(z: number, anchor?: { x: number; y: number }) {
+    setZoomView(this, z, anchor);
+  }
+
+  /** Wheel zoom: target = current target times `factor`, the image approaches in about 140 ms; several notches add up. */
+  zoomBy(factor: number, anchor?: { x: number; y: number }) {
+    zoomByView(this, factor, anchor);
+  }
+
+  /** Touchpad pinch and fine wheel steps: direct, without approach (the gesture is already fine). */
+  pinchZoom(factor: number, anchor: { x: number; y: number }) {
+    pinchZoomView(this, factor, anchor);
+  }
+
+  /** Camera move to zoom `z` around the middle of the view (whole page). */
+  zoomFly(z: number) {
+    zoomFlyView(this, z);
+  }
+
+  /** Camera move to a scroll position (page jump, focus); the duration grows with the distance. */
+  flyTo(x: number, y: number) {
+    flyToView(this, x, y);
+  }
+
+  /** Scrolls by `dx`, `dy` (wheel): notches glide to the target, fine values (touchpad) act at once. */
+  scrollBy(dx: number, dy: number, smooth: boolean) {
+    scrollByView(this, dx, dy, smooth);
   }
 
   /** Scrolls at once (program start, test bench); ends running moves. */
   scrollTo(y: number, x = this.scrollX) {
-    this.cam.cancel();
-    this.scrollX = x;
-    this.scrollY = y;
-    this.clampScroll();
-    this.dirty = true;
-    this.overDirty = true;
-    this.kick();
+    scrollToView(this, y, x);
   }
 
   /** Switches the developer display on and off (Ctrl+Shift+F9). */
@@ -632,52 +451,27 @@ export class SheetController {
     repeatPointer(this);
   }
 
-  /** Page and page point under a screen spot */
-  pageAt(x: number, y: number): { num: number; x: number; y: number; paperH: number } | null {
-    return sheetAt(this.layout(), this.paperH, this.scrollY, this.zoom, x, y);
-  }
-
-  // ---------- Laden ----------
+  // ---------- Loading and cache ----------
 
   async load(num: number, force = false): Promise<Loaded | undefined> {
-    const p = this.pages.find((q) => q.info.num === num);
-    if (!p || (p.loading && !force) || (p.data && !force)) return p;
-    p.loading = true;
-    const tok = ++p.tok;
-    try {
-      const t0 = performance.now();
-      const buf = await core.page(num);
-      const t1 = performance.now();
-      const data = decodePage(buf);
-      const locks = await core.lockedFrames(num).catch(() => []);
-      const pins = this.pinsAlways ? await core.pinOverlay(num).catch(() => []) : [];
-      await prepareImages(data);
-      // a newer request (or "refresh") overtook us: drop the result
-      if (tok !== p.tok) return p;
-      p.decodeMs = performance.now() - t1;
-      p.fetchMs = t1 - t0;
-      p.data = data;
-      p.locks = locks;
-      p.pins = pins;
-      // an image made during loading with the new revision but the old data is stale
-      if (force) this.cache.drop(num);
-      this.dirty = true;
-      this.overDirty = true;
-      this.kick();
-      return p;
-    } finally {
-      if (tok === p.tok) p.loading = false;
-    }
+    return loadPage(this, num, force);
   }
-
-  // ---------- Zwischenspeicher ----------
 
   clearCache() {
-    this.cache.clear();
-    this.dirty = true;
+    clearCacheView(this);
   }
 
-  // ---------- Zeichnen ----------
+  /** New revision in the page list, also for pages a page tab does not show now. */
+  noteGen(changed: number[], gen: number) {
+    noteGenView(this, changed, gen);
+  }
+
+  /** Pages changed (command, undo): drop the cache, reload the visible ones at once. */
+  refresh(changed: number[], gen: number) {
+    refreshView(this, changed, gen);
+  }
+
+  // ---------- Drawing ----------
 
   kick() {
     if (!this.raf) this.raf = requestAnimationFrame((t) => this.frame(t));
@@ -713,114 +507,9 @@ export class SheetController {
     if (!again && !moving) this.lastFrame = 0;
   }
 
-  /** The stretched image stays: a zoom runs or was only just now. */
-  private holdSharp(now: number): boolean {
-    return this.cam.zoomBusy || now - this.zoomT < SHARP_MS;
-  }
-
   /** Base layer; returns true while pages are still missing. */
   drawBase(): boolean {
-    this.dirty = false;
-    const ctx = this.bctx;
-    const hold = this.holdSharp(performance.now());
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = this.theme.bg;
-    ctx.fillRect(0, 0, this.base.width, this.base.height);
-    // there is no room beside the page: the ground is hatched grey (moves with the page, the pages cover it)
-    const hatch = this.hatchPattern(ctx);
-    if (hatch) {
-      hatch.setTransform(new DOMMatrix().translateSelf(-this.scrollX * this.dpr, -this.scrollY * this.dpr));
-      ctx.fillStyle = hatch;
-      ctx.fillRect(0, 0, this.base.width, this.base.height);
-    }
-    let budget = this.rendersPerFrame;
-    let missing = false;
-    for (const s of this.layout()) {
-      const top = s.top - this.scrollY;
-      if (top + s.h < -LABEL_H || top - LABEL_H > this.vh) continue;
-      const p = this.pages.find((q) => q.info.num === s.num)!;
-      // Beschriftung
-      ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-      ctx.fillStyle = this.theme.label;
-      ctx.font = `600 13px ${this.theme.font}`;
-      ctx.textBaseline = "alphabetic";
-      ctx.fillText(`${s.num}  ${p.info.title}`, s.left, top - 9);
-      // paper edge, so the dark page stands out from the ground
-      ctx.strokeStyle = this.theme.line;
-      ctx.lineWidth = 1;
-      ctx.strokeRect(s.left - 0.5, top - 0.5, s.w + 1, s.h + 1);
-      if (!p.data) {
-        ctx.fillStyle = this.look.paper;
-        ctx.fillRect(s.left, top, s.w, s.h);
-        missing = true;
-        this.perf.blank++;
-        // during a camera move do not load pages it only passes
-        if (this.autoLoad && !this.cam.flying) void this.load(s.num);
-        continue;
-      }
-      const hidden = this.dragPage === s.num ? this.hiddenKey : "";
-      const gen = p.info.gen;
-      let c = this.cache.lookup(s.num, gen, hidden);
-      const exact = !!c && Math.abs(c.zoom - this.zoom) < 1e-6;
-      const have = c ?? this.cache.any(s.num);
-      // when zooming stretch the existing image; rasterise sharp only after rest (only if there is an image at all)
-      if (!exact && budget > 0 && !(hold && have)) {
-        budget--;
-        const hid = hidden ? new Set(this.drag?.hidden ?? []) : undefined;
-        const r = renderPage(p.data, this.zoom, this.dpr, hid, this.look);
-        pushCapped(this.metrics.renderMs, r.ms);
-        this.perf.rendered++;
-        this.cache.store(s.num, `${gen}|${this.zoom}|${hidden}`, r.canvas, this.zoom);
-        c = this.cache.any(s.num);
-      } else if (!exact && !hold) missing = true;
-      const sharp = !!c && Math.abs(c.zoom - this.zoom) < 1e-6;
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      if (c && sharp) {
-        this.perf.hit++;
-        ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(c.canvas, Math.round(s.left * this.dpr), Math.round(top * this.dpr), Math.round(s.w * this.dpr), Math.round(s.h * this.dpr));
-      } else {
-        // stretched (zoom runs, revision not rendered yet): existing image without rounding the edges, otherwise they jitter; without an image white
-        const any = c ?? this.cache.any(s.num);
-        if (any) {
-          this.perf.scaled++;
-          ctx.imageSmoothingEnabled = true;
-          ctx.drawImage(any.canvas, s.left * this.dpr, top * this.dpr, s.w * this.dpr, s.h * this.dpr);
-        } else {
-          this.perf.blank++;
-          ctx.fillStyle = this.look.paper;
-          ctx.fillRect(s.left * this.dpr, top * this.dpr, s.w * this.dpr, s.h * this.dpr);
-        }
-      }
-    }
-    return missing;
-  }
-
-  private hatch: { key: string; pat: CanvasPattern | null } | null = null;
-
-  /** Hatching of the ground beside the page: a fine slant every 8 px, in the template's colour; once per template and pixel density. */
-  private hatchPattern(ctx: CanvasRenderingContext2D): CanvasPattern | null {
-    const key = `${this.theme.hatch}|${this.dpr}`;
-    if (this.hatch?.key === key) return this.hatch.pat;
-    const n = Math.max(4, Math.round(8 * this.dpr));
-    const tile = document.createElement("canvas");
-    tile.width = tile.height = n;
-    const t = tile.getContext("2d");
-    let pat: CanvasPattern | null = null;
-    if (t) {
-      t.strokeStyle = this.theme.hatch;
-      t.lineWidth = Math.max(1, this.dpr);
-      t.beginPath();
-      // from bottom left to top right, seamless across the tiles (the corners drawn too)
-      for (const o of [-n, 0, n]) {
-        t.moveTo(o, n);
-        t.lineTo(o + n, 0);
-      }
-      t.stroke();
-      pat = ctx.createPattern(tile, "repeat");
-    }
-    this.hatch = { key, pat };
-    return pat;
+    return drawBaseLayer(this);
   }
 
   drawOverlay() {
@@ -860,39 +549,7 @@ export class SheetController {
 
   hoverPage = -1;
 
-  // ---------- Eingabe ----------
-
-  /** Frame of the objects `ids` on page `page` (what an AI proposal added); `null` if there are none. */
-  proposalBox(page: number, ids: number[]): [number, number, number, number] | null {
-    const want = new Set(ids);
-    const items = this.pages.find((q) => q.info.num === page)?.data?.items;
-    if (!items) return null;
-    let b: [number, number, number, number] | null = null;
-    const add = (x0: number, y0: number, x1: number, y1: number) => {
-      b = b ? [Math.min(b[0], x0), Math.min(b[1], y0), Math.max(b[2], x1), Math.max(b[3], y1)] : [x0, y0, x1, y1];
-    };
-    for (const it of items) {
-      if (!want.has(it.obj)) continue;
-      if (it.k === 0) {
-        for (let i = 0; i + 1 < it.pts.length; i += 2) add(it.pts[i], it.pts[i + 1], it.pts[i], it.pts[i + 1]);
-      } else if (it.k === 1) add(it.ox, it.oy, it.ox + it.w, it.oy + it.h);
-      else add(it.rect[0], it.rect[1], it.rect[2], it.rect[3]);
-    }
-    return b;
-  }
-
-  /** Jumps to the AI proposal: load the page, put the view on its objects, light up the area. */
-  async focusProposal(page: number, ids: number[]): Promise<boolean> {
-    await this.load(page);
-    const b = this.proposalBox(page, ids);
-    if (!b) {
-      this.scrollToPage(page);
-      return false;
-    }
-    const pad = 12;
-    this.focusOn(page, [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], [b[0] - pad, b[1] - pad, b[2] + pad, b[3] + pad]);
-    return true;
-  }
+  // ---------- Input ----------
 
   /** page the drag started on (-1: none) */
   downPage = -1;
@@ -907,48 +564,22 @@ export class SheetController {
   }
 
   setGhost(items: Item[] | null) {
-    this.ghost = items;
-    if (!items) {
-      this.ghostFor = "";
-      this.ghostId = "";
-    }
-    this.overDirty = true;
-    this.kick();
+    setGhostView(this, items);
   }
 
   /** Symbol tool: keeps the ghost image ready in the plan's pose (reloads when rotated or mirrored). */
   ensurePlaceGhost(p: PlacePlan) {
-    const key = ghostKey(p.id, p.rot, p.mirror);
-    if (key === this.ghostFor) return;
-    // another symbol: the old ghost image does not stand under the new plan for a moment (rotated, the old image stays until the new one)
-    if (this.ghostId !== p.id) {
-      this.ghost = null;
-      this.ghostTagged = null;
-    }
-    this.ghostFor = key;
-    this.ghostId = p.id;
-    void loadPlaceGhost(p.id, p.rot, p.mirror).then((items) => {
-      if (items && this.ghostFor === key) this.setGhost(items);
-    });
+    ensurePlaceGhostView(this, p);
   }
 
-  /**
-   * Shows the ghost image of a just chosen symbol (unrotated) ahead while the core's plan is still missing. If the plan
-   * already has the symbol in its pose (R pressed before this image arrived), its image stays.
-   */
+  /** Shows the ghost image of a just chosen symbol (unrotated) ahead while the core's plan is still missing. */
   seedGhost(id: string, items: Item[] | null) {
-    if (this.ghostFor.startsWith(`${id}|`) || this.placePlan?.id === id) return;
-    this.ghostId = id;
-    this.setGhost(items);
+    seedGhostView(this, id, items);
   }
 
   /** Ghost image of the symbol tool with the tag of the preview (from the cache while nothing changes). */
   placeGhostItems(): Item[] | null {
-    const g = this.ghost;
-    const tag = this.placePlan?.tag ?? "";
-    if (!g) return null;
-    if (this.ghostTagged?.src !== g || this.ghostTagged.tag !== tag) this.ghostTagged = { src: g, tag, items: withTag(g, tag) };
-    return this.ghostTagged.items;
+    return placeGhostItemsOf(this);
   }
 
   /** Esc or right click: cancels the running operation. */
@@ -968,7 +599,7 @@ export class SheetController {
     this.kick();
   }
 
-  /** Reihe: getippte Ziffer. */
+  /** Array: a typed digit. */
   digit(d: number) {
     void this.send({ kind: "digit", page: this.overlayPage, x: d, y: 0, tol: 1 });
   }
@@ -983,35 +614,6 @@ export class SheetController {
     void this.send({ kind: "flip", page: this.overlayPage, x: 0, y: 0, tol: 1 });
   }
 
-  /** New revision in the page list, also for pages a page tab does not show now: if it switches there, the
-   * new revision counts (the revision keys the rasterised images, an old one showed the old image). */
-  noteGen(changed: number[], gen: number) {
-    if (changed.some((n) => this.catalog.some((p) => p.num === n && p.gen !== gen))) this.catalog = this.catalog.map((p) => (changed.includes(p.num) ? { ...p, gen } : p));
-  }
-
-  /** Pages changed (command, undo): drop the cache, reload the visible ones at once. */
-  refresh(changed: number[], gen: number) {
-    this.noteGen(changed, gen);
-    this.cabinet.invalidate(changed);
-    this.autoLinks = [];
-    const vis = new Set(this.layout().filter((s) => s.top - this.scrollY < this.vh && s.top + s.h - this.scrollY > 0).map((s) => s.num));
-    for (const n of changed) {
-      const p = this.pages.find((q) => q.info.num === n);
-      if (!p) continue;
-      p.info = { ...p.info, gen };
-      if (vis.has(n)) void this.load(n, true);
-      else {
-        p.tok++;
-        p.loading = false;
-        p.data = null;
-      }
-    }
-    this.hover.clear();
-    this.dirty = true;
-    this.overDirty = true;
-    this.kick();
-  }
-
   setSelection(ids: number[], page: number) {
     this.selection = new Set(ids);
     this.selPage = page;
@@ -1024,109 +626,34 @@ export class SheetController {
     this.kick();
   }
 
-  /**
-   * Moves are merged: never more than one request in flight, at most one waiting, the last move wins.
-   * `stamp` is the time of the pointer event (for measuring pointer → overlay).
-   */
+  /** Sends an input to the core (merged moves, see coreLink.ts). `stamp` is the time of the pointer event. */
   send(ev: InputEv, stamp?: number): Promise<void> {
-    if (stamp !== undefined) this.stamps.set(ev, stamp);
-    if (ev.kind === "move") this.noteMove(ev);
-    enqueue(this.queue, ev);
-    return this.pump();
-  }
-
-  private async pump(): Promise<void> {
-    if (this.inflight) return;
-    this.inflight = true;
-    try {
-      while (this.queue.length) {
-        const ev = this.queue.shift()!;
-        const t = performance.now();
-        this.perf.countIpc(t);
-        let out: InputOut;
-        try {
-          out = await core.input(ev);
-        } catch (e) {
-          // an error of the core must not block the queue for good
-          console.error("input", e);
-          continue;
-        }
-        pushCapped(this.metrics.rtt, performance.now() - t);
-        pushCapped(this.metrics.coreUs, out.core_us);
-        this.noteAnswer(ev);
-        this.pendingStamp = this.stamps.get(ev) ?? 0;
-        try {
-          await this.apply(ev, out);
-        } catch (e) {
-          // an error while taking the answer (e.g. reloading) does not leave the other inputs lying
-          console.error("apply", e);
-        }
-      }
-    } finally {
-      this.inflight = false;
-    }
+    return this.link.send(ev, stamp);
   }
 
   /** Kind and text of the snap point (from the core); `null` if there is none. */
   snapInfo(): { kind: SnapKind; label: string } | null {
-    if (this.altDown && this.snapPt && this.snapKind === "free") return { kind: "free", label: "Frei (Alt)" };
-    if (!this.snapPt || !this.snapKind) return null;
-    return { kind: this.snapKind, label: SNAP_LABEL[this.snapKind] };
-  }
-
-  /** A move goes to the core: count it; if the answer stays out, the crosshair switches back to the Windows pointer after 250 ms. */
-  private noteMove(ev: InputEv) {
-    this.seqs.set(ev, ++this.moveSeq);
-    if (!this.pendingSince) this.pendingSince = performance.now();
-    this.armStale(STALE_MS + 10);
-  }
-
-  /** After `ms` check whether the core still answers; if a partial answer came in between, again later (otherwise the Windows pointer would stay off). */
-  private armStale(ms: number) {
-    if (this.staleTimer) return;
-    this.staleTimer = window.setTimeout(() => {
-      this.staleTimer = 0;
-      if (this.answeredSeq === this.moveSeq) return;
-      this.overDirty = true;
-      this.kick();
-      const wait = STALE_MS + 10 - (performance.now() - this.pendingSince);
-      if (this.pendingSince > 0 && wait > 0) this.armStale(wait);
-    }, ms);
-  }
-
-  private noteAnswer(ev: InputEv) {
-    const n = this.seqs.get(ev);
-    if (n === undefined) return;
-    this.answeredSeq = n;
-    // the oldest unanswered moves are answered: what still waits is younger
-    this.pendingSince = n === this.moveSeq ? 0 : performance.now();
+    return snapInfoOf(this);
   }
 
   /** The core does not answer (no answer to a move for more than 250 ms). */
   isStale(now: number): boolean {
-    return this.pendingSince > 0 && this.answeredSeq !== this.moveSeq && now - this.pendingSince > STALE_MS;
+    return coreStale(this, now);
   }
 
   /** Does the page show its own crosshair now (drawing tool, pointer over a page, the core answers)? */
   crosshairShown(now: number): boolean {
-    return this.crosshair !== "aus" && this.tool !== "select" && this.inside && this.overPage >= 0 && !this.pan && !this.sim.active && !this.isStale(now);
+    return crosshairShownAt(this, now);
   }
 
   /** Cursor of the tool (reported by the core); over the page the crosshair replaces it. */
   setBaseCursor(cursor: string) {
-    if (this.baseCursor === cursor) return;
-    this.baseCursor = cursor;
-    this.overDirty = true;
-    this.kick();
+    setBaseCursorOf(this, cursor);
   }
 
   /** Shows or hides the Windows pointer over the page: off only while the crosshair replaces it. */
   updateCursor(now: number) {
-    if (this.pan) return;
-    // there is no room beside the page: the preview reaches beyond, or a drawing tool stands beside every page
-    const blocked = this.offSheet || (this.tool !== "select" && this.inside && this.overPage < 0 && !this.sim.active);
-    const want = blocked ? "not-allowed" : this.crosshairShown(now) ? "none" : this.baseCursor;
-    if (this.over.style.cursor !== want) this.over.style.cursor = want;
+    updateCursorAt(this, now);
   }
 
   async apply(ev: InputEv, out: InputOut) {
